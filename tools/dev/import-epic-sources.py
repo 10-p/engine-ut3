@@ -6,7 +6,8 @@ Writes  <repo>/Source, <repo>/Engine/{Config,Shaders,Localization}, <repo>/Third
 
 Rules (see docs/SOURCE-LAYOUT.md):
   * only text files are imported; binaries (icons, bitmaps, editor resources, prebuilt tools) stay in epic-sources
-  * code, script and shader files get CRLF -> LF, bytes otherwise untouched; UTF-16 files are copied byte for byte
+  * code and script files get CRLF -> LF, bytes otherwise untouched; UTF-16 files are copied byte for byte
+  * shader files (.usf) are copied byte for byte: the engine keys its shader caches on a CRC of their text
   * Windows-native project files (.vcproj/.sln/.vsprops/.rc/...) and ini/localization files are copied byte for byte
   * UnrealScript (Classes/*.uc) is imported: the native C++ headers are generated from it
 The script refuses to overwrite: it is the record of how the first commit was made, not a sync tool.
@@ -25,7 +26,7 @@ SOURCE_ROOT_FILES = ["CMakeLists.txt", "PCHSupport.cmake", "UnrealMakefileRules.
 THIRDPARTY_DIRS = {"AgPerfMon": "AgPerfMon", "ConvexDecomposition": "ConvexDecomposition"}
 ENGINE_DIRS = ["Config", "Shaders", "Localization"]
 
-LF_EXT = {".h", ".hpp", ".cpp", ".c", ".inl", ".inc", ".uc", ".uci", ".usf", ".pl", ".txt", ".mak", ".cmake", ".vb"}
+LF_EXT = {".h", ".hpp", ".cpp", ".c", ".inl", ".inc", ".uc", ".uci", ".pl", ".txt", ".mak", ".cmake", ".vb"}
 RAW_EXT = {".vcproj", ".sln", ".vsprops", ".upkg", ".rc", ".rc2", ".def", ".bat", ".cmd", ".xml", ".manifest", ".mc",
            ".ini", ".int", ".pol", ".jpn", ".hun", ".cze", ".rus", ".ita", ".fra", ".deu", ".esn", ".xlast",
            ".gdfmakerproject"}

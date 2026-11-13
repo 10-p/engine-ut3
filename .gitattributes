@@ -1,0 +1,2 @@
+# The engine keys compiled shaders on a CRC of the shader source bytes: never normalise them.
+*.usf -text
