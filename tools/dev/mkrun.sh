@@ -63,6 +63,8 @@ else
   # a Windows build's exes with their debug files, or a Linux build's executables
   if ls "$BUILD"/Binaries/*.exe >/dev/null 2>&1; then
     cp "$BUILD"/Binaries/*.exe "$BUILD"/Binaries/*.pdb "$RUN/Binaries/"
+    # (SDL2.dll, in the builds that have the SDL 2 client)
+    ls "$BUILD"/Binaries/*.dll >/dev/null 2>&1 && cp "$BUILD"/Binaries/*.dll "$RUN/Binaries/"
   else
     cp "$BUILD"/Binaries/* "$RUN/Binaries/"
   fi

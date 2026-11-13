@@ -24,7 +24,9 @@
       "binaryDir": "${sourceDir}/build-windows-ref",
       "cacheVariables": {
         "UT3_WITH_D3D9": "ON",
-        "UT3_WITH_PHYSX2": "ON"
+        "UT3_WITH_PHYSX2": "ON",
+        "UT3_WITH_SDL2": "ON",
+        "UT3_WITH_GL": "ON"
       }
     },
     {

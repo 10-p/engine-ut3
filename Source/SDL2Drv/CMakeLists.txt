@@ -1,6 +1,14 @@
-# Window, keyboard and mouse on SDL 2: the client of the builds that are not Windows-only.
-find_library(UT3_SDL2_LIBRARY NAMES SDL2 REQUIRED)
-find_path(UT3_SDL2_INCLUDE_DIR NAMES SDL.h PATH_SUFFIXES SDL2 REQUIRED)
+# Window, keyboard and mouse on SDL 2: the client of every build that has it (on Windows too, where WinDrv stays as
+# the legacy client behind -windrv).
+if(WIN32)
+  # the vendored headers, import library and DLL (Thirdparty/SDL2/README.md); the DLL goes beside the exes
+  set(UT3_SDL2_INCLUDE_DIR ${CMAKE_SOURCE_DIR}/Thirdparty/SDL2/include/SDL2)
+  set(UT3_SDL2_LIBRARY ${CMAKE_SOURCE_DIR}/Thirdparty/SDL2/lib/Win32/SDL2.lib)
+  file(COPY ${CMAKE_SOURCE_DIR}/Thirdparty/SDL2/lib/Win32/SDL2.dll DESTINATION ${CMAKE_BINARY_DIR}/Binaries)
+else()
+  find_library(UT3_SDL2_LIBRARY NAMES SDL2 REQUIRED)
+  find_path(UT3_SDL2_INCLUDE_DIR NAMES SDL.h PATH_SUFFIXES SDL2 REQUIRED)
+endif()
 
 ut3_package(SDL2Drv
   SOURCES

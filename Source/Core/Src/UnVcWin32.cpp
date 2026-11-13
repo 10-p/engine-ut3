@@ -1193,7 +1193,12 @@ void appPlatformInit()
 
 void appPlatformPostInit()
 {
+	// The early window is the Windows client's (which takes it over); the SDL 2 client makes its own.
+#if UT3_WITH_SDL2
+	if ( GIsGame && ParseParam(appCmdLine(),TEXT("windrv")) )
+#else
 	if ( GIsGame )
+#endif
 	{
 		// Register the window class
 		FString WindowClassName = FString(GPackage) + TEXT("Unreal") + TEXT("UWindowsClient");

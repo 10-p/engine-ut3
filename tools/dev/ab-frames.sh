@@ -12,6 +12,12 @@
 # display and GPU instead of the private X server. Kept per side: one frame per second of game time and the last
 # frame, as PNG, in <work>/.cache/ab/frames-<url>-q<quality>/{retail,ours}/; the comparison lists each kept frame.
 # Exit status 1 when the last frame differs in more than AB_MAX_BAD percent of pixels (default 0.5).
+#
+# Our side is the legacy stack, the reference: the Windows client and Direct3D 9 (-windrv -d3d9). AB_OURS names
+# another variant of the same exe, whose frames go to a folder of its own beside the others:
+#   AB_OURS=sdl-gl    the SDL 2 client with the OpenGL renderer (the exe's default)   -> .../ours-sdl-gl/
+#   AB_OURS=sdl-d3d9  the SDL 2 client with Direct3D 9 (-d3d9)                        -> .../ours-sdl-d3d9/
+# A variant is compared with retail's frames and, when they are there, with the reference's.
 set -u
 REPO=$(cd "$(dirname "$0")/../.." && pwd); W=$(dirname "$REPO")
 Q=$1; SECS=$2; shift 2
@@ -43,11 +49,19 @@ PY
 
 ARGS=("$@" -windowed -nosound -unattended -nopause -nomoviestartup -benchmark -dumpmovie -seconds=$SECS)
 [ "${AB_SKIP_RETAIL:-0}" = 1 ] && [ -d "$OUT/retail" ] || run_side retail retail-exe -nohomedir
-run_side ours ut3-retail-ref
+case "${AB_OURS:-}" in
+  "")       OURS=ours;          run_side ours ut3-retail-ref -windrv -d3d9 ;;
+  sdl-gl)   OURS=ours-sdl-gl;   run_side $OURS ut3-retail-ref ;;
+  sdl-d3d9) OURS=ours-sdl-d3d9; run_side $OURS ut3-retail-ref -d3d9 ;;
+  *) echo "AB_OURS: sdl-gl or sdl-d3d9"; exit 2 ;;
+esac
 
 rc=0
 for f in "$OUT"/retail/frame-*.png; do
-  n=$(basename "$f"); [ -e "$OUT/ours/$n" ] || { echo "$n: missing on our side"; rc=1; continue; }
-  printf '%s ' "$n"; python3 "$REPO/tools/dev/imgdiff.py" "$f" "$OUT/ours/$n" --out "$OUT/diff-$n" --max-bad "${AB_MAX_BAD:-0.5}"; last=$?
+  n=$(basename "$f"); [ -e "$OUT/$OURS/$n" ] || { echo "$n: missing on our side"; rc=1; continue; }
+  printf '%s against retail: ' "$n"; python3 "$REPO/tools/dev/imgdiff.py" "$f" "$OUT/$OURS/$n" --out "$OUT/diff-$OURS-$n" --max-bad "${AB_MAX_BAD:-0.5}"; last=$?
+  if [ "$OURS" != ours ] && [ -e "$OUT/ours/$n" ]; then
+    printf '%s against the reference: ' "$n"; python3 "$REPO/tools/dev/imgdiff.py" "$OUT/ours/$n" "$OUT/$OURS/$n" --max-bad "${AB_MAX_BAD:-0.5}"
+  fi
 done
 [ "${last:-1}" = 0 ] && [ $rc = 0 ]

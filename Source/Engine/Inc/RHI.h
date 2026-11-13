@@ -548,6 +548,14 @@ struct FCopyTextureRegion2D
 /** Initializes the RHI. */
 extern void RHIInit();
 
+/** Whether this run uses the Windows client (WinDrv, -windrv) instead of the SDL 2 client. */
+extern UBOOL appUseLegacyWindowsClient();
+
+/** Set by a client whose windows are not the system's own handles: gives the system's handle (a HWND) of one. */
+extern void* (*GGetNativeWindowHandle)(void* Window);
+/** Set by a renderer that switches the display mode itself (Direct3D's exclusive fullscreen): the client then leaves the mode alone. */
+extern UBOOL GRendererOwnsFullscreen;
+
 /** Shuts down the RHI. */
 extern void RHIExit();
 

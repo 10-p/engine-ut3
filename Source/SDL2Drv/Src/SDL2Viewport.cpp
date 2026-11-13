@@ -144,7 +144,7 @@ void FSDL2Viewport::Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT I
 			}
 
 			Uint32 WindowFlags = GSDL2WindowFlags;
-			if( NewFullscreen )
+			if( NewFullscreen && !GRendererOwnsFullscreen )
 			{
 				WindowFlags |= SDL_WINDOW_FULLSCREEN;
 			}
@@ -159,6 +159,14 @@ void FSDL2Viewport::Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT I
 				appErrorf(TEXT("SDL_CreateWindow(%ux%u) failed: %s"), NewSizeX, NewSizeY, UTF8_TO_TCHAR(SDL_GetError()));
 			}
 			SDL_GetMouseState(&MouseX,&MouseY);
+		}
+		else if( GRendererOwnsFullscreen )
+		{
+			// (Direct3D sizes the window of an exclusive fullscreen device itself)
+			if( !NewFullscreen )
+			{
+				SDL_SetWindowSize(Window,NewSizeX,NewSizeY);
+			}
 		}
 		else
 		{

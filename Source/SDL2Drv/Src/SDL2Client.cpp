@@ -5,6 +5,23 @@
 #include "SDL2Drv.h"
 #include "EngineAudioDeviceClasses.h"
 #include "NullAudio.h"
+#if _WINDOWS
+#include "SDL_syswm.h"
+#endif
+
+/** The system's handle of an SDL window, for a renderer that needs one (Direct3D). */
+static void* SDL2GetNativeWindowHandle( void* Window )
+{
+#if _WINDOWS
+	SDL_SysWMinfo Info;
+	SDL_VERSION(&Info.version);
+	if( Window && SDL_GetWindowWMInfo((SDL_Window*)Window,&Info) )
+	{
+		return Info.info.win.window;
+	}
+#endif
+	return Window;
+}
 
 /*-----------------------------------------------------------------------------
 	Class implementation.
@@ -175,6 +192,7 @@ void USDL2Client::Init( UEngine* InEngine )
 	Engine = InEngine;
 
 	debugf( NAME_Init, TEXT("Initializing SDL client...") );
+	GGetNativeWindowHandle = SDL2GetNativeWindowHandle;
 
 	if( SDL_InitSubSystem(SDL_INIT_VIDEO) != 0 )
 	{

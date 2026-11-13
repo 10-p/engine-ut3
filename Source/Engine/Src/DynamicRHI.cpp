@@ -24,6 +24,44 @@ FDynamicRHI* GDynamicRHI = NULL;
 /** The renderer of a build that has one which is not Direct3D: set by the launcher, which knows what was built. */
 FDynamicRHI* (*GCreatePlatformRHI)() = NULL;
 
+/** Set by a client whose windows are not the system's own handles: gives the system's handle (a HWND) of one. */
+void* (*GGetNativeWindowHandle)(void* Window) = NULL;
+
+/** Set by a renderer that switches the display mode itself (Direct3D's exclusive fullscreen): the client then leaves the mode alone. */
+UBOOL GRendererOwnsFullscreen = FALSE;
+
+/**
+ * Whether this run uses the Windows client (WinDrv) instead of the SDL 2 client: only when asked with -windrv, or
+ * where the SDL 2 client is not built.
+ */
+UBOOL appUseLegacyWindowsClient()
+{
+#if UT3_WITH_SDL2
+	return ParseParam(appCmdLine(),TEXT("windrv"));
+#else
+	return TRUE;
+#endif
+}
+
+/**
+ * Whether this run draws with the build's own renderer (OpenGL) and not with Direct3D: where it is built, unless
+ * Direct3D is asked for (-d3d9, -d3d10) or the Windows client is used, whose windows OpenGL here cannot take.
+ */
+static UBOOL UsePlatformRHI()
+{
+	if( !GCreatePlatformRHI )
+	{
+		return FALSE;
+	}
+#if _WINDOWS
+	if( ParseParam(appCmdLine(),TEXT("d3d9")) || ParseParam(appCmdLine(),TEXT("d3d10")) || appUseLegacyWindowsClient() )
+	{
+		return FALSE;
+	}
+#endif
+	return TRUE;
+}
+
 void RHIInit()
 {
 	if(!GDynamicRHI)
@@ -32,6 +70,10 @@ void RHIInit()
 		{
 			// Use the null RHI if it was specified during compile or on the command line, or if a commandlet is running.
 			GDynamicRHI = NullCreateRHI();
+		}
+		else if( UsePlatformRHI() )
+		{
+			GDynamicRHI = GCreatePlatformRHI();
 		}
 #if _WINDOWS
 		else
@@ -55,10 +97,6 @@ void RHIInit()
 		}
 #endif
 
-		if(!GDynamicRHI && GCreatePlatformRHI && !ParseParam(appCmdLine(),TEXT("nullrhi")) && !USE_NULL_RHI && !GIsUCC)
-		{
-			GDynamicRHI = GCreatePlatformRHI();
-		}
 		if(!GDynamicRHI)
 		{
 			// No renderer was built for this platform: run with the null RHI.
