@@ -55,13 +55,14 @@ in the build or fails to start (logged). `-nosound` still means no device at all
 `tools/dev/ab-client.sh` runs one command line on both sides and compares logs and frames.
 
 **Gates met (wine, headless, `windows-ref`).**
-- `ExampleGame.com make`: 0 errors; the packages match Epic's in every table and export size.
+- `ExampleGame.com make`: 0 errors. Every package has Epic's name, import and export tables and equal export sizes,
+  apart from a few source-text buffers that differ by line ends.
 - `ExampleEntry` through Direct3D 9 (wined3d): 0.04% of pixels differ from Epic's executable. The logs differ in
   what the trimming removed (FaceFX start-up, editor key bindings, UnrealEd's objects and its 3 shader types).
 - `PhysTest`: the PhysX scene is created, convex hulls, per-triangle meshes and the terrain height field are cooked
   and the objects simulate; 0.9% of pixels differ, all on physics objects.
 - `UT3.com make` from an empty tree on `windows-min`: 0 errors, 0 warnings. `UTGame.u` has Epic's 35,011 exports
-  with equal sizes except 25 source-text buffers (line ends).
+  with equal sizes except 25 source-text buffers (line ends); `UTGameContent.u` is equal throughout.
 
 ## Findings carried over from the analysis (see `../../../docs/decision-report.md`)
 
