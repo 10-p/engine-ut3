@@ -95,12 +95,14 @@ FPixelFormatInfo	GPixelFormats[] =
 	{ TEXT("R32F"),				1,			1,			1,			4,			1,				0,				0,				1			},	//	PF_R32F
 	{ TEXT("G16R16"),			1,			1,			1,			4,			2,				0,				0,				1			},	//	PF_G16R16
 	{ TEXT("G16R16F"),			1,			1,			1,			4,			2,				0,				0,				1			},	//	PF_G16R16F
-	{ TEXT("G16R16F_FILTER"),	1,			1,			1,			4,			2,				0,				0,				1			},	//	PF_G16R16F_FILTER
 	{ TEXT("G32R32F"),			1,			1,			1,			8,			2,				0,				0,				1			},	//	PF_G32R32F
 	{ TEXT("A2B10G10R10"),      1,          1,          1,          4,          4,              0,              0,              1           },  //  PF_A2B10G10R10
 	{ TEXT("A16B16G16R16"),		1,			1,			1,			8,			4,				0,				0,				1			},	//	PF_A16B16G16R16
 	{ TEXT("D24"),				1,			1,			1,			4,			1,				0,				0,				1			},	//	PF_D24
 };
+
+// one row per EPixelFormat, in the enum's order
+checkAtCompileTime( ARRAY_COUNT(GPixelFormats) == PF_MAX, GPixelFormatsDoesNotMatchEPixelFormat );
 
 //
 //	CalculateImageBytes

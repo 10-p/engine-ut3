@@ -198,7 +198,6 @@ FD3D9DynamicRHI::FD3D9DynamicRHI():
 	GPixelFormats[ PF_R32F			].PlatformFormat	= D3DFMT_R32F;
 	GPixelFormats[ PF_G16R16		].PlatformFormat	= D3DFMT_G16R16;
 	GPixelFormats[ PF_G16R16F		].PlatformFormat	= D3DFMT_G16R16F;
-	GPixelFormats[ PF_G16R16F_FILTER].PlatformFormat	= D3DFMT_G16R16F;
 	GPixelFormats[ PF_G32R32F		].PlatformFormat	= D3DFMT_G32R32F;
 	GPixelFormats[ PF_D24			].PlatformFormat    = (D3DFORMAT)(MAKEFOURCC('D','F','2','4'));
 

@@ -112,7 +112,6 @@ void AActor::SyncActorToRBPhysics()
 		if(!SkelComp->bSyncActorLocationToRootRigidBody)
 		{
 			Velocity = FVector(0.f);
-			AngularVelocity = FVector(0.f);
 			return;
 		}
 
@@ -178,7 +177,6 @@ void AActor::SyncActorToRBPhysics()
 	BodyInstance->PreviousVelocity = BodyInstance->Velocity;
 	BodyInstance->Velocity = BodyInstance->GetUnrealWorldVelocity();
 	Velocity = BodyInstance->Velocity;
-	AngularVelocity = BodyInstance->GetUnrealWorldAngularVelocity();
 
 	// Now we have to work out where to put the Actor to achieve the desired transform for the component.
 

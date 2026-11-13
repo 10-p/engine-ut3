@@ -5,6 +5,11 @@
 #
 #   tools/dev/mkrun.sh <name> <build-dir>        -> <work>/run/<name>
 #   tools/dev/mkrun.sh ut3-min build-windows-min
+#   tools/dev/mkrun.sh --retail <name> <build-dir>   the retail game as installed: retail's own script packages,
+#                                                inis and cooked content, run with -seekfreeloading. Only
+#                                                OnlineSubsystemPC.u is ours (retail has no such package): it is
+#                                                taken from a tree whose scripts are compiled (UT3_SCRIPT_TREE,
+#                                                default <work>/run/ut3-min).
 #   tools/dev/mkrun.sh epic-ref epic             the same tree around Epic's prebuilt January 2008 binaries, with
 #                                                Epic's own Engine/ and Source: the reference side of A/B runs
 #
@@ -13,6 +18,7 @@
 # ExampleGame/ takes Epic's sample content from the source drop (UT3_EPIC_DROP).
 set -eu
 REPO=$(cd "$(dirname "$0")/../.." && pwd); W=$(dirname "$REPO")
+RETAIL=0; [ "$1" = --retail ] && { RETAIL=1; shift; }
 NAME=$1; BUILD=$REPO/$2; RUN=$W/run/$NAME; EPIC=0; [ "$2" = epic ] && EPIC=1
 ASSETS=${UT3_ASSETS:-$W/ut3-assets}
 DROP=${UT3_EPIC_DROP:-$W/epic-sources/ue3-2008-01-main-3717-utgame/UnrealEngine3}
@@ -44,6 +50,17 @@ else
   for d in Config Shaders Localization; do ln -s "$REPO/Engine/$d" "$RUN/Engine/$d"; done
   cp -rs "$DROP/engine/Content" "$RUN/Engine/Content"
   ln -s "$REPO/Source" "$RUN/Development/Src"
+fi
+
+if [ $RETAIL = 1 ]; then
+  # UTGame as retail has it; the engine falls back to OnlineSubsystemPC when GameSpy is not in the build.
+  rm -rf "$RUN/ExampleGame" "$RUN/Development" "$RUN/Engine/Content"
+  cp "$ASSETS"/UTGame/Config/Default*.ini "$RUN/UTGame/Config/"
+  cp -rs "$ASSETS/UTGame/CookedPC" "$RUN/UTGame/CookedPC"
+  cp "${UT3_SCRIPT_TREE:-$W/run/ut3-min}/UTGame/Script/OnlineSubsystemPC.u" "$RUN/UTGame/CookedPC/"
+  ln -s "$ASSETS/UTGame/Localization" "$RUN/UTGame/Localization"
+  [ -d "$ASSETS/UTGame/Movies" ] && ln -s "$ASSETS/UTGame/Movies" "$RUN/UTGame/Movies"
+  echo "$RUN"; exit 0
 fi
 
 # UTGame: retail inis (the launcher asks for DefaultEngineGameSpy.ini), cooked content beside the loose paths.

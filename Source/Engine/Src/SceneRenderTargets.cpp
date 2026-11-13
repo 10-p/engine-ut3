@@ -488,7 +488,7 @@ void FSceneRenderTargets::InitDynamicRHI()
 
 #if SUPPORTS_VSM
 		// We need a 2-channel format to support VSM, and a dedicated surface to work with the filtering
-		EPixelFormat ShadowVarianceFmt=PF_G16R16F_FILTER;
+		EPixelFormat ShadowVarianceFmt=PF_G16R16F;
 		RenderTargets[ShadowVariance].Texture = RHICreateTexture2D(GetShadowVarianceTextureResolution(),GetShadowVarianceTextureResolution(), ShadowVarianceFmt,1,TexCreate_ResolveTargetable,NULL);
 		RenderTargets[ShadowVariance].Surface = RHICreateTargetableSurface(
 			GetShadowVarianceTextureResolution(),

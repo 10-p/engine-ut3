@@ -717,13 +717,6 @@ void URB_ConstraintInstance::InitConstraint(UPrimitiveComponent* PrimComp1, UPri
 
 		Desc.flags = 0;
 
-		if( Setup->bEnableProjection )
-		{
-			Desc.projectionMode = NX_JPM_POINT_MINDIST;
-			Desc.projectionDistance = 0.1f; // Linear projection when error > 0.1
-			Desc.projectionAngle = 10.f * ((FLOAT)PI/180.0f); // Angular projection when error > 10 degrees
-		}
-
 		/////////////// TWIST LIMIT
 		if(Setup->bTwistLimited)
 		{
