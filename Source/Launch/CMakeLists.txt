@@ -22,6 +22,9 @@ function(ut3_game NAME GAMENAME)
     # case-sensitive file system, and libpng is built from Thirdparty/.
     target_link_options(${EXE} PRIVATE /nodefaultlib:Faultrep.lib /nodefaultlib:Crypt32.lib /nodefaultlib:WtsApi32.lib
       /nodefaultlib:Iphlpapi.lib /nodefaultlib:Imm32.lib /nodefaultlib:libpng.lib /errorlimit:0)
+    # Epic's linker settings: a 3 MB stack, reserved and committed (the script compiler recurses deeply), and the
+    # whole 32-bit address space.
+    target_link_options(${EXE} PRIVATE /STACK:3145728,3145728 /LARGEADDRESSAWARE /NXCOMPAT)
   endif()
 endfunction()
 

@@ -37,11 +37,18 @@ if(MSVC)
   # Epic's projects: 4-byte struct packing, no RTTI, fast floating point, SSE, C++ exceptions.
   # The 4-byte packing is a force-included #pragma (Clang's /Zp4 cannot be raised again by #pragma pack).
   target_compile_options(ut3_settings INTERFACE /FI${CMAKE_SOURCE_DIR}/Source/Core/Inc/UT3DefaultPack.h
-    /GR- /fp:fast /arch:SSE2 /EHsc /Zc:wchar_t /GF- /Gy)
+    /GR- /fp:fast /arch:SSE2 /EHsc /Zc:wchar_t /GF- /Gy /Oy-
+    # The engine replaces operator delete(void*); C++14 sized deallocation would bypass it.
+    /Zc:sizedDealloc-)
   if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     # Code written for Visual C++ 2005.
+    # The engine calls member functions through null pointers and tests `this` inside them
+    # (UStruct::IsChildOf, UObject::IsA): keep those tests.
     target_compile_options(ut3_settings INTERFACE -fms-compatibility -fms-extensions -fdelayed-template-parsing
-      -Wno-everything)
+      -fno-delete-null-pointer-checks -fno-strict-aliasing -Wno-everything)
+    # Properties are destroyed and re-initialized in place (UArrayProperty::DestroyValue calls ~FArray and the
+    # nulled pointer is read again): the stores a destructor makes must survive it.
+    target_compile_options(ut3_settings INTERFACE -fno-lifetime-dse)
   endif()
 endif()
 
