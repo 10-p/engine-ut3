@@ -4,7 +4,7 @@
 Reads   <repo>/../epic-sources/ue3-2007-03-main-3127/UnrealEngine3/Development/External (never written)
         <repo>/../epic-sources/ue3-2011-05-main-8364-full/Development/External for libvorbis: the 2007 drop holds
         only Epic's SSE variant of it
-Writes  <repo>/Thirdparty/{zlib,libPNG,lzopro,libogg,libvorbis}
+Writes  <repo>/Thirdparty/{zlib,libPNG,lzopro,libogg,libvorbis,OpenAL,nvTriStrip}
 
 Only text files (sources, headers, licences) are copied, CRLF -> LF; prebuilt .lib files stay in epic-sources.
 The script refuses to overwrite: it is the record of where the vendored trees came from.
@@ -24,10 +24,12 @@ TREES = {
     "libPNG": ("libPNG", [""]),
     "lzopro": ("lzopro", ["", "include", "src"]),
     "libogg-1.1.3": ("libogg", ["", "include", "src"]),
+    "OpenAL-1.1": ("OpenAL", ["include"]),
+    "nvTriStrip": ("nvTriStrip", ["Inc", "Src"]),
     "libvorbis-1.1.2-original": ("libvorbis", ["", "include", "lib"]),
 }
 ROOTS = {"libvorbis-1.1.2-original": EXT2011}
-TEXT = {".c", ".h", ".ch", ".txt", ".1st", ".rsp"}
+TEXT = {".c", ".cpp", ".h", ".ch", ".txt", ".1st", ".rsp"}
 NAMES = {"license", "readme", "changes", "announce", "changelog", "faq", "index", "copying", "authors"}
 count = 0
 
@@ -62,7 +64,7 @@ for src, (dst, subs) in TREES.items():
             continue
         for cur, dirs, files in os.walk(root):
             dirs.sort()
-            if sub == "Src" and cur == root:
+            if sub == "Src" and cur == root and src == "zlib":
                 dirs[:] = []          # zlib: the library itself, not contrib/ and the platform ports
             for name in sorted(files):
                 if take(name):

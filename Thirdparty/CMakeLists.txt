@@ -38,3 +38,11 @@ add_library(vorbis STATIC ${_V}/analysis.c ${_V}/bitrate.c ${_V}/block.c ${_V}/c
   ${_V}/vorbisenc.c ${_V}/vorbisfile.c)
 target_include_directories(vorbis PUBLIC libvorbis/include PRIVATE libvorbis/lib)
 target_link_libraries(vorbis PUBLIC ogg PRIVATE ut3_thirdparty_settings)
+
+add_library(nvtristrip STATIC nvTriStrip/Src/NvTriStrip.cpp nvTriStrip/Src/NvTriStripObjects.cpp)
+target_include_directories(nvtristrip PUBLIC nvTriStrip/Inc PRIVATE nvTriStrip/Src)
+target_link_libraries(nvtristrip PRIVATE ut3_thirdparty_settings)
+
+# OpenAL 1.1 headers only: the engine loads the OpenAL library at run time.
+add_library(openal_headers INTERFACE)
+target_include_directories(openal_headers INTERFACE OpenAL/include)
