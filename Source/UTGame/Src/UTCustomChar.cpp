@@ -690,6 +690,24 @@ FCharacterInfo UUTCustomChar_Data::FindCharacter(const FString& InFaction, const
 /** Find the info class for a particular family */
 UClass* UUTCustomChar_Data::FindFamilyInfo(const FString& InFamilyID)
 {
+	// Families of mods are named in the ini (ModFamilies): they join the list on the first lookup.
+	if( !bAddedModFamilies )
+	{
+		bAddedModFamilies = TRUE;
+		for(INT i=0; i<ModFamilies.Num(); i++)
+		{
+			UClass* ModFamily = StaticLoadClass(UUTFamilyInfo::StaticClass(), NULL, *ModFamilies(i), NULL, LOAD_NoWarn, NULL);
+			if(ModFamily)
+			{
+				Families.AddUniqueItem(ModFamily);
+			}
+			else
+			{
+				debugf(NAME_Warning, TEXT("Mod family %s could not be loaded"), *ModFamilies(i));
+			}
+		}
+	}
+
 	for(INT i=0; i<Families.Num(); i++)
 	{
 		UClass* InfoClass = Families(i);

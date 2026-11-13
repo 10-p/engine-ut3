@@ -127,6 +127,10 @@ UBOOL FDownloadableContent::InstallDownloadableContent(const TCHAR* Name, const 
 		GuidCache.AddItem(FName(*(FString("GuidCache_") + Name)));
 		GameEngine->AddPackagesToFullyLoad(FULLYLOAD_Always, TEXT(""), GuidCache, TRUE);
 
+		// classes and per-object-config objects the installed files have sections for: they read their settings again
+		TArray<UClass*> ClassesToReload;
+		TArray<UObject*> ObjectsToReload;
+
 		for (INT FileIndex = 0; FileIndex < NonPackageFiles.Num(); FileIndex++)
 		{
 			FFilename ContentFile = FFilename(NonPackageFiles(FileIndex)).GetCleanFilename();
@@ -211,6 +215,31 @@ UBOOL FDownloadableContent::InstallDownloadableContent(const TCHAR* Name, const 
 			}
 			
 			check(NewConfigFile);
+
+			// note what the file has sections for (as the later main line's UDownloadableContentManager does)
+			{
+				FConfigFile InstalledFile;
+				InstalledFile.Read(*NonPackageFiles(FileIndex));
+				for (TMap<FString, FConfigSection>::TIterator It(InstalledFile); It; ++It)
+				{
+					const FString& Section = It.Key();
+					UClass* SectionClass = FindObject<UClass>(NULL, *Section, TRUE);
+					if (SectionClass)
+					{
+						ClassesToReload.AddUniqueItem(SectionClass);
+					}
+					else
+					{
+						const INT Space = Section.InStr(TEXT(" "));
+						UObject* PerObject = Space != INDEX_NONE ? FindObject<UObject>(ANY_PACKAGE, *Section.Left(Space), FALSE) : NULL;
+						if (PerObject)
+						{
+							ObjectsToReload.AddUniqueItem(PerObject);
+						}
+					}
+				}
+			}
+
 			if (GameEngine)
 			{
 				// look for packages to load for maps
@@ -257,6 +286,33 @@ UBOOL FDownloadableContent::InstallDownloadableContent(const TCHAR* Name, const 
 					GameEngine->AddPackagesToFullyLoad( FULLYLOAD_Game_PostLoadClass, TEXT("LoadForAllGameTypes"), PackageNames, TRUE );
 				}
 			}
+		}
+
+		// the settings are in the config cache now: objects that have read theirs before read them again
+		if (ClassesToReload.Num())
+		{
+			for (FObjectIterator It; It; ++It)
+			{
+				UClass* Class = It->GetClass();
+				// per-object-config objects are named by their own sections
+				if (Class->HasAnyClassFlags(CLASS_Config | CLASS_Localized) && !Class->HasAnyClassFlags(CLASS_PerObjectConfig))
+				{
+					for (INT ClassIndex = 0; ClassIndex < ClassesToReload.Num(); ClassIndex++)
+					{
+						if (It->IsA(ClassesToReload(ClassIndex)))
+						{
+							It->ReloadConfig();
+							It->ReloadLocalized();
+							break;
+						}
+					}
+				}
+			}
+		}
+		for (INT ObjectIndex = 0; ObjectIndex < ObjectsToReload.Num(); ObjectIndex++)
+		{
+			ObjectsToReload(ObjectIndex)->ReloadConfig();
+			ObjectsToReload(ObjectIndex)->ReloadLocalized();
 		}
 	}
 /*
