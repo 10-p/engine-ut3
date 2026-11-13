@@ -18,13 +18,16 @@
 #   click <x> <y>             move the pointer there (screen pixels) and click
 # The game runs windowed with -nosound -unattended -nomoviestartup. Its log is copied to <out-dir>/Launch.log.
 # UT3_WINEPREFIX and UT3_DISPLAY choose another wine prefix and display for a second walk at the same time.
+# UT3_DISPLAY=:0 runs on the real display and GPU; 'shot' reads the private server's screen, so there use the
+# game's own screenshot key instead ("key F9": a .bmp in UTGame/ScreenShots, copied to <out-dir> at the end).
 set -u
 REPO=$(cd "$(dirname "$0")/../.." && pwd); W=$(dirname "$REPO")
 TREE=$W/run/$1; OUT=$(mkdir -p "$2" && cd "$2" && pwd); STEPS=$(realpath "$3"); STEPDIR=$(dirname "$STEPS"); shift 3
 export HOME=$W/.wine-home WINEPREFIX=${UT3_WINEPREFIX:-$W/.wine-prefix} WINEDEBUG=${WINEDEBUG:--all} DISPLAY=${UT3_DISPLAY:-:97}
 export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml=;winedbg.exe=d;d3dx9_35,d3dx10_35=n,b}"
 unset WAYLAND_DISPLAY
-"$W/bin/xvfb-up.sh" "$DISPLAY"
+# UT3_DISPLAY may be the real display (":0": the machine's GPU); the private X server is started for any other
+[ "$DISPLAY" = ":0" ] || "$W/bin/xvfb-up.sh" "$DISPLAY"
 rm -f "$OUT"/*.png "$TREE/UTGame/Logs/Launch.log"
 shot() { python3 -W ignore "$W/tools/xwd2png.py" "$W/.cache/xvfb/Xvfb_screen0" "$OUT/$1.png" > /dev/null; }
 cd "$TREE/Binaries" || exit 2
@@ -53,4 +56,7 @@ done < "$STEPS"
 kill $PID 2>/dev/null
 /usr/lib/x86_64-linux-gnu/wine/wineserver -k 2>/dev/null
 for l in "$TREE/UTGame/Logs/Launch.log" "$TREE/User/UTGame/Logs/Launch.log"; do [ -e "$l" ] && cp "$l" "$OUT/Launch.log"; done
+for d in "$TREE/UTGame/ScreenShots" "$TREE/User/UTGame/ScreenShots"; do
+  [ -d "$d" ] && for f in "$d"/*.bmp; do [ -e "$f" ] && python3 -c "import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])" "$f" "$OUT/$(basename "${f%.bmp}").png" && rm "$f"; done
+done
 ls "$OUT"/*.png 2>/dev/null | wc -l | sed 's/$/ screenshots/'

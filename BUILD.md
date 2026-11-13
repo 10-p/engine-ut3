@@ -78,24 +78,32 @@ R=$UT3_WORK/run/ut3-min
 ```
 tools/dev/mkrun.sh --retail-exe retail-exe                        # the retail install around its own UT3.exe
 tools/dev/mkrun.sh --retail ut3-retail-ref build-windows-ref
-AB_EXEC=pin.txt tools/dev/ab-retail.sh 1 60 "DM-Deck?SpectatorOnly=1?NumPlay=0" -exec=pin.txt
-AB_EXEC=pin.txt AB_SET="MaxMultisamples=1" tools/dev/ab-retail.sh 5 80 "DM-Deck?SpectatorOnly=1?NumPlay=0" -exec=pin.txt
+# start each tree once (the first start writes UTEngine.ini), then:
+AB_EXEC=pin.txt tools/dev/ab-frames.sh 1 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -exec=pin.txt
+AB_EXEC=pin.txt tools/dev/ab-frames.sh 5 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -exec=pin.txt
 ```
 
-`ab-retail.sh <quality> <seconds> <url> [switches]` runs retail's exe and ours on the same command line under the
-same wine, both set to one of the game's five quality buckets (`tools/dev/set-quality.py`; without it the game
-picks the lowest under wine's software renderer), and compares the last frames (`tools/dev/imgdiff.py`: exit
-status 1 above 0.1% of pixels). Graphics work is checked at bucket 1 and bucket 5. A pinned view comes from an exec
-file with a `BugItGo x y z pitch yaw roll` line, run as a spectator on a map without bots.
-
+- **`ab-frames.sh <quality> <game seconds> <url> [switches]`** is the frame-for-frame comparison. Both exes run
+  Epic's benchmark mode (`-benchmark -dumpmovie -seconds=N`): a fixed time step, every frame saved from the back
+  buffer, so frame K is the same moment on both sides. One frame per second is kept and compared
+  (`tools/dev/imgdiff.py`). `UT3_DISPLAY=:0` runs both on the real display and GPU; `AB_SET="Key=Value ..."`
+  overrides single settings.
+- Both sides are set to one of the game's five quality buckets (`tools/dev/set-quality.py`; left alone the game
+  picks the lowest under wine's software renderer). Graphics work is checked at bucket 1 and bucket 5.
+- A pinned view comes from an exec file: `ToggleHUD`, then `BugItGo x y z pitch yaw roll`, run as a spectator on a
+  map without bots (`WHEREAMI` on our build gives a position inside a map).
+- **`ui-walk.sh <tree> <out-dir> <steps-file>`** plays a scripted walk through the menus (keys, clicks, text,
+  named screenshots) on one exe; the same walk on both gives the screens to compare. Walks are in
+  `tools/dev/walks`. Retail needs its product key once per tree: `walks/retail-key.walk` types it from the work
+  folder's private file (`../.ut3-cdkey`, never in the repository, a log or a screenshot); our build asks for none.
+- `ab-retail.sh` is the older comparison from screenshots of the X screen (needs `Pause` in the exec file).
+- Retail's exe runs `-nohomedir`, so its inis and logs stay in its tree; it needs the install's original
+  `steam_api.dll` and the native `d3dx9_35.dll` beside it (`mkrun.sh --retail-exe` arranges both).
 - Test switches (`-ini:`), the position commands (`TELEPORT`, `WHEREAMI`) and how to run with and without bots:
   `docs/CHEAT-COMMANDS.md`.
-- Retail's exe runs `-nohomedir`, so its inis and logs stay in its tree.
-- With 4x multisampling retail's exe draws black under wine's software GL; bucket 5 is compared with
-  `MaxMultisamples=1` until a run on a real GPU.
 - Two runs at once need two wine prefixes: `UT3_WINEPREFIX=<folder in the work folder>` for the second one (each run
   ends by stopping its prefix's wine server).
-- `tools/dev/ab-client.sh` is the older harness against Epic's prebuilt January 2008 ExampleGame (`mkrun.sh epic-ref
+- `tools/dev/ab-client.sh` is the harness against Epic's prebuilt January 2008 ExampleGame (`mkrun.sh epic-ref
   epic`); that exe cannot load retail content.
 
 ## Census and inspection tools

@@ -1,0 +1,21 @@
+# From the main menu: Campaign, New Campaign, and what follows. One screenshot per step.
+key Return
+wait 4
+shot 20-campaign
+key Return
+wait 5
+shot 21-new-campaign
+key Return
+wait 5
+shot 22-after-return
+key Return
+wait 6
+shot 23-after-return
+key Return
+wait 20
+shot 24-later
+wait 25
+shot 25-later
+key Return
+wait 15
+shot 26-later
