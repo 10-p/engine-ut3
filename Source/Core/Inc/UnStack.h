@@ -20,7 +20,8 @@ enum {MAX_SIMPLE_RETURN_VALUE_SIZE = 64 };
  * a typedef for the size of an UnrealScript variable; typedef'd because this value must be synchronized between the
  * script compiler and the script VM
  */
-typedef WORD VariableSizeType;
+// One byte, as in the UT3 branch: retail and mod bytecode is encoded this way (Epic's main line uses a WORD).
+typedef BYTE VariableSizeType;
 
 /**
  * This is the largest possible size that a single variable can be; a variables size is determined by multiplying the
