@@ -31,12 +31,12 @@
 #include "EngineMaterialClasses.h"
 #include "EnginePhysicsClasses.h"
 #include "EngineSequenceClasses.h"
-//#include "EngineUserInterfaceClasses.h" // included by Editor.h which is Included by UnrealEd.h above
+#include "EngineUserInterfaceClasses.h"
 #include "EngineUIPrivateClasses.h"
 #include "EngineUISequenceClasses.h"
 #include "EngineSoundClasses.h"
 #include "EngineInterpolationClasses.h"
-//#include "EngineParticleClasses.h" // included by UnrealEd.h above
+#include "EngineParticleClasses.h"
 #include "EngineAIClasses.h"
 #include "EngineAnimClasses.h"
 #include "EngineDecalClasses.h"
@@ -50,7 +50,9 @@
 #include "GameFrameworkClasses.h"
 #include "GameFrameworkAnimClasses.h"
 #include "UnrealScriptTestClasses.h"
+#if UT3_WITH_UNREALED
 #include "UnrealEdPrivateClasses.h"
+#endif
 #if GAMENAME == WARGAME
 #include "WarfareGameClasses.h"
 #include "WarfareGameCameraClasses.h"
@@ -80,16 +82,20 @@
 #include "UTGameAIClasses.h"
 #include "UTGameOnslaughtClasses.h"
 #include "UTGameUIFrontEndClasses.h"
+#if UT3_WITH_UNREALED
 #include "UTEditorClasses.h"
+#endif
 #elif GAMENAME == EXAMPLEGAME
 #include "ExampleGameClasses.h"
+#if UT3_WITH_UNREALED
 #include "ExampleEditorClasses.h"
+#endif
 #else
 #error Hook up your game name here
 #endif
-#include "EditorPrivate.h"
-#include "ALAudio.h"
-#include "NullRHI.h"
+#if UT3_WITH_EDITOR_COMMANDLETS
+#include "Editor.h"
+#endif
 #endif
 
 #include "FMallocAnsi.h"

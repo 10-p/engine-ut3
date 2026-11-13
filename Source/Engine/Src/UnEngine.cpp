@@ -421,7 +421,17 @@ void UEngine::InitializeObjectReferences()
 #if WITH_UE3_NETWORKING
 	if (OnlineSubsystemClass == NULL && DefaultOnlineSubsystemName.Len())
 	{
-		OnlineSubsystemClass = LoadClass<UOnlineSubsystem>(NULL, *DefaultOnlineSubsystemName, NULL, LOAD_None, NULL);
+		// An online subsystem is a native class. When the configured one is not in this build (retail asks for
+		// GameSpy), the local subsystem takes its place: profiles and LAN play work, the online service does not.
+		FString SubsystemName = DefaultOnlineSubsystemName;
+		const TCHAR* LocalSubsystemName = TEXT("OnlineSubsystemPC.OnlineSubsystemPC");
+		if ( StaticFindObject(UClass::StaticClass(), NULL, *SubsystemName) == NULL
+			&& StaticFindObject(UClass::StaticClass(), NULL, LocalSubsystemName) != NULL )
+		{
+			debugf(NAME_Init, TEXT("Online subsystem %s is not in this build; using %s."), *SubsystemName, LocalSubsystemName);
+			SubsystemName = LocalSubsystemName;
+		}
+		OnlineSubsystemClass = LoadClass<UOnlineSubsystem>(NULL, *SubsystemName, NULL, LOAD_None, NULL);
 	}
 #endif	//#if WITH_UE3_NETWORKING
 

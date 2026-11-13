@@ -133,29 +133,6 @@ UBOOL USkeletalMeshComponent::LineCheck(
 		return Retval;
 	}
 
-	// Special case for line checks just against the bounds.
-	if(bEnableLineCheckWithBounds)
-	{
-		FVector LineDir = End - Start;
-		FVector OneOverLineDir;
-		OneOverLineDir.X = Square(LineDir.X) > Square(DELTA) ? 1.0f / LineDir.X : 0.0f;
-		OneOverLineDir.Y = Square(LineDir.Y) > Square(DELTA) ? 1.0f / LineDir.Y : 0.0f;
-		OneOverLineDir.Z = Square(LineDir.Z) > Square(DELTA) ? 1.0f / LineDir.Z : 0.0f;
-
-		FCheckResult Hit(1.f);
-		UBOOL bHit = LineBoxIntersect(Bounds.Origin, Bounds.BoxExtent + Extent, Start, LineDir, OneOverLineDir, Hit);
-		if(bHit)
-		{
-			Result = Hit;
-			Result.Actor = Owner;
-			Result.Component = this;	
-			Result.BoneName = SkeletalMesh->RefSkeleton(0).Name;
-			Retval = FALSE;
-		}
-
-		return Retval;
-	}
-
 	// Normal code path testing against PhysicsAsset
 	UBOOL bZeroExtent = Extent.IsZero();
 	UBOOL bWantSimpleCheck = (SkeletalMesh->bUseSimpleBoxCollision && !bZeroExtent) || (SkeletalMesh->bUseSimpleLineCollision && bZeroExtent);

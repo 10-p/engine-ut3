@@ -567,7 +567,7 @@ void FScene::AddLightSceneInfo_RenderThread(FLightSceneInfo* LightSceneInfo)
 				const FPrimitiveSceneInfoCompact& PrimitiveSceneInfoCompact = *PrimitiveIt;
 				UBOOL bAffectsModShadowPrimitive = FALSE;
 				// create modulated shadow interaction for primitives affected by the light
-				if( PrimitiveSceneInfoCompact.Component->bCullModulatedShadowOnBackfaces &&
+				if( GAllowBetterModulatedShadows &&
 					LightSceneInfoCompact.AffectsModShadowPrimitive(PrimitiveSceneInfoCompact) )
 				{
 					// create mod shadow interaction and add to light/primitive lists
@@ -617,7 +617,7 @@ void FScene::AddLightSceneInfo_RenderThread(FLightSceneInfo* LightSceneInfo)
 
 			// find the set of primitives that are affected by this light and its shadow
 			if( LightSceneInfo->LightShadowMode == LightShadow_ModulateBetter &&
-				PrimitiveSceneInfoCompact.Component->bCullModulatedShadowOnBackfaces &&
+				GAllowBetterModulatedShadows &&
 				GAllowBetterModulatedShadows )
 			{
 				if( LightSceneInfoCompact.AffectsModShadowPrimitive(PrimitiveSceneInfoCompact) )

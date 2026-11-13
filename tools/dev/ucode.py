@@ -51,7 +51,7 @@ class Dis:
     """One walk over a script.  out: list of (offset, depth, text)."""
     def __init__(self, pk, code, vsize=1, listing=False):
         self.pk, self.c, self.i, self.vs, self.out, self.depth, self.listing = pk, code, 0, vsize, [], 0, listing
-        self.unaligned_labels = 0
+        self.unaligned_labels = 0; self.no_lines = False
 
     def u8(self): v = self.c[self.i]; self.i += 1; return v
     def u16(self): v, = struct.unpack_from('<H', self.c, self.i); self.i += 2; return v
@@ -149,7 +149,8 @@ class Dis:
                 elif nm == 'JumpIfNot': self.emit(at, f'{nm} ->{self.u16()}'); e()
                 elif nm == 'Iterator': self.emit(at, nm); e(); self.emit(self.i, f'  ->{self.u16()}')
                 elif nm == 'Switch': self.emit(at, f'{nm} size {self.vsz()}'); e()
-                elif nm == 'Assert': self.emit(at, f'{nm} line {self.u16()} debug {self.u8()}'); e()
+                elif nm == 'Assert':
+                    line = self.u16(); self.emit(at, f'{nm} debug {self.u8()}' if self.no_lines else f'{nm} line {line} debug {self.u8()}'); e()
                 elif nm == 'Case':
                     w = self.u16(); self.emit(at, f'{nm} ->{w}')
                     if w != 0xFFFF: e()
@@ -194,7 +195,8 @@ class Field:
         size = r.i()
         if size < 0 or r.o + size > end: raise ValueError(f'script size {size}')
         self.code = pk.image[r.o:r.o + size]; r.o += size
-        d = Dis(pk, self.code, vsize, listing); self.listing = d.run(); self.unaligned_labels = d.unaligned_labels
+        d = Dis(pk, self.code, vsize, listing); d.no_lines = listing == 'nolines'
+        self.listing = d.run(); self.unaligned_labels = d.unaligned_labels
         fname = lambda: self._name(r)
         if self.cls == 'Function':
             self.inative, self.precedence, self.flags = struct.unpack_from('<HBI', pk.image, r.o); r.o += 7
@@ -330,7 +332,7 @@ def code_diff(path_a, path_b, show=10):
     def load(path):
         pk = upk.Package(path); out = {}
         for i in struct_exports(pk):
-            try: f = Field(pk, i, listing=True)
+            try: f = Field(pk, i, listing='nolines')        # an assert's source line is not compared
             except Exception as ex: out[pk.full_name(i).lower()] = ('ERR', str(ex), 0); continue
             text = '\n'.join(f'{"  " * (d - 1)}{t}' for _, d, t in f.listing)
             flags = getattr(f, 'flags', 0) if f.cls == 'Function' else 0
@@ -340,12 +342,12 @@ def code_diff(path_a, path_b, show=10):
     same = differ = 0; flagdiff = 0; shown = 0
     for k in sorted(a):
         if k not in b: continue
-        if a[k][0] == b[k][0]: same += 1
+        if a[k][0].lower() == b[k][0].lower(): same += 1    # names differ in case between builds: not a difference
         else:
             differ += 1
             if shown < show:
                 shown += 1; la, lb = a[k][0].split('\n'), b[k][0].split('\n')
-                i = next((i for i in range(min(len(la), len(lb))) if la[i] != lb[i]), min(len(la), len(lb)))
+                i = next((i for i in range(min(len(la), len(lb))) if la[i].lower() != lb[i].lower()), min(len(la), len(lb)))
                 print(f'DIFF {a[k][1]}: line {i}: {la[i].strip() if i < len(la) else "<end>"!r} | {lb[i].strip() if i < len(lb) else "<end>"!r}')
         if a[k][2] != b[k][2]: flagdiff += 1
     print(f'structs: {len(a)} / {len(b)}; in both: {same + differ}; same code: {same}; different: {differ}; '

@@ -374,9 +374,6 @@ class USkeletalMeshComponent : public UMeshComponent
 	/** If true, DistanceFactor for this SkeletalMeshComponent will be added to global chart. */
 	BITFIELD bChartDistanceFactor:1;
 
-	/** If TRUE, line checks will test against the bounding box of this skeletal mesh component and return a hit if there is a collision. */
-	BITFIELD bEnableLineCheckWithBounds:1;
-
 	// CLOTH
 	// Under Development! Not a fully supported feature at the moment.
 
@@ -1681,6 +1678,9 @@ class USkeletalMesh : public UObject
 	
 	/** Asset used for previewing bounds in AnimSetViewer. Makes setting up LOD distance factors more reliable. */
 	UPhysicsAsset*					BoundsPreviewAsset;
+
+	/** Bone to start drawing bones from (SkeletalMeshComponent.bDisplayBones); a member of the retail class. */
+	FName							StartDisplayBoneName;
 
 	/** LOD bias to use for PC.						*/
 	INT								LODBiasPC;

@@ -48,8 +48,10 @@ fi
 
 # UTGame: retail inis (the launcher asks for DefaultEngineGameSpy.ini), cooked content beside the loose paths.
 cp "$ASSETS"/UTGame/Config/Default*.ini "$RUN/UTGame/Config/"
+# OnlineSubsystemPC is added to the script packages: it is the online subsystem a build without GameSpy runs on.
 sed -i \
        -e 's#^+Paths=..\\UTGame\\Content#+Paths=..\\UTGame\\Content\r\n+Paths=..\\UTGame\\CookedPC#' \
+       -e 's#^+EditPackages=OnlineSubsystemGameSpy#&\r\n+EditPackages=OnlineSubsystemPC#' \
        "$RUN/UTGame/Config/DefaultEngine.ini"
 cp "$RUN/UTGame/Config/DefaultEngine.ini" "$RUN/UTGame/Config/DefaultEngineGameSpy.ini"
 cp -rs "$ASSETS/UTGame/CookedPC" "$RUN/UTGame/CookedPC"

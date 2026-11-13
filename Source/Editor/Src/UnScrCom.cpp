@@ -1438,19 +1438,9 @@ UBOOL FScriptCompiler::GetToken( FToken& Token, const FPropertyBase* Hint/*=NULL
 		}
 		else if( IsHex )
 		{
+			// a number is an int constant whatever is expected (the UT3 branch; the main line makes a byte of it when a byte is)
 			TCHAR* End = Token.Identifier + appStrlen(Token.Identifier);
-			if ( Hint != NULL && Hint->Type == CPT_Byte )
-			{
-				Token.SetConstByte( Hint->Enum, static_cast<BYTE>(appStrtoi(Token.Identifier, &End, 0) & 0xFF) );
-			}
-			else
-			{
-				Token.SetConstInt( appStrtoi(Token.Identifier,&End,0) );
-			}
-		}
-		else if ( Hint != NULL && Hint->Type == CPT_Byte )
-		{
-			Token.SetConstByte( Hint->Enum, static_cast<BYTE>(appAtoi(Token.Identifier) & 0xFF) );
+			Token.SetConstInt( appStrtoi(Token.Identifier,&End,0) );
 		}
 		else
 		{

@@ -537,7 +537,7 @@ UBOOL UUISkin::RenameStyleGroup( const FString& OldStyleGroupName, const FString
 			StyleGroups(GroupNameIndex) = NewStyleGroupName;
 
 			GroupNameIndex = StyleGroupMap.FindRef(OldStyleGroupName);
-			StyleGroupMap(GroupNameIndex) = NewStyleGroupName;
+			StyleGroupMap.SetItem(GroupNameIndex, NewStyleGroupName);
 
 			TArray<UUISkin*> SkinsToUpdate;
 			SkinsToUpdate.AddItem(this);
@@ -549,7 +549,7 @@ UBOOL UUISkin::RenameStyleGroup( const FString& OldStyleGroupName, const FString
 				INT* pGroupNameIndex = CurrentSkin->StyleGroupMap.Find(OldStyleGroupName);
 				if ( pGroupNameIndex != NULL )
 				{
-					CurrentSkin->StyleGroupMap(*pGroupNameIndex) = NewStyleGroupName;
+					CurrentSkin->StyleGroupMap.SetItem(*pGroupNameIndex, NewStyleGroupName);
 				}
 
 				TArray<UUIStyle*> Styles;

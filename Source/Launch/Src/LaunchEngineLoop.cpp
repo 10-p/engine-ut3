@@ -573,6 +573,9 @@ void appGetGameNativeScriptPackageNames(TArray<FString>& PackageNames, UBOOL bCa
 	{
 #if WITH_GAMESPY
 		PackageNames.AddItem(TEXT("OnlineSubsystemGameSpy"));
+#else
+		// without the GameSpy SDK the game runs on the local online subsystem (see UEngine::InitializeObjectReferences)
+		PackageNames.AddItem(TEXT("OnlineSubsystemPC"));
 #endif
 	}
 #endif	//#if WITH_UE3_NETWORKING
@@ -959,6 +962,8 @@ void VerifyShaderSourceFiles()
  * time though is an invaluable tool for sanity checking and bringing up new
  * platforms.
  */
+// one very long function of independent checks: optimizing it takes the compiler many minutes and gains nothing
+#pragma optimize("", off)
 void CheckNativeClassSizes()
 {
 #if CHECK_NATIVE_CLASS_SIZES  // pass in via /DCHECK_NATIVE_CLASS_SIZES or set CL=/DCHECK_NATIVE_CLASS_SIZES and then this will be activated.  Good for setting up on your continuous integration machine
@@ -994,8 +999,10 @@ void CheckNativeClassSizes()
 	#include "GameFrameworkClasses.h"
 	#include "GameFrameworkAnimClasses.h"
 	#include "UnrealScriptTestClasses.h"
-#if !CONSOLE	
+#if UT3_WITH_EDITOR_COMMANDLETS
 	#include "EditorClasses.h"
+#endif
+#if UT3_WITH_UNREALED
 	#include "UnrealEdClasses.h"
 	#include "UnrealEdCascadeClasses.h"
 	#include "UnrealEdPrivateClasses.h"
@@ -1036,13 +1043,13 @@ void CheckNativeClassSizes()
 #include "UTGamevehicleClasses.h"
 #include "UTGameOnslaughtClasses.h"
 #include "UTGameUIFrontEndClasses.h"
-#if _WINDOWS
+#if UT3_WITH_UNREALED
 	#include "UTEditorClasses.h"
 #endif
 
 #elif GAMENAME == EXAMPLEGAME
 	#include "ExampleGameClasses.h"
-#if !CONSOLE
+#if UT3_WITH_UNREALED
     #include "ExampleEditorClasses.h"
 #endif
 #else
@@ -1067,6 +1074,7 @@ void CheckNativeClassSizes()
 	}
 #endif  // #fi CHECK_NATIVE_CLASS_SIZES 
 }
+#pragma optimize("", on)
 
 
 //#define EPICINTERNAL_CHECK_FOR_WARFARE_MILESTONE_BUILD 0 // this is set by the build machine
@@ -2683,6 +2691,9 @@ void InitializeRegistrantsAndRegisterNames()
 	#if WITH_UE3_NETWORKING
 		AutoInitializeRegistrantsOnlineSubsystemGameSpy( Lookup );
 	#endif	//#if WITH_UE3_NETWORKING
+#elif WITH_UE3_NETWORKING
+	// the local online subsystem, for a build without the GameSpy SDK
+	AutoInitializeRegistrantsOnlineSubsystemPC( Lookup );
 #endif
 
 #elif GAMENAME == EXAMPLEGAME
@@ -2770,6 +2781,8 @@ void InitializeRegistrantsAndRegisterNames()
 	#if WITH_UE3_NETWORKING
 		AutoGenerateNamesOnlineSubsystemGameSpy();
 	#endif	//#if WITH_UE3_NETWORKING
+#elif WITH_UE3_NETWORKING
+	AutoGenerateNamesOnlineSubsystemPC();
 #endif
 
 #elif GAMENAME == EXAMPLEGAME

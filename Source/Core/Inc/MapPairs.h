@@ -100,6 +100,23 @@ public:
 		return Elements(Id).Value;
 	}
 
+	/** The element at a place in the order the elements were added. */
+	ElementType& GetByIndex(INT Index)
+	{
+		return Elements(Index).Value;
+	}
+	const ElementType& GetByIndex(INT Index) const
+	{
+		return Elements(Index).Value;
+	}
+
+	/** Removes the element at a place; the elements after it move down one place. */
+	void RemoveByIndex(INT Index)
+	{
+		Elements.Remove(Index);
+		Rehash();
+	}
+
 	/**
 	 * Adds an element.  Without duplicate keys, an element with the same key is replaced in place.
 	 * @return the id of the element; valid until the next removal

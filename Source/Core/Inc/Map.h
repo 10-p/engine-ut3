@@ -785,101 +785,62 @@ public:
 	typedef TMapBase<ElementType,INT,TRUE> Super;
 	typedef typename TContainerTraits<ElementType>::ConstInitType ElementInitType;
 
-	/** Default constructor. */
+	// The elements are the keys of the map in the order they were added, and an element's value is its place
+	// in that order.  The class adds no member to the map: retail script gives it the size of a map
+	// (as in the UT3 branch; the main line keeps a separate array of the elements).
+
 	TLookupMap() {}
 
-	/** Copy constructor. */
 	TLookupMap(const TLookupMap& InCopy)
 	:	Super(InCopy)
-	,	UniqueElements(InCopy.UniqueElements)
 	{}
 
-	/** Assignment operator. */
 	TLookupMap& operator=(const TLookupMap& Other)
 	{
 		Super::operator=(Other);
-		UniqueElements = Other.UniqueElements;
 		return *this;
 	}
 
 	/**
-	 * Adds a new element to the map.  If the element already exists, do not add it again.
+	 * Adds a new element to the list.
 	 *
-	 * @param	InElement			the element to add.
-	 * @param	bAllowDuplicates	specify TRUE to allow the element to be inserted even if that element
-	 *								already exists at a different location in the array.
+	 * @param	Element				the value of the element to add
+	 * @param	bAllowDuplicates	TRUE to add the element even when the list has it already
 	 *
-	 * @return	the index [into the Pairs array] where the element was inserted, or the location
-	 *			of any previously existing values.
+	 * @return	the index of the element in the list
 	 */
 	INT AddItem(ElementInitType Element,UBOOL bAllowDuplicates=FALSE )
 	{
-		INT Result = INDEX_NONE;
-
-		// If desired, check that the element isn't in the map yet.
-		INT* CurrentIndex = NULL;
 		if(!bAllowDuplicates)
 		{
-			CurrentIndex = Find(Element);
+			INT* CurrentIndex = this->Find(Element);
+			if(CurrentIndex != NULL)
+			{
+				// The element is already in the map; return the existing index
+				return *CurrentIndex;
+			}
 		}
 
-		if(CurrentIndex != NULL)
-		{
-			// The element is already in the map; return the existing index
-			Result = *CurrentIndex;
-		}
-		else
-		{
-			// Append the element to the array of unique elements.
-			Result = UniqueElements.AddItem(Element);
-
-			// Add the element's index to the map.
-			Super::Pairs.Add(typename Super::FPairInitializer(Element,Result));
-		}
-
+		const INT Result = Super::Pairs.Num();
+		Super::Pairs.Add(typename Super::FPairInitializer(Element,Result));
 		return Result;
 	}
 	INT AddItemEx( const ElementType& Element, UBOOL bAllowDuplicates=FALSE )
 	{
-		INT Result = INDEX_NONE;
-
-		// If desired, check that the element isn't in the map yet.
-		INT* CurrentIndex = NULL;
-		if(!bAllowDuplicates)
-		{
-			CurrentIndex = Find(Element);
-		}
-
-		if(CurrentIndex != NULL)
-		{
-			// The element is already in the map; return the existing index
-			Result = *CurrentIndex;
-		}
-		else
-		{
-			// Append the element to the array of unique elements.
-			Result = UniqueElements.AddItem(Element);
-
-			// Add the element's index to the map.
-			Super::Pairs.Add(typename Super::FPairInitializer(Element,Result));
-		}
-
-		return Result;
+		return AddItem(Element,bAllowDuplicates);
 	}
 
 	/**
-	 * Removes an element at a specified index from the map.
+	 * Removes the element at an index.
 	 *
-	 * @param	IndexToRemove	the index of the element that should be removed
-	 *
-	 * @return	TRUE if the element was successfully removed.
+	 * @return	TRUE if the index was valid
 	 */
 	UBOOL Remove( INT IndexToRemove )
 	{
-		if ( UniqueElements.IsValidIndex(IndexToRemove) )
+		if ( IsValidIndex(IndexToRemove) )
 		{
-			RemoveItem(UniqueElements(IndexToRemove));
-
+			Super::Pairs.RemoveByIndex(IndexToRemove);
+			SynchronizeIndexValues(IndexToRemove);
 			return TRUE;
 		}
 
@@ -887,77 +848,73 @@ public:
 	}
 
 	/**
-	 * Removes an element from the map.
+	 * Removes every occurrence of an element.
 	 *
-	 * @param	InKey	the element that should be removed
-	 *
-	 * @return	the number of elements that were removed.
+	 * @return	the number of elements removed
 	 */
 	INT RemoveItem(ElementInitType Element)
 	{
 		INT NumElementsRemoved = 0;
-		for(typename Super::TKeyIterator It(*this,Element);It;++It)
+		for(INT ElementIndex = Super::Pairs.Num() - 1;ElementIndex >= 0;ElementIndex--)
 		{
-			const INT IndexToRemove = It.Value();
-
-			// Remove each matching element from the unique elements array and the index map.
-			UniqueElements.Remove(IndexToRemove);
-			It.RemoveCurrent();
-
-			// after removal of the element, all pairs which occur in the array AFTER the
-			// the element removed no longer have the correct value for the Pair.Value
-			SynchronizeIndexValues(IndexToRemove);
-
-			++NumElementsRemoved;
+			if(Super::Pairs.GetByIndex(ElementIndex).Key == Element)
+			{
+				Super::Pairs.RemoveByIndex(ElementIndex);
+				++NumElementsRemoved;
+			}
+		}
+		if(NumElementsRemoved > 0)
+		{
+			SynchronizeIndexValues();
 		}
 		return NumElementsRemoved;
 	}
 
 	/* === TArray interface === */
-	/**
-	 * Retrieve the element (key) at the specified index
-	 */
-	ElementType& GetItem( INT ElementIndex )
-	{
-		checkSlow(IsValidIndex(ElementIndex));
-		return UniqueElements(ElementIndex);
-	}
 	const ElementType& GetItem( INT ElementIndex ) const
 	{
 		checkSlow(IsValidIndex(ElementIndex));
-		return UniqueElements(ElementIndex);
-	}
-	ElementType& operator()( INT ElementIndex )
-	{
-		checkSlow(IsValidIndex(ElementIndex));
-		return UniqueElements(ElementIndex);
+		return Super::Pairs.GetByIndex(ElementIndex).Key;
 	}
 	const ElementType& operator()( INT ElementIndex ) const
 	{
 		checkSlow(IsValidIndex(ElementIndex));
-		return UniqueElements(ElementIndex);
+		return Super::Pairs.GetByIndex(ElementIndex).Key;
 	}
 	UBOOL IsValidIndex( INT ElementIndex ) const
 	{
-		return UniqueElements.IsValidIndex(ElementIndex);
+		return ElementIndex >= 0 && ElementIndex < Super::Pairs.Num();
 	}
 
-	const TArray<ElementType>& GetUniqueElements() const
+	/** Replaces the element at an index. */
+	void SetItem( INT ElementIndex, ElementInitType NewElement )
 	{
-		return UniqueElements;
+		checkSlow(IsValidIndex(ElementIndex));
+		Super::Pairs.GetByIndex(ElementIndex).Key = NewElement;
+		Super::Pairs.Relax();
 	}
 
-	/** Replaces the elements in this lookup map with the items from the specified array.  The TArray must be of the same type as this lookup map */
+	/** @return the elements, in the order they were added */
+	TArray<ElementType> GetUniqueElements() const
+	{
+		TArray<ElementType> Result;
+		Result.Empty(Super::Pairs.Num());
+		for(INT ElementIndex = 0;ElementIndex < Super::Pairs.Num();ElementIndex++)
+		{
+			new(Result) ElementType(Super::Pairs.GetByIndex(ElementIndex).Key);
+		}
+		return Result;
+	}
+
 	TLookupMap& operator=(const TArray<ElementType>& Other)
 	{
-		Empty(Other.Num());
+		this->Empty(Other.Num());
 		for(INT Index = 0;Index < Other.Num();Index++)
 		{
 			AddItem(Other(Index));
 		}
 		return *this;
 	}
-	/** Appends the specified array to this lookup map.  The TArray must be of the same type as this lookup map */
 	TLookupMap& operator+=(const TArray<ElementType>& Other)
 	{
 		for(INT Index = 0;Index < Other.Num();Index++)
@@ -969,21 +926,15 @@ public:
 	
 private:
 
-	TArray<ElementType> UniqueElements;
-
 	/**
 	 * Makes sure that the Value member for each element in the Pairs array is the index of that
 	 * element in the Pairs array.
-	 *
-	 * @param	StartIndex	the index to begin checking.  If not specified, synchronizes the entire array.
 	 */
 	void SynchronizeIndexValues(INT StartIndex = 0)
 	{
-		for(INT ElementIndex = StartIndex;ElementIndex < UniqueElements.Num();ElementIndex++)
+		for(INT ElementIndex = StartIndex;ElementIndex < Super::Pairs.Num();ElementIndex++)
 		{
-			INT* OldElementIndex = Find(UniqueElements(ElementIndex));
-			check(OldElementIndex);
-			*OldElementIndex = ElementIndex;
+			Super::Pairs.GetByIndex(ElementIndex).Value = ElementIndex;
 		}
 	}
 };

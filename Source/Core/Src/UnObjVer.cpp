@@ -11,7 +11,8 @@
 #define PRIVATE_VERSION			131
 
 // Defined separately so the build script can get to it easily (DO NOT CHANGE THIS MANUALLY)
-#define	ENGINE_VERSION	3717
+// the engine build retail UT3 2.1 reports; packages it saved must not count as newer than the engine
+#define	ENGINE_VERSION	3809
 
 #define	BUILT_FROM_CHANGELIST	208373
 

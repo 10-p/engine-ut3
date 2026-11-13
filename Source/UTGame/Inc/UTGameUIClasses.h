@@ -1441,7 +1441,6 @@ public:
 
     virtual UObject* GetUObjectInterfaceUIListElementProvider(){return this;}
     virtual UObject* GetUObjectInterfaceUIListElementCellProvider(){return this;}
-    NO_DEFAULT_CONSTRUCTOR(UUTUIDataStore_2DStringList)
 	/* === UIListElementProvider === */
 	virtual TArray<FName> GetElementProviderTags();
 	virtual INT GetElementCount( FName FieldName );

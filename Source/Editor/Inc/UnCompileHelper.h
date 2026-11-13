@@ -800,7 +800,8 @@ public:
 			B = Byte;
 			return 1;
 		}
-		else if( TokenType==TOKEN_Const && Type==CPT_Int && Int>=0 && Int<256 )
+		// 255 stays an int that is cast: the UT3 branch compiles it so, and retail bytecode has it
+		else if( TokenType==TOKEN_Const && Type==CPT_Int && Int>=0 && Int<255 )
 		{
 			B = (BYTE) Int;
 			return 1;

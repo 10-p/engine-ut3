@@ -480,7 +480,7 @@ void FPrimitiveSceneInfo::AddToScene()
 				FLightSceneInfo* LightSceneInfo = LightEnvironmentSceneInfo.Lights(LightIndex);
 				// add interaction for primitives affected by the modulated shadow of this light
 				if( LightSceneInfo->LightShadowMode == LightShadow_ModulateBetter &&
-					Component->bCullModulatedShadowOnBackfaces &&
+					GAllowBetterModulatedShadows &&
 					GAllowBetterModulatedShadows )
 				{
 					if( FLightSceneInfoCompact(LightSceneInfo).AffectsModShadowPrimitive(CompactPrimitiveSceneInfo) )
@@ -511,7 +511,7 @@ void FPrimitiveSceneInfo::AddToScene()
 				const FLightSceneInfoCompact& LightSceneInfoCompact = *DynamicLightIt;
 				// add interaction for primitives affected by the modulated shadow of this light
 				if( LightSceneInfoCompact.LightSceneInfo->LightShadowMode == LightShadow_ModulateBetter &&
-					Component->bCullModulatedShadowOnBackfaces &&
+					GAllowBetterModulatedShadows &&
 					GAllowBetterModulatedShadows )
 				{
 					// add interaction for primitives affected by the modulated shadow of this light
@@ -545,7 +545,7 @@ void FPrimitiveSceneInfo::AddToScene()
 				const FLightSceneInfoCompact& LightSceneInfoCompact = *LightIt;
 
 				if( LightSceneInfoCompact.LightSceneInfo->LightShadowMode == LightShadow_ModulateBetter &&
-					Component->bCullModulatedShadowOnBackfaces &&
+					GAllowBetterModulatedShadows &&
 					GAllowBetterModulatedShadows )
 				{
 					// add interaction for primitives affected by the modulated shadow of this light

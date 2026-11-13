@@ -511,12 +511,6 @@ public:
 	/** Whether the primitive supports/ allows static shadowing */
 	BITFIELD	bUsePrecomputedShadows:1;
 
-	/** 
-	* If TRUE, the primitive backfaces won't allow for modulated shadows to be cast on them. 
-	* If FALSE, could help performance since the mesh doesn't have to be drawn again to cull the backface shadows 
-	*/
-	BITFIELD	bCullModulatedShadowOnBackfaces:1;
-
 	// Collision flags.
 
 	BITFIELD	CollideActors:1;
