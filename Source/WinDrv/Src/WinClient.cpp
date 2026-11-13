@@ -5,9 +5,9 @@
 
 #include "WinDrv.h"
 #include "EngineAudioDeviceClasses.h"
-#include "..\..\Launch\Resources\resource.h"
+#include "../../Launch/Resources/resource.h"
 #pragma pack(push,8)
-#include <OleAuto.h>
+#include <oleauto.h>
 #include <WbemIdl.h>
 #pragma pack(pop)
 

@@ -3,9 +3,9 @@
  */
 
 #include "EditorPrivate.h"
-#include "..\..\UnrealEd\Inc\Utils.h"
-#include "..\..\UnrealEd\Inc\ResourceIDs.h"
-#include "..\..\UnrealEd\Inc\Properties.h"
+#include "../../UnrealEd/Inc/Utils.h"
+#include "../../UnrealEd/Inc/ResourceIDs.h"
+#include "../../UnrealEd/Inc/Properties.h"
 
 ///////////////////////////////////////////////////////////////////////////////
 //

@@ -47,7 +47,7 @@
 	#include "../FaceFX/FxRenderWidgetUE3.h"
 #endif // WITH_FACEFX
 
-#include "..\..\Launch\Resources\resource.h"
+#include "../../Launch/Resources/resource.h"
 
 /*------------------------------------------------------------------------------
 	Implementations.

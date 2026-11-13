@@ -17,7 +17,7 @@
 
 #if _MSC_VER
 	#pragma pack(push,8)
-		#include <MMSystem.h>
+		#include <mmsystem.h>
 	#pragma pack(pop)
 	#undef PlaySound
 #endif

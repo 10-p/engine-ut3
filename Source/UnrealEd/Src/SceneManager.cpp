@@ -4,7 +4,7 @@
 
 #include "UnrealEd.h"
 #include "SceneManager.h"
-#include "..\..\Launch\Resources\resource.h"
+#include "../../Launch/Resources/resource.h"
 #include "UnTerrain.h"
 #include "EngineSequenceClasses.h"
 #include "Properties.h"

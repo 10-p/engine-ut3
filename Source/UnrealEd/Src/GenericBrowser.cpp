@@ -12,7 +12,7 @@
 #include "ScopedTransaction.h"
 #include "GenericBrowser.h"
 #include "ReferencedAssetsBrowser.h"
-#include "..\..\Launch\Resources\resource.h"
+#include "../../Launch/Resources/resource.h"
 #include "GenericBrowserToolBar.h"
 #include "SourceControlIntegration.h"
 #include "BusyCursor.h"

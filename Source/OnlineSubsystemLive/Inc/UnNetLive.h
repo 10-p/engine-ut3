@@ -16,7 +16,7 @@
 			#pragma warning(disable:4001)
 			#pragma warning(disable:4201)
 			#pragma warning(disable:4214)
-			#include <MMSystem.h>
+			#include <mmsystem.h>
 			#include <dsound.h>
 			#include <shlobj.h>
 		#pragma warning(pop)

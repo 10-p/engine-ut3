@@ -10,7 +10,7 @@ UnWTInterface.cpp: Debugger Interface Interface
 #include "UnWTInterface.h"
 
 #pragma pack(push,8)
-#include <ShellApi.h>
+#include <Shellapi.h>
 #pragma pack(pop)
 
 #define UCSIDE

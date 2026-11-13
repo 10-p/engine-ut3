@@ -4,7 +4,7 @@
 
 // Includes.
 #include "UnrealEd.h"
-#include "..\..\Core\Inc\UnMsg.h"
+#include "../../Core/Inc/UnMsg.h"
 #include "Properties.h"
 
 // Thread exchange.

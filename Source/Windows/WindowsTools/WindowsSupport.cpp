@@ -7,8 +7,8 @@
 
 #include "Common.h"
 #include "StringUtils.h"
-#include "..\..\IpDrv\Inc\GameType.h"
-#include "..\..\IpDrv\Inc\DebugServerDefs.h"
+#include "../../IpDrv/Inc/GameType.h"
+#include "../../IpDrv/Inc/DebugServerDefs.h"
 #include "ByteStreamConverter.h"
 #include "WindowsTarget.h"
 #include "CriticalSection.h"

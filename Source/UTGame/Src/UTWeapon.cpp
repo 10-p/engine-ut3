@@ -5,7 +5,7 @@
 
 #include "UTGame.h"
 #include "EngineAnimClasses.h"
-#include "UTGameVehicleClasses.h"
+#include "UTGamevehicleClasses.h"
 #include "UTGameOnslaughtClasses.h"
 #include "UTGameAIClasses.h"
 #include "UnPath.h"

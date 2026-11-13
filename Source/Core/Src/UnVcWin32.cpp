@@ -20,15 +20,15 @@
 #pragma pack(pop)
 
 // Resource includes.
-#include "../../Launch/Resources/Resource.h"
+#include "../../Launch/Resources/resource.h"
 
 #pragma pack(push,8)
 #include <string.h>
 #include <TlHelp32.h>				// For module info.
 #include <DbgHelp.h>				// For stack walker.
 #include <psapi.h>
-#include <ShellAPI.h>
-#include <MMSystem.h>
+#include <Shellapi.h>
+#include <mmsystem.h>
 
 #include <rpcsal.h>					// from DXSDK
 #include <gameux.h>					// from DXSDK For IGameExplorer
@@ -36,8 +36,8 @@
 #include <intshcut.h>
 
 // For getting the MAC address
-#include <WinSock.h>
-#include <Iphlpapi.h>
+#include <winsock.h>
+#include <iphlpapi.h>
 
 #include <wincrypt.h>
 

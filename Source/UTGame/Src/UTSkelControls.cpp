@@ -4,7 +4,7 @@
 #include "UTGame.h"
 #include "EngineAnimClasses.h"
 #include "UTGameAnimationClasses.h"
-#include "UTGameVehicleClasses.h"
+#include "UTGamevehicleClasses.h"
 
 IMPLEMENT_CLASS(UUTSkelControl_TurretConstrained);
 IMPLEMENT_CLASS(UUTSkelControl_MantaBlade);

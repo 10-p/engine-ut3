@@ -7,7 +7,7 @@
 
 #include "UTGame.h"
 #include "UTGameAIClasses.h"
-#include "UTGameVehicleClasses.h"
+#include "UTGamevehicleClasses.h"
 #include "UnPath.h"
 
 IMPLEMENT_CLASS(AUTBot);

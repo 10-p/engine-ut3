@@ -17,7 +17,7 @@
 #include "AllocatorFixedSizeFreeList.h"
 
 #if !CONSOLE && defined(_MSC_VER)
-#include "..\Debugger\UnDebuggerCore.h"
+#include "../Debugger/UnDebuggerCore.h"
 #endif
 
 UBOOL GDisallowNetworkTravel = FALSE;

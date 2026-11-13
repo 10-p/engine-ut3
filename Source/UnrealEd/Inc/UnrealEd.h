@@ -60,7 +60,7 @@ enum
 #include "Controls.h"
 #include "Buttons.h"
 
-#include "..\..\Editor\Src\EditorPrivate.h"
+#include "../../Editor/Src/EditorPrivate.h"
 #include "UnInterpolationHitProxy.h"
 
 #include "DockingParent.h"
@@ -116,8 +116,8 @@ struct WxButtonCollection
 
 // unrealed stuff
 
-#include "..\..\core\inc\unmsg.h"
-#include "..\src\GeomFitUtils.h"
+#include "../../Core/Inc/UnMsg.h"
+#include "../Src/GeomFitUtils.h"
 
 extern class UUnrealEdEngine* GUnrealEd;
 
@@ -140,7 +140,7 @@ extern class UUnrealEdEngine* GUnrealEd;
 #include "StatusBars.h"
 #include "FCallbackDeviceEditor.h"
 #include "EditorFrame.h"
-#include "..\..\Launch\Inc\LaunchApp.h"
+#include "../../Launch/Inc/LaunchApp.h"
 #include "UnrealEdApp.h"
 #include "Wizards.h"
 #include "SpeedTreeEditor.h"

@@ -15,7 +15,7 @@
 #include "UTGameSequenceClasses.h"
 #include "UTGameUIClasses.h"
 #include "UTGameAIClasses.h"
-#include "UTGameVehicleClasses.h"
+#include "UTGamevehicleClasses.h"
 #include "UTGameOnslaughtClasses.h"
 #include "UTGameUIFrontEndClasses.h"
 #include "UTDownloadableContent.h"
@@ -31,7 +31,7 @@
 #include "UTGameSequenceClasses.h"
 #include "UTGameUIClasses.h"
 #include "UTGameAIClasses.h"
-#include "UTGameVehicleClasses.h"
+#include "UTGamevehicleClasses.h"
 #include "UTGameOnslaughtClasses.h"
 #include "UTGameUIFrontEndClasses.h"
 #undef AUTOGENERATE_FUNCTION
@@ -48,7 +48,7 @@
 #include "UTGameSequenceClasses.h"
 #include "UTGameUIClasses.h"
 #include "UTGameAIClasses.h"
-#include "UTGameVehicleClasses.h"
+#include "UTGamevehicleClasses.h"
 #include "UTGameOnslaughtClasses.h"
 #include "UTGameUIFrontEndClasses.h"
 #undef AUTOGENERATE_FUNCTION
@@ -87,7 +87,7 @@ void AutoGenerateNamesUTGame()
 	#include "UTGameSequenceClasses.h"
 	#include "UTGameUIClasses.h"
 	#include "UTGameAIClasses.h"
-	#include "UTGameVehicleClasses.h"
+	#include "UTGamevehicleClasses.h"
 	#include "UTGameOnslaughtClasses.h"
 	#include "UTGameUIFrontEndClasses.h"
 	#undef AUTOGENERATE_FUNCTION

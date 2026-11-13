@@ -12,7 +12,7 @@
 #include "DebugToolExec.h"
 #include "UnTexAlignTools.h"
 #include "SourceControlIntegration.h"
-#include "..\..\Launch\Resources\resource.h"
+#include "../../Launch/Resources/resource.h"
 #include "Properties.h"
 #include "PropertyWindowManager.h"
 #include "FileHelpers.h"

@@ -7,7 +7,7 @@
 #include "MouseDeltaTracker.h"
 #include "Properties.h"
 #include "PropertyUtils.h"
-#include "..\..\Launch\Resources\resource.h"
+#include "../../Launch/Resources/resource.h"
 #include "SpeedTree.h"
 
 #if WITH_SPEEDTREE

@@ -7,7 +7,7 @@
 #include "UTGameUIClasses.h"
 #include "UnPath.h"
 #include "EngineInterpolationClasses.h"
-#include "UTGameVehicleClasses.h"
+#include "UTGamevehicleClasses.h"
 #include "EngineAudioDeviceClasses.h"
 #include "EngineSoundClasses.h"
 #include "EngineSoundNodeClasses.h"

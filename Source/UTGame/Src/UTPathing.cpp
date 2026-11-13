@@ -6,7 +6,7 @@
 #include "UTGame.h"
 #include "UnPath.h"
 #include "DebugRenderSceneProxy.h"
-#include "UTGameVehicleClasses.h"
+#include "UTGamevehicleClasses.h"
 
 IMPLEMENT_CLASS(AUTJumpPad);
 IMPLEMENT_CLASS(UUTTrajectoryReachSpec);

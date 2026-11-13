@@ -4,7 +4,7 @@
 
 #include "UTGame.h"
 #include "UTGameSequenceClasses.h"
-#include "UTGameVehicleClasses.h"
+#include "UTGamevehicleClasses.h"
 #include "EngineInterpolationClasses.h"
 #include "UnLinkedObjDrawUtils.h"
 

@@ -4,7 +4,7 @@
 //=============================================================================
 
 #include "UTGame.h"
-#include "UTGameVehicleClasses.h"
+#include "UTGamevehicleClasses.h"
 #include "UTGameAIClasses.h"
 #include "UTGameOnslaughtClasses.h"
 #include "UnNet.h"

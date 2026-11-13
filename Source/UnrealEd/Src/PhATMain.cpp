@@ -7,7 +7,7 @@
 #include "PhAT.h"
 #include "EnginePhysicsClasses.h"
 #include "EngineAnimClasses.h"
-#include "..\..\Launch\Resources\resource.h"
+#include "../../Launch/Resources/resource.h"
 #include "MouseDeltaTracker.h"
 #include "Properties.h"
 

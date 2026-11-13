@@ -8,7 +8,7 @@
 #include "EnginePhysicsClasses.h"
 #include "ConvexDecompTool.h"
 #include "StaticMeshEditor.h"
-#include "..\..\Launch\Resources\resource.h"
+#include "../../Launch/Resources/resource.h"
 #include "MeshUtils.h"
 #include "Properties.h"
 #include "DlgGenericComboEntry.h"

@@ -6,7 +6,7 @@
 #include "EnginePrivate.h"
 
 #if !CONSOLE && !PLATFORM_UNIX
-#include "NVTriStrip.h"
+#include "NvTriStrip.h"
 
 /**
 * Converts a triangle list into a triangle strip.

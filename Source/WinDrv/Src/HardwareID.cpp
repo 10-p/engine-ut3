@@ -9,8 +9,8 @@ This code taken with minimal modifications from PCCompat2007.6.29.4.
 // PCCOMPAT CHANGE - ADD INCLUDE
 #include <atlbase.h>
 
-#include "Powrprof.h"
-#include "hardwareid.h"
+#include "powrprof.h"
+#include "HardwareID.h"
 
 // PCCOMPAT CHANGE -  Add lib linkage to powrprof
 #pragma comment(lib, "Powrprof.lib")

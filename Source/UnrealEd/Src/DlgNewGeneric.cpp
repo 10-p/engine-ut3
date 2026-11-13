@@ -4,7 +4,7 @@
 
 #include "UnrealEd.h"
 #include "Factories.h"
-#include "..\..\Launch\Resources\resource.h"
+#include "../../Launch/Resources/resource.h"
 #include "Properties.h"
 #include "GenericBrowser.h"
 

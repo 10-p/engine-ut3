@@ -22,7 +22,7 @@
 #include "UnTerrain.h"
 #include "ScopedTransaction.h"
 #include "BusyCursor.h"
-#include "..\..\UnrealEd\Inc\DlgColladaResource.h"
+#include "../../UnrealEd/Inc/DlgColladaResource.h"
 #include "SpeedTree.h"
 #include "EngineMaterialClasses.h"
 #include "BSPOps.h"

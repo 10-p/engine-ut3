@@ -6,7 +6,7 @@
 #ifndef __DLGSOUNDNODEWAVEOPTIONS_H__
 #define __DLGSOUNDNODEWAVEOPTIONS_H__
 
-#include "TrackableWIndow.h"
+#include "TrackableWindow.h"
 
 // PCF Begin
 /**

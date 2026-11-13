@@ -9,7 +9,7 @@
 #include "EngineAnimClasses.h"
 #include "ScopedTransaction.h"
 #include "Properties.h"
-#include "..\..\Launch\Resources\resource.h"
+#include "../../Launch/Resources/resource.h"
 
 static const FLOAT	TranslateSpeed = 0.25f;
 static const FLOAT  RotateSpeed = static_cast<FLOAT>( 1.0*(PI/180.0) );

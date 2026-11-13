@@ -251,7 +251,7 @@ FRunnableThread*							AsyncIOThread;
 UBOOL FDeferredUpdateResource::bNeedsUpdate = TRUE;
 
 #if _WINDOWS
-#include "..\..\Launch\Resources\resource.h"
+#include "../../Launch/Resources/resource.h"
 /** Resource ID of icon to use for Window */
 #if   GAMENAME == WARGAME || GAMENAME == GEARGAME
 INT			GGameIcon	= IDICON_GoW;
@@ -1025,7 +1025,7 @@ void CheckNativeClassSizes()
 #include "UTGameSequenceClasses.h"
 #include "UTGameUIClasses.h"
 #include "UTGameAIClasses.h"
-#include "UTGameVehicleClasses.h"
+#include "UTGamevehicleClasses.h"
 #include "UTGameOnslaughtClasses.h"
 #include "UTGameUIFrontEndClasses.h"
 #if _WINDOWS

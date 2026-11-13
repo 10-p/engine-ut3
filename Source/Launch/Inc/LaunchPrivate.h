@@ -76,7 +76,7 @@
 #include "UTGameAnimationClasses.h"
 #include "UTGameSequenceClasses.h"
 #include "UTGameUIClasses.h"
-#include "UTGameVehicleClasses.h"
+#include "UTGamevehicleClasses.h"
 #include "UTGameAIClasses.h"
 #include "UTGameOnslaughtClasses.h"
 #include "UTGameUIFrontEndClasses.h"

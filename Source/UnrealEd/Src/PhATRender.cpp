@@ -8,7 +8,7 @@
 #include "EnginePhysicsClasses.h"
 #include "EngineAnimClasses.h"
 #include "ScopedTransaction.h"
-#include "..\..\Launch\Resources\resource.h"
+#include "../../Launch/Resources/resource.h"
 
 static const FColor BoneUnselectedColor(170,155,225);
 static const FColor BoneSelectedColor(185,70,0);

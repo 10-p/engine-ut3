@@ -3,8 +3,8 @@
  */
 
 #include "NetworkManager.h"
-#include "..\..\IpDrv\Inc\DebugServerDefs.h"
-#include "..\..\IpDrv\Inc\GameType.h"
+#include "../../IpDrv/Inc/DebugServerDefs.h"
+#include "../../IpDrv/Inc/GameType.h"
 #include "ByteStreamConverter.h"
 #include "StringUtils.h"
 

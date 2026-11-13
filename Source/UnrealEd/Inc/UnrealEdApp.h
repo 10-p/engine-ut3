@@ -23,7 +23,7 @@ class WxPropertyWindow;
 class WxPropertyWindowFrame;
 class WxTerrainEditor;
 
-#include "../../Unrealed/src/ConvexDecompTool.h"
+#include "../../UnrealEd/Src/ConvexDecompTool.h"
 
 /*-----------------------------------------------------------------------------
 	FAutoConvexCollision

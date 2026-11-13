@@ -5,7 +5,7 @@
 #include "UTGame.h"
 #include "UTGameUIClasses.h"
 #include "UTGameOnslaughtClasses.h"
-#include "UTGameVehicleClasses.h"
+#include "UTGamevehicleClasses.h"
 #include "EngineMaterialClasses.h"
 
 IMPLEMENT_CLASS(UUTUIScene_Hud);

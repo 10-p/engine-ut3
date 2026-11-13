@@ -3,7 +3,7 @@
  */
 #include "UTGame.h"
 #include "EngineAnimClasses.h"
-#include "UTGameVehicleClasses.h"
+#include "UTGamevehicleClasses.h"
 #include "UTGameAnimationClasses.h"
 #include "UTGameAIClasses.h"
 

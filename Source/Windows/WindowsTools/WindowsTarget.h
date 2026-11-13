@@ -6,9 +6,9 @@
 #define _WINDOWSTARGET_H_
 
 #include "Common.h"
-#include "..\..\IpDrv\Inc\GameType.h"
+#include "../../IpDrv/Inc/GameType.h"
 #include "Socket.h"
-#include "RefCountedTarget.h"
+#include "refcountedtarget.h"
 
 enum EOverlappedEventType
 {

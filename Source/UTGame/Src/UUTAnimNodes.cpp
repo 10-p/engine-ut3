@@ -6,7 +6,7 @@
 #include "UTGame.h"
 #include "EngineAnimClasses.h"
 #include "UTGameAnimationClasses.h"
-#include "UTGameVehicleClasses.h"
+#include "UTGamevehicleClasses.h"
 
 IMPLEMENT_CLASS(UUTAnimBlendBase);
 IMPLEMENT_CLASS(UUTAnimBlendByIdle);
