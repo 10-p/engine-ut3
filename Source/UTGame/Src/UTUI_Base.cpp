@@ -1206,6 +1206,52 @@ void UUTUIScene_MessageBox::PreRenderCallback()
 {
 	Super::PreRenderCallback();
 
+	RepositionElements();
+}
+
+void UUTUIScene_MessageBox::Tick( FLOAT DeltaTime )
+{
+	Super::Tick(DeltaTime);
+
+	// The script raises the flag when the message grows or the resolution changes. The labels get their new sizes
+	// when the scene next lays them out, so the dialog is placed again each tick until the sizes it is placed
+	// from have stopped changing.
+	if ( bRepositionButtons )
+	{
+		static TMap<UUTUIScene_MessageBox*,FVector> PlacedFrom;
+		const FVector Sizes(
+			TitleLabel ? TitleLabel->GetPosition(UIFACE_Bottom, EVALPOS_PixelOwner) : 0.f,
+			MessageLabel ? MessageLabel->GetPosition(UIFACE_Bottom, EVALPOS_PixelOwner) : 0.f,
+			MessageLabel ? MessageLabel->GetPosition(UIFACE_Right, EVALPOS_PixelOwner) : 0.f );
+		const FVector* LastSizes = PlacedFrom.Find(this);
+		const UBOOL bMessagePending = MessageLabel != NULL && Sizes.Z <= 0.f;
+		if ( LastSizes != NULL && *LastSizes == Sizes && !bMessagePending )
+		{
+			PlacedFrom.Remove(this);
+			bRepositionButtons = FALSE;
+		}
+		else
+		{
+			PlacedFrom.Set(this, Sizes);
+			RepositionElements();
+		}
+	}
+}
+
+/** Sets a widget face and tells whether that moved it. */
+static UBOOL MoveFace( UUIScreenObject* Widget, FLOAT Value, EUIWidgetFace Face, EPositionEvalType Type )
+{
+	if ( Abs(Widget->GetPosition(Face, Type) - Value) < 0.5f )
+	{
+		return FALSE;
+	}
+	Widget->UUIScreenObject::SetPosition(Value, Face, Type);
+	return TRUE;
+}
+
+UBOOL UUTUIScene_MessageBox::RepositionElements()
+{
+	UBOOL bMoved = FALSE;
 	if(GIsGame)
 	{
 		FVector2D ViewportSize;
@@ -1235,16 +1281,16 @@ void UUTUIScene_MessageBox::PreRenderCallback()
 			// Title
 			if ( TitleLabel != NULL )
 			{
-				TitleLabel->UUIScreenObject::SetPosition(CurrentX, UIFACE_Left, EVALPOS_PixelViewport);
-				TitleLabel->UUIScreenObject::SetPosition(CurrentY, UIFACE_Top, EVALPOS_PixelOwner);
+				bMoved |= MoveFace(TitleLabel, CurrentX, UIFACE_Left, EVALPOS_PixelViewport);
+				bMoved |= MoveFace(TitleLabel, CurrentY, UIFACE_Top, EVALPOS_PixelOwner);
 				CurrentY += TitleHeight+TextPadding;
 			}
 
 			// Message
 			if ( ScrollWindow != NULL )
 			{
-				ScrollWindow->UUIScreenObject::SetPosition(CurrentX, UIFACE_Left, EVALPOS_PixelViewport);
-				ScrollWindow->UUIScreenObject::SetPosition(CurrentY, UIFACE_Top, EVALPOS_PixelOwner);
+				bMoved |= MoveFace(ScrollWindow, CurrentX, UIFACE_Left, EVALPOS_PixelViewport);
+				bMoved |= MoveFace(ScrollWindow, CurrentY, UIFACE_Top, EVALPOS_PixelOwner);
 				CurrentY += MessageHeight;
 			}
 		}
@@ -1282,16 +1328,18 @@ void UUTUIScene_MessageBox::PreRenderCallback()
 					CurrentButton->SetDockTarget(UIFACE_Top, NULL, UIFACE_MAX);
 					CurrentButton->SetDockTarget(UIFACE_Bottom, NULL, UIFACE_MAX);
 
-					CurrentButton->SetPosition(ButtonX, UIFACE_Left, EVALPOS_PixelViewport);
-					CurrentButton->SetPosition(MaxWidth, UIFACE_Right, EVALPOS_PixelOwner);
-					CurrentButton->SetPosition(CurrentY+ButtonPadding, UIFACE_Top, EVALPOS_PixelViewport);
-					CurrentButton->SetPosition(ButtonHeight, UIFACE_Bottom, EVALPOS_PixelOwner);
+					bMoved |= MoveFace(CurrentButton, ButtonX, UIFACE_Left, EVALPOS_PixelViewport);
+					bMoved |= MoveFace(CurrentButton, MaxWidth, UIFACE_Right, EVALPOS_PixelOwner);
+					bMoved |= MoveFace(CurrentButton, CurrentY+ButtonPadding, UIFACE_Top, EVALPOS_PixelViewport);
+					bMoved |= MoveFace(CurrentButton, ButtonHeight, UIFACE_Bottom, EVALPOS_PixelOwner);
 
 					CurrentY += ButtonHeight+ButtonPadding;
 				}
 			}
 		}
 	}
+
+	return bMoved;
 }
 
 /**

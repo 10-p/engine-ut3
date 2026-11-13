@@ -28,6 +28,7 @@ UBOOL UOnlineSubsystemPC::Init(void)
 	// Set the stats reading/writing interface
 	eventSetStatsInterface(this);
 	eventSetSystemInterface(this);
+	eventSetAccountInterface(this);
 	extern FVoiceInterface* appCreateVoiceInterfacePC(INT MaxLocalTalkers,INT MaxRemoteTalkers,UBOOL bIsSpeechRecognitionDesired);
 	// Create the voice engine and if successful register the interface
 	VoiceEngine = appCreateVoiceInterfacePC(MaxLocalTalkers,MaxRemoteTalkers,

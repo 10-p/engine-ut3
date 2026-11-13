@@ -4274,6 +4274,16 @@ public:
 	 * By default this function recursively calls itself on all of its children.
 	 */
 	virtual void PreRenderCallback();
+
+	/** Repositions the dialog while bRepositionButtons asks for it. */
+	virtual void Tick( FLOAT DeltaTime );
+
+	/**
+	 * Places the title, the message and the buttons from the sizes the labels have now.
+	 *
+	 * @return	TRUE if anything was moved
+	 */
+	UBOOL RepositionElements();
 };
 
 class UUTUIScene_InputBox : public UUTUIScene_MessageBox

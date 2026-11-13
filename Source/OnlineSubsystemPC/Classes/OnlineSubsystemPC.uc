@@ -3,7 +3,7 @@
  */
 class OnlineSubsystemPC extends OnlineSubsystemCommonImpl
 	native
-	implements(OnlinePlayerInterface,OnlineVoiceInterface,OnlineStatsInterface,OnlineSystemInterface)
+	implements(OnlinePlayerInterface,OnlineVoiceInterface,OnlineStatsInterface,OnlineSystemInterface,OnlineAccountInterface)
 	config(Engine);
 
 /** The name of the player that is logged in */
@@ -1539,6 +1539,65 @@ function bool UnmuteAll(byte LocalUserNum);
  * @return true if the message was deleted, false otherwise
  */
 function bool DeleteMessage(byte LocalUserNum,int MessageIndex);
+
+// OnlineAccountInterface: the local subsystem has no accounts and no product key to check. The front end asks
+// for a key until the account interface calls it valid, so it is; accounts cannot be made.
+
+/**
+ * Creates a network enabled account on the online service: there is none.
+ *
+ * @return true if the account was created, false otherwise
+ */
+function bool CreateOnlineAccount(string UserName,string Password,string EmailAddress,optional string ProductKey)
+{
+	return false;
+}
+
+/**
+ * Delegate used in notifying the UI/game that the account creation completed
+ *
+ * @param ErrorStatus whether the account created successfully or not
+ */
+delegate OnCreateOnlineAccountCompleted(EOnlineAccountCreateStatus ErrorStatus);
+
+function AddCreateOnlineAccountCompletedDelegate(delegate<OnCreateOnlineAccountCompleted> AccountCreateDelegate);
+function ClearCreateOnlineAccountCompletedDelegate(delegate<OnCreateOnlineAccountCompleted> AccountCreateDelegate);
+
+function bool CreateLocalAccount(string UserName,optional string Password)
+{
+	return false;
+}
+
+function bool RenameLocalAccount(string NewUserName,string OldUserName,optional string Password)
+{
+	return false;
+}
+
+function bool DeleteLocalAccount(string UserName,optional string Password)
+{
+	return false;
+}
+
+function bool GetLocalAccountNames(out array<string> Accounts)
+{
+	return false;
+}
+
+/**
+ * Whether the product key of this installation is valid: nothing checks one without the online service.
+ */
+function bool IsKeyValid()
+{
+	return true;
+}
+
+/**
+ * Saves the product key: accepted and not kept.
+ */
+function bool SaveKey(string ProductKey)
+{
+	return true;
+}
 
 defaultproperties
 {

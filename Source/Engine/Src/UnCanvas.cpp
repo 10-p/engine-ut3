@@ -679,8 +679,9 @@ void FCanvas::FlushSetMaskRegion()
 
 	if( IsInRenderingThread() )
 	{
-		// Set the RHI render target. and the scene depth surface
-		RHISetRenderTarget(RenderTarget->GetRenderTargetSurface(), FSceneDepthTargetProxy().GetDepthTargetSurface());
+		// Set the RHI render target to the scene color surface, which is necessary so the render target's dimensions and anti-aliasing
+		// parameters match the the scene depth surface
+		RHISetRenderTarget(GSceneRenderTargets.GetSceneColorSurface(), FSceneDepthTargetProxy().GetDepthTargetSurface());
 		// set viewport to RT size
 		RHISetViewport(0,0,0.0f,RenderTarget->GetSizeX(),RenderTarget->GetSizeY(),1.0f);	
 		// disable color writes
@@ -695,6 +696,10 @@ void FCanvas::FlushSetMaskRegion()
 			IsHitTesting(),
 			1.0f
 			);
+		// Restore the canvas's render target
+		RHISetRenderTarget(RenderTarget->GetRenderTargetSurface(), FSceneDepthTargetProxy().GetDepthTargetSurface());
+		// Restore the viewport; RHISetRenderTarget resets to the full render target.
+		RHISetViewport(0,0,0.0f,RenderTarget->GetSizeX(),RenderTarget->GetSizeY(),1.0f);	
 		// reenable color writes
 		RHISetColorWriteEnable(TRUE);
 		// set stencil state to only render to the masked region
@@ -726,8 +731,9 @@ void FCanvas::FlushSetMaskRegion()
 			CanvasFlushSetMaskRegion,
 			FCanvasFlushParameters,Parameters,FlushParameters,
 		{
-			// Set the RHI render target. and the scene depth surface
-			RHISetRenderTarget(FSurfaceRHIRef(), FSceneDepthTargetProxy().GetDepthTargetSurface());
+			// Set the RHI render target to the scene color surface, which is necessary so the render target's dimensions and anti-aliasing
+			// parameters match the the scene depth surface
+			RHISetRenderTarget(GSceneRenderTargets.GetSceneColorSurface(), FSceneDepthTargetProxy().GetDepthTargetSurface());
 			// set viewport to RT size
 			RHISetViewport(0,0,0.0f,Parameters.ViewSizeX,Parameters.ViewSizeY,1.0f);	
 			// disable color writes
@@ -742,6 +748,10 @@ void FCanvas::FlushSetMaskRegion()
 				Parameters.bIsHitTesting,
 				1.0f
 				);
+			// Restore the canvas's render target
+			RHISetRenderTarget(Parameters.RenderTarget->GetRenderTargetSurface(), FSceneDepthTargetProxy().GetDepthTargetSurface());
+			// Restore the viewport; RHISetRenderTarget resets to the full render target.
+			RHISetViewport(0,0,0.0f,Parameters.ViewSizeX,Parameters.ViewSizeY,1.0f);	
 			// reenable color writes
 			RHISetColorWriteEnable(TRUE);
 			// set stencil state to only render to the masked region

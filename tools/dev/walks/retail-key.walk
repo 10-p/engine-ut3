@@ -1,0 +1,11 @@
+# Retail's exe on a fresh profile asks for the product key. The key is read from the work folder's private file
+# and never shown: no screenshot is taken while it is in the boxes.
+wait 50
+shot 01-key-prompt
+typeparts /home/ion/WorkUT3/.ut3-cdkey Tab
+key Return
+wait 6
+shot 02-after-key
+key Return
+wait 5
+shot 03-after-return

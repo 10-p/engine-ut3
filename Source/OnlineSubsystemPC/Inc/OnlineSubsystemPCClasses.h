@@ -31,6 +31,7 @@
 AUTOGENERATE_NAME(OnAddFriendByNameComplete)
 AUTOGENERATE_NAME(OnConnectionStatusChange)
 AUTOGENERATE_NAME(OnControllerChange)
+AUTOGENERATE_NAME(OnCreateOnlineAccountCompleted)
 AUTOGENERATE_NAME(OnExternalUIChange)
 AUTOGENERATE_NAME(OnFlushOnlineStatsComplete)
 AUTOGENERATE_NAME(OnFriendInviteReceived)
@@ -59,6 +60,13 @@ AUTOGENERATE_NAME(OnWriteProfileSettingsComplete)
 #ifndef INCLUDED_ONLINESUBSYSTEMPC_CLASSES
 #define INCLUDED_ONLINESUBSYSTEMPC_CLASSES 1
 
+struct OnlineSubsystemPC_eventOnCreateOnlineAccountCompleted_Parms
+{
+    BYTE ErrorStatus;
+    OnlineSubsystemPC_eventOnCreateOnlineAccountCompleted_Parms(EEventParm)
+    {
+    }
+};
 struct OnlineSubsystemPC_eventOnFriendMessageReceived_Parms
 {
     BYTE LocalUserNum;
@@ -278,6 +286,7 @@ public:
     FScriptDelegate __OnReceivedGameInvite__Delegate;
     FScriptDelegate __OnJoinFriendGameComplete__Delegate;
     FScriptDelegate __OnFriendMessageReceived__Delegate;
+    FScriptDelegate __OnCreateOnlineAccountCompleted__Delegate;
     //## END PROPS OnlineSubsystemPC
 
     virtual UBOOL Init();
@@ -301,6 +310,12 @@ public:
         P_GET_OBJECT(UOnlineProfileSettings,ProfileSettings);
         P_FINISH;
         *(UBOOL*)Result=WriteProfileSettings(LocalUserNum,ProfileSettings);
+    }
+    void delegateOnCreateOnlineAccountCompleted(BYTE ErrorStatus)
+    {
+        OnlineSubsystemPC_eventOnCreateOnlineAccountCompleted_Parms Parms(EC_EventParm);
+        Parms.ErrorStatus=ErrorStatus;
+        ProcessDelegate(ONLINESUBSYSTEMPC_OnCreateOnlineAccountCompleted,&__OnCreateOnlineAccountCompleted__Delegate,&Parms);
     }
     void delegateOnFriendMessageReceived(BYTE LocalUserNum,struct FUniqueNetId SendingPlayer,const FString& SendingNick,const FString& Message)
     {
@@ -492,7 +507,7 @@ IMPLEMENT_NATIVE_HANDLER(OnlineSubsystemPC,UOnlineSubsystemPC);
 
 #ifdef VERIFY_CLASS_SIZES
 VERIFY_CLASS_OFFSET_NODIE(U,OnlineSubsystemPC,LoggedInPlayerName)
-VERIFY_CLASS_OFFSET_NODIE(U,OnlineSubsystemPC,__OnFriendMessageReceived__Delegate)
+VERIFY_CLASS_OFFSET_NODIE(U,OnlineSubsystemPC,__OnCreateOnlineAccountCompleted__Delegate)
 VERIFY_CLASS_SIZE_NODIE(UOnlineSubsystemPC)
 #endif // VERIFY_CLASS_SIZES
 #endif // !ENUMS_ONLY

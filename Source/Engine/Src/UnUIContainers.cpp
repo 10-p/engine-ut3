@@ -1990,8 +1990,11 @@ void UUIScrollFrame::ResolveScrollbars()
 	const FLOAT ClientExtentX = HorizontalClientRegion.GetValue(this);
 	const FLOAT ClientExtentY = VerticalClientRegion.GetValue(this);
 
-	const UBOOL bHorzVisible = ClientExtentX > GetBounds(UIORIENT_Horizontal, EVALPOS_PixelViewport);
-	const UBOOL bVertVisible = ClientExtentY > GetBounds(UIORIENT_Vertical, EVALPOS_PixelViewport);
+	// The client region is measured from widget extents and the frame from its faces: equal sizes come out a few
+	// millionths of a pixel apart, either way. A scrollbar is for content that is larger by more than that.
+	const FLOAT SizeTolerance = 0.01f;
+	const UBOOL bHorzVisible = ClientExtentX > GetBounds(UIORIENT_Horizontal, EVALPOS_PixelViewport) + SizeTolerance;
+	const UBOOL bVertVisible = ClientExtentY > GetBounds(UIORIENT_Vertical, EVALPOS_PixelViewport) + SizeTolerance;
 
 	ScrollbarHorizontal->eventSetVisibility(bHorzVisible);
 #if TEMP_RON_FIX
@@ -2314,8 +2317,9 @@ FLOAT UUIScrollFrame::GetVisibleRegionPercentage( /*EUIOrientation*/BYTE Orienta
 		const FLOAT FrameExtentY = GetBounds(UIORIENT_Vertical, EVALPOS_PixelViewport);
 		const FLOAT ClientExtentX = HorizontalClientRegion.GetValue(this);
 		const FLOAT ClientExtentY = VerticalClientRegion.GetValue(this);
-		const FLOAT HorizontalBarWidth	= ClientExtentX > FrameExtentX ? ScrollbarHorizontal->GetScrollZoneWidth() : 0.f;
-		const FLOAT VerticalBarWidth	= ClientExtentY > FrameExtentY ? ScrollbarVertical->GetScrollZoneWidth() : 0.f;
+		// the same tolerance as in ResolveScrollbars, which decides whether the bars show
+		const FLOAT HorizontalBarWidth	= ClientExtentX > FrameExtentX + 0.01f ? ScrollbarHorizontal->GetScrollZoneWidth() : 0.f;
+		const FLOAT VerticalBarWidth	= ClientExtentY > FrameExtentY + 0.01f ? ScrollbarVertical->GetScrollZoneWidth() : 0.f;
 
 		if ( Orientation == UIORIENT_Horizontal )
 		{

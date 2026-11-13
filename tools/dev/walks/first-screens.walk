@@ -1,0 +1,9 @@
+# From a fresh profile: what the game shows first, and what Return and Escape do there.
+wait 45
+shot 01-start
+key Return
+wait 4
+shot 02-after-return
+key Escape
+wait 4
+shot 03-after-escape

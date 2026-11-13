@@ -35,6 +35,16 @@ cpptext
 	 * By default this function recursively calls itself on all of its children.
 	 */
 	virtual void PreRenderCallback();
+
+	/** Repositions the dialog while bRepositionButtons asks for it. */
+	virtual void Tick( FLOAT DeltaTime );
+
+	/**
+	 * Places the title, the message and the buttons from the sizes the labels have now.
+	 *
+	 * @return	TRUE if anything was moved
+	 */
+	UBOOL RepositionElements();
 }
 
 /** Whether you want the message box's dialog and title to position itself to the center of the screen or not. */
