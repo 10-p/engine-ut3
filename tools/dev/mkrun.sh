@@ -6,6 +6,7 @@
 #
 #   tools/dev/mkrun.sh <name> <build-dir>        -> <work>/run/<name>
 #   tools/dev/mkrun.sh ut3-min build-windows-min
+#   tools/dev/mkrun.sh --retail ut3-retail-linux build-native    a Linux build's tree: run Binaries/UT3 directly
 #   tools/dev/mkrun.sh --retail-exe <name>       the retail install itself as a link tree with its own UT3.exe: the
 #                                                reference side of A/B runs against retail (run it -nohomedir so
 #                                                its inis and logs stay in the tree)
@@ -59,7 +60,12 @@ if [ $EPIC = 1 ]; then
   cp -rs "$DROP/Development/Src" "$RUN/Development/Src"
   7z e -y -o"$RUN/Binaries" "$ASSETS/directx9c/AUG2007_d3dx9_35_x86.cab" d3dx9_35.dll >/dev/null
 else
-  cp "$BUILD"/Binaries/*.exe "$BUILD"/Binaries/*.pdb "$RUN/Binaries/"
+  # a Windows build's exes with their debug files, or a Linux build's executables
+  if ls "$BUILD"/Binaries/*.exe >/dev/null 2>&1; then
+    cp "$BUILD"/Binaries/*.exe "$BUILD"/Binaries/*.pdb "$RUN/Binaries/"
+  else
+    cp "$BUILD"/Binaries/* "$RUN/Binaries/"
+  fi
   # A Direct3D build loads d3dx9_35.dll: take it from the retail game's DirectX redistributable.
   if grep -q '^UT3_WITH_D3D9:BOOL=ON' "$BUILD/CMakeCache.txt"; then
     7z e -y -o"$RUN/Binaries" "$ASSETS/directx9c/AUG2007_d3dx9_35_x86.cab" d3dx9_35.dll >/dev/null

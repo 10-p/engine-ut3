@@ -1244,9 +1244,16 @@ UBOOL appGetFileSHAHash(const TCHAR* Pathname, BYTE Hash[20])
  */
 void appOnFailSHAVerification(const TCHAR* FailedPathname, UBOOL bFailedDueToMissingHash)
 {
+	// as on Windows: an error only in a build that verifies hashes
+#if USE_HASHES_SHA && !DISABLE_AUTHENTICATION_FOR_DEV
 	appErrorf(TEXT("SHA Verification failed for '%s'. Reason: %s"), 
 		FailedPathname ? FailedPathname : TEXT("Unknown file"),
 		bFailedDueToMissingHash ? TEXT("Missing hash") : TEXT("Bad hash"));
+#else
+	debugfSuppressed(NAME_DevSHA, TEXT("SHA Verification failed for '%s'. Reason: %s"), 
+		FailedPathname ? FailedPathname : TEXT("Unknown file"),
+		bFailedDueToMissingHash ? TEXT("Missing hash") : TEXT("Bad hash"));
+#endif
 }
 
 /** 
