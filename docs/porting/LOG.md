@@ -64,6 +64,55 @@ in the build or fails to start (logged). `-nosound` still means no device at all
 - `UT3.com make` from an empty tree on `windows-min`: 0 errors, 0 warnings. `UTGame.u` has Epic's 35,011 exports
   with equal sizes except 25 source-text buffers (line ends); `UTGameContent.u` is equal throughout.
 
+## Retail 2.1 script and class layout (plan step 5, first half)
+
+**What the UT3 branch is.** Retail was built from a branch that left Epic's main line between two drops we hold:
+build 3127 (`ue3-2007-03-main-3127`) and build 3717 (this tree's origin). For each class the retail script equals
+one of the two or lies between them; of 941 native Engine classes, 684 equal build 3717 and 122 are nearer to
+build 3127. So both drops are donors, and what the main line added after the branch point has to go.
+
+**Bytecode (5a).** `tools/dev/ucode.py` reads classes, states, functions and structs of a package without the
+engine and walks their bytecode. With one-byte variable sizes every script decodes: 21,855 in retail packages
+(maps included, saved by builds 3487 to 3809) and 8,207 in the mod corpus, 0 failures.
+
+**The script compiler as the UT3 branch has it (5b).**
+
+| Difference from this tree | Found by | Now |
+|---|---|---|
+| A variable size in bytecode is one byte (main: two) | retail scripts only decode that way | `VariableSizeType` is `BYTE` |
+| Properties are grouped as in early 2007: transient and non-transient apart, arrays of bytes and bools placed with the bytes and bools, nothing moved past a noexport property (a native interface's table pointer included) | 18 retail classes whose property order no other rule gives | `GroupProperty` follows build 3127 |
+| Function specifier `demorecording` (flag `0x02000000`): replicated into demo recordings only | six retail functions | parsed; recorded and played back by the demo driver |
+| The macro character inside a string is text (`"`k"`, `Asc("`")`) | retail script | as the later main line does |
+| A number literal is an int; 255 in a byte context stays an int that is cast | retail bytecode | as build 3127 |
+
+`make -headersonly` writes every package's native headers in one run without touching defaults;
+`make -dumplayout` logs the property chains. `tools/dev/layout-diff.py` compares them with the retail packages:
+of about 15,700 classes, structs, states and functions, **none differs** in properties, their order, type, array
+size or flags. `tools/dev/ucode.py diff` compares compiled bytecode function by function.
+
+**The script tree (5c)** is Epic's published `UT3ScriptSource_1.5` with the `cpptext` blocks the release
+stripped, put back from the drops by `tools/dev/merge-ut3-script.py` (1,261 blocks; the particle base classes
+take theirs from build 3127). The include files (`.uci`) were never published: the three stat macros and 71
+online constants retail adds were read out of retail `UTGame.u`. The merge is a one-time step; the blocks are
+edited in the tree since.
+
+**The C++ on the retail layout (5d, in progress).**
+
+| Area | What was done |
+|---|---|
+| Containers | `TMap`, `TMultiMap` and `TLookupMap` have the 20 bytes retail script gives them (`Core/Inc/MapPairs.h`: pairs in an array in insertion order plus a hash, as the UT3 branch stores them, behind the main line's `TMap` code); `TDynamicMap` is build 3127's |
+| Package version | the engine saves version 512, cooked version 57, as retail; main-line packages up to 530 still load |
+| Main-line features retail lacks | removed: ambient occlusion, fluid surfaces, fractured static meshes, SH lights, path constraints and goal evaluators, mantle markers, spawn modules and per-module LOD flags of particles, material diffuse power, automated map testing, the refined modulated shadows (off) |
+| State retail has no member for | kept outside the object: a material's editor parameter list, the connection of a player controller waiting to be swapped, the map GUID of a pending client travel |
+| Particles, cover links | the logic of build 3127, whose script retail equals there; retail packages confirm the LOD model (24,287 retail emitters scanned) |
+| `UIDynamicFieldProvider` | collection values are a multimap per field, the format in retail packages (the main line changed it without a version) |
+| Natives only retail declares | `UT3CoreNatives.cpp`, `UT3EngineNatives.cpp`, `UT3GameNatives.cpp`: written from the script declarations and their use; `ScriptedTexture` is Epic's from the 2009 main line |
+| Hand-declared classes | follow retail too (`USkeletalMesh::StartDisplayBoneName`, two component flags removed) |
+
+With this, `make` compiles Core, Engine, GameFramework, Editor, UnrealScriptTest, IpDrv and
+OnlineSubsystemGameSpy with their defaults against the retail content, and the bytecode of 99% of their functions
+is the same as retail's.
+
 ## Findings carried over from the analysis (see `../../../docs/decision-report.md`)
 
 - The UT3 branch encodes bytecode sizes in one byte where this tree uses two (`VariableSizeType`, `Core/Inc/UnStack.h`).
