@@ -7,7 +7,7 @@
 #
 # Both sides load the same retail script packages: retail's exe from run/retail-exe (mkrun.sh --retail-exe), ours
 # from a retail-mode tree (mkrun.sh --retail, default ut3-retail). The logs are reduced to what the script and
-# the commandlet print (times, paths and start-up lines removed) and kept in <work>/.cache/vmdiff/<commandlet>.
+# the commandlet print (times, paths, start-up lines and the lines of parts one side lacks, FaceFX, removed) and kept in <work>/.cache/vmdiff/<commandlet>.
 # {retail,ours}.txt. Exit status: the number of commandlets whose output differs.
 set -u
 REPO=$(cd "$(dirname "$0")/../.." && pwd); W=$(dirname "$REPO")
@@ -24,7 +24,7 @@ run_side() {  # <side> <tree> <commandlet> [switches]
   # from the commandlet's start to its end, without what differs between any two runs
   tr -d '\r' < "$tree/UTGame/Logs/Launch.log" | sed -n '/Executing Class/,$p' |
     grep -a -v -e 'Execution of commandlet took' -e '^Log: GConfig' -e 'Log file closed' -e 'seconds' \
-      -e '^Exit:' -e '^Init:' -e 'memory' > "$OUT/$cmd.$side.txt"
+      -e '^Exit:' -e '^Init:' -e 'memory' -e 'FaceFX' -e 'Loaded shader cache' > "$OUT/$cmd.$side.txt"
 }
 
 for cmd in "${CMDS[@]}"; do
