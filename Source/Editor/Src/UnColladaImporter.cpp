@@ -194,7 +194,7 @@ UObject* CImporter::ImportStaticMesh(UObject* InParent, const TCHAR* ColladaName
 	}
 
 	// Create a UStaticMesh object to contain this COLLADA mesh
-	UStaticMesh* Mesh = new(InParent, Name, Flags | RF_Public) UStaticMesh();
+	UStaticMesh* Mesh = new(InParent, Name, Flags | RF_Public) UStaticMesh;
 	FStaticMeshRenderData* RenderMesh = NULL;
 	if ( Mesh->LODModels.Num() == 0 )
 	{
@@ -259,7 +259,7 @@ UObject* CImporter::ImportSkeletalMesh(UObject* InParent, const TArray<FString>&
 	}
 	
 	// Create a USkeletalMesh object to contain this COLLADA controlled mesh
-	USkeletalMesh* Mesh = new(InParent, Name, Flags | RF_Public) USkeletalMesh();
+	USkeletalMesh* Mesh = new(InParent, Name, Flags | RF_Public) USkeletalMesh;
 
 	// Verify that if there is some skeletal mesh merging requested, then they all
 	// have the identity transform. Otherwise, this import cannot succeed.

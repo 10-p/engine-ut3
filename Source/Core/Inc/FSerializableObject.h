@@ -85,7 +85,8 @@ public:
 	{
 		if (GObjectSerializer == NULL)
 		{
-			GObjectSerializer = new UObjectSerializer();
+			// no "()": value-initialization would zero what the object allocator has just filled in
+			GObjectSerializer = new UObjectSerializer;
 			GObjectSerializer->AddToRoot();
 		}
 	}

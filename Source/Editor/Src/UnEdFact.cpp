@@ -1158,7 +1158,7 @@ UObject* ULevelFactory::FactoryCreateText
 					Found->Rename();
 				}
 
-				UTerrainFactory* TerrainFactory = new UTerrainFactory();
+				UTerrainFactory* TerrainFactory = new UTerrainFactory;
 				check(TerrainFactory);
 
 				TerrainFactory->ActorMap		= &NewActorMap;

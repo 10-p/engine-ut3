@@ -298,7 +298,7 @@ UBOOL CSkeletalMesh::ImportMorphTarget(UMorphTargetSet* MorphSet, UMorphTarget* 
 	FMorphMeshRawSource BaseMeshData(BaseSkeletalMesh, 0);
 
 	// Load in the geometry for the morph target, creating a second skeletal mesh
-	SkeletalMesh = new(UObject::GetTransientPackage(), *MorphTarget->GetName(), NAME_None) USkeletalMesh();
+	SkeletalMesh = new(UObject::GetTransientPackage(), *MorphTarget->GetName(), NAME_None) USkeletalMesh;
 
 	// Read in the skeletal mesh, using the wanted COLLADA geometry.
 	if ( !ImportGeometry() )

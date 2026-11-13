@@ -96,7 +96,7 @@ UMorphTarget* FMorphTargetBinaryImport::ImportMorphMeshToSet(
 			Warn->BeginSlowTask( TEXT("Importing Mesh Model"), 1);
 
 			// Use the SkeletalMeshFactory to load this SkeletalMesh into a temporary SkeletalMesh.
-			USkeletalMeshFactory* SkelMeshFact = new USkeletalMeshFactory();
+			USkeletalMeshFactory* SkelMeshFact = new USkeletalMeshFactory;
 			USkeletalMesh* TargetSkelMesh = (USkeletalMesh*)SkelMeshFact->FactoryCreateBinary( 
 				USkeletalMesh::StaticClass(), 
 				UObject::GetTransientPackage(), 
@@ -201,7 +201,7 @@ void FMorphTargetBinaryImport::ImportMorphLODModel( UMorphTarget* MorphTarget, c
 			Warn->BeginSlowTask( TEXT("Importing Mesh Model"), 1);
 
 			// Use the SkeletalMeshFactory to load this SkeletalMesh into a temporary SkeletalMesh.
-			USkeletalMeshFactory* SkelMeshFact = new USkeletalMeshFactory();
+			USkeletalMeshFactory* SkelMeshFact = new USkeletalMeshFactory;
 			USkeletalMesh* TargetSkelMesh = (USkeletalMesh*)SkelMeshFact->FactoryCreateBinary( 
 				USkeletalMesh::StaticClass(), 
 				UObject::GetTransientPackage(), 

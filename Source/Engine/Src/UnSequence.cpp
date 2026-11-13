@@ -5645,7 +5645,7 @@ void USeqAct_SetDOFParams::Activated()
 		// If not, create one in the first chain
 		if(!Effect)
 		{
-			Effect = new UDOFEffect();
+			Effect = new UDOFEffect;
 			GRenderDevice->PostProcessManager->Chains(0)->Effects.AddItem(Effect);
 		}
 
@@ -5777,7 +5777,7 @@ void USeqAct_SetMotionBlurParams::Activated()
 		// If not, create one in the first chain
 		if(!Effect)
 		{
-			Effect = new UMotionBlurEffect();
+			Effect = new UMotionBlurEffect;
 			GRenderDevice->PostProcessManager->Chains(0)->Effects.AddItem(Effect);
 		}
 

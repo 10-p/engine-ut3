@@ -655,7 +655,7 @@ void UNetDriver::NotifyActorDestroyed( AActor* ThisActor )
 UChildConnection* UNetDriver::CreateChild(UNetConnection* Parent)
 {
 	debugf(NAME_DevNet, TEXT("Creating child connection with %s parent"), *Parent->GetName());
-	UChildConnection* Child = new UChildConnection();
+	UChildConnection* Child = new UChildConnection;
 	Child->Driver = this;
 	Child->URL = FURL();
 	Child->State = Parent->State;
