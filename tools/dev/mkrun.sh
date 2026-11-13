@@ -30,6 +30,11 @@ else
   if grep -q '^UT3_WITH_D3D9:BOOL=ON' "$BUILD/CMakeCache.txt"; then
     7z e -y -o"$RUN/Binaries" "$ASSETS/directx9c/AUG2007_d3dx9_35_x86.cab" d3dx9_35.dll >/dev/null
   fi
+  # A PhysX build loads AGEIA's DLLs: take them from Epic's prebuilt binaries.
+  if grep -q '^UT3_WITH_PHYSX2:BOOL=ON' "$BUILD/CMakeCache.txt"; then
+    for f in PhysXLoader.dll PhysXCore.dll NxCooking.dll NxCharacter.dll; do cp "$DROP/Binaries/$f" "$RUN/Binaries/"; done
+    mkdir -p "$RUN/Binaries/PhysXLocal"; cp "$DROP/Binaries/PhysXLocal/PhysXLoader.dll" "$RUN/Binaries/PhysXLocal/"
+  fi
   # Epic's console launchers: <game>.com starts <game>.exe and relays its output to the terminal.
   cp "$ASSETS/Binaries/UT3.com" "$RUN/Binaries/UT3.com"
   cp "$DROP/Binaries/ExampleGame.com" "$RUN/Binaries/ExampleGame.com"

@@ -22,6 +22,15 @@ function(ut3_game NAME GAMENAME)
     # case-sensitive file system, and libpng is built from Thirdparty/.
     target_link_options(${EXE} PRIVATE /nodefaultlib:Faultrep.lib /nodefaultlib:Crypt32.lib /nodefaultlib:WtsApi32.lib
       /nodefaultlib:Iphlpapi.lib /nodefaultlib:Imm32.lib /nodefaultlib:libpng.lib /errorlimit:0)
+    if(TARGET physx2)
+      # PhysX is linked through the physx2 target; the sources name Epic's External/ paths.
+      target_link_options(${EXE} PRIVATE /nodefaultlib:../../External/PhysX/SDKs/lib/win32/NxCooking.lib
+        /nodefaultlib:../../External/PhysX/SDKs/lib/win32/PhysXLoader.lib
+        /nodefaultlib:../../External/PhysX/SDKs/lib/win32/NxQuickLoad.lib /nodefaultlib:DelayImp.lib)
+      # Delay-loaded as in Epic's projects: InitGameRBPhys picks the loader DLL (installed or PhysXLocal/) itself.
+      target_link_libraries(${EXE} PRIVATE delayimp)
+      target_link_options(${EXE} PRIVATE /DELAYLOAD:PhysXLoader.dll)
+    endif()
     # Epic's linker settings: a 3 MB stack, reserved and committed (the script compiler recurses deeply), and the
     # whole 32-bit address space.
     target_link_options(${EXE} PRIVATE /STACK:3145728,3145728 /LARGEADDRESSAWARE /NXCOMPAT)

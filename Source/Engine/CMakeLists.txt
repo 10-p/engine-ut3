@@ -304,3 +304,7 @@ ut3_package(Engine PCH Inc/EnginePrivate.h
 
 # Epic's Engine project alone defines this, for the FaceFX and PhysX headers.
 target_compile_definitions(Engine PRIVATE __UNREAL__)
+
+if(TARGET physx2)
+  target_link_libraries(Engine PUBLIC physx2)
+endif()

@@ -18,10 +18,12 @@
 #endif // XBOX || PS3
 
 // Double buffering currently only on PC
+#ifndef SUPPORT_DOUBLE_BUFFERING
 #if defined(WIN32)
 #define SUPPORT_DOUBLE_BUFFERING 1
 #else
 #define SUPPORT_DOUBLE_BUFFERING 0
+#endif
 #endif
 
 #pragma pack( push, 8 )
