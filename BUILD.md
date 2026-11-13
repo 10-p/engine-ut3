@@ -87,7 +87,8 @@ AB_EXEC=pin.txt tools/dev/ab-frames.sh 5 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -
   Epic's benchmark mode (`-benchmark -dumpmovie -seconds=N`): a fixed time step, every frame saved from the back
   buffer, so frame K is the same moment on both sides. One frame per second is kept and compared
   (`tools/dev/imgdiff.py`). `UT3_DISPLAY=:0` runs both on the real display and GPU; `AB_SET="Key=Value ..."`
-  overrides single settings.
+  overrides single settings. With multisampling retail's exe draws black under wine's software renderer: compare
+  bucket 5 with `AB_SET="MaxMultisamples=1"` there, or with multisampling on the GPU.
 - Both sides are set to one of the game's five quality buckets (`tools/dev/set-quality.py`; left alone the game
   picks the lowest under wine's software renderer). Graphics work is checked at bucket 1 and bucket 5.
 - A pinned view comes from an exec file: `ToggleHUD`, then `BugItGo x y z pitch yaw roll`, run as a spectator on a

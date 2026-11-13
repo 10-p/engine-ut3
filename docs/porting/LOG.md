@@ -220,8 +220,11 @@ name shown ("Player1" for "Player [Offline]").
 
 **Frame-for-frame comparison.** `tools/dev/ab-frames.sh` runs both exes in Epic's benchmark mode with every frame
 dumped (`-benchmark -dumpmovie -seconds=N`): a fixed time step and frames taken from the back buffer, so frame K is
-the same moment on both sides, on the private X server or on the real GPU. DM-Deck, pinned view, lowest bucket:
-0.08% of pixels differ from the second second on.
+the same moment on both sides, on the private X server or on the real GPU. DM-Deck, pinned view: 0.08% of pixels
+differ at the lowest bucket (software renderer, from the second second on) and 0.08% at the highest bucket with 4x
+multisampling on the machine's GPU (frames 30, 60 and 90). Under wine's software renderer retail's exe draws black
+with multisampling; on the GPU it does not. Frame dumping is slow on the GPU (about a third of a frame per second
+on either exe), which only costs time.
 
 ## Findings carried over from the analysis (see `../../../docs/decision-report.md`)
 

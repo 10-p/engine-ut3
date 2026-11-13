@@ -21,8 +21,8 @@ retail game's own script packages, cooked maps, inis and shader cache load unmod
 | Build | What works |
 |---|---|
 | `windows-min` (Windows i686, no binary middleware) | Under wine, in a retail-mode run tree: all 66 retail maps load and the 62 gameplay maps start a six-player bot match in the client on the null renderer and the null audio device; a dedicated server. `make` compiles every script package (retail's twelve plus `OnlineSubsystemPC`) with no errors, and the compiled bytecode equals retail's. |
-| `windows-ref` (Direct3D 9, PhysX 2.7.2) | The A/B reference. Under wine it runs the retail game through Direct3D 9 from retail's shader cache, and published mods from a user folder (game types, mutators, user-cooked maps whose materials it compiles on load, custom characters). Against retail's own `UT3.exe` on pinned, paused views: 0.004% of pixels differ on DM-Deck at the lowest quality bucket and 0.05% at the highest; on a mod map 0.4% and 1.3%, all on animated items. |
+| `windows-ref` (Direct3D 9, PhysX 2.7.2) | The A/B reference. Under wine it runs the retail game through Direct3D 9 from retail's shader cache, and published mods from a user folder (game types, mutators, user-cooked maps whose materials it compiles on load, custom characters). Against retail's own `UT3.exe`, frame for frame on a pinned view of DM-Deck: 0.08% of pixels differ at the lowest quality bucket and 0.08% at the highest with 4x multisampling on the GPU; on a mod map 0.4% and 1.3%, all on animated items. The front end (main menu, Instant Action into a match with its HUD, Campaign to the first briefing) shows the same screens as retail's. |
 | Linux, web | Not started. |
 
 Not there yet: the online service (GameSpy is gone; the local subsystem stands in), Bink movies, FaceFX, SpeedTree,
-the front end beyond its first screen, shader compiling without Direct3D's D3DX, the editor. `docs/porting/BLOCKERS.md` has the list.
+shader compiling without Direct3D's D3DX, the editor. `docs/porting/BLOCKERS.md` has the list.
