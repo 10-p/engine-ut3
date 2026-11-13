@@ -290,6 +290,12 @@ FString FFileManagerWindows::ConvertToAbsolutePath( const TCHAR* Filename )
  */
 FString FFileManagerWindows::ConvertAbsolutePathToUserPath(const TCHAR* AbsolutePath)
 {
+	// a path that is in the user directory already stays (the directory may lie inside the install: -USERDIR=)
+	if (WindowsUserDir.Len() > 0 && appStrnicmp(AbsolutePath, *WindowsUserDir, WindowsUserDir.Len()) == 0)
+	{
+		return AbsolutePath;
+	}
+
 	// if the user directory has been setup, use it
 	if (WindowsUserDir.Len() > 0)
 	{

@@ -1,7 +1,7 @@
 #!/bin/bash
 # A/B run against the retail game: the same command line on retail's own UT3.exe (run/retail-exe) and on our
 # reference build in a retail-mode tree (run/ut3-retail-ref), both at one of the game's quality buckets, then a
-# screenshot diff of the last frame.
+# screenshot diff of matching frames.
 #
 #   tools/dev/ab-retail.sh <quality 1..5> <seconds> <url> [switches...]
 #   tools/dev/ab-retail.sh 1 90 "DM-Deck?SpectatorOnly=1?NumPlay=0" -exec=pin.txt
@@ -10,6 +10,9 @@
 # Graphics checks are run at 1 (lowest) and 5 (highest): the lowest bucket has post-processing, dynamic shadows
 # and decals off, so it exercises a fraction of the renderer.
 # An exec file is looked up in the Binaries folder of each tree; AB_EXEC=<file> copies one there first.
+# A pinned, still view needs the game paused (a Pause line in the exec file): lights, fog and pickups animate.
+# The comparison passes below 0.5% of differing pixels (AB_MAX_BAD); two frames of one exe differ by more than
+# 0.1% even paused, from what runs on real time.
 # Results go to <work>/.cache/ab/retail-<url>-q<quality>/{retail,ours}/ plus diff.png. Exit status is imgdiff's.
 # AB_SET="Key=Value ..." overrides single settings of the bucket on both sides. AB_SKIP_RETAIL=1 reuses the last
 # retail run. Both trees come from tools/dev/mkrun.sh (--retail-exe, --retail).
@@ -37,5 +40,6 @@ run_side() {  # <side> <run-tree> [extra switches]
 [ "${AB_SKIP_RETAIL:-0}" = 1 ] && [ -d "$OUT/retail" ] || run_side retail retail-exe -nohomedir
 run_side ours ut3-retail-ref
 
-last() { ls "$OUT/$1"/shot-*.png | tail -1; }
-python3 "$REPO/tools/dev/imgdiff.py" "$(last retail)" "$(last ours)" --out "$OUT/diff.png"
+# The frame before the last one of each side: the last may be taken while the game is being stopped.
+frame() { ls "$OUT/$1"/shot-*.png | tail -2 | head -1; }
+python3 "$REPO/tools/dev/imgdiff.py" "$(frame retail)" "$(frame ours)" --out "$OUT/diff.png" --max-bad "${AB_MAX_BAD:-0.5}"

@@ -34,6 +34,9 @@ if [ "$1" = --retail-exe ]; then
   if [ -e "$ASSETS/Binaries/steam_api.dll.bak" ]; then
     rm "$RUN/Binaries/steam_api.dll"; cp "$ASSETS/Binaries/steam_api.dll.bak" "$RUN/Binaries/steam_api.dll"
   fi
+  # The game compiles shaders of mod materials with d3dx9_35.dll, which the DirectX redistributable of the install
+  # puts into the system folder: without the native one wine's own is used, and its HLSL compiler fails on them.
+  7z e -y -o"$RUN/Binaries" "$ASSETS/directx9c/AUG2007_d3dx9_35_x86.cab" d3dx9_35.dll >/dev/null
   echo "$RUN"; exit 0
 fi
 NAME=$1; BUILD=$REPO/$2; RUN=$W/run/$NAME; EPIC=0; [ "$2" = epic ] && EPIC=1
