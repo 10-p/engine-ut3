@@ -25,7 +25,7 @@
 #include "WinDrv.h"
 #endif
 
-#if PLATFORM_UNIX
+#if PLATFORM_UNIX && UT3_WITH_SDLDRV
 #include "SDLDrv.h"
 #endif
 

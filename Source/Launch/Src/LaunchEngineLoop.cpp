@@ -2645,7 +2645,8 @@ void InitializeRegistrantsAndRegisterNames()
 	#endif	//#if WITH_UE3_NETWORKING
 #elif PS3
 	AutoInitializeRegistrantsPS3Drv( Lookup );
-#elif _WINDOWS  // !!! FIXME: some of these will be Unix, too!
+#else
+	// every desktop build: the editor commandlets and OpenAL if built, then the platform's window and input driver
 #if UT3_WITH_EDITOR_COMMANDLETS
 	AutoInitializeRegistrantsEditor( Lookup );
 #endif
@@ -2653,10 +2654,11 @@ void InitializeRegistrantsAndRegisterNames()
 	AutoInitializeRegistrantsUnrealEd( Lookup );
 #endif
 	AutoInitializeRegistrantsALAudio( Lookup );
+#if _WINDOWS
 	AutoInitializeRegistrantsWinDrv( Lookup );
-#elif PLATFORM_UNIX && !USE_NULL_RHI
-	AutoInitializeRegistrantsALAudio( Lookup );
+#elif UT3_WITH_SDLDRV
 	AutoInitializeRegistrantsSDLDrv( Lookup );
+#endif
 #endif
 
 #if   GAMENAME == WARGAME
@@ -2695,7 +2697,7 @@ void InitializeRegistrantsAndRegisterNames()
 #if WITH_UE3_NETWORKING && !CONSOLE
 	AutoInitializeRegistrantsUWeb( Lookup );
 #endif
-#if _WINDOWS
+#if !CONSOLE
 #if UT3_WITH_UNREALED
 	AutoInitializeRegistrantsUTEditor( Lookup );
 #endif
@@ -2735,7 +2737,7 @@ void InitializeRegistrantsAndRegisterNames()
 	AutoGenerateNamesEngine();
 	AutoGenerateNamesGameFramework();
 	AutoGenerateNamesUnrealScriptTest();
-#if _WINDOWS && UT3_WITH_EDITOR_COMMANDLETS
+#if !CONSOLE && UT3_WITH_EDITOR_COMMANDLETS
 	AutoGenerateNamesEditor();
 #endif
 #if _WINDOWS && UT3_WITH_UNREALED
@@ -2788,7 +2790,7 @@ void InitializeRegistrantsAndRegisterNames()
 #if WITH_UE3_NETWORKING && !CONSOLE
 	AutoGenerateNamesUWeb();
 #endif
-#if _WINDOWS
+#if !CONSOLE
 #if UT3_WITH_UNREALED
 	AutoGenerateNamesUTEditor();
 #endif

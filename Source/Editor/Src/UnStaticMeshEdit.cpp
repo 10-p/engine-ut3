@@ -657,7 +657,7 @@ struct FASEConnectivityVertex
 	}
 	
 	/** Add link to triangle */
-	FORCEINLINE VOID AddTriangleLink( INT Triangle )
+	FORCEINLINE void AddTriangleLink( INT Triangle )
 	{
 		Triangles.AddItem( Triangle );
 	}
@@ -738,7 +738,7 @@ public:
 	}
 
 	/** Create connectivity groups */
-	VOID CreateConnectivityGroups()
+	void CreateConnectivityGroups()
 	{
 		// Delete group list
 		Groups.Empty();
@@ -779,7 +779,7 @@ public:
 
 private:
 	/** FloodFill core */
-	VOID FloodFillTriangleGroups( INT InitialTriangleIndex, INT GroupIndex )
+	void FloodFillTriangleGroups( INT InitialTriangleIndex, INT GroupIndex )
 	{
 		TArray<INT> TriangleStack;
 

@@ -5,7 +5,7 @@
 #include "UnConsoleSupportContainer.h"
 
 // we don't need any of this on console
-#if !CONSOLE && _MSC_VER
+#if !CONSOLE
 
 // The one and only FConsoleSupportContainer (this is a pointer so we can forward declare it in Engine.h)
 FConsoleSupportContainer ConsoleSupportContainer;
@@ -72,10 +72,12 @@ void FConsoleSupportContainer::AddConsoleSupport(FConsoleSupport* InConsoleSuppo
 {
 	// add on the support!
 	ConsoleSupports.AddUniqueItem(InConsoleSupport);
+#if _MSC_VER	// the tool libraries are Windows DLLs with a wchar_t interface; no other platform finds any to add
 #ifdef _DEBUG
 	InConsoleSupport->Initialize(appGetGameName(), TEXT("Debug"));
 #else
 	InConsoleSupport->Initialize(appGetGameName(), TEXT("Release"));
+#endif
 #endif
 }
 
@@ -110,6 +112,7 @@ FConsoleSupport* FConsoleSupportContainer::GetConsoleSupport(INT Index) const
  */
 FConsoleSupport* FConsoleSupportContainer::GetConsoleSupport(const TCHAR* ConsoleName) const
 {
+#if _MSC_VER
 	// go through all of the Consoles
 	for (FConsoleSupportIterator It; It; ++It)
 	{
@@ -119,6 +122,7 @@ FConsoleSupport* FConsoleSupportContainer::GetConsoleSupport(const TCHAR* Consol
 			return *It;
 		}
 	}
+#endif
 
 	// if we didn't find one, return NULL
 	return NULL;
@@ -179,4 +183,4 @@ FConsoleSupportIterator::operator UBOOL()
 	return !ReachedEnd;
 }
 
-#endif // !CONSOLE && _MSC_VER
+#endif // !CONSOLE

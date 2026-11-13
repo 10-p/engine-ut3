@@ -40,5 +40,5 @@ enum EDebugInfo
 	DI_MAX					= 0xFF,
 };
 
-TCHAR* GetOpCodeName( BYTE OpCode );
+const TCHAR* GetOpCodeName( BYTE OpCode );
 

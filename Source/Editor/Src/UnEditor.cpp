@@ -20,7 +20,7 @@
 
 // For WAVEFORMATEXTENSIBLE
 #pragma pack(push,8)
-#include <mmreg.h>
+#include "WaveFormat.h"
 #pragma pack(pop)
 
 /*-----------------------------------------------------------------------------
@@ -1729,7 +1729,7 @@ void CookSimpleWave( USoundNodeWave* SoundNodeWave, FConsoleSoundCooker* SoundCo
 			{
 				const INT MsgLength = strlen( ErrorMessages ) + 1;
 				TCHAR* TCErrorMessages = new TCHAR[ MsgLength ];
-				MultiByteToWideChar( CP_ACP, 0, ErrorMessages, MsgLength, TCErrorMessages, MsgLength );
+				appStrcpy( TCErrorMessages, MsgLength, ANSI_TO_TCHAR(ErrorMessages) );
 
 				warnf( NAME_Warning, TEXT( "Cooking simple sound failed: %s\nReason: %s\n" ),
 					*SoundNodeWave->GetPathName(), TCErrorMessages );
@@ -1830,7 +1830,7 @@ void CookSurroundWave( USoundNodeWave* SoundNodeWave, FConsoleSoundCooker* Sound
 				{
 					const INT MsgLength = strlen( ErrorMessages ) + 1;
 					TCHAR* TCErrorMessages = new TCHAR[ MsgLength ];
-					MultiByteToWideChar( CP_ACP, 0, ErrorMessages, MsgLength, TCErrorMessages, MsgLength );
+					appStrcpy( TCErrorMessages, MsgLength, ANSI_TO_TCHAR(ErrorMessages) );
 
 					warnf( NAME_Warning, TEXT( "Cooking surround sound failed: %s\nReason: %s\n" ),
 						*SoundNodeWave->GetPathName(), TCErrorMessages );

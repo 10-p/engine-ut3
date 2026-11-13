@@ -912,7 +912,7 @@ void FSceneRenderer::InitViews()
 /** 
 * @return text description for each DPG 
 */
-TCHAR* GetSceneDPGName( ESceneDepthPriorityGroup DPG )
+const TCHAR* GetSceneDPGName( ESceneDepthPriorityGroup DPG )
 {
 	switch(DPG)
 	{

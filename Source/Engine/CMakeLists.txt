@@ -1,8 +1,11 @@
+# The script debugger talks to its UI through Windows DLLs: it is a Windows source set.
+if(WIN32)
+  set(_ENGINE_DEBUGGER Debugger/UnDebuggerCore.cpp Debugger/UnDelphiInterface.cpp Debugger/UnWTInterface.cpp)
+endif()
+
 ut3_package(Engine PCH Inc/EnginePrivate.h
   SOURCES
-    Debugger/UnDebuggerCore.cpp
-    Debugger/UnDelphiInterface.cpp
-    Debugger/UnWTInterface.cpp
+    ${_ENGINE_DEBUGGER}
     Src/AFileLog.cpp
     Src/AnimationCompressionAlgorithm.cpp
     Src/AnimationCompressionAlgorithm_BitwiseCompressOnly.cpp

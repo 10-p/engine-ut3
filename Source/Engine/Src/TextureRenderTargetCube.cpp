@@ -120,7 +120,7 @@ FString UTextureRenderTargetCube::GetDetailedDescription( INT InIndex )
 * @param Face - ECubeFace type to convert
 * @return text string for cube face enum value
 */
-static TCHAR* GetCubeFaceName( ECubeFace Face )
+static const TCHAR* GetCubeFaceName( ECubeFace Face )
 {
 	switch( Face )
 	{

@@ -194,7 +194,7 @@ private:
 				Resource->SetData(PendingValue);
 				return sizeof(*this);
 			}
-			virtual TCHAR* DescribeCommand()
+			virtual const TCHAR* DescribeCommand()
 			{
 				return TEXT("FSetDataCommand");
 			}

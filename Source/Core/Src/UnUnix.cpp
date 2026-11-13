@@ -25,8 +25,11 @@
 #include <assert.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <sys/resource.h>
 #include <pwd.h>
+#if PLATFORM_MACOSX
 #include <sys/sysctl.h>
+#endif
 
 #if PLATFORM_LINUX
 #define HAVE_EXECINFO_H 1
@@ -167,8 +170,8 @@ void* appGetDllExport( void* DllHandle, const TCHAR* ProcName )
 INT appGetVarArgs( TCHAR* Dest, SIZE_T DestSize, INT Count, const TCHAR*& Fmt, va_list ArgPtr )
 {
 #if UNICODE
-	// wide printf routines want %ls instead of %s for wide string params. It assumes %s is a ANSICHAR*
-	INT Result = vswprintf(Dest, Count, *FString(Fmt).Replace(TEXT("%s"), TEXT("%ls")), ArgPtr);
+	// Visual C++'s wide printf rules (%s is a TCHAR string), for a 16-bit TCHAR: UnTChar16.h
+	INT Result = tc16vsnprintf(Dest, Count, Fmt, ArgPtr);
 #else
 	INT Result = vsnprintf(Dest,Count,Fmt,ArgPtr);
 #endif

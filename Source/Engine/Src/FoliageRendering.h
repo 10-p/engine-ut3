@@ -247,7 +247,7 @@ public:
 		FoliageVertexFactoryData.NumInstances = NumInstances;
 
 		// Allow the render data policy to initialize the vertex factory's static lighting components.
-		InitVertexFactoryStaticLighting(&InstanceBuffer,FoliageVertexFactoryData);
+		this->InitVertexFactoryStaticLighting(&InstanceBuffer,FoliageVertexFactoryData);
 
 		FoliageVertexFactory.SetData(FoliageVertexFactoryData);
 		FoliageVertexFactory.InitResource();

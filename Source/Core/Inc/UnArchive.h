@@ -761,7 +761,7 @@ public:
 					ReferenceCounts.GenerateKeyArray(ReferencedObjects);
 					for ( INT RefIndex = 0; RefIndex < ReferencedObjects.Num(); RefIndex++ )
 					{
-						Add(static_cast<T*>(ReferencedObjects(RefIndex)), PotentialReferencer);
+						this->Add(static_cast<T*>(ReferencedObjects(RefIndex)), PotentialReferencer);
 					}
 				}
 			}

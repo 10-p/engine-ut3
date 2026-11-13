@@ -1,5 +1,22 @@
+# The platform layer: Epic's Windows files, or its Unix files with the 16-bit string functions.
+if(WIN32)
+  set(_CORE_PLATFORM
+    Src/FFileManagerWindows.cpp
+    Src/UnAsyncLoadingWindows.cpp
+    Src/UnThreadingWindows.cpp
+    Src/UnVcWin32.cpp)
+else()
+  set(_CORE_PLATFORM
+    Src/FFileManagerUnix.cpp
+    Src/UnAsyncLoadingUnix.cpp
+    Src/UnTChar16.cpp
+    Src/UnUnix.cpp
+    Src/UnThreadingUnix.cpp)
+endif()
+
 ut3_package(Core PCH Inc/CorePrivate.h
   SOURCES
+    ${_CORE_PLATFORM}
     Src/BestFitAllocator.cpp
     Src/BitArray.cpp
     Src/Color.cpp
@@ -8,8 +25,6 @@ ut3_package(Core PCH Inc/CorePrivate.h
     Src/FCallbackDevice.cpp
     Src/FConfigCacheIni.cpp
     Src/FFileManagerGeneric.cpp
-    Src/FFileManagerUnix.cpp
-    Src/FFileManagerWindows.cpp
     Src/FMallocProfiler.cpp
     Src/FMallocProxySimpleTag.cpp
     Src/PerfCounter.cpp
@@ -26,8 +41,6 @@ ut3_package(Core PCH Inc/CorePrivate.h
     Src/UT3CoreNatives.cpp
     Src/UnArchive.cpp
     Src/UnAsyncLoading.cpp
-    Src/UnAsyncLoadingUnix.cpp
-    Src/UnAsyncLoadingWindows.cpp
     Src/UnAsyncWork.cpp
     Src/UnBits.cpp
     Src/UnBulkData.cpp
@@ -52,9 +65,6 @@ ut3_package(Core PCH Inc/CorePrivate.h
     Src/UnStatsNotifyProviders.cpp
     Src/UnStatsNotifyProvidersBase.cpp
     Src/UnThreadingBase.cpp
-    Src/UnThreadingWindows.cpp
-    Src/UnUnix.cpp
-    Src/UnVcWin32.cpp
   INCLUDES
     ${CMAKE_SOURCE_DIR}/Source/Engine/Inc
   DEPENDS zlib lzopro png

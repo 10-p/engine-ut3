@@ -1100,7 +1100,7 @@ public:
 	{
 		checkSlow(this->ArrayNum>=0);
 		checkSlow(this->ArrayMax>=this->ArrayNum);
-		Remove( 0, this->ArrayNum );
+		this->Remove( 0, this->ArrayNum );
 	}
 
 	T& operator()( INT i )
@@ -1139,7 +1139,7 @@ public:
 	INT AddUniqueItem( const T& Item )
 	{
 		// Remove any existing copies of the item.
-		RemoveItem(Item);
+		this->RemoveItem(Item);
 
 		this->Insert( 0 );
 		(*this)(0) = Item;
@@ -1163,7 +1163,7 @@ public:
 
 		while( this->Num() > MaxItems )
 		{
-			Remove( this->Num()-1, 1 );
+			this->Remove( this->Num()-1, 1 );
 		}
 	}
 };

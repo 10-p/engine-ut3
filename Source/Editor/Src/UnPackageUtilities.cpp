@@ -3087,7 +3087,7 @@ INT UAnalyzeReferencedContentCommandlet::FLightingOptimizationStats::CalculateLi
 	{
 		//I'm told by Dan that most static meshes will probably already have a 2nd uv channel and it wouldn't necessarily go away
 		//with the addition/subtraction of a light map, otherwise we can reenable this
-		const FLOAT UV_COORD_DATA_SIZE = UVChannelIndex * 2 * sizeof(SHORT); //Index * (Tuple / UVChannel) * (2 bytes / Tuple)
+		const FLOAT UV_COORD_DATA_SIZE = UVChannelIndex * 2 * sizeof(SWORD); //Index * (Tuple / UVChannel) * (2 bytes / Tuple)
 		INT SizeOfUVData = NumVertices * UV_COORD_DATA_SIZE;
 		BytesUsed = SizeOfTexture + SizeOfUVData;
 	}
@@ -3151,7 +3151,7 @@ UAnalyzeReferencedContentCommandlet::FLightingOptimizationStats::FLightingOptimi
 {
 	UStaticMeshComponent* StaticMeshComponent = StaticMeshActor->StaticMeshComponent;
 
-	appMemzero(BytesSaved, ARRAYSIZE(BytesSaved));
+	appMemzero(BytesSaved, ARRAY_COUNT(BytesSaved));
 	if (StaticMeshComponent && StaticMeshComponent->StaticMesh && StaticMeshComponent->HasStaticShadowing())
 	{
 		UStaticMesh* StaticMesh = StaticMeshComponent->StaticMesh;

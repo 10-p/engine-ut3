@@ -10,17 +10,6 @@
 	Advance editor private definitions.
 -----------------------------------------------------------------------------*/
 
-//
-// Things to set in mapSetBrush.
-//
-enum EMapSetBrushFlags				
-{
-	MSB_BrushColor	= 1,			// Set brush color.
-	MSB_Group		= 2,			// Set group.
-	MSB_PolyFlags	= 4,			// Set poly flags.
-	MSB_CSGOper		= 8,			// Set CSG operation.
-};
-
 // Byte describing effects for a mesh triangle.
 enum EJSMeshTriType
 {

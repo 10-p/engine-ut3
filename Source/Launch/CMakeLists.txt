@@ -3,7 +3,12 @@
 # One executable per game, target launch-<exe name>, from the same Launch sources, as Epic's PCLaunch-<Game> projects build them.
 function(ut3_game NAME GAMENAME)
   set(EXE launch-${NAME})
-  add_executable(${EXE} WIN32 Src/Launch.cpp Src/LaunchEngineLoop.cpp Src/LaunchMisc.cpp)
+  # LaunchMisc.cpp is the Windows crash dump (and Epic's wxWidgets application)
+  if(WIN32)
+    add_executable(${EXE} WIN32 Src/Launch.cpp Src/LaunchEngineLoop.cpp Src/LaunchMisc.cpp)
+  else()
+    add_executable(${EXE} Src/Launch.cpp Src/LaunchEngineLoop.cpp)
+  endif()
   target_include_directories(${EXE} PRIVATE Inc Src ${CMAKE_SOURCE_DIR}/Source/Engine/Src)
   # CHECK_NATIVE_CLASS_SIZES: at start, every native class must have the size its script gives it
   target_compile_definitions(${EXE} PRIVATE GAMENAME=${GAMENAME} CHECK_NATIVE_CLASS_SIZES=1)

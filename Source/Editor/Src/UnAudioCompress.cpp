@@ -7,7 +7,7 @@
 
 #pragma pack( push, 8 )
 
-#include <mmreg.h>
+#include "WaveFormat.h"
 #include <vorbis/vorbisenc.h>
 #include <vorbis/vorbisfile.h>
 #include "../../ALAudio/Inc/ALAudioDecompress.h"

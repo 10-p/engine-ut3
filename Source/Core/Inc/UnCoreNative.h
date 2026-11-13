@@ -7,7 +7,7 @@
 #define UNCORENATIVE_H
 
 #define NATIVE_INFO(t) \
-	typedef struct {TCHAR* Name; void(t::*Pointer)(FFrame&,RESULT_DECL);} NATIVE_INFO_STRUCT##t; \
+	typedef struct {const TCHAR* Name; void(t::*Pointer)(FFrame&,RESULT_DECL);} NATIVE_INFO_STRUCT##t; \
 	NATIVE_INFO_STRUCT##t
 
 #define MAP_NATIVE(cls,name) \
@@ -16,7 +16,7 @@
 #define DECLARE_NATIVE_TYPE(pkg,type) \
 	typedef void (type::*type##Native)( FFrame& TheStack, RESULT_DECL ); \
 	struct type##NativeInfo \
-	{ TCHAR* Name; type##Native Pointer; }; \
+	{ const TCHAR* Name; type##Native Pointer; }; \
 	extern void* Find##pkg##type##Native( TCHAR* NativeName );
 
 #define IMPLEMENT_NATIVE_HANDLER(pkg,type) \

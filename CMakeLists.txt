@@ -52,6 +52,18 @@ if(MSVC)
   endif()
 endif()
 
+if(UNIX)
+  # The same language rules as the Windows build (code written for Visual C++ 2005), in GNU spelling.
+  # i386 lays structs out with 4-byte alignment for 8-byte members, which is the 4-byte packing Epic's projects ask
+  # of Visual C++, so no packing is forced here. SSE2 math like the Windows build.
+  target_compile_options(ut3_settings INTERFACE
+    -msse2 -mfpmath=sse -fno-rtti -fexceptions
+    -fms-extensions -fdelayed-template-parsing
+    -fno-delete-null-pointer-checks -fno-strict-aliasing -fno-lifetime-dse
+    -fno-sized-deallocation -fwrapv -Wno-everything)
+  target_link_libraries(ut3_settings INTERFACE pthread dl m)
+endif()
+
 include(cmake/UT3Package.cmake)
 
 add_subdirectory(Thirdparty)

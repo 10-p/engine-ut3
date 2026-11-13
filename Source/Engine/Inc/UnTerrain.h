@@ -632,7 +632,7 @@ enum ETerrainLayerType
 	TLT_MAX_COUNT
 };
 
-inline TCHAR*	GetTerrainLayerTypeString(ETerrainLayerType Type)
+inline const TCHAR*	GetTerrainLayerTypeString(ETerrainLayerType Type)
 {
 	switch (Type)
 	{

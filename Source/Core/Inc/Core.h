@@ -183,7 +183,9 @@ public:
 #define __HAS_SSE__ 1
 #pragma warning(disable : 4799)
 #include <xmmintrin.h>
+#if _MSC_VER
 #include <fvec.h>
+#endif
 #define PREFETCH(x) _mm_prefetch( (char*)(x), _MM_HINT_T0 );
 #endif
 #if XBOX

@@ -1178,7 +1178,7 @@ const TCHAR* appFExt( const TCHAR* fname )
 void appItoaAppend( INT InNum,FString &NumberString )
 {
 	SQWORD	Num					= InNum; // This avoids having to deal with negating -MAXINT-1
-	TCHAR*	NumberChar[11]		= { TEXT("0"), TEXT("1"), TEXT("2"), TEXT("3"), TEXT("4"), TEXT("5"), TEXT("6"), TEXT("7"), TEXT("8"), TEXT("9"), TEXT("-") };
+	const TCHAR*	NumberChar[11]		= { TEXT("0"), TEXT("1"), TEXT("2"), TEXT("3"), TEXT("4"), TEXT("5"), TEXT("6"), TEXT("7"), TEXT("8"), TEXT("9"), TEXT("-") };
 	UBOOL	bIsNumberNegative	= FALSE;
 	TCHAR	TempNum[16];		// 16 is big enough
 	INT		TempAt				= 16; // fill the temp string from the top down.

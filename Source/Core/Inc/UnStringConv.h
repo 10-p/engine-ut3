@@ -39,7 +39,7 @@ public:
 #if _MSC_VER
 		DWORD LengthW = (DWORD)lstrlenW(Source) + 1;
 #else
-		DWORD LengthW = (DWORD)wcslen(Source) + 1;
+		DWORD LengthW = (DWORD)tc16len(Source) + 1;
 #endif
 		// Needs to be 2x the wide in case each converted char is multibyte
 		DWORD LengthA = LengthW * 2;
@@ -218,7 +218,7 @@ public:
 #if _MSC_VER
 		DWORD LengthW = (DWORD)lstrlenW(Source) + 1;
 #else
-		DWORD LengthW = (DWORD)wcslen(Source) + 1;
+		DWORD LengthW = (DWORD)tc16len(Source) + 1;
 #endif
 
 		// Needs to be 4x the wide in case each converted char is multibyte

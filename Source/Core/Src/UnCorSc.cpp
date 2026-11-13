@@ -83,7 +83,7 @@ INT GCastDuplicate=0;
 		IMPLEMENT_FUNCTION(cls,-1,func); \
 		static BYTE cls##func##CastTemp = GRegisterCast( num, int##cls##func );
  
-TCHAR* GetOpCodeName( BYTE OpCode )
+const TCHAR* GetOpCodeName( BYTE OpCode )
 {
 	switch ( OpCode )
 	{

@@ -1086,7 +1086,7 @@ int UEditorEngine::bspBrushCSG
 {
 	DWORD NotPolyFlags = 0;
 	INT NumPolysFromBrush=0,i,j,ReallyBig;
-	TCHAR* Descr;
+	const TCHAR* Descr;
 	UModel* Brush = Actor->Brush;
 
 	// Note no errors.

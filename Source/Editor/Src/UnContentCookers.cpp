@@ -1967,7 +1967,7 @@ void WarnAboutEditorContentReferences(UPackage* Package)
 {
 	if ( (GCookingTarget&PLATFORM_Console) != 0 )
 	{
-		TCHAR* EditorPackages[] =
+		const TCHAR* EditorPackages[] =
 		{
 			TEXT("EditorMeshes"),
 			TEXT("EditorMaterials"),
@@ -4264,7 +4264,9 @@ void UCookPackagesCommandlet::CreateCustomEngine()
 	GCookingTarget 			= Platform;
 
 	// force cooking to use highest compat level
+#if _WINDOWS
 	appSetCompatibilityLevel(FCompatibilityLevelInfo(5,5,5), FALSE);
+#endif
 }
 
 

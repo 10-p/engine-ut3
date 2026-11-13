@@ -570,6 +570,9 @@ void FOutputDeviceAnsiError::LocalPrint( const TCHAR* Str )
 #if UNICODE
 #if PS3
 	printf(TCHAR_TO_ANSI(Str));
+#elif PLATFORM_UNIX
+	// the C library's wide output takes 32-bit characters; the terminal takes UTF-8
+	fputs(TCHAR_TO_UTF8(Str), stdout);
 #else
 	wprintf(Str);
 #endif

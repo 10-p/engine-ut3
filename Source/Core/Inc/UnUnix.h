@@ -148,8 +148,8 @@ typedef int64_t					SQWORD;		// 64-bit unsigned.
 
 // Character types.
 typedef char					ANSICHAR;	// An ANSI character.
-typedef uint16_t				UNICHAR;	// A unicode character.
-typedef wchar_t					WCHAR;		// A unicode character.
+typedef char16_t				UNICHAR;	// A unicode character.
+typedef char16_t				WCHAR;		// A unicode character.
 
 // Other base types.
 typedef UINT					UBOOL;		// Boolean 0 (false) or 1 (true).
@@ -162,8 +162,10 @@ typedef intptr_t				PTRINT;		// Integer large enough to hold a pointer.
 // Bitfield type.
 typedef uint32_t				BITFIELD;	// For bitfields.
 
-// MSVC has this as an intrinsic.
+// MSVC has this as an intrinsic; so has Clang with -fms-extensions, which this tree is compiled with.
+#if !defined(__clang__)
 typedef int64_t					__int64;	// 64-bit signed.
+#endif
 
 
 #define DECLARE_UINT64(x)	x##ULL
@@ -223,12 +225,17 @@ typedef int64_t					__int64;	// 64-bit signed.
 	#define TCHAR_TO_ANSI(str) str
 	#define ANSI_TO_TCHAR(str) str
 #else
-	typedef wchar_t TCHAR;
-	#define TCHAR_IS_4_BYTES 1
+	// TCHAR is 16 bits wide, as on Windows: strings have the same bytes in memory, in packages and in checksums.
+	// wchar_t is 32 bits here, so the C library's wide functions do not take a TCHAR string (UnTChar16.h).
+	typedef char16_t TCHAR;
 	#define _TCHAR_DEFINED
-	//#define _TEXT_DEFINED
-	//typedef wchar_t TCHAR;
-	//#define TEXT(x) 23r23rfcas
+	#define _TEXT_DEFINED
+	#undef TEXT
+	#define TEXT(s) u##s
+	#define _US_DEFINED
+	#undef US
+	#define US FString(u"")
+	#include "UnTChar16.h"
 
 	#define CP_OEMCP 1
 	#define CP_ACP 1
@@ -290,33 +297,27 @@ typedef int64_t					__int64;	// 64-bit signed.
 #define _tcstod strtod
 #define _tcsncpy strncpy
 #define _stscanf sscanf
-#else  // !!! FIXME: broken if you use -fshort-wchar!
-#define _tcscpy wcscpy
-#define _tcslen wcslen
-#define _tcsstr wcsstr
-#define _tcschr wcschr
-#define _tcsrchr wcsrchr
-#define _tcscat wcscat
-#define _tcscmp wcscmp
-#define _tcsncmp wcsncmp
-#define _tcsupr wgccupr //strupr
-#define _tcstoul wcstoul
-#define _tstoi(s) wcstoul(s, 0, 10)
-#define _tstof(s) wcstod(s, 0)
-#define _tcstod wcstod
-#define _tcsncpy wcsncpy
-#define _stscanf swscanf
-
-#if PLATFORM_MACOSX
-extern int appMacWideStricmp(const wchar_t *a, const wchar_t *b);
-extern int appMacWideStrnicmp(const wchar_t *a, const wchar_t *b, size_t n);
-#define _tcsicmp appMacWideStricmp
-#define _tcsnicmp appMacWideStrnicmp
 #else
-#define _tcsicmp wcscasecmp
-#define _tcsnicmp wcsncasecmp
-#endif
-
+#define _tcscpy tc16cpy
+#define _tcslen tc16len
+#define _tcsstr tc16str
+#define _tcschr tc16chr
+#define _tcsrchr tc16rchr
+#define _tcscat tc16cat
+#define _tcscmp tc16cmp
+#define _tcsncmp tc16ncmp
+#define _tcsupr tc16upr
+#define _tcstoul tc16toul
+#define _tcstol tc16tol
+#define _tstoi(s) ((int)tc16tol(s, 0, 10))
+#define _tstoi64(s) tc16toll(s, 0, 10)
+#define _tstof(s) tc16tod(s, 0)
+#define _tcstod tc16tod
+#define _tcsncpy tc16ncpy
+#define _stscanf tc16sscanf
+#define _tcsicmp tc16icmp
+#define _tcsnicmp tc16nicmp
+#define _tcstok_s tc16tok
 #endif
 
 // Alignment.
@@ -582,6 +583,7 @@ inline FLOAT appSqrt( FLOAT F )
 //#define appAlloca(size) _alloca((size+7)&~7)
 #define appAlloca(size) ((size==0) ? 0 : alloca((size+7)&~7))
 
+#ifndef UNICODE
 inline TCHAR* gccupr(TCHAR* str)
 {
 	for (TCHAR* c = str; *c; c++)
@@ -590,19 +592,8 @@ inline TCHAR* gccupr(TCHAR* str)
 	}
 	return str;
 }
-
-#ifdef UNICODE
-inline TCHAR* wgccupr(TCHAR* str)
-{
-	for (TCHAR* c = str; *c; c++)
-	{
-		*c = towupper(*c);
-	}
-	return str;
-}
-int wgccstrcasecmp(const TCHAR *a, const TCHAR *b);
-int wgccstrncasecmp(const TCHAR *a, const TCHAR *b, size_t size);
 #endif
+
 
 
 /*----------------------------------------------------------------------------

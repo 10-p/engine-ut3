@@ -3,7 +3,20 @@
 #define NV_TRISTRIP_OBJECTS_H
 
 #include <assert.h>
+#ifdef _WIN32
 #include <windows.h>
+#else
+// what these sources take from windows.h: three types and the C headers it pulls in
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+typedef unsigned short WORD;
+typedef unsigned int DWORD;
+typedef unsigned int UINT;
+#include <algorithm>
+using std::max;
+using std::min;
+#endif
 #include <vector>
 #include <list>
 #include "VertexCache.h"

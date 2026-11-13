@@ -605,6 +605,7 @@ void UEditorEngine::PlayInEditor()
 
 void UEditorEngine::PlayOnConsole(INT ConsoleIndex)
 {
+#if _WINDOWS	// the console support libraries exist for Windows only
 	// pause any object propagation
 	GObjectPropagator->Pause();
 
@@ -678,6 +679,7 @@ void UEditorEngine::PlayOnConsole(INT ConsoleIndex)
 
 	// resume object propagation
 	GObjectPropagator->Unpause();
+#endif
 }
 
 

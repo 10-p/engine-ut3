@@ -125,7 +125,7 @@ private:
 	/** Last object work was performed on. Used for debugging/ logging purposes.						*/
 	UObject*					LastObjectWorkWasPerformedOn;
 	/** Last type of work performed on object.															*/
-	TCHAR*						LastTypeOfWorkPerformed;
+	const TCHAR*				LastTypeOfWorkPerformed;
 	/** Time load begun. This is NOT the time the load was requested in the case of pending requests.	*/
 	DOUBLE						LoadStartTime;
 	/** Estimated load percentage.																		*/

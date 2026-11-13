@@ -2300,7 +2300,11 @@ void UEditorEngine::CopySelectedActorsToClipboard( UBOOL bShouldCut, UBOOL bClip
 					appClipboardCopy( *ClipboardString );
 
 					// If the clip pad is being used...
+#if _WINDOWS
 					if( bClipPadCanBeUsed && (GetAsyncKeyState(VK_SHIFT) & 0x8000) )
+#else
+					if( FALSE )
+#endif
 					{	
 						GEditor->PasteClipboardIntoClipPad();
 					}

@@ -1,6 +1,13 @@
 # Third-party libraries built from the sources vendored here (see tools/dev/vendor-thirdparty.py).
 
+# C as these libraries were written (definitions in the old style, implicit declarations)
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_C_EXTENSIONS ON)
+
 add_library(ut3_thirdparty_settings INTERFACE)
+if(UNIX)
+  target_compile_options(ut3_thirdparty_settings INTERFACE -Wno-everything)
+endif()
 if(MSVC)
   target_compile_definitions(ut3_thirdparty_settings INTERFACE _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS)
   if(CMAKE_C_COMPILER_ID STREQUAL "Clang")

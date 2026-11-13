@@ -7,8 +7,8 @@
 	FPNGHelper definition.
 ------------------------------------------------------------------------------*/
 
-// don't include this on consoles or in gcc
-#if !CONSOLE && defined(_MSC_VER)
+// don't include this on consoles (libpng is built with the engine on every other platform)
+#if !CONSOLE
 
 #pragma pack (push,8)
 #include "png.h"
@@ -43,5 +43,5 @@ protected:
 					Height;
 };
 
-#endif // !CONSOLE && defined(_MSC_VER)
+#endif // !CONSOLE
 

@@ -81,7 +81,7 @@ public:
 	virtual ~FRenderCommand() {}
 
 	virtual UINT Execute() = 0;
-	virtual TCHAR* DescribeCommand() = 0;
+	virtual const TCHAR* DescribeCommand() = 0;
 };
 
 //
@@ -117,7 +117,7 @@ public:
 			Code; \
 			return sizeof(*this); \
 		} \
-		virtual TCHAR* DescribeCommand() \
+		virtual const TCHAR* DescribeCommand() \
 		{ \
 			return TEXT( #TypeName ); \
 		} \
@@ -140,7 +140,7 @@ public:
 			Code; \
 			return sizeof(*this); \
 		} \
-		virtual TCHAR* DescribeCommand() \
+		virtual const TCHAR* DescribeCommand() \
 		{ \
 			return TEXT( #TypeName ); \
 		} \
@@ -167,7 +167,7 @@ public:
 			Code; \
 			return sizeof(*this); \
 		} \
-		virtual TCHAR* DescribeCommand() \
+		virtual const TCHAR* DescribeCommand() \
 		{ \
 			return TEXT( #TypeName ); \
 		} \
@@ -198,7 +198,7 @@ public:
 			Code; \
 			return sizeof(*this); \
 		} \
-		virtual TCHAR* DescribeCommand() \
+		virtual const TCHAR* DescribeCommand() \
 		{ \
 			return TEXT( #TypeName ); \
 		} \

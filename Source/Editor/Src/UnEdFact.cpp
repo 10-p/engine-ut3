@@ -33,7 +33,9 @@
 
 // Needed for DDS support.
 #pragma pack(push,8)
+#if _MSC_VER
 #include <ddraw.h>
+#endif
 #pragma pack(pop)
 
 /*------------------------------------------------------------------------------
@@ -3180,7 +3182,12 @@ struct FTGAFileFooter
 struct FDDSFileHeader
 {
 	DWORD				Magic;
+#if _MSC_VER
 	DDSURFACEDESC2		desc;
+#else
+	// DDSURFACEDESC2: 124 bytes; nothing reads its fields here
+	BYTE				desc[124];
+#endif
 };
 
 struct FPSDFileHeader
@@ -3248,7 +3255,7 @@ static UBOOL psd_ReadData( FColor* pOut, const BYTE*& pBuffer, FPSDFileHeader& I
 		return FALSE;
 	}
 
-	CONST BYTE* pCur = pBuffer + sizeof(FPSDFileHeader);
+	const BYTE* pCur = pBuffer + sizeof(FPSDFileHeader);
 	INT         NPixels = Info.Width * Info.Height;
 
 	INT  ClutSize =  ((INT)pCur[ 0] << 24) +
