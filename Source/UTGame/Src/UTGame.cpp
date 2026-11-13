@@ -435,6 +435,12 @@ void FUTDownloadableContent::InstallDLCBundles(TArray<FDLCBundle>& Bundles)
  */
 UBOOL FUTDownloadableContent::IsIniOrLocFileValid(const FFilename& FullFilename, const FFilename& BaseFilename, const TArray<FFilename>& ExistingConfigFiles)
 {
+#if !CONSOLE
+	// On a PC the retail game takes every ini and localization file of a mod, new or merged into an existing one;
+	// the restrictions below are the consoles'.
+	return TRUE;
+#endif
+
 	// read the file into a temp config file, without touching GConfig at all
 	// (yes, this will result in reading it twice, but it will always be from HD)
 	FConfigFile IniFile;
