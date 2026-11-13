@@ -472,8 +472,9 @@ void appGetGameScriptPackageNames(TArray<FString>& PackageNames, UBOOL bCanInclu
  */
 void appGetGameNativeScriptPackageNames(TArray<FString>& PackageNames, UBOOL bCanIncludeEditorOnlyPackages)
 {
-#if CONSOLE || PLATFORM_UNIX
+#if CONSOLE || PLATFORM_UNIX || !UT3_WITH_UNREALED
 	// consoles and unix NEVER want to load editor only packages
+	// (the games' editor packages need UnrealEd, so a build without it skips them too)
 	bCanIncludeEditorOnlyPackages = FALSE;
 #endif
 
@@ -597,8 +598,12 @@ void appGetEngineScriptPackageNames(TArray<FString>& PackageNames, UBOOL bCanInc
 	PackageNames.AddItem(TEXT("GameFramework"));
 	if( bCanIncludeEditorOnlyPackages )
 	{
+#if UT3_WITH_EDITOR_COMMANDLETS
 		PackageNames.AddItem(TEXT("Editor"));
+#endif
+#if UT3_WITH_UNREALED
 		PackageNames.AddItem(TEXT("UnrealEd"));
+#endif
 	}	
 	PackageNames.AddItem(TEXT("UnrealScriptTest"));
 #if WITH_UE3_NETWORKING
