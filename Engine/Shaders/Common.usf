@@ -1,6 +1,6 @@
 /*=============================================================================
 	Common.hlsl: Common shader code.
-	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+	Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
 #include "Definitions.usf"
@@ -197,12 +197,17 @@ float4 ExpandCompressedRGBE( float4 RGBE )
 	return float4( ldexp( RGBE.xyz, 255.0 / 16.0 * RGBE.w - 8.0 ), 1.0 );
 }
 
-half3 PointLightPhong(half3 DiffuseColor,half DiffusePower,half3 SpecularColor,half SpecularPower, half3 L, float3 E, half3 N, float3 R)
+half3 PointLightPhong(half3 DiffuseColor,half3 SpecularColor,half SpecularPower, half3 L, float3 E, half3 N, float3 R)
 {
-	half3	DiffuseLighting = pow(saturate(dot(N,L)),DiffusePower),
+	half3	DiffuseLighting = saturate(dot(N,L)),
 			SpecularLighting = pow(saturate(dot(R,L)),max(SpecularPower,0.0001));
 
 	return DiffuseColor * DiffuseLighting + SpecularLighting * SpecularColor;
+}
+
+half3 HemisphereLightPhong(half3 DiffuseColor, half3 S, half3 N)
+{
+	return DiffuseColor * Square(0.5 + 0.5 * dot(N,S));
 }
 
 float4 PreviousLighting(float4 ScreenPosition)

@@ -144,6 +144,9 @@ void FShaderType::GetOutdatedTypes(TArray<FShaderType*>& OutdatedShaderTypes)
 	}
 }
 
+/** The shader type name read last, for the cache's account of shaders it could not use. */
+static FName GLastSerializedShaderTypeName = NAME_None;
+
 FArchive& operator<<(FArchive& Ar,FShaderType*& Ref)
 {
 	if(Ar.IsSaving())
@@ -155,6 +158,7 @@ FArchive& operator<<(FArchive& Ar,FShaderType*& Ref)
 	{
 		FName FactoryName = NAME_None;
 		Ar << FactoryName;
+		GLastSerializedShaderTypeName = FactoryName;
 		
 		Ref = NULL;
 
@@ -897,6 +901,8 @@ void UShaderCache::Serialize(FArchive& Ar)
 		INT NumRedundantShaders = 0;
 		INT NumLegacyShaders	= 0;
 		TArray<FString> OutdatedShaderTypes;
+		// why shaders of the cache were not used, with counts (logged with -shadercachereport)
+		TMap<FString,INT> LegacyReasons;
 
 		Ar << NumShaders;
 
@@ -917,6 +923,7 @@ void UShaderCache::Serialize(FArchive& Ar)
 				// If the shader type doesn't exist anymore, skip the shader.
 				Ar.Seek(SkipOffset);
 				NumLegacyShaders++;
+				LegacyReasons.Set(FString::Printf(TEXT("no such shader type: %s"), *GLastSerializedShaderTypeName.ToString()), LegacyReasons.FindRef(FString::Printf(TEXT("no such shader type: %s"), *GLastSerializedShaderTypeName.ToString())) + 1);
 			}
 			else
 			{
@@ -952,12 +959,14 @@ void UShaderCache::Serialize(FArchive& Ar)
 					Ar.Seek(SkipOffset);
 					NumLegacyShaders++;
 					OutdatedShaderTypes.AddUniqueItem(FString(ShaderType->GetName()));
+					LegacyReasons.Set(FString::Printf(TEXT("source changed: %s (%s) saved %08X current %08X"), ShaderType->GetName(), ShaderType->GetShaderFilename(), SavedCRC, CurrentCRC), LegacyReasons.FindRef(FString::Printf(TEXT("source changed: %s (%s) saved %08X current %08X"), ShaderType->GetName(), ShaderType->GetShaderFilename(), SavedCRC, CurrentCRC)) + 1);
 				}
 				else if(Ar.Ver() < ShaderType->GetMinPackageVersion() || Ar.LicenseeVer() < ShaderType->GetMinLicenseePackageVersion())
 				{
 					// If the shader type's serialization is compatible with the version the shader was saved in, skip it.
 					Ar.Seek(SkipOffset);
 					NumLegacyShaders++;
+					LegacyReasons.Set(FString::Printf(TEXT("package version too old: %s"), ShaderType->GetName()), LegacyReasons.FindRef(FString::Printf(TEXT("package version too old: %s"), ShaderType->GetName())) + 1);
 				}
 				else
 				{
@@ -967,26 +976,24 @@ void UShaderCache::Serialize(FArchive& Ar)
 					// Deserialize the shader into the new instance.
 					UBOOL bShaderHasOutdatedParameters = Shader->Serialize(Ar);
 
-					if (bShaderHasOutdatedParameters)
+					// A shader of the cache that does not deserialize to its stored size was saved by a different
+					// version of its class: it cannot be used. It is dropped and counted, not fatal: a reference cache
+					// made by another engine build can hold such shaders beside usable ones.
+					const UBOOL bWrongSize = Ar.Tell() != SkipOffset;
+					if ( bWrongSize )
+					{
+						const FString Reason = FString::Printf(TEXT("stored size differs by %i: %s"), SkipOffset - Ar.Tell(), ShaderType->GetName());
+						LegacyReasons.Set(Reason, LegacyReasons.FindRef(Reason) + 1);
+						NumLegacyShaders++;
+						Ar.Seek(SkipOffset);
+					}
+
+					if (bShaderHasOutdatedParameters || bWrongSize)
 					{
 						//remove all references to the shader and delete it since it has outdated parameters.
 						ShaderType->DeregisterShader(Shader);
 						delete Shader;
 					}
-
-					//If this check fails and VER_LATEST_ENGINE was changed locally and the local shader cache was saved with it, then the local shader cache should be deleted.
-					//Otherwise, if the shader's serialization was changed (usually shader parameters or vertex factory parameters) 
-					//and the shader file was not changed, so the CRC check passed, then the shader's MinPackageVersion needs to be incremented.
-					checkf(Ar.Tell() == SkipOffset, 
-						TEXT("Deserialized the wrong amount for shader %s!  \n")
-						TEXT("  Shader cache file [%s] \n")
-						TEXT("	This can happen if VER_LATEST_ENGINE was changed locally, so the local shader cache needs to be deleted, \n")
-						TEXT("	or if the shader's serialization was changed without bumping its appropriate version.  Expected archive position %i, got position %i\n"), 
-						ShaderType->GetName(), 
-						*GetPathName(),
-						SkipOffset, 
-						Ar.Tell()
-						);
 				}
 			}
 		}
@@ -1103,6 +1110,14 @@ void UShaderCache::Serialize(FArchive& Ar)
 			}
 		}
 
+		if ( ParseParam(appCmdLine(), TEXT("SHADERCACHEREPORT")) )
+		{
+			for ( TMap<FString,INT>::TIterator It(LegacyReasons); It; ++It )
+			{
+				debugf(TEXT("Shader cache %s: %i unused, %s"), *GetName(), It.Value(), *It.Key());
+			}
+		}
+
 		// Log some cache stats.
 		debugf(
 			TEXT("Loaded shader cache %s: %u shaders(%u legacy, %u redundant), %u materials"),
@@ -1191,15 +1206,18 @@ DWORD GetShaderFileCRC(const TCHAR* Filename, DWORD CombineCRC)
 		//get the list of includes this file contains
 		GetShaderIncludes(Filename, IncludeFilenames);
 
+		// The CRC of a shader is the CRC of its file and of each file it includes, combined with xor: the way the
+		// UT3 branch computes it, which the CRCs stored in retail's shader cache follow. (The main line chains
+		// one CRC through the files.)
 		for (INT IncludeIndex = 0; IncludeIndex < IncludeFilenames.Num(); IncludeIndex++)
 		{
 			//load the source file and CRC it
 			FString IncludeFileContents = LoadShaderSourceFile(*IncludeFilenames(IncludeIndex));
-			CombineCRC = appMemCrc(*IncludeFileContents, IncludeFileContents.Len() * sizeof(TCHAR), CombineCRC);
+			CombineCRC ^= appMemCrc(*IncludeFileContents, IncludeFileContents.Len() * sizeof(TCHAR), 0);
 		}
 
 		FString FileContents = LoadShaderSourceFile(Filename);
-		CombineCRC = appMemCrc(*FileContents, FileContents.Len() * sizeof(TCHAR), CombineCRC);
+		CombineCRC ^= appMemCrc(*FileContents, FileContents.Len() * sizeof(TCHAR), 0);
 
 		//update the CRC cache
 		GShaderCRCCache.Set(*FString(Filename), CombineCRC);

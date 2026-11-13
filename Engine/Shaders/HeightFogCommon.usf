@@ -1,6 +1,6 @@
 /*=============================================================================
 	HeightFogCommon.usf: 
-	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+	Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
 static const float FLT_EPSILON = 0.001f;

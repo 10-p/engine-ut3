@@ -1,6 +1,6 @@
 /*=============================================================================
 	DOFAndBloomBlendVertexShader.usf: Pixel shader for blending the blurred depth of field and bloom colors with the scene color.
-	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+	Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
 half4 SceneCoordinateScaleBias;

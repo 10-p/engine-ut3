@@ -1,6 +1,6 @@
 /**
  * MaterialTemplate.usf:
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
  */
 
 
@@ -19,7 +19,6 @@
 		MATERIAL_LIGHTINGMODEL_CUSTOM
 
 		WORLD_COORDS
-		WORLD_POS
 		MATERIAL_USE_GAMMA_CORRECTION
 */
 
@@ -31,7 +30,7 @@ float3x3 WorldToViewMatrix;
 #endif
 
 /* transform from post-projection to world space */
-float4x4 InvViewProjectionMatrix;
+float4x4 WorldProjectionInvMatrix;
 
 /* world-space camera position */
 float3 CameraWorldPos;
@@ -50,11 +49,6 @@ struct FMaterialParameters
 #if WORLD_COORDS
 	float3x3	TangentBasisInverse;
 #endif
-
-#if WORLD_POS
-	float3 WorldPosition;
-#endif
-
 #if USE_LENSFLARE
 	float LensFlareIntensity;
 	float LensFlareOcclusion;
@@ -155,18 +149,6 @@ half3 GetMaterialDiffuseColor(FMaterialParameters Parameters)
 	return %s;
 }
 
-half GetMaterialDiffusePower(FMaterialParameters Parameters)
-{
-	return %s;
-}
-
-half3 GetMaterialDiffuseColorNormalized(FMaterialParameters Parameters)
-{
-	// Normalizes the diffuse color to reflect the same amount of light regardless of diffuse power.
-	return GetMaterialDiffuseColor(Parameters) *
-		((1 + GetMaterialDiffusePower(Parameters)) / 2);
-}
-
 half3 GetMaterialSpecularColor(FMaterialParameters Parameters)
 {
 	return %s;
@@ -211,17 +193,14 @@ float3 GetMaterialPointLightTransfer(FMaterialParameters Parameters,float3 World
 	float3	TwoSidedLighting = 0;
 	float3	TwoSidedLightingMask = 0;
 	TwoSidedLightingMask = GetMaterialTwoSidedLightingMask(Parameters);
-	TwoSidedLighting = TwoSidedLightingMask *
-		GetMaterialDiffuseColorNormalized(Parameters) *
-		RadialAttenuation(WorldLightVector,FalloffExponent);
+	TwoSidedLighting = TwoSidedLightingMask * GetMaterialDiffuseColor(Parameters) * RadialAttenuation(WorldLightVector,FalloffExponent);
 
 	float3	Lighting = 0;
 #if MATERIAL_LIGHTINGMODEL_NONDIRECTIONAL
 	Lighting = GetMaterialDiffuseColor(Parameters) * RadialAttenuation(WorldLightVector,FalloffExponent);
 #elif MATERIAL_LIGHTINGMODEL_PHONG
 	Lighting = PointLightPhong(
-		GetMaterialDiffuseColorNormalized(Parameters),
-		GetMaterialDiffusePower(Parameters),
+		GetMaterialDiffuseColor(Parameters),
 		GetMaterialSpecularColor(Parameters),
 		GetMaterialSpecularPower(Parameters),
 		Parameters.TangentLightVector,
@@ -295,17 +274,11 @@ void CalcMaterialParameters(
 	in out FMaterialParameters Parameters,
 	float FacingSign,
 	float3 CameraVector,
-	float4 PixelPosition,
+	float4 ScreenPosition,
 	half3 LightVector = half3(0,0,1),
 	uniform bool bAllowTwoSidedFlip = true)
 {
-#if WORLD_POS
-	Parameters.WorldPosition = PixelPosition.xyz;
-	Parameters.ScreenPosition = MulMatrix(ViewProjectionMatrix,PixelPosition);
-#else
-	Parameters.ScreenPosition = PixelPosition;
-#endif
-
+	Parameters.ScreenPosition = ScreenPosition;
 	Parameters.TangentCameraVector = normalize(CameraVector);
 	Parameters.TangentLightVector = normalize((half3)LightVector);
 	Parameters.TangentNormal = normalize(GetMaterialNormal(Parameters));

@@ -1,14 +1,11 @@
 /*=============================================================================
 	FogVolumeCommon.usf: 
-	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+	Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
 /* parameters specific to the density function */
 const float4	FirstDensityFunctionParameters;
 const float4	SecondDensityFunctionParameters;
-
-/* Distance from the camera that fog should start, in world units. */
-float StartDistance;
 
 /* Used to avoid divide by zero */
 const static float Epsilon = .0001;
@@ -57,8 +54,7 @@ float2 RayBoxIntersect(float3 RayOrigin, float3 RayEnd, float3 BoxMin, float3 Bo
 float ConstantDensityLineIntegral(float3 WorldReceiverPos, float3 InCameraPosition, float2 IntersectionRange)
 {
 	float3 V = InCameraPosition - WorldReceiverPos;
-	float CameraToReceiverDistance = max(length(V) - StartDistance, 0.0f);
-	return CameraToReceiverDistance * saturate(IntersectionRange.y - IntersectionRange.x) * FirstDensityFunctionParameters.x;
+	return length(V) * saturate(IntersectionRange.y - IntersectionRange.x) * FirstDensityFunctionParameters.x;
 }
 
 /*
@@ -70,8 +66,6 @@ float ConstantDensityLineIntegral(float3 WorldReceiverPos, float3 InCameraPositi
 */
 float LinearHalfspaceLineIntegral(float3 WorldReceiverPos, float3 InCameraPosition)
 {
-	//parametrize the ray as R = WorldPos + V * t;
-	//so ray origin is WorldPos, ray direction is V
 	float3 V = InCameraPosition - WorldReceiverPos;
 
 	//linear halfspace density
@@ -79,7 +73,6 @@ float LinearHalfspaceLineIntegral(float3 WorldReceiverPos, float3 InCameraPositi
 	float FDotP = dot(SecondDensityFunctionParameters, float4(WorldReceiverPos, 1));
 	float FDotV = dot(SecondDensityFunctionParameters, float4(V, 0));
 
-	//@todo: implement StartDistance
 	float CameraOutsideMask = FDotC <= 0;
 	float IntersectionMask = min((1 - 2 * CameraOutsideMask) * FDotP, 0);
 	float IntersectionPortion = IntersectionMask * IntersectionMask / (abs(FDotV) + Epsilon);
@@ -101,7 +94,6 @@ float LinearHalfspaceLineIntegral(float3 WorldReceiverPos, float3 InCameraPositi
 	//parametrize the ray as R = WorldPos + V * t;
 	//so ray origin is WorldPos, ray direction is V
 	float3 V = InCameraPosition - WorldReceiverPos;
-	float ReceiverToCameraDistance = length(V);
 	
 	//plane dot WorldReceiverPos is stored in x, plane dot InCameraPosition in y
 	//these are used to handle the 4 cases:
@@ -133,9 +125,6 @@ float LinearHalfspaceLineIntegral(float3 WorldReceiverPos, float3 InCameraPositi
 	Intersections.x = max(Intersections.x, IntersectionRange.x);
 	Intersections.y = min(Intersections.y, IntersectionRange.y);
 
-	//clamp the closest intersection to the camera to StartDistance
-	Intersections.y = min(1.0f - StartDistance / ReceiverToCameraDistance, Intersections.y);
-
 	//this can only happen if the passed in Intersections is invalid
 	//and indicates that the ray doesn't intersect anything
 	//set the Intersections to be equal so the line integral will be 0
@@ -146,7 +135,7 @@ float LinearHalfspaceLineIntegral(float3 WorldReceiverPos, float3 InCameraPositi
 
 	//evaluate the line integral at both intersections
 	float2 IntegralEvaluations = Intersections * PlaneDots.xx + 0.5f * Intersections * Intersections * PlaneDots.zz;
-	return -(IntegralEvaluations.y - IntegralEvaluations.x) * ReceiverToCameraDistance * FirstDensityFunctionParameters.x * .0001f;
+	return -(IntegralEvaluations.y - IntegralEvaluations.x) * length(V) * FirstDensityFunctionParameters.x * .0001f;
 }
 
 const static float PI_2 = 1.57079632f;
@@ -177,7 +166,6 @@ float SphericalLineIntegral(float3 WorldReceiverPos, float3 InCameraPosition)
 {
 	float LineIntegral = 0;
 	float3 V = InCameraPosition - WorldReceiverPos;
-	float ReceiverToCameraDistance = length(V);
 
 	float SphereRadiusSquared = SecondDensityFunctionParameters.w * SecondDensityFunctionParameters.w;
 
@@ -206,13 +194,6 @@ float SphericalLineIntegral(float3 WorldReceiverPos, float3 InCameraPosition)
 		//closest stored in x, furthest in y
 		float2 Intersections = saturate(-(float2(SqrtDeterminant, -SqrtDeterminant) + QuadraticCoef.yy) * InvTwoA);
 
-		//not enabled for SM2 to keep from breaking existing materials which are close to the ALU limit
-#if !SM2_PROFILE
-		//clamp the closest intersection to the camera to StartDistance
-		Intersections.y = min(1.0f - StartDistance / ReceiverToCameraDistance, Intersections.y);
-		Intersections.y = max(Intersections.y, Intersections.x);
-#endif
-
 		//spherical density = MaximumDensity * (1 - distanceToCenter^2 / SphereRadius^2), where MaximumDensity is the maximum density at the center of the sphere
 		//distanceToCenter is squared which cancels out the sqrt in the distance calculation and greatly simplifies the line integral
 
@@ -225,7 +206,7 @@ float SphericalLineIntegral(float3 WorldReceiverPos, float3 InCameraPosition)
 
 		//evaluation at the closest intersection in x, furthest in y
 		float2 Evaluations = FirstDensityFunctionParameters.xx * (Intersections - IntegralPolynomials / SphereRadiusSquared.xx);
-		LineIntegral = (Evaluations.y - Evaluations.x) * ReceiverToCameraDistance;
+		LineIntegral = (Evaluations.y - Evaluations.x) * length(V);
 		
 		/*
 		//spherical density = 1 / r^2

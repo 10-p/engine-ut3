@@ -32,7 +32,14 @@ var WebConnection 				Connection;
 var protected bool 				bSentText; // used to warn headers already sent
 var protected bool 				bSentResponse;
 
-;
+cpptext
+{
+private:
+	void SendInParts(const FString &S);
+	bool IncludeTextFile(const FString &Root, const FString &Filename, bool bCache=false, FString *Result = NULL);
+	bool ValidWebFile(const FString &Filename);
+	FString GetIncludePath();
+};
 
 native final function bool		FileExists(string Filename);
 native final function 			Subst(string Variable, coerce string Value, optional bool bClear);

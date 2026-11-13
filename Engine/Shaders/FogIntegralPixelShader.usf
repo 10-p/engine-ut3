@@ -1,6 +1,6 @@
 /*=============================================================================
 	FogIntegralPixelShader.usf: Computes the line integral for fog volumes
-	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+	Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
 #include "Common.usf"
@@ -114,7 +114,7 @@ float4 EncodeIntegral(float Integral)
 
 	//24bits, from the lowest 6 bits of RGBA8.  2 are left over for overflow in each channel, for a max of 4 additive blends
 	//normalize the integral
-	float NormalizedIntegral = saturate(Integral * InvMaxIntegral);
+	float NormalizedIntegral = Integral * InvMaxIntegral;
 	//shift up 18, 12, 6, 0 bits
 	//x will store the lowest value 6 bits of the integral, w will store the highest 6 bits
 	float4 Shift = float4(262144.0f, 4096.0f, 64.0f, 1.0f);
@@ -155,8 +155,6 @@ void ConstantDensityMain(
 
 	//use whichever is closest, this pixel or the nearest opaque object
 	half ClosestDistance = min(SceneW, ScreenPosition.z);
-
-	ClosestDistance = max(ClosestDistance - StartDistance, 0.0f);
 	
 	//constant density
 	float LineIntegral = ClosestDistance * FirstDensityFunctionParameters.x;
@@ -208,8 +206,16 @@ void ConeDensityMain(
 	)
 {
 	float LineIntegral = 0;
+	half SceneW = PreviousFilteredDepth(ScreenPosition);
 
-	float3 WorldReceiverPos = GetClosestFilteredWorldPos(ScreenPosition);
+	//use whichever is closest, this pixel or the nearest opaque object
+	half ClosestDistance = min(SceneW, ScreenPosition.z);
+	
+	//transform into worldspace
+	float3 WorldReceiverPos = MulMatrix(ScreenToWorld, float4(ScreenPosition.xy / ScreenPosition.w * ClosestDistance, ClosestDistance, 1)).xyz;
+
+	//used to avoid a divide by zero
+	float Epsilon = .0001;
 
 	float3 ConeVertex = FirstDensityFunctionParameters.xyz;
 	float MaxDensity = FirstDensityFunctionParameters.w;
@@ -218,54 +224,39 @@ void ConeDensityMain(
 /*
 	float3 ConeVertex = FirstDensityFunctionParameters.xyz;
 	float MaxDensity = .01;
-	float3 ConeAxis = float3(1,0,0);
+	float3 ConeAxis = float3(0,0,1);
 	float ConeRadius = 600.0f;
-	*/
-
+*/
 	float CosSqTheta = cos(3.1415926535f / 4.0f) * cos(3.1415926535f / 4.0f);
-	//float CosSqTheta = .5;
 
-	float3 View = WorldReceiverPos - FogCameraPosition.xyz;
+	float3 V = FogCameraPosition.xyz - WorldReceiverPos;
 
-	//@todo: eliminate the reflection
+	float3 ReceiverToConeVertex = WorldReceiverPos - ConeVertex;
+
+	float ReceiverAngle = dot(ConeAxis, ReceiverToConeVertex);
+
+	//eliminate the reflection
+	if (ReceiverAngle >= 0)
 	{
-		//find intersections with the cone
-		//Point along Ray from camera to receiver = X = FogCameraPosition + View * t
-		//Cone Equation => dot(ConeAxis, (X - ConeVertex) / length(X - ConeVertex)) = cos(theta)
-		//Solve for 2 intersections
 		float3 QuadraticCoef;
-		float ConeAxisDotView = dot(ConeAxis, View);
-		QuadraticCoef.x = ConeAxisDotView * ConeAxisDotView - CosSqTheta * dot(View, View);
-
-		float ConeAxisDotVertex = dot(ConeAxis, ConeVertex);
-		float AxisDotCameraPos = dot(ConeAxis, FogCameraPosition);
-		QuadraticCoef.y = 2.0f * AxisDotCameraPos * ConeAxisDotView - 2.0f * ConeAxisDotView * ConeAxisDotVertex
-			- CosSqTheta * 2.0f * dot(FogCameraPosition - ConeVertex, View);
-		
-		QuadraticCoef.z = AxisDotCameraPos * AxisDotCameraPos - 2.0f * AxisDotCameraPos * ConeAxisDotVertex + ConeAxisDotVertex * ConeAxisDotVertex
-			- CosSqTheta * dot(FogCameraPosition - ConeVertex, FogCameraPosition - ConeVertex);
+		float ConeAxisDotView = dot(ConeAxis, V);
+		QuadraticCoef.x = ConeAxisDotView * ConeAxisDotView - CosSqTheta * dot(V, V);
+		QuadraticCoef.y = 2.0f * (ConeAxisDotView * ReceiverAngle - CosSqTheta * dot(V, ReceiverToConeVertex));
+		QuadraticCoef.z = ReceiverAngle * ReceiverAngle - CosSqTheta * dot(ReceiverToConeVertex, ReceiverToConeVertex);
 
 		//b^2 - 4 * a * c
-		float Discriminant = QuadraticCoef.y * QuadraticCoef.y - 4.0f * QuadraticCoef.x * QuadraticCoef.z;
+		float Determinant = QuadraticCoef.y * QuadraticCoef.y - 4.0f * QuadraticCoef.x * QuadraticCoef.z;
 
-		if (Discriminant >= 0)
+		if (Determinant >= 0)
 		{
-			float InvTwoA = 1.0f / (2.0f * QuadraticCoef.x);
-			float SqrtDiscriminant = sqrt(Discriminant);
+			float InvTwoA = .5 / (QuadraticCoef.x + Epsilon);
+			float SqrtDeterminant = sqrt(Determinant);
 
-			//closest intersection stored in x, furthest in y
-			float2 Intersections = (-QuadraticCoef.yy + float2(SqrtDiscriminant, -SqrtDiscriminant)) * InvTwoA;
+			//clamp intersections to [0, 1].  0 on the ray is the receiver position, 1 is the camera position.
+			//closest stored in x, furthest in y
+			float2 Intersections = saturate(-(float2(SqrtDeterminant, -SqrtDeterminant) + QuadraticCoef.yy) * InvTwoA);
 
-			//handle special case where the ray only intersects the near side of the cone
-			if (Intersections.y < Intersections.x)
-			{
-				Intersections = float2(Intersections.x, 1);
-			}
-
-			//clamp intersections to [0, 1]
-			Intersections = saturate(Intersections);
-
-			LineIntegral = MaxDensity * (Intersections.y - Intersections.x) * length(View);
+			LineIntegral = MaxDensity * (Intersections.y - Intersections.x) * length(V);
 		}
 
 	}

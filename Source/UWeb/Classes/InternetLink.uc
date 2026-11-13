@@ -7,7 +7,24 @@ class InternetLink extends InternetInfo
 	native
 	transient;
 
-
+cpptext
+{
+	AInternetLink();
+	void BeginDestroy();
+	UBOOL Tick( FLOAT DeltaTime, enum ELevelTick TickType );
+	FSocket* GetSocket()
+	{
+		return Socket;
+	}
+	FSocket* GetRemoteSocket()
+	{
+		return RemoteSocket;
+	}
+	FResolveInfo*& GetResolveInfo()
+	{
+		return *(FResolveInfo**)&PrivateResolveInfo;
+	}
+}
 
 //-----------------------------------------------------------------------------
 // Types & Variables.

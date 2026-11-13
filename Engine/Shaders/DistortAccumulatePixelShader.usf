@@ -1,6 +1,6 @@
 /*=============================================================================
 	DistortionAccumulatePixelShader.usf: Pixel shader for accumulating distortion offsets
-	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+	Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
 #include "Common.usf"
@@ -12,7 +12,7 @@ static const half DistortionScaleBias = 4.0f;
 /** output distortion offsets as color so they can be accumulated (via blending) */
 void Main(
 	FVertexFactoryInterpolants Interpolants,
-	float4	PixelPosition	: TEXCOORD5,
+	float4	ScreenPosition	: TEXCOORD5,
 	float3	CameraVector	: TEXCOORD6,
 	OPTIONAL_FacingSign
 	out float4 OutColor		: COLOR0
@@ -20,7 +20,7 @@ void Main(
 {
 	// material parameter inputs
 	FMaterialParameters MaterialParameters = GetMaterialParameters(Interpolants);
-	CalcMaterialParameters(MaterialParameters,FacingSign,CameraVector,PixelPosition);
+	CalcMaterialParameters(MaterialParameters,FacingSign,CameraVector,ScreenPosition);
 	
 	// material distortion offset
 	float2 Distortion = GetMaterialDistortion(MaterialParameters) * DistortionScaleBias;	

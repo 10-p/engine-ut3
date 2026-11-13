@@ -1,6 +1,6 @@
 /*=============================================================================
 	BasePassPixelShader.usf: Base pass pixel shader
-	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+	Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
 #define NEEDS_LIGHTMAP_COORDINATE	(TEXTURE_LIGHTMAP || SIMPLE_TEXTURE_LIGHTMAP)
@@ -57,7 +57,7 @@ void Main(
 		#endif
 	#endif
 
-	float4 PixelPosition	: TEXCOORD5,
+	float4 ScreenPosition	: TEXCOORD5,
 	float4 CameraVector_FogA: TEXCOORD6,
 #if !MATERIAL_LIGHTINGMODEL_UNLIT
 	float3 SkyVector		: TEXCOORD7,
@@ -70,7 +70,7 @@ void Main(
 
 	//Don't flip the normal for backfaces of two-sided materials used with this shader.
 	//As a result, the backfaces will have the same lighting as the frontfaces, instead of being mostly black.
-	CalcMaterialParameters(MaterialParameters,FacingSign,CameraVector_FogA.xyz,PixelPosition,half3(0,0,1),false);
+	CalcMaterialParameters(MaterialParameters,FacingSign,CameraVector_FogA.xyz,ScreenPosition,half3(0,0,1),false);
 
 #if MATERIALBLENDING_MASKED
 	//Clip if the blend mode requires it.
@@ -97,16 +97,8 @@ void Main(
 			#endif
 
 			#if !MATERIAL_LIGHTINGMODEL_CUSTOM
-				half3 DiffuseTransferCoefficients = 
-					pow(
-						saturate(LightMapNormal) * saturate(LightMapNormal),
-						GetMaterialDiffusePower(MaterialParameters)
-						) * (1 - TwoSidedLightingMask) + TwoSidedLightingMask;
-				half3 SpecularTransferCoefficients =
-					pow(
-						saturate(LightMapReflectionVector),
-						GetMaterialSpecularPower(MaterialParameters) + 1
-						) * (1 - TwoSidedLightingMask);
+				half3 DiffuseTransferCoefficients = saturate(LightMapNormal) * saturate(LightMapNormal) * (1 - TwoSidedLightingMask) + TwoSidedLightingMask;
+				half3 SpecularTransferCoefficients = pow(saturate(LightMapReflectionVector),GetMaterialSpecularPower(MaterialParameters) + 1) * (1 - TwoSidedLightingMask);
 			#endif
 
 		#endif //#if SIMPLE_LIGHTING
@@ -133,10 +125,9 @@ void Main(
 				MaterialParameters.TangentLightVector = LightMapBasis[CoefficientIndex];
 				LightTransfer += LightMap * GetMaterialCustomLighting(MaterialParameters);
 			#elif SIMPLE_LIGHTING
-				LightTransfer += pow(LightMap,GetMaterialDiffusePower(MaterialParameters)) *
-					GetMaterialDiffuseColorNormalized(MaterialParameters);
+				LightTransfer += LightMap * GetMaterialDiffuseColor(MaterialParameters);
 			#else
-				LightTransfer += LightMap * DiffuseTransferCoefficients[CoefficientIndex] * GetMaterialDiffuseColorNormalized(MaterialParameters);
+				LightTransfer += LightMap * DiffuseTransferCoefficients[CoefficientIndex] * GetMaterialDiffuseColor(MaterialParameters);
 				#ifndef DISABLE_LIGHTMAP_SPECULAR
 					LightTransfer += LightMap * SpecularTransferCoefficients[CoefficientIndex] * GetMaterialSpecularColor(MaterialParameters);
 				#endif
@@ -178,6 +169,6 @@ void Main(
 		OutColor = MaterialGammaCorrect(half4(Color, Opacity));
 	#else
 		// Output clip space w in scene color alpha
-		OutColor = RETURN_COLOR(MaterialGammaCorrect(float4(Color,MaterialParameters.ScreenPosition.w)));
+		OutColor = RETURN_COLOR(MaterialGammaCorrect(float4(Color,ScreenPosition.w)));
 	#endif
 }

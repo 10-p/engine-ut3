@@ -1,7 +1,7 @@
 /*=============================================================================
 	BranchingPCFProjectionPixelShader.usf: Contains pixel shaders that project a shadow depth buffer onto the scene
 		using normal lighting, and then take advantage of dynamic branching to do efficient PCF.
-	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+	Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
 #include "BranchingPCFCommon.usf"

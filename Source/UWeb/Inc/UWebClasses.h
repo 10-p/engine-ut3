@@ -175,7 +175,21 @@ public:
         ProcessEvent(FindFunctionChecked(UWEB_Resolved),&Parms);
     }
     DECLARE_CLASS(AInternetLink,AInternetInfo,0|CLASS_Transient,UWeb)
-    NO_DEFAULT_CONSTRUCTOR(AInternetLink)
+	AInternetLink();
+	void BeginDestroy();
+	UBOOL Tick( FLOAT DeltaTime, enum ELevelTick TickType );
+	FSocket* GetSocket()
+	{
+		return Socket;
+	}
+	FSocket* GetRemoteSocket()
+	{
+		return RemoteSocket;
+	}
+	FResolveInfo*& GetResolveInfo()
+	{
+		return *(FResolveInfo**)&PrivateResolveInfo;
+	}
 };
 
 struct TcpLink_eventReceivedBinary_Parms
@@ -324,7 +338,16 @@ public:
         ProcessEvent(FindFunctionChecked(UWEB_Accepted),NULL);
     }
     DECLARE_CLASS(ATcpLink,AInternetLink,0|CLASS_Transient,UWeb)
-    NO_DEFAULT_CONSTRUCTOR(ATcpLink)
+	ATcpLink();
+	void PostScriptDestroyed();
+	UBOOL Tick( FLOAT DeltaTime, enum ELevelTick TickType );
+
+	void CheckConnectionAttempt();
+	void CheckConnectionQueue();
+	void PollConnections();
+	UBOOL FlushSendBuffer();
+	void ShutdownConnection();
+	virtual UBOOL ShouldTickInEntry() { return true; }
 };
 
 class UWebRequest : public UObject
@@ -530,7 +553,11 @@ public:
     DECLARE_CLASS(UWebResponse,UObject,0|CLASS_Config,UWeb)
     static const TCHAR* StaticConfigName() {return TEXT("Web");}
 
-    NO_DEFAULT_CONSTRUCTOR(UWebResponse)
+private:
+	void SendInParts(const FString &S);
+	bool IncludeTextFile(const FString &Root, const FString &Filename, bool bCache=false, FString *Result = NULL);
+	bool ValidWebFile(const FString &Filename);
+	FString GetIncludePath();
 };
 
 #endif // !INCLUDED_UWEB_CLASSES

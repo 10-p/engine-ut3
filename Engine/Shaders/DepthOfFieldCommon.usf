@@ -1,6 +1,6 @@
 /*=============================================================================
 	DOFAndBloomCommon.usf: Code which is common to depth of field shaders.
-	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+	Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
 /** The packed parameters. */

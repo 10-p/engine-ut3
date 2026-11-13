@@ -1,6 +1,6 @@
 /*=============================================================================
 	GpuSkinVertexFactory.hlsl: GPU skinned vertex factory shader code
-	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+	Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
 #define MAX_BONES 75
@@ -201,7 +201,9 @@ float4 CalcWorldPosition(FVertexFactoryInput Input)
 	// Ensure that the position transforming code is optimized the same way regardless of what shader it's being compiled for.
 	// This avoids slightly different FP precision for the position used by different shaders, which causes z fighting between different passes of the same mesh.
 	float4 Result;
-	ISOLATE
+	#if !PS3
+	[isolate] // Use [isolate] directly to avoid a full shader recompile to update Definitions.usf to define ISOLATE for all non-PS3 platforms.
+	#endif
 	{
 		Result = MulMatrix( LocalToWorld, float4(SkinPosition(Input),1) );
 	}

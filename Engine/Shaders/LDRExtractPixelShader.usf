@@ -1,6 +1,6 @@
 /*=============================================================================
 	LDRExtractPixelShader.usf - Extracts LDR scene color from an HDR texture
-	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+	Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
 #include "Common.usf"

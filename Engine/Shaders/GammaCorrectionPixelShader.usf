@@ -1,6 +1,6 @@
 /*=============================================================================
 	GammaCorrectionPixelShader.usf: Pixel shader for gamma correcting the scene color buffer.
-	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+	Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
 #include "Common.usf"

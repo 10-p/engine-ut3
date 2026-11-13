@@ -1,6 +1,6 @@
 /*=============================================================================
 	Definitions.usf: Defines undefined defines to 0 as Cg can't handle them.
-	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+	Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
 #define GEMINI_TODO										0
@@ -49,10 +49,6 @@
 #define WORLD_COORDS									0
 #endif
 
-#ifndef WORLD_POS
-#define WORLD_POS									0
-#endif
-
 #ifndef STATICLIGHTING_TEXTUREMASK
 #define STATICLIGHTING_TEXTUREMASK						0
 #endif
@@ -75,10 +71,6 @@
 
 #ifndef COMPILER_HLSL
 #define COMPILER_HLSL									0
-#endif
-
-#ifndef COMPILER_SUPPORTS_ATTRIBUTES
-#define COMPILER_SUPPORTS_ATTRIBUTES					0
 #endif
 
 #ifndef SM2_PROFILE
@@ -116,7 +108,7 @@
 /** Right now both the CG and HLSL compilers can't handle empty structs. (8/19/2007) */
 #define COMPILER_SUPPORTS_EMPTY_STRUCTS					(!COMPILER_CG && !(COMPILER_HLSL && !XBOX))
 
-#if XBOX || SM4_PROFILE || COMPILER_SUPPORTS_ATTRIBUTES
+#if XBOX || SM4_PROFILE
 /** Avoids flow control constructs. */
 #define UNROLL											[unroll]
 /** Gives preference to flow control constructs. */

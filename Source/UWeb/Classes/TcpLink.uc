@@ -7,7 +7,19 @@ class TcpLink extends InternetLink
 	native
 	transient;
 
+cpptext
+{
+	ATcpLink();
+	void PostScriptDestroyed();
+	UBOOL Tick( FLOAT DeltaTime, enum ELevelTick TickType );
 
+	void CheckConnectionAttempt();
+	void CheckConnectionQueue();
+	void PollConnections();
+	UBOOL FlushSendBuffer();
+	void ShutdownConnection();
+	virtual UBOOL ShouldTickInEntry() { return true; }
+}
 
 //-----------------------------------------------------------------------------
 // Variables.

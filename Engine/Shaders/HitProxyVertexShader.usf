@@ -1,6 +1,6 @@
 /*=============================================================================
 	HitProxyVertexShader.hlsl: Vertex shader for rendering hit proxies.
-	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+	Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
 #include "Common.usf"
@@ -10,18 +10,13 @@
 void Main(
 	FVertexFactoryInput Input,
 	out FVertexFactoryInterpolants FactoryInterpolants,
-	out float4 PixelPosition : TEXCOORD6,
+	out float4 ScreenPosition : TEXCOORD6,
 	out float3 CameraVector : TEXCOORD7,
 	out float4 Position : POSITION
 	)
 {
 	float4	WorldPosition = VertexFactoryGetWorldPosition(Input,FactoryInterpolants);
-	Position = MulMatrix(ViewProjectionMatrix,WorldPosition);
-#if WORLD_POS
-	PixelPosition = WorldPosition;
-#else
-	PixelPosition = Position;
-#endif
+	ScreenPosition = Position = MulMatrix(ViewProjectionMatrix,WorldPosition);
 	float3x3 TangentBasis = VertexFactoryGetTangentBasis(Input);
 	CameraVector = VertexFactoryWorldToTangentSpace(Input,TangentBasis,CameraPosition.xyz - WorldPosition.xyz * CameraPosition.w);
 }

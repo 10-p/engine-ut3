@@ -1,6 +1,6 @@
 /*=============================================================================
 	DirectionalLightPixelShader.hlsl: Directional light pixel shader.
-	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+	Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
 #define NEEDS_LIGHTMAP_COORDINATE STATICLIGHTING_TEXTUREMASK
@@ -17,13 +17,13 @@ void Main(
 	in float3 TangentLightVector : TEXCOORD4,
 	in float4 WorldLightVector : TEXCOORD5,
 	in float3 CameraVector : TEXCOORD6,
-	in float4 PixelPosition : TEXCOORD7,
+	in float4 ScreenPosition : TEXCOORD7,
 	OPTIONAL_FacingSign
 	out float4 OutColor : COLOR0
 	)
 {
 	FMaterialParameters MaterialParameters = GetMaterialParameters(FactoryInterpolants);
-	CalcMaterialParameters(MaterialParameters,FacingSign,CameraVector,PixelPosition,TangentLightVector);
+	CalcMaterialParameters(MaterialParameters,FacingSign,CameraVector,ScreenPosition,TangentLightVector);
 
 #if STATICLIGHTING_TEXTUREMASK
 	half	LightMask = Square(tex2D(ShadowTexture,GetLightMapCoordinate(FactoryInterpolants)).r);
@@ -35,7 +35,7 @@ void Main(
 
 	GetMaterialClipping(MaterialParameters);
 
-	OutColor.rgb = GetLightAttenuation(MaterialParameters.ScreenPosition) *
+	OutColor.rgb = GetLightAttenuation(ScreenPosition) *
 		LightMask *
 		GetMaterialPointLightTransfer(MaterialParameters,WorldLightVector.xyz,0) *
 		LightColor;
