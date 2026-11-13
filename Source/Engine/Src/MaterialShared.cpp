@@ -311,7 +311,6 @@ EMaterialValueType GetMaterialPropertyType(EMaterialProperty Property)
 	case MP_Distortion: return MCT_Float2;
 	case MP_TwoSidedLightingMask: return MCT_Float3;
 	case MP_DiffuseColor: return MCT_Float3;
-	case MP_DiffusePower: return MCT_Float;
 	case MP_SpecularColor: return MCT_Float3;
 	case MP_SpecularPower: return MCT_Float;
 	case MP_Normal: return MCT_Float3;
@@ -2262,12 +2261,6 @@ UBOOL FMaterial::Compile(FStaticParameterSet* StaticParameters, EShaderPlatform 
 			}	
 		}
 
-		virtual INT WorldPosition()
-		{
-			Material->UsingTransforms |= UsedCoord_WorldPos;
-			return AddCodeChunk(MCT_Float3,0,0,TEXT("Parameters.WorldPosition"));		
-		}
-
 		virtual INT If(INT A,INT B,INT AGreaterThanB,INT AEqualsB,INT ALessThanB)
 		{
 			if(A == INDEX_NONE || B == INDEX_NONE || AGreaterThanB == INDEX_NONE || AEqualsB == INDEX_NONE || ALessThanB == INDEX_NONE)
@@ -2961,7 +2954,7 @@ UBOOL FMaterial::Compile(FStaticParameterSet* StaticParameters, EShaderPlatform 
 					{
 					case TRANSFORMPOS_World:
 						// transform from post projection to world space
-						CodeStr = FString(TEXT("MulMatrix(InvViewProjectionMatrix, %s)"));
+						CodeStr = FString(TEXT("MulMatrix(WorldProjectionInvMatrix, %s)"));
 						break;
 					default:
 						appErrorf( TEXT("Invalid CoordType. See EMaterialExpressionTransformPosition") );
@@ -3047,7 +3040,7 @@ UBOOL FMaterial::Compile(FStaticParameterSet* StaticParameters, EShaderPlatform 
 	};
 	// Generate the material shader code.
 	FHLSLMaterialTranslator MaterialTranslator(this,Platform);
-	INT NormalChunk, EmissiveColorChunk, DiffuseColorChunk, DiffusePowerChunk, SpecularColorChunk, SpecularPowerChunk, OpacityChunk, MaskChunk, DistortionChunk, TwoSidedLightingMaskChunk, CustomLightingChunk;
+	INT NormalChunk, EmissiveColorChunk, DiffuseColorChunk, SpecularColorChunk, SpecularPowerChunk, OpacityChunk, MaskChunk, DistortionChunk, TwoSidedLightingMaskChunk, CustomLightingChunk;
 
 	STAT(DOUBLE HLSLTranslateTime = 0);
 	{
@@ -3056,7 +3049,6 @@ UBOOL FMaterial::Compile(FStaticParameterSet* StaticParameters, EShaderPlatform 
 		NormalChunk					= MaterialTranslator.ForceCast(CompileProperty(MatPlatform, MP_Normal				,&MaterialTranslator),MCT_Float3);
 		EmissiveColorChunk			= MaterialTranslator.ForceCast(CompileProperty(MatPlatform, MP_EmissiveColor			,&MaterialTranslator),MCT_Float3);
 		DiffuseColorChunk			= MaterialTranslator.ForceCast(CompileProperty(MatPlatform, MP_DiffuseColor			,&MaterialTranslator),MCT_Float3);
-		DiffusePowerChunk			= MaterialTranslator.ForceCast(CompileProperty(MatPlatform, MP_DiffusePower			,&MaterialTranslator),MCT_Float1);
 		SpecularColorChunk			= MaterialTranslator.ForceCast(CompileProperty(MatPlatform, MP_SpecularColor			,&MaterialTranslator),MCT_Float3);
 		SpecularPowerChunk			= MaterialTranslator.ForceCast(CompileProperty(MatPlatform, MP_SpecularPower			,&MaterialTranslator),MCT_Float1);
 		OpacityChunk				= MaterialTranslator.ForceCast(CompileProperty(MatPlatform, MP_Opacity				,&MaterialTranslator),MCT_Float1);
@@ -3092,7 +3084,6 @@ UBOOL FMaterial::Compile(FStaticParameterSet* StaticParameters, EShaderPlatform 
 	const TCHAR * NormalCodeChunk = MaterialTranslator.GetFixedParameterCode(NormalChunk);
 	const TCHAR * EmissiveColorCodeChunk = MaterialTranslator.GetFixedParameterCode(EmissiveColorChunk);
 	const TCHAR * DiffuseColorCodeChunk = MaterialTranslator.GetFixedParameterCode(DiffuseColorChunk);
-	const TCHAR * DiffusePowerCodeChunk = MaterialTranslator.GetFixedParameterCode(DiffusePowerChunk);
 	const TCHAR * SpecularColorCodeChunk = MaterialTranslator.GetFixedParameterCode(SpecularColorChunk);
 	const TCHAR * SpecularPowerCodeChunk = MaterialTranslator.GetFixedParameterCode(SpecularPowerChunk);
 	const TCHAR * OpacityCodeChunk = MaterialTranslator.GetFixedParameterCode(OpacityChunk);
@@ -3110,7 +3101,6 @@ UBOOL FMaterial::Compile(FStaticParameterSet* StaticParameters, EShaderPlatform 
 		NormalCodeChunk,
 		EmissiveColorCodeChunk,
 		DiffuseColorCodeChunk,
-		DiffusePowerCodeChunk,
 		SpecularColorCodeChunk,
 		SpecularPowerCodeChunk,
 		OpacityCodeChunk,
@@ -3141,7 +3131,6 @@ UBOOL FMaterial::Compile(FStaticParameterSet* StaticParameters, EShaderPlatform 
 				NormalCodeChunk,
 				EmissiveColorCodeChunk,
 				DiffuseColorCodeChunk,
-				DiffusePowerCodeChunk,
 				TEXT("float3(0,0,0)"),
 				TEXT("0"),
 				OpacityCodeChunk,
@@ -3166,7 +3155,6 @@ UBOOL FMaterial::Compile(FStaticParameterSet* StaticParameters, EShaderPlatform 
 					TEXT("float3(0,0,1)"),
 					EmissiveColorCodeChunk,
 					DiffuseColorCodeChunk,
-					DiffusePowerCodeChunk,
 					TEXT("float3(0,0,0)"),
 					TEXT("0"),
 					OpacityCodeChunk,

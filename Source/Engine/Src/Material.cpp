@@ -30,9 +30,6 @@ INT FMaterialResource::CompileProperty(EMaterialShaderPlatform MatPlatform,EMate
 	case MP_TwoSidedLightingMask: return Compiler->Mul(Compiler->ForceCast(Material->TwoSidedLightingMask.Compile(Compiler,0.0f),MCT_Float),Material->TwoSidedLightingColor.Compile(Compiler,FColor(255,255,255)));
 	case MP_DiffuseColor:
 		return Compiler->Mul(Compiler->ForceCast(Material->DiffuseColor.Compile(Compiler,FColor(0,0,0)),MCT_Float3),Compiler->Sub(Compiler->Constant(1.0f),SelectionColorIndex));
-	case MP_DiffusePower:
-		// retail materials have no diffuse power input
-		return Compiler->Constant(1.0f);
 	case MP_SpecularColor: return Material->SpecularColor.Compile(Compiler,FColor(0,0,0));
 	case MP_SpecularPower: return Material->SpecularPower.Compile(Compiler,15.0f);
 	case MP_Normal: return Material->Normal.Compile(Compiler,FVector(0,0,1));

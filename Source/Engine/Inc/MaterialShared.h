@@ -175,7 +175,6 @@ struct FMaterialCompiler
 	virtual INT LightVector() = 0;
 
 	virtual INT ScreenPosition( UBOOL bScreenAlign ) = 0;
-	virtual INT WorldPosition() = 0;
 
 	virtual INT If(INT A,INT B,INT AGreaterThanB,INT AEqualsB,INT ALessThanB) = 0;
 
@@ -272,7 +271,6 @@ struct FProxyMaterialCompiler: FMaterialCompiler
 	virtual INT LightVector() { return Compiler->LightVector(); }
 
 	virtual INT ScreenPosition( UBOOL bScreenAlign ) { return Compiler->ScreenPosition( bScreenAlign ); }
-	virtual INT WorldPosition() { return Compiler->WorldPosition(); }
 
 	virtual INT If(INT A,INT B,INT AGreaterThanB,INT AEqualsB,INT ALessThanB) { return Compiler->If(A,B,AGreaterThanB,AEqualsB,ALessThanB); }
 
@@ -325,7 +323,6 @@ enum EMaterialProperty
 	MP_Distortion,
 	MP_TwoSidedLightingMask,
 	MP_DiffuseColor,
-	MP_DiffusePower,
 	MP_SpecularColor,
 	MP_SpecularPower,
 	MP_Normal,
@@ -348,9 +345,7 @@ enum ECoordTransformUsage
 	// local to view used
 	UsedCoord_View		=1<<1,
 	// local to local used
-	UsedCoord_Local		=1<<2,
-	// World Position used
-	UsedCoord_WorldPos	=1<<3
+	UsedCoord_Local		=1<<2
 };
 
 /** Components that were dropped while compiling the FMaterial to get it to fit in shader model restraints */

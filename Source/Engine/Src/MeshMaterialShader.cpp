@@ -72,11 +72,6 @@ FShader* FMeshMaterialShaderType::CompileShader(
 		Environment.Definitions.Set(TEXT("WORLD_COORDS"),TEXT("1"));
 	}
 
-	if( Material->GetTransformsUsed() & UsedCoord_WorldPos )
-	{
-		Environment.Definitions.Set(TEXT("WORLD_POS"),TEXT("1"));
-	}
-
 	if( Material->IsUsedWithGammaCorrection() )
 	{
 		// only use USE_GAMMA_CORRECTION code when enabled

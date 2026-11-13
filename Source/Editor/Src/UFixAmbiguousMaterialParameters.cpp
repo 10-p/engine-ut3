@@ -131,11 +131,6 @@ public:
 		return INDEX_NONE;
 	}
 
-	virtual INT WorldPosition()
-	{
-		return INDEX_NONE;
-	}
-
 	virtual INT If(INT A,INT B,INT AGreaterThanB,INT AEqualsB,INT ALessThanB)
 	{
 		return INDEX_NONE;
@@ -343,7 +338,6 @@ INT UFixAmbiguousMaterialParametersCommandlet::Main( const FString& Params )
 						// Traverse the material expressions in the order they would have been used pre-Gemini.
 						FGatherExpressionsCompiler GatherExpressionsCompiler;
 						MaterialIt->MaterialResources[MSP_SM3]->CompileProperty(MSP_SM3,MP_DiffuseColor,&GatherExpressionsCompiler);
-						MaterialIt->MaterialResources[MSP_SM3]->CompileProperty(MSP_SM3,MP_DiffusePower,&GatherExpressionsCompiler);
 						MaterialIt->MaterialResources[MSP_SM3]->CompileProperty(MSP_SM3,MP_SpecularColor,&GatherExpressionsCompiler);
 						MaterialIt->MaterialResources[MSP_SM3]->CompileProperty(MSP_SM3,MP_Normal,&GatherExpressionsCompiler);
 						MaterialIt->MaterialResources[MSP_SM3]->CompileProperty(MSP_SM3,MP_EmissiveColor,&GatherExpressionsCompiler);
