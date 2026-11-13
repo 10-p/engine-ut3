@@ -43,7 +43,7 @@ static void OpenGLReleaseThreadOwnership()
 
 void OpenGLCheckError(const TCHAR* Where)
 {
-	if( GOpenGLCheckErrors )
+	if( OPENGL_CHECKING )
 	{
 		for( GLenum Error = GL.GetError(); Error != GL_NO_ERROR; Error = GL.GetError() )
 		{
@@ -83,6 +83,16 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI():
 	ScratchDrawFramebuffer(0),
 	ProgramGeneration(1),
 	CurrentProgram(0),
+	bProgramCacheDirty(FALSE),
+	bProgramCacheEnabled(TRUE),
+	LastProgramCacheSaveTime(0.0),
+	DriverHash(0),
+	NumProgramsCompiled(0),
+	NumProgramsFromBinaries(0),
+	NumProgramsLinkedAhead(0),
+	ProgramCompileSeconds(0.0),
+	ProgramBinarySeconds(0.0),
+	LongestProgramSeconds(0.0),
 	VertexConstantsSerial(1),
 	PixelConstantsSerial(1),
 	PosFixSerial(1),
@@ -256,6 +266,8 @@ void FOpenGLDynamicRHI::OnWindowClosing(SDL_Window* Window)
 		DrawWindow = NULL;
 		SDL_GL_MakeCurrent(DeviceWindow,Context);
 	}
+	// (the last moment of a run at which the renderer is told anything)
+	SaveProgramCache(TRUE);
 }
 
 void FOpenGLDynamicRHI::InitContext()
@@ -275,6 +287,9 @@ void FOpenGLDynamicRHI::InitContext()
 	UT3GL_FUNCTIONS(UT3GL_LOAD)
 #undef UT3GL_LOAD
 	*(void**)&GL.TexStorage2D = SDL_GL_GetProcAddress("glTexStorage2D");
+	*(void**)&GL.GetProgramBinary = SDL_GL_GetProcAddress("glGetProgramBinary");
+	*(void**)&GL.ProgramBinary = SDL_GL_GetProcAddress("glProgramBinary");
+	*(void**)&GL.ProgramParameteri = SDL_GL_GetProcAddress("glProgramParameteri");
 
 	debugf(NAME_Init,TEXT("OpenGL renderer: %s"),UTF8_TO_TCHAR((const char*)GL.GetString(GL_RENDERER)));
 	debugf(NAME_Init,TEXT("OpenGL vendor  : %s"),UTF8_TO_TCHAR((const char*)GL.GetString(GL_VENDOR)));
@@ -312,6 +327,9 @@ void FOpenGLDynamicRHI::InitContext()
 	GL.FrontFace(GL_CCW);
 	GL.Disable(GL_DITHER);
 	OpenGLCheckError(TEXT("InitContext"));
+
+	// What earlier runs learned about the game's shaders, before the first of them is created.
+	LoadProgramCache();
 
 	// Notify all initialized FRenderResources that there's a valid RHI device to create their RHI resources for now.
 	check(!GIsRHIInitialized);
@@ -471,12 +489,14 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 		GL.BindTexture(GL_TEXTURE_CUBE_MAP,0);
 	}
 
-	if( GOpenGLTraceFrames > 0 )
+	if( OPENGL_TRACING )
 	{
 		debugf(TEXT("gltrace: frame ends: %i draw calls, %i skipped, %i programs, %i framebuffers"),GOpenGLTraceDraws,GOpenGLTraceSkippedDraws,Programs.Num(),Framebuffers.Num());
 		GOpenGLTraceDraws = GOpenGLTraceSkippedDraws = 0;
 		GOpenGLTraceFrames--;
 	}
+
+	SaveProgramCache(FALSE);
 
 	if( bPresent && BackBuffer )
 	{

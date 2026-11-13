@@ -14,13 +14,19 @@ void OpenGLTraceBreak()
 FOpenGLShaderBase::FOpenGLShaderBase(const TArray<BYTE>& Code)
 :	bTranslated(FALSE)
 ,	Shader(0)
+,	CodeHash(0)
 ,	bFailureLogged(FALSE)
 {
+	CodeHash = ((QWORD)appMemCrc(&Code(0),Code.Num(),0) << 32) | appMemCrc(&Code(0),Code.Num(),0x9E3779B9);
 	bTranslated = D3D9ToGLSL_Translate((const unsigned int*)&Code(0),Code.Num() / 4,Translation);
 	if( !bTranslated )
 	{
 		debugf(NAME_Warning,TEXT("A shader cannot be translated to GLSL: %s"),ANSI_TO_TCHAR(Translation.Error));
 		bFailureLogged = TRUE;
+	}
+	else if( GOpenGLRHI )
+	{
+		GOpenGLRHI->OnShaderCreated(this);
 	}
 }
 
@@ -64,7 +70,7 @@ FBoundShaderStateRHIRef FOpenGLDynamicRHI::CreateBoundShaderState(
 	DYNAMIC_CAST_OPENGLRESOURCE(VertexShader,VertexShader);
 	DYNAMIC_CAST_OPENGLRESOURCE(PixelShader,PixelShader);
 
-	if( GOpenGLTraceFrames > 0 && (!VertexShader || !VertexDeclaration) )
+	if( OPENGL_TRACING && (!VertexShader || !VertexDeclaration) )
 	{
 		debugf(TEXT("gltrace: bound shader state created with declaration %p, vertex shader %p, pixel shader %p"),VertexDeclaration,VertexShader,PixelShader);
 		OpenGLTraceBreak();
@@ -78,6 +84,7 @@ FBoundShaderStateRHIRef FOpenGLDynamicRHI::CreateBoundShaderState(
 
 void FOpenGLDynamicRHI::OnShaderDeleted(FOpenGLShaderBase* Shader)
 {
+	LiveShaders.RemovePair(Shader->CodeHash,Shader);
 	for( TMap<FOpenGLProgramKey,FOpenGLProgram*>::TIterator It(Programs); It; ++It )
 	{
 		if( It.Key().VertexShader == Shader || It.Key().PixelShader == Shader )
@@ -96,6 +103,204 @@ void FOpenGLDynamicRHI::OnShaderDeleted(FOpenGLShaderBase* Shader)
 	}
 }
 
+/*-----------------------------------------------------------------------------
+	Programs, and the program cache.
+
+	Translating bytecode is cheap; the driver's compiling and linking of a pair is not, and done when a pair is
+	first drawn with it stalls the frame. Two files in <game>/GLCache keep that out of play:
+	- ProgramPairs.bin: which vertex shader was drawn with which pixel shader, by the hashes of their bytecode.
+	  It holds for every machine. When a shader is created (as a level loads) and the other half of a known pair
+	  exists, the pair is linked then.
+	- ProgramBinaries.bin: the linked programs as the driver gives them back, for this driver only. Linking from
+	  one takes a fraction of the time.
+-----------------------------------------------------------------------------*/
+
+/** Bumped when the GLSL written for a shader changes, so that stored programs are linked again. */
+#define OPENGL_PROGRAM_CACHE_VERSION 3
+
+#ifndef GL_PROGRAM_BINARY_RETRIEVABLE_HINT
+#define GL_PROGRAM_BINARY_RETRIEVABLE_HINT	0x8257
+#define GL_PROGRAM_BINARY_LENGTH			0x8741
+#endif
+
+static FString ProgramCacheFile(const TCHAR* Name)
+{
+	return appGameDir() + TEXT("GLCache") PATH_SEPARATOR + Name;
+}
+
+void FOpenGLDynamicRHI::RememberPair(QWORD VertexHash,QWORD PixelHash)
+{
+	PixelShadersOfVertexShader.AddUnique(VertexHash,PixelHash);
+	VertexShadersOfPixelShader.AddUnique(PixelHash,VertexHash);
+}
+
+void FOpenGLDynamicRHI::LoadProgramCache()
+{
+	bProgramCacheEnabled = !ParseParam(appCmdLine(),TEXT("noglcache"));
+	if( !bProgramCacheEnabled )
+	{
+		return;
+	}
+
+	// Binaries are good for the driver that made them.
+	const FString DriverName = FString(ANSI_TO_TCHAR((const ANSICHAR*)GL.GetString(GL_VENDOR))) + TEXT("|") + ANSI_TO_TCHAR((const ANSICHAR*)GL.GetString(GL_RENDERER)) + TEXT("|") + ANSI_TO_TCHAR((const ANSICHAR*)GL.GetString(GL_VERSION));
+	DriverHash = appStrCrc(*DriverName) ^ (OPENGL_PROGRAM_CACHE_VERSION * 0x01000193);
+
+	INT NumPairs = 0;
+	if( FArchive* Ar = GFileManager->CreateFileReader(*ProgramCacheFile(TEXT("ProgramPairs.bin"))) )
+	{
+		DWORD Magic = 0, Count = 0;
+		*Ar << Magic << Count;
+		if( Magic == 0x50334C47 /* GL3P */ && Count < 0x100000 )
+		{
+			for( DWORD PairIndex=0; PairIndex<Count && !Ar->IsError(); PairIndex++ )
+			{
+				QWORD VertexHash = 0, PixelHash = 0;
+				*Ar << VertexHash << PixelHash;
+				PixelShadersOfVertexShader.Add(VertexHash,PixelHash);
+				VertexShadersOfPixelShader.Add(PixelHash,VertexHash);
+				NumPairs++;
+			}
+		}
+		delete Ar;
+	}
+
+	INT NumBinaries = 0;
+	if( GL.GetProgramBinary && GL.ProgramBinary )
+	{
+		if( FArchive* Ar = GFileManager->CreateFileReader(*ProgramCacheFile(TEXT("ProgramBinaries.bin"))) )
+		{
+			DWORD Magic = 0, FileDriverHash = 0, Count = 0;
+			*Ar << Magic << FileDriverHash << Count;
+			if( Magic == 0x42334C47 /* GL3B */ && FileDriverHash == DriverHash && Count < 0x100000 )
+			{
+				for( DWORD BinaryIndex=0; BinaryIndex<Count && !Ar->IsError(); BinaryIndex++ )
+				{
+					FOpenGLProgramKeyHash Key;
+					DWORD Format = 0;
+					INT Size = 0;
+					*Ar << Key.VertexShader << Key.PixelShader << Format << Size;
+					if( Size <= 0 || Size > 16 * 1024 * 1024 || Ar->IsError() )
+					{
+						break;
+					}
+					FProgramBinary* Binary = new FProgramBinary;
+					Binary->Format = Format;
+					Binary->Data.Add(Size);
+					Ar->Serialize(&Binary->Data(0),Size);
+					ProgramBinaries.Set(Key,Binary);
+					NumBinaries++;
+				}
+			}
+			delete Ar;
+		}
+	}
+	debugf(NAME_Init,TEXT("OpenGL program cache: %i known shader pairs, %i linked programs of this driver"),NumPairs,NumBinaries);
+}
+
+void FOpenGLDynamicRHI::SaveProgramCache(UBOOL bEvenIfRecent)
+{
+	if( !GLog )
+	{
+		return;
+	}
+	if( bEvenIfRecent )
+	{
+		// the end of the run: what linking cost
+		debugf(TEXT("OpenGL programs of this run: %i compiled in %.0f ms, %i from the cache in %.0f ms; %i of them linked ahead of use; the longest stall for one at its first draw was %.1f ms."),
+			NumProgramsCompiled,ProgramCompileSeconds * 1000.0,NumProgramsFromBinaries,ProgramBinarySeconds * 1000.0,NumProgramsLinkedAhead,LongestProgramSeconds * 1000.0);
+	}
+	if( !bProgramCacheDirty || !bProgramCacheEnabled )
+	{
+		return;
+	}
+	const DOUBLE Now = appSeconds();
+	if( !bEvenIfRecent && Now - LastProgramCacheSaveTime < 20.0 )
+	{
+		return;
+	}
+	LastProgramCacheSaveTime = Now;
+	bProgramCacheDirty = FALSE;
+
+	GFileManager->MakeDirectory(*ProgramCacheFile(TEXT("")),TRUE);
+
+	// Through temporary files: a run that is stopped in the middle leaves the old ones.
+	const FString PairsFile = ProgramCacheFile(TEXT("ProgramPairs.bin"));
+	if( FArchive* Ar = GFileManager->CreateFileWriter(*(PairsFile + TEXT(".tmp"))) )
+	{
+		DWORD Magic = 0x50334C47, Count = PixelShadersOfVertexShader.Num();
+		*Ar << Magic << Count;
+		for( TMultiMap<QWORD,QWORD>::TIterator It(PixelShadersOfVertexShader); It; ++It )
+		{
+			QWORD VertexHash = It.Key(), PixelHash = It.Value();
+			*Ar << VertexHash << PixelHash;
+		}
+		delete Ar;
+		GFileManager->Move(*PairsFile,*(PairsFile + TEXT(".tmp")),TRUE,TRUE);
+	}
+
+	const FString BinariesFile = ProgramCacheFile(TEXT("ProgramBinaries.bin"));
+	if( ProgramBinaries.Num() )
+	{
+		if( FArchive* Ar = GFileManager->CreateFileWriter(*(BinariesFile + TEXT(".tmp"))) )
+		{
+			DWORD Magic = 0x42334C47, Count = ProgramBinaries.Num();
+			*Ar << Magic << DriverHash << Count;
+			for( TMap<FOpenGLProgramKeyHash,FProgramBinary*>::TIterator It(ProgramBinaries); It; ++It )
+			{
+				FOpenGLProgramKeyHash Key = It.Key();
+				DWORD Format = It.Value()->Format;
+				INT Size = It.Value()->Data.Num();
+				*Ar << Key.VertexShader << Key.PixelShader << Format << Size;
+				Ar->Serialize(&It.Value()->Data(0),Size);
+			}
+			delete Ar;
+			GFileManager->Move(*BinariesFile,*(BinariesFile + TEXT(".tmp")),TRUE,TRUE);
+		}
+	}
+	debugf(TEXT("OpenGL program cache saved: %i pairs, %i programs."),PixelShadersOfVertexShader.Num(),ProgramBinaries.Num());
+}
+
+void FOpenGLDynamicRHI::OnShaderCreated(FOpenGLShaderBase* Shader)
+{
+	LiveShaders.Add(Shader->CodeHash,Shader);
+	if( !bProgramCacheEnabled || !Context )
+	{
+		return;
+	}
+
+	// Link what this shader is known to be drawn in, where the other half exists already.
+	TArray<QWORD> PartnerHashes;
+	if( Shader->Translation.bVertexShader )
+	{
+		PixelShadersOfVertexShader.MultiFind(Shader->CodeHash,PartnerHashes);
+	}
+	else
+	{
+		VertexShadersOfPixelShader.MultiFind(Shader->CodeHash,PartnerHashes);
+	}
+	for( INT HashIndex=0; HashIndex<PartnerHashes.Num(); HashIndex++ )
+	{
+		TArray<FOpenGLShaderBase*> Partners;
+		LiveShaders.MultiFind(PartnerHashes(HashIndex),Partners);
+		for( INT PartnerIndex=0; PartnerIndex<Partners.Num(); PartnerIndex++ )
+		{
+			FOpenGLShaderBase* Partner = Partners(PartnerIndex);
+			if( Partner != Shader && Partner->Translation.bVertexShader != Shader->Translation.bVertexShader )
+			{
+				if( Shader->Translation.bVertexShader )
+				{
+					FindOrLinkProgram(Shader,Partner,TRUE);
+				}
+				else
+				{
+					FindOrLinkProgram(Partner,Shader,TRUE);
+				}
+			}
+		}
+	}
+}
+
 /** Compiles the GLSL of a translated shader; 0 when the driver refuses it. */
 static GLuint CompileShader(FOpenGLShaderBase* Shader,DWORD LinkedVaryingMask)
 {
@@ -110,7 +315,7 @@ static GLuint CompileShader(FOpenGLShaderBase* Shader,DWORD LinkedVaryingMask)
 	GL.GetShaderiv(Object,GL_COMPILE_STATUS,&bCompiled);
 	if( !bCompiled )
 	{
-		if( !Shader->bFailureLogged )
+		if( !Shader->bFailureLogged && GLog )
 		{
 			ANSICHAR Log[1024];
 			Log[0] = 0;
@@ -122,6 +327,187 @@ static GLuint CompileShader(FOpenGLShaderBase* Shader,DWORD LinkedVaryingMask)
 		return 0;
 	}
 	return Object;
+}
+
+FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexShader,FOpenGLShaderBase* PixelShader,UBOOL bAhead)
+{
+	FOpenGLProgramKey Key;
+	Key.VertexShader = VertexShader;
+	Key.PixelShader = PixelShader;
+	FOpenGLProgram* Program = Programs.FindRef(Key);
+	if( Program )
+	{
+		return Program;
+	}
+
+	Program = new FOpenGLProgram;
+	appMemzero(Program,sizeof(FOpenGLProgram));
+	Program->VertexConstantsLocation = Program->PixelConstantsLocation = Program->PosFixLocation = Program->AlphaTestLocation = -1;
+	Programs.Set(Key,Program);
+	if( !VertexShader->bTranslated || !PixelShader->bTranslated )
+	{
+		return Program;
+	}
+
+	const DOUBLE StartTime = appSeconds();
+	FOpenGLProgramKeyHash HashKey;
+	HashKey.VertexShader = VertexShader->CodeHash;
+	HashKey.PixelShader = PixelShader->CodeHash;
+	GLuint Object = 0;
+	UBOOL bFromBinary = FALSE;
+
+	// The program as this driver linked it before.
+	FProgramBinary* Binary = bProgramCacheEnabled ? ProgramBinaries.FindRef(HashKey) : NULL;
+	if( Binary )
+	{
+		Object = GL.CreateProgram();
+		GL.ProgramBinary(Object,Binary->Format,&Binary->Data(0),Binary->Data.Num());
+		GLint bLinked = 0;
+		GL.GetProgramiv(Object,GL_LINK_STATUS,&bLinked);
+		if( bLinked )
+		{
+			bFromBinary = TRUE;
+		}
+		else
+		{
+			// the driver does not take it any more
+			GL.DeleteProgram(Object);
+			Object = 0;
+			delete Binary;
+			ProgramBinaries.Remove(HashKey);
+		}
+		// (a refused binary leaves an error behind)
+		while( GL.GetError() != GL_NO_ERROR ) {}
+	}
+
+	if( !Object )
+	{
+		// The pixel shader is compiled once. The vertex shader declares the varyings its pixel shader reads, so
+		// it is compiled for the pair.
+		if( !PixelShader->Shader )
+		{
+			PixelShader->Shader = CompileShader(PixelShader,0);
+		}
+		const GLuint VertexObject = CompileShader(VertexShader,PixelShader->Translation.VaryingMask);
+		if( PixelShader->Shader && VertexObject )
+		{
+			Object = GL.CreateProgram();
+			if( GL.ProgramParameteri && GL.GetProgramBinary && bProgramCacheEnabled )
+			{
+				GL.ProgramParameteri(Object,GL_PROGRAM_BINARY_RETRIEVABLE_HINT,GL_TRUE);
+			}
+			GL.AttachShader(Object,VertexObject);
+			GL.AttachShader(Object,PixelShader->Shader);
+			GL.LinkProgram(Object);
+			GLint bLinked = 0;
+			GL.GetProgramiv(Object,GL_LINK_STATUS,&bLinked);
+			if( !bLinked )
+			{
+				if( GLog )
+				{
+					ANSICHAR Log[1024];
+					Log[0] = 0;
+					GL.GetProgramInfoLog(Object,sizeof(Log),NULL,Log);
+					debugf(NAME_Warning,TEXT("The OpenGL driver does not link a shader pair: %s"),ANSI_TO_TCHAR(Log));
+				}
+				GL.DeleteProgram(Object);
+				Object = 0;
+			}
+			else if( GL.GetProgramBinary && GL.ProgramBinary && bProgramCacheEnabled )
+			{
+				// Keep what the driver made of it.
+				GLint Length = 0;
+				GL.GetProgramiv(Object,GL_PROGRAM_BINARY_LENGTH,&Length);
+				if( Length > 0 )
+				{
+					FProgramBinary* NewBinary = new FProgramBinary;
+					NewBinary->Data.Add(Length);
+					GLsizei Written = 0;
+					GL.GetProgramBinary(Object,Length,&Written,&NewBinary->Format,&NewBinary->Data(0));
+					if( Written > 0 && GL.GetError() == GL_NO_ERROR )
+					{
+						NewBinary->Data.Remove(Written,Length - Written);
+						ProgramBinaries.Set(HashKey,NewBinary);
+					}
+					else
+					{
+						delete NewBinary;
+					}
+				}
+			}
+		}
+		if( VertexObject )
+		{
+			// (the program keeps what it was linked from)
+			GL.DeleteShader(VertexObject);
+		}
+	}
+
+	if( Object )
+	{
+		Program->Program = Object;
+		Program->VertexConstantsLocation = GL.GetUniformLocation(Object,"vc");
+		Program->PixelConstantsLocation = GL.GetUniformLocation(Object,"pc");
+		Program->PosFixLocation = GL.GetUniformLocation(Object,"u_posfix");
+		Program->AlphaTestLocation = GL.GetUniformLocation(Object,"u_alphatest");
+		Program->NumVertexConstants = Min<INT>(VertexShader->Translation.NumConstants,MAX_VERTEX_CONSTANTS);
+		Program->NumPixelConstants = Min<INT>(PixelShader->Translation.NumConstants,MAX_PIXEL_CONSTANTS);
+
+		// Sampler register n reads texture unit n.
+		GL.UseProgram(Object);
+		CurrentProgram = Object;
+		for( INT SamplerIndex=0; SamplerIndex<16; SamplerIndex++ )
+		{
+			if( PixelShader->Translation.SamplerMask & (1 << SamplerIndex) )
+			{
+				ANSICHAR Name[16];
+				appSprintfANSI(Name,"ps%d",SamplerIndex);
+				const GLint Location = GL.GetUniformLocation(Object,Name);
+				if( Location >= 0 )
+				{
+					GL.Uniform1i(Location,SamplerIndex);
+				}
+			}
+		}
+
+		// The pair is known from now on.
+		if( bProgramCacheEnabled && (!bFromBinary || !bAhead) )
+		{
+			TArray<QWORD> Known;
+			PixelShadersOfVertexShader.MultiFind(HashKey.VertexShader,Known);
+			if( !Known.ContainsItem(HashKey.PixelShader) )
+			{
+				RememberPair(HashKey.VertexShader,HashKey.PixelShader);
+				bProgramCacheDirty = TRUE;
+			}
+			if( !bFromBinary )
+			{
+				bProgramCacheDirty = TRUE;
+			}
+		}
+	}
+
+	const DOUBLE Seconds = appSeconds() - StartTime;
+	if( bFromBinary )
+	{
+		NumProgramsFromBinaries++;
+		ProgramBinarySeconds += Seconds;
+	}
+	else
+	{
+		NumProgramsCompiled++;
+		ProgramCompileSeconds += Seconds;
+	}
+	if( bAhead )
+	{
+		NumProgramsLinkedAhead++;
+	}
+	else
+	{
+		LongestProgramSeconds = Max(LongestProgramSeconds,Seconds);
+	}
+	OpenGLCheckError(TEXT("program link"));
+	return Program;
 }
 
 FOpenGLProgram* FOpenGLDynamicRHI::GetProgram(FOpenGLBoundShaderState* BoundShaderState)
@@ -145,80 +531,7 @@ FOpenGLProgram* FOpenGLDynamicRHI::GetProgram(FOpenGLBoundShaderState* BoundShad
 		return NULL;
 	}
 
-	FOpenGLProgramKey Key;
-	Key.VertexShader = VertexShader;
-	Key.PixelShader = PixelShader;
-	FOpenGLProgram* Program = Programs.FindRef(Key);
-	if( !Program )
-	{
-		Program = new FOpenGLProgram;
-		appMemzero(Program,sizeof(FOpenGLProgram));
-		Program->VertexConstantsLocation = Program->PixelConstantsLocation = Program->PosFixLocation = Program->AlphaTestLocation = -1;
-		Programs.Set(Key,Program);
-
-		if( VertexShader->bTranslated && PixelShader->bTranslated )
-		{
-			// The pixel shader is compiled once. The vertex shader declares the varyings its pixel shader reads,
-			// so it is compiled for the pair.
-			if( !PixelShader->Shader )
-			{
-				PixelShader->Shader = CompileShader(PixelShader,0);
-			}
-			const GLuint VertexObject = CompileShader(VertexShader,PixelShader->Translation.VaryingMask);
-			if( PixelShader->Shader && VertexObject )
-			{
-				const GLuint Object = GL.CreateProgram();
-				GL.AttachShader(Object,VertexObject);
-				GL.AttachShader(Object,PixelShader->Shader);
-				GL.LinkProgram(Object);
-				GLint bLinked = 0;
-				GL.GetProgramiv(Object,GL_LINK_STATUS,&bLinked);
-				if( bLinked )
-				{
-					Program->Program = Object;
-					Program->VertexConstantsLocation = GL.GetUniformLocation(Object,"vc");
-					Program->PixelConstantsLocation = GL.GetUniformLocation(Object,"pc");
-					Program->PosFixLocation = GL.GetUniformLocation(Object,"u_posfix");
-					Program->AlphaTestLocation = GL.GetUniformLocation(Object,"u_alphatest");
-					Program->NumVertexConstants = Min<INT>(VertexShader->Translation.NumConstants,MAX_VERTEX_CONSTANTS);
-					Program->NumPixelConstants = Min<INT>(PixelShader->Translation.NumConstants,MAX_PIXEL_CONSTANTS);
-
-					// Sampler register n reads texture unit n.
-					GL.UseProgram(Object);
-					CurrentProgram = Object;
-					for( INT SamplerIndex=0; SamplerIndex<16; SamplerIndex++ )
-					{
-						if( PixelShader->Translation.SamplerMask & (1 << SamplerIndex) )
-						{
-							ANSICHAR Name[16];
-							appSprintfANSI(Name,"ps%d",SamplerIndex);
-							const GLint Location = GL.GetUniformLocation(Object,Name);
-							if( Location >= 0 )
-							{
-								GL.Uniform1i(Location,SamplerIndex);
-							}
-						}
-					}
-				}
-				else
-				{
-					ANSICHAR Log[1024];
-					Log[0] = 0;
-					GL.GetProgramInfoLog(Object,sizeof(Log),NULL,Log);
-					debugf(NAME_Warning,TEXT("The OpenGL driver does not link a shader pair: %s"),ANSI_TO_TCHAR(Log));
-					GL.DeleteProgram(Object);
-				}
-			}
-			if( VertexObject )
-			{
-				// (the program keeps what it was linked from)
-				GL.DeleteShader(VertexObject);
-			}
-		}
-		OpenGLCheckError(TEXT("program link"));
-	}
-
-	BoundShaderState->Program = Program;
+	BoundShaderState->Program = FindOrLinkProgram(VertexShader,PixelShader,FALSE);
 	BoundShaderState->ProgramGeneration = ProgramGeneration;
-	return Program;
+	return BoundShaderState->Program;
 }

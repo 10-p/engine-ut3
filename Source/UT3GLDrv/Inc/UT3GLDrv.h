@@ -124,6 +124,11 @@ struct FOpenGLFunctions
 
 	/** Not in OpenGL 3.3 itself (OpenGL 4.2, OpenGL ES 3.0, or the texture storage extension): NULL without it. */
 	void (APIENTRY *TexStorage2D)(GLenum, GLsizei, GLenum, GLsizei, GLsizei);
+
+	/** Program binaries (OpenGL 4.1, OpenGL ES 3.0, or the extension): NULL without them. */
+	void (APIENTRY *GetProgramBinary)(GLuint, GLsizei, GLsizei*, GLenum*, void*);
+	void (APIENTRY *ProgramBinary)(GLuint, GLenum, const void*, GLsizei);
+	void (APIENTRY *ProgramParameteri)(GLuint, GLenum, GLint);
 };
 extern FOpenGLFunctions GL;
 
@@ -386,6 +391,8 @@ public:
 	UBOOL bTranslated;
 	/** Pixel shaders are compiled once; a vertex shader is compiled for the pixel shader it is linked with. */
 	GLuint Shader;
+	/** Names the bytecode in the program cache. */
+	QWORD CodeHash;
 	/** Said once when the shader cannot be used. */
 	UBOOL bFailureLogged;
 
@@ -492,6 +499,22 @@ struct FOpenGLProgramKey
 	}
 };
 
+/** A pair of shaders by the hashes of their bytecode. */
+struct FOpenGLProgramKeyHash
+{
+	QWORD VertexShader;
+	QWORD PixelShader;
+
+	UBOOL operator==(const FOpenGLProgramKeyHash& Other) const
+	{
+		return VertexShader == Other.VertexShader && PixelShader == Other.PixelShader;
+	}
+	friend DWORD GetTypeHash(const FOpenGLProgramKeyHash& Key)
+	{
+		return GetTypeHash(Key.VertexShader) ^ (GetTypeHash(Key.PixelShader) * 31);
+	}
+};
+
 /** A framebuffer object for a pair of attachments. */
 struct FOpenGLFramebuffer
 {
@@ -554,6 +577,12 @@ public:
 	/** Forgets the programs linked from a shader which is going away. */
 	void OnShaderDeleted(FOpenGLShaderBase* Shader);
 
+	/** A shader exists now: the pairs it is known to be drawn in are linked, before anything is drawn with them. */
+	void OnShaderCreated(FOpenGLShaderBase* Shader);
+
+	/** Writes the program cache when it has grown. */
+	void SaveProgramCache(UBOOL bEvenIfRecent);
+
 	/** Binds a texture to the unit kept for creating and filling textures. */
 	void BindScratchTexture(GLenum Target,GLuint Texture);
 
@@ -609,6 +638,31 @@ private:
 	DWORD ProgramGeneration;
 	GLuint CurrentProgram;
 
+	// The program cache (see UT3GLShaders.cpp).
+	struct FProgramBinary
+	{
+		GLenum Format;
+		TArray<BYTE> Data;
+	};
+	/** Shaders that exist, by the hash of their bytecode. */
+	TMultiMap<QWORD,FOpenGLShaderBase*> LiveShaders;
+	/** Pairs that were drawn with, in this run or an earlier one: pixel shaders of a vertex shader, and the reverse. */
+	TMultiMap<QWORD,QWORD> PixelShadersOfVertexShader;
+	TMultiMap<QWORD,QWORD> VertexShadersOfPixelShader;
+	/** Linked programs as this driver gave them back, by pair. */
+	TMap<FOpenGLProgramKeyHash,FProgramBinary*> ProgramBinaries;
+	UBOOL bProgramCacheDirty;
+	UBOOL bProgramCacheEnabled;
+	DOUBLE LastProgramCacheSaveTime;
+	DWORD DriverHash;
+	// What linking cost in this run.
+	INT NumProgramsCompiled;
+	INT NumProgramsFromBinaries;
+	INT NumProgramsLinkedAhead;
+	DOUBLE ProgramCompileSeconds;
+	DOUBLE ProgramBinarySeconds;
+	DOUBLE LongestProgramSeconds;
+
 	// The Direct3D-style device state that OpenGL keeps per program or needs at draw time.
 	FLOAT VertexConstants[MAX_VERTEX_CONSTANTS][4];
 	FLOAT PixelConstants[MAX_PIXEL_CONSTANTS][4];
@@ -660,6 +714,10 @@ private:
 	void SetRasterizerStateInternal(const FRasterizerStateInitializerRHI& State);
 	/** Links (or finds) the program of a bound shader state. */
 	FOpenGLProgram* GetProgram(FOpenGLBoundShaderState* BoundShaderState);
+	/** Links (or finds) the program of a pair of shaders. */
+	FOpenGLProgram* FindOrLinkProgram(FOpenGLShaderBase* VertexShader,FOpenGLShaderBase* PixelShader,UBOOL bAhead);
+	void LoadProgramCache();
+	void RememberPair(QWORD VertexHash,QWORD PixelHash);
 	/** Everything a draw call needs set: program, uniforms, vertex arrays. */
 	UBOOL PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBuffer,UINT OverrideStride);
 	/** Attaches a level of a texture to one of the scratch framebuffer objects. */
@@ -675,6 +733,10 @@ extern UBOOL GOpenGLCheckErrors;
 extern INT GOpenGLTraceFrames;
 extern INT GOpenGLTraceDraws;
 extern INT GOpenGLTraceSkippedDraws;
+
+// At exit the engine's global render resources are released after the log is gone: nothing is said then.
+#define OPENGL_TRACING	(GOpenGLTraceFrames > 0 && GLog != NULL)
+#define OPENGL_CHECKING	(GOpenGLCheckErrors && GLog != NULL)
 void OpenGLCheckError(const TCHAR* Where);
 
 #endif

@@ -136,7 +136,7 @@ void FOpenGLDynamicRHI::SetRenderTarget(FSurfaceRHIParamRef NewRenderTargetRHI, 
 	DYNAMIC_CAST_OPENGLRESOURCE(Surface,NewRenderTarget);
 	DYNAMIC_CAST_OPENGLRESOURCE(Surface,NewDepthStencilTarget);
 
-	if( GOpenGLTraceFrames > 0 && CurrentRenderTarget && CurrentFramebuffer && !GOpenGLFormats[CurrentRenderTarget->Format].bDepth )
+	if( OPENGL_TRACING && CurrentRenderTarget && CurrentFramebuffer && !GOpenGLFormats[CurrentRenderTarget->Format].bDepth )
 	{
 		// what the target that is left holds in its middle
 		FLOAT Pixel[4] = { -1.0f, -1.0f, -1.0f, -1.0f };

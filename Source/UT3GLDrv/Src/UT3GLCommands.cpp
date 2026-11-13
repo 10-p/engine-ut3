@@ -297,7 +297,7 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 	FOpenGLProgram* Program = GetProgram(CurrentBoundShaderState);
 	if( !Program || !Program->Program )
 	{
-		if( GOpenGLTraceFrames > 0 && GOpenGLTraceSkippedDraws < 8 )
+		if( OPENGL_TRACING && GOpenGLTraceSkippedDraws < 8 )
 		{
 			FOpenGLShaderBase* VS = CurrentBoundShaderState->VertexShader;
 			FOpenGLShaderBase* PS = CurrentBoundShaderState->PixelShader;
@@ -660,7 +660,7 @@ void FOpenGLDynamicRHI::Clear(UBOOL bClearColor,const FLinearColor& Color,UBOOL 
 	{
 		return;
 	}
-	if( GOpenGLTraceFrames > 0 )
+	if( OPENGL_TRACING )
 	{
 		debugf(TEXT("gltrace: clear%s%s%s to %g %g %g %g, depth %g, viewport %i %i %ix%i, scissor %i"),bClearColor ? TEXT(" colour") : TEXT(""),bClearDepth ? TEXT(" depth") : TEXT(""),bClearStencil ? TEXT(" stencil") : TEXT(""),
 			Color.R,Color.G,Color.B,Color.A,Depth,ViewportX,ViewportY,ViewportSizeX,ViewportSizeY,bScissorEnabled);

@@ -136,7 +136,7 @@ void* FOpenGLTextureBase::Lock(GLenum FaceTarget,UINT MipIndex,UBOOL bIsDataBein
 			GL.GetTexImage(FaceTarget,MipIndex,GLFormat.Format,GLFormat.Type,&NewLock->Data(0));
 		}
 		OpenGLCheckError(TEXT("texture read back"));
-		if( GOpenGLCheckErrors )
+		if( OPENGL_CHECKING )
 		{
 			const DWORD* Uploaded = UploadedCrcs.Find((FaceTarget << 8) | MipIndex);
 			if( !Uploaded )
@@ -162,7 +162,7 @@ void FOpenGLTextureBase::Unlock(GLenum FaceTarget,UINT MipIndex)
 		{
 			if( TheLock->bWrite )
 			{
-				if( GOpenGLCheckErrors && TheLock->Data.Num() >= 16 )
+				if( OPENGL_CHECKING && TheLock->Data.Num() >= 16 )
 				{
 					INT NumUntouched = 0;
 					for( INT ByteIndex=0; ByteIndex<TheLock->Data.Num(); ByteIndex++ )
@@ -187,7 +187,7 @@ void FOpenGLTextureBase::Unlock(GLenum FaceTarget,UINT MipIndex)
 					GL.TexSubImage2D(FaceTarget,MipIndex,0,0,MipSizeX,MipSizeY,GLFormat.Format,GLFormat.Type,&TheLock->Data(0));
 				}
 				OpenGLCheckError(TEXT("texture upload"));
-				if( GOpenGLCheckErrors && GLFormat.bCompressed )
+				if( OPENGL_CHECKING && GLFormat.bCompressed )
 				{
 					// read the level straight back
 					TArray<BYTE> Check;
@@ -206,7 +206,7 @@ void FOpenGLTextureBase::Unlock(GLenum FaceTarget,UINT MipIndex)
 						NumGood++;
 					}
 				}
-				if( GOpenGLCheckErrors )
+				if( OPENGL_CHECKING )
 				{
 					UploadedCrcs.Set((FaceTarget << 8) | MipIndex,appMemCrc(&TheLock->Data(0),TheLock->Data.Num()));
 				}
