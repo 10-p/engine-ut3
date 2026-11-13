@@ -96,7 +96,7 @@ take theirs from build 3127). The include files (`.uci`) were never published: t
 online constants retail adds were read out of retail `UTGame.u`. The merge is a one-time step; the blocks are
 edited in the tree since.
 
-**The C++ on the retail layout (5d, in progress).**
+**The C++ on the retail layout (5d).**
 
 | Area | What was done |
 |---|---|
@@ -109,9 +109,52 @@ edited in the tree since.
 | Natives only retail declares | `UT3CoreNatives.cpp`, `UT3EngineNatives.cpp`, `UT3GameNatives.cpp`: written from the script declarations and their use; `ScriptedTexture` is Epic's from the 2009 main line |
 | Hand-declared classes | follow retail too (`USkeletalMesh::StartDisplayBoneName`, two component flags removed) |
 
-With this, `make` compiles Core, Engine, GameFramework, Editor, UnrealScriptTest, IpDrv and
-OnlineSubsystemGameSpy with their defaults against the retail content, and the bytecode of 99% of their functions
-is the same as retail's.
+`make` compiles all of retail's packages (and `OnlineSubsystemPC`, `UT3Gold`, `UWeb`, `UT3GoldGame`, `WebAdmin`)
+with 0 errors. The bytecode of every function in the twelve packages equals retail's, except eight structs of
+`UTGameContent` that retail compiled against older game code. The launcher checks every native class size
+against the script at start (`CHECK_NATIVE_CLASS_SIZES`): no mismatch with retail's own `.u` files loaded.
+
+## Retail packages, shader cache and rendering (plan step 5, second half)
+
+**Loading the retail game unmodified (5e).** A run tree in retail mode (`mkrun.sh --retail`) is the game as
+installed. What it took:
+
+| Finding | Now |
+|---|---|
+| Retail maps embed `UTGameContent` objects (forced exports): the loose loader cannot open them | cooked games load seek-free; a game folder with `CookedPC/Core.u` does so without a switch |
+| Retail's inis ask for `OnlineSubsystemGameSpy`, which no longer exists as a service or SDK | the engine falls back to `OnlineSubsystemPC` (local profiles, LAN), registered for UT3 when GameSpy is not built |
+| `UWeb.InternetLink`, `TcpLink`, `WebRequest`, `WebResponse` are native in retail's `UWeb.u` | written after the 2011 main line's on this tree's sockets; layouts checked against retail's exe |
+| Retail's `Base*.ini` (map lists, vote settings) | adopted |
+| `new UFoo()` zeroes a UObject after the allocator filled it in (Clang, not Visual C++ 2005) when the class declares no constructor | no parentheses on such expressions; the async-loading reference holder had no class and stopped the first garbage collection in a client |
+
+**The shader cache (5h).** Retail's `RefShaderCache-PC-D3D-SM3` holds 27,892 compiled shaders for 2,950
+materials. A cached shader is used when the CRC of its source equals the stored one and its class reads back
+exactly the bytes its class in retail's engine wrote.
+
+| Finding | Now |
+|---|---|
+| The UT3 branch's source CRC is the xor of the CRCs of the shader file and each file it includes (the main line chains one CRC) | `GetShaderFileCRC` does that; with retail's `.usf` files every stored CRC matches |
+| Material pixel shaders: one `WorldProjectionInvMatrix` parameter (main line: `InvViewProjectionMatrix` and `ViewProjectionMatrix`) | as retail |
+| Fog volume shaders: no `StartDistance` parameter | as retail |
+| Shader types retail's cache has none of that this engine would want for every lit material (mesh attenuation of the refined modulated shadows) | not cached, so cached material shader maps are complete |
+| `GPixelFormats` had a row for the main line's `PF_G16R16F_FILTER`, shifting every later format | removed; size checked at compile time |
+
+`tools/dev/shadercache.py sig` names the bindings each shader class stored, from the constant table in the
+bytecode; that is how retail's parameter lists and their order were read. All 27,892 shaders load; no cached
+material is incomplete.
+
+**Running.** In retail mode, under wine:
+
+- `windows-min`: a six-player bot match on DM-Deck in the client (null renderer); characters are built
+  (custom character merge, portraits), bots fight; one script warning (`PhysicsAssetInstance`, no physics in this
+  build).
+- `windows-ref`: the same through Direct3D 9 with PhysX.
+- Retail's own `UT3.exe` runs under the same wine as the A/B reference, from a link tree with Valve's original
+  `steam_api.dll` (the install keeps it as `.bak`; with the replacement library the exe stops on a pure virtual
+  call a few seconds in).
+- Pinned view of DM-Deck (spectator, no bots), ours against retail: 0.004% of pixels differ at quality bucket 1,
+  0.05% at bucket 5 with multisampling off. With 4x multisampling retail's exe draws black under wine's software
+  GL, so that setting is not compared yet.
 
 ## Findings carried over from the analysis (see `../../../docs/decision-report.md`)
 

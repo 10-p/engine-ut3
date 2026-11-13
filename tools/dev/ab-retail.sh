@@ -7,11 +7,12 @@
 #   tools/dev/ab-retail.sh 1 90 "DM-Deck?SpectatorOnly=1?NumPlay=0" -exec=pin.txt
 #   tools/dev/ab-retail.sh 5 90 "DM-Deck?SpectatorOnly=1?NumPlay=0" -exec=pin.txt
 #
-# Every check is run at 1 (lowest) and 5 (highest): the lowest bucket has post-processing, dynamic shadows and
-# decals off, so it exercises a fraction of the renderer.
+# Graphics checks are run at 1 (lowest) and 5 (highest): the lowest bucket has post-processing, dynamic shadows
+# and decals off, so it exercises a fraction of the renderer.
 # An exec file is looked up in the Binaries folder of each tree; AB_EXEC=<file> copies one there first.
 # Results go to <work>/.cache/ab/retail-<url>-q<quality>/{retail,ours}/ plus diff.png. Exit status is imgdiff's.
-# AB_SKIP_RETAIL=1 reuses the last retail run. Both trees come from tools/dev/mkrun.sh (--retail-exe, --retail).
+# AB_SET="Key=Value ..." overrides single settings of the bucket on both sides. AB_SKIP_RETAIL=1 reuses the last
+# retail run. Both trees come from tools/dev/mkrun.sh (--retail-exe, --retail).
 set -u
 REPO=$(cd "$(dirname "$0")/../.." && pwd); W=$(dirname "$REPO")
 Q=$1; SECS=$2; shift 2
@@ -26,7 +27,7 @@ run_side() {  # <side> <run-tree> [extra switches]
   if [ ! -e "$tree/UTGame/Config/UTEngine.ini" ]; then
     "$W/bin/capped" 6G 120 -- "$W/bin/wine-client.sh" "$tree" 40 "$OUT/$side-first" UT3.exe "${ARGS[@]}" "$@"
   fi
-  python3 "$REPO/tools/dev/set-quality.py" "$tree" "$Q" --res "$RES" || exit 2
+  python3 "$REPO/tools/dev/set-quality.py" "$tree" "$Q" --res "$RES" ${AB_SET:-} || exit 2
   rm -rf "$OUT/$side"
   SHOT_EVERY=${SHOT_EVERY:-15} "$W/bin/capped" 6G $((SECS + 120)) -- \
     "$W/bin/wine-client.sh" "$tree" "$SECS" "$OUT/$side" UT3.exe "${ARGS[@]}" "$@"

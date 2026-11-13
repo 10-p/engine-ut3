@@ -15,11 +15,14 @@ work folder (`../ut3-assets`, `../ut3-mods`, `../epic-sources`, `../toolchains`)
 
 ## State
 
+The script, the native class layouts, the package format and the shader classes are those of retail 2.1. The
+retail game's own script packages, cooked maps, inis and shader cache load unmodified.
+
 | Build | What works |
 |---|---|
-| `windows-min` (Windows i686, no binary middleware) | Links `UT3.exe` and `ExampleGame.exe`. Under wine: `make` compiles every script package against the retail content with no errors; an ExampleGame dedicated server loads a map and runs on the null renderer and the null audio device. |
-| `windows-ref` (Direct3D 9, PhysX 2.7.2) | The A/B reference. Under wine: ExampleGame renders through Direct3D 9 from Epic's shader cache and simulates PhysX scenes. Against Epic's prebuilt January 2008 executable on the same map: 0.04% of pixels differ on `ExampleEntry`, 0.9% on `PhysTest` (physics objects; Epic's binary runs PhysX 2.7.3). |
+| `windows-min` (Windows i686, no binary middleware) | Under wine, in a retail-mode run tree: a six-player bot match in the client on the null renderer and the null audio device; a dedicated server. `make` compiles every script package (retail's twelve plus `OnlineSubsystemPC`) with no errors, and the compiled bytecode equals retail's. |
+| `windows-ref` (Direct3D 9, PhysX 2.7.2) | The A/B reference. Under wine it runs the retail game through Direct3D 9 from retail's shader cache. Against retail's own `UT3.exe` on a pinned view of DM-Deck: 0.004% of pixels differ at the lowest quality bucket, 0.05% at the highest (multisampling off). |
 | Linux, web | Not started. |
 
-Retail maps do not load yet: the scripts this tree compiles are at the level of patch 1.1, and the retail packages
-carry script compiled for 2.1 (step 5 of the plan).
+Not there yet: the online service (GameSpy is gone; the local subsystem stands in), Bink movies, FaceFX, SpeedTree,
+compiling shaders for materials that are in no cache (mods), the editor. `docs/porting/BLOCKERS.md` has the list.

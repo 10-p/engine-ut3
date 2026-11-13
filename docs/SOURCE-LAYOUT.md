@@ -11,14 +11,27 @@
 | `Engine/Config`, `Engine/Shaders`, `Engine/Localization` | `engine/` | |
 | `Thirdparty/AgPerfMon`, `Thirdparty/ConvexDecomposition` | `Development/External` | |
 
-Only text files were imported, with CRLF turned into LF; shader sources (`Engine/Shaders/*.usf`) are byte for byte,
-because the engine keys compiled shaders on a CRC of their text. Left in the drop: icons, bitmaps and cursors of the
+Only text files were imported, with CRLF turned into LF. Left in the drop: icons, bitmaps and cursors of the
 launcher and editor, three prebuilt `.lib` files, editor dialog projects. A change is ours when the repository
 differs from that drop.
 
 Every package folder of Epic's is kept; `CMakeLists.txt` decides which are built. Not built: `UnrealEd`,
 `UTEditor`, `ExampleEditor` (they need wxWidgets), `D3D10Drv`, `OnlineSubsystemLive`, `SDLDrv` (SDL 1.2, kept as
 reference), `Windows` (console tools).
+
+## What was replaced by retail's
+
+The tree was then brought from the main line of January 2008 to what the retail game (patch 2.1) was built from:
+
+| Here | Now | |
+|---|---|---|
+| `Source/*/Classes/*.uc` | Epic's published `UT3ScriptSource_1.5`, with the `cpptext` blocks that release stripped put back from the drops (`tools/dev/merge-ut3-script.py`, run once; the blocks are edited in the tree since) | adds the packages `UT3Gold`, `UT3GoldGame`, `UWeb`, `WebAdmin` |
+| `Source/*/Inc/*Classes.h` | generated from that script (`UT3.com make -headersonly`); a `cpptext` edit is made in the `.uc` and the header alike | |
+| `Engine/Shaders/*.usf` | the retail game's files, byte for byte (CRLF): compiled shaders are keyed on a CRC of the source text | files retail does not ship are gone, except the two of the main line's mesh shadow attenuation (kept with their code, not cached) |
+| `Engine/Config/Base*.ini` | the retail game's | |
+
+The C++ follows: main-line features the retail script has no members for were removed, and what only retail has
+was added (see `porting/LOG.md`).
 
 ## What is not Epic's
 
@@ -29,6 +42,10 @@ reference), `Windows` (console tools).
 | `Source/Editor/Src/EditorHeadless.cpp` | what the Editor package takes from UnrealEd, without UnrealEd |
 | `Source/WinDrv/Src/WinSplash.cpp` | the splash window, the same code as in `UnrealEd/Src/Utils.cpp` |
 | `Source/NullAudio/` | audio device without output (`NullAudio.NullAudioDevice`) and the choice of audio device with its fallback (`appCreateAudioDevice`) |
+| `Source/Core/Inc/MapPairs.h` | storage of `TMap` as retail's script lays it out: pairs in an array plus a hash (20 bytes) |
+| `Source/Core/Src/UT3CoreNatives.cpp`, `Source/Engine/Src/UT3EngineNatives.cpp`, `Source/UTGame/Src/UT3GameNatives.cpp` | native functions and classes only retail's script declares; written from their declarations and use (`ScriptedTexture` is Epic's, from the 2009 main line) |
+| `Source/Engine/Inc/EngineNonScriptTypes.h` | C++-only types the main line had in script |
+| `Source/UWeb/Src`, `Source/UWeb/Inc/UWeb.h` | native side of the `UWeb` package (script sockets, web server classes), after the 2011 main line's on this tree's socket layer |
 | `Source/*/CMakeLists.txt`, `CMakeLists.txt`, `cmake/`, `tools/` | the build and its tools |
 
 ## Third-party

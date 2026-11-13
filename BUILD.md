@@ -37,11 +37,25 @@ for null and reads what a destructor stored); Epic's 3 MB stack.
 
 ## Running
 
+A run tree is our binaries plus links to the game. Two kinds:
+
 ```
-tools/dev/mkrun.sh ut3-min build-windows-min                      # -> ../run/ut3-min
+tools/dev/mkrun.sh --retail ut3-retail build-windows-min          # the retail game as installed -> ../run/ut3-retail
+tools/dev/mkrun.sh ut3-min build-windows-min                      # development: compiles its own scripts -> ../run/ut3-min
+```
+
+- **Retail mode** takes retail's script packages, inis and cooked content as they are. A game folder with cooked
+  script packages (`CookedPC/Core.u`) loads seek-free without a switch, as the shipped game does. The one package
+  of ours in it is `OnlineSubsystemPC.u`, copied from a development tree whose scripts are compiled.
+- **Development mode** holds retail's content without its script packages and compiles the tree's scripts into
+  `UTGame/Script` (`UT3.com make`).
+
+```
+R=$UT3_WORK/run/ut3-retail
+../bin/capped 4G 150 -- ../bin/wine-run.sh $R 120 $R/client.out UT3.exe "DM-Deck?NumPlay=6?QuickStart=1" -nullrhi -nosound -unattended
+../bin/capped 4G 150 -- ../bin/wine-run.sh $R 120 $R/server.out UT3.com server DM-Deck -unattended
 R=$UT3_WORK/run/ut3-min
 ../bin/capped 6G 900 -- ../bin/wine-run.sh $R 840 $R/make.log UT3.com make -unattended -nopause
-../bin/capped 6G 120 -- ../bin/wine-run.sh $R 75 $R/server.log ExampleGame.com server ExampleEntry -unattended -nopause
 ```
 
 - A run tree holds links to the content files, so nothing is copied and what the engine saves (logs, compiled
@@ -57,20 +71,37 @@ R=$UT3_WORK/run/ut3-min
 - `-forcelogflush` keeps the log complete up to a crash. `-noexceptionhandler` leaves a crash to the system.
 - Copy the `.pdb` beside the exe to get function names in the engine's crash report.
 
-## A/B against Epic's binaries
+## A/B against retail
 
 ```
-tools/dev/mkrun.sh epic-ref epic                                  # Epic's prebuilt exes, Epic's Engine/ and source
-tools/dev/mkrun.sh ut3-ref build-windows-ref
-# compile the scripts in both trees (ExampleGame.com make), then:
-tools/dev/ab-client.sh ut3-ref ExampleGame 45 ExampleEntry        # -> ../.cache/ab/ut3-ref-ExampleGame-ExampleEntry/
+tools/dev/mkrun.sh --retail-exe retail-exe                        # the retail install around its own UT3.exe
+tools/dev/mkrun.sh --retail ut3-retail-ref build-windows-ref
+AB_EXEC=pin.txt tools/dev/ab-retail.sh 1 60 "DM-Deck?SpectatorOnly=1?NumPlay=0" -exec=pin.txt
+AB_EXEC=pin.txt AB_SET="MaxMultisamples=1" tools/dev/ab-retail.sh 5 80 "DM-Deck?SpectatorOnly=1?NumPlay=0" -exec=pin.txt
 ```
 
-`ab-client.sh` runs the same command line on both executables, then prints the difference between the two engine
-logs and between the last frames (`tools/dev/imgdiff.py`: mean difference, share of pixels that differ; exit
-status 1 above 0.1%). `AB_SKIP_EPIC=1` reuses the reference side of the previous run. Both sides run under the same
-wine with the same native `d3dx9_35.dll`. Maps with moving physics objects do not compare pixel for pixel: the
-simulation is driven by real frame times, and Epic's binary carries PhysX 2.7.3.
+`ab-retail.sh <quality> <seconds> <url> [switches]` runs retail's exe and ours on the same command line under the
+same wine, both set to one of the game's five quality buckets (`tools/dev/set-quality.py`; without it the game
+picks the lowest under wine's software renderer), and compares the last frames (`tools/dev/imgdiff.py`: exit
+status 1 above 0.1% of pixels). Graphics work is checked at bucket 1 and bucket 5. A pinned view comes from an exec
+file with a `BugItGo x y z pitch yaw roll` line, run as a spectator on a map without bots.
+
+- Retail's exe runs `-nohomedir`, so its inis and logs stay in its tree.
+- With 4x multisampling retail's exe draws black under wine's software GL; bucket 5 is compared with
+  `MaxMultisamples=1` until a run on a real GPU.
+- `tools/dev/ab-client.sh` is the older harness against Epic's prebuilt January 2008 ExampleGame (`mkrun.sh epic-ref
+  epic`); that exe cannot load retail content.
+
+## Census and inspection tools
+
+| Tool | What it does |
+|---|---|
+| `tools/dev/map-census.sh <tree> [seconds]` | starts a bot match on every map of a retail-mode tree (null renderer) and tabulates start, errors and warnings |
+| `tools/dev/shadercache.py` | reads a shader cache package: shader types, saved source CRCs, and each shader class's parameter bindings named through the bytecode's constant table |
+| `tools/dev/ucode.py`, `tools/dev/layout-diff.py` | bytecode and property layout of script packages, and their comparison with retail's |
+| `tools/dev/upk.py` | package summary, name, import and export tables |
+| `tools/dev/minidump.py <dump> <exe>` | exception, registers and a symbolized stack scan of the engine's crash dumps (`UTGame/Logs/*.dmp`) |
+| `UT3.exe ... -shadercachereport` | logs why shaders of a cache were not used and which shader types it holds none of |
 
 ## Third-party sources
 
