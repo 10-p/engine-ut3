@@ -461,7 +461,7 @@ void GetBrushTriangles(TArray<FStaticMeshTriangle>& Triangles,TArray<FStaticMesh
 
 	FMatrix	LocalToWorld = Brush ? Brush->LocalToWorld() : FMatrix::Identity;
 	UBOOL	ReverseVertices = 0;
-	FVector4	PostSub = Brush ? Brush->Location : FVector4(0,0,0,0);
+	FVector4	PostSub = Brush ? FVector4(Brush->Location) : FVector4(0,0,0,0);
 
 	// For each polygon in the model...
 

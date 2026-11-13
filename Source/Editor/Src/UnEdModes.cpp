@@ -690,9 +690,11 @@ void FEdModeGeometry::Enter()
 
 	// Start up the tool window
 
+#if UT3_WITH_UNREALED
 	ModifierWindow = new WxGeomModifiers( (wxWindow*)GWarn->winEditorFrame, -1 );
 	ModifierWindow->Show( ((FGeometryToolSettings*)GetSettings())->bShowModifierWindow == 1 );
 	ModifierWindow->InitFromTool();
+#endif
 }
 
 void FEdModeGeometry::Exit()
@@ -706,7 +708,9 @@ void FEdModeGeometry::Exit()
 	}
 	GeomObjects.Empty();
 
+#if UT3_WITH_UNREALED
 	ModifierWindow->Destroy();
+#endif
 }
 
 void FEdModeGeometry::ActorSelectionChangeNotify()
@@ -727,7 +731,9 @@ void FEdModeGeometry::CurrentToolChanged()
 
 void FEdModeGeometry::UpdateModifierWindow()
 {
+#if UT3_WITH_UNREALED
 	ModifierWindow->InitFromTool();
+#endif
 }
 
 void FEdModeGeometry::Serialize( FArchive &Ar )
@@ -1297,7 +1303,9 @@ void FEdModeGeometry::SoftSelectClear()
 
 void FEdModeGeometry::ShowModifierWindow(UBOOL bShouldShow)
 {
+#if UT3_WITH_UNREALED
 	ModifierWindow->Show( bShouldShow ? true : false );
+#endif
 }
 
 void FEdModeGeometry::UpdateInternalData()

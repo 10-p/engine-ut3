@@ -385,6 +385,7 @@ struct HGeomVertexProxy : public HHitProxy
 	WxGeomModifiers
 -----------------------------------------------------------------------------*/
 
+#if UT3_WITH_UNREALED
 /**
  * The floating modifier window that appears during geometry mode.  This window
  * contains buttons and controls for using the various geometry modifiers.
@@ -434,4 +435,5 @@ public:
 
 	DECLARE_EVENT_TABLE();
 };
+#endif // UT3_WITH_UNREALED
 

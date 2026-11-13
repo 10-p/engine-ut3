@@ -3,9 +3,11 @@
  */
 
 #include "EditorPrivate.h"
+#if UT3_WITH_UNREALED
 #include "../../UnrealEd/Inc/Utils.h"
 #include "../../UnrealEd/Inc/ResourceIDs.h"
 #include "../../UnrealEd/Inc/Properties.h"
+#endif
 
 ///////////////////////////////////////////////////////////////////////////////
 //
@@ -741,6 +743,8 @@ void FGeomObject::Serialize(FArchive& Ar)
 	}
 }
 
+#if UT3_WITH_UNREALED
+
 ///////////////////////////////////////////////////////////////////////////////
 //
 // WxGeomModifiers
@@ -997,3 +1001,5 @@ void WxGeomModifiers::FinalizePropertyWindowValues()
 {
 	PropertyWindow->FinalizeValues();
 }
+
+#endif // UT3_WITH_UNREALED

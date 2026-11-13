@@ -18,11 +18,15 @@
 #include "EngineUISequenceClasses.h"
 #include "LensFlare.h"
 #include "EditorImageClasses.h"
+#if WITH_COLLADA
 #include "UnColladaImporter.h"
+#endif
 #include "UnTerrain.h"
 #include "ScopedTransaction.h"
 #include "BusyCursor.h"
+#if WITH_COLLADA
 #include "../../UnrealEd/Inc/DlgColladaResource.h"
+#endif
 #include "SpeedTree.h"
 #include "EngineMaterialClasses.h"
 #include "BSPOps.h"
@@ -2312,7 +2316,9 @@ UObject* USoundFactory::FactoryCreateBinary
 					}
 					break;
 				}
+#if UT3_WITH_UNREALED
 			case wxCANCEL:
+#endif
 			default:
 				{
 					return NULL;
@@ -5634,6 +5640,7 @@ UObject* UColladaFactory::FactoryCreateText
 {
 	UObject* NewObject = NULL;
 
+#if WITH_COLLADA
 	UnCollada::CImporter* ColladaImporter = UnCollada::CImporter::GetInstance();
 
 	Warn->BeginSlowTask( TEXT("Importing COLLADA mesh"), TRUE );
@@ -5689,6 +5696,7 @@ UObject* UColladaFactory::FactoryCreateText
 	}
 	ColladaImporter->CloseDocument();
 	Warn->EndSlowTask();
+#endif
 
 	return NewObject;
 }

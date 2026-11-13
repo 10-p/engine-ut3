@@ -9,7 +9,14 @@
 	Dependencies.
 -----------------------------------------------------------------------------*/
 
+#if UT3_WITH_UNREALED
 #include "../../UnrealEd/Inc/XWindow.h"
+#else
+// The editor viewport camera speeds, otherwise defined by XWindow.h.
+#define MOVEMENTSPEED_SLOW			4
+#define MOVEMENTSPEED_NORMAL		12
+#define MOVEMENTSPEED_FAST			32
+#endif
 #include "Engine.h"
 
 struct FBuilderPoly

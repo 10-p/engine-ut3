@@ -397,7 +397,9 @@ UBOOL UGeomModifier_Extrude::OnApply()
 	const ECoordSystem SaveCS = GEditorModeTools().CoordSystem;
 	GEditorModeTools().CoordSystem = COORD_Local;
 
+#if UT3_WITH_UNREALED
 	mode->GetModifierWindow().FinalizePropertyWindowValues();
+#endif
 	Apply( Length, Segments );
 
 	// Restore the coordinate system.
@@ -827,7 +829,9 @@ UBOOL UGeomModifier_Clip::OnApply()
 	const ECoordSystem SaveCS = GEditorModeTools().CoordSystem;
 	GEditorModeTools().CoordSystem = COORD_Local;
 
+#if UT3_WITH_UNREALED
 	mode->GetModifierWindow().FinalizePropertyWindowValues();
+#endif
 	ApplyClip();
 
 	// Restore the coordinate system.
@@ -1085,7 +1089,9 @@ UBOOL UGeomModifier_Lathe::OnApply()
 	const ECoordSystem SaveCS = GEditorModeTools().CoordSystem;
 	GEditorModeTools().CoordSystem = COORD_Local;
 
+#if UT3_WITH_UNREALED
 	mode->GetModifierWindow().FinalizePropertyWindowValues();
+#endif
 	Apply( TotalSegments, Segments, (EAxis)Axis );
 
 	// Restore the coordinate system.
