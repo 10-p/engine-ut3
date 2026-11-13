@@ -24,7 +24,7 @@ source ../env.sh          # puts the tools on PATH, points every tool's state in
 
 ```
 cmake --preset windows-min
-cmake --build build-windows-min -j 12          # -> build-windows-min/Binaries/{UT3,ExampleGame}.exe
+cmake --build build-windows-min -j 7           # -> build-windows-min/Binaries/{UT3,ExampleGame}.exe
 ```
 
 Options (`-DUT3_WITH_...=ON`): `D3D9`, `D3D10`, `PHYSX2`, `NVDXT`, `EDITOR_COMMANDLETS` (on by default).
@@ -68,6 +68,8 @@ R=$UT3_WORK/run/ut3-min
 - Audio: without OpenAL32.dll beside the exe (wine has none) the OpenAL device fails to start and the null audio
   device takes over; `-nullaudio` selects it outright, `-nosound` runs with no audio device at all.
 - Every run goes through `../bin/capped <memory> <seconds> -- ...`.
+- `../bin/strays.sh` lists game, wine and X server processes left behind (`-k` stops them): check before a batch
+  of tests and after an interrupted one.
 - `-forcelogflush` keeps the log complete up to a crash. `-noexceptionhandler` leaves a crash to the system.
 - Copy the `.pdb` beside the exe to get function names in the engine's crash report.
 
