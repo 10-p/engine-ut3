@@ -660,6 +660,11 @@ void FOpenGLDynamicRHI::Clear(UBOOL bClearColor,const FLinearColor& Color,UBOOL 
 	{
 		return;
 	}
+	if( GOpenGLTraceFrames > 0 )
+	{
+		debugf(TEXT("gltrace: clear%s%s%s to %g %g %g %g, depth %g, viewport %i %i %ix%i, scissor %i"),bClearColor ? TEXT(" colour") : TEXT(""),bClearDepth ? TEXT(" depth") : TEXT(""),bClearStencil ? TEXT(" stencil") : TEXT(""),
+			Color.R,Color.G,Color.B,Color.A,Depth,ViewportX,ViewportY,ViewportSizeX,ViewportSizeY,bScissorEnabled);
+	}
 
 	// Direct3D's Clear fills the viewport and does not care about write masks; OpenGL's fills the scissor
 	// rectangle and obeys them. So: scissor to the viewport, masks open, and back afterwards.

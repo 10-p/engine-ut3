@@ -47,25 +47,38 @@ FOpenGLTextureBase::FOpenGLTextureBase(GLenum InTarget,UINT InSizeX,UINT InSizeY
 		GL.TexParameteri(Target,GL_TEXTURE_SWIZZLE_A,GLFormat.Swizzle[3]);
 	}
 
-	// Formats that are not compressed get their storage now (a render target is never filled from memory);
-	// a compressed level gets its storage with its data.
-	if( !GLFormat.bCompressed )
+	// Every level gets its storage now, the largest first, and is filled later: a level that is never filled is
+	// black, as with Direct3D, and a driver never sees small levels before the level they belong under.
+	const GLenum InternalFormat = bSRGB ? GLFormat.InternalFormatSRGB : GLFormat.InternalFormat;
+	if( GL.TexStorage2D )
 	{
-		const GLenum InternalFormat = bSRGB ? GLFormat.InternalFormatSRGB : GLFormat.InternalFormat;
+		GL.TexStorage2D(Target,NumMips,InternalFormat,SizeX,SizeY);
+	}
+	else
+	{
+		TArray<BYTE> Zeros;
 		for( UINT MipIndex=0; MipIndex<NumMips; MipIndex++ )
 		{
 			const UINT MipSizeX = Max<UINT>(SizeX >> MipIndex,1);
 			const UINT MipSizeY = Max<UINT>(SizeY >> MipIndex,1);
-			if( Target == GL_TEXTURE_CUBE_MAP )
+			UINT Stride = 0;
+			const UINT MipBytes = GetMipSize(MipIndex,Stride);
+			if( GLFormat.bCompressed && !Zeros.Num() )
 			{
-				for( UINT FaceIndex=0; FaceIndex<6; FaceIndex++ )
-				{
-					GL.TexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + FaceIndex,MipIndex,InternalFormat,MipSizeX,MipSizeY,0,GLFormat.Format,GLFormat.Type,NULL);
-				}
+				Zeros.AddZeroed(MipBytes);
 			}
-			else
+			const UINT NumFaces = Target == GL_TEXTURE_CUBE_MAP ? 6 : 1;
+			for( UINT FaceIndex=0; FaceIndex<NumFaces; FaceIndex++ )
 			{
-				GL.TexImage2D(Target,MipIndex,InternalFormat,MipSizeX,MipSizeY,0,GLFormat.Format,GLFormat.Type,NULL);
+				const GLenum FaceTarget = Target == GL_TEXTURE_CUBE_MAP ? GL_TEXTURE_CUBE_MAP_POSITIVE_X + FaceIndex : Target;
+				if( GLFormat.bCompressed )
+				{
+					GL.CompressedTexImage2D(FaceTarget,MipIndex,InternalFormat,MipSizeX,MipSizeY,0,MipBytes,&Zeros(0));
+				}
+				else
+				{
+					GL.TexImage2D(FaceTarget,MipIndex,InternalFormat,MipSizeX,MipSizeY,0,GLFormat.Format,GLFormat.Type,NULL);
+				}
 			}
 		}
 	}
@@ -105,6 +118,11 @@ void* FOpenGLTextureBase::Lock(GLenum FaceTarget,UINT MipIndex,UBOOL bIsDataBein
 	NewLock->bWrite = bIsDataBeingWrittenTo;
 	const UINT MipBytes = GetMipSize(MipIndex,DestStride);
 	NewLock->Data.Add(MipBytes);
+	if( GOpenGLCheckErrors && bIsDataBeingWrittenTo )
+	{
+		// (so that an unlock can tell memory nobody wrote to)
+		appMemset(&NewLock->Data(0),0xCD,MipBytes);
+	}
 	if( !bIsDataBeingWrittenTo )
 	{
 		// read the level back
@@ -118,6 +136,18 @@ void* FOpenGLTextureBase::Lock(GLenum FaceTarget,UINT MipIndex,UBOOL bIsDataBein
 			GL.GetTexImage(FaceTarget,MipIndex,GLFormat.Format,GLFormat.Type,&NewLock->Data(0));
 		}
 		OpenGLCheckError(TEXT("texture read back"));
+		if( GOpenGLCheckErrors )
+		{
+			const DWORD* Uploaded = UploadedCrcs.Find((FaceTarget << 8) | MipIndex);
+			if( !Uploaded )
+			{
+				debugf(NAME_Warning,TEXT("glcheck: level %u of a %ux%u %s texture is read back and was never filled"),MipIndex,SizeX,SizeY,GPixelFormats[Format].Name);
+			}
+			else if( *Uploaded != appMemCrc(&NewLock->Data(0),MipBytes) )
+			{
+				debugf(NAME_Warning,TEXT("glcheck: level %u of a %ux%u %s texture reads back different from what it was filled with"),MipIndex,SizeX,SizeY,GPixelFormats[Format].Name);
+			}
+		}
 	}
 	Locks.AddItem(NewLock);
 	return &NewLock->Data(0);
@@ -132,19 +162,54 @@ void FOpenGLTextureBase::Unlock(GLenum FaceTarget,UINT MipIndex)
 		{
 			if( TheLock->bWrite )
 			{
+				if( GOpenGLCheckErrors && TheLock->Data.Num() >= 16 )
+				{
+					INT NumUntouched = 0;
+					for( INT ByteIndex=0; ByteIndex<TheLock->Data.Num(); ByteIndex++ )
+					{
+						NumUntouched += TheLock->Data(ByteIndex) == 0xCD;
+					}
+					if( NumUntouched > TheLock->Data.Num() / 2 )
+					{
+						debugf(NAME_Warning,TEXT("glcheck: a %ux%u %s texture's level %u was unlocked with %i of %i bytes never written"),SizeX,SizeY,GPixelFormats[Format].Name,MipIndex,NumUntouched,TheLock->Data.Num());
+					}
+				}
 				const FOpenGLFormat& GLFormat = GOpenGLFormats[Format];
 				const UINT MipSizeX = Max<UINT>(SizeX >> MipIndex,1);
 				const UINT MipSizeY = Max<UINT>(SizeY >> MipIndex,1);
 				GOpenGLRHI->BindScratchTexture(Target,Texture);
 				if( GLFormat.bCompressed )
 				{
-					GL.CompressedTexImage2D(FaceTarget,MipIndex,bSRGB ? GLFormat.InternalFormatSRGB : GLFormat.InternalFormat,MipSizeX,MipSizeY,0,TheLock->Data.Num(),&TheLock->Data(0));
+					GL.CompressedTexSubImage2D(FaceTarget,MipIndex,0,0,MipSizeX,MipSizeY,bSRGB ? GLFormat.InternalFormatSRGB : GLFormat.InternalFormat,TheLock->Data.Num(),&TheLock->Data(0));
 				}
 				else
 				{
 					GL.TexSubImage2D(FaceTarget,MipIndex,0,0,MipSizeX,MipSizeY,GLFormat.Format,GLFormat.Type,&TheLock->Data(0));
 				}
 				OpenGLCheckError(TEXT("texture upload"));
+				if( GOpenGLCheckErrors && GLFormat.bCompressed )
+				{
+					// read the level straight back
+					TArray<BYTE> Check;
+					Check.Add(TheLock->Data.Num());
+					GL.GetCompressedTexImage(FaceTarget,MipIndex,&Check(0));
+					static INT NumBad = 0, NumGood = 0;
+					if( appMemcmp(&Check(0),&TheLock->Data(0),Check.Num()) != 0 )
+					{
+						if( NumBad++ < 8 )
+						{
+							debugf(NAME_Warning,TEXT("glcheck: immediate read back differs: texture %u %ux%u %s level %u, %i bytes (after %i good ones)"),Texture,SizeX,SizeY,GPixelFormats[Format].Name,MipIndex,Check.Num(),NumGood);
+						}
+					}
+					else
+					{
+						NumGood++;
+					}
+				}
+				if( GOpenGLCheckErrors )
+				{
+					UploadedCrcs.Set((FaceTarget << 8) | MipIndex,appMemCrc(&TheLock->Data(0),TheLock->Data.Num()));
+				}
 			}
 			delete TheLock;
 			Locks.Remove(LockIndex);

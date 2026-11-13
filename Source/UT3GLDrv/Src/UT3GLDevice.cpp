@@ -71,7 +71,8 @@ static void SetFormat(EPixelFormat Format,GLenum InternalFormat,GLenum InternalF
 
 FOpenGLDynamicRHI::FOpenGLDynamicRHI():
 	Context(NULL),
-	ContextWindow(NULL),
+	DeviceWindow(NULL),
+	DrawWindow(NULL),
 	DeviceSizeX(0),
 	DeviceSizeY(0),
 	VertexArray(0),
@@ -219,16 +220,21 @@ FOpenGLDynamicRHI::~FOpenGLDynamicRHI()
 			delete It.Value();
 		}
 		Programs.Empty();
-		SDL_GL_MakeCurrent(ContextWindow,NULL);
+		SDL_GL_MakeCurrent(DeviceWindow,NULL);
 		SDL_GL_DeleteContext(Context);
 		Context = NULL;
+	}
+	if( DeviceWindow )
+	{
+		SDL_DestroyWindow(DeviceWindow);
+		DeviceWindow = NULL;
 	}
 	GOpenGLRHI = NULL;
 }
 
 void FOpenGLDynamicRHI::AcquireThreadOwnership()
 {
-	if( Context && SDL_GL_MakeCurrent(ContextWindow,Context) != 0 )
+	if( Context && SDL_GL_MakeCurrent(DrawWindow ? DrawWindow : DeviceWindow,Context) != 0 )
 	{
 		debugf(NAME_Warning,TEXT("The OpenGL context could not be made current: %s"),UTF8_TO_TCHAR(SDL_GetError()));
 	}
@@ -238,15 +244,25 @@ void FOpenGLDynamicRHI::ReleaseThreadOwnership()
 {
 	if( Context )
 	{
-		SDL_GL_MakeCurrent(ContextWindow,NULL);
+		SDL_GL_MakeCurrent(DeviceWindow,NULL);
 	}
 }
 
-void FOpenGLDynamicRHI::InitContext(SDL_Window* Window)
+void FOpenGLDynamicRHI::OnWindowClosing(SDL_Window* Window)
+{
+	// (called on the game thread, with the rendering thread stopped: the context is this thread's)
+	if( Context && DrawWindow == Window )
+	{
+		DrawWindow = NULL;
+		SDL_GL_MakeCurrent(DeviceWindow,Context);
+	}
+}
+
+void FOpenGLDynamicRHI::InitContext()
 {
 	check(!Context);
-	ContextWindow = Window;
-	Context = SDL_GL_CreateContext(Window);
+	DeviceWindow = SDL_CreateWindow("",0,0,16,16,SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+	Context = DeviceWindow ? SDL_GL_CreateContext(DeviceWindow) : NULL;
 	if( !Context )
 	{
 		appErrorf(TEXT("No OpenGL 3.3 core context: %s"),UTF8_TO_TCHAR(SDL_GetError()));
@@ -258,6 +274,7 @@ void FOpenGLDynamicRHI::InitContext(SDL_Window* Window)
 	if( !GL.Name ) { appErrorf(TEXT("The OpenGL driver has no gl%s"),TEXT(#Name)); }
 	UT3GL_FUNCTIONS(UT3GL_LOAD)
 #undef UT3GL_LOAD
+	*(void**)&GL.TexStorage2D = SDL_GL_GetProcAddress("glTexStorage2D");
 
 	debugf(NAME_Init,TEXT("OpenGL renderer: %s"),UTF8_TO_TCHAR((const char*)GL.GetString(GL_RENDERER)));
 	debugf(NAME_Init,TEXT("OpenGL vendor  : %s"),UTF8_TO_TCHAR((const char*)GL.GetString(GL_VENDOR)));
@@ -332,7 +349,7 @@ void FOpenGLDynamicRHI::UpdateDeviceFromViewports()
 
 	if( !Context )
 	{
-		InitContext(Viewports(0)->GetWindow());
+		InitContext();
 	}
 
 	if( NewDeviceSizeX != DeviceSizeX || NewDeviceSizeY != DeviceSizeY || !BackBuffer )
@@ -392,6 +409,7 @@ FOpenGLViewport::FOpenGLViewport(FOpenGLDynamicRHI* InRHI,void* InWindowHandle,U
 FOpenGLViewport::~FOpenGLViewport()
 {
 	RHI->Viewports.RemoveItem(this);
+	RHI->OnWindowClosing(GetWindow());
 }
 
 void FOpenGLViewport::Resize(UINT InSizeX,UINT InSizeY,UBOOL bInIsFullscreen)
@@ -469,6 +487,14 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 		const UINT SourceSizeX = Min(Viewport->GetSizeX(),DeviceSizeX);
 		const UINT SourceSizeY = Min(Viewport->GetSizeY(),DeviceSizeY);
 
+		if( DrawWindow != Viewport->GetWindow() )
+		{
+			if( SDL_GL_MakeCurrent(Viewport->GetWindow(),Context) == 0 )
+			{
+				DrawWindow = Viewport->GetWindow();
+				SDL_GL_SetSwapInterval( GSystemSettings.bUseVSync ? 1 : 0 );
+			}
+		}
 		GL.BindFramebuffer(GL_READ_FRAMEBUFFER,GetFramebuffer(BackBuffer,NULL));
 		GL.BindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
 		GL.Disable(GL_SCISSOR_TEST);

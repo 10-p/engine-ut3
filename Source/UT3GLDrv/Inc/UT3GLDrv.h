@@ -64,6 +64,7 @@
 	F(void, TexImage2D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*)) \
 	F(void, TexSubImage2D, (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void*)) \
 	F(void, CompressedTexImage2D, (GLenum, GLint, GLenum, GLsizei, GLsizei, GLint, GLsizei, const void*)) \
+	F(void, CompressedTexSubImage2D, (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLsizei, const void*)) \
 	F(void, TexParameteri, (GLenum, GLenum, GLint)) \
 	F(void, GetTexImage, (GLenum, GLint, GLenum, GLenum, void*)) \
 	F(void, GetCompressedTexImage, (GLenum, GLint, void*)) \
@@ -120,6 +121,9 @@ struct FOpenGLFunctions
 #define UT3GL_DECLARE(Result, Name, Parameters) Result (APIENTRY *Name) Parameters;
 	UT3GL_FUNCTIONS(UT3GL_DECLARE)
 #undef UT3GL_DECLARE
+
+	/** Not in OpenGL 3.3 itself (OpenGL 4.2, OpenGL ES 3.0, or the texture storage extension): NULL without it. */
+	void (APIENTRY *TexStorage2D)(GLenum, GLsizei, GLenum, GLsizei, GLsizei);
 };
 extern FOpenGLFunctions GL;
 
@@ -309,6 +313,9 @@ public:
 		TArray<BYTE> Data;
 	};
 	TArray<FLock*> Locks;
+
+	/** With -glcheck: a checksum of what each level was last filled with (key: face and level), to check reads. */
+	TMap<DWORD,DWORD> UploadedCrcs;
 
 	FOpenGLTextureBase(GLenum InTarget,UINT InSizeX,UINT InSizeY,BYTE InFormat,UINT InNumMips,DWORD Flags);
 	~FOpenGLTextureBase();
@@ -562,9 +569,13 @@ private:
 	static const UINT NumBytesPerShaderRegister = sizeof(FLOAT) * 4;
 	enum { MAX_VERTEX_CONSTANTS = 256, MAX_PIXEL_CONSTANTS = 224, MAX_STREAMS = 16, MAX_TEXTURE_UNITS = 16 };
 
-	/** The context, the window it was made for, and whether it is current somewhere. */
+	/**
+	 * The context, with a hidden window of its own that it is made for (viewports' windows come and go), and the
+	 * window it currently draws to: a viewport's once a frame was shown there, else its own.
+	 */
 	SDL_GLContext Context;
-	SDL_Window* ContextWindow;
+	SDL_Window* DeviceWindow;
+	SDL_Window* DrawWindow;
 
 	/** A list of all viewport RHIs that have been created. */
 	TArray<FOpenGLViewport*> Viewports;
@@ -640,8 +651,10 @@ private:
 	UINT PendingIndexDataStride;
 	UINT PendingNumIndices;
 
-	/** Creates the context for the first viewport's window and everything that needs one. */
-	void InitContext(SDL_Window* Window);
+	/** Creates the context and everything that needs one. */
+	void InitContext();
+	/** A viewport's window is going away. */
+	void OnWindowClosing(SDL_Window* Window);
 	/** Makes the back buffer fit the viewports. */
 	void UpdateDeviceFromViewports();
 	void SetRasterizerStateInternal(const FRasterizerStateInitializerRHI& State);

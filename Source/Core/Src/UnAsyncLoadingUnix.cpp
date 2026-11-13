@@ -77,15 +77,21 @@ FAsyncIOHandle FAsyncIOSystemUnix::PlatformCreateHandle( const TCHAR* Filename )
 	// Convert to an absolute path in order to be able to handle current working directory changing on us.
 	FFileManagerUnix* FileManager = (FFileManagerUnix*)GFileManager;
 
+	// (file names come with either kind of separator)
+	const FString FullPath = FFileManagerUnix::ConvertToUnixPath(*appConvertRelativePathToFull( Filename ));
+
 	// first look in the User Directory (look in FFileManagerUnix.cpp)
-	FString AbsPath = FileManager->ConvertAbsolutePathToUserPath(*appConvertRelativePathToFull( Filename ));
+	FString AbsPath = FileManager->ConvertAbsolutePathToUserPath(*FullPath);
 	Handle = open(TCHAR_TO_UTF8(*AbsPath), O_RDONLY);
 
 	// if that failed, then look in install dir
 	if (Handle == -1)
 	{
-		FString AbsPath = appConvertRelativePathToFull( Filename );
-		Handle = open(TCHAR_TO_UTF8(*AbsPath), O_RDONLY);
+		Handle = open(TCHAR_TO_UTF8(*FullPath), O_RDONLY);
+	}
+	if (Handle == -1)
+	{
+		debugf(NAME_Warning, TEXT("Async loading cannot open '%s' (%s)"), Filename, *FullPath);
 	}
 
 	FileHandle.Handle = (void *) ((PTRINT) Handle);
