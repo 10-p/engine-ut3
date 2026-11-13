@@ -6,8 +6,6 @@ This code taken with minimal modifications from PCCompat2007.6.29.4.
 #include "WinDrv.h"
 
 #include <windows.h>
-// PCCOMPAT CHANGE - ADD INCLUDE
-#include <atlbase.h>
 
 #include "powrprof.h"
 #include "HardwareID.h"
@@ -432,7 +430,7 @@ notamd:
 		}
     }
     Ident.cBuf[12] = 0;
-    _tcscpy_s(v_name, CA2W(Ident.cBuf));
+    _tcscpy_s(v_name, ANSI_TO_TCHAR(Ident.cBuf));
 	if(!_tcscmp(v_name,L"GenuineIntel"))
 		bAmd = false;
 	else if(!_tcscmp(v_name,L"AuthenticAMD"))
@@ -457,7 +455,7 @@ notamd:
         model = ((dwStandard >> 4) & 0xF) | (((dwStandard >> 16) & 0xF)<<4);  // retrieve model
         stepping = (dwStandard) & 0xF;    // retrieve stepping
         Ident.cBuf[12] = 0;
-        _tcscpy_s(v_name, CA2W(Ident.cBuf));
+        _tcscpy_s(v_name, ANSI_TO_TCHAR(Ident.cBuf));
 		SetAMD(AmdModel);
 	}
 	else
@@ -472,7 +470,7 @@ notamd:
         }
         stepping = (dwStandard) & 0xF;    // retrieve stepping
         Ident.cBuf[12] = 0;
-        _tcscpy_s(v_name, CA2W(Ident.cBuf));
+        _tcscpy_s(v_name, ANSI_TO_TCHAR(Ident.cBuf));
 	
         map_mname(v_name);
 	}
@@ -760,6 +758,14 @@ void HardwareID::PowerState()
 }
 
 void HardwareID::cpuid32(CPUID_ARGS* p) {
+#if __clang__
+	int Regs[4];
+	__cpuidex(Regs, p->eax, p->ecx);
+	p->eax = Regs[0];
+	p->ebx = Regs[1];
+	p->ecx = Regs[2];
+	p->edx = Regs[3];
+#else
 	__asm {
 		mov	edi, p
 		mov eax, [edi].eax
@@ -770,6 +776,7 @@ void HardwareID::cpuid32(CPUID_ARGS* p) {
 		mov [edi].ecx, ecx
 		mov [edi].edx, edx
 	}
+#endif
 }
 
 // Assumptions prior to calling:

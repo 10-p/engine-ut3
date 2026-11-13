@@ -83,6 +83,8 @@ class TOctree
 {
 public:
 
+	class TConstIterator;
+
 	/** A node in the octree. */
 	class FNode
 	{

@@ -6,6 +6,8 @@
 #ifndef _INC_UNNOVODEXSUPPORT
 #define _INC_UNNOVODEXSUPPORT
 
+#if WITH_NOVODEX
+
 #undef check
 
 #define NOMINMAX
@@ -352,6 +354,8 @@ UBOOL ClothLineCheck(
 UBOOL ClothPointCheck(FCheckResult &Result, USkeletalMeshComponent* SkelComp, const FVector& Location, const FVector& Extent);
 
 DWORD FindNovodexSceneStat(NxScene* NovodexScene, const TCHAR* StatNxName, UBOOL bMaxValue);
+
+#endif // WITH_NOVODEX
 
 #endif
 

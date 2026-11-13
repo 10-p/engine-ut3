@@ -10,6 +10,7 @@ Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
 #include <algorithm>
 #include <functional>
 
+#if UT3_WITH_NVDXT
 // include nvDXT stuff
 #pragma pack (push,8)
 #include "../../../External/nvDXT/Inc/dxtlib.h"
@@ -66,6 +67,14 @@ static FLOAT TimeTextureCompression()
 
 	return (FLOAT)((EndTime-StartTime) * 1000.0);
 }
+
+#else
+// Without the nvDXT library there is no timing test: the caller treats -1 as "not measured".
+static FLOAT TimeTextureCompression()
+{
+	return -1.f;
+}
+#endif
 
 /**
  * Measures the performance of the CPU using an empirical measurement

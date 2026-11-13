@@ -1,0 +1,36 @@
+ut3_package(UTGame PCH Inc/UTGame.h
+  SOURCES
+    Src/AUTBot.cpp
+    Src/DemoGame.cpp
+    Src/UTCustomChar.cpp
+    Src/UTFlock.cpp
+    Src/UTGame.cpp
+    Src/UTGib.cpp
+    Src/UTHellBender.cpp
+    Src/UTHoverBoard.cpp
+    Src/UTLeaderboardWriteBase.cpp
+    Src/UTLeviathan.cpp
+    Src/UTNecrisRaptor.cpp
+    Src/UTNet.cpp
+    Src/UTNightShade.cpp
+    Src/UTOnslaught.cpp
+    Src/UTPathing.cpp
+    Src/UTPawn.cpp
+    Src/UTPlayerController.cpp
+    Src/UTScorpion.cpp
+    Src/UTSkelControls.cpp
+    Src/UTSPMA.cpp
+    Src/UTTurret.cpp
+    Src/UTUI_Base.cpp
+    Src/UTUI_BaseWidgets.cpp
+    Src/UTUI_DataStores.cpp
+    Src/UTUI_FrontEnd.cpp
+    Src/UTUI_Hud.cpp
+    Src/UTUI_SinglePlayer.cpp
+    Src/UTUI_VehicleHuds.cpp
+    Src/UTVehicle.cpp
+    Src/UTWalker.cpp
+    Src/UTWeapon.cpp
+    Src/UUTAnimNodes.cpp
+  DEPENDS Engine GameFramework IpDrv
+)

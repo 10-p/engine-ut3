@@ -4,7 +4,7 @@
 #include "EnginePrivate.h"
 #include "UnConsoleTools.h"
 
-#if _WINDOWS
+#if _WINDOWS && UT3_WITH_D3D9
 #include <d3dx9.h>
 #endif
 
@@ -18,7 +18,7 @@
  */
 static DWORD TranslateCompilerFlag(ECompilerFlags CompilerFlag)
 {
-#if _WINDOWS
+#if _WINDOWS && UT3_WITH_D3D9
 	//@todo: Make this platform independent.
 	switch(CompilerFlag)
 	{

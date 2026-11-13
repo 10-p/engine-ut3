@@ -517,7 +517,7 @@ void FSkeletalMeshMerge::GenerateLODModel( INT LODIdx )
 				// remap the bone index used by this vertex to match the mergedbonemap 
 				for( INT Idx=0; Idx < MAX_INFLUENCES; Idx++ )
 				{
-					if( DestVert.InfluenceWeights > 0 )
+					if( DestVert.InfluenceWeights != NULL )
 					{
 						checkSlow(MergeSectionInfo.BoneMapToMergedBoneMap.IsValidIndex(DestVert.InfluenceBones[Idx]));
 						DestVert.InfluenceBones[Idx] = (BYTE)MergeSectionInfo.BoneMapToMergedBoneMap(DestVert.InfluenceBones[Idx]);

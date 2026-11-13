@@ -12,7 +12,7 @@
 /** Maximum light intensity stored in vertex/ texture lightmaps. */
 #define MAX_LIGHT_INTENSITY	16.f
 
-#if _MSC_VER && !CONSOLE
+#if _MSC_VER && !CONSOLE && UT3_WITH_NVDXT
 #pragma pack (push,8)
 #include "../../../nvDXT/Inc/dxtlib.h"
 #pragma pack (pop)
@@ -127,7 +127,7 @@ struct FLightMapCoefficients
  * An allocation of a region of light-map texture to a specific light-map.
  */
 
-#if _MSC_VER && !CONSOLE
+#if _MSC_VER && !CONSOLE && UT3_WITH_NVDXT
 struct FLightMapAllocation
 {
 	FLightMap2D* LightMap;
@@ -385,7 +385,7 @@ FLightMap2D* FLightMap2D::AllocateLightMap(UObject* LightMapOuter,FLightMapData2
 		return NULL;
 	}
 
-#if _MSC_VER && !CONSOLE
+#if _MSC_VER && !CONSOLE && UT3_WITH_NVDXT
 	FLightMapAllocation* Allocation = new(PendingLightMaps) FLightMapAllocation;
 	Allocation->Material = Material;
 	Allocation->Outer = LightMapOuter->GetOutermost();
@@ -490,13 +490,13 @@ FLightMap2D* FLightMap2D::AllocateLightMap(UObject* LightMapOuter,FLightMapData2
 #endif
 }
 
-#if _MSC_VER && !CONSOLE
+#if _MSC_VER && !CONSOLE && UT3_WITH_NVDXT
 IMPLEMENT_COMPARE_POINTER(FLightMapAllocation,UnLightMap,{ return Max(B->SizeX,B->SizeY) - Max(A->SizeX,A->SizeY); });
 #endif
 
 void FLightMap2D::FinishEncoding()
 {
-#if _MSC_VER && !CONSOLE
+#if _MSC_VER && !CONSOLE && UT3_WITH_NVDXT
 	GWarn->BeginSlowTask(TEXT("Encoding light-maps"),FALSE);
 
 	UINT PackedLightAndShadowMapTextureSize = GWorld->GetWorldInfo()->PackedLightAndShadowMapTextureSize;

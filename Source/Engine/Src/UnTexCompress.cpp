@@ -5,7 +5,7 @@
 
 #include "EnginePrivate.h"
 
-#if _MSC_VER && !CONSOLE
+#if _MSC_VER && !CONSOLE && UT3_WITH_NVDXT
 #pragma pack (push,8)
 #include "../../../nvDXT/Inc/dxtlib.h"
 #pragma pack (pop)
@@ -22,7 +22,7 @@
 -----------------------------------------------------------------------------*/
 
 // Callbacks required by nvDXT library.
-#if _MSC_VER && !CONSOLE
+#if _MSC_VER && !CONSOLE && UT3_WITH_NVDXT
 
 NV_ERROR_CODE CompressionCallback(const void *Data, size_t NumBytes, const MIPMapData * MipMapData, void * UserData )
 {
@@ -398,7 +398,7 @@ static void GenerateMips2D(UTexture2D* Texture)
 
 void UTexture2D::Compress()
 {
-#if _MSC_VER && !CONSOLE
+#if _MSC_VER && !CONSOLE && UT3_WITH_NVDXT
 	Super::Compress();
 
 	switch( Format )

@@ -443,7 +443,7 @@ void FOcclusionQueryBatcher::Flush()
 FOcclusionQueryRHIParamRef FOcclusionQueryBatcher::BatchPrimitive(const FBoxSphereBounds& Bounds)
 {
 	// Check if the current batch is full.
-	if(!IsValidRef(CurrentBatchOcclusionQuery) || NumBatchedPrimitives >= MaxBatchedPrimitives)
+	if(!IsValidRef(FOcclusionQueryRHIRef(CurrentBatchOcclusionQuery)) || NumBatchedPrimitives >= MaxBatchedPrimitives)
 	{
 		check(OcclusionQueryPool);
 		INT Index = BatchOcclusionQueries.AddItem( OcclusionQueryPool->AllocateQuery() );
