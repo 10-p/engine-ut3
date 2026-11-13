@@ -28,7 +28,8 @@ class UALAudioDevice;
 #if __WIN32__
 #define AL_DLL TEXT("OpenAL32.dll")
 #else
-#define AL_DLL TEXT("libopenal.so")
+// the name the library is installed under (libopenal.so alone comes with the development package)
+#define AL_DLL TEXT("libopenal.so.1")
 #endif
 
 extern FLOAT GALGlobalVolumeMultiplier;

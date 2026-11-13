@@ -284,6 +284,29 @@ group), which Epic's handler read as "the user insists" and aborted from whateve
 within five seconds is now the same request. And `-USERDIR=` with the `Published` mapping existed in the Windows
 file manager only.
 
+## Drivers on Linux (plan step 7, begun)
+
+**Audio.** `ALAudio` starts on OpenAL Soft (`libopenal.so.1`, loaded at run time as on Windows) with its EFX
+effects; a bot match runs with the device active on OpenAL Soft's null backend. The configured device name
+("Generic Software") is the Windows library's: when a library does not know it, the default device is opened.
+What comes out of the speakers has not been compared with Windows yet.
+
+**What the cached shaders are made of.** `tools/dev/sm3census.py` walks the Direct3D 9 bytecode of every shader
+in a cache. Retail's 27,892 (1,108 vertex, 26,784 pixel) are all shader model 3.0 and use a small part of it:
+
+| | Vertex shaders | Pixel shaders |
+|---|---|---|
+| Opcodes | 21: `mad mul dp3 mov add dp4 exp rcp nrm rsq max slt lrp frc mova sge log sincos min`, `dcl`, `def` | 34: those arithmetic ones plus `pow dp2add cmp abs dsx dsy`, `texld` (also projected), `texldl`, `texkill`, `rep`/`endrep` with integer constants (38 shaders), `ifc`/`else`/`endif` (39 shaders) |
+| Longest | 203 instructions | 332 instructions |
+| Constants | float registers up to c250; indexed by `a0` in 633 shaders (skinning) | float registers up to c43; no bool constants |
+| Inputs | POSITION, NORMAL, TANGENT, BINORMAL, BLENDWEIGHT, BLENDINDICES, COLOR0-1, TEXCOORD0-7 | TEXCOORD0-7, COLOR0-1; `vFace` in 825 shaders; no `vPos` |
+| Outputs | POSITION, TEXCOORD0-7, COLOR0-1, many written through partial masks | one colour target; depth in 124 shaders |
+| Samplers | none | s0 to s15, 2D and cube only |
+| Not used at all | `loop`, `call`, `label`, predicates, `texldd`, `texldb`, volume textures, multiple render targets | |
+
+The local shader cache the Windows reference wrote for the mods (1,547 shaders) stays inside the same set. A
+translator from this bytecode to GLSL has that much to cover, and no more.
+
 ## Findings carried over from the analysis (see `../../../docs/decision-report.md`)
 
 - The UT3 branch encodes bytecode sizes in one byte where this tree uses two (`VariableSizeType`, `Core/Inc/UnStack.h`).

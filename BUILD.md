@@ -89,7 +89,8 @@ gives the run a screen. The game ends cleanly on the time limit's signal.
   `../bin/wine-client.sh <tree> <seconds> <out-dir> <exe> [args]`, which uses a private X server whose screen is a
   file (`../bin/xvfb-up.sh`) and saves a screenshot every few seconds.
 - Audio: without OpenAL32.dll beside the exe (wine has none) the OpenAL device fails to start and the null audio
-  device takes over; `-nullaudio` selects it outright, `-nosound` runs with no audio device at all.
+  device takes over; `-nullaudio` selects it outright, `-nosound` runs with no audio device at all. On Linux the
+  device is OpenAL Soft; runs under `../bin/capped` get its null backend unless `ALSOFT_DRIVERS` is set.
 - Every run goes through `../bin/capped <memory> <seconds> -- ...`.
 - `../bin/strays.sh` lists game, wine and X server processes left behind (`-k` stops them): check before a batch
   of tests and after an interrupted one.
@@ -147,6 +148,7 @@ AB_EXEC=pin.txt tools/dev/ab-frames.sh 5 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -
 | `tools/dev/map-census.sh <tree> [seconds] [pattern]` | starts a bot match on every map of a retail-mode tree (null renderer; a Linux tree runs natively) and tabulates start, errors and warnings |
 | `tools/dev/script-vm-diff.sh [tree]` | runs the test commandlets of retail's `UnrealScriptTest.u` under retail's exe and ours and compares what they print |
 | `tools/dev/mod-install.sh <tree> <folder>` | links a mod from `../ut3-mods` into the tree's user folder (`<tree>/User`); run the game with `-USERDIR=..\User` |
+| `tools/dev/sm3census.py <cache.upk>...` | census of the Direct3D 9 bytecode in shader caches: opcodes, registers, semantics, samplers, modifiers (what a translator to GLSL must cover) |
 | `tools/dev/shadercache.py` | reads a shader cache package: shader types, saved source CRCs, and each shader class's parameter bindings named through the bytecode's constant table |
 | `tools/dev/ucode.py`, `tools/dev/layout-diff.py` | bytecode and property layout of script packages, and their comparison with retail's |
 | `tools/dev/upk.py` | package summary, name, import and export tables |

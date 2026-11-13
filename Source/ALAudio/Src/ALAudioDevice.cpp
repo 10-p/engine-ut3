@@ -203,6 +203,11 @@ UBOOL UALAudioDevice::Init( void )
 
 	// Open device
 	HardwareDevice = alcOpenDevice( ( DeviceName.Len() > 0 ) ? TCHAR_TO_ANSI( *DeviceName ) : NULL );
+	if( !HardwareDevice && DeviceName.Len() > 0 )
+	{
+		// The configured name ("Generic Software") is one of the Windows OpenAL library; another library has its own.
+		HardwareDevice = alcOpenDevice( NULL );
+	}
 	if( !HardwareDevice )
 	{
 		debugf( NAME_Init, TEXT( "ALAudio: no OpenAL devices found." ) );
