@@ -2,7 +2,7 @@
 
 | Item | Where it bites | Plan |
 |---|---|---|
-| Front end past the first screen | both exes stop at the CD key prompt on a fresh profile; menus, character customization, the campaign flow and the HUD have not been walked or compared | enter the key by hand once (or find where retail stores it), then script the walk |
+| Front end beyond the walked paths | walked on both exes and matching: first screens, main menu, Instant Action into a match with HUD and scoreboard, Campaign to the first mission briefing. Not walked: settings pages, character customization, multiplayer and community pages, a campaign mission played through. Known differences: the offline notice wording and the missing login screen (the local subsystem always has a local player), game mode order in the list (Greed and Betrayal come after Duel), the message box sits 4 pixels lower | walk more pages with `tools/dev/ui-walk.sh` as they matter |
 | Shader compiling needs D3DX | mod materials compile only in the Direct3D build (`d3dx9_35.dll`); the null-driver build, Linux and the web have no HLSL compiler yet | plan steps 5.1 and 7 (load-time recook, vkd3d-shader candidate) |
 | A/B views | still, paused views of two maps and the front end's first screen; no moving scene with a fixed time step, no vehicles, no terrain or SpeedTree map | add views as renderer work touches them |
 | Warning counts against retail per map | the census runs on the null renderer, which retail's exe does not have; only spot runs were compared | a rendered retail census on the real GPU if a map misbehaves |
@@ -22,7 +22,7 @@
 | Why Epic's exe gives `UTUIDataStore_Content` the default header on a full build | this tree's source would inherit `UIPrivate` from the Engine parent compiled in the same run; the compiler now ignores a parent in another package, which reproduces Epic's headers | understood only by its effect |
 | `UTEditor` not built | `UTEditorEngine::PostScriptCompile` writes the ini entries for a mod author's mutators and weapons after `make`; the package's other classes need UnrealEd | split the package when mod authoring matters |
 | SpeedTree | no SDK in any drop | compiled out until the alternative after step 8 |
-| FaceFX | source for 1.61 (2007) and 1.74 (2011); retail uses 1.71 | step 5 |
-| Bink | engine glue only in the 2013 tree | step 5, Windows reference only |
+| FaceFX | decision: use the 1.74 source of the 2011 drop (portable C++, reads older data) when faces matter, on every platform; until then compiled out, so faces do not animate in cinematics and taunts. Retail uses 1.71 | after the renderer port |
+| Bink movies | decision: no Bink in this port. The codec is binary-only and has no web build; the 2013 glue would serve the Windows reference alone. Movies (start-up, loading screens, campaign cinematics) are skipped by the fallback player until they are transcoded to an open codec in the cook step and played by a small decoder of our own | with the web work (plan: after step 8); check first that a campaign mission does not wait for a movie that never plays |
 | Debug channel constants | `DebugServerDefs.h` values are ours, so Epic's Unreal Console tool will not connect | low priority |
 | Game splash, icons | the launcher's resources (`.rc`, icons) are not built into the exe | cosmetic |
