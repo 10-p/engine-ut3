@@ -358,6 +358,14 @@ void FFileManagerWindows::Init(UBOOL Startup)
 		bIsRunningInstalled = FALSE;
 	}
 
+	// -USERDIR=<folder> runs installed with that folder as the user's (where mods, inis and saves go) instead of
+	// My Documents\My Games\<game>; a relative folder is relative to Binaries.
+	FString UserDirOverride;
+	if( Parse(appCmdLine(),TEXT("USERDIR="),UserDirOverride) && UserDirOverride.Len() )
+	{
+		bIsRunningInstalled = TRUE;
+	}
+
 	if (bIsRunningInstalled)
 	{
 		debugf( TEXT( " ... running in INSTALLED mode" ) );
@@ -406,6 +414,14 @@ void FFileManagerWindows::Init(UBOOL Startup)
 							+ TEXT(" Demo")
 #endif
 							+ TEXT("\\");
+		if( UserDirOverride.Len() )
+		{
+			WindowsUserDir = ConvertToAbsolutePath(*UserDirOverride);
+			if( WindowsUserDir.Right(1) != TEXT("\\") )
+			{
+				WindowsUserDir += TEXT("\\");
+			}
+		}
 
 		// find out our executable path
 		WindowsRootDir = appBaseDir();

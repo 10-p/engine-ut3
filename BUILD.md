@@ -86,6 +86,8 @@ picks the lowest under wine's software renderer), and compares the last frames (
 status 1 above 0.1% of pixels). Graphics work is checked at bucket 1 and bucket 5. A pinned view comes from an exec
 file with a `BugItGo x y z pitch yaw roll` line, run as a spectator on a map without bots.
 
+- Test switches (`-ini:`), the position commands (`TELEPORT`, `WHEREAMI`) and how to run with and without bots:
+  `docs/CHEAT-COMMANDS.md`.
 - Retail's exe runs `-nohomedir`, so its inis and logs stay in its tree.
 - With 4x multisampling retail's exe draws black under wine's software GL; bucket 5 is compared with
   `MaxMultisamples=1` until a run on a real GPU.

@@ -7,7 +7,7 @@ mods loading as they are.
 The repository holds source only. The game's content, Epic's source drops and the toolchain live beside it in the
 work folder (`../ut3-assets`, `../ut3-mods`, `../epic-sources`, `../toolchains`).
 
-- `BUILD.md`: how to build and run.
+- `BUILD.md`: how to build and run. `docs/CHEAT-COMMANDS.md`: test switches and position commands.
 - `docs/SOURCE-LAYOUT.md`: what was imported from Epic's drop and what was added.
 - `docs/porting/PLAN.md`: the plan (steps 4 to 8). `docs/porting/LOG.md`: what each step found.
   `docs/porting/BLOCKERS.md`: what is open.

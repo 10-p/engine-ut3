@@ -3959,6 +3959,56 @@ void appDeleteOldLogs()
 /**
 * Main initialization function for app
 */
+/**
+ * Applies every -ini:<File>:[<Section>]:<Key>=<Value> switch of the command line to the config cache, before any
+ * class reads its config. <File> is Engine (or System), Game (or User), Input, UI, Editor or Compat for the main
+ * inis, anything else names <Game><File>.ini in the game's Config folder (Weapon: UTWeapon.ini). The value is set
+ * like any other and is saved with the ini. A value with spaces needs the whole switch in double quotes.
+ */
+static void appApplyIniOverrides()
+{
+	const TCHAR* Stream = appCmdLine();
+	FString Token;
+	while( ParseToken( Stream, Token, FALSE ) )
+	{
+		if( appStrnicmp( *Token, TEXT("-ini:"), 5 ) != 0 )
+		{
+			continue;
+		}
+		// -ini:<File>:[<Section>]:<Key>=<Value>
+		const FString Spec = Token.Mid(5);
+		const INT Open = Spec.InStr(TEXT(":["));
+		const INT Close = Open != INDEX_NONE ? Spec.InStr(TEXT("]:")) : INDEX_NONE;
+		const FString KeyValue = Close != INDEX_NONE ? Spec.Mid(Close + 2) : FString();
+		const INT Equals = KeyValue.InStr(TEXT("="));
+		if( Open <= 0 || Close <= Open + 2 || Equals <= 0 )
+		{
+			warnf( NAME_Warning, TEXT("Ini override ignored (expected -ini:<File>:[<Section>]:<Key>=<Value>): %s"), *Token );
+			continue;
+		}
+		const FString File = Spec.Left(Open);
+		const FString Section = Spec.Mid(Open + 2, Close - Open - 2);
+		const FString Key = KeyValue.Left(Equals);
+		const FString Value = KeyValue.Mid(Equals + 1);
+
+		FString Filename;
+		if( File == TEXT("Engine") || File == TEXT("System") )	{ Filename = GEngineIni; }
+		else if( File == TEXT("Game") || File == TEXT("User") )	{ Filename = GGameIni; }
+		else if( File == TEXT("Input") )						{ Filename = GInputIni; }
+		else if( File == TEXT("UI") )							{ Filename = GUIIni; }
+#if !CONSOLE
+		else if( File == TEXT("Editor") )						{ Filename = GEditorIni; }
+#if _WINDOWS
+		else if( File == TEXT("Compat") )						{ Filename = GCompatIni; }
+#endif
+#endif
+		else													{ Filename = FString::Printf( TEXT("%s%s%s.ini"), *appGameConfigDir(), GGameName, *File ); }
+
+		GConfig->SetString( *Section, *Key, *Value, *Filename );
+		debugf( NAME_Init, TEXT("Ini override: [%s] %s=%s (%s)"), *Section, *Key, *Value, *Filename );
+	}
+}
+
 void appInit( const TCHAR* InCmdLine, FOutputDevice* InLog, FOutputDeviceConsole* InLogConsole, FOutputDeviceError* InError, FFeedbackContext* InWarn, FFileManager* InFileManager, FCallbackEventObserver* InCallbackEventDevice, FCallbackQueryDevice* InCallbackQueryDevice, FConfigCache*(*ConfigFactory)() )
 {
 	GCallbackEvent = InCallbackEventDevice;
@@ -4177,6 +4227,8 @@ void appInit( const TCHAR* InCmdLine, FOutputDevice* InLog, FOutputDeviceConsole
 		appCheckIniForOutdatedness( GInputIni, GDefaultInputIni, YesNoToAll );
 		appCheckIniForOutdatedness( GUIIni, GDefaultUIIni, YesNoToAll );
 	}
+
+	appApplyIniOverrides();
 
 	// okie so after the above has run we now have the REQUIRED set of engine .inis  (all of the other .inis)
 	// that are gotten from .uc files' config() are not requires and are dynamically loaded when the .u files are loaded

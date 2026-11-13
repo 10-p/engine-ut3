@@ -2416,6 +2416,13 @@ FSceneView* ULocalPlayer::CalcSceneView( FSceneViewFamily* ViewFamily, FVector& 
 
 UBOOL ULocalPlayer::Exec(const TCHAR* Cmd,FOutputDevice& Ar)
 {
+	// TELEPORT <x> <y> <z> / WHEREAMI (UT3Cheats.cpp)
+	extern UBOOL UT3CheatExec( APlayerController* PC, const TCHAR* Cmd, FOutputDevice& Ar );
+	if( UT3CheatExec( Actor, Cmd, Ar ) )
+	{
+		return TRUE;
+	}
+
 	// Create a pending Note actor (only in PIE)
 	if( ParseCommand(&Cmd,TEXT("DN")) )
 	{
