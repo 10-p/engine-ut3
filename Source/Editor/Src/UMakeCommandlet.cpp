@@ -177,6 +177,12 @@ UBOOL FNativeClassHeaderGenerator::HasParentClassChanged()
  *
  * @return	TRUE if the property block for the current class doesn't match the disk-version of the class declaration
  */
+/** The headers are kept with LF line ends; the generator writes CR LF and copies cpptext as the script has it. */
+static FString WithLFLineEnds( const FString& Text )
+{
+	return Text.Replace( TEXT("\r\n"), TEXT("\n") );
+}
+
 UBOOL FNativeClassHeaderGenerator::HavePropertiesChanged()
 {
 	// if this is the first time we're generating the header, no need to do anything
@@ -211,7 +217,7 @@ UBOOL FNativeClassHeaderGenerator::HavePropertiesChanged()
 	FString OriginalPropertyLayout = OriginalHeader.Mid(OriginalStart, OriginalEnd - OriginalStart);
 	FString CurrentPropertyLayout = HeaderText.Mid(CurrentStart, CurrentEnd - CurrentStart);
 
-	return OriginalPropertyLayout != CurrentPropertyLayout;
+	return WithLFLineEnds(OriginalPropertyLayout) != WithLFLineEnds(CurrentPropertyLayout);
 }
 
 /**
@@ -2021,6 +2027,7 @@ FNativeClassHeaderGenerator::FNativeClassHeaderGenerator(const TCHAR* InClassHea
 	FString HeaderFileLocation = GEditor->EditPackagesInPath * Package->GetName() * TEXT("Inc");
 	FString	HeaderPath = HeaderFileLocation * Package->GetName() + ClassHeaderFilename + TEXT("Classes.h");;
 	appLoadFileToString(OriginalHeader,*HeaderPath);
+	OriginalHeader = WithLFLineEnds(OriginalHeader);
 
 	// Iterate over all classes and sort them by name.
 	Sort<USE_COMPARE_POINTER(UClass,UMakeCommandlet)>( &Classes(0), Classes.Num() );
@@ -2294,6 +2301,7 @@ FNativeClassHeaderGenerator::FNativeClassHeaderGenerator(const TCHAR* InClassHea
 		*EnumHeaderText, 
 		*HeaderAPI,
 		*HeaderText);
+	FullHeader = WithLFLineEnds(FullHeader);
 
 	if(OriginalHeader.Len() == 0 || appStrcmp(*OriginalHeader, *FullHeader))
 	{
@@ -2470,6 +2478,7 @@ UBOOL AreScriptPackagesOutOfDate()
 		TArray<FString> ShippingScriptPackageNames;
 		TMultiMap<FString,FString>* Sec = GConfig->GetSectionPrivate( TEXT("Editor.EditorEngine"), 0, 1, GEngineIni );
 		Sec->MultiFind( FString(TEXT("EditPackages")), ShippingScriptPackageNames );
+		RemoveUnavailableEditPackages( ShippingScriptPackageNames );
 
 		// Don't need to check SeekFreePCPaths here because this code won't be run in user-mode.
 		const FString ScriptPackagePath = appScriptOutputDir();
@@ -2507,7 +2516,7 @@ UBOOL AreScriptPackagesOutOfDate()
  */
 void UMakeCommandlet::CreateCustomEngine()
 {
-	UClass* EditorEngineClass	= UObject::StaticLoadClass( UEditorEngine::StaticClass(), NULL, TEXT("engine-ini:Engine.Engine.EditorEngine"), NULL, LOAD_DisallowFiles, NULL );
+	UClass* EditorEngineClass	= LoadEditorEngineClass( LOAD_DisallowFiles );
 
 	// must do this here so that the engine object that we create on the next line receives the correct property values
 	UObject* DefaultEngine = EditorEngineClass->GetDefaultObject(TRUE);
@@ -2553,6 +2562,7 @@ INT UMakeCommandlet::Main( const FString& Params )
 	verify(GConfig->GetString( TEXT("Editor.EditorEngine"), TEXT("EditPackagesOutPath"), GEditor->EditPackagesOutPath, GEngineIni ));
 	verify(GConfig->GetString( TEXT("Editor.EditorEngine"), TEXT("EditPackagesInPath"), GEditor->EditPackagesInPath, GEngineIni ));
 	verify(GConfig->GetArray( TEXT("Editor.EditorEngine"), TEXT("EditPackages"), GEditor->EditPackages, GEngineIni ));
+	RemoveUnavailableEditPackages( GEditor->EditPackages );
 
 	FString ShippingOutputDir;
 	if ( bIsRunningAsUser )

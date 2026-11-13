@@ -193,6 +193,7 @@ void UEditorEngine::Init()
 
 	// Load classes for editing.
 	BeginLoad();
+	RemoveUnavailableEditPackages( EditPackages );
 	for( INT i=0; i<EditPackages.Num(); i++ )
 	{
 		if( !LoadPackage( NULL, *EditPackages(i), LOAD_NoWarn ) )

@@ -78,7 +78,7 @@ INT UPerformAnOperationOnEveryPackage::Main(const FString& Params)
  */
 void UCutDownContentCommandlet::CreateCustomEngine()
 {
-	UClass* EditorEngineClass	= UObject::StaticLoadClass( UEditorEngine::StaticClass(), NULL, TEXT("engine-ini:Engine.Engine.EditorEngine"), NULL, LOAD_None | LOAD_DisallowFiles, NULL );
+	UClass* EditorEngineClass	= LoadEditorEngineClass( LOAD_None | LOAD_DisallowFiles );
 
 	// must do this here so that the engine object that we create on the next line receives the correct property values
 	UObject* DefaultEngine		= EditorEngineClass->GetDefaultObject(TRUE);

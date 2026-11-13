@@ -5,6 +5,40 @@
 
 #include "EditorPrivate.h"
 
+void RemoveUnavailableEditPackages( TArray<FString>& EditPackages )
+{
+#if !UT3_WITH_UNREALED
+	static const TCHAR* UnrealEdPackages[] = { TEXT("UnrealEd"), TEXT("UTEditor"), TEXT("ExampleEditor"), TEXT("GearEditor"), TEXT("WarfareEditor") };
+	for( INT PackageIndex=EditPackages.Num()-1; PackageIndex>=0; PackageIndex-- )
+	{
+		for( INT NameIndex=0; NameIndex<ARRAY_COUNT(UnrealEdPackages); NameIndex++ )
+		{
+			if( EditPackages(PackageIndex) == UnrealEdPackages[NameIndex] )
+			{
+				debugf( NAME_Init, TEXT("Script package %s needs UnrealEd, which this build does not have; skipping it."), UnrealEdPackages[NameIndex] );
+				EditPackages.Remove( PackageIndex );
+				break;
+			}
+		}
+	}
+#endif
+}
+
+UClass* LoadEditorEngineClass( DWORD LoadFlags )
+{
+#if UT3_WITH_UNREALED
+	return UObject::StaticLoadClass( UEditorEngine::StaticClass(), NULL, TEXT("engine-ini:Engine.Engine.EditorEngine"), NULL, LoadFlags, NULL );
+#else
+	UClass* EditorEngineClass = UObject::StaticLoadClass( UEditorEngine::StaticClass(), NULL, TEXT("engine-ini:Engine.Engine.EditorEngine"), NULL, LoadFlags|LOAD_NoWarn|LOAD_Quiet, NULL );
+	if( EditorEngineClass == NULL )
+	{
+		debugf( NAME_Init, TEXT("The configured editor engine class is not in this build; using Editor.EditorEngine.") );
+		EditorEngineClass = UEditorEngine::StaticClass();
+	}
+	return EditorEngineClass;
+#endif
+}
+
 #if !UT3_WITH_UNREALED
 
 #include "BusyCursor.h"

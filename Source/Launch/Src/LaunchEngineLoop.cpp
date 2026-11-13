@@ -1915,7 +1915,7 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 #else
 				if ( GIsEditor )
 				{
-					UClass* EditorEngineClass	= UObject::StaticLoadClass( UEditorEngine::StaticClass(), NULL, TEXT("engine-ini:Engine.Engine.EditorEngine"), NULL, LOAD_None, NULL );
+					UClass* EditorEngineClass	= LoadEditorEngineClass( LOAD_None );
 
 					// must do this here so that the engine object that we create on the next line receives the correct property values
 					EditorEngineClass->GetDefaultObject(TRUE);

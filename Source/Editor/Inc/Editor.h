@@ -19,6 +19,15 @@
 #endif
 #include "Engine.h"
 
+/** Takes out of a list of script packages those whose native code this build does not carry (UnrealEd and the games' editor packages). */
+void RemoveUnavailableEditPackages( TArray<FString>& EditPackages );
+
+/**
+ * Loads the class named by [Engine.Engine] EditorEngine. The games name a class of their editor package there,
+ * which needs UnrealEd; a build without UnrealEd runs the commandlets on Editor.EditorEngine.
+ */
+class UClass* LoadEditorEngineClass( DWORD LoadFlags );
+
 struct FBuilderPoly
 {
 	TArray<INT> VertexIndices;
