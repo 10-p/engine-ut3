@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="Windows-1252"?>
+<VisualStudioPropertySheet
+	ProjectType="Visual C++"
+	Version="8.00"
+	Name="PropsForNoIncrementalLinking"
+	>
+	<Tool
+		Name="VCLinkerTool"
+		LinkIncremental="1"
+		OptimizeReferences="1"
+		EnableCOMDATFolding="1"
+	/>
+	<Tool
+		Name="VCX360LinkerTool"
+		LinkIncremental="1"
+		OptimizeReferences="1"
+		EnableCOMDATFolding="1"
+	/>
+</VisualStudioPropertySheet>

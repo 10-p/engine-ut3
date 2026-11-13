@@ -1,0 +1,21 @@
+# engine-ut3 holds the port's source only. Game content lives out of tree (../ut3-assets, ../ut3-mods) and is
+# never tracked.
+
+# CMake build trees, one per preset. Regenerable.
+/build/
+/build-*/
+
+*.o
+*.obj
+__pycache__/
+*.pyc
+
+# Game content must never enter this repo. These guard against an accidental in-tree drop.
+*.u
+*.upk
+*.ut3
+*.udk
+*.bik
+/UTGame/
+/ExampleGame/
+/Binaries/

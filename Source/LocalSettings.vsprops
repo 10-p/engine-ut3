@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="Windows-1252"?>
+<VisualStudioPropertySheet
+	ProjectType="Visual C++"
+	Version="8.00"
+	Name="Local Build Settings"
+	InheritedPropertySheets="PropsForNoIncrementalLinking.vsprops"
+	>
+	<Tool
+		Name="VCCLCompilerTool"
+		EnableIntrinsicFunctions="false"
+		EnableEnhancedInstructionSet="1"
+		DebugInformationFormat="3"
+	/>
+<Tool
+	Name="VCCLX360CompilerTool"
+	EnableIntrinsicFunctions="false"
+	DebugInformationFormat="3"
+/>
+</VisualStudioPropertySheet>

@@ -1,0 +1,39 @@
+/*=============================================================================
+	DepthOnlyVertexShader.hlsl: Depth-only vertex shader.
+	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+=============================================================================*/
+
+#include "Common.usf"
+#include "Material.usf"
+#include "VertexFactory.usf"
+
+void Main(
+	FVertexFactoryInput Input,
+#if !MATERIALBLENDING_SOLID
+	out FVertexFactoryInterpolants OutFactoryInterpolants,
+	out float3 CameraVector : TEXCOORD4,
+	out float4 PixelPosition : TEXCOORD5,
+#endif
+	out float4 OutPosition : POSITION
+	)
+{
+#if MATERIALBLENDING_SOLID
+	//opaque materials only need position
+	float4 WorldPos = VertexFactoryGetWorldPositionOnly(Input);
+#else 
+	//masked and transparent materials need texture coords to clip
+	float4 WorldPos = VertexFactoryGetWorldPosition(Input,OutFactoryInterpolants);
+#endif
+
+	OutPosition = MulMatrix(ViewProjectionMatrix,WorldPos);
+
+#if !MATERIALBLENDING_SOLID
+	#if WORLD_POS
+		PixelPosition = WorldPos;
+	#else
+		PixelPosition = OutPosition;
+	#endif
+	float3x3 TangentBasis = VertexFactoryGetTangentBasis(Input);
+	CameraVector = VertexFactoryWorldToTangentSpace(Input,TangentBasis,CameraPosition.xyz - WorldPos.xyz * CameraPosition.w);
+#endif
+}

@@ -1,0 +1,15 @@
+/**
+ * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ */
+class MaterialExpressionScalarParameter extends MaterialExpressionParameter
+	native(Material)
+	collapsecategories
+	hidecategories(Object);
+
+var() float	DefaultValue;
+
+cpptext
+{
+	virtual INT Compile(FMaterialCompiler* Compiler);
+	virtual FString GetCaption() const;
+}

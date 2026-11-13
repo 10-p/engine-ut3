@@ -1,0 +1,38 @@
+/**
+ * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ */
+
+class UTDmgType_NemesisBeam extends UTDamageType
+	abstract;
+
+/** SpawnHitEffect()
+ * Possibly spawn a custom hit effect
+ */
+static function SpawnHitEffect(Pawn P, float Damage, vector Momentum, name BoneName, vector HitLocation)
+{
+	local UTEmit_VehicleHit BF;
+
+	if ( Vehicle(P) != None )
+	{
+		BF = P.spawn(class'UTEmit_VehicleHit',P,, HitLocation, rotator(Momentum));
+		BF.AttachTo(P, BoneName);
+	}
+}
+
+defaultproperties
+{
+	KillStatsName=KILLS_NEMESISTURRET
+	DeathStatsName=DEATHS_NEMESISTURRET
+	SuicideStatsName=SUICIDES_NEMESISTURRET
+	DamageWeaponClass=class'UTVWeap_NemesisTurret'
+	DamageWeaponFireMode=0
+
+	DamageBodyMatColor=(R=40,G=20,B=0)
+	DamageOverlayTime=0.3
+	DeathOverlayTime=0.6
+	GibPerterbation=0.75
+	VehicleMomentumScaling=2.0
+	VehicleDamageScaling=1.0
+	KDamageImpulse=1500
+	bCausesBlood=false
+}
