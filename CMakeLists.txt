@@ -8,6 +8,7 @@ option(UT3_WITH_D3D9   "Direct3D 9 renderer (Windows only; needs d3dx9)" OFF)
 option(UT3_WITH_D3D10  "Direct3D 10 renderer (Windows only; needs d3dx10)" OFF)
 option(UT3_WITH_PHYSX2 "PhysX 2.7 physics (Windows only; binary SDK)" OFF)
 option(UT3_WITH_NVDXT  "nvDXT texture compression for light building and texture import (Windows only; binary library)" OFF)
+option(UT3_WITH_SDL2   "Window and input on SDL 2 (the client of the builds that are not Windows)" OFF)
 option(UT3_WITH_EDITOR_COMMANDLETS "Editor package without its UI: script compiler, cooker and the other commandlets" ON)
 option(UT3_USE_PCH "Precompiled headers" ON)
 
@@ -26,6 +27,7 @@ target_compile_definitions(ut3_settings INTERFACE
   UT3_WITH_D3D10=$<BOOL:${UT3_WITH_D3D10}>
   UT3_WITH_NVDXT=$<BOOL:${UT3_WITH_NVDXT}>
   UT3_WITH_EDITOR_COMMANDLETS=$<BOOL:${UT3_WITH_EDITOR_COMMANDLETS}>
+  UT3_WITH_SDL2=$<BOOL:${UT3_WITH_SDL2}>
   UT3_WITH_UNREALED=0)
 
 if(WIN32)
@@ -82,6 +84,9 @@ add_subdirectory(Source/NullAudio)
 add_subdirectory(Source/ALAudio)
 if(WIN32)
   add_subdirectory(Source/WinDrv)
+endif()
+if(UT3_WITH_SDL2)
+  add_subdirectory(Source/SDL2Drv)
 endif()
 if(WIN32 AND UT3_WITH_D3D9)
   add_subdirectory(Source/D3D9Drv)

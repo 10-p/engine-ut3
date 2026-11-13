@@ -634,7 +634,7 @@ extern DOUBLE GSecondsPerCycle;
 extern QWORD GNumTimingCodeCalls;
 
 // rdtsc is unreliable on modern machines...just pretend we have a counter
-//  that reliably increments 1000000 times a second and use the system clock...
+//  that reliably increments 1000000 times a second and use the system's monotonic clock...
 #define DEFINED_appCycles 1
 /**
  * Current high resolution cycle counter. Origin is arbitrary.
@@ -646,9 +646,9 @@ inline DWORD appCycles()
 #if !FINAL_RELEASE
 	GNumTimingCodeCalls++;
 #endif
-	struct timeval tv;
-	gettimeofday( &tv, NULL );
-	return (DWORD) ((((QWORD)tv.tv_sec) * 1000000ULL) + (((QWORD)tv.tv_usec)));
+	struct timespec ts;
+	clock_gettime( CLOCK_MONOTONIC, &ts );
+	return (DWORD) ((((QWORD)ts.tv_sec) * 1000000ULL) + (((QWORD)ts.tv_nsec) / 1000ULL));
 }
 
 
@@ -663,11 +663,55 @@ inline DOUBLE appSeconds()
 #if !FINAL_RELEASE
 	GNumTimingCodeCalls++;
 #endif
-	struct timeval tv;
-	gettimeofday( &tv, NULL );
-	return ((DOUBLE) tv.tv_sec) + (((DOUBLE) tv.tv_usec) / 1000000.0);
+	// The monotonic clock (the wall clock can be set back, and seconds since 1970 lose minutes in a FLOAT).
+	struct timespec ts;
+	clock_gettime( CLOCK_MONOTONIC, &ts );
+	// Add big number to make bugs apparent where return value is being passed to FLOAT
+	return ((DOUBLE) ts.tv_sec) + (((DOUBLE) ts.tv_nsec) / 1000000000.0) + 16777216.0;
 }
 
+
+/*----------------------------------------------------------------------------
+	App compatibility functions. These only apply to PC platforms.
+----------------------------------------------------------------------------*/
+
+/** 
+ * Holds info about compatibility levels.
+ * Each level ranges from 0..5, where 0 means unsupported.
+ */
+struct FCompatibilityLevelInfo
+{
+	FCompatibilityLevelInfo(UINT InCompositeLevel, UINT InCPULevel, UINT InGPULevel)
+		:CompositeLevel(InCompositeLevel)
+		,CPULevel(InCPULevel)
+		,GPULevel(InGPULevel)
+	{}
+
+	/** 
+	 * Clamps each level to a 1..5 range. 0 normally means unsupported, 
+	 * but gets clamped to 1 if the user chooses to continue anyway. 
+	 */
+	FCompatibilityLevelInfo ClampToValidRange() const;
+
+	UINT CompositeLevel;
+	UINT CPULevel;
+	UINT GPULevel;
+};
+
+/**
+ * Get a compatibility level for the app
+ */
+FCompatibilityLevelInfo appGetCompatibilityLevel();
+
+/**
+ * Set compatibility level for the app.
+ * 
+ * @param	Level		compatibility level to set
+ * @praram  bWriteToIni whether to write the new settings to the ini file
+ * 
+ * @return	UBOOL		TRUE if setting was successful
+*/
+UBOOL appSetCompatibilityLevel(FCompatibilityLevelInfo Level, UBOOL bWriteToIni);
 
 /**
  * Returns whether the line can be broken between these two characters

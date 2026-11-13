@@ -29,6 +29,10 @@
 #include "SDLDrv.h"
 #endif
 
+#if UT3_WITH_SDL2
+#include "SDL2Drv.h"
+#endif
+
 // Includes for CIS.
 #if CHECK_NATIVE_CLASS_SIZES
 #include "EngineMaterialClasses.h"

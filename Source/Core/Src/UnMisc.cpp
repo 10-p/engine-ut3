@@ -4064,7 +4064,7 @@ void appInit( const TCHAR* InCmdLine, FOutputDevice* InLog, FOutputDeviceConsole
 		}
 		appCreateIniNames( GEditorIni, GDefaultEditorIni, TEXT("DEFEDITORINI="), TEXT("EDITORINI="), TEXT("Editor.ini"), DEFAULT_INI_PREFIX, INI_PREFIX );
 		appCreateIniNames( GEditorUserSettingsIni, GDefaultEditorUserSettingsIni, TEXT("DEFEDITORUSERSETTINGSINI="), TEXT("EDITORUSERSETTINGSINI="), TEXT("EditorUserSettings.ini"), DEFAULT_INI_PREFIX, INI_PREFIX );
-#if _WINDOWS
+		// (every desktop system: the quality buckets the game's packages are cooked for live in this ini)
 		FString CompatIniSuffix;
 		if( DEMOVERSION || GIsCookingForDemo )
 		{
@@ -4075,7 +4075,6 @@ void appInit( const TCHAR* InCmdLine, FOutputDevice* InLog, FOutputDeviceConsole
 			CompatIniSuffix = TEXT("Compat.ini");
 		}
 		appCreateIniNames( GCompatIni, GDefaultCompatIni, TEXT("DEFCOMPATINI="), TEXT("COMPATINI="), *CompatIniSuffix, DEFAULT_INI_PREFIX, INI_PREFIX );
-#endif
 #endif
 		appCreateIniNames( GEngineIni, GDefaultEngineIni, TEXT("DEFENGINEINI="), TEXT("ENGINEINI="), TEXT("Engine.ini"), DEFAULT_INI_PREFIX, INI_PREFIX );
 		appCreateIniNames( GGameIni, GDefaultGameIni, TEXT("DEFGAMEINI="), TEXT("GAMEINI="), TEXT("Game.ini"), DEFAULT_INI_PREFIX, INI_PREFIX );
@@ -4218,9 +4217,7 @@ void appInit( const TCHAR* InCmdLine, FOutputDevice* InLog, FOutputDeviceConsole
 #if !CONSOLE
 		appCheckIniForOutdatedness( GEditorIni, GDefaultEditorIni, YesNoToAll );
 		appCheckIniForOutdatedness( GEditorUserSettingsIni, GDefaultEditorUserSettingsIni, YesNoToAll );
-#if _WINDOWS
 		appCheckIniForOutdatedness( GCompatIni, GDefaultCompatIni, YesNoToAll );
-#endif
 #endif
 		appCheckIniForOutdatedness( GEngineIni, GDefaultEngineIni, YesNoToAll );
 		appCheckIniForOutdatedness( GGameIni, GDefaultGameIni, YesNoToAll );

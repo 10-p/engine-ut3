@@ -1,0 +1,168 @@
+/*=============================================================================
+	SDL2Drv.h: Unreal viewport and platform driver on SDL 2 (window, keyboard, mouse).
+=============================================================================*/
+
+#ifndef _INC_SDL2DRV
+#define _INC_SDL2DRV
+
+// Unreal includes.
+#include "Engine.h"
+
+// the launcher has its own main()
+#define SDL_MAIN_HANDLED
+#include "SDL.h"
+
+class FSDL2Viewport;
+
+/** Extra SDL_WindowFlags for the windows viewports create; a renderer that needs its own kind of window sets them. */
+extern Uint32 GSDL2WindowFlags;
+
+//
+//	USDL2Client - SDL-specific client code.
+//
+class USDL2Client : public UClient
+{
+	DECLARE_CLASS(USDL2Client,UClient,CLASS_Transient|CLASS_Config,SDL2Drv)
+
+	// Static variables.
+	static TArray<FSDL2Viewport*>	Viewports;
+
+	/** TRUE when SDL runs on a video driver without a screen (the null renderer's company). */
+	static UBOOL					bNoDisplay;
+
+	// Variables.
+	UEngine*				Engine;
+
+	/** SDL key code to the engine's key name, and back. */
+	TMap<INT,FName>			KeyMapVirtualToName;
+	TMap<FName,INT>			KeyMapNameToVirtual;
+
+	/** Whether attached viewports process window events or not */
+	UBOOL					ProcessWindowsMessages;
+
+	// Audio device.
+	UClass*					AudioDeviceClass;
+	UAudioDevice*			AudioDevice;
+
+	// Constructors.
+	USDL2Client();
+	void StaticConstructor();
+
+	// UObject interface.
+	virtual void Serialize(FArchive& Ar);
+	virtual void FinishDestroy();
+	virtual void ShutdownAfterError();
+
+	// UClient interface.
+	virtual void Init(UEngine* InEngine);
+	virtual void Tick( FLOAT DeltaTime );
+	virtual void AllowMessageProcessing( UBOOL InValue ) { ProcessWindowsMessages = InValue; }
+
+	virtual FViewportFrame* CreateViewportFrame(FViewportClient* ViewportClient,const TCHAR* InName,UINT SizeX,UINT SizeY,UBOOL Fullscreen = 0);
+	virtual FViewport* CreateWindowChildViewport(FViewportClient* ViewportClient,void* ParentWindow,UINT SizeX=0,UINT SizeY=0,INT InPosX = -1, INT InPosY = -1);
+	virtual void CloseViewport(FViewport* Viewport);
+
+	virtual class UAudioDevice* GetAudioDevice() { return AudioDevice; }
+
+	/** Function to immediately stop any force feedback vibration that might be going on this frame. */
+	virtual void ForceClearForceFeedback() {}
+
+	/**
+	 * Retrieves the name of the key mapped to the specified character code.
+	 *
+	 * @param	KeyCode	the key code to get the name for; should be the key's ANSI value
+	 */
+	virtual FName GetVirtualKeyName( INT KeyCode ) const;
+
+	/** The viewport that owns an SDL window, or NULL. */
+	FSDL2Viewport* FindViewport( Uint32 WindowID ) const;
+};
+
+/**
+ * An SDL implementation of FViewport and FViewportFrame.
+ */
+class FSDL2Viewport : public FViewportFrame, public FViewport
+{
+public:
+
+	/**
+	 * Minimal initialization constructor.
+	 */
+	FSDL2Viewport(
+		USDL2Client* InClient,
+		FViewportClient* InViewportClient,
+		const TCHAR* InName,
+		UINT InSizeX,
+		UINT InSizeY,
+		UBOOL InFullscreen,
+		INT InPosX = -1,
+		INT InPosY = -1
+		);
+
+	// FViewport interface.
+	virtual void*	GetWindow() { return Window; }
+
+	virtual UBOOL	HasMouseCapture() const { return bCapturingMouseInput; }
+	virtual UBOOL	HasFocus() const;
+	virtual void	CaptureMouse( UBOOL bCapture );
+	virtual void	LockMouseToWindow( UBOOL bLock );
+	virtual void	ShowCursor( UBOOL bVisible );
+
+	virtual UBOOL	CaptureJoystickInput(UBOOL Capture);
+	virtual UBOOL	KeyState(FName Key) const;
+	virtual INT		GetMouseX();
+	virtual INT		GetMouseY();
+	virtual void	GetMousePos( FIntPoint& MousePosition );
+	virtual void	SetMouse(INT x, INT y);
+	virtual void	ProcessInput( FLOAT DeltaTime );
+	virtual void	InvalidateDisplay();
+
+	virtual FViewportFrame* GetViewportFrame() { return this; }
+
+	// FViewportFrame interface.
+	virtual FViewport* GetViewport() { return this; }
+	virtual void Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT InPosX = -1, INT InPosY = -1);
+
+	// FSDL2Viewport interface.
+	void Destroy();
+	void ShutdownAfterError();
+	void Tick( FLOAT DeltaTime );
+	void HandleEvent( const SDL_Event& Event );
+	Uint32 GetWindowID() const { return Window ? SDL_GetWindowID(Window) : 0; }
+	FViewportClient* GetClient() const { return ViewportClient; }
+
+private:
+
+	// Viewport state.
+	USDL2Client*			Client;
+	SDL_Window*				Window;
+	FString					Name;
+
+	UBOOL					bPerformingSize;	// TRUE when the game is resizing inside Resize()
+
+	/** SDL key codes and mouse buttons (as key names) that are down. */
+	TArray<INT>				KeysDown;
+	TArray<FName>			ButtonsDown;
+
+	UBOOL					bCapturingMouseInput;
+	UBOOL					bCapturingJoystickInput;
+	UBOOL					bMouseLockRequested;
+
+	/** What the system's cursor shows over the viewport; MC_None hides it. */
+	EMouseCursor			SystemMouseCursor;
+	SDL_Cursor*				Cursors[MC_Hand+1];
+
+	/** Where the mouse is in the window, and its movement since the last ProcessInput. */
+	INT						MouseX;
+	INT						MouseY;
+	INT						MouseDeltaX;
+	INT						MouseDeltaY;
+
+	void	UpdateMouseCursor();
+	void	UpdateMouseLock();
+	void	SetKeyDown( INT KeyCode, UBOOL bDown );
+	void	ButtonEvent( FName Key, UBOOL bDown );
+	void	ReleaseButtons();
+};
+
+#endif //_INC_SDL2DRV

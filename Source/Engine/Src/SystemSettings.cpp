@@ -1214,3 +1214,49 @@ void FSystemSettings::ApplyNewSettings( const FSystemSettingsData& NewSettings, 
 #endif
 	}
 }
+
+#if PLATFORM_UNIX
+/*-----------------------------------------------------------------------------
+	App compatibility levels where there is no hardware database to ask.
+-----------------------------------------------------------------------------*/
+
+/** 
+ * Clamps each level to a 1..5 range. 0 normally means unsupported, 
+ * but gets clamped to 1 if the user chooses to continue anyway. 
+ */
+FCompatibilityLevelInfo FCompatibilityLevelInfo::ClampToValidRange() const
+{
+	return FCompatibilityLevelInfo(
+		Clamp<UINT>(CompositeLevel, 1, 5),
+		Clamp<UINT>(CPULevel, 1, 5),
+		Clamp<UINT>(GPULevel, 1, 5));
+}
+
+/**
+ * Get a compatibility level for the app
+ */
+FCompatibilityLevelInfo appGetCompatibilityLevel()
+{
+	// The top level: it is the one the game's packages were cooked for, and of a 2007 scale. -CompatScale= picks another.
+	return FCompatibilityLevelInfo(5,5,5);
+}
+
+/**
+ * Set compatibility level for the app.
+ * 
+ * @param	Level		compatibility level to set
+ * @praram  bWriteToIni whether to write the new settings to the ini file
+ * 
+ * @return	UBOOL		TRUE if setting was successful
+*/
+UBOOL appSetCompatibilityLevel(FCompatibilityLevelInfo Level, UBOOL bWriteToIni)
+{
+	Level = Level.ClampToValidRange();
+	// Texture detail gets set based on the GPU level. Everything else gets set based on the composite level.
+	FSystemSettingsData NewData = GSystemSettings.GetDefaultSettings(EFriendlySettingsLevel(Level.CompositeLevel));
+	(FSystemSettingsDataTextureDetail&)NewData = (FSystemSettingsDataTextureDetail&)GSystemSettings.GetDefaultSettings(EFriendlySettingsLevel(Level.GPULevel));
+	GSystemSettings.ApplyNewSettings(NewData, bWriteToIni);
+
+	return TRUE;
+}
+#endif	// PLATFORM_UNIX

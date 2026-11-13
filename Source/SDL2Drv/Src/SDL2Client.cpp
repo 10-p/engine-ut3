@@ -1,0 +1,399 @@
+/*=============================================================================
+	SDL2Client.cpp: USDL2Client code.
+=============================================================================*/
+
+#include "SDL2Drv.h"
+#include "EngineAudioDeviceClasses.h"
+#include "NullAudio.h"
+
+/*-----------------------------------------------------------------------------
+	Class implementation.
+-----------------------------------------------------------------------------*/
+
+IMPLEMENT_CLASS(USDL2Client);
+
+//
+//	Static variables.
+//
+TArray<FSDL2Viewport*>		USDL2Client::Viewports;
+UBOOL						USDL2Client::bNoDisplay = FALSE;
+
+/*-----------------------------------------------------------------------------
+	USDL2Client implementation.
+-----------------------------------------------------------------------------*/
+
+//
+// USDL2Client constructor.
+//
+USDL2Client::USDL2Client()
+{
+	// The key names follow the character a key produces, as Windows virtual keys do.
+	KeyMapVirtualToName.Set(SDLK_BACKSPACE,KEY_BackSpace);
+	KeyMapVirtualToName.Set(SDLK_TAB,KEY_Tab);
+	KeyMapVirtualToName.Set(SDLK_RETURN,KEY_Enter);
+	KeyMapVirtualToName.Set(SDLK_KP_ENTER,KEY_Enter);
+	KeyMapVirtualToName.Set(SDLK_PAUSE,KEY_Pause);
+
+	KeyMapVirtualToName.Set(SDLK_CAPSLOCK,KEY_CapsLock);
+	KeyMapVirtualToName.Set(SDLK_ESCAPE,KEY_Escape);
+	KeyMapVirtualToName.Set(SDLK_SPACE,KEY_SpaceBar);
+	KeyMapVirtualToName.Set(SDLK_PAGEUP,KEY_PageUp);
+	KeyMapVirtualToName.Set(SDLK_PAGEDOWN,KEY_PageDown);
+	KeyMapVirtualToName.Set(SDLK_END,KEY_End);
+	KeyMapVirtualToName.Set(SDLK_HOME,KEY_Home);
+
+	KeyMapVirtualToName.Set(SDLK_LEFT,KEY_Left);
+	KeyMapVirtualToName.Set(SDLK_UP,KEY_Up);
+	KeyMapVirtualToName.Set(SDLK_RIGHT,KEY_Right);
+	KeyMapVirtualToName.Set(SDLK_DOWN,KEY_Down);
+
+	KeyMapVirtualToName.Set(SDLK_INSERT,KEY_Insert);
+	KeyMapVirtualToName.Set(SDLK_DELETE,KEY_Delete);
+
+	KeyMapVirtualToName.Set(SDLK_0,KEY_Zero);
+	KeyMapVirtualToName.Set(SDLK_1,KEY_One);
+	KeyMapVirtualToName.Set(SDLK_2,KEY_Two);
+	KeyMapVirtualToName.Set(SDLK_3,KEY_Three);
+	KeyMapVirtualToName.Set(SDLK_4,KEY_Four);
+	KeyMapVirtualToName.Set(SDLK_5,KEY_Five);
+	KeyMapVirtualToName.Set(SDLK_6,KEY_Six);
+	KeyMapVirtualToName.Set(SDLK_7,KEY_Seven);
+	KeyMapVirtualToName.Set(SDLK_8,KEY_Eight);
+	KeyMapVirtualToName.Set(SDLK_9,KEY_Nine);
+
+	KeyMapVirtualToName.Set(SDLK_a,KEY_A);
+	KeyMapVirtualToName.Set(SDLK_b,KEY_B);
+	KeyMapVirtualToName.Set(SDLK_c,KEY_C);
+	KeyMapVirtualToName.Set(SDLK_d,KEY_D);
+	KeyMapVirtualToName.Set(SDLK_e,KEY_E);
+	KeyMapVirtualToName.Set(SDLK_f,KEY_F);
+	KeyMapVirtualToName.Set(SDLK_g,KEY_G);
+	KeyMapVirtualToName.Set(SDLK_h,KEY_H);
+	KeyMapVirtualToName.Set(SDLK_i,KEY_I);
+	KeyMapVirtualToName.Set(SDLK_j,KEY_J);
+	KeyMapVirtualToName.Set(SDLK_k,KEY_K);
+	KeyMapVirtualToName.Set(SDLK_l,KEY_L);
+	KeyMapVirtualToName.Set(SDLK_m,KEY_M);
+	KeyMapVirtualToName.Set(SDLK_n,KEY_N);
+	KeyMapVirtualToName.Set(SDLK_o,KEY_O);
+	KeyMapVirtualToName.Set(SDLK_p,KEY_P);
+	KeyMapVirtualToName.Set(SDLK_q,KEY_Q);
+	KeyMapVirtualToName.Set(SDLK_r,KEY_R);
+	KeyMapVirtualToName.Set(SDLK_s,KEY_S);
+	KeyMapVirtualToName.Set(SDLK_t,KEY_T);
+	KeyMapVirtualToName.Set(SDLK_u,KEY_U);
+	KeyMapVirtualToName.Set(SDLK_v,KEY_V);
+	KeyMapVirtualToName.Set(SDLK_w,KEY_W);
+	KeyMapVirtualToName.Set(SDLK_x,KEY_X);
+	KeyMapVirtualToName.Set(SDLK_y,KEY_Y);
+	KeyMapVirtualToName.Set(SDLK_z,KEY_Z);
+
+	KeyMapVirtualToName.Set(SDLK_KP_0,KEY_NumPadZero);
+	KeyMapVirtualToName.Set(SDLK_KP_1,KEY_NumPadOne);
+	KeyMapVirtualToName.Set(SDLK_KP_2,KEY_NumPadTwo);
+	KeyMapVirtualToName.Set(SDLK_KP_3,KEY_NumPadThree);
+	KeyMapVirtualToName.Set(SDLK_KP_4,KEY_NumPadFour);
+	KeyMapVirtualToName.Set(SDLK_KP_5,KEY_NumPadFive);
+	KeyMapVirtualToName.Set(SDLK_KP_6,KEY_NumPadSix);
+	KeyMapVirtualToName.Set(SDLK_KP_7,KEY_NumPadSeven);
+	KeyMapVirtualToName.Set(SDLK_KP_8,KEY_NumPadEight);
+	KeyMapVirtualToName.Set(SDLK_KP_9,KEY_NumPadNine);
+
+	KeyMapVirtualToName.Set(SDLK_KP_MULTIPLY,KEY_Multiply);
+	KeyMapVirtualToName.Set(SDLK_KP_PLUS,KEY_Add);
+	KeyMapVirtualToName.Set(SDLK_KP_MINUS,KEY_Subtract);
+	KeyMapVirtualToName.Set(SDLK_KP_PERIOD,KEY_Decimal);
+	KeyMapVirtualToName.Set(SDLK_KP_DIVIDE,KEY_Divide);
+
+	KeyMapVirtualToName.Set(SDLK_F1,KEY_F1);
+	KeyMapVirtualToName.Set(SDLK_F2,KEY_F2);
+	KeyMapVirtualToName.Set(SDLK_F3,KEY_F3);
+	KeyMapVirtualToName.Set(SDLK_F4,KEY_F4);
+	KeyMapVirtualToName.Set(SDLK_F5,KEY_F5);
+	KeyMapVirtualToName.Set(SDLK_F6,KEY_F6);
+	KeyMapVirtualToName.Set(SDLK_F7,KEY_F7);
+	KeyMapVirtualToName.Set(SDLK_F8,KEY_F8);
+	KeyMapVirtualToName.Set(SDLK_F9,KEY_F9);
+	KeyMapVirtualToName.Set(SDLK_F10,KEY_F10);
+	KeyMapVirtualToName.Set(SDLK_F11,KEY_F11);
+	KeyMapVirtualToName.Set(SDLK_F12,KEY_F12);
+
+	KeyMapVirtualToName.Set(SDLK_NUMLOCKCLEAR,KEY_NumLock);
+	KeyMapVirtualToName.Set(SDLK_SCROLLLOCK,KEY_ScrollLock);
+
+	KeyMapVirtualToName.Set(SDLK_LSHIFT,KEY_LeftShift);
+	KeyMapVirtualToName.Set(SDLK_RSHIFT,KEY_RightShift);
+	KeyMapVirtualToName.Set(SDLK_LCTRL,KEY_LeftControl);
+	KeyMapVirtualToName.Set(SDLK_RCTRL,KEY_RightControl);
+	KeyMapVirtualToName.Set(SDLK_LALT,KEY_LeftAlt);
+	KeyMapVirtualToName.Set(SDLK_RALT,KEY_RightAlt);
+
+	KeyMapVirtualToName.Set(SDLK_SEMICOLON,KEY_Semicolon);
+	KeyMapVirtualToName.Set(SDLK_EQUALS,KEY_Equals);
+	KeyMapVirtualToName.Set(SDLK_COMMA,KEY_Comma);
+	KeyMapVirtualToName.Set(SDLK_MINUS,KEY_Underscore);
+	KeyMapVirtualToName.Set(SDLK_PERIOD,KEY_Period);
+	KeyMapVirtualToName.Set(SDLK_SLASH,KEY_Slash);
+	KeyMapVirtualToName.Set(SDLK_BACKQUOTE,KEY_Tilde);
+	KeyMapVirtualToName.Set(SDLK_LEFTBRACKET,KEY_LeftBracket);
+	KeyMapVirtualToName.Set(SDLK_BACKSLASH,KEY_Backslash);
+	KeyMapVirtualToName.Set(SDLK_RIGHTBRACKET,KEY_RightBracket);
+	KeyMapVirtualToName.Set(SDLK_QUOTE,KEY_Quote);
+
+	for( TMap<INT,FName>::TConstIterator It(KeyMapVirtualToName); It; ++It )
+	{
+		if( !KeyMapNameToVirtual.Find(It.Value()) )
+		{
+			KeyMapNameToVirtual.Set(It.Value(),It.Key());
+		}
+	}
+
+	AudioDevice				= NULL;
+	ProcessWindowsMessages	= TRUE;
+}
+
+//
+// Static init.
+//
+void USDL2Client::StaticConstructor()
+{
+	new(GetClass(),TEXT("AudioDeviceClass")	,RF_Public)UClassProperty(CPP_PROPERTY(AudioDeviceClass)	,TEXT("Audio")	,CPF_Config,UAudioDevice::StaticClass());
+
+	UClass* TheClass = GetClass();
+	TheClass->EmitObjectReference( STRUCT_OFFSET( USDL2Client, Engine ) );
+	TheClass->EmitObjectReference( STRUCT_OFFSET( USDL2Client, AudioDeviceClass ) );
+	TheClass->EmitObjectReference( STRUCT_OFFSET( USDL2Client, AudioDevice ) );
+}
+
+//
+// Initialize the platform-specific viewport manager subsystem.
+// Must be called after the Unreal object manager has been initialized.
+// Must be called before any viewports are created.
+//
+void USDL2Client::Init( UEngine* InEngine )
+{
+	Engine = InEngine;
+
+	debugf( NAME_Init, TEXT("Initializing SDL client...") );
+
+	if( SDL_InitSubSystem(SDL_INIT_VIDEO) != 0 )
+	{
+		// Without a display the game still runs on the null renderer: SDL's dummy video driver has windows nobody sees.
+		const FString FirstError = UTF8_TO_TCHAR(SDL_GetError());
+		SDL_setenv("SDL_VIDEODRIVER","dummy",1);
+		if( SDL_InitSubSystem(SDL_INIT_VIDEO) != 0 )
+		{
+			appErrorf(TEXT("SDL_Init(SDL_INIT_VIDEO) failed: %s"), *FirstError);
+		}
+		debugf( NAME_Init, TEXT("No display (%s); using SDL's dummy video driver."), *FirstError );
+	}
+
+	const char* VideoDriver = SDL_GetCurrentVideoDriver();
+	bNoDisplay = VideoDriver && (strcmp(VideoDriver,"dummy") == 0 || strcmp(VideoDriver,"offscreen") == 0);
+
+	SDL_version CompiledSDLVersion, LinkedSDLVersion;
+	SDL_VERSION(&CompiledSDLVersion);
+	SDL_GetVersion(&LinkedSDLVersion);
+	debugf( NAME_Init, TEXT("Compiled against SDL v%d.%d.%d and linked against SDL v%d.%d.%d, video driver %s"),
+		(INT) CompiledSDLVersion.major, (INT) CompiledSDLVersion.minor, (INT) CompiledSDLVersion.patch,
+		(INT) LinkedSDLVersion.major, (INT) LinkedSDLVersion.minor, (INT) LinkedSDLVersion.patch,
+		UTF8_TO_TCHAR(VideoDriver ? VideoDriver : "none") );
+
+	// Initialize the audio device.
+	if( GEngine->bUseSound )
+	{
+		// inis written for Windows name the audio device in the Windows client's section
+		if( AudioDeviceClass == NULL )
+		{
+			FString ClassName;
+			if( GConfig->GetString( TEXT("WinDrv.WindowsClient"), TEXT("AudioDeviceClass"), ClassName, GEngineIni ) )
+			{
+				AudioDeviceClass = StaticLoadClass( UAudioDevice::StaticClass(), NULL, *ClassName, NULL, LOAD_NoWarn|LOAD_Quiet, NULL );
+			}
+		}
+		// The configured device, or one without output when that is not in this build or does not start.
+		AudioDevice = appCreateAudioDevice( AudioDeviceClass );
+	}
+
+	// remove bulk data if no sounds were initialized
+	if( !GIsEditor && GIsGame && AudioDevice == NULL )
+	{
+		appSoundNodeRemoveBulkData();
+	}
+
+	// Success.
+	debugf( NAME_Init, TEXT("SDL client initialized") );
+}
+
+//
+//	USDL2Client::Serialize - Make sure objects the client reference aren't garbage collected.
+//
+void USDL2Client::Serialize(FArchive& Ar)
+{
+	Super::Serialize(Ar);
+
+	Ar << Engine << AudioDeviceClass << AudioDevice;
+}
+
+//
+//	USDL2Client::FinishDestroy - Shut down the platform-specific viewport manager subsystem.
+//
+void USDL2Client::FinishDestroy()
+{
+	if ( !HasAnyFlags(RF_ClassDefaultObject) )
+	{
+		if( GFullScreenMovie )
+		{
+			// force movie playback to stop
+			GFullScreenMovie->GameThreadStopMovie(0,FALSE,TRUE);
+		}
+
+		// Close all viewports.
+		for(INT ViewportIndex = 0;ViewportIndex < Viewports.Num();ViewportIndex++)
+		{
+			Viewports(ViewportIndex)->Destroy();
+			delete Viewports(ViewportIndex);
+		}
+		Viewports.Empty();
+
+		SDL_QuitSubSystem(SDL_INIT_VIDEO);
+
+		debugf( NAME_Exit, TEXT("SDL client shut down") );
+	}
+	Super::FinishDestroy();
+}
+
+//
+// Failsafe routine to shut down viewport manager subsystem
+// after an error has occured. Not guarded.
+//
+void USDL2Client::ShutdownAfterError()
+{
+	debugf( NAME_Exit, TEXT("Executing USDL2Client::ShutdownAfterError") );
+
+	// give the mouse back before anything else
+	SDL_SetRelativeMouseMode(SDL_FALSE);
+	SDL_ShowCursor(SDL_ENABLE);
+
+	for(INT ViewportIndex = 0;ViewportIndex < Viewports.Num();ViewportIndex++)
+	{
+		Viewports(ViewportIndex)->ShutdownAfterError();
+	}
+
+	SDL_QuitSubSystem(SDL_INIT_VIDEO);
+
+	Super::ShutdownAfterError();
+}
+
+FSDL2Viewport* USDL2Client::FindViewport( Uint32 WindowID ) const
+{
+	for(INT ViewportIndex = 0;ViewportIndex < Viewports.Num();ViewportIndex++)
+	{
+		if( Viewports(ViewportIndex)->GetWindowID() == WindowID )
+		{
+			return Viewports(ViewportIndex);
+		}
+	}
+	return NULL;
+}
+
+//
+//	USDL2Client::Tick - Perform timer-tick processing on all visible viewports.
+//
+void USDL2Client::Tick( FLOAT DeltaTime )
+{
+	{
+		SCOPE_CYCLE_COUNTER(STAT_InputTime);
+
+		// Hand the queued events to the viewports they belong to.
+		SDL_Event Event;
+		while( ProcessWindowsMessages && SDL_PollEvent(&Event) )
+		{
+			FSDL2Viewport* Viewport = NULL;
+			switch( Event.type )
+			{
+				case SDL_WINDOWEVENT:		Viewport = FindViewport(Event.window.windowID); break;
+				case SDL_KEYDOWN:
+				case SDL_KEYUP:				Viewport = FindViewport(Event.key.windowID); break;
+				case SDL_TEXTINPUT:			Viewport = FindViewport(Event.text.windowID); break;
+				case SDL_MOUSEMOTION:		Viewport = FindViewport(Event.motion.windowID); break;
+				case SDL_MOUSEBUTTONDOWN:
+				case SDL_MOUSEBUTTONUP:		Viewport = FindViewport(Event.button.windowID); break;
+				case SDL_MOUSEWHEEL:		Viewport = FindViewport(Event.wheel.windowID); break;
+				case SDL_QUIT:				Viewport = Viewports.Num() ? Viewports(0) : NULL; break;
+				default:					break;
+			}
+			if( Viewport )
+			{
+				Viewport->HandleEvent( Event );
+			}
+		}
+
+		// Update the viewports and process their input.
+		for(INT ViewportIndex = 0;ViewportIndex < Viewports.Num();ViewportIndex++)
+		{
+			Viewports(ViewportIndex)->Tick( DeltaTime );
+			Viewports(ViewportIndex)->ProcessInput( DeltaTime );
+		}
+	}
+
+	// Cleanup viewports that have been destroyed.
+	for(INT ViewportIndex = 0;ViewportIndex < Viewports.Num();ViewportIndex++)
+	{
+		if(!Viewports(ViewportIndex)->GetWindow())
+		{
+			delete Viewports(ViewportIndex);
+			Viewports.Remove(ViewportIndex--);
+		}
+	}
+}
+
+//
+//	USDL2Client::CreateViewportFrame
+//
+FViewportFrame* USDL2Client::CreateViewportFrame(FViewportClient* ViewportClient,const TCHAR* InName,UINT SizeX,UINT SizeY,UBOOL Fullscreen)
+{
+	return new FSDL2Viewport(this,ViewportClient,InName,SizeX,SizeY,Fullscreen);
+}
+
+//
+//	USDL2Client::CreateWindowChildViewport
+//
+FViewport* USDL2Client::CreateWindowChildViewport(FViewportClient* ViewportClient,void* ParentWindow,UINT SizeX,UINT SizeY,INT InPosX,INT InPosY)
+{
+	check(ParentWindow == NULL);
+	return new FSDL2Viewport(this,ViewportClient,TEXT(""),SizeX,SizeY,0,InPosX,InPosY);
+}
+
+//
+//	USDL2Client::CloseViewport
+//
+void USDL2Client::CloseViewport(FViewport* Viewport)
+{
+	FSDL2Viewport* SDLViewport = (FSDL2Viewport*)Viewport;
+	SDLViewport->Destroy();
+}
+
+/**
+ * Retrieves the name of the key mapped to the specified character code.
+ *
+ * @param	KeyCode	the key code to get the name for; should be the key's ANSI value
+ */
+FName USDL2Client::GetVirtualKeyName( INT KeyCode ) const
+{
+	if ( KeyCode < 255 )
+	{
+		// SDL names letter keys by their lower case character
+		if( KeyCode >= 'A' && KeyCode <= 'Z' )
+		{
+			KeyCode += 'a' - 'A';
+		}
+		const FName* VirtualName = KeyMapVirtualToName.Find(KeyCode);
+		if ( VirtualName != NULL )
+		{
+			return *VirtualName;
+		}
+	}
+
+	return NAME_None;
+}

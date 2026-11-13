@@ -4264,7 +4264,7 @@ void UCookPackagesCommandlet::CreateCustomEngine()
 	GCookingTarget 			= Platform;
 
 	// force cooking to use highest compat level
-#if _WINDOWS
+#if !CONSOLE
 	appSetCompatibilityLevel(FCompatibilityLevelInfo(5,5,5), FALSE);
 #endif
 }

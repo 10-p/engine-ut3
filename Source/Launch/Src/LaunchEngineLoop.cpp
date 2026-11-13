@@ -36,6 +36,7 @@ extern void AutoInitializeRegistrantsALAudio( INT& Lookup );
 extern void AutoInitializeRegistrantsNullAudio( INT& Lookup );
 extern void AutoInitializeRegistrantsWinDrv( INT& Lookup );
 extern void AutoInitializeRegistrantsSDLDrv( INT& Lookup );
+extern void AutoInitializeRegistrantsSDL2Drv( INT& Lookup );
 extern void AutoInitializeRegistrantsWarfareGame( INT& Lookup );
 extern void AutoInitializeRegistrantsWarfareEditor( INT& Lookup );
 extern void AutoInitializeRegistrantsOnlineSubsystemLive( INT& Lookup );
@@ -1333,9 +1334,12 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 #if _WINDOWS
 	// see if we are running a remote desktop session
 	UBOOL bRunningRemoteDesktop = GetSystemMetrics(SM_REMOTESESSION);
+#elif !CONSOLE
+	UBOOL bRunningRemoteDesktop = FALSE;
 #endif
 
-#if _WINDOWS
+	// (every desktop system: the game's packages are cooked for these levels, the top mips of textures are gone)
+#if !CONSOLE
 	// get compatibility level
 	const FCompatibilityLevelInfo MachineCompatLevel = appGetCompatibilityLevel();
 
@@ -2661,6 +2665,9 @@ void InitializeRegistrantsAndRegisterNames()
 	AutoInitializeRegistrantsWinDrv( Lookup );
 #elif UT3_WITH_SDLDRV
 	AutoInitializeRegistrantsSDLDrv( Lookup );
+#endif
+#if UT3_WITH_SDL2
+	AutoInitializeRegistrantsSDL2Drv( Lookup );
 #endif
 #endif
 

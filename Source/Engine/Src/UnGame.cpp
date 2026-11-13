@@ -114,7 +114,22 @@ void UGameEngine::Init()
 	if( GIsClient )
 	{	
 		// Init client.
-		UClass* ClientClass = StaticLoadClass( UClient::StaticClass(), NULL, TEXT("engine-ini:Engine.Engine.Client"), NULL, LOAD_None, NULL );
+		UClass* ClientClass = StaticLoadClass( UClient::StaticClass(), NULL, TEXT("engine-ini:Engine.Engine.Client"), NULL, LOAD_NoWarn|LOAD_Quiet, NULL );
+		if( ClientClass == NULL )
+		{
+			// A client is a native class. When the configured one is not in this build (the game's inis name the
+			// Windows client), use the one that is.
+			const TCHAR* BuiltClients[] = { TEXT("SDL2Drv.SDL2Client"), TEXT("WinDrv.WindowsClient") };
+			for( INT ClientIndex=0; ClientIndex<ARRAY_COUNT(BuiltClients) && ClientClass == NULL; ClientIndex++ )
+			{
+				ClientClass = StaticLoadClass( UClient::StaticClass(), NULL, BuiltClients[ClientIndex], NULL, LOAD_NoWarn|LOAD_Quiet, NULL );
+			}
+			if( ClientClass == NULL )
+			{
+				appErrorf( TEXT("No client class: the one named by [Engine.Engine] Client is not in this build, and no other is.") );
+			}
+			debugf( NAME_Init, TEXT("The configured client is not in this build; using %s."), *ClientClass->GetPathName() );
+		}
 		Client = ConstructObject<UClient>( ClientClass );
 		Client->Init( this );
 	}
