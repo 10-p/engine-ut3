@@ -6,7 +6,10 @@ Read `README.md`, `BUILD.md` and `docs/porting/PLAN.md` first.
 
 - Nothing is written outside `/home/ion/WorkUT3`: not builds, not scratch files, not wine prefixes
   (`../bin/wine-run.sh` keeps wine's prefix and HOME inside). Scratch files go in `../.cache/scratch`.
-- `../ut3-assets`, `../ut3-mods` and `../epic-sources` are read-only. Run trees link to them.
+- `../ut3-assets`, `../ut3-mods` and `../epic-sources` are read-only. Run trees link to their big files, one link per
+  file; a tree never holds a link to a whole folder of theirs, and files a game writes beside (Engine/Shaders,
+  localization, inis) are copies. A write through a link lands in the original: that is how retail's exe once
+  overwrote temporary files in the install and a mod install put links there.
 - Nothing is pushed. Commits are local.
 
 ## Commits and documents

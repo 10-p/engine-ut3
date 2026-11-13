@@ -73,6 +73,16 @@ R=$UT3_WORK/run/ut3-min
 - `-forcelogflush` keeps the log complete up to a crash. `-noexceptionhandler` leaves a crash to the system.
 - Copy the `.pdb` beside the exe to get function names in the engine's crash report.
 
+## A folder to hand over
+
+```
+tools/dev/mkdist.sh                               # -> ../dist/UT3-engine-ut3-win32 (9 GB, a full copy)
+```
+
+Our `UT3.exe` (the reference build) with its DLLs and the retail game's content, self-contained: copy it to a
+Windows machine and start `Binaries\UT3.exe`. Its `README.txt` (from `tools/dev/dist-readme.txt`) says what works
+and which switches help when checking. The game writes only inside that folder (`docs/CHEAT-COMMANDS.md`).
+
 ## A/B against retail
 
 ```

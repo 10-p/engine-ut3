@@ -23,6 +23,8 @@ for src in "$@"; do
   n=0
   while IFS= read -r -d '' f; do
     rel=${f#"$src"/}; mkdir -p "$dst/$(dirname "$rel")"
+    # never through a link that leaves the tree (a folder linked to the install)
+    case "$(realpath "$dst/$(dirname "$rel")")" in "$TREE"/*|"$TREE") ;; *) echo "$dst/$(dirname "$rel") leads outside the run tree: not installing $rel" >&2; exit 3 ;; esac
     case "$rel" in
       UTGame/Config/*) cp -f "$f" "$dst/$rel"; chmod 644 "$dst/$rel" ;;
       *) ln -sf "$f" "$dst/$rel" ;;

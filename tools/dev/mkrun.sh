@@ -1,7 +1,8 @@
 #!/bin/bash
 # Assemble a run tree for a Windows build: our binaries, this repo's Engine/ and Source/, and links to the game
-# content, which is never copied or written: content folders are trees of links to the files, so what the engine
-# saves (local shader caches) lands in the run tree.
+# content, which is never written: the big content folders are trees of links to the files, and a tree never holds
+# a link to a whole folder of the install, so whatever is created in a tree (local shader caches, a mod's files)
+# stays in the tree. Small folders the game or a mod writes beside (localization, inis) are copies.
 #
 #   tools/dev/mkrun.sh <name> <build-dir>        -> <work>/run/<name>
 #   tools/dev/mkrun.sh ut3-min build-windows-min
@@ -25,9 +26,15 @@ RETAIL=0; [ "$1" = --retail ] && { RETAIL=1; shift; }
 if [ "$1" = --retail-exe ]; then
   ASSETS=${UT3_ASSETS:-$W/ut3-assets}; RUN=$W/run/$2
   rm -rf "$RUN"; mkdir -p "$RUN"
-  for d in Binaries Engine UTGame; do cp -rs "$ASSETS/$d" "$RUN/$d"; done
-  # The game writes its inis beside the defaults: the folder is real, the defaults are copies.
-  rm -rf "$RUN/UTGame/Config"; mkdir "$RUN/UTGame/Config"
+  # Only the cooked content and the movies are links (9 GB the game never writes to). Everything else is a copy:
+  # the game writes beside its files (inis, temporary shader sources in Engine/Shaders), and a write through a
+  # link would land in the install.
+  cp -r "$ASSETS/Binaries" "$ASSETS/Engine" "$RUN/"; chmod -R u+w "$RUN/Binaries" "$RUN/Engine"
+  mkdir -p "$RUN/UTGame/Config"
+  cp -rs "$ASSETS/UTGame/CookedPC" "$RUN/UTGame/CookedPC"
+  [ -d "$ASSETS/UTGame/Movies" ] && cp -rs "$ASSETS/UTGame/Movies" "$RUN/UTGame/Movies"
+  cp -r "$ASSETS/UTGame/Localization" "$RUN/UTGame/Localization"; chmod -R u+w "$RUN/UTGame/Localization"
+  [ -d "$ASSETS/UTGame/Splash" ] && cp -r "$ASSETS/UTGame/Splash" "$RUN/UTGame/Splash"
   cp "$ASSETS"/UTGame/Config/*.ini "$RUN/UTGame/Config/"; chmod 644 "$RUN"/UTGame/Config/*.ini
   # Valve's own Steam library, where the install keeps it aside as steam_api.dll.bak: without a Steam client it
   # reports failure and the game goes on offline.
@@ -79,8 +86,8 @@ if [ $RETAIL = 1 ]; then
   cp "$ASSETS"/UTGame/Config/*.ini "$RUN/UTGame/Config/"; chmod 644 "$RUN"/UTGame/Config/*.ini
   cp -rs "$ASSETS/UTGame/CookedPC" "$RUN/UTGame/CookedPC"
   cp "${UT3_SCRIPT_TREE:-$W/run/ut3-min}/UTGame/Script/OnlineSubsystemPC.u" "$RUN/UTGame/CookedPC/"
-  ln -s "$ASSETS/UTGame/Localization" "$RUN/UTGame/Localization"
-  [ -d "$ASSETS/UTGame/Movies" ] && ln -s "$ASSETS/UTGame/Movies" "$RUN/UTGame/Movies"
+  cp -r "$ASSETS/UTGame/Localization" "$RUN/UTGame/Localization"; chmod -R u+w "$RUN/UTGame/Localization"
+  [ -d "$ASSETS/UTGame/Movies" ] && cp -rs "$ASSETS/UTGame/Movies" "$RUN/UTGame/Movies"
   echo "$RUN"; exit 0
 fi
 
@@ -94,11 +101,11 @@ sed -i \
 cp "$RUN/UTGame/Config/DefaultEngine.ini" "$RUN/UTGame/Config/DefaultEngineGameSpy.ini"
 cp -rs "$ASSETS/UTGame/CookedPC" "$RUN/UTGame/CookedPC"
 find "$RUN/UTGame/CookedPC" -name '*.u' -delete
-ln -s "$ASSETS/UTGame/Localization" "$RUN/UTGame/Localization"
+cp -r "$ASSETS/UTGame/Localization" "$RUN/UTGame/Localization"; chmod -R u+w "$RUN/UTGame/Localization"
 
 # ExampleGame: Epic's sample game, uncooked.
 mkdir -p "$RUN/ExampleGame/Config"
 cp "$DROP"/examplegame/Config/Default*.ini "$RUN/ExampleGame/Config/"
 cp -rs "$DROP/examplegame/Content" "$RUN/ExampleGame/Content"
-ln -s "$DROP/examplegame/Localization" "$RUN/ExampleGame/Localization"
+cp -r "$DROP/examplegame/Localization" "$RUN/ExampleGame/Localization"; chmod -R u+w "$RUN/ExampleGame/Localization"
 echo "$RUN"
