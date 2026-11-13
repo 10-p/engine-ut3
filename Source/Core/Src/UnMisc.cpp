@@ -4039,6 +4039,15 @@ void appInit( const TCHAR* InCmdLine, FOutputDevice* InLog, FOutputDeviceConsole
 	// Switch into executable's directory.
 	GFileManager->SetDefaultDirectory();
 
+#if !CONSOLE
+	// A game folder with cooked script packages is a cooked game, as retail installs it: it loads seek-free as a
+	// shipping build does. A development tree compiles its scripts into Script and has none in CookedPC.
+	if( GDetectCookedGame && GFileManager->FileSize( *(appGameDir() + TEXT("CookedPC") PATH_SEPARATOR TEXT("Core.u")) ) > 0 )
+	{
+		GUseSeekFreeLoading = TRUE;
+	}
+#endif
+
 #if _WINDOWS
 	extern TCHAR MiniDumpFilenameW[1024];
 	extern char  MiniDumpFilenameA[1024];
@@ -4207,7 +4216,7 @@ void appInit( const TCHAR* InCmdLine, FOutputDevice* InLog, FOutputDeviceConsole
 #if SHIPPING_PC_GAME
 	bUseSeekFreePCPaths = TRUE;
 #else
-	const UBOOL bIsPCSeekFree = ParseParam(appCmdLine(), TEXT("SEEKFREELOADING")) && !CONSOLE;
+	const UBOOL bIsPCSeekFree = (ParseParam(appCmdLine(), TEXT("SEEKFREELOADING")) || GUseSeekFreeLoading) && !CONSOLE;
 	const UBOOL bIsCookedEditor = ParseParam(appCmdLine(), TEXT("cookededitor"));
 	const UBOOL bIsCookingAsUser = (appStristr(appCmdLine(), TEXT("CookPackages")) != NULL) && 
 		(ParseParam(appCmdLine(), TEXT("user")) || ParseParam(appCmdLine(), TEXT("installed")));

@@ -5,6 +5,9 @@
 #
 #   tools/dev/mkrun.sh <name> <build-dir>        -> <work>/run/<name>
 #   tools/dev/mkrun.sh ut3-min build-windows-min
+#   tools/dev/mkrun.sh --retail-exe <name>       the retail install itself as a link tree with its own UT3.exe: the
+#                                                reference side of A/B runs against retail (run it -nohomedir so
+#                                                its inis and logs stay in the tree)
 #   tools/dev/mkrun.sh --retail <name> <build-dir>   the retail game as installed: retail's own script packages,
 #                                                inis and cooked content, run with -seekfreeloading. Only
 #                                                OnlineSubsystemPC.u is ours (retail has no such package): it is
@@ -19,6 +22,20 @@
 set -eu
 REPO=$(cd "$(dirname "$0")/../.." && pwd); W=$(dirname "$REPO")
 RETAIL=0; [ "$1" = --retail ] && { RETAIL=1; shift; }
+if [ "$1" = --retail-exe ]; then
+  ASSETS=${UT3_ASSETS:-$W/ut3-assets}; RUN=$W/run/$2
+  rm -rf "$RUN"; mkdir -p "$RUN"
+  for d in Binaries Engine UTGame; do cp -rs "$ASSETS/$d" "$RUN/$d"; done
+  # The game writes its inis beside the defaults: the folder is real, the defaults are copies.
+  rm -rf "$RUN/UTGame/Config"; mkdir "$RUN/UTGame/Config"
+  cp "$ASSETS"/UTGame/Config/*.ini "$RUN/UTGame/Config/"; chmod 644 "$RUN"/UTGame/Config/*.ini
+  # Valve's own Steam library, where the install keeps it aside as steam_api.dll.bak: without a Steam client it
+  # reports failure and the game goes on offline.
+  if [ -e "$ASSETS/Binaries/steam_api.dll.bak" ]; then
+    rm "$RUN/Binaries/steam_api.dll"; cp "$ASSETS/Binaries/steam_api.dll.bak" "$RUN/Binaries/steam_api.dll"
+  fi
+  echo "$RUN"; exit 0
+fi
 NAME=$1; BUILD=$REPO/$2; RUN=$W/run/$NAME; EPIC=0; [ "$2" = epic ] && EPIC=1
 ASSETS=${UT3_ASSETS:-$W/ut3-assets}
 DROP=${UT3_EPIC_DROP:-$W/epic-sources/ue3-2008-01-main-3717-utgame/UnrealEngine3}

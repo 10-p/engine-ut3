@@ -472,6 +472,7 @@ QWORD					GNumTimingCodeCalls				= 0;
 #if !CONSOLE
 /** Whether we are using the seekfree/ cooked loading codepath.												*/
 UBOOL					GUseSeekFreeLoading				= FALSE;
+UBOOL					GDetectCookedGame				= FALSE;
 #endif
 
 /** Thread ID of the main/game thread																		*/

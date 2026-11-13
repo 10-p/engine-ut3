@@ -1526,6 +1526,8 @@ extern QWORD					GNumTimingCodeCalls;
 #define							GUseSeekFreeLoading 1
 #else
 extern UBOOL					GUseSeekFreeLoading;
+/** The command line neither asked for seek-free loading nor refused it: appInit turns it on for a cooked game folder. */
+extern UBOOL					GDetectCookedGame;
 #endif
 
 /** Thread ID of the main/game thread												*/

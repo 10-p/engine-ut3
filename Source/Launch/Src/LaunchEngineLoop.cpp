@@ -1228,6 +1228,8 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 	GUseSeekFreeLoading = !bHasEditorToken;
 #else
 	GUseSeekFreeLoading = ParseParam(CmdLine, TEXT("SEEKFREELOADING")) && !bHasEditorToken;
+	// neither asked for nor refused (-noseekfreeloading): appInit decides by what the game folder holds
+	GDetectCookedGame = !GUseSeekFreeLoading && !bHasEditorToken && !ParseParam(CmdLine, TEXT("NOSEEKFREELOADING"));
 #endif
 #endif
 
