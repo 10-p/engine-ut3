@@ -1,0 +1,36 @@
+# Working rules for engine-ut3
+
+Read `README.md`, `BUILD.md` and `docs/porting/PLAN.md` first.
+
+## The work folder
+
+- Nothing is written outside `/home/ion/WorkUT3`: not builds, not scratch files, not wine prefixes
+  (`../bin/wine-run.sh` keeps wine's prefix and HOME inside). Scratch files go in `../.cache/scratch`.
+- `../ut3-assets`, `../ut3-mods` and `../epic-sources` are read-only. Run trees link to them.
+- Nothing is pushed. Commits are local.
+
+## Commits and documents
+
+- One coherent step per commit, Conventional Commits (`feat:`, `fix:`, `build:`, `docs:`, `chore:`), no step numbers
+  or dates in the subject.
+- `README.md`, `BUILD.md` and this file describe the present state. `docs/porting/LOG.md` is the record of what was
+  found; `docs/porting/BLOCKERS.md` lists what is open and is edited as items close.
+
+## Code
+
+- Be gentle with Epic's code. Change what the port needs, keep the other branch of a conditional alive, leave
+  Epic's comments alone.
+- Our comments are one or two lines describing the code as it is: no history, no work ids, no dates.
+- What a build contains is decided in CMake (`UT3_WITH_*`), and the launcher registers the packages that were
+  built. Do not make "Windows" mean "has the editor" or "has Direct3D".
+- Published mods must load as they are. A change that makes retail-compiled script or v512 packages unreadable is
+  wrong, whatever else it fixes.
+- The source files are Latin-1 with LF line ends. Search them with `grep -a`.
+- Game content, binaries and build trees are never committed. Vendored libraries go in `Thirdparty/`.
+
+## Running
+
+- Every game, commandlet or wine run goes through `../bin/capped`.
+- Three failed attempts at one step without a new diagnosis: stop and report.
+- When a crash moves between runs, suspect memory misuse first: the engine's `FMallocDebug` (swap it in
+  `GCreateMalloc`) finds the first bad free.
