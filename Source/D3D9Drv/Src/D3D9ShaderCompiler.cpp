@@ -5,6 +5,11 @@
 
 #include "D3D9DrvPrivate.h"
 
+// Declared by the D3DX headers of the SDKs after October 2006.
+#ifndef D3DXSHADER_USE_LEGACY_D3DX9_31_DLL
+#define D3DXSHADER_USE_LEGACY_D3DX9_31_DLL (1 << 16)
+#endif
+
 /**
  * An implementation of the D3DX include interface to access a FShaderCompilerEnvironment.
  */

@@ -58,3 +58,8 @@ ut3_package(Core PCH Inc/CorePrivate.h
     ${CMAKE_SOURCE_DIR}/Source/Engine/Inc
   DEPENDS zlib lzopro png
 )
+
+# With Direct3D the SSE math header takes its matrix inverse from D3DX, as Epic's build does.
+if(TARGET d3dx9)
+  target_link_libraries(Core PUBLIC d3dx9)
+endif()

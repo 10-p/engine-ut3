@@ -1,4 +1,4 @@
-ut3_package(Editor PCH Inc/EditorPrivate.h
+ut3_package(Editor PCH Src/EditorPrivate.h
   SOURCES
     Src/AnalyzeCookedContentCommandlet.cpp
     Src/DiffPackagesCommandlet.cpp

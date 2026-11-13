@@ -1,4 +1,4 @@
-ut3_package(D3D9Drv PCH Inc/D3D9DrvPrivate.h
+ut3_package(D3D9Drv
   SOURCES
     Src/D3D9Commands.cpp
     Src/D3D9Device.cpp
@@ -15,5 +15,5 @@ ut3_package(D3D9Drv PCH Inc/D3D9DrvPrivate.h
     Src/D3D9VertexBuffer.cpp
     Src/D3D9VertexDeclaration.cpp
     Src/D3D9Viewport.cpp
-  DEPENDS Engine
+  DEPENDS Engine d3dx9
 )

@@ -413,6 +413,10 @@ static inline DWORD			CheckVA(DWORD dw)		{ return dw; }
 static inline BYTE			CheckVA(BYTE b)			{ return b; }
 static inline UINT			CheckVA(UINT ui)		{ return ui; }
 static inline INT			CheckVA(INT i)			{ return i; }
+#if __clang__
+// A long argument (an HRESULT) converts equally well to INT and DWORD.
+static inline long			CheckVA(long l)			{ return l; }
+#endif
 static inline QWORD			CheckVA(QWORD qw)		{ return qw; }
 static inline SQWORD		CheckVA(SQWORD sqw)		{ return sqw; }
 static inline DOUBLE		CheckVA(DOUBLE d)		{ return d; }

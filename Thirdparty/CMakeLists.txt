@@ -46,3 +46,17 @@ target_link_libraries(nvtristrip PRIVATE ut3_thirdparty_settings)
 # OpenAL 1.1 headers only: the engine loads the OpenAL library at run time.
 add_library(openal_headers INTERFACE)
 target_include_directories(openal_headers INTERFACE OpenAL/include)
+
+# D3DX 9 (Windows, Direct3D builds): Microsoft's headers from Epic's 2007 drop and an import library for
+# d3dx9_35.dll made from DirectX9/d3dx9_35.def. The DLL itself ships with the retail game's DirectX redistributable.
+if(WIN32 AND UT3_WITH_D3D9)
+  add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/d3dx9_35.lib
+    COMMAND ${CMAKE_AR} /def:${CMAKE_CURRENT_SOURCE_DIR}/DirectX9/d3dx9_35.def /machine:x86
+            /out:${CMAKE_CURRENT_BINARY_DIR}/d3dx9_35.lib
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/DirectX9/d3dx9_35.def VERBATIM)
+  add_custom_target(d3dx9_importlib DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/d3dx9_35.lib)
+  add_library(d3dx9 INTERFACE)
+  add_dependencies(d3dx9 d3dx9_importlib)
+  target_include_directories(d3dx9 SYSTEM INTERFACE DirectX9/Include)
+  target_link_libraries(d3dx9 INTERFACE ${CMAKE_CURRENT_BINARY_DIR}/d3dx9_35.lib d3d9 dxguid)
+endif()
