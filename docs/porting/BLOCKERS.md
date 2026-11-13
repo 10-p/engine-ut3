@@ -2,11 +2,13 @@
 
 | Item | Where it bites | Plan |
 |---|---|---|
-| Shaders for materials in no cache | mod materials need compiling; the material translator still writes HLSL for the main line's `MaterialTemplate.usf` (`WORLD_POS`, `InvViewProjectionMatrix`, pixel position), not retail's | make the translator's output compile against retail's template and give retail's bytecode for a retail material (compare with `shadercache.py`); plan step 5.1 |
-| Parameter order of shader classes whose size always matched | a class with the right number of parameters in another order would load and bind wrongly; only sizes are checked at load | compile retail's `.usf` with the reference build and compare `shadercache.py sig` type by type; the pinned A/B views cover the common paths |
+| Front end past the first screen | both exes stop at the CD key prompt on a fresh profile; menus, character customization, the campaign flow and the HUD have not been walked or compared | enter the key by hand once (or find where retail stores it), then script the walk |
+| Shader compiling needs D3DX | mod materials compile only in the Direct3D build (`d3dx9_35.dll`); the null-driver build, Linux and the web have no HLSL compiler yet | plan steps 5.1 and 7 (load-time recook, vkd3d-shader candidate) |
+| A/B views | still, paused views of two maps and the front end's first screen; no moving scene with a fixed time step, no vehicles, no terrain or SpeedTree map | add views as renderer work touches them |
+| Warning counts against retail per map | the census runs on the null renderer, which retail's exe does not have; only spot runs were compared | a rendered retail census on the real GPU if a map misbehaves |
+| `UWeb` natives unchecked at run time | written and layout-checked against retail's exe; the web admin has not been started (no `Web` folder in the install) | when WebAdmin matters |
+| Mod behaviours compared with retail only at the log level | game classes, merged files and character builds match; no play-through comparison | spot checks as mods are used |
 | Multisampling not compared | retail's exe draws black with 4x MSAA under wine's software GL | A/B on the real GPU |
-| A/B views | one pinned view of one map so far, taken from the X screen when the run stops; no fixed time step | more views and maps, the front end, HUD, a moving scene with a fixed step |
-| `UWeb` natives unchecked at run time | written and layout-checked against retail's exe; the web admin has not been started (no `Web` folder in the install) | with the mod census (WebAdmin, Domination) |
 | Screen quad and Bink shader types are not in the null-driver build | `ScreenRendering.cpp` is only referenced from the Direct3D driver, so the linker drops it from `windows-min`; 5 cached shaders are skipped there | none needed |
 | Native behaviour only retail has | reconstructed from script, not yet checked against retail: Titan Pack classes (`UTLinkGenerator` and `UTSlowField` have no native tick yet; Betrayal team checks; Eradicator target), achievements (`UTProfileSettings`; which byte `IncrementGetALife` counts in is a guess), the achievement list rows of `UTUIDataProvider_AvailableContent`, `UTUIDynamicOptionList` | compare with retail `UT3.exe` when the game runs (steps 5f to 5i) |
 | Natives that do nothing yet | `UTVehicle.SetMaxRadius`, `UTVehicle.VehicleHudCoordsFixup` (what retail changes is unknown); `UIDataStore_OnlineGameSearch.AddOfflineServer` / `AddJoinableOfflineServer` (the online service is gone); `UIScene` mouse bounds are stored, not applied to the cursor | as above |

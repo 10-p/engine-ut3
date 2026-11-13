@@ -152,9 +152,45 @@ material is incomplete.
 - Retail's own `UT3.exe` runs under the same wine as the A/B reference, from a link tree with Valve's original
   `steam_api.dll` (the install keeps it as `.bak`; with the replacement library the exe stops on a pure virtual
   call a few seconds in).
-- Pinned view of DM-Deck (spectator, no bots), ours against retail: 0.004% of pixels differ at quality bucket 1,
-  0.05% at bucket 5 with multisampling off. With 4x multisampling retail's exe draws black under wine's software
-  GL, so that setting is not compared yet.
+- Pinned, paused views (spectator, no bots, HUD off), ours against retail, at quality bucket 1 and bucket 5
+  (multisampling off): DM-Deck 0.004% and 0.05% of pixels differ; the mod map DM-CBP3-Radiant 0.39% and 1.3%, all
+  on animated items (light shafts, pickups, lava). Two frames of one exe differ by 0.8% there.
+- With 4x multisampling retail's exe draws black under wine's software GL, so that setting is not compared yet.
+- The front end comes up on the same screen in both (the CD key prompt over the menu scene).
+
+**Script VM (5f).** The nine test commandlets of retail's `UnrealScriptTest.u` print the same under retail's exe
+and ours (`tools/dev/script-vm-diff.sh`).
+
+**Map census (5g).** `tools/dev/map-census.sh`: every one of the 66 retail maps (Titan Pack included) loads in the
+client on the null renderer with no crash; the 62 gameplay maps start a six-player bot match. Script warnings are
+few and the same on every map (no friends list without the online service; `PhysicsAssetInstance` in the build
+without physics). The four others are the credits, entry, front-end and mission-selection maps.
+
+**Mods (5i).** Installed as their readmes say into a user folder (`tools/dev/mod-install.sh`, `-USERDIR=`), from
+the unmodified corpus:
+
+| Mod | What it exercises | Result |
+|---|---|---|
+| WarfarePlus | script-only game mode, compiled by patch 1.2 | game class loads, match starts on WAR-Torlan |
+| Excessive | mutator with 80 classes over the stock weapons, own content | match starts |
+| DM-CBP3-Radiant | user-cooked map, 16 own materials, no shader cache | materials compile on load and are saved to a local shader cache; frames equal retail's |
+| DM-CBP3-Suraj | map with an embedded custom pickup class | 26 materials compile, match starts |
+| Domination (CBP3 vol. 3) | game type installed into the game folder, own UI package | game class loads, match starts on a CDOM map, 31 materials compile |
+| Jailbreak | 128 classes, custom Kismet, loose maps, nine localizations | game class loads, match starts; ini and localization files merged as under retail |
+| Spartan pack | custom characters with their own family classes | bots built from the pack's characters, as under retail |
+
+What retail does for mods that this tree did not:
+
+| Finding | Now |
+|---|---|
+| The material translator filled the main line's shader template: retail's has no diffuse power slot and no world position input | generated code fits retail's `MaterialTemplate.usf`; mod materials compile |
+| On PC retail takes every ini and `.int` a mod ships under `Published/CookedPC`; the rule that rejected them is the consoles' | accepted |
+| After merging a mod's ini retail's classes have the new values (the character roster) | classes and per-object-config objects named in the merged files read their config again |
+| `UTCustomChar_Data.ModFamilies` (retail script): mod family classes join the list on the first lookup | implemented in `FindFamilyInfo` |
+| Under wine, retail's exe needs the native `d3dx9_35.dll` beside it to compile mod materials | `mkrun.sh --retail-exe` puts it there |
+
+**Test conveniences** (as in engine-uc2): `-ini:<File>:[<Section>]:<Key>=<Value>`, `TELEPORT`, `WHEREAMI`,
+`-USERDIR=`; see `docs/CHEAT-COMMANDS.md`.
 
 ## Findings carried over from the analysis (see `../../../docs/decision-report.md`)
 

@@ -91,6 +91,8 @@ file with a `BugItGo x y z pitch yaw roll` line, run as a spectator on a map wit
 - Retail's exe runs `-nohomedir`, so its inis and logs stay in its tree.
 - With 4x multisampling retail's exe draws black under wine's software GL; bucket 5 is compared with
   `MaxMultisamples=1` until a run on a real GPU.
+- Two runs at once need two wine prefixes: `UT3_WINEPREFIX=<folder in the work folder>` for the second one (each run
+  ends by stopping its prefix's wine server).
 - `tools/dev/ab-client.sh` is the older harness against Epic's prebuilt January 2008 ExampleGame (`mkrun.sh epic-ref
   epic`); that exe cannot load retail content.
 
@@ -99,6 +101,8 @@ file with a `BugItGo x y z pitch yaw roll` line, run as a spectator on a map wit
 | Tool | What it does |
 |---|---|
 | `tools/dev/map-census.sh <tree> [seconds]` | starts a bot match on every map of a retail-mode tree (null renderer) and tabulates start, errors and warnings |
+| `tools/dev/script-vm-diff.sh [tree]` | runs the test commandlets of retail's `UnrealScriptTest.u` under retail's exe and ours and compares what they print |
+| `tools/dev/mod-install.sh <tree> <folder>` | links a mod from `../ut3-mods` into the tree's user folder (`<tree>/User`); run the game with `-USERDIR=..\User` |
 | `tools/dev/shadercache.py` | reads a shader cache package: shader types, saved source CRCs, and each shader class's parameter bindings named through the bytecode's constant table |
 | `tools/dev/ucode.py`, `tools/dev/layout-diff.py` | bytecode and property layout of script packages, and their comparison with retail's |
 | `tools/dev/upk.py` | package summary, name, import and export tables |
