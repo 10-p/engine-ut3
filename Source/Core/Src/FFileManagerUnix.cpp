@@ -320,8 +320,9 @@ void FFileManagerUnix::Init(UBOOL Startup)
 #if SHIPPING_PC_GAME
 	bIsRunningInstalled = TRUE;
 #else
-	// for development, use a commandline param (-installed)
-	bIsRunningInstalled = ParseParam(appCmdLine(),TEXT("INSTALLED"));
+	// The game keeps everything it writes in its own folder; -USEHOMEDIR (or Epic's -installed) uses the user's
+	// preference folder instead, which is retail's default. See FFileManagerWindows::Init.
+	bIsRunningInstalled = ParseParam(appCmdLine(),TEXT("USEHOMEDIR")) || ParseParam(appCmdLine(),TEXT("INSTALLED"));
 #endif
 	if( bIsRunningInstalled )
 	{

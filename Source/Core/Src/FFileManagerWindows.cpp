@@ -354,8 +354,10 @@ void FFileManagerWindows::Init(UBOOL Startup)
 	// shipping PC game 
 	bIsRunningInstalled = TRUE;
 #else
-	// for development, use a commandline param (-installed)
-	bIsRunningInstalled = ParseParam(appCmdLine(),TEXT("installed"));
+	// The game keeps everything it writes (inis, saves, logs, screenshots, the local shader cache, mods under
+	// UTGame\Published) in its own folder, as retail does with -nohomedir. -USEHOMEDIR (or Epic's -installed) uses
+	// My Documents\My Games\<game> instead, which is retail's default.
+	bIsRunningInstalled = ParseParam(appCmdLine(),TEXT("USEHOMEDIR")) || ParseParam(appCmdLine(),TEXT("installed"));
 #endif
 
 	// Allow overriding use of My Documents folder with -NOHOMEDIR

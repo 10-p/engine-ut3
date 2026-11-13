@@ -20,6 +20,22 @@ UT3.exe DM-Deck -ini:Engine:[SystemSettings]:MaxMultisamples=1 -ini:Game:[Engine
   survive it; `tools/dev/set-quality.py` writes a bucket plus single overrides into a run tree instead.
 - Retail's exe has no `-ini:`. An A/B run against it changes the files of both trees the same way.
 
+## Where the game writes: its own folder
+
+Everything the game writes (inis, profiles and saves, logs, screenshots, the local shader cache) goes into the
+game's own folder, and mods are found in `UTGame\Published\CookedPC` there. Retail does that only with
+`-nohomedir`; here it is the default, so several copies of the game never share state and a test never touches a
+player's real profile.
+
+| Switch | Effect |
+|---|---|
+| (none) | the game folder (retail's `-nohomedir`, which is still accepted) |
+| `-usehomedir` | `My Documents\My Games\Unreal Tournament 3`, retail's default: a player's existing profile and installed mods are used (`-installed` is Epic's name for the same) |
+| `-USERDIR=<folder>` | that folder as the user folder; relative to `Binaries`. Several instances from one game folder each get their own |
+
+What to keep in mind: the game folder must be writable (not under `Program Files` without rights), and a mod
+installer that writes to My Documents needs `-usehomedir` or its files moved to `UTGame\Published\CookedPC`.
+
 ## `WHEREAMI` and `TELEPORT <x> <y> <z> [<yaw> [<pitch>]]`
 
 Console commands (the console, a key binding, an exec file given with `-exec=`).
