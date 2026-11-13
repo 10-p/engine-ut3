@@ -7938,8 +7938,14 @@ void FScriptCompiler::CompileClassDeclaration( FToken& Token, UBOOL& NeedSemicol
 							{
 								// this means that the parent class is located in another package, so we won't be able to export this class to the same classes file
 								//hmm should this be an error?
+								// Its header name is then the package default, whether the parent was compiled in this run or loaded
+								// (a loaded class has no header name), so that a full build and a partial one export the same headers.
+								Class->ClassHeaderFilename = TEXT("");
 							}
-							Class->ClassHeaderFilename = SuperClass->ClassHeaderFilename;
+							else
+							{
+								Class->ClassHeaderFilename = SuperClass->ClassHeaderFilename;
+							}
 						}
 					}
 					else
@@ -8522,8 +8528,14 @@ void FScriptCompiler::CompileInterfaceDeclaration( FToken& Token, UBOOL& NeedSem
 							{
 								// this means that the parent class is located in another package, so we won't be able to export this class to the same classes file
 								//hmm should this be an error?
+								// Its header name is then the package default, whether the parent was compiled in this run or loaded
+								// (a loaded class has no header name), so that a full build and a partial one export the same headers.
+								Class->ClassHeaderFilename = TEXT("");
 							}
-							Class->ClassHeaderFilename = SuperClass->ClassHeaderFilename;
+							else
+							{
+								Class->ClassHeaderFilename = SuperClass->ClassHeaderFilename;
+							}
 						}
 					}
 					else

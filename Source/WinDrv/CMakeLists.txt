@@ -9,5 +9,5 @@ ut3_package(WinDrv PCH Inc/WinDrv.h
     Src/WinSplash.cpp
     Src/WinViewport.cpp
     Src/XnaForceFeedbackManager.cpp
-  DEPENDS Engine
+  DEPENDS Engine NullAudio
 )

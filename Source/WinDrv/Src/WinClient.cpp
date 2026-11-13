@@ -5,6 +5,7 @@
 
 #include "WinDrv.h"
 #include "EngineAudioDeviceClasses.h"
+#include "NullAudio.h"
 #include "../../Launch/Resources/resource.h"
 #pragma pack(push,8)
 #include <oleauto.h>
@@ -350,11 +351,8 @@ void UWindowsClient::Init( UEngine* InEngine )
 	// Initialize the audio device.
 	if( GEngine->bUseSound )
 	{
-		AudioDevice = ConstructObject<UAudioDevice>( AudioDeviceClass );
-		if( !AudioDevice->Init() )
-		{
-			AudioDevice = NULL;
-		}
+		// The configured device, or the null device where that one is absent or cannot start.
+		AudioDevice = appCreateAudioDevice( AudioDeviceClass );
 	}
 
 	// remove bulk data if no sounds were initialized

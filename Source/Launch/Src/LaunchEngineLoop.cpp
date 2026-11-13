@@ -32,6 +32,7 @@ extern void AutoInitializeRegistrantsPS3Drv( INT& Lookup );
 extern void AutoInitializeRegistrantsEditor( INT& Lookup );
 extern void AutoInitializeRegistrantsUnrealEd( INT& Lookup );
 extern void AutoInitializeRegistrantsALAudio( INT& Lookup );
+extern void AutoInitializeRegistrantsNullAudio( INT& Lookup );
 extern void AutoInitializeRegistrantsWinDrv( INT& Lookup );
 extern void AutoInitializeRegistrantsSDLDrv( INT& Lookup );
 extern void AutoInitializeRegistrantsWarfareGame( INT& Lookup );
@@ -2615,6 +2616,7 @@ void InitializeRegistrantsAndRegisterNames()
 #if WITH_UE3_NETWORKING
 	AutoInitializeRegistrantsIpDrv( Lookup );
 #endif	//#if WITH_UE3_NETWORKING
+	AutoInitializeRegistrantsNullAudio( Lookup );
 #if defined(XBOX)
 	AutoInitializeRegistrantsXeAudio( Lookup );
 	AutoInitializeRegistrantsXeDrv( Lookup );
