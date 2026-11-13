@@ -2842,7 +2842,7 @@ INT UMakeCommandlet::Main( const FString& Params )
             break;
         }
 
-		if ( bNeedsCompile )
+		if ( bNeedsCompile && !ParseParam(appCmdLine(),TEXT("HEADERSONLY")) )
 		{
 			// Save package.
 			ULinkerLoad* Conform = NULL;

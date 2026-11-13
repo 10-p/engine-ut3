@@ -354,7 +354,8 @@ void FMacroProcessingFilter::Process( const TCHAR* Begin, const TCHAR* End, FStr
 			InQuote = !InQuote;
 		}
 		
-		if ( ch != CALL_MACRO_CHAR || (!SourceBuffer.IsMacro() && (InComment || MultilineCommentLevel > 0)) ) 
+		// Outside of a macro's own text, the macro character inside a string is text, as in retail script ("`k", Asc("`")).
+		if ( ch != CALL_MACRO_CHAR || (!SourceBuffer.IsMacro() && (InComment || MultilineCommentLevel > 0 || InQuote)) ) 
 		{
 
 			if ( IsOutputEnabled() || ch == TEXT('\r') || ch == TEXT('\n') ) 

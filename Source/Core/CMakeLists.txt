@@ -23,6 +23,7 @@ ut3_package(Core PCH Inc/CorePrivate.h
     Src/UFactory.cpp
     Src/UHelpCommandlet.cpp
     Src/UnAnsi.cpp
+    Src/UT3CoreNatives.cpp
     Src/UnArchive.cpp
     Src/UnAsyncLoading.cpp
     Src/UnAsyncLoadingUnix.cpp

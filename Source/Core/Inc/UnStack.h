@@ -77,11 +77,12 @@ enum EFunctionFlags
 	FUNC_HasOutParms	= 0x00400000,	// function has out (pass by reference) parameters
 	FUNC_HasDefaults	= 0x00800000,	// function has structs that contain defaults
 	FUNC_NetClient		= 0x01000000,	// function is executed on clients
+	FUNC_NetDemoRecording = 0x02000000,	// function is written to a demo recording and executed when it is played back ('demorecording', UT3 branch)
 
 	// Combinations of flags.
 	FUNC_FuncInherit        = FUNC_Exec | FUNC_Event,
 	FUNC_FuncOverrideMatch	= FUNC_Exec | FUNC_Final | FUNC_Latent | FUNC_PreOperator | FUNC_Iterator | FUNC_Static | FUNC_Public | FUNC_Protected,
-	FUNC_NetFuncFlags       = FUNC_Net | FUNC_NetReliable | FUNC_NetServer | FUNC_NetClient,
+	FUNC_NetFuncFlags       = FUNC_Net | FUNC_NetReliable | FUNC_NetServer | FUNC_NetClient | FUNC_NetDemoRecording,
 
 	FUNC_AllFlags		= 0xFFFFFFFF,
 };

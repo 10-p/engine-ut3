@@ -1538,6 +1538,8 @@ extern UBOOL					GIsGameThreadIdInitialized;
 /** Whether we are tracing script to a log file */
 extern UBOOL					GIsUTracing;
 #endif
+/** Name of the replicated function script is running under, NAME_None outside of one. */
+extern FName					GNetScriptFunctionName;
 
 /** Whether to emit begin/ end draw events.											*/
 extern UBOOL					GEmitDrawEvents;

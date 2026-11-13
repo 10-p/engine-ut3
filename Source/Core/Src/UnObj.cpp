@@ -1939,7 +1939,7 @@ UState* UObject::FindState( FName InName )
 /**
  * Determines whether the specified object should load values using PerObjectConfig rules
  */
-static UBOOL UsesPerObjectConfig( UObject* SourceObject )
+UBOOL UsesPerObjectConfig( UObject* SourceObject )
 {
 	checkSlow(SourceObject);
 	return (SourceObject->GetClass()->HasAnyClassFlags(CLASS_PerObjectConfig) && !SourceObject->HasAnyFlags(RF_ClassDefaultObject));
@@ -1948,7 +1948,7 @@ static UBOOL UsesPerObjectConfig( UObject* SourceObject )
 /**
  * Returns the file to load ini values from for the specified object, taking into account PerObjectConfig-ness
  */
-static FString GetConfigFilename( UObject* SourceObject )
+FString GetConfigFilename( UObject* SourceObject )
 {
 	checkSlow(SourceObject);
 

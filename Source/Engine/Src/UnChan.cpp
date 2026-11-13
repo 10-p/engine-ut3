@@ -1213,12 +1213,17 @@ void UActorChannel::ReceivedBunch( FInBunch& Bunch )
 			}
 
 			// validate that the function is callable here
-			UBOOL bCanExecute = ( (Function->FunctionFlags & FUNC_Net) && (Function->FunctionFlags & (Connection->Driver->ServerConnection ? FUNC_NetClient : FUNC_NetServer)) &&
+			// a demo being played back also carries the functions recorded for demos only
+			const DWORD AcceptedFromServer = FUNC_NetClient | ((UObject*)Connection->Driver == (UObject*)GWorld->DemoRecDriver ? FUNC_NetDemoRecording : 0);
+			UBOOL bCanExecute = ( (Function->FunctionFlags & FUNC_Net) && (Function->FunctionFlags & (Connection->Driver->ServerConnection ? AcceptedFromServer : FUNC_NetServer)) &&
 									(Connection->Driver->ServerConnection != NULL || Actor->bNetOwner) );
 			if (bCanExecute)
 			{
-				// Call the function.
+				// Call the function; script can ask whether it runs under a replicated call.
+				const FName SavedNetFunctionName = GNetScriptFunctionName;
+				GNetScriptFunctionName = Function->GetFName();
 				Actor->ProcessEvent( Function, Parms );
+				GNetScriptFunctionName = SavedNetFunctionName;
 				//debugfSuppressed( NAME_DevNetTraffic, TEXT("      Call RPC: %s"), *Function->GetName() );
 			}
 			else

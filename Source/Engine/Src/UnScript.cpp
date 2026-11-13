@@ -2505,7 +2505,7 @@ void AActor::ProcessDemoRecFunction( UFunction* Function, void* Parms, FFrame* S
 	// check to see if there is function replication
 	// @todo demo: Is this really the right thing to do? Don't need to check FUNC_NetServer
 	// because we don't support client side recording
-	if (Function->FunctionFlags & FUNC_NetClient)
+	if (Function->FunctionFlags & (FUNC_NetClient | FUNC_NetDemoRecording))
 	{
 		bNeedsReplication = TRUE;
 	}

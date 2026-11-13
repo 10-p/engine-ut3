@@ -1710,6 +1710,9 @@ public:
 
 	void SaveConfig( QWORD Flags=CPF_Config, const TCHAR* Filename=NULL );
 
+	/** Removes this object's config values from its .ini file: the named property, or all of them. */
+	void ClearConfig( const TCHAR* PropertyName=NULL );
+
 	/**
 	 * Imports property values from an .ini file.
 	 *
@@ -2612,6 +2615,11 @@ public:
 	DECLARE_FUNCTION(execNativeParm);
 	DECLARE_FUNCTION(execSaveConfig);
 	DECLARE_FUNCTION(execStaticSaveConfig);
+	DECLARE_FUNCTION(execClearConfig);
+	DECLARE_FUNCTION(execStaticClearConfig);
+	DECLARE_FUNCTION(execIsNetScript);
+	DECLARE_FUNCTION(execGetNetFuncName);
+	DECLARE_FUNCTION(execTimeStamp);
 	DECLARE_FUNCTION(execGetPerObjectConfigSections);
 	DECLARE_FUNCTION(execGetEnum);
 	DECLARE_FUNCTION(execDynamicLoadObject);

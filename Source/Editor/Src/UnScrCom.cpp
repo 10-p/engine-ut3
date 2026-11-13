@@ -5608,6 +5608,7 @@ UBOOL FScriptCompiler::IsValidFunctionSpecifier( const FToken& Token )
 		||  Token.Matches(NAME_Delegate)
 		||  Token.Matches(NAME_Server)
 		||  Token.Matches(NAME_Client)
+		||  Token.Matches(TEXT("DemoRecording"))
 	    ||  Token.Matches(NAME_Reliable)
 		||	Token.Matches(NAME_Unreliable)
 		|| (Token.Matches(NAME_Event) && (TopNest->Allow & ALLOW_Function) )
@@ -7170,14 +7171,17 @@ static UProperty* GroupProperty( UStruct* Scope, UProperty* Previous, QWORD Prop
 			UProperty* Property = *It;
 
 			// Make sure we don't insert anything between noexport variables.
-			if( Property->HasAnyPropertyFlags(CPF_NoExport) && Property->GetName().Left(8) != TEXT("Vftable_") )
+			if( Property->HasAnyPropertyFlags(CPF_NoExport) )
 			{
 				break;
 			}
 
 			// Make sure the type and transient behaviour are identical.
 			UBOOL	SamePropertyType	= Property->GetClass()->GetFName() == ClassName;
-			UBOOL	SameGroup			= TRUE; // really no reason for this now... (Property->PropertyFlags & CPF_Transient) == (PropertyFlags & CPF_Transient);
+			// The UT3 branch groups as the main line did in early 2007, and retail class layouts depend on it:
+			// transient and non-transient properties apart, and (above) nothing moved past a noexport property,
+			// the table pointer of a native interface included.
+			UBOOL	SameGroup			= (Property->PropertyFlags & CPF_Transient) == (PropertyFlags & CPF_Transient);
 
 			if( SamePropertyType && SameGroup )
 			{
@@ -7491,11 +7495,8 @@ UProperty* FScriptCompiler::GetVarNameAndDim
 				}
 			}
 
-			if ( Array == NULL )
-			{
-				// don't group dynamic byte arrays together with bytes
-				Prev = GroupProperty( Scope, Prev, VarProperty.PropertyFlags, UByteProperty::StaticClass()->GetFName() );
-			}
+			// The UT3 branch places an array of bytes after the bytes too; retail class layouts depend on it.
+			Prev = GroupProperty( Scope, Prev, VarProperty.PropertyFlags, UByteProperty::StaticClass()->GetFName() );
 
 			NewProperty = new(NewScope,PropertyName,ObjectFlags)UByteProperty;
 			((UByteProperty*)NewProperty)->Enum = VarProperty.Enum;
@@ -7506,11 +7507,8 @@ UProperty* FScriptCompiler::GetVarNameAndDim
 		}
 		else if( VarProperty.Type==CPT_Bool )
 		{
-			if ( Array == NULL )
-			{
-				// don't group dynamic bool arrays together with bools
-				Prev = GroupProperty( Scope, Prev, VarProperty.PropertyFlags, UBoolProperty::StaticClass()->GetFName() );
-			}
+			// The UT3 branch places an array of bools after the bools too; retail class layouts depend on it.
+			Prev = GroupProperty( Scope, Prev, VarProperty.PropertyFlags, UBoolProperty::StaticClass()->GetFName() );
 
 			NewProperty = new(NewScope,PropertyName,ObjectFlags)UBoolProperty;
 		}
@@ -8753,6 +8751,13 @@ void FScriptCompiler::CompileFunctionDeclaration( FToken& Token, UBOOL& NeedSemi
 			FuncInfo.FunctionFlags |= FUNC_Net;
 			FuncInfo.FunctionFlags |= FUNC_NetClient;
 			// also implicitly mark client function as simulated
+			FuncInfo.FunctionFlags |= FUNC_Simulated;
+		}
+		else if ( Token.Matches(TEXT("DemoRecording")) )
+		{
+			// replicated into demo recordings only; simulated like a client function
+			FuncInfo.FunctionFlags |= FUNC_Net;
+			FuncInfo.FunctionFlags |= FUNC_NetDemoRecording;
 			FuncInfo.FunctionFlags |= FUNC_Simulated;
 		}
 		else if ( Token.Matches(NAME_Reliable) )
@@ -11744,6 +11749,33 @@ static void LogClasses( const FClassTree* Node, INT& Indent )
 // Make all scripts.
 // Returns 1 if success, 0 if errors.
 // Not recursive.
+
+/**
+ * Logs the property chain of every struct of a package in declaration order (make -dumplayout), in the form
+ * tools/dev/ucode.py prints for a package on disk, so that two builds of the same script can be compared.
+ */
+static void DumpScriptLayout( UPackage* Package )
+{
+	for ( TObjectIterator<UStruct> It; It; ++It )
+	{
+		UStruct* Struct = *It;
+		if ( Package != NULL && !Struct->IsIn(Package) )
+		{
+			continue;
+		}
+		warnf( TEXT("LAYOUT S %s %s"), *Struct->GetClass()->GetName(), *Struct->GetPathName(Package) );
+		for ( UField* Field = Struct->Children; Field; Field = Field->Next )
+		{
+			UProperty* Property = Cast<UProperty>(Field);
+			if ( Property != NULL )
+			{
+				warnf( TEXT("LAYOUT P %s %s %i %08X%08X"), *Property->GetName(), *Property->GetClass()->GetName(), Property->ArrayDim,
+					(DWORD)(Property->PropertyFlags>>32), (DWORD)Property->PropertyFlags );
+			}
+		}
+	}
+}
+
 //
 UBOOL UEditorEngine::MakeScripts( UClass* BaseClass, FFeedbackContext* Warn, UBOOL MakeAll, UBOOL Booting, UBOOL MakeSubclasses, UPackage* LimitOuter/* = NULL */, UBOOL bParseOnly/*=0 */)
 {
@@ -11824,8 +11856,18 @@ UBOOL UEditorEngine::MakeScripts( UClass* BaseClass, FFeedbackContext* Warn, UBO
 				*/ 
 				ExportNativeHeaders(LimitOuter, AllClasses);
 
-				Success = Success && CompileStructDefaults( ScriptStructs, Compiler, BaseClass );
-				Success = Success && Compiler.CompileClassDefaults( AllClasses, MakeSubclasses );
+				if ( ParseParam(appCmdLine(),TEXT("DUMPLAYOUT")) )
+				{
+					DumpScriptLayout( LimitOuter );
+				}
+
+				// -headersonly stops here: every package's native headers are written in one run, whatever the
+				// layout of the native classes in this executable, and no package is saved.
+				if ( !ParseParam(appCmdLine(),TEXT("HEADERSONLY")) )
+				{
+					Success = Success && CompileStructDefaults( ScriptStructs, Compiler, BaseClass );
+					Success = Success && Compiler.CompileClassDefaults( AllClasses, MakeSubclasses );
+				}
 			}
 			catch ( TCHAR* ErrorMsg )
 			{

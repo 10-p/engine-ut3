@@ -8,6 +8,7 @@ walk ends exactly at the stored script size and the trailing fields end exactly 
   ucode.py census [--vsize N] PATH...     decode everything under the paths; totals, failures by token
   ucode.py dis    [--vsize N] FILE [Name] listing of one object's script (Name: full path or a suffix), or all
   ucode.py props  FILE                    property chain of every class, struct, state and function
+  ucode.py layout FILE                    the same in the form 'make -dumplayout' logs (see layout-diff.py)
   ucode.py natives FILE                   native functions: index, flags, owner, name
 
 --vsize is the width of a variable size in the bytecode: 1 in the UT3 branch (default), 2 in Epic's main line.
@@ -311,6 +312,17 @@ def props(path):
                 t = cls[:-8] + (f"<{','.join(p['refs'])}>" if p['refs'] else '')
                 print(f"  {p['name']} {t} dim={p['dim']} flags={p['flags']:#x}")
 
+def layout(path):
+    """The lines make -dumplayout logs, for a package on disk: 'S class path' then 'P name class dim flags'."""
+    pk = upk.Package(path)
+    for i in struct_exports(pk):
+        f = Field(pk, i)
+        print(f'S {f.cls} {pk.full_name(i)}')
+        for c, cls in children(pk, f):
+            if cls.endswith('Property'):
+                p = read_property(pk, c)
+                print(f"P {p['name']} {cls} {p['dim']} {p['flags']:016X}")
+
 def natives(path):
     pk = upk.Package(path)
     for i in struct_exports(pk):
@@ -325,6 +337,7 @@ def main(argv):
     cmd, args = argv[0], argv[1:]
     if cmd == 'census': return census(args, vsize)
     if cmd == 'props': return props(args[0])
+    if cmd == 'layout': return layout(args[0])
     if cmd == 'natives': return natives(args[0])
     if cmd == 'dis':
         pk = upk.Package(args[0]); want = args[1] if len(args) > 1 else None
