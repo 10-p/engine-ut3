@@ -1508,7 +1508,10 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 	}
 
 #endif
+#endif	// !CONSOLE && !PLATFORM_UNIX
 
+#if !CONSOLE
+	// (on Unix too: only the "scripts are outdated" check above is Windows code)
 	if( Token == TEXT("MAKE") )
 	{
 		// allow ConditionalLink() to call Link() for non-intrinsic classes during make
@@ -1936,8 +1939,8 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 			Class->GetDefaultObject<UCommandlet>()->CreateCustomEngine();
 			if ( GEngine == NULL )
 			{
-#if !_WINDOWS  // !!! FIXME
-				STUBBED("GIsEditor");
+#if !UT3_WITH_EDITOR_COMMANDLETS
+				// a build without the Editor package has no editor engine to give a commandlet
 #else
 				if ( GIsEditor )
 				{
@@ -1981,10 +1984,10 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 			}
 	
 
-#if !CONSOLE && _WINDOWS
+#if !CONSOLE
 			// Load in the console support dlls so commandlets can convert data
 			GConsoleSupportContainer->LoadAllConsoleSupportModules();
-#endif //!_CONSOLE && _WINDOWS
+#endif //!_CONSOLE
 
 			UCommandlet* Commandlet = ConstructObject<UCommandlet>( Class );
 			check(Commandlet);

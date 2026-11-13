@@ -12,7 +12,8 @@
 -----------------------------------------------------------------------------*/
 
 // Boundary to align class properties on.
-#ifdef _MSC_VER
+// (desktop builds of every compiler use 4: generated headers and the script's size check carry the value)
+#if defined(_MSC_VER) || !CONSOLE
 #define PROPERTY_ALIGNMENT 4
 #else
 #define PROPERTY_ALIGNMENT 8
