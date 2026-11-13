@@ -305,6 +305,10 @@ public:
 		STAT(CurrentAllocs--);
 
 		// Windows version.
+		if( PoolIndirect[(DWORD)Ptr>>27] == NULL )
+		{
+			appErrorf( TEXT("FMallocWindows::Free: %08X was not allocated by this allocator"), (DWORD)Ptr );
+		}
 		FPoolInfo* Pool = &PoolIndirect[(DWORD)Ptr>>27][((DWORD)Ptr>>16)&2047];
 		checkSlow(Pool->Bytes!=0);
 		if( Pool->Table!=&OsTable )

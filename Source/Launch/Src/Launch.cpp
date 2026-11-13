@@ -299,7 +299,8 @@ INT WINAPI WinMain( HINSTANCE hInInstance, HINSTANCE hPrevInstance, char*, INT n
 #ifdef _DEBUG
 	if( TRUE )
 #else
-	if( IsDebuggerPresent() )
+	// -noexceptionhandler leaves a crash to the system (a debugger started on demand sees it where it happened).
+	if( IsDebuggerPresent() || ParseParam(CmdLine,TEXT("noexceptionhandler")) )
 #endif
 	{
 		// Don't use exception handling when a debugger is attached to exactly trap the crash. This does NOT check
