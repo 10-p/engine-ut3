@@ -192,6 +192,37 @@ What retail does for mods that this tree did not:
 **Test conveniences** (as in engine-uc2): `-ini:<File>:[<Section>]:<Key>=<Value>`, `TELEPORT`, `WHEREAMI`,
 `-USERDIR=`; see `docs/CHEAT-COMMANDS.md`.
 
+## Front end, HUD and campaign start against retail
+
+`tools/dev/ui-walk.sh` plays the same scripted walk (keys, clicks, named screenshots) on retail's exe and on ours.
+
+| Walk | Result |
+|---|---|
+| First screens of a fresh profile | retail: key prompt, low-spec warning, login screen; ours: low-spec warning, main menu (no key, no login: see below) |
+| Main menu, Instant Action, game mode, map, settings, Start Game | the same screens, lists and previews; Titan Pack modes and maps listed on both |
+| Loading screen, waiting HUD, playing HUD, mid-game scoreboard | the same: health, ammo, score, crosshair, weapon bar |
+| Campaign, New Campaign, options, first mission briefing | the same, to "Begin Mission" on the Rising Sun briefing |
+
+What it took:
+
+| Finding | Now |
+|---|---|
+| Retail's main menu opens the key prompt until the account interface says the product key is valid; that interface is GameSpy's | `OnlineSubsystemPC` implements `OnlineAccountInterface`: no service, nothing to check, the key is valid. Retail's exe gets the real key typed once per tree by `walks/retail-key.walk` from a private file |
+| Text inside a scroll frame (every message box) was not drawn: the canvas wrote its mask into the stencil buffer with the back buffer bound, which does not go with the scene depth buffer | the mask is drawn against the scene colour surface and the canvas target restored, as the later main line does |
+| A message box laid itself out once, before its message label had a size | it is placed again while retail's script flag `bRepositionButtons` is set, until the labels' sizes settle |
+| A scroll frame showed a scrollbar when content and frame were equal: the two sizes come out a few millionths of a pixel apart, either way (retail, built with Visual C++ 2005's x87 code, lands on "equal") | a scrollbar needs content larger by more than a hundredth of a pixel |
+| No crosshair and no weapon bar: retail's script applies the profile's settings only when `UTPlayerController.IsEpicInternal()` says yes, and retail's exe applies them | the native answers yes |
+| Retail-mode trees lacked `TitanPack.ini` and `DLC_MapInfo.ini` | `mkrun.sh --retail` copies every ini of the install |
+
+Differences that remain, all from running without GameSpy: no login screen (the local subsystem always has a local
+player, where retail starts signed out and offers "Play Offline"), the wording of the offline notice, the profile
+name shown ("Player1" for "Player [Offline]").
+
+**Frame-for-frame comparison.** `tools/dev/ab-frames.sh` runs both exes in Epic's benchmark mode with every frame
+dumped (`-benchmark -dumpmovie -seconds=N`): a fixed time step and frames taken from the back buffer, so frame K is
+the same moment on both sides, on the private X server or on the real GPU. DM-Deck, pinned view, lowest bucket:
+0.08% of pixels differ from the second second on.
+
 ## Findings carried over from the analysis (see `../../../docs/decision-report.md`)
 
 - The UT3 branch encodes bytecode sizes in one byte where this tree uses two (`VariableSizeType`, `Core/Inc/UnStack.h`).
