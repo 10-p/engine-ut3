@@ -1,0 +1,28 @@
+# Third-party libraries built from the sources vendored here (see tools/dev/vendor-thirdparty.py).
+
+add_library(ut3_thirdparty_settings INTERFACE)
+if(MSVC)
+  target_compile_definitions(ut3_thirdparty_settings INTERFACE _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS)
+  if(CMAKE_C_COMPILER_ID STREQUAL "Clang")
+    target_compile_options(ut3_thirdparty_settings INTERFACE -Wno-everything)
+  endif()
+endif()
+
+set(_Z zlib/Src)
+add_library(zlib STATIC ${_Z}/adler32.c ${_Z}/compress.c ${_Z}/crc32.c ${_Z}/deflate.c ${_Z}/gzio.c ${_Z}/infback.c
+  ${_Z}/inffast.c ${_Z}/inflate.c ${_Z}/inftrees.c ${_Z}/trees.c ${_Z}/uncompr.c ${_Z}/zutil.c)
+target_include_directories(zlib PUBLIC zlib/Inc PRIVATE zlib/Src)
+target_link_libraries(zlib PRIVATE ut3_thirdparty_settings)
+
+set(_P libPNG)
+add_library(png STATIC ${_P}/png.c ${_P}/pngerror.c ${_P}/pngget.c ${_P}/pngmem.c ${_P}/pngpread.c ${_P}/pngread.c
+  ${_P}/pngrio.c ${_P}/pngrtran.c ${_P}/pngrutil.c ${_P}/pngset.c ${_P}/pngtrans.c ${_P}/pngwio.c ${_P}/pngwrite.c
+  ${_P}/pngwtran.c ${_P}/pngwutil.c)
+target_include_directories(png PUBLIC libPNG)
+target_compile_definitions(png PRIVATE PNG_NO_MMX_CODE)
+target_link_libraries(png PUBLIC zlib PRIVATE ut3_thirdparty_settings)
+
+file(GLOB _LZO_SOURCES CONFIGURE_DEPENDS lzopro/src/*.c)
+add_library(lzopro STATIC ${_LZO_SOURCES})
+target_include_directories(lzopro PUBLIC lzopro/include PRIVATE lzopro/src)
+target_link_libraries(lzopro PRIVATE ut3_thirdparty_settings)
