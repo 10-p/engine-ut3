@@ -31,11 +31,6 @@ void AUTPlayerController::HearSound( USoundCue* InSoundCue, AActor* SoundPlayer,
 		eventClientHearSound(InSoundCue, SoundPlayer, (SoundPlayer->Location == SoundLocation) ? FVector(0.f) : SoundLocation, bStopWhenOwnerDestroyed, FALSE);
 		return;
 	}
-	else if (bDedicatedServerSpectator)
-	{
-		// dedicated server spectator ignores sounds not played on self
-		return;
-	}
 
 	// Get simple listener/speaker pair
 	FVector ModifiedSoundLocation = SoundLocation;

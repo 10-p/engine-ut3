@@ -1622,7 +1622,7 @@ INT AUTVoteReplicationInfo::GetMapIndex(INT MapId)
 {
 	for (INT i=0;i<Maps.Num(); i++)
 	{
-		if (Maps(i).MapId == MapId)
+		if (Maps(i).MapID == MapId)
 		{
 			return i;
 		}
@@ -1652,7 +1652,7 @@ INT AUTVoteCollector::GetMapIndex(INT MapId)
 {
 	for (INT i=0;i<Votes.Num(); i++)
 	{
-		if (Votes(i).MapId == MapId)
+		if (Votes(i).MapID == MapId)
 		{
 			return i;
 		}
@@ -1959,38 +1959,6 @@ void UUTProfileSettings::ResetToDefault(int ProfileId)
 	}
 }
 
-/**
-* Increments the value for "mix it up" (win on each gametype)
-*
-* @param GameType the game type that was just won on
-*
-* @return true if all have been beaten, false otherwise
-*/
-UBOOL UUTProfileSettings::IncrementMixItUp(INT GameType)
-{
-	//Only support DM,TDM,DUEL,CTF,VCTF,WAR
-	UBOOL bShouldUnlock = FALSE;
-
-	if (GameType < 6)
-	{   
-		DWORD GameTypeMask = (0xF << GameType);
-		INT CurrentValue = 0;
-		
-		// Read the value so we can or the match type in
-		if (GetAchievementValue(UCONST_UTAID_ACHIEVEMENT_RANKED_MixItUp, CurrentValue) == TRUE)
-		{
-			CurrentValue |= GameTypeMask;
-			// Now replace the value with the new one
-			bShouldUnlock = UpdateAchievementBitMask(UCONST_UTAID_ACHIEVEMENT_RANKED_MixItUp, CurrentValue);
-		}
-		else
-		{
-			debugf(NAME_Error,TEXT("Internal badness in mix it up achievement"));
-		}
-	}	
-
-	return bShouldUnlock;
-}
 
 /**
 * Updates the around the world achievement with the map that was just won
@@ -2002,7 +1970,7 @@ UBOOL UUTProfileSettings::IncrementMixItUp(INT GameType)
 */
 UBOOL UUTProfileSettings::UpdateAroundTheWorld(INT MapContextId)
 {
-	DWORD MapMask = 1 << MapContextId;
+	DWORD MapMask = 1u << (MapContextId & 31);
 	INT CurrentValue = 0;
 	UBOOL bShouldUnlock = FALSE;
 
@@ -2031,7 +1999,7 @@ UBOOL UUTProfileSettings::UpdateAroundTheWorld(INT MapContextId)
 */
 UBOOL UUTProfileSettings::UpdateGetItOn(INT MapContextId)
 {
-	DWORD MapMask = 1 << MapContextId;
+	DWORD MapMask = 1u << (MapContextId & 31);
 	INT CurrentValue = 0;
 	UBOOL bShouldUnlock = FALSE;
 

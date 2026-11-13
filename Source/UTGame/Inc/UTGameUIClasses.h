@@ -1442,6 +1442,26 @@ public:
     virtual UObject* GetUObjectInterfaceUIListElementProvider(){return this;}
     virtual UObject* GetUObjectInterfaceUIListElementCellProvider(){return this;}
     NO_DEFAULT_CONSTRUCTOR(UUTUIDataStore_2DStringList)
+	/* === UIListElementProvider === */
+	virtual TArray<FName> GetElementProviderTags();
+	virtual INT GetElementCount( FName FieldName );
+	virtual UBOOL GetListElements( FName FieldName, TArray<INT>& out_Elements );
+	virtual UBOOL IsElementEnabled( FName FieldName, INT CollectionIndex );
+	virtual TScriptInterface<class IUIListElementCellProvider> GetElementCellSchemaProvider( FName FieldName );
+	virtual TScriptInterface<class IUIListElementCellProvider> GetElementCellValueProvider( FName FieldName, INT ListIndex );
+	virtual TScriptInterface<class IUIListElementProvider> ResolveListElementProvider( const FString& PropertyName );
+
+	/* === UIListElementCellProvider === */
+	virtual void GetElementCellTags( FName FieldName, TMap<FName,FString>& out_CellTags );
+	virtual UBOOL GetCellFieldType( FName FieldName, const FName& CellTag, BYTE& out_CellFieldType );
+	virtual UBOOL GetCellFieldValue( FName FieldName, const FName& CellTag, INT ListIndex, struct FUIProviderFieldValue& out_FieldValue, INT ArrayIndex=INDEX_NONE );
+
+	/* === UIDataProvider interface === */
+	virtual void GetSupportedDataFields( TArray<struct FUIDataProviderField>& out_Fields );
+	virtual UBOOL GetFieldValue( const FString& FieldName, struct FUIProviderFieldValue& out_FieldValue, INT ArrayIndex=INDEX_NONE );
+
+	/** The editor's column set for a field (EditorListData, then ConstEditorListData), NULL if there is none. */
+	const struct FSAEditorData* FindEditorListData( FName FieldName ) const;
 };
 
 class UUTUIDataStore_CustomChar : public UUIDataStore, public IUIListElementProvider
@@ -4272,6 +4292,9 @@ public:
 	 * By default this function recursively calls itself on all of its children.
 	 */
 	virtual void PreRenderCallback();
+
+	/** Positions the elements of the input box for the size of the viewport. */
+	void LayoutScene();
 };
 
 struct UTUIScene_MidGameMenu_eventEndLoading_Parms
@@ -6038,13 +6061,6 @@ public:
 	 * @param Canvas	Canvas to draw to.
 	 */
 	virtual void DrawUIToast(FCanvas* Canvas);
-
-	/**
-	 * Renders the screen warning message
-	 *
-	 * @param Canvas	Canvas to draw to.
-	 */
-	virtual void DrawScreenWarningMessage( FCanvas* Canvas );
 
 	/**
 	 * Render all the active scenes

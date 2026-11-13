@@ -98,13 +98,6 @@ cpptext
 	virtual void DrawUIToast(FCanvas* Canvas);
 
 	/**
-	 * Renders the screen warning message
-	 *
-	 * @param Canvas	Canvas to draw to.
-	 */
-	virtual void DrawScreenWarningMessage( FCanvas* Canvas );
-
-	/**
 	 * Render all the active scenes
 	 */
 	virtual void RenderScenes( FCanvas* Canvas );

@@ -203,48 +203,6 @@ void UUTGameUISceneClient::DrawUIToast(FCanvas* Canvas)
 
 
 
-/**
- * Renders the screen warning message
- *
- * @param Canvas	Canvas to draw to.
- */
-void UUTGameUISceneClient::DrawScreenWarningMessage( FCanvas* Canvas )
-{
-	// @todo: Support a separate font other than the toast font for screen warnings?
-	if( ToastFont != NULL && ScreenWarningMessage.Len() > 0 )
-	{
-		// @todo: Allow these to be configurable in script?
-		const float ScreenWarningScale = 1.75f;
-		const FLinearColor MessageColor( 0.9f, 0.9f, 0.9f, 1.0f );
-		const FLinearColor MessageBackgroundColor( 0.0f, 0.0f, 0.0f, 0.9f );
-
-		// Grab the viewport size
-		FVector2D ViewportSize;
-		GetViewportSize( ( ActiveScenes.Num() > 0 ) ? ActiveScenes( 0 ) : NULL, ViewportSize );
-
-		// Handle aspect ratio
-		const FLOAT ScaleFactor = ScreenWarningScale * ViewportSize.Y / 768.0f;	// We use 1024x768 for our base sizes.
-		const FLOAT Padding = 8.0f * ScaleFactor;	// In pixels;
-
-		// Calculate message size using the text size plus some padding.
-		FIntPoint MessageIntSize;
-		StringSize( ToastFont, MessageIntSize.X, MessageIntSize.Y, TEXT("%s"), *ScreenWarningMessage );
-		FVector2D MessageSize;
-		MessageSize.X = MessageIntSize.X * ScaleFactor + Padding * 6.0f;
-		MessageSize.Y = MessageIntSize.Y * ScaleFactor + Padding * 2.0f;
-
-		// Center the message on the screen
-		FVector2D MessagePosition;
-		MessagePosition.X = ( ViewportSize.X - MessageSize.X ) / 2.0f;
-		MessagePosition.Y = ViewportSize.Y / 2.0f - MessageSize.Y + Padding;
-
-		// Draw background tile
-		DrawTile( Canvas, MessagePosition.X, MessagePosition.Y, MessageSize.X, MessageSize.Y, 0.0f, 0.0f, 1.0f, 1.0f, MessageBackgroundColor );
-
-		// Draw message text
-		DrawString( Canvas, MessagePosition.X + Padding * 3, MessagePosition.Y + Padding, *ScreenWarningMessage, ToastFont, MessageColor, ScaleFactor, ScaleFactor, 0.f, &ViewportSize.Y );
-	}
-}
 
 
 
@@ -260,9 +218,6 @@ void UUTGameUISceneClient::RenderScenes( FCanvas* Canvas )
 	{
 		DrawUIToast(Canvas);
 	}
-
-	// Draw the screen warning message (if we have one)
-	DrawScreenWarningMessage( Canvas );
 
 	// Dim the screen if enabled
 	if(bDimScreen)

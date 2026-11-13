@@ -4,6 +4,7 @@ ut3_package(UTGame PCH Inc/UTGame.h
     Src/DemoGame.cpp
     Src/UTCustomChar.cpp
     Src/UTFlock.cpp
+    Src/UT3GameNatives.cpp
     Src/UTGame.cpp
     Src/UTGib.cpp
     Src/UTHellBender.cpp

@@ -15,6 +15,9 @@ cpptext
 	 * By default this function recursively calls itself on all of its children.
 	 */
 	virtual void PreRenderCallback();
+
+	/** Positions the elements of the input box for the size of the viewport. */
+	void LayoutScene();
 }
 
 
