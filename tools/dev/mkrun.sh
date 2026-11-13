@@ -75,7 +75,8 @@ fi
 if [ $RETAIL = 1 ]; then
   # UTGame as retail has it; the engine falls back to OnlineSubsystemPC when GameSpy is not in the build.
   rm -rf "$RUN/ExampleGame" "$RUN/Development" "$RUN/Engine/Content"
-  cp "$ASSETS"/UTGame/Config/Default*.ini "$RUN/UTGame/Config/"
+  # every ini of the install: the defaults, and the Titan Pack's (TitanPack.ini, DLC_MapInfo.ini: its game modes and maps)
+  cp "$ASSETS"/UTGame/Config/*.ini "$RUN/UTGame/Config/"; chmod 644 "$RUN"/UTGame/Config/*.ini
   cp -rs "$ASSETS/UTGame/CookedPC" "$RUN/UTGame/CookedPC"
   cp "${UT3_SCRIPT_TREE:-$W/run/ut3-min}/UTGame/Script/OnlineSubsystemPC.u" "$RUN/UTGame/CookedPC/"
   ln -s "$ASSETS/UTGame/Localization" "$RUN/UTGame/Localization"

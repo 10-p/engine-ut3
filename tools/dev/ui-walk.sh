@@ -46,7 +46,7 @@ while IFS= read -r line || [ -n "$line" ]; do
         [ $n -gt 0 ] && { xdotool key --delay 80 "$3"; sleep 0.3; }
         xdotool type --delay 80 "$part"; sleep 0.3; n=$((n + 1))
       done ;;
-    click) xdotool mousemove "$2" "$3" click 1 ;;
+    click) xdotool mousemove "$2" "$3"; sleep 0.6; xdotool mousedown 1; sleep 0.2; xdotool mouseup 1 ;;
     *) echo "unknown step: $line" | tee -a "$OUT/run.log" ;;
   esac
 done < "$STEPS"

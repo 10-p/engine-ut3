@@ -1,0 +1,26 @@
+# From the main menu: Instant Action with its defaults (Deathmatch, the first map), Start Game, then into the match.
+# Prefix it with what brings each exe to the main menu (ours: wait; retail: wait, then Play Offline at its login).
+shot 10-main-menu
+key Down
+key Return
+wait 4
+shot 11-game-mode
+key Return
+wait 4
+shot 12-map
+key Return
+wait 4
+shot 13-settings
+# Start Game, in the button bar
+click 837 744
+wait 8
+shot 14-loading
+wait 32
+shot 15-waiting
+# fire: the match begins
+click 640 500
+wait 12
+shot 16-playing
+key Escape
+wait 3
+shot 17-midgame-menu

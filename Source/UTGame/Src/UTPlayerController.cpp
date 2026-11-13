@@ -242,13 +242,9 @@ INT AUTPlayerController::GetUIPlayerIndex()
 /** @return Returns whether or not we're in a epic internal build. */
 UBOOL AUTPlayerController::IsEpicInternal()
 {
-	UBOOL bResult = FALSE;
-
-#if EPIC_INTERNAL
-	bResult = TRUE;
-#endif
-
-	return bResult;
+	// The script applies the profile's settings (crosshair, weapon bar, input) only when this says yes, and the
+	// retail game applies them: its exe answers yes whatever the name suggests.
+	return TRUE;
 }
 
 /** Resets the profile to its default state. */
