@@ -140,10 +140,16 @@
 // !! WARNING: Only modify this in //depot/UnrealEngine3/Development/Src/Core/Inc/UnObjVer.h on the Epic Perforce server. All 
 // !! WARNING: other places should modify VER_LATEST_ENGINE_LICENSEE instead.
 // !!
-#define VER_LATEST_ENGINE									VER_PARTICLE_BURST_LIST_ZERO
+// This engine is at the package version of retail UT3: what it saves, retail and its tools read. The versions
+// above (513 to 530) are Epic's main line after the UT3 branch left it.
+#define VER_LATEST_ENGINE									VER_FULL_VERSION_OF_UT3_BUMP
 
-// Cooked packages loaded with an older package version are recooked
-#define VER_LATEST_COOKED_PACKAGE							60
+// Packages of the main line up to this version are still loaded (Epic's sample content); what they store
+// for features this engine does not have is read by the version checks that remain, or ignored.
+#define VER_NEWEST_LOADABLE_PACKAGE							VER_PARTICLE_BURST_LIST_ZERO
+
+// Cooked packages loaded with an older package version are recooked (retail UT3 is cooked with 57)
+#define VER_LATEST_COOKED_PACKAGE							57
 
 // Licensee package file version.
 #define VER_LATEST_ENGINE_LICENSEE							0

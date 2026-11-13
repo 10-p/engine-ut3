@@ -8,6 +8,7 @@
 
 #include "Array.h"
 #include "Set.h"
+#include "MapPairs.h"
 
 // Forward declarations.
 template<typename ElementType>
@@ -416,7 +417,8 @@ protected:
 		SetItType SetIt;
 	};
 
-	typedef TSet<FPair,KeyFuncs> PairSetType;
+	// The pairs are stored as the UT3 branch stores them (MapPairs.h): retail script fixes the size of a TMap.
+	typedef TMapPairs<FPair,KeyFuncs> PairSetType;
 
 	typedef TBaseIterator<typename PairSetType::TConstIterator,const TMapBase,const KeyType,const ValueType>	TConstIteratorBase;
 	typedef TBaseIterator<typename PairSetType::TIterator,TMapBase,KeyType,ValueType>							TIteratorBase;
@@ -445,7 +447,8 @@ public:
 		/** Destructor. */
 		~TIterator()
 		{
-			if(bElementsHaveBeenRemoved && bRequiresRehashOnRemoval)
+			// the pair storage needs its hash built again after any removal
+			if(bElementsHaveBeenRemoved)
 			{
 				Map.Pairs.Relax();
 			}
@@ -995,5 +998,7 @@ INT TMapBase<KeyType,ValueType,bInAllowDuplicateKeys>::GetKeys(TLookupMap<KeyTyp
 	}
 	return OutKeys.Num();
 }
+
+#include "DynamicMap.h"
 
 #endif

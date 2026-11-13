@@ -60,6 +60,8 @@ public:
 
 	template<typename,typename,INT>
 	friend class TSet;
+	template<typename,typename>
+	friend class TMapPairs;
 
 	/** Default constructor. */
 	FSetElementId():

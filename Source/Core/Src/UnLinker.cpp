@@ -1100,7 +1100,7 @@ UBOOL ULinkerLoad::SerializePackageFileSummary()
 		}
 		
 		// Don't load packages that were saved with an engine version newer than the current one.
-		if( (Summary.GetFileVersion() > GPackageFileVersion) || (Summary.GetFileVersionLicensee() > GPackageFileLicenseeVersion) )
+		if( (Summary.GetFileVersion() > Max<INT>(GPackageFileVersion,VER_NEWEST_LOADABLE_PACKAGE)) || (Summary.GetFileVersionLicensee() > GPackageFileLicenseeVersion) )
 		{
 			warnf(LocalizeSecure(LocalizeError(TEXT("FileVersionDump"),TEXT("Core")), 
 				Summary.GetFileVersion(), GPackageFileVersion, Summary.GetFileVersionLicensee(), GPackageFileLicenseeVersion));
