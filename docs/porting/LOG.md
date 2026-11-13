@@ -226,6 +226,64 @@ multisampling on the machine's GPU (frames 30, 60 and 90). Under wine's software
 with multisampling; on the GPU it does not. Frame dumping is slow on the GPU (about a third of a frame per second
 on either exe), which only costs time.
 
+## Linux build (plan step 6)
+
+**Toolchain.** The same Clang, as a 32-bit Linux compiler (`cmake --preset native`, `-m32`, the system's multilib
+runtime). 32-bit keeps pointers, class layouts and bytecode assumptions those of the Windows build and of wasm32.
+The whole tree compiles and links: `build-native/Binaries/UT3` and `ExampleGame`, with the editor commandlets.
+
+**A 16-bit `TCHAR`.** Epic's Unix layer was written for `wchar_t`, which is 32-bit on Linux. The data is not: script
+strings, names and package strings are UTF-16, compiled shaders are keyed on a CRC over the bytes of `TCHAR`
+strings, and string serialization writes `TCHAR`s as they are. So `TCHAR` is `char16_t` (`TEXT("x")` is `u"x"`),
+and the C library's wide functions, which take `wchar_t`, are replaced by the engine's own in
+`Core/Inc/UnTChar16.h` (length, copy, compare, search, case, number conversion, printf, scanf), unit-tested apart
+from the engine. The printf follows Microsoft's library, which the engine's format strings are written for: `%s`
+is a `TCHAR` string, `%S` and `%hs` a `char` string, `%I64d` a 64-bit integer. Text for the system (paths, the
+console) goes out as UTF-8.
+
+**What the code needed.**
+
+| Finding | Now |
+|---|---|
+| String literals passed as `TCHAR*` (a `char16_t` literal is const) | const-correct signatures (`GetOpCodeName`, `DescribeCommand`, native class names) |
+| Templates calling members of a dependent base without `this->` | `this->` (`Array.h`, `UnArchive.h`) |
+| Windows-only sources compiled everywhere | CMake picks the platform's files per package (Core, IpDrv sockets, the script debugger, the launcher's crash dump) |
+| zlib is K&R C; the compiler's default is C23 | `Thirdparty/` builds as C99 |
+| The launcher gave commandlets an editor engine, recognised `make` and loaded console support modules only when `_WINDOWS` | every desktop system |
+| Generated headers carried the property alignment of the compiler (4 for Visual C++, 8 otherwise), so the Linux script compiler wanted to rewrite all 41 | 4 on every desktop build |
+| A missing file hash was a fatal error on Unix | as on Windows: only where hashes are verified |
+| `appSeconds` was the wall clock since 1970: stored in a `FLOAT`, as game code does, it is off by up to two minutes | the monotonic clock with the offset Windows adds |
+| Compatibility levels (`AppCompatBucket1..5` in `UTCompat.ini`, `-CompatScale=`) existed on Windows only. The packages are cooked for them: the top mips of textures are stripped to the highest bucket's sizes, and without a bucket texture streaming asks for a mip that is not there | the compatibility ini and the level code are built on every desktop system; where there is no hardware database the level is 5, the one the cooker uses |
+| The game's inis name `WinDrv.WindowsClient` | the engine takes the client class that is in the build (`SDL2Drv.SDL2Client`) and says so, as it does for the online subsystem and the audio device |
+
+**The client: `SDL2Drv`.** Window, keyboard and mouse on SDL 2, written after Epic's SDL 1.2 `SDLDrv` and the
+behaviour of `WinDrv`: key names follow the character a key produces, the mouse moves the UI cursor by position
+and steers by relative movement while no cursor is shown, mouse capture and lock follow the same rules, focus
+loss releases what is held and pauses. With no display it starts SDL's dummy video driver, which is how headless
+runs and the null renderer go together. No game controllers yet. A renderer that needs its own kind of window
+sets `GSDL2WindowFlags` (step 7).
+
+**Gates met (no wine, no display).**
+
+- `UT3 make -full` compiles the 13 script packages with 0 errors; every package is byte for byte the one the
+  Windows build writes, apart from the package GUID.
+- The native class size check passes at start with retail's script packages loaded: C++ layouts under Clang's
+  Linux ABI equal the script's.
+- A dedicated server and the client load retail's inis, script packages, shader cache (27,892 shaders) and maps.
+- Map census (`tools/dev/map-census.sh ut3-retail-linux 60`): all 66 maps load in the client, the same 62 start a
+  six-player bot match, none stops on an error. Per map the counts of warnings and errors equal the Windows
+  census; the count of script warnings differs by a few on 13 maps (a bot dies inside the window or not: the
+  `PhysicsAssetInstance` warning of the build without physics).
+- Mods, the seven of the Windows check, from the same files (user folder with `-USERDIR=../User`, Jailbreak and
+  Domination in the game folder): WarfarePlus, Excessive, Radiant, Suraj, Domination and Jailbreak load their
+  classes and start their matches; bots are built from the Spartan pack's families. Mod materials take their
+  shaders from the local shader cache the Windows reference wrote; nothing compiles shaders on Linux yet.
+
+Two things only the Linux runs showed: `timeout` delivers its stop signal twice (to the process, then to its
+group), which Epic's handler read as "the user insists" and aborted from whatever thread took the signal; a repeat
+within five seconds is now the same request. And `-USERDIR=` with the `Published` mapping existed in the Windows
+file manager only.
+
 ## Findings carried over from the analysis (see `../../../docs/decision-report.md`)
 
 - The UT3 branch encodes bytecode sizes in one byte where this tree uses two (`VariableSizeType`, `Core/Inc/UnStack.h`).

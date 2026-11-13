@@ -830,6 +830,26 @@ static void HandleSignal( int Signal )
 			break;
 	}
 
+	// One request to end often arrives more than once (the process's own signal, then its group's): a repeat within
+	// a few seconds of the first is the same request, not somebody insisting.
+	static time_t FirstExitSignalTime = 0;
+	if ( SignalCritical == 0 && SignalExit > 0 )
+	{
+		const time_t Now = time(NULL);
+		if ( SignalExit == 1 )
+		{
+			FirstExitSignalTime = Now;
+		}
+		else if ( Now - FirstExitSignalTime <= 5 )
+		{
+			SignalExit = 1;
+			if ( GIsRequestingExit )
+			{
+				return;
+			}
+		}
+	}
+
 	if ( (SignalCritical > 0) || (SignalExit > 1) )
 	{
 		if (!bAlreadyAborting)

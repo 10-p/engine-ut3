@@ -22,7 +22,8 @@ retail game's own script packages, cooked maps, inis and shader cache load unmod
 |---|---|
 | `windows-min` (Windows i686, no binary middleware) | Under wine, in a retail-mode run tree: all 66 retail maps load and the 62 gameplay maps start a six-player bot match in the client on the null renderer and the null audio device; a dedicated server. `make` compiles every script package (retail's twelve plus `OnlineSubsystemPC`) with no errors, and the compiled bytecode equals retail's. |
 | `windows-ref` (Direct3D 9, PhysX 2.7.2) | The A/B reference. Under wine it runs the retail game through Direct3D 9 from retail's shader cache, and published mods from a user folder (game types, mutators, user-cooked maps whose materials it compiles on load, custom characters). Against retail's own `UT3.exe`, frame for frame on a pinned view of DM-Deck: 0.08% of pixels differ at the lowest quality bucket and 0.08% at the highest with 4x multisampling on the GPU; on a mod map 0.4% and 1.3%, all on animated items. The front end (main menu, Instant Action into a match with its HUD, Campaign to the first briefing) shows the same screens as retail's. |
-| Linux, web | Not started. |
+| `native` (Linux i686, SDL 2 window and input) | Without wine or a display, on the null renderer: the same census as `windows-min` (66 maps load, the 62 gameplay maps start a bot match, with the counts of errors the Windows build logs), a dedicated server, and the seven mods of the Windows mod check start their matches. `make` writes script packages byte for byte equal to the Windows build's, and the native class layouts pass the size check against retail's script. No renderer yet (next: OpenGL), no audio output checked, no game controllers. |
+| Web | Not started. |
 
-Not there yet: the online service (GameSpy is gone; the local subsystem stands in), Bink movies, FaceFX, SpeedTree,
-shader compiling without Direct3D's D3DX, the editor. `docs/porting/BLOCKERS.md` has the list.
+Not there yet: a renderer outside Windows, the online service (GameSpy is gone; the local subsystem stands in),
+Bink movies, FaceFX, SpeedTree, shader compiling without Direct3D's D3DX, the editor. `docs/porting/BLOCKERS.md` has the list.

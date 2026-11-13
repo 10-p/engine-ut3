@@ -256,11 +256,51 @@ FString FFileManagerUnix::ConvertToAbsolutePath( const TCHAR* Filename )
  */
 FString FFileManagerUnix::ConvertAbsolutePathToUserPath(const TCHAR* AbsolutePath)
 {
+	// a path that is in the user directory already stays (the directory may lie inside the install: -USERDIR=)
+	if (UnixUserDir.Len() > 0 && appStrncmp(AbsolutePath, *UnixUserDir, UnixUserDir.Len()) == 0)
+	{
+		return AbsolutePath;
+	}
+
 	// if the user directory has been setup, use it
 	if (UnixUserDir.Len() > 0)
 	{
+		// The user's packages live under Published (Unpublished for the editor and the cooker), as on Windows:
+		// that is where a mod is installed.
+		const UBOOL bUseUnpublished = GIsEditor
+			|| (appStristr(appCmdLine(), TEXT("Editor")) != NULL)
+			|| (appStristr(appCmdLine(), TEXT("CookPackages")) != NULL)
+			|| (appStristr(appCmdLine(), TEXT("UseUnpublished")) != NULL);
+
+		const TCHAR* ReplaceBit;
+		const TCHAR* UnpublishedPath;
+		const TCHAR* PublishedPath;
+
+		FString UserContentPath(AbsolutePath);
+		for (INT Path = 0; Path < 2; Path++)
+		{
+			if (Path == 0)
+			{
+				ReplaceBit = TEXT("/CookedPC/");
+				UnpublishedPath = TEXT("/Unpublished/CookedPC/");
+				PublishedPath = TEXT("/Published/CookedPC/");
+			}
+			else
+			{
+				ReplaceBit = TEXT("/Content/");
+				UnpublishedPath = TEXT("/Unpublished/Content/");
+				PublishedPath = TEXT("/Published/Content/");
+			}
+
+			// make sure we aren't using one of the special paths
+			if (UserContentPath.InStr(UnpublishedPath, FALSE, TRUE) == INDEX_NONE && UserContentPath.InStr(PublishedPath, FALSE, TRUE) == INDEX_NONE)
+			{
+				UserContentPath = UserContentPath.Replace(ReplaceBit, bUseUnpublished ? UnpublishedPath : PublishedPath);
+			}
+		}
+
 		// replace /usr/local/mygame/Binaries with /home/username/.mygame/Binaries
-		return FString(AbsolutePath).Replace(*UnixRootDir, *UnixUserDir);
+		return UserContentPath.Replace(*UnixRootDir, *UnixUserDir);
 	}
 	else
 	{
@@ -336,10 +376,18 @@ void FFileManagerUnix::Init(UBOOL Startup)
 		bIsRunningInstalled = FALSE;
 	}
 
+	// -USERDIR=<folder> runs installed with that folder as the user's (where mods, inis and saves go) instead of
+	// the preference folder; a relative folder is relative to Binaries.
+	FString UserDirOverride;
+	if( Parse(appCmdLine(),TEXT("USERDIR="),UserDirOverride) && UserDirOverride.Len() )
+	{
+		bIsRunningInstalled = TRUE;
+	}
+
 	if (bIsRunningInstalled)
 	{
 		FString UserPath;
-		if (!GetBasePrefPath(UserPath))
+		if (!GetBasePrefPath(UserPath) && !UserDirOverride.Len())
 		{
 			// appMsgf won't write to a log if GWarn is NULL, which it should be at this point
 			appMsgf(AMT_OK, TEXT("Failed to determine preference path. Force quitting."));
@@ -408,6 +456,15 @@ void FFileManagerUnix::Init(UBOOL Startup)
 
 		// Make sure path is cleaned up correctly.
 		UnixUserDir = ConvertToUnixPath(*UnixUserDir);
+
+		if( UserDirOverride.Len() )
+		{
+			UnixUserDir = ConvertToAbsolutePath(*UserDirOverride);
+			if( UnixUserDir.Right(1) != TEXT("/") )
+			{
+				UnixUserDir += TEXT("/");
+			}
+		}
 
 		// find out our executable path
 		UnixRootDir = appBaseDir();

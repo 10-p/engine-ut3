@@ -36,11 +36,21 @@ Read `README.md`, `BUILD.md` and `docs/porting/PLAN.md` first.
   sig` lists them from retail's shader cache. A cached shader whose size does not fit is dropped.
 - `Engine/Shaders/*.usf` keep their original bytes (CRLF). Compiled shaders are keyed on a CRC of the source text,
   so any edit there, even whitespace, makes a shipped shader cache stale for the shaders that include the file.
+- `TCHAR` is 16 bits on every platform (`char16_t` on Unix, `TEXT("x")` is `u"x"`): script strings, names and
+  packages are UTF-16 and the shader cache's keys are computed from the bytes of such strings. On Unix the `_tcs*`
+  names and the engine's printf go to `Core/Inc/UnTChar16.h`, never to the C library's `wchar_t` functions; `%s` is
+  a `TCHAR` string and `%S`/`%hs` a `char` string, as with Microsoft's library. A system call that takes text gets
+  `TCHAR_TO_UTF8(...)`.
+- Code for one platform goes in that platform's files (`UnVcWin32`, `UnUnix`, the drivers) and the CMake lists
+  choose the files. In shared code prefer "not a console" (`!CONSOLE`) to "Windows" when the thing is true of every
+  desktop system: the compatibility levels, the editor commandlets and the client fallback were all Windows-only
+  by accident.
 - Game content, binaries and build trees are never committed. Vendored libraries go in `Thirdparty/`.
 
 ## Running
 
-- Every game, commandlet or wine run goes through `../bin/capped`.
+- Every game, commandlet or wine run goes through `../bin/capped` (`../bin/wine-run.sh` for Windows binaries,
+  `../bin/native-run.sh` for Linux ones).
 - No stray processes: `../bin/strays.sh` before a batch of runs and after an interrupted one. A leftover `UT3.exe`
   burns a core and skews the next test.
 - Builds run in parallel (`-j 7`: the machine has 8 cores, 7 for this work). Drop to one job only to read a failure

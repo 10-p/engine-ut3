@@ -1,6 +1,6 @@
 # Building engine-ut3
 
-Everything is built on Linux. Windows binaries are cross-compiled and run under wine.
+Everything is built on Linux. Windows binaries are cross-compiled and run under wine; the Linux build runs as it is.
 
 ## Once per machine
 
@@ -13,6 +13,8 @@ source ../env.sh          # puts the tools on PATH, points every tool's state in
   with the Emscripten SDK in `/home/ion/WorkUnreal/emsdk`.
 - **Microsoft CRT and Windows SDK** headers and import libraries: `../toolchains/xwin`, unpacked by
   [xwin](https://github.com/Jake-Shadle/xwin) (`xwin --accept-license --arch x86 --arch x86_64 splat --output ../toolchains/xwin`).
+- **Linux build**: the same Clang, 32-bit (`-m32`): the multilib C and C++ runtime (`libc6-dev-i386`,
+  `lib32stdc++`) and the i386 SDL2 and OpenAL development packages.
 - CMake 3.24 or later and Ninja.
 
 ## Presets
@@ -21,19 +23,28 @@ source ../env.sh          # puts the tools on PATH, points every tool's state in
 |---|---|---|
 | `windows-min` | Windows i686 | No binary middleware: null renderer, no physics. ALAudio is built (it loads OpenAL at run time). |
 | `windows-ref` | Windows i686 | The reference for A/B comparison: Direct3D 9 (`d3dx9_35`) and PhysX 2.7.2, both binary-only (`Thirdparty/DirectX9`, `Thirdparty/PhysX2`; each has a README). |
+| `native` | Linux i686 | Window and input on SDL 2 (`SDL2Drv`), null renderer, no physics. ALAudio is built. |
 
 ```
 cmake --preset windows-min
 cmake --build build-windows-min -j 7           # -> build-windows-min/Binaries/{UT3,ExampleGame}.exe
+cmake --preset native
+cmake --build build-native -j 7                # -> build-native/Binaries/{UT3,ExampleGame}
 ```
 
-Options (`-DUT3_WITH_...=ON`): `D3D9`, `D3D10`, `PHYSX2`, `NVDXT`, `EDITOR_COMMANDLETS` (on by default).
+Options (`-DUT3_WITH_...=ON`): `D3D9`, `D3D10`, `PHYSX2`, `NVDXT`, `SDL2`, `EDITOR_COMMANDLETS` (on by default).
 `UT3_USE_PCH=OFF` builds without precompiled headers.
 
 What the settings in `CMakeLists.txt` are for: 4-byte struct packing as a force-included `#pragma` (Clang's `/Zp4`
 cannot be raised again by `#pragma pack(push,8)` around system headers); no sized deallocation (the engine replaces
 `operator delete(void*)` only); `-fno-delete-null-pointer-checks` and `-fno-lifetime-dse` (the engine tests `this`
 for null and reads what a destructor stored); Epic's 3 MB stack.
+
+The Linux build keeps what the Windows one has wherever data depends on it: 32-bit, a 16-bit `TCHAR`
+(`char16_t`, with the engine's own string functions in `Core/Inc/UnTChar16.h`: the C library's `wchar_t` is 32-bit
+there), Microsoft's meaning of `%s` and `%S` in the engine's printf, and the native class layouts the script gives
+(checked at every start). `-fms-extensions` and `-fdelayed-template-parsing` let Clang take the same 2005-era
+templates.
 
 ## Running
 
@@ -57,6 +68,18 @@ R=$UT3_WORK/run/ut3-retail
 R=$UT3_WORK/run/ut3-min
 ../bin/capped 6G 900 -- ../bin/wine-run.sh $R 840 $R/make.log UT3.com make -unattended -nopause
 ```
+
+The Linux build runs the same trees without wine (`mkrun.sh` takes the build folder's kind from its binaries):
+
+```
+tools/dev/mkrun.sh --retail ut3-retail-linux build-native
+R=$UT3_WORK/run/ut3-retail-linux
+../bin/capped 4G 100 -- ../bin/native-run.sh $R 60 $R/client.out UT3 "DM-Deck?NumPlay=6?QuickStart=1" -nullrhi -nosound -unattended
+../bin/capped 4G 100 -- ../bin/native-run.sh $R 60 $R/server.out UT3 server DM-Deck -unattended
+```
+
+`native-run.sh` runs without a display: SDL's dummy video driver, which goes with `-nullrhi`. `UT3_DISPLAY=:0`
+gives the run a screen. The game ends cleanly on the time limit's signal.
 
 - A run tree holds links to the content files, so nothing is copied and what the engine saves (logs, compiled
   script, local shader caches) stays in the tree. `mkrun.sh` rebuilds the tree from nothing: compile the scripts
@@ -121,7 +144,7 @@ AB_EXEC=pin.txt tools/dev/ab-frames.sh 5 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -
 
 | Tool | What it does |
 |---|---|
-| `tools/dev/map-census.sh <tree> [seconds]` | starts a bot match on every map of a retail-mode tree (null renderer) and tabulates start, errors and warnings |
+| `tools/dev/map-census.sh <tree> [seconds] [pattern]` | starts a bot match on every map of a retail-mode tree (null renderer; a Linux tree runs natively) and tabulates start, errors and warnings |
 | `tools/dev/script-vm-diff.sh [tree]` | runs the test commandlets of retail's `UnrealScriptTest.u` under retail's exe and ours and compares what they print |
 | `tools/dev/mod-install.sh <tree> <folder>` | links a mod from `../ut3-mods` into the tree's user folder (`<tree>/User`); run the game with `-USERDIR=..\User` |
 | `tools/dev/shadercache.py` | reads a shader cache package: shader types, saved source CRCs, and each shader class's parameter bindings named through the bytecode's constant table |
