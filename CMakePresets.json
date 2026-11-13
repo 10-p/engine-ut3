@@ -1,0 +1,29 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "windows-base",
+      "hidden": true,
+      "generator": "Ninja",
+      "toolchainFile": "${sourceDir}/cmake/toolchain-clang-msvc.cmake",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "UT3_MSVC_ARCH": "x86" }
+    },
+    {
+      "name": "windows-min",
+      "displayName": "Windows i686, no binary middleware: null renderer, null audio, no physics",
+      "inherits": "windows-base",
+      "binaryDir": "${sourceDir}/build-windows-min"
+    },
+    {
+      "name": "windows-ref",
+      "displayName": "Windows i686 reference for A/B: Direct3D 9, OpenAL, PhysX 2.7",
+      "inherits": "windows-base",
+      "binaryDir": "${sourceDir}/build-windows-ref",
+      "cacheVariables": { "UT3_WITH_D3D9": "ON", "UT3_WITH_PHYSX2": "ON", "UT3_WITH_OPENAL": "ON" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "windows-min", "configurePreset": "windows-min" },
+    { "name": "windows-ref", "configurePreset": "windows-ref" }
+  ]
+}
