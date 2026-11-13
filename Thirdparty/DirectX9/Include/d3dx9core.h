@@ -24,7 +24,7 @@
 ///////////////////////////////////////////////////////////////////////////
 
 #define D3DX_VERSION 0x0902
-#define D3DX_SDK_VERSION 31
+#define D3DX_SDK_VERSION 35
 
 #ifdef __cplusplus
 extern "C" {

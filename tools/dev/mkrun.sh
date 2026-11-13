@@ -15,7 +15,11 @@ ASSETS=${UT3_ASSETS:-$W/ut3-assets}
 DROP=${UT3_EPIC_DROP:-$W/epic-sources/ue3-2008-01-main-3717-utgame/UnrealEngine3}
 
 rm -rf "$RUN"; mkdir -p "$RUN/Binaries" "$RUN/Engine" "$RUN/Development" "$RUN/UTGame/Config" "$RUN/ExampleGame"
-cp "$BUILD"/Binaries/*.exe "$RUN/Binaries/"
+cp "$BUILD"/Binaries/*.exe "$BUILD"/Binaries/*.pdb "$RUN/Binaries/"
+# A Direct3D build loads d3dx9_35.dll: take it from the retail game's DirectX redistributable.
+if grep -q '^UT3_WITH_D3D9:BOOL=ON' "$BUILD/CMakeCache.txt"; then
+  7z e -y -o"$RUN/Binaries" "$ASSETS/directx9c/AUG2007_d3dx9_35_x86.cab" d3dx9_35.dll >/dev/null
+fi
 # Epic's console launchers: <game>.com starts <game>.exe and relays its output to the terminal.
 cp "$ASSETS/Binaries/UT3.com" "$RUN/Binaries/UT3.com"
 cp "$DROP/Binaries/ExampleGame.com" "$RUN/Binaries/ExampleGame.com"
