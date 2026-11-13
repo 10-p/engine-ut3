@@ -1,0 +1,739 @@
+/*=============================================================================
+	UT3GLCommands.cpp: OpenGL RHI commands implementation.
+=============================================================================*/
+
+#include "UT3GLDrvPrivate.h"
+#include "EngineParticleClasses.h"
+
+// Vertex state.
+
+void FOpenGLDynamicRHI::SetStreamSource(UINT StreamIndex,FVertexBufferRHIParamRef VertexBufferRHI,UINT Stride,UBOOL bUseInstanceIndex,UINT NumVerticesPerInstance,UINT NumInstances)
+{
+	DYNAMIC_CAST_OPENGLRESOURCE(VertexBuffer,VertexBuffer);
+	check(StreamIndex < MAX_STREAMS);
+	// (no instancing: GSupportsVertexInstancing is off)
+	Streams[StreamIndex].VertexBuffer = VertexBuffer;
+	Streams[StreamIndex].Stride = Stride;
+}
+
+// Rasterizer state.
+
+void FOpenGLDynamicRHI::SetViewport(UINT MinX,UINT MinY,FLOAT MinZ,UINT MaxX,UINT MaxY,FLOAT MaxZ)
+{
+	if( MaxX > MinX && MaxY > MinY )
+	{
+		// Render targets are addressed from their top row, as Direct3D does: the same numbers.
+		ViewportX = MinX;
+		ViewportY = MinY;
+		ViewportSizeX = MaxX - MinX;
+		ViewportSizeY = MaxY - MinY;
+		GL.Viewport(ViewportX,ViewportY,ViewportSizeX,ViewportSizeY);
+		GL.DepthRange(MinZ,MaxZ);
+
+		// Half a pixel of this viewport, for the vertex shaders (see D3D9ToGLSL).
+		const FLOAT NewX = 1.0f / ViewportSizeX;
+		const FLOAT NewY = 1.0f / ViewportSizeY;
+		if( PosFix[0] != NewX || PosFix[1] != NewY )
+		{
+			PosFix[0] = NewX;
+			PosFix[1] = NewY;
+			PosFixSerial++;
+		}
+	}
+}
+
+void FOpenGLDynamicRHI::SetScissorRect(UBOOL bEnable,UINT MinX,UINT MinY,UINT MaxX,UINT MaxY)
+{
+	// Defined in UnPlayer.cpp. Used here to disable scissors when doing highres screenshots.
+	extern UBOOL GIsTiledScreenshot;
+	bEnable = GIsTiledScreenshot ? FALSE : bEnable;
+
+	bScissorEnabled = bEnable;
+	if(bEnable)
+	{
+		ScissorX = MinX;
+		ScissorY = MinY;
+		ScissorSizeX = MaxX > MinX ? MaxX - MinX : 0;
+		ScissorSizeY = MaxY > MinY ? MaxY - MinY : 0;
+		GL.Scissor(ScissorX,ScissorY,ScissorSizeX,ScissorSizeY);
+		GL.Enable(GL_SCISSOR_TEST);
+	}
+	else
+	{
+		GL.Disable(GL_SCISSOR_TEST);
+	}
+}
+
+/**
+ * Set depth bounds test state.
+ * An optimization: lights are right without it, so nothing is done.
+ */
+void FOpenGLDynamicRHI::SetDepthBoundsTest(UBOOL bEnable, const FVector4 &ClipSpaceNearPos, const FVector4 &ClipSpaceFarPos)
+{
+}
+
+// Shader state.
+
+/**
+* Set bound shader state. This will set the vertex decl/shader, and pixel shader
+* @param BoundShaderState - state resource
+*/
+void FOpenGLDynamicRHI::SetBoundShaderState(FBoundShaderStateRHIParamRef BoundShaderStateRHI)
+{
+	DYNAMIC_CAST_OPENGLRESOURCE(BoundShaderState,BoundShaderState);
+	CurrentBoundShaderState = BoundShaderState;
+}
+
+void FOpenGLDynamicRHI::SetSamplerState(FPixelShaderRHIParamRef PixelShaderRHI,UINT TextureIndex,UINT SamplerIndex,FSamplerStateRHIParamRef NewStateRHI,FTextureRHIParamRef NewTextureRHI)
+{
+	DYNAMIC_CAST_OPENGLRESOURCE(SamplerState,NewState);
+	DYNAMIC_CAST_OPENGLRESOURCE(Texture,NewTexture);
+	check(TextureIndex < MAX_TEXTURE_UNITS);
+
+	GL.ActiveTexture(GL_TEXTURE0 + TextureIndex);
+	if( NewTexture )
+	{
+		GL.BindTexture(NewTexture->Target,NewTexture->Texture);
+	}
+	GL.BindSampler(TextureIndex,NewState ? NewState->Sampler : 0);
+}
+
+void FOpenGLDynamicRHI::SetVertexShaderParameter(FVertexShaderRHIParamRef VertexShaderRHI,UINT BufferIndex,UINT BaseIndex,UINT NumBytes,const void* NewValue)
+{
+	// Direct3D's registers belong to the device, not to a shader: they are kept here and given to the program that draws.
+	const UINT FirstRegister = BaseIndex / NumBytesPerShaderRegister;
+	const UINT NumRegisters = (NumBytes + NumBytesPerShaderRegister - 1) / NumBytesPerShaderRegister;
+	if( FirstRegister + NumRegisters <= MAX_VERTEX_CONSTANTS )
+	{
+		// a value that does not fill its last register leaves zeros there
+		VertexConstants[FirstRegister + NumRegisters - 1][0] = VertexConstants[FirstRegister + NumRegisters - 1][1] = 0.0f;
+		VertexConstants[FirstRegister + NumRegisters - 1][2] = VertexConstants[FirstRegister + NumRegisters - 1][3] = 0.0f;
+		appMemcpy(VertexConstants[FirstRegister],NewValue,NumBytes);
+		VertexConstantsSerial++;
+	}
+}
+
+void FOpenGLDynamicRHI::SetPixelShaderParameter(FPixelShaderRHIParamRef PixelShader,UINT BufferIndex,UINT BaseIndex,UINT NumBytes,const void* NewValue)
+{
+	const UINT FirstRegister = BaseIndex / NumBytesPerShaderRegister;
+	const UINT NumRegisters = (NumBytes + NumBytesPerShaderRegister - 1) / NumBytesPerShaderRegister;
+	if( FirstRegister + NumRegisters <= MAX_PIXEL_CONSTANTS )
+	{
+		PixelConstants[FirstRegister + NumRegisters - 1][0] = PixelConstants[FirstRegister + NumRegisters - 1][1] = 0.0f;
+		PixelConstants[FirstRegister + NumRegisters - 1][2] = PixelConstants[FirstRegister + NumRegisters - 1][3] = 0.0f;
+		appMemcpy(PixelConstants[FirstRegister],NewValue,NumBytes);
+		PixelConstantsSerial++;
+	}
+}
+
+/**
+ * Set engine shader parameters for the view.
+ * @param View					The current view
+ * @param ViewProjectionMatrix	Matrix that transforms from world space to projection space for the view
+ * @param ViewOrigin			World space position of the view's origin
+ */
+void FOpenGLDynamicRHI::SetViewParameters( const FSceneView* View, const FMatrix& ViewProjectionMatrix, const FVector4& ViewOrigin )
+{
+	appMemcpy(VertexConstants[VSR_ViewProjMatrix],&ViewProjectionMatrix,sizeof(FLOAT) * 16);
+	appMemcpy(VertexConstants[VSR_ViewOrigin],&ViewOrigin,sizeof(FLOAT) * 4);
+	VertexConstantsSerial++;
+
+	if (GSupportsDepthTextures)
+	{
+		appMemcpy(PixelConstants[PSR_MinZ_MaxZ_Ratio],&View->InvDeviceZToWorldZTransform,sizeof(FLOAT) * 4);
+	}
+	appMemcpy(PixelConstants[PSR_ScreenPositionScaleBias],&View->ScreenPositionScaleBias,sizeof(FLOAT) * 4);
+	PixelConstantsSerial++;
+}
+
+/**
+ * Not used on PC
+ */
+void FOpenGLDynamicRHI::SetViewPixelParameters(const FSceneView* View,FPixelShaderRHIParamRef PixelShader,const class FShaderParameter* SceneDepthCalcParameter,const class FShaderParameter* ScreenPositionScaleBiasParameter)
+{
+}
+void FOpenGLDynamicRHI::SetRenderTargetBias( FLOAT ColorBias )
+{
+}
+void FOpenGLDynamicRHI::SetShaderRegisterAllocation(UINT NumVertexShaderRegisters, UINT NumPixelShaderRegisters)
+{
+}
+void FOpenGLDynamicRHI::ReduceTextureCachePenalty( FPixelShaderRHIParamRef PixelShader )
+{
+}
+
+// Output state.
+
+void FOpenGLDynamicRHI::SetColorWriteEnable(UBOOL bEnable)
+{
+	SetColorWriteMask(bEnable ? CW_RGBA : 0);
+}
+
+void FOpenGLDynamicRHI::SetColorWriteMask(UINT InColorWriteMask)
+{
+	ColorWriteMask = InColorWriteMask;
+	GL.ColorMask(
+		(ColorWriteMask & CW_RED) ? GL_TRUE : GL_FALSE,
+		(ColorWriteMask & CW_GREEN) ? GL_TRUE : GL_FALSE,
+		(ColorWriteMask & CW_BLUE) ? GL_TRUE : GL_FALSE,
+		(ColorWriteMask & CW_ALPHA) ? GL_TRUE : GL_FALSE);
+}
+
+// Not supported
+void FOpenGLDynamicRHI::BeginHiStencilRecord() { }
+void FOpenGLDynamicRHI::BeginHiStencilPlayback() { }
+void FOpenGLDynamicRHI::EndHiStencil() { }
+
+// Occlusion queries.
+
+FOpenGLOcclusionQuery::FOpenGLOcclusionQuery()
+:	Query(0)
+,	Result(0)
+,	bResultIsCached(FALSE)
+,	bIssued(FALSE)
+{
+	GL.GenQueries(1,&Query);
+}
+
+FOpenGLOcclusionQuery::~FOpenGLOcclusionQuery()
+{
+	if( Query && GOpenGLRHI )
+	{
+		GL.DeleteQueries(1,&Query);
+	}
+}
+
+FOcclusionQueryRHIRef FOpenGLDynamicRHI::CreateOcclusionQuery()
+{
+	return new FOpenGLOcclusionQuery;
+}
+
+void FOpenGLDynamicRHI::ResetOcclusionQuery(FOcclusionQueryRHIParamRef OcclusionQueryRHI)
+{
+	DYNAMIC_CAST_OPENGLRESOURCE(OcclusionQuery,OcclusionQuery);
+	OcclusionQuery->bResultIsCached = FALSE;
+}
+
+UBOOL FOpenGLDynamicRHI::GetOcclusionQueryResult(FOcclusionQueryRHIParamRef OcclusionQueryRHI,DWORD& OutNumPixels,UBOOL bWait)
+{
+	DYNAMIC_CAST_OPENGLRESOURCE(OcclusionQuery,OcclusionQuery);
+
+	UBOOL bSuccess = TRUE;
+	if(!OcclusionQuery->bResultIsCached)
+	{
+		if( !OcclusionQuery->bIssued )
+		{
+			// nothing was asked
+			bSuccess = FALSE;
+		}
+		else
+		{
+			GLuint bAvailable = GL_TRUE;
+			if( !bWait )
+			{
+				GL.GetQueryObjectuiv(OcclusionQuery->Query,GL_QUERY_RESULT_AVAILABLE,&bAvailable);
+			}
+			if( bAvailable )
+			{
+				GLuint NumSamples = 0;
+				GL.GetQueryObjectuiv(OcclusionQuery->Query,GL_QUERY_RESULT,&NumSamples);
+				OcclusionQuery->Result = NumSamples;
+				OcclusionQuery->bResultIsCached = TRUE;
+			}
+			else
+			{
+				bSuccess = FALSE;
+			}
+		}
+	}
+
+	OutNumPixels = OcclusionQuery->Result;
+	return bSuccess;
+}
+
+void FOpenGLDynamicRHI::BeginOcclusionQuery(FOcclusionQueryRHIParamRef OcclusionQueryRHI)
+{
+	DYNAMIC_CAST_OPENGLRESOURCE(OcclusionQuery,OcclusionQuery);
+	GL.BeginQuery(GL_SAMPLES_PASSED,OcclusionQuery->Query);
+}
+
+void FOpenGLDynamicRHI::EndOcclusionQuery(FOcclusionQueryRHIParamRef OcclusionQueryRHI)
+{
+	DYNAMIC_CAST_OPENGLRESOURCE(OcclusionQuery,OcclusionQuery);
+	GL.EndQuery(GL_SAMPLES_PASSED);
+	OcclusionQuery->bIssued = TRUE;
+}
+
+// Primitive drawing.
+
+static GLenum GetGLPrimitiveType(UINT PrimitiveType)
+{
+	switch(PrimitiveType)
+	{
+	case PT_TriangleList: return GL_TRIANGLES;
+	case PT_TriangleStrip: return GL_TRIANGLE_STRIP;
+	case PT_LineList: return GL_LINES;
+	default: appErrorf(TEXT("Unknown primitive type: %u"),PrimitiveType);
+	};
+	return GL_TRIANGLES;
+}
+
+static UINT GetVertexCount(UINT PrimitiveType,UINT NumPrimitives)
+{
+	switch(PrimitiveType)
+	{
+	case PT_TriangleStrip: return NumPrimitives + 2;
+	case PT_LineList: return NumPrimitives * 2;
+	default: return NumPrimitives * 3;
+	};
+}
+
+UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBuffer,UINT OverrideStride)
+{
+	if( !CurrentBoundShaderState )
+	{
+		return FALSE;
+	}
+	FOpenGLProgram* Program = GetProgram(CurrentBoundShaderState);
+	if( !Program || !Program->Program )
+	{
+		if( GOpenGLTraceFrames > 0 && GOpenGLTraceSkippedDraws < 8 )
+		{
+			FOpenGLShaderBase* VS = CurrentBoundShaderState->VertexShader;
+			FOpenGLShaderBase* PS = CurrentBoundShaderState->PixelShader;
+			debugf(TEXT("gltrace: draw skipped: program %s, vertex shader %s (%s), pixel shader %s (%s)"),
+				!Program ? TEXT("none") : TEXT("not linked"),
+				!VS ? TEXT("none") : VS->bTranslated ? TEXT("translated") : TEXT("not translated"),VS ? ANSI_TO_TCHAR(VS->Translation.Error) : TEXT(""),
+				!PS ? TEXT("none") : PS->bTranslated ? TEXT("translated") : TEXT("not translated"),PS ? ANSI_TO_TCHAR(PS->Translation.Error) : TEXT(""));
+		}
+		GOpenGLTraceSkippedDraws++;
+		return FALSE;
+	}
+	GOpenGLTraceDraws++;
+
+	if( CurrentProgram != Program->Program )
+	{
+		GL.UseProgram(Program->Program);
+		CurrentProgram = Program->Program;
+	}
+
+	// The registers and the states that live in uniforms, where the program does not have their current values.
+	if( Program->VertexConstantsLocation >= 0 && Program->VertexConstantsSerial != VertexConstantsSerial )
+	{
+		GL.Uniform4fv(Program->VertexConstantsLocation,Program->NumVertexConstants,VertexConstants[0]);
+		Program->VertexConstantsSerial = VertexConstantsSerial;
+	}
+	if( Program->PixelConstantsLocation >= 0 && Program->PixelConstantsSerial != PixelConstantsSerial )
+	{
+		GL.Uniform4fv(Program->PixelConstantsLocation,Program->NumPixelConstants,PixelConstants[0]);
+		Program->PixelConstantsSerial = PixelConstantsSerial;
+	}
+	if( Program->PosFixLocation >= 0 && Program->PosFixSerial != PosFixSerial )
+	{
+		GL.Uniform4fv(Program->PosFixLocation,1,PosFix);
+		Program->PosFixSerial = PosFixSerial;
+	}
+	if( Program->AlphaTestLocation >= 0 && Program->AlphaTestSerial != AlphaTestSerial )
+	{
+		GL.Uniform4fv(Program->AlphaTestLocation,1,AlphaTest);
+		Program->AlphaTestSerial = AlphaTestSerial;
+	}
+
+	// The vertex elements, from the streams that are set (or from the buffer of a "user pointer" draw call).
+	DWORD AttribMask = 0;
+	const TArray<FOpenGLVertexElement>& Elements = CurrentBoundShaderState->VertexDeclaration->Elements;
+	for( INT ElementIndex=0; ElementIndex<Elements.Num(); ElementIndex++ )
+	{
+		const FOpenGLVertexElement& Element = Elements(ElementIndex);
+		GLuint Buffer = 0;
+		UINT Stride = 0;
+		if( OverrideVertexBuffer )
+		{
+			if( Element.StreamIndex != 0 )
+			{
+				continue;
+			}
+			Buffer = OverrideVertexBuffer;
+			Stride = OverrideStride;
+		}
+		else if( Streams[Element.StreamIndex].VertexBuffer )
+		{
+			Buffer = Streams[Element.StreamIndex].VertexBuffer->Buffer;
+			Stride = Streams[Element.StreamIndex].Stride;
+		}
+		else
+		{
+			continue;
+		}
+		GL.BindBuffer(GL_ARRAY_BUFFER,Buffer);
+		GL.VertexAttribPointer(Element.Location,Element.Size,Element.Type,Element.bNormalized,Stride,
+			(const void*)(PTRINT)(Element.Offset + BaseVertexIndex * (INT)Stride));
+		AttribMask |= 1 << Element.Location;
+	}
+	const DWORD Changed = AttribMask ^ EnabledAttribMask;
+	for( INT Location=0; Changed >> Location; Location++ )
+	{
+		if( Changed & (1 << Location) )
+		{
+			if( AttribMask & (1 << Location) )
+			{
+				GL.EnableVertexAttribArray(Location);
+			}
+			else
+			{
+				GL.DisableVertexAttribArray(Location);
+			}
+		}
+	}
+	EnabledAttribMask = AttribMask;
+	return TRUE;
+}
+
+void FOpenGLDynamicRHI::DrawPrimitive(UINT PrimitiveType,UINT BaseVertexIndex,UINT NumPrimitives)
+{
+	if( PrepareDraw(0,0,0) )
+	{
+		GL.DrawArrays(GetGLPrimitiveType(PrimitiveType),BaseVertexIndex,GetVertexCount(PrimitiveType,NumPrimitives));
+		OpenGLCheckError(TEXT("DrawPrimitive"));
+	}
+}
+
+void FOpenGLDynamicRHI::DrawIndexedPrimitive(FIndexBufferRHIParamRef IndexBufferRHI,UINT PrimitiveType,INT BaseVertexIndex,UINT MinIndex,UINT NumVertices,UINT StartIndex,UINT NumPrimitives)
+{
+	DYNAMIC_CAST_OPENGLRESOURCE(IndexBuffer,IndexBuffer);
+
+	// The base vertex goes into where the arrays start (OpenGL ES has no draw call that takes one).
+	if( PrepareDraw(BaseVertexIndex,0,0) )
+	{
+		GL.BindBuffer(GL_ELEMENT_ARRAY_BUFFER,IndexBuffer->Buffer);
+		GL.DrawElements(GetGLPrimitiveType(PrimitiveType),GetVertexCount(PrimitiveType,NumPrimitives),
+			IndexBuffer->Stride == sizeof(WORD) ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT,
+			(const void*)(PTRINT)(StartIndex * IndexBuffer->Stride));
+		OpenGLCheckError(TEXT("DrawIndexedPrimitive"));
+	}
+}
+
+void FOpenGLDynamicRHI::DrawIndexedPrimitive_PreVertexShaderCulling(FIndexBufferRHIParamRef IndexBuffer,UINT PrimitiveType,INT BaseVertexIndex,UINT MinIndex,UINT NumVertices,UINT StartIndex,UINT NumPrimitives,const FMatrix& LocalToWorld)
+{
+	// On PC, don't use pre-vertex-shader culling.
+	DrawIndexedPrimitive(IndexBuffer,PrimitiveType,BaseVertexIndex,MinIndex,NumVertices,StartIndex,NumPrimitives);
+}
+
+/**
+ * Preallocate memory or get a direct command stream pointer to fill up for immediate rendering . This avoids memcpys below in DrawPrimitiveUP
+ * @param PrimitiveType The type (triangles, lineloop, etc) of primitive to draw
+ * @param NumPrimitives The number of primitives in the VertexData buffer
+ * @param NumVertices The number of vertices to be written
+ * @param VertexDataStride Size of each vertex
+ * @param OutVertexData Reference to the allocated vertex memory
+ */
+void FOpenGLDynamicRHI::BeginDrawPrimitiveUP(UINT PrimitiveType, UINT NumPrimitives, UINT NumVertices, UINT VertexDataStride, void*& OutVertexData)
+{
+	check(!PendingBegunDrawPrimitiveUP);
+
+	if((UINT)PendingDrawPrimitiveUPVertexData.Num() < NumVertices * VertexDataStride)
+	{
+		PendingDrawPrimitiveUPVertexData.Empty(NumVertices * VertexDataStride);
+		PendingDrawPrimitiveUPVertexData.Add(NumVertices * VertexDataStride - PendingDrawPrimitiveUPVertexData.Num());
+	}
+	OutVertexData = &PendingDrawPrimitiveUPVertexData(0);
+
+	PendingPrimitiveType = PrimitiveType;
+	PendingNumPrimitives = NumPrimitives;
+	PendingNumVertices = NumVertices;
+	PendingVertexDataStride = VertexDataStride;
+	PendingBegunDrawPrimitiveUP = TRUE;
+}
+
+/**
+ * Draw a primitive using the vertex data populated since RHIBeginDrawPrimitiveUP and clean up any memory as needed
+ */
+void FOpenGLDynamicRHI::EndDrawPrimitiveUP()
+{
+	check(PendingBegunDrawPrimitiveUP);
+	PendingBegunDrawPrimitiveUP = FALSE;
+
+	// for now (while RHIDrawPrimitiveUP still exists), just call it because it does the same work we need here
+	RHIDrawPrimitiveUP(PendingPrimitiveType, PendingNumPrimitives, &PendingDrawPrimitiveUPVertexData(0), PendingVertexDataStride);
+}
+
+/**
+ * Draw a primitive using the vertices passed in
+ * VertexData is NOT created by BeginDrawPrimitveUP
+ * @param PrimitiveType The type (triangles, lineloop, etc) of primitive to draw
+ * @param NumPrimitives The number of primitives in the VertexData buffer
+ * @param VertexData A reference to memory preallocate in RHIBeginDrawPrimitiveUP
+ * @param VertexDataStride The size of one vertex
+ */
+void FOpenGLDynamicRHI::DrawPrimitiveUP(UINT PrimitiveType, UINT NumPrimitives, const void* VertexData,UINT VertexDataStride)
+{
+	// The vertices go through a buffer: the core profile draws from nothing else.
+	const UINT NumVertices = GetVertexCount(PrimitiveType,NumPrimitives);
+	GL.BindBuffer(GL_ARRAY_BUFFER,UPVertexBuffer);
+	GL.BufferData(GL_ARRAY_BUFFER,NumVertices * VertexDataStride,VertexData,GL_STREAM_DRAW);
+	if( PrepareDraw(0,UPVertexBuffer,VertexDataStride) )
+	{
+		GL.DrawArrays(GetGLPrimitiveType(PrimitiveType),0,NumVertices);
+		OpenGLCheckError(TEXT("DrawPrimitiveUP"));
+	}
+}
+
+/**
+ * Preallocate memory or get a direct command stream pointer to fill up for immediate rendering . This avoids memcpys below in DrawIndexedPrimitiveUP
+ * @param PrimitiveType The type (triangles, lineloop, etc) of primitive to draw
+ * @param NumPrimitives The number of primitives in the VertexData buffer
+ * @param NumVertices The number of vertices to be written
+ * @param VertexDataStride Size of each vertex
+ * @param OutVertexData Reference to the allocated vertex memory
+ * @param MinVertexIndex The lowest vertex index used by the index buffer
+ * @param NumIndices Number of indices to be written
+ * @param IndexDataStride Size of each index (either 2 or 4 bytes)
+ * @param OutIndexData Reference to the allocated index memory
+ */
+void FOpenGLDynamicRHI::BeginDrawIndexedPrimitiveUP(UINT PrimitiveType, UINT NumPrimitives, UINT NumVertices, UINT VertexDataStride, void*& OutVertexData, UINT MinVertexIndex, UINT NumIndices, UINT IndexDataStride, void*& OutIndexData)
+{
+	check(!PendingBegunDrawPrimitiveUP);
+
+	if((UINT)PendingDrawPrimitiveUPVertexData.Num() < NumVertices * VertexDataStride)
+	{
+		PendingDrawPrimitiveUPVertexData.Empty(NumVertices * VertexDataStride);
+		PendingDrawPrimitiveUPVertexData.Add(NumVertices * VertexDataStride - PendingDrawPrimitiveUPVertexData.Num());
+	}
+	OutVertexData = &PendingDrawPrimitiveUPVertexData(0);
+
+	if((UINT)PendingDrawPrimitiveUPIndexData.Num() < NumIndices * IndexDataStride)
+	{
+		PendingDrawPrimitiveUPIndexData.Empty(NumIndices * IndexDataStride);
+		PendingDrawPrimitiveUPIndexData.Add(NumIndices * IndexDataStride - PendingDrawPrimitiveUPIndexData.Num());
+	}
+	OutIndexData = &PendingDrawPrimitiveUPIndexData(0);
+
+	check((sizeof(WORD) == IndexDataStride) || (sizeof(DWORD) == IndexDataStride));
+
+	PendingPrimitiveType = PrimitiveType;
+	PendingNumPrimitives = NumPrimitives;
+	PendingMinVertexIndex = MinVertexIndex;
+	PendingIndexDataStride = IndexDataStride;
+
+	PendingNumVertices = NumVertices;
+	PendingVertexDataStride = VertexDataStride;
+
+	PendingBegunDrawPrimitiveUP = TRUE;
+}
+
+/**
+ * Draw a primitive using the vertex and index data populated since RHIBeginDrawIndexedPrimitiveUP and clean up any memory as needed
+ */
+void FOpenGLDynamicRHI::EndDrawIndexedPrimitiveUP()
+{
+	check(PendingBegunDrawPrimitiveUP);
+	PendingBegunDrawPrimitiveUP = FALSE;
+
+	// for now (while RHIDrawPrimitiveUP still exists), just call it because it does the same work we need here
+	RHIDrawIndexedPrimitiveUP(PendingPrimitiveType, PendingMinVertexIndex, PendingNumVertices, PendingNumPrimitives, &PendingDrawPrimitiveUPIndexData(0), PendingIndexDataStride, &PendingDrawPrimitiveUPVertexData(0), PendingVertexDataStride);
+}
+
+/**
+ * Draw a primitive using the vertices passed in as described the passed in indices.
+ * IndexData and VertexData are NOT created by BeginDrawIndexedPrimitveUP
+ * @param PrimitiveType The type (triangles, lineloop, etc) of primitive to draw
+ * @param MinVertexIndex The lowest vertex index used by the index buffer
+ * @param NumVertices The number of vertices in the vertex buffer
+ * @param NumPrimitives THe number of primitives described by the index buffer
+ * @param IndexData The memory preallocated in RHIBeginDrawIndexedPrimitiveUP
+ * @param IndexDataStride The size of one index
+ * @param VertexData The memory preallocate in RHIBeginDrawIndexedPrimitiveUP
+ * @param VertexDataStride The size of one vertex
+ */
+void FOpenGLDynamicRHI::DrawIndexedPrimitiveUP(UINT PrimitiveType, UINT MinVertexIndex, UINT NumVertices, UINT NumPrimitives, const void* IndexData, UINT IndexDataStride, const void* VertexData, UINT VertexDataStride)
+{
+	const UINT NumIndices = GetVertexCount(PrimitiveType,NumPrimitives);
+	GL.BindBuffer(GL_ARRAY_BUFFER,UPVertexBuffer);
+	GL.BufferData(GL_ARRAY_BUFFER,(MinVertexIndex + NumVertices) * VertexDataStride,VertexData,GL_STREAM_DRAW);
+	if( PrepareDraw(0,UPVertexBuffer,VertexDataStride) )
+	{
+		GL.BindBuffer(GL_ELEMENT_ARRAY_BUFFER,UPIndexBuffer);
+		GL.BufferData(GL_ELEMENT_ARRAY_BUFFER,NumIndices * IndexDataStride,IndexData,GL_STREAM_DRAW);
+		GL.DrawElements(GetGLPrimitiveType(PrimitiveType),NumIndices,IndexDataStride == sizeof(WORD) ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT,NULL);
+		OpenGLCheckError(TEXT("DrawIndexedPrimitiveUP"));
+	}
+}
+
+/**
+ * Draw a sprite particle emitter.
+ *
+ * @param Mesh The mesh element containing the data for rendering the sprite particles
+ */
+void FOpenGLDynamicRHI::DrawSpriteParticles(const FMeshElement& Mesh)
+{
+	check(Mesh.DynamicVertexData);
+	FDynamicSpriteEmitterData* SpriteData = (FDynamicSpriteEmitterData*)(Mesh.DynamicVertexData);
+
+	// Sort the particles if required
+	INT ParticleCount = SpriteData->ActiveParticleCount;
+
+	// 'clamp' the number of particles actually drawn
+	if ((SpriteData->MaxDrawCount >= 0) && (ParticleCount > SpriteData->MaxDrawCount))
+	{
+		ParticleCount = SpriteData->MaxDrawCount;
+	}
+
+	TArray<FParticleOrder>* ParticleOrder = (TArray<FParticleOrder>*)(Mesh.DynamicIndexData);
+
+	// Render the particles are indexed tri-lists
+	void* OutVertexData = NULL;
+	void* OutIndexData = NULL;
+
+	// Get the memory from the device for copying the particle vertex/index data to
+	RHIBeginDrawIndexedPrimitiveUP(PT_TriangleList,
+		ParticleCount * 2, ParticleCount * 4, sizeof(FParticleSpriteVertex), OutVertexData,
+		0, ParticleCount * 6, sizeof(WORD), OutIndexData);
+
+	if (OutVertexData && OutIndexData)
+	{
+		// Pack the data
+		FParticleSpriteVertex* Vertices = (FParticleSpriteVertex*)OutVertexData;
+		SpriteData->GetVertexAndIndexData(Vertices, OutIndexData, ParticleOrder);
+		// End the UP drawing, submitting it to the device
+		RHIEndDrawIndexedPrimitiveUP();
+	}
+}
+
+/**
+ * Draw a sprite subuv particle emitter.
+ *
+ * @param Mesh The mesh element containing the data for rendering the sprite subuv particles
+ */
+void FOpenGLDynamicRHI::DrawSubUVParticles(const FMeshElement& Mesh)
+{
+	check(Mesh.DynamicVertexData);
+	FDynamicSubUVEmitterData* SubUVData = (FDynamicSubUVEmitterData*)(Mesh.DynamicVertexData);
+
+	// Sort the particles if required
+	INT ParticleCount = SubUVData->ActiveParticleCount;
+
+	// 'clamp' the number of particles actually drawn
+	if ((SubUVData->MaxDrawCount >= 0) && (ParticleCount > SubUVData->MaxDrawCount))
+	{
+		ParticleCount = SubUVData->MaxDrawCount;
+	}
+
+	TArray<FParticleOrder>* ParticleOrder = (TArray<FParticleOrder>*)(Mesh.DynamicIndexData);
+
+	// Render the particles are indexed tri-lists
+	void* OutVertexData = NULL;
+	void* OutIndexData = NULL;
+
+	// Get the memory from the device for copying the particle vertex/index data to
+	RHIBeginDrawIndexedPrimitiveUP(PT_TriangleList,
+		ParticleCount * 2, ParticleCount * 4, sizeof(FParticleSpriteSubUVVertex), OutVertexData,
+		0, ParticleCount * 6, sizeof(WORD), OutIndexData);
+
+	if (OutVertexData && OutIndexData)
+	{
+		// Pack the data
+		FParticleSpriteSubUVVertex* Vertices = (FParticleSpriteSubUVVertex*)OutVertexData;
+		SubUVData->GetVertexAndIndexData(Vertices, OutIndexData, ParticleOrder);
+		// End the UP drawing, submitting it to the device
+		RHIEndDrawIndexedPrimitiveUP();
+	}
+}
+
+// Raster operations.
+
+void FOpenGLDynamicRHI::Clear(UBOOL bClearColor,const FLinearColor& Color,UBOOL bClearDepth,FLOAT Depth,UBOOL bClearStencil,DWORD Stencil)
+{
+	GLbitfield Flags = 0;
+	if(bClearColor)
+	{
+		Flags |= GL_COLOR_BUFFER_BIT;
+	}
+	if(bClearDepth)
+	{
+		Flags |= GL_DEPTH_BUFFER_BIT;
+	}
+	if(bClearStencil)
+	{
+		Flags |= GL_STENCIL_BUFFER_BIT;
+	}
+	if( !Flags )
+	{
+		return;
+	}
+
+	// Direct3D's Clear fills the viewport and does not care about write masks; OpenGL's fills the scissor
+	// rectangle and obeys them. So: scissor to the viewport, masks open, and back afterwards.
+	// The colour is the 8-bit one D3D9Drv gives to Direct3D.
+	FColor QuantizedColor(Color.Quantize());
+	GL.ClearColor(QuantizedColor.R / 255.0f,QuantizedColor.G / 255.0f,QuantizedColor.B / 255.0f,QuantizedColor.A / 255.0f);
+	GL.ClearDepth(Depth);
+	GL.ClearStencil(Stencil);
+
+	INT X = ViewportX, Y = ViewportY, X2 = ViewportX + ViewportSizeX, Y2 = ViewportY + ViewportSizeY;
+	if( bScissorEnabled )
+	{
+		X = Max(X,ScissorX);
+		Y = Max(Y,ScissorY);
+		X2 = Min(X2,ScissorX + ScissorSizeX);
+		Y2 = Min(Y2,ScissorY + ScissorSizeY);
+	}
+	GL.Enable(GL_SCISSOR_TEST);
+	GL.Scissor(X,Y,Max(X2 - X,0),Max(Y2 - Y,0));
+	GL.ColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+	GL.DepthMask(GL_TRUE);
+	GL.StencilMask(0xFFFFFFFF);
+
+	GL.Clear(Flags);
+
+	GL.ColorMask(
+		(ColorWriteMask & CW_RED) ? GL_TRUE : GL_FALSE,
+		(ColorWriteMask & CW_GREEN) ? GL_TRUE : GL_FALSE,
+		(ColorWriteMask & CW_BLUE) ? GL_TRUE : GL_FALSE,
+		(ColorWriteMask & CW_ALPHA) ? GL_TRUE : GL_FALSE);
+	GL.DepthMask(bDepthWriteEnabled ? GL_TRUE : GL_FALSE);
+	GL.StencilMask(StencilWriteMask);
+	if( bScissorEnabled )
+	{
+		GL.Scissor(ScissorX,ScissorY,ScissorSizeX,ScissorSizeY);
+	}
+	else
+	{
+		GL.Disable(GL_SCISSOR_TEST);
+	}
+	OpenGLCheckError(TEXT("Clear"));
+}
+
+// Functions to yield and regain rendering control from the device
+
+void FOpenGLDynamicRHI::SuspendRendering()
+{
+	// Not supported
+}
+
+void FOpenGLDynamicRHI::ResumeRendering()
+{
+	// Not supported
+}
+
+// Kick the rendering commands that are currently queued up in the GPU command buffer.
+void FOpenGLDynamicRHI::KickCommandBuffer()
+{
+	// Not really supported
+}
+
+// MSAA-specific functions
+void FOpenGLDynamicRHI::MSAAInitPrepass()
+{
+}
+void FOpenGLDynamicRHI::MSAAFixViewport()
+{
+}
+void FOpenGLDynamicRHI::MSAABeginRendering()
+{
+}
+void FOpenGLDynamicRHI::MSAAEndRendering(FTexture2DRHIParamRef DepthTexture, FTexture2DRHIParamRef ColorTexture)
+{
+}
+void FOpenGLDynamicRHI::MSAARestoreDepth(FTexture2DRHIParamRef DepthTexture)
+{
+}

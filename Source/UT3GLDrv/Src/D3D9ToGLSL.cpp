@@ -1095,6 +1095,10 @@ struct FTranslator
 				Main.Append( "\tvec4 oDepth = vec4(0.0);\n" );
 			}
 			Main.Append( *Body );
+			// Direct3D's alpha test is a state; here the shader does it (u_alphatest: x reference, y comparison).
+			Main.Append( "\tif (u_alphatest.y > 0.5)\n\t{\n" );
+			Main.Append( "\t\tfloat at = oC0.w - u_alphatest.x;\n\t\tint af = int(u_alphatest.y + 0.5);\n" );
+			Main.Append( "\t\tif (!(af == 1 ? at < 0.0 : af == 2 ? at <= 0.0 : af == 3 ? at > 0.0 : af == 4 ? at >= 0.0 : af == 5 ? at == 0.0 : af == 6 ? at != 0.0 : false)) discard;\n\t}\n" );
 			Main.Append( "\tfragColor = oC0;\n" );
 			if( Out.bWritesDepth )
 			{
@@ -1178,6 +1182,7 @@ void D3D9ToGLSL_Assemble( const FD3D9ToGLSLShader& Shader, unsigned int LinkedVa
 				OutSource.Appendf( "in vec4 %s;\n", GVaryingNames[Index] );
 			}
 		}
+		OutSource.Append( "uniform vec4 u_alphatest;\n" );
 		OutSource.Append( "layout(location = 0) out vec4 fragColor;\n" );
 	}
 

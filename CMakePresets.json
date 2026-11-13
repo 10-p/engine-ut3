@@ -29,13 +29,14 @@
     },
     {
       "name": "native",
-      "displayName": "Linux i686: SDL 2 window and input, null renderer, no physics",
+      "displayName": "Linux i686: SDL 2 window and input, OpenGL renderer, no physics",
       "generator": "Ninja",
       "toolchainFile": "${sourceDir}/cmake/toolchain-clang-linux32.cmake",
       "binaryDir": "${sourceDir}/build-native",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-        "UT3_WITH_SDL2": "ON"
+        "UT3_WITH_SDL2": "ON",
+        "UT3_WITH_GL": "ON"
       }
     }
   ],

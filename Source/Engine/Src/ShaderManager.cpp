@@ -1509,6 +1509,12 @@ void VerifyGlobalShaders(EShaderPlatform Platform)
 
 	if(!ShaderCompilerAvailable(Platform))
 	{
+		// Nothing can be compiled: the global shaders are the ones the shader caches hold. They still get their
+		// RHI resources.
+		if( GGlobalShaderMap[Platform] )
+		{
+			GGlobalShaderMap[Platform]->BeginInit();
+		}
 		return;
 	}
 

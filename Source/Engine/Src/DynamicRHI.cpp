@@ -21,6 +21,9 @@ extern UBOOL IsDirect3D10Supported();
 // Globals.
 FDynamicRHI* GDynamicRHI = NULL;
 
+/** The renderer of a build that has one which is not Direct3D: set by the launcher, which knows what was built. */
+FDynamicRHI* (*GCreatePlatformRHI)() = NULL;
+
 void RHIInit()
 {
 	if(!GDynamicRHI)
@@ -52,6 +55,10 @@ void RHIInit()
 		}
 #endif
 
+		if(!GDynamicRHI && GCreatePlatformRHI && !ParseParam(appCmdLine(),TEXT("nullrhi")) && !USE_NULL_RHI && !GIsUCC)
+		{
+			GDynamicRHI = GCreatePlatformRHI();
+		}
 		if(!GDynamicRHI)
 		{
 			// No renderer was built for this platform: run with the null RHI.

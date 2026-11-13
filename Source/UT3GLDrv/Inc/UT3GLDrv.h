@@ -1,0 +1,667 @@
+/*=============================================================================
+	UT3GLDrv.h: the OpenGL renderer (OpenGL 3.3 core; written to what it shares with OpenGL ES 3.0).
+
+	It implements the RHI method list of this engine as D3D9Drv does, method for method, and runs the game's
+	Direct3D 9 shader bytecode by translating it to GLSL (D3D9ToGLSL.h). Direct3D's conventions are kept, not
+	converted: render targets are addressed from their top row (every vertex shader turns y over, the finished
+	frame is turned back once when it is shown), pixel centres lie on whole numbers, depth runs from 0 to 1.
+	After Epic's later OpenGLDrv where OpenGL itself is concerned. The window and the context come from SDL 2.
+=============================================================================*/
+
+#ifndef _INC_UT3GLDRV
+#define _INC_UT3GLDRV
+
+#define SDL_MAIN_HANDLED
+#include "SDL.h"
+// types and constants only: every call goes through the function table below
+#include "SDL_opengl.h"
+
+#include "D3D9ToGLSL.h"
+
+/*-----------------------------------------------------------------------------
+	OpenGL functions, looked up when the context exists.
+-----------------------------------------------------------------------------*/
+
+#define UT3GL_FUNCTIONS(F) \
+	F(void, Enable, (GLenum)) \
+	F(void, Disable, (GLenum)) \
+	F(void, CullFace, (GLenum)) \
+	F(void, FrontFace, (GLenum)) \
+	F(void, PolygonMode, (GLenum, GLenum)) \
+	F(void, PolygonOffset, (GLfloat, GLfloat)) \
+	F(void, DepthFunc, (GLenum)) \
+	F(void, DepthMask, (GLboolean)) \
+	F(void, DepthRange, (GLdouble, GLdouble)) \
+	F(void, ColorMask, (GLboolean, GLboolean, GLboolean, GLboolean)) \
+	F(void, BlendFuncSeparate, (GLenum, GLenum, GLenum, GLenum)) \
+	F(void, BlendEquationSeparate, (GLenum, GLenum)) \
+	F(void, StencilFuncSeparate, (GLenum, GLenum, GLint, GLuint)) \
+	F(void, StencilOpSeparate, (GLenum, GLenum, GLenum, GLenum)) \
+	F(void, StencilMask, (GLuint)) \
+	F(void, Viewport, (GLint, GLint, GLsizei, GLsizei)) \
+	F(void, Scissor, (GLint, GLint, GLsizei, GLsizei)) \
+	F(void, Clear, (GLbitfield)) \
+	F(void, ClearColor, (GLfloat, GLfloat, GLfloat, GLfloat)) \
+	F(void, ClearDepth, (GLdouble)) \
+	F(void, ClearStencil, (GLint)) \
+	F(void, GenBuffers, (GLsizei, GLuint*)) \
+	F(void, DeleteBuffers, (GLsizei, const GLuint*)) \
+	F(void, BindBuffer, (GLenum, GLuint)) \
+	F(void, BufferData, (GLenum, GLsizeiptr, const void*, GLenum)) \
+	F(void, BufferSubData, (GLenum, GLintptr, GLsizeiptr, const void*)) \
+	F(void, GetBufferSubData, (GLenum, GLintptr, GLsizeiptr, void*)) \
+	F(void, GenVertexArrays, (GLsizei, GLuint*)) \
+	F(void, BindVertexArray, (GLuint)) \
+	F(void, EnableVertexAttribArray, (GLuint)) \
+	F(void, DisableVertexAttribArray, (GLuint)) \
+	F(void, VertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void*)) \
+	F(void, DrawArrays, (GLenum, GLint, GLsizei)) \
+	F(void, DrawElements, (GLenum, GLsizei, GLenum, const void*)) \
+	F(void, GenTextures, (GLsizei, GLuint*)) \
+	F(void, DeleteTextures, (GLsizei, const GLuint*)) \
+	F(void, BindTexture, (GLenum, GLuint)) \
+	F(void, ActiveTexture, (GLenum)) \
+	F(void, TexImage2D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*)) \
+	F(void, TexSubImage2D, (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void*)) \
+	F(void, CompressedTexImage2D, (GLenum, GLint, GLenum, GLsizei, GLsizei, GLint, GLsizei, const void*)) \
+	F(void, TexParameteri, (GLenum, GLenum, GLint)) \
+	F(void, GetTexImage, (GLenum, GLint, GLenum, GLenum, void*)) \
+	F(void, GetCompressedTexImage, (GLenum, GLint, void*)) \
+	F(void, PixelStorei, (GLenum, GLint)) \
+	F(void, GenSamplers, (GLsizei, GLuint*)) \
+	F(void, DeleteSamplers, (GLsizei, const GLuint*)) \
+	F(void, BindSampler, (GLuint, GLuint)) \
+	F(void, SamplerParameteri, (GLuint, GLenum, GLint)) \
+	F(void, SamplerParameterf, (GLuint, GLenum, GLfloat)) \
+	F(void, GenFramebuffers, (GLsizei, GLuint*)) \
+	F(void, DeleteFramebuffers, (GLsizei, const GLuint*)) \
+	F(void, BindFramebuffer, (GLenum, GLuint)) \
+	F(void, FramebufferTexture2D, (GLenum, GLenum, GLenum, GLuint, GLint)) \
+	F(void, FramebufferRenderbuffer, (GLenum, GLenum, GLenum, GLuint)) \
+	F(GLenum, CheckFramebufferStatus, (GLenum)) \
+	F(void, BlitFramebuffer, (GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum)) \
+	F(void, GenRenderbuffers, (GLsizei, GLuint*)) \
+	F(void, DeleteRenderbuffers, (GLsizei, const GLuint*)) \
+	F(void, BindRenderbuffer, (GLenum, GLuint)) \
+	F(void, RenderbufferStorage, (GLenum, GLenum, GLsizei, GLsizei)) \
+	F(void, ReadPixels, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*)) \
+	F(void, ReadBuffer, (GLenum)) \
+	F(void, DrawBuffers, (GLsizei, const GLenum*)) \
+	F(GLuint, CreateShader, (GLenum)) \
+	F(void, ShaderSource, (GLuint, GLsizei, const GLchar**, const GLint*)) \
+	F(void, CompileShader, (GLuint)) \
+	F(void, GetShaderiv, (GLuint, GLenum, GLint*)) \
+	F(void, GetShaderInfoLog, (GLuint, GLsizei, GLsizei*, GLchar*)) \
+	F(void, DeleteShader, (GLuint)) \
+	F(GLuint, CreateProgram, (void)) \
+	F(void, AttachShader, (GLuint, GLuint)) \
+	F(void, LinkProgram, (GLuint)) \
+	F(void, GetProgramiv, (GLuint, GLenum, GLint*)) \
+	F(void, GetProgramInfoLog, (GLuint, GLsizei, GLsizei*, GLchar*)) \
+	F(void, DeleteProgram, (GLuint)) \
+	F(void, UseProgram, (GLuint)) \
+	F(GLint, GetUniformLocation, (GLuint, const GLchar*)) \
+	F(void, Uniform1i, (GLint, GLint)) \
+	F(void, Uniform4fv, (GLint, GLsizei, const GLfloat*)) \
+	F(void, GenQueries, (GLsizei, GLuint*)) \
+	F(void, DeleteQueries, (GLsizei, const GLuint*)) \
+	F(void, BeginQuery, (GLenum, GLuint)) \
+	F(void, EndQuery, (GLenum)) \
+	F(void, GetQueryObjectuiv, (GLuint, GLenum, GLuint*)) \
+	F(const GLubyte*, GetString, (GLenum)) \
+	F(void, GetIntegerv, (GLenum, GLint*)) \
+	F(GLenum, GetError, (void)) \
+	F(void, Finish, (void)) \
+	F(void, Flush, (void))
+
+/** The OpenGL functions the renderer calls. */
+struct FOpenGLFunctions
+{
+#define UT3GL_DECLARE(Result, Name, Parameters) Result (APIENTRY *Name) Parameters;
+	UT3GL_FUNCTIONS(UT3GL_DECLARE)
+#undef UT3GL_DECLARE
+};
+extern FOpenGLFunctions GL;
+
+// Constants of extensions that are everywhere but not in every header.
+#ifndef GL_COMPRESSED_RGBA_S3TC_DXT1_EXT
+#define GL_COMPRESSED_RGBA_S3TC_DXT1_EXT		0x83F1
+#define GL_COMPRESSED_RGBA_S3TC_DXT3_EXT		0x83F2
+#define GL_COMPRESSED_RGBA_S3TC_DXT5_EXT		0x83F3
+#endif
+#ifndef GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT
+#define GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT	0x8C4D
+#define GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT3_EXT	0x8C4E
+#define GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT	0x8C4F
+#endif
+#ifndef GL_TEXTURE_MAX_ANISOTROPY_EXT
+#define GL_TEXTURE_MAX_ANISOTROPY_EXT			0x84FE
+#define GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT		0x84FF
+#endif
+
+/** This is a macro that casts a dynamically bound RHI reference to the appropriate OpenGL type. */
+#define DYNAMIC_CAST_OPENGLRESOURCE(Type,Name) \
+	FOpenGL##Type* Name = (FOpenGL##Type*)Name##RHI;
+
+class FOpenGLDynamicRHI;
+
+/*-----------------------------------------------------------------------------
+	States.
+-----------------------------------------------------------------------------*/
+
+class FOpenGLSamplerState : public FRefCountedObject, public TDynamicRHIResource<RRT_SamplerState>
+{
+public:
+	/** The sampler object. */
+	GLuint Sampler;
+
+	FOpenGLSamplerState() : Sampler(0) {}
+	~FOpenGLSamplerState();
+};
+
+class FOpenGLRasterizerState : public FRefCountedObject, public TDynamicRHIResource<RRT_RasterizerState>
+{
+public:
+	FRasterizerStateInitializerRHI Initializer;
+};
+
+class FOpenGLDepthState : public FRefCountedObject, public TDynamicRHIResource<RRT_DepthState>
+{
+public:
+	UBOOL bZEnable;
+	UBOOL bZWriteEnable;
+	GLenum ZFunc;
+};
+
+class FOpenGLStencilState : public FRefCountedObject, public TDynamicRHIResource<RRT_StencilState>
+{
+public:
+	UBOOL bStencilEnable;
+	UBOOL bTwoSidedStencilMode;
+	GLenum StencilFunc;
+	GLenum StencilFail;
+	GLenum StencilZFail;
+	GLenum StencilPass;
+	GLenum CCWStencilFunc;
+	GLenum CCWStencilFail;
+	GLenum CCWStencilZFail;
+	GLenum CCWStencilPass;
+	DWORD StencilReadMask;
+	DWORD StencilWriteMask;
+	DWORD StencilRef;
+};
+
+class FOpenGLBlendState : public FRefCountedObject, public TDynamicRHIResource<RRT_BlendState>
+{
+public:
+	UBOOL bAlphaBlendEnable;
+	GLenum ColorBlendOperation;
+	GLenum ColorSourceBlendFactor;
+	GLenum ColorDestBlendFactor;
+	GLenum AlphaBlendOperation;
+	GLenum AlphaSourceBlendFactor;
+	GLenum AlphaDestBlendFactor;
+	/** The alpha test, which pixel shaders do themselves: 0 for none, else the comparison (ECompareFunction + 1). */
+	FLOAT AlphaTestFunc;
+	FLOAT AlphaRef;
+};
+
+/*-----------------------------------------------------------------------------
+	Vertex declarations, buffers.
+-----------------------------------------------------------------------------*/
+
+/** One vertex element as OpenGL takes it. */
+struct FOpenGLVertexElement
+{
+	BYTE	StreamIndex;
+	BYTE	Offset;
+	/** Attribute location (GLSL_ATTRIB_*). */
+	BYTE	Location;
+	/** Number of components, or GL_BGRA for a colour. */
+	GLint	Size;
+	GLenum	Type;
+	GLboolean bNormalized;
+};
+
+class FOpenGLVertexDeclaration : public FRefCountedObject, public TDynamicRHIResource<RRT_VertexDeclaration>
+{
+public:
+	TArray<FOpenGLVertexElement> Elements;
+};
+
+/** A vertex or index buffer. */
+class FOpenGLBufferBase : public FRefCountedObject
+{
+public:
+	GLuint	Buffer;
+	GLenum	Target;
+	UINT	Size;
+	UBOOL	bDynamic;
+	/** Index buffers: bytes per index. */
+	UINT	Stride;
+
+	/** The memory handed out by a lock, and what it covers. */
+	TArray<BYTE> LockBuffer;
+	UINT	LockOffset;
+	UINT	LockSize;
+	UBOOL	bLockedReadOnly;
+
+	FOpenGLBufferBase(GLenum InTarget,UINT InSize,UBOOL bInDynamic,UINT InStride,const void* InitialData);
+	~FOpenGLBufferBase();
+	void* Lock(UINT Offset,UINT InSize,UBOOL bReadOnly);
+	void Unlock();
+};
+
+class FOpenGLVertexBuffer : public FOpenGLBufferBase, public TDynamicRHIResource<RRT_VertexBuffer>
+{
+public:
+	FOpenGLVertexBuffer(UINT InSize,UBOOL bInDynamic,const void* InitialData)
+	:	FOpenGLBufferBase(GL_ARRAY_BUFFER,InSize,bInDynamic,0,InitialData)
+	{}
+};
+
+class FOpenGLIndexBuffer : public FOpenGLBufferBase, public TDynamicRHIResource<RRT_IndexBuffer>
+{
+public:
+	FOpenGLIndexBuffer(UINT InStride,UINT InSize,UBOOL bInDynamic,const void* InitialData)
+	:	FOpenGLBufferBase(GL_ELEMENT_ARRAY_BUFFER,InSize,bInDynamic,InStride,InitialData)
+	{}
+};
+
+/*-----------------------------------------------------------------------------
+	Textures and surfaces.
+-----------------------------------------------------------------------------*/
+
+/** How a pixel format goes to OpenGL. */
+struct FOpenGLFormat
+{
+	GLenum	InternalFormat;
+	GLenum	InternalFormatSRGB;
+	GLenum	Format;
+	GLenum	Type;
+	UBOOL	bCompressed;
+	UBOOL	bDepth;
+	/** What a sampler reads for green, blue and alpha when the format does not hold them, as Direct3D has it. */
+	GLint	Swizzle[4];
+};
+extern FOpenGLFormat GOpenGLFormats[PF_MAX];
+
+/** A texture: 2D, or a cube map. */
+class FOpenGLTextureBase : public FRefCountedObject
+{
+public:
+	GLuint	Texture;
+	/** GL_TEXTURE_2D or GL_TEXTURE_CUBE_MAP. */
+	GLenum	Target;
+	UINT	SizeX;
+	UINT	SizeY;
+	BYTE	Format;
+	UINT	NumMips;
+	UBOOL	bSRGB;
+	UBOOL	bDynamic;
+
+	/** The memory handed out by a lock of one mip of one face; several mips can be locked at a time. */
+	struct FLock
+	{
+		GLenum	FaceTarget;
+		UINT	MipIndex;
+		UBOOL	bWrite;
+		TArray<BYTE> Data;
+	};
+	TArray<FLock*> Locks;
+
+	FOpenGLTextureBase(GLenum InTarget,UINT InSizeX,UINT InSizeY,BYTE InFormat,UINT InNumMips,DWORD Flags);
+	~FOpenGLTextureBase();
+
+	UBOOL IsSRGB() const { return bSRGB; }
+	UBOOL IsDynamic() const { return bDynamic; }
+
+	/** Bytes of one mip level, and of one of its rows. */
+	UINT GetMipSize(UINT MipIndex,UINT& OutStride) const;
+	void* Lock(GLenum FaceTarget,UINT MipIndex,UBOOL bIsDataBeingWrittenTo,UINT& DestStride);
+	void Unlock(GLenum FaceTarget,UINT MipIndex);
+};
+
+template<ERHIResourceTypes ResourceTypeEnum>
+class TOpenGLTexture : public FOpenGLTextureBase, public TDynamicRHIResource<ResourceTypeEnum>
+{
+public:
+	TOpenGLTexture(GLenum InTarget,UINT InSizeX,UINT InSizeY,BYTE InFormat,UINT InNumMips,DWORD Flags)
+	:	FOpenGLTextureBase(InTarget,InSizeX,InSizeY,InFormat,InNumMips,Flags)
+	{}
+};
+
+typedef TOpenGLTexture<RRT_Texture>			FOpenGLTexture;
+typedef TOpenGLTexture<RRT_Texture2D>		FOpenGLTexture2D;
+typedef TOpenGLTexture<RRT_TextureCube>		FOpenGLTextureCube;
+typedef TOpenGLTexture<RRT_SharedTexture2D>	FOpenGLSharedTexture2D;
+
+class FOpenGLSharedMemoryResource : public FRefCountedObject, public TDynamicRHIResource<RRT_SharedMemoryResource> {};
+
+/** Something that can be drawn to: a level of a texture, or a render buffer. */
+class FOpenGLSurface : public FRefCountedObject, public TDynamicRHIResource<RRT_Surface>
+{
+public:
+	/** The texture that reads of the surface go to. */
+	TRefCountPtr<FOpenGLTexture2D> ResolveTargetTexture2D;
+	TRefCountPtr<FOpenGLTextureCube> ResolveTargetTextureCube;
+
+	/** The texture that is drawn to; the resolve target itself when the surface is not dedicated. */
+	TRefCountPtr<FOpenGLTexture2D> Texture2D;
+	TRefCountPtr<FOpenGLTextureCube> TextureCube;
+
+	/** What is attached to a framebuffer: a texture image (with its target: 2D or a cube face), or a render buffer. */
+	GLuint	AttachTexture;
+	GLenum	AttachTarget;
+	GLuint	Renderbuffer;
+
+	UINT	SizeX;
+	UINT	SizeY;
+	BYTE	Format;
+	/** The back buffer of the viewport. */
+	UBOOL	bBackBuffer;
+
+	FOpenGLSurface(UINT InSizeX,UINT InSizeY,BYTE InFormat)
+	:	AttachTexture(0), AttachTarget(GL_TEXTURE_2D), Renderbuffer(0), SizeX(InSizeX), SizeY(InSizeY), Format(InFormat), bBackBuffer(FALSE)
+	{}
+	~FOpenGLSurface();
+};
+
+/*-----------------------------------------------------------------------------
+	Shaders.
+-----------------------------------------------------------------------------*/
+
+/** A shader of either stage: the translation of its Direct3D bytecode. */
+class FOpenGLShaderBase : public FRefCountedObject
+{
+public:
+	FD3D9ToGLSLShader Translation;
+	UBOOL bTranslated;
+	/** Pixel shaders are compiled once; a vertex shader is compiled for the pixel shader it is linked with. */
+	GLuint Shader;
+	/** Said once when the shader cannot be used. */
+	UBOOL bFailureLogged;
+
+	FOpenGLShaderBase(const TArray<BYTE>& Code);
+	~FOpenGLShaderBase();
+};
+
+class FOpenGLVertexShader : public FOpenGLShaderBase, public TDynamicRHIResource<RRT_VertexShader>
+{
+public:
+	FOpenGLVertexShader(const TArray<BYTE>& Code) : FOpenGLShaderBase(Code) {}
+};
+
+class FOpenGLPixelShader : public FOpenGLShaderBase, public TDynamicRHIResource<RRT_PixelShader>
+{
+public:
+	FOpenGLPixelShader(const TArray<BYTE>& Code) : FOpenGLShaderBase(Code) {}
+};
+
+/** A vertex and a pixel shader linked. */
+struct FOpenGLProgram
+{
+	GLuint	Program;
+	GLint	VertexConstantsLocation;
+	GLint	PixelConstantsLocation;
+	GLint	PosFixLocation;
+	GLint	AlphaTestLocation;
+	INT		NumVertexConstants;
+	INT		NumPixelConstants;
+	/** Which state of the constant registers, the viewport and the alpha test the program's uniforms hold. */
+	DWORD	VertexConstantsSerial;
+	DWORD	PixelConstantsSerial;
+	DWORD	PosFixSerial;
+	DWORD	AlphaTestSerial;
+};
+
+class FOpenGLBoundShaderState : public FRefCountedObject, public TDynamicRHIResource<RRT_BoundShaderState>
+{
+public:
+	TRefCountPtr<FOpenGLVertexDeclaration> VertexDeclaration;
+	TRefCountPtr<FOpenGLVertexShader> VertexShader;
+	TRefCountPtr<FOpenGLPixelShader> PixelShader;
+	/** Linked when first drawn with; owned by the renderer's program cache, which says when it changed. */
+	FOpenGLProgram* Program;
+	DWORD ProgramGeneration;
+
+	FOpenGLBoundShaderState() : Program(NULL), ProgramGeneration(0) {}
+};
+
+/*-----------------------------------------------------------------------------
+	Queries, viewports.
+-----------------------------------------------------------------------------*/
+
+class FOpenGLOcclusionQuery : public FRefCountedObject, public TDynamicRHIResource<RRT_OcclusionQuery>
+{
+public:
+	GLuint	Query;
+	DWORD	Result;
+	UBOOL	bResultIsCached;
+	UBOOL	bIssued;
+
+	FOpenGLOcclusionQuery();
+	~FOpenGLOcclusionQuery();
+};
+
+class FOpenGLViewport : public FRefCountedObject, public TDynamicRHIResource<RRT_Viewport>
+{
+public:
+	FOpenGLViewport(FOpenGLDynamicRHI* InRHI,void* InWindowHandle,UINT InSizeX,UINT InSizeY,UBOOL bInIsFullscreen);
+	~FOpenGLViewport();
+
+	void Resize(UINT InSizeX,UINT InSizeY,UBOOL bInIsFullscreen);
+
+	SDL_Window* GetWindow() const { return (SDL_Window*)WindowHandle; }
+	UINT GetSizeX() const { return SizeX; }
+	UINT GetSizeY() const { return SizeY; }
+	UBOOL IsFullscreen() const { return bIsFullscreen; }
+
+private:
+	FOpenGLDynamicRHI* RHI;
+	void* WindowHandle;
+	UINT SizeX;
+	UINT SizeY;
+	UBOOL bIsFullscreen;
+};
+
+/*-----------------------------------------------------------------------------
+	The renderer.
+-----------------------------------------------------------------------------*/
+
+/** Key of the program cache. */
+struct FOpenGLProgramKey
+{
+	FOpenGLShaderBase* VertexShader;
+	FOpenGLShaderBase* PixelShader;
+
+	UBOOL operator==(const FOpenGLProgramKey& Other) const
+	{
+		return VertexShader == Other.VertexShader && PixelShader == Other.PixelShader;
+	}
+	friend DWORD GetTypeHash(const FOpenGLProgramKey& Key)
+	{
+		return PointerHash(Key.VertexShader,PointerHash(Key.PixelShader));
+	}
+};
+
+/** A framebuffer object for a pair of attachments. */
+struct FOpenGLFramebuffer
+{
+	GLuint	ColorTexture;
+	GLenum	ColorTarget;
+	GLuint	ColorRenderbuffer;
+	GLuint	DepthTexture;
+	GLuint	DepthRenderbuffer;
+	UBOOL	bDepthHasStencil;
+	GLuint	Framebuffer;
+};
+
+/** The interface which is implemented by the dynamically bound RHI. */
+class FOpenGLDynamicRHI : public FDynamicRHI
+{
+public:
+
+	friend class FOpenGLViewport;
+
+	/** Initialization constructor. */
+	FOpenGLDynamicRHI();
+
+	/** Destructor. */
+	~FOpenGLDynamicRHI();
+
+	// The RHI methods are defined as virtual functions in URenderHardwareInterface.
+	#define DEFINE_RHIMETHOD(Type,Name,ParameterTypesAndNames,ParameterNames,ReturnStatement,NullImplementation) virtual Type Name ParameterTypesAndNames
+	#include "RHIMethods.h"
+	#undef DEFINE_RHIMETHOD
+
+	// Reference counting API for the different resource types.
+	#define IMPLEMENT_DYNAMICRHI_REFCOUNTING_FORTYPE(Type,ParentType) \
+		virtual void AddResourceRef(TDynamicRHIResource<RRT_##Type>* ReferenceRHI) \
+		{ \
+			DYNAMIC_CAST_OPENGLRESOURCE(Type,Reference); \
+			Reference->AddRef(); \
+		} \
+		virtual void RemoveResourceRef(TDynamicRHIResource<RRT_##Type>* ReferenceRHI) \
+		{ \
+			DYNAMIC_CAST_OPENGLRESOURCE(Type,Reference); \
+			Reference->Release(); \
+		} \
+		virtual DWORD GetRefCount(TDynamicRHIResource<RRT_##Type>* ReferenceRHI) \
+		{ \
+			DYNAMIC_CAST_OPENGLRESOURCE(Type,Reference); \
+			Reference->AddRef(); \
+			return Reference->Release(); \
+		}
+	ENUM_RHI_RESOURCE_TYPES(IMPLEMENT_DYNAMICRHI_REFCOUNTING_FORTYPE);
+	#undef IMPLEMENT_DYNAMICRHI_REFCOUNTING_FORTYPE
+
+	/** Makes the context current on the calling thread, or gives it up: it belongs to the thread that renders. */
+	void AcquireThreadOwnership();
+	void ReleaseThreadOwnership();
+
+	/** Forgets the framebuffer objects that hold a texture or render buffer which is going away. */
+	void OnTextureDeleted(GLuint Texture);
+	void OnRenderbufferDeleted(GLuint Renderbuffer);
+
+	/** Forgets the programs linked from a shader which is going away. */
+	void OnShaderDeleted(FOpenGLShaderBase* Shader);
+
+	/** Binds a texture to the unit kept for creating and filling textures. */
+	void BindScratchTexture(GLenum Target,GLuint Texture);
+
+	/** The framebuffer object for a colour and a depth attachment (either may be NULL). */
+	GLuint GetFramebuffer(FOpenGLSurface* Color,FOpenGLSurface* Depth);
+
+	/** Rebinds the framebuffer of the current render targets, after a detour. */
+	void RestoreFramebuffer();
+
+private:
+
+	/** The number of bytes in each shader register. */
+	static const UINT NumBytesPerShaderRegister = sizeof(FLOAT) * 4;
+	enum { MAX_VERTEX_CONSTANTS = 256, MAX_PIXEL_CONSTANTS = 224, MAX_STREAMS = 16, MAX_TEXTURE_UNITS = 16 };
+
+	/** The context, the window it was made for, and whether it is current somewhere. */
+	SDL_GLContext Context;
+	SDL_Window* ContextWindow;
+
+	/** A list of all viewport RHIs that have been created. */
+	TArray<FOpenGLViewport*> Viewports;
+
+	/** The viewport which is currently being drawn. */
+	TRefCountPtr<FOpenGLViewport> DrawingViewport;
+
+	/** The frame as the game draws it: a texture, shown turned over. */
+	TRefCountPtr<FOpenGLSurface> BackBuffer;
+	UINT DeviceSizeX;
+	UINT DeviceSizeY;
+
+	/** The one vertex array object (OpenGL's core profile wants one bound). */
+	GLuint VertexArray;
+	/** Buffers that take the vertices and indices of the "user pointer" draw calls. */
+	GLuint UPVertexBuffer;
+	GLuint UPIndexBuffer;
+
+	/** Framebuffer objects made so far. */
+	TArray<FOpenGLFramebuffer> Framebuffers;
+	GLuint CurrentFramebuffer;
+	TRefCountPtr<FOpenGLSurface> CurrentRenderTarget;
+	TRefCountPtr<FOpenGLSurface> CurrentDepthTarget;
+
+	/** Framebuffer objects for copying from one texture to another. */
+	GLuint ScratchReadFramebuffer;
+	GLuint ScratchDrawFramebuffer;
+
+	/** Programs linked so far; the generation changes when one is deleted. */
+	TMap<FOpenGLProgramKey,FOpenGLProgram*> Programs;
+	DWORD ProgramGeneration;
+	GLuint CurrentProgram;
+
+	// The Direct3D-style device state that OpenGL keeps per program or needs at draw time.
+	FLOAT VertexConstants[MAX_VERTEX_CONSTANTS][4];
+	FLOAT PixelConstants[MAX_PIXEL_CONSTANTS][4];
+	DWORD VertexConstantsSerial;
+	DWORD PixelConstantsSerial;
+	FLOAT PosFix[4];
+	DWORD PosFixSerial;
+	FLOAT AlphaTest[4];
+	DWORD AlphaTestSerial;
+
+	TRefCountPtr<FOpenGLBoundShaderState> CurrentBoundShaderState;
+	struct FStream
+	{
+		TRefCountPtr<FOpenGLVertexBuffer> VertexBuffer;
+		UINT Stride;
+	};
+	FStream Streams[MAX_STREAMS];
+	DWORD EnabledAttribMask;
+
+	// Viewport and scissor as set, for Clear.
+	INT ViewportX, ViewportY, ViewportSizeX, ViewportSizeY;
+	UBOOL bScissorEnabled;
+	INT ScissorX, ScissorY, ScissorSizeX, ScissorSizeY;
+	DWORD ColorWriteMask;
+	UBOOL bDepthWriteEnabled;
+	DWORD StencilWriteMask;
+
+	/** Largest anisotropy the hardware filters with. */
+	FLOAT MaxAnisotropy;
+
+	// Information about pending BeginDraw[Indexed]PrimitiveUP calls.
+	UBOOL PendingBegunDrawPrimitiveUP;
+	TArray<BYTE> PendingDrawPrimitiveUPVertexData;
+	UINT PendingNumVertices;
+	UINT PendingVertexDataStride;
+	TArray<BYTE> PendingDrawPrimitiveUPIndexData;
+	UINT PendingPrimitiveType;
+	UINT PendingNumPrimitives;
+	UINT PendingMinVertexIndex;
+	UINT PendingIndexDataStride;
+	UINT PendingNumIndices;
+
+	/** Creates the context for the first viewport's window and everything that needs one. */
+	void InitContext(SDL_Window* Window);
+	/** Makes the back buffer fit the viewports. */
+	void UpdateDeviceFromViewports();
+	void SetRasterizerStateInternal(const FRasterizerStateInitializerRHI& State);
+	/** Links (or finds) the program of a bound shader state. */
+	FOpenGLProgram* GetProgram(FOpenGLBoundShaderState* BoundShaderState);
+	/** Everything a draw call needs set: program, uniforms, vertex arrays. */
+	UBOOL PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBuffer,UINT OverrideStride);
+	/** Attaches a level of a texture to one of the scratch framebuffer objects. */
+	void AttachToScratch(GLenum FramebufferTarget,FOpenGLTextureBase* Texture,GLenum FaceTarget);
+};
+
+/** Reports OpenGL errors raised since the last check (debug aid; -glcheck). */
+extern UBOOL GOpenGLCheckErrors;
+/**
+ * Debug aid (-gltrace=N): for the first N frames, logs every change of render target with the pixel in the middle
+ * of the target that is left, and the frame's draw calls: made, and skipped for want of a program.
+ */
+extern INT GOpenGLTraceFrames;
+extern INT GOpenGLTraceDraws;
+extern INT GOpenGLTraceSkippedDraws;
+void OpenGLCheckError(const TCHAR* Where);
+
+#endif

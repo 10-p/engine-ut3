@@ -1413,6 +1413,14 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 #endif
 
 	// Initialize the RHI.
+#if UT3_WITH_GL
+	{
+		// the renderer this build has beside the null one
+		extern FDynamicRHI* UT3GLCreateRHI();
+		extern FDynamicRHI* (*GCreatePlatformRHI)();
+		GCreatePlatformRHI = &UT3GLCreateRHI;
+	}
+#endif
 	RHIInit();
 
 #if !CONSOLE && !PLATFORM_UNIX   // !!! FIXME: get this into Unix port.

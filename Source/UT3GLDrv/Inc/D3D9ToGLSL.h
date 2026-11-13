@@ -107,8 +107,10 @@ bool D3D9ToGLSL_Translate( const unsigned int* Tokens, int NumTokens, FD3D9ToGLS
  *
  * Names shared by the two stages of a program: uniform arrays "vc" and "pc" (the float constant registers of the
  * vertex and the pixel shader), samplers "ps0" to "ps15", varyings "vTC0" to "vTC7", "vCol0", "vCol1", vertex
- * attributes "in_<location>", and the vertex shader's "u_posfix" (xy: half a pixel of the viewport in clip units,
- * which puts pixel centres where Direct3D 9 has them).
+ * attributes "in_<location>", the vertex shader's "u_posfix" (xy: half a pixel of the viewport in clip units,
+ * which puts pixel centres where Direct3D 9 has them), and the pixel shader's "u_alphatest" (x: reference alpha,
+ * y: 0 for no alpha test, else 1 less, 2 less or equal, 3 greater, 4 greater or equal, 5 equal, 6 not equal,
+ * 7 never: the pixel is dropped unless its alpha compares so with the reference).
  *
  * @param	Shader				the translated shader
  * @param	LinkedVaryingMask	a vertex shader declares these varying slots too (the ones its pixel shader reads)

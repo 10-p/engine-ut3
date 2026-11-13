@@ -195,6 +195,13 @@ void RenderingThreadMain()
 	STAT(GStatManager.AdvanceFrameForThread());
 }
 
+/**
+ * Set by a renderer whose device belongs to one thread at a time (an OpenGL context): called on the thread that
+ * takes over rendering, and on the thread that gives it up.
+ */
+void (*GRHIAcquireThreadOwnership)() = NULL;
+void (*GRHIReleaseThreadOwnership)() = NULL;
+
 /** The rendering thread runnable object. */
 class FRenderingThread : public FRunnable
 {
@@ -210,6 +217,10 @@ public:
 	virtual void Stop(void) {}
 	virtual DWORD Run(void)
 	{
+		if( GRHIAcquireThreadOwnership )
+		{
+			GRHIAcquireThreadOwnership();
+		}
 #if _MSC_VER && !XBOX
 		extern INT CreateMiniDump( LPEXCEPTION_POINTERS ExceptionInfo );
 		if(!appIsDebuggerPresent())
@@ -235,6 +246,10 @@ public:
 			RenderingThreadMain();
 		}
 
+		if( GRHIReleaseThreadOwnership )
+		{
+			GRHIReleaseThreadOwnership();
+		}
 		return 0;
 	}
 };
@@ -249,6 +264,12 @@ void StartRenderingThread()
 
 	// Turn on the threaded rendering flag.
 	GIsThreadedRendering = TRUE;
+
+	// the rendering thread takes the device over
+	if( GRHIReleaseThreadOwnership )
+	{
+		GRHIReleaseThreadOwnership();
+	}
 
 	// Create the rendering thread.
 	GRenderingThreadRunnable = new FRenderingThread();
@@ -310,6 +331,12 @@ void StopRenderingThread()
 
 		// Wait for the rendering thread to return.
 		GRenderingThread->WaitForCompletion();
+
+		// the device is this thread's again
+		if( GRHIAcquireThreadOwnership )
+		{
+			GRHIAcquireThreadOwnership();
+		}
 
 		// Destroy the rendering thread objects.
 		GThreadFactory->Destroy(GRenderingThread);

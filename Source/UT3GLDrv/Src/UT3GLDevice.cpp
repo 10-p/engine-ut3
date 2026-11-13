@@ -1,0 +1,554 @@
+/*=============================================================================
+	UT3GLDevice.cpp: OpenGL device RHI implementation: the context, capabilities, viewports and presenting.
+=============================================================================*/
+
+#include "UT3GLDrvPrivate.h"
+#include "../Src/SceneRenderTargets.h"
+
+FOpenGLFunctions GL;
+FOpenGLFormat GOpenGLFormats[PF_MAX];
+FOpenGLDynamicRHI* GOpenGLRHI = NULL;
+UBOOL GOpenGLCheckErrors = FALSE;
+INT GOpenGLTraceFrames = 0;
+INT GOpenGLTraceDraws = 0;
+INT GOpenGLTraceSkippedDraws = 0;
+
+/** Extra flags of the windows SDL2Drv creates. */
+extern Uint32 GSDL2WindowFlags;
+
+/** The rendering thread's hooks (RenderingThread.cpp). */
+extern void (*GRHIAcquireThreadOwnership)();
+extern void (*GRHIReleaseThreadOwnership)();
+
+FDynamicRHI* UT3GLCreateRHI()
+{
+	return new FOpenGLDynamicRHI();
+}
+
+static void OpenGLAcquireThreadOwnership()
+{
+	if( GOpenGLRHI )
+	{
+		GOpenGLRHI->AcquireThreadOwnership();
+	}
+}
+
+static void OpenGLReleaseThreadOwnership()
+{
+	if( GOpenGLRHI )
+	{
+		GOpenGLRHI->ReleaseThreadOwnership();
+	}
+}
+
+void OpenGLCheckError(const TCHAR* Where)
+{
+	if( GOpenGLCheckErrors )
+	{
+		for( GLenum Error = GL.GetError(); Error != GL_NO_ERROR; Error = GL.GetError() )
+		{
+			debugf(NAME_Warning,TEXT("OpenGL error 0x%04x at %s"),Error,Where);
+		}
+	}
+}
+
+static void SetFormat(EPixelFormat Format,GLenum InternalFormat,GLenum InternalFormatSRGB,GLenum GLFormat,GLenum Type,UBOOL bCompressed,UBOOL bDepth,GLint G = GL_GREEN,GLint B = GL_BLUE,GLint A = GL_ALPHA,GLint R = GL_RED)
+{
+	FOpenGLFormat& Info = GOpenGLFormats[Format];
+	Info.InternalFormat = InternalFormat;
+	Info.InternalFormatSRGB = InternalFormatSRGB;
+	Info.Format = GLFormat;
+	Info.Type = Type;
+	Info.bCompressed = bCompressed;
+	Info.bDepth = bDepth;
+	Info.Swizzle[0] = R;
+	Info.Swizzle[1] = G;
+	Info.Swizzle[2] = B;
+	Info.Swizzle[3] = A;
+	GPixelFormats[Format].PlatformFormat = InternalFormat;
+	GPixelFormats[Format].Supported = InternalFormat != 0;
+}
+
+FOpenGLDynamicRHI::FOpenGLDynamicRHI():
+	Context(NULL),
+	ContextWindow(NULL),
+	DeviceSizeX(0),
+	DeviceSizeY(0),
+	VertexArray(0),
+	UPVertexBuffer(0),
+	UPIndexBuffer(0),
+	CurrentFramebuffer(0),
+	ScratchReadFramebuffer(0),
+	ScratchDrawFramebuffer(0),
+	ProgramGeneration(1),
+	CurrentProgram(0),
+	VertexConstantsSerial(1),
+	PixelConstantsSerial(1),
+	PosFixSerial(1),
+	AlphaTestSerial(1),
+	EnabledAttribMask(0),
+	ViewportX(0), ViewportY(0), ViewportSizeX(0), ViewportSizeY(0),
+	bScissorEnabled(FALSE),
+	ScissorX(0), ScissorY(0), ScissorSizeX(0), ScissorSizeY(0),
+	ColorWriteMask(CW_RGBA),
+	bDepthWriteEnabled(TRUE),
+	StencilWriteMask(0xFFFFFFFF),
+	MaxAnisotropy(1.0f),
+	PendingBegunDrawPrimitiveUP(FALSE),
+	PendingNumVertices(0),
+	PendingVertexDataStride(0),
+	PendingPrimitiveType(0),
+	PendingNumPrimitives(0),
+	PendingMinVertexIndex(0),
+	PendingIndexDataStride(0),
+	PendingNumIndices(0)
+{
+	// This should be called once at the start 
+	check( IsInGameThread() );
+	check( !GIsThreadedRendering );
+
+	GOpenGLRHI = this;
+	GOpenGLCheckErrors = ParseParam(appCmdLine(),TEXT("glcheck"));
+	Parse(appCmdLine(),TEXT("gltrace="),GOpenGLTraceFrames);
+	appMemzero(VertexConstants,sizeof(VertexConstants));
+	appMemzero(PixelConstants,sizeof(PixelConstants));
+	appMemzero(PosFix,sizeof(PosFix));
+	appMemzero(AlphaTest,sizeof(AlphaTest));
+	appMemzero(&GL,sizeof(GL));
+
+	// The windows of this run are OpenGL windows; the context is made with the first of them.
+	if( SDL_InitSubSystem(SDL_INIT_VIDEO) != 0 )
+	{
+		appErrorf(TEXT("SDL cannot open a display for the OpenGL renderer (%s). -nullrhi runs without one."),UTF8_TO_TCHAR(SDL_GetError()));
+	}
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_CORE);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,3);
+	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
+	// the window's own buffer only takes the finished frame
+	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,0);
+	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,0);
+	GSDL2WindowFlags |= SDL_WINDOW_OPENGL;
+
+	GRHIAcquireThreadOwnership = OpenGLAcquireThreadOwnership;
+	GRHIReleaseThreadOwnership = OpenGLReleaseThreadOwnership;
+
+	// The game's shaders as they are: Direct3D 9 shader model 3 bytecode, and Direct3D's pixel centres.
+	GRHIShaderPlatform = SP_PCD3D_SM3;
+	GCurrentMaterialPlatform = GetMaterialPlatform(GRHIShaderPlatform);
+	GPixelCenterOffset = 0.5f;
+
+	// Scene depth and shadow depth are read from colour targets; depth textures with their comparison sampling
+	// would need shaders written for them.
+	GSupportsDepthTextures = FALSE;
+	GSupportsHardwarePCF = FALSE;
+	GSupportsFetch4 = FALSE;
+	GSupportsFPFiltering = TRUE;
+	GSupportsVertexInstancing = FALSE;
+	GVertexElementsCanShareStreamOffset = TRUE;
+
+	GVertexElementTypeSupport.SetSupported( VET_PackedNormal, TRUE );
+	GVertexElementTypeSupport.SetSupported( VET_UByte4, TRUE );
+	GVertexElementTypeSupport.SetSupported( VET_UByte4N, TRUE );
+	GVertexElementTypeSupport.SetSupported( VET_Short2N, TRUE );
+	GVertexElementTypeSupport.SetSupported( VET_Half2, TRUE );
+
+	// Pixel formats. A sampler reads 1 for the components a format lacks, as Direct3D gives it.
+	appMemzero(GOpenGLFormats,sizeof(GOpenGLFormats));
+	for( INT FormatIndex=0; FormatIndex<PF_MAX; FormatIndex++ )
+	{
+		GPixelFormats[FormatIndex].PlatformFormat = 0;
+	}
+	SetFormat( PF_A32B32G32R32F,	GL_RGBA32F,				GL_RGBA32F,				GL_RGBA,			GL_FLOAT,							FALSE, FALSE );
+	SetFormat( PF_A8R8G8B8,			GL_RGBA8,				GL_SRGB8_ALPHA8,		GL_BGRA,			GL_UNSIGNED_INT_8_8_8_8_REV,		FALSE, FALSE );
+	SetFormat( PF_G8,				GL_R8,					GL_R8,					GL_RED,				GL_UNSIGNED_BYTE,					FALSE, FALSE, GL_RED, GL_RED, GL_ONE );
+	SetFormat( PF_DXT1,				GL_COMPRESSED_RGBA_S3TC_DXT1_EXT, GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT, GL_RGBA, GL_UNSIGNED_BYTE,	TRUE,  FALSE );
+	SetFormat( PF_DXT3,				GL_COMPRESSED_RGBA_S3TC_DXT3_EXT, GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT3_EXT, GL_RGBA, GL_UNSIGNED_BYTE,	TRUE,  FALSE );
+	SetFormat( PF_DXT5,				GL_COMPRESSED_RGBA_S3TC_DXT5_EXT, GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT, GL_RGBA, GL_UNSIGNED_BYTE,	TRUE,  FALSE );
+	SetFormat( PF_FloatRGB,			GL_RGBA16F,				GL_RGBA16F,				GL_RGBA,			GL_HALF_FLOAT,						FALSE, FALSE );
+	SetFormat( PF_FloatRGBA,		GL_RGBA16F,				GL_RGBA16F,				GL_RGBA,			GL_HALF_FLOAT,						FALSE, FALSE );
+	SetFormat( PF_DepthStencil,		GL_DEPTH24_STENCIL8,	GL_DEPTH24_STENCIL8,	GL_DEPTH_STENCIL,	GL_UNSIGNED_INT_24_8,				FALSE, TRUE );
+	SetFormat( PF_ShadowDepth,		GL_DEPTH_COMPONENT24,	GL_DEPTH_COMPONENT24,	GL_DEPTH_COMPONENT,	GL_UNSIGNED_INT,					FALSE, TRUE );
+	SetFormat( PF_FilteredShadowDepth, GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT24,	GL_DEPTH_COMPONENT,	GL_UNSIGNED_INT,					FALSE, TRUE );
+	SetFormat( PF_D24,				GL_DEPTH_COMPONENT24,	GL_DEPTH_COMPONENT24,	GL_DEPTH_COMPONENT,	GL_UNSIGNED_INT,					FALSE, TRUE );
+	SetFormat( PF_R32F,				GL_R32F,				GL_R32F,				GL_RED,				GL_FLOAT,							FALSE, FALSE, GL_ONE, GL_ONE, GL_ONE );
+	SetFormat( PF_G16R16,			GL_RG16,				GL_RG16,				GL_RG,				GL_UNSIGNED_SHORT,					FALSE, FALSE, GL_GREEN, GL_ONE, GL_ONE );
+	SetFormat( PF_G16R16F,			GL_RG16F,				GL_RG16F,				GL_RG,				GL_HALF_FLOAT,						FALSE, FALSE, GL_GREEN, GL_ONE, GL_ONE );
+	SetFormat( PF_G32R32F,			GL_RG32F,				GL_RG32F,				GL_RG,				GL_FLOAT,							FALSE, FALSE, GL_GREEN, GL_ONE, GL_ONE );
+	SetFormat( PF_A2B10G10R10,		GL_RGB10_A2,			GL_RGB10_A2,			GL_RGBA,			GL_UNSIGNED_INT_2_10_10_10_REV,		FALSE, FALSE );
+	SetFormat( PF_A16B16G16R16,		GL_RGBA16,				GL_RGBA16,				GL_RGBA,			GL_UNSIGNED_SHORT,					FALSE, FALSE );
+	GPixelFormats[PF_FloatRGB].BlockBytes = 8;
+	GPixelFormats[PF_FloatRGBA].BlockBytes = 8;
+	GPixelFormats[PF_UYVY].Supported = 0;
+}
+
+FOpenGLDynamicRHI::~FOpenGLDynamicRHI()
+{
+	check(IsInGameThread() && IsInRenderingThread());
+
+	if( GIsRHIInitialized )
+	{
+		// Ask all initialized FRenderResources to release their RHI resources.
+		for(TLinkedList<FRenderResource*>::TIterator ResourceIt(FRenderResource::GetResourceList());ResourceIt;ResourceIt.Next())
+		{
+			ResourceIt->ReleaseRHI();
+		}
+		for(TLinkedList<FRenderResource*>::TIterator ResourceIt(FRenderResource::GetResourceList());ResourceIt;ResourceIt.Next())
+		{
+			ResourceIt->ReleaseDynamicRHI();
+		}
+		GIsRHIInitialized = FALSE;
+	}
+
+	CurrentBoundShaderState = NULL;
+	CurrentRenderTarget = NULL;
+	CurrentDepthTarget = NULL;
+	for( INT StreamIndex=0; StreamIndex<MAX_STREAMS; StreamIndex++ )
+	{
+		Streams[StreamIndex].VertexBuffer = NULL;
+	}
+	BackBuffer = NULL;
+
+	GRHIAcquireThreadOwnership = NULL;
+	GRHIReleaseThreadOwnership = NULL;
+	if( Context )
+	{
+		for( TMap<FOpenGLProgramKey,FOpenGLProgram*>::TIterator It(Programs); It; ++It )
+		{
+			GL.DeleteProgram(It.Value()->Program);
+			delete It.Value();
+		}
+		Programs.Empty();
+		SDL_GL_MakeCurrent(ContextWindow,NULL);
+		SDL_GL_DeleteContext(Context);
+		Context = NULL;
+	}
+	GOpenGLRHI = NULL;
+}
+
+void FOpenGLDynamicRHI::AcquireThreadOwnership()
+{
+	if( Context && SDL_GL_MakeCurrent(ContextWindow,Context) != 0 )
+	{
+		debugf(NAME_Warning,TEXT("The OpenGL context could not be made current: %s"),UTF8_TO_TCHAR(SDL_GetError()));
+	}
+}
+
+void FOpenGLDynamicRHI::ReleaseThreadOwnership()
+{
+	if( Context )
+	{
+		SDL_GL_MakeCurrent(ContextWindow,NULL);
+	}
+}
+
+void FOpenGLDynamicRHI::InitContext(SDL_Window* Window)
+{
+	check(!Context);
+	ContextWindow = Window;
+	Context = SDL_GL_CreateContext(Window);
+	if( !Context )
+	{
+		appErrorf(TEXT("No OpenGL 3.3 core context: %s"),UTF8_TO_TCHAR(SDL_GetError()));
+	}
+
+	// Look the functions up.
+#define UT3GL_LOAD(Result, Name, Parameters) \
+	*(void**)&GL.Name = SDL_GL_GetProcAddress("gl" #Name); \
+	if( !GL.Name ) { appErrorf(TEXT("The OpenGL driver has no gl%s"),TEXT(#Name)); }
+	UT3GL_FUNCTIONS(UT3GL_LOAD)
+#undef UT3GL_LOAD
+
+	debugf(NAME_Init,TEXT("OpenGL renderer: %s"),UTF8_TO_TCHAR((const char*)GL.GetString(GL_RENDERER)));
+	debugf(NAME_Init,TEXT("OpenGL vendor  : %s"),UTF8_TO_TCHAR((const char*)GL.GetString(GL_VENDOR)));
+	debugf(NAME_Init,TEXT("OpenGL version : %s, GLSL %s"),UTF8_TO_TCHAR((const char*)GL.GetString(GL_VERSION)),UTF8_TO_TCHAR((const char*)GL.GetString(GL_SHADING_LANGUAGE_VERSION)));
+
+	if( !SDL_GL_ExtensionSupported("GL_EXT_texture_compression_s3tc") )
+	{
+		appErrorf(TEXT("The OpenGL driver cannot read S3TC (DXT) textures, which the game's textures are."));
+	}
+	if( SDL_GL_ExtensionSupported("GL_EXT_texture_filter_anisotropic") )
+	{
+		GL.GetIntegerv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT,(GLint*)&MaxAnisotropy);
+		GLint Max = 1;
+		GL.GetIntegerv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT,&Max);
+		MaxAnisotropy = Max;
+	}
+
+	GLint MaxTextureSize = 2048;
+	GL.GetIntegerv(GL_MAX_TEXTURE_SIZE,&MaxTextureSize);
+	GMaxTextureMipCount = appCeilLogTwo( MaxTextureSize ) + 1;
+	GMaxTextureMipCount = Min<INT>( MAX_TEXTURE_MIP_COUNT, GMaxTextureMipCount );
+
+	SDL_GL_SetSwapInterval( GSystemSettings.bUseVSync ? 1 : 0 );
+
+	// State that stays.
+	GL.GenVertexArrays(1,&VertexArray);
+	GL.BindVertexArray(VertexArray);
+	GL.GenBuffers(1,&UPVertexBuffer);
+	GL.GenBuffers(1,&UPIndexBuffer);
+	GL.GenFramebuffers(1,&ScratchReadFramebuffer);
+	GL.GenFramebuffers(1,&ScratchDrawFramebuffer);
+	GL.PixelStorei(GL_UNPACK_ALIGNMENT,1);
+	GL.PixelStorei(GL_PACK_ALIGNMENT,1);
+	// A triangle Direct3D calls clockwise comes out counter-clockwise once y is turned over; that is the front.
+	GL.FrontFace(GL_CCW);
+	GL.Disable(GL_DITHER);
+	OpenGLCheckError(TEXT("InitContext"));
+
+	// Notify all initialized FRenderResources that there's a valid RHI device to create their RHI resources for now.
+	check(!GIsRHIInitialized);
+	GIsRHIInitialized = TRUE;
+	for(TLinkedList<FRenderResource*>::TIterator ResourceIt(FRenderResource::GetResourceList());ResourceIt;ResourceIt.Next())
+	{
+		ResourceIt->InitDynamicRHI();
+	}
+	for(TLinkedList<FRenderResource*>::TIterator ResourceIt(FRenderResource::GetResourceList());ResourceIt;ResourceIt.Next())
+	{
+		ResourceIt->InitRHI();
+	}
+}
+
+void FOpenGLDynamicRHI::UpdateDeviceFromViewports()
+{
+	check( IsInGameThread() );
+
+	// Wait for the rendering thread to go idle.
+	SCOPED_SUSPEND_RENDERING_THREAD();
+
+	if( Viewports.Num() == 0 )
+	{
+		return;
+	}
+
+	// The back buffer is as large as the largest viewport, and the context belongs to the first one's window.
+	UINT NewDeviceSizeX = 0;
+	UINT NewDeviceSizeY = 0;
+	for( INT ViewportIndex=0; ViewportIndex<Viewports.Num(); ViewportIndex++ )
+	{
+		NewDeviceSizeX = Max(NewDeviceSizeX,Viewports(ViewportIndex)->GetSizeX());
+		NewDeviceSizeY = Max(NewDeviceSizeY,Viewports(ViewportIndex)->GetSizeY());
+	}
+
+	if( !Context )
+	{
+		InitContext(Viewports(0)->GetWindow());
+	}
+
+	if( NewDeviceSizeX != DeviceSizeX || NewDeviceSizeY != DeviceSizeY || !BackBuffer )
+	{
+		const UBOOL bHadBackBuffer = BackBuffer != NULL;
+		if( bHadBackBuffer )
+		{
+			// What depends on the size of the device is made again, as after a Direct3D device reset.
+			for(TLinkedList<FRenderResource*>::TIterator ResourceIt(FRenderResource::GetResourceList());ResourceIt;ResourceIt.Next())
+			{
+				ResourceIt->ReleaseDynamicRHI();
+			}
+			if( GSceneRenderTargets.GetBufferSizeX() > 0 && GSceneRenderTargets.GetBufferSizeY() > 0 )
+			{
+				GSceneRenderTargets.SetBufferSize( NewDeviceSizeX, NewDeviceSizeY );
+			}
+		}
+
+		DeviceSizeX = NewDeviceSizeX;
+		DeviceSizeY = NewDeviceSizeY;
+		CurrentRenderTarget = NULL;
+		CurrentDepthTarget = NULL;
+
+		// The frame is drawn into a texture and shown from there.
+		FOpenGLTexture2D* BackBufferTexture = new FOpenGLTexture2D(GL_TEXTURE_2D,DeviceSizeX,DeviceSizeY,PF_A8R8G8B8,1,TexCreate_ResolveTargetable);
+		BackBuffer = new FOpenGLSurface(DeviceSizeX,DeviceSizeY,PF_A8R8G8B8);
+		BackBuffer->Texture2D = BackBufferTexture;
+		BackBuffer->AttachTexture = BackBufferTexture->Texture;
+		BackBuffer->AttachTarget = GL_TEXTURE_2D;
+		BackBuffer->bBackBuffer = TRUE;
+
+		if( bHadBackBuffer )
+		{
+			for(TLinkedList<FRenderResource*>::TIterator ResourceIt(FRenderResource::GetResourceList());ResourceIt;ResourceIt.Next())
+			{
+				ResourceIt->InitDynamicRHI();
+			}
+		}
+	}
+}
+
+/*-----------------------------------------------------------------------------
+	Viewports.
+-----------------------------------------------------------------------------*/
+
+FOpenGLViewport::FOpenGLViewport(FOpenGLDynamicRHI* InRHI,void* InWindowHandle,UINT InSizeX,UINT InSizeY,UBOOL bInIsFullscreen):
+	RHI(InRHI),
+	WindowHandle(InWindowHandle),
+	SizeX(InSizeX),
+	SizeY(InSizeY),
+	bIsFullscreen(bInIsFullscreen)
+{
+	RHI->Viewports.AddItem(this);
+	RHI->UpdateDeviceFromViewports();
+}
+
+FOpenGLViewport::~FOpenGLViewport()
+{
+	RHI->Viewports.RemoveItem(this);
+}
+
+void FOpenGLViewport::Resize(UINT InSizeX,UINT InSizeY,UBOOL bInIsFullscreen)
+{
+	SizeX = InSizeX;
+	SizeY = InSizeY;
+	bIsFullscreen = bInIsFullscreen;
+	RHI->UpdateDeviceFromViewports();
+}
+
+FViewportRHIRef FOpenGLDynamicRHI::CreateViewport(void* WindowHandle,UINT SizeX,UINT SizeY,UBOOL bIsFullscreen)
+{
+	check( IsInGameThread() );
+	return new FOpenGLViewport(this,WindowHandle,SizeX,SizeY,bIsFullscreen);
+}
+
+void FOpenGLDynamicRHI::ResizeViewport(FViewportRHIParamRef ViewportRHI,UINT SizeX,UINT SizeY,UBOOL bIsFullscreen)
+{
+	DYNAMIC_CAST_OPENGLRESOURCE(Viewport,Viewport);
+	check( IsInGameThread() );
+	Viewport->Resize(SizeX,SizeY,bIsFullscreen);
+}
+
+void FOpenGLDynamicRHI::Tick( FLOAT DeltaTime )
+{
+}
+
+void FOpenGLDynamicRHI::BeginDrawingViewport(FViewportRHIParamRef ViewportRHI)
+{
+	DYNAMIC_CAST_OPENGLRESOURCE(Viewport,Viewport);
+
+	check(!DrawingViewport);
+	DrawingViewport = Viewport;
+
+	// update any resources that needed a deferred update of their RHI resources
+	FDeferredUpdateResource::UpdateResources();
+
+	// Set the configured render target.
+	SetRenderTarget(BackBuffer, FSurfaceRHIRef());
+}
+
+void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOOL bPresent,UBOOL bLockToVsync)
+{
+	DYNAMIC_CAST_OPENGLRESOURCE(Viewport,Viewport);
+
+	check(DrawingViewport.GetReference() == Viewport);
+	DrawingViewport = NULL;
+
+	// Clear references the device might have to resources.
+	CurrentBoundShaderState = NULL;
+	for( INT StreamIndex=0; StreamIndex<MAX_STREAMS; StreamIndex++ )
+	{
+		Streams[StreamIndex].VertexBuffer = NULL;
+	}
+	for( UINT TextureIndex=0; TextureIndex<MAX_TEXTURE_UNITS; TextureIndex++ )
+	{
+		GL.ActiveTexture(GL_TEXTURE0 + TextureIndex);
+		GL.BindTexture(GL_TEXTURE_2D,0);
+		GL.BindTexture(GL_TEXTURE_CUBE_MAP,0);
+	}
+
+	if( GOpenGLTraceFrames > 0 )
+	{
+		debugf(TEXT("gltrace: frame ends: %i draw calls, %i skipped, %i programs, %i framebuffers"),GOpenGLTraceDraws,GOpenGLTraceSkippedDraws,Programs.Num(),Framebuffers.Num());
+		GOpenGLTraceDraws = GOpenGLTraceSkippedDraws = 0;
+		GOpenGLTraceFrames--;
+	}
+
+	if( bPresent && BackBuffer )
+	{
+		// The frame was drawn top row first; the window shows it turned over, which is the right way up.
+		INT WindowSizeX = Viewport->GetSizeX();
+		INT WindowSizeY = Viewport->GetSizeY();
+		SDL_GL_GetDrawableSize(Viewport->GetWindow(),&WindowSizeX,&WindowSizeY);
+		const UINT SourceSizeX = Min(Viewport->GetSizeX(),DeviceSizeX);
+		const UINT SourceSizeY = Min(Viewport->GetSizeY(),DeviceSizeY);
+
+		GL.BindFramebuffer(GL_READ_FRAMEBUFFER,GetFramebuffer(BackBuffer,NULL));
+		GL.BindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
+		GL.Disable(GL_SCISSOR_TEST);
+		GL.BlitFramebuffer(0,0,SourceSizeX,SourceSizeY,0,WindowSizeY,WindowSizeX,0,GL_COLOR_BUFFER_BIT,
+			(WindowSizeX == (INT)SourceSizeX && WindowSizeY == (INT)SourceSizeY) ? GL_NEAREST : GL_LINEAR);
+		if( bScissorEnabled )
+		{
+			GL.Enable(GL_SCISSOR_TEST);
+		}
+		SDL_GL_SwapWindow(Viewport->GetWindow());
+		OpenGLCheckError(TEXT("EndDrawingViewport"));
+	}
+
+	CurrentRenderTarget = NULL;
+	CurrentDepthTarget = NULL;
+	CurrentFramebuffer = 0;
+	GL.BindFramebuffer(GL_FRAMEBUFFER,0);
+}
+
+FSurfaceRHIRef FOpenGLDynamicRHI::GetViewportBackBuffer(FViewportRHIParamRef Viewport)
+{
+	return BackBuffer.GetReference();
+}
+
+DWORD FOpenGLDynamicRHI::GetGPUFrameCycles()
+{
+	return 0;
+}
+
+DWORD FOpenGLDynamicRHI::GetAvailableTextureMemory()
+{
+	// OpenGL does not say; in megabytes
+	return 1024;
+}
+
+/*-----------------------------------------------------------------------------
+	Resolutions.
+-----------------------------------------------------------------------------*/
+
+void FOpenGLDynamicRHI::GetSupportedResolution(UINT& Width,UINT& Height)
+{
+	// the display mode nearest to the size asked for
+	SDL_DisplayMode Wanted, Closest;
+	appMemzero(&Wanted,sizeof(Wanted));
+	Wanted.w = Width;
+	Wanted.h = Height;
+	if( SDL_GetClosestDisplayMode(0,&Wanted,&Closest) )
+	{
+		Width = Closest.w;
+		Height = Closest.h;
+	}
+}
+
+UBOOL FOpenGLDynamicRHI::GetAvailableResolutions(FScreenResolutionArray& Resolutions, UBOOL bIgnoreRefreshRate)
+{
+	const INT NumModes = SDL_GetNumDisplayModes(0);
+	for( INT ModeIndex=0; ModeIndex<NumModes; ModeIndex++ )
+	{
+		SDL_DisplayMode Mode;
+		if( SDL_GetDisplayMode(0,ModeIndex,&Mode) != 0 )
+		{
+			continue;
+		}
+		UBOOL bAddIt = TRUE;
+		for( INT Index=0; Index<Resolutions.Num(); Index++ )
+		{
+			const FScreenResolutionRHI& Existing = Resolutions(Index);
+			if( Existing.Width == (DWORD)Mode.w && Existing.Height == (DWORD)Mode.h && (bIgnoreRefreshRate || Existing.RefreshRate == (DWORD)Mode.refresh_rate) )
+			{
+				bAddIt = FALSE;
+				break;
+			}
+		}
+		if( bAddIt )
+		{
+			const INT Index = Resolutions.AddZeroed();
+			Resolutions(Index).Width = Mode.w;
+			Resolutions(Index).Height = Mode.h;
+			Resolutions(Index).RefreshRate = Mode.refresh_rate;
+		}
+	}
+	return Resolutions.Num() > 0;
+}
