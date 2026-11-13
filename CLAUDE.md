@@ -55,6 +55,8 @@ Read `README.md`, `BUILD.md` and `docs/porting/PLAN.md` first.
   burns a core and skews the next test.
 - Builds run in parallel (`-j 7`: the machine has 8 cores, 7 for this work). Drop to one job only to read a failure
   that cannot be understood otherwise.
+- A script in `tools/dev` or `../bin` is not edited while a run started from it is still going: bash reads a script
+  as it runs, and the run ends on whatever now stands at its old position.
 - Three failed attempts at one step without a new diagnosis: stop and report.
 - When a crash moves between runs, suspect memory misuse first: the engine's `FMallocDebug` (swap it in
   `GCreateMalloc`) finds the first bad free.
