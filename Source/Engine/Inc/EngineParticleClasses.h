@@ -82,9 +82,7 @@ enum EModuleType
     EPMT_TypeData           =1,
     EPMT_Beam               =2,
     EPMT_Trail              =3,
-    EPMT_Spawn              =4,
-    EPMT_Required           =5,
-    EPMT_MAX                =6,
+    EPMT_MAX                =4,
 };
 enum EAttractorParticleSelectionMethod
 {
@@ -330,7 +328,6 @@ public:
     BITFIELD bRegenerateLODDuplicate:1;
     BITFIELD bUseFixedRelativeBoundingBox:1;
     BITFIELD bShouldResetPeakCounts:1;
-    BITFIELD bHasPhysics:1;
     BITFIELD bUseRealtimeThumbnail:1;
     BITFIELD ThumbnailImageOutOfDate:1;
     class UInterpCurveEdSetup* CurveEdSetup;
@@ -344,6 +341,7 @@ public:
     FRotator FloorRotation;
     FLOAT FloorScale;
     FVector FloorScale3D;
+    BITFIELD bHasPhysics:1;
     class UTexture2D* ThumbnailImage;
     //## END PROPS ParticleSystem
 
@@ -442,13 +440,13 @@ public:
     BITFIELD bResetOnDetach:1;
     BITFIELD bUpdateOnDedicatedServer:1;
     BITFIELD bJustAttached:1;
-    BITFIELD bIsActive:1;
     BITFIELD bWarmingUp:1;
     BITFIELD bIsCachedInPool:1;
     BITFIELD bOverrideLODMethod:1;
     BITFIELD bSkipUpdateDynamicDataDuringTick:1;
     BITFIELD bUpdateComponentInTick:1;
     BITFIELD bDeferredBeamUpdate:1;
+    BITFIELD bIsActive:1;
     BITFIELD bForcedInActive:1;
     BITFIELD bIsWarmingUp:1;
     BITFIELD bIsViewRelevanceDirty:1;
@@ -466,7 +464,7 @@ public:
     //## END PROPS ParticleSystemComponent
 
     void SetTemplate(class UParticleSystem* NewTemplate);
-    void ActivateSystem(UBOOL bFlagAsJustAttached=FALSE);
+    void ActivateSystem();
     void DeactivateSystem();
     void KillParticlesForced();
     void SetSkipUpdateDynamicDataDuringTick(UBOOL bInSkipUpdateDynamicDataDuringTick);
@@ -494,11 +492,6 @@ public:
     void SetColorParameter(FName ParameterName,FColor Param);
     void SetActorParameter(FName ParameterName,class AActor* Param);
     void SetMaterialParameter(FName ParameterName,class UMaterialInterface* Param);
-    virtual UBOOL GetFloatParameter(const FName InName,FLOAT& OutFloat);
-    virtual UBOOL GetVectorParameter(const FName InName,FVector& OutVector);
-    virtual UBOOL GetColorParameter(const FName InName,FColor& OutColor);
-    virtual UBOOL GetActorParameter(const FName InName,class AActor*& OutActor);
-    virtual UBOOL GetMaterialParameter(const FName InName,class UMaterialInterface*& OutMaterial);
     void ClearParameter(FName ParameterName,BYTE ParameterType=0);
     void SetActive(UBOOL bNowActive);
     void ResetToDefaults();
@@ -510,9 +503,8 @@ public:
     }
     DECLARE_FUNCTION(execActivateSystem)
     {
-        P_GET_UBOOL_OPTX(bFlagAsJustAttached,FALSE);
         P_FINISH;
-        ActivateSystem(bFlagAsJustAttached);
+        ActivateSystem();
     }
     DECLARE_FUNCTION(execDeactivateSystem)
     {
@@ -693,41 +685,6 @@ public:
         P_FINISH;
         SetMaterialParameter(ParameterName,Param);
     }
-    DECLARE_FUNCTION(execGetFloatParameter)
-    {
-        P_GET_NAME(InName);
-        P_GET_FLOAT_REF(OutFloat);
-        P_FINISH;
-        *(UBOOL*)Result=GetFloatParameter(InName,OutFloat);
-    }
-    DECLARE_FUNCTION(execGetVectorParameter)
-    {
-        P_GET_NAME(InName);
-        P_GET_STRUCT_REF(FVector,OutVector);
-        P_FINISH;
-        *(UBOOL*)Result=GetVectorParameter(InName,OutVector);
-    }
-    DECLARE_FUNCTION(execGetColorParameter)
-    {
-        P_GET_NAME(InName);
-        P_GET_STRUCT_REF(FColor,OutColor);
-        P_FINISH;
-        *(UBOOL*)Result=GetColorParameter(InName,OutColor);
-    }
-    DECLARE_FUNCTION(execGetActorParameter)
-    {
-        P_GET_NAME(InName);
-        P_GET_OBJECT_REF(AActor,OutActor);
-        P_FINISH;
-        *(UBOOL*)Result=GetActorParameter(InName,OutActor);
-    }
-    DECLARE_FUNCTION(execGetMaterialParameter)
-    {
-        P_GET_NAME(InName);
-        P_GET_OBJECT_REF(UMaterialInterface,OutMaterial);
-        P_FINISH;
-        *(UBOOL*)Result=GetMaterialParameter(InName,OutMaterial);
-    }
     DECLARE_FUNCTION(execClearParameter)
     {
         P_GET_NAME(ParameterName);
@@ -841,7 +798,6 @@ public:
     class UParticleModuleRequired* RequiredModule;
     TArrayNoInit<class UParticleModule*> Modules;
     class UParticleModule* TypeDataModule;
-    class UParticleModuleSpawn* SpawnModule;
     TArrayNoInit<class UParticleModuleSpawnBase*> SpawningModules;
     TArrayNoInit<class UParticleModule*> SpawnModules;
     TArrayNoInit<class UParticleModule*> UpdateModules;
@@ -923,6 +879,7 @@ public:
     struct FRawDistributionFloat SpawnRate;
     FLOAT EmitterDuration;
     INT EmitterLoops;
+    class UParticleModuleRequired* RequiredModule;
     BYTE ParticleBurstMethod;
     BYTE InterpolationMethod;
     BYTE EmitterRenderMode;
@@ -1054,10 +1011,7 @@ public:
     BITFIELD bSupported3DDrawMode:1;
     BITFIELD bEnabled:1;
     BITFIELD bEditable:1;
-    BITFIELD LODDuplicate:1;
     FColor ModuleEditorColor;
-    BYTE LODValidity;
-    TArrayNoInit<FName> IdenticalIgnoreProperties;
     //## END PROPS ParticleModule
 
     DECLARE_ABSTRACT_CLASS(UParticleModule,UObject,0,Engine)
@@ -2082,13 +2036,14 @@ public:
     BITFIELD bRequiresSorting:1;
     BITFIELD bEmitterDurationUseRange:1;
     BITFIELD bDurationRecalcEachLoop:1;
+    BITFIELD bUseMaxDrawCount:1;
     BITFIELD bDelayFirstLoopOnly:1;
     BITFIELD bScaleUV:1;
     BITFIELD bDirectUV:1;
-    BITFIELD bUseMaxDrawCount:1;
     FLOAT EmitterDuration;
     FLOAT EmitterDurationLow;
     INT EmitterLoops;
+    INT MaxDrawCount;
     struct FRawDistributionFloat SpawnRate;
     TArrayNoInit<struct FParticleBurst> BurstList;
     FLOAT EmitterDelay;
@@ -2096,7 +2051,6 @@ public:
     INT SubImages_Vertical;
     FLOAT RandomImageTime;
     INT RandomImageChanges;
-    INT MaxDrawCount;
     FColor EmitterEditorColor;
     //## END PROPS ParticleModuleRequired
 
@@ -2358,7 +2312,6 @@ class UParticleModuleSpawnBase : public UParticleModule
 public:
     //## BEGIN PROPS ParticleModuleSpawnBase
     BITFIELD bProcessSpawnRate:1;
-    BITFIELD bProcessBurstList:1;
     //## END PROPS ParticleModuleSpawnBase
 
     DECLARE_ABSTRACT_CLASS(UParticleModuleSpawnBase,UParticleModule,0,Engine)
@@ -2403,46 +2356,6 @@ public:
 		Number = 0;
 		return bProcessBurstList;
 	}
-};
-
-class UParticleModuleSpawn : public UParticleModuleSpawnBase
-{
-public:
-    //## BEGIN PROPS ParticleModuleSpawn
-    struct FRawDistributionFloat Rate;
-    struct FRawDistributionFloat RateScale;
-    BYTE ParticleBurstMethod;
-    TArrayNoInit<struct FParticleBurst> BurstList;
-    //## END PROPS ParticleModuleSpawn
-
-    DECLARE_CLASS(UParticleModuleSpawn,UParticleModuleSpawnBase,0,Engine)
-	virtual void	PostEditChange(UProperty* PropertyThatChanged);
-
-	/**
-	 *	Retrieve the spawn amount this module is contributing.
-	 *	Note that if multiple Spawn-specific modules are present, if any one
-	 *	of them ignores the SpawnRate processing it will be ignored.
-	 *
-	 *	@param	Owner		The particle emitter instance that is spawning.
-	 *	@param	Offset		The offset into the particle payload for the module.
-	 *	@param	OldLeftover	The bit of timeslice left over from the previous frame.
-	 *	@param	DeltaTime	The time that has expired since the last frame.
-	 *	@param	Number		The number of particles to spawn. (OUTPUT)
-	 *	@param	Rate		The spawn rate of the module. (OUTPUT)
-	 *
-	 *	@return	UBOOL		FALSE if the SpawnRate should be ignored.
-	 *						TRUE if the SpawnRate should still be processed.
-	 */
-	virtual UBOOL GetSpawnAmount(FParticleEmitterInstance* Owner, INT Offset, FLOAT OldLeftover, 
-		FLOAT DeltaTime, INT& Number, FLOAT& Rate);
-	/**
-	 *	Retrieve the ModuleType of this module.
-	 *
-	 *	@return	EModuleType		The type of module this is.
-	 */
-	virtual EModuleType	GetModuleType() const	{	return EPMT_Spawn;	}
-
-	virtual UBOOL	GenerateLODModuleValues(UParticleModule* SourceModule, FLOAT Percentage, UParticleLODLevel* LODLevel);
 };
 
 class UParticleModuleSpawnPerUnit : public UParticleModuleSpawnBase
@@ -3276,11 +3189,6 @@ AUTOGENERATE_FUNCTION(UParticleSystem,-1,execGetCurrentLODMethod);
 AUTOGENERATE_FUNCTION(UParticleSystemComponent,-1,execResetToDefaults);
 AUTOGENERATE_FUNCTION(UParticleSystemComponent,-1,execSetActive);
 AUTOGENERATE_FUNCTION(UParticleSystemComponent,-1,execClearParameter);
-AUTOGENERATE_FUNCTION(UParticleSystemComponent,-1,execGetMaterialParameter);
-AUTOGENERATE_FUNCTION(UParticleSystemComponent,-1,execGetActorParameter);
-AUTOGENERATE_FUNCTION(UParticleSystemComponent,-1,execGetColorParameter);
-AUTOGENERATE_FUNCTION(UParticleSystemComponent,-1,execGetVectorParameter);
-AUTOGENERATE_FUNCTION(UParticleSystemComponent,-1,execGetFloatParameter);
 AUTOGENERATE_FUNCTION(UParticleSystemComponent,-1,execSetMaterialParameter);
 AUTOGENERATE_FUNCTION(UParticleSystemComponent,-1,execSetActorParameter);
 AUTOGENERATE_FUNCTION(UParticleSystemComponent,-1,execSetColorParameter);
@@ -3380,7 +3288,6 @@ DECLARE_NATIVE_TYPE(Engine,UParticleModuleSizeBase);
 DECLARE_NATIVE_TYPE(Engine,UParticleModuleSizeMultiplyLife);
 DECLARE_NATIVE_TYPE(Engine,UParticleModuleSizeMultiplyVelocity);
 DECLARE_NATIVE_TYPE(Engine,UParticleModuleSizeScale);
-DECLARE_NATIVE_TYPE(Engine,UParticleModuleSpawn);
 DECLARE_NATIVE_TYPE(Engine,UParticleModuleSpawnBase);
 DECLARE_NATIVE_TYPE(Engine,UParticleModuleSpawnPerUnit);
 DECLARE_NATIVE_TYPE(Engine,UParticleModuleSubUV);
@@ -3477,7 +3384,6 @@ DECLARE_NATIVE_TYPE(Engine,UParticleSystemComponent);
 	UParticleModuleSizeMultiplyLife::StaticClass(); \
 	UParticleModuleSizeMultiplyVelocity::StaticClass(); \
 	UParticleModuleSizeScale::StaticClass(); \
-	UParticleModuleSpawn::StaticClass(); \
 	UParticleModuleSpawnBase::StaticClass(); \
 	UParticleModuleSpawnPerUnit::StaticClass(); \
 	UParticleModuleSubUV::StaticClass(); \
@@ -3540,11 +3446,6 @@ NATIVE_INFO(UParticleSystemComponent) GEngineUParticleSystemComponentNatives[] =
 	MAP_NATIVE(UParticleSystemComponent,execResetToDefaults)
 	MAP_NATIVE(UParticleSystemComponent,execSetActive)
 	MAP_NATIVE(UParticleSystemComponent,execClearParameter)
-	MAP_NATIVE(UParticleSystemComponent,execGetMaterialParameter)
-	MAP_NATIVE(UParticleSystemComponent,execGetActorParameter)
-	MAP_NATIVE(UParticleSystemComponent,execGetColorParameter)
-	MAP_NATIVE(UParticleSystemComponent,execGetVectorParameter)
-	MAP_NATIVE(UParticleSystemComponent,execGetFloatParameter)
 	MAP_NATIVE(UParticleSystemComponent,execSetMaterialParameter)
 	MAP_NATIVE(UParticleSystemComponent,execSetActorParameter)
 	MAP_NATIVE(UParticleSystemComponent,execSetColorParameter)
@@ -3593,7 +3494,6 @@ VERIFY_CLASS_OFFSET_NODIE(U,ParticleLODLevel,Level)
 VERIFY_CLASS_OFFSET_NODIE(U,ParticleLODLevel,PeakActiveParticles)
 VERIFY_CLASS_SIZE_NODIE(UParticleLODLevel)
 VERIFY_CLASS_OFFSET_NODIE(U,ParticleModule,ModuleEditorColor)
-VERIFY_CLASS_OFFSET_NODIE(U,ParticleModule,IdenticalIgnoreProperties)
 VERIFY_CLASS_SIZE_NODIE(UParticleModule)
 VERIFY_CLASS_OFFSET_NODIE(U,ParticleModuleAcceleration,Acceleration)
 VERIFY_CLASS_SIZE_NODIE(UParticleModuleAcceleration)
@@ -3709,9 +3609,6 @@ VERIFY_CLASS_OFFSET_NODIE(U,ParticleModuleSizeMultiplyVelocity,VelocityMultiplie
 VERIFY_CLASS_SIZE_NODIE(UParticleModuleSizeMultiplyVelocity)
 VERIFY_CLASS_OFFSET_NODIE(U,ParticleModuleSizeScale,SizeScale)
 VERIFY_CLASS_SIZE_NODIE(UParticleModuleSizeScale)
-VERIFY_CLASS_OFFSET_NODIE(U,ParticleModuleSpawn,Rate)
-VERIFY_CLASS_OFFSET_NODIE(U,ParticleModuleSpawn,BurstList)
-VERIFY_CLASS_SIZE_NODIE(UParticleModuleSpawn)
 VERIFY_CLASS_SIZE_NODIE(UParticleModuleSpawnBase)
 VERIFY_CLASS_OFFSET_NODIE(U,ParticleModuleSpawnPerUnit,UnitScalar)
 VERIFY_CLASS_OFFSET_NODIE(U,ParticleModuleSpawnPerUnit,MovementTolerance)

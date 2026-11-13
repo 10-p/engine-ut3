@@ -52,65 +52,64 @@ enum EUTChapterType
 enum EUTGameAchievements
 {
     EUTA_InvalidAchievement =0,
-    EUTA_CAMPAIGN_CompleteAllTraining=1,
-    EUTA_CAMPAIGN_DeployLeviathan=2,
-    EUTA_CAMPAIGN_DefeatLauren=3,
-    EUTA_CAMPAIGN_SignTreaty=4,
-    EUTA_CAMPAIGN_DefeatSelig=5,
-    EUTA_CAMPAIGN_LiandriMainframe=6,
-    EUTA_CAMPAIGN_HijackDarkwalker=7,
-    EUTA_CAMPAIGN_ControlTarydium=8,
-    EUTA_CAMPAIGN_StealNecrisTech=9,
-    EUTA_CAMPAIGN_ReachOmicron=10,
-    EUTA_CAMPAIGN_DefeatLoque=11,
-    EUTA_CAMPAIGN_SignTreatyExpert=12,
-    EUTA_CAMPAIGN_LiandriMainframeExpert=13,
-    EUTA_CAMPAIGN_ReachOmicronExpert=14,
-    EUTA_CAMPAIGN_DefeatLoqueExpert=15,
-    EUTA_CAMPAIGN_DefeatLaurenGodlike=16,
-    EUTA_CAMPAIGN_DefeatSeligGodlike=17,
-    EUTA_CAMPAIGN_DefeatMatrixGodlike=18,
-    EUTA_CAMPAIGN_DefeatLoqueGodlike=19,
-    EUTA_COOP_Complete1     =20,
-    EUTA_COOP_Complete10    =21,
-    EUTA_COOP_CompleteCampaign=22,
-    EUTA_IA_EveryGameMode   =23,
-    EUTA_IA_Untouchable     =24,
-    EUTA_EXPLORE_AllPowerups=25,
-    EUTA_EXPLORE_EveryMutator=26,
-    EUTA_EXPLORE_EveryWeaponKill=27,
-    EUTA_WEAPON_BrainSurgeon=28,
-    EUTA_WEAPON_ShockTherapy=29,
-    EUTA_WEAPON_GooGod      =30,
-    EUTA_WEAPON_Pistolero   =31,
-    EUTA_WEAPON_Hammerhead  =32,
-    EUTA_WEAPON_StrongestLink=33,
-    EUTA_WEAPON_BombSquad   =34,
-    EUTA_WEAPON_BigGameHunter=35,
-    EUTA_VEHICLE_Hoverboard =36,
-    EUTA_VEHICLE_Armadillo  =37,
-    EUTA_VEHICLE_Gunner     =38,
-    EUTA_VEHICLE_Ace        =39,
-    EUTA_VEHICLE_Deathwish  =40,
-    EUTA_HUMILIATION_SerialKiller=41,
-    EUTA_HUMILIATION_SirSlaysALot=42,
-    EUTA_HUMILIATION_PathOfDestruction=43,
-    EUTA_HUMILIATION_Deity  =44,
-    EUTA_VERSUS_GetItOn     =45,
-    EUTA_VERSUS_SameTeam    =46,
-    EUTA_VERSUS_Nemecide    =47,
-    EUTA_VERSUS_AroundTheWorld=48,
-    EUTA_VERSUS_Dedication  =49,
-    EUTA_VERSUS_MeetInterestingPeople=50,
-    EUTA_VERSUS_GetALife    =51,
-    EUTA_VERSUS_KillGetALifers=52,
-    EUTA_RANKED_RememberYourFirst=53,
-    EUTA_RANKED_DontHateThePlayer=54,
-    EUTA_RANKED_MixItUp     =55,
-    EUTA_RANKED_HatTrick    =56,
-    EUTA_RANKED_BloodSweatTears=57,
-    EUTA_RANKED_TenFootPole =58,
-    EUTA_MAX                =59,
+    EUTA_CAMPAIGN_Chapter1  =1,
+    EUTA_CAMPAIGN_SignTreaty=2,
+    EUTA_CAMPAIGN_LiandriMainframe=3,
+    EUTA_CAMPAIGN_ReachOmicron=4,
+    EUTA_CAMPAIGN_DefeatAkasha=5,
+    EUTA_CAMPAIGN_SignTreatyExpert=6,
+    EUTA_CAMPAIGN_LiandriMainframeExpert=7,
+    EUTA_CAMPAIGN_ReachOmicronExpert=8,
+    EUTA_CAMPAIGN_DefeatAkashaExpert=9,
+    EUTA_COOP_Complete1     =10,
+    EUTA_COOP_Complete10    =11,
+    EUTA_COOP_CompleteCampaign=12,
+    EUTA_IA_EveryGameMode   =13,
+    EUTA_IA_Untouchable     =14,
+    EUTA_EXPLORE_AllPowerups=15,
+    EUTA_EXPLORE_EveryMutator=16,
+    EUTA_WEAPON_BrainSurgeon=17,
+    EUTA_WEAPON_DontTaseMeBro=18,
+    EUTA_WEAPON_GooGod      =19,
+    EUTA_WEAPON_Pistolero   =20,
+    EUTA_WEAPON_ShardOMatic =21,
+    EUTA_WEAPON_Hammerhead  =22,
+    EUTA_WEAPON_StrongestLink=23,
+    EUTA_WEAPON_HaveANiceDay=24,
+    EUTA_WEAPON_BigGameHunter=25,
+    EUTA_VEHICLE_Armadillo  =26,
+    EUTA_VEHICLE_JackOfAllTrades=27,
+    EUTA_VEHICLE_Ace        =28,
+    EUTA_VEHICLE_Deathwish  =29,
+    EUTA_POWERUP_SeeingRed  =30,
+    EUTA_POWERUP_NeverSawItComing=31,
+    EUTA_POWERUP_SurvivalFittest=32,
+    EUTA_POWERUP_DeliveringTheHurt=33,
+    EUTA_GAME_HatTrick      =34,
+    EUTA_GAME_BeingAHero    =35,
+    EUTA_GAME_FlagWaver     =36,
+    EUTA_GAME_30MinOrLess   =37,
+    EUTA_GAME_PaintTownRed  =38,
+    EUTA_GAME_ConnectTheDots=39,
+    EUTA_HUMILIATION_SerialKiller=40,
+    EUTA_HUMILIATION_SirSlaysALot=41,
+    EUTA_HUMILIATION_KillJoy=42,
+    EUTA_HUMILIATION_OffToAGoodStart=43,
+    EUTA_VERSUS_GetItOn     =44,
+    EUTA_VERSUS_AroundTheWorld=45,
+    EUTA_VERSUS_GetALife    =46,
+    EUTA_RANKED_BloodSweatTears=47,
+    EUTA_UT3GOLD_CantBeTrusted=48,
+    EUTA_UT3GOLD_Avenger    =49,
+    EUTA_UT3GOLD_BagOfBones =50,
+    EUTA_UT3GOLD_SkullCollector=51,
+    EUTA_UT3GOLD_Titanic    =52,
+    EUTA_UT3GOLD_Behemoth   =53,
+    EUTA_UT3GOLD_Unholy     =54,
+    EUTA_UT3GOLD_TheSlowLane=55,
+    EUTA_UT3GOLD_Eradication=56,
+    EUTA_UT3GOLD_Arachnophobia=57,
+    EUTA_MAX                =58,
 };
 enum ECrossfadeType
 {
@@ -140,7 +139,8 @@ enum EUTUnlockType
 {
     EUnlockType_Count       =0,
     EUnlockType_Bitmask     =1,
-    EUnlockType_MAX         =2,
+    EUnlockType_ByteCount   =2,
+    EUnlockType_MAX         =3,
 };
 enum EUTBindableKeys
 {
@@ -340,7 +340,8 @@ enum EDigitalButtonActions
     DBA_JumpPC              =41,
     DBA_BestWeaponPC        =42,
     DBA_Horn                =43,
-    DBA_MAX                 =44,
+    DBA_TriggerHero         =44,
+    DBA_MAX                 =45,
 };
 enum EUTTextToSpeechMode
 {
@@ -490,6 +491,14 @@ enum EDefensePriority
     DEFPRI_High             =1,
     DEFPRI_MAX              =2,
 };
+enum ETLState
+{
+    TLS_None                =0,
+    TLS_InAir               =1,
+    TLS_OnGround            =2,
+    TLS_Disrupted           =3,
+    TLS_MAX                 =4,
+};
 enum EPlayerFilterSettings
 {
     PFS_Player              =0,
@@ -534,8 +543,10 @@ AUTOGENERATE_NAME(AdjustLockTarget)
 AUTOGENERATE_NAME(CameraTransitionDone)
 AUTOGENERATE_NAME(CauseMuzzleFlash)
 AUTOGENERATE_NAME(CauseMuzzleFlashLight)
+AUTOGENERATE_NAME(ClearXRayEffect)
 AUTOGENERATE_NAME(ClientHasOwner)
 AUTOGENERATE_NAME(CloseSceneAndDie)
+AUTOGENERATE_NAME(CreateEndpoint)
 AUTOGENERATE_NAME(CreateProjectileLight)
 AUTOGENERATE_NAME(DealDamage)
 AUTOGENERATE_NAME(GetBestViewTarget)
@@ -548,6 +559,7 @@ AUTOGENERATE_NAME(ImpactAutoFire)
 AUTOGENERATE_NAME(InitPickupMeshEffects)
 AUTOGENERATE_NAME(IsActive)
 AUTOGENERATE_NAME(IsCritical)
+AUTOGENERATE_NAME(IsHero)
 AUTOGENERATE_NAME(KillBolt)
 AUTOGENERATE_NAME(MuzzleFlashTimer)
 AUTOGENERATE_NAME(NotReachableBy)
@@ -568,6 +580,7 @@ AUTOGENERATE_NAME(PostBeginPlay)
 AUTOGENERATE_NAME(PreloadTextures)
 AUTOGENERATE_NAME(RenderMinimap)
 AUTOGENERATE_NAME(SetHeadScale)
+AUTOGENERATE_NAME(SetImpactedActor)
 AUTOGENERATE_NAME(SetPlayerNearby)
 AUTOGENERATE_NAME(SetPosition)
 AUTOGENERATE_NAME(SpawnBeam)
@@ -577,7 +590,11 @@ AUTOGENERATE_NAME(StoppedFalling)
 AUTOGENERATE_NAME(StuckFalling)
 AUTOGENERATE_NAME(TakeHitBlendedOut)
 AUTOGENERATE_NAME(TimeExpired)
+AUTOGENERATE_NAME(TriggerProfileSave)
+AUTOGENERATE_NAME(UnLink)
 AUTOGENERATE_NAME(UpdateEyeHeight)
+AUTOGENERATE_NAME(UpdateHealing)
+AUTOGENERATE_NAME(UpdateLink)
 
 #ifndef NAMES_ONLY
 
@@ -593,10 +610,12 @@ public:
     BITFIELD bDenyExit:1;
     BITFIELD bBlockPawns:1;
     BITFIELD bBlockSpectators:1;
+    BITFIELD bDontBlockRedeemers:1;
     class UClass* TypeToForce;
     class UArrowComponent* Arrow;
     FVector ArrowDirection;
     TArrayNoInit<class AUTVehicle*> TouchingVehicles;
+    FLOAT VehiclePushMag;
     //## END PROPS ForcedDirVolume
 
     DECLARE_CLASS(AForcedDirVolume,APhysicsVolume,0,UTGame)
@@ -875,6 +894,17 @@ public:
     class UParticleSystem* GibExplosionTemplate;
     FLOAT DrivingDrawScale;
     BITFIELD bIsFemale:1;
+    FLOAT DefaultMeshScale;
+    FLOAT BaseTranslationOffset;
+    class UClass* DeathCameraEffect;
+    FLOAT ExtraCameraZOffset;
+    FLOAT CameraXOffset;
+    FLOAT CameraYOffset;
+    FLOAT MinCameraDistSq;
+    FVector HeroFireOffset;
+    FVector SuperHeroFireOffset;
+    class UAnimSet* HeroMeleeAnimSet;
+    FLOAT Trustworthiness;
     //## END PROPS UTFamilyInfo
 
     DECLARE_ABSTRACT_CLASS(UUTFamilyInfo,UObject,0,UTGame)
@@ -964,9 +994,22 @@ struct UTPawn_eventUpdateEyeHeight_Parms
     {
     }
 };
+struct UTPawn_eventClearXRayEffect_Parms
+{
+    UTPawn_eventClearXRayEffect_Parms(EEventParm)
+    {
+    }
+};
 struct UTPawn_eventStoppedFalling_Parms
 {
     UTPawn_eventStoppedFalling_Parms(EEventParm)
+    {
+    }
+};
+struct UTPawn_eventIsHero_Parms
+{
+    UBOOL ReturnValue;
+    UTPawn_eventIsHero_Parms(EEventParm)
     {
     }
 };
@@ -984,6 +1027,7 @@ public:
     BITFIELD bStopOnDoubleLanding:1;
     BITFIELD bReadyToDoubleJump:1;
     BITFIELD bIsInvulnerable:1;
+    BITFIELD bJustDroppedOrb:1;
     BITFIELD bIsInvisible:1;
     BITFIELD bFeigningDeath:1;
     BITFIELD bPlayingFeignDeathRecovery:1;
@@ -994,10 +1038,11 @@ public:
     BITFIELD bLandRecovery:1;
     BITFIELD bComponentDebug:1;
     BITFIELD bStopDeathCamera:1;
-    BITFIELD bIsHero:1;
+    BITFIELD bWinnerCam:1;
     BITFIELD bCanDoubleJump:1;
     BITFIELD bRequiresDoubleJump:1;
     BITFIELD bKilledByBio:1;
+    BITFIELD bSetupDeathLight:1;
     BITFIELD bCanPlayFallingImpacts:1;
     BITFIELD bBlendOutTakeHitPhysics:1;
     BITFIELD bGibbed:1;
@@ -1010,11 +1055,17 @@ public:
     BITFIELD bDualWielding:1;
     BITFIELD bPuttingDownWeapon:1;
     BITFIELD bHideOnListenServer:1;
+    BITFIELD bXRayEffectActive:1;
     BITFIELD bPostRenderTraceSucceeded:1;
+    BITFIELD bPostRenderOtherTeam:1;
     BITFIELD bEnableFootPlacement:1;
     BITFIELD bNotifyStopFalling:1;
     BITFIELD bReceivedValidTeam:1;
     BITFIELD bKillsAffectHead:1;
+    BITFIELD bClientIsHero:1;
+    BITFIELD bClientInHeroMelee:1;
+    BITFIELD bHasSlowField:1;
+    BITFIELD bCanRagDoll:1;
     INT UnfeignFailedCount;
     class UDynamicLightEnvironmentComponent* LightEnvironment;
     class UAnimNodeBlend* FeignDeathBlend;
@@ -1030,6 +1081,7 @@ public:
     struct FPlayEmoteInfo EmoteRepInfo;
     FLOAT LastEmoteTime;
     FLOAT MinTimeBetweenEmotes;
+    FLOAT CurrentEmoteDuration;
     struct FPlayAnimInfo AnimRepInfo;
     BYTE BigTeleportCount;
     BYTE CurrentDir;
@@ -1047,7 +1099,9 @@ public:
     FLOAT DodgeSpeed;
     FLOAT DodgeSpeedZ;
     INT MultiJumpRemaining;
+    INT MultiDodgeRemaining;
     INT MaxMultiJump;
+    INT MaxMultiDodge;
     INT MultiJumpBoost;
     FLOAT MaxDoubleJumpHeight;
     FLOAT SlopeBoostFriction;
@@ -1055,6 +1109,8 @@ public:
     FLOAT DoubleJumpThreshold;
     INT MaxLeanRoll;
     FLOAT DefaultAirControl;
+    FLOAT DodgeResetTime;
+    FLOAT DodgeResetTimestamp;
     FLOAT Bob;
     FLOAT LandBob;
     FLOAT JumpBob;
@@ -1075,6 +1131,7 @@ public:
     TArrayNoInit<FName> TakeHitPhysicsFixedBones;
     TArrayNoInit<FName> NoDriveBodies;
     class USkeletalMeshComponent* FirstPersonDeathVisionMesh;
+    class ULightEnvironmentComponent* FirstPersonDeathVisionLightEnvironment;
     FLOAT StartFallImpactTime;
     FName TorsoBoneName;
     class USoundCue* FallImpactSound;
@@ -1083,6 +1140,7 @@ public:
     FLOAT LastTakeHitTimeout;
     FLOAT TakeHitPhysicsBlendOutSpeed;
     class UForceFeedbackWaveform* FallingDamageWaveForm;
+    class UForceFeedbackWaveform* FeignDeathWaveForm;
     INT RootYaw;
     FLOAT RootYawSpeed;
     INT MaxYawAim;
@@ -1092,6 +1150,7 @@ public:
     class UGameSkelCtrl_Recoil* GunRecoilNode;
     class UGameSkelCtrl_Recoil* LeftRecoilNode;
     class UGameSkelCtrl_Recoil* RightRecoilNode;
+    FLOAT SavedAimPitch;
     FLOAT AccumulateDamage;
     FLOAT AccumulationTime;
     FLOAT LastHoverboardTime;
@@ -1141,6 +1200,8 @@ public:
     TArrayNoInit<class UMaterialInstanceConstant*> BodyMaterialInstances;
     class UMaterialInterface* OverlayMaterialInstance;
     class USkeletalMeshComponent* OverlayMesh;
+    FLOAT XRayEffectDamageMult;
+    class ULightEnvironmentComponent* XRayEffectLightEnvironment;
     FLOAT TeamBeaconMaxDist;
     FLOAT TeamBeaconPlayerInfoMaxDist;
     class UTexture* SpeakingBeaconTexture;
@@ -1187,13 +1248,28 @@ public:
     TArrayNoInit<class UMaterialInterface*> DefaultTeamHeadMaterials;
     TArrayNoInit<class UTexture*> DefaultTeamHeadPortrait;
     INT JumpBootCharge;
+    FLOAT DefaultMeshScale;
+    FLOAT DesiredMeshScale;
     FLOAT StartedFallingTime;
+    FName TauntNames[6];
+    FLOAT AuraRadius;
+    FLOAT LastAuraCheckTime;
+    FLOAT HeroStartTime;
+    FLOAT DefaultRadius;
+    FLOAT DefaultHeight;
+    FVector OldReplicatedVelocity;
+    class UPointLightComponent* DarkMatchLight;
+    TArrayNoInit<class AUTProj_SpiderMineBase*> SpiderChasers;
+    FLOAT NextTauntTime;
+    class AWeapon* DemoWeapon;
     //## END PROPS UTPawn
 
     virtual void GetBoundingCylinder(FLOAT& CollisionRadius,FLOAT& CollisionHeight) const;
     virtual void RestorePreRagdollCollisionComponent();
     virtual void EnsureOverlayComponentLast();
     virtual FVector GetTargetLocation(class AActor* RequestedBy=NULL,UBOOL bRequestAlternateLoc=FALSE) const;
+    UBOOL HeroFits(class AUTPawn* P,FLOAT NewRadius,FLOAT NewHeight);
+    void SetMaxStepHeight(FLOAT NewMaxStepHeight);
     virtual UBOOL IsInvisible();
     virtual void SetHUDLocation(FVector NewHUDLocation);
     virtual UBOOL SuggestJumpVelocity(FVector& JumpVelocity,FVector Destination,FVector Start);
@@ -1207,6 +1283,20 @@ public:
     {
         P_FINISH;
         EnsureOverlayComponentLast();
+    }
+    DECLARE_FUNCTION(execHeroFits)
+    {
+        P_GET_OBJECT(AUTPawn,P);
+        P_GET_FLOAT(NewRadius);
+        P_GET_FLOAT(NewHeight);
+        P_FINISH;
+        *(UBOOL*)Result=HeroFits(P,NewRadius,NewHeight);
+    }
+    DECLARE_FUNCTION(execSetMaxStepHeight)
+    {
+        P_GET_FLOAT(NewMaxStepHeight);
+        P_FINISH;
+        SetMaxStepHeight(NewMaxStepHeight);
     }
     void eventStuckFalling()
     {
@@ -1248,9 +1338,20 @@ public:
         ProcessEvent(FindFunctionChecked(UTGAME_UpdateEyeHeight),&Parms);
         }
     }
+    void eventClearXRayEffect()
+    {
+        ProcessEvent(FindFunctionChecked(UTGAME_ClearXRayEffect),NULL);
+    }
     void eventStoppedFalling()
     {
         ProcessEvent(FindFunctionChecked(UTGAME_StoppedFalling),NULL);
+    }
+    UBOOL eventIsHero()
+    {
+        UTPawn_eventIsHero_Parms Parms(EC_EventParm);
+        Parms.ReturnValue=0;
+        ProcessEvent(FindFunctionChecked(UTGAME_IsHero),&Parms);
+        return Parms.ReturnValue;
     }
     DECLARE_CLASS(AUTPawn,AGamePawn,0|CLASS_Config|CLASS_NativeReplication,UTGame)
 	virtual FLOAT DampenNoise(AActor* NoiseMaker, FLOAT Loudness, FName NoiseType=NAME_None );
@@ -1279,6 +1380,23 @@ public:
 
 protected:
 	virtual void CalcVelocity(FVector &AccelDir, FLOAT DeltaTime, FLOAT MaxSpeed, FLOAT Friction, INT bFluid, INT bBrake, INT bBuoyant);
+};
+
+class AUTBetrayalPawn : public AUTPawn
+{
+public:
+    //## BEGIN PROPS UTBetrayalPawn
+    BITFIELD bTeamInvitation:1;
+    INT Count;
+    class USoundCue* TeamInvitationSound;
+    class USoundCue* EndTeamSound;
+    class USoundCue* AnnouncerSoundCue;
+    class UAudioComponent* CurrentAnnouncementComponent;
+    //## END PROPS UTBetrayalPawn
+
+    virtual BYTE GetTeamNum();
+    DECLARE_CLASS(AUTBetrayalPawn,AUTPawn,0|CLASS_Config,UTGame)
+    NO_DEFAULT_CONSTRUCTOR(AUTBetrayalPawn)
 };
 
 class AUTScout : public AScout
@@ -1494,6 +1612,8 @@ public:
     TArrayNoInit<struct FCharacterInfo> Characters;
     TArrayNoInit<struct FFactionInfo> Factions;
     TArrayNoInit<class UClass*> Families;
+    TArrayNoInit<FString> ModFamilies;
+    BITFIELD bAddedModFamilies:1;
     TArrayNoInit<struct FSourceTexture2DRegion> HeadRegions;
     TArrayNoInit<struct FSourceTexture2DRegion> BodyRegions;
     INT HeadMaxTexSize[5];
@@ -1729,65 +1849,64 @@ struct FAchievementData
 #define UCONST_PSI_PersistentKeySlot2 202
 #define UCONST_PSI_PersistentKeySlot1 201
 #define UCONST_PSI_PersistentKeySlot0 200
-#define UCONST_UTAID_Achievement_End 859
-#define UCONST_UTAID_ACHIEVEMENT_RANKED_TenFootPole 858
-#define UCONST_UTAID_ACHIEVEMENT_RANKED_BloodSweatTears 857
-#define UCONST_UTAID_ACHIEVEMENT_RANKED_HatTrick 856
-#define UCONST_UTAID_ACHIEVEMENT_RANKED_MixItUp 855
-#define UCONST_UTAID_ACHIEVEMENT_RANKED_DontHateThePlayer 854
-#define UCONST_UTAID_ACHIEVEMENT_RANKED_RememberYourFirst 853
-#define UCONST_UTAID_ACHIEVEMENT_VERSUS_KillGetALifers 852
-#define UCONST_UTAID_ACHIEVEMENT_VERSUS_GetALife 851
-#define UCONST_UTAID_ACHIEVEMENT_VERSUS_MeetInterestingPeople 850
-#define UCONST_UTAID_ACHIEVEMENT_VERSUS_Dedication 849
-#define UCONST_UTAID_ACHIEVEMENT_VERSUS_AroundTheWorld 848
-#define UCONST_UTAID_ACHIEVEMENT_VERSUS_Nemecide 847
-#define UCONST_UTAID_ACHIEVEMENT_VERSUS_SameTeam 846
-#define UCONST_UTAID_ACHIEVEMENT_VERSUS_GetItOn 845
-#define UCONST_UTAID_ACHIEVEMENT_HUMILIATION_Deity 844
-#define UCONST_UTAID_ACHIEVEMENT_HUMILIATION_PathOfDestruction 843
-#define UCONST_UTAID_ACHIEVEMENT_HUMILIATION_SirSlaysALot 842
-#define UCONST_UTAID_ACHIEVEMENT_HUMILIATION_SerialKiller 841
-#define UCONST_UTAID_ACHIEVEMENT_VEHICLE_Deathwish 840
-#define UCONST_UTAID_ACHIEVEMENT_VEHICLE_Ace 839
-#define UCONST_UTAID_ACHIEVEMENT_VEHICLE_Gunner 838
-#define UCONST_UTAID_ACHIEVEMENT_VEHICLE_Armadillo 837
-#define UCONST_UTAID_ACHIEVEMENT_VEHICLE_Hoverboard 836
-#define UCONST_UTAID_ACHIEVEMENT_WEAPON_BigGameHunter 835
-#define UCONST_UTAID_ACHIEVEMENT_WEAPON_BombSquad 834
-#define UCONST_UTAID_ACHIEVEMENT_WEAPON_StrongestLink 833
-#define UCONST_UTAID_ACHIEVEMENT_WEAPON_Hammerhead 832
-#define UCONST_UTAID_ACHIEVEMENT_WEAPON_Pistolero 831
-#define UCONST_UTAID_ACHIEVEMENT_WEAPON_GooGod 830
-#define UCONST_UTAID_ACHIEVEMENT_WEAPON_ShockTherapy 829
-#define UCONST_UTAID_ACHIEVEMENT_WEAPON_BrainSurgeon 828
-#define UCONST_UTAID_ACHIEVEMENT_EXPLORE_EveryWeaponKill 827
-#define UCONST_UTAID_ACHIEVEMENT_EXPLORE_EveryMutator 826
-#define UCONST_UTAID_ACHIEVEMENT_EXPLORE_AllPowerups 825
-#define UCONST_UTAID_ACHIEVEMENT_IA_Untouchable 824
-#define UCONST_UTAID_ACHIEVEMENT_IA_EveryGameMode 823
-#define UCONST_UTAID_ACHIEVEMENT_COOP_CompleteCampaign 822
-#define UCONST_UTAID_ACHIEVEMENT_COOP_Complete10 821
-#define UCONST_UTAID_ACHIEVEMENT_COOP_Complete1 820
-#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_DefeatLoqueGodlike 819
-#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_DefeatMatrixGodlike 818
-#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_DefeatSeligGodlike 817
-#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_DefeatLaurenGodlike 816
-#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_DefeatLoqueExpert 815
-#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_ReachOmicronExpert 814
-#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_LiandriMainframeExpert 813
-#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_SignTreatyExpert 812
-#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_DefeatLoque 811
-#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_ReachOmicron 810
-#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_StealNecrisTech 809
-#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_ControlTarydium 808
-#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_HijackDarkwalker 807
-#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_LiandriMainframe 806
-#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_DefeatSelig 805
-#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_SignTreaty 804
-#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_DefeatLauren 803
-#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_DeployLeviathan 802
-#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_CompleteAllTraining 801
+#define UCONST_UTAID_Achievement_End 861
+#define UCONST_UTAID_ACHIEVEMENT_UT3GOLD_Arachnophobia 857
+#define UCONST_UTAID_ACHIEVEMENT_UT3GOLD_Eradication 856
+#define UCONST_UTAID_ACHIEVEMENT_UT3GOLD_TheSlowLane 855
+#define UCONST_UTAID_ACHIEVEMENT_UT3GOLD_Unholy 854
+#define UCONST_UTAID_ACHIEVEMENT_UT3GOLD_Behemoth 853
+#define UCONST_UTAID_ACHIEVEMENT_UT3GOLD_Titanic 852
+#define UCONST_UTAID_ACHIEVEMENT_UT3GOLD_SkullCollector 851
+#define UCONST_UTAID_ACHIEVEMENT_UT3GOLD_BagOfBones 850
+#define UCONST_UTAID_ACHIEVEMENT_UT3GOLD_Avenger 849
+#define UCONST_UTAID_ACHIEVEMENT_UT3GOLD_CantBeTrusted 848
+#define UCONST_UTAID_ACHIEVEMENT_RANKED_BloodSweatTears 847
+#define UCONST_UTAID_ACHIEVEMENT_VERSUS_GetALife 846
+#define UCONST_UTAID_ACHIEVEMENT_VERSUS_AroundTheWorld 845
+#define UCONST_UTAID_ACHIEVEMENT_VERSUS_GetItOn 844
+#define UCONST_UTAID_ACHIEVEMENT_HUMILIATION_OffToAGoodStart 843
+#define UCONST_UTAID_ACHIEVEMENT_HUMILIATION_KillJoy 842
+#define UCONST_UTAID_ACHIEVEMENT_HUMILIATION_SirSlaysALot 841
+#define UCONST_UTAID_ACHIEVEMENT_HUMILIATION_SerialKiller 840
+#define UCONST_UTAID_ACHIEVEMENT_GAME_ConnectTheDots 839
+#define UCONST_UTAID_ACHIEVEMENT_GAME_PaintTownRed 838
+#define UCONST_UTAID_ACHIEVEMENT_GAME_30MinOrLess 837
+#define UCONST_UTAID_ACHIEVEMENT_GAME_FlagWaver 836
+#define UCONST_UTAID_ACHIEVEMENT_GAME_BeingAHero 835
+#define UCONST_UTAID_ACHIEVEMENT_GAME_HatTrick 834
+#define UCONST_UTAID_ACHIEVEMENT_POWERUP_DeliveringTheHurt 833
+#define UCONST_UTAID_ACHIEVEMENT_POWERUP_SurvivalFittest 832
+#define UCONST_UTAID_ACHIEVEMENT_POWERUP_NeverSawItComing 831
+#define UCONST_UTAID_ACHIEVEMENT_POWERUP_SeeingRed 830
+#define UCONST_UTAID_ACHIEVEMENT_VEHICLE_Deathwish 829
+#define UCONST_UTAID_ACHIEVEMENT_VEHICLE_Ace 828
+#define UCONST_UTAID_ACHIEVEMENT_VEHICLE_JackOfAllTrades 827
+#define UCONST_UTAID_ACHIEVEMENT_VEHICLE_Armadillo 826
+#define UCONST_UTAID_ACHIEVEMENT_WEAPON_BigGameHunter 825
+#define UCONST_UTAID_ACHIEVEMENT_WEAPON_HaveANiceDay 824
+#define UCONST_UTAID_ACHIEVEMENT_WEAPON_StrongestLink 823
+#define UCONST_UTAID_ACHIEVEMENT_WEAPON_Hammerhead 822
+#define UCONST_UTAID_ACHIEVEMENT_WEAPON_ShardOMatic 821
+#define UCONST_UTAID_ACHIEVEMENT_WEAPON_Pistolero 820
+#define UCONST_UTAID_ACHIEVEMENT_WEAPON_GooGod 819
+#define UCONST_UTAID_ACHIEVEMENT_WEAPON_DontTaseMeBro 818
+#define UCONST_UTAID_ACHIEVEMENT_WEAPON_BrainSurgeon 817
+#define UCONST_UTAID_ACHIEVEMENT_EXPLORE_EveryMutator 816
+#define UCONST_UTAID_ACHIEVEMENT_EXPLORE_AllPowerups 815
+#define UCONST_UTAID_ACHIEVEMENT_IA_Untouchable 814
+#define UCONST_UTAID_ACHIEVEMENT_IA_EveryGameMode 813
+#define UCONST_UTAID_ACHIEVEMENT_COOP_CompleteCampaign 812
+#define UCONST_UTAID_ACHIEVEMENT_COOP_Complete10 811
+#define UCONST_UTAID_ACHIEVEMENT_COOP_Complete1 810
+#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_DefeatAkashaExpert 809
+#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_ReachOmicronExpert 808
+#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_LiandriMainframeExpert 807
+#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_SignTreatyExpert 806
+#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_DefeatAkasha 805
+#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_ReachOmicron 804
+#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_LiandriMainframe 803
+#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_SignTreaty 802
+#define UCONST_UTAID_ACHIEVEMENT_CAMPAIGN_Chapter1 801
 #define UCONST_UTAID_Achievement_Start 800
 #define UCONST_UTPID_PopupMapOnDeath 700
 #define UCONST_UTPID_KeyAction_49 549
@@ -1894,6 +2013,7 @@ struct FAchievementData
 #define UCONST_UTPID_EnableJoystick 422
 #define UCONST_UTPID_ReduceMouseLag 421
 #define UCONST_UTPID_MouseSmoothing 420
+#define UCONST_UTPID_AlwaysLoadCustomCharacters 412
 #define UCONST_UTPID_FirstTimeMultiplayer 411
 #define UCONST_UTPID_AllowCustomCharacters 410
 #define UCONST_UTPID_ServerDescription 409
@@ -1936,12 +2056,26 @@ public:
 
     virtual UBOOL UpdateAchievementBitMask(INT AchievementId,INT BitMask);
     virtual UBOOL UpdateAchievementCount(INT AchievementId,INT Count=1);
+    virtual UBOOL UpdateAchievementByteCount(INT AchievementId,INT Value);
     virtual UBOOL GetAchievementValue(INT AchievementId,INT& Value);
     virtual UBOOL SetAchievementValue(INT AchievementId,INT Value);
     virtual UBOOL GetAchievementUnlockCriteria(INT AchievementId,INT& UnlockCriteria);
+    virtual UBOOL GetAchievementUnlockType(INT AchievementId,INT& UnlockType);
+    virtual INT CountBits64InAchivementValue(INT AchievementId);
     virtual UBOOL UpdateAroundTheWorld(INT MapContextId);
-    virtual UBOOL IncrementMixItUp(INT GameType);
+    virtual UBOOL UpdateLikeTheBackOfMyHand(INT MapContextId);
+    virtual UBOOL CheckLikeTheBackOfMyHandMap(INT MapContextId);
+    virtual UBOOL CheckAroundTheWorldMap(INT MapContextId);
+    virtual UBOOL IncrementMixItUp(INT GameType,INT AchievementType);
+    virtual UBOOL CheckMixItUp(INT GameType,INT AchievementType);
+    virtual UBOOL CheckJackOfAllTradesBitmask(INT VehicleIndex);
+    virtual UBOOL CheckSpiceOfLifeBitmask(INT MutatorIndex);
     virtual UBOOL UpdateGetItOn(INT MapContextId);
+    virtual UBOOL IncrementGetALife();
+    virtual UBOOL GetProfileSettingValueIntByName(FName SettingName,INT& OutValue);
+    virtual UBOOL GetProfileSettingValueFloatByName(FName SettingName,FLOAT& OutValue);
+    virtual UBOOL GetProfileSettingValueStringByName(FName SettingName,FString& OutValue);
+    virtual UBOOL GetProfileSettingValueIdByName(FName SettingName,INT& OutValue);
     virtual void ResetToDefault(INT ProfileId);
     void ResetKeysToDefault(class ULocalPlayer* InPlayerOwner=NULL);
     DECLARE_FUNCTION(execUpdateAchievementBitMask)
@@ -1957,6 +2091,13 @@ public:
         P_GET_INT_OPTX(Count,1);
         P_FINISH;
         *(UBOOL*)Result=UpdateAchievementCount(AchievementId,Count);
+    }
+    DECLARE_FUNCTION(execUpdateAchievementByteCount)
+    {
+        P_GET_INT(AchievementId);
+        P_GET_INT(Value);
+        P_FINISH;
+        *(UBOOL*)Result=UpdateAchievementByteCount(AchievementId,Value);
     }
     DECLARE_FUNCTION(execGetAchievementValue)
     {
@@ -1979,23 +2120,107 @@ public:
         P_FINISH;
         *(UBOOL*)Result=GetAchievementUnlockCriteria(AchievementId,UnlockCriteria);
     }
+    DECLARE_FUNCTION(execGetAchievementUnlockType)
+    {
+        P_GET_INT(AchievementId);
+        P_GET_INT_REF(UnlockType);
+        P_FINISH;
+        *(UBOOL*)Result=GetAchievementUnlockType(AchievementId,UnlockType);
+    }
+    DECLARE_FUNCTION(execCountBits64InAchivementValue)
+    {
+        P_GET_INT(AchievementId);
+        P_FINISH;
+        *(INT*)Result=CountBits64InAchivementValue(AchievementId);
+    }
     DECLARE_FUNCTION(execUpdateAroundTheWorld)
     {
         P_GET_INT(MapContextId);
         P_FINISH;
         *(UBOOL*)Result=UpdateAroundTheWorld(MapContextId);
     }
+    DECLARE_FUNCTION(execUpdateLikeTheBackOfMyHand)
+    {
+        P_GET_INT(MapContextId);
+        P_FINISH;
+        *(UBOOL*)Result=UpdateLikeTheBackOfMyHand(MapContextId);
+    }
+    DECLARE_FUNCTION(execCheckLikeTheBackOfMyHandMap)
+    {
+        P_GET_INT(MapContextId);
+        P_FINISH;
+        *(UBOOL*)Result=CheckLikeTheBackOfMyHandMap(MapContextId);
+    }
+    DECLARE_FUNCTION(execCheckAroundTheWorldMap)
+    {
+        P_GET_INT(MapContextId);
+        P_FINISH;
+        *(UBOOL*)Result=CheckAroundTheWorldMap(MapContextId);
+    }
     DECLARE_FUNCTION(execIncrementMixItUp)
     {
         P_GET_INT(GameType);
+        P_GET_INT(AchievementType);
         P_FINISH;
-        *(UBOOL*)Result=IncrementMixItUp(GameType);
+        *(UBOOL*)Result=IncrementMixItUp(GameType,AchievementType);
+    }
+    DECLARE_FUNCTION(execCheckMixItUp)
+    {
+        P_GET_INT(GameType);
+        P_GET_INT(AchievementType);
+        P_FINISH;
+        *(UBOOL*)Result=CheckMixItUp(GameType,AchievementType);
+    }
+    DECLARE_FUNCTION(execCheckJackOfAllTradesBitmask)
+    {
+        P_GET_INT(VehicleIndex);
+        P_FINISH;
+        *(UBOOL*)Result=CheckJackOfAllTradesBitmask(VehicleIndex);
+    }
+    DECLARE_FUNCTION(execCheckSpiceOfLifeBitmask)
+    {
+        P_GET_INT(MutatorIndex);
+        P_FINISH;
+        *(UBOOL*)Result=CheckSpiceOfLifeBitmask(MutatorIndex);
     }
     DECLARE_FUNCTION(execUpdateGetItOn)
     {
         P_GET_INT(MapContextId);
         P_FINISH;
         *(UBOOL*)Result=UpdateGetItOn(MapContextId);
+    }
+    DECLARE_FUNCTION(execIncrementGetALife)
+    {
+        P_FINISH;
+        *(UBOOL*)Result=IncrementGetALife();
+    }
+    DECLARE_FUNCTION(execGetProfileSettingValueIntByName)
+    {
+        P_GET_NAME(SettingName);
+        P_GET_INT_REF(OutValue);
+        P_FINISH;
+        *(UBOOL*)Result=GetProfileSettingValueIntByName(SettingName,OutValue);
+    }
+    DECLARE_FUNCTION(execGetProfileSettingValueFloatByName)
+    {
+        P_GET_NAME(SettingName);
+        P_GET_FLOAT_REF(OutValue);
+        P_FINISH;
+        *(UBOOL*)Result=GetProfileSettingValueFloatByName(SettingName,OutValue);
+    }
+    DECLARE_FUNCTION(execGetProfileSettingValueStringByName)
+    {
+        P_GET_NAME(SettingName);
+        P_GET_STR_REF(OutValue);
+        P_FINISH;
+        *(UBOOL*)Result=GetProfileSettingValueStringByName(SettingName,OutValue);
+    }
+    DECLARE_FUNCTION(execGetProfileSettingValueIdByName)
+    {
+        P_GET_NAME(SettingName);
+        P_GET_INT_REF(OutValue);
+        P_FINISH;
+        *(UBOOL*)Result=GetProfileSettingValueIdByName(SettingName,OutValue);
     }
     DECLARE_FUNCTION(execResetToDefault)
     {
@@ -2036,6 +2261,77 @@ struct FPostProcessInfo
     FLOAT Desaturation;
 };
 
+#define UCONST_QUERY_BETRAYAL 8
+#define UCONST_QUERY_GREED 7
+#define UCONST_PROPERTY_CUSTOMMUTCLASSES 0x40000005
+#define UCONST_PROPERTY_STEAMVAC 0x10000201
+#define UCONST_PROPERTY_STEAMID 0x10000200
+#define UCONST_PROPERTY_NUMBOTSIA 0x100000FA
+#define UCONST_CONTEXT_MAPNAME_HOSTILE 63
+#define UCONST_CONTEXT_MAPNAME_CONFRONTATION 62
+#define UCONST_CONTEXT_MAPNAME_STRANDED 61
+#define UCONST_CONTEXT_MAPNAME_TURBINE 60
+#define UCONST_CONTEXT_MAPNAME_EDENINC 59
+#define UCONST_CONTEXT_MAPNAME_OCEANRELIC 58
+#define UCONST_CONTEXT_MAPNAME_DARKMATCH 57
+#define UCONST_CONTEXT_MAPNAME_SHAFT 56
+#define UCONST_CONTEXT_MAPNAME_NANOBLACK 55
+#define UCONST_CONTEXT_MAPNAME_MORBID 54
+#define UCONST_CONTEXT_MAPNAME_LOSTCAUSE 53
+#define UCONST_CONTEXT_MAPNAME_DOWNTOWNNECRIS 52
+#define UCONST_CONTEXT_MAPNAME_COLDHARBOR 51
+#define UCONST_CONTEXT_MAPNAME_SUSPENSE_NECRIS 50
+#define UCONST_CONTEXT_MAPNAME_RAILS 49
+#define UCONST_CONTEXT_MAPNAME_SEARCHLIGHT 48
+#define UCONST_CONTEXT_MAPNAME_FACINGWORLDS 47
+#define UCONST_CONTEXT_MAPNAME_MORBIAS 46
+#define UCONST_CONTEXT_MAPNAME_KBARGE 45
+#define UCONST_CONTEXT_MAPNAME_MISSION_SELECTION 44
+#define UCONST_CONTEXT_MAPNAME_TORLANNECRIS 43
+#define UCONST_CONTEXT_MAPNAME_TORLANLEVIATHAN 42
+#define UCONST_CONTEXT_MAPNAME_TORLAN 41
+#define UCONST_CONTEXT_MAPNAME_TANK_CROSSING 40
+#define UCONST_CONTEXT_MAPNAME_SINKHOLE 39
+#define UCONST_CONTEXT_MAPNAME_SERENITYNECRIS 38
+#define UCONST_CONTEXT_MAPNAME_SERENITY 37
+#define UCONST_CONTEXT_MAPNAME_POWER_SURGE 36
+#define UCONST_CONTEXT_MAPNAME_ONYX_COAST 35
+#define UCONST_CONTEXT_MAPNAME_MARKET_DISTRICT 34
+#define UCONST_CONTEXT_MAPNAME_ISLANDERNECRIS 33
+#define UCONST_CONTEXT_MAPNAME_ISLANDER 32
+#define UCONST_CONTEXT_MAPNAME_FLOODGATE 31
+#define UCONST_CONTEXT_MAPNAME_DUSK 30
+#define UCONST_CONTEXT_MAPNAME_DOWNTOWN 29
+#define UCONST_CONTEXT_MAPNAME_AVALANCHE 28
+#define UCONST_CONTEXT_MAPNAME_SUSPENSE 27
+#define UCONST_CONTEXT_MAPNAME_SANDSTORM 26
+#define UCONST_CONTEXT_MAPNAME_NECROPOLIS 25
+#define UCONST_CONTEXT_MAPNAME_KARGO 24
+#define UCONST_CONTEXT_MAPNAME_CORRUPTION 23
+#define UCONST_CONTEXT_MAPNAME_CONTAINMENTSP 22
+#define UCONST_CONTEXT_MAPNAME_CONTAINMENT 21
+#define UCONST_CONTEXT_MAPNAME_SHANGRILA 20
+#define UCONST_CONTEXT_MAPNAME_SENTINEL 19
+#define UCONST_CONTEXT_MAPNAME_SANCTUARY 18
+#define UCONST_CONTEXT_MAPNAME_RISING_SUN 17
+#define UCONST_CONTEXT_MAPNAME_HEAT_RAY 16
+#define UCONST_CONTEXT_MAPNAME_GATEWAY 15
+#define UCONST_CONTEXT_MAPNAME_FEARLESS 14
+#define UCONST_CONTEXT_MAPNAME_DIESEL 13
+#define UCONST_CONTEXT_MAPNAME_DEIMOS 12
+#define UCONST_CONTEXT_MAPNAME_DEFIANCE 11
+#define UCONST_CONTEXT_MAPNAME_DECK 10
+#define UCONST_CONTEXT_MAPNAME_CARBON_FIRE 9
+#define UCONST_CONTEXT_MAPNAME_BIOHAZARD 8
+#define UCONST_CONTEXT_MAPNAME_ARSENAL 7
+#define UCONST_CONTEXT_MAPNAME_VERTEBRAE 6
+#define UCONST_CONTEXT_MAPNAME_STRIDENT 5
+#define UCONST_CONTEXT_MAPNAME_REFLECTION 4
+#define UCONST_CONTEXT_MAPNAME_OMICRON_DAWN 3
+#define UCONST_CONTEXT_MAPNAME_HYDROSIS 2
+#define UCONST_CONTEXT_MAPNAME_CORET 1
+#define UCONST_CONTEXT_GAME_MODE_BETRAYAL 9
+#define UCONST_CONTEXT_GAME_MODE_GREED 8
 #define UCONST_STATS_VIEW_DM_WEAPONS_RANKED_ALLTIME 8
 #define UCONST_STATS_VIEW_DM_VEHICLEWEAPONS_RANKED_ALLTIME 7
 #define UCONST_STATS_VIEW_DM_VEHICLES_RANKED_ALLTIME 6
@@ -2141,6 +2437,12 @@ struct FPostProcessInfo
 #define UCONST_GS_PASSWORD_MAXLENGTH 30
 #define UCONST_GS_USERNAME_MAXLENGTH 15
 
+struct UTPlayerController_eventTriggerProfileSave_Parms
+{
+    UTPlayerController_eventTriggerProfileSave_Parms(EEventParm)
+    {
+    }
+};
 struct UTPlayerController_eventOnCharacterUnlocked_Parms
 {
     UTPlayerController_eventOnCharacterUnlocked_Parms(EEventParm)
@@ -2183,10 +2485,6 @@ public:
     BITFIELD bCurrentCamAnimAffectsFOV:1;
     BITFIELD bLandingShake:1;
     BITFIELD bCenteredWeaponFire:1;
-    BITFIELD bNonlinearZoomInterpolation:1;
-    BITFIELD bRetrieveSettingsFromProfileOnNextTick:1;
-    BITFIELD bQuittingToMainMenu:1;
-    BITFIELD bDebugFreeCam:1;
     BITFIELD bNotUsingOrb:1;
     BITFIELD bWasDefendingObjective:1;
     BITFIELD bJustFoundVehicle:1;
@@ -2198,8 +2496,10 @@ public:
     BITFIELD bNoCrosshair:1;
     BITFIELD bSimpleCrosshair:1;
     BITFIELD bAlreadyReset:1;
+    BITFIELD bHeroPPEffectsOn:1;
     BITFIELD bServerMutedText:1;
-    BITFIELD bDedicatedServerSpectator:1;
+    BITFIELD bHideObjectivePaths:1;
+    BITFIELD bSmoothClientDemo:1;
     BYTE IdentifiedTeam GCC_BITFIELD_MAGIC;
     BYTE PawnShadowMode;
     BYTE WeaponHandPreference;
@@ -2232,11 +2532,16 @@ public:
     FVector CalcWalkBob;
     FLOAT LastWarningTime;
     FLOAT FOVLinearZoomRate;
+    BITFIELD bNonlinearZoomInterpolation:1;
+    BITFIELD bRetrieveSettingsFromProfileOnNextTick:1;
+    BITFIELD bQuittingToMainMenu:1;
+    BITFIELD bDebugFreeCam:1;
     FLOAT FOVNonlinearZoomInterpSpeed;
     FLOAT ZoomRotationModifier;
     FRotator DebugFreeCamRot;
     FLOAT LastShowPathTime;
     class AActor* LastAutoObjective;
+    FLOAT LastAutoObjectiveTime;
     FLOAT VehicleCheckRadiusScaling;
     FLOAT BeaconPulseScale;
     FLOAT BeaconPulseMax;
@@ -2259,8 +2564,18 @@ public:
     FLOAT LastFriendlyFireTime;
     FLOAT PopupWaitTime;
     class UUTUIDataStore_StringAliasBindingsMap* BoundEventsStringDataStore;
+    FLOAT LastIncomingMessageTime;
+    FLOAT LastCombatUpdateTime;
+    FLOAT LastTeamChangeTime;
     TArrayNoInit<class USoundCue*> ActiveTTSSoundCues;
     FLOAT NextAdminCmdTime;
+    FLOAT OnFootDefaultFOV;
+    FName MapListPublishGameClassName;
+    FLOAT LastConsoleDownloadMessageTime;
+    INT LastAchievementIDUnlocked;
+    struct FUniqueNetId SavedServerID;
+    FStringNoInit SavedServerName;
+    FStringNoInit SavedServerIP;
     //## END PROPS UTPlayerController
 
     virtual struct FCustomCharData GetPlayerCustomCharData(const FString& CharDataString);
@@ -2274,6 +2589,7 @@ public:
     virtual void ClipChar();
     virtual void CharPolyCount();
     virtual class USoundCue* CreateTTSSoundCue(const FString& StrToSpeak,class AUTPlayerReplicationInfo* PRI);
+    virtual void ServerAdminChangeOption(const FString& Option,const FString& Value);
     DECLARE_FUNCTION(execGetPlayerCustomCharData)
     {
         P_GET_STR(CharDataString);
@@ -2324,6 +2640,17 @@ public:
         P_GET_OBJECT(AUTPlayerReplicationInfo,PRI);
         P_FINISH;
         *(class USoundCue**)Result=CreateTTSSoundCue(StrToSpeak,PRI);
+    }
+    DECLARE_FUNCTION(execServerAdminChangeOption)
+    {
+        P_GET_STR(Option);
+        P_GET_STR(Value);
+        P_FINISH;
+        ServerAdminChangeOption(Option,Value);
+    }
+    void eventTriggerProfileSave()
+    {
+        ProcessEvent(FindFunctionChecked(UTGAME_TriggerProfileSave),NULL);
     }
     void eventOnCharacterUnlocked()
     {
@@ -2663,6 +2990,197 @@ struct FActiveBotInfo
     }
 };
 
+struct FMapContextMapping
+{
+    FStringNoInit MapName;
+    INT MapContextId;
+    BITFIELD bIsValidAchievementMap:1;
+    BITFIELD bIsUT3GoldMap:1;
+
+    /** Constructors */
+    FMapContextMapping() {}
+    FMapContextMapping(EEventParm)
+    {
+        appMemzero(this, sizeof(FMapContextMapping));
+    }
+};
+
+#define UCONST_QUERY_BETRAYAL 8
+#define UCONST_QUERY_GREED 7
+#define UCONST_PROPERTY_CUSTOMMUTCLASSES 0x40000005
+#define UCONST_PROPERTY_STEAMVAC 0x10000201
+#define UCONST_PROPERTY_STEAMID 0x10000200
+#define UCONST_PROPERTY_NUMBOTSIA 0x100000FA
+#define UCONST_CONTEXT_MAPNAME_HOSTILE 63
+#define UCONST_CONTEXT_MAPNAME_CONFRONTATION 62
+#define UCONST_CONTEXT_MAPNAME_STRANDED 61
+#define UCONST_CONTEXT_MAPNAME_TURBINE 60
+#define UCONST_CONTEXT_MAPNAME_EDENINC 59
+#define UCONST_CONTEXT_MAPNAME_OCEANRELIC 58
+#define UCONST_CONTEXT_MAPNAME_DARKMATCH 57
+#define UCONST_CONTEXT_MAPNAME_SHAFT 56
+#define UCONST_CONTEXT_MAPNAME_NANOBLACK 55
+#define UCONST_CONTEXT_MAPNAME_MORBID 54
+#define UCONST_CONTEXT_MAPNAME_LOSTCAUSE 53
+#define UCONST_CONTEXT_MAPNAME_DOWNTOWNNECRIS 52
+#define UCONST_CONTEXT_MAPNAME_COLDHARBOR 51
+#define UCONST_CONTEXT_MAPNAME_SUSPENSE_NECRIS 50
+#define UCONST_CONTEXT_MAPNAME_RAILS 49
+#define UCONST_CONTEXT_MAPNAME_SEARCHLIGHT 48
+#define UCONST_CONTEXT_MAPNAME_FACINGWORLDS 47
+#define UCONST_CONTEXT_MAPNAME_MORBIAS 46
+#define UCONST_CONTEXT_MAPNAME_KBARGE 45
+#define UCONST_CONTEXT_MAPNAME_MISSION_SELECTION 44
+#define UCONST_CONTEXT_MAPNAME_TORLANNECRIS 43
+#define UCONST_CONTEXT_MAPNAME_TORLANLEVIATHAN 42
+#define UCONST_CONTEXT_MAPNAME_TORLAN 41
+#define UCONST_CONTEXT_MAPNAME_TANK_CROSSING 40
+#define UCONST_CONTEXT_MAPNAME_SINKHOLE 39
+#define UCONST_CONTEXT_MAPNAME_SERENITYNECRIS 38
+#define UCONST_CONTEXT_MAPNAME_SERENITY 37
+#define UCONST_CONTEXT_MAPNAME_POWER_SURGE 36
+#define UCONST_CONTEXT_MAPNAME_ONYX_COAST 35
+#define UCONST_CONTEXT_MAPNAME_MARKET_DISTRICT 34
+#define UCONST_CONTEXT_MAPNAME_ISLANDERNECRIS 33
+#define UCONST_CONTEXT_MAPNAME_ISLANDER 32
+#define UCONST_CONTEXT_MAPNAME_FLOODGATE 31
+#define UCONST_CONTEXT_MAPNAME_DUSK 30
+#define UCONST_CONTEXT_MAPNAME_DOWNTOWN 29
+#define UCONST_CONTEXT_MAPNAME_AVALANCHE 28
+#define UCONST_CONTEXT_MAPNAME_SUSPENSE 27
+#define UCONST_CONTEXT_MAPNAME_SANDSTORM 26
+#define UCONST_CONTEXT_MAPNAME_NECROPOLIS 25
+#define UCONST_CONTEXT_MAPNAME_KARGO 24
+#define UCONST_CONTEXT_MAPNAME_CORRUPTION 23
+#define UCONST_CONTEXT_MAPNAME_CONTAINMENTSP 22
+#define UCONST_CONTEXT_MAPNAME_CONTAINMENT 21
+#define UCONST_CONTEXT_MAPNAME_SHANGRILA 20
+#define UCONST_CONTEXT_MAPNAME_SENTINEL 19
+#define UCONST_CONTEXT_MAPNAME_SANCTUARY 18
+#define UCONST_CONTEXT_MAPNAME_RISING_SUN 17
+#define UCONST_CONTEXT_MAPNAME_HEAT_RAY 16
+#define UCONST_CONTEXT_MAPNAME_GATEWAY 15
+#define UCONST_CONTEXT_MAPNAME_FEARLESS 14
+#define UCONST_CONTEXT_MAPNAME_DIESEL 13
+#define UCONST_CONTEXT_MAPNAME_DEIMOS 12
+#define UCONST_CONTEXT_MAPNAME_DEFIANCE 11
+#define UCONST_CONTEXT_MAPNAME_DECK 10
+#define UCONST_CONTEXT_MAPNAME_CARBON_FIRE 9
+#define UCONST_CONTEXT_MAPNAME_BIOHAZARD 8
+#define UCONST_CONTEXT_MAPNAME_ARSENAL 7
+#define UCONST_CONTEXT_MAPNAME_VERTEBRAE 6
+#define UCONST_CONTEXT_MAPNAME_STRIDENT 5
+#define UCONST_CONTEXT_MAPNAME_REFLECTION 4
+#define UCONST_CONTEXT_MAPNAME_OMICRON_DAWN 3
+#define UCONST_CONTEXT_MAPNAME_HYDROSIS 2
+#define UCONST_CONTEXT_MAPNAME_CORET 1
+#define UCONST_CONTEXT_GAME_MODE_BETRAYAL 9
+#define UCONST_CONTEXT_GAME_MODE_GREED 8
+#define UCONST_STATS_VIEW_DM_WEAPONS_RANKED_ALLTIME 8
+#define UCONST_STATS_VIEW_DM_VEHICLEWEAPONS_RANKED_ALLTIME 7
+#define UCONST_STATS_VIEW_DM_VEHICLES_RANKED_ALLTIME 6
+#define UCONST_STATS_VIEW_DM_VEHICLEWEAPONS_ALLTIME 5
+#define UCONST_STATS_VIEW_DM_VEHICLES_ALLTIME 4
+#define UCONST_STATS_VIEW_DM_WEAPONS_ALLTIME 3
+#define UCONST_STATS_VIEW_DM_RANKED_ALLTIME 2
+#define UCONST_STATS_VIEW_DM_PLAYER_ALLTIME 1
+#define UCONST_QUERY_CAMPAIGN 6
+#define UCONST_QUERY_DUEL 5
+#define UCONST_QUERY_WAR 4
+#define UCONST_QUERY_VCTF 3
+#define UCONST_QUERY_CTF 2
+#define UCONST_QUERY_TDM 1
+#define UCONST_QUERY_DM 0
+#define UCONST_PROPERTY_CUSTOMMUTATORS 0x40000004
+#define UCONST_PROPERTY_SERVERDESCRIPTION 0x40000003
+#define UCONST_PROPERTY_CUSTOMGAMEMODE 0x40000002
+#define UCONST_PROPERTY_CUSTOMMAPNAME 0x40000001
+#define UCONST_PROPERTY_EPICMUTATORS 0x10000105
+#define UCONST_PROPERTY_LEADERBOARDRATING 0x20000004
+#define UCONST_PROPERTY_TIMELIMIT 0x100000F9
+#define UCONST_PROPERTY_GOALSCORE 0x100000F8
+#define UCONST_PROPERTY_NUMBOTS 0x100000F7
+#define UCONST_CONTEXT_VSBOTS_4_TO_1 6
+#define UCONST_CONTEXT_VSBOTS_3_TO_1 5
+#define UCONST_CONTEXT_VSBOTS_2_TO_1 4
+#define UCONST_CONTEXT_VSBOTS_3_TO_2 3
+#define UCONST_CONTEXT_VSBOTS_1_TO_1 2
+#define UCONST_CONTEXT_VSBOTS_1_TO_2 1
+#define UCONST_CONTEXT_VSBOTS_NONE 0
+#define UCONST_CONTEXT_DEDICATEDSERVER_YES 1
+#define UCONST_CONTEXT_DEDICATEDSERVER_NO 0
+#define UCONST_CONTEXT_EMPTYSERVER_YES 1
+#define UCONST_CONTEXT_EMPTYSERVER_NO 0
+#define UCONST_CONTEXT_FULLSERVER_YES 1
+#define UCONST_CONTEXT_FULLSERVER_NO 0
+#define UCONST_CONTEXT_ALLOWKEYBOARD_ANY 2
+#define UCONST_CONTEXT_ALLOWKEYBOARD_YES 1
+#define UCONST_CONTEXT_ALLOWKEYBOARD_NO 0
+#define UCONST_CONTEXT_FORCERESPAWN_YES 1
+#define UCONST_CONTEXT_FORCERESPAWN_NO 0
+#define UCONST_CONTEXT_CAMPAIGN_YES 1
+#define UCONST_CONTEXT_CAMPAIGN_NO 0
+#define UCONST_CONTEXT_LOCKEDSERVER_YES 1
+#define UCONST_CONTEXT_LOCKEDSERVER_NO 0
+#define UCONST_CONTEXT_PURESERVER_ANY 2
+#define UCONST_CONTEXT_PURESERVER_YES 1
+#define UCONST_CONTEXT_PURESERVER_NO 0
+#define UCONST_CONTEXT_TIMELIMIT_30 4
+#define UCONST_CONTEXT_TIMELIMIT_20 3
+#define UCONST_CONTEXT_TIMELIMIT_15 2
+#define UCONST_CONTEXT_TIMELIMIT_10 1
+#define UCONST_CONTEXT_TIMELIMIT_5 0
+#define UCONST_CONTEXT_NUMBOTS_8 8
+#define UCONST_CONTEXT_NUMBOTS_7 7
+#define UCONST_CONTEXT_NUMBOTS_6 6
+#define UCONST_CONTEXT_NUMBOTS_5 5
+#define UCONST_CONTEXT_NUMBOTS_4 4
+#define UCONST_CONTEXT_NUMBOTS_3 3
+#define UCONST_CONTEXT_NUMBOTS_2 2
+#define UCONST_CONTEXT_NUMBOTS_1 1
+#define UCONST_CONTEXT_NUMBOTS_0 0
+#define UCONST_CONTEXT_GOALSCORE_30 4
+#define UCONST_CONTEXT_GOALSCORE_20 3
+#define UCONST_CONTEXT_GOALSCORE_15 2
+#define UCONST_CONTEXT_GOALSCORE_10 1
+#define UCONST_CONTEXT_GOALSCORE_5 0
+#define UCONST_CONTEXT_BOTSKILL_GODLIKE 8
+#define UCONST_CONTEXT_BOTSKILL_INHUMAN 7
+#define UCONST_CONTEXT_BOTSKILL_MASTERFUL 6
+#define UCONST_CONTEXT_BOTSKILL_ADEPT 5
+#define UCONST_CONTEXT_BOTSKILL_SKILLED 4
+#define UCONST_CONTEXT_BOTSKILL_EXPERIENCED 3
+#define UCONST_CONTEXT_BOTSKILL_AVERAGE 2
+#define UCONST_CONTEXT_BOTSKILL_NOVICE 1
+#define UCONST_CONTEXT_BOTSKILL_AUTOADJUSTSKILL 0
+#define UCONST_CONTEXT_MAPNAME_CUSTOM 0
+#define UCONST_CONTEXT_DEDICATEDSERVER 14
+#define UCONST_CONTEXT_EMPTYSERVER 13
+#define UCONST_CONTEXT_FULLSERVER 12
+#define UCONST_CONTEXT_ALLOWKEYBOARD 11
+#define UCONST_CONTEXT_FORCERESPAWN 10
+#define UCONST_CONTEXT_CAMPAIGN 9
+#define UCONST_CONTEXT_VSBOTS 8
+#define UCONST_CONTEXT_LOCKEDSERVER 7
+#define UCONST_CONTEXT_PURESERVER 6
+#define UCONST_CONTEXT_MAPNAME 1
+#define UCONST_CONTEXT_BOTSKILL 0
+#define UCONST_CONTEXT_GAME_MODE_CAMPAIGN 7
+#define UCONST_CONTEXT_GAME_MODE_CUSTOM 6
+#define UCONST_CONTEXT_GAME_MODE_DUEL 5
+#define UCONST_CONTEXT_GAME_MODE_TDM 4
+#define UCONST_CONTEXT_GAME_MODE_VCTF 3
+#define UCONST_CONTEXT_GAME_MODE_WAR 2
+#define UCONST_CONTEXT_GAME_MODE_CTF 1
+#define UCONST_CONTEXT_GAME_MODE_DM 0
+#define UCONST_CONTEXT_GAME_MODE 0x0000800B
+#define UCONST_CONTEXT_PRESENCE_MENUPRESENCE 0
+#define UCONST_GS_CDKEY_PART_MAXLENGTH 4
+#define UCONST_GS_EMAIL_MAXLENGTH 50
+#define UCONST_GS_MESSAGE_MAXLENGTH 255
+#define UCONST_GS_PASSWORD_MAXLENGTH 30
+#define UCONST_GS_USERNAME_MAXLENGTH 15
+
 class AUTGame : public AGameInfo
 {
 public:
@@ -2691,11 +3209,13 @@ public:
     BITFIELD bMustJoinBeforeStart:1;
     BITFIELD bDemoMode:1;
     BITFIELD bUndrivenVehicleDamage:1;
+    BITFIELD bStartWithLockerWeaps:1;
     BITFIELD bAllowTranslocator:1;
     BITFIELD bAllowHoverboard:1;
     BITFIELD bConsoleServer:1;
     BITFIELD bAllowKeyboardAndMouse:1;
     BITFIELD bAllowMapVoting:1;
+    BITFIELD bMidGameMapVoting:1;
     BITFIELD bScoreDeaths:1;
     BITFIELD bPlayedTenKills:1;
     BITFIELD bPlayedFiveKills:1;
@@ -2707,6 +3227,9 @@ public:
     BITFIELD bHeavyArmor:1;
     BITFIELD bBadSinglePlayerBotNames:1;
     BITFIELD bIgnoreTeamForVoiceChat:1;
+    BITFIELD bAdminModifiedOptions:1;
+    BITFIELD bBlockTeamChangeMessages:1;
+    BITFIELD bShouldPostRenderEnemyPawns:1;
     FStringNoInit Acronym;
     FStringNoInit Description;
     INT ServerSkillLevel;
@@ -2759,9 +3282,14 @@ public:
     TArrayNoInit<struct FActiveBotInfo> ActiveBots;
     class ANavigationPoint* ScriptedStartSpot;
     INT VoteDuration;
+    INT MapVotePercentage;
+    INT MinMapVotes;
+    INT InitialVoteDelay;
+    FStringNoInit VoteCollectorClassName;
     class AUTVoteCollector* VoteCollector;
     class UUTUIScene* MidGameMenuTemplate;
     FStringNoInit EndOfMatchRulesTemplateStr_Scoring;
+    FStringNoInit EndOfMatchRulesTemplateStr_ScoringSingle;
     FStringNoInit EndOfMatchRulesTemplateStr_Time;
     class USpeechRecognition* SpeechRecognitionData;
     FLOAT LastEncouragementTime;
@@ -2770,10 +3298,24 @@ public:
     FName MidgameScorePanelTag;
     INT MaxCustomChars;
     INT NumDivertedOpponents;
+    TArrayNoInit<struct FMapContextMapping> MapContexts;
+    INT NextPickupIndex;
+    FStringNoInit WebServerClassName;
+    class AActor* WebServerObject;
+    FStringNoInit MapListManagerClassName;
+    class AUTMapListManager* MapListManager;
+    FLOAT DMBeaconMaxDist;
     //## END PROPS UTGame
 
+    UBOOL IsLowGoreVersion();
     UBOOL IsPureGame();
+    virtual INT CurrentPlayerCount();
     virtual void SortPlayerScores(TArray<struct FOnlinePlayerScore>& PlayerScores);
+    DECLARE_FUNCTION(execIsLowGoreVersion)
+    {
+        P_FINISH;
+        *(UBOOL*)Result=IsLowGoreVersion();
+    }
     DECLARE_FUNCTION(execIsPureGame)
     {
         P_FINISH;
@@ -2891,8 +3433,8 @@ public:
     FStringNoInit TutorialMessage;
     FLOAT Duration;
     BITFIELD bFireAndForget:1;
-    BITFIELD bFinished:1;
     class UUTUIScene_TimedTutorialMessage* Scene;
+    BITFIELD bFinished:1;
     FLOAT TimeSinceCreated;
     //## END PROPS UTSeqAct_TimedTutorialMsg
 
@@ -2970,16 +3512,22 @@ class AUTGameReplicationInfo : public AGameReplicationInfo
 {
 public:
     //## BEGIN PROPS UTGameReplicationInfo
+    INT IsPlayersVsBots;
+    FStringNoInit ModClientSettingsScene;
+    INT VoteRoundTimeRemaining;
+    INT VoteRoundTimeModified;
     FLOAT WeaponBerserk;
     INT MinNetPlayers;
     INT BotDifficulty;
     BITFIELD bWarmupRound:1;
     BITFIELD bForceDefaultCharacter:1;
+    BITFIELD bAlwaysLoadCustomCharacters:1;
     BITFIELD bProcessedInitialCharacters:1;
     BITFIELD bStoryMode:1;
     BITFIELD bConsoleServer:1;
     BITFIELD bAllowKeyboardAndMouse:1;
     BITFIELD bAnnouncementsDisabled:1;
+    BITFIELD bHeroesAllowed:1;
     BITFIELD bShowMOTD:1;
     BITFIELD bShowMenuOnDeath:1;
     BITFIELD bRequireReady:1;
@@ -2994,6 +3542,7 @@ public:
     FStringNoInit MutatorList;
     FStringNoInit RulesString;
     INT MapVoteTimeRemaining;
+    INT VoteRoundTimeCounter;
     TArrayNoInit<class UMaterialInterface*> WeaponOverlays;
     TArrayNoInit<struct FMeshEffect> VehicleWeaponEffects;
     class UUTUIScene_MidGameMenu* CurrentMidGameMenu;
@@ -3009,6 +3558,24 @@ public:
     }
     DECLARE_CLASS(AUTGameReplicationInfo,AGameReplicationInfo,0|CLASS_Config,UTGame)
     NO_DEFAULT_CONSTRUCTOR(AUTGameReplicationInfo)
+};
+
+class AUTBetrayalGRI : public AUTGameReplicationInfo
+{
+public:
+    //## BEGIN PROPS UTBetrayalGRI
+    //## END PROPS UTBetrayalGRI
+
+    virtual UBOOL OnSameTeam(class AActor* A,class AActor* B);
+    class AUTBetrayalPRI* GetBetrayalPRIFor(class AActor* A);
+    DECLARE_FUNCTION(execGetBetrayalPRIFor)
+    {
+        P_GET_OBJECT(AActor,A);
+        P_FINISH;
+        *(class AUTBetrayalPRI**)Result=GetBetrayalPRIFor(A);
+    }
+    DECLARE_CLASS(AUTBetrayalGRI,AUTGameReplicationInfo,0|CLASS_Config,UTGame)
+    NO_DEFAULT_CONSTRUCTOR(AUTBetrayalGRI)
 };
 
 struct FMissionRepData
@@ -3127,7 +3694,9 @@ public:
     BITFIELD bHolding:1;
     BITFIELD bHUDRendered:1;
     BITFIELD bUsingReplacementCharacter:1;
+    BITFIELD bAllPickupsFoundThisMap:1;
     BITFIELD bPrecachedBot:1;
+    BITFIELD bHasBeenHero:1;
     INT spree;
     INT MultiKillLevel;
     FLOAT LastKillTime;
@@ -3146,7 +3715,6 @@ public:
     BYTE CharacterMeshTeamNum;
     BYTE CharacterDataChangeCount;
     BYTE OrdersIndex;
-    BYTE TTSSpeaker;
     class UMaterialInstanceConstant* HUDMaterialInstance;
     INT SinglePlayerCharacterIndex;
     struct FCustomCharData CharacterData;
@@ -3167,10 +3735,15 @@ public:
     TArrayNoInit<struct FIntStat> NodeStats;
     TArrayNoInit<struct FIntStat> VehicleKillStats;
     TArrayNoInit<struct FIntStat> PickupStats;
+    TArrayNoInit<INT> PickupFlags;
     TArrayNoInit<struct FTimeStat> DrivingStats;
     TArrayNoInit<struct FTimeStat> PowerupTimeStats;
     class UClass* CharacterCacheClass;
     FStringNoInit OrdersString[8];
+    FLOAT HeroThreshold;
+    BYTE TTSSpeaker;
+    INT WeaponAwardIndex;
+    INT WeaponAwardKills;
     //## END PROPS UTPlayerReplicationInfo
 
     virtual void SetCharMeshMaterial(INT MatIndex,class UMaterialInstanceConstant* MIC);
@@ -3190,6 +3763,25 @@ public:
     }
     DECLARE_CLASS(AUTPlayerReplicationInfo,APlayerReplicationInfo,0|CLASS_NativeReplication,UTGame)
 	INT* GetOptimizedRepList( BYTE* InDefault, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel );
+};
+
+class AUTBetrayalPRI : public AUTPlayerReplicationInfo
+{
+public:
+    //## BEGIN PROPS UTBetrayalPRI
+    INT RemainingRogueTime;
+    INT RogueTimePenalty;
+    BITFIELD bIsRogue:1;
+    BITFIELD bHasSetTrust:1;
+    class AUTBetrayalTeam* CurrentTeam;
+    class AUTBetrayalPRI* Betrayer;
+    INT BetrayalCount;
+    class AUTBetrayalTeam* BetrayedTeam;
+    FLOAT Trustworthiness;
+    //## END PROPS UTBetrayalPRI
+
+    DECLARE_CLASS(AUTBetrayalPRI,AUTPlayerReplicationInfo,0,UTGame)
+    NO_DEFAULT_CONSTRUCTOR(AUTBetrayalPRI)
 };
 
 class AUTTeamInfo : public ATeamInfo
@@ -3223,9 +3815,29 @@ public:
 	INT* GetOptimizedRepList( BYTE* InDefault, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel );
 };
 
+struct FGameVoteInfo
+{
+    BYTE GameIdx;
+    INT NumVotes;
+};
+
+struct FMutatorVoteInfo
+{
+    BYTE MutIdx;
+    INT ProviderIdx;
+    BYTE NumVotes;
+    BITFIELD bIsActive:1 GCC_BITFIELD_MAGIC;
+};
+
+struct FKickVoteInfo
+{
+    INT PlayerID;
+    BYTE NumVotes;
+};
+
 struct FMapVoteInfo
 {
-    INT MapId;
+    INT MapID;
     FStringNoInit Map;
     BYTE NoVotes;
 
@@ -3237,25 +3849,123 @@ struct FMapVoteInfo
     }
 };
 
+struct FMutatorProfile
+{
+    FStringNoInit mutClass;
+    FStringNoInit mutname;
+
+    /** Constructors */
+    FMutatorProfile() {}
+    FMutatorProfile(EEventParm)
+    {
+        appMemzero(this, sizeof(FMutatorProfile));
+    }
+};
+
 class AUTVoteCollector : public AInfo
 {
 public:
     //## BEGIN PROPS UTVoteCollector
+    BITFIELD bMidGameVoting:1;
+    BITFIELD bAllowGameVoting:1;
+    BITFIELD bAllowMapVoting:1;
+    BITFIELD bAllowMutatorVoting:1;
+    BITFIELD bAllowKickVoting:1;
+    BITFIELD bAnonymousKickVoting:1;
+    BITFIELD bGameVotingActive:1;
+    BITFIELD bMapVotingActive:1;
+    BITFIELD bMutatorVotingActive:1;
+    BITFIELD bKickVotingActive:1;
+    BITFIELD bUpdateActiveMapList:1;
+    BITFIELD bVoteDecided:1;
+    BITFIELD bInMidGameVote:1;
+    BITFIELD bInEndGameVote:1;
+    BITFIELD bVotingAllowed:1;
+    INT MidGameVotePercentage;
+    INT MinMidGameVotes;
+    INT GameVoteDuration;
+    INT MapVoteDuration;
+    TArrayNoInit<struct FMutatorProfile> VotableMutators;
+    INT MutatorVotePercentage;
+    INT MinKickVotes;
+    INT KickVotePercentage;
+    INT InitialVoteDelay;
+    INT InitialVoteTransferTime;
+    INT RushVoteTransferTime;
+    class UClass* VRIClass;
+    TArrayNoInit<struct FGameVoteInfo> GameVotes;
+    TArrayNoInit<struct FMapVoteInfo> MapVotes;
+    TArrayNoInit<struct FMutatorVoteInfo> MutatorVotes;
+    TArrayNoInit<struct FKickVoteInfo> KickVotes;
+    TArrayNoInit<class UUTUIResourceDataProvider*> MutProviders;
+    class UUTMapList* MapVoteMapList;
+    INT ForceEnableMapIdx;
+    FStringNoInit PendingGameClass;
+    INT ForcedGameVoteIdx;
+    INT ForcedMapVoteIdx;
+    TArrayNoInit<INT> ForcedOnMutVotes;
+    TArrayNoInit<INT> ForcedOffMutVotes;
     TArrayNoInit<struct FMapVoteInfo> Votes;
     TArrayNoInit<class AUTVoteReplicationInfo*> VRIList;
-    BITFIELD bVoteDecided:1;
     INT WinningIndex;
+    INT ActiveGameProfileIdx;
+    class AUTGame* GameInfoRef;
+    class AUTMapListManager* MapListManager;
     //## END PROPS UTVoteCollector
 
-    virtual INT GetMapIndex(INT MapId);
+    virtual INT GetMapIndex(INT MapID);
     DECLARE_FUNCTION(execGetMapIndex)
     {
-        P_GET_INT(MapId);
+        P_GET_INT(MapID);
         P_FINISH;
-        *(INT*)Result=GetMapIndex(MapId);
+        *(INT*)Result=GetMapIndex(MapID);
     }
-    DECLARE_CLASS(AUTVoteCollector,AInfo,0,UTGame)
+    DECLARE_CLASS(AUTVoteCollector,AInfo,0|CLASS_Config,UTGame)
+    static const TCHAR* StaticConfigName() {return TEXT("Vote");}
+
     NO_DEFAULT_CONSTRUCTOR(AUTVoteCollector)
+};
+
+struct FLocalGameEntry
+{
+    FStringNoInit GameName;
+    BYTE NumVotes;
+
+    /** Constructors */
+    FLocalGameEntry() {}
+    FLocalGameEntry(EEventParm)
+    {
+        appMemzero(this, sizeof(FLocalGameEntry));
+    }
+};
+
+struct FLocalMapEntry
+{
+    FStringNoInit MapName;
+    BYTE NumVotes;
+    BITFIELD bSelectable:1 GCC_BITFIELD_MAGIC;
+
+    /** Constructors */
+    FLocalMapEntry() {}
+    FLocalMapEntry(EEventParm)
+    {
+        appMemzero(this, sizeof(FLocalMapEntry));
+    }
+};
+
+struct FLocalMutEntry
+{
+    FStringNoInit mutname;
+    FStringNoInit MutDescription;
+    BYTE NumVotes;
+    BITFIELD bIsActive:1 GCC_BITFIELD_MAGIC;
+
+    /** Constructors */
+    FLocalMutEntry() {}
+    FLocalMutEntry(EEventParm)
+    {
+        appMemzero(this, sizeof(FLocalMutEntry));
+    }
 };
 
 struct UTVoteReplicationInfo_eventClientHasOwner_Parms
@@ -3268,7 +3978,46 @@ class AUTVoteReplicationInfo : public AReplicationInfo
 {
 public:
     //## BEGIN PROPS UTVoteReplicationInfo
-    class AUTVoteCollector* Collector;
+    TArrayNoInit<struct FLocalGameEntry> GameVotes;
+    TArrayNoInit<struct FLocalMapEntry> MapVotes;
+    TArrayNoInit<struct FLocalMutEntry> MutatorVotes;
+    TArrayNoInit<struct FKickVoteInfo> KickVotes;
+    BITFIELD bMapVotingReady:1;
+    BITFIELD bGameVotingReady:1;
+    BITFIELD bMutatorVotingReady:1;
+    BITFIELD bVotingAllowed:1;
+    BITFIELD bSupportsNewVoting:1;
+    BITFIELD bMapVotingEnabled:1;
+    BITFIELD bGameVotingEnabled:1;
+    BITFIELD bMutatorVotingEnabled:1;
+    BITFIELD bKickVotingEnabled:1;
+    BITFIELD bMapVotePending:1;
+    BITFIELD bTransferTimerActive:1;
+    BITFIELD bTransfersEnabled:1;
+    BITFIELD bOldClient:1;
+    BITFIELD bVotingOver:1;
+    INT MutatorVotePercentage;
+    BYTE WinningGameIndex;
+    BYTE WinningMapIndex;
+    BYTE ListIndex;
+    BYTE CurGameVoteIndex;
+    BYTE CurMapVoteIndex;
+    BYTE ElementIndex;
+    BYTE PendingBeginVoting;
+    TArrayNoInit<BYTE> PendingResends;
+    TArrayNoInit<BYTE> CurMutVoteIndicies;
+    TArrayNoInit<class UUTUIResourceDataProvider*> MutProviders;
+    TArrayNoInit<class UUTUIDataProvider_MapInfo*> MapProviders;
+    INT TransferFailCount;
+    TArrayNoInit<INT> CurKickVoteIDs;
+    TArrayNoInit<FName> PendingTransferStates;
+    TArrayNoInit<FName> CompletedTransfers;
+    INT TotalTransferCount;
+    FName LastConfirmedState;
+    FLOAT RecordVoteTimestamp;
+    INT RecordVoteCounter;
+    INT KickVoteCounter;
+    TArrayNoInit<INT> KickVoteHistory;
     TArrayNoInit<struct FMapVoteInfo> Maps;
     INT MapCount;
     INT SendIndex;
@@ -3277,14 +4026,16 @@ public:
     INT Dummy;
     INT MyCurrnetVoteID;
     FStringNoInit LeadingMap;
+    TArrayNoInit<FString> LeadingMaps;
+    class AUTVoteCollector* Collector;
     //## END PROPS UTVoteReplicationInfo
 
-    virtual INT GetMapIndex(INT MapId);
+    virtual INT GetMapIndex(INT MapID);
     DECLARE_FUNCTION(execGetMapIndex)
     {
-        P_GET_INT(MapId);
+        P_GET_INT(MapID);
         P_FINISH;
-        *(INT*)Result=GetMapIndex(MapId);
+        *(INT*)Result=GetMapIndex(MapID);
     }
     void eventClientHasOwner()
     {
@@ -3365,6 +4116,26 @@ public:
 	virtual void TickSpecial(FLOAT DeltaTime);
 };
 
+class AUTSlowField : public AUTTimedPowerup
+{
+public:
+    //## BEGIN PROPS UTSlowField
+    class USoundCue* SlowFieldAmbientSound;
+    class USoundCue* WarningSound;
+    FLOAT ProjectileScalingFactor;
+    class UStaticMeshComponent* SlowFieldMesh;
+    class UClass* InsideCameraEffect;
+    BITFIELD bEffectsOn:1;
+    class AUTPawn* PawnOwner;
+    FVector DesiredScale;
+    FLOAT YawRotationRate;
+    TArrayNoInit<class AProjectile*> ProjectilesToUpdate;
+    //## END PROPS UTSlowField
+
+    DECLARE_ABSTRACT_CLASS(AUTSlowField,AUTTimedPowerup,0,UTGame)
+    NO_DEFAULT_CONSTRUCTOR(AUTSlowField)
+};
+
 struct UTWeapon_eventGetPowerPerc_Parms
 {
     FLOAT ReturnValue;
@@ -3411,6 +4182,7 @@ public:
     BITFIELD bWarnIfInLocker:1;
     BITFIELD bWasLocked:1;
     BITFIELD bSmallWeapons:1;
+    BITFIELD bUseCustomCoordinates:1;
     BITFIELD bSuperWeapon:1;
     BITFIELD bNeverForwardPendingFire:1;
     BITFIELD bSuppressSounds:1;
@@ -3430,6 +4202,7 @@ public:
     BITFIELD bDebugWeapon:1;
     BITFIELD bUsingAimingHelp:1;
     BITFIELD bAllowFiringWithoutController:1;
+    BITFIELD bAutoCharge:1;
     BITFIELD bTargetFrictionEnabled:1;
     BITFIELD bTargetAdhesionEnabled:1;
     BITFIELD bForceHidden:1;
@@ -3462,11 +4235,12 @@ public:
     BYTE ZoomedFireModeNum;
     BYTE InventoryGroup;
     BYTE AmmoDisplayType;
+    TArrayNoInit<BYTE> bZoomedFireMode;
     FLOAT LastHitEnemyTime;
     FColor CrosshairColor;
     FLOAT CrosshairScaling;
     FLOAT DroppedPickupOffsetZ;
-    TArrayNoInit<BYTE> bZoomedFireMode;
+    struct FTextureCoordinates CustomCrosshairCoordinates;
     FLOAT ZoomedTargetFOV;
     FLOAT ZoomedRate;
     FLOAT ZoomFadeTime;
@@ -3525,6 +4299,9 @@ public:
     FLOAT aimerror;
     struct FObjectiveAnnouncementInfo NeedToPickUpAnnouncement;
     FLOAT AimingHelpRadius[2];
+    FLOAT AmmoRechargeRate;
+    FLOAT PartialCharge;
+    FLOAT LastWeaponFireTime;
     FLOAT ZoomedTurnSpeedScalePct;
     FLOAT TargetFrictionDistanceMin;
     FLOAT TargetFrictionDistancePeak;
@@ -3976,6 +4753,7 @@ public:
     BITFIELD bPostRenderTraceSucceeded:1;
     BITFIELD bHasLocationSpeech:1;
     BITFIELD bScriptRenderAdditionalMinimap:1;
+    BITFIELD bNoLockerFound:1;
     BYTE DefenderTeamIndex GCC_BITFIELD_MAGIC;
     BYTE StartTeam;
     BYTE DefensePriority;
@@ -4018,6 +4796,7 @@ public:
     TArrayNoInit<class USoundNodeWave*> LocationSpeech;
     class UTexture2D* IconHudTexture;
     FLinearColor AttackLinearColor;
+    class AUTWeaponLocker* BestLocker;
     //## END PROPS UTGameObjective
 
     virtual void SetHUDLocation(FVector NewHUDLocation);
@@ -4124,6 +4903,7 @@ public:
     BITFIELD bDoVisibilityFadeIn:1;
     BITFIELD bIsRespawning:1;
     BITFIELD bHasLocationSpeech:1;
+    BITFIELD bTrackPickup:1;
     FLOAT YawRotationRate;
     class AController* TeamOwner[4];
     class UStaticMeshComponent* BaseMesh;
@@ -4153,6 +4933,7 @@ public:
     TArrayNoInit<class USoundNodeWave*> LocationSpeech;
     FLOAT LastSeekNotificationTime;
     class UForceFeedbackWaveform* PickUpWaveForm;
+    INT PickupIndex;
     //## END PROPS UTPickupFactory
 
     void eventInitPickupMeshEffects()
@@ -4328,8 +5109,11 @@ public:
     //## BEGIN PROPS UTWeaponPickupFactory
     class UClass* WeaponPickupClass;
     BITFIELD bWeaponStay:1;
+    BITFIELD bVerifiedWeaponStay:1;
+    BITFIELD bIsActive:1;
     class UParticleSystemComponent* BaseGlow;
     FLOAT WeaponPickupScaling;
+    TArrayNoInit<struct FPawnToucher> Customers;
     //## END PROPS UTWeaponPickupFactory
 
     DECLARE_CLASS(AUTWeaponPickupFactory,AUTPickupFactory,0,UTGame)
@@ -4341,6 +5125,8 @@ class AUTTeamPlayerStart : public APlayerStart
 {
 public:
     //## BEGIN PROPS UTTeamPlayerStart
+    class AUTWeaponLocker* BestLocker;
+    BITFIELD bNoLockerFound:1;
     BYTE TeamNumber GCC_BITFIELD_MAGIC;
     TArrayNoInit<class UTexture2D*> TeamSprites;
     //## END PROPS UTTeamPlayerStart
@@ -4448,11 +5234,15 @@ public:
     class USceneCapture2DComponent* PortalCaptureComponent;
     class AActor* LastDestination;
     BITFIELD bDrawUseTeleporterMessage:1;
+    BITFIELD bForceStaticCapture:1;
+    BITFIELD bRealtimeCapture:1;
     FLOAT DrawTeleporterTooltipDistSq;
     struct FTextureCoordinates ToolTipIconCoords;
     //## END PROPS UTOnslaughtNodeTeleporter
 
-    DECLARE_ABSTRACT_CLASS(AUTOnslaughtNodeTeleporter,ANavigationPoint,0,UTGame)
+    DECLARE_ABSTRACT_CLASS(AUTOnslaughtNodeTeleporter,ANavigationPoint,0|CLASS_Config,UTGame)
+    static const TCHAR* StaticConfigName() {return TEXT("Game");}
+
 	virtual void TickSpecial(FLOAT DeltaTime);
 };
 
@@ -4503,6 +5293,7 @@ public:
     BITFIELD bShuttingDown:1;
     BITFIELD bWideCheck:1;
     BITFIELD bAttachExplosionToVehicles:1;
+    BITFIELD bAttachExplosionToPawns:1;
     BITFIELD bCheckProjectileLight:1;
     class USoundCue* AmbientSound;
     class USoundCue* ExplosionSound;
@@ -4620,6 +5411,7 @@ public:
     BITFIELD bSuperSeekAirTargets:1;
     FLOAT LastLockWarningTime;
     FLOAT LockWarningInterval;
+    FLOAT BaseTrackingStrength;
     //## END PROPS UTProj_SeekingRocket
 
     DECLARE_CLASS(AUTProj_SeekingRocket,AUTProj_Rocket,0,UTGame)
@@ -4733,6 +5525,30 @@ public:
 	void physWalking(FLOAT deltaTime, INT Iterations);
 };
 
+class AUTProj_TransDisc : public AUTProjectile
+{
+public:
+    //## BEGIN PROPS UTProj_TransDisc
+    FLOAT Integrity;
+    class AController* DisruptedController;
+    class UParticleSystemComponent* DisruptedEffect;
+    class USoundCue* DisruptedSound;
+    class UAudioComponent* DisruptedLoop;
+    class AUTProj_TransDisc* NextBeacon;
+    class AActor* TranslocationTarget;
+    FVector TranslocationTargetLoc;
+    BITFIELD bNoAI:1;
+    class UParticleSystem* BounceTemplate;
+    class USoundCue* BounceSound;
+    class UParticleSystemComponent* LandEffects;
+    class AUTWeap_Translocator* MyTranslocator;
+    BYTE TLState;
+    //## END PROPS UTProj_TransDisc
+
+    DECLARE_ABSTRACT_CLASS(AUTProj_TransDisc,AUTProjectile,0,UTGame)
+    NO_DEFAULT_CONSTRUCTOR(AUTProj_TransDisc)
+};
+
 class AUTAvoidMarker : public AActor
 {
 public:
@@ -4769,6 +5585,7 @@ public:
     BITFIELD bLastSecondSave:1;
     BITFIELD bLeavingDroppedState:1;
     BITFIELD bUseTeamColorForIcon:1;
+    FLOAT TossDistance;
     class AUTPlayerReplicationInfo* HolderPRI;
     class APawn* Holder;
     class AUTGameObjective* HomeBase;
@@ -4849,6 +5666,7 @@ public:
     FVector RunningClothVelClamp;
     FVector HoverboardingClothVelClamp;
     class UParticleSystemComponent* SuccessfulCaptureSystem;
+    FLOAT FlagMinViewDist;
     class UDynamicLightEnvironmentComponent* LightEnvironment;
     FLOAT LastLocationPingTime;
     //## END PROPS UTCTFFlag
@@ -4988,6 +5806,118 @@ public:
     }
     DECLARE_ABSTRACT_CLASS(AUTDeployedActor,AActor,0,UTGame)
 	virtual UBOOL IgnoreBlockingBy( const AActor *Other) const;
+};
+
+struct UTLinkGenerator_eventSetImpactedActor_Parms
+{
+    INT Index;
+    class AActor* HitActor;
+    FVector HitLocation;
+    FVector HitNormal;
+    UTLinkGenerator_eventSetImpactedActor_Parms(EEventParm)
+    {
+    }
+};
+struct UTLinkGenerator_eventUpdateHealing_Parms
+{
+    INT I;
+    UTLinkGenerator_eventUpdateHealing_Parms(EEventParm)
+    {
+    }
+};
+struct UTLinkGenerator_eventUnLink_Parms
+{
+    INT Index;
+    UTLinkGenerator_eventUnLink_Parms(EEventParm)
+    {
+    }
+};
+struct UTLinkGenerator_eventCreateEndpoint_Parms
+{
+    INT Index;
+    FVector EndPoint;
+    UTLinkGenerator_eventCreateEndpoint_Parms(EEventParm)
+    {
+    }
+};
+struct UTLinkGenerator_eventUpdateLink_Parms
+{
+    class AUTVehicle* UTV;
+    INT Index;
+    UTLinkGenerator_eventUpdateLink_Parms(EEventParm)
+    {
+    }
+};
+class AUTLinkGenerator : public AUTDeployedActor
+{
+public:
+    //## BEGIN PROPS UTLinkGenerator
+    INT RemainingCharge;
+    class USkeletalMeshComponent* ShieldBase;
+    class USoundCue* SpawnSound;
+    class USoundCue* DestroySound;
+    FColor LinkBeamColor;
+    class UParticleSystem* LinkBeamSystem;
+    class UParticleSystem* WallHitTemplate;
+    class AUTEmitter* HitWallEffect[5];
+    class UParticleSystem* BeamEndpointTemplate;
+    class AUTEmitter* BeamEndpointEffect[5];
+    class AUTVehicle* LinkedTo[5];
+    class UParticleSystem* BeamTemplate;
+    class UParticleSystemComponent* BeamEmitter[5];
+    class UParticleSystemComponent* DischargeEffect;
+    FName EndPointParamName;
+    FVector LinkLocation[5];
+    FVector LinkDirection[5];
+    FLOAT LinkReset[5];
+    INT BeamPitchAdjust[5];
+    FLOAT MaxRange;
+    FLOAT MaxEffectDistSq;
+    INT AvailableCharge;
+    FLOAT LastHealTime[5];
+    FLOAT LastChargeLostTime;
+    FLOAT HealInterval;
+    FLOAT HealAmountPerInterval;
+    class UClass* MyDamageType;
+    //## END PROPS UTLinkGenerator
+
+    void eventSetImpactedActor(INT Index,class AActor* HitActor,FVector HitLocation,FVector HitNormal)
+    {
+        UTLinkGenerator_eventSetImpactedActor_Parms Parms(EC_EventParm);
+        Parms.Index=Index;
+        Parms.HitActor=HitActor;
+        Parms.HitLocation=HitLocation;
+        Parms.HitNormal=HitNormal;
+        ProcessEvent(FindFunctionChecked(UTGAME_SetImpactedActor),&Parms);
+    }
+    void eventUpdateHealing(INT I)
+    {
+        UTLinkGenerator_eventUpdateHealing_Parms Parms(EC_EventParm);
+        Parms.I=I;
+        ProcessEvent(FindFunctionChecked(UTGAME_UpdateHealing),&Parms);
+    }
+    void eventUnLink(INT Index)
+    {
+        UTLinkGenerator_eventUnLink_Parms Parms(EC_EventParm);
+        Parms.Index=Index;
+        ProcessEvent(FindFunctionChecked(UTGAME_UnLink),&Parms);
+    }
+    void eventCreateEndpoint(INT Index,FVector EndPoint)
+    {
+        UTLinkGenerator_eventCreateEndpoint_Parms Parms(EC_EventParm);
+        Parms.Index=Index;
+        Parms.EndPoint=EndPoint;
+        ProcessEvent(FindFunctionChecked(UTGAME_CreateEndpoint),&Parms);
+    }
+    void eventUpdateLink(class AUTVehicle* UTV,INT Index)
+    {
+        UTLinkGenerator_eventUpdateLink_Parms Parms(EC_EventParm);
+        Parms.UTV=UTV;
+        Parms.Index=Index;
+        ProcessEvent(FindFunctionChecked(UTGAME_UpdateLink),&Parms);
+    }
+    DECLARE_ABSTRACT_CLASS(AUTLinkGenerator,AUTDeployedActor,0,UTGame)
+    NO_DEFAULT_CONSTRUCTOR(AUTLinkGenerator)
 };
 
 class AUTWeaponShield : public AActor
@@ -5233,7 +6163,6 @@ public:
     INT RecommendedPlayersMax;
     class UUTMapMusicInfo* MapMusicInfo;
     BITFIELD bBuildTranslocatorPaths:1;
-    BITFIELD bMapUpToDate:1;
     FLOAT VisibilityModifier;
     class UTexture* MapTexture;
     FLOAT MapTextureYaw;
@@ -5243,6 +6172,7 @@ public:
     FLOAT RotatingMiniMapRange;
     FLOAT DefaultMapSize;
     TArrayNoInit<class AUTGameObjective*> Objectives;
+    BITFIELD bMapUpToDate:1;
     class AActor* CurrentActor;
     class AActor* WatchedActor;
     class UMaterial* HUDIcons;
@@ -5305,6 +6235,77 @@ struct FStatMappingEntry
     INT Id;
 };
 
+#define UCONST_QUERY_BETRAYAL 8
+#define UCONST_QUERY_GREED 7
+#define UCONST_PROPERTY_CUSTOMMUTCLASSES 0x40000005
+#define UCONST_PROPERTY_STEAMVAC 0x10000201
+#define UCONST_PROPERTY_STEAMID 0x10000200
+#define UCONST_PROPERTY_NUMBOTSIA 0x100000FA
+#define UCONST_CONTEXT_MAPNAME_HOSTILE 63
+#define UCONST_CONTEXT_MAPNAME_CONFRONTATION 62
+#define UCONST_CONTEXT_MAPNAME_STRANDED 61
+#define UCONST_CONTEXT_MAPNAME_TURBINE 60
+#define UCONST_CONTEXT_MAPNAME_EDENINC 59
+#define UCONST_CONTEXT_MAPNAME_OCEANRELIC 58
+#define UCONST_CONTEXT_MAPNAME_DARKMATCH 57
+#define UCONST_CONTEXT_MAPNAME_SHAFT 56
+#define UCONST_CONTEXT_MAPNAME_NANOBLACK 55
+#define UCONST_CONTEXT_MAPNAME_MORBID 54
+#define UCONST_CONTEXT_MAPNAME_LOSTCAUSE 53
+#define UCONST_CONTEXT_MAPNAME_DOWNTOWNNECRIS 52
+#define UCONST_CONTEXT_MAPNAME_COLDHARBOR 51
+#define UCONST_CONTEXT_MAPNAME_SUSPENSE_NECRIS 50
+#define UCONST_CONTEXT_MAPNAME_RAILS 49
+#define UCONST_CONTEXT_MAPNAME_SEARCHLIGHT 48
+#define UCONST_CONTEXT_MAPNAME_FACINGWORLDS 47
+#define UCONST_CONTEXT_MAPNAME_MORBIAS 46
+#define UCONST_CONTEXT_MAPNAME_KBARGE 45
+#define UCONST_CONTEXT_MAPNAME_MISSION_SELECTION 44
+#define UCONST_CONTEXT_MAPNAME_TORLANNECRIS 43
+#define UCONST_CONTEXT_MAPNAME_TORLANLEVIATHAN 42
+#define UCONST_CONTEXT_MAPNAME_TORLAN 41
+#define UCONST_CONTEXT_MAPNAME_TANK_CROSSING 40
+#define UCONST_CONTEXT_MAPNAME_SINKHOLE 39
+#define UCONST_CONTEXT_MAPNAME_SERENITYNECRIS 38
+#define UCONST_CONTEXT_MAPNAME_SERENITY 37
+#define UCONST_CONTEXT_MAPNAME_POWER_SURGE 36
+#define UCONST_CONTEXT_MAPNAME_ONYX_COAST 35
+#define UCONST_CONTEXT_MAPNAME_MARKET_DISTRICT 34
+#define UCONST_CONTEXT_MAPNAME_ISLANDERNECRIS 33
+#define UCONST_CONTEXT_MAPNAME_ISLANDER 32
+#define UCONST_CONTEXT_MAPNAME_FLOODGATE 31
+#define UCONST_CONTEXT_MAPNAME_DUSK 30
+#define UCONST_CONTEXT_MAPNAME_DOWNTOWN 29
+#define UCONST_CONTEXT_MAPNAME_AVALANCHE 28
+#define UCONST_CONTEXT_MAPNAME_SUSPENSE 27
+#define UCONST_CONTEXT_MAPNAME_SANDSTORM 26
+#define UCONST_CONTEXT_MAPNAME_NECROPOLIS 25
+#define UCONST_CONTEXT_MAPNAME_KARGO 24
+#define UCONST_CONTEXT_MAPNAME_CORRUPTION 23
+#define UCONST_CONTEXT_MAPNAME_CONTAINMENTSP 22
+#define UCONST_CONTEXT_MAPNAME_CONTAINMENT 21
+#define UCONST_CONTEXT_MAPNAME_SHANGRILA 20
+#define UCONST_CONTEXT_MAPNAME_SENTINEL 19
+#define UCONST_CONTEXT_MAPNAME_SANCTUARY 18
+#define UCONST_CONTEXT_MAPNAME_RISING_SUN 17
+#define UCONST_CONTEXT_MAPNAME_HEAT_RAY 16
+#define UCONST_CONTEXT_MAPNAME_GATEWAY 15
+#define UCONST_CONTEXT_MAPNAME_FEARLESS 14
+#define UCONST_CONTEXT_MAPNAME_DIESEL 13
+#define UCONST_CONTEXT_MAPNAME_DEIMOS 12
+#define UCONST_CONTEXT_MAPNAME_DEFIANCE 11
+#define UCONST_CONTEXT_MAPNAME_DECK 10
+#define UCONST_CONTEXT_MAPNAME_CARBON_FIRE 9
+#define UCONST_CONTEXT_MAPNAME_BIOHAZARD 8
+#define UCONST_CONTEXT_MAPNAME_ARSENAL 7
+#define UCONST_CONTEXT_MAPNAME_VERTEBRAE 6
+#define UCONST_CONTEXT_MAPNAME_STRIDENT 5
+#define UCONST_CONTEXT_MAPNAME_REFLECTION 4
+#define UCONST_CONTEXT_MAPNAME_OMICRON_DAWN 3
+#define UCONST_CONTEXT_MAPNAME_HYDROSIS 2
+#define UCONST_CONTEXT_MAPNAME_CORET 1
+#define UCONST_CONTEXT_GAME_MODE_BETRAYAL 9
+#define UCONST_CONTEXT_GAME_MODE_GREED 8
 #define UCONST_STATS_VIEW_DM_WEAPONS_RANKED_ALLTIME 8
 #define UCONST_STATS_VIEW_DM_VEHICLEWEAPONS_RANKED_ALLTIME 7
 #define UCONST_STATS_VIEW_DM_VEHICLES_RANKED_ALLTIME 6
@@ -5504,6 +6505,77 @@ public:
 	virtual INT CostFor(APawn* P);
 };
 
+#define UCONST_QUERY_BETRAYAL 8
+#define UCONST_QUERY_GREED 7
+#define UCONST_PROPERTY_CUSTOMMUTCLASSES 0x40000005
+#define UCONST_PROPERTY_STEAMVAC 0x10000201
+#define UCONST_PROPERTY_STEAMID 0x10000200
+#define UCONST_PROPERTY_NUMBOTSIA 0x100000FA
+#define UCONST_CONTEXT_MAPNAME_HOSTILE 63
+#define UCONST_CONTEXT_MAPNAME_CONFRONTATION 62
+#define UCONST_CONTEXT_MAPNAME_STRANDED 61
+#define UCONST_CONTEXT_MAPNAME_TURBINE 60
+#define UCONST_CONTEXT_MAPNAME_EDENINC 59
+#define UCONST_CONTEXT_MAPNAME_OCEANRELIC 58
+#define UCONST_CONTEXT_MAPNAME_DARKMATCH 57
+#define UCONST_CONTEXT_MAPNAME_SHAFT 56
+#define UCONST_CONTEXT_MAPNAME_NANOBLACK 55
+#define UCONST_CONTEXT_MAPNAME_MORBID 54
+#define UCONST_CONTEXT_MAPNAME_LOSTCAUSE 53
+#define UCONST_CONTEXT_MAPNAME_DOWNTOWNNECRIS 52
+#define UCONST_CONTEXT_MAPNAME_COLDHARBOR 51
+#define UCONST_CONTEXT_MAPNAME_SUSPENSE_NECRIS 50
+#define UCONST_CONTEXT_MAPNAME_RAILS 49
+#define UCONST_CONTEXT_MAPNAME_SEARCHLIGHT 48
+#define UCONST_CONTEXT_MAPNAME_FACINGWORLDS 47
+#define UCONST_CONTEXT_MAPNAME_MORBIAS 46
+#define UCONST_CONTEXT_MAPNAME_KBARGE 45
+#define UCONST_CONTEXT_MAPNAME_MISSION_SELECTION 44
+#define UCONST_CONTEXT_MAPNAME_TORLANNECRIS 43
+#define UCONST_CONTEXT_MAPNAME_TORLANLEVIATHAN 42
+#define UCONST_CONTEXT_MAPNAME_TORLAN 41
+#define UCONST_CONTEXT_MAPNAME_TANK_CROSSING 40
+#define UCONST_CONTEXT_MAPNAME_SINKHOLE 39
+#define UCONST_CONTEXT_MAPNAME_SERENITYNECRIS 38
+#define UCONST_CONTEXT_MAPNAME_SERENITY 37
+#define UCONST_CONTEXT_MAPNAME_POWER_SURGE 36
+#define UCONST_CONTEXT_MAPNAME_ONYX_COAST 35
+#define UCONST_CONTEXT_MAPNAME_MARKET_DISTRICT 34
+#define UCONST_CONTEXT_MAPNAME_ISLANDERNECRIS 33
+#define UCONST_CONTEXT_MAPNAME_ISLANDER 32
+#define UCONST_CONTEXT_MAPNAME_FLOODGATE 31
+#define UCONST_CONTEXT_MAPNAME_DUSK 30
+#define UCONST_CONTEXT_MAPNAME_DOWNTOWN 29
+#define UCONST_CONTEXT_MAPNAME_AVALANCHE 28
+#define UCONST_CONTEXT_MAPNAME_SUSPENSE 27
+#define UCONST_CONTEXT_MAPNAME_SANDSTORM 26
+#define UCONST_CONTEXT_MAPNAME_NECROPOLIS 25
+#define UCONST_CONTEXT_MAPNAME_KARGO 24
+#define UCONST_CONTEXT_MAPNAME_CORRUPTION 23
+#define UCONST_CONTEXT_MAPNAME_CONTAINMENTSP 22
+#define UCONST_CONTEXT_MAPNAME_CONTAINMENT 21
+#define UCONST_CONTEXT_MAPNAME_SHANGRILA 20
+#define UCONST_CONTEXT_MAPNAME_SENTINEL 19
+#define UCONST_CONTEXT_MAPNAME_SANCTUARY 18
+#define UCONST_CONTEXT_MAPNAME_RISING_SUN 17
+#define UCONST_CONTEXT_MAPNAME_HEAT_RAY 16
+#define UCONST_CONTEXT_MAPNAME_GATEWAY 15
+#define UCONST_CONTEXT_MAPNAME_FEARLESS 14
+#define UCONST_CONTEXT_MAPNAME_DIESEL 13
+#define UCONST_CONTEXT_MAPNAME_DEIMOS 12
+#define UCONST_CONTEXT_MAPNAME_DEFIANCE 11
+#define UCONST_CONTEXT_MAPNAME_DECK 10
+#define UCONST_CONTEXT_MAPNAME_CARBON_FIRE 9
+#define UCONST_CONTEXT_MAPNAME_BIOHAZARD 8
+#define UCONST_CONTEXT_MAPNAME_ARSENAL 7
+#define UCONST_CONTEXT_MAPNAME_VERTEBRAE 6
+#define UCONST_CONTEXT_MAPNAME_STRIDENT 5
+#define UCONST_CONTEXT_MAPNAME_REFLECTION 4
+#define UCONST_CONTEXT_MAPNAME_OMICRON_DAWN 3
+#define UCONST_CONTEXT_MAPNAME_HYDROSIS 2
+#define UCONST_CONTEXT_MAPNAME_CORET 1
+#define UCONST_CONTEXT_GAME_MODE_BETRAYAL 9
+#define UCONST_CONTEXT_GAME_MODE_GREED 8
 #define UCONST_STATS_VIEW_DM_WEAPONS_RANKED_ALLTIME 8
 #define UCONST_STATS_VIEW_DM_VEHICLEWEAPONS_RANKED_ALLTIME 7
 #define UCONST_STATS_VIEW_DM_VEHICLES_RANKED_ALLTIME 6
@@ -5653,6 +6725,7 @@ public:
     FLOAT LastDuckTime;
     BITFIELD bHoldDuck:1;
     BYTE ForcedDoubleClick GCC_BITFIELD_MAGIC;
+    FLOAT SensitivityMultiplier;
     //## END PROPS UTPlayerInput
 
     virtual void ForceFlushOfInput();
@@ -5683,7 +6756,6 @@ class UUTConsolePlayerInput : public UUTPlayerInput
 {
 public:
     //## BEGIN PROPS UTConsolePlayerInput
-    FLOAT SensitivityMultiplier;
     FLOAT TurningAccelerationMultiplier;
     BITFIELD bAutoCenterPitch:1;
     BITFIELD bAutoCenterVehiclePitch:1;
@@ -5749,6 +6821,77 @@ public:
     NO_DEFAULT_CONSTRUCTOR(UUTConsolePlayerInput)
 };
 
+#define UCONST_QUERY_BETRAYAL 8
+#define UCONST_QUERY_GREED 7
+#define UCONST_PROPERTY_CUSTOMMUTCLASSES 0x40000005
+#define UCONST_PROPERTY_STEAMVAC 0x10000201
+#define UCONST_PROPERTY_STEAMID 0x10000200
+#define UCONST_PROPERTY_NUMBOTSIA 0x100000FA
+#define UCONST_CONTEXT_MAPNAME_HOSTILE 63
+#define UCONST_CONTEXT_MAPNAME_CONFRONTATION 62
+#define UCONST_CONTEXT_MAPNAME_STRANDED 61
+#define UCONST_CONTEXT_MAPNAME_TURBINE 60
+#define UCONST_CONTEXT_MAPNAME_EDENINC 59
+#define UCONST_CONTEXT_MAPNAME_OCEANRELIC 58
+#define UCONST_CONTEXT_MAPNAME_DARKMATCH 57
+#define UCONST_CONTEXT_MAPNAME_SHAFT 56
+#define UCONST_CONTEXT_MAPNAME_NANOBLACK 55
+#define UCONST_CONTEXT_MAPNAME_MORBID 54
+#define UCONST_CONTEXT_MAPNAME_LOSTCAUSE 53
+#define UCONST_CONTEXT_MAPNAME_DOWNTOWNNECRIS 52
+#define UCONST_CONTEXT_MAPNAME_COLDHARBOR 51
+#define UCONST_CONTEXT_MAPNAME_SUSPENSE_NECRIS 50
+#define UCONST_CONTEXT_MAPNAME_RAILS 49
+#define UCONST_CONTEXT_MAPNAME_SEARCHLIGHT 48
+#define UCONST_CONTEXT_MAPNAME_FACINGWORLDS 47
+#define UCONST_CONTEXT_MAPNAME_MORBIAS 46
+#define UCONST_CONTEXT_MAPNAME_KBARGE 45
+#define UCONST_CONTEXT_MAPNAME_MISSION_SELECTION 44
+#define UCONST_CONTEXT_MAPNAME_TORLANNECRIS 43
+#define UCONST_CONTEXT_MAPNAME_TORLANLEVIATHAN 42
+#define UCONST_CONTEXT_MAPNAME_TORLAN 41
+#define UCONST_CONTEXT_MAPNAME_TANK_CROSSING 40
+#define UCONST_CONTEXT_MAPNAME_SINKHOLE 39
+#define UCONST_CONTEXT_MAPNAME_SERENITYNECRIS 38
+#define UCONST_CONTEXT_MAPNAME_SERENITY 37
+#define UCONST_CONTEXT_MAPNAME_POWER_SURGE 36
+#define UCONST_CONTEXT_MAPNAME_ONYX_COAST 35
+#define UCONST_CONTEXT_MAPNAME_MARKET_DISTRICT 34
+#define UCONST_CONTEXT_MAPNAME_ISLANDERNECRIS 33
+#define UCONST_CONTEXT_MAPNAME_ISLANDER 32
+#define UCONST_CONTEXT_MAPNAME_FLOODGATE 31
+#define UCONST_CONTEXT_MAPNAME_DUSK 30
+#define UCONST_CONTEXT_MAPNAME_DOWNTOWN 29
+#define UCONST_CONTEXT_MAPNAME_AVALANCHE 28
+#define UCONST_CONTEXT_MAPNAME_SUSPENSE 27
+#define UCONST_CONTEXT_MAPNAME_SANDSTORM 26
+#define UCONST_CONTEXT_MAPNAME_NECROPOLIS 25
+#define UCONST_CONTEXT_MAPNAME_KARGO 24
+#define UCONST_CONTEXT_MAPNAME_CORRUPTION 23
+#define UCONST_CONTEXT_MAPNAME_CONTAINMENTSP 22
+#define UCONST_CONTEXT_MAPNAME_CONTAINMENT 21
+#define UCONST_CONTEXT_MAPNAME_SHANGRILA 20
+#define UCONST_CONTEXT_MAPNAME_SENTINEL 19
+#define UCONST_CONTEXT_MAPNAME_SANCTUARY 18
+#define UCONST_CONTEXT_MAPNAME_RISING_SUN 17
+#define UCONST_CONTEXT_MAPNAME_HEAT_RAY 16
+#define UCONST_CONTEXT_MAPNAME_GATEWAY 15
+#define UCONST_CONTEXT_MAPNAME_FEARLESS 14
+#define UCONST_CONTEXT_MAPNAME_DIESEL 13
+#define UCONST_CONTEXT_MAPNAME_DEIMOS 12
+#define UCONST_CONTEXT_MAPNAME_DEFIANCE 11
+#define UCONST_CONTEXT_MAPNAME_DECK 10
+#define UCONST_CONTEXT_MAPNAME_CARBON_FIRE 9
+#define UCONST_CONTEXT_MAPNAME_BIOHAZARD 8
+#define UCONST_CONTEXT_MAPNAME_ARSENAL 7
+#define UCONST_CONTEXT_MAPNAME_VERTEBRAE 6
+#define UCONST_CONTEXT_MAPNAME_STRIDENT 5
+#define UCONST_CONTEXT_MAPNAME_REFLECTION 4
+#define UCONST_CONTEXT_MAPNAME_OMICRON_DAWN 3
+#define UCONST_CONTEXT_MAPNAME_HYDROSIS 2
+#define UCONST_CONTEXT_MAPNAME_CORET 1
+#define UCONST_CONTEXT_GAME_MODE_BETRAYAL 9
+#define UCONST_CONTEXT_GAME_MODE_GREED 8
 #define UCONST_STATS_VIEW_DM_WEAPONS_RANKED_ALLTIME 8
 #define UCONST_STATS_VIEW_DM_VEHICLEWEAPONS_RANKED_ALLTIME 7
 #define UCONST_STATS_VIEW_DM_VEHICLES_RANKED_ALLTIME 6
@@ -6091,6 +7234,9 @@ public:
 AUTOGENERATE_FUNCTION(UDemoCamMod_ScreenShake,-1,execUpdateScreenShake);
 AUTOGENERATE_FUNCTION(AUTAmmoPickupFactory,-1,execTransformAmmoType);
 AUTOGENERATE_FUNCTION(AUTAvoidMarker,-1,execGetTeamNum);
+AUTOGENERATE_FUNCTION(AUTBetrayalGRI,-1,execGetBetrayalPRIFor);
+AUTOGENERATE_FUNCTION(AUTBetrayalGRI,-1,execOnSameTeam);
+AUTOGENERATE_FUNCTION(AUTBetrayalPawn,-1,execGetTeamNum);
 AUTOGENERATE_FUNCTION(AUTCarriedObject,-1,execGetTeamNum);
 AUTOGENERATE_FUNCTION(AUTCarriedObject,-1,execSetHUDLocation);
 AUTOGENERATE_FUNCTION(UUTCheatManager,-1,execUnlockAllChars);
@@ -6121,7 +7267,9 @@ AUTOGENERATE_FUNCTION(AUTDeployedActor,-1,execGetTeamNum);
 AUTOGENERATE_FUNCTION(AUTEmitCameraEffect,-1,execUpdateLocation);
 AUTOGENERATE_FUNCTION(UUTExplosionLight,-1,execResetLight);
 AUTOGENERATE_FUNCTION(AUTGame,-1,execSortPlayerScores);
+AUTOGENERATE_FUNCTION(AUTGame,-1,execCurrentPlayerCount);
 AUTOGENERATE_FUNCTION(AUTGame,-1,execIsPureGame);
+AUTOGENERATE_FUNCTION(AUTGame,-1,execIsLowGoreVersion);
 AUTOGENERATE_FUNCTION(AUTGameObjective,-1,execGetTeamNum);
 AUTOGENERATE_FUNCTION(AUTGameObjective,-1,execRenderMyLinks);
 AUTOGENERATE_FUNCTION(AUTGameObjective,-1,execDrawIcon);
@@ -6151,10 +7299,13 @@ AUTOGENERATE_FUNCTION(AUTPawn,-1,execNativePostRenderFor);
 AUTOGENERATE_FUNCTION(AUTPawn,-1,execSuggestJumpVelocity);
 AUTOGENERATE_FUNCTION(AUTPawn,-1,execSetHUDLocation);
 AUTOGENERATE_FUNCTION(AUTPawn,-1,execIsInvisible);
+AUTOGENERATE_FUNCTION(AUTPawn,-1,execSetMaxStepHeight);
+AUTOGENERATE_FUNCTION(AUTPawn,-1,execHeroFits);
 AUTOGENERATE_FUNCTION(AUTPawn,-1,execGetTargetLocation);
 AUTOGENERATE_FUNCTION(AUTPawn,-1,execEnsureOverlayComponentLast);
 AUTOGENERATE_FUNCTION(AUTPawn,-1,execRestorePreRagdollCollisionComponent);
 AUTOGENERATE_FUNCTION(AUTPawn,-1,execGetBoundingCylinder);
+AUTOGENERATE_FUNCTION(AUTPlayerController,-1,execServerAdminChangeOption);
 AUTOGENERATE_FUNCTION(AUTPlayerController,-1,execCreateTTSSoundCue);
 AUTOGENERATE_FUNCTION(AUTPlayerController,-1,execCharPolyCount);
 AUTOGENERATE_FUNCTION(AUTPlayerController,-1,execClipChar);
@@ -6171,12 +7322,26 @@ AUTOGENERATE_FUNCTION(UUTPlayerInput,-1,execForceFlushOfInput);
 AUTOGENERATE_FUNCTION(AUTPlayerReplicationInfo,-1,execSetCharMeshMaterial);
 AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execResetKeysToDefault);
 AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execResetToDefault);
+AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execGetProfileSettingValueIdByName);
+AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execGetProfileSettingValueStringByName);
+AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execGetProfileSettingValueFloatByName);
+AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execGetProfileSettingValueIntByName);
+AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execIncrementGetALife);
 AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execUpdateGetItOn);
+AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execCheckSpiceOfLifeBitmask);
+AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execCheckJackOfAllTradesBitmask);
+AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execCheckMixItUp);
 AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execIncrementMixItUp);
+AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execCheckAroundTheWorldMap);
+AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execCheckLikeTheBackOfMyHandMap);
+AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execUpdateLikeTheBackOfMyHand);
 AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execUpdateAroundTheWorld);
+AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execCountBits64InAchivementValue);
+AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execGetAchievementUnlockType);
 AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execGetAchievementUnlockCriteria);
 AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execSetAchievementValue);
 AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execGetAchievementValue);
+AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execUpdateAchievementByteCount);
 AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execUpdateAchievementCount);
 AUTOGENERATE_FUNCTION(UUTProfileSettings,-1,execUpdateAchievementBitMask);
 AUTOGENERATE_FUNCTION(AUTProj_AvrilRocketBase,-1,execNativePostRenderFor);
@@ -6221,6 +7386,9 @@ DECLARE_NATIVE_TYPE(UTGame,AUTAmmoPickupFactory);
 DECLARE_NATIVE_TYPE(UTGame,AUTArmorPickupFactory);
 DECLARE_NATIVE_TYPE(UTGame,AUTArmorPickupLight);
 DECLARE_NATIVE_TYPE(UTGame,AUTAvoidMarker);
+DECLARE_NATIVE_TYPE(UTGame,AUTBetrayalGRI);
+DECLARE_NATIVE_TYPE(UTGame,AUTBetrayalPawn);
+DECLARE_NATIVE_TYPE(UTGame,AUTBetrayalPRI);
 DECLARE_NATIVE_TYPE(UTGame,AUTCarriedObject);
 DECLARE_NATIVE_TYPE(UTGame,UUTCharFamilyAssetStore);
 DECLARE_NATIVE_TYPE(UTGame,UUTCheatManager);
@@ -6257,6 +7425,7 @@ DECLARE_NATIVE_TYPE(UTGame,AUTKActor);
 DECLARE_NATIVE_TYPE(UTGame,UUTLeaderboardSettings);
 DECLARE_NATIVE_TYPE(UTGame,UUTLeaderboardWriteBase);
 DECLARE_NATIVE_TYPE(UTGame,AUTLinkedReplicationInfo);
+DECLARE_NATIVE_TYPE(UTGame,AUTLinkGenerator);
 DECLARE_NATIVE_TYPE(UTGame,UUTMapInfo);
 DECLARE_NATIVE_TYPE(UTGame,UUTMapMusicInfo);
 DECLARE_NATIVE_TYPE(UTGame,AUTMissionGRI);
@@ -6285,6 +7454,7 @@ DECLARE_NATIVE_TYPE(UTGame,AUTProj_ScavengerBoltBase);
 DECLARE_NATIVE_TYPE(UTGame,AUTProj_ScorpionGlob_Base);
 DECLARE_NATIVE_TYPE(UTGame,AUTProj_SeekingRocket);
 DECLARE_NATIVE_TYPE(UTGame,AUTProj_SpiderMineBase);
+DECLARE_NATIVE_TYPE(UTGame,AUTProj_TransDisc);
 DECLARE_NATIVE_TYPE(UTGame,AUTProjectile);
 DECLARE_NATIVE_TYPE(UTGame,AUTRemoteRedeemer);
 DECLARE_NATIVE_TYPE(UTGame,AUTReplicatedEmitter);
@@ -6293,6 +7463,7 @@ DECLARE_NATIVE_TYPE(UTGame,UUTSeqAct_ServerTravel);
 DECLARE_NATIVE_TYPE(UTGame,UUTSeqAct_TimedTutorialMsg);
 DECLARE_NATIVE_TYPE(UTGame,UUTSeqAct_TutorialMsg);
 DECLARE_NATIVE_TYPE(UTGame,UUTSkeletalMeshComponent);
+DECLARE_NATIVE_TYPE(UTGame,AUTSlowField);
 DECLARE_NATIVE_TYPE(UTGame,AUTSlowVolume);
 DECLARE_NATIVE_TYPE(UTGame,AUTTeamAI);
 DECLARE_NATIVE_TYPE(UTGame,AUTTeamInfo);
@@ -6338,6 +7509,11 @@ DECLARE_NATIVE_TYPE(UTGame,AUTWeaponShield);
 	AUTArmorPickupLight::StaticClass(); \
 	AUTAvoidMarker::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindUTGameAUTAvoidMarkerNative; \
+	AUTBetrayalGRI::StaticClass(); \
+	GNativeLookupFuncs[Lookup++] = &FindUTGameAUTBetrayalGRINative; \
+	AUTBetrayalPawn::StaticClass(); \
+	GNativeLookupFuncs[Lookup++] = &FindUTGameAUTBetrayalPawnNative; \
+	AUTBetrayalPRI::StaticClass(); \
 	AUTCarriedObject::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindUTGameAUTCarriedObjectNative; \
 	UUTCharFamilyAssetStore::StaticClass(); \
@@ -6390,6 +7566,7 @@ DECLARE_NATIVE_TYPE(UTGame,AUTWeaponShield);
 	GNativeLookupFuncs[Lookup++] = &FindUTGameUUTLeaderboardWriteBaseNative; \
 	UUTLevelCheckCommandlet::StaticClass(); \
 	AUTLinkedReplicationInfo::StaticClass(); \
+	AUTLinkGenerator::StaticClass(); \
 	UUTMapInfo::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindUTGameUUTMapInfoNative; \
 	UUTMapMusicInfo::StaticClass(); \
@@ -6430,6 +7607,7 @@ DECLARE_NATIVE_TYPE(UTGame,AUTWeaponShield);
 	AUTProj_ScorpionGlob_Base::StaticClass(); \
 	AUTProj_SeekingRocket::StaticClass(); \
 	AUTProj_SpiderMineBase::StaticClass(); \
+	AUTProj_TransDisc::StaticClass(); \
 	AUTProjectile::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindUTGameAUTProjectileNative; \
 	AUTRemoteRedeemer::StaticClass(); \
@@ -6445,6 +7623,7 @@ DECLARE_NATIVE_TYPE(UTGame,AUTWeaponShield);
 	GNativeLookupFuncs[Lookup++] = &FindUTGameUUTSeqAct_TutorialMsgNative; \
 	UUTSkeletalMeshComponent::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindUTGameUUTSkeletalMeshComponentNative; \
+	AUTSlowField::StaticClass(); \
 	AUTSlowVolume::StaticClass(); \
 	AUTTeamAI::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindUTGameAUTTeamAINative; \
@@ -6500,6 +7679,21 @@ NATIVE_INFO(AUTAvoidMarker) GUTGameAUTAvoidMarkerNatives[] =
 	{NULL,NULL}
 };
 IMPLEMENT_NATIVE_HANDLER(UTGame,AUTAvoidMarker);
+
+NATIVE_INFO(AUTBetrayalGRI) GUTGameAUTBetrayalGRINatives[] = 
+{ 
+	MAP_NATIVE(AUTBetrayalGRI,execGetBetrayalPRIFor)
+	MAP_NATIVE(AUTBetrayalGRI,execOnSameTeam)
+	{NULL,NULL}
+};
+IMPLEMENT_NATIVE_HANDLER(UTGame,AUTBetrayalGRI);
+
+NATIVE_INFO(AUTBetrayalPawn) GUTGameAUTBetrayalPawnNatives[] = 
+{ 
+	MAP_NATIVE(AUTBetrayalPawn,execGetTeamNum)
+	{NULL,NULL}
+};
+IMPLEMENT_NATIVE_HANDLER(UTGame,AUTBetrayalPawn);
 
 NATIVE_INFO(AUTCarriedObject) GUTGameAUTCarriedObjectNatives[] = 
 { 
@@ -6581,7 +7775,9 @@ IMPLEMENT_NATIVE_HANDLER(UTGame,UUTExplosionLight);
 NATIVE_INFO(AUTGame) GUTGameAUTGameNatives[] = 
 { 
 	MAP_NATIVE(AUTGame,execSortPlayerScores)
+	MAP_NATIVE(AUTGame,execCurrentPlayerCount)
 	MAP_NATIVE(AUTGame,execIsPureGame)
+	MAP_NATIVE(AUTGame,execIsLowGoreVersion)
 	{NULL,NULL}
 };
 IMPLEMENT_NATIVE_HANDLER(UTGame,AUTGame);
@@ -6683,6 +7879,8 @@ NATIVE_INFO(AUTPawn) GUTGameAUTPawnNatives[] =
 	MAP_NATIVE(AUTPawn,execSuggestJumpVelocity)
 	MAP_NATIVE(AUTPawn,execSetHUDLocation)
 	MAP_NATIVE(AUTPawn,execIsInvisible)
+	MAP_NATIVE(AUTPawn,execSetMaxStepHeight)
+	MAP_NATIVE(AUTPawn,execHeroFits)
 	MAP_NATIVE(AUTPawn,execGetTargetLocation)
 	MAP_NATIVE(AUTPawn,execEnsureOverlayComponentLast)
 	MAP_NATIVE(AUTPawn,execRestorePreRagdollCollisionComponent)
@@ -6693,6 +7891,7 @@ IMPLEMENT_NATIVE_HANDLER(UTGame,AUTPawn);
 
 NATIVE_INFO(AUTPlayerController) GUTGameAUTPlayerControllerNatives[] = 
 { 
+	MAP_NATIVE(AUTPlayerController,execServerAdminChangeOption)
 	MAP_NATIVE(AUTPlayerController,execCreateTTSSoundCue)
 	MAP_NATIVE(AUTPlayerController,execCharPolyCount)
 	MAP_NATIVE(AUTPlayerController,execClipChar)
@@ -6727,12 +7926,26 @@ NATIVE_INFO(UUTProfileSettings) GUTGameUUTProfileSettingsNatives[] =
 { 
 	MAP_NATIVE(UUTProfileSettings,execResetKeysToDefault)
 	MAP_NATIVE(UUTProfileSettings,execResetToDefault)
+	MAP_NATIVE(UUTProfileSettings,execGetProfileSettingValueIdByName)
+	MAP_NATIVE(UUTProfileSettings,execGetProfileSettingValueStringByName)
+	MAP_NATIVE(UUTProfileSettings,execGetProfileSettingValueFloatByName)
+	MAP_NATIVE(UUTProfileSettings,execGetProfileSettingValueIntByName)
+	MAP_NATIVE(UUTProfileSettings,execIncrementGetALife)
 	MAP_NATIVE(UUTProfileSettings,execUpdateGetItOn)
+	MAP_NATIVE(UUTProfileSettings,execCheckSpiceOfLifeBitmask)
+	MAP_NATIVE(UUTProfileSettings,execCheckJackOfAllTradesBitmask)
+	MAP_NATIVE(UUTProfileSettings,execCheckMixItUp)
 	MAP_NATIVE(UUTProfileSettings,execIncrementMixItUp)
+	MAP_NATIVE(UUTProfileSettings,execCheckAroundTheWorldMap)
+	MAP_NATIVE(UUTProfileSettings,execCheckLikeTheBackOfMyHandMap)
+	MAP_NATIVE(UUTProfileSettings,execUpdateLikeTheBackOfMyHand)
 	MAP_NATIVE(UUTProfileSettings,execUpdateAroundTheWorld)
+	MAP_NATIVE(UUTProfileSettings,execCountBits64InAchivementValue)
+	MAP_NATIVE(UUTProfileSettings,execGetAchievementUnlockType)
 	MAP_NATIVE(UUTProfileSettings,execGetAchievementUnlockCriteria)
 	MAP_NATIVE(UUTProfileSettings,execSetAchievementValue)
 	MAP_NATIVE(UUTProfileSettings,execGetAchievementValue)
+	MAP_NATIVE(UUTProfileSettings,execUpdateAchievementByteCount)
 	MAP_NATIVE(UUTProfileSettings,execUpdateAchievementCount)
 	MAP_NATIVE(UUTProfileSettings,execUpdateAchievementBitMask)
 	{NULL,NULL}
@@ -6851,7 +8064,7 @@ VERIFY_CLASS_OFFSET_NODIE(A,FlockTestActor,Spawner)
 VERIFY_CLASS_OFFSET_NODIE(A,FlockTestActor,LightEnvironment)
 VERIFY_CLASS_SIZE_NODIE(AFlockTestActor)
 VERIFY_CLASS_OFFSET_NODIE(A,ForcedDirVolume,TypeToForce)
-VERIFY_CLASS_OFFSET_NODIE(A,ForcedDirVolume,TouchingVehicles)
+VERIFY_CLASS_OFFSET_NODIE(A,ForcedDirVolume,VehiclePushMag)
 VERIFY_CLASS_SIZE_NODIE(AForcedDirVolume)
 VERIFY_CLASS_SIZE_NODIE(ULinkRenderingComponent)
 VERIFY_CLASS_SIZE_NODIE(UUTActorFactoryAI)
@@ -6872,6 +8085,13 @@ VERIFY_CLASS_SIZE_NODIE(AUTArmorPickupLight)
 VERIFY_CLASS_OFFSET_NODIE(A,UTAvoidMarker,TeamNum)
 VERIFY_CLASS_OFFSET_NODIE(A,UTAvoidMarker,CollisionCylinder)
 VERIFY_CLASS_SIZE_NODIE(AUTAvoidMarker)
+VERIFY_CLASS_SIZE_NODIE(AUTBetrayalGRI)
+VERIFY_CLASS_OFFSET_NODIE(A,UTBetrayalPawn,Count)
+VERIFY_CLASS_OFFSET_NODIE(A,UTBetrayalPawn,CurrentAnnouncementComponent)
+VERIFY_CLASS_SIZE_NODIE(AUTBetrayalPawn)
+VERIFY_CLASS_OFFSET_NODIE(A,UTBetrayalPRI,RemainingRogueTime)
+VERIFY_CLASS_OFFSET_NODIE(A,UTBetrayalPRI,Trustworthiness)
+VERIFY_CLASS_SIZE_NODIE(AUTBetrayalPRI)
 VERIFY_CLASS_OFFSET_NODIE(A,UTCarriedObject,LastAnchor)
 VERIFY_CLASS_OFFSET_NODIE(A,UTCarriedObject,PickUpWaveForm)
 VERIFY_CLASS_SIZE_NODIE(AUTCarriedObject)
@@ -6884,7 +8104,7 @@ VERIFY_CLASS_SIZE_NODIE(UUTCheatManager)
 VERIFY_CLASS_OFFSET_NODIE(A,UTConsolePlayerController,ProfileSettingToUE3BindingMapping360)
 VERIFY_CLASS_OFFSET_NODIE(A,UTConsolePlayerController,ProfileSettingToUE3BindingMappingPS3)
 VERIFY_CLASS_SIZE_NODIE(AUTConsolePlayerController)
-VERIFY_CLASS_OFFSET_NODIE(U,UTConsolePlayerInput,SensitivityMultiplier)
+VERIFY_CLASS_OFFSET_NODIE(U,UTConsolePlayerInput,TurningAccelerationMultiplier)
 VERIFY_CLASS_OFFSET_NODIE(U,UTConsolePlayerInput,HoverBoardPitchMultiplier)
 VERIFY_CLASS_SIZE_NODIE(UUTConsolePlayerInput)
 VERIFY_CLASS_OFFSET_NODIE(A,UTCTFFlag,RespawnEffect)
@@ -6924,15 +8144,15 @@ VERIFY_CLASS_OFFSET_NODIE(U,UTExplosionLight,HighDetailFrameTime)
 VERIFY_CLASS_OFFSET_NODIE(U,UTExplosionLight,__OnLightFinished__Delegate)
 VERIFY_CLASS_SIZE_NODIE(UUTExplosionLight)
 VERIFY_CLASS_OFFSET_NODIE(U,UTFamilyInfo,FamilyID)
-VERIFY_CLASS_OFFSET_NODIE(U,UTFamilyInfo,DrivingDrawScale)
+VERIFY_CLASS_OFFSET_NODIE(U,UTFamilyInfo,Trustworthiness)
 VERIFY_CLASS_SIZE_NODIE(UUTFamilyInfo)
 VERIFY_CLASS_OFFSET_NODIE(A,UTGame,Acronym)
-VERIFY_CLASS_OFFSET_NODIE(A,UTGame,NumDivertedOpponents)
+VERIFY_CLASS_OFFSET_NODIE(A,UTGame,DMBeaconMaxDist)
 VERIFY_CLASS_SIZE_NODIE(AUTGame)
 VERIFY_CLASS_OFFSET_NODIE(A,UTGameObjective,DefenderTeamIndex)
-VERIFY_CLASS_OFFSET_NODIE(A,UTGameObjective,AttackLinearColor)
+VERIFY_CLASS_OFFSET_NODIE(A,UTGameObjective,BestLocker)
 VERIFY_CLASS_SIZE_NODIE(AUTGameObjective)
-VERIFY_CLASS_OFFSET_NODIE(A,UTGameReplicationInfo,WeaponBerserk)
+VERIFY_CLASS_OFFSET_NODIE(A,UTGameReplicationInfo,IsPlayersVsBots)
 VERIFY_CLASS_OFFSET_NODIE(A,UTGameReplicationInfo,LastUsedMidgameTab)
 VERIFY_CLASS_SIZE_NODIE(AUTGameReplicationInfo)
 VERIFY_CLASS_OFFSET_NODIE(U,UTGameSettingsCommon,MaxPlayers)
@@ -6967,6 +8187,9 @@ VERIFY_CLASS_OFFSET_NODIE(U,UTLeaderboardWriteBase,StatNameToStatIdMapping)
 VERIFY_CLASS_SIZE_NODIE(UUTLeaderboardWriteBase)
 VERIFY_CLASS_OFFSET_NODIE(A,UTLinkedReplicationInfo,NextReplicationInfo)
 VERIFY_CLASS_SIZE_NODIE(AUTLinkedReplicationInfo)
+VERIFY_CLASS_OFFSET_NODIE(A,UTLinkGenerator,RemainingCharge)
+VERIFY_CLASS_OFFSET_NODIE(A,UTLinkGenerator,MyDamageType)
+VERIFY_CLASS_SIZE_NODIE(AUTLinkGenerator)
 VERIFY_CLASS_OFFSET_NODIE(U,UTMapInfo,RecommendedPlayersMin)
 VERIFY_CLASS_OFFSET_NODIE(U,UTMapInfo,Sensors)
 VERIFY_CLASS_SIZE_NODIE(UUTMapInfo)
@@ -6995,24 +8218,24 @@ VERIFY_CLASS_OFFSET_NODIE(U,UTParticleSystemComponent,FOV)
 VERIFY_CLASS_OFFSET_NODIE(U,UTParticleSystemComponent,SavedScale3D)
 VERIFY_CLASS_SIZE_NODIE(UUTParticleSystemComponent)
 VERIFY_CLASS_OFFSET_NODIE(A,UTPawn,UnfeignFailedCount)
-VERIFY_CLASS_OFFSET_NODIE(A,UTPawn,StartedFallingTime)
+VERIFY_CLASS_OFFSET_NODIE(A,UTPawn,DemoWeapon)
 VERIFY_CLASS_SIZE_NODIE(AUTPawn)
 VERIFY_CLASS_OFFSET_NODIE(U,UTPhysicalMaterialProperty,MaterialType)
 VERIFY_CLASS_SIZE_NODIE(UUTPhysicalMaterialProperty)
 VERIFY_CLASS_OFFSET_NODIE(A,UTPickupFactory,YawRotationRate)
-VERIFY_CLASS_OFFSET_NODIE(A,UTPickupFactory,PickUpWaveForm)
+VERIFY_CLASS_OFFSET_NODIE(A,UTPickupFactory,PickupIndex)
 VERIFY_CLASS_SIZE_NODIE(AUTPickupFactory)
 VERIFY_CLASS_OFFSET_NODIE(A,UTPickupFactory_HealthVial,AdjacentVials)
 VERIFY_CLASS_SIZE_NODIE(AUTPickupFactory_HealthVial)
 VERIFY_CLASS_SIZE_NODIE(AUTPickupLight)
 VERIFY_CLASS_OFFSET_NODIE(A,UTPlayerController,IdentifiedTeam)
-VERIFY_CLASS_OFFSET_NODIE(A,UTPlayerController,NextAdminCmdTime)
+VERIFY_CLASS_OFFSET_NODIE(A,UTPlayerController,SavedServerIP)
 VERIFY_CLASS_SIZE_NODIE(AUTPlayerController)
 VERIFY_CLASS_OFFSET_NODIE(U,UTPlayerInput,LastDuckTime)
-VERIFY_CLASS_OFFSET_NODIE(U,UTPlayerInput,ForcedDoubleClick)
+VERIFY_CLASS_OFFSET_NODIE(U,UTPlayerInput,SensitivityMultiplier)
 VERIFY_CLASS_SIZE_NODIE(UUTPlayerInput)
 VERIFY_CLASS_OFFSET_NODIE(A,UTPlayerReplicationInfo,spree)
-VERIFY_CLASS_OFFSET_NODIE(A,UTPlayerReplicationInfo,OrdersString)
+VERIFY_CLASS_OFFSET_NODIE(A,UTPlayerReplicationInfo,WeaponAwardKills)
 VERIFY_CLASS_SIZE_NODIE(AUTPlayerReplicationInfo)
 VERIFY_CLASS_OFFSET_NODIE(A,UTPowerupPickupFactory,Spinner)
 VERIFY_CLASS_OFFSET_NODIE(A,UTPowerupPickupFactory,ParticleEffects)
@@ -7035,11 +8258,14 @@ VERIFY_CLASS_OFFSET_NODIE(A,UTProj_ScorpionGlob_Base,LastTraceTime)
 VERIFY_CLASS_OFFSET_NODIE(A,UTProj_ScorpionGlob_Base,FearSpot)
 VERIFY_CLASS_SIZE_NODIE(AUTProj_ScorpionGlob_Base)
 VERIFY_CLASS_OFFSET_NODIE(A,UTProj_SeekingRocket,Seeking)
-VERIFY_CLASS_OFFSET_NODIE(A,UTProj_SeekingRocket,LockWarningInterval)
+VERIFY_CLASS_OFFSET_NODIE(A,UTProj_SeekingRocket,BaseTrackingStrength)
 VERIFY_CLASS_SIZE_NODIE(AUTProj_SeekingRocket)
 VERIFY_CLASS_OFFSET_NODIE(A,UTProj_SpiderMineBase,DetectionTimer)
 VERIFY_CLASS_OFFSET_NODIE(A,UTProj_SpiderMineBase,MinSpiderFloorZ)
 VERIFY_CLASS_SIZE_NODIE(AUTProj_SpiderMineBase)
+VERIFY_CLASS_OFFSET_NODIE(A,UTProj_TransDisc,Integrity)
+VERIFY_CLASS_OFFSET_NODIE(A,UTProj_TransDisc,TLState)
+VERIFY_CLASS_SIZE_NODIE(AUTProj_TransDisc)
 VERIFY_CLASS_OFFSET_NODIE(A,UTProjectile,AmbientSound)
 VERIFY_CLASS_OFFSET_NODIE(A,UTProjectile,InstigatorBaseVehicle)
 VERIFY_CLASS_SIZE_NODIE(AUTProjectile)
@@ -7063,6 +8289,9 @@ VERIFY_CLASS_SIZE_NODIE(UUTSeqAct_TutorialMsg)
 VERIFY_CLASS_OFFSET_NODIE(U,UTSkeletalMeshComponent,FOV)
 VERIFY_CLASS_OFFSET_NODIE(U,UTSkeletalMeshComponent,ClearStreamingTime)
 VERIFY_CLASS_SIZE_NODIE(UUTSkeletalMeshComponent)
+VERIFY_CLASS_OFFSET_NODIE(A,UTSlowField,SlowFieldAmbientSound)
+VERIFY_CLASS_OFFSET_NODIE(A,UTSlowField,ProjectilesToUpdate)
+VERIFY_CLASS_SIZE_NODIE(AUTSlowField)
 VERIFY_CLASS_OFFSET_NODIE(A,UTSlowVolume,ScalingFactor)
 VERIFY_CLASS_OFFSET_NODIE(A,UTSlowVolume,__OnDeployableUsedUp__Delegate)
 VERIFY_CLASS_SIZE_NODIE(AUTSlowVolume)
@@ -7072,7 +8301,7 @@ VERIFY_CLASS_SIZE_NODIE(AUTTeamAI)
 VERIFY_CLASS_OFFSET_NODIE(A,UTTeamInfo,DesiredTeamSize)
 VERIFY_CLASS_OFFSET_NODIE(A,UTTeamInfo,TeamColorNames)
 VERIFY_CLASS_SIZE_NODIE(AUTTeamInfo)
-VERIFY_CLASS_OFFSET_NODIE(A,UTTeamPlayerStart,TeamNumber)
+VERIFY_CLASS_OFFSET_NODIE(A,UTTeamPlayerStart,BestLocker)
 VERIFY_CLASS_OFFSET_NODIE(A,UTTeamPlayerStart,TeamSprites)
 VERIFY_CLASS_SIZE_NODIE(AUTTeamPlayerStart)
 VERIFY_CLASS_OFFSET_NODIE(A,UTTeleporterBase,PortalCaptureComponent)
@@ -7093,11 +8322,11 @@ VERIFY_CLASS_SIZE_NODIE(UUTTypes)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataStore_Content,InstalledContentProvider)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataStore_Content,AvailableContentProvider)
 VERIFY_CLASS_SIZE_NODIE(UUTUIDataStore_Content)
-VERIFY_CLASS_OFFSET_NODIE(A,UTVoteCollector,Votes)
-VERIFY_CLASS_OFFSET_NODIE(A,UTVoteCollector,WinningIndex)
+VERIFY_CLASS_OFFSET_NODIE(A,UTVoteCollector,MidGameVotePercentage)
+VERIFY_CLASS_OFFSET_NODIE(A,UTVoteCollector,MapListManager)
 VERIFY_CLASS_SIZE_NODIE(AUTVoteCollector)
+VERIFY_CLASS_OFFSET_NODIE(A,UTVoteReplicationInfo,GameVotes)
 VERIFY_CLASS_OFFSET_NODIE(A,UTVoteReplicationInfo,Collector)
-VERIFY_CLASS_OFFSET_NODIE(A,UTVoteReplicationInfo,LeadingMap)
 VERIFY_CLASS_SIZE_NODIE(AUTVoteReplicationInfo)
 VERIFY_CLASS_OFFSET_NODIE(A,UTWeap_Avril,MyRocket)
 VERIFY_CLASS_OFFSET_NODIE(A,UTWeap_Avril,LastTargetLockCheckTime)
@@ -7119,7 +8348,7 @@ VERIFY_CLASS_OFFSET_NODIE(A,UTWeaponLocker,NextProximityCheckTime)
 VERIFY_CLASS_SIZE_NODIE(AUTWeaponLocker)
 VERIFY_CLASS_SIZE_NODIE(AUTWeaponLockerPickupLight)
 VERIFY_CLASS_OFFSET_NODIE(A,UTWeaponPickupFactory,WeaponPickupClass)
-VERIFY_CLASS_OFFSET_NODIE(A,UTWeaponPickupFactory,WeaponPickupScaling)
+VERIFY_CLASS_OFFSET_NODIE(A,UTWeaponPickupFactory,Customers)
 VERIFY_CLASS_SIZE_NODIE(AUTWeaponPickupFactory)
 VERIFY_CLASS_SIZE_NODIE(AUTWeaponPickupLight)
 VERIFY_CLASS_SIZE_NODIE(AUTWeaponShield)

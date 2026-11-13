@@ -101,13 +101,6 @@ enum EStreamingVolumeUsage
     SVB_LoadingNotVisible   =4,
     SVB_MAX                 =5,
 };
-enum EAmbientOcclusionQuality
-{
-    AO_High                 =0,
-    AO_Medium               =1,
-    AO_Low                  =2,
-    AO_MAX                  =3,
-};
 enum EFocusType
 {
     FOCUS_Distance          =0,
@@ -239,8 +232,8 @@ enum EProgressMessageType
     PMT_Information         =1,
     PMT_AdminMessage        =2,
     PMT_DownloadProgress    =3,
-    PMT_RedrawDownloadProgress=4,
-    PMT_ConnectionFailure   =5,
+    PMT_ConnectionFailure   =4,
+    PMT_RedrawDownloadProgress=5,
     PMT_MAX                 =6,
 };
 enum EInputMatchAction
@@ -359,8 +352,7 @@ enum EPathSearchType
     PST_Default             =0,
     PST_Breadth             =1,
     PST_NewBestPathTo       =2,
-    PST_Constraint          =3,
-    PST_MAX                 =4,
+    PST_MAX                 =3,
 };
 enum ESceneCaptureViewMode
 {
@@ -453,6 +445,13 @@ enum EOnlineGameSearchEntryType
     OGSET_LocalizedSetting  =1,
     OGSET_ObjectProperty    =2,
     OGSET_MAX               =3,
+};
+enum EDedicatedServerType
+{
+    DST_Standard            =0,
+    DST_Premium1            =1,
+    DST_Premium2            =2,
+    DST_MAX                 =3,
 };
 enum EProfileVoiceThruSpeakersOptions
 {
@@ -600,20 +599,6 @@ enum EOnlineProfilePropertyOwner
     OPPO_Game               =2,
     OPPO_MAX                =3,
 };
-enum EMaterialUsage
-{
-    MATUSAGE_SkeletalMesh   =0,
-    MATUSAGE_ParticleSprites=1,
-    MATUSAGE_BeamTrails     =2,
-    MATUSAGE_ParticleSubUV  =3,
-    MATUSAGE_Foliage        =4,
-    MATUSAGE_SpeedTree      =5,
-    MATUSAGE_StaticLighting =6,
-    MATUSAGE_GammaCorrection=7,
-    MATUSAGE_LensFlare      =8,
-    MATUSAGE_InstancedMeshParticles=9,
-    MATUSAGE_MAX            =10,
-};
 enum EMaterialLightingModel
 {
     MLM_Phong               =0,
@@ -646,13 +631,12 @@ enum TextureGroup
     TEXTUREGROUP_Vehicle    =9,
     TEXTUREGROUP_VehicleNormalMap=10,
     TEXTUREGROUP_VehicleSpecular=11,
-    TEXTUREGROUP_Cinematic  =12,
-    TEXTUREGROUP_Effects    =13,
-    TEXTUREGROUP_Skybox     =14,
-    TEXTUREGROUP_UI         =15,
-    TEXTUREGROUP_LightAndShadowMap=16,
-    TEXTUREGROUP_RenderTarget=17,
-    TEXTUREGROUP_MAX        =18,
+    TEXTUREGROUP_Effects    =12,
+    TEXTUREGROUP_Skybox     =13,
+    TEXTUREGROUP_UI         =14,
+    TEXTUREGROUP_LightAndShadowMap=15,
+    TEXTUREGROUP_RenderTarget=16,
+    TEXTUREGROUP_MAX        =17,
 };
 enum TextureAddress
 {
@@ -686,12 +670,11 @@ enum EPixelFormat
     PF_R32F                 =14,
     PF_G16R16               =15,
     PF_G16R16F              =16,
-    PF_G16R16F_FILTER       =17,
-    PF_G32R32F              =18,
-    PF_A2B10G10R10          =19,
-    PF_A16B16G16R16         =20,
-    PF_D24                  =21,
-    PF_MAX                  =22,
+    PF_G32R32F              =17,
+    PF_A2B10G10R10          =18,
+    PF_A16B16G16R16         =19,
+    PF_D24                  =20,
+    PF_MAX                  =21,
 };
 enum TextureCompressionSettings
 {
@@ -768,6 +751,7 @@ AUTOGENERATE_NAME(ClientMessage)
 AUTOGENERATE_NAME(ClientMutePlayer)
 AUTOGENERATE_NAME(ClientPlaySound)
 AUTOGENERATE_NAME(ClientPrepareMapChange)
+AUTOGENERATE_NAME(ClientSeamlessTravel)
 AUTOGENERATE_NAME(ClientSetBlockOnAsyncLoading)
 AUTOGENERATE_NAME(ClientSetViewTarget)
 AUTOGENERATE_NAME(ClientTravel)
@@ -862,6 +846,7 @@ AUTOGENERATE_NAME(NotifyPostLanded)
 AUTOGENERATE_NAME(NotifySkelControlBeyondLimit)
 AUTOGENERATE_NAME(OnAnimEnd)
 AUTOGENERATE_NAME(OnAnimPlay)
+AUTOGENERATE_NAME(OnComparePropertyValue)
 AUTOGENERATE_NAME(OnlineSession_EndMatch)
 AUTOGENERATE_NAME(OnlineSession_EndSession)
 AUTOGENERATE_NAME(OnlineSession_StartMatch)
@@ -895,12 +880,14 @@ AUTOGENERATE_NAME(PreExit)
 AUTOGENERATE_NAME(PreLogin)
 AUTOGENERATE_NAME(PreRender)
 AUTOGENERATE_NAME(ProcessActorSetVolume)
+AUTOGENERATE_NAME(ProcessConvolveResponse)
 AUTOGENERATE_NAME(RanInto)
 AUTOGENERATE_NAME(RatePickup)
 AUTOGENERATE_NAME(ReceivedPlayer)
 AUTOGENERATE_NAME(ReceiveLocalizedMessage)
 AUTOGENERATE_NAME(RemoveDebugText)
 AUTOGENERATE_NAME(RemovePlayer)
+AUTOGENERATE_NAME(Render)
 AUTOGENERATE_NAME(ReplicatedEvent)
 AUTOGENERATE_NAME(Reset)
 AUTOGENERATE_NAME(ResetCameraMode)
@@ -912,6 +899,7 @@ AUTOGENERATE_NAME(ScriptSetToDefaults)
 AUTOGENERATE_NAME(SeeMonster)
 AUTOGENERATE_NAME(SeePlayer)
 AUTOGENERATE_NAME(SendClientAdjustment)
+AUTOGENERATE_NAME(ServerDestroy)
 AUTOGENERATE_NAME(ServerMutePlayer)
 AUTOGENERATE_NAME(ServerNotifyLoadedWorld)
 AUTOGENERATE_NAME(ServerProcessConvolve)
@@ -949,9 +937,10 @@ AUTOGENERATE_NAME(SpawnedByKismet)
 AUTOGENERATE_NAME(SpawnPlayerCamera)
 AUTOGENERATE_NAME(SpecialCost)
 AUTOGENERATE_NAME(SpecialHandling)
-AUTOGENERATE_NAME(StartAutomatedMapTestTimer)
+AUTOGENERATE_NAME(StartClientDemoRec)
 AUTOGENERATE_NAME(StartCrouch)
 AUTOGENERATE_NAME(StartDriving)
+AUTOGENERATE_NAME(StartServerDemoRec)
 AUTOGENERATE_NAME(StopActorFaceFXAnim)
 AUTOGENERATE_NAME(StopDriving)
 AUTOGENERATE_NAME(StopFiring)
@@ -964,6 +953,10 @@ AUTOGENERATE_NAME(Tick)
 AUTOGENERATE_NAME(Timer)
 AUTOGENERATE_NAME(TornOff)
 AUTOGENERATE_NAME(Touch)
+AUTOGENERATE_NAME(TravelFailed)
+AUTOGENERATE_NAME(TrimDataBindingValue)
+AUTOGENERATE_NAME(TrimLocalizedValue)
+AUTOGENERATE_NAME(TrimPropertyValue)
 AUTOGENERATE_NAME(UnClaim)
 AUTOGENERATE_NAME(UnPossess)
 AUTOGENERATE_NAME(UnTouch)
@@ -1621,7 +1614,6 @@ public:
     BYTE Physics;
     BYTE RemoteRole;
     BYTE Role;
-    BYTE CollisionType;
     BYTE TickGroup;
     class AActor* Owner;
     class AActor* Base;
@@ -1630,7 +1622,6 @@ public:
     BITFIELD bHidden:1;
     BITFIELD bNoDelete:1;
     BITFIELD bDeleteMe:1;
-    BITFIELD bTicked:1;
     BITFIELD bOnlyOwnerSee:1;
     BITFIELD bStasis:1;
     BITFIELD bWorldGeometry:1;
@@ -1645,7 +1636,6 @@ public:
     BITFIELD bHasAlternateTargetLocation:1;
     BITFIELD bNetTemporary:1;
     BITFIELD bOnlyRelevantToOwner:1;
-    BITFIELD bNetDirty:1;
     BITFIELD bAlwaysRelevant:1;
     BITFIELD bReplicateInstigator:1;
     BITFIELD bReplicateMovement:1;
@@ -1653,18 +1643,15 @@ public:
     BITFIELD bUpdateSimulatedPosition:1;
     BITFIELD bTearOff:1;
     BITFIELD bOnlyDirtyReplication:1;
-    BITFIELD bDemoRecording:1;
     BITFIELD bDemoOwner:1;
-    BITFIELD bForceDemoRelevant:1;
     BITFIELD bNetInitialRotation:1;
+    BITFIELD bNeverReplicateRotation:1;
     BITFIELD bReplicateRigidBodyLocation:1;
     BITFIELD bKillDuringLevelTransition:1;
     BITFIELD bExchangedRoles:1;
     BITFIELD bConsiderAllStaticMeshComponentsForStreaming:1;
     BITFIELD bDebug:1;
     BITFIELD bPostRenderIfNotVisible:1;
-    BITFIELD bForceNetUpdate:1;
-    BITFIELD bPendingNetUpdate:1;
     BITFIELD bHardAttach:1;
     BITFIELD bIgnoreBaseRotation:1;
     BITFIELD bShadowParented:1;
@@ -1680,7 +1667,6 @@ public:
     BITFIELD bCanTeleport:1;
     BITFIELD bAlwaysTick:1;
     BITFIELD bBlocksNavigation:1;
-    BITFIELD BlockRigidBody:1;
     BITFIELD bCollideWhenPlacing:1;
     BITFIELD bCollideActors:1;
     BITFIELD bCollideWorld:1;
@@ -1699,11 +1685,19 @@ public:
     BITFIELD bHiddenEdGroup:1;
     BITFIELD bHiddenEdCustom:1;
     BITFIELD bEdShouldSnap:1;
-    BITFIELD bTempEditor:1;
     BITFIELD bPathColliding:1;
-    BITFIELD bPathTemp:1;
     BITFIELD bScriptInitialized:1;
     BITFIELD bLockLocation:1;
+    BITFIELD bTicked:1;
+    BITFIELD bNetDirty:1;
+    BITFIELD bDemoRecording:1;
+    BITFIELD bClientDemoRecording:1;
+    BITFIELD bRepClientDemo:1;
+    BITFIELD bForceNetUpdate:1;
+    BITFIELD bPendingNetUpdate:1;
+    BITFIELD BlockRigidBody:1;
+    BITFIELD bTempEditor:1;
+    BITFIELD bPathTemp:1;
     INT NetTag;
     FLOAT NetUpdateTime;
     FLOAT NetUpdateFrequency;
@@ -1726,7 +1720,6 @@ public:
     FRotator Rotation;
     FVector Velocity;
     FVector Acceleration;
-    FVector AngularVelocity;
     class USkeletalMeshComponent* BaseSkelComponent;
     FName BaseBoneName;
     TArrayNoInit<class AActor*> Attached;
@@ -1737,6 +1730,7 @@ public:
     FVector PrePivot;
     class UPrimitiveComponent* CollisionComponent;
     INT OverlapTag;
+    BYTE CollisionType;
     FRotator RotationRate;
     FRotator DesiredRotation;
     class AActor* PendingTouch;
@@ -1752,7 +1746,6 @@ public:
     void Sleep(FLOAT Seconds);
     void FinishAnim(class UAnimNodeSequence* SeqNode);
     void SetCollisionSize(FLOAT NewRadius,FLOAT NewHeight);
-    void SetCollisionType(BYTE NewCollisionType);
     void SetDrawScale(FLOAT NewScale);
     void SetDrawScale3D(FVector NewScale3D);
     UBOOL Move(FVector Delta);
@@ -1799,6 +1792,7 @@ public:
     FString GetURLMap();
     virtual FLOAT GetGravityZ();
     void SetNetUpdateTime(FLOAT NewUpdateTime);
+    class AActor* GetUTFlag(UBOOL bIsRed);
     virtual UBOOL IsPlayerOwned();
     virtual BYTE GetTeamNum();
     virtual FVector GetTargetLocation(class AActor* RequestedBy=NULL,UBOOL bRequestAlternateLoc=FALSE) const;
@@ -1838,12 +1832,6 @@ public:
         P_GET_FLOAT(NewHeight);
         P_FINISH;
         SetCollisionSize(NewRadius,NewHeight);
-    }
-    DECLARE_FUNCTION(execSetCollisionType)
-    {
-        P_GET_BYTE(NewCollisionType);
-        P_FINISH;
-        SetCollisionType(NewCollisionType);
     }
     DECLARE_FUNCTION(execSetDrawScale)
     {
@@ -2195,6 +2183,12 @@ public:
         P_GET_FLOAT(NewUpdateTime);
         P_FINISH;
         SetNetUpdateTime(NewUpdateTime);
+    }
+    DECLARE_FUNCTION(execGetUTFlag)
+    {
+        P_GET_UBOOL(bIsRed);
+        P_FINISH;
+        *(class AActor**)Result=GetUTFlag(bIsRed);
     }
     DECLARE_FUNCTION(execIsPlayerOwned)
     {
@@ -3425,16 +3419,6 @@ public:
 	virtual void PostEditChange(UProperty* PropertyThatChanged);
 };
 
-class APathBlockingVolume : public AVolume
-{
-public:
-    //## BEGIN PROPS PathBlockingVolume
-    //## END PROPS PathBlockingVolume
-
-    DECLARE_CLASS(APathBlockingVolume,AVolume,0,Engine)
-	virtual void SetCollisionForPathBuilding(UBOOL bNowPathBuilding);
-};
-
 struct PhysicsVolume_eventPawnLeavingVolume_Parms
 {
     class APawn* Other;
@@ -3618,7 +3602,6 @@ public:
     BITFIELD bShowInEditor:1;
     BITFIELD bShowInGame:1;
     BITFIELD bUseWorldSettings:1;
-    BITFIELD bAffectsLightingOnly:1;
     FName EffectName;
     INT NodePosY;
     INT NodePosX;
@@ -3646,49 +3629,6 @@ public:
 	 * @return TRUE if the effect should be rendered
 	 */
 	virtual UBOOL IsShown(const FSceneView* View) const;
-};
-
-class UAmbientOcclusionEffect : public UPostProcessEffect
-{
-public:
-    //## BEGIN PROPS AmbientOcclusionEffect
-    FLinearColor OcclusionColor;
-    FLOAT OcclusionPower;
-    FLOAT OcclusionScale;
-    FLOAT OcclusionBias;
-    FLOAT MinOcclusion;
-    FLOAT OcclusionRadius;
-    FLOAT OcclusionAttenuation;
-    FLOAT HaloDistanceThreshold;
-    FLOAT HaloOcclusion;
-    BYTE OcclusionQuality;
-    FLOAT OcclusionFadeoutMinDistance;
-    FLOAT OcclusionFadeoutMaxDistance;
-    FLOAT EdgeDistanceThreshold;
-    FLOAT EdgeDistanceScale;
-    FLOAT FilterDistanceScale;
-    INT FilterSize;
-    FLOAT HistoryDistanceThreshold;
-    FLOAT HistoryConvergenceTime;
-    //## END PROPS AmbientOcclusionEffect
-
-    DECLARE_CLASS(UAmbientOcclusionEffect,UPostProcessEffect,0,Engine)
-    // UPostProcessEffect interface
-
-	/**
-	 * Creates a proxy to represent the render info for a post process effect
-	 * @param WorldSettings - The world's post process settings for the view.
-	 * @return The proxy object.
-	 */
-	virtual class FPostProcessSceneProxy* CreateSceneProxy(const FPostProcessSettings* WorldSettings);
-
-	/**
-	 * @param View - current view
-	 * @return TRUE if the effect should be rendered
-	 */
-	virtual UBOOL IsShown(const FSceneView* View) const;
-
-	virtual void PostEditChange(UProperty* PropertyThatChanged);
 };
 
 class UBloomEffect : public UPostProcessEffect
@@ -4134,7 +4074,7 @@ public:
     //## END PROPS AnimatedCamera
 
     virtual void ApplyCameraModifiersNative(FLOAT DeltaTime,FTPOV& OutPOV);
-    virtual UBOOL PlayCameraAnim(class UCameraAnim* Anim,FLOAT Rate=1.000000,FLOAT Scale=1.000000,FLOAT BlendInTime=0,FLOAT BlendOutTime=0,UBOOL bLoop=FALSE,UBOOL bRandomStartTime=FALSE,FLOAT Duration=0);
+    virtual UBOOL PlayCameraAnim(class UCameraAnim* Anim,FLOAT Rate=1.000000,FLOAT Scale=1.000000,FLOAT BlendInTime=0,FLOAT BlendOutTime=0,UBOOL bLoop=FALSE,UBOOL bRandomStartTime=FALSE);
     virtual void StopCameraAnim(class UCameraAnim* Anim,UBOOL bImmediate=FALSE);
     DECLARE_FUNCTION(execApplyCameraModifiersNative)
     {
@@ -4152,9 +4092,8 @@ public:
         P_GET_FLOAT_OPTX(BlendOutTime,0);
         P_GET_UBOOL_OPTX(bLoop,FALSE);
         P_GET_UBOOL_OPTX(bRandomStartTime,FALSE);
-        P_GET_FLOAT_OPTX(Duration,0);
         P_FINISH;
-        *(UBOOL*)Result=PlayCameraAnim(Anim,Rate,Scale,BlendInTime,BlendOutTime,bLoop,bRandomStartTime,Duration);
+        *(UBOOL*)Result=PlayCameraAnim(Anim,Rate,Scale,BlendInTime,BlendOutTime,bLoop,bRandomStartTime);
     }
     DECLARE_FUNCTION(execStopCameraAnim)
     {
@@ -4486,6 +4425,8 @@ public:
     FLOAT RouteDist;
     FLOAT LastRouteFind;
     class AInterpActor* PendingMover;
+    class AActor* FailedMoveTarget;
+    INT MoveFailureCount;
     FLOAT GroundPitchTime;
     FVector ViewX;
     FVector ViewY;
@@ -4495,6 +4436,7 @@ public:
     FLOAT FailedReachTime;
     FVector FailedReachLocation;
     FLOAT SightCounter;
+    FLOAT SightCounterInterval;
     FLOAT RespawnPredictionTime;
     FLOAT InUseNodeCostMultiplier;
     INT HighJumpNodeCostModifier;
@@ -4508,7 +4450,7 @@ public:
     virtual UBOOL IsLocalPlayerController();
     virtual void RouteCache_Empty();
     virtual void RouteCache_AddItem(class ANavigationPoint* Nav);
-    virtual void RouteCache_InsertItem(class ANavigationPoint* Nav,INT Idx=0);
+    virtual void RouteCache_InsertItem(class ANavigationPoint* Nav,INT idx=0);
     virtual void RouteCache_RemoveItem(class ANavigationPoint* Nav);
     virtual void RouteCache_RemoveIndex(INT InIndex,INT Count=1);
     UBOOL BeyondFogDistance(FVector ViewPoint,FVector OtherPoint);
@@ -4547,9 +4489,9 @@ public:
     DECLARE_FUNCTION(execRouteCache_InsertItem)
     {
         P_GET_OBJECT(ANavigationPoint,Nav);
-        P_GET_INT_OPTX(Idx,0);
+        P_GET_INT_OPTX(idx,0);
         P_FINISH;
-        RouteCache_InsertItem(Nav,Idx);
+        RouteCache_InsertItem(Nav,idx);
     }
     DECLARE_FUNCTION(execRouteCache_RemoveItem)
     {
@@ -5295,6 +5237,7 @@ public:
 
     DECLARE_FUNCTION(execUniqueNetIdToString);
     DECLARE_FUNCTION(execStringToUniqueNetId);
+    DECLARE_FUNCTION(execCanAutoLogin);
     UBOOL eventSetNewsInterface(class UObject* NewInterface)
     {
         OnlineSubsystem_eventSetNewsInterface_Parms Parms(EC_EventParm);
@@ -5506,6 +5449,18 @@ struct FDebugTextInfo
 #define UCONST_MAXNEARZEROVELOCITYSQUARED 9.0
 #define UCONST_MAXPOSITIONERRORSQUARED 3.0
 
+struct PlayerController_eventStartClientDemoRec_Parms
+{
+    PlayerController_eventStartClientDemoRec_Parms(EEventParm)
+    {
+    }
+};
+struct PlayerController_eventStartServerDemoRec_Parms
+{
+    PlayerController_eventStartServerDemoRec_Parms(EEventParm)
+    {
+    }
+};
 struct PlayerController_eventSoakPause_Parms
 {
     class APawn* P;
@@ -5597,6 +5552,12 @@ struct PlayerController_eventClientMutePlayer_Parms
 {
     struct FUniqueNetId PlayerNetId;
     PlayerController_eventClientMutePlayer_Parms(EEventParm)
+    {
+    }
+};
+struct PlayerController_eventServerDestroy_Parms
+{
+    PlayerController_eventServerDestroy_Parms(EEventParm)
     {
     }
 };
@@ -5823,6 +5784,7 @@ struct PlayerController_eventClientHearSound_Parms
     FVector SourceLocation;
     UBOOL bStopWhenOwnerDestroyed;
     UBOOL bIsOccluded;
+    UBOOL bIsUISound;
     PlayerController_eventClientHearSound_Parms(EEventParm)
     {
     }
@@ -5830,6 +5792,7 @@ struct PlayerController_eventClientHearSound_Parms
 struct PlayerController_eventClientPlaySound_Parms
 {
     class USoundCue* ASound;
+    UBOOL bIsUISound;
     PlayerController_eventClientPlaySound_Parms(EEventParm)
     {
     }
@@ -5876,6 +5839,13 @@ struct PlayerController_eventReceivedPlayer_Parms
     {
     }
 };
+struct PlayerController_eventProcessConvolveResponse_Parms
+{
+    FString C;
+    PlayerController_eventProcessConvolveResponse_Parms(EEventParm)
+    {
+    }
+};
 struct PlayerController_eventServerProcessConvolve_Parms
 {
     FString C;
@@ -5892,12 +5862,18 @@ struct PlayerController_eventClientConvolve_Parms
     {
     }
 };
+struct PlayerController_eventClientSeamlessTravel_Parms
+{
+    FString URL;
+    PlayerController_eventClientSeamlessTravel_Parms(EEventParm)
+    {
+    }
+};
 struct PlayerController_eventClientTravel_Parms
 {
     FString URL;
     BYTE TravelType;
     UBOOL bSeamless;
-    FGuid MapPackageGuid;
     PlayerController_eventClientTravel_Parms(EEventParm)
     {
     }
@@ -5931,6 +5907,7 @@ public:
     BITFIELD bCinematicMode:1;
     BITFIELD bCinemaDisableInputMove:1;
     BITFIELD bCinemaDisableInputLook:1;
+    BITFIELD bAdminExecPipeCheck:1;
     BITFIELD bReplicateAllPawns:1;
     BITFIELD bIsUsingStreamingVolumes:1;
     BITFIELD bIsExternalUIOpen:1;
@@ -5939,6 +5916,9 @@ public:
     BITFIELD bLogHearSoundOverflow:1;
     BITFIELD bCheckRelevancyThroughPortals:1;
     BITFIELD bReceivedUniqueId:1;
+    BITFIELD bClientDemo:1;
+    BITFIELD bConfirmSetHUD:1;
+    BITFIELD bPendingNotifyLoadedWorld:1;
     FLOAT MaxResponseTime;
     FLOAT WaitDelay;
     class APawn* AcknowledgedPawn;
@@ -5976,6 +5956,7 @@ public:
     FLOAT OldPing;
     FLOAT LastSpeedHackLog;
     struct FClientAdjustment PendingAdjustment;
+    FLOAT LastGoodMoveAckTime;
     FStringNoInit ProgressMessage[2];
     FLOAT ProgressTimeOut;
     FStringNoInit QuickSaveString;
@@ -6007,12 +5988,17 @@ public:
     class ACoverReplicator* MyCoverReplicator;
     TArrayNoInit<struct FDebugTextInfo> DebugTextList;
     FLOAT SpectatorCameraSpeed;
-    class UNetConnection* PendingSwapConnection;
     FLOAT MinRespawnDelay;
     INT MaxConcurrentHearSounds;
     TArrayNoInit<class UAudioComponent*> HearSoundActiveComponents;
     TArrayNoInit<class UAudioComponent*> HearSoundPoolComponents;
     TArrayNoInit<class AActor*> HiddenActors;
+    FLOAT LastSpectatorStateSynchTime;
+    FStringNoInit HashResponseCache;
+    INT MaxClientNetSpeed;
+    INT HUDResetCount;
+    class UClass* ClientHUDClass;
+    class UClass* ClientScoringClass;
     FScriptDelegate __CanUnpause__Delegate;
     //## END PROPS PlayerController
 
@@ -6020,7 +6006,8 @@ public:
     FString GetPlayerNetworkAddress();
     FString GetServerNetworkAddress();
     virtual FString ConsoleCommand(const FString& Command,UBOOL bWriteToLog=TRUE);
-    virtual void ClientTravel(const FString& URL,BYTE TravelType,UBOOL bSeamless=FALSE,FGuid MapPackageGuid=FGuid(EC_EventParm));
+    virtual void ClientSetTravelGuid(FGuid NextTravelGuid);
+    virtual void ClientTravel(const FString& URL,BYTE TravelType,UBOOL bSeamless=FALSE);
     void UpdateURL(const FString& NewOption,const FString& NewValue,UBOOL bSave1Default);
     FString GetDefaultURL(const FString& Option);
     virtual void CopyToClipboard(const FString& Text);
@@ -6068,14 +6055,19 @@ public:
         P_FINISH;
         *(FString*)Result=GetServerNetworkAddress();
     }
+    DECLARE_FUNCTION(execClientSetTravelGuid)
+    {
+        P_GET_STRUCT(FGuid,NextTravelGuid);
+        P_FINISH;
+        ClientSetTravelGuid(NextTravelGuid);
+    }
     DECLARE_FUNCTION(execClientTravel)
     {
         P_GET_STR(URL);
         P_GET_BYTE(TravelType);
         P_GET_UBOOL_OPTX(bSeamless,FALSE);
-        P_GET_STRUCT_OPTX(FGuid,MapPackageGuid,FGuid(EC_EventParm));
         P_FINISH;
-        ClientTravel(URL,TravelType,bSeamless,MapPackageGuid);
+        ClientTravel(URL,TravelType,bSeamless);
     }
     DECLARE_FUNCTION(execUpdateURL)
     {
@@ -6262,6 +6254,14 @@ public:
         P_FINISH;
         *(UBOOL*)Result=IsShowingSubtitles();
     }
+    void eventStartClientDemoRec()
+    {
+        ProcessEvent(FindFunctionChecked(ENGINE_StartClientDemoRec),NULL);
+    }
+    void eventStartServerDemoRec()
+    {
+        ProcessEvent(FindFunctionChecked(ENGINE_StartServerDemoRec),NULL);
+    }
     void eventSoakPause(class APawn* P)
     {
         PlayerController_eventSoakPause_Parms Parms(EC_EventParm);
@@ -6342,6 +6342,10 @@ public:
         PlayerController_eventClientMutePlayer_Parms Parms(EC_EventParm);
         Parms.PlayerNetId=PlayerNetId;
         ProcessEvent(FindFunctionChecked(ENGINE_ClientMutePlayer),&Parms);
+    }
+    void eventServerDestroy()
+    {
+        ProcessEvent(FindFunctionChecked(ENGINE_ServerDestroy),NULL);
     }
     void eventGetSeamlessTravelActorList(UBOOL bToEntry,TArray<class AActor*>& ActorList)
     {
@@ -6529,7 +6533,7 @@ public:
         Parms.bSuppressSpatialization=bSuppressSpatialization ? FIRST_BITFIELD : FALSE;
         ProcessEvent(FindFunctionChecked(ENGINE_Kismet_ClientPlaySound),&Parms);
     }
-    void eventClientHearSound(class USoundCue* ASound,class AActor* SourceActor,FVector SourceLocation,UBOOL bStopWhenOwnerDestroyed,UBOOL bIsOccluded=FALSE)
+    void eventClientHearSound(class USoundCue* ASound,class AActor* SourceActor,FVector SourceLocation,UBOOL bStopWhenOwnerDestroyed,UBOOL bIsOccluded=FALSE,UBOOL bIsUISound=FALSE)
     {
         PlayerController_eventClientHearSound_Parms Parms(EC_EventParm);
         Parms.ASound=ASound;
@@ -6537,12 +6541,14 @@ public:
         Parms.SourceLocation=SourceLocation;
         Parms.bStopWhenOwnerDestroyed=bStopWhenOwnerDestroyed ? FIRST_BITFIELD : FALSE;
         Parms.bIsOccluded=bIsOccluded ? FIRST_BITFIELD : FALSE;
+        Parms.bIsUISound=bIsUISound ? FIRST_BITFIELD : FALSE;
         ProcessEvent(FindFunctionChecked(ENGINE_ClientHearSound),&Parms);
     }
-    void eventClientPlaySound(class USoundCue* ASound)
+    void eventClientPlaySound(class USoundCue* ASound,UBOOL bIsUISound=FALSE)
     {
         PlayerController_eventClientPlaySound_Parms Parms(EC_EventParm);
         Parms.ASound=ASound;
+        Parms.bIsUISound=bIsUISound ? FIRST_BITFIELD : FALSE;
         ProcessEvent(FindFunctionChecked(ENGINE_ClientPlaySound),&Parms);
     }
     void eventReceiveLocalizedMessage(class UClass* Message,INT Switch=0,class APlayerReplicationInfo* RelatedPRI_1=NULL,class APlayerReplicationInfo* RelatedPRI_2=NULL,class UObject* OptionalObject=NULL)
@@ -6577,6 +6583,12 @@ public:
     {
         ProcessEvent(FindFunctionChecked(ENGINE_ReceivedPlayer),NULL);
     }
+    void eventProcessConvolveResponse(const FString& C)
+    {
+        PlayerController_eventProcessConvolveResponse_Parms Parms(EC_EventParm);
+        Parms.C=C;
+        ProcessEvent(FindFunctionChecked(ENGINE_ProcessConvolveResponse),&Parms);
+    }
     void eventServerProcessConvolve(const FString& C,INT H)
     {
         PlayerController_eventServerProcessConvolve_Parms Parms(EC_EventParm);
@@ -6591,13 +6603,18 @@ public:
         Parms.H=H;
         ProcessEvent(FindFunctionChecked(ENGINE_ClientConvolve),&Parms);
     }
-    void eventClientTravel(const FString& URL,BYTE TravelType,UBOOL bSeamless=FALSE,FGuid MapPackageGuid=FGuid(EC_EventParm))
+    void eventClientSeamlessTravel(const FString& URL)
+    {
+        PlayerController_eventClientSeamlessTravel_Parms Parms(EC_EventParm);
+        Parms.URL=URL;
+        ProcessEvent(FindFunctionChecked(ENGINE_ClientSeamlessTravel),&Parms);
+    }
+    void eventClientTravel(const FString& URL,BYTE TravelType,UBOOL bSeamless=FALSE)
     {
         PlayerController_eventClientTravel_Parms Parms(EC_EventParm);
         Parms.URL=URL;
         Parms.TravelType=TravelType;
         Parms.bSeamless=bSeamless ? FIRST_BITFIELD : FALSE;
-        Parms.MapPackageGuid=MapPackageGuid;
         ProcessEvent(FindFunctionChecked(ENGINE_ClientTravel),&Parms);
     }
     DECLARE_CLASS(APlayerController,AController,0|CLASS_Config|CLASS_NativeReplication,Engine)
@@ -6655,6 +6672,7 @@ public:
     class UClass* InventoryClass;
     class ANavigationPoint* PickupCache;
     BITFIELD bFadeOut:1;
+    BITFIELD bNavigationSet:1;
     //## END PROPS DroppedPickup
 
     void AddToNavigation();
@@ -6718,6 +6736,7 @@ public:
     BITFIELD bDestroyProjectilesOnEncroach:1;
     BITFIELD bContinueOnEncroachPhysicsObject:1;
     BITFIELD bStopOnEncroach:1;
+    BITFIELD bIsLift:1;
     FLOAT MaxZVelocity;
     FLOAT StayOpenTime;
     class USoundCue* OpenSound;
@@ -7165,7 +7184,6 @@ class UCoverSlipReachSpec : public UForcedReachSpec
 {
 public:
     //## BEGIN PROPS CoverSlipReachSpec
-    BYTE SpecDirection;
     //## END PROPS CoverSlipReachSpec
 
     DECLARE_CLASS(UCoverSlipReachSpec,UForcedReachSpec,0,Engine)
@@ -7211,7 +7229,6 @@ class USwatTurnReachSpec : public UForcedReachSpec
 {
 public:
     //## BEGIN PROPS SwatTurnReachSpec
-    BYTE SpecDirection;
     //## END PROPS SwatTurnReachSpec
 
     DECLARE_CLASS(USwatTurnReachSpec,UForcedReachSpec,0,Engine)
@@ -7377,6 +7394,8 @@ public:
     BITFIELD bTransientEndPoint:1;
     BITFIELD bHideEditorPaths:1;
     BITFIELD bCanReach:1;
+    BITFIELD bAlreadyVisited:1;
+    struct FNavigationOctreeObject NavOctreeObject;
     BITFIELD bBlocked:1;
     BITFIELD bOneWayPath:1;
     BITFIELD bNeverUseStrafing:1;
@@ -7394,7 +7413,6 @@ public:
     BITFIELD bBlockable:1;
     BITFIELD bFlyingPreferred:1;
     BITFIELD bMayCausePain:1;
-    BITFIELD bAlreadyVisited:1;
     BITFIELD bVehicleDestination:1;
     BITFIELD bMakeSourceOnly:1;
     BITFIELD bMustTouchToReach:1;
@@ -7403,7 +7421,6 @@ public:
     BITFIELD bBlockedForVehicles:1;
     BITFIELD bPreferredVehiclePath:1;
     BITFIELD bHasCrossLevelPaths:1;
-    struct FNavigationOctreeObject NavOctreeObject;
     TArrayNoInit<class UReachSpec*> PathList;
     TArrayNoInit<struct FNavReference> EditorProscribedPaths;
     TArrayNoInit<struct FNavReference> EditorForcedPaths;
@@ -7418,7 +7435,7 @@ public:
     INT ExtraCost;
     INT TransientCost;
     INT FearCost;
-    TMap< FString,INT > CostArray;
+    INT PathCost;
     class ADroppedPickup* InventoryCache;
     FLOAT InventoryDist;
     FLOAT LastDetourWeight;
@@ -7432,7 +7449,6 @@ public:
     INT NetworkID;
     class APawn* AnchoredPawn;
     FLOAT LastAnchoredPawnTime;
-    FStringNoInit Abbrev;
     //## END PROPS NavigationPoint
 
     virtual void GetBoundingCylinder(FLOAT& CollisionRadius,FLOAT& CollisionHeight) const;
@@ -7619,19 +7635,13 @@ struct FCovPosInfo
     FVector Tangent;
 };
 
-struct FFireLinkItem
-{
-    BYTE SrcType;
-    BYTE SrcAction;
-    BYTE DestType;
-    BYTE DestAction;
-};
-
 struct FFireLink
 {
-    struct FNavReference TargetMarker;
-    TArrayNoInit<struct FFireLinkItem> Items;
-    FVector LastMarkerLocation;
+    TArrayNoInit<BYTE> CoverActions;
+    BYTE CoverType;
+    struct FNavReference TargetLink;
+    INT TargetSlotIdx;
+    FVector LastLinkLocation;
     BITFIELD bFallbackLink:1;
 
     /** Constructors */
@@ -7642,18 +7652,6 @@ struct FFireLink
     }
 };
 
-struct FExposedLink
-{
-    struct FNavReference TargetMarker;
-    FLOAT ExposedScale;
-};
-
-struct FDangerLink
-{
-    struct FNavReference DangerNav;
-    INT DangerCost;
-};
-
 struct FCoverSlot
 {
     class AController* SlotOwner;
@@ -7661,12 +7659,11 @@ struct FCoverSlot
     BYTE CoverType;
     FVector LocationOffset;
     FRotator RotationOffset;
-    TArrayNoInit<BYTE> Actions;
     TArrayNoInit<struct FFireLink> FireLinks;
     TArrayNoInit<struct FFireLink> ForcedFireLinks;
     TArrayNoInit<struct FCoverInfo> RejectedFireLinks;
-    TArrayNoInit<struct FExposedLink> ExposedFireLinks;
-    TArrayNoInit<struct FDangerLink> DangerLinks;
+    TArrayNoInit<struct FCoverReference> ExposedFireLinks;
+    TArrayNoInit<struct FNavReference> DangerLinks;
     struct FCoverReference MantleTarget;
     TArrayNoInit<struct FCoverReference> TurnTarget;
     TArrayNoInit<struct FCoverReference> SlipTarget;
@@ -7675,7 +7672,6 @@ struct FCoverSlot
     BITFIELD bLeanRight:1;
     BITFIELD bCanPopUp:1;
     BITFIELD bCanMantle:1;
-    BITFIELD bCanClimbUp:1;
     BITFIELD bCanCoverSlip_Left:1;
     BITFIELD bCanCoverSlip_Right:1;
     BITFIELD bCanSwatTurn_Left:1;
@@ -7751,21 +7747,19 @@ public:
     BITFIELD bLooped:1;
     BITFIELD bPlayerOnly:1;
     BITFIELD bDynamicCover:1;
-    BITFIELD bDebug_FireLinks:1;
-    BITFIELD bDebug_ExposedLinks:1;
-    BITFIELD bDebug_DangerLinks:1;
     FLOAT MaxFireLinkDist;
     FVector CircularOrigin;
     FLOAT CircularRadius;
     FLOAT AlignDist;
     FLOAT StandHeight;
     FLOAT MidHeight;
+    FLOAT PerchWallHeight;
+    FLOAT PerchWallNudge;
     FVector StandingLeanOffset;
     FVector CrouchLeanOffset;
     FVector PopupOffset;
     FLOAT SlipDist;
     FLOAT TurnDist;
-    FLOAT DangerScale;
     class ACoverLink* NextCoverLink;
     //## END PROPS CoverLink
 
@@ -7773,7 +7767,7 @@ public:
     FRotator GetSlotRotation(INT SlotIdx,UBOOL bForceUseOffset=FALSE);
     FVector GetSlotViewPoint(INT SlotIdx,BYTE Type=0,BYTE Action=0);
     class ACoverSlotMarker* GetSlotMarker(INT SlotIdx);
-    UBOOL IsExposedTo(INT SlotIdx,struct FCoverInfo ChkSlot,FLOAT& out_ExposedScale);
+    UBOOL IsExposedTo(INT SlotIdx,struct FCoverInfo ChkSlot);
     UBOOL IsValidClaim(class AController* ChkClaim,INT SlotIdx,UBOOL bSkipTeamCheck=FALSE,UBOOL bSkipOverlapCheck=FALSE);
     UBOOL FindSlots(FVector CheckLocation,FLOAT MaxDistance,INT& LeftSlotIdx,INT& RightSlotIdx);
     UBOOL IsEdgeSlot(INT SlotIdx,UBOOL bIgnoreLeans=FALSE);
@@ -7815,9 +7809,8 @@ public:
     {
         P_GET_INT(SlotIdx);
         P_GET_STRUCT(struct FCoverInfo,ChkSlot);
-        P_GET_FLOAT_REF(out_ExposedScale);
         P_FINISH;
-        *(UBOOL*)Result=IsExposedTo(SlotIdx,ChkSlot,out_ExposedScale);
+        *(UBOOL*)Result=IsExposedTo(SlotIdx,ChkSlot);
     }
     DECLARE_FUNCTION(execIsValidClaim)
     {
@@ -8002,27 +7995,6 @@ public:
     struct FCoverInfo OwningSlot;
     //## END PROPS CoverSlotMarker
 
-    virtual FVector GetSlotLocation();
-    virtual FRotator GetSlotRotation();
-    UBOOL IsValidClaim(class AController* ChkClaim,UBOOL bSkipTeamCheck=FALSE,UBOOL bSkipOverlapCheck=FALSE);
-    DECLARE_FUNCTION(execGetSlotLocation)
-    {
-        P_FINISH;
-        *(FVector*)Result=GetSlotLocation();
-    }
-    DECLARE_FUNCTION(execGetSlotRotation)
-    {
-        P_FINISH;
-        *(FRotator*)Result=GetSlotRotation();
-    }
-    DECLARE_FUNCTION(execIsValidClaim)
-    {
-        P_GET_OBJECT(AController,ChkClaim);
-        P_GET_UBOOL_OPTX(bSkipTeamCheck,FALSE);
-        P_GET_UBOOL_OPTX(bSkipOverlapCheck,FALSE);
-        P_FINISH;
-        *(UBOOL*)Result=IsValidClaim(ChkClaim,bSkipTeamCheck,bSkipOverlapCheck);
-    }
     DECLARE_CLASS(ACoverSlotMarker,ANavigationPoint,0,Engine)
 	FVector GetMarkerLocation( AScout* Scout );
 	virtual void addReachSpecs(AScout* Scout, UBOOL bOnlyChanged);
@@ -8139,17 +8111,6 @@ public:
 
     DECLARE_CLASS(ALiftExit,ANavigationPoint,0,Engine)
 	virtual void ReviewPath(APawn* Scout);
-};
-
-class AMantleMarker : public ANavigationPoint
-{
-public:
-    //## BEGIN PROPS MantleMarker
-    struct FCoverInfo OwningSlot;
-    //## END PROPS MantleMarker
-
-    DECLARE_CLASS(AMantleMarker,ANavigationPoint,0,Engine)
-	virtual UBOOL	CanConnectTo( ANavigationPoint* Nav, UBOOL bCheckDistance );
 };
 
 class AObjective : public ANavigationPoint
@@ -8343,12 +8304,6 @@ public:
     NO_DEFAULT_CONSTRUCTOR(AFileLog)
 };
 
-struct GameInfo_eventStartAutomatedMapTestTimer_Parms
-{
-    GameInfo_eventStartAutomatedMapTestTimer_Parms(EEventParm)
-    {
-    }
-};
 struct GameInfo_eventMatineeCancelled_Parms
 {
     GameInfo_eventMatineeCancelled_Parms(EEventParm)
@@ -8489,7 +8444,6 @@ struct GameInfo_eventSetGameType_Parms
 {
     FString MapName;
     FString Options;
-    FString Portal;
     class UClass* ReturnValue;
     GameInfo_eventSetGameType_Parms(EEventParm)
     {
@@ -8533,6 +8487,7 @@ public:
     BITFIELD bGameRestarted:1;
     BITFIELD bLevelChange:1;
     BITFIELD bKickLiveIdlers:1;
+    BITFIELD bKickMissingCDHashKeys:1;
     BITFIELD bUsingArbitration:1;
     BITFIELD bHasArbitratedHandshakeBegun:1;
     BITFIELD bNeedsEndGameHandshake:1;
@@ -8541,24 +8496,18 @@ public:
     BITFIELD bFixedPlayerStart:1;
     BITFIELD bAutomatedPerfTesting:1;
     BITFIELD bAutoContinueToNextRound:1;
-    BITFIELD bUsingAutomatedTestingMapList:1;
-    BITFIELD bAutomatedTestingWithOpen:1;
     BITFIELD bDoingAFlyThrough:1;
     BITFIELD bCheckingForFragmentation:1;
     BITFIELD bCheckingForMemLeaks:1;
-    BITFIELD bDoingMemStartupStats:1;
     BITFIELD bDoFearCostFallOff:1;
     BITFIELD bUseSeamlessTravel:1;
+    BITFIELD bForceNoSeamlessTravel:1;
     BITFIELD bHasNetworkError:1;
     BITFIELD bRequiresPushToTalk:1;
+    BITFIELD bDisableGamespyLogs:1;
+    BITFIELD bAllowSplitscreenPlayers:1;
+    FLOAT TimeToWaitForHashKey;
     INT AutomatedPerfRemainingTime;
-    INT AutomatedTestingMapIndex;
-    TArrayNoInit<FString> AutomatedMapTestingList;
-    INT NumAutomatedMapTestingCycles;
-    INT NumberOfMatchesPlayed;
-    INT NumMapListCyclesDone;
-    FStringNoInit AutomatedTestingExecCommandToRunAtStartMatch;
-    FStringNoInit AutomatedMapTestingTransitionMap;
     FStringNoInit BugLocString;
     FStringNoInit BugRotString;
     TArrayNoInit<class APlayerController*> PendingArbitrationPCs;
@@ -8600,6 +8549,7 @@ public:
     class UClass* GameReplicationInfoClass;
     class AGameReplicationInfo* GameReplicationInfo;
     FLOAT MaxIdleTime;
+    FLOAT MaxClientTravelTime;
     FLOAT MaxTimeMargin;
     FLOAT TimeMarginSlack;
     FLOAT MinTimeMargin;
@@ -8612,11 +8562,21 @@ public:
     class ACoverReplicator* CoverReplicatorBase;
     class UClass* OnlineGameSettingsClass;
     FStringNoInit ServerOptions;
+    struct FUniqueNetId CurrentFriendId;
+    INT AdjustedNetSpeed;
+    FLOAT LastNetSpeedUpdateTime;
+    INT TotalNetBandwidth;
+    INT MinDynamicBandwidth;
+    INT MaxDynamicBandwidth;
+    FLOAT LastAutoReconnectMessageTime;
+    INT MaxChildConnections;
     FScriptDelegate __CanUnpause__Delegate;
     //## END PROPS GameInfo
 
     void DoNavFearCostFallOff();
     virtual FString GetNetworkNumber();
+    virtual INT CurrentPlayerCount();
+    INT GetNextPlayerID();
     void SwapPlayerControllers(class APlayerController* OldPC,class APlayerController* NewPC);
     DECLARE_FUNCTION(execDoNavFearCostFallOff)
     {
@@ -8628,16 +8588,22 @@ public:
         P_FINISH;
         *(FString*)Result=GetNetworkNumber();
     }
+    DECLARE_FUNCTION(execCurrentPlayerCount)
+    {
+        P_FINISH;
+        *(INT*)Result=CurrentPlayerCount();
+    }
+    DECLARE_FUNCTION(execGetNextPlayerID)
+    {
+        P_FINISH;
+        *(INT*)Result=GetNextPlayerID();
+    }
     DECLARE_FUNCTION(execSwapPlayerControllers)
     {
         P_GET_OBJECT(APlayerController,OldPC);
         P_GET_OBJECT(APlayerController,NewPC);
         P_FINISH;
         SwapPlayerControllers(OldPC,NewPC);
-    }
-    void eventStartAutomatedMapTestTimer()
-    {
-        ProcessEvent(FindFunctionChecked(ENGINE_StartAutomatedMapTestTimer),NULL);
     }
     void eventMatineeCancelled()
     {
@@ -8760,13 +8726,12 @@ public:
         ProcessEvent(FindFunctionChecked(ENGINE_InitGame),&Parms);
         ErrorMessage=Parms.ErrorMessage;
     }
-    class UClass* eventSetGameType(const FString& MapName,const FString& Options,const FString& Portal)
+    class UClass* eventSetGameType(const FString& MapName,const FString& Options)
     {
         GameInfo_eventSetGameType_Parms Parms(EC_EventParm);
         Parms.ReturnValue=0;
         Parms.MapName=MapName;
         Parms.Options=Options;
-        Parms.Portal=Portal;
         ProcessEvent(FindFunctionChecked(ENGINE_SetGameType),&Parms);
         return Parms.ReturnValue;
     }
@@ -8924,12 +8889,6 @@ public:
 	INT* GetOptimizedRepList( BYTE* InDefault, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel );
 };
 
-struct FAutomatedTestingDatum
-{
-    INT NumberOfMatchesPlayed;
-    INT NumMapListCyclesDone;
-};
-
 struct PlayerReplicationInfo_eventSetPlayerName_Parms
 {
     FString S;
@@ -8949,6 +8908,7 @@ public:
     INT NumLives;
     FStringNoInit PlayerName;
     FStringNoInit PlayerAlias;
+    INT PlayerRanking;
     FStringNoInit OldName;
     INT PlayerID;
     class ATeamInfo* Team;
@@ -8965,6 +8925,7 @@ public:
     BITFIELD bHasBeenWelcomed:1;
     BITFIELD bIsInactive:1;
     BITFIELD bFromPreviousLevel:1;
+    BITFIELD bFromPreviousLevel_Replicated:1;
     BITFIELD bControllerVibrationAllowed:1;
     INT StartTime;
     FStringNoInit StringDead;
@@ -8975,7 +8936,8 @@ public:
     FLOAT ExactPing;
     FStringNoInit SavedNetworkAddress;
     struct FUniqueNetId UniqueId;
-    struct FAutomatedTestingDatum AutomatedTestingData;
+    struct FUniqueNetId FriendFollowedId;
+    INT NumberOfMatchesPlayed;
     //## END PROPS PlayerReplicationInfo
 
     UBOOL AreUniqueNetIdsEqual(class APlayerReplicationInfo* OtherPRI);
@@ -9089,6 +9051,15 @@ struct FPhysXSceneTimings
     struct FPhysXTiming CompartmentTimingSoftBody;
 };
 
+struct WorldInfo_eventTravelFailed_Parms
+{
+    FString TravelURL;
+    FString Error;
+    FString ErrorCode;
+    WorldInfo_eventTravelFailed_Parms(EEventParm)
+    {
+    }
+};
 struct WorldInfo_eventServerTravel_Parms
 {
     FString URL;
@@ -9113,18 +9084,16 @@ public:
     BITFIELD bRequestedBlockOnAsyncLoading:1;
     BITFIELD bBegunPlay:1;
     BITFIELD bPlayersOnly:1;
-    BITFIELD bDropDetail:1;
-    BITFIELD bAggressiveLOD:1;
     BITFIELD bStartup:1;
     BITFIELD bPathsRebuilt:1;
     BITFIELD bHasPathNodes:1;
-    BITFIELD bUseConsoleInput:1;
     BITFIELD bNoDefaultInventoryForPlayer:1;
     BITFIELD bNoPathWarnings:1;
     BITFIELD bHighPriorityLoading:1;
     BITFIELD bHighPriorityLoadingLocal:1;
     BITFIELD bPrimarySceneHW:1;
     BITFIELD bSupportDoubleBufferedPhysics:1;
+    BITFIELD bWithinDemoPlayback:1;
     class UBookMark* BookMarks[10];
     TArrayNoInit<class UClipPadEntry*> ClipPadEntries;
     FLOAT TimeDilation;
@@ -9138,6 +9107,9 @@ public:
     class APlayerReplicationInfo* Pauser;
     FStringNoInit VisibleGroups;
     FStringNoInit SelectedGroups;
+    BITFIELD bDropDetail:1;
+    BITFIELD bAggressiveLOD:1;
+    BITFIELD bUseConsoleInput:1;
     class UTexture2D* DefaultTexture;
     class UTexture2D* WireframeTexture;
     class UTexture2D* WhiteSquareTexture;
@@ -9163,6 +9135,8 @@ public:
     TArrayNoInit<struct FNetViewer> ReplicationViewers;
     FStringNoInit NextURL;
     FLOAT NextSwitchCountdown;
+    FStringNoInit LastTravelErrorURL;
+    FStringNoInit LastTravelErrorCode;
     INT PackedLightAndShadowMapTextureSize;
     FVector DefaultColorScale;
     TArrayNoInit<class UClass*> GameTypesSupportedOnThisMap;
@@ -9191,7 +9165,7 @@ public:
     UBOOL IsDemoBuild() const;
     UBOOL IsConsoleBuild(BYTE ConsoleType=0) const;
     UBOOL IsPlayInEditor() const;
-    void ForceGarbageCollection(UBOOL bFullPurge=FALSE);
+    void ForceGarbageCollection();
     void VerifyNavList();
     virtual FString GetAddressURL() const;
     void NotifyMatchStarted(UBOOL bShouldActivateLevelStartupEvents=TRUE,UBOOL bShouldActivateLevelBeginningEvents=TRUE,UBOOL bShouldActivateLevelLoadedEvents=FALSE);
@@ -9199,16 +9173,15 @@ public:
     UBOOL IsPreparingMapChange();
     UBOOL IsMapChangeReady();
     void CommitMapChange(UBOOL bShouldSkipLevelStartupEvent=FALSE,UBOOL bShouldSkipLevelBeginningEvent=FALSE);
-    void SeamlessTravel(const FString& URL,UBOOL bAbsolute=FALSE,FGuid MapPackageGuid=FGuid(EC_EventParm));
+    void SeamlessTravel(const FString& URL,UBOOL bAbsolute=FALSE);
     UBOOL IsInSeamlessTravel();
     void SetSeamlessTravelMidpointPause(UBOOL bNowPaused);
     class UMapInfo* GetMapInfo();
     void SetMapInfo(class UMapInfo* NewMapInfo);
     FString GetMapName(UBOOL bIncludePrefix=FALSE);
+    UBOOL MapExists(const FString& MapName);
     BYTE GetDetailMode();
     UBOOL IsRecordingDemo();
-    UBOOL IsPlayingDemo();
-    virtual void DoMemoryTracking();
     DECLARE_FUNCTION(execGetGameSequence)
     {
         P_FINISH;
@@ -9243,9 +9216,8 @@ public:
     }
     DECLARE_FUNCTION(execForceGarbageCollection)
     {
-        P_GET_UBOOL_OPTX(bFullPurge,FALSE);
         P_FINISH;
-        ForceGarbageCollection(bFullPurge);
+        ForceGarbageCollection();
     }
     DECLARE_FUNCTION(execVerifyNavList)
     {
@@ -9297,9 +9269,8 @@ public:
     {
         P_GET_STR(URL);
         P_GET_UBOOL_OPTX(bAbsolute,FALSE);
-        P_GET_STRUCT_OPTX(FGuid,MapPackageGuid,FGuid(EC_EventParm));
         P_FINISH;
-        SeamlessTravel(URL,bAbsolute,MapPackageGuid);
+        SeamlessTravel(URL,bAbsolute);
     }
     DECLARE_FUNCTION(execIsInSeamlessTravel)
     {
@@ -9329,6 +9300,12 @@ public:
         P_FINISH;
         *(FString*)Result=GetMapName(bIncludePrefix);
     }
+    DECLARE_FUNCTION(execMapExists)
+    {
+        P_GET_STR(MapName);
+        P_FINISH;
+        *(UBOOL*)Result=MapExists(MapName);
+    }
     DECLARE_FUNCTION(execGetDetailMode)
     {
         P_FINISH;
@@ -9339,15 +9316,13 @@ public:
         P_FINISH;
         *(UBOOL*)Result=IsRecordingDemo();
     }
-    DECLARE_FUNCTION(execIsPlayingDemo)
+    void eventTravelFailed(const FString& TravelURL,const FString& Error,const FString& ErrorCode=TEXT(""))
     {
-        P_FINISH;
-        *(UBOOL*)Result=IsPlayingDemo();
-    }
-    DECLARE_FUNCTION(execDoMemoryTracking)
-    {
-        P_FINISH;
-        DoMemoryTracking();
+        WorldInfo_eventTravelFailed_Parms Parms(EC_EventParm);
+        Parms.TravelURL=TravelURL;
+        Parms.Error=Error;
+        Parms.ErrorCode=ErrorCode;
+        ProcessEvent(FindFunctionChecked(ENGINE_TravelFailed),&Parms);
     }
     void eventServerTravel(const FString& URL,UBOOL bAbsolute=FALSE)
     {
@@ -9475,8 +9450,9 @@ class AWeapon : public AInventory
 public:
     //## BEGIN PROPS Weapon
     BYTE CurrentFireMode;
-    TArrayNoInit<FName> FiringStatesArray;
+    TArrayNoInit<BYTE> ShouldFireOnRelease;
     TArrayNoInit<BYTE> WeaponFireTypes;
+    TArrayNoInit<FName> FiringStatesArray;
     TArrayNoInit<class UClass*> WeaponProjectiles;
     TArrayNoInit<FLOAT> FireInterval;
     TArrayNoInit<FLOAT> Spread;
@@ -9494,8 +9470,6 @@ public:
     class UMeshComponent* Mesh;
     FLOAT DefaultAnimSpeed;
     FLOAT Priority;
-    class AAIController* AIController;
-    TArrayNoInit<BYTE> ShouldFireOnRelease;
     FLOAT AIRating;
     FLOAT CachedMaxRange;
     //## END PROPS Weapon
@@ -10122,8 +10096,6 @@ public:
     BITFIELD bCanMantle:1;
     BITFIELD bCanClimbCeilings:1;
     BITFIELD bCanSwatTurn:1;
-    BITFIELD bCanLeap:1;
-    BITFIELD bCanCoverSlip:1;
     BITFIELD bDisplayPathErrors:1;
     BITFIELD bIsFemale:1;
     BITFIELD bCanPickupInventory:1;
@@ -10154,8 +10126,6 @@ public:
     BYTE RemoteViewPitch;
     BYTE FlashCount;
     BYTE FiringMode;
-    class UPathConstraint* PathConstraintList;
-    class UPathGoalEvaluator* PathGoalList;
     FLOAT DesiredSpeed;
     FLOAT MaxDesiredSpeed;
     FLOAT HearingThreshold;
@@ -10224,6 +10194,7 @@ public:
     class UClass* HitDamageType;
     FVector TearOffMomentum;
     class USkeletalMeshComponent* Mesh;
+    FVector MeshTranslationOffset;
     class UCylinderComponent* CylinderComponent;
     FLOAT RBPushRadius;
     FLOAT RBPushStrength;
@@ -10243,6 +10214,8 @@ public:
     class UPrimitiveComponent* PreRagdollCollisionComponent;
     FPointer PhysicsPushBody;
     INT FailedLandingCount;
+    INT ReceivedYaw;
+    FLOAT InterpolatedYaw;
     //## END PROPS Pawn
 
     UBOOL ValidAnchor();
@@ -10265,13 +10238,6 @@ public:
     virtual UBOOL IsPlayerPawn() const;
     virtual BYTE GetTeamNum();
     virtual class AVehicle* GetVehicleBase();
-    virtual void ClearConstraints();
-    virtual void AddPathConstraint(class UPathConstraint* Constraint);
-    virtual void AddGoalEvaluator(class UPathGoalEvaluator* Evaluator);
-    virtual void IncrementPathStep(INT Cnt,class UCanvas* C);
-    virtual void IncrementPathChild(INT Cnt,class UCanvas* C);
-    virtual void DrawPathStep(class UCanvas* C);
-    virtual void ClearPathStep();
     DECLARE_FUNCTION(execValidAnchor)
     {
         P_FINISH;
@@ -10378,48 +10344,6 @@ public:
     {
         P_FINISH;
         *(class AVehicle**)Result=GetVehicleBase();
-    }
-    DECLARE_FUNCTION(execClearConstraints)
-    {
-        P_FINISH;
-        ClearConstraints();
-    }
-    DECLARE_FUNCTION(execAddPathConstraint)
-    {
-        P_GET_OBJECT(UPathConstraint,Constraint);
-        P_FINISH;
-        AddPathConstraint(Constraint);
-    }
-    DECLARE_FUNCTION(execAddGoalEvaluator)
-    {
-        P_GET_OBJECT(UPathGoalEvaluator,Evaluator);
-        P_FINISH;
-        AddGoalEvaluator(Evaluator);
-    }
-    DECLARE_FUNCTION(execIncrementPathStep)
-    {
-        P_GET_INT(Cnt);
-        P_GET_OBJECT(UCanvas,C);
-        P_FINISH;
-        IncrementPathStep(Cnt,C);
-    }
-    DECLARE_FUNCTION(execIncrementPathChild)
-    {
-        P_GET_INT(Cnt);
-        P_GET_OBJECT(UCanvas,C);
-        P_FINISH;
-        IncrementPathChild(Cnt,C);
-    }
-    DECLARE_FUNCTION(execDrawPathStep)
-    {
-        P_GET_OBJECT(UCanvas,C);
-        P_FINISH;
-        DrawPathStep(C);
-    }
-    DECLARE_FUNCTION(execClearPathStep)
-    {
-        P_FINISH;
-        ClearPathStep();
     }
     void eventSoakPause()
     {
@@ -10906,6 +10830,7 @@ public:
     BITFIELD bFollowLookDir:1;
     BITFIELD bHasHandbrake:1;
     BITFIELD bScriptedRise:1;
+    BITFIELD bDuckObstacles:1;
     BITFIELD bAvoidReversing:1;
     BITFIELD bRetryPathfindingWithDriver:1;
     BITFIELD bIgnoreStallZ:1;
@@ -10986,6 +10911,7 @@ public:
     BITFIELD bBlockedByInstigator:1;
     BITFIELD bBegunPlay:1;
     BITFIELD bRotationFollowsVelocity:1;
+    BITFIELD bInitRotationFromVelocity:1;
     BITFIELD bNotBlockedByShield:1;
     class AActor* ZeroCollider;
     class UPrimitiveComponent* ZeroColliderComponent;
@@ -11055,6 +10981,8 @@ class ASceneCapture2DActor : public ASceneCaptureActor
 public:
     //## BEGIN PROPS SceneCapture2DActor
     class UDrawFrustumComponent* DrawFrustum;
+    class UStaticMesh* CameraMesh;
+    class UStaticMeshComponent* CameraComp;
     //## END PROPS SceneCapture2DActor
 
     DECLARE_CLASS(ASceneCapture2DActor,ASceneCaptureActor,0,Engine)
@@ -11136,6 +11064,9 @@ class ASceneCapturePortalActor : public ASceneCaptureReflectActor
 {
 public:
     //## BEGIN PROPS SceneCapturePortalActor
+    class UStaticMesh* CameraMesh;
+    class UStaticMeshComponent* CameraComp;
+    class UStaticMesh* TexPropPlaneMesh;
     //## END PROPS SceneCapturePortalActor
 
     DECLARE_CLASS(ASceneCapturePortalActor,ASceneCaptureReflectActor,0,Engine)
@@ -11161,7 +11092,7 @@ public:
     //## END PROPS PortalTeleporter
 
     UBOOL TransformActor(class AActor* A);
-    FVector TransformVectorDir(FVector V);
+    FVector TransformVector(FVector V);
     FVector TransformHitLocation(FVector HitLocation);
     class UTextureRenderTarget2D* CreatePortalTexture();
     DECLARE_FUNCTION(execTransformActor)
@@ -11170,11 +11101,11 @@ public:
         P_FINISH;
         *(UBOOL*)Result=TransformActor(A);
     }
-    DECLARE_FUNCTION(execTransformVectorDir)
+    DECLARE_FUNCTION(execTransformVector)
     {
         P_GET_STRUCT(FVector,V);
         P_FINISH;
-        *(FVector*)Result=TransformVectorDir(V);
+        *(FVector*)Result=TransformVector(V);
     }
     DECLARE_FUNCTION(execTransformHitLocation)
     {
@@ -11453,21 +11384,6 @@ public:
 	virtual FString GetMenuName();
 };
 
-class UActorFactoryFracturedStaticMesh : public UActorFactory
-{
-public:
-    //## BEGIN PROPS ActorFactoryFracturedStaticMesh
-    class UFracturedStaticMesh* FracturedStaticMesh;
-    FVector DrawScale3D;
-    //## END PROPS ActorFactoryFracturedStaticMesh
-
-    DECLARE_CLASS(UActorFactoryFracturedStaticMesh,UActorFactory,0|CLASS_Config,Engine)
-	virtual AActor* CreateActor( const FVector* const Location, const FRotator* const Rotation, const class USeqAct_ActorFactory* const ActorFactoryData );
-	virtual UBOOL CanCreateActor(FString& OutErrorMsg);
-	virtual void AutoFillFields(class USelection* Selection);
-	virtual FString GetMenuName();
-};
-
 class UActorFactoryLensFlare : public UActorFactory
 {
 public:
@@ -11632,12 +11548,11 @@ public:
     FLOAT PlayRate;
     FLOAT PlayScale;
     FLOAT CurrentBlendWeight;
-    FLOAT RemainingTime;
     class UInterpTrackMove* MoveTrack;
     class UInterpTrackInstMove* MoveInst;
     //## END PROPS CameraAnimInst
 
-    void Play(class UCameraAnim* Anim,class AActor* CamActor,FLOAT InRate,FLOAT InScale,FLOAT InBlendInTime,FLOAT InBlendOutTime,UBOOL bInLoop,UBOOL bRandomStartTime,FLOAT Duration=0);
+    void Play(class UCameraAnim* Anim,class AActor* CamActor,FLOAT InRate,FLOAT InScale,FLOAT InBlendInTime,FLOAT InBlendOutTime,UBOOL bInLoop,UBOOL bRandomStartTime);
     virtual void AdvanceAnim(FLOAT DeltaTime,UBOOL bJump);
     void Stop(UBOOL bImmediate=FALSE);
     DECLARE_FUNCTION(execPlay)
@@ -11650,9 +11565,8 @@ public:
         P_GET_FLOAT(InBlendOutTime);
         P_GET_UBOOL(bInLoop);
         P_GET_UBOOL(bRandomStartTime);
-        P_GET_FLOAT_OPTX(Duration,0);
         P_FINISH;
-        Play(Anim,CamActor,InRate,InScale,InBlendInTime,InBlendOutTime,bInLoop,bRandomStartTime,Duration);
+        Play(Anim,CamActor,InRate,InScale,InBlendInTime,InBlendOutTime,bInLoop,bRandomStartTime);
     }
     DECLARE_FUNCTION(execAdvanceAnim)
     {
@@ -12055,20 +11969,6 @@ public:
 	virtual ELightComponentType GetLightType() const;
 };
 
-class USphericalHarmonicLightComponent : public ULightComponent
-{
-public:
-    //## BEGIN PROPS SphericalHarmonicLightComponent
-    FSHVectorRGB WorldSpaceIncidentLighting;
-    //## END PROPS SphericalHarmonicLightComponent
-
-    DECLARE_CLASS(USphericalHarmonicLightComponent,ULightComponent,0,Engine)
-	// ULightComponent interface.
-	virtual FLightSceneInfo* CreateSceneInfo() const;
-	virtual FVector4 GetPosition() const;
-	virtual ELightComponentType GetLightType() const;
-};
-
 class ULightEnvironmentComponent : public UActorComponent
 {
 public:
@@ -12108,14 +12008,9 @@ public:
     FLOAT ShadowDistance;
     BITFIELD bCastShadows:1;
     BITFIELD bDynamic:1;
-    BITFIELD bSynthesizePointLight:1;
-    BITFIELD bSynthesizeSHLight:1;
     FLOAT ModShadowFadeoutTime;
     FLOAT ModShadowFadeoutExponent;
     BYTE ShadowFilterQuality;
-    BYTE LightShadowMode;
-    FLOAT BouncedLightingIntensity;
-    FLOAT BouncedLightingDesaturation;
     //## END PROPS DynamicLightEnvironmentComponent
 
     DECLARE_CLASS(UDynamicLightEnvironmentComponent,ULightEnvironmentComponent,0,Engine)
@@ -12175,7 +12070,6 @@ public:
     BITFIELD bEnablePostProcess:1 GCC_BITFIELD_MAGIC;
     BITFIELD bEnableFog:1;
     BITFIELD bSkipUpdateIfOwnerOccluded:1;
-    BITFIELD bNeedsSceneUpdate:1;
     FColor ClearColor;
     BYTE ViewMode;
     INT SceneLOD;
@@ -12185,6 +12079,7 @@ public:
     FLOAT MaxStreamingUpdateDist;
     FCaptureSceneInfo* CaptureInfo;
     FSceneViewStateInterface* ViewState;
+    BITFIELD bNeedsSceneUpdate:1;
     //## END PROPS SceneCaptureComponent
 
     void SetFrameRate(FLOAT NewFrameRate);
@@ -12856,7 +12751,6 @@ public:
     BITFIELD bKUseOwnDeathVel:1;
     BITFIELD bCausedByWorld:1;
     BITFIELD bExtraMomentumZ:1;
-    BITFIELD bCausesFracture:1;
     BITFIELD bIgnoreDriverDamageMult:1;
     BITFIELD bDontHurtInstigator:1;
     BITFIELD bKRadialImpulse:1;
@@ -13361,6 +13255,12 @@ struct FSplitscreenData
     }
 };
 
+struct FDebugDisplayProperty
+{
+    class UObject* obj;
+    FName PropertyName;
+};
+
 struct GameViewportClient_eventPostRender_Parms
 {
     class UCanvas* Canvas;
@@ -13488,14 +13388,15 @@ public:
     FStringNoInit PausedMessage;
     FStringNoInit PrecachingMessage;
     BITFIELD bShowTitleSafeZone:1;
+    struct FTitleSafeZoneArea TitleSafeZone;
     BITFIELD bDisplayingUIMouseCursor:1;
     BITFIELD bUIMouseCaptureOverride:1;
-    BITFIELD bDisableWorldRendering:1;
-    struct FTitleSafeZoneArea TitleSafeZone;
     TArrayNoInit<struct FSplitscreenData> SplitscreenInfo;
     BYTE SplitscreenType;
     BYTE Default2PSplitType;
     BYTE Default3PSplitType;
+    BITFIELD bDisableWorldRendering:1 GCC_BITFIELD_MAGIC;
+    TArrayNoInit<struct FDebugDisplayProperty> DebugProperties;
     FScriptDelegate __HandleInputKey__Delegate;
     FScriptDelegate __HandleInputAxis__Delegate;
     FScriptDelegate __HandleInputChar__Delegate;
@@ -14209,6 +14110,9 @@ public:
     virtual void AppendContextsToURL(FString& URL);
     virtual void BuildURL(FString& URL);
     virtual void UpdateFromURL(const FString& URL,class AGameInfo* Game);
+    void GetDataBindingProperties(TArray<FName>& DataBindingProperties);
+    UBOOL GetDataBindingValue(FName Property,FString& Value,UBOOL bIgnoreDefaults=FALSE);
+    UBOOL SetDataBindingValue(FName Property,const FString& Value);
     DECLARE_FUNCTION(execSetSettingsDataString)
     {
         P_GET_STRUCT_REF(struct FSettingsData,Data);
@@ -14559,6 +14463,27 @@ public:
         P_FINISH;
         UpdateFromURL(URL,Game);
     }
+    DECLARE_FUNCTION(execGetDataBindingProperties)
+    {
+        P_GET_TARRAY_REF(FName,DataBindingProperties);
+        P_FINISH;
+        GetDataBindingProperties(DataBindingProperties);
+    }
+    DECLARE_FUNCTION(execGetDataBindingValue)
+    {
+        P_GET_NAME(Property);
+        P_GET_STR_REF(Value);
+        P_GET_UBOOL_OPTX(bIgnoreDefaults,FALSE);
+        P_FINISH;
+        *(UBOOL*)Result=GetDataBindingValue(Property,Value,bIgnoreDefaults);
+    }
+    DECLARE_FUNCTION(execSetDataBindingValue)
+    {
+        P_GET_NAME(Property);
+        P_GET_STR(Value);
+        P_FINISH;
+        *(UBOOL*)Result=SetDataBindingValue(Property,Value);
+    }
     DECLARE_ABSTRACT_CLASS(USettings,UObject,0,Engine)
 	/**
 	 * Finds the specified property
@@ -14648,6 +14573,7 @@ struct FOnlineGameSearchResult
 {
     class UOnlineGameSettings* GameSettings;
     void* PlatformData;
+    void* ServerSearchData;
 
 		/** Default constructor does nothing and is here for NoInit types */
 		FOnlineGameSearchResult()
@@ -14717,6 +14643,79 @@ struct FOnlineGameSearchQuery
     }
 };
 
+struct FRawOnlineGameSearchParameterTemplate
+{
+    INT EntryId;
+    FName ObjectPropertyName;
+    BYTE EntryType;
+    FStringNoInit EntryValue;
+    FStringNoInit ComparedValue;
+
+    /** Constructors */
+    FRawOnlineGameSearchParameterTemplate() {}
+    FRawOnlineGameSearchParameterTemplate(EEventParm)
+    {
+        appMemzero(this, sizeof(FRawOnlineGameSearchParameterTemplate));
+    }
+};
+
+struct FRawOnlineGameSearchParameter : public FRawOnlineGameSearchParameterTemplate
+{
+    FStringNoInit ComparisonOperator;
+
+    /** Constructors */
+    FRawOnlineGameSearchParameter() {}
+    FRawOnlineGameSearchParameter(EEventParm)
+    {
+        appMemzero(this, sizeof(FRawOnlineGameSearchParameter));
+    }
+};
+
+struct FRawOnlineGameSearchOrClause
+{
+    TArrayNoInit<struct FRawOnlineGameSearchParameter> OrParams;
+
+    /** Constructors */
+    FRawOnlineGameSearchOrClause() {}
+    FRawOnlineGameSearchOrClause(EEventParm)
+    {
+        appMemzero(this, sizeof(FRawOnlineGameSearchOrClause));
+    }
+};
+
+struct FClientOnlineGameSearchParameter : public FRawOnlineGameSearchParameterTemplate
+{
+    FScriptDelegate ComparisonDelegate;
+
+    /** Constructors */
+    FClientOnlineGameSearchParameter() {}
+    FClientOnlineGameSearchParameter(EEventParm)
+    {
+        appMemzero(this, sizeof(FClientOnlineGameSearchParameter));
+    }
+};
+
+struct FClientOnlineGameSearchOrClause
+{
+    TArrayNoInit<struct FClientOnlineGameSearchParameter> OrParams;
+
+    /** Constructors */
+    FClientOnlineGameSearchOrClause() {}
+    FClientOnlineGameSearchOrClause(EEventParm)
+    {
+        appMemzero(this, sizeof(FClientOnlineGameSearchOrClause));
+    }
+};
+
+struct OnlineGameSearch_eventOnComparePropertyValue_Parms
+{
+    FString PropertyValue;
+    FString ComparedValue;
+    UBOOL ReturnValue;
+    OnlineGameSearch_eventOnComparePropertyValue_Parms(EEventParm)
+    {
+    }
+};
 class UOnlineGameSearch : public USettings
 {
 public:
@@ -14724,24 +14723,88 @@ public:
     INT MaxSearchResults;
     struct FLocalizedStringSetting Query;
     BITFIELD bIsLanQuery:1;
-    BITFIELD bIsListPlayQuery:1;
     BITFIELD bUsesArbitration:1;
     BITFIELD bIsSearchInProgress:1;
+    BITFIELD bIsFullServerUpdate:1;
+    BITFIELD bIsListenServerSearchInProgress:1;
+    BITFIELD bIsDedicatedServerSearchInProgress:1;
     BITFIELD bIsListPlaySearchInProgress:1;
+    BITFIELD bShouldIncludeDedicatedServers:1;
+    BITFIELD bShouldIncludeListenServers:1;
+    BITFIELD bShouldIncludeListPlayServers:1;
     INT NumListPlayServersAvailable;
-    INT NumGoldOnlyListPlayServersAvailable;
-    INT NumJoinableListPlayServersAvailable;
     class UClass* GameSettingsClass;
+    void* SearchHandle;
     TArrayNoInit<struct FOnlineGameSearchResult> Results;
     TArrayNoInit<struct FNamedObjectProperty> NamedProperties;
-    struct FOnlineGameSearchQuery FilterQuery;
     FStringNoInit AdditionalSearchCriteria;
+    struct FOnlineGameSearchQuery FilterQuery;
+    TArrayNoInit<struct FRawOnlineGameSearchOrClause> RawFilterQueries;
+    TArrayNoInit<struct FRawOnlineGameSearchOrClause> RemainingFilterQueries;
+    TArrayNoInit<struct FClientOnlineGameSearchOrClause> ClientsideFilters;
+    FScriptDelegate __OnComparePropertyValue__Delegate;
     //## END PROPS OnlineGameSearch
 
+    UBOOL delegateOnComparePropertyValue(const FString& PropertyValue,const FString& ComparedValue)
+    {
+        OnlineGameSearch_eventOnComparePropertyValue_Parms Parms(EC_EventParm);
+        Parms.ReturnValue=0;
+        Parms.PropertyValue=PropertyValue;
+        Parms.ComparedValue=ComparedValue;
+        ProcessDelegate(ENGINE_OnComparePropertyValue,&__OnComparePropertyValue__Delegate,&Parms);
+        return Parms.ReturnValue;
+    }
     DECLARE_CLASS(UOnlineGameSearch,USettings,0,Engine)
     NO_DEFAULT_CONSTRUCTOR(UOnlineGameSearch)
 };
 
+struct FPlayerRecord
+{
+    FStringNoInit Name;
+    INT Score;
+    INT Ping;
+    FStringNoInit Team;
+    INT Deaths;
+    INT pid;
+
+    /** Constructors */
+    FPlayerRecord() {}
+    FPlayerRecord(EEventParm)
+    {
+        appMemzero(this, sizeof(FPlayerRecord));
+    }
+};
+
+struct OnlineGameSettings_eventTrimPropertyValue_Parms
+{
+    INT PropertyId;
+    INT MaxLen;
+    FString Value;
+    UBOOL ReturnValue;
+    OnlineGameSettings_eventTrimPropertyValue_Parms(EEventParm)
+    {
+    }
+};
+struct OnlineGameSettings_eventTrimLocalizedValue_Parms
+{
+    INT Id;
+    INT MaxLen;
+    FString Value;
+    UBOOL ReturnValue;
+    OnlineGameSettings_eventTrimLocalizedValue_Parms(EEventParm)
+    {
+    }
+};
+struct OnlineGameSettings_eventTrimDataBindingValue_Parms
+{
+    FName PropertyName;
+    INT MaxLen;
+    FString Value;
+    UBOOL ReturnValue;
+    OnlineGameSettings_eventTrimDataBindingValue_Parms(EEventParm)
+    {
+    }
+};
 class UOnlineGameSettings : public USettings
 {
 public:
@@ -14751,6 +14814,7 @@ public:
     INT NumOpenPublicConnections;
     INT NumOpenPrivateConnections;
     BYTE ServerNonce[8];
+    BYTE DedicatedServerType;
     INT MaxSearchResults;
     BITFIELD bShouldAdvertise:1;
     BITFIELD bIsLanMatch:1;
@@ -14763,13 +14827,53 @@ public:
     BITFIELD bWasFromInvite:1;
     BITFIELD bIsDedicated:1;
     BITFIELD bIsListPlay:1;
-    BITFIELD bIsGoldOnlyListPlay:1;
+    BITFIELD bDebugRemoveOptionalSettings:1;
     FStringNoInit OwningPlayerName;
     struct FUniqueNetId OwningPlayerId;
     INT PingInMs;
     FLOAT AverageSkillRating;
+    INT EngineVersion;
+    INT MinNetVersion;
+    FStringNoInit ServerIP;
+    TArrayNoInit<struct FPlayerRecord> Players;
+    TArrayNoInit<FName> OptionalDataBindingSettings;
+    TArrayNoInit<INT> OptionalLocalizedSettings;
+    TArrayNoInit<INT> OptionalPropertySettings;
     //## END PROPS OnlineGameSettings
 
+    UBOOL eventTrimPropertyValue(INT PropertyId,INT MaxLen,FString& Value)
+    {
+        OnlineGameSettings_eventTrimPropertyValue_Parms Parms(EC_EventParm);
+        Parms.ReturnValue=0;
+        Parms.PropertyId=PropertyId;
+        Parms.MaxLen=MaxLen;
+        Parms.Value=Value;
+        ProcessEvent(FindFunctionChecked(ENGINE_TrimPropertyValue),&Parms);
+        Value=Parms.Value;
+        return Parms.ReturnValue;
+    }
+    UBOOL eventTrimLocalizedValue(INT Id,INT MaxLen,FString& Value)
+    {
+        OnlineGameSettings_eventTrimLocalizedValue_Parms Parms(EC_EventParm);
+        Parms.ReturnValue=0;
+        Parms.Id=Id;
+        Parms.MaxLen=MaxLen;
+        Parms.Value=Value;
+        ProcessEvent(FindFunctionChecked(ENGINE_TrimLocalizedValue),&Parms);
+        Value=Parms.Value;
+        return Parms.ReturnValue;
+    }
+    UBOOL eventTrimDataBindingValue(FName PropertyName,INT MaxLen,FString& Value)
+    {
+        OnlineGameSettings_eventTrimDataBindingValue_Parms Parms(EC_EventParm);
+        Parms.ReturnValue=0;
+        Parms.PropertyName=PropertyName;
+        Parms.MaxLen=MaxLen;
+        Parms.Value=Value;
+        ProcessEvent(FindFunctionChecked(ENGINE_TrimDataBindingValue),&Parms);
+        Value=Parms.Value;
+        return Parms.ReturnValue;
+    }
     DECLARE_CLASS(UOnlineGameSettings,USettings,0,Engine)
     NO_DEFAULT_CONSTRUCTOR(UOnlineGameSettings)
 };
@@ -15049,14 +15153,14 @@ public:
     BITFIELD bIsVisible:1;
     BITFIELD bHasLoadRequestPending:1;
     BITFIELD bHasUnloadRequestPending:1;
-    BITFIELD bShouldBeVisibleInEditor:1;
-    BITFIELD bBoundingBoxVisible:1;
-    BITFIELD bLocked:1;
-    BITFIELD bIsFullyStatic:1;
     BITFIELD bShouldBeLoaded:1;
     BITFIELD bShouldBeVisible:1;
     BITFIELD bShouldBlockOnLoad:1;
     BITFIELD bIsRequestingUnloadAndRemoval:1;
+    BITFIELD bShouldBeVisibleInEditor:1;
+    BITFIELD bBoundingBoxVisible:1;
+    BITFIELD bLocked:1;
+    BITFIELD bIsFullyStatic:1;
     FColor DrawColor;
     TArrayNoInit<class ALevelStreamingVolume*> EditorStreamingVolumes;
     FLOAT MinTimeBetweenVolumeUnloadRequests;
@@ -15339,6 +15443,7 @@ public:
     virtual UBOOL SetProfileSettingValueId(INT ProfileSettingId,INT Value);
     virtual UBOOL SetProfileSettingValueInt(INT ProfileSettingId,INT Value);
     virtual UBOOL SetProfileSettingValueFloat(INT ProfileSettingId,FLOAT Value);
+    virtual void ReconcileProfileSettings();
     virtual void SetToDefaults();
     virtual void AppendVersionToReadIds();
     virtual void AppendVersionToSettings();
@@ -15455,6 +15560,11 @@ public:
         P_GET_FLOAT(Value);
         P_FINISH;
         *(UBOOL*)Result=SetProfileSettingValueFloat(ProfileSettingId,Value);
+    }
+    DECLARE_FUNCTION(execReconcileProfileSettings)
+    {
+        P_FINISH;
+        ReconcileProfileSettings();
     }
     DECLARE_FUNCTION(execSetToDefaults)
     {
@@ -15622,11 +15732,25 @@ public:
     //## END PROPS Player
 
     virtual void SwitchController(class APlayerController* PC);
+    virtual UBOOL IsDownloading();
+    virtual void SkipDownload();
     DECLARE_FUNCTION(execSwitchController)
     {
         P_GET_OBJECT(APlayerController,PC);
         P_FINISH;
         SwitchController(PC);
+    }
+    DECLARE_FUNCTION(execIsDownloading)
+    {
+        P_FINISH;
+        *(UBOOL*)Result=IsDownloading();
+    }
+    DECLARE_FUNCTION(execGetDownloadListInfo);
+    DECLARE_FUNCTION(execGetDownloadStatus);
+    DECLARE_FUNCTION(execSkipDownload)
+    {
+        P_FINISH;
+        SkipDownload();
     }
     DECLARE_CLASS(UPlayer,UObject,0|CLASS_Transient|CLASS_Config,Engine)
     static const TCHAR* StaticConfigName() {return TEXT("Engine");}
@@ -15658,9 +15782,9 @@ public:
     FVector LastViewLocation;
     struct FCurrentPostProcessVolumeInfo CurrentPPInfo;
     BITFIELD bOverridePostProcessSettings:1;
-    BITFIELD bSentSplitJoin:1;
     struct FPostProcessSettings PostProcessSettingsOverride;
     FLOAT PPSettingsOverrideStartBlend;
+    BITFIELD bSentSplitJoin:1;
     //## END PROPS LocalPlayer
 
     UBOOL SpawnPlayActor(const FString& URL,FString& OutError);
@@ -16465,7 +16589,6 @@ public:
     class UPhysicalMaterial* PhysMaterial;
     class UClass* PhysicalMaterial;
     FColorMaterialInput DiffuseColor;
-    FScalarMaterialInput DiffusePower;
     FColorMaterialInput SpecularColor;
     FScalarMaterialInput SpecularPower;
     FVectorMaterialInput Normal;
@@ -16500,7 +16623,6 @@ public:
     BITFIELD bUsesDistortion:1;
     BITFIELD bUsesSceneColor:1;
     BITFIELD bIsMasked:1;
-    BITFIELD bIsPreviewMaterial:1;
     class UMaterial* FallbackMaterial;
     FMaterialResource* MaterialResources[2];
     class FDefaultMaterialInstance* DefaultMaterialInstances[2];
@@ -16511,7 +16633,7 @@ public:
     TArrayNoInit<class UMaterialExpression*> Expressions;
     TArrayNoInit<class UMaterialExpressionComment*> EditorComments;
     TArrayNoInit<class UMaterialExpressionCompound*> EditorCompounds;
-    TMap< FName, TArray<UMaterialExpression*> > EditorParameters;
+    BITFIELD bIsPreviewMaterial:1;
     TArrayNoInit<class UTexture*> ReferencedTextures;
     //## END PROPS Material
 
@@ -16874,11 +16996,11 @@ public:
     BITFIELD bPreserveBorderG:1;
     BITFIELD bPreserveBorderB:1;
     BITFIELD bPreserveBorderA:1;
-    BITFIELD bAsyncResourceReleaseHasBeenStarted:1;
     FLOAT UnpackMin[4];
     FLOAT UnpackMax[4];
     FByteBulkData SourceArt;
-    BYTE CompressionSettings;
+    BITFIELD bAsyncResourceReleaseHasBeenStarted:1;
+    BYTE CompressionSettings GCC_BITFIELD_MAGIC;
     BYTE Filter;
     BYTE LODGroup;
     INT LODBias;
@@ -17726,6 +17848,32 @@ public:
 	virtual void Serialize(FArchive& Ar);
 };
 
+struct ScriptedTexture_eventRender_Parms
+{
+    class UCanvas* C;
+    ScriptedTexture_eventRender_Parms(EEventParm)
+    {
+    }
+};
+class UScriptedTexture : public UTextureRenderTarget2D
+{
+public:
+    //## BEGIN PROPS ScriptedTexture
+    BITFIELD bNeedsUpdate:1;
+    BITFIELD bSkipNextClear:1;
+    FScriptDelegate __Render__Delegate;
+    //## END PROPS ScriptedTexture
+
+    void delegateRender(class UCanvas* C)
+    {
+        ScriptedTexture_eventRender_Parms Parms(EC_EventParm);
+        Parms.C=C;
+        ProcessDelegate(ENGINE_Render,&__Render__Delegate,&Parms);
+    }
+    DECLARE_CLASS(UScriptedTexture,UTextureRenderTarget2D,0,Engine)
+    NO_DEFAULT_CONSTRUCTOR(UScriptedTexture)
+};
+
 class UTextureRenderTargetCube : public UTextureRenderTarget
 {
 public:
@@ -17818,6 +17966,7 @@ AUTOGENERATE_FUNCTION(AActor,-1,execSetHUDLocation);
 AUTOGENERATE_FUNCTION(AActor,-1,execGetTargetLocation);
 AUTOGENERATE_FUNCTION(AActor,-1,execGetTeamNum);
 AUTOGENERATE_FUNCTION(AActor,-1,execIsPlayerOwned);
+AUTOGENERATE_FUNCTION(AActor,-1,execGetUTFlag);
 AUTOGENERATE_FUNCTION(AActor,-1,execSetNetUpdateTime);
 AUTOGENERATE_FUNCTION(AActor,-1,execGetGravityZ);
 AUTOGENERATE_FUNCTION(AActor,-1,execLocalPlayerControllers);
@@ -17893,7 +18042,6 @@ AUTOGENERATE_FUNCTION(AActor,267,execSetLocation);
 AUTOGENERATE_FUNCTION(AActor,266,execMove);
 AUTOGENERATE_FUNCTION(AActor,-1,execSetDrawScale3D);
 AUTOGENERATE_FUNCTION(AActor,-1,execSetDrawScale);
-AUTOGENERATE_FUNCTION(AActor,-1,execSetCollisionType);
 AUTOGENERATE_FUNCTION(AActor,283,execSetCollisionSize);
 AUTOGENERATE_FUNCTION(AActor,262,execSetCollision);
 AUTOGENERATE_FUNCTION(AActor,261,execFinishAnim);
@@ -17956,9 +18104,6 @@ AUTOGENERATE_FUNCTION(ACoverLink,-1,execGetSlotMarker);
 AUTOGENERATE_FUNCTION(ACoverLink,-1,execGetSlotViewPoint);
 AUTOGENERATE_FUNCTION(ACoverLink,-1,execGetSlotRotation);
 AUTOGENERATE_FUNCTION(ACoverLink,-1,execGetSlotLocation);
-AUTOGENERATE_FUNCTION(ACoverSlotMarker,-1,execIsValidClaim);
-AUTOGENERATE_FUNCTION(ACoverSlotMarker,-1,execGetSlotRotation);
-AUTOGENERATE_FUNCTION(ACoverSlotMarker,-1,execGetSlotLocation);
 AUTOGENERATE_FUNCTION(ADroppedPickup,-1,execRemoveFromNavigation);
 AUTOGENERATE_FUNCTION(ADroppedPickup,-1,execAddToNavigation);
 AUTOGENERATE_FUNCTION(AEmitterPool,-1,execGetPooledComponent);
@@ -17977,6 +18122,8 @@ AUTOGENERATE_FUNCTION(UFont,-1,execGetAuthoredViewportHeight);
 AUTOGENERATE_FUNCTION(UFont,-1,execGetScalingFactor);
 AUTOGENERATE_FUNCTION(UFont,-1,execGetResolutionPageIndex);
 AUTOGENERATE_FUNCTION(AGameInfo,-1,execSwapPlayerControllers);
+AUTOGENERATE_FUNCTION(AGameInfo,-1,execGetNextPlayerID);
+AUTOGENERATE_FUNCTION(AGameInfo,-1,execCurrentPlayerCount);
 AUTOGENERATE_FUNCTION(AGameInfo,-1,execGetNetworkNumber);
 AUTOGENERATE_FUNCTION(AGameInfo,-1,execDoNavFearCostFallOff);
 AUTOGENERATE_FUNCTION(AGameReplicationInfo,-1,execOnSameTeam);
@@ -18018,6 +18165,7 @@ AUTOGENERATE_FUNCTION(UOnlineProfileSettings,-1,execGetVersionNumber);
 AUTOGENERATE_FUNCTION(UOnlineProfileSettings,-1,execAppendVersionToSettings);
 AUTOGENERATE_FUNCTION(UOnlineProfileSettings,-1,execAppendVersionToReadIds);
 AUTOGENERATE_FUNCTION(UOnlineProfileSettings,-1,execSetToDefaults);
+AUTOGENERATE_FUNCTION(UOnlineProfileSettings,-1,execReconcileProfileSettings);
 AUTOGENERATE_FUNCTION(UOnlineProfileSettings,-1,execSetProfileSettingValueFloat);
 AUTOGENERATE_FUNCTION(UOnlineProfileSettings,-1,execSetProfileSettingValueInt);
 AUTOGENERATE_FUNCTION(UOnlineProfileSettings,-1,execSetProfileSettingValueId);
@@ -18044,15 +18192,9 @@ AUTOGENERATE_FUNCTION(UOnlineStatsWrite,-1,execSetIntStat);
 AUTOGENERATE_FUNCTION(UOnlineStatsWrite,-1,execSetFloatStat);
 AUTOGENERATE_FUNCTION(UOnlineStatsWrite,-1,execGetStatName);
 AUTOGENERATE_FUNCTION(UOnlineStatsWrite,-1,execGetStatId);
+AUTOGENERATE_FUNCTION(UOnlineSubsystem,-1,execCanAutoLogin);
 AUTOGENERATE_FUNCTION(UOnlineSubsystem,-1,execStringToUniqueNetId);
 AUTOGENERATE_FUNCTION(UOnlineSubsystem,-1,execUniqueNetIdToString);
-AUTOGENERATE_FUNCTION(APawn,-1,execClearPathStep);
-AUTOGENERATE_FUNCTION(APawn,-1,execDrawPathStep);
-AUTOGENERATE_FUNCTION(APawn,-1,execIncrementPathChild);
-AUTOGENERATE_FUNCTION(APawn,-1,execIncrementPathStep);
-AUTOGENERATE_FUNCTION(APawn,-1,execAddGoalEvaluator);
-AUTOGENERATE_FUNCTION(APawn,-1,execAddPathConstraint);
-AUTOGENERATE_FUNCTION(APawn,-1,execClearConstraints);
 AUTOGENERATE_FUNCTION(APawn,-1,execGetVehicleBase);
 AUTOGENERATE_FUNCTION(APawn,-1,execGetTeamNum);
 AUTOGENERATE_FUNCTION(APawn,-1,execIsPlayerPawn);
@@ -18074,6 +18216,10 @@ AUTOGENERATE_FUNCTION(APawn,-1,execIsValidTargetFor);
 AUTOGENERATE_FUNCTION(APawn,-1,execSuggestJumpVelocity);
 AUTOGENERATE_FUNCTION(APawn,-1,execValidAnchor);
 AUTOGENERATE_FUNCTION(APhysicsVolume,-1,execGetGravityZ);
+AUTOGENERATE_FUNCTION(UPlayer,-1,execSkipDownload);
+AUTOGENERATE_FUNCTION(UPlayer,-1,execGetDownloadStatus);
+AUTOGENERATE_FUNCTION(UPlayer,-1,execGetDownloadListInfo);
+AUTOGENERATE_FUNCTION(UPlayer,-1,execIsDownloading);
 AUTOGENERATE_FUNCTION(UPlayer,-1,execSwitchController);
 AUTOGENERATE_FUNCTION(APlayerController,-1,execIsShowingSubtitles);
 AUTOGENERATE_FUNCTION(APlayerController,-1,execSetShowSubtitles);
@@ -18107,6 +18253,7 @@ AUTOGENERATE_FUNCTION(APlayerController,-1,execCopyToClipboard);
 AUTOGENERATE_FUNCTION(APlayerController,-1,execGetDefaultURL);
 AUTOGENERATE_FUNCTION(APlayerController,546,execUpdateURL);
 AUTOGENERATE_FUNCTION(APlayerController,-1,execClientTravel);
+AUTOGENERATE_FUNCTION(APlayerController,-1,execClientSetTravelGuid);
 AUTOGENERATE_FUNCTION(APlayerController,-1,execConsoleCommand);
 AUTOGENERATE_FUNCTION(APlayerController,-1,execGetServerNetworkAddress);
 AUTOGENERATE_FUNCTION(APlayerController,-1,execGetPlayerNetworkAddress);
@@ -18119,7 +18266,7 @@ AUTOGENERATE_FUNCTION(UPointLightComponent,-1,execSetTranslation);
 AUTOGENERATE_FUNCTION(APortalMarker,-1,execCanTeleport);
 AUTOGENERATE_FUNCTION(APortalTeleporter,-1,execCreatePortalTexture);
 AUTOGENERATE_FUNCTION(APortalTeleporter,-1,execTransformHitLocation);
-AUTOGENERATE_FUNCTION(APortalTeleporter,-1,execTransformVectorDir);
+AUTOGENERATE_FUNCTION(APortalTeleporter,-1,execTransformVector);
 AUTOGENERATE_FUNCTION(APortalTeleporter,-1,execTransformActor);
 AUTOGENERATE_FUNCTION(AProjectile,-1,execGetTeamNum);
 AUTOGENERATE_FUNCTION(UReachSpec,-1,execCostFor);
@@ -18127,6 +18274,9 @@ AUTOGENERATE_FUNCTION(USceneCapture2DComponent,-1,execSetView);
 AUTOGENERATE_FUNCTION(USceneCapture2DComponent,-1,execSetCaptureParameters);
 AUTOGENERATE_FUNCTION(USceneCaptureComponent,-1,execSetFrameRate);
 AUTOGENERATE_FUNCTION(USceneCapturePortalComponent,-1,execSetCaptureParameters);
+AUTOGENERATE_FUNCTION(USettings,-1,execSetDataBindingValue);
+AUTOGENERATE_FUNCTION(USettings,-1,execGetDataBindingValue);
+AUTOGENERATE_FUNCTION(USettings,-1,execGetDataBindingProperties);
 AUTOGENERATE_FUNCTION(USettings,-1,execUpdateFromURL);
 AUTOGENERATE_FUNCTION(USettings,-1,execBuildURL);
 AUTOGENERATE_FUNCTION(USettings,-1,execAppendContextsToURL);
@@ -18197,10 +18347,9 @@ AUTOGENERATE_FUNCTION(UTextureMovie,-1,execPlay);
 AUTOGENERATE_FUNCTION(UTextureRenderTarget2D,-1,execCreate);
 AUTOGENERATE_FUNCTION(AVehicle,-1,execGetTargetLocation);
 AUTOGENERATE_FUNCTION(AVolume,-1,execEncompasses);
-AUTOGENERATE_FUNCTION(AWorldInfo,-1,execDoMemoryTracking);
-AUTOGENERATE_FUNCTION(AWorldInfo,-1,execIsPlayingDemo);
 AUTOGENERATE_FUNCTION(AWorldInfo,-1,execIsRecordingDemo);
 AUTOGENERATE_FUNCTION(AWorldInfo,-1,execGetDetailMode);
+AUTOGENERATE_FUNCTION(AWorldInfo,-1,execMapExists);
 AUTOGENERATE_FUNCTION(AWorldInfo,-1,execGetMapName);
 AUTOGENERATE_FUNCTION(AWorldInfo,-1,execSetMapInfo);
 AUTOGENERATE_FUNCTION(AWorldInfo,-1,execGetMapInfo);
@@ -18247,7 +18396,6 @@ DECLARE_NATIVE_TYPE(Engine,UActorFactoryArchetype);
 DECLARE_NATIVE_TYPE(Engine,UActorFactoryCoverLink);
 DECLARE_NATIVE_TYPE(Engine,UActorFactoryDynamicSM);
 DECLARE_NATIVE_TYPE(Engine,UActorFactoryEmitter);
-DECLARE_NATIVE_TYPE(Engine,UActorFactoryFracturedStaticMesh);
 DECLARE_NATIVE_TYPE(Engine,UActorFactoryLensFlare);
 DECLARE_NATIVE_TYPE(Engine,UActorFactoryLight);
 DECLARE_NATIVE_TYPE(Engine,UActorFactoryMover);
@@ -18260,7 +18408,6 @@ DECLARE_NATIVE_TYPE(Engine,UActorFactoryStaticMesh);
 DECLARE_NATIVE_TYPE(Engine,UActorFactoryTrigger);
 DECLARE_NATIVE_TYPE(Engine,UActorFactoryVehicle);
 DECLARE_NATIVE_TYPE(Engine,UAdvancedReachSpec);
-DECLARE_NATIVE_TYPE(Engine,UAmbientOcclusionEffect);
 DECLARE_NATIVE_TYPE(Engine,AAnimatedCamera);
 DECLARE_NATIVE_TYPE(Engine,UAudioComponent);
 DECLARE_NATIVE_TYPE(Engine,AAutoLadder);
@@ -18358,7 +18505,6 @@ DECLARE_NATIVE_TYPE(Engine,ULightEnvironmentComponent);
 DECLARE_NATIVE_TYPE(Engine,ULightFunction);
 DECLARE_NATIVE_TYPE(Engine,ALightVolume);
 DECLARE_NATIVE_TYPE(Engine,ULocalPlayer);
-DECLARE_NATIVE_TYPE(Engine,AMantleMarker);
 DECLARE_NATIVE_TYPE(Engine,UMantleReachSpec);
 DECLARE_NATIVE_TYPE(Engine,UMapInfo);
 DECLARE_NATIVE_TYPE(Engine,UMaterial);
@@ -18384,7 +18530,6 @@ DECLARE_NATIVE_TYPE(Engine,UOnlineStats);
 DECLARE_NATIVE_TYPE(Engine,UOnlineStatsRead);
 DECLARE_NATIVE_TYPE(Engine,UOnlineStatsWrite);
 DECLARE_NATIVE_TYPE(Engine,UOnlineSubsystem);
-DECLARE_NATIVE_TYPE(Engine,APathBlockingVolume);
 DECLARE_NATIVE_TYPE(Engine,APathNode);
 DECLARE_NATIVE_TYPE(Engine,APawn);
 DECLARE_NATIVE_TYPE(Engine,APhysicsVolume);
@@ -18426,6 +18571,7 @@ DECLARE_NATIVE_TYPE(Engine,USceneCapturePortalComponent);
 DECLARE_NATIVE_TYPE(Engine,ASceneCaptureReflectActor);
 DECLARE_NATIVE_TYPE(Engine,USceneCaptureReflectComponent);
 DECLARE_NATIVE_TYPE(Engine,AScout);
+DECLARE_NATIVE_TYPE(Engine,UScriptedTexture);
 DECLARE_NATIVE_TYPE(Engine,USettings);
 DECLARE_NATIVE_TYPE(Engine,USkeletalMeshComponent);
 DECLARE_NATIVE_TYPE(Engine,USkeletalMeshSocket);
@@ -18437,7 +18583,6 @@ DECLARE_NATIVE_TYPE(Engine,USoundCue);
 DECLARE_NATIVE_TYPE(Engine,USoundNode);
 DECLARE_NATIVE_TYPE(Engine,USoundNodeWaveParam);
 DECLARE_NATIVE_TYPE(Engine,USpeechRecognition);
-DECLARE_NATIVE_TYPE(Engine,USphericalHarmonicLightComponent);
 DECLARE_NATIVE_TYPE(Engine,ASpotLight);
 DECLARE_NATIVE_TYPE(Engine,USpotLightComponent);
 DECLARE_NATIVE_TYPE(Engine,ASpotLightMovable);
@@ -18488,7 +18633,6 @@ DECLARE_NATIVE_TYPE(Engine,AZoneInfo);
 	UActorFactoryCoverLink::StaticClass(); \
 	UActorFactoryDynamicSM::StaticClass(); \
 	UActorFactoryEmitter::StaticClass(); \
-	UActorFactoryFracturedStaticMesh::StaticClass(); \
 	UActorFactoryLensFlare::StaticClass(); \
 	UActorFactoryLight::StaticClass(); \
 	UActorFactoryMover::StaticClass(); \
@@ -18501,7 +18645,6 @@ DECLARE_NATIVE_TYPE(Engine,AZoneInfo);
 	UActorFactoryTrigger::StaticClass(); \
 	UActorFactoryVehicle::StaticClass(); \
 	UAdvancedReachSpec::StaticClass(); \
-	UAmbientOcclusionEffect::StaticClass(); \
 	AAnimatedCamera::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindEngineAAnimatedCameraNative; \
 	UArrowComponent::StaticClass(); \
@@ -18545,7 +18688,6 @@ DECLARE_NATIVE_TYPE(Engine,AZoneInfo);
 	GNativeLookupFuncs[Lookup++] = &FindEngineACoverLinkNative; \
 	UCoverSlipReachSpec::StaticClass(); \
 	ACoverSlotMarker::StaticClass(); \
-	GNativeLookupFuncs[Lookup++] = &FindEngineACoverSlotMarkerNative; \
 	ACullDistanceVolume::StaticClass(); \
 	UCurveEdPresetCurve::StaticClass(); \
 	UCustomPropertyItemHandler::StaticClass(); \
@@ -18655,7 +18797,6 @@ DECLARE_NATIVE_TYPE(Engine,AZoneInfo);
 	ULineBatchComponent::StaticClass(); \
 	ULocalPlayer::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindEngineULocalPlayerNative; \
-	AMantleMarker::StaticClass(); \
 	UMantleReachSpec::StaticClass(); \
 	UMapInfo::StaticClass(); \
 	UMaterial::StaticClass(); \
@@ -18696,7 +18837,6 @@ DECLARE_NATIVE_TYPE(Engine,AZoneInfo);
 	GNativeLookupFuncs[Lookup++] = &FindEngineUOnlineSubsystemNative; \
 	UPackageMapLevel::StaticClass(); \
 	UPackageMapSeekFree::StaticClass(); \
-	APathBlockingVolume::StaticClass(); \
 	APathNode::StaticClass(); \
 	APawn::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindEngineAPawnNative; \
@@ -18754,6 +18894,7 @@ DECLARE_NATIVE_TYPE(Engine,AZoneInfo);
 	ASceneCaptureReflectActor::StaticClass(); \
 	USceneCaptureReflectComponent::StaticClass(); \
 	AScout::StaticClass(); \
+	UScriptedTexture::StaticClass(); \
 	UServerCommandlet::StaticClass(); \
 	USettings::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindEngineUSettingsNative; \
@@ -18775,7 +18916,6 @@ DECLARE_NATIVE_TYPE(Engine,AZoneInfo);
 	USoundNode::StaticClass(); \
 	USoundNodeWaveParam::StaticClass(); \
 	USpeechRecognition::StaticClass(); \
-	USphericalHarmonicLightComponent::StaticClass(); \
 	ASpotLight::StaticClass(); \
 	USpotLightComponent::StaticClass(); \
 	ASpotLightMovable::StaticClass(); \
@@ -18838,6 +18978,7 @@ NATIVE_INFO(AActor) GEngineAActorNatives[] =
 	MAP_NATIVE(AActor,execGetTargetLocation)
 	MAP_NATIVE(AActor,execGetTeamNum)
 	MAP_NATIVE(AActor,execIsPlayerOwned)
+	MAP_NATIVE(AActor,execGetUTFlag)
 	MAP_NATIVE(AActor,execSetNetUpdateTime)
 	MAP_NATIVE(AActor,execGetGravityZ)
 	MAP_NATIVE(AActor,execLocalPlayerControllers)
@@ -18913,7 +19054,6 @@ NATIVE_INFO(AActor) GEngineAActorNatives[] =
 	MAP_NATIVE(AActor,execMove)
 	MAP_NATIVE(AActor,execSetDrawScale3D)
 	MAP_NATIVE(AActor,execSetDrawScale)
-	MAP_NATIVE(AActor,execSetCollisionType)
 	MAP_NATIVE(AActor,execSetCollisionSize)
 	MAP_NATIVE(AActor,execSetCollision)
 	MAP_NATIVE(AActor,execFinishAnim)
@@ -18987,6 +19127,7 @@ NATIVE_INFO(UCanvas) GEngineUCanvasNatives[] =
 	MAP_NATIVE(UCanvas,execDrawTileStretched)
 	MAP_NATIVE(UCanvas,execPopTransform)
 	MAP_NATIVE(UCanvas,execPushTranslationMatrix)
+	MAP_NATIVE(UCanvas,execDeProject)
 	MAP_NATIVE(UCanvas,execProject)
 	MAP_NATIVE(UCanvas,execDrawTileClipped)
 	MAP_NATIVE(UCanvas,execDrawTextClipped)
@@ -18995,6 +19136,7 @@ NATIVE_INFO(UCanvas) GEngineUCanvasNatives[] =
 	MAP_NATIVE(UCanvas,execStrLen)
 	MAP_NATIVE(UCanvas,execDrawMaterialTileClipped)
 	MAP_NATIVE(UCanvas,execDrawMaterialTile)
+	MAP_NATIVE(UCanvas,execDrawTileNew)
 	MAP_NATIVE(UCanvas,execDrawTile)
 	{NULL,NULL}
 };
@@ -19072,15 +19214,6 @@ NATIVE_INFO(ACoverLink) GEngineACoverLinkNatives[] =
 };
 IMPLEMENT_NATIVE_HANDLER(Engine,ACoverLink);
 
-NATIVE_INFO(ACoverSlotMarker) GEngineACoverSlotMarkerNatives[] = 
-{ 
-	MAP_NATIVE(ACoverSlotMarker,execIsValidClaim)
-	MAP_NATIVE(ACoverSlotMarker,execGetSlotRotation)
-	MAP_NATIVE(ACoverSlotMarker,execGetSlotLocation)
-	{NULL,NULL}
-};
-IMPLEMENT_NATIVE_HANDLER(Engine,ACoverSlotMarker);
-
 NATIVE_INFO(UCylinderComponent) GEngineUCylinderComponentNatives[] = 
 { 
 	MAP_NATIVE(UCylinderComponent,execSetCylinderSize)
@@ -19138,6 +19271,8 @@ IMPLEMENT_NATIVE_HANDLER(Engine,UFont);
 NATIVE_INFO(AGameInfo) GEngineAGameInfoNatives[] = 
 { 
 	MAP_NATIVE(AGameInfo,execSwapPlayerControllers)
+	MAP_NATIVE(AGameInfo,execGetNextPlayerID)
+	MAP_NATIVE(AGameInfo,execCurrentPlayerCount)
 	MAP_NATIVE(AGameInfo,execGetNetworkNumber)
 	MAP_NATIVE(AGameInfo,execDoNavFearCostFallOff)
 	{NULL,NULL}
@@ -19265,6 +19400,7 @@ NATIVE_INFO(UOnlineProfileSettings) GEngineUOnlineProfileSettingsNatives[] =
 	MAP_NATIVE(UOnlineProfileSettings,execAppendVersionToSettings)
 	MAP_NATIVE(UOnlineProfileSettings,execAppendVersionToReadIds)
 	MAP_NATIVE(UOnlineProfileSettings,execSetToDefaults)
+	MAP_NATIVE(UOnlineProfileSettings,execReconcileProfileSettings)
 	MAP_NATIVE(UOnlineProfileSettings,execSetProfileSettingValueFloat)
 	MAP_NATIVE(UOnlineProfileSettings,execSetProfileSettingValueInt)
 	MAP_NATIVE(UOnlineProfileSettings,execSetProfileSettingValueId)
@@ -19309,6 +19445,7 @@ IMPLEMENT_NATIVE_HANDLER(Engine,UOnlineStatsWrite);
 
 NATIVE_INFO(UOnlineSubsystem) GEngineUOnlineSubsystemNatives[] = 
 { 
+	MAP_NATIVE(UOnlineSubsystem,execCanAutoLogin)
 	MAP_NATIVE(UOnlineSubsystem,execStringToUniqueNetId)
 	MAP_NATIVE(UOnlineSubsystem,execUniqueNetIdToString)
 	{NULL,NULL}
@@ -19317,13 +19454,6 @@ IMPLEMENT_NATIVE_HANDLER(Engine,UOnlineSubsystem);
 
 NATIVE_INFO(APawn) GEngineAPawnNatives[] = 
 { 
-	MAP_NATIVE(APawn,execClearPathStep)
-	MAP_NATIVE(APawn,execDrawPathStep)
-	MAP_NATIVE(APawn,execIncrementPathChild)
-	MAP_NATIVE(APawn,execIncrementPathStep)
-	MAP_NATIVE(APawn,execAddGoalEvaluator)
-	MAP_NATIVE(APawn,execAddPathConstraint)
-	MAP_NATIVE(APawn,execClearConstraints)
 	MAP_NATIVE(APawn,execGetVehicleBase)
 	MAP_NATIVE(APawn,execGetTeamNum)
 	MAP_NATIVE(APawn,execIsPlayerPawn)
@@ -19357,6 +19487,10 @@ IMPLEMENT_NATIVE_HANDLER(Engine,APhysicsVolume);
 
 NATIVE_INFO(UPlayer) GEngineUPlayerNatives[] = 
 { 
+	MAP_NATIVE(UPlayer,execSkipDownload)
+	MAP_NATIVE(UPlayer,execGetDownloadStatus)
+	MAP_NATIVE(UPlayer,execGetDownloadListInfo)
+	MAP_NATIVE(UPlayer,execIsDownloading)
 	MAP_NATIVE(UPlayer,execSwitchController)
 	{NULL,NULL}
 };
@@ -19396,6 +19530,7 @@ NATIVE_INFO(APlayerController) GEngineAPlayerControllerNatives[] =
 	MAP_NATIVE(APlayerController,execGetDefaultURL)
 	MAP_NATIVE(APlayerController,execUpdateURL)
 	MAP_NATIVE(APlayerController,execClientTravel)
+	MAP_NATIVE(APlayerController,execClientSetTravelGuid)
 	MAP_NATIVE(APlayerController,execConsoleCommand)
 	MAP_NATIVE(APlayerController,execGetServerNetworkAddress)
 	MAP_NATIVE(APlayerController,execGetPlayerNetworkAddress)
@@ -19432,7 +19567,7 @@ NATIVE_INFO(APortalTeleporter) GEngineAPortalTeleporterNatives[] =
 { 
 	MAP_NATIVE(APortalTeleporter,execCreatePortalTexture)
 	MAP_NATIVE(APortalTeleporter,execTransformHitLocation)
-	MAP_NATIVE(APortalTeleporter,execTransformVectorDir)
+	MAP_NATIVE(APortalTeleporter,execTransformVector)
 	MAP_NATIVE(APortalTeleporter,execTransformActor)
 	{NULL,NULL}
 };
@@ -19440,7 +19575,6 @@ IMPLEMENT_NATIVE_HANDLER(Engine,APortalTeleporter);
 
 NATIVE_INFO(UPrimitiveComponent) GEngineUPrimitiveComponentNatives[] = 
 { 
-	MAP_NATIVE(UPrimitiveComponent,execGetRotation)
 	MAP_NATIVE(UPrimitiveComponent,execSetAbsolute)
 	MAP_NATIVE(UPrimitiveComponent,execSetScale3D)
 	MAP_NATIVE(UPrimitiveComponent,execSetScale)
@@ -19518,6 +19652,9 @@ IMPLEMENT_NATIVE_HANDLER(Engine,USceneCapturePortalComponent);
 
 NATIVE_INFO(USettings) GEngineUSettingsNatives[] = 
 { 
+	MAP_NATIVE(USettings,execSetDataBindingValue)
+	MAP_NATIVE(USettings,execGetDataBindingValue)
+	MAP_NATIVE(USettings,execGetDataBindingProperties)
 	MAP_NATIVE(USettings,execUpdateFromURL)
 	MAP_NATIVE(USettings,execBuildURL)
 	MAP_NATIVE(USettings,execAppendContextsToURL)
@@ -19675,7 +19812,6 @@ IMPLEMENT_NATIVE_HANDLER(Engine,USoundCue);
 
 NATIVE_INFO(UStaticMeshComponent) GEngineUStaticMeshComponentNatives[] = 
 { 
-	MAP_NATIVE(UStaticMeshComponent,execDisableRBCollisionWithSMC)
 	MAP_NATIVE(UStaticMeshComponent,execSetStaticMesh)
 	{NULL,NULL}
 };
@@ -19754,10 +19890,9 @@ IMPLEMENT_NATIVE_HANDLER(Engine,AVolume);
 
 NATIVE_INFO(AWorldInfo) GEngineAWorldInfoNatives[] = 
 { 
-	MAP_NATIVE(AWorldInfo,execDoMemoryTracking)
-	MAP_NATIVE(AWorldInfo,execIsPlayingDemo)
 	MAP_NATIVE(AWorldInfo,execIsRecordingDemo)
 	MAP_NATIVE(AWorldInfo,execGetDetailMode)
+	MAP_NATIVE(AWorldInfo,execMapExists)
 	MAP_NATIVE(AWorldInfo,execGetMapName)
 	MAP_NATIVE(AWorldInfo,execSetMapInfo)
 	MAP_NATIVE(AWorldInfo,execGetMapInfo)
@@ -19817,9 +19952,6 @@ VERIFY_CLASS_OFFSET_NODIE(U,ActorFactoryDynamicSM,CollisionType)
 VERIFY_CLASS_SIZE_NODIE(UActorFactoryDynamicSM)
 VERIFY_CLASS_OFFSET_NODIE(U,ActorFactoryEmitter,ParticleSystem)
 VERIFY_CLASS_SIZE_NODIE(UActorFactoryEmitter)
-VERIFY_CLASS_OFFSET_NODIE(U,ActorFactoryFracturedStaticMesh,FracturedStaticMesh)
-VERIFY_CLASS_OFFSET_NODIE(U,ActorFactoryFracturedStaticMesh,DrawScale3D)
-VERIFY_CLASS_SIZE_NODIE(UActorFactoryFracturedStaticMesh)
 VERIFY_CLASS_OFFSET_NODIE(U,ActorFactoryLensFlare,LensFlareObject)
 VERIFY_CLASS_SIZE_NODIE(UActorFactoryLensFlare)
 VERIFY_CLASS_SIZE_NODIE(UActorFactoryLight)
@@ -19842,9 +19974,6 @@ VERIFY_CLASS_SIZE_NODIE(UActorFactoryTrigger)
 VERIFY_CLASS_OFFSET_NODIE(U,ActorFactoryVehicle,VehicleClass)
 VERIFY_CLASS_SIZE_NODIE(UActorFactoryVehicle)
 VERIFY_CLASS_SIZE_NODIE(UAdvancedReachSpec)
-VERIFY_CLASS_OFFSET_NODIE(U,AmbientOcclusionEffect,OcclusionColor)
-VERIFY_CLASS_OFFSET_NODIE(U,AmbientOcclusionEffect,HistoryConvergenceTime)
-VERIFY_CLASS_SIZE_NODIE(UAmbientOcclusionEffect)
 VERIFY_CLASS_OFFSET_NODIE(A,AnimatedCamera,AnimInstPool)
 VERIFY_CLASS_OFFSET_NODIE(A,AnimatedCamera,AccumulatorCameraActor)
 VERIFY_CLASS_SIZE_NODIE(AAnimatedCamera)
@@ -19958,7 +20087,6 @@ VERIFY_CLASS_SIZE_NODIE(ACoverGroup)
 VERIFY_CLASS_OFFSET_NODIE(A,CoverLink,Slots)
 VERIFY_CLASS_OFFSET_NODIE(A,CoverLink,NextCoverLink)
 VERIFY_CLASS_SIZE_NODIE(ACoverLink)
-VERIFY_CLASS_OFFSET_NODIE(U,CoverSlipReachSpec,SpecDirection)
 VERIFY_CLASS_SIZE_NODIE(UCoverSlipReachSpec)
 VERIFY_CLASS_OFFSET_NODIE(A,CoverSlotMarker,OwningSlot)
 VERIFY_CLASS_SIZE_NODIE(ACoverSlotMarker)
@@ -20063,7 +20191,7 @@ VERIFY_CLASS_SIZE_NODIE(ADynamicAnchor)
 VERIFY_CLASS_SIZE_NODIE(ADynamicBlockingVolume)
 VERIFY_CLASS_SIZE_NODIE(ADynamicCameraActor)
 VERIFY_CLASS_OFFSET_NODIE(U,DynamicLightEnvironmentComponent,State)
-VERIFY_CLASS_OFFSET_NODIE(U,DynamicLightEnvironmentComponent,BouncedLightingDesaturation)
+VERIFY_CLASS_OFFSET_NODIE(U,DynamicLightEnvironmentComponent,ShadowFilterQuality)
 VERIFY_CLASS_SIZE_NODIE(UDynamicLightEnvironmentComponent)
 VERIFY_CLASS_OFFSET_NODIE(A,DynamicSMActor,StaticMeshComponent)
 VERIFY_CLASS_OFFSET_NODIE(A,DynamicSMActor,ReplicatedMeshScale3D)
@@ -20096,7 +20224,7 @@ VERIFY_CLASS_OFFSET_NODIE(U,ForceFeedbackManager,ScaleAllWaveformsBy)
 VERIFY_CLASS_SIZE_NODIE(UForceFeedbackManager)
 VERIFY_CLASS_OFFSET_NODIE(U,ForceFeedbackWaveform,Samples)
 VERIFY_CLASS_SIZE_NODIE(UForceFeedbackWaveform)
-VERIFY_CLASS_OFFSET_NODIE(A,GameInfo,AutomatedPerfRemainingTime)
+VERIFY_CLASS_OFFSET_NODIE(A,GameInfo,TimeToWaitForHashKey)
 VERIFY_CLASS_OFFSET_NODIE(A,GameInfo,__CanUnpause__Delegate)
 VERIFY_CLASS_SIZE_NODIE(AGameInfo)
 VERIFY_CLASS_OFFSET_NODIE(A,GameReplicationInfo,GameClass)
@@ -20198,8 +20326,6 @@ VERIFY_CLASS_SIZE_NODIE(ULineBatchComponent)
 VERIFY_CLASS_OFFSET_NODIE(U,LocalPlayer,ControllerId)
 VERIFY_CLASS_OFFSET_NODIE(U,LocalPlayer,PPSettingsOverrideStartBlend)
 VERIFY_CLASS_SIZE_NODIE(ULocalPlayer)
-VERIFY_CLASS_OFFSET_NODIE(A,MantleMarker,OwningSlot)
-VERIFY_CLASS_SIZE_NODIE(AMantleMarker)
 VERIFY_CLASS_SIZE_NODIE(UMantleReachSpec)
 VERIFY_CLASS_SIZE_NODIE(UMapInfo)
 VERIFY_CLASS_OFFSET_NODIE(U,Material,PhysMaterial)
@@ -20232,7 +20358,7 @@ VERIFY_CLASS_OFFSET_NODIE(A,Mutator,NextMutator)
 VERIFY_CLASS_OFFSET_NODIE(A,Mutator,GroupNames)
 VERIFY_CLASS_SIZE_NODIE(AMutator)
 VERIFY_CLASS_OFFSET_NODIE(A,NavigationPoint,NavOctreeObject)
-VERIFY_CLASS_OFFSET_NODIE(A,NavigationPoint,Abbrev)
+VERIFY_CLASS_OFFSET_NODIE(A,NavigationPoint,LastAnchoredPawnTime)
 VERIFY_CLASS_SIZE_NODIE(ANavigationPoint)
 VERIFY_CLASS_OFFSET_NODIE(A,Note,Text)
 VERIFY_CLASS_SIZE_NODIE(ANote)
@@ -20240,10 +20366,10 @@ VERIFY_CLASS_SIZE_NODIE(AObjective)
 VERIFY_CLASS_OFFSET_NODIE(U,ObjectReferencer,ReferencedObjects)
 VERIFY_CLASS_SIZE_NODIE(UObjectReferencer)
 VERIFY_CLASS_OFFSET_NODIE(U,OnlineGameSearch,MaxSearchResults)
-VERIFY_CLASS_OFFSET_NODIE(U,OnlineGameSearch,AdditionalSearchCriteria)
+VERIFY_CLASS_OFFSET_NODIE(U,OnlineGameSearch,__OnComparePropertyValue__Delegate)
 VERIFY_CLASS_SIZE_NODIE(UOnlineGameSearch)
 VERIFY_CLASS_OFFSET_NODIE(U,OnlineGameSettings,NumPublicConnections)
-VERIFY_CLASS_OFFSET_NODIE(U,OnlineGameSettings,AverageSkillRating)
+VERIFY_CLASS_OFFSET_NODIE(U,OnlineGameSettings,OptionalPropertySettings)
 VERIFY_CLASS_SIZE_NODIE(UOnlineGameSettings)
 VERIFY_CLASS_OFFSET_NODIE(U,OnlineProfileSettings,VersionNumber)
 VERIFY_CLASS_OFFSET_NODIE(U,OnlineProfileSettings,AsyncState)
@@ -20259,10 +20385,9 @@ VERIFY_CLASS_SIZE_NODIE(UOnlineStatsWrite)
 VERIFY_CLASS_OFFSET_NODIE(U,OnlineSubsystem,AccountInterface)
 VERIFY_CLASS_OFFSET_NODIE(U,OnlineSubsystem,NewsInterface)
 VERIFY_CLASS_SIZE_NODIE(UOnlineSubsystem)
-VERIFY_CLASS_SIZE_NODIE(APathBlockingVolume)
 VERIFY_CLASS_SIZE_NODIE(APathNode)
 VERIFY_CLASS_OFFSET_NODIE(A,Pawn,MaxStepHeight)
-VERIFY_CLASS_OFFSET_NODIE(A,Pawn,FailedLandingCount)
+VERIFY_CLASS_OFFSET_NODIE(A,Pawn,InterpolatedYaw)
 VERIFY_CLASS_SIZE_NODIE(APawn)
 VERIFY_CLASS_OFFSET_NODIE(A,PhysicsVolume,ZoneVelocity)
 VERIFY_CLASS_OFFSET_NODIE(A,PhysicsVolume,NextPhysicsVolume)
@@ -20277,7 +20402,7 @@ VERIFY_CLASS_OFFSET_NODIE(A,PlayerController,Player)
 VERIFY_CLASS_OFFSET_NODIE(A,PlayerController,__CanUnpause__Delegate)
 VERIFY_CLASS_SIZE_NODIE(APlayerController)
 VERIFY_CLASS_OFFSET_NODIE(A,PlayerReplicationInfo,Score)
-VERIFY_CLASS_OFFSET_NODIE(A,PlayerReplicationInfo,AutomatedTestingData)
+VERIFY_CLASS_OFFSET_NODIE(A,PlayerReplicationInfo,NumberOfMatchesPlayed)
 VERIFY_CLASS_SIZE_NODIE(APlayerReplicationInfo)
 VERIFY_CLASS_SIZE_NODIE(APlayerStart)
 VERIFY_CLASS_SIZE_NODIE(APointLight)
@@ -20358,6 +20483,7 @@ VERIFY_CLASS_OFFSET_NODIE(U,SaveGameSummary,BaseLevel)
 VERIFY_CLASS_OFFSET_NODIE(U,SaveGameSummary,Description)
 VERIFY_CLASS_SIZE_NODIE(USaveGameSummary)
 VERIFY_CLASS_OFFSET_NODIE(A,SceneCapture2DActor,DrawFrustum)
+VERIFY_CLASS_OFFSET_NODIE(A,SceneCapture2DActor,CameraComp)
 VERIFY_CLASS_SIZE_NODIE(ASceneCapture2DActor)
 VERIFY_CLASS_OFFSET_NODIE(U,SceneCapture2DComponent,TextureTarget)
 VERIFY_CLASS_OFFSET_NODIE(U,SceneCapture2DComponent,ProjMatrix)
@@ -20373,6 +20499,8 @@ VERIFY_CLASS_SIZE_NODIE(ASceneCaptureCubeMapActor)
 VERIFY_CLASS_OFFSET_NODIE(U,SceneCaptureCubeMapComponent,TextureTarget)
 VERIFY_CLASS_OFFSET_NODIE(U,SceneCaptureCubeMapComponent,WorldLocation)
 VERIFY_CLASS_SIZE_NODIE(USceneCaptureCubeMapComponent)
+VERIFY_CLASS_OFFSET_NODIE(A,SceneCapturePortalActor,CameraMesh)
+VERIFY_CLASS_OFFSET_NODIE(A,SceneCapturePortalActor,TexPropPlaneMesh)
 VERIFY_CLASS_SIZE_NODIE(ASceneCapturePortalActor)
 VERIFY_CLASS_OFFSET_NODIE(U,SceneCapturePortalComponent,TextureTarget)
 VERIFY_CLASS_OFFSET_NODIE(U,SceneCapturePortalComponent,ViewDestination)
@@ -20386,6 +20514,8 @@ VERIFY_CLASS_SIZE_NODIE(USceneCaptureReflectComponent)
 VERIFY_CLASS_OFFSET_NODIE(A,Scout,PathSizes)
 VERIFY_CLASS_OFFSET_NODIE(A,Scout,DefaultReachSpecClass)
 VERIFY_CLASS_SIZE_NODIE(AScout)
+VERIFY_CLASS_OFFSET_NODIE(U,ScriptedTexture,__Render__Delegate)
+VERIFY_CLASS_SIZE_NODIE(UScriptedTexture)
 VERIFY_CLASS_OFFSET_NODIE(U,Settings,LocalizedSettings)
 VERIFY_CLASS_OFFSET_NODIE(U,Settings,PropertyMappings)
 VERIFY_CLASS_SIZE_NODIE(USettings)
@@ -20414,6 +20544,7 @@ VERIFY_CLASS_OFFSET_NODIE(U,SkeletalMesh,AddToParentPerPolyCollisionBone)
 VERIFY_CLASS_OFFSET_NODIE(U,SkeletalMesh,PerPolyBoneKDOPs)
 VERIFY_CLASS_OFFSET_NODIE(U,SkeletalMesh,FaceFXAsset)
 VERIFY_CLASS_OFFSET_NODIE(U,SkeletalMesh,BoundsPreviewAsset)
+VERIFY_CLASS_OFFSET_NODIE(U,SkeletalMesh,StartDisplayBoneName)
 VERIFY_CLASS_OFFSET_NODIE(U,SkeletalMesh,LODBiasPC)
 VERIFY_CLASS_OFFSET_NODIE(U,SkeletalMesh,LODBiasPS3)
 VERIFY_CLASS_OFFSET_NODIE(U,SkeletalMesh,LODBiasXbox360)
@@ -20549,8 +20680,6 @@ VERIFY_CLASS_SIZE_NODIE(USoundNodeWaveParam)
 VERIFY_CLASS_OFFSET_NODIE(U,SpeechRecognition,Language)
 VERIFY_CLASS_OFFSET_NODIE(U,SpeechRecognition,FnxVoiceData)
 VERIFY_CLASS_SIZE_NODIE(USpeechRecognition)
-VERIFY_CLASS_OFFSET_NODIE(U,SphericalHarmonicLightComponent,WorldSpaceIncidentLighting)
-VERIFY_CLASS_SIZE_NODIE(USphericalHarmonicLightComponent)
 VERIFY_CLASS_SIZE_NODIE(ASpotLight)
 VERIFY_CLASS_OFFSET_NODIE(U,SpotLightComponent,InnerConeAngle)
 VERIFY_CLASS_OFFSET_NODIE(U,SpotLightComponent,PreviewOuterCone)
@@ -20583,7 +20712,6 @@ VERIFY_CLASS_SIZE_NODIE(UStaticMeshComponent)
 VERIFY_CLASS_OFFSET_NODIE(U,StaticMeshComponentFactory,StaticMesh)
 VERIFY_CLASS_SIZE_NODIE(UStaticMeshComponentFactory)
 VERIFY_CLASS_SIZE_NODIE(USurface)
-VERIFY_CLASS_OFFSET_NODIE(U,SwatTurnReachSpec,SpecDirection)
 VERIFY_CLASS_SIZE_NODIE(USwatTurnReachSpec)
 VERIFY_CLASS_OFFSET_NODIE(A,TeamInfo,TeamName)
 VERIFY_CLASS_OFFSET_NODIE(A,TeamInfo,TeamColor)

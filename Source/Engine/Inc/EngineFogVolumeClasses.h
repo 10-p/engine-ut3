@@ -94,7 +94,6 @@ public:
     //## BEGIN PROPS FogVolumeDensityComponent
     BITFIELD bEnabled:1 GCC_BITFIELD_MAGIC;
     FLinearColor ApproxFogLightColor;
-    FLOAT StartDistance;
     TArrayNoInit<class AActor*> FogVolumeActors;
     //## END PROPS FogVolumeDensityComponent
 

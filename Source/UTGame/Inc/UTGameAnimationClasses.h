@@ -247,12 +247,12 @@ class UUTAnimBlendByFall : public UUTAnimBlendBase
 public:
     //## BEGIN PROPS UTAnimBlendByFall
     BITFIELD bIgnoreDoubleJumps:1;
-    BITFIELD bDidDoubleJump:1;
     BITFIELD bDodgeFall:1;
     FLOAT PreLandTime;
     FLOAT PreLandStartUprightTime;
     FLOAT ToDblJumpUprightTime;
-    BYTE FallState;
+    BITFIELD bDidDoubleJump:1;
+    BYTE FallState GCC_BITFIELD_MAGIC;
     FLOAT LastFallingVelocity;
     class UUTAnimNodeJumpLeanOffset* CachedLeanNode;
     //## END PROPS UTAnimBlendByFall
@@ -667,8 +667,6 @@ public:
     BITFIELD bInitialized:1;
     BITFIELD bOnDamageActive:1;
     BITFIELD bControlStrFollowsHealth:1;
-    BITFIELD bIsBroken:1;
-    BITFIELD bIsBreaking:1;
     BITFIELD bOnDeathActive:1;
     BITFIELD bOnDeathUseForSecondaryExplosion:1;
     class AUTVehicle* OwnerVehicle;
@@ -683,6 +681,8 @@ public:
     FVector DamageScale;
     class UParticleSystem* PS_DamageOnBreak;
     class UParticleSystem* PS_DamageTrail;
+    BITFIELD bIsBroken:1;
+    BITFIELD bIsBreaking:1;
     FName BrokenBone;
     FLOAT BreakTimer;
     FLOAT OwnerVehicleMaxHealth;
@@ -889,7 +889,6 @@ public:
     FName UpperWingBoneName;
     INT WingLength;
     BITFIELD bInverted:1;
-    BITFIELD bInitialized:1;
     INT UpperWingIndex;
     INT bForcedDesired;
     INT ActualPitch;
@@ -898,6 +897,7 @@ public:
     INT DesiredAngle;
     FLOAT UpTimeSeconds;
     FLOAT MinUpTime;
+    BITFIELD bInitialized:1;
     //## END PROPS UTSkelControl_NecrisRaptorWings
 
     DECLARE_CLASS(UUTSkelControl_NecrisRaptorWings,USkelControlSingleBone,0,UTGame)
@@ -1164,11 +1164,11 @@ public:
     FLOAT CenterOffset;
     TArrayNoInit<FLOAT> AlternateScanOffsets;
     BITFIELD bAlwaysScan:1;
+    FLOAT Adjustment;
+    FLOAT TargetAdjustment;
     BITFIELD bInitialized:1;
     BITFIELD bDormant:1;
     BITFIELD bLastDirWasBackwards:1;
-    FLOAT Adjustment;
-    FLOAT TargetAdjustment;
     //## END PROPS UTSkelControl_TankTread
 
     DECLARE_CLASS(UUTSkelControl_TankTread,USkelControlBase,0,UTGame)

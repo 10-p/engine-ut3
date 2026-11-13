@@ -42,6 +42,7 @@ AUTOGENERATE_NAME(SoakStop)
 AUTOGENERATE_NAME(SpecialJumpCost)
 AUTOGENERATE_NAME(SpecialJumpTo)
 AUTOGENERATE_NAME(SuperDesireability)
+AUTOGENERATE_NAME(TimeDJReset)
 AUTOGENERATE_NAME(TranslocateTo)
 AUTOGENERATE_NAME(WhatToDoNext)
 
@@ -165,6 +166,12 @@ struct UTBot_eventMayDodgeToMoveTarget_Parms
     {
     }
 };
+struct UTBot_eventTimeDJReset_Parms
+{
+    UTBot_eventTimeDJReset_Parms(EEventParm)
+    {
+    }
+};
 struct UTBot_eventMonitoredPawnAlert_Parms
 {
     UTBot_eventMonitoredPawnAlert_Parms(EEventParm)
@@ -213,10 +220,14 @@ public:
     BITFIELD bAllowedToImpactJump:1;
     BITFIELD bInDodgeMove:1;
     BITFIELD bAllowedToTranslocate:1;
+    BITFIELD bForceTranslocateAbility:1;
     BITFIELD bJumpOverWall:1;
     BITFIELD bEnemyAcquired:1;
     BITFIELD bScriptedFrozen:1;
     BITFIELD bSendFlagMessage:1;
+    BITFIELD bForceNoDetours:1;
+    BITFIELD bShortCamp:1;
+    BITFIELD bBetrayTeam:1;
     BITFIELD bSpawnedByKismet:1;
     BITFIELD bScriptSpecialJumpCost:1;
     BITFIELD bUsingSquadRoute:1;
@@ -225,11 +236,9 @@ public:
     BITFIELD bExecutingWhatToDoNext:1;
     BITFIELD bDirectHunt:1;
     BITFIELD bEnemyIsVisible:1;
-    BITFIELD bCheckDriverPickups:1;
     BITFIELD bNeedDelayedLeaveVehicle:1;
     BITFIELD bAllowRouteReuse:1;
     BITFIELD bForceRefreshRoute:1;
-    BITFIELD bResetCombatTimer:1;
     BITFIELD bTargetAlternateLoc:1;
     INT AcquisitionYawRate;
     FLOAT DodgeLandZ;
@@ -256,6 +265,7 @@ public:
     FLOAT StartTacticalTime;
     FLOAT LastUnderFire;
     FLOAT RetreatStartTime;
+    FLOAT ForcedFlagDropTime;
     FLOAT BaseAlertness;
     FLOAT Accuracy;
     FLOAT BaseAggressiveness;
@@ -289,6 +299,8 @@ public:
     FLOAT LastSearchTime;
     FLOAT LastSearchWeight;
     FLOAT CampTime;
+    BITFIELD bCheckDriverPickups:1;
+    BITFIELD bResetCombatTimer:1;
     INT NumRandomJumps;
     FLOAT LastFireAttempt;
     FLOAT GatherTime;
@@ -454,6 +466,10 @@ public:
     void eventMayDodgeToMoveTarget()
     {
         ProcessEvent(FindFunctionChecked(UTGAME_MayDodgeToMoveTarget),NULL);
+    }
+    void eventTimeDJReset()
+    {
+        ProcessEvent(FindFunctionChecked(UTGAME_TimeDJReset),NULL);
     }
     void eventMonitoredPawnAlert()
     {

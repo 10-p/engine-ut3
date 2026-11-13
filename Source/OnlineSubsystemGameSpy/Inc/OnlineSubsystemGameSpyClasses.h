@@ -39,6 +39,7 @@ AUTOGENERATE_NAME(OnAddFriendByNameComplete)
 AUTOGENERATE_NAME(OnConnectionStatusChange)
 AUTOGENERATE_NAME(OnControllerChange)
 AUTOGENERATE_NAME(OnCreateOnlineAccountCompleted)
+AUTOGENERATE_NAME(OnDeviceSelectionComplete)
 AUTOGENERATE_NAME(OnExternalUIChange)
 AUTOGENERATE_NAME(OnFlushOnlineStatsComplete)
 AUTOGENERATE_NAME(OnFriendInviteReceived)
@@ -53,6 +54,7 @@ AUTOGENERATE_NAME(OnLoginFailed)
 AUTOGENERATE_NAME(OnLogoutCompleted)
 AUTOGENERATE_NAME(OnMutingChange)
 AUTOGENERATE_NAME(OnPlayerTalking)
+AUTOGENERATE_NAME(OnProfileDataChanged)
 AUTOGENERATE_NAME(OnReadContentAnnouncementsCompleted)
 AUTOGENERATE_NAME(OnReadFriendsComplete)
 AUTOGENERATE_NAME(OnReadGameNewsCompleted)
@@ -62,6 +64,7 @@ AUTOGENERATE_NAME(OnReceivedGameInvite)
 AUTOGENERATE_NAME(OnRecognitionComplete)
 AUTOGENERATE_NAME(OnRegisterHostStatGuidComplete)
 AUTOGENERATE_NAME(OnStorageDeviceChange)
+AUTOGENERATE_NAME(OnUnlockAchievementComplete)
 AUTOGENERATE_NAME(OnWriteProfileSettingsComplete)
 
 #ifndef NAMES_ONLY
@@ -69,17 +72,11 @@ AUTOGENERATE_NAME(OnWriteProfileSettingsComplete)
 #ifndef INCLUDED_ONLINESUBSYSTEMGAMESPY_CLASSES
 #define INCLUDED_ONLINESUBSYSTEMGAMESPY_CLASSES 1
 
-struct FSBServer
-{
-    _SBServer* Server;
-};
-
 class UOnlineGameInterfaceGameSpy : public UOnlineGameInterfaceImpl
 {
 public:
     //## BEGIN PROPS OnlineGameInterfaceGameSpy
     struct qr2_implementation_s* QR2Handle;
-    struct _ServerBrowser* SBHandle;
     INT QR2OwningPlayerIdKeyId;
     INT QR2FirstDataBindableKeyId;
     INT QR2NumDataBindableKeys;
@@ -88,23 +85,25 @@ public:
     INT QR2NumSettingKeys;
     INT QR2FirstPropertyKeyId;
     INT QR2NumPropertyKeys;
-    INT QR2NpIdKeyId;
-    FStringNoInit QR2NpIdString;
     TArrayNoInit<FScriptDelegate> GameInviteAcceptedDelegates;
     class UOnlineGameSearch* InviteGameSearch;
     FStringNoInit InviteLocationUrl;
+    FStringNoInit RemainingAddlSearchCriteria;
     TArrayNoInit<FScriptDelegate> RegisterPlayerCompleteDelegates;
     TArrayNoInit<FScriptDelegate> UnregisterPlayerCompleteDelegates;
-    TArrayNoInit<struct FSBServer> ServersPendingInfo;
+    FStringNoInit PackedServerInfo;
     FScriptDelegate __OnGameInviteAccepted__Delegate;
     FScriptDelegate __OnRegisterPlayerComplete__Delegate;
     FScriptDelegate __OnUnregisterPlayerComplete__Delegate;
     //## END PROPS OnlineGameInterfaceGameSpy
 
     virtual UBOOL UpdateOnlineGame(class UOnlineGameSettings* UpdatedGameSettings);
+    virtual UBOOL FreeSearchResults(class UOnlineGameSearch* Search);
     virtual UBOOL AcceptGameInvite(BYTE LocalUserNum);
     virtual UBOOL RegisterPlayer(struct FUniqueNetId PlayerID,UBOOL bWasInvited);
     virtual UBOOL UnregisterPlayer(struct FUniqueNetId PlayerID);
+    virtual UBOOL RecalculateSkillRating(const TArray<struct FUniqueNetId>& Players);
+    virtual UBOOL QueryAuxServerInfo(BYTE SearchingPlayerNum,class UOnlineGameSearch* SearchSettings,const struct FOnlineGameSearchResult& Server);
     DECLARE_FUNCTION(execUpdateOnlineGame)
     {
         P_GET_OBJECT(UOnlineGameSettings,UpdatedGameSettings);
@@ -130,6 +129,20 @@ public:
         P_FINISH;
         *(UBOOL*)Result=UnregisterPlayer(PlayerID);
     }
+    DECLARE_FUNCTION(execRecalculateSkillRating)
+    {
+        P_GET_TARRAY_REF(struct FUniqueNetId,Players);
+        P_FINISH;
+        *(UBOOL*)Result=RecalculateSkillRating(Players);
+    }
+    DECLARE_FUNCTION(execQueryAuxServerInfo)
+    {
+        P_GET_BYTE(SearchingPlayerNum);
+        P_GET_OBJECT(UOnlineGameSearch,SearchSettings);
+        P_GET_STRUCT_REF(struct FOnlineGameSearchResult,Server);
+        P_FINISH;
+        *(UBOOL*)Result=QueryAuxServerInfo(SearchingPlayerNum,SearchSettings,Server);
+    }
     DECLARE_CLASS(UOnlineGameInterfaceGameSpy,UOnlineGameInterfaceImpl,0|CLASS_Config,OnlineSubsystemGameSpy)
     #include "UOnlineGameInterfaceGameSpy.h"
 };
@@ -143,6 +156,18 @@ struct FPerUserProfileDelegates
     FPerUserProfileDelegates(EEventParm)
     {
         appMemzero(this, sizeof(FPerUserProfileDelegates));
+    }
+};
+
+struct FPerUserDelegateLists
+{
+    TArrayNoInit<FScriptDelegate> AchievementDelegates;
+
+    /** Constructors */
+    FPerUserDelegateLists() {}
+    FPerUserDelegateLists(EEventParm)
+    {
+        appMemzero(this, sizeof(FPerUserDelegateLists));
     }
 };
 
@@ -200,6 +225,26 @@ struct FControllerConnectionState
     INT bLastIsControllerConnected;
 };
 
+struct OnlineSubsystemGameSpy_eventOnProfileDataChanged_Parms
+{
+    OnlineSubsystemGameSpy_eventOnProfileDataChanged_Parms(EEventParm)
+    {
+    }
+};
+struct OnlineSubsystemGameSpy_eventOnUnlockAchievementComplete_Parms
+{
+    UBOOL bWasSuccessful;
+    OnlineSubsystemGameSpy_eventOnUnlockAchievementComplete_Parms(EEventParm)
+    {
+    }
+};
+struct OnlineSubsystemGameSpy_eventOnDeviceSelectionComplete_Parms
+{
+    UBOOL bWasSuccessful;
+    OnlineSubsystemGameSpy_eventOnDeviceSelectionComplete_Parms(EEventParm)
+    {
+    }
+};
 struct OnlineSubsystemGameSpy_eventOnReadContentAnnouncementsCompleted_Parms
 {
     UBOOL bWasSuccessful;
@@ -412,6 +457,7 @@ public:
     BITFIELD bLastHasConnection:1;
     BITFIELD bIsStatsSessionOk:1;
     BITFIELD bHasGameSpyAccount:1;
+    BITFIELD bIsStunDone:1;
     FStringNoInit LoggedInPlayerPassword;
     INT LoggedInPlayerNum;
     BYTE LoggedInStatus;
@@ -421,8 +467,10 @@ public:
     TArrayNoInit<FOnlineAsyncTaskGameSpy*> AsyncTasks;
     FStringNoInit ProfileDataDirectory;
     FStringNoInit ProfileDataExtension;
+    FStringNoInit ProfileMessageDataExtension;
     struct FPerUserProfileDelegates PerUserReadProfileSettings[4];
     TArrayNoInit<FScriptDelegate> WriteProfileSettingsDelegates;
+    struct FPerUserDelegateLists PerUserDelegates[4];
     class UOnlineProfileSettings* CachedProfile;
     TArrayNoInit<FScriptDelegate> SpeechRecognitionCompleteDelegates;
     TArrayNoInit<FScriptDelegate> ReadFriendsDelegates;
@@ -456,6 +504,7 @@ public:
     INT StatsVersion;
     INT NickStatsKeyId;
     INT PlaceStatsKeyId;
+    INT DuelStatsKeyId;
     FStringNoInit NewsUrl;
     FStringNoInit ContentAnnouncementsUrl;
     FStringNoInit CachedNews;
@@ -487,6 +536,8 @@ public:
     FStringNoInit ServerResponse;
     INT ServerLocalId;
     TArrayNoInit<struct FUniqueNetId> MuteList;
+    TArrayNoInit<FString> StunServerAddress;
+    FSTUNClient* StunClient;
     FScriptDelegate __OnLoginChange__Delegate;
     FScriptDelegate __OnLoginCancelled__Delegate;
     FScriptDelegate __OnMutingChange__Delegate;
@@ -515,6 +566,9 @@ public:
     FScriptDelegate __OnRegisterHostStatGuidComplete__Delegate;
     FScriptDelegate __OnReadGameNewsCompleted__Delegate;
     FScriptDelegate __OnReadContentAnnouncementsCompleted__Delegate;
+    FScriptDelegate __OnDeviceSelectionComplete__Delegate;
+    FScriptDelegate __OnUnlockAchievementComplete__Delegate;
+    FScriptDelegate __OnProfileDataChanged__Delegate;
     //## END PROPS OnlineSubsystemGameSpy
 
     virtual UBOOL Init();
@@ -529,6 +583,8 @@ public:
     virtual UBOOL AreAnyFriends(BYTE LocalUserNum,TArray<struct FFriendsQuery>& Query);
     virtual UBOOL ReadProfileSettings(BYTE LocalUserNum,class UOnlineProfileSettings* ProfileSettings);
     virtual UBOOL WriteProfileSettings(BYTE LocalUserNum,class UOnlineProfileSettings* ProfileSettings);
+    virtual UBOOL WriteFriendMessages(BYTE LocalUserNum);
+    virtual UBOOL ReadFriendMessages(BYTE LocalUserNum,TArray<struct FOnlineFriendMessage>& Messages);
     virtual UBOOL ReadFriendsList(BYTE LocalUserNum,INT Count=0,INT StartingAt=0);
     virtual BYTE GetFriendsList(BYTE LocalUserNum,TArray<struct FOnlineFriend>& Friends,INT Count=0,INT StartingAt=0);
     virtual UBOOL RegisterLocalTalker(BYTE LocalUserNum);
@@ -577,6 +633,10 @@ public:
     virtual UBOOL RegisterStatGuid(struct FUniqueNetId PlayerID,const FString& ClientStatGuid);
     virtual UBOOL ReadGameNews(BYTE LocalUserNum);
     virtual UBOOL ReadContentAnnouncements(BYTE LocalUserNum);
+    virtual UBOOL IsKeyValid();
+    virtual UBOOL SaveKey(const FString& ProductKey);
+    virtual UBOOL UnlockAchievement(BYTE LocalUserNum,INT AchievementId);
+    virtual UBOOL IsAchievementUnlocked(INT AchievementId);
     DECLARE_FUNCTION(execInit)
     {
         P_FINISH;
@@ -653,6 +713,19 @@ public:
         P_GET_OBJECT(UOnlineProfileSettings,ProfileSettings);
         P_FINISH;
         *(UBOOL*)Result=WriteProfileSettings(LocalUserNum,ProfileSettings);
+    }
+    DECLARE_FUNCTION(execWriteFriendMessages)
+    {
+        P_GET_BYTE(LocalUserNum);
+        P_FINISH;
+        *(UBOOL*)Result=WriteFriendMessages(LocalUserNum);
+    }
+    DECLARE_FUNCTION(execReadFriendMessages)
+    {
+        P_GET_BYTE(LocalUserNum);
+        P_GET_TARRAY_REF(struct FOnlineFriendMessage,Messages);
+        P_FINISH;
+        *(UBOOL*)Result=ReadFriendMessages(LocalUserNum,Messages);
     }
     DECLARE_FUNCTION(execReadFriendsList)
     {
@@ -983,6 +1056,46 @@ public:
         P_FINISH;
         *(UBOOL*)Result=ReadContentAnnouncements(LocalUserNum);
     }
+    DECLARE_FUNCTION(execIsKeyValid)
+    {
+        P_FINISH;
+        *(UBOOL*)Result=IsKeyValid();
+    }
+    DECLARE_FUNCTION(execSaveKey)
+    {
+        P_GET_STR(ProductKey);
+        P_FINISH;
+        *(UBOOL*)Result=SaveKey(ProductKey);
+    }
+    DECLARE_FUNCTION(execUnlockAchievement)
+    {
+        P_GET_BYTE(LocalUserNum);
+        P_GET_INT(AchievementId);
+        P_FINISH;
+        *(UBOOL*)Result=UnlockAchievement(LocalUserNum,AchievementId);
+    }
+    DECLARE_FUNCTION(execIsAchievementUnlocked)
+    {
+        P_GET_INT(AchievementId);
+        P_FINISH;
+        *(UBOOL*)Result=IsAchievementUnlocked(AchievementId);
+    }
+    void delegateOnProfileDataChanged()
+    {
+        ProcessDelegate(ONLINESUBSYSTEMGAMESPY_OnProfileDataChanged,&__OnProfileDataChanged__Delegate,NULL);
+    }
+    void delegateOnUnlockAchievementComplete(UBOOL bWasSuccessful)
+    {
+        OnlineSubsystemGameSpy_eventOnUnlockAchievementComplete_Parms Parms(EC_EventParm);
+        Parms.bWasSuccessful=bWasSuccessful ? FIRST_BITFIELD : FALSE;
+        ProcessDelegate(ONLINESUBSYSTEMGAMESPY_OnUnlockAchievementComplete,&__OnUnlockAchievementComplete__Delegate,&Parms);
+    }
+    void delegateOnDeviceSelectionComplete(UBOOL bWasSuccessful)
+    {
+        OnlineSubsystemGameSpy_eventOnDeviceSelectionComplete_Parms Parms(EC_EventParm);
+        Parms.bWasSuccessful=bWasSuccessful ? FIRST_BITFIELD : FALSE;
+        ProcessDelegate(ONLINESUBSYSTEMGAMESPY_OnDeviceSelectionComplete,&__OnDeviceSelectionComplete__Delegate,&Parms);
+    }
     void delegateOnReadContentAnnouncementsCompleted(UBOOL bWasSuccessful)
     {
         OnlineSubsystemGameSpy_eventOnReadContentAnnouncementsCompleted_Parms Parms(EC_EventParm);
@@ -1155,10 +1268,17 @@ public:
 #endif // !INCLUDED_ONLINESUBSYSTEMGAMESPY_CLASSES
 #endif // !NAMES_ONLY
 
+AUTOGENERATE_FUNCTION(UOnlineGameInterfaceGameSpy,-1,execQueryAuxServerInfo);
+AUTOGENERATE_FUNCTION(UOnlineGameInterfaceGameSpy,-1,execRecalculateSkillRating);
 AUTOGENERATE_FUNCTION(UOnlineGameInterfaceGameSpy,-1,execUnregisterPlayer);
 AUTOGENERATE_FUNCTION(UOnlineGameInterfaceGameSpy,-1,execRegisterPlayer);
 AUTOGENERATE_FUNCTION(UOnlineGameInterfaceGameSpy,-1,execAcceptGameInvite);
+AUTOGENERATE_FUNCTION(UOnlineGameInterfaceGameSpy,-1,execFreeSearchResults);
 AUTOGENERATE_FUNCTION(UOnlineGameInterfaceGameSpy,-1,execUpdateOnlineGame);
+AUTOGENERATE_FUNCTION(UOnlineSubsystemGameSpy,-1,execIsAchievementUnlocked);
+AUTOGENERATE_FUNCTION(UOnlineSubsystemGameSpy,-1,execUnlockAchievement);
+AUTOGENERATE_FUNCTION(UOnlineSubsystemGameSpy,-1,execSaveKey);
+AUTOGENERATE_FUNCTION(UOnlineSubsystemGameSpy,-1,execIsKeyValid);
 AUTOGENERATE_FUNCTION(UOnlineSubsystemGameSpy,-1,execReadContentAnnouncements);
 AUTOGENERATE_FUNCTION(UOnlineSubsystemGameSpy,-1,execReadGameNews);
 AUTOGENERATE_FUNCTION(UOnlineSubsystemGameSpy,-1,execRegisterStatGuid);
@@ -1207,6 +1327,8 @@ AUTOGENERATE_FUNCTION(UOnlineSubsystemGameSpy,-1,execUnregisterLocalTalker);
 AUTOGENERATE_FUNCTION(UOnlineSubsystemGameSpy,-1,execRegisterLocalTalker);
 AUTOGENERATE_FUNCTION(UOnlineSubsystemGameSpy,-1,execGetFriendsList);
 AUTOGENERATE_FUNCTION(UOnlineSubsystemGameSpy,-1,execReadFriendsList);
+AUTOGENERATE_FUNCTION(UOnlineSubsystemGameSpy,-1,execReadFriendMessages);
+AUTOGENERATE_FUNCTION(UOnlineSubsystemGameSpy,-1,execWriteFriendMessages);
 AUTOGENERATE_FUNCTION(UOnlineSubsystemGameSpy,-1,execWriteProfileSettings);
 AUTOGENERATE_FUNCTION(UOnlineSubsystemGameSpy,-1,execReadProfileSettings);
 AUTOGENERATE_FUNCTION(UOnlineSubsystemGameSpy,-1,execAreAnyFriends);
@@ -1243,9 +1365,12 @@ DECLARE_NATIVE_TYPE(OnlineSubsystemGameSpy,UOnlineSubsystemGameSpy);
 #ifdef NATIVES_ONLY
 NATIVE_INFO(UOnlineGameInterfaceGameSpy) GOnlineSubsystemGameSpyUOnlineGameInterfaceGameSpyNatives[] = 
 { 
+	MAP_NATIVE(UOnlineGameInterfaceGameSpy,execQueryAuxServerInfo)
+	MAP_NATIVE(UOnlineGameInterfaceGameSpy,execRecalculateSkillRating)
 	MAP_NATIVE(UOnlineGameInterfaceGameSpy,execUnregisterPlayer)
 	MAP_NATIVE(UOnlineGameInterfaceGameSpy,execRegisterPlayer)
 	MAP_NATIVE(UOnlineGameInterfaceGameSpy,execAcceptGameInvite)
+	MAP_NATIVE(UOnlineGameInterfaceGameSpy,execFreeSearchResults)
 	MAP_NATIVE(UOnlineGameInterfaceGameSpy,execUpdateOnlineGame)
 	{NULL,NULL}
 };
@@ -1253,6 +1378,10 @@ IMPLEMENT_NATIVE_HANDLER(OnlineSubsystemGameSpy,UOnlineGameInterfaceGameSpy);
 
 NATIVE_INFO(UOnlineSubsystemGameSpy) GOnlineSubsystemGameSpyUOnlineSubsystemGameSpyNatives[] = 
 { 
+	MAP_NATIVE(UOnlineSubsystemGameSpy,execIsAchievementUnlocked)
+	MAP_NATIVE(UOnlineSubsystemGameSpy,execUnlockAchievement)
+	MAP_NATIVE(UOnlineSubsystemGameSpy,execSaveKey)
+	MAP_NATIVE(UOnlineSubsystemGameSpy,execIsKeyValid)
 	MAP_NATIVE(UOnlineSubsystemGameSpy,execReadContentAnnouncements)
 	MAP_NATIVE(UOnlineSubsystemGameSpy,execReadGameNews)
 	MAP_NATIVE(UOnlineSubsystemGameSpy,execRegisterStatGuid)
@@ -1301,6 +1430,8 @@ NATIVE_INFO(UOnlineSubsystemGameSpy) GOnlineSubsystemGameSpyUOnlineSubsystemGame
 	MAP_NATIVE(UOnlineSubsystemGameSpy,execRegisterLocalTalker)
 	MAP_NATIVE(UOnlineSubsystemGameSpy,execGetFriendsList)
 	MAP_NATIVE(UOnlineSubsystemGameSpy,execReadFriendsList)
+	MAP_NATIVE(UOnlineSubsystemGameSpy,execReadFriendMessages)
+	MAP_NATIVE(UOnlineSubsystemGameSpy,execWriteFriendMessages)
 	MAP_NATIVE(UOnlineSubsystemGameSpy,execWriteProfileSettings)
 	MAP_NATIVE(UOnlineSubsystemGameSpy,execReadProfileSettings)
 	MAP_NATIVE(UOnlineSubsystemGameSpy,execAreAnyFriends)
@@ -1325,7 +1456,7 @@ VERIFY_CLASS_OFFSET_NODIE(U,OnlineGameInterfaceGameSpy,QR2Handle)
 VERIFY_CLASS_OFFSET_NODIE(U,OnlineGameInterfaceGameSpy,__OnUnregisterPlayerComplete__Delegate)
 VERIFY_CLASS_SIZE_NODIE(UOnlineGameInterfaceGameSpy)
 VERIFY_CLASS_OFFSET_NODIE(U,OnlineSubsystemGameSpy,CachedGameInt)
-VERIFY_CLASS_OFFSET_NODIE(U,OnlineSubsystemGameSpy,__OnReadContentAnnouncementsCompleted__Delegate)
+VERIFY_CLASS_OFFSET_NODIE(U,OnlineSubsystemGameSpy,__OnProfileDataChanged__Delegate)
 VERIFY_CLASS_SIZE_NODIE(UOnlineSubsystemGameSpy)
 #endif // VERIFY_CLASS_SIZES
 #endif // !ENUMS_ONLY

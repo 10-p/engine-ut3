@@ -1020,7 +1020,6 @@ public:
     BITFIELD bIsPassword:1;
     BITFIELD bIsDone:1;
     FStringNoInit StringReturnValue;
-    FStringNoInit TempStringReturnValue;
     //## END PROPS UIAction_ShowKeyboardUI
 
     void eventReadKeyboardInput()
@@ -1813,7 +1812,7 @@ VERIFY_CLASS_OFFSET_NODIE(U,UIAction_ShowDeviceSelectionUI,DeviceName)
 VERIFY_CLASS_SIZE_NODIE(UUIAction_ShowDeviceSelectionUI)
 VERIFY_CLASS_SIZE_NODIE(UUIAction_ShowGamercardForServerHost)
 VERIFY_CLASS_OFFSET_NODIE(U,UIAction_ShowKeyboardUI,TitleText)
-VERIFY_CLASS_OFFSET_NODIE(U,UIAction_ShowKeyboardUI,TempStringReturnValue)
+VERIFY_CLASS_OFFSET_NODIE(U,UIAction_ShowKeyboardUI,StringReturnValue)
 VERIFY_CLASS_SIZE_NODIE(UUIAction_ShowKeyboardUI)
 VERIFY_CLASS_SIZE_NODIE(UUIAction_ShowLoginUI)
 VERIFY_CLASS_OFFSET_NODIE(U,UIEvent,EventOwner)

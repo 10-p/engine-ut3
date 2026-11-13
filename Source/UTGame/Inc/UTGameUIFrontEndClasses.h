@@ -32,8 +32,7 @@ enum EModImport
     MODIMPORT_Started       =1,
     MODIMPORT_Unpacking     =2,
     MODIMPORT_Finished      =3,
-    MODIMPORT_Failed        =4,
-    MODIMPORT_MAX           =5,
+    MODIMPORT_MAX           =4,
 };
 enum EPossibleVideoSettings
 {
@@ -48,7 +47,33 @@ enum EPossibleVideoSettings
     PVS_VSyncValue          =8,
     PVS_SmoothFramerate     =9,
     PVS_PlayerFOV           =10,
-    PVS_MAX                 =11,
+    PVS_EnableMotionBlur    =11,
+    PVS_FirstDirectWorldDetailSetting=12,
+    PVS_StaticDecals        =13,
+    PVS_DynamicDecals       =14,
+    PVS_DynamicLights       =15,
+    PVS_DynamicShadows      =16,
+    PVS_LightEnvironmentShadows=17,
+    PVS_CompositeDynamicLights=18,
+    PVS_DirectionalLightmaps=19,
+    PVS_DepthOfField        =20,
+    PVS_Bloom               =21,
+    PVS_QualityBloom        =22,
+    PVS_Distortion          =23,
+    PVS_DropParticleDistortion=24,
+    PVS_SpeedTreeLeaves     =25,
+    PVS_SpeedTreeFronds     =26,
+    PVS_DetailMode          =27,
+    PVS_LensFlares          =28,
+    PVS_FogVolumes          =29,
+    PVS_FloatingPointRenderTargets=30,
+    PVS_OneFrameThreadLag   =31,
+    PVS_SkeletalMeshLODBias =32,
+    PVS_HighPolyChars       =33,
+    PVS_ParticleLODBias     =34,
+    PVS_ShadowFilterQualityBias=35,
+    PVS_LastDirectWorldDetailSetting=36,
+    PVS_MAX                 =37,
 };
 
 #endif // !INCLUDED_UTGAME_UIFRONTEND_ENUMS
@@ -66,11 +91,14 @@ AUTOGENERATE_NAME(GetPlayerInput)
 AUTOGENERATE_NAME(GetWeaponClass)
 AUTOGENERATE_NAME(MarkDirty)
 AUTOGENERATE_NAME(OnAcceptOptions)
+AUTOGENERATE_NAME(OnCancelSelection)
 AUTOGENERATE_NAME(OnCreditsFinished)
 AUTOGENERATE_NAME(OnOptionChanged)
 AUTOGENERATE_NAME(OnOptionFocused)
 AUTOGENERATE_NAME(OnPartSelected)
 AUTOGENERATE_NAME(OnPreviewPartChanged)
+AUTOGENERATE_NAME(OnSetupOptionBindings)
+AUTOGENERATE_NAME(PerformUpdateSpecialCaptions)
 AUTOGENERATE_NAME(SetPlayerFOV)
 AUTOGENERATE_NAME(SetupOptionBindings)
 AUTOGENERATE_NAME(UpdateLoadingPackage)
@@ -352,26 +380,30 @@ public:
     INT PreviousIndex;
     FLOAT StartMovementTime;
     BITFIELD bAnimatingBGPrefab:1;
-    BITFIELD bRegenOptions:1;
-    BITFIELD bDragging:1;
-    BITFIELD bUpArrowPressed:1;
-    BITFIELD bDownArrowPressed:1;
     TArrayNoInit<struct FGeneratedObjectInfo> GeneratedObjects;
     struct FUIDataStoreBinding DataSource;
     TScriptInterface<class IUIListElementProvider> DataProvider;
     class UUIPrefab* BGPrefab;
     class UUIPrefabInstance* BGPrefabInstance;
     INT MaxVisibleItems;
+    BITFIELD bRegenOptions:1;
     FLOAT ScrollArrowWidth;
     FColor ArrowColor;
     class UTexture2D* SelectionImage;
     class UTexture2D* ArrowImage;
+    FLOAT DefaultOptionHeight;
+    FLOAT DefaultOptionPadding;
+    FLOAT DefaultOptionTopMargin;
+    FLOAT DefaultOptionRightMargin;
     FLOAT DragDeadZone;
+    BITFIELD bDragging:1;
     FLOAT SelectionSpeed;
     FLOAT LastDragSelection;
     FVector DragClickPosition;
     FLOAT UpArrowBounds[4];
     FLOAT DownArrowBounds[4];
+    BITFIELD bUpArrowPressed:1;
+    BITFIELD bDownArrowPressed:1;
     FScriptDelegate __OnOptionFocused__Delegate;
     FScriptDelegate __OnOptionChanged__Delegate;
     FScriptDelegate __OnAcceptOptions__Delegate;
@@ -526,6 +558,52 @@ public:
 	virtual void Render_Children( FCanvas* Canvas );
 };
 
+struct FDynamicMenuOption
+{
+    FName OptionName;
+    BYTE OptionType;
+    FName RequiredGameMode;
+    FStringNoInit FriendlyName;
+    FStringNoInit Description;
+    BITFIELD bEditableCombo:1;
+    BITFIELD bNumericCombo:1;
+    INT EditBoxMaxLength;
+    BYTE EditboxAllowedChars;
+    struct FUIRangeData RangeData;
+    BITFIELD bKeyboardOrMouseOption:1;
+    BITFIELD bOnlineOnly:1;
+    BITFIELD bOfflineOnly:1;
+
+    /** Constructors */
+    FDynamicMenuOption() {}
+    FDynamicMenuOption(EEventParm)
+    {
+        appMemzero(this, sizeof(FDynamicMenuOption));
+    }
+};
+
+struct UTUIDynamicOptionList_eventOnSetupOptionBindings_Parms
+{
+    UTUIDynamicOptionList_eventOnSetupOptionBindings_Parms(EEventParm)
+    {
+    }
+};
+class UUTUIDynamicOptionList : public UUTUIOptionList
+{
+public:
+    //## BEGIN PROPS UTUIDynamicOptionList
+    TArrayNoInit<struct FDynamicMenuOption> DynamicOptionTemplates;
+    FScriptDelegate __OnSetupOptionBindings__Delegate;
+    //## END PROPS UTUIDynamicOptionList
+
+    void delegateOnSetupOptionBindings()
+    {
+        ProcessDelegate(UTGAME_OnSetupOptionBindings,&__OnSetupOptionBindings__Delegate,NULL);
+    }
+    DECLARE_CLASS(UUTUIDynamicOptionList,UUTUIOptionList,0,UTGame)
+    NO_DEFAULT_CONSTRUCTOR(UUTUIDynamicOptionList)
+};
+
 struct FBindKeyData
 {
     FName KeyName;
@@ -556,13 +634,13 @@ public:
     //## BEGIN PROPS UTUIKeyBindingList
     INT NumButtons;
     BITFIELD bCurrentlyBindingKey:1;
+    TArrayNoInit<UBOOL> CrucialBindValues;
     class UUIObject* CurrentlyBindingObject;
     class UUTUIScene_MessageBox* MessageBoxReference;
     class UUIScene* NonIntrusiveMessageBoxScene;
     TArrayNoInit<FString> CurrentBindings;
     TArrayNoInit<FString> StoredBindings;
     TArrayNoInit<FString> LocalizedFriendlyNames;
-    TArrayNoInit<UBOOL> CrucialBindValues;
     struct FBindKeyData CurrKeyBindData;
     //## END PROPS UTUIKeyBindingList
 
@@ -599,7 +677,6 @@ struct UTUIFrontEnd_eventUpdatePS3InstallState_Parms
     INT CurrentFileNum;
     INT TotalFileNum;
     UBOOL bFinishedCancelling;
-    UBOOL bHasError;
     UTUIFrontEnd_eventUpdatePS3InstallState_Parms(EEventParm)
     {
     }
@@ -627,6 +704,7 @@ public:
     FStringNoInit VersionText;
     FVector2D VersionPos;
     class UFont* VersionFont;
+    FStringNoInit LastURL;
     //## END PROPS UTUIFrontEnd
 
     virtual void BeginImportMod();
@@ -654,13 +732,12 @@ public:
         P_FINISH;
         SavePassword(Password);
     }
-    void eventUpdatePS3InstallState(INT CurrentFileNum,INT TotalFileNum,UBOOL bFinishedCancelling,UBOOL bHasError)
+    void eventUpdatePS3InstallState(INT CurrentFileNum,INT TotalFileNum,UBOOL bFinishedCancelling)
     {
         UTUIFrontEnd_eventUpdatePS3InstallState_Parms Parms(EC_EventParm);
         Parms.CurrentFileNum=CurrentFileNum;
         Parms.TotalFileNum=TotalFileNum;
         Parms.bFinishedCancelling=bFinishedCancelling ? FIRST_BITFIELD : FALSE;
-        Parms.bHasError=bHasError ? FIRST_BITFIELD : FALSE;
         ProcessEvent(FindFunctionChecked(UTGAME_UpdatePS3InstallState),&Parms);
     }
     void eventUpdateModState(BYTE NewState)
@@ -836,6 +913,15 @@ public:
     NO_DEFAULT_CONSTRUCTOR(UUTUIFrontEnd_CustomScreen)
 };
 
+struct UTUIFrontEnd_LoginScreen_eventOnCancelSelection_Parms
+{
+    class UUTUIScene_MessageBox* MessageBox;
+    INT SelectedOption;
+    INT PlayerIndex;
+    UTUIFrontEnd_LoginScreen_eventOnCancelSelection_Parms(EEventParm)
+    {
+    }
+};
 class UUTUIFrontEnd_LoginScreen : public UUTUIFrontEnd_CustomScreen
 {
 public:
@@ -852,6 +938,7 @@ public:
     BITFIELD bSavePassword:1;
     BITFIELD bAutoLogin:1;
     TArrayNoInit<FString> PlayerNames;
+    FScriptDelegate __OnCancelSelection__Delegate;
     //## END PROPS UTUIFrontEnd_LoginScreen
 
     virtual void CheckLoginProperties();
@@ -860,12 +947,26 @@ public:
         P_FINISH;
         CheckLoginProperties();
     }
+    void delegateOnCancelSelection(class UUTUIScene_MessageBox* MessageBox,INT SelectedOption,INT PlayerIndex)
+    {
+        UTUIFrontEnd_LoginScreen_eventOnCancelSelection_Parms Parms(EC_EventParm);
+        Parms.MessageBox=MessageBox;
+        Parms.SelectedOption=SelectedOption;
+        Parms.PlayerIndex=PlayerIndex;
+        ProcessDelegate(UTGAME_OnCancelSelection,&__OnCancelSelection__Delegate,&Parms);
+    }
     DECLARE_CLASS(UUTUIFrontEnd_LoginScreen,UUTUIFrontEnd_CustomScreen,0|CLASS_Config,UTGame)
     static const TCHAR* StaticConfigName() {return TEXT("Game");}
 
     NO_DEFAULT_CONSTRUCTOR(UUTUIFrontEnd_LoginScreen)
 };
 
+struct UTUIFrontEnd_SettingsVideoAdvanced_eventPerformUpdateSpecialCaptions_Parms
+{
+    UTUIFrontEnd_SettingsVideoAdvanced_eventPerformUpdateSpecialCaptions_Parms(EEventParm)
+    {
+    }
+};
 struct UTUIFrontEnd_SettingsVideoAdvanced_eventSetPlayerFOV_Parms
 {
     INT NewFOV;
@@ -880,11 +981,15 @@ public:
     TArrayNoInit<FName> SettingWidgetMapping;
     class UUTUITabPage_Options* OptionsPage;
     class UUTUIScene_MessageBox* MessageBoxReference;
+    BITFIELD bCustomizedSettings:1;
+    BITFIELD bNeedsCaptionRefresh:1;
+    BITFIELD bRequireRestartWarning:1;
     //## END PROPS UTUIFrontEnd_SettingsVideoAdvanced
 
     virtual void SetVideoSettingValue(BYTE Setting,INT Value);
     virtual void SetVideoSettingValueArray(const TArray<BYTE>& Settings,const TArray<INT>& Values);
     virtual INT GetVideoSettingValue(BYTE Setting);
+    virtual void ResetToDefaults();
     DECLARE_FUNCTION(execSetVideoSettingValue)
     {
         P_GET_BYTE(Setting);
@@ -904,6 +1009,15 @@ public:
         P_GET_BYTE(Setting);
         P_FINISH;
         *(INT*)Result=GetVideoSettingValue(Setting);
+    }
+    DECLARE_FUNCTION(execResetToDefaults)
+    {
+        P_FINISH;
+        ResetToDefaults();
+    }
+    void eventPerformUpdateSpecialCaptions()
+    {
+        ProcessEvent(FindFunctionChecked(UTGAME_PerformUpdateSpecialCaptions),NULL);
     }
     void eventSetPlayerFOV(INT NewFOV)
     {
@@ -999,11 +1113,11 @@ class UUTUIFrontEnd_TitleScreen : public UUTUIScene
 public:
     //## BEGIN PROPS UTUIFrontEnd_TitleScreen
     BITFIELD bInMovie:1;
-    BITFIELD bUpdatePlayersOnNextTick:1;
     FLOAT TimeElapsed;
     FStringNoInit MovieName;
     FLOAT TimeTillAttractMovie;
     FStringNoInit MainMenuScene;
+    BITFIELD bUpdatePlayersOnNextTick:1;
     //## END PROPS UTUIFrontEnd_TitleScreen
 
     virtual void UpdateGamePlayersArray();
@@ -1055,6 +1169,7 @@ AUTOGENERATE_FUNCTION(UUTUIFrontEnd,-1,execBeginInstallPS3);
 AUTOGENERATE_FUNCTION(UUTUIFrontEnd,-1,execBeginImportMod);
 AUTOGENERATE_FUNCTION(UUTUIFrontEnd_Credits,-1,execSetupScene);
 AUTOGENERATE_FUNCTION(UUTUIFrontEnd_LoginScreen,-1,execCheckLoginProperties);
+AUTOGENERATE_FUNCTION(UUTUIFrontEnd_SettingsVideoAdvanced,-1,execResetToDefaults);
 AUTOGENERATE_FUNCTION(UUTUIFrontEnd_SettingsVideoAdvanced,-1,execGetVideoSettingValue);
 AUTOGENERATE_FUNCTION(UUTUIFrontEnd_SettingsVideoAdvanced,-1,execSetVideoSettingValueArray);
 AUTOGENERATE_FUNCTION(UUTUIFrontEnd_SettingsVideoAdvanced,-1,execSetVideoSettingValue);
@@ -1099,6 +1214,7 @@ AUTOGENERATE_FUNCTION(UUTUITabPage_EpicContent,-1,execLaunchWebBrowser);
 #define UTGAME_UIFRONTEND_NATIVE_DEFS
 
 DECLARE_NATIVE_TYPE(UTGame,UUTUICharacterPartMenuList);
+DECLARE_NATIVE_TYPE(UTGame,UUTUIDynamicOptionList);
 DECLARE_NATIVE_TYPE(UTGame,UUTUIFrontEnd);
 DECLARE_NATIVE_TYPE(UTGame,UUTUIFrontEnd_CharacterCustomization);
 DECLARE_NATIVE_TYPE(UTGame,UUTUIFrontEnd_Credits);
@@ -1117,6 +1233,7 @@ DECLARE_NATIVE_TYPE(UTGame,UUTUITabPage_EpicContent);
 #define AUTO_INITIALIZE_REGISTRANTS_UTGAME_UIFRONTEND \
 	UUTUICharacterPartMenuList::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindUTGameUUTUICharacterPartMenuListNative; \
+	UUTUIDynamicOptionList::StaticClass(); \
 	UUTUIFrontEnd::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindUTGameUUTUIFrontEndNative; \
 	UUTUIFrontEnd_CharacterCustomization::StaticClass(); \
@@ -1178,6 +1295,7 @@ IMPLEMENT_NATIVE_HANDLER(UTGame,UUTUIFrontEnd_LoginScreen);
 
 NATIVE_INFO(UUTUIFrontEnd_SettingsVideoAdvanced) GUTGameUUTUIFrontEnd_SettingsVideoAdvancedNatives[] = 
 { 
+	MAP_NATIVE(UUTUIFrontEnd_SettingsVideoAdvanced,execResetToDefaults)
 	MAP_NATIVE(UUTUIFrontEnd_SettingsVideoAdvanced,execGetVideoSettingValue)
 	MAP_NATIVE(UUTUIFrontEnd_SettingsVideoAdvanced,execSetVideoSettingValueArray)
 	MAP_NATIVE(UUTUIFrontEnd_SettingsVideoAdvanced,execSetVideoSettingValue)
@@ -1258,8 +1376,11 @@ IMPLEMENT_NATIVE_HANDLER(UTGame,UUTUITabPage_EpicContent);
 VERIFY_CLASS_OFFSET_NODIE(U,UTUICharacterPartMenuList,Meshes)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUICharacterPartMenuList,PartRotation)
 VERIFY_CLASS_SIZE_NODIE(UUTUICharacterPartMenuList)
+VERIFY_CLASS_OFFSET_NODIE(U,UTUIDynamicOptionList,DynamicOptionTemplates)
+VERIFY_CLASS_OFFSET_NODIE(U,UTUIDynamicOptionList,__OnSetupOptionBindings__Delegate)
+VERIFY_CLASS_SIZE_NODIE(UUTUIDynamicOptionList)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIFrontEnd,ButtonBar)
-VERIFY_CLASS_OFFSET_NODIE(U,UTUIFrontEnd,VersionFont)
+VERIFY_CLASS_OFFSET_NODIE(U,UTUIFrontEnd,LastURL)
 VERIFY_CLASS_SIZE_NODIE(UUTUIFrontEnd)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIFrontEnd_CharacterCustomization,PreviewActor)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIFrontEnd_CharacterCustomization,CameraRotationSpeed)
@@ -1271,7 +1392,7 @@ VERIFY_CLASS_OFFSET_NODIE(U,UTUIFrontEnd_CustomScreen,DescriptionLabel)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIFrontEnd_CustomScreen,DescriptionMap)
 VERIFY_CLASS_SIZE_NODIE(UUTUIFrontEnd_CustomScreen)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIFrontEnd_LoginScreen,CreateProfileScene)
-VERIFY_CLASS_OFFSET_NODIE(U,UTUIFrontEnd_LoginScreen,PlayerNames)
+VERIFY_CLASS_OFFSET_NODIE(U,UTUIFrontEnd_LoginScreen,__OnCancelSelection__Delegate)
 VERIFY_CLASS_SIZE_NODIE(UUTUIFrontEnd_LoginScreen)
 VERIFY_CLASS_SIZE_NODIE(UUTUIFrontEnd_MapSelection)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIFrontEnd_SettingsVideoAdvanced,SettingWidgetMapping)

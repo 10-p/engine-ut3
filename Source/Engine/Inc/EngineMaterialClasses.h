@@ -1084,7 +1084,6 @@ class UMaterialExpressionParameter : public UMaterialExpression
 {
 public:
     //## BEGIN PROPS MaterialExpressionParameter
-    FName ParameterName;
     FGuid ExpressionGUID;
     //## END PROPS MaterialExpressionParameter
 
@@ -1110,6 +1109,7 @@ class UMaterialExpressionScalarParameter : public UMaterialExpressionParameter
 {
 public:
     //## BEGIN PROPS MaterialExpressionScalarParameter
+    FName ParameterName;
     FLOAT DefaultValue;
     //## END PROPS MaterialExpressionScalarParameter
 
@@ -1122,6 +1122,7 @@ class UMaterialExpressionStaticComponentMaskParameter : public UMaterialExpressi
 {
 public:
     //## BEGIN PROPS MaterialExpressionStaticComponentMaskParameter
+    FName ParameterName;
     FExpressionInput Input;
     BITFIELD DefaultR:1;
     BITFIELD DefaultG:1;
@@ -1147,6 +1148,7 @@ class UMaterialExpressionStaticSwitchParameter : public UMaterialExpressionParam
 {
 public:
     //## BEGIN PROPS MaterialExpressionStaticSwitchParameter
+    FName ParameterName;
     BITFIELD DefaultValue:1;
     BITFIELD ExtendedCaptionDisplay:1;
     FExpressionInput A;
@@ -1170,6 +1172,7 @@ class UMaterialExpressionVectorParameter : public UMaterialExpressionParameter
 {
 public:
     //## BEGIN PROPS MaterialExpressionVectorParameter
+    FName ParameterName;
     FLinearColor DefaultValue;
     //## END PROPS MaterialExpressionVectorParameter
 
@@ -1534,19 +1537,6 @@ public:
 	virtual void SetDefaultTexture();
 };
 
-class UMaterialExpressionTextureSampleParameterSubUV : public UMaterialExpressionTextureSampleParameter2D
-{
-public:
-    //## BEGIN PROPS MaterialExpressionTextureSampleParameterSubUV
-    //## END PROPS MaterialExpressionTextureSampleParameterSubUV
-
-    DECLARE_CLASS(UMaterialExpressionTextureSampleParameterSubUV,UMaterialExpressionTextureSampleParameter2D,0,Engine)
-	virtual INT Compile(FMaterialCompiler* Compiler);
-	virtual FString GetCaption() const;
-	virtual UBOOL TextureIsValid( UTexture* InTexture );
-	virtual const TCHAR* GetRequirements();
-};
-
 class UMaterialExpressionTextureSampleParameterCube : public UMaterialExpressionTextureSampleParameter
 {
 public:
@@ -1658,24 +1648,6 @@ public:
 	virtual void GetOutputs(TArray<FExpressionOutput>& Outputs) const;
 };
 
-class UMaterialExpressionWorldPosition : public UMaterialExpression
-{
-public:
-    //## BEGIN PROPS MaterialExpressionWorldPosition
-    //## END PROPS MaterialExpressionWorldPosition
-
-    DECLARE_CLASS(UMaterialExpressionWorldPosition,UMaterialExpression,0,Engine)
-	virtual INT Compile(FMaterialCompiler* Compiler);
-	virtual FString GetCaption() const;
-
-	/**
-	 * Replaces references to the passed in expression with references to a different expression or NULL.
-	 * @param	OldExpression		Expression to find reference to.
-	 * @param	NewExpression		Expression to replace reference with.
-	 */
-	virtual void SwapReferenceTo(UMaterialExpression* OldExpression,UMaterialExpression* NewExpression = NULL);
-};
-
 class UMaterialInstance : public UMaterialInterface
 {
 public:
@@ -1683,8 +1655,8 @@ public:
     class UPhysicalMaterial* PhysMaterial;
     class UMaterialInterface* Parent;
     BITFIELD bHasStaticPermutationResource:1;
-    BITFIELD bStaticPermutationDirty:1;
     BITFIELD ReentrantFlag:1;
+    BITFIELD bStaticPermutationDirty:1;
     FStaticParameterSet* StaticParameters[2];
     FMaterialResource* StaticPermutationResources[2];
     class FMaterialInstanceResource* Resources[2];
@@ -1966,8 +1938,6 @@ struct FParameterValueOverTime
     BITFIELD bAutoActivate:1;
     FLOAT CycleTime;
     BITFIELD bNormalizeTime:1;
-    FLOAT OffsetTime;
-    BITFIELD bOffsetFromEnd:1;
 };
 
 struct FFontParameterValueOverTime : public FParameterValueOverTime
@@ -2012,7 +1982,6 @@ class UMaterialInstanceTimeVarying : public UMaterialInstance
 public:
     //## BEGIN PROPS MaterialInstanceTimeVarying
     BITFIELD bAutoActivateAll:1;
-    FLOAT Duration;
     TArrayNoInit<struct FFontParameterValueOverTime> FontParameterValues;
     TArrayNoInit<struct FScalarParameterValueOverTime> ScalarParameterValues;
     TArrayNoInit<struct FTextureParameterValueOverTime> TextureParameterValues;
@@ -2023,7 +1992,6 @@ public:
     virtual void SetScalarParameterValue(FName ParameterName,FLOAT Value);
     virtual void SetScalarCurveParameterValue(FName ParameterName,FInterpCurveFloat Value);
     virtual void SetScalarStartTime(FName ParameterName,FLOAT Value);
-    virtual void SetDuration(FLOAT Value);
     virtual void SetTextureParameterValue(FName ParameterName,class UTexture* Value);
     virtual void SetVectorParameterValue(FName ParameterName,FLinearColor Value);
     virtual void SetVectorCurveParameterValue(FName ParameterName,FInterpCurveVector Value);
@@ -2036,12 +2004,6 @@ public:
         P_GET_FLOAT(Value);
         P_FINISH;
         SetScalarStartTime(ParameterName,Value);
-    }
-    DECLARE_FUNCTION(execSetDuration)
-    {
-        P_GET_FLOAT(Value);
-        P_FINISH;
-        SetDuration(Value);
     }
     DECLARE_FUNCTION(execSetVectorCurveParameterValue)
     {
@@ -2107,7 +2069,6 @@ AUTOGENERATE_FUNCTION(UMaterialInstanceTimeVarying,-1,execSetVectorStartTime);
 AUTOGENERATE_FUNCTION(UMaterialInstanceTimeVarying,-1,execSetVectorCurveParameterValue);
 AUTOGENERATE_FUNCTION(UMaterialInstanceTimeVarying,-1,execSetVectorParameterValue);
 AUTOGENERATE_FUNCTION(UMaterialInstanceTimeVarying,-1,execSetTextureParameterValue);
-AUTOGENERATE_FUNCTION(UMaterialInstanceTimeVarying,-1,execSetDuration);
 AUTOGENERATE_FUNCTION(UMaterialInstanceTimeVarying,-1,execSetScalarStartTime);
 AUTOGENERATE_FUNCTION(UMaterialInstanceTimeVarying,-1,execSetScalarCurveParameterValue);
 AUTOGENERATE_FUNCTION(UMaterialInstanceTimeVarying,-1,execSetScalarParameterValue);
@@ -2189,13 +2150,11 @@ DECLARE_NATIVE_TYPE(Engine,UMaterialExpressionTextureSampleParameter);
 DECLARE_NATIVE_TYPE(Engine,UMaterialExpressionTextureSampleParameter2D);
 DECLARE_NATIVE_TYPE(Engine,UMaterialExpressionTextureSampleParameterCube);
 DECLARE_NATIVE_TYPE(Engine,UMaterialExpressionTextureSampleParameterMovie);
-DECLARE_NATIVE_TYPE(Engine,UMaterialExpressionTextureSampleParameterSubUV);
 DECLARE_NATIVE_TYPE(Engine,UMaterialExpressionTime);
 DECLARE_NATIVE_TYPE(Engine,UMaterialExpressionTransform);
 DECLARE_NATIVE_TYPE(Engine,UMaterialExpressionTransformPosition);
 DECLARE_NATIVE_TYPE(Engine,UMaterialExpressionVectorParameter);
 DECLARE_NATIVE_TYPE(Engine,UMaterialExpressionVertexColor);
-DECLARE_NATIVE_TYPE(Engine,UMaterialExpressionWorldPosition);
 DECLARE_NATIVE_TYPE(Engine,UMaterialInstance);
 DECLARE_NATIVE_TYPE(Engine,UMaterialInstanceConstant);
 DECLARE_NATIVE_TYPE(Engine,UMaterialInstanceTimeVarying);
@@ -2268,13 +2227,11 @@ DECLARE_NATIVE_TYPE(Engine,UMaterialInstanceTimeVarying);
 	UMaterialExpressionTextureSampleParameter2D::StaticClass(); \
 	UMaterialExpressionTextureSampleParameterCube::StaticClass(); \
 	UMaterialExpressionTextureSampleParameterMovie::StaticClass(); \
-	UMaterialExpressionTextureSampleParameterSubUV::StaticClass(); \
 	UMaterialExpressionTime::StaticClass(); \
 	UMaterialExpressionTransform::StaticClass(); \
 	UMaterialExpressionTransformPosition::StaticClass(); \
 	UMaterialExpressionVectorParameter::StaticClass(); \
 	UMaterialExpressionVertexColor::StaticClass(); \
-	UMaterialExpressionWorldPosition::StaticClass(); \
 	UMaterialInstance::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindEngineUMaterialInstanceNative; \
 	UMaterialInstanceConstant::StaticClass(); \
@@ -2318,7 +2275,6 @@ NATIVE_INFO(UMaterialInstanceTimeVarying) GEngineUMaterialInstanceTimeVaryingNat
 	MAP_NATIVE(UMaterialInstanceTimeVarying,execSetVectorCurveParameterValue)
 	MAP_NATIVE(UMaterialInstanceTimeVarying,execSetVectorParameterValue)
 	MAP_NATIVE(UMaterialInstanceTimeVarying,execSetTextureParameterValue)
-	MAP_NATIVE(UMaterialInstanceTimeVarying,execSetDuration)
 	MAP_NATIVE(UMaterialInstanceTimeVarying,execSetScalarStartTime)
 	MAP_NATIVE(UMaterialInstanceTimeVarying,execSetScalarCurveParameterValue)
 	MAP_NATIVE(UMaterialInstanceTimeVarying,execSetScalarParameterValue)
@@ -2435,7 +2391,6 @@ VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionOneMinus)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionPanner,Coordinate)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionPanner,SpeedY)
 VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionPanner)
-VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionParameter,ParameterName)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionParameter,ExpressionGUID)
 VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionParameter)
 VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionParticleSubUV)
@@ -2447,6 +2402,7 @@ VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionReflectionVector)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionRotator,Coordinate)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionRotator,Speed)
 VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionRotator)
+VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionScalarParameter,ParameterName)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionScalarParameter,DefaultValue)
 VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionScalarParameter)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionSceneDepth,Coordinates)
@@ -2460,10 +2416,10 @@ VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionSine,Period)
 VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionSine)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionSquareRoot,Input)
 VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionSquareRoot)
-VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionStaticComponentMaskParameter,Input)
+VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionStaticComponentMaskParameter,ParameterName)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionStaticComponentMaskParameter,InstanceOverride)
 VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionStaticComponentMaskParameter)
-VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionStaticSwitchParameter,A)
+VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionStaticSwitchParameter,ParameterName)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionStaticSwitchParameter,InstanceOverride)
 VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionStaticSwitchParameter)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionSubtract,A)
@@ -2481,7 +2437,6 @@ VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionTextureSampleParameter)
 VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionTextureSampleParameter2D)
 VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionTextureSampleParameterCube)
 VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionTextureSampleParameterMovie)
-VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionTextureSampleParameterSubUV)
 VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionTime)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionTransform,Input)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionTransform,TransformType)
@@ -2489,17 +2444,17 @@ VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionTransform)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionTransformPosition,Input)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionTransformPosition,TransformType)
 VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionTransformPosition)
+VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionVectorParameter,ParameterName)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialExpressionVectorParameter,DefaultValue)
 VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionVectorParameter)
 VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionVertexColor)
-VERIFY_CLASS_SIZE_NODIE(UMaterialExpressionWorldPosition)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialInstance,PhysMaterial)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialInstance,ReferencedTextures)
 VERIFY_CLASS_SIZE_NODIE(UMaterialInstance)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialInstanceConstant,FontParameterValues)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialInstanceConstant,VectorParameterValues)
 VERIFY_CLASS_SIZE_NODIE(UMaterialInstanceConstant)
-VERIFY_CLASS_OFFSET_NODIE(U,MaterialInstanceTimeVarying,Duration)
+VERIFY_CLASS_OFFSET_NODIE(U,MaterialInstanceTimeVarying,FontParameterValues)
 VERIFY_CLASS_OFFSET_NODIE(U,MaterialInstanceTimeVarying,VectorParameterValues)
 VERIFY_CLASS_SIZE_NODIE(UMaterialInstanceTimeVarying)
 #endif // VERIFY_CLASS_SIZES

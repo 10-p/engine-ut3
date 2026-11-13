@@ -92,6 +92,7 @@ public:
     FLOAT Health;
     FLOAT LinkHealMult;
     BITFIELD bIsNeutral:1;
+    BITFIELD bAssociatePlayerStarts:1;
     //## END PROPS UTOnslaughtObjective
 
     virtual UBOOL IsKeyBeaconObjective(class AUTPlayerController* PC);
@@ -112,13 +113,7 @@ class AUTOnslaughtNodeObjective : public AUTOnslaughtObjective
 {
 public:
     //## BEGIN PROPS UTOnslaughtNodeObjective
-    FLOAT ConstructionTime;
-    class USoundCue* DestroyedSound;
-    class USoundCue* ConstructedSound;
-    class USoundCue* StartConstructionSound;
-    class USoundCue* ActiveSound;
-    class USoundCue* HealingSound;
-    class USoundCue* HealedSound;
+    BITFIELD bIsTeleportDestination:1 GCC_BITFIELD_MAGIC;
     BITFIELD bSevered:1;
     BITFIELD bWasSevered:1;
     BITFIELD bStandalone:1;
@@ -126,6 +121,14 @@ public:
     BITFIELD bDualPrimeCore:1;
     BITFIELD bDrawBeaconIcon:1;
     BITFIELD bNeverCalledPrimeNode:1;
+    BITFIELD bIsPrimeNode:1;
+    FLOAT ConstructionTime;
+    class USoundCue* DestroyedSound;
+    class USoundCue* ConstructedSound;
+    class USoundCue* StartConstructionSound;
+    class USoundCue* ActiveSound;
+    class USoundCue* HealingSound;
+    class USoundCue* HealedSound;
     FInterpCurveFloat AttackEffectCurve;
     INT MinPlayerCount;
     class AUTOnslaughtNodeObjective* LinkedNodes[8];
@@ -218,7 +221,10 @@ public:
     BITFIELD bReverseForThisCore:1;
     BITFIELD bNoCoreSwitch:1;
     BITFIELD bNecrisCore:1;
+    BITFIELD bOnlyLeviathanAttack:1;
     BITFIELD bResettingCore:1;
+    BITFIELD bNeverAttack:1;
+    class AUTVehicle_Leviathan* CachedLeviathan;
     INT ProcessedTarydium;
     class USkeletalMeshComponent* BaseMesh;
     class UMaterialInstanceConstant* BaseMaterialInstance;
@@ -401,6 +407,7 @@ public:
     FLOAT EnemyReturnPrebuildTime;
     FStringNoInit OrbString;
     INT HomeHiddenCount;
+    BITFIELD bFinishedPreBuild:1;
     //## END PROPS UTOnslaughtFlag
 
     virtual void NativePostRenderFor(class APlayerController* PC,class UCanvas* Canvas,FVector CameraPosition,FVector CameraDir);
@@ -482,8 +489,8 @@ public:
     TArrayNoInit<struct FLinkSetup> LinkSetups;
     FName ActiveSetupName;
     BITFIELD bEnableEditorPreview:1;
-    BITFIELD bSaveSetupToIni:1;
     FName EditorPreviewSetup;
+    BITFIELD bSaveSetupToIni:1;
     //## END PROPS UTOnslaughtMapInfo
 
     void SaveLinkSetupToIni(FName SetupName);
@@ -664,7 +671,7 @@ VERIFY_CLASS_SIZE_NODIE(AUTOnslaughtObjective)
 VERIFY_CLASS_OFFSET_NODIE(A,UTOnslaughtPanelNode,PanelBoneScaler)
 VERIFY_CLASS_OFFSET_NODIE(A,UTOnslaughtPanelNode,PanelGibClass)
 VERIFY_CLASS_SIZE_NODIE(AUTOnslaughtPanelNode)
-VERIFY_CLASS_OFFSET_NODIE(A,UTOnslaughtPowerCore,ProcessedTarydium)
+VERIFY_CLASS_OFFSET_NODIE(A,UTOnslaughtPowerCore,CachedLeviathan)
 VERIFY_CLASS_OFFSET_NODIE(A,UTOnslaughtPowerCore,CoreDestroyWaveForm)
 VERIFY_CLASS_SIZE_NODIE(AUTOnslaughtPowerCore)
 VERIFY_CLASS_OFFSET_NODIE(A,UTOnslaughtPowernode,EnergySphere)

@@ -46,7 +46,6 @@ AUTOGENERATE_NAME(RegisterEvent)
 AUTOGENERATE_NAME(RemoveValueEntry)
 AUTOGENERATE_NAME(Toggled)
 AUTOGENERATE_NAME(VerifyDefaultCaseValue)
-AUTOGENERATE_NAME(VersionUpdated)
 
 #ifndef NAMES_ONLY
 
@@ -376,14 +375,6 @@ struct FSeqEventLink
     }
 };
 
-struct SequenceOp_eventVersionUpdated_Parms
-{
-    INT OldVersion;
-    INT NewVersion;
-    SequenceOp_eventVersionUpdated_Parms(EEventParm)
-    {
-    }
-};
 struct SequenceOp_eventDeactivated_Parms
 {
     SequenceOp_eventDeactivated_Parms(EEventParm)
@@ -444,13 +435,6 @@ public:
     {
         P_FINISH;
         PublishLinkedVariableValues();
-    }
-    void eventVersionUpdated(INT OldVersion,INT NewVersion)
-    {
-        SequenceOp_eventVersionUpdated_Parms Parms(EC_EventParm);
-        Parms.OldVersion=OldVersion;
-        Parms.NewVersion=NewVersion;
-        ProcessEvent(FindFunctionChecked(ENGINE_VersionUpdated),&Parms);
     }
     void eventDeactivated()
     {
@@ -790,7 +774,6 @@ public:
     //## BEGIN PROPS SeqAct_ActivateRemoteEvent
     class AActor* Instigator;
     FName EventName;
-    BITFIELD bStatusIsOk:1;
     //## END PROPS SeqAct_ActivateRemoteEvent
 
     DECLARE_CLASS(USeqAct_ActivateRemoteEvent,USequenceAction,0,Engine)
@@ -821,23 +804,6 @@ public:
 
     DECLARE_CLASS(USeqAct_AttachToEvent,USequenceAction,0,Engine)
 	void Activated();
-};
-
-class USeqAct_CameraFade : public USequenceAction
-{
-public:
-    //## BEGIN PROPS SeqAct_CameraFade
-    FColor FadeColor;
-    FVector2D FadeAlpha;
-    FLOAT FadeTime;
-    BITFIELD bPersistFade:1;
-    FLOAT FadeTimeRemaining;
-    TArrayNoInit<class ACamera*> CachedCameras;
-    //## END PROPS SeqAct_CameraFade
-
-    DECLARE_CLASS(USeqAct_CameraFade,USequenceAction,0,Engine)
-	void Activated();
-	UBOOL UpdateOp(FLOAT DeltaTime);
 };
 
 class USeqAct_CameraLookAt : public USequenceAction
@@ -900,36 +866,6 @@ public:
 
     DECLARE_CLASS(USeqAct_CauseDamageRadial,USequenceAction,0,Engine)
 	void Activated();
-};
-
-class USeqAct_ChangeCollision : public USequenceAction
-{
-public:
-    //## BEGIN PROPS SeqAct_ChangeCollision
-    BITFIELD bCollideActors:1;
-    BITFIELD bBlockActors:1;
-    BITFIELD bIgnoreEncroachers:1;
-    BYTE CollisionType GCC_BITFIELD_MAGIC;
-    //## END PROPS SeqAct_ChangeCollision
-
-    DECLARE_CLASS(USeqAct_ChangeCollision,USequenceAction,0,Engine)
-	void UpdateObject()
-	{
-		Super::UpdateObject();
-		if (bBlockActors)
-		{
-			CollisionType = COLLIDE_BlockAll;
-		}
-		else
-		if (bCollideActors)
-		{
-			CollisionType = COLLIDE_TouchAll;
-		}
-		else
-		{
-			CollisionType = COLLIDE_NoCollision;
-		}
-	}
 };
 
 class USeqAct_CommitMapChange : public USequenceAction
@@ -1377,7 +1313,6 @@ public:
     FLOAT ForceStartPosition;
     BITFIELD bIsPlaying:1;
     BITFIELD bPaused:1;
-    BITFIELD bIsBeingEdited:1;
     BITFIELD bLooping:1;
     BITFIELD bRewindOnPlay:1;
     BITFIELD bNoResetOnRewind:1;
@@ -1388,6 +1323,7 @@ public:
     BITFIELD bClientSideOnly:1;
     BITFIELD bSkipUpdateIfNotVisible:1;
     BITFIELD bIsSkippable:1;
+    BITFIELD bIsBeingEdited:1;
     TArrayNoInit<class ACoverLink*> LinkedCover;
     class UInterpData* InterpData;
     TArrayNoInit<class UInterpGroupInst*> GroupInst;
@@ -1551,7 +1487,6 @@ public:
     //## BEGIN PROPS SeqAct_LevelStreaming
     class ULevelStreaming* Level;
     FName LevelName;
-    BITFIELD bStatusIsOk:1;
     //## END PROPS SeqAct_LevelStreaming
 
     DECLARE_CLASS(USeqAct_LevelStreaming,USeqAct_LevelStreamingBase,0,Engine)
@@ -1573,8 +1508,6 @@ class USeqAct_MultiLevelStreaming : public USeqAct_LevelStreamingBase
 public:
     //## BEGIN PROPS SeqAct_MultiLevelStreaming
     TArrayNoInit<struct FLevelStreamingNameCombo> Levels;
-    BITFIELD bUnloadAllOtherLevels:1;
-    BITFIELD bStatusIsOk:1;
     //## END PROPS SeqAct_MultiLevelStreaming
 
     DECLARE_CLASS(USeqAct_MultiLevelStreaming,USeqAct_LevelStreamingBase,0,Engine)
@@ -1591,7 +1524,6 @@ public:
     //## BEGIN PROPS SeqAct_LevelVisibility
     class ULevelStreaming* Level;
     FName LevelName;
-    BITFIELD bStatusIsOk:1;
     //## END PROPS SeqAct_LevelVisibility
 
     DECLARE_CLASS(USeqAct_LevelVisibility,USeqAct_Latent,0,Engine)
@@ -1609,11 +1541,11 @@ public:
     class UCameraAnim* CameraAnim;
     BITFIELD bLoop:1;
     BITFIELD bRandomStartTime:1;
-    BITFIELD bStopped:1;
     FLOAT BlendInTime;
     FLOAT BlendOutTime;
     FLOAT Rate;
     FLOAT IntensityScale;
+    BITFIELD bStopped:1;
     FLOAT AnimTimeRemaining;
     //## END PROPS SeqAct_PlayCameraAnim
 
@@ -1651,7 +1583,6 @@ public:
     FName MainLevelName;
     TArrayNoInit<FName> InitiallyLoadedSecondaryLevelNames;
     BITFIELD bIsHighPriority:1;
-    BITFIELD bStatusIsOk:1;
     //## END PROPS SeqAct_PrepareMapChange
 
     DECLARE_CLASS(USeqAct_PrepareMapChange,USeqAct_Latent,0,Engine)
@@ -2289,7 +2220,6 @@ class USeqVar_Object : public USequenceVariable
 public:
     //## BEGIN PROPS SeqVar_Object
     class UObject* ObjValue;
-    TArrayNoInit<class UClass*> SupportedClasses;
     //## END PROPS SeqVar_Object
 
     DECLARE_CLASS(USeqVar_Object,USequenceVariable,0,Engine)
@@ -2323,20 +2253,6 @@ public:
 
 	virtual void PublishValue(USequenceOp *Op, UProperty *Property, FSeqVarLink &VarLink);
 	virtual void PopulateValue(USequenceOp *Op, UProperty *Property, FSeqVarLink &VarLink);
-};
-
-class USeqVar_Group : public USeqVar_Object
-{
-public:
-    //## BEGIN PROPS SeqVar_Group
-    FName GroupName;
-    BITFIELD bCachedList:1;
-    TArrayNoInit<class UObject*> Actors;
-    //## END PROPS SeqVar_Group
-
-    DECLARE_CLASS(USeqVar_Group,USeqVar_Object,0,Engine)
-	virtual FString GetValueStr();
-	virtual UObject** GetObjectRef(INT Idx);
 };
 
 class USeqVar_MusicTrack : public USeqVar_Object
@@ -3048,7 +2964,6 @@ class USeqAct_RandomSwitch : public USeqAct_Switch
 {
 public:
     //## BEGIN PROPS SeqAct_RandomSwitch
-    TArrayNoInit<INT> AutoDisabledIndices;
     //## END PROPS SeqAct_RandomSwitch
 
     DECLARE_CLASS(USeqAct_RandomSwitch,USeqAct_Switch,0,Engine)
@@ -3666,10 +3581,10 @@ public:
     FLOAT ReTriggerDelay;
     BITFIELD bEnabled:1;
     BITFIELD bPlayerOnly:1;
-    BITFIELD bRegistered:1;
     BITFIELD bClientSideOnly:1;
     BYTE Priority GCC_BITFIELD_MAGIC;
     INT MaxWidth;
+    BITFIELD bRegistered:1;
     TArrayNoInit<struct FQueuedActivationInfo> QueuedActivations;
     //## END PROPS SequenceEvent
 
@@ -3855,7 +3770,6 @@ class USeqEvent_RemoteEvent : public USequenceEvent
 public:
     //## BEGIN PROPS SeqEvent_RemoteEvent
     FName EventName;
-    BITFIELD bStatusIsOk:1;
     //## END PROPS SeqEvent_RemoteEvent
 
     DECLARE_CLASS(USeqEvent_RemoteEvent,USequenceEvent,0,Engine)
@@ -3980,13 +3894,11 @@ DECLARE_NATIVE_TYPE(Engine,USeqAct_AddInt);
 DECLARE_NATIVE_TYPE(Engine,USeqAct_AIMoveToActor);
 DECLARE_NATIVE_TYPE(Engine,USeqAct_ApplySoundNode);
 DECLARE_NATIVE_TYPE(Engine,USeqAct_AttachToEvent);
-DECLARE_NATIVE_TYPE(Engine,USeqAct_CameraFade);
 DECLARE_NATIVE_TYPE(Engine,USeqAct_CameraLookAt);
 DECLARE_NATIVE_TYPE(Engine,USeqAct_CastToFloat);
 DECLARE_NATIVE_TYPE(Engine,USeqAct_CastToInt);
 DECLARE_NATIVE_TYPE(Engine,USeqAct_CauseDamage);
 DECLARE_NATIVE_TYPE(Engine,USeqAct_CauseDamageRadial);
-DECLARE_NATIVE_TYPE(Engine,USeqAct_ChangeCollision);
 DECLARE_NATIVE_TYPE(Engine,USeqAct_CommitMapChange);
 DECLARE_NATIVE_TYPE(Engine,USeqAct_CrossFadeMusicTracks);
 DECLARE_NATIVE_TYPE(Engine,USeqAct_Delay);
@@ -4085,7 +3997,6 @@ DECLARE_NATIVE_TYPE(Engine,USequenceVariable);
 DECLARE_NATIVE_TYPE(Engine,USeqVar_Bool);
 DECLARE_NATIVE_TYPE(Engine,USeqVar_External);
 DECLARE_NATIVE_TYPE(Engine,USeqVar_Float);
-DECLARE_NATIVE_TYPE(Engine,USeqVar_Group);
 DECLARE_NATIVE_TYPE(Engine,USeqVar_Int);
 DECLARE_NATIVE_TYPE(Engine,USeqVar_MusicTrack);
 DECLARE_NATIVE_TYPE(Engine,USeqVar_MusicTrackBank);
@@ -4111,13 +4022,11 @@ DECLARE_NATIVE_TYPE(Engine,USeqVar_Vector);
 	USeqAct_AIMoveToActor::StaticClass(); \
 	USeqAct_ApplySoundNode::StaticClass(); \
 	USeqAct_AttachToEvent::StaticClass(); \
-	USeqAct_CameraFade::StaticClass(); \
 	USeqAct_CameraLookAt::StaticClass(); \
 	USeqAct_CastToFloat::StaticClass(); \
 	USeqAct_CastToInt::StaticClass(); \
 	USeqAct_CauseDamage::StaticClass(); \
 	USeqAct_CauseDamageRadial::StaticClass(); \
-	USeqAct_ChangeCollision::StaticClass(); \
 	USeqAct_CommitMapChange::StaticClass(); \
 	USeqAct_CrossFadeMusicTracks::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindEngineUSeqAct_CrossFadeMusicTracksNative; \
@@ -4224,7 +4133,6 @@ DECLARE_NATIVE_TYPE(Engine,USeqVar_Vector);
 	USeqVar_Bool::StaticClass(); \
 	USeqVar_External::StaticClass(); \
 	USeqVar_Float::StaticClass(); \
-	USeqVar_Group::StaticClass(); \
 	USeqVar_Int::StaticClass(); \
 	USeqVar_MusicTrack::StaticClass(); \
 	USeqVar_MusicTrackBank::StaticClass(); \
@@ -4337,9 +4245,6 @@ VERIFY_CLASS_OFFSET_NODIE(U,SeqAct_ApplySoundNode,PlaySound)
 VERIFY_CLASS_OFFSET_NODIE(U,SeqAct_ApplySoundNode,ApplyNode)
 VERIFY_CLASS_SIZE_NODIE(USeqAct_ApplySoundNode)
 VERIFY_CLASS_SIZE_NODIE(USeqAct_AttachToEvent)
-VERIFY_CLASS_OFFSET_NODIE(U,SeqAct_CameraFade,FadeColor)
-VERIFY_CLASS_OFFSET_NODIE(U,SeqAct_CameraFade,CachedCameras)
-VERIFY_CLASS_SIZE_NODIE(USeqAct_CameraFade)
 VERIFY_CLASS_OFFSET_NODIE(U,SeqAct_CameraLookAt,InterpSpeedRange)
 VERIFY_CLASS_OFFSET_NODIE(U,SeqAct_CameraLookAt,RemainingTime)
 VERIFY_CLASS_SIZE_NODIE(USeqAct_CameraLookAt)
@@ -4355,8 +4260,6 @@ VERIFY_CLASS_SIZE_NODIE(USeqAct_CauseDamage)
 VERIFY_CLASS_OFFSET_NODIE(U,SeqAct_CauseDamageRadial,DamageType)
 VERIFY_CLASS_OFFSET_NODIE(U,SeqAct_CauseDamageRadial,Instigator)
 VERIFY_CLASS_SIZE_NODIE(USeqAct_CauseDamageRadial)
-VERIFY_CLASS_OFFSET_NODIE(U,SeqAct_ChangeCollision,CollisionType)
-VERIFY_CLASS_SIZE_NODIE(USeqAct_ChangeCollision)
 VERIFY_CLASS_SIZE_NODIE(USeqAct_CommitMapChange)
 VERIFY_CLASS_OFFSET_NODIE(U,SeqAct_CrossFadeMusicTracks,TrackBankName)
 VERIFY_CLASS_OFFSET_NODIE(U,SeqAct_CrossFadeMusicTracks,NextTrackToPlay)
@@ -4427,7 +4330,6 @@ VERIFY_CLASS_SIZE_NODIE(USeqAct_Possess)
 VERIFY_CLASS_OFFSET_NODIE(U,SeqAct_PrepareMapChange,MainLevelName)
 VERIFY_CLASS_OFFSET_NODIE(U,SeqAct_PrepareMapChange,InitiallyLoadedSecondaryLevelNames)
 VERIFY_CLASS_SIZE_NODIE(USeqAct_PrepareMapChange)
-VERIFY_CLASS_OFFSET_NODIE(U,SeqAct_RandomSwitch,AutoDisabledIndices)
 VERIFY_CLASS_SIZE_NODIE(USeqAct_RandomSwitch)
 VERIFY_CLASS_OFFSET_NODIE(U,SeqAct_RangeSwitch,Ranges)
 VERIFY_CLASS_SIZE_NODIE(USeqAct_RangeSwitch)
@@ -4575,9 +4477,6 @@ VERIFY_CLASS_OFFSET_NODIE(U,SeqVar_External,VariableLabel)
 VERIFY_CLASS_SIZE_NODIE(USeqVar_External)
 VERIFY_CLASS_OFFSET_NODIE(U,SeqVar_Float,FloatValue)
 VERIFY_CLASS_SIZE_NODIE(USeqVar_Float)
-VERIFY_CLASS_OFFSET_NODIE(U,SeqVar_Group,GroupName)
-VERIFY_CLASS_OFFSET_NODIE(U,SeqVar_Group,Actors)
-VERIFY_CLASS_SIZE_NODIE(USeqVar_Group)
 VERIFY_CLASS_OFFSET_NODIE(U,SeqVar_Int,IntValue)
 VERIFY_CLASS_SIZE_NODIE(USeqVar_Int)
 VERIFY_CLASS_OFFSET_NODIE(U,SeqVar_MusicTrack,MusicTrack)
@@ -4590,7 +4489,6 @@ VERIFY_CLASS_OFFSET_NODIE(U,SeqVar_Named,ExpectedType)
 VERIFY_CLASS_OFFSET_NODIE(U,SeqVar_Named,FindVarName)
 VERIFY_CLASS_SIZE_NODIE(USeqVar_Named)
 VERIFY_CLASS_OFFSET_NODIE(U,SeqVar_Object,ObjValue)
-VERIFY_CLASS_OFFSET_NODIE(U,SeqVar_Object,SupportedClasses)
 VERIFY_CLASS_SIZE_NODIE(USeqVar_Object)
 VERIFY_CLASS_OFFSET_NODIE(U,SeqVar_ObjectList,ObjList)
 VERIFY_CLASS_SIZE_NODIE(USeqVar_ObjectList)

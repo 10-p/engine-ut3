@@ -1055,6 +1055,14 @@ public:
 
 };
 
+struct FUIMouseBounds
+{
+    BITFIELD bFullscreenOnly:1;
+    FLOAT Value[4];
+    BYTE bPixelValue[4];
+    class UUIObject* BoundaryObject[4];
+};
+
 struct FUIAnchorPosition : public FUIScreenValue_Position
 {
     FLOAT ZDepth;
@@ -3592,6 +3600,13 @@ struct Interaction_eventOnInitialize_Parms
     {
     }
 };
+struct Interaction_eventPostRender_Parms
+{
+    class UCanvas* Canvas;
+    Interaction_eventPostRender_Parms(EEventParm)
+    {
+    }
+};
 struct Interaction_eventTick_Parms
 {
     FLOAT DeltaTime;
@@ -3646,6 +3661,12 @@ public:
     void delegateOnInitialize()
     {
         ProcessDelegate(ENGINE_OnInitialize,&__OnInitialize__Delegate,NULL);
+    }
+    void eventPostRender(class UCanvas* Canvas)
+    {
+        Interaction_eventPostRender_Parms Parms(EC_EventParm);
+        Parms.Canvas=Canvas;
+        ProcessEvent(FindFunctionChecked(ENGINE_PostRender),&Parms);
     }
     void eventTick(FLOAT DeltaTime)
     {
@@ -4114,8 +4135,6 @@ public:
     BITFIELD bDisableToolTips:1;
     BITFIELD bFocusOnActive:1;
     BITFIELD bCaptureUnprocessedInput:1;
-    BITFIELD bFocusedStateRules:1;
-    BITFIELD bIsUIPrimitiveSceneInitialized:1;
     FLOAT UIJoystickDeadZone;
     FLOAT UIAxisMultiplier;
     FLOAT AxisRepeatDelay;
@@ -4124,10 +4143,12 @@ public:
     INT DoubleClickPixelTolerance;
     FLOAT ToolTipInitialDelaySeconds;
     FLOAT ToolTipExpirationSeconds;
+    BITFIELD bFocusedStateRules:1;
     struct FUIKeyRepeatData MouseButtonRepeatInfo;
     TMap< FName,struct FUIAxisEmulationDefinition > AxisEmulationDefinitions;
     struct FUIAxisEmulationData AxisInputEmulation[4];
     class FCanvasScene* CanvasScene;
+    BITFIELD bIsUIPrimitiveSceneInitialized:1;
     //## END PROPS UIInteraction
 
     UBOOL PlayUISound(FName SoundCueName,INT PlayerIndex=0);
@@ -5212,6 +5233,8 @@ public:
     TArrayNoInit<FUIStringNode*> Nodes;
     struct FUICombinedStyleData StringStyleData;
     FVector2D StringExtent;
+    FVector2D StringScale;
+    BITFIELD bAdjustStringScale:1;
     //## END PROPS UIString
 
     virtual UBOOL SetValue(const FString& InputString,UBOOL bIgnoreMarkup);
@@ -6169,7 +6192,7 @@ VERIFY_CLASS_SIZE_NODIE(UUIState)
 VERIFY_CLASS_SIZE_NODIE(UUIState_Disabled)
 VERIFY_CLASS_SIZE_NODIE(UUIState_Enabled)
 VERIFY_CLASS_OFFSET_NODIE(U,UIString,Nodes)
-VERIFY_CLASS_OFFSET_NODIE(U,UIString,StringExtent)
+VERIFY_CLASS_OFFSET_NODIE(U,UIString,StringScale)
 VERIFY_CLASS_SIZE_NODIE(UUIString)
 VERIFY_CLASS_OFFSET_NODIE(U,UIStyle,StyleID)
 VERIFY_CLASS_OFFSET_NODIE(U,UIStyle,StateDataMap)

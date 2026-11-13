@@ -490,7 +490,6 @@ class UInterpTrackFade : public UInterpTrackFloatBase
 {
 public:
     //## BEGIN PROPS InterpTrackFade
-    BITFIELD bPersistFade:1;
     //## END PROPS InterpTrackFade
 
     DECLARE_CLASS(UInterpTrackFade,UInterpTrackFloatBase,0,Engine)

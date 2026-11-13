@@ -125,7 +125,6 @@ public:
     BITFIELD bAllowMatureLanguage:1;
     BITFIELD bEnableVSMShadows:1;
     BITFIELD bEnableBranchingPCFShadows:1;
-    BITFIELD bAllowBetterModulatedShadows:1;
     BITFIELD bRenderTerrainCollisionAsOverlay:1;
     BITFIELD bDisablePhysXHardwareSupport:1;
     BITFIELD bPauseOnLossOfFocus:1;
@@ -165,8 +164,6 @@ public:
     FStringNoInit SceneCaptureCubeActorMaterialName;
     class UTexture2D* RandomAngleTexture;
     FStringNoInit RandomAngleTextureName;
-    class UTexture2D* RandomNormalTexture;
-    FStringNoInit RandomNormalTextureName;
     FLOAT TimeBetweenPurgingPendingKillObjects;
     class UClient* Client;
     TArray<class ULocalPlayer*> GamePlayers;
@@ -224,10 +221,11 @@ public:
     class UAudioDevice* GetAudioDevice();
     FString GetLastMovieName();
     UBOOL PlayLoadMapMovie();
-    void StopMovie(UBOOL bDelayStopUntilGameHasRendered);
+    void StopMovie();
     void RemoveAllOverlays();
     void AddOverlay(class UFont* Font,const FString& Text,FLOAT X,FLOAT Y,FLOAT ScaleX,FLOAT ScaleY,UBOOL bIsCentered);
     void AddOverlayWrapped(class UFont* Font,const FString& Text,FLOAT X,FLOAT Y,FLOAT ScaleX,FLOAT ScaleY,FLOAT WrapWidth);
+    void CheatWasEnabled();
     DECLARE_FUNCTION(execGetCurrentWorldInfo)
     {
         P_FINISH;
@@ -281,9 +279,8 @@ public:
     }
     DECLARE_FUNCTION(execStopMovie)
     {
-        P_GET_UBOOL(bDelayStopUntilGameHasRendered);
         P_FINISH;
-        StopMovie(bDelayStopUntilGameHasRendered);
+        StopMovie();
     }
     DECLARE_FUNCTION(execRemoveAllOverlays)
     {
@@ -313,6 +310,11 @@ public:
         P_GET_FLOAT(WrapWidth);
         P_FINISH;
         AddOverlayWrapped(Font,Text,X,Y,ScaleX,ScaleY,WrapWidth);
+    }
+    DECLARE_FUNCTION(execCheatWasEnabled)
+    {
+        P_FINISH;
+        CheatWasEnabled();
     }
     DECLARE_ABSTRACT_CLASS(UEngine,USubsystem,0|CLASS_Transient|CLASS_Config,Engine)
     static const TCHAR* StaticConfigName() {return TEXT("Engine");}
@@ -607,16 +609,15 @@ public:
     TArrayNoInit<FString> ServerActors;
     FStringNoInit TravelURL;
     BYTE TravelType;
-    BITFIELD bWorldWasLoadedThisTick:1 GCC_BITFIELD_MAGIC;
+    class UOnlineSubsystem* OnlineSubsystem;
+    TArrayNoInit<FName> LevelsToLoadForPendingMapChange;
+    TArrayNoInit<class ULevel*> LoadedLevelsForPendingMapChange;
+    FStringNoInit PendingMapChangeFailureDescription;
     BITFIELD bShouldCommitPendingMapChange:1;
     BITFIELD bShouldSkipLevelStartupEventOnMapCommit:1;
     BITFIELD bShouldSkipLevelBeginningEventOnMapCommit:1;
     BITFIELD bSmoothFrameRate:1;
     BITFIELD bClearAnimSetLinkupCachesOnLoadMap:1;
-    class UOnlineSubsystem* OnlineSubsystem;
-    TArrayNoInit<FName> LevelsToLoadForPendingMapChange;
-    TArrayNoInit<class ULevel*> LoadedLevelsForPendingMapChange;
-    FStringNoInit PendingMapChangeFailureDescription;
     FLOAT MaxSmoothedFrameRate;
     FLOAT MinSmoothedFrameRate;
     TArrayNoInit<struct FLevelStreamingStatus> PendingLevelStreamingStatusUpdates;
@@ -777,6 +778,7 @@ public:
 #endif // !INCLUDED_ENGINE_GAMEENGINE_CLASSES
 #endif // !NAMES_ONLY
 
+AUTOGENERATE_FUNCTION(UEngine,-1,execCheatWasEnabled);
 AUTOGENERATE_FUNCTION(UEngine,-1,execAddOverlayWrapped);
 AUTOGENERATE_FUNCTION(UEngine,-1,execAddOverlay);
 AUTOGENERATE_FUNCTION(UEngine,-1,execRemoveAllOverlays);
@@ -816,6 +818,7 @@ DECLARE_NATIVE_TYPE(Engine,UGameEngine);
 #ifdef NATIVES_ONLY
 NATIVE_INFO(UEngine) GEngineUEngineNatives[] = 
 { 
+	MAP_NATIVE(UEngine,execCheatWasEnabled)
 	MAP_NATIVE(UEngine,execAddOverlayWrapped)
 	MAP_NATIVE(UEngine,execAddOverlay)
 	MAP_NATIVE(UEngine,execRemoveAllOverlays)

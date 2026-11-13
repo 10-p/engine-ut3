@@ -140,74 +140,6 @@ public:
 	virtual void UpdateBounds();
 };
 
-class UPathConstraint : public UObject
-{
-public:
-    //## BEGIN PROPS PathConstraint
-    class UPathConstraint* NextConstraint;
-    //## END PROPS PathConstraint
-
-    DECLARE_CLASS(UPathConstraint,UObject,0,Engine)
-	// Interface
-	virtual UBOOL EvaluatePath( UReachSpec* Spec, APawn* Pawn, INT& out_Cost );
-};
-
-class UPath_AlongLine : public UPathConstraint
-{
-public:
-    //## BEGIN PROPS Path_AlongLine
-    FVector Direction;
-    //## END PROPS Path_AlongLine
-
-    DECLARE_CLASS(UPath_AlongLine,UPathConstraint,0,Engine)
-	// Interface
-	virtual UBOOL EvaluatePath( UReachSpec* Spec, APawn* Pawn, INT& out_Cost );
-};
-
-class UPath_TowardGoal : public UPathConstraint
-{
-public:
-    //## BEGIN PROPS Path_TowardGoal
-    class AActor* GoalActor;
-    //## END PROPS Path_TowardGoal
-
-    DECLARE_CLASS(UPath_TowardGoal,UPathConstraint,0,Engine)
-	// Interface
-	virtual UBOOL EvaluatePath( UReachSpec* Spec, APawn* Pawn, INT& out_Cost );
-};
-
-class UPathGoalEvaluator : public UObject
-{
-public:
-    //## BEGIN PROPS PathGoalEvaluator
-    class UPathGoalEvaluator* NextEvaluator;
-    class ANavigationPoint* GeneratedGoal;
-    INT MaxPathVisits;
-    //## END PROPS PathGoalEvaluator
-
-    DECLARE_CLASS(UPathGoalEvaluator,UObject,0,Engine)
-	// Interface
-	virtual UBOOL InitialAbortCheck( ANavigationPoint* Start, APawn* Pawn );
-	virtual UBOOL EvaluateGoal(ANavigationPoint*& PossibleGoal, APawn* Pawn);
-	virtual UBOOL DetermineFinalGoal( ANavigationPoint*& out_GoalNav );
-};
-
-class UGoal_AtActor : public UPathGoalEvaluator
-{
-public:
-    //## BEGIN PROPS Goal_AtActor
-    class AActor* GoalActor;
-    FLOAT GoalDist;
-    BITFIELD bKeepPartial:1;
-    //## END PROPS Goal_AtActor
-
-    DECLARE_CLASS(UGoal_AtActor,UPathGoalEvaluator,0,Engine)
-	// Interface
-	virtual UBOOL InitialAbortCheck( ANavigationPoint* Start, APawn* Pawn );
-	virtual UBOOL EvaluateGoal(ANavigationPoint*& PossibleGoal, APawn* Pawn);
-	virtual UBOOL DetermineFinalGoal( ANavigationPoint*& out_GoalNav );
-};
-
 #endif // !INCLUDED_ENGINE_AI_CLASSES
 #endif // !NAMES_ONLY
 
@@ -224,11 +156,6 @@ public:
 DECLARE_NATIVE_TYPE(Engine,AAIController);
 DECLARE_NATIVE_TYPE(Engine,UCoverGroupRenderingComponent);
 DECLARE_NATIVE_TYPE(Engine,UCoverMeshComponent);
-DECLARE_NATIVE_TYPE(Engine,UGoal_AtActor);
-DECLARE_NATIVE_TYPE(Engine,UPath_AlongLine);
-DECLARE_NATIVE_TYPE(Engine,UPath_TowardGoal);
-DECLARE_NATIVE_TYPE(Engine,UPathConstraint);
-DECLARE_NATIVE_TYPE(Engine,UPathGoalEvaluator);
 DECLARE_NATIVE_TYPE(Engine,UPathRenderingComponent);
 DECLARE_NATIVE_TYPE(Engine,URouteRenderingComponent);
 
@@ -236,11 +163,6 @@ DECLARE_NATIVE_TYPE(Engine,URouteRenderingComponent);
 	AAIController::StaticClass(); \
 	UCoverGroupRenderingComponent::StaticClass(); \
 	UCoverMeshComponent::StaticClass(); \
-	UGoal_AtActor::StaticClass(); \
-	UPath_AlongLine::StaticClass(); \
-	UPath_TowardGoal::StaticClass(); \
-	UPathConstraint::StaticClass(); \
-	UPathGoalEvaluator::StaticClass(); \
 	UPathRenderingComponent::StaticClass(); \
 	URouteRenderingComponent::StaticClass(); \
 
@@ -258,18 +180,6 @@ VERIFY_CLASS_SIZE_NODIE(UCoverGroupRenderingComponent)
 VERIFY_CLASS_OFFSET_NODIE(U,CoverMeshComponent,Meshes)
 VERIFY_CLASS_OFFSET_NODIE(U,CoverMeshComponent,Disabled)
 VERIFY_CLASS_SIZE_NODIE(UCoverMeshComponent)
-VERIFY_CLASS_OFFSET_NODIE(U,Goal_AtActor,GoalActor)
-VERIFY_CLASS_OFFSET_NODIE(U,Goal_AtActor,GoalDist)
-VERIFY_CLASS_SIZE_NODIE(UGoal_AtActor)
-VERIFY_CLASS_OFFSET_NODIE(U,Path_AlongLine,Direction)
-VERIFY_CLASS_SIZE_NODIE(UPath_AlongLine)
-VERIFY_CLASS_OFFSET_NODIE(U,Path_TowardGoal,GoalActor)
-VERIFY_CLASS_SIZE_NODIE(UPath_TowardGoal)
-VERIFY_CLASS_OFFSET_NODIE(U,PathConstraint,NextConstraint)
-VERIFY_CLASS_SIZE_NODIE(UPathConstraint)
-VERIFY_CLASS_OFFSET_NODIE(U,PathGoalEvaluator,NextEvaluator)
-VERIFY_CLASS_OFFSET_NODIE(U,PathGoalEvaluator,MaxPathVisits)
-VERIFY_CLASS_SIZE_NODIE(UPathGoalEvaluator)
 VERIFY_CLASS_SIZE_NODIE(UPathRenderingComponent)
 VERIFY_CLASS_SIZE_NODIE(URouteRenderingComponent)
 #endif // VERIFY_CLASS_SIZES

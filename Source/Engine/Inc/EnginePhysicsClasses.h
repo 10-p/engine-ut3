@@ -512,7 +512,6 @@ public:
     INT SceneIndex;
     BITFIELD bInHardware:1;
     BITFIELD bRotationConstrained:1;
-    BITFIELD bInterpolating:1;
     class NxJoint* HandleData;
     class NxActor* KinActorData;
     FLOAT LinearDamping;
@@ -522,6 +521,7 @@ public:
     FVector Destination;
     FVector StepSize;
     FVector Location;
+    BITFIELD bInterpolating:1;
     //## END PROPS RB_Handle
 
     virtual void GrabComponent(class UPrimitiveComponent* Component,FName InBoneName,FVector GrabLocation,UBOOL bConstrainRotation);
@@ -1410,7 +1410,9 @@ public:
     FVector SecAxis2;
     FVector PulleyPivot1;
     FVector PulleyPivot2;
-    BITFIELD bEnableProjection:1;
+    struct FLinearDOFSetup LinearXSetup;
+    struct FLinearDOFSetup LinearYSetup;
+    struct FLinearDOFSetup LinearZSetup;
     BITFIELD bLinearLimitSoft:1;
     BITFIELD bLinearBreakable:1;
     BITFIELD bSwingLimited:1;
@@ -1420,9 +1422,6 @@ public:
     BITFIELD bAngularBreakable:1;
     BITFIELD bIsPulley:1;
     BITFIELD bMaintainMinDistance:1;
-    struct FLinearDOFSetup LinearXSetup;
-    struct FLinearDOFSetup LinearYSetup;
-    struct FLinearDOFSetup LinearZSetup;
     FLOAT LinearLimitStiffness;
     FLOAT LinearLimitDamping;
     FLOAT LinearBreakThreshold;

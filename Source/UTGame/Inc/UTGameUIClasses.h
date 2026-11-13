@@ -130,6 +130,7 @@ AUTOGENERATE_NAME(SizeList)
 AUTOGENERATE_NAME(SupportedByCurrentGameMode)
 AUTOGENERATE_NAME(SupportsCurrentGameMode)
 AUTOGENERATE_NAME(Tick_Widget)
+AUTOGENERATE_NAME(TickLoading)
 AUTOGENERATE_NAME(TickScene)
 AUTOGENERATE_NAME(UpdateVote)
 AUTOGENERATE_NAME(WidgetTick)
@@ -154,6 +155,8 @@ public:
     TArrayNoInit<class AActor*> PostRenderedActors;
     class UTexture2D* AltHudTexture;
     class UTexture2D* IconHudTexture;
+    class UTexture2D* TalkingTexture;
+    class UTexture2D* UT3GHudTexture;
     FStringNoInit ConsoleIconFontClassName;
     class UFont* ConsoleIconFont;
     struct FTextureCoordinates ToolTipSepCoords;
@@ -285,11 +288,30 @@ public:
     FVector2D DollPosition;
     FLOAT LastDollUpdate;
     FLOAT DollVisibility;
+    struct FTextureCoordinates HealthBGCoords;
+    FLOAT HealthOffsetX;
+    FLOAT HealthBGOffsetX;
+    FLOAT HealthBGOffsetY;
+    FLOAT HealthIconX;
+    FLOAT HealthIconY;
+    FLOAT HealthTextX;
+    FLOAT HealthTextY;
     INT LastHealth;
     FLOAT HealthPulseTime;
+    struct FTextureCoordinates ArmorBGCoords;
+    FLOAT ArmorBGOffsetX;
+    FLOAT ArmorBGOffsetY;
+    FLOAT ArmorIconX;
+    FLOAT ArmorIconY;
+    FLOAT ArmorTextX;
+    FLOAT ArmorTextY;
     INT LastArmorAmount;
     FLOAT ArmorPulseTime;
     FVector2D AmmoPosition;
+    FLOAT AmmoBarOffsetY;
+    struct FTextureCoordinates AmmoBGCoords;
+    FLOAT AmmoTextOffsetX;
+    FLOAT AmmoTextOffsetY;
     class AUTWeapon* LastWeapon;
     INT LastAmmoCount;
     FLOAT AmmoPulseTime;
@@ -302,6 +324,13 @@ public:
     INT LastFragCount;
     FVector2D VehiclePosition;
     FLOAT DamageIndicatorSize;
+    FLOAT NameplateWidth;
+    FLOAT NameplateBubbleWidth;
+    struct FTextureCoordinates NameplateLeft;
+    struct FTextureCoordinates NameplateCenter;
+    struct FTextureCoordinates NameplateBubble;
+    struct FTextureCoordinates NameplateRight;
+    FLinearColor BlackBackgroundColor;
     FLOAT PulseDuration;
     FLOAT PulseSplit;
     FLOAT PulseMultiplier;
@@ -314,6 +343,27 @@ public:
     FStringNoInit YouHaveWon;
     FStringNoInit YouHaveLost;
     FStringNoInit PlaceMarks[4];
+    struct FTextureCoordinates PawnDollBGCoords;
+    FLOAT DollOffsetX;
+    FLOAT DollOffsetY;
+    FLOAT DollWidth;
+    FLOAT DollHeight;
+    FLOAT VestX;
+    FLOAT VestY;
+    FLOAT VestWidth;
+    FLOAT VestHeight;
+    FLOAT ThighX;
+    FLOAT ThighY;
+    FLOAT ThighWidth;
+    FLOAT ThighHeight;
+    FLOAT HelmetX;
+    FLOAT HelmetY;
+    FLOAT HelmetWidth;
+    FLOAT HelmetHeight;
+    FLOAT BootX;
+    FLOAT BootY;
+    FLOAT BootWidth;
+    FLOAT BootHeight;
     FLOAT THeight;
     FLOAT TX;
     FLOAT TY;
@@ -323,6 +373,23 @@ public:
     FLinearColor DMLinearColor;
     FLinearColor WhiteLinearColor;
     FLinearColor GoldLinearColor;
+    FLinearColor SilverLinearColor;
+    FLOAT ConfiguredCrosshairScaling;
+    FLOAT OldHeroScore;
+    FLOAT LastHeroScoreBumpTime;
+    INT LastHeroBump;
+    FLOAT HeroPointOffX;
+    FLOAT HeroPointOffY;
+    FLOAT HeroMeterOffsetX;
+    FLOAT HeroMeterOffsetY;
+    FLOAT HeroMeterVehicleOffsetX;
+    FLOAT HeroMeterVehicleOffsetY;
+    FLOAT HeroMeterWidth;
+    FLOAT HeroMeterHeight;
+    struct FTextureCoordinates HeroMeterTexCoords;
+    struct FTextureCoordinates HeroMeterOverlayTexCoords;
+    struct FTextureCoordinates HeroToolTipIconCoords;
+    FLOAT HeroTooltipTimeStamp;
     //## END PROPS UTHUD
 
     virtual void DrawGlowText(const FString& Text,FLOAT X,FLOAT Y,FLOAT MaxHeightInPixels=0.000000,FLOAT PulseTime=-100.000000,UBOOL bRightJustified=FALSE);
@@ -610,13 +677,13 @@ public:
     BITFIELD bClearCards:1;
     BITFIELD bAutomaticTransition:1;
     BITFIELD bUnlockChapterWhenCompleted:1;
-    BITFIELD bFixedup:1;
     struct FEMissionData MissionInfo;
     INT MissionID;
     INT UnlockChapterIndex;
     TArrayNoInit<struct FEMissionCondition> Progression;
     class USoundCue* MalcolmSounds[3];
     INT OldIndex;
+    BITFIELD bFixedup:1;
     //## END PROPS UTSeqObj_SPMission
 
     void eventChangeItAll()
@@ -1146,7 +1213,7 @@ public:
     class UUTUIDataProvider_ServerDetails* ServerDetailsProvider;
     //## END PROPS UTDataStore_GameSearchBase
 
-    UBOOL GetEnabledMutators(TArray<INT>& MutatorIndices);
+    virtual UBOOL GetEnabledMutators(TArray<INT>& MutatorIndices);
     DECLARE_FUNCTION(execGetEnabledMutators)
     {
         P_GET_TARRAY_REF(INT,MutatorIndices);
@@ -1310,6 +1377,71 @@ public:
     virtual INT GetStringWithFieldName(const FString& FieldName,FString& MappedString);
     DECLARE_CLASS(UUTUIDataStore_StringAliasMap,UUIDataStore_StringAliasMap,0|CLASS_Transient|CLASS_Config,UTGame)
     NO_DEFAULT_CONSTRUCTOR(UUTUIDataStore_StringAliasMap)
+};
+
+struct FSAListData
+{
+    FName ListTag;
+    FStringNoInit ColumnHeader;
+    TArrayNoInit<FString> Strings;
+
+    /** Constructors */
+    FSAListData() {}
+    FSAListData(EEventParm)
+    {
+        appMemzero(this, sizeof(FSAListData));
+    }
+};
+
+struct FSAArrayData
+{
+    FName Tag;
+    TArrayNoInit<struct FSAListData> Lists;
+    TArrayNoInit<BYTE> RowStates;
+
+    /** Constructors */
+    FSAArrayData() {}
+    FSAArrayData(EEventParm)
+    {
+        appMemzero(this, sizeof(FSAArrayData));
+    }
+};
+
+struct FSAEditorData
+{
+    FName Tag;
+    TArrayNoInit<FName> ListTags;
+
+    /** Constructors */
+    FSAEditorData() {}
+    FSAEditorData(EEventParm)
+    {
+        appMemzero(this, sizeof(FSAEditorData));
+    }
+};
+
+class UUTUIDataStore_2DStringList : public UUIDataStore, public IUIListElementProvider, public IUIListElementCellProvider
+{
+public:
+    //## BEGIN PROPS UTUIDataStore_2DStringList
+    TArrayNoInit<struct FSAArrayData> ListData;
+    TArrayNoInit<struct FSAEditorData> EditorListData;
+    TArrayNoInit<struct FSAEditorData> ConstEditorListData;
+    //## END PROPS UTUIDataStore_2DStringList
+
+    virtual INT GetFieldIndex(FName FieldName);
+    DECLARE_FUNCTION(execGetFieldIndex)
+    {
+        P_GET_NAME(FieldName);
+        P_FINISH;
+        *(INT*)Result=GetFieldIndex(FieldName);
+    }
+    DECLARE_CLASS(UUTUIDataStore_2DStringList,UUIDataStore,0|CLASS_Transient|CLASS_Config,UTGame)
+    static const TCHAR* StaticConfigName() {return TEXT("Game");}
+
+    virtual UObject* GetUObjectInterfaceUIListElementProvider(){return this;}
+    virtual UObject* GetUObjectInterfaceUIListElementCellProvider(){return this;}
+    NO_DEFAULT_CONSTRUCTOR(UUTUIDataStore_2DStringList)
 };
 
 class UUTUIDataStore_CustomChar : public UUIDataStore, public IUIListElementProvider
@@ -1962,6 +2094,8 @@ public:
     FLOAT IconV;
     FLOAT IconUL;
     FLOAT IconVL;
+    FStringNoInit ModGameSettingsScene;
+    FStringNoInit ModClientSettingsScene;
     //## END PROPS UTUIDataProvider_GameModeInfo
 
     DECLARE_CLASS(UUTUIDataProvider_GameModeInfo,UUTUIResourceDataProvider,0|CLASS_Transient|CLASS_Config,UTGame)
@@ -2005,7 +2139,7 @@ class UUTUIDataProvider_MapInfo : public UUTUIResourceDataProvider
 {
 public:
     //## BEGIN PROPS UTUIDataProvider_MapInfo
-    INT MapId;
+    INT MapID;
     FStringNoInit MapName;
     FStringNoInit NumPlayers;
     FStringNoInit FriendlyName;
@@ -2053,6 +2187,7 @@ public:
     BITFIELD bOfflineOnly:1;
     INT EditBoxMaxLength;
     struct FUIRangeData RangeData;
+    INT OptionIndex;
     //## END PROPS UTUIDataProvider_MenuOption
 
     DECLARE_CLASS(UUTUIDataProvider_MenuOption,UUTUIResourceDataProvider,0|CLASS_Transient|CLASS_Config,UTGame)
@@ -2093,6 +2228,7 @@ public:
     TArrayNoInit<FString> SupportedGameTypes;
     BITFIELD bStandaloneOnly:1;
     BITFIELD bOfficialMutator:1;
+    INT BitValue;
     //## END PROPS UTUIDataProvider_Mutator
 
     UBOOL IsOfficialMutator() const;
@@ -2646,20 +2782,104 @@ struct FAvailableContentPackage
     }
 };
 
+struct FAchievementUIInfo
+{
+    INT Id;
+    BITFIELD bIsCollapsable:1;
+    BITFIELD bIsExpanded:1;
+    FStringNoInit Name;
+    FStringNoInit HowTo;
+    FStringNoInit ProgressStr;
+    FStringNoInit IconStr;
+    struct FTextureCoordinates IconCoordinates;
+
+    /** Constructors */
+    FAchievementUIInfo() {}
+    FAchievementUIInfo(EEventParm)
+    {
+        appMemzero(this, sizeof(FAchievementUIInfo));
+    }
+};
+
+struct FAchievementParent
+{
+    struct FAchievementUIInfo Achievement;
+    TArrayNoInit<struct FAchievementUIInfo> SubAchievements;
+
+    /** Constructors */
+    FAchievementParent() {}
+    FAchievementParent(EEventParm)
+    {
+        appMemzero(this, sizeof(FAchievementParent));
+    }
+};
+
+struct FGameModeMapping
+{
+    INT GameModeId;
+    FStringNoInit GameModeClassName;
+    FStringNoInit MarkupStr;
+
+    /** Constructors */
+    FGameModeMapping() {}
+    FGameModeMapping(EEventParm)
+    {
+        appMemzero(this, sizeof(FGameModeMapping));
+    }
+};
+
+struct FMutatorMapping
+{
+    INT MutatorBit;
+    FStringNoInit MutatorClassName;
+
+    /** Constructors */
+    FMutatorMapping() {}
+    FMutatorMapping(EEventParm)
+    {
+        appMemzero(this, sizeof(FMutatorMapping));
+    }
+};
+
+struct FVehicleMapping
+{
+    INT VehicleIndex;
+    FStringNoInit VehicleName;
+
+    /** Constructors */
+    FVehicleMapping() {}
+    FVehicleMapping(EEventParm)
+    {
+        appMemzero(this, sizeof(FVehicleMapping));
+    }
+};
+
 class UUTUIDataProvider_AvailableContent : public UUTUIDataProvider_SimpleElementProvider
 {
 public:
     //## BEGIN PROPS UTUIDataProvider_AvailableContent
     TArrayNoInit<struct FAvailableContentPackage> Packages;
+    TArrayNoInit<struct FAchievementParent> AllAchievements;
+    TArrayNoInit<FAchievementUIInfo*> CurrentAchievementView;
+    TArrayNoInit<struct FGameModeMapping> GameModeMappings;
+    TArrayNoInit<struct FMutatorMapping> MutatorMappings;
+    TArrayNoInit<struct FVehicleMapping> VehicleMappings;
     //## END PROPS UTUIDataProvider_AvailableContent
 
     virtual INT GetElementCount();
     virtual void ParseContentString(const FString& ContentStr);
+    virtual void ToggleCollapse(INT CurrentIndex);
     DECLARE_FUNCTION(execParseContentString)
     {
         P_GET_STR(ContentStr);
         P_FINISH;
         ParseContentString(ContentStr);
+    }
+    DECLARE_FUNCTION(execToggleCollapse)
+    {
+        P_GET_INT(CurrentIndex);
+        P_FINISH;
+        ToggleCollapse(CurrentIndex);
     }
     DECLARE_CLASS(UUTUIDataProvider_AvailableContent,UUTUIDataProvider_SimpleElementProvider,0|CLASS_Transient,UTGame)
 
@@ -3319,6 +3539,77 @@ public:
 	virtual void Initialize( UUIScene* inOwnerScene, UUIObject* inOwner=NULL );
 };
 
+#define UCONST_QUERY_BETRAYAL 8
+#define UCONST_QUERY_GREED 7
+#define UCONST_PROPERTY_CUSTOMMUTCLASSES 0x40000005
+#define UCONST_PROPERTY_STEAMVAC 0x10000201
+#define UCONST_PROPERTY_STEAMID 0x10000200
+#define UCONST_PROPERTY_NUMBOTSIA 0x100000FA
+#define UCONST_CONTEXT_MAPNAME_HOSTILE 63
+#define UCONST_CONTEXT_MAPNAME_CONFRONTATION 62
+#define UCONST_CONTEXT_MAPNAME_STRANDED 61
+#define UCONST_CONTEXT_MAPNAME_TURBINE 60
+#define UCONST_CONTEXT_MAPNAME_EDENINC 59
+#define UCONST_CONTEXT_MAPNAME_OCEANRELIC 58
+#define UCONST_CONTEXT_MAPNAME_DARKMATCH 57
+#define UCONST_CONTEXT_MAPNAME_SHAFT 56
+#define UCONST_CONTEXT_MAPNAME_NANOBLACK 55
+#define UCONST_CONTEXT_MAPNAME_MORBID 54
+#define UCONST_CONTEXT_MAPNAME_LOSTCAUSE 53
+#define UCONST_CONTEXT_MAPNAME_DOWNTOWNNECRIS 52
+#define UCONST_CONTEXT_MAPNAME_COLDHARBOR 51
+#define UCONST_CONTEXT_MAPNAME_SUSPENSE_NECRIS 50
+#define UCONST_CONTEXT_MAPNAME_RAILS 49
+#define UCONST_CONTEXT_MAPNAME_SEARCHLIGHT 48
+#define UCONST_CONTEXT_MAPNAME_FACINGWORLDS 47
+#define UCONST_CONTEXT_MAPNAME_MORBIAS 46
+#define UCONST_CONTEXT_MAPNAME_KBARGE 45
+#define UCONST_CONTEXT_MAPNAME_MISSION_SELECTION 44
+#define UCONST_CONTEXT_MAPNAME_TORLANNECRIS 43
+#define UCONST_CONTEXT_MAPNAME_TORLANLEVIATHAN 42
+#define UCONST_CONTEXT_MAPNAME_TORLAN 41
+#define UCONST_CONTEXT_MAPNAME_TANK_CROSSING 40
+#define UCONST_CONTEXT_MAPNAME_SINKHOLE 39
+#define UCONST_CONTEXT_MAPNAME_SERENITYNECRIS 38
+#define UCONST_CONTEXT_MAPNAME_SERENITY 37
+#define UCONST_CONTEXT_MAPNAME_POWER_SURGE 36
+#define UCONST_CONTEXT_MAPNAME_ONYX_COAST 35
+#define UCONST_CONTEXT_MAPNAME_MARKET_DISTRICT 34
+#define UCONST_CONTEXT_MAPNAME_ISLANDERNECRIS 33
+#define UCONST_CONTEXT_MAPNAME_ISLANDER 32
+#define UCONST_CONTEXT_MAPNAME_FLOODGATE 31
+#define UCONST_CONTEXT_MAPNAME_DUSK 30
+#define UCONST_CONTEXT_MAPNAME_DOWNTOWN 29
+#define UCONST_CONTEXT_MAPNAME_AVALANCHE 28
+#define UCONST_CONTEXT_MAPNAME_SUSPENSE 27
+#define UCONST_CONTEXT_MAPNAME_SANDSTORM 26
+#define UCONST_CONTEXT_MAPNAME_NECROPOLIS 25
+#define UCONST_CONTEXT_MAPNAME_KARGO 24
+#define UCONST_CONTEXT_MAPNAME_CORRUPTION 23
+#define UCONST_CONTEXT_MAPNAME_CONTAINMENTSP 22
+#define UCONST_CONTEXT_MAPNAME_CONTAINMENT 21
+#define UCONST_CONTEXT_MAPNAME_SHANGRILA 20
+#define UCONST_CONTEXT_MAPNAME_SENTINEL 19
+#define UCONST_CONTEXT_MAPNAME_SANCTUARY 18
+#define UCONST_CONTEXT_MAPNAME_RISING_SUN 17
+#define UCONST_CONTEXT_MAPNAME_HEAT_RAY 16
+#define UCONST_CONTEXT_MAPNAME_GATEWAY 15
+#define UCONST_CONTEXT_MAPNAME_FEARLESS 14
+#define UCONST_CONTEXT_MAPNAME_DIESEL 13
+#define UCONST_CONTEXT_MAPNAME_DEIMOS 12
+#define UCONST_CONTEXT_MAPNAME_DEFIANCE 11
+#define UCONST_CONTEXT_MAPNAME_DECK 10
+#define UCONST_CONTEXT_MAPNAME_CARBON_FIRE 9
+#define UCONST_CONTEXT_MAPNAME_BIOHAZARD 8
+#define UCONST_CONTEXT_MAPNAME_ARSENAL 7
+#define UCONST_CONTEXT_MAPNAME_VERTEBRAE 6
+#define UCONST_CONTEXT_MAPNAME_STRIDENT 5
+#define UCONST_CONTEXT_MAPNAME_REFLECTION 4
+#define UCONST_CONTEXT_MAPNAME_OMICRON_DAWN 3
+#define UCONST_CONTEXT_MAPNAME_HYDROSIS 2
+#define UCONST_CONTEXT_MAPNAME_CORET 1
+#define UCONST_CONTEXT_GAME_MODE_BETRAYAL 9
+#define UCONST_CONTEXT_GAME_MODE_GREED 8
 #define UCONST_STATS_VIEW_DM_WEAPONS_RANKED_ALLTIME 8
 #define UCONST_STATS_VIEW_DM_VEHICLEWEAPONS_RANKED_ALLTIME 7
 #define UCONST_STATS_VIEW_DM_VEHICLES_RANKED_ALLTIME 6
@@ -3466,10 +3757,10 @@ class UUTUIScene : public UUIScene
 public:
     //## BEGIN PROPS UTUIScene
     BITFIELD bEditorRealTimePreview:1;
-    BITFIELD bIgnoreAxisInput:1;
     BITFIELD bShowingScene:1;
     BITFIELD bHidingScene:1;
     BITFIELD bSkipPendingCloseSceneNotify:1;
+    BITFIELD bIgnoreAxisInput:1;
     class UUIScene* MessageBoxScene;
     class UUIScene* InputBoxScene;
     class UUIScene* PlayerCardScene;
@@ -3487,11 +3778,14 @@ public:
     virtual class APawn* GetPawnOwner();
     virtual class AUTPlayerReplicationInfo* GetPRIOwner();
     virtual UBOOL IsGame();
+    void SetLanPlay(UBOOL bValue);
     virtual void StartDedicatedServer(const FString& TravelURL);
     virtual void GetPossibleScreenResolutions(TArray<FString>& OutResults);
     virtual void GetPossibleAudioDevices(TArray<FString>& OutResults);
     virtual FString GetCurrentAudioDevice();
     UBOOL IsBelowMinSpecs() const;
+    UBOOL CheckForAutoLogin(FString& UserName,FString& Password);
+    UBOOL OpenCmdLineURL();
     virtual void SetAudioDeviceToUse(const FString& InAudioDevice);
     virtual UBOOL TryCharacterUnlock(const FString& UnlockCode);
     virtual void ActivateLevelEvent(FName EventName);
@@ -3528,6 +3822,12 @@ public:
         P_FINISH;
         *(UBOOL*)Result=IsGame();
     }
+    DECLARE_FUNCTION(execSetLanPlay)
+    {
+        P_GET_UBOOL(bValue);
+        P_FINISH;
+        SetLanPlay(bValue);
+    }
     DECLARE_FUNCTION(execStartDedicatedServer)
     {
         P_GET_STR(TravelURL);
@@ -3555,6 +3855,18 @@ public:
     {
         P_FINISH;
         *(UBOOL*)Result=IsBelowMinSpecs();
+    }
+    DECLARE_FUNCTION(execCheckForAutoLogin)
+    {
+        P_GET_STR_REF(UserName);
+        P_GET_STR_REF(Password);
+        P_FINISH;
+        *(UBOOL*)Result=CheckForAutoLogin(UserName,Password);
+    }
+    DECLARE_FUNCTION(execOpenCmdLineURL)
+    {
+        P_FINISH;
+        *(UBOOL*)Result=OpenCmdLineURL();
     }
     DECLARE_FUNCTION(execSetAudioDeviceToUse)
     {
@@ -3859,8 +4171,7 @@ class UUTUIScene_MessageBox : public UUTUIScene
 public:
     //## BEGIN PROPS UTUIScene_MessageBox
     BITFIELD bRepositionMessageToCenter:1;
-    BITFIELD bFullyVisible:1;
-    BITFIELD bHideOnNextTick:1;
+    BITFIELD bRepositionButtons:1;
     class UUILabel* MessageLabel;
     class UUILabel* TitleLabel;
     class UUIObject* BackgroundImage;
@@ -3868,6 +4179,8 @@ public:
     class UUTUIButtonBar* ButtonBar;
     TArrayNoInit<FString> PotentialOptions;
     TArrayNoInit<struct FPotentialOptionKeys> PotentialOptionKeyMappings;
+    BITFIELD bFullyVisible:1;
+    BITFIELD bHideOnNextTick:1;
     INT PreviouslySelectedOption;
     INT SelectingPlayer;
     INT DefaultOptionIdx;
@@ -3952,12 +4265,6 @@ public:
     BITFIELD bIsPasswordKeyboard:1;
     //## END PROPS UTUIScene_InputBox
 
-    void LayoutScene();
-    DECLARE_FUNCTION(execLayoutScene)
-    {
-        P_FINISH;
-        LayoutScene();
-    }
     DECLARE_CLASS(UUTUIScene_InputBox,UUTUIScene_MessageBox,0,UTGame)
 	/**
 	 * Callback that happens the first time the scene is rendered, any widget positioning initialization should be done here.
@@ -3970,6 +4277,13 @@ public:
 struct UTUIScene_MidGameMenu_eventEndLoading_Parms
 {
     UTUIScene_MidGameMenu_eventEndLoading_Parms(EEventParm)
+    {
+    }
+};
+struct UTUIScene_MidGameMenu_eventTickLoading_Parms
+{
+    FLOAT DeltaTime;
+    UTUIScene_MidGameMenu_eventTickLoading_Parms(EEventParm)
     {
     }
 };
@@ -3995,19 +4309,28 @@ public:
     class UUILabel* MapVoteClock;
     class UUIPanel* LoadingPanel;
     class UUIImage* LoadingRotator;
+    class UUILabel* LoadingLabel;
     BITFIELD bInitial:1;
     BITFIELD bNeedsProfileSave:1;
     BITFIELD bOkToAutoClose:1;
     BITFIELD bLoading:1;
     BITFIELD bWaitingForReady:1;
     BITFIELD bReturningToMainMenu:1;
+    BITFIELD bWasDownloading:1;
     class UUTUITabPage_InGame* InGamePage;
+    class UUTUITabPage_VoteTab* VotePage;
     class UUTUIScene_MessageBox* MBScene;
     //## END PROPS UTUIScene_MidGameMenu
 
     void eventEndLoading()
     {
         ProcessEvent(FindFunctionChecked(UTGAME_EndLoading),NULL);
+    }
+    void eventTickLoading(FLOAT DeltaTime)
+    {
+        UTUIScene_MidGameMenu_eventTickLoading_Parms Parms(EC_EventParm);
+        Parms.DeltaTime=DeltaTime;
+        ProcessEvent(FindFunctionChecked(UTGAME_TickLoading),&Parms);
     }
     void eventBeginLoading()
     {
@@ -4876,13 +5199,6 @@ public:
     BITFIELD bHorizontalList:1;
     BITFIELD bWrapList:1;
     BITFIELD bHotTracking:1;
-    BITFIELD bInvalidated:1;
-    BITFIELD bTransitioning:1;
-    BITFIELD bUpArrowPressed:1;
-    BITFIELD bDownArrowPressed:1;
-    BITFIELD bDragging:1;
-    BITFIELD bIsMouseOverMenu:1;
-    BITFIELD bIsUsingMouseNavigation:1;
     FVector2D NormalTextPadding;
     FVector2D NormalTextOffset;
     FVector2D SelectedTextPadding;
@@ -4895,6 +5211,13 @@ public:
     FLOAT SelectionPos;
     FLOAT OldSelection;
     INT BubbleRadius;
+    BITFIELD bInvalidated:1;
+    BITFIELD bTransitioning:1;
+    BITFIELD bUpArrowPressed:1;
+    BITFIELD bDownArrowPressed:1;
+    BITFIELD bDragging:1;
+    BITFIELD bIsMouseOverMenu:1;
+    BITFIELD bIsUsingMouseNavigation:1;
     FVector2D ResScaling;
     FLOAT LastRenderTime;
     FLOAT WindowTop;
@@ -5320,6 +5643,8 @@ class UUTUIButtonBar : public UUTUI_Widget
 public:
     //## BEGIN PROPS UTUIButtonBar
     class UUTUIButtonBarButton* Buttons[6];
+    FVector2D ButtonStringScale;
+    BITFIELD bResetButtonScale:1;
     //## END PROPS UTUIButtonBar
 
     virtual UBOOL CanAcceptFocus(INT PlayerIndex=0) const;
@@ -5359,9 +5684,9 @@ public:
     FName IncrementCue;
     FName DecrementCue;
     BITFIELD bWrapOptions:1;
-    BITFIELD bCustomPlacement:1;
     struct FUIDataStoreBinding DataSource;
     TScriptInterface<class IUIListElementProvider> DataProvider;
+    BITFIELD bCustomPlacement:1;
     //## END PROPS UTUIOptionButton
 
     virtual UBOOL HasPrevValue();
@@ -5648,10 +5973,6 @@ class UUTGameUISceneClient : public UGameUISceneClient
 public:
     //## BEGIN PROPS UTGameUISceneClient
     BITFIELD bShowRenderTimes:1;
-    BITFIELD bFirstFrame:1;
-    BITFIELD bToastVisible:1;
-    BITFIELD bHidingToast:1;
-    BITFIELD bDimScreen:1;
     BITFIELD bPerformedMinSpecCheck:1;
     FLOAT PreRenderTime;
     FLOAT RenderTime;
@@ -5668,6 +5989,11 @@ public:
     class UUTUIScene_TimedTutorialMessage* TimedTutorialTemplate;
     FStringNoInit ToastMessage;
     FLOAT ShowStartTime;
+    INT CurrentPriority;
+    BITFIELD bFirstFrame:1;
+    BITFIELD bToastVisible:1;
+    BITFIELD bHidingToast:1;
+    BITFIELD bDimScreen:1;
     FLOAT HideStartTime;
     FLOAT ToastDuration;
     FLOAT ToastTransitionTime;
@@ -5680,7 +6006,6 @@ public:
     FLOAT ToastScale;
     FLinearColor ToastColor;
     FLinearColor ToastTextColor;
-    FStringNoInit ScreenWarningMessage;
     FName LastModifierCardUsed;
     //## END PROPS UTGameUISceneClient
 
@@ -5780,6 +6105,7 @@ AUTOGENERATE_FUNCTION(UUTUIButtonBar,-1,execCanAcceptFocus);
 AUTOGENERATE_FUNCTION(UUTUIButtonBarButton,-1,execCanAcceptFocus);
 AUTOGENERATE_FUNCTION(UUTUICollectionCheckBox,-1,execSetValue);
 AUTOGENERATE_FUNCTION(UUTUIComboBox,-1,execSetupChildStyles);
+AUTOGENERATE_FUNCTION(UUTUIDataProvider_AvailableContent,-1,execToggleCollapse);
 AUTOGENERATE_FUNCTION(UUTUIDataProvider_AvailableContent,-1,execParseContentString);
 AUTOGENERATE_FUNCTION(UUTUIDataProvider_AvailableContent,-1,execGetElementCount);
 AUTOGENERATE_FUNCTION(UUTUIDataProvider_Character,-1,execIsFiltered);
@@ -5797,6 +6123,7 @@ AUTOGENERATE_FUNCTION(UUTUIDataProvider_StatsVehicles,-1,execGetElementCount);
 AUTOGENERATE_FUNCTION(UUTUIDataProvider_StatsVehicleWeapons,-1,execGetElementCount);
 AUTOGENERATE_FUNCTION(UUTUIDataProvider_StatsWeapons,-1,execGetElementCount);
 AUTOGENERATE_FUNCTION(UUTUIDataProvider_StringArray,-1,execGetElementCount);
+AUTOGENERATE_FUNCTION(UUTUIDataStore_2DStringList,-1,execGetFieldIndex);
 AUTOGENERATE_FUNCTION(UUTUIDataStore_CustomChar,-1,execGetProviderListElements);
 AUTOGENERATE_FUNCTION(UUTUIDataStore_CustomChar,-1,execGetProviderElementCount);
 AUTOGENERATE_FUNCTION(UUTUIDataStore_CustomChar,-1,execGetValueFromProviderSet);
@@ -5856,11 +6183,14 @@ AUTOGENERATE_FUNCTION(UUTUIScene,-1,execUpdateSplitscreenPlayers);
 AUTOGENERATE_FUNCTION(UUTUIScene,-1,execActivateLevelEvent);
 AUTOGENERATE_FUNCTION(UUTUIScene,-1,execTryCharacterUnlock);
 AUTOGENERATE_FUNCTION(UUTUIScene,-1,execSetAudioDeviceToUse);
+AUTOGENERATE_FUNCTION(UUTUIScene,-1,execOpenCmdLineURL);
+AUTOGENERATE_FUNCTION(UUTUIScene,-1,execCheckForAutoLogin);
 AUTOGENERATE_FUNCTION(UUTUIScene,-1,execIsBelowMinSpecs);
 AUTOGENERATE_FUNCTION(UUTUIScene,-1,execGetCurrentAudioDevice);
 AUTOGENERATE_FUNCTION(UUTUIScene,-1,execGetPossibleAudioDevices);
 AUTOGENERATE_FUNCTION(UUTUIScene,-1,execGetPossibleScreenResolutions);
 AUTOGENERATE_FUNCTION(UUTUIScene,-1,execStartDedicatedServer);
+AUTOGENERATE_FUNCTION(UUTUIScene,-1,execSetLanPlay);
 AUTOGENERATE_FUNCTION(UUTUIScene,-1,execIsGame);
 AUTOGENERATE_FUNCTION(UUTUIScene,-1,execGetPRIOwner);
 AUTOGENERATE_FUNCTION(UUTUIScene,-1,execGetPawnOwner);
@@ -5869,7 +6199,6 @@ AUTOGENERATE_FUNCTION(UUTUIScene,-1,execGetWorldInfo);
 AUTOGENERATE_FUNCTION(UUTUIScene,-1,execSetScreenResolution);
 AUTOGENERATE_FUNCTION(UUTUIScene_DemoSell,-1,execSell);
 AUTOGENERATE_FUNCTION(UUTUIScene_Hud,-1,execGetPlayerHud);
-AUTOGENERATE_FUNCTION(UUTUIScene_InputBox,-1,execLayoutScene);
 AUTOGENERATE_FUNCTION(UUTUIScene_MessageBox,-1,execBeginHide);
 AUTOGENERATE_FUNCTION(UUTUIScene_MessageBox,-1,execBeginShow);
 AUTOGENERATE_FUNCTION(UUTUISlider,-1,execUpdateCaption);
@@ -5936,6 +6265,7 @@ DECLARE_NATIVE_TYPE(UTGame,UUTUIDataProvider_StatsVehicleWeapons);
 DECLARE_NATIVE_TYPE(UTGame,UUTUIDataProvider_StatsWeapons);
 DECLARE_NATIVE_TYPE(UTGame,UUTUIDataProvider_StringArray);
 DECLARE_NATIVE_TYPE(UTGame,UUTUIDataProvider_Weapon);
+DECLARE_NATIVE_TYPE(UTGame,UUTUIDataStore_2DStringList);
 DECLARE_NATIVE_TYPE(UTGame,UUTUIDataStore_CustomChar);
 DECLARE_NATIVE_TYPE(UTGame,UUTUIDataStore_MenuItems);
 DECLARE_NATIVE_TYPE(UTGame,UUTUIDataStore_Options);
@@ -6047,6 +6377,8 @@ DECLARE_NATIVE_TYPE(UTGame,UUTUITabPage_MyContent);
 	UUTUIDataProvider_StringArray::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindUTGameUUTUIDataProvider_StringArrayNative; \
 	UUTUIDataProvider_Weapon::StaticClass(); \
+	UUTUIDataStore_2DStringList::StaticClass(); \
+	GNativeLookupFuncs[Lookup++] = &FindUTGameUUTUIDataStore_2DStringListNative; \
 	UUTUIDataStore_CustomChar::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindUTGameUUTUIDataStore_CustomCharNative; \
 	UUTUIDataStore_MenuItems::StaticClass(); \
@@ -6080,7 +6412,6 @@ DECLARE_NATIVE_TYPE(UTGame,UUTUITabPage_MyContent);
 	UUTUIScene_Hud::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindUTGameUUTUIScene_HudNative; \
 	UUTUIScene_InputBox::StaticClass(); \
-	GNativeLookupFuncs[Lookup++] = &FindUTGameUUTUIScene_InputBoxNative; \
 	UUTUIScene_MapVote::StaticClass(); \
 	UUTUIScene_MessageBox::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindUTGameUUTUIScene_MessageBoxNative; \
@@ -6196,6 +6527,7 @@ IMPLEMENT_NATIVE_HANDLER(UTGame,UUTUIComboBox);
 
 NATIVE_INFO(UUTUIDataProvider_AvailableContent) GUTGameUUTUIDataProvider_AvailableContentNatives[] = 
 { 
+	MAP_NATIVE(UUTUIDataProvider_AvailableContent,execToggleCollapse)
 	MAP_NATIVE(UUTUIDataProvider_AvailableContent,execParseContentString)
 	MAP_NATIVE(UUTUIDataProvider_AvailableContent,execGetElementCount)
 	{NULL,NULL}
@@ -6294,6 +6626,13 @@ NATIVE_INFO(UUTUIDataProvider_StringArray) GUTGameUUTUIDataProvider_StringArrayN
 	{NULL,NULL}
 };
 IMPLEMENT_NATIVE_HANDLER(UTGame,UUTUIDataProvider_StringArray);
+
+NATIVE_INFO(UUTUIDataStore_2DStringList) GUTGameUUTUIDataStore_2DStringListNatives[] = 
+{ 
+	MAP_NATIVE(UUTUIDataStore_2DStringList,execGetFieldIndex)
+	{NULL,NULL}
+};
+IMPLEMENT_NATIVE_HANDLER(UTGame,UUTUIDataStore_2DStringList);
 
 NATIVE_INFO(UUTUIDataStore_CustomChar) GUTGameUUTUIDataStore_CustomCharNatives[] = 
 { 
@@ -6416,11 +6755,14 @@ NATIVE_INFO(UUTUIScene) GUTGameUUTUISceneNatives[] =
 	MAP_NATIVE(UUTUIScene,execActivateLevelEvent)
 	MAP_NATIVE(UUTUIScene,execTryCharacterUnlock)
 	MAP_NATIVE(UUTUIScene,execSetAudioDeviceToUse)
+	MAP_NATIVE(UUTUIScene,execOpenCmdLineURL)
+	MAP_NATIVE(UUTUIScene,execCheckForAutoLogin)
 	MAP_NATIVE(UUTUIScene,execIsBelowMinSpecs)
 	MAP_NATIVE(UUTUIScene,execGetCurrentAudioDevice)
 	MAP_NATIVE(UUTUIScene,execGetPossibleAudioDevices)
 	MAP_NATIVE(UUTUIScene,execGetPossibleScreenResolutions)
 	MAP_NATIVE(UUTUIScene,execStartDedicatedServer)
+	MAP_NATIVE(UUTUIScene,execSetLanPlay)
 	MAP_NATIVE(UUTUIScene,execIsGame)
 	MAP_NATIVE(UUTUIScene,execGetPRIOwner)
 	MAP_NATIVE(UUTUIScene,execGetPawnOwner)
@@ -6444,13 +6786,6 @@ NATIVE_INFO(UUTUIScene_Hud) GUTGameUUTUIScene_HudNatives[] =
 	{NULL,NULL}
 };
 IMPLEMENT_NATIVE_HANDLER(UTGame,UUTUIScene_Hud);
-
-NATIVE_INFO(UUTUIScene_InputBox) GUTGameUUTUIScene_InputBoxNatives[] = 
-{ 
-	MAP_NATIVE(UUTUIScene_InputBox,execLayoutScene)
-	{NULL,NULL}
-};
-IMPLEMENT_NATIVE_HANDLER(UTGame,UUTUIScene_InputBox);
 
 NATIVE_INFO(UUTUIScene_MessageBox) GUTGameUUTUIScene_MessageBoxNatives[] = 
 { 
@@ -6503,7 +6838,7 @@ VERIFY_CLASS_OFFSET_NODIE(U,UTGameUISceneClient,PreRenderTime)
 VERIFY_CLASS_OFFSET_NODIE(U,UTGameUISceneClient,LastModifierCardUsed)
 VERIFY_CLASS_SIZE_NODIE(UUTGameUISceneClient)
 VERIFY_CLASS_OFFSET_NODIE(A,UTHUD,WeaponSwitchMessage)
-VERIFY_CLASS_OFFSET_NODIE(A,UTHUD,GoldLinearColor)
+VERIFY_CLASS_OFFSET_NODIE(A,UTHUD,HeroTooltipTimeStamp)
 VERIFY_CLASS_SIZE_NODIE(AUTHUD)
 VERIFY_CLASS_OFFSET_NODIE(U,UTOfficialContent,OfficialMaps)
 VERIFY_CLASS_OFFSET_NODIE(U,UTOfficialContent,OfficialPackages)
@@ -6526,6 +6861,7 @@ VERIFY_CLASS_SIZE_NODIE(UUTUI_HudWidget)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUI_Widget,UTSceneOwner)
 VERIFY_CLASS_SIZE_NODIE(UUTUI_Widget)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIButtonBar,Buttons)
+VERIFY_CLASS_OFFSET_NODIE(U,UTUIButtonBar,ButtonStringScale)
 VERIFY_CLASS_SIZE_NODIE(UUTUIButtonBar)
 VERIFY_CLASS_SIZE_NODIE(UUTUIButtonBarButton)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUICollectionCheckBox,DataProvider)
@@ -6534,6 +6870,7 @@ VERIFY_CLASS_OFFSET_NODIE(U,UTUIComboBox,ToggleButtonStyleName)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIComboBox,ListBackgroundStyleName)
 VERIFY_CLASS_SIZE_NODIE(UUTUIComboBox)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_AvailableContent,Packages)
+VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_AvailableContent,VehicleMappings)
 VERIFY_CLASS_SIZE_NODIE(UUTUIDataProvider_AvailableContent)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_Character,CustomData)
 VERIFY_CLASS_SIZE_NODIE(UUTUIDataProvider_Character)
@@ -6547,7 +6884,7 @@ VERIFY_CLASS_SIZE_NODIE(UUTUIDataProvider_CommunityMenuItem)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_DemoFile,Filename)
 VERIFY_CLASS_SIZE_NODIE(UUTUIDataProvider_DemoFile)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_GameModeInfo,GameMode)
-VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_GameModeInfo,IconVL)
+VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_GameModeInfo,ModClientSettingsScene)
 VERIFY_CLASS_SIZE_NODIE(UUTUIDataProvider_GameModeInfo)
 VERIFY_CLASS_SIZE_NODIE(UUTUIDataProvider_InstalledContent)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_KeyBinding,FriendlyName)
@@ -6556,17 +6893,17 @@ VERIFY_CLASS_SIZE_NODIE(UUTUIDataProvider_KeyBinding)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_MainMenuItems,FriendlyName)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_MainMenuItems,Description)
 VERIFY_CLASS_SIZE_NODIE(UUTUIDataProvider_MainMenuItems)
-VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_MapInfo,MapId)
+VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_MapInfo,MapID)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_MapInfo,PreviewImageMarkup)
 VERIFY_CLASS_SIZE_NODIE(UUTUIDataProvider_MapInfo)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_MenuOption,OptionType)
-VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_MenuOption,RangeData)
+VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_MenuOption,OptionIndex)
 VERIFY_CLASS_SIZE_NODIE(UUTUIDataProvider_MenuOption)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_MultiplayerMenuItem,FriendlyName)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_MultiplayerMenuItem,Description)
 VERIFY_CLASS_SIZE_NODIE(UUTUIDataProvider_MultiplayerMenuItem)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_Mutator,ClassName)
-VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_Mutator,SupportedGameTypes)
+VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_Mutator,BitValue)
 VERIFY_CLASS_SIZE_NODIE(UUTUIDataProvider_Mutator)
 VERIFY_CLASS_SIZE_NODIE(UUTUIDataProvider_OnlineFriendMessages)
 VERIFY_CLASS_SIZE_NODIE(UUTUIDataProvider_OnlineFriends)
@@ -6598,6 +6935,9 @@ VERIFY_CLASS_SIZE_NODIE(UUTUIDataProvider_StringArray)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_Weapon,ClassName)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataProvider_Weapon,MeshReference)
 VERIFY_CLASS_SIZE_NODIE(UUTUIDataProvider_Weapon)
+VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataStore_2DStringList,ListData)
+VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataStore_2DStringList,ConstEditorListData)
+VERIFY_CLASS_SIZE_NODIE(UUTUIDataStore_2DStringList)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataStore_CustomChar,PartProviders)
 VERIFY_CLASS_OFFSET_NODIE(U,UTUIDataStore_CustomChar,CurrentFaction)
 VERIFY_CLASS_SIZE_NODIE(UUTUIDataStore_CustomChar)

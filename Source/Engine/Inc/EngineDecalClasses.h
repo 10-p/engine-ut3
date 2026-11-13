@@ -140,6 +140,7 @@ public:
     FLOAT OffsetX;
     FLOAT OffsetY;
     FLOAT DecalRotation;
+    FLOAT Thickness;
     FLOAT FieldOfView;
     FLOAT NearPlane;
     FLOAT FarPlane;

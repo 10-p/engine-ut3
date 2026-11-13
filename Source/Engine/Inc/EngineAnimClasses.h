@@ -626,6 +626,7 @@ public:
 
 struct FAimTransform
 {
+    FRotator Rotation;
     FQuat Quaternion;
     FVector Translation;
 };
@@ -681,6 +682,18 @@ public:
     TArrayNoInit<BYTE> RequiredBones;
     TArrayNoInit<INT> BoneToAimCpnt;
     class UAnimNodeAimOffset* TemplateNode;
+    FVector2D HorizontalRange;
+    FVector2D VerticalRange;
+    TArrayNoInit<struct FAimComponent> AimComponents;
+    FName AnimName_LU;
+    FName AnimName_LC;
+    FName AnimName_LD;
+    FName AnimName_CU;
+    FName AnimName_CC;
+    FName AnimName_CD;
+    FName AnimName_RU;
+    FName AnimName_RC;
+    FName AnimName_RD;
     TArrayNoInit<struct FAimOffsetProfile> Profiles;
     INT CurrentProfileIndex;
     //## END PROPS AnimNodeAimOffset
@@ -848,7 +861,6 @@ public:
     BITFIELD bCauseActorAnimPlay:1;
     BITFIELD bZeroRootRotation:1;
     BITFIELD bZeroRootTranslation:1;
-    BITFIELD bDisableWarningWhenAnimNotFound:1;
     BITFIELD bNoNotifies:1;
     BITFIELD bForceRefposeWhenNotPlaying:1;
     BITFIELD bIsIssuingNotifies:1;
@@ -1145,8 +1157,6 @@ public:
     BYTE Type GCC_BITFIELD_MAGIC;
     FName ActorTag;
     class UClass* ActorClass;
-    FLOAT BlendTime;
-    class AActor* CachedBase;
     //## END PROPS AnimNodeBlendByBase
 
     DECLARE_CLASS(UAnimNodeBlendByBase,UAnimNodeBlendList,0,Engine)
@@ -1770,13 +1780,6 @@ struct FAnimNotifyEvent
     FLOAT Time;
     class UAnimNotify* Notify;
     FName Comment;
-
-    /** Constructors */
-    FAnimNotifyEvent() {}
-    FAnimNotifyEvent(EEventParm)
-    {
-        appMemzero(this, sizeof(FAnimNotifyEvent));
-    }
 };
 
 struct FRawAnimSequenceTrack
@@ -1850,8 +1853,8 @@ public:
     class UAnimationCompressionAlgorithm* CompressionScheme;
     BYTE TranslationCompressionFormat;
     BYTE RotationCompressionFormat;
-    TArrayNoInit<INT> CompressedTrackOffsets;
     TArrayNoInit<BYTE> CompressedByteStream;
+    TArrayNoInit<INT> CompressedTrackOffsets;
     //## END PROPS AnimSequence
 
     DECLARE_CLASS(UAnimSequence,UObject,0,Engine)
@@ -2284,14 +2287,14 @@ public:
     FLOAT StrengthTarget;
     FLOAT BlendTimeToGo;
     BITFIELD bSetStrengthFromAnimNode:1;
-    BITFIELD bInitializedCachedNodeList:1;
     BITFIELD bPropagateSetActive:1;
+    BITFIELD ControlTickTag:1;
     BITFIELD bIgnoreWhenNotRendered:1;
     BITFIELD bEnableEaseInOut:1;
     TArrayNoInit<FName> StrengthAnimNodeNameList;
     TArrayNoInit<class UAnimNode*> CachedNodeList;
+    BITFIELD bInitializedCachedNodeList:1;
     FLOAT BoneScale;
-    INT ControlTickTag;
     INT IgnoreAtOrAboveLOD;
     class USkelControlBase* NextControl;
     INT ControlPosX;
@@ -2412,6 +2415,9 @@ public:
     BITFIELD bInvertJointAxis:1;
     BITFIELD bMaintainEffectorRelRot:1;
     BITFIELD bTakeRotationFromEffectorSpace:1;
+    BITFIELD bAllowStretching:1;
+    FVector2D StretchLimits;
+    FName StretchRollBoneName;
     //## END PROPS SkelControlLimb
 
     DECLARE_CLASS(USkelControlLimb,USkelControlBase,0,Engine)
@@ -3005,7 +3011,7 @@ VERIFY_CLASS_SIZE_NODIE(UAnimNodeBlend)
 VERIFY_CLASS_OFFSET_NODIE(U,AnimNodeBlendBase,Children)
 VERIFY_CLASS_SIZE_NODIE(UAnimNodeBlendBase)
 VERIFY_CLASS_OFFSET_NODIE(U,AnimNodeBlendByBase,Type)
-VERIFY_CLASS_OFFSET_NODIE(U,AnimNodeBlendByBase,CachedBase)
+VERIFY_CLASS_OFFSET_NODIE(U,AnimNodeBlendByBase,ActorClass)
 VERIFY_CLASS_SIZE_NODIE(UAnimNodeBlendByBase)
 VERIFY_CLASS_SIZE_NODIE(UAnimNodeBlendByPhysics)
 VERIFY_CLASS_SIZE_NODIE(UAnimNodeBlendByPosture)
@@ -3060,7 +3066,7 @@ VERIFY_CLASS_OFFSET_NODIE(U,AnimNotify_Sound,SoundCue)
 VERIFY_CLASS_OFFSET_NODIE(U,AnimNotify_Sound,BoneName)
 VERIFY_CLASS_SIZE_NODIE(UAnimNotify_Sound)
 VERIFY_CLASS_OFFSET_NODIE(U,AnimSequence,SequenceName)
-VERIFY_CLASS_OFFSET_NODIE(U,AnimSequence,CompressedByteStream)
+VERIFY_CLASS_OFFSET_NODIE(U,AnimSequence,CompressedTrackOffsets)
 VERIFY_CLASS_SIZE_NODIE(UAnimSequence)
 VERIFY_CLASS_OFFSET_NODIE(U,AnimSet,TrackBoneNames)
 VERIFY_CLASS_OFFSET_NODIE(U,AnimSet,PreviewSkelMeshName)
@@ -3091,7 +3097,7 @@ VERIFY_CLASS_OFFSET_NODIE(U,SkelControlFootPlacement,FootOffset)
 VERIFY_CLASS_OFFSET_NODIE(U,SkelControlFootPlacement,MaxFootOrientAdjust)
 VERIFY_CLASS_SIZE_NODIE(USkelControlFootPlacement)
 VERIFY_CLASS_OFFSET_NODIE(U,SkelControlLimb,EffectorLocation)
-VERIFY_CLASS_OFFSET_NODIE(U,SkelControlLimb,JointTargetSpaceBoneName)
+VERIFY_CLASS_OFFSET_NODIE(U,SkelControlLimb,StretchRollBoneName)
 VERIFY_CLASS_SIZE_NODIE(USkelControlLimb)
 VERIFY_CLASS_OFFSET_NODIE(U,SkelControlLookAt,TargetLocation)
 VERIFY_CLASS_OFFSET_NODIE(U,SkelControlLookAt,LastCalcTime)

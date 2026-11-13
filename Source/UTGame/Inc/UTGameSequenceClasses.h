@@ -99,6 +99,7 @@ class UUTSeqEvent_TouchStatus : public USeqEvent_Touch
 public:
     //## BEGIN PROPS UTSeqEvent_TouchStatus
     BITFIELD bCheckingTouch:1;
+    BITFIELD bIsHeroOnly:1;
     //## END PROPS UTSeqEvent_TouchStatus
 
     DECLARE_CLASS(UUTSeqEvent_TouchStatus,USeqEvent_Touch,0,UTGame)

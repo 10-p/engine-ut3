@@ -75,14 +75,13 @@ public:
     //## BEGIN PROPS SoundNodeWave
     INT CompressionQuality;
     BITFIELD bForceRealtimeDecompression:1;
-    BITFIELD bDynamicResource:1;
-    BITFIELD bOneTimeUse:1;
     BITFIELD bUseTTS:1;
     BITFIELD bAlwaysLocalise:1;
     BITFIELD bMature:1;
     BITFIELD bManualWordWrap:1;
+    BITFIELD bDynamicResource:1;
+    BITFIELD bOneTimeUse:1;
     BYTE TTSSpeaker GCC_BITFIELD_MAGIC;
-    BYTE DecompressionType;
     FStringNoInit SpokenText;
     FLOAT Volume;
     FLOAT Pitch;
@@ -94,8 +93,9 @@ public:
     TArrayNoInit<INT> ChannelSizes;
     FByteBulkData RawData;
     SWORD* RawPCMData;
-    FAsyncVorbisDecompress* VorbisDecompressor;
+    BYTE DecompressionType;
     TArrayNoInit<BYTE> PCMData;
+    FAsyncVorbisDecompress* VorbisDecompressor;
     FByteBulkData CompressedPCData;
     FByteBulkData CompressedXbox360Data;
     FByteBulkData CompressedPS3Data;

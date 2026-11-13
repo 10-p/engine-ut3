@@ -122,6 +122,7 @@ AUTOGENERATE_NAME(RequestDodge)
 AUTOGENERATE_NAME(ScavengerDuckEffect)
 AUTOGENERATE_NAME(ScavengerJumpEffect)
 AUTOGENERATE_NAME(SelfDestruct)
+AUTOGENERATE_NAME(SetKeyVehicle)
 AUTOGENERATE_NAME(SetParticleEffect)
 AUTOGENERATE_NAME(SetTeamNum)
 AUTOGENERATE_NAME(SetUpSimulation)
@@ -271,6 +272,7 @@ public:
     FVector TargetVelocity;
     class USoundCue* BoomSound;
     class USoundCue* IncomingSound;
+    class USoundCue* ReadyToFireSound;
     BITFIELD bCanHitTargetVector:1;
     FVector IncomingTargetLoc;
     FLOAT LastCanAttackTime;
@@ -367,12 +369,12 @@ public:
     class AInterpActor* MoverBase;
     FLOAT InitialPosition;
     BITFIELD bIgnoreMatineeRotation:1;
-    BITFIELD bInMotion:1;
     BITFIELD bHasTrack:1;
     FLOAT TurretAccelRate;
     FLOAT LastPosition;
     FLOAT MovementModifier;
     BYTE LastMoveDir;
+    BITFIELD bInMotion:1 GCC_BITFIELD_MAGIC;
     FLOAT LastSteering;
     FLOAT LastThrottle;
     FRotator SpawnRotationOffset;
@@ -413,6 +415,7 @@ class AUTVehicleBase : public ASVehicle
 public:
     //## BEGIN PROPS UTVehicleBase
     BITFIELD bShouldEject:1;
+    BITFIELD bHasBarGraph:1;
     class UTexture2D* HUDIcons;
     struct FTextureCoordinates HudCoords;
     //## END PROPS UTVehicleBase
@@ -659,6 +662,12 @@ struct UTVehicle_eventSetTeamNum_Parms
     {
     }
 };
+struct UTVehicle_eventSetKeyVehicle_Parms
+{
+    UTVehicle_eventSetKeyVehicle_Parms(EEventParm)
+    {
+    }
+};
 struct UTVehicle_eventTakeFireDamage_Parms
 {
     UTVehicle_eventTakeFireDamage_Parms(EEventParm)
@@ -724,7 +733,6 @@ public:
     BITFIELD bFrontalCollisionWithFixed:1;
     BITFIELD bLookSteerOnNormalControls:1;
     BITFIELD bLookSteerOnSimpleControls:1;
-    BITFIELD bUsingLookSteer:1;
     BITFIELD bAllowedExit:1;
     BITFIELD bFindGroundExit:1;
     BITFIELD bHomingTarget:1;
@@ -759,6 +767,10 @@ public:
     BITFIELD bNoZDamping:1;
     BITFIELD bHasEnemyVehicleSound:1;
     BITFIELD bIsNecrisVehicle:1;
+    BITFIELD bSpectatedView:1;
+    BITFIELD bDisplayHealthBar:1;
+    BITFIELD bPostRenderOtherTeam:1;
+    TArrayNoInit<UBOOL> HoverBoardSocketInUse;
     class USoundCue* VehicleLockedSound;
     BYTE AIPurpose;
     BYTE Team;
@@ -778,12 +790,15 @@ public:
     class UAudioComponent* LinkedToAudio;
     class USoundCue* LinkedToCue;
     class USoundCue* LinkedEndSound;
+    class UForceFeedbackWaveform* DriverStatusChangedWaveform;
     FLOAT MaxDesireability;
     FLOAT ObjectiveGetOutDist;
     TArrayNoInit<class USoundCue*> HornSounds;
     FLOAT HornAIRadius;
     FLOAT LastHornTime;
     INT HornIndex;
+    INT VehicleIndex;
+    BITFIELD bUsingLookSteer:1;
     FLOAT LeftStickDirDeadZone;
     FLOAT LookSteerSensitivity;
     FLOAT LookSteerDamping;
@@ -847,6 +862,7 @@ public:
     TArrayNoInit<struct FBurnOutDatum> BurnOutMaterialInstances;
     FLOAT BurnOutTime;
     FLOAT DeadVehicleLifeSpan;
+    INT DelayedBurnoutCount;
     FLOAT ExplosionDamage;
     FLOAT ExplosionRadius;
     FLOAT ExplosionMomentum;
@@ -888,6 +904,12 @@ public:
     struct FTextureCoordinates EnterToolTipIconCoords;
     struct FTextureCoordinates DropFlagIconCoords;
     struct FTextureCoordinates DropOrbIconCoords;
+    struct FTextureCoordinates ChargeBarCoords;
+    struct FTextureCoordinates ChargeBarEndCapCoords;
+    FLOAT ChargeBarPosX;
+    FLOAT ChargeBarPosY;
+    FLOAT ChargeBarWidth;
+    FLOAT ChargeBarHeight;
     FLOAT LastPostRenderTraceTime;
     FLOAT ShowLockedMaxDist;
     INT LastHealth;
@@ -925,13 +947,14 @@ public:
     class UParticleSystem* DisabledTemplate;
     class UParticleSystemComponent* DisabledEffectComponent;
     TArrayNoInit<FName> HoverBoardAttachSockets;
-    TArrayNoInit<UBOOL> HoverBoardSocketInUse;
     TArrayNoInit<struct FMaterialParticleEffect> WheelParticleEffects;
     class UStaticMesh* ReferenceMovementMesh;
     FLOAT ExtraReachDownThreshold;
     FLOAT LastEnemyWarningTime;
     TArrayNoInit<class USoundNodeWave*> EnemyVehicleSound;
     TArrayNoInit<class USoundNodeWave*> VehicleDestroyedSound;
+    FLOAT HeroBonus;
+    INT GreedCoinBonus;
     //## END PROPS UTVehicle
 
     virtual FRotator SeatWeaponRotation(INT SeatIndex,FRotator NewRot=FRotator(),UBOOL bReadValue=FALSE);
@@ -941,6 +964,8 @@ public:
     virtual void ForceWeaponRotation(INT SeatIndex,FRotator NewRotation);
     virtual FVector GetSeatPivotPoint(INT SeatIndex);
     virtual INT GetBarrelIndex(INT SeatIndex);
+    virtual void VehicleHudCoordsFixup();
+    virtual void SetMaxRadius(class USoundNodeAttenuation* Node);
     virtual void SetHUDLocation(FVector NewHUDLocation);
     virtual UBOOL InUseableRange(class AUTPlayerController* PC,FLOAT Dist);
     virtual void NativePostRenderFor(class APlayerController* PC,class UCanvas* Canvas,FVector CameraPosition,FVector CameraDir);
@@ -1001,6 +1026,17 @@ public:
         *(INT*)Result=GetBarrelIndex(SeatIndex);
     }
     DECLARE_FUNCTION(execIsSeatControllerReplicationViewer);
+    DECLARE_FUNCTION(execVehicleHudCoordsFixup)
+    {
+        P_FINISH;
+        VehicleHudCoordsFixup();
+    }
+    DECLARE_FUNCTION(execSetMaxRadius)
+    {
+        P_GET_OBJECT(USoundNodeAttenuation,Node);
+        P_FINISH;
+        SetMaxRadius(Node);
+    }
     DECLARE_FUNCTION(execInUseableRange)
     {
         P_GET_OBJECT(AUTPlayerController,PC);
@@ -1101,6 +1137,10 @@ public:
         UTVehicle_eventSetTeamNum_Parms Parms(EC_EventParm);
         Parms.T=T;
         ProcessEvent(FindFunctionChecked(UTGAME_SetTeamNum),&Parms);
+    }
+    void eventSetKeyVehicle()
+    {
+        ProcessEvent(FindFunctionChecked(UTGAME_SetKeyVehicle),NULL);
     }
     void eventTakeFireDamage()
     {
@@ -1743,8 +1783,10 @@ public:
     BITFIELD bRequireAllWheelsOnGround:1;
     BITFIELD bAllowAbortDeploy:1;
     BITFIELD bDrawCanDeployTooltip:1;
+    BITFIELD bNotGoodArtilleryPosition:1;
     FLOAT TimeSinceLastDeployCheck;
     struct FTextureCoordinates ToolTipIconCoords;
+    FLOAT DeployIconOffset;
     //## END PROPS UTVehicle_Deployable
 
     UBOOL eventCanDeploy(UBOOL bShowMessage=TRUE)
@@ -1803,6 +1845,8 @@ public:
     class USoundCue* BeamFireSound;
     class USoundCue* BeamStartSound;
     class USoundCue* BeamStopSound;
+    class UTexture2D* HUDIconsUT3G;
+    struct FTextureCoordinates FireToolTipIconCoords;
     FColor LinkBeamColors[3];
     FLOAT FastCamTransitionTime;
     INT AimYawOffset;
@@ -1817,6 +1861,7 @@ public:
     class UAudioComponent* TurretArmMoveSound;
     INT ReleaseAnimCount;
     FLOAT LastDropAttemptTime;
+    FLOAT LastDropSuccessTime;
     //## END PROPS UTStealthVehicle
 
     virtual UBOOL IsInvisible();
@@ -1910,6 +1955,7 @@ public:
     INT NotifyDamage;
     class UCameraAnim* RumbleCameraAnim;
     FLOAT RumbleRange;
+    FLOAT LastBotFireTime;
     //## END PROPS UTVehicle_Leviathan
 
     virtual INT CheckActiveTurret(FVector HitLocation,FLOAT MaxDist) const;
@@ -1967,6 +2013,22 @@ public:
     DECLARE_ABSTRACT_CLASS(AUTVehicle_SPMA,AUTVehicle_Deployable,0|CLASS_Config,UTGame)
 	virtual void TickSpecial( FLOAT DeltaSeconds );
 	virtual void ApplyWeaponRotation(INT SeatIndex, FRotator NewRotation);
+};
+
+class AUTVehicle_Eradicator : public AUTVehicle
+{
+public:
+    //## BEGIN PROPS UTVehicle_Eradicator
+    FRotator GunnerWeaponRotation;
+    FVector GunnerFlashLocation;
+    BYTE GunnerFlashCount;
+    BYTE GunnerFiringMode;
+    struct FTextureCoordinates CameraFireToolTipIconCoords;
+    //## END PROPS UTVehicle_Eradicator
+
+    virtual FVector GetTargetLocation(class AActor* RequestedBy=NULL,UBOOL bRequestAlternateLoc=FALSE);
+    DECLARE_ABSTRACT_CLASS(AUTVehicle_Eradicator,AUTVehicle,0|CLASS_Config,UTGame)
+    NO_DEFAULT_CONSTRUCTOR(AUTVehicle_Eradicator)
 };
 
 class AUTVehicle_Goliath : public AUTVehicle
@@ -2068,6 +2130,7 @@ public:
     BITFIELD bSelfDestructArmed:1;
     BITFIELD bTryToBoost:1;
     BITFIELD bWasThrottle:1;
+    BITFIELD bAISelfDestruct:1;
     FLOAT BladeBreakPoint;
     FName BrakeLightParameterName;
     FName ReverseLightParameterName;
@@ -2125,6 +2188,7 @@ public:
     class UParticleSystem* SelfDestructExplosionTemplate;
     class UClass* HatchGibClass;
     class UStaticMesh* BrokenBladeMesh;
+    FLOAT LastBladeBoostTime;
     //## END PROPS UTVehicle_Scorpion
 
     UBOOL ReadyToSelfDestruct();
@@ -2196,7 +2260,6 @@ public:
     BITFIELD bPreviousInAir:1;
     BITFIELD bHoldingDuck:1;
     BITFIELD bAnimateDeadLegs:1;
-    BITFIELD bCurrentlyVisible:1;
     FLOAT DuckForceMag;
     FLOAT InAirStart;
     FLOAT LandingFinishTime;
@@ -2207,6 +2270,7 @@ public:
     FLOAT MaxEyeStepOffset;
     FLOAT EyeStepFadeRate;
     FLOAT EyeStepBlendRate;
+    BITFIELD bCurrentlyVisible:1;
     FVector StoppedBeingVisibleLocation;
     //## END PROPS UTVehicle_Walker
 
@@ -3007,6 +3071,8 @@ AUTOGENERATE_FUNCTION(AUTVehicle,-1,execGetTeamNum);
 AUTOGENERATE_FUNCTION(AUTVehicle,-1,execNativePostRenderFor);
 AUTOGENERATE_FUNCTION(AUTVehicle,-1,execInUseableRange);
 AUTOGENERATE_FUNCTION(AUTVehicle,-1,execSetHUDLocation);
+AUTOGENERATE_FUNCTION(AUTVehicle,-1,execSetMaxRadius);
+AUTOGENERATE_FUNCTION(AUTVehicle,-1,execVehicleHudCoordsFixup);
 AUTOGENERATE_FUNCTION(AUTVehicle,999,execIsSeatControllerReplicationViewer);
 AUTOGENERATE_FUNCTION(AUTVehicle,-1,execGetBarrelIndex);
 AUTOGENERATE_FUNCTION(AUTVehicle,-1,execGetSeatPivotPoint);
@@ -3016,6 +3082,7 @@ AUTOGENERATE_FUNCTION(AUTVehicle,-1,execSeatFlashCount);
 AUTOGENERATE_FUNCTION(AUTVehicle,-1,execSeatFlashLocation);
 AUTOGENERATE_FUNCTION(AUTVehicle,-1,execSeatWeaponRotation);
 AUTOGENERATE_FUNCTION(AUTVehicle_DarkWalker,-1,execPlayWarningSoundIfInCone);
+AUTOGENERATE_FUNCTION(AUTVehicle_Eradicator,-1,execGetTargetLocation);
 AUTOGENERATE_FUNCTION(AUTVehicle_Fury,-1,execBoostTo);
 AUTOGENERATE_FUNCTION(AUTVehicle_Fury,-1,execBoost);
 AUTOGENERATE_FUNCTION(AUTVehicle_Hoverboard,-1,execAttachTowCable);
@@ -3059,6 +3126,7 @@ DECLARE_NATIVE_TYPE(UTGame,AUTVehicle);
 DECLARE_NATIVE_TYPE(UTGame,AUTVehicle_Cicada);
 DECLARE_NATIVE_TYPE(UTGame,AUTVehicle_DarkWalker);
 DECLARE_NATIVE_TYPE(UTGame,AUTVehicle_Deployable);
+DECLARE_NATIVE_TYPE(UTGame,AUTVehicle_Eradicator);
 DECLARE_NATIVE_TYPE(UTGame,AUTVehicle_Fury);
 DECLARE_NATIVE_TYPE(UTGame,AUTVehicle_Goliath);
 DECLARE_NATIVE_TYPE(UTGame,AUTVehicle_HellBender);
@@ -3108,6 +3176,8 @@ DECLARE_NATIVE_TYPE(UTGame,AVehicleMovementEffect);
 	AUTVehicle_DarkWalker::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindUTGameAUTVehicle_DarkWalkerNative; \
 	AUTVehicle_Deployable::StaticClass(); \
+	AUTVehicle_Eradicator::StaticClass(); \
+	GNativeLookupFuncs[Lookup++] = &FindUTGameAUTVehicle_EradicatorNative; \
 	AUTVehicle_Fury::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindUTGameAUTVehicle_FuryNative; \
 	AUTVehicle_Goliath::StaticClass(); \
@@ -3193,6 +3263,8 @@ NATIVE_INFO(AUTVehicle) GUTGameAUTVehicleNatives[] =
 	MAP_NATIVE(AUTVehicle,execNativePostRenderFor)
 	MAP_NATIVE(AUTVehicle,execInUseableRange)
 	MAP_NATIVE(AUTVehicle,execSetHUDLocation)
+	MAP_NATIVE(AUTVehicle,execSetMaxRadius)
+	MAP_NATIVE(AUTVehicle,execVehicleHudCoordsFixup)
 	MAP_NATIVE(AUTVehicle,execIsSeatControllerReplicationViewer)
 	MAP_NATIVE(AUTVehicle,execGetBarrelIndex)
 	MAP_NATIVE(AUTVehicle,execGetSeatPivotPoint)
@@ -3211,6 +3283,13 @@ NATIVE_INFO(AUTVehicle_DarkWalker) GUTGameAUTVehicle_DarkWalkerNatives[] =
 	{NULL,NULL}
 };
 IMPLEMENT_NATIVE_HANDLER(UTGame,AUTVehicle_DarkWalker);
+
+NATIVE_INFO(AUTVehicle_Eradicator) GUTGameAUTVehicle_EradicatorNatives[] = 
+{ 
+	MAP_NATIVE(AUTVehicle_Eradicator,execGetTargetLocation)
+	{NULL,NULL}
+};
+IMPLEMENT_NATIVE_HANDLER(UTGame,AUTVehicle_Eradicator);
 
 NATIVE_INFO(AUTVehicle_Fury) GUTGameAUTVehicle_FuryNatives[] = 
 { 
@@ -3323,10 +3402,10 @@ VERIFY_CLASS_OFFSET_NODIE(A,UTProj_SPMACamera,InstigatorGun)
 VERIFY_CLASS_OFFSET_NODIE(A,UTProj_SPMACamera,TrajectorySteps)
 VERIFY_CLASS_SIZE_NODIE(AUTProj_SPMACamera)
 VERIFY_CLASS_OFFSET_NODIE(A,UTStealthVehicle,TurretName)
-VERIFY_CLASS_OFFSET_NODIE(A,UTStealthVehicle,LastDropAttemptTime)
+VERIFY_CLASS_OFFSET_NODIE(A,UTStealthVehicle,LastDropSuccessTime)
 VERIFY_CLASS_SIZE_NODIE(AUTStealthVehicle)
-VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle,VehicleLockedSound)
-VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle,VehicleDestroyedSound)
+VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle,HoverBoardSocketInUse)
+VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle,GreedCoinBonus)
 VERIFY_CLASS_SIZE_NODIE(AUTVehicle)
 VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Cicada,TurretFlashLocation)
 VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Cicada,JetScalingParam)
@@ -3335,8 +3414,11 @@ VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_DarkWalker,TurretFlashCount)
 VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_DarkWalker,CustomGravityScaling)
 VERIFY_CLASS_SIZE_NODIE(AUTVehicle_DarkWalker)
 VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Deployable,DeployedState)
-VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Deployable,ToolTipIconCoords)
+VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Deployable,DeployIconOffset)
 VERIFY_CLASS_SIZE_NODIE(AUTVehicle_Deployable)
+VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Eradicator,GunnerWeaponRotation)
+VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Eradicator,CameraFireToolTipIconCoords)
+VERIFY_CLASS_SIZE_NODIE(AUTVehicle_Eradicator)
 VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Fury,AnimPlayer)
 VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Fury,LandingEventHeight)
 VERIFY_CLASS_SIZE_NODIE(AUTVehicle_Fury)
@@ -3350,7 +3432,7 @@ VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Hoverboard,HoverboardMesh)
 VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Hoverboard,LastDesiredSpeedTime)
 VERIFY_CLASS_SIZE_NODIE(AUTVehicle_Hoverboard)
 VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Leviathan,LFTurretFlashLocation)
-VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Leviathan,RumbleRange)
+VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Leviathan,LastBotFireTime)
 VERIFY_CLASS_SIZE_NODIE(AUTVehicle_Leviathan)
 VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Manta,JumpForceMag)
 VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Manta,CrouchedAirSpeed)
@@ -3364,7 +3446,7 @@ VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Scavenger,JumpForceMag)
 VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Scavenger,NextBallTransitionTime)
 VERIFY_CLASS_SIZE_NODIE(AUTVehicle_Scavenger)
 VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Scorpion,BladeBlend)
-VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Scorpion,BrokenBladeMesh)
+VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_Scorpion,LastBladeBoostTime)
 VERIFY_CLASS_SIZE_NODIE(AUTVehicle_Scorpion)
 VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_SPMA,TreadMaterialInstance)
 VERIFY_CLASS_OFFSET_NODIE(A,UTVehicle_SPMA,LegAdjustScaling)

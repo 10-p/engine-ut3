@@ -122,7 +122,7 @@ public:
     TArrayNoInit<class UAudioComponent*> AudioComponents;
     TArrayNoInit<FSoundSource*> Sources;
     TArrayNoInit<FSoundSource*> FreeSources;
-    TMap<FWaveInstance*, FSoundSource*> WaveInstanceSourceMap;
+    TDynamicMap<FWaveInstance*, FSoundSource*> WaveInstanceSourceMap;
     TArrayNoInit<struct FListener> Listeners;
     QWORD CurrentTick;
     TMap<FName, INT> NameToSoundGroupIndexMap;

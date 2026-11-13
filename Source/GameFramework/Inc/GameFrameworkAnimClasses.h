@@ -69,11 +69,11 @@ class UGameSkelCtrl_Recoil : public USkelControlBase
 public:
     //## BEGIN PROPS GameSkelCtrl_Recoil
     BITFIELD bBoneSpaceRecoil:1;
+    struct FRecoilDef Recoil;
+    FVector2D Aim;
     BITFIELD bPlayRecoil:1;
     BITFIELD bOldPlayRecoil:1;
     BITFIELD bApplyControl:1;
-    struct FRecoilDef Recoil;
-    FVector2D Aim;
     //## END PROPS GameSkelCtrl_Recoil
 
     DECLARE_CLASS(UGameSkelCtrl_Recoil,USkelControlBase,0,GameFramework)

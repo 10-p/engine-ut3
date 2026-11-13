@@ -4552,7 +4552,24 @@ public:
     INT ActiveSearchIndex;
     //## END PROPS UIDataStore_OnlineGameSearch
 
+    virtual void AddOfflineServer(const FString& OwningPlayerId,const FString& ServerName);
+    virtual void AddJoinableOfflineServer(const FString& OwningPlayerId,const FString& ServerName,const FString& ServerIP);
     virtual void BuildSearchResults();
+    DECLARE_FUNCTION(execAddOfflineServer)
+    {
+        P_GET_STR_REF(OwningPlayerId);
+        P_GET_STR_REF(ServerName);
+        P_FINISH;
+        AddOfflineServer(OwningPlayerId,ServerName);
+    }
+    DECLARE_FUNCTION(execAddJoinableOfflineServer)
+    {
+        P_GET_STR_REF(OwningPlayerId);
+        P_GET_STR_REF(ServerName);
+        P_GET_STR_REF(ServerIP);
+        P_FINISH;
+        AddJoinableOfflineServer(OwningPlayerId,ServerName,ServerIP);
+    }
     DECLARE_FUNCTION(execBuildSearchResults)
     {
         P_FINISH;
@@ -4809,6 +4826,12 @@ public:
     class UUIDataProvider_OnlineClanMates* ClanMatesProvider;
     class ULocalPlayer* Player;
     FStringNoInit PlayerNick;
+    INT PlayerRanking;
+    FLOAT PlayerRankingLastQueryTime;
+    FStringNoInit PlayerRankingQueryClassName;
+    class UClass* PlayerRankingQueryClass;
+    class UOnlineStatsRead* CurrentRankingQuery;
+    BITFIELD bIsRankingQueryInProgress:1;
     INT NumNewDownloads;
     INT NumTotalDownloads;
     FStringNoInit ProfileSettingsClassName;
@@ -4825,6 +4848,13 @@ public:
     class UClass* FriendMessagesProviderClass;
     //## END PROPS UIDataStore_OnlinePlayerData
 
+    virtual void StorePlayerRankingQueryValue(class UOnlineStatsRead* RankingQuery);
+    DECLARE_FUNCTION(execStorePlayerRankingQueryValue)
+    {
+        P_GET_OBJECT(UOnlineStatsRead,RankingQuery);
+        P_FINISH;
+        StorePlayerRankingQueryValue(RankingQuery);
+    }
     UBOOL eventSaveProfileData()
     {
         UIDataStore_OnlinePlayerData_eventSaveProfileData_Parms Parms(EC_EventParm);
@@ -5986,8 +6016,8 @@ public:
 protected:
     TArrayNoInit<struct FUIProviderScriptFieldValue> PersistentDataFields;
     TArrayNoInit<struct FUIProviderScriptFieldValue> RuntimeDataFields;
-    TMap< FName, TMap<FName,TArray<FString> > > PersistentCollectionData;
-    TMap< FName, TMap<FName,TArray<FString> > > RuntimeCollectionData;
+    TMap< FName, TMultiMap<FName,FString> > PersistentCollectionData;
+    TMap< FName, TMultiMap<FName,FString> > RuntimeCollectionData;
 public:
     //## END PROPS UIDynamicFieldProvider
 
@@ -6869,6 +6899,12 @@ public:
     BITFIELD bRenderCursor:1;
     BITFIELD bUpdateInputProcessingStatus:1;
     BITFIELD bUpdateCursorRenderStatus:1;
+    BITFIELD bKillRestoreMenuProgression:1;
+    FLOAT LatestDeltaTime;
+    DOUBLE DoubleClickStartTime;
+    FIntPoint DoubleClickStartPosition;
+    class UTexture* DefaultUITexture[3];
+    TMap<INT,TArray<FName> > InitialPressedKeys;
     BITFIELD bEnableDebugInput:1;
     BITFIELD bRenderDebugInfo:1;
     BITFIELD bRenderDebugInfoAtTop:1;
@@ -6883,12 +6919,6 @@ public:
     BITFIELD bShowCurrentState:1;
     BITFIELD bShowMousePos:1;
     BITFIELD bRestrictActiveControlToFocusedScene:1;
-    BITFIELD bKillRestoreMenuProgression:1;
-    FLOAT LatestDeltaTime;
-    DOUBLE DoubleClickStartTime;
-    FIntPoint DoubleClickStartPosition;
-    class UTexture* DefaultUITexture[3];
-    TMap<INT,TArray<FName> > InitialPressedKeys;
     FLOAT OverlaySceneAlphaModulation;
     class UUIScreenObject* DebugTarget;
     TArrayNoInit<class UUIAnimationSeq*> AnimSequencePool;
@@ -7460,11 +7490,9 @@ public:
 private:
     BITFIELD bHidden:1;
 public:
-    BITFIELD bInitialized:1;
-private:
     BITFIELD bNeverFocus:1;
-public:
     BITFIELD bSupports3DPrimitives:1;
+    BITFIELD bInitialized:1;
     TArrayNoInit<class UUIObject*> Children;
     TArrayNoInit<class UClass*> DefaultStates;
     class UClass* InitialState;
@@ -9249,6 +9277,7 @@ public:
         P_FINISH;
         *(UBOOL*)Result=SetWidgetStyleByName(StyleResolverTagToSet,StyleFriendlyName);
     }
+    DECLARE_FUNCTION(execResolveStyles);
     DECLARE_FUNCTION(execTickAnim)
     {
         P_GET_FLOAT(DeltaTime);
@@ -12474,9 +12503,9 @@ public:
     //## BEGIN PROPS UIToolTip
     BITFIELD bPendingPositionUpdate:1;
     BITFIELD bResolveToolTipPosition:1;
+    FLOAT SecondsActive;
     BITFIELD bFollowCursor:1;
     BITFIELD bAutoHideOnInput:1;
-    FLOAT SecondsActive;
     FScriptDelegate __ActivateToolTip__Delegate;
     FScriptDelegate __DeactivateToolTip__Delegate;
     FScriptDelegate __CanShowToolTip__Delegate;
@@ -12699,14 +12728,14 @@ private:
     BITFIELD bHoverStateOverridesSelected:1;
 public:
     BITFIELD bAllowColumnResizing:1;
-    BITFIELD bDisplayDataBindings:1;
-    BITFIELD bSortingList:1;
     class UUIScrollbar* VerticalScrollbar;
     struct FUIStyleReference GlobalCellStyle[4];
     struct FUIStyleReference ColumnHeaderStyle;
     struct FUIStyleReference ColumnHeaderBackgroundStyle[3];
     struct FUIStyleReference ItemOverlayStyle[4];
+    BITFIELD bDisplayDataBindings:1;
     INT ResizeColumn;
+    BITFIELD bSortingList:1;
     INT SetIndexMutex;
     INT ValueChangeNotificationMutex;
     struct FUIDataStoreBinding DataSource;
@@ -14797,9 +14826,9 @@ public:
     struct FUIScreenValue_Extent ButtonsExtent;
     BYTE ScrollbarOrientation;
     BITFIELD bAddCornerPadding:1 GCC_BITFIELD_MAGIC;
-    BITFIELD bInitializeMarker:1;
     struct FUIScreenValue_Position MousePosition;
     FLOAT MousePositionDelta;
+    BITFIELD bInitializeMarker:1;
     FScriptDelegate __OnScrollActivity__Delegate;
     FScriptDelegate __OnClickedScrollZone__Delegate;
     //## END PROPS UIScrollbar
@@ -15460,8 +15489,8 @@ public:
     struct FUIStyleReference TabButtonBackgroundStyle;
     struct FUIStyleReference TabButtonCaptionStyle;
     BITFIELD bAllowPagePreviews:1;
-    BITFIELD bUpdateLayout:1;
     FName ActivateTabCue;
+    BITFIELD bUpdateLayout:1;
     FScriptDelegate __OnPageActivated__Delegate;
     FScriptDelegate __OnPageInserted__Delegate;
     FScriptDelegate __OnPageRemoved__Delegate;
@@ -15883,6 +15912,22 @@ class UUIScene : public UUIScreenObject
 public:
     //## BEGIN PROPS UIScene
     FName SceneTag;
+    struct FUIMouseBounds MouseBounds;
+    BITFIELD bMouseBoundsSet:1;
+    BITFIELD bDisplayCursor:1;
+    BITFIELD bRenderParentScenes:1;
+    BITFIELD bAlwaysRenderScene:1;
+    BITFIELD bPauseGameWhileActive:1;
+    BITFIELD bExemptFromAutoClose:1;
+    BITFIELD bCloseOnLevelChange:1;
+    BITFIELD bSaveSceneValuesOnClose:1;
+    BITFIELD bEnableScenePostProcessing:1;
+    BITFIELD bEnableSceneDepthTesting:1;
+    BITFIELD bRequiresNetwork:1;
+    BITFIELD bRequiresOnlineService:1;
+    BITFIELD bMenuLevelRestoresScene:1;
+    BITFIELD bFlushPlayerInput:1;
+    BITFIELD bDisableWorldRendering:1;
     class UUISceneClient* SceneClient;
     class USceneDataStore* SceneData;
     class ULocalPlayer* PlayerOwner;
@@ -15909,20 +15954,6 @@ public:
     BITFIELD bIssuedPreRenderCallback:1;
     BITFIELD bResolvingScenePositions:1;
     BITFIELD bUsesPrimitives:1;
-    BITFIELD bDisplayCursor:1;
-    BITFIELD bRenderParentScenes:1;
-    BITFIELD bAlwaysRenderScene:1;
-    BITFIELD bPauseGameWhileActive:1;
-    BITFIELD bExemptFromAutoClose:1;
-    BITFIELD bCloseOnLevelChange:1;
-    BITFIELD bSaveSceneValuesOnClose:1;
-    BITFIELD bEnableScenePostProcessing:1;
-    BITFIELD bEnableSceneDepthTesting:1;
-    BITFIELD bRequiresNetwork:1;
-    BITFIELD bRequiresOnlineService:1;
-    BITFIELD bMenuLevelRestoresScene:1;
-    BITFIELD bFlushPlayerInput:1;
-    BITFIELD bDisableWorldRendering:1;
     class UTexture2D* ScenePreview;
     BYTE SceneInputMode;
     BYTE SceneRenderMode;
@@ -15954,6 +15985,8 @@ public:
     UBOOL SetActiveToolTip(class UUIToolTip* NewToolTip);
     class UUIContextMenu* GetActiveContextMenu() const;
     UBOOL SetActiveContextMenu(class UUIContextMenu* NewContextMenu,INT PlayerIndex);
+    void SetMouseBounds(BYTE Face,FLOAT Value=0,UBOOL bPixelValue=FALSE,class UUIObject* BoundaryObject=NULL);
+    void ResetMouseBounds();
     DECLARE_FUNCTION(execForceImmediateSceneUpdate);
     DECLARE_FUNCTION(execRebuildDockingStack)
     {
@@ -16048,6 +16081,20 @@ public:
         P_GET_INT(PlayerIndex);
         P_FINISH;
         *(UBOOL*)Result=SetActiveContextMenu(NewContextMenu,PlayerIndex);
+    }
+    DECLARE_FUNCTION(execSetMouseBounds)
+    {
+        P_GET_BYTE(Face);
+        P_GET_FLOAT_OPTX(Value,0);
+        P_GET_UBOOL_OPTX(bPixelValue,FALSE);
+        P_GET_OBJECT_OPTX(UUIObject,BoundaryObject,NULL);
+        P_FINISH;
+        SetMouseBounds(Face,Value,bPixelValue,BoundaryObject);
+    }
+    DECLARE_FUNCTION(execResetMouseBounds)
+    {
+        P_FINISH;
+        ResetMouseBounds();
     }
     void eventLogDockingStack()
     {
@@ -17271,6 +17318,9 @@ AUTOGENERATE_FUNCTION(UUIContextMenu,-1,execOpen);
 AUTOGENERATE_FUNCTION(UUIContextMenu,-1,execIsActiveContextMenu);
 AUTOGENERATE_FUNCTION(UUIDataStore,-1,execOnCommit);
 AUTOGENERATE_FUNCTION(UUIDataStore_OnlineGameSearch,-1,execBuildSearchResults);
+AUTOGENERATE_FUNCTION(UUIDataStore_OnlineGameSearch,-1,execAddJoinableOfflineServer);
+AUTOGENERATE_FUNCTION(UUIDataStore_OnlineGameSearch,-1,execAddOfflineServer);
+AUTOGENERATE_FUNCTION(UUIDataStore_OnlinePlayerData,-1,execStorePlayerRankingQueryValue);
 AUTOGENERATE_FUNCTION(UUIDataStore_OnlineStats,-1,execSortResultsByRank);
 AUTOGENERATE_FUNCTION(UUIDataStore_PlayerSettings,-1,execGetPlayerOwner);
 AUTOGENERATE_FUNCTION(UUIDataStore_StringAliasMap,-1,execGetStringWithFieldName);
@@ -17382,6 +17432,7 @@ AUTOGENERATE_FUNCTION(UUIObject,-1,execAnimSetColor);
 AUTOGENERATE_FUNCTION(UUIObject,-1,execAnimSetVisibility);
 AUTOGENERATE_FUNCTION(UUIObject,-1,execAnimSetOpacity);
 AUTOGENERATE_FUNCTION(UUIObject,-1,execTickAnim);
+AUTOGENERATE_FUNCTION(UUIObject,-1,execResolveStyles);
 AUTOGENERATE_FUNCTION(UUIObject,-1,execSetWidgetStyleByName);
 AUTOGENERATE_FUNCTION(UUIObject,-1,execFindStyleSubscriberIndexById);
 AUTOGENERATE_FUNCTION(UUIObject,-1,execFindStyleSubscriberIndex);
@@ -17443,6 +17494,8 @@ AUTOGENERATE_FUNCTION(UUIProgressBar,-1,execNotifyDataStoreValueUpdated);
 AUTOGENERATE_FUNCTION(UUIProgressBar,-1,execRefreshSubscriberValue);
 AUTOGENERATE_FUNCTION(UUIProgressBar,-1,execGetDataStoreBinding);
 AUTOGENERATE_FUNCTION(UUIProgressBar,-1,execSetDataStoreBinding);
+AUTOGENERATE_FUNCTION(UUIScene,-1,execResetMouseBounds);
+AUTOGENERATE_FUNCTION(UUIScene,-1,execSetMouseBounds);
 AUTOGENERATE_FUNCTION(UUIScene,-1,execSetActiveContextMenu);
 AUTOGENERATE_FUNCTION(UUIScene,-1,execGetActiveContextMenu);
 AUTOGENERATE_FUNCTION(UUIScene,-1,execSetActiveToolTip);
@@ -17814,6 +17867,7 @@ DECLARE_NATIVE_TYPE(Engine,UWeaponDataProvider);
 	GNativeLookupFuncs[Lookup++] = &FindEngineUUIDataStore_OnlineGameSearchNative; \
 	UUIDataStore_OnlineGameSettings::StaticClass(); \
 	UUIDataStore_OnlinePlayerData::StaticClass(); \
+	GNativeLookupFuncs[Lookup++] = &FindEngineUUIDataStore_OnlinePlayerDataNative; \
 	UUIDataStore_OnlineStats::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindEngineUUIDataStore_OnlineStatsNative; \
 	UUIDataStore_PlayerSettings::StaticClass(); \
@@ -18099,9 +18153,18 @@ IMPLEMENT_NATIVE_HANDLER(Engine,UUIDataStore);
 NATIVE_INFO(UUIDataStore_OnlineGameSearch) GEngineUUIDataStore_OnlineGameSearchNatives[] = 
 { 
 	MAP_NATIVE(UUIDataStore_OnlineGameSearch,execBuildSearchResults)
+	MAP_NATIVE(UUIDataStore_OnlineGameSearch,execAddJoinableOfflineServer)
+	MAP_NATIVE(UUIDataStore_OnlineGameSearch,execAddOfflineServer)
 	{NULL,NULL}
 };
 IMPLEMENT_NATIVE_HANDLER(Engine,UUIDataStore_OnlineGameSearch);
+
+NATIVE_INFO(UUIDataStore_OnlinePlayerData) GEngineUUIDataStore_OnlinePlayerDataNatives[] = 
+{ 
+	MAP_NATIVE(UUIDataStore_OnlinePlayerData,execStorePlayerRankingQueryValue)
+	{NULL,NULL}
+};
+IMPLEMENT_NATIVE_HANDLER(Engine,UUIDataStore_OnlinePlayerData);
 
 NATIVE_INFO(UUIDataStore_OnlineStats) GEngineUUIDataStore_OnlineStatsNatives[] = 
 { 
@@ -18288,6 +18351,7 @@ NATIVE_INFO(UUIObject) GEngineUUIObjectNatives[] =
 	MAP_NATIVE(UUIObject,execAnimSetVisibility)
 	MAP_NATIVE(UUIObject,execAnimSetOpacity)
 	MAP_NATIVE(UUIObject,execTickAnim)
+	MAP_NATIVE(UUIObject,execResolveStyles)
 	MAP_NATIVE(UUIObject,execSetWidgetStyleByName)
 	MAP_NATIVE(UUIObject,execFindStyleSubscriberIndexById)
 	MAP_NATIVE(UUIObject,execFindStyleSubscriberIndex)
@@ -18385,6 +18449,8 @@ IMPLEMENT_NATIVE_HANDLER(Engine,UUIProgressBar);
 
 NATIVE_INFO(UUIScene) GEngineUUISceneNatives[] = 
 { 
+	MAP_NATIVE(UUIScene,execResetMouseBounds)
+	MAP_NATIVE(UUIScene,execSetMouseBounds)
 	MAP_NATIVE(UUIScene,execSetActiveContextMenu)
 	MAP_NATIVE(UUIScene,execGetActiveContextMenu)
 	MAP_NATIVE(UUIScene,execSetActiveToolTip)
