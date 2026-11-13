@@ -6,6 +6,7 @@
 class UTSeqObj_SPRootMission extends UTSeqObj_SPMission
 	native(UI);
 
+
 cpptext
 {
 	virtual void OnCreated();

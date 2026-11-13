@@ -56,6 +56,7 @@ var transient								PostProcessChain	UIScenePostProcess;
 /** if TRUE then post processing is enabled using the UIScenePostProcess */
 var transient								bool				bEnablePostProcess;
 
+
 cpptext
 {
 	/**

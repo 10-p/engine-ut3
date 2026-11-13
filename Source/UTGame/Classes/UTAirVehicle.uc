@@ -22,6 +22,7 @@ var localized string RadarLockMessage;				/** Displayed when enemy raptor fires 
 
 var float LastRadarLockWarnTime;
 
+
 cpptext
 {
 	virtual void TickSpecial(FLOAT DeltaTime);

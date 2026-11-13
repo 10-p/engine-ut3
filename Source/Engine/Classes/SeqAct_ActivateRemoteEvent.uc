@@ -4,6 +4,7 @@
 class SeqAct_ActivateRemoteEvent extends SequenceAction
 	native(Sequence);
 
+
 cpptext
 {
 	void Activated();
@@ -17,9 +18,6 @@ var() Actor Instigator;
 
 /** Name of the event to activate */
 var() Name EventName;
-
-/** For use in Kismet, to indicate if this variable is ok. Updated in UpdateStatus. */
-var transient bool bStatusIsOk;
 
 defaultproperties
 {

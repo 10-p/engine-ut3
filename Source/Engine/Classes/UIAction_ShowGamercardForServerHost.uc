@@ -9,6 +9,7 @@
 class UIAction_ShowGamercardForServerHost extends UIAction
 	native(inherit);
 
+
 cpptext
 {
 	/** Callback for when the event is activated. */

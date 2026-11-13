@@ -3,7 +3,7 @@
  * managing the root scene client for all ui editors.
  * Created by the UIScene generic browser type and stored in the BrowserManager.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved
  */
 class UISceneManager extends Object
 	native
@@ -18,6 +18,7 @@ struct native transient UIResourceInfo
 
 	/** the text that will be displayed in all menus and dialogs for this resource */
 	var string FriendlyName;
+
 
 structcpptext
 {
@@ -55,6 +56,7 @@ structcpptext
 
 struct native transient UIObjectResourceInfo extends UIResourceInfo
 {
+
 structcpptext
 {
 	/** Constructors */
@@ -79,6 +81,7 @@ structcpptext
 
 struct native transient UIStyleResourceInfo extends UIResourceInfo
 {
+
 structcpptext
 {
 	/** Constructors */
@@ -103,6 +106,7 @@ structcpptext
 
 struct native transient UIStateResourceInfo extends UIResourceInfo
 {
+
 structcpptext
 {
 	/** Constructors */
@@ -196,6 +200,7 @@ var const config							UITitleRegions						TitleRegions;
  * A pointer to the instance of WxDlgUIDataStoreBrowser
  */
 var	transient	native	const private{private}	pointer							DlgUIDataStoreBrowser{class WxDlgUIDataStoreBrowser};
+
 
 cpptext
 {

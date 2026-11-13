@@ -818,3 +818,8 @@
 `define STATS_COLUMN_DM_VEHICLEWEAPONS_RANKED_ALLTIME_DEATHS_SCORPIONBLADE                                144  //missing from XLAST file
 `define STATS_COLUMN_DM_VEHICLEWEAPONS_RANKED_ALLTIME_SUICIDES_SPMACANNON                                 145  //missing from XLAST file
 
+
+// Retail 2.1 uses these; Epic did not publish its include files, the values are read from retail UTGame.u.
+`define PROPERTY_GAMETYPE_DUEL                               0x10000147
+`define STATS_COLUMN_DM_PLAYER_ALLTIME_PLACE                 998
+`define STATS_COLUMN_DM_RANKED_ALLTIME_PLACE                 999

@@ -6,6 +6,7 @@ class MaterialExpressionVertexColor extends MaterialExpression
 	collapsecategories
 	hidecategories(Object);
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

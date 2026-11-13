@@ -101,6 +101,7 @@ struct native LensFlareElement
 	var(Scaling)	rawdistributionvector		DistMap_Color;
 	var(Scaling)	rawdistributionfloat		DistMap_Alpha;
 
+	
 	structcpptext
 	{
 		void GetCurveObjects(TArray<FLensFlareElementCurvePair>& OutCurves);
@@ -214,6 +215,7 @@ var										bool						ThumbnailImageOutOfDate;
 var										Texture2D					ThumbnailImage;
 
 //
+
 cpptext
 {
 	// UObject interface.
@@ -262,17 +264,8 @@ defaultproperties
 	Begin Object Class=DistributionVectorConstant Name=DistributionOffset
 		Constant=(X=0.0,Y=0.0,Z=0.0)
 	End Object
-	Begin Object Class=DistributionVectorConstant Name=DistributionDistMap_Scale
-		Constant=(X=1.0,Y=1.0,Z=1.0)
-	End Object
-	Begin Object Class=DistributionVectorConstant Name=DistributionDistMap_Color
-		Constant=(X=1.0,Y=1.0,Z=1.0)
-	End Object
-	Begin Object Class=DistributionFloatConstant Name=DistributionDistMap_Alpha
-		Constant=1.0f;
-	End Object
 
-	SourceElement=(ElementName="Source",RayDistance=0.0,bIsEnabled=true,Size=(X=0.5f,Y=0.5f,Z=0.0f),LFMaterialIndex=(Distribution=DistributionLFMaterialIndex),Scaling=(Distribution=DistributionScaling),AxisScaling=(Distribution=DistributionAxisScaling),Rotation=(Distribution=DistributionRotation),Color=(Distribution=DistributionColor),Alpha=(Distribution=DistributionAlpha),Offset=(Distribution=DistributionOffset),DistMap_Scale=(Distribution=DistributionDistMap_Scale),DistMap_Color=(Distribution=DistributionDistMap_Color),DistMap_Alpha=(Distribution=DistributionDistMap_Alpha))
+	SourceElement=(ElementName="Source",RayDistance=0.0,bIsEnabled=true,Size=(X=0.5f,Y=0.5f,Z=0.0f),LFMaterialIndex=(Distribution=DistributionLFMaterialIndex),Scaling=(Distribution=DistributionScaling),AxisScaling=(Distribution=DistributionAxisScaling),Rotation=(Distribution=DistributionRotation),Color=(Distribution=DistributionColor),Alpha=(Distribution=DistributionAlpha),Offset=(Distribution=DistributionOffset))
 	SourceDPG=SDPG_World
 	ReflectionsDPG=SDPG_Foreground
 

@@ -13,6 +13,7 @@ class SceneCaptureActor extends Actor
 /** component that renders the scene to a texture */
 var() const SceneCaptureComponent SceneCapture;
 
+
 cpptext
 {
 	/** 

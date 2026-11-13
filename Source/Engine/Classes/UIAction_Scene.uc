@@ -7,6 +7,7 @@ class UIAction_Scene extends UIAction
 	abstract
 	native(UISequence);
 
+
 cpptext
 {
 	/** USequenceOp interface */

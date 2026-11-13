@@ -12,6 +12,7 @@ class GravityVolume extends PhysicsVolume
 /** Gravity along Z axis applied to objects inside this volume. */
 var()	float	GravityZ;
 
+
 cpptext
 {
 	virtual FLOAT GetGravityZ() { return GravityZ; }

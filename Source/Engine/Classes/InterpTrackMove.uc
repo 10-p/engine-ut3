@@ -9,6 +9,7 @@ class InterpTrackMove extends InterpTrack
  * updates the position based on the interp track.
  */
 
+
 cpptext
 {
 	// UObject interface
@@ -130,6 +131,7 @@ struct native InterpLookupPoint
 
 struct native InterpLookupTrack
 {
+	
 	structcpptext
 	{
 		/** Add a new keypoint to the LookupTrack.  Returns the index of the new key.*/

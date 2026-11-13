@@ -7,6 +7,7 @@ class DistributionFloatParticleParameter extends DistributionFloatParameterBase
 	hidecategories(Object)
 	editinlinenew;
 	
+
 cpptext
 {
 	virtual UBOOL GetParamValue(UObject* Data, FName ParamName, FLOAT& OutFloat);

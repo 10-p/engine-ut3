@@ -10,6 +10,7 @@ class ParticleSystemThumbnailRenderer extends TextureThumbnailRenderer
 var		Texture2D			NoImage;
 var		Texture2D			OutOfDate;
 
+
 cpptext
 {
 	/**

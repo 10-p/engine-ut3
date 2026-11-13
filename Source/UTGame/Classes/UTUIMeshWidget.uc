@@ -7,6 +7,7 @@ class UTUIMeshWidget extends UIMeshWidget
 	native(UI)
 	placeable;
 
+
 cpptext
 {
 	/* === UUIObject interface === */

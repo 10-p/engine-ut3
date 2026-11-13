@@ -1,6 +1,6 @@
 /**
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
  */
 
 
@@ -501,4 +501,5 @@ defaultproperties
 	NonPreferredVehiclePathMultiplier=3.0
 
 	HornIndex=1
+	VehicleIndex=15
 }

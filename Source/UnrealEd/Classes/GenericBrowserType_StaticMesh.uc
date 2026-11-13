@@ -9,6 +9,7 @@ class GenericBrowserType_StaticMesh
 	extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

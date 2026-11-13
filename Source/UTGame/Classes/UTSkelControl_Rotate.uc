@@ -11,6 +11,7 @@ var(Desired) rotator	DesiredBoneRotation;
 /** The Rate we wish to rotate */
 var(Desired) rotator	DesiredBoneRotationRate;
 
+
 cpptext
 {
 	virtual void TickSkelControl(FLOAT DeltaSeconds, USkeletalMeshComponent* SkelComp);

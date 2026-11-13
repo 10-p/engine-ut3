@@ -9,6 +9,7 @@ class UIScrollbar extends UIObject
 	hidecategories(Object,UIScreenObject,UIObject,Focus,Presentation,Splitscreen,States)
 	notplaceable;
 
+
 cpptext
 {
 	/* === UUIScrollbar interface === */

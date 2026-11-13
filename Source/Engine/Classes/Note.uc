@@ -10,6 +10,7 @@ class Note extends Actor
 
 var() string Text;
 
+
 cpptext
 {
 	void CheckForErrors();

@@ -10,6 +10,7 @@ class DOFAndBloomEffect extends DOFEffect
 /** A scale applied to blooming colors. */
 var() float BloomScale;
 
+
 cpptext
 {
 	// UPostProcessEffect interface

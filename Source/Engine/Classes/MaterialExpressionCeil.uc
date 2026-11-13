@@ -8,6 +8,7 @@ class MaterialExpressionCeil extends MaterialExpression
 
 var ExpressionInput	Input;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

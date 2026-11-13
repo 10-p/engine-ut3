@@ -9,6 +9,7 @@ cpptext
 	virtual void Activated();
 	virtual UBOOL UpdateOp(FLOAT DeltaTime);
 };
+;
 
 defaultproperties
 {

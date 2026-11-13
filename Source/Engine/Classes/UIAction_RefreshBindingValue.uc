@@ -6,6 +6,7 @@
 class UIAction_RefreshBindingValue extends UIAction_DataStore
 	native(inherit);
 
+
 cpptext
 {
 	/**

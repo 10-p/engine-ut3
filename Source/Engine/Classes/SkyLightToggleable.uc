@@ -5,6 +5,7 @@ class SkyLightToggleable extends SkyLight
 	native
 	placeable;
 
+
 cpptext
 {
 public:

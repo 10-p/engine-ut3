@@ -33,6 +33,7 @@ var()	Name	AnimName_RU;
 var()	Name	AnimName_RC;
 var()	Name	AnimName_RD;
 
+
 cpptext
 {
 	/** Override this function in a subclass, and return normalized Aim from Pawn. */

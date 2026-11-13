@@ -18,6 +18,7 @@ class SeqVar_ObjectList extends SeqVar_Object
 	native(Sequence);
 
 
+
 cpptext
 {
 	virtual void OnCreated();

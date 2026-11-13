@@ -11,9 +11,26 @@
 class AccessControl extends Info
 	config(Game);
 
-
 var globalconfig array<string>   IPPolicies;
 var globalconfig array<UniqueNetID> BannedIDs;
+
+struct BannedInfo
+{
+	var UniqueNetID BannedID;
+	var string PlayerName;
+	var string TimeStamp;
+};
+
+var globalconfig array<BannedInfo>   BannedPlayerInfo;
+
+struct BannedHashInfo
+{
+	var string PlayerName;
+	var string BannedHash;
+};
+
+var globalconfig array<BannedHashInfo> BannedHashes;
+
 var	localized string          IPBanned;
 var	localized string	      WrongPassword;
 var	localized string          NeedPassword;
@@ -21,15 +38,29 @@ var localized string          SessionBanned;
 var localized string		  KickedMsg;
 var localized string          DefaultKickReason;
 var localized string		  IdleKickReason;
+/** String to display when kicked for banned CD hash key */
+var localized string BannedCDHashKeyString;
+/** String to display when kicked for a timed out CD hash key request */
+var localized string TimedOutCDHashKeyString;
+
 var class<Admin> AdminClass;
 
 var private globalconfig string AdminPassword;	    // Password to receive bAdmin privileges.
-var private globalconfig string GamePassword;		    // Password to enter game.
+var private globalconfig string GamePassword;		// Password to enter game.
 
 var localized string ACDisplayText[3];
 var localized string ACDescText[3];
 
 var bool bDontAddDefaultAdmin;
+
+struct SessionBanInfo
+{
+	var UniqueNetID BanID;
+	var string BanHash;
+	var string BanIP;
+};
+
+var array<SessionBanInfo> SessionBans;
 
 
 /**
@@ -86,7 +117,7 @@ function Controller GetControllerFromString(string Target)
 	FinalC = none;
 	foreach WorldInfo.AllControllers(class'Controller', C)
 	{
-		if (C.PlayerReplicationInfo != None && C.PlayerReplicationInfo.PlayerName ~= Target || C.PlayerReplicationInfo.GetPlayerAlias() ~= Target)
+		if (C.PlayerReplicationInfo != None && (C.PlayerReplicationInfo.PlayerName ~= Target || C.PlayerReplicationInfo.GetPlayerAlias() ~= Target))
 		{
 			FinalC = C;
 			break;
@@ -137,11 +168,15 @@ function Kick( string Target )
 function KickBan( string Target )
 {
 	local PlayerController P;
-	local string IP;
+	local BannedInfo NewBanInfo;
+	local BannedHashInfo NewBanHashInfo;
+	//local string IP;
 
 	P =  PlayerController( GetControllerFromString(Target) );
 	if ( NetConnection(P.Player) != None )
 	{
+		// don't bother with IP ban on console - doesn't work
+		/*
 		if (!WorldInfo.IsConsoleBuild())
 		{
 			IP = P.GetPlayerNetworkAddress();
@@ -153,20 +188,49 @@ function KickBan( string Target )
 				SaveConfig();
 			}
 		}
-
+		*/
 		if ( P.PlayerReplicationInfo.UniqueId != P.PlayerReplicationInfo.default.UniqueId &&
 			!IsIDBanned(P.PlayerReplicationInfo.UniqueID) )
 		{
-			BannedIDs.AddItem(P.PlayerReplicationInfo.UniqueId);
+			//Legacy struct (read from ini only), now check primarily from new BannedPlayerInfo
+			//BannedIDs.AddItem(P.PlayerReplicationInfo.UniqueId);
+
+			NewBanInfo.BannedID = P.PlayerReplicationInfo.UniqueId;
+			NewBanInfo.PlayerName = P.PlayerReplicationInfo.PlayerName;
+			NewBanInfo.TimeStamp = Timestamp();
+			BannedPlayerInfo.AddItem(NewBanInfo);
+
 			SaveConfig();
 		}
+
+        //Add this player to the list of banned hashes
+		if (P.HashResponseCache != "" && P.HashResponseCache != "0" && !IsHashBanned(P.HashResponseCache))
+		{
+			NewBanHashInfo.PlayerName = P.PlayerReplicationInfo.PlayerName;
+			NewBanHashInfo.BannedHash = P.HashResponseCache;
+			BannedHashes.AddItem(NewBanHashInfo);
+			SaveConfig();
+		}
+
 		KickPlayer(P, DefaultKickReason);
 		return;
 	}
 }
 
+function SessionBan(string Target)
+{
+	local PlayerController P;
+
+	P = PlayerController(GetControllerFromString(Target));
+
+	if (P != none)
+		SessionBanPlayer(P);
+}
+
 function bool KickPlayer(PlayerController C, string KickReason)
 {
+	local string KickString;
+
 	// Do not kick logged admins
 	if (C != None && !IsAdmin(C) && NetConnection(C.Player)!=None )
 	{
@@ -174,14 +238,57 @@ function bool KickPlayer(PlayerController C, string KickReason)
 		{
 			C.Pawn.Suicide();
 		}
-		C.ClientWasKicked();
+
+		/** Written to work around old clients not getting the proper string to let them know they need to update */
+		/** Since ClientWasKicked() is a client side function that if modified they won't have anyway */
+		//C.ClientWasKicked();
+		KickString = Localize("AccessControl", "KickedMsg", "Engine");
+
+		//Append a reason
+		if (KickReason != "" && !(KickReason ~= DefaultKickReason))
+		{
+			KickString @= KickReason;
+		}
+
+		C.ClientSetProgressMessage(PMT_ConnectionFailure, KickString);
+
 		if (C != None)
 		{
 			C.Destroy();
 		}
+
 		return true;
 	}
 	return false;
+}
+
+function SessionBanPlayer(PlayerController C)
+{
+	local SessionBanInfo SB;
+
+	if (C != none && !IsAdmin(C) && NetConnection(C.Player) != none)
+	{
+		if (!WorldInfo.IsConsoleBuild())
+		{
+			SB.BanIP = C.GetPlayerNetworkAddress();
+			SB.BanIP = Left(SB.BanIP, InStr(SB.BanIP, ":"));
+		}
+
+		SB.BanID = C.PlayerReplicationInfo.UniqueId;
+
+		if (C.HashResponseCache != "" && C.HashResponseCache != "0")
+			SB.BanHash = C.HashResponseCache;
+
+
+		SessionBans.AddItem(SB);
+
+
+		`log("Session banning '"$C.PlayerReplicationInfo.GetPlayerAlias()$"', IP:"@SB.BanIP$", Hash:"@SB.BanHash$", ID:"@
+			Class'OnlineSubsystem'.static.UniqueNetIDToString(SB.BanID));
+
+
+		KickPlayer(C, SessionBanned);
+	}
 }
 
 function bool AdminLogin( PlayerController P, string Password )
@@ -224,7 +331,7 @@ function AdminExited( PlayerController P )
 {
 	local string LogoutString;
 
-	LogoutString = P.PlayerReplicationInfo.GetPlayerAlias()$"is no longer logged in as a server administrator.";
+	LogoutString = P.PlayerReplicationInfo.GetPlayerAlias()@"is no longer logged in as a server administrator.";
 
 	`log(LogoutString);
 	WorldInfo.Game.Broadcast( P, LogoutString );
@@ -269,10 +376,11 @@ event PreLogin(string Options, string Address, out string OutError, bool bSpecta
 
 	if( (WorldInfo.NetMode != NM_Standalone) && WorldInfo.Game.AtCapacity(bSpectator) )
 	{
-		OutError = PathName(WorldInfo.Game.GameMessageClass) $ ".MaxedOutMessage";
+		//This is passed to Localize in UnPenLev.cpp so the .int has to have this string and it doesn't
+		//OutError = PathName(WorldInfo.Game.GameMessageClass) $ ".MaxedOutMessage";
+		OutError = "Engine.GameMessage.MaxedOutMessage";
 	}
-	else if ( GamePassword != "" && Caps(InPassword) != Caps(GamePassword) &&
-		(AdminPassword == "" || Caps(InPassword) != Caps(AdminPassword)) )
+	else if ( GamePassword != "" && !(InPassword == GamePassword) && (AdminPassword == "" || !(InPassword == AdminPassword)) )
 	{
 		OutError = (InPassword == "") ? "Engine.AccessControl.NeedPassword" : "Engine.AccessControl.WrongPassword";
 	}
@@ -340,14 +448,53 @@ function bool CheckIPPolicy(string Address)
 	{
 		`Log("Denied connection for "$Address$" with IP policy "$IPPolicies[LastMatchingPolicy]);
 	}
+	else if (Address != "" && SessionBans.Find('BanIP', Address) != INDEX_None)
+	{
+		`log("Denied connection for "$Address$" due to session ban");
+		bAcceptAddress = False;
+	}
 
 	return bAcceptAddress;
+}
+
+function bool IsHashBanned(const string HashToCheck)
+{
+	local int i;
+
+	// Check for active session bans
+	if (HashToCheck != "" && SessionBans.Find('BanHash', HashToCheck) != INDEX_None)
+		return true;
+
+	//Check the new array for banned id's
+	for (i = 0; i < BannedHashes.length; i++)
+	{
+		if (BannedHashes[i].BannedHash == HashToCheck)
+		{
+			return true;
+		}
+	}
+
+	return false;
 }
 
 function bool IsIDBanned(const out UniqueNetID NetID)
 {
 	local int i;
 
+	// Check for active session bans
+	if (SessionBans.Find('BanID', NetID) != INDEX_None)
+		return True;
+
+	//Check the new array for banned id's
+	for (i = 0; i < BannedPlayerInfo.length; i++)
+	{
+		if (BannedPlayerInfo[i].BannedID == NetID)
+		{
+			return true;
+		}
+	}
+
+	//Legacy struct for banning
 	for (i = 0; i < BannedIDs.length; i++)
 	{
 		if (BannedIDs[i] == NetID)

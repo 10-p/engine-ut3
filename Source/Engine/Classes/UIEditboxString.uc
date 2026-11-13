@@ -14,6 +14,7 @@ class UIEditboxString extends UIString
 	native(UIPrivate)
 	transient;
 
+
 cpptext
 {
 	/* === UUIString interface === */

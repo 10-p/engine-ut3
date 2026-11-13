@@ -17,6 +17,7 @@ cpptext
 {
 	UBOOL CreateFromInterpGroup(class UInterpGroup* SrcGroup, class USeqAct_Interp* Interp);
 };
+;
 
 defaultproperties
 {

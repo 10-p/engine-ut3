@@ -9,6 +9,7 @@ var transient UTDrawMapVotePanel MapList;
 var transient UILabel TimeRemaining;
 var transient UTVoteReplicationInfo VoteRI;
 
+
 cpptext
 {
 	virtual void Tick( FLOAT DeltaTime );

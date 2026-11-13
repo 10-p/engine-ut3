@@ -15,6 +15,7 @@ var	const	name	MapNameTag;
 /** the path name to the font containing the icons used to display the server flags */
 var	const	string	IconFontPathName;
 
+
 cpptext
 {
 	/** === UUTUIDataProvider_SearchResult interface === */

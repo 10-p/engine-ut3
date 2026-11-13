@@ -1,6 +1,3 @@
-/**
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
- */
 class RB_CylindricalForceActor extends Actor
 	native(Physics)
 	placeable;
@@ -56,6 +53,7 @@ var()	bool	bForceApplyToProjectiles;
 //TODO: Remove the above booleans and just use the channels
 /** Which types of object to apply this force field to */
 var()	const RBCollisionChannelContainer CollideWithChannels;
+
 
 cpptext
 {

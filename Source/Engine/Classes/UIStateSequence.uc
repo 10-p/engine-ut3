@@ -6,6 +6,7 @@
 class UIStateSequence extends UISequence
 	native(inherit);
 
+
 cpptext
 {
 	/* === UUIStateSequence interface === */

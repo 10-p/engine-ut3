@@ -36,6 +36,7 @@ struct native GenericBrowserTypeInfo
 	/** Callback used to determine whether object is Supported*/
 	var native pointer			IsSupportedCallback;
 
+
 structcpptext
 {
 	typedef UBOOL (*GenericBrowserSupportCallback)(UObject* Object);
@@ -87,6 +88,7 @@ var native array<GenericBrowserTypeInfo> SupportInfo;
 
 // The color of the border drawn around this type in the browser.
 var color BorderColor;
+
 
 cpptext
 {

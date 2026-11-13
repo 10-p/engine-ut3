@@ -4,6 +4,7 @@ class MatineeActor extends Actor
 	native
 	nativereplication;
 
+
 cpptext
 {
 	virtual INT* GetOptimizedRepList(BYTE* Recent, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel);

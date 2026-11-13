@@ -49,6 +49,7 @@ var			float	MinUpTime;
 
 var	transient	bool	bInitialized;
 
+
 cpptext
 {
 	virtual void TickSkelControl(FLOAT DeltaSeconds, USkeletalMeshComponent* SkelComp);

@@ -4,6 +4,7 @@
 class SeqCond_CompareObject extends SequenceCondition
 	native(Sequence);
 
+
 cpptext
 {
 	void Activated();

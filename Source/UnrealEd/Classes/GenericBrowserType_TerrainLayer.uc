@@ -9,6 +9,7 @@ class GenericBrowserType_TerrainLayer
 	extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

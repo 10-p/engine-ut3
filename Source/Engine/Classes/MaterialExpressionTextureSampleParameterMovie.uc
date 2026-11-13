@@ -8,6 +8,7 @@ class MaterialExpressionTextureSampleParameterMovie extends MaterialExpressionTe
 	collapsecategories
 	hidecategories(Object);
 
+
 cpptext
 {
 	/**

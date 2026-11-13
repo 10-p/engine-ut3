@@ -55,6 +55,7 @@ var  protected float BoneOffsetZAdjust;
 /** max speed while crouched */
 var(Movement) float CrouchedAirSpeed;
 
+
 cpptext
 {
 	virtual void TickSpecial( FLOAT DeltaSeconds );
@@ -62,8 +63,14 @@ cpptext
 
 replication
 {
-	if (!bNetOwner && Role == ROLE_Authority)
+	if ((!bNetOwner || bDemoRecording) && Role == ROLE_Authority)
 		bDoBikeJump, bHoldingDuck;
+}
+
+simulated function PostBeginPlay()
+{
+	Super.PostBeginPlay();
+	SetMaxRadius(SoundNodeAttenuation(EngineSound.SoundCue.FirstNode));
 }
 
 /**
@@ -141,7 +148,7 @@ function byte ChooseFireMode()
 
 	B = UTBot(Controller);
 	if ( B != None
-		&& (B.Skill > 2.5)
+		&& (B.Skill > 1.7 + FRand())
 		&& Pawn(Controller.Focus) != None
 		&& Vehicle(Controller.Focus) == None
 		&& Controller.MoveTarget == Controller.Focus
@@ -240,13 +247,26 @@ function bool TooCloseToAttack(Actor Other)
 	else
 	{
 		Other.GetBoundingCylinder(OtherRadius, OtherHeight);
-		return (VSize2D(Other.Location - Location) < OtherRadius + CylinderComponent.CollisionRadius + 50.0);
+		return (VSize2D(Other.Location - Location) < OtherRadius + CylinderComponent.CollisionRadius + 150.0);
 	}
 }
 
+function bool RecommendCharge(UTBot B, Pawn Enemy)
+{
+	if ( B.Skill < 1 + FRand() )
+	{
+		return false;
+	}
+	if ( Vehicle(Enemy) == None )
+	{
+		return (VSize(Location - Enemy.Location) < 1000.0 + 3000.0*FRand());
+	}
+	return false;
+}	
+
 defaultproperties
 {
-	Health=160
+	Health=200
 	MeleeRange=-100.0
 	ExitRadius=160.0
 	bTakeWaterDamageWhileDriving=false
@@ -280,7 +300,7 @@ defaultproperties
 	ObjectiveGetOutDist=750.0
 	MaxDesireability=0.6
 	SpawnRadius=125.0
-	MomentumMult=3.0
+	MomentumMult=3.2
 
 	bStayUpright=true
 	StayUprightRollResistAngle=5.0
@@ -315,7 +335,7 @@ defaultproperties
 		RollDamping=0.2
 		MaxRandForce=20.0
 		RandForceInterval=0.4
-		bAllowZThrust=true
+		bAllowZThrust=false
 	End Object
 	SimObj=SimObject
 	Components.Add(SimObject)
@@ -380,4 +400,5 @@ defaultproperties
 	bEjectKilledBodies=true
 
 	HornIndex=0
+	VehicleIndex=6
 }

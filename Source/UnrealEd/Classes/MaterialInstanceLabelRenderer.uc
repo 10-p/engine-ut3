@@ -6,6 +6,7 @@
 class MaterialInstanceLabelRenderer extends ThumbnailLabelRenderer
 	native;
 
+
 cpptext
 {
 protected:

@@ -10,6 +10,7 @@ class UTSkelControl_MassBoneScaling extends SkelControlBase
 /** bone scales - indices match mesh's bone indices */
 var() array<float> BoneScales;
 
+
 cpptext
 {
 	virtual void GetAffectedBones(INT BoneIndex, USkeletalMeshComponent* SkelComp, TArray<INT>& OutBoneIndices);

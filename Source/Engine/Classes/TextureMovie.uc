@@ -60,6 +60,7 @@ native function Pause();
 /** Stops movie playback. */
 native function Stop();
 
+
 cpptext
 {
 	// USurface interface

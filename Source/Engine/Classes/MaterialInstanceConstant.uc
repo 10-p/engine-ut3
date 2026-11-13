@@ -65,6 +65,7 @@ cpptext
 	virtual void UpdateParameterNames();
 
 };
+;
 
 // SetParent - Updates the parent.
 

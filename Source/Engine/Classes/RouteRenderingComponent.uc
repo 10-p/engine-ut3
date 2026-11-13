@@ -6,6 +6,8 @@ class RouteRenderingComponent extends PrimitiveComponent
 	hidecategories(Object)
 	editinlinenew;
 
+;
+
 cpptext
 {
 	virtual FPrimitiveSceneProxy* CreateSceneProxy();

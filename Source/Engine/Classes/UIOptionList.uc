@@ -1,7 +1,7 @@
 /**
- * Option widget that works similar to a read only combobox.
- *
  * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ *
+ * Option widget that works similar to a read only combobox.
  */
 class UIOptionList extends UIOptionListBase
 	native(UIPrivate)
@@ -12,6 +12,7 @@ var	transient 			int						CurrentIndex;
 
 /** the list element provider referenced by DataSource */
 var	transient	const	UIListElementProvider	DataProvider;
+
 
 cpptext
 {

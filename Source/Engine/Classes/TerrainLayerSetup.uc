@@ -37,6 +37,7 @@ struct TerrainFilteredMaterial
 
 var() const array<TerrainFilteredMaterial> Materials;
 
+
 cpptext
 {
 	/** returns the alpha that should be used in the weighting for the given material in this layer at the given world vertex

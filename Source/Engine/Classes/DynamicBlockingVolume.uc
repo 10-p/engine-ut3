@@ -11,6 +11,7 @@ class DynamicBlockingVolume extends BlockingVolume
 	showcategories(Movement)
 	placeable;
 
+
 cpptext
 {
 	virtual void CheckForErrors();

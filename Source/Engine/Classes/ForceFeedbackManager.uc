@@ -86,6 +86,7 @@ simulated function PauseWaveform(optional bool bPause)
 	bIsPaused = bPause;
 }
 
+
 cpptext
 {
 protected:

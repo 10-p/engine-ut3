@@ -8,6 +8,7 @@ cpptext
 {
 	void Activated();
 };
+;
 
 var transient	Pawn	PawnToPossess;
 

@@ -50,6 +50,7 @@ var(Rotation)	rawdistributionfloat		StartRotationRate;
 
 //*-----------------------------------------------------------------------------*/
 //*-----------------------------------------------------------------------------*/
+
 cpptext
 {
 	virtual void	Spawn(FParticleEmitterInstance* Owner, INT Offset, FLOAT SpawnTime);

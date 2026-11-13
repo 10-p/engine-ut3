@@ -68,5 +68,4 @@ defaultproperties
 	CastShadow=TRUE
 	bAcceptsLights=TRUE
 	bUseAsOccluder=TRUE
-	bCullModulatedShadowOnBackfaces=TRUE
 }

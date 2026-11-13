@@ -10,7 +10,7 @@ class UIEvent_OnDoubleClick extends UIEvent
 
 DefaultProperties
 {
-	ObjName="On Double-Click"
+	ObjName="On Click"
 
 	ObjPosX=64
 	ObjPosY=104

@@ -20,6 +20,7 @@ var()	interp	PostProcessSettings		CamOverridePostProcess;
 var		DrawFrustumComponent	DrawFrustum;
 var		StaticMeshComponent		MeshComp;
 
+
 cpptext
 {
 	// UObject interface

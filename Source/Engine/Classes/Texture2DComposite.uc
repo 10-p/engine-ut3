@@ -40,6 +40,7 @@ native final function UpdateCompositeTexture(int NumMipsToGenerate);
 /** Utils to reset all source region info. */
 native final function ResetSourceRegions();
 
+
 cpptext
 {
 private:

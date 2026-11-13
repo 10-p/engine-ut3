@@ -6,6 +6,7 @@ class AnimTreeEdSkelComponent extends SkeletalMeshComponent
 
 var transient native const pointer	AnimTreeEdPtr;
 
+
 cpptext
 {
 	// UPrimitiveComponent interface.

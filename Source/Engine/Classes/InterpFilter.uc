@@ -8,6 +8,7 @@
 class InterpFilter extends Object
 	native(Interpolation);
 
+
 cpptext
 {
 	/** 

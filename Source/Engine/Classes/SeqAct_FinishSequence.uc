@@ -6,6 +6,7 @@
 class SeqAct_FinishSequence extends SequenceAction
 	native(Sequence);
 
+
 cpptext
 {
 	virtual void Activated();

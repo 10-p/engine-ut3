@@ -22,6 +22,7 @@ var()	bool	bUseCompartment;
 /** If false, primitive does not cast dynamic shadows. */
 var()	bool	bCastDynamicShadow;
 
+
 cpptext
 {
 	virtual void PreSave();

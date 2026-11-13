@@ -83,6 +83,7 @@ var	const INT							InstanceVersionNumber;
 /** used when iterating over nodes via GetNodes() and related functions to skip nodes that have already been processed */
 var const transient protected{protected} int SearchTag;
 
+
 cpptext
 {
 	// UAnimNode interface

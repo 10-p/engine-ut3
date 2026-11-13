@@ -16,6 +16,7 @@ cpptext
 
 	virtual void UpdateBounds();
 };
+;
 
 defaultproperties
 {

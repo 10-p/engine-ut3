@@ -36,6 +36,7 @@ var localized string bIsJoinableCol;
 /** The column name to display in the UI */
 var localized string bHasVoiceSupportCol;
 
+
 cpptext
 {
 /* === IUIListElement interface === */

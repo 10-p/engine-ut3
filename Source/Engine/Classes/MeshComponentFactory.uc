@@ -7,6 +7,7 @@ class MeshComponentFactory extends PrimitiveComponentFactory
 
 var(Rendering) array<MaterialInterface>	Materials;
 
+
 cpptext
 {
 	virtual UPrimitiveComponent* CreatePrimitiveComponent(UObject* InOuter) { return NULL; }

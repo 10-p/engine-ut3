@@ -9,6 +9,7 @@ class CascadePreviewComponent extends PrimitiveComponent
 
 var native transient const pointer	CascadePtr{class WxCascade};
 
+
 cpptext
 {
 	virtual void Render(const FSceneView* View,FPrimitiveDrawInterface* PDI);

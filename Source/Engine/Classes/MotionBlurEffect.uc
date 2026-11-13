@@ -19,6 +19,7 @@ var() float CameraRotationThreshold;
 /** Threshhold for when to turn off motion blur when the camera translates swiftly during a single frame (in world units). */
 var() float CameraTranslationThreshold;
 
+
 cpptext
 {
     // UPostProcessEffect interface

@@ -82,6 +82,7 @@ cpptext
 	{
 	}
 };
+;
 
 var() int							LinkCount;
 

@@ -8,6 +8,7 @@ class InterpTrackToggle extends InterpTrack
  *	A track containing toggle actions that are triggered as its played back. 
  */
 
+
 cpptext
 {
 	// InterpTrack interface

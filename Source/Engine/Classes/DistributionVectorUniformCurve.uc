@@ -17,6 +17,7 @@ var()	EDistributionVectorLockFlags	LockedAxes[2];
 var()	EDistributionVectorMirrorFlags	MirrorFlags[3];
 var()	bool							bUseExtremes;
 
+
 cpptext
 {
 	virtual FVector		GetValue(FLOAT F = 0.f, UObject* Data = NULL, INT Extreme = 0);

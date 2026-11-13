@@ -13,6 +13,7 @@ var() const float LowerBrightness;
 /** The color of the lower hemisphere of the sky light. */
 var() const color LowerColor;
 
+
 cpptext
 {
 	/**

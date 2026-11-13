@@ -8,6 +8,7 @@ class RB_ConstraintActor extends Actor
 	placeable
 	native(Physics);
 
+
 cpptext
 {
 	virtual void physRigidBody(FLOAT DeltaTime) {};

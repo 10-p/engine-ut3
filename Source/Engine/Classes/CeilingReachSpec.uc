@@ -7,6 +7,7 @@
 class CeilingReachSpec extends ReachSpec
 	native;
 
+
 cpptext
 {
 	virtual INT CostFor( APawn* P );

@@ -4,6 +4,7 @@
 class SeqVar_Int extends SequenceVariable
 	native(Sequence);
 
+
 cpptext
 {
 	virtual INT* GetIntRef()

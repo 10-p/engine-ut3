@@ -12,6 +12,7 @@ cpptext
 	virtual void Activated();
 	virtual UBOOL UpdateOp(FLOAT DeltaTime);
 };
+;
 
 /** Time to enforce the bForceMiplevelsToBeResident for. */
 var()	float						ForceDuration;

@@ -17,6 +17,7 @@ var float OriginalGravityZ;
 	otherwise if the bot can use a translocator, UTBot::TranslocateTo() is called, and if both are false the bot will not use this path
 */
 
+
 cpptext
 {
 	virtual FPlane PathColor()

@@ -7,6 +7,7 @@
 class GenericThumbnailLabelRenderer extends ThumbnailLabelRenderer
 	native;
 
+
 cpptext
 {
 protected:

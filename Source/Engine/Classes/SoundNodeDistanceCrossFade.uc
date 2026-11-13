@@ -62,6 +62,7 @@ struct native DistanceDatum
 var() export editfixedsize array<DistanceDatum>	CrossFadeInput;
 
 
+
 cpptext
 {
 	// USoundNode interface.

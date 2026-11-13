@@ -1,7 +1,6 @@
 //=============================================================================
 // RB_ForceFieldExcludeVolume:  a bounding volume which removes the effect of a physical force field.
 // Currently: RB_CylindricalForceActor
-// * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
 //=============================================================================
 class RB_ForceFieldExcludeVolume extends Volume
 	native(Physics)
@@ -10,6 +9,7 @@ class RB_ForceFieldExcludeVolume extends Volume
 /** Used to identify which force fields this excluder applies to, ie if the channel ID matches then the excluder 
 excludes this force field*/
 var()	int ForceFieldChannel;
+
 
 cpptext
 {

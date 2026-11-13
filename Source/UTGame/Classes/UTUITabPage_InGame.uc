@@ -1,7 +1,6 @@
 /**
  * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
  */
-
 class UTUITabPage_InGame extends UTTabPage_MidGame;
 
 var transient UTSimpleList MapVoteList;
@@ -15,6 +14,8 @@ var transient UILabel MOTD;
 var transient UILabel ConText;
 var transient UILabel Servername;
 
+var transient UILabel AllPickupsLabel;
+
 var transient bool bShowingRules;
 var transient int ConsoleTextCnt;
 
@@ -24,6 +25,7 @@ var transient bool bTeamGame;
 
 var transient bool bShowingVotes;
 var transient int LastBestVoteIndex;
+var transient int LastBestVoteCount;
 
 var transient UTUIButtonBar MyButtonBar;
 var transient int RulesButtonIndex;
@@ -32,28 +34,17 @@ var transient string MOTDText;
 
 var bool bCensor;
 
-/** list of local maps - used to get more friendly names when possible */
 var array<UTUIDataProvider_MapInfo> LocalMapList;
 
 function PostInitialize()
 {
-	local UTConsole Con;
 	local WorldInfo WI;
 	local UTGameReplicationInfo GRI;
 	local UTUIScene UTSceneOwner;
 	local UTPlayerController PC;
 	local EFeaturePrivilegeLevel Level;
-	local int i;
-	local array<UTUIResourceDataProvider> ProviderList;
 
 	// Find Everything
-
-	MapVoteList = UTSimpleList(FindChild('MapVoteList',true));
-	MapVoteList.OnItemChosen = RecordVote;
-	MapVoteList.OnDrawItem = DrawVote;
-	MapVoteList.OnPostDrawSelectionBar = DrawVotePostSelectionBar;
-
-	MapVoteInfo = UILabel(FindChild('MapVoteInfo',true));
 
 	TeamScore[0] = UILabel(FindChild('RedScore',true));
 	TeamScore[1] = UILabel(FindChild('BlueScore',true));
@@ -64,13 +55,6 @@ function PostInitialize()
 	SetMessageOfTheDay();
 
 	PlayerPanel = UIPanel(FindChild('PlayerPanel',true));
-
-	// Copy of the console...
-	Con = UTConsole(GetPlayerOwner().ViewportClient.ViewportConsole);
-	if (Con != none)
-	{
-		ConsoleTextCnt = Con.TextCount - 5;
-	}
 
 	// Precache if it's a team game or not
 
@@ -90,13 +74,6 @@ function PostInitialize()
 	{
 		Level = PC.OnlineSub.PlayerInterface.CanCommunicate( LocalPlayer(PC.Player).ControllerId );
 		bCensor = Level != FPL_Enabled;
-	}
-
-	// fill the local map list
-	class'UTUIDataStore_MenuItems'.static.GetAllResourceDataProviders(class'UTUIDataProvider_MapInfo', ProviderList);
-	for (i = 0; i < ProviderList.length; i++)
-	{
-		LocalMapList.AddItem(UTUIDataProvider_MapInfo(ProviderList[i]));
 	}
 }
 
@@ -138,12 +115,14 @@ function SetMessageOfTheDay()
 					{
 						MenuItems.GetValueFromProviderSet('Maps','Description',Index,MOTDText);
 					}
-					ServerName.SetDataStoreBinding(X);
+
+					//We call GetMapName here again because we don't want the prefix
+					ServerName.SetDataStoreBinding(WI.GetMapName());
 				}
 			}
 			else
 			{
-				MOTDText = GRI.MessageOfTheDay;
+				MOTDText = Repl(GRI.MessageOfTheDay,"`n","\n");
 				ServerName.SetDatastoreBinding(GRI.ServerName);
 			}
 
@@ -158,21 +137,6 @@ function SetMessageOfTheDay()
  */
 function TabTick(float DeltaTime)
 {
-	local UTConsole Con;
-	local string Work;
-
-	// Update the Console
-	if ( bShowingVotes )
-	{
-		Con = UTConsole(GetPlayerOwner().ViewportClient.ViewportConsole);
-		if ( Con != none && ConsoleTextCnt != Con.TextCount )
-		{
-			Work = UTUIScene_MidGameMenu(GetScene()).ParseScrollback(Con.Scrollback);
-			ConText.SetDatastoreBinding( Work );
-			ConsoleTextCnt = Con.TextCount;
-		}
-	}
-
 	// Update the game's status
 	CheckGameStatus();
 }
@@ -200,6 +164,7 @@ function SetupButtonBar(UTUIButtonBar ButtonBar)
 {
 	local worldinfo WI;
 	local UTGameReplicationInfo GRI;
+	local UTPlayerController UTPC;
 
 	WI = UTUIScene(GetScene()).GetWorldInfo();
 	Super.SetupButtonBar(ButtonBar);
@@ -207,13 +172,19 @@ function SetupButtonBar(UTUIButtonBar ButtonBar)
 	if ( WI != none )
 	{
 		GRI = UTGameReplicationInfo(WI.GRI);
-		if ( GRI != none && GRI.CanChangeTeam() )
+		UTPC = UTUIScene(GetScene()).GetUTPlayerOwner();
+		if ( GRI != none && GRI.CanChangeTeam() 
+			&& ((UTPC == None) || (UTPC.PlayerReplicationInfo == None) || !UTPC.PlayerReplicationInfo.bOnlySpectator) )
 		{
 			ButtonBar.AppendButton("<Strings:UTGameUI.ButtonCallouts.ChangeTeam>",OnChangeTeam) ;
 		}
 	}
 
 	RulesButtonIndex = ButtonBar.AppendButton("<Strings:UTGameUI.MidGameMenu.Rules>",RulesButtonClicked);
+
+	if (WI.NetMode == NM_Client)
+		ButtonBar.AppendButton("<Strings:UTGameUI.ButtonCallouts.AddToFavorite>", FavouriteButtonClicked);
+
 	MyButtonBar = ButtonBar;
 
 }
@@ -259,6 +230,13 @@ function bool RulesButtonClicked(UIScreenObject EventObject, int PlayerIndex)
 	return true;
 }
 
+function bool FavouriteButtonClicked(UIScreenObject EventObject, int PlayerIndex)
+{
+	UTUIScene(GetScene()).ConsoleCommand("AddToFavourites");
+
+	return True;
+}
+
 function string ParseMutatorList(string t)
 {
 	local int p,i;
@@ -297,13 +275,57 @@ function string ParseMutatorList(string t)
 
 event bool ActivatePage( int PlayerIndex, bool bActivate, optional bool bTakeFocus=true )
 {
+	local UTPlayerController UTPC;
+	local LinearColor WhiteColor;
+	local string PickupStr;
 	local bool b;
 	b =  Super.ActivatePage( PlayerIndex, bActivate, bTakeFocus);
 
-	// If we are voting, make sure we focus the map vote list anytime you get to this page
-	if ( bShowingVotes && bActivate && bTakeFocus )
+	if (bActivate)
 	{
-		MapVoteList.SetFocus(none);
+		// create a description widget to show all pickups taken
+		if (AllPickupsLabel == None)
+		{
+			WhiteColor.A = 1.0; WhiteColor.R = 1.0;	WhiteColor.G = 1.0;	WhiteColor.B = 1.0;
+
+			AllPickupsLabel = UILabel(CreateWidget(Self, class'Engine.UILabel', None, 'lblAllPickups'));
+			AllPickupsLabel.SetPosition(300.0, UIFACE_Right, EVALPOS_PixelOwner);
+			AllPickupsLabel.SetPosition(64.0, UIFACE_Bottom, EVALPOS_PixelOwner);
+			InsertChild(AllPickupsLabel);
+
+			AllPickupsLabel.SetDockTarget(UIFACE_Top, MOTD, UIFACE_Bottom);
+			AllPickupsLabel.SetDockTarget(UIFACE_Left, MOTD, UIFACE_Left);
+
+			if ( class'Engine'.static.IsSplitScreen() )
+			{
+				AllPickupsLabel.SetDockPadding(UIFACE_Top, -40, UIPADDINGEVAL_Pixels);
+			}
+			else
+			{
+				AllPickupsLabel.SetDockPadding(UIFACE_Top, -20, UIPADDINGEVAL_Pixels);
+			}
+
+			AllPickupsLabel.SetDockPadding(UIFACE_Left, 0, UIPADDINGEVAL_Pixels);
+			AllPickupsLabel.SetDockPadding(UIFACE_Bottom, 0, UIPADDINGEVAL_Pixels);
+			AllPickupsLabel.SetDockPadding(UIFACE_Right, 0, UIPADDINGEVAL_Pixels);
+
+			AllPickupsLabel.StringRenderComponent.SetWidgetStyleByName('String Style', 'DefaultCellStyleNormal');
+			AllPickupsLabel.SetTextAlignment(UIALIGN_Left, UIALIGN_Center);
+			AllPickupsLabel.StringRenderComponent.SetWrapMode(CLIP_Wrap);
+			AllPickupsLabel.StringRenderComponent.SetColor(WhiteColor);
+		}
+
+		UTPC = UTUIScene_MidGameMenu(GetScene()).GetUTPlayerOwner();
+		if (UTPlayerReplicationInfo(UTPC.PlayerReplicationInfo).bAllPickupsFoundThisMap && !bShowingVotes)
+		{
+			PickupStr = Localize("ToastMessages","AllPickupsOneMap","UTGameUI");
+			AllPickupsLabel.SetDatastoreBinding(PickupStr);
+			AllPickupsLabel.SetVisibility(true);
+		}
+		else
+		{
+			AllPickupsLabel.SetVisibility(false);
+		}
 	}
 
 	CheckGameStatus();
@@ -331,242 +353,19 @@ function CheckGameStatus()
 				{
 					MyButtonBar.ClearButton(RulesButtonIndex);
 				}
-
-				if ( GRI.MapVoteTimeRemaining<=0 && bShowingVotes )
-				{
-					bShowingVotes = false;
-					Motd.SetVisibility(true);
-					ServerNAme.SetVisibility(true);
-					MapVoteList.SetVisibility(false);
-					SetTabCaption("<Strings:UTGameUI.MidGameMenu.TabCaption_Game>");
-
-					if ( IsActivePage() )
-					{
-						Scene.ActivateTab('ChatTab');
-					}
-				}
 			}
 		}
 	}
 }
 
-function UTVoteReplicationInfo GetVoteRI()
-{
-	local UTPlayerController UTPC;
-	UTPC = UTUIScene_MidGameMenu(GetScene()).GetUTPlayerOwner();
-	return (UTPC != None) ? UTPC.VoteRI : None;
-}
-
-function RecordVote(UTSimpleList SourceList, int SelectedIndex, int PlayerIndex)
-{
-	local UTVoteReplicationInfo VoteRI;
-
-	VoteRI = GetVoteRI();
-	if ( VoteRI != none )
-	{
-		VoteRI.ServerRecordVoteFor( VoteRI.Maps[SourceList.Selection].MapID );
-	}
-}
-
-
-function BeginVoting(UTVoteReplicationInfo VoteRI)
-{
-	local int i;
-
-//	`log("###"@Self$".BeginVoting"@NewVoteRI);
-	MapVoteList.SetVisibility(true);
-
-    MOTD.SetVisibility(false);
-	ServerName.SetVisibility(true);
-	MapVoteList.SetVisibility(True);
-
-    bShowingVotes = true;
-	SetTabCaption("<Strings:UTGameUI.MidGameMenu.TabCaption_Vote>");
-
-	for (i=0;i<VoteRI.Maps.Length;i++)
-	{
-//		`log("### Adding Map:"@i@VoteRI.Maps[I].Map);
-		MapVoteList.AddItem(VoteRI.Maps[I].Map);
-	}
-
-	if ( IsActivePage() )
-	{
-	//Make sure the vote list has the active focus
-	    MapVoteList.SetFocus(none);
-	}
-}
-
-function FindWinningMap()
-{
-	local int i,BestIdx;
-	local string s;
-	local UTVoteReplicationInfo VoteRI;
-
-	VoteRI = GetVoteRI();
-	if ( VoteRI != none )
-	{
-
-		BestIdx = -1;
-		for (i=0;i<VoteRI.Maps.Length;i++)
-		{
-			if ( VoteRI.Maps[i].NoVotes > 0 )
-			{
-				if (BestIdx <0 || VoteRI.Maps[i].NoVotes > VoteRI.Maps[BestIdx].NoVotes)
-				{
-					BestIdx = i;
-				}
-			}
-		}
-
-		if (LastBestVoteIndex != BestIdx)
-		{
-			LastBestVoteIndex = BestIdx;
-			if (BestIdx>=0)
-			{
-			s = GetMapFriendlyName(VoteRI.Maps[BestIdx].Map)@"<strings:UTGameUI.MidGameMenu.BestVoteA>"@string(int(VoteRI.Maps[BestIdx].NoVotes))@"<strings:UTGameUI.MidGameMenu.BestVoteB>";
-			}
-			else
-			{
-				s = "<strings:UTGameUI.MidGameMenu.BestVoteNone>";
-			}
-
-			MapVoteInfo.SetDatastoreBinding(s);
-		}
-	}
-}
-
-function string GetMapFriendlyName(string Map)
-{
-	local int i, p, StartIndex, EndIndex;
-	local array<string> LocPieces;
-
-	// try to use a friendly name from the UI if we can find it
-	for (i = 0; i < LocalMapList.length; i++)
-	{
-		if (LocalMapList[i].MapName ~= Map)
-		{
-			// try to resolve the UI string binding into a readable name
-			StartIndex = InStr(Caps(LocalMapList[i].FriendlyName), "<STRINGS:");
-			if (StartIndex == INDEX_NONE)
-			{
-				return LocalMapList[i].FriendlyName;
-			}
-			Map = Right(LocalMapList[i].FriendlyName, Len(LocalMapList[i].FriendlyName) - StartIndex - 9); // 9 = Len("<STRINGS:")
-			EndIndex = InStr(Map, ">");
-			if (EndIndex != INDEX_NONE)
-			{
-				Map = Left(Map, EndIndex);
-				ParseStringIntoArray(Map, LocPieces, ".", true);
-				if (LocPieces.length >= 3)
-				{
-					Map = Localize(LocPieces[1], LocPieces[2], LocPieces[0]);
-				}
-			}
-			return Map;
-		}
-	}
-
-	// just strip the prefix
-	p = InStr(Map,"-");
-	if (P > INDEX_NONE)
-	{
-		Map = Right(Map, Len(Map) - P - 1);
-	}
-	return Map;
-}
-
-function bool DrawVote(UTSimpleList SimpleList,int ItemIndex, float XPos, out float YPos)
-{
-	local float H, PaddingHeight, PaddedYpos;
-	local vector2d DrawScale;
-	local float PaddingAmount;
-	local float PaddingOffset;
-	local float ShadowOffset;
-	local string VoteText;
-	local UTVoteReplicationInfo VoteRI;
-
-	VoteRI = GetVoteRI();
-
-	if (VoteRI == none )
-	{
-		return true;
-	}
-
-	DrawScale = SimpleList.ResScaling;
-	DrawScale.X *= SimpleList.List[ItemIndex].CurHeightMultiplier;
-	DrawScale.Y *= SimpleList.List[ItemIndex].CurHeightMultiplier;
-
-	// Figure out the total height of this cell
-	H = SimpleList.DefaultCellHeight * DrawScale.Y;
-
-	if (ItemIndex == SimpleList.Selection)
-	{
-		VoteText = GetMapFriendlyName(VoteRI.Maps[ItemIndex].Map);
-	}
-	else
-	{
-		VoteText = (VoteRI.Maps[ItemIndex].NoVotes > 0) ? string(VoteRI.Maps[ItemIndex].NoVotes) : "-";
-		VoteText $= "-"@GetMapFriendlyName(VoteRI.Maps[ItemIndex].Map);
-	}
-
-	if ( VoteText != "" )
-	{
-
-		// Handle text padding
-		PaddingAmount = SimpleList.List[ItemIndex].TransitionAlpha * SimpleList.SelectedTextPadding.Y + (1.0f - SimpleList.List[ItemIndex].TransitionAlpha) * SimpleList.NormalTextPadding.Y;
-		PaddingOffset = SimpleList.List[ItemIndex].TransitionAlpha * SimpleList.SelectedTextOffset.Y + (1.0f - SimpleList.List[ItemIndex].TransitionAlpha) * SimpleList.NormalTextOffset.Y;
-		PaddingHeight = PaddingAmount * H;
-		PaddedYpos = YPos + PaddingHeight + PaddingOffset*H;
-
-		// Draw text shadow
-		ShadowOffset = 1*DrawScale.Y;
-		SimpleList.Canvas.SetDrawColor(0,0,0,255);
-		SimpleList.DrawStringToFit(VoteText,XPos+ShadowOffset, PaddedYpos+ShadowOffset, PaddedYpos+(H-PaddingHeight*2)+ShadowOffset);
-
-		// Take power of the alpha to make the falloff a bit stronger.
-		SimpleList.Canvas.DrawColor = (SimpleList.SelectedColor-SimpleList.NormalColor)*(SimpleList.List[ItemIndex].TransitionAlpha ** 3)+ SimpleList.NormalColor;
-		SimpleList.DrawStringToFit(VoteText,XPos, PaddedYpos, PaddedYpos+(H-PaddingHeight*2));
-	}
-	SimpleList.List[ItemIndex].bWasRendered = true;
-	return true;
-}
-
-function bool DrawVotePostSelectionBar(UTSimpleList SimpleList, float YPos, float Width, float Height)
-{
-	local float DrawScale;
-	local string VoteCnt;
-	local float xl,yl;
-
-	local UTVoteReplicationInfo VoteRI;
-
-	VoteRI = GetVoteRI();
-
-	if (VoteRI == none )
-	{
-		return true;
-	}
-
-	VoteCnt = string(VoteRI.Maps[SimpleList.Selection].NoVotes);
-	if (len(VoteCnt)==1)
-	{
-		VoteCnt = "0"$VoteCnt;
-	}
-
-
-	SimpleList.Canvas.StrLen(VoteCnt,xl,yl);
-	DrawScale = (Width * 0.65) / XL;
-
-
-	SimpleList.Canvas.SetDrawColor(0,0,0,255);
-	SimpleList.Canvas.SetPos(Width * 0.125 +1,YPos + (Height * 0.5) - (YL * DrawSCale * 0.5)+1);
-	SimpleList.Canvas.DrawTextClipped(VoteCnt,,DrawScale,DrawScale);
-
-	SimpleList.Canvas.DrawColor = (SimpleList.SelectedColor-SimpleList.NormalColor)*(SimpleList.List[SimpleList.Selection].TransitionAlpha**3)+ SimpleList.NormalColor;
-	SimpleList.Canvas.SetPos(Width * 0.125,YPos + (Height * 0.5) - (YL * DrawSCale * 0.5));
-	SimpleList.Canvas.DrawTextClipped(VoteCnt,,DrawScale,DrawScale);
-
-	return true;
-}
+function UTVoteReplicationInfo GetVoteRI();
+function RecordVote(UTSimpleList SourceList, int SelectedIndex, int PlayerIndex);
+function BeginVoting(UTVoteReplicationInfo VoteRI);
+function FindWinningMap();
+function string GetMapFriendlyName(string Map);
+function string TrimGameType(string Map);
+function bool DrawVote(UTSimpleList SimpleList,int ItemIndex, float XPos, out float YPos);
+function bool DrawVotePostSelectionBar(UTSimpleList SimpleList, float YPos, float Width, float Height);
 
 function bool HandleInputKey( const out InputEventParameters EventParms )
 {

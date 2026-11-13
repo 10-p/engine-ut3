@@ -6,6 +6,7 @@
 class PlayerOwnerDataStore extends UIDataStore_GameState
 	native(inherit);
 
+
 cpptext
 {
 	/**
@@ -27,6 +28,8 @@ cpptext
 	 */
 	virtual UBOOL GetFieldValue( const FString& FieldName, struct FUIProviderFieldValue& out_FieldValue, INT ArrayIndex=INDEX_NONE );
 }
+
+`include(Core/Globals.uci)
 
 /**
  * Contains the classes which should be used for instancing data providers.

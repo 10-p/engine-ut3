@@ -11,6 +11,7 @@ class UTBotDecisionComponent extends ActorComponent
 
 var bool bTriggered;
 
+
 cpptext
 {
 	virtual void Tick(FLOAT DeltaTime);

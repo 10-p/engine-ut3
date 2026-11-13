@@ -26,6 +26,7 @@ var		const instanced array<RB_ConstraintSetup>	ConstraintSetup;
 /** Default per-instance paramters for this PhysicsAsset. */
 var		const instanced PhysicsAssetInstance		DefaultInstance; 
 
+
 cpptext
 {
 	// UObject interface

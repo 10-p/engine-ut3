@@ -16,6 +16,7 @@ var()	int			MinKeys;
  */
 var()	bool		bStartAtSecondKey;
 
+
 cpptext
 {
 protected:

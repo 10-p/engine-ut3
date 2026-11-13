@@ -34,6 +34,7 @@ var(Buttons)								UIScreenValue_Bounds	IncButton_Position;
 var(Buttons)								UIScreenValue_Bounds	DecButton_Position;
 
 
+
 cpptext
 {
 	/**

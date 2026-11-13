@@ -10,6 +10,7 @@ class SoundNodeMature extends SoundNode
 	hidecategories(Object)
 	editinlinenew;
 
+
 cpptext
 {
 	// USoundNode interface.

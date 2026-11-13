@@ -47,6 +47,7 @@ struct native UniqueNetId
 	/** The id used by the network to uniquely identify a player */
 	var byte Uid[8];
 
+	
 	structcpptext
 	{
 		/**
@@ -206,6 +207,7 @@ struct native OnlineFriend
 	/** Whether the friend can chat via voice or not */
 	var const bool bHasVoiceSupport;
 
+	
 	structcpptext
 	{
 		/**
@@ -377,7 +379,7 @@ enum EOnlineAccountCreateStatus
 	OACS_InvalidUniqueUserName,
 	/** The user name is invalid */
 	OACS_UniqueUserNameInUse,
-	/** The backend service is not reachable */
+	/** Service is temporarily unavailable */
 	OACS_ServiceUnavailable
 };
 
@@ -421,6 +423,7 @@ struct native OnlineFriendMessage
 	/** The corresponding message that was sent */
 	var string Message;
 };
+
 
 cpptext
 {
@@ -645,4 +648,9 @@ static final native noexport function string UniqueNetIdToString( const out Uniq
  * @return	TRUE if the string was successfully converted into a UniqueNetId; FALSE if the string was not a valid UniqueNetId.
  */
 static final native noexport function bool StringToUniqueNetId( string UniqueNetIdString, out UniqueNetId out_UniqueId );
+
+/**
+ * Returns true if auto-login credentials are set on the commandline
+ */
+native static final noexport function bool CanAutoLogin();
 

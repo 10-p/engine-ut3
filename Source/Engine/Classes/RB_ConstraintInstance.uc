@@ -5,6 +5,7 @@ class RB_ConstraintInstance extends Object
 	hidecategories(Object)
 	native(Physics);
 
+
 cpptext
 {
 	// Object interface

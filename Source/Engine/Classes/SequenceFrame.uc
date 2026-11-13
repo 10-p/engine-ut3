@@ -9,6 +9,7 @@ class SequenceFrame extends SequenceObject
 
 // JTODO: Make Kismet handle the case of NULL references in SequenceObjects and mark these objects as 'only for editor'
 
+
 cpptext
 {
 	/** Draws the box part of the comment (including handle) */

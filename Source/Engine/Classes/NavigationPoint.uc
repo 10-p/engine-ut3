@@ -35,6 +35,7 @@ struct native NavigationOctreeObject
 	/** bitfield representing common classes of Owner so we can avoid casts */
 	var noexport const byte OwnerType;
 
+	
 	structcpptext
 	{
 	 enum ENavOctreeObjectType
@@ -140,9 +141,7 @@ var int Cost;					// added cost to visit this pathnode
 var() int ExtraCost;			// Extra weight added by level designer
 var transient int TransientCost;	// added right before a path finding attempt, cleared afterward.
 var	transient int FearCost;		// extra weight diminishing over time (used for example, to mark path where bot died)
-
-/** Mapping of Cost/Description for costs of this node */
-var transient native Map{FString,INT}	CostArray;
+var transient int PathCost;		// extra weight used by certain path finding heuristics
 
 var DroppedPickup	InventoryCache;		// used to point to dropped weapons
 var float	InventoryDist;
@@ -175,8 +174,6 @@ var transient Pawn AnchoredPawn;
 /** Last time a pawn was anchored to this navigation point - set when Pawn chooses a new anchor */
 var transient float LastAnchoredPawnTime;
 
-/** Debug abbrev for hud printing */
-var String	Abbrev;
 
 cpptext
 {
@@ -302,7 +299,7 @@ Optionally tell Pawn any special instructions to prepare for moving to this goal
 event bool SuggestMovePreparation( Pawn Other )
 {
 	// If special move was taken to get to this link
-	if( Other.SpecialMoveTo( Other.Anchor, self, Other.Controller.MoveTarget ) )
+	if( Other.SpecialMoveTo( Other.Anchor, self, Other.Controller.GetRouteGoalAfter( 0 ) ) )
 	{
 		return TRUE;
 	}
@@ -489,6 +486,4 @@ defaultproperties
 
 	// default to no network id
 	NetworkID=-1
-
-	Abbrev="NP?"
 }

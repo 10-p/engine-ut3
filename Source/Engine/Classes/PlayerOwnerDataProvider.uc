@@ -12,6 +12,7 @@ class PlayerOwnerDataProvider extends PlayerDataProvider
 var	transient	PlayerDataProvider	PlayerData;
 
 
+
 cpptext
 {
 	/**

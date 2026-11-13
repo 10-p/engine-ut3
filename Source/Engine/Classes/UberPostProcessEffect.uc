@@ -16,6 +16,7 @@ var() vector SceneMidTones;
 /** */
 var() float  SceneDesaturation;
 
+
 cpptext
 {
 	// UPostProcessEffect interface

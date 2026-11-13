@@ -31,9 +31,16 @@ var float WarningTime;	// Beging flashing when there is < this amount of time
 var vector PP_Scene_HighLights;
 var float PP_Scene_Desaturation;
 
+
 cpptext
 {
 	virtual void TickSpecial(FLOAT DeltaTime);
+}
+
+simulated function PostBeginPlay()
+{
+	Super.PostBeginPlay();
+	AddWeaponOverlay(UTGameReplicationInfo(WorldInfo.GRI));
 }
 
 function GivenTo(Pawn NewOwner, bool bDoNotActivate)

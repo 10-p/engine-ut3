@@ -31,6 +31,7 @@ var transient float LastThrust;
 /** This holds the desired pitches for a given engine */
 var transient int DesiredPitch;
 
+
 cpptext
 {
 	virtual void TickSkelControl(FLOAT DeltaSeconds, USkeletalMeshComponent* SkelComp);

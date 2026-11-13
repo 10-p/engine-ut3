@@ -8,6 +8,7 @@ class UTUIScene_Scoreboard extends UTUIScene_Hud
 
 var UTPlayerController Host;
 
+
 cpptext
 {
 	virtual void Tick( FLOAT DeltaTime );

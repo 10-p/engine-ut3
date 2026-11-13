@@ -4,6 +4,7 @@
 class MaterialExpressionFlipBookSample extends MaterialExpressionTextureSample
 	native(Material);
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

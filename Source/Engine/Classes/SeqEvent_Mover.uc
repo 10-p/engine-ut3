@@ -13,6 +13,7 @@ class SeqEvent_Mover extends SequenceEvent
  */
 var() float StayOpenTime;
 
+
 cpptext
 {
 	virtual void OnCreated();

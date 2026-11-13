@@ -6,6 +6,7 @@
 class ParticleEmitter extends Object
 	native(Particle)
 	dependson(ParticleLODLevel)
+	collapsecategories
 	hidecategories(Object)
 	editinlinenew
 	abstract;
@@ -13,15 +14,16 @@ class ParticleEmitter extends Object
 //=============================================================================
 //	General variables
 //=============================================================================
-/** The name of the emitter. */
 var(Particle)							name						EmitterName;
-var deprecated							bool						UseLocalSpace;
-var	deprecated							bool						KillOnDeactivate;
-var	deprecated							bool						bKillOnCompleted;
+var										bool						UseLocalSpace;
+var										bool						KillOnDeactivate;
+var										bool						bKillOnCompleted;
 
-var	deprecated							rawdistributionfloat		SpawnRate;
-var	deprecated							float						EmitterDuration;
-var	deprecated							int							EmitterLoops; // 0 indicates loop continuously
+var										rawdistributionfloat		SpawnRate;
+var										float						EmitterDuration;
+var										int							EmitterLoops; // 0 indicates loop continuously
+
+var(RequiredData) transient editinline	ParticleModuleRequired		RequiredModule;
 
 //=============================================================================
 //	Burst emissions
@@ -34,21 +36,13 @@ enum EParticleBurstMethod
 
 struct native ParticleBurst
 {
-	/** The number of particles to burst */
-	var()				int		Count;
-	/** If >= 0, use as a range [CountLow..Count] */
-	var()				int		CountLow;
-	/** The time at which to burst them (0..1: emitter lifetime) */
-	var()				float	Time;
-
-	structdefaultproperties
-	{
-		CountLow=-1		// Disabled by default...
-	}
+	var()				int		Count;		// The number of particles to emit
+	var()				int		CountLow;	// If > 0, use as a range [CountLow..Count]
+	var()				float	Time;		// The time at which to emit them (0..1 - emitter lifetime)
 };
 
-var	deprecated							EParticleBurstMethod		ParticleBurstMethod;
-var	deprecated			export noclear	array<ParticleBurst>		BurstList;
+var										EParticleBurstMethod		ParticleBurstMethod;
+var						export noclear	array<ParticleBurst>		BurstList;
 
 //=============================================================================
 //	SubUV-related
@@ -62,13 +56,13 @@ enum EParticleSubUVInterpMethod
     PSUVIM_Random_Blend
 };
 
-var	deprecated							EParticleSubUVInterpMethod	InterpolationMethod;
-var	deprecated							int							SubImages_Horizontal;
-var	deprecated							int							SubImages_Vertical;
-var	deprecated							bool						ScaleUV;
-var	deprecated							float						RandomImageTime;
-var	deprecated							int							RandomImageChanges;
-var	deprecated							bool						DirectUV;
+var										EParticleSubUVInterpMethod	InterpolationMethod;
+var										int							SubImages_Horizontal;
+var										int							SubImages_Vertical;
+var										bool						ScaleUV;
+var										float						RandomImageTime;
+var										int							RandomImageChanges;
+var										bool						DirectUV;
 var	transient							int							SubUVDataOffset;
 
 //=============================================================================
@@ -82,24 +76,24 @@ enum EEmitterRenderMode
 	ERM_None
 };
 
-var	deprecated							EEmitterRenderMode				EmitterRenderMode;
-var	deprecated							color							EmitterEditorColor;
-var	deprecated							bool							bEnabled;
+var									EEmitterRenderMode				EmitterRenderMode;
+var									color							EmitterEditorColor;
+var									bool							bEnabled;
 
 //=============================================================================
 //	'Private' data - not required by the editor
 //=============================================================================
-var editinline export					array<ParticleLODLevel>			LODLevels;
-var editinline export					array<ParticleModule>			Modules;
+var editinline export				array<ParticleLODLevel>			LODLevels;
+var editinline export				array<ParticleModule>			Modules;
 
 // Module<SINGULAR> used for emitter type "extension".
-var export								ParticleModule					TypeDataModule;
+var export							ParticleModule					TypeDataModule;
 // Modules used for initialization.
-var native								array<ParticleModule>			SpawnModules;
+var native							array<ParticleModule>			SpawnModules;
 // Modules used for ticking.
-var native								array<ParticleModule>			UpdateModules;
-var										bool							ConvertedModules;
-var										int								PeakActiveParticles;
+var native							array<ParticleModule>			UpdateModules;
+var									bool							ConvertedModules;
+var									int								PeakActiveParticles;
 
 //=============================================================================
 //	Performance/LOD Data
@@ -108,11 +102,12 @@ var										int								PeakActiveParticles;
 /**
  *	Initial allocation count - overrides calculated peak count if > 0
  */
-var(Particle)							int								InitialAllocationCount;
+var(Particle)						int								InitialAllocationCount;
 
 //=============================================================================
 //	C++
 //=============================================================================
+
 cpptext
 {
 	virtual void PreEditChange(UProperty* PropertyThatWillChange);

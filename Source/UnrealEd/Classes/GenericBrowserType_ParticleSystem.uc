@@ -9,6 +9,7 @@ class GenericBrowserType_ParticleSystem
 	extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

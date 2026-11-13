@@ -14,6 +14,7 @@ struct native Texture2DMipMap
 	var native int SizeX;
 	var native int SizeY;
 
+	
 	structcpptext
 	{
 		/**
@@ -106,6 +107,7 @@ var const int MipTailBaseIdx;
 var private const native transient pointer		ResourceMem{FTexture2DResourceMem};
 /** keep track of first mip level used for ResourceMem creation */
 var private const native transient int			FirstResourceMemMip;
+
 
 cpptext
 {

@@ -8,6 +8,7 @@ class DecalActor extends Actor
 
 var() editconst const DecalComponent Decal;
 
+
 cpptext
 {
 	// UObject interface.

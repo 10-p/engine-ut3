@@ -110,6 +110,9 @@ var LinearColor HitEffectColor;
 /** whether getting gibbed with this damage type attaches the camera to the head gib */
 var bool bHeadGibCamera;
 
+/** Scaling applied to kills obtained with this damage type */
+var float HeroPointsMultiplier;
+
 /**
  * Possibly spawn a custom hit effect
  */
@@ -163,27 +166,27 @@ static function name GetStatsName(name StatType)
 		else
 		{
 			`log(Default.Name$" does not have a Killstat value");
-			return 'KILLS_EVIRONMENT';
+			return 'KILLS_ENVIRONMENT';
 		}
 	case 'DEATHS':
-		if ( Default.KillStatsName != '' )
+		if ( Default.DeathStatsName != '' )
 		{
 			return Default.DeathStatsName;
 		}
 		else
 		{
 			`log(Default.Name$" does not have a Death stat value");
-			return 'DEATHS_EVIRONMENT';
+			return 'DEATHS_ENVIRONMENT';
 		}
 	case 'SUICIDES':
-		if ( Default.KillStatsName != '' )
+		if ( Default.SuicideStatsName != '' )
 		{
 			return Default.SuicideStatsName;
 		}
 		else
 		{
 			`log(Default.Name$" does not have a suicide stat value");
-			return 'SUICIDES_EVIRONMENT';
+			return 'SUICIDES_ENVIRONMENT';
 		}
 	}
 
@@ -458,6 +461,8 @@ defaultproperties
 	CustomTauntIndex=-1
 	bComplainFriendlyFire=true
 	bHeadGibCamera=true
+
+	HeroPointsMultiplier=1.0
 
 	// Short "pop" of damage
 	Begin Object Class=ForceFeedbackWaveform Name=ForceFeedbackWaveform0

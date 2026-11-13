@@ -19,6 +19,7 @@ var(Rendering) bool	HiddenGame,
 					HiddenEditor,
 					CastShadow;
 
+
 cpptext
 {
 	virtual UBOOL FactoryIsValid() { return 1; }

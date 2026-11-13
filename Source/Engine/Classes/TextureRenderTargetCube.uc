@@ -17,6 +17,7 @@ var() int SizeX;
 /** The format of the texture data.											*/
 var const EPixelFormat Format;
 
+
 cpptext
 {
 	/** 

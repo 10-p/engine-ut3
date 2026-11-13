@@ -6,6 +6,7 @@
 class TextureCubeThumbnailRenderer extends TextureThumbnailRenderer
 	native;
 
+
 cpptext
 {
 	/**

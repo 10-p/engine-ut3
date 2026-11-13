@@ -6,6 +6,7 @@ class MaterialEffect extends PostProcessEffect
 
 var() MaterialInterface			Material;
 
+
 cpptext
 {
     // UPostProcessEffect interface

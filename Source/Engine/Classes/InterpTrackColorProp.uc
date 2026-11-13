@@ -4,6 +4,7 @@
 class InterpTrackColorProp extends InterpTrackVectorBase
 	native(Interpolation);
 
+
 cpptext
 {
 	// InterpTrack interface

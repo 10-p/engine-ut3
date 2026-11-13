@@ -9,6 +9,7 @@ class GenericBrowserType_Texture
 	extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

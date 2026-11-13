@@ -17,6 +17,7 @@ struct transient native URL
 	var		array<string>	Op;			// Options.
 	var		string			Portal;		// Portal to enter through, default is "".
 	var		int 			Valid;
+
 structcpptext
 {
 
@@ -74,11 +75,6 @@ var config	array<string>	ServerActors;
 var			string			TravelURL;
 var			byte			TravelType;
 
-/** set for one tick after completely loading and initializing a new world
- * (regardless of whether it's LoadMap() or seamless travel)
- */
-var transient bool bWorldWasLoadedThisTick;
-
 /** The singleton online interface for all game code to use */
 var OnlineSubsystem OnlineSubsystem;
 
@@ -103,8 +99,8 @@ var config	bool			bSmoothFrameRate;
 var config	float			MaxSmoothedFrameRate;
 /** Minimum framerate smoothing will kick in.																	*/
 var config	float			MinSmoothedFrameRate;
-/**
- *	If true - clear all AnimSet LinkupCaches during map load.
+/** 
+ *	If true - clear all AnimSet LinkupCaches during map load. 
  *	You need to do this is the set of skeletal meshes that you are playing anims on is not bounded.
  */
 var config	bool			bClearAnimSetLinkupCachesOnLoadMap;
@@ -115,6 +111,7 @@ struct native LevelStreamingStatus
 	var name PackageName;
 	var bool bShouldBeLoaded, bShouldBeVisible;
 
+	
 	structcpptext
 	{
 		/** Constructors */
@@ -168,6 +165,7 @@ var array<FullyLoadedPackagesInfo> PackagesToFullyLoad;
 
 /** Returns the global online subsytem pointer. This will be null for PIE */
 native static final noexport function OnlineSubsystem GetOnlineSubsystem();
+
 
 cpptext
 {

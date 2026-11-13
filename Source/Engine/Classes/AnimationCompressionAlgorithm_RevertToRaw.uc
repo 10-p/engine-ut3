@@ -7,6 +7,7 @@
 class AnimationCompressionAlgorithm_RevertToRaw extends AnimationCompressionAlgorithm
 	native(Anim);
 
+
 cpptext
 {
 protected:

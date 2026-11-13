@@ -7,6 +7,7 @@ class AnimNotify_Scripted extends AnimNotify
 
 event Notify( Actor Owner, AnimNodeSequence AnimSeqInstigator );
 
+
 cpptext
 {
 	// AnimNotify interface.

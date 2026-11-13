@@ -12,6 +12,7 @@ class GeomModifier_Edit
 	extends GeomModifier
 	native;
 
+
 cpptext
 {
 	/**

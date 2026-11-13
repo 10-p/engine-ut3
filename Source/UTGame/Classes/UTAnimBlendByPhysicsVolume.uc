@@ -20,6 +20,7 @@ var() array<PhysicsVolumeParams> PhysicsParamList;
 /** last volume owner was using, to detect changes */
 var transient PhysicsVolume LastPhysicsVolume;
 
+
 cpptext
 {
 	virtual void RenameChildConnectors();

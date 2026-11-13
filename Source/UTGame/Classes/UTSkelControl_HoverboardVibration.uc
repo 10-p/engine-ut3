@@ -8,6 +8,7 @@ class UTSkelControl_HoverboardVibration extends SkelControlSingleBone
 	hidecategories(Translation,Rotation)
 	native(Animation);
 
+
 cpptext
 {
 	// SkelControlWheel interface

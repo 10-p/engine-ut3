@@ -9,6 +9,7 @@ class GenericBrowserType_LensFlare
 	extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

@@ -5,6 +5,7 @@
 class InterpTrackMorphWeight extends InterpTrackFloatBase
 	native(Interpolation);
 
+
 cpptext
 {
 	// InterpTrack interface

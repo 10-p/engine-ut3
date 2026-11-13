@@ -4,6 +4,7 @@
 class InterpTrackSlomo extends InterpTrackFloatBase
 	native(Interpolation);
 
+
 cpptext
 {
 	// InterpTrack interface

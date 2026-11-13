@@ -59,6 +59,7 @@ var bool LogToConsole;
 /** Whether to show standard error and warning count on exit */
 var bool ShowErrorCount;
 
+
 cpptext
 {
 	/**

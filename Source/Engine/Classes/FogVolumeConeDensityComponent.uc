@@ -8,22 +8,23 @@ class FogVolumeConeDensityComponent extends FogVolumeDensityComponent
 	editinlinenew;
 
 /** This is the density at the center of the cone, which will be the maximum. */
-var()	interp	float	MaxDensity;
+var()	const	interp	float	MaxDensity;
 
 /** The cone's vertex in world space. */
-var()	interp	vector	ConeVertex;
+var()	const	interp	vector	ConeVertex;
 
 /** The cone's radius. */
-var()	interp	float	ConeRadius;
+var()	const	interp	float	ConeRadius;
 
 /** Direction of the cone */
-var()	interp	vector	ConeAxis;
+var()	const	interp	vector	ConeAxis;
 
 /** Angle from the axis that limits the cone's volume */
-var()	interp	float	ConeMaxAngle;
+var()	const	interp	float	ConeMaxAngle;
 
 /** A preview component for visualizing the cone in the editor. */
 var const DrawLightConeComponent PreviewCone;
+
 
 cpptext
 {

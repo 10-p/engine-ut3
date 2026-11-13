@@ -9,6 +9,7 @@ class MaterialExpressionConstant2Vector extends MaterialExpression
 var() float	R,
 			G;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

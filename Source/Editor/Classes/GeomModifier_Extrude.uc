@@ -12,6 +12,7 @@ class GeomModifier_Extrude
 var(Settings)	int		Length;
 var(Settings)	int		Segments;
 
+
 cpptext
 {
 	/**

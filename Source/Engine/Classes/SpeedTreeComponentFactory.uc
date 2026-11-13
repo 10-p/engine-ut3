@@ -10,6 +10,7 @@ class SpeedTreeComponentFactory extends PrimitiveComponentFactory
 
 var() SpeedTreeComponent SpeedTreeComponent;
 
+
 cpptext
 {
 	virtual UBOOL FactoryIsValid( ) 

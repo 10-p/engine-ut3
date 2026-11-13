@@ -107,6 +107,7 @@ var(OnDeath) ParticleSystem PS_DeathTrail;
 
 
 
+
 cpptext
 {
 	virtual void TickSkelControl(FLOAT DeltaSeconds, USkeletalMeshComponent* SkelComp);

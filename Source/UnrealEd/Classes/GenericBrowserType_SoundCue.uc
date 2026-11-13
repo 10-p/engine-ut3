@@ -9,6 +9,7 @@ class GenericBrowserType_SoundCue
 	extends GenericBrowserType_Sounds
 	native;
 
+
 cpptext
 {
 	virtual void Init( void );

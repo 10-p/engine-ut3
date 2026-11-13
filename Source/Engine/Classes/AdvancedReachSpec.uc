@@ -7,6 +7,7 @@
 class AdvancedReachSpec extends ReachSpec
 	native;
 
+
 cpptext
 {
 	virtual FPlane PathColor()

@@ -22,6 +22,7 @@ var							bool			bEnabled;
 /** True if the style's data need to be reapplied to the widgets using this style */
 var	transient				bool			bDirty;
 
+
 cpptext
 {
 	/**

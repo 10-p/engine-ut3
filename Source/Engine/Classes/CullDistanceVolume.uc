@@ -28,6 +28,7 @@ var() array<CullDistanceSizePair> CullDistances;
  */
 var() bool bEnabled;
 
+
 cpptext
 {
 	/**

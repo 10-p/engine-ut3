@@ -13,6 +13,7 @@ var ExpressionInput AGreaterThanB;
 var ExpressionInput AEqualsB;
 var ExpressionInput ALessThanB;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

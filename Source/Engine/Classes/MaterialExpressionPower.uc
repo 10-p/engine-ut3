@@ -9,6 +9,7 @@ class MaterialExpressionPower extends MaterialExpression
 var ExpressionInput	Base;
 var ExpressionInput	Exponent;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

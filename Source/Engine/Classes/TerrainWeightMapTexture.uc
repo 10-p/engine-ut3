@@ -15,6 +15,7 @@ var const Terrain						ParentTerrain;
 var private native const array<pointer>	WeightedMaterials{struct FTerrainWeightedMaterial};
 
 
+
 cpptext
 {
     // UObject interface

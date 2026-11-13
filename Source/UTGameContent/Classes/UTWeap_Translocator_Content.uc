@@ -1,5 +1,5 @@
 /**
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
  */
 class UTWeap_Translocator_Content extends UTWeap_Translocator
 	HideDropDown;

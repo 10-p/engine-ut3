@@ -9,6 +9,7 @@ class GeomModifier_Split
 	extends GeomModifier_Edit
 	native;
 	
+
 cpptext
 {
 	/**

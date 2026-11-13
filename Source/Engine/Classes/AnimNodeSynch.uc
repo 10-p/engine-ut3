@@ -37,6 +37,7 @@ struct native SynchGroup
 /** List of groups to synchronize */
 var()	Array<SynchGroup>	Groups;
 
+
 cpptext
 {
 	virtual void	PostLoad();

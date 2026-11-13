@@ -19,6 +19,7 @@ var		const Sequence					PrefabSequence;
 /** Snapshot of Prefab used for thumbnail in the browser. */
 var		editoronly const Texture2D		PrefabPreview;
 
+
 cpptext
 {
 	// UObject interface

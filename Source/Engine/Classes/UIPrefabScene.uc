@@ -11,6 +11,7 @@ class UIPrefabScene extends UIScene
 	inherits(FCallbackEventDevice)
 	notplaceable;
 
+
 cpptext
 {
 	/* === UUIScene interface === */

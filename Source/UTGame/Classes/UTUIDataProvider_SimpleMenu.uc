@@ -7,6 +7,7 @@ class UTUIDataProvider_SimpleMenu extends UTUIResourceDataProvider
 	native(UI)
 	PerObjectConfig;
 
+
 cpptext
 {
 	/* === IUIListElementCellProvider interface === */

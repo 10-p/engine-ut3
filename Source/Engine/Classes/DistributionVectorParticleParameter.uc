@@ -7,6 +7,7 @@ class DistributionVectorParticleParameter extends DistributionVectorParameterBas
 	hidecategories(Object)
 	editinlinenew;
 	
+
 cpptext
 {
 	virtual UBOOL GetParamValue(UObject* Data, FName ParamName, FVector& OutVector);

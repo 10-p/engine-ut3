@@ -36,6 +36,7 @@ var		float		LeanWeightTarget;
 /** Time to finish blending to LeanWeightTarget (seconds) */
 var		float		BlendTimeToGo;
 
+
 cpptext
 {
 	virtual void InitAnim(USkeletalMeshComponent* meshComp, UAnimNodeBlendBase* Parent);

@@ -9,6 +9,7 @@ class SoundNodeDelay extends SoundNode
 
 var() rawdistributionfloat DelayDuration;
 
+
 cpptext
 {
 	// USoundNode interface.

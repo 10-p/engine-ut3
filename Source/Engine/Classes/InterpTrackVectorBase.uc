@@ -5,6 +5,7 @@ class InterpTrackVectorBase extends InterpTrack
 	native(Interpolation)
 	abstract;
 
+
 cpptext
 {
 	// UObject interface

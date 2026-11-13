@@ -19,6 +19,7 @@ var		float			DirAngle;
 /** If the LOD for the mesh is at or above this LOD level, only use a single directional animation instead of blending. */
 var()	int				SingleAnimAtOrAboveLOD;
 
+
 cpptext
 {
 	// AnimNode interface

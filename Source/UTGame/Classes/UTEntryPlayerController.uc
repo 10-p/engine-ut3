@@ -8,6 +8,8 @@ class UTEntryPlayerController extends UTPlayerController
 	config(Game)
 	native;
 
+`include(Core/Globals.uci)
+
 var PostProcessChain EntryPostProcessChain;
 var array<PostProcessChain> OldPostProcessChain;
 var LocalPlayer OldPlayer;
@@ -76,19 +78,18 @@ function OnControllerChanged(int ControllerId,bool bIsConnected)
 	// Don't worry about remote players
 	LocPlayer = LocalPlayer(Player);
 	// If the controller that changed, is attached to the this playercontroller
-	if (WorldInfo.IsConsoleBuild() && LocPlayer != None && LocPlayer.ControllerId == ControllerId)
+	if (LocPlayer != None && LocPlayer.ControllerId == ControllerId)
 	{
 		bIsControllerConnected = bIsConnected;
 
-		//@todo fix this to work again once UI changes are merged back into main
-// 		if(bIsConnected)
-// 		{
-// 			class'UTUIScene'.static.ClearScreenWarningMessage();
-// 		}
-// 		else
-// 		{
-// 			class'UTUIScene'.static.ShowScreenWarningMessage(Localize("ToastMessages","ReconnectController","UTGameUI")$" ("$(ControllerId+1)$")");
-// 		}
+		if(bIsConnected)
+		{
+			class'UTUIScene'.static.HideOnlineToast();
+		}
+		else
+		{
+			class'UTUIScene'.static.ShowOnlineToast(Localize("ToastMessages","ReconnectController","UTGameUI")$" ("$(ControllerId+1)$")", -1);	// Time of -1 to make the toast stay up until we hide it.
+		}
 	}
 }
 
@@ -99,7 +100,7 @@ function OnGameInviteReceived(byte LocalUserNum,string RequestingNick)
 
 	if(Len(RequestingNick) > 0)
 	{
-		FinalMsg = Repl(Localize("ToastMessages","ReceivedGameInviteSpecific","UTGameUI"), "\`PlayerName\`",RequestingNick, true);
+		FinalMsg = Repl(Localize("ToastMessages","ReceivedGameInviteSpecific","UTGameUI"), "`PlayerName`",RequestingNick, true);
 
 		// Display toast
 		class'UTUIScene'.static.ShowOnlineToast(FinalMsg);
@@ -114,7 +115,7 @@ function OnFriendInviteReceived(byte LocalUserNum,UniqueNetId RequestingPlayer,s
 
 	if(Len(RequestingNick) > 0)
 	{
-		FinalMsg = Repl(Localize("ToastMessages","ReceivedFriendInviteSpecific","UTGameUI"), "\`PlayerName\`",RequestingNick, true);
+		FinalMsg = Repl(Localize("ToastMessages","ReceivedFriendInviteSpecific","UTGameUI"), "`PlayerName`",RequestingNick, true);
 	}
 	else
 	{
@@ -141,7 +142,7 @@ function OnFriendMessageReceived(byte LocalUserNum,UniqueNetId SendingPlayer,str
 
 	if(Len(SendingNick) > 0)
 	{
-		FinalMsg = Repl(Localize("ToastMessages","ReceivedMessageSpecific","UTGameUI"), "\`PlayerName\`",SendingNick, true);
+		FinalMsg = Repl(Localize("ToastMessages","ReceivedMessageSpecific","UTGameUI"), "`PlayerName`",SendingNick, true);
 	}
 	else
 	{
@@ -276,7 +277,16 @@ function QuitToMainMenu()
 
 	if(GetURLMap()=="UTFrontEnd")
 	{
-		OnlineSub.GameInterface.DestroyOnlineGame();
+		//Is an online session in progress?
+		if (OnlineSub != None && OnlineSub.GameInterface != None && OnlineSub.GameInterface.GetOnlineGameState() != OGS_NoSession)
+		{
+			// Set the destroy delegate so we can know when that is complete
+			OnlineSub.GameInterface.AddDestroyOnlineGameCompleteDelegate(OnDestroyOnlineGameComplete);
+
+			// Now we can destroy the game, kill the pending connection
+			`Log("UTEntryPlayerController::QuitToMainMenu() - Destroying Online Game, ControllerId: " $ LocalPlayer(Player).ControllerId);
+			OnlineSub.GameInterface.DestroyOnlineGame();
+		}
 
 		SceneClient = class'UIRoot'.static.GetSceneClient();
 		if ( SceneClient != None && SceneClient.IsUIActive(0x00000020) )
@@ -299,6 +309,23 @@ function QuitToMainMenu()
 	}
 }
 
+/**
+* Called when the destroy online game has completed. At this point it is safe
+* to travel back to the menus
+*
+* @param bWasSuccessful whether it worked ok or not
+*/
+function OnDestroyOnlineGameComplete(bool bWasSuccessful)
+{
+	`log("UTEntryPlayerController::OnDestroyOnlineGameComplete() - Finishing Quit to Main Menu, ControllerId: " $ LocalPlayer(Player).ControllerId);
+
+	OnlineSub.GameInterface.ClearDestroyOnlineGameCompleteDelegate(OnDestroyOnlineGameComplete);
+
+	// Clear out the gamesettings cache
+	if (WorldInfo.Game != None)
+		WorldInfo.Game.GameSettings = None;
+}
+
 function LoadCharacterFromProfile(UTProfileSettings Profile);	// Do nothing
 function SetPawnConstructionScene(bool bShow);	// Do nothing
 function UTUIScene_MidGameMenu ShowMidGameMenu(optional name TabTag,optional bool bEnableInput);
@@ -314,10 +341,8 @@ exec function UnlockChapter(int ChapterIndex)
 	}
 }
 
-// do nothing
-exec function ShowCommandMenu()
-{
-}
+
+
 
 defaultproperties
 {

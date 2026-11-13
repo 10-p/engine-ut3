@@ -7,6 +7,7 @@
 class AnimationCompressionAlgorithm_BitwiseCompressOnly extends AnimationCompressionAlgorithm
 	native(Anim);
 
+
 cpptext
 {
 protected:

@@ -10,6 +10,7 @@ class UTUIFrontEnd_CharacterCustomization extends UTUIFrontEnd
 const CHARACTERCUSTOMIZATION_BUTTONBAR_ACCEPT = 0;
 const CHARACTERCUSTOMIZATION_BUTTONBAR_BACK = 1;
 
+
 cpptext
 {
 	virtual void Tick( FLOAT DeltaTime );
@@ -280,12 +281,12 @@ function FindPreviewActor()
 	ForEach PlayerOwner.GetCurrentWorldInfo().AllActors(class'UTCustomChar_Preview', PreviewActorIter)
 	{
 		// If this is a faction that we don't have a specific preview actor for, fall back to Ironguard one.
-		if(PreviewActorIter.UseForFaction == "Ironguard")
+		if(PreviewActorIter.UseForFaction ~= "Ironguard")
 		{
 			FallbackPreviewActor = PreviewActorIter;
 		}
 
-		if(PreviewActorIter.UseForFaction == Faction)
+		if(PreviewActorIter.UseForFaction ~= Faction)
 		{
 			PreviewActor=PreviewActorIter;
 			break;
@@ -331,7 +332,14 @@ function LoadCharacterData()
 			FindPreviewActor();
 
 			// Activate kismet for faction's scene
-			EventName = "CharacterCustomizationEnter_"$Faction;
+			if (PreviewActor != None)
+			{
+				EventName = "CharacterCustomizationEnter_"$PreviewActor.UseForFaction;
+			}
+			else
+			{
+				EventName = "CharacterCustomizationEnter_"$Faction;
+			}
 			ActivateLevelEvent( name(EventName) );
 
 			PreviewActor.Character.CharData = LoadedCharData;
@@ -355,7 +363,14 @@ function LoadCharacterData()
 		FindPreviewActor();
 
 		// Activate kismet for faction's scene
-		EventName = "CharacterCustomizationEnter_"$Faction;
+		if (PreviewActor != None)
+		{
+			EventName = "CharacterCustomizationEnter_"$PreviewActor.UseForFaction;
+		}
+		else
+		{
+			EventName = "CharacterCustomizationEnter_"$Faction;
+		}
 		ActivateLevelEvent( name(EventName) );
 
 		bHaveLoadedCharData = false;

@@ -8,6 +8,7 @@ class SVehicle extends Vehicle
 	nativereplication
 	abstract;
 
+
 cpptext
 {
 	// UObject interface

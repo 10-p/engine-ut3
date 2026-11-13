@@ -6,6 +6,7 @@ class UTAnimBlendByHoverboardTurn extends AnimNodeBlendBase
 	native(Animation);
 
 
+
 cpptext
 {
 	// AnimNode interface

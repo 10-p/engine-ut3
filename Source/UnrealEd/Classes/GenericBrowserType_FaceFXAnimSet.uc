@@ -9,6 +9,7 @@ class GenericBrowserType_FaceFXAnimSet
 	extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

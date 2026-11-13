@@ -12,6 +12,7 @@ cpptext
 		Target = Value;
 	}
 };
+;
 
 /** Target property use to write to */
 var int Target;

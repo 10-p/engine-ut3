@@ -52,23 +52,6 @@ var() EShadowFilterQuality ShadowFilterQuality;
 /** Whether the light environment should be dynamically updated. */
 var() bool bDynamic;
 
-/** Whether a point light should be used to synthesize the dominant lighting in the environment. */
-var() bool bSynthesizePointLight;
-
-/** Whether a SH light should be used to synthesize all light not accounted for by the synthesized point light. */
-var() bool bSynthesizeSHLight;
-
-/** Type of shadowing to apply for the light */
-var() ELightShadowMode LightShadowMode;
-
-/** The intensity of the simulated bounced light, as a fraction of the direct incident lighting. */
-var() float BouncedLightingIntensity;
-
-/**
- * The desaturation blend to apply to the simulated bounced light.
- * Typically this will be negative to make the bounced lighting more saturated.
- */
-var() float BouncedLightingDesaturation;
 
 cpptext
 {
@@ -96,14 +79,9 @@ defaultproperties
 	AmbientShadowSourceDirection=(X=0,Y=0,Z=1)
 	LightDistance=1.5
 	ShadowDistance=1.0
-	TickGroup=TG_PostUpdateWork
+	TickGroup=TG_PostAsyncWork
 	bCastShadows=TRUE
 	ModShadowFadeoutExponent=3.0
 	ShadowFilterQuality=SFQ_Low
 	bDynamic=TRUE
-	LightShadowMode=LightShadow_Modulate
-	bSynthesizePointLight=TRUE
-	bSynthesizeSHLight=TRUE
-	BouncedLightingIntensity=0.1
-	BouncedLightingDesaturation=-1.0
 }

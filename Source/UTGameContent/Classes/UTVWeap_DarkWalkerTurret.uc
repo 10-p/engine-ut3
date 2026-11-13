@@ -1,5 +1,5 @@
 /**
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
  */
 class UTVWeap_DarkWalkerTurret extends UTVehicleWeapon
 	HideDropDown;
@@ -237,9 +237,4 @@ defaultproperties
 	AmmoDisplayType=EAWDS_BarGraph
 
 	VehicleClass=class'UTVehicle_Darkwalker_Content'
-
-	Begin Object Class=ForceFeedbackWaveform Name=ForceFeedbackWaveformShooting1
-		Samples(0)=(LeftAmplitude=30,RightAmplitude=30,LeftFunction=WF_Constant,RightFunction=WF_Constant,Duration=0.7)
-	End Object
-	WeaponFireWaveForm=ForceFeedbackWaveformShooting1
 }

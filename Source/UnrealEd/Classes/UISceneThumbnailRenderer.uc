@@ -7,6 +7,7 @@ class UISceneThumbnailRenderer extends IconThumbnailRenderer
 	native
 	config(Editor);
 
+
 cpptext
 {
 	/**

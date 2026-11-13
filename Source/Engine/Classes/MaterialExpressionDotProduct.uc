@@ -7,6 +7,7 @@ class MaterialExpressionDotProduct extends MaterialExpression
 var ExpressionInput	A;
 var ExpressionInput	B;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

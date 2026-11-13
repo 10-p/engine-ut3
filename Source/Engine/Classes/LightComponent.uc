@@ -167,12 +167,7 @@ enum ELightShadowMode
 	/** Shadows rendered due to absence of light when doing dynamic lighting. Default */
 	LightShadow_Normal,
 	/** Shadows rendered as a fullscreen pass by modulating entire scene by a shadow factor. */
-	LightShadow_Modulate,
-	/** 
-	* Shadows rendered as a fullscreen pass by modulating entire scene by a shadow factor, but also 
-	* renders receiver geometry in order to prevent shadows on backfaces and emissive areas
-	*/
-	LightShadow_ModulateBetter
+	LightShadow_Modulate
 };
 
 /** Type of shadowing to apply for the light */

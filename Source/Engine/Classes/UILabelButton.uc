@@ -13,6 +13,7 @@ var(Data)	private						UIDataStoreBinding		CaptionDataSource;
 /** Renders the caption for this button */
 var(Data)	editinline	const noclear	UIComp_DrawString		StringRenderComponent;
 
+
 cpptext
 {
 	/* === UUIScreenObject interface === */

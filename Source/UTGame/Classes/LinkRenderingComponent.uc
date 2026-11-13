@@ -5,6 +5,8 @@ class LinkRenderingComponent extends PathRenderingComponent
 	hidecategories(Object)
 	native;
 
+;
+
 cpptext
 {
 	virtual void UpdateBounds();

@@ -8,6 +8,7 @@ class MaterialExpressionConstant extends MaterialExpression
 
 var() float	R;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

@@ -89,6 +89,7 @@ struct native SoundGroupProperties
 		bNoReverb=FALSE
 	}
 
+	
 	structcpptext
 	{
 		/** Interpolate the data in sound groups */
@@ -140,7 +141,7 @@ var		config const	bool						UseEffectsProcessing;
 var		transient const	array<AudioComponent>		AudioComponents;
 var		native const	array<pointer>				Sources{FSoundSource};
 var		native const	array<pointer>				FreeSources{FSoundSource};
-var		native const	Map_Mirror					WaveInstanceSourceMap{TMap<FWaveInstance*, FSoundSource*>};
+var		native const	DynamicMap_Mirror			WaveInstanceSourceMap{TDynamicMap<FWaveInstance*, FSoundSource*>};
 
 var		native const	bool						bGameWasTicking;
 
@@ -180,6 +181,7 @@ var		native const	bool						bTestEQFilter;
  * automatically reset to 1.0 on level change
  */
 var transient float TransientMasterVolume;
+
 
 cpptext
 {

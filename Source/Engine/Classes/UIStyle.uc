@@ -30,6 +30,7 @@ var const						class<UIStyle_Data>							StyleDataClass;
  */
 var	const	native	transient	Map{class UUIState*,class UUIStyle_Data*}	StateDataMap;
 
+
 cpptext
 {
 	/**

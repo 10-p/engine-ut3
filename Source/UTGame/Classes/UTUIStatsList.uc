@@ -9,6 +9,7 @@ class UTUIStatsList extends UIScrollFrame
 	native(UIFrontEnd)
 	implements(UIDataStoreSubscriber);
 
+
 cpptext
 {
 	/* === UUIObject interface === */

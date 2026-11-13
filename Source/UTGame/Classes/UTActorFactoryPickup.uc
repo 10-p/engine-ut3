@@ -10,6 +10,7 @@ class UTActorFactoryPickup extends ActorFactory
 
 var() class<Inventory> InventoryClass;
 
+
 cpptext
 {
 	virtual AActor* CreateActor(const FVector* const Location, const FRotator* const Rotation, const class USeqAct_ActorFactory* const ActorFactoryData);

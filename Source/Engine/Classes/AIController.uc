@@ -28,6 +28,7 @@ var int ScriptedRouteIndex;
 /** view focus from last scripted action */
 var Actor ScriptedFocus;
 
+
 cpptext
 {
 	INT AcceptNearbyPath(AActor *goal);
@@ -357,7 +358,6 @@ function NotifyWeaponFired(Weapon W, byte FireMode);
 function NotifyWeaponFinishedFiring(Weapon W, byte FireMode);
 function bool ShouldRefire();
 function bool ShouldAutoReload();
-function bool CanFireWeapon( Weapon Wpn, byte FireModeNum ) { return TRUE; }
 
 defaultproperties
 {

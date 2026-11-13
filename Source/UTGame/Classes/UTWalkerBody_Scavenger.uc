@@ -47,6 +47,7 @@ var int	SpinRate;
 var name RetractionBlendName;
 var name SphereCenterName;
 
+
 cpptext
 {
 	virtual void AnimateLegs(FLOAT DeltaSeconds, UBOOL bIsFalling);
@@ -128,7 +129,7 @@ simulated function RetractLegs()
 }
 
 simulated function ExtendLegs()
-{
+{											
 	//Transition from retracting legs to extending legs immediately
 	RetractionBlend.SetActiveChild(2, 0.0f);
 
@@ -169,6 +170,14 @@ simulated event OnLanded()
 simulated event Cloak(bool bIsEnabled)
 {
 	SetHidden(bIsEnabled);
+}
+
+/** 
+ * Called when the actor falls out of the world 'safely' (below KillZ and such) 
+ * Overridden here to bind the lifetime of the walker legs to the Scavenger vehicle itself
+ */
+simulated event FellOutOfWorld(class<DamageType> dmgType)
+{
 }
 
 defaultproperties

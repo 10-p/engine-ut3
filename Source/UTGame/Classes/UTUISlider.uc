@@ -6,6 +6,7 @@
 class UTUISlider extends UISlider
 	native(UI);
 
+
 cpptext
 {
 public:

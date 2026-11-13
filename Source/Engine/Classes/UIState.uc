@@ -73,6 +73,7 @@ var	transient					byte				PlayerIndexMask;
  */
 var	transient	const			byte				StackPriority;
 
+
 cpptext
 {
 	/**

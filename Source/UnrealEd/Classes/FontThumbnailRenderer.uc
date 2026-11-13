@@ -6,6 +6,7 @@
 class FontThumbnailRenderer extends TextureThumbnailRenderer
 	native;
 
+
 cpptext
 {
 	/**

@@ -1,7 +1,7 @@
 /**
  * Testing extending a base class and the derived class implementing an * interface
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved
  **/
 
 interface Test0003_Interface;

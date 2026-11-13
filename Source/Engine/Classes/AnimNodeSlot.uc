@@ -25,6 +25,7 @@ var	const FLOAT		BlendTimeToGo;
 /** SynchNode, used for multiple node synchronization */
 var	const transient	AnimNodeSynch	SynchNode;
 
+
 cpptext
 {
 	// AnimNode interface

@@ -7,6 +7,7 @@ class UIListString extends UIString
 	within UIList
 	native(UIPrivate);
 
+
 cpptext
 {
 	/* === UIListString interface === */

@@ -1,5 +1,5 @@
 /**
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
  */
 
 class UTDmgType_Redeemer extends UTDamageType
@@ -21,9 +21,4 @@ defaultproperties
 	KDamageImpulse=20000
 	KImpulseRadius=5000.0
 	bComplainFriendlyFire=false
-
-	Begin Object Class=ForceFeedbackWaveform Name=ForceFeedbackWaveform10
-		Samples(0)=(LeftAmplitude=100,RightAmplitude=100,LeftFunction=WF_LinearDecreasing,RightFunction=WF_LinearDecreasing,Duration=1.500)
-	End Object
-	DamagedFFWaveform=ForceFeedbackWaveform10
 }

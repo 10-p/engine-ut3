@@ -5,7 +5,7 @@
  * the currently selected item when the list is not visible.  Also supports rendering a caption to left, right, above, or below
  * the editbox.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved
  */
 
 //`define requires_unique_list_datasource 1
@@ -14,6 +14,8 @@ class UIComboBox extends UIObject
 	native(UIPrivate)
 	placeable
 	implements(UIDataStorePublisher);
+
+`include(Core/Globals.uci)
 
 /*
 	Kismet events needed:
@@ -31,6 +33,7 @@ class UIComboBox extends UIObject
 
 		- [N/A (as long as we don't support instant update of the editbox text)] if the list loses focus, restore the editbox's text to the previous item
 */
+
 cpptext
 {
 	/* === UUIComboBox interface === */

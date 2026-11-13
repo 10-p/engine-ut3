@@ -4,57 +4,56 @@
 class ParticleModuleAttractorParticle extends ParticleModuleAttractorBase
 	native(Particle)
 	editinlinenew
+	collapsecategories
 	hidecategories(Object);
 
 /**
  *	The source emitter for attractors
  */
-var(Attractor)	export	noclear	name				EmitterName;
+var(Location)	export	noclear	name				EmitterName;
 
 /**
  *	The radial range of the attraction around the source particle.
  *	Particle-life relative.
  */
-var(Attractor)	rawdistributionfloat				Range;
+var(Attractor)				rawdistributionfloat	Range;
 
 /**
  *	The strength curve is a function of distance or of time.
  */
-var(Attractor)	bool								bStrengthByDistance;
+var(Attractor)					bool				bStrengthByDistance;
 
 /**
  *	The strength of the attraction (negative values repel).
  *	Particle-life relative if StrengthByDistance is false.
  */
-var(Attractor)	rawdistributionfloat				Strength;
+var(Attractor)				rawdistributionfloat	Strength;
 
 /**	If TRUE, the velocity adjustment will be applied to the base velocity.	*/
-var(Attractor)	bool								bAffectBaseVelocity;
+var(Attractor) bool									bAffectBaseVelocity;
 
+/**
+ *	The method to use when selecting an attractor target particle from the emitter.
+ */
 enum EAttractorParticleSelectionMethod
 {
 	EAPSM_Random,
 	EAPSM_Sequential
 };
-/**
- *	The method to use when selecting an attractor target particle from the emitter.
- *	One of the following:
- *	Random		- Randomly select a particle from the source emitter.  
- *	Sequential  - Select a particle using a sequential order. 
- */
-var(Location)	EAttractorParticleSelectionMethod	SelectionMethod;
+var(Location)	EAttractorParticleSelectionMethod					SelectionMethod;
 
 /**
  *	Whether the particle should grab a new particle if it's source expires.
  */
-var(Attractor)	bool								bRenewSource;
+var(Attractor)									bool				bRenewSource;
 
 /**
  *	Whether the particle should inherit the source veloctiy if it expires.
  */
-var(Attractor)	bool								bInheritSourceVel;
+var(Attractor)									bool				bInheritSourceVel;
 
-var				int									LastSelIndex;
+var				int													LastSelIndex;
+
 
 cpptext
 {

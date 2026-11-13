@@ -21,6 +21,7 @@ var		AnimSequence.AnimationCompressionFormat		TranslationCompressionFormat;
 /** Format for bitwise compression of rotation data. */
 var()	AnimSequence.AnimationCompressionFormat		RotationCompressionFormat;
 
+
 cpptext
 {
 public:

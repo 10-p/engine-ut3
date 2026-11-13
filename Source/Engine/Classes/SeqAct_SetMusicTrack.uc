@@ -15,6 +15,7 @@ cpptext
 {
 	virtual void Activated();
 };
+;
 
 
 defaultproperties

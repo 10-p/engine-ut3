@@ -13,6 +13,7 @@ var()	float	Min;
 /** High end of output float distribution. */
 var()	float	Max;
 	
+
 cpptext
 {
 	virtual FLOAT GetValue( FLOAT F = 0.f, UObject* Data = NULL );

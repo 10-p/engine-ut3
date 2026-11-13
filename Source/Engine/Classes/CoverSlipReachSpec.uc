@@ -4,13 +4,11 @@
 class CoverSlipReachSpec extends ForcedReachSpec
 	native;
 
+
 cpptext
 {
 	virtual INT CostFor(APawn* P);
 }
-
-// Value CoverLink.ECoverDirection for movement direction along this spec
-var() editconst Byte SpecDirection;
 
 defaultproperties
 {

@@ -15,6 +15,7 @@ class UIDataProvider_OnlineClanMates extends UIDataProvider_OnlinePlayerDataBase
 /** Gets a copy of the clan mates data from the online subsystem */
 //var array<OnlineClanMate> ClanMatesList;
 
+
 cpptext
 {
 /* === IUIListElement interface === */

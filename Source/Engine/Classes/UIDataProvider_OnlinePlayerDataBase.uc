@@ -14,6 +14,7 @@ class UIDataProvider_OnlinePlayerDataBase extends UIDataProvider
 /** Holds the player that this provider is getting friends for */
 var LocalPlayer Player;
 
+
 cpptext
 {
 	/**

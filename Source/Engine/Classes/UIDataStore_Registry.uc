@@ -1,9 +1,9 @@
 /**
  * Provides a general purpose global storage area for game or configuration data.
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
  */
 class UIDataStore_Registry extends UIDataStore
 	native(inherit);
+
 
 cpptext
 {

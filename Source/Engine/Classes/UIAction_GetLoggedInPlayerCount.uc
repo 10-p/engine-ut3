@@ -6,6 +6,7 @@
 class UIAction_GetLoggedInPlayerCount extends UIAction
 	native(inherit);
 
+
 cpptext
 {
 	/**

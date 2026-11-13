@@ -18,6 +18,7 @@ var ExpressionInput	Coordinates;
 /** normalize the depth values to [near,far] -> [0,1] */
 var() bool bNormalize;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

@@ -38,6 +38,7 @@ var(ProgressBar)							UIRangeData				ProgressBarValue;
  */
 var(ProgressBar)							EUIOrientation			ProgressBarOrientation;
 
+
 cpptext
 {
 	/* === UUIProgressBar interface === */

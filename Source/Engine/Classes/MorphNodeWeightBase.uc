@@ -6,6 +6,7 @@ class MorphNodeWeightBase extends MorphNodeBase
 	hidecategories(Object)
 	abstract;
 
+
 cpptext
 {
 	virtual void GetNodes(TArray<UMorphNodeBase*>& OutNodes);

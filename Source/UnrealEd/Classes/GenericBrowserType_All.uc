@@ -9,6 +9,7 @@ class GenericBrowserType_All
 	extends GenericBrowserType_Custom
 	native;
 
+
 cpptext
 {
 	virtual void Init();

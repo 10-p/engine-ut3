@@ -53,7 +53,7 @@ var() array<BreakableStep> BreakableSteps;
 /** current breakable step. */
 var int CurrentBreakableStep;
 
-/**¨Particles lighting */
+/**?Particles lighting */
 var() LightingChannelContainer	ParticleLightingChannels;
 var() bool						bParticlesAcceptLights;
 var() bool						bParticlesAcceptDynamicLights;

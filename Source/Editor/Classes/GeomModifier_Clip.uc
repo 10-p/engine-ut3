@@ -12,6 +12,7 @@ class GeomModifier_Clip
 var(Settings)	bool	bFlipNormal;
 var(Settings)	bool	bSplit;
 
+
 cpptext
 {
 	/**

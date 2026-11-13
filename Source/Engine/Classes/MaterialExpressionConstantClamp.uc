@@ -9,6 +9,7 @@ var ExpressionInput	Input;
 var() float Min;
 var() float Max;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

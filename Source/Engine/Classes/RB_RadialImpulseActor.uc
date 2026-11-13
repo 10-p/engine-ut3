@@ -38,6 +38,7 @@ simulated event ReplicatedEvent(name VarName)
 	}
 }
 
+
 cpptext
 {
 	// AActor interface.

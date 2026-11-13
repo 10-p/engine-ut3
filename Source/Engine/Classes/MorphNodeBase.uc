@@ -6,6 +6,7 @@ class MorphNodeBase extends Object
 	hidecategories(Object)
 	abstract;
  
+
 cpptext
 {
 	/** Add to array all the active morphs below this one, including their weight. */

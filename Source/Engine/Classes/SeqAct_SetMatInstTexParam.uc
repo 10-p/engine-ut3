@@ -4,6 +4,7 @@
 class SeqAct_SetMatInstTexParam extends SequenceAction
 	native(Sequence);
 
+
 cpptext
 {
 	void Activated();

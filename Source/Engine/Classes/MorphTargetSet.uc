@@ -4,6 +4,7 @@
 class MorphTargetSet extends Object
 	native(Anim);
 	
+
 cpptext
 {
 	/** 

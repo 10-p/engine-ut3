@@ -4,6 +4,7 @@
 class SeqVar_Vector extends SequenceVariable
 	native(Sequence);
 
+
 cpptext
 {
 	virtual FVector* GetVectorRef()

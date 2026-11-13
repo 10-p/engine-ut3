@@ -10,7 +10,8 @@ class UTUIFrontEnd_Multiplayer extends UTUIFrontEnd_BasicMenu
 
 const MULTIPLAYER_OPTION_QUICKMATCH = 0;
 const MULTIPLAYER_OPTION_JOINGAME = 1;
-const MULTIPLAYER_OPTION_HOSTGAME = 2;
+const MULTIPLAYER_OPTION_JOINGAMELAN = 2;
+const MULTIPLAYER_OPTION_HOSTGAME = 3;
 
 /** Reference to the quick match scene. */
 var string	QuickMatchScene;
@@ -67,90 +68,6 @@ function OnMainRegion_Show_UIAnimEnd(UIObject AnimTarget, int AnimIndex, UIAnima
 			GetSceneClient().bKillRestoreMenuProgression = true;
 		}
 	}
-}
-
-/** Displays the login interface using the online subsystem. */
-function bool ShowLoginUI(optional bool bOnlineOnly=false)
-{
-	local bool bResult;
-	local int PlayerIndex;
-
-	bResult = Super.ShowLoginUI(bOnlineOnly);
-
-	if ( bResult )
-	{
-		// while waiting for the login to complete, don't allow the player to go anywhere
-		PlayerIndex = GetPlayerIndex();
-		ButtonBar.Buttons[0].DisableWidget(PlayerIndex);
-		ButtonBar.Buttons[1].DisableWidget(PlayerIndex);
-	}
-
-	return bResult;
-}
-
-/**
- * Executes a action based on the currently selected menu item.
- */
-function OnSelectItem(int PlayerIndex=GetPlayerIndex())
-{
-	local int SelectedItem, ControllerId;
-
-	if ( ButtonBar.Buttons[1].IsEnabled(PlayerIndex) )
-	{
-		SelectedItem = MenuList.GetCurrentItem();
-		ControllerId = class'UIInteraction'.static.GetPlayerControllerId(PlayerIndex);
-		switch(SelectedItem)
-		{
-		case MULTIPLAYER_OPTION_QUICKMATCH:
-			if ( CheckLinkConnectionAndError() && CheckLoginAndError(ControllerId, true) )
-			{
-				OpenSceneByName(QuickMatchScene);
-			}
-			break;
-
-		case MULTIPLAYER_OPTION_HOSTGAME:
-			if ( CheckLinkConnectionAndError() )
-			{
-				OpenSceneByName(HostScene);
-			}
-			break;
-
-		case MULTIPLAYER_OPTION_JOINGAME:
-			if ( CheckLinkConnectionAndError() )
-			{
-				OpenSceneByName(Joinscene);
-			}
-			break;
-		}
-	}
-}
-
-/** Callback for when the user wants to back out of this screen. */
-function OnBack()
-{
-	if ( ButtonBar.Buttons[0].IsEnabled(GetPlayerIndex()) )
-	{
-		Super.OnBack();
-	}
-}
-
-event SceneDeactivated()
-{
-	local OnlinePlayerInterface PlayerInt;
-
-	Super.SceneDeactivated();
-
-	// make sure that we completely unsubscribed from all login change notifications (this can happen if the player closes
-	// this menu immediately after signing in, before the subsystem has fired the notification)
-	PlayerInt = GetPlayerInterface();
-
-	if(PlayerInt != none)
-	{
-		PlayerInt.ClearLoginChangeDelegate(OnLoginUI_LoginChange, GetPlayerOwner().ControllerId);
-		PlayerInt.ClearLoginFailedDelegate(GetPlayerOwner().ControllerId, OnLoginUI_LoginFailed);
-	}
-
-	UTGameUISceneClient(GetSceneClient()).bDimScreen=false;
 }
 
 /**
@@ -212,18 +129,8 @@ function PerformMultiplayerChecks()
 /** Callback for when the login changes after showing the login UI. */
 function OnLoginUI_LoginChange()
 {
-	local int PlayerIndex;
-
-	// re-enable the buttons
-	PlayerIndex = GetPlayerIndex();
-
-	ButtonBar.Buttons[0].EnableWidget(PlayerIndex);
-	ButtonBar.Buttons[1].EnableWidget(PlayerIndex);
-
 	Super.OnLoginUI_LoginChange();
 
-	// regenerate the list of available options - some options are shown depending on our login status
-	MenuList.RefreshSubscriberValue();
 	PerformMultiplayerChecks();
 }
 
@@ -235,14 +142,6 @@ function OnLoginUI_LoginChange()
  */
 function OnLoginUI_LoginFailed(byte LocalUserNum,EOnlineServerConnectionStatus ErrorCode)
 {
-	local int PlayerIndex;
-
-	// re-enable the buttons
-	PlayerIndex = GetPlayerIndex();
-
-	ButtonBar.Buttons[0].EnableWidget(PlayerIndex);
-	ButtonBar.Buttons[1].EnableWidget(PlayerIndex);
-
 	Super.OnLoginUI_LoginFailed(LocalUserNum, ErrorCode);
 
 	PerformMultiplayerChecks();
@@ -278,6 +177,7 @@ function OnSettingsSceneOpened(UIScene OpenedScene, bool bInitialActivation)
 	PanelSceneInst.OnMarkProfileDirty = MarkProfileDirty;
 	PanelSceneInst.TabControl.ActivatePage(PanelSceneInst.NetworkTab, GetBestPlayerIndex());
 	PanelSceneInst.OnSceneDeactivated = SettingsSceneClosed;
+	PanelSceneInst.OnNotifyOptionChanged = OnSettingValueChanged;
 }
 function SettingsSceneClosed( UIScene DeactivatedScene )
 {
@@ -288,6 +188,19 @@ function SettingsSceneClosed( UIScene DeactivatedScene )
 	}
 
 	PerformMultiplayerChecks();
+}
+
+/** Handler for the OnOptionChanged delegate of the first time settings panel; called when the user changes the value for an option */
+function OnSettingValueChanged(UIScreenObject InObject, name OptionName, int PlayerIndex)
+{
+	local UIDataStorePublisher Publisher;
+	local array<UIDataStore> Unused;
+
+	Publisher = UIDataStorePublisher(InObject);
+	if ( Publisher != None )
+	{
+		Publisher.SaveSubscriberValue(Unused);
+	}
 }
 
 /**
@@ -364,6 +277,74 @@ function OnFirstTimeCharacter_Confirm(UTUIScene_MessageBox MessageBox, int Selec
 	case 2:	// Close this scene
 		CloseScene(self);
 		break;
+	}
+}
+
+/**
+ * Executes a action based on the currently selected menu item.
+ */
+function OnSelectItem(int PlayerIndex=GetPlayerIndex())
+{
+	local int SelectedItem, ControllerId;
+	local UTUIDataStore_StringList StringListDataStore;
+	local DataStoreClient DSClient;
+
+	DSClient = class'UIInteraction'.static.GetDataStoreClient();
+	if ( DSClient != None )
+	{
+		StringListDataStore = UTUIDataStore_StringList(DSClient.FindDataStore('UTStringList'));
+	}
+
+	SelectedItem = MenuList.GetCurrentItem();
+	ControllerId = class'UIInteraction'.static.GetPlayerControllerId(PlayerIndex);
+	switch(SelectedItem)
+	{
+	case MULTIPLAYER_OPTION_QUICKMATCH:
+		if ( CheckLinkConnectionAndError() && CheckLoginAndError(ControllerId, true) )
+		{
+			OpenSceneByName(QuickMatchScene);
+		}
+		break;
+
+	case MULTIPLAYER_OPTION_HOSTGAME:
+		if ( CheckLinkConnectionAndError() )
+		{
+			OpenSceneByName(HostScene);
+		}
+		break;
+
+	case MULTIPLAYER_OPTION_JOINGAME:
+		if ( CheckLinkConnectionAndError() && CheckLoginAndError(ControllerId, true) )
+		{
+			StringListDataStore.SetCurrentValueIndex('MatchType', 1);
+			OpenSceneByName(Joinscene);
+		}
+		break;
+
+	case MULTIPLAYER_OPTION_JOINGAMELAN:
+		if ( CheckLinkConnectionAndError() )
+		{
+			StringListDataStore.SetCurrentValueIndex('MatchType', 0);
+			OpenSceneByName(Joinscene, false, OnJoinLanScene_Opened);
+		}
+		break;
+	}
+}
+
+
+/** Callback for when the join scene has opened for LAN. */
+function OnJoinLanScene_Opened(UIScene OpenedScene, bool bInitialActivation)
+{
+	local UTUIFrontEnd_JoinGame JoinSceneInst;
+
+	// Set a string value to indicate that this is a LAN client, so the
+	// UI is aware of this after we disconnect from the server
+	SetDataStoreStringValue("<Registry:LanClient>", "1");
+
+	JoinSceneInst = UTUIFrontEnd_JoinGame(OpenedScene);	 
+	if ( JoinSceneInst != none && bInitialActivation )
+	{
+		JoinSceneInst.UseLANMode();
 	}
 }
 

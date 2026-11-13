@@ -56,6 +56,7 @@ native final function MountFaceFXAnimSet( FaceFXAnimSet AnimSet );
  */
 native final function UnmountFaceFXAnimSet( FaceFXAnimSet AnimSet );
 
+
 cpptext
 {
 	/** Creates a new FaceFX Actor for this FaceFX Asset.  This is only called from within the editor. */

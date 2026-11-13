@@ -4,6 +4,7 @@
 class MaterialExpressionLensFlareOcclusion extends MaterialExpression
 	native(Material);
 
+
 cpptext
 {
 	/**

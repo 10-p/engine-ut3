@@ -7,6 +7,7 @@
 class GenericBrowserType_Prefab extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

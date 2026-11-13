@@ -10,6 +10,7 @@ class CoverGroup extends Info
  * Defines a group of cover links they can be acted on as a single unit
  * (ie enable/disable)
  */
+
 cpptext
 {
 	void AutoFillGroup( ECoverGroupFillAction CGFA, TArray<ACoverLink*>& Links );

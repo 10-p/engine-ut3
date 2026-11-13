@@ -55,6 +55,7 @@ var(Wind) float						LeafRustling_LowWindSpeed;
 var(Wind) float						LeafRustling_HighWindAngle;
 var(Wind) float						LeafRustling_HighWindSpeed;
 
+
 cpptext
 {
 	void StaticConstructor(void);

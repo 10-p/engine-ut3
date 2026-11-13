@@ -64,6 +64,7 @@ protected:
 	 */
 	virtual void NotifyDataStoreValueUpdated( class UUIDataStore* SourceDataStore, UBOOL bValuesInvalidated, FName PropertyTag, class UUIDataProvider* SourceProvider, INT ArrayIndex );
 };
+;
 
 /** the list element provider referenced by DataSource */
 var	const	transient			UIListElementProvider	DataProvider;

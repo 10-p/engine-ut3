@@ -38,6 +38,7 @@ struct native CurveEdTab
 var array<CurveEdTab>			Tabs;
 var int							ActiveTab;
 
+
 cpptext
 {
 	// UObject interface

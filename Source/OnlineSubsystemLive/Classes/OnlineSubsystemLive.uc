@@ -12,9 +12,6 @@ var const native transient pointer NotificationHandle{void};
 /** The handle used with the XLocator service */
 var const native transient pointer XLocatorServiceHandle{void};
 
-/** Pointer to the struct that handles list play mirroring for Gold Live accounts */
-var const native transient pointer ListPlayMirrorData{FListPlayMirrorData};
-
 /** The current game settings object in use */
 var const OnlineGameSettings GameSettings;
 
@@ -324,9 +321,6 @@ var config int MaxListPlayServersToRead;
 
 /** Holds the list of delegates that are interested in receiving join friend completions */
 var array<delegate<OnJoinFriendGameComplete> > JoinFriendGameCompleteDelegates;
-
-/** Holds a list of servers that are awaiting ping/QoS retrieval */
-var array<OnlineGameSearchResult> PendingListPlayServers;
 
 /**
  * Delegate used in login notifications
@@ -819,13 +813,6 @@ native function bool ShowMessagesUI(byte LocalUserNum);
  * @return TRUE if it was able to show the UI, FALSE if it failed
  */
 native function bool ShowAchievementsUI(byte LocalUserNum);
-
-/**
- * Displays the Guide UI 
- *
- * @return TRUE if it was able to show the UI, FALSE if it failed
- */
-native function bool ShowGuideUI();
 
 /**
  * Displays the UI that shows the player list
@@ -1860,6 +1847,17 @@ function ClearUnlockAchievementCompleteDelegate(byte LocalUserNum,delegate<OnUnl
  * @param bWasSuccessful true if the async action completed without error, false if there was an error
  */
 delegate OnUnlockAchievementComplete(bool bWasSuccessful);
+
+/**
+* Returns whether or not an achievement has been unlocked
+*
+* @return true if the achievement is already unlocked, false otherwise
+*/
+function bool IsAchievementUnlocked(int AchievementId)
+{
+	`log("IsAchievementUnlocked - Not implemented yet");
+	return false;
+}
 
 /**
  * Unlocks a gamer picture for the local user

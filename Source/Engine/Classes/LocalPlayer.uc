@@ -61,6 +61,7 @@ var float PPSettingsOverrideStartBlend;
 /** set when we've sent a split join request */
 var const editconst transient bool bSentSplitJoin;
 
+
 cpptext
 {
 	/** Is object propagation currently overriding our view? */

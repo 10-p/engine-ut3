@@ -10,6 +10,7 @@ class MapInfo extends Object
 	abstract
 	editinlinenew;
 
+
 cpptext
 {
 	virtual void CheckForErrors()

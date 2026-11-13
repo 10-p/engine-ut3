@@ -93,6 +93,10 @@ var globalconfig databinding bool bSmallWeapons;
 /** offset for dropped pickup mesh */
 var float DroppedPickupOffsetZ;
 
+var config bool bUseCustomCoordinates;
+
+var config UIRoot.TextureCoordinates CustomCrosshairCoordinates;
+
 /*********************************************************************************************
  Zooming
 ********************************************************************************************* */
@@ -343,6 +347,18 @@ var bool bUsingAimingHelp;
 /** whether to allow this weapon to fire by uncontrolled pawns */
 var bool bAllowFiringWithoutController;
 
+/** If true, weapon auto recharges ammo */
+var bool bAutoCharge;
+
+/** recharge rate in ammo per second */
+var float AmmoRechargeRate;
+
+/** partial (less than 1) ammo charge */
+var float PartialCharge;
+
+/** timeseconds when last fired */
+var float LastWeaponFireTime;
+
 enum AmmoWidgetDisplayStyle
 {
 	EAWDS_Numeric,
@@ -432,6 +448,7 @@ var localized string CrouchHintString;
 var localized string UseHintString;
 var localized string AdditionalHintString;
 
+
 cpptext
 {
 	INT* GetOptimizedRepList( BYTE* InDefault, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel );
@@ -506,6 +523,11 @@ simulated function PostBeginPlay()
 	// make sure small weapons matches config
 	// this is needed because if the UI modifies UTWeapon's defaults at runtime, it won't propagate to the child classes
 	bSmallWeapons = class'UTWeapon'.default.bSmallWeapons;
+
+	if ( bUseCustomCoordinates )
+	{
+		SimpleCrosshairCoordinates = CustomCrosshairCoordinates;
+	}
 }
 
 /**
@@ -546,6 +568,7 @@ simulated function CreateOverlayMesh()
 		{
 			OverlayMesh.SetScale(1.00);
 			OverlayMesh.SetOwnerNoSee(Mesh.bOwnerNoSee);
+			OverlayMesh.SetOnlyOwnerSee(true);
 			OverlayMesh.SetDepthPriorityGroup(SDPG_Foreground);
 			OverlayMesh.CastShadow = false;
 
@@ -620,7 +643,7 @@ simulated function CalcInventoryWeight()
  * used to determine whether to switch to InWeapon
  * this is the server check, so don't check clientside settings (like weapon priority) here
  */
-function bool ShouldSwitchTo(UTWeapon InWeapon)
+simulated function bool ShouldSwitchTo(UTWeapon InWeapon)
 {
 	// if we should, but can't right now, tell InventoryManager to try again later
 	if (IsFiring() || DenyClientWeaponSet())
@@ -708,6 +731,7 @@ simulated function DrawWeaponCrosshair( Hud HUD )
 	local vector2d CrosshairSize;
 	local float x,y,PickupScale, ScreenX, ScreenY;
 	local UTHUD	H;
+	local UTPlayerController PC;
 
 	H = UTHUD(HUD);
 	if ( H == None )
@@ -730,8 +754,17 @@ simulated function DrawWeaponCrosshair( Hud HUD )
 		PickupScale = 1.0;
 	}
 
- 	CrosshairSize.Y = CrosshairScaling * CrossHairCoordinates.VL * PickupScale * H.Canvas.ClipY/768;
-  	CrosshairSize.X = CrosshairSize.Y * ( CrossHairCoordinates.UL / CrossHairCoordinates.VL );
+	PC = UTPlayerController(Instigator.Controller);
+	if ( PC.bSimpleCrosshair )
+	{
+ 		CrosshairSize.Y = H.ConfiguredCrosshairScaling * CrosshairScaling * CrossHairCoordinates.VL * PickupScale * H.Canvas.ClipY/768;
+  		CrosshairSize.X = CrosshairSize.Y * ( CrossHairCoordinates.UL / CrossHairCoordinates.VL ) * H.Canvas.ClipX/1024;
+	}
+	else
+	{
+ 		CrosshairSize.Y = H.ConfiguredCrosshairScaling * CrosshairScaling * CrossHairCoordinates.VL * PickupScale * H.Canvas.ClipY/768;
+  		CrosshairSize.X = CrosshairSize.Y * ( CrossHairCoordinates.UL / CrossHairCoordinates.VL );
+	}
 
 	X = H.Canvas.ClipX * 0.5;
 	Y = H.Canvas.ClipY * 0.5;
@@ -770,7 +803,7 @@ simulated function DrawLockedOn( HUD H )
 		LockedOnTime = WorldInfo.TimeSeconds - LockedStartTime;
 		CurrentLockedScale = (LockedOnTime > LockedScaleTime) ? FinalLockedScale : (StartLockedScale * (LockedScaleTime - LockedOnTime) + FinalLockedScale * LockedOnTime)/LockedScaleTime;
 	}
- 	CrosshairSize.Y = CurrentLockedScale * CrosshairScaling * LockedCrossHairCoordinates.VL * H.Canvas.ClipY/768;
+ 	CrosshairSize.Y = UTHUD(H).ConfiguredCrosshairScaling * CurrentLockedScale * CrosshairScaling * LockedCrossHairCoordinates.VL * H.Canvas.ClipY/768;
   	CrosshairSize.X = CrosshairSize.Y * ( LockedCrossHairCoordinates.UL / LockedCrossHairCoordinates.VL );
 
 	X = H.Canvas.ClipX * 0.5;
@@ -1330,7 +1363,27 @@ simulated function ChangeVisibility(bool bIsVisible)
 
 	if ( OverlayMesh != none )
 	{
-		OverlayMesh.SetHidden(!bIsVisible);
+		OverlayMesh.SetHidden(!bIsVisible || (GetHand() == HAND_Hidden));
+	}
+}
+
+/**
+* Called when the pawn is changing weapons
+*/
+simulated function PerformWeaponChange()
+{
+	if ( UTPawn(Instigator) != None )
+	{
+		if ( Instigator.IsLocallyControlled() )
+		{
+			UTPawn(Instigator).WeaponChanged(self);
+		}
+
+		// If the controller has not been replicated, try again later
+		else if ( Instigator.Controller == None )
+		{
+			SetTimer(0.01, false, 'PerformWeaponChange');
+		}
 	}
 }
 
@@ -1393,10 +1446,11 @@ simulated event SetPosition(UTPawn Holder)
 {
 	local vector DrawOffset, ViewOffset, FinalSmallWeaponsOffset, FinalLocation;
 	local EWeaponHand CurrentHand;
-	local rotator NewRotation, FinalRotation;
+	local rotator NewRotation, FinalRotation, SpecRotation;
 	local PlayerController PC;
 	local vector2D ViewportSize;
-	local bool bIsWideScreen;
+	local bool bIsWideScreen, bIsClientDemo;
+	local vector SpecViewLoc;
 
 	if ( !Holder.IsFirstPerson() )
 		return;
@@ -1494,10 +1548,37 @@ simulated event SetPosition(UTPawn Holder)
 		ViewOffset += FinalSmallWeaponsOffset;
 	}
 
+	bIsClientDemo = WorldInfo.bWithinDemoPlayback && PlayerController(Holder.Controller) != None;
+
 	// Calculate the draw offset
-	if ( Holder.Controller == None )
+	if ( (Holder.Controller == None) || bIsClientDemo )
 	{
-		DrawOffset = (ViewOffset >> Holder.GetBaseAimRotation()) + Holder.GetEyeHeight() * vect(0,0,1);
+		if ( bIsClientDemo || (DemoRecSpectator(PC) != None) )
+		{
+			PC.GetPlayerViewPoint(SpecViewLoc, SpecRotation);
+			DrawOffset = ViewOffset >> SpecRotation;
+			DrawOffset += 0.1 * Holder.WeaponBob(BobDamping, JumpDamping);
+			FinalLocation = SpecViewLoc + DrawOffset;
+			SetLocation(FinalLocation);
+			SetBase(Holder);
+
+			// Add some rotation leading
+			SpecRotation.Yaw = LagRot(SpecRotation.Yaw & 65535, LastRotation.Yaw & 65535, MaxYawLag, 0);
+			SpecRotation.Pitch = LagRot(SpecRotation.Pitch & 65535, LastRotation.Pitch & 65535, MaxPitchLag, 1);
+			LastRotUpdate = WorldInfo.TimeSeconds;
+			LastRotation = SpecRotation;
+
+			if ( bIsWideScreen )
+			{
+				SpecRotation += WidescreenRotationOffset;
+			}
+			SetRotation(SpecRotation);
+			return;
+		}
+		else
+		{
+			DrawOffset = (ViewOffset >> Holder.GetBaseAimRotation()) + Holder.GetEyeHeight() * vect(0,0,1);
+		}
 	}
 	else
 	{
@@ -1535,6 +1616,7 @@ simulated event SetPosition(UTPawn Holder)
 	{
 		FinalRotation.Yaw = LagRot(NewRotation.Yaw & 65535, LastRotation.Yaw & 65535, MaxYawLag, 0);
 		FinalRotation.Pitch = LagRot(NewRotation.Pitch & 65535, LastRotation.Pitch & 65535, MaxPitchLag, 1);
+		FinalRotation.Roll = NewRotation.Roll;
 	}
 	else
 	{
@@ -1670,8 +1752,8 @@ simulated function float GetWeaponRating()
  */
 function bool CanAttack(Actor Other)
 {
-	local float Dist, CheckDist, OtherRadius, OtherHeight;
-	local vector HitLocation, HitNormal, projStart;
+	local float Dist, CheckDist, OtherHeight;
+	local vector HitLocation, HitNormal, projStart, TargetLoc;
 	local Actor HitActor, TestActor;
 	local class<Projectile> ProjClass;
 	local int i;
@@ -1693,7 +1775,22 @@ function bool CanAttack(Actor Other)
 
 	// check that can see target
 	B = UTBot(Instigator.Controller);
-	if (Instigator.Controller.LineOfSightTo(Other, projStart))
+	if ( UTOnslaughtPowerNode(Other) != None )
+	{
+		if ( FastTrace(Other.GetTargetLocation(B.Pawn, false), projStart) )
+		{
+			B.bTargetAlternateLoc = false;
+		}
+		else if ( Instigator.Controller.LineOfSightTo(Other, projStart) )
+		{
+			B.bTargetAlternateLoc = true;
+		}	
+		else
+		{
+			return false;
+		}		
+	}
+	else if (Instigator.Controller.LineOfSightTo(Other, projStart))
 	{
 		if (B != None && B.Focus == Other)
 		{
@@ -1741,17 +1838,23 @@ function bool CanAttack(Actor Other)
 	}
 
 	// check that would hit target, and not a friendly
-	Other.GetBoundingCylinder(OtherRadius,OtherHeight);
+	TargetLoc = Other.GetTargetLocation(Instigator);
+	if ( Pawn(Other) != None )
+	{
+		OtherHeight = Pawn(Other).GetCollisionHeight();
+		TargetLoc.Z += 0.9 * OtherHeight;
+	}
+
 	// perform the trace
 	if ( bInstantHit )
 	{
-		HitActor = GetTraceOwner().Trace(HitLocation, HitNormal, Other.Location + OtherHeight * vect(0,0,0.8), projStart, true,,, TRACEFLAG_Bullet);
+		HitActor = GetTraceOwner().Trace(HitLocation, HitNormal, TargetLoc, projStart, true,,, TRACEFLAG_Bullet);
 	}
 	else
 	{
 		// for non-instant hit, ignore actors beyond a small distance that may move out of the way
 		foreach GetTraceOwner().TraceActors( class'Actor', TestActor, HitLocation, HitNormal,
-							Other.Location + OtherHeight * vect(0,0,0.8), projStart,,, TRACEFLAG_Bullet )
+							TargetLoc, projStart,,, TRACEFLAG_Bullet )
 		{
 			if ( (TestActor.bBlockActors || TestActor.bProjTarget) &&
 				(VSize(HitLocation - projStart) <= CheckDist || TestActor.IsStationary()) )
@@ -1803,7 +1906,7 @@ static function float BotDesireability(Actor PickupHolder, Pawn P, Controller C)
 			return 0;
 
 		// can't pick it up if weapon stay is on
-		if ( (UTWeaponPickupFactory(PickupHolder) != None) && !UTWeaponPickupFactory(PickupHolder).AllowRepeatPickup() )
+		if ( (UTWeaponPickupFactory(PickupHolder) != None) && !UTWeaponPickupFactory(PickupHolder).AllowPickup(Bot) )
 			return 0;
 
 		if ( AlreadyHas.AmmoMaxed(0) )
@@ -1934,6 +2037,8 @@ simulated function bool StillFiring(byte FireMode)
  */
 function ConsumeAmmo( byte FireModeNum )
 {
+	LastWeaponFireTime = WorldInfo.TimeSeconds;
+
 	// Subtract the Ammo
 	AddAmmo(-ShotCost[FireModeNum]);
 }
@@ -2033,7 +2138,7 @@ function bool DenyPickupQuery(class<Inventory> ItemClass, Actor Pickup)
 			DP.PickedUpBy(Instigator);
 			AnnouncePickup(Instigator);
 		}
-		else if (bSuperWeapon || !UTGame(WorldInfo.Game).bWeaponStay)
+		else
 		{
 			// add the ammo that the pickup should give us, then tell it to respawn
 			AddAmmo(default.AmmoCount);
@@ -2167,12 +2272,21 @@ simulated function ImpactInfo InstantAimHelp(vector StartTrace, vector EndTrace,
 	local UTPlayerController UTPC;
 	local float AimHelpDist;
 	local vector ClosestPoint;
+	local bool bProvidedAimingHelp;
+	local UTPawn UTP;
+	local int i;
+	local UTProj_SpiderMineBase Spider;
 
 	NearImpact.HitActor = None;
 	UTPC = (Instigator != None) ? UTPlayerController(Instigator.Controller) : None;
-	if ( (UTPC != None) && (UTPC.ShotTarget != None) && UTPC.AimingHelp(true) && (AimingHelpRadius[Min(CurrentFireMode,1)] > 0.0) )
+	if ( (UTPC != None) && UTPC.AimingHelp(true) && (AimingHelpRadius[Min(CurrentFireMode,1)] > 0.0) )
+	{
+		if ( UTPC.ShotTarget != None ) 
 	{
 		ShotTarget = UTPC.ShotTarget;
+			// no aiming help shooting at giants
+			if ( (UTPawn(ShotTarget) == None) || !UTPawn(ShotTarget).IsHero() )
+			{
 		if ( RealImpact.HitActor != None )
 		{
 			EndTrace = RealImpact.HitLocation;
@@ -2193,6 +2307,42 @@ simulated function ImpactInfo InstantAimHelp(vector StartTrace, vector EndTrace,
 				NearImpact.HitActor = ShotTarget;
 				NearImpact.HitLocation = ClosestPoint;
 				NearImpact.HitNormal = Normal(EndTrace - StartTrace);
+						bProvidedAimingHelp = true;
+					}
+				}
+			}
+		}
+		if ( !bProvidedAimingHelp )
+		{
+			UTP = UTPawn(Instigator);
+			if ( (UTP != None) && (UTP.SpiderChasers.Length > 0) )
+			{
+				for ( i=0; i<UTP.SpiderChasers.Length; i++ )
+				{
+					Spider = UTP.SpiderChasers[i];
+					if ( (Spider != None) && !Spider.bDeleteMe && (Spider.TargetPawn == UTP) )
+					{
+						if ( RealImpact.HitActor != None )
+						{
+							EndTrace = RealImpact.HitLocation;
+						}
+						if ( ((EndTrace - Spider.Location) Dot (Spider.Location - StartTrace)) > 0 )
+						{
+							PointDistToLine(Spider.Location, EndTrace - StartTrace, StartTrace, ClosestPoint);
+							AimHelpDist = UTPC.AimHelpModifier() * AimingHelpRadius[Min(CurrentFireMode,1)];
+
+							// accept near miss if within AimHelpDist
+							if ( (abs(ClosestPoint.Z - Spider.Location.Z) < Spider.CylinderComponent.CollisionHeight + AimHelpDist)
+								&& (VSize2D(ClosestPoint - Spider.Location) < Spider.CylinderComponent.CollisionRadius + AimHelpDist) )
+							{
+								NearImpact.HitActor = Spider;
+								NearImpact.HitLocation = ClosestPoint;
+								NearImpact.HitNormal = Normal(EndTrace - StartTrace);
+								break;
+							}
+						}
+					}
+				}
 			}
 		}
 	}
@@ -2237,9 +2387,10 @@ simulated function ProcessInstantHit( byte FiringMode, ImpactInfo Impact )
 
 	if (Impact.HitActor != None && !Impact.HitActor.bStatic && (Impact.HitActor != Instigator) )
 	{
-		if ( Impact.HitActor.bProjTarget && !WorldInfo.GRI.OnSameTeam(Instigator, Impact.HitActor)
-			&& (Impact.HitActor.Instigator != Instigator)
-			&& (PhysicsVolume(Impact.HitActor) == None) )
+		if ( Impact.HitActor.Role == ROLE_Authority && Impact.HitActor.bProjTarget
+			&& !WorldInfo.GRI.OnSameTeam(Instigator, Impact.HitActor)
+			&& Impact.HitActor.Instigator != Instigator
+			&& PhysicsVolume(Impact.HitActor) == None )
 		{
 			HitEnemy++;
 			LastHitEnemyTime = WorldInfo.TimeSeconds;
@@ -2298,6 +2449,7 @@ simulated function bool CheckZoom(byte FireModeNum)
 		{
 			EndZoom(PC);
 			EndFire(FireModeNum);		// Kill this fire command
+			DemoEndFire(FireModeNum);
 			return true;
 		}
 		else if ( GetZoomedState() == ZST_NotZoomed )
@@ -2335,6 +2487,10 @@ client reliable simulated function ClientEndFire(byte FireModeNum)
 	{
 		ClearPendingFire(FireModeNum);
 		EndFire(FireModeNum);
+
+		// If this function was called locally, instead of replicated, then the demorec driver needs to record it
+		if (GetNetFuncName() != 'ClientEndFire')
+			DemoEndFire(FireModeNum);
 	}
 }
 
@@ -2558,10 +2714,7 @@ simulated state WeaponEquipping
 		// Notify the pawn that it's weapon has changed.
 		//SetupArmsAnim();
 
-		if (Instigator.IsLocallyControlled() && UTPawn(Instigator)!=None)
-		{
-			UTPawn(Instigator).WeaponChanged(self);
-		}
+		PerformWeaponChange();
 	}
 
 	simulated function bool TryPutDown()
@@ -3028,6 +3181,17 @@ simulated state Active
 			`log("---"@self@"has entered the Active State"@PreviousStateName);
 		}
 
+		if ( UTBot(Instigator.Controller) != None )
+		{
+			if ( PendingFire(0) )
+			{
+				StillFiring(0);
+			}
+			else if ( PendingFire(1) )
+			{
+				StillFiring(1);
+			}
+		}
 		Super.BeginState(PreviousStateName);
 
 		if (InvManager != none && InvManager.LastAttemptedSwitchToWeapon != none)
@@ -3119,7 +3283,6 @@ simulated function ThrottleLook(out float aTurn, out float aLookup);
 
 simulated function Activate()
 {
-//	`log("###"@self$"."$GetOwnerName()@".Activate() I="$Instigator@"M="$Mesh, bDebugWeapon);
 	SetupArmsAnim();
 	super.Activate();
 }
@@ -3142,33 +3305,22 @@ simulated event float GetPowerPerc()
 
 function DropFrom(vector StartLocation, vector StartVelocity)
 {
-//	local name StartState;
-
 	if (Instigator != None && Instigator.IsHumanControlled() && Instigator.IsLocallyControlled())
 	{
 		PreloadTextures(false);
 	}
-//	StartState = GetStateName();
 
 	Super.DropFrom(StartLocation, StartVelocity);
-
-	//`log("---"@self$".DropFrom() SS:"@StartState@" ES:"@GetStateName());
 }
 
 reliable client function ClientWeaponThrown()
 {
-//	local name StartState;
-
-//	StartState = GetStateName();
-
 	if ( Instigator != none && UTPlayerController(Instigator.Controller) != none )
 	{
 		UTPlayerController(Instigator.Controller).EndZoom();
 	}
 
 	Super.ClientWeaponThrown();
-
-	//`log("---"@self$".ClientWeaponThrown() SS:"@StartState@" ES:"@GetStateName());
 }
 
 
@@ -3361,10 +3513,13 @@ defaultproperties
 
 	SmallWeaponsOffset=(X=16.0,Y=6.0,Z=-6.0)
 	WideScreenOffsetScaling=0.8
-	SimpleCrossHairCoordinates=(U=256,V=64,UL=64,VL=64)
+	SimpleCrossHairCoordinates=(U=276,V=84,UL=22,VL=25)
 
 	Begin Object Class=ForceFeedbackWaveform Name=ForceFeedbackWaveformShooting1
 		Samples(0)=(LeftAmplitude=30,RightAmplitude=20,LeftFunction=WF_Constant,RightFunction=WF_Constant,Duration=0.100)
 	End Object
 	WeaponFireWaveForm=ForceFeedbackWaveformShooting1
+
+	AmmoRechargeRate=1.2
+
 }

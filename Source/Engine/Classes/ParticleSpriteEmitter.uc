@@ -15,6 +15,7 @@ enum EParticleScreenAlignment
 	PSA_TypeSpecific
 };
 
+
 cpptext
 {
 	virtual void PostLoad();

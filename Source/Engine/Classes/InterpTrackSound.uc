@@ -8,6 +8,7 @@ class InterpTrackSound extends InterpTrackVectorBase
  *	A track that plays sounds on the groups Actor.
  */
 
+
 cpptext
 {
 	virtual void PostLoad();

@@ -40,6 +40,7 @@ var			PrimitiveComponent				DroppedPickupMesh;
 var			PrimitiveComponent				PickupFactoryMesh;
 var			ParticleSystemComponent			DroppedPickupParticles;
 
+
 cpptext
 {
 	// AActor interface.

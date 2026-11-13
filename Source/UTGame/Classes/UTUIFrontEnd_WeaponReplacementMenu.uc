@@ -1,7 +1,3 @@
-/**
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
- */
-
 class UTUIFrontEnd_WeaponReplacementMenu extends UTUIFrontEnd
 	dependson(UTMutator_WeaponReplacement);
 

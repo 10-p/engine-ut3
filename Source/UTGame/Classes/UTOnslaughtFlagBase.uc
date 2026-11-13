@@ -35,6 +35,7 @@ var SkelControlSingleBone OrbScaleControl;
 /** main animation node on our Mesh so we can keep track of what animation was playing */
 var UTAnimNodeSequence AnimPlayer;
 
+
 cpptext
 {
 	virtual UBOOL ReachedBy(APawn* P, const FVector& TestPosition, const FVector& Dest);
@@ -146,7 +147,7 @@ event actor GetBestViewTarget()
 	else if (!myFlag.bHome)
 		return MyFlag;
 	else
-		return super.GetBestViewTarget();
+		return self;
 }
 
 simulated event ReplicatedEvent(name VarName)
@@ -239,7 +240,10 @@ simulated function UpdateAnimation()
 /** called by the orb on its homebase when it leaves/returns (remote clients only) */
 simulated function OrbHomeStatusChanged()
 {
-	UpdateAnimation();
+	if (myFlag == None || !myFlag.bHome || myFlag.bFinishedPreBuild)
+	{
+		UpdateAnimation();
+	}
 }
 
 simulated event OnAnimEnd(AnimNodeSequence SeqNode, float PlayedTime, float ExcessTime)

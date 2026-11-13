@@ -19,6 +19,7 @@ var bool bAlwaysTeleportNonPawns;
 /** whether or not this PortalTeleporter works on vehicles */
 var bool bCanTeleportVehicles;
 
+
 cpptext
 {
 	virtual APortalTeleporter* GetAPortalTeleporter() { return this; };
@@ -37,7 +38,7 @@ cpptext
  */
 native final function bool TransformActor(Actor A);
 /** transform the given movement vector to be relative to SisterPortal */
-native final function vector TransformVectorDir(vector V);
+native final function vector TransformVector(vector V);
 /** transform the given location to be relative to SisterPortal */
 native final function vector TransformHitLocation(vector HitLocation);
 /** creates and initializes a TextureRenderTarget2D with size equal to our TextureResolutionX and TextureResolutionY properties */

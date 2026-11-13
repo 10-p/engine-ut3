@@ -10,6 +10,7 @@ class UIDataStore_Strings extends UIDataStore
 /** list of data providers for each loc file */
 var		transient		array<UIConfigFileProvider>		LocFileProviders;
 
+
 cpptext
 {
 protected:

@@ -9,6 +9,7 @@ class UIAction_OpenScene extends UIAction_Scene
 /** Output variable for the scene that was opened. */
 var	UIScene		OpenedScene;
 
+
 cpptext
 {
 	virtual void Activated();

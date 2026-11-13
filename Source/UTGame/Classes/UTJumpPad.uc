@@ -16,6 +16,7 @@ var()	SoundCue			JumpSound;
 var()	float				JumpTime;
 var()	float				JumpAirControl;
 var AudioComponent			JumpAmbientSound;
+
 cpptext
 {
 	virtual void addReachSpecs(AScout *Scout, UBOOL bOnlyChanged=0);
@@ -26,7 +27,7 @@ cpptext
 
 event Touch( Actor Other, PrimitiveComponent OtherComp, vector HitLocation, vector HitNormal )
 {
-	if ( (UTPawn(Other) == None) || (Other.Physics == PHYS_None) )
+	if ( (UTPawn(Other) == None) || (Other.Physics == PHYS_None) || UTPawn(Other).IsHero() )
 		return;
 
 	PendingTouch = Other.PendingTouch;

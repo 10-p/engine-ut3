@@ -10,6 +10,7 @@ class RB_LineImpulseActor extends Actor
  */
 
 
+
 cpptext
 {
 	// UObject interface
@@ -59,6 +60,7 @@ simulated event ReplicatedEvent(name VarName)
 		FireLineImpulse();
 	}
 }
+
 
 cpptext
 {

@@ -96,6 +96,10 @@ var float LastSeekNotificationTime;
 
 var	ForceFeedbackWaveform	PickUpWaveForm;
 
+var bool bTrackPickup;
+var int PickupIndex;
+
+
 
 cpptext
 {
@@ -150,6 +154,12 @@ simulated function PostBeginPlay()
 	if ( WorldInfo.bUseConsoleInput )
 	{
 		SetCollisionSize(1.5*CylinderComponent.CollisionRadius, CylinderComponent.CollisionHeight);
+	}
+
+	if ( bTrackPickup == true && WorldInfo.NetMode != NM_Client)
+	{
+		PickupIndex = UTGame(WorldInfo.Game).GetNextPickupIndex();
+		//`log("Assigning PickupIndex "$PickupIndex$" to "$self);
 	}
 }
 
@@ -432,9 +442,9 @@ function PickedUpBy(Pawn P)
 
 	PC = PlayerController(P.Controller);
 	if(PC != None)
-	{
-		PC.ClientPlayForceFeedbackWaveform(PickUpWaveForm);
-	}
+   	{
+      		UTPlayerReplicationInfo(P.PlayerReplicationInfo).UpdatePickupFlags(PickupIndex);
+   	}
 }
 
 State Disabled
@@ -505,4 +515,7 @@ defaultproperties
 		Samples(0)=(LeftAmplitude=80,RightAmplitude=30,LeftFunction=WF_LinearDecreasing,RightFunction=WF_LinearIncreasing,Duration=0.20)
 	End Object
 	PickUpWaveForm=ForceFeedbackWaveformPickUp
+
+	bTrackPickup=false
+	PickupIndex=-1
 }

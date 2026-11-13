@@ -6,6 +6,7 @@ class SpeedTreeActorFactory extends ActorFactory
 	config(Editor)
 	native(SpeedTree);
 
+
 cpptext
 {
 	virtual AActor*	CreateActor(const FVector* const Location, const FRotator* const Rotation, const class USeqAct_ActorFactory* const ActorFactoryData);

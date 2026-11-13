@@ -33,6 +33,7 @@ var localized string MessageCol;
 /** The person that sent the last invite */
 var string LastInviteFrom;
 
+
 cpptext
 {
 /* === IUIListElement interface === */

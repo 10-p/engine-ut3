@@ -26,6 +26,7 @@ struct native StyleDataReference
 	/** the optional custom style data to be used instead of existing style reference */
 	var private{private}				UIStyle_Data	CustomStyleData;
 
+
 structcpptext
 {
 	friend class UUIStyle_Combo;
@@ -124,6 +125,7 @@ structcpptext
 
 var		StyleDataReference			ImageStyle;
 var		StyleDataReference			TextStyle;
+
 
 cpptext
 {

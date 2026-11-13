@@ -7,6 +7,7 @@ class UISequence extends Sequence
 	native(UISequence)
 	implements(UIEventContainer);
 
+
 cpptext
 {
 	/** UISequence interface */

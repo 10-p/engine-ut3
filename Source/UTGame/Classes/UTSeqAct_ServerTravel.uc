@@ -11,6 +11,7 @@ cpptext
 {
 	virtual void OnReceivedImpulse( class USequenceOp* ActivatorOp, INT InputLinkIndex );
 };
+;
 
 /**
  * Determines whether this class should be displayed in the list of available ops in the UI's kismet editor.

@@ -6,6 +6,7 @@
 class SkelControlTrail extends SkelControlBase
 	native(Anim);
 
+
 cpptext
 {
 	// USkelControlBase interface

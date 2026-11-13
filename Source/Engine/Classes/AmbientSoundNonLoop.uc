@@ -5,6 +5,7 @@
 class AmbientSoundNonLoop extends AmbientSoundSimple
 	native(Sound);
 
+
 cpptext
 {
 public:

@@ -22,6 +22,7 @@ class UIEvent_ProcessInput extends UIEvent
  */
 var	native	transient MultiMap_Mirror		ActionMap{TMultiMap<FName,FInputKeyAction>};
 
+
 cpptext
 {
 

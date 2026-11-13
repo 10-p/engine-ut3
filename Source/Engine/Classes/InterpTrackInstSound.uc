@@ -4,6 +4,7 @@
 class InterpTrackInstSound extends InterpTrackInst
 	native(Interpolation);
 
+
 cpptext
 {
 	virtual void InitTrackInst(UInterpTrack* Track);

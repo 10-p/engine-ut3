@@ -13,6 +13,7 @@ var ExpressionInput	Height;
 var() float			HeightRatio;	// Perceived height as a fraction of width.
 var() float			ReferencePlane;	// Height at which no offset is applied.
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

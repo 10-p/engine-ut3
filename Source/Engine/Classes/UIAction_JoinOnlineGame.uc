@@ -22,6 +22,7 @@ var bool bIsDone;
 /** Whether there was an error or not */
 var bool bResult;
 
+
 cpptext
 {
 	/** Callback for when the event is activated. */

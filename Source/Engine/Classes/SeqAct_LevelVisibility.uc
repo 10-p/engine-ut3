@@ -14,8 +14,6 @@ var() LevelStreaming Level;
 /** LevelStreaming object name */
 var() Name LevelName;
 
-var transient bool bStatusIsOk;
-
 cpptext
 {
 	void Activated();
@@ -24,6 +22,7 @@ cpptext
 	virtual void UpdateStatus();
 	virtual void PostEditChange(UProperty* PropertyThatChanged);
 };
+;
 
 defaultproperties
 {

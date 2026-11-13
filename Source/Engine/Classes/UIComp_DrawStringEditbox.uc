@@ -31,6 +31,7 @@ struct native transient UIStringSelectionRegion
 //
 //	var	UICombinedStyleData		SelectionStyleData;
 
+	
 	structcpptext
 	{
 		/**
@@ -85,6 +86,7 @@ var	const					transient	bool					bRecalculateFirstCharacter;
 
 /** the offset (in pixels) from the left edge of the editbox's bounding region for rendering the caret */
 var	const					transient	float					CaretOffset;
+
 
 cpptext
 {

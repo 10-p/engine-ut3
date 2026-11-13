@@ -4,6 +4,7 @@
 class UTJumpPadReachSpec extends UTTrajectoryReachSpec
 	native;
 
+
 cpptext
 {
 	virtual FVector GetInitialVelocity();

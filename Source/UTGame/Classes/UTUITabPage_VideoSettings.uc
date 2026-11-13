@@ -80,7 +80,7 @@ function OnTickCallback(float DeltaTime)
 		else
 		{
 			FinalMsg=Localize("MessageBox", "KeepResolution_Message", "UTGameUI");
-			FinalMsg=Repl(FinalMsg, "\`Seconds\`", ""$int(SettingsTimeoutTime-TimeElapsed));
+			FinalMsg=Repl(FinalMsg, "`Seconds`", ""$int(SettingsTimeoutTime-TimeElapsed));
 
 			MessageBoxReference.SetMessage(FinalMsg);
 		}

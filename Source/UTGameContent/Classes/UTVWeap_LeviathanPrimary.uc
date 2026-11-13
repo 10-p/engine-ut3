@@ -1,5 +1,5 @@
 /**
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
  */
 
 class UTVWeap_LeviathanPrimary extends UTVehicleWeapon
@@ -253,9 +253,4 @@ defaultproperties
 	FireTriggerTags=(DriverMF_L,DriverMF_R)
 
 	VehicleClass=class'UTVehicle_Leviathan_Content'
-
-	Begin Object Class=ForceFeedbackWaveform Name=ForceFeedbackWaveformShooting1
-		Samples(0)=(LeftAmplitude=100,RightAmplitude=90,LeftFunction=WF_LinearIncreasing,RightFunction=WF_LinearIncreasing,Duration=2.000)
-	End Object
-	WeaponFireWaveForm=ForceFeedbackWaveformShooting1
 }

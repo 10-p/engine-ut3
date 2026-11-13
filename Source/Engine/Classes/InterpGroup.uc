@@ -12,6 +12,7 @@ class InterpGroup extends Object
  * The Outer of an InterpGroup is an InterpData.
  */
 
+
 cpptext
 {
 	// UObject interface

@@ -28,6 +28,7 @@ var(Image)	editinline	const	noclear	UIComp_DrawImage			CheckedImageComponent;
  */
 var(Value)	private							bool					bIsChecked;
 
+
 cpptext
 {
 	/* === UUIScreenObject interface === */

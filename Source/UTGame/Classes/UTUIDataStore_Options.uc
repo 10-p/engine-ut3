@@ -8,6 +8,7 @@ class UTUIDataStore_Options extends UIDataStore_GameResource
 	native(UI)
 	Config(Game);
 
+
 cpptext
 {
 	/**

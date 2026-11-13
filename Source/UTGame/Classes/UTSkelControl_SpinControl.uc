@@ -11,6 +11,7 @@ class UTSkelControl_SpinControl extends SkelControlSingleBone
 var(Spin)	float 	DegreesPerSecond;
 var(Spin)	vector	Axis;
 
+
 cpptext
 {
 	virtual void TickSkelControl(FLOAT DeltaSeconds, USkeletalMeshComponent* SkelComp);

@@ -16,6 +16,7 @@ var(Data)	editinline	const noclear	UIComp_DrawString		StringRenderComponent;
 /** Optional component for rendering a background image for this UILabel */
 var(Image)	editinline	const			UIComp_DrawImage		LabelBackground;
 
+
 cpptext
 {
 	/* === UUIScreenObject interface === */

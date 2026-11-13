@@ -7,6 +7,7 @@
 class SeqCond_IsInCombat extends SequenceCondition
 	native(Sequence);
 
+
 cpptext
 {
 	virtual void Activated();

@@ -7,6 +7,7 @@ class UTUIDataProvider_Character extends UIDataProvider
 	native(UI)
 	implements(UIListElementCellProvider);
 
+
 cpptext
 {
 	/** Sets the data for this provider. */

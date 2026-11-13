@@ -9,6 +9,7 @@ var		bool	bRepulsorCollisionEnabled;
 var		bool	bCanClimbSlopes;
 var		bool	bUnPoweredDriving;
 
+
 cpptext
 {
 	virtual void UpdateVehicle(ASVehicle* Vehicle, FLOAT DeltaTime);

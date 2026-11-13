@@ -36,6 +36,7 @@ var transient bool bIndexCacheIsValid;
     the min angle */
 var transient float ConstraintPct;
 
+
 cpptext
 {
 	virtual void TickSkelControl(FLOAT DeltaSeconds, USkeletalMeshComponent* SkelComp);

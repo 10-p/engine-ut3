@@ -15,6 +15,7 @@ var()	vector	MinOutput;
 var()	vector	MaxOutput;
 var()	DistributionFloatParameterBase.DistributionParamMode ParamModes[3];
 
+
 cpptext
 {
 	virtual FVector GetValue(FLOAT F = 0.f, UObject* Data = NULL, INT Extreme = 0);

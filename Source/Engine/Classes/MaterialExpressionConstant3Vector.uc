@@ -10,6 +10,7 @@ var() float	R,
 			G,
 			B;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

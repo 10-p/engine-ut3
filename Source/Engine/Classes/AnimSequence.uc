@@ -16,7 +16,7 @@ class AnimSequence extends Object
 struct native AnimNotifyEvent
 {
 	var()	float						Time;
-	var()	instanced AnimNotify		Notify;
+	var()	editinline AnimNotify		Notify;
 	var()	name						Comment;
 };
 
@@ -147,6 +147,7 @@ var			array<int>		CompressedTrackOffsets;
  * For a rotation track of n=1 keys, the single key is packed as an FQuatFloat96NoW.
  */
 var native	array<byte>		CompressedByteStream;
+
 
 cpptext
 {

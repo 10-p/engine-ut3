@@ -150,6 +150,7 @@ var const Material ThumbnailBackground;
 var const Material ThumbnailBackgroundSolid;
 var const MaterialInstanceConstant ThumbnailBackgroundSolidMatInst;
 
+
 cpptext
 {
 	typedef TMap<UClass*,FThumbnailRenderingInfo*> FClassToRenderInfoMap;

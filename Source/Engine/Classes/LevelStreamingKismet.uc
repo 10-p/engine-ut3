@@ -8,6 +8,7 @@
 class LevelStreamingKismet extends LevelStreaming
 	native;
 
+
 cpptext
 {
 	/**

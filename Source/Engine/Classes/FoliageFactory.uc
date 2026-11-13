@@ -68,6 +68,7 @@ var(Foliage) const float FacingFalloffExponent;
 /** The maximum number of foliage instances to create from this factory. */
 var(Foliage) const int MaxInstanceCount;
 
+
 cpptext
 {
 	/**

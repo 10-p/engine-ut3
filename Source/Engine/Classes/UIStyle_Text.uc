@@ -32,6 +32,7 @@ var						Vector2D			Scale;
 /** Horizontal spacing adjustment between characters and vertical spacing adjustment between lines of wrapped text */
 var						Vector2D			SpacingAdjust;
 
+
 cpptext
 {
 	/**

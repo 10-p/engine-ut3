@@ -11,6 +11,7 @@ var(Thruster) float BlendRate;
 
 var transient float DesiredStrength;
 
+
 cpptext
 {
 	virtual void TickSkelControl(FLOAT DeltaSeconds, USkeletalMeshComponent* SkelComp);

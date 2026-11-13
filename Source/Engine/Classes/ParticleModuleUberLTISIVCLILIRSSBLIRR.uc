@@ -60,6 +60,7 @@ var(Rotation)	export noclear		rawdistributionfloat		StartRotationRate;
 //------------------------------------------------------------------------------------------------
 // C++ Text
 //------------------------------------------------------------------------------------------------
+
 cpptext
 {
 	/** Copy the contents of the modules to the UberModule								*/

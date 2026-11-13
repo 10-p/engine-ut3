@@ -4,6 +4,7 @@
 class MaterialExpressionLensFlareRadialDistance extends MaterialExpression
 	native(Material);
 
+
 cpptext
 {
 	/**

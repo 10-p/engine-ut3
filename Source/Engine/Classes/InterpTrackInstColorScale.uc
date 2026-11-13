@@ -5,6 +5,7 @@ class InterpTrackInstColorScale extends InterpTrackInst
  * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
  */
 
+
 cpptext
 {
 	// InterpTrackInst interface

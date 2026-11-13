@@ -7,6 +7,7 @@ class RB_Handle extends ActorComponent
 	hidecategories(Object)
 	native(Physics);
 
+
 cpptext
 {
 protected:

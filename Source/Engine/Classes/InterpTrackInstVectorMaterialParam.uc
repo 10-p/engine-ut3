@@ -4,6 +4,7 @@
 class InterpTrackInstVectorMaterialParam extends InterpTrackInst
 	native(Interpolation);
 
+
 cpptext
 {
 	virtual void SaveActorState(UInterpTrack* Track);

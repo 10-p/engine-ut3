@@ -193,6 +193,7 @@ cpptext
 	/** called when the level that contains this sequence object is being removed/unloaded */
 	virtual void CleanUp();
 };
+;
 
 /** Dedicated file log for tracking all script execution */
 var const pointer LogFile;

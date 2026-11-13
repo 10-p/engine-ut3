@@ -5,6 +5,7 @@ class UTVehicle_Cicada extends UTAirVehicle
 	native(Vehicle)
 	abstract;
 
+
 cpptext
 {
 	virtual void TickSpecial(FLOAT DeltaTime);
@@ -32,7 +33,7 @@ replication
 	if (bNetDirty)
 		TurretFlashLocation;
 
-	if (!IsSeatControllerReplicationViewer(1))
+	if (!IsSeatControllerReplicationViewer(1) || bDemoRecording)
 		TurretFlashCount, TurretFiringMode, TurretWeaponRotation;
 }
 
@@ -263,4 +264,5 @@ defaultproperties
 	HUDExtent=140.0
 
 	HornIndex=0
+	VehicleIndex=0
 }

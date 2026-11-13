@@ -26,6 +26,7 @@ var()	localized string     			CurveName;
 /** The points of the curve							*/
 var		array<PresetGeneratedPoint>		Points;
 
+
 cpptext
 {
 	UBOOL	StoreCurvePoints(INT CurveIndex, FCurveEdInterface* Distribution);

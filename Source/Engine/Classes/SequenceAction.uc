@@ -7,6 +7,7 @@ class SequenceAction extends SequenceOp
 	native(Sequence)
 	abstract;
 
+
 cpptext
 {
 	virtual void Activated();

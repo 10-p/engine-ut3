@@ -9,6 +9,7 @@ class UTSkelControl_LookAt extends SkelControlLookat
 	native(Animation);
 	
 
+
 cpptext
 {
 protected:

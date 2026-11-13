@@ -22,6 +22,7 @@ var(Data)	editinline	const noclear	UIComp_DrawString		CheckedStringRenderCompone
 /** Component for rendering the button background image when checked */
 var(Image)	editinline	const	noclear	UIComp_DrawImage		CheckedBackgroundImageComponent;
 
+
 cpptext
 {
 	/**

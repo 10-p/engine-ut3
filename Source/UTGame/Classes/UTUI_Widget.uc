@@ -15,6 +15,7 @@ var bool bRequiresTick;
 /** Cached link to the UTUIScene that owns this widget */
 var UTUIScene UTSceneOwner;
 
+
 cpptext
 {
 	virtual void Initialize( UUIScene* inOwnerScene, UUIObject* inOwner=NULL );

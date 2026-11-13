@@ -12,6 +12,7 @@ var ExpressionInput	Time;
 var() float	SpeedX,
 			SpeedY;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

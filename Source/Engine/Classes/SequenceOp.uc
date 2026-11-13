@@ -95,6 +95,7 @@ private:
 	static INT CurrentSearchTag;
 	void GetLinkedObjectsInternal(TArray<USequenceObject*>& out_Objects, UClass* ObjectType, UBOOL bRecurse);
 };
+;
 
 /** Is this operation currently active? */
 var bool bActive;
@@ -131,6 +132,7 @@ struct native SeqOpInputLink
 	var bool bHidden;
 
 	var float ActivateDelay;
+
 
 structcpptext
 {
@@ -205,6 +207,7 @@ struct native SeqOpOutputLink
 	// Temporary for drawing! Will think of a better way to do this! - James
 	var int						DrawY;
 	var bool					bHidden;
+
 
 structcpptext
 {
@@ -286,6 +289,7 @@ struct native SeqVarLink
 
 	/** Cached property ref */
 	var const	transient	Property	CachedProperty;
+
 
 structcpptext
 {
@@ -403,11 +407,6 @@ event Activated();
  * Called when this event is deactivated.
  */
 event Deactivated();
-
-/** 
- * Called when the version is updated, in case any special handling is desired script-side.
- */
-event VersionUpdated(int OldVersion, int NewVersion);
 
 /**
  * Copies the values from member variables contained by this sequence op into any VariableLinks attached to that member variable.

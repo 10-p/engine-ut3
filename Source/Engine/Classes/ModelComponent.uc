@@ -23,5 +23,4 @@ defaultproperties
 	bAcceptsDecals=TRUE
 	bUsePrecomputedShadows=TRUE
 	bUseAsOccluder=TRUE
-	bCullModulatedShadowOnBackfaces=TRUE
 }

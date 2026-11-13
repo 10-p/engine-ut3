@@ -4,6 +4,7 @@
 class SeqAct_GetVelocity extends SequenceAction
 	native(Sequence);
 
+
 cpptext
 {
 	void Activated();

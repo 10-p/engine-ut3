@@ -23,6 +23,7 @@ var font LoadingScreenGameTypeNameFont;
 var font LoadingScreenHintMessageFont;
 
 
+
 cpptext
 {
 	virtual void SetDropDetail(FLOAT DeltaSeconds);

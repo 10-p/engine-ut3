@@ -2,7 +2,7 @@
  * This scene is displayed while the user is waiting for a connection to finish.  It has code for handling connection
  * error notifications and routing those errors back to its parent scenes.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 2007 Epic Games, Inc. All Rights Reserved
  */
 class UTUIScene_ConnectionStatus extends UTUIScene_MessageBox;
 
@@ -21,12 +21,44 @@ function OptionSelected(int OptionIdx, int PlayerIndex)
 
 	// Store a reference to the game interface
 	OnlineSub = class'GameEngine'.static.GetOnlineSubsystem();
-	if ( OnlineSub != None && OnlineSub.GameInterface != None )
+	
+	//Is an online session in progress?
+	if (OnlineSub != None && OnlineSub.GameInterface != None && OnlineSub.GameInterface.GetOnlineGameState() != OGS_NoSession)
 	{
+		// Set the destroy delegate so we can know when that is complete
+		OnlineSub.GameInterface.AddDestroyOnlineGameCompleteDelegate(OnDestroyOnlineGameComplete);
+		// Now we can destroy the game
+		`Log("UTUIScene_ConnectionStatus::OptionSelected() - Destroying Online Game");
+		
 		// kill the pending connection
 		OnlineSub.GameInterface.DestroyOnlineGame();
 	}
+
 	ConsoleCommand("CANCEL");
+}
+
+function OnDestroyOnlineGameComplete(bool bWasSuccessful)
+{
+	local OnlineSubsystem OnlineSub;
+	local UTPlayerController PC;
+
+	ScriptTrace();
+
+	// Store a reference to the game interface
+	OnlineSub = class'GameEngine'.static.GetOnlineSubsystem();
+
+	`Log("UTUIScene_ConnectionStatus::OnDestroyOnlineGameComplete() bWasSuccesful:"@bWasSuccessful);
+	if (OnlineSub != None && OnlineSub.GameInterface != None)
+	{
+		OnlineSub.GameInterface.ClearDestroyOnlineGameCompleteDelegate(OnDestroyOnlineGameComplete);
+	}
+
+	//Clear the cache
+	PC = GetUTPlayerOwner();
+	if (PC != None && PC.WorldInfo.Game != None)
+	{
+	   PC.WorldInfo.Game.GameSettings = None;
+	}
 }
 
 DefaultProperties

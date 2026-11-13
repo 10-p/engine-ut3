@@ -36,6 +36,7 @@ var 		transient		int					NumRandomUsed;
 
 
 
+
 cpptext
 {
 	// USoundNode interface.

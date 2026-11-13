@@ -4,6 +4,7 @@
 class SeqAct_SetMatInstVectorParam extends SequenceAction
 	native(Sequence);
 
+
 cpptext
 {
 	void Activated();

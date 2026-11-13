@@ -1,10 +1,11 @@
 /**
  * This class acts as a cosmetic container for grouping widgets in the UI editor.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved
  */
 class UILayer extends UILayerBase
 	native(Private);
+
 
 cpptext
 {
@@ -83,6 +84,7 @@ struct native UILayerNode
 	 * The UILayer that contains this layer node.
 	 */
 	var		const	private{private}	UILayer		ParentLayer;
+
 
 structcpptext
 {

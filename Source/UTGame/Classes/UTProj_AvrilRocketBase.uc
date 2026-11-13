@@ -28,6 +28,7 @@ var Texture2D BeaconTexture;
 /** Extended radius for raptor bolts destroying this avril */
 var float RaptorBoltExtendedRadius;
 
+
 cpptext
 {
 	virtual void TickSpecial(float DeltaTime);

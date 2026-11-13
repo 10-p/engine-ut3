@@ -127,6 +127,7 @@ struct native transient UIKeyRepeatData
 	 */
 	var	double	NextRepeatTime;
 
+
 structcpptext
 {
     /** Constructors */
@@ -146,6 +147,7 @@ struct native transient UIAxisEmulationData extends UIKeyRepeatData
 	 * Determines whether to emulate button presses.
 	 */
 	var	bool	bEnabled;
+
 
 structcpptext
 {
@@ -190,6 +192,7 @@ var const	native 	transient		pointer											CanvasScene{class FCanvasScene};
 
 /** TRUE if the scene for rendering 3d prims on this UI has been initialized */
 var const 			transient 		bool											bIsUIPrimitiveSceneInitialized;
+
 
 cpptext
 {

@@ -10,6 +10,7 @@ class UTUIDataStore_CustomChar extends UIDataStore
 	Config(CustomChar)
 	dependson(UTCustomChar_Data);
 
+
 cpptext
 {
 	/** @return Returns the enum value for a part type given its tag. */

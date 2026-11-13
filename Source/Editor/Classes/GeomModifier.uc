@@ -23,6 +23,7 @@ var(GeomModifier) bool bPushButton;
  */
 var(GeomModifier) bool bInitialized;
 
+
 cpptext
 {
 	/**

@@ -7,6 +7,7 @@ class UIDataStore_Images extends UIDataStore
 	native(UIPrivate)
 	transient;
 
+
 cpptext
 {
 	/* === UIDataStore interface === */

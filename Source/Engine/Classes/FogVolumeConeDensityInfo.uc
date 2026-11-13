@@ -6,6 +6,7 @@ class FogVolumeConeDensityInfo extends FogVolumeDensityInfo
 	native(FogVolume)
 	abstract;
 
+
 cpptext
 {
 	// AActor interface.

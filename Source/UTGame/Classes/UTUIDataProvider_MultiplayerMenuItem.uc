@@ -7,6 +7,7 @@ class UTUIDataProvider_MultiplayerMenuItem extends UTUIResourceDataProvider
 	native(UI)
 	PerObjectConfig;
 
+
 cpptext
 {
 	/** @return 	TRUE if this data provider requires online access but is not able or allowed to play online */

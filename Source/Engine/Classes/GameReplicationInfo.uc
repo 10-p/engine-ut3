@@ -9,6 +9,8 @@ class GameReplicationInfo extends ReplicationInfo
 	config(Game)
 	native nativereplication;
 
+`include(Core/Globals.uci)
+
 /** Class of the server's gameinfo, assigned by GameInfo. */
 var class<GameInfo> GameClass;
 
@@ -57,6 +59,7 @@ var		array<PlayerReplicationInfo> InactivePRIArray;
 
 var int MatchID;
 var bool bTrackStats;
+
 
 cpptext
 {
@@ -261,6 +264,7 @@ simulated function SetTeam( int Index, TeamInfo TI )
 		{
 			if ( Index < Teams.Length && Teams[Index] != None )
 			{
+				// team is being replaced with another instance - see HandleSeamlessTravelPlayer
 				CurrentGameData.RemoveTeamDataProvider( Teams[Index] );
 			}
 
@@ -414,7 +418,6 @@ simulated function StartMatch()
 	}
 
 	bMatchHasBegun = true;
-
 }
 
 /**
@@ -512,14 +515,42 @@ simulated event OnlineSession_EndMatch()
 simulated event OnlineSession_EndSession(bool bForced)
 {
 	local OnlineGameInterface GI;
-	GI = GetOnlineGameInterface();
+	
 	if ( bForced || WorldInfo.NetMode != NM_StandAlone )
 	{
 		// Only clean up if required
 		if (bNeedsOnlineCleanup)
 		{
-			GI.DestroyOnlineGame();
+			GI = GetOnlineGameInterface();
+			if (GI != None && GI.GetOnlineGameState() != OGS_NoSession)
+			{
+				// Set the destroy delegate so we can know when that is complete
+				GI.AddDestroyOnlineGameCompleteDelegate(OnDestroyOnlineGameComplete);
+				// Now we can destroy the game
+				`Log("GameReplicationInfo::OnlineSession_EndSession() - Destroying Online Game");
+				if ( !GI.DestroyOnlineGame() )
+				{
+					OnDestroyOnlineGameComplete(true);
+				}
+			}
 		}
+	}
+}
+
+function OnDestroyOnlineGameComplete(bool bWasSuccessful)
+{
+	local OnlineGameInterface GI;
+
+	`Log("GameReplicationInfo::OnDestroyOnlineGameComplete() bWasSuccesful:"@bWasSuccessful);
+	GI = GetOnlineGameInterface();
+	if (GI != None)
+	{
+		GI.ClearDestroyOnlineGameCompleteDelegate(OnDestroyOnlineGameComplete);
+	}
+
+	if (WorldInfo.Game != None)
+	{
+		WorldInfo.Game.GameSettings = None;
 	}
 }
 
@@ -539,12 +570,6 @@ simulated function bool IsCoopMultiplayerGame()
 simulated function bool PreventPause()
 {
 	return false;
-}
-
-/** Should players show gore? */
-simulated function bool ShouldShowGore()
-{
-	return TRUE;
 }
 
 defaultproperties

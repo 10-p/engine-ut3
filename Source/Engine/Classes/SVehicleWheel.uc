@@ -85,6 +85,7 @@ var ParticleSystemComponent WheelParticleComp;
 /** parameter that should be set in WheelParticleComp to the wheel's slip velocity */
 var name SlipParticleParamName;
 
+
 cpptext
 {
 #if WITH_NOVODEX

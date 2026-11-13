@@ -38,6 +38,9 @@ var LinearColor				SkinColors[2];
 var class<UTDamageType> FailedTranslocationDamageClass;
 var ParticleSystemComponent DiskEffect;
 
+/** true only during translocation (for kill credit) */
+var bool bTranslocationInProgress;
+
 replication
 {
 	if (bNetDirty)
@@ -263,6 +266,7 @@ simulated function CustomFire()
 	local bool bFailedTransloc;
 	local Controller C;
 	local float DiffZ;
+	local UTBot B;
 
 	IncrementFlashCount();
 	if(AmmoCount != 0)
@@ -375,7 +379,14 @@ simulated function CustomFire()
 			if (Instigator.Controller.bPreparingMove)
 			{
 				// abort bot's move
-				Instigator.Controller.MoveTimer = -1.0f;
+				B = UTBot(Instigator.Controller);
+
+				if ( (B != None) && B.bPreparingMove )
+				{
+					B.bForceRefreshRoute = TRUE;
+					B.MoveTimer = -1.0f;
+					B.NextTranslocTime = WorldInfo.TimeSeconds + 10;
+				}
 			}
 			if( PlayerController(Instigator.Controller) != None && TransFailedSound != none)
 			{
@@ -416,15 +427,18 @@ function bool AttemptTranslocation(vector dest)
 {
 	local vector OldLocation, HitLocation, HitNormal, DestFinalZ;
 
+	bTranslocationInProgress = true;
 	OldLocation = Instigator.Location;
 	if (!TranslocSucceeded(dest))
 	{
+		bTranslocationInProgress = false;
 		return false;
 	}
 
 	// try trace down to dest
 	if (Trace(HitLocation, HitNormal, Instigator.Location, dest, false,,, TRACEFLAG_Bullet) == None)
 	{
+		bTranslocationInProgress = false;
 		return true;
 	}
 	// try trace straight up, then sideways to final location
@@ -433,9 +447,11 @@ function bool AttemptTranslocation(vector dest)
 	if ( Trace(HitLocation, HitNormal, DestFinalZ, dest, false) == None &&
 		Trace(HitLocation, HitNormal, Instigator.Location, DestFinalZ, false,,, TRACEFLAG_Bullet) == None )
 	{
+		bTranslocationInProgress = false;
 		return true;
 	}
 
+	bTranslocationInProgress = false;
 	Instigator.SetLocation(OldLocation);
 	return false;
 }
@@ -713,7 +729,10 @@ state WeaponFiring
 	{
 		// in single fire more, it is not possible to refire. You have to release and re-press fire to shot every time
 		if (CurrentFireMode==0)
+		{
 			EndFire( CurrentFireMode );
+			DemoEndFire(CurrentFireMode);
+		}
 
 		return false;
 	}

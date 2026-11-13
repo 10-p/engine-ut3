@@ -9,6 +9,7 @@ class ActorFactory extends Object
 	config(Editor)
 	abstract;
 
+
 cpptext
 {
 	/** Called to actual create an actor at the supplied location/rotation, using the properties in the ActorFactory */

@@ -15,8 +15,6 @@ var transient UniqueNetId TargetPlayerNetId;
 
 event PostInitialize()
 {
-	local UIObject ButtonBarSafeRegion;
-
 	Super.PostInitialize();
 
 	UserNameEditBox = UIEditBox(FindChild('txtUserName',true));
@@ -34,28 +32,12 @@ event PostInitialize()
 	MessageEditBox.MaxCharacters = GS_MESSAGE_MAXLENGTH;
 	MessageEditBox.SetDataStoreBinding(Localize("PlayerCard","DefaultFriendRequestMessage", "UTGameUI"));
 	MessageEditBox.SetValue(Localize("PlayerCard","DefaultFriendRequestMessage", "UTGameUI"));
-
-	if ( IsConsole() )
-	{
-		// this must be done to prevent the
-		ButtonBarSafeRegion = FindChild('pnlSafeRegionLong',true);
-		ButtonBarSafeRegion.SetPrivateBehavior(PRIVATE_NotFocusable, true);
-	}
 }
 
 
 /** Sets up the scene's button bar. */
 function SetupButtonBar()
 {
-	local int i;
-
-	// HACK - In this menu, set the button bar button's color to the right color to account for the skins
-
-	for (i=0;i<6;i++)
-	{
-		ButtonBar.Buttons[i].StringRenderComponent.SetColor( MakeLinearColor(0.0,0.0,0.0,1.0) );
-	}
-
 	ButtonBar.AppendButton("<Strings:UTGameUI.ButtonCallouts.Cancel>", OnButtonBar_Cancel);
 	ButtonBar.AppendButton("<Strings:UTGameUI.ButtonCallouts.SendFriendRequest>", OnButtonBar_SendFriendRequest);
 
@@ -129,13 +111,13 @@ function OnAddFriendByNameComplete(bool bWasSuccessful)
 
 	if(bWasSuccessful)
 	{
-		FormattedMsg = Repl(Localize("MessageBox", "FriendRequestSent_Message", "UTGameUI"), "\`PlayerName\`", TargetPlayerName);
+		FormattedMsg = Repl(Localize("MessageBox", "FriendRequestSent_Message", "UTGameUI"), "`PlayerName`", TargetPlayerName);
 		MessageBoxRef = DisplayMessageBox(FormattedMsg,"<Strings:UTGameUI.MessageBox.FriendRequestSent_Title>");
 		MessageBoxRef.OnClosed = OnRequestSentMessageClosed;
 	}
 	else
 	{
-		FormattedMsg = Repl(Localize("MessageBox", "FriendRequestFailed_Message", "UTGameUI"), "\`PlayerName\`", TargetPlayerName);
+		FormattedMsg = Repl(Localize("MessageBox", "FriendRequestFailed_Message", "UTGameUI"), "`PlayerName`", TargetPlayerName);
 		MessageBoxRef = DisplayMessageBox(FormattedMsg,"<Strings:UTGameUI.MessageBox.FriendRequestFailed_Title>");
 		MessageBoxRef.OnClosed = OnRequestSentMessageClosed;
 	}

@@ -12,6 +12,7 @@ var		float		Child2Weight;
 var		float		Child2WeightTarget;
 var		float		BlendTimeToGo; // Seconds
 
+
 cpptext
 {
 	// AnimNode interface

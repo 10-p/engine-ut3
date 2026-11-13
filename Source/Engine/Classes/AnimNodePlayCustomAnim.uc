@@ -17,6 +17,7 @@ cpptext
 
 	virtual INT GetNumSliders() const { return 0; }
 };
+;
 
 /** True, when we're playing a custom animation */
 var bool	bIsPlayingCustomAnim;

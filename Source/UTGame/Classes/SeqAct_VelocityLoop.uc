@@ -11,6 +11,7 @@ cpptext
 	void StartSound();
 	void StopSound();
 };
+;
 
 var() SoundCue LoopSound;
 

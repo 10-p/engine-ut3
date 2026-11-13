@@ -4,10 +4,12 @@
 class ParticleModuleTypeDataBase extends ParticleModule
 	native(Particle)
 	editinlinenew
+	collapsecategories
 	hidecategories(Object)
 	abstract;
 
 `include( Engine/Classes/PhysXFluidTypeData.uci )
+
 
 cpptext
 {

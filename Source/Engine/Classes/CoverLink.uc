@@ -96,6 +96,7 @@ cpptext
 	INT AddCoverSlot(FVector& SlotLocation, FRotator& SlotRotation, FCoverSlot Slot, INT SlotIdx = -1);
 	void EditorAutoSetup(FVector Direction,FVector *HitL = NULL, FVector *HitN = NULL);
 };
+;
 
 /** Utility struct for referencing cover link slots. */
 struct native CoverInfo
@@ -103,6 +104,7 @@ struct native CoverInfo
 	var() editconst CoverLink Link;
 	var() editconst int SlotIdx;
 
+	
 	structcpptext
 	{
 		UBOOL operator==(const FCoverInfo &Other)
@@ -201,62 +203,30 @@ enum ECoverType
 	CT_MidLevel,
 };
 
-/** Contains specific links between SOURCE actions/postures to DEST actions/postures */
-struct native FireLinkItem
-{
-	/** CT_Standing/CT_MidLevel for source marker */
-	var ECoverType		SrcType;
-	/** Action for source marker */
-	var ECoverAction	SrcAction;
-	/** CT_Standing/CT_MidLevel for source marker */
-	var ECoverType		DestType;
-	/** Action for source marker */
-	var ECoverAction	DestAction;
-};
-
 /**
  * Contains information about what other cover nodes this node is
  * capable of firing on.
  */
 struct native FireLink
 {
-	/** Target slot marker */
-	var() editconst const NavReference TargetMarker;
+	/** Acceptable methods of attack to use when engaging the target link */
+	var array<ECoverAction> CoverActions;
 
-	/** List of fire link items */
-	var array<FireLinkItem>	Items;
+	/** Type of cover for these links
+		(ie can be CT_MidLevel even in a standing slot) */
+	var ECoverType		CoverType;
 
-	/** Location of the TargetMarker when this FireLink was created/updated (Used for tracking CoverLink_Dynamic) */
-	var Vector LastMarkerLocation;
+	/** Target link */
+	var() editconst const NavReference TargetLink;
+
+	/** Target link slot */
+	var int TargetSlotIdx;
+
+	/** Location of the TargetLink when this FireLink was created/updated (Used for tracking CoverLink_Dynamic) */
+	var Vector LastLinkLocation;
 
 	/** Is this link considered a fallback link? (Shouldn't be desired, but is acceptable) */
 	var bool bFallbackLink;
-};
-
-/**
- *	Contains information about other cover nodes this node is exposed to 
- *	(ie flanked by)
- */
-struct native ExposedLink
-{
-	/** Slot marker that is dangerous to this link */
-	var() editconst const NavReference	TargetMarker;
-
-	/** Scale of how dangerous this exposure is 
-		(0,1] -- ~0 = not very dangerous, 1 = extremely dangerous */
-	var() float	ExposedScale;
-};
-
-/**
- *	Contains information about navigation points slot poses a threat to
- */
-struct native DangerLink
-{
-	/** Navigation point that is in danger from this slot */
-	var() editconst const NavReference	DangerNav;
-
-	/** Added cost to navigation point */
-	var() int	DangerCost;
 };
 
 /** Contains information for a cover slot that a player can occupy */
@@ -276,21 +246,18 @@ struct native CoverSlot
 	/** Offset from node rotation for this slot */
 	var rotator RotationOffset;
 
-	/** List of actions possible from this slot */
-	var duplicatetransient array<ECoverAction>		Actions;
-
 	/** List of all attackable nodes */
 	var duplicatetransient array<FireLink>			FireLinks;
 	var duplicatetransient array<FireLink>			ForcedFireLinks;
 	/** List of coverlinks/slots that couldn't be shot at - used by COVERLINK_DYNAMIC */
 	var duplicatetransient array<CoverInfo>			RejectedFireLinks;
 	/** List of targets that are flanked by this slot */
-	var() duplicatetransient array<ExposedLink>		ExposedFireLinks;
+	var duplicatetransient array<CoverReference>	ExposedFireLinks;
 	/** List of nav points that are dangerous to path through when this slot is occupied */
-	var() duplicatetransient array<DangerLink>		DangerLinks;
+	var duplicatetransient array<NavReference>		DangerLinks;
 
 	/** Link/slot info about where this slot can mantle to */
-	var duplicatetransient CoverReference			MantleTarget;
+	var duplicatetransient CoverReference	MantleTarget;
 
 	/** Link/slot info about where swat turn evade can move to */
 	/** @fixme: can't these be a static 2 element array and eliminate the direction parameter in CoverReference? */
@@ -309,8 +276,6 @@ struct native CoverSlot
 	var(Auto) editconst bool bCanPopUp;
 	/** Can we mantle over this cover? */
 	var(Auto) editconst bool bCanMantle;
-	/** Can we mantle up? */
-	var(Auto) editconst bool bCanClimbUp;
 	/** Can cover slip at this slot? */
 	var(Auto) editconst bool bCanCoverSlip_Left, bCanCoverSlip_Right;
 	/** Can swat turn at this slot? */
@@ -350,7 +315,6 @@ struct native CoverSlot
 		bCanCoverSlip_Right=TRUE
 		bCanSwatTurn_Left=TRUE
 		bCanSwatTurn_Right=TRUE
-		bCanClimbUp=FALSE
 
 		bAllowMantle=TRUE
 		bAllowCoverSlip=TRUE
@@ -408,23 +372,23 @@ var const float StandHeight;
 /** Min height for nearby geometry to categorize as mid-level cover */
 var const float MidHeight;
 
+/** Default height for Perch walls */
+var() const float	PerchWallHeight; 
+/** Allow a little error, we support walls slightly higher or lower. */
+var() const	float	PerchWallNudge;
+
 var const Vector	StandingLeanOffset;
 var const Vector	CrouchLeanOffset;
 var const Vector	PopupOffset;
 
 /** Forward distance for checking cover slip links */
 var const float	SlipDist;
+
 /** Lateral distance for checking swat turn links */
 var const float	TurnDist;
-/** Scale applied to danger cost during path finding for slots of this link */
-var() float DangerScale;
 
 /** Used for the WorldInfo.CoverList linked list */
 var const CoverLink NextCoverLink;
-
-var(Debug)	bool bDebug_FireLinks;
-var(Debug)	bool bDebug_ExposedLinks;
-var(Debug)	bool bDebug_DangerLinks;
 
 /** Returns the world location of the requested slot. */
 simulated native final function vector GetSlotLocation(int SlotIdx, optional bool bForceUseOffset);
@@ -438,7 +402,7 @@ simulated native final function vector GetSlotViewPoint( int SlotIdx, optional E
 /** Returns reference to the slot marker navigation point */
 simulated native final function CoverSlotMarker	GetSlotMarker( int SlotIdx );
 
-simulated native final function bool IsExposedTo( int SlotIdx, CoverInfo ChkSlot, out float out_ExposedScale );
+simulated native final function bool IsExposedTo( int SlotIdx, CoverInfo ChkSlot );
 
 /** Asserts a claim on this link by the specified controller. */
 final event bool Claim( Controller NewClaim, int SlotIdx )
@@ -719,13 +683,13 @@ simulated final function bool AllowLeftTransition(int SlotIdx)
 /**
  * Searches for a fire link to the specified cover/slot and returns the cover actions.
  */
-native noexport function bool GetFireLinkTo( int SlotIdx, CoverInfo ChkCover, ECoverAction ChkAction, ECoverType ChkType, out int out_FireLinkIdx, out array<int> out_Items );
+native noexport function bool GetFireLinkTo( int SlotIdx, CoverInfo ChkCover, ECoverType Type, out array<ECoverAction> Actions);
 
 /**
  * Searches for a valid fire link to the specified cover/slot.
  * NOTE: marked noexport until 'optional out int' is fixed in the exporter
  */
-native noexport function bool HasFireLinkTo( int SlotIdx, CoverInfo ChkCover, optional bool bAllowFallbackLinks );
+native noexport function bool HasFireLinkTo( int SlotIdx, CoverInfo ChkCover );
 
 /**
  * Returns a list of AI actions possible from this slot
@@ -867,18 +831,6 @@ function OnToggle(SeqAct_Toggle inAction)
 
 	Super.OnToggle( inAction );
 
-	if (inAction.InputLinks[0].bHasImpulse)
-	{
-		bDisabled = FALSE;
-	}
-	else if (inAction.InputLinks[1].bHasImpulse)
-	{
-		bDisabled = TRUE;
-	}
-	else
-	{
-		bDisabled = !bDisabled;
-	}
 	// Call OnToggle for slot markers also
 	for( SlotIdx = 0; SlotIdx < Slots.Length; SlotIdx++ )
 	{
@@ -951,11 +903,6 @@ simulated event Tick( float DeltaTime )
 
 native final function int AddCoverSlot(vector SlotLocation, rotator SlotRotation, optional int SlotIdx = -1, optional bool bForceSlotUpdate);
 
-simulated function String GetDebugString( int SlotIdx )
-{
-	return "L:"$GetRightMost(self)@"S:"$SlotIdx@"M:"$GetRightMost(GetSlotMarker(SlotIdx));
-}
-
 defaultproperties
 {
 	Components.Remove(PathRenderer)
@@ -979,8 +926,10 @@ defaultproperties
 	Slots(0)=(LocationOffset=(X=64.f))
 
 	AlignDist=34.f
-	StandHeight=160.f
+	StandHeight=130.f
 	MidHeight=70.f
+	PerchWallHeight=160.f	// default height for Perch walls
+	PerchWallNudge=4.f		// Allow a little error, we support walls slightly higher or lower.
 
 	StandingLeanOffset=(X=0,Y=78,Z=69)
 	CrouchLeanOffset=(X=0,Y=70,Z=19)
@@ -996,15 +945,7 @@ defaultproperties
 
 	MaxFireLinkDist=2048.f
 
-	Abbrev="CL"
-
-	DangerScale=2.f
-
 //debug
 //	bDebug=TRUE
 //	bStatic=FALSE
-	bDebug_FireLinks=TRUE
-	bDebug_ExposedLinks=FALSE
-	bDebug_DangerLinks=FALSE
-	
 }

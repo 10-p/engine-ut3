@@ -128,6 +128,7 @@ var() editinlineuse SoundCue MalcolmSounds[3];
 var transient int OldIndex;
 var transient bool bFixedup;
 
+
 cpptext
 {
 	virtual void PreEditChange(UProperty* PropertyThatWillChange);

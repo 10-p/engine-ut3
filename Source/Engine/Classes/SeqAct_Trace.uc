@@ -4,6 +4,7 @@
 class SeqAct_Trace extends SequenceAction
 	native(Sequence);
 
+
 cpptext
 {
 	virtual void Activated();

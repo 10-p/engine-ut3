@@ -6,6 +6,7 @@ class UTAnimBlendByHoverJump extends UTAnimBlendByFall
 
 var const transient Pawn	OwnerP;
 var const transient UTHoverVehicle OwnerHV;
+
 cpptext
 {
 	virtual void InitAnim(USkeletalMeshComponent* MeshComp, UAnimNodeBlendBase* Parent );

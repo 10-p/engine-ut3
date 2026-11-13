@@ -8,6 +8,9 @@ class Weapon extends Inventory
 	abstract
 	config(game);
 
+/** Logging pre-processor macros */
+`include( Core\Globals.uci )
+
 /************************************************************************************
  * Firing Mode Definition
  ***********************************************************************************/
@@ -99,16 +102,13 @@ var			bool	bCanThrow;
 /*********************************************************************************************
  * AI Hints
  ********************************************************************************************* */
-/** Current AI controlling this weapon */
-var		AIController	AIController;
+var		array<byte>	ShouldFireOnRelease;
 
-var		array<byte>		ShouldFireOnRelease;
+var		bool	bInstantHit;
 
-var		bool			bInstantHit;
+var		bool	bMeleeWeapon;
 
-var		bool			bMeleeWeapon;
-
-var		float			AIRating;
+var		float	AIRating;
 
 /** Cache MaxRange of weapon */
 var float CachedMaxRange;
@@ -539,19 +539,12 @@ function GivenTo(Pawn ThisPawn, optional bool bDoNotActivate)
 {
 	Super.GivenTo(ThisPawn, bDoNotActivate);
 
-	// Cache a reference to the AI controller
-	if (ThisPawn != None)
-	{
-		AIController = AIController(ThisPawn.Controller);
-	}
-
 	if( !bDoNotActivate && ThisPawn != None /*&& ThisPawn.Controller != None*/ )
 	{
 		// Evaluate if we should switch to this weapon
 		ClientWeaponSet(TRUE);
 	}
 }
-
 
 /*********************************************************************************************
  * AI interface
@@ -562,6 +555,10 @@ function float GetAIRating()
 	return AIRating;
 }
 
+function float RelativeStrengthVersus(Pawn P, float Dist)
+{
+	return 0;
+}
 
 /**
  * Returns a weight reflecting the desire to use the
@@ -1104,6 +1101,7 @@ simulated function StartFire(byte FireModeNum)
 
 		// Start fire locally
 		BeginFire(FireModeNum);
+		DemoBeginFire(FireModeNum);
 	}
 }
 
@@ -1122,6 +1120,7 @@ reliable server function ServerStartFire(byte FireModeNum)
 		// A client has fired, so the server needs to
 		// begin to fire as well
 		BeginFire(FireModeNum);
+		DemoBeginFire(FireModeNum);
 	}
 }
 
@@ -1140,6 +1139,7 @@ simulated function BeginFire(Byte FireModeNum)
 }
 
 
+
 /**
  * This initiates the shutdown of a weapon that is firing.
  * Network: Local Player
@@ -1149,6 +1149,7 @@ simulated function StopFire(byte FireModeNum)
 {
 	// Locally shut down the fire sequence
 	EndFire(FireModeNum);
+	DemoEndFire(FireModeNum);
 
 	// Notify the server
 	if( Role < Role_Authority )
@@ -1165,6 +1166,7 @@ simulated function StopFire(byte FireModeNum)
 reliable server function ServerStopFire(byte FireModeNum)
 {
 	EndFire(FireModeNum);
+	DemoEndFire(FireModeNum);
 }
 
 
@@ -1177,6 +1179,14 @@ simulated function EndFire(byte FireModeNum)
 {
 	// Clear the firing flag for this mode
 	ClearPendingFire(FireModeNum);
+}
+
+/**
+ * Passes on EndFire calls to demos
+ */
+reliable demorecording function DemoEndFire(byte FireModeNum)
+{
+	EndFire(FireModeNum);
 }
 
 
@@ -1194,6 +1204,7 @@ simulated function ForceEndFire()
 		if( PendingFire(i) )
 		{
 			EndFire(i);
+			DemoEndFire(i);
 		}
 	}
 }
@@ -1287,7 +1298,12 @@ simulated function FireAmmunition()
 			break;
 	}
 
-	NotifyWeaponFired( CurrentFireMode );
+	if( ( Instigator != None)
+		&& ( AIController(Instigator.Controller) != None )
+		)
+	{
+		AIController(Instigator.Controller).NotifyWeaponFired(self,CurrentFireMode);
+	}
 }
 
 
@@ -1397,7 +1413,7 @@ simulated function ImpactInfo CalcWeaponFire(vector StartTrace, vector EndTrace,
 				HitDist = VSize(HitLocation - StartTrace);
 				// calculate new start and end points on the other side of the portal
 				StartTrace = Portal.TransformHitLocation(HitLocation);
-				EndTrace = StartTrace + Portal.TransformVectorDir(Normal(Dir) * (VSize(Dir) - HitDist));
+				EndTrace = StartTrace + Portal.TransformVector(Normal(Dir) * (VSize(Dir) - HitDist));
 				//@note: intentionally ignoring return value so our hit of the portal is used for effects
 				//@todo: need to figure out how to replicate that there should be effects on the other side as well
 				CalcWeaponFire(StartTrace, EndTrace, ImpactList);
@@ -1634,7 +1650,7 @@ auto state Inactive
 		}
 		else if (Instigator != None)
 		{
-			`log("#   - Attempting to sync up the weapon");
+			//`log("#   - Attempting to sync up the weapon");
 
 			// Have the client switch to the current weapon
 
@@ -1672,7 +1688,7 @@ simulated state Active
 	{
 		local int i;
 
-		// Check to see if we need to go down
+ 		// Check to see if we need to go down
    		if( bWeaponPutDown )
 		{
 			PutDownWeapon();
@@ -1689,6 +1705,7 @@ simulated state Active
 				if( PendingFire(i) )
 				{
 					BeginFire(i);
+					DemoBeginFire(i);
 					break;
 				}
 			}
@@ -1770,8 +1787,9 @@ simulated state WeaponFiring
 			return;
 		}
 
-		// Otherwise we're done firing
-		HandleFinishedFiring();
+		// Otherwise we're done firing, so go back to active state.
+		GotoState('Active');
+
 	}
 
 	simulated event BeginState( Name PreviousStateName )
@@ -1788,36 +1806,13 @@ simulated state WeaponFiring
 		ClearFlashLocation();
 		ClearTimer('RefireCheckTimer');
 
-		NotifyWeaponFinishedFiring( CurrentFireMode );
+		if (Instigator != none && AIController(Instigator.Controller) != None)
+		{
+			AIController(Instigator.Controller).NotifyWeaponFinishedFiring(self,CurrentFireMode);
+		}
 	}
 }
 
-simulated function HandleFinishedFiring()
-{
-	// Go back to active state.
-	GotoState('Active');
-}
-
-/**
- *	AI function to handle a single shot being fired
- */
-function NotifyWeaponFired( byte FireMode )
-{
-	if( AIController != None )
-	{
-		AIController.NotifyWeaponFired( self, FireMode );
-	}
-}
-/**
- *	AI function to handle a firing sequence (ie burst/melee strike/etc) being finished
- */
-function NotifyWeaponFinishedFiring( byte FireMode )
-{
-	if( AIController != None )
-	{
-		AIController.NotifyWeaponFinishedFiring( self, FireMode );
-	}
-}
 
 /**
  * Check if current fire mode can/should keep on firing.
@@ -1968,6 +1963,14 @@ State PendingClientWeaponSet
 	{
 		ClearTimer('PendingWeaponSetTimer');
 	}
+}
+
+/**
+ * Passes on BeginFire calls to demos
+ */
+reliable demorecording function DemoBeginFire(byte FireModeNum)
+{
+	BeginFire(FireModeNum);
 }
 
 defaultproperties

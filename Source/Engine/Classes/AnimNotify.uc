@@ -8,6 +8,7 @@ class AnimNotify extends Object
 	hidecategories(Object)
 	collapsecategories;
 
+
 cpptext
 {
 	// AnimNotify interface.

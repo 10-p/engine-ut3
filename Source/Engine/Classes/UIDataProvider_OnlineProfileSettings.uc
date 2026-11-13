@@ -37,6 +37,7 @@ struct native ProfileSettingsArrayProvider
 /** The list of mappings from settings id to their provider */
 var array<ProfileSettingsArrayProvider> ProfileSettingsArrayProviders;
 
+
 cpptext
 {
 	/**

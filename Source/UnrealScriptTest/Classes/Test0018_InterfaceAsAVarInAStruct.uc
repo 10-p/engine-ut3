@@ -1,7 +1,7 @@
 /**
  * Tests an Interface as a var in a struct
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved
  **/
 class Test0018_InterfaceAsAVarInAStruct extends Object;  
 

@@ -17,6 +17,7 @@ var		float			CollisionHeight;
 /** if specified, must touch this to start the lift */
 var() Trigger LiftTrigger;
 
+
 cpptext
 {
 	virtual void ReviewPath(APawn* Scout);
@@ -32,6 +33,7 @@ event PostBeginPlay()
 	if (Base == MyLift && MyLift != None)
 	{
 		LiftOffset = Location - MyLift.Location;
+		MyLift.bIsLift = true;
 	}
 }
 
@@ -64,7 +66,6 @@ event bool SuggestMovePreparation(Pawn Other)
 	// make sure LiftCenter is correctly positioned on the lift
 	if ( (Base != MyLift) || (Location != MyLift.Location + LiftOffset) )
 	{
-		`log(self$" drifted!!!");
 		SetLocation(MyLift.Location + LiftOffset);
 		SetBase(MyLift);
 	}

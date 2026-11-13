@@ -12,6 +12,7 @@ class CascadeParticleSystemComponent extends ParticleSystemComponent
 
 var		native		const	pointer									CascadePreviewViewportPtr{class FCascadePreviewViewportClient};
 
+
 cpptext
 {
 	// Collision Handling...

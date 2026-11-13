@@ -12,6 +12,7 @@ class UTWeaponShield extends Actor
 /** If true, doesn't block projectiles flagged as bNotBlockedByShield */
 var bool bIgnoreFlaggedProjectiles;
 
+
 cpptext
 {
 	virtual UBOOL IgnoreBlockingBy(const AActor* Other) const;

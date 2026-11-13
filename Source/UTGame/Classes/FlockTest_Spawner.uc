@@ -68,6 +68,7 @@ var(AttachMesh)		name				AttachmentSocket;
 
 var(Lighting)		LightingChannelContainer	FlockLighting;
 
+
 cpptext
 {
 	void UpdateAgent(class AFlockTestActor* Agent, FLOAT DeltaTime);

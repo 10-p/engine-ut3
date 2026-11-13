@@ -31,6 +31,7 @@ struct native RecogVocabulary
 	/** Working copy of vocab data */
 	var			array<byte>				WorkingVocabData;
 	
+	
 	structcpptext
 	{
 		/**
@@ -119,6 +120,7 @@ var duplicatetransient transient	bool	bInitialised;
 
 /** Cached pointers to Fonix data */
 var	duplicatetransient native const pointer	FnxVoiceData;
+
 
 cpptext
 {

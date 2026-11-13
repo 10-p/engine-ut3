@@ -13,6 +13,8 @@ class PlayerController extends Controller
 	nativereplication
 	dependson(MusicTrackDataStructures,OnlineSubsystem);
 
+`include(Core/Globals.uci)
+
 var const			Player			Player;						// Player info
 var 				Camera			PlayerCamera;				// Camera associated with this Player Controller
 var const class<Camera>				CameraClass;
@@ -134,6 +136,9 @@ struct native ClientAdjustment
 };
 var ClientAdjustment PendingAdjustment;
 
+/** Time stamp of last good move ack */
+var float	LastGoodMoveAckTime;
+
 // Progress Indicator - used by the engine to provide status messages (HUD is responsible for displaying these).
 var					string			ProgressMessage[2];
 var					float			ProgressTimeOut;
@@ -195,6 +200,9 @@ var		bool		bCinematicMode;
 
 /** The state of the inputs from cinematic mode */
 var bool bCinemaDisableInputMove, bCinemaDisableInputLook;
+
+/** If true, enable fix for Admin commands handling the pipe in a player name */
+var globalconfig bool bAdminExecPipeCheck;
 
 // PLAYER INPUT MATCHING =============================================================
 
@@ -314,13 +322,6 @@ var float SpectatorCameraSpeed;
  */
 var const duplicatetransient byte NetPlayerIndex;
 
-/** this is set on the OLD PlayerController when performing a swap over a network connection
- * so we know what connection we're waiting on acknowledgement from to finish destroying this PC
- * (or when the connection is closed)
- * @see GameInfo::SwapPlayerControllers()
- */
-var const duplicatetransient NetConnection PendingSwapConnection;
-
 /** minimum time before can respawn after dying */
 var float MinRespawnDelay;
 
@@ -353,15 +354,37 @@ enum EProgressMessageType
 	/** Updates the amount remaining on a package download */
 	PMT_DownloadProgress,
 
-	/** Indicates that the download progress currently being rendered is out of date and should be redrawn */
-	PMT_RedrawDownloadProgress,
-
 	/** Connection to the server was lost */
 	PMT_ConnectionFailure,
+
+	/** Indicates that the download progress currently being rendered is out of date and should be redrawn */
+	PMT_RedrawDownloadProgress,
 };
 
 /** set when received a valid ServerSetUniqueId() call, so we don't allow duplicates */
 var bool bReceivedUniqueId;
+
+/** Used to make sure the client is kept synchronized when in a spectator state */
+var float LastSpectatorStateSynchTime;
+
+/** Cached value of the ConvolveResponse hash */
+var transient string HashResponseCache;
+
+/** Remotely set by the client when demo recording */
+var bool bClientDemo;
+
+/** Max netspeed client desires */
+var int MaxClientNetSpeed;
+
+/** Variables for checking that the clients HUD is correctly set */
+var bool bConfirmSetHUD;
+var int HUDResetCount;
+var Class<HUD> ClientHUDClass;
+var Class<Scoreboard> ClientScoringClass;
+
+/** Set when the client begins seamless travel, and unset when the client has completed seamless travel */
+var bool bPendingNotifyLoadedWorld;
+
 
 cpptext
 {
@@ -416,14 +439,26 @@ native final function string GetPlayerNetworkAddress();
 native final function string GetServerNetworkAddress();
 native function string ConsoleCommand(string Command, optional bool bWriteToLog = true);
 
-/** travel to a different map
- * @param URL - the URL to travel to
- * @param TravelType - type of URL
- * @param bSeamless (opt) - whether to use seamless travel (requires TravelType of TRAVEL_Relative)
- * @param MapPackageGuid (opt) - the GUID of the map package to travel to - this is used to find the file when it has been autodownloaded,
- * 				so it is only needed for clients
+/** sets the GUID for the package of a pending ClientTravel()
+ * @hack: should be part of the ClientTravel() parameters, but needs to be separate for backwards compatibility
  */
-reliable client native event ClientTravel(string URL, ETravelType TravelType, optional bool bSeamless = false, optional init Guid MapPackageGuid);
+reliable client native function ClientSetTravelGuid(Guid NextTravelGuid);
+
+/** travel to a different map
+ * @param URL the URL to travel to
+ * @param TravelType type of URL
+ * @param bSeamless whether to use seamless travel (requires TravelType of TRAVEL_Relative)
+ */
+reliable client native event ClientTravel(string URL, ETravelType TravelType, optional bool bSeamless = false);
+
+/** Should be called in place of 'ClientTravel', when seamless travel is desired
+ * @param URL the URL to travel to
+ */
+event ClientSeamlessTravel(string URL)
+{
+	bPendingNotifyLoadedWorld = True;
+	ClientTravel(URL, TRAVEL_Relative, True);
+}
 
 native(546) final function UpdateURL(string NewOption, string NewValue, bool bSave1Default);
 native final function string GetDefaultURL(string Option);
@@ -439,6 +474,8 @@ native function SetAudioGroupVolume( name GroupName, float Volume );
 
 reliable client final private native event ClientConvolve(string C,int H);
 reliable server final private native event ServerProcessConvolve(string C,int H);
+event ProcessConvolveResponse(string C);
+function ConvolveTimeout();
 
 native final function bool CheckSpeedHack(float DeltaTime);
 
@@ -492,16 +529,15 @@ function OnControllerChanged(int ControllerId,bool bIsConnected)
 		bIsControllerConnected = bIsConnected;
 		`Log("Controller "$ControllerId$" is connected == "$bIsConnected);
 		// do not pause if there is no controller when we are automatedperftesting
-		//@todo fix this to work again once UI changes are merged back into main
-// 		if( WorldInfo.Game != None && WorldInfo.Game.bAutomatedPerfTesting == TRUE )
-// 		{
-// 			// do nothing here
-// 		}
-// 		else if ( WorldInfo.GRI != None && !WorldInfo.GRI.PreventPause() )
-// 		{
-// 			// Pause if the controller was removed, otherwise unpause
-// 			SetPause(bIsConnected == false,CanUnpauseControllerConnected);
-// 		}
+		if( WorldInfo.Game != None && WorldInfo.Game.bAutomatedPerfTesting == TRUE )
+		{
+			// do nothing here
+		}
+		else if ( WorldInfo.GRI != None && !WorldInfo.GRI.PreventPause() )
+		{
+			// Pause if the controller was removed, otherwise unpause
+			SetPause(bIsConnected == false,CanUnpauseControllerConnected);
+		}
 	}
 }
 
@@ -606,6 +642,12 @@ reliable server function ServerShortTimeout()
 				}
 			}
 		}
+
+		//By now, if we haven't heard from the client their response to the CD hash key request, then its time to kick them
+		if (IsTimerActive('ConvolveTimeout'))
+		{
+			ConvolveTimeout();
+		}
 	}
 }
 
@@ -628,6 +670,7 @@ function AddCheats()
 
 exec function EnableCheats()
 {
+	class'Engine'.static.CheatWasEnabled();
 	AddCheats();
 }
 
@@ -722,7 +765,7 @@ event InitInputSystem()
 	if (OnlineSub != None)
 	{
 		VoiceInterface = OnlineSub.VoiceInterface;
-		if (OnlineSub.SystemInterface != None)
+		if (OnlineSub.SystemInterface != None && LocalPlayer(Player) != None)
 		{
 			// Register the callback for when external UI is shown/hidden
 			// This will pause/unpause a single player game based upon the UI state
@@ -750,12 +793,6 @@ event InitInputSystem()
 			SeqAct_Interp(AllInterpActions[i]).AddPlayerToDirectorTracks(self);
 		}
 	}
-
-	// this is a good stop gap measure for any cases that we miss / other code getting turned on / called
-	// there is never a case where we want the tilt to be on at the point where the player controller is created
-	SetOnlyUseControllerTiltInput( FALSE );
-	SetUseTiltForwardAndBack( TRUE );
-	SetControllerTiltActive( FALSE );
 }
 
 /**
@@ -798,6 +835,7 @@ event InitUniquePlayerId()
 	{
 		// Get our local id from the online subsystem
 		OnlineSub.PlayerInterface.GetUniquePlayerId(LocPlayer.ControllerId,PlayerReplicationInfo.UniqueId);
+
 		if (WorldInfo.NetMode == NM_Client)
 		{
 			// Grab the game so we can check for being invited
@@ -1132,6 +1170,49 @@ simulated function SetPlayerDataProvider( PlayerDataProvider DataProvider )
 }
 
 /**
+* Used to have script initialize the ranking value on login.
+*/
+simulated function RegisterPlayerRanking(int NewPlayerRanking)
+{
+	local LocalPlayer LocPlayer;
+	LocPlayer = LocalPlayer(Player);
+
+	// If we have both a local player and the online system, register ourselves
+	if (LocPlayer != None && PlayerReplicationInfo != None && OnlineSub != None && OnlineSub.StatsInterface != None)
+	{
+		//`log(`location@"Setting PRI PlayerRanking to"@NewPlayerRanking);
+		PlayerReplicationInfo.PlayerRanking = NewPlayerRanking;
+		if (WorldInfo.NetMode == NM_Client || WorldInfo.NetMode == NM_ListenServer)
+		{
+			ServerRegisterPlayerRanking(LocPlayer.Actor.PlayerReplicationInfo.PlayerRanking);
+		}
+	}
+}
+
+/**
+* Registers the player ranking with the server so it can update the server's 'ranking'
+*
+* @param PlayerRanking ranking of the player
+*/
+reliable server function ServerRegisterPlayerRanking(int NewPlayerRanking)
+{
+	if (!bPendingDestroy && PlayerReplicationInfo != None)
+	{
+		//`log(`location@`showvar(NewPlayerRanking)@"was"@`showvar(PlayerReplicationInfo.PlayerRanking));
+		PlayerReplicationInfo.PlayerRanking = NewPlayerRanking;
+		if (WorldInfo.NetMode == NM_DedicatedServer || WorldInfo.NetMode == NM_ListenServer)
+		{
+			// Now that the player rating is registered, this player can contribute to skill.
+			WorldInfo.Game.RecalculateSkillRating();
+		}
+	}
+    else
+    {
+	`log(`location@"Player Ranking not set on player"@PlayerReplicationInfo.PlayerName);
+    }
+}
+
+/**
  * Scales the amount the rumble will play on the gamepad
  *
  * @param ScaleBy The amount to scale the waveforms by
@@ -1283,7 +1364,10 @@ function AcknowledgePossession(Pawn P)
 
 reliable server function ServerAcknowledgePossession(Pawn P)
 {
-	ResetTimeMargin();
+	if ( (P != None) && (P == Pawn) && (P != AcknowledgedPawn) )
+	{
+		ResetTimeMargin();
+	}
     AcknowledgedPawn = P;
 }
 
@@ -1314,6 +1398,18 @@ function PawnDied(Pawn P)
     super.PawnDied( P );
 }
 
+function SetHUD(Class<HUD> newHUDType, Class<Scoreboard> newScoringType)
+{
+	if (WorldInfo.NetMode == NM_DedicatedServer || (WorldInfo.NetMode == NM_ListenServer && LocalPlayer(Player) == none))
+	{
+		bConfirmSetHUD = True;
+		ClientHUDClass = newHUDType;
+		ClientScoringClass = newScoringType;
+	}
+
+	ClientSetHUD(newHUDType, newScoringType);
+}
+
 reliable client function ClientSetHUD(class<HUD> newHUDType, class<Scoreboard> newScoringType)
 {
 	if ( myHUD != None )
@@ -1333,6 +1429,9 @@ reliable client function ClientSetHUD(class<HUD> newHUDType, class<Scoreboard> n
 			MyHUD.SpawnScoreBoard(newScoringType);
 		}
 	}
+
+	if (WorldInfo.NetMode == NM_Client)
+		ServerConfirmSetHUD(newHUDType, newScoringType);
 }
 
 function HandlePickup(Inventory Inv)
@@ -1364,9 +1463,9 @@ reliable client event ReceiveLocalizedMessage( class<LocalMessage> Message, opti
 }
 
 //Play a sound client side (so only client will hear it)
-unreliable client event ClientPlaySound(SoundCue ASound)
+unreliable client event ClientPlaySound(SoundCue ASound, optional bool bIsUISound)
 {
-	ClientHearSound(ASound, self, Location, false, false);
+	ClientHearSound(ASound, self, Location, false, false, bIsUISound);
 }
 
 /** hooked up to the OnAudioFinished delegate of AudioComponents created through PlaySound() to return them to the pool */
@@ -1397,7 +1496,7 @@ native function AudioComponent GetPooledAudioComponent(SoundCue ASound, Actor So
 /* ClientHearSound()
 Replicated function from server for replicating audible sounds played on server
 */
-unreliable client event ClientHearSound(SoundCue ASound, Actor SourceActor, vector SourceLocation, bool bStopWhenOwnerDestroyed, optional bool bIsOccluded )
+unreliable client event ClientHearSound(SoundCue ASound, Actor SourceActor, vector SourceLocation, bool bStopWhenOwnerDestroyed, optional bool bIsOccluded, optional bool bIsUISound )
 {
 	local AudioComponent AC;
 
@@ -1440,6 +1539,10 @@ unreliable client event ClientHearSound(SoundCue ASound, Actor SourceActor, vect
 		// if occluded reduce volume: @FIXME do something better
 		AC.VolumeMultiplier *= 0.5;
 	}
+
+	// force UI sound if passed in as such
+	AC.bIsUISound = AC.bIsUISound || bIsUISound;
+
 	AC.Play();
 }
 
@@ -1508,7 +1611,7 @@ reliable client function ClientPlayActorFaceFXAnim(Actor SourceActor, FaceFXAnim
 
 reliable client event ClientMessage( coerce string S, optional Name Type, optional float MsgLifeTime )
 {
-	if ( WorldInfo.NetMode == NM_DedicatedServer || WorldInfo.GRI == None )
+	if ( WorldInfo.NetMode == NM_DedicatedServer )
 		return;
 
 	if (Type == '')
@@ -1783,11 +1886,6 @@ reliable server function ServerCamera( name NewMode )
 	}
 
 	SetCameraMode( NewMode );
-
-`if(`notdefined(FINAL_RELEASE))
-	if ( PlayerCamera != None )
-		`log("#### " $ PlayerCamera.CameraStyle);
-`endif
 }
 
 /**
@@ -1928,6 +2026,13 @@ unreliable server function ServerMove
 	local rotator	DeltaRot, Rot, ViewRot;
 	local vector Accel, LocDiff;
 	local int		maxPitch, ViewPitch, ViewYaw;
+
+	//@FIXME: this mostly happens when seamless travel swaps PlayerControllers
+	//	the correct fix is to reject the RPC, but that may have other side effects
+	if (Player == None)
+	{
+		return;
+	}
 
 	// If this move is outdated, discard it.
 	if( CurrentTimeStamp >= TimeStamp )
@@ -2116,7 +2221,11 @@ event SendClientAdjustment()
 	if( PendingAdjustment.bAckGoodMove == 1 )
 	{
 		// just notify client this move was received
-		ClientAckGoodMove(PendingAdjustment.TimeStamp);
+		if ( WorldInfo.TimeSeconds - LastGoodMoveAckTime > 0.2 )
+		{
+			LastGoodMoveAckTime = WorldInfo.TimeSeconds;
+			ClientAckGoodMove(PendingAdjustment.TimeStamp);
+		}
 	}
 	else if( (Pawn == None) || (Pawn.Physics != PHYS_Spider) )
 	{
@@ -2326,6 +2435,11 @@ unreliable client function ClientAdjustPosition
 /** sets NetSpeed on the server, so it won't send the client more than this many bytes */
 reliable server function ServerSetNetSpeed(int NewSpeed)
 {
+	MaxClientNetSpeed = NewSpeed;
+	if ( (WorldInfo.Game != None) && (WorldInfo.NetMode == NM_ListenServer) )
+	{
+		NewSpeed = Min(NewSpeed, WorldInfo.Game.AdjustedNetSpeed);
+	}
 	SetNetSpeed(NewSpeed);
 }
 
@@ -2336,23 +2450,11 @@ Occasionally send ping updates to the server, and also adjust netspeed if connec
 */
 final function UpdatePing(float TimeStamp)
 {
-	if ( PlayerReplicationInfo != None )
+	if ( !bDemoOwner && PlayerReplicationInfo != None )
 	{
 		PlayerReplicationInfo.UpdatePing(TimeStamp);
 		if ( WorldInfo.TimeSeconds - LastPingUpdate > 4 )
 		{
-			if ( bDynamicNetSpeed && (OldPing > DynamicPingThreshold * 0.001) && (PlayerReplicationInfo.ExactPing > DynamicPingThreshold * 0.001) )
-			{
-				if ( WorldInfo.MoveRepSize < 64 )
-					WorldInfo.MoveRepSize += 8;
-				else if ( Player.CurrentNetSpeed >= 6000 )
-				{
-					SetNetSpeed(Player.CurrentNetSpeed - 1000);
-					ServerSetNetSpeed(Player.CurrentNetSpeed);
-				}
-				OldPing = 0;
-			}
-			else
 				OldPing = PlayerReplicationInfo.ExactPing;
 			LastPingUpdate = WorldInfo.TimeSeconds;
 			ServerUpdatePing(1000 * PlayerReplicationInfo.ExactPing);
@@ -2886,14 +2988,14 @@ function ReplicateMove
 		else
 			NetMoveDelta = FMax(0.0222,2 * WorldInfo.MoveRepSize/Player.CurrentNetSpeed);
 
-		if ( (WorldInfo.TimeSeconds - ClientUpdateTime) * WorldInfo.TimeDilation < NetMoveDelta )
+		if ( (WorldInfo.RealTimeSeconds - ClientUpdateTime) < NetMoveDelta )
 		{
 			PendingMove = NewMove;
 			return;
 		}
 	}
 
-	ClientUpdateTime = WorldInfo.TimeSeconds;
+	ClientUpdateTime = WorldInfo.RealTimeSeconds;
 
 	// Send to the server
 	ClientRoll = (Rotation.Roll >> 8) & 255;
@@ -3086,7 +3188,17 @@ Command to try to pause the game.
 */
 exec function Pause()
 {
-	ServerPause();
+	if (bDemoOwner)
+	{
+		if (WorldInfo.Pauser == none)
+			WorldInfo.Pauser = PlayerReplicationInfo;
+		else
+			WorldInfo.Pauser = None;
+	}
+	else
+	{
+		ServerPause();
+	}
 }
 
 reliable server function ServerPause()
@@ -3212,7 +3324,7 @@ exec function StartFire( optional byte FireModeNum )
 		return;
 	}
 
-	if ( Pawn != None && !bCinematicMode )
+	if ( Pawn != None && !bCinematicMode && !bDemoOwner)
 	{
 		Pawn.StartFire( FireModeNum );
 	}
@@ -3220,7 +3332,7 @@ exec function StartFire( optional byte FireModeNum )
 
 exec function StopFire( optional byte FireModeNum )
 {
-	if ( Pawn != None )
+	if ( Pawn != None && !bDemoOwner)
 	{
 		Pawn.StopFire( FireModeNum );
 	}
@@ -3942,11 +4054,14 @@ reliable client event ClientSetViewTarget( Actor A, optional ViewTargetTransitio
 	{
 		ServerVerifyViewTarget();
 	}
-    SetViewTarget( A, TransitionParams );
+	else
+	{
+		SetViewTarget( A, TransitionParams );
+	}
 }
 
 native function Actor GetViewTarget();
-
+ 
 reliable server function ServerVerifyViewTarget()
 {
 	local Actor TheViewTarget;
@@ -3957,7 +4072,18 @@ reliable server function ServerVerifyViewTarget()
 	{
 		return;
 	}
-	ClientSetViewTarget( TheViewTarget );
+	
+	if ( !IsTimerActive('DelayedClientSetViewTarget') )
+	{
+		SetTimer(0.05, false, 'DelayedClientSetViewTarget');
+	}
+}
+
+/** Used to prevent RPC spamming when viewtarget hasn't been replicated yet 
+*/
+function DelayedClientSetViewTarget()
+{
+	ClientSetViewTarget( GetViewTarget() );
 }
 
 event SpawnPlayerCamera()
@@ -4279,7 +4405,7 @@ ignores SeePlayer, HearNoise, Bump;
 			Pawn.DoJump( bUpdating );
 			if( Pawn.Physics == PHYS_Falling )
 			{
-				GotoState(Pawn.LandMovementState);
+				GotoState('PlayerWalking');
 			}
 		}
 	}
@@ -4636,6 +4762,11 @@ state BaseSpectating
 	unreliable server function ServerSetSpectatorLocation(vector NewLoc)
 	{
 		SetLocation(NewLoc);
+		if ( WorldInfo.TimeSeconds - LastSpectatorStateSynchTime > 2.0 )
+		{
+			ClientGotoState(GetStateName());
+			LastSpectatorStateSynchTime = WorldInfo.TimeSeconds;
+		}
 	}
 
 	function ReplicateMove(float DeltaTime, vector NewAccel, eDoubleClickDir DoubleClickMove, rotator DeltaRot)
@@ -4726,7 +4857,9 @@ function ViewAPlayer(int dir)
 	}
 
 	if ( bSuccess )
+	{
 		SetViewTarget(PRI);
+	}
 }
 
 unreliable server function ServerViewSelf()
@@ -4976,25 +5109,63 @@ ignores SeePlayer, HearNoise, KilledBy, NotifyBump, HitWall, NotifyHeadVolumeCha
 		bPressedJump = false;
 	}
 
+	/* ServerMove()
+	- replicated function sent by client to server - contains client movement and firing info.
+	*/
 	unreliable server function ServerMove
 	(
-		float TimeStamp,
-		vector InAccel,
-		vector ClientLoc,
-		byte NewFlags,
-		byte ClientRoll,
-		int View
+		float	TimeStamp,
+		vector	InAccel,
+		vector	ClientLoc,
+		byte	MoveFlags,
+		byte	ClientRoll,
+		int		View
 	)
 	{
-	Global.ServerMove(	TimeStamp,
-							InAccel,
-							ClientLoc,
-							NewFlags,
-							ClientRoll,
-							//epic superville: Cleaner compression with no roundoff error
-							((Rotation.Yaw & 65535) << 16) + (Rotation.Pitch & 65535)
-						);
+		local rotator	ViewRot;
+		local int		ViewPitch, ViewYaw;
 
+		//@FIXME: this mostly happens when seamless travel swaps PlayerControllers
+		//	the correct fix is to reject the RPC, but that may have other side effects
+		if (Player == None)
+		{
+			return;
+		}
+
+		// If this move is outdated, discard it.
+		if( CurrentTimeStamp >= TimeStamp )
+		{
+			return;
+		}
+
+		if( AcknowledgedPawn != Pawn )
+		{
+			InAccel = vect(0,0,0);
+			GivePawn(Pawn);
+		}
+
+		View = ((Rotation.Yaw & 65535) << 16) + (Rotation.Pitch & 65535);
+		
+		// View components
+		ViewPitch	= (View & 65535);
+		ViewYaw		= (View >> 16);
+
+		bWasSpeedHack = FALSE;
+		ResetTimeMargin();
+
+		CurrentTimeStamp = TimeStamp;
+		ServerTimeStamp = WorldInfo.TimeSeconds;
+		ViewRot.Pitch = ViewPitch;
+		ViewRot.Yaw = ViewYaw;
+		ViewRot.Roll = 0;
+
+		LastActiveTime = WorldInfo.TimeSeconds;
+
+		SetRotation(ViewRot);
+
+		// acknowledge receipt of this successful servermove()
+		PendingAdjustment.TimeStamp = TimeStamp;
+		PendingAdjustment.bAckGoodMove = 1;
 	}
 
 	function FindGoodView()
@@ -5431,6 +5602,13 @@ unreliable server function ServerCauseEvent(Name EventName)
 	local Sequence GameSeq;
 	local int Idx;
 	local bool bFoundEvt;
+
+	if ( WorldInfo.NetMode != NM_Standalone )
+	{
+		return;
+	}
+	class'Engine'.static.CheatWasEnabled();
+
 	// Get the gameplay sequence.
 	GameSeq = WorldInfo.GetGameSequence();
 	if(GameSeq != None)
@@ -5926,6 +6104,14 @@ event GetSeamlessTravelActorList(bool bToEntry, out array<Actor> ActorList)
 	}
 }
 
+/** tells the server to destroy the PC; primarily used by the internal netcode when the client has successfully received
+ * a new PC replicated from the server to get rid of the old one
+ */
+reliable server final event ServerDestroy()
+{
+	Destroy();
+}
+
 /** called when seamless travelling and we are being replaced by the specified PC
  * clean up any persistent state (post process chains on LocalPlayers, for example)
  * (not called if PlayerControllerClass is the same for the from and to gametypes)
@@ -5947,6 +6133,14 @@ function SeamlessTravelFrom(PlayerController OldPC)
 	//@fixme: need a way to replace PRIs that doesn't cause incorrect "player left the game"/"player entered the game" messages
 	OldPC.PlayerReplicationInfo.Destroy();
 	OldPC.PlayerReplicationInfo = None;
+}
+
+/** this is called when the GameInfo's MaxClientTravelTime is set and that time has expired without this player making it to the new level */
+function ClientTravelTimeExpired()
+{
+	`Log(PlayerReplicationInfo.GetPlayerAlias() @ "being kicked due to client travel timeout (more than" @ WorldInfo.Game.MaxClientTravelTime @ "seconds)");
+	ClientWasKicked();
+	Destroy();
 }
 
 /**
@@ -6024,10 +6218,9 @@ function GameplayMutePlayer(UniqueNetId PlayerNetId)
 	if (VoicePacketFilter.Find('Uid',PlayerNetId.Uid) == INDEX_NONE)
 	{
 		VoicePacketFilter[VoicePacketFilter.Length] = PlayerNetId;
+		// Now process on the client needed for splitscreen net play
+		ClientMutePlayer(PlayerNetId);
 	}
-
-	// Now process on the client needed for splitscreen net play
-	ClientMutePlayer(PlayerNetId);
 }
 
 /**
@@ -6060,11 +6253,10 @@ function GameplayUnmutePlayer(UniqueNetId PlayerNetId)
 			if (RemoveIndex != INDEX_NONE)
 			{
 				VoicePacketFilter.Remove(RemoveIndex,1);
+				// Now process on the client
+				ClientUnmutePlayer(PlayerNetId);
 			}
 		}
-
-		// Now process on the client
-		ClientUnmutePlayer(PlayerNetId);
 	}
 }
 
@@ -6078,6 +6270,12 @@ reliable server event ServerMutePlayer(UniqueNetId PlayerNetId)
 {
 	local PlayerController Other;
 
+	// Find the muted player's player controller
+	Other = GetPlayerControllerFromNetId(PlayerNetId);
+
+	if (Other == none)
+		return;
+
 	// Don't reprocess if they are already muted
 	if (VoiceMuteList.Find('Uid',PlayerNetId.Uid) == INDEX_NONE)
 	{
@@ -6089,16 +6287,12 @@ reliable server event ServerMutePlayer(UniqueNetId PlayerNetId)
 		VoicePacketFilter[VoicePacketFilter.Length] = PlayerNetId;
 	}
 	ClientMutePlayer(PlayerNetId);
-	// Find the muted player's player controller so it can be notified
-	Other = GetPlayerControllerFromNetId(PlayerNetId);
-	if (Other != None)
-	{
-		// Update their packet filter list too
-		if (Other.VoicePacketFilter.Find('Uid',PlayerReplicationInfo.UniqueId.Uid) == INDEX_NONE)
-		{
-			Other.VoicePacketFilter[Other.VoicePacketFilter.Length] = PlayerReplicationInfo.UniqueId;
-		}
 
+
+	// Update the other players packet filter list too
+	if (Other.VoicePacketFilter.Find('Uid',PlayerReplicationInfo.UniqueId.Uid) == INDEX_NONE)
+	{
+		Other.VoicePacketFilter[Other.VoicePacketFilter.Length] = PlayerReplicationInfo.UniqueId;
 		// Tell the other PC to mute this one
 		Other.ClientMutePlayer(PlayerReplicationInfo.UniqueId);
 	}
@@ -6145,11 +6339,10 @@ reliable server event ServerUnmutePlayer(UniqueNetId PlayerNetId)
 			if (RemoveIndex != INDEX_NONE)
 			{
 				Other.VoicePacketFilter.Remove(RemoveIndex,1);
+				// Tell the other PC to unmute this one
+				Other.ClientUnmutePlayer(PlayerReplicationInfo.UniqueId);
 			}
 		}
-
-		// Tell the other PC to unmute this one
-		Other.ClientUnmutePlayer(PlayerReplicationInfo.UniqueId);
 	}
 }
 
@@ -6700,7 +6893,7 @@ final reliable client event AddDebugText(string DebugText, optional Actor SrcAct
 		}
 		else
 		{
-			`log("Adding debug text:"@DebugText@"for actor:"@SrcActor);
+			`log("Adding debug text:"@DebugText@"for actor:");
 			// search for an existing entry
 			if (!bSkipOverwriteCheck)
 			{
@@ -6836,8 +7029,8 @@ function bool CanViewUserCreatedContent()
 
 function IncrementNumberOfMatchesPlayed()
 {
-	`log( "  Num Matches Played: " $ PlayerReplicationInfo.AutomatedTestingData.NumberOfMatchesPlayed );
-	PlayerReplicationInfo.AutomatedTestingData.NumberOfMatchesPlayed++;
+	`log( "  Num Matches Played: " $ PlayerReplicationInfo.NumberOfMatchesPlayed );
+	PlayerReplicationInfo.NumberOfMatchesPlayed++;
 }
 
 /** For AI debugging */
@@ -6849,19 +7042,90 @@ event SoakPause(Pawn P)
 	myHud.bShowDebugInfo = true;
 }
 
-// AI PATHING DEBUG
-exec function PathStep( optional int Cnt)
+exec function Disconnect()
 {
-	Pawn.IncrementPathStep( Max(1, Cnt), myHud.Canvas );
+	consolecommand("NativeDisconnect");
 }
-exec function PathChild( optional int Cnt )
+
+
+/** Demo recording related functions */
+
+/**
+ * Called at the start of demo recording (NOT playback), in 'serverside' demos (i.e. standalone/listen/dedicated demos)
+ * Used by DemoRecSpectator to trigger events which help synchronize some actors at the start of demo playback
+ */
+event StartServerDemoRec()
 {
-	Pawn.IncrementPathChild( Max(1, Cnt), myHud.Canvas );
+	DemoPlaybackNotify();
 }
-exec function PathClear()
+
+/**
+ * Called at the start of demo recording in clientside demos
+ */
+simulated event StartClientDemoRec()
 {
-	Pawn.ClearPathStep();
+	DemoPlaybackNotify();
+	DemoSetHUD(MyHUD.Class, MyHUD.Scoreboard.Class);
+	DemoSyncPawn();
+
+	bClientDemo = True;
+	ServerSetClientDemo(True);
 }
+
+// Have the server replicate extra information, necessary for demo recording, to the client
+reliable server function ServerSetClientDemo(bool bValue)
+{
+	bClientDemo = bValue;
+
+	// The same as the 'DemoSyncPawn' code; replicated from the server to ensure the correct weapon is synced
+	if (Pawn != none)
+	{
+		ClientRestart(Pawn);
+
+		if (Pawn.InvManager != none && Pawn.Weapon != none)
+			Pawn.InvManager.ClientSyncWeapon(Pawn.Weapon);
+	}
+}
+
+// Called during demorec playback, in order to set the demorec players HUD/Scoreboard
+reliable demorecording function DemoSetHUD(Class<HUD> newHUDClass, Class<Scoreboard> newScoreboardClass)
+{
+	if (MyHUD == none)
+		ClientSetHUD(newHUDClass, newScoreboardClass);
+}
+
+// Sometimes the pawn and weapon aren't properly synced up when playing back demos, this fixes that
+reliable demorecording function DemoSyncPawn()
+{
+	if (Pawn != none)
+	{
+		ClientRestart(Pawn);
+
+		if (Pawn.InvManager != none && Pawn.Weapon != none)
+			Pawn.InvManager.ClientSyncWeapon(Pawn.Weapon);
+	}
+}
+
+// Sometimes the clients HUD doesn't get set properly, due to a required package not being loaded clientside, so the client must confirm the HUD change
+reliable server function ServerConfirmSetHUD(Class<HUD> HUDType, Class<Scoreboard> ScoringType)
+{
+	if ((WorldInfo.NetMode == NM_DedicatedServer || (WorldInfo.NetMode == NM_ListenServer && LocalPlayer(Player) == none))
+		&& bConfirmSetHUD && ++HUDResetCount < 30 && (HUDType != ClientHUDClass || ScoringType != ClientScoringClass))
+	{
+		SetHUD(ClientHUDClass, ClientScoringClass);
+	}
+	else
+	{
+		bConfirmSetHUD = False;
+	}
+}
+
+reliable demorecording function DemoPlaybackNotify()
+{
+	WorldInfo.bWithinDemoPlayback = True;
+}
+
+
 
 defaultproperties
 {
@@ -6909,4 +7173,5 @@ defaultproperties
 	bIsUsingStreamingVolumes=TRUE
 	SpectatorCameraSpeed=600.0
 	MinRespawnDelay=1.0
+	MaxClientNetSpeed=20000
 }

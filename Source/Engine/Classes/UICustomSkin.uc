@@ -13,6 +13,7 @@ class UICustomSkin extends UISkin
  */
 var		const	native						Map{FWIDGET_ID,FSTYLE_ID}	WidgetStyleMap;
 
+
 cpptext
 {
 

@@ -10,6 +10,7 @@ var UTVehicle HoldVehicle;
 /** since HoldSpots aren't part of the prebuilt nav network we need to hook them to another NavigationPoint */
 var NavigationPoint LastAnchor;
 
+
 cpptext
 {
 	virtual ANavigationPoint* SpecifyEndAnchor(APawn* RouteFinder);

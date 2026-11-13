@@ -7,14 +7,12 @@
 class SwatTurnReachSpec extends ForcedReachSpec
 	native;
 
+
 cpptext
 {
 	virtual INT CostFor(APawn* P);
 	virtual INT defineFor( class ANavigationPoint *begin, class ANavigationPoint * dest, class APawn * Scout );
 }
-
-// Value CoverLink.ECoverDirection for movement direction along this spec
-var() editconst Byte SpecDirection;
 
 defaultproperties
 {

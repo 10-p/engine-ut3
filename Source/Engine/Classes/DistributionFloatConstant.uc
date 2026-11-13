@@ -10,6 +10,7 @@ class DistributionFloatConstant extends DistributionFloat
 /** This float will be returned for all values of time. */
 var()	float	Constant;
 	
+
 cpptext
 {
 	virtual FLOAT GetValue( FLOAT F = 0.f, UObject* Data = NULL );

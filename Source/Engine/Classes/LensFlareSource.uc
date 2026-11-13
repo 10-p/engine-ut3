@@ -17,6 +17,7 @@ replication
 		bCurrentlyActive;
 }
 
+
 cpptext
 {
 	void AutoPopulateInstanceProperties();

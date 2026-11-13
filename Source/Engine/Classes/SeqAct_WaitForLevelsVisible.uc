@@ -18,6 +18,7 @@ cpptext
 {
 	UBOOL UpdateOp(FLOAT DeltaTime);
 };
+;
 
 defaultproperties
 {

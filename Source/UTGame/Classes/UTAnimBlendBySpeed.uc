@@ -11,6 +11,7 @@ var() float MinSpeed;
 /** maximum speed; at this or above the "Fast" anim is used completely */
 var() float MaxSpeed;
 
+
 cpptext
 {
 	virtual	void TickAnim(FLOAT DeltaSeconds, FLOAT TotalWeight);

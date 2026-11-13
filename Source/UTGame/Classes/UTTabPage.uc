@@ -8,6 +8,7 @@ class UTTabPage extends UITabPage
 /** If true, this object require tick */
 var bool bRequiresTick;
 
+
 cpptext
 {
 	virtual void Tick_Widget(FLOAT DeltaTime);

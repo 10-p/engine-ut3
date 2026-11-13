@@ -25,6 +25,7 @@ var	const	private	native	transient	Map_Mirror		MenuInputSets{TMap<FName, TMap<FN
 /** The index [into the Engine.GamePlayers array] for the player that this data store provides settings for. */
 var	const transient int PlayerIndex;
 
+
 cpptext
 {
 	/* === UIDataProvider interface === */

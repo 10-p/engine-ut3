@@ -32,6 +32,7 @@ struct native transient UIListSortingParameters
 	var		bool	bFloatSortPrimary;
 	var		bool	bFloatSortSecondary;
 
+
 structcpptext
 {
 	/** Constructor */
@@ -63,6 +64,7 @@ var()										bool	bReversePrimarySorting;
 
 /** indicates that the secondary sort column should be sorted in reverse order */
 var()										bool	bReverseSecondarySorting;
+
 
 
 cpptext

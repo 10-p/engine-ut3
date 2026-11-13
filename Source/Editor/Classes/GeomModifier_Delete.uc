@@ -9,6 +9,7 @@ class GeomModifier_Delete
 	extends GeomModifier_Edit
 	native;
 	
+
 cpptext
 {
 	/**

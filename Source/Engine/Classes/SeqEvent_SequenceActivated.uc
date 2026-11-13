@@ -5,6 +5,7 @@
 class SeqEvent_SequenceActivated extends SequenceEvent
 	native(Sequence);
 
+
 cpptext
 {
 	virtual void OnCreated();

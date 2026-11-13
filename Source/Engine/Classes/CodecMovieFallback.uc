@@ -7,6 +7,7 @@ class CodecMovieFallback extends CodecMovie
 /** seconds since start of playback */
 var const transient float CurrentTime;
 
+
 cpptext
 {
 	// CodecMovie interface

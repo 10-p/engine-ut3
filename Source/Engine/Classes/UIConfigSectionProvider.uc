@@ -12,6 +12,7 @@ class UIConfigSectionProvider extends UIConfigProvider
 /** the name of the section associated with this provider */
 var		transient		string		SectionName;
 
+
 cpptext
 {
 	/* === UIDataProvider interface === */

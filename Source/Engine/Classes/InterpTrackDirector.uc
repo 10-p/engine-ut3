@@ -8,6 +8,7 @@ class InterpTrackDirector extends InterpTrack
  *
  */
 
+
 cpptext
 {
 	// InterpTrack interface

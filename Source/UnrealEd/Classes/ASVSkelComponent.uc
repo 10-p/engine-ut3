@@ -16,6 +16,7 @@ var Color		BoneColor;
 /** If TRUE then the skeletal mesh associated with the component is drawn. */
 var bool		bDrawMesh;
 
+
 cpptext
 {
 	// UPrimitiveComponent interface.

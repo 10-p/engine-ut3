@@ -72,6 +72,10 @@ var 	float							RouteDist;						// total distance for current route
 var		float							LastRouteFind;					// time at which last route finding occured
 var		InterpActor						PendingMover;
 
+/** used for discovering navigation failures */
+var		Actor							FailedMoveTarget;
+var		int								MoveFailureCount;
+
 var float GroundPitchTime;
 var vector ViewX, ViewY, ViewZ;											// Viewrotation encoding for PHYS_Spider
 
@@ -89,6 +93,7 @@ var const bool							bLOSflag;						// used for alternating LineOfSight traces
 var		bool							bUsePlayerHearing;
 var		bool							bNotifyFallingHitWall;
 var		float							SightCounter;					// Used to keep track of when to check player visibility
+var		float							SightCounterInterval;			// how often player visibility is checked 
 var		float							RespawnPredictionTime;
 /** multiplier to cost of NavigationPoints that another Pawn is currently anchored to */
 var float InUseNodeCostMultiplier;
@@ -113,6 +118,7 @@ struct native VisiblePortalInfo
 	/** destination actor of portal */
 	var Actor Destination;
 
+	
 	structcpptext
 	{
 		FVisiblePortalInfo()
@@ -145,6 +151,7 @@ var float LaneOffset;
 
 /** Used for reversing rejected mover base movement */
 var const rotator OldBasedRotation;
+
 
 cpptext
 {
@@ -282,7 +289,7 @@ event PostBeginPlay()
 		InitPlayerReplicationInfo();
 	}
 	// randomly offset the sight counter to avoid hitches
-	SightCounter = 0.2 * FRand();
+	SightCounter = SightCounterInterval * FRand();
 }
 
 /* epic ===============================================
@@ -1727,6 +1734,8 @@ event CurrentLevelUnloaded();
 
 function SendMessage(PlayerReplicationInfo Recipient, name MessageType, float Wait, optional class<DamageType> DamageType);
 
+function ReadyForLift();
+
 defaultproperties
 {
 	Begin Object Class=SpriteComponent Name=Sprite
@@ -1746,4 +1755,5 @@ defaultproperties
 	bOnlyRelevantToOwner=TRUE
 
     bAffectedByHitEffects=TRUE
+	SightCounterInterval=0.2
 }

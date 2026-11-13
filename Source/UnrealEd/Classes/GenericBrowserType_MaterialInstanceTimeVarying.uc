@@ -9,6 +9,7 @@ class GenericBrowserType_MaterialInstanceTimeVarying
 	extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

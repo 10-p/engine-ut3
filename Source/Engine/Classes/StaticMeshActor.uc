@@ -12,6 +12,7 @@ class StaticMeshActor extends StaticMeshActorBase
 
 var() const editconst StaticMeshComponent	StaticMeshComponent;
 
+
 cpptext
 {
 	/**

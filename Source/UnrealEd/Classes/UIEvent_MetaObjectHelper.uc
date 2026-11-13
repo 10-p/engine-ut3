@@ -7,6 +7,7 @@
 class UIEvent_MetaObjectHelper extends SequenceObjectHelper
 	native;
 
+
 cpptext
 {
 	/**

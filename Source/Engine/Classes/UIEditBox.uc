@@ -53,6 +53,7 @@ var(Text)									int						MaxCharacters<ToolTip=The maximum number of character
 
 var(Text)									EEditBoxCharacterSet	CharacterSet<ToolTip=Controls which type of characters are allowed in this editbox>;
 
+
 cpptext
 {
 	/* === UUIEditBox interface === */

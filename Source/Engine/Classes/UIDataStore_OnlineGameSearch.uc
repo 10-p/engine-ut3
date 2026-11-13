@@ -59,6 +59,7 @@ var int SelectedIndex;
 /** the index into the set of providers/searches for the query that is currently active */
 var	int	ActiveSearchIndex;
 
+
 cpptext
 {
 protected:
@@ -277,8 +278,6 @@ event bool SubmitGameSearch(byte ControllerIndex, optional bool bInvalidateExist
 				return true;
 			}
 
-			// invalidate the results for this search
-			InvalidateCurrentSearchResults();
 			return GameInterface.FindOnlineGames(ControllerIndex,GameSearchCfgList[ActiveSearchIndex].Search);
 		}
 		else
@@ -388,6 +387,19 @@ event bool ShowHostGamercard(byte ControllerIndex,int ListIndex)
 		`warn("Invalid index ("$ListIndex$") specified for online game to show the gamercard of");
 	}
 }
+
+/** 
+* Adds an offline placeholder server to the list of results
+* Used to keep history and favorites in the list after a search comes back without them
+* @param OwningPlayerId the id of the player who created this server (last known)
+* @param ServerName the description of the server (last known)
+*/
+native function AddOfflineServer(const out string OwningPlayerId, const out string ServerName);
+
+/**
+ * As above, but allows you to provide an IP address for the server; which can be used to attempt a direct connect
+ */
+native function AddJoinableOfflineServer(const out string OwningPlayerId, const out string ServerName, const out string ServerIP);
 
 /** Tells this provider to rebuild it's array data */
 native function BuildSearchResults();

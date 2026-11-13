@@ -38,6 +38,7 @@ var		AnimNodeSequence				RunSeqNode;
 
 var() const editconst LightEnvironmentComponent LightEnvironment;
 
+
 cpptext
 {
 	virtual void performPhysics(FLOAT DeltaTime);

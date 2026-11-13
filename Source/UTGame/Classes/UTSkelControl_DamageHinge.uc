@@ -24,6 +24,7 @@ var transient float CurrentAngle;
 var float SpringStiffness;
 
 
+
 cpptext
 {
 	virtual void TickSkelControl(FLOAT DeltaSeconds, USkeletalMeshComponent* SkelComp);

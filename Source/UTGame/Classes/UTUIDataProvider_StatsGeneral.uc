@@ -8,6 +8,7 @@ class UTUIDataProvider_StatsGeneral extends UTUIDataProvider_StatsElementProvide
 
 `include(UTStats.uci)
 
+
 cpptext
 {
 
@@ -82,7 +83,6 @@ DefaultProperties
 
 	//WAR
 	Stats.Add((StatName="EVENT_RETURNEDORB"))
-	Stats.Add((StatName="EVENT_SCOREDORB"))
 	Stats.Add((StatName="NODE_DAMAGEDCORE"))
 	Stats.Add((StatName="NODE_DESTROYEDCORE"))
 	Stats.Add((StatName="NODE_DESTROYEDNODE"))

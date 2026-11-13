@@ -11,6 +11,7 @@ cpptext
 	void DeActivated();
 	virtual void PostLoad();
 };
+;
 
 /** Is this delay currently active? */
 var const bool bDelayActive;

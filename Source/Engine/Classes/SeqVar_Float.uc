@@ -4,6 +4,7 @@
 class SeqVar_Float extends SequenceVariable
 	native(Sequence);
 
+
 cpptext
 {
 	virtual FLOAT* GetFloatRef()

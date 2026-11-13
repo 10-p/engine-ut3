@@ -5,6 +5,7 @@ class Route extends Info
 	placeable
 	native;
 
+
 cpptext
 {
 	void AutoFillRoute( ERouteFillAction RFA, TArray<ANavigationPoint*>& Points );

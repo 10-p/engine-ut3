@@ -12,6 +12,7 @@ class AnimationCompressionAlgorithm_RemoveTrivialKeys extends AnimationCompressi
 var()	float	MaxPosDiff;
 var()	float	MaxAngleDiff;
 
+
 cpptext
 {
 protected:

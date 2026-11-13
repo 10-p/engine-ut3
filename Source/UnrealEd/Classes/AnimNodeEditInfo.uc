@@ -12,6 +12,7 @@ class AnimNodeEditInfo extends Object
 	
 var		const class<AnimNode>		AnimNodeClass;
 
+
 cpptext
 {
 	virtual void OnDoubleClickNode(UAnimNode* InNode, class WxAnimTreeEditor* InEditor) {}

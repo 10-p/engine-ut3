@@ -5,6 +5,7 @@ class SkeletalMeshActor extends Actor
 	native(Anim)
 	placeable;
 
+
 cpptext
 {
 	// UObject interface

@@ -75,6 +75,7 @@ var			float	StoppedBrakeTorque;
 /** If non-zero, hard limits the speed of vehicle to AirSpeed times this number */
 var			float	HardLimitAirSpeedScale;
 
+
 cpptext
 {
 	virtual void ProcessCarInput(ASVehicle* Vehicle);

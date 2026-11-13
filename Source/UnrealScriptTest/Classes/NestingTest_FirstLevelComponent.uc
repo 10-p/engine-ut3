@@ -2,7 +2,7 @@
  * Component for testing instancing nested subobjects.
  * This component contains its own instanced subobjects and components.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved
  */
 class NestingTest_FirstLevelComponent extends TestComponentsBase;
 

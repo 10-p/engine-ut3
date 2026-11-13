@@ -8,6 +8,7 @@ class AnimNodeScalePlayRate extends AnimNodeBlendBase
 
 var() float	ScaleByValue;
 
+
 cpptext
 {
 	virtual void	TickAnim(FLOAT DeltaSeconds, FLOAT TotalWeight);

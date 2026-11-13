@@ -6,6 +6,7 @@ class FogVolumeSphericalDensityInfo extends FogVolumeDensityInfo
 	native(FogVolume)
 	placeable;
 
+
 cpptext
 {
 	// AActor interface.

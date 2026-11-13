@@ -22,6 +22,7 @@ var const	native 	transient		pointer					ClientCanvasScene{class FCanvasScene};
 /** TRUE if the scene for rendering 3d prims on this UI has been initialized */
 var const 			transient 		bool					bIsUIPrimitiveSceneInitialized;
 
+
 cpptext
 {
 	/* =======================================

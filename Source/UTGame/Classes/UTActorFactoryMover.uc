@@ -15,6 +15,7 @@ var() bool bCreateKismetEvent;
 /** the class of Kismet event to create if bCreateKismetEvent is true */
 var class<SequenceEvent> EventClass;
 
+
 cpptext
 {
 	virtual AActor* CreateActor(const FVector* const Location, const FRotator* const Rotation, const USeqAct_ActorFactory* const ActorFactoryData);

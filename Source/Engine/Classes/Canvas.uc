@@ -38,6 +38,8 @@ var Texture2D DefaultTexture;
 
 // native functions.
 native final function DrawTile( Texture2D Tex, float XL, float YL, float U, float V, float UL, float VL );
+/** the only difference in this new version is you can pass in other types of textures (e.g. ScriptedTexture) */
+native final function DrawTileNew(Texture Tex, float XL, float YL, float U, float V, float UL, float VL);
 
 /**
  * Draws the emissive channel of a material to an axis-aligned quad at CurX,CurY.
@@ -95,6 +97,7 @@ native(468) final function DrawTileClipped( Texture2D Tex, float XL, float YL, f
 
 
 native final function vector Project(vector location);			// Convert a 3D vector to a 2D screen coords.
+native final function vector DeProject(vector location);		// Convert a 2D screen position to a 3D vector.
 
 /**
  * Pushes a translation matrix onto the canvas.

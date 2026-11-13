@@ -8,6 +8,7 @@ var()	SoundCue	SoundCue;
 var()	bool		bFollowActor;
 var()	Name		BoneName;
 
+
 cpptext
 {
 	// AnimNotify interface.

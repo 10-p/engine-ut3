@@ -117,6 +117,7 @@ function byte BestMode()
 {
 	local float EnemyDist;
 	local UTBot B;
+	local UTPawn EnemyPawn;
 
 	bWaitForCombo = false;
 	B = UTBot(Instigator.Controller);
@@ -140,6 +141,16 @@ function byte BestMode()
 			return 1;
 		}
 		return 0;
+	}
+
+	if ( UTSlowVolume(B.Enemy.PhysicsVolume) != None )
+	{
+		return 1;
+	}
+	EnemyPawn = UTPawn(B.Enemy);
+	if ( (EnemyPawn != None) && EnemyPawn.bHasSlowField )
+	{
+		return 1;
 	}
 
 	EnemyDist = VSize(B.Enemy.Location - Instigator.Location);

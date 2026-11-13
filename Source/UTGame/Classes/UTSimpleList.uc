@@ -170,6 +170,7 @@ var transient bool bIsUsingMouseNavigation;
 		Natives
 	====================================================================== */
 
+
 cpptext
 {
 	virtual void PostEditChange(UProperty* PropertyThatChanged);
@@ -349,14 +350,10 @@ function bool ProcessInputKey( const out SubscribedInputEventParameters EventPar
 			bIsMouseAction = true;
 			if(SelectUnderCursor())
 			{
-				if ( EventParms.EventType == IE_DoubleClick )
+				if ( bHotTracking ? (EventParms.EventType == IE_DoubleClick) : (EventParms.EventType == IE_Pressed) )
 				{
 					PlayUISound('ListSubmit');
 					ItemChosen(EventParms.PlayerIndex);
-				}
-				else if(EventParms.EventType == IE_Pressed && bHotTracking==false)
-				{
-					PlayUISound('ListSubmit');
 				}
 
 				bHandled = true;
@@ -1329,7 +1326,7 @@ function DrawItem(int ItemIndex, float XPos, out float YPos)
 
 		// On PC when we're using the mouse we'll snap the color for selected item, so the user knows exactly which
 		// menu item will be selected when clicking the mouse
-		if( !IsConsole() && bIsUsingMouseNavigation )
+		if( (!IsConsole() && bIsUsingMouseNavigation) || BubbleRadius == 0 )
 		{
 			Canvas.DrawColor = (ItemIndex==Selection) ? SelectedColor : NormalColor;
 		}
@@ -1523,7 +1520,7 @@ defaultproperties
 	SelectedTextPadding=(X=0.0,Y=0.2)
 	SelectedTextOffset=(X=0.0,Y=0.05)
 
-    TransitionTime=0.125
+    TransitionTime=0
 	BubbleRadius=2
 
 	/** Selection Image UVs. */

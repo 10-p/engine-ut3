@@ -31,6 +31,7 @@ var float LastHitTime;
 var float MomentumPortion;
 
 
+
 cpptext
 {
 	virtual void TickSkelControl(FLOAT DeltaSeconds, USkeletalMeshComponent* SkelComp);

@@ -8,6 +8,7 @@ class InterpTrackAnimControl extends InterpTrackFloatBase
  */
  
  
+
 cpptext
 {
 	// UObject interface

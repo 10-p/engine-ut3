@@ -6,6 +6,7 @@
 class UTAmmo_BioRifle extends UTAmmoPickupFactory
 	native;
 
+
 cpptext
 {
 	virtual void CheckForErrors()

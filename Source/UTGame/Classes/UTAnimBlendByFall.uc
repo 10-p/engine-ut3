@@ -50,6 +50,7 @@ var const float				LastFallingVelocity;
 /** Cached pointer to parent leaning node. */
 var const UTAnimNodeJumpLeanOffset	CachedLeanNode;
 
+
 cpptext
 {
 	virtual void InitAnim( USkeletalMeshComponent* meshComp, UAnimNodeBlendBase* Parent );

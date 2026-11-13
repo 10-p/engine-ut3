@@ -5,6 +5,7 @@ class SpotLight extends Light
 	native
 	placeable;
 
+
 cpptext
 {
 	// AActor interface.

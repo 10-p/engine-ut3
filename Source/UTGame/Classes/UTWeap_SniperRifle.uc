@@ -48,6 +48,7 @@ function float GetAIRating()
 {
 	local UTBot B;
 	local float ZDiff, dist, Result;
+	local UTPawn EnemyPawn;
 
 	B = UTBot(Instigator.Controller);
 	if ( B == None )
@@ -56,6 +57,16 @@ function float GetAIRating()
 		return AIRating - 0.15;
 	if ( B.Enemy == None )
 		return AIRating;
+
+	if ( UTSlowVolume(B.Enemy.PhysicsVolume) != None )
+	{
+		return 0.3;
+	}
+	EnemyPawn = UTPawn(B.Enemy);
+	if ( (EnemyPawn != None) && EnemyPawn.bHasSlowField )
+	{
+		return 0.3;
+	}
 
 	if ( B.Stopped() )
 		result = AIRating + 0.1;

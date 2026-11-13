@@ -21,7 +21,54 @@ static function bool AllowMutator( string MutatorClassName )
 		// survival mutator only for Duel
 		return true;
 	}
+	if ( MutatorClassName ~= "UTGame.UTMutator_FriendlyFire")
+	{
+		// survival mutator only for Duel
+		return false;
+	}
+	if ( MutatorClassName ~= "UTGame.UTMutator_Hero")
+	{
+		// Do not allow heroes in Duel
+		return false;
+	}
 	return Super.AllowMutator(MutatorClassName);
+}
+
+/**
+ * @Returns a string that describes how to win the match
+ *
+ */
+static function string GetEndOfMatchRules(int InGoalScore, int InTimeLimit)
+{
+	local string Work;
+	if ( InGoalScore > 0 )
+	{
+		Work = (InGoalScore == 1) ? class'UTDeathmatch'.default.EndOfMatchRulesTemplateStr_ScoringSingle : class'UTDeathmatch'.default.EndOfMatchRulesTemplateStr_Scoring;
+	}
+	else
+	{
+		Work = class'UTDeathmatch'.default.EndOfMatchRulesTemplateStr_Time;
+	}
+
+	Work = Repl(Work,"`g",string(InGoalScore));
+	Work = Repl(Work,"`t",string(InTimeLimit));
+
+	return Work;
+}
+
+function byte PickFriendTeam(byte Current, Controller C, UniqueNetId FriendNetId)
+{
+	return PickTeam(Current, C);
+}
+
+function bool AllowBecomeActivePlayer(PlayerController P)
+{
+	if ( NumPlayers > 1 )
+	{
+		P.ReceiveLocalizedMessage(GameMessageClass, 13);
+		return false;
+	}
+	return super.AllowBecomeActivePlayer(P);
 }
 
 event InitGame(string Options, out string ErrorMessage)
@@ -43,7 +90,7 @@ event InitGame(string Options, out string ErrorMessage)
 	}
 	else
 	{
-		DesiredPlayerCount = Max(DesiredPlayerCount, 2);
+		DesiredPlayerCount = 2;
 	}
 	bTempForceRespawn = true;
 	bPlayersVsBots = false;
@@ -56,7 +103,7 @@ event PostLogin(PlayerController NewPlayer)
 
 	Super.PostLogin(NewPlayer);
 
-	if (NumPlayers + NumBots > 2)
+	if (NumPlayers + NumTravellingPlayers + NumBots > 2)
 	{
 		PRI = UTDuelPRI(NewPlayer.PlayerReplicationInfo);
 		if (PRI != None && !PRI.bOnlySpectator)
@@ -77,6 +124,14 @@ event PostLogin(PlayerController NewPlayer)
 			AddToQueue(PRI);
 		}
 	}
+}
+
+/**
+  *  Skip UTTeamGame team rebalancing
+  */
+function RestartGame()
+{
+	super(UTDeathmatch).RestartGame();
 }
 
 /**
@@ -125,7 +180,9 @@ function Logout(Controller Exiting)
 {
 	local int Index;
 	local Controller C;
+	local UTPlayerController Host;
 	local PlayerReplicationInfo Winner;
+	local bool HostExiting;
 
 	Super.LogOut(Exiting);
 
@@ -135,7 +192,8 @@ function Logout(Controller Exiting)
 		Queue.Remove(Index, 1);
 		UpdateQueuePositions();
 	}
-	else if ( !bRotateQueueEachKill && Exiting.PlayerReplicationInfo != None && Exiting.PlayerReplicationInfo.Team != None &&
+	else if ( (!bRotateQueueEachKill || !GameReplicationInfo.bMatchHasBegun || WorldInfo.IsInSeamlessTravel()) &&
+		Exiting.PlayerReplicationInfo != None && Exiting.PlayerReplicationInfo.Team != None &&
 		Exiting.PlayerReplicationInfo.Team.Size == 1 )
 	{
 		if (!GameReplicationInfo.bMatchHasBegun || WorldInfo.IsInSeamlessTravel())
@@ -150,13 +208,26 @@ function Logout(Controller Exiting)
 		{
 			foreach WorldInfo.AllControllers(class'Controller', C)
 			{
-				if (C != Exiting && C.bIsPlayer && C.Pawn != None && UTDuelPRI(C.PlayerReplicationInfo) != None)
+				if ( C != Exiting && C.bIsPlayer && (UTDuelPRI(C.PlayerReplicationInfo) != None) && (UTDuelPRI(C.PlayerReplicationInfo).QueuePosition < 0) )
 				{
 					Winner = C.PlayerReplicationInfo;
 					break;
 				}
 			}
-			EndGame(Winner, "LastMan");
+			HostExiting = false;
+			foreach LocalPlayerControllers(class'UTPlayerController', Host)
+			{
+				// see if the host is exiting
+				if (Host == Exiting )
+				{
+					HostExiting = true;
+				}
+			}
+			// if it's not the host that's leaving
+			if (!HostExiting)
+			{
+				EndGame(Winner, "LastMan");
+			}
 		}
 	}
 }
@@ -468,6 +539,142 @@ event HandleSeamlessTravelPlayer(out Controller C)
 	}
 }
 
+/**
+* Writes out the stats for the DUEL game type  - specatators don't report/survival mode mutator check
+*/
+function WriteOnlineStats()
+{
+	local UTLeaderboardWriteDM Stats;
+	local UTPlayerController PC;
+	local UTDuelPRI PRI;
+	local UniqueNetId ZeroUniqueId;
+	local bool bIsPureGame;
+	local float TimeInGame;
+
+	if ((SinglePlayerMissionID > INDEX_None) || (WorldInfo.NetMode == NM_Standalone))
+	{
+		//We don't record single player stats, but still call super to make sure achievements go through
+		Super.WriteOnlineStats();
+		return;
+	}
+
+	// Only calc this if the subsystem can write stats
+	if (OnlineSub != None && OnlineSub.StatsInterface != None)
+	{
+		//Epic content + No bots => Pure
+		bIsPureGame = IsPureGame() && !bPlayersVsBots;
+
+		if (!bIsPureGame || bRotateQueueEachKill)
+		{
+			  Super.WriteOnlineStats();
+		}
+		else
+		{
+			//Special case achievement checking (already handled in super.WriteOnlineStats())
+			CheckTeamBasedAchievements();
+			CheckAchievements();
+
+			//Pure DUEL 1v1
+			foreach WorldInfo.AllControllers(class'UTPlayerController', PC)
+			{
+				PRI = UTDuelPRI(PC.PlayerReplicationInfo);
+				if (PRI != None && (PRI.UniqueId != ZeroUniqueId) && !PRI.bOnlySpectator)
+				{
+					//If we are the winner or not in the queue, then we played this match, record stats
+					if ((PRI.Team == GameReplicationInfo.Winner) || (Queue.Find(PRI) == INDEX_NONE))
+					{
+						TimeInGame = float(GameReplicationInfo.ElapsedTime - PRI.StartTime);
+						//Game has lasted more than 10 seconds, you've been in at least 30 secs of it or 90% of the elapsed time 
+						if (WorldInfo.GRI.ElapsedTime > 10 && (TimeInGame >= Min(30.0f, float(GameReplicationInfo.ElapsedTime) * 0.9f)))
+						{
+							`log("Writing out DUEL1V1 stats for player"@PRI.PlayerName);
+							//Write out all relevant stats
+							Stats = UTLeaderboardWriteDM(new OnlineStatsWriteClass);
+							Stats.CopyAndWriteAllStats(PC.PlayerReplicationInfo.UniqueId, PRI, bIsPureGame, OnlineSub.StatsInterface);
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+/**
+* Write player scores used in skill calculations
+*/
+function WriteOnlinePlayerScores()
+{
+	local int Count;
+	local UTPlayerController PC;
+	local UTDuelPRI PRI;
+	local array<OnlinePlayerScore> PlayerScores;
+	local float TimeInGame;
+	local UniqueNetId ZeroUniqueId;
+	local bool bIsPureGame;
+
+	if ((SinglePlayerMissionID > INDEX_None) || (WorldInfo.NetMode == NM_Standalone))
+	{
+		//We don't record single player stats, but call super anyway (save profile, etc)
+		Super.WriteOnlinePlayerScores();
+		return;
+	}
+
+	if (OnlineSub != None && OnlineSub.StatsInterface != None)
+	{
+		//Epic content + No bots => Pure
+		bIsPureGame = IsPureGame() && !bPlayersVsBots;
+
+		if (!bIsPureGame || bRotateQueueEachKill)
+		{
+			Super.WriteOnlinePlayerScores();
+		}
+		else
+		{
+			// PBD:SR - HACK - remove me later, find the correct place to do this
+			foreach WorldInfo.AllControllers(class'UTPlayerController',PC)
+			{
+				if (PC.bPendingDelete==false)
+					PC.SaveProfile();
+			}
+
+			//Pure DUEL 1v1
+			foreach WorldInfo.AllControllers(class'UTPlayerController', PC)
+			{
+				PRI = UTDuelPRI(PC.PlayerReplicationInfo);
+				if (PRI != None && (PRI.UniqueId != ZeroUniqueId) && !PRI.bOnlySpectator)
+				{
+					//If we are the winner or not in the queue, then we played this match, record stats
+					if ((PRI.Team == GameReplicationInfo.Winner) || (Queue.Find(PRI) == INDEX_NONE))
+					{
+						TimeInGame = float(GameReplicationInfo.ElapsedTime - PRI.StartTime);
+						//Game has lasted more than 10 seconds, you've been in at least 30 secs of it or 90% of the elapsed time 
+						if (WorldInfo.GRI.ElapsedTime > 10 && (TimeInGame >= Min(30.0f, float(GameReplicationInfo.ElapsedTime) * 0.9f)))
+						{
+							// Build the skill data for this player
+							Count++;
+							PlayerScores.Length = Count;
+							PlayerScores[Count-1].PlayerId = PRI.UniqueId;
+							PlayerScores[Count-1].Score = PRI.Score;
+							// Each player is on their own team (rated as individuals)
+							PlayerScores[Count-1].TeamId = 255;
+						}
+					}
+				}
+			}
+
+			if (PlayerScores.Length > 0)
+			{
+				// Now write out the scores
+				OnlineSub.StatsInterface.WriteOnlinePlayerScores(PlayerScores);
+			}
+			else
+			{
+				`warn("There were no playerscores to write out");
+			}
+		}
+	}
+}
+
 defaultproperties
 {
 	Acronym="Duel"
@@ -479,7 +686,7 @@ defaultproperties
 	bWeaponStay=false
 
 	// Class used to write stats to the leaderboard
-	OnlineStatsWriteClass=class'UTGame.UTLeaderboardWriteTDM'
+	OnlineStatsWriteClass=class'UTGame.UTLeaderboardWriteDUEL'
 	OnlineGameSettingsClass=class'UTGameSettingsDUEL'
 	MidgameScorePanelTag=DuelPanel
 

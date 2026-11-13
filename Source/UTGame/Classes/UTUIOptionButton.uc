@@ -19,6 +19,7 @@ enum EOptionButtonArrow
 	OPTBUT_ArrowRight
 };
 
+
 cpptext
 {
 	/* === UUIScreenObject interface === */

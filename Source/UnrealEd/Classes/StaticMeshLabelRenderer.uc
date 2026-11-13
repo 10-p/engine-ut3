@@ -6,6 +6,7 @@
 class StaticMeshLabelRenderer extends ThumbnailLabelRenderer
 	native;
 
+
 cpptext
 {
 protected:

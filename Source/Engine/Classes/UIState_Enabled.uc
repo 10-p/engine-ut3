@@ -6,6 +6,7 @@
 class UIState_Enabled extends UIState
 	native(inherit);
 
+
 cpptext
 {
 	/**

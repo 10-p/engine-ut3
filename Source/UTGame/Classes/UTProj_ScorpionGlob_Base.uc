@@ -18,6 +18,7 @@ var float SeekAccel;
 /** used to notify AI of bio on the ground */
 var UTAvoidMarker FearSpot;
 
+
 cpptext
 {
 	virtual void TickSpecial(float DeltaTime);

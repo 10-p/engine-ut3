@@ -18,6 +18,7 @@ var() bool bNeedsTwoCopies;
 /** If true, the render target will only be written to one time */
 var() bool bRenderOnce;
 
+
 cpptext
 {
 	/**

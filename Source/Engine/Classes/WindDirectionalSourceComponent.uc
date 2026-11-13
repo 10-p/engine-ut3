@@ -14,6 +14,7 @@ var() float Phase;
 var() float Frequency;
 var() float Speed;
 
+
 cpptext
 {
 protected:

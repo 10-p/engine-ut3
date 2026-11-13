@@ -16,6 +16,7 @@ cpptext
 		IntResult = appRound( FloatResult );
 	}
 };
+;
 
 var() int ValueA;
 var() int ValueB;

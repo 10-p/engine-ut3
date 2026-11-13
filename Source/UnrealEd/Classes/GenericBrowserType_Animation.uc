@@ -9,6 +9,7 @@ class GenericBrowserType_Animation
 	extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

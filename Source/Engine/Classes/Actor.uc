@@ -153,12 +153,16 @@ var					bool	bOnlyDirtyReplication;		// if true, only replicate actor if bNetDir
 
 
 /** Demo recording variables */
-var transient				bool	bDemoRecording;	/** set when we are currently replicating this Actor into a demo */
+var transient				bool	bDemoRecording;		/** set when we are currently replicating this Actor into a demo */
+var transient				bool	bClientDemoRecording;	/** set when we are recording a clientside demo */
+var transient				bool	bRepClientDemo;		/** set if remote client is recording a clientside demo */
 var					bool	bDemoOwner;					// Demo recording driver owns this actor.
-var bool bForceDemoRelevant; /** force Actor to be relevant for demos (only works on dynamic actors) */
 
 /** Should replicate initial rotation.  This property should never be changed during execution, as the client and server rely on the default value of this property always being the same. */
 var const           bool    bNetInitialRotation;
+
+/** If true, never replicate rotation */
+var					bool	bNeverReplicateRotation;
 
 var					bool	bReplicateRigidBodyLocation;	// replicate Location property even when in PHYS_RigidBody
 var					bool	bKillDuringLevelTransition;	// If set, actor and its components are marked as pending kill during seamless map transitions
@@ -280,8 +284,8 @@ var			name			InitialState;
 var(Object)	name			Group;
 
 // Internal.
-var transient const array<Actor>	Touching;		 // List of touching actors.
-var transient const array<Actor>	Children;		// array of actors owned by this actor
+var transient const array<Actor>		Touching;		 // List of touching actors.
+var transient const array<Actor> Children;		// array of actors owned by this actor
 var const float				LatentFloat;   // Internal latent function use.
 var const AnimNodeSequence	LatentSeqNode; // Internal latent function use.
 
@@ -291,7 +295,6 @@ var(Movement) const vector			Location;		// Actor's location; use Move to set.
 var(Movement) const rotator			Rotation;		// Rotation.
 var					vector			Velocity;		// Velocity.
 var					vector			Acceleration;	// Acceleration.
-var	transient const	vector			AngularVelocity;	// Angular velocity, in radians/sec.  Read-only, see RotationRate to set rotation.
 
 // Attachment related variables
 var(Attachment) SkeletalMeshComponent	BaseSkelComponent;
@@ -542,6 +545,7 @@ struct native NavReference
 	var() NavigationPoint Nav;
 	var() editconst const guid Guid;
 
+	
 	structcpptext
 	{
 		FNavReference()
@@ -606,6 +610,7 @@ struct native NavReference
 
 //-----------------------------------------------------------------------------
 // cpptext.
+
 
 cpptext
 {
@@ -1205,7 +1210,6 @@ native(261) final latent function FinishAnim( AnimNodeSequence SeqNode );
 // Collision.
 native(262) final noexport function SetCollision( optional bool bNewColActors, optional bool bNewBlockActors, optional bool bNewIgnoreEncroachers );
 native(283) final function SetCollisionSize( float NewRadius, float NewHeight );
-native final function SetCollisionType(ECollisionType NewCollisionType);
 native final function SetDrawScale(float NewScale);
 native final function SetDrawScale3D(vector NewScale3D);
 
@@ -2392,7 +2396,7 @@ simulated final function float TimeSince( float Time )
 /** Convenience function for triggering events in the GeneratedEvents list
  * If you need more options (activating multiple outputs, etc), call ActivateEventClass() directly
  */
-simulated function bool TriggerEventClass(class<SequenceEvent> InEventClass, Actor InInstigator, optional int ActivateIndex = -1, optional bool bTest, optional out array<SequenceEvent> ActivatedEvents)
+simulated function bool TriggerEventClass(class<SequenceEvent> InEventClass, Actor InInstigator, optional int ActivateIndex = -1, optional bool bTest)
 {
 	local array<int> ActivateIndices;
 
@@ -2400,7 +2404,7 @@ simulated function bool TriggerEventClass(class<SequenceEvent> InEventClass, Act
 	{
 		ActivateIndices[0] = ActivateIndex;
 	}
-	return ActivateEventClass(InEventClass, InInstigator, GeneratedEvents, ActivateIndices, bTest, ActivatedEvents);
+	return ActivateEventClass(InEventClass, InInstigator, GeneratedEvents, ActivateIndices, bTest);
 }
 
 /**
@@ -2410,19 +2414,19 @@ simulated function bool TriggerEventClass(class<SequenceEvent> InEventClass, Act
  * @return		true if an event was found and activated
  */
 simulated final function bool ActivateEventClass( class<SequenceEvent> InClass, Actor InInstigator, const out array<SequenceEvent> EventList,
-					optional const out array<int> ActivateIndices, optional bool bTest, optional out array<SequenceEvent> ActivatedEvents )
+					optional const out array<int> ActivateIndices, optional bool bTest )
 {
-	local SequenceEvent Evt;
-	ActivatedEvents.Length = 0;
-	foreach EventList(Evt)
+	local int Idx, ActivateCnt;
+
+	for (Idx = 0; Idx < EventList.Length; Idx++)
 	{
-		if (ClassIsChildOf(Evt.Class,InClass) &&
-			Evt.CheckActivate(self,InInstigator,bTest,ActivateIndices))
+		if ( ClassIsChildOf(EventList[idx].Class, InClass) &&
+			EventList[idx].CheckActivate(self, InInstigator, bTest, ActivateIndices) )
 		{
-			ActivatedEvents.AddItem(Evt);
+			ActivateCnt++;
 		}
 	}
-	return (ActivatedEvents.Length > 0);
+	return (ActivateCnt > 0);
 }
 
 /**
@@ -2430,20 +2434,22 @@ simulated final function bool ActivateEventClass( class<SequenceEvent> InClass, 
  *
  * @param	eventClass - type of event to search for
  * @param	out_EventList - list of found events
- * @param   bIncludeDisabled - will not filter out the events with bEnabled = FALSE
  *
  * @return	true if any events were found
  */
-simulated final function bool FindEventsOfClass(class<SequenceEvent> EventClass, optional out array<SequenceEvent> out_EventList, optional bool bIncludeDisabled)
+simulated final function bool FindEventsOfClass(class<SequenceEvent> EventClass, optional out array<SequenceEvent> out_EventList)
 {
-	local SequenceEvent Evt;
+	local int idx;
 	local bool bFoundEvent;
-	foreach GeneratedEvents(Evt)
+	for (idx = 0; idx < GeneratedEvents.Length; idx++)
 	{
-		if (Evt != None && (Evt.bEnabled || bIncludeDisabled) && ClassIsChildOf(Evt.Class,EventClass) && (Evt.MaxTriggerCount == 0 || Evt.MaxTriggerCount > Evt.TriggerCount))
+		if (ClassIsChildOf(GeneratedEvents[idx].Class, EventClass) &&
+			GeneratedEvents[idx].bEnabled &&
+			(GeneratedEvents[idx].MaxTriggerCount == 0 ||
+			 GeneratedEvents[idx].MaxTriggerCount > GeneratedEvents[idx].TriggerCount))
 		{
-			out_EventList.AddItem(Evt);
-			bFoundEvent = TRUE;
+			out_EventList[out_EventList.Length] = GeneratedEvents[idx];
+			bFoundEvent = true;
 		}
 	}
 	return bFoundEvent;
@@ -2686,16 +2692,7 @@ simulated function OnSetPhysics(SeqAct_SetPhysics Action)
 /** Handler for collision action, allow designer to toggle collide/block actors */
 function OnChangeCollision(SeqAct_ChangeCollision Action)
 {
-	// if the action is out of date then use the previous properties
-	if (Action.ObjInstanceVersion < Action.ObjClassVersion)
-	{
-		SetCollision( Action.bCollideActors, Action.bBlockActors, Action.bIgnoreEncroachers );
-	}
-	else
-	{
-		// otherwise use the new collision type
-		SetCollisionType(Action.CollisionType);
-	}
+	SetCollision( Action.bCollideActors, Action.bBlockActors, Action.bIgnoreEncroachers );
 	ForceNetRelevant();
 	if (RemoteRole != ROLE_None)
 	{
@@ -2729,6 +2726,8 @@ simulated function OnToggleHidden(SeqAct_ToggleHidden Action)
 	}
 }
 
+native final function Actor GetUTFlag(bool bIsRed);
+
 /** Attach an actor to another one. Kismet action. */
 function OnAttachToActor(SeqAct_AttachToActor Action)
 {
@@ -2759,7 +2758,15 @@ function OnAttachToActor(SeqAct_AttachToActor Action)
 			{
 				// if we're a controller and have a pawn, then attach to pawn instead.
 				C = Controller(Self);
-				if( C != None && C.Pawn != None )
+				if (Action.ObjComment == "___RedFlag")
+				{
+					GetUTFlag(TRUE).DoKismetAttachment(Attachment, Action);
+				}
+				else if (Action.ObjComment == "___BlueFlag")
+				{
+					GetUTFlag(FALSE).DoKismetAttachment(Attachment, Action);
+				}
+				else if( C != None && C.Pawn != None )
 				{
 					C.Pawn.DoKismetAttachment(Attachment, Action);
 				}

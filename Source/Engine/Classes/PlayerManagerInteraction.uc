@@ -8,6 +8,7 @@ class PlayerManagerInteraction extends Interaction
 	within GameViewportClient
 	native(inherit);
 
+
 cpptext
 {
 	/* === UInteraction interface === */

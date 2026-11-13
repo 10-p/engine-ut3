@@ -6,6 +6,7 @@
 class SkeletalMeshLabelRenderer extends ThumbnailLabelRenderer
 	native;
 
+
 cpptext
 {
 protected:

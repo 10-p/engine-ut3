@@ -7,6 +7,7 @@
 class GenericBrowserType_MorphTargetSet extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

@@ -11,6 +11,7 @@ var	float	BoardLeanAmount;
 
 var()	float	FallTimeBeforeAnim;
 
+
 cpptext
 {
 	virtual	void TickAnim( FLOAT DeltaSeconds, FLOAT TotalWeight );

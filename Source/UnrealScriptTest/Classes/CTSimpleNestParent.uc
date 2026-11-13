@@ -3,7 +3,7 @@
  * This component contains a component property, and is assigned to the value of a component property in ComponentTestActor_SimpleNesting.
  * The component assigned to this component's component property does not have any components of its own.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved
  */
 class CTSimpleNestParent extends TestComponentsBase
 	native;

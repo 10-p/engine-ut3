@@ -7,6 +7,7 @@
 class UIAction_SetFocus extends UIAction
 	native(inherit);
 
+
 cpptext
 {
 	/**

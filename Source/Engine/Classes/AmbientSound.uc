@@ -14,6 +14,7 @@ var(Audio) editconst const AudioComponent AudioComponent;
 /** Is the audio component currently playing? */
 var private bool bIsPlaying;
 
+
 cpptext
 {
 public:

@@ -10,6 +10,7 @@ class ThumbnailLabelRenderer extends Object
 	abstract
 	native;
 
+
 cpptext
 {
 protected:

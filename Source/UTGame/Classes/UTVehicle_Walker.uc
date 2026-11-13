@@ -71,6 +71,7 @@ var transient bool bCurrentlyVisible;
 
 var transient vector StoppedBeingVisibleLocation;
 
+
 cpptext
 {
 	virtual void TickSpecial( FLOAT DeltaSeconds );

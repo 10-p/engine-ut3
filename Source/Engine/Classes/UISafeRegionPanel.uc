@@ -24,6 +24,7 @@ var(Safe) config editinline array<float> RegionPercentages;
 var(Safe) bool	bForce4x3AspectRatio;
 var(Safe) bool 	bUseFullRegionIn4x3;
 
+
 cpptext
 {
 	/**

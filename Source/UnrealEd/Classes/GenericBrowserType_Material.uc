@@ -9,6 +9,7 @@ class GenericBrowserType_Material
 	extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

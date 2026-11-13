@@ -13,9 +13,6 @@ class OnlineGameInterfaceGameSpy extends OnlineGameInterfaceImpl within OnlineSu
 /** stores a handle to the QR2 instance */
 var native const transient private pointer QR2Handle{struct qr2_implementation_s};
 
-/** stores a handle to the ServerBrowsing instance */
-var native const transient private pointer SBHandle{struct _ServerBrowser};
-
 /** The QR2 key id for the player id */
 var const int QR2OwningPlayerIdKeyId;
 
@@ -40,12 +37,6 @@ var const int QR2FirstPropertyKeyId;
 /** The number of registered property keys */
 var const int QR2NumPropertyKeys;
 
-/** The QR2 key id for the np id */
-var const int QR2NpIdKeyId;
-
-/** The string form of the np id */
-var const string QR2NpIdString;
-
 /** The list of delegates to notify when a game invite is accepted */
 var array<delegate<OnGameInviteAccepted> > GameInviteAcceptedDelegates;
 
@@ -55,19 +46,17 @@ var const private OnlineGameSearch InviteGameSearch;
 /** The last invite's URL information */
 var const private string InviteLocationUrl;
 
+/** Temp variable to hold additional search criteria that has not been processed yet */
+var private transient string RemainingAddlSearchCriteria;
+
 /** This is the list of requested delegates to fire when complete */
 var array<delegate<OnRegisterPlayerComplete> > RegisterPlayerCompleteDelegates;
 
 /** This is the list of requested delegates to fire when complete */
 var array<delegate<OnUnregisterPlayerComplete> > UnregisterPlayerCompleteDelegates;
 
-struct native SBServer
-{
-	var native const transient private pointer Server{_SBServer};
-};
-
-/** Holds a set of servers that are pending info requests */
-var array<SBServer> ServersPendingInfo;
+/** Holds an array of values that are published in the map name field */
+var const string PackedServerInfo;
 
 /**
  * Updates the localized settings/properties for the game in question
@@ -77,6 +66,15 @@ var array<SBServer> ServersPendingInfo;
  * @return true if successful creating the session, false otherwsie
  */
 native function bool UpdateOnlineGame(OnlineGameSettings UpdatedGameSettings);
+
+/**
+ * Cleans up any platform specific allocated data contained in the search results
+ *
+ * @param Search the object to free search results for
+ *
+ * @return true if successful, false otherwise
+ */
+native function bool FreeSearchResults(OnlineGameSearch Search);
 
 /**
  * Sets the delegate used to notify the gameplay code when a game invite has been accepted
@@ -219,3 +217,15 @@ function ClearUnregisterPlayerCompleteDelegate(delegate<OnUnregisterPlayerComple
 		UnregisterPlayerCompleteDelegates.Remove(RemoveIndex,1);
 	}
 }
+
+/**
+* Updates the current session's skill rating using the list of players' skills
+*
+* @param Players the set of players to use in the skill calculation
+*
+* @return true if the update succeeded, false otherwise
+*/
+native function bool RecalculateSkillRating(const out array<UniqueNetId> Players);
+
+/** Query an individual server for additional information */
+native function bool QueryAuxServerInfo(byte SearchingPlayerNum,OnlineGameSearch SearchSettings,const out OnlineGameSearchResult Server);

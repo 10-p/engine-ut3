@@ -44,6 +44,7 @@ var(Beam)					bool					RenderLines;
 var(Beam)					bool					RenderTessellation;
 //@todo. Remove these once finialized - END
 
+
 cpptext
 {
 	virtual void	Spawn(FParticleEmitterInstance* Owner, INT Offset, FLOAT SpawnTime);

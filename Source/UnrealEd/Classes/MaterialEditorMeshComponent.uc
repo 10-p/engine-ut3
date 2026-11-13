@@ -4,6 +4,7 @@
 class MaterialEditorMeshComponent extends StaticMeshComponent
 	native;
 
+
 cpptext
 {
 protected:

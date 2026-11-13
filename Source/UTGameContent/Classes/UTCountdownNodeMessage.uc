@@ -1,7 +1,3 @@
-/**
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
- */
-
 /** this class is used for status announcements related to UTOnslaughtCountdownNodes */
 class UTCountdownNodeMessage extends UTObjectiveSpecificMessage
 	dependson(UTPlayerController);

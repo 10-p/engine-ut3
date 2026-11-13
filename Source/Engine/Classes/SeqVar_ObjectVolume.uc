@@ -6,6 +6,7 @@
 class SeqVar_ObjectVolume extends SeqVar_Object
 	native(Sequence);
 
+
 cpptext
 {
 	virtual UObject** GetObjectRef(INT Idx);

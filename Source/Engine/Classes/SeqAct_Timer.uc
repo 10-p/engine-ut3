@@ -36,6 +36,7 @@ cpptext
 		return FALSE;
 	}
 };
+;
 
 /** World time at point of activation */
 var transient float ActivationTime;

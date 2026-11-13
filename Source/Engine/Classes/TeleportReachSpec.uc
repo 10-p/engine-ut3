@@ -8,6 +8,7 @@
 class TeleportReachSpec extends ReachSpec
 	native;
 
+
 cpptext
 {
 	virtual INT CostFor(APawn* P);

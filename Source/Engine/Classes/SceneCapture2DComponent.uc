@@ -25,6 +25,7 @@ var const transient matrix ViewMatrix;
 /** projection matrix used for rendering */
 var const transient matrix ProjMatrix;
 
+
 cpptext
 {
 protected:

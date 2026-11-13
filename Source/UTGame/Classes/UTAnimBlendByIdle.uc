@@ -4,6 +4,7 @@
 class UTAnimBlendByIdle extends UTAnimBlendBase
 	native(Animation);
 
+
 cpptext
 {
 	// AnimNode interface

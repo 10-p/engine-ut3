@@ -4,7 +4,7 @@
  * Onslaught levels with may have a UTOnslaughtFlagBase to spawn an orb for that team
  * they may also have additional flag bases placed near nodes that the orb will return to instead if it is closer
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
  */
 
 class UTOnslaughtFlagBase_Content extends UTOnslaughtFlagBase;

@@ -9,6 +9,7 @@ class LensFlarePreviewComponent extends PrimitiveComponent
 
 var native transient const pointer	LensFlareEditorPtr{class WxLensFlareEditor};
 
+
 cpptext
 {
 	virtual void Render(const FSceneView* View,FPrimitiveDrawInterface* PDI);

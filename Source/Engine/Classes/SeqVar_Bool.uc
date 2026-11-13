@@ -4,6 +4,7 @@
 class SeqVar_Bool extends SequenceVariable
 	native(Sequence);
 
+
 cpptext
 {
 	UBOOL* GetBoolRef()

@@ -59,6 +59,7 @@ struct native TerrainFoliageMesh
 
 var(Foliage) array<TerrainFoliageMesh>	FoliageMeshes;
 
+
 cpptext
 {
 	// UpdateMappingTransform

@@ -7,6 +7,7 @@ class UTTranslocatorDest extends NavigationPoint
 	native
 	placeable;
 
+
 cpptext
 {
 	virtual void addReachSpecs(AScout* Scout, UBOOL bOnlyChanged);

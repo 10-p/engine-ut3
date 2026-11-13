@@ -4,6 +4,7 @@
 class InterpTrackInstProperty extends InterpTrackInst
 	native(Interpolation);
 
+
 cpptext
 {
 	/**

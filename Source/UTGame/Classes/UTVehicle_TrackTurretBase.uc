@@ -19,6 +19,7 @@ var bool bInMotion;
  */
 var Box LastBoundingBox;
 
+
 cpptext
 {
 	virtual void TickSpecial(FLOAT DeltaSeconds);
@@ -26,6 +27,19 @@ cpptext
 	virtual UBOOL IgnoreBlockingBy(const AActor* Other) const;
 	virtual void SteerVehicle(FVector Direction);
 	virtual UBOOL IsStuck();
+}
+
+simulated function AttachFlag(UTCarriedObject FlagActor, Pawn NewDriver)
+{
+	if ( UTOnslaughtFlag(FlagActor) == None )
+	{
+		// CTF flag needs different offset
+		FlagOffset.X = 50;
+		FlagOffset.Z = 20;
+		FlagRotation.Yaw = 49152;
+		FlagRotation.Roll = 16384;
+	}
+	super.AttachFlag(FlagActor, NewDriver);
 }
 
 /**

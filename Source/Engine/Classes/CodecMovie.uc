@@ -9,6 +9,7 @@ class CodecMovie extends Object
 /** Cached script accessible playback duration of movie. */
 var	const transient	float	PlaybackDuration;
 
+
 cpptext
 {
 	// Can't have pure virtual functions in classes declared in *Classes.h due to DECLARE_CLASS macro being used.

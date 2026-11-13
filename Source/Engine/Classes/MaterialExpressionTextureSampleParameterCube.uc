@@ -6,6 +6,7 @@ class MaterialExpressionTextureSampleParameterCube extends MaterialExpressionTex
 	collapsecategories
 	hidecategories(Object);
 
+
 cpptext
 {
 	virtual FString GetCaption() const;

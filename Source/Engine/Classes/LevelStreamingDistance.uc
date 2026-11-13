@@ -14,6 +14,7 @@ var()	vector	Origin;
 /** Maximum distance to viewer at which the level still is streamed in	*/
 var()	float	MaxDistance;
 
+
 cpptext
 {
 	/**

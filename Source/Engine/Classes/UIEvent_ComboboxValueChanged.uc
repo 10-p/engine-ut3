@@ -1,7 +1,7 @@
 /**
  * This event is activated when the value of a UIComboBox is changed.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved
  */
 class UIEvent_ComboboxValueChanged extends UIEvent_ValueChanged
 	native(inherit);

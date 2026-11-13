@@ -9,6 +9,7 @@ class GenericBrowserType_PhysicsAsset
 	extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

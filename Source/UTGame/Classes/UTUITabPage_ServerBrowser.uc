@@ -7,6 +7,10 @@
 class UTUITabPage_ServerBrowser extends UTTabPage
 	placeable;
 
+`include(Core/Globals.uci)
+`include(UTOnlineConstants.uci)
+
+
 const SERVERBROWSER_SERVERTYPE_LAN		= 0;
 const SERVERBROWSER_SERVERTYPE_UNRANKED	= 1;	//	for platforms which do not support ranked matches, represents a normal internet match.
 const SERVERBROWSER_SERVERTYPE_RANKED	= 2;	// only valid on platforms which support ranked matches
@@ -17,6 +21,8 @@ var transient UIList						ServerList;
 var transient UIList						DetailsList;
 /** reference to the list of mutators for the selected server */
 var transient UIList						MutatorList;
+/** reference to the list of players for the selected server */
+var transient UIList						PlayerList;
 
 /** Reference to a label to display when refreshing. */
 var transient UIObject						RefreshingLabel;
@@ -43,15 +49,12 @@ var transient OnlineSubsystem				OnlineSub;
 var transient OnlineGameInterface			GameInterface;
 
 /** Indices for the button bar buttons */
-var	transient int							BackButtonIdx, JoinButtonIdx, RefreshButtonIdx, CancelButtonIdx, SpectateButtonIdx, DetailsButtonIdx;
+var	transient int							BackButtonIdx, JoinButtonIdx, RefreshButtonIdx, CancelButtonIdx, SpectateButtonIdx, DetailsButtonIdx, PlayerMutDetailsIdx, AddFavoriteIdx;
 
 /** Indicates that the current gametype was changed externally - submit a new query when possible */
 var	private transient bool					bGametypeOutdated, bSpectate;
 
 var	protected	transient	const	name	SearchDSName;
-
-/** Indicates that we're currently processing a join request; prevents user from triggering multiple join requests at once */
-var private transient bool bProcessingJoin;
 
 /**
  * Different actions to take when a query completes.
@@ -89,6 +92,8 @@ var private transient string		ServerPassword;
 /** Tooltip which displays the legend for the SB icons */
 var	private	transient UIToolTip		ServerBrowserToolTip;
 
+/** called when the user moves a server from the history page to the favorites page */
+delegate transient OnAddToFavorite();
 
 /** Go back delegate for this page. */
 delegate transient OnBack();
@@ -127,6 +132,7 @@ event PostInitialize( )
 
 	DetailsList = UIList(FindChild('lstDetails', true));
 	MutatorList = UIList(FindChild('lstMutators', true));
+	PlayerList = UIList(FindChild('lstPlayers', true));
 
 	// Get reference to the refreshing/searching label.
 	RefreshingLabel = FindChild('lblRefreshing', true);
@@ -310,6 +316,14 @@ function SetupButtonBar(UTUIButtonBar ButtonBar)
 	{
 		DetailsButtonIdx = ButtonBar.AppendButton( "<Strings:UTGameUI.ButtonCallouts.ServerDetails>", OnButtonBar_ServerDetails );
 	}
+	else {
+		if (MutatorList != none && PlayerList != none)
+		{
+			PlayerMutDetailsIdx = ButtonBar.AppendButton( "<Strings:UTGameUI.JoinGame.Players>", OnButtonBar_PlayerDetails );
+			PlayerList.SetVisibility(false);
+			MutatorList.SetVisibility(true);
+		}
+	}
 
 	SetupExtraButtons(ButtonBar);
 
@@ -319,7 +333,13 @@ function SetupButtonBar(UTUIButtonBar ButtonBar)
 /**
  * Provides an easy way for child classes to add additional buttons before the ButtonBar's button states are updated
  */
-function SetupExtraButtons( UTUIButtonBar ButtonBar );
+function SetupExtraButtons( UTUIButtonBar ButtonBar )
+{
+	if ( ButtonBar != None )
+	{
+		AddFavoriteIdx = ButtonBar.AppendButton("<Strings:UTGameUI.ButtonCallouts.AddToFavorite>", OnButtonBar_AddFavorite);
+	}
+}
 
 /**
  * Updates the enabled state of certain button bar buttons depending on whether a server is selected or not.
@@ -329,8 +349,11 @@ function UpdateButtonStates()
 	local UTUIFrontEnd UTOwnerScene;
 	local UTUIButtonBar ButtonBar;
 	local UITabControl TabControlOwner;
-	local bool bValidServerSelected, bHasPendingSearches;
-	local int PlayerIndex;
+	local OnlineGameSearchResult SelectedGame;
+	local bool bValidServerSelected, bHasPendingSearches, bIsLANMatch, bIsCampaignMode;
+	local bool bPlayerMutButEnabled, bGameComboEnabled;
+	local int PlayerIndex, CurrentGameMode;
+	local string OutVal;
 
 	TabControlOwner = GetOwnerTabControl();
 	if ( TabControlOwner != None )
@@ -344,6 +367,16 @@ function UpdateButtonStates()
 				PlayerIndex = UTOwnerScene.GetPlayerIndex();
 				bHasPendingSearches = SearchDataStore.HasOutstandingQueries();
 				bValidServerSelected = ServerList != None && ServerList.GetCurrentItem() != INDEX_NONE;
+
+				//Get the currently selected server information
+				if (bValidServerSelected)
+				{
+					SearchDataStore.GetSearchResultFromIndex(ServerList.GetCurrentItem(), SelectedGame);
+					if (SelectedGame.GameSettings != None)
+					{
+						bIsLANMatch = SelectedGame.GameSettings.bIsLanMatch;
+					}
+				}
 
 				if ( CancelButtonIdx != INDEX_NONE )
 				{
@@ -379,9 +412,43 @@ function UpdateButtonStates()
 				{
 					ButtonBar.Buttons[JoinButtonIdx].SetEnabled(bValidServerSelected, PlayerIndex);
 				}
+
+				// Don't allow spectating a campaign game
 				if ( SpectateButtonIdx != INDEX_NONE )
 				{
-					ButtonBar.Buttons[SpectateButtonIdx].SetEnabled(bValidServerSelected, PlayerIndex);
+					if (SelectedGame.GameSettings != None)
+					{
+						if (SelectedGame.GameSettings.GetStringSettingValue(CONTEXT_GAME_MODE, CurrentGameMode))
+						{
+							bIsCampaignMode = (CurrentGameMode == CONTEXT_GAME_MODE_CAMPAIGN);
+						}
+					}
+
+					ButtonBar.Buttons[SpectateButtonIdx].SetEnabled(bValidServerSelected && !bIsCampaignMode, PlayerIndex);
+				}
+
+				// Can't add LAN games as favorites
+				if ( AddFavoriteIdx != INDEX_NONE )
+				{								   
+					ButtonBar.Buttons[AddFavoriteIdx].SetEnabled(!bHasPendingSearches && bValidServerSelected && !bIsLANMatch && !HasSelectedServerInFavorites(GetBestControllerId()));
+				}
+
+				// Can't see player lists in LAN games (force mutator uilist)
+				if (PlayerMutDetailsIdx != INDEX_NONE )
+				{								   
+					bPlayerMutButEnabled = !bHasPendingSearches && bValidServerSelected && !bIsLANMatch;
+					
+					//If we are about to disable the button force the mutators list
+					if (ButtonBar.Buttons[PlayerMutDetailsIdx].IsEnabled() && !bPlayerMutButEnabled)
+					{
+                        //Every time a server update refresh happens, we don't want to switch back to mutators
+						if (bIsLANMatch)
+						{
+							OnButtonBar_MutatorDetails(GetButtonBarButton(PlayerMutDetailsIdx), PlayerIndex);
+						}
+					}
+					
+					ButtonBar.Buttons[PlayerMutDetailsIdx].SetEnabled(bPlayerMutButEnabled);
 				}
 
 				// the refresh button and gametype combo can only be enabled if there are no searches currently working
@@ -392,7 +459,10 @@ function UpdateButtonStates()
 
 				if ( GameTypeCombo != None )
 				{
-					GameTypeCombo.SetEnabled(!bHasPendingSearches && GetDesiredMatchType() != SERVERBROWSER_SERVERTYPE_LAN, PlayerIndex);
+					GetDataStoreStringValue("<Registry:ListAllGameModes>", OutVal);
+					bGameComboEnabled = !bool(OutVal) && (GetDesiredMatchType() != SERVERBROWSER_SERVERTYPE_LAN);
+
+					GameTypeCombo.SetEnabled(!bHasPendingSearches && bGameComboEnabled, PlayerIndex);
 				}
 
 				// we must have a valid server selected in order to activate the Server Details button.
@@ -510,6 +580,7 @@ private function ProcessJoin()
 	local UTUIScene UTScene;
 	local OnlineGameSearchResult GameToJoin;
 	local int ControllerId, CurrentSelection;
+	local UTQueryHelper QH;
 
 	UTScene = UTUIScene(GetScene());
 	if(UTScene.ConditionallyCheckNumControllers())	// Check to make sure that the player has 2 controllers connected if they are trying to join as splitscreen.
@@ -529,17 +600,18 @@ private function ProcessJoin()
 
 				if (GameToJoin.GameSettings != None)
 				{
-					bProcessingJoin = true;
-
 					// Set the delegate for notification
 					GameInterface.AddJoinOnlineGameCompleteDelegate(OnJoinGameComplete);
 
 					// Start the async task
 					ControllerId = GetBestControllerId();
-					if (!GameInterface.JoinOnlineGame(ControllerId,GameToJoin))
+					if (!GameInterface.JoinOnlineGame(ControllerId,GameToJoin) && GameToJoin.GameSettings.ServerIP != "")
 					{
-						//@todo - should we do anything here?  OnJoinGameComplete will be called even if the call to JoinOnlineGame returns FALSE.
-						bProcessingJoin = false;
+						// Joining through Gamespy failed; ask if the client wants to connect directly
+						QH = Class'UTQueryHelper'.static.GetQueryHelper(UTScene);
+
+						// We don't want the URL parameter to contain 'Open ', so strip the first 5 characters from BuildJoinURL
+						QH.DisplayFindIPError(True, Mid(BuildJoinURL(GameToJoin.GameSettings.ServerIP), 5));
 					}
 				}
 				else
@@ -567,8 +639,6 @@ private function ProcessJoin()
 		bSpectate = false;
 		ServerPassword = "";
 	}
-
-	UpdateButtonStates();
 }
 
 /** Callback for when the join completes. */
@@ -578,8 +648,6 @@ function OnJoinGameComplete(bool bSuccessful)
 	local UTUIScene UTOwnerScene;
 
 	`Log(`location@`showvar(bSuccessful));
-
-	bProcessingJoin = false;
 
 	// Figure out if we have an online subsystem registered
 	if (GameInterface != None)
@@ -605,13 +673,7 @@ function OnJoinGameComplete(bool bSuccessful)
 		}
 		else
 		{
-			GameInterface.DestroyOnlineGame();
-			// Display error message
-			UTOwnerScene = UTUIScene(GetScene());
-			if (UTOwnerScene != None)
-			{
-				UTOwnerScene.DisplayMessageBox("<Strings:UTGameUI.Errors.ConnectionLost_Message>","<Strings:UTGameUI.Errors.ConnectionLost_Title>");
-			}
+			// display error message
 		}
 
 		// Remove the delegate from the list
@@ -620,7 +682,6 @@ function OnJoinGameComplete(bool bSuccessful)
 
 	bSpectate = false;
 	ServerPassword = "";
-	UpdateButtonStates();
 }
 
 /**
@@ -782,7 +843,7 @@ function SubmitServerListQuery( int PlayerIndex )
 }
 
 /**
- * Delegate fired each time a new server is recieved, or when the action completes (if there was an error)
+ * Delegate fired each time a new server is received, or when the action completes (if there was an error)
  *
  * @param bWasSuccessful true if the async action completed without error, false if there was an error
  */
@@ -839,6 +900,11 @@ function OnFindOnlineGamesComplete(bool bWasSuccessful)
 			OnCancelSearchComplete(true);
 		}
 	}
+	else
+	{
+		//Update the details of the server we have currently selected
+		OnServerList_ValueChanged(self, GetBestPlayerIndex());
+	}
 }
 
 /**
@@ -861,20 +927,17 @@ function bool AllowJoinServer()
 {
 	local bool bResult;
 
-	if ( !bProcessingJoin )
+	bResult = true;
+	if ( GameInterface != None )
 	{
-		bResult = true;
-		if ( GameInterface != None )
+		// see if we still have searches pending
+		if ( SearchDataStore != None && SearchDataStore.HasOutstandingQueries() )
 		{
-			// see if we still have searches pending
-			if ( SearchDataStore != None && SearchDataStore.HasOutstandingQueries() )
-			{
-				// don't allow the scene to close
-				bResult = false;
+			// don't allow the scene to close
+			bResult = false;
 
-				// we will join the selected server when the query is complete
-				CancelQuery(QUERYACTION_JoinServer);
-			}
+			// we will join the selected server when the query is complete
+			CancelQuery(QUERYACTION_JoinServer);
 		}
 	}
 
@@ -915,7 +978,6 @@ function bool AllowCloseScene()
  */
 function CancelQuery( optional EQueryCompletionAction DesiredCancelAction=QUERYACTION_Default )
 {
-	`log(`location @ `showenum(EQueryCompletionAction,DesiredCancelAction) @ `showenum(EQueryCompletionAction,QueryCompletionAction) @ `showvar(SearchDataStore.HasOutstandingQueries(),bOutstandingQueries),,'DevOnline');
 	if ( QueryCompletionAction == QUERYACTION_None )
 	{
 		QueryCompletionAction = DesiredCancelAction;
@@ -946,6 +1008,11 @@ function OnCancelSearchComplete( bool bWasSuccessful )
 	local UTUIScene UTOwnerScene;
 	local UTUIScene_MessageBox MessageBoxScene;
 
+	if (RefreshingLabel != None)
+	{
+		RefreshingLabel.SetVisibility(false);
+	}
+	
 	if ( bWasSuccessful )
 	{
 		CurrentAction = QueryCompletionAction;
@@ -960,14 +1027,6 @@ function OnCancelSearchComplete( bool bWasSuccessful )
 
 		case QUERYACTION_JoinServer:
 			JoinServer();
-
-			UpdateButtonStates();
-
-			// Hide refreshing label.
-			if ( RefreshingLabel != None )
-			{
-				RefreshingLabel.SetVisibility(false);
-			}
 			break;
 
 		case QUERYACTION_RefreshAll:
@@ -976,24 +1035,11 @@ function OnCancelSearchComplete( bool bWasSuccessful )
 			{
 				SearchDataStore.ClearAllSearchResults();
 			}
-			UpdateButtonStates();
-
-			// Hide refreshing label.
-			if ( RefreshingLabel != None )
-			{
-				RefreshingLabel.SetVisibility(false);
-			}
 			break;
 
 		default:
 			// don't do anything - just update the enabled state of the button bar buttons
 			UpdateButtonStates();
-
-			// Hide refreshing label.
-			if ( RefreshingLabel != None )
-			{
-				RefreshingLabel.SetVisibility(false);
-			}
 			break;
 		}
 	}
@@ -1042,13 +1088,19 @@ function RefreshDetailsList()
 		SearchDataStore.ServerDetailsProvider.SearchResultsRow = ServerList.GetCurrentItem();
 	}
 
-	if ( DetailsList != None )
+	if (DetailsList != None)
 	{
 		DetailsList.RefreshSubscriberValue();
 	}
-	if ( MutatorList != None )
+
+	if (MutatorList != None)
 	{
-		MutatorList.RefreshSubscriberValue();
+	   MutatorList.RefreshSubscriberValue();
+	}
+	
+	if (PlayerList != None)
+	{
+	   PlayerList.RefreshSubscriberValue();
 	}
 }
 
@@ -1059,24 +1111,13 @@ function RefreshDetailsList()
 function ShowServerDetails()
 {
 	local int ServerIndex;
-	local UTUIFrontEnd ServerDetailScene;
-	local UILabel DetailTitleLabel;
 
 	if ( SearchDataStore != None )
 	{
 		ServerIndex = SearchDataStore.ServerDetailsProvider.SearchResultsRow;
 		if ( ServerIndex != INDEX_NONE )
 		{
-			ServerDetailScene = UTUIFrontEnd(UTUIScene(GetScene()).OpenSceneByName("UI_Scenes_FrontEnd.Popups.ServerDetails"));
-			if ( ServerDetailScene != None )
-			{
-				// don't show the title label on this popup.
-				DetailTitleLabel = ServerDetailScene.GetTitleLabel();
-				if ( DetailTitleLabel != None )
-				{
-					DetailTitleLabel.SetVisibility(false);
-				}
-			}
+			UTUIScene(GetScene()).OpenSceneByName("UI_Scenes_FrontEnd.Popups.ServerDetails");
 		}
 		else
 		{
@@ -1100,7 +1141,6 @@ function ShowServerDetails()
 function bool HandleInputKey( const out InputEventParameters EventParms )
 {
 	local bool bResult;
-	local UTUIButtonBarButton Button;
 
 	bResult=false;
 
@@ -1108,49 +1148,34 @@ function bool HandleInputKey( const out InputEventParameters EventParms )
 	{
 		if ( EventParms.InputKeyName=='XboxTypeS_X' )
 		{
-			Button = GetButtonBarButton(RefreshButtonIdx);
-			if ( Button == None || Button.OnClicked == None
-			||	!Button.OnClicked(Button, EventParms.PlayerIndex) )
-			{
-				OnButtonBar_Refresh(Button, EventParms.PlayerIndex);
-			}
+			OnButtonBar_Refresh(GetButtonBarButton(RefreshButtonIdx), EventParms.PlayerIndex);
 			bResult=true;
 		}
 		else if( EventParms.InputKeyName=='XboxTypeS_B' || EventParms.InputKeyName=='Escape' )
 		{
-			Button = GetButtonBarButton(BackButtonIdx);
-			if ( Button == None )
+			if ( BackButtonIdx != INDEX_NONE )
 			{
-				Button = GetButtonBarButton(CancelButtonIdx);
+				OnButtonBar_Back(GetButtonBarButton(BackButtonIdx), EventParms.PlayerIndex);
 			}
-
-			if ( Button == None || Button.OnClicked == None
-			||	!Button.OnClicked(Button, EventParms.PlayerIndex) )
+			else if ( CancelButtonIdx != INDEX_NONE )
 			{
-				OnButtonBar_Back(Button, EventParms.PlayerIndex);
+				OnButtonBar_CancelQuery(GetButtonBarButton(CancelButtonIdx), EventParms.PlayerIndex);
 			}
 			bResult=true;
 		}
 		else if ( EventParms.InputKeyName == 'XboxTypeS_Y' && IsConsole() )
 		{
-			Button = GetButtonBarButton(DetailsButtonIdx);
-			if ( Button == None || Button.OnClicked == None
-			||	!Button.OnClicked(Button, EventParms.PlayerIndex) )
-			{
-				OnButtonBar_ServerDetails(Button, EventParms.PlayerIndex);
-			}
+			OnButtonBar_ServerDetails(GetButtonBarButton(DetailsButtonIdx), EventParms.PlayerIndex);
 			bResult = true;
 		}
 		else if ( EventParms.InputKeyName == 'XboxTypeS_LeftTrigger' )
 		{
-			Button = GetButtonBarButton(SpectateButtonIdx);
-			if ( Button == None || Button.OnClicked == None
-			||	!Button.OnClicked(Button, EventParms.PlayerIndex) )
-			{
-				OnButtonBar_SpectateServer(Button, EventParms.PlayerIndex);
-			}
+			OnButtonBar_SpectateServer(GetButtonBarButton(SpectateButtonIdx), EventParms.PlayerIndex);
 			bResult = true;
 		}
+
+		//@todo ronp - cancel search on console?
+		//else
 	}
 
 	return bResult;
@@ -1195,6 +1220,10 @@ function bool OnButtonBar_Refresh(UIScreenObject InButton, int InPlayerIndex)
 	if ( InButton != None && InButton.IsEnabled(InPlayerIndex) )
 	{
 		RefreshServerList(InPlayerIndex);
+		if (ServerList.CanAcceptFocus())
+		{
+			ServerList.SetFocus(none);
+		}
 	}
 	return true;
 }
@@ -1204,6 +1233,10 @@ function bool OnButtonBar_CancelQuery( UIScreenObject InButton, int inPlayerInde
 	if ( InButton != None && InButton.IsEnabled(InPlayerIndex) )
 	{
 		CancelQuery();
+		if (ServerList.CanAcceptFocus())
+		{
+			ServerList.SetFocus(none);
+		}
 	}
 	return true;
 }
@@ -1218,6 +1251,40 @@ function bool OnButtonBar_ServerDetails( UIScreenObject InButton, int InPlayerIn
 	return true;
 }
 
+function bool OnButtonBar_PlayerDetails( UIScreenObject InButton, int InPlayerIndex )
+{
+	local UTUIButtonBar ButtonBar;
+	ButtonBar = GetButtonBar();
+	if ( ButtonBar != None && InButton != None && InButton.IsEnabled(InPlayerIndex) && MutatorList != None && PlayerList != None )
+	{
+		MutatorList.SetVisibility(false);
+		PlayerList.SetVisibility(true);
+		ButtonBar.SetButton(PlayerMutDetailsIdx, "<Strings:UTGameUI.Frontend.TabCaption_Mutators>", OnButtonBar_MutatorDetails);
+		if (ServerList.CanAcceptFocus())
+		{
+		   ServerList.SetFocus(none);
+		}
+	}
+	return true;
+}
+
+function bool OnButtonBar_MutatorDetails( UIScreenObject InButton, int InPlayerIndex )
+{
+	local UTUIButtonBar ButtonBar;
+	ButtonBar = GetButtonBar();
+	if ( ButtonBar != None && InButton != None && InButton.IsEnabled(InPlayerIndex) && MutatorList != None && PlayerList != None  )
+	{
+		PlayerList.SetVisibility(false);
+		MutatorList.SetVisibility(true);
+		ButtonBar.SetButton(PlayerMutDetailsIdx, "<Strings:UTGameUI.Campaign.PlayerLabel>", OnButtonBar_PlayerDetails);
+		if (ServerList.CanAcceptFocus())
+		{
+			ServerList.SetFocus(none);
+		}
+	}
+	return true;
+}
+
 /** Server List - Submit Selection. */
 function OnServerList_SubmitSelection( UIList Sender, int PlayerIndex )
 {
@@ -1227,14 +1294,101 @@ function OnServerList_SubmitSelection( UIList Sender, int PlayerIndex )
 /** Server List - Value Changed. */
 function OnServerList_ValueChanged( UIObject Sender, int PlayerIndex )
 {
+	local int CurrentSelection;
+	local OnlineGameSearchResult SelectedGame;
+
 	RefreshDetailsList();
 	if ( IsVisible() )
 	{
+		if (!SearchDataStore.HasOutstandingQueries())
+		{
+			//Fire off a query to get extended data
+			CurrentSelection = ServerList.GetCurrentItem();
+			if ( SearchDataStore.GetSearchResultFromIndex(CurrentSelection, SelectedGame) && SelectedGame.GameSettings.bIsLanMatch == false )
+			{
+				// Add a delegate for when the search completes.  We will use this callback to do any post searching work.
+				GameInterface.AddFindOnlineGamesCompleteDelegate(OnUpdateServerComplete);
+				if (GameInterface.QueryAuxServerInfo(PlayerIndex, SearchDataStore.GetCurrentGameSearch(), SelectedGame) == false)
+				{
+					OnUpdateServerComplete(false);
+				}
+			}
+		}
+
 		UpdateButtonStates();
 	}
 	else
 	{
 		bGametypeOutdated = true;
+	}
+}
+
+//Called after the individual server updates are complete (player names/etc)
+function OnUpdateServerComplete(bool bWasSuccessful)
+{
+	if (bWasSuccessful)
+	{	   
+		RefreshDetailsList();
+		if ( IsVisible() )
+		{
+			UpdateButtonStates();
+		}
+	}
+
+	//Don't clear the delegate if we have other outstanding queries
+	if ( !SearchDataStore.HasOutstandingQueries() )
+	{
+		GameInterface.ClearFindOnlineGamesCompleteDelegate(OnUpdateServerComplete);
+	}
+}
+
+/** ButtonBar - Add to favorite */
+function bool OnButtonBar_AddFavorite(UIScreenObject InButton, int InPlayerIndex)
+{
+	if ( InButton != None && InButton.IsEnabled(InPlayerIndex) )
+	{
+		AddToFavorites(InPlayerIndex);
+		if (ServerList.CanAcceptFocus())
+		{
+			ServerList.SetFocus(none);
+		}
+	}
+	return true;
+}
+
+/**
+* Adds the selected server to the list of favorites
+*/
+function AddToFavorites( int inPlayerIndex )
+{
+	local int CurrentSelection, ControllerId;
+	local OnlineGameSearchResult SelectedGame;
+	local UTDataStore_GameSearchFavorites FavsDataStore;
+	local UITabControl TabControlOwner;
+
+	CurrentSelection = ServerList.GetCurrentItem();
+
+	if ( SearchDataStore.GetSearchResultFromIndex(CurrentSelection, SelectedGame) )
+	{
+		ControllerId = GetBestControllerId();
+		FavsDataStore = GetFavoritesDataStore();
+
+		// if this server isn't already in the list of favorites
+		if ( FavsDataStore != None && !HasServerInFavorites(ControllerId, SelectedGame.GameSettings.OwningPlayerId) )
+		{
+			// add it
+			if (FavsDataStore.AddServerPlusIP(ControllerId, SelectedGame.GameSettings.OwningPlayerId, SelectedGame.GameSettings.OwningPlayerName,
+								SelectedGame.GameSettings.ServerIP))
+			{
+				TabControlOwner = GetOwnerTabControl();
+				if ( TabControlOwner != None && TabControlOwner.ActivePage == Self )
+				{
+					OnAddToFavorite();
+				}
+
+				UpdateButtonStates();
+			}
+		}
 	}
 }
 
@@ -1274,7 +1428,8 @@ function int GetGameTypeSearchProviderIndex( optional string GameClassName )
 		}
 		else
 		{
-			ProviderIdx = INDEX_NONE;
+			// If the gametype has no search class set, default to the custom search object (which will filter for the actual gameclass)
+			ProviderIdx = SearchDataStore.FindSearchConfigurationIndex('UTGameSearchCustom');
 		}
 	}
 
@@ -1292,9 +1447,11 @@ function OnGameTypeChanged( UIObject Sender, int PlayerIndex )
 {
 	local int ProviderIdx;
 	local array<UIDataStore> BoundDataStores;
-	local string GameTypeClassName;
+	local string GameTypeClassName, OptStr;
 
-	if (IsVisible()
+	GetDataStoreStringValue("<Registry:ListAllGameModes>", OptStr);
+
+	if (!bool(OptStr) && !IsConsole() && IsVisible()
 	&&	GameTypeCombo != None && GameTypeCombo.ComboList != None
 
 	// calling SaveSubscriberValue on the combobox list will set the currently selected gametype as the value for the UTMenuItems:GameModeFilter field
@@ -1306,15 +1463,15 @@ function OnGameTypeChanged( UIObject Sender, int PlayerIndex )
 		// make sure to update the GameSettings value - this is used to build the join URL
 		SetDataStoreStringValue("<UTGameSettings:CustomGameMode>", GameTypeClassName);
 
-		// find the index into the UTMenuItems data store for the gametype with the specified class name
+		// find the index into the GameSearch data store for the gametype with the specified class name
+		// *THIS IS NOT THE SAME AS THE MENU ITEM DATASTORE INDEX*
 		ProviderIdx = GetGameTypeSearchProviderIndex(GameTypeClassName);
 		`Log(`location@"- Game mode filter class set to" @ GameTypeClassName @ "(" $ ProviderIdx $ ")");
 
 		if ( ProviderIdx != INDEX_NONE )
 		{
-			MenuItemDataStore.GameModeFilter = ProviderIdx;
-
 			// update the online game search data store's current gametype
+			UTDataStore_GameSearchDM(SearchDataStore).CustomGameTypeClass = GameTypeClassName;
 			SearchDataStore.SetCurrentByIndex(ProviderIdx, false);
 			OnSwitchedGameType();
 
@@ -1329,11 +1486,23 @@ function OnGameTypeChanged( UIObject Sender, int PlayerIndex )
  */
 function NotifyGameTypeChanged()
 {
+	local string OptStr;
+
 	if ( IsVisible() )
 	{
-		// update the gametype combo to reflect the currently selected gametype.  This will cause OnGameTypeChanged
-		// to be called
-		GameTypeCombo.ComboList.RefreshSubscriberValue();
+		if (GameTypeCombo != None && !IsConsole())
+		{
+			GetDataStoreStringValue("<Registry:ListAllGameModes>", OptStr);
+
+			// update the gametype combo to reflect the currently selected gametype.  This will cause OnGameTypeChanged
+			// to be called
+			if (!bool(OptStr))
+				GameTypeCombo.ComboList.RefreshSubscriberValue();
+		}
+		else
+		{
+			ConditionalRefreshServerList(GetBestPlayerIndex());
+		}
 	}
 	else
 	{
@@ -1410,7 +1579,23 @@ function bool CheckToolTipPosition( UIToolTip Sender )
 /**
  * Wrapper for getting a reference to the favorites data store.  Stub for child classes.
  */
-function UTDataStore_GameSearchFavorites GetFavoritesDataStore();
+function UTDataStore_GameSearchFavorites GetFavoritesDataStore()
+{
+	local UTDataStore_GameSearchDM GameSearchDataStore;
+	local UTDataStore_GameSearchHistory HistorySearchDataStore;
+
+	GameSearchDataStore = UTDataStore_GameSearchDM(SearchDataStore);
+	if (GameSearchDataStore != None)
+	{
+		HistorySearchDataStore = GameSearchDataStore.HistoryGameSearchDataStore;
+		if (HistorySearchDataStore != None)
+		{
+			return HistorySearchDataStore.FavoritesGameSearchDataStore;
+		}
+	}
+
+	return None;
+}
 
 /**
  * Determines whether the server with the specified Id is in the list of favorites.
@@ -1466,5 +1651,4 @@ defaultproperties
 	JoinButtonIdx=INDEX_NONE
 	RefreshButtonIdx=INDEX_NONE
 	DetailsButtonIdx=INDEX_NONE
-	SpectateButtonIdx=INDEX_NONE
 }

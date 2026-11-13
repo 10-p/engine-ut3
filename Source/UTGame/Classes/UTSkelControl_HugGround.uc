@@ -24,6 +24,7 @@ var() float MaxTranslationPerSec;
 /** time bone transforms were last updated */
 var transient float LastUpdateTime;
 
+
 cpptext
 {
 	virtual void CalculateNewBoneTransforms(INT BoneIndex, USkeletalMeshComponent* SkelComp, TArray<FMatrix>& OutBoneTransforms);

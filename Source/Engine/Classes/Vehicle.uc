@@ -59,6 +59,8 @@ var		bool	bSeparateTurretFocus;	// hint for AI (for tank type turreted vehicles)
 var		bool	bFollowLookDir;			// used by AI to know that controller's rotation determines vehicle rotation
 var		bool	bHasHandbrake;			// hint for AI
 var		bool	bScriptedRise;			// hint for AI
+var		bool	bDuckObstacles;			// checks for and ducks under obstacles
+
 /** if set, AI avoids going in reverse unless it has to */
 var		bool	bAvoidReversing;
 
@@ -86,6 +88,7 @@ var() bool		bIgnoreStallZ;
 
 /** If true, do extra traces to vehicle extremities for net relevancy checks */
 var bool bDoExtraNetRelevancyTraces;
+
 
 cpptext
 {
@@ -683,7 +686,7 @@ function AdjustDriverDamage(out int Damage, Controller InstigatedBy, Vector HitL
  	}
 }
 
-function ThrowActiveWeapon( optional class<DamageType> DamageType ) {}
+function ThrowActiveWeapon() {}
 
 function bool Died(Controller Killer, class<DamageType> DamageType, vector HitLocation)
 {
@@ -829,8 +832,14 @@ event bool EncroachingOn(Actor Other)
 	}
 
 	// If its a non-vehicle pawn, do lots of damage.
-	Other.TakeDamage(10000, GetCollisionDamageInstigator(), Other.Location, Velocity * P.Mass, CrushedDamageType);
+	PancakeOther(P);
 	return false;
+}
+
+/** Crush the pawn vehicle is encroaching */
+function PancakeOther(Pawn Other)
+{
+	Other.TakeDamage(10000, GetCollisionDamageInstigator(), Other.Location, Velocity * Other.Mass, CrushedDamageType);
 }
 
 /** CrushedBy()

@@ -7,6 +7,7 @@ class LightVolume extends Volume
 	native
 	placeable;
 
+
 cpptext
 {
 	/**

@@ -13,6 +13,7 @@ var array<name> SeqStack;
 /** If true, when the last sequence in the stack is reached, it will be looped */
 var bool bLoopLastSequence;
 
+
 cpptext
 {
 	virtual void OnAnimEnd(FLOAT PlayedTime, FLOAT ExcessTime);

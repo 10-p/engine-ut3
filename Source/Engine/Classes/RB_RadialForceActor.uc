@@ -55,6 +55,7 @@ var()	bool	bForceApplyToProjectiles;
 var()	const RBCollisionChannelContainer CollideWithChannels;
 
 
+
 cpptext
 {	
 	virtual void PostEditChange(UProperty* PropertyThatChanged);

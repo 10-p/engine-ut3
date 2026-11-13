@@ -1,7 +1,7 @@
 /**
  * Once upon a time these turrets actually had shields. Really.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
  */
 
 class UTVehicle_ShieldedTurret extends UTVehicle_TrackTurretBase

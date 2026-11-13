@@ -6,6 +6,7 @@
 class UIAction_MoveListItem extends UIAction
 	native(inherit);
 
+
 cpptext
 {
 	/**

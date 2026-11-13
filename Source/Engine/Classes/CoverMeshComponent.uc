@@ -11,6 +11,7 @@ cpptext
 	virtual UBOOL ShouldRecreateProxyOnUpdateTransform() const;
 	virtual void UpdateMeshes() {};
 };
+;
 
 struct native CoverMeshes
 {
@@ -52,10 +53,12 @@ defaultproperties
 						  Base=StaticMesh'NodeBuddies.3D_Icons.NodeBuddy__BASE_TALL',
 						  LeanLeft=StaticMesh'NodeBuddies.3D_Icons.NodeBuddy_LeanLeftS',
 						  LeanRight=StaticMesh'NodeBuddies.3D_Icons.NodeBuddy_LeanRightS',
+						  Mantle=StaticMesh'NodeBuddies.NodeBuddy_PerchMantle',
 						  SlipLeft=StaticMesh'NodeBuddies.3D_Icons.NodeBuddy_CoverSlipLeft',
 						  SlipRight=StaticMesh'NodeBuddies.3D_Icons.NodeBuddy_CoverSlipRight',
 						  SwatLeft=StaticMesh'NodeBuddies.3D_Icons.NodeBuddy_SwatLeft',
 						  SwatRight=StaticMesh'NodeBuddies.3D_Icons.NodeBuddy_SwatRight',
+						  PopUp=StaticMesh'NodeBuddies.NodeBuddy_PerchClimb',
 						)}
 	Meshes(CT_MidLevel)={(
 						  Base=StaticMesh'NodeBuddies.3D_Icons.NodeBuddy__BASE_SHORT',

@@ -7,6 +7,7 @@ class UTUICharacterPartMenuList extends UTUIMenuList
 	native(UIFrontEnd)
 	placeable;
 
+
 cpptext
 {
 	/* === UUIObject interface === */

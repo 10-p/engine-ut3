@@ -4,6 +4,7 @@
 class PhATSkeletalMeshComponent extends SkeletalMeshComponent
 	native;
 
+
 cpptext
 {
 	// UPrimitiveComponent interface.

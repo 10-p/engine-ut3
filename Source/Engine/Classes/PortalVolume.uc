@@ -11,6 +11,7 @@ class PortalVolume extends Volume
 /** List of teleporters residing in this volume */
 var				array<PortalTeleporter>		Portals;
 
+
 cpptext
 {
 	/**

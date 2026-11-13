@@ -3,9 +3,10 @@
  *
  * Part of the unrealscript execution and compilation regression framework.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved
  */
 class Test0020_Commandlet extends TestCommandletBase;
+`include(Core/Globals.uci)
 
 event int Main( string Parms )
 {

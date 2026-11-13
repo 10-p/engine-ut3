@@ -48,6 +48,7 @@ var float LastValidTargetUpdateTime;
 /** Cue to play when the bolt/drone thing fires its beam */
 var const protected SoundCue BeamFireCue;
 
+
 cpptext
 {
 	virtual void TickSpecial( FLOAT DeltaSeconds );

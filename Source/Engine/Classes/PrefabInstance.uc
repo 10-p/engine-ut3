@@ -32,6 +32,7 @@ var	const			array<object>			PI_ReferencedObjects;
 var	const			array<string>			PI_SavedNames;
 var	const native	Map{UObject*,INT}		PI_ObjectMap;
 
+
 cpptext
 {
 

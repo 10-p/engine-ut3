@@ -14,6 +14,7 @@ var(Presentation)	editinline	const	UIComp_DrawImage		BackgroundImageComponent;
 /** Whether or not this list should be able to save out to its dataprovider. */
 var transient bool bAllowSaving;
 
+
 cpptext
 {
 	/* === UIObject interface === */

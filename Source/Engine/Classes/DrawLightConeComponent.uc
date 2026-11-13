@@ -5,6 +5,7 @@ class DrawLightConeComponent extends DrawConeComponent
 	native
 	hidecategories(Physics,Collision,PrimitiveComponent,Rendering);
 
+
 cpptext
 {
 	/**

@@ -23,6 +23,7 @@ enum DistributionParamMode
 
 var()	DistributionParamMode	ParamMode;
 
+
 cpptext
 {
 	virtual FLOAT GetValue( FLOAT F = 0.f, UObject* Data = NULL );

@@ -7,6 +7,7 @@ class SkelControlLookAt extends SkelControlBase
  *	Controller that rotates a single bone to 'look at' a given target.
  */
  
+
 cpptext
 {
 	// USkelControlBase interface

@@ -6,6 +6,7 @@
 class UIDataStore_Fonts extends UIDataStore
 	native(inherit);
 
+
 cpptext
 {
 	/* === UIDataProvider interface === */

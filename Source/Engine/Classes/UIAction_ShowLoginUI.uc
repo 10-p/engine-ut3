@@ -12,6 +12,7 @@ var bool bIsDone;
 /** Whether to show the online only enabled profiles or not */
 var() bool bShowOnlineOnly;
 
+
 cpptext
 {
 	/**

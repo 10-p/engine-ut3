@@ -11,6 +11,7 @@ var(Manta)	float		SpinUpTime;
 var(Manta)	bool		bCounterClockwise;
 var			float		RotationsPerSecond, DesiredRotationsPerSecond;
 
+
 cpptext
 {
 	virtual void TickSkelControl(FLOAT DeltaSeconds, USkeletalMeshComponent* SkelComp);

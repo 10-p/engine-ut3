@@ -8,6 +8,7 @@
 class ArchetypeThumbnailRenderer extends IconThumbnailRenderer
 	native;
 
+
 cpptext
 {
 	/**

@@ -1,7 +1,7 @@
 /**
  * Demonstrates and verifies boolean comparison functionality for delegates.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 2007 Epic Games, Inc. All Rights Reserved
  */
 class Test0024_DelegateComparison extends TestClassBase;
 

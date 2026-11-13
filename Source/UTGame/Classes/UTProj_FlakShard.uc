@@ -29,6 +29,7 @@ var CameraAnim ShortRangeKillAnim;
 /* if true, shard is fading out */
 var bool bShrinking;
 
+
 cpptext
 {
 	virtual void TickSpecial(float DeltaTime);

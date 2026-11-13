@@ -9,6 +9,7 @@ class UTGameInteraction extends UIInteraction
 /** Semaphore for blocking UI input. */
 var int		BlockUIInputSemaphore;
 
+
 cpptext
 {
 	/**

@@ -15,6 +15,7 @@ class UIDataStore extends UIDataProvider
 	native(inherit)
 	abstract;
 
+
 cpptext
 {
 	/**

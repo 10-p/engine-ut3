@@ -36,6 +36,7 @@ final native function ResetLight();
 /** called when the light has burnt out */
 delegate OnLightFinished(UTExplosionLight Light);
 
+
 cpptext
 {
 	virtual void Attach();

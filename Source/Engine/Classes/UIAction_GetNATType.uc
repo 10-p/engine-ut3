@@ -8,6 +8,7 @@ class UIAction_GetNATType extends UIAction
 	config(UI);
 
 
+
 cpptext
 {
 	/**

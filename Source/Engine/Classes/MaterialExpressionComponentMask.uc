@@ -13,6 +13,7 @@ var() bool	R,
 			B,
 			A;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

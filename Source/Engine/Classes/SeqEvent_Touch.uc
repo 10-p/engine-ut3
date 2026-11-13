@@ -18,6 +18,7 @@ protected:
 	// hide the default implementation to force use of CheckTouchActivate/CheckUnTouchActivate
 	virtual UBOOL CheckActivate(AActor *InOriginator, AActor *InInstigator, UBOOL bTest=FALSE, TArray<INT>* ActivateIndices = NULL, UBOOL bPushTop = FALSE);
 };
+;
 
 //==========================
 // Base variables

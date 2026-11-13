@@ -8,10 +8,11 @@ class FogVolumeLinearHalfspaceDensityComponent extends FogVolumeDensityComponent
 	editinlinenew;
 
 /** The linear distance based density coefficient */
-var()	interp	float	PlaneDistanceFactor;
+var()	const	interp	float	PlaneDistanceFactor;
 
 /** The plane that defines the fogged halfspace.  The normal of this plane faces away from the fogged halfspace. */
-var		interp	plane	HalfspacePlane;
+var		const	interp	plane	HalfspacePlane;
+
 
 cpptext
 {

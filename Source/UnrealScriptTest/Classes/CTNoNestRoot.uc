@@ -1,7 +1,7 @@
 /**
  * Used for testing and verifying actors which contain components that do not themselves contain components or subobjects.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved
  */
 class CTNoNestRoot extends ComponentTestActorBase
 	native;

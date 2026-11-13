@@ -41,6 +41,7 @@ var transient bool	bInitialized;
 var transient bool	bDormant;
 var transient bool	bLastDirWasBackwards;
 
+
 cpptext
 {
 	FLOAT CalcAdjustment(FVector TraceStart, FVector TraceEnd, FVector Offsets, AActor* Owner);

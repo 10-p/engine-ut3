@@ -8,6 +8,7 @@ class SpotLightMovable extends SpotLight
 	placeable;
 
 
+
 cpptext
 {
 public:

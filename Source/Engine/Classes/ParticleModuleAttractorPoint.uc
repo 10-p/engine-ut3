@@ -4,6 +4,7 @@
 class ParticleModuleAttractorPoint extends ParticleModuleAttractorBase
 	native(Particle)
 	editinlinenew
+	collapsecategories
 	hidecategories(Object);
 
 /**	The position of the point attractor from the source of the emitter.		*/
@@ -23,6 +24,7 @@ var(Attractor) bool									bAffectBaseVelocity;
 
 /**	If TRUE, set the velocity.												*/
 var(Attractor) bool									bOverrideVelocity;
+
 
 cpptext
 {

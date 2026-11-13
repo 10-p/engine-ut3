@@ -7,6 +7,7 @@ class UIDynamicDataProvider extends UIPropertyDataProvider
 	native(inherit)
 	abstract;
 
+
 cpptext
 {
 	/* === UUIDynamicDataProvider interface === */

@@ -1,7 +1,7 @@
 /**
  * This class acts as the root for all layer data associated with a scene in the UI editor.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved
  */
 class UILayerRoot extends UILayer
 	native(inherit);

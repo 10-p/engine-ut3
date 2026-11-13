@@ -1,11 +1,10 @@
 /**
+ * Copyright 1998-2008 Epic Games, Inc.
  *
  * A font object, containing information about a set of glyphs.
  * The glyph bitmaps are stored in the contained textures, while
  * the font database only contains the coordinates of the individual
  * glyph.
- * 
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
  */
 class Font extends Object
 	hidecategories(object)
@@ -23,9 +22,10 @@ struct immutable native FontCharacter
 	var() int StartV;
 	var() int USize;
 	var() int VSize;
-	var() BYTE TextureIndex;
+	var() editconst BYTE TextureIndex;
 	var() int VerticalOffset;
 
+	
 	structcpptext
 	{
 		// Serializer.
@@ -72,6 +72,7 @@ var() FontImportOptionsData ImportOptions;
 /** Number of characters in the font, not including multiple instances of the same character (for multi-fonts).
     This is cached at load-time or creation time, and is never serialized. */
 var transient int NumCharacters;
+
 
 
 cpptext

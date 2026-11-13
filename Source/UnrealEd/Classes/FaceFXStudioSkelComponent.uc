@@ -6,6 +6,7 @@ class FaceFXStudioSkelComponent extends SkeletalMeshComponent
 
 var transient native const pointer RenderWidgetUE3Ptr;
 
+
 cpptext
 {
 	// UPrimitiveComponent interface.

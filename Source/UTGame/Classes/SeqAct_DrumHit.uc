@@ -6,6 +6,7 @@
 class SeqAct_DrumHit extends SeqAct_Latent
 	native(Sequence);
 
+
 cpptext
 {
 	// override default activated behavior

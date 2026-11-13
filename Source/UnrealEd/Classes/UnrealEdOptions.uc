@@ -8,6 +8,7 @@ class UnrealEdOptions extends Object
 	native;
 
 
+
 cpptext
 {
 public:

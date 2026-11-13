@@ -8,6 +8,7 @@
 class ProscribedReachSpec extends ReachSpec
 	native;
 
+
 cpptext
 {
 	virtual FPlane PathColor()

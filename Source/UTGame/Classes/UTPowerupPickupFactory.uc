@@ -13,6 +13,7 @@ var PrimitiveComponent Spinner;
 /** extra spinning particles (rotated in C++ when visible) */
 var UTParticleSystemComponent ParticleEffects;
 
+
 cpptext
 {
 	virtual void TickSpecial(FLOAT DeltaSeconds);
@@ -99,4 +100,6 @@ defaultproperties
 	End Object
 	Spinner=StaticMeshComponent1
  	Components.Add(StaticMeshComponent1)
+
+	bTrackPickup=true
 }

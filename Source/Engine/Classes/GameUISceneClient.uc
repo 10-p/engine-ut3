@@ -8,6 +8,8 @@ class GameUISceneClient extends UISceneClient
 	native(UIPrivate)
 	config(UI);
 
+`include(Core/Globals.uci)
+
 /**
  * the list of scenes currently open.  A scene corresponds to a top-level UI construct, such as a menu or HUD
  * There is always at least one scene in the stack - the transient scene.  The transient scene is used as the
@@ -104,6 +106,7 @@ var transient array<UIObject> AnimSubscribers;
 
 /** Will halt the restoring of the menu progression */
 var transient bool bKillRestoreMenuProgression;
+
 
 cpptext
 {
@@ -559,9 +562,29 @@ function NotifyGameSessionEnded()
 {
 	local int i;
 	local array<UIScene> CurrentlyActiveScenes;
+	local string OutStringValue;
+	local OnlineSubsystem OnlineSub;
+	local OnlineGameSettings GameSettings;
+	local bool bIsLanClient;
 
-	// bPendingLevelChange = true;
-	SaveMenuProgression();
+	// Determine if we are a client in a LAN game
+	OnlineSub = class'GameEngine'.static.GetOnlineSubsystem();
+	if (OnlineSub != None && OnlineSub.GameInterface != None)
+	{
+		GameSettings = OnlineSub.GameInterface.GetGameSettings();
+		if (GetDataStoreStringValue("<Registry:LanClient>", OutStringValue) && OutStringValue == "1")
+		{
+			SetDataStoreStringValue("<Registry:LanClient>", "0");
+			bIsLanClient = GameSettings.bIsLanMatch;
+		}
+	}
+	
+	// Do not save menu progression if we are a LAN client - doing so
+	// would bring us back to the Internet Game search after disconnecting
+	if ( !bIsLanClient )
+	{
+		SaveMenuProgression();
+	}
 
 	// copy the list of active scenes into a temporary array in case scenes start removing themselves when
 	// they receive this notification

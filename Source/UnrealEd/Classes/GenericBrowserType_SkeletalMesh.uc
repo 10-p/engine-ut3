@@ -9,6 +9,7 @@ class GenericBrowserType_SkeletalMesh
 	extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

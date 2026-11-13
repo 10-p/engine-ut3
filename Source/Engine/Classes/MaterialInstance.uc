@@ -186,6 +186,7 @@ cpptext
 	virtual void UpdateParameterNames();
 
 };
+;
 
 
 

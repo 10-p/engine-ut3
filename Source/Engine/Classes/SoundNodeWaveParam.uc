@@ -14,6 +14,7 @@ class SoundNodeWaveParam extends SoundNode
 /** The name of the wave parameter to use to look up the SoundNodeWave we should play */
 var() name WaveParameterName;
 
+
 cpptext
 {
 	/** 

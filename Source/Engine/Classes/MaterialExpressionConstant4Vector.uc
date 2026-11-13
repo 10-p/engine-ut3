@@ -11,6 +11,7 @@ var() float	R,
 			B,
 			A;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

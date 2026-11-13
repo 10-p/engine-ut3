@@ -20,6 +20,7 @@ cpptext
 		return (CharacterName != TEXT("")) ? CharacterName : FString(TEXT("None"));
 	}
 };
+;
 
 var() string CharacterName;
 

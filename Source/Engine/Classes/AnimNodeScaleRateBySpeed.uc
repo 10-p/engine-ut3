@@ -8,6 +8,7 @@ class AnimNodeScaleRateBySpeed extends AnimNodeScalePlayRate
 
 var() float	BaseSpeed;
 
+
 cpptext
 {
 	virtual FLOAT	GetScaleValue();

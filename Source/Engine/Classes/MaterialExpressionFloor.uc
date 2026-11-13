@@ -8,6 +8,7 @@ class MaterialExpressionFloor extends MaterialExpression
 
 var ExpressionInput	Input;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

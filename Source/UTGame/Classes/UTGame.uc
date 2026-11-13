@@ -8,6 +8,8 @@ class UTGame extends GameInfo
 	abstract
 	native;
 
+`include(UTOnlineConstants.uci);
+
 /** if set, when this class is compiled, a menu entry for it will be automatically added/updated in its package.ini file
  * (abstract classes are skipped even if this flag is set)
  */
@@ -18,7 +20,9 @@ var bool				bTeamScoreRounds;
 var bool				bSoaking;
 var bool				bPlayersVsBots;
 var bool				bCustomBots;
-var bool				bNoCustomCharacters;
+
+/** If true, no custom characters will be allowed, all players will be default */
+var globalconfig	bool	bNoCustomCharacters;
 
 var string Acronym;
 var localized string Description;
@@ -55,10 +59,13 @@ var bool	bDemoMode;				// turn off HUD, etc.
 /** whether not yet driven vehicles can take damage */
 var bool bUndrivenVehicleDamage;
 
+/** If true, look for nearby weaponlocker weapons (for game types which implement this functionality) */
+var bool bStartWithLockerWeaps;
+
 var byte StartupStage;              // what startup message to display
 var int DesiredPlayerCount;			// bots will fill in to reach this value as needed
 
-var float		SpawnProtectionTime;
+var config float		SpawnProtectionTime;
 var int			DefaultMaxLives;
 var config int			LateEntryLives;	// defines how many lives in a player can still join
 
@@ -143,9 +150,11 @@ struct native GameMapCycle
 	var name GameClassName;
 	var array<string> Maps;
 };
-var globalconfig array<GameMapCycle> GameSpecificMapCycles;
+var deprecated globalconfig array<GameMapCycle> GameSpecificMapCycles;
+
 /** index of current map in the cycle */
-var globalconfig int MapCycleIndex;
+var deprecated globalconfig int MapCycleIndex;
+
 
 /** Array of active bot names. */
 struct native ActiveBotInfo
@@ -162,18 +171,35 @@ var NavigationPoint ScriptedStartSpot;
 
 /**** Map Voting ************/
 
-/** If true, users will be presented with a map list to move on at the end of the round */
-var config bool bAllowMapVoting;
+/** If true, users can vote in order to pick the next map */
+var deprecated globalconfig bool bAllowMapVoting;
 
-/** How long the voting will take MAX. */
-var config int VoteDuration;
+/** If false, users will only be presented with a map list at the end of the round */
+var deprecated globalconfig bool bMidGameMapVoting;
 
-/** The object that manages voting */
+/** How long the voting will take */
+var deprecated globalconfig int VoteDuration;
+
+/** The percentage of votes required to initiate a map switch */
+var deprecated globalconfig int MapVotePercentage;
+
+/** The minimum number of votes required to initiate a map switch midgame */
+var deprecated globalconfig int MinMapVotes;
+
+/** The amount of time that must pass before voting is initialized (only applies to midgame voting) */
+var deprecated globalconfig int InitialVoteDelay;
+
+
+/** Classname of the object that manages voting */
+Var globalconfig string VoteCollectorClassName;
+
+/** The actual object that manages voting */
 var UTVoteCollector VoteCollector;
 
 var UTUIScene MidGameMenuTemplate;
 
 var localized string EndOfMatchRulesTemplateStr_Scoring;
+var localized string EndOfMatchRulesTemplateStr_ScoringSingle;
 var localized string EndOfMatchRulesTemplateStr_Time;
 
 /** object containing speech recognition data to use for this gametype */
@@ -235,10 +261,60 @@ enum EVoiceChannel
 /** for single player when "Tactical Diversion" card is used - skip adding this many Kismet spawned bots */
 var int NumDivertedOpponents;
 
+struct native MapContextMapping
+{
+	var string MapName;
+	var int MapContextId;
+	var bool bIsValidAchievementMap;
+	var bool bIsUT3GoldMap;
+};
+
 cpptext
 {
 	virtual void TickSpecial( FLOAT DeltaSeconds );
 	virtual void AddSupportedGameTypes(AWorldInfo* Info, const TCHAR* WorldFilename) const;
+}
+var array<MapContextMapping> MapContexts;
+
+var int NextPickupIndex;
+
+/** set when admin modified options via UTPlayerController::ServerAdminChangeOption() */
+var bool bAdminModifiedOptions;
+
+var bool bBlockTeamChangeMessages;
+
+/** Name of the class that supplies the webserver */
+var globalconfig string WebServerClassName;
+var Actor WebServerObject;
+
+
+/** Name of the class that manages maplists and map cycles */
+var globalconfig string MapListManagerClassName;
+var UTMapListManager MapListManager;
+
+/** Whether should postrender enemy pawns */
+var bool bShouldPostRenderEnemyPawns;
+
+var float      DMBeaconMaxDist;
+
+
+
+function bool IsValidMutatorsForLikeTheBackOfMyHand();
+
+function int GetNextPickupIndex()
+{
+	local int Index;
+
+	//Make sure we haven't manipulated the game in any way (or are playing custom maps CONTEXT_MAPNAME_CUSTOM = 0)
+	if (!IsValidMutatorsForLikeTheBackOfMyHand() || ConvertMapNameToContext(WorldInfo.GetMapName(true)) == 0)
+	{
+		return -1;
+	}
+
+	Index = NextPickupIndex;
+	NextPickupIndex++;
+	
+	return Index;
 }
 
 function PostBeginPlay()
@@ -259,8 +335,14 @@ function PostBeginPlay()
 	}
 
 	if ( bPlayersVsBots )
+	{
 		UTGameReplicationInfo(GameReplicationInfo).BotDifficulty = GameDifficulty;
+	}
 }
+
+final static native function bool IsLowGoreVersion();
+
+function ShotTeammate(UTBetrayalPRI InstigatorPRI, UTBetrayalPRI HitPRI, Pawn ShotInstigator, Pawn HitPawn);
 
 /**
   * returns whether this game should be considered "pure"
@@ -295,11 +377,15 @@ static function bool AllowMutator( string MutatorClassName )
 		// No Orbs mutator only for Warfare
 		return false;
 	}
+	if ( !Default.bAllowHoverboard && (MutatorClassName ~= "UTGame.UTMutator_NoHoverboard") )
+	{
+		return false;
+	}
 	return Super.AllowMutator(MutatorClassName);
 }
 
 // Parse options for this game...
-static event class<GameInfo> SetGameType(string MapName, string Options, string Portal)
+static event class<GameInfo> SetGameType(string MapName, string Options)
 {
 	local string ThisMapPrefix;
 	local int i,pos;
@@ -320,17 +406,17 @@ static event class<GameInfo> SetGameType(string MapName, string Options, string 
 	}
 
 	// strip the UEDPIE_ from the filename, if it exists (meaning this is a Play in Editor game)
-	if (Left(MapName, 6) ~= "UEDPIE")
+	if (Left(MapName, 7) ~= "UEDPIE_")
 	{
-		MapName = Right(MapName, Len(MapName) - 6);
+		MapName = Right(MapName, Len(MapName) - 7);
 	}
-	else if (Left(MapName, 6) ~= "UEDPS3")
+	else if (Left(MapName, 10) ~= "UEDPOC_PS3")
 	{
-		MapName = Right(MapName, Len(MapName) - 6);
+		MapName = Right(MapName, Len(MapName) - 10);
 	}
-	else if (Left(MapName, 6) ~= "UED360")
+	else if (Left(MapName, 12) ~= "UEDPOC_Xenon")
 	{
-		MapName = Right(MapName, Len(MapName) - 6);
+		MapName = Right(MapName, Len(MapName) - 12);
 	}
 
 	// replace self with appropriate gametype if no game specified
@@ -370,6 +456,25 @@ static event class<GameInfo> SetGameType(string MapName, string Options, string 
 
 	// if no gametype found, use DemoGame
     return class'DemoGame';
+}
+
+/** UT3G - Convert the map name to the XboxLive context */
+static function int ConvertMapNameToContext(string MapName)
+{
+	local int i;
+
+	//Search the list of maps
+	for (i=0; i<default.MapContexts.length; i++)
+	{
+		if (default.MapContexts[i].MapName ~= MapName)
+		{
+			return default.MapContexts[i].MapContextId;
+		}
+	}
+
+	//`log("Unable to find Map "$MapName$" in MapContexts array, using default value");
+	//Custom fallback
+	return CONTEXT_MAPNAME_CUSTOM;
 }
 
 //
@@ -428,12 +533,19 @@ function DriverLeftVehicle(Vehicle V, Pawn P)
 
 function bool BecomeSpectator(PlayerController P)
 {
-	if ( (P.PlayerReplicationInfo == None) || !GameReplicationInfo.bMatchHasBegun
-	     || (NumSpectators >= MaxSpectators) || P.IsInState('RoundEnded') )
+	if (P.PlayerReplicationInfo == None || !GameReplicationInfo.bMatchHasBegun || NumSpectators >= MaxSpectators
+		|| P.IsInState('RoundEnded') || (BaseMutator != none && !BaseMutator.AllowBecomeSpectator(P)))
 	{
 		P.ReceiveLocalizedMessage(GameMessageClass, 12);
 		return false;
 	}
+
+	if (BaseMutator != none)
+		BaseMutator.NotifyBecomeSpectator(P);
+
+	if (VoteCollector != none && UTPlayerController(P) != none)
+		VoteCollector.NotifyBecomeSpectator(UTPlayerController(P));
+
 
 	P.PlayerReplicationInfo.bOnlySpectator = true;
 	NumSpectators++;
@@ -444,8 +556,9 @@ function bool BecomeSpectator(PlayerController P)
 
 function bool AllowBecomeActivePlayer(PlayerController P)
 {
-	if ( (P.PlayerReplicationInfo == None) || !GameReplicationInfo.bMatchHasBegun || bMustJoinBeforeStart
-	     || (NumPlayers >= MaxPlayers) || (MaxLives > 0) || P.IsInState('RoundEnded') )
+	if (P.PlayerReplicationInfo == None || !GameReplicationInfo.bMatchHasBegun || bMustJoinBeforeStart ||
+		NumPlayers >= MaxPlayers || MaxLives > 0 || P.IsInState('RoundEnded') ||
+		(BaseMutator != none && !BaseMutator.AllowBecomeActivePlayer(P)))
 	{
 		P.ReceiveLocalizedMessage(GameMessageClass, 13);
 		return false;
@@ -545,18 +658,16 @@ function BroadcastDeathMessage(Controller Killer, Controller Other, class<Damage
 	else
 	{
 		BroadcastLocalized(self,DeathMessageClass, 0, Killer.PlayerReplicationInfo, Other.PlayerReplicationInfo, damageType);
-		if ( PlayerController(Other) != None )
+
+		// maybe taunt him
+		if ( ((UTPlayerController(Killer) != None) ? UTPlayerController(Killer).bAutoTaunt : (UTPlayerController(Other) != None))
+			&& (Other.PlayerReplicationInfo != None)
+			&& (UTPlayerReplicationInfo(Killer.PlayerReplicationInfo) != None)
+			&& (UTPlayerReplicationInfo(Killer.PlayerReplicationInfo).VoiceClass != None) )
 		{
-			// maybe taunt him
-			if ( ((UTPlayerController(Killer) == None) || UTPlayerController(Killer).bAutoTaunt)
-				&& (Other.PlayerReplicationInfo != None)
-				&& (UTPlayerReplicationInfo(Killer.PlayerReplicationInfo) != None)
-				&& (UTPlayerReplicationInfo(Killer.PlayerReplicationInfo).VoiceClass != None) )
-			{
-					Killer.SendMessage(Other.PlayerReplicationInfo, 'TAUNT', 10, DamageType);
-			}
+				Killer.SendMessage(Other.PlayerReplicationInfo, 'TAUNT', 10, DamageType);
 		}
-		else if ( bTeamGame && (NumBots > 0) )
+		if ( (PlayerController(Other) == None) && bTeamGame && (NumBots > 0) )
 		{
 			if ( UTPlayerController(Killer) != None )
 			{
@@ -584,7 +695,7 @@ function BroadcastDeathMessage(Controller Killer, Controller Other, class<Damage
 				{
 					// was bot killed by a sniper?
 					if ( (class<UTDamageType>(DamageType) != None) && (class<UTDamageType>(DamageType).default.DamageWeaponClass == class'UTWeap_SniperRifle')
-						&& (Killer.Pawn != None) && (UTWeap_SniperRifle(Killer.Pawn.Weapon) != None) && (VSizeSq(Killer.Pawn.Velocity) < 100.0) )
+						&& (Killer.Pawn != None) && (UTWeap_SniperRifle(Killer.Pawn.Weapon) != None) && (VSizeSq(Killer.Pawn.Velocity) < 200.0) )
 					{
 						Sniper = Killer.Pawn;
 						B.SendMessage(None, 'SNIPER', 0, DamageType);
@@ -664,6 +775,10 @@ function Killed( Controller Killer, Controller KilledPlayer, Pawn KilledPawn, cl
 	local bool		bEnemyKill;
 	local UTPlayerReplicationInfo KillerPRI, KilledPRI;
 	local UTVehicle V;
+	local UTPlayerController PC;
+	local class<UTDamageType> UTDamageType;
+
+	UTDamageType = class<UTDamageType>(DamageType);
 
 	if ( UTBot(KilledPlayer) != None )
 		UTBot(KilledPlayer).WasKilledBy(Killer);
@@ -673,7 +788,39 @@ function Killed( Controller Killer, Controller KilledPlayer, Pawn KilledPawn, cl
 	if ( KilledPlayer != None )
 		KilledPRI = UTPlayerReplicationInfo(KilledPlayer.PlayerReplicationInfo);
 
-	bEnemyKill = ( ((KillerPRI != None) && (KillerPRI != KilledPRI) && (KilledPRI != None)) && (!bTeamGame || (KillerPRI.Team != KilledPRI.Team)) );
+	bEnemyKill = ( (KillerPRI != None) && (KillerPRI != KilledPRI) && (KilledPRI != None) && (!bTeamGame || (KillerPRI.Team != KilledPRI.Team)) );
+
+	V = (Killer != None) ? UTVehicle(Killer.Pawn) : None;
+
+	if ( bEnemyKill && V != None )
+	{
+		// UT3G Hack to set appropriate vehicle indices for Nemesis and Paladin,
+		// because we cannot modify UTGameContent classes
+		if ( class<UTDamageType>(damageType).default.KillStatsName == 'KILLS_NEMESISTURRET' )
+		{
+			V.VehicleIndex = 14;
+		}
+		else if ( class<UTDamageType>(damageType).default.KillStatsName == 'KILLS_PALADINGUN' || 
+				  class<UTDamageType>(damageType).default.KillStatsName == 'KILLS_PALADINEXPLOSION' )
+		{
+			V.VehicleIndex = 15;
+		}
+
+		if ( V.VehicleIndex >= 0 )
+		{
+			PC = UTPlayerController(Killer);
+			if (PC != None && IsMPOrHardBotsGame())
+			{
+				//`log("Killed an enemy with "$Killer.Pawn$" with VehicleIndex:"@V.VehicleIndex);
+				PC.ClientUpdateAchievement(EUTA_VEHICLE_JackOfAllTrades, 1<<V.VehicleIndex);
+			}
+		}
+	}
+
+	if ( bEnemyKill && UTPlayerController(Killer) != None && WorldInfo.NetMode != NM_Standalone)
+	{
+		UTPlayerController(Killer).ClientUpdateGetALife();
+	}
 
 	if ( (KillerPRI != None) && UTVehicle(KilledPawn) != None )
 	{
@@ -690,13 +837,12 @@ function Killed( Controller Killer, Controller KilledPlayer, Pawn KilledPawn, cl
 		else
 		{
 			// assume it's some kind of environmental damage
-			if ( KillerPRI == KilledPRI )
+			if ( (KillerPRI == KilledPRI) || (KillerPRI == None) )
 			{
 				KilledPRI.IncrementSuicideStat('SUICIDES_ENVIRONMENT');
 			}
 			else
 			{
-				if ( KillerPRI != None )
 					KillerPRI.IncrementKillStat('KILLS_ENVIRONMENT');
 				KilledPRI.IncrementDeathStat('DEATHS_ENVIRONMENT');
 			}
@@ -711,17 +857,27 @@ function Killed( Controller Killer, Controller KilledPlayer, Pawn KilledPawn, cl
 		}
 		if ( KillerPRI != None )
 		{
-			KillerPRI.LogMultiKills(bEnemyKill);
+			KillerPRI.IncrementKills(bEnemyKill, UTDamageType);
 
-			if ( !bFirstBlood && bEnemyKill )
+			if ( bEnemyKill )
 			{
-				bFirstBlood = True;
-				BroadcastLocalizedMessage( class'UTFirstBloodMessage', 0, KillerPRI );
-				KillerPRI.IncrementEventStat('EVENT_FIRSTBLOOD');
-			}
-			if ( KillerPRI != KilledPRI && (!bTeamGame || (KilledPRI.Team != KillerPRI.Team)) )
-			{
-				KillerPRI.IncrementSpree();
+				V = UTVehicle(KilledPawn);
+				if ( KilledPRI.IsHero() )
+				{
+					KillerPRI.IncrementHeroMeter(6.0, UTDamageType);
+				}
+				if ( (V != None) && (V.HeroBonus > 0) )
+				{
+					KillerPRI.IncrementHeroMeter(V.HeroBonus, UTDamageType);
+				}
+
+				if ( !bFirstBlood )
+				{
+					bFirstBlood = True;
+					KillerPRI.IncrementHeroMeter(1.0, UTDamageType);
+					BroadcastLocalizedMessage( class'UTFirstBloodMessage', 0, KillerPRI );
+					KillerPRI.IncrementEventStat('EVENT_FIRSTBLOOD');
+				}
 			}
 		}
 	}
@@ -736,6 +892,36 @@ function Killed( Controller Killer, Controller KilledPlayer, Pawn KilledPawn, cl
 	}
 }
 
+
+/**
+* Give bonus hero points when a hero is spawned to anyone who has never been a hero
+*/
+function ProvideHeroBonus()
+{
+	local UTPlayerReplicationInfo PRI;
+	local int i;
+
+	for( i=0; i<GameReplicationInfo.PRIArray.Length; i++ )
+	{
+		PRI = UTPlayerReplicationInfo(GameReplicationInfo.PRIArray[i]);
+		if ( (PRI != None) && !PRI.bHasBeenHero )
+		{
+			PRI.IncrementHeroMeter( 0.2 * (PRI.HeroThreshold - PRI.GetHeroMeter()) );
+		}
+	}
+}
+
+function bool AllowBecomeHero(UTPlayerReplicationInfo PendingHeroPRI)
+{
+	if ( PendingHeroPRI.bHasFlag && (UTBot(PendingHeroPRI.Owner) != None) )
+	{
+		// don't let bots become heroes if carrying flag
+		return false;
+	}
+
+	return UTGameReplicationInfo(GameReplicationInfo).bHeroesAllowed;
+}
+
 /** ForceRespawn()
 returns true if dead players should respawn immediately
 */
@@ -744,20 +930,24 @@ function bool ForceRespawn()
 	return ( bForceRespawn || bTempForceRespawn || (MaxLives > 0) || (DefaultMaxLives > 0) );
 }
 
+native function int CurrentPlayerCount();
+
 // Parse options for this game...
 event InitGame( string Options, out string ErrorMessage )
 {
 	local string InOpt;
 	local int i;
-	local name GameClassName;
-	local bool bVoteOverride;
+	local class<Actor> WebServerClass;
 
+	// Old maplist code
+	/*
 	// reset map cycle if we're just starting up
 	if (WorldInfo.TimeSeconds == 0.0)
 	{
-		class'UTGame'.default.MapCycleIndex = INDEX_NONE;
-		class'UTGame'.static.StaticSaveConfig();
+		MapCycleIndex = INDEX_NONE;
+		SaveConfig();
 	}
+	*/
 
 	// make sure no bots got saved in the .ini as in use
 	for (i = 0; i < ActiveBots.length; i++)
@@ -792,14 +982,13 @@ event InitGame( string Options, out string ErrorMessage )
 	// Set goal score to end match... If automated testing, no score limit (end by timelimit only)
 	GoalScore = (!bAutomatedPerfTesting) ? Max(0,GetIntOption( Options, "GoalScore", GoalScore )) : 0;
 
-	InOpt = ParseOption( Options, "Console");
-	if ( (InOpt != "") || WorldInfo.IsConsoleBuild() )
-	{
-		`log("CONSOLE SERVER");
-		WorldInfo.bUseConsoleInput = true;
-		bConsoleServer = true;
-		PlayerControllerClass = ConsolePlayerControllerClass;
-	}
+ 	if ( WorldInfo.IsConsoleBuild() )
+ 	{
+ 		`log("CONSOLE SERVER");
+ 		WorldInfo.bUseConsoleInput = true;
+ 		bConsoleServer = true;
+ 		PlayerControllerClass = ConsolePlayerControllerClass;
+ 	}
 
 	if( WorldInfo.IsConsoleBuild() )
 	{
@@ -845,8 +1034,6 @@ event InitGame( string Options, out string ErrorMessage )
 		`log("AutoContinueToNextRound: "$bool(InOpt));
 		bAutoContinueToNextRound = bool(InOpt);
 	}
-
-	ParseAutomatedTestingOptions(Options);
 
 	if ( HasOption(Options, "NumPlay") )
 		bAutoNumBots = false;
@@ -898,7 +1085,6 @@ event InitGame( string Options, out string ErrorMessage )
 	if ( InOpt != "" )
 	{
 		bPauseable = true;
-		bAllowKeyboardAndMouse = true;
 		SinglePlayerMissionID = int(InOpt);
 
 		InOpt = ParseOption(Options,"NecrisLocked");
@@ -925,7 +1111,7 @@ event InitGame( string Options, out string ErrorMessage )
 		// No Custom chars not available when in campaign
 		InOpt = ParseOption(Options,"NoCustomChars");
 
-		if ( InOpt != "" )
+		if ( (InOpt != "") || WorldInfo.IsDemoBuild()  )
 		{
 			bNoCustomCharacters = true;
 		}
@@ -933,55 +1119,47 @@ event InitGame( string Options, out string ErrorMessage )
 
 	DemoPrefix = ParseOption(Options,"demo");
 
-	// Verify there are maps for map voting
 
-	InOpt = ParseOption(Options,"Vote");
-	if ( InOpt != "" && SinglePlayerMissionID == INDEX_None)
-	{
-		bAllowMapVoting = bool(InOpt);
-	}
+	// Initialize the maplist manager and vote collector
+	InOpt = ParseOption(Options, "MapListManager");
+	InitializeMapListManager(InOpt);
+	InitializeVoteCollector();
 
-	InOpt = ParseOption(Options,"VoteDuration");
-	if (InOpt != "")
-	{
-		VoteDuration = int(InOpt);
-	}
 
-	// No Map Vote in Instant Action
-	if ( WorldInfo.NetMode == NM_StandAlone )
+	if (WebServerClassName != "")
 	{
-		bAllowMapVoting = false;
-	}
-
-	if ( bAllowMapVoting )
-	{
-		// Default to false, and turn back to true if we have maps.
-		bVoteOverride = true;
-		GameClassName = class.name;
-		for (i=0; i<class'UTGame'.default.GameSpecificMapCycles.Length; i++)
+		WebServerClass = class<Actor>(DynamicLoadObject(WebServerClassName, class'Class'));
+		if ( WebServerClass != None )
 		{
-			if (class'UTGame'.default.GameSpecificMapCycles[i].GameClassName == GameClassName)
-			{
-				if (class'UTGame'.default.GameSpecificMapCycles[i].Maps.Length > 1)
-				{
-					bVoteOverride = false;
-					break;
-				}
-			}
-		}
-
-		if (bVoteOverride)
-		{
-			`log("-- MAPVOTE has been disabled due to lack of maps!");
-			bAllowMapVoting = false;
-		}
-
-		else
-		{
-			`log("-- MAPVOTE is ENABLED!!!!!");
+			WebServerObject = Spawn(WebServerClass,,,Location,Rotation);
 		}
 	}
 }
+
+function InitializeMapListManager(optional string MLMOverrideClass)
+{
+	local class<UTMapListManager> MapListManagerClass;
+
+	if (MLMOverrideClass == "")
+		MLMOverrideClass = MapListManagerClassName;
+
+	if (MLMOverrideClass != "")
+		MapListManagerClass = Class<UTMapListManager>(DynamicLoadObject(MLMOverrideClass, Class'Class'));
+
+	if (MapListManagerClass == none)
+		MapListManagerClass = Class'UTMapListManager';
+
+	MapListManager = Spawn(MapListManagerClass);
+
+	if (MapListManager == none && MapListManagerClass != Class'UTMapListManager')
+	{
+		`log("Unable to spawn maplist manager of class '"$MLMOverrideClass$"', loading the default maplist manager");
+		MapListManager = Spawn(Class'UTMapListManager');
+	}
+
+	MapListManager.Initialize();
+}
+
 
 /**
  * Only allow local players to pause
@@ -1016,18 +1194,37 @@ function int LevelRecommendedPlayers()
 	return (MapInfo != None) ? Min(12, (MapInfo.RecommendedPlayersMax + MapInfo.RecommendedPlayersMin) / 2) : 1;
 }
 
+//
+// Accept or reject a player on the server.
+// Fails login if you set the Error to a non-empty string.
+//
+event PreLogin(string Options, string Address, out string ErrorMessage)
+{
+	local bool bSpectator;
+	local int CurrentGameMode;
+
+	bSpectator = ParseOption( Options, "SpectatorOnly" ) ~= "1";
+
+	//Remove spectating during campaigns
+	if (bSpectator && GameSettings != None)
+	{
+		if (GameSettings.GetStringSettingValue(CONTEXT_GAME_MODE, CurrentGameMode))
+		{
+			if (CurrentGameMode == CONTEXT_GAME_MODE_CAMPAIGN)
+			{
+				ErrorMessage = Localize("ButtonCallouts","SpectateIP", "UTGameUI") $ ":" @ Localize("Errors","ConnectionFailed","Engine"); 
+				return;
+			}
+		}
+	}
+
+	Super.PreLogin(Options, Address, ErrorMessage);
+}
+
 event PlayerController Login(string Portal, string Options, out string ErrorMessage)
 {
 	local PlayerController NewPlayer;
 	local Controller C;
-	local bool bDedicatedServerSpectator;
-
-	// if this is the first player, and he has the dedicated server option, mark him as such and force to be spectator
-	if (NumPlayers == 0 && WorldInfo.NetMode != NM_DedicatedServer && HasOption(Options, "dedicated"))
-	{
-		bDedicatedServerSpectator = true;
-		Options $= "?SpectatorOnly=1";
-	}
 
 	if ( MaxLives > 0 )
 	{
@@ -1050,10 +1247,6 @@ event PlayerController Login(string Portal, string Options, out string ErrorMess
 		{
 			UTPlayerController(NewPlayer).bLatecomer = true;
 		}
-		if (bDedicatedServerSpectator)
-		{
-			UTPlayerController(NewPlayer).bDedicatedServerSpectator = true;
-		}
 	}
 
 	return NewPlayer;
@@ -1069,6 +1262,11 @@ function bool WantFastSpawnFor(AIController B)
 	return ( NumBots < 4 );
 }
 
+function bool SpaceAvailable(UTBot InBot)
+{
+	return true;
+}
+
 function float SpawnWait(AIController B)
 {
 	if ( B.PlayerReplicationInfo.bOutOfLives )
@@ -1078,7 +1276,7 @@ function float SpawnWait(AIController B)
 		if ( WantFastSpawnFor(B) )
 			return 0;
 
-		return (FMax(2,NumBots-4) * FRand());
+		return (FMax(2,NumBots-4) * (0.25 + 0.5*FRand()));
 	}
 	return bPlayersVsBots ? 0.5 : FRand();
 }
@@ -1109,19 +1307,14 @@ function bool TooManyBots(Controller botToRemove)
 
 function RestartGame()
 {
-
-	if (bAllowMapVoting && VoteCollector != none && !VoteCollector.bVoteDecided)
-	{
-		VoteCollector.TimesUp();
-	}
+	if (VoteCollector != none)
+		VoteCollector.NotifyRestartGame();
 
 	if ( bGameRestarted )
 		return;
 
-	if ( EndTime > WorldInfo.TimeSeconds ) // still showing end screen
+	if ( EndTime > WorldInfo.RealTimeSeconds ) // still showing end screen
 		return;
-
-
 
 	Super.RestartGame();
 }
@@ -1190,7 +1383,7 @@ function bool CheckEndGame(PlayerReplicationInfo Winner, string Reason)
 		}
 	}
 
-	EndTime = WorldInfo.TimeSeconds + EndTimeDelay;
+	EndTime = WorldInfo.RealTimeSeconds + EndTimeDelay;
 	GameReplicationInfo.Winner = Winner;
 
 	SetEndGameFocus(Winner);
@@ -1248,6 +1441,7 @@ function bool AtCapacity(bool bSpectator)
 			break;
 		}
 	}
+
 	if ( !bForcedSpectator )
 		return Super.AtCapacity(bSpectator);
 
@@ -1277,6 +1471,9 @@ event PostLogin( playercontroller NewPlayer )
 		{
 			SkipCinematics(PC);
 		}
+
+		if (VoteCollector != none)
+			VoteCollector.NotifyPlayerJoined(PC);
 	}
 
 	//@hack: unfortunately the character construction process requires game tick so we can't be paused while
@@ -1376,6 +1573,10 @@ function RestartPlayer(Controller aPlayer)
 	if ( aPlayer.Pawn == None )
 	{
 		// pawn spawn failed
+		if ( (UTBot(aPlayer) != None) && !aPlayer.IsInState('Dead') )
+		{
+			aPlayer.GotoState('Dead');
+		}
 		return;
 	}
 	if ( bExtraHealth
@@ -1430,8 +1631,12 @@ function CampaignSkillAdjust(UTBot aBot)
 	aBot.Skill = AdjustedDifficulty;
 }
 
+/**
+  * Give player locker weapons for locker associated with base
+  */
 function AddDefaultInventory( pawn PlayerPawn )
 {
+	local UTWeaponLocker BestLocker;
 	local int i;
 
 	for (i=0; i<DefaultInventory.Length; i++)
@@ -1444,7 +1649,28 @@ function AddDefaultInventory( pawn PlayerPawn )
 		}
 	}
 
+	if ( bStartWithLockerWeaps && PlayerPawn.bCanPickupInventory && (PlayerPawn.PlayerReplicationInfo != None) && (PlayerPawn.PlayerReplicationInfo.Team != None) )
+	{
+		if ( UTTeamPlayerStart(LastStartSpot) != None )
+		{
+			BestLocker = UTTeamPlayerStart(LastStartSpot).GetBestLocker();
+		}
+		else
+		{
+			BestLocker = GetBestLocker(PlayerPawn);
+		}
+		if ( BestLocker != None )
+		{
+			BestLocker.GiveLockerWeapons(PlayerPawn, false);
+		}
+	}
+
 	PlayerPawn.AddDefaultInventory();
+}
+
+function UTWeaponLocker GetBestLocker(Pawn PlayerPawn)
+{
+	return None;
 }
 
 function bool CanSpectate( PlayerController Viewer, PlayerReplicationInfo ViewTarget )
@@ -1586,13 +1812,17 @@ function Logout(controller Exiting)
 		CheckMaxLives(None);
 	}
 
-	//VotingHandler.PlayerExit(Exiting);
+
+	// Added for midgame voting (must be positioned after 'Super.Logout')
+	if (ExitingPC != none && VoteCollector != none)
+		VoteCollector.NotifyPlayerExiting(ExitingPC);
 }
 
 exec function KillBots()
 {
 	local UTBot B;
 
+	class'Engine'.static.CheatWasEnabled();
 	DesiredPlayerCount = NumPlayers;
 	bPlayersVsBots = false;
 
@@ -1602,6 +1832,49 @@ exec function KillBots()
 	}
 }
 
+exec function KillOthers()
+{
+	local UTBot B, ViewedBot;
+	local PlayerController PC;
+
+	class'Engine'.static.CheatWasEnabled();
+	DesiredPlayerCount = NumPlayers;
+	bPlayersVsBots = false;
+
+	foreach LocalPlayerControllers(class'PlayerController', PC)
+	{
+		if ( Pawn(PC.ViewTarget) != None )
+		{
+			ViewedBot = UTBot(Pawn(PC.ViewTarget).Controller);
+			DesiredPlayerCount = NumPlayers + 1;
+			break;
+		}
+	}
+
+	foreach WorldInfo.AllControllers(class'UTBot', B)
+	{
+		if ( B != ViewedBot )
+			KillBot(B);
+	}
+}
+
+exec function KillThis()
+{
+	local PlayerController PC;
+	local UTBot ViewedBot;
+
+	class'Engine'.static.CheatWasEnabled();
+	foreach LocalPlayerControllers(class'PlayerController', PC)
+	{
+		if ( Pawn(PC.ViewTarget) != None )
+		{
+			ViewedBot = UTBot(Pawn(PC.ViewTarget).Controller);
+			if ( ViewedBot != None )
+				KillBot(ViewedBot);
+			break;
+		}
+	}
+}
 function KillBot(UTBot B)
 {
 	if ( B == None )
@@ -1610,9 +1883,11 @@ function KillBot(UTBot B)
 	if ( (Vehicle(B.Pawn) != None) && (Vehicle(B.Pawn).Driver != None) )
 		Vehicle(B.Pawn).Driver.KilledBy(Vehicle(B.Pawn).Driver);
 	else if (B.Pawn != None)
-	B.Pawn.KilledBy( B.Pawn );
+		B.Pawn.KilledBy( B.Pawn );
 	if (B != None)
+	{
 		B.Destroy();
+	}
 }
 
 function bool NeedPlayers()
@@ -1684,7 +1959,7 @@ function UTBot AddBot(optional string BotName, optional bool bUseTeamIndex, opti
 		`warn("Failed to spawn bot.");
 		return none;
 	}
-	NewBot.PlayerReplicationInfo.PlayerID = CurrentID++;
+	NewBot.PlayerReplicationInfo.PlayerID = GetNextPlayerID();
 	NumBots++;
 	if ( WorldInfo.NetMode == NM_Standalone )
 	{
@@ -1770,6 +2045,10 @@ function InitGameReplicationInfo()
 	local UTGameReplicationInfo GRI;
 	local UTMutator M;
 	local UTGameUISceneClient SC;
+	local array<UTUIResourceDataProvider> GameProviders;
+	local string GameClass;
+	local UTUIDataProvider_GameModeInfo CurProvider;
+	local int i;
 
 	Super.InitGameReplicationInfo();
 
@@ -1814,11 +2093,35 @@ function InitGameReplicationInfo()
 	GRI.AddGameRule(GetMapTypeRule());
 	GRI.AddGameRule(GetEndGameConditionRule());
 	GRI.AddGameRule(" ");
+
+	// Set the MOTD on the UTGameReplicationInfo (the UI modifies UTGameReplicationInfo.default directly so subclasses won't have it)
+	GRI.MessageOfTheDay = class'UTGameReplicationInfo'.default.MessageOfTheDay;
+
+
+	// If the current gametype's data provider specifies a custom setting scene, then replicate that to all clients
+	Class'UTUIDataStore_MenuItems'.static.GetAllResourceDataProviders(Class'UTUIDataProvider_GameModeInfo', GameProviders);
+	GameClass = PathName(Class);
+
+	for (i=0; i<GameProviders.Length; ++i)
+	{
+		CurProvider = UTUIDataProvider_GameModeInfo(GameProviders[i]);
+
+		if (CurProvider.GameMode ~= GameClass)
+		{
+			GRI.ModClientSettingsScene = CurProvider.ModClientSettingsScene;
+			break;
+		}
+	}
+	
+	if ( bPlayersVsBots )
+	{
+		GRI.IsPlayersVsBots = 1;
+	}
 }
 
 function string GetMapTypeRule()
 {
-	return GameName@"<Strings:UTGameUI.Generic.On>"@WorldInfo.GetMapName();
+	return GameName@" - "@WorldInfo.GetMapName();
 }
 
 
@@ -1877,7 +2180,7 @@ function ReduceDamage( out int Damage, pawn injured, Controller instigatedBy, ve
 						|| ((injured.Weapon != None) && injured.Weapon.bMeleeWeapon && (VSize(injured.location - instigatedBy.Pawn.Location) < 600)) )
 							Damage = Damage * (0.64 + 0.08 * InstigatorSkill);
 					else
-							Damage = Damage * (0.2 + 0.15 * InstigatorSkill);
+							Damage = Damage * (0.25 + 0.15 * InstigatorSkill);
 			}
 		}
 	}
@@ -2128,24 +2431,21 @@ function StartMatch()
 		}
 	}
 
-	if (WorldInfo.Game.bAutomatedTestingWithOpen == true)
+	foreach WorldInfo.AllControllers(class'UTPlayerController', PC)
 	{
-		WorldInfo.Game.IncrementNumberOfMatchesPlayed();
+		PC.IncrementNumberOfMatchesPlayed();
+		break;
 	}
-	else
-	{
-		foreach WorldInfo.AllControllers(class'UTPlayerController', PC)
-		{
-			PC.IncrementNumberOfMatchesPlayed();
-			break;
-		}
-	}
-	WorldInfo.Game.IncrementAutomatedTestingMapIndex();
 
 	if( bCheckingForFragmentation == TRUE )
 	{
 		//ConsoleCommand( "killparticles" );
 		ConsoleCommand( "MemFragCheck" );
+	}
+	if( bCheckingForMemLeaks == TRUE )
+	{
+		//ConsoleCommand( "MemLeakCheck" );
+		ConsoleCommand( "MEMTAG_UPDATE" );
 	}
 
 	if( BugLocString != "" || BugRotString != "" )
@@ -2159,15 +2459,7 @@ function StartMatch()
 		}
 	}
 
-
-	if( AutomatedTestingExecCommandToRunAtStartMatch != "" )
-	{
-		`log( "AutomatedTestingExecCommandToRunAtStartMatch: " $ AutomatedTestingExecCommandToRunAtStartMatch );
-		ConsoleCommand( AutomatedTestingExecCommandToRunAtStartMatch );
-	}
-
 	//SetTimer( 10.0f, TRUE, 'TrackMemoryFunctor');
-	//WorldInfo.DoMemoryTracking();
 }
 
 /** This is our TrackMemory functor where we can put anything we want to do every N seconds. **/
@@ -2252,6 +2544,10 @@ function bool DominatingVictory()
 
 function bool IsAWinner(PlayerController C)
 {
+	if ( C.PlayerReplicationInfo == None )
+	{
+		return false;
+	}
 	return ( C.PlayerReplicationInfo.bOnlySpectator || (C.PlayerReplicationInfo == GameReplicationInfo.Winner) );
 }
 
@@ -2283,9 +2579,9 @@ function PlayRegularEndOfMatchMessage()
 
 	foreach WorldInfo.AllControllers(class'UTPlayerController', PC)
 	{
-		if (!PC.PlayerReplicationInfo.bOnlySpectator )
+		if ( (PC.PlayerReplicationInfo != None) && !PC.PlayerReplicationInfo.bOnlySpectator )
 		{
-			if (IsAWinner(PC))
+			if ( IsAWinner(PC) )
 			{
 				PC.ClientPlayAnnouncement(VictoryMessageClass, 2);
 			}
@@ -2382,22 +2678,6 @@ function UTBot SinglePlayerAddBot(optional string BotName, optional bool bUseTea
 	}
 
 	return AddBot(BotName, bUseTeamIndex, TeamIndex);
-}
-
-/** @return whether we are running a console "fake" dedicated server (listen server with rendering turned off) */
-function bool IsConsoleDedicatedServer()
-{
-	local UTPlayerController PC;
-
-	foreach LocalPlayerControllers(class'UTPlayerController', PC)
-	{
-		if (PC.bDedicatedServerSpectator)
-		{
-			return true;
-		}
-	}
-
-	return false;
 }
 
 auto State PendingMatch
@@ -2557,7 +2837,7 @@ auto State PendingMatch
 
 
 Begin:
-	if (WorldInfo.NetMode == NM_Standalone || (WorldInfo.NetMode == NM_ListenServer && !IsConsoleDedicatedServer()))
+	if (WorldInfo.NetMode == NM_Standalone || WorldInfo.NetMode == NM_ListenServer)
 	{
 		Sleep(0.0); //@hack - so local player has time to get friendly faction from profile
 		AddInitialBots();
@@ -2600,33 +2880,89 @@ function bool InitialProcessingIsComplete()
 	return true;
 }
 
-function DoMapVote()
+function DoMapVote();
+
+function InitializeVoteCollector()
 {
-	local int i;
-	local name GameClassName;
+	local bool bForceVoting, bMapVote, bGameVote, bMutVote, bKickVote;
+	local string CurOpt;
+	local class<UTVoteCollector> VCClass;
+	local array<string> DudArray;
 
-	VoteCollector = Spawn(class'UTVoteCollector',none);
-	if ( VoteCollector != none )
-	{
-		GameClassName = class.name;
-		for (i=0; i<class'UTGame'.default.GameSpecificMapCycles.Length; i++)
-		{
-			if (class'UTGame'.default.GameSpecificMapCycles[i].GameClassName == GameClassName)
-			{
-				VoteCollector.Initialize(class'UTGame'.default.GameSpecificMapCycles[i].Maps);
-			}
-		}
-	}
+	// Allows force-spawning of the vote collector, even if all voting options are disabled
+	bForceVoting = bool(ParseOption(ServerOptions, "ForceVoting"));
+
+	if (VoteCollector != none || (WorldInfo.NetMode == NM_Standalone && !bForceVoting) || SinglePlayerMissionID != INDEX_None)
+		return;
+
+	// Prevent a compiler warning
+	DudArray.Length = 0;
+
+
+	if (VoteCollectorClassName != "")
+		VCClass = Class<UTVoteCollector>(DynamicLoadObject(VoteCollectorClassName, Class'Class'));
+
+	if (VCClass == none)
+		VCClass = Class'UTVoteCollector';
+
+
+	// Parse commandline options
+	CurOpt = ParseOption(ServerOptions, "Vote");
+
+	if (CurOpt == "")
+		CurOpt = ParseOption(ServerOptions, "MapVote");
+
+	bMapVote = ((CurOpt != "") ? bool(CurOpt) : VCClass.default.bAllowMapVoting);
+
+	CurOpt = ParseOption(ServerOptions, "GameVote");
+	bGameVote = ((CurOpt != "") ? bool(CurOpt) : VCClass.default.bAllowGameVoting);
+
+	CurOpt = ParseOption(ServerOptions, "MutVote");
+	bMutVote = ((CurOpt != "") ? bool(CurOpt) : VCClass.default.bAllowMutatorVoting);
+
+	CurOpt = ParseOption(ServerOptions, "KickVote");
+	bKickVote = ((CurOpt != "") ? bool(CurOpt) : VCClass.default.bAllowKickVoting);
+
+
+	// Apply the options
+	VCClass.default.bAllowGameVoting = bGameVote;
+	VCClass.default.bAllowMapVoting = bMapVote;
+	VCClass.default.bAllowMutatorVoting = bMutVote;
+	VCClass.default.bAllowKickVoting = bKickVote;
+	VCClass.StaticSaveConfig();
+
+
+	// Return if voting is disabled
+	if (!bForceVoting && (!VCClass.default.bMidGameVoting || (!bMapVote && !bGameVote)) && !bMutVote && !bKickVote)
+		return;
+
+
+	if (bGameVote)
+		`log("Game voting is enabled",, 'UTVoting');
+
+	if (bMapVote)
+		`log("Map voting is enabled",, 'UTVoting');
+
+	if (bMutVote)
+		`log("Mutator voting is enabled",, 'UTVoting');
+
+	if (bKickVote)
+		`log("Kick voting is enabled",, 'UTVoting');
+
+
+	VoteCollector = Spawn(VCClass);
+	VoteCollector.GameInfoRef = Self;
+	VoteCollector.MapListManager = MapListManager;
+
+	if (VoteCollector != none)
+		VoteCollector.Initialize(DudArray);
 	else
-	{
-		`log("Could not create the voting collector.");
-	}
+		`log("Could not create the vote collector",, 'UTVoting');
+}
 
-	if (RestartWait < VoteDuration)
-	{
-		RestartWait = VoteDuration;
-	}
-	UTGameReplicationInfo(GameReplicationInfo).MapVoteTimeRemaining = RestartWait;
+function DoEndGameMapVote()
+{
+	VoteCollector.NotifyEndGameVote();
 }
 
 state MatchInProgress
@@ -2754,7 +3090,8 @@ State MatchOver
 
 		Global.Timer();
 
-		if ( !bGameRestarted && (WorldInfo.TimeSeconds > EndTime + RestartWait) )
+		if ( !bGameRestarted && (WorldInfo.RealTimeSeconds > EndTime + RestartWait) &&
+			(VoteCollector == none || !VoteCollector.IsTimerActive('EndVoteCountdown')))
 		{
 			RestartGame();
 		}
@@ -2807,6 +3144,142 @@ State MatchOver
 		return false;
 	}
 
+	/** Update weapon awards at end of match */
+	function UpdateWeaponAwards()
+	{
+		local int i,j, SniperCount;
+		local int BestKillCount[10]; // KILLS_IMPACTHAMMER, KILLS_ENFORCER, KILLS_BIORIFLE, KILLS_SHOCKRIFLE, KILLS_LINKGUN, KILLS_FLAKCANNON, KILLS_STINGER, KILLS_ROCKETLAUNCHER, KILLS_HEADSHOT+KILLS_SNIPERRIFLE, KILLS_REDEEMER
+		local UTPlayerReplicationInfo PRI, BestPlayer[10];
+		local UTWeaponAwardReplicationInfo WAI;
+
+		for( i=0; i<GameReplicationInfo.PRIArray.Length; i++ )
+		{
+			PRI = UTPlayerReplicationInfo( GameReplicationInfo.PRIArray[i] );
+			if( PRI != none )
+			{
+				PRI.WeaponAwardIndex = -1;
+				PRI.WeaponAwardKills = 0;
+				SniperCount = 0;
+
+				// insert player as leader for appropriate weapons
+				for ( j=0; j< PRI.KillStats.Length; j++ )
+				{
+					if ( PRI.KillStats[j].StatName == 'KILLS_IMPACTHAMMER' )
+					{
+						if ( PRI.KillStats[j].StatValue > BestKillCount[0] )
+						{
+							BestKillCount[0] = PRI.KillStats[j].StatValue;
+							BestPlayer[0] = PRI;
+						}
+					}
+					else if ( PRI.KillStats[j].StatName == 'KILLS_ENFORCER' )
+					{
+						if ( PRI.KillStats[j].StatValue > BestKillCount[1] )
+						{
+							BestKillCount[1] = PRI.KillStats[j].StatValue;
+							BestPlayer[1] = PRI;
+						}
+					} 
+					else if ( PRI.KillStats[j].StatName == 'KILLS_BIORIFLE' )
+					{
+						if ( PRI.KillStats[j].StatValue > BestKillCount[2] )
+						{
+							BestKillCount[2] = PRI.KillStats[j].StatValue;
+							BestPlayer[2] = PRI;
+						}
+					} 
+					else if ( PRI.KillStats[j].StatName == 'KILLS_SHOCKRIFLE' )
+					{
+						if ( PRI.KillStats[j].StatValue > BestKillCount[3] )
+						{
+							BestKillCount[3] = PRI.KillStats[j].StatValue;
+							BestPlayer[3] = PRI;
+						}
+					} 
+					else if ( PRI.KillStats[j].StatName == 'KILLS_LINKGUN' )
+					{
+						if ( PRI.KillStats[j].StatValue > BestKillCount[4] )
+						{
+							BestKillCount[4] = PRI.KillStats[j].StatValue;
+							BestPlayer[4] = PRI;
+						}
+					} 
+					else if ( PRI.KillStats[j].StatName == 'KILLS_FLAKCANNON' )
+					{
+						if ( PRI.KillStats[j].StatValue > BestKillCount[5] )
+						{
+							BestKillCount[5] = PRI.KillStats[j].StatValue;
+							BestPlayer[5] = PRI;
+						}
+					} 
+					else if ( PRI.KillStats[j].StatName == 'KILLS_STINGER' )
+					{
+						if ( PRI.KillStats[j].StatValue > BestKillCount[6] )
+						{
+							BestKillCount[6] = PRI.KillStats[j].StatValue;
+							BestPlayer[6] = PRI;
+						}
+					} 
+					else if ( PRI.KillStats[j].StatName == 'KILLS_ROCKETLAUNCHER' )
+					{
+						if ( PRI.KillStats[j].StatValue > BestKillCount[7] )
+						{
+							BestKillCount[7] = PRI.KillStats[j].StatValue;
+							BestPlayer[7] = PRI;
+						}
+					} 
+					else if ( PRI.KillStats[j].StatName == 'KILLS_REDEEMER' )
+					{
+						if ( PRI.KillStats[j].StatValue > BestKillCount[9] )
+						{
+							BestKillCount[9] = PRI.KillStats[j].StatValue;
+							BestPlayer[9] = PRI;
+						}
+					} 
+					else if ( (PRI.KillStats[j].StatName == 'KILLS_HEADSHOT') || (PRI.KillStats[j].StatName == 'KILLS_SNIPERRIFLE') )
+					{
+						SniperCount += PRI.KillStats[j].StatValue;
+					}						
+				}
+				if ( SniperCount > BestKillCount[8] )
+				{
+					BestKillCount[8] = SniperCount;
+					BestPlayer[8] = PRI;
+				}
+			}
+		}
+		
+		// Weapon award for top player for each weapon (give award only for weapon player did best with)
+		for ( i=0; i<10; i++ )
+		{
+			if ( BestPlayer[i] != None )
+			{
+				if ( BestKillCount[i] > BestPlayer[i].WeaponAwardKills )
+				{
+					if ( BestPlayer[i].WeaponAwardIndex >= 0 )
+					{
+						BestPlayer[BestPlayer[i].WeaponAwardIndex] = None;
+					}
+					BestPlayer[i].WeaponAwardKills = BestKillCount[i];
+					BestPlayer[i].WeaponAwardIndex = i;
+				}
+				else
+				{
+					BestPlayer[i] = None;
+				}
+			}
+		}
+
+		if ( WorldInfo.NetMode != NM_Standalone )
+		{
+			WAI = spawn(class'UTWeaponAwardReplicationInfo');
+			for ( i=0; i<10; i++ )
+			{	
+				WAI.WeaponAwards[i] = BestPlayer[i];
+			}
+		}
+	}
+
 	function BeginState(Name PreviousStateName)
 	{
 		local Pawn P;
@@ -2820,10 +3293,10 @@ State MatchOver
 			P.TurnOff();
 		}
 
-		if ( SinglePlayerMissionID == INDEX_NONE && bAllowMapVoting )
-		{
-			DoMapVote();
-		}
+		if (SinglePlayerMissionID == INDEX_NONE && VoteCollector != none)
+			DoEndGameMapVote();
+
+		UpdateWeaponAwards();
 	}
 
 	function ResetLevel()
@@ -2834,7 +3307,7 @@ State MatchOver
 
 state RoundOver extends MatchOver
 {
-	ignores DoMapVote;
+	ignores DoMapVote, DoEndGameMapVote;
 
 	event BeginState(name PreviousStateName)
 	{
@@ -3048,6 +3521,11 @@ function bool CheckMaxLives(PlayerReplicationInfo Scorer)
 			return true;
 		}
 	}
+	return false;
+}
+
+function bool CheckTeamSize()
+{
 	return false;
 }
 
@@ -3425,6 +3903,39 @@ function ProcessSpeechRecognition(UTPlayerController Speaker, const out array<Sp
 	}
 }
 
+function int GetBotSkillLevel()
+{
+	local UTBot BC;
+	local int totalSkill;
+	local int num;
+
+	totalSkill=0;
+	num=0;
+
+	foreach WorldInfo.AllControllers(class'UTBot',BC)
+	{
+		totalSkill += BC.Skill;
+		num++;
+	}
+
+	if (num!=0)
+		return totalSkill / num;	// the average bot skill
+	else
+		return 0;
+
+}
+
+function bool IsMPOrHardBotsGame()
+{
+// removed per Epic request
+//	if (WorldInfo.NetMode != NM_Standalone)
+//		return true;
+//	if (GetBotSkillLevel() >= 4)
+//		return true;
+
+	return true;
+}
+
 /**
  * Write player scores used in skill calculations
  */
@@ -3432,11 +3943,20 @@ function WriteOnlinePlayerScores()
 {
 	local int Index;
 	local int Count;
+	local UTPlayerController PC;
 	local PlayerReplicationInfo PRI;
 	local array<OnlinePlayerScore> PlayerScores;
-	local UniqueNetId ZeroId;
+	local float TimeInGame;
+	local UniqueNetId ZeroUniqueId;
 
-	if (SinglePlayerMissionID > INDEX_None)
+	// PBD:SR - HACK - remove me later, find the correct place to do this
+	foreach WorldInfo.AllControllers(class'UTPlayerController',PC)
+	{
+		if (PC.bPendingDelete==false)
+			PC.SaveProfile();
+	}
+
+	if ((SinglePlayerMissionID > INDEX_None) || (WorldInfo.NetMode == NM_Standalone))
 	{
 		//We don't record single player stats
 		return;
@@ -3445,11 +3965,35 @@ function WriteOnlinePlayerScores()
 	if (OnlineSub != None && OnlineSub.StatsInterface != None)
 	{
 		// Iterate through the players building their score data
-		for (Index = 0; Index < GameReplicationInfo.PRIArray.Length; Index++)
+		foreach WorldInfo.AllControllers(class'UTPlayerController',PC)
 		{
-			// Ignore bots (bots have a zero unique net id)
-			PRI = GameReplicationInfo.PRIArray[Index];
-			if (PRI != None && PRI.UniqueId != ZeroId)
+			PRI = PC.PlayerReplicationInfo;
+
+			// Don't record stats for bots (bots have a zero unique net id)
+			// don't record for spectators either (@warning: assumes active players can't become spectators)
+			if (PRI != None && !PRI.bOnlySpectator && (PRI.UniqueId != ZeroUniqueId))
+			{
+				TimeInGame = float(WorldInfo.GRI.ElapsedTime - PRI.StartTime);
+				//Game has lasted more than 10 seconds, you've been in at least 30 secs of it or 90% of the elapsed time
+				if (WorldInfo.GRI.ElapsedTime > 10 && (TimeInGame >= Min(30.0f, float(WorldInfo.GRI.ElapsedTime) * 0.9f)))
+				{
+					// Build the skill data for this player
+					Count++;
+					PlayerScores.Length = Count;
+					PlayerScores[Count-1].PlayerId = PRI.UniqueId;
+					PlayerScores[Count-1].Score = PRI.Score;
+					// Each player is on their own team (rated as individuals)
+					PlayerScores[Count-1].TeamId = 255;
+				}
+			}
+		}
+
+		// Iterate through the inactive players building their score data
+		for (Index = 0; Index < GameReplicationInfo.InactivePRIArray.Length; Index++)
+		{
+			// Ignore bots (bots have a zero unique net id) or players in the game less than 30 seconds
+			PRI = GameReplicationInfo.InactivePRIArray[Index];
+			if (PRI != None && PRI.UniqueId != ZeroUniqueId)
 			{
 				// Build the skill data for this player
 				Count++;
@@ -3492,11 +4036,9 @@ function int GetCurrentMapCycleIndex(const out array<string> MapList)
 function string GetNextMap()
 {
 	local bool SPResult;
-	local int GameIndex;
-	local string MapName;
-	local array<string> MapList;
+	local string MapName, Options;
 
-	if ( SinglePlayerMissionID > INDEX_NONE)
+	if (SinglePlayerMissionID > INDEX_NONE)
 	{
 		// TODO Add code to determine a win or loss
 
@@ -3505,37 +4047,45 @@ function string GetNextMap()
 	}
 	else
 	{
-		if (VoteCollector != none && VoteCollector.bVoteDecided )
+		// Let the vote-collector/maplist-manager set the map name and default options
+		if (VoteCollector != none)
 		{
+			Options = VoteCollector.AddDefaultOptions(ServerOptions);
 			MapName = VoteCollector.GetWinningMap();
-			if (MapName != "")
-			{
-				return MapName;
-			}
 		}
 
-		GameIndex = class'UTGame'.default.GameSpecificMapCycles.Find('GameClassName', Class.Name);
-		if (GameIndex != INDEX_NONE)
+		if (MapListManager != none)
 		{
-			if (MapCycleIndex == INDEX_NONE)
-			{
-				//@FIXME: use temporary because compiler's "can't pass array elements by reference" restriction
-				//	doesn't understand that 'const out' is safe
-				MapList = class'UTGame'.default.GameSpecificMapCycles[GameIndex].Maps;
-				MapCycleIndex = GetCurrentMapCycleIndex(MapList);
-				if (MapCycleIndex == INDEX_NONE)
-				{
-					// assume current map is actually zero
-					MapCycleIndex = 0;
-				}
-			}
-			MapCycleIndex = (MapCycleIndex + 1 < class'UTGame'.default.GameSpecificMapCycles[GameIndex].Maps.length) ? (MapCycleIndex + 1) : 0;
-			class'UTGame'.default.MapCycleIndex = MapCycleIndex;
-			class'UTGame'.static.StaticSaveConfig();
+			if (MapName == "" || MapListManager.bOverrideNextMap)
+				MapName = MapListManager.GetNextMap();
 
-			return class'UTGame'.default.GameSpecificMapCycles[GameIndex].Maps[MapCycleIndex];
+			// If the vote collector has not already set default options, then pass in ServerOptions instead
+			if (Options == "")
+				Options = MapListManager.AddDefaultOptions(ServerOptions);
+			else
+				Options = MapListManager.AddDefaultOptions(Options);
 		}
+
+		// Now let the same classes modify the new default options, e.g. to remove excluded mutators etc.
+		if (MapListManager != none)
+			MapListManager.ModifyOptions(Options);
+
+		if (VoteCollector != none)
+			VoteCollector.ModifyOptions(Options);
 	}
+
+
+	if (!bAdminModifiedOptions)
+		SaveConfig();
+
+
+	// Notify the maplist manager of the map change, so it can update the map playcount info etc.
+	if (MapListManager != none)
+		MapListManager.NotifyMapChange(MapName);
+
+
+	if (MapName != "")
+		return MapName$Options;
 
 	return "";
 }
@@ -3563,6 +4113,16 @@ function ProcessServerTravel(string URL, optional bool bAbsolute)
 		SetTimer(7.0, false, 'ContinueSeamlessTravel');
 	}
 }
+
+/**
+ * Called from the WorldInfo when travelling fails
+ */
+function TravelFailed(string TravelURL, string Error, optional string ErrorCode)
+{
+	if (MapListManager != none)
+		MapListManager.NotifyTravelFailed(TravelURL, Error, ErrorCode);
+}
+
 
 function ContinueSeamlessTravel()
 {
@@ -3596,15 +4156,15 @@ static function string GetEndOfMatchRules(int InGoalScore, int InTimeLimit)
 	local string Work;
 	if ( InGoalScore > 0 )
 	{
-		Work = default.EndOfMatchRulesTemplateStr_Scoring;
+		Work = (InGoalScore == 1) ? default.EndOfMatchRulesTemplateStr_ScoringSingle : default.EndOfMatchRulesTemplateStr_Scoring;
 	}
 	else
 	{
 		Work = default.EndOfMatchRulesTemplateStr_Time;
 	}
 
-	Work = Repl(Work,"\`g",string(InGoalScore));
-	Work = Repl(Work,"\`t",string(InTimeLimit));
+	Work = Repl(Work,"`g",string(InGoalScore));
+	Work = Repl(Work,"`t",string(InTimeLimit));
 
 	return Work;
 }
@@ -3624,7 +4184,7 @@ function bool GetLocationFor(Pawn StatusPawn, out Actor LocationObject, out int 
 	B = UTBot(StatusPawn.Controller);
 	if ( B != None )
 	{
-		O = (B.Squad != None) ? B.Squad.SquadObjective : B.SquadRouteGoal;
+		O = (B.Squad != None) ? B.Squad.SquadObjective : UTGameObjective(B.SquadRouteGoal);
 		if ( O == None )
 		{
 			O = UTGameObjective(B.RouteGoal);
@@ -3718,6 +4278,47 @@ function SkipCinematics(PlayerController PC)
 	}
 }
 
+static function RemoveOption( out string Options, string InKey )
+{
+	local int Start;
+	local string LeftString, RightString, CapOptions;
+
+	InKey = caps(InKey);
+	CapOptions= caps(Options);
+	Start = InStr(CapOptions, "?"$InKey$"=");
+
+	// Some options are in the format '?Key' instead of '?Key=Value' (e.g. ?listen)
+	if (Start == INDEX_None)
+	{
+		Start = InStr(CapOptions, "?"$InKey$"?");
+
+		if (Start == INDEX_None)
+		{
+			if (Right(CapOptions, Len(InKey)) ~= InKey)
+				Options = Left(Options, Len(Options) - (Len(InKey) + 1));
+		}
+		else
+		{
+			Options = Left(Options, Start)$Mid(Options, Start+Len(InKey)+1);
+		}
+	}
+	else
+	{
+		LeftString = Left(Options, Start);
+		RightString = Mid(Options, Start + Len(InKey) + 2);
+		Start = InStr(RightString, "?");
+
+		if (Start != INDEX_None)
+			RightString = Mid(RightString, Start);
+		else
+			RightString = "";
+
+		Options = LeftString$RightString;
+	}
+
+	`log("Cut down URL "$Options);
+}
+
 /**
  * Used to update any changes in game settings that need to be published to
  * players that are searching for games
@@ -3745,8 +4346,34 @@ function UpdateGameSettings()
 			RequiresPassword() ? class'UTGameSearchCommon'.const.CONTEXT_LOCKEDSERVER_YES : class'UTGameSearchCommon'.const.CONTEXT_LOCKEDSERVER_NO,
 			false);
 
+
+		// admins can do pretty much anything with the URL so we need to reparse the whole thing
+
+		// UPDATE: Always reapply the game mode value regardless of settings class, otherwise it will not always get set after transitioning gametypes
+		//	e.g. First game CTF, second game DM (value updated), third game CTF (value remains at DM, as settings class is the same)
+		/*
+		if (OnlineGameSettingsClass != GameSettings.Class)
+		{
+			//@hack: copy some stuff that is specific to the class
+			// should really be re-creating the GameSettings object here but that is non-trivial
+			GameSettings.LocalizedSettings[0] = OnlineGameSettingsClass.default.LocalizedSettings[0];
+		}
+		*/
+
+		GameSettings.LocalizedSettings[0] = OnlineGameSettingsClass.default.LocalizedSettings[0];
+
+		RemoveOption(ServerOptions, "GameMode");
+		RemoveOption(ServerOptions, "OwningPlayerName");
+		GameSettings.UpdateFromURL(ServerOptions, self);
+
 		GameInterface.UpdateOnlineGame(GameSettings);
 	}
+}
+
+function RegisterServer()
+{
+	RemoveOption(ServerOptions, "GameMode");
+	super.RegisterServer();
 }
 
 
@@ -3797,11 +4424,78 @@ defaultproperties
 
  	MidGameMenuTemplate=UTUIScene_MidGameMenu'UI_InGameHud.Menus.MidGameMenu'
 
-	SpawnProtectionTime=+2.0
+	bShouldPostRenderEnemyPawns=true
+	DMBeaconMaxDist=2000.0
 
 	SpeechRecognitionData=SpeechRecognition'SpeechRecognition.Alphabet'
 	LastEncouragementTime=-20
 	MidgameScorePanelTag=DMPanel
 	bMidGameHasMap=false
-}
 
+	MaxPlayersAllowed=64
+
+	MapContexts.Add((MapName="CTF-Coret",MapContextId=CONTEXT_MAPNAME_CORET,bIsValidAchievementMap=true,bIsUT3GoldMap=false))               
+	MapContexts.Add((MapName="CTF-Hydrosis",MapContextId=CONTEXT_MAPNAME_HYDROSIS,bIsValidAchievementMap=true,bIsUT3GoldMap=false))            
+	MapContexts.Add((MapName="CTF-OmicronDawn",MapContextId=CONTEXT_MAPNAME_OMICRON_DAWN,bIsValidAchievementMap=true,bIsUT3GoldMap=false))        
+	MapContexts.Add((MapName="CTF-Reflection",MapContextId=CONTEXT_MAPNAME_REFLECTION,bIsValidAchievementMap=true,bIsUT3GoldMap=false))         
+	MapContexts.Add((MapName="CTF-Strident",MapContextId=CONTEXT_MAPNAME_STRIDENT,bIsValidAchievementMap=true,bIsUT3GoldMap=false))            
+	MapContexts.Add((MapName="CTF-Vertebrae",MapContextId=CONTEXT_MAPNAME_VERTEBRAE,bIsValidAchievementMap=true,bIsUT3GoldMap=false))           
+	MapContexts.Add((MapName="DM-Arsenal",MapContextId=CONTEXT_MAPNAME_ARSENAL,bIsValidAchievementMap=true,bIsUT3GoldMap=false))             
+	MapContexts.Add((MapName="DM-Biohazard",MapContextId=CONTEXT_MAPNAME_BIOHAZARD,bIsValidAchievementMap=true,bIsUT3GoldMap=false))           
+	MapContexts.Add((MapName="DM-Carbonfire",MapContextId=CONTEXT_MAPNAME_CARBON_FIRE,bIsValidAchievementMap=true,bIsUT3GoldMap=false))         
+	MapContexts.Add((MapName="DM-Deck",MapContextId=CONTEXT_MAPNAME_DECK,bIsValidAchievementMap=true,bIsUT3GoldMap=false))                
+	MapContexts.Add((MapName="DM-Defiance",MapContextId=CONTEXT_MAPNAME_DEFIANCE,bIsValidAchievementMap=true,bIsUT3GoldMap=false))            
+	MapContexts.Add((MapName="DM-Deimos",MapContextId=CONTEXT_MAPNAME_DEIMOS,bIsValidAchievementMap=true,bIsUT3GoldMap=false))              
+	MapContexts.Add((MapName="DM-Diesel",MapContextId=CONTEXT_MAPNAME_DIESEL,bIsValidAchievementMap=true,bIsUT3GoldMap=false))              
+	MapContexts.Add((MapName="DM-Fearless",MapContextId=CONTEXT_MAPNAME_FEARLESS,bIsValidAchievementMap=true,bIsUT3GoldMap=false))            
+	MapContexts.Add((MapName="DM-Gateway",MapContextId=CONTEXT_MAPNAME_GATEWAY,bIsValidAchievementMap=true,bIsUT3GoldMap=false))            
+	MapContexts.Add((MapName="DM-Heatray",MapContextId=CONTEXT_MAPNAME_HEAT_RAY,bIsValidAchievementMap=true,bIsUT3GoldMap=false))            
+	MapContexts.Add((MapName="DM-RisingSun",MapContextId=CONTEXT_MAPNAME_RISING_SUN,bIsValidAchievementMap=true,bIsUT3GoldMap=false))         
+	MapContexts.Add((MapName="DM-Sanctuary",MapContextId=CONTEXT_MAPNAME_SANCTUARY,bIsValidAchievementMap=true,bIsUT3GoldMap=false))           
+	MapContexts.Add((MapName="DM-Sentinel",MapContextId=CONTEXT_MAPNAME_SENTINEL,bIsValidAchievementMap=true,bIsUT3GoldMap=false))            
+	MapContexts.Add((MapName="DM-Shangrila",MapContextId=CONTEXT_MAPNAME_SHANGRILA,bIsValidAchievementMap=true,bIsUT3GoldMap=false))           
+	MapContexts.Add((MapName="VCTF-Containment",MapContextId=CONTEXT_MAPNAME_CONTAINMENT,bIsValidAchievementMap=true,bIsUT3GoldMap=false))         
+	MapContexts.Add((MapName="VCTF-Containment_SP",MapContextId=CONTEXT_MAPNAME_CONTAINMENTSP,bIsValidAchievementMap=false,bIsUT3GoldMap=false))      
+	MapContexts.Add((MapName="VCTF-Corruption",MapContextId=CONTEXT_MAPNAME_CORRUPTION,bIsValidAchievementMap=true,bIsUT3GoldMap=false))          
+	MapContexts.Add((MapName="VCTF-Kargo",MapContextId=CONTEXT_MAPNAME_KARGO,bIsValidAchievementMap=true,bIsUT3GoldMap=false))               
+	MapContexts.Add((MapName="VCTF-Necropolis",MapContextId=CONTEXT_MAPNAME_NECROPOLIS,bIsValidAchievementMap=true,bIsUT3GoldMap=false))         
+	MapContexts.Add((MapName="VCTF-Sandstorm",MapContextId=CONTEXT_MAPNAME_SANDSTORM,bIsValidAchievementMap=true,bIsUT3GoldMap=false))           
+	MapContexts.Add((MapName="VCTF-Suspense",MapContextId=CONTEXT_MAPNAME_SUSPENSE,bIsValidAchievementMap=true,bIsUT3GoldMap=false))            
+	MapContexts.Add((MapName="WAR-Avalanche",MapContextId=CONTEXT_MAPNAME_AVALANCHE,bIsValidAchievementMap=true,bIsUT3GoldMap=false))          
+	MapContexts.Add((MapName="WAR-Downtown",MapContextId=CONTEXT_MAPNAME_DOWNTOWN,bIsValidAchievementMap=true,bIsUT3GoldMap=false))            
+	MapContexts.Add((MapName="WAR-Dusk",MapContextId=CONTEXT_MAPNAME_DUSK,bIsValidAchievementMap=true,bIsUT3GoldMap=false))                
+	MapContexts.Add((MapName="WAR-Floodgate",MapContextId=CONTEXT_MAPNAME_FLOODGATE,bIsValidAchievementMap=true,bIsUT3GoldMap=false))           
+	MapContexts.Add((MapName="WAR-Islander",MapContextId=CONTEXT_MAPNAME_ISLANDER,bIsValidAchievementMap=true,bIsUT3GoldMap=false))            
+	MapContexts.Add((MapName="WAR-Islander_Necris",MapContextId=CONTEXT_MAPNAME_ISLANDERNECRIS,bIsValidAchievementMap=true,bIsUT3GoldMap=false))      
+	MapContexts.Add((MapName="WAR-MarketDistrict",MapContextId=CONTEXT_MAPNAME_MARKET_DISTRICT,bIsValidAchievementMap=true,bIsUT3GoldMap=false))     
+	MapContexts.Add((MapName="WAR-OnyxCoast",MapContextId=CONTEXT_MAPNAME_ONYX_COAST,bIsValidAchievementMap=true,bIsUT3GoldMap=false))         
+	MapContexts.Add((MapName="WAR-PowerSurge",MapContextId=CONTEXT_MAPNAME_POWER_SURGE,bIsValidAchievementMap=true,bIsUT3GoldMap=false))         
+	MapContexts.Add((MapName="WAR-Serenity",MapContextId=CONTEXT_MAPNAME_SERENITY,bIsValidAchievementMap=true,bIsUT3GoldMap=false))            
+	MapContexts.Add((MapName="WAR-Serenity_Necris",MapContextId=CONTEXT_MAPNAME_SERENITYNECRIS,bIsValidAchievementMap=true,bIsUT3GoldMap=false))      
+	MapContexts.Add((MapName="WAR-Sinkhole",MapContextId=CONTEXT_MAPNAME_SINKHOLE,bIsValidAchievementMap=true,bIsUT3GoldMap=false))            
+	MapContexts.Add((MapName="WAR-TankCrossing",MapContextId=CONTEXT_MAPNAME_TANK_CROSSING,bIsValidAchievementMap=true,bIsUT3GoldMap=false))       
+	MapContexts.Add((MapName="WAR-Torlan",MapContextId=CONTEXT_MAPNAME_TORLAN,bIsValidAchievementMap=true,bIsUT3GoldMap=false))              
+	MapContexts.Add((MapName="WAR-Torlan_Leviathan",MapContextId=CONTEXT_MAPNAME_TORLANLEVIATHAN,bIsValidAchievementMap=false,bIsUT3GoldMap=false))     
+	MapContexts.Add((MapName="WAR-Torlan_Necris",MapContextId=CONTEXT_MAPNAME_TORLANNECRIS,bIsValidAchievementMap=true,bIsUT3GoldMap=false)) 
+	MapContexts.Add((MapName="UTM-MissionSelection",MapContextId=CONTEXT_MAPNAME_MISSION_SELECTION,bIsValidAchievementMap=false,bIsUT3GoldMap=false))
+	MapContexts.Add((MapName="DM-KBarge",MapContextId=CONTEXT_MAPNAME_KBARGE,bIsValidAchievementMap=true,bIsUT3GoldMap=false))
+	MapContexts.Add((MapName="DM-Morbias",MapContextId=CONTEXT_MAPNAME_MORBIAS,bIsValidAchievementMap=true,bIsUT3GoldMap=false))
+	MapContexts.Add((MapName="CTF-FacingWorlds",MapContextId=CONTEXT_MAPNAME_FACINGWORLDS,bIsValidAchievementMap=true,bIsUT3GoldMap=false))
+	MapContexts.Add((MapName="CTF-Searchlight",MapContextId=CONTEXT_MAPNAME_SEARCHLIGHT,bIsValidAchievementMap=true,bIsUT3GoldMap=false))
+	MapContexts.Add((MapName="VCTF-Rails",MapContextId=CONTEXT_MAPNAME_RAILS,bIsValidAchievementMap=true,bIsUT3GoldMap=false))
+	MapContexts.Add((MapName="VCTF-Suspense_Necris",MapContextId=CONTEXT_MAPNAME_SUSPENSE_NECRIS,bIsValidAchievementMap=true,bIsUT3GoldMap=false))
+	MapContexts.Add((MapName="WAR-ColdHarbor",MapContextId=CONTEXT_MAPNAME_COLDHARBOR,bIsValidAchievementMap=true,bIsUT3GoldMap=false))
+	MapContexts.Add((MapName="WAR-Downtown_Necris",MapContextId=CONTEXT_MAPNAME_DOWNTOWNNECRIS,bIsValidAchievementMap=true,bIsUT3GoldMap=false))
+
+	MapContexts.Add((MapName="CTF-LostCause",MapContextId=CONTEXT_MAPNAME_LOSTCAUSE,bIsValidAchievementMap=true,bIsUT3GoldMap=true))
+	MapContexts.Add((MapName="CTF-Morbid",MapContextId=CONTEXT_MAPNAME_MORBID,bIsValidAchievementMap=true,bIsUT3GoldMap=true))
+	MapContexts.Add((MapName="CTF-Nanoblack",MapContextId=CONTEXT_MAPNAME_NANOBLACK,bIsValidAchievementMap=true,bIsUT3GoldMap=true))
+	MapContexts.Add((MapName="CTF-Shaft",MapContextId=CONTEXT_MAPNAME_SHAFT,bIsValidAchievementMap=true,bIsUT3GoldMap=true))
+	MapContexts.Add((MapName="DM-DarkMatch",MapContextId=CONTEXT_MAPNAME_DARKMATCH,bIsValidAchievementMap=true,bIsUT3GoldMap=true))
+	MapContexts.Add((MapName="DM-OceanRelic",MapContextId=CONTEXT_MAPNAME_OCEANRELIC,bIsValidAchievementMap=true,bIsUT3GoldMap=true))
+	MapContexts.Add((MapName="DM-EdenInc",MapContextId=CONTEXT_MAPNAME_EDENINC,bIsValidAchievementMap=true,bIsUT3GoldMap=true))
+	MapContexts.Add((MapName="DM-Turbine",MapContextId=CONTEXT_MAPNAME_TURBINE,bIsValidAchievementMap=true,bIsUT3GoldMap=true))
+	MapContexts.Add((MapName="vCTF-Stranded",MapContextId=CONTEXT_MAPNAME_STRANDED,bIsValidAchievementMap=true,bIsUT3GoldMap=true))
+	MapContexts.Add((MapName="WAR-Confrontation",MapContextId=CONTEXT_MAPNAME_CONFRONTATION,bIsValidAchievementMap=true,bIsUT3GoldMap=true))
+	MapContexts.Add((MapName="WAR-Hostile",MapContextId=CONTEXT_MAPNAME_HOSTILE,bIsValidAchievementMap=true,bIsUT3GoldMap=true))
+}

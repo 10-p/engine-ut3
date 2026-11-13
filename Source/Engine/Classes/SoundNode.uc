@@ -10,6 +10,7 @@ class SoundNode extends Object
 var native const int					NodeUpdateHint;
 var array<SoundNode>	ChildNodes;
 
+
 cpptext
 {
 	// USoundNode interface.

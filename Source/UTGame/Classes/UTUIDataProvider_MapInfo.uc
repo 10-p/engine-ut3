@@ -31,6 +31,7 @@ var config string PreviewImageMarkup;
  */
 var	const private bool bOfficialMap;
 
+
 cpptext
 {
 	virtual void AddChildProviders(TArray<UUTUIResourceDataProvider*>& Providers);

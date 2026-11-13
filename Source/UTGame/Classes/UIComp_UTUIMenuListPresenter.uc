@@ -15,6 +15,7 @@ class UIComp_UTUIMenuListPresenter extends UIComp_ListPresenter
 	native(UI)
 	DependsOn(UIDataStorePublisher);
 
+
 cpptext
 {
 	friend class UUIList;

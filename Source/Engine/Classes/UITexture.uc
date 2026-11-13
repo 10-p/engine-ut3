@@ -7,6 +7,7 @@ class UITexture extends UIRoot
 	native(UIPrivate)
 	editinlinenew;
 
+
 cpptext
 {
 	/**

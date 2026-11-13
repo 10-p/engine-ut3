@@ -5,6 +5,7 @@ class Interaction extends UIRoot
 	native(UserInterface)
 	transient;
 
+
 cpptext
 {
 	/**
@@ -126,6 +127,12 @@ delegate bool OnReceivedNativeInputChar( int ControllerId, string Unicode );
  * @param	DeltaTime - The time since the last frame.
  */
 event Tick(float DeltaTime);
+
+/**
+ * Called once a frame to allow the interaction to draw to the canvas
+ * @param Canvas Canvas object to draw to
+ */
+event PostRender(Canvas Canvas);
 
 /**
  * Called when the interaction is added to the GlobalInteractions array.

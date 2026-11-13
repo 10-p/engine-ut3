@@ -12,6 +12,7 @@ var()	name	SinglePistolAnim;
 var()	name	ShoulderRocketAnim;
 var()	name	StingerAnim;
 
+
 cpptext
 {
 	virtual FString GetNodeTitle();

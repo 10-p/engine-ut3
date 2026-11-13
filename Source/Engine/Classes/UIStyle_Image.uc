@@ -15,6 +15,7 @@ var()			TextureCoordinates		Coordinates;
 /** Information about how to modify the way the image is rendered. */
 var()			UIImageAdjustmentData	AdjustmentType[EUIOrientation.UIORIENT_MAX];
 
+
 cpptext
 {
 	/**

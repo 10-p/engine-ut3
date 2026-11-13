@@ -45,6 +45,7 @@ native final function SetTemplate(LensFlare NewTemplate);
 native		 function SetSourceColor(linearcolor InSourceColor);
 native		 function SetIsActive(bool bInIsActive);
 
+
 cpptext
 {
 	// UObject interface

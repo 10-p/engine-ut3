@@ -48,6 +48,7 @@ var Controller DamageInstigator;
 
 var PhysicsVolume NextPhysicsVolume;
 
+
 cpptext
 {
 	INT* GetOptimizedRepList( BYTE* InDefault, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel );

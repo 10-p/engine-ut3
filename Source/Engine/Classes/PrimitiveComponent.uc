@@ -179,12 +179,6 @@ var(Lighting)	const LightingChannelContainer	LightingChannels;
 /** Whether the primitive supports/ allows static shadowing */
 var(Lighting)	const bool	bUsePrecomputedShadows;
 
-/** 
-* If TRUE, the primitive backfaces won't allow for modulated shadows to be cast on them. 
-* If FALSE, could help performance since the mesh doesn't have to be drawn again to cull the backface shadows 
-*/
-var(Lighting)	bool bCullModulatedShadowOnBackfaces;
-
 // Collision flags.
 
 var	const bool	CollideActors;
@@ -559,15 +553,12 @@ native function SetAbsolute(optional bool NewAbsoluteTranslation,optional bool N
 final function vector GetPosition()
 {
 	local vector Position;
+
 	Position.X = LocalToWorld.WPlane.X;
 	Position.Y = LocalToWorld.WPlane.Y;
 	Position.Z = LocalToWorld.WPlane.Z;
 	return Position;
 }
-
-/** Returns rotation of the component, in world space. */
-final native function rotator GetRotation();
-
 
 defaultproperties
 {
@@ -588,5 +579,4 @@ defaultproperties
 	AlwaysLoadOnServer=TRUE
 	RBChannel=RBCC_Default
 	RBDominanceGroup=15
-	bCullModulatedShadowOnBackfaces=FALSE
 }

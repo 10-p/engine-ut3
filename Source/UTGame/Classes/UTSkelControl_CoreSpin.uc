@@ -14,6 +14,7 @@ var(Spin)	float	DegreesPerSecondMin;
 /** Spin the other way */
 var(Spin)	bool	bCounterClockwise;
 
+
 cpptext
 {
 	virtual void TickSkelControl(FLOAT DeltaSeconds, USkeletalMeshComponent* SkelComp);

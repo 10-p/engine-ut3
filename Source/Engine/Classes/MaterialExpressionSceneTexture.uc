@@ -24,6 +24,7 @@ var() enum ESceneTextureType
 /** Matches [0,1] UVs to the view within the back buffer. */
 var() bool ScreenAlign;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

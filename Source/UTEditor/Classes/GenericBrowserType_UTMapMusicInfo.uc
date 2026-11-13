@@ -1,10 +1,11 @@
 /**
  * Generic browser type for UTMapMusicInfo
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved
  */
 class GenericBrowserType_UTMapMusicInfo extends GenericBrowserType
 	native;
+
 
 cpptext
 {

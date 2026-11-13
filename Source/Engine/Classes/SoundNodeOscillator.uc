@@ -15,6 +15,7 @@ var()	rawdistributionfloat	Center;
 var()	bool					bModulatePitch;
 var()	bool					bModulateVolume;
 
+
 cpptext
 {
 	// USoundNode interface.

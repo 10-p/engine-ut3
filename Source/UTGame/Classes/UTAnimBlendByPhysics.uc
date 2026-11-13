@@ -18,6 +18,7 @@ var		int		PendingChildIndex;
 
 var		float	PendingTimeToGo;
 
+
 cpptext
 {
 	virtual	void TickAnim( FLOAT DeltaSeconds, FLOAT TotalWeight  );

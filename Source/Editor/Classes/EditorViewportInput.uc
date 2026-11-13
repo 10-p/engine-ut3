@@ -11,6 +11,7 @@ class EditorViewportInput extends Input
 
 var EditorEngine	Editor;
 
+
 cpptext
 {
 	virtual UBOOL Exec(const TCHAR* Cmd,FOutputDevice& Ar);

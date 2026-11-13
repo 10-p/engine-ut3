@@ -1,7 +1,6 @@
 // PCF Begin (Debug Camera)
 //-----------------------------------------------------------
 //
-// * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
 //-----------------------------------------------------------
 class DebugCameraHUD extends HUD
 	config(Game);

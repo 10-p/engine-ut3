@@ -11,6 +11,7 @@ cpptext
 	/** Util for taking 'generic' shoulder pad name and making it left or right. */
 	static FString GetShoulderObjName(const FString& ShoPadName, UBOOL bLefShoulder);
 };
+;
 
 /** Enum defining different 'slots' for a custom character. */
 enum ECharPart
@@ -171,6 +172,9 @@ var() config array<FactionInfo>			Factions;
 
 /** Array of info for each family (eg IRNM) */
 var() array< class<UTFamilyInfo> >		Families;
+/** full path to mod families. These will be added to the Families list on the first FindFamilyInfo() */
+var() config array<string> ModFamilies;
+var bool bAddedModFamilies;
 
 var() config array<SourceTexture2DRegion>	HeadRegions; // head, eyes, teeth, stump, eyewear, facemask, helmet/hair
 var() config array<SourceTexture2DRegion>	BodyRegions; // chest, thighs, shoulder pads, arms, boots
@@ -281,6 +285,7 @@ cpptext
 	/** See if a particular character is unlocked.*/
 	UBOOL CharIsUnlocked(const FString& CharName, INT CurrentStatus);
 };
+;
 
 /** Given a family, part and ID string, give the SkeletalMesh object name to use. */
 static native final function string FindPartObjName(string InFamilyID, ECharPart InPart, string InPartID);

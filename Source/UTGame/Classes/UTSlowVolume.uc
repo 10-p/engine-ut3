@@ -38,6 +38,7 @@ var class<UTEmitCameraEffect> InsideCameraEffect;
 /** We use a delegate so that different types of creators can get the OnDestroyed event */
 delegate OnDeployableUsedUp(actor ChildDeployable);
 
+
 cpptext
 {
 	virtual FLOAT GetVolumeRBGravityZ() { return RBGravityZ; }
@@ -330,4 +331,5 @@ defaultproperties
 	RigidBodyDamping=3.5
 
 	bNetInitialRotation=true
+	NetUpdateFrequency=1.0
 }

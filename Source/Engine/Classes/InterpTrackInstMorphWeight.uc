@@ -4,6 +4,7 @@
 class InterpTrackInstMorphWeight extends InterpTrackInst
 	native(Interpolation);
 
+
 cpptext
 {
 	virtual void RestoreActorState(UInterpTrack* Track);

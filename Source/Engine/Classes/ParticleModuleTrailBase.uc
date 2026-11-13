@@ -7,12 +7,14 @@
 class ParticleModuleTrailBase extends ParticleModule
 	native(Particle)
 	editinlinenew
+	collapsecategories
 	hidecategories(Object)
 	abstract;
 
 //*************************************************************************************************
 // C++ Text
 //*************************************************************************************************
+
 cpptext
 {
 	virtual EModuleType	GetModuleType() const	{	return EPMT_Trail;	}

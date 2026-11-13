@@ -39,6 +39,7 @@ private:
 	/** This will find all of the SeqAct_CrossFadeMusicTracks (music managers in the currently loaded levels **/
 	void FindAllMusicManagers( USequence* SequenceToLookIn, TArray<USeqAct_CrossFadeMusicTracks*>& OutputVars ) const;
 };
+;
 
 /** crossfades to the specified track */
 native final function CrossFadeTrack(const out MusicTrackStruct TrackToPlay);

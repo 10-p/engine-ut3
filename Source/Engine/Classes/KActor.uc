@@ -7,6 +7,7 @@ class KActor extends DynamicSMActor
 	placeable
 	showcategories(Navigation);
 
+
 cpptext
 {
 	// UObject interface

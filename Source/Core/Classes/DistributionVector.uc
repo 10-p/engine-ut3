@@ -27,6 +27,7 @@ enum EDistributionVectorMirrorFlags
 
 struct native RawDistributionVector extends RawDistribution
 {
+
 structcpptext
 {
 #if !CONSOLE
@@ -59,6 +60,7 @@ structcpptext
 
 	var() DistributionVector Distribution;
 };
+
 
 cpptext
 {

@@ -6,6 +6,7 @@
 class PostProcessLabelRenderer extends ThumbnailLabelRenderer
 	native;
 
+
 cpptext
 {
 protected:

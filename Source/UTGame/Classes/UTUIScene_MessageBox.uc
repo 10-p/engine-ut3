@@ -6,9 +6,12 @@
 class UTUIScene_MessageBox extends UTUIScene
 	native(UI);
 
+`include(Core/Globals.uci)
+
 const MESSAGEBOX_MAX_POSSIBLE_OPTIONS = 4;
 
 const CANCEL_BUTTON_MARKUP_STRING = "<Strings:UTGameUI.Generic.Cancel>";
+
 
 cpptext
 {
@@ -93,6 +96,9 @@ var transient float						FadeStartTime;
 /** Flag that lets the dialog know it should hide itself. */
 var transient bool						bHideOnNextTick;
 
+/** Flag which is used natively to recalculate the dialog button positions */
+var bool							bRepositionButtons;
+
 /**
  * The user has made a selection of the choices available to them.
  */
@@ -166,7 +172,16 @@ function SetTitle(string NewTitle)
  */
 function SetMessage(string NewMessage)
 {
+	local int i;
+
+	// NOTE: GetValue should return the processed string, i.e. without markups
+	i = Len(MessageLabel.GetValue());
+
 	MessageLabel.SetDatastoreBinding(NewMessage);
+
+	// If the new label is bigger than the last, recalculate button positions (otherwise buttons may overlap text)
+	if (Len(MessageLabel.GetValue()) > i)
+		bRepositionButtons = True;
 }
 
 /**
@@ -516,6 +531,12 @@ function int FindCancelButtonIndex( optional string CancelButtonMarkupString )
 	return PotentialOptions.Find(CancelButtonMarkupString);
 }
 
+// Reposition buttons upon resolution change
+function OnResolutionChanged(const out Vector2D OldViewportsize, const out Vector2D NewViewportSize)
+{
+	bRepositionButtons = True;
+}
+
 defaultproperties
 {
 	OnRawInputKey=HandleInputKey
@@ -533,4 +554,6 @@ defaultproperties
 	SceneRenderMode=SPLITRENDER_Fullscreen
 
 	bRepositionMessageToCenter=true
+
+	NotifyResolutionChanged=OnResolutionChanged
 }

@@ -6,6 +6,7 @@
 class UTUIEditBox extends UIEditBox
 	native(UI);
 
+
 cpptext
 {
 	/**

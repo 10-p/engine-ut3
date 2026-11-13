@@ -19,6 +19,7 @@ var() EBoneControlSpace LockRotationSpace;
 /** name of bone used if LockRotationSpace is BCS_OtherBoneSpace */
 var() name RotationSpaceBoneName;
 
+
 cpptext
 {
 	virtual void GetAffectedBones(INT BoneIndex, USkeletalMeshComponent* SkelComp, TArray<INT>& OutBoneIndices);

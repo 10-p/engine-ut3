@@ -84,8 +84,8 @@ function OnViewMessage()
 		if(MessageBoxReference != none)
 		{
 			FinalString = Localize("MessageBox", "ViewFriendRequest_Message", "UTGameUI");
-			FinalString = Repl(FinalString, "\`PlayerName\`", PlayerMessages.Messages[MessageIdx].SendingPlayerNick);
-			FinalString = Repl(FinalString, "\`Message\`", PlayerMessages.Messages[MessageIdx].Message);
+			FinalString = Repl(FinalString, "`PlayerName`", PlayerMessages.Messages[MessageIdx].SendingPlayerNick);
+			FinalString = Repl(FinalString, "`Message`", PlayerMessages.Messages[MessageIdx].Message);
 
 			MessageBoxOptions.AddItem("<Strings:UTGameUI.ButtonCallouts.AcceptFriendRequest>");
 			MessageBoxOptions.AddItem("<Strings:UTGameUI.ButtonCallouts.DeclineFriendRequest>");
@@ -99,6 +99,7 @@ function OnViewMessage()
 
 			MessageBoxReference.SetPotentialOptionKeyMappings(PotentialOptionKeyMappings);
 			MessageBoxReference.SetPotentialOptions(MessageBoxOptions);
+			MessageBoxReference.MessageLabel.StringRenderComponent.bIgnoreMarkup=true;
 			MessageBoxReference.Display(FinalString, "<Strings:UTGameUI.MessageBox.ViewFriendRequest_Title>", OnFriendInvite_Confirm);
 		}
 
@@ -112,8 +113,8 @@ function OnViewMessage()
 		if(MessageBoxReference != none)
 		{
 			FinalString = Localize("MessageBox", "ViewGameInvite_Message", "UTGameUI");
-			FinalString = Repl(FinalString, "\`PlayerName\`", PlayerMessages.Messages[MessageIdx].SendingPlayerNick);
-			FinalString = Repl(FinalString, "\`Message\`", PlayerMessages.Messages[MessageIdx].Message);
+			FinalString = Repl(FinalString, "`PlayerName`", PlayerMessages.Messages[MessageIdx].SendingPlayerNick);
+			FinalString = Repl(FinalString, "`Message`", PlayerMessages.Messages[MessageIdx].Message);
 
 			MessageBoxOptions.AddItem("<Strings:UTGameUI.ButtonCallouts.AcceptGameInvite>");
 			MessageBoxOptions.AddItem("<Strings:UTGameUI.ButtonCallouts.DeclineGameInvite>");
@@ -127,15 +128,20 @@ function OnViewMessage()
 
 			MessageBoxReference.SetPotentialOptionKeyMappings(PotentialOptionKeyMappings);
 			MessageBoxReference.SetPotentialOptions(MessageBoxOptions);
+			MessageBoxReference.MessageLabel.StringRenderComponent.bIgnoreMarkup=true;
 			MessageBoxReference.Display(FinalString, "<Strings:UTGameUI.MessageBox.ViewGameInvite_Title>", OnGameInvite_Confirm);
 		}
 	}
 	else
 	{
+		MessageBoxReference = UTUIScene(GetScene()).GetMessageBoxScene();
+
 		FinalString = Localize("MessageBox", "ViewMessage_Message", "UTGameUI");
-		FinalString = Repl(FinalString, "\`PlayerName\`", PlayerMessages.Messages[MessageIdx].SendingPlayerNick);
-		FinalString = Repl(FinalString, "\`Message\`", PlayerMessages.Messages[MessageIdx].Message);
-		UTUIScene(GetScene()).DisplayMessageBox(FinalString, "<Strings:UTGameUI.MessageBox.ViewMessage_Title>");
+		FinalString = Repl(FinalString, "`PlayerName`", PlayerMessages.Messages[MessageIdx].SendingPlayerNick);
+		FinalString = Repl(FinalString, "`Message`", PlayerMessages.Messages[MessageIdx].Message);
+		MessageBoxReference.MessageLabel.StringRenderComponent.bIgnoreMarkup=true;
+		MessageBoxReference.Display(FinalString, "<Strings:UTGameUI.MessageBox.ViewMessage_Title>");
+		MessageBoxReference=None;
 	}
 }
 
@@ -165,7 +171,7 @@ function OnDeleteMessage()
 	{
 
 		FinalString = Localize("MessageBox", "DeleteMessage_Message", "UTGameUI");
-		FinalString = Repl(FinalString, "\`PlayerName\`", PlayerMessages.Messages[MessageIdx].SendingPlayerNick);
+		FinalString = Repl(FinalString, "`PlayerName`", PlayerMessages.Messages[MessageIdx].SendingPlayerNick);
 
 		MessageBoxOptions.AddItem("<Strings:UTGameUI.ButtonCallouts.DeleteMessage>");
 		MessageBoxOptions.AddItem("<Strings:UTGameUI.ButtonCallouts.Cancel>");
@@ -352,8 +358,16 @@ function ProcessGameInvite( int SelectedMessageItem, optional string ServerPassw
  */
 private function ProcessFollow( int SelectedMessageItem )
 {
+	local UTUIScene OwnerUTScene;
+	local UTPlayerController OwnerPC;
+
 	//MessageBoxReference = UTUIScene(GetScene()).GetMessageBoxScene();
 	//MessageBoxReference.DisplayModalBox("<Strings:UTGameUI.MessageBox.JoinFriend_Message>", "");
+
+	//Set the friend followed variable
+	OwnerUTScene = UTUIScene(GetScene());
+	OwnerPC = OwnerUTScene.GetUTPlayerOwner();
+	OwnerPC.PlayerReplicationInfo.FriendFollowedId = GetNetIdFromIndex(SelectedMessageItem);
 
 	//GameInt.AddGameInviteAcceptedDelegate(GetPlayerOwner().ControllerId,OnGameInviteAccepted);
 	PlayerInt.JoinFriendGame(GetPlayerOwner().ControllerId,GetNetIdFromIndex(SelectedMessageItem));

@@ -8,6 +8,7 @@ class UTArmorPickupFactory extends UTItemPickupFactory
 var int		ShieldAmount;
 var UTParticleSystemComponent ParticleEffects;
 
+
 cpptext
 {
 	virtual void CheckForErrors();
@@ -182,4 +183,6 @@ defaultproperties
 	End Object
 	PickupMesh=ArmorPickUpComp
 	Components.Add(ArmorPickUpComp)
+
+	bTrackPickup=true
 }

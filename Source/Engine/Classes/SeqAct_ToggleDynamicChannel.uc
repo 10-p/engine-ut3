@@ -8,6 +8,7 @@ cpptext
 {
 	void Activated();
 };
+;
 
 defaultproperties
 {

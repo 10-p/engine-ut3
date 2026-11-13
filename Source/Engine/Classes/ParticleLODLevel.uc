@@ -13,22 +13,19 @@ class ParticleLODLevel extends Object
 var const				int						Level;
 
 /** The percentage value of the slider when it was created							*/
-var	deprecated const	int						LevelSetting;
+var	const				int						LevelSetting;
 
 /** True if the LOD level is enabled, meaning it should be updated and rendered.	*/
 var						bool					bEnabled;
 
 /** The required module for this LOD level											*/
-var editinline export	ParticleModuleRequired	RequiredModule;
+var editinline			ParticleModuleRequired	RequiredModule;
 
 /** An array of particle modules that contain the adjusted data for the LOD level	*/
 var editinline export	array<ParticleModule>	Modules;
 
 // Module<SINGULAR> used for emitter type "extension".
 var				export	ParticleModule			TypeDataModule;
-
-/** The SpawnRate/Burst module - required by all emitters. */
-var				export	ParticleModuleSpawn		SpawnModule;
 
 /** SpawningModules - These are called to determine how many particles to spawn.	*/
 var native				array<ParticleModuleSpawnBase>	SpawningModules;
@@ -44,6 +41,7 @@ var native				array<ParticleModuleOrbit>		OrbitModules;
 
 var						bool					ConvertedModules;
 var						int						PeakActiveParticles;
+
 
 cpptext
 {

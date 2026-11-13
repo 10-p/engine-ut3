@@ -14,6 +14,7 @@ struct native AttachedExplosionLight
 };
 var array<AttachedExplosionLight> RelativeExplosionLights;
 
+
 cpptext
 {
 	virtual void TickSpecial(FLOAT DeltaTime);
@@ -54,7 +55,7 @@ function ParticleSystemComponent SpawnEmitter(ParticleSystem EmitterTemplate, ve
 		}
 	}
 	PSC.SetLODLevel(LODLevel);
-
+	PSC.SetDepthPriorityGroup(SDPG_World);
 	return PSC;
 }
 

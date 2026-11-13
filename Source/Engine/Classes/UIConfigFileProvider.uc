@@ -16,6 +16,7 @@ var				transient		array<UIConfigSectionProvider>		Sections;
 /** the name of the config file associated with this data provider */
 var	noexport	transient		string								ConfigFileName;
 
+
 cpptext
 {
 	/** the name of the config file associated with this data provider */

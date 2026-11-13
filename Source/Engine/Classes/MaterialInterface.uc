@@ -5,19 +5,6 @@ class MaterialInterface extends Surface
 	abstract
 	native;
 
-enum EMaterialUsage
-{
-	MATUSAGE_SkeletalMesh,
-	MATUSAGE_ParticleSprites,
-	MATUSAGE_BeamTrails,
-	MATUSAGE_ParticleSubUV,
-	MATUSAGE_Foliage,
-	MATUSAGE_SpeedTree,
-	MATUSAGE_StaticLighting,
-	MATUSAGE_GammaCorrection,
-	MATUSAGE_LensFlare,
-	MATUSAGE_InstancedMeshParticles
-};
 
 cpptext
 {

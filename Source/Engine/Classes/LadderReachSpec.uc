@@ -8,6 +8,7 @@
 class LadderReachSpec extends ReachSpec
 	native;
 
+
 cpptext
 {
 	virtual FPlane PathColor()

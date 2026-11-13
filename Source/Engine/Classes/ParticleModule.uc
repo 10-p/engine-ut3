@@ -4,6 +4,7 @@
 class ParticleModule extends Object
 	native(Particle)
 	editinlinenew
+	collapsecategories
 	hidecategories(Object)
 	abstract;
 
@@ -20,7 +21,7 @@ var				bool			bUpdateModule;
 /** If TRUE, the module displays vector curves as colors						*/
 var				bool			bCurvesAsColor;
 /** If TRUE, the module should render its 3D visualization helper				*/
-var(Cascade)	bool			b3DDrawMode;
+var				bool			b3DDrawMode;
 /** If TRUE, the module supports rendering a 3D visualization helper			*/
 var				bool			bSupported3DDrawMode;
 /** If TRUE, the module is enabled												*/
@@ -48,11 +49,7 @@ enum EModuleType
 	/** Beam - only applied to beam emitters			*/
 	EPMT_Beam,
 	/** Trail - only applied to trail emitters			*/
-	EPMT_Trail,
-	/** Spawn - all emitter types REQUIRE it			*/
-	EPMT_Spawn,
-	/** Required - all emitter types REQUIRE it			*/
-	EPMT_Required
+	EPMT_Trail
 };
 
 /** 
@@ -67,26 +64,6 @@ enum EParticleSourceSelectionMethod
 	EPSSM_Sequential
 };
 
-/**
- *	The LOD levels this module is present in.
- *	Bit-flags are used to indicate validity for a given LOD level.
- *	For example, if
- *		((1 << Level) & LODValidity) != 0
- *	then the module is used in that LOD.
- */
-var const byte					LODValidity;
-
-/**
- *	If TRUE, this flag indicates that auto-generation for LOD will result in
- *	an exact duplicate of the module, regardless of the percentage.
- *	If FALSE, it will result in a module with different settings.
- */
-var bool						LODDuplicate;
-
-/**
- *	Names of properties that should be ignored during IsIdentical check.
- */
-var	/*editoronly*/array<name>	IdenticalIgnoreProperties;
 
 cpptext
 {
@@ -327,16 +304,4 @@ defaultproperties
 	b3DDrawMode=false
 	bEnabled=true
 	bEditable=true
-
-	LODDuplicate=true
-
-	IdenticalIgnoreProperties.Add("bSpawnModule")
-	IdenticalIgnoreProperties.Add("bUpdateModule")
-	IdenticalIgnoreProperties.Add("bCurvesAsColor")
-	IdenticalIgnoreProperties.Add("b3DDrawMode")
-	IdenticalIgnoreProperties.Add("bSupported3DDrawMode")
-	IdenticalIgnoreProperties.Add("bEditable")
-	IdenticalIgnoreProperties.Add("ModuleEditorColor")
-	IdenticalIgnoreProperties.Add("IdenticalIgnoreProperties")
-	IdenticalIgnoreProperties.Add("LODValidity")
 }

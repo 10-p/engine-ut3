@@ -34,6 +34,7 @@ var()	float				FlyingTowTurnDamping;
 var()	float				FlyingTowRelVelDamping;
 var()	float				TowRelVelDamping;
 
+
 cpptext
 {
     virtual void ProcessCarInput(ASVehicle* Vehicle);

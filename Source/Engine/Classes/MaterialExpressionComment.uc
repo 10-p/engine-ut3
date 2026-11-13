@@ -10,6 +10,7 @@ var int		SizeX;
 var int		SizeY;
 var() string	Text;
 
+
 cpptext
 {
 	/**

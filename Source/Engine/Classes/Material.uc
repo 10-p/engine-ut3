@@ -74,7 +74,6 @@ var class<PhysicalMaterial>	PhysicalMaterial;
 
 //NOTE: If any additional inputs are added/removed WxMaterialEditor::GetVisibleMaterialParameters() must be updated
 var ColorMaterialInput		DiffuseColor;
-var ScalarMaterialInput		DiffusePower;
 var ColorMaterialInput		SpecularColor;
 var ScalarMaterialInput		SpecularPower;
 var VectorMaterialInput		Normal;
@@ -160,8 +159,6 @@ var editoronly array<MaterialExpressionComment>	EditorComments;
 /** Array of material expression compounds associated with this material; viewed in the material editor. */
 var editoronly array<MaterialExpressionCompound> EditorCompounds;
 
-var native map{FName, TArray<UMaterialExpression*>} EditorParameters;
-
 /** TRUE if Material uses distortion */
 var private bool						bUsesDistortion;
 
@@ -179,6 +176,7 @@ var transient duplicatetransient private bool bIsPreviewMaterial;
  * from getting destroyed by realtime GC.
  */
 var private const array<texture> ReferencedTextures;
+
 
 cpptext
 {
@@ -530,12 +528,10 @@ function array<texture> GetTextures()
 	return ReferencedTextures;
 }
 
-
 defaultproperties
 {
 	BlendMode=BLEND_Opaque
 	DiffuseColor=(Constant=(R=128,G=128,B=128))
-	DiffusePower=(Constant=1.0)
 	SpecularColor=(Constant=(R=128,G=128,B=128))
 	SpecularPower=(Constant=15.0)
 	Distortion=(ConstantX=0,ConstantY=0)

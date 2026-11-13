@@ -5,6 +5,7 @@
 class InterpTrackToggleHelper extends InterpTrackHelper
 	native;
 
+
 cpptext
 {
 	/** 

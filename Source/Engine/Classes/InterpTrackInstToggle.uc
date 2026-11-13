@@ -11,6 +11,7 @@ var()	ETrackToggleAction	Action;
  */
 var		float				LastUpdatePosition; 
 
+
 cpptext
 {
 	/** 

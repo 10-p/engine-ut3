@@ -6,6 +6,7 @@
 class SeqVar_UIRange extends SequenceVariable
 	native(UISequence);
 
+
 cpptext
 {
 	virtual struct FUIRangeData* GetUIRangeRef();

@@ -7,6 +7,7 @@ class SkelControlSpline extends SkelControlBase
  *	Controller that configures the bones above the controlled one in the hierarchy into a smooth curve.
  */
  
+
 cpptext
 {
 	// USkelControlBase interface

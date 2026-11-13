@@ -6,6 +6,7 @@
 class UIAction_GetListIndex extends UIAction_GetValue
 	native(inherit);
 
+
 cpptext
 {
 	/**

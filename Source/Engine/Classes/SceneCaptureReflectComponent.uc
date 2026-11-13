@@ -14,6 +14,7 @@ var(Capture) TextureRenderTarget2D TextureTarget;
 /** scale field of view so that there can be some overdraw */
 var(Capture) float ScaleFOV;
 
+
 cpptext
 {
 public:

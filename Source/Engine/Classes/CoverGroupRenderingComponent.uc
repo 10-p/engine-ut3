@@ -10,6 +10,7 @@ cpptext
 	virtual void UpdateBounds();
 	virtual UBOOL ShouldRecreateProxyOnUpdateTransform() const;
 };
+;
 
 defaultproperties
 {

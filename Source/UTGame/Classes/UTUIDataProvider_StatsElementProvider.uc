@@ -26,6 +26,7 @@ cpptext
 	*/
 	virtual INT GetColumnIdFromStatName(const FName StatName);
 };
+;
 
 /** Cache of the data we are using to display to the UI. */
 var transient OnlineStatsRead ReadObject;

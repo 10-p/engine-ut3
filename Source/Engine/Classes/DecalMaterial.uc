@@ -4,6 +4,7 @@
 class DecalMaterial extends Material
 	native(Decal);
 
+
 cpptext
 {
 	// UMaterial interface.

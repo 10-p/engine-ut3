@@ -10,6 +10,7 @@ class UIEvent_MetaObject extends UIEvent
 	transient
 	inherits(FCallbackEventDevice);
 
+
 cpptext
 {
 

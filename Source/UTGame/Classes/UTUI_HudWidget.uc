@@ -65,6 +65,7 @@ struct Native WidgetAnimation
 var(Animation) editinline array<WidgetAnimation> Animations;
 
 
+
 cpptext
 {
 	virtual void Initialize( UUIScene* inOwnerScene, UUIObject* inOwner=NULL );

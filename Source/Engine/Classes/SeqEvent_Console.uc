@@ -22,6 +22,7 @@ public:
 	virtual void PostLoad();
 	virtual void PostEditChange(UProperty* PropertyThatChanged);
 };
+;
 
 defaultproperties
 {

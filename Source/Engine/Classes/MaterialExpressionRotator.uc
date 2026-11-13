@@ -13,6 +13,7 @@ var() float	CenterX,
 			CenterY,
 			Speed;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

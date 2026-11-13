@@ -7,6 +7,7 @@
 class GenericBrowserType_MorphWeightSequence extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

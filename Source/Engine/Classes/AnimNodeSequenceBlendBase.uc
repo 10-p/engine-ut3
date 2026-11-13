@@ -50,6 +50,7 @@ struct native AnimBlendInfo
 /** Array of animations to blend */
 var(Animations)	editfixedsize editinline export Array<AnimBlendInfo>	Anims;
 
+
 cpptext
 {
 	// UObject interface

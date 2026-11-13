@@ -5,7 +5,7 @@ var float FriendlyFireScale;
 
 function bool MutatorIsAllowed()
 {
-	return UTTeamGame(WorldInfo.Game) != None && Super.MutatorIsAllowed();
+	return UTTeamGame(WorldInfo.Game) != None && UTDuelGame(WorldInfo.Game) == None && Super.MutatorIsAllowed();
 }
 
 function InitMutator(string Options, out string ErrorMessage)

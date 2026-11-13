@@ -6,6 +6,7 @@
 class UIAction_ActivateLevelEvent extends UIAction
 	native(inherit);
 
+
 cpptext
 {
 	void Activated();

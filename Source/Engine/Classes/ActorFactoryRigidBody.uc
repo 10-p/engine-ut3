@@ -33,6 +33,7 @@ var()	DistributionVector	InitialAngularVelocity;
 /** Allows setting the RBChannel flag on the spawned rigid body's StaticMeshComponent. */
 var()	ERBCollisionChannel		RBChannel;
 
+
 cpptext
 {
 	// UObject interface

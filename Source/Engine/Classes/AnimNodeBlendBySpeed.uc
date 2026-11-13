@@ -23,6 +23,7 @@ var() array<float>	Constraints;
 /** Use acceleration instead of Velocity to determine speed */
 var() bool	bUseAcceleration;
 
+
 cpptext
 {
 	// AnimNode interface

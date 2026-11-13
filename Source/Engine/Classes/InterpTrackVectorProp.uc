@@ -4,6 +4,7 @@
 class InterpTrackVectorProp extends InterpTrackVectorBase
 	native(Interpolation);
 
+
 cpptext
 {
 	// InterpTrack interface

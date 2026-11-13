@@ -1,7 +1,7 @@
 /**
  * Driver commandlet for testing delegate boolean comparison functionality.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 2007 Epic Games, Inc. All Rights Reserved
  */
 class Test0024_Commandlet extends TestCommandletBase;
 

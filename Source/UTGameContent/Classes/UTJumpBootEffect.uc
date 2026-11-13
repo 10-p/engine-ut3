@@ -1,7 +1,3 @@
-/**
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
- */
-
 /** this is used to replicate out the jump boot feet effects */
 class UTJumpBootEffect extends Actor;
 

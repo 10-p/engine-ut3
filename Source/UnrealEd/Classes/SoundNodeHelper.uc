@@ -7,6 +7,7 @@
 class SoundNodeHelper extends Object
 	native;
 
+
 cpptext
 {
 	/**

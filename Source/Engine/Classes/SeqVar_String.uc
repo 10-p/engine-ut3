@@ -4,6 +4,7 @@
 class SeqVar_String extends SequenceVariable
 	native(Sequence);
 
+
 cpptext
 {
 	FString* GetStringRef()

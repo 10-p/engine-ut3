@@ -5,6 +5,7 @@
 class SlotToSlotReachSpec extends ForcedReachSpec
 	native;
 
+
 cpptext
 {
 	virtual INT defineFor( class ANavigationPoint *begin, class ANavigationPoint * dest, class APawn * Scout );

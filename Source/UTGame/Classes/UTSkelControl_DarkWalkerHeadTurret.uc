@@ -8,6 +8,7 @@ class UTSkelControl_DarkWalkerHeadTurret extends UTSkelControl_TurretConstrained
 var(DarkWalker) name FramePlayerName;
 var transient UTAnimNodeFramePlayer Player;
 
+
 cpptext
 {
 	virtual void TickSkelControl(FLOAT DeltaSeconds, USkeletalMeshComponent* SkelComp);

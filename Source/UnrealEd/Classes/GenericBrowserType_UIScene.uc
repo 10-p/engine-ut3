@@ -11,6 +11,7 @@ class GenericBrowserType_UIScene extends GenericBrowserType
  */
 var	const transient	UISceneManager				SceneManager;
 
+
 cpptext
 {
 	/* === GenericBrowserType interface === */

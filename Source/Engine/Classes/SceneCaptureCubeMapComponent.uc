@@ -18,6 +18,7 @@ var(Capture) float FarPlane;
 /** world location based on parent transform */
 var private const transient native Vector WorldLocation;
 
+
 cpptext 
 {
 protected:

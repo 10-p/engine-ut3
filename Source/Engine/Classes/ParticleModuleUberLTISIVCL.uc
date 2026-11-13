@@ -38,6 +38,7 @@ var(Color)		export noclear		rawdistributionfloat		AlphaOverLife;
 //------------------------------------------------------------------------------------------------
 // C++ Text
 //------------------------------------------------------------------------------------------------
+
 cpptext
 {
 	/** Copy the contents of the modules to the UberModule								*/

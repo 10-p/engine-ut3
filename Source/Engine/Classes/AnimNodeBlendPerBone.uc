@@ -18,6 +18,7 @@ var					Array<FLOAT>	Child2PerBoneWeight;
 /** Required bones for local to component space conversion */
 var					Array<BYTE>		LocalToCompReqBones;
 
+
 cpptext
 {
 	/** Do any initialisation, and then call InitAnim on all children. Should not discard any existing anim state though. */

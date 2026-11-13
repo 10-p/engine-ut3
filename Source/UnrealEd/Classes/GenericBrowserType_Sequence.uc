@@ -9,6 +9,7 @@ class GenericBrowserType_Sequence
 	extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

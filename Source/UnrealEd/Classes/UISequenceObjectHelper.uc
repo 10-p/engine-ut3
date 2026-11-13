@@ -7,6 +7,7 @@
 class UISequenceObjectHelper extends SequenceObjectHelper
 	native;
 
+
 cpptext
 {
 	/**

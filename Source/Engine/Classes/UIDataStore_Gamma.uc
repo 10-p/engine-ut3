@@ -10,6 +10,7 @@ class UIDataStore_Gamma extends UIDataStore
 	config(Engine)
 	transient;
 
+
 cpptext
 {
 private:

@@ -25,6 +25,7 @@ cpptext
 		return FALSE;
 	}
 };
+;
 
 /** Local list of players in the game */
 var transient array<Object> Players;
@@ -35,7 +36,6 @@ var() bool bAllPlayers;
 /** Individual player selection for multiplayer scripting */
 var() int PlayerIdx;
 
-/** @fixme - this is an invalid implementation, whoever wrote this needs to fix it */
 function Object GetObjectValue()
 {
 	local PlayerController PC;
@@ -59,5 +59,4 @@ defaultproperties
 	ObjName="Player"
 	ObjCategory="Object"
 	bAllPlayers=TRUE
-	SupportedClasses=(class'Controller',class'Pawn')
 }

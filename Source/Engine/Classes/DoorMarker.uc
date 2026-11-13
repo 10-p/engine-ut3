@@ -32,6 +32,7 @@ var bool bDoorOpen;
 /** internal - used in path building */
 var const transient bool bTempDisabledCollision;
 
+
 cpptext
 {
 	virtual AActor* AssociatedLevelGeometry();

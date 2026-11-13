@@ -11,6 +11,7 @@ var transient UISafeRegionPanel Panel;
 var transient UTDrawPanel DrawPanel;
 
 
+
 cpptext
 {
 	virtual void Tick( FLOAT DeltaTime );

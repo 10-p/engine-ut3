@@ -40,7 +40,8 @@ simulated function AddBeamEmitter()
 				BeamEmitter[CurrentFireMode].SetDepthPriorityGroup(SDPG_Foreground);
 				BeamEmitter[CurrentFireMode].SetTemplate(BeamTemplate[CurrentFireMode]);
 				BeamEmitter[CurrentFireMode].SetHidden(true);
-				BeamEmitter[CurrentFireMode].SetTickGroup( TG_PostUpdateWork );
+				BeamEmitter[CurrentFireMode].SetTickGroup( TG_PostAsyncWork );
+				BeamEmitter[CurrentFireMode].bUpdateComponentInTick = true;
 				BeamEmitter[CurrentFireMode].SetIgnoreOwnerHidden(TRUE);
 				SkeletalMeshComponent(Mesh).AttachComponentToSocket( BeamEmitter[CurrentFireMode],BeamSockets[CurrentFireMode] );
 			}

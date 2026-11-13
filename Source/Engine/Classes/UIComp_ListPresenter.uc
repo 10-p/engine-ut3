@@ -39,6 +39,7 @@ struct native UIListElementCell
 	 */
 	var						UIStyleReference			CellStyle[EUIListElementState.ELEMENT_MAX];
 
+	
 	structcpptext
 	{
 		/** Script Constructors */
@@ -124,6 +125,7 @@ struct native UIListElementCellTemplate extends UIListElementCell
 	 */
 	var								float				CellPosition;
 
+	
 	structcpptext
 	{
 		/** Script Constructor */
@@ -180,6 +182,7 @@ struct native UIListItemDataBinding
 	 */
 	var	int							DataSourceIndex;
 
+	
 	structcpptext
 	{
 		/** Constructors */
@@ -216,6 +219,7 @@ struct native UIListItem
 	/** The current state of this cell (selected, active, etc.) */
 	var()	editconst	transient 	noimport EUIListElementState			ElementState;
 
+	
 	structcpptext
 	{
 		/** Script Constructors */
@@ -248,6 +252,7 @@ struct native UIElementCellSchema
 	/** contains the data store bindings used for creating new elements in this list */
 	var() editinline	array<UIListElementCellTemplate>	Cells;
 
+	
 	structcpptext
 	{
 		/** Script Constructors */
@@ -298,6 +303,7 @@ var()		private{private}								bool				bDisplayColumnHeaders;
 
 /** set to indicate that the cells in this list needs to recalculate their extents */
 var			transient										bool				bReapplyFormatting;
+
 
 cpptext
 {

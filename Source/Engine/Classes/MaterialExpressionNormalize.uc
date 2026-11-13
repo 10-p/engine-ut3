@@ -6,6 +6,7 @@ class MaterialExpressionNormalize extends MaterialExpression
 
 var ExpressionInput	VectorInput;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

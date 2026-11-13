@@ -5,6 +5,7 @@ class InterpTrackInstMove extends InterpTrackInst
 	native(Interpolation);
 
 
+
 cpptext
 {
 	/** Will save the current position of the Actor as the 'initial position', used if MoveFrame == IMF_RelativeToInitial. */

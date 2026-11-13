@@ -37,6 +37,7 @@ cpptext
 	UBOOL UpdateOp(FLOAT deltaTime);
 	void DeActivated();
 };
+;
 
 defaultproperties
 {

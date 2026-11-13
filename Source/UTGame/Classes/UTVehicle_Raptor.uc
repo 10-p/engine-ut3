@@ -16,10 +16,17 @@ var SkelControlSingleBone	LandingGearControl;
 
 var Name	LandingGearBoneName;
 
+
 cpptext
 {
 	virtual FVector GetSeatPivotPoint(int SeatIndex);
 	virtual void TickSpecial( FLOAT DeltaSeconds );
+}
+
+simulated function PostBeginPlay()
+{
+	Super.PostBeginPlay();
+	SetMaxRadius(SoundNodeAttenuation(EngineSound.SoundCue.FirstNode));
 }
 
 simulated function PostInitAnimTree(SkeletalMeshComponent SkelComp)
@@ -151,5 +158,6 @@ defaultproperties
 	MaxDesireability=0.6
 
 	HornIndex=0
+	VehicleIndex=8
 }
 

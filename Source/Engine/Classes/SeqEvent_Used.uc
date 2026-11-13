@@ -7,6 +7,7 @@
 class SeqEvent_Used extends SequenceEvent
 	native(Sequence);
 
+
 cpptext
 {
 	virtual UBOOL CheckActivate(AActor *InOriginator, AActor *InInstigator, UBOOL bTest=FALSE, TArray<INT>* ActivateIndices = NULL, UBOOL bPushTop = FALSE);

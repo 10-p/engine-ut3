@@ -5,6 +5,7 @@
 class UTEditorUISceneClient extends EditorUISceneClient
 	native;
 
+
 cpptext
 {
 	/**

@@ -9,6 +9,7 @@ class GenericBrowserType_PostProcess
 	extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

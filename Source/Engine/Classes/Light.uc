@@ -10,6 +10,7 @@ var() editconst const LightComponent	LightComponent;
 
 
 
+
 cpptext
 {
 public:

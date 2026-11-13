@@ -18,6 +18,7 @@ var bool bRotatingPickup;
 var bool bPickupable; // EMP forces a pickup to be unusable until it lands
 var LightEnvironmentComponent MyLightEnvironment;
 
+
 cpptext
 {
 	virtual void TickSpecial( FLOAT DeltaSeconds );

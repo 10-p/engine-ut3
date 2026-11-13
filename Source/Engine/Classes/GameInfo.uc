@@ -38,6 +38,11 @@ var bool						bGameRestarted;
 var bool						bLevelChange;			// level transition in progress
 var globalconfig	bool		bKickLiveIdlers;		// if true, even playercontrollers with pawns can be kicked for idling
 
+/** If the server doesn't hear a response regarding a cd hash key request, kick them */
+var globalconfig bool bKickMissingCDHashKeys;
+/** Timeout value while waiting for a response to teh cd hash key request */
+var globalconfig float TimeToWaitForHashKey;
+
 /** Whether this match is going to use arbitration or not */
 var bool bUsingArbitration;
 
@@ -66,35 +71,6 @@ var bool bAutomatedPerfTesting;
 var int AutomatedPerfRemainingTime;
 /** This will auto continue to the next round.  Very useful doing soak testing and testing traveling to next level **/
 var bool bAutoContinueToNextRound;
-/** Whether or not we are using the Automated Testing Map list **/
-var bool bUsingAutomatedTestingMapList;
-/** If TRUE, use OpenMap to transition; if FALSE, use SeamlessTravel **/
-var bool bAutomatedTestingWithOpen;
-/**
- *	The index of the current automated testing map.
- *	If < 0 we are in the transition map.
- **/
-var int AutomatedTestingMapIndex;
-
-/** List of maps that we are going to be using for the AutomatedMapTesting **/
-var globalconfig array<string> AutomatedMapTestingList;
-
-/** Number of times to run through the list.  (0 in infinite) **/
-var globalconfig int NumAutomatedMapTestingCycles;
-
-/**
- *	Number of matches played (maybe remove this before shipping)
- *	This is really useful for doing soak testing and such to see how long you lasted!
- *	NOTE:  This is not replicated out to clients atm.
- **/
-var int NumberOfMatchesPlayed;
-/** Keeps track of the current run so when we have repeats and such we know how far along we are **/
-var int NumMapListCyclesDone;
-
-/** This will be run at the start of each start match **/
-var string AutomatedTestingExecCommandToRunAtStartMatch;
-/** This will be the 'transition' map used w/ OpenMap runs **/
-var string AutomatedMapTestingTransitionMap;
 
 /** Whether game is doing a fly through or not.  This is separate from automatedPerfTesting which is going to probably spawn bots / effects **/
 var bool bDoingAFlyThrough;
@@ -104,15 +80,10 @@ var bool bDoingAFlyThrough;
  * (e.g. start/end of match, time period)
  **/
 var bool bCheckingForFragmentation;
-
 /**
  * Whether or not this game should check for memory leaks
  **/
 var bool bCheckingForMemLeaks;
-
-/** Whether or this game is doing a bDoingMemStartupStats test **/
-var bool bDoingMemStartupStats;
-
 
 /** This is the BugIt String Data. Other info should be stored here  **/
 /** Currently stores the location string form **/
@@ -192,6 +163,8 @@ var() class<GameReplicationInfo> GameReplicationInfoClass;
 var GameReplicationInfo GameReplicationInfo;
 
 var globalconfig float MaxIdleTime;		// maximum time players are allowed to idle before being kicked
+/** if > 0, maximum time in seconds players are allowed to take travelling to a new map before they are kicked */
+var globalconfig float MaxClientTravelTime;
 
 // speed hack detection
 var globalconfig	float					MaxTimeMargin;
@@ -220,6 +193,8 @@ var class<OnlineStatsWrite> OnlineStatsWriteClass;
  */
 var bool bUseSeamlessTravel;
 
+var globalconfig bool bForceNoSeamlessTravel;
+
 /** Base copy of cover changes that need to be replicated to clients on join */
 var protected CoverReplicator CoverReplicatorBase;
 
@@ -234,6 +209,35 @@ var const class<OnlineGameSettings> OnlineGameSettingsClass;
 
 /** The options to apply for dedicated server when it starts to register */
 var string ServerOptions;
+
+/** Contains the friend id of the currently logging in player as a workaround for ChangeTeams function prototype */
+var UniqueNetId CurrentFriendId;
+
+/** Current adjusted net speed - Used for dynamically managing netspeed for listen servers*/
+var int AdjustedNetSpeed;	
+
+/**  Last time netspeed was updated for server (by client entering or leaving) */
+var float LastNetSpeedUpdateTime;
+
+/** Total available bandwidth for listen server, split dynamically across net connections */
+var globalconfig int TotalNetBandwidth;
+
+/** Minimum bandwidth dynamically set per connection */
+var globalconfig int MinDynamicBandwidth;
+
+/** Maximum bandwidth dynamically set per connection */
+var globalconfig int MaxDynamicBandwidth;
+
+/** Prevents excessive log spam from the Gamespy auto-reconnect code */
+var float LastAutoReconnectMessageTime;
+var bool bDisableGamespyLogs;
+
+/** Whether or not to accept additional splitscreen players */
+var globalconfig bool bAllowSplitscreenPlayers;
+
+/** The maximum numer of additional splitscreen connections per-player */
+var globalconfig int MaxChildConnections;
+
 
 cpptext
 {
@@ -264,6 +268,7 @@ event PreBeginPlay()
 		}
 	}
 
+	AdjustedNetSpeed = MaxDynamicBandwidth;
 	SetGameSpeed(GameSpeed);
 	GameReplicationInfo = Spawn(GameReplicationInfoClass);
 	WorldInfo.GRI = GameReplicationInfo;
@@ -276,6 +281,12 @@ event PreBeginPlay()
 	{
 		DialogueManager = Spawn( class<DialogueManager>(DynamicLoadObject( DialogueManagerClass, class'Class' )) );
 	}
+}
+
+function BeginPlay()
+{
+	// Save modified URL values as defaults
+	SaveConfig();
 }
 
 function string FindPlayerByID( int PlayerID )
@@ -309,7 +320,7 @@ event PostBeginPlay()
 		MaxIdleTime = FMax(MaxIdleTime, 20);
 	}
 
-	if (WorldInfo.NetMode == NM_DedicatedServer)
+	if (WorldInfo.NetMode == NM_DedicatedServer || WorldInfo.NetMode == NM_ListenServer)
 	{
 		// Update any online advertised settings
 		UpdateGameSettings();
@@ -416,7 +427,13 @@ function NotifyNavigationChanged(NavigationPoint N);
 // Called when game shutsdown.
 event GameEnding()
 {
-	EndLogging("serverquit");
+	if (OnlineSub != None)
+	{
+		if (OnlineSub.SystemInterface != None)
+		{
+			OnlineSub.SystemInterface.ClearConnectionStatusChangeDelegate(OnConnectionStatusChange);
+		}
+	}
 }
 
 /* KickIdler() called if
@@ -449,6 +466,8 @@ function int GetNumPlayers()
 {
 	return NumPlayers + NumTravellingPlayers;
 }
+
+native function int CurrentPlayerCount();
 
 //------------------------------------------------------------------------------
 // Misc.
@@ -659,7 +678,7 @@ static function int GetIntOption( string Options, string ParseString, int Curren
 }
 
 
-static event class<GameInfo> SetGameType(string MapName, string Options, string Portal)
+static event class<GameInfo> SetGameType(string MapName, string Options)
 {
 	return Default.Class;
 }
@@ -752,8 +771,6 @@ event InitGame( string Options, out string ErrorMessage )
 	bDoingAFlyThrough = ( ParseOption( Options, "causeevent" ) ~= "FlyThrough" );
 	bCheckingForFragmentation = ( ParseOption( Options, "CheckingForFragmentation" ) ~= "1" );
 	bCheckingForMemLeaks = ( ParseOption( Options, "CheckingForMemLeaks" ) ~= "1" );
-	bDoingMemStartupStats = ( ParseOption( Options, "DoingMemStartupStats" ) ~= "1" );
-
 	BugLocString = ParseOption(Options, "BugLoc");
 	BugRotString = ParseOption(Options, "BugRot");
 
@@ -770,83 +787,20 @@ event InitGame( string Options, out string ErrorMessage )
 		GameInterface = OnlineSub.GameInterface;
 	}
 
+	// Cache this so it can be used later by async processes
+	ServerOptions = Options;
 	if (WorldInfo.NetMode != NM_Standalone &&
 		// Don't register the session if the UI already has
 		OnlineSub != None &&
 		OnlineSub.GameInterface != None &&
 		GameInterface.GetGameSettings() == None)
 	{
-		// Cache this so it can be used later by async processes
-		ServerOptions = Options;
 		// If there isn't a login to process, immediately register the server
 		// Otherwise the server will be registered when the login completes
 		if (ProcessServerLogin() == false)
 		{
 			RegisterServer();
 		}
-	}
-}
-
-function ParseAutomatedTestingOptions(string Options)
-{
-	local string InOpt;
-
-	InOpt = ParseOption( Options, "bUsingAutomatedTestingMapList");
-	if( InOpt != "" )
-	{
-		`log("bUsingAutomatedTestingMapList: "$bool(InOpt));
-		bUsingAutomatedTestingMapList = bool(InOpt);
-	}
-
-	if (bUsingAutomatedTestingMapList == true)
-	{
-		if (AutomatedMapTestingList.length == 0)
-		{
-			`log("*** No maps in automated test map list... Disabling bUsingAutomatedTestingMapList");
-			bUsingAutomatedTestingMapList = false;
-		}
-	}
-
-	InOpt = ParseOption( Options, "bAutomatedTestingWithOpen");
-	if( InOpt != "" )
-	{
-		`log("bAutomatedTestingWithOpen: "$bool(InOpt));
-		bAutomatedTestingWithOpen = bool(InOpt);
-	}
-
-	AutomatedTestingExecCommandToRunAtStartMatch = ParseOption( Options, "AutomatedTestingExecCommandToRunAtStartMatch");
-	`log("AutomatedTestingExecCommandToRunAtStartMatch: "$AutomatedTestingExecCommandToRunAtStartMatch);
-	AutomatedMapTestingTransitionMap = ParseOption( Options, "AutomatedMapTestingTransitionMap");
-	`log("AutomatedMapTestingTransitionMap: "$AutomatedMapTestingTransitionMap);
-
-	InOpt = ParseOption(Options, "AutomatedTestingMapIndex");
-	if (InOpt != "")
-	{
-		`log("AutomatedTestingMapIndex: " $ int(InOpt));
-		AutomatedTestingMapIndex = int(InOpt);
-	}
-
-	if (bAutomatedTestingWithOpen == true)
-	{
-		InOpt = ParseOption(Options, "NumberOfMatchesPlayed");
-		if (InOpt != "")
-		{
-			`log("NumberOfMatchesPlayed: " $ int(InOpt));
-			NumberOfMatchesPlayed = int(InOpt);
-		}
-
-		InOpt = ParseOption(Options, "NumMapListCyclesDone");
-		if (InOpt != "")
-		{
-			`log("NumMapListCyclesDone: " $ int(InOpt));
-			NumMapListCyclesDone = int(InOpt);
-		}
-	}
-	else
-	{
-		// Server travel uses a transition map automatically...
-		`log("*** Disabling automated transition map for ServerTravel");
-		AutomatedMapTestingTransitionMap = "";
 	}
 }
 
@@ -968,10 +922,9 @@ function ProcessServerTravel(string URL, optional bool bAbsolute)
 	local int OptionStart;
 
 	bLevelChange = true;
-	EndLogging("mapchange");
 
 	// force an old style load screen if the server has been up for a long time so that TimeSeconds doesn't overflow and break everything
-	bSeamless = (bUseSeamlessTravel && WorldInfo.TimeSeconds < 172800.0f); // 172800 seconds == 48 hours
+	bSeamless = (!bForceNoSeamlessTravel && bUseSeamlessTravel && WorldInfo.TimeSeconds < 172800.0f); // 172800 seconds == 48 hours
 
 	if (InStr(Caps(URL), "?RESTART") != INDEX_NONE)
 	{
@@ -998,7 +951,12 @@ function ProcessServerTravel(string URL, optional bool bAbsolute)
 	{
 		if (NetConnection(P.Player) != None)
 		{
-			P.ClientTravel(URL, TRAVEL_Relative, bSeamless, NextMapGuid);
+			P.ClientSetTravelGuid(NextMapGuid);
+
+			if (bSeamless)
+				P.ClientSeamlessTravel(NextMap);
+			else
+				P.ClientTravel(NextMap, TRAVEL_Relative, False);
 		}
 		else
 		{
@@ -1027,6 +985,11 @@ function ProcessServerTravel(string URL, optional bool bAbsolute)
 		WorldInfo.NextSwitchCountdown = 0.0;
 	}
 }
+
+/**
+ * Called from the WorldInfo when travelling fails
+ */
+function TravelFailed(string TravelURL, string Error, optional string ErrorCode);
 
 function bool RequiresPassword()
 {
@@ -1071,6 +1034,8 @@ function bool AtCapacity(bool bSpectator)
 		return ( (MaxPlayers>0) && (GetNumPlayers() >= MaxPlayers) );
 }
 
+native final function int GetNextPlayerID();
+
 //
 // Log a player in.
 // Fails login if you set the Error string.
@@ -1091,12 +1056,15 @@ event PlayerController Login
     local bool bSpectator, bAdmin, bPerfTesting;
 	local rotator SpawnRotation;
 
+	local string FriendOptStr;
+	local UniqueNetId FriendNetId, ZeroNetId;
+
 	bAdmin = false;
 
 	// Kick the player if they joined during the handshake process
 	if (bUsingArbitration && bHasArbitratedHandshakeBegun)
 	{
-		ErrorMessage = GameMessageClass.Default.MaxedOutMessage;
+		ErrorMessage = "Engine.GameMessage.MaxedOutMessage";
 		return None;
 	}
 
@@ -1121,7 +1089,7 @@ event PlayerController Login
 	// Make sure there is capacity except for admins. (This might have changed since the PreLogin call).
     if ( !bAdmin && AtCapacity(bSpectator) )
 	{
-		ErrorMessage = GameMessageClass.Default.MaxedOutMessage;
+		ErrorMessage = "Engine.GameMessage.MaxedOutMessage";
 		return None;
 	}
 
@@ -1131,8 +1099,26 @@ event PlayerController Login
 		bSpectator = true;
 	}
 
-	// Pick a team (if need teams)
-    InTeam = PickTeam(InTeam,None);
+	//UT3G - Friend Following, put a friend on the same team if specified
+	FriendOptStr = ParseOption( Options, "Friend" );
+	if (FriendOptStr != "")
+	{
+		class'OnlineSubsystem'.static.StringToUniqueNetId(FriendOptStr, FriendNetId);
+		if (FriendNetId != ZeroNetId)
+		{
+			InTeam = PickFriendTeam(InTeam,None,FriendNetId);
+			CurrentFriendId = FriendNetId;
+		}
+		else
+		{
+			InTeam = PickTeam(InTeam,None);
+		}	
+	}
+	else
+	{
+		// Pick a team (if need teams)
+		InTeam = PickTeam(InTeam,None);
+	}
 
 	// Find a start spot.
 	StartSpot = FindPlayerStart( None, InTeam, Portal );
@@ -1157,7 +1143,13 @@ event PlayerController Login
 	NewPlayer.StartSpot = StartSpot;
 
 	// Set the player's ID.
-	NewPlayer.PlayerReplicationInfo.PlayerID = CurrentID++;
+	NewPlayer.PlayerReplicationInfo.PlayerID = GetNextPlayerID();
+
+	// Store the friend net id, if around
+	if (FriendNetId != ZeroNetId)
+	{
+		NewPlayer.PlayerReplicationInfo.FriendFollowedId = FriendNetId;
+	}
 
 	// Init player's name
 	if( InName=="" )
@@ -1179,12 +1171,14 @@ event PlayerController Login
 		return NewPlayer;
 	}
 
+	//always reset this back to zero
+	CurrentFriendId = ZeroNetId;
+
 	// perform auto-login if admin password/name was passed on the url
 	if ( AccessControl != None && AccessControl.AdminLogin(NewPlayer, InPassword) )
 	{
 		AccessControl.AdminEntered(NewPlayer);
 	}
-
 
 	// if delayed start, don't give a pawn to the player yet
 	// Normal for multiplayer games
@@ -1548,12 +1542,14 @@ event PostLogin( PlayerController NewPlayer )
 	}
 
 	// tell client what hud and scoreboard to use
-	NewPlayer.ClientSetHUD( HudType, ScoreboardType );
+	NewPlayer.SetHUD( HudType, ScoreboardType );
 
 	if ( NewPlayer.Pawn != None )
 		NewPlayer.Pawn.ClientSetRotation(NewPlayer.Pawn.Rotation);
 
 	NewPlayer.ClientCapBandwidth(NewPlayer.Player.CurrentNetSpeed);
+	UpdateNetSpeeds();
+
 	if ( BaseMutator != None )
 		BaseMutator.NotifyLogin(NewPlayer);
 
@@ -1596,6 +1592,43 @@ event PostLogin( PlayerController NewPlayer )
 	{
 		NewPlayer.ClientGotoState('Spectating');
 	}
+}
+
+function UpdateNetSpeeds()
+{
+	local int NewNetSpeed;
+	local PlayerController PC;
+
+	if ( (WorldInfo.NetMode == NM_DedicatedServer) || (WorldInfo.NetMode == NM_Standalone) 
+		|| ((OnlineSub != None) && (OnlineSub.GameInterface != None) && (OnlineSub.GameInterface.GetGameSettings() != None)&& OnlineSub.GameInterface.GetGameSettings().bIsLanMatch) )
+	{
+		return;
+	}
+
+	if ( WorldInfo.TimeSeconds - LastNetSpeedUpdateTime < 1.0 )
+	{
+		SetTimer(1.0, false, 'UpdateNetSpeeds');
+		return;
+	}
+
+	LastNetSpeedUpdateTime = WorldInfo.TimeSeconds;
+
+	NewNetSpeed = CalculatedNetSpeed();
+	`log("New Dynamic NetSpeed "$NewNetSpeed$" vs old "$AdjustedNetSpeed);
+
+	if ( AdjustedNetSpeed != NewNetSpeed )
+	{
+		AdjustedNetSpeed = NewNetSpeed;
+		ForEach WorldInfo.AllControllers(class'PlayerController', PC)
+		{
+			PC.SetNetSpeed(Min(AdjustedNetSpeed, PC.MaxClientNetSpeed));
+		}
+	}
+}
+
+function int CalculatedNetSpeed()
+{
+	return Clamp(TotalNetBandwidth/Max(NumPlayers,1), MinDynamicBandwidth, MaxDynamicBandwidth);
 }
 
 /**
@@ -1663,6 +1696,7 @@ function Logout( Controller Exiting )
 	{
 		BaseMutator.NotifyLogout(Exiting);
 	}
+	UpdateNetSpeeds();
 }
 
 //
@@ -1775,7 +1809,7 @@ function BroadcastDeathMessage(Controller Killer, Controller Other, class<Damage
 // `o = Other's PlayerName (Victim)
 static function string ParseKillMessage( string KillerName, string VictimName, string DeathMessage )
 {
-	return Repl(Repl(DeathMessage,"\`k",KillerName),"\`o",VictimName);
+	return Repl(Repl(DeathMessage,"`k",KillerName),"`o",VictimName);
 }
 
 function Kick( string S )
@@ -1788,6 +1822,12 @@ function KickBan( string S )
 {
 	if (AccessControl != None)
 		AccessControl.KickBan(S);
+}
+
+function SessionBan(string S)
+{
+	if (AccessControl != none)
+		AccessControl.SessionBan(S);
 }
 
 //-------------------------------------------------------------------------------------
@@ -1903,6 +1943,11 @@ function byte PickTeam(byte Current, Controller C)
 	return Current;
 }
 
+function byte PickFriendTeam(byte Current, Controller C, UniqueNetId FriendNetId)
+{
+	return Current;
+}
+
 /* Send a player to a URL.
 */
 function SendPlayer( PlayerController aPlayer, string URL )
@@ -1912,91 +1957,6 @@ function SendPlayer( PlayerController aPlayer, string URL )
 
 /** @return the map we should travel to for the next game */
 function string GetNextMap();
-
-/** @return the map we should travel to during automated testing */
-function string GetNextAutomatedTestingMap()
-{
-	local string MapName;
-	local PlayerController PC;
-	local bool bResetMapIndex;
-
-	if (bUsingAutomatedTestingMapList)
-	{
-		// check to see if we are over the end of the list and then increment num cycles and restart
-		if ((AutomatedTestingMapIndex >= 0) && (Len(AutomatedMapTestingTransitionMap) > 0))
-		{
-			// If the testing map index is >= 0, we are in the transition map
-			// Increment the map index now... this is to avoid ever trying to set -0
-			AutomatedTestingMapIndex++;
-			//
-			AutomatedTestingMapIndex *= -1;
-			MapName = AutomatedMapTestingTransitionMap;
-		}
-		else
-		{
-			// Remove the negative if we are using a transition map
-			if (Len(AutomatedMapTestingTransitionMap) > 0)
-			{
-				AutomatedTestingMapIndex *= -1;
-			}
-
-			if (AutomatedTestingMapIndex >= AutomatedMapTestingList.Length)
-			{
-				AutomatedTestingMapIndex = 0;
-				NumMapListCyclesDone++;
-				bResetMapIndex = true;
-			}
-			MapName = AutomatedMapTestingList[AutomatedTestingMapIndex];
-		}
-
-		if (bAutomatedTestingWithOpen == true)
-		{
-			// see if we have done all of the cycles we were asked to do
-			if ((NumMapListCyclesDone >= NumAutomatedMapTestingCycles) && (NumAutomatedMapTestingCycles != 0))
-			{
-				if (bCheckingForMemLeaks == TRUE)
-				{
-					ConsoleCommand( "STOPTRACKING" );
-					ConsoleCommand( "DUMPALLOCSTOFILE" );
-				}
-
-				// Uncomment this to force exit the application after dumping
-				//ConsoleCommand( "EXIT" );
-			}
-		}
-		else
-		{
-			foreach WorldInfo.AllControllers(class'PlayerController', PC)
-			{
-				// check to see if we are over the end of the list and then increment num cycles and restart
-				if (bResetMapIndex)
-				{
-					PC.PlayerReplicationInfo.AutomatedTestingData.NumMapListCyclesDone++;
-				}
-
-				// see if we have done all of the cycles we were asked to do
-				if ((PC.PlayerReplicationInfo.AutomatedTestingData.NumMapListCyclesDone >= NumAutomatedMapTestingCycles)
-					&& (NumAutomatedMapTestingCycles != 0)
-					)
-				{
-					if( bCheckingForMemLeaks == TRUE )
-					{
-						ConsoleCommand( "STOPTRACKING" );
-						ConsoleCommand( "DUMPALLOCSTOFILE" );
-					}
-
-					// Uncomment this to force exit the application after dumping
-					//ConsoleCommand( "EXIT" );
-				}
-			}
-		}
-
-		`log("NextAutomatedTestingMap: " $ MapName);
-		return MapName;
-	}
-
-	return "";
-}
 
 /**
  * Returns true if we want to travel_absolute
@@ -2011,10 +1971,6 @@ function bool GetTravelType()
 function RestartGame()
 {
 	local string NextMap;
-	local string TransitionMapCmdLine;
-	local string URLString;
-	local int URLMapLen;
-	local int MapNameLen;
 
 	// If we are using arbitration and haven't done the end game handshaking,
 	// do that process first and then come back here afterward
@@ -2041,46 +1997,11 @@ function RestartGame()
 		// get the next map and start the transition
 		bAlreadyChanged = true;
 
-		if (bUsingAutomatedTestingMapList)
-		{
-			NextMap = GetNextAutomatedTestingMap();
-		}
-		else
-		{
-			NextMap = GetNextMap();
-		}
+		NextMap = GetNextMap();
 
 		if (NextMap != "")
 		{
-			if (bUsingAutomatedTestingMapList == false)
-			{
-				WorldInfo.ServerTravel(NextMap,GetTravelType());
-			}
-			else
-			{
-				if (bAutomatedTestingWithOpen == false)
-				{
-					URLString = WorldInfo.GetLocalURL();
-					URLMapLen = Len(URLString);
-
-					MapNameLen = InStr(URLString, "?");
-					if (MapNameLen != -1)
-					{
-						URLString = Right(URLString, URLMapLen - MapNameLen);
-					}
-
-					// The ENTIRE url needs to be recreated here...
-					TransitionMapCmdLine = NextMap$URLString$"?AutomatedTestingMapIndex="$AutomatedTestingMapIndex;
-					`log(">>> Issuing server travel on " $ TransitionMapCmdLine);
-					WorldInfo.ServerTravel(TransitionMapCmdLine,GetTravelType());
-				}
-				else
-				{
-					TransitionMapCmdLine = "?AutomatedTestingMapIndex="$AutomatedTestingMapIndex$"?NumberOfMatchesPlayed="$NumberOfMatchesPlayed$"?NumMapListCyclesDone="$NumMapListCyclesDone;
-					`log(">>> Issuing open command on " $ NextMap $ TransitionMapCmdLine);
-					ConsoleCommand( "open " $ NextMap $ TransitionMapCmdLine);
-				}
-			}
+			WorldInfo.ServerTravel(NextMap,GetTravelType());
 			return;
 		}
 	}
@@ -2226,11 +2147,8 @@ function EndGame( PlayerReplicationInfo Winner, string Reason )
 	}
 
 	bGameEnded = true;
-	EndLogging(Reason);
 }
 
-
-function EndLogging(string Reason);	// Stub function
 
 /** returns whether the given Controller StartSpot property should be used as the spawn location for its Pawn */
 function bool ShouldSpawnAtStartSpot(Controller Player)
@@ -2578,6 +2496,7 @@ event GetSeamlessTravelActorList(bool bToEntry, out array<Actor> ActorList)
 	for (i = 0; i < WorldInfo.GRI.PRIArray.Length; i++)
 	{
 		WorldInfo.GRI.PRIArray[i].bFromPreviousLevel = true;
+		WorldInfo.GRI.PRIArray[i].bFromPreviousLevel_Replicated = true;
 		ActorList[ActorList.length] = WorldInfo.GRI.PRIArray[i];
 	}
 
@@ -2631,6 +2550,10 @@ event PostSeamlessTravel()
 				{
 					HandleSeamlessTravelPlayer(C);
 				}
+				else if (MaxClientTravelTime > 0)
+				{
+					C.SetTimer(MaxClientTravelTime, false, 'ClientTravelTimeExpired');
+				}
 			}
 		}
 	}
@@ -2639,7 +2562,7 @@ event PostSeamlessTravel()
 	{
 		StartMatch();
 	}
-	if (WorldInfo.NetMode == NM_DedicatedServer)
+	if (WorldInfo.NetMode == NM_DedicatedServer || WorldInfo.NetMode == NM_ListenServer)
 	{
 		// Update any online advertised settings
 		UpdateGameSettings();
@@ -2686,7 +2609,6 @@ event HandleSeamlessTravelPlayer(out Controller C)
 				SwapPlayerControllers(PC, NewPC);
 				PC = NewPC;
 				C = NewPC;
-				//PC.CleanUpAudioComponents();
 			}
 		}
 		else
@@ -2696,6 +2618,10 @@ event HandleSeamlessTravelPlayer(out Controller C)
 	}
 	else
 	{
+		if (PC != none)
+			PC.bPendingNotifyLoadedWorld = False;
+
+		C.ClearTimer('ClientTravelTimeExpired');
 		// clear out data that was only for the previous game
 		C.PlayerReplicationInfo.Reset();
 		// create a new PRI and copy over info; this is necessary because the old gametype may have used a different PRI class
@@ -2754,7 +2680,7 @@ event HandleSeamlessTravelPlayer(out Controller C)
 		}
 
 		// tell client what hud and scoreboard to use
-		PC.ClientSetHUD(HudType, ScoreboardType);
+		PC.SetHUD(HudType, ScoreboardType);
 
 		ReplicateStreamingStatus(PC);
 
@@ -2993,6 +2919,9 @@ auto State PendingMatch
 	{
 		local int FoundIndex;
 
+		if (!bUsingArbitration)
+			return;
+
 		// Search for the specified PC and remove if found
 		FoundIndex = PendingArbitrationPCs.Find(PC);
 		if (FoundIndex != INDEX_NONE)
@@ -3070,6 +2999,9 @@ function ProcessClientDataWriteCompletion(PlayerController PC)
 {
 	local int FoundIndex;
 
+	if (!bUsingArbitration)
+		return;
+
 	// Search for the specified PC and remove if found
 	FoundIndex = PendingArbitrationPCs.Find(PC);
 	if (FoundIndex != INDEX_NONE)
@@ -3089,6 +3021,9 @@ function ProcessClientDataWriteCompletion(PlayerController PC)
  */
 function ServerWriteArbitrationEndGameData()
 {
+	if (!bHasEndGameHandshakeBegun)
+		return;
+
 	SetTimer(0.0,false,'ServerWriteArbitrationEndGameData');
 	// Write all of the game stats
 	WriteOnlineStats();
@@ -3187,6 +3122,7 @@ function bool ProcessServerLogin()
 		{
 			OnlineSub.PlayerInterface.AddLoginChangeDelegate(OnLoginChange);
 			OnlineSub.PlayerInterface.AddLoginFailedDelegate(0,OnLoginFailed);
+			OnlineSub.SystemInterface.AddConnectionStatusChangeDelegate(OnConnectionStatusChange);
 			// Check the command line for login information and login async
 			if (OnlineSub.PlayerInterface.AutoLogin() == false)
 			{
@@ -3220,6 +3156,7 @@ function ClearAutoLoginDelegates()
 function OnLoginFailed(byte LocalUserNum,EOnlineServerConnectionStatus ErrorCode)
 {
 	ClearAutoLoginDelegates();
+	EnableAutoReconnect();
 }
 
 /**
@@ -3251,7 +3188,7 @@ function RegisterServer()
 			OnlineSub.GameInterface.ClearCreateOnlineGameCompleteDelegate(OnServerCreateComplete);
 		}
 	}
-	else
+	else if (!bDisableGamespyLogs)
 	{
 		`Warn("No game settings to register with the online service. Game won't be advertised");
 	}
@@ -3267,6 +3204,7 @@ function OnServerCreateComplete(bool bWasSuccessful)
 	OnlineSub.GameInterface.ClearCreateOnlineGameCompleteDelegate(OnServerCreateComplete);
 	if (bWasSuccessful == false)
 	{
+		/*
 		if (GameSettings.bIsLanMatch == false)
 		{
 			`Warn("Failed to register game with online service. Registering as a LAN match");
@@ -3284,6 +3222,12 @@ function OnServerCreateComplete(bool bWasSuccessful)
 		{
 			`Warn("Failed to register game with online service. Game won't be advertised");
 		}
+		*/
+
+		if (!bDisableGamespyLogs)
+			`log("Failed to register game with online service");
+
+		EnableAutoReconnect();
 	}
 	else
 	{
@@ -3291,50 +3235,92 @@ function OnServerCreateComplete(bool bWasSuccessful)
 	}
 }
 
-/*
- *	Start the AutomatedMapTest transition timer
+/**
+ * Delegate fired when the online server connection state changes
+ *
+ * @param ConnectionStatus the new connection status
  */
-event StartAutomatedMapTestTimer()
+function OnConnectionStatusChange(EOnlineServerConnectionStatus ConnectionStatus)
 {
-	if ((WorldInfo != none) && (AutomatedTestingMapIndex < 0) && (bCheckingForMemLeaks == TRUE))
+	// Any error other than we are connected means destroy the game
+	if (ConnectionStatus != OSCS_Connected && GameSettings != none)
 	{
-		WorldInfo.DoMemoryTracking();
-	}
-	SetTimer(15.0,false,'CloseAutomatedMapTestTimer');
-}
+		// Set the destroy delegate so we can know when that is complete
+		OnlineSub.GameInterface.AddDestroyOnlineGameCompleteDelegate(OnDestroyOnlineGameComplete);
 
-function CloseAutomatedMapTestTimer()
-{
-	if (AutomatedTestingMapIndex < 0)
-	{
-		RestartGame();
-	}
-}
+		// Now we can destroy the game
+		if (!bDisableGamespyLogs)
+			`Log("GameInfo::OnConnectionStatusChange() - Destroying Online Game");
 
-function IncrementAutomatedTestingMapIndex()
-{
-	if (bUsingAutomatedTestingMapList)
-	{
-		if (bAutomatedTestingWithOpen == true)
+		if ( !OnlineSub.GameInterface.DestroyOnlineGame() )
 		{
-			`log( "  NumMapListCyclesDone: " $ NumMapListCyclesDone $ " / " $ NumAutomatedMapTestingCycles );
+			OnDestroyOnlineGameComplete(true);
 		}
-		else
-		{
-			if (AutomatedTestingMapIndex >= 0)
-			{
-				AutomatedTestingMapIndex++;
-			}
-		}
-		`log( "  NextIncrementAutomatedTestingMapIndex: " $ AutomatedTestingMapIndex $ " / " $ AutomatedMapTestingList.Length );
 	}
 }
 
-function IncrementNumberOfMatchesPlayed()
+function OnDestroyOnlineGameComplete(bool bWasSuccessful)
 {
-	`log( "  Num Matches Played: " $ NumberOfMatchesPlayed );
-	NumberOfMatchesPlayed++;
+	if (!bDisableGamespyLogs)
+		`Log("GameInfo::OnDestroyOnlineGameComplete() bWasSuccesful:"@bWasSuccessful);
+
+	if (OnlineSub != None && OnlineSub.GameInterface != None)
+		OnlineSub.GameInterface.ClearDestroyOnlineGameCompleteDelegate(OnDestroyOnlineGameComplete);
+
+	//Clear the cache
+	GameSettings = None;
+
+	// Automatically reconnect in the event of an unwanted disconnect (this is ignored if the current game is over)
+	EnableAutoReconnect();
 }
+
+function EnableAutoReconnect()
+{
+	if (WorldInfo.NetMode == NM_DedicatedServer && OnlineSub.CanAutoLogin())
+		SetTimer(30.0,, 'AttemptReconnect');
+}
+
+function AttemptReconnect()
+{
+	local ELoginStatus LoginStatus;
+
+	if (WorldInfo.NetMode != NM_DedicatedServer || OnlineSub == none || OnlineSub.PlayerInterface == none || bGameEnded)
+		return;
+
+
+	LoginStatus = OnlineSub.PlayerInterface.GetLoginStatus(0);
+
+	if (LoginStatus == LS_UsingLocalProfile)
+		return;
+
+
+	// Log messages are delayed in order to prevent log spam
+	if (WorldInfo.RealTimeSeconds > LastAutoReconnectMessageTime)
+	{
+		LastAutoReconnectMessageTime = WorldInfo.RealTimeSeconds + 300;
+		`log("Attempting to re-register the game with the online service");
+	}
+	else
+	{
+		bDisableGamespyLogs = True;
+	}
+
+
+	// First check that the server is logged in to Gamespy, and attempt to autologin if not; otherwise, attempt to directly register the server
+	if (LoginStatus == LS_NotLoggedIn)
+		ProcessServerLogin();
+	else
+		RegisterServer();
+
+
+	SetTimer(5.0,, 'ResetLog');
+}
+
+function ResetLog()
+{
+	bDisableGamespyLogs = False;
+}
+
 
 defaultproperties
 {

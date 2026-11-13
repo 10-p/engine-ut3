@@ -48,7 +48,7 @@ fi
 
 # UTGame: retail inis (the launcher asks for DefaultEngineGameSpy.ini), cooked content beside the loose paths.
 cp "$ASSETS"/UTGame/Config/Default*.ini "$RUN/UTGame/Config/"
-sed -i -e '/^+EditPackages=UT3Gold/d' -e '/^+EditPackages=UWeb/d' -e '/^+EditPackages=UT3GoldGame/d' \
+sed -i \
        -e 's#^+Paths=..\\UTGame\\Content#+Paths=..\\UTGame\\Content\r\n+Paths=..\\UTGame\\CookedPC#' \
        "$RUN/UTGame/Config/DefaultEngine.ini"
 cp "$RUN/UTGame/Config/DefaultEngine.ini" "$RUN/UTGame/Config/DefaultEngineGameSpy.ini"

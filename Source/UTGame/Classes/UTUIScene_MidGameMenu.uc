@@ -11,18 +11,23 @@ var transient UTUITabControl TabControl;
 var transient UILabel MapVoteClock;
 var transient UIPanel LoadingPanel;
 var transient UIImage LoadingRotator;
+var transient UILabel LoadingLabel;
 var transient bool bInitial;
 
 var transient bool bNeedsProfileSave;
 var transient bool bOkToAutoClose;
 
 var transient UTUITabPage_InGame InGamePage;
+var transient UTUITabPage_VoteTab VotePage;
 
 var transient bool bLoading;
 var transient bool bWaitingForReady;
 var transient bool bReturningToMainMenu;
+var transient bool bWasDownloading;
 
 var transient UTUIScene_MessageBox MBScene;
+
+
 
 cpptext
 {
@@ -62,11 +67,13 @@ event SceneActivated( bool bInitialActivation )
 				}
 			}
 
-			if (!WI.GRI.bMatchIsOver && Cnt < 2)
+			if ((!WI.GRI.bMatchIsOver && Cnt < 2) || (WI.NetMode == NM_Client && DemoRecSpectator(UTPC) != None))
 			{
 				bPauseGameWhileActive = true;
 			}
 		}
+
+		//RemoveGameVoteTab();	 //We want the GameTab back
 	}
 }
 
@@ -85,7 +92,8 @@ event SceneDeactivated()
 
 	if (bNeedsProfileSave)
 	{
-		SaveProfile();
+		UTPC.SaveProfile(GetPlayerIndex());
+		UTPC.LoadSettingsFromProfile(false);
 	}
 
 	GRI = UTGameReplicationInfo(WI.GRI);
@@ -102,62 +110,12 @@ event SceneDeactivated()
 }
 
 /**
- * Opens the 'save profile' scene, which takes care of saving the player's profile.
- */
-function SaveProfile()
-{
-	local OnlineSubsystem OnlineSub;
-	local UTPlayerController UTPC;
-	local UTUIScene_SaveProfile SaveProfileScene;
-
-	UTPC = GetUTPlayerOwner();
-
-	SaveProfileScene = UTPC.SaveProfile(GetPlayerIndex());
-	if ( SaveProfileScene != None )
-	{
-		OnlineSub = class'GameEngine'.static.GetOnlineSubsystem();
-		if (OnlineSub != None && OnlineSub.PlayerInterface != None)
-		{
-			// Register the call back so we can shut down the scene upon completion
-			OnlineSub.PlayerInterface.AddWriteProfileSettingsCompleteDelegate(GetPlayerIndex(),OnSaveProfileComplete);
-		}
-		SaveProfileScene.PerformSave();
-	}
-}
-
-/**
- * Called when the save has completed the async operation
- *
- * @param bWasSuccessful whether the save worked ok or not
- */
-function OnSaveProfileComplete(bool bWasSuccessful)
-{
-	local OnlineSubsystem OnlineSub;
-	local UTPlayerController UTPC;
-
-	OnlineSub = class'GameEngine'.static.GetOnlineSubsystem();
-	if (OnlineSub != None && OnlineSub.PlayerInterface != None)
-	{
-		// Register the call back so we can shut down the scene upon completion
-		OnlineSub.PlayerInterface.ClearWriteProfileSettingsCompleteDelegate(GetPlayerIndex(),OnSaveProfileComplete);
-	}
-
-	UTPC = GetUTPlayerOwner();
-	if ( UTPC != None )
-	{
-		UTPC.LoadSettingsFromProfile(false);
-	}
-}
-
-/**
  * Setup the delegates for the scene and cache all of the various UI Widgets
  */
 event PostInitialize( )
 {
 	local class<UTGame> GameClass;
-	local WorldInfo WI;
-
-	WI = GetWorldInfo();
+	local UTPlayerController PC;
 
 	Super.PostInitialize();
 
@@ -166,8 +124,9 @@ event PostInitialize( )
 	ButtonBar.ClearButton(0);
 	ButtonBar.ClearButton(1);
 
-    LoadingPanel = UIPanel(FindChilD('LoadingPanel',true));
-    LoadingRotator = UIImage(FindChild('ConnectingImage',true));
+	LoadingPanel = UIPanel(FindChild('LoadingPanel',true));
+	LoadingRotator = UIImage(FindChild('ConnectingImage',true));
+	LoadingLabel = UILabel(FindChild('LoadingLabel', true));
 
 	MapVoteClock = UILabel(FindChild('MapVoteClock',true));
 
@@ -175,7 +134,7 @@ event PostInitialize( )
 
 	TabControl = UTUITabControl( FindChild('TabControl',true) );
 
-	if ( TabControl != none && WI != none )
+	if ( TabControl != none )
 	{
 
 		GameClass = Class<UTGame>( GetWorldInfo().GRI.GameClass);
@@ -186,20 +145,15 @@ event PostInitialize( )
 
 		TabControl.OnPageActivated = OnPageActivated;
 
-		if ( WI.NetMode == NM_StandALone || IsConsole() )
+		if ( GetWorldInfo().NetMode == NM_StandALone || IsConsole() )
 		{
 			TabControl.RemoveTabByTag('ChatTab');
 		}
 
-		if ( WI.NetMode == NM_StandALone)
+		if ( GetWorldInfo().NetMode == NM_StandALone)
 		{
 			TabControl.RemoveTabByTag('FriendsTab');
 			TabControl.RemoveTabByTag('MessageTab');
-		}
-
-		if ( WI.GRI.bMatchIsOver )
-		{
-			TabControl.RemoveTabByTag('SettingsTab');
 		}
 	}
 
@@ -212,6 +166,15 @@ event PostInitialize( )
 
 	InGamePage = UTUITabPage_InGame(FindChild('GameTab',true));
 
+	VotePage = UTUITabPage_VoteTab(FindChild('VoteTab', True));
+
+	// Disable the Vote tab until it is needed (note: the vote tab gets reordered when shown)
+	PC = GetUTPlayerOwner(0);
+
+	if (PC == none || PC.VoteRI == none)
+		TabControl.RemoveTabByTag('VoteTab');
+	else
+		RepositionVotePage();
 }
 
 function PreRenderCallBack()
@@ -227,13 +190,12 @@ function PreRenderCallBack()
 
 	bCloseOnLevelChange = false;
 
-	OnPreREnderCallBack = none;
+	OnPreRenderCallBack = none;
 }
 
 
 function ActivateTab(name TabTag)
 {
-
 	if (TabTag == 'ChatTab' && IsConsole())
 	{
 		TabTag = 'ScoreTab';
@@ -248,16 +210,40 @@ function ActivateTab(name TabTag)
 	}
 }
 
+/*
+function RemoveGameVoteTab()
+{
+	local WorldInfo WI;
+	local UTGameReplicationInfo GRI;
+
+	//Remove the "game" tab if we are in Instant Action
+	WI = GetWorldInfo();
+	if (WI != none && WI.NetMode == NM_Standalone && InGamePage.GetOwnerTabControl() != None)
+	{
+		GRI = UTGameReplicationInfo(WI.GRI);
+		if (GRI != None && !GRI.bStoryMode) 
+		{
+			TabControl.RemovePage(InGamePage, 0);
+		}
+		else
+		{
+			`log("Didn't remove"@InGamePage.GetOwnerTabControl()@"GRI:"@(GRI != None)@"Story:"@GRI.bStoryMode);
+		}
+	}
+}
+*/
+
 /** Function that sets up a buttonbar for this scene, automatically routes the call to the currently selected tab of the scene as well. */
 function SetupButtonBar()
 {
 	local UTGameReplicationInfo GRI;
 	local WorldInfo WI;
+	local UTPlayerController UTPC;
+
 	if(ButtonBar != none)
 	{
-
-    	WI = GetWorldInfo();
-    	GRI = UTGameReplicationInfo(WI.GRI);
+	    	WI = GetWorldInfo();
+    		GRI = UTGameReplicationInfo(WI.GRI);
 
 		ButtonBar.Clear();
 
@@ -267,7 +253,6 @@ function SetupButtonBar()
 		{
 			if ( !WI.IsInSeamlessTravel() )
 			{
-
 				if ( bWaitingForReady )
 				{
 				    ButtonBar.AppendButton("<Strings:UTGameUI.ButtonCallouts.Ready>", ButtonBarBack);
@@ -277,22 +262,41 @@ function SetupButtonBar()
 				    ButtonBar.AppendButton("<Strings:UTGameUI.ButtonCallouts.Back>", ButtonBarBack);
 				}
 
-			    if ( WI.NetMode == NM_StandAlone || GRI.bStoryMode )
-			    {
-					ButtonBar.AppendButton("<Strings:UTGameUI.MidGameMenu.Forfeit>",ButtonBarDisconnect) ;
+				if (WI.NetMode == NM_StandAlone || (GRI != None && GRI.bStoryMode))
+				{
+					ButtonBar.AppendButton("<Strings:UTGameUI.MidGameMenu.Forfeit>",ButtonBarDisconnect);
 				}
 				else
-			    {
-					ButtonBar.AppendButton("<Strings:UTGameUI.MidGameMenu.LeaveGame>",ButtonBarDisconnect) ;
+				{
+					ButtonBar.AppendButton("<Strings:UTGameUI.MidGameMenu.LeaveGame>",ButtonBarDisconnect);
 				}
 
-                ButtonBar.AppendButton("<Strings:UTGameUI.ButtonCallouts.ExitGame>",ButtonBarExitGame);
+				ButtonBar.AppendButton("<Strings:UTGameUI.ButtonCallouts.ExitGame>",ButtonBarExitGame);
 
-				if(!bWaitingForReady && TabControl != none)
+				if (TabControl != None && (!bWaitingForReady || UTUITabPage_InGame(TabControl.ActivePage) != None ||
+					UTUITabPage_VoteTab(TabControl.ActivePage) != none))
 				{
 					// Let the current tab page try to setup the button bar
 					UTTabPage(TabControl.ActivePage).SetupButtonBar(ButtonBar);
 				}
+
+				UTPC = GetUTPlayerOwner();
+				if ( (UTPC != None) && (UTPC.PlayerReplicationInfo != None) && UTPC.PlayerReplicationInfo.bOnlySpectator )
+				{
+				    ButtonBar.AppendButton("<Strings:UTGameUI.ButtonCallouts.JoinServer>", ButtonBarJoin);
+				}
+			}
+			else
+			{
+				if (WI.NetMode == NM_StandAlone || (GRI != None && GRI.bStoryMode))
+				{
+					ButtonBar.AppendButton("<Strings:UTGameUI.MidGameMenu.Forfeit>", ButtonBarDisconnect);
+				}
+				else
+				{
+					ButtonBar.AppendButton("<Strings:UTGameUI.MidGameMenu.LeaveGame>", ButtonBarDisconnect);
+				}
+				ButtonBar.AppendButton("<Strings:UTGameUI.ButtonCallouts.ExitGame>", ButtonBarExitGame);
 			}
 		}
 	}
@@ -311,6 +315,18 @@ function OnPageActivated( UITabControl Sender, UITabPage NewlyActivePage, int Pl
 	// Anytime the tab page is changed, update the buttonbar.
 	SetupButtonBar();
 	bOkToAutoClose = false;
+}
+
+function UTUIScene_MessageBox GetMessageBoxScene(optional UIScene SceneReference = None)
+{
+	local UTUIScene_MessageBox Result;
+
+	Result = Super.GetMessageBoxScene(SceneReference);
+	if (Result != None)
+	{
+		Result.bCloseOnLevelChange = bCloseOnLevelChange;
+	}
+	return Result;
 }
 
 /**
@@ -338,6 +354,19 @@ function bool ButtonBarDisconnect(UIScreenObject InButton, int InPlayerIndex)
 
 }
 
+function bool ButtonBarJoin(UIScreenObject InButton, int InPlayerIndex)
+{
+	local UTPlayerController UTPC;
+
+	UTPC = GetUTPlayerOwner();
+	if ( UTPC != None )
+	{
+		UTPC.BecomeActive();
+		SceneClient.CloseScene(self);
+	}
+	return true;
+}
+
 function bool ButtonBarExitGame(UIScreenObject InButton, int InPlayerIndex)
 {
 	MBScene = GetMessageBoxScene();
@@ -345,7 +374,7 @@ function bool ButtonBarExitGame(UIScreenObject InButton, int InPlayerIndex)
 	{
 		TabControl.PlayUIAnimation('FadeOut',,5.0);
 		ButtonBar.PlayUIAnimation('FadeOut',,5.0);
-		MBScene.DisplayAcceptCancelBox("<Strings:UTGameUI.MidGameMenu.QuitGameWarning>","<Strings:UTGameUI.Campaign.Confirmation", MB_ExitSelection);
+		MBScene.DisplayAcceptCancelBox("<Strings:UTGameUI.MessageBox.ExitGame_Message>","<Strings:UTGameUI.Campaign.Confirmation", MB_ExitSelection);
 	}
 
 	return true;
@@ -444,47 +473,110 @@ function bool HandleInputKey( const out InputEventParameters EventParms )
 
 event UpdateVote(UTGameReplicationInfo GRI)
 {
-	local string s;
+	local string s, LeadingMaps;
 	local UTVoteReplicationInfo VoteRI;
 	local UTPlayerController UTPC;
+	local int i, VoteTimeRemaining;
 
 	UTPC = GetUTPlayerOwner();
 
-	if ( UTPC != none && UTPC.VoteRI != none )
-	{
+	if (UTPC != none && UTPC.VoteRI != none && UTPC.VoteRI.bSupportsNewVoting)
+		VoteTimeRemaining = GRI.VoteRoundTimeCounter;
+	else
+		VoteTimeRemaining = GRI.MapVoteTimeRemaining;
 
+	if (UTPC != none && UTPC.VoteRI != none && VoteTimeRemaining != -1)
+	{
 		VoteRI = UTPC.VoteRI;
 
-	    S = "<Strings:UTGameUI.MidGameMenu.VoteTimePrefix>"@GRI.MapVoteTimeRemaining;
-	    S @= (GRI.MapVoteTimeRemaining > 1) ? "<Strings:UTGameUI.MidGameMenu.VoteTimeSuffixA>" : "<Strings:UTGameUI.MidGameMenu.VoteTimeSuffixA>";
-	    if( (VoteRI != none) && (VoteRI.LeadingMap != "") )
-	    {
-	    	S @= "("$InGamePage.GetMapFriendlyName(VoteRI.LeadingMap)$")";
-	    }
-
-	 	MapVoteClock.SetDataStoreBinding(S);
-
-		if ( MapVoteClock.IsHidden() )
+		// Disable the mapvote clock when voting is over
+		if (!VoteRI.bVotingOver)
 		{
-	        MapVoteClock.SetVisibility(true);
-	    }
+			S = "<Strings:UTGameUI.MidGameMenu.VoteTimePrefix>"@VoteTimeRemaining@
+				((VoteTimeRemaining > 1) ? "<Strings:UTGameUI.MidGameMenu.VoteTimeSuffixA>" : "<Strings:UTGameUI.MidGameMenu.VoteTimeSuffixA>");
+		}
+
+
+		// Generate the string of leading maps
+		if (VoteRI.LeadingMaps.Length > 0)
+		{
+			for (i=0; i<Min(3, VoteRI.LeadingMaps.Length); ++i)
+			{
+				if (i > 0)
+					LeadingMaps $= "/";
+
+				LeadingMaps $= VotePage.GetMapFriendlyName(VoteRI.LeadingMaps[i]);
+			}
+
+			// Have a maximum of 3 maps in the string; use an ellipsis if there are more
+			if (VoteRI.LeadingMaps.Length > 3)
+				LeadingMaps @= "/...";
+
+			S @= "("$LeadingMaps$")";
+		}
+
+
+
+		MapVoteClock.SetDataStoreBinding(S);
+
+		if (MapVoteClock.IsHidden())
+			MapVoteClock.SetVisibility(true);
 	}
-	else if (MapVoteClock.IsVisible() )
+	else if (MapVoteClock.IsVisible())
 	{
 		MapVoteClock.SetVisibility(False);
 	}
 }
 
+function UpdateVoteMenuLists(UTVoteReplicationInfo VRI, optional bool bUpdateGameLists, optional bool bUpdateMapLists, optional bool bUpdateMutatorLists)
+{
+	if (VotePage != none)
+	{
+		if (bUpdateGameLists)
+			VotePage.UpdateGameVoteLists(VRI);
+
+		if (bUpdateMapLists)
+			VotePage.UpdateMapVoteLists(VRI);
+
+		if (bUpdateMutatorLists)
+			VotePage.UpdateMutatorVoteLists(VRI);
+	}
+}
+
+function ScoreTabKickVoteNotify()
+{
+	local UTUITabPage_Scoreboard ScoreTab;
+
+	ScoreTab = UTUITabPage_Scoreboard(FindChild('ScoreTab', True));
+
+	if (ScoreTab != none)
+		ScoreTab.NotifyKickVoteConfirmed();
+}
+
 function BeginVoting(UTVoteReplicationInfo NewVoteRI)
 {
-	local UTUITabPAge_InGame GameTab;
+	if (VotePage != none)
+	{			   
+		RepositionVotePage();
+		VotePage.BeginVoting(NewVoteRI);
+	}
+}
 
+function RepositionVotePage()
+{
+	local int Idx;
 
-	GameTab = UTUITabPAge_InGame( FindChild('GameTab',true));
-//	`log("### BeginVoting"@GameTab);
-	if (GameTab != none )
+	// If the vote tab is not yet being displayed, then add it now (next to the game tab)
+	// always after SCORES
+	Idx = Max(1, TabControl.FindPageIndexByPageRef(InGamePage) + 1);
+
+	if (TabControl.GetPageAtIndex(Idx) != VotePage)
 	{
-		GameTab.BeginVoting(NewVoteRI);
+		// If the page is already being displayed, but not at the correct index, then remove it first
+		if (TabControl.FindPageIndexByPageRef(VotePage) != INDEX_None)
+			TabControl.RemovePage(VotePage, 0);
+
+		TabControl.InsertPage(VotePage, 0, Idx, false);
 	}
 }
 
@@ -498,7 +590,7 @@ function string ParseScrollback(const out array<string> Scrollback)
 
 	Result = "";
 
-	Start = (Scrollback.Length < 150) ? 0 : Scrollback.Length-150;
+	Start = (Scrollback.Length < 75) ? 0 : (Scrollback.Length - 75);
 	for (i=Start;i<Scrollback.Length;i++)
 	{
 		if ( (Left(Scrollback[i],7) ~= ">>> Say") || (Left(Scrollback[i],11) ~= ">>> TeamSay") )
@@ -544,14 +636,53 @@ event BeginLoading()
 	bLoading = true;
 	LoadingPanel.SetVisibility(true);
 	LoadingRotator.RotateWidget(r,false);
-	ButtonBar.SetVisibility(false);
+	SetupButtonBar();
+}
+
+event TickLoading(float DeltaTime)
+{
+	local Player PlayerRef;
+	local string LabelText;
+	local bool bIsDownloading;
+	local int DownloadPercent, DownloadCount;
+
+	if (LoadingLabel != none)
+	{
+		PlayerRef = GetPlayerOwner();
+
+		if (PlayerRef != none)
+		{
+			bIsDownloading = PlayerRef.IsDownloading();
+
+			if (bIsDownloading)
+			{
+				LabelText = Localize("MidGameMenu", "DownloadText", "UTGameUI");
+
+				DownloadPercent = PlayerRef.GetDownloadStatus();
+				DownloadCount = PlayerRef.GetDownloadListInfo();
+				LabelText = Repl(Repl(LabelText, "`p", DownloadPercent), "`c", DownloadCount);
+
+				LoadingLabel.SetDataStoreBinding(LabelText);
+				bWasDownloading = True;
+			}
+			else if (bWasDownloading)
+			{
+				LoadingLabel.SetDataStoreBinding("<Strings:UTGameUI.Generic.Loading>");
+				bWasDownloading = False;
+			}
+		}
+	}
 }
 
 event EndLoading()
 {
+	if (VotePage != none)
+		VotePage.ResetVoteLists();
 
 	bLoading = false;
+	bWasDownloading = False;
 	LoadingPanel.SetVisibility(false);
+	LoadingLabel.SetDataStoreBinding("<Strings:UTGameUI.Generic.Loading>");
 	ButtonBar.SetVisibility(true);
 	SetupButtonBar();
 }
@@ -570,3 +701,4 @@ defaultproperties
 	bSaveSceneValuesOnClose=false
 	bDisableWorldRendering=true
 }
+

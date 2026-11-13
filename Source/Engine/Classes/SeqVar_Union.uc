@@ -7,6 +7,7 @@
 class SeqVar_Union extends SequenceVariable
 	native(inherit);
 
+
 cpptext
 {
 	virtual INT* GetIntRef();

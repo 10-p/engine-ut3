@@ -9,6 +9,7 @@ class MaterialExpressionScreenPosition extends MaterialExpression
 /** applies the divide by w as well as [-1,1]->[1,1] mapping for screen alignment */
 var() bool ScreenAlign;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

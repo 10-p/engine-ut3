@@ -16,6 +16,7 @@ var int	  DesiredTailYaw;
 
 var bool bInitialized;
 
+
 cpptext
 {
 	virtual void TickSkelControl(FLOAT DeltaSeconds, USkeletalMeshComponent* SkelComp);

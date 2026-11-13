@@ -22,6 +22,7 @@ struct native ActiveDecalInfo
 };
 var array<ActiveDecalInfo> ActiveDecals;
 
+
 cpptext
 {
 	virtual void TickSpecial(FLOAT DeltaTime);
@@ -52,7 +53,7 @@ function bool CanSpawnDecals()
  * @param DecalMaterial the material to use for the decal
  * @param Width decal width
  * @param Height decal height
- * @param Thickness decal thickness (used to calculate the nearplane/farplane values)
+ * @param Thickness decal thickness
  * @param bNoClip if true, use the bNoClip code path for decal generation (requires DecalMaterial to have clamped texture coordinates)
  * @param DecalRotation (opt) rotation of the decal in degrees
  * @param HitComponent (opt) if specified, will only project on this component (optimization)
@@ -68,9 +69,7 @@ function DecalComponent SpawnDecal( MaterialInterface DecalMaterial, vector Deca
 						optional float DecalRotation = (FRand() * 360.0),
 						optional PrimitiveComponent HitComponent,
 						optional bool bProjectOnTerrain = true, optional bool bProjectOnSkeletalMeshes,
-						optional name HitBone, optional int HitNodeIndex = INDEX_NONE, optional int HitLevelIndex = INDEX_NONE, 
-						optional float InDecalLifeSpan = DecalLifeSpan 
-						)
+						optional name HitBone, optional int HitNodeIndex = INDEX_NONE, optional int HitLevelIndex = INDEX_NONE )
 {
 	local int i;
 	local DecalComponent Result;
@@ -119,8 +118,8 @@ function DecalComponent SpawnDecal( MaterialInterface DecalMaterial, vector Deca
 	Result.DecalRotation = DecalRotation;
 	Result.Width = Width;
 	Result.Height = Height;
-	// the thickness is just divided in half to create the far/near plane
-	Result.FarPlane = Thickness * 0.5;
+	Result.Thickness = Thickness;
+	Result.FarPlane = Result.Thickness * 0.5;
 	Result.NearPlane = -Result.FarPlane;
 	Result.bNoClip = bNoClip;
 	Result.HitComponent = HitComponent;
@@ -134,7 +133,7 @@ function DecalComponent SpawnDecal( MaterialInterface DecalMaterial, vector Deca
 
 	// add to list to tick lifetime
 	DecalInfo.Decal = Result;
-	DecalInfo.LifetimeRemaining = InDecalLifeSpan;
+	DecalInfo.LifetimeRemaining = DecalLifeSpan;
 	ActiveDecals.AddItem(DecalInfo);
 
 	return Result;

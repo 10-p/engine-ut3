@@ -6,6 +6,7 @@
 class SeqCond_IsLoggedIn extends SequenceCondition
 	native(Sequence);
 
+
 cpptext
 {
 	virtual void Activated()

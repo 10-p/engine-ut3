@@ -1,5 +1,5 @@
 /**
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
  */
 class UTWeap_BioRifle_Content extends UTWeapon;
 
@@ -259,8 +259,8 @@ simulated state WeaponLoadAmmo
 	 **/
 	simulated function bool CanViewAccelerationWhenFiring()
 	{
-		return TRUE;
-	}
+		return( GlobStrength == MaxGlobStrength );
+	};
 
 
 Begin:

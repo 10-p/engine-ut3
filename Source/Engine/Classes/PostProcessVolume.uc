@@ -70,6 +70,7 @@ struct native PostProcessSettings
 	/** Duration over which to interpolate values to.												*/
 	var()	float			Scene_InterpolationDuration;
 
+
 structcpptext
 {
 	FPostProcessSettings()
@@ -216,6 +217,7 @@ simulated function OnToggle(SeqAct_Toggle action)
 	ForceNetRelevant();
 	SetForcedInitialReplicatedProperty(Property'Engine.PostProcessVolume.bEnabled', (bEnabled == default.bEnabled));
 }
+
 
 cpptext
 {

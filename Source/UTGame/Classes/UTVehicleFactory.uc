@@ -67,6 +67,7 @@ var() bool bForceAvoidReversing;
 /** if set, vehicle factory doesn't do anything on PS3 */
 var() bool bIgnoreOnPS3;
 
+
 cpptext
 {
 	virtual void CheckForErrors();
@@ -337,10 +338,9 @@ state Active
 					bHasLockedVehicle = true;
 				if ( bKeyVehicle )
 				{
-					ChildVehicle.bKeyVehicle = true;
+					ChildVehicle.SetKeyVehicle();
 					// don't let defenders use key vehicles as they may be requied to complete objectives
 					ChildVehicle.AIPurpose = AIP_Offensive;
-					UTMapInfo(WorldInfo.GetMapInfo()).AddKeyVehicle(ChildVehicle);
 				}
 				if (bForceAvoidReversing)
 				{

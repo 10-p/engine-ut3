@@ -8,6 +8,7 @@ class InterpTrackFaceFX extends InterpTrack
  */
  
  
+
 cpptext
 {
 	// UObject interface

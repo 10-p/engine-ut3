@@ -56,6 +56,7 @@ var(Sound)				name						IncrementCue;
 /** this sound is played when the slider is decremented */
 var(Sound)				name						DecrementCue;
 
+
 cpptext
 {
 	/* === UUISlider interface === */

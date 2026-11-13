@@ -3,7 +3,7 @@
 /**
  * This widget is used by the UITabControl as a container for the widgets to be displayed when a tab is activated in the tab control.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved
  */
 class UITabPage extends UIContainer
 	native(inherit)
@@ -15,6 +15,7 @@ class UITabPage extends UIContainer
 todo
 	- should probably hide the presentation category.
 */
+
 cpptext
 {
 	/* === UIScreenObject interface === */

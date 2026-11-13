@@ -61,6 +61,7 @@ var(Debug)	transient		bool						bRefreshString<ToolTip=Click this control to for
 /** set to indicate that this label needs to recalculate the extents for its string */
 var	transient				bool						bReapplyFormatting;
 
+
 cpptext
 {
 	/**

@@ -42,6 +42,7 @@ var(Location)	export noclear		rawdistributionvector		StartLocation;
 //------------------------------------------------------------------------------------------------
 // C++ Text
 //------------------------------------------------------------------------------------------------
+
 cpptext
 {
 	/** Copy the contents of the modules to the UberModule								*/

@@ -6,6 +6,7 @@
 class UTAnimBlendByWeapType extends AnimNodeBlendPerBone
 	native(Animation);
 
+
 cpptext
 {
 	void WeapTypeChanged(FName NewAimProfileName);

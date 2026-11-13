@@ -16,6 +16,7 @@ var() bool bCheckForAllObjects;
 
 var private transient bool bObjectFound;
 
+
 cpptext
 {
 	/**

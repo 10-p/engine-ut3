@@ -34,6 +34,12 @@ var config bool bStandaloneOnly;
  */
 var	const private bool bOfficialMutator;
 
+/**
+ * For official mutators, specify a unique bit index, so that all bits are the same independent of language
+ */
+var config int BitValue;
+
+
 cpptext
 {
 	/** @return 	TRUE if this data provider is not supported by the currently selected gametype */
@@ -73,6 +79,7 @@ event bool SupportsCurrentGameMode()
 			{
 				// Make sure we use the UTGame version of classes.
 				GameMode = Repl(GameMode, "UTGameContent.", "UTGame.");
+				GameMode = Repl(GameMode, "UT3GoldGame.", "UTGame.");
 				GameMode = Repl(GameMode, "_Content", "");
 
 				// try checking the modified GameMode string as well
@@ -87,6 +94,7 @@ event bool SupportsCurrentGameMode()
 		{
 			// Make sure we use the UTGame version of classes.
 			GameMode = Repl(GameMode, "UTGameContent.", "UTGame.");
+			GameMode = Repl(GameMode, "UT3GoldGame.", "UTGame.");
 			GameMode = Repl(GameMode, "_Content", "");
 
 			// Find the class and then see if this mutator is allowed.

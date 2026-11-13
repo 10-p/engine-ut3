@@ -19,6 +19,7 @@ var()	bool			bActionAtThisAttractor;
 
 var		CylinderComponent	CylinderComponent;
 
+
 cpptext
 {
 	// AActor interface.

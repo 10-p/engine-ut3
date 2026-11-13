@@ -56,6 +56,7 @@ simulated function OnToggle(SeqAct_Toggle action)
 	}
 }
 
+
 cpptext
 {
 	// UObject interace.

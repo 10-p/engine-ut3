@@ -8,7 +8,8 @@ class FogVolumeConstantDensityComponent extends FogVolumeDensityComponent
 	editinlinenew;
 
 /** The constant density coefficient */
-var()	interp	float	Density;
+var()	const	interp	float	Density;
+
 
 cpptext
 {

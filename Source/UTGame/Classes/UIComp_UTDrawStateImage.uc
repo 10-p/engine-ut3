@@ -5,6 +5,7 @@
 class UIComp_UTDrawStateImage extends UIComp_DrawImage
 	native(UI);
 
+
 cpptext
 {
  	/**

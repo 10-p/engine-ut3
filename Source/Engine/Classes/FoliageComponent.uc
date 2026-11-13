@@ -65,6 +65,7 @@ var vector MaxScale;
 /** A scale for the effect of wind on the foliage mesh. */
 var float SwayScale;
 
+
 cpptext
 {
 	// UPrimitiveComponent interface.

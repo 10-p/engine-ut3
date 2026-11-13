@@ -19,6 +19,7 @@ var() bool bForcePawnWalk;
 var() bool bProcessAllActors;
 
 
+
 cpptext
 {
 	INT Encompasses(FVector point);
@@ -126,6 +127,7 @@ simulated event CollisionChanged()
 }
 
 event ProcessActorSetVolume( Actor Other );
+
 
 cpptext
 {

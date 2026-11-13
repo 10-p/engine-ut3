@@ -4,6 +4,7 @@
 class SeqAct_AIMoveToActor extends SeqAct_Latent
 	native(Sequence);
 
+
 cpptext
 {
 	virtual UBOOL UpdateOp(FLOAT deltaTime);

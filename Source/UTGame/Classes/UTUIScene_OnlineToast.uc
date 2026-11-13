@@ -6,6 +6,7 @@
 class UTUIScene_OnlineToast extends UTUIScene
 	native(UI);
 
+
 cpptext
 {
 	virtual void Tick( FLOAT DeltaTime );

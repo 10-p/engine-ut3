@@ -181,6 +181,7 @@ var()			config			array<PropertyTypeCustomProxy>			CustomPropertyTypeDrawProxies;
 /** custom input proxy classes, per property type */
 var()			config			array<PropertyTypeCustomProxy>			CustomPropertyTypeInputProxies;
 
+
 cpptext
 {
 	/**

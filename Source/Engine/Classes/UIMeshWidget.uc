@@ -1,11 +1,12 @@
 /**
  * Class description
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved
  */
 class UIMeshWidget extends UIObject
 	native(UIPrivate)
 	placeable;
+
 
 cpptext
 {

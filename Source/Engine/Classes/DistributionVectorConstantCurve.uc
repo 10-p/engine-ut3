@@ -14,6 +14,7 @@ var()	InterpCurveVector	ConstantCurve;
 var		bool							bLockAxes;
 var()	EDistributionVectorLockFlags	LockedAxes;
 
+
 cpptext
 {
 	virtual FVector GetValue(FLOAT F = 0.f, UObject* Data = NULL, INT Extreme = 0);

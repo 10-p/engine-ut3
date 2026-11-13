@@ -4,6 +4,7 @@
 class SeqAct_SetMatInstScalarParam extends SequenceAction
 	native(Sequence);
 
+
 cpptext
 {
 	void Activated();

@@ -33,6 +33,7 @@ cpptext
 	 */
 	UBOOL UpdateLevel( ULevelStreaming* LevelStreamingObject );
 };
+;
 
 defaultproperties
 {

@@ -7,6 +7,7 @@ class SkeletalMeshThumbnailRenderer extends DefaultSizedThumbnailRenderer
 	native
 	config(Editor);
 
+
 cpptext
 {
 	/**

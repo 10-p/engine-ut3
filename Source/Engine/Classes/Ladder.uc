@@ -9,6 +9,7 @@ class Ladder extends NavigationPoint
 	placeable
 	native;
 
+
 cpptext
 {
 	virtual UBOOL CanConnectTo(ANavigationPoint* Dest, UBOOL bCheckDistance);

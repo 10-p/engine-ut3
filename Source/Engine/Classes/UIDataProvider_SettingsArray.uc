@@ -29,6 +29,7 @@ var	const	string	ColumnHeaderText;
 /** Cached set of possible values for this array */
 var array<Settings.IdToStringMapping> Values;
 
+
 cpptext
 {
 	/**

@@ -7,6 +7,7 @@ class UTOnslaughtNodeTeleporter extends NavigationPoint
 	native
 	abstract
 	placeable
+	config(Game)
 	hidecategories(Collision,Display,Attachment);
 
 /** base ambient effects */
@@ -51,11 +52,16 @@ var float DrawTeleporterTooltipDistSq;
 /** Coordinates for the tooltip textures */
 var UIRoot.TextureCoordinates ToolTipIconCoords;
 
+var bool bForceStaticCapture;
+
+var globalconfig bool bRealtimeCapture;
+
 replication
 {
 	if (bNetDirty)
 		TeamNum, LastDestination;
 }
+
 
 cpptext
 {
@@ -73,14 +79,14 @@ simulated event PostBeginPlay()
 		UpdateTeamEffects();
 
 		// set up the portal effect
-		if (WorldInfo.IsConsoleBuild(CONSOLE_PS3))
+		if ( WorldInfo.IsConsoleBuild(CONSOLE_PS3) )
 		{
 			DetachComponent(PortalCaptureComponent);
 		}
 		else
 		{
 			// only get realtime capture in high detail mode
-			bStaticCapture = (WorldInfo.GetDetailMode() < DM_High);
+			bStaticCapture = !bRealtimeCapture;
 
 			PortalMaterialInstance = new(self) class'MaterialInstanceConstant';
 			PortalMaterialInstance.SetParent(PortalMaterial);
@@ -136,7 +142,7 @@ simulated function UpdateTeamEffects()
 			PortalEffect.SetActive(true);
 			PortalEffect.SetHidden(false);
 			// only get realtime capture in high detail mode
-			PortalCaptureComponent.SetFrameRate((WorldInfo.GetDetailMode() < DM_High) ? 0.0 : default.PortalCaptureComponent.FrameRate);
+			PortalCaptureComponent.SetFrameRate((!bRealtimeCapture || bForceStaticCapture) ? 0.0 : default.PortalCaptureComponent.FrameRate);
 		}
 		else
 		{
@@ -275,25 +281,22 @@ simulated function SendUseMessage()
 	local bool bShouldRetrigger;
 	local UTPlayerReplicationInfo PRI;
 
+	bDrawUseTeleporterMessage = false;
 	foreach LocalPlayerControllers(class'PlayerController', PC)
 	{
 		if (LocalPlayer(PC.Player) != None && PC.Pawn != None && PC.Pawn.Base == self && WorldInfo.GRI.OnSameTeam(PC, self))
 		{
+			bShouldRetrigger = true;
 			PRI = UTPlayerReplicationInfo(PC.PlayerReplicationInfo);
 			if ( (PRI != None) && PRI.bHasFlag )
 			{
 				PC.ReceiveLocalizedMessage(MessageClass, 44);
-				bDrawUseTeleporterMessage = false;
 			}
 			else
 			{
 				bDrawUseTeleporterMessage = true;
+				break;
 			}
-			bShouldRetrigger = true;
-		}
-		else
-		{
-			bDrawUseTeleporterMessage = false;
 		}
 	}
 

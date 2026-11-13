@@ -11,6 +11,7 @@ class AnimNodeCrossfader extends AnimNodeBlend
 	native(Anim)
 	hidecategories(Object);
 
+
 cpptext
 {
 	// UAnimNode interface

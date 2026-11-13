@@ -113,6 +113,7 @@ var UTProj_ScavengerBoltBase ActiveSeeker;
 /** The next time that the ball can transition. */
 var float NextBallTransitionTime;
 
+
 cpptext
 {
 	virtual void TickSpecial( FLOAT DeltaSeconds );
@@ -128,7 +129,7 @@ replication
 		BallStatus;
 	if (bNetOwner)
 		ActiveSeeker;
-	if (!bNetOwner)
+	if (!bNetOwner || bDemoRecording)
 		bSpinAttackActive;
 }
 
@@ -953,4 +954,5 @@ defaultproperties
 	bIsNecrisVehicle=true
 
 	HornIndex=2
+	VehicleIndex=9
 }

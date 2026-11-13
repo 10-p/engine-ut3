@@ -21,6 +21,7 @@ var name AirEffectScalar;
 var float AirMaxDelta;
 var float AirCurrentLevel;
 
+
 cpptext
 {
 	virtual void TickSpecial(FLOAT DeltaTime);

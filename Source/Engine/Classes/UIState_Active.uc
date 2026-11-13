@@ -7,6 +7,7 @@
 class UIState_Active extends UIState
 	native(UIPrivate);
 
+
 cpptext
 {
 	/**

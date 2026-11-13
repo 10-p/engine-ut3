@@ -9,6 +9,9 @@
 class InventoryManager extends Actor
 	native;
 
+/** Logging pre-processor macros */
+`include( Core\Globals.uci )
+
 
 /** First inventory item in inventory linked list */
 var Inventory InventoryChain;
@@ -428,10 +431,10 @@ simulated function float GetWeaponRatingFor( Weapon W )
 	if (!Instigator.IsHumanControlled())
 	{
 		Rating = W.AIRating;
-		// tend to stick with same weapon
-		if (IsActiveWeapon(W) && Instigator.Controller.Enemy != None)
+	// tend to stick with same weapon
+		if (IsActiveWeapon(W) && Instigator.Controller != None && Instigator.Controller.Enemy != None)
 		{
-			Rating += 0.21;
+		Rating += 0.21;
 		}
 	}
 	else

@@ -12,6 +12,7 @@ cpptext
 		Target = Value;
 	}
 };
+;
 
 var float Target;
 

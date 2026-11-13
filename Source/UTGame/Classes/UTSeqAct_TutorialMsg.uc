@@ -13,6 +13,7 @@ var() surface TutorialImage;	// TODO: Add this to the custom scene
 var transient UTUIScene_TutorialMessage Scene;
 var transient bool bFinished;
 
+
 cpptext
 {
 	virtual UBOOL UpdateOp(FLOAT deltaTime);

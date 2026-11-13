@@ -6,6 +6,7 @@
 class UIDataStore_PlayerSettings extends UIDataStore_Settings
 	native(inherit);
 
+
 cpptext
 {
 	/* === UIDataStore interface === */

@@ -19,6 +19,7 @@ var() float UTiling;
 /** Controls how much the texture tiles vertically, by scaling the V component of the vertex UVs by the specified amount. */
 var() float VTiling;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

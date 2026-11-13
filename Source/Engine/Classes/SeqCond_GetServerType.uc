@@ -4,6 +4,7 @@
 class SeqCond_GetServerType extends SequenceCondition
 	native(Sequence);
 
+
 cpptext
 {
 	virtual void Activated();

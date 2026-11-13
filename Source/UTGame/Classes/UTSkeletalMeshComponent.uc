@@ -4,6 +4,7 @@
 class UTSkeletalMeshComponent extends SkeletalMeshComponent
 	native;
 
+
 cpptext
 {
 	/** Creates a FUTSkeletalMeshSceneProxy (defined in UTWeapon.cpp) */

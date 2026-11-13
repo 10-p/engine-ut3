@@ -9,6 +9,7 @@
 class ParticleModuleColorScaleOverLife extends ParticleModuleColorBase
 	native(Particle)
 	editinlinenew
+	collapsecategories
 	hidecategories(Object);
 
 /** The scale factor for the color.													*/
@@ -19,6 +20,7 @@ var(Color)				rawdistributionfloat	AlphaScaleOverLife;
 
 /** Whether it is EmitterTime or ParticleTime related.								*/
 var(Color)				bool					bEmitterTime;
+
 
 cpptext
 {

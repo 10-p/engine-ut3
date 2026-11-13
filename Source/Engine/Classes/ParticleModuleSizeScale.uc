@@ -4,20 +4,14 @@
 class ParticleModuleSizeScale extends ParticleModuleSizeBase
 	native(Particle)
 	editinlinenew
+	collapsecategories
 	hidecategories(Object);
 
-/**
- *	The amount the BaseSize should be scaled before being used as the size of the particle. 
- *	The value is retrieved using the RelativeTime of the particle during its update.
- *	NOTE: this module overrides any size adjustments made prior to this module in that frame.
- */
 var()					rawdistributionvector	SizeScale;
-/** Ignored */
 var()					bool					EnableX;
-/** Ignored */
 var()					bool					EnableY;
-/** Ignored */
 var()					bool					EnableZ;
+
 
 cpptext
 {

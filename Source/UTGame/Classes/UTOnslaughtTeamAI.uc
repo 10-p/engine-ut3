@@ -4,6 +4,7 @@
 class UTOnslaughtTeamAI extends UTTeamAI;
 
 var UTOnslaughtPowerCore FinalCore; //this team's main powercore
+
 /** this team's flag for capturing bunkers */
 var UTOnslaughtFlag Flag;
 var bool bAllNodesTaken;
@@ -298,15 +299,123 @@ function bool ObjectiveCoveredByAnotherSquad(UTGameObjective O, UTSquadAI Ignore
 	return false;
 }
 
+/**
+  * Return recommended objective node for orb runner
+  */
+function UTOnslaughtNodeObjective GetPriorityOrbObjectiveFor(Controller InController)
+{
+	local UTGameObjective O;
+	local UTOnslaughtNodeObjective Node, PickedNode, NextPickedNode;
+	local UTOnslaughtPowerNode CountdownNode;
+	local float BestDist, NewDist;
+	local int i;
+
+	for ( O=Objectives; O!=None; O=O.NextObjective )
+	{
+		Node = UTOnslaughtNodeObjective(O);
+		if ( Node != None && !Node.bIsDisabled 
+			&& ((Node.DefenderTeamIndex != Team.TeamIndex) || Node.bIsConstructing)
+			&& Node.PoweredBy(Team.TeamIndex) )
+		{
+			NewDist = VSize(Node.Location - InController.Pawn.Location);
+			if ( (PickedNode == None) || (PickedNode.DefensePriority < Node.DefensePriority) )
+			{
+				PickedNode = Node;
+				BestDist = NewDist;
+			}
+			else if ( PickedNode.DefensePriority == Node.DefensePriority )
+			{
+				// prioritize closer nodes
+				if ( NewDist < BestDist )
+				{
+					PickedNode = Node;
+					BestDist = NewDist;
+				}
+			}
+		}
+	}
+
+	if ( UTOnslaughtPowerCore(PickedNode) != None )
+	{
+		// would like a countdown node if there is one
+		for ( O=Objectives; O!=None; O=O.NextObjective )
+		{
+			CountdownNode = UTOnslaughtPowerNode(O);
+			if ( CountdownNode != None 
+				&& CountdownNode.IsA('UTOnslaughtCountdownNode')
+				&& !CountdownNode.bIsDisabled
+				&& CountdownNode.PoweredBy(Team.TeamIndex) ) 
+			{
+				return CountdownNode;
+			}
+		}
+
+		// choose a prime node instead
+		for ( i=0; i<PickedNode.NumLinks; i++ )
+		{
+			Node = PickedNode.LinkedNodes[i];
+			if ( Node != None && !Node.bIsDisabled
+				&& Node.PoweredBy(Team.TeamIndex) )
+			{
+				NewDist = VSize(Node.Location - InController.Pawn.Location);
+				if ( (NextPickedNode == None) || (NewDist < BestDist) )
+				{
+					NextPickedNode = Node;
+					BestDist = NewDist;
+				}
+			}
+		}
+		if ( (NextPickedNode != None) && (UTOnslaughtPowerCore(NextPickedNode) == None) )
+		{
+			PickedNode = NextPickedNode;
+		}
+	}
+	else if ( PickedNode.bIsConstructing && (PickedNode.DefenderTeamIndex == Team.TeamIndex) && (PickedNode.Health > 0.5 * PickedNode.default.Health) )
+	{
+		// leapfrog
+		for ( i=0; i<PickedNode.NumLinks; i++ )
+		{
+			Node = PickedNode.LinkedNodes[i];
+			if ( Node != None && !Node.bIsDisabled 
+				&& !Node.PoweredBy(Team.TeamIndex) )
+			{
+				NewDist = VSize(Node.Location - InController.Pawn.Location);
+				if ( (NextPickedNode == None) || (NextPickedNode.DefensePriority < Node.DefensePriority) )
+				{
+					NextPickedNode = Node;
+					BestDist = NewDist;
+				}
+				else if ( NextPickedNode.DefensePriority == Node.DefensePriority )
+				{
+					// prioritize closer nodes
+					if ( NewDist < BestDist )
+					{
+						NextPickedNode = Node;
+						BestDist = NewDist;
+					}
+				}
+			}
+		}
+
+		if ( (NextPickedNode != None) && (UTOnslaughtPowerCore(NextPickedNode) == None) )
+		{
+			PickedNode = NextPickedNode;
+		}
+	}
+
+	return PickedNode;
+}
+
 function UTGameObjective GetPriorityAttackObjectiveFor(UTSquadAI AnAttackSquad, Controller InController)
 {
 	local UTGameObjective O;
 	local UTOnslaughtNodeObjective Node, PickedNode, NextPickedNode;
+	local UTOnslaughtPowerNode CountdownNode;
 	local array<UTOnslaughtNodeObjective> NodeList;
 	local int i;
 	local bool bPickedObjectiveCovered, bTestObjectiveCovered;
 	local bool bCheckDistance;
-	local float BestDistSq, NewDistSq;
+	local float BestDistSq, NewDistSq, NewDist, BestDist;
 
 	bCheckDistance = (InController != None) && (InController.Pawn != None);
 
@@ -349,7 +458,48 @@ function UTGameObjective GetPriorityAttackObjectiveFor(UTSquadAI AnAttackSquad, 
 			}
 		}
 	}
-	if (PickedNode != None && bPickedObjectiveCovered)
+	if ( (UTOnslaughtPowerCore(PickedNode) != None) && UTOnslaughtPowerCore(PickedNode).bNeverAttack )
+	{
+		// would like a countdown node if there is one
+		for ( O=Objectives; O!=None; O=O.NextObjective )
+		{
+			CountdownNode = UTOnslaughtPowerNode(O);
+			if ( CountdownNode != None 
+				&& CountdownNode.IsA('UTOnslaughtCountdownNode')
+				&& !CountdownNode.bIsDisabled
+				&& CountdownNode.PoweredBy(Team.TeamIndex) ) 
+			{
+				PickedObjective = CountdownNode;
+				return PickedObjective;
+			}
+		}
+
+		// choose a prime node instead
+		for ( i=0; i<PickedNode.NumLinks; i++ )
+		{
+			Node = PickedNode.LinkedNodes[i];
+			if ( Node != None && !Node.bIsDisabled
+				&& Node.PoweredBy(Team.TeamIndex) )
+			{
+				NewDist = VSize(Node.Location - InController.Pawn.Location);
+				if ( (NextPickedNode == None) || (NewDist < BestDist) )
+				{
+					NextPickedNode = Node;
+					BestDist = NewDist;
+				}
+			}
+		}
+		
+		if ( (NextPickedNode != None) && (UTOnslaughtPowerCore(NextPickedNode) == None) )
+		{
+			PickedNode = NextPickedNode;
+		}
+		else
+		{
+			PickedNode = None;
+		}
+	}
+	else if (PickedNode != None && bPickedObjectiveCovered)
 	{
 		// make list of nodes that will be attainable when this node is taken
 		//but only if this one is neutral or owned by this team because don't want bots waiting on "future" nodes
@@ -358,7 +508,7 @@ function UTGameObjective GetPriorityAttackObjectiveFor(UTSquadAI AnAttackSquad, 
 		{
 			for (i = 0; i < PickedNode.NumLinks; i++ )
 			{
-				if ( (PickedNode.LinkedNodes[i] != None)
+				if ( (PickedNode.LinkedNodes[i] != None) && !PickedNode.LinkedNodes[i].bIsDisabled 
 					&& (PickedNode.LinkedNodes[i].IsNeutral() || PickedNode.LinkedNodes[i].bIsConstructing) )
 				{
 					NodeList[NodeList.length] = PickedNode.LinkedNodes[i];
@@ -391,6 +541,7 @@ function UTGameObjective GetLeastDefendedObjective(Controller InController)
 	local UTGameObjective O, Best;
 	local bool bCheckDistance;
 	local float BestDistSq, NewDistSq;
+	local UTOnslaughtPowerNode CountdownNode;
 
 	bCheckDistance = (InController != None) && (InController.Pawn != None);
 	for ( O=Objectives; O!=None; O=O.NextObjective )
@@ -429,6 +580,25 @@ function UTGameObjective GetLeastDefendedObjective(Controller InController)
 			}
 		}
 	}
+	
+	if ( (UTOnslaughtPowerCore(Best) != None) && UTOnslaughtPowerCore(Best).bNeverAttack )
+	{
+		Best = None;
+		
+		// would like a countdown node if there is one
+		for ( O=Objectives; O!=None; O=O.NextObjective )
+		{
+			CountdownNode = UTOnslaughtPowerNode(O);
+			if ( CountdownNode != None 
+				&& CountdownNode.IsA('UTOnslaughtCountdownNode')
+				&& !CountdownNode.bIsDisabled
+				&& CountdownNode.PoweredBy(Team.TeamIndex) ) 
+			{
+				Best = CountdownNode;
+				return Best;
+			}
+		}
+	}
 	if (Best == None)
 		Best = GetPriorityAttackObjectiveFor(None, InController); //nothing needs defending, so head to neutral node
 
@@ -438,9 +608,11 @@ function UTGameObjective GetLeastDefendedObjective(Controller InController)
 function UTGameObjective GetPriorityPlayerAttackObjectiveFor(UTPlayerController PC)
 {
 	local UTGameObjective O, PlayerPickedObjective;
-	local UTOnslaughtNodeObjective Node;
+	local UTOnslaughtPowerCore PickedCore;
+	local UTOnslaughtNodeObjective Node, NextPickedNode;
 	local bool bCheckDistance;
-	local float BestDistSq, NewDistSq;
+	local float BestDistSq, NewDistSq, BestDist, NewDist;
+	local int i;
 
 	// keep same objective to attack if still valid
 	Node = UTOnslaughtNodeObjective(PC.LastAutoObjective);
@@ -477,6 +649,29 @@ function UTGameObjective GetPriorityPlayerAttackObjectiveFor(UTPlayerController 
 					BestDistSq = NewDistSq;
 				}
 			}
+		}
+	}
+	PickedCore = UTOnslaughtPowerCore(PlayerPickedObjective);
+	if ( (PickedCore != None) && PickedCore.bNeverAttack )
+	{
+		// choose a prime node instead
+		for ( i=0; i<PickedCore.NumLinks; i++ )
+		{
+			Node = PickedCore.LinkedNodes[i];
+			if ( Node != None && !Node.bIsDisabled
+				&& Node.PoweredBy(Team.TeamIndex) )
+			{
+				NewDist = VSize(Node.Location - PC.Pawn.Location);
+				if ( (NextPickedNode == None) || (NewDist < BestDist) )
+				{
+					NextPickedNode = Node;
+					BestDist = NewDist;
+				}
+			}
+		}
+		if ( (NextPickedNode != None) && (UTOnslaughtPowerCore(NextPickedNode) == None) )
+		{
+			PlayerPickedObjective = NextPickedNode;
 		}
 	}
 	return PlayerPickedObjective;
@@ -633,7 +828,7 @@ function UTGameObjective GetPriorityFreelanceObjectiveFor(UTSquadAI InFreelanceS
 	for (O = Objectives; O != None; O = O.NextObjective)
 	{
 		Core = UTOnslaughtObjective(O);
-		if ( Core != None && (Core.IsNeutral() || Core.bIsConstructing) && Core.DefenderTeamIndex != Team.TeamIndex
+		if ( Core != None && !Core.bIsDisabled && (Core.IsNeutral() || Core.bIsConstructing) && Core.DefenderTeamIndex != Team.TeamIndex
 		     && Core.PoweredBy(EnemyTeam.TeamIndex) && (Best == None || Best.DefensePriority < Core.DefensePriority) )
 			Best = O;
 	}

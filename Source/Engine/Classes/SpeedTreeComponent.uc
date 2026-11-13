@@ -86,6 +86,7 @@ var native private const Matrix RotationOnlyMatrix;
 /** The component's random wind matrix offset */
 var native private const float WindMatrixOffset;
 
+
 cpptext
 {
 	// UPrimitiveComponent interface

@@ -9,6 +9,7 @@ class InterpGroupDirector extends InterpGroup
  * Group for controlling properties of a 'player' in the game. This includes switching the player view between different cameras etc.
  */
 
+
 cpptext
 {
 	// UInterpGroup interface

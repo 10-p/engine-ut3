@@ -33,6 +33,7 @@ var transient float ObjectiveTimer;
 var editconst AudioComponent AudioPlayer;
 var editconst AudioComponent NotificationAudioPlayer;
 
+
 cpptext
 {
 	virtual void Tick( FLOAT DeltaTime );
@@ -254,7 +255,7 @@ event NextObjective()
 	}
 }
 
-function PlaySound(SoundCue SoundToPlay)
+function PlaySound(SoundCue SoundToPlay, optional bool bIsUISound)
 {
 	//`log( "!!!!!!!!!!!!!!!!!!!!!!!MISSIONBRIEFING PLAYSOUND:" @ SoundToPlay );
 	AudioPlayer.SoundCue = SoundToPlay;
@@ -280,10 +281,12 @@ function PlayObjectiveSound(SoundCue SoundToPlay)
 defaultproperties
 {
 	Begin Object class=AudioComponent Name=ACPlayer
+		bAllowSpatialization=false
 	End Object
 	AudioPlayer=ACPlayer
 
 	Begin Object class=AudioComponent Name=ObjectivePlayer
+		bAllowSpatialization=false
 	End Object
 	NotificationAudioPlayer = ObjectivePlayer
 

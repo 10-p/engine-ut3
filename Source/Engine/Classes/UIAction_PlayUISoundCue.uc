@@ -6,6 +6,7 @@
 class UIAction_PlayUISoundCue extends UIAction
 	native(inherit);
 
+
 cpptext
 {
 	/**

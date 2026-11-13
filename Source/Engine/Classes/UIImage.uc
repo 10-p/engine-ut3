@@ -14,6 +14,7 @@ var(Data)	private						UIDataStoreBinding		ImageDataSource;
 var(Image)	editinline	const	noclear	UIComp_DrawImage		ImageComponent;
 
 
+
 cpptext
 {
 	/*=== UUIImage interface === */

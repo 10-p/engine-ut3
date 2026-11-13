@@ -9,6 +9,7 @@ class UTUIOptionList extends UTDrawPanel
 	native(UIFrontEnd)
 	implements(UIDataStoreSubscriber);
 
+
 cpptext
 {
 	/* === UUIObject interface === */
@@ -109,6 +110,12 @@ var float ScrollArrowWidth;
 var color ArrowColor;
 var texture2D SelectionImage;
 var texture2D ArrowImage;
+
+/** Properties for individual option spacing */
+var() float DefaultOptionHeight;
+var() float DefaultOptionPadding;
+var() float DefaultOptionTopMargin;
+var() float DefaultOptionRightMargin;
 
 /** Current state of the arrows. */
 var transient float DragDeadZone;
@@ -268,7 +275,7 @@ function int GetObjectInfoIndexFromName(name ProviderName)
 
 	Result = INDEX_NONE;
 
-	// Reoslve the option name
+	// Resolve the option name
 	for(ObjectIdx=0; ObjectIdx < GeneratedObjects.length; ObjectIdx++)
 	{
 		if(GeneratedObjects[ObjectIdx].OptionProviderName==ProviderName)
@@ -289,7 +296,7 @@ function int GetObjectInfoIndexFromObject(UIObject Sender)
 
 	Result = INDEX_NONE;
 
-	// Reoslve the option name
+	// Resolve the option name
 	for(ObjectIdx=0; ObjectIdx < GeneratedObjects.length; ObjectIdx++)
 	{
 		if(GeneratedObjects[ObjectIdx].OptionObj==Sender)
@@ -310,7 +317,7 @@ function OnValueChanged( UIObject Sender, int PlayerIndex )
 
 	OptionProviderName = '';
 
-	// Reoslve the option name
+	// Resolve the option name
 	ObjectIdx = GetObjectInfoIndexFromObject(Sender);
 
 	if(ObjectIdx != INDEX_NONE)
@@ -464,12 +471,20 @@ function bool SelectNextItem(optional bool bWrap=false, optional int PlayerIndex
 {
 	local int TargetIndex;
 
-	TargetIndex = CurrentIndex+1;
+	TargetIndex = CurrentIndex;
 
-	if(bWrap)
+	//Continue to search the list while we have disabled options
+	do 
 	{
-		TargetIndex = TargetIndex%(GeneratedObjects.length);
-	}
+		TargetIndex++;
+
+		if(bWrap)
+		{
+			TargetIndex = TargetIndex%(GeneratedObjects.length);
+		}
+
+		//Keep going until we find an enabled widget, we've exceed bounds or we wrapped back around
+	} until(TargetIndex >= GeneratedObjects.length || TargetIndex == CurrentIndex || GeneratedObjects[TargetIndex].OptionObj.IsEnabled(PlayerIndex) == true );
 
 	return SelectItem(TargetIndex, PlayerIndex);
 }
@@ -479,12 +494,20 @@ function bool SelectPreviousItem(optional bool bWrap=false, optional int PlayerI
 {
 	local int TargetIndex;
 
-	TargetIndex = CurrentIndex-1;
+	TargetIndex = CurrentIndex;
 
-	if(bWrap && TargetIndex<0)
+	//Continue to search the list while we have disabled options
+	do 
 	{
-		TargetIndex=GeneratedObjects.length-1;
-	}
+		TargetIndex--;
+
+		if(bWrap && TargetIndex<0)
+		{
+			TargetIndex=GeneratedObjects.length-1;
+		}
+
+		//Keep going until we find an enabled widget, we've exceed bounds or we wrapped back around
+	} until( TargetIndex < 0 || TargetIndex == CurrentIndex || GeneratedObjects[TargetIndex].OptionObj.IsEnabled(PlayerIndex) == true );
 
 	return SelectItem(TargetIndex, PlayerIndex);
 }
@@ -549,11 +572,11 @@ function bool ProcessInputKey( const out SubscribedInputEventParameters EventPar
 	{
 		if ( EventParms.InputAliasName == 'SelectionUp' )
 		{
-			SelectPreviousItem(true);
+			SelectPreviousItem(false);
 		}
 		else if ( EventParms.InputAliasName == 'SelectionDown' )
 		{
-			SelectNextItem(true);
+			SelectNextItem(false);
 		}
 		else if ( EventParms.InputAliasName == 'SelectionHome' )
 		{
@@ -837,5 +860,10 @@ defaultproperties
 
 	SelectionImage=Texture2D'UI_HUD.HUD.UI_HUD_BaseD'
 	ArrowImage=Texture2D'UI_HUD.HUD.UI_HUD_BaseC'
+
+	DefaultOptionHeight=32.0
+	DefaultOptionPadding=12.0
+	DefaultOptionTopMargin=-3.0
+	DefaultOptionRightMargin=10.0
 }
 

@@ -10,6 +10,7 @@ class SoundNodeModulator extends SoundNode
 var()	rawdistributionfloat	VolumeModulation;
 var()	rawdistributionfloat	PitchModulation;
 
+
 cpptext
 {
 	// USoundNode interface.

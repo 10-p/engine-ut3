@@ -16,6 +16,7 @@ var name OnesPlaceSkelName;
 var name TensPlaceSkelName;
 var class<Projectile> CenterShardClass;
 
+
 cpptext
 {
 	virtual void TickSpecial( FLOAT DeltaSeconds );
@@ -249,17 +250,14 @@ function float GetAIRating()
 	if ( B == None )
 		return AIRating;
 
-	if (B.Focus != None && Pawn(B.Focus) == None)
+	if ( UTOnslaughtPowerNode(B.Focus) != None )
 	{
 		EnemyDist = VSize(B.FocalPoint - Instigator.Location);
 		if (EnemyDist < 1250.0)
 		{
 			return 0.9;
 		}
-		if (EnemyDist > 2000.0)
-		{
-			return AIRating * 0.8;
-		}
+		return AIRating * 1500.0/EnemyDist;
 	}
 
 	if ( B.Enemy == None )
@@ -269,9 +267,9 @@ function float GetAIRating()
 	EnemyDist = VSize(EnemyDir);
 	if ( EnemyDist > 750 )
 	{
-		if ( EnemyDist > 2000 )
+		if ( EnemyDist > 1700 )
 		{
-			if ( EnemyDist > 3500 )
+			if ( EnemyDist > 2500 )
 				return 0.2;
 			return (AIRating - 0.3);
 		}

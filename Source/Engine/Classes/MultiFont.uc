@@ -10,6 +10,7 @@ class MultiFont extends Font
 /** Holds a list of resolutions that map to a given set of font pages */
 var() editinline  array<float> ResolutionTestTable;
 
+
 cpptext
 {
 	void Serialize( FArchive& Ar );

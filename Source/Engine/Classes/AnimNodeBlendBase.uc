@@ -6,6 +6,7 @@ class AnimNodeBlendBase extends AnimNode
 	hidecategories(Object)
 	abstract;
 
+
 cpptext
 {
 	// UAnimNode interface

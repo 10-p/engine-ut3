@@ -82,6 +82,7 @@ cpptext
 		// do nothing, already activated output links
 	}
 };
+;
 
 /** Total number of links to expose */
 var() int LinkCount;

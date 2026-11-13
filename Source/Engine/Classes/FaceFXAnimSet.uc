@@ -35,6 +35,7 @@ var array<SoundCue> ReferencedSoundCues;
  */
 var int NumLoadErrors;
 
+
 cpptext
 {
 	/** Creates a new FaceFX AnimSet for the given FaceFX Asset.  This is only called from within the editor. */

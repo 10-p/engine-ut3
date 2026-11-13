@@ -11,6 +11,7 @@ class PlayerSettingsProvider extends UISettingsProvider
 	deprecated
 	abstract;
 
+
 cpptext
 {
 	/**

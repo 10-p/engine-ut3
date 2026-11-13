@@ -4,6 +4,7 @@
 class SeqVar_External extends SequenceVariable
 	native(Sequence);
 
+
 cpptext
 {
 	// UObject interface

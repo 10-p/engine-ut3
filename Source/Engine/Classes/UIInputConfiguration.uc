@@ -18,6 +18,7 @@ var	const	config	public{private}			array<UIInputAliasClassMap>				WidgetInputAli
  */
 var	const	config							array<UIAxisEmulationDefinition>		AxisEmulationDefinitions;
 
+
 cpptext
 {
 	friend class WxDlgUIEventKeyBindings;

@@ -120,6 +120,7 @@ protected:
 	*/
 	void BuildNavLists();
 };
+;
 
 struct native PathSizeInfo
 {

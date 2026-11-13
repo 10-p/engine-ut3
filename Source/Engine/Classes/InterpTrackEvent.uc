@@ -10,6 +10,7 @@ class InterpTrackEvent extends InterpTrack
  *	There is no PreviewUpdateTrack function for this type - events are not triggered in editor.
  */
 
+
 cpptext
 {
 	// InterpTrack interface

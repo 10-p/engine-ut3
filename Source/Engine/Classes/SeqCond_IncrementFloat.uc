@@ -33,6 +33,7 @@ cpptext
 		}
 	}
 };
+;
 
 var() float			IncrementAmount;
 

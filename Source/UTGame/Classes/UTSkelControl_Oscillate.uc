@@ -17,6 +17,7 @@ var() float CurrentTime;
 /** indicates which direction we're oscillating in */
 var bool bReverseDirection;
 
+
 cpptext
 {
 	virtual void TickSkelControl(FLOAT DeltaSeconds, USkeletalMeshComponent* SkelComp);

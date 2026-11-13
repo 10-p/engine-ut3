@@ -12,6 +12,7 @@ class BookMark extends Object
 var() vector	Location;
 var() rotator	Rotation;
 
+
 cpptext
 {
 }

@@ -7,6 +7,7 @@
 class InterpTrackFaceFXHelper extends InterpTrackHelper
 	native;
 
+
 cpptext
 {
 	virtual	UBOOL PreCreateKeyframe( UInterpTrack *Track, FLOAT KeyTime ) const;

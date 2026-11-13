@@ -7,6 +7,7 @@
 class UTUIFrontEnd_TitleScreen extends UTUIScene
 	native(UIFrontEnd);
 
+
 cpptext
 {
 	virtual void Tick( FLOAT DeltaTime );
@@ -158,11 +159,23 @@ native function UpdateGamePlayersArray();
 /** Checks to see if a frontend error message was set by the game before returning to the main menu, if so, we skip to the main menu and display the message. */
 function CheckTitleSkip()
 {
-	local string OutValue;
+	// Skip the title every time now
+	OpenSceneByName(MainMenuScene, true);
+	UpdateProfileLabels();
 
-	if(GetDataStoreStringValue("<Registry:GoStraightToMainMenu>", OutValue))
+/*
+	local string OutValue;
+	local bool bShouldAutologin;
+	local string Username, UserPassword;
+
+	//See if we specified a user/pass for login on the command line
+	//We want to skip the title screen and immediately login
+	bShouldAutologin = CheckForAutoLogin(Username, UserPassword);
+
+	//Only bypass the title screen if we are trying to autologin OR have been there once before
+	if(GetDataStoreStringValue("<Registry:GoStraightToMainMenu>", OutValue) || bShouldAutologin)
 	{
-		if(OutValue=="1")
+		if(OutValue=="1" || bShouldAutologin)
 		{
 			OpenSceneByName(MainMenuScene, true);
 			UpdateProfileLabels();
@@ -176,6 +189,7 @@ function CheckTitleSkip()
 
 	// Clear the display flag.
 	SetDataStoreStringValue("<Registry:GoStraightToMainMenu>", "1");
+*/
 }
 
 /** Sets PlayerIndex 0's controller id to be the specified controller id, this makes it so that the specified controller can control all of the menus. */

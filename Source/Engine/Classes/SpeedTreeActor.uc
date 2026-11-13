@@ -8,6 +8,7 @@ class SpeedTreeActor extends Actor
 	
 var() const editconst SpeedTreeComponent SpeedTreeComponent;
 
+
 cpptext
 {
 	/**

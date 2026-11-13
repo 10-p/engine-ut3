@@ -7,6 +7,7 @@ class ActorFactoryLensFlare extends ActorFactory
 	hidecategories(Object)
 	native;
 
+
 cpptext
 {
 	virtual AActor* CreateActor( const FVector* const Location, const FRotator* const Rotation, const class USeqAct_ActorFactory* const ActorFactoryData );

@@ -31,6 +31,9 @@ var(Decal) float OffsetY;
 /** Decal in-plane rotation, in degrees. */
 var(Decal) float DecalRotation;
 
+/** Decal world space depth. */
+var(Decal) float Thickness;
+
 /** Horizontal field of view. */
 var float FieldOfView;
 
@@ -132,7 +135,7 @@ enum EFilterMode
 	FM_Affect
 };
 
-/** Current filter application mode. */
+/** Currect filter application mode. */
 var(DecalFilter) EFilterMode	FilterMode;
 
 /** Component filter. */
@@ -164,6 +167,7 @@ var bool bFlipBackfaceDirection;
 
 /** detaches the component and resets the component's properties to the values of its template */
 native final function ResetToDefaults();
+
 
 cpptext
 {
@@ -271,6 +275,7 @@ defaultproperties
 	Height=200
 	TileX=1
 	TileY=1
+	Thickness=10
 	NearPlane=0
 	FarPlane=300
 	FieldOfView=80

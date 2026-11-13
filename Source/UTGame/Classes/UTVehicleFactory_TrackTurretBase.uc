@@ -53,6 +53,7 @@ var bool bHasTrack;
  */
 var rotator SpawnRotationOffset;
 
+
 cpptext
 {
 	void AdjustMovement(FLOAT Steering, FLOAT Throttle);
@@ -162,7 +163,8 @@ defaultproperties
 	bDestinationOnly=true
 	bReplicateChildVehicle=true
 	bIgnoreEncroachers=True
-
+	NetPriority=1.5
+	NetUpdateFrequency=15
 	SupportedEvents.Add(class'UTSeqEvent_TurretSpawn')
 	SupportedEvents.Add(class'UTSeqEvent_TurretStatusChanged')
 }

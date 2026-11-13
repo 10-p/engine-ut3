@@ -15,6 +15,7 @@ var(Team) array<LinearColor> TeamColors;
 /** For Testing - If we are in the editor, but not in the game, this value will be used */
 var(Team) int EditorTeamIndex;
 
+
 cpptext
 {
 	virtual void RenderComponent( class FCanvas* Canvas, FRenderParameters Parameters );

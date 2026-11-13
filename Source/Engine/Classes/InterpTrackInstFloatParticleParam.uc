@@ -4,6 +4,7 @@
 class InterpTrackInstFloatParticleParam extends InterpTrackInst
 	native(Interpolation);
 
+
 cpptext
 {
 	virtual void SaveActorState(UInterpTrack* Track);

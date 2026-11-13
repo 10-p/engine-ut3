@@ -5,6 +5,7 @@ class MorphNodeWeight extends MorphNodeWeightBase
 	native(Anim)
 	hidecategories(Object);
 
+
 cpptext
 {
 	virtual void GetActiveMorphs(TArray<FActiveMorph>& OutMorphs);

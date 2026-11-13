@@ -34,6 +34,7 @@ var Texture2D CrossHairTexture;
 
 var float LastLinkHintTime;
 
+
 cpptext
 {
 	virtual void TickSpecial( FLOAT DeltaSeconds );
@@ -145,9 +146,9 @@ simulated function BeginFire(Byte FireModeNum)
 			CheckPossibleLink(PotentialTowTruck);
 		}
 	}
-	else
+	else if (Instigator != None && Instigator.IsLocallyControlled() && Instigator.IsHumanControlled())
 	{
-		PlaySound(FireFailSound);
+		Instigator.PlaySound(FireFailSound, true);
 	}
 }
 
@@ -193,7 +194,7 @@ simulated function ActiveRenderOverlays( HUD H )
 	local color c;
 	local float width;
 
-	if ( PotentialTowTruck != none && PotentialTowTruck.Health > 0 && !IsLinked() )
+	if ( PotentialTowTruck != none && PotentialTowTruck.Health > 0 && !IsLinked() && (MyVehicle != None) )
 	{
 		PointName = PotentialTowTruck.GetHoverBoardAttachPoint(MyHoverBoard.Location);
 

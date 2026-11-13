@@ -7,6 +7,7 @@ class ParticleModuleTypeDataNxFluid extends ParticleModuleTypeDataBase
 	collapsecategories
 	hidecategories(Object);
 
+
 cpptext
 {
 	virtual FParticleEmitterInstance *CreateInstance(UParticleEmitter *InEmitterParent, UParticleSystemComponent *InComponent);

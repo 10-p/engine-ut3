@@ -43,6 +43,7 @@ var	float				EdSectionStart;
 /** Used in editor for defining sections to loop, stretch etc. */
 var	float				EdSectionEnd;
 
+
 cpptext
 {
 	// SequenceVariable interface

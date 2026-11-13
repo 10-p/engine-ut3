@@ -4,6 +4,7 @@
 class MaterialExpressionLensFlareIntensity extends MaterialExpression
 	native(Material);
 
+
 cpptext
 {
 	/**

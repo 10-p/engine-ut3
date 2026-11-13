@@ -49,6 +49,7 @@ var repnotify bool bBroken;
  * This delegate is called when this UTKActor breaks
  */
 
+
 cpptext
 {
 	// AActor interface

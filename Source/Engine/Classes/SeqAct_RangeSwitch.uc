@@ -63,6 +63,7 @@ cpptext
 		// do nothing, already activated output links
 	}
 };
+;
 
 struct native SwitchRange
 {

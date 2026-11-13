@@ -7,6 +7,7 @@ class AnimNodeRandom extends AnimNodeBlendList
 	native(Anim)
 	hidecategories(Object);
 
+
 cpptext
 {
 	virtual void TickAnim(FLOAT DeltaSeconds, FLOAT TotalWeight);

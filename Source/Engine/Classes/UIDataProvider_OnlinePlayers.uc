@@ -15,6 +15,7 @@ class UIDataProvider_OnlinePlayers extends UIDataProvider_OnlinePlayerDataBase
 /** Gets a copy of the players data from the online subsystem */
 //var array<OnlinePlayer> PlayersList;
 
+
 cpptext
 {
 /* === IUIListElement interface === */

@@ -13,6 +13,7 @@ cpptext
 		FloatResult = (FLOAT)Value;
 	}
 };
+;
 
 var int Value;
 var float FloatResult;

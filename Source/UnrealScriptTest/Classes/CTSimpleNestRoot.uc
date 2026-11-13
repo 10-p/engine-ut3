@@ -2,7 +2,7 @@
  * Used for testing and verifying actors which contain components that contain one layer of nesting; i.e. the component contains
  * a component or subobject, but the nested component or subobject does not contain any components.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved
  */
 class CTSimpleNestRoot extends ComponentTestActorBase
 	native;

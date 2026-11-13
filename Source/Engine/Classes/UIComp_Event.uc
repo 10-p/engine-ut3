@@ -34,6 +34,7 @@ var	transient		UIEvent_ProcessInput							InputProcessor;
 /** List of disabled UI event aliases that will not have their input subscribed. */
 var						array<name>					DisabledEventAliases;
 
+
 cpptext
 {
 	/**

@@ -8,6 +8,7 @@ class InterpTrackInstSlomo extends InterpTrackInst
 /** Backup of initial LevelInfo TimeDilation setting when interpolation started. */
 var	float	OldTimeDilation;
 
+
 cpptext
 {
 	// InterpTrackInst interface

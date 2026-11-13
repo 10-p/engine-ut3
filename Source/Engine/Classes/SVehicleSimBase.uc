@@ -31,6 +31,7 @@ var()	bool				bClampedFrictionModel;
 var()	bool				bAutoDrive;
 var()	float				AutoDriveSteer;
 
+
 cpptext
 {
 	virtual void ProcessCarInput(ASVehicle* Vehicle) {}

@@ -7,6 +7,7 @@
 class GenericBrowserType_Archetype extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

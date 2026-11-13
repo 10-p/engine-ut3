@@ -31,6 +31,7 @@ cpptext
 		}
 	}
 };
+;
 
 var() int ValueA;
 

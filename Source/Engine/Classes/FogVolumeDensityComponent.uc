@@ -12,13 +12,11 @@ class FogVolumeDensityComponent extends ActorComponent
 var()	const	bool			bEnabled;
 
 /** Color used to approximate fog material color on transparency. */
-var()	interp	LinearColor	ApproxFogLightColor;
-
-/** Distance from the camera that the fog should start, in world units. */
-var()	interp	float	StartDistance;
+var()	const	interp	LinearColor	ApproxFogLightColor;
 
 /** Array of actors that will define the shape of the fog volume. */
-var()	array<Actor>	FogVolumeActors;
+var()	const	array<Actor>	FogVolumeActors;
+
 
 cpptext
 {
@@ -65,5 +63,4 @@ defaultproperties
 {
 	bEnabled=TRUE
 	ApproxFogLightColor=(R=0.5,G=0.5,B=0.7,A=1.0)
-	StartDistance=0.0
 }

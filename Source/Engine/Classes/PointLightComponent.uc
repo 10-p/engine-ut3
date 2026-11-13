@@ -21,6 +21,7 @@ var() const vector							Translation;
 
 var const DrawLightRadiusComponent PreviewLightRadius;
 
+
 cpptext
 {
 protected:

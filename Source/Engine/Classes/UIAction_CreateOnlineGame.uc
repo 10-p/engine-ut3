@@ -15,6 +15,7 @@ var() name DataStoreName;
 /** Map to load before starting the online game, if blank, no map will be loaded. */
 var() string MapName;
 
+
 cpptext
 {
 	/** Callback for when the event is activated. */

@@ -8,6 +8,7 @@ class InterpTrackInst extends Object
  * The Outer of an InterpTrackInst is the InterpGroupInst.
  */
 
+
 cpptext
 {
 	/** 

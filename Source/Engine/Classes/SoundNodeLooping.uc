@@ -10,6 +10,7 @@ class SoundNodeLooping extends SoundNode
 var()	bool					bLoopIndefinitely;
 var()	rawdistributionfloat	LoopCount;
 
+
 cpptext
 {	
 	/**

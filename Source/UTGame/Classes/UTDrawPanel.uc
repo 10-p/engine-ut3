@@ -18,6 +18,7 @@ var float pLeft, pTop, pWidth, pHeight;
 /** Viewport.Y / 768 - The scaling factor for this widget */
 var float ResolutionScale;
 
+
 cpptext
 {
 	void PostRender_Widget(FCanvas* Canvas);

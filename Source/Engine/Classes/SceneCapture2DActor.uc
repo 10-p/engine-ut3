@@ -13,6 +13,18 @@ class SceneCapture2DActor extends SceneCaptureActor
 /** used to draw the frustum lines and the texture surface */
 var const DrawFrustumComponent DrawFrustum;
 
+// so we do not load this Mesh on the console (some how it is being loaded even tho the correct flags are set)
+var notforconsole StaticMesh CameraMesh;
+var StaticMeshComponent CameraComp;
+
+event PreBeginPlay()
+{
+	Super.PreBeginPlay();
+
+	CameraComp.SetStaticMesh( CameraMesh );
+}
+
+
 
 cpptext
 {
@@ -34,6 +46,9 @@ defaultproperties
 	SceneCapture=SceneCapture2DComponent0
 	Components.Add(SceneCapture2DComponent0)	
 
+
+	CameraMesh=StaticMesh'EditorMeshes.MatineeCam_SM'
+
 	// camera mesh
 	Begin Object Class=StaticMeshComponent Name=CamMesh0
 	    HiddenGame=true
@@ -41,8 +56,9 @@ defaultproperties
 		CollideActors=false
 		AlwaysLoadOnServer=FALSE
 		AlwaysLoadOnClient=FALSE
-		StaticMesh=StaticMesh'EditorMeshes.MatineeCam_SM'
+		//StaticMesh=StaticMesh'EditorMeshes.MatineeCam_SM'
 	End Object
+	CameraComp=CamMesh0
 	Components.Add(CamMesh0)
 
 	// camera frustum of capture - updated in SyncComponents

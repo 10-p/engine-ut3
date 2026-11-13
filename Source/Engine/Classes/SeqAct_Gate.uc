@@ -4,6 +4,7 @@
 class SeqAct_Gate extends SequenceAction
 	native(Sequence);
 
+
 cpptext
 {
 	void Activated()
@@ -76,4 +77,6 @@ defaultproperties
 	InputLinks(3)=(LinkDesc="Toggle")
 
 	VariableLinks.Empty
+
+	bSuppressAutoComment=false
 }

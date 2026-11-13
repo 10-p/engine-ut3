@@ -22,6 +22,7 @@ var()	const	interp	float	ExtinctionDistance;
 /** distance at which fog starts affecting the scene */
 var()	const	interp	float	StartDistance;
 
+
 cpptext
 {
 protected:

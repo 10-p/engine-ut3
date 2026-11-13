@@ -22,6 +22,7 @@ replication
 		MySeatIndex, MyVehicle, MyVehicleWeapon;
 }
 
+
 cpptext
 {
 	virtual void TickSpecial( FLOAT DeltaSeconds );

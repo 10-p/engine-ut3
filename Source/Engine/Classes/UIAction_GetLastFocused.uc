@@ -16,6 +16,7 @@ var() UIScreenObject		Parent;
 /** The item that was last focused, this var is used for the writeable variable link. */
 var() UIScreenObject		LastFocused;
 
+
 cpptext
 {
 	/**

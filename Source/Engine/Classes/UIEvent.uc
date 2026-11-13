@@ -42,6 +42,7 @@ var	bool						bShouldRegisterEvent;
  */
 var	bool						bPropagateEvent;
 
+
 cpptext
 {
 	/** USequenceOp interface */

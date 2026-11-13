@@ -37,6 +37,9 @@ var transient string ToastMessage;
 /** The time the toast message was displayed at. */
 var transient float	ShowStartTime;
 
+/** The priority of the currently displaying toast message */
+var transient int CurrentPriority;
+
 /**
  * This is true if the first frame of the toast message has been drawn.
  * We need to know this because sometimes toast messages are shown durring movies (meaning they aren't displayed)
@@ -74,16 +77,6 @@ var transient float		ToastScale;
 var transient LinearColor	ToastColor;
 var transient LinearColor	ToastTextColor;
 
-
-/**
- * Screen warning messages.  These are fairly intrusive messages that cover up the center of the viewport.
- * Useful for vital modal warnings, such as 'Controller Disconnected' on console platforms.
- */
-
-/** Screen warning message text.  Will be implicitly visible when string isn't empty. */
-var transient string ScreenWarningMessage;
-
-
 /** Whether or not to dim the entire screen, used for the network dialog on ps3. */
 var transient bool bDimScreen;
 
@@ -93,6 +86,7 @@ var transient name LastModifierCardUsed;
  * Indicates whether we've checked that the user's machine meets the min specs.
  */
 var	globalconfig	bool	bPerformedMinSpecCheck;
+
 
 cpptext
 {
@@ -200,68 +194,46 @@ function UTUIScene_SaveProfile ShowSaveProfileScene(UTPlayerController PlayerOwn
  * @param Message		Message to display
  * @param ToastTime		How long to display the message for.  A value of < 0 will make the message stay up forever until hidden manually, and any subsequent calls wont override the existing message.
  */
-function SetToastMessage(string Message, optional float ToastTime=6.0f)
+function SetToastMessage(string Message, optional float ToastTime=6.0f, optional int Priority=0)
 {
 	if(bToastVisible==false)
 	{
-		bToastVisible=true;
-		bHidingToast=false;
-		ToastDuration=ToastTime;
+		bToastVisible = true;
+		bHidingToast = false;
+		ToastDuration = ToastTime;
 		ToastMessage = Message;
 		ShowStartTime = GetWorldInfo().RealTimeSeconds;
 		bFirstFrame = false;
+        CurrentPriority = Priority;
 	}
-	else if(ToastDuration > 0.0f)
+	else if(ToastDuration > 0.0f && Priority >= CurrentPriority)
 	{
 		ToastMessage = Message;
 		ShowStartTime = GetWorldInfo().RealTimeSeconds + ToastTransitionTime;
+		CurrentPriority = Priority;
 	}
 }
 
 /** Called when the toast is complete and ready to be hidden. */
 event FinishToast()
 {
-	HideStartTime=GetWorldInfo().RealTimeSeconds;
-	bHidingToast=true;
+	HideStartTime = GetWorldInfo().RealTimeSeconds;
+	bHidingToast = true;
 	bFirstFrame = false;
+	CurrentPriority = 0;
 }
-
-
-
-/**
- * Displays a screen warning message.  This message will be displayed prominently centered in the viewport and
- * will persist until you call ClearScreenWarningMessage().  It's useful for important modal warnings, such
- * as when the controller is disconnected on a console platform.
- *
- * @param Message Message to display
- */
-function ShowScreenWarningMessage( string Message )
-{
-	ScreenWarningMessage = Message;	
-}
-
-
-
-/**
- * Clears the screen warning message if one was set.  It will no longer be rendered.
- */
-function ClearScreenWarningMessage()
-{
-	ScreenWarningMessage = "";
-}
-
 
 
 defaultproperties
 {
 	ToastTransitionTime = 0.125f;
-	ToastColor=(R=0.95f,G=0.95f,B=0.95f,A=1.0f)
-	ToastTextColor=(R=0.5f,G=0.0f,B=0.0f,A=1.0f)
-	ToastImage=Texture2D'UI_HUD.UI.UI_Box01'
+	ToastColor=(R=0.15f,G=0.15f,B=0.15f,A=.75f)
+	ToastTextColor=(R=0.9f,G=0.9f,B=0.9f,A=1.0f)
+	ToastImage=Texture2D'UI_HUD.UI.T_UI_tutorial'
 	ToastImageU=0
-	ToastImageUL=32
+	ToastImageUL=1024
 	ToastImageV=0
-	ToastImageVL=32
+	ToastImageVL=512
 	ToastFont=Font'UI_Fonts_Final.Menus.Fonts_Positec'
 	ToastScale=1.5
 

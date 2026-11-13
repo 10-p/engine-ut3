@@ -10,6 +10,7 @@ class InterpGroupInst extends Object
  * The Outer of an InterpGroupInst is the SeqAct_Interp
  */
 
+
 cpptext
 {
 	/** 

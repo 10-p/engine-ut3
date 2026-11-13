@@ -151,7 +151,7 @@ function OnRemoveFriend()
 			MessageBoxOptions.AddItem("<Strings:UTGameUI.ButtonCallouts.Cancel>");
 			MessageBoxReference.SetPotentialOptions(MessageBoxOptions);
 
-			FinalMsg = Repl(Localize("MessageBox", "RemoveFriend_Message", "UTGameUI"),"\`PlayerName\`",FriendNick);
+			FinalMsg = Repl(Localize("MessageBox", "RemoveFriend_Message", "UTGameUI"),"`PlayerName`",FriendNick);
 			MessageBoxReference.Display(FinalMsg, "<Strings:UTGameUI.MessageBox.RemoveFriend_Title>", OnRemoveFriend_Confirm, 1);
 		}
 
@@ -164,12 +164,22 @@ function OnRemoveFriend_Confirm(UTUIScene_MessageBox MessageBox, int SelectedIte
 {
 	local UniqueNetId FriendNetId;
 	local OnlinePlayerInterface PlayerInt;
+	local UIDataStore_OnlinePlayerData PlayerData;
+	local UTUIScene OwnerUTScene;
 
 	PlayerInt = UTUIScene(GetScene()).GetPlayerInterface();
+
 	if(SelectedItem==0 && GetCurrentFriendNetId(FriendNetId) && PlayerInt!=None)
 	{
 		PlayerInt.RemoveFriend(GetPlayerOwner().ControllerId, FriendNetId);
-		FriendsList.RemoveElement(FriendsList.GetCurrentItem());
+
+
+		// Refresh the Friends list
+		OwnerUTScene = UTUIScene(GetScene());
+		PlayerData = UIDataStore_OnlinePlayerData(OwnerUTScene.FindDataStore('OnlinePlayerData', GetPlayerOwner()));
+
+		if (PlayerData != None && PlayerData.FriendsProvider != None)
+			PlayerData.FriendsProvider.RefreshFriendsList();
 	}
 }
 

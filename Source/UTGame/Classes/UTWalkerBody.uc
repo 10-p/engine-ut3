@@ -126,6 +126,7 @@ var DynamicLightEnvironmentComponent LegLightEnvironment;
 
 var float MaxFootStepEffectDist;
 
+
 cpptext
 {
 protected:

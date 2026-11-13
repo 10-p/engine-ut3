@@ -27,6 +27,7 @@ var() const Texture2D FaceNegY;
 var() const Texture2D FacePosZ;
 var() const Texture2D FaceNegZ;
 
+
 cpptext
 {
 	// UObject interface.

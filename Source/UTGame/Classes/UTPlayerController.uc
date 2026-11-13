@@ -11,6 +11,7 @@ class UTPlayerController extends GamePlayerController
 	config(Game)
 	native;
 
+`include(Core/Globals.uci)
 `include(UTOnlineConstants.uci)
 
 var					bool	bLateComer;
@@ -67,8 +68,6 @@ var bool bForceBehindView;
 var bool bUsePhysicsRotation;
 
 var bool bFreeCamera;
-
-
 
 enum EWeaponHand
 {
@@ -188,6 +187,9 @@ struct native ObjectiveAnnouncementInfo
 /** last objective CheckAutoObjective() sent a notification about */
 var Actor LastAutoObjective;
 
+/** last time auto objective was updated */
+var float LastAutoObjectiveTime;
+
 /** true if was defending last autoobjective */
 var bool bWasDefendingObjective;
 
@@ -274,6 +276,15 @@ var config bool bNoCrosshair;
 
 var config bool bSimpleCrosshair;
 
+/** Last time "incoming" message was received by this player */
+var float LastIncomingMessageTime;
+
+/** Last time combat update message was received by this player */
+var float LastCombatUpdateTime;
+
+/** Used to prevent too frequent team changes */
+var float LastTeamChangeTime;
+
 /** Currently playing text-to-speech generated sounds. */
 var private array<SoundCue> ActiveTTSSoundCues;
 
@@ -281,11 +292,36 @@ var bool bAlreadyReset;
 
 var float NextAdminCmdTime;
 
+/** True if Hero post processing effects are on */
+var bool bHeroPPEffectsOn;
+
+var globalconfig float OnFootDefaultFOV;
+
 /** If true, the server has muted all text chat from this player */
 var bool bServerMutedText;
 
-/** indicates whether this player is a dedicated server spectator (so disable rendering and don't allow it to participate at all) */
-var bool bDedicatedServerSpectator;
+/** this is set when admin is sending local maplist to the server, so that game class changes due to travelling don't disrupt it */
+var name MapListPublishGameClassName;
+
+/** If true, don't show the path arrows to your objective */
+var globalconfig bool bHideObjectivePaths;
+
+/** when downloading during servertravel, we send console messages instead of the UI box so that the player can continue to talk, etc
+ * this is the time of the last message so we don't spam too many
+ */
+var float LastConsoleDownloadMessageTime;
+
+/** Cached value for achievement unlock */
+var int LastAchievementIDUnlocked;
+
+/** Cached values for the retrieved server ID/Name, set by the history saving code, and utilized by the 'add favourite' code */
+var UniqueNetId SavedServerID;
+var string SavedServerName;
+var string SavedServerIP;
+
+/** If this PC is used in client side demo recordings */
+var bool bSmoothClientDemo;
+
 
 cpptext
 {
@@ -313,9 +349,29 @@ exec function Camera( name NewMode )
 	}
 }
 
+`if(`notdefined(FINAL_RELEASE))
+exec function GetSessionInfo()
+{
+	local string StatGuid, PlayerIdString;
+	local UTPlayerController UTPC;
+
+	if ( OnlineSub != None && OnlineSub.GameInterface != None )
+	{
+		StatGuid = OnlineSub.StatsInterface.GetHostStatGuid();
+		`log("SessionID is"@StatGuid);
+
+		foreach WorldInfo.AllControllers(class'UTPlayerController',UTPC)
+		{
+			PlayerIdString = class'Engine.OnlineSubsystem'.static.UniqueNetIdToString(UTPC.PlayerReplicationInfo.UniqueId);
+			`log("PlayerName:"@UTPC.PlayerReplicationInfo.PlayerName@"ID:"@PlayerIdString);
+		}
+	}
+}
+`endif
+
 reliable server function ServerThrowWeapon()
 {
-    if ( Pawn.CanThrowWeapon() && !UTGame(WorldInfo.Game).bWeaponStay )
+    if ( Pawn.CanThrowWeapon() )
     {
 		Pawn.ThrowActiveWeapon();
     }
@@ -349,24 +405,18 @@ event InitInputSystem()
 		PlayerReplicationInfo.IsInvalidName();
 	}
 
-	if (bDedicatedServerSpectator)
-	{
-		LocalPlayer(Player).ViewportClient.bDisableWorldRendering = true;
-	}
-	else
-	{
-		SaveServerToHistory();
-	}
+	SaveServerToHistory();
 }
 
 /**
  * Saves the UniqueNetId for the current server to the player's list of recently visited servers (server history).
  */
 function SaveServerToHistory()
-{
+	{
 	local LocalPlayer LP;
 	local OnlineGameSettings CurrentGameSettings;
 	local UTDataStore_GameSearchHistory HistoryDataStore;
+	local UniqueNetID NullID;
 
 	LP = LocalPlayer(Player);
 
@@ -374,19 +424,111 @@ function SaveServerToHistory()
 	if ( WorldInfo.NetMode == NM_Client && LP != None && OnlineSub != None && OnlineSub.GameInterface != None && OnlineSub.PlayerInterface != None )
 	{
 		CurrentGameSettings = OnlineSub.GameInterface.GetGameSettings();
-		if ( CurrentGameSettings != None )
+
+		//Make sure we have valid game settings (OwningPlayerID is zero if you followed a friend)
+		if ( CurrentGameSettings != None && CurrentGameSettings.OwningPlayerID != NullID)
 		{
-			HistoryDataStore = UTDataStore_GameSearchHistory(class'UTUIScene'.static.FindDataStore('UTGameHistory', LP));
-			if ( HistoryDataStore != None )
+			//No history on LAN matches
+			if (!CurrentGameSettings.bIsLanMatch)
 			{
-				HistoryDataStore.AddServer(LP.ControllerId, CurrentGameSettings.OwningPlayerId);
+				HistoryDataStore = UTDataStore_GameSearchHistory(class'UTUIScene'.static.FindDataStore('UTGameHistory', LP));
+				if ( HistoryDataStore != None )
+				{
+					SavedServerID = CurrentGameSettings.OwningPlayerId;
+					SavedServerName = CurrentGameSettings.OwningPlayerName;
+					SavedServerIP = CurrentGameSettings.ServerIP;
+
+					if (SavedServerIP == "")
+						SavedServerIP = GetServerNetworkAddress();
+
+					HistoryDataStore.AddServerPlusIP(LP.ControllerId, SavedServerID, SavedServerName, SavedServerIP);
+				}
 			}
 		}
+		else
+		{
+            //Last ditch attempt to get data needed to save to history
+			ServerGetGameHostNameAndId();
+		}
+	}
+}
+
+/**
+ * Saves the current server info to the favourites
+ */
+exec function AddToFavorites()
+{
+	AddToFavourites();
+}
+
+exec function AddToFavourites()
+{
+	local LocalPlayer LP;
+	local UniqueNetId NullID;
+	local UTDataStore_GameSearchFavorites FavDataStore;
+
+	LP = LocalPlayer(Player);
+
+	// The server id/name should have been cached when the server was added to history; if not, then the info is unavailable
+	if (LP == none || SavedServerID == NullID)
+		return;
+
+
+	FavDataStore = UTDataStore_GameSearchFavorites(Class'UTUIScene'.static.FindDataStore('UTGameFavorites', LP));
+
+	if (FavDataStore != none)
+	{
+//		ClientMessage(Localize("UTPlayerController", "AddedToFavourites", "UTGame"));
+		FavDataStore.AddServerPlusIP(LP.ControllerID, SavedServerID, SavedServerName, SavedServerIP);
+	}
+}
+
+/* HACK - 
+ * last resort attempt to grab the minimum amount of information to save this gaming session to the history datastore 
+ * Gets the game settings and give the owning player id and server name to the client
+ */
+server reliable function ServerGetGameHostNameAndId()
+{
+	local OnlineGameSettings CurrentGameSettings;
+	local string OwningPlayerIdString;
+
+	if ( OnlineSub != None && OnlineSub.GameInterface != None )
+	{
+		CurrentGameSettings = OnlineSub.GameInterface.GetGameSettings();
+		if (CurrentGameSettings != None && !CurrentGameSettings.bIsLanMatch)
+		{
+			OwningPlayerIdString = class'Engine.OnlineSubsystem'.static.UniqueNetIdToString(CurrentGameSettings.OwningPlayerId);
+			ClientSetGameHostNameAndId(OwningPlayerIdString, CurrentGameSettings.OwningPlayerName);
+		}
+	}
+}
+
+/** Called by the server to tell the client what its OwningPlayerId and PlayerName is */
+client reliable function ClientSetGameHostNameAndId(string OwningPlayerIdString, string OwningPlayerName)
+{
+	local LocalPlayer LP;
+	local UniqueNetId OwningPlayerId;
+	local UTDataStore_GameSearchHistory HistoryDataStore;
+
+	LP = LocalPlayer(Player);
+
+	// we've successfully joined an online match - add this server's unique PlayerId to the list of recently joined matches
+	if ( WorldInfo.NetMode == NM_Client && LP != None && OnlineSub != None && OnlineSub.GameInterface != None && OnlineSub.PlayerInterface != None
+		&& class'Engine.OnlineSubsystem'.static.StringToUniqueNetId(OwningPlayerIdString, OwningPlayerId))
+	{
+		SavedServerID = OwningPlayerId;
+		SavedServerName = OwningPlayerName;
+		SavedServerIP = GetServerNetworkAddress();
+
+		HistoryDataStore = UTDataStore_GameSearchHistory(class'UTUIScene'.static.FindDataStore('UTGameHistory', LP));
+		if ( HistoryDataStore != None )
+			HistoryDataStore.AddServerPlusIP(LP.ControllerId, OwningPlayerId, OwningPlayerName, SavedServerIP);
 	}
 }
 
 event PlayerTick( float DeltaTime )
 {
+	local Pawn P;
 	Super.PlayerTick(DeltaTime);
 
 	// This needs to be done here because it ensures that all datastores have been registered properly
@@ -395,6 +537,37 @@ event PlayerTick( float DeltaTime )
 	{
 		RetrieveSettingsFromProfile();
 		bRetrieveSettingsFromProfileOnNextTick = FALSE;
+	}
+
+	if ( bSmoothClientDemo && WorldInfo.bWithinDemoPlayback )
+	{
+		// reacquire ViewTarget if the player switched Pawns
+		if ( RealViewTarget != None && RealViewTarget != PlayerReplicationInfo &&
+			(Pawn(ViewTarget) == None || Pawn(ViewTarget).PlayerReplicationInfo != RealViewTarget) )
+		{
+			foreach WorldInfo.AllPawns(class'Pawn', P)
+			{
+				if (P.PlayerReplicationInfo == RealViewTarget)
+				{
+					SetViewTarget(P);
+					break;
+				}
+			}
+		}
+
+		if ( Pawn(ViewTarget) != None )
+		{
+			if ( UTPawn(ViewTarget) != None )
+			{
+				TargetViewRotation = ViewTarget.Rotation;
+				TargetViewRotation.Pitch = Rotation.Pitch; 
+			}
+			else
+			{
+				TargetViewRotation = Rotation;
+			}
+		}
+		
 	}
 }
 
@@ -691,7 +864,7 @@ reliable client function ClientSetOnlineStatus()
 			}
 		}
 	}
-
+ 
 	//@todo: Hook this up properly.
 	`Log("UTPlayerController::ClientSetOnlineStatus() - Setting online status for ControllerId: "$LP.ControllerId);
 	OnlineSub.PlayerInterface.SetOnlineStatus(LP.ControllerId, 0, StringSettings, Properties);
@@ -738,22 +911,22 @@ reliable client function ClientSetOnlineStatus()
 				// If we are a internet match, this really matters
 				if (!GameSettings.bIsLanMatch)
 				{
-					// We are playing a internet match. Determine whether the connection
-					// status change requires us to drop and go to the menu
-					switch (ConnectionStatus)
-					{
-					case OSCS_ConnectionDropped:
-					case OSCS_NoNetworkConnection:
-					case OSCS_ServiceUnavailable:
-					case OSCS_UpdateRequired:
-					case OSCS_ServersTooBusy:
-					case OSCS_NotConnected:
-						SetFrontEndErrorMessage("<Strings:UTGameUI.Errors.ConnectionLost_Title>",
-							"<Strings:UTGameUI.Errors.ConnectionLost_Message>");
+		// We are playing a internet match. Determine whether the connection
+		// status change requires us to drop and go to the menu
+		switch (ConnectionStatus)
+		{
+		case OSCS_ConnectionDropped:
+		case OSCS_NoNetworkConnection:
+		case OSCS_ServiceUnavailable:
+		case OSCS_UpdateRequired:
+		case OSCS_ServersTooBusy:
+		case OSCS_NotConnected:
+			SetFrontEndErrorMessage("<Strings:UTGameUI.Errors.ConnectionLost_Title>",
+				"<Strings:UTGameUI.Errors.ConnectionLost_Message>");
 						bInvalidConnectionStatus = true;
-						break;
-					}
-				}
+			break;
+		}
+	}
 			}
 		}
 	}
@@ -841,7 +1014,7 @@ function OnGameInviteReceived(byte LocalUserNum,string RequestingNick)
 
 	if(Len(RequestingNick) > 0)
 	{
-		FinalMsg = Repl(Localize("ToastMessages","ReceivedGameInviteSpecific","UTGameUI"), "\`PlayerName\`",RequestingNick, true);
+		FinalMsg = Repl(Localize("ToastMessages","ReceivedGameInviteSpecific","UTGameUI"), "`PlayerName`",RequestingNick, true);
 
 		// Display toast
 		class'UTUIScene'.static.ShowOnlineToast(FinalMsg);
@@ -855,7 +1028,7 @@ function OnFriendInviteReceived(byte LocalUserNum,UniqueNetId RequestingPlayer,s
 
 	if(Len(RequestingNick) > 0)
 	{
-		FinalMsg = Repl(Localize("ToastMessages","ReceivedFriendInviteSpecific","UTGameUI"), "\`PlayerName\`",RequestingNick, true);
+		FinalMsg = Repl(Localize("ToastMessages","ReceivedFriendInviteSpecific","UTGameUI"), "`PlayerName`",RequestingNick, true);
 	}
 	else
 	{
@@ -882,7 +1055,7 @@ function OnFriendMessageReceived(byte LocalUserNum,UniqueNetId SendingPlayer,str
 
 	if(Len(SendingNick) > 0)
 	{
-		FinalMsg = Repl(Localize("ToastMessages","ReceivedMessageSpecific","UTGameUI"), "\`PlayerName\`",SendingNick, true);
+		FinalMsg = Repl(Localize("ToastMessages","ReceivedMessageSpecific","UTGameUI"), "`PlayerName`",SendingNick, true);
 	}
 	else
 	{
@@ -918,6 +1091,54 @@ function NotifyNotEnoughSpaceInInvite()
 	SetFrontEndErrorMessage("<Strings:UTGameUI.Errors.NotEnoughInviteSpace_Title>",
 		"<Strings:UTGameUI.Errors.NotEnoughInviteSpace_Message>");
 	QuitToMainMenu();
+}
+
+/**
+* Once the join completes, use the platform specific connection information
+* to connect to it
+*
+* @param bWasSuccessful whether the join worked or not
+*/
+function OnInviteJoinComplete(bool bWasSuccessful)
+{
+	local string URL, ConnectPassword;
+	local UniqueNetId ZeroNetId;
+
+	if (bWasSuccessful)
+	{
+		if (OnlineSub != None && OnlineSub.GameInterface != None)
+		{
+			// Get the platform specific information
+			if (OnlineSub.GameInterface.GetResolvedConnectString(URL))
+			{
+				// if a password was set in the registry (this would normally be done by the UI scene that handles accepting
+				// the game invite or join friend request), append it to the URL
+				if ( class'UIRoot'.static.GetDataStoreStringValue("<Registry:ConnectPassword>", ConnectPassword) && ConnectPassword != "" )
+				{
+					// we append "Password=" because that's what AccessControl checks for (see AccessControl.PreLogin)
+					URL $= "?Password=" $ ConnectPassword;
+				}
+
+				if (PlayerReplicationInfo.FriendFollowedId != ZeroNetId)
+				{
+					// we append "Friend=" to check it later when we get into the game
+					URL $= "?Friend=" $ class'OnlineSubsystem'.static.UniqueNetIdToString(PlayerReplicationInfo.FriendFollowedId);
+				}
+
+				`Log("Resulting url is ("$URL$")");
+
+				// Open a network connection to it
+				ConsoleCommand("open "$URL);
+			}
+		}
+	}
+	else
+	{
+		// Do some error handling
+		NotifyInviteFailed();
+	}
+	ClearInviteDelegates();
+	class'UIRoot'.static.SetDataStoreStringValue("<Registry:ConnectPassword>", "");
 }
 
 
@@ -1045,13 +1266,25 @@ reliable client function ClientSetProgressMessage( EProgressMessageType MessageT
 
 	switch ( MessageType )
 	{
-	case PMT_Information:
 	case PMT_DownloadProgress:
+		// if we are already connected to a server use console messages instead of the UI scene
+		if (WorldInfo.NetMode == NM_Client)
+		{
+			if (WorldInfo.TimeSeconds - LastConsoleDownloadMessageTime > 3.0)
+		{
+				ClientMessage(Title $ ":" @ Message);
+				LastConsoleDownloadMessageTime = WorldInfo.TimeSeconds;
+			}
+			break;
+		}
+		// intentional fall through
+	case PMT_Information:
 		ProgressMessageScene = OpenProgressMessageScene();
 		if ( ProgressMessageScene != None )
 		{
-			ProgressMessageScene.DisplayCancelBox(Message, Title, CancelPendingConnection);
-		}
+				ProgressMessageScene.DisplayCancelBox(Message, Title, CancelPendingConnection);
+				ProgressMessageScene.ForceImmediateSceneUpdate();
+			}
 		break;
 
 	case PMT_RedrawDownloadProgress:
@@ -1091,8 +1324,16 @@ function CancelPendingConnection(UTUIScene_MessageBox MessageBox, int SelectedOp
 {
 	if ( OnlineSub != None && OnlineSub.GameInterface != None )
 	{
+		// Set the destroy delegate so we can know when that is complete
+		OnlineSub.GameInterface.AddDestroyOnlineGameCompleteDelegate(OnDestroyOnlineGameComplete);
+		
+		// Now we can destroy the game
+		`Log("UTPlayerController::CancelPendingConnection() - Destroying Online Game, ControllerId: " $ LocalPlayer(Player).ControllerId);
 		// kill the pending connection
-		OnlineSub.GameInterface.DestroyOnlineGame();
+		if ( !OnlineSub.GameInterface.DestroyOnlineGame() )
+		{
+			OnDestroyOnlineGameComplete(true);
+		}
 	}
 }
 
@@ -1107,6 +1348,15 @@ function SetFrontEndErrorMessage(string Title, string Message)
 	class'UIRoot'.static.SetDataStoreStringValue("<Registry:FrontEndError_Title>", Title);
 	class'UIRoot'.static.SetDataStoreStringValue("<Registry:FrontEndError_Message>", Message);
 	class'UIRoot'.static.SetDataStoreStringValue("<Registry:FrontEndError_Display>", "1");
+}
+
+/**
+ * Saves information to the registry about the last travel attempt, to allow the frontend to attempt a reconnect if necessary
+ */
+function SetFrontEndTravelRetryInfo(string URL, string ErrorCode)
+{
+	class'UIRoot'.static.SetDataStoreStringValue("<Registry:FrontEndError_LastURL>", URL);
+	class'UIRoot'.static.SetDataStoreStringValue("<Registry:FrontEndError_LastErrorCode>", ErrorCode);
 }
 
 /**
@@ -1126,9 +1376,7 @@ function NotifyConnectionError( string Message, optional string Title )
 		GRI.CurrentMidGameMenu.CloseScene(GRI.CurrentMidGameMenu);
 	}
 
-	`log(`location@`showvar(Message)@`showvar(Title),,'DevNet');
-
-
+	`log("NOTIFYCONNECTIONERROR"@`location@`showvar(Message)@`showvar(Title));
 
 	if ( WorldInfo.Game != None )
 	{
@@ -1137,6 +1385,7 @@ function NotifyConnectionError( string Message, optional string Title )
 	}
 
 	SetFrontEndErrorMessage(Title, Message);
+	SetFrontEndTravelRetryInfo(WorldInfo.LastTravelErrorURL, WorldInfo.LastTravelErrorCode);
 
 	// Start quitting to the main menu
 	QuitToMainMenu();
@@ -1158,11 +1407,17 @@ function QuitToMainMenu()
 /** Called after onlinesubsystem game cleanup has completed. */
 function FinishQuitToMainMenu()
 {
+	local string WasShowingBrowser;
+
 	// stop any movies currently playing before we quit out
-	class'Engine'.static.StopMovie(true);
+	class'Engine'.static.StopMovie();
+
+	// If the player was viewing the server browser before joining, tell the main menu it should return to the browser
+	if (Class'UIRoot'.static.GetDataStoreStringValue("<Registry:WasShowingBrowser>", WasShowingBrowser) && WasShowingBrowser == "1")
+		Class'UIRoot'.static.SetDataStoreStringValue("<Registry:ReturnToBrowser>", "1");
 
 	// Call disconnect to force us back to the menu level
-	ConsoleCommand("Disconnect");
+	ConsoleCommand("NativeDisconnect");
 
 	`Log("------ QUIT TO MAIN MENU --------");
 }
@@ -1177,55 +1432,6 @@ function bool CleanupOnlineSubsystemSession(bool bWasFromMenu)
 		OnlineSub.GameInterface != None &&
 		OnlineSub.GameInterface.GetGameSettings() != None)
 	{
-		/* @todo: JOE GRAF/AMITT - Reenable this to make arbitration work.
-
-		// Write arbitration data, if required
-		if (OnlineSub.GameInterface.GetGameSettings().bUsesArbitration)
-		{
-			if (bWasFromMenu || bHasLostContactWithServer)
-			{
-				if (WorldInfo.NetMode != NM_Client)
-				{
-					WorldInfo.Game.bHasEndGameHandshakeBegun = true;
-					// Broadcast the dropping to all clients before leaving
-//					WorldInfo.Game.NotifyPlayerHasDropped(self);
-				}
-				else
-				{
-					// If we lost connection to the host mark them as a dropper
-					if (bHasLostContactWithServer)
-					{
-						ClientWriteStatsForDroppedPlayer(HostId);
-						bWasFromMenu = true;
-						// Find the host's PRI and mark it as inactive
-						for (Item = 0; Item < WorldInfo.GRI.PRIArray.Length; Item++)
-						{
-							if (WorldInfo.GRI.PRIArray[Item].UniqueId == HostId)
-							{
-								WorldInfo.GRI.PRIArray[Item].bIsInactive = true;
-								break;
-							}
-						}
-					}
-					else
-					{
-						// Otherwise we must be the player dropping
-						ClientWriteStatsForDroppedPlayer(PlayerReplicationInfo.UniqueId);
-					}
-				}
-				// Write out the other player stats
-				ClientWriteArbitrationEndGameData(WorldInfo.GRI.GameClass.default.OnlineStatsWriteClass);
-				// Write true skill for non-dropped players
-				ClientWriteOnlinePlayerScores();
-			}
-			else
-			{
-				// Write out the all player stats
-				ClientWriteArbitrationEndGameData(WorldInfo.GRI.GameClass.default.OnlineStatsWriteClass);
-			}
-		}*/
-
-
 		`Log("UTPlayerController::CleanupOnlineSubsystemSession() - Ending Online Game, ControllerId: " $ LocalPlayer(Player).ControllerId);
 
 		// Set the end delegate so we can know when that is complete and call destroy
@@ -1268,6 +1474,12 @@ function OnDestroyOnlineGameComplete(bool bWasSuccessful)
 {
 	`Log("UTPlayerController::OnDestroyOnlineGameComplete() - Finishing Quit to Main Menu, ControllerId: " $ LocalPlayer(Player).ControllerId);
 	OnlineSub.GameInterface.ClearDestroyOnlineGameCompleteDelegate(OnDestroyOnlineGameComplete);
+	//Clear out the gamesettings cache
+	if (WorldInfo.Game != None)
+	{
+		WorldInfo.Game.GameSettings = None;
+	}
+
 	FinishQuitToMainMenu();
 }
 
@@ -1338,6 +1550,7 @@ exec function ToggleSpeaking(bool bNowOn)
 			if (bNowOn)
 			{
 				VoiceInterface.StartNetworkedVoice(LP.ControllerId);
+					bIsTyping = true;
 				if ( WorldInfo.NetMode != NM_Client )
 				{
 					VoiceInterface.StartSpeechRecognition(LP.ControllerId);
@@ -1346,12 +1559,13 @@ exec function ToggleSpeaking(bool bNowOn)
 			else
 			{
 				VoiceInterface.StopNetworkedVoice(LP.ControllerId);
+				bIsTyping = false;
 				if ( WorldInfo.NetMode != NM_Client )
-				{
+	{
 					VoiceInterface.StopSpeechRecognition(LP.ControllerId);
-				}
-			}
 		}
+	}
+}
 	}
 }
 
@@ -1359,7 +1573,7 @@ exec function ToggleSpeaking(bool bNowOn)
 Replicated function from server for replicating audible sounds played on server
 UTPlayerController implementation considers sounds from its pawn as local, even if the pawn is not the viewtarget
 */
-unreliable client event ClientHearSound(SoundCue ASound, Actor SourceActor, vector SourceLocation, bool bStopWhenOwnerDestroyed, optional bool bIsOccluded )
+unreliable client event ClientHearSound(SoundCue ASound, Actor SourceActor, vector SourceLocation, bool bStopWhenOwnerDestroyed, optional bool bIsOccluded, optional bool bIsUISound )
 {
 	local AudioComponent AC;
 
@@ -1401,6 +1615,10 @@ unreliable client event ClientHearSound(SoundCue ASound, Actor SourceActor, vect
 		AC.VolumeMultiplier *= 0.5;
 		// AC.LowPassFilterApplied = true;
 	}
+
+	// force UI sound if passed in as such
+	AC.bIsUISound = AC.bIsUISound || bIsUISound;
+
 	AC.Play();
 }
 
@@ -1471,6 +1689,10 @@ function Rotator GetAdjustedAimFor( Weapon W, vector StartFireLoc )
 /** Tries to find a vehicle to drive within a limited radius. Returns true if successful */
 function bool FindVehicleToDrive()
 {
+	if ( (UTPawn(Pawn) != None) && UTPawn(Pawn).IsHero() )
+	{
+		return false;
+	}
 	return ( CheckVehicleToDrive(true) != None );
 }
 
@@ -1532,6 +1754,8 @@ function UTVehicle CheckVehicleToDrive(bool bEnterVehicle)
 	local rotator ViewRotation;
 	local Actor HitActor;
 	local float CheckDist;
+
+	bJustFoundVehicle = false;
 
 	// first try to get in vehicle I'm standing on
 	PickedVehicle = CheckPickedVehicle(UTVehicle(Pawn.Base), bEnterVehicle);
@@ -1596,7 +1820,19 @@ function UTVehicle CheckVehicleToDrive(bool bEnterVehicle)
 
 exec function ToggleMinimap()
 {
-	bRotateMiniMap = !bRotateMiniMap;
+	local UTPlayerReplicationInfo PRI;
+
+	// Don't toggle the minimap if the hero meter is full
+	PRI = UTPlayerReplicationInfo(PlayerReplicationInfo);
+	if ( PRI != None && PRI.GetHeroMeter() < PRI.HeroThreshold )
+	{
+		bRotateMiniMap = !bRotateMiniMap;
+	}
+
+	if ( (Pawn != None) && Pawn.IsA('UTHeroPawn') )
+	{
+		TriggerHero();
+	}
 }
 
 exec function DropFlag()
@@ -1607,7 +1843,9 @@ exec function DropFlag()
 reliable server function ServerDropFlag()
 {
 	if ( UTPawn(Pawn) != None )
+	{
 		UTPawn(Pawn).DropFlag();
+	}
 }
 
 /** LandingShake()
@@ -1723,6 +1961,20 @@ simulated function bool TriggerInteracted()
 	return super.TriggerInteracted();
 }
 
+/** Fastforward control for demo playback */
+exec function DemoFF()
+{
+	if ( WorldInfo.bWithinDemoPlayback )
+		WorldInfo.DemoPlayTimeDilation = (WorldInfo.DemoPlayTimeDilation < 10) ?  WorldInfo.DemoPlayTimeDilation * 3.3 : 1.0;
+}
+
+/** Slomo used in demo playback */
+exec function DemoSloMo(float NewTimeDilation)
+{
+	if ( WorldInfo.bWithinDemoPlayback )
+		WorldInfo.DemoPlayTimeDilation = NewTimeDilation;
+}
+
 exec function PlayVehicleHorn()
 {
 	local UTVehicle V;
@@ -1750,7 +2002,7 @@ exec function Taunt(int TauntIndex)
 {
 	local UTVehicle UTV;
 	local UTPawn UTP;
-
+	
 	UTP = UTPawn(Pawn);
 	if(UTP == None)
 	{
@@ -1789,11 +2041,6 @@ function Typing( bool bTyping )
 
 simulated event Destroyed()
 {
-	if (LocalPlayer(Player) != None)
-	{
-		LocalPlayer(Player).ViewportClient.bDisableWorldRendering = false;
-	}
-
 	Super.Destroyed();
 
 	if (Announcer != None)
@@ -1819,7 +2066,7 @@ function OnControllerChanged(int ControllerId,bool bIsConnected)
 {
 	local LocalPlayer LocPlayer;
 
-	// Call parent implementation (this will pause/unpause the game if needed)
+		// Call parent implementation (this will pause/unpause the game if needed)
 	super.OnControllerChanged( ControllerId, bIsConnected );
 
 	// Don't worry about remote players
@@ -1832,15 +2079,14 @@ function OnControllerChanged(int ControllerId,bool bIsConnected)
 		{
 			bIsControllerConnected = bIsConnected;
 
-			//@todo fix this to work again once UI changes are merged back into main
-// 			if(bIsConnected)
-// 			{
-// 				class'UTUIScene'.static.ClearScreenWarningMessage();
-// 			}
-// 			else
-// 			{
-// 				class'UTUIScene'.static.ShowScreenWarningMessage(Localize("ToastMessages","ReconnectController","UTGameUI")$" ("$(ControllerId+1)$")");
-// 			}
+			if(bIsConnected)
+			{
+				class'UTUIScene'.static.HideOnlineToast();
+			}
+			else
+			{
+				class'UTUIScene'.static.ShowOnlineToast(Localize("ToastMessages","ReconnectController","UTGameUI")$" ("$(ControllerId+1)$")", -1);	// Time of -1 to make the toast stay up until we hide it.
+			}
 		}
 	}
 }
@@ -1858,12 +2104,6 @@ event SoakPause(Pawn P)
 
 function DrawHUD( HUD H )
 {
-	// force scoreboard on if dedicated server spectator
-	if (bDedicatedServerSpectator && !H.bShowScores)
-	{
-		H.ShowScores();
-	}
-
 	if( (Pawn != None) && (Pawn.Weapon != None) )
 	{
 		Pawn.Weapon.ActiveRenderOverlays(H);
@@ -1904,6 +2144,31 @@ function CheckJumpOrDuck()
 	}
 }
 
+exec function FOV(float F)
+{
+	if( (F >= 80.0) || (WorldInfo.NetMode==NM_Standalone) || PlayerReplicationInfo.bOnlySpectator )
+	{
+		OnFootDefaultFOV = FClamp(F, 80, 100);
+		if ( Vehicle(Pawn) == None )
+		{
+			FixFOV();
+		}
+		SaveConfig();
+	}
+}
+
+function FixFOV()
+{
+	if ( OnFootDefaultFOV < 80 )
+	{
+		OnFootDefaultFOV = 90.0;
+	}
+	OnFootDefaultFOV = FClamp(OnFootDefaultFOV, 80, 100);
+	FOVAngle = OnFootDefaultFOV;
+	DesiredFOV = OnFootDefaultFOV;
+	DefaultFOV = OnFootDefaultFOV;
+}
+
 function Restart(bool bVehicleTransition)
 {
 	Super.Restart(bVehicleTransition);
@@ -1921,7 +2186,7 @@ reliable client function ClientRestart(Pawn NewPawn)
 	local UTVehicle V;
 
 	Super.ClientRestart(NewPawn);
-	ServerPlayerPreferences(WeaponHandPreference, bAutoTaunt, bCenteredWeaponFire, AutoObjectivePreference, VehicleControlType);
+	ServerPlayerPreferences(WeaponHandPreference, bAutoTaunt, bCenteredWeaponFire, AutoObjectivePreference);
 
 	if (NewPawn != None)
 	{
@@ -2021,15 +2286,19 @@ function CheckAutoObjective(bool bOnlyNotifyDifferent)
 
 	if (Pawn != None && PlayerReplicationInfo != None)
 	{
-		ObjectiveActor = UTGame(WorldInfo.Game).GetAutoObjectiveFor(self);
-		if ( ObjectiveActor != None )
+		if (LastAutoObjectiveTime + 3.0 < WorldInfo.TimeSeconds)
 		{
-			SetAutoObjective(ObjectiveActor, bOnlyNotifyDifferent);
-		}
-		else
-		{
-			LastAutoObjective = None;
-			ClientSetAutoObjective(LastAutoObjective);
+			LastAutoObjectiveTime = WorldInfo.TimeSeconds;
+			ObjectiveActor = UTGame(WorldInfo.Game).GetAutoObjectiveFor(self);
+			if ( ObjectiveActor != None )
+			{
+				SetAutoObjective(ObjectiveActor, bOnlyNotifyDifferent);
+			}
+			else
+			{
+				LastAutoObjective = None;
+				ClientSetAutoObjective(LastAutoObjective);
+			}
 		}
 	}
 }
@@ -2050,20 +2319,26 @@ function SetAutoObjective(Actor ObjectiveActor, bool bOnlyNotifyDifferent)
 		LastAutoObjective = ObjectiveActor;
 		bWasDefendingObjective = WorldInfo.GRI.OnSameTeam(LastAutoObjective, self);
 		ClientSetAutoObjective(LastAutoObjective);
-		// spawn willow whisp
-		if (DesiredObjective != None)
+
+		if ( WorldInfo.TimeSeconds - LastShowPathTime > 0.5 )
 		{
-			for (i = 0; i < DesiredObjective.ShootSpots.length; i++)
+			LastShowPathTime = WorldInfo.TimeSeconds;
+
+			// spawn willow whisp
+			if (DesiredObjective != None)
 			{
-				if (DesiredObjective.ShootSpots[i] != None)
+				for (i = 0; i < DesiredObjective.ShootSpots.length; i++)
 				{
-					DesiredObjective.ShootSpots[i].bTransientEndPoint = true;
+					if (DesiredObjective.ShootSpots[i] != None)
+					{
+						DesiredObjective.ShootSpots[i].bTransientEndPoint = true;
+					}
 				}
 			}
-		}
-		if (FindPathToward(LastAutoObjective) != None)
-		{
-			Spawn(class'UTWillowWhisp', self,, Pawn.Location);
+			if (FindPathToward(LastAutoObjective) != None)
+			{
+				Spawn(class'UTWillowWhisp', self,, Pawn.Location);
+			}
 		}
 	}
 }
@@ -2113,7 +2388,7 @@ function AcknowledgePossession(Pawn P)
 			NewViewRotation.Roll = 0;
 			SetRotation(NewViewRotation);
 		}
-		ServerPlayerPreferences(WeaponHandPreference, bAutoTaunt, bCenteredWeaponFire, AutoObjectivePreference, VehicleControlType);
+		ServerPlayerPreferences(WeaponHandPreference, bAutoTaunt, bCenteredWeaponFire, AutoObjectivePreference);
 
 		if ( (PlayerReplicationInfo != None)
 			&& (PlayerReplicationInfo.Team != None)
@@ -2135,7 +2410,7 @@ simulated event ReceivedPlayer()
 
 	if (LocalPlayer(Player) != None)
 	{
-		ServerPlayerPreferences(WeaponHandPreference, bAutoTaunt, bCenteredWeaponFire, AutoObjectivePreference, VehicleControlType);
+		ServerPlayerPreferences(WeaponHandPreference, bAutoTaunt, bCenteredWeaponFire, AutoObjectivePreference);
 	}
 	else
 	{
@@ -2145,13 +2420,12 @@ simulated event ReceivedPlayer()
 	}
 }
 
-reliable server function ServerPlayerPreferences(EWeaponHand NewWeaponHand, bool bNewAutoTaunt, bool bNewCenteredWeaponFire, EAutoObjectivePreference NewAutoObjectivePreference, EUTVehicleControls NewVehicleControls)
+reliable server function ServerPlayerPreferences(EWeaponHand NewWeaponHand, bool bNewAutoTaunt, bool bNewCenteredWeaponFire, EAutoObjectivePreference NewAutoObjectivePreference)
 {
 	ServerSetHand(NewWeaponHand);
 	ServerSetAutoTaunt(bNewAutoTaunt);
 
 	bCenteredWeaponFire = bNewCenteredWeaponFire;
-	VehicleControlType = NewVehicleControls;
 
 	if (AutoObjectivePreference != NewAutoObjectivePreference)
 	{
@@ -2241,7 +2515,7 @@ function NotifyTakeHit(Controller InstigatedBy, vector HitLocation, int Damage, 
 	Super.NotifyTakeHit(InstigatedBy,HitLocation,Damage,DamageType,Momentum);
 
 	iDam = Clamp(Damage,0,250);
-	if (iDam > 0 || bGodMode)
+	if ( (iDam > 0 || bGodMode) && (Pawn != None) )
 	{
 		ClientPlayTakeHit(hitLocation - Pawn.Location, iDam, damageType);
 	}
@@ -2261,13 +2535,18 @@ unreliable client function ClientPlayTakeHit(vector HitLoc, byte Damage, class<D
 /**
  * Limit use frequency
  */
-exec function Use()
+unreliable server function ServerUse()
 {
 	if ( (LastUseTime == WorldInfo.TimeSeconds) || ((Vehicle(Pawn) != None) && (WorldInfo.TimeSeconds - LastUseTime < 1.0)) )
 	{
 		return;
 	}
 	LastUseTime = WorldInfo.TimeSeconds;
+	PerformedUseAction();
+}
+
+exec function Use()
+{
 	if( Role < Role_Authority )
 	{
 		PerformedUseAction();
@@ -2280,13 +2559,19 @@ simulated function bool PerformedUseAction()
 	local UTCarriedObject Flag;
 
 	bJustFoundVehicle = false;
+
+	if ( UTPawn(Pawn) != None && UTPawn(Pawn).IsHero() )
+	{
+		Pawn.ToggleMelee();
+		return false;
+}
+
 	if (Pawn != None && Pawn.IsInState('FeigningDeath'))
 	{
 		// can't use things while feigning death
 		return true;
 	}
-	else
-	{
+
 		if ( (Pawn != None) && (Vehicle(Pawn) == None) )
 		{
 		  ForEach Pawn.TouchingActors(class'UTCarriedObject', Flag)
@@ -2297,8 +2582,27 @@ simulated function bool PerformedUseAction()
 			  }
 		  }
 		}
-		return Super.PerformedUseAction();
+	
+	if ( Super.PerformedUseAction() )
+	{
+		return true;
 	}
+	
+	if ( (Role == ROLE_Authority) && !bJustFoundVehicle )
+	{
+		// Gamepad smart use - bring out translocator or hoverboard if no other use possible
+		ClientSmartUse();
+		return true;
+	}
+	return false;
+	}
+
+function ClearDoubleClick()
+{
+	Super.ClearDoubleClick();
+
+	if (Pawn != none && UTPawn(Pawn) != none)
+		UTPawn(Pawn).DodgeResetTimestamp = WorldInfo.TimeSeconds + UTPawn(Pawn).DodgeResetTime;
 }
 
 // Player movement.
@@ -2453,7 +2757,11 @@ ignores SeePlayer, HearNoise, KilledBy, NotifyBump, HitWall, NotifyHeadVolumeCha
 		GRI = UTGameReplicationInfo(WorldInfo.GRI);
 		if (GRI != None && GRI.bMatchIsOver && !GRI.bStoryMode)
 		{
-			ShowMidGameMenu('ScoreTab',true);
+			// If voting is currently active, then go to the vote tab instead of scoreboard tab
+			if (VoteRI != none && GRI.VoteRoundTimeCounter != INDEX_None)
+				ShowMidGameMenu('VoteTab', True);
+			else
+				ShowMidGameMenu('ScoreTab', True);
 		}
 		else if (myHUD != None)
 		{
@@ -2657,6 +2965,7 @@ state Dead
 	function BeginState(Name PreviousStateName)
 	{
 		local UTWeaponLocker WL;
+		local UTWeaponPickupFactory WF;
 
 		LastAutoObjective = None;
 		if ( Pawn(Viewtarget) != None )
@@ -2669,6 +2978,8 @@ state Dead
 		{
 			ForEach WorldInfo.AllNavigationPoints(class'UTWeaponLocker',WL)
 				WL.NotifyLocalPlayerDead(self);
+			ForEach WorldInfo.AllNavigationPoints(class'UTWeaponPickupFactory',WF)
+				WF.NotifyLocalPlayerDead(self);
 		}
 
 		if ( CurrentMapScene != none )
@@ -2816,7 +3127,7 @@ reliable client function ClientReset()
 
 exec function BehindView()
 {
-	if ( WorldInfo.NetMode == NM_Standalone )
+	if (WorldInfo.NetMode == NM_Standalone || bDemoOwner)
 		SetBehindView(!bBehindView);
 }
 
@@ -2953,7 +3264,16 @@ simulated event GetPlayerViewPoint( out vector POVLocation, out Rotator POVRotat
 		if ( ViewTarget != None )
 		{
 			POVRotation = Rotation;
-			ViewTarget.CalcCamera( DeltaTime, POVLocation, POVRotation, FOVAngle );
+			if ( (PlayerReplicationInfo != None) && PlayerReplicationInfo.bOnlySpectator && (UTVehicle(ViewTarget) != None) )
+			{
+				UTVehicle(ViewTarget).bSpectatedView = true;
+				ViewTarget.CalcCamera( DeltaTime, POVLocation, POVRotation, FOVAngle );
+				UTVehicle(ViewTarget).bSpectatedView = false;
+			}
+			else
+			{
+				ViewTarget.CalcCamera( DeltaTime, POVLocation, POVRotation, FOVAngle );
+			}
 			if ( bFreeCamera )
 			{
 				POVRotation = Rotation;
@@ -3019,10 +3339,21 @@ reliable client function ClientPlayAnnouncement(class<UTLocalMessage> InMessageC
 function PlayAnnouncement(class<UTLocalMessage> InMessageClass, int MessageIndex, optional PlayerReplicationInfo PRI, optional Object OptionalObject)
 {
 	// Wait for player to be up to date with replication when joining a server, before stacking up messages
-	if ( WorldInfo.GRI == None || Announcer == None ||
-		(UTGameReplicationInfo(WorldInfo.GRI) != None && UTGameReplicationInfo(WorldInfo.GRI).bAnnouncementsDisabled) )
+	if ( WorldInfo.GRI == None || Announcer == None )
 	{
 		return;
+	}
+	
+	if ( UTGameReplicationInfo(WorldInfo.GRI) != None && UTGameReplicationInfo(WorldInfo.GRI).bAnnouncementsDisabled )
+	{
+		if ( !bCinematicMode && (string(WorldInfo.GetPackageName()) ~= "WAR-MarketDistrict") )
+		{
+			UTGameReplicationInfo(WorldInfo.GRI).bAnnouncementsDisabled = false;
+		}
+		else
+		{
+			return;
+		}
 	}
 	Announcer.PlayAnnouncement(InMessageClass, MessageIndex, PRI, OptionalObject);
 }
@@ -3164,16 +3495,9 @@ function ViewShake(float DeltaTime)
 
 simulated exec function ToggleMelee()
 {
-	if ( (Pawn != None) && (Pawn.Weapon != None) && Vehicle(Pawn) == none)
+	if ( Pawn != None )
 	{
-		if ( Pawn.Weapon.bMeleeWeapon )
-		{
-			UTInventoryManager(Pawn.InvManager).SwitchToPreviousWeapon();
-		}
-		else
-		{
-			SwitchWeapon(1);
-		}
+		Pawn.ToggleMelee();
 	}
 }
 
@@ -3400,7 +3724,7 @@ exec function ViewObjective()
 
 unreliable server function ServerViewObjective()
 {
-	if ( UTGame(WorldInfo.Game) != none )
+	if ( (UTGame(WorldInfo.Game) != none) && (WorldInfo.NetMode == NM_Standalone) )
 		UTGame(WorldInfo.Game).ViewObjective(self);
 }
 
@@ -3561,6 +3885,12 @@ state Spectating
 		ServerViewObjective();
 	}
 
+	unreliable server function ServerViewObjective()
+	{
+		if ( UTGame(WorldInfo.Game) != none )
+			UTGame(WorldInfo.Game).ViewObjective(self);
+	}
+
 	/**
 	 * AltFire - Resets to Free Camera Mode
 	 */
@@ -3675,6 +4005,11 @@ exec function ShowMap()
 		DesiredBase = PlayerReplicationInfo.bHasFlag ? PlayerReplicationInfo.Team.TeamIndex : (1 - PlayerReplicationInfo.Team.TeamIndex);
 		BasePath(DesiredBase);
 	}
+	else if ( ClassIsChildOf(WorldInfo.GRI.GameClass, class'UTGreedGame') )
+	{
+		DesiredBase = 1 - PlayerReplicationInfo.Team.TeamIndex;
+		BasePath(DesiredBase);
+	}
 }
 
 server reliable function ServerViewingMap(bool bNewValue)
@@ -3731,6 +4066,12 @@ exec function ShowMenu()
 	ShowMidGameMenu('',true);
 }
 
+exec function ShowVoteMenu()
+{
+	if (VoteRI != none)
+		ShowMidGameMenu('VoteTab', True);
+}
+
 function UTUIScene_MidGameMenu ShowMidGameMenu(optional name TabTag,optional bool bEnableInput)
 {
 	local UTGameReplicationInfo GRI;
@@ -3766,14 +4107,16 @@ function UTUIScene_MidGameMenu ShowMidGameMenu(optional name TabTag,optional boo
 */
 reliable client function ClientGameEnded(optional Actor EndGameFocus, optional bool bIsWinner)
 {
+	local UTTimedPowerup Powerup;
+
 	if( EndGameFocus == None )
 		ServerVerifyViewTarget();
 	else
 	{
-		SetViewTarget(EndGameFocus);
-	}
+			SetViewTarget(EndGameFocus);
+		}
 
-	if ( !PlayerReplicationInfo.bOnlySpectator )
+	if ( (PlayerReplicationInfo != None) && !PlayerReplicationInfo.bOnlySpectator )
 		PlayWinMessage( bIsWinner );
 
 	ClientEndZoom();
@@ -3781,6 +4124,11 @@ reliable client function ClientGameEnded(optional Actor EndGameFocus, optional b
 	GotoState('RoundEnded');
 
 	SetBehindView(true);
+
+	ForEach Pawn.InvManager.InventoryActors( class'UTTimedPowerup', Powerup )
+	{
+		Powerup.ClientSetTimeRemaining(0.01);
+	}
 }
 
 /* epic ===============================================
@@ -3902,13 +4250,22 @@ reliable server function ServerShowPathToBase(byte TeamNum)
 	}
 }
 
+exec function BecomeActive()
+{
+	if (PlayerReplicationInfo.bOnlySpectator)
+	{
+		ServerBecomeActivePlayer();
+	}
+}
+
 //spectating player wants to become active and join the game
 reliable server function ServerBecomeActivePlayer()
 {
 	local UTGame Game;
 
 	Game = UTGame(WorldInfo.Game);
-	if (PlayerReplicationInfo.bOnlySpectator && Game != None && Game.AllowBecomeActivePlayer(self))
+	if ( PlayerReplicationInfo.bOnlySpectator && !WorldInfo.IsInSeamlessTravel() && HasClientLoadedCurrentWorld()
+		&& Game != None && Game.AllowBecomeActivePlayer(self) )
 	{
 		SetBehindView(false);
 		FixFOV();
@@ -3921,8 +4278,6 @@ reliable server function ServerBecomeActivePlayer()
 		if (Game.bTeamGame)
 		{
 			//@FIXME: get team preference!
-			//Game.ChangeTeam(self, Game.PickTeam(int(GetURLOption("Team")), None), false);
-
 			Game.ChangeTeam(self, Game.PickTeam(0, None), false);
 		}
 		if (!Game.bDelayedStart)
@@ -3942,9 +4297,17 @@ reliable server function ServerBecomeActivePlayer()
 		else
 		{
 			GotoState('PlayerWaiting');
+			ClientGotoState('PlayerWaiting');
 		}
 
 		ClientBecameActivePlayer();
+
+
+		if (WorldInfo.Game.BaseMutator != none)
+			WorldInfo.Game.BaseMutator.NotifyBecomeActivePlayer(Self);
+
+		if (UTGame(WorldInfo.Game).VoteCollector != none)
+			UTGame(WorldInfo.Game).VoteCollector.NotifyBecomeActivePlayer(Self);
 	}
 }
 
@@ -4042,7 +4405,6 @@ simulated function StartZoomNonlinear(float NewDesiredFOV, float NewZoomInterpSp
 	FOVLinearZoomRate = 0.f;
 }
 
-
 /**
  * This function will stop the zooming process keeping the current FOV Angle
  */
@@ -4082,61 +4444,6 @@ reliable simulated client function ClientEndZoom()
 {
 	EndZoom();
 }
-
-/**
- * We override ProcessViewRotation so that we can lower the DeltaRot sensitivity when we are zoomed.
- *
- * @Param	DeltaTime			-	Time since last update
- * @Param	out_ViewRotation	- 	The new ViewRotation passed back out
- * @Param	DeltaRot			- 	The Change in Rotation
- */
-
- /*
-function ProcessViewRotation( float DeltaTime, out Rotator out_ViewRotation, Rotator DeltaRot )
-{
-	local float ActualZoomModifier;
-	local float Perc;
-
-	if ( FOVAngle < DefaultFOV )	// If we are zoomed
-	{
-		Perc = 1.0 - ( FOVAngle / DefaultFOV );
-		ActualZoomModifier = 1.0 - ((1.0 - ZoomRotationModifier) * Perc);
-
-		DeltaRot *= (ZoomRotationModifier * ActualZoomModifier);
-	}
-
-	Super.ProcessViewRotation(DeltaTime, out_ViewRotation, DeltaRot);
-}
-*/
-/*
-exec function ResetTest()
-{
-	ServerResetTest();
-}
-
-reliable server function ServerResetTest()
-{
-	ResetKActors();
-//	ClientResetTest();
-}
-
-reliable client function ClientResetTest()
-{
-	ResetKActors();
-}
-
-simulated function ResetKActors()
-{
-	local KActor A;
-	foreach AllActors(class'KActor',A)
-	{
-		`log("#### Resetting "@A);
-		A.Reset();
-	}
-
-}
-*/
-
 
 function UpdateRotation( float DeltaTime )
 {
@@ -4247,7 +4554,7 @@ function CharacterProcessingComplete()
 	if(InStr(LastMovie, "UT_loadmovie") != -1)
 	{
 		// stop the loading movie that was up during precaching
-		class'Engine'.static.StopMovie(true);
+		class'Engine'.static.StopMovie();
 	}
 
 	SetPawnConstructionScene(false);
@@ -4261,7 +4568,7 @@ function CharacterProcessingComplete()
 //	if ( WorldInfo.NetMode != NM_Standalone && GRI != none && !GRI.bMatchHasBegun )
 	if ( GRI != none && !GRI.bMatchHasBegun && !GRI.bStoryMode && !bAlreadyReset && WorldInfo.NetMode != NM_Standalone )
 	{
-		Menu = ShowMidGameMenu('GameTab',true);
+		Menu = ShowMidGameMenu('ScoreTab',true);
 		bAlreadyReset = true;
 		if ( Menu != none )
 		{
@@ -4351,6 +4658,10 @@ function bool CanRestartPlayer()
  */
 reliable server function ServerSetClanTag(string InClanTag)
 {
+	if ( Len(InClanTag) > 16 )
+	{
+		InClanTag = Left(InClanTag, 16);
+	}
 	UTPlayerReplicationInfo(PlayerReplicationInfo).ClanTag = InClanTag;
 }
 
@@ -4502,17 +4813,12 @@ function UpdateVolumeAndBrightness()
 
 function LoadSettingsFromProfile(bool bLoadCharacter)
 {
-	local int PlayerIndex, OutIntValue, NewNetSpeed, WeapInstIdx, WeapClassIdx;
+	local int PlayerIndex, OutIntValue, NewNetSpeed;
 	local float OutFloatValue;
 	local string OutStringValue;
 	local UTProfileSettings Profile;
 	local UTHUD MyUTHUD;
 	local UTWeapon W;
-	local class<UTWeapon> WeapClass;
-
-	// get a list of all existing weapon instances
-	local array<class<UTWeapon> > WeaponClasses;
-	local array<UTWeapon> WeaponInstances;
 
 	if (LocalPlayer(Player) == None)
 	{
@@ -4555,6 +4861,15 @@ function LoadSettingsFromProfile(bool bLoadCharacter)
 			}
 		}
 
+ 		if(Profile.GetProfileSettingValueId(class'UTProfileSettings'.const.UTPID_AlwaysLoadCustomCharacters, OutIntValue))
+ 		{
+ 			class'UTGameReplicationInfo'.default.bAlwaysLoadCustomCharacters = (OutIntValue == UTPID_VALUE_YES);
+ 			if (UTGameReplicationInfo(WorldInfo.GRI) != None)
+ 			{
+ 				UTGameReplicationInfo(WorldInfo.GRI).bAlwaysLoadCustomCharacters = class'UTGameReplicationInfo'.default.bAlwaysLoadCustomCharacters;
+			}
+ 		}
+
 		if (bLoadCharacter)
 		{
 			LoadCharacterFromProfile(Profile);
@@ -4583,13 +4898,6 @@ function LoadSettingsFromProfile(bool bLoadCharacter)
 				Player.PP_HighlightsMultiplier = PostProcessPresets[OutIntValue].Highlights;
 				Player.PP_MidTonesMultiplier = PostProcessPresets[OutIntValue].MidTones;
 				Player.PP_ShadowsMultiplier = PostProcessPresets[OutIntValue].Shadows;
-
-				/*
-				`Log("PP_MidTonesMultiplier Changed: " $ PostProcessPresets[OutIntValue].MidTones);
-				`Log("PP_ShadowsMultiplier Changed: " $ PostProcessPresets[OutIntValue].Shadows);
-				`Log("PP_HighlightsMultiplier Changed: " $ PostProcessPresets[OutIntValue].HighLights);
-				`Log("PP_DesaturationMultiplier Changed: " $ PostProcessPresets[OutIntValue].Desaturation);
-				*/
 			}
 		}
 
@@ -4711,16 +5019,8 @@ function LoadSettingsFromProfile(bool bLoadCharacter)
 				{
 					OutIntValue = 5 * OutIntValue * 100;
 					Profile.SetProfileSettingValueInt(423, OutIntValue); // UTPID_MouseSensitivityGame = 423
-				}
-				PlayerInput.MouseSensitivity = OutIntValue / 100.0;	// Mouse sensitivity is between 0-100
 			}
-
-
-			// MouseSmoothingStrength
-			if(Profile.GetProfileSettingValueIntByName('MouseSmoothingStrength', OutIntValue))
-			{
-				// @todo: Hookup
-				//PlayerInput.MouseSmoothingStrength = OutIntValue / 10.0f;
+				PlayerInput.MouseSensitivity = OutIntValue / 100.0;	// Mouse sensitivity is between 0-100
 			}
 
 			// MouseAccelTreshold
@@ -4740,26 +5040,34 @@ function LoadSettingsFromProfile(bool bLoadCharacter)
 			// Enable Joystick
 			if(Profile.GetProfileSettingValueIdByName('EnableJoystick', OutIntValue))
 			{
-				// @todo: Hookup
-				//PlayerInput.bUsingGamepad = (OutIntValue==UTPID_VALUE_YES);
+				if ( OutIntValue==UTPID_VALUE_YES )
+				{
+					ConsoleCommand("ALLOWJOYSTICKINPUT");
+				}
+				else
+				{
+					ConsoleCommand("DISABLEJOYSTICKINPUT");
+				}
+			}
+
+			// Vehicle control type
+			if(Profile.GetProfileSettingValueIdByName('VehicleControls', OutIntValue))
+			{
+				VehicleControlType = EUTVehicleControls(OutIntValue);
+			}
+
+			// DodgeDoubleClickTime
+			if(Profile.GetProfileSettingValueIntByName('DodgeDoubleClickTime', OutIntValue))
+			{
+				PlayerInput.DoubleClickTime = OutIntValue / 100.0f;
+			}
+
+			// ControllerSensitivityMultiplier
+			if(Profile.GetProfileSettingValueIntByName('ControllerSensitivityMultiplier', OutIntValue))
+			{
+				UTPlayerInput(PlayerInput).SensitivityMultiplier = float(OutIntValue) / 10.0f;
 			}
 		}
-
-		// Vehicle control type
-		if(Profile.GetProfileSettingValueIdByName('VehicleControls', OutIntValue))
-		{
-			VehicleControlType = EUTVehicleControls(OutIntValue);
-			// Send to server
-			ServerPlayerPreferences(WeaponHandPreference, bAutoTaunt, bCenteredWeaponFire, AutoObjectivePreference, VehicleControlType);
-		}
-
-		/* - Disabled
-		// DodgeDoubleClickTime
-		if(Profile.GetProfileSettingValueIntByName('DodgeDoubleClickTime', OutIntValue))
-		{
-			PlayerInput.DoubleClickTime = OutIntValue / 100.0f;
-		}
-		*/
 
 		///////////////////////////////////////////////////////////////////////////
 		// Game Options
@@ -4799,6 +5107,10 @@ function LoadSettingsFromProfile(bool bLoadCharacter)
 		if(Profile.GetProfileSettingValueIdByName('GoreLevel', OutIntValue))
 		{
 			class'GameInfo'.default.GoreLevel = OutIntValue;
+			if ( (class'UTOnslaughtFlag'.default.OrbString ~= "KUGEL") && class'UTGame'.static.IsLowGoreVersion() )
+			{
+				class'GameInfo'.default.GoreLevel = 1;
+			}
 		}
 
 		/* - Disabled
@@ -4855,24 +5167,18 @@ function LoadSettingsFromProfile(bool bLoadCharacter)
 		}
 
 		// Set the player's name to their profile id.
-		SetName(OnlinePlayerData.PlayerNick);
-		ServerSetAlias(OnlinePlayerData.PlayerNick);
+			SetName(OnlinePlayerData.PlayerNick);
+			ServerSetAlias(OnlinePlayerData.PlayerNick);
 
-		// Save the profile playernick to the profile's alias value if it hasn't already.
-		if(Profile.GetProfileSettingValueByName('Alias', OutStringValue))
-		{
-			if (OutStringValue != OnlinePlayerData.PlayerNick)
+			// ClanTag
+			if(Profile.GetProfileSettingValueByName('ClanTag', OutStringValue))
 			{
-				Profile.SetProfileSettingValueByName('Alias', OnlinePlayerData.PlayerNick);
-				SaveProfile();
+			if ( Len(OutStringValue) > 16 )
+			{
+				OutStringValue = Left(OutStringValue, 16);
 			}
-		}
-
-		// ClanTag
-		if(Profile.GetProfileSettingValueByName('ClanTag', OutStringValue))
-		{
-			ServerSetClanTag(OutStringValue);
-		}
+				ServerSetClanTag(OutStringValue);
+			}
 
 		// SpeechRecognition
 		/* @FIXME: currently there's no support for (de)activating speech recognition during gameplay
@@ -4892,17 +5198,12 @@ function LoadSettingsFromProfile(bool bLoadCharacter)
 			SetHand(EWeaponHand(OutIntValue));
 		}
 
-		foreach DynamicActors(class'UTWeapon', W)
-		{
-			WeaponInstances.AddItem(W);
-		}
 		// SmallWeapons
 		if(Profile.GetProfileSettingValueIdByName('SmallWeapons', OutIntValue))
 		{
 			class'UTWeapon'.default.bSmallWeapons = (OutIntValue==UTPID_VALUE_YES);
-			for ( WeapInstIdx = 0; WeapInstIdx < WeaponInstances.Length; WeapInstIdx++ )
+			foreach DynamicActors(class'UTWeapon', W)
 			{
-				W = WeaponInstances[WeapInstIdx];
 				W.bSmallWeapons = class'UTWeapon'.default.bSmallWeapons;
 			}
 		}
@@ -4925,92 +5226,64 @@ function LoadSettingsFromProfile(bool bLoadCharacter)
 			}
 		}
 
-		// LongbowAVRILPriority
-		WeaponClasses.AddItem(class'UTWeap_Avril');
-		if(Profile.GetProfileSettingValueFloat(class'UTProfileSettings'.const.UTPID_AVRILPriority, OutFloatValue))
-		{
-			class'UTWeap_Avril'.default.Priority=OutFloatValue;
-		}
-
-		// BioRiflePriority
-		WeaponClasses.AddItem(class'UTWeap_BioRifle');
-		if(Profile.GetProfileSettingValueFloat(class'UTProfileSettings'.const.UTPID_BioRiflePriority, OutFloatValue))
-		{
-			class'UTWeap_BioRifle'.default.Priority=OutFloatValue;
-		}
-
-		// EnforcerPriority
-		WeaponClasses.AddItem(class'UTWeap_Enforcer');
-		if(Profile.GetProfileSettingValueFloat(class'UTProfileSettings'.const.UTPID_EnforcerPriority, OutFloatValue))
-		{
-			class'UTWeap_Enforcer'.default.Priority=OutFloatValue;
-		}
-
-		// FlakCannonPriority
-		WeaponClasses.AddItem(class'UTWeap_FlakCannon');
-		if(Profile.GetProfileSettingValueFloat(class'UTProfileSettings'.const.UTPID_FlakCannonPriority, OutFloatValue))
-		{
-			class'UTWeap_FlakCannon'.default.Priority=OutFloatValue;
-		}
-
-		// LinkGunPriority
-		WeaponClasses.AddItem(class'UTWeap_LinkGun');
-		if(Profile.GetProfileSettingValueFloat(class'UTProfileSettings'.const.UTPID_LinkGunPriority, OutFloatValue))
-		{
-			class'UTWeap_LinkGun'.default.Priority=OutFloatValue;
-		}
-
-		// RedeemerPriority
-		WeaponClasses.AddItem(class'UTWeap_Redeemer');
-		if(Profile.GetProfileSettingValueFloat(class'UTProfileSettings'.const.UTPID_RedeemerPriority, OutFloatValue))
-		{
-			class'UTWeap_Redeemer'.default.Priority=OutFloatValue;
-		}
-
 		// RocketLauncherPriority
-		WeaponClasses.AddItem(class'UTWeap_RocketLauncher');
 		if(Profile.GetProfileSettingValueFloat(class'UTProfileSettings'.const.UTPID_RocketLauncherPriority, OutFloatValue))
 		{
 			class'UTWeap_RocketLauncher'.default.Priority=OutFloatValue;
 		}
 
-		// ShockRiflePriority
-		WeaponClasses.AddItem(class'UTWeap_ShockRifle');
-		if(Profile.GetProfileSettingValueFloat(class'UTProfileSettings'.const.UTPID_ShockRiflePriority, OutFloatValue))
+		// BioRiflePriority
+		if(Profile.GetProfileSettingValueFloat(class'UTProfileSettings'.const.UTPID_BioRiflePriority, OutFloatValue))
 		{
-			class'UTWeap_ShockRifle'.default.Priority=OutFloatValue;
+			class'UTWeap_BioRifle'.default.Priority=OutFloatValue;
+		}
+
+		// FlakCannonPriority
+		if(Profile.GetProfileSettingValueFloat(class'UTProfileSettings'.const.UTPID_FlakCannonPriority, OutFloatValue))
+		{
+			class'UTWeap_FlakCannon'.default.Priority=OutFloatValue;
 		}
 
 		// SniperRiflePriority
-		WeaponClasses.AddItem(class'UTWeap_SniperRifle');
 		if(Profile.GetProfileSettingValueFloat(class'UTProfileSettings'.const.UTPID_SniperRiflePriority, OutFloatValue))
 		{
 			class'UTWeap_SniperRifle'.default.Priority=OutFloatValue;
 		}
 
+		// LinkGunPriority
+		if(Profile.GetProfileSettingValueFloat(class'UTProfileSettings'.const.UTPID_LinkGunPriority, OutFloatValue))
+		{
+			class'UTWeap_LinkGun'.default.Priority=OutFloatValue;
+		}
+
+		// EnforcerPriority
+		if(Profile.GetProfileSettingValueFloat(class'UTProfileSettings'.const.UTPID_EnforcerPriority, OutFloatValue))
+		{
+			class'UTWeap_Enforcer'.default.Priority=OutFloatValue;
+		}
+
+		// ShockRiflePriority
+		if(Profile.GetProfileSettingValueFloat(class'UTProfileSettings'.const.UTPID_ShockRiflePriority, OutFloatValue))
+		{
+			class'UTWeap_ShockRifle'.default.Priority=OutFloatValue;
+		}
+
 		// StingerMinigunPriority
-		WeaponClasses.AddItem(class'UTWeap_Stinger');
 		if(Profile.GetProfileSettingValueFloat(class'UTProfileSettings'.const.UTPID_StingerPriority, OutFloatValue))
 		{
 			class'UTWeap_Stinger'.default.Priority=OutFloatValue;
 		}
 
-		// now propagate the new priority values to all instances and child classes
-		for ( WeapClassIdx = 0; WeapClassIdx < WeaponClasses.Length; WeapClassIdx++ )
+		// LongbowAVRILPriority
+		if(Profile.GetProfileSettingValueFloat(class'UTProfileSettings'.const.UTPID_AVRILPriority, OutFloatValue))
 		{
-			WeapClass = WeaponClasses[WeapClassIdx];
-			for ( WeapInstIdx = 0; WeapInstIdx < WeaponInstances.Length; WeapInstIdx++ )
-			{
-				W = WeaponInstances[WeapInstIdx];
-				if ( ClassIsChildof(W.Class, WeapClass) )
-				{
-					W.Priority = WeapClass.default.Priority;
+			class'UTWeap_Avril'.default.Priority=OutFloatValue;
+		}
 
-					// this might seem a little redundant, but it the easiest way to propagate default values down
-					// to content child classes (i.e. WeapClass is UTWeap_Avril, but W is an instance of UTWeap_Avril_Content)
-					W.default.Priority = W.Priority;
-				}
-			}
+		// RedeemerPriority
+		if(Profile.GetProfileSettingValueFloat(class'UTProfileSettings'.const.UTPID_RedeemerPriority, OutFloatValue))
+			{
+			class'UTWeap_Redeemer'.default.Priority=OutFloatValue;
 		}
 
 		///////////////////////////////////////////////////////////////////////////
@@ -5031,13 +5304,12 @@ function LoadSettingsFromProfile(bool bLoadCharacter)
 				MyUTHUD.bShowClock = (OutIntValue==UTPID_VALUE_YES);
 			}
 
-			/*
-			// ShowDoll
+			// Hijack ShowDoll for hiding path
 			if(Profile.GetProfileSettingValueIdByName('ShowDoll', OutIntValue))
 			{
-				MyUTHUD.bShowDoll = (OutIntValue==UTPID_VALUE_YES);
+				bHideObjectivePaths = (OutIntValue==UTPID_VALUE_NO);
 			}
-
+			/*
 			// ShowAmmo
 			if(Profile.GetProfileSettingValueIdByName('ShowAmmo', OutIntValue))
 			{
@@ -5050,6 +5322,18 @@ function LoadSettingsFromProfile(bool bLoadCharacter)
 				MyUTHUD.bShowPowerups = (OutIntValue==UTPID_VALUE_YES);
 			}
 			*/
+
+			// Hijack MouseSmoothingStrength for crosshair size
+			if(Profile.GetProfileSettingValueIntByName('MouseSmoothingStrength', OutIntValue))
+			{
+				// Fix up non-patch values
+				if ( OutIntValue < 2 )
+				{
+					OutIntValue = 10;
+					Profile.SetProfileSettingValueInt(425, OutIntValue); // UTPID_MouseSmoothingStrength = 425
+				}
+				MyUTHUD.ConfiguredCrosshairScaling = 0.1 * OutIntValue;
+			}
 
 			// ShowScoring
 			if(Profile.GetProfileSettingValueIdByName('ShowScoring', OutIntValue))
@@ -5069,7 +5353,6 @@ function LoadSettingsFromProfile(bool bLoadCharacter)
 				MyUTHUD.bShowVehicleArmorCount = (OutIntValue==UTPID_VALUE_YES);
 			}
 
-
 			// RotateMap
 			if(Profile.GetProfileSettingValueIdByName('RotateMap', OutIntValue))
 			{
@@ -5082,6 +5365,12 @@ function LoadSettingsFromProfile(bool bLoadCharacter)
 		if (Profile.GetProfileSettingValueIdByName('PopupMapOnDeath', OutIntValue))
 		{
 			bPopupMapOnDeath = (OutIntValue==UTPID_VALUE_YES);
+		}
+
+		// Achievement settings
+		if (Profile.CheckLikeTheBackOfMyHandMap(class'UTGame'.static.ConvertMapNameToContext(WorldInfo.GetMapName(true))))
+		{
+			UTPlayerReplicationInfo(PlayerReplicationInfo).bAllPickupsFoundThisMap = true;
 		}
 
 		///////////////////////////////////////////////////////////////////////////
@@ -5112,7 +5401,6 @@ unreliable client function ClientSpawnCameraEffect(class<UTEmitCameraEffect> Cam
 		}
 	}
 }
-
 
 /** @param CamEmitter Clear the CameraEffect if it is the one passed in */
 function RemoveCameraEffect( UTEmitCameraEffect CamEmitter )
@@ -5155,7 +5443,7 @@ simulated function UIScene OpenUIScene(UIScene Template)
 /**
  * Saves the current profile complete with UI scene
  */
-function UTUIScene_SaveProfile SaveProfile(optional Int PlayerIndex)
+function SaveProfile(optional Int PlayerIndex)
 {
 	local UTGameUISCeneClient SC;
 	local UTUIScene_SaveProfile SP;
@@ -5169,12 +5457,21 @@ function UTUIScene_SaveProfile SaveProfile(optional Int PlayerIndex)
 			SP.PlayerIndexToSave = PlayerIndex;
 		}
 	}
+	}
 
-	return SP;
+
+event TriggerProfileSave()
+{
+	SaveProfile();
 }
+
+`if(`notdefined(ShippingPC))
+
 exec function ShowCommandMenu()
 {
 	local UIScene Scene;
+
+	`log("###ShowCommandMenu"@CommandMenu@CommandMenuTemplate);
 
 	if ( CommandMenu == none )
 	{
@@ -5190,11 +5487,13 @@ exec function ShowCommandMenu()
 
 function CommandMenuDeactivated( UIScene DeactivatedScene )
 {
+	`log("### Command Menu Deactivated");
 	if (DeactivatedScene == CommandMenu)
 	{
 		CommandMenu = none;
 	}
 }
+`endif
 
 function AdjustPersistentKey(UTSeqAct_AdjustPersistentKey InAction)
 {
@@ -5279,34 +5578,55 @@ function BullseyeMessage()
 	{
 		ReceiveLocalizedMessage( class'UTWeaponKillRewardMessage', 1 );
 		LastBullseyeTime = WorldInfo.TimeSeconds;
-		UTPlayerReplicationInfo(PlayerReplicationInfo).IncrementEventStat('EVENT_BULLSEYES');
+		UTPlayerReplicationInfo(PlayerReplicationInfo).IncrementEventStat('EVENT_BULLSEYE');
 	}
 }
 
-simulated function UpdateAchievement(int AchievementId, optional EUTUnlockType UnlockType = EUnlockType_Count, optional int Value = 1)
+simulated function UpdateAchievement(int AchievementId, optional int Value = 1)
 {
 	local LocalPlayer LocPlayer;
 	local UTProfileSettings Profile;
 	local bool UnlockedAchievement;
+	local INT UnlockType;
 
-	//Get the player profile and update it
-	Profile = UTProfileSettings(OnlinePlayerData.ProfileProvider.Profile);
-	if ( Profile != none )
+	// check the special case of -1 which means the unlock criteria has already been checked, so just unlock it
+	if (Value != -1)
 	{
-		if (UnlockType == EUnlockType_Count)
+		//Get the player profile and update it
+		Profile = UTProfileSettings(OnlinePlayerData.ProfileProvider.Profile);
+		if ( Profile != none )
 		{
-			UnlockedAchievement = Profile.UpdateAchievementCount(AchievementId, Value);
+			if (Profile.GetAchievementUnlockType(AchievementId, UnlockType))
+			{
+				if (UnlockType == EUnlockType_Count)
+				{
+					UnlockedAchievement = Profile.UpdateAchievementCount(AchievementId, Value);
+				}
+				else if (UnlockType == EUnlockType_BitMask)
+				{
+					UnlockedAchievement = Profile.UpdateAchievementBitMask(AchievementId, Value);
+				}
+				else if (UnlockType == EUnlockType_ByteCount)
+				{
+					UnlockedAchievement = Profile.UpdateAchievementByteCount(AchievementId, Value);
+				}
+			}
+			else
+			{
+				`Log("Failed to get unlock type for achievement "$AchievementId);
+			}
 		}
-		else if (UnlockType == EUnlockType_BitMask)
-		{
-			UnlockedAchievement = Profile.UpdateAchievementBitMask(AchievementId, Value);
-		}
+	}
+	else
+	{
+		// special case for the 64 bit bitmask achievements, just unlock it
+		UnlockedAchievement=true;
 	}
 
 	//If in updating, you exceeded the unlock requirement, unlock the achievement
 	if (UnlockedAchievement)
 	{
-		`log("Unlocked the achievement");
+		//`log("Unlocked the achievement "$AchievementId);
 		if (OnlineSub != None)
 		{
 			// if the extended interface is supported
@@ -5314,9 +5634,12 @@ simulated function UpdateAchievement(int AchievementId, optional EUTUnlockType U
 			{
 				LocPlayer = LocalPlayer(Player);
 				OnlineSub.PlayerInterfaceEx.AddUnlockAchievementCompleteDelegate(LocPlayer.ControllerId, AchievementDone);
+
+				LastAchievementIDUnlocked = AchievementId;
 				if (OnlineSub.PlayerInterfaceEx.UnlockAchievement(LocPlayer.ControllerId,AchievementId) == false)
 				{
-					`log("UnlockAchievement("$LocPlayer.ControllerId$","$AchievementId$") failed");
+//					`log("UnlockAchievement("$LocPlayer.ControllerId$","$AchievementId$") failed");
+					AchievementDone(false);
 				}
 			}
 			else
@@ -5336,22 +5659,64 @@ function AchievementDone(bool bWasSuccessful)
 {
 	if (bWasSuccessful == true)
 	{
-		if (OnlineSub != None)
-		{
-			if (OnlineSub.PlayerInterfaceEx.ShowAchievementsUI(0) == false)
-			{
-				`Log("ShowAchievementsUI(0) failed");
-			}
-		}
-	}
-	else
-	{
-		`Log("Failed to unlock achievement");
+		ShowAchievementToast(LastAchievementIDUnlocked);
 	}
 
-	if (OnlineSub != None)
+	LastAchievementIDUnlocked = 0;
+
+	if (OnlineSub != None && OnlineSub.PlayerInterfaceEx != None)
 	{
 		OnlineSub.PlayerInterfaceEx.ClearUnlockAchievementCompleteDelegate(0, AchievementDone);
+	}
+}
+
+function ShowAchievementToast(int AchievementId)
+{
+	local string UnlockedMsg, FinalMsg;
+	local int AchievementIndex;
+
+	if (!class'UIRoot'.static.IsConsole(CONSOLE_Any))
+	{
+		// Find the achievement with AchievementId, and get its Name
+		for ( AchievementIndex = 0; AchievementIndex < class'UTUIDataProvider_AvailableContent'.default.AllAchievements.length; ++AchievementIndex )
+		{
+			if ( class'UTUIDataProvider_AvailableContent'.default.AllAchievements[AchievementIndex].Achievement.ID == AchievementId )
+			{
+				class'UIRoot'.static.GetDataStoreStringValue(class'UTUIDataProvider_AvailableContent'.default.AllAchievements[AchievementIndex].Achievement.Name, FinalMsg);
+				UnlockedMsg = Localize("Achievements", "AchievementUnlocked", "UTGameUI");
+				FinalMsg = UnlockedMsg$":"@FinalMsg;
+				break;
+			}
+		}
+		
+
+		//Put some logic here to detect how many achievements and print something like "X Achievements unlocked" instead of multiple messages
+		//prevents needing to add a queuing system to Toasts
+
+		// Display toast
+		class'UTUIScene'.static.ShowOnlineToast(FinalMsg,,8);
+	}
+}
+
+exec function ShowHandMaps()
+{
+	local int i;
+	local UTProfileSettings Profile;
+
+	Profile = UTProfileSettings(OnlinePlayerData.ProfileProvider.Profile);
+	if ( Profile != none )
+	{
+		for (i=0; i<class'UTGame'.default.MapContexts.length; i++)
+		{
+			if (Profile.CheckLikeTheBackOfMyHandMap(class'UTGame'.default.MapContexts[i].MapContextId))
+			{
+				`log("Map:"@class'UTGame'.default.MapContexts[i].MapName@": COMPLETE");
+			}
+			else
+			{
+				`log("Map:"@class'UTGame'.default.MapContexts[i].MapName@": NOT COMPLETE");
+			}
+		}
 	}
 }
 
@@ -5372,8 +5737,16 @@ function OnUnlockAchievement(UTSeqAct_UnlockAchievement Action)
  */
 reliable client function ClientUpdateAchievement(int AchievementId, optional int Count=1)
 {
-	UpdateAchievement(AchievementId, EUnlockType_Count, Count);
+	//Spectators don't get any
+	if (PlayerReplicationInfo.bOnlySpectator)
+	{
+		return;
+	}
+
+	//`log("ClientUpdateAchievement"@AchievementId@"Count:"@Count);
+	UpdateAchievement(AchievementId, Count);
 }
+
 
 /** Used in the Character Editor - outputs current character setup as concise text form. */
 native exec function ClipChar();
@@ -5383,12 +5756,13 @@ native exec function CharPolyCount();
 
 
 /**
- * Don't allow team changes if we are in single player
+ * Don't allow team changes if we are in single player, or too frequently
  */
 reliable server function ServerChangeTeam(int N)
 {
-	if (!UTGameReplicationInfo(WorldInfo.GRI).bStoryMode)
+	if ( (WorldInfo.TimeSeconds > LastTeamChangeTime + 1.0) && !UTGameReplicationInfo(WorldInfo.GRI).bStoryMode)
 	{
+		LastTeamChangeTime = WorldInfo.TimeSeconds;
 		Super.ServerChangeTeam(N);
 	}
 }
@@ -5452,6 +5826,11 @@ exec function DebugMission()
 			ConsoleCommand("Say"@Text);
 		}
 	}
+}
+
+exec function TriggerHero()
+{
+	ServerTriggerHero();
 }
 
 simulated private function OnTTSAudioFinished(AudioComponent AC)
@@ -5538,6 +5917,22 @@ reliable client event TeamMessage( PlayerReplicationInfo PRI, coerce string S, n
 	}
 }
 
+unreliable server function ServerSay( string Msg )
+{
+	if ( !bServerMutedText )
+	{
+		super.ServerSay(Msg);
+	}
+}
+
+unreliable server function ServerTeamSay( string Msg )
+{
+	if ( !bServerMutedText )
+	{
+		Super.ServerTeamSay(Msg);
+	}
+}
+
 function bool AllowTextMessage(string Msg)
 {
 	return (CanCommunicate() && Super.AllowTextMessage(Msg));
@@ -5553,8 +5948,45 @@ reliable server function ServerSetAlias(string NewAlias)
  ******************************************/
 
 
+/** Called when the convolve response has returned */
+event ProcessConvolveResponse(string C)
+{
+	Super.ProcessConvolveResponse(C);
+
+	//Stop the convolve timer since we have a response
+	ClearTimer('ConvolveTimeout');
+
+	//Store this value for later
+	HashResponseCache = C;
+
+	//Check this response against our list of banned keys
+	if (WorldInfo.Game.AccessControl != None && WorldInfo.Game.AccessControl.IsHashBanned(HashResponseCache))
+	{
+		`log(PlayerReplicationInfo.GetPlayerAlias()@"is banned, kicking...");   
+		WorldInfo.Game.AccessControl.KickPlayer(self, WorldInfo.Game.AccessControl.BannedCDHashKeyString);
+	}
+}
+
+/** Called when the convolve response has timed out */
+function ConvolveTimeout()
+{
+	ClearTimer('ConvolveTimeout');
+
+	if (WorldInfo.Game.AccessControl != None)
+	{
+		`log(PlayerReplicationInfo.GetPlayerAlias()@"was kicked for a hash key response timeout...");
+		WorldInfo.Game.AccessControl.KickPlayer(self, WorldInfo.Game.AccessControl.TimedOutCDHashKeyString);
+	}
+}
+
 function bool AdminCmdOk()
 {
+	//If we are the server then commands are ok
+	if (WorldInfo.NetMode == NM_ListenServer && LocalPlayer(Player) != None)
+	{
+		return true;
+	}
+
 	if (WorldInfo.TimeSeconds < NextAdminCmdTime)
 	{
 		return false;
@@ -5574,7 +6006,7 @@ exec function AdminLogin(string Password)
 
 reliable server function ServerAdminLogin(string Password)
 {
-	if ( WorldInfo.Game.AccessControl != none )
+	if ( (WorldInfo.Game.AccessControl != none) && AdminCmdOk() )
 	{
 		if ( WorldInfo.Game.AccessControl.AdminLogin(self, Password) )
 		{
@@ -5639,6 +6071,13 @@ exec function AdminKick( string S )
 		ServerKickBan(S,false);
 	}
 }
+
+exec function AdminSessionBan(string S)
+{
+	if (PlayerReplicationInfo.bAdmin)
+		ServerSessionBan(S);
+}
+
 
 exec function AdminPlayerList()
 {
@@ -5768,7 +6207,7 @@ exec function AdminForceTextUnMute(string TargetPlayer)
 {
 	if ( PlayerReplicationInfo.bAdmin )
 	{
-		ServerForceTextMute(TargetPlayer);
+		ServerForceTextUnMute(TargetPlayer);
 	}
 }
 
@@ -5786,6 +6225,291 @@ reliable server function ServerForceTextUnMute(string TargetPlayer)
 		}
 	}
 }
+
+/** changes an option for the current gametype on the server - only works for .ini configurable options and only if this player is the admin */
+exec function AdminChangeOption(string Option, string Value)
+{
+	if (PlayerReplicationInfo.bAdmin)
+	{
+		ServerAdminChangeOption(Option, Value);
+	}
+}
+
+/** changes an option for the current gametype on the server - only works for .ini configurable options and only if this player is the admin */
+reliable server native function ServerAdminChangeOption(string Option, string Value);
+
+/** sends the client's maplist for the current gametype to the server - must be admin */
+// TODO(Shambler): Update this to work with the new maplist manager
+exec function AdminPublishMapList()
+{
+	ClientMessage("Maplist publishing is not compatibile with the new maplist system");
+
+	// TODO: Reimplement this
+/*
+	if (PlayerReplicationInfo.bAdmin && WorldInfo.NetMode == NM_Client)
+	{
+		if (MapListPublishGameClassName != 'None')
+		{
+			ClientMessage("Already updating map list for" @ MapListPublishGameClassName);
+		}
+		else if (WorldInfo.GRI == None || WorldInfo.GRI.GameClass == None)
+		{
+			ClientMessage("Unable to publish map list to server - not fully connected");
+		}
+		else
+		{
+			MapListPublishGameClassName = WorldInfo.GRI.GameClass.Name;
+			ServerStartMapListPublish(MapListPublishGameClassName);
+			ClientSendNextMap(0);
+		}
+	}
+*/
+}
+
+/** sends a single map in the current gametype's maplist to the server for updating */
+reliable client function ClientSendNextMap(int MapIndex)
+{
+	// TODO: Reimplement this
+/*
+	local int MapListIndex;
+
+	MapListIndex = class'UTGame'.default.GameSpecificMapCycles.Find('GameClassName', MapListPublishGameClassName);
+	if (MapListIndex != INDEX_NONE)
+	{
+		if (MapIndex < class'UTGame'.default.GameSpecificMapCycles[MapListIndex].Maps.length)
+		{
+			ServerReceiveNextMap(MapIndex, class'UTGame'.default.GameSpecificMapCycles[MapListIndex].Maps[MapIndex]);
+		}
+		else
+		{
+			ClientMessage("Map list publish complete.");
+			MapListPublishGameClassName = 'None';
+			ServerEndMapListPublish();
+		}
+	}
+*/
+}
+
+/** gets the server started for receiving a map list */
+reliable server function ServerStartMapListPublish(name GameClassName)
+{
+	// TODO: Reimplement this
+/*
+	local int MapListIndex;
+
+	if (PlayerReplicationInfo.bAdmin)
+	{
+		MapListPublishGameClassName = GameClassName;
+		// remove old map list entries
+		MapListIndex = class'UTGame'.default.GameSpecificMapCycles.Find('GameClassName', GameClassName);
+
+		// TODO: Implement remote named maplist editing (and set it up so that only one person can transfer at a time,
+		//	and that the whole list must be received intact before it is applied)
+		if ((Class'UTGame'.default.bAllowMapVoting && Class'UTGame'.default.bAllowGameVoting) ||
+			Class'UTGame'.default.bUseNamedMapLists)
+		{
+			MapListPublishGameClassName = 'None';
+			ClientResetMapListPublish();
+
+			ClientMessage("The server is using named maplists, support for editing these remotely has not yet been added");
+
+			return;
+		}
+
+
+		if (MapListIndex != INDEX_NONE)
+		{
+			class'UTGame'.default.GameSpecificMapCycles[MapListIndex].Maps.length = 0;
+		}
+		else
+		{
+			MapListIndex = class'UTGame'.default.GameSpecificMapCycles.length;
+			class'UTGame'.default.GameSpecificMapCycles.length = MapListIndex + 1;
+			class'UTGame'.default.GameSpecificMapCycles[MapListIndex].GameClassName = GameClassName;
+		}
+	}
+*/
+}
+
+/** server receives a single map list entry and asks client for the next one */
+reliable server function ServerReceiveNextMap(int MapIndex, string MapName)
+{
+	// TODO: Reimplement this
+/*
+	local int MapListIndex;
+
+	if (PlayerReplicationInfo.bAdmin)
+	{
+		MapListIndex = class'UTGame'.default.GameSpecificMapCycles.Find('GameClassName', MapListPublishGameClassName);
+		if (MapListIndex == INDEX_NONE)
+		{
+			`Warn("Maplist was modified by another source while receiving list from" @ PlayerReplicationInfo.PlayerName);
+
+			MapListPublishGameClassName = 'None';
+			ClientResetMapListPublish();
+
+			ClientMessage("Error during maplist transmission, aborting");
+		}
+		else
+		{
+			class'UTGame'.default.GameSpecificMapCycles[MapListIndex].Maps[MapIndex] = MapName;
+			ClientSendNextMap(MapIndex + 1);
+		}
+	}
+*/
+}
+
+/** indicates server has received all maps in the client's list */
+reliable server function ServerEndMapListPublish()
+{
+	// TODO: Reimplement this
+/*
+	if (PlayerReplicationInfo.bAdmin)
+	{
+		MapListPublishGameClassName = 'None';
+		class'UTGame'.static.StaticSaveConfig();
+		UTGame(WorldInfo.Game).GameSpecificMapCycles = class'UTGame'.default.GameSpecificMapCycles;
+		UTGame(WorldInfo.Game).MapCycleIndex = INDEX_NONE;
+	}
+*/
+}
+
+exec function Disconnect()
+{
+	QuitToMainMenu();
+}
+
+unreliable client function ClientSmartUse()
+{
+	if ( PlayerInput.bUsingGamepad )
+	{
+		ToggleTranslocator();
+	}
+}
+
+/** Spawn ClientSide gory Camera Effects (so low gore client can ignore) **/
+unreliable client function ClientSpawnGoreCameraEffect(class<UTEmitCameraEffect> CameraEffectClass)
+{
+	if (  !class'GameInfo'.static.UseLowGore(WorldInfo) )
+	{
+		ClientSpawnCameraEffect(CameraEffectClass);
+	}
+}
+
+
+reliable client function ClientIncrementMixItUp(int GameType, int AchievementType)
+{
+	local UTProfileSettings Profile;
+
+	//Get the player profile and update it
+	Profile = UTProfileSettings(OnlinePlayerData.ProfileProvider.Profile);
+	if ( Profile != none )
+	{
+		if (Profile.IncrementMixItUp(GameType, AchievementType))
+		{
+			if (AchievementType == 1)
+				ClientUpdateAchievement(EUTA_IA_EveryGameMode);
+			else if (AchievementType == 2)
+				ClientUpdateAchievement(EUTA_VERSUS_GetItOn);
+			//else if (AchievementType == 3)
+			//	ClientUpdateAchievement(EUTA_RANKED_EqualOpportunityDestroyer);
+		}
+	}
+}
+
+reliable client function ClientIncrementAroundTheWorld(int mapIndex)
+{
+	local UTProfileSettings Profile;
+
+	//Get the player profile and update it
+	Profile = UTProfileSettings(OnlinePlayerData.ProfileProvider.Profile);
+	if ( Profile != none )
+	{
+		if (Profile.UpdateAroundTheWorld(mapIndex))
+		{
+			ClientUpdateAchievement(EUTA_VERSUS_AroundTheWorld, -1);
+		}
+	}
+}
+
+reliable client function ClientIncrementLikeTheBackOfMyHand(int mapIndex)
+{
+	local UTProfileSettings Profile;
+
+	//Get the player profile and update it
+	Profile = UTProfileSettings(OnlinePlayerData.ProfileProvider.Profile);
+	if ( Profile != none )
+	{
+		if (Profile.UpdateLikeTheBackOfMyHand(mapIndex))
+		{
+			ClientUpdateAchievement(EUTA_EXPLORE_AllPowerups, -1);
+		}
+	}
+}
+
+reliable client function ClientUpdateSpiceOfLife(int MutatorBitMask)
+{
+	local UTProfileSettings Profile;
+	local int CurrentMask;
+	local int index;
+	local int MutatorBit;
+
+	//Get the player profile and update it
+	Profile = UTProfileSettings(OnlinePlayerData.ProfileProvider.Profile);
+	if ( Profile != none )
+	{
+		Profile.GetAchievementValue(EUTA_EXPLORE_EveryMutator,CurrentMask);
+
+		for (index=0; index < 31; index++)
+		{
+			MutatorBit = 1<<index;
+			if(((MutatorBitMask&MutatorBit)==MutatorBit) && ((CurrentMask&MutatorBit)==0))
+			{
+				ClientUpdateAchievement(EUTA_EXPLORE_EveryMutator, MutatorBit);
+				break;
+			}
+		}
+	}
+}
+
+reliable client function ClientUpdateGetALife()
+{
+	local UTProfileSettings Profile;
+
+	//Get the player profile and update it
+	Profile = UTProfileSettings(OnlinePlayerData.ProfileProvider.Profile);
+	if ( Profile != none )
+	{
+		if (Profile.IncrementGetALife())
+		{
+			ClientUpdateAchievement(EUTA_VERSUS_GetALife);
+		}
+	}
+}
+
+reliable server function ServerSessionBan(string PlayerToBan)
+{
+	if (PlayerReplicationInfo.bAdmin || LocalPlayer(Player) != none)
+		WorldInfo.Game.AccessControl.SessionBan(PlayerToBan);
+}
+
+reliable server function ServerTriggerHero()
+{
+	UTPlayerReplicationInfo(PlayerReplicationInfo).TriggerHero();
+}
+
+
+// Stop the clientside publishing code from breaking when transmission fails
+reliable client function ClientResetMapListPublish()
+{
+	// TODO: Reimplement this
+/*
+	MapListPublishGameClassName = 'None';
+*/
+}
+
+
+
 
 defaultproperties
 {
@@ -5820,6 +6544,8 @@ defaultproperties
 	IdentifiedTeam=255
 	OldMessageTime=-100.0
 	PopupWaitTime=5.0
+	LastTeamChangeTime=-1000.0
+	bSmoothClientDemo=true
 
 	Begin Object Class=ForceFeedbackWaveform Name=ForceFeedbackWaveform7
 		Samples(0)=(LeftAmplitude=60,RightAmplitude=50,LeftFunction=WF_LinearDecreasing,RightFunction=WF_LinearDecreasing,Duration=0.200)
@@ -5829,5 +6555,5 @@ defaultproperties
 	Begin Object Class=ForceFeedbackWaveform Name=ForceFeedbackWaveform8
 		Samples(0)=(LeftAmplitude=60,RightAmplitude=50,LeftFunction=WF_LinearDecreasing,RightFunction=WF_LinearDecreasing,Duration=0.400)
 	End Object
-	CameraShakeLongWaveForm=ForceFeedbackWaveform8
+	CameraShakeLongWaveForm=ForceFeedbackWaveform8 
 }

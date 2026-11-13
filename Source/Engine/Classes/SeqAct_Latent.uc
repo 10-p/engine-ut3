@@ -15,6 +15,7 @@ cpptext
 	virtual void Activated();
 	virtual void DeActivated();
 };
+;
 
 /** List of all actors currently performing this op */
 var array<Actor> LatentActors;

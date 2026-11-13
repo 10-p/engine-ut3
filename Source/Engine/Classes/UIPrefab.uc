@@ -18,6 +18,7 @@ class UIPrefab extends UIObject
 	notplaceable
 	HideDropDown;
 
+
 cpptext
 {
 	/* === UUIPrefab interface === */
@@ -175,6 +176,7 @@ struct native transient ArchetypeInstancePair
 	 * Used to stores the RenderBounds of WidgetInstance in cases where WidgetInstance is not in the scene's children array.
 	 */
 	var	transient	float		InstanceBounds[EUIWidgetFace.UIFACE_MAX];
+
 
 structcpptext
 {

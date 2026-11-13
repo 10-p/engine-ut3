@@ -5,6 +5,7 @@ class MorphNodePose extends MorphNodeBase
 	native(Anim)
 	hidecategories(Object);
 
+
 cpptext
 {
 	// UObject interface

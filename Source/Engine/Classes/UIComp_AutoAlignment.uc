@@ -34,6 +34,7 @@ class UIComp_AutoAlignment extends UIComponent
 var()		EUIAlignment	HorzAlignment;
 var()		EUIAlignment	VertAlignment;
 
+
 cpptext
 {
 	/**

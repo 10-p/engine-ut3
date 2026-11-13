@@ -2,11 +2,13 @@
  * Part of the unrealscript execution and compilation regression framework.
  * Native class for testing and regressing issues with native unrealscript classes.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved
  */
 
 class Test0011_NativeObjectBoolOrder extends Object
 	native;
+
+`include(Core/Globals.uci)
 
 var()	bool	bMemberBoolA, bMemberBoolB, bMemberBoolC;
 

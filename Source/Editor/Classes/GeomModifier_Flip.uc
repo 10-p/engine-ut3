@@ -9,6 +9,7 @@ class GeomModifier_Flip
 	extends GeomModifier_Edit
 	native;
 	
+
 cpptext
 {
 	/**

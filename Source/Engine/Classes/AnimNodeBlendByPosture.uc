@@ -12,6 +12,7 @@ class AnimNodeBlendByPosture extends AnimNodeBlendList
  * Note: this is obsolete. This class is going to be removed soon.
  */
 
+
 cpptext
 {
 	virtual	void TickAnim( FLOAT DeltaSeconds, FLOAT TotalWeight );

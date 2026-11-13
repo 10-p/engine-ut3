@@ -9,6 +9,7 @@ class MaterialExpressionTextureSample extends MaterialExpression
 var() Texture		Texture;
 var ExpressionInput	Coordinates;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

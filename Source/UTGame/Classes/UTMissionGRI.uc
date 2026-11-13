@@ -103,6 +103,7 @@ var repnotify bool bShowCredits;
 
 var string CreditsSceneRef;
 
+
 cpptext
 {
 	virtual void TickSpecial(FLOAT DeltaSeconds);

@@ -68,6 +68,7 @@ var class<UTVehicle> VehicleClass;
 /** for debugging turret aiming */
 var bool bDebugTurret;
 
+
 cpptext
 {
 	INT* GetOptimizedRepList( BYTE* InDefault, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel );
@@ -195,7 +196,7 @@ simulated function DrawWeaponCrosshair( Hud HUD )
 	if (bAimIsCorrect)
 	{
 		// if recently aim became correct, show center part of crosshair
-		CenterSize = 20.0*HUD.Canvas.ClipX/1024;
+		CenterSize = UTHUD(HUD).ConfiguredCrosshairScaling * 20.0*HUD.Canvas.ClipX/1024;
 		Hud.Canvas.SetPos(0.5*(HUD.Canvas.ClipX - CenterSize), 0.5*(HUD.Canvas.ClipY - CenterSize));
 		Hud.Canvas.DrawTile(Texture2D'UI_HUD.HUD.UTCrossHairs', CenterSize, CenterSize, 380, 320, 26, 26);
 		LastCorrectAimTime = WorldInfo.TimeSeconds;
@@ -216,7 +217,8 @@ simulated function DrawWeaponCrosshair( Hud HUD )
 				RealAimPoint.Y = Clamp(RealAimPoint.Y,12,Hud.Canvas.ClipY-12);
 			}
 			Hud.Canvas.SetPos(RealAimPoint.X - 10.0, RealAimPoint.Y - 10.0);
-			Hud.Canvas.DrawTile(Texture2D'UI_HUD.HUD.UTCrossHairs', 21, 21, 380, 320, 26, 26);
+			CenterSize = UTHUD(HUD).ConfiguredCrosshairScaling * 21.0*HUD.Canvas.ClipX/1024;
+			Hud.Canvas.DrawTile(Texture2D'UI_HUD.HUD.UTCrossHairs', CenterSize, CenterSize, 380, 320, 26, 26);
 		}
 	}
 
@@ -229,7 +231,7 @@ simulated function DrawTowingIndicator(Hud HUD, Float CenterSize)
 	if ( (myVehicle != None) && myVehicle.bIsTowingHoverboard )
 	{
 		// draw towing indicator
-		CenterSize = 64.0*HUD.Canvas.ClipX/1280;
+		CenterSize = UTHUD(HUD).ConfiguredCrosshairScaling * 64.0*HUD.Canvas.ClipX/1280;
 		Hud.Canvas.SetPos(0.5*(HUD.Canvas.ClipX - CenterSize), 0.5*(HUD.Canvas.ClipY + CenterSize));
 		Hud.Canvas.DrawTile(Texture2D'UI_HUD.HUD.UTCrossHairs', CenterSize, CenterSize, 256, 188, 64, 64);
 	}
@@ -246,7 +248,7 @@ simulated event vector GetDesiredAimPoint(optional out Actor TargetActor)
 	local Controller C;
 	local PlayerController PC;
 
-	C = MyVehicle.Seats[SeatIndex].SeatPawn.Controller;
+	C = (MyVehicle != None) ? MyVehicle.Seats[SeatIndex].SeatPawn.Controller : None;
 
 	PC = PlayerController(C);
 	if (PC != None)
@@ -270,6 +272,10 @@ simulated event vector GetDesiredAimPoint(optional out Actor TargetActor)
 /** returns the location and rotation that the weapon's fire starts at */
 simulated function GetFireStartLocationAndRotation(out vector StartLocation, out rotator StartRotation)
 {
+	if ( MyVehicle == None )
+	{
+		return;
+	}
 	if ( MyVehicle.Seats[SeatIndex].GunSocket.Length>0 )
 	{
 		MyVehicle.GetBarrelLocationAndRotation(SeatIndex, StartLocation, StartRotation);
@@ -329,9 +335,9 @@ simulated function float GetFireInterval( byte FireModeNum )
 {
 	local UTPawn UTP;
 
-	if (MyVehicle != None)
+	if (Vehicle(Owner) != None)
 	{
-		UTP = UTPawn(MyVehicle.Driver);
+		UTP = UTPawn(Vehicle(Owner).Driver);
 		if (UTP != None)
 		{
 			return (FireInterval[FireModeNum] * UTP.FireRateMultiplier);
@@ -462,7 +468,7 @@ simulated function Projectile ProjectileFire()
 */
 simulated function vector InstantFireStartTrace()
 {
-	return MyVehicle.GetPhysicalFireStartLoc(self);
+	return (MyVehicle != None) ? MyVehicle.GetPhysicalFireStartLoc(self) : vect(0,0,0);
 }
 
 /**
@@ -470,6 +476,10 @@ simulated function vector InstantFireStartTrace()
 */
 simulated function vector InstantFireEndTrace(vector StartTrace)
 {
+	if  (MyVehicle == None )
+	{
+		return StartTrace;
+	}	
 	return StartTrace + vector(AddSpread(MyVehicle.GetWeaponAim(self))) * GetTraceRange();;
 }
 

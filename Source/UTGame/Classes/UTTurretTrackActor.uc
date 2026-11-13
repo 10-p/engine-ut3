@@ -6,6 +6,7 @@
 class UTTurretTrackActor extends MatineeActor
 	native;
 
+
 cpptext
 {
 	virtual void PreNetReceive();

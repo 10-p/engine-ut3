@@ -7,6 +7,7 @@ class SkeletalMeshActorMAT extends SkeletalMeshActor
 	native(Anim)
 	placeable;
 
+
 cpptext
 {
 	virtual void GetAnimControlSlotDesc(TArray<struct FAnimSlotDesc>& OutSlotDescs);

@@ -16,6 +16,7 @@ struct native KeyBind
 	var config bool		Control,
 						Shift,
 						Alt;
+
 structcpptext
 {
 	FKeyBind()
@@ -38,6 +39,7 @@ var const float							CurrentDeltaTime;
 
 var native const Map{FName,void*}		NameToPtr;
 var native const init array<pointer>	AxisArray{FLOAT};
+
 
 cpptext
 {

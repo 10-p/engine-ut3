@@ -11,6 +11,7 @@
 class UIAction_GetCellValue extends UIAction_DataStore
 	native(inherit);
 
+
 cpptext
 {
 	/**

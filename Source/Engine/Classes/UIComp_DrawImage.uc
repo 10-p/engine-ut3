@@ -14,6 +14,7 @@ class UIComp_DrawImage extends UIComp_DrawComponents
 	implements(UIStyleResolver,CustomPropertyItemHandler)
 	editinlinenew;
 
+
 cpptext
 {
 	/* === UIComp_DrawImage interface === */

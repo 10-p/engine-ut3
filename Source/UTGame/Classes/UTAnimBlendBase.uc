@@ -13,6 +13,7 @@ var(Animation) array<float> ChildBlendTimes;
 /** slider position, for animtree editor */
 var const	float	SliderPosition;
 
+
 cpptext
 {
 	// AnimTree editor interface

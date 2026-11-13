@@ -33,6 +33,7 @@ class UIString extends UIRoot
 	native(inherit)
 	transient;
 
+
 cpptext
 {
 	/* === UIString Interface === */
@@ -299,6 +300,10 @@ var transient			UICombinedStyleData			StringStyleData;
 
 /** the width and height of the entire string */
 var transient			Vector2D					StringExtent;
+
+/** Currently applied string scaling */ 
+var transient			Vector2D					StringScale;
+var transient			bool						bAdjustStringScale;
 
 /**
  * Parses a string containing optional markup (such as tokens and inline images) and stores the result in Nodes.

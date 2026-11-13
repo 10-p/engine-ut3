@@ -8,6 +8,7 @@ class UTUIFrontEnd extends UTUIScene
 	native(UIFrontEnd)
 	dependson(UTUIScene_MessageBox);
 
+
 cpptext
 {
 	virtual void Tick( FLOAT DeltaTime );
@@ -32,8 +33,7 @@ enum EModImport
 	MODIMPORT_Inactive,
 	MODIMPORT_Started,
 	MODIMPORT_Unpacking,
-	MODIMPORT_Finished,
-	MODIMPORT_Failed
+	MODIMPORT_Finished
 };
 
 var transient EModImport			ImportState;
@@ -52,6 +52,8 @@ var() string	TitleMarkupString;
 var localized string	VersionText;
 var vector2D			VersionPos;
 var font				VersionFont;
+
+var transient string LastURL;
 
 /** Post initialize callback. */
 event PostInitialize()
@@ -154,43 +156,36 @@ function OnPageActivated( UITabControl Sender, UITabPage NewlyActivePage, int Pl
 	// Anytime the tab page is changed, update the buttonbar.
 	PreviousPageIndex = CurrentPageIndex;
 	CurrentPageIndex = Sender.FindPageIndexByPageRef(NewlyActivePage);
-	PreviousActivePage = Sender.GetPageAtIndex(PreviousPageIndex);
 
 	// Start hide animations for previous page
-	if( PreviousPageIndex != INDEX_NONE )
+	if(PreviousPageIndex != INDEX_NONE)
 	{
-		if ( TabControl.ContainsChild(PreviousActivePage, true) )
+		// Block input
+		GetUTInteraction().BlockUIInput(true);
+
+		NewlyActivePage.SetVisibility(false);
+
+		PreviousActivePage = Sender.GetPageAtIndex(PreviousPageIndex);
+		PreviousActivePage.SetVisibility(true);
+		PreviousActivePage.OnUIAnimEnd = OnTabPage_Hide_UIAnimEnd;
+
+		PageDiff = CurrentPageIndex-PreviousPageIndex;
+
+		if(Abs(PageDiff)>1)
 		{
-			// Block input
-			GetUTInteraction().BlockUIInput(true);
+			PageDiff = -PageDiff;
+		}
 
-			NewlyActivePage.SetVisibility(false);
-
-			PreviousActivePage.SetVisibility(true);
-			PreviousActivePage.OnUIAnimEnd = OnTabPage_Hide_UIAnimEnd;
-
-			PageDiff = CurrentPageIndex-PreviousPageIndex;
-
-			if(Abs(PageDiff)>1)
-			{
-				PageDiff = -PageDiff;
-			}
-
-			if(PageDiff > 0)
-			{
-				PreviousActivePage.PlayUIAnimation('TabPageExitLeft');
-			}
-			else
-			{
-				PreviousActivePage.PlayUIAnimation('TabPageExitRight');
-			}
-
-			ButtonBar.PlayUIAnimation('ButtonBarHide');
+		if(PageDiff > 0)
+		{
+			PreviousActivePage.PlayUIAnimation('TabPageExitLeft');
 		}
 		else
 		{
-			OnTabPage_Hide_UIAnimEnd(PreviousActivePage, 0, None);
+			PreviousActivePage.PlayUIAnimation('TabPageExitRight');
 		}
+
+		ButtonBar.PlayUIAnimation('ButtonBarHide');
 
 		PlayUISound('RotateTabPage');
 	}
@@ -215,7 +210,11 @@ function OnTabPage_Hide_UIAnimEnd(UIObject AnimTarget, int AnimIndex, UIAnimatio
 	ButtonBar.PlayUIAnimation('ButtonBarShow');
 
 	NewlyActivePage = TabControl.GetPageAtIndex(CurrentPageIndex);
-	if ( NewlyActivePage == None )
+
+	//This happens if you remove a page between the start/stop of animation
+	//The "active page" variable below seems to be fine, but since UT setup CurrentPageIndex
+	//I didn't want to shake the jello.
+	if (NewlyActivePage == None && CurrentPageIndex >= TabControl.GetPageCount())
 	{
 		NewlyActivePage = TabControl.ActivePage;
 	}
@@ -232,7 +231,6 @@ function OnTabPage_Hide_UIAnimEnd(UIObject AnimTarget, int AnimIndex, UIAnimatio
 			PageDiff = -PageDiff;
 		}
 
-		CurrentPageIndex = TabControl.FindPageIndexByPageRef(NewlyActivePage);
 		if(PageDiff > 0)
 		{
 			NewlyActivePage.PlayUIAnimation('TabPageEnterRight');
@@ -399,7 +397,7 @@ function CheckForFrontEndError()
 	local string ErrorTitle;
 	local string ErrorMessage;
 	local string ErrorDisplay;
-
+	local string LastErrorCode;
 	local UTPlayerController UTPC;
 	local UTUIScene_ConnectionStatus ConnectionFailedScene;
 
@@ -407,27 +405,68 @@ function CheckForFrontEndError()
 		GetDataStoreStringValue("<Registry:FrontEndError_Message>", ErrorMessage) &&
 		GetDataStoreStringValue("<Registry:FrontEndError_Display>", ErrorDisplay))
 	{
-		if(ErrorDisplay=="1")
+		if (ErrorDisplay=="1")
 		{
-			UTPC = GetUTPlayerOwner();
-			if ( UTPC != None )
+			// If the last failed travel was due to a missing password, then ask the client to enter a password
+			// NOTE: This should only be called when Gamespy is not in use (e.g. when using the 'Open' command)
+			if (GetDataStoreStringValue("<Registry:FrontEndError_LastErrorCode>", LastErrorCode) &&
+				(LastErrorCode ~= "NeedPassword" || LastErrorCode ~= "WrongPassword") &&
+				GetDataStoreStringValue("<Registry:FrontEndError_LastURL>", LastURL) && LastURL != "")
 			{
-				ConnectionFailedScene = UTPC.OpenProgressMessageScene();
-				if ( ConnectionFailedScene != None )
-				{
-					ConnectionFailedScene.DisplayAcceptBox(ErrorMessage, ErrorTitle);
-				}
+				PromptForPassword();
 			}
-
-			if ( ConnectionFailedScene == None )
+			else
 			{
-				DisplayMessageBox(ErrorMessage, ErrorTitle);
+				UTPC = GetUTPlayerOwner();
+
+				if (UTPC != None)
+				{
+					ConnectionFailedScene = UTPC.OpenProgressMessageScene();
+
+					if (ConnectionFailedScene != none)
+						ConnectionFailedScene.DisplayAcceptBox(ErrorMessage, ErrorTitle);
+				}
+
+				if ( ConnectionFailedScene == None )
+					DisplayMessageBox(ErrorMessage, ErrorTitle);
 			}
 		}
 	}
 
 	// Clear the display flag.
 	SetDataStoreStringValue("<Registry:FrontEndError_Display>", "0");
+	SetDataStoreStringValue("<Registry:FrontEndError_LastErrorCode>", "");
+	SetDataStoreStringValue("<Registry:FrontEndError_LastURL>", "");
+}
+
+final function PromptForPassword()
+{
+	local UTUIScene_InputBox PasswordInputScene;
+
+	PasswordInputScene = GetInputBoxScene();
+
+	if (PasswordInputScene != None)
+	{
+		PasswordInputScene.SetPasswordMode(True);
+
+		PasswordInputScene.DisplayAcceptCancelBox("<Strings:UTGameUI.MessageBox.EnterServerPassword_Message>",
+								"<Strings:UTGameUI.MessageBox.EnterServerPassword_Title>",
+								OnRetryPasswordDialog_Closed);
+	}
+}
+
+final function OnRetryPasswordDialog_Closed(UTUIScene_MessageBox MessageBox, int SelectedOption, int PlayerIndex)
+{
+	local UTUIScene_InputBox PasswordInputScene;
+	local string ServerPassword;
+
+	PasswordInputScene = UTUIScene_InputBox(MessageBox);
+
+	if ( PasswordInputScene != None && SelectedOption == 0 )
+	{
+		ServerPassword = Class'UTUIFrontEnd_HostGame'.static.StripInvalidPasswordCharacters(PasswordInputScene.GetValue());
+		ConsoleCommand("Open"@LastURL$"?Password="$ServerPassword);
+	}
 }
 
 /** Callback for when the login required box has finished displaying. */
@@ -479,13 +518,6 @@ event UpdateModState(EModImport NewState)
 		{
 			ImportingMessageBoxReference.DisplayModalBox("<Strings:UTGameUI.MessageBox.UnpackingMod_Message>");
 		}
-		else if(NewState==MODIMPORT_Failed)
-		{
-			// Display a message indicating that mod import failed.
-			ImportingMessageBoxReference = GetMessageBoxScene();
-			ImportingMessageBoxReference.DisplayAcceptBox("<Strings:UTGameUI.MessageBox.ModImportFailed_Message>");
-			OnImportModFinished();
-		}
 
 		ImportState = NewState;
 	}
@@ -525,24 +557,16 @@ function OnCancelInstallPS3(UTUIScene_MessageBox MessageBox, int SelectedItem, i
 /**
  * Updates the current install state for the PS3 Install.
  *
- * @param CurrentFileNum		Current file number installing.
- * @param TotalFileNum			Total number of files to install.
- * @param bFinishedCanceling	TRUE if the install was canceled, and now it's done
- * @param bHasError				TRUE if an error occurred during the install process.
+ * @param CurrentFileNum	Current file number installing.
+ * @param TotalFileNum		Total number of files to install.
  */
-event UpdatePS3InstallState(int CurrentFileNum, int TotalFileNum, bool bFinishedCancelling, bool bHasError)
+event UpdatePS3InstallState(int CurrentFileNum, int TotalFileNum, bool bFinishedCancelling)
 {
 	local string FinalString;
 
 	if(bInstallingPS3)
 	{
-		if(bHasError)
-		{
-			bInstallingPS3=false;
-			ImportingMessageBoxReference = GetMessageBoxScene();
-			ImportingMessageBoxReference.DisplayAcceptBox("<Strings:UTGameUI.MessageBox.InstallingFailed_Message>");
-		}
-		else if(CurrentFileNum==TotalFileNum && TotalFileNum > 0 && !bCancellingInstallPS3)
+		if(CurrentFileNum==TotalFileNum && TotalFileNum > 0 && !bCancellingInstallPS3)
 		{
 			bInstallingPS3=false;
 			ImportingMessageBoxReference.OnSelection=None;
@@ -560,8 +584,8 @@ event UpdatePS3InstallState(int CurrentFileNum, int TotalFileNum, bool bFinished
 			if(ImportingMessageBoxReference.bFullyVisible)
 			{
 				FinalString = Localize("MessageBox", "InstallPS3Progress_Message", "UTGameUI");
-				FinalString = Repl(FinalString, "\`CurrentFile\`", string(CurrentFileNum));
-				FinalString = Repl(FinalString, "\`TotalFiles\`", string(TotalFileNum));
+				FinalString = Repl(FinalString, "`CurrentFile`", string(CurrentFileNum));
+				FinalString = Repl(FinalString, "`TotalFiles`", string(TotalFileNum));
 
 				ImportingMessageBoxReference.DisplayModalBox(FinalString);
 			}

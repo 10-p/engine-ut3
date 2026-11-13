@@ -5,6 +5,7 @@
 class UIDataStore_Color extends UIDataStore
 	native(inherit);
 
+
 cpptext
 {
 	/* === UIDataProvider interface === */

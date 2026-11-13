@@ -13,6 +13,7 @@ var()	bool					bVelChange;
 
 var		DrawSphereComponent		PreviewSphere;
 
+
 cpptext
 {
 protected:

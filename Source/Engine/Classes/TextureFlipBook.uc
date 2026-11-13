@@ -96,6 +96,7 @@ native function Stop();
 /** Sets the current frame of the 'movie'.														*/
 native function SetCurrentFrame(int Row, int Col);
 
+
 cpptext
 {
 	// FTickableObject interface

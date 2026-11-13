@@ -9,6 +9,7 @@ class MaterialExpressionTime extends MaterialExpression
 /** This time continues advancing regardless of whether the game is paused. */
 var() bool bIgnorePause;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

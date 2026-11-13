@@ -30,6 +30,7 @@ var const int RatingId;
  */
 delegate OnStatsWriteComplete();
 
+
 cpptext
 {
 	/**

@@ -1,7 +1,4 @@
-/** 
- * Concrete version of DynamicSMActor for spawning mid-game. 
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
- */
+/** Concrete version of DynamicSMActor for spawning mid-game. */
 class DynamicSMActor_Spawnable extends DynamicSMActor;
 
 defaultproperties

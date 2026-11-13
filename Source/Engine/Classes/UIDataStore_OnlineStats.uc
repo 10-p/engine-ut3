@@ -82,6 +82,7 @@ var OnlineStatsInterface StatsInterface;
 /** The player interface to use for performing player specific functions */
 var OnlinePlayerInterface PlayerInterface;
 
+
 cpptext
 {
 protected:

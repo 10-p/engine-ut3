@@ -406,6 +406,7 @@ var() 			bool				bShowWireframe;
 /** The color to use when rendering the wireframe of the terrain. */
 var() 			color				WireframeColor;
 
+
 cpptext
 {
     // UObject interface

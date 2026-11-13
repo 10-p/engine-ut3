@@ -4,6 +4,7 @@
 class SeqAct_GetProperty extends SequenceAction
 	native(Sequence);
 
+
 cpptext
 {
 	virtual void Activated();

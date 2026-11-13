@@ -10,6 +10,7 @@ var ExpressionInput	Input;
 
 var() float	Period;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

@@ -11,6 +11,8 @@ class UIScrollFrame extends UIContainer
 	placeable
 	native(UIPrivate);
 
+`include(Core/Globals.uci)
+
 /**
  * Component for rendering the background image.  If given a value, this image will not move when the user scrolls, whereas
  * the background image for the client panel will.
@@ -50,6 +52,7 @@ var	private const		transient			bool					bRefreshScrollbars;
 
 /** indicates that the client region is out of date and needs to be recalculated */
 var	private	const		transient			bool					bRecalculateClientRegion;
+
 
 
 cpptext

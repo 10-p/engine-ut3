@@ -7,6 +7,7 @@ class Teleporter extends NavigationPoint
 	placeable
 	native;
 
+
 cpptext
 {
 	void addReachSpecs(AScout *Scout, UBOOL bOnlyChanged=0);

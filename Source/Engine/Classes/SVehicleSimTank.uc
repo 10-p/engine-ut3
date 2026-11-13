@@ -53,6 +53,7 @@ var()	float				TurnGripScaleRate;
 /** If true, tank will turn in place when just steering is applied. */
 var()	bool				bTurnInPlaceOnSteer;
 
+
 cpptext
 {
 	// SVehicleSimBase interface.

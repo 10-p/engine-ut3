@@ -8,6 +8,7 @@
 class UIDataStore_SessionSettings extends UIDataStore_Settings
 	native(inherit);
 
+
 cpptext
 {
 	/* === UIDataStore interface === */

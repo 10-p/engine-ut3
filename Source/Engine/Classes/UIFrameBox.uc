@@ -40,6 +40,7 @@ struct native CornerSizes
 var(Image)	editinline	const	noclear	UIComp_DrawImage		BackgroundImageComponent[9];
 var(Image)  editinline  CornerSizes								BackgroundCornerSizes;
 
+
 cpptext
 {
 	/* === UIPanel interface === */

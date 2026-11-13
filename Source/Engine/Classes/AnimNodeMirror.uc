@@ -7,6 +7,7 @@ class AnimNodeMirror extends AnimNodeBlendBase
 
 var()	bool	bEnableMirroring;
 	
+
 cpptext
 {
 	virtual void GetBoneAtoms(TArray<FBoneAtom>& Atoms, const TArray<BYTE>& DesiredBones, FBoneAtom& RootMotionDelta, INT& bHasRootMotion);

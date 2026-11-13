@@ -19,6 +19,7 @@ var		INT					ActiveChildIndex;
 /** Call play anim when active child is changed */
 var() bool	bPlayActiveChild;
 
+
 cpptext
 {
 	// AnimNode interface

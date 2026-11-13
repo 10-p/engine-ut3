@@ -48,6 +48,7 @@ var float CameraPullBackDistance;
 var bool bTest;
 var float TestFloat;
 
+
 cpptext
 {
 	UBOOL Tick( FLOAT DeltaTime, enum ELevelTick TickType );
@@ -225,6 +226,17 @@ exec function HideQuickPick();
 function QuitToMainMenu()
 {
 	Super(UTPlayerController).QuitToMainMenu();
+}
+
+/**
+* Called when the destroy online game has completed. At this point it is safe
+* to travel back to the menus
+*
+* @param bWasSuccessful whether it worked ok or not
+*/
+function OnDestroyOnlineGameComplete(bool bWasSuccessful)
+{
+	Super(UTPlayerController).OnDestroyOnlineGameComplete(bWasSuccessful);
 }
 
 client reliable function ClientUnlockChapter(int ChapterIndex)

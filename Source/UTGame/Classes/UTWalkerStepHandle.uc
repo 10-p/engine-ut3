@@ -27,6 +27,7 @@ protected:
 	virtual void Tick(FLOAT DeltaTime);
 public:
 };
+;
 
 /** 
  * Start the interpolation.  The rb_handle will interpolate from it's current location to a goal location, 

@@ -30,6 +30,7 @@ struct native AnimSetMeshLinkup
 	 */
 	var array<byte>		BoneUseAnimTranslation;
 
+	
 	structcpptext
 	{
 		/** Reset this linkup and re-create between the provided skeletal mesh and anim set. */
@@ -58,6 +59,7 @@ var() array<name>		UseTranslationBoneNames;
 
 /** In the AnimSetEditor, when you switch to this AnimSet, it sees if this skeletal mesh is loaded and if so switches to it. */
 var	name				PreviewSkelMeshName;
+
 
 cpptext
 {

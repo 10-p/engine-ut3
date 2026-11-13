@@ -8,6 +8,7 @@ class UTHealthPickupFactory extends UTItemPickupFactory
 var		int					HealingAmount;
 var		bool				bSuperHeal;
 
+
 cpptext
 {
 	virtual void CheckForErrors();
@@ -151,4 +152,5 @@ defaultproperties
 	PickupMesh=HealthPickUpMesh
 	Components.Add(HealthPickUpMesh)
 
+	bTrackPickup=true
 }

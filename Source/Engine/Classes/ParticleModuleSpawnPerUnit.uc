@@ -4,13 +4,14 @@
 class ParticleModuleSpawnPerUnit extends ParticleModuleSpawnBase
 	native(Particle)
 	editinlinenew
+	collapsecategories
 	hidecategories(Object);
 
 //=============================================================================
 //	Properties
 //=============================================================================
 /** 
- *	The scalar to apply to the distance traveled.
+ *	The scalar to apply to the distance travelled.
  *	The value from SpawnPerUnit is divided by this value to give the actual
  *	number of particles per unit. 
  */
@@ -38,6 +39,7 @@ var(Spawn)							float						MovementTolerance;
 //=============================================================================
 //	C++
 //=============================================================================
+
 cpptext
 {
 	/**

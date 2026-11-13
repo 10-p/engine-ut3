@@ -13,15 +13,20 @@ var float OldLeftScore, OldRightScore;
 /** The scaling modifier will be applied to the widget that coorsponds to the player's team */
 var() float TeamScaleModifier;
 
+var bool bScoreDebug;
+
+
+exec function ToggleScoreDebug()
+{
+	bScoreDebug = !bScoreDebug;
+}
+
 function DisplayScoring()
 {
 	Super.DisplayScoring();
 
-	if ( !bIsSplitScreen || bIsFirstPlayer )
-	{
 		DisplayTeamScore();
 	}
-}
 
 function DisplayTeamScore()
 {
@@ -31,33 +36,62 @@ function DisplayTeamScore()
 	local LinearColor TeamLC;
 	local color TextC;
 	local int NewScore;
+	local bool bShowIndicatorIcons;
+	local int SavedOrgY;
+	local float LeftTeamScale, RightTeamScale;
+
+	// If in split screen, don't draw the indicators and team logos.  We only want the score.
+	bShowIndicatorIcons = true;
+	if ( bIsSplitScreen )
+	{
+		// only draw on first player, since it bridges the gap
+		if (!bIsFirstPlayer)
+		{
+			return;
+		}
+
+		// move down to bridge the gap
+		SavedOrgY = Canvas.OrgY;
+		Canvas.OrgY += Canvas.ClipY - 30 * ResolutionScale;
+	}
 
 	Canvas.DrawColor = WhiteColor;
-    W = 214 * ResolutionScaleX;
-    H = 87 * ResolutionScale;
+    	W = 214 * ResolutionScaleX;
+    	H = 87 * ResolutionScale;
+
+	// left side is player's team, and is full size
+	LeftTeamScale = 1.0;
+	RightTeamScale = TeamScaleModifier;
+
+	// get player's team
+	TeamIndex = UTPlayerOwner.GetTeamNum();
+
+	// spectator or splitscreen (shared scores)
+	if (TeamIndex == 255 || bIsSplitScreen)
+	{
+		TeamIndex = 0;
+		RightTeamScale = 1.0;
+	}
 
 	// Draw the Left Team Indicator
-	DestScale = 1.0;
-	TeamIndex = UTPlayerOwner.GetTeamNum();
-	if ( (TeamIndex == 255) || bIsSplitScreen )
-	{
-		// spectator
-		TeamIndex = 0;
-		DestScale = TeamScaleModifier;
-	}
+	DestScale = LeftTeamScale;
 	GetTeamColor(TeamIndex, TeamLC, TextC);
 	POSX = Canvas.ClipX * 0.49 - W;
 
 	Canvas.SetPos(POSX, 0);
-	Canvas.DrawColorizedTile(IconHudTexture, W * DestScale, H * DestScale, 0, 491, 214, 87, TeamLC);
+	if ( bShowIndicatorIcons )
+	{
+		Canvas.DrawColorizedTile(IconHudTexture, W * DestScale, H * DestScale, 0, 491, 214, 87, TeamLC);
+	}
 
 	NewScore = GetTeamScore(TeamIndex);
+
 	if ( NewScore != OldLeftScore )
 	{
 		LeftTeamPulseTime = WorldInfo.TimeSeconds;
 	}
 	OldLeftScore = NewScore;
-	
+
 	if (DestScale < 1.0)
 	{
 		DrawGlowText(string(NewScore), POSX + 97 * ResolutionScaleX, -2 * ResolutionScale, 50 * ResolutionScale, LeftTeamPulseTime, true);
@@ -67,19 +101,21 @@ function DisplayTeamScore()
 		DrawGlowText(string(NewScore), POSX + 124 * ResolutionScaleX, -2 * ResolutionScale, 60 * ResolutionScale, LeftTeamPulseTime, true);
 	}
 
-	Logo.X = POSX + ((TeamIconCenterPoints[0].X) * DestScale * ResolutionScaleX) + (30 * ResolutionScaleX);
-	Logo.Y = ((TeamIconCenterPoints[0].Y) * DestScale * ResolutionScale) + (27.5 * ResolutionScale);
-
-
-   	DisplayTeamLogos(TeamIndex,Logo, 1.5);
+	if ( bShowIndicatorIcons )
+	{
+		Logo.X = POSX + ((TeamIconCenterPoints[0].X) * DestScale * ResolutionScaleX) + (30 * ResolutionScaleX);
+		Logo.Y = ((TeamIconCenterPoints[0].Y) * DestScale * ResolutionScale) + (27.5 * ResolutionScale);
+   		DisplayTeamLogos(TeamIndex,Logo, 1.5);
+	}
 
 	// Draw the Right Team Indicator
-	DestScale = TeamScaleModifier;
+	DestScale = RightTeamScale;
 	TeamIndex = 1 - TeamIndex;
 	GetTeamColor(TeamIndex, TeamLC, TextC);
 	POSX = Canvas.ClipX * 0.51;
 
 	NewScore = GetTeamScore(TeamIndex);
+
 	if ( NewScore != OldRightScore )
 	{
 		RightTeamPulseTime = WorldInfo.TimeSeconds;
@@ -87,13 +123,40 @@ function DisplayTeamScore()
 	OldRightScore = NewScore;
 
 	Canvas.SetPos(POSX,0);
-	Canvas.DrawColorizedTile(IconHudTexture, W * DestScale, H * DestScale, 0, 582, 214, 87, TeamLC);
+	if ( bShowIndicatorIcons )
+	{
+		Canvas.DrawColorizedTile(IconHudTexture, W * DestScale, H * DestScale, 0, 582, 214, 87, TeamLC);
+	}
 	Canvas.DrawColor = WhiteColor;
-	DrawGlowText(string(NewScore), POSX + 0.66*W, -4 * ResolutionScaleX, 50 * ResolutionScale, RightTeamPulseTime, true);
+	if (DestScale < 1.0)
+	{
+		DrawGlowText(string(NewScore), POSX + 0.66*W, -4 * ResolutionScaleX, 50 * ResolutionScale, RightTeamPulseTime, true);
+	}
+	else
+	{
+		DrawGlowText(string(NewScore), POSX + 0.87*W, -2 * ResolutionScale, 60 * ResolutionScale, RightTeamPulseTime, true);
+	}
 
-	Logo.X = (POSX + (TeamIconCenterPoints[1].X) * DestScale * ResolutionScaleX) + (30 * ResolutionScaleX);
-	Logo.Y = ((TeamIconCenterPoints[1].Y) * DestScale * ResolutionScale) + (27.5 * ResolutionScale);
-   	DisplayTeamLogos(TeamIndex,Logo, 1.0);
+	if ( bShowIndicatorIcons )
+	{
+		if (DestScale < 1.0)
+		{
+			Logo.X = (POSX + (TeamIconCenterPoints[1].X) * DestScale * ResolutionScaleX) + (30 * ResolutionScaleX);
+			Logo.Y = ((TeamIconCenterPoints[1].Y) * DestScale * ResolutionScale) + (27.5 * ResolutionScale);
+   			DisplayTeamLogos(TeamIndex,Logo, 1.0);
+		}
+		else
+		{
+			Logo.X = (POSX + 15 * DestScale * ResolutionScaleX) + (30 * ResolutionScaleX);
+			Logo.Y = (27 * DestScale * ResolutionScale) + (27.5 * ResolutionScale);
+	   		DisplayTeamLogos(TeamIndex, Logo, 1.5);
+		}
+	}
+
+	if ( bIsSplitScreen )
+	{
+		Canvas.OrgY = SavedOrgY;
+	}
 }
 
 function int GetTeamScore(byte TeamIndex)
@@ -116,7 +179,7 @@ function Actor GetDirectionalDest(byte TeamIndex)
 
 function DisplayTeamLogos(byte TeamIndex, vector2d POS, optional float DestScale=1.0)
 {
-	if ( bShowDirectional )
+	if ( bShowDirectional && !bIsSplitScreen )
 	{
 		DisplayDirectionIndicator(TeamIndex, POS, GetDirectionalDest(TeamIndex), DestScale );
 	}

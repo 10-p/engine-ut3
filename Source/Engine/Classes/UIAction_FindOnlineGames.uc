@@ -12,6 +12,7 @@ class UIAction_FindOnlineGames extends UIAction
 /** The datastore to perform the search on */
 var() name DataStoreName;
 
+
 cpptext
 {
 	/** Callback for when the event is activated. */

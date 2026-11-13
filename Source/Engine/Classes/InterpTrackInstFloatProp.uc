@@ -4,6 +4,7 @@
 class InterpTrackInstFloatProp extends InterpTrackInstProperty
 	native(Interpolation);
 
+
 cpptext
 {
 	virtual void SaveActorState(UInterpTrack* Track);

@@ -8,6 +8,7 @@ class UIComp_UTGlowString extends UIComp_DrawString
 /** Specifies the glowing style data to use for this widget */
 var(Glow) UIStyleReference GlowStyle;
 
+
 cpptext
 {
 	/* === UUIComp_DrawString interface === */

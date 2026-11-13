@@ -35,6 +35,7 @@ cpptext
 		}
 	}
 };
+;
 
 enum EPointSelection
 {

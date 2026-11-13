@@ -8,6 +8,7 @@ class UIDataProvider extends UIRoot
 	transient
 	abstract;
 
+
 cpptext
 {
 protected:
@@ -276,6 +277,7 @@ struct native transient UIDataProviderField
 	 * DATATYPE_ProviderCollection.  If FieldType is DATATYPE_Provider, the list should contain only one element.
 	 */
 	var	public{private}	array<UIDataProvider>		FieldProviders;
+
 
 structcpptext
 {

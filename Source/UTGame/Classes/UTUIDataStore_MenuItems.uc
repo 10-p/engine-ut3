@@ -8,6 +8,7 @@ class UTUIDataStore_MenuItems extends UIDataStore_GameResource
 	implements(UIListElementCellProvider)
 	Config(Game);
 
+
 cpptext
 {
 	/**
@@ -230,6 +231,7 @@ DefaultProperties
 {
 	Tag=UTMenuItems
 	WriteAccessType=ACCESS_WriteAll
+	GameModeFilter=2//Deathmatch default
 }
 
 

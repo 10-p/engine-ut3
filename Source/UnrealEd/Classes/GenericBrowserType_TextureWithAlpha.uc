@@ -9,6 +9,7 @@ class GenericBrowserType_TextureWithAlpha
 	extends GenericBrowserType_Texture
 	native;
 
+
 cpptext
 {
 	virtual void Init();

@@ -8,6 +8,7 @@ class UIContainer extends UIObject
 	HideDropDown
 	native(UIPrivate);
 
+
 cpptext
 {
 	/* === UUIScreenObject interface === */

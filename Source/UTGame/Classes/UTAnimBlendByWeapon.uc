@@ -11,6 +11,7 @@ var(Animation) name LoopingAnim;
 /** Blend Times */
 var(Animation) float BlendTime;
 
+
 cpptext
 {
 	virtual void OnChildAnimEnd(UAnimNodeSequence* Child, FLOAT PlayedTime, FLOAT ExcessTime);

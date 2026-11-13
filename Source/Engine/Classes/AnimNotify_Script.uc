@@ -6,6 +6,7 @@ class AnimNotify_Script extends AnimNotify
 
 var() name NotifyName;
 
+
 cpptext
 {
 	// AnimNotify interface.

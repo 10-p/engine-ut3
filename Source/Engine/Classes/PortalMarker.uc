@@ -11,6 +11,7 @@ class PortalMarker extends NavigationPoint
 /** the portal being marked by this PortalMarker */
 var PortalTeleporter MyPortal;
 
+
 cpptext
 {
 	virtual void addReachSpecs(AScout* Scout, UBOOL bOnlyChanged);

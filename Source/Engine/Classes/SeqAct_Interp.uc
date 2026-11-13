@@ -4,6 +4,7 @@
 class SeqAct_Interp extends SeqAct_Latent
 	native(Sequence);
 
+
 cpptext
 {
 	// UObject interface.

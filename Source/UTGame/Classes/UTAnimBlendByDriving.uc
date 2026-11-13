@@ -5,6 +5,7 @@
 class UTAnimBlendByDriving extends AnimNodeBlend
 	native(Animation);
 
+
 cpptext
 {
 	virtual	void TickAnim( FLOAT DeltaSeconds, FLOAT TotalWeight );

@@ -30,6 +30,7 @@ var array<SettingsArrayProvider> SettingsArrayProviders;
 /** Whether this provider is a row in a list (removes array handling) */
 var bool bIsAListRow;
 
+
 cpptext
 {
 	/**

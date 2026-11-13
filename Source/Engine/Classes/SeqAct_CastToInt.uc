@@ -20,6 +20,7 @@ cpptext
 		}
 	}
 };
+;
 
 /** If TRUE, the float value will be truncated into the integer rather than rounded into it. */
 var() bool bTruncate;

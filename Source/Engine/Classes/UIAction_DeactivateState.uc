@@ -7,6 +7,7 @@
 class UIAction_DeactivateState extends UIAction_ChangeState
 	native(inherit);
 
+
 cpptext
 {
 	/**

@@ -13,6 +13,7 @@ var(Image)	editinline	const	UIComp_DrawImage		BackgroundImageComponent;
 /** If ture, this panel will clip anything that attempts to render outside of it's bounds */
 var() bool bEnforceClipping;
 
+
 cpptext
 {
 	/* === UIPanel interface === */

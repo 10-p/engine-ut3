@@ -1,9 +1,10 @@
 /**
+ * Copyright 2004-2005 Epic Games, Inc. All Rights Reserved.
+ *
  * +Added support for pulsing and fading the drawing components.  It adds an UpdateFade() function that
  * will return the current fade value giving the deltatime.  The child is responsible for called SetOpacity()
  * passing in whatever value is included.  This is possibly a temporary solution
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
  */
 
 class UIComp_DrawComponents extends UIComponent
@@ -34,6 +35,7 @@ var transient float LastRenderTime;
 var transient float FadeRate;
 
 /** How Much Longer until we reach the target Alpha */
+
 
 cpptext
 {

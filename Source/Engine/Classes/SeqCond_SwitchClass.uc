@@ -4,6 +4,7 @@
 class SeqCond_SwitchClass extends SeqCond_SwitchBase
 	native(Sequence);
 
+
 cpptext
 {
 	/**

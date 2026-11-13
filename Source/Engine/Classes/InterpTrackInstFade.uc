@@ -5,6 +5,7 @@ class InterpTrackInstFade extends InterpTrackInst
 	native(Interpolation);
 
 
+
 cpptext
 {
 	// InterpTrackInst interface

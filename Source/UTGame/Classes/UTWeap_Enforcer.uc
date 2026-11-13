@@ -133,6 +133,7 @@ simulated function CreateOverlayMesh()
 		{
 			OverlayLeftMesh.SetScale(1.00);
 			OverlayLeftMesh.SetOwnerNoSee(LeftMesh.bOwnerNoSee);
+			OverlayLeftMesh.SetOnlyOwnerSee(true);
 			OverlayLeftMesh.SetDepthPriorityGroup(SDPG_Foreground);
 			OverlayLeftMesh.SetSkeletalMesh(LeftMesh.SkeletalMesh);
 			OverlayLeftMesh.AnimSets = LeftMesh.AnimSets;
@@ -670,10 +671,23 @@ function bool DenyPickupQuery(class<Inventory> ItemClass, Actor Pickup)
 {
 	if (ItemClass==Class && DualMode != EDM_Dual)
 	{
-		DualMode = EDM_DualEquipping;
-		BecomeDual();			// Handle any animations/effects locally.
+		DelayedBecomeDual();
 	}
 	return super.DenyPickupQuery(ItemClass, Pickup);
+}
+
+/**
+  * Delay becoming dual if currently bringing up enforcer (for animation reasons)
+  */
+function DelayedBecomeDual()
+{
+	if ( !bLoaded )
+	{
+		SetTimer(0.5, false, 'DelayedBecomeDual');
+		return;
+	}
+	DualMode = EDM_DualEquipping;
+	BecomeDual();			// Handle any animations/effects locally.
 }
 
 /**
@@ -841,19 +855,6 @@ simulated function PlayFireEffects( byte FireModeNum, optional vector HitLocatio
 	// Start muzzle flash effect
 	CauseMuzzleFlash();
 
-	// Play controller vibration
-	if( WorldInfo.NetMode != NM_DedicatedServer )
-	{
-		// only do rumble if we are a player controller
-		if( (Instigator != None) && ( Instigator.IsHumanControlled() ) )
-		{
-			if( UTPlayerController(Instigator.Controller) != None )
-			{
-				UTPlayerController(Instigator.Controller).ClientPlayForceFeedbackWaveform( WeaponFireWaveForm );
-			}
-		}
-	}
-
 	ShakeView();
 
 	TrackShotCount();
@@ -915,6 +916,13 @@ simulated function AkimboCheck()
 {
 	local vector HitLocation, HitNormal;
 	local pawn HitPawn;
+
+	if ( (Instigator == none) || (self != Instigator.Weapon) )
+	{
+		ClearTimer('AkimboCheck');
+		SetAkimbo(FALSE, FALSE);
+		return;
+	}
 
 	// Go akimbo if you are shooting a dead thing within 300 units, or a live thing within 150
 	HitPawn = Pawn( Trace(HitLocation, HitNormal, Location + ((300 * vect(1,0,0)) >> Rotation), Location, TRUE) );
@@ -1343,7 +1351,7 @@ simulated state Active
 	{
 		Super.OnAnimEnd(SeqNode, PlayedTime, ExcessTime);
 
-		if (WorldInfo.NetMode != NM_DedicatedServer && DualMode == EDM_Dual)
+		if (WorldInfo.NetMode != NM_DedicatedServer && DualMode != EDM_SingleWeapon)
 		{
 			PlayWeaponAnimation(LeftIdleAnim, 0.0, true, LeftMesh);
 			PlayArmAnimation(LeftIdleAnim, 0.0, true, true, LeftMesh);

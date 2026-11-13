@@ -7,6 +7,7 @@ class StaticMeshThumbnailRenderer extends DefaultSizedThumbnailRenderer
 	native
 	config(Editor);
 
+
 cpptext
 {
 	/**

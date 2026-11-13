@@ -10,6 +10,7 @@ class SequenceEvent extends SequenceOp
 	native(Sequence)
 	abstract;
 
+
 cpptext
 {
 	// USequenceObject interface

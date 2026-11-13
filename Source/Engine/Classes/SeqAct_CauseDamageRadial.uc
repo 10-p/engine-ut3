@@ -4,6 +4,7 @@
 class SeqAct_CauseDamageRadial extends SequenceAction
 	native(Sequence);
 
+
 cpptext
 {
 	void Activated();

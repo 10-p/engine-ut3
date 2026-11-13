@@ -13,12 +13,8 @@ cpptext
 	virtual void UpdateStatus();
 	virtual void PostEditChange(UProperty* PropertyThatChanged);
 };
-
 /** Name of this event for remote activation */
 var() Name EventName;
-
-/** For use in Kismet, to indicate if this variable is ok. Updated in UpdateStatus. */
-var transient bool bStatusIsOk;
 
 defaultproperties
 {

@@ -53,6 +53,7 @@ var private const array<StaticMeshComponent> FreeSMComponents;
 /** The free MaterialInstanceConstants used by emitters in this pool */
 var private const array<MaterialInstanceConstant> FreeMatInstConsts;
 
+
 cpptext
 {
 	virtual void TickSpecial(FLOAT DeltaTime);

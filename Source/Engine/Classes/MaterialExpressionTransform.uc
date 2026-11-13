@@ -20,6 +20,7 @@ var() const enum EMaterialVectorCoordTransform
 	TRANSFORM_Local
 } TransformType;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

@@ -135,6 +135,7 @@ replication
 		bPlayDamagedEffect, ControllingFlag, Vulnerability, bCapturedByOrb;
 }
 
+
 cpptext
 {
 	virtual void TickSpecial(FLOAT DeltaSeconds);
@@ -360,8 +361,12 @@ function DoOrbHealing()
 
 simulated function bool VerifyOrbLock( UTOnslaughtFlag CheckedFlag )
 {
-	if ( VSize(Location - CheckedFlag.Location) < InvulnerableRadius
-			&& FastTrace(Location + (vect(0,0,1) * InvEffectZOffset), CheckedFlag.Position().Location) )
+	local Actor OrbPosition;
+	
+	OrbPosition = CheckedFlag.Position();
+	if ( OrbPosition != None 
+		&& VSize(Location - OrbPosition.Location) < InvulnerableRadius
+		&& FastTrace(Location + (vect(0,0,1) * InvEffectZOffset), OrbPosition.Location) )
 	{
 		CheckedFlag.LockedNode = self;
 		return true;
@@ -398,7 +403,7 @@ function CheckInvulnerability()
 			{
 				ControllingFlag.LastUsefulTime = WorldInfo.TimeSeconds;
 
-				if ( PrimeCore != None )
+				if ( bIsPrimeNode )
 				{
 					if ( Vulnerability != NewVulnerability )
 					{
@@ -496,6 +501,7 @@ function DisableObjective(Controller InstigatedBy)
 		if ( PRI != None )
 		{
 			PRI.IncrementNodeStat('NODE_DESTROYEDNODE');
+			PRI.IncrementHeroMeter(2.0);
 		}
 	}
 	super.DisableObjective(InstigatedBy);
@@ -570,6 +576,7 @@ function bool CheckFlag(Pawn P)
 	if (bIsActive)
 	{
 		GotoState('NeutralNode');
+		SendChangedEvent(P.Controller);
 	}
 
 	FindNewHomeForFlag(); // NOT UpdateCloseActors(), because we want vehicles to simply swap teams instead of being destroyed and respawned
@@ -600,6 +607,7 @@ function BecomeActive()
 		{
 			Constructor.PlayerReplicationInfo.Score += NodeConstructionScore;
 			UTPlayerReplicationInfo(Constructor.PlayerReplicationInfo).IncrementNodeStat('NODE_NODEBUILT');
+			UTPlayerReplicationInfo(Constructor.PlayerReplicationInfo).IncrementHeroMeter(2.0);
 		}
 		B = UTBot(Constructor);
 		if ( B != None )
@@ -628,22 +636,31 @@ function DelayedFindNewObjectives()
 function OnChangeNodeStatus(UTSeqAct_ChangeNodeStatus Action)
 {
 	local UTTeamGame Game;
+	local UTOnslaughtFlag NewFlag;
 
 	if (Action.InputLinks[0].bHasImpulse || Action.InputLinks[1].bHasImpulse)
 	{
 		Game = UTTeamGame(WorldInfo.Game);
 		if (Game != None && Action.OwnerTeam < ArrayCount(Game.Teams))
 		{
-			ControllingFlag = UTOnslaughtFlag(Game.Teams[Action.OwnerTeam].TeamFlag);
-			if (ControllingFlag != None)
+			NewFlag = UTOnslaughtFlag(Game.Teams[Action.OwnerTeam].TeamFlag);
+			if (NewFlag != None)
 			{
 				Vulnerability = VS_InvulnerableToOrbCapture;
 				bForceNetUpdate = TRUE;
 				if (bIsActive)
 				{
-					GotoState('ObjectiveDestroyed');
+					GotoState('NeutralNode');
 				}
+				ControllingFlag = NewFlag;
+				SetDamagedEffect(false); // remove lightning if the orb was previously nearly gone.
+				bForceNetUpdate = TRUE;
+				Constructor = None;
+				DefenderTeamIndex = ControllingFlag.GetTeamNum();
+				bCapturedByOrb = true;
 				BecomeActive();
+				Health = DamageCapacity;
+				LastCaptureTime = WorldInfo.TimeSeconds;
 			}
 		}
 	}
@@ -799,10 +816,10 @@ simulated state NeutralNode
 
 	event Attach(Actor Other)
 	{
-		local Pawn P;
+		local UTPawn P;
 
-		P = Pawn(Other);
-		if (P != None && P.IsPlayerPawn() && Vehicle(P) == None && !CheckFlag(P))
+		P = UTPawn(Other);
+		if (P != None && P.IsPlayerPawn() && !P.IsHero() && !CheckFlag(P))
 		{
 			if (PoweredBy(P.GetTeamNum()))
 			{
@@ -1284,6 +1301,26 @@ simulated function bool NeedsHealing()
 	return (Health < DamageCapacity);
 }
 
+function bool ShouldGrabFlag(UTOnslaughtSquadAI ONSSquadAI, UTBot B, float Dist)
+{
+	local float CampTime;
+
+	if ( ONSSquadAI.ONSTeamAI.Flag.IsRebuilding() )
+	{
+		// don't camp rebuilding flags for too long
+		if ( !ONSSquadAI.ONSTeamAI.Flag.bFinishedPreBuild )
+		{
+			return false;
+		}
+
+		CampTime = ONSSquadAI.ONSTeamAI.Flag.BuildTime - ONSSquadAI.ONSTeamAI.Flag.GetTimerCount('OrbBuilt');
+		return (CampTime < 2);
+
+		// FIXME - don't go for it if player is camping it?
+	}
+	return true;
+}
+
 function bool TellBotHowToDisable(UTBot B)
 {
 	local UTOnslaughtSquadAI ONSSquadAI;
@@ -1307,11 +1344,15 @@ function bool TellBotHowToDisable(UTBot B)
 			// bot can't just shoot us
 			// and other teammate isn't going for orb or we're closer
 			if ( ONSSquadAI.ONSTeamAI.Flag != None && ONSSquadAI.ONSTeamAI.Flag.Holder == None &&
+				((UTPawn(B.Pawn) == None) || !UTPawn(B.Pawn).IsHero()) &&
+				( WorldInfo.TimeSeconds - B.ForcedFlagDropTime > 8) &&
 				(!ONSSquadAI.ONSTeamAI.FinalCore.PoweredBy(ONSSquadAI.ONSTeamAI.EnemyTeam.TeamIndex) || ONSSquadAI.ONSTeamAI.FinalCore.LinkedTo(self)) )
 			{
 				FlagPosition = ONSSquadAI.ONSTeamAI.Flag.Position();
+
 				Dist = VSize(FlagPosition.Location - B.Pawn.Location);
-				if ( (B.RouteGoal == FlagPosition || B.RouteGoal == ONSSquadAI.ONSTeamAI.Flag.LastAnchor || Dist < 1000.0 || Dist * 2.0 < VSize(Location - B.Pawn.Location)) &&
+
+				if ( ShouldGrabFlag(ONSSquadAI, B, Dist) && (B.RouteGoal == FlagPosition || B.RouteGoal == ONSSquadAI.ONSTeamAI.Flag.LastAnchor || Dist < 1000.0 || Dist * 2.0 < VSize(Location - B.Pawn.Location)) &&
 					(Dist < 1000.0 || IsNeutral() || !B.CanAttack(self)) )
 				{
 					foreach WorldInfo.AllControllers(class'UTBot', OtherB)
@@ -1328,7 +1369,18 @@ function bool TellBotHowToDisable(UTBot B)
 					if (!bCloserTeammate)
 					{
 						B.GoalString = "Get orb";
-						return ONSSquadAI.FindPathToObjective(B, ONSSquadAI.ONSTeamAI.Flag.Position());
+
+						// make sure not already touching
+						if ( ONSSquadAI.ONSTeamAI.Flag.IsInState('Home')
+							&& (VSize(B.Pawn.Location - FlagPosition.Location) < 200) )
+						{
+							ONSSquadAI.ONSTeamAI.Flag.CheckTouching();
+							if ( UTPlayerReplicationInfo(B.PlayerReplicationInfo).bHasFlag )
+							{
+								return B.Squad.FindPathToObjective(B, self);
+							}
+						}
+						return ONSSquadAI.FindPathToObjective(B, FlagPosition);
 					}
 				}
 			}
@@ -1401,6 +1453,12 @@ function bool TellBotHowToHeal(UTBot B)
 
 	if (!TeamLink(B.GetTeamNum()) || Health >= DamageCapacity)
 	{
+		if ( (B.Enemy == None) && B.PlayerReplicationInfo.bHasFlag )
+		{
+			// defend with flag
+			B.MoveToDefensePoint();
+			return true;
+		}
 		return false;
 	}
 
@@ -1475,7 +1533,15 @@ simulated function vector GetHUDOffset(PlayerController PC, Canvas Canvas)
 
 	// if default offset is too high up, don't use it
 	Offset = Super.GetHUDOffset(PC, Canvas);
-	return (Canvas.Project(Location + Offset).Y < 0.1*Canvas.ClipY) ? vect(0,0,210) : Offset;
+	if ( Canvas.Project(Location + Offset).Y < 0.12*Canvas.ClipY )
+	{
+		if ( Canvas.Project(Location + vect(0,0,210)).Y < 0.12*Canvas.ClipY )
+		{
+			return vect(0,0,20);
+		}
+		return vect(0,0,210);
+	}
+	return Offset;
 }
 
 defaultproperties

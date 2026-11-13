@@ -5,6 +5,7 @@ class UTTrajectoryReachSpec extends AdvancedReachSpec
 	native
 	abstract;
 
+
 cpptext
 {
 	virtual void AddToDebugRenderProxy(class FDebugRenderSceneProxy* DRSP);

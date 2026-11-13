@@ -18,6 +18,7 @@ var			float	MaxPitchChange;
 var name RightFlapControl;
 var name LeftFlapControl;
 
+
 cpptext
 {
 	virtual void TickSkelControl(FLOAT DeltaSeconds, USkeletalMeshComponent* SkelComp);

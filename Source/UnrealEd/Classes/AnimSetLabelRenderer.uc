@@ -6,6 +6,7 @@
 class AnimSetLabelRenderer extends ThumbnailLabelRenderer
 	native;
 
+
 cpptext
 {
 protected:

@@ -31,6 +31,7 @@ var PickupFactory ReplacementFactory;
  */
 var PickupFactory OriginalFactory;
 
+
 cpptext
 {
 	virtual APickupFactory* GetAPickupFactory() { return this; }

@@ -1,5 +1,5 @@
 /**
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. Custom Rights Reserved.
  */
 //=============================================================================
 // GenericBrowserType_Custom: Custom resource types
@@ -8,6 +8,7 @@
 class GenericBrowserType_Custom
 	extends GenericBrowserType
 	native;
+
 
 cpptext
 {

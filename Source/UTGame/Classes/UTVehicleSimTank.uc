@@ -10,6 +10,7 @@ var()	float		FrontalCollisionGripFactor;
 /** When no steering - How quickly to get tracks to same speed. */
 var()	float		EqualiseTrackSpeed;
 
+
 cpptext
 {
 	virtual void UpdateVehicle(ASVehicle* Vehicle, FLOAT DeltaTime);

@@ -27,6 +27,7 @@ struct native MusicTrackParamStruct
 	/** Volume the sound to should fade out to */
 	var() float FadeOutVolumeLevel;
 
+	
 	structcpptext
 	{
 	}

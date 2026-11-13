@@ -13,6 +13,7 @@ class SessionSettingsProvider extends UISettingsProvider
 	native(inherit)
 	abstract;
 
+
 cpptext
 {
 	/* === UUIDynamicDataProvider interface === */

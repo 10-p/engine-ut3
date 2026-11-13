@@ -6,6 +6,8 @@
 class UTUIDataProvider_OnlineFriendMessages extends UIDataProvider_OnlineFriendMessages
 	native(UI);
 
+;
+
 cpptext
 {
 	/**
@@ -25,5 +27,4 @@ cpptext
 	virtual UBOOL GetCellFieldValue( FName FieldName, const FName& CellTag, INT ListIndex, FUIProviderFieldValue& out_FieldValue, INT ArrayIndex=INDEX_NONE );
 
 };
-
 

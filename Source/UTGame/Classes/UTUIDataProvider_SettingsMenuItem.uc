@@ -7,6 +7,7 @@ class UTUIDataProvider_SettingsMenuItem extends UTUIResourceDataProvider
 	native(UI)
 	PerObjectConfig;
 
+
 cpptext
 {
 	/** @return 	TRUE if this data provider represents the campaign gametype */

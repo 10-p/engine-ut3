@@ -10,6 +10,7 @@ cpptext
 	UBOOL UpdateOp(FLOAT deltaTime);
 	void DeActivated();
 };
+;
 
 /** Sound cue to play on the targeted actor(s) */
 var() SoundCue PlaySound;

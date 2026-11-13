@@ -5,6 +5,7 @@ class InterpTrackInstEvent extends InterpTrackInst
 	native(Interpolation);
 
 
+
 cpptext
 {
 	/** 

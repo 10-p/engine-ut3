@@ -13,6 +13,7 @@ var() const bool bEnabled;
 /** The time when a primitive in the light environment was last rendered. */
 var transient const float LastRenderTime;
 
+
 cpptext
 {
 	/**

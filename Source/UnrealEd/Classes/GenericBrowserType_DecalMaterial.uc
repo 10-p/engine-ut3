@@ -6,6 +6,7 @@ class GenericBrowserType_DecalMaterial
 	extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

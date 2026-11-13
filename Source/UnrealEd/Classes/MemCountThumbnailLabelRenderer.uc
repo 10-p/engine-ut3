@@ -14,6 +14,7 @@ class MemCountThumbnailLabelRenderer extends ThumbnailLabelRenderer
  */
 var ThumbnailLabelRenderer AggregatedLabelRenderer;
 
+
 cpptext
 {
 protected:

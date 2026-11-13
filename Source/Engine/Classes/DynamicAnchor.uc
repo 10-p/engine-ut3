@@ -17,6 +17,7 @@ class DynamicAnchor extends NavigationPoint
 /** current controller that's using us to navigate */
 var Controller CurrentUser;
 
+
 cpptext
 {
 	/** initializes us with the given user and creates ReachSpecs to connect ourselves to the given endpoints,

@@ -18,6 +18,7 @@ replication
 		bCurrentlyActive;
 }
 
+
 cpptext
 {
 	void SetTemplate(UParticleSystem* NewTemplate, UBOOL bDestroyOnFinish=false);

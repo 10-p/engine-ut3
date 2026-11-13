@@ -4,6 +4,7 @@
 class SeqAct_GetDistance extends SequenceAction
 	native(Sequence);
 
+
 cpptext
 {
 	void Activated();

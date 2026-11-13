@@ -8,16 +8,17 @@ class FogVolumeSphericalDensityComponent extends FogVolumeDensityComponent
 	editinlinenew;
 
 /** This is the density at the center of the sphere, which will be the maximum. */
-var()	interp	float	MaxDensity;
+var()	const	interp	float	MaxDensity;
 
 /** The sphere's center in world space. */
-var()	interp	vector	SphereCenter;
+var()	const	interp	vector	SphereCenter;
 
 /** The sphere's radius. */
-var()	interp	float	SphereRadius;
+var()	const	interp	float	SphereRadius;
 
 /** A preview component for visualizing the sphere in the editor. */
 var const DrawLightRadiusComponent PreviewSphereRadius;
+
 
 cpptext
 {

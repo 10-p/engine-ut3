@@ -12,6 +12,7 @@ var()	float			ConeRadius;
 var()	float			ConeAngle;
 var()	int				ConeSides;
 
+
 cpptext
 {
 	// UPrimitiveComponent interface.

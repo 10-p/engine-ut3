@@ -29,6 +29,7 @@ var() enum EDefensePriority
 /** sprites used for this actor in the editor, depending on which team DefendedObjective is on (if possible to determine in editor) */
 var editoronly array<Texture2D> TeamSprites;
 
+
 cpptext
 {
 	virtual void PostEditChange(UProperty* PropertyThatChanged);

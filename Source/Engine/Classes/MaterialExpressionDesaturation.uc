@@ -12,6 +12,7 @@ var ExpressionInput	Input;
 var ExpressionInput	Percent;
 var() LinearColor	LuminanceFactors;	// Color component factors for converting a color to greyscale.
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

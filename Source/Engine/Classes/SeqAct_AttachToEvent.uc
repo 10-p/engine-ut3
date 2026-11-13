@@ -11,6 +11,7 @@ cpptext
 {
 	void Activated();
 };
+;
 
 defaultproperties
 {

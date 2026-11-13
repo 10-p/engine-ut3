@@ -4,6 +4,7 @@
 class RB_Spring extends ActorComponent
 	native(Physics);
 
+
 cpptext
 {
 	// ActorComponent interface

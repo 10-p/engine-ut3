@@ -61,6 +61,7 @@ var transient float StartOffset[3];
 /** Sets of text used for the scrolling credits. */
 var transient array<string>	 TextSets;
 
+
 cpptext
 {
 	virtual void Tick( FLOAT DeltaTime );

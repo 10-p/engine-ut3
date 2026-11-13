@@ -7,6 +7,7 @@
 class SeqEvent_RigidBodyCollision extends SequenceEvent
 	native(Sequence);
 
+
 cpptext
 {
 	void CheckRBCollisionActivate( const FRigidBodyCollisionInfo& OriginatorInfo, const FRigidBodyCollisionInfo& InstigatorInfo1,

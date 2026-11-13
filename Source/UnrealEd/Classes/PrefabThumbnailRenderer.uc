@@ -7,6 +7,7 @@ class PrefabThumbnailRenderer extends IconThumbnailRenderer
 	native
 	config(Editor);
 
+
 cpptext
 {
 	virtual void Draw(UObject* Object,EThumbnailPrimType,INT X,INT Y,

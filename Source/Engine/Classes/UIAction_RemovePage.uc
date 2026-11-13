@@ -1,7 +1,7 @@
 /**
  * Removes an existing tab page from a tab control.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved
  */
 class UIAction_RemovePage extends UIAction_TabControl;
 

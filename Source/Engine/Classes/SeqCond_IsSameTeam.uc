@@ -4,6 +4,7 @@
 class SeqCond_IsSameTeam extends SequenceCondition
 	native(Sequence);
 
+
 cpptext
 {
 	virtual void Activated();

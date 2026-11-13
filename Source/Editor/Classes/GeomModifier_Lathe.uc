@@ -13,6 +13,7 @@ var(Settings) int	TotalSegments;
 var(Settings) int	Segments;
 var(Settings) EAxis	Axis;
 
+
 cpptext
 {
 	/**

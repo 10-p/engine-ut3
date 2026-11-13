@@ -16,6 +16,7 @@ class Component extends Object
 var const native Class	TemplateOwnerClass;
 var const native name	TemplateName;
 
+
 cpptext
 {
 	/**

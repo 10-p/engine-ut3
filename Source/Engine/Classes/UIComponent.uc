@@ -9,6 +9,7 @@ class UIComponent extends Component
 	abstract
 	DependsOn(UIRoot);
 
+
 cpptext
 {
 	/* === UObject interface === */

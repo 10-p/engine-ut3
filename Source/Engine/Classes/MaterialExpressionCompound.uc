@@ -18,6 +18,7 @@ var() string							Caption;
 /** IF TRUE, the nodes encapsulated by compound expression are drawn in the material editor. */
 var() bool								bExpanded;
  
+
 cpptext
 {
 	/**

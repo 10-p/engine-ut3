@@ -6,6 +6,7 @@ class UTSeqAct_TurretTrack extends SeqAct_Interp
 	native(Sequence)
 	hidecategories(SeqAct_Interp);
 
+
 cpptext
 {
 	virtual UBOOL UpdateOp(FLOAT deltaTime);

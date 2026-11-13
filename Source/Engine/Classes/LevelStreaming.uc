@@ -68,6 +68,7 @@ var const transient float							LastVolumeUnloadRequestTime;
 /** Whether this level streaming object's level should be unloaded and the object be removed from the level list.			*/
 var const transient bool							bIsRequestingUnloadAndRemoval;
 
+
 cpptext
 {
 	/**

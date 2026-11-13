@@ -7,6 +7,7 @@ class SequenceObject extends Object
 	abstract
 	hidecategories(Object);
 
+
 cpptext
 {
 	virtual void CheckForErrors() {};

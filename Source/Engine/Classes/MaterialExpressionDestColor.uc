@@ -12,6 +12,7 @@ class MaterialExpressionDestColor extends MaterialExpression
  * for use in a material
  */
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

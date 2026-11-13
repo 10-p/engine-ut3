@@ -11,6 +11,7 @@ class AnimNodeEditInfo_AimOffset extends AnimNodeEditInfo
 var native const pointer	EditWindow{class WxAnimAimOffsetEditor};	
 var	AnimNodeAimOffset		EditNode;
 
+
 cpptext
 {
 	virtual void OnDoubleClickNode(UAnimNode* InNode, class WxAnimTreeEditor* InEditor);

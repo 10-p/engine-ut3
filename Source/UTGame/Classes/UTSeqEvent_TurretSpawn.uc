@@ -7,6 +7,7 @@ class UTSeqEvent_TurretSpawn extends SequenceEvent
 	hidecategories(SequenceEvent);
 
 var name TurretGroupName;
+
 cpptext
 {
 	virtual void OnCreated();

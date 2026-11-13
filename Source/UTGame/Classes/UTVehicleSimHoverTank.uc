@@ -55,6 +55,7 @@ var		float				TargetHeading;
 /** If true, tank will turn in place when just steering is applied. */
 var()	bool				bTurnInPlaceOnSteer;
 
+
 cpptext
 {
 	virtual void UpdateVehicle(ASVehicle* Vehicle, FLOAT DeltaTime);

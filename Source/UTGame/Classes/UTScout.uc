@@ -19,6 +19,7 @@ var class<UTPawn> PrototypePawnClass;
 var name SpecialReachSpecsWarningLog;
 
 var name SizePersonFindName;
+
 cpptext
 {
 	virtual void AddSpecialPaths(INT NumPaths, UBOOL bOnlyChanged);

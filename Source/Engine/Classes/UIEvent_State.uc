@@ -7,6 +7,7 @@ class UIEvent_State extends UIEvent
 	native(inherit)
 	abstract;
 
+
 cpptext
 {
 	/**

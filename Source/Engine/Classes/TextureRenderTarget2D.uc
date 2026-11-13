@@ -29,6 +29,7 @@ var() TextureAddress AddressX;
 /** The addressing mode to use for the Y axis.								*/
 var() TextureAddress AddressY;
 
+
 cpptext
 {
 	/**

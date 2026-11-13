@@ -10,6 +10,7 @@ class DistributionFloatConstantCurve extends DistributionFloat
 /** Keyframe data for how output constant varies over time. */
 var()	interpcurvefloat		ConstantCurve;
 	
+
 cpptext
 {
 	virtual FLOAT GetValue( FLOAT F = 0.f, UObject* Data = NULL );

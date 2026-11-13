@@ -10,6 +10,7 @@ var()	MaterialInterface	NewMaterial;
 /** Index in the Materials array to replace with NewMaterial when this action is activated. */
 var()	INT					MaterialIndex;
 
+
 cpptext
 {
 	// UObject interface.

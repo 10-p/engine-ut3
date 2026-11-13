@@ -10,6 +10,7 @@ class PlayerInput extends Input within PlayerController
 	transient
 	native(UserInterface);
 
+
 cpptext
 {
 	/**

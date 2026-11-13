@@ -40,6 +40,7 @@ var()	string					UseForFaction;
 /** Used for easily setting */
 var()	LightingChannelContainer	CharLightingChannels;
 
+
 cpptext
 {
 	/** Utility for getting the component for a particular part of the preview character. */

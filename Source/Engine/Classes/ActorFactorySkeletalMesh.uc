@@ -5,6 +5,7 @@ class ActorFactorySkeletalMesh extends ActorFactory
 	config(Editor)
 	native;
 
+
 cpptext
 {
 	virtual AActor* CreateActor( const FVector* const Location, const FRotator* const Rotation, const class USeqAct_ActorFactory* const ActorFactoryData );

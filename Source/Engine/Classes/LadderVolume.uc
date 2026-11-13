@@ -18,6 +18,7 @@ var() bool  bAllowLadderStrafing;  // if true, players on ladder can strafe side
 
 var Pawn PendingClimber;
 
+
 cpptext
 {
 	virtual INT AddMyMarker(AActor *S);

@@ -9,6 +9,7 @@ class UTAnimBlendByVehicle extends UTAnimBlendBase
 var bool	  	bLastPawnDriving;
 var Vehicle 	LastVehicle;
 
+
 cpptext
 {
 	virtual	void TickAnim( FLOAT DeltaSeconds, FLOAT TotalWeight );

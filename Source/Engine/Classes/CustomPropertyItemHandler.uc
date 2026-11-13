@@ -10,6 +10,7 @@
 interface CustomPropertyItemHandler
 	native;
 
+
 cpptext
 {
 	/**

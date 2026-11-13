@@ -39,6 +39,7 @@ struct native EditorStaticSwitchParameterValue extends EditorParameterValue
 {
     var() bool		ParameterValue;
 
+
 structcpptext
 {
 	/** Constructor */
@@ -59,6 +60,7 @@ struct native ComponentMaskParameter
 	var() bool B;
 	var() bool A;
 
+
 structcpptext
 {
 	/** Constructor */
@@ -75,6 +77,7 @@ structcpptext
 struct native EditorStaticComponentMaskParameterValue extends EditorParameterValue
 {
     var() ComponentMaskParameter		ParameterValue;
+
 
 structcpptext
 {
@@ -101,6 +104,7 @@ var() array<EditorStaticSwitchParameterValue>			StaticSwitchParameterValues;
 var() array<EditorStaticComponentMaskParameterValue>	StaticComponentMaskParameterValues;
 var	  MaterialInstanceConstant							SourceInstance;
 var const transient duplicatetransient	  array<Guid>										VisibleExpressions;
+
 
 cpptext
 {

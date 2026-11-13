@@ -22,6 +22,7 @@
 class SeqAct_ModifyObjectList extends SeqAct_SetSequenceVariable
 	native(Sequence);
 
+
 cpptext
 {
 	/**

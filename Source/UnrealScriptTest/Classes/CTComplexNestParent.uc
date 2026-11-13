@@ -3,7 +3,7 @@
  * This component contains a component property, and is assigned to the value of a component property in ComponentTestActor_ComplexNesting.
  * The component assigned to this component's component property has components of its own.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved
  */
 class CTComplexNestParent extends TestComponentsBase
 	native;

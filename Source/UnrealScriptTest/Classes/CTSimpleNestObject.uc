@@ -1,7 +1,7 @@
 /**
  * Used for testing and verifying actors which contain instanced subobjects which contain components that do not themselves contain components.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved
  */
 class CTSimpleNestObject extends TestClassBase
 	native;

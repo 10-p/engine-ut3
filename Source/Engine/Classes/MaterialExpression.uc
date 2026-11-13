@@ -31,6 +31,7 @@ var const MaterialExpressionCompound	Compound;
 /** A description that level designers can add (shows in the material editor UI). */
 var() string				Desc;
 
+
 cpptext
 {
 	// UObject interface.

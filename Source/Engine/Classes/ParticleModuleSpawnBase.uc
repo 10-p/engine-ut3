@@ -4,22 +4,12 @@
 class ParticleModuleSpawnBase extends ParticleModule
 	native(Particle)
 	editinlinenew
+	collapsecategories
 	hidecategories(Object)
 	abstract;
 
-/** 
- *	If TRUE, the SpawnRate of the SpawnModule of the emitter will be processed.
- *	If mutliple Spawn modules are 'stacked' in an emitter, if ANY of them 
- *	have this set to FALSE, it will not process the SpawnModule SpawnRate.
- */
 var(Spawn)	bool				bProcessSpawnRate;
 
-/** 
- *	If TRUE, the BurstList of the SpawnModule of the emitter will be processed.
- *	If mutliple Spawn modules are 'stacked' in an emitter, if ANY of them 
- *	have this set to FALSE, it will not process the SpawnModule BurstList.
- */
-var(Burst)	bool				bProcessBurstList;
 
 cpptext
 {
@@ -69,5 +59,4 @@ cpptext
 defaultproperties
 {
 	bProcessSpawnRate=true
-	bProcessBurstList=true
 }

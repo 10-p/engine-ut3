@@ -9,6 +9,7 @@ class GenericBrowserType_FaceFXAsset
 	extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

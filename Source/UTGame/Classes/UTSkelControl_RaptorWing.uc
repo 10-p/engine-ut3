@@ -42,6 +42,7 @@ var	transient	bool	bInitialized;
 /** true if was already folding up wings because of descent */
 var bool bAlreadyDescending;
 
+
 cpptext
 {
 	virtual void TickSkelControl(FLOAT DeltaSeconds, USkeletalMeshComponent* SkelComp);

@@ -62,6 +62,7 @@ event bool GenerateCurveData(out array<float> RequiredKeyInTimes, out array<Pres
 }
 
 /** */
+
 cpptext
 {
 }

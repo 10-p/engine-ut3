@@ -8,6 +8,7 @@ class DirectionalLightToggleable extends DirectionalLight
 	placeable;
 
 
+
 cpptext
 {
 public:

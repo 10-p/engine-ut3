@@ -1,5 +1,5 @@
 /**
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
  */
 class UTVWeap_RaptorGun extends UTVehicleWeapon
 	HideDropDown;
@@ -162,9 +162,4 @@ defaultproperties
 
 	ConsoleLockAim=0.9
 	LockAim=0.93
-
-	Begin Object Class=ForceFeedbackWaveform Name=ForceFeedbackWaveformShooting1
-		Samples(0)=(LeftAmplitude=30,RightAmplitude=30,LeftFunction=WF_Constant,RightFunction=WF_Constant,Duration=0.120)
-	End Object
-	WeaponFireWaveForm=ForceFeedbackWaveformShooting1
 }

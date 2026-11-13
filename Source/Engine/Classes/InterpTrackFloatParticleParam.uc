@@ -5,6 +5,7 @@ class InterpTrackFloatParticleParam extends InterpTrackFloatBase
  * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
  */
 
+
 cpptext
 {
 	// InterpTrack interface

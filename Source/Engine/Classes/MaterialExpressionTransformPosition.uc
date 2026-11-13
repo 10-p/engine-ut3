@@ -17,6 +17,7 @@ var() const enum EMaterialPositionTransform
 
 } TransformType;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

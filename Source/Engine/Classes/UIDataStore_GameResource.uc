@@ -28,6 +28,7 @@ var	config								array<GameResourceDataProvider>		ElementProviderTypes;
 /** collection of list element provider instances that are associated with each ElementProviderType */
 var	const	private	native	transient	MultiMap_Mirror						ListElementProviders{TMultiMap<FName,class UUIResourceDataProvider*>};
 
+
 cpptext
 {
 	/* === UUIDataStore_GameResource interface === */

@@ -18,6 +18,7 @@ var() float Exponent;
 /** The normal to dot with the camera vector */
 var ExpressionInput	Normal;
 
+
 cpptext
 {
 	virtual INT Compile(FMaterialCompiler* Compiler);

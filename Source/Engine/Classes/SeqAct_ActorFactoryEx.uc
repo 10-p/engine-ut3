@@ -7,6 +7,7 @@
 class SeqAct_ActorFactoryEx extends SeqAct_ActorFactory
 	native(Sequence);
 
+
 cpptext
 {
 	virtual void UpdateDynamicLinks();

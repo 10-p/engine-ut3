@@ -7,43 +7,47 @@
 class ParticleModuleTypeDataTrail2 extends ParticleModuleTypeDataBase
 	native(Particle)
 	editinlinenew
+	collapsecategories
 	hidecategories(Object);
 
 //*************************************************************************************************
 // General Trail Variables
 //*************************************************************************************************
-/** The tesselation amount to use for each trail				*/
-var(Trail)		int		TessellationFactor;
+/** The tesselation amount to use for each trail											*/
+var(Trail)										int						TessellationFactor;
 
-/** The distance between particles for full TessellationFactor	*/
-var				float	TessellationFactorDistance;
+/** The distance between particles for full TessellationFactor								*/
+//var(Trail)										float					TessellationFactorDistance;
+var												float					TessellationFactorDistance;
 
-/** The strength to apply to the tangents						*/
-var(Trail)		float	TessellationStrength;
+/** The strength to apply to the tangents													*/
+var(Trail)										float					TessellationStrength;
 
-/** The number of times to tile the texture along each trail	*/
-var(Trail)		int		TextureTile;
+/** The number of times to tile the texture along each trail								*/
+var(Trail)										int						TextureTile;
 
-/** The number of sheets to render								*/
-var				int		Sheets;
+/** The number of sheets to render															*/
+//var(Trail)										int						Sheets;
+var												int						Sheets;
 
-/** The number of live trails									*/
-var(Trail)		int		MaxTrailCount;
+/** The number of live trails																*/
+var(Trail)										int						MaxTrailCount;
 
-/** Max particles per trail										*/
-var(Trail)		int		MaxParticleInTrailCount;
+/** Max particles per trail																	*/
+var(Trail)										int						MaxParticleInTrailCount;
 
 //*************************************************************************************************
 // Trail Rendering Variables
 //*************************************************************************************************
-var(Rendering)	bool	RenderGeometry;
-var(Rendering)	bool	RenderDirectLine;
-var(Rendering)	bool	RenderLines;
-var(Rendering)	bool	RenderTessellation;
+var(Rendering)								bool						RenderGeometry;
+var(Rendering)								bool						RenderDirectLine;
+var(Rendering)								bool						RenderLines;
+var(Rendering)								bool						RenderTessellation;
 
 //*************************************************************************************************
 // C++ Text
 //*************************************************************************************************
+
 cpptext
 {
 	virtual void	PreSpawn(FParticleEmitterInstance* Owner, FBaseParticle* Particle);

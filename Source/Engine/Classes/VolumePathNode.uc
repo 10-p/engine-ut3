@@ -19,6 +19,7 @@ class VolumePathNode extends PathNode
  */
 var() float StartingRadius, StartingHeight;
 
+
 cpptext
 {
 	virtual UBOOL CanConnectTo(ANavigationPoint* Dest, UBOOL bCheckDistance);

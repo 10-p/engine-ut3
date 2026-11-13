@@ -7,6 +7,7 @@ class PlayerStart extends NavigationPoint
 	native
 	hidecategories(Collision);
 
+
 cpptext
 {
 	void addReachSpecs(AScout *Scout, UBOOL bOnlyChanged=0);

@@ -130,6 +130,7 @@ struct native NetViewer
 	var vector ViewLocation;
 	var vector ViewDir;
 
+	
 	structcpptext
 	{
 		FNetViewer(UNetConnection* InConnection, FLOAT DeltaSeconds);
@@ -142,6 +143,8 @@ var const array<NetViewer> ReplicationViewers;
 
 var						string					NextURL;
 var						float					NextSwitchCountdown;
+var						string					LastTravelErrorURL;
+var						string					LastTravelErrorCode;
 
 /** Maximum size of textures for packed light and shadow maps */
 var()					int						PackedLightAndShadowMapTextureSize;
@@ -287,6 +290,10 @@ enum EConsoleType
 	CONSOLE_PS3,
 };
 
+/** Set during demo playback (WARNING: May not be reliable at the very start of demos, e.g. demo actors PostBeginPlay etc.) */
+var bool bWithinDemoPlayback;
+
+
 cpptext
 {
 	// UObject interface.
@@ -404,7 +411,7 @@ native simulated static final function bool IsConsoleBuild(optional EConsoleType
 /** Returns whether script is executing within the editor. */
 native simulated static final function bool IsPlayInEditor() const;
 
-native simulated final function ForceGarbageCollection( optional bool bFullPurge );
+native simulated final function ForceGarbageCollection();
 
 native simulated final function VerifyNavList();
 
@@ -464,6 +471,22 @@ event ServerTravel(string URL, optional bool bAbsolute)
 			NextSwitchCountdown = 0;
 		}
 	}
+}
+
+/**
+ * Called when the game fails to travel to a particular URL (NOTE: May not be called under all circumstances)
+ *
+ * @param TravelURL:	The URL which could not be travelled to
+ * @param Error:	The error message for the failed travel
+ * @param ErrorCode:	A 'code' for easily identifying specific travel errors in script
+ */
+simulated event TravelFailed(string TravelURL, string Error, optional string ErrorCode)
+{
+	LastTravelErrorURL = TravelURL;
+	LastTravelErrorCode = ErrorCode;
+
+	if (Game != none)
+		Game.TravelFailed(TravelURL, Error, ErrorCode);
 }
 
 //
@@ -610,12 +633,9 @@ native final function CommitMapChange(optional bool bShouldSkipLevelStartupEvent
  * that should be maintained (player teams, etc)
  * This codepath is designed for worlds that use little or no level streaming and gametypes where the game state
  * is reset/reloaded when transitioning. (like UT)
- * @param URL - the URL to travel to; must be on the same server as the current URL
- * @param bAbsolute (opt) - if true, URL is absolute, otherwise relative
- * @param MapPackageGuid (opt) - the GUID of the map package to travel to - this is used to find the file when it has been autodownloaded,
- * 				so it is only needed for clients
+ * @param URL the URL to travel to; must be relative to the current URL (same server)
  */
-native final function SeamlessTravel(string URL, optional bool bAbsolute, optional init Guid MapPackageGuid);
+native final function SeamlessTravel(string URL, optional bool bAbsolute);
 
 /** @return whether we're currently in a seamless transition */
 native final function bool IsInSeamlessTravel();
@@ -642,21 +662,16 @@ native final function SetMapInfo(MapInfo NewMapInfo);
 
 native final function string GetMapName(optional bool bIncludePrefix);
 
+/** @return Returns true if the specified map file exists
+ *	NOTE: Treats the input string as a URL, so it's safe to input "WAR-Torlan?LinkSetup=blah" etc.
+ */
+native static final function bool MapExists(string MapName);
+
 /** @return the current detail mode */
 native final function EDetailMode GetDetailMode();
 
 /** @return whether a demo is being recorded */
 native final function bool IsRecordingDemo();
-/** @return whether a demo is being played back */
-native final function bool IsPlayingDemo();
-
-
-/**
- * This function will do what ever memory tracking we have enabled.  Basically there are a myriad of memory tracking/leak detection
- * methods and this function abstracts all of that.
- **/
-native function DoMemoryTracking();
-
 
 defaultproperties
 {

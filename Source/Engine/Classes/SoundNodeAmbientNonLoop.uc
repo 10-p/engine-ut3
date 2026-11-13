@@ -28,6 +28,7 @@ struct native AmbientSoundSlot
 
 var()								array<AmbientSoundSlot>	SoundSlots;
 
+
 cpptext
 {
 	// USoundNode interface.

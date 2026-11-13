@@ -74,6 +74,7 @@ var		transient	bool	bOldPlayRecoil;
 /** Internal, evaluates recoil is doing an effect and needs to be applied */
 var		transient	bool	bApplyControl;
 
+
 cpptext
 {
 	/** Pull aim information from Pawn */

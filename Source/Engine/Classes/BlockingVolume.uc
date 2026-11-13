@@ -11,6 +11,7 @@ class BlockingVolume extends Volume
 
 var() bool bClampFluid;
 
+
 cpptext
 {
 	UBOOL IgnoreBlockingBy( const AActor *Other ) const;

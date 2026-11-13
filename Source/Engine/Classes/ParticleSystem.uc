@@ -145,6 +145,7 @@ native function						SetCurrentLODMethod(ParticleSystemLODMethod InMethod);
 native function bool				SetLODDistance(int LODLevelIndex, float InDistance);
 
 //
+
 cpptext
 {
 	// UObject interface.

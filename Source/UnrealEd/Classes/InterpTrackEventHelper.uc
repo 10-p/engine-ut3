@@ -7,6 +7,7 @@
 class InterpTrackEventHelper extends InterpTrackHelper
 	native;
 
+
 cpptext
 {
 	/** Checks track-dependent criteria prior to adding a new keyframe.

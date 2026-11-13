@@ -8,6 +8,7 @@ var() float	RootYawSpeedThresh;
 var() float TurnInPlaceBlendSpeed;
 var const transient UTPawn OwnerUTP;
 
+
 cpptext
 {
 	// AnimNode interface

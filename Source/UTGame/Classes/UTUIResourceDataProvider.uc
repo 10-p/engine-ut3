@@ -7,6 +7,7 @@ class UTUIResourceDataProvider extends UIResourceDataProvider
 	native(UI)
 	config(Game);
 
+
 cpptext
 {
 	/**

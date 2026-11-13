@@ -21,6 +21,7 @@ var	transient	noimport	int		GamepadID;
  */
 var()		bool		bAutoTargetOwner;
 
+
 cpptext
 {
 	/* === USequenceOp interface */

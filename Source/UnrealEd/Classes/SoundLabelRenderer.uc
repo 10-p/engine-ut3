@@ -6,6 +6,7 @@
 class SoundLabelRenderer extends ThumbnailLabelRenderer
 	native;
 
+
 cpptext
 {
 protected:

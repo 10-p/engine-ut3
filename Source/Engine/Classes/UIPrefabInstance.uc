@@ -8,6 +8,7 @@ class UIPrefabInstance extends UIObject
 	notplaceable
 	HideDropDown;
 
+
 cpptext
 {
 	/* === UIPrefabInstance interface === */

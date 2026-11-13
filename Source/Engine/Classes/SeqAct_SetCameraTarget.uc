@@ -8,6 +8,7 @@ cpptext
 {
 	void Activated();
 };
+;
 
 /** Internal.  Holds a ref to the new desired camera target. */
 var transient Actor		CameraTarget;

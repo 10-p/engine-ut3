@@ -4,6 +4,7 @@
 class SeqVar_RandomInt extends SeqVar_Int
 	native(Sequence);
 
+
 cpptext
 {
 	virtual INT* GetIntRef()

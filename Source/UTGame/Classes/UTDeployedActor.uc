@@ -22,6 +22,7 @@ var DynamicLightEnvironmentComponent LightEnvironment;
 
 var repnotify bool bDeployed;
 
+
 cpptext
 {
 	virtual UBOOL IgnoreBlockingBy( const AActor *Other) const;
@@ -65,6 +66,31 @@ event BaseChange()
 	}
 }
 
+/**
+ * HurtRadius()
+ * Hurt locally authoritative actors within the radius.
+ */
+simulated function bool HurtRadius( float DamageAmount,
+								    float InDamageRadius,
+				    class<DamageType> DamageType,
+									float Momentum,
+									vector HurtOrigin,
+									optional actor IgnoredActor,
+									optional Controller InstigatedByController = Instigator != None ? Instigator.Controller : None,
+									optional bool bDoFullDamage
+									)
+{
+	if ( bHurtEntry )
+		return false;
+
+	if (InstigatedByController == None)
+	{
+		InstigatedByController = InstigatorController;
+	}
+
+	return Super.HurtRadius(DamageAmount, InDamageRadius, DamageType, Momentum, HurtOrigin, None, InstigatedByController, bDoFullDamage);
+}
+
 simulated event ReplicatedEvent(name VarName)
 {
 	if ( VarName == 'bDeployed' )
@@ -93,12 +119,6 @@ function Reset()
 
 simulated event Attach(Actor Other)
 {
-	if ( Other.IsA('UTPawn') || Other.IsA('UTVehicle_Hoverboard') )
-	{
-		Velocity += 100 * VRand();
-		Velocity.Z = 200;
-		SetPhysics(PHYS_Falling);
-	}
 }
 
 defaultproperties

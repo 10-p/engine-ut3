@@ -13,6 +13,7 @@ class UIPropertyDataProvider extends UIDataProvider
  */
 var const	array<class<Property> >		ComplexPropertyTypes;
 
+
 cpptext
 {
 	/* === UUIPropertyDataProvider interface === */

@@ -49,6 +49,7 @@ var(Color)		rawdistributionfloat		AlphaOverLife;
 
 //*-----------------------------------------------------------------------------*/
 //*-----------------------------------------------------------------------------*/
+
 cpptext
 {
 	virtual void	Spawn(FParticleEmitterInstance* Owner, INT Offset, FLOAT SpawnTime);

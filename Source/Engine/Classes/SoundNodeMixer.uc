@@ -10,6 +10,7 @@ class SoundNodeMixer extends SoundNode
 /** A volume for each input.  Automatically sized. */
 var() export editfixedsize array<float>	InputVolume;
 
+
 cpptext
 {
 	// USoundNode interface.

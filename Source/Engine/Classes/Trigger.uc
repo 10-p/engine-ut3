@@ -7,6 +7,7 @@ class Trigger extends Actor
 	placeable
 	native;
 
+
 cpptext
 {
 	// AActor interface.

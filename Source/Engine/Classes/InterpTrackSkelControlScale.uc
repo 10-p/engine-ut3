@@ -4,6 +4,7 @@
 class InterpTrackSkelControlScale extends InterpTrackFloatBase
 	native(Interpolation);
 
+
 cpptext
 {
 	// InterpTrack interface

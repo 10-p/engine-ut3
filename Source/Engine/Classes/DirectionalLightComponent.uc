@@ -14,6 +14,7 @@ class DirectionalLightComponent extends LightComponent
  */
 var(AdvancedLighting)	float	TraceDistance;
 
+
 cpptext
 {
 	virtual FLightSceneInfo* CreateSceneInfo() const;

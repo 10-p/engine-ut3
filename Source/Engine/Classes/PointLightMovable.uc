@@ -8,6 +8,7 @@ class PointLightMovable extends PointLight
 	placeable;
 
 
+
 cpptext
 {
 public:

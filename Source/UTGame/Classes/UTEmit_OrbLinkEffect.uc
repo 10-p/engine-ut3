@@ -6,6 +6,7 @@
 class UTEmit_OrbLinkEffect extends UTEmitter
 	native(Onslaught);
 
+
 cpptext
 {
 	virtual void TickSpecial(FLOAT DeltaTime);

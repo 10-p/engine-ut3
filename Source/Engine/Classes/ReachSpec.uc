@@ -13,6 +13,7 @@ const BLOCKEDPATHCOST = 10000000; // any path cost >= this value indicates the p
 /** pointer to object in navigation octree */
 var native transient const editconst pointer NavOctreeObject{struct FNavigationOctreeObject};
 
+
 cpptext
 {
 	/*

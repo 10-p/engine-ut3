@@ -129,6 +129,7 @@ defaultproperties
 	CompressionQuality=40
 }
 
+
 cpptext
 {
 	/** UObject interface. */

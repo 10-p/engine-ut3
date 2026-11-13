@@ -11,6 +11,7 @@ class DistributionFloat extends Component
 
 struct native RawDistributionFloat extends RawDistribution
 {
+
 structcpptext
 {
 #if !CONSOLE
@@ -43,6 +44,7 @@ structcpptext
 
 	var() export noclear DistributionFloat Distribution;
 };
+
 
 cpptext
 {

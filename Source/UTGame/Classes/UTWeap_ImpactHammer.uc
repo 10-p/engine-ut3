@@ -57,9 +57,15 @@ var ParticleSystem AltHitEffect;
 /** played when target is killed by hammer */
 var CameraAnim ImpactKillCameraAnim;
 
+
 cpptext
 {
 	virtual void TickSpecial( FLOAT DeltaSeconds );
+}
+
+function float RelativeStrengthVersus(Pawn P, float Dist)
+{
+	return FMax(0, (2500 - Dist)/2500);
 }
 
 simulated function SetSkin(Material NewMaterial)
@@ -157,6 +163,19 @@ function byte BestMode()
 		P = UTPawn(B.Enemy);
 		return (P != None && (P.bIsInvulnerable || P.ShieldBeltArmor > 0)) ? 1 : 0;
 	}
+}
+
+/**
+  * Always keep charging impact hammer
+  */
+function bool CanAttack(Actor Other)
+{
+	return true;
+}
+
+function float SuggestAttackStyle()
+{
+	return 1.0;
 }
 
 reliable client function ClientAutoFire()
@@ -323,15 +342,18 @@ simulated function ProcessInstantHit( byte FiringMode, ImpactInfo Impact )
 					P.TakeDamage(Damage, Instigator.Controller, Impact.HitLocation, Force * Impact.RayDir, InstantHitDamageTypes[0], Impact.HitInfo, self);
 
 					PC = UTPlayerController(Instigator.Controller);
-					if (P.Health <= 0 && PC != None && !class'GameInfo'.static.UseLowGore(WorldInfo) )
+					if (P.Health <= 0 && PC != None )
 					{
-						UTDT = class<UTDamageType>(InstantHitDamageTypes[0]);
-						if (UTDT != None)
+						if ( !class'GameInfo'.static.UseLowGore(WorldInfo) )
 						{
-							CameraEffect = UTDT.static.GetDeathCameraEffectInstigator(P);
-							if (CameraEffect != None)
+							UTDT = class<UTDamageType>(InstantHitDamageTypes[0]);
+							if (UTDT != None)
 							{
-								UTPlayerController(Instigator.Controller).ClientSpawnCameraEffect(CameraEffect);
+								CameraEffect = UTDT.static.GetDeathCameraEffectInstigator(P);
+								if (CameraEffect != None)
+								{
+								UTPlayerController(Instigator.Controller).ClientSpawnGoreCameraEffect(CameraEffect);
+								}
 							}
 						}
 						PC.ClientPlayCameraAnim(ImpactKillCameraAnim);
@@ -342,7 +364,7 @@ simulated function ProcessInstantHit( byte FiringMode, ImpactInfo Impact )
 				{
 					SelfDamage = MinSelfDamage + (SelfDamageScale * Damage);
 					Impact.HitActor.TakeDamage(0, Instigator.Controller, Impact.HitLocation, Force * Impact.RayDir, InstantHitDamageTypes[0], Impact.HitInfo, self);
-					Instigator.TakeDamage(SelfDamage, Instigator.Controller, Location, SelfForceScale * Force * Impact.RayDir, InstantHitDamageTypes[0], Impact.HitInfo, self);
+					Instigator.TakeDamage(SelfDamage, Instigator.Controller, Instigator.Location, SelfForceScale * Force * Impact.RayDir, InstantHitDamageTypes[0], Impact.HitInfo, self);
 					WeaponPlaySound(ImpactJumpSound);
 				}
 			}
@@ -608,8 +630,6 @@ simulated function bool CanViewAccelerationWhenFiring()
 	return TRUE;
 }
 
-
-
 defaultproperties
 {
 	WeaponColor=(R=255,G=255,B=128,A=255)
@@ -739,9 +759,4 @@ defaultproperties
 	AltHitEffect=ParticleSystem'WP_ImpactHammer.Particles.P_WP_ImpactHammer_Secondary_Hit_Impact'
 
 	ImpactKillCameraAnim=CameraAnim'Camera_FX.Gameplay.C_Impact_CharacterGib_Near'
-
-	Begin Object Class=ForceFeedbackWaveform Name=ForceFeedbackWaveformShooting1
-		Samples(0)=(LeftAmplitude=100,RightAmplitude=60,LeftFunction=WF_LinearDecreasing,RightFunction=WF_LinearDecreasing,Duration=0.10)
-	End Object
-	WeaponFireWaveForm=ForceFeedbackWaveformShooting1
 }

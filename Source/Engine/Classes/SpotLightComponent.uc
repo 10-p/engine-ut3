@@ -13,6 +13,7 @@ var() float OuterConeAngle;
 var const DrawLightConeComponent PreviewInnerCone;
 var const DrawLightConeComponent PreviewOuterCone;
 
+
 cpptext
 {
 	// UActorComponent interface.

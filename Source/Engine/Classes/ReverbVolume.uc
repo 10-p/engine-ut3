@@ -70,6 +70,7 @@ var()							ReverbSettings		Settings;
 /** Next volume in linked listed, sorted by priority in descending order. */
 var const noimport transient	ReverbVolume		NextLowerPriorityVolume;
 
+
 cpptext
 {
 	/**

@@ -7,6 +7,7 @@ class UIState_Focused extends UIState
 	native(UIPrivate)
 	hidedropdown;
 
+
 cpptext
 {
 	/**

@@ -6,6 +6,7 @@ class SequenceVariable extends SequenceObject
 	native(Sequence)
 	abstract;
 
+
 cpptext
 {
 	// UObject interface

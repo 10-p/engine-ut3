@@ -6,6 +6,7 @@
 class UIAction_GetListItemCount extends UIAction
 	native(inherit);
 
+
 cpptext
 {
 	/**

@@ -24,6 +24,7 @@ cpptext
 		}
 	}
 };
+;
 
 /** Max distance before allowing activation */
 var() float MaxSightDistance;

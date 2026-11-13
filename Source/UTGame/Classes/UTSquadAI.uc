@@ -173,7 +173,7 @@ function rotator GetFacingRotation()
 	return Rot;
 }
 
-function actor FormationCenter()
+function actor FormationCenter(Controller C)
 {
 	if ( (SquadObjective != None) && (SquadObjective.DefenderTeamIndex == Team.TeamIndex) )
 		return SquadObjective;
@@ -409,7 +409,7 @@ function bool FindNewEnemyFor(UTBot B, bool bSeeEnemy)
 	}
 	for ( i=0; i<ArrayCount(Enemies); i++ )
 	{
-		if (Enemies[i] != None && Enemies[i].Health > 0 && Enemies[i].Controller != None && !WorldInfo.GRI.OnSameTeam(Enemies[i], B))
+	    if (Enemies[i] != None && Enemies[i].Health > 0 && Enemies[i].Controller != None && (B.bBetrayTeam || !WorldInfo.GRI.OnSameTeam(Enemies[i], B)) )
 		{
 			if ( BestEnemy == None )
 			{
@@ -468,44 +468,61 @@ function bool UnderFire(Pawn NewThreat, UTBot Ignored)
 
 function float AssessThreat( UTBot B, Pawn NewThreat, bool bThreatVisible )
 {
-	local float ThreatValue, NewStrength, Dist;
+	local float ThreatValue, Dist;
+	local bool bCloseThreat;
 
-	NewStrength = B.RelativeStrength(NewThreat);
-	ThreatValue = FClamp(NewStrength, 0, 1);
+	ThreatValue = 0.5;
+
 	Dist = VSize(NewThreat.Location - B.Pawn.Location);
-	if ( Dist < 2000 )
+	
+	if ( Dist < 2500 )
 	{
-		ThreatValue += 0.2;
-		if ( Dist < 1500 )
-			ThreatValue += 0.2;
-		if ( Dist < 1000 )
-			ThreatValue += 0.2;
-		if ( Dist < 500 )
-			ThreatValue += 0.2;
+		bCloseThreat = true;
+		ThreatValue += (2500 - Dist)/2500;
+	}
+
+	// prefer enemies bot is good at killing
+	if ( (B.Pawn != None) && (B.Pawn.Weapon != None) )
+	{
+		ThreatValue += B.Pawn.Weapon.RelativeStrengthVersus(NewThreat, Dist);
 	}
 
 	if ( bThreatVisible )
 		ThreatValue += 1;
-	if ( (NewThreat != B.Enemy) && (B.Enemy != None) )
+
+	if ( UTPawn(NewThreat) != None )
+	{
+		if ( UTPawn(NewThreat).IsHero() )
+		{
+			ThreatValue += 2.5;
+		}
+	}
+	else if ( (UTVehicle(NewThreat) != None) && UTVehicle(NewThreat).bKeyVehicle )
+	{
+		ThreatValue += 0.25;
+	}
+
+	if ( NewThreat == B.Enemy )
+	{
+		if ( bThreatVisible && bCloseThreat )
+		{
+			ThreatValue += 0.1 * FMax(0, 5 - B.Skill);
+		}
+	}
+	else if ( B.Enemy != None )
 	{
 		if ( !bThreatVisible )
 			ThreatValue -= 5;
 		else if ( WorldInfo.TimeSeconds - B.LastSeenTime > 2 )
+		{
 			ThreatValue += 1;
+		}
 		if ( Dist > 0.7 * VSize(B.Enemy.Location - B.Pawn.Location) )
 			ThreatValue -= 0.25;
 		ThreatValue -= 0.2;
-
-		if ( B.IsHunting() && (NewStrength < 0.2)
-			&& (WorldInfo.TimeSeconds - FMax(B.LastSeenTime,B.AcquireTime) < 2.5) )
-			ThreatValue -= 0.3;
 	}
 
 	ThreatValue = ModifyThreat(ThreatValue,NewThreat,bThreatVisible,B);
-	if ( NewThreat.IsHumanControlled() )
-	{
-		ThreatValue += 0.25;
-	}
 
 	//`log(B.GetHumanReadableName()$" assess threat "$ThreatValue$" for "$NewThreat.GetHumanReadableName());
 	return ThreatValue;
@@ -542,7 +559,7 @@ function bool NearFormationCenter(Pawn P)
 {
 	local Actor Center;
 
-	Center = FormationCenter();
+	Center = FormationCenter(P.Controller);
 	if ( Center == None )
 		return true;
 	if ( Center == SquadLeader.Pawn )
@@ -690,7 +707,7 @@ function bool TryToIntercept(UTBot B, Pawn P, Actor RouteGoal)
 		}
 		else
 		{
-			`log("Not attacking intercepted enemy!");
+			//`log("Not attacking intercepted enemy!");
 			B.MoveTarget = P;
 			B.SetAttractionState();
 			return true;
@@ -740,11 +757,9 @@ function bool LeaveVehicleToReachObjective(UTBot B, Actor O)
 }
 
 /** returns whether bot must be on foot to use the given objective (if so, bot will get out of any vehicle just before reaching it) */
-function bool MustCompleteOnFoot(Actor O)
+function bool MustCompleteOnFoot(Actor O, optional Pawn P)
 {
 	local UTGameObjective Objective;
-
-	//@fixme FIXME: should return false if defending the objective (GetOrders() == 'Defend' && O.GetTeamNum() == Team.TeamIndex)?
 
 	if (UTCarriedObject(O) != None)
 	{
@@ -774,7 +789,7 @@ function LeaveVehicleAtParkingSpot(UTBot B, Actor O)
 		else
 		{
 			DeployableVehicle = B.GetDeployableVehicle();
-			if (DeployableVehicle != None && !DeployableVehicle.IsDeployed())
+			if (DeployableVehicle != None && !DeployableVehicle.DeployActivated())
 			{
 				DeployableVehicle.SetTimer(0.01, false, 'ServerToggleDeploy');
 			}
@@ -825,7 +840,7 @@ function bool ShouldUndeployVehicle(UTBot B)
 	local UTVehicle_Deployable DeployableVehicle;
 
 	DeployableVehicle = B.GetDeployableVehicle();
-	if (DeployableVehicle != None && DeployableVehicle.IsDeployed() && (Pawn(B.Focus) == None || !B.Pawn.CanAttack(B.Focus)))
+	if (DeployableVehicle != None && DeployableVehicle.ShouldUndeploy(B) )
 	{
 		B.PerformCustomAction(UndeployVehicle);
 		return true;
@@ -898,7 +913,7 @@ function bool FindPathToObjective(UTBot B, Actor O)
 		}
 	}
 
-	if (Vehicle(B.Pawn) != None && MustCompleteOnFoot(O))
+	if (UTVehicle(B.Pawn) != None && MustCompleteOnFoot(O, B.Pawn))
 	{
 		if (VSize(O.Location - B.Pawn.Location) <= B.Pawn.GetCollisionRadius())
 		{
@@ -919,12 +934,10 @@ function bool FindPathToObjective(UTBot B, Actor O)
 			B.SetAttractionState();
 			return true;
 		}
-		else if (UTVehicle(B.Pawn) != None && UTVehicle(B.Pawn).bKeyVehicle && UTVehicle(B.Pawn).NumPassengers() < Team.Size )
+		else if ( UTVehicle(B.Pawn).bKeyVehicle && CloseEnoughToObjective(B, O) )
 		{
-			if (CloseEnoughToObjective(B, O))
-			{
-				return false;
-			}
+			B.WaitToDeploy();
+			return false;
 		}
 		else if (LeaveVehicleToReachObjective(B, O))
 		{
@@ -941,7 +954,7 @@ function bool FindPathToObjective(UTBot B, Actor O)
 		}
 	}
 
-	if ( O != RouteObjective )
+	if ( (O != RouteObjective) || ((UTVehicle(B.Pawn) != None) && UTVehicle(B.Pawn).ImportantVehicle()) )
 		return B.SetRouteToGoal(O);
 
 	// see if we should wait for some more friendlies to catch up
@@ -999,7 +1012,7 @@ function bool FindPathToObjective(UTBot B, Actor O)
 		}
 	}
 
-	B.MoveTarget = B.FindPathToSquadRoute(B.Pawn.bCanPickupInventory && (Vehicle(B.Pawn) == None));
+	B.MoveTarget = B.FindPathToSquadRoute(B.Pawn.bCanPickupInventory && (Vehicle(B.Pawn) == None)&& !B.bForceNoDetours);
 	return B.StartMoveToward(O);
 }
 
@@ -1202,7 +1215,7 @@ function SetObjective(UTGameObjective O, bool bForceUpdate)
 
 function Retask(UTBot B)
 {
-	if (Vehicle(B.Pawn) != None && (B.Pawn.bStationary || (UTVehicle(B.Pawn) != None && UTVehicle(B.Pawn).bIsOnTrack)) && B.Pawn.GetVehicleBase() == None)
+	if (Vehicle(B.Pawn) != None && (UTVehicle_Deployable(B.Pawn) == None) && (B.Pawn.bStationary || (UTVehicle(B.Pawn) != None && UTVehicle(B.Pawn).bIsOnTrack)) && B.Pawn.GetVehicleBase() == None)
 	{
 		//get out of turrets when objective changes
 		Vehicle(B.Pawn).DriverLeave(false); // should be OK to call directly here
@@ -1440,7 +1453,7 @@ function bool TellBotToFollow(UTBot B, Controller C)
 
 function bool AllowTaunt(UTBot B)
 {
-	return ( FRand() < 0.5 );
+	return ( FRand() < 0.5 - 0.06 * B.Skill );
 }
 
 function AddTransientCosts(UTBot B, float f)
@@ -1501,7 +1514,7 @@ function bool AssignSquadResponsibility(UTBot B)
 
 function float MaxVehicleDist(Pawn P)
 {
-	if (SquadObjective != None && MustCompleteOnFoot(SquadObjective))
+	if (SquadObjective != None && MustCompleteOnFoot(SquadObjective, P))
 	{
 		return FMin(3000.0, VSize(SquadObjective.Location - P.Location));
 	}
@@ -1522,6 +1535,12 @@ function bool AllowContinueOnFoot(UTBot B, UTVehicle V)
 	{
 		return true;
 	}
+	
+	if ( V.bKeyVehicle )
+	{
+		return false;
+	}
+	
 	// if defender and can see enemy, kill enemy before bailing
 	if (GetOrders() == 'Defend')
 	{
@@ -1547,7 +1566,7 @@ function bool AllowContinueOnFoot(UTBot B, UTVehicle V)
 		}
 	}
 	// never if in key vehicle, unless must to complete objective
-	if (V.bKeyVehicle || (B.Enemy != None && V.ImportantVehicle()))
+	if ( V.ImportantVehicle() )
 	{
 		if (SquadObjective == None)
 		{
@@ -1665,7 +1684,8 @@ function bool GotoVehicle(UTVehicle SquadVehicle, UTBot B)
 
 	BestEntry = SquadVehicle.GetMoveTargetFor(B.Pawn);
 
-	if ( B.Pawn.ReachedDestination(BestEntry) )
+	if ( (SquadVehicle.bHasCustomEntryRadius && SquadVehicle.InCustomEntryRadius(B.Pawn)) ||
+		B.Pawn.ReachedDestination(BestEntry) )
 	{
 		if (Vehicle(B.Pawn) != None)
 		{
@@ -1686,7 +1706,7 @@ function bool GotoVehicle(UTVehicle SquadVehicle, UTBot B)
 		B.RouteGoal = SquadVehicle;
 		B.MoveTarget = BestEntry;
 		SquadVehicle.SetReservation(B);
-		B.GoalString = "Go to vehicle 1 "$BestEntry;
+		B.GoalString = "Go to vehicle 1 "$BestEntry$" to "$Squadvehicle;
 		B.SetAttractionState();
 		return true;
 	}
@@ -1697,7 +1717,7 @@ function bool GotoVehicle(UTVehicle SquadVehicle, UTBot B)
 		B.RouteGoal = SquadVehicle;
 		SquadVehicle.SetReservation(B);
 		B.MoveTarget = BestPath;
-		B.GoalString = "Go to vehicle 2 "$BestPath;
+		B.GoalString = "Go to vehicle 2 through "$BestPath$" to "$Squadvehicle;
 		B.SetAttractionState();
 		return true;
 	}
@@ -1713,7 +1733,7 @@ function bool GotoVehicle(UTVehicle SquadVehicle, UTBot B)
 		B.RouteGoal = SquadVehicle;
 		SquadVehicle.SetReservation(B);
 		B.MoveTarget = BestEntry;
-		B.GoalString = "Go to vehicle 3 "$BestEntry;
+		B.GoalString = "Go to vehicle 3 "$BestEntry$" to "$Squadvehicle;
 		B.SetAttractionState();
 		return true;
 	}
@@ -1782,7 +1802,7 @@ function bool CheckTowing(UTBot B, UTVehicle V)
 		}
 		else
 		{
-			if (SquadLeader != None && SquadLeader != B && (B.Skill + B.Tactics > 2.0 || PlayerController(SquadLeader) != None))
+			if (SquadLeader != None && SquadLeader != B && (B.Skill + B.Tactics >= 2.0 || PlayerController(SquadLeader) != None))
 			{
 				OtherV = UTVehicle(SquadLeader.Pawn);
 				if (OtherV != None && OtherV.Class != V.Class && OtherV.IsGoodTowTruck() && V.TryAttachingTowCable(B, OtherV))
@@ -1796,7 +1816,7 @@ function bool CheckTowing(UTBot B, UTVehicle V)
 			{
 				foreach WorldInfo.AllControllers(class'Controller', C)
 				{
-					if (B.Skill + B.Tactics > 2.0 || PlayerController(C) != None)
+					if (B.Skill + B.Tactics >= 2.0 || PlayerController(C) != None)
 					{
 						OtherV = UTVehicle(C.Pawn);
 						if ( OtherV != None && OtherV.Class != V.Class && OtherV.IsGoodTowTruck() &&
@@ -1824,10 +1844,9 @@ function bool CheckVehicle(UTBot B)
 	local UTBot S;
 	local PlayerController PC;
 	local bool bSkip, bVisible;
-	local UTPawn P;
 	local UTSquadAI Squad;
 
-	if (UTGame(WorldInfo.Game).bDemoMode || UTHoldSpot(B.DefensePoint) != None)
+	if ( (UTHoldSpot(B.DefensePoint) != None) || ((UTPawn(B.Pawn) != None) && UTPawn(B.Pawn).IsHero()) )
 	{
 		return false;
 	}
@@ -1858,6 +1877,13 @@ function bool CheckVehicle(UTBot B)
 		return false;
 	}
 
+	if ( UTVehicle(B.Pawn) != None && UTVehicle(B.Pawn).CriticalChargeAttack(B) )
+	{
+		B.GoalString = "Charge";
+		B.DoCharge();
+		return true;
+	}
+
 	if ( (Vehicle(B.Pawn) == None) && (Vehicle(B.RouteGoal) != None) && (NavigationPoint(B.Movetarget) != None) )
 	{
 		if ( VSize(B.Pawn.Location - B.RouteGoal.Location) < B.Pawn.GetCollisionRadius() + Vehicle(B.RouteGoal).GetCollisionRadius() + B.Pawn.VehicleCheckRadius * 1.5 )
@@ -1870,7 +1896,7 @@ function bool CheckVehicle(UTBot B)
 		{
 			ForEach LocalPlayerControllers(class'PlayerController', PC)
 			{
-				if ( (PC.PlayerReplicationInfo.Team == Team) && (PC.Pawn != None) && (Vehicle(PC.Pawn) == None) )
+				if ( (PC.PlayerReplicationInfo.Team == Team) && (PC.Pawn != None) && ((Vehicle(PC.Pawn) == None) || (UTVehicle_Hoverboard(PC.Pawn) != None)) )
 				{
 					bSkip = true;
 					break;
@@ -1926,7 +1952,9 @@ function bool CheckVehicle(UTBot B)
 		}
 	}
 	if ( B.LastSearchTime == WorldInfo.TimeSeconds )
+	{
 		return false;
+	}
 
 	BotVehicle = Vehicle(B.Pawn);
 	if (BotVehicle != None)
@@ -1969,11 +1997,15 @@ function bool CheckVehicle(UTBot B)
 		}
 		// if in passenger seat of a multi-person vehicle, get out if no driver
 		V = UTVehicle(BotVehicle.GetVehicleBase());
-		if ( V != None && V.Driver == None && (SquadLeader == B || SquadLeader.RouteGoal == None || SquadLeader.RouteGoal != V)
+		if ( V != None )
+		{
+			if ( V.Driver == None && (SquadLeader == B || SquadLeader.RouteGoal == None || SquadLeader.RouteGoal != V)
 			&& !V.IsDriverSeat(BotVehicle) )
 		{
 			B.LeaveVehicle(true);
 			return true;
+		}
+			return false;
 		}
 
 		V = UTVehicle(BotVehicle);
@@ -1998,7 +2030,7 @@ function bool CheckVehicle(UTBot B)
 	}
 	else if ( PlayerController(SquadLeader) != None )
 	{
-		return false;
+		return CheckHoverboard(B);
 	}
 
 	// check other squadmember vehicle
@@ -2106,30 +2138,68 @@ function bool CheckVehicle(UTBot B)
 		}
 	}
 
-
 	if (SquadVehicle == None)
 	{
-		P = UTPawn(B.Pawn);
-		// if no vehicle nearby, objective is far away, and no visible enemies, use hoverboard
-		if ( P != None && P.bHasHoverboard && P.Anchor != None && UTGameObjective(P.Anchor) == None &&
-			WorldInfo.TimeSeconds - B.LastTryHoverboardTime > 2.0 &&
-			(B.PlayerReplicationInfo.bHasFlag || !B.NeedWeapon()) && B.LostContact(3.0) && !B.Pawn.IsFiring() && !B.IsShootingObjective() &&
-			( !B.IsDefending() || ( (B.DefensePoint == None || VSize(B.DefensePoint.Location - P.Location) > 1000.0) &&
-						(B.DefensivePosition == None || VSize(B.DefensivePosition.Location - P.Location) > 1000.0) ) ) &&
-			(SquadObjective == None || (VSize(SquadObjective.Location - P.Location) > 1200.0 && !B.ActorReachable(SquadObjective))) &&
-			P.HoverboardClass.default.CylinderComponent.CollisionRadius <= P.Anchor.MaxPathSize.Radius &&
-			P.HoverboardClass.default.CylinderComponent.CollisionHeight <= P.Anchor.MaxPathSize.Height )
-		{
-			B.LastTryHoverboardTime = WorldInfo.TimeSeconds;
-			// can't start up hoverboard during async work - call it delayed instead
-			B.GoalString = "Get on hoverboard";
-			B.PerformCustomAction(GetOnHoverboard);
-			return true;
-		}
-		return false;
+		return CheckHoverboard(B);
 	}
 
 	return GotoVehicle(SquadVehicle, B);
+}
+
+function bool CheckHoverboard(UTBot B)
+{
+	local UTPawn P;
+
+	P = UTPawn(B.Pawn);
+
+	// if no vehicle nearby, objective is far away, and no visible enemies, use hoverboard
+	if ( P != None && P.bHasHoverboard && P.Anchor != None && UTGameObjective(P.Anchor) == None &&
+			WorldInfo.TimeSeconds - B.LastTryHoverboardTime > 4.0 &&
+		(B.PlayerReplicationInfo.bHasFlag || !B.NeedWeapon()) 
+		&& ShouldUseHoverboard(B)
+		&& !B.Pawn.IsFiring() && !B.IsShootingObjective() &&
+		( !B.IsDefending() || ( (B.DefensePoint == None || VSize(B.DefensePoint.Location - P.Location) > 1600.0) &&
+					(B.DefensivePosition == None || VSize(B.DefensivePosition.Location - P.Location) > 1600.0) ) ) &&
+		(SquadObjective == None || (VSize(SquadObjective.Location - P.Location) > 1200.0 && !B.ActorReachable(SquadObjective))) &&
+		P.HoverboardClass.default.CylinderComponent.CollisionRadius <= P.Anchor.MaxPathSize.Radius &&
+		P.HoverboardClass.default.CylinderComponent.CollisionHeight <= P.Anchor.MaxPathSize.Height 
+		&& (LiftCenter(P.Anchor) == None) )
+	{
+		B.LastTryHoverboardTime = WorldInfo.TimeSeconds;
+		// can't start up hoverboard during async work - call it delayed instead
+		B.GoalString = "Get on hoverboard";
+		B.PerformCustomAction(GetOnHoverboard);
+		return true;
+	}
+	return false;
+}
+
+function bool ShouldUseHoverboard(UTBot B)
+{
+	local UTBot EnemyBot;
+
+	// if no enemy, or have lost him, hoverboard is good
+	if ( B.LostContact(2.0) )
+		return true;
+
+	// was I recently shot at?
+	if ( WorldInfo.TimeSeconds - FMax(B.LastUnderFire, UTPawn(B.Pawn).AccumulationTime) < 2.0 )
+		return false;
+
+	// is an enemy paying attention to me?
+	ForEach WorldInfo.AllControllers(class'UTBot', EnemyBot)
+	{
+		if ( (EnemyBot.Enemy == B.Pawn) && (EnemyBot.Focus == B.Pawn) 
+			&& (!B.PlayerReplicationInfo.bHasFlag || (VSize(EnemyBot.Pawn.Location - B.Pawn.Location) < 3000)) )
+		{
+			return false;
+		}
+	}
+
+	// is player looking at me?
+	return ( (PlayerController(B.Enemy.Controller) != None)
+		&& (VSize(B.Enemy.Location - B.Pawn.Location) > 1600)
+		&& ((Vector(B.Enemy.Controller.Rotation) dot (B.Pawn.Location - B.Enemy.Location)) < 0.75) );
 }
 
 //return a value indicating how useful this vehicle is to the bot
@@ -2237,6 +2307,10 @@ function bool CheckSuperItem(UTBot B, float SuperDist)
 			{
 				VFactory.bTransientEndPoint = true;
 				bFoundSomething = true;
+				if ( VFactory.ChildVehicle.bKeyVehicle )
+				{
+					SuperDist = 16000.0;
+				}
 			}
 		}
 		Game = UTGame(WorldInfo.Game);
@@ -2254,6 +2328,10 @@ function bool CheckSuperItem(UTBot B, float SuperDist)
 					{
 						V.Anchor.bTransientEndPoint = true;
 						bFoundSomething = true;
+					}
+					if ( V.bKeyVehicle )
+					{
+						SuperDist = 16000.0;
 					}
 				}
 			}
@@ -2335,7 +2413,7 @@ function bool CheckSquadObjectives(UTBot B)
 	}
 	V = Vehicle(B.Pawn);
 	// see if should get superweapon/ pickup
-	if (B.Skill > 1.0)
+	if (B.Skill > 0.5)
 	{
 		if (B.Pawn.bCanPickupInventory)
 		{
@@ -2426,7 +2504,9 @@ function bool CheckSquadObjectives(UTBot B)
 	else if ( SquadObjective == None )
 		return TellBotToFollow(B,SquadLeader);
 	else if ( GetOrders() == 'Freelance' && (UTVehicle(B.Pawn) == None || !UTVehicle(B.Pawn).bKeyVehicle) )
+	{
 		return false;
+	}
 	else
 	{
 		if ( SquadObjective.DefenderTeamIndex != Team.TeamIndex )
@@ -2461,7 +2541,8 @@ function bool CheckSquadObjectives(UTBot B)
 			B.LoseEnemy();
 		if ( B.Enemy != None )
 		{
-			if ( B.LineOfSightTo(B.Enemy) || (WorldInfo.TimeSeconds - B.LastSeenTime < 3 && (SquadObjective == None || !SquadObjective.TeamLink(Team.TeamIndex))) )
+			if ( B.LineOfSightTo(B.Enemy) || (WorldInfo.TimeSeconds - B.LastSeenTime < 3 && (SquadObjective == None || !SquadObjective.TeamLink(Team.TeamIndex))) 
+				&& (UTVehicle(B.Pawn) == None || !UTVehicle(B.Pawn).bKeyVehicle) )
 			{
 				B.FightEnemy(false, 0);
 				return true;
@@ -2474,7 +2555,7 @@ function bool CheckSquadObjectives(UTBot B)
 		if ( !B.bInitLifeMessage )
 		{
 			B.bInitLifeMessage = true;
-			B.SendMessage(None, 'INPOSITION', 10);
+			B.SendMessage(None, 'INPOSITION', 25);
 		}
 
 		if ( B.DefensePoint != None )
@@ -2619,7 +2700,7 @@ simulated function DisplayDebug(HUD HUD, out float YL, out float YPos)
 	if ( SquadObjective == None )
 		Canvas.DrawText("     ORDERS "$GetOrders()$" on "$GetItemName(string(self))$" no objective. Leader "$SquadLeader.GetHumanReadableName(), false);
 	else
-		Canvas.DrawText("     ORDERS "$GetOrders()$" on "$GetItemName(string(self))$" objective "$GetItemName(string(SquadObjective))$". Leader "$SquadLeader.GetHumanReadableName(), false);
+		Canvas.DrawText("     ORDERS "$GetOrders()$" on "$GetItemName(string(self))$" objective "$SquadObjective.GetHumanReadableName()$". Leader "$SquadLeader.GetHumanReadableName(), false);
 
 	YPos += YL;
 	Canvas.SetPos(4,YPos);
@@ -2708,7 +2789,7 @@ function NavigationPoint FindDefensivePositionFor(UTBot B)
 		return B.FindRandomDest();
 	}
 
-	Center = FormationCenter();
+	Center = FormationCenter(B);
 	if (Center == None)
 	{
 		Center = B.Pawn;
@@ -2804,26 +2885,39 @@ function float RateDefensivePosition(NavigationPoint N, UTBot CurrentBot, Actor 
 function bool AcceptableDefensivePosition(NavigationPoint N, UTBot B)
 {
 	local Actor Center;
+	local UTVehicle_Deployable DeployableVehicle;
 
-	if (UTVehicle(B.Pawn) != None && UTVehicle(B.Pawn).bIsOnTrack)
+	if ( UTVehicle(B.Pawn) != None ) 
 	{
-		return (UTTrackTurretPathNode(N) != None);
+		if ( UTVehicle(B.Pawn).bIsOnTrack)
+		{
+			return (UTTrackTurretPathNode(N) != None);
+		}
+		DeployableVehicle = B.GetDeployableVehicle();
+		if ( DeployableVehicle == None )
+		{
+			if ( UTVehicle(B.Pawn).IsArtillery() )
+				return true;
+		}
+		else if ( !DeployableVehicle.GoodDefensivePosition() )
+		{
+			DeployableVehicle.bNotGoodArtilleryPosition = false;
+			return false;
+		}
 	}
-	else
+	
+	Center = FormationCenter(B);
+	if (Center == None)
 	{
-		Center = FormationCenter();
-		if (Center == None)
-		{
-			Center = B.Pawn;
-		}
-		else if ( Vehicle(B.Pawn) != None && UTGameObjective(Center) != None &&
-			UTGameObjective(Center).VehicleParkingSpots.Find(N) != INDEX_NONE )
-		{
-			// if in vehicle, allow parking spots as defense positions (regardless of distance or LOS)
-			return true;
-		}
-		return (VSize(N.Location - Center.Location) <= GetMaxDefenseDistanceFrom(Center, B) && RateDefensivePosition(N, B, Center) > 0);
+		Center = B.Pawn;
 	}
+	else if ( Vehicle(B.Pawn) != None && UTGameObjective(Center) != None &&
+		UTGameObjective(Center).VehicleParkingSpots.Find(N) != INDEX_NONE )
+	{
+		// if in vehicle, allow parking spots as defense positions (regardless of distance or LOS)
+		return true;
+	}
+	return (VSize(N.Location - Center.Location) <= GetMaxDefenseDistanceFrom(Center, B) && RateDefensivePosition(N, B, Center) > 0);
 }
 
 /** @return the objective the given bot wants to spawn at */

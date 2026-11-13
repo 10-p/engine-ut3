@@ -27,6 +27,7 @@ delegate vector EntireBeamVelocity()
 }
 
 
+
 cpptext
 {
 	virtual void TickSkelControl(FLOAT DeltaSeconds, USkeletalMeshComponent* SkelComp);

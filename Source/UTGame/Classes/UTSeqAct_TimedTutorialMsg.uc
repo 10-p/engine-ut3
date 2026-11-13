@@ -23,6 +23,7 @@ var transient bool bFinished;
 var transient float TimeSinceCreated;
 
 
+
 cpptext
 {
 	virtual UBOOL UpdateOp(FLOAT deltaTime);

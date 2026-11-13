@@ -9,6 +9,7 @@ class GenericBrowserType_AnimTree
 	extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

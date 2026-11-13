@@ -23,6 +23,7 @@ var		bool				bIsDriving;
 var		float				ActualSteering;
 var     float               TimeSinceThrottle;
 
+
 cpptext
 {
 	// SVehicleSimBase interface.

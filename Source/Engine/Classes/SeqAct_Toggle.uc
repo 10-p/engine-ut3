@@ -8,6 +8,7 @@ cpptext
 {
 	void Activated();
 };
+;
 
 /**
  * Determines whether this class should be displayed in the list of available ops in the UI's kismet editor.

@@ -95,6 +95,7 @@ var AudioComponent  CurveSound;
 /** Texture coordinates for SelfDestruct tooltip*/
 var TextureCoordinates ViperSelfDestructToolTipIcon;
 
+
 cpptext
 {
 	virtual void TickSpecial( FLOAT DeltaSeconds );
@@ -116,6 +117,9 @@ simulated function PostBeginPlay()
 
 	GlideBlend = AnimNodeBlend(Mesh.FindAnimNode('GlideNode'));
 	IdleAnimNode = AnimNodeSequence(Mesh.FindAnimNode('IdleAnim'));
+
+	// hack the radius
+	SetMaxRadius(SoundNodeAttenuation(EngineSound.SoundCue.FirstNode));
 }
 
 simulated function SetVehicleEffectParms(name TriggerName, ParticleSystemComponent PSC)
@@ -583,9 +587,23 @@ function bool TooCloseToAttack(Actor Other)
 	else
 	{
 		Other.GetBoundingCylinder(OtherRadius, OtherHeight);
-		return (VSize2D(Other.Location - Location) < OtherRadius + CylinderComponent.CollisionRadius + 50.0);
+		return (VSize2D(Other.Location - Location) < OtherRadius + CylinderComponent.CollisionRadius + 150.0);
 	}
 }
+
+
+function bool RecommendCharge(UTBot B, Pawn Enemy)
+{
+	if ( B.Skill < 1 + FRand() )
+	{
+		return false;
+	}
+	if ( Vehicle(Enemy) == None )
+	{
+		return (VSize(Location - Enemy.Location) < 1000.0 + 3000.0*FRand());
+	}
+	return false;
+}	
 
 defaultproperties
 {
@@ -597,7 +615,7 @@ defaultproperties
 
 	bLightArmor=true
 
-	Health=160
+	Health=200
 	MeleeRange=-100.0
 	ExitRadius=160.0
 	bTakeWaterDamageWhileDriving=false
@@ -715,7 +733,7 @@ defaultproperties
 	ObjectiveGetOutDist=750.0
 	MaxDesireability=0.6
 	SpawnRadius=125.0
-	MomentumMult=3.0
+	MomentumMult=3.2
 	GlideSpeedReductionRate=1.0
 
 	BaseEyeheight=40
@@ -731,4 +749,5 @@ defaultproperties
 	bEjectKilledBodies=true
 
 	HornIndex=2
+	VehicleIndex=13
 }

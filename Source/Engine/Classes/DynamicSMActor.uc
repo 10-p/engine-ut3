@@ -9,6 +9,7 @@ class DynamicSMActor extends Actor
 	native
 	abstract;
 
+
 cpptext
 {
 	/**

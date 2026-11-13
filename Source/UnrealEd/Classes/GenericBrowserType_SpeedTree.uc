@@ -5,6 +5,7 @@
 class GenericBrowserType_SpeedTree extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

@@ -8,6 +8,7 @@
 class UIAction_RefreshStats extends UIAction
 	native(inherit);
 
+
 cpptext
 {
 	/** Callback for when the event is activated. */

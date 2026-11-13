@@ -59,6 +59,7 @@ var private const transient native pointer ViewState{FSceneViewStateInterface};
 /** TRUE if the scene capture needs to be updated in the scene */
 var private const transient native bool bNeedsSceneUpdate;
 
+
 cpptext
 {
 protected:

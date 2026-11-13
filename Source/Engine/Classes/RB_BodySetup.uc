@@ -83,6 +83,7 @@ var		const native array<KCachedConvexData>	PreCachedPhysData;
 /** Version of cached physics data. */
 var		const int								PreCachedPhysDataVersion;
 
+
 cpptext
 {
 	// UObject interface.

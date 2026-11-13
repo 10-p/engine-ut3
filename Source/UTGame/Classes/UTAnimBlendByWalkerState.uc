@@ -6,6 +6,7 @@
 class UTAnimBlendByWalkerState extends UTAnimBlendBase
 	native(Animation);
 
+
 cpptext
 {
 	virtual	void TickAnim( FLOAT DeltaSeconds, FLOAT TotalWeight );

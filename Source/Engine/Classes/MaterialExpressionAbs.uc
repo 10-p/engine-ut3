@@ -11,6 +11,7 @@ class MaterialExpressionAbs extends MaterialExpression
 /** Link to the input expression to be evaluated */
 var ExpressionInput	Input;
 
+
 cpptext
 {
     /**

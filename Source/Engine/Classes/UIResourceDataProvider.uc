@@ -8,6 +8,7 @@ class UIResourceDataProvider extends UIPropertyDataProvider
 	implements(UIListElementCellProvider)
 	abstract;
 
+
 cpptext
 {
 	/* === UUIResourceDataProvider interface === */

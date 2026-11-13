@@ -1,5 +1,5 @@
 /**
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright ? 1998-2007 Epic Games, Inc. All Rights Reserved.
  */
 
 class UTUITabPage_InGameMsg extends UTTabPage_MidGame
@@ -83,8 +83,8 @@ function OnViewMessage()
 		if(MessageBoxReference != none)
 		{
 			FinalString = Localize("MessageBox", "ViewFriendRequest_Message", "UTGameUI");
-			FinalString = Repl(FinalString, "\`PlayerName\`", PlayerMessages.Messages[MessageIdx].SendingPlayerNick);
-			FinalString = Repl(FinalString, "\`Message\`", PlayerMessages.Messages[MessageIdx].Message);
+			FinalString = Repl(FinalString, "`PlayerName`", PlayerMessages.Messages[MessageIdx].SendingPlayerNick);
+			FinalString = Repl(FinalString, "`Message`", PlayerMessages.Messages[MessageIdx].Message);
 
 			MessageBoxOptions.AddItem("<Strings:UTGameUI.ButtonCallouts.AcceptFriendRequest>");
 			MessageBoxOptions.AddItem("<Strings:UTGameUI.ButtonCallouts.DeclineFriendRequest>");
@@ -112,8 +112,8 @@ function OnViewMessage()
 		if(MessageBoxReference != none)
 		{
 			FinalString = Localize("MessageBox", "ViewGameInvite_Message", "UTGameUI");
-			FinalString = Repl(FinalString, "\`PlayerName\`", PlayerMessages.Messages[MessageIdx].SendingPlayerNick);
-			FinalString = Repl(FinalString, "\`Message\`", PlayerMessages.Messages[MessageIdx].Message);
+			FinalString = Repl(FinalString, "`PlayerName`", PlayerMessages.Messages[MessageIdx].SendingPlayerNick);
+			FinalString = Repl(FinalString, "`Message`", PlayerMessages.Messages[MessageIdx].Message);
 
 			MessageBoxOptions.AddItem("<Strings:UTGameUI.ButtonCallouts.AcceptGameInvite>");
 			MessageBoxOptions.AddItem("<Strings:UTGameUI.ButtonCallouts.DeclineGameInvite>");
@@ -136,8 +136,8 @@ function OnViewMessage()
 		MessageBoxReference = UTUIScene(GetScene()).GetMessageBoxScene();
 
 		FinalString = Localize("MessageBox", "ViewMessage_Message", "UTGameUI");
-		FinalString = Repl(FinalString, "\`PlayerName\`", PlayerMessages.Messages[MessageIdx].SendingPlayerNick);
-		FinalString = Repl(FinalString, "\`Message\`", PlayerMessages.Messages[MessageIdx].Message);
+		FinalString = Repl(FinalString, "`PlayerName`", PlayerMessages.Messages[MessageIdx].SendingPlayerNick);
+		FinalString = Repl(FinalString, "`Message`", PlayerMessages.Messages[MessageIdx].Message);
 		MessageBoxReference.MessageLabel.StringRenderComponent.bIgnoreMarkup=true;
 		MessageBoxReference.Display(FinalString, "<Strings:UTGameUI.MessageBox.ViewMessage_Title>");
 		MessageBoxReference=None;
@@ -170,7 +170,7 @@ function OnDeleteMessage()
 	{
 
 		FinalString = Localize("MessageBox", "DeleteMessage_Message", "UTGameUI");
-		FinalString = Repl(FinalString, "\`PlayerName\`", PlayerMessages.Messages[MessageIdx].SendingPlayerNick);
+		FinalString = Repl(FinalString, "`PlayerName`", PlayerMessages.Messages[MessageIdx].SendingPlayerNick);
 
 		MessageBoxOptions.AddItem("<Strings:UTGameUI.ButtonCallouts.DeleteMessage>");
 		MessageBoxOptions.AddItem("<Strings:UTGameUI.ButtonCallouts.Cancel>");

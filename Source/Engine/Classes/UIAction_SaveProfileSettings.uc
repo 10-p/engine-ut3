@@ -9,6 +9,7 @@
 class UIAction_SaveProfileSettings extends UIAction
 	native(inherit);
 
+
 cpptext
 {
 	/** Callback for when the event is activated. */

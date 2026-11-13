@@ -6,6 +6,7 @@
 class UIAction_ShowDeviceSelectionUI extends UIAction
 	native(inherit);
 
+
 cpptext
 {
 	/**

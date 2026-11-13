@@ -18,6 +18,7 @@ var config int DefaultSizeX;
  */
 var config int DefaultSizeY;
 
+
 cpptext
 {
 	/**

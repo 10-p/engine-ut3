@@ -1,7 +1,4 @@
-/** 
- * sets who gets credit for damage caused by the Target Actor
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
- */
+/** sets who gets credit for damage caused by the Target Actor */
 class SeqAct_SetDamageInstigator extends SequenceAction;
 
 var Actor DamageInstigator;

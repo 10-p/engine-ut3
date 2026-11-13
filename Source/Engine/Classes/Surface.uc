@@ -8,6 +8,7 @@ class Surface extends Object
 native noexport final function float GetSurfaceWidth();
 native noexport final function float GetSurfaceHeight();
 
+
 cpptext
 {
 	virtual FLOAT GetSurfaceWidth() const PURE_VIRTUAL(USurface::GetSurfaceWidth,return 0;);

@@ -8,6 +8,7 @@ cpptext
 {
 	void Activated();
 };
+;
 
 /** Should this message be drawn on the screen as well as placed in the log? */
 var() bool bOutputToScreen;

@@ -1,7 +1,7 @@
 /**
  * Tests Macros And Underscores
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved
  **/
 class Test0019_MacrosAndUnderscores extends Object;  
 

@@ -125,6 +125,7 @@ struct native ViewTargetTransitionParams
 
 	// providing the constructor by hand here, because we pass this as an optional parameter
 	// and when the parameter isn't there, the default contructor is called.
+	
 	structcpptext
 	{
 		FViewTargetTransitionParams()
@@ -146,6 +147,7 @@ var float		FreeCamDistance;
 
 /** Offset to Z free camera position */
 var vector		FreeCamOffset;
+
 
 
 cpptext

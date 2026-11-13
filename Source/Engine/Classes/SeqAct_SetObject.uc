@@ -8,6 +8,7 @@ cpptext
 {
 	virtual void Activated();
 };
+;
 
 /** Default value to use if no variables are linked */
 var() Object DefaultValue;

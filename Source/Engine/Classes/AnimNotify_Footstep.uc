@@ -6,6 +6,7 @@ class AnimNotify_Footstep extends AnimNotify
 
 var() int FootDown;  // 0=left 1=right.
 
+
 cpptext
 {
 	// AnimNotify interface.

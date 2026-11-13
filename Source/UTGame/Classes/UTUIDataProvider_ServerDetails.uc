@@ -6,6 +6,7 @@
 class UTUIDataProvider_ServerDetails extends UTUIDataProvider_SimpleElementProvider
 	native(UI);
 
+
 cpptext
 {
 public:

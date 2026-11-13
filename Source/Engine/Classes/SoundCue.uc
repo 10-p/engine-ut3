@@ -32,6 +32,7 @@ var()						int										MaxConcurrentPlayCount;
 /** Number of times this cue is currently being played. */
 var	const transient duplicatetransient int							CurrentPlayCount;
 
+
 cpptext
 {
 	// UObject interface.

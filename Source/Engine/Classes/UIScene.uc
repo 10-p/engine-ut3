@@ -8,6 +8,8 @@
 class UIScene extends UIScreenObject
 	native(UIPrivate);
 
+`include(Core/Globals.uci)
+
 /**
  * Semi-unique non-localized name for this scene which is used to reference the scene from unrealscript.
  * For scenes which are gametype specific, each scene may wish to use the same SceneName (for example, if each game
@@ -15,6 +17,16 @@ class UIScene extends UIScreenObject
  * SceneName, so that the current game's HUD scene can be referenced using "HUDScene" regardless of which type of hud it is)
  */
 var()								name					SceneTag<ToolTip=Human-friendly name for this scene>;
+
+/**
+ * The boundaries with which to restrict mouse movement in this scene
+ */
+var() UIMouseBounds MouseBounds<ToolTip=Boundary values for restricting mouse movement in this scene>;
+
+/**
+ * Used to determine whether or not the mouse boundaries have been set
+ */
+var const bool bMouseBoundsSet;
 
 /** the client for this scene - provides all global state information the scene requires for operation */
 var const transient					UISceneClient			SceneClient;
@@ -261,6 +273,7 @@ var(Sound)				name						SceneClosedCue;
  * (also commented out the creation of the layer browser).
  */
 var	editoronly const	private	transient	UILayerBase		SceneLayerRoot;
+
 
 
 cpptext
@@ -848,6 +861,22 @@ native final function UIContextMenu GetActiveContextMenu() const;
  */
 native final function bool SetActiveContextMenu( UIContextMenu NewContextMenu, int PlayerIndex );
 
+/**
+ * Modifies the scenes mouse boundaries during runtime.
+ *
+ * @param	Face		the side of the scene which the boundary will be applied to
+ * @param	Value		the value (in either pixels or percentage) of the current boundary
+ * @param	bPixelValue	if true, 'Value' will be interpreted as a raw pixel value
+ * @param	BoundaryObject	if set, Value/bPixelValue will be ignored and the mouse boundaries will be set based upon the input object
+ */
+native final function SetMouseBounds(EUIWidgetFace Face, optional float Value, optional bool bPixelValue, optional UIObject BoundaryObject);
+
+/**
+ * Reset the 'MouseBounds' struct to its default values
+ */
+native final function ResetMouseBounds();
+
+
 /* == Events == */
 
 /**
@@ -878,27 +907,7 @@ event SceneActivated( bool bInitialActivation )
 /** Called just after this scene is removed from the active scenes array */
 event SceneDeactivated()
 {
-	local GameUISceneClient GameSceneClient;
-	local int SubscriberIndex;
-	local UIObject UIObj;
-
 	ActivateEventByClass( LastPlayerIndex,class'UIEvent_SceneDeactivated', Self, true );
-
-	GameSceneClient = GetSceneClient();
-	if (GameSceneClient != none)
-	{
-		for (SubscriberIndex = GameSceneClient.AnimSubscribers.length - 1; SubscriberIndex >= 0; SubscriberIndex--)
-		{
-			UIObj = GameSceneClient.AnimSubscribers[SubscriberIndex];
-			if (UIObj != none)
-			{
-				if (UIObj.GetScene() == self)
-				{
-					GameSceneClient.AnimUnSubscribe(UIObj);
-				}
-			}
-		}
-	}
 }
 
 /**

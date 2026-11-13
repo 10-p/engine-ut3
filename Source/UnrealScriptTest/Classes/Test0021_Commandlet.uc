@@ -2,7 +2,7 @@
  * Driver commandlet for tests which verify the behavior calling function which have the same name as private
  * functions in a base class.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved
  */
 class Test0021_Commandlet extends TestCommandletBase;
 

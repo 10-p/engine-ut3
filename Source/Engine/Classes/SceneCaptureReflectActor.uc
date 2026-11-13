@@ -16,6 +16,7 @@ var() const StaticMeshComponent StaticMesh;
 /** material instance used to apply the target texture to the static mesh */
 var transient MaterialInstanceConstant ReflectMaterialInst;
 
+
 cpptext
 {
 	// SceneCaptureActor interface

@@ -31,6 +31,7 @@ var		Array<UTAnimNodeSeqWeap>		SeqWeaps;
 /** Cached list of UTAnimBlendByWeapType nodes - this node will call WeapTypeChanged when weapon type changes. */
 var		Array<UTAnimBlendByWeapType>	WeapTypeBlends;
 
+
 cpptext
 {
 	// UObject interface

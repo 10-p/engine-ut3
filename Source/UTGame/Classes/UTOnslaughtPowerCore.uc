@@ -14,6 +14,11 @@ var()	bool	bNoCoreSwitch;		// If true, don't switch cores between rounds
 /** if set, the team that controls this core is the Necris team (can affect what vehicle factories will activate for this team) */
 var()	bool	bNecrisCore;
 
+/** Only leviathan should attack this core */
+var()	bool	bOnlyLeviathanAttack;
+
+var UTVehicle_Leviathan CachedLeviathan;
+
 /** set during beginstate of active state */
 var bool bResettingCore;
 
@@ -116,6 +121,10 @@ var vector AlternateTargetLocOffset;
 
 var ForceFeedbackWaveform CoreDestroyWaveForm;
 
+/** If true, bots and player orders will never be to attack this core, but rather to hold a prime node */
+var() bool bNeverAttack;
+
+
 cpptext
 {
 	virtual INT* GetOptimizedRepList(BYTE* InDefault, FPropertyRetirement* Retire, INT* Ptr, UPackageMap* Map, UActorChannel* Channel);
@@ -167,6 +176,11 @@ simulated function PostBeginPlay()
 
 		DamageCrossfader = AnimNodeBlend(BaseMesh.FindAnimNode('DamageCrossfade'));
 	}
+	// hack don't attack cores directly in cold harbor
+	if ( WorldInfo.GetMapName() ~= "COLDHARBOR" )
+	{
+		bNeverAttack = true;
+	}
 }
 
 simulated function SoundNodeWave GetLocationSpeechFor(PlayerController PC, int LocationSpeechOffset, int MessageIndex)
@@ -212,7 +226,7 @@ simulated function HighlightOnMinimap(int Switch)
 
 simulated function string GetHumanReadableName()
 {
-	return NamePrefix@class'UTTeamInfo'.Default.TeamColorNames[DefenderTeamIndex]@ObjectiveName;
+	return default.ObjectiveName;
 }
 
 simulated function InitialUpdateEffects()
@@ -394,6 +408,9 @@ simulated function ScaleDamage(out int Damage, Controller InstigatedBy, class<Da
 {
 	Super.ScaleDamage(Damage, InstigatedBy, DamageType);
 
+	// only apply special "last minute" and "camping" modifiers if being damaged by a person, leave kismet damage alone
+	if (InstigatedBy != None)
+	{
 	if ( (WorldInfo.GRI.RemainingTime < 120) && (WorldInfo.GRI.RemainingTime > 0) )
 	{
 		Damage *= 1.75;
@@ -402,6 +419,7 @@ simulated function ScaleDamage(out int Damage, Controller InstigatedBy, class<Da
 	{
 		Damage *= 0.5;
 	}
+}
 }
 
 simulated event TakeDamage(int Damage, Controller InstigatedBy, vector HitLocation, vector Momentum, class<DamageType> DamageType, optional TraceHitInfo HitInfo, optional Actor DamageCauser)
@@ -768,7 +786,65 @@ function FailedLinkHeal(Controller C)
 }
 
 
-//		SkeletalMesh=SkeletalMesh'GP_Onslaught.S_Power_Core_Sphere'
+function bool TellBotHowToDisable(UTBot B)
+{
+	local UTGame G;
+	local UTOnslaughtPowerNode CountdownNode;
+	local UTGameObjective O;
+	local UTVehicle V;
+	
+	if ( bNeverAttack )
+	{
+		// defend prime node instead
+		return LinkedNodes[0].TellBotHowToHeal(B);
+	}
+
+	if ( bOnlyLeviathanAttack )
+	{
+		G = UTGame(WorldInfo.Game);
+		if ( (CachedLeviathan == None) || CachedLeviathan.bDeleteMe )
+		{
+			CachedLeviathan = None;
+			for ( V=G.VehicleList; V!=None; V=V.NextVehicle )
+			{
+				if ( UTVehicle_Leviathan(V) != None )
+				{
+					CachedLeviathan = UTVehicle_Leviathan(V);
+					break;
+				}
+			}
+		}
+		if ( CachedLeviathan != None )
+		{
+			if ( WorldInfo.GRI.OnSameTeam(self, CachedLeviathan) )
+			{
+				return LinkedNodes[0].TellBotHowToHeal(B);
+			}
+			else
+			{
+				return Super.TellBotHowToDisable(B);
+			}
+		}
+
+		// would like a countdown node if there is one
+		for ( O=UTTeamInfo(B.PlayerReplicationInfo.Team).AI.Objectives; O!=None; O=O.NextObjective )
+		{
+			CountdownNode = UTOnslaughtPowerNode(O);
+			if ( CountdownNode != None 
+				&& CountdownNode.IsA('UTOnslaughtCountdownNode')
+				&& !CountdownNode.bIsDisabled
+				&& CountdownNode.PoweredBy(B.PlayerReplicationInfo.Team.TeamIndex) ) 
+			{
+				if ( CountdownNode.DefenderTeamIndex == B.PlayerReplicationInfo.Team.TeamIndex )
+					return CountdownNode.TellBotHowToHeal(B);
+				else
+					return CountdownNode.TellBotHowToDisable(B);
+			}
+		}
+
+	}
+	return Super.TellBotHowToDisable(B);
+}
 
 DefaultProperties
 {

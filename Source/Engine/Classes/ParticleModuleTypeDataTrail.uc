@@ -20,6 +20,7 @@ var(Trail)	rawdistributionfloat				Tension;
 var(Trail)	bool								SpawnByDistance;
 var(Trail)	vector								SpawnDistance;
 
+
 cpptext
 {
 	virtual FParticleEmitterInstance* CreateInstance(UParticleEmitter* InEmitterParent, UParticleSystemComponent* InComponent);

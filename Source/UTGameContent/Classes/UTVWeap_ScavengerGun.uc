@@ -1,6 +1,6 @@
 /**
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
  */
 
 class UTVWeap_ScavengerGun extends UTVehicleWeapon
@@ -16,7 +16,7 @@ var UTVehicle_Scavenger MyScavenger;
 /** Orb fires beam- non looping sound of initial fire */
 var SoundCue 		BeginFireSound;
 
-/** Orb fires beam- looping sound orb’s laser locked on enemy target*/
+/** Orb fires beam- looping sound orb?s laser locked on enemy target*/
 var SoundCue 		FireAmbLoop;
 var AudioComponent 	WeaponAmbientSound;
 

@@ -54,6 +54,7 @@ var()									bool						bWrapOptions;
 /** The data store that this list is bound to */
 var(Data)								UIDataStoreBinding			DataSource;
 
+
 cpptext
 {
 protected:

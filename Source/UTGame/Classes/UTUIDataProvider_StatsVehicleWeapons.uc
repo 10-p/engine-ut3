@@ -8,6 +8,7 @@ class UTUIDataProvider_StatsVehicleWeapons extends UTUIDataProvider_StatsElement
 
 `include(UTStats.uci)
 
+
 cpptext
 {
 

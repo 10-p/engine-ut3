@@ -9,6 +9,7 @@ class StaticMeshComponentFactory extends MeshComponentFactory
 
 var() StaticMesh	StaticMesh;
 
+
 cpptext
 {
 	virtual UBOOL FactoryIsValid() { return StaticMesh != NULL && Super::FactoryIsValid(); }

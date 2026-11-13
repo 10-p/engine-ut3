@@ -16,8 +16,11 @@ var() const ArrowComponent Arrow;
 var() bool bDenyExit; // if the vehicle is being effected by a force volume, the player cannot exit the vehicle.
 var() bool bBlockPawns;
 var() bool bBlockSpectators;
+var() bool bDontBlockRedeemers;
 var vector ArrowDirection;
 var array<UTVehicle> TouchingVehicles;
+var	float	VehiclePushMag;
+
 
 cpptext
 {
@@ -28,11 +31,42 @@ cpptext
 
 simulated function PostBeginPlay()
 {
+	local string MapName;
+
 	super.PostBeginPlay();
 	
 	if ( !bBlockSpectators && (BrushComponent != None) )
 	{
 		BrushComponent.SetTraceBlocking(false,true);
+	}
+	if ( Name == 'ForcedDirVolume_0' )
+	{
+		// hack don't block redeemers in islander
+		MapName = WorldInfo.GetMapName();
+		if ( Left(MapName, 8) ~= "ISLANDER" )
+		{
+			bDontBlockRedeemers = true;
+		}
+	}
+	else if ( Name == 'ForcedDirVolume_16' )
+	{
+		// hack block raptors from core in confrontation
+		MapName = WorldInfo.GetMapName();
+		if ( Left(MapName, 13) ~= "CONFRONTATION" )
+		{
+			VehiclePushMag = 4000.0;
+			TypeToForce = class'UTVehicle';
+		}
+	}
+	else if ( Name == 'ForcedDirVolume_17' )
+	{
+		// hack block raptors from core in confrontation
+		MapName = WorldInfo.GetMapName();
+		if ( Left(MapName, 13) ~= "CONFRONTATION" )
+		{
+			VehiclePushMag = 4000.0;
+			TypeToForce = class'UTVehicle';
+		}
 	}
 }
 
@@ -61,7 +95,10 @@ simulated event Touch( Actor Other, PrimitiveComponent OtherComp, vector HitLoca
 	}
 	else if ( UTRemoteRedeemer(Other) != None )
 	{
+		if ( !bDontBlockRedeemers )
+		{
 		UTRemoteRedeemer(Other).ForcedDirectionVolume = self;
+	}
 	}
 	else if ( (UTProj_SPMACamera(Other) != None) && (Other.Role == ROLE_Authority) )
 	{
@@ -130,4 +167,5 @@ defaultproperties
 	bBlockSpectators=true
 	bStatic=false
 	bNoDelete=true
+	VehiclePushMag=1100.0
 }

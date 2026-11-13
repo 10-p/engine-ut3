@@ -9,6 +9,7 @@ class GenericBrowserType_Font
 	extends GenericBrowserType
 	native;
 
+
 cpptext
 {
 	virtual void Init();

@@ -7,6 +7,7 @@ class UIAction_GetPrivilegeLevel extends UIAction
 	native(inherit);
 
 
+
 cpptext
 {
 	/**

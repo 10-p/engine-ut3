@@ -22,6 +22,7 @@ var()				bool			bRenderCursor;
 
 const ConsolePromptText = "(> ";
 
+
 cpptext
 {
 	/**

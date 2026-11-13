@@ -7,6 +7,7 @@ class InterpTrackInstDirector extends InterpTrackInst
 
 var	Actor	OldViewTarget;
 
+
 cpptext
 {
 	/** Initialise this Track instance. Called in-game before doing any interpolation. */

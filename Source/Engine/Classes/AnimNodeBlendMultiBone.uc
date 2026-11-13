@@ -52,6 +52,7 @@ var() array<ChildBoneBlendInfo>	BlendTargetList;
 var	transient array<byte>		SourceRequiredBones;
 
 
+
 cpptext
 {
 	virtual void PostEditChange(UProperty* PropertyThatChanged);

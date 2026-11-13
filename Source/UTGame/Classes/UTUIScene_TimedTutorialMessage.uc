@@ -1,5 +1,5 @@
 /**
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright ? 1998-2008 Epic Games, Inc. All Rights Reserved.
  */
 
 class UTUIScene_TimedTutorialMessage extends UTUIScene
@@ -8,6 +8,7 @@ class UTUIScene_TimedTutorialMessage extends UTUIScene
 var transient UILabel MessageText;
 var transient bool bFinished;
 var transient float OnTime;
+
 
 cpptext
 {

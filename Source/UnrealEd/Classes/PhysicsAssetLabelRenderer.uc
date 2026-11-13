@@ -6,6 +6,7 @@
 class PhysicsAssetLabelRenderer extends ThumbnailLabelRenderer
 	native;
 
+
 cpptext
 {
 protected:

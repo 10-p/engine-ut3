@@ -83,6 +83,7 @@ var()	float				InAirUprightTorqueFactor;
 /** Max torque that can be applied to try and */
 var()	float				InAirUprightMaxTorque;
 
+
 cpptext
 {
 	// SVehicleSimBase interface.

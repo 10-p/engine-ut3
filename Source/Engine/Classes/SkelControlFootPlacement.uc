@@ -38,6 +38,7 @@ var(FootPlacement)	float	MaxDownAdjustment;
 /** Maximum angle (in degrees) that we will rotate the foot from the animated orientation in an attempt to match the ground normal. */
 var(FootPlacement)	float	MaxFootOrientAdjust;
 
+
 cpptext
 {
 	// USkelControlBase interface

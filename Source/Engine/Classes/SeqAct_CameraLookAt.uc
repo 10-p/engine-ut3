@@ -49,6 +49,7 @@ cpptext
 
 	void UpdateObject();
 };
+;
 
 defaultproperties
 {

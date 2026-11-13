@@ -1,5 +1,5 @@
 /**
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
  */
 
 class UTVWeap_FuryGun extends UTVehicleWeapon
@@ -316,9 +316,4 @@ defaultproperties
 	ZoomedTargetFOV=22
 	ZoomInInterpSpeed=6.f
 	ZoomOutInterpSpeed=3.f
-
-	Begin Object Class=ForceFeedbackWaveform Name=ForceFeedbackWaveformShooting1
-		Samples(0)=(LeftAmplitude=30,RightAmplitude=30,LeftFunction=WF_Constant,RightFunction=WF_Constant,Duration=0.20)
-	End Object
-	WeaponFireWaveForm=ForceFeedbackWaveformShooting1
 }

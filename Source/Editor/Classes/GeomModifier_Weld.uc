@@ -9,6 +9,7 @@ class GeomModifier_Weld
 	extends GeomModifier_Edit
 	native;
 	
+
 cpptext
 {
 	/**

@@ -17,6 +17,7 @@ var(Capture) const float ScaleFOV;
  * (this will be the point where the scene is captured from) */
 var(Capture) const Actor ViewDestination;
 
+
 cpptext
 {
 public:

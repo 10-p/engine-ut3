@@ -2,7 +2,7 @@
  * Non-component counterpart for NestingTest_FirstLevelComponent
  * This object contains its own instanced subobjects and components.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2007 Epic Games, Inc. All Rights Reserved
  */
 class NestingTest_FirstLevelSubobject extends TestClassBase;
 

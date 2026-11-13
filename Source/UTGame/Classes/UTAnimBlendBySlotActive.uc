@@ -9,6 +9,7 @@ class UTAnimBlendBySlotActive extends AnimNodeBlendPerBone
 /** Cached pointer to slot node that we'll be monitoring. */
 var AnimNodeSlot	ChildSlot;
 
+
 cpptext
 {
 	virtual void InitAnim(USkeletalMeshComponent* MeshComp, UAnimNodeBlendBase* Parent);

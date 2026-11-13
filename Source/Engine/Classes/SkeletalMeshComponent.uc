@@ -159,13 +159,7 @@ var int			bIgnoreControllers;
 var	int			bTransformFromAnimParent;
 var	const transient int	TickTag;
 var const transient int	CachedAtomsTag;
-
-/** 
- * Only instance Root Bone rigid body for physics. Mostly used by Vehicles. 
- * Other Rigid Bodies are ignored for physics, but still considered for traces.
- */
 var	const int	bUseSingleBodyPhysics;
-
 var transient int	bRequiredBonesUpToDate;
 
 /**
@@ -272,9 +266,6 @@ var bool bOverrideAttachmentOwnerVisibility;
 var bool bPauseAnims;
 /** If true, DistanceFactor for this SkeletalMeshComponent will be added to global chart. */
 var bool	bChartDistanceFactor;
-/** If TRUE, line checks will test against the bounding box of this skeletal mesh component and return a hit if there is a collision. */
-var bool	bEnableLineCheckWithBounds;
-
 // CLOTH
 // Under Development! Not a fully supported feature at the moment.
 

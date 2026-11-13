@@ -6,6 +6,7 @@
 class AnimTreeLabelRenderer extends ThumbnailLabelRenderer
 	native;
 
+
 cpptext
 {
 protected:

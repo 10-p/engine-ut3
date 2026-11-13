@@ -405,6 +405,7 @@ enum ERotationAnchor
  */
 struct native WIDGET_ID extends GUID
 {
+
 structcpptext
 {
 	FWIDGET_ID()
@@ -426,6 +427,7 @@ structcpptext
  */
 struct native STYLE_ID extends GUID
 {
+
 structcpptext
 {
 	FSTYLE_ID()
@@ -470,6 +472,7 @@ struct native UIRangeData
 	 * Indicates whether the values in this UIRange should be treated as ints.
 	 */
 	var(Range)						bool	bIntRange;
+
 
 structcpptext
 {
@@ -547,6 +550,7 @@ struct native UIProviderScriptFieldValue
 	/** If PropertyTag corresponds to data that should be represented as value within a specific range, contains the value for this resource */
 	var			UIRangeData	RangeValue;
 
+
 structcpptext
 {
 	/** Constructors */
@@ -586,6 +590,7 @@ struct native UIProviderFieldValue extends UIProviderScriptFieldValue
 	 * the calling code to create a UIStringNode based on the value of StringValue or ImageValue
 	 */
 	var	const	native	transient	pointer		CustomStringNode{struct FUIStringNode};
+
 
 structcpptext
 {
@@ -641,6 +646,7 @@ struct native UIStyleReference
 
 	/** the style data object that was associated with AssignedStyleID in the currently active skin */
 	var	const transient	public{private}	UIStyle					ResolvedStyle;
+
 
 structcpptext
 {
@@ -778,6 +784,7 @@ struct native UIScreenValue
 	/** the orientation associated with this UIScreenValue.  Used for evaluating relative or percentage scaling types */
 	var()		EUIOrientation			Orientation;
 
+
 structcpptext
 {
 	/**
@@ -895,6 +902,7 @@ struct native UIScreenValue_Extent
 	/** the orientation associated with this extent.  Used for evaluating percentage scaling types */
 	var()		EUIOrientation			Orientation;
 
+
 structcpptext
 {
 	/**
@@ -1004,6 +1012,7 @@ struct native UIScreenValue_Position
 {
 	var()		float					Value[EUIOrientation.UIORIENT_MAX];
 	var()		EPositionEvalType		ScaleType[EUIOrientation.UIORIENT_MAX];
+
 
 structcpptext
 {
@@ -1159,6 +1168,7 @@ struct native UIScreenValue_Bounds
 	 * @fixme ronp - can't make editconst until we've exposed this to the position panel, context menu, and/or widget drag tools
 	 */
 	var()	/*editconst*/	public{private}		EUIAspectRatioConstraint		AspectRatioMode;
+
 
 structcpptext
 {
@@ -1404,6 +1414,49 @@ structdefaultproperties
 
 };
 
+/**
+ * Used by UIScene's for setting the boundaries which the mouse pointer can move within
+ */
+struct native UIMouseBounds
+{
+	/**
+	 * If true, the mouse bounds are only applied when in fullscreen mode (default)
+	 */
+	var() bool			bFullscreenOnly;
+
+
+	/**
+	 * The value for each boundary face (setup much like UIScreenValue_Bounds, above)
+	 */
+	var() const float		Value[EUIWidgetFace.UIFACE_MAX];
+
+	/**
+	 * Determines how 'Value' is interpreted; when false, Value is interpreted as a percentage
+	 */
+	var() const byte		bPixelValue[EUIWidgetFace.UIFACE_MAX];
+
+
+	/**
+	 * If set, the specified objects position and extent are used to automatically determine the scene boundaries (overrides Value and bPixelValue)
+	 * Set this using the UIEditor context menu
+	 */
+	var() const UIObject		BoundaryObject[EUIWidgetFace.UIFACE_MAX];
+
+
+	
+
+
+	structdefaultproperties
+	{
+		bFullscreenOnly			= True;
+
+		Value[UIFACE_Left]		= 0.0;
+		Value[UIFACE_Top]		= 0.0;
+		Value[UIFACE_Right]		= 1.0;
+		Value[UIFACE_Bottom]		= 1.0;
+	}
+};
+
 
 /**
  * Data structure for describing the location of a widget's rotation pivot.  Defines a 2D point within a widget's bounds,
@@ -1412,6 +1465,7 @@ structdefaultproperties
 struct native UIAnchorPosition extends UIScreenValue_Position
 {
 	var()	/*editconst public{private}*/	float		ZDepth;
+
 
 structcpptext
 {
@@ -1456,6 +1510,7 @@ structcpptext
  */
 struct native ScreenPositionRange extends UIScreenValue_Position
 {
+
 structcpptext
 {
 	/**
@@ -1499,6 +1554,7 @@ struct native UIScreenValue_DockPadding
 	 * Specifies how the Value for each face should be intepreted.
 	 */
 	var()	editconst public{private}		EUIDockPaddingEvalType			PaddingScaleType[EUIWidgetFace.UIFACE_MAX];
+
 
 structcpptext
 {
@@ -1645,6 +1701,7 @@ struct native UIScreenValue_AutoSizeRegion
 	var()		float					Value[EUIAutoSizeConstraintType.UIAUTOSIZEREGION_MAX];
 	var()		EUIExtentEvalType		EvalType[EUIAutoSizeConstraintType.UIAUTOSIZEREGION_MAX];
 
+
 structcpptext
 {
 	/** Constructors */
@@ -1757,6 +1814,7 @@ struct native AutoSizeData
 	/** whether auto-sizing is enabled for this dimension */
 	var()		bool								bAutoSizeEnabled;
 
+
 structcpptext
 {
 	/**
@@ -1845,6 +1903,7 @@ struct native transient InputEventSubscription
 	/** a list of widgets which are eligible to process this input key event */
 	var		array<UIScreenObject>		Subscribers;
 
+
 structcpptext
 {
 	/** Constructors */
@@ -1883,6 +1942,7 @@ struct native InputKeyAction
 
 	/** The actions to execute */
 	var()	array<SequenceAction>	ActionsToExecute;
+
 
 structcpptext
 {
@@ -1935,6 +1995,7 @@ struct native StateInputKeyAction extends InputKeyAction
 	 */
 	var()	class<UIState>	Scope;
 
+
 structcpptext
 {
 	/** Default constructor; don't initialize any members or we'll overwrite values serialized from disk. */
@@ -1976,6 +2037,7 @@ struct native transient PlayerInteractionData
 
 	/** The widget/scene that last had focus */
 	var		transient	UIObject			LastFocusedControl;
+
 
 structcpptext
 {
@@ -2042,6 +2104,7 @@ struct native UIFocusPropagationData
 	 * widget would normally cause this widget to lose focus as well
 	 */
 	var							transient	bool		bPendingReceiveFocus;
+
 
 structcpptext
 {
@@ -2132,6 +2195,7 @@ struct native UINavigationData
 	 * calculated.  bNullOverride indicates that a value of NULL *is* the designer specified nav target.
 	 */
 	var()							byte				bNullOverride[EUIWidgetFace.UIFACE_MAX];
+
 
 structcpptext
 {
@@ -2236,6 +2300,7 @@ struct native UIDockingSet
 	 * track down circular relationships between docking sets
 	 */
 	var		transient						byte				bLinking[EUIWidgetFace.UIFACE_MAX];
+
 
 structcpptext
 {
@@ -2375,6 +2440,7 @@ struct native UIDockingNode
 	/** the face on the Widget that should be updated when this docking node is processed */
 	var()			EUIWidgetFace					Face;
 
+
 structcpptext
 {
 	/**
@@ -2417,6 +2483,7 @@ struct native UIRotation
 
 	/** defines whether the AnchorPosition is used or one of the presets */
 	var()					ERotationAnchor				AnchorType;
+
 
 structcpptext
 {
@@ -2478,6 +2545,7 @@ struct native UIDataStoreBinding
 
 	/** a pointer to the data store resolved from MarkupString */
 	var		const	transient		UIDataStore					ResolvedDataStore;
+
 
 structcpptext
 {
@@ -2629,6 +2697,7 @@ struct transient native UIStyleSubscriberReference
 	/** the reference to the UIStyleResolver object */
 	var		UIStyleResolver		Subscriber;
 
+
 structcpptext
 {
 	/** Constructors */
@@ -2665,6 +2734,7 @@ struct transient native StyleReferenceId
 
 	/** the actual UIStyleReference property */
 	var		Property		StyleProperty;
+
 
 structcpptext
 {
@@ -2715,6 +2785,7 @@ struct native UITextAttributes
 	var()		bool					Shadow<ToolTip=Not yet implemented>;
 	var()		bool					Strikethrough<ToolTip=Not yet implemented>;
 
+
 structcpptext
 {
 	/** Comparison operator */
@@ -2747,6 +2818,7 @@ struct native UIImageAdjustmentData
 	/** alignment within the region */
 	var()			EUIAlignment					Alignment<DisplayName=Image Alignment|ToolTip=Controls how the image will be aligned within the bounding region>;
 
+
 structcpptext
 {
 	/** Comparison */
@@ -2764,6 +2836,7 @@ structdefaultproperties
 struct native TextureCoordinates
 {
 	var()	float		U, V, UL, VL;
+
 
 structcpptext
 {
@@ -2887,6 +2960,7 @@ struct native transient RenderParameters
 	var		float				ViewportHeight;
 
 
+
 structcpptext
 {
 	/** Constructors */
@@ -2925,7 +2999,7 @@ structcpptext
 struct native TextAutoScaleValue
 {
 	/**
-	 * the minimum amount of scaling that can be applied to the text; this value must be set in order for
+	 * the minimum and maximum amount of scaling that can be applied to the text; these values must be set in order for
 	 * auto-scaling to be used in conjunction with any type of string formatting (i.e. wrapping, clipping, etc.).  Negative
 	 * values will be ignored and a value of 0 indicates that MinScale is not enabled.
 	 */
@@ -2939,6 +3013,7 @@ structdefaultproperties
 	AutoScaleMode=UIAUTOSCALE_None
 	MinScale=0.6
 }
+
 
 structcpptext
 {
@@ -3007,6 +3082,7 @@ struct native UIStyleOverride
 		Opacity=1.f
 	}
 
+	
 	structcpptext
 	{
 		/**
@@ -3146,6 +3222,7 @@ struct native UITextStyleOverride extends UIStyleOverride
 		DrawScale(UIORIENT_Vertical)=1.f
 	}
 
+	
 	structcpptext
 	{
 		UBOOL EnableCustomDrawFont( UBOOL bEnabled=TRUE )
@@ -3352,6 +3429,7 @@ struct native UIImageStyleOverride extends UIStyleOverride
 	/** indicates whether the formatting has been customized */
 	var		public{private}	bool			bOverrideFormatting;
 
+	
 	structcpptext
 	{
 		UBOOL EnableCustomCoordinates( UBOOL bEnabled=TRUE )
@@ -3463,6 +3541,7 @@ struct native transient UICombinedStyleData
 		TextClipMode=CLIP_MAX
 	}
 
+	
 	structcpptext
 	{
 		/** Serializer for GC */
@@ -3552,6 +3631,7 @@ struct native transient UIStringNodeModifier
 	var	const	transient	private{private}	UIState					CurrentMenuState;
 
 	//@todo - Attribute stack, etc.
+
 
 structcpptext
 {
@@ -3693,6 +3773,7 @@ struct native transient UIStringNode
 	 */
 	var		bool		bForceWrap;
 
+
 structcpptext
 {
 	/** Constructor */
@@ -3800,6 +3881,7 @@ struct native transient UIStringNode_Text extends UIStringNode
 	 * UIString, then customized by any attribute markup in the source text for this node.
 	 */
 	var	public{protected}	UICombinedStyleData	NodeStyleParameters;
+
 
 structcpptext
 {
@@ -3914,6 +3996,7 @@ struct native transient UIStringNode_Image extends UIStringNode
 	 */
 	var()	UITexture				RenderedImage;
 
+
 structcpptext
 {
 	FUIStringNode_Image( const TCHAR* inSourceText )
@@ -3983,6 +4066,7 @@ structcpptext
  */
 struct native transient UIStringNode_NestedMarkupParent extends UIStringNode
 {
+
 structcpptext
 {
 	/* === UIStringNode_NestedMarkupParent interface === */
@@ -4025,6 +4109,7 @@ structcpptext
  */
 struct native transient UIStringNode_FormattedNodeParent extends UIStringNode_Text
 {
+
 structcpptext
 {
 	/** constructor */
@@ -4054,6 +4139,7 @@ struct native transient WrappedStringElement
 
 	/** the size (in pixels) that it will take to render this string */
 	var Vector2D	LineExtent;
+
 
 structcpptext
 {
@@ -4119,6 +4205,7 @@ struct native transient InputEventParameters
 	 */
 	var	const transient bool			bAltPressed, bCtrlPressed, bShiftPressed;
 
+
 structcpptext
 {
 	/** Default constructor */
@@ -4142,6 +4229,7 @@ struct native transient SubscribedInputEventParameters extends InputEventParamet
 	 * Name of the UI input alias determined from the current input key, event type, and active modifiers.
 	 */
 	var	const transient	name			InputAliasName;
+
 
 structcpptext
 {
@@ -4214,6 +4302,7 @@ structdefaultproperties
 {
 	ModifierKeyFlags=56		//	1<<3 + 1<<4 + 1<<5 (alt, ctrl, shift excluded)
 }
+
 
 structcpptext
 {
@@ -4306,6 +4395,7 @@ struct native transient export UIInputAliasValue
 	/** the name of the input alias */
 	var	name	InputAliasName;
 
+
 structcpptext
 {
 	FUIInputAliasValue()
@@ -4347,6 +4437,7 @@ struct native export UIInputAliasMap
 	 * Used to retrieve the input action alias for a given input key when input events are received.
 	 */
 	var const native transient MultiMap_Mirror			InputAliasLookupTable{TMultiMap< FName, FUIInputAliasValue >};
+
 
 structcpptext
 {
@@ -4404,6 +4495,7 @@ struct native UIInputAliasClassMap
 	 */
 	var const native transient Map{UClass*,  TArray<const FUIInputAliasStateMap*>}	StateReverseLookupTable;
 
+	
 	structcpptext
 	{
 		/** Constructors */
@@ -4421,6 +4513,7 @@ struct native UIInputAliasClassMap
 		void InitializeLookupTable( const TMap<UClass*,FUIInputAliasClassMap*>& InputAliasList );
 	}
 };
+
 
 
 cpptext

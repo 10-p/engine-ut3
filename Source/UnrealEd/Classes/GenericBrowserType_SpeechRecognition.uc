@@ -1,5 +1,5 @@
 /**
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 2007 Epic Games, Inc. All Rights Reserved.
  */
 //=============================================================================
 // GenericBrowserType_SoundWave: SoundWaves
@@ -8,6 +8,7 @@
 class GenericBrowserType_SpeechRecognition
 	extends GenericBrowserType
 	native;
+
 
 cpptext
 {

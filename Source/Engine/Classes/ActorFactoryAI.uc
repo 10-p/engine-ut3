@@ -11,6 +11,7 @@ cpptext
 
 	virtual AActor* GetDefaultActor();
 };
+;
 
 var() class<AIController>			ControllerClass;
 var() class<Pawn>					PawnClass;

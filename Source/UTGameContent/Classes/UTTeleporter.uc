@@ -1,7 +1,3 @@
-/**
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
- */
-
 /** UT version of the teleporter with custom effects */
 class UTTeleporter extends UTTeleporterBase
 	hidecategories(SceneCapture);

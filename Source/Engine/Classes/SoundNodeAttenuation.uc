@@ -35,6 +35,7 @@ var()					bool					bSpatialize;
 var()					bool					bAttenuate;
 var()					bool					bAttenuateWithLowPassFilter;
 
+
 cpptext
 {
 	// USoundNode interface.

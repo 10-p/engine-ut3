@@ -13,6 +13,7 @@ var		editinline export const SoundCue			SoundCueInstance;
 /** Dummy sound node property to force instantiation of subobject.	*/
 var		editinline export const SoundNodeAmbient	SoundNodeInstance;
 
+
 cpptext
 {
 	/**

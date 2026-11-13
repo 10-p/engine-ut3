@@ -67,6 +67,7 @@ var() const editoronly name EditorPreviewSetup;
 var() const transient bool bSaveSetupToIni;
 
 
+
 cpptext
 {
 	virtual void CheckForErrors();

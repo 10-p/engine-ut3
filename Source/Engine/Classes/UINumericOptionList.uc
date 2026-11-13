@@ -1,8 +1,7 @@
 /**
+ * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
  *
  * Widget which looks like a UIOptionList but contains a numeric range for its data instead of a list of strings
- *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
  */
 class UINumericOptionList extends UIOptionListBase
 	native(UIPrivate)
@@ -12,6 +11,7 @@ class UINumericOptionList extends UIOptionListBase
  * The value and range parameters for this numeric optionlist.
  */
 var(Data)	UIRangeData		RangeValue;
+
 
 cpptext
 {

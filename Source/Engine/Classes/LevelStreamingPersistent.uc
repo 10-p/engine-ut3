@@ -9,6 +9,7 @@ class LevelStreamingPersistent extends LevelStreaming
 	transient
 	native;
 
+
 cpptext
 {
 	/**

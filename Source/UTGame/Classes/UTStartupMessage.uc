@@ -53,7 +53,7 @@ static function string GetString(
 	local int i, PlayerCount;
 	local GameReplicationInfo GRI;
 
-	if ( (RelatedPRI_1 != None) && (RelatedPRI_1.WorldInfo.NetMode == NM_Standalone) )
+	if ( (RelatedPRI_1 != None) && (RelatedPRI_1.WorldInfo.NetMode == NM_Standalone) && !class'Engine'.static.IsSplitScreen() )
 	{
 		  if ( (UTGame(RelatedPRI_1.WorldInfo.Game) != None) && UTGame(RelatedPRI_1.WorldInfo.Game).bQuickstart )
 			  return "";
@@ -68,7 +68,7 @@ static function string GetString(
 		for (i = 0; i < GRI.PRIArray.Length; i++)
 		{
 			if ( GRI.PRIArray[i] != None && !GRI.PRIArray[i].bOnlySpectator
-			     && (!GRI.PRIArray[i].bIsSpectator || GRI.PRIArray[i].bWaitingPlayer) )
+			     && !GRI.PRIArray[i].bBot && (!GRI.PRIArray[i].bIsSpectator || GRI.PRIArray[i].bWaitingPlayer) )
 				PlayerCount++;
 		}
 		if (UTGameReplicationInfo(GRI).MinNetPlayers - PlayerCount > 0)

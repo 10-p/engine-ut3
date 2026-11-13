@@ -170,10 +170,6 @@ var globalconfig string SceneCaptureCubeActorMaterialName;
 var Texture2D RandomAngleTexture;
 var globalconfig string RandomAngleTextureName;
 
-/** Texture used to get random normals per-pixel */
-var Texture2D RandomNormalTexture;
-var globalconfig string RandomNormalTextureName;
-
 /** Time in seconds (game time) we should wait between purging object references to objects that are pending kill */
 var(Settings) config float TimeBetweenPurgingPendingKillObjects;
 
@@ -277,8 +273,6 @@ var config bool bAllowMatureLanguage;
 var config bool bEnableVSMShadows;
 /** Toggle Branching PCF implementation for projected shadows */
 var config bool bEnableBranchingPCFShadows;
-/** Toggle extra geometry pass needed for culling shadows on emissive and backfaces */
-var config bool bAllowBetterModulatedShadows;
 /** Radius, in shadowmap texels, of the filter disk */
 var config float ShadowFilterRadius;
 /** Depth bias that is applied in the depth pass for all types of projected shadows except VSM */
@@ -350,6 +344,7 @@ var globalconfig const bool			bEnableColorClear;
 
 /** Number of times to tick each client per second */
 var globalconfig float				NetClientTicksPerSecond;
+
 
 cpptext
 {
@@ -595,10 +590,8 @@ native static final function bool PlayLoadMapMovie();
 
 /**
  * Stops the current movie
- *
- * @param bDelayStopUntilGameHasRendered If TRUE, the engine will delay stopping the movie until after the game has rendered at least one frame
  */
-native static final function StopMovie(bool bDelayStopUntilGameHasRendered);
+native static final function StopMovie();
 
 /**
  * Removes all overlays from displaying
@@ -631,10 +624,14 @@ native static final function AddOverlay( Font Font, string Text, float X, float 
  */
 native static final function AddOverlayWrapped( Font Font, string Text, float X, float Y, float ScaleX, float ScaleY, float WrapWidth );
 
+/**
+ * Call when a cheat was enabled, to disable achievement progress
+ */
+native static final function CheatWasEnabled();
 
 defaultproperties
 {
-	C_WorldBox=(R=0,G=0,B=40,A=255)
+	C_WorldBox=(R=0,G=0,B=107,A=255)
 	C_BrushWire=(R=192,G=0,B=0,A=255)
 	C_AddWire=(R=127,G=127,B=255,A=255)
 	C_SubtractWire=(R=255,G=192,B=63,A=255)

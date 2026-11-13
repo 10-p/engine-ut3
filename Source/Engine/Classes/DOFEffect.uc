@@ -34,6 +34,7 @@ var() float FocusDistance;
 /** used when FOCUS_Position is enabled */
 var() vector FocusPosition;
 
+
 cpptext
 {
 	// UPostProcessEffect interface

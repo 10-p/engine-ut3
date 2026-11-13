@@ -58,6 +58,7 @@ var bool bIsInMotion;
  */
 var transient Rotator ConstrainedBoneRotation;
 
+
 cpptext
 {
 	/** handles constraining the passed in local space rotator based on the turret's parameters */

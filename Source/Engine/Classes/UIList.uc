@@ -98,6 +98,7 @@ struct native transient CellHitDetectionInfo
 	 */
 	var int ResizeRow;
 
+	
 	structcpptext
 	{
 		/** Constructors */
@@ -351,6 +352,7 @@ var(Sound)						name					IncrementIndexCue;
 var(Sound)						name					SortAscendingCue;
 /** this sound is played when the user sorts the list in descending order */
 var(Sound)						name					SortDescendingCue;
+
 
 cpptext
 {

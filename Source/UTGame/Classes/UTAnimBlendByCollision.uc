@@ -40,6 +40,7 @@ event Pulse(float Delay)
 	SetBlendTarget(1.0, 0.33);
 }
 
+
 cpptext
 {
 	virtual	void TickAnim( FLOAT DeltaSeconds, FLOAT TotalWeight );

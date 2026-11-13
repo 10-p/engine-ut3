@@ -1,7 +1,7 @@
 /**
  * This specialized label is used for rendering tooltips in the UI.
  *
- * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved
  */
 class UIToolTip extends UILabel
 	native(inherit)
@@ -13,6 +13,7 @@ class UIToolTip extends UILabel
 	- override all methods which trigger full scene updates; these won't be necessary for UIToolTips
 	- hide the tooltip when the console is being displayed
 */
+
 
 cpptext
 {

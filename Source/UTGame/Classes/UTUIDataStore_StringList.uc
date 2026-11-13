@@ -34,6 +34,7 @@ struct native EStringListData
 
 var config array<EStringListData> StringData;
 
+
 cpptext
 {
 /* === UIListElementProvider === */
