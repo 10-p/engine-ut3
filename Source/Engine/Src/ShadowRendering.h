@@ -815,7 +815,9 @@ class FModShadowMeshVertexShader : public FShader
 public:
 	static UBOOL ShouldCache(EShaderPlatform Platform,const FMaterial* Material,const FVertexFactoryType* VertexFactoryType)
 	{
-		return(	Material && 
+		// only with the refined modulated shadows, which retail and its shader cache do not have
+		return(	GAllowBetterModulatedShadows &&
+				Material && 
 				!IsTranslucentBlendMode(Material->GetBlendMode()) &&
 				Material->GetLightingModel() != MLM_Unlit );
 	}
@@ -869,7 +871,9 @@ class FModShadowMeshPixelShader : public FShader
 public:
 	static UBOOL ShouldCache(EShaderPlatform Platform,const FMaterial* Material,const FVertexFactoryType* VertexFactoryType)
 	{
-		return(	Material && 
+		// only with the refined modulated shadows, which retail and its shader cache do not have
+		return(	GAllowBetterModulatedShadows &&
+				Material && 
 				!IsTranslucentBlendMode(Material->GetBlendMode()) &&
 				Material->GetLightingModel() != MLM_Unlit );
 	}

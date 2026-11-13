@@ -26,6 +26,11 @@ Read `README.md`, `BUILD.md` and `docs/porting/PLAN.md` first.
 - Published mods must load as they are. A change that makes retail-compiled script or v512 packages unreadable is
   wrong, whatever else it fixes.
 - The source files are Latin-1 with LF line ends. Search them with `grep -a`.
+- A UObject is created with `new UFoo` or `new(Outer) UFoo`, never `new UFoo()`: the object allocator fills in the
+  class and index before the constructor runs, and with "()" a class that declares no constructor is zeroed again
+  (Visual C++ 2005 did not do that; Clang does).
+- A shader class serializes exactly the parameters retail's class did, in retail's order: `tools/dev/shadercache.py
+  sig` lists them from retail's shader cache. A cached shader whose size does not fit is dropped.
 - `Engine/Shaders/*.usf` keep their original bytes (CRLF). Compiled shaders are keyed on a CRC of the source text,
   so any edit there, even whitespace, makes a shipped shader cache stale for the shaders that include the file.
 - Game content, binaries and build trees are never committed. Vendored libraries go in `Thirdparty/`.

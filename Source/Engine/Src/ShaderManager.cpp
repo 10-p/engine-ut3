@@ -1116,6 +1116,21 @@ void UShaderCache::Serialize(FArchive& Ar)
 			{
 				debugf(TEXT("Shader cache %s: %i unused, %s"), *GetName(), It.Value(), *It.Key());
 			}
+			// types of this engine the cache has no source CRC for: the engine that saved it did not have them
+			for ( TLinkedList<FShaderType*>::TIterator It(FShaderType::GetTypeList()); It; It.Next() )
+			{
+				if ( ShaderTypeCRCMap.Find(*It) == NULL )
+				{
+					debugf(TEXT("Shader cache %s: no shaders of type %s (%s)"), *GetName(), It->GetName(), It->GetShaderFilename());
+				}
+			}
+			for ( TLinkedList<FVertexFactoryType*>::TIterator It(FVertexFactoryType::GetTypeList()); It; It.Next() )
+			{
+				if ( VertexFactoryTypeCRCMap.Find(*It) == NULL )
+				{
+					debugf(TEXT("Shader cache %s: no shaders of vertex factory %s"), *GetName(), It->GetName());
+				}
+			}
 		}
 
 		// Log some cache stats.

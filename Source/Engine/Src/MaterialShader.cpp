@@ -253,8 +253,7 @@ void FMaterialPixelShaderParameters::Bind(const FMaterial* Material,const FShade
 	// only used if Material has a Transform expression 
 	LocalToWorldParameter.Bind(ParameterMap,TEXT("LocalToWorldMatrix"),TRUE);
 	WorldToViewParameter.Bind(ParameterMap,TEXT("WorldToViewMatrix"),TRUE);
-	InvViewProjectionParameter.Bind(ParameterMap,TEXT("InvViewProjectionMatrix"),TRUE);
-	ViewProjectionParameter.Bind(ParameterMap,TEXT("ViewProjectionMatrix"),TRUE);
+	WorldProjectionInvParameter.Bind(ParameterMap,TEXT("WorldProjectionInvMatrix"),TRUE);
 	CameraWorldPositionParameter.Bind(ParameterMap,TEXT("CameraWorldPos"),TRUE);
 
 	SceneTextureParameters.Bind(ParameterMap);
@@ -399,15 +398,8 @@ void FMaterialPixelShaderParameters::Set(FShader* PixelShader,const FMaterialRen
 		// set the inverse projection transform
 		SetPixelShaderValue(
 			PixelShader->GetPixelShader(),
-			InvViewProjectionParameter,
+			WorldProjectionInvParameter,
 			MaterialRenderContext.View->InvViewProjectionMatrix
-			);
-
-		// set the transform from world space to post-projection space
-		SetPixelShaderValue(
-			PixelShader->GetPixelShader(),
-			ViewProjectionParameter,
-			MaterialRenderContext.View->ViewProjectionMatrix
 			);
 
 		// set camera world position
@@ -461,8 +453,7 @@ FArchive& operator<<(FArchive& Ar,FMaterialPixelShaderParameters& Parameters)
 	Ar << Parameters.UniformResourceParameters;
 	Ar << Parameters.LocalToWorldParameter;
 	Ar << Parameters.WorldToViewParameter;
-	Ar << Parameters.InvViewProjectionParameter;
-	Ar << Parameters.ViewProjectionParameter;
+	Ar << Parameters.WorldProjectionInvParameter;
 	Ar << Parameters.CameraWorldPositionParameter;
 	Ar << Parameters.SceneTextureParameters;
 	Ar << Parameters.TwoSidedSignParameter;

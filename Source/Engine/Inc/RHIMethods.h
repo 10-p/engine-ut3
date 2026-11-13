@@ -393,6 +393,8 @@ DEFINE_RHIMETHOD(
 	(FSurfaceRHIParamRef Surface,UINT MinX,UINT MinY,UINT MaxX,UINT MaxY,TArray<BYTE>& OutData,ECubeFace CubeFace),
 	(Surface,MinX,MinY,MaxX,MaxY,OutData,CubeFace),
 	,
+	// callers index the buffer by the rectangle they asked for: the null device hands back black pixels
+	OutData.Empty(); OutData.AddZeroed((MaxX - MinX + 1) * (MaxY - MinY + 1) * sizeof(FColor));
 	);
 
 DEFINE_RHIMETHOD(FOcclusionQueryRHIRef,CreateOcclusionQuery,(),(),return,return new TNullRHIResource<RRT_OcclusionQuery>(););

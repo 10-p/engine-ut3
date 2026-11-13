@@ -35,7 +35,6 @@ public:
 private:
 	FShaderParameter FirstDensityFunctionParameter;
 	FShaderParameter SecondDensityFunctionParameter;
-	FShaderParameter StartDistanceParameter;
 	FShaderParameter FogVolumeBoxMinParameter;
 	FShaderParameter FogVolumeBoxMaxParameter;
 	FShaderParameter ApproxFogColorParameter;
@@ -59,9 +58,6 @@ public:
 
 	/** The AABB of the associated fog volume primitive component. */
 	FBox VolumeBounds;
-
-	/** Distance from the camera at which the fog should start, in world units. */
-	FLOAT StartDistance;
 
 	/** Initialization ctor */
 	FFogVolumeDensitySceneInfo(const class UFogVolumeDensityComponent* InComponent, const FBox &InVolumeBounds);
@@ -479,7 +475,6 @@ public:
 		FaceParameter.Bind(Initializer.ParameterMap,TEXT("FaceScale"),TRUE);
 		FirstDensityFunctionParameters.Bind(Initializer.ParameterMap,TEXT("FirstDensityFunctionParameters"),TRUE);
 		SecondDensityFunctionParameters.Bind(Initializer.ParameterMap,TEXT("SecondDensityFunctionParameters"),TRUE);
-		StartDistanceParameter.Bind(Initializer.ParameterMap,TEXT("StartDistance"),TRUE);
 		InvMaxIntegralParameter.Bind(Initializer.ParameterMap,TEXT("InvMaxIntegral"), TRUE);
 	}
 
@@ -528,7 +523,6 @@ public:
 		//set the parameters specific to the DensityFunctionPolicy
 		SetPixelShaderValue( GetPixelShader(), FirstDensityFunctionParameters, DensitySceneInfo->GetFirstDensityFunctionParameters());
 		SetPixelShaderValue( GetPixelShader(), SecondDensityFunctionParameters, DensitySceneInfo->GetSecondDensityFunctionParameters());
-		SetPixelShaderValue( GetPixelShader(), StartDistanceParameter, DensitySceneInfo->StartDistance);
 		SetPixelShaderValue( GetPixelShader(), InvMaxIntegralParameter, 1.0f / DensitySceneInfo->GetMaxIntegral());
 	}
 
@@ -547,7 +541,6 @@ public:
 		Ar << FaceParameter;
 		Ar << FirstDensityFunctionParameters;
 		Ar << SecondDensityFunctionParameters;
-		Ar << StartDistanceParameter;
 		Ar << InvMaxIntegralParameter;
 		return bShaderHasOutdatedParameters;
 	}
@@ -560,7 +553,6 @@ private:
 	FShaderParameter FaceParameter;
 	FShaderParameter FirstDensityFunctionParameters;
 	FShaderParameter SecondDensityFunctionParameters;
-	FShaderParameter StartDistanceParameter;
 	FShaderParameter InvMaxIntegralParameter;
 };
 

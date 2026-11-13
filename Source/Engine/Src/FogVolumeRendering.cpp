@@ -16,7 +16,6 @@ void FFogVolumeVertexShaderParameters::Bind(const FShaderParameterMap& Parameter
 {
 	FirstDensityFunctionParameter.Bind(ParameterMap,TEXT("FirstDensityFunctionParameters"),TRUE);
 	SecondDensityFunctionParameter.Bind(ParameterMap,TEXT("SecondDensityFunctionParameters"),TRUE);
-	StartDistanceParameter.Bind(ParameterMap,TEXT("StartDistance"),TRUE);
 	FogVolumeBoxMinParameter.Bind(ParameterMap,TEXT("FogVolumeBoxMin"),TRUE);
 	FogVolumeBoxMaxParameter.Bind(ParameterMap,TEXT("FogVolumeBoxMax"),TRUE);
 	ApproxFogColorParameter.Bind(ParameterMap,TEXT("ApproxFogColor"),TRUE);
@@ -33,7 +32,6 @@ void FFogVolumeVertexShaderParameters::Set(
 	{
 		SetVertexShaderValue( VertexShader->GetVertexShader(), FirstDensityFunctionParameter, FogVolumeSceneInfo->GetFirstDensityFunctionParameters());
 		SetVertexShaderValue( VertexShader->GetVertexShader(), SecondDensityFunctionParameter, FogVolumeSceneInfo->GetSecondDensityFunctionParameters());
-		SetVertexShaderValue( VertexShader->GetVertexShader(), StartDistanceParameter, FogVolumeSceneInfo->StartDistance);
 		SetVertexShaderValue( VertexShader->GetVertexShader(), ApproxFogColorParameter, FogVolumeSceneInfo->ApproxFogColor);
 		SetVertexShaderValue( VertexShader->GetVertexShader(), FogVolumeBoxMinParameter, FogVolumeSceneInfo->VolumeBounds.Min);
 		SetVertexShaderValue( VertexShader->GetVertexShader(), FogVolumeBoxMaxParameter, FogVolumeSceneInfo->VolumeBounds.Max);
@@ -42,7 +40,6 @@ void FFogVolumeVertexShaderParameters::Set(
 	{
 		SetVertexShaderValue( VertexShader->GetVertexShader(), FirstDensityFunctionParameter, FVector4(0.0f, 0.0f, 0.0f, 0.0f));
 		SetVertexShaderValue( VertexShader->GetVertexShader(), SecondDensityFunctionParameter, FVector4(0.0f, 0.0f, 0.0f, 0.0f));
-		SetVertexShaderValue( VertexShader->GetVertexShader(), StartDistanceParameter, 0.0f);
 		SetVertexShaderValue( VertexShader->GetVertexShader(), ApproxFogColorParameter, FLinearColor(0.0f, 0.0f, 0.0f, 0.0f));
 		SetVertexShaderValue( VertexShader->GetVertexShader(), FogVolumeBoxMinParameter, FVector(0.0f, 0.0f, 0.0f));
 		SetVertexShaderValue( VertexShader->GetVertexShader(), FogVolumeBoxMaxParameter, FVector(0.0f, 0.0f, 0.0f));
@@ -54,7 +51,6 @@ FArchive& operator<<(FArchive& Ar,FFogVolumeVertexShaderParameters& Parameters)
 {
 	Ar << Parameters.FirstDensityFunctionParameter;
 	Ar << Parameters.SecondDensityFunctionParameter;
-	Ar << Parameters.StartDistanceParameter;
 	Ar << Parameters.FogVolumeBoxMinParameter;
 	Ar << Parameters.FogVolumeBoxMaxParameter;
 	Ar << Parameters.ApproxFogColorParameter;
@@ -71,12 +67,10 @@ FFogVolumeDensitySceneInfo::FFogVolumeDensitySceneInfo(const UFogVolumeDensityCo
 	if (InComponent == NULL)
 	{
 		// InComponent can be NULL when the fog volume is being rendered in thumbnails, so set reasonable defaults.
-		StartDistance = 0.0f;
 		ApproxFogColor = FLinearColor::Black;
 	}
 	else
 	{
-		StartDistance = 0.0f;
 		ApproxFogColor = InComponent->ApproxFogLightColor;
 	}
 }

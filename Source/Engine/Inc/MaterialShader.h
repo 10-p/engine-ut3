@@ -81,9 +81,7 @@ private:
 	/** matrix parameter for materials with a view transform */
 	FShaderParameter WorldToViewParameter;
 	/** matrix parameter for materials with a world position transform */
-	FShaderParameter InvViewProjectionParameter;
-	/** matrix parameter for materials with a world position node */
-	FShaderParameter ViewProjectionParameter;
+	FShaderParameter WorldProjectionInvParameter;
 	/** world-space camera position */
 	FShaderParameter CameraWorldPositionParameter;
 	/** The scene texture parameters. */
