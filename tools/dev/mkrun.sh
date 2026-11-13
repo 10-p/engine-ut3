@@ -16,6 +16,7 @@ REPO=$(cd "$(dirname "$0")/../.." && pwd); W=$(dirname "$REPO")
 NAME=$1; BUILD=$REPO/$2; RUN=$W/run/$NAME; EPIC=0; [ "$2" = epic ] && EPIC=1
 ASSETS=${UT3_ASSETS:-$W/ut3-assets}
 DROP=${UT3_EPIC_DROP:-$W/epic-sources/ue3-2008-01-main-3717-utgame/UnrealEngine3}
+DROP2007=${UT3_EPIC_DROP_2007:-$W/epic-sources/ue3-2007-03-main-3127/UnrealEngine3}
 
 rm -rf "$RUN"; mkdir -p "$RUN/Binaries" "$RUN/Engine" "$RUN/Development" "$RUN/UTGame/Config" "$RUN/ExampleGame"
 if [ $EPIC = 1 ]; then
@@ -30,10 +31,12 @@ else
   if grep -q '^UT3_WITH_D3D9:BOOL=ON' "$BUILD/CMakeCache.txt"; then
     7z e -y -o"$RUN/Binaries" "$ASSETS/directx9c/AUG2007_d3dx9_35_x86.cab" d3dx9_35.dll >/dev/null
   fi
-  # A PhysX build loads AGEIA's DLLs: take them from Epic's prebuilt binaries.
+  # A PhysX build loads AGEIA's DLLs: the 2.7.2 core, cooker and character libraries that match the vendored SDK,
+  # and the stand-alone loader Epic shipped later, which needs no PhysX system software installed.
   if grep -q '^UT3_WITH_PHYSX2:BOOL=ON' "$BUILD/CMakeCache.txt"; then
-    for f in PhysXLoader.dll PhysXCore.dll NxCooking.dll NxCharacter.dll; do cp "$DROP/Binaries/$f" "$RUN/Binaries/"; done
+    for f in PhysXCore.dll NxCooking.dll NxCharacter.dll; do cp "$DROP2007/Binaries/$f" "$RUN/Binaries/"; done
     mkdir -p "$RUN/Binaries/PhysXLocal"; cp "$DROP/Binaries/PhysXLocal/PhysXLoader.dll" "$RUN/Binaries/PhysXLocal/"
+    chmod 644 "$RUN"/Binaries/*.dll "$RUN"/Binaries/PhysXLocal/*.dll
   fi
   # Epic's console launchers: <game>.com starts <game>.exe and relays its output to the terminal.
   cp "$ASSETS/Binaries/UT3.com" "$RUN/Binaries/UT3.com"

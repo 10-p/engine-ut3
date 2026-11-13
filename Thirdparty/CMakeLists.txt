@@ -61,8 +61,8 @@ if(WIN32 AND UT3_WITH_D3D9)
   target_link_libraries(d3dx9 INTERFACE ${CMAKE_CURRENT_BINARY_DIR}/d3dx9_35.lib d3d9 dxguid)
 endif()
 
-# PhysX 2.7 (Windows reference build): AGEIA's headers and import libraries from Epic's 2007 drop. The DLLs come
-# from the 2008 drop's Binaries. The double-buffered scene wrapper (Nxd) is in neither, so it is switched off.
+# PhysX 2.7.2 (Windows reference build): AGEIA's headers and libraries from Epic's 2007 drop; see PhysX2/README.md.
+# The double-buffered scene wrapper (Nxd) is in no drop, so it is switched off.
 if(WIN32 AND UT3_WITH_PHYSX2)
   add_library(physx2 INTERFACE)
   foreach(_c Foundation Physics Cooking NxCharacter PhysXLoader Quickload)

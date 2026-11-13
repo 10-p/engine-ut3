@@ -209,7 +209,9 @@ extern INT						GNumPhysXTriMeshes;
 
 #define		SHOW_PHYS_INIT_COSTS		(!FINAL_RELEASE)
 //#define		SHOW_SLOW_CONVEX
+#ifndef USE_QUICKLOAD_CONVEX
 #define		USE_QUICKLOAD_CONVEX	1
+#endif
 //#define		ENABLE_CCD
 
 /** Number of frames to wait before releasing a mesh - to avoid any problems where it is still being used. */
