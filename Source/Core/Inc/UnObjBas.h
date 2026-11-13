@@ -947,7 +947,7 @@ private:
 	static UBOOL ResolveName( UObject*& Outer, FString& Name, UBOOL Create, UBOOL Throw, UBOOL bIsPackageName=TRUE );
 	static void SafeLoadError( UObject* Outer, DWORD LoadFlags, const TCHAR* Error, const TCHAR* Fmt, ... );
 
-#ifdef __GNUC__
+#if defined(__GNUC__) || defined(__clang__)
 	// GCC doesn't like operator new being private
 public:
 #endif

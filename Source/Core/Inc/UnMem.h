@@ -11,6 +11,15 @@
 enum EMemZeroed {MEM_Zeroed=1};
 enum EMemOned   {MEM_Oned  =1};
 
+// The default arguments of the FMemStack allocation operators.
+class FMemStack;
+void* operator new( size_t Size, FMemStack& Mem, INT Count=1, INT Align=DEFAULT_ALIGNMENT );
+void* operator new( size_t Size, FMemStack& Mem, EMemZeroed Tag, INT Count=1, INT Align=DEFAULT_ALIGNMENT );
+void* operator new( size_t Size, FMemStack& Mem, EMemOned Tag, INT Count=1, INT Align=DEFAULT_ALIGNMENT );
+void* operator new[]( size_t Size, FMemStack& Mem, INT Count=1, INT Align=DEFAULT_ALIGNMENT );
+void* operator new[]( size_t Size, FMemStack& Mem, EMemZeroed Tag, INT Count=1, INT Align=DEFAULT_ALIGNMENT );
+void* operator new[]( size_t Size, FMemStack& Mem, EMemOned Tag, INT Count=1, INT Align=DEFAULT_ALIGNMENT );
+
 /*-----------------------------------------------------------------------------
 	FMemStack.
 -----------------------------------------------------------------------------*/
@@ -61,12 +70,12 @@ public:
 
 	// Friends.
 	friend class FMemMark;
-	friend void* operator new( size_t Size, FMemStack& Mem, INT Count=1, INT Align=DEFAULT_ALIGNMENT );
-	friend void* operator new( size_t Size, FMemStack& Mem, EMemZeroed Tag, INT Count=1, INT Align=DEFAULT_ALIGNMENT );
-	friend void* operator new( size_t Size, FMemStack& Mem, EMemOned Tag, INT Count=1, INT Align=DEFAULT_ALIGNMENT );
-	friend void* operator new[]( size_t Size, FMemStack& Mem, INT Count=1, INT Align=DEFAULT_ALIGNMENT );
-	friend void* operator new[]( size_t Size, FMemStack& Mem, EMemZeroed Tag, INT Count=1, INT Align=DEFAULT_ALIGNMENT );
-	friend void* operator new[]( size_t Size, FMemStack& Mem, EMemOned Tag, INT Count=1, INT Align=DEFAULT_ALIGNMENT );
+	friend void* operator new( size_t Size, FMemStack& Mem, INT Count, INT Align );
+	friend void* operator new( size_t Size, FMemStack& Mem, EMemZeroed Tag, INT Count, INT Align );
+	friend void* operator new( size_t Size, FMemStack& Mem, EMemOned Tag, INT Count, INT Align );
+	friend void* operator new[]( size_t Size, FMemStack& Mem, INT Count, INT Align );
+	friend void* operator new[]( size_t Size, FMemStack& Mem, EMemZeroed Tag, INT Count, INT Align );
+	friend void* operator new[]( size_t Size, FMemStack& Mem, EMemOned Tag, INT Count, INT Align );
 
 	// Types.
 	struct FTaggedMemory

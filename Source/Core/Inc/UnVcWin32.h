@@ -494,8 +494,12 @@ extern INT GSRandSeed;
 //
 inline INT appTrunc( FLOAT F )
 {
+#if __clang__
+	return _mm_cvtt_ss2si( _mm_set_ss(F) );
+#else
 	__asm cvttss2si eax,[F]
 	// return value in eax.
+#endif
 }
 
 inline FLOAT appCopySign( FLOAT A, FLOAT B ) { return _copysign(A,B); }
@@ -536,8 +540,12 @@ inline FLOAT appSRand()
 //
 inline INT appRound( FLOAT F )
 {
+#if __clang__
+	return _mm_cvt_ss2si( _mm_set_ss(F) );
+#else
 	__asm cvtss2si eax,[F]
 	// return value in eax.
+#endif
 }
 
 //
@@ -548,10 +556,17 @@ inline INT appFloor( FLOAT F )
 	const DWORD mxcsr_floor = 0x00003f80;
 	const DWORD mxcsr_default = 0x00001f80;
 
+#if __clang__
+	_mm_setcsr( mxcsr_floor );		// Round toward -infinity.
+	const INT Result = _mm_cvt_ss2si( _mm_set_ss(F) );
+	_mm_setcsr( mxcsr_default );	// Round to nearest
+	return Result;
+#else
 	__asm ldmxcsr [mxcsr_floor]		// Round toward -infinity.
 	__asm cvtss2si eax,[F]
 	__asm ldmxcsr [mxcsr_default]	// Round to nearest
 	// return value in eax.
+#endif
 }
 
 //
@@ -657,11 +672,15 @@ inline DWORD appFloorLog2(DWORD Value)
 {
 	DWORD Log2;
 	// Use BSR to return the log2 of the integer
+#if __clang__
+	_BitScanReverse( &Log2, Value );
+#else
 	__asm
 	{
 		bsr eax, Value
 		mov Log2, eax
 	}
+#endif
 	return Log2;
 }
 

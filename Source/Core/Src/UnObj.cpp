@@ -4021,7 +4021,7 @@ UBOOL UObject::StaticExec( const TCHAR* Cmd, FOutputDevice& Ar )
 #if _MSC_VER
 		// ISO C++ forbids taking the address of a bound member function to form a pointer to member function.  Say `&UObject::execUndefined'.
 		for( INT i=0; i<EX_Max; i++ )
-			if( GNatives[i] == &execUndefined )
+			if( GNatives[i] == &UObject::execUndefined )
 				debugf( TEXT("Native index %i is available"), i );
 #endif
 		return TRUE;

@@ -11,7 +11,7 @@
 #if !CONSOLE && defined(_MSC_VER)
 
 #pragma pack (push,8)
-#include "..\..\..\External\libpng\png.h"
+#include "png.h"
 #pragma pack (pop)
 
 class FPNGHelper

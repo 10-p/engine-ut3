@@ -4990,7 +4990,7 @@ static BYTE* GetLZOCompressBuffer( INT DataSize )
 }
 
 // VS 2005 SP1 seems to generate bad code calling appUncompressMemoryLZO if optmizations are enabled.
-#if _MSC_VER > 1400
+#if _MSC_VER > 1400 && !__clang__
 #error Re-evaluate workaround with newer compiler
 #elif _MSC_VER == 1400
 #pragma DISABLE_OPTIMIZATION
@@ -5107,7 +5107,7 @@ static UBOOL appUncompressMemoryLZO( void* UncompressedBuffer, INT UncompressedS
 #endif	//#if WITH_LZO
 
 // VS 2005 SP1 seems to generate bad code calling appUncompressMemoryLZO if optmizations are enabled.
-#if _MSC_VER > 1400
+#if _MSC_VER > 1400 && !__clang__
 #error Re-evaluate workaround with newer compiler
 #elif _MSC_VER == 1400
 #pragma ENABLE_OPTIMIZATION
