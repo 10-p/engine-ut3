@@ -1680,12 +1680,15 @@ UBOOL FScriptCompiler::GetConstInt( INT& Result, const TCHAR* Tag, UStruct* Scop
 				FScriptLocation Retry;
 
 				// Kludge: use GetToken to parse the const's value
+				const INT SavedInputLen = InputLen;
 				Input = *Const->Value;
 				InputPos = 0;
+				InputLen = Const->Value.Len();
 				if( !GetToken( ConstToken ) || ConstToken.TokenType!=TOKEN_Const )
 				{
 					ScriptErrorf(SCEL_Unknown/*SCEL_Expression*/,  TEXT("Error in constant") );
 				}
+				InputLen = SavedInputLen;
 				ReturnToLocation(Retry,0,1);
 
 				if( ConstToken.GetConstInt(Result) )
@@ -3615,14 +3618,18 @@ UBOOL FScriptCompiler::CompileFieldExpr
 		UConst* Const = (UConst*)Field;
 		// read the const value into a token
 		FScriptLocation ConstRetry;
+		// The tokenizer looks one character ahead: keep it inside the constant's own text.
+		const INT SavedInputLen = InputLen;
 		Input = *Const->Value;
 		InputPos = 0;
+		InputLen = Const->Value.Len();
 		if( !GetToken( ResultType, &RequiredType ) || ResultType.TokenType!=TOKEN_Const )
 		{
 			ScriptErrorf(SCEL_Unknown/*SCEL_Expression*/,  TEXT("Error in constant") );
 			ReturnToLocation(Retry);
 			///return FALSE;
 		}
+		InputLen = SavedInputLen;
 		// reset the compile point to the previous node
 		ReturnToLocation(ConstRetry,0,1);
 		// and write out the constant token
