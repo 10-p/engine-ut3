@@ -17,6 +17,9 @@
 
 #include "Engine.h"
 #include "UnIpDrv.h"
+#if GAMENAME == UTGAME
+#include "UWeb.h"
+#endif
 
 #if _WINDOWS
 #include "WinDrv.h"

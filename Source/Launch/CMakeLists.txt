@@ -38,5 +38,5 @@ function(ut3_game NAME GAMENAME)
   endif()
 endfunction()
 
-ut3_game(UT3 UTGAME UTGame OnlineSubsystemGameSpy OnlineSubsystemPC)
+ut3_game(UT3 UTGAME UTGame UWeb OnlineSubsystemGameSpy OnlineSubsystemPC)
 ut3_game(ExampleGame EXAMPLEGAME ExampleGame OnlineSubsystemPC)

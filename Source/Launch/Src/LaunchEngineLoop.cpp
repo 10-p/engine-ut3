@@ -26,6 +26,7 @@ extern void AutoInitializeRegistrantsEngine( INT& Lookup );
 extern void AutoInitializeRegistrantsGameFramework( INT& Lookup );
 extern void AutoInitializeRegistrantsUnrealScriptTest( INT& Lookup );
 extern void AutoInitializeRegistrantsIpDrv( INT& Lookup );
+extern void AutoInitializeRegistrantsUWeb( INT& Lookup );
 extern void AutoInitializeRegistrantsXeAudio( INT& Lookup );
 extern void AutoInitializeRegistrantsXeDrv( INT& Lookup );
 extern void AutoInitializeRegistrantsPS3Drv( INT& Lookup );
@@ -55,6 +56,7 @@ extern void AutoGenerateNamesUnrealScriptTest();
 extern void AutoGenerateNamesEditor();
 extern void AutoGenerateNamesUnrealEd();
 extern void AutoGenerateNamesIpDrv();
+extern void AutoGenerateNamesUWeb();
 extern void AutoGenerateNamesOnlineSubsystemLive();
 extern void AutoGenerateNamesWarfareGame();
 extern void AutoGenerateNamesWarfareEditor();
@@ -453,6 +455,10 @@ void appGetGameScriptPackageNames(TArray<FString>& PackageNames, UBOOL bCanInclu
 #elif GAMENAME == UTGAME
 	PackageNames.AddItem(TEXT("UTGame"));
 	PackageNames.AddItem(TEXT("UTGameContent"));
+#if WITH_UE3_NETWORKING && !CONSOLE
+	PackageNames.AddItem(TEXT("UWeb"));
+	PackageNames.AddItem(TEXT("WebAdmin"));
+#endif
 	if (bCanIncludeEditorOnlyPackages)
 	{
 		PackageNames.AddItem(TEXT("UTEditor"));
@@ -547,6 +553,9 @@ void appGetGameNativeScriptPackageNames(TArray<FString>& PackageNames, UBOOL bCa
 	{
 		PackageNames.AddItem(TEXT("UTEditor"));
 	}
+#if WITH_UE3_NETWORKING && !CONSOLE
+	PackageNames.AddItem(TEXT("UWeb"));
+#endif
 #if XBOX
 	#if WITH_UE3_NETWORKING
 		// only include this if we are not checking native class sizes.  Currently, the native classes which reside on specific console
@@ -1043,6 +1052,9 @@ void CheckNativeClassSizes()
 #include "UTGamevehicleClasses.h"
 #include "UTGameOnslaughtClasses.h"
 #include "UTGameUIFrontEndClasses.h"
+#if WITH_UE3_NETWORKING && !CONSOLE
+	#include "UWebClasses.h"
+#endif
 #if UT3_WITH_UNREALED
 	#include "UTEditorClasses.h"
 #endif
@@ -2678,6 +2690,9 @@ void InitializeRegistrantsAndRegisterNames()
 
 #elif GAMENAME == UTGAME
 	AutoInitializeRegistrantsUTGame( Lookup );
+#if WITH_UE3_NETWORKING && !CONSOLE
+	AutoInitializeRegistrantsUWeb( Lookup );
+#endif
 #if _WINDOWS
 #if UT3_WITH_UNREALED
 	AutoInitializeRegistrantsUTEditor( Lookup );
@@ -2768,6 +2783,9 @@ void InitializeRegistrantsAndRegisterNames()
 
 #elif GAMENAME == UTGAME
 	AutoGenerateNamesUTGame();
+#if WITH_UE3_NETWORKING && !CONSOLE
+	AutoGenerateNamesUWeb();
+#endif
 #if _WINDOWS
 #if UT3_WITH_UNREALED
 	AutoGenerateNamesUTEditor();

@@ -162,7 +162,7 @@ void AInternetLink::Resolve(const FString& Domain)
 		eventResolved( Result.GetAddress() );
 	}
 	// The broadcast address reads as an invalid one and is not a host name either; a name FResolveInfo has no room for cannot be looked up.
-	else if( Domain == TEXT("255.255.255.255") || Domain.Len() >= ARRAY_COUNT(((FResolveInfo*)NULL)->HostName) )
+	else if( Domain == TEXT("255.255.255.255") || Domain.Len() >= (INT)ARRAY_COUNT(((FResolveInfo*)NULL)->HostName) )
 	{
 		// Immediate failure.
 		eventResolveFailed();
