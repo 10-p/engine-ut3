@@ -118,10 +118,10 @@ void* FOpenGLTextureBase::Lock(GLenum FaceTarget,UINT MipIndex,UBOOL bIsDataBein
 	NewLock->bWrite = bIsDataBeingWrittenTo;
 	const UINT MipBytes = GetMipSize(MipIndex,DestStride);
 	NewLock->Data.Add(MipBytes);
-	if( GOpenGLCheckErrors && bIsDataBeingWrittenTo )
+	if( bIsDataBeingWrittenTo )
 	{
-		// (so that an unlock can tell memory nobody wrote to)
-		appMemset(&NewLock->Data(0),0xCD,MipBytes);
+		// What is not written is black; with -glcheck a pattern, so that an unlock can tell memory nobody wrote to.
+		appMemset(&NewLock->Data(0),GOpenGLCheckErrors ? 0xCD : 0,MipBytes);
 	}
 	if( !bIsDataBeingWrittenTo )
 	{

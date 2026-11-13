@@ -17,8 +17,8 @@ differs from that drop.
 
 Every package folder of Epic's is kept; `CMakeLists.txt` decides which are built. Not built: `UnrealEd`,
 `UTEditor`, `ExampleEditor` (they need wxWidgets), `D3D10Drv`, `OnlineSubsystemLive`, `SDLDrv` (SDL 1.2, kept as
-reference), `Windows` (console tools). Built for one system only: `WinDrv`, `D3D9Drv` (Windows), `SDL2Drv` (the
-others).
+reference), `Windows` (console tools). Built for one system only: `WinDrv`, `D3D9Drv` (Windows), `SDL2Drv` and
+`UT3GLDrv` (the others).
 
 ## What was replaced by retail's
 
@@ -42,6 +42,7 @@ was added (see `porting/LOG.md`).
 | `Source/IpDrv/Inc/DebugServerDefs.h` | wire constants of the Unreal Console debug channel; Epic's file is not in the drop, the values are ours |
 | `Source/Editor/Src/EditorHeadless.cpp` | what the Editor package takes from UnrealEd, without UnrealEd |
 | `Source/WinDrv/Src/WinSplash.cpp` | the splash window, the same code as in `UnrealEd/Src/Utils.cpp` |
+| `Source/UT3GLDrv/` | the OpenGL renderer: this engine's RHI method list on OpenGL 3.3 core, file for file after `D3D9Drv`, with OpenGL specifics after Epic's later `OpenGLDrv` (2013 drop). `D3D9ToGLSL` translates the game's Direct3D 9 shader bytecode to GLSL and uses nothing of the engine |
 | `Source/SDL2Drv/` | window, keyboard and mouse on SDL 2 (`SDL2Drv.SDL2Client`), after Epic's `SDLDrv` and the behaviour of `WinDrv`; without a display it uses SDL's dummy video driver |
 | `Source/Core/Inc/UnTChar16.h`, `Source/Core/Src/UnTChar16.cpp` | string functions and printf/scanf for the 16-bit `TCHAR` on systems whose `wchar_t` is 32-bit |
 | `Source/Editor/Inc/WaveFormat.h` | the wave format structures Windows headers supply |

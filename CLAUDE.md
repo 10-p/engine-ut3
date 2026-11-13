@@ -45,6 +45,12 @@ Read `README.md`, `BUILD.md` and `docs/porting/PLAN.md` first.
   choose the files. In shared code prefer "not a console" (`!CONSOLE`) to "Windows" when the thing is true of every
   desktop system: the compatibility levels, the editor commandlets and the client fallback were all Windows-only
   by accident.
+- The OpenGL renderer keeps Direct3D's conventions instead of converting to OpenGL's: every vertex shader turns
+  y over (D3D9ToGLSL's epilogue), so a render target's row 0 is its top row, and the frame is turned back once,
+  when it is shown. Viewport, scissor, read-back and texture rows therefore take the numbers Direct3D takes, and
+  what Direct3D calls a clockwise triangle is OpenGL's front face. Do not flip anything anywhere else.
+- A texture's levels all get their storage when the texture is created, the base level first. Levels given to
+  a driver before their base level can be lost (NVIDIA).
 - Game content, binaries and build trees are never committed. Vendored libraries go in `Thirdparty/`.
 
 ## Running

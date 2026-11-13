@@ -23,7 +23,7 @@ source ../env.sh          # puts the tools on PATH, points every tool's state in
 |---|---|---|
 | `windows-min` | Windows i686 | No binary middleware: null renderer, no physics. ALAudio is built (it loads OpenAL at run time). |
 | `windows-ref` | Windows i686 | The reference for A/B comparison: Direct3D 9 (`d3dx9_35`) and PhysX 2.7.2, both binary-only (`Thirdparty/DirectX9`, `Thirdparty/PhysX2`; each has a README). |
-| `native` | Linux i686 | Window and input on SDL 2 (`SDL2Drv`), null renderer, no physics. ALAudio is built. |
+| `native` | Linux i686 | Window and input on SDL 2 (`SDL2Drv`), the OpenGL renderer (`UT3GLDrv`), no physics. ALAudio is built. |
 
 ```
 cmake --preset windows-min
@@ -32,7 +32,7 @@ cmake --preset native
 cmake --build build-native -j 7                # -> build-native/Binaries/{UT3,ExampleGame}
 ```
 
-Options (`-DUT3_WITH_...=ON`): `D3D9`, `D3D10`, `PHYSX2`, `NVDXT`, `SDL2`, `EDITOR_COMMANDLETS` (on by default).
+Options (`-DUT3_WITH_...=ON`): `D3D9`, `D3D10`, `PHYSX2`, `NVDXT`, `SDL2`, `GL`, `EDITOR_COMMANDLETS` (on by default).
 `UT3_USE_PCH=OFF` builds without precompiled headers.
 
 What the settings in `CMakeLists.txt` are for: 4-byte struct packing as a force-included `#pragma` (Clang's `/Zp4`
@@ -79,7 +79,16 @@ R=$UT3_WORK/run/ut3-retail-linux
 ```
 
 `native-run.sh` runs without a display: SDL's dummy video driver, which goes with `-nullrhi`. `UT3_DISPLAY=:0`
-gives the run a screen. The game ends cleanly on the time limit's signal.
+gives the run a screen, and then the OpenGL renderer draws (`:0` is the machine's GPU, `:97` the private X server
+with Mesa's software renderer). The game ends cleanly on the time limit's signal.
+
+```
+UT3_DISPLAY=:0 ../bin/capped 6G 100 -- ../bin/native-run.sh $R 60 $R/gl.out UT3 "DM-Deck?NumPlay=6?QuickStart=1" -windowed -unattended
+AB_EXEC=pin.txt tools/dev/gl-frames.sh :0 5 8 "DM-Deck?SpectatorOnly=1?NumPlay=0" -exec=pin.txt    # frames, compared with ab-frames.sh's
+```
+
+Renderer switches: `-glcheck` reports OpenGL errors and verifies what textures read back, `-gltrace=N` logs the
+render targets and draw calls of the first N frames, `-onethread` runs without the rendering thread.
 
 - A run tree holds links to the content files, so nothing is copied and what the engine saves (logs, compiled
   script, local shader caches) stays in the tree. `mkrun.sh` rebuilds the tree from nothing: compile the scripts
@@ -148,6 +157,8 @@ AB_EXEC=pin.txt tools/dev/ab-frames.sh 5 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -
 | `tools/dev/map-census.sh <tree> [seconds] [pattern]` | starts a bot match on every map of a retail-mode tree (null renderer; a Linux tree runs natively) and tabulates start, errors and warnings |
 | `tools/dev/script-vm-diff.sh [tree]` | runs the test commandlets of retail's `UnrealScriptTest.u` under retail's exe and ours and compares what they print |
 | `tools/dev/mod-install.sh <tree> <folder>` | links a mod from `../ut3-mods` into the tree's user folder (`<tree>/User`); run the game with `-USERDIR=..\User` |
+| `tools/dev/gl-frames.sh <display> <quality> <seconds> <url>` | frames of the OpenGL renderer from the engine's frame dump, compared with the Direct3D frames `ab-frames.sh` made for the same view |
+| `tools/dev/glslcheck/run.sh <display> core\|es [-link] -- <cache.upk>...` | translates every Direct3D shader of shader caches to GLSL with the renderer's translator and compiles (and links) each with the display's OpenGL driver |
 | `tools/dev/sm3census.py <cache.upk>...` | census of the Direct3D 9 bytecode in shader caches: opcodes, registers, semantics, samplers, modifiers (what a translator to GLSL must cover) |
 | `tools/dev/shadercache.py` | reads a shader cache package: shader types, saved source CRCs, and each shader class's parameter bindings named through the bytecode's constant table |
 | `tools/dev/ucode.py`, `tools/dev/layout-diff.py` | bytecode and property layout of script packages, and their comparison with retail's |

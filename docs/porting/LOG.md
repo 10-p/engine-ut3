@@ -284,7 +284,7 @@ group), which Epic's handler read as "the user insists" and aborted from whateve
 within five seconds is now the same request. And `-USERDIR=` with the `Published` mapping existed in the Windows
 file manager only.
 
-## Drivers on Linux (plan step 7, begun)
+## Drivers on Linux (plan step 7)
 
 **Audio.** `ALAudio` starts on OpenAL Soft (`libopenal.so.1`, loaded at run time as on Windows) with its EFX
 effects; a bot match runs with the device active on OpenAL Soft's null backend. The configured device name
@@ -306,6 +306,48 @@ in a cache. Retail's 27,892 (1,108 vertex, 26,784 pixel) are all shader model 3.
 
 The local shader cache the Windows reference wrote for the mods (1,547 shaders) stays inside the same set. A
 translator from this bytecode to GLSL has that much to cover, and no more.
+
+**The translator (`UT3GLDrv/Src/D3D9ToGLSL.cpp`).** Epic's later `OpenGLDrv` has a bytecode converter, but it runs
+offline in the shader compiler for a shader platform of its own, writes compatibility-profile GLSL 1.20 and leaves
+Direct3D's conventions to changed shader sources and matrices. Here the retail bytecode has to run as it is, so
+the translator is ours and runs when a shader is created: register for register (temporaries become locals, the
+float registers one uniform array per stage, `a0` an integer vector, constants defined in the code stay local,
+samplers keep their register numbers as texture units), GLSL 3.30 core or GLSL ES 3.00 from the same code. What
+Direct3D does differently is put back in two places only: the end of every vertex shader (y turned over, half a
+pixel of the viewport added, depth from 0..w to -w..w) and the end of every pixel shader (the alpha test, which
+OpenGL's core profile has no state for). `tools/dev/glslcheck` translates, compiles and links all 29,439 shaders
+of retail's cache and the mods' cache: no failure on NVIDIA and on Mesa, in either dialect.
+
+**The renderer (`UT3GLDrv`).** The RHI method list on OpenGL 3.3 core, file for file after `D3D9Drv`. Decisions:
+
+| | |
+|---|---|
+| Render targets keep Direct3D's row order | since vertex shaders turn y over, row 0 of every target is its top row: viewport, scissor, resolve rectangles, read-back and texture data take Direct3D's numbers unchanged, cube faces included. The finished frame is drawn into a texture and turned over once, in the blit that shows it. Front faces: what Direct3D calls clockwise |
+| Shader registers are device state | kept in two arrays and given to the program that draws; a program is the pair of a vertex and a pixel shader, linked on first use (the vertex shader declares the varyings its pixel shader reads) |
+| Samplers | sampler objects; a format's missing channels read 1 as in Direct3D (texture swizzle); sRGB is a property of the texture |
+| The context | has a hidden window of its own; a viewport's window gets it when a frame is shown there. It belongs to the thread that renders: the rendering thread takes and gives it through two hooks |
+| Not supported, and the engine told so | hardware PCF, Fetch4, depth textures, instancing: the engine uses its other variants, which retail's cache holds |
+
+**What the first frames showed.**
+
+| Finding | Now |
+|---|---|
+| Black frames, 299 of 372 draw calls skipped: global shaders had no RHI objects. A build without a shader compiler returned from `VerifyGlobalShaders` before the global shader map was initialized, which the null renderer never noticed | the map is initialized in either case |
+| At the highest bucket lit floors came out blue or dark, differently on every run, on NVIDIA only | texture streaming builds a new texture by filling its small levels first and its large ones when their data arrives; the driver dropped levels given before their base level. Every level now gets its storage when the texture is created |
+| Streamed levels of some textures stayed blurred | the Unix asynchronous reader opened file names with backslashes as they were |
+| The context was made for the game's window, which goes before the renderer | a window of its own |
+
+**Frames against Direct3D** (`tools/dev/gl-frames.sh`, the pinned view of DM-Deck, 1024x768):
+
+| Driver, bucket | against our Direct3D build | against retail's exe |
+|---|---|---|
+| Mesa llvmpipe, 1 | 0.001% of pixels, mean 0.000 | 0.077% |
+| NVIDIA, 1 | 1.29% (texture filtering at grazing angles) | 1.36% |
+| NVIDIA, 5, after streaming (frame 240) | 0.13% | 0.18% |
+
+The Direct3D frames were drawn by wine's software renderer; on the same kind of rasterizer the OpenGL renderer
+gives the same pixels. A bot match with its HUD, the front end's main menu and the mod map DM-CBP3-Radiant (its
+materials from the local shader cache the Windows build wrote) draw as they should, by eye.
 
 ## Findings carried over from the analysis (see `../../../docs/decision-report.md`)
 
