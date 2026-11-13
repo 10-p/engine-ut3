@@ -26,3 +26,15 @@ file(GLOB _LZO_SOURCES CONFIGURE_DEPENDS lzopro/src/*.c)
 add_library(lzopro STATIC ${_LZO_SOURCES})
 target_include_directories(lzopro PUBLIC lzopro/include PRIVATE lzopro/src)
 target_link_libraries(lzopro PRIVATE ut3_thirdparty_settings)
+
+add_library(ogg STATIC libogg/src/bitwise.c libogg/src/framing.c)
+target_include_directories(ogg PUBLIC libogg/include)
+target_link_libraries(ogg PRIVATE ut3_thirdparty_settings)
+
+set(_V libvorbis/lib)
+add_library(vorbis STATIC ${_V}/analysis.c ${_V}/bitrate.c ${_V}/block.c ${_V}/codebook.c ${_V}/envelope.c
+  ${_V}/floor0.c ${_V}/floor1.c ${_V}/info.c ${_V}/lookup.c ${_V}/lpc.c ${_V}/lsp.c ${_V}/mapping0.c ${_V}/mdct.c
+  ${_V}/psy.c ${_V}/registry.c ${_V}/res0.c ${_V}/sharedbook.c ${_V}/smallft.c ${_V}/synthesis.c ${_V}/window.c
+  ${_V}/vorbisenc.c ${_V}/vorbisfile.c)
+target_include_directories(vorbis PUBLIC libvorbis/include PRIVATE libvorbis/lib)
+target_link_libraries(vorbis PUBLIC ogg PRIVATE ut3_thirdparty_settings)
