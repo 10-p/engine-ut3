@@ -105,6 +105,7 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI():
 	bDepthWriteEnabled(TRUE),
 	StencilWriteMask(0xFFFFFFFF),
 	MaxAnisotropy(1.0f),
+	MaxSamples(1),
 	PendingBegunDrawPrimitiveUP(FALSE),
 	PendingNumVertices(0),
 	PendingVertexDataStride(0),
@@ -306,6 +307,8 @@ void FOpenGLDynamicRHI::InitContext()
 		GL.GetIntegerv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT,&Max);
 		MaxAnisotropy = Max;
 	}
+
+	GL.GetIntegerv(GL_MAX_SAMPLES,&MaxSamples);
 
 	GLint MaxTextureSize = 2048;
 	GL.GetIntegerv(GL_MAX_TEXTURE_SIZE,&MaxTextureSize);

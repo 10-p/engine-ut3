@@ -85,6 +85,7 @@
 	F(void, DeleteRenderbuffers, (GLsizei, const GLuint*)) \
 	F(void, BindRenderbuffer, (GLenum, GLuint)) \
 	F(void, RenderbufferStorage, (GLenum, GLenum, GLsizei, GLsizei)) \
+	F(void, RenderbufferStorageMultisample, (GLenum, GLsizei, GLenum, GLsizei, GLsizei)) \
 	F(void, ReadPixels, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*)) \
 	F(void, ReadBuffer, (GLenum)) \
 	F(void, DrawBuffers, (GLsizei, const GLenum*)) \
@@ -373,8 +374,17 @@ public:
 	/** The back buffer of the viewport. */
 	UBOOL	bBackBuffer;
 
+	/** Samples per pixel of a multisampled surface (a render buffer), else 1. */
+	UINT	NumSamples;
+	/**
+	 * A multisampled depth buffer's copy with one sample per pixel, for drawing to a colour target that is not
+	 * multisampled (the frame's user interface): made, and brought up to date, when such a pair is set.
+	 */
+	GLuint	SingleSampleRenderbuffer;
+
 	FOpenGLSurface(UINT InSizeX,UINT InSizeY,BYTE InFormat)
 	:	AttachTexture(0), AttachTarget(GL_TEXTURE_2D), Renderbuffer(0), SizeX(InSizeX), SizeY(InSizeY), Format(InFormat), bBackBuffer(FALSE)
+	,	NumSamples(1), SingleSampleRenderbuffer(0)
 	{}
 	~FOpenGLSurface();
 };
@@ -690,8 +700,9 @@ private:
 	UBOOL bDepthWriteEnabled;
 	DWORD StencilWriteMask;
 
-	/** Largest anisotropy the hardware filters with. */
+	/** Largest anisotropy the hardware filters with, and most samples per pixel of a render buffer. */
 	FLOAT MaxAnisotropy;
+	INT MaxSamples;
 
 	// Information about pending BeginDraw[Indexed]PrimitiveUP calls.
 	UBOOL PendingBegunDrawPrimitiveUP;
@@ -722,6 +733,12 @@ private:
 	UBOOL PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBuffer,UINT OverrideStride);
 	/** Attaches a level of a texture to one of the scratch framebuffer objects. */
 	void AttachToScratch(GLenum FramebufferTarget,FOpenGLTextureBase* Texture,GLenum FaceTarget);
+	/** Attaches a render buffer to one of the scratch framebuffer objects. */
+	void AttachRenderbufferToScratch(GLenum FramebufferTarget,GLuint Renderbuffer,BYTE Format);
+	/** The render buffer to use as depth with a colour target: a multisampled one's single-sample copy where the colour target has one sample. */
+	GLuint GetDepthRenderbufferFor(FOpenGLSurface* Color,FOpenGLSurface* Depth);
+	/** Samples per pixel a surface created with these flags gets. */
+	UINT GetNumSamples(DWORD Flags,BYTE Format);
 };
 
 /** Reports OpenGL errors raised since the last check (debug aid; -glcheck). */

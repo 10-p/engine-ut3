@@ -17,6 +17,53 @@ FOpenGLSurface::~FOpenGLSurface()
 		GOpenGLRHI->OnRenderbufferDeleted(Renderbuffer);
 		GL.DeleteRenderbuffers(1,&Renderbuffer);
 	}
+	if( SingleSampleRenderbuffer && GOpenGLRHI )
+	{
+		GOpenGLRHI->OnRenderbufferDeleted(SingleSampleRenderbuffer);
+		GL.DeleteRenderbuffers(1,&SingleSampleRenderbuffer);
+	}
+}
+
+UINT FOpenGLDynamicRHI::GetNumSamples(DWORD Flags,BYTE Format)
+{
+	if( !(Flags & TargetSurfCreate_Multisample) || GSystemSettings.MaxMultiSamples <= 1 || ParseParam(appCmdLine(),TEXT("nomsaa")) )
+	{
+		return 1;
+	}
+	return Clamp<INT>(GSystemSettings.MaxMultiSamples,1,MaxSamples);
+}
+
+GLuint FOpenGLDynamicRHI::GetDepthRenderbufferFor(FOpenGLSurface* Color,FOpenGLSurface* Depth)
+{
+	if( !Depth || !Depth->Renderbuffer )
+	{
+		return 0;
+	}
+	if( Depth->NumSamples <= 1 || !Color || Color->NumSamples == Depth->NumSamples )
+	{
+		return Depth->Renderbuffer;
+	}
+
+	// A colour target with one sample per pixel cannot be drawn to with a multisampled depth buffer: it gets the
+	// depth buffer's copy with one sample per pixel, brought up to date now.
+	if( !Depth->SingleSampleRenderbuffer )
+	{
+		GL.GenRenderbuffers(1,&Depth->SingleSampleRenderbuffer);
+		GL.BindRenderbuffer(GL_RENDERBUFFER,Depth->SingleSampleRenderbuffer);
+		GL.RenderbufferStorage(GL_RENDERBUFFER,GOpenGLFormats[Depth->Format].InternalFormat,Depth->SizeX,Depth->SizeY);
+	}
+	GL.BindFramebuffer(GL_READ_FRAMEBUFFER,ScratchReadFramebuffer);
+	AttachRenderbufferToScratch(GL_READ_FRAMEBUFFER,Depth->Renderbuffer,Depth->Format);
+	GL.BindFramebuffer(GL_DRAW_FRAMEBUFFER,ScratchDrawFramebuffer);
+	AttachRenderbufferToScratch(GL_DRAW_FRAMEBUFFER,Depth->SingleSampleRenderbuffer,Depth->Format);
+	GL.Disable(GL_SCISSOR_TEST);
+	GL.BlitFramebuffer(0,0,Depth->SizeX,Depth->SizeY,0,0,Depth->SizeX,Depth->SizeY,
+		GL_DEPTH_BUFFER_BIT | (Depth->Format == PF_DepthStencil ? GL_STENCIL_BUFFER_BIT : 0),GL_NEAREST);
+	if( bScissorEnabled )
+	{
+		GL.Enable(GL_SCISSOR_TEST);
+	}
+	return Depth->SingleSampleRenderbuffer;
 }
 
 /*-----------------------------------------------------------------------------
@@ -70,7 +117,7 @@ GLuint FOpenGLDynamicRHI::GetFramebuffer(FOpenGLSurface* Color,FOpenGLSurface* D
 	if( Depth )
 	{
 		Key.DepthTexture = Depth->AttachTexture;
-		Key.DepthRenderbuffer = Depth->Renderbuffer;
+		Key.DepthRenderbuffer = GetDepthRenderbufferFor(Color,Depth);
 		Key.bDepthHasStencil = Depth->Format == PF_DepthStencil;
 	}
 	for( INT Index=0; Index<Framebuffers.Num(); Index++ )
@@ -136,7 +183,7 @@ void FOpenGLDynamicRHI::SetRenderTarget(FSurfaceRHIParamRef NewRenderTargetRHI, 
 	DYNAMIC_CAST_OPENGLRESOURCE(Surface,NewRenderTarget);
 	DYNAMIC_CAST_OPENGLRESOURCE(Surface,NewDepthStencilTarget);
 
-	if( OPENGL_TRACING && CurrentRenderTarget && CurrentFramebuffer && !GOpenGLFormats[CurrentRenderTarget->Format].bDepth )
+	if( OPENGL_TRACING && CurrentRenderTarget && CurrentFramebuffer && !GOpenGLFormats[CurrentRenderTarget->Format].bDepth && CurrentRenderTarget->NumSamples <= 1 )
 	{
 		// what the target that is left holds in its middle
 		FLOAT Pixel[4] = { -1.0f, -1.0f, -1.0f, -1.0f };
@@ -186,7 +233,17 @@ FSurfaceRHIRef FOpenGLDynamicRHI::CreateTargetableSurface(
 	DYNAMIC_CAST_OPENGLRESOURCE(Texture2D,ResolveTargetTexture);
 
 	FOpenGLSurface* Surface = new FOpenGLSurface(SizeX,SizeY,Format);
-	if(ResolveTargetTexture)
+	Surface->NumSamples = GetNumSamples(Flags,Format);
+	if( Surface->NumSamples > 1 )
+	{
+		// Multisampled: a render buffer with several samples per pixel, resolved into the texture when asked.
+		checkMsg(!(Flags&TargetSurfCreate_Readable),TEXT("Cannot allocate resolvable surfaces with the readable flag."));
+		Surface->ResolveTargetTexture2D = ResolveTargetTexture;
+		GL.GenRenderbuffers(1,&Surface->Renderbuffer);
+		GL.BindRenderbuffer(GL_RENDERBUFFER,Surface->Renderbuffer);
+		GL.RenderbufferStorageMultisample(GL_RENDERBUFFER,Surface->NumSamples,GOpenGLFormats[Format].InternalFormat,SizeX,SizeY);
+	}
+	else if(ResolveTargetTexture)
 	{
 		checkMsg(!(Flags&TargetSurfCreate_Readable),TEXT("Cannot allocate resolvable surfaces with the readable flag."));
 		Surface->ResolveTargetTexture2D = ResolveTargetTexture;
@@ -263,8 +320,35 @@ FSurfaceRHIRef FOpenGLDynamicRHI::CreateTargetableCubeSurface(
 	return Surface;
 }
 
+void FOpenGLDynamicRHI::AttachRenderbufferToScratch(GLenum FramebufferTarget,GLuint Renderbuffer,BYTE Format)
+{
+	const UBOOL bDepth = IsDepthFormat(Format);
+	GL.FramebufferTexture2D(FramebufferTarget,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0);
+	GL.FramebufferTexture2D(FramebufferTarget,GL_DEPTH_STENCIL_ATTACHMENT,GL_TEXTURE_2D,0,0);
+	if( bDepth )
+	{
+		GL.FramebufferRenderbuffer(FramebufferTarget,Format == PF_DepthStencil ? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,Renderbuffer);
+	}
+	else
+	{
+		GL.FramebufferRenderbuffer(FramebufferTarget,GL_COLOR_ATTACHMENT0,GL_RENDERBUFFER,Renderbuffer);
+	}
+	if( FramebufferTarget == GL_READ_FRAMEBUFFER )
+	{
+		GL.ReadBuffer(bDepth ? GL_NONE : GL_COLOR_ATTACHMENT0);
+	}
+	else
+	{
+		const GLenum Buffer = bDepth ? GL_NONE : GL_COLOR_ATTACHMENT0;
+		GL.DrawBuffers(1,&Buffer);
+	}
+}
+
 void FOpenGLDynamicRHI::AttachToScratch(GLenum FramebufferTarget,FOpenGLTextureBase* Texture,GLenum FaceTarget)
 {
+	// (render buffers of an earlier use go)
+	GL.FramebufferRenderbuffer(FramebufferTarget,GL_COLOR_ATTACHMENT0,GL_RENDERBUFFER,0);
+	GL.FramebufferRenderbuffer(FramebufferTarget,GL_DEPTH_STENCIL_ATTACHMENT,GL_RENDERBUFFER,0);
 	// both attachment points are set, so that nothing of the last use stays
 	const UBOOL bDepth = IsDepthFormat(Texture->Format);
 	GL.FramebufferTexture2D(FramebufferTarget,GL_COLOR_ATTACHMENT0,bDepth ? GL_TEXTURE_2D : FaceTarget,bDepth ? 0 : Texture->Texture,0);
@@ -310,7 +394,7 @@ void FOpenGLDynamicRHI::CopyToResolveTarget(FSurfaceRHIParamRef SourceSurfaceRHI
 		Destination = SourceSurface->ResolveTargetTextureCube;
 		DestinationTarget = GL_TEXTURE_CUBE_MAP_POSITIVE_X + ResolveParams.CubeFace;
 	}
-	if( !Destination || !SourceSurface->Texture2D )
+	if( !Destination || (!SourceSurface->Texture2D && SourceSurface->NumSamples <= 1) )
 	{
 		return;
 	}
@@ -326,7 +410,15 @@ void FOpenGLDynamicRHI::CopyToResolveTarget(FSurfaceRHIParamRef SourceSurfaceRHI
 
 	// Both textures hold their rows in the same order: a plain copy.
 	GL.BindFramebuffer(GL_READ_FRAMEBUFFER,ScratchReadFramebuffer);
-	AttachToScratch(GL_READ_FRAMEBUFFER,SourceSurface->Texture2D,GL_TEXTURE_2D);
+	if( SourceSurface->NumSamples > 1 )
+	{
+		// (the copy of a multisampled buffer is its resolve: each pixel the mean of its samples)
+		AttachRenderbufferToScratch(GL_READ_FRAMEBUFFER,SourceSurface->Renderbuffer,SourceSurface->Format);
+	}
+	else
+	{
+		AttachToScratch(GL_READ_FRAMEBUFFER,SourceSurface->Texture2D,GL_TEXTURE_2D);
+	}
 	GL.BindFramebuffer(GL_DRAW_FRAMEBUFFER,ScratchDrawFramebuffer);
 	AttachToScratch(GL_DRAW_FRAMEBUFFER,Destination,DestinationTarget);
 	GL.Disable(GL_SCISSOR_TEST);
