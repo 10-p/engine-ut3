@@ -190,3 +190,6 @@ enum EShaderCompilingStats
 	STAT_ShaderCompiling_NumMaskedMaterialShaders,
 	STAT_ShaderCompiling_NumShadersInitialized
 };
+
+/** Whether this build can compile shaders for a platform. */
+extern UBOOL ShaderCompilerAvailable(EShaderPlatform Platform);

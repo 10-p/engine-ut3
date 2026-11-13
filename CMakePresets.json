@@ -10,16 +10,16 @@
     },
     {
       "name": "windows-min",
-      "displayName": "Windows i686, no binary middleware: null renderer, null audio, no physics",
+      "displayName": "Windows i686, no binary middleware: null renderer, no physics",
       "inherits": "windows-base",
       "binaryDir": "${sourceDir}/build-windows-min"
     },
     {
       "name": "windows-ref",
-      "displayName": "Windows i686 reference for A/B: Direct3D 9, OpenAL, PhysX 2.7",
+      "displayName": "Windows i686 reference for A/B: Direct3D 9, PhysX 2.7",
       "inherits": "windows-base",
       "binaryDir": "${sourceDir}/build-windows-ref",
-      "cacheVariables": { "UT3_WITH_D3D9": "ON", "UT3_WITH_PHYSX2": "ON", "UT3_WITH_OPENAL": "ON" }
+      "cacheVariables": { "UT3_WITH_D3D9": "ON", "UT3_WITH_PHYSX2": "ON" }
     }
   ],
   "buildPresets": [

@@ -10,8 +10,10 @@
 // External dynamic RHI factory functions.
 extern FDynamicRHI* NullCreateRHI();
 
-#if _WINDOWS
+#if _WINDOWS && UT3_WITH_D3D9
 extern FDynamicRHI* D3D9CreateRHI();
+#endif
+#if _WINDOWS && UT3_WITH_D3D10
 extern FDynamicRHI* D3D10CreateRHI();
 extern UBOOL IsDirect3D10Supported();
 #endif
@@ -31,6 +33,7 @@ void RHIInit()
 #if _WINDOWS
 		else
 		{
+#if UT3_WITH_D3D10
 			// Try to create the D3D10 RHI if it's supported and either allowed by the system settings or specified on the command-line.
 			// For the moment, only use D3D10 if it's explicitly requested.
 			UBOOL bAllowD3D10 = GSystemSettings.bAllowD3D10 || ParseParam(appCmdLine(),TEXT("d3d10"));
@@ -39,12 +42,22 @@ void RHIInit()
 				GDynamicRHI = D3D10CreateRHI();
 			}
 			else
+#endif
 			{
+#if UT3_WITH_D3D9
 				// If D3D10 wasn't desired and supported, try the D3D9 RHI.
 				GDynamicRHI = D3D9CreateRHI();
+#endif
 			}
 		}
 #endif
+
+		if(!GDynamicRHI)
+		{
+			// No renderer was built for this platform: run with the null RHI.
+			debugf(NAME_Init,TEXT("No rendering device is available in this build; using the null RHI."));
+			GDynamicRHI = NullCreateRHI();
+		}
 
 		check(GDynamicRHI);
 	}

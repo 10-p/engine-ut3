@@ -3,7 +3,9 @@
  */
 
 #include "LaunchPrivate.h"
+#if UT3_WITH_UNREALED
 #include "PropertyWindowManager.h"
+#endif
 #include <ErrorRep.h>
 
 #pragma comment(lib, "Faultrep.lib")
@@ -61,6 +63,8 @@ INT CreateMiniDump( LPEXCEPTION_POINTERS ExceptionInfo )
 
 	return EXCEPTION_EXECUTE_HANDLER;
 }
+
+#if UT3_WITH_UNREALED
 
 //
 //	WxLaunchApp implementation.
@@ -160,3 +164,4 @@ wxAppConsole * wxCreateApp()
 wxAppInitializer wxTheAppInitializer((wxAppInitializerFunction) wxCreateApp);
 WxLaunchApp& wxGetApp() { return *(WxLaunchApp *)wxTheApp; }
 
+#endif // UT3_WITH_UNREALED

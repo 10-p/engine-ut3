@@ -84,6 +84,27 @@ DECLARE_DWORD_ACCUMULATOR_STAT(TEXT("Num Opaque Material Shaders"),STAT_ShaderCo
 DECLARE_DWORD_ACCUMULATOR_STAT(TEXT("Num Masked Material Shaders"),STAT_ShaderCompiling_NumMaskedMaterialShaders,STATGROUP_ShaderCompiling);
 DECLARE_DWORD_ACCUMULATOR_STAT(TEXT("Num Shaders w/ Resources Initialized"),STAT_ShaderCompiling_NumShadersInitialized,STATGROUP_ShaderCompiling);
 
+/**
+ * Whether this build can compile shaders for a platform. Without a compiler the engine runs on the shaders
+ * its shader caches hold.
+ */
+UBOOL ShaderCompilerAvailable(EShaderPlatform Platform)
+{
+#if _WINDOWS
+	if(Platform == SP_PCD3D_SM4)
+	{
+		return UT3_WITH_D3D10;
+	}
+	if(Platform == SP_PCD3D_SM3 || Platform == SP_PCD3D_SM2)
+	{
+		return UT3_WITH_D3D9;
+	}
+	return GConsoleShaderPrecompilers[Platform] != NULL;
+#else
+	return FALSE;
+#endif
+}
+
 extern UBOOL D3D9CompileShader(
 	const TCHAR* SourceFilename,
 	const TCHAR* FunctionName,
@@ -153,14 +174,22 @@ UBOOL CompileShader(
 		else
 #endif
 #if _WINDOWS
-		if(Target.Platform == SP_PCD3D_SM4)
+		if(!ShaderCompilerAvailable((EShaderPlatform)Target.Platform))
+		{
+			bResult = FALSE;
+		}
+#if UT3_WITH_D3D10
+		else if(Target.Platform == SP_PCD3D_SM4)
 		{
 			bResult = D3D10CompileShader(SourceFilename,FunctionName,Target,Environment,Output,bSilent);
 		}
+#endif
+#if UT3_WITH_D3D9
 		else if(Target.Platform == SP_PCD3D_SM3 || Target.Platform == SP_PCD3D_SM2)
 		{
 			bResult = D3D9CompileShader(SourceFilename,FunctionName,Target,Environment,Output,bSilent);
 		}
+#endif
 		else
 		{
 			// if we have a global shader precompiler object, use that to compile the shader instead

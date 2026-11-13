@@ -299,5 +299,8 @@ ut3_package(Engine PCH Inc/EnginePrivate.h
     Src/VertexFactory.cpp
     Src/VoiceInterfaceCommon.cpp
     Src/VSMShadowRendering.cpp
-  DEPENDS Core zlib png
+  DEPENDS Core zlib png nvtristrip
 )
+
+# Epic's Engine project alone defines this, for the FaceFX and PhysX headers.
+target_compile_definitions(Engine PRIVATE __UNREAL__)

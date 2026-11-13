@@ -3293,7 +3293,7 @@ UBOOL FMaterial::FallbackCompile(
 	}
 
 	UBOOL bSuccess = TRUE;
-	if(!ExistingShaderMap || !ExistingShaderMap->IsComplete(this, FALSE))
+	if((!ExistingShaderMap || !ExistingShaderMap->IsComplete(this, FALSE)) && ShaderCompilerAvailable(Platform))
 	{
 		// Compile the shaders for the material.
 		bSuccess = OutShaderMap->Compile(this,StaticParameters,*MaterialShaderCode,Platform,CompileErrors,bSilent);

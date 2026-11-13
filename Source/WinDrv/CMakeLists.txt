@@ -6,6 +6,7 @@ ut3_package(WinDrv PCH Inc/WinDrv.h
     Src/VideoDevice.cpp
     Src/WinClient.cpp
     Src/WinDrv.cpp
+    Src/WinSplash.cpp
     Src/WinViewport.cpp
     Src/XnaForceFeedbackManager.cpp
   DEPENDS Engine

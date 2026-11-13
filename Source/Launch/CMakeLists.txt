@@ -1,0 +1,29 @@
+# ut3_game(<exe name> <GAMENAME value> <game packages...>)
+#
+# One executable per game, target launch-<exe name>, from the same Launch sources, as Epic's PCLaunch-<Game> projects build them.
+function(ut3_game NAME GAMENAME)
+  set(EXE launch-${NAME})
+  add_executable(${EXE} WIN32 Src/Launch.cpp Src/LaunchEngineLoop.cpp Src/LaunchMisc.cpp)
+  target_include_directories(${EXE} PRIVATE Inc Src ${CMAKE_SOURCE_DIR}/Source/Engine/Src)
+  target_compile_definitions(${EXE} PRIVATE GAMENAME=${GAMENAME})
+  set_target_properties(${EXE} PROPERTIES OUTPUT_NAME ${NAME} RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/Binaries)
+  set(_PKGS Core Engine GameFramework IpDrv UnrealScriptTest ${ARGN})
+  foreach(_OPT Editor WinDrv ALAudio D3D9Drv)
+    if(TARGET ${_OPT})
+      list(APPEND _PKGS ${_OPT})
+    endif()
+  endforeach()
+  target_link_libraries(${EXE} PRIVATE ${_PKGS})
+  if(WIN32)
+    target_link_libraries(${EXE} PRIVATE ws2_32 winmm comctl32 dbghelp psapi iphlpapi powrprof shell32 ole32 oleaut32
+      uuid advapi32 user32 gdi32 version rpcrt4 shlwapi imm32 dinput8 dxguid xinput d3d9 wininet urlmon faultrep crypt32
+      wtsapi32)
+    # The libraries are named here; the sources' #pragma comment(lib) spellings do not all exist on a
+    # case-sensitive file system, and libpng is built from Thirdparty/.
+    target_link_options(${EXE} PRIVATE /nodefaultlib:Faultrep.lib /nodefaultlib:Crypt32.lib /nodefaultlib:WtsApi32.lib
+      /nodefaultlib:Iphlpapi.lib /nodefaultlib:Imm32.lib /nodefaultlib:libpng.lib /errorlimit:0)
+  endif()
+endfunction()
+
+ut3_game(UT3 UTGAME UTGame OnlineSubsystemGameSpy)
+ut3_game(ExampleGame EXAMPLEGAME ExampleGame OnlineSubsystemPC)

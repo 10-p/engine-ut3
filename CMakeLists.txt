@@ -5,9 +5,9 @@ project(engine-ut3 LANGUAGES C CXX)
 # executable per game, as Epic's Visual Studio projects do. See BUILD.md.
 
 option(UT3_WITH_D3D9   "Direct3D 9 renderer (Windows only; needs d3dx9)" OFF)
+option(UT3_WITH_D3D10  "Direct3D 10 renderer (Windows only; needs d3dx10)" OFF)
 option(UT3_WITH_PHYSX2 "PhysX 2.7 physics (Windows only; binary SDK)" OFF)
 option(UT3_WITH_NVDXT  "nvDXT texture compression for light building and texture import (Windows only; binary library)" OFF)
-option(UT3_WITH_OPENAL "OpenAL audio device (ALAudio)" OFF)
 option(UT3_WITH_EDITOR_COMMANDLETS "Editor package without its UI: script compiler, cooker and the other commandlets" ON)
 option(UT3_USE_PCH "Precompiled headers" ON)
 
@@ -19,10 +19,11 @@ set(CMAKE_CXX_EXTENSIONS ON)
 add_library(ut3_settings INTERFACE)
 target_include_directories(ut3_settings INTERFACE ${CMAKE_SOURCE_DIR}/Source/Core/Inc/Licensee)
 target_compile_definitions(ut3_settings INTERFACE
-  UNICODE _UNICODE NDEBUG __UNREAL__
+  UNICODE _UNICODE NDEBUG
   WITH_NOVODEX=$<BOOL:${UT3_WITH_PHYSX2}>
   WITH_FACEFX=0 WITH_COLLADA=0 WITH_TTS=0 WITH_SPEEDTREE=0 USE_BINK_CODEC=0 WITH_GAMESPY=0 USING_REMOTECONTROL=0
   UT3_WITH_D3D9=$<BOOL:${UT3_WITH_D3D9}>
+  UT3_WITH_D3D10=$<BOOL:${UT3_WITH_D3D10}>
   UT3_WITH_NVDXT=$<BOOL:${UT3_WITH_NVDXT}>
   UT3_WITH_EDITOR_COMMANDLETS=$<BOOL:${UT3_WITH_EDITOR_COMMANDLETS}>
   UT3_WITH_UNREALED=0)
@@ -57,9 +58,11 @@ add_subdirectory(Source/ExampleGame)
 add_subdirectory(Source/UnrealScriptTest)
 add_subdirectory(Source/OnlineSubsystemPC)
 add_subdirectory(Source/OnlineSubsystemGameSpy)
+add_subdirectory(Source/ALAudio)
 if(WIN32)
   add_subdirectory(Source/WinDrv)
 endif()
 if(UT3_WITH_EDITOR_COMMANDLETS)
   add_subdirectory(Source/Editor)
 endif()
+add_subdirectory(Source/Launch)

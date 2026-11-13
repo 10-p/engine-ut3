@@ -32,7 +32,7 @@
 #include "DemoRecording.h"
 #include "PerfMem.h"
 
-#if !CONSOLE && defined(_MSC_VER)
+#if !CONSOLE && defined(_MSC_VER) && UT3_WITH_UNREALED
 #include "../../UnrealEd/Inc/DebugToolExec.h"
 #endif
 
@@ -284,7 +284,7 @@ void UEngine::Init()
 
 		// Create debug manager object
 		DebugManager = ConstructObject<UDebugManager>( UDebugManager::StaticClass() );
-#if !CONSOLE && defined(_MSC_VER)
+#if !CONSOLE && defined(_MSC_VER) && UT3_WITH_UNREALED
 		// Create debug exec.	
 		GDebugToolExec = new FDebugToolExec;
 #endif		

@@ -5,7 +5,7 @@
 
 #include "LaunchPrivate.h"
 
-#if _WINDOWS
+#if _WINDOWS && UT3_WITH_UNREALED
 #define HAVE_WXWIDGETS 1
 #endif
 
@@ -43,6 +43,10 @@ extern INT CreateMiniDump( LPEXCEPTION_POINTERS ExceptionInfo );
 
 // use wxWidgets as a DLL
 extern bool IsUnrealWindowHandle( HWND hWnd );
+#if !UT3_WITH_UNREALED
+extern void appShowSplash( const TCHAR* SplashName );
+extern void appHideSplash();
+#endif
 #endif
 
 #if HAVE_WXWIDGETS

@@ -5,6 +5,7 @@ ut3_package(Editor PCH Inc/EditorPrivate.h
     Src/DragTool_BoxSelect.cpp
     Src/DragTool_Measure.cpp
     Src/Editor.cpp
+    Src/EditorHeadless.cpp
     Src/FEdObjectPropagator.cpp
     Src/GroupUtils.cpp
     Src/LocalizationCommandlets.cpp

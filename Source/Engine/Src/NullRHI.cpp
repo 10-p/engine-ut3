@@ -54,7 +54,7 @@ INT GScreenWidth = 1280;
 /** The height of the D3D device's back buffer. */
 INT GScreenHeight= 720;
 
-#if XBOX || PS3 || PLATFORM_UNIX
+#if XBOX || PS3 || PLATFORM_UNIX || (_WINDOWS && !UT3_WITH_D3D9 && !UT3_WITH_D3D10)
 void appBeginDrawEvent(const FColor& Color,const TCHAR* Text)
 {
 }

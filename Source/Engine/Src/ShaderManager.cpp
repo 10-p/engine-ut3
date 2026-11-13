@@ -1474,6 +1474,11 @@ void VerifyGlobalShaders(EShaderPlatform Platform)
 	// Ensure local shader cache for this platform has been loaded if present.
 	GetLocalShaderCache(Platform);
 
+	if(!ShaderCompilerAvailable(Platform))
+	{
+		return;
+	}
+
 	// Ensure that the global shader map contains all global shader types.
 	TShaderMap<FGlobalShaderType>* GlobalShaderMap = GetGlobalShaderMap(Platform);
 	for(TLinkedList<FShaderType*>::TIterator ShaderTypeIt(FShaderType::GetTypeList());ShaderTypeIt;ShaderTypeIt.Next())

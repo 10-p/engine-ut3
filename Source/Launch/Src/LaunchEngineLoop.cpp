@@ -204,15 +204,19 @@ static FFeedbackContextAnsi					GameWarn;
 static FFileManagerUnix						FileManager;
 static FQueuedThreadPoolUnix				ThreadPool;
 #else
+#if UT3_WITH_UNREALED
 #include "FFeedbackContextEditor.h"
+#endif
 #include "ALAudio.h"
 static FOutputDeviceFile					Log;
 static FOutputDeviceWindowsError			Error;
 static FFeedbackContextWindows				GameWarn;
-static FFeedbackContextEditor				UnrealEdWarn;
 static FFileManagerWindows					FileManager;
+#if UT3_WITH_UNREALED
+static FFeedbackContextEditor				UnrealEdWarn;
 static FCallbackEventDeviceEditor			UnrealEdEventCallback;
 static FCallbackQueryDeviceEditor			UnrealEdQueryCallback;
+#endif
 static FOutputDeviceConsoleWindows			LogConsole;
 static FOutputDeviceConsoleWindowsInherited InheritedLogConsole(LogConsole);
 static FSynchronizeFactoryWin				SynchronizeFactory;
@@ -1595,7 +1599,12 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 	appCleanFileCache();
 
 #if !CONSOLE
-#if _WINDOWS  // !!! FIXME: get editor working on Unix.
+#if _WINDOWS && !UT3_WITH_UNREALED
+	if( bHasEditorToken )
+	{
+		appErrorf(TEXT("This build has no editor."));
+	}
+#elif _WINDOWS  // !!! FIXME: get editor working on Unix.
 	if( bHasEditorToken )
 	{	
 #if DEMOVERSION
@@ -2219,7 +2228,7 @@ INT FEngineLoop::Init()
 	}
 	else
 	{
-#if !CONSOLE && !PLATFORM_UNIX
+#if !CONSOLE && !PLATFORM_UNIX && UT3_WITH_UNREALED
 		// We're UnrealEd.
 		EngineClass = UObject::StaticLoadClass( UUnrealEdEngine::StaticClass(), NULL, TEXT("engine-ini:Engine.Engine.UnrealEdEngine"), NULL, LOAD_None, NULL );
 		GEngine = GEditor = GUnrealEd = ConstructObject<UUnrealEdEngine>( EngineClass );
@@ -2610,8 +2619,12 @@ void InitializeRegistrantsAndRegisterNames()
 #elif PS3
 	AutoInitializeRegistrantsPS3Drv( Lookup );
 #elif _WINDOWS  // !!! FIXME: some of these will be Unix, too!
+#if UT3_WITH_EDITOR_COMMANDLETS
 	AutoInitializeRegistrantsEditor( Lookup );
+#endif
+#if UT3_WITH_UNREALED
 	AutoInitializeRegistrantsUnrealEd( Lookup );
+#endif
 	AutoInitializeRegistrantsALAudio( Lookup );
 	AutoInitializeRegistrantsWinDrv( Lookup );
 #elif PLATFORM_UNIX && !USE_NULL_RHI
@@ -2653,7 +2666,9 @@ void InitializeRegistrantsAndRegisterNames()
 #elif GAMENAME == UTGAME
 	AutoInitializeRegistrantsUTGame( Lookup );
 #if _WINDOWS
+#if UT3_WITH_UNREALED
 	AutoInitializeRegistrantsUTEditor( Lookup );
+#endif
 	AutoInitializeRegistrantsOnlineSubsystemGameSpy( Lookup );
 	#if WITH_UE3_NETWORKING
 		AutoInitializeRegistrantsOnlineSubsystemGameSpy( Lookup );
@@ -2667,7 +2682,7 @@ void InitializeRegistrantsAndRegisterNames()
 
 #elif GAMENAME == EXAMPLEGAME
 	AutoInitializeRegistrantsExampleGame( Lookup );
-#if _WINDOWS
+#if _WINDOWS && UT3_WITH_UNREALED
 	AutoInitializeRegistrantsExampleEditor( Lookup );
 #endif
 #if !CONSOLE
@@ -2687,8 +2702,10 @@ void InitializeRegistrantsAndRegisterNames()
 	AutoGenerateNamesEngine();
 	AutoGenerateNamesGameFramework();
 	AutoGenerateNamesUnrealScriptTest();
-#if _WINDOWS
+#if _WINDOWS && UT3_WITH_EDITOR_COMMANDLETS
 	AutoGenerateNamesEditor();
+#endif
+#if _WINDOWS && UT3_WITH_UNREALED
 	AutoGenerateNamesUnrealEd();
 #endif
 #if WITH_UE3_NETWORKING
@@ -2736,7 +2753,9 @@ void InitializeRegistrantsAndRegisterNames()
 #elif GAMENAME == UTGAME
 	AutoGenerateNamesUTGame();
 #if _WINDOWS
+#if UT3_WITH_UNREALED
 	AutoGenerateNamesUTEditor();
+#endif
 	AutoGenerateNamesOnlineSubsystemGameSpy();
 	#if WITH_UE3_NETWORKING
 		AutoGenerateNamesOnlineSubsystemGameSpy();
@@ -2750,7 +2769,7 @@ void InitializeRegistrantsAndRegisterNames()
 
 #elif GAMENAME == EXAMPLEGAME
 	AutoGenerateNamesExampleGame();
-#if _WINDOWS
+#if _WINDOWS && UT3_WITH_UNREALED
 	AutoGenerateNamesExampleEditor();
 #endif
 #if !CONSOLE

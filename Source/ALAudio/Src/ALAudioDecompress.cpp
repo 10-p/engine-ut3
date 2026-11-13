@@ -109,7 +109,7 @@ UBOOL FVorbisAudioInfo::ReadCompressedInfo( USoundNodeWave* Wave )
 	Callbacks.tell_func = OggTell;
 
 	// Set up the read from memory variables
-#if PLATFORM_UNIX  // original xiph sources have different function parameters.
+#if PLATFORM_UNIX || UT3_XIPH_VORBISFILE  // original xiph sources have different function parameters.
 	if( ov_open_callbacks( this, &vf, NULL, 0, Callbacks ) < 0 )
 #else
 	if( ov_open_callbacks( this, &vf, NULL, 0, Callbacks, sizeof( OggVorbis_File ) ) < 0 )
@@ -145,7 +145,7 @@ void FVorbisAudioInfo::ExpandFile( USoundNodeWave* Wave, TArray<BYTE>* PCMData )
 	Destination = ( char* )PCMData->GetTypedData();
 	while( TotalBytesRead < BytesToRead )
 	{
-#if PLATFORM_UNIX  // original xiph sources have different function parameters.
+#if PLATFORM_UNIX || UT3_XIPH_VORBISFILE  // original xiph sources have different function parameters.
 		BytesRead = ov_read( &vf, Destination, BytesToRead - TotalBytesRead, VORBIS_BYTE_ORDER, 2, 1, NULL );
 #else
 		BytesRead = ov_read( &vf, Destination, BytesToRead - TotalBytesRead, 1, NULL );
@@ -184,7 +184,7 @@ UBOOL FVorbisAudioInfo::ReadCompressedData( TArray<BYTE>* PCMData, INT NumChanne
 
 	while( TotalBytesRead < BytesToRead )
 	{
-#if PLATFORM_UNIX  // original xiph sources have different function parameters.
+#if PLATFORM_UNIX || UT3_XIPH_VORBISFILE  // original xiph sources have different function parameters.
 		BytesRead = ov_read( &vf, Destination, BytesToRead - TotalBytesRead, VORBIS_BYTE_ORDER, 2, 1, NULL );
 #else
 		BytesRead = ov_read( &vf, Destination, BytesToRead - TotalBytesRead, 1, NULL );

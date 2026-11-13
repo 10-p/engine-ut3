@@ -355,7 +355,7 @@ UDataStoreClient* UUIInteraction::GetDataStoreClient()
 
 #if PLATFORM_UNIX  // !!! FIXME: remove this when the editor is working.
 	STUBBED("editor support");
-#elif !CONSOLE
+#elif !CONSOLE && UT3_WITH_UNREALED
 	if ( Result == NULL && GIsEditor && !GIsGame )
 	{
 		Result = GetEditorDataStoreClient();
