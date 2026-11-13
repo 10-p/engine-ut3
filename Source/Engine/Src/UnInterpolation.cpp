@@ -4515,7 +4515,7 @@ FLOAT UInterpTrackFade::GetFadeAmountAtTime(FLOAT Time)
 void UInterpTrackInstFade::TermTrackInst(UInterpTrack* Track)
 {
 	UInterpTrackFade *FadeTrack = Cast<UInterpTrackFade>(Track);
-	if (FadeTrack == NULL || !FadeTrack->bPersistFade)
+	if (FadeTrack == NULL || TRUE)
 	{
 		UInterpGroupInst* GrInst = CastChecked<UInterpGroupInst>( GetOuter() );
 		APlayerController* PC = Cast<APlayerController>(GrInst->GroupActor);

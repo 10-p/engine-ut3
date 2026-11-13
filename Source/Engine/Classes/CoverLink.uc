@@ -28,40 +28,23 @@ cpptext
 		class ACoverLink*	Link;
 		INT					SlotIdx;
 		FCoverSlot*			Slot;
+		FVector				SlotViewPt;
 		FVector				SlotLocation;
 		FRotator			SlotRotation;
 		FVector				X, Y, Z;
-		TArray<BYTE>		Types;
-		TArray<BYTE>		Actions;
+		BYTE				Type;
 
 		INT*				out_FireLinkIdx;
 
-		FFireLinkInfo( ACoverLink* InLink, INT InSlotIdx, INT* InIdx = NULL )
+		FFireLinkInfo( ACoverLink* InLink, INT InSlotIdx, BYTE InType, INT* InIdx = NULL )
 		{
 			Link			= InLink;
 			SlotIdx			= InSlotIdx;
 			Slot			= &Link->Slots(SlotIdx);
+			Type			= InType;
 			out_FireLinkIdx = InIdx;
 
-			if( Slot->bLeanLeft )
-			{
-				Actions.AddItem( CA_LeanLeft );
-			}
-			if( Slot->bLeanRight )
-			{
-				Actions.AddItem( CA_LeanRight );
-			}
-			if( Slot->bCanPopUp && Slot->CoverType == CT_MidLevel )
-			{
-				Actions.AddItem( CA_PopUp );
-			}
-
-			Types.AddItem( Slot->CoverType );
-			if( Slot->CoverType == CT_Standing )
-			{
-				Types.AddItem( CT_MidLevel );
-			}
-
+			SlotViewPt	 = Link->GetSlotViewPoint(SlotIdx,Type);
 			SlotLocation = Link->GetSlotLocation(SlotIdx);
 			SlotRotation = Link->GetSlotRotation(SlotIdx);
 			FRotationMatrix(SlotRotation).GetAxes(X,Y,Z);
@@ -74,17 +57,16 @@ cpptext
 	void SortSlots();
 	void BuildFireLinks( AScout* Scout );
 	void BuildOtherLinks( AScout* Scout );
-	UBOOL GetFireActions( FFireLinkInfo& Info, ACoverSlotMarker* TestMarker, UBOOL bFill = TRUE );
+	UBOOL GetFireActions( FFireLinkInfo& Info, FCoverInfo& ChkCover, UBOOL bFill = TRUE );
+	UBOOL CanFireAt( ACoverLink *Link, INT SlotIdx, const FVector &ViewPt, UBOOL bDebugLines = FALSE );
 	UBOOL CanFireLinkHit( const FVector &ViewPt, const FVector &TargetLoc, UBOOL bDebugLines = FALSE );
 
-	UBOOL GetExposedInfo( ACoverSlotMarker* SrcMarker, ACoverSlotMarker* DestMarker, FLOAT& out_ExposedScale );
-
-	virtual UBOOL GetFireLinkTo( INT SlotIdx, FCoverInfo& ChkCover, BYTE ChkActin, BYTE ChkType, INT& out_FireLinkIdx, TArray<INT>& Items );
-	virtual UBOOL HasFireLinkTo( INT SlotIdx, FCoverInfo& ChkCover, UBOOL bAllowFallbackLinks = FALSE );
+	virtual UBOOL GetFireLinkTo( INT SlotIdx, FCoverInfo& ChkCover, BYTE Type, TArray<BYTE>& Actions );
+	virtual UBOOL HasFireLinkTo( INT SlotIdx, FCoverInfo& ChkCover );
 	FLOAT GetSlotHeight(INT SlotIdx);
 	virtual void CheckForErrors();
 	virtual FVector GetDestination( AController* C );
-	virtual UBOOL IsFireLinkValid( INT SlotIdx, FVector& LastLinkLocation ) { return TRUE; }
+	virtual UBOOL IsFireLinkValid( FVector& LastLinkLocation ) { return TRUE; }
 	virtual void GetNavReferences(TArray<FNavReference*> &NavRefs, UBOOL bIsRemovingLevel);
 	virtual INT AddMyMarker(AActor *S);
 	UBOOL IsOverlapSlotClaimed( AController *ChkClaim, INT SlotIdx, UBOOL bSkipTeamCheck );

@@ -10,7 +10,6 @@
 #include "EngineAnimClasses.h"
 #include "EngineDecalClasses.h"
 #include "EngineMaterialClasses.h"
-#include "EngineMeshClasses.h"
 #include "EngineAudioDeviceClasses.h"
 #include "EngineSoundNodeClasses.h"
 #include "EngineSoundClasses.h"
@@ -19,7 +18,6 @@
 
 IMPLEMENT_CLASS(UActorFactory);
 IMPLEMENT_CLASS(UActorFactoryStaticMesh);
-IMPLEMENT_CLASS(UActorFactoryFracturedStaticMesh);
 IMPLEMENT_CLASS(UActorFactoryLight);
 IMPLEMENT_CLASS(UActorFactoryTrigger);
 IMPLEMENT_CLASS(UActorFactoryPathNode);
@@ -220,71 +218,9 @@ FString UActorFactoryStaticMesh::GetMenuName()
 	UActorFactoryFracturedStaticMesh
 -----------------------------------------------------------------------------*/
 
-AActor* UActorFactoryFracturedStaticMesh::CreateActor( const FVector* const Location, const FRotator* const Rotation, const USeqAct_ActorFactory* const ActorFactoryData )
-{
-	AActor* NewActor = Super::CreateActor( Location, Rotation, ActorFactoryData );
-	if( !NewActor )
-	{
-		return NULL;
-	}
 
-	if( FracturedStaticMesh )
-	{
-		// Term Component
-		NewActor->TermRBPhys(NULL);
-		NewActor->ClearComponents();
 
-		// Change properties
-		UFracturedStaticMeshComponent* FracturedStaticMeshComponent = NULL;
-		for (INT Idx = 0; Idx < NewActor->Components.Num() && FracturedStaticMeshComponent == NULL; Idx++)
-		{
-			FracturedStaticMeshComponent = Cast<UFracturedStaticMeshComponent>(NewActor->Components(Idx));
-		}
 
-		check(FracturedStaticMeshComponent);
-		FracturedStaticMeshComponent->SetStaticMesh(FracturedStaticMesh);
-		NewActor->DrawScale3D = DrawScale3D;
-
-		// Init Component
-		NewActor->ConditionalUpdateComponents();
-		NewActor->InitRBPhys();
-
-		// propagate the actor
-		GObjectPropagator->PropagateActor(NewActor);
-	}
-
-	return NewActor;
-}
-
-UBOOL UActorFactoryFracturedStaticMesh::CanCreateActor(FString& OutErrorMsg) 
-{ 
-	if(FracturedStaticMesh && FracturedStaticMesh->BodySetup)
-	{
-		return true;
-	}
-	else
-	{
-		OutErrorMsg = TEXT("Error_CouldNotCreateActor_NoStaticMesh");
-		return false;
-	}
-}
-
-void UActorFactoryFracturedStaticMesh::AutoFillFields(USelection* Selection)
-{
-	FracturedStaticMesh = Selection->GetTop<UFracturedStaticMesh>();
-}
-
-FString UActorFactoryFracturedStaticMesh::GetMenuName()
-{
-	if(FracturedStaticMesh)
-	{
-		return FString::Printf( TEXT("%s: %s"), *MenuName, *FracturedStaticMesh->GetFullName() );
-	}
-	else
-	{
-		return MenuName;
-	}
-}
 
 
 /*-----------------------------------------------------------------------------

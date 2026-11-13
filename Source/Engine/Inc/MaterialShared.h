@@ -28,7 +28,8 @@ extern EShaderPlatform GRHIShaderPlatform;
  * older versions to generate their code on load.  Additionally, material shaders cached before the version will be discarded.
  * Warning: Because this version will invalidate old materials, bumping it requires a content resave! (otherwise shaders will be rebuilt on every run)
  */
-#define VER_MIN_COMPILEDMATERIAL VER_DIFFUSEPOWER_DEFAULT
+// Retail materials are saved at the retail package version (512) and must count as compiled.
+#define VER_MIN_COMPILEDMATERIAL VER_D3D10_SHADER_PARAMETER_CHANGES
 
 /** Same as VER_MIN_COMPILEDMATERIAL, but compared against the licensee package version. */
 #define LICENSEE_VER_MIN_COMPILEDMATERIAL	0

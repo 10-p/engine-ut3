@@ -35,7 +35,6 @@ IMPLEMENT_CLASS(USequenceVariable);
 IMPLEMENT_CLASS(USeqVar_Bool);
 IMPLEMENT_CLASS(USeqVar_External);
 IMPLEMENT_CLASS(USeqVar_Float);
-IMPLEMENT_CLASS(USeqVar_Group);
 IMPLEMENT_CLASS(USeqVar_Int);
 IMPLEMENT_CLASS(USeqVar_Name);
 IMPLEMENT_CLASS(USeqVar_Named);
@@ -92,9 +91,7 @@ IMPLEMENT_CLASS(USeqAct_ApplySoundNode);
 IMPLEMENT_CLASS(USeqAct_AttachToEvent);
 IMPLEMENT_CLASS(USeqAct_CauseDamage);
 IMPLEMENT_CLASS(USeqAct_CauseDamageRadial);
-IMPLEMENT_CLASS(USeqAct_CameraFade);
 IMPLEMENT_CLASS(USeqAct_CameraLookAt);
-IMPLEMENT_CLASS(USeqAct_ChangeCollision);
 IMPLEMENT_CLASS(USeqAct_CommitMapChange);
 IMPLEMENT_CLASS(USeqAct_Delay);
 IMPLEMENT_CLASS(USeqAct_DelaySwitch);
@@ -852,9 +849,6 @@ void USequenceOp::UpdateObject()
 	}
 	//@Fixme - remove this
 	DupOp->MarkPendingKill();
-
-	// give script a crack at making any changes
-	eventVersionUpdated(ObjInstanceVersion, ObjClassVersion);
 
 	// normal update, sets the instance version
 	Super::UpdateObject();
@@ -5129,58 +5123,7 @@ UObject** USeqVar_ObjectVolume::GetObjectRef(INT Idx)
 	return ( Idx == 0 ) ? &ObjValue : NULL;
 }
 
-//==========================
-// USeqVar_Group
 
-FString USeqVar_Group::GetValueStr()
-{
-	if (GroupName == NAME_None)
-	{
-		return FString(TEXT("Invalid"));
-	}
-	else
-	{
-		return GroupName.ToString();
-	}
-}
-
-UObject** USeqVar_Group::GetObjectRef(INT Idx)
-{
-	if (GWorld != NULL && GroupName != NAME_None)
-	{
-		// build the list if necessary
-		if (!bCachedList)
-		{
-			debugf(TEXT("%s caching list for group %s"),*GetName(),*GroupName.ToString());
-			Actors.Empty();
-			bCachedList = TRUE;
-			FString GroupString = GroupName.ToString();
-			for (FActorIterator ActorIt; ActorIt; ++ActorIt)
-			{
-				if (ActorIt->Group != NAME_None)
-				{
-					TArray<FString> ActorGroups;
-					ActorIt->Group.ToString().ParseIntoArray(&ActorGroups,TEXT(","),FALSE);
-					for (INT GroupIdx = 0; GroupIdx < ActorGroups.Num(); GroupIdx++)
-					{
-						if (ActorGroups(GroupIdx) == GroupString)
-						{
-							debugf(TEXT("- added %s"),*ActorIt->GetName());
-							Actors.AddItem(*ActorIt);
-							break;
-						}
-					}
-				}
-			}
-		}
-		if (Actors.IsValidIndex(Idx))
-		{
-			debugf(TEXT("- returning actor %s"),*Actors(Idx)->GetName());
-			return &(Actors(Idx));
-		}
-	}
-	return NULL;
-}
 
 
 //==========================
@@ -7795,7 +7738,7 @@ void USeqAct_LevelStreaming::UpdateStatus()
 		// clear the object ref assuming the name is the valid one
 		Level = NULL;
 	}
-	bStatusIsOk = FindAndCacheLevelStreamingObject(Level,LevelName) != NULL;
+	UBOOL bStatusIsOk = FindAndCacheLevelStreamingObject(Level,LevelName) != NULL;
 }
 
 void USeqAct_LevelStreaming::PostEditChange(UProperty* PropertyThatChanged)
@@ -7826,38 +7769,12 @@ void USeqAct_MultiLevelStreaming::Activated()
 		ULevelStreaming* LevelStreamingObject = FindAndCacheLevelStreamingObject( Combo.Level, Combo.LevelName );
 		ActivateLevel( LevelStreamingObject );
 	}
-	if (bUnloadAllOtherLevels)
-	{
-		// iterate through currently streamed in levels and see if they are in the list to be loaded
-		for (INT LevelIndex = 0; LevelIndex < GWorld->GetWorldInfo()->StreamingLevels.Num(); LevelIndex++)
-		{
-			ULevelStreaming *StreamingLevel = GWorld->GetWorldInfo()->StreamingLevels(LevelIndex);
-			if (StreamingLevel != NULL)
-			{
-				UBOOL bShouldBeLoaded = FALSE;
-				for (INT Idx = 0; Idx < Levels.Num(); Idx++)
-				{
-					if (StreamingLevel == Levels(Idx).Level || StreamingLevel->PackageName == Levels(Idx).LevelName)
-					{
-						bShouldBeLoaded = TRUE;
-						break;
-					}
-				}
-				// if not supposed to be loaded then mark it as such
-				if (!bShouldBeLoaded)
-				{
-					StreamingLevel->bShouldBeLoaded = FALSE;
-					StreamingLevel->bShouldBeVisible = FALSE;
-				}
-			}
-		}
-	}
 }
 
 
 void USeqAct_MultiLevelStreaming::UpdateStatus()
 {
-	bStatusIsOk = TRUE;
+	UBOOL bStatusIsOk = TRUE;
 	for( INT LevelIndex=0; LevelIndex < Levels.Num() && bStatusIsOk; LevelIndex++ )
 	{
 		FLevelStreamingNameCombo& Combo = Levels(LevelIndex);
@@ -7958,7 +7875,7 @@ void USeqAct_LevelVisibility::UpdateStatus()
 		// clear the object ref assuming the name is the valid one
 		Level = NULL;
 	}
-	bStatusIsOk = FindAndCacheLevelStreamingObject(Level,LevelName) != NULL;
+	UBOOL bStatusIsOk = FindAndCacheLevelStreamingObject(Level,LevelName) != NULL;
 }
 
 void USeqAct_LevelVisibility::PostEditChange(UProperty* PropertyThatChanged)
@@ -8165,7 +8082,7 @@ void USeqAct_PrepareMapChange::UpdateStatus()
 	FString PackageFilename;
 	
 	// first the level to stream in
-	bStatusIsOk = GPackageFileCache->FindPackageFile(*MainLevelName.ToString(), NULL, PackageFilename);
+	UBOOL bStatusIsOk = GPackageFileCache->FindPackageFile(*MainLevelName.ToString(), NULL, PackageFilename);
 
 	// if that succeeds, then check the sublevels
 	if (bStatusIsOk)
@@ -8561,7 +8478,6 @@ void USeqAct_ActivateRemoteEvent::UpdateStatus()
 			}
 		}
 	}
-	bStatusIsOk = bFoundRemoteEvent;
 }
 
 void USeqEvent_RemoteEvent::PostEditChange(UProperty* PropertyThatChanged)
@@ -8595,7 +8511,6 @@ void USeqEvent_RemoteEvent::UpdateStatus()
 			}
 		}
 	}
-	bStatusIsOk = bFoundRemoteAction;
 }
 
 // Material Instance actions
@@ -8644,61 +8559,7 @@ void USeqAct_SetMatInstVectorParam::Activated()
 	USeqAct_CameraFade
 ========================================================================================================== */
 
-void USeqAct_CameraFade::Activated()
-{
-	FadeTimeRemaining = FadeTime;
-	// grab the list of cameras to work on
-	CachedCameras.Empty();
-	for (INT Idx = 0; Idx < Targets.Num(); Idx++)
-	{
-		APlayerController *PC = Cast<APlayerController>(Targets(Idx));
-		if (PC != NULL && PC->PlayerCamera != NULL)
-		{
-			CachedCameras.AddItem(PC->PlayerCamera);
-			// init the fade properties for the camera
-			PC->PlayerCamera->bEnableFading = TRUE;
-			PC->PlayerCamera->FadeColor = FadeColor;
-			PC->PlayerCamera->FadeAmount = FadeAlpha.X;
-		}
-	}
-	// activate the "out" output
-	OutputLinks(0).ActivateOutputLink();
-}
 
-UBOOL USeqAct_CameraFade::UpdateOp(FLOAT DeltaTime)
-{
-	// set the amount to the alpha based on remaining fade time
-	FLOAT FadeAmount = FadeAlpha.X + ((1.f - FadeTimeRemaining/FadeTime) * (FadeAlpha.Y - FadeAlpha.X));
-	for (INT Idx = 0; Idx < CachedCameras.Num(); Idx++)
-	{
-		ACamera *Camera = CachedCameras(Idx);
-		if (Camera != NULL)
-		{
-			Camera->FadeAmount = FadeAmount;
-		}
-	}
-	// decrement remaining time
-	FadeTimeRemaining -= DeltaTime;
-	if (FadeTimeRemaining <= 0.f)
-	{
-		if (!bPersistFade)
-		{
-			// clear the fades on cameras
-			for (INT Idx = 0; Idx < CachedCameras.Num(); Idx++)
-			{
-				ACamera *Camera = CachedCameras(Idx);
-				if (Camera != NULL)
-				{
-					Camera->bEnableFading = FALSE;
-				}
-			}
-		}
-		CachedCameras.Empty();
-		// activate the "finished" output
-		OutputLinks(1).ActivateOutputLink();
-	}
-	return (FadeTimeRemaining <= 0.f);
-}
 
 /* ==========================================================================================================
 	USeqAct_CameraLookAt
@@ -9091,20 +8952,16 @@ void USeqAct_RandomSwitch::Activated()
 	// if we're set to loop, and disable links, and we don't have any valid links re-enable any links we've auto-disabled and treat this as a new iteration
 	if(bLooping && bAutoDisableLinks && ValidLinks.Num() < 1)
 	{
-		INT AutoDisabledIdx = 0;
-		for(INT Idx=0; Idx<AutoDisabledIndices.Num(); Idx++)
+		// retail keeps no list of the links it disabled: every link is turned back on for the next iteration
+		for(INT Idx=0; Idx<OutputLinks.Num(); Idx++)
 		{
-			AutoDisabledIdx = AutoDisabledIndices(Idx);
-			// turn it back on for the next iteration
-			OutputLinks(AutoDisabledIdx).bDisabled = FALSE;
+			OutputLinks(Idx).bDisabled = FALSE;
 
-			if (!(OutputLinks(AutoDisabledIdx).bDisabledPIE && GIsEditor))
+			if (!(OutputLinks(Idx).bDisabledPIE && GIsEditor))
 			{
-				ValidLinks.AddItem(AutoDisabledIdx);
+				ValidLinks.AddItem(Idx);
 			}
-
 		}
-		AutoDisabledIndices.Empty();
 	}
 
 	if (ValidLinks.Num() > 0)
@@ -9114,7 +8971,6 @@ void USeqAct_RandomSwitch::Activated()
 		OutputLinks(OutIdx).bHasImpulse = TRUE;
 		if (bAutoDisableLinks)
 		{
-			AutoDisabledIndices.AddItem(OutIdx);
 			OutputLinks(OutIdx).bDisabled = TRUE;
 		}
 		// fill any variables attached

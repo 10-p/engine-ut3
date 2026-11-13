@@ -927,7 +927,8 @@ UBOOL AController::Tick( FLOAT DeltaSeconds, ELevelTick TickType )
 			{
 				CheckEnemyVisible();
 			}
-			SightCounter += 0.15f + 0.1f * appSRand();
+			// the interval is the controller's (retail script sets it by bot skill); 0.2 gives the main line's 0.15 to 0.25
+			SightCounter += 0.75f * SightCounterInterval + 0.5f * SightCounterInterval * appSRand();
 		}
 
 		SightCounter = SightCounter - DeltaSeconds;
@@ -1916,7 +1917,7 @@ void UWorld::TickNetServer( FLOAT DeltaSeconds )
 					NetDriver->ClientConnections(j)->SetActorDirty(Actor);
 				}
 			}
-			if (DemoRecDriver != NULL && (Actor->RemoteRole != ROLE_None || Actor->bForceDemoRelevant) && DemoRecDriver->ClientConnections.Num() > 0)
+			if (DemoRecDriver != NULL && (Actor->RemoteRole != ROLE_None) && DemoRecDriver->ClientConnections.Num() > 0)
 			{
 				DemoRecDriver->ClientConnections(0)->SetActorDirty(Actor);
 			}
@@ -1941,7 +1942,7 @@ static void DemoReplicateActor(AActor* Actor, UNetConnection* Connection, UBOOL 
 	// All replicatable actors are assumed to be relevant for demo recording.
 	if
 		(	Actor
-		&&	((IsNetClient && Actor->bTearOff) || Actor->RemoteRole != ROLE_None || (IsNetClient && Actor->Role != ROLE_None && Actor->Role != ROLE_Authority) || Actor->bForceDemoRelevant)
+		&&	((IsNetClient && Actor->bTearOff) || Actor->RemoteRole != ROLE_None || (IsNetClient && Actor->Role != ROLE_None && Actor->Role != ROLE_Authority))
 		&&  (!Actor->bNetTemporary || !Connection->SentTemporaries.ContainsItem(Actor))
 		&& (Actor == Connection->Actor || Actor->GetAPlayerController() == NULL)
 		)
@@ -2015,7 +2016,7 @@ INT UWorld::TickDemoRecord( FLOAT DeltaSeconds )
 			AActor* Actor = *It;
 			if( Actor && Actor->bNetDirty )
 			{
-				if (Actor->RemoteRole != ROLE_None || Actor->bForceDemoRelevant)
+				if (Actor->RemoteRole != ROLE_None)
 				{
 					Connection->SetActorDirty(Actor);
 				}
@@ -3018,10 +3019,9 @@ void UWorld::PerformGarbageCollection()
 	}
 }
 
-void AWorldInfo::ForceGarbageCollection( UBOOL bForcePurge/*=FALSE*/ )
+void AWorldInfo::ForceGarbageCollection()
 {
 	GWorld->TimeSinceLastPendingKillPurge = 1.f + GEngine->TimeBetweenPurgingPendingKillObjects;
-	GWorld->FullPurgeTriggered = GWorld->FullPurgeTriggered || bForcePurge;
 }
 
 void AWorldInfo::VerifyNavList()

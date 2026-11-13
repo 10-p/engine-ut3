@@ -53,7 +53,6 @@ void FPathStep::AddStep( ANavigationPoint* Nav, APawn* P )
 				FPathEnd EndItem;
 				EndItem.End			= E;
 				EndItem.Weight		= E->bestPathWeight;
-				EndItem.Components	= E->CostArray;
 				
 				Step.EndList.AddItem( EndItem );
 			}
@@ -96,9 +95,8 @@ void FPathStep::DrawStep( UINT StepInc, UINT ChildInc, UCanvas* Canvas )
 
 		if( Canvas != NULL && Canvas->SceneView != NULL )
 		{
-			const INT YL = 10;
 			Canvas->SetDrawColor(255,255,255,255);
-			FPlane V = Canvas->SceneView->Project(End.End->Location + (FVector(0,0,2*YL)*End.Components.Num()));
+			FPlane V = Canvas->SceneView->Project(End.End->Location);
 			FVector ScreenLoc(V);
 			ScreenLoc.X = (Canvas->ClipX/2.f) + (ScreenLoc.X*(Canvas->ClipX/2.f));
 			ScreenLoc.Y *= -1.f;
@@ -112,16 +110,8 @@ void FPathStep::DrawStep( UINT StepInc, UINT ChildInc, UCanvas* Canvas )
 			{
 				RightMost = RightMost.Mid( UnderScore );
 			}
-			FString Text = FString::Printf(TEXT("%s%s = %d"), *End.End->Abbrev, *RightMost, End.Weight );
+			FString Text = FString::Printf(TEXT("%s = %d"), *RightMost, End.Weight );
 			Canvas->DrawText( Text );
-
-			INT Cnt = 0;
-			for( TMap<FString,INT>::TIterator It(End.Components); It; ++It )
-			{
-				Canvas->SetPos( ScreenLoc.X, ScreenLoc.Y + (YL*++Cnt) );
-				Text = FString::Printf(TEXT("%s = %d"), *It.Key(), It.Value());
-				Canvas->DrawText( Text );
-			}
 		}
 	}
 
@@ -130,17 +120,5 @@ void FPathStep::DrawStep( UINT StepInc, UINT ChildInc, UCanvas* Canvas )
 	{
 		Step.Pawn->DrawDebugLine( Prev->Location, Step.Trail(PrevIdx)->Location, 0, 255, 0 );
 		Prev = Step.Trail(PrevIdx);
-	}
-}
-
-void FPathStep::RegisterCost( ANavigationPoint* Nav, const TCHAR* Desc, INT Cost )
-{
-	if( Cost == 0 )
-	{
-		Nav->CostArray.Remove( Desc );
-	}
-	else
-	{
-		Nav->CostArray.Set( Desc, Cost );
 	}
 }

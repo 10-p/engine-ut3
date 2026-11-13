@@ -10,6 +10,7 @@ walk ends exactly at the stored script size and the trailing fields end exactly 
   ucode.py props  FILE                    property chain of every class, struct, state and function
   ucode.py layout FILE                    the same in the form 'make -dumplayout' logs (see layout-diff.py)
   ucode.py natives FILE                   native functions: index, flags, owner, name
+  ucode.py diff   FILE_A FILE_B           compare the bytecode of two builds of a package, struct by struct
 
 --vsize is the width of a variable size in the bytecode: 1 in the UT3 branch (default), 2 in Epic's main line.
 """
@@ -323,6 +324,34 @@ def layout(path):
                 p = read_property(pk, c)
                 print(f"P {p['name']} {cls} {p['dim']} {p['flags']:016X}")
 
+def code_diff(path_a, path_b, show=10):
+    """Compare the bytecode of two builds of a package struct by struct, as listings with object and name
+    references resolved (so differing table indices do not matter)."""
+    def load(path):
+        pk = upk.Package(path); out = {}
+        for i in struct_exports(pk):
+            try: f = Field(pk, i, listing=True)
+            except Exception as ex: out[pk.full_name(i).lower()] = ('ERR', str(ex), 0); continue
+            text = '\n'.join(f'{"  " * (d - 1)}{t}' for _, d, t in f.listing)
+            flags = getattr(f, 'flags', 0) if f.cls == 'Function' else 0
+            out[pk.full_name(i).lower()] = (text, pk.full_name(i), flags)
+        return out
+    a, b = load(path_a), load(path_b)
+    same = differ = 0; flagdiff = 0; shown = 0
+    for k in sorted(a):
+        if k not in b: continue
+        if a[k][0] == b[k][0]: same += 1
+        else:
+            differ += 1
+            if shown < show:
+                shown += 1; la, lb = a[k][0].split('\n'), b[k][0].split('\n')
+                i = next((i for i in range(min(len(la), len(lb))) if la[i] != lb[i]), min(len(la), len(lb)))
+                print(f'DIFF {a[k][1]}: line {i}: {la[i].strip() if i < len(la) else "<end>"!r} | {lb[i].strip() if i < len(lb) else "<end>"!r}')
+        if a[k][2] != b[k][2]: flagdiff += 1
+    print(f'structs: {len(a)} / {len(b)}; in both: {same + differ}; same code: {same}; different: {differ}; '
+          f'only first: {sum(1 for k in a if k not in b)}; only second: {sum(1 for k in b if k not in a)}; function flags differ: {flagdiff}')
+    return 1 if differ else 0
+
 def natives(path):
     pk = upk.Package(path)
     for i in struct_exports(pk):
@@ -338,6 +367,7 @@ def main(argv):
     if cmd == 'census': return census(args, vsize)
     if cmd == 'props': return props(args[0])
     if cmd == 'layout': return layout(args[0])
+    if cmd == 'diff': return code_diff(args[0], args[1])
     if cmd == 'natives': return natives(args[0])
     if cmd == 'dis':
         pk = upk.Package(args[0]); want = args[1] if len(args) > 1 else None

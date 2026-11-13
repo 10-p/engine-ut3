@@ -10,8 +10,6 @@ struct FPathStep
 		ANavigationPoint*			End;
 		/** Final weight of this path */
 		INT							Weight;
-		/** List of components of the weight + descriptions */
-		TMap<FString,INT>			Components;
 	};
 
 	/** Pawn that is doing this path search */
@@ -31,7 +29,6 @@ struct FPathStep
 	static void Clear();
 	static void AddStep( ANavigationPoint* Nav, APawn* P );
 	static void DrawStep( UINT StepInc, UINT ChildInc, UCanvas* Canvas );
-	static void RegisterCost( ANavigationPoint* Nav, const TCHAR* Desc, INT Cost );
 };
 
 /** Array of path steps taken */
@@ -59,7 +56,6 @@ static TArray<FString>			DebugPathLogCache;
 #define DEBUGSTOREPATHSTEP(N,P)		{ FPathStep::AddStep( N, P ); }
 #define DEBUGEMPTYPATHSTEP			{ FPathStep::Clear(); }
 #define DEBUGDRAWSTEPPATH(S,C,V)	{ FPathStep::DrawStep(S, C, V); }
-#define DEBUGREGISTERCOST( N, D, C ){ FPathStep::RegisterCost( N, D, C ); }
 
 static void PrintDebugPathLogCache( UBOOL bBreak )
 {
@@ -150,5 +146,4 @@ static void PrintPathList( ANavigationPoint* Goal )
 #define DEBUGSTOREPATHSTEP(N,P)
 #define DEBUGEMPTYPATHSTEP
 #define DEBUGDRAWSTEPPATH(S,C,V)
-#define DEBUGREGISTERCOST( N, D, C )
 #endif

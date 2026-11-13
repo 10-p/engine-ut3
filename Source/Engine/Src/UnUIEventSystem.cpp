@@ -3071,10 +3071,6 @@ void UUIAction_ShowKeyboardUI::DeActivated()
 */
 UBOOL UUIAction_ShowKeyboardUI::UpdateOp(FLOAT)
 {
-	if ( bIsDone )
-	{
-		StringReturnValue = TempStringReturnValue;
-	}
 	return bIsDone;
 }
 

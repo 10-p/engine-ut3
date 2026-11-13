@@ -883,12 +883,6 @@ UBOOL APawn::InitRagdoll()
 		if (Base && !Base->bStatic)
 		{
 			BaseLinearVel = Base->Velocity;
-
-			if (!Base->AngularVelocity.IsZero())
-			{
-				FVector BaseLinearVelFromAngularVel = Base->AngularVelocity ^ (Location - Base->Location);	//RelativeLocation;
-				BaseLinearVel += BaseLinearVelFromAngularVel;
-			}
 		}
 
 		setPhysics(PHYS_RigidBody);

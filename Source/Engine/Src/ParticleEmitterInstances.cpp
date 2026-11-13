@@ -294,9 +294,9 @@ void FParticleEmitterInstance::Init()
 	{
 		LODLevel = SpriteTemplate->LODLevels(LODIndex);
 		check(LODLevel);
-		if (BurstFired(LODIndex).BurstFired.Num() < LODLevel->SpawnModule->BurstList.Num())
+		if (BurstFired(LODIndex).BurstFired.Num() < LODLevel->RequiredModule->BurstList.Num())
 		{
-			BurstFired(LODIndex).BurstFired.AddZeroed(LODLevel->SpawnModule->BurstList.Num() - BurstFired(LODIndex).BurstFired.Num());
+			BurstFired(LODIndex).BurstFired.AddZeroed(LODLevel->RequiredModule->BurstList.Num() - BurstFired(LODIndex).BurstFired.Num());
 		}
 	}
 	ResetBurstList();
@@ -755,12 +755,12 @@ FLOAT FParticleEmitterInstance::GetCurrentBurstRateOffset(FLOAT& DeltaTime, INT&
 	// Grab the current LOD level
 	UParticleLODLevel* LODLevel	= SpriteTemplate->GetCurrentLODLevel(this);
 	check(LODLevel);
-	if (LODLevel->SpawnModule->BurstList.Num() > 0)
+	if (LODLevel->RequiredModule->BurstList.Num() > 0)
     {
 		// For each burst in the list
-        for (INT i = 0; i < LODLevel->SpawnModule->BurstList.Num(); i++)
+        for (INT i = 0; i < LODLevel->RequiredModule->BurstList.Num(); i++)
         {
-            FParticleBurst* BurstEntry = &(LODLevel->SpawnModule->BurstList(i));
+            FParticleBurst* BurstEntry = &(LODLevel->RequiredModule->BurstList(i));
 			// If it hasn't been fired
 			if ((LODLevel->Level < BurstFired.Num()) && (i < BurstFired(LODLevel->Level).BurstFired.Num()))
 			{
@@ -776,7 +776,7 @@ FLOAT FParticleEmitterInstance::GetCurrentBurstRateOffset(FLOAT& DeltaTime, INT&
 						}
 						// Calculate the increase time slice
 						INT Count = BurstEntry->Count;
-						if (BurstEntry->CountLow > -1)
+						if (BurstEntry->CountLow > 0)
 						{
 							Count = appTrunc((FLOAT)(BurstEntry->CountLow) + (appSRand() * (FLOAT)(BurstEntry->Count - BurstEntry->CountLow)));
 						}
@@ -1020,7 +1020,6 @@ FLOAT FParticleEmitterInstance::Spawn(FLOAT DeltaTime)
 	UParticleLODLevel* HighestLODLevel = SpriteTemplate->LODLevels(0);
 
 	UBOOL bProcessSpawnRate = TRUE;
-	UBOOL bProcessBurstList = TRUE;
 
 	// Process all Spawning modules that are present in the emitter.
 	for (INT SpawnModIndex = 0; SpawnModIndex < LODLevel->SpawningModules.Num(); SpawnModIndex++)
@@ -1041,31 +1040,19 @@ FLOAT FParticleEmitterInstance::Spawn(FLOAT DeltaTime)
 
 			SpawnCount += Number;
 			SpawnRate += Rate;
-
-			// Update the burst list
-			INT BurstNumber = 0;
-			if (SpawnModule->GetBurstCount(this, Offset ? *Offset : 0, OldLeftover, DeltaTime, BurstNumber) == FALSE)
-			{
-				bProcessBurstList = FALSE;
-			}
-
-			BurstCount += BurstNumber;
 		}
 	}
 
 	// Figure out spawn rate for this tick.
 	if (bProcessSpawnRate)
 	{
-		SpawnRate += LODLevel->SpawnModule->Rate.GetValue(EmitterTime, Component);
+		SpawnRate += LODLevel->RequiredModule->SpawnRate.GetValue(EmitterTime, Component);
 	}
 
 	// Take Bursts into account as well...
-	if (bProcessBurstList)
-	{
-		INT Burst = 0;
-		FLOAT BurstTime = GetCurrentBurstRateOffset(DeltaTime, Burst);
-		BurstCount += Burst;
-	}
+	INT Burst = 0;
+	FLOAT BurstTime = GetCurrentBurstRateOffset(DeltaTime, Burst);
+	BurstCount += Burst;
 
 	// Spawn new particles...
 	if ((SpawnRate > 0.f) || (BurstCount > 0))

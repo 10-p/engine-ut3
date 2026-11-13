@@ -401,134 +401,6 @@ UBOOL UParticleModule::ConvertVectorDistribution(UDistributionVector* VectorDist
 }
 
 /**
- *	Comparison routine...
- *	Intended for editor-use only, this function will return TRUE if the given
- *	particle module settings are identical to the one the function is called on.
- *
- *	@param	InModule	The module to compare against.
- *
- *	@return	TRUE		If the modules have all the relevant settings the same.
- *			FALSE		If they don't.
- */
-UBOOL UParticleModule::IsIdentical(const UParticleModule* InModule) const
-{
-	// Valid module?
-	if (InModule == NULL)
-	{
-		return FALSE;
-	}
-
-	// Same class?
-	if (InModule->GetClass() != GetClass())
-	{
-		return FALSE;
-	}
-
-	for (UProperty* Prop = GetClass()->PropertyLink; Prop; Prop = Prop->PropertyLinkNext)
-	{
-		// only the properties that could have been modified in the editor should be compared
-		// (skipping the name and archetype properties, since name will almost always be different)
-		UBOOL bConsiderProperty = Prop->ShouldDuplicateValue();
-		if (PropertyIsRelevantForIsIdentical(Prop->GetPureName()) == FALSE)
-		{
-			bConsiderProperty = FALSE;
-		}
-
-		if (bConsiderProperty)
-		{
-			for (INT i = 0; i < Prop->ArrayDim; i++)
-			{
-				if (!Prop->Matches(this, InModule, i, FALSE, PPF_DeepComparison))
-				{
-					return FALSE;
-				}
-			}
-		}
-	}
-
-	return TRUE;
-}
-
-/**
- *	Used by the comparison routine to check for properties that are irrelevant.
- *
- *	@param	InPropName	The name of the property being checked.
- *
- *	@return	TRUE		If the property is relevant.
- *			FALSE		If it isn't.
- */
-UBOOL UParticleModule::PropertyIsRelevantForIsIdentical(const FName& InPropName) const
-{
-	for (INT IgnoreIndex = 0; IgnoreIndex < IdenticalIgnoreProperties.Num(); IgnoreIndex++)
-	{
-		if (IdenticalIgnoreProperties(IgnoreIndex) == InPropName)
-		{
-			return FALSE;
-		}
-	}
-
-	return TRUE;
-}
-
-/**
- *	Generates a new module for LOD levels, setting the values appropriately.
- *	Note that the module returned could simply be the module it was called on.
- *
- *	@param	SourceLODLevel		The source LODLevel
- *	@param	DestLODLevel		The destination LODLevel
- *	@param	Percentage			The percentage value that should be used when setting values
- *
- *	@return	UParticleModule*	The generated module, or this if percentage == 100.
- */
-UParticleModule* UParticleModule::GenerateLODModule(UParticleLODLevel* SourceLODLevel, UParticleLODLevel* DestLODLevel, FLOAT Percentage, 
-	UBOOL bGenerateModuleData, UBOOL bForceModuleConstruction)
-{
-	if (WillGeneratedModuleBeIdentical(SourceLODLevel, DestLODLevel, Percentage) && !bForceModuleConstruction)
-	{
-		LODValidity |= (1 << DestLODLevel->Level);
-		return this;
-	}
-
-	// Otherwise, construct a new object and set the values appropriately... if required.
-	UParticleModule* NewModule = NULL;
-
-	UObject* DupObject = UObject::StaticDuplicateObject(this, this, GetOuter(), TEXT("None"));
-	if (DupObject)
-	{
-		NewModule = CastChecked<UParticleModule>(DupObject);
-		NewModule->LODValidity = (1 << DestLODLevel->Level);
-		if (bGenerateModuleData)
-		{
-			if (NewModule->GenerateLODModuleValues(this, Percentage, DestLODLevel) == FALSE)
-			{
-				FString NameDump;
-				GetName(NameDump);
-				debugf(TEXT("ERROR - GenerateFromLODLevel - Failed to generate LOD module values for %s!"), *NameDump);
-				NewModule = NULL;
-			}
-		}
-	}
-	
-	return NewModule;
-}
-
-/**
- *	Returns TRUE if the module validiy flags indicate this module is used in the given LOD level.
- *
- *	@param	SourceLODIndex		The index of the source LODLevel
- *
- *	@return	UBOOL				TRUE if the generated module is used, FALSE if not.
- */
-UBOOL UParticleModule::IsUsedInLODLevel(INT SourceLODIndex)
-{
-	if ((SourceLODIndex >= 0) && (SourceLODIndex <= 7))
-	{
-		return ((LODValidity & (1 << SourceLODIndex)) != 0);
-	}
-	return FALSE;
-}
-
-/**
  *	Retrieve the ParticleSysParams associated with this module.
  *
  *	@param	ParticleSysParamList	The list of FParticleSysParams to add to
@@ -1370,6 +1242,15 @@ void UParticleModuleRequired::PostEditChange(UProperty* PropertyThatChanged)
 	{
 		SubImages_Vertical = 1;
 	}
+	for (INT Index = 0; Index < BurstList.Num(); Index++)
+	{
+		FParticleBurst* Burst = &(BurstList(Index));
+
+		// Clamp them to positive numbers...
+		Burst->Count = Max<INT>(0, Burst->Count);
+		Burst->CountLow = Max<INT>(0, Burst->CountLow);
+		Burst->CountLow = Min<INT>(Burst->Count, Burst->CountLow);
+	}
 
 	if (PropertyThatChanged)
 	{
@@ -1430,7 +1311,34 @@ UBOOL UParticleModuleRequired::GenerateLODModuleValues(UParticleModule* SourceMo
 	//bKillOnCompleted
 	//EmitterDuration
 	//EmitterLoops
+#if !CONSOLE
 	//SpawnRate
+	// @GEMINI_TODO: Make sure these functions are never called on console, or when the UDistributions are missing
+	if (ConvertFloatDistribution(SpawnRate.Distribution, RequiredSource->SpawnRate.Distribution, Percentage) == FALSE)
+	{
+		bResult	= FALSE;
+	}
+
+	//ParticleBurstMethod
+	//BurstList
+	check(BurstList.Num() == RequiredSource->BurstList.Num());
+	for (INT BurstIndex = 0; BurstIndex < RequiredSource->BurstList.Num(); BurstIndex++)
+	{
+		FParticleBurst* SourceBurst	= &(RequiredSource->BurstList(BurstIndex));
+		FParticleBurst* Burst		= &(BurstList(BurstIndex));
+
+		Burst->Time		= SourceBurst->Time;
+		// Don't drop below 1...
+		if (Burst->Count > 0)
+		{
+			Burst->Count	= appTrunc(SourceBurst->Count * (Percentage / 100.0f));
+			if (Burst->Count == 0)
+			{
+				Burst->Count	= 1;
+			}
+		}
+	}
+#endif	//#if !CONSOLE
 	//InterpolationMethod
 	//SubImages_Horizontal
 	//SubImages_Vertical

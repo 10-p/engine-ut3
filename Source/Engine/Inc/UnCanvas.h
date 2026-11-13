@@ -517,6 +517,8 @@ public:
 
 	// Natives.
 	DECLARE_FUNCTION(execDrawTile);
+	DECLARE_FUNCTION(execDrawTileNew);
+	DECLARE_FUNCTION(execDeProject);
 	DECLARE_FUNCTION(execDrawMaterialTile);
 	DECLARE_FUNCTION(execDrawMaterialTileClipped);
 	DECLARE_FUNCTION(execDrawColorizedTile);

@@ -984,7 +984,6 @@ void CheckNativeClassSizes()
 	#include "EngineAnimClasses.h"
 	#include "EngineDecalClasses.h"
 	#include "EngineFogVolumeClasses.h"
-	#include "EngineMeshClasses.h"
 	#include "EnginePrefabClasses.h"
 	#include "EngineUserInterfaceClasses.h"
 	#include "EngineUIPrivateClasses.h"
@@ -995,7 +994,6 @@ void CheckNativeClassSizes()
 	#include "GameFrameworkClasses.h"
 	#include "GameFrameworkAnimClasses.h"
 	#include "UnrealScriptTestClasses.h"
-	#include "EngineFluidClasses.h"
 #if !CONSOLE	
 	#include "EditorClasses.h"
 	#include "UnrealEdClasses.h"

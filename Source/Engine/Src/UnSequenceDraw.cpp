@@ -1200,8 +1200,6 @@ void USeqAct_ActivateRemoteEvent::DrawExtraInfo(FCanvas* Canvas, const FVector& 
 		return;
 	}
 
-	const UMaterial* UseMaterial = bStatusIsOk ? GEngine->TickMaterial : GEngine->CrossMaterial;
-	DrawTile(Canvas, appTrunc(BoxCenter.X-16), appTrunc(BoxCenter.Y-8), 32, 32, 0.f, 0.f, 1.f, 1.f, UseMaterial->GetRenderProxy(0) );
 }
 
 /** Same for the remote events (has at least one matching action). */
@@ -1213,8 +1211,6 @@ void USeqEvent_RemoteEvent::DrawExtraInfo(FCanvas* Canvas, const FVector& BoxCen
 		return;
 	}
 
-	const UMaterial* UseMaterial = bStatusIsOk ? GEngine->TickMaterial : GEngine->CrossMaterial;
-	DrawTile(Canvas, appTrunc(BoxCenter.X-16), appTrunc(BoxCenter.Y-8), 32, 32, 0.f, 0.f, 1.f, 1.f, UseMaterial->GetRenderProxy(0) );
 }
 
 /* Level streaming actions */
@@ -1227,8 +1223,6 @@ void USeqAct_LevelVisibility::DrawExtraInfo(FCanvas* Canvas, const FVector& BoxC
 		return;
 	}
 
-	const UMaterial* UseMaterial = bStatusIsOk ? GEngine->TickMaterial : GEngine->CrossMaterial;
-	DrawTile(Canvas, appTrunc(BoxCenter.X-16), appTrunc(BoxCenter.Y-8), 32, 32, 0.f, 0.f, 1.f, 1.f, UseMaterial->GetRenderProxy(0) );
 }
 
 
@@ -1240,8 +1234,6 @@ void USeqAct_LevelStreaming::DrawExtraInfo(FCanvas* Canvas, const FVector& BoxCe
 		return;
 	}
 
-	const UMaterial* UseMaterial = bStatusIsOk ? GEngine->TickMaterial : GEngine->CrossMaterial;
-	DrawTile(Canvas, appTrunc(BoxCenter.X-16), appTrunc(BoxCenter.Y-8), 32, 32, 0.f, 0.f, 1.f, 1.f, UseMaterial->GetRenderProxy(0) );
 }
 
 void USeqAct_MultiLevelStreaming::DrawExtraInfo(FCanvas* Canvas, const FVector& BoxCenter)
@@ -1252,8 +1244,6 @@ void USeqAct_MultiLevelStreaming::DrawExtraInfo(FCanvas* Canvas, const FVector& 
 		return;
 	}
 
-	const UMaterial* UseMaterial = bStatusIsOk ? GEngine->TickMaterial : GEngine->CrossMaterial;
-	DrawTile(Canvas, appTrunc(BoxCenter.X-16), appTrunc(BoxCenter.Y-8), 32, 32, 0.f, 0.f, 1.f, 1.f, UseMaterial->GetRenderProxy(0) );
 }
 
 void USeqAct_PrepareMapChange::DrawExtraInfo(FCanvas* Canvas, const FVector& BoxCenter)
@@ -1264,8 +1254,6 @@ void USeqAct_PrepareMapChange::DrawExtraInfo(FCanvas* Canvas, const FVector& Box
 		return;
 	}
 
-	const UMaterial* UseMaterial = bStatusIsOk ? GEngine->TickMaterial : GEngine->CrossMaterial;
-	DrawTile(Canvas, appTrunc(BoxCenter.X-16), appTrunc(BoxCenter.Y-8), 32, 32, 0.f, 0.f, 1.f, 1.f, UseMaterial->GetRenderProxy(0) );
 }
 
 

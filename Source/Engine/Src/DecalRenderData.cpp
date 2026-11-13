@@ -293,7 +293,7 @@ public:
 		case MP_Distortion: return Material->Distortion.Compile(Compiler,FVector2D(0,0));
 		case MP_TwoSidedLightingMask: return Compiler->Mul(Compiler->ForceCast(Material->TwoSidedLightingMask.Compile(Compiler,0.0f),MCT_Float),Material->TwoSidedLightingColor.Compile(Compiler,FColor(255,255,255)));
 		case MP_DiffuseColor: return Compiler->Mul(Compiler->ForceCast(Material->DiffuseColor.Compile(Compiler,FColor(128,128,128)),MCT_Float3),Compiler->Sub(Compiler->Constant(1.0f),SelectionColorIndex));
-		case MP_DiffusePower: return Material->DiffusePower.Compile(Compiler,1.0f);
+		case MP_DiffusePower: return Compiler->Constant(1.0f);
 		case MP_SpecularColor: return Material->SpecularColor.Compile(Compiler,FColor(128,128,128));
 		case MP_SpecularPower: return Material->SpecularPower.Compile(Compiler,15.0f);
 		case MP_Normal:

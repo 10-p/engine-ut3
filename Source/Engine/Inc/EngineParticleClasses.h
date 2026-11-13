@@ -762,6 +762,11 @@ public:
 	*/
 	INT DetermineLODLevel(const FSceneView* View);
 
+	// InstanceParameters interface
+	UBOOL GetFloatParameter(const FName InName, FLOAT& OutFloat);
+	UBOOL GetVectorParameter(const FName InName, FVector& OutVector);
+	UBOOL GetMaterialParameter(const FName InName, UMaterialInterface*& OutMaterial);
+
 	void	AutoPopulateInstanceProperties();
 
 	void	FlushSMComponentsArray();
@@ -806,12 +811,13 @@ public:
     //## END PROPS ParticleLODLevel
 
     DECLARE_CLASS(UParticleLODLevel,UObject,0,Engine)
-	virtual void	PostEditChange(UProperty* PropertyThatChanged);
+	virtual void						PostEditChange(UProperty* PropertyThatChanged);
 
-	virtual void	PostLoad();
-	virtual void	UpdateModuleLists();
+	virtual void						PostLoad();
+	virtual void						UpdateModuleLists();
 
-	virtual UBOOL	GenerateFromLODLevel(UParticleLODLevel* SourceLODLevel, FLOAT Percentage, UBOOL bGenerateModuleData = TRUE);
+	virtual UBOOL						GenerateFromLODLevel(UParticleLODLevel* SourceLODLevel, FLOAT Percentage, UBOOL bGenerateModuleData = TRUE);
+	virtual UBOOL						GenerateFromBoundingLODLevels(UParticleLODLevel* HighLODLevel, UParticleLODLevel* LowLODLevel, UBOOL bGenerateModuleData = TRUE);
 
 	/**
 	 *	CalculateMaxActiveParticleCount
@@ -821,40 +827,11 @@ public:
 	 *	@return		The maximum active particle count for the LOD level.
 	 */
 	virtual INT	CalculateMaxActiveParticleCount();
-
-	/**
-	 *	Update to the new SpawnModule method
-	 */
-	void	ConvertToSpawnModule();
-		
-	/**
-	 *	Return the index of the given module if it is contained in the LOD level
-	 */
-	INT		GetModuleIndex(UParticleModule* InModule);
-
-	/**
-	 *	Return the module at the given index if it is contained in the LOD level
-	 */
-	UParticleModule* GetModuleAtIndex(INT InIndex);
-
-	/**
-	 *	Sets the LOD 'Level' to the given value, properly updating the modules LOD validity settings.
-	 */
-	virtual void	SetLevelIndex(INT InLevelIndex);
-
+	
 	// For Cascade
 	void	AddCurvesToEditor(UInterpCurveEdSetup* EdSetup);
 	void	RemoveCurvesFromEditor(UInterpCurveEdSetup* EdSetup);
 	void	ChangeEditorColor(FColor& Color, UInterpCurveEdSetup* EdSetup);
-	/**
-	 *	Return TRUE if the given module is editable for this LOD level.
-	 *	
-	 *	@param	InModule	The module of interest.
-	 *	@return	TRUE		If it is editable for this LOD level.
-	 *			FALSE		If it is not.
-	 */
-	UBOOL	IsModuleEditable(UParticleModule* InModule);
-
 };
 
 struct FParticleBurst
@@ -949,6 +926,15 @@ public:
 	void EditorUpdateCurrentLOD(FParticleEmitterInstance* Instance);
 
 	UParticleLODLevel*	GetLODLevel(INT LODLevel);
+	UParticleLODLevel*	GetClosestLODLevel(INT LODLevel);
+	UBOOL				GetClosestLODLevels(INT LODLevel, UParticleLODLevel*& HigherLOD, UParticleLODLevel*& LowerLOD);
+
+	UBOOL				GetLODLevelModules(INT LODLevel, TArray<UParticleModule*>*& LevelModules);
+	UBOOL				GetClosestLODLevelModules(INT LODLevel, TArray<UParticleModule*>*& HigherLODModule, TArray<UParticleModule*>*& LowerLODModules);
+	UBOOL				GetLODLevelSpawnModules(INT LODLevel, TArray<UParticleModule*>*& LevelSpawnModules);
+	UBOOL				GetClosestLODLevelSpawnModules(INT LODLevel, TArray<UParticleModule*>*& HigherLODSpawnModule, TArray<UParticleModule*>*& LowerLODSpawnModules);
+	UBOOL				GetLODLevelUpdateModules(INT LODLevel, TArray<UParticleModule*>*& LevelUpdateModules);
+	UBOOL				GetClosestLODLevelUpdateModules(INT LODLevel, TArray<UParticleModule*>*& HigherLODUpdateModule, TArray<UParticleModule*>*& LowerLODUpdateModules);
 	
 	virtual UBOOL		AutogenerateLowestLODLevel(UBOOL bDuplicateHighest = FALSE);
 	
@@ -1162,74 +1148,6 @@ public:
 	 *					FALSE if not
 	 */
 	virtual UBOOL   IsSizeMultiplyLife() { return FALSE; };
-
-	/**
-	 *	Comparison routine...
-	 *	Intended for editor-use only, this function will return TRUE if the given
-	 *	particle module settings are identical to the one the function is called on.
-	 *
-	 *	@param	InModule	The module to compare against.
-	 *
-	 *	@return	TRUE		If the modules have all the relevant settings the same.
-	 *			FALSE		If they don't.
-	 */
-	virtual UBOOL	IsIdentical(const UParticleModule* InModule) const;
-
-	/**
-	 *	Used by the comparison routine to check for properties that are irrelevant.
-	 *
-	 *	@param	InPropName	The name of the property being checked.
-	 *
-	 *	@return	TRUE		If the property is relevant.
-	 *			FALSE		If it isn't.
-	 */
-	virtual UBOOL	PropertyIsRelevantForIsIdentical(const FName& InPropName) const;
-
-	/**
-	 *	Generates a new module for LOD levels, setting the values appropriately.
-	 *	Note that the module returned could simply be the module it was called on.
-	 *
-	 *	@param	SourceLODLevel		The source LODLevel
-	 *	@param	DestLODLevel		The destination LODLevel
-	 *	@param	Percentage			The percentage value that should be used when setting values
-	 *
-	 *	@return	UParticleModule*	The generated module, or this if percentage == 100.
-	 */
-	virtual UParticleModule* GenerateLODModule(UParticleLODLevel* SourceLODLevel, UParticleLODLevel* DestLODLevel, FLOAT Percentage, 
-		UBOOL bGenerateModuleData, UBOOL bForceModuleConstruction = FALSE);
-
-	/**
-	 *	Returns TRUE if the results of LOD generation for the given percentage will result in a 
-	 *	duplicate of the module.
-	 *
-	 *	@param	SourceLODLevel		The source LODLevel
-	 *	@param	DestLODLevel		The destination LODLevel
-	 *	@param	Percentage			The percentage value that should be used when setting values
-	 *
-	 *	@return	UBOOL				TRUE if the generated module will be a duplicate.
-	 *								FALSE if not.
-	 */
-	virtual UBOOL WillGeneratedModuleBeIdentical(UParticleLODLevel* SourceLODLevel, UParticleLODLevel* DestLODLevel, FLOAT Percentage)
-	{
-		// The assumption is that at 100%, ANY module will be identical...
-		// (Although this is virtual to allow over-riding that assumption on a case-by-case basis!)
-
-		if (Percentage != 100.0f)
-		{
-			return LODDuplicate;
-		}
-
-		return TRUE;
-	}
-
-	/**
-	 *	Returns TRUE if the module validiy flags indicate this module is used in the given LOD level.
-	 *
-	 *	@param	SourceLODIndex		The index of the source LODLevel
-	 *
-	 *	@return	UBOOL				TRUE if the generated module is used, FALSE if not.
-	 */
-	virtual UBOOL IsUsedInLODLevel(INT SourceLODIndex);
 
 	/**
 	 *	Retrieve the ParticleSysParams associated with this module.
@@ -2061,23 +1979,6 @@ public:
 	virtual void	Spawn(FParticleEmitterInstance* Owner, INT Offset, FLOAT SpawnTime);
 	virtual void	Update(FParticleEmitterInstance* Owner, INT Offset, FLOAT DeltaTime);
 
-	/** 
-	 *	Add all curve-editable Objects within this module to the curve editor.
-	 *
-	 *	@param	EdSetup		The CurveEd setup to use for adding curved.
-	 */
-	virtual	void	AddModuleCurvesToEditor(UInterpCurveEdSetup* EdSetup)
-	{
-		// Overide the base implementation to prevent old SpawnRate from being added...
-	}
-
-	/**
-	 *	Retrieve the ModuleType of this module.
-	 *
-	 *	@return	EModuleType		The type of module this is.
-	 */
-	virtual EModuleType	GetModuleType() const	{	return EPMT_Required;	}
-
 	virtual UBOOL	GenerateLODModuleValues(UParticleModule* SourceModule, FLOAT Percentage, UParticleLODLevel* LODLevel);
 };
 
@@ -2335,26 +2236,30 @@ public:
 	{
 		return bProcessSpawnRate;
 	}
-	
+
 	/**
-	 *	Retrieve the burst count this module is contributing.
+	 *	Retrieve the spawn amount this module is contributing.
 	 *	Note that if multiple Spawn-specific modules are present, if any one
-	 *	of them ignores the default BurstList, it will be ignored.
+	 *	of them ignores the SpawnRate processing it will be ignored.
+	 *	Editor-only version - this will interpolate between the module and the provided LowerLODModule
+	 *	using the value of multiplier.
 	 *
-	 *	@param	Owner		The particle emitter instance that is spawning.
-	 *	@param	Offset		The offset into the particle payload for the module.
-	 *	@param	OldLeftover	The bit of timeslice left over from the previous frame.
-	 *	@param	DeltaTime	The time that has expired since the last frame.
-	 *	@param	Number		The number of particles to burst. (OUTPUT)
+	 *	@param	Owner			The particle emitter instance that is spawning.
+	 *	@param	Offset			The offset into the particle payload for the module.
+	 *	@param	LowerLODModule	The lower LOD module to interpolate with.
+	 *	@param	Multiplier		The interpolation 'alpha' value.
+	 *	@param	OldLeftover		The bit of timeslice left over from the previous frame.
+	 *	@param	DeltaTime		The time that has expired since the last frame.
+	 *	@param	Number			The number of particles to spawn. (OUTPUT)
+	 *	@param	Rate			The spawn rate of the module. (OUTPUT)
 	 *
-	 *	@return	UBOOL		FALSE if the default BurstList should be ignored.
-	 *						TRUE if the default BurstList should still be processed.
+	 *	@return	UBOOL			FALSE if the SpawnRate should be ignored.
+	 *							TRUE if the SpawnRate should still be processed.
 	 */
-	virtual UBOOL GetBurstCount(FParticleEmitterInstance* Owner, INT Offset, FLOAT OldLeftover, 
-		FLOAT DeltaTime, INT& Number)
+	virtual UBOOL GetSpawnAmount(FParticleEmitterInstance* Owner, INT Offset, UParticleModule* LowerLODModule, FLOAT Multiplier,
+		FLOAT OldLeftover, FLOAT DeltaTime, INT& Number, FLOAT& Rate)
 	{
-		Number = 0;
-		return bProcessBurstList;
+		return bProcessSpawnRate;
 	}
 };
 

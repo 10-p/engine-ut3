@@ -422,7 +422,6 @@ void FSystemSettingsData::WriteTextureLODGroupsToIni(const TCHAR* IniSection)
 	WriteTextureLODGroupToIni( TEXTUREGROUP_Vehicle				, TEXT("TEXTUREGROUP_Vehicle")				, IniSection );
 	WriteTextureLODGroupToIni( TEXTUREGROUP_VehicleNormalMap	, TEXT("TEXTUREGROUP_VehicleNormalMap")		, IniSection );
 	WriteTextureLODGroupToIni( TEXTUREGROUP_VehicleSpecular		, TEXT("TEXTUREGROUP_VehicleSpecular")		, IniSection );
-	WriteTextureLODGroupToIni( TEXTUREGROUP_Cinematic			, TEXT("TEXTUREGROUP_Cinematic")			, IniSection );
 	WriteTextureLODGroupToIni( TEXTUREGROUP_Effects				, TEXT("TEXTUREGROUP_Effects")				, IniSection );
 	WriteTextureLODGroupToIni( TEXTUREGROUP_Skybox				, TEXT("TEXTUREGROUP_Skybox")				, IniSection );
 	WriteTextureLODGroupToIni( TEXTUREGROUP_UI					, TEXT("TEXTUREGROUP_UI")					, IniSection );
@@ -525,7 +524,6 @@ void FSystemSettingsData::DumpTextureLODGroups()
 	DumpTextureLODGroup( TEXTUREGROUP_Vehicle				, TEXT("TEXTUREGROUP_Vehicle") );
 	DumpTextureLODGroup( TEXTUREGROUP_VehicleNormalMap		, TEXT("TEXTUREGROUP_VehicleNormalMap") );
 	DumpTextureLODGroup( TEXTUREGROUP_VehicleSpecular		, TEXT("TEXTUREGROUP_VehicleSpecular") );
-	DumpTextureLODGroup( TEXTUREGROUP_Cinematic				, TEXT("TEXTUREGROUP_Cinematic") );
 	DumpTextureLODGroup( TEXTUREGROUP_Effects				, TEXT("TEXTUREGROUP_Effects") );
 	DumpTextureLODGroup( TEXTUREGROUP_Skybox				, TEXT("TEXTUREGROUP_Skybox") );
 	DumpTextureLODGroup( TEXTUREGROUP_UI					, TEXT("TEXTUREGROUP_UI") );

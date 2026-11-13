@@ -11,7 +11,6 @@ class SwatTurnReachSpec extends ForcedReachSpec
 cpptext
 {
 	virtual INT CostFor(APawn* P);
-	virtual INT defineFor( class ANavigationPoint *begin, class ANavigationPoint * dest, class APawn * Scout );
 }
 
 defaultproperties

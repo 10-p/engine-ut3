@@ -329,6 +329,11 @@ public:
 	*/
 	INT DetermineLODLevel(const FSceneView* View);
 
+	// InstanceParameters interface
+	UBOOL GetFloatParameter(const FName InName, FLOAT& OutFloat);
+	UBOOL GetVectorParameter(const FName InName, FVector& OutVector);
+	UBOOL GetMaterialParameter(const FName InName, UMaterialInterface*& OutMaterial);
+
 	void	AutoPopulateInstanceProperties();
 
 	void	FlushSMComponentsArray();

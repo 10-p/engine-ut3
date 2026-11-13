@@ -212,16 +212,6 @@ void FDynamicLightEnvironmentState::UpdateStaticEnvironment()
 		AddLightToEnvironment( Light, NewStaticLightEnvironment, NewStaticShadowEnvironment, PredictedOwnerPosition );
 	}
 
-	// Saturate and add a portion of the light environment back as reflected light.
-    const FSHVector LuminanceSH = NewStaticLightEnvironment.GetLuminance();
-    const FLOAT DesaturationFraction = Component->BouncedLightingDesaturation;
-    const FSHVectorRGB SaturatedLightEnvironmentSH =
-	    NewStaticLightEnvironment * (1.0f - DesaturationFraction) +
-	    LuminanceSH * (FLinearColor::White * DesaturationFraction);
-    const FSHVectorRGB ReflectedSaturatedLightEnvironmentSH = ReflectEnvironment(SaturatedLightEnvironmentSH);
-
-    NewStaticLightEnvironment += ReflectedSaturatedLightEnvironmentSH * Component->BouncedLightingIntensity;
-
 	// Add the ambient glow.
 	NewStaticLightEnvironment += FSHVector::AmbientFunction() * (Component->AmbientGlow * 4.0f);
 
@@ -399,7 +389,7 @@ void FDynamicLightEnvironmentState::CreateRepresentativeLight(FSHVectorRGB& Rema
 			Light->CastShadows = bCastShadows;
 			if(bCastShadows)
 			{
-				Light->LightShadowMode = Component->LightShadowMode;
+				Light->LightShadowMode = LightShadow_Modulate;
 				Light->ShadowFalloffExponent = 1.0f / 3.0f;
 				Light->ModShadowFadeoutTime = Component->ModShadowFadeoutTime;
 				Light->ModShadowFadeoutExponent = Component->ModShadowFadeoutExponent;
@@ -436,11 +426,8 @@ void FDynamicLightEnvironmentState::CreateEnvironmentLightList() const
 	// Detach the old representative lights.
 	DetachRepresentativeLights();
 
-	if(Component->bSynthesizePointLight)
-	{
-		// Create a point light that is representative of the light environment.
-		CreateRepresentativeLight(RemainingLightEnvironment,TRUE,FALSE);
-	}
+	// Create a point light that is representative of the light environment.
+	CreateRepresentativeLight(RemainingLightEnvironment,TRUE,FALSE);
 
 	// Create a shadow-only point light that is representative of the shadow-casting light environment.
 	if( Component->bCastShadows && GSystemSettings.bAllowLightEnvironmentShadows )
@@ -449,41 +436,27 @@ void FDynamicLightEnvironmentState::CreateEnvironmentLightList() const
 		CreateRepresentativeLight(RemainingShadowLightEnvironment,FALSE,TRUE);
 	}
 
-	if(Component->bSynthesizeSHLight)
-	{
-	    // Create a SH light for the lights not represented by the directional lights.
-	    USphericalHarmonicLightComponent* SHLight = AllocateLight<USphericalHarmonicLightComponent>();
-	    SHLight->LightingChannels = OwnerLightingChannels;
-	    SHLight->LightEnvironment = Component;
-	    SHLight->WorldSpaceIncidentLighting = RemainingLightEnvironment;
-    
-	    // Attach the SH light after it is associated with the light environment to ensure it is only attached once.
-	    SHLight->ConditionalAttach(Component->GetScene(),NULL,FMatrix::Identity);
-	}
-    else
-    {
-	    // Move as much light as possible into the sky light.
-	    FLinearColor LowerSkyLightColor(FLinearColor::Black);
-	    FLinearColor UpperSkyLightColor(FLinearColor::Black);
-	    ExtractEnvironmentSkyLight(RemainingLightEnvironment,UpperSkyLightColor,FALSE,TRUE);
-	    ExtractEnvironmentSkyLight(RemainingLightEnvironment,LowerSkyLightColor,TRUE,FALSE);
+	// Move as much light as possible into the sky light.
+	FLinearColor LowerSkyLightColor(FLinearColor::Black);
+	FLinearColor UpperSkyLightColor(FLinearColor::Black);
+	ExtractEnvironmentSkyLight(RemainingLightEnvironment,UpperSkyLightColor,FALSE,TRUE);
+	ExtractEnvironmentSkyLight(RemainingLightEnvironment,LowerSkyLightColor,TRUE,FALSE);
 
-	    // Create a sky light for the lights not represented by the directional lights.
-	    USkyLightComponent* SkyLight = AllocateLight<USkyLightComponent>();
-	    SkyLight->LightingChannels = OwnerLightingChannels;
-	    SkyLight->LightEnvironment = Component;
-    
-	    // Desaturate sky light color and add ambient glow afterwards.
-	    UpperSkyLightColor = UpperSkyLightColor.Desaturate( Component->LightDesaturation );
-	    LowerSkyLightColor = LowerSkyLightColor.Desaturate( Component->LightDesaturation );
-    
-	    // Convert linear color to color and brightness pair.
-	    ComputeLightBrightnessAndColor(UpperSkyLightColor,SkyLight->LightColor,SkyLight->Brightness);
-	    ComputeLightBrightnessAndColor(LowerSkyLightColor,SkyLight->LowerColor,SkyLight->LowerBrightness);
-    
-	    // Attach the skylight after it is associated with the light environment to ensure it is only attached once.
-	    SkyLight->ConditionalAttach(Component->GetScene(),NULL,FMatrix::Identity);
-	}
+	// Create a sky light for the lights not represented by the directional lights.
+	USkyLightComponent* SkyLight = AllocateLight<USkyLightComponent>();
+	SkyLight->LightingChannels = OwnerLightingChannels;
+	SkyLight->LightEnvironment = Component;
+
+	// Desaturate sky light color and add ambient glow afterwards.
+	UpperSkyLightColor = UpperSkyLightColor.Desaturate( Component->LightDesaturation );
+	LowerSkyLightColor = LowerSkyLightColor.Desaturate( Component->LightDesaturation );
+
+	// Convert linear color to color and brightness pair.
+	ComputeLightBrightnessAndColor(UpperSkyLightColor,SkyLight->LightColor,SkyLight->Brightness);
+	ComputeLightBrightnessAndColor(LowerSkyLightColor,SkyLight->LowerColor,SkyLight->LowerBrightness);
+
+	// Attach the skylight after it is associated with the light environment to ensure it is only attached once.
+	SkyLight->ConditionalAttach(Component->GetScene(),NULL,FMatrix::Identity);
 }
 
 void FDynamicLightEnvironmentState::AddReferencedObjects(TArray<UObject*>& ObjectArray)

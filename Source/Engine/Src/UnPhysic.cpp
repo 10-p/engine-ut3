@@ -631,7 +631,6 @@ void AActor::physicsRotation(FLOAT deltaTime)
 		GWorld->MoveActor( this, FVector(0,0,0), NewRotation, 0, Hit );
 	}
 
-	AngularVelocity = CalcAngularVelocity(OldRotation, NewRotation, deltaTime);
 }
 
 /*====================================================================================
@@ -1060,7 +1059,6 @@ void APawn::physWalking(FLOAT deltaTime, INT Iterations)
  */
 void APawn::CalcVelocity(FVector &AccelDir, FLOAT DeltaTime, FLOAT MaxSpeed, FLOAT Friction, INT bFluid, INT bBrake, INT bBuoyant)
 {
-	AngularVelocity = FVector(0.f);
 
 	// bForceRMVelocity is set when replaying moves that used root motion derived velocity on a client in a network game
 	// the velocity can't be derived again, since the animation state isn't saved.
@@ -2471,7 +2469,6 @@ void AActor::physWalking(FLOAT deltaTime, INT Iterations)
 
 	// do the move
 	Velocity += Acceleration * deltaTime;
-	AngularVelocity = FVector(0.f);
 	FVector Delta = Velocity * deltaTime;
 	moveSmooth(Delta);
 
@@ -2596,7 +2593,6 @@ void AProjectile::physProjectile(FLOAT DeltaTime, INT Iterations)
 	if (bRotationFollowsVelocity)
 	{
 		FRotator const NewRot = Velocity.Rotation();
-		AngularVelocity = CalcAngularVelocity(Rotation, NewRot, DeltaTime);
 		Rotation = NewRot;
 	}
 }
@@ -3039,12 +3035,10 @@ UBOOL AActor::MoveWithInterpMoveTrack(UInterpTrackMove* MoveTrack, UInterpTrackI
 	if(DeltaTime > KINDA_SMALL_NUMBER)
 	{
 		Velocity = (NewPos - Location) / DeltaTime;
-		AngularVelocity = CalcAngularVelocity(OldRotation, NewRot, DeltaTime);
 	}
 	else
 	{
 		Velocity = FVector(0.f);
-		AngularVelocity = FVector(0.f);
 	}
 
 	FCheckResult Hit(1.f);

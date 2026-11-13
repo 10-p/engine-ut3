@@ -55,7 +55,30 @@ IMPLEMENT_CLASS(UUIDataStorePublisher);
 
 #define ARRAY_DELIMITER TEXT(";")
 
-typedef TMap< FName, TMap<FName,TArray<FString> > > DynamicCollectionValueMap;
+/**
+ * The values of one collection field: (cell tag, value) pairs, a tag's values in the order they were added.
+ * This is how retail packages store them (the main line later changed to an array per tag).
+ */
+typedef TMultiMap<FName,FString> FCollectionCellValues;
+typedef TMap< FName, FCollectionCellValues > DynamicCollectionValueMap;
+
+/** Copies the values of a cell tag, oldest first. @return whether the tag has any */
+static UBOOL GetCellValues( const FCollectionCellValues& Cells, FName CellTag, TArray<FString>& out_Values )
+{
+	out_Values.Empty();
+	Cells.MultiFind(CellTag, out_Values, TRUE);
+	return out_Values.Num() > 0;
+}
+
+/** Replaces the values of a cell tag. */
+static void SetCellValues( FCollectionCellValues& Cells, FName CellTag, const TArray<FString>& Values )
+{
+	Cells.RemoveKey(CellTag);
+	for ( INT ValueIndex = 0; ValueIndex < Values.Num(); ValueIndex++ )
+	{
+		Cells.Add(CellTag, Values(ValueIndex));
+	}
+}
 
 /* ==========================================================================================================
 	UUIRoot
@@ -3963,7 +3986,7 @@ UBOOL UUIDynamicFieldProvider::GetCollectionValueSchema( FName FieldName, TArray
 	{
 		// determine which data source should be used
 		DynamicCollectionValueMap& CollectionDataSourceMap = (GIsGame && !bPersistent) ? RuntimeCollectionData : PersistentCollectionData;
-		TMap<FName,TArray<FString> >* pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
+		FCollectionCellValues* pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
 		if ( pCollectionDataValues != NULL )
 		{
 			TLookupMap<FName> CellTagArray;
@@ -3996,21 +4019,17 @@ UBOOL UUIDynamicFieldProvider::GetCollectionValueArray( FName FieldName, TArray<
 
 	if ( FieldName != NAME_None )
 	{
+		if ( CellTag == NAME_None )
+		{
+			CellTag = FieldName;
+		}
+
 		// determine which data source should be used
 		DynamicCollectionValueMap& CollectionDataSourceMap = (GIsGame && !bPersistent) ? RuntimeCollectionData : PersistentCollectionData;
-		TMap<FName,TArray<FString> >* pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
+		FCollectionCellValues* pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
 		if ( pCollectionDataValues != NULL )
 		{
-			if ( CellTag == NAME_None )
-			{
-				CellTag = FieldName;
-			}
-
-			TArray<FString>* CellDataValues = pCollectionDataValues->Find(CellTag);
-			if(CellDataValues)
-			{
-				Move(out_DataValueArray,*CellDataValues);
-			}
+			GetCellValues(*pCollectionDataValues, CellTag, out_DataValueArray);
 			bResult = TRUE;
 		}
 	}
@@ -4047,7 +4066,7 @@ UBOOL UUIDynamicFieldProvider::SetCollectionValueArray( FName FieldName, const T
 
 		// determine which data source should be used
 		DynamicCollectionValueMap& CollectionDataSourceMap = (GIsGame && !bPersistent) ? RuntimeCollectionData : PersistentCollectionData;
-		TMap<FName,TArray<FString> >* pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
+		FCollectionCellValues* pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
 
 		// if it didn't already exist
 		if ( pCollectionDataValues == NULL
@@ -4056,8 +4075,12 @@ UBOOL UUIDynamicFieldProvider::SetCollectionValueArray( FName FieldName, const T
 		||	(bClearExisting && ClearCollectionValueArray(FieldName, bPersistent, CellTag)) )
 		{
 			// copy the new values into the storage map
-			pCollectionDataValues = &CollectionDataSourceMap.Set(FieldName, TMap<FName,TArray<FString> >());
-			pCollectionDataValues->Set(CellTag,CollectionValues);
+			pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
+			if ( pCollectionDataValues == NULL )
+			{
+				pCollectionDataValues = &CollectionDataSourceMap.Set(FieldName, FCollectionCellValues());
+			}
+			SetCellValues(*pCollectionDataValues, CellTag, CollectionValues);
 			bResult = TRUE;
 		}
 	}
@@ -4098,9 +4121,8 @@ UBOOL UUIDynamicFieldProvider::ClearCollectionValueArray( FName FieldName, UBOOL
 			}
 			else
 			{
-				TMap<FName,TArray<FString> >* pCollectionDataValues = CollectionDataValues.Find(FieldName);
+				FCollectionCellValues* pCollectionDataValues = CollectionDataValues.Find(FieldName);
 				check(pCollectionDataValues);
-
 				pCollectionDataValues->RemoveKey(CellTag);
 				bResult = TRUE;
 			}
@@ -4146,31 +4168,27 @@ UBOOL UUIDynamicFieldProvider::InsertCollectionValue( FName FieldName, const FSt
 
 		// determine which data source should be used
 		DynamicCollectionValueMap& CollectionDataSourceMap = (GIsGame && !bPersistent) ? RuntimeCollectionData : PersistentCollectionData;
-		
+		FCollectionCellValues* pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
+
 		// Find or create a cell-value map for this field.
-		TMap<FName,TArray<FString> >* pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
 		if ( !pCollectionDataValues )
 		{
-			pCollectionDataValues = &CollectionDataSourceMap.Set(FieldName, TMap<FName,TArray<FString> >());
-		}
-
-		// Find or create a list of values for this cell.
-		TArray<FString>* pCellValues = pCollectionDataValues->Find(CellTag);
-		if(!pCellValues)
-		{
-			pCellValues = &pCollectionDataValues->Set(CellTag,TArray<FString>());
+			pCollectionDataValues = &CollectionDataSourceMap.Set(FieldName, FCollectionCellValues());
 		}
 
 		// Add the new value to the cell's value list.
-		if(bAllowDuplicateValues || pCellValues->FindItemIndex(NewValue) == INDEX_NONE)
+		TArray<FString> CellValues;
+		GetCellValues(*pCollectionDataValues, CellTag, CellValues);
+		if(bAllowDuplicateValues || CellValues.FindItemIndex(NewValue) == INDEX_NONE)
 		{
-			if(InsertIndex != INDEX_NONE)
+			if(InsertIndex != INDEX_NONE && CellValues.IsValidIndex(InsertIndex))
 			{
-				pCellValues->InsertItem(NewValue,InsertIndex);
+				CellValues.InsertItem(NewValue,InsertIndex);
+				SetCellValues(*pCollectionDataValues, CellTag, CellValues);
 			}
 			else
 			{
-				pCellValues->AddItem(NewValue);
+				pCollectionDataValues->Add(CellTag, NewValue);
 			}
 		}
 		bResult = TRUE;
@@ -4196,20 +4214,20 @@ UBOOL UUIDynamicFieldProvider::RemoveCollectionValue( FName FieldName, const FSt
 
 	if ( FieldName != NAME_None )
 	{
+		if ( CellTag == NAME_None )
+		{
+			CellTag = FieldName;
+		}
+
 		// determine which data source should be used
 		DynamicCollectionValueMap& CollectionDataSourceMap = (GIsGame && !bPersistent) ? RuntimeCollectionData : PersistentCollectionData;
-		TMap<FName,TArray<FString> >* pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
-
+		FCollectionCellValues* pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
 		if ( pCollectionDataValues != NULL )
 		{
-			if ( CellTag == NAME_None )
+			TArray<FString> CellValues;
+			if ( GetCellValues(*pCollectionDataValues, CellTag, CellValues) && CellValues.RemoveItem(ValueToRemove) )
 			{
-				CellTag = FieldName;
-			}
-
-			TArray<FString>* CellValues = pCollectionDataValues->Find(CellTag);
-			if(CellValues && CellValues->RemoveItem(ValueToRemove))
-			{
+				SetCellValues(*pCollectionDataValues, CellTag, CellValues);
 				bResult = TRUE;
 			}
 		}
@@ -4239,21 +4257,22 @@ UBOOL UUIDynamicFieldProvider::RemoveCollectionValueByIndex( FName FieldName, IN
 
 	if ( FieldName != NAME_None )
 	{
+		if ( CellTag == NAME_None )
+		{
+			CellTag = FieldName;
+		}
+
 		// determine which data source should be used
 		DynamicCollectionValueMap& CollectionDataSourceMap = (GIsGame && !bPersistent) ? RuntimeCollectionData : PersistentCollectionData;
-		TMap<FName,TArray<FString> >* pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
-
+		FCollectionCellValues* pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
 		if ( pCollectionDataValues != NULL )
 		{
-			if ( CellTag == NAME_None )
+			TArray<FString> CellValues;
+			GetCellValues(*pCollectionDataValues, CellTag, CellValues);
+			if ( CellValues.IsValidIndex(ValueIndex) )
 			{
-				CellTag = FieldName;
-			}
-
-			TArray<FString>* Values = pCollectionDataValues->Find(CellTag);
-			if(Values->IsValidIndex(ValueIndex))
-			{
-				Values->Remove(ValueIndex);
+				CellValues.Remove(ValueIndex);
+				SetCellValues(*pCollectionDataValues, CellTag, CellValues);
 				bResult = TRUE;
 			}
 		}
@@ -4285,25 +4304,24 @@ UBOOL UUIDynamicFieldProvider::ReplaceCollectionValue( FName FieldName, const FS
 
 	if ( FieldName != NAME_None )
 	{
+		if ( CellTag == NAME_None )
+		{
+			CellTag = FieldName;
+		}
+
 		// determine which data source should be used
 		DynamicCollectionValueMap& CollectionDataSourceMap = (GIsGame && !bPersistent) ? RuntimeCollectionData : PersistentCollectionData;
-		TMap<FName,TArray<FString> >* pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
+		FCollectionCellValues* pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
 		if ( pCollectionDataValues != NULL )
 		{
-			if ( CellTag == NAME_None )
+			TArray<FString> CellValues;
+			GetCellValues(*pCollectionDataValues, CellTag, CellValues);
+			const INT ValueIndex = CellValues.FindItemIndex(CurrentValue);
+			if ( ValueIndex != INDEX_NONE )
 			{
-				CellTag = FieldName;
-			}
-
-			TArray<FString>* CurrentValues = pCollectionDataValues->Find(CellTag);
-			if(CurrentValues)
-			{
-				const INT ValueIndex = CurrentValues->FindItemIndex(CurrentValue);
-				if(ValueIndex != INDEX_NONE)
-				{
-					(*CurrentValues)(ValueIndex) = NewValue;
-					bResult = TRUE;
-				}
+				CellValues(ValueIndex) = NewValue;
+				SetCellValues(*pCollectionDataValues, CellTag, CellValues);
+				bResult = TRUE;
 			}
 		}
 	}
@@ -4329,21 +4347,22 @@ UBOOL UUIDynamicFieldProvider::ReplaceCollectionValueByIndex( FName FieldName, I
 
 	if ( FieldName != NAME_None )
 	{
+		if ( CellTag == NAME_None )
+		{
+			CellTag = FieldName;
+		}
+
 		// determine which data source should be used
 		DynamicCollectionValueMap& CollectionDataSourceMap = (GIsGame && !bPersistent) ? RuntimeCollectionData : PersistentCollectionData;
-		TMap<FName,TArray<FString> >* pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
+		FCollectionCellValues* pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
 		if ( pCollectionDataValues != NULL )
 		{
-			if ( CellTag == NAME_None )
+			TArray<FString> CellValues;
+			GetCellValues(*pCollectionDataValues, CellTag, CellValues);
+			if ( CellValues.IsValidIndex(ValueIndex) )
 			{
-				CellTag = FieldName;
-			}
-
-			TArray<FString>* Values = pCollectionDataValues->Find(CellTag);
-
-			if ( Values && Values->IsValidIndex(ValueIndex) )
-			{
-				(*Values)(ValueIndex) = NewValue;
+				CellValues(ValueIndex) = NewValue;
+				SetCellValues(*pCollectionDataValues, CellTag, CellValues);
 				bResult = TRUE;
 			}
 		}
@@ -4370,21 +4389,21 @@ UBOOL UUIDynamicFieldProvider::GetCollectionValue( FName FieldName, INT ValueInd
 
 	if ( FieldName != NAME_None )
 	{
+		if ( CellTag == NAME_None )
+		{
+			CellTag = FieldName;
+		}
+
 		// determine which data source should be used
 		const DynamicCollectionValueMap& CollectionDataSourceMap = (GIsGame && !bPersistent) ? RuntimeCollectionData : PersistentCollectionData;
-		const TMap<FName,TArray<FString> >* pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
+		const FCollectionCellValues* pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
 		if ( pCollectionDataValues != NULL )
 		{
-			if ( CellTag == NAME_None )
+			TArray<FString> CellValues;
+			GetCellValues(*pCollectionDataValues, CellTag, CellValues);
+			if ( CellValues.IsValidIndex(ValueIndex) )
 			{
-				CellTag = FieldName;
-			}
-
-			const TArray<FString>* Values = pCollectionDataValues->Find(CellTag);
-
-			if ( Values && Values->IsValidIndex(ValueIndex) )
-			{
-				out_Value = (*Values)(ValueIndex);
+				out_Value = CellValues(ValueIndex);
 				bResult = TRUE;
 			}
 		}
@@ -4410,21 +4429,19 @@ INT UUIDynamicFieldProvider::FindCollectionValueIndex( FName FieldName, const FS
 
 	if ( FieldName != NAME_None )
 	{
+		if ( CellTag == NAME_None )
+		{
+			CellTag = FieldName;
+		}
+
 		// determine which data source should be used
 		const DynamicCollectionValueMap& CollectionDataSourceMap = (GIsGame && !bPersistent) ? RuntimeCollectionData : PersistentCollectionData;
-		const TMap<FName,TArray<FString> >* pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
+		const FCollectionCellValues* pCollectionDataValues = CollectionDataSourceMap.Find(FieldName);
 		if ( pCollectionDataValues != NULL )
 		{
-			if ( CellTag == NAME_None )
-			{
-				CellTag = FieldName;
-			}
-
-			const TArray<FString>* Values = pCollectionDataValues->Find(CellTag);
-			if(Values)
-			{
-				Result = Values->FindItemIndex(ValueToFind);
-			}
+			TArray<FString> CellValues;
+			GetCellValues(*pCollectionDataValues, CellTag, CellValues);
+			Result = CellValues.FindItemIndex(ValueToFind);
 		}
 	}
 
@@ -4570,8 +4587,8 @@ void UUIDynamicFieldProvider::Serialize( FArchive& Ar )
 			const FName& FieldName = It.Key();
 			TLookupMap<FString>& Values = It.Value();
 
-			TMap<FName,TArray<FString> >& NewVersion = PersistentCollectionData.Set(FieldName, TMap<FName,TArray<FString> >());
-			NewVersion.Set(FieldName,Values.GetUniqueElements());
+			FCollectionCellValues& NewVersion = PersistentCollectionData.Set(FieldName, FCollectionCellValues());
+			SetCellValues(NewVersion, FieldName, Values.GetUniqueElements());
 		}
 	}
 	else

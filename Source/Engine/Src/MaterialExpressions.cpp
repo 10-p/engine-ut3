@@ -55,7 +55,6 @@ IMPLEMENT_CLASS(UMaterialExpressionTextureSampleParameter);
 IMPLEMENT_CLASS(UMaterialExpressionTextureSampleParameter2D);
 IMPLEMENT_CLASS(UMaterialExpressionTextureSampleParameterCube);
 IMPLEMENT_CLASS(UMaterialExpressionTextureSampleParameterMovie);
-IMPLEMENT_CLASS(UMaterialExpressionTextureSampleParameterSubUV);
 IMPLEMENT_CLASS(UMaterialExpressionFlipBookSample);
 IMPLEMENT_CLASS(UMaterialExpressionLensFlareIntensity);
 IMPLEMENT_CLASS(UMaterialExpressionLensFlareOcclusion);
@@ -80,7 +79,6 @@ IMPLEMENT_CLASS(UMaterialExpressionCompound);
 IMPLEMENT_CLASS(UMaterialExpressionFresnel);
 IMPLEMENT_CLASS(UMaterialExpressionFontSample);
 IMPLEMENT_CLASS(UMaterialExpressionFontSampleParameter);
-IMPLEMENT_CLASS(UMaterialExpressionWorldPosition);
 
 #define SWAP_REFERENCE_TO( ExpressionInput, ToBeRemovedExpression, ToReplaceWithExpression )	\
 if( ExpressionInput.Expression == ToBeRemovedExpression )										\
@@ -483,103 +481,9 @@ const TCHAR* UMaterialExpressionTextureSampleParameterMovie::GetRequirements()
     return TEXT("Requires TextureMovie");
 }
 
-/** 
- *	UMaterialExpressionTextureSampleParameterSubUV
- */
-INT UMaterialExpressionTextureSampleParameterSubUV::Compile(FMaterialCompiler* Compiler)
-{
-	if (Texture == NULL)
-	{
-		return CompilerError(Compiler, GetRequirements());
-	}
 
-    if (Texture)
-    {
-        if (!TextureIsValid(Texture))
-        {
-            return CompilerError(Compiler, GetRequirements());
-        }
-    }
 
-	if (!ParameterName.IsValid() || (ParameterName.GetIndex() == NAME_None))
-	{
-		return UMaterialExpressionTextureSample::Compile(Compiler);
-	}
 
-	// Out	 = linear interpolate... using 2 sub-images of the texture
-	// A	 = RGB sample texture with TexCoord0
-	// B	 = RGB sample texture with TexCoord1
-	// Alpha = x component of TexCoord2
-	//
-	INT TextureCodeIndexA = Compiler->TextureParameter(ParameterName, Texture);
-	INT TextureCodeIndexB = TextureCodeIndexA;
-
-	return 
-		Compiler->Lerp(
-			// Lerp_A, 
-			Compiler->Add(
-				Compiler->Mul(
-					Compiler->TextureSample(
-						TextureCodeIndexA,  
-						Compiler->TextureCoordinate(0)
-					),
-					Compiler->Constant4(
-						Texture->UnpackMax[0] - Texture->UnpackMin[0],
-						Texture->UnpackMax[1] - Texture->UnpackMin[1],
-						Texture->UnpackMax[2] - Texture->UnpackMin[2],
-						Texture->UnpackMax[3] - Texture->UnpackMin[3]
-					)
-				),
-				Compiler->Constant4(
-					Texture->UnpackMin[0],
-					Texture->UnpackMin[1],
-					Texture->UnpackMin[2],
-					Texture->UnpackMin[3]
-				)
-			),
-			// Lerp_B, 
-			Compiler->Add(
-				Compiler->Mul(
-					Compiler->TextureSample(
-						TextureCodeIndexB, 
-						Compiler->TextureCoordinate(1)
-					),
-					Compiler->Constant4(
-						Texture->UnpackMax[0] - Texture->UnpackMin[0],
-						Texture->UnpackMax[1] - Texture->UnpackMin[1],
-						Texture->UnpackMax[2] - Texture->UnpackMin[2],
-						Texture->UnpackMax[3] - Texture->UnpackMin[3]
-					)
-				),
-				Compiler->Constant4(
-					Texture->UnpackMin[0],
-					Texture->UnpackMin[1],
-					Texture->UnpackMin[2],
-					Texture->UnpackMin[3]
-				)
-			),
-			// Lerp 'alpha' comes from the 3rd texture set...
-			Compiler->ComponentMask(
-				Compiler->TextureCoordinate(2), 
-				1, 0, 0, 0
-			)
-		);
-}
-
-FString UMaterialExpressionTextureSampleParameterSubUV::GetCaption() const
-{
-	return TEXT("Parameter SubUV");
-}
-
-UBOOL UMaterialExpressionTextureSampleParameterSubUV::TextureIsValid( UTexture* InTexture )
-{
-	return UMaterialExpressionTextureSampleParameter2D::TextureIsValid(InTexture);
-}
-
-const TCHAR* UMaterialExpressionTextureSampleParameterSubUV::GetRequirements()
-{
-	return UMaterialExpressionTextureSampleParameter2D::GetRequirements();
-}
 
 //
 //	UMaterialExpressionFlipBookSample
@@ -3346,26 +3250,5 @@ void UMaterialExpressionFontSampleParameter::PostEditImport()
 // UMaterialExpressionWorldPosition
 ///////////////////////////////////////////////////////////////////////////////
 
-/**
-* Create the shader code chunk for accessing world position
-*
-* @param	Compiler - Material compiler that knows how to handle this expression
-* @return	Index to the new FMaterialCompiler::CodeChunk entry for this expression
-*/	
-INT UMaterialExpressionWorldPosition::Compile(FMaterialCompiler* Compiler)
-{
-	return Compiler->WorldPosition();
-}
 
-/**
-* Text description of this expression
-*/
-FString UMaterialExpressionWorldPosition::GetCaption() const
-{
-	return TEXT("World Position");
-}
 
-void UMaterialExpressionWorldPosition::SwapReferenceTo( UMaterialExpression* OldExpression, UMaterialExpression* NewExpression )
-{
-	Super::SwapReferenceTo( OldExpression, NewExpression );
-}

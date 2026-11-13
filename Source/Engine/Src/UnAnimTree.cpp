@@ -4648,24 +4648,25 @@ void UAnimNodeBlendByBase::TickAnim(FLOAT DeltaSeconds, FLOAT TotalWeight)
 {
 	AActor* AOwner = SkelComponent ? SkelComponent->GetOwner() : NULL;
 
-	if( AOwner && AOwner->Base != CachedBase )
+	if( AOwner )
 	{
 		INT DesiredChildIdx = 0;
 
-		CachedBase = AOwner->Base;
-		if( CachedBase )
+		// the retail node keeps no cached base and no blend time of its own: the base is looked at every tick
+		AActor* CurrentBase = AOwner->Base;
+		if( CurrentBase )
 		{
 			switch( Type )
 			{
 				case BBT_ByActorTag:
-					if( CachedBase->Tag == ActorTag )
+					if( CurrentBase->Tag == ActorTag )
 					{
 						DesiredChildIdx = 1;
 					}
 					break;
 
 				case BBT_ByActorClass:
-					if( CachedBase->GetClass() == ActorClass )
+					if( CurrentBase->GetClass() == ActorClass )
 					{
 						DesiredChildIdx = 1;
 					}
@@ -4678,7 +4679,7 @@ void UAnimNodeBlendByBase::TickAnim(FLOAT DeltaSeconds, FLOAT TotalWeight)
 		
 		if( DesiredChildIdx != ActiveChildIndex )
 		{
-			SetActiveChild(DesiredChildIdx, bJustBecameRelevant ? 0.f : BlendTime);
+			SetActiveChild(DesiredChildIdx, bJustBecameRelevant ? 0.f : 0.1f);
 		}
 	}
 

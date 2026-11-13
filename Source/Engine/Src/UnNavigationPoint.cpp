@@ -861,13 +861,9 @@ void ANavigationPoint::ClearForPathFinding()
 	// Figure out total cost of movement to this node
 	Cost =	ExtraCost + 
 			TransientCost + 
-			FearCost;
+			FearCost + 
+			PathCost;
 
-	CostArray.Empty();
-	DEBUGREGISTERCOST( this, TEXT("Extra"), ExtraCost );
-	DEBUGREGISTERCOST( this, TEXT("Transient"), TransientCost );
-	DEBUGREGISTERCOST( this, TEXT("Fear"), FearCost );
-	
 	TransientCost = 0;
 
 	bAlreadyVisited = FALSE;
@@ -1144,7 +1140,6 @@ UBOOL ANavigationPoint::FindAlternatePath(UReachSpec* StraightPath, INT Accumula
 IMPLEMENT_CLASS(ACoverLink);
 IMPLEMENT_CLASS(ACoverGroup);
 IMPLEMENT_CLASS(ACoverSlotMarker);
-IMPLEMENT_CLASS(AMantleMarker);
 
 FVector ACoverSlotMarker::GetSlotLocation()
 {
@@ -1264,45 +1259,26 @@ void ACoverSlotMarker::AddForcedSpecs( AScout *Scout )
 	}
 
 	// MANTLE
-	// If mantling OVER to another slot
-	if( Slot->MantleTarget.SlotIdx >= 0 )
+	FCoverSlot* TargSlot = ACoverLink::CoverRefToSlotPtr( Slot->MantleTarget );
+	if( TargSlot && TargSlot->SlotMarker )
 	{
-		FCoverSlot* TargSlot = ACoverLink::CoverRefToSlotPtr( Slot->MantleTarget );
-		if( TargSlot && TargSlot->SlotMarker )
+		// Remove previous normal paths
+		for( INT Idx = 0; Idx < PathList.Num(); Idx++ )
 		{
-			// Remove previous normal paths
-			for( INT Idx = 0; Idx < PathList.Num(); Idx++ )
+			UReachSpec* Spec = PathList(Idx);
+			if( Spec &&
+				Spec->End == TargSlot->SlotMarker )
 			{
-				UReachSpec* Spec = PathList(Idx);
-				if( Spec &&
-					Spec->End == TargSlot->SlotMarker )
-				{
-					PathList.Remove( Idx-- );
-				}
+				PathList.Remove( Idx-- );
 			}
+		}
 
-			ForcePathTo( TargSlot->SlotMarker, Scout, UMantleReachSpec::StaticClass()  );
-		}
-	}
-	else
-	{
-		// Otherwise, try to setup climb up specs
-		AMantleMarker* Marker = Cast<AMantleMarker>(Slot->MantleTarget.Nav);
-		if( Marker != NULL && !Marker->bDeleteMe )
-		{
-			ForcePathTo( Marker, Scout, UMantleReachSpec::StaticClass() );
-			Marker->ForcePathTo( this, Scout, UMantleReachSpec::StaticClass() );
-			Marker->ForceUpdateComponents(FALSE,FALSE);
-		}
+		ForcePathTo( TargSlot->SlotMarker, Scout, UMantleReachSpec::StaticClass()  );
 	}
 
 	for( INT SlipIdx = 0; SlipIdx < Slot->SlipTarget.Num(); SlipIdx++ )
 	{
-		UCoverSlipReachSpec* Spec = Cast<UCoverSlipReachSpec>(ForcePathTo(Slot->SlipTarget(SlipIdx).Nav, Scout, UCoverSlipReachSpec::StaticClass() ));
-		if( Spec != NULL )
-		{
-			Spec->SpecDirection = (Slot->SlipTarget(SlipIdx).Direction > 0) ? CD_Right : CD_Left;
-		}
+		ForcePathTo(Slot->SlipTarget(SlipIdx).Nav, Scout, UCoverSlipReachSpec::StaticClass() );
 	}
 }
 
@@ -1337,21 +1313,6 @@ UBOOL ACoverSlotMarker::CanConnectTo( ANavigationPoint* Nav, UBOOL bCheckDistanc
 				}
 			}
 		}		
-	}
-
-	return Super::CanConnectTo( Nav, bCheckDistance );
-}
-
-UBOOL AMantleMarker::CanConnectTo( ANavigationPoint* Nav, UBOOL bCheckDistance )
-{
-	ACoverSlotMarker* Marker = Cast<ACoverSlotMarker>(Nav);
-	if( Marker != NULL )
-	{
-		if( Marker->OwningSlot.Link	   == OwningSlot.Link	 &&
-			Marker->OwningSlot.SlotIdx != OwningSlot.SlotIdx )
-		{
-			return FALSE;
-		}
 	}
 
 	return Super::CanConnectTo( Nav, bCheckDistance );
@@ -1803,11 +1764,9 @@ INT ACoverLink::AddMyMarker(AActor *S)
 	//	}
 	//}
 
-	INT AdditionalMarkers = 0;
 	for (INT Idx = 0; Idx < Slots.Num(); Idx++)
 	{
 		FCoverSlot &Slot = Slots(Idx);
-		AScout* Scout  = Cast<AScout>(S);
 				
 		// create a marker at a location pushed out from cover surface
 		FRotator SpawnRot = GetSlotRotation(Idx);
@@ -1820,29 +1779,8 @@ INT ACoverLink::AddMyMarker(AActor *S)
 			Slot.SlotMarker->OwningSlot.Link = this;
 			Slot.SlotMarker->OwningSlot.SlotIdx = Idx;
 		}
-
-		// Mantle Up/Down Markers
-		if( Slot.bAllowClimbUp && Slot.bAllowPopup )
-		{
-			// Calc spawn location of mantle marker
-			SpawnLoc	+= FRotationMatrix(SpawnRot).TransformNormal(FVector(64.f,0.f,0.f));
-			SpawnLoc.Z	+= 64.f;
-
-			// If spot is clear
-			if( Scout->FindSpot( Scout->GetSize(TEXT("Human")), SpawnLoc ) )
-			{
-				// Create marker and set owning slot
-				AMantleMarker* Marker		= Cast<AMantleMarker>(GWorld->SpawnActor(AMantleMarker::StaticClass(),NAME_None,SpawnLoc,SpawnRot,NULL,TRUE,FALSE,this));
-				Marker->OwningSlot.Link		= this;
-				Marker->OwningSlot.SlotIdx	= Idx;
-
-				AdditionalMarkers++;
-			}
-		}
 	}
-
-
-	return (Slots.Num() + AdditionalMarkers);
+	return Slots.Num();
 }
 
 void ACoverLink::PreBeginPlay()
@@ -1894,7 +1832,7 @@ void ACoverLink::GetNavReferences(TArray<FNavReference*> &NavRefs, UBOOL bIsRemo
 		}
 		for (INT Idx = 0; Idx < Slot.FireLinks.Num(); Idx++)
 		{
-			FNavReference &NavRef = Slot.FireLinks(Idx).TargetMarker;
+			FNavReference &NavRef = Slot.FireLinks(Idx).TargetLink;
 			if (NavRef.Guid.IsValid())
 			{
 				// if removing a level, only valid if not null,
@@ -1908,7 +1846,7 @@ void ACoverLink::GetNavReferences(TArray<FNavReference*> &NavRefs, UBOOL bIsRemo
 		}
 		for( INT Idx = 0; Idx < Slot.ExposedFireLinks.Num(); Idx++ )
 		{
-			FNavReference &NavRef = Slot.ExposedFireLinks(Idx).TargetMarker;
+			FNavReference &NavRef = Slot.ExposedFireLinks(Idx);
 			if( NavRef.Guid.IsValid() )
 			{
 				// if removing a level, only valid if not null,
@@ -1936,7 +1874,7 @@ void ACoverLink::GetNavReferences(TArray<FNavReference*> &NavRefs, UBOOL bIsRemo
 		}
 		for( INT Idx = 0; Idx < Slot.DangerLinks.Num(); Idx++ )
 		{
-			FNavReference& NavRef = Slot.DangerLinks(Idx).DangerNav;
+			FNavReference& NavRef = Slot.DangerLinks(Idx);
 			if( NavRef.Guid.IsValid() )
 			{
 				// if removing a level, only valid if not null,
@@ -2172,6 +2110,46 @@ UBOOL ACoverLink::CanFireLinkHit( const FVector &ViewPt, const FVector &TargetLo
 
 	//debug
 	if( bDebugLines ) { DrawDebugLine( ViewPt, TargetLoc, 0, 0, 255, 1 ); }
+
+	// no luck
+	return 0;
+}
+
+UBOOL ACoverLink::CanFireAt(ACoverLink *TargetLink, INT TargetSlotIdx, const FVector &ViewPt, UBOOL bDebugLines )
+{
+	//debugf(TEXT("- can fire at %s (%d)?"),*Link->GetName(),SlotIdx);
+	FCoverSlot&	 TargetSlot	  = TargetLink->Slots(TargetSlotIdx);
+	FVector		 TargetViewPt = TargetLink->GetSlotViewPoint(TargetSlotIdx);
+
+	// first try a direct shot overhead of the node
+	if( TargetSlot.CoverType == CT_MidLevel )
+	{
+		TargetViewPt = TargetLink->GetSlotViewPoint( TargetSlotIdx, CT_None, CA_PopUp );
+	}
+	if( CanFireLinkHit( ViewPt, TargetViewPt, bDebugLines ) )
+	{
+		return 1;
+	}
+
+	// try to test against the node's left lean
+	if( TargetSlot.bLeanLeft )
+	{
+		TargetViewPt = TargetLink->GetSlotViewPoint( TargetSlotIdx, CT_None, CA_LeanLeft );
+		if( CanFireLinkHit( ViewPt, TargetViewPt, bDebugLines ) )
+		{
+			return 1;
+		}
+	}
+
+	// try to test aginst the node's right lean
+	if( TargetSlot.bLeanRight )
+	{
+		TargetViewPt = TargetLink->GetSlotViewPoint( TargetSlotIdx, CT_None, CA_LeanRight );
+		if( CanFireLinkHit( ViewPt, TargetViewPt, bDebugLines ) )
+		{
+			return 1;
+		}
+	}
 
 	// no luck
 	return 0;
@@ -2542,35 +2520,6 @@ static UBOOL CanMantle( AScout* Scout, ACoverLink* SrcLink, INT SrcSlotIdx )
 	return bResult;
 }
 
-static UBOOL CanClimbUp( AScout* Scout, ACoverLink* SrcLink, INT SrcSlotIdx )
-{
-	UBOOL bResult = FALSE;
-	FCoverSlot& Slot = SrcLink->Slots(SrcSlotIdx);
-
-	// Search for all cover markers
-	for( FActorIterator ActorIt; ActorIt; ++ ActorIt )
-	{
-		// If marker is valid and not deleted
-		AMantleMarker* Marker = Cast<AMantleMarker>(*ActorIt);
-		if( Marker != NULL && !Marker->bDeleteMe )
-		{
-			// If marker is owned by this slot
-			if( Marker->OwningSlot.Link == SrcLink && 
-				Marker->OwningSlot.SlotIdx == SrcSlotIdx )
-			{
-				// Set mantle target and exit
-				Slot.MantleTarget.Nav		= Marker;
-				Slot.MantleTarget.Guid		= Marker->NavGuid;
-				Slot.MantleTarget.SlotIdx	= -1;				
-				bResult = TRUE;
-				break;
-			}
-		}
-	}
-
-	return bResult;
-}
-
 static UBOOL CanCoverSlip( AScout* Scout, ACoverLink* Link, INT SlotIdx, FVector& SlotLocation, FRotationMatrix& R, INT Direction )
 {
 	UBOOL	bResult = TRUE;
@@ -2918,9 +2867,6 @@ void ACoverLink::BuildSlotInfo(INT SlotIdx)
 	// Mantle over mid or std cover.
 	Slot.bCanMantle = Slot.bCanPopUp && Slot.bAllowMantle;
 
-	// Mantle up mid or std cover
-	Slot.bCanClimbUp = Slot.bCanPopUp && Slot.bAllowClimbUp;
-
 	// Set swat turn flag if can lean left/right
 	Slot.bCanSwatTurn_Left	= !bCircular && Slot.bAllowSwatTurn && Slot.bLeanLeft  && (SlotIdx==0);
 	Slot.bCanSwatTurn_Right = !bCircular && Slot.bAllowSwatTurn && Slot.bLeanRight && (SlotIdx==Slots.Num()-1);
@@ -2941,30 +2887,13 @@ void ACoverLink::BuildSlotInfo(INT SlotIdx)
 	}
 
 	//// BEGIN MANTLE ////
-	if( Slot.bCanClimbUp )
-	{
-		Slot.bCanClimbUp = CanClimbUp( Scout, this, SlotIdx );
-		if( Slot.bCanClimbUp )
-		{
-			Slot.bCanMantle = FALSE;
-		}
-	}
+	Slot.MantleTarget.Nav		= NULL;
+	Slot.MantleTarget.Guid		= FGuid(0,0,0,0);
+	Slot.MantleTarget.SlotIdx	= -1;
 	if( Slot.bCanMantle )
 	{
-		Slot.MantleTarget.Nav		= NULL;
-		Slot.MantleTarget.Guid		= FGuid(0,0,0,0);
-		Slot.MantleTarget.SlotIdx	= -1;
-
 		Slot.bCanMantle = CanMantle(Scout, this, SlotIdx);
 	}
-	
-	if( !Slot.bCanClimbUp && !Slot.bCanMantle )
-	{
-		Slot.MantleTarget.Nav		= NULL;
-		Slot.MantleTarget.Guid		= FGuid(0,0,0,0);
-		Slot.MantleTarget.SlotIdx	= -1;
-	}
-
 	//// END MANTLE ////
 
 	//// BEGIN COVERSLIP ////
@@ -3474,130 +3403,170 @@ void ACoverLink::BuildFireLinks( AScout* Scout )
 		Slot.FireLinks.Empty();
 		Slot.ExposedFireLinks.Empty();
 		Slot.DangerLinks.Empty();
-		Slot.Actions.Empty();
 
-		ACoverSlotMarker* Marker = GetSlotMarker( SlotIdx );
-		if( Marker == NULL )
+		// If we can perform any attacks from this slot
+		if( Slot.bLeanLeft  || 
+			Slot.bLeanRight || 
+			Slot.CoverType == CT_MidLevel )
 		{
-			continue;
-		}
-
-		// If we can't perform any attacks from this slot
-		FFireLinkInfo Info( this, SlotIdx );
-		if( Info.Actions.Num() == 0 )
-		{
-			// Skip it!
-			continue;
-		}
-
-		// For every other slot marker
-		for( ANavigationPoint *Nav = GWorld->GetFirstNavigationPoint(); Nav != NULL; Nav = Nav->nextNavigationPoint )
-		{
-			ACoverSlotMarker* TestMarker = Cast<ACoverSlotMarker>(Nav);
-			if( TestMarker == NULL || TestMarker == Marker || TestMarker->OwningSlot.Link == NULL)
+			FCoverInfo TestCover;
+			TArray<BYTE> Types;
+			Types.AddItem( Slot.CoverType );
+			if( Slot.CoverType == CT_Standing )
 			{
-				continue;
+				Types.AddItem( CT_MidLevel );
 			}
 
-			GetFireActions( Info, TestMarker );
+			// For each posture type
+			for( INT TypeIdx = 0; TypeIdx < Types.Num(); TypeIdx++ )
+			{
+				FFireLinkInfo Info( this, SlotIdx, Types(TypeIdx) );
+
+				// For every other cover link,
+				for( ANavigationPoint *Nav = GWorld->GetFirstNavigationPoint(); Nav != NULL; Nav = Nav->nextNavigationPoint )
+				{
+					ACoverLink *Link = Cast<ACoverLink>(Nav);
+					if( Link != NULL )
+					{
+						// for each slot in that link,
+						for( INT Idx = 0; Idx < Link->Slots.Num(); Idx++ )
+						{
+							// Don't allow fire links to the currently building slot
+							if( this == Link && SlotIdx == Idx )
+							{
+								continue;
+							}
+
+							TestCover.Link		= Link;
+							TestCover.SlotIdx	= Idx;
+						
+							GetFireActions( Info, TestCover );
+						}
+					}
+				}
+			}
 		}
 	}
 }
 
-UBOOL ACoverLink::GetFireActions( FFireLinkInfo& SrcInfo, ACoverSlotMarker* TestMarker, UBOOL bFill )
+UBOOL ACoverLink::GetFireActions( FFireLinkInfo& Info, FCoverInfo& ChkCover, UBOOL bFill )
 {
-	if( TestMarker == NULL )
-	{
-		return FALSE;
-	}
+	UBOOL bResult = FALSE;
 
 	//debug
 	UBOOL bDebugLines = FALSE;
-/*	if( SrcInfo.Slot->bSelected ) 
+/*	if( Info.Slot->bSelected ) 
 	{
 		FlushPersistentDebugLines();
 		bDebugLines = TRUE; 
 	} */
 
-	// Setup info for test marker
-	FFireLinkInfo DestInfo( TestMarker->OwningSlot.Link, TestMarker->OwningSlot.SlotIdx );
-	DestInfo.Actions.AddItem( CA_Default ); // Add firing at enemy w/o a cover action
+	FVector	 CheckSlotLocation = ChkCover.Link->GetSlotLocation(ChkCover.SlotIdx) + FVector(0,0,ChkCover.Link->GetSlotHeight(ChkCover.SlotIdx) * 0.20f);
+	FRotator CheckSlotRotation = ChkCover.Link->GetSlotRotation(ChkCover.SlotIdx);
+	FCoverSlot& CheckSlot	   = ChkCover.Link->Slots(ChkCover.SlotIdx);
 
-	// If test marker is too far away
-	FLOAT SrcToDestDist = (DestInfo.SlotLocation-SrcInfo.SlotLocation).Size();
-	if( SrcToDestDist > MaxFireLinkDist )
+	// If within max distance AND
+	// Within acceptable forward arc AND
+	// Sufficiently forward of this node
+	if ((CheckSlotLocation-Info.SlotLocation).Size() <= MaxFireLinkDist )
 	{
-		// Can't fire at it
-		return FALSE;
-	}
+		TArray<BYTE> Actions;
 
-	TArray<FFireLinkItem>	ValidItems;
-	for( INT SrcTypeIdx = 0; SrcTypeIdx < SrcInfo.Types.Num(); SrcTypeIdx++ )
-	{
-		BYTE SrcType = SrcInfo.Types(SrcTypeIdx);
-		for( INT SrcActionIdx = 0; SrcActionIdx < SrcInfo.Actions.Num(); SrcActionIdx++ )
+		// if capable of leaning left, and
+		// the node isn't too far to the right
+		if( Info.Slot->bLeanLeft &&
+			((CheckSlotLocation-Info.SlotLocation).SafeNormal() | -Info.Y) >= -MINFIRELINKANGLE &&
+			CanFireAt( ChkCover.Link, ChkCover.SlotIdx, Info.Link->GetSlotViewPoint( Info.SlotIdx, Info.Type, CA_LeanLeft ), bDebugLines ) )
 		{
-			BYTE SrcAction = SrcInfo.Actions(SrcActionIdx);
-			SrcInfo.Slot->Actions.AddUniqueItem( SrcAction );
+			Actions.AddItem( CA_StepLeft );
+		}
 
-			for( INT DestTypeIdx = 0; DestTypeIdx < DestInfo.Types.Num(); DestTypeIdx++ )
+		// same checks, but to the right
+		if( Info.Slot->bLeanRight &&
+			((CheckSlotLocation-Info.SlotLocation).SafeNormal() | Info.Y) >= -MINFIRELINKANGLE &&
+			CanFireAt( ChkCover.Link, ChkCover.SlotIdx, Info.Link->GetSlotViewPoint( Info.SlotIdx, Info.Type, CA_LeanRight ), bDebugLines ) )
+		{
+			Actions.AddItem(CA_StepRight);
+		}
+
+		// Check for popup
+		if( Info.Type == CT_MidLevel && 
+			CanFireAt( ChkCover.Link, ChkCover.SlotIdx, Info.Link->GetSlotViewPoint( Info.SlotIdx, Info.Type, CA_PopUp ), bDebugLines ) )
+		{
+			Actions.AddItem( CA_PopUp );
+		}
+
+		// If we have any actions
+		if( Actions.Num() > 0 )
+		{
+			if( (Info.SlotRotation.Vector() | (CheckSlotLocation-Info.SlotLocation).SafeNormal()) >= MINFIRELINKANGLE &&
+				((CheckSlotLocation-Info.SlotLocation) | Info.SlotRotation.Vector()) > 128.f )
 			{
-				BYTE DestType = DestInfo.Types(DestTypeIdx);
-				for( INT DestActionIdx = 0; DestActionIdx < DestInfo.Actions.Num(); DestActionIdx++ )
+				if( bFill )
 				{
-					BYTE DestAction = DestInfo.Actions(DestActionIdx);
-					
-					FVector SrcViewPt  = SrcInfo.Link->GetSlotViewPoint(  SrcInfo.SlotIdx,  SrcType, SrcAction );
-					FVector DestViewPt = DestInfo.Link->GetSlotViewPoint( DestInfo.SlotIdx, DestType, DestAction );
-					if( CanFireLinkHit( SrcViewPt, DestViewPt, bDebugLines ) )
+					// Add this target node to the list
+					INT LinkIdx = Info.Slot->FireLinks.AddZeroed();
+					Info.Slot->FireLinks(LinkIdx).TargetLink		= ChkCover.Link;
+					Info.Slot->FireLinks(LinkIdx).TargetSlotIdx		= ChkCover.SlotIdx;
+					Info.Slot->FireLinks(LinkIdx).LastLinkLocation	= ChkCover.Link->Location;
+					Info.Slot->FireLinks(LinkIdx).bFallbackLink		= (Info.SlotRotation.Vector() | (CheckSlotLocation-Info.SlotLocation).SafeNormal()) < DESIREDMINFIRELINKANGLE;
+					Info.Slot->FireLinks(LinkIdx).CoverType			= Info.Type;
+
+					for( INT ActionIdx = 0; ActionIdx < Actions.Num(); ActionIdx++ )
 					{
-						INT ValidIdx = ValidItems.AddZeroed();
-						FFireLinkItem& Item = ValidItems(ValidIdx);
-						Item.SrcType	= SrcType;
-						Item.SrcAction	= SrcAction;
-						Item.DestType	= DestType;
-						Item.DestAction = DestAction;
-					}					
+						Info.Slot->FireLinks(LinkIdx).CoverActions.AddItem( Actions(ActionIdx) );
+					}
+
+					if( Info.out_FireLinkIdx )
+					{
+						*Info.out_FireLinkIdx = LinkIdx;
+					}
+				}
+
+				bResult = TRUE;
+			}
+
+			if( bFill )
+			{
+				FCoverInfo ThisCover;
+				ThisCover.Link = this;
+				ThisCover.SlotIdx = Info.SlotIdx;
+				
+				// If not already exposed (avoid duplicates from different fire postures - ie standing & crouched)
+				if( !ChkCover.Link->IsExposedTo( ChkCover.SlotIdx, ThisCover ) )
+				{
+					// Check to see if are exposed by check cover
+					FVector VectToChk = (Info.SlotLocation-CheckSlotLocation);
+					VectToChk.Normalize();
+
+					FRotationMatrix RotMatrix(CheckSlotRotation);
+					FVector X, Y, Z;
+					RotMatrix.GetAxes( X, Y, Z );
+					
+					FLOAT YDotEnemy = (Y | VectToChk);
+
+					// Determine the angle we want to use
+					// If slot is too far to the side of an edge slot, increase the valid exposure angle
+					FLOAT TestDot = UCONST_COVERLINK_ExposureDot;
+					if( (CheckSlot.bLeanLeft  && YDotEnemy  < -UCONST_COVERLINK_EdgeCheckDot) ||
+						(CheckSlot.bLeanRight && YDotEnemy  >  UCONST_COVERLINK_EdgeCheckDot) )
+					{
+						TestDot = UCONST_COVERLINK_EdgeExposureDot;
+					}
+
+					FLOAT XDotEnemy = (X | VectToChk);
+					if( XDotEnemy <= TestDot )
+					{
+						INT ExpIdx = Info.Slot->ExposedFireLinks.AddZeroed();
+						Info.Slot->ExposedFireLinks(ExpIdx).Nav		= ChkCover.Link;
+						Info.Slot->ExposedFireLinks(ExpIdx).Guid	= ChkCover.Link->NavGuid;
+						Info.Slot->ExposedFireLinks(ExpIdx).SlotIdx = ChkCover.SlotIdx;
+					}
 				}
 			}
 		}
 	}
 
-	if( ValidItems.Num() == 0 )
-	{
-		return FALSE;
-	}
-
-	UBOOL bResult = FALSE;
-
-	FVector SrcToDest		= DestInfo.SlotLocation - SrcInfo.SlotLocation;
-	FVector SrcToDestDir	= SrcToDest.SafeNormal();
-	FLOAT	FireAngleDot	= SrcInfo.SlotRotation.Vector() | SrcToDestDir;
-	FLOAT	FireAngleDist	= SrcInfo.SlotRotation.Vector() | SrcToDest;
-	
-	if( FireAngleDot  >= MINFIRELINKANGLE && 
-		FireAngleDist >= 128.f )
-	{
-		bResult = TRUE;
-
-		if( bFill )
-		{
-			INT LinkIdx	  = SrcInfo.Slot->FireLinks.AddZeroed();
-			FFireLink& FL = SrcInfo.Slot->FireLinks(LinkIdx);
-			FL.TargetMarker			= TestMarker;
-			FL.LastMarkerLocation	= TestMarker->Location;
-			FL.bFallbackLink		= (SrcInfo.SlotRotation.Vector() | SrcToDestDir) < DESIREDMINFIRELINKANGLE;
-			for( INT ValidIdx = 0; ValidIdx < ValidItems.Num(); ValidIdx++ )
-			{
-				FL.Items.AddItem( ValidItems(ValidIdx) );
-			}
-			if( SrcInfo.out_FireLinkIdx != NULL )
-			{
-				*SrcInfo.out_FireLinkIdx = LinkIdx;
-			}			
-		}
-	}
-	
 	return bResult;
 }
 
@@ -3616,23 +3585,19 @@ void ACoverLink::BuildOtherLinks( AScout* Scout )
 		FVector  SlotLocation = GetSlotLocation( SlotIdx );
 		FRotator SlotRotation = GetSlotRotation( SlotIdx );
 
-		for( ANavigationPoint* Nav = GWorld->GetFirstNavigationPoint(); Nav; Nav = Nav->nextNavigationPoint )
+		// Actions this slot can fire from
+		TArray<BYTE> Actions;
+		if( Slot.bLeanLeft )
 		{
-			ACoverSlotMarker* DestMarker = Cast<ACoverSlotMarker>(Nav);
-			if( DestMarker == NULL || Marker == DestMarker )
-			{
-				continue;
-			}
-
-			FLOAT ExposedScale = 0.f;
-			if( GetExposedInfo( Marker, DestMarker, ExposedScale ) )
-			{
-				FCoverSlot& DestSlot = DestMarker->OwningSlot.Link->Slots(DestMarker->OwningSlot.SlotIdx);
-				INT ExpIdx = DestSlot.ExposedFireLinks.AddZeroed();
-				DestSlot.ExposedFireLinks(ExpIdx).TargetMarker.Nav  = Marker;
-				DestSlot.ExposedFireLinks(ExpIdx).TargetMarker.Guid = Marker->NavGuid;
-				DestSlot.ExposedFireLinks(ExpIdx).ExposedScale		= ExposedScale;
-			}
+			Actions.AddItem( CA_LeanLeft );
+		}
+		if( Slot.bLeanRight )
+		{
+			Actions.AddItem( CA_LeanRight );
+		}
+		if( Slot.bCanPopUp && Slot.CoverType == CT_MidLevel )
+		{
+			Actions.AddItem( CA_PopUp );
 		}
 
 		for( ANavigationPoint *Nav = GWorld->GetFirstNavigationPoint(); Nav != NULL; Nav = Nav->nextNavigationPoint )
@@ -3649,18 +3614,14 @@ void ACoverLink::BuildOtherLinks( AScout* Scout )
 				Dist <= UCONST_COVERLINK_DangerDist  )
 			{
 				UBOOL bHit = FALSE;
-				for( INT ActionIdx = 0; ActionIdx < Slot.Actions.Num() && !bHit; ActionIdx++ )
+				for( INT ActionIdx = 0; ActionIdx < Actions.Num() && !bHit; ActionIdx++ )
 				{
-					FVector ViewPt = GetSlotViewPoint( SlotIdx, CT_None, Slot.Actions(ActionIdx) );
+					FVector ViewPt = GetSlotViewPoint( SlotIdx, CT_None, Actions(ActionIdx) );
 					if( CanFireLinkHit( ViewPt, Nav->Location + FVector(0,0,20), FALSE ) )
 					{
-						FLOAT	ScaleByDist		= (Dist / UCONST_COVERLINK_DangerDist);
-						INT		DangerCost		= appTrunc( UCONST_COVERLINK_DangerDist * (1.f - ScaleByDist) );
-
 						INT DangerIdx = Slot.DangerLinks.AddZeroed();
-						Slot.DangerLinks(DangerIdx).DangerNav.Nav  = Nav;
-						Slot.DangerLinks(DangerIdx).DangerNav.Guid = Nav->NavGuid;
-						Slot.DangerLinks(DangerIdx).DangerCost	   = DangerCost;
+						Slot.DangerLinks(DangerIdx).Nav  = Nav;
+						Slot.DangerLinks(DangerIdx).Guid = Nav->NavGuid;
 						bHit = TRUE;
 					}
 				}
@@ -3669,73 +3630,14 @@ void ACoverLink::BuildOtherLinks( AScout* Scout )
 	}
 }
 
-UBOOL ACoverLink::GetExposedInfo( ACoverSlotMarker* SrcMarker, ACoverSlotMarker* DestMarker, FLOAT& out_ExposedScale )
-{
-	if( SrcMarker == NULL || DestMarker == NULL )
-		return FALSE;
-
-	// Check to see if are exposed by check cover
-	FVector VectToChk = (SrcMarker->GetSlotLocation() - DestMarker->GetSlotLocation() );
-	FLOAT	DistSq = VectToChk.SizeSquared();
-	VectToChk.Normalize();
-
-	if( DistSq > MaxFireLinkDist * MaxFireLinkDist )
-	{
-		return FALSE;
-	}
-
-	FRotationMatrix RotMatrix(DestMarker->GetSlotRotation());
-	FVector X, Y, Z;
-	RotMatrix.GetAxes( X, Y, Z );
-
-	// Determine the angle we want to use
-	// If slot is too far to the side of an edge slot, increase the valid exposure angle
-	FLOAT		TestDot	  = UCONST_COVERLINK_ExposureDot;
-	FLOAT		YDot = (Y | VectToChk);
-	FCoverSlot& DestSlot  = DestMarker->OwningSlot.Link->Slots(DestMarker->OwningSlot.SlotIdx);
-	if( (DestSlot.bLeanLeft  && YDot < -UCONST_COVERLINK_EdgeCheckDot) ||
-		(DestSlot.bLeanRight && YDot >  UCONST_COVERLINK_EdgeCheckDot) )
-	{
-		TestDot = UCONST_COVERLINK_EdgeExposureDot;
-	}
-
-	FLOAT XDot = (X | VectToChk);
-	if( XDot <= TestDot )
-	{
-		// If threat is still in front of the marker
-		if( XDot > 0.f )
-		{
-			// Scale exposure danger
-			out_ExposedScale = 1.f - (XDot / TestDot);
-		}
-		else
-		{
-			// Otherwise, threat has a great flank = max exposure
-			out_ExposedScale = 1.f;
-		}
-		
-		// If threat is farther than half the max firelink distance
-		FLOAT Dist	  = (DestMarker->GetSlotLocation() - SrcMarker->GetSlotLocation()).Size();
-		FLOAT HalfMax = MaxFireLinkDist/2.f;
-		if( Dist > HalfMax )
-		{
-			// Scale exposure down by distance
-			out_ExposedScale *= 1.f - ((Dist - HalfMax) / HalfMax);
-		}
-
-		return TRUE;
-	}
-	
-	return FALSE;
-}
-
 /**
  * Searches for a fire link to the specified cover/slot and returns the cover actions.
  */
-UBOOL ACoverLink::GetFireLinkTo( INT SlotIdx, FCoverInfo& ChkCover, BYTE ChkAction, BYTE ChkType, INT& out_FireLinkIdx, TArray<INT>& out_Items )
+UBOOL ACoverLink::GetFireLinkTo( INT SlotIdx, FCoverInfo& ChkCover, BYTE Type, TArray<BYTE>& Actions )
 {
 	UBOOL bFound  = FALSE;
 	UBOOL bResult = FALSE;
+	INT	  NewFireLinkIdx = -1;
 	FCoverSlot& Slot = Slots(SlotIdx);
 
 	// If slot has rejected links
@@ -3753,71 +3655,53 @@ UBOOL ACoverLink::GetFireLinkTo( INT SlotIdx, FCoverInfo& ChkCover, BYTE ChkActi
 		}
 	}
 
-	ACoverSlotMarker* TestMarker = ChkCover.Link->GetSlotMarker(ChkCover.SlotIdx);
-
 	for( INT FireLinkIdx = 0; FireLinkIdx < Slot.FireLinks.Num(); FireLinkIdx++ )
 	{
 		FFireLink* FireLink = &Slot.FireLinks(FireLinkIdx);
 
 		// If the fire link matches the link, slot, and type
-		if( FireLink->TargetMarker == TestMarker )
+		if( FireLink->TargetLink	== ChkCover.Link	&&
+			FireLink->TargetSlotIdx	== ChkCover.SlotIdx &&
+			FireLink->CoverType		== Type				)
 		{
-			bFound = TRUE;
-			UBOOL bValidLink = ChkCover.Link->IsFireLinkValid( SlotIdx, FireLink->LastMarkerLocation );
-
 			// If fire link info is valid
 			// (Always valid for stationary targets... checks validity of dynamic targets)
-			if( bValidLink )
+			if( ChkCover.Link->IsFireLinkValid( FireLink->LastLinkLocation ) )
 			{
-				out_FireLinkIdx = FireLinkIdx;
-				for( INT ItemIdx = 0; ItemIdx < FireLink->Items.Num(); ItemIdx++ )
-				{
-					FFireLinkItem& Item = FireLink->Items(ItemIdx);
-					if( (ChkAction == CA_Default || Item.DestAction == ChkAction) &&
-						(ChkType   == CT_None	 || Item.DestType	== ChkType))
-					{
-						out_Items.AddItem(ItemIdx);
-					}
-				}
+				// Copy actions
+				Actions = FireLink->CoverActions;
 				// Success if actions exist
-                bResult = (out_Items.Num() > 0);
+                bResult = (Actions.Num() > 0);
 			}
 			// Otherwise, if not valid
 			else
 			{
 				// Update LastLinkLocation
-				FireLink->LastMarkerLocation = ChkCover.Link->GetSlotLocation(ChkCover.SlotIdx);
+				FireLink->LastLinkLocation = ChkCover.Link->Location;
 
 				// Remove all actions from the fire link
-				FireLink->Items.Empty();
+				FireLink->CoverActions.Empty();
 
 				// Try to find a link to that slot
-				FFireLinkInfo Info( this, SlotIdx );
-				ACoverSlotMarker* TestMarker = ChkCover.Link->GetSlotMarker(ChkCover.SlotIdx);
-				if( GetFireActions( Info, TestMarker ) )
+				FFireLinkInfo Info( this, SlotIdx, Type, &NewFireLinkIdx );
+				bResult = GetFireActions( Info, ChkCover );
+
+				if( bResult )
 				{
+					// Get created fire link
+					FFireLink* NewLink = &Slot.FireLinks(*Info.out_FireLinkIdx);
+
+					// Copy actions
+					Actions = NewLink->CoverActions;
 					// Remove the old fire link
 					Slot.FireLinks.Remove( FireLinkIdx--, 1 );
-
-					// Get created fire link
-					FFireLink* NewLink = &Slot.FireLinks(Slot.FireLinks.Num()-1);
-
-					out_FireLinkIdx = Slot.FireLinks.Num() - 1;
-					for( INT ItemIdx = 0; ItemIdx < NewLink->Items.Num(); ItemIdx++ )
-					{
-						FFireLinkItem& Item = NewLink->Items(ItemIdx);
-						if( (ChkAction == CA_Default || Item.DestAction == ChkAction) &&
-							(ChkType   == CT_None	 || Item.DestType	== ChkType))
-						{
-							out_Items.AddItem(ItemIdx);
-						}
-					}					
 				}
 				
 				// Success if new actions found
-				bResult = (out_Items.Num()>0);
+				bResult = (Actions.Num()>0);
 			}
 
+			bFound = TRUE;
 			break;
 		}
 	}
@@ -3826,7 +3710,7 @@ UBOOL ACoverLink::GetFireLinkTo( INT SlotIdx, FCoverInfo& ChkCover, BYTE ChkActi
 	// this link is stationary while the target is dynamic
 	if( !bFound )
 	{
-		FFireLinkInfo Info( this, SlotIdx );
+		FFireLinkInfo Info( this, SlotIdx, Type, &NewFireLinkIdx );
 
 		if( !bDynamicCover &&
 			ChkCover.Link->bDynamicCover )
@@ -3834,33 +3718,26 @@ UBOOL ACoverLink::GetFireLinkTo( INT SlotIdx, FCoverInfo& ChkCover, BYTE ChkActi
 			// Handles the case where a dynamic link could potentially move into view of a stationary link
 
 			// Try to find a link to the slot
-			bResult = GetFireActions( Info, TestMarker );
+			bResult = GetFireActions( Info, ChkCover );
 
 			// If found a link
 			if( bResult )
 			{
-				FFireLink* NewLink = &Slot.FireLinks(Slot.FireLinks.Num()-1);
-
-				out_FireLinkIdx = Slot.FireLinks.Num() - 1;
-				for( INT ItemIdx = 0; ItemIdx < NewLink->Items.Num(); ItemIdx++ )
-				{
-					FFireLinkItem& Item = NewLink->Items(ItemIdx);
-					if( (ChkAction == CA_Default || Item.DestAction == ChkAction) &&
-						(ChkType   == CT_None	 || Item.DestType	== ChkType))
-					{
-						out_Items.AddItem(ItemIdx);
-					}
-				}	
-				// Success if new actions found
-				bResult = (out_Items.Num()>0);
+				FFireLink* NewLink = &Slot.FireLinks(*Info.out_FireLinkIdx);
+				// Copy actions
+				Actions = NewLink->CoverActions;
+				// Success if actions exist
+				bResult = (Actions.Num() > 0);
 			}
 			// If no link found
 			else
 			{
 				// Add fire link w/ no actions
 				INT LinkIdx = Slot.FireLinks.AddZeroed();
-				Slot.FireLinks(LinkIdx).TargetMarker		= TestMarker;;
-				Slot.FireLinks(LinkIdx).LastMarkerLocation	= TestMarker->Location;
+				Slot.FireLinks(LinkIdx).TargetLink		= ChkCover.Link;
+				Slot.FireLinks(LinkIdx).TargetSlotIdx	= ChkCover.SlotIdx;
+				Slot.FireLinks(LinkIdx).LastLinkLocation= ChkCover.Link->Location;
+				Slot.FireLinks(LinkIdx).CoverType		= Type;
 			}
 		}
 		else
@@ -3869,30 +3746,22 @@ UBOOL ACoverLink::GetFireLinkTo( INT SlotIdx, FCoverInfo& ChkCover, BYTE ChkActi
 		if( bDynamicCover )
 		{
 			// Try to find a link to that slot
-			bResult = GetFireActions( Info, TestMarker );
+			bResult = GetFireActions( Info, ChkCover );
 			// If succeeded
 			if( bResult )
 			{
-				FFireLink* NewLink = &Slot.FireLinks(Slot.FireLinks.Num()-1);
-				out_FireLinkIdx = Slot.FireLinks.Num() - 1;
-				for( INT ItemIdx = 0; ItemIdx < NewLink->Items.Num(); ItemIdx++ )
-				{
-					FFireLinkItem& Item = NewLink->Items(ItemIdx);
-					if( (ChkAction == CA_Default || Item.DestAction == ChkAction) &&
-						(ChkType   == CT_None	 || Item.DestType	== ChkType))
-					{
-						out_Items.AddItem(ItemIdx);
-					}
-				}	
-				// Success if new actions found
-				bResult = (out_Items.Num()>0);
+				FFireLink* NewLink = &Slot.FireLinks(*Info.out_FireLinkIdx);
+				// Copy actions
+				Actions = NewLink->CoverActions;
+				// Success if actions exist
+				bResult = (Actions.Num() > 0);
 			}
 			// Otherwise, if failed
 			else
 			{
 				// Add to the rejected list
 				INT Idx = Slot.RejectedFireLinks.AddZeroed();
-				Slot.RejectedFireLinks(Idx) = TestMarker->OwningSlot;
+				Slot.RejectedFireLinks(Idx) = ChkCover;
 			}
 		}
 	}
@@ -3904,28 +3773,25 @@ void ACoverLink::execGetFireLinkTo(FFrame &Stack,RESULT_DECL)
 {
 	P_GET_INT(SlotIdx);
 	P_GET_STRUCT(struct FCoverInfo,ChkCover);
-	P_GET_BYTE(ChkAction);
-	P_GET_BYTE(ChkType);
-	P_GET_INT_REF(out_FireLinkIdx);
-	P_GET_TARRAY_REF(INT,out_Items);
+	P_GET_BYTE(Type);
+	P_GET_TARRAY_REF(BYTE,Actions);
 	P_FINISH;
-	*(UBOOL*)Result = GetFireLinkTo( SlotIdx, ChkCover, ChkAction, ChkType, out_FireLinkIdx, out_Items );
+	*(UBOOL*)Result = GetFireLinkTo( SlotIdx, ChkCover, Type, Actions );
 }
 
 /**
  * Searches for a valid fire link to the specified cover/slot.
  */
-UBOOL ACoverLink::HasFireLinkTo( INT SlotIdx, FCoverInfo &ChkCover, UBOOL bAllowFallbackLinks )
+UBOOL ACoverLink::HasFireLinkTo( INT SlotIdx, FCoverInfo &ChkCover )
 {
 	FCoverSlot &Slot = Slots(SlotIdx);
-	ACoverSlotMarker* ChkMarker = ChkCover.Link->GetSlotMarker( ChkCover.SlotIdx );
 	for (INT FireLinkIdx = 0; FireLinkIdx < Slot.FireLinks.Num(); FireLinkIdx++)
 	{
 		FFireLink &FireLink = Slot.FireLinks(FireLinkIdx);
-		if( FireLink.TargetMarker == ChkMarker && 
-			(bAllowFallbackLinks || !FireLink.bFallbackLink) )
+		if (FireLink.TargetLink == ChkCover.Link &&
+			FireLink.TargetSlotIdx == ChkCover.SlotIdx)
 		{
-			return (FireLink.Items.Num() > 0);
+			return (FireLink.CoverActions.Num() > 0);
 		}
 	}
 	return FALSE;
@@ -3939,19 +3805,17 @@ void ACoverLink::execHasFireLinkTo(FFrame &Stack,RESULT_DECL)
 	*(UBOOL*)Result = HasFireLinkTo( SlotIdx, ChkCover );
 }
 
-UBOOL ACoverLink::IsExposedTo( INT SlotIdx, FCoverInfo ChkCover, FLOAT& out_ExposedScale )
+UBOOL ACoverLink::IsExposedTo( INT SlotIdx, FCoverInfo ChkCover )
 {
 	FCoverSlot* ChkSlot = CoverInfoToSlotPtr(ChkCover);
 	if( ChkSlot )
 	{
 		for( INT Idx = 0; Idx < ChkSlot->ExposedFireLinks.Num(); Idx++ )
 		{
-			ACoverSlotMarker* Marker = Cast<ACoverSlotMarker>(*ChkSlot->ExposedFireLinks(Idx).TargetMarker);
-			if( Marker != NULL &&
-				Marker->OwningSlot.Link == this &&
-				Marker->OwningSlot.SlotIdx == SlotIdx )
+			FCoverReference& Ref = ChkSlot->ExposedFireLinks(Idx);
+			if( Ref.Nav == this &&
+				Ref.SlotIdx == SlotIdx )
 			{
-				out_ExposedScale *= ChkSlot->ExposedFireLinks(Idx).ExposedScale;
 				return TRUE;
 			}
 		}
@@ -4008,25 +3872,17 @@ UBOOL ACoverLink::IsOverlapSlotClaimed( AController *ChkClaim, INT SlotIdx, UBOO
 
 UBOOL ACoverLink::IsValidClaim( AController *ChkClaim, INT SlotIdx, UBOOL bSkipTeamCheck, UBOOL bSkipOverlapCheck )
 {
-	ACoverSlotMarker* Marker = Slots(SlotIdx).SlotMarker;
-	return (Marker != NULL && Marker->IsValidClaim( ChkClaim, bSkipTeamCheck, bSkipOverlapCheck ));
-}
-
-UBOOL ACoverSlotMarker::IsValidClaim( AController *ChkClaim, UBOOL bSkipTeamCheck, UBOOL bSkipOverlapCheck )
-{
-	ACoverLink* Link	= OwningSlot.Link;
-	INT			SlotIdx = OwningSlot.SlotIdx;
-
 	// early out if it's an invalid slot or the slot/link is disabled
-	if( !Link || !Link->IsEnabled() || ChkClaim == NULL || !Link->Slots(SlotIdx).bEnabled )
+	if( !IsEnabled() || ChkClaim == NULL || SlotIdx >= Slots.Num() || !Slots(SlotIdx).bEnabled )
 	{
 		// If inside overlap check - don't invalidate claim when overlapping a disabled slot
 		return (OverlapCount > 0);
 	}
 
 	// If the slot is already held by the controller or it is empty (and we accept empty slots) - valid claim
-	AController* SlotOwner = Link->Slots(SlotIdx).SlotOwner;
-	UBOOL bResult = (SlotOwner == ChkClaim || SlotOwner == NULL || SlotOwner->bDeleteMe) && (!bBlocked);
+	AController* SlotOwner = Slots(SlotIdx).SlotOwner;
+	UBOOL bResult = (SlotOwner == ChkClaim || SlotOwner == NULL || SlotOwner->bDeleteMe) &&
+					(Slots(SlotIdx).SlotMarker == NULL || !Slots(SlotIdx).SlotMarker->bBlocked);
 
 	// if it's a human, then allow them to overwrite AI claims
 	if( !bResult &&
@@ -4044,12 +3900,12 @@ UBOOL ACoverSlotMarker::IsValidClaim( AController *ChkClaim, UBOOL bSkipTeamChec
 		if( !bSkipTeamCheck )
 		{
 			// Go through the claims list
-			for( INT Idx = 0; Idx < Link->Claims.Num() && bResult; Idx++ )
+			for( INT Idx = 0; Idx < Claims.Num() && bResult; Idx++ )
 			{
-				AController* C = Link->Claims(Idx);
+				AController* C = Claims(Idx);
 				if( C == NULL)
 				{
-					Link->Claims.Remove(Idx--,1);
+					Claims.Remove(Idx--,1);
 				}
 				else
 				// And make sure all the other claims are on the same team
@@ -4066,7 +3922,7 @@ UBOOL ACoverSlotMarker::IsValidClaim( AController *ChkClaim, UBOOL bSkipTeamChec
 
 	if( bResult && !bSkipOverlapCheck )
 	{
-		if( Link->IsOverlapSlotClaimed( ChkClaim, SlotIdx, bSkipTeamCheck ) )
+		if( IsOverlapSlotClaimed( ChkClaim, SlotIdx, bSkipTeamCheck ) )
 		{
 			bResult = FALSE;
 		}

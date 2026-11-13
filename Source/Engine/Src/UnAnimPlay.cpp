@@ -898,7 +898,7 @@ void UAnimNodeSequence::SetAnim(FName InSequenceName)
 		check( AnimLinkup->BoneToTrackTable.Num() == SkelComponent->SkeletalMesh->RefSkeleton.Num() );
 		check( AnimLinkup->BoneUseAnimTranslation.Num() == SkelComponent->SkeletalMesh->RefSkeleton.Num() );
 	}
-	else if( !bDisableWarningWhenAnimNotFound && !SkelComponent->bDisableWarningWhenAnimNotFound )
+	else if( !SkelComponent->bDisableWarningWhenAnimNotFound )
 	{
 		debugf( NAME_DevAnim, TEXT("%s - Failed to find animsequence '%s' on SkeletalMeshComponent: %s whose owner is: %s using mesh: %s" ),
 			   *GetName(),

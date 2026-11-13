@@ -117,23 +117,6 @@ cpptext
 	virtual void	Spawn(FParticleEmitterInstance* Owner, INT Offset, FLOAT SpawnTime);
 	virtual void	Update(FParticleEmitterInstance* Owner, INT Offset, FLOAT DeltaTime);
 
-	/** 
-	 *	Add all curve-editable Objects within this module to the curve editor.
-	 *
-	 *	@param	EdSetup		The CurveEd setup to use for adding curved.
-	 */
-	virtual	void	AddModuleCurvesToEditor(UInterpCurveEdSetup* EdSetup)
-	{
-		// Overide the base implementation to prevent old SpawnRate from being added...
-	}
-
-	/**
-	 *	Retrieve the ModuleType of this module.
-	 *
-	 *	@return	EModuleType		The type of module this is.
-	 */
-	virtual EModuleType	GetModuleType() const	{	return EPMT_Required;	}
-
 	virtual UBOOL	GenerateLODModuleValues(UParticleModule* SourceModule, FLOAT Percentage, UParticleLODLevel* LODLevel);
 }
 

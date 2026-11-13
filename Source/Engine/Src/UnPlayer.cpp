@@ -629,6 +629,12 @@ void UGameViewportClient::Draw(FViewport* Viewport,FCanvas* Canvas)
 		GPrecacheNextFrame = FALSE;
 	}
 
+	// update ScriptedTextures
+	for (INT i = 0; i < UScriptedTexture::GScriptedTextures.Num(); i++)
+	{
+		UScriptedTexture::GScriptedTextures(i)->CheckUpdate();
+	}
+
 	// Create a temporary canvas if there isn't already one.
 	UCanvas* CanvasObject = FindObject<UCanvas>(UObject::GetTransientPackage(),TEXT("CanvasObject"));
 	if( !CanvasObject )

@@ -896,15 +896,6 @@ AActor* AController::FindPath(const FVector& Point, AActor* Goal, UBOOL bWeightD
 	AActor * bestPath = NULL;
 	bPreparingMove = FALSE;
 
-	if( Pawn->PathSearchType == PST_Constraint )
-	{
-		if( Pawn->GeneratePath() )
-		{
-			bestPath = SetPath();
-		}
-		Pawn->ClearConstraints();
-	}
-	else
 	if (Pawn->findPathToward(Goal, Point, NULL, 0.f, bWeightDetours, MaxPathLength, bReturnPartial) > 0.f)
 	{
 		bestPath = SetPath();

@@ -394,7 +394,7 @@ void FParticleBeam2EmitterInstance::Tick(FLOAT DeltaTime, UBOOL bSuppressSpawnin
 				// and focus strictly on the BurstList...
 				FLOAT SpawnRate = 0.0f;
 				// Figure out spawn rate for this tick.
-				SpawnRate = LODLevel->SpawnModule->Rate.GetValue(EmitterTime, Component);
+				SpawnRate = LODLevel->RequiredModule->SpawnRate.GetValue(EmitterTime, Component);
 				// Take Bursts into account as well...
 				INT		Burst		= 0;
 				FLOAT	BurstTime	= GetCurrentBurstRateOffset(DeltaTime, Burst);

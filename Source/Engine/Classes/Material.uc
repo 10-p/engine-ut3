@@ -493,18 +493,18 @@ public:
 	/**
 	 * Returns the number of parameter groups. NOTE: The number returned can be innaccurate if you have parameters of different types with the same name.
 	 */
-	inline INT GetNumEditorParameters() const
-	{
-		return EditorParameters.Num();
-	}
+	INT GetNumEditorParameters() const;
 
 	/**
 	 * Empties the editor parameters for the material.
 	 */
-	inline void EmptyEditorParameters()
-	{
-		EditorParameters.Empty();
-	}
+	void EmptyEditorParameters();
+
+	/**
+	 * The parameter expressions of the material by name, for the material editor. Retail script has no
+	 * member for it (the main line's EditorParameters); the list is kept outside of the object.
+	 */
+	TMap<FName, TArray<UMaterialExpression*> >& EditorParameters() const;
 
 private:
 	/**

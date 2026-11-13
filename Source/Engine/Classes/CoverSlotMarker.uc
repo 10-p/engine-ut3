@@ -24,7 +24,9 @@ cpptext
 	virtual UBOOL CanPrunePath(INT index);
 	virtual UClass* GetReachSpecClass( ANavigationPoint* Nav, UClass* ReachSpecClass );
 
-
+	/** location and rotation of the owning slot (zero without an owning link) */
+	FVector GetSlotLocation();
+	FRotator GetSlotRotation();
 }
 
 var() editconst CoverInfo OwningSlot;

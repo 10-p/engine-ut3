@@ -6,11 +6,12 @@ structcpptext blocks removed.  The source drop this engine comes from has those 
 For each class of the retail tree this tool takes the retail text and puts back the blocks of the drop's class of
 the same name, at the place the surrounding lines agree on.
 
-  merge-ut3-script.py <retail Development/Src> <drop Development/Src> <out Source dir> [--dry] [Package...]
+  merge-ut3-script.py <retail Development/Src> <drop Development/Src> <out Source dir> [--dry]
+                      [--older <older drop Development/Src>] [Package...]
 
-Written: <out>/<Package>/Classes/<Class>.uc (Latin-1, LF).  Classes the retail tree does not have are removed from
-<out>.  Files other than .uc (.uci includes, .upkg) are left as they are.  A report goes to stdout: per package,
-classes added and removed, and every block that could not be placed.
+The UT3 branch left Epic's main line between two drops we have (build 3127 and this one, 3717).  With --older,
+the classes named in OLDER_BLOCKS take their blocks from the older drop: their retail script is the older drop's,
+and the newer drop's C++ declarations are for a later design.
 """
 import sys, os, re, difflib
 
@@ -194,6 +195,33 @@ def good_place(rstate, j, kind, owner):
     if kind == 'cpptext': return depth == 0
     return st == owner and depth >= 1
 
+def script_lines(lines):
+    """A class without comments and C++ blocks, for measuring how far two versions of its script are apart."""
+    text = re.sub(r'/\*.*?\*/', '', '\n'.join(lines), flags=re.S); text = re.sub(r'//[^\n]*', '', text)
+    out = []; depth = 0; skip = False
+    for l in text.split('\n'):
+        if re.match(r'\s*(struct)?cpptext\b', l, re.I): skip = True; depth = 0
+        if skip:
+            depth += l.count('{') - l.count('}')
+            if depth == 0 and '}' in l: skip = False
+            continue
+        l = ' '.join(l.split()).lower()
+        if l: out.append(l)
+    return out
+
+def distance(a, b):
+    sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    return sum(max(i2 - i1, j2 - j1) for tag, i1, i2, j1, j2 in sm.get_opcodes() if tag != 'equal')
+
+# Classes whose C++ blocks come from the older drop (--older).  Retail script of these equals build 3127's.
+OLDER_BLOCKS = {
+    # particle emitters before spawn modules and per-module LOD flags (ParticleModuleSpawn does not exist in retail)
+    'Engine': ['ParticleEmitter', 'ParticleLODLevel', 'ParticleModule', 'ParticleModuleRequired', 'ParticleModuleSpawnBase'],
+}
+
+def read_drop(path):
+    return open(path, encoding='latin1').read().replace('\r\n', '\n').split('\n')
+
 def read_retail(path):
     raw = open(path, 'rb').read()
     try: text = raw.decode('utf-8-sig')
@@ -203,6 +231,9 @@ def read_retail(path):
 def main(argv):
     dry = '--dry' in argv
     if dry: argv.remove('--dry')
+    older_root = None
+    if '--older' in argv:
+        k = argv.index('--older'); older_root = argv[k + 1]; del argv[k:k + 2]
     retail_root, drop_root, out_root = argv[:3]; only = argv[3:]
     total = dict(written=0, same=0, blocks=0)
     for pkg in sorted(os.listdir(retail_root)):
@@ -213,11 +244,17 @@ def main(argv):
         dfiles = {f.lower(): f for f in os.listdir(ddir)} if os.path.isdir(ddir) else {}
         ofiles = {f.lower(): f for f in os.listdir(odir)} if os.path.isdir(odir) else {}
         rfiles = {f.lower(): f for f in os.listdir(rdir) if f.lower().endswith('.uc')}
-        notes = []; added = []; nblocks = 0
+        notes = []; added = []; nblocks = 0; from_older = []
+        xdir = os.path.join(older_root, pkg, 'Classes') if older_root else None
+        xfiles = {f.lower(): f for f in os.listdir(xdir)} if xdir and os.path.isdir(xdir) else {}
         for low, f in sorted(rfiles.items()):
             retail = read_retail(os.path.join(rdir, f))
             if low in dfiles:
-                drop = open(os.path.join(ddir, dfiles[low]), encoding='latin1').read().replace('\r\n', '\n').split('\n')
+                drop = read_drop(os.path.join(ddir, dfiles[low]))
+                if low in xfiles:
+                    older = read_drop(os.path.join(xdir, xfiles[low]))
+                    if f[:-3].lower() in [c.lower() for c in OLDER_BLOCKS.get(pkg, [])]:
+                        drop = older; from_older.append(f[:-3])
                 merged = merge(retail, drop, f'{pkg}.{f[:-3]}', notes)
                 nblocks += len(find_blocks(drop))
             else:
@@ -239,6 +276,7 @@ def main(argv):
             for f in removed: os.remove(os.path.join(odir, f))
         total['blocks'] += nblocks
         print(f'== {pkg}: {len(rfiles)} classes, {nblocks} C++ blocks in the drop, {len(added)} new, {len(removed)} removed')
+        if from_older: print('   blocks from the older drop: ' + ' '.join(from_older))
         if added: print('   new: ' + ' '.join(added))
         if removed: print('   removed: ' + ' '.join(f[:-3] for f in removed))
         for n in notes: print('   ' + n)

@@ -304,7 +304,7 @@ INT* APawn::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT*
 			DOREP(Pawn,PlayerReplicationInfo); 
 			DOREP(Pawn,Health);
 
-			if (bNetOwner && (Controller == NULL || Map->CanSerializeObject(Controller)) && (!bDemoRecording || Controller == NULL || !Controller->bForceDemoRelevant))
+			if (bNetOwner && (Controller == NULL || Map->CanSerializeObject(Controller)) && (!bDemoRecording || Controller == NULL))
 			{
 				DOREP(Pawn,Controller);
 			}
@@ -1458,12 +1458,6 @@ void AActor::SetDefaultCollisionType()
 	}
 }
 
-/** Sets new collision type and updates the collision properties based on the type */
-void AActor::SetCollisionType(BYTE NewCollisionType)
-{
-	CollisionType = (ECollisionType)NewCollisionType;
-	SetCollisionFromCollisionType();
-}
 
 /** sets collision flags based on the current CollisionType */
 void AActor::SetCollisionFromCollisionType()

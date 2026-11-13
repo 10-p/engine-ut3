@@ -609,7 +609,7 @@ void FProjectedShadowInfo::RenderProjection(const FViewInfo* View, BYTE DepthPri
 	if(bPreShadow)
 	{
 		// mask based on backfaces,emissive areas wrt light's modulated shadow
-		if( GEngine->bAllowBetterModulatedShadows &&
+		if( GAllowBetterModulatedShadows &&
 			LightSceneInfo->LightShadowMode == LightShadow_ModulateBetter )
 		{
 			// clip using alpha ref test (> 0 are culled)
@@ -669,7 +669,7 @@ void FProjectedShadowInfo::RenderProjection(const FViewInfo* View, BYTE DepthPri
 	}
 
 	// mask based on backfaces,emissive areas wrt light's modulated shadow
-	if( GEngine->bAllowBetterModulatedShadows &&
+	if( GAllowBetterModulatedShadows &&
 		!bPreShadow && 
 		LightSceneInfo->LightShadowMode == LightShadow_ModulateBetter )
 	{
@@ -1275,7 +1275,7 @@ void FSceneRenderer::InitDynamicShadows()
 				// These prims are used to cull emissive,backface areas for modulated shadows
 				if( SubjectShadows.Num() &&
 					LightSceneInfo->LightShadowMode == LightShadow_ModulateBetter &&
-					GEngine->bAllowBetterModulatedShadows )
+					GAllowBetterModulatedShadows )
 				{
 					// Iterate over primitives that this light's modulated shadow might affect
 					for(const FModShadowPrimitiveInteraction* Interaction = LightSceneInfo->ModShadowPrimitiveList;

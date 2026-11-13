@@ -1516,7 +1516,7 @@ UBOOL APortalTeleporter::TransformActor(AActor* A)
 	return TRUE;
 }
 
-FVector APortalTeleporter::TransformVectorDir(FVector V)
+FVector APortalTeleporter::TransformVector(FVector V)
 {
 	USceneCapturePortalComponent* PortalComponent = Cast<USceneCapturePortalComponent>(SceneCapture);
 	if (!SisterPortal || PortalComponent == NULL)

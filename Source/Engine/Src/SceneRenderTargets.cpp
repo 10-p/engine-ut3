@@ -503,25 +503,6 @@ void FSceneRenderTargets::InitDynamicRHI()
 		RenderTargets[LightAttenuation].Surface = RHICreateTargetableSurface(
 			BufferSizeX,BufferSizeY,PF_A8R8G8B8,RenderTargets[LightAttenuation].Texture,MultiSampleFlag,TEXT("LightAttenuation"));
 
-		// Allocate render targets needed for ambient occlusion calculations if allowed
-		if ( GSystemSettings.RenderThreadSettings.bAllowAmbientOcclusion )
-		{
-			const EPixelFormat AmbientOcclusionFormat = PF_G16R16F;
-			// @todo: use fixed point on ATI cards for filtering support
-			const EPixelFormat AOHistoryFormat = PF_G16R16F_FILTER;
-
-			// Create a dedicated render target for ambient occlusion, since it will be filtered in several passes.
-			RenderTargets[AmbientOcclusion].Texture = RHICreateTexture2D(AmbientOcclusionBufferSizeX,AmbientOcclusionBufferSizeY,AmbientOcclusionFormat,1,TexCreate_ResolveTargetable,NULL);
-			RenderTargets[AmbientOcclusion].Surface = RHICreateTargetableSurface(
-				AmbientOcclusionBufferSizeX,AmbientOcclusionBufferSizeY,AmbientOcclusionFormat,RenderTargets[AmbientOcclusion].Texture,TargetSurfCreate_Dedicated,TEXT("AmbientOcclusion"));
-
-			// Create a dedicated render target for ambient occlusion history, since we will be reading from the history and writing to it in the same draw call.
-			RenderTargets[AOHistory].Texture = RHICreateTexture2D(AmbientOcclusionBufferSizeX,AmbientOcclusionBufferSizeY,AOHistoryFormat,1,TexCreate_ResolveTargetable,NULL);
-			RenderTargets[AOHistory].Surface = RHICreateTargetableSurface(
-				AmbientOcclusionBufferSizeX,AmbientOcclusionBufferSizeY,AOHistoryFormat,RenderTargets[AOHistory].Texture,TargetSurfCreate_Dedicated,TEXT("AOHistory"));
-
-			bAOHistoryNeedsCleared = TRUE;
-		}
 
 		// Reuse the light attenuation texture/surface for hit proxies.
 		RenderTargets[HitProxy] = RenderTargets[LightAttenuation];

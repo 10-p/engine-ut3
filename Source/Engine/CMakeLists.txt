@@ -4,7 +4,6 @@ ut3_package(Engine PCH Inc/EnginePrivate.h
     Debugger/UnDelphiInterface.cpp
     Debugger/UnWTInterface.cpp
     Src/AFileLog.cpp
-    Src/AmbientOcclusionRendering.cpp
     Src/AnimationCompressionAlgorithm.cpp
     Src/AnimationCompressionAlgorithm_BitwiseCompressOnly.cpp
     Src/AnimationCompressionAlgorithm_RemoveEverySecondKey.cpp
@@ -39,8 +38,6 @@ ut3_package(Engine PCH Inc/EnginePrivate.h
     Src/DynamicMeshBuilder.cpp
     Src/DynamicRHI.cpp
     Src/Engine.cpp
-    Src/FluidSurfaceActor.cpp
-    Src/FluidSurfaceComponent.cpp
     Src/FogRendering.cpp
     Src/FogVolumeDensityComponents.cpp
     Src/FogVolumeRendering.cpp
@@ -126,7 +123,6 @@ ut3_package(Engine PCH Inc/EnginePrivate.h
     Src/SpeedTreeComponentFactory.cpp
     Src/SpeedTreeStaticLighting.cpp
     Src/SpeedTreeVertexFactory.cpp
-    Src/SphericalHarmonicLightComponent.cpp
     Src/SpotLightComponent.cpp
     Src/SpriteComponent.cpp
     Src/StaticBoundShaderState.cpp
@@ -186,7 +182,6 @@ ut3_package(Engine PCH Inc/EnginePrivate.h
     Src/UnFont.cpp
     Src/UnForceFeedbackWaveform.cpp
     Src/UnFPoly.cpp
-    Src/UnFracturedStaticMesh.cpp
     Src/UnGame.cpp
     Src/UnIn.cpp
     Src/UnInteraction.cpp
@@ -295,6 +290,7 @@ ut3_package(Engine PCH Inc/EnginePrivate.h
     Src/UOnlineProfileSettings.cpp
     Src/UOnlineSubsystem.cpp
     Src/USettings.cpp
+    Src/UT3EngineNatives.cpp
     Src/VelocityRendering.cpp
     Src/VertexFactory.cpp
     Src/VoiceInterfaceCommon.cpp

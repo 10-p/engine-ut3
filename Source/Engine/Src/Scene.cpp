@@ -559,7 +559,7 @@ void FScene::AddLightSceneInfo_RenderThread(FLightSceneInfo* LightSceneInfo)
 
 		// find the set of primitives that are affected by this light and its shadow
 	    if( LightSceneInfo->LightShadowMode == LightShadow_ModulateBetter &&
-			GEngine->bAllowBetterModulatedShadows )
+			GAllowBetterModulatedShadows )
 		{
 			// iterate over all primitives affected by this light
 			for(TSparseArray<FPrimitiveSceneInfoCompact>::TConstIterator PrimitiveIt(Primitives);PrimitiveIt;++PrimitiveIt)
@@ -618,7 +618,7 @@ void FScene::AddLightSceneInfo_RenderThread(FLightSceneInfo* LightSceneInfo)
 			// find the set of primitives that are affected by this light and its shadow
 			if( LightSceneInfo->LightShadowMode == LightShadow_ModulateBetter &&
 				PrimitiveSceneInfoCompact.Component->bCullModulatedShadowOnBackfaces &&
-				GEngine->bAllowBetterModulatedShadows )
+				GAllowBetterModulatedShadows )
 			{
 				if( LightSceneInfoCompact.AffectsModShadowPrimitive(PrimitiveSceneInfoCompact) )
 				{

@@ -75,7 +75,6 @@ void UpdateMICDatum( UMaterialInstanceTimeVarying* Instance, TSetResourceDataCon
 					if( ( ( MYValues(ValueIndex).bAutoActivate == TRUE )
 						|| ( MITV->bAutoActivateAll == TRUE )
 						|| ( MYValues(ValueIndex).StartTime >= 0.0f ) 
-						|| ( (MYValues(ValueIndex).StartTime == -1.0f) && (Instance->Duration > 0.0f) ) //if we have set a duration but the start time is not set
 						)
 						)
 					{
@@ -88,8 +87,9 @@ void UpdateMICDatum( UMaterialInstanceTimeVarying* Instance, TSetResourceDataCon
 						NewDatum.CycleTime = MYValues(ValueIndex).CycleTime;
 						NewDatum.bNormalizeTime = MYValues(ValueIndex).bNormalizeTime;
 
-						NewDatum.OffsetTime = MYValues(ValueIndex).OffsetTime;
-						NewDatum.bOffsetFromEnd = MYValues(ValueIndex).bOffsetFromEnd;
+						// retail parameter values have no offset from the end of a duration
+						NewDatum.OffsetTime = 0.0f;
+						NewDatum.bOffsetFromEnd = FALSE;
 
 						// determine the StartTime depending on whether or not we are offsetting from the end and by what amount
 						//NewDatum.StartTime = MITV->ScalarParameterValues(ValueIndex).StartTime;
@@ -113,7 +113,7 @@ void UpdateMICDatum( UMaterialInstanceTimeVarying* Instance, TSetResourceDataCon
 						else
 						{
 							// this is where the Duration has been set
-							const FLOAT StartTimeValue = (Instance->Duration - NewDatum.OffsetTime);
+							const FLOAT StartTimeValue = (0.0f - NewDatum.OffsetTime);
 							// check for negative values
 							if( StartTimeValue < 0.0f )
 							{
@@ -399,8 +399,6 @@ void UMaterialInstanceTimeVarying::SetVectorParameterValue(FName ParameterName, 
 		NewParameterValue->bAutoActivate = FALSE;
 		NewParameterValue->CycleTime = 1.0f;
 		NewParameterValue->bNormalizeTime = FALSE;
-		NewParameterValue->OffsetTime = 0.0f;
-		NewParameterValue->bOffsetFromEnd = FALSE;
 
 		NewParameterValue->ExpressionGUID.Invalidate();
 	}
@@ -449,8 +447,6 @@ void UMaterialInstanceTimeVarying::SetScalarParameterValue(FName ParameterName, 
 		NewParameterValue->bAutoActivate = FALSE;
 		NewParameterValue->CycleTime = 1.0f;
 		NewParameterValue->bNormalizeTime = FALSE;
-		NewParameterValue->OffsetTime = 0.0f;
-		NewParameterValue->bOffsetFromEnd = FALSE;
 
 		NewParameterValue->ExpressionGUID.Invalidate();
 	}
@@ -489,8 +485,6 @@ void UMaterialInstanceTimeVarying::SetScalarCurveParameterValue(FName ParameterN
 		NewParameterValue->bAutoActivate = FALSE;
 		NewParameterValue->CycleTime = 1.0f;
 		NewParameterValue->bNormalizeTime = FALSE;
-		NewParameterValue->OffsetTime = 0.0f;
-		NewParameterValue->bOffsetFromEnd = FALSE;
 
 		NewParameterValue->ExpressionGUID.Invalidate();
 	}
@@ -499,14 +493,6 @@ void UMaterialInstanceTimeVarying::SetScalarCurveParameterValue(FName ParameterN
 	UpdateMICResources(this);
 }
 
-/** This sets how long the MITV will be around (i.e. this MITV is owned by a decal which lasts N seconds) **/
-void UMaterialInstanceTimeVarying::SetDuration(FLOAT Value)
-{
-	Duration = Value;
-
-	// Update the material instance data in the rendering thread.
-	UpdateMICResources(this);
-}
 
 
 void UMaterialInstanceTimeVarying::SetScalarStartTime(FName ParameterName, FLOAT Value)
@@ -539,8 +525,6 @@ void UMaterialInstanceTimeVarying::SetScalarStartTime(FName ParameterName, FLOAT
 		NewParameterValue->bAutoActivate = FALSE;
 		NewParameterValue->CycleTime = 1.0f;
 		NewParameterValue->bNormalizeTime = FALSE;
-		NewParameterValue->OffsetTime = 0.0f;
-		NewParameterValue->bOffsetFromEnd = FALSE;
 
 
 		if( Parent != NULL )
@@ -598,8 +582,6 @@ void UMaterialInstanceTimeVarying::SetVectorCurveParameterValue(FName ParameterN
 		NewParameterValue->bAutoActivate = FALSE;
 		NewParameterValue->CycleTime = 1.0f;
 		NewParameterValue->bNormalizeTime = FALSE;
-		NewParameterValue->OffsetTime = 0.0f;
-		NewParameterValue->bOffsetFromEnd = FALSE;
 
 		NewParameterValue->ExpressionGUID.Invalidate();
 	}
@@ -654,8 +636,6 @@ void UMaterialInstanceTimeVarying::SetVectorStartTime(FName ParameterName, FLOAT
 		NewParameterValue->bAutoActivate = FALSE;
 		NewParameterValue->CycleTime = 1.0f;
 		NewParameterValue->bNormalizeTime = FALSE;
-		NewParameterValue->OffsetTime = 0.0f;
-		NewParameterValue->bOffsetFromEnd = FALSE;
 
 		NewParameterValue->ExpressionGUID.Invalidate();
 	}
@@ -692,8 +672,6 @@ void UMaterialInstanceTimeVarying::SetTextureParameterValue(FName ParameterName,
 		NewParameterValue->bAutoActivate = FALSE;
 		NewParameterValue->CycleTime = 1.0f;
 		NewParameterValue->bNormalizeTime = FALSE;
-		NewParameterValue->OffsetTime = 0.0f;
-		NewParameterValue->bOffsetFromEnd = FALSE;
 
 		NewParameterValue->ExpressionGUID.Invalidate();
 	}
@@ -739,8 +717,6 @@ void UMaterialInstanceTimeVarying::SetFontParameterValue(FName ParameterName,cla
 		NewParameterValue->bAutoActivate = FALSE;
 		NewParameterValue->CycleTime = 1.0f;
 		NewParameterValue->bNormalizeTime = FALSE;
-		NewParameterValue->OffsetTime = 0.0f;
-		NewParameterValue->bOffsetFromEnd = FALSE;
 
 		NewParameterValue->ExpressionGUID.Invalidate();
 	}

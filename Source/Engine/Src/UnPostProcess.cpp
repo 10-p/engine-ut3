@@ -47,7 +47,7 @@ FPostProcessSceneProxy
 FPostProcessSceneProxy::FPostProcessSceneProxy(const UPostProcessEffect* InEffect)
 :	DepthPriorityGroup(InEffect->SceneDPG)
 ,	FinalEffectInGroup(0)
-,	bAffectsLightingOnly(InEffect->bAffectsLightingOnly)
+,	bAffectsLightingOnly(FALSE)
 {
 }
 

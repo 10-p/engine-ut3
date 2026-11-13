@@ -1896,13 +1896,6 @@ struct TextureCheckerFunctor
 
 			//warnf( TEXT( " checking %s" ), *TextureName );
 
-			// if we are a TEXTUREGROUP_Cinematic then we don't care as that will be some crazy size / settings to look awesome :-)
-			// TEXTUREGROUP_Cinematic:  implies being baked out
-			if( Texture2D->LODGroup == TEXTUREGROUP_Cinematic )
-			{
-				continue;
-			}
-
 			// if this has been named as a specular texture
 			if( ( ( TextureName.ToUpper().InStr( TEXT("SPEC" )) != INDEX_NONE )  // gears
 				   || ( TextureName.ToUpper().InStr( TEXT("_S0" )) != INDEX_NONE )  // ut

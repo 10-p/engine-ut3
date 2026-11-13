@@ -341,13 +341,13 @@ void AAnimatedCamera::ApplyCameraModifiersNative(FLOAT DeltaTime, FTPOV& OutPOV)
 }
 
 /** Play the indicated CameraAnim on this camera. */
-UBOOL AAnimatedCamera::PlayCameraAnim(class UCameraAnim* Anim, FLOAT Rate, FLOAT Scale, FLOAT BlendInTime, FLOAT BlendOutTime, UBOOL bLoop, UBOOL bRandomStartTime, FLOAT Duration)
+UBOOL AAnimatedCamera::PlayCameraAnim(class UCameraAnim* Anim, FLOAT Rate, FLOAT Scale, FLOAT BlendInTime, FLOAT BlendOutTime, UBOOL bLoop, UBOOL bRandomStartTime)
 {
 	// get an instance
 	UCameraAnimInst* const Inst = AllocCameraAnimInst();
 	if (Inst)
 	{
-		Inst->Play(Anim, AnimCameraActor, Rate, Scale, BlendInTime, BlendOutTime, bLoop, bRandomStartTime, Duration);
+		Inst->Play(Anim, AnimCameraActor, Rate, Scale, BlendInTime, BlendOutTime, bLoop, bRandomStartTime);
 		return TRUE;
 	}
 
@@ -575,21 +575,11 @@ void UCameraAnimInst::AdvanceAnim(FLOAT DeltaTime, UBOOL bJump)
 			// completely finished
 			Stop(TRUE);
 		}
-		else if (RemainingTime > 0.f)
-		{
-			// handle any specified duration
-			RemainingTime -= DeltaTime;
-			if (RemainingTime <= 0.f)
-			{
-				// stop with blend out
-				Stop();
-			}
-		}
 	}
 }
 
 /** Starts this instance playing the specified CameraAnim. */
-void UCameraAnimInst::Play(class UCameraAnim* Anim, class AActor* CamActor, FLOAT InRate, FLOAT InScale, FLOAT InBlendInTime, FLOAT InBlendOutTime, UBOOL bInLooping, UBOOL bRandomStartTime, FLOAT Duration)
+void UCameraAnimInst::Play(class UCameraAnim* Anim, class AActor* CamActor, FLOAT InRate, FLOAT InScale, FLOAT InBlendInTime, FLOAT InBlendOutTime, UBOOL bInLooping, UBOOL bRandomStartTime)
 {
 	if (Anim && Anim->CameraInterpGroup)
 	{
@@ -610,7 +600,6 @@ void UCameraAnimInst::Play(class UCameraAnim* Anim, class AActor* CamActor, FLOA
 		BlendInTime = InBlendInTime;
 		BlendOutTime = InBlendOutTime;
 		bLooping = bInLooping;
-		RemainingTime = (Duration > 0.f) ? (Duration - BlendOutTime) : 0.f;
 		
 		// init the interpgroup
 		InterpGroupInst->InitGroupInst(CamAnim->CameraInterpGroup, CamActor);

@@ -23,6 +23,10 @@ extern class FMemStack			GEngineMem;
 extern class FStatChart*		GStatChart;
 extern class UEngine*			GEngine;
 extern UBOOL GAllowShadowVolumes;
+/** The main line's refined modulated shadows (UEngine::bAllowBetterModulatedShadows there). Retail has no such option: off. */
+extern UBOOL GAllowBetterModulatedShadows;
+/** Whether a world was loaded during this engine tick (UGameEngine::bWorldWasLoadedThisTick on the main line). */
+extern UBOOL GWorldWasLoadedThisTick;
 
 extern class FConsoleSupportContainer* GConsoleSupportContainer;
 
@@ -229,6 +233,8 @@ class FSceneViewFamily;
 class FViewportClient;
 class FCanvas;
 
+#include "EngineNonScriptTypes.h"
+
 #define ENUMS_ONLY 1
 #include "EngineClasses.h"
 #include "EngineSceneClasses.h"
@@ -303,7 +309,6 @@ struct FURL;
 #include "UnActor.h"						// Actor inlines.
 #include "UnAudio.h"						// Audio code.
 #include "UnStaticMesh.h"					// Static T&L meshes.
-#include "UnFracturedStaticMesh.h"			// Static meshes with hideable parts.
 #include "UnCDKey.h"						// CD key validation.
 #include "UnCanvas.h"						// Canvas.
 #include "UnPNG.h"							// PNG helper code for storing compressed source art.

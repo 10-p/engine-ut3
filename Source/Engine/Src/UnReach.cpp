@@ -223,11 +223,6 @@ INT USwatTurnReachSpec::CostFor(APawn *P)
 
 INT UCoverSlipReachSpec::CostFor(APawn *P)
 {
-	if( !P->bCanCoverSlip )
-	{
-		return UCONST_BLOCKEDPATHCOST;
-	}
-
 	INT Cost = 0;
 	if( IsBlockedFor(P) )
 	{
@@ -871,22 +866,6 @@ INT USlotToSlotReachSpec::defineFor( ANavigationPoint* begin, ANavigationPoint* 
 	else
 	{
 		SpecDirection = CD_Right;
-	}
-
-	return Result;
-}
-
-INT USwatTurnReachSpec::defineFor( ANavigationPoint* begin, ANavigationPoint* dest, APawn* Scout )
-{
-	INT Result = Super::defineFor( begin, dest, Scout );
-
-	if( Result )
-	{
-		ACoverSlotMarker* StartMarker	= Cast<ACoverSlotMarker>(Start);
-		if( StartMarker != NULL )
-		{
-			SpecDirection = ((FRotationMatrix(StartMarker->GetSlotRotation()).GetAxis(1) | Direction) > 0) ? CD_Right : CD_Left;
-		}
 	}
 
 	return Result;

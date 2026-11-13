@@ -76,7 +76,22 @@ FString AActor::ConsoleCommand(const FString& Cmd, UBOOL bWriteToLog)
 // Clientside functions //
 //////////////////////////
 
-void APlayerController::ClientTravel(const FString& URL, BYTE TravelType, UBOOL bSeamless, FGuid MapPackageGuid)
+/**
+ * Player controllers that gave their remote player to another controller and wait for the client to confirm
+ * the swap, with the player's connection. (The main line keeps the connection in the controller; retail
+ * script has no member for it.)
+ */
+TMap<APlayerController*,UNetConnection*> GPendingSwapConnections;
+
+/** GUID of the map package of the next seamless travel, sent to a client ahead of the travel call. */
+FGuid GClientTravelGuid(0,0,0,0);
+
+void APlayerController::ClientSetTravelGuid(FGuid NextTravelGuid)
+{
+	GClientTravelGuid = NextTravelGuid;
+}
+
+void APlayerController::ClientTravel(const FString& URL, BYTE TravelType, UBOOL bSeamless)
 {
 	// Warn the client.
 	eventPreClientTravel();
@@ -2604,7 +2619,7 @@ void AGameInfo::SwapPlayerControllers(APlayerController* OldPC, APlayerControlle
 		}
 		else
 		{
-			OldPC->PendingSwapConnection = Cast<UNetConnection>(Player);
+			GPendingSwapConnections.Set(OldPC, Cast<UNetConnection>(Player));
 		}
 	}
 	else

@@ -179,7 +179,7 @@ public:
 				{
 					CreateCoverMesh( MeshSet.Mantle, INDEX_NONE, SlotLocalToWorld,Slot.bSelected);
 				}
-				if( Slot.bAllowClimbUp && Slot.bCanClimbUp )
+				if( Slot.bAllowClimbUp && Slot.bCanPopUp )
 				{
 					CreateCoverMesh( MeshSet.Climb, INDEX_NONE, SlotLocalToWorld,Slot.bSelected);
 				}
@@ -201,80 +201,54 @@ public:
 				// if this slot is selected,
 				if (Slot.bSelected)
 				{
-					if( Link->bDebug_FireLinks )
+					// draw all fire links
+					for( INT LinkIdx = 0; LinkIdx < Slot.FireLinks.Num(); LinkIdx++ )
 					{
-						// draw all fire links
-						for( INT LinkIdx = 0; LinkIdx < Slot.FireLinks.Num(); LinkIdx++ )
+						FFireLink &FireLink = Slot.FireLinks(LinkIdx);
+						ACoverLink *TargetLink = Cast<ACoverLink>(~FireLink.TargetLink);
+
+						if( FireLink.CoverActions.Num() > 0 &&
+							TargetLink != NULL &&
+							FireLink.TargetSlotIdx >= 0 && FireLink.TargetSlotIdx < TargetLink->Slots.Num() )
 						{
-							FFireLink &FireLink = Slot.FireLinks(LinkIdx);
-							ACoverSlotMarker* TargetMarker = Cast<ACoverSlotMarker>(~FireLink.TargetMarker);
+							FVector TargetLocation = TargetLink->GetSlotViewPoint( FireLink.TargetSlotIdx, TargetLink->Slots(FireLink.TargetSlotIdx).CoverType, TargetLink->Slots(FireLink.TargetSlotIdx).CoverType == CT_MidLevel ? CA_PopUp : CA_Default );
+							const FColor DrawColor = FireLink.bFallbackLink ? FColor(128,0,0) : FColor(255,0,0);
 
-							if( TargetMarker == NULL )
+							for( INT ActionIdx = 0; ActionIdx < FireLink.CoverActions.Num(); ActionIdx++ )
 							{
-								continue;
-							}
-
-							if( TargetMarker->OwningSlot.Link == NULL)
-							{
-								debugf(TEXT("Warning! %s Is not linked to any CoverLink!, skipping.."),*TargetMarker->GetName());
-								continue;
-							}
-
-							ACoverLink*  DestLink	 = TargetMarker->OwningSlot.Link;
-							INT			 DestSlotIdx = TargetMarker->OwningSlot.SlotIdx;
-							const FColor DrawColor	 = FireLink.bFallbackLink ? FColor(128,0,0) : FColor(255,0,0);
-
-							for( INT ItemIdx = 0; ItemIdx < FireLink.Items.Num(); ItemIdx++ )
-							{
-								FFireLinkItem& Item = FireLink.Items(ItemIdx);
-								FVector SrcViewPt	= Link->GetSlotViewPoint( SlotIdx, Item.SrcType, Item.SrcAction );
-								FVector DestViewPt	= DestLink->GetSlotViewPoint( DestSlotIdx, Item.DestType, Item.DestAction );
-
-								new(CoverArrowLines) FArrowLine( SrcViewPt, DestViewPt, DrawColor );
-							}
-						}
-						//disable forcefirelinks
-						/*for (INT LinkIdx = 0; LinkIdx < Slot.ForcedFireLinks.Num(); LinkIdx++)
-						{
-							FFireLink &FireLink = Slot.ForcedFireLinks(LinkIdx);
-							ACoverLink *TargetLink = Cast<ACoverLink>(~FireLink.TargetLink);
-
-							if (FireLink.CoverActions.Num() > 0 &&
-								TargetLink != NULL)
-							{
-								FVector X, Y, Z;
-								FRotationMatrix(Link->Rotation + Slot.RotationOffset).GetAxes(X,Y,Z);
-								FVector TargetLocation = TargetLink->GetSlotLocation(FireLink.TargetSlotIdx);
-								for (INT ActionIdx = 0; ActionIdx < FireLink.CoverActions.Num(); ActionIdx++)
-								{
-									FVector StartLocation = Link->GetSlotViewPoint( SlotIdx, FireLink.CoverType, FireLink.CoverActions(ActionIdx) );
-									const FColor DrawColor = FColor(192,0,0);
-									new(CoverArrowLines) FArrowLine(StartLocation, TargetLocation, DrawColor);
-								}
-							}
-						}*/
-					}
-					if( Link->bDebug_ExposedLinks )
-					{
-						for( INT LinkIdx = 0; LinkIdx < Slot.ExposedFireLinks.Num(); LinkIdx++ )
-						{
-							ACoverSlotMarker *TargetMarker = Cast<ACoverSlotMarker>(~Slot.ExposedFireLinks(LinkIdx).TargetMarker);
-							if( TargetMarker )
-							{
-								const FColor DrawColor = FColor(128,128,128);
-								new(CoverArrowLines) FArrowLine(Link->GetSlotViewPoint( SlotIdx ), TargetMarker->GetSlotLocation(), DrawColor);
+								FVector StartLocation = Link->GetSlotViewPoint( SlotIdx, FireLink.CoverType, FireLink.CoverActions(ActionIdx) );
+								new(CoverArrowLines) FArrowLine(StartLocation, TargetLocation, DrawColor);
 							}
 						}
 					}
-					if( Link->bDebug_DangerLinks )
+					//disable forcefirelinks
+					/*for (INT LinkIdx = 0; LinkIdx < Slot.ForcedFireLinks.Num(); LinkIdx++)
 					{
-						for( INT DangerIdx = 0; DangerIdx < Slot.DangerLinks.Num(); DangerIdx++ )
+						FFireLink &FireLink = Slot.ForcedFireLinks(LinkIdx);
+						ACoverLink *TargetLink = Cast<ACoverLink>(~FireLink.TargetLink);
+
+						if (FireLink.CoverActions.Num() > 0 &&
+							TargetLink != NULL)
 						{
-							ANavigationPoint* DangerNav = ~Slot.DangerLinks(DangerIdx).DangerNav;
-							if( DangerNav != NULL )
+							FVector X, Y, Z;
+							FRotationMatrix(Link->Rotation + Slot.RotationOffset).GetAxes(X,Y,Z);
+							FVector TargetLocation = TargetLink->GetSlotLocation(FireLink.TargetSlotIdx);
+							for (INT ActionIdx = 0; ActionIdx < FireLink.CoverActions.Num(); ActionIdx++)
 							{
-								new(CoverArrowLines) FArrowLine(Link->GetSlotViewPoint(SlotIdx), DangerNav->Location + FVector(0,0,20), FColor(0,0,0,255));
+								FVector StartLocation = Link->GetSlotViewPoint( SlotIdx, FireLink.CoverType, FireLink.CoverActions(ActionIdx) );
+								const FColor DrawColor = FColor(192,0,0);
+								new(CoverArrowLines) FArrowLine(StartLocation, TargetLocation, DrawColor);
 							}
+						}
+					}*/
+					for( INT LinkIdx = 0; LinkIdx < Slot.ExposedFireLinks.Num(); LinkIdx++ )
+					{
+						ACoverLink *TargetLink = Cast<ACoverLink>(~Slot.ExposedFireLinks(LinkIdx));
+						const INT TargetSlotIdx = Slot.ExposedFireLinks(LinkIdx).SlotIdx;
+						if( TargetLink )
+						{
+							const FColor DrawColor = FColor(128,128,128);
+							new(CoverArrowLines) FArrowLine(Link->GetSlotViewPoint( SlotIdx ), TargetLink->GetSlotLocation( TargetSlotIdx ), DrawColor);
 						}
 					}
 				}
@@ -469,10 +443,10 @@ void UCoverMeshComponent::UpdateBounds()
 			for( INT FireIdx = 0; FireIdx < Slot->FireLinks.Num(); FireIdx++ )
 			{
 				FFireLink* FL = &Slot->FireLinks(FireIdx);
-				ACoverSlotMarker *TargetMarker = Cast<ACoverSlotMarker>(*FL->TargetMarker);
-				if( FL && TargetMarker )
+				ACoverLink *TargetLink = Cast<ACoverLink>(*FL->TargetLink);
+				if( FL && TargetLink )
 				{
-					BoundingBox += TargetMarker->GetSlotLocation();
+					BoundingBox += TargetLink->GetSlotLocation( FL->TargetSlotIdx );
 				}
 			}
 		}

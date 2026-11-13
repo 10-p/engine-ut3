@@ -304,12 +304,8 @@ void MergeStaticMesh(UStaticMesh* DestMesh, UStaticMesh* SourceMesh, const FVect
 	check(DestMesh != SourceMesh);
 	check(SourceMesh->LODModels.Num() > 0);
 	check(SourceMesh->LODModels.Num() == SourceMesh->LODInfo.Num());
-	check(!SourceMesh->IsA(UFracturedStaticMesh::StaticClass()));
 	check(DestMesh->LODModels.Num() > 0);
 	check(DestMesh->LODModels.Num() == DestMesh->LODInfo.Num());
-
-	//if the destination mesh is a fractured mesh it needs to be handled appropriately
-	UFracturedStaticMesh* DestFracturedMesh = Cast<UFracturedStaticMesh>(DestMesh);
 
 	//components of DestMesh need to be reattached
 	FStaticMeshComponentReattachContext	ComponentReattachContext(DestMesh);
@@ -354,16 +350,6 @@ void MergeStaticMesh(UStaticMesh* DestMesh, UStaticMesh* SourceMesh, const FVect
 			TempSourceRawTriangles(TriangleIndex).Vertices[2] += Offset;
 		}
 
-		//place the new triangles in a unique fragment
-		if (DestFracturedMesh)
-		{
-			const UINT NumOriginalFragments = DestFracturedMesh->GetNumFragments();
-			for(INT TriangleIndex = 0;TriangleIndex < TempSourceRawTriangles.Num();TriangleIndex++)
-			{
-				TempSourceRawTriangles(TriangleIndex).FragmentIndex = NumOriginalFragments;
-			}
-		}
-
 		//resize destination raw triangles and copy the new triangles in
 		DestRenderData.RawTriangles.Lock(LOCK_READ_WRITE);
 		FStaticMeshTriangle* MergedRawTriangleData = (FStaticMeshTriangle*)DestRenderData.RawTriangles.Realloc(NumMergedTriangles);
@@ -374,13 +360,6 @@ void MergeStaticMesh(UStaticMesh* DestMesh, UStaticMesh* SourceMesh, const FVect
 		for(INT MaterialIndex = 0;MaterialIndex < SourceRenderData.Elements.Num();MaterialIndex++)
 		{
 			DestRenderData.Elements.AddItem(FStaticMeshElement(SourceRenderData.Elements(MaterialIndex).Material, NumOriginalElements + MaterialIndex));
-			//setup the number of fragments in the built mesh
-			if (DestFracturedMesh)
-			{
-				const UINT NumOriginalFragments = DestFracturedMesh->GetNumFragments();
-				DestRenderData.Elements.Last().Fragments.Empty(NumOriginalFragments + 1);
-				DestRenderData.Elements.Last().Fragments.AddZeroed(NumOriginalFragments + 1);
-			}
 		}
 
 		//update the destination mesh's LODInfos
@@ -390,25 +369,6 @@ void MergeStaticMesh(UStaticMesh* DestMesh, UStaticMesh* SourceMesh, const FVect
 		}
 	}
 
-	if (DestFracturedMesh)
-	{
-		TArray<FFragmentInfo> TempFragments = DestFracturedMesh->GetFragments();
-		//set the fragment index of the core
-		DestFracturedMesh->CoreFragmentIndex = TempFragments.Num();
-		//@todo: actually generate the needed information here
-		FKConvexElem NewConvexElem;
-		appMemzero(&NewConvexElem, sizeof(FKConvexElem));
-		TArray<BYTE> TempNeighbours;
-		TArray<FLOAT> TempNeighbourDims;
-		TempFragments.AddItem(FFragmentInfo(SourceMesh->Bounds.Origin, NewConvexElem, TempNeighbours, TempNeighbourDims, FALSE, FALSE, FVector(0,0,0)));
-		DestFracturedMesh->Fragments = TempFragments;
-
-		// Save pointer to core mesh
-		DestFracturedMesh->SourceCoreMesh = SourceMesh;
-		DestFracturedMesh->CoreMeshScale = ScaleFactor;
-		DestFracturedMesh->CoreMeshScale3D = ScaleFactor3D;
-		DestFracturedMesh->CoreMeshOffset = Offset;
-	}
 
 	//build the resulting merged mesh
 	DestMesh->Build();

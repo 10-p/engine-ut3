@@ -7233,7 +7233,6 @@ public:
 
     DECLARE_CLASS(USwatTurnReachSpec,UForcedReachSpec,0,Engine)
 	virtual INT CostFor(APawn* P);
-	virtual INT defineFor( class ANavigationPoint *begin, class ANavigationPoint * dest, class APawn * Scout );
 };
 
 class UWallTransReachSpec : public UForcedReachSpec
@@ -7919,40 +7918,23 @@ public:
 		class ACoverLink*	Link;
 		INT					SlotIdx;
 		FCoverSlot*			Slot;
+		FVector				SlotViewPt;
 		FVector				SlotLocation;
 		FRotator			SlotRotation;
 		FVector				X, Y, Z;
-		TArray<BYTE>		Types;
-		TArray<BYTE>		Actions;
+		BYTE				Type;
 
 		INT*				out_FireLinkIdx;
 
-		FFireLinkInfo( ACoverLink* InLink, INT InSlotIdx, INT* InIdx = NULL )
+		FFireLinkInfo( ACoverLink* InLink, INT InSlotIdx, BYTE InType, INT* InIdx = NULL )
 		{
 			Link			= InLink;
 			SlotIdx			= InSlotIdx;
 			Slot			= &Link->Slots(SlotIdx);
+			Type			= InType;
 			out_FireLinkIdx = InIdx;
 
-			if( Slot->bLeanLeft )
-			{
-				Actions.AddItem( CA_LeanLeft );
-			}
-			if( Slot->bLeanRight )
-			{
-				Actions.AddItem( CA_LeanRight );
-			}
-			if( Slot->bCanPopUp && Slot->CoverType == CT_MidLevel )
-			{
-				Actions.AddItem( CA_PopUp );
-			}
-
-			Types.AddItem( Slot->CoverType );
-			if( Slot->CoverType == CT_Standing )
-			{
-				Types.AddItem( CT_MidLevel );
-			}
-
+			SlotViewPt	 = Link->GetSlotViewPoint(SlotIdx,Type);
 			SlotLocation = Link->GetSlotLocation(SlotIdx);
 			SlotRotation = Link->GetSlotRotation(SlotIdx);
 			FRotationMatrix(SlotRotation).GetAxes(X,Y,Z);
@@ -7965,17 +7947,16 @@ public:
 	void SortSlots();
 	void BuildFireLinks( AScout* Scout );
 	void BuildOtherLinks( AScout* Scout );
-	UBOOL GetFireActions( FFireLinkInfo& Info, ACoverSlotMarker* TestMarker, UBOOL bFill = TRUE );
+	UBOOL GetFireActions( FFireLinkInfo& Info, FCoverInfo& ChkCover, UBOOL bFill = TRUE );
+	UBOOL CanFireAt( ACoverLink *Link, INT SlotIdx, const FVector &ViewPt, UBOOL bDebugLines = FALSE );
 	UBOOL CanFireLinkHit( const FVector &ViewPt, const FVector &TargetLoc, UBOOL bDebugLines = FALSE );
 
-	UBOOL GetExposedInfo( ACoverSlotMarker* SrcMarker, ACoverSlotMarker* DestMarker, FLOAT& out_ExposedScale );
-
-	virtual UBOOL GetFireLinkTo( INT SlotIdx, FCoverInfo& ChkCover, BYTE ChkActin, BYTE ChkType, INT& out_FireLinkIdx, TArray<INT>& Items );
-	virtual UBOOL HasFireLinkTo( INT SlotIdx, FCoverInfo& ChkCover, UBOOL bAllowFallbackLinks = FALSE );
+	virtual UBOOL GetFireLinkTo( INT SlotIdx, FCoverInfo& ChkCover, BYTE Type, TArray<BYTE>& Actions );
+	virtual UBOOL HasFireLinkTo( INT SlotIdx, FCoverInfo& ChkCover );
 	FLOAT GetSlotHeight(INT SlotIdx);
 	virtual void CheckForErrors();
 	virtual FVector GetDestination( AController* C );
-	virtual UBOOL IsFireLinkValid( INT SlotIdx, FVector& LastLinkLocation ) { return TRUE; }
+	virtual UBOOL IsFireLinkValid( FVector& LastLinkLocation ) { return TRUE; }
 	virtual void GetNavReferences(TArray<FNavReference*> &NavRefs, UBOOL bIsRemovingLevel);
 	virtual INT AddMyMarker(AActor *S);
 	UBOOL IsOverlapSlotClaimed( AController *ChkClaim, INT SlotIdx, UBOOL bSkipTeamCheck );
@@ -8010,7 +7991,9 @@ public:
 	virtual UBOOL CanPrunePath(INT index);
 	virtual UClass* GetReachSpecClass( ANavigationPoint* Nav, UClass* ReachSpecClass );
 
-
+	/** location and rotation of the owning slot (zero without an owning link) */
+	FVector GetSlotLocation();
+	FRotator GetSlotRotation();
 };
 
 class ADoorMarker : public ANavigationPoint
@@ -10577,7 +10560,6 @@ public:
 	virtual void SetMaxLandingVelocity(FLOAT NewLandingVelocity) {}
 
 	// Path finding
-	UBOOL GeneratePath();
 	FLOAT findPathToward(AActor *goal, FVector GoalLocation, NodeEvaluator NodeEval, FLOAT BestWeight, UBOOL bWeightDetours, INT MaxPathLength = 0, UBOOL bReturnPartial = FALSE, INT SoftMaxNodes = 200);
 	ANavigationPoint* BestPathTo(NodeEvaluator NodeEval, ANavigationPoint *start, FLOAT *Weight, UBOOL bWeightDetours, INT MaxPathLength = 0, INT SoftMaxNodes = 200);
 	virtual ANavigationPoint* CheckDetour(ANavigationPoint* BestDest, ANavigationPoint* Start, UBOOL bWeightDetours);
@@ -16951,18 +16933,18 @@ public:
 	/**
 	 * Returns the number of parameter groups. NOTE: The number returned can be innaccurate if you have parameters of different types with the same name.
 	 */
-	inline INT GetNumEditorParameters() const
-	{
-		return EditorParameters.Num();
-	}
+	INT GetNumEditorParameters() const;
 
 	/**
 	 * Empties the editor parameters for the material.
 	 */
-	inline void EmptyEditorParameters()
-	{
-		EditorParameters.Empty();
-	}
+	void EmptyEditorParameters();
+
+	/**
+	 * The parameter expressions of the material by name, for the material editor. Retail script has no
+	 * member for it (the main line's EditorParameters); the list is kept outside of the object.
+	 */
+	TMap<FName, TArray<UMaterialExpression*> >& EditorParameters() const;
 
 private:
 	/**
@@ -17871,7 +17853,19 @@ public:
         ProcessDelegate(ENGINE_Render,&__Render__Delegate,&Parms);
     }
     DECLARE_CLASS(UScriptedTexture,UTextureRenderTarget2D,0,Engine)
-    NO_DEFAULT_CONSTRUCTOR(UScriptedTexture)
+	/** global list of scripted textures that should be updated */
+	static TArray<UScriptedTexture*> GScriptedTextures;
+
+	UScriptedTexture();
+	virtual void BeginDestroy();
+
+	virtual void UpdateResource();
+	/** calls Render() (after setting up Canvas, etc) if the scripted texture needs an update */
+	void CheckUpdate();
+
+protected:
+	/** native rendering hook. Default implementation just calls script delegate. */
+	virtual void Render(UCanvas* C);
 };
 
 class UTextureRenderTargetCube : public UTextureRenderTarget
@@ -18750,7 +18744,6 @@ DECLARE_NATIVE_TYPE(Engine,AZoneInfo);
 	UForcedReachSpec::StaticClass(); \
 	UForceFeedbackManager::StaticClass(); \
 	UForceFeedbackWaveform::StaticClass(); \
-	UFracturedStaticMesh::StaticClass(); \
 	AGameInfo::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindEngineAGameInfoNative; \
 	AGameReplicationInfo::StaticClass(); \

@@ -7,6 +7,22 @@ var transient bool bNeedsUpdate;
 /** whether or not to clear the texture before the next call of the Render delegate  */
 var transient bool bSkipNextClear;
 
+cpptext
+{
+	/** global list of scripted textures that should be updated */
+	static TArray<UScriptedTexture*> GScriptedTextures;
+
+	UScriptedTexture();
+	virtual void BeginDestroy();
+
+	virtual void UpdateResource();
+	/** calls Render() (after setting up Canvas, etc) if the scripted texture needs an update */
+	void CheckUpdate();
+
+protected:
+	/** native rendering hook. Default implementation just calls script delegate. */
+	virtual void Render(UCanvas* C);
+}
 
 
 /**

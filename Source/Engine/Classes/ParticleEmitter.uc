@@ -159,6 +159,15 @@ cpptext
 	void EditorUpdateCurrentLOD(FParticleEmitterInstance* Instance);
 
 	UParticleLODLevel*	GetLODLevel(INT LODLevel);
+	UParticleLODLevel*	GetClosestLODLevel(INT LODLevel);
+	UBOOL				GetClosestLODLevels(INT LODLevel, UParticleLODLevel*& HigherLOD, UParticleLODLevel*& LowerLOD);
+
+	UBOOL				GetLODLevelModules(INT LODLevel, TArray<UParticleModule*>*& LevelModules);
+	UBOOL				GetClosestLODLevelModules(INT LODLevel, TArray<UParticleModule*>*& HigherLODModule, TArray<UParticleModule*>*& LowerLODModules);
+	UBOOL				GetLODLevelSpawnModules(INT LODLevel, TArray<UParticleModule*>*& LevelSpawnModules);
+	UBOOL				GetClosestLODLevelSpawnModules(INT LODLevel, TArray<UParticleModule*>*& HigherLODSpawnModule, TArray<UParticleModule*>*& LowerLODSpawnModules);
+	UBOOL				GetLODLevelUpdateModules(INT LODLevel, TArray<UParticleModule*>*& LevelUpdateModules);
+	UBOOL				GetClosestLODLevelUpdateModules(INT LODLevel, TArray<UParticleModule*>*& HigherLODUpdateModule, TArray<UParticleModule*>*& LowerLODUpdateModules);
 	
 	virtual UBOOL		AutogenerateLowestLODLevel(UBOOL bDuplicateHighest = FALSE);
 	

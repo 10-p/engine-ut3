@@ -15,6 +15,8 @@
 #include "DemoRecording.h"
 #include "EngineUserInterfaceClasses.h"
 
+static void DoMemoryTracking();
+
 /*-----------------------------------------------------------------------------
 	UWorld implementation.
 -----------------------------------------------------------------------------*/
@@ -1675,7 +1677,7 @@ void UWorld::UpdateLevelStreaming( FSceneViewFamily* ViewFamily )
 	}
 
 	// Force initial loading to be "bShouldBlockOnLoad".
-	if (bLevelsHaveLoadRequestPending && (!HasBegunPlay() || (GEngine->IsA(UGameEngine::StaticClass()) ? ((UGameEngine*)GEngine)->bWorldWasLoadedThisTick : GetTimeSeconds() < 1.f)))
+	if (bLevelsHaveLoadRequestPending && (!HasBegunPlay() || (GEngine->IsA(UGameEngine::StaticClass()) ? GWorldWasLoadedThisTick : GetTimeSeconds() < 1.f)))
 	{
 		// Block till all async requests are finished.
 		UObject::FlushAsyncLoading();
@@ -2024,7 +2026,7 @@ void UWorld::SetGameInfo(const FURL& InURL)
         if ( !GameClass ) 
 			GameClass = AGameInfo::StaticClass();
 		else
-			GameClass = Cast<AGameInfo>(GameClass->GetDefaultActor())->eventSetGameType(*InURL.Map, Options, *InURL.Portal);
+			GameClass = Cast<AGameInfo>(GameClass->GetDefaultActor())->eventSetGameType(*InURL.Map, Options);
 
 		// no matter how the game was specified, we can use it to load the PostLoadClass packages
 		if (GameEngine)
@@ -2159,34 +2161,10 @@ void UWorld::BeginPlay(const FURL& InURL, UBOOL bResetTime)
 	{
 		if ( GameInfo->bCheckingForMemLeaks == TRUE ) 
 		{
-			if (GameInfo->bUsingAutomatedTestingMapList == TRUE)
+			if ( GetFullName().InStr(InURL.DefaultTransitionMap) != -1 )  // if we are in the transition map
 			{
-				if (GameInfo->AutomatedMapTestingTransitionMap != TEXT(""))
-				{
-					if ( GetFullName().InStr(GameInfo->AutomatedMapTestingTransitionMap) != -1 )
-					{
-						Info->DoMemoryTracking();
-					}
-				}
-				else
-				if ( GetFullName().InStr(InURL.DefaultTransitionMap) != -1 )  // if we are in the transition map
-				{
-					Info->DoMemoryTracking();
-				}
+				DoMemoryTracking();
 			}
-			else
-			{
-				if ( GetFullName().InStr(InURL.DefaultTransitionMap) != -1 )  // if we are in the transition map
-				{
-					Info->DoMemoryTracking();
-				}
-			}
-		}
-
-		if (GameInfo->bUsingAutomatedTestingMapList == TRUE)
-		{
-			// Start the transition timer...
-			GameInfo->eventStartAutomatedMapTestTimer();
 		}
 	}
 }
@@ -2196,7 +2174,7 @@ void UWorld::BeginPlay(const FURL& InURL, UBOOL bResetTime)
  * This function will do what ever memory tracking we have enabled.  Basically there are a myriad of memory tracking/leak detection
  * methods and this function abstracts all of that.
  **/
-void AWorldInfo::DoMemoryTracking()
+static void DoMemoryTracking()
 {
 #if ENABLE_MEM_TAGGING
 		debugf(TEXT("**** MemTagUpdate ****"));
@@ -3136,11 +3114,13 @@ UBOOL UWorld::VerifyPackageInfo(FPackageInfo& Info)
  */
 UBOOL UWorld::DestroySwappedPC(UNetConnection* Connection)
 {
+	extern TMap<APlayerController*,UNetConnection*> GPendingSwapConnections;
 	for (AController* C = GetFirstController(); C != NULL; C = C->NextController)
 	{
 		APlayerController* PC = C->GetAPlayerController();
-		if (PC != NULL && PC->Player == NULL && PC->PendingSwapConnection == Connection)
+		if (PC != NULL && PC->Player == NULL && GPendingSwapConnections.FindRef(PC) == Connection)
 		{
+			GPendingSwapConnections.Remove(PC);
 			DestroyActor(PC);
 			return TRUE;
 		}
@@ -4101,7 +4081,7 @@ void FSeamlessTravelHandler::Tick()
 			// we've finished the transition
 			if (GameEngine != NULL)
 			{
-				GameEngine->bWorldWasLoadedThisTick = TRUE;
+				GWorldWasLoadedThisTick = TRUE;
 			}
 			LoadedPackage = NULL;
 			LoadedWorld = NULL; // don't need to remove from root as this is now GWorld
@@ -4160,11 +4140,15 @@ void FSeamlessTravelHandler::Tick()
  * is reset/reloaded when transitioning. (like UT)
  * @param URL the URL to travel to; must be relative to the current URL (same server)
  * @param bAbsolute (opt) - if true, URL is absolute, otherwise relative
- * @param MapPackageGuid (opt) - the GUID of the map package to travel to - this is used to find the file when it has been autodownloaded,
- * 				so it is only needed for clients
  */
-void AWorldInfo::SeamlessTravel(const FString& URL, UBOOL bAbsolute, FGuid MapPackageGuid)
+void AWorldInfo::SeamlessTravel(const FString& URL, UBOOL bAbsolute)
 {
+	// On a client the server sends the GUID of the map package ahead (ClientSetTravelGuid): it finds the file
+	// when the map was downloaded. It is used once.
+	extern FGuid GClientTravelGuid;
+	const FGuid MapPackageGuid = GClientTravelGuid;
+	GClientTravelGuid = FGuid(0,0,0,0);
+
 	UGameEngine* GameEngine = Cast<UGameEngine>(GEngine);
 	if (GameEngine != NULL)
 	{
@@ -4245,11 +4229,6 @@ BYTE AWorldInfo::GetDetailMode()
 UBOOL AWorldInfo::IsRecordingDemo()
 {
 	return (GWorld->DemoRecDriver != NULL && GWorld->DemoRecDriver->ServerConnection == NULL);
-}
-
-UBOOL AWorldInfo::IsPlayingDemo()
-{
-	return (GWorld->DemoRecDriver != NULL && GWorld->DemoRecDriver->ServerConnection != NULL);
 }
 
 /** @return the current MapInfo that should be used. May return one of the inner StreamingLevels' MapInfo if a streaming level

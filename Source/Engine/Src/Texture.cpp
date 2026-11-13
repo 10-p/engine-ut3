@@ -240,7 +240,6 @@ void FTextureLODSettings::Initialize( const TCHAR* IniFilename, const TCHAR* Ini
 	ReadEntry( TEXTUREGROUP_Vehicle				, TEXT("TEXTUREGROUP_Vehicle")				, IniFilename, IniSection );
 	ReadEntry( TEXTUREGROUP_VehicleNormalMap	, TEXT("TEXTUREGROUP_VehicleNormalMap")		, IniFilename, IniSection );
 	ReadEntry( TEXTUREGROUP_VehicleSpecular		, TEXT("TEXTUREGROUP_VehicleSpecular")		, IniFilename, IniSection );
-	ReadEntry( TEXTUREGROUP_Cinematic			, TEXT("TEXTUREGROUP_Cinematic")			, IniFilename, IniSection );
 	ReadEntry( TEXTUREGROUP_Effects				, TEXT("TEXTUREGROUP_Effects")				, IniFilename, IniSection );
 	ReadEntry( TEXTUREGROUP_Skybox				, TEXT("TEXTUREGROUP_Skybox")				, IniFilename, IniSection );
 	ReadEntry( TEXTUREGROUP_UI					, TEXT("TEXTUREGROUP_UI")					, IniFilename, IniSection );

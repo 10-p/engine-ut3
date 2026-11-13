@@ -422,76 +422,6 @@ void UParticleLODLevel::PostEditChange(UProperty* PropertyThatChanged)
 void UParticleLODLevel::PostLoad()
 {
 	Super::PostLoad();
-
-	ULinkerLoad* LODLinkerLoad = GetLinker();
-	if (LODLinkerLoad && (LODLinkerLoad->Ver() < VER_PARTICLE_SPAWN_AND_BURST_MOVE))
-	{
-		ConvertToSpawnModule();
-	}
-	
-	if (LODLinkerLoad && (LODLinkerLoad->Ver() < VER_PARTICLE_LOD_DIST_FIXUP))
-	{
-		// Fix-up the distributions...
-		if (RequiredModule->SpawnRate.Distribution)
-		{
-			UObject* DArchetype = RequiredModule->SpawnRate.Distribution->GetArchetype();
-			while (DArchetype && (DArchetype->IsTemplate() == FALSE))
-			{
-				DArchetype = DArchetype->GetArchetype();
-			}
-
-			if (DArchetype)
-			{
-				if (DArchetype != RequiredModule->SpawnRate.Distribution->GetArchetype())
-				{
-					RequiredModule->SpawnRate.Distribution->SetArchetype(DArchetype);
-					MarkPackageDirty();
-				}
-			}
-			else
-			{
-				warnf(TEXT("Unable to find valid archetype for RequiredModule"));
-			}
-		}
-
-		if (SpawnModule)
-		{
-			if (SpawnModule->Rate.Distribution)
-			{
-				UObject* DArchetype = SpawnModule->Rate.Distribution->GetArchetype();
-				while (DArchetype && (DArchetype->IsTemplate() == FALSE))
-				{
-					DArchetype = DArchetype->GetArchetype();
-				}
-
-				if (DArchetype)
-				{
-					if (DArchetype != SpawnModule->Rate.Distribution->GetArchetype())
-					{
-						SpawnModule->Rate.Distribution->SetArchetype(DArchetype);
-						MarkPackageDirty();
-					}
-				}
-				else
-				{
-					warnf(TEXT("Unable to find valid archetype for SpawnModule"));
-				}
-			}
-		}
-	}
-
-	check(SpawnModule);
-	if (LODLinkerLoad && (LODLinkerLoad->Ver() < VER_PARTICLE_BURST_LIST_ZERO))
-	{
-		for (INT BurstIndex = 0; BurstIndex < SpawnModule->BurstList.Num(); BurstIndex++)
-		{
-			if (SpawnModule->BurstList(BurstIndex).CountLow == 0)
-			{
-				SpawnModule->BurstList(BurstIndex).CountLow = -1;
-				MarkPackageDirty();
-			}
-		}
-	}
 }
 
 void UParticleLODLevel::UpdateModuleLists()
@@ -586,35 +516,77 @@ UBOOL UParticleLODLevel::GenerateFromLODLevel(UParticleLODLevel* SourceLODLevel,
 
 	UBOOL	bResult	= TRUE;
 
-	// Allocate slots in the array...
 	Modules.InsertZeroed(0, SourceLODLevel->Modules.Num());
 
 	// Set the enabled flag
 	bEnabled = SourceLODLevel->bEnabled;
 
-	// Required module...
-	RequiredModule = CastChecked<UParticleModuleRequired>(
-		SourceLODLevel->RequiredModule->GenerateLODModule(SourceLODLevel, this, Percentage, bGenerateModuleData));
-
-	// Spawn module...
-	SpawnModule = CastChecked<UParticleModuleSpawn>(
-		SourceLODLevel->SpawnModule->GenerateLODModule(SourceLODLevel, this, Percentage, bGenerateModuleData));
-
-	// TypeData module, if present...
-	if (SourceLODLevel->TypeDataModule)
+	UObject* DupObject = UObject::StaticDuplicateObject(
+		SourceLODLevel->RequiredModule, SourceLODLevel->RequiredModule, 
+		SourceLODLevel->RequiredModule->GetOuter(), TEXT("None"));
+	if (DupObject)
 	{
-		TypeDataModule = SourceLODLevel->TypeDataModule->GenerateLODModule(SourceLODLevel, this, Percentage, bGenerateModuleData);
+		RequiredModule				= Cast<UParticleModuleRequired>(DupObject);
+		RequiredModule->bEditable	= FALSE;
+
+		if (bGenerateModuleData)
+		{
+			if (RequiredModule->GenerateLODModuleValues(SourceLODLevel->RequiredModule, Percentage, this) == FALSE)
+			{
+				debugf(TEXT("ERROR - GenerateFromLODLevel - Failed to generate LOD module values for RequiredModule!"));
+				bResult	= FALSE;
+			}
+		}
 	}
 
-	// The remaining modules...
+	// Type data...
+	if (SourceLODLevel->TypeDataModule)
+	{
+		UParticleModule* CopyModule	= SourceLODLevel->TypeDataModule;
+		DupObject = UObject::StaticDuplicateObject(CopyModule, CopyModule, CopyModule->GetOuter(), TEXT("None"));
+		if (DupObject)
+		{
+			UParticleModule* NewModule	= Cast<UParticleModule>(DupObject);
+			NewModule->bEditable		= FALSE;
+			if (bGenerateModuleData)
+			{
+				if (NewModule->GenerateLODModuleValues(CopyModule, Percentage, this) == FALSE)
+				{
+					debugf(TEXT("ERROR - GenerateFromLODLevel - Failed to generate LOD module values for %s!"),
+						*NewModule->GetName());
+					bResult	= FALSE;
+				}
+			}
+			TypeDataModule = NewModule;
+		}
+	}
+
+	// Modules
 	for (INT ModuleIndex = 0; ModuleIndex < SourceLODLevel->Modules.Num(); ModuleIndex++)
 	{
-		if (SourceLODLevel->Modules(ModuleIndex))
+		UParticleModule* CopyModule	= SourceLODLevel->Modules(ModuleIndex);
+		if (CopyModule)
 		{
-			Modules(ModuleIndex) = SourceLODLevel->Modules(ModuleIndex)->GenerateLODModule(SourceLODLevel, this, Percentage, bGenerateModuleData);
+			DupObject = UObject::StaticDuplicateObject(CopyModule, CopyModule, CopyModule->GetOuter(), TEXT("None"));
+			if (DupObject)
+			{
+				UParticleModule* NewModule	= Cast<UParticleModule>(DupObject);
+				NewModule->bEditable		= FALSE;
+				if (bGenerateModuleData)
+				{
+					if (NewModule->GenerateLODModuleValues(CopyModule, Percentage, this) == FALSE)
+					{
+						debugf(TEXT("ERROR - GenerateFromLODLevel - Failed to generate LOD module values for %s!"),
+							*NewModule->GetName());
+						bResult	= FALSE;
+					}
+				}
+				Modules(ModuleIndex) = NewModule;
+			}
 		}
 		else
 		{
+			warnf(TEXT("Emitter has an empty module slot!!!"));
 			Modules(ModuleIndex) = NULL;
 		}
 	}
@@ -687,13 +659,13 @@ INT	UParticleLODLevel::CalculateMaxActiveParticleCount()
 
 	// Calculate the Spawn distribution contribution
 	FLOAT MaxSpawnRate, MinSpawnRate;
-	SpawnModule->Rate.GetOutRange(MinSpawnRate, MaxSpawnRate);
+	RequiredModule->SpawnRate.GetOutRange(MinSpawnRate, MaxSpawnRate);
 
 	// Calculate the BurstList contribution
 	INT MaxBurst = 0;
-	for (INT BurstIndex = 0; BurstIndex < SpawnModule->BurstList.Num(); BurstIndex++)
+	for (INT BurstIndex = 0; BurstIndex < RequiredModule->BurstList.Num(); BurstIndex++)
 	{
-		FParticleBurst& BurstEntry = SpawnModule->BurstList(BurstIndex);
+		FParticleBurst& BurstEntry = RequiredModule->BurstList(BurstIndex);
 		//@todo. Take time into account??
 		MaxBurst += BurstEntry.Count;
 	}
@@ -710,170 +682,64 @@ INT	UParticleLODLevel::CalculateMaxActiveParticleCount()
 }
 
 /**
- *	Update to the new SpawnModule method
  */
-void UParticleLODLevel::ConvertToSpawnModule()
+UBOOL UParticleLODLevel::GenerateFromBoundingLODLevels(UParticleLODLevel* HighLODLevel, UParticleLODLevel* LowLODLevel, UBOOL bGenerateModuleData)
 {
-	// Move the required module SpawnRate and Burst information to a new SpawnModule.
-	if (SpawnModule)
+	// See if there are already modules in place
+	if (Modules.Num() > 0)
 	{
-//		warnf(TEXT("LOD Level already has a spawn module!"));
-		return;
-	}
-
-	SpawnModule = ConstructObject<UParticleModuleSpawn>(UParticleModuleSpawn::StaticClass(), GetOuter());
-	check(SpawnModule);
-
-	// First the SpawnRate...
-	SpawnModule->Rate = RequiredModule->SpawnRate;
-
-	UDistributionFloat* SourceDist = RequiredModule->SpawnRate.Distribution;
-	if (SourceDist)
-	{
-		SpawnModule->Rate.Distribution = Cast<UDistributionFloat>(UObject::StaticDuplicateObject(SourceDist, SourceDist, SpawnModule, TEXT("None")));
-		SpawnModule->Rate.Distribution->bIsDirty = TRUE;
-	}
-
-	// Now the burst list.
-	INT BurstCount = RequiredModule->BurstList.Num();
-	if (BurstCount > 0)
-	{
-		SpawnModule->BurstList.AddZeroed(BurstCount);
-		for (INT BurstIndex = 0; BurstIndex < BurstCount; BurstIndex++)
-		{
-			SpawnModule->BurstList(BurstIndex).Count = RequiredModule->BurstList(BurstIndex).Count;
-			SpawnModule->BurstList(BurstIndex).CountLow = RequiredModule->BurstList(BurstIndex).CountLow;
-			SpawnModule->BurstList(BurstIndex).Time = RequiredModule->BurstList(BurstIndex).Time;
-		}
-	}
-
-	MarkPackageDirty();
-}
-
-/**
- *	Return the index of the given module if it is contained in the LOD level
- */
-INT UParticleLODLevel::GetModuleIndex(UParticleModule* InModule)
-{
-	if (InModule)
-	{
-		if (InModule == RequiredModule)
-		{
-			return INDEX_REQUIREDMODULE;
-		}
-		else if (InModule == SpawnModule)
-		{
-			return INDEX_SPAWNMODULE;
-		}
-		else if (InModule == TypeDataModule)
-		{
-			return INDEX_TYPEDATAMODULE;
-		}
-		else
-		{
-			for (INT ModuleIndex = 0; ModuleIndex < Modules.Num(); ModuleIndex++)
-			{
-				if (InModule == Modules(ModuleIndex))
-				{
-					return ModuleIndex;
-				}
-			}
-		}
-	}
-
-	return INDEX_NONE;
-}
-
-/**
- *	Return the module at the given index if it is contained in the LOD level
- */
-UParticleModule* UParticleLODLevel::GetModuleAtIndex(INT InIndex)
-{
-	// 'Normal' modules
-	if (InIndex > INDEX_NONE)
-	{
-		if (InIndex < Modules.Num())
-		{
-			return Modules(InIndex);
-		}
-
-		return NULL;
-	}
-
-	switch (InIndex)
-	{
-	case INDEX_REQUIREDMODULE:		return RequiredModule;
-	case INDEX_SPAWNMODULE:			return SpawnModule;
-	case INDEX_TYPEDATAMODULE:		return TypeDataModule;
-	}
-
-	return NULL;
-}
-
-/**
- *	Sets the LOD 'Level' to the given value, properly updating the modules LOD validity settings.
- *	This function assumes that any error-checking of values was done by the caller!
- *	It also assumes that when inserting an LOD level, indices will be shifted from lowest to highest...
- *	When removing one, the will go from highest to lowest.
- */
-void UParticleLODLevel::SetLevelIndex(INT InLevelIndex)
-{
-	// Remove the 'current' index from the validity flags and set the new one.
-	RequiredModule->LODValidity &= ~(1 << Level);
-	RequiredModule->LODValidity |= (1 << InLevelIndex);
-	SpawnModule->LODValidity &= ~(1 << Level);
-	SpawnModule->LODValidity |= (1 << InLevelIndex);
-	if (TypeDataModule)
-	{
-		TypeDataModule->LODValidity &= ~(1 << Level);
-		TypeDataModule->LODValidity |= (1 << InLevelIndex);
-	}
-	for (INT ModuleIndex = 0; ModuleIndex < Modules.Num(); ModuleIndex++)
-	{
-		UParticleModule* CheckModule = Modules(ModuleIndex);
-		if (CheckModule)
-		{
-			CheckModule->LODValidity &= ~(1 << Level);
-			CheckModule->LODValidity |= (1 << InLevelIndex);
-		}
-	}
-
-	Level = InLevelIndex;
-}
-
-/**
- *	Return TRUE if the given module is editable for this LOD level.
- *	
- *	@param	InModule	The module of interest.
- *	@return	TRUE		If it is editable for this LOD level.
- *			FALSE		If it is not.
- */
-UBOOL UParticleLODLevel::IsModuleEditable(UParticleModule* InModule)
-{
-	// If the module validity flag is not set for this level, it is not editable.
-	if ((InModule->LODValidity & (1 << Level)) == 0)
-	{
+		debugf(TEXT("ERROR? - GenerateFromBoundingLODLevels - modules already present!"));
 		return FALSE;
 	}
 
-	// If the module is shared w/ higher LOD levels, then it is not editable...
-	INT Validity = 0;
-	if (Level > 0)
-	{
-		INT Check = Level - 1;
-		while (Check >= 0)
-		{
-			Validity |= (1 << Check);
-			Check--;
-		}
+	UBOOL	bResult		= TRUE;
+	FLOAT	Percentage	= (LevelSetting / (FLOAT)(100 - HighLODLevel->LevelSetting)) * 100.0f;
 
-		if ((Validity & InModule->LODValidity) != 0)
+	//@todo. Evaluate between the high and low, and set the values appropriately.
+	FLOAT	Multiplier	= 1.0f;
+	INT		Diff		= LowLODLevel->LevelSetting - HighLODLevel->LevelSetting;
+	// The Diff == 0 case is when there is an exact match to the current setting.
+	if (Diff > 0)
+	{
+		Multiplier	= ((FLOAT)(LowLODLevel->LevelSetting - LevelSetting) / (FLOAT)(Diff));
+	}
+
+	Modules.InsertZeroed(0, HighLODLevel->Modules.Num());
+
+	UObject* DupObject = UObject::StaticDuplicateObject(
+		HighLODLevel->RequiredModule, HighLODLevel->RequiredModule, 
+		HighLODLevel->RequiredModule->GetOuter(), TEXT("None"));
+	if (DupObject)
+	{
+		RequiredModule				= Cast<UParticleModuleRequired>(DupObject);
+		RequiredModule->bEditable	= FALSE;
+
+		if (RequiredModule->GenerateLODModuleValues(HighLODLevel->RequiredModule, Percentage, this) == FALSE)
 		{
-			return FALSE;
+			debugf(TEXT("ERROR - GenerateFromLODLevel - Failed to generate LOD module values for RequiredModule!"));
+			bResult	= FALSE;
 		}
 	}
 
-	return TRUE;
+	for (INT ModuleIndex = 0; ModuleIndex < HighLODLevel->Modules.Num(); ModuleIndex++)
+	{
+		UParticleModule* CopyModule	= HighLODLevel->Modules(ModuleIndex);
+		DupObject = UObject::StaticDuplicateObject(CopyModule, CopyModule, CopyModule->GetOuter(), TEXT("None"));
+		if (DupObject)
+		{
+			UParticleModule* NewModule	= Cast<UParticleModule>(DupObject);
+			NewModule->bEditable		= FALSE;
+			if (NewModule->GenerateLODModuleValues(CopyModule, Percentage, this) == FALSE)
+			{
+				debugf(TEXT("ERROR - GenerateFromLODLevel - Failed to generate LOD module values for %s!"),
+					*NewModule->GetName());
+				bResult	= FALSE;
+			}
+			Modules(ModuleIndex) = NewModule;
+		}
+	}
+
+	return bResult;
 }
 
 /*-----------------------------------------------------------------------------
@@ -907,38 +773,6 @@ void UParticleEmitter::PostLoad()
 		if (LODLevel)
 		{
 			LODLevel->ConditionalPostLoad();
-
-			ULinkerLoad* LODLevelLinker = LODLevel->GetLinker();
-			if (LODLevel->SpawnModule == NULL)
-			{
-				// This indicates that the LOD level was not PostLoaded correctly...
-				if (LODLevelLinker && (LODLevelLinker->Ver() < VER_PARTICLE_SPAWN_AND_BURST_MOVE))
-				{
-					warnf(TEXT("Version number indicates SpawnModule conversion should have taken place!"));
-				}
-				// Force the conversion to SpawnModule
-				UParticleSystem* PSys = Cast<UParticleSystem>(GetOuter());
-				if (PSys)
-				{
-					warnf(TEXT("LODLevel %d was not converted to spawn module - forcing: %s"), 
-						LODLevel->Level, *(PSys->GetPathName()));
-				}
-				LODLevel->ConvertToSpawnModule();
-			}
-
-			check(LODLevel->SpawnModule);
-			if (LODLevelLinker && (LODLevelLinker->Ver() < VER_PARTICLE_BURST_LIST_ZERO))
-			{
-				for (INT BurstIndex = 0; BurstIndex < LODLevel->SpawnModule->BurstList.Num(); BurstIndex++)
-				{
-					if (LODLevel->SpawnModule->BurstList(BurstIndex).CountLow == 0)
-					{
-//						warnf(TEXT("Version number indicates BurstList conversion should have taken place!"));
-						LODLevel->SpawnModule->BurstList(BurstIndex).CountLow = -1;
-						LODLevel->MarkPackageDirty();
-					}
-				}
-			}
 		}
 	}
 
@@ -1026,200 +860,6 @@ void UParticleEmitter::PostLoad()
 		}
 	}
    
-	if (GetLinker() && (GetLinker()->Ver() < VER_PARTICLE_LOD_MODULE_SHARE))
-	{
-		if (IsTemplate() == FALSE)
-		{
-			check(LODLevels.Num() >= 2);
-			if (LODLevels.Num() == 2)
-			{
-				// Remove duplicate modules across LOD levels where possible...
-				INT HighLODIndex = 0;
-				UParticleLODLevel* HighLOD = LODLevels(HighLODIndex);
-				if (HighLOD->IsTemplate() == FALSE)
-				{
-					// Update the bEnabled flag for the high LOD level...
-					check(HighLOD->RequiredModule);
-					HighLOD->bEnabled = HighLOD->RequiredModule->bEnabled;
-
-					for (INT LODIndex = 1; LODIndex < LODLevels.Num(); LODIndex++)
-					{
-						UParticleLODLevel* CurrLOD = LODLevels(LODIndex);
-						check(CurrLOD);
-
-						UParticleModule* HighModule;
-						UParticleModule* CurrModule;
-
-						// Type data
-						if (HighLOD->TypeDataModule)
-						{
-							HighModule = HighLOD->TypeDataModule;
-							CurrModule = CurrLOD->TypeDataModule;
-
-							HighModule->LODValidity |= (1 << HighLODIndex);
-							if (HighModule->IsIdentical(CurrModule) || (CurrModule == NULL))
-							{
-								HighModule->LODValidity |= (1 << LODIndex);
-								CurrLOD->TypeDataModule = HighLOD->TypeDataModule;
-							}
-							else
-							{
-								CurrModule->LODValidity |= (1 << LODIndex);
-							}
-						}
-
-						// Required
-						check(HighLOD->RequiredModule);
-						check(CurrLOD->RequiredModule);
-
-						HighModule = HighLOD->RequiredModule;
-						CurrModule = CurrLOD->RequiredModule;
-
-						HighModule->LODValidity |= (1 << HighLODIndex);
-
-						// The required module enabled flag WAS being used for LOD enabled...
-						CurrLOD->bEnabled = CurrModule->bEnabled;
-
-						// Take the bEnabled out of the comparison... but only for Required modules!
-						CurrModule->bEnabled = HighModule->bEnabled;
-						if (HighModule->IsIdentical(CurrModule))
-						{
-							HighModule->LODValidity |= (1 << LODIndex);
-							CurrLOD->RequiredModule = HighLOD->RequiredModule;
-						}
-						else
-						{
-							CurrModule->LODValidity |= (1 << LODIndex);
-						}
-
-						// Spawn
-						check(HighLOD->SpawnModule);
-						check(CurrLOD->SpawnModule);
-
-						HighModule = HighLOD->SpawnModule;
-						CurrModule = CurrLOD->SpawnModule;
-
-						HighModule->LODValidity |= (1 << HighLODIndex);
-						if (HighModule->IsIdentical(CurrModule))
-						{
-							HighModule->LODValidity |= (1 << LODIndex);
-							CurrLOD->SpawnModule = HighLOD->SpawnModule;
-						}
-						else
-						{
-							CurrModule->LODValidity |= (1 << LODIndex);
-						}
-
-						// Remaining modules
-						for (INT ModuleIndex = 0; ModuleIndex < HighLOD->Modules.Num(); ModuleIndex++)
-						{
-							HighModule = HighLOD->Modules(ModuleIndex);
-							CurrModule = CurrLOD->Modules(ModuleIndex);
-
-							HighModule->LODValidity |= (1 << HighLODIndex);
-							if (HighModule->IsIdentical(CurrModule))
-							{
-								HighModule->LODValidity |= (1 << LODIndex);
-								CurrLOD->Modules(ModuleIndex) = HighModule;
-							}
-							else
-							{
-								CurrModule->LODValidity |= (1 << LODIndex);
-							}
-						}
-
-						HighLOD = CurrLOD;
-						HighLODIndex = LODIndex;
-					}
-				}
-			}
-			else
-			{
-				for (INT LODIndex = 0; LODIndex < LODLevels.Num(); LODIndex++)
-				{
-					UParticleLODLevel* CurrLOD = LODLevels(LODIndex);
-					check(CurrLOD);
-
-					UParticleModule* CurrModule;
-
-					// Type data
-					if (CurrLOD->TypeDataModule)
-					{
-						CurrModule = CurrLOD->TypeDataModule;
-						CurrModule->LODValidity |= (1 << LODIndex);
-					}
-
-					// Spawn
-					if (CurrLOD->SpawnModule)
-					{
-						CurrModule = CurrLOD->SpawnModule;
-						CurrModule->LODValidity |= (1 << LODIndex);
-					}
-
-					// Remaining modules
-					for (INT ModuleIndex = 0; ModuleIndex < CurrLOD->Modules.Num(); ModuleIndex++)
-					{
-						CurrModule = CurrLOD->Modules(ModuleIndex);
-						CurrModule->LODValidity |= (1 << LODIndex);
-					}
-				}
-			}
-		}
-	}
-
-	// Fix up the TypeData modules...
-	if (GetLinker() && (GetLinker()->Ver() < VER_PARTICLE_LOD_MODULE_TYPEDATA_FIXUP))
-	{
-		if (IsTemplate() == FALSE)
-		{
-			// Remove duplicate modules across LOD levels where possible...
-			INT HighLODIndex = 0;
-			UParticleLODLevel* HighLOD = LODLevels(HighLODIndex);
-			if (HighLOD->IsTemplate() == FALSE)
-			{
-				// Update the bEnabled flag for the high LOD level...
-				check(HighLOD->RequiredModule);
-				for (INT LODIndex = 1; LODIndex < LODLevels.Num(); LODIndex++)
-				{
-					UParticleLODLevel* CurrLOD = LODLevels(LODIndex);
-					check(CurrLOD);
-
-					UParticleModule* HighModule;
-					UParticleModule* CurrModule;
-
-					// Type data
-					if (HighLOD->TypeDataModule)
-					{
-						HighModule = HighLOD->TypeDataModule;
-						CurrModule = CurrLOD->TypeDataModule;
-
-						HighModule->LODValidity |= (1 << HighLODIndex);
-						if (HighModule->IsIdentical(CurrModule))
-						{
-							HighModule->LODValidity |= (1 << LODIndex);
-							CurrLOD->TypeDataModule = HighLOD->TypeDataModule;
-						}
-						else if (CurrModule == NULL)
-						{
-							HighModule->LODValidity |= (1 << LODIndex);
-							CurrLOD->TypeDataModule = HighLOD->TypeDataModule;
-
-							// Have to resave!
-							MarkPackageDirty(TRUE);
-						}
-						else
-						{
-							CurrModule->LODValidity |= (1 << LODIndex);
-						}
-					}
-
-					HighLOD = CurrLOD;
-					HighLODIndex = LODIndex;
-				}
-			}
-		}
-	}
-
 	ConvertedModules = TRUE;
 
 	// this will look at all of the emitters and then remove ones that some how have become NULL (e.g. from a removal of an Emitter where content
@@ -1250,7 +890,22 @@ void UParticleEmitter::PostLoad()
 		bRegenDup = PSysOuter->bRegenerateLODDuplicate;
 	}
 
+	if (AutogenerateLowestLODLevel(bRegenDup) == FALSE)
+	{
+		warnf(TEXT("Failed to auto-generate low LOD level!"));
+	}
+
 	UpdateModuleLists();
+
+	// The enabled flag of an LOD level is the one stored in its required module.
+	for (INT LODIndex = 0; LODIndex < LODLevels.Num(); LODIndex++)
+	{
+		UParticleLODLevel* LODLevel = LODLevels(LODIndex);
+		if (LODLevel && LODLevel->RequiredModule)
+		{
+			LODLevel->bEnabled	= LODLevel->RequiredModule->bEnabled;
+		}
+	}
 }
 
 void UParticleEmitter::PreEditChange(UProperty* PropertyThatWillChange)
@@ -1333,10 +988,10 @@ void UParticleEmitter::RemoveEmitterCurvesFromEditor(UInterpCurveEdSetup* EdSetu
 			LODLevel->TypeDataModule->RemoveModuleCurvesFromEditor(EdSetup);
 		}
 
-		// Remove the spawn module curves...
-		if (LODLevel->SpawnModule && LODLevel->SpawnModule->IsDisplayedInCurveEd(EdSetup))
+		// Remove the spawn rate curve...
+		if (LODLevel->RequiredModule->IsDisplayedInCurveEd(EdSetup))
 		{
-			LODLevel->SpawnModule->RemoveModuleCurvesFromEditor(EdSetup);
+			EdSetup->RemoveCurve(LODLevel->RequiredModule->SpawnRate.Distribution);
 		}
 
 		// Remove each modules curves as well.
@@ -1361,7 +1016,7 @@ void UParticleEmitter::ChangeEditorColor(FColor& Color, UInterpCurveEdSetup* EdS
 		for (INT CurveIndex = 0; CurveIndex < Tab->Curves.Num(); CurveIndex++)
 		{
 			FCurveEdEntry* Entry	= &(Tab->Curves(CurveIndex));
-			if (LODLevel->SpawnModule->Rate.Distribution == Entry->CurveObject)
+			if (LODLevel->RequiredModule->SpawnRate.Distribution == Entry->CurveObject)
 			{
 				Entry->CurveColor	= Color;
 			}
@@ -1393,138 +1048,144 @@ INT UParticleEmitter::CreateLODLevel(INT LODLevel, UBOOL bGenerateModuleData)
 {
 	INT					LevelIndex		= -1;
 	UParticleLODLevel*	CreatedLODLevel	= NULL;
+	UParticleLODLevel*	HighLODLevel	= NULL;
+	UParticleLODLevel*	LowLODLevel		= NULL;
 
-	if (LODLevels.Num() == 0)
-	{
-		LODLevel = 0;
-	}
-
-	// Is the requested index outside a viable range?
-	if ((LODLevel < 0) || (LODLevel > LODLevels.Num()))
-	{
-		return -1;
-	}
-
-	// NextHighestLODLevel is the one that will be 'copied'
 	UParticleLODLevel*	NextHighestLODLevel	= NULL;
-	INT NextHighIndex = -1;
-	// NextLowestLODLevel is the one (and all ones lower than it) that will have their LOD indices updated
 	UParticleLODLevel*	NextLowestLODLevel	= NULL;
-	INT NextLowIndex = -1;
 
-	// Grab the two surrounding LOD levels...
-	if (LODLevel == 0)
+	if (GetClosestLODLevels(LODLevel, HighLODLevel, LowLODLevel))
 	{
-		// It is being added at the front of the list... (highest)
-		if (LODLevels.Num() > 0)
+		if (HighLODLevel && (HighLODLevel->LevelSetting == LODLevel))
 		{
-			NextHighestLODLevel = LODLevels(0);
-			NextHighIndex = 0;
-			NextLowestLODLevel = NextHighestLODLevel;
-			NextLowIndex = 0;
+			CreatedLODLevel	= HighLODLevel;
 		}
-	}
-	else
-	if (LODLevel > 0)
-	{
-		NextHighestLODLevel = LODLevels(LODLevel - 1);
-		NextHighIndex = LODLevel - 1;
-		if (LODLevel < LODLevels.Num())
+
+		if (LowLODLevel && (LowLODLevel->LevelSetting == LODLevel))
 		{
-			NextLowestLODLevel = LODLevels(LODLevel);
-			NextLowIndex = LODLevel;
+			CreatedLODLevel	= LowLODLevel;
 		}
 	}
 
-	// Update the LODLevel index for the lower levels and
-	// offset the LOD validity flags for the modules...
-	if (NextLowestLODLevel)
+	if (CreatedLODLevel == NULL)
 	{
-		for (INT LowIndex = LODLevels.Num() - 1; LowIndex >= NextLowIndex; LowIndex--)
+		// Create a ParticleLODLevel
+		CreatedLODLevel = ConstructObject<UParticleLODLevel>(UParticleLODLevel::StaticClass(), this);
+		check(CreatedLODLevel);
+
+		CreatedLODLevel->LevelSetting			= LODLevel;
+		CreatedLODLevel->ConvertedModules		= TRUE;
+		CreatedLODLevel->PeakActiveParticles	= 0;
+
+		// Determine where to place it...
+		if (LODLevels.Num() == 0)
 		{
-			UParticleLODLevel* LowRemapLevel = LODLevels(LowIndex);
-			if (LowRemapLevel)
+			LODLevels.InsertZeroed(0, 1);
+			LODLevels(0)	= CreatedLODLevel;
+			CreatedLODLevel->Level	= 0;
+		}
+		else
+		{
+			//@todo. This loop is not needed... We can use HighLODLevel and LowLODLevel obtained above.
+			for (INT CheckIndex = 0; CheckIndex < LODLevels.Num(); CheckIndex++)
 			{
-				LowRemapLevel->SetLevelIndex(LowIndex + 1);
+				UParticleLODLevel* CheckLevel	= LODLevels(CheckIndex);
+				if (CheckLevel->LevelSetting < LODLevel)
+				{
+					NextLowestLODLevel = CheckLevel;
+				}
+				else
+				if (CheckLevel->LevelSetting > LODLevel)
+				{
+					// Insert prior to this setting...
+					LODLevels.InsertZeroed(CheckIndex, 1);
+					LODLevels(CheckIndex)					= CreatedLODLevel;
+					CreatedLODLevel->Level					= CheckIndex;
+					for (INT RemapIndex = CheckIndex + 1; RemapIndex < LODLevels.Num(); RemapIndex++)
+					{
+						UParticleLODLevel* RemapLevel	= LODLevels(RemapIndex);
+						if (RemapLevel)
+						{
+							RemapLevel->Level++;
+						}
+					}
+					break;
+				}
+				else
+				{
+					NextHighestLODLevel	= CheckLevel;
+				}
 			}
 		}
-	}
 
-	// Create a ParticleLODLevel
-	CreatedLODLevel = ConstructObject<UParticleLODLevel>(UParticleLODLevel::StaticClass(), this);
-	check(CreatedLODLevel);
-
-	CreatedLODLevel->Level = LODLevel;
-	CreatedLODLevel->ConvertedModules = TRUE;
-	CreatedLODLevel->PeakActiveParticles = 0;
-
-	// Determine where to place it...
-	if (LODLevels.Num() == 0)
-	{
-		LODLevels.InsertZeroed(0, 1);
-		LODLevels(0) = CreatedLODLevel;
-		CreatedLODLevel->Level	= 0;
-	}
-	else
-	{
-		LODLevels.InsertZeroed(LODLevel, 1);
-		LODLevels(LODLevel) = CreatedLODLevel;
-		CreatedLODLevel->Level = LODLevel;
-	}
-
-	if (NextHighestLODLevel)
-	{
-		// Generate from the higher LOD level
-		if (CreatedLODLevel->GenerateFromLODLevel(NextHighestLODLevel, 100.0, bGenerateModuleData) == FALSE)
+		if (NextLowestLODLevel)
 		{
-			warnf(TEXT("Failed to generate LOD level %d from level %d"), LODLevel, NextHighestLODLevel->Level);
+			// Generate from the more detailed LOD level
+			FLOAT Multiplier	= ((FLOAT)(100 - LODLevel) / (FLOAT)(100 - NextLowestLODLevel->LevelSetting)) * 100.0f;
+			if (CreatedLODLevel->GenerateFromLODLevel(NextLowestLODLevel, Multiplier, bGenerateModuleData) == FALSE)
+			{
+				warnf(TEXT("Failed to generate LOD level %d from level %d (Multiplier = %f)"),
+					LODLevel, NextLowestLODLevel->LevelSetting, Multiplier);
+			}
 		}
+		else
+		if (NextHighestLODLevel)
+		{
+			// Generate from the higher LOD level
+#if 1
+			FLOAT Multiplier	= ((FLOAT)(100 - NextHighestLODLevel->LevelSetting) / (FLOAT)(100 - LODLevel)) * 100.0f;
+			if (CreatedLODLevel->GenerateFromLODLevel(NextHighestLODLevel, Multiplier, bGenerateModuleData) == FALSE)
+			{
+				warnf(TEXT("Failed to generate LOD level %d from level %d (Multiplier = %f)"),
+					LODLevel, NextHighestLODLevel->LevelSetting, Multiplier);
+			}
+#else
+			if (CreatedLODLevel->GenerateFromBoundingLODLevels(HighLODLevel, LowLODLevel) == FALSE)
+			{
+				warnf(TEXT("Failed to generate LOD level %d from levels %d and %d"),
+					LODLevel, HighLODLevel->LevelSetting, LowLODLevel->LevelSetting);
+			}
+#endif
+		}
+		else
+		{
+			// Create the RequiredModule
+			UParticleModuleRequired* RequiredModule	= ConstructObject<UParticleModuleRequired>(UParticleModuleRequired::StaticClass(), GetOuter());
+			check(RequiredModule);
+			CreatedLODLevel->RequiredModule	= RequiredModule;
+
+			// The SpawnRate for the required module
+			check(RequiredModule->SpawnRate.Distribution);
+			UDistributionFloatConstant* ConstantSpawn	= Cast<UDistributionFloatConstant>(RequiredModule->SpawnRate.Distribution);
+			ConstantSpawn->Constant					= 10;
+			ConstantSpawn->bIsDirty					= TRUE;
+			RequiredModule->bUseLocalSpace			= FALSE;
+			RequiredModule->bKillOnDeactivate		= FALSE;
+			RequiredModule->bKillOnCompleted		= FALSE;
+			RequiredModule->EmitterDuration			= 1.0f;
+			RequiredModule->EmitterLoops			= 0;
+			RequiredModule->ParticleBurstMethod		= EPBM_Instant;
+			RequiredModule->BurstList.Empty();
+			RequiredModule->ModuleEditorColor		= FColor::MakeRandomColor();
+			RequiredModule->InterpolationMethod		= PSUVIM_None;
+			RequiredModule->SubImages_Horizontal	= 1;
+			RequiredModule->SubImages_Vertical		= 1;
+			RequiredModule->bScaleUV				= FALSE;
+			RequiredModule->RandomImageTime			= 0.0f;
+			RequiredModule->RandomImageChanges		= 0;
+			RequiredModule->bDirectUV				= FALSE;
+			RequiredModule->EmitterRenderMode		= ERM_Normal;
+			RequiredModule->EmitterEditorColor		= FColor::MakeRandomColor();
+			RequiredModule->bEnabled				= TRUE;
+
+			// Copy the TypeData module
+			CreatedLODLevel->TypeDataModule			= NULL;
+		}
+
+		LevelIndex	= CreatedLODLevel->Level;
+
+		MarkPackageDirty();
 	}
-	else
-	{
-		// Create the RequiredModule
-		UParticleModuleRequired* RequiredModule	= ConstructObject<UParticleModuleRequired>(UParticleModuleRequired::StaticClass(), GetOuter());
-		check(RequiredModule);
-		CreatedLODLevel->RequiredModule	= RequiredModule;
-
-		// The SpawnRate for the required module
-		RequiredModule->bUseLocalSpace			= FALSE;
-		RequiredModule->bKillOnDeactivate		= FALSE;
-		RequiredModule->bKillOnCompleted		= FALSE;
-		RequiredModule->EmitterDuration			= 1.0f;
-		RequiredModule->EmitterLoops			= 0;
-		RequiredModule->ParticleBurstMethod		= EPBM_Instant;
-		RequiredModule->ModuleEditorColor		= FColor::MakeRandomColor();
-		RequiredModule->InterpolationMethod		= PSUVIM_None;
-		RequiredModule->SubImages_Horizontal	= 1;
-		RequiredModule->SubImages_Vertical		= 1;
-		RequiredModule->bScaleUV				= FALSE;
-		RequiredModule->RandomImageTime			= 0.0f;
-		RequiredModule->RandomImageChanges		= 0;
-		RequiredModule->bDirectUV				= FALSE;
-		RequiredModule->EmitterRenderMode		= ERM_Normal;
-		RequiredModule->EmitterEditorColor		= FColor::MakeRandomColor();
-		RequiredModule->bEnabled				= TRUE;
-
-		RequiredModule->LODValidity = 1;
-
-		// There must be a spawn module as well...
-		UParticleModuleSpawn* SpawnModule = ConstructObject<UParticleModuleSpawn>(UParticleModuleSpawn::StaticClass(), GetOuter());
-		check(SpawnModule);
-		CreatedLODLevel->SpawnModule = SpawnModule;
-		SpawnModule->LODValidity = 1;
-		UDistributionFloatConstant* ConstantSpawn	= Cast<UDistributionFloatConstant>(SpawnModule->Rate.Distribution);
-		ConstantSpawn->Constant					= 10;
-		ConstantSpawn->bIsDirty					= TRUE;
-		SpawnModule->BurstList.Empty();
-
-		// Copy the TypeData module
-		CreatedLODLevel->TypeDataModule			= NULL;
-	}
-
-	LevelIndex	= CreatedLODLevel->Level;
-
-	MarkPackageDirty();
 
 	return LevelIndex;
 }
@@ -1532,7 +1193,7 @@ INT UParticleEmitter::CreateLODLevel(INT LODLevel, UBOOL bGenerateModuleData)
 /** IsLODLevelValid
  *	Returns TRUE if the given LODLevel is one of the array entries.
  *	Intended for editor-time usage.
- *	Assumes that the given LODLevel will be in the [0..(NumLODLevels - 1)] range.
+ *	Assumes that the given LODLevel will be in the [0..100] range.
  *	
  *	@return FALSE if the requested LODLevel is not valid.
  *			TRUE if the requested LODLevel is valid.
@@ -1542,7 +1203,7 @@ UBOOL UParticleEmitter::IsLODLevelValid(INT LODLevel)
 	for (INT LODIndex = 0; LODIndex < LODLevels.Num(); LODIndex++)
 	{
 		UParticleLODLevel* CheckLODLevel	= LODLevels(LODIndex);
-		if (CheckLODLevel->Level == LODLevel)
+		if (CheckLODLevel->LevelSetting == LODLevel)
 		{
 			return TRUE;
 		}
@@ -1560,11 +1221,14 @@ void UParticleEmitter::EditorUpdateCurrentLOD(FParticleEmitterInstance* Instance
 {
 	UParticleLODLevel*	CurrentLODLevel	= NULL;
 	UParticleLODLevel*	Higher			= NULL;
+	UParticleLODLevel*	Lower			= NULL;
 
-	for (INT LevelIndex = 0; LevelIndex < LODLevels.Num(); LevelIndex++)
+	for (INT LevelIndex = 0; LevelIndex < (LODLevels.Num() - 1); LevelIndex++)
 	{
 		Higher	= LODLevels(LevelIndex);
-		if (Higher->Level == Instance->Component->EditorLODLevel)
+		Lower	= LODLevels(LevelIndex + 1);
+		if ((Higher->LevelSetting <= Instance->Component->EditorLODLevel) &&
+			(Lower->LevelSetting > Instance->Component->EditorLODLevel))
 		{
 			CurrentLODLevel	= Higher;
 			break;
@@ -1573,8 +1237,10 @@ void UParticleEmitter::EditorUpdateCurrentLOD(FParticleEmitterInstance* Instance
 
 	if (CurrentLODLevel == NULL)
 	{
-		CurrentLODLevel = LODLevels(0);
+		// At or past the lowest setting; an emitter with a single level uses that one.
+		CurrentLODLevel	= Lower ? Lower : LODLevels(0);
 	}
+
 	Instance->CurrentLODLevelIndex	= CurrentLODLevel->Level;
 	Instance->CurrentLODLevel		= CurrentLODLevel;
 	Instance->EmitterDuration		= Instance->EmitterDurations(Instance->CurrentLODLevelIndex);
@@ -1600,6 +1266,131 @@ UParticleLODLevel* UParticleEmitter::GetLODLevel(INT LODLevel)
 	return LODLevels(LODLevel);
 }
 
+/**	GetClosestLODLevel
+ *	Returns the closest LODLevel to the requested value.
+ *	Intended for game-time usage.
+ *	Assumes that the given LODLevel will be in the [0..100] range.
+ *
+ *	@param	LODLevel - the desired LOD level in the range [0..100].
+ *
+ *	@return	Pointer to the closed UParticleLODLevel.
+ */
+UParticleLODLevel* UParticleEmitter::GetClosestLODLevel(INT LODLevel)
+{
+	UParticleLODLevel* HigherLOD;
+	UParticleLODLevel* LowerLOD;
+
+	if (GetClosestLODLevels(LODLevel, HigherLOD, LowerLOD))
+	{
+		INT	HighDiff	= HigherLOD ? (HigherLOD->Level - LODLevel) : 100;
+		INT	LowDiff		= LowerLOD ? (LODLevel - LowerLOD->Level) : 0;
+
+		if (HighDiff < LowDiff)
+		{
+			return HigherLOD;
+		}
+		else
+		{
+			return LowerLOD;
+		}
+	}
+	
+	return NULL;
+}
+
+/**	GetClosestLODLevels
+ *	Returns the two closest UParticleLODLevels to the requested value.
+ *	Intended for editor usage.
+ *	Assumes that the given LODLevel will be in the [0..100] range.
+ *
+ *	@param	LODLevel	- The requested LOD level, range [0..100].
+ *	@param	HigherLOD	- Filled in with the higher LOD level.
+ *	@param	LowerLOD	- Filled in with the lower LOD level.
+ *
+ *	@return	TRUE if successful.
+ *			FALSE if not.
+ */
+UBOOL UParticleEmitter::GetClosestLODLevels(INT LODLevel, UParticleLODLevel*& HigherLOD, UParticleLODLevel*& LowerLOD)
+{
+	HigherLOD	= NULL;
+	LowerLOD	= NULL;
+
+	INT	CurrentLowDiff	= 101;
+	INT	CurrentHighDiff	= 101;
+
+	for (INT LODLevelIndex = 0; LODLevelIndex < LODLevels.Num(); LODLevelIndex++)
+	{
+		UParticleLODLevel* CheckLevel = LODLevels(LODLevelIndex);
+		if (CheckLevel)
+		{
+			if ((CheckLevel->LevelSetting - LODLevel) < 0)
+			{
+				INT	Diff = LODLevel - CheckLevel->LevelSetting;
+				if (Diff < CurrentHighDiff)
+				{
+					CurrentHighDiff	= Diff;
+					HigherLOD		= CheckLevel;
+				}
+			}
+			else
+			if ((CheckLevel->LevelSetting - LODLevel) > 0)
+			{
+				INT	Diff = CheckLevel->LevelSetting - LODLevel;
+				if (Diff < CurrentLowDiff)
+				{
+					CurrentLowDiff	= Diff;
+					LowerLOD		= CheckLevel;
+				}
+			}
+			else
+			{
+				CurrentHighDiff	= 0;
+				CurrentLowDiff	= 0;
+				HigherLOD		= CheckLevel;
+				LowerLOD		= CheckLevel;
+			}
+		}
+	}
+
+	return TRUE;
+}
+
+UBOOL UParticleEmitter::GetLODLevelModules(INT LODLevel, TArray<UParticleModule*>*& LevelModules)
+{
+	return FALSE;
+}
+
+UBOOL UParticleEmitter::GetClosestLODLevelModules(INT LODLevel, TArray<UParticleModule*>*& HigherLODModule, TArray<UParticleModule*>*& LowerLODModules)
+{
+	return FALSE;
+}
+
+UBOOL UParticleEmitter::GetLODLevelSpawnModules(INT LODLevel, TArray<UParticleModule*>*& LevelSpawnModules)
+{
+	return FALSE;
+}
+
+UBOOL UParticleEmitter::GetClosestLODLevelSpawnModules(INT LODLevel, 
+													   TArray<UParticleModule*>*& HigherLODSpawnModule, 
+													   TArray<UParticleModule*>*& LowerLODSpawnModules
+													   )
+{
+	return FALSE;
+}
+
+UBOOL UParticleEmitter::GetLODLevelUpdateModules(INT LODLevel, TArray<UParticleModule*>*& LevelUpdateModules)
+{
+	return FALSE;
+}
+
+UBOOL UParticleEmitter::GetClosestLODLevelUpdateModules(INT LODLevel, 
+														TArray<UParticleModule*>*& HigherLODUpdateModule, 
+														TArray<UParticleModule*>*& LowerLODUpdateModules
+														)
+{
+	return FALSE;
+}
+
 /**
  *	Autogenerate the lowest LOD level...
  *
@@ -1609,15 +1400,39 @@ UParticleLODLevel* UParticleEmitter::GetLODLevel(INT LODLevel)
  */
 UBOOL UParticleEmitter::AutogenerateLowestLODLevel(UBOOL bDuplicateHighest)
 {
+	for (INT LODIndex = 0; LODIndex < LODLevels.Num(); LODIndex++)
+	{
+		UParticleLODLevel* LODLevel	= LODLevels(LODIndex);
+		if (LODLevel)
+		{
+			if (LODLevel->LevelSetting == 100)
+			{
+				// Make sure it's the last on in the array!
+				if (LODIndex != (LODLevels.Num() - 1))
+				{
+					warnf(TEXT("Lowest LOD level is not the last in the array!"));
+				}
+
+				// Check each module...
+
+				return TRUE;
+			}
+		}
+	}
+
 	// Didn't find it?
 	if (LODLevels.Num() == 1)
 	{
 		// We need to generate it...
+//		debugf(TEXT("Autogeneration of lowest LOD level commencing..."));
+
+		// 
 		LODLevels.InsertZeroed(1, 1);
 		UParticleLODLevel* LODLevel = ConstructObject<UParticleLODLevel>(UParticleLODLevel::StaticClass(), this);
 		check(LODLevel);
 		LODLevels(1)					= LODLevel;
 		LODLevel->Level					= 1;
+		LODLevel->LevelSetting			= 100;
 		LODLevel->ConvertedModules		= TRUE;
 		LODLevel->PeakActiveParticles	= 0;
 
@@ -1653,8 +1468,13 @@ UBOOL UParticleEmitter::AutogenerateLowestLODLevel(UBOOL bDuplicateHighest)
 		MarkPackageDirty();
 		return TRUE;
 	}
+	else
+	{
+		// There are multiple LOD levels, but none is the lowest.
+		warnf(TEXT("No lowest LOD level in multi-entry array!"));
+	}
 
-	return TRUE;
+	return FALSE;
 }
 
 /**
@@ -1758,14 +1578,6 @@ void UParticleEmitter::GetParametersUtilized(TArray<FString>& ParticleSysParamLi
 				LODLevel->RequiredModule->GetParticleSysParamsUtilized(ParticleSysParamList);
 				LODLevel->RequiredModule->GetParticleParametersUtilized(ParticleParameterList);
 				ProcessedModules.AddUniqueItem(LODLevel->RequiredModule);
-			}
-
-			check(LODLevel->SpawnModule);
-			if (ProcessedModules.FindItem(LODLevel->SpawnModule, FindIndex) == FALSE)
-			{
-				LODLevel->SpawnModule->GetParticleSysParamsUtilized(ParticleSysParamList);
-				LODLevel->SpawnModule->GetParticleParametersUtilized(ParticleParameterList);
-				ProcessedModules.AddUniqueItem(LODLevel->SpawnModule);
 			}
 
 			if (LODLevel->TypeDataModule)
@@ -1884,8 +1696,7 @@ void UParticleSpriteEmitter::SetToSensibleDefaults()
 	UParticleLODLevel* LODLevel = LODLevels(0);
 
 	// Spawn rate
-	LODLevel->SpawnModule->LODValidity = 1;
-	UDistributionFloatConstant* SpawnRateDist = Cast<UDistributionFloatConstant>(LODLevel->SpawnModule->Rate.Distribution);
+	UDistributionFloatConstant* SpawnRateDist = Cast<UDistributionFloatConstant>(LODLevel->RequiredModule->SpawnRate.Distribution);
 	if (SpawnRateDist)
 	{
 		SpawnRateDist->Constant = 20.f;
@@ -1902,7 +1713,6 @@ void UParticleSpriteEmitter::SetToSensibleDefaults()
 		LifetimeDist->Max = 1.0f;
 		LifetimeDist->bIsDirty = TRUE;
 	}
-	LifetimeModule->LODValidity = 1;
 	LODLevel->Modules.AddItem(LifetimeModule);
 
 	// Size module
@@ -1914,7 +1724,6 @@ void UParticleSpriteEmitter::SetToSensibleDefaults()
 		SizeDist->Max = FVector(25.f, 25.f, 25.f);
 		SizeDist->bIsDirty = TRUE;
 	}
-	SizeModule->LODValidity = 1;
 	LODLevel->Modules.AddItem(SizeModule);
 
 	// Initial velocity module
@@ -1926,7 +1735,6 @@ void UParticleSpriteEmitter::SetToSensibleDefaults()
 		VelDist->Max = FVector(10.f, 10.f, 100.f);
 		VelDist->bIsDirty = TRUE;
 	}
-	VelModule->LODValidity = 1;
 	LODLevel->Modules.AddItem(VelModule);
 
 	PostEditChange(NULL);
@@ -3049,7 +2857,7 @@ void UParticleSystemComponent::SetTemplate(class UParticleSystem* NewTemplate)
 	}
 }
 
-void UParticleSystemComponent::ActivateSystem(UBOOL bFlagAsJustAttached)
+void UParticleSystemComponent::ActivateSystem()
 {
 	SCOPE_CYCLE_COUNTER(STAT_ParticleActivateTime);
 
@@ -3085,11 +2893,6 @@ if (Template)
 
 	if( GIsAllowingParticles )
 	{
-		if (bFlagAsJustAttached)
-		{
-			bJustAttached = TRUE;
-		}
-
 		// Stop suppressing particle spawning.
 		bSuppressSpawning = FALSE;
 		
@@ -3917,7 +3720,7 @@ void UParticleSystemComponent::SetLODLevel(int InLODLevel)
 				Instance->KillOnDeactivate = Instance->CurrentLODLevel->RequiredModule->bKillOnDeactivate;
 
 				// Check for bursts that should have been fired already...
-				UParticleModuleSpawn* SpawnModule = Instance->CurrentLODLevel->SpawnModule;
+				UParticleModuleRequired* RequiredModule = Instance->CurrentLODLevel->RequiredModule;
 				FLODBurstFired* BurstFired = NULL;
 
 				if (Instance->CurrentLODLevelIndex < Instance->BurstFired.Num())
@@ -3931,14 +3734,14 @@ void UParticleSystemComponent::SetLODLevel(int InLODLevel)
 					BurstFired = &(Instance->BurstFired(Instance->CurrentLODLevelIndex));
 				}
 
-				if (BurstFired->BurstFired.Num() < SpawnModule->BurstList.Num())
+				if (BurstFired->BurstFired.Num() < RequiredModule->BurstList.Num())
 				{
-					BurstFired->BurstFired.AddZeroed(SpawnModule->BurstList.Num() - BurstFired->BurstFired.Num());
+					BurstFired->BurstFired.AddZeroed(RequiredModule->BurstList.Num() - BurstFired->BurstFired.Num());
 				}
 
-				for (INT BurstIndex = 0; BurstIndex < SpawnModule->BurstList.Num(); BurstIndex++)
+				for (INT BurstIndex = 0; BurstIndex < RequiredModule->BurstList.Num(); BurstIndex++)
 				{
-					if (SpawnModule->BurstList(BurstIndex).Time < Instance->EmitterTime)
+					if (RequiredModule->BurstList(BurstIndex).Time < Instance->EmitterTime)
 					{
 						BurstFired->BurstFired(BurstIndex) = TRUE;
 					}
@@ -4226,66 +4029,6 @@ UBOOL UParticleSystemComponent::GetVectorParameter(const FName InName,FVector& O
 		if (Param.Name == InName && Param.ParamType == PSPT_Vector)
 		{
 			OutVector = Param.Vector;
-			return TRUE;
-		}
-	}
-
-	return FALSE;
-}
-
-/**
- *	Retrieve the Color parameter value for the given name.
- *
- *	@param	InName		Name of the parameter
- *	@param	OutColor	The value of the parameter found
- *
- *	@return	TRUE		Parameter was found - OutColor is valid
- *			FALSE		Parameter was not found - OutColor is invalid
- */
-UBOOL UParticleSystemComponent::GetColorParameter(const FName InName,FColor& OutColor)
-{
-	// Always fail if we pass in no name.
-	if(InName == NAME_None)
-	{
-		return FALSE;
-	}
-
-	for (INT i = 0; i < InstanceParameters.Num(); i++)
-	{
-		FParticleSysParam& Param = InstanceParameters(i);
-		if (Param.Name == InName && Param.ParamType == PSPT_Color)
-		{
-			OutColor = Param.Color;
-			return TRUE;
-		}
-	}
-
-	return FALSE;
-}
-
-/**
- *	Retrieve the Actor parameter value for the given name.
- *
- *	@param	InName		Name of the parameter
- *	@param	OutActor	The value of the parameter found
- *
- *	@return	TRUE		Parameter was found - OutActor is valid
- *			FALSE		Parameter was not found - OutActor is invalid
- */
-UBOOL UParticleSystemComponent::GetActorParameter(const FName InName,class AActor*& OutActor)
-{
-	// Always fail if we pass in no name.
-	if (InName == NAME_None)
-	{
-		return FALSE;
-	}
-
-	for (INT i = 0; i < InstanceParameters.Num(); i++)
-	{
-		FParticleSysParam& Param = InstanceParameters(i);
-		if (Param.Name == InName && Param.ParamType == PSPT_Actor)
-		{
-			OutActor = Param.Actor;
 			return TRUE;
 		}
 	}

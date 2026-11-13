@@ -12,8 +12,6 @@
 #include "EngineSequenceClasses.h"
 #include "DebugRenderSceneProxy.h"
 
-IMPLEMENT_CLASS(APathBlockingVolume);
-
 const FOctreeNodeBounds FNavigationOctree::RootNodeBounds(FVector(0,0,0),HALF_WORLD_MAX);
 /** maximum objects we can have in one node before we split it */
 #define MAX_OBJECTS_PER_NODE 10
@@ -123,12 +121,6 @@ void AActor::SetCollisionForPathBuilding(UBOOL bNowPathBuilding)
 		bPathTemp = FALSE;
 		SetCollision(TRUE, bBlockActors, bIgnoreEncroachers);
 	}
-}
-
-void APathBlockingVolume::SetCollisionForPathBuilding(UBOOL bNowPathBuilding)
-{
-	// turn ON collision when path building
-	SetCollision(bNowPathBuilding, bBlockActors, bIgnoreEncroachers);
 }
 
 void AScout::SetPathCollision(UBOOL bEnabled)
@@ -626,7 +618,7 @@ void AScout::BuildCover( UBOOL bFromDefinePaths )
 		bBuildCancelled = GEngine->GetMapBuildCancelled();
 	}
 
-	// Pass for other links (ie exposed links)
+	// Pass for other links (ie danger links)
 	NumDone = 0;
 	for( ACoverLink *Link = Info->CoverList; Link != NULL && !bBuildCancelled; Link = Link->NextCoverLink, NumDone++ )
 	{
@@ -649,10 +641,10 @@ void AScout::BuildCover( UBOOL bFromDefinePaths )
 				for (INT Idx = 0; Idx < Link->Slots(SlotIdx).FireLinks.Num(); Idx++)
 				{
 					FFireLink &FireLink = Link->Slots(SlotIdx).FireLinks(Idx);
-					if (*FireLink.TargetMarker != NULL &&
-						 FireLink.TargetMarker->GetOutermost() != Link->GetOutermost())
+					if (*FireLink.TargetLink != NULL &&
+						 FireLink.TargetLink->GetOutermost() != Link->GetOutermost())
 					{
-						FireLink.TargetMarker.Guid = FireLink.TargetMarker->NavGuid;
+						FireLink.TargetLink.Guid = FireLink.TargetLink->NavGuid;
 						Link->bHasCrossLevelPaths = TRUE;
 					}
 				}

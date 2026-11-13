@@ -41,11 +41,9 @@
 #include "EngineAnimClasses.h"
 #include "EngineDecalClasses.h"
 #include "EngineFogVolumeClasses.h"
-#include "EngineMeshClasses.h"
 #include "EnginePrefabClasses.h"
 //#include "EngineTerrainClasses.h" // included by UnTerrain.h below
 #include "EngineFoliageClasses.h"
-#include "EngineFluidClasses.h"
 #include "EngineSpeedTreeClasses.h"
 #include "UnTerrain.h"
 #include "UnCodecs.h"

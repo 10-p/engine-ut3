@@ -15,14 +15,12 @@
 #include "EngineAnimClasses.h"
 #include "EngineDecalClasses.h"
 #include "EngineFogVolumeClasses.h"
-#include "EngineMeshClasses.h"
 #include "EnginePrefabClasses.h"
 #include "EngineUserInterfaceClasses.h"
 #include "EngineUIPrivateClasses.h"
 #include "EngineUISequenceClasses.h"
 #include "EngineFoliageClasses.h"
 #include "EngineSpeedTreeClasses.h"
-#include "EngineFluidClasses.h"
 #include "LensFlare.h"
 #include "UnStatChart.h"
 #include "UnNet.h"
@@ -60,7 +58,6 @@
 #include "EngineAnimClasses.h"
 #include "EngineDecalClasses.h"
 #include "EngineFogVolumeClasses.h"
-#include "EngineMeshClasses.h"
 #include "EnginePrefabClasses.h"
 #include "EngineUserInterfaceClasses.h"
 #include "EngineUIPrivateClasses.h"
@@ -69,7 +66,6 @@
 #include "EngineFoliageClasses.h"
 #include "EngineSpeedTreeClasses.h"
 #include "EngineLensFlareClasses.h"
-#include "EngineFluidClasses.h"
 #undef AUTOGENERATE_FUNCTION
 #undef AUTOGENERATE_NAME
 #undef NAMES_ONLY
@@ -93,7 +89,6 @@
 #include "EngineAnimClasses.h"
 #include "EngineDecalClasses.h"
 #include "EngineFogVolumeClasses.h"
-#include "EngineMeshClasses.h"
 #include "EnginePrefabClasses.h"
 #include "EngineUserInterfaceClasses.h"
 #include "EngineUIPrivateClasses.h"
@@ -102,7 +97,6 @@
 #include "EngineFoliageClasses.h"
 #include "EngineSpeedTreeClasses.h"
 #include "EngineLensFlareClasses.h"
-#include "EngineFluidClasses.h"
 #undef AUTOGENERATE_FUNCTION
 #undef AUTOGENERATE_NAME
 #undef NATIVES_ONLY
@@ -122,7 +116,6 @@ void AutoInitializeRegistrantsEngine( INT& Lookup )
 	AUTO_INITIALIZE_REGISTRANTS_ENGINE_ANIM
 	AUTO_INITIALIZE_REGISTRANTS_ENGINE_DECAL
 	AUTO_INITIALIZE_REGISTRANTS_ENGINE_FOGVOLUME
-	AUTO_INITIALIZE_REGISTRANTS_ENGINE_MESH
 	AUTO_INITIALIZE_REGISTRANTS_ENGINE_INTERPOLATION
 	AUTO_INITIALIZE_REGISTRANTS_ENGINE_MATERIAL
 	AUTO_INITIALIZE_REGISTRANTS_ENGINE_PARTICLE
@@ -137,7 +130,6 @@ void AutoInitializeRegistrantsEngine( INT& Lookup )
 	AUTO_INITIALIZE_REGISTRANTS_ENGINE_SCENE
 	AUTO_INITIALIZE_REGISTRANTS_ENGINE_SOUNDNODE
 	AUTO_INITIALIZE_REGISTRANTS_ENGINE_FOLIAGE
-	AUTO_INITIALIZE_REGISTRANTS_ENGINE_FLUID
 	AUTO_INITIALIZE_REGISTRANTS_ENGINE_SPEEDTREE
 	AUTO_INITIALIZE_REGISTRANTS_ENGINE_LENSFLARE
 }
@@ -163,7 +155,6 @@ void AutoGenerateNamesEngine()
 	#include "EngineAnimClasses.h"
 	#include "EngineDecalClasses.h"
 	#include "EngineFogVolumeClasses.h"
-	#include "EngineMeshClasses.h"
 	#include "EnginePrefabClasses.h"
 	#include "EngineUserInterfaceClasses.h"
 	#include "EngineUIPrivateClasses.h"
@@ -172,7 +163,6 @@ void AutoGenerateNamesEngine()
 	#include "EngineFoliageClasses.h"
 	#include "EngineSpeedTreeClasses.h"
 	#include "EngineLensFlareClasses.h"
-	#include "EngineFluidClasses.h"
 	#undef AUTOGENERATE_FUNCTION
 	#undef AUTOGENERATE_NAME
 	#undef NAMES_ONLY
@@ -191,6 +181,8 @@ void AutoGenerateNamesEngine()
 UEngine*		GEngine			= NULL;
 /** TRUE if we allow shadow volumes. FALSE will strip out any vertex data needed for shadow volumes (less memory) */
 UBOOL			GAllowShadowVolumes = TRUE;
+UBOOL			GAllowBetterModulatedShadows = FALSE;
+UBOOL			GWorldWasLoadedThisTick = FALSE;
 
 #if !FINAL_RELEASE
 /** TRUE if we debug material names with SCOPED_DRAW_EVENT. Toggle with "ShowMaterialDrawEvents" console command. */
@@ -400,11 +392,6 @@ void UEngine::InitializeObjectReferences()
 	if( RandomAngleTexture == NULL )
 	{
 		RandomAngleTexture = LoadObject<UTexture2D>(NULL, *RandomAngleTextureName, NULL, LOAD_None, NULL);	
-	}
-
-	if( RandomNormalTexture == NULL )
-	{
-		RandomNormalTexture = LoadObject<UTexture2D>(NULL, *RandomNormalTextureName, NULL, LOAD_None, NULL);	
 	}
 
 	if ( DefaultPhysMaterial == NULL )
@@ -700,19 +687,10 @@ UBOOL UEngine::PlayLoadMapMovie()
 /**
  * Stops the current movie
  *
- * @param bDelayStopUntilGameHasRendered If TRUE, the engine will delay stopping the movie until after the game has rendered at least one frame
  */
-void UEngine::StopMovie(UBOOL bDelayStopUntilGameHasRendered)
+void UEngine::StopMovie()
 {
-	// delay if desired
-	if (bDelayStopUntilGameHasRendered)
-	{
-		GFullScreenMovie->GameThreadRequestDelayedStopMovie();
-	}
-	else
-	{
-		GFullScreenMovie->GameThreadStopMovie(0, FALSE, TRUE);
-	}
+	GFullScreenMovie->GameThreadStopMovie(0, FALSE, TRUE);
 }
 
 /**
@@ -1121,20 +1099,6 @@ UBOOL UEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 	else if( ParseCommand(&Cmd,TEXT("DISTFACTORSTATS")) )
 	{
 		DumpDistanceFactorChart();
-		return TRUE;
-	}
-	else if( ParseCommand(&Cmd,TEXT("TOGGLEAO")) )
-	{
-		extern UBOOL GRenderAmbientOcclusion;
-		FlushRenderingCommands();
-		GRenderAmbientOcclusion = !GRenderAmbientOcclusion;
-		return TRUE;
-	}
-	else if( ParseCommand(&Cmd,TEXT("TOGGLESCENE")) )
-	{
-		extern UBOOL GAOCombineWithSceneColor;
-		FlushRenderingCommands();
-		GAOCombineWithSceneColor = !GAOCombineWithSceneColor;
 		return TRUE;
 	}
 	else if( ParseCommand(&Cmd,TEXT("rebuilddistro")) )

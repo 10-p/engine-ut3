@@ -45,12 +45,13 @@ var						int						PeakActiveParticles;
 
 cpptext
 {
-	virtual void	PostEditChange(UProperty* PropertyThatChanged);
+	virtual void						PostEditChange(UProperty* PropertyThatChanged);
 
-	virtual void	PostLoad();
-	virtual void	UpdateModuleLists();
+	virtual void						PostLoad();
+	virtual void						UpdateModuleLists();
 
-	virtual UBOOL	GenerateFromLODLevel(UParticleLODLevel* SourceLODLevel, FLOAT Percentage, UBOOL bGenerateModuleData = TRUE);
+	virtual UBOOL						GenerateFromLODLevel(UParticleLODLevel* SourceLODLevel, FLOAT Percentage, UBOOL bGenerateModuleData = TRUE);
+	virtual UBOOL						GenerateFromBoundingLODLevels(UParticleLODLevel* HighLODLevel, UParticleLODLevel* LowLODLevel, UBOOL bGenerateModuleData = TRUE);
 
 	/**
 	 *	CalculateMaxActiveParticleCount
@@ -60,40 +61,11 @@ cpptext
 	 *	@return		The maximum active particle count for the LOD level.
 	 */
 	virtual INT	CalculateMaxActiveParticleCount();
-
-	/**
-	 *	Update to the new SpawnModule method
-	 */
-	void	ConvertToSpawnModule();
-		
-	/**
-	 *	Return the index of the given module if it is contained in the LOD level
-	 */
-	INT		GetModuleIndex(UParticleModule* InModule);
-
-	/**
-	 *	Return the module at the given index if it is contained in the LOD level
-	 */
-	UParticleModule* GetModuleAtIndex(INT InIndex);
-
-	/**
-	 *	Sets the LOD 'Level' to the given value, properly updating the modules LOD validity settings.
-	 */
-	virtual void	SetLevelIndex(INT InLevelIndex);
-
+	
 	// For Cascade
 	void	AddCurvesToEditor(UInterpCurveEdSetup* EdSetup);
 	void	RemoveCurvesFromEditor(UInterpCurveEdSetup* EdSetup);
 	void	ChangeEditorColor(FColor& Color, UInterpCurveEdSetup* EdSetup);
-	/**
-	 *	Return TRUE if the given module is editable for this LOD level.
-	 *	
-	 *	@param	InModule	The module of interest.
-	 *	@return	TRUE		If it is editable for this LOD level.
-	 *			FALSE		If it is not.
-	 */
-	UBOOL	IsModuleEditable(UParticleModule* InModule);
-
 }
 
 defaultproperties

@@ -2173,10 +2173,11 @@ UBOOL UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, FString& Er
 	{
 		// this will stop the movie we started at the start of loadmap
 		// passing TRUE so that the movie will be delayed being stopped until the game has rendered a frame
-		StopMovie(TRUE);
+		// stop the movie once the game has rendered a frame
+		GFullScreenMovie->GameThreadRequestDelayedStopMovie();
 	}
 
-	bWorldWasLoadedThisTick = TRUE;
+	GWorldWasLoadedThisTick = TRUE;
 
 	// Successfully started local level.
 	return TRUE;
@@ -2826,9 +2827,9 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 	UBOOL bSeamlessTravelLoadedWorld = FALSE;
 	if (GSeamlessTravelHandler.IsInTransition())
 	{
-		UBOOL bPrevWorldWasLoaded = bWorldWasLoadedThisTick;
+		UBOOL bPrevWorldWasLoaded = GWorldWasLoadedThisTick;
 		GSeamlessTravelHandler.Tick();
-		if (!bPrevWorldWasLoaded && bWorldWasLoadedThisTick)
+		if (!bPrevWorldWasLoaded && GWorldWasLoadedThisTick)
 		{
 			bSeamlessTravelLoadedWorld = TRUE;
 		}
@@ -2860,7 +2861,7 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 	// reset "world was loaded" flag unless seamless travel just did so above (as in that case we want to fully execute this function before resetting it)
 	if (!bSeamlessTravelLoadedWorld)
 	{
-		bWorldWasLoadedThisTick = FALSE;
+		GWorldWasLoadedThisTick = FALSE;
 	}
 
 	// Handle server travelling.
@@ -2908,7 +2909,7 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 			debugf(TEXT("-->\"No connection\" error"));
 
 			// stop the connecting movie
-			StopMovie(FALSE);
+			StopMovie();
 
 			// Pending connect failed.
 #if OLD_CONNECTION_FAILURE_CODE
@@ -2944,7 +2945,7 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 			FString Error;
 
 			// stop the connecting movie so the new movie can have the overlays drawn on
-			StopMovie(FALSE);
+			StopMovie();
 
 			const UBOOL bLoadedMapSuccessfully = LoadMap( GPendingLevel->URL, GPendingLevel, Error );
 			if( !bLoadedMapSuccessfully || Error != TEXT("") )
@@ -3027,7 +3028,7 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 #if STATS	// Can't do this within the malloc classes as they get initialized before the stats
 	FStatGroup* MemGroup = GStatManager.GetGroup(STATGROUP_Memory);
 	// Update memory stats.
-	if(( MemGroup->bShowGroup == TRUE ) || ( GWorld != NULL && GWorld->GetGameInfo() != NULL && GWorld->GetGameInfo()->bDoingMemStartupStats == TRUE )  ) 
+	if(( MemGroup->bShowGroup == TRUE ) || ( GWorld != NULL && FALSE )  ) 
 	{
 #if PS3
 		// handle special memory regions of PS3

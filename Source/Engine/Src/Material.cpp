@@ -7,6 +7,8 @@
 #include "EngineMaterialClasses.h"
 #include "EngineDecalClasses.h"
 
+static FName GetParameterExpressionName(UMaterialExpressionParameter* Expression);
+
 IMPLEMENT_CLASS(UMaterial);
 
 FMaterialResource::FMaterialResource(UMaterial* InMaterial):
@@ -29,7 +31,8 @@ INT FMaterialResource::CompileProperty(EMaterialShaderPlatform MatPlatform,EMate
 	case MP_DiffuseColor:
 		return Compiler->Mul(Compiler->ForceCast(Material->DiffuseColor.Compile(Compiler,FColor(0,0,0)),MCT_Float3),Compiler->Sub(Compiler->Constant(1.0f),SelectionColorIndex));
 	case MP_DiffusePower:
-		return Material->DiffusePower.Compile(Compiler,1.0f);
+		// retail materials have no diffuse power input
+		return Compiler->Constant(1.0f);
 	case MP_SpecularColor: return Material->SpecularColor.Compile(Compiler,FColor(0,0,0));
 	case MP_SpecularPower: return Material->SpecularPower.Compile(Compiler,15.0f);
 	case MP_Normal: return Material->Normal.Compile(Compiler,FVector(0,0,1));
@@ -1169,11 +1172,11 @@ UBOOL UMaterial::AddExpressionParameter(UMaterialExpression* Expression)
 	{
 		UMaterialExpressionParameter *Param = (UMaterialExpressionParameter*)Expression;
 
-		TArray<UMaterialExpression*> *ExpressionList = EditorParameters.Find(Param->ParameterName);
+		TArray<UMaterialExpression*> *ExpressionList = EditorParameters().Find(GetParameterExpressionName(Param));
 
 		if(!ExpressionList)
 		{
-			ExpressionList = &EditorParameters.Set(Param->ParameterName, TArray<UMaterialExpression*>());
+			ExpressionList = &EditorParameters().Set(GetParameterExpressionName(Param), TArray<UMaterialExpression*>());
 		}
 
 		ExpressionList->AddItem(Param);
@@ -1183,11 +1186,11 @@ UBOOL UMaterial::AddExpressionParameter(UMaterialExpression* Expression)
 	{
 		UMaterialExpressionTextureSampleParameter *Param = (UMaterialExpressionTextureSampleParameter*)Expression;
 
-		TArray<UMaterialExpression*> *ExpressionList = EditorParameters.Find(Param->ParameterName);
+		TArray<UMaterialExpression*> *ExpressionList = EditorParameters().Find(Param->ParameterName);
 
 		if(!ExpressionList)
 		{
-			ExpressionList = &EditorParameters.Set(Param->ParameterName, TArray<UMaterialExpression*>());
+			ExpressionList = &EditorParameters().Set(Param->ParameterName, TArray<UMaterialExpression*>());
 		}
 
 		ExpressionList->AddItem(Param);
@@ -1197,11 +1200,11 @@ UBOOL UMaterial::AddExpressionParameter(UMaterialExpression* Expression)
 	{
 		UMaterialExpressionFontSampleParameter *Param = (UMaterialExpressionFontSampleParameter*)Expression;
 
-		TArray<UMaterialExpression*> *ExpressionList = EditorParameters.Find(Param->ParameterName);
+		TArray<UMaterialExpression*> *ExpressionList = EditorParameters().Find(Param->ParameterName);
 
 		if(!ExpressionList)
 		{
-			ExpressionList = &EditorParameters.Set(Param->ParameterName, TArray<UMaterialExpression*>());
+			ExpressionList = &EditorParameters().Set(Param->ParameterName, TArray<UMaterialExpression*>());
 		}
 
 		ExpressionList->AddItem(Param);
@@ -1222,7 +1225,7 @@ UBOOL UMaterial::RemoveExpressionParameter(UMaterialExpression* Expression)
 
 	if(GetExpressionParameterName(Expression, ParmName))
 	{
-		TArray<UMaterialExpression*> *ExpressionList = EditorParameters.Find(ParmName);
+		TArray<UMaterialExpression*> *ExpressionList = EditorParameters().Find(ParmName);
 
 		if(ExpressionList)
 		{
@@ -1258,6 +1261,52 @@ UBOOL UMaterial::IsParameter(UMaterialExpression* Expression)
 	return bRet;
 }
 
+/** The name of a parameter expression. Retail keeps ParameterName in each parameter class, not in their base. */
+static FName GetParameterExpressionName(UMaterialExpressionParameter* Expression)
+{
+	if ( UMaterialExpressionScalarParameter* ScalarParameter = Cast<UMaterialExpressionScalarParameter>(Expression) )
+	{
+		return ScalarParameter->ParameterName;
+	}
+	if ( UMaterialExpressionVectorParameter* VectorParameter = Cast<UMaterialExpressionVectorParameter>(Expression) )
+	{
+		return VectorParameter->ParameterName;
+	}
+	if ( UMaterialExpressionStaticSwitchParameter* SwitchParameter = Cast<UMaterialExpressionStaticSwitchParameter>(Expression) )
+	{
+		return SwitchParameter->ParameterName;
+	}
+	if ( UMaterialExpressionStaticComponentMaskParameter* MaskParameter = Cast<UMaterialExpressionStaticComponentMaskParameter>(Expression) )
+	{
+		return MaskParameter->ParameterName;
+	}
+	return NAME_None;
+}
+
+/** The editor parameter lists of all materials that have one; an entry lives until its material is destroyed. */
+static TMap<const UMaterial*, TMap<FName, TArray<UMaterialExpression*> > > GMaterialEditorParameters;
+
+TMap<FName, TArray<UMaterialExpression*> >& UMaterial::EditorParameters() const
+{
+	TMap<FName, TArray<UMaterialExpression*> >* Parameters = GMaterialEditorParameters.Find(this);
+	if ( Parameters == NULL )
+	{
+		Parameters = &GMaterialEditorParameters.Set(this, TMap<FName, TArray<UMaterialExpression*> >());
+	}
+	return *Parameters;
+}
+
+INT UMaterial::GetNumEditorParameters() const
+{
+	const TMap<FName, TArray<UMaterialExpression*> >* Parameters = GMaterialEditorParameters.Find(this);
+	return Parameters ? Parameters->Num() : 0;
+}
+
+void UMaterial::EmptyEditorParameters()
+{
+	GMaterialEditorParameters.Remove(this);
+}
+
 /**
  * Iterates through all of the expression nodes in the material and finds any parameters to put in EditorParameters.
  */
@@ -1282,7 +1331,7 @@ UBOOL UMaterial::HasDuplicateParameters(UMaterialExpression* Expression)
 
 	if(GetExpressionParameterName(Expression, ExpressionName))
 	{
-		TArray<UMaterialExpression*> *ExpressionList = EditorParameters.Find(ExpressionName);
+		TArray<UMaterialExpression*> *ExpressionList = EditorParameters().Find(ExpressionName);
 
 		if(ExpressionList)
 		{
@@ -1313,7 +1362,7 @@ void UMaterial::PropagateExpressionParameterChanges(UMaterialExpression* Paramet
 
 	if(bRet)
 	{
-		TArray<UMaterialExpression*> *ExpressionList = EditorParameters.Find(ParmName);
+		TArray<UMaterialExpression*> *ExpressionList = EditorParameters().Find(ParmName);
 
 		if(ExpressionList && ExpressionList->Num() > 1)
 		{
@@ -1338,13 +1387,13 @@ void UMaterial::UpdateExpressionParameterName(UMaterialExpression* Expression)
 {
 	FName ExpressionName;
 
-	for(TMap<FName, TArray<UMaterialExpression*> >::TIterator Iter(EditorParameters); Iter; ++Iter)
+	for(TMap<FName, TArray<UMaterialExpression*> >::TIterator Iter(EditorParameters()); Iter; ++Iter)
 	{
 		if(Iter.Value().RemoveItem(Expression) > 0)
 		{
 			if(Iter.Value().Num() == 0)
 			{
-				EditorParameters.Remove(Iter.Key());
+				EditorParameters().Remove(Iter.Key());
 			}
 
 			AddExpressionParameter(Expression);
@@ -1366,7 +1415,7 @@ UBOOL UMaterial::GetExpressionParameterName(UMaterialExpression* Expression, FNa
 
 	if(Expression->IsA(UMaterialExpressionParameter::StaticClass()))
 	{
-		OutName = ((UMaterialExpressionParameter*)Expression)->ParameterName;
+		OutName = GetParameterExpressionName((UMaterialExpressionParameter*)Expression);
 		bRet = TRUE;
 	}
 	else if(Expression->IsA(UMaterialExpressionTextureSampleParameter::StaticClass()))
@@ -1485,6 +1534,8 @@ UBOOL UMaterial::IsReadyForFinishDestroy()
 
 void UMaterial::FinishDestroy()
 {
+	GMaterialEditorParameters.Remove(this);
+
 	for (INT PlatformIndex = 0; PlatformIndex < MSP_MAX; PlatformIndex++)
 	{
 		if (MaterialResources[PlatformIndex])
@@ -1574,7 +1625,6 @@ void UMaterial::RemoveExpressions()
 	Expressions.Shrink();
 
 	DiffuseColor.Expression = NULL;
-	DiffusePower.Expression = NULL;
 	SpecularColor.Expression = NULL;
 	SpecularPower.Expression = NULL;
 	Normal.Expression = NULL;

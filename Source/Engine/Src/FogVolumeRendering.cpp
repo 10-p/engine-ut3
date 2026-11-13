@@ -76,7 +76,7 @@ FFogVolumeDensitySceneInfo::FFogVolumeDensitySceneInfo(const UFogVolumeDensityCo
 	}
 	else
 	{
-		StartDistance = InComponent->StartDistance;
+		StartDistance = 0.0f;
 		ApproxFogColor = InComponent->ApproxFogLightColor;
 	}
 }
