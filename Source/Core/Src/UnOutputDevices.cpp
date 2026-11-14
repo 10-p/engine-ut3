@@ -540,6 +540,15 @@ void FOutputDeviceAnsiError::Serialize( const TCHAR* Msg, enum EName Event )
 	else
 	{
 		debugf( NAME_Critical, TEXT("Error reentered: %s"), Msg );
+#if EXCEPTIONS_DISABLED || PLATFORM_UNIX
+		// An error while an error is being handled (the shutdown after it found something else wrong), and nothing
+		// to leave the failing code by: the first error is reported already, the run ends here.
+#if PLATFORM_WEB
+		abort();
+#else
+		appRequestExit( 1 );
+#endif
+#endif
 	}
 
 	appDebugBreak();
@@ -549,6 +558,14 @@ void FOutputDeviceAnsiError::Serialize( const TCHAR* Msg, enum EName Event )
 		// Propagate error so structured exception handler can perform necessary work.
 #if EXCEPTIONS_DISABLED
 		appDebugBreak();
+		// No exception carries the error to the launcher's handler in such a build, and the code that failed must
+		// not go on: the error is handled here and the run ends, without the destructors of globals.
+		HandleError();
+#if PLATFORM_WEB
+		abort();
+#else
+		appRequestExit( 1 );
+#endif
 #else
 		throw( 1 );
 #endif
@@ -557,6 +574,15 @@ void FOutputDeviceAnsiError::Serialize( const TCHAR* Msg, enum EName Event )
 	{
 		// We crashed outside the guarded code (e.g. appExit).
 		HandleError();
+#if EXCEPTIONS_DISABLED || PLATFORM_UNIX
+		// (on Unix the launcher's loop is not in guarded code: every error comes here, attended or not, and the
+		// code that failed must not go on)
+#if PLATFORM_WEB
+		abort();
+#else
+		appRequestExit( 1 );
+#endif
+#else
 		// pop up a crash window if we are not in unattended mode
 		if( GIsUnattended == FALSE )
 		{
@@ -566,6 +592,7 @@ void FOutputDeviceAnsiError::Serialize( const TCHAR* Msg, enum EName Event )
 		{
 			warnf( NAME_Critical, TEXT("%s"), Msg );
 		}		
+#endif
 	}
 }
 

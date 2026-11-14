@@ -80,7 +80,10 @@ void appRequestExit( UBOOL Force )
 		{
 			GLog->Flush();
 		}
-		exit(1);
+		// As ExitProcess on Windows: at once, without the destructors of globals, which would report what a run
+		// that ends in an error has not released as a second error.
+		fflush( NULL );
+		_exit(1);
 	}
 	else
 	{
@@ -1118,7 +1121,9 @@ static void HandleSignal( int Signal )
 
 			appExit();
 		}
-		exit(1);
+		// (at once: the destructors of globals would report what the crashed run did not release as another error)
+		fflush( NULL );
+		_exit(1);
 	}
 	if ( SignalExit == 1 )
 	{
