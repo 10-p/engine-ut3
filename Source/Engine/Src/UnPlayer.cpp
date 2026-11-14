@@ -295,6 +295,12 @@ UBOOL UGameViewportClient::InputKey(FViewport* Viewport,INT ControllerId,FName K
 	}
 #endif
 
+	// The tilde key opens the console beside the key the ini names, as in the sibling engines.
+	if( Key == KEY_Tilde && ViewportConsole != NULL && ViewportConsole->ConsoleKey != NAME_None && ViewportConsole->ConsoleKey != KEY_Tilde )
+	{
+		Key = ViewportConsole->ConsoleKey;
+	}
+
 	UBOOL bResult = FALSE;
 
 	if ( DELEGATE_IS_SET(HandleInputKey) )
