@@ -114,4 +114,3 @@ set by the launcher in editor mode).
   after Enter.
 - The progress window of a map load stays on the screen on the private X server (no window manager); on a
   desktop it closes.
-- Only the UT3 game is built with the editor (ExampleGame needs its `ExampleEditor` package).

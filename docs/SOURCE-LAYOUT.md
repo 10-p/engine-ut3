@@ -15,8 +15,9 @@ Only text files were imported, with CRLF turned into LF. Left in the drop: icons
 launcher and editor, three prebuilt `.lib` files, editor dialog projects. A change is ours when the repository
 differs from that drop.
 
-Every package folder of Epic's is kept; `CMakeLists.txt` decides which are built. Not built: `UnrealEd`,
-`UTEditor`, `ExampleEditor` (they need wxWidgets), `D3D10Drv`, `OnlineSubsystemLive`, `SDLDrv` (SDL 1.2, kept as
+Epic's package folders are kept, except those of the sample game (`ExampleGame`, `ExampleEditor`): this is the
+engine of one game. `CMakeLists.txt` decides which are built. Not built without the editor presets: `UnrealEd`,
+`UTEditor` (they need wxWidgets); never built: `D3D10Drv`, `OnlineSubsystemLive`, `SDLDrv` (SDL 1.2, kept as
 reference), `Windows` (console tools). Built for Windows only: `WinDrv`, `D3D9Drv` (the legacy client and renderer, kept for comparison). `SDL2Drv` and
 `UT3GLDrv` are built everywhere a desktop is.
 

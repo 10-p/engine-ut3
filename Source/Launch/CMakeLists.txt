@@ -1,6 +1,6 @@
 # ut3_game(<exe name> <GAMENAME value> <game packages...>)
 #
-# One executable per game, target launch-<exe name>, from the same Launch sources, as Epic's PCLaunch-<Game> projects build them.
+# The game's executable, target launch-<exe name>, from the Launch sources, as Epic's PCLaunch-<Game> projects build theirs.
 function(ut3_game NAME GAMENAME)
   set(EXE launch-${NAME})
   # LaunchMisc.cpp is the Windows crash dump (and Epic's wxWidgets application)
@@ -69,13 +69,10 @@ function(ut3_game NAME GAMENAME)
 endfunction()
 
 if(UT3_WITH_UNREALED)
-  # With the editor a game brings its editor package; ExampleGame's (ExampleEditor) is not built.
+  # With the editor the game brings its editor package.
   ut3_game(UT3 UTGAME UTGame UTEditor UWeb OnlineSubsystemGameSpy OnlineSubsystemPC)
 else()
   ut3_game(UT3 UTGAME UTGame UWeb OnlineSubsystemGameSpy OnlineSubsystemPC)
-  if(NOT EMSCRIPTEN)
-    ut3_game(ExampleGame EXAMPLEGAME ExampleGame OnlineSubsystemPC)
-  endif()
 endif()
 
 if(EMSCRIPTEN)

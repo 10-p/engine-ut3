@@ -29,9 +29,9 @@ source ../env.sh          # puts the tools on PATH, points every tool's state in
 
 ```
 cmake --preset windows-min
-cmake --build build-windows-min -j 7           # -> build-windows-min/Binaries/{UT3,ExampleGame}.exe
+cmake --build build-windows-min -j 7           # -> build-windows-min/Binaries/UT3.exe
 cmake --preset native
-cmake --build build-native -j 7                # -> build-native/Binaries/{UT3,ExampleGame}
+cmake --build build-native -j 7                # -> build-native/Binaries/UT3
 ```
 
 Options (`-DUT3_WITH_...=ON`): `D3D9`, `D3D10`, `PHYSX2`, `NVDXT`, `SDL2`, `GL`, `EDITOR_COMMANDLETS` (on by default).
@@ -120,8 +120,8 @@ The window can be sized by its frame. `-inputtrace` logs every window, key and m
 
 - A run tree holds links to the content files, so nothing is copied and what the engine saves (logs, compiled
   script, local shader caches) stays in the tree. `mkrun.sh` rebuilds the tree from nothing: compile the scripts
-  again afterwards (`<Game>.com make`). `UT3.com`/`ExampleGame.com` are Epic's console launchers (they relay the
-  exe's output); the engine's own log is `<Game>/Logs/Launch.log`.
+  again afterwards (`UT3.com make`). `UT3.com` is Epic's console launcher (it relays the exe's output); the
+  engine's own log is `UTGame/Logs/Launch.log`.
 - `wine-run.sh` is for commandlets and servers (a throw-away X server). A client with a window runs through
   `../bin/wine-client.sh <tree> <seconds> <out-dir> <exe> [args]`, which uses a private X server whose screen is a
   file (`../bin/xvfb-up.sh`) and saves a screenshot every few seconds.
@@ -185,8 +185,7 @@ tools/dev/ui-walk.sh ut3-ed-linux ../.cache/ed-linux/map <walk> editor DM-Deck.u
 - UnrealEd's and UTEditor's generated headers (`UnrealEdClasses.h`, `UTEditorClasses.h`) come from retail's
   scripts like every other package's. A build without UnrealEd leaves those two script packages out; any build
   makes their headers with `UT3 make -full -auto -editorpackages -unattended -nopause` in a development tree.
-- Not in it: Cascade (`UT3_WITH_CASCADE`, see `docs/porting/BLOCKERS.md`), COLLADA, FaceFX Studio, source control,
-  ExampleGame's editor package.
+- Not in it: Cascade (`UT3_WITH_CASCADE`, see `docs/porting/BLOCKERS.md`), COLLADA, FaceFX Studio, source control.
 
 ## A folder to hand over
 
@@ -241,8 +240,6 @@ AB_EXEC=pin.txt tools/dev/ab-frames.sh 5 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -
   `docs/CHEAT-COMMANDS.md`.
 - Two runs at once need two wine prefixes: `UT3_WINEPREFIX=<folder in the work folder>` for the second one (each run
   ends by stopping its prefix's wine server).
-- `tools/dev/ab-client.sh` is the harness against Epic's prebuilt January 2008 ExampleGame (`mkrun.sh epic-ref
-  epic`); that exe cannot load retail content.
 
 ## Census and inspection tools
 
