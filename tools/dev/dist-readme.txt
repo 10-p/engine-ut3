@@ -45,6 +45,21 @@ The same URLs after Binaries\UT3.exe on Windows give the reference to compare wi
 Goliath's driving and moving turns follow the reference closely; the Goliath turns too fast on the spot; hover
 and flying vehicles, the Leviathan and the walkers have not been compared yet.
 
+The editor (UnrealEd)
+---------------------
+  Linux:    ./UnrealEd.sh [map]              the Windows editor under wine (wine with 32-bit support; the first
+                                             start makes a wine prefix, .wine in this folder)
+  Windows:  Binaries\UT3Ed.exe editor [map] -USERDIR=..\EditorUser
+A map is made as in retail's editor: a builder brush, Brush > Add, actors from the right-click menu (a
+PlayerStart at least), Build > Build All, File > Save As. Maps are saved under
+EditorUser/UTGame/Unpublished/CookedPC/CustomMaps (the Save dialog shows UTGame/CookedPC/CustomMaps: the
+editor's folder stands for it). Play a saved map:
+  ./play-map.sh DM-MyMap                     the Linux game on it (Windows: UT3.exe DM-MyMap -USERDIR=..\EditorUser
+                                             -useunpublished)
+The game's own maps open (./UnrealEd.sh DM-Deck.ut3) but are cooked and cannot be saved. Not in this editor: the
+particle editor (Cascade), COLLADA import, FaceFX Studio. In a view: left drag flies, right drag turns, both
+slide; a click selects, a right click opens the actor menu.
+
 Window, input and renderer
 --------------------------
 Both systems use the same client (SDL 2) and the same renderer (OpenGL 3.3). On Windows the older ones are kept
