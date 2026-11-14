@@ -410,6 +410,7 @@ INT WINAPI WinMain( HINSTANCE hInInstance, HINSTANCE hPrevInstance, char*, INT n
 	appStrcpy(GGameName, TEXT("None"));
 
 	INT ErrorLevel			= 0;
+	UBOOL bCrashReported	= FALSE;
 	GIsStarted				= 1;
 	hInstance				= hInInstance;
 	const TCHAR* CmdLine	= GetCommandLine();
@@ -463,6 +464,7 @@ INT WINAPI WinMain( HINSTANCE hInInstance, HINSTANCE hPrevInstance, char*, INT n
 #endif
 			// Crashed.
 			ErrorLevel = 1;
+			bCrashReported = TRUE;
 			GError->HandleError();
 			StaticShutdownAfterError();
 		}
@@ -480,6 +482,13 @@ INT WINAPI WinMain( HINSTANCE hInInstance, HINSTANCE hPrevInstance, char*, INT n
 	if (GShouldPauseBeforeExit)
 	{
 		Sleep(INFINITE);
+	}
+
+	// After a reported crash the engine was not shut down in order: the process ends here, before the runtime
+	// destroys statics that log through devices that are gone (a second fault after the report).
+	if( bCrashReported )
+	{
+		TerminateProcess( GetCurrentProcess(), ErrorLevel );
 	}
 	
 	GIsStarted = 0;
