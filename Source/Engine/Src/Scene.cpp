@@ -902,12 +902,13 @@ void FScene::RemoveFogVolume(const UPrimitiveComponent* VolumeComponent)
 		FScene*,Scene,this,
 		const UPrimitiveComponent*,VolumeComponent,VolumeComponent,
 	{
+		// (deleted before its pair leaves the map: the removal moves another pair to where this pointer looks)
 		FFogVolumeDensitySceneInfo** FogVolumeInfoRef = Scene->FogVolumes.Find(VolumeComponent);
-		Scene->FogVolumes.Remove(VolumeComponent);
 		if (FogVolumeInfoRef)
 		{
 			delete *FogVolumeInfoRef;
 		}
+		Scene->FogVolumes.Remove(VolumeComponent);
 	});
 }
 
