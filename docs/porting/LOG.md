@@ -539,3 +539,43 @@ each drag differ in half of that view's pixels and in none of the others).
 - A drag is read once a frame while the button is held. On the private X server (software rendering, a frame or
   two a second with a lit view) a quick scripted drag ends before a frame reads it: the walk drags slowly.
 - `make` without `-nopause` waits at its end on Linux too (the launcher's pause before exit, an hour's sleep where Windows waits for a key): a commandlet run by a script needs `-nopause`, as `BUILD.md`'s lines have it.
+
+## UnrealEd on Linux
+
+`native-ed`: the same UnrealEd sources on wxWidgets 3.1.5 for GTK 3, viewports as child windows of the SDL client
+drawn by the OpenGL renderer. How it is put together is in `analysis/editor.md`; this is what stood in the way.
+
+| What stood in the way | What was done |
+|---|---|
+| wxWidgets 2.8 has no port a current Linux can build (GTK 2, or X11 with Pango's X backend) | wxWidgets 3.1.5 on GTK 3, built outside the repository (`tools/dev/build-wx3.sh`): the release the WebAssembly port is made from |
+| `TCHAR` is 16 bits, wx's character 32 | a patch to three wx headers (`Thirdparty/wxWidgets3`): `wxString` takes and gives `char16_t` text; `FString`, `FFilename` and `FName` take wx 3's `c_str()` object. 417 compile errors became 109 |
+| wx 2.8 names and behaviour that 3 changed; Win32 called directly | `UnrealEd/Inc/WxPortable.h` and `Src/WxPortable.cpp`, and 122 lines in 28 files, valid for both toolkits |
+| The editor's main loop is in Epic's patched wxWidgets 2.8 | `WxLaunchApp::OnRun` is that loop on wx 3; the launcher's editor branch is open to Unix |
+| `USDL2Client::CreateWindowChildViewport` refused a parent | an X11 child window per viewport inside the panel's X window, known to SDL as a foreign window |
+| The engine's `operator new` is inline-only on Unix | one program-wide definition in a build with UnrealEd (wx's inline code was compiled on both allocators: "free(): invalid pointer" at the first static constructor) |
+| wxWidgets and the engine built with and without RTTI | wx built without (its event classes have another layout otherwise) |
+| The system's libpng 1.6 met the engine's libpng 1.2 | wx's bundled, prefixed libpng and zlib; the engine's copies are not exported from the executable |
+| The engine's `SIGCHLD` handler collected GTK's helper processes | the signal is the toolkit's in editor mode (GTK aborted at its first icon: "Loader process exited early") |
+| GTK destroys a panel's X window when wx moves the panel | the viewport's window is parked at `unrealize` and put back at `realize` (before: `BadDrawable`, then no OpenGL context at all) |
+| SDL re-places a window when told its size, and asks for input only in windows it made | the size comes to SDL with its events, taken in at once; input is asked for on SDL's connection |
+| Events during creation and teardown that 2.8 on Windows did not send | the status bar's size handler waits for its controls; the docking container's page handler and the browser panes mind a notebook being destroyed; the main toolbar takes its member control out before wx destroys the toolbar's controls |
+| A combo box one types in tells of Enter only when asked to, on wx 3 | Epic's `WxComboBox` asks (the command box in the status bar did nothing on Enter) |
+| `mkdir(...) \|\| errno == EEXIST` in Epic's Unix file manager | a made directory counts as made: saving into a user folder (`-USERDIR`) stopped after the first new folder of `Unpublished/CookedPC/CustomMaps` |
+
+**What was checked** (`tools/dev/ui-walk.sh` on the private X server with Mesa's software renderer, and on the
+desktop with the Quadro P620): the editor starts with its frame, menus, tool bars, mode bar, status bar and four
+viewports; `editor DM-Deck.ut3` shows the map in the three wireframe views and lit in the perspective view (on
+the desktop too, 1920x1006 under KDE); holding the right button turns the perspective view, the left button
+flies it, the right button slides the top view (22%, 24% and 53% of that view's pixels change); commands typed
+into the status bar's box run (`BRUSH ADD`, `ACTOR ADD CLASS=PlayerStart`, `MAP REBUILD ALLVISIBLE`); File > Save
+As opens GTK's file dialog in the maps folder, the map is saved (with a user folder: under
+`Unpublished/CookedPC/CustomMaps`), the Linux game loads it and the player spawns; File > Exit leaves with status
+0. The hand-over folder's `UnrealEd.sh` and `play-map.sh` do the same (`tools/dev/mkdist.sh`).
+
+**Found on the way.**
+- The desktop's screen cannot be captured from here (the desktop asks its user): `tools/dev/xgrab.py` reads a
+  window's picture through X instead.
+- On the private X server nothing gives a GTK window the keyboard (no window manager): the walk's `xfocus` step.
+- GTK decodes icons in sandboxed helper processes. Here the sandbox tool is refused by the environment the tests
+  run in and GTK runs the helpers plainly; whether the sandbox as the 32-bit library sets it up lets the system's
+  64-bit helpers run was not seen. The hand-over script makes the tested case the one that runs.

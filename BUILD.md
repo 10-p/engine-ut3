@@ -25,6 +25,7 @@ source ../env.sh          # puts the tools on PATH, points every tool's state in
 | `windows-ref` | Windows i686 | The reference for A/B comparison: Direct3D 9 (`d3dx9_35`) and PhysX 2.7.2, both binary-only (`Thirdparty/DirectX9`, `Thirdparty/PhysX2`; each has a README), beside the SDL 2 client and the OpenGL renderer, which are its default (`Thirdparty/SDL2`: headers, import library and `SDL2.dll`). |
 | `windows-ed` | Windows i686 | `windows-ref`'s Direct3D 9 and PhysX 2.7.2 with UnrealEd (`UT3_WITH_UNREALED`): the editor, `UT3.exe editor [map]`, on wxWidgets 2.8.9 built from source (`Thirdparty/wxWidgets`). Only the UT3 executable; the client is `WinDrv`. |
 | `native` | Linux i686 | Window and input on SDL 2 (`SDL2Drv`), the OpenGL renderer (`UT3GLDrv`), no physics. ALAudio is built. |
+| `native-ed` | Linux i686 | `native` with UnrealEd: the editor, `UT3 editor [map]`, on wxWidgets 3.1.5 for GTK 3, which is built outside the repository first (`tools/dev/build-wx3.sh`, see "The editor"). |
 
 ```
 cmake --preset windows-min
@@ -148,6 +149,32 @@ tools/dev/ui-walk.sh ut3-ed ../.cache/ed/walk tools/dev/walks/editor-map.walk ed
 - The walk loads a map and drags in the perspective and the top view; its header says what the tree's
   `UTEditorUserSettings.ini` must hold on the private X server (no window manager there: the frame at 0,0, the
   browser window aside, no tip of the day).
+### On Linux
+
+`native-ed` builds UnrealEd into `UT3` for Linux. Its toolkit, wxWidgets 3.1.5 on GTK 3, is not in the
+repository: it is built once into `../toolchains/wx315-gtk3-i386` (32-bit, static, without RTTI, with
+`Thirdparty/wxWidgets3/char16-text.patch`), and CMake finds it through its `wx-config` (`UT3_WX_CONFIG`).
+
+```
+tools/dev/mk-gtk3-sysroot.sh     # GTK 3's 32-bit development files, unpacked from the distribution's packages
+                                 # into ../toolchains/gtk3-i386 (nothing is installed)
+# wxWidgets-3.1.5.tar.bz2 (the project's release v3.1.5) unpacked as ../external/wxwidgets-3.1.5/wxWidgets-3.1.5
+tools/dev/build-wx3.sh           # about ten minutes
+cmake --preset native-ed && cmake --build build-native-ed -j 7
+tools/dev/mkrun.sh --retail ut3-ed-linux build-native-ed
+UT3_DISPLAY=:0 ../bin/capped 6G 3600 -- ../bin/native-run.sh $PWD/../run/ut3-ed-linux 3600 /dev/stdout UT3 editor DM-Deck.ut3 -seekfreeloading -nohomedir
+tools/dev/ui-walk.sh ut3-ed-linux ../.cache/ed-linux/map <walk> editor DM-Deck.ut3 -seekfreeloading -nohomedir
+```
+
+- Needs at run time the system's 32-bit GTK 3 and SDL 2 libraries. The windows are X11 windows: on a Wayland
+  desktop the editor goes through its X server (the launcher sets `GDK_BACKEND` and `SDL_VIDEODRIVER`).
+- The walk for it is `tools/dev/walks/editor-map.walk` with the places of this layout (the frame is not at 0,0
+  without a window manager: the perspective view is around 550,820, the top view around 550,350).
+- How the pieces fit (the toolkit's version, 16-bit text, the main loop, viewports as child windows) is in
+  `docs/porting/analysis/editor.md`.
+
+### Both
+
 - UnrealEd's and UTEditor's generated headers (`UnrealEdClasses.h`, `UTEditorClasses.h`) come from retail's
   scripts like every other package's. A build without UnrealEd leaves those two script packages out; any build
   makes their headers with `UT3 make -full -auto -editorpackages -unattended -nopause` in a development tree.

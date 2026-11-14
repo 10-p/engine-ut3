@@ -1,10 +1,11 @@
-# The editor: where it runs, and the way to Linux and the web
+# The editor: where it runs, and the way to the web
 
 ## What exists
 
-UnrealEd builds and runs on Windows (`windows-ed`, `BUILD.md`): the frame, the generic browser on retail's
-packages, a map loaded from the command line, views dragged (`docs/porting/LOG.md`, "UnrealEd on Windows").
-Its windows are wxWidgets 2.8.9 for Windows and its viewports are `WinDrv` child windows drawn by Direct3D 9.
+UnrealEd builds and runs on **Windows** (`windows-ed`: wxWidgets 2.8.9 from `Thirdparty/wxWidgets`, viewports are
+`WinDrv` child windows drawn by Direct3D 9) and on **Linux** (`native-ed`: wxWidgets 3.1.5 on GTK 3, viewports
+are child windows of the SDL client drawn by the OpenGL renderer). Both from the same UnrealEd sources
+(`BUILD.md`; `docs/porting/LOG.md`, "UnrealEd on Windows" and "UnrealEd on Linux").
 
 ## What the code needs from a platform
 
@@ -12,77 +13,99 @@ Counted in `Source/UnrealEd` (167 files, 218,000 lines):
 
 | Dependency | Size | Note |
 |---|---|---|
-| wxWidgets 2.8 (frames, dialogs, XRC layouts, AUI docking, grid, tree, html) | everywhere | the toolkit decides where the editor runs |
+| wxWidgets (frames, dialogs, XRC layouts, AUI docking, grid, tree, html) | everywhere | written for 2.8; the toolkit decides where the editor runs |
 | Viewports as child windows of wx windows | 35 `GetHandle()` calls, 65 uses of the viewport holders in 30 files | `CreateWindowChildViewport(Client, (HWND)GetHandle())`, then `::MoveWindow` |
 | Win32 directly | `HWND` 85 times in 32 files, key state 10, registry 7 (one file), OLE/COM 19 in 9 files (source control, speech), cursor 2 | small; most of it is the viewport handle |
 | Text | 1,600 lines hand `TEXT("...")` or a `TCHAR*` to wx | on Windows both are 16-bit `wchar_t` |
 
-Two of these are the real work off Windows:
+## Linux: how it is built
 
-- **Text width.** The engine's `TCHAR` is 16 bits on every platform (retail's packages, script and shader cache
-  keys depend on it). wxWidgets 2.8's `wxChar` is the C library's `wchar_t`: 32 bits on Linux and in Emscripten.
-  Either wx is built with 16-bit characters (`-fshort-wchar` and its uses of the C library's wide functions sent
-  to the engine's `UnTChar16.h`, as the engine itself does), or every one of the 1,600 boundaries converts. The
-  first is one piece of work in the toolkit; the second touches Epic's code everywhere.
-- **Viewports.** `USDL2Client::CreateWindowChildViewport` refuses a parent window today. The editor's views must
-  be drawn by the OpenGL renderer into places the toolkit gives them.
+**The toolkit is wxWidgets 3.1.5 (GTK 3), not 2.8.** The drops carry wxWidgets 2.8's sources for Windows only;
+upstream 2.8's GTK port needs GTK 2 and its X11 port needs Pango's X backend, neither of which a current system
+has. 3.1.5 is also the version the WebAssembly port of wxWidgets is made from (below), so the work of moving
+UnrealEd's code to the 3.x API is done once for both. It is built outside the repository by
+`tools/dev/build-wx3.sh`: static, 32-bit, without RTTI (as the engine is compiled: wx lays out its event classes
+differently with and without), with its own prefixed copies of libpng and zlib (the engine has its own
+libpng 1.2: the two must not meet), and with the patch `Thirdparty/wxWidgets3/char16-text.patch`.
 
-## Linux: tried, not built
+**Text.** The engine's `TCHAR` is 16 bits on every platform; wxWidgets 3's character is `wchar_t`, 32 bits on
+Linux and in a browser. The patch gives `wxString` (three headers, no library code) a constructor and an
+assignment from `const char16_t*`, a conversion to it, comparisons and `+` with it, and a format constructor;
+`c_str()`'s object converts to it too, and its conversions to narrow text can be switched off
+(`wxNO_NARROW_CSTRDATA_CONV`), so that an expression such as `FString(Dialog.GetPath().c_str())` has one meaning.
+On the engine's side `FString`, `FFilename` and `FName` take wx 3's `c_str()` object (`UT3_WX3`, `UnString.h`).
+With that, all but about twenty of the 1,600 boundary lines compile as Epic wrote them.
 
-What the attempt found:
+**The rest of UnrealEd's code**: 122 lines added and 47 removed in 28 files of UnrealEd and Editor, each valid
+for both toolkits (events sent
+through `GetEventHandler()`, `IsOk()` on a tree item, an empty `wxArrayString` where 2.8 took `0`, console
+support text through `WCHAR_TO_TCHAR`), and one header, `Inc/WxPortable.h`, with
+- the 2.8 names that 3 dropped (`wxOPEN`, `wxSAVE`, `wxTB_3DBUTTONS`, `WXK_PRIOR` ...),
+- off Windows, the few Win32 names UnrealEd uses directly (`HWND`, `POINT`, virtual key codes) and the calls,
+  implemented in `Src/WxPortable.cpp` on wxWidgets and the SDL client: `GetAsyncKeyState`, `GetCursorPos`,
+  `MessageBox`, and `MoveWindow`/`SetWindowPos`/`SetFocus` for a viewport's window.
 
-- The drops carry wxWidgets' sources for Windows only: `src/msw`, plus the port-independent `common`, `generic`
-  and `univ` (wxUniversal, which draws every control itself). `src/x11` is an empty folder and there is no GTK
-  port, and no headers for either.
-- Upstream 2.8.12 has them (`../external/wxwidgets-2.8.12`, fetched for this survey; not in the repository).
-  Its GTK port needs GTK 2 development files (not on this machine, and not a library the web has). Its X11 port
-  (wxUniversal on Xlib, 32 files, 17,400 lines) refuses a Unicode build without Pango ("pangox library not
-  found, library cannot be compiled in Unicode mode"), which this machine's 32-bit side does not have either;
-  the editor is Unicode.
-- So no Linux executable with UnrealEd was linked. Nothing in UnrealEd itself was the obstacle: the toolkit
-  port, the text width and the viewports are.
+The toolkit's file names go through the engine's Unix path lookup (a `wxMBConv` installed as `wxConvFileName`):
+UnrealEd names its pictures `wxres\\New.bmp`, and the folder is `wxRes`.
 
-## The web: explored
+**The launcher.** Epic's main loop for the editor lives in its patched wxWidgets 2.8 (`wxEventLoop::MainRun`:
+a frame of the engine and the toolkit's idle work while no event waits, then the events). wxWidgets 3 has no such
+hook: `WxLaunchApp::OnRun` (`LaunchMisc.cpp`, `UT3_WX3`) is that loop. `LaunchEngineLoop.cpp`'s editor branch was
+fenced to Windows ("FIXME: get editor working on Unix"); it is open to every build with UnrealEd.
 
-- wxWidgets has no WebAssembly port in its releases. The wx-dev list has a proposal from 2026 for an Emscripten
-  port that renders controls as HTML and JavaScript, and an older thread (issue 18600) about building
-  wxUniversal with Emscripten; both are for today's wxWidgets 3, whose API UnrealEd's 2008 code does not compile
-  against without a port of its own.
-- wxUniversal is what makes a port small: only the low-level classes are per platform. Upstream's DirectFB port
-  of 2.8 shows the size: 20 files, 5,400 lines (application and event loop, top-level window, window, device
-  contexts, bitmap, font and font manager, pen, brush, region, cursor, settings). DirectFB's model is SDL's:
-  one surface per top-level window, child windows are regions wx paints itself.
+**Viewports.** `USDL2Client::CreateWindowChildViewport` makes an X11 child window inside the X window of the wx
+panel (`SDL2ChildWindowX11.cpp`), with the visual SDL gives OpenGL windows, and hands it to SDL as a foreign
+window; the renderer already drew to one window per viewport. The toolkit's side (which X window a wx handle is)
+comes through a hook UnrealEd registers (`GSDL2NativeParentWindow`). Three things had to be learnt:
+- SDL asks the X server for input only in windows it made: the events are asked for on SDL's connection.
+- GTK destroys a widget's X window whenever wx moves the widget (into the docking container, a notebook, a
+  floating frame), and a child window dies with its parent: the viewport's window is parked under a hidden window
+  at the widget's `unrealize` and put back at its `realize`.
+- A child viewport never has the window system's keyboard focus (the toolkit's top window keeps it): it takes
+  keys while the pointer is over it or while it holds the mouse.
 
-## The way that serves both
+On a Wayland desktop both the toolkit and SDL go through the X server (`GDK_BACKEND=x11`, `SDL_VIDEODRIVER=x11`,
+set by the launcher in editor mode).
 
-One low-level wxUniversal port on SDL 2 and OpenGL, in the 2.8.9 tree the editor already compiles against,
-gives Linux and the web the same editor:
+**Three things in the engine's Unix layer that only showed with a C++ toolkit in the same program:**
+- `operator new` and `delete` were inline-only on Unix (Epic: so that system libraries never get the engine's
+  allocator). wxWidgets' inline functions are then compiled twice, once on each allocator, and the linker keeps
+  one copy of each: memory allocated on one side was freed on the other. A build with UnrealEd has one
+  program-wide definition instead (`Core/Src/UnOperatorNew.cpp`).
+- The engine's `SIGCHLD` handler collects every child process. GTK starts helper processes (its image loaders)
+  and then never learns how they ended, which ended in an abort at the first icon. In editor mode the signal is
+  left to the toolkit.
+- wxWidgets was first configured with the system's libpng 1.6, and the engine's PNG code (built for the vendored
+  libpng 1.2) was linked to it: hence wx's bundled, prefixed copies, and the engine's own copies are not exported
+  from the executable (`--exclude-libs`).
 
-1. **The editor on the portable client, on Windows first.** Build `windows-ed` with `SDL2Drv` and `UT3GLDrv`
-   and give `USDL2Client::CreateWindowChildViewport` a parent (a child window, `SDL_CreateWindowFrom`), so the
-   OpenGL renderer draws the editor's views while the toolkit is still wxMSW. This proves the renderer under the
-   editor (several viewports, wireframe and lit modes, hit proxies) where everything else already works, and is
-   compared with the Direct3D editor frame by frame.
-2. **wxUniversal on Windows.** The drop's makefile builds wxMSW/Universal (`WXUNIV=1`): the editor with controls
-   drawn by wx itself. What UnrealEd uses that wxUniversal lacks or draws badly (AUI docking, the grid, the tree,
-   XRC handlers) shows here, with a working native build beside it.
-3. **`wxSDL`: the low-level port** (the size of the DirectFB port): each top-level wx window is a surface drawn
-   in software and shown as a texture in the one SDL window; events come from SDL; fonts from FreeType (or the
-   C library has none on the web: a font file is served); the editor's viewports are rectangles of the same
-   OpenGL frame. With 16-bit `wxChar`.
-4. **Linux**, then **the web**: the same executable layout as the game's page build. The web adds the things the
-   game's page already solved (files through the host, no blocking loops: modal dialogs and the progress window
-   need the event loop to return to the browser, which wx 2.8's nested loops do not do without Asyncify).
+## The web: explored, and the route
 
-Risks, in the order they would bite: modal loops on the web; the amount of wx that UnrealEd uses beyond
-wxUniversal's well-kept controls; text rendering quality; memory (the editor loads uncooked-style data and keeps
-editor-only objects; the page build is at 4 to 5 GB for a match already).
+- A WebAssembly port of wxWidgets exists: **ahilss/wxWidgets-wasm** (the port Wavacity, Audacity in a browser,
+  runs on). It is wxWidgets 3.1.5 with a `wasm` port on wxUniversal (`src/wasm`, 7,600 lines: every control is
+  drawn by wx itself on a 2D canvas through `EM_ASM`, the loop is `emscripten_set_main_loop`, no Asyncify in the
+  port). Looked at here (`../external/wxwidgets-wasm`): it is the same release the Linux editor is built on, so
+  UnrealEd's code as it now stands is what that port would compile.
+- What is between this and an editor in a page, in the order it would be done:
+  1. Build the fork's library for wasm32 with the text patch (its headers are 3.1.5's; one slip in its `defs.h`
+     needs a fix) and compile UnrealEd against it: what wxUniversal lacks or draws badly of what UnrealEd uses
+     (AUI docking, the grid, XRC handlers) shows here.
+  2. Viewports: a WebGL canvas placed over the toolkit's canvas where a child window would be (the same
+     `CreateWindowChildViewport` contract, a third implementation beside Win32 and X11).
+  3. Modal dialogs and the progress window: wx's nested event loops cannot block in a page. The fork's
+     applications use Asyncify or callbacks for them; UnrealEd has several hundred `ShowModal` calls.
+  4. Memory: the editor keeps editor-only objects and loads more than a match does; the page build is at 4 to
+     5 GB for a match already (wasm32's limit is 4 GB).
+- Not started: nothing of the editor is built for the web yet.
 
-## Open in the Windows editor
+## Open in the editor
 
 - Cascade (`BLOCKERS.md`); COLLADA; FaceFX Studio; source control.
 - Saving: retail's maps are cooked, and the editor refuses to save cooked packages, as retail's editor does. A
-  new map saved and loaded again has not been tried.
+  new map is built, saved and played, on Windows and on Linux.
+- On Linux: only the main frame, the generic browser and the dialogs of the test were used (`BLOCKERS.md`); a
+  viewport takes keys while the pointer is over it, not after a click elsewhere; the command box keeps its text
+  after Enter.
 - The progress window of a map load stays on the screen on the private X server (no window manager); on a
   desktop it closes.
 - Only the UT3 game is built with the editor (ExampleGame needs its `ExampleEditor` package).

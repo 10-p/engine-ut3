@@ -58,6 +58,14 @@ Read `README.md`, `BUILD.md` and `docs/porting/PLAN.md` first.
   inis or a resolution command, and it is followed at once. Do not add a delay or a poll there.
 - `appSleep(0)` is for loops that ask again and again; it must stay short on every platform (it was 10 ms on
   Unix once, and everything that waits that way crawled).
+- UnrealEd's sources serve two toolkits: wxWidgets 2.8.9 on Windows (`Thirdparty/wxWidgets`) and 3.1.5 on Linux
+  (built outside the repository, `tools/dev/build-wx3.sh`). A change there compiles for both: 2.8's names that 3
+  dropped and the Win32 calls UnrealEd makes are in `UnrealEd/Inc/WxPortable.h`; engine text goes to wx as it is
+  (`TEXT("...")`, `*FString`), and comes back with `FString(X.c_str())`. What a toolkit sends while a window is
+  made or destroyed differs: a handler checks that what it uses exists.
+- A Unix build with UnrealEd has one program-wide `operator new` (`Core/Src/UnOperatorNew.cpp`) and leaves
+  `SIGCHLD` to the toolkit in editor mode; the toolkit is built without RTTI and with its own libpng and zlib.
+  Do not undo any of the four: each was a crash (`docs/porting/LOG.md`, "UnrealEd on Linux").
 - Game content, binaries and build trees are never committed. Vendored libraries go in `Thirdparty/`.
 
 ## Running
