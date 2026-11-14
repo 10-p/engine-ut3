@@ -220,7 +220,7 @@ void UUnrealEdEngine::UpdateMousePositionText( EMousePositionType PositionType, 
 				NormalizedRotation[Idx] -= Revolutions * 360;
 			}
 
-			PositionString = FString::Printf(LocalizeSecure(LocalizeUnrealEd("StatusBarWidgetRotation"), NormalizedRotation.X, TEXT('°'), NormalizedRotation.Y, TEXT('°'), NormalizedRotation.Z, TEXT('°')));
+			PositionString = FString::Printf(LocalizeSecure(LocalizeUnrealEd("StatusBarWidgetRotation"), NormalizedRotation.X, TEXT('\xb0'), NormalizedRotation.Y, TEXT('\xb0'), NormalizedRotation.Z, TEXT('\xb0')));
 		}	
 		break;
 	case MP_Scale:

@@ -2262,7 +2262,7 @@ UBOOL WxDlgUIEventKeyBindings::VerifyUniqueBindings()
 
 				for ( INT KeyIndex = 0; KeyIndex < InputKeyNames.Num(); KeyIndex++ )
 				{
-					FName& InputKeyName = InputKeyNames(KeyIndex);
+					const FName& InputKeyName = InputKeyNames(KeyIndex);
 					TArray<FName> DuplicateAliasNames;
 					FString DupMappingString;
 

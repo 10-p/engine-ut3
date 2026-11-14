@@ -1467,16 +1467,21 @@ void FWindowsViewport::ProcessDeferredMessage(const FDeferredMessage& DeferredMe
 		break;
 
 	case WM_SETFOCUS:
+		{
+		// DirectInput works with a top-level window. Windows refuses a child window (an editor viewport) and keeps
+		// the window it had; wine accepts the child and then never gives it the mouse.
+		HWND CooperativeWindow = GetAncestor( Window, GA_ROOT );
 		UWindowsClient::DirectInput8Mouse->Unacquire();
-		UWindowsClient::DirectInput8Mouse->SetCooperativeLevel(Window,DISCL_FOREGROUND | DISCL_NONEXCLUSIVE);
+		UWindowsClient::DirectInput8Mouse->SetCooperativeLevel(CooperativeWindow,DISCL_FOREGROUND | DISCL_NONEXCLUSIVE);
 		for(INT JoystickIndex = 0;JoystickIndex < UWindowsClient::Joysticks.Num();JoystickIndex++)
 		{
 			FJoystickInfo& JoystickInfo = UWindowsClient::Joysticks(JoystickIndex);
 			if ( JoystickInfo.DirectInput8Joystick )
 			{
 				JoystickInfo.DirectInput8Joystick->Unacquire();
-				JoystickInfo.DirectInput8Joystick->SetCooperativeLevel(Window,DISCL_FOREGROUND | DISCL_NONEXCLUSIVE);
+				JoystickInfo.DirectInput8Joystick->SetCooperativeLevel(CooperativeWindow,DISCL_FOREGROUND | DISCL_NONEXCLUSIVE);
 			}
+		}
 		}
 		if(ViewportClient && !PreventCapture)
 		{

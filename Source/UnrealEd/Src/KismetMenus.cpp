@@ -533,6 +533,7 @@ WxMBKismetObjectOptions::WxMBKismetObjectOptions(WxKismet* SeqEditor)
 							USeqVar_Object *ObjVar = Cast<USeqVar_Object>(DefaultVar);
 							if (ObjProp != NULL && ObjVar != NULL)
 							{
+#if UT3_MAIN_LINE_MEMBERS
 								UBOOL bIsValidChildClass = FALSE;
 								UClass *PropClass = ObjProp->PropertyClass;
 								for (INT ClassIdx = 0; ClassIdx < ObjVar->SupportedClasses.Num(); ClassIdx++)
@@ -543,6 +544,9 @@ WxMBKismetObjectOptions::WxMBKismetObjectOptions(WxKismet* SeqEditor)
 										break;
 									}
 								}
+#else
+								UBOOL bIsValidChildClass = TRUE;
+#endif
 								if (!bIsValidChildClass)
 								{
 									// not a valid child so skip adding an entry to expose

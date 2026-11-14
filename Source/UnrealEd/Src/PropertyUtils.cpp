@@ -2310,7 +2310,7 @@ private:
 };
 
 BEGIN_EVENT_TABLE(WxNumericPropertySpinner, wxPanel)
-	EVT_MOUSE_EVENTS(OnMouseEvent)
+	EVT_MOUSE_EVENTS(WxNumericPropertySpinner::OnMouseEvent)
 	EVT_BUTTON(IDB_SPIN_UP, WxNumericPropertySpinner::OnSpin)
 	EVT_BUTTON(IDB_SPIN_DOWN, WxNumericPropertySpinner::OnSpin)
 END_EVENT_TABLE()

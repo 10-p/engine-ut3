@@ -181,7 +181,9 @@ WxMaterialEditorContextMenu_ConnectorOptions::WxMaterialEditorContextMenu_Connec
 		{
 			AppendSeparator();
 			Append( ID_MATERIALEDITOR_CONNECT_TO_DiffuseColor, *LocalizeUnrealEd("ConnectToDiffuseColor"), TEXT("") );
+#if UT3_MAIN_LINE_MEMBERS
 			Append( ID_MATERIALEDITOR_CONNECT_TO_DiffusePower, *LocalizeUnrealEd("ConnectToDiffusePower"), TEXT("") );
+#endif
 			Append( ID_MATERIALEDITOR_CONNECT_TO_EmissiveColor, *LocalizeUnrealEd("ConnectToEmissiveColor"), TEXT("") );
 			Append( ID_MATERIALEDITOR_CONNECT_TO_SpecularColor, *LocalizeUnrealEd("ConnectToSpecularColor"), TEXT("") );
 			Append( ID_MATERIALEDITOR_CONNECT_TO_SpecularPower, *LocalizeUnrealEd("ConnectToSpecularPower"), TEXT("") );

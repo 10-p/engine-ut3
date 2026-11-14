@@ -15,8 +15,8 @@ Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
 #include "DlgUIListEditor.h"
 
 BEGIN_EVENT_TABLE(WxDlgUIListEditor, wxDialog)
-	EVT_BUTTON(wxID_CANCEL, OnCancel)
-	EVT_GRID_CMD_LABEL_RIGHT_CLICK(ID_UI_LISTGRID, OnLabelRightClick)
+	EVT_BUTTON(wxID_CANCEL, WxDlgUIListEditor::OnCancel)
+	EVT_GRID_CMD_LABEL_RIGHT_CLICK(ID_UI_LISTGRID, WxDlgUIListEditor::OnLabelRightClick)
 END_EVENT_TABLE()
 
 WxDlgUIListEditor::WxDlgUIListEditor(WxUIEditorBase* InEditor, UUIList* InList)  : 

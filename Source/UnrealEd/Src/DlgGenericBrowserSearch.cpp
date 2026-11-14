@@ -237,7 +237,7 @@ void WxDlgGenericBrowserSearch::UpdateResults()
 	}
 
 	// Sort based on the current options.
-	ResultsList->SortItems( ResultsListSort, (LONG)&SearchOptions );
+	ResultsList->SortItems( (wxListCtrlCompare)ResultsListSort, (LONG)&SearchOptions );
 
 	// Misc/clean up.
 	ResultsList->Thaw();

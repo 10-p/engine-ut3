@@ -8,6 +8,7 @@
 //           move <dx> <dy>            relative pointer movement, in steps
 //           abs <x> <y> <w> <h>       pointer to pixel x,y of a screen of w by h pixels
 //           click [left|right|middle] press and release a mouse button
+//           btndown <button> / btnup <button>   hold, release a mouse button (a drag: btndown, move ..., btnup)
 //           sleep <milliseconds>
 // Needs write access to /dev/uinput. Key names are X-like (Return, Escape, Up, F9, a, 1, space, Tab, alt, ctrl,
 // shift, grave ...); letters are the keys of a US layout.
@@ -133,6 +134,10 @@ int main(void)
 			sscanf(Line, "%*s %255s", Arg);
 			Emit(Keys, EV_KEY, ButtonCode(Arg), 1); Sync(Keys); usleep(120000);
 			Emit(Keys, EV_KEY, ButtonCode(Arg), 0); Sync(Keys); usleep(30000);
+		}
+		else if ((!strcmp(Word, "btndown") || !strcmp(Word, "btnup")) && sscanf(Line, "%*s %255s", Arg) == 1)
+		{
+			Emit(Keys, EV_KEY, ButtonCode(Arg), !strcmp(Word, "btndown")); Sync(Keys); usleep(30000);
 		}
 		else if (!strcmp(Word, "sleep") && sscanf(Line, "%*s %d", &A) == 1) { usleep(A * 1000); }
 		else { fprintf(stderr, "uinject: %s", Line); }

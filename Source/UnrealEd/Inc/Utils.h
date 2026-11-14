@@ -219,5 +219,6 @@ void FLocalizeWindowLabel( wxWindow* InWin, UBOOL bOptional=FALSE );
  */
 void FLocalizeChildren( wxWindow* InWin, UBOOL bOptional=FALSE );
 
+class UFracturedStaticMesh;
 /** Util to find currently loaded fractured versions of a particular StaticMesh. */
 TArray<UFracturedStaticMesh*> FindFracturedVersionsOfMesh(const UStaticMesh* InMesh);

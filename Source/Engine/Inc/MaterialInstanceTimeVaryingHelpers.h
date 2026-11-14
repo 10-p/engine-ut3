@@ -19,8 +19,10 @@ void UpdateParameterValueOverTime( ARRAY_TYPE& ToModify, UBOOL InbLoop, UBOOL In
 	ToModify.CycleTime = InCycleTime;
 	ToModify.bNormalizeTime = InbNormalizeTime;
 
+#if UT3_MAIN_LINE_MEMBERS
 	ToModify.OffsetTime = InOffsetTime;
 	ToModify.bOffsetFromEnd = InbOffsetFromEnd;
+#endif
 
 }
 

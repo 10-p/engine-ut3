@@ -24,6 +24,7 @@ ut3_package(Editor PCH Src/EditorPrivate.h
     Src/UMakeCommandlet.cpp
     Src/UnAudioCompress.cpp
     Src/UnBsp.cpp
+    Src/UnColladaAbsent.cpp
     Src/UnContentCookers.cpp
     Src/UnEdCnst.cpp
     Src/UnEdComponents.cpp
@@ -61,3 +62,7 @@ ut3_package(Editor PCH Src/EditorPrivate.h
     Src/UStripSourceCommandlet.cpp
   DEPENDS Engine IpDrv vorbis
 )
+if(UT3_WITH_UNREALED)
+  # Editor.h takes the window toolkit's headers through UnrealEd's XWindow.h
+  target_link_libraries(Editor PUBLIC wxwidgets)
+endif()

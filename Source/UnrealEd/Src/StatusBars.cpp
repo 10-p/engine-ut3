@@ -243,7 +243,7 @@ enum
 };
 
 BEGIN_EVENT_TABLE(WxStatusBarStandard, WxStatusBar)
-	EVT_SIZE(OnSize)
+	EVT_SIZE(WxStatusBarStandard::OnSize)
 	EVT_COMMAND( IDCB_DRAG_GRID_TOGGLE, wxEVT_COMMAND_CHECKBOX_CLICKED, WxStatusBarStandard::OnDragGridToggleClick )
 	EVT_COMMAND( IDCB_ROTATION_GRID_TOGGLE, wxEVT_COMMAND_CHECKBOX_CLICKED, WxStatusBarStandard::OnRotationGridToggleClick )
 	EVT_COMMAND( IDCB_SCALE_GRID_TOGGLE, wxEVT_COMMAND_CHECKBOX_CLICKED, WxStatusBarStandard::OnScaleGridToggleClick )

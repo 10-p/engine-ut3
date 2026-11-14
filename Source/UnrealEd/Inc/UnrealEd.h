@@ -66,6 +66,7 @@ enum
 #include "DockingParent.h"
 #include "Docking.h"
 #include "UnrealEdClasses.h"
+#include "UnrealEdStandIns.h"
 #include "UnrealEdFactories.h"
 
 #include <commctrl.h>

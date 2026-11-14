@@ -2,6 +2,7 @@
  * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
  */
 #include "UnrealEd.h"
+#include "EngineMeshClasses.h"
 #include "EngineUIPrivateClasses.h"
 
 #include "EngineMaterialClasses.h"

@@ -6399,7 +6399,7 @@ void WxGBRightContainer::UpdateList()
 		ListView->EnsureVisible(SelectItem);
 	}
 
-	ListView->SortItems( WxRightContainerListSort, (LONG)&SearchOptions );
+	ListView->SortItems( (wxListCtrlCompare)WxRightContainerListSort, (LONG)&SearchOptions );
 	ListView->Thaw();
 	Viewport->Invalidate();
 }
@@ -6459,7 +6459,7 @@ void WxGBRightContainer::UpdateReferencers( UObject* SelectedObject )
 			}
 		}
 
-		ReferencersList->SortItems( WxReferencerListSort, (LONG)&ReferencerOptions );
+		ReferencersList->SortItems( (wxListCtrlCompare)WxReferencerListSort, (LONG)&ReferencerOptions );
 		GWarn->EndSlowTask();
 	}
 	ReferencersList->Thaw();
@@ -6845,7 +6845,7 @@ void WxGBRightContainer::OnReferencerListColumnClicked( wxListEvent& Event )
 		}
 	}
 
-	ReferencersList->SortItems( WxReferencerListSort, (LONG)&ReferencerOptions );
+	ReferencersList->SortItems( (wxListCtrlCompare)WxReferencerListSort, (LONG)&ReferencerOptions );
 }
 
 void WxGBRightContainer::SetViewMode( ERightViewMode InViewMode )

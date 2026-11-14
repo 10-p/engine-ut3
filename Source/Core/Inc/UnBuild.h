@@ -121,6 +121,12 @@
 #endif
 
 
+// Members the main line gave Engine classes after the UT3 branch was cut. The editor's sources (UnrealEd) are the
+// main line's: where they use such a member the code is kept under this switch.
+#ifndef UT3_MAIN_LINE_MEMBERS
+#define UT3_MAIN_LINE_MEMBERS 0
+#endif
+
 /**
  * Whether to use the FaceFX Facial animation. engine.
  *

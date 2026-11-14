@@ -102,10 +102,8 @@ DECLARE_NATIVE_TYPE(UTEditor,UUTUnrealEdEngine);
 
 #define AUTO_INITIALIZE_REGISTRANTS_UTEDITOR \
 	UGenericBrowserType_UTMapMusicInfo::StaticClass(); \
-	UUTCheckCustomCharPartsCommandlet::StaticClass(); \
 	UUTEditorEngine::StaticClass(); \
 	UUTEditorUISceneClient::StaticClass(); \
-	UUTMapMusicInfoFactoryNew::StaticClass(); \
 	UUTUnrealEdEngine::StaticClass(); \
 
 #endif // UTEDITOR_NATIVE_DEFS

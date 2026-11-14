@@ -5,7 +5,7 @@
 
 #include "UnrealEd.h"
 #pragma pack( push, 8 )
-#include "..\..\..\External\ConvexDecomposition\ConvexDecomposition\ConvexDecomposition.h"
+#include "ConvexDecomposition.h"
 #pragma pack( pop )
 #include "ConvexDecompTool.h"
 

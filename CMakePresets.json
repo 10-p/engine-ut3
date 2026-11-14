@@ -30,6 +30,17 @@
       }
     },
     {
+      "name": "windows-ed",
+      "displayName": "Windows i686 with UnrealEd: Direct3D 9, PhysX 2.7, wxWidgets",
+      "inherits": "windows-base",
+      "binaryDir": "${sourceDir}/build-windows-ed",
+      "cacheVariables": {
+        "UT3_WITH_D3D9": "ON",
+        "UT3_WITH_PHYSX2": "ON",
+                "UT3_WITH_UNREALED": "ON"
+      }
+    },
+    {
       "name": "native",
       "displayName": "Linux i686: SDL 2 window and input, OpenGL renderer, no physics",
       "generator": "Ninja",
@@ -64,6 +75,10 @@
     {
       "name": "windows-ref",
       "configurePreset": "windows-ref"
+    },
+    {
+      "name": "windows-ed",
+      "configurePreset": "windows-ed"
     },
     {
       "name": "native",

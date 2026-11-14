@@ -3,6 +3,7 @@
 =============================================================================*/
 
 #include "UnrealEd.h"
+#include "EngineMeshClasses.h"
 
 static const FLOAT	WidgetSize = 0.15f; // Proportion of the viewport the widget should fill
 

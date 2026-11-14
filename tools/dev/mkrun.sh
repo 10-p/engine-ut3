@@ -79,6 +79,11 @@ else
     mkdir -p "$RUN/Binaries/PhysXLocal"; cp "$DROP/Binaries/PhysXLocal/PhysXLoader.dll" "$RUN/Binaries/PhysXLocal/"
     chmod 644 "$RUN"/Binaries/*.dll "$RUN"/Binaries/PhysXLocal/*.dll
   fi
+  # A build with UnrealEd reads its window layouts and pictures beside the exe: Epic's, from the source drop.
+  if grep -q '^UT3_WITH_UNREALED:BOOL=ON' "$BUILD/CMakeCache.txt"; then
+    for d in wxRC wxRes EditorRes; do cp -r "$DROP/Binaries/$d" "$RUN/Binaries/$d"; done
+    chmod -R u+w "$RUN/Binaries/wxRC" "$RUN/Binaries/wxRes" "$RUN/Binaries/EditorRes"
+  fi
   # Epic's console launchers: <game>.com starts <game>.exe and relays its output to the terminal.
   cp "$ASSETS/Binaries/UT3.com" "$RUN/Binaries/UT3.com"
   cp "$DROP/Binaries/ExampleGame.com" "$RUN/Binaries/ExampleGame.com"

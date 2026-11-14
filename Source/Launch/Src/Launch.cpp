@@ -53,7 +53,7 @@ extern void appHideSplash();
 #endif
 
 #if HAVE_WXWIDGETS
-class WxUnrealCallbacks : public wxEventLoopBase::wxUnrealCallbacks
+class WxUnrealCallbacks : public wxUnrealCallbacks
 {
 public:
 
@@ -71,6 +71,20 @@ public:
 	{ 
 		GIsRequestingExit = bRequestingExit ? true : false; 
 	}
+
+	/** Called for exceptions thrown from wxWidgets' window procedures. */
+	virtual INT WndProcExceptionFilter( LPEXCEPTION_POINTERS ExceptionInfo )
+	{
+		if( IsDebuggerPresent() )
+		{
+			appDebugBreak();
+			return EXCEPTION_CONTINUE_SEARCH;
+		}
+		return CreateMiniDump( ExceptionInfo );
+	}
+
+	/** Called for unhandled exceptions from wxWidgets' window procedures. */
+	virtual void WndProcUnhandledExceptionCallback();
 
 };
 
@@ -100,6 +114,14 @@ static void StaticShutdownAfterError()
 	}
 #endif
 }
+
+#if HAVE_WXWIDGETS
+void WxUnrealCallbacks::WndProcUnhandledExceptionCallback()
+{
+	GError->HandleError();
+	StaticShutdownAfterError();
+}
+#endif
 
 /**
 * Sets global to TRUE if the app should pause infinitely before exit.
@@ -247,7 +269,7 @@ static INT GuardedMain( const TCHAR* CmdLine, HINSTANCE hInInstance, HINSTANCE h
 #if HAVE_WXWIDGETS
 		// use wxWidgets as a DLL
 		// set the call back class here
-		wxEventLoopBase::SetUnrealCallbacks( &s_UnrealCallbacks );
+		SetUnrealCallbacks( &s_UnrealCallbacks );
 
 		// UnrealEd of game with wxWindows.
 		ErrorLevel = wxEntry( hInInstance, hPrevInstance, "", nCmdShow);

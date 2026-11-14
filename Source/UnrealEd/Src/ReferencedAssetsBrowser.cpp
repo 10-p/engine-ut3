@@ -1425,12 +1425,12 @@ void WxReferencedAssetsBrowser::UpdateList()
 	if ( bGroupByClass == TRUE )
 	{
 		// sort by class, first
-		ListView->SortItems( WxRABrowserListSort_Class, (LONG)&ListSortOptions );
+		ListView->SortItems( (wxListCtrlCompare)WxRABrowserListSort_Class, (LONG)&ListSortOptions );
 	}
 	else
 	{
 		// sort normally
-		ListView->SortItems( WxRABrowserListSort, (LONG)&ListSortOptions );
+		ListView->SortItems( (wxListCtrlCompare)WxRABrowserListSort, (LONG)&ListSortOptions );
 	}
 
 	ListView->Thaw();
@@ -1479,12 +1479,12 @@ void WxReferencedAssetsBrowser::OnListColumnClicked( wxListEvent& Event )
 		if ( bGroupByClass == TRUE )
 		{
 			// sort by class, first
-			ListView->SortItems( WxRABrowserListSort_Class, (LONG)&ListSortOptions );
+			ListView->SortItems( (wxListCtrlCompare)WxRABrowserListSort_Class, (LONG)&ListSortOptions );
 		}
 		else
 		{
 			// sort normally
-			ListView->SortItems( WxRABrowserListSort, (LONG)&ListSortOptions );
+			ListView->SortItems( (wxListCtrlCompare)WxRABrowserListSort, (LONG)&ListSortOptions );
 		}
 	}
 }

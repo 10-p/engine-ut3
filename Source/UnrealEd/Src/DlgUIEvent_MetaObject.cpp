@@ -397,7 +397,7 @@ void WxDlgUIEvent_MetaObject::OnClickListColumn(wxListEvent &Event)
 		Options->Column = Event.GetColumn();
 	}
 
-	List->SortItems(WxDlgUIEvent_MetaObject_ListSort, (LONG)Options);
+	List->SortItems((wxListCtrlCompare)WxDlgUIEvent_MetaObject_ListSort, (LONG)Options);
 }
 
 /** When the user clicks the OK button, we create/remove output links for the sequence object based on the state of the lists. */

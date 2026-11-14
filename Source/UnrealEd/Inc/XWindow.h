@@ -70,7 +70,8 @@
 #undef WXUSINGDLL
 #endif
 
-#ifndef WXUSINGDLL
+// (a build whose wxWidgets is a static library says UT3_WX_STATIC: Thirdparty/wxWidgets)
+#if !defined(WXUSINGDLL) && !UT3_WX_STATIC
 #define WXUSINGDLL 1
 #endif
 

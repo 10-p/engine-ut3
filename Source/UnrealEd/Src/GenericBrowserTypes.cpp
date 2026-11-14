@@ -3,6 +3,7 @@
  */
 
 #include "UnrealEd.h"
+#include "EngineMeshClasses.h"
 #include "Factories.h"
 #include "PhAT.h"
 #include "UnTerrain.h"
@@ -1230,8 +1231,12 @@ UBOOL UGenericBrowserType_ParticleSystem::ShowObjectEditor( UObject* InObject )
         }
         node = node->GetNext();
     }
+#if UT3_WITH_CASCADE
 	WxCascade* ParticleEditor = new WxCascade(GApp->EditorFrame, -1, PSys);
 	ParticleEditor->Show(1);
+#else
+	appMsgf( AMT_OK, TEXT("The particle editor (Cascade) is not in this build.") );
+#endif
 
 	return TRUE;
 }

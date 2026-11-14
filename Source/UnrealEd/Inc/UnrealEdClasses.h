@@ -132,14 +132,11 @@ public:
     BITFIELD bShowModuleDump:1;
     BITFIELD bUseSubMenus:1;
     BITFIELD bUseSpaceBarReset:1;
-    BITFIELD bUseSpaceBarResetInLevel:1;
     BITFIELD bShowGrid:1;
     BITFIELD bShowParticleCounts:1;
     BITFIELD bShowParticleTimes:1;
     BITFIELD bShowParticleDistance:1;
     BITFIELD bShowFloor:1;
-    BITFIELD bUseSlimCascadeDraw:1;
-    BITFIELD bCenterCascadeModuleText:1;
     FColor BackgroundColor;
     FColor Empty_Background;
     FColor Emitter_Background;
@@ -153,10 +150,6 @@ public:
     FColor ModuleColor_Beam_Selected;
     FColor ModuleColor_Trail_Unselected;
     FColor ModuleColor_Trail_Selected;
-    FColor ModuleColor_Spawn_Unselected;
-    FColor ModuleColor_Spawn_Selected;
-    FColor ModuleColor_Required_Unselected;
-    FColor ModuleColor_Required_Selected;
     FColor GridColor_Hi;
     FColor GridColor_Low;
     FLOAT GridPerspectiveSize;
@@ -167,7 +160,6 @@ public:
     FVector FloorScale3D;
     FStringNoInit PostProcessChainName;
     INT ShowPPFlags;
-    INT SlimCascadeDrawHeight;
     //## END PROPS CascadeOptions
 
     DECLARE_CLASS(UCascadeOptions,UObject,0|CLASS_Config,UnrealEd)
@@ -938,16 +930,6 @@ public:
 	virtual void InvokeCustomCommand( INT InCommand, UObject* InObject );
 };
 
-class UGenericBrowserType_MaterialLackingPhysMat : public UGenericBrowserType
-{
-public:
-    //## BEGIN PROPS GenericBrowserType_MaterialLackingPhysMat
-    //## END PROPS GenericBrowserType_MaterialLackingPhysMat
-
-    DECLARE_CLASS(UGenericBrowserType_MaterialLackingPhysMat,UGenericBrowserType,0,UnrealEd)
-	virtual void Init();
-};
-
 class UGenericBrowserType_MorphTargetSet : public UGenericBrowserType
 {
 public:
@@ -1125,16 +1107,6 @@ public:
     DECLARE_CLASS(UGenericBrowserType_StaticMesh,UGenericBrowserType,0,UnrealEd)
 	virtual void Init();
 	virtual UBOOL ShowObjectEditor( UObject* InObject );
-};
-
-class UGenericBrowserType_FracturedStaticMesh : public UGenericBrowserType_StaticMesh
-{
-public:
-    //## BEGIN PROPS GenericBrowserType_FracturedStaticMesh
-    //## END PROPS GenericBrowserType_FracturedStaticMesh
-
-    DECLARE_CLASS(UGenericBrowserType_FracturedStaticMesh,UGenericBrowserType_StaticMesh,0,UnrealEd)
-	virtual void Init();
 };
 
 class UGenericBrowserType_TerrainLayer : public UGenericBrowserType
@@ -1583,7 +1555,6 @@ struct FKismetKeyBind
 {
     FName Key;
     BITFIELD bControl:1;
-    BITFIELD bShift:1;
     FName SeqObjClassName;
 };
 
@@ -1758,8 +1729,6 @@ struct FEditorParameterValueOverTime
     BITFIELD bAutoActivate:1;
     FLOAT CycleTime;
     BITFIELD bNormalizeTime:1;
-    FLOAT OffsetTime;
-    BITFIELD bOffsetFromEnd:1;
 };
 
 struct FEditorVectorParameterValueOverTime : public FEditorParameterValueOverTime
@@ -1881,15 +1850,15 @@ public:
     class UAnimSet* PreviewAnimSet;
     FLOAT PhysicsBlend;
     BITFIELD bBlendOnPoke:1;
-    BITFIELD bDrawContacts:1;
-    BITFIELD bPromptOnBoneDelete:1;
-    BITFIELD bShowConstraintsAsPoints:1;
-    BITFIELD bShowNamesInHierarchy:1;
     FLOAT PokePauseTime;
     FLOAT PokeBlendTime;
     FLOAT AngularSpringScale;
     FLOAT AngularDampingScale;
     FLOAT SimSpeed;
+    BITFIELD bDrawContacts:1;
+    BITFIELD bPromptOnBoneDelete:1;
+    BITFIELD bShowConstraintsAsPoints:1;
+    BITFIELD bShowNamesInHierarchy:1;
     FLOAT FloorGap;
     FLOAT GravScale;
     FLOAT HandleLinearDamping;
@@ -2349,23 +2318,6 @@ public:
     //## END PROPS StaticMeshLabelRenderer
 
     DECLARE_CLASS(UStaticMeshLabelRenderer,UThumbnailLabelRenderer,0,UnrealEd)
-protected:
-	/**
-	 * Adds the name of the object and information about the mesh
-	 *
-	 * @param Object the object to build the labels for
-	 * @param OutLabels the array that is added to
-	 */
-	void BuildLabelList(UObject* Object,TArray<FString>& OutLabels);
-};
-
-class UFracturedStaticMeshLabelRenderer : public UStaticMeshLabelRenderer
-{
-public:
-    //## BEGIN PROPS FracturedStaticMeshLabelRenderer
-    //## END PROPS FracturedStaticMeshLabelRenderer
-
-    DECLARE_CLASS(UFracturedStaticMeshLabelRenderer,UStaticMeshLabelRenderer,0,UnrealEd)
 protected:
 	/**
 	 * Adds the name of the object and information about the mesh
@@ -3742,7 +3694,6 @@ DECLARE_NATIVE_TYPE(UnrealEd,UDefaultSizedThumbnailRenderer);
 DECLARE_NATIVE_TYPE(UnrealEd,UEditorUISceneClient);
 DECLARE_NATIVE_TYPE(UnrealEd,UFaceFXStudioSkelComponent);
 DECLARE_NATIVE_TYPE(UnrealEd,UFontThumbnailRenderer);
-DECLARE_NATIVE_TYPE(UnrealEd,UFracturedStaticMeshLabelRenderer);
 DECLARE_NATIVE_TYPE(UnrealEd,UGenericBrowserType);
 DECLARE_NATIVE_TYPE(UnrealEd,UGenericBrowserType_All);
 DECLARE_NATIVE_TYPE(UnrealEd,UGenericBrowserType_Animation);
@@ -3755,12 +3706,10 @@ DECLARE_NATIVE_TYPE(UnrealEd,UGenericBrowserType_DecalMaterial);
 DECLARE_NATIVE_TYPE(UnrealEd,UGenericBrowserType_FaceFXAnimSet);
 DECLARE_NATIVE_TYPE(UnrealEd,UGenericBrowserType_FaceFXAsset);
 DECLARE_NATIVE_TYPE(UnrealEd,UGenericBrowserType_Font);
-DECLARE_NATIVE_TYPE(UnrealEd,UGenericBrowserType_FracturedStaticMesh);
 DECLARE_NATIVE_TYPE(UnrealEd,UGenericBrowserType_LensFlare);
 DECLARE_NATIVE_TYPE(UnrealEd,UGenericBrowserType_Material);
 DECLARE_NATIVE_TYPE(UnrealEd,UGenericBrowserType_MaterialInstanceConstant);
 DECLARE_NATIVE_TYPE(UnrealEd,UGenericBrowserType_MaterialInstanceTimeVarying);
-DECLARE_NATIVE_TYPE(UnrealEd,UGenericBrowserType_MaterialLackingPhysMat);
 DECLARE_NATIVE_TYPE(UnrealEd,UGenericBrowserType_MorphTargetSet);
 DECLARE_NATIVE_TYPE(UnrealEd,UGenericBrowserType_MorphWeightSequence);
 DECLARE_NATIVE_TYPE(UnrealEd,UGenericBrowserType_ParticleSystem);
@@ -3855,12 +3804,10 @@ DECLARE_NATIVE_TYPE(UnrealEd,UUnrealEdOptions);
 	UCurveEdPreset_SineWave::StaticClass(); \
 	UCurveEdPreset_UserSet::StaticClass(); \
 	UCurveEdPresetBase::StaticClass(); \
-	UCustomInputProxy_Base::StaticClass(); \
 	UDefaultSizedThumbnailRenderer::StaticClass(); \
 	UEditorUISceneClient::StaticClass(); \
 	UFaceFXStudioSkelComponent::StaticClass(); \
 	UFontThumbnailRenderer::StaticClass(); \
-	UFracturedStaticMeshLabelRenderer::StaticClass(); \
 	UGenericBrowserType::StaticClass(); \
 	UGenericBrowserType_All::StaticClass(); \
 	UGenericBrowserType_Animation::StaticClass(); \
@@ -3873,12 +3820,10 @@ DECLARE_NATIVE_TYPE(UnrealEd,UUnrealEdOptions);
 	UGenericBrowserType_FaceFXAnimSet::StaticClass(); \
 	UGenericBrowserType_FaceFXAsset::StaticClass(); \
 	UGenericBrowserType_Font::StaticClass(); \
-	UGenericBrowserType_FracturedStaticMesh::StaticClass(); \
 	UGenericBrowserType_LensFlare::StaticClass(); \
 	UGenericBrowserType_Material::StaticClass(); \
 	UGenericBrowserType_MaterialInstanceConstant::StaticClass(); \
 	UGenericBrowserType_MaterialInstanceTimeVarying::StaticClass(); \
-	UGenericBrowserType_MaterialLackingPhysMat::StaticClass(); \
 	UGenericBrowserType_MorphTargetSet::StaticClass(); \
 	UGenericBrowserType_MorphWeightSequence::StaticClass(); \
 	UGenericBrowserType_ParticleSystem::StaticClass(); \
@@ -3931,17 +3876,8 @@ DECLARE_NATIVE_TYPE(UnrealEd,UUnrealEdOptions);
 	UPhATSimOptions::StaticClass(); \
 	UPhATSkeletalMeshComponent::StaticClass(); \
 	UPhysicsAssetLabelRenderer::StaticClass(); \
-	UPlayerInputMask_CustomDrawProxy::StaticClass(); \
-	UPlayerInputMask_CustomInputProxy::StaticClass(); \
 	UPostProcessLabelRenderer::StaticClass(); \
 	UPrefabThumbnailRenderer::StaticClass(); \
-	UPropertyDrawProxy::StaticClass(); \
-	UPropertyInputArrayItemBase::StaticClass(); \
-	UPropertyInputBool::StaticClass(); \
-	UPropertyInputCombo::StaticClass(); \
-	UPropertyInputEditInline::StaticClass(); \
-	UPropertyInputProxy::StaticClass(); \
-	UPropertyInputText::StaticClass(); \
 	USequenceObjectHelper::StaticClass(); \
 	USkeletalMeshLabelRenderer::StaticClass(); \
 	USkeletalMeshThumbnailRenderer::StaticClass(); \
@@ -3957,19 +3893,11 @@ DECLARE_NATIVE_TYPE(UnrealEd,UUnrealEdOptions);
 	UThumbnailManager::StaticClass(); \
 	UThumbnailRenderer::StaticClass(); \
 	UUIEvent_MetaObjectHelper::StaticClass(); \
-	UUISceneExporter::StaticClass(); \
-	UUISceneFactory::StaticClass(); \
-	UUISceneFactoryNew::StaticClass(); \
-	UUISceneFactoryText::StaticClass(); \
 	UUISceneManager::StaticClass(); \
 	GNativeLookupFuncs[Lookup++] = &FindUnrealEdUUISceneManagerNative; \
 	UUISceneThumbnailRenderer::StaticClass(); \
 	UUISequenceHelper::StaticClass(); \
 	UUISequenceObjectHelper::StaticClass(); \
-	UUIState_CustomInputProxy::StaticClass(); \
-	UUIStateClass_CustomInputProxy::StaticClass(); \
-	UUITexture_CustomDrawProxy::StaticClass(); \
-	UUITexture_CustomInputProxy::StaticClass(); \
 	UUnrealEdEngine::StaticClass(); \
 	UUnrealEdKeyBindings::StaticClass(); \
 	UUnrealEdOptions::StaticClass(); \
@@ -4005,7 +3933,7 @@ VERIFY_CLASS_OFFSET_NODIE(U,BrowserManager,BrowserPanes)
 VERIFY_CLASS_OFFSET_NODIE(U,BrowserManager,UISceneManager)
 VERIFY_CLASS_SIZE_NODIE(UBrowserManager)
 VERIFY_CLASS_OFFSET_NODIE(U,CascadeOptions,BackgroundColor)
-VERIFY_CLASS_OFFSET_NODIE(U,CascadeOptions,SlimCascadeDrawHeight)
+VERIFY_CLASS_OFFSET_NODIE(U,CascadeOptions,ShowPPFlags)
 VERIFY_CLASS_SIZE_NODIE(UCascadeOptions)
 VERIFY_CLASS_OFFSET_NODIE(U,CascadePreviewComponent,CascadePtr)
 VERIFY_CLASS_SIZE_NODIE(UCascadePreviewComponent)
@@ -4034,7 +3962,6 @@ VERIFY_CLASS_SIZE_NODIE(UEditorUISceneClient)
 VERIFY_CLASS_OFFSET_NODIE(U,FaceFXStudioSkelComponent,RenderWidgetUE3Ptr)
 VERIFY_CLASS_SIZE_NODIE(UFaceFXStudioSkelComponent)
 VERIFY_CLASS_SIZE_NODIE(UFontThumbnailRenderer)
-VERIFY_CLASS_SIZE_NODIE(UFracturedStaticMeshLabelRenderer)
 VERIFY_CLASS_OFFSET_NODIE(U,GenericBrowserType,Description)
 VERIFY_CLASS_OFFSET_NODIE(U,GenericBrowserType,BorderColor)
 VERIFY_CLASS_SIZE_NODIE(UGenericBrowserType)
@@ -4049,12 +3976,10 @@ VERIFY_CLASS_SIZE_NODIE(UGenericBrowserType_DecalMaterial)
 VERIFY_CLASS_SIZE_NODIE(UGenericBrowserType_FaceFXAnimSet)
 VERIFY_CLASS_SIZE_NODIE(UGenericBrowserType_FaceFXAsset)
 VERIFY_CLASS_SIZE_NODIE(UGenericBrowserType_Font)
-VERIFY_CLASS_SIZE_NODIE(UGenericBrowserType_FracturedStaticMesh)
 VERIFY_CLASS_SIZE_NODIE(UGenericBrowserType_LensFlare)
 VERIFY_CLASS_SIZE_NODIE(UGenericBrowserType_Material)
 VERIFY_CLASS_SIZE_NODIE(UGenericBrowserType_MaterialInstanceConstant)
 VERIFY_CLASS_SIZE_NODIE(UGenericBrowserType_MaterialInstanceTimeVarying)
-VERIFY_CLASS_SIZE_NODIE(UGenericBrowserType_MaterialLackingPhysMat)
 VERIFY_CLASS_SIZE_NODIE(UGenericBrowserType_MorphTargetSet)
 VERIFY_CLASS_SIZE_NODIE(UGenericBrowserType_MorphWeightSequence)
 VERIFY_CLASS_SIZE_NODIE(UGenericBrowserType_ParticleSystem)

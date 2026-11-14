@@ -248,7 +248,7 @@ void WxDlgActorSearch::UpdateResults()
 		// Sort based on the current options
 		GActorString = &ActorStringMap;
 		GSortAscending = SearchOptions.bSortAscending;
-		ResultsList->SortItems( WxActorResultsListSort, (LONG)&SearchOptions );
+		ResultsList->SortItems( (wxListCtrlCompare)WxActorResultsListSort, (LONG)&SearchOptions );
 		GActorString = NULL;
 	}
 	ResultsList->Thaw();

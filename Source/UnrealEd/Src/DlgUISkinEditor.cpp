@@ -93,7 +93,7 @@ protected:
 };
 
 BEGIN_EVENT_TABLE(WxUICursorList, WxListView)
-	EVT_RIGHT_DOWN(OnRightDown)
+	EVT_RIGHT_DOWN(WxUICursorList::OnRightDown)
 END_EVENT_TABLE()
 
 WxUICursorList::WxUICursorList(wxWindow* Parent, WxDlgUISkinEditor *InSkinEditor) : 
@@ -165,7 +165,7 @@ protected:
 };
 
 BEGIN_EVENT_TABLE(WxUISoundCueList, WxListView)
-	EVT_RIGHT_DOWN(OnRightDown)
+	EVT_RIGHT_DOWN(WxUISoundCueList::OnRightDown)
 END_EVENT_TABLE()
 
 /* ==========================================================================================================
@@ -243,7 +243,7 @@ protected:
 };
 
 BEGIN_EVENT_TABLE(WxUIStyleGroupsList, WxListView)
-	EVT_RIGHT_UP(OnRightUp)
+	EVT_RIGHT_UP(WxUIStyleGroupsList::OnRightUp)
 	EVT_LIST_ITEM_RIGHT_CLICK(ID_UI_LIST_STYLEGROUPS, WxUIStyleGroupsList::OnRightClick )
 END_EVENT_TABLE()
 
@@ -711,7 +711,7 @@ void WxDlgUISkinEditor::RebuildStyleGroups()
 		}
 
 		//@todo ronp - sorting support
-		GroupsList->SortItems(WxDlgUISkinEditor_StyleGroupName_ListSort, (LONG)&StyleGroupSortOptions);
+		GroupsList->SortItems((wxListCtrlCompare)WxDlgUISkinEditor_StyleGroupName_ListSort, (LONG)&StyleGroupSortOptions);
 	}
 	GroupsList->Thaw();
 }
@@ -1082,7 +1082,7 @@ void WxDlgUISkinEditor::OnClickStyleGroupListColumn( wxListEvent& Event )
 			StyleGroupSortOptions.Column = Event.GetColumn();
 		}
 
-		GroupsList->SortItems(WxDlgUISkinEditor_StyleGroupName_ListSort, (LONG)&StyleGroupSortOptions);
+		GroupsList->SortItems((wxListCtrlCompare)WxDlgUISkinEditor_StyleGroupName_ListSort, (LONG)&StyleGroupSortOptions);
 	}
 }
 
@@ -1420,7 +1420,7 @@ void WxDlgUISkinEditor::OnContext_AddGroup( wxCommandEvent& Event )
 			if ( SelectedSkin->AddStyleGroupName(NewGroupName) )
 			{
 				AddGroup(NewGroupName, FALSE);
-				GroupsList->SortItems(WxDlgUISkinEditor_StyleGroupName_ListSort, (LONG)&StyleGroupSortOptions);
+				GroupsList->SortItems((wxListCtrlCompare)WxDlgUISkinEditor_StyleGroupName_ListSort, (LONG)&StyleGroupSortOptions);
 			}
 			else
 			{

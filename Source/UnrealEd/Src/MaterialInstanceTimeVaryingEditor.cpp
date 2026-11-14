@@ -116,8 +116,10 @@ void UMaterialEditorInstanceTimeVarying::RegenerateArrays()
 					ParameterValue.CycleTime = SourceParam.CycleTime;
 					ParameterValue.bNormalizeTime = SourceParam.bNormalizeTime;
 
+#if UT3_MAIN_LINE_MEMBERS
 					ParameterValue.OffsetTime = SourceParam.OffsetTime;
 					ParameterValue.bOffsetFromEnd = SourceParam.bOffsetFromEnd;
+#endif
 				}
 			}
 		}
@@ -163,8 +165,10 @@ void UMaterialEditorInstanceTimeVarying::RegenerateArrays()
 					ParameterValue.CycleTime = SourceParam.CycleTime;
 					ParameterValue.bNormalizeTime = SourceParam.bNormalizeTime;
 
+#if UT3_MAIN_LINE_MEMBERS
 					ParameterValue.OffsetTime = SourceParam.OffsetTime;
 					ParameterValue.bOffsetFromEnd = SourceParam.bOffsetFromEnd;
+#endif
 				}
 			}
 		}
@@ -204,8 +208,10 @@ void UMaterialEditorInstanceTimeVarying::RegenerateArrays()
 					ParameterValue.CycleTime = SourceParam.CycleTime;
 					ParameterValue.bNormalizeTime = SourceParam.bNormalizeTime;
 
+#if UT3_MAIN_LINE_MEMBERS
 					ParameterValue.OffsetTime = SourceParam.OffsetTime;
 					ParameterValue.bOffsetFromEnd = SourceParam.bOffsetFromEnd;
+#endif
 				}
 			}
 		}
@@ -247,8 +253,10 @@ void UMaterialEditorInstanceTimeVarying::RegenerateArrays()
 					ParameterValue.CycleTime = SourceParam.CycleTime;
 					ParameterValue.bNormalizeTime = SourceParam.bNormalizeTime;
 
+#if UT3_MAIN_LINE_MEMBERS
 					ParameterValue.OffsetTime = SourceParam.OffsetTime;
 					ParameterValue.bOffsetFromEnd = SourceParam.bOffsetFromEnd;
+#endif
 				}
 			}
 		}
@@ -365,7 +373,11 @@ void UMaterialEditorInstanceTimeVarying::CopyToSourceInstance()
 			SourceInstance->SetScalarCurveParameterValue(ParameterValue.ParameterName, ParameterValue.ParameterValueCurve);
 			SourceInstance->SetScalarParameterValue(ParameterValue.ParameterName, ParameterValue.ParameterValue);
 
+#if UT3_MAIN_LINE_MEMBERS
 			UpdateParameterValueOverTimeValues<UMaterialInstanceTimeVarying, FScalarParameterValueOverTime>( SourceInstance, ParameterValue.ParameterName, ParameterValue.bLoop, ParameterValue.bAutoActivate, ParameterValue.CycleTime, ParameterValue.bNormalizeTime, ParameterValue.OffsetTime, ParameterValue.bOffsetFromEnd );
+#else
+			UpdateParameterValueOverTimeValues<UMaterialInstanceTimeVarying, FScalarParameterValueOverTime>( SourceInstance, ParameterValue.ParameterName, ParameterValue.bLoop, ParameterValue.bAutoActivate, ParameterValue.CycleTime, ParameterValue.bNormalizeTime, 0.0f, FALSE );
+#endif
 		}
 	}
 
@@ -378,7 +390,11 @@ void UMaterialEditorInstanceTimeVarying::CopyToSourceInstance()
 		{
 			SourceInstance->SetTextureParameterValue(ParameterValue.ParameterName, ParameterValue.ParameterValue);
 
+#if UT3_MAIN_LINE_MEMBERS
 			UpdateParameterValueOverTimeValues<UMaterialInstanceTimeVarying, FTextureParameterValueOverTime>( SourceInstance, ParameterValue.ParameterName, ParameterValue.bLoop, ParameterValue.bAutoActivate, ParameterValue.CycleTime, ParameterValue.bNormalizeTime, ParameterValue.OffsetTime, ParameterValue.bOffsetFromEnd );
+#else
+			UpdateParameterValueOverTimeValues<UMaterialInstanceTimeVarying, FTextureParameterValueOverTime>( SourceInstance, ParameterValue.ParameterName, ParameterValue.bLoop, ParameterValue.bAutoActivate, ParameterValue.CycleTime, ParameterValue.bNormalizeTime, 0.0f, FALSE );
+#endif
 		}
 	}
 
@@ -391,7 +407,11 @@ void UMaterialEditorInstanceTimeVarying::CopyToSourceInstance()
 		{
 			SourceInstance->SetFontParameterValue(ParameterValue.ParameterName,ParameterValue.FontValue,ParameterValue.FontPage);
 
+#if UT3_MAIN_LINE_MEMBERS
 			UpdateParameterValueOverTimeValues<UMaterialInstanceTimeVarying, FFontParameterValueOverTime>( SourceInstance, ParameterValue.ParameterName, ParameterValue.bLoop, ParameterValue.bAutoActivate, ParameterValue.CycleTime, ParameterValue.bNormalizeTime, ParameterValue.OffsetTime, ParameterValue.bOffsetFromEnd );
+#else
+			UpdateParameterValueOverTimeValues<UMaterialInstanceTimeVarying, FFontParameterValueOverTime>( SourceInstance, ParameterValue.ParameterName, ParameterValue.bLoop, ParameterValue.bAutoActivate, ParameterValue.CycleTime, ParameterValue.bNormalizeTime, 0.0f, FALSE );
+#endif
 		}
 	}
 
@@ -405,7 +425,11 @@ void UMaterialEditorInstanceTimeVarying::CopyToSourceInstance()
 			SourceInstance->SetVectorCurveParameterValue(ParameterValue.ParameterName, ParameterValue.ParameterValueCurve);
 			SourceInstance->SetVectorParameterValue(ParameterValue.ParameterName, ParameterValue.ParameterValue);
 
+#if UT3_MAIN_LINE_MEMBERS
 			UpdateParameterValueOverTimeValues<UMaterialInstanceTimeVarying, FVectorParameterValueOverTime>( SourceInstance, ParameterValue.ParameterName, ParameterValue.bLoop, ParameterValue.bAutoActivate, ParameterValue.CycleTime, ParameterValue.bNormalizeTime, ParameterValue.OffsetTime, ParameterValue.bOffsetFromEnd );
+#else
+			UpdateParameterValueOverTimeValues<UMaterialInstanceTimeVarying, FVectorParameterValueOverTime>( SourceInstance, ParameterValue.ParameterName, ParameterValue.bLoop, ParameterValue.bAutoActivate, ParameterValue.CycleTime, ParameterValue.bNormalizeTime, 0.0f, FALSE );
+#endif
 		}
 	}
 
@@ -500,7 +524,7 @@ void UMaterialEditorInstanceTimeVarying::SetSourceInstance(UMaterialInstanceTime
 IMPLEMENT_DYNAMIC_CLASS(WxCustomPropertyItem_MaterialInstanceTimeVaryingParameter, WxCustomPropertyItem_ConditionalItem);
 
 BEGIN_EVENT_TABLE(WxCustomPropertyItem_MaterialInstanceTimeVaryingParameter, WxCustomPropertyItem_ConditionalItem)
-	EVT_BUTTON(ID_MATERIALINSTANCE_TIME_VARYING_EDITOR_RESETTODEFAULT, OnResetToDefault)
+	EVT_BUTTON(ID_MATERIALINSTANCE_TIME_VARYING_EDITOR_RESETTODEFAULT, WxCustomPropertyItem_MaterialInstanceTimeVaryingParameter::OnResetToDefault)
 END_EVENT_TABLE()
 
 WxCustomPropertyItem_MaterialInstanceTimeVaryingParameter::WxCustomPropertyItem_MaterialInstanceTimeVaryingParameter() : 
@@ -1297,11 +1321,11 @@ void WxPropertyWindow_MaterialInstanceTimeVaryingParameters::CreateChildItems()
  * wxWidgets Event Table
  */
 BEGIN_EVENT_TABLE(WxMaterialInstanceTimeVaryingEditor, WxMaterialEditorBase)
-	EVT_MENU(ID_MATERIALINSTANCE_TIME_VARYING_EDITOR_SYNCTOGB, OnMenuSyncToGB)
-	EVT_MENU(ID_MATERIALINSTANCE_TIME_VARYING_EDITOR_OPENEDITOR, OnMenuOpenEditor)
-	EVT_LIST_ITEM_ACTIVATED(ID_MATERIALINSTANCE_TIME_VARYING_EDITOR_LIST, OnInheritanceListDoubleClick)
-	EVT_LIST_ITEM_RIGHT_CLICK(ID_MATERIALINSTANCE_TIME_VARYING_EDITOR_LIST, OnInheritanceListRightClick)
-	EVT_TOOL(ID_MATERIALINSTANCE_CONSTANT_EDITOR_SHOWALLPARAMETERS, OnShowAllMaterialParameters)
+	EVT_MENU(ID_MATERIALINSTANCE_TIME_VARYING_EDITOR_SYNCTOGB, WxMaterialInstanceTimeVaryingEditor::OnMenuSyncToGB)
+	EVT_MENU(ID_MATERIALINSTANCE_TIME_VARYING_EDITOR_OPENEDITOR, WxMaterialInstanceTimeVaryingEditor::OnMenuOpenEditor)
+	EVT_LIST_ITEM_ACTIVATED(ID_MATERIALINSTANCE_TIME_VARYING_EDITOR_LIST, WxMaterialInstanceTimeVaryingEditor::OnInheritanceListDoubleClick)
+	EVT_LIST_ITEM_RIGHT_CLICK(ID_MATERIALINSTANCE_TIME_VARYING_EDITOR_LIST, WxMaterialInstanceTimeVaryingEditor::OnInheritanceListRightClick)
+	EVT_TOOL(ID_MATERIALINSTANCE_CONSTANT_EDITOR_SHOWALLPARAMETERS, WxMaterialInstanceTimeVaryingEditor::OnShowAllMaterialParameters)
 END_EVENT_TABLE()
 
 

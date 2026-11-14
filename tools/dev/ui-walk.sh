@@ -18,6 +18,9 @@
 #   click <x> <y>             move the pointer there and click; pixels of the game's window (which is the screen on
 #                             the private X server)
 #   move <dx> <dy>            move the pointer by that much (steering, where the game has the mouse)
+#   point <x> <y>             move the pointer there without clicking
+#   mousedown <n>, mouseup <n>  hold and release a mouse button (1 left, 2 middle, 3 right): a drag is point,
+#                             mousedown, move ..., mouseup (xdotool input only)
 #   keydown <keysym>, keyup <keysym>   hold and release a key (alt+Return is "key alt+Return")
 #   focus away|back           give the keyboard to another window (an xmessage), or back to the game's window
 #   focus switcher            Alt+Tab: the window manager's switcher takes the keyboard for a moment
@@ -53,7 +56,8 @@ shot() {
   fi
 }
 # The game's window, and its place and size on the screen (at 0 0 without a window manager).
-gamewindow() { xdotool search --onlyvisible --name '^UnrealEngine3$' 2>/dev/null | tail -1; }
+# (UT3_WINDOW_NAME: another title, as a regular expression: the editor's frame is 'Unreal')
+gamewindow() { xdotool search --onlyvisible --name "${UT3_WINDOW_NAME:-^UnrealEngine3\$}" 2>/dev/null | tail -1; }
 winpos() { WX=0; WY=0; WW=0; WH=0; local id; id=$(gamewindow); [ -n "$id" ] && eval "$(xdotool getwindowgeometry --shell "$id" | sed -n 's/^X=/WX=/p; s/^Y=/WY=/p; s/^WIDTH=/WW=/p; s/^HEIGHT=/WH=/p')"; }
 INPUT=${UT3_INPUT:-xdotool}
 if [ "$INPUT" = uinput ]; then
@@ -63,6 +67,7 @@ if [ "$INPUT" = uinput ]; then
   read -r _ <&"${UINJECT[0]}"            # "ready"
   SCREEN=$(xdotool getdisplaygeometry)
 fi
+btnname() { case $1 in 3) echo right ;; 2) echo middle ;; *) echo left ;; esac; }
 # One input step. With real input: only while the game's window has the keyboard.
 ABORT=0
 inject() {
@@ -80,18 +85,23 @@ inject() {
       move) xdotool mousemove_relative -- "$2" "$3" ;;
       abs) xdotool mousemove "$2" "$3" ;;
       click) xdotool mousedown 1; sleep 0.2; xdotool mouseup 1 ;;
+      btndown) xdotool mousedown "$2" ;;
+      btnup) xdotool mouseup "$2" ;;
     esac
   fi
 }
 cd "$TREE/Binaries" || exit 2
 rm -rf "$TREE/UTGame/ScreenShots"
-# a map or URL to start in comes first on the game's command line
-URL=(); case ${1:-} in -*|"") ;; *) URL=("$1"); shift ;; esac
+# a map or URL to start in comes first on the game's command line (or "editor <map>": every word before the first switch)
+URL=(); while [ $# -gt 0 ]; do case $1 in -*) break ;; *) URL+=("$1"); shift ;; esac; done
 NOSOUND=(-nosound); [ "${UT3_SOUND:-0}" = 1 ] && NOSOUND=()
 if [ -x UT3 ] && [ ! -e UT3.exe ]; then
   HOME=$W/.native-home ./UT3 "${URL[@]}" -windowed "${NOSOUND[@]}" -unattended -nopause -forcelogflush -nomoviestartup "$@" > "$OUT/run.log" 2>&1 &
 else
-  wine UT3.exe "${URL[@]}" -windowed "${NOSOUND[@]}" -unattended -nopause -forcelogflush -nomoviestartup "$@" > "$OUT/run.log" 2>&1 &
+  # UT3_WINE_DESKTOP=<W>x<H>: inside a wine desktop of that size, where wine itself frames, moves and stacks the
+  # windows (the private X server has no window manager): for a program with several windows, the editor
+  DESK=(); [ -n "${UT3_WINE_DESKTOP:-}" ] && DESK=(explorer "/desktop=ut3,$UT3_WINE_DESKTOP")
+  wine "${DESK[@]}" UT3.exe "${URL[@]}" -windowed "${NOSOUND[@]}" -unattended -nopause -forcelogflush -nomoviestartup "$@" > "$OUT/run.log" 2>&1 &
 fi
 PID=$!
 while IFS= read -r line || [ -n "$line" ]; do
@@ -113,6 +123,9 @@ while IFS= read -r line || [ -n "$line" ]; do
       done ;;
     click) winpos; inject abs $((WX + $2 - 1)) $((WY + $3)) ${SCREEN:-}; sleep 0.2; inject abs $((WX + $2)) $((WY + $3)) ${SCREEN:-}; sleep 0.6; inject click left ;;
     move) inject move "$2" "$3" ;;
+    point) winpos; inject abs $((WX + $2)) $((WY + $3)) ${SCREEN:-} ;;
+    mousedown) if [ "$INPUT" = uinput ]; then inject btndown "$(btnname "$2")"; else inject btndown "$2"; fi ;;
+    mouseup) if [ "$INPUT" = uinput ]; then inject btnup "$(btnname "$2")"; else inject btnup "$2"; fi ;;
     keydown) inject down "$2" ;;
     keyup) inject up "$2" ;;
     # away: the desktop's window switcher takes the keyboard to another window; back: the game's window is asked for again

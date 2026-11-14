@@ -112,7 +112,7 @@ void UUISequenceObjectHelper::ShowContextMenu( class WxKismet* InEditor ) const
 ========================================================================================================== */
 
 BEGIN_EVENT_TABLE(WxObjectViewportHolder, WxViewportHolder)
-	EVT_SIZE(OnSize)
+	EVT_SIZE(WxObjectViewportHolder::OnSize)
 END_EVENT_TABLE()
 
 /**
@@ -3656,7 +3656,7 @@ wxToolBar* WxUIEditorBase::OnCreateToolBar(long style, wxWindowID id, const wxSt
 
 BEGIN_EVENT_TABLE( WxUIEditorBase, wxFrame )
 	EVT_CLOSE( WxUIEditorBase::OnClose)
-	EVT_SIZE(OnSize)
+	EVT_SIZE(WxUIEditorBase::OnSize)
 
 	EVT_MENU_RANGE( IDM_UI_NEWOBJECT_START, IDM_UI_NEWOBJECT_END, WxUIEditorBase::OnContext_CreateNew )
 	EVT_MENU( IDM_UI_PLACEARCHETYPE, WxUIEditorBase::OnContext_CreateNewFromArchetype )

@@ -1,0 +1,96 @@
+# The editor with a map named on its command line: the map is up, and the views are moved by dragging: the
+# perspective view (bottom left) is turned with the right button and flown with the left one, the top view (top
+# left) is slid with the right button. A drag is slow on purpose: a view moves by the mouse's own movement, read
+# once a frame while the button is held, and the private X server draws a frame or two a second.
+# Places are screen pixels with the editor's frame at 0,0 (1280x1024): the tree's UTEditorUserSettings.ini puts it
+# there, the browser window in the corner and the tip of the day off (the private X server has no window manager).
+#   tools/dev/ui-walk.sh ut3-ed ../.cache/ed/walk tools/dev/walks/editor-map.walk editor DM-Deck.ut3 -seekfreeloading
+wait 110
+shot 01-loaded
+# turn the perspective view: right button held, pointer to the right
+point 370 780
+wait 0.5
+mousedown 3
+wait 2
+move 15 0
+wait 0.3
+move 15 0
+wait 0.3
+move 15 0
+wait 0.3
+move 15 0
+wait 0.3
+move 15 0
+wait 0.3
+move 15 0
+wait 0.3
+move 15 0
+wait 0.3
+move 15 0
+wait 0.3
+move 15 0
+wait 0.3
+move 15 0
+wait 0.3
+wait 1
+mouseup 3
+wait 3
+shot 02-turned
+# fly it forward: left button held, pointer up
+point 370 780
+wait 0.5
+mousedown 1
+wait 2
+move 0 -10
+wait 0.3
+move 0 -10
+wait 0.3
+move 0 -10
+wait 0.3
+move 0 -10
+wait 0.3
+move 0 -10
+wait 0.3
+move 0 -10
+wait 0.3
+move 0 -10
+wait 0.3
+move 0 -10
+wait 0.3
+move 0 -10
+wait 0.3
+move 0 -10
+wait 0.3
+wait 1
+mouseup 1
+wait 3
+shot 03-flown
+# slide the top view: right button held, pointer left and down
+point 380 300
+wait 0.5
+mousedown 3
+wait 2
+move -12 6
+wait 0.3
+move -12 6
+wait 0.3
+move -12 6
+wait 0.3
+move -12 6
+wait 0.3
+move -12 6
+wait 0.3
+move -12 6
+wait 0.3
+move -12 6
+wait 0.3
+move -12 6
+wait 0.3
+move -12 6
+wait 0.3
+move -12 6
+wait 0.3
+wait 1
+mouseup 3
+wait 3
+shot 04-top-slid

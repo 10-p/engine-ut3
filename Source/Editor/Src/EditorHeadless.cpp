@@ -8,6 +8,12 @@
 void RemoveUnavailableEditPackages( TArray<FString>& EditPackages )
 {
 #if !UT3_WITH_UNREALED
+	// -EDITORPACKAGES keeps them: their scripts compile without their native code, which is how the headers of a
+	// build with UnrealEd are made (make -full -auto -editorpackages).
+	if( ParseParam( appCmdLine(), TEXT("EDITORPACKAGES") ) )
+	{
+		return;
+	}
 	static const TCHAR* UnrealEdPackages[] = { TEXT("UnrealEd"), TEXT("UTEditor"), TEXT("ExampleEditor"), TEXT("GearEditor"), TEXT("WarfareEditor") };
 	for( INT PackageIndex=EditPackages.Num()-1; PackageIndex>=0; PackageIndex-- )
 	{

@@ -66,7 +66,7 @@ protected:
 };
 
 BEGIN_EVENT_TABLE(WxDlgUICreateConfigDataTag, wxDialog)
-	EVT_BUTTON(wxID_OK, OnOK)
+	EVT_BUTTON(wxID_OK, WxDlgUICreateConfigDataTag::OnOK)
 END_EVENT_TABLE()
 
 WxDlgUICreateConfigDataTag::WxDlgUICreateConfigDataTag(WxDlgUIDataStoreBrowser* Parent, UUIConfigFileProvider* InDataProvider, const FString &InSection) : 
@@ -163,7 +163,7 @@ void WxDlgUICreateConfigDataTag::OnOK(wxCommandEvent& Event)
 	WxUIDlgDataBrowser
 ========================================================================================================== */
 BEGIN_EVENT_TABLE(WxDlgUIDataStoreBrowser, wxFrame)
-	EVT_CLOSE(OnClose)
+	EVT_CLOSE(WxDlgUIDataStoreBrowser::OnClose)
 	EVT_MENU(IDM_UI_ADDDATATAG,		WxDlgUIDataStoreBrowser::OnAddDatastoreTag)
 	EVT_BUTTON(IDM_UI_ADDDATATAG,	WxDlgUIDataStoreBrowser::OnAddDatastoreTag)
 END_EVENT_TABLE()

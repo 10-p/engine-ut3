@@ -13,6 +13,7 @@ option(UT3_WITH_NVDXT  "nvDXT texture compression for light building and texture
 option(UT3_WITH_GL     "OpenGL renderer (needs UT3_WITH_SDL2)" OFF)
 option(UT3_WITH_SDL2   "Window and input on SDL 2 (the client of the builds that are not Windows)" OFF)
 option(UT3_WITH_EDITOR_COMMANDLETS "Editor package without its UI: script compiler, cooker and the other commandlets" ON)
+option(UT3_WITH_UNREALED "UnrealEd, the editor with its windows (wxWidgets from Thirdparty/wxWidgets; Windows only so far)" OFF)
 option(UT3_USE_PCH "Precompiled headers" ON)
 
 set(CMAKE_CXX_STANDARD 14)
@@ -34,7 +35,7 @@ target_compile_definitions(ut3_settings INTERFACE
   UT3_WITH_EDITOR_COMMANDLETS=$<BOOL:${UT3_WITH_EDITOR_COMMANDLETS}>
   UT3_WITH_SDL2=$<BOOL:${UT3_WITH_SDL2}>
   UT3_WITH_GL=$<BOOL:${UT3_WITH_GL}>
-  UT3_WITH_UNREALED=0)
+  UT3_WITH_UNREALED=$<BOOL:${UT3_WITH_UNREALED}>)
 
 if(WIN32)
   target_compile_definitions(ut3_settings INTERFACE _WINDOWS WIN32 _WIN32_WINNT=0x0600 WINVER=0x0600
@@ -163,5 +164,9 @@ if(WIN32 AND UT3_WITH_D3D9)
 endif()
 if(UT3_WITH_EDITOR_COMMANDLETS)
   add_subdirectory(Source/Editor)
+endif()
+if(UT3_WITH_UNREALED)
+  add_subdirectory(Source/UnrealEd)
+  add_subdirectory(Source/UTEditor)
 endif()
 add_subdirectory(Source/Launch)

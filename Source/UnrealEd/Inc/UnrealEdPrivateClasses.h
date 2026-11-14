@@ -185,6 +185,7 @@ public:
     BITFIELD bRenderSelectionOutline:1;
     BITFIELD bRenderPerWidgetSelectionOutline:1;
     BITFIELD bRenderTitleSafeRegionOutline:1;
+    BITFIELD bRenderMouseBoundsOutline:1;
     BITFIELD mViewDrawBkgnd:1;
     BITFIELD mViewDrawGrid:1;
     BITFIELD bViewShowWireframe:1;

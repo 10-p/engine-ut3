@@ -716,7 +716,7 @@ WxCursor::WxCursor(const char* filename)
 
 WxCursor& FCursorManager::GetCursor(const ANSICHAR* Filename)
 {
-	static TMap<const FString, WxCursor> CursorMap;
+	static TMap<FString, WxCursor> CursorMap;
 	WxCursor* Cursor = CursorMap.Find( FString( ANSI_TO_TCHAR(Filename) ) );
 
 	if(Cursor == NULL)

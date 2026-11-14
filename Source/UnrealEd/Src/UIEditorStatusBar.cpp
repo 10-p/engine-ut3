@@ -29,7 +29,7 @@ namespace UIEditorStatusBar
 };
 
 BEGIN_EVENT_TABLE(WxUIEditorStatusBar, WxStatusBar)
-	EVT_SIZE(OnSize)
+	EVT_SIZE(WxUIEditorStatusBar::OnSize)
 	EVT_COMMAND( IDCB_DRAG_GRID_TOGGLE, wxEVT_COMMAND_CHECKBOX_CLICKED, WxUIEditorStatusBar::OnDragGridToggleClick )
 END_EVENT_TABLE()
 

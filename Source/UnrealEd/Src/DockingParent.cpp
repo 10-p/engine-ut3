@@ -170,8 +170,8 @@ void FDockingParent::AddDockingWindow( wxWindow* ClientWindow, EDockHost DockHos
 
 	wxAuiPaneInfo PaneInfo;
 
-	PaneInfo.caption = WindowTitle != NULL ? WindowTitle : wxEmptyString;
-	PaneInfo.name = WindowName != NULL ? WindowName : PaneInfo.caption;
+	PaneInfo.caption = WindowTitle != NULL ? wxString(WindowTitle) : wxString(wxEmptyString);
+	PaneInfo.name = WindowName != NULL ? wxString(WindowName) : PaneInfo.caption;
 	// PaneInfo.window = ???;
 	// PaneInfo.frame = ???;
 

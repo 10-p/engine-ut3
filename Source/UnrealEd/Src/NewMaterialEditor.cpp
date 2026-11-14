@@ -389,6 +389,7 @@ static const UStruct* GetExpressionInputStruct()
 static FExpressionInput* GetMaterialInput(UMaterial* Material, INT Index)
 {
 	FExpressionInput* ExpressionInput = NULL;
+#if UT3_MAIN_LINE_MEMBERS
 	switch( Index )
 	{
 	case 0: ExpressionInput = &Material->DiffuseColor ; break;
@@ -403,6 +404,22 @@ static FExpressionInput* GetMaterialInput(UMaterial* Material, INT Index)
 	case 9: ExpressionInput = &Material->TwoSidedLightingColor ; break;
 	case 10: ExpressionInput = &Material->Normal ; break;
 	case 11: ExpressionInput = &Material->CustomLighting ; break;
+#else
+	// (no DiffusePower input: the inputs after it are one place up)
+	switch( Index )
+	{
+	case 0: ExpressionInput = &Material->DiffuseColor ; break;
+	case 1: ExpressionInput = &Material->EmissiveColor ; break;
+	case 2: ExpressionInput = &Material->SpecularColor ; break;
+	case 3: ExpressionInput = &Material->SpecularPower ; break;
+	case 4: ExpressionInput = &Material->Opacity ; break;
+	case 5: ExpressionInput = &Material->OpacityMask ; break;
+	case 6: ExpressionInput = &Material->Distortion ; break;
+	case 7: ExpressionInput = &Material->TwoSidedLightingMask ; break;
+	case 8: ExpressionInput = &Material->TwoSidedLightingColor ; break;
+	case 9: ExpressionInput = &Material->Normal ; break;
+	case 10: ExpressionInput = &Material->CustomLighting ; break;
+#endif
 	default: appErrorf( TEXT("%i: Invalid material input index"), Index );
 	}
 	return ExpressionInput;
@@ -457,7 +474,9 @@ static void BreakLinksToExpression(UMaterialExpression* InMaterialExpression, UM
 	if ( Mat->Prop.Expression == InMaterialExpression ) { Mat->Prop.Expression = NULL; }
 
 	__CLEAR_REFERENCE_TO_EXPRESSION( InMaterialExpression, Material, DiffuseColor );
+#if UT3_MAIN_LINE_MEMBERS
 	__CLEAR_REFERENCE_TO_EXPRESSION( InMaterialExpression, Material, DiffusePower );
+#endif
 	__CLEAR_REFERENCE_TO_EXPRESSION( InMaterialExpression, Material, EmissiveColor );
 	__CLEAR_REFERENCE_TO_EXPRESSION( InMaterialExpression, Material, SpecularColor );
 	__CLEAR_REFERENCE_TO_EXPRESSION( InMaterialExpression, Material, SpecularPower );
@@ -509,7 +528,9 @@ static void GetListOfReferencingInputs(const UMaterialExpression* InMaterialExpr
 	Mat->Prop.MaskA == MaterialExpressionOutput.MaskA ) { OutReferencingInputs.AddItem( &(Mat->Prop) ); }
 
 	__CLEAR_REFERENCE_TO_EXPRESSION( InMaterialExpression, Material, DiffuseColor );
+#if UT3_MAIN_LINE_MEMBERS
 	__CLEAR_REFERENCE_TO_EXPRESSION( InMaterialExpression, Material, DiffusePower );
+#endif
 	__CLEAR_REFERENCE_TO_EXPRESSION( InMaterialExpression, Material, EmissiveColor );
 	__CLEAR_REFERENCE_TO_EXPRESSION( InMaterialExpression, Material, SpecularColor );
 	__CLEAR_REFERENCE_TO_EXPRESSION( InMaterialExpression, Material, SpecularPower );
@@ -976,7 +997,9 @@ WxMaterialEditor::WxMaterialEditor(wxWindow* InParent, wxWindowID InID, UMateria
 
 	// Initialize the material input list.
 	MaterialInputs.AddItem( FMaterialInputInfo( TEXT("Diffuse"), &Material->DiffuseColor ) );
+#if UT3_MAIN_LINE_MEMBERS
 	MaterialInputs.AddItem( FMaterialInputInfo( TEXT("DiffusePower"), &Material->DiffusePower ) );
+#endif
 	MaterialInputs.AddItem( FMaterialInputInfo( TEXT("Emissive"), &Material->EmissiveColor ) );
 	MaterialInputs.AddItem( FMaterialInputInfo( TEXT("Specular"), &Material->SpecularColor ) );
 	MaterialInputs.AddItem( FMaterialInputInfo( TEXT("SpecularPower"), &Material->SpecularPower ) );
@@ -3847,6 +3870,7 @@ void WxMaterialEditor::OnBreakAllLinks(wxCommandEvent& In)
 	BreakAllConnectionsToSelectedExpressions();
 }
 
+#if UT3_MAIN_LINE_MEMBERS
 void WxMaterialEditor::OnConnectToMaterial_DiffuseColor(wxCommandEvent& In) { OnConnectToMaterial(0); }
 void WxMaterialEditor::OnConnectToMaterial_DiffusePower(wxCommandEvent& In) { OnConnectToMaterial(1); }
 void WxMaterialEditor::OnConnectToMaterial_EmissiveColor(wxCommandEvent& In) { OnConnectToMaterial(2); }
@@ -3859,6 +3883,20 @@ void WxMaterialEditor::OnConnectToMaterial_TransmissionMask(wxCommandEvent& In) 
 void WxMaterialEditor::OnConnectToMaterial_TransmissionColor(wxCommandEvent& In) { OnConnectToMaterial(9);	}
 void WxMaterialEditor::OnConnectToMaterial_Normal(wxCommandEvent& In) { OnConnectToMaterial(10);	}
 void WxMaterialEditor::OnConnectToMaterial_CustomLighting(wxCommandEvent& In) { OnConnectToMaterial(11);	}
+#else
+void WxMaterialEditor::OnConnectToMaterial_DiffuseColor(wxCommandEvent& In) { OnConnectToMaterial(0); }
+void WxMaterialEditor::OnConnectToMaterial_EmissiveColor(wxCommandEvent& In) { OnConnectToMaterial(1); }
+void WxMaterialEditor::OnConnectToMaterial_SpecularColor(wxCommandEvent& In) { OnConnectToMaterial(2); }
+void WxMaterialEditor::OnConnectToMaterial_SpecularPower(wxCommandEvent& In) { OnConnectToMaterial(3); }
+void WxMaterialEditor::OnConnectToMaterial_Opacity(wxCommandEvent& In) { OnConnectToMaterial(4); }
+void WxMaterialEditor::OnConnectToMaterial_OpacityMask(wxCommandEvent& In) { OnConnectToMaterial(5); }
+void WxMaterialEditor::OnConnectToMaterial_Distortion(wxCommandEvent& In) { OnConnectToMaterial(6); }
+void WxMaterialEditor::OnConnectToMaterial_TransmissionMask(wxCommandEvent& In) { OnConnectToMaterial(7); }
+void WxMaterialEditor::OnConnectToMaterial_TransmissionColor(wxCommandEvent& In) { OnConnectToMaterial(8); }
+void WxMaterialEditor::OnConnectToMaterial_Normal(wxCommandEvent& In) { OnConnectToMaterial(9); }
+void WxMaterialEditor::OnConnectToMaterial_CustomLighting(wxCommandEvent& In) { OnConnectToMaterial(10); }
+void WxMaterialEditor::OnConnectToMaterial_DiffusePower(wxCommandEvent& In) {}
+#endif
 
 void WxMaterialEditor::OnShowHideConnectors(wxCommandEvent& In)
 {
@@ -4033,7 +4071,9 @@ void WxMaterialEditor::GetVisibleMaterialParameters(const UMaterial *Material, U
 
 	InitMaterialExpressionClasses();
 	GetVisibleMaterialParametersFromExpression(Material->DiffuseColor.Expression, MaterialInstance, VisibleExpressions);
+#if UT3_MAIN_LINE_MEMBERS
 	GetVisibleMaterialParametersFromExpression(Material->DiffusePower.Expression, MaterialInstance, VisibleExpressions);
+#endif
 	GetVisibleMaterialParametersFromExpression(Material->SpecularColor.Expression, MaterialInstance, VisibleExpressions);
 	GetVisibleMaterialParametersFromExpression(Material->SpecularPower.Expression, MaterialInstance, VisibleExpressions);
 	GetVisibleMaterialParametersFromExpression(Material->Normal.Expression, MaterialInstance, VisibleExpressions);

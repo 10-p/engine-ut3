@@ -417,7 +417,11 @@ USequenceObject* WxKismet::NewShorcutObject()
 		const FKismetKeyBind& Bind = Bindings->Bindings(i);
 		const UBOOL bKeyCorrect = LinkedObjVC->Viewport->KeyState( Bind.Key );
 		const UBOOL bCtrlCorrect = (bCtrlDown == Bind.bControl);
+#if UT3_MAIN_LINE_MEMBERS
 		const UBOOL bShiftCorrect = (bShiftDown == Bind.bShift);
+#else
+		const UBOOL bShiftCorrect = TRUE;
+#endif
 		if(bKeyCorrect && bCtrlCorrect && bShiftCorrect)
 		{
 			NewSeqObjClass = FindObject<UClass>(ANY_PACKAGE, *Bind.SeqObjClassName.ToString());
