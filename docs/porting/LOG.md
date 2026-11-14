@@ -445,6 +445,31 @@ engine-uc2). Every package compiles with Emscripten after a handful of changes, 
 Under Node: the class size check passes, `UnrealScriptTest.TestCommandlet` runs to success and exits 0, a
 dedicated server loads DM-Deck, starts the match and builds the bots' characters.
 
+**The web build in a browser** (plan step 8). The page build is the engine linked as the front end's artifact
+(`build-wasm/web/SDLLaunch.js`, `.wasm`, `meta.json`; `tools/web/page-assemble.sh`, `page-boot.sh`), and the front
+end is a working copy of `unreal-frontend-arch-private` with a `ut3` target (`../frontend`, branch
+`feat/ut3-target`; `analysis/frontend-target-survey.md`).
+
+| Decision | |
+|---|---|
+| The main loop | a callback from the engine thread's event loop (`emscripten_set_main_loop`), not Asyncify: the host only needs that thread back in its event loop once a frame, and without Asyncify the build can use WebAssembly's exceptions |
+| One thread does the engine's work | no rendering thread; the async IO system fulfills each request as it is made (the host's file layer serves one reading thread); no debug or stats threads |
+| The context | WebGL 2, made by the engine's thread for the canvas it owns; SDL keeps window and input |
+| The renderer | the same `UT3GLDrv` under OpenGL ES 3.0 rules (`GOpenGLES`), which `-gles` runs on a desktop: there the pinned DM-Deck view equals desktop OpenGL's (0.001% from the Direct3D frame on Mesa) |
+
+| Finding | Now |
+|---|---|
+| A Unix critical section could not be entered again by its holder; Windows' can, and the inline IO path does | recursive |
+| Options without a map (`Name=Player`) were taken for a map | they go to the default map |
+| Under OpenGL ES, tints were wrong: colours stored blue first sit on more vertex attributes than COLOR0 and COLOR1 | the vertex shader swaps any attribute the declaration marks (a bit per location in `u_posfix.z`) |
+| `glDisable(GL_POLYGON_OFFSET_LINE)` is an error in OpenGL ES (found by the driver's own debug messages, now part of `-glcheck`) | not called there |
+
+In headless Chromium (ANGLE on Vulkan, NVIDIA): the engine is initialised 7 seconds after Start, the front end's
+main menu is on the canvas, and `DM-Deck?NumPlay=4?QuickStart=1` starts its match 22 seconds after Start, with
+188 shader pairs linked and no OpenGL error. The browser's processes together reach 5 GB during that load (the
+host keeps every package it has fetched whole, up to its budget; the renderer keeps every texture level it has
+filled). Pictures: `../docs/shots/ut3-web-main-menu.png`, `ut3-web-dm-deck-bots.png`.
+
 ## Findings carried over from the analysis (see `../../../docs/decision-report.md`)
 
 - The UT3 branch encodes bytecode sizes in one byte where this tree uses two (`VariableSizeType`, `Core/Inc/UnStack.h`).
