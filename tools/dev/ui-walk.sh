@@ -28,6 +28,9 @@
 #   xfocus [title]            give the game's window (or the window with that title) the X server's keyboard focus:
 #                             a GTK window, the Linux editor, takes no keys on the private X server otherwise
 #                             (there is no window manager)
+#   windows <name>            write the top-level windows' titles and places to <out-dir>/<name>.txt
+#   raise <title> [x y]       bring the window with that title to the front, to x y, and give it the keyboard (the
+#                             private X server has no window manager to do it)
 #   exec <console command>    type a command into the game's console (Tab opens the typing bar)
 # The game runs windowed with -nosound -unattended -nomoviestartup (UT3_SOUND=1: with sound, for audio-capture.sh). Its log is copied to <out-dir>/Launch.log.
 # A tree with a Linux build (Binaries/UT3) is run as it is, the others under wine.
@@ -139,6 +142,8 @@ while IFS= read -r line || [ -n "$line" ]; do
     # (no window manager on the private X server: a toolkit window gets the keyboard only when it is given)
     xfocus) if [ -n "${2:-}" ]; then id=$(xdotool search --onlyvisible --name "$2" 2>/dev/null | tail -1); else id=$(gamewindow); fi
             [ -n "$id" ] && xdotool windowfocus "$id" 2>/dev/null ;;
+    windows) xwininfo -root -tree 2>/dev/null | grep -E '^ +0x[0-9a-f]+ "' | grep -v 'has no name' > "$OUT/$2.txt" ;;
+    raise) id=$(xdotool search --onlyvisible --name "$2" 2>/dev/null | tail -1); [ -n "$id" ] && { xdotool windowraise "$id"; xdotool windowmove "$id" "${3:-0}" "${4:-0}"; xdotool windowfocus "$id"; } 2>/dev/null ;;
     exec) xdotool key --delay 80 Tab; sleep 0.4; xdotool type --delay 40 "${line#exec }"; sleep 0.2; xdotool key --delay 80 Return ;;
     *) echo "unknown step: $line" | tee -a "$OUT/run.log" ;;
   esac
