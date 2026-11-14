@@ -220,6 +220,8 @@ AB_EXEC=pin.txt tools/dev/ab-frames.sh 5 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -
 | `tools/dev/shadercache.py` | reads a shader cache package: shader types, saved source CRCs, and each shader class's parameter bindings named through the bytecode's constant table |
 | `tools/dev/ucode.py`, `tools/dev/layout-diff.py` | bytecode and property layout of script packages, and their comparison with retail's |
 | `tools/dev/upk.py` | package summary, name, import and export tables |
+| `tools/dev/uprops.py <package> [Class] [name]` | the properties of objects in retail's packages (materials, expressions, textures) |
+| `tools/dev/mobilematch.py materials\|shaders\|glsl ...` | matches retail's materials and cached shader types to Epic's hand-built mobile shaders (`Engine/Shaders/Mobile`), and writes the GLSL of the hand-built default shader for a set of features; `tools/dev/glslcheck/compile.sh <display> <folder>` compiles such pairs (`docs/porting/analysis/gles-fallback.md`) |
 | `tools/dev/minidump.py <dump> <exe>` | exception, registers and a symbolized stack scan of the engine's crash dumps (`UTGame/Logs/*.dmp`) |
 | `UT3.exe ... -shadercachereport` | logs why shaders of a cache were not used and which shader types it holds none of |
 
