@@ -832,7 +832,7 @@ UBOOL FFileManagerUnix::InternalMove( const TCHAR* Dest, const TCHAR* Src, UBOOL
 		// !!! FIXME: do a copy and delete the original if errno==EXDEV
 		debugf( NAME_Error, TEXT("Error moving file '%s' to '%s' (errno: %d)"), Src, Dest, errno );
 	}
-	return Result!=0;
+	return Result==0;
 }
 
 UBOOL FFileManagerUnix::InternalMakeDirectory( const TCHAR* Path, UBOOL Tree )
