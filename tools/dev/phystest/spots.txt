@@ -1,0 +1,14 @@
+# Scorpions dropped on six vehicle factories' pads and left to settle: rest pose and wheel loads on different ground
+1.0 spawnat UTGameContent.UTVehicle_Scorpion_Content A VehicleFactory 0 80
+1.0 spawnat UTGameContent.UTVehicle_Scorpion_Content B VehicleFactory 1 80
+1.0 spawnat UTGameContent.UTVehicle_Scorpion_Content C VehicleFactory 2 80
+1.0 spawnat UTGameContent.UTVehicle_Scorpion_Content D VehicleFactory 3 80
+1.0 spawnat UTGameContent.UTVehicle_Scorpion_Content E VehicleFactory 4 80
+1.0 spawnat UTGameContent.UTVehicle_Scorpion_Content F VehicleFactory 5 80
+2.0 impulse A 0 0 -1
+2.0 impulse B 0 0 -1
+2.0 impulse C 0 0 -1
+2.0 impulse D 0 0 -1
+2.0 impulse E 0 0 -1
+2.0 impulse F 0 0 -1
+8.0 quit

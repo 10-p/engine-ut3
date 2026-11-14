@@ -202,6 +202,8 @@ public:
 	PxTransform			KinTarget;
 	bool				bHasKinTarget;
 	std::vector<NpWheelShape*> Wheels;
+	/** what the wheels stepped so far in this step have changed of the body's velocities: the next wheel counts it in */
+	PxVec3				WheelLinVel, WheelAngVel;
 
 	NpActor( NpScene* InScene );
 	~NpActor();

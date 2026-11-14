@@ -451,6 +451,7 @@ NpActor::NpActor( NpScene* InScene )
 ,	SleepLinVel(-1.0f), SleepAngVel(-1.0f)
 ,	FrameForce(0.0f), FrameTorque(0.0f), FrameAccel(0.0f), FrameAngAccel(0.0f), bHasFrameForces(false)
 ,	KinTarget(PxIdentity), bHasKinTarget(false)
+,	WheelLinVel(0.0f), WheelAngVel(0.0f)
 {
 }
 

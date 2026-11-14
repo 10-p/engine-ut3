@@ -58,6 +58,41 @@ public:
 	}
 };
 
+/** The body's velocity at a point, with what the wheels stepped before this one have already changed of it. */
+static PxVec3 NpVelocityAt( NpActor* Actor, const PxVec3& Point )
+{
+	PxRigidDynamic* Body = Actor->Dyn;
+	const PxVec3 Com = Body->getGlobalPose().transform( Body->getCMassLocalPose().p );
+	return Body->getLinearVelocity() + Actor->WheelLinVel + (Body->getAngularVelocity() + Actor->WheelAngVel).cross( Point - Com );
+}
+
+/** An impulse on the body at a point: given to PhysX for the coming step, and counted for the wheels still to step. */
+static void NpWheelImpulse( NpActor* Actor, const PxVec3& Impulse, const PxVec3& Point )
+{
+	PxRigidDynamic* Body = Actor->Dyn;
+	PxRigidBodyExt::addForceAtPos( *Body, Impulse, Point, PxForceMode::eIMPULSE, true );
+	const PxTransform ComPose = Body->getGlobalPose() * Body->getCMassLocalPose();
+	const PxVec3 InvI = Body->getMassSpaceInvInertiaTensor();
+	const PxVec3 Local = ComPose.q.rotateInv( (Point - ComPose.p).cross(Impulse) );
+	Actor->WheelLinVel += Impulse * Body->getInvMass();
+	Actor->WheelAngVel += ComPose.q.rotate( PxVec3( Local.x * InvI.x, Local.y * InvI.y, Local.z * InvI.z ) );
+}
+
+/**
+ * What a tire function gives at a slip: a straight rise to the extremum's value, reached a little before the
+ * extremum's slip (PhysX 2.7's record shows about 1.2 times the straight line through the extremum), then the fall
+ * to the asymptote's value as the function's own curve has it.
+ */
+static PxReal NpTireValue( const NxTireFunctionDesc& Function, PxReal Slip )
+{
+	Slip = ::fabsf(Slip);
+	if( Slip < Function.extremumSlip )
+	{
+		return Function.extremumValue * PxMin( 1.0f, 1.2f * Slip / Function.extremumSlip );
+	}
+	return ::fabsf( Function.hermiteEval(Slip) );
+}
+
 /** The mass a push along Dir at Point meets. */
 static PxReal NpEffectiveMass( PxRigidDynamic* Body, const PxVec3& Point, const PxVec3& Dir )
 {
@@ -81,11 +116,13 @@ void NpWheelShape::Step( NxReal Dt )
 	const NxReal InvWheelMass = Desc.inverseWheelMass > 0.0f ? Desc.inverseWheelMass : 1.0f;
 	const bool bSpeedOverride = (Desc.wheelFlags & NX_WF_AXLE_SPEED_OVERRIDE) != 0;
 
-	// the motor and the brake turn the wheel whether it stands on something or not
+	// What the motor and the brake change of the wheel's spin in this step. A wheel in the air keeps its spin
+	// and takes them; a wheel on the ground turns with the ground (below).
+	const NxReal MotorGain = Desc.motorTorque * InvWheelMass * Dt;
+	const NxReal Braking = ::fabsf(Desc.brakeTorque) * InvWheelMass * Dt;
 	if( !bSpeedOverride )
 	{
-		AxleSpeed += Desc.motorTorque * InvWheelMass * Dt;
-		const NxReal Braking = ::fabsf(Desc.brakeTorque) * InvWheelMass * Dt;
+		AxleSpeed += MotorGain;
 		if( ::fabsf(AxleSpeed) <= Braking )
 		{
 			AxleSpeed = 0.0f;
@@ -133,20 +170,21 @@ void NpWheelShape::Step( NxReal Dt )
 	}
 	PxRigidDynamic* Other = (HitActor && HitActor->CanMove()) ? HitActor->Dyn : 0;
 	const PxVec3 OtherVel = (HitActor && HitActor->Dyn) ? PxRigidBodyExt::getVelocityAtPos( *HitActor->Dyn, Point ) : PxVec3(0.0f);
-	const PxVec3 RelVel = PxRigidBodyExt::getVelocityAtPos( *Body, Point ) - OtherVel;
+	const PxVec3 RelVel = NpVelocityAt( Actor, Point ) - OtherVel;
 
 	// Suspension. Compression is how far the wheel is pushed up from hanging at the end of its travel.
 	//
-	// The law is fitted to what PhysX 2.7 gave back for a Scorpion at rest and while it settled (the record of
-	// UT3PhysTest.cpp): its force is the spring and damper numbers times the square root of the body's mass per
-	// wheel, and the spring is at rest a little past the end of the travel, by about two thirds of the target
-	// value's share of it. See docs/porting/analysis/physx-layer.md.
+	// The law is fitted to what PhysX 2.7 gave back for five vehicles at rest on level ground and while they
+	// settled (the records of UT3PhysTest.cpp; docs/porting/analysis/physx-layer.md): its force is 4.35 times the
+	// spring number times the compression, measured from a rest place that lies the target value's share of the
+	// whole ray (travel and radius) beyond the end of the travel, and about 8.7 times the damper number times
+	// the closing speed; neither depends on the body's mass. The force acts along the ground's normal, or along
+	// the suspension when the wheel's flag asks for its axis.
 	const PxReal Compression = Travel - PxMax( Buffer.block.distance - Radius, 0.0f );
-	const PxVec3 SpringDir = (Desc.wheelFlags & NX_WF_WHEEL_AXIS_CONTACT_NORMAL) ? Normal : Up;
+	const PxVec3 SpringDir = (Desc.wheelFlags & NX_WF_WHEEL_AXIS_CONTACT_NORMAL) ? Up : Normal;
 	const PxReal Closing = -RelVel.dot(SpringDir);
-	const PxReal WheelCount = (PxReal)(Actor->Wheels.empty() ? 1 : Actor->Wheels.size());
-	const PxReal Scale = (Desc.wheelFlags & NX_WF_UNSCALED_SPRING_BEHAVIOR) ? PxSqrt( Body->getMass() / WheelCount ) : Body->getMass() / WheelCount;
-	PxReal Load = Scale * (Desc.suspension.spring * (Compression + 0.65f * Desc.suspension.targetValue * Travel) + Desc.suspension.damper * Closing);
+	const PxReal SpringScale = 4.35f, DamperScale = 8.7f;
+	PxReal Load = SpringScale * Desc.suspension.spring * (Compression + Desc.suspension.targetValue * (Travel + Radius)) + DamperScale * Desc.suspension.damper * Closing;
 	if( Load < 0.0f )
 	{
 		Load = 0.0f;
@@ -182,43 +220,53 @@ void NpWheelShape::Step( NxReal Dt )
 	}
 	const PxReal SpeedAlong = RelVel.dot(AlongGround);
 	const PxReal SpeedAcross = RelVel.dot(AcrossGround);
+	// The wheel on the ground. PhysX 2.7's record (a Scorpion pulling away, turning, hitting a wall, reversing)
+	// shows a wheel without a memory of its own: its rim runs at the ground's speed, plus what the motor adds and
+	// less what the brake takes in the step, and the tire pushes the body towards that speed as far as it holds.
+	// So the car pulls away at the rate the motor would spin a free wheel up, the slip reported is the step's
+	// gain over the speed, and a wheel whose car is stopped by a wall stops with it.
+	if( !bSpeedOverride && Radius > 0.0f )
+	{
+		PxReal Spin = SpeedAlong / Radius + MotorGain;
+		if( ::fabsf(Spin) <= Braking )
+		{
+			Spin = 0.0f;
+		}
+		else
+		{
+			Spin -= Spin > 0.0f ? Braking : -Braking;
+		}
+		AxleSpeed = Spin;
+	}
 	const PxReal Rim = AxleSpeed * Radius;
 
-	// Slip: along, the rim's speed against the ground's as a share of the faster; across, the angle of the motion.
-	const PxReal Fastest = PxMax( PxMax( ::fabsf(SpeedAlong), ::fabsf(Rim) ), 0.01f );
-	const PxReal SlipAlong = (Rim - SpeedAlong) / Fastest;
-	const PxReal SlipAcross = ::atan2f( SpeedAcross, PxMax( ::fabsf(SpeedAlong), 0.01f ) );
+	// Slip: along, how much faster the rim runs than the ground as a share of the ground's speed (not less than
+	// a walking pace: the record's slips at a standstill fit 1.5); across, the angle of the motion.
+	const PxReal SlipSpeed = Rim - SpeedAlong;
+	const PxReal SlipAlong = SlipSpeed / PxMax( ::fabsf(SpeedAlong), 1.5f );
+	const PxReal SlipAcross = ::atan2f( SpeedAcross, PxMax( ::fabsf(SpeedAlong), 0.5f ) );
 
+	// The most the tire holds, along and across: the tire function's value at the slip, times the load (the
+	// clamped model) or the function's stiffness.
 	const bool bClamped = (Desc.wheelFlags & NX_WF_CLAMPED_FRICTION) != 0;
-	const PxReal MaxAlong = ::fabsf( Desc.longitudalTireForceFunction.hermiteEval( (Desc.wheelFlags & NX_WF_INPUT_LNG_SLIPVELOCITY) ? (Rim - SpeedAlong) : SlipAlong ) )
+	const PxReal MaxAlong = NpTireValue( Desc.longitudalTireForceFunction, (Desc.wheelFlags & NX_WF_INPUT_LNG_SLIPVELOCITY) ? SlipSpeed : SlipAlong )
 		* (bClamped ? Load : Desc.longitudalTireForceFunction.stiffnessFactor) * Dt;
-	const PxReal MaxAcross = ::fabsf( Desc.lateralTireForceFunction.hermiteEval( (Desc.wheelFlags & NX_WF_INPUT_LAT_SLIPVELOCITY) ? SpeedAcross : SlipAcross ) )
+	const PxReal MaxAcross = NpTireValue( Desc.lateralTireForceFunction, (Desc.wheelFlags & NX_WF_INPUT_LAT_SLIPVELOCITY) ? SpeedAcross : SlipAcross )
 		* (bClamped ? Load : Desc.lateralTireForceFunction.stiffnessFactor) * Dt;
 
 	// Across: the impulse that would stop the sideways motion, as far as the tire holds.
 	PxReal ImpulseAcross = -SpeedAcross * NpEffectiveMass( Body, Point, AcrossGround );
 	ImpulseAcross = PxClamp( ImpulseAcross, -MaxAcross, MaxAcross );
 
-	// Along: the impulse that would bring rim and ground to one speed, shared between the wheel's spin and the body.
-	PxReal ImpulseAlong = 0.0f;
-	const PxReal BodyMass = NpEffectiveMass( Body, Point, AlongGround );
-	if( bSpeedOverride )
-	{
-		ImpulseAlong = (Rim - SpeedAlong) * BodyMass;
-		ImpulseAlong = PxClamp( ImpulseAlong, -MaxAlong, MaxAlong );
-	}
-	else
-	{
-		const PxReal Denominator = (BodyMass > 0.0f ? 1.0f / BodyMass : 0.0f) + Radius * Radius * InvWheelMass;
-		ImpulseAlong = Denominator > 1.0e-12f ? (Rim - SpeedAlong) / Denominator : 0.0f;
-		ImpulseAlong = PxClamp( ImpulseAlong, -MaxAlong, MaxAlong );
-		AxleSpeed -= ImpulseAlong * Radius * InvWheelMass;
-	}
+	// Along: the impulse that gives this wheel's share of the body the rim's speed, as far as the tire holds. The
+	// share is the body's mass over its wheels: the record's cars gain, in a step, what the motor adds to one rim.
+	PxReal ImpulseAlong = SlipSpeed * Body->getMass() / (PxReal)(Actor->Wheels.empty() ? 1 : Actor->Wheels.size());
+	ImpulseAlong = PxClamp( ImpulseAlong, -MaxAlong, MaxAlong );
 
 	const PxVec3 Impulse = AlongGround * ImpulseAlong + AcrossGround * ImpulseAcross;
 	if( !Impulse.isZero() )
 	{
-		PxRigidBodyExt::addForceAtPos( *Body, Impulse, Point, PxForceMode::eIMPULSE, true );
+		NpWheelImpulse( Actor, Impulse, Point );
 		if( Other )
 		{
 			PxRigidBodyExt::addForceAtPos( *Other, -Impulse, Point, PxForceMode::eIMPULSE, true );

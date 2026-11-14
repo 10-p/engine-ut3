@@ -7,11 +7,18 @@
 
 	A script line is "<seconds> <command>", the time counted from the start of play of the map:
 	  spawn <class> <tag> <dx> <dy> <dz> [<yaw>]   an actor at the first PlayerStart plus the offset
-	  spawnat <class> <tag> <name> <n> <dz>        an actor <dz> above the n-th actor (from 0) whose class name
-	                                               contains <name>, turned as that actor is: a vehicle factory's
-	                                               pad is flat, open ground
-	  drive <tag> <throttle> <steering> [<rise>]   a vehicle's inputs from then on (it drives without a driver,
-	                                               and is kept awake while an input is not zero)
+	  spawnat <class> <tag> <name> <n> <dz> [<dx> <dy>]
+	                                               an actor <dz> above (and <dx>, <dy> beside) the n-th actor
+	                                               (from 0) whose class name contains <name>, turned as that
+	                                               actor is. Beside a vehicle factory there is open ground; on
+	                                               it the factory's own vehicle stands
+	  drive <tag> <throttle> <steering> [<rise>]   a vehicle's inputs from then on; the vehicle is its own driver
+	  leave <tag>                                  the vehicle has no driver any more
+	  probe <tag> <half> <step>                    the static world under the actor, asked of the physics library:
+	                                               rays straight down on a grid of <step> units out to <half>
+	                                               around where the actor was made, one record line each:
+	                                               G <tag> <dx> <dy> <z of the hit, or "none"> <shape type>
+	                                               <z of the engine's own trace of the world there>
 	  impulse <tag> <x> <y> <z>                    an impulse on the actor's body
 	  quit                                         end the run
 	'#' starts a comment.
@@ -21,6 +28,7 @@
 	and per wheel of a vehicle:
 	  W <frame> <time> <tag> <wheel> <on ground> <suspension position> <spin> <long slip> <lat slip>
 	    <contact force> <long impulse> <lat impulse> <suspension position asked for>
+	    <motor torque> <brake torque> <steer>   (these three are what the engine gives the wheel)
 	and once per actor, in the physics library's units, what the library was given and made of it:
 	  M <tag> <mass> <inertia x y z> <centre of mass x y z> <gravity z> <linear damping> <angular damping>
 	    <max angular velocity> <shapes>
@@ -46,6 +54,8 @@ struct FPhysTestActor
 	UBOOL	bDrive;
 	UBOOL	bMassLogged;
 	FLOAT	Throttle, Steering, Rise;
+	/** where the actor was made: the same place in every build, whatever became of the actor since */
+	FVector	SpawnLocation;
 };
 
 static UBOOL					GPhysTestRead = FALSE;
@@ -106,6 +116,7 @@ static void PhysTestRun( FPhysTestCommand& Command )
 			Entry.Actor = Actor;
 			Entry.bDrive = FALSE;
 			Entry.bMassLogged = FALSE;
+			Entry.SpawnLocation = Location;
 			Entry.Throttle = Entry.Steering = Entry.Rise = 0.f;
 			GPhysTestActors.AddItem( Entry );
 		}
@@ -127,7 +138,7 @@ static void PhysTestRun( FPhysTestCommand& Command )
 			debugf( TEXT("PhysTest: spawnat %s failed: %s"), *T(1), Class ? TEXT("no such actor in the map") : TEXT("no such class") );
 			return;
 		}
-		const FVector Location = Where->Location + FVector( 0.f, 0.f, appAtof(*T(5)) );
+		const FVector Location = Where->Location + FVector( T.Num() > 6 ? appAtof(*T(6)) : 0.f, T.Num() > 7 ? appAtof(*T(7)) : 0.f, appAtof(*T(5)) );
 		AActor* Actor = GWorld->SpawnActor( Class, NAME_None, Location, FRotator( 0, Where->Rotation.Yaw, 0 ), NULL, TRUE );
 		debugf( TEXT("PhysTest: spawn %s as %s above %s at %.1f %.1f %.1f: %s"), *T(1), *T(2), *Where->GetName(), Location.X, Location.Y, Location.Z, Actor ? *Actor->GetName() : TEXT("FAILED") );
 		if( Actor )
@@ -137,6 +148,7 @@ static void PhysTestRun( FPhysTestCommand& Command )
 			Entry.Actor = Actor;
 			Entry.bDrive = FALSE;
 			Entry.bMassLogged = FALSE;
+			Entry.SpawnLocation = Location;
 			Entry.Throttle = Entry.Steering = Entry.Rise = 0.f;
 			GPhysTestActors.AddItem( Entry );
 		}
@@ -153,6 +165,54 @@ static void PhysTestRun( FPhysTestCommand& Command )
 			debugf( TEXT("PhysTest: drive %s throttle %.2f steering %.2f rise %.2f"), *T(1), Entry->Throttle, Entry->Steering, Entry->Rise );
 		}
 	}
+	else if( T(0) == TEXT("leave") && T.Num() >= 2 )
+	{
+		FPhysTestActor* Entry = PhysTestFind( T(1) );
+		ASVehicle* Vehicle = Entry ? Cast<ASVehicle>( Entry->Actor ) : NULL;
+		if( Vehicle )
+		{
+			Entry->bDrive = FALSE;
+			Vehicle->Driver = NULL;
+			Vehicle->bDriving = FALSE;
+			Vehicle->Throttle = Vehicle->Steering = Vehicle->Rise = 0.f;
+			debugf( TEXT("PhysTest: %s is left without a driver"), *T(1) );
+		}
+	}
+#if WITH_NOVODEX
+	else if( T(0) == TEXT("probe") && T.Num() >= 4 )
+	{
+		FPhysTestActor* Entry = PhysTestFind( T(1) );
+		NxScene* nScene = (GWorld && GWorld->RBPhysScene) ? GWorld->RBPhysScene->GetNovodexPrimaryScene() : NULL;
+		if( Entry && Entry->Actor && nScene )
+		{
+			const INT Half = appAtoi(*T(2)), Step = Max( appAtoi(*T(3)), 1 );
+			const FVector Centre = Entry->SpawnLocation;
+			for( INT dy=-Half; dy<=Half; dy+=Step )
+			{
+				for( INT dx=-Half; dx<=Half; dx+=Step )
+				{
+					const FVector From = Centre + FVector( dx, dy, 1500.f );
+					NxRay nRay( U2NPosition(From), NxVec3( 0.f, 0.f, -1.f ) );
+					NxRaycastHit nHit;
+					NxShape* nShape = nScene->raycastClosestShape( nRay, NX_STATIC_SHAPES, nHit, 0xffffffff, 4000.f * U2PScale );
+					// the engine's own collision, which no physics library has a part in
+					FCheckResult Hit(1.f);
+					const UBOOL bMissed = GWorld->SingleLineCheck( Hit, NULL, From - FVector(0.f,0.f,4000.f), From, TRACE_World | TRACE_StopAtAnyHit * 0 );
+					const FLOAT OwnZ = bMissed ? -99999.f : Hit.Location.Z;
+					if( nShape )
+					{
+						PhysTestWrite( FString::Printf( TEXT("G %s %i %i %.1f %i %.1f"), *Entry->Tag, dx, dy, nHit.worldImpact.z * P2UScale, (INT)nShape->getType(), OwnZ ) );
+					}
+					else
+					{
+						PhysTestWrite( FString::Printf( TEXT("G %s %i %i none -1 %.1f"), *Entry->Tag, dx, dy, OwnZ ) );
+					}
+				}
+			}
+			debugf( TEXT("PhysTest: probed the world under %s"), *T(1) );
+		}
+	}
+#endif
 	else if( T(0) == TEXT("impulse") && T.Num() >= 5 )
 	{
 		FPhysTestActor* Entry = PhysTestFind( T(1) );
@@ -263,13 +323,17 @@ void UT3PhysTestTick()
 				USVehicleWheel* Wheel = Vehicle->Wheels(w);
 				if( Wheel )
 				{
-					PhysTestWrite( FString::Printf( TEXT("W %i %.4f %s %i %i %.3f %.3f %.4f %.4f %.3f %.4f %.4f %.3f"), GPhysTestFrame, Time, *Entry.Tag, w,
+					PhysTestWrite( FString::Printf( TEXT("W %i %.4f %s %i %i %.3f %.3f %.4f %.4f %.3f %.4f %.4f %.3f %.3f %.3f %.3f"), GPhysTestFrame, Time, *Entry.Tag, w,
 						Wheel->bWheelOnGround ? 1 : 0, Wheel->SuspensionPosition, Wheel->SpinVel, Wheel->LongSlipRatio, Wheel->LatSlipAngle,
-						Wheel->ContactForce, Wheel->LongImpulse, Wheel->LatImpulse, Wheel->DesiredSuspensionPosition ) );
+						Wheel->ContactForce, Wheel->LongImpulse, Wheel->LatImpulse, Wheel->DesiredSuspensionPosition,
+						Wheel->MotorTorque, Wheel->BrakeTorque, Wheel->Steer ) );
 				}
 			}
 			if( Entry.bDrive )
 			{
+				// (the car's own code brakes a vehicle that has no driver: the vehicle stands for one itself, so that
+				// no pawn with a mind of its own sits in it)
+				Vehicle->Driver = Vehicle;
 				Vehicle->bDriving = TRUE;
 				Vehicle->Throttle = Entry.Throttle;
 				Vehicle->Steering = Entry.Steering;

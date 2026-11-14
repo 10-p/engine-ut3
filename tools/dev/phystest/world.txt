@@ -1,0 +1,5 @@
+# the static world beside a vehicle factory, asked of the physics library on a grid: the two builds must give the
+# same ground
+1.0 spawnat UTGameContent.UTVehicle_Scorpion_Content C VehicleFactory 2 80 600 600
+1.3 probe C 600 100
+2.0 quit

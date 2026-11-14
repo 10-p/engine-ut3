@@ -1,8 +1,10 @@
-# a Scorpion placed above a vehicle factory's pad (it sleeps there), woken by a small push so that it drops and
-# settles on its suspension, then driven: straight, turning, released
-1.0 spawnat UTGameContent.UTVehicle_Scorpion_Content A VehicleFactory 0 80
+# a Scorpion placed above flat ground beside a vehicle factory, woken by a small push so that it drops and settles
+# on its suspension, then driven in short moves that stay on the flat: pull away, turn, coast, brake, stand
+1.0 spawnat UTGameContent.UTVehicle_Scorpion_Content A VehicleFactory 2 80 150 300
 2.0 impulse A 0 0 -1
 6.0 drive A 1 0
-10.0 drive A 1 1
-13.0 drive A 0 0
-16.0 quit
+6.6 drive A 1 1
+7.3 drive A 0 0
+8.3 drive A -1 0
+9.3 leave A
+12.0 quit
