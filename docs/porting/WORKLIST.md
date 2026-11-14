@@ -33,15 +33,15 @@ Kinds: **Q** a question the owner asked that needs an answer, **W** work, **P** 
 | 23 | A/B views are stills | Acceptable. | P | | dropped |
 | 24 | Cascade | Build it and test it: a key part of the editor. | W | | open |
 | 25 | COLLADA, FaceFX Studio, source control | Why is COLLADA missing (open libraries exist)? FaceFX Studio may stay out. What is source control? | Q+W | Answer below. COLLADA import. | open |
-| 26 | ExampleGame editor | Remove ExampleGame: this is the UT3 engine. | W | With 48. | open |
+| 26 | ExampleGame editor | Remove ExampleGame: this is the UT3 engine. | W | With 48. | done |
 | 27 | Bink movies | Are movies the only thing to transcode? Then decode Bink ourselves (libavcodec, LGPL); the web transcodes to VP9 or AV1. | Q+W | Answer below. | open |
 | 28 | FaceFX | Why compiled out? Say exactly what is missing so the owner can look for it. | Q | Second answer: fit the 1.74 source we have. Say how it is tested so the owner can help. | open |
-| 29 | Online service | Stays gone. Needed: dedicated servers, listen servers, server browser by broadcast discovery. | W | | open |
+| 29 | Online service | Stays gone. Needed: dedicated servers, listen servers, server browser by broadcast discovery. | W | doing Done on Linux: a dedicated server is found by Join LAN Game (broadcast) and joined from the list; join by address. Open: a listen server (Host Game), Windows and web builds against a Linux server. |
 | 30 | Front end pages | Follow the other engines to the letter. | W | With 7, 8, 14, 16. | open |
 | 31 | Audio comparisons | OpenAL Soft is accepted. | P | | dropped |
 | 32 | Mods at play | Play through them, run custom scripts. | W | | open |
 | 33 | Reconstructed natives | Can this be tested? | Q+W | Answer below. | open |
-| 34 | Natives that do nothing | The offline server list matters. Remove the CD key and account requirement. | W | With 29. | open |
+| 34 | Natives that do nothing | The offline server list matters. Remove the CD key and account requirement. | W | With 29. Done: the history and favourites placeholders; the CD key and login were gone already. Open: `UTVehicle.SetMaxRadius`, `VehicleHudCoordsFixup`, UI mouse bounds. | doing |
 | 35 | Members retail drives natively | Check. Is demo recording simulation driven or position driven? | Q+W | Answer below. | open |
 | 36 | Web admin | What does it give? If hard, remove or disable. | Q | Answer below. | open |
 | 37 | Warning counts | How can this be better? | Q | Answer below. | open |
@@ -51,13 +51,13 @@ Kinds: **Q** a question the owner asked that needs an answer, **W** work, **P** 
 | 41 | Unix file layer | Test it. | W | Case in every path component, `-usehomedir`. | open |
 | 42 | Compilers | How does WebAssembly build? Can GCC build it, for parity with the other engines? | P | Second answer: GCC dropped. One compiler family, enough for Windows, Linux, web and Android. | open |
 | 43 | `-ResX/-ResY` under wine | Is it a problem? An easy fix? | Q | Answer below. | dropped |
-| 44 | Fault after a critical error | Fix it. | W | | open |
-| 45 | Unreal Console | Fix it. Also: the console and the say line cannot be opened in the Linux game. | W | Second answer: console keys as UT2004 and UC2 have them (tilde opens the console). Say line fixed (the local subsystem allows chat); keys named by position. Done: say line, tilde for the console, keys by position. Open: Unreal Console's constants. | doing |
+| 44 | Fault after a critical error | Fix it. | W | done On Linux and the web an error now ends the run once, with its report (it used to carry on and crash later). Windows: to be checked under wine. |
+| 45 | Unreal Console | Fix it. Also: the console and the say line cannot be opened in the Linux game. | W | Second answer: console keys as UT2004 and UC2 have them (tilde opens the console). Say line fixed (the local subsystem allows chat); keys named by position. Done: say line, tilde for the console, keys by position. Open: Unreal Console's constants. Epic's debug channel header is back (untested against the tool). | doing |
 | 46 | Splash and icons | Do we have them? Then use them. | Q+W | Answer below. | open |
 | 47 | Shader types missing in the null build | Why is this an issue? | Q | Answer below. | dropped |
-| 48 | ExampleGame content | Retire it. | W | With 26. | open |
+| 48 | ExampleGame content | Retire it. | W | With 26. | done |
 | 49 | Script compiler behaviour | Investigate? What does it bring? | Q | Answer below. | dropped |
-| 50 | Housekeeping | Delete what is recreated automatically. | W | | open |
+| 50 | Housekeeping | Delete what is recreated automatically. | W | doing The editor scratch folder is gone. The wine prefix in the hand-over folder (1.2 GB, recreated by wine) is left for the owner: `rm -rf /home/ion/WorkUT3/dist/UT3-engine-ut3/.wine`. |
 | E1 | A real Windows machine | Available on request; taking it removes this machine's GPU. | P | Ask only when wine cannot answer. | waits |
 | E3 | Android | Named as a fourth platform (with Windows, Linux, web). | W | After the web; the ES 2 and ES 3 drivers serve it. | open |
 | E2 | Renderer choice on the web | Three: UT3GL, SimpleGL, Null. Sticky. | W | As the other targets declare theirs; the engine keeps the choice. With the separate SimpleGL driver the choice can ask for a WebGL 1 or OpenGL ES 2 session. Done: three entries and the engine's sticky choice. Open: SimpleGL as its own driver. | doing |
