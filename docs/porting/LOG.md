@@ -349,6 +349,67 @@ The Direct3D frames were drawn by wine's software renderer; on the same kind of 
 gives the same pixels. A bot match with its HUD, the front end's main menu and the mod map DM-CBP3-Radiant (its
 materials from the local shader cache the Windows build wrote) draw as they should, by eye.
 
+**The drivers, second pass.** What the first pass left open, and what closing it found.
+
+| Finding | Now |
+|---|---|
+| `appSleep(0)` slept 10 ms on Unix. It is what the engine's polling loops wait with (the rendering thread for commands, the frame limiter, a streaming flush); on Windows `Sleep(0)` comes straight back | the shortest real sleep (50 microseconds). The front end comes up in 5 to 7 s instead of 25; a viewport resize, which flushes texture streaming first, takes 0.3 s instead of 13 |
+| A crash at exit, only when something was logged: the static destructor of `GSceneRenderTargets` calls into the renderer after the log is gone (the engine never calls `RHIExit`; the renderer lives through static destruction) | the renderer's tracing and checking look for the log first |
+| The first draw of every shader pair stalled the frame (compile and link: 190 pairs in 4.4 s on NVIDIA, the longest 87 ms) | a program cache in `<game>/GLCache`: `ProgramPairs.bin` lists which vertex shader was drawn with which pixel shader (hashes of the bytecode: portable, and shipped), so pairs are linked when the second shader of a pair is created, at level load; `ProgramBinaries.bin` keeps the driver's linked programs (259 programs load in 0.11 s). With both, no stall is left for a known pair. `-noglcache` turns it off |
+| Multisampling was ignored | surfaces made with `TargetSurfCreate_Multisample` are multisample renderbuffers (`MaxMultisamples`, capped by the driver), resolved by a blit when copied to their texture; `-nomsaa`. Against the single-sample reference the pinned view differs on edges only (2.2% of pixels at 4x) |
+| `FFileManagerUnix::InternalMove` returned failure for success, so `Move` tried again and logged an error each time | fixed |
+
+**One client and one renderer on every desktop system.** `SDL2Drv` and `UT3GLDrv` build into `windows-ref` and are
+its default; the launcher picks them unless a switch asks otherwise:
+
+| Switch | Client | Renderer | Use |
+|---|---|---|---|
+| (none) | SDL 2 | OpenGL | the default, as on Linux |
+| `-d3d9` | SDL 2 | Direct3D 9, on the SDL window's `HWND` | Direct3D with the new client |
+| `-windrv` | WinDrv | Direct3D 9 | the legacy stack: the reference of `ab-frames.sh` |
+
+Frames of the pinned DM-Deck view under wine: `-d3d9` equals the legacy stack pixel for pixel, OpenGL on Mesa's
+software renderer differs from it in 0.000% of pixels, and all three differ from retail's exe in 0.077%.
+
+**Window handling** (`tools/dev/ui-walk.sh` on the real desktop: KDE, a Wayland session, the game on XWayland).
+
+| Finding | Now |
+|---|---|
+| A Wayland session takes no input from `xdotool` (and KDE answers its attempt with a "Remote Control" permission prompt, which was left unanswered) | `tools/dev/uinject`: a virtual keyboard and mouse through `/dev/uinput`, driven by the walk only while the game's window has the keyboard; screenshots from the desktop's own tool |
+| Fullscreen changed the display mode and stretched a 4:3 frame over the screen | fullscreen is borderless by default, as in `engine-uc2` and `engine-ut2004`: the window over its display at the display's resolution, the game at that size, the saved resolution (the window's) untouched. `[SDL2Drv.SDL2Client] BorderlessFullscreen=False` or `-exclusivefullscreen` gives a display mode of the game's own. The renderer is told "window" for a borderless one, so Direct3D 9 on the SDL window gets it too |
+| The window came back from fullscreen lower by the height of its title, more each time | SDL 2 on X11 places it with the borders of a fullscreen window (none) in mind; it is told a place that allows for them |
+| After Alt+Tab with nowhere to go, Alt stayed down: the switcher takes the keyboard and its key-ups are never reported | all keys are let go when the window manager hands the keyboard back |
+| The window had one size | it can be sized; the viewport follows when the size has rested for a quarter of a second, and meanwhile (and whenever window and frame differ) the frame is fitted into the window in its own shape, the mouse mapped the same way |
+| Holding the pointer in the window (`SDL_SetWindowGrab`) can wait seconds on X11 while a window changes state | only where it is wanted (exclusive fullscreen, or the game asks); relative mode holds the pointer by itself |
+
+Walked and working: menu keys and clicks windowed and borderless, mouse look and walking in a match, focus lost
+to another window and back, the window switcher, two fullscreen round trips (the window returns to its place), a
+window sized to 1280x720, exclusive fullscreen; the same borderless walk with the Windows build under wine, with
+OpenGL and with Direct3D 9.
+
+**Audio against retail** (`tools/dev/audio-capture.sh`, `audio-compare.py`): every side plays into OpenAL Soft's
+wave writer (retail's exe and our Windows build under wine with OpenAL Soft's DLL in place of Creative's router),
+stereo, 44.1 kHz, and the recordings are slid against each other and compared.
+
+| Scene | Sides | Loudness curve | Level | Octave bands | Waveform |
+|---|---|---|---|---|---|
+| Front end (music, ambience) | retail, Linux | 0.982 | +0.5 dB | within 1.5 dB | 0.47 |
+| | retail, Windows | 0.986 | +1.2 dB | within 3.4 dB (17 s) | 0.32 |
+| | retail, retail again | 0.968 | 0.0 dB | within 2.1 dB | 0.49 |
+| | Linux, Linux again | 0.987 | -0.7 dB | within 1.8 dB | 0.98 |
+| DM-Deck, a pinned spot | retail, Windows | 0.995 | +0.4 dB | within 2.3 dB | 0.53 |
+| | retail, Linux | 0.989 | +0.2 dB | within 2.0 dB, 16 kHz +4.0 | 0.53 |
+| | Windows, Linux | 0.991 | -0.4 dB | within 1.7 dB | 0.89 |
+
+Retail does not repeat its own waveform (its layers start at slightly different moments from run to run), so
+the first three measures are the ones that count, and ours sit inside retail's own spread. A walk with the sounds
+a player makes (spawn, three shots at a pinned spot inside a reverb volume, steps, a jump, a shot) gives the same
+events at the same moments and levels on Linux, on our Windows build and on retail, with one exception that is
+not audio: through the Windows client under wine about half the clicks start the fire sound twice in one tick,
+retail's exe and ours alike. `tools/dev/altrace` (an `OpenAL32.dll` that logs EFX calls and forwards to OpenAL
+Soft) shows retail's exe setting the same reverb values as ours for that volume: density 1, diffusion 1, gain
+0.5, decay 2.7 s, slot gain 0.2 (the volume's `Volume`).
+
 ## Findings carried over from the analysis (see `../../../docs/decision-report.md`)
 
 - The UT3 branch encodes bytecode sizes in one byte where this tree uses two (`VariableSizeType`, `Core/Inc/UnStack.h`).

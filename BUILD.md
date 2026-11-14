@@ -22,7 +22,7 @@ source ../env.sh          # puts the tools on PATH, points every tool's state in
 | Preset | Target | Contents |
 |---|---|---|
 | `windows-min` | Windows i686 | No binary middleware: null renderer, no physics. ALAudio is built (it loads OpenAL at run time). |
-| `windows-ref` | Windows i686 | The reference for A/B comparison: Direct3D 9 (`d3dx9_35`) and PhysX 2.7.2, both binary-only (`Thirdparty/DirectX9`, `Thirdparty/PhysX2`; each has a README). |
+| `windows-ref` | Windows i686 | The reference for A/B comparison: Direct3D 9 (`d3dx9_35`) and PhysX 2.7.2, both binary-only (`Thirdparty/DirectX9`, `Thirdparty/PhysX2`; each has a README), beside the SDL 2 client and the OpenGL renderer, which are its default (`Thirdparty/SDL2`: headers, import library and `SDL2.dll`). |
 | `native` | Linux i686 | Window and input on SDL 2 (`SDL2Drv`), the OpenGL renderer (`UT3GLDrv`), no physics. ALAudio is built. |
 
 ```
@@ -88,7 +88,29 @@ AB_EXEC=pin.txt tools/dev/gl-frames.sh :0 5 8 "DM-Deck?SpectatorOnly=1?NumPlay=0
 ```
 
 Renderer switches: `-glcheck` reports OpenGL errors and verifies what textures read back, `-gltrace=N` logs the
-render targets and draw calls of the first N frames, `-onethread` runs without the rendering thread.
+render targets and draw calls of the first N frames, `-onethread` runs without the rendering thread, `-nomsaa`
+draws without multisampling whatever `MaxMultisamples` says, `-noglcache` runs without the program cache.
+
+**Client and renderer.** Every desktop build that has them uses the SDL 2 client and the OpenGL renderer. In the
+Windows reference build the older ones stay for comparison:
+
+| Switch | Client | Renderer |
+|---|---|---|
+| (none) | SDL 2 (`SDL2Drv`) | OpenGL (`UT3GLDrv`) |
+| `-d3d9` | SDL 2 | Direct3D 9, on the SDL window |
+| `-windrv` | the Windows client (`WinDrv`) | Direct3D 9: the legacy stack, the reference of `ab-frames.sh` |
+
+**The program cache** (`<game>/GLCache`). `ProgramPairs.bin` lists the shader pairs that have been drawn, by the
+hashes of their Direct3D bytecode; it works with any driver, grows as the game is played and is the file to ship.
+`ProgramBinaries.bin` holds the driver's linked programs and is thrown away when the driver changes. Pairs on the
+list are linked while a level loads; the log's last lines say how many programs a run compiled, loaded and linked
+ahead of use, and the longest stall at a first draw.
+
+**The window** (SDL 2 client). Fullscreen (Alt+Enter, the settings menu, `Fullscreen=True`) is borderless: the
+window over its display at the display's resolution and the game at that size; the saved resolution stays the
+window's. `[SDL2Drv.SDL2Client] BorderlessFullscreen=False` in the engine's ini, or `-exclusivefullscreen`, gives
+exclusive fullscreen instead: a display mode of the game's own (`-borderless` overrides the ini the other way).
+The window can be sized by its frame. `-inputtrace` logs every window, key and mouse event with its time.
 
 - A run tree holds links to the content files, so nothing is copied and what the engine saves (logs, compiled
   script, local shader caches) stays in the tree. `mkrun.sh` rebuilds the tree from nothing: compile the scripts
@@ -99,7 +121,8 @@ render targets and draw calls of the first N frames, `-onethread` runs without t
   file (`../bin/xvfb-up.sh`) and saves a screenshot every few seconds.
 - Audio: without OpenAL32.dll beside the exe (wine has none) the OpenAL device fails to start and the null audio
   device takes over; `-nullaudio` selects it outright, `-nosound` runs with no audio device at all. On Linux the
-  device is OpenAL Soft; runs under `../bin/capped` get its null backend unless `ALSOFT_DRIVERS` is set.
+  device is OpenAL Soft; runs under `../bin/capped` get its null backend unless `ALSOFT_DRIVERS` is set. What a
+  build plays is recorded with `tools/dev/audio-capture.sh` (below).
 - Every run goes through `../bin/capped <memory> <seconds> -- ...`.
 - `../bin/strays.sh` lists game, wine and X server processes left behind (`-k` stops them): check before a batch
   of tests and after an interrupted one.
@@ -109,11 +132,12 @@ render targets and draw calls of the first N frames, `-onethread` runs without t
 ## A folder to hand over
 
 ```
-tools/dev/mkdist.sh                               # -> ../dist/UT3-engine-ut3-win32 (9 GB, a full copy)
+tools/dev/mkdist.sh                               # -> ../dist/UT3-engine-ut3 (9 GB, a full copy)
 ```
 
-Our `UT3.exe` (the reference build) with its DLLs and the retail game's content, self-contained: copy it to a
-Windows machine and start `Binaries\UT3.exe`. Its `README.txt` (from `tools/dev/dist-readme.txt`) says what works
+Our `UT3.exe` (the reference build) with its DLLs, the Linux binary beside it, and the retail game's content,
+self-contained: copy it to a Windows machine and start `Binaries\UT3.exe`, or run `Binaries/UT3` on Linux. It
+carries the OpenGL renderer's shader pair list the rendering census grew. Its `README.txt` (from `tools/dev/dist-readme.txt`) says what works
 and which switches help when checking. The game writes only inside that folder (`docs/CHEAT-COMMANDS.md`).
 
 ## A/B against retail
@@ -136,10 +160,21 @@ AB_EXEC=pin.txt tools/dev/ab-frames.sh 5 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -
   picks the lowest under wine's software renderer). Graphics work is checked at bucket 1 and bucket 5.
 - A pinned view comes from an exec file: `ToggleHUD`, then `BugItGo x y z pitch yaw roll`, run as a spectator on a
   map without bots (`WHEREAMI` on our build gives a position inside a map).
+- `AB_OURS=sdl-gl` and `AB_OURS=sdl-d3d9` run our side with the exe's default (SDL 2, OpenGL) or with `-d3d9`
+  instead of the legacy stack; the frames go to folders of their own and are compared with retail's and with the
+  legacy stack's.
 - **`ui-walk.sh <tree> <out-dir> <steps-file>`** plays a scripted walk through the menus (keys, clicks, text,
-  named screenshots) on one exe; the same walk on both gives the screens to compare. Walks are in
-  `tools/dev/walks`. Retail needs its product key once per tree: `walks/retail-key.walk` types it from the work
+  named screenshots) on one exe; the same walk on both gives the screens to compare. A Linux tree is walked like
+  a Windows one. `UT3_DISPLAY=:0 UT3_INPUT=uinput` walks on the real desktop, under its window manager: the keys
+  and the mouse come from a virtual keyboard and mouse (`tools/dev/uinject`, through `/dev/uinput`; a Wayland
+  session takes nothing from `xdotool`), only while the game's window has the keyboard, and the pictures from
+  the desktop's screenshot tool. Walks are in `tools/dev/walks`. Retail needs its product key once per tree: `walks/retail-key.walk` types it from the work
   folder's private file (`../.ut3-cdkey`, never in the repository, a log or a screenshot); our build asks for none.
+- **`audio-capture.sh <tree> <seconds> <out.wav> [url] [switches]`** records what a build plays (OpenAL Soft's
+  wave writer as the device; retail's exe and our Windows build get OpenAL Soft's DLL for the run), and
+  **`audio-compare.py a.wav b.wav`** compares two recordings: loudness curve, octave bands, waveform. With
+  `AUDIO_WALK=<walk>` the capture plays a walk with the sound on. `tools/dev/altrace/run.sh` records the same way
+  through an `OpenAL32.dll` that logs the EFX calls the game makes (reverb, filters, sends, source gains).
 - `ab-retail.sh` is the older comparison from screenshots of the X screen (needs `Pause` in the exec file).
 - Retail's exe runs `-nohomedir`, so its inis and logs stay in its tree; it needs the install's original
   `steam_api.dll` and the native `d3dx9_35.dll` beside it (`mkrun.sh --retail-exe` arranges both).
@@ -154,7 +189,7 @@ AB_EXEC=pin.txt tools/dev/ab-frames.sh 5 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -
 
 | Tool | What it does |
 |---|---|
-| `tools/dev/map-census.sh <tree> [seconds] [pattern]` | starts a bot match on every map of a retail-mode tree (null renderer; a Linux tree runs natively) and tabulates start, errors and warnings |
+| `tools/dev/map-census.sh <tree> [seconds] [pattern]` | starts a bot match on every map of a retail-mode tree (null renderer; a Linux tree runs natively) and tabulates start, errors and warnings. `CENSUS_RENDER=1` draws the maps with the tree's renderer on a display, counts OpenGL errors and grows the tree's program pair list |
 | `tools/dev/script-vm-diff.sh [tree]` | runs the test commandlets of retail's `UnrealScriptTest.u` under retail's exe and ours and compares what they print |
 | `tools/dev/mod-install.sh <tree> <folder>` | links a mod from `../ut3-mods` into the tree's user folder (`<tree>/User`); run the game with `-USERDIR=..\User` |
 | `tools/dev/gl-frames.sh <display> <quality> <seconds> <url>` | frames of the OpenGL renderer from the engine's frame dump, compared with the Direct3D frames `ab-frames.sh` made for the same view |
@@ -170,5 +205,6 @@ AB_EXEC=pin.txt tools/dev/ab-frames.sh 5 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -
 
 `Thirdparty/` is built from source: zlib, libpng, lzopro, libogg, libvorbis, nvTriStrip, and the OpenAL 1.1 headers.
 `tools/dev/vendor-thirdparty.py` records where each came from. Binary-only and used by `windows-ref` alone:
-`Thirdparty/DirectX9` (D3DX headers, import library made from a `.def`) and `Thirdparty/PhysX2` (headers and
-libraries).
+`Thirdparty/DirectX9` (D3DX headers, import library made from a `.def`), `Thirdparty/PhysX2` (headers and
+libraries) and `Thirdparty/SDL2` (SDL 2.30.2's headers, Win32 import library and DLL; the Linux build uses the
+system's SDL 2).

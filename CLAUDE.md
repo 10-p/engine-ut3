@@ -51,12 +51,19 @@ Read `README.md`, `BUILD.md` and `docs/porting/PLAN.md` first.
   what Direct3D calls a clockwise triangle is OpenGL's front face. Do not flip anything anywhere else.
 - A texture's levels all get their storage when the texture is created, the base level first. Levels given to
   a driver before their base level can be lost (NVIDIA).
+- Client and driver behaviour follows `engine-uc2` and `engine-ut2004` where they have it (same ini key, same
+  default): look there first. Fullscreen is borderless by default; the renderer hears "fullscreen" only for an
+  exclusive mode.
+- `appSleep(0)` is for loops that ask again and again; it must stay short on every platform (it was 10 ms on
+  Unix once, and everything that waits that way crawled).
 - Game content, binaries and build trees are never committed. Vendored libraries go in `Thirdparty/`.
 
 ## Running
 
 - Every game, commandlet or wine run goes through `../bin/capped` (`../bin/wine-run.sh` for Windows binaries,
   `../bin/native-run.sh` for Linux ones).
+- On the real display (`:0`, a Wayland session) input goes through `tools/dev/uinject` (`UT3_INPUT=uinput`),
+  never `xdotool`: its synthetic input does not arrive there and makes the desktop ask the user for permission.
 - No stray processes: `../bin/strays.sh` before a batch of runs and after an interrupted one. A leftover `UT3.exe`
   burns a core and skews the next test.
 - Builds run in parallel (`-j 7`: the machine has 8 cores, 7 for this work). Drop to one job only to read a failure

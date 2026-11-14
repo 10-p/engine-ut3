@@ -1,26 +1,53 @@
-Unreal Tournament 3 on engine-ut3 (Windows, 32-bit)
-====================================================
+Unreal Tournament 3 on engine-ut3 (Windows and Linux, 32-bit)
+==============================================================
 Build @COMMIT@ of @DATE@. The game's content is the retail game's (patch 2.1 with the Titan Pack), unmodified.
-The executable is built from portable source with Clang; it replaces retail's UT3.exe and nothing else.
+The executables are built from one portable source with Clang; they replace retail's UT3.exe and nothing else.
 
 Start
 -----
-  Binaries\UT3.exe                    the game
-  Binaries\UT3.com <arguments>        the same from a console window, with the log printed there
+  Windows:  Binaries\UT3.exe                 the game
+            Binaries\UT3.com <arguments>     the same from a console window, with the log printed there
+  Linux:    cd Binaries && ./UT3             needs the 32-bit SDL 2 and OpenAL Soft libraries of the system
+                                             (Debian and Ubuntu: libsdl2-2.0-0:i386 libopenal1:i386) and a
+                                             32-bit OpenGL driver
 
 Copy the whole folder anywhere you can write to (not under Program Files) and start it from there. Nothing is
-installed and nothing outside this folder is touched: inis, profiles, saves, logs, screenshots and the local
-shader cache all stay in UTGame\. Your retail installation and its profile in My Documents are not used.
-Windows may ask about an unsigned program the first time.
+installed and nothing outside this folder is touched: inis, profiles, saves, logs, screenshots, the local shader
+cache and the OpenGL program cache all stay in UTGame\. Your retail installation and its profile in My Documents
+are not used. Windows may ask about an unsigned program the first time. Both systems can use the same folder.
 
 No product key is asked for: the key only existed for the GameSpy service, which is gone.
 
 What to expect
 --------------
-Works: the menus, Instant Action and Campaign start, all 66 maps, bots, the HUD, physics, sound (OpenAL),
-published mods (see below).
+Works: the menus, Instant Action and Campaign start, all 66 maps, bots, the HUD, sound (OpenAL), published mods
+(see below), physics on Windows.
 Not there yet: online play and the server browser (LAN only), movies (start-up, loading screens and campaign
-cinematics are skipped), facial animation, SpeedTree trees.
+cinematics are skipped), facial animation, SpeedTree trees, game controllers; on Linux also physics (vehicles,
+ragdolls, cloth) and maps or mods whose materials have to be compiled (the shader compiler is Direct3D's: start
+such a mod once on Windows with -d3d9 and Linux uses what that wrote).
+
+Window, input and renderer
+--------------------------
+Both systems use the same client (SDL 2) and the same renderer (OpenGL 3.3). On Windows the older ones are kept
+for comparison:
+  UT3.exe                      SDL 2 window and input, OpenGL                       (the default)
+  UT3.exe -d3d9                SDL 2 window and input, Direct3D 9
+  UT3.exe -windrv              the Windows client and Direct3D 9, as retail has them (the legacy stack)
+
+Fullscreen (Alt+Enter, or the settings menu) is borderless: the window covers the screen at the screen's own
+resolution, and the resolution you chose for the window is kept for when you leave fullscreen.
+  -exclusivefullscreen         a display mode of the game's own instead; or in UTGame\Config\UTEngine.ini:
+                               [SDL2Drv.SDL2Client]
+                               BorderlessFullscreen=False
+The window can be sized by its frame.
+
+The first start with OpenGL on a machine takes longer (seconds to a minute): the driver compiles the game's
+shader programs once and they are kept in UTGame\GLCache. A program the game has never drawn before still
+causes one short stall when it first appears; it is remembered from then on. -noglcache runs without the cache.
+  -nomsaa                      no multisampling, whatever the settings say
+  -glcheck                     report OpenGL errors in the log
+  -inputtrace                  log every window, key and mouse event (for reports about input or the window)
 
 Switches that help when checking
 --------------------------------
@@ -30,31 +57,33 @@ Switches that help when checking
   -CompatScale=1 ... -CompatScale=5             the game's quality bucket, lowest to highest
   -ini:Engine:[SystemSettings]:MaxMultisamples=1     set any ini value from the command line
                                                 (-ini:<File>:[<Section>]:<Key>=<Value>; File: Engine, Game, Input, UI)
-  -log                                          a log window
+  -log                                          a log window (Windows)
   -usehomedir                                   use My Documents\My Games\Unreal Tournament 3 like retail does
                                                 (your retail profile and the mods installed there)
   -USERDIR=<folder>                             use another folder for everything the game writes
+(On Linux the same switches go after ./UT3; a map or URL comes first.)
 
 Console (F10, or Tab for one line):
   WHEREAMI                                      prints "x y z yaw pitch" of where you are
   TELEPORT x y z [yaw [pitch]]                  puts you exactly there: two people can look at the same view
   ToggleHUD, Pause, shot (F9: a screenshot in UTGame\ScreenShots)
 
-Comparing with retail frame for frame: both this exe and retail's accept
+Comparing with retail frame for frame: these executables and retail's accept
   -benchmark -dumpmovie -seconds=5
 which runs at a fixed time step and saves every frame to UTGame\ScreenShots. With the same map, the same
 -CompatScale and a spectator pinned by an exec file (-exec=pin.txt in Binaries, containing for example
-"ToggleHUD" and "BugItGo 64 -768 -300 0 0 0"), frame N is the same moment in both.
+"ToggleHUD" and "BugItGo 64 -768 -300 0 0 0"), frame N is the same moment in all of them.
 
 Mods
 ----
 Put a mod's files under UTGame\Published\CookedPC\ (what its readme says to put under
 My Documents\My Games\Unreal Tournament 3\UTGame\Published\CookedPC), its inis in UTGame\Config and its
 localization in UTGame\Localization. Or start with -usehomedir to use the mods already installed for retail.
-Maps with their own materials compile shaders on first load, which takes a while once.
+Maps with their own materials compile shaders on first load, which takes a while once and needs Direct3D:
+load such a map once with -d3d9.
 
 If something goes wrong
 -----------------------
-UTGame\Logs\Launch.log is the log of the last run; a crash also writes UTGame\Logs\unreal-*.dmp. Those two files,
-the command line and what you did are what is needed to look into it. UT3.pdb beside the exe gives function
-names in the crash report: leave it there.
+UTGame\Logs\Launch.log is the log of the last run; a crash on Windows also writes UTGame\Logs\unreal-*.dmp. Those
+files, the command line and what you did are what is needed to look into it. UT3.pdb beside the exe gives
+function names in the crash report: leave it there.

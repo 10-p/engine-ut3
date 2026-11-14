@@ -1,19 +1,24 @@
 #!/bin/bash
-# Assembles a game folder to hand over: our Windows binaries with the retail game's content, complete and
-# self-contained, to be copied to a Windows machine and started from Binaries\UT3.exe.
+# Assembles a game folder to hand over: our Windows and Linux binaries with the retail game's content, complete
+# and self-contained. On Windows it is started from Binaries\UT3.exe, on Linux from Binaries/UT3; both use the
+# same content and the same inis.
 #
-#   tools/dev/mkdist.sh [name] [build-dir]        -> <work>/dist/<name>
-#   tools/dev/mkdist.sh                           -> <work>/dist/UT3-engine-ut3-win32 from build-windows-ref
+#   tools/dev/mkdist.sh [name] [windows-build-dir] [linux-build-dir]     -> <work>/dist/<name>
+#   tools/dev/mkdist.sh                           -> <work>/dist/UT3-engine-ut3 from build-windows-ref and build-native
 #
-# Binaries: UT3.exe (Direct3D 9, PhysX) with its .pdb, Epic's console launcher UT3.com, d3dx9_35.dll, the PhysX
-# 2.7.2 DLLs the build was made against, and the install's OpenAL. Engine: this repository's Config, Shaders and
-# Localization. UTGame: the install's inis, cooked content, localization, movies and splash, plus our
-# OnlineSubsystemPC.u (from a development tree whose scripts are compiled: UT3_SCRIPT_TREE, default run/ut3-min).
+# Binaries: UT3.exe (SDL 2 and OpenGL by default; Direct3D 9, the Windows client and PhysX for comparison) with
+# its .pdb, Epic's console launcher UT3.com, SDL2.dll, d3dx9_35.dll, the PhysX 2.7.2 DLLs the build was made
+# against, and the install's OpenAL; UT3, the Linux binary (left out when the Linux build folder has none).
+# Engine: this repository's Config, Shaders and Localization. UTGame: the install's inis, cooked content,
+# localization, movies and splash, our OnlineSubsystemPC.u (from a development tree whose scripts are compiled:
+# UT3_SCRIPT_TREE, default run/ut3-min), and the OpenGL renderer's list of shader pairs (UT3_PAIRS, default the
+# one the rendering census grew in run/ut3-retail-linux2).
 # Everything is a copy (9 GB): the folder is independent of the install and can be moved, changed or deleted. The
 # retail exe, the Steam libraries and the editor's files are left out.
 set -eu
 REPO=$(cd "$(dirname "$0")/../.." && pwd); W=$(dirname "$REPO")
-NAME=${1:-UT3-engine-ut3-win32}; BUILD=$REPO/${2:-build-windows-ref}; OUT=$W/dist/$NAME
+NAME=${1:-UT3-engine-ut3}; BUILD=$REPO/${2:-build-windows-ref}; LINUX=$REPO/${3:-build-native}; OUT=$W/dist/$NAME
+PAIRS=${UT3_PAIRS:-$W/run/ut3-retail-linux2/UTGame/GLCache/ProgramPairs.bin}
 ASSETS=${UT3_ASSETS:-$W/ut3-assets}
 DROP=${UT3_EPIC_DROP:-$W/epic-sources/ue3-2008-01-main-3717-utgame/UnrealEngine3}
 DROP2007=${UT3_EPIC_DROP_2007:-$W/epic-sources/ue3-2007-03-main-3127/UnrealEngine3}
@@ -27,6 +32,8 @@ if grep -q '^UT3_WITH_PHYSX2:BOOL=ON' "$BUILD/CMakeCache.txt"; then
   cp "$DROP/Binaries/PhysXLocal/PhysXLoader.dll" "$OUT/Binaries/PhysXLocal/"
 fi
 for f in OpenAL32.dll wrap_oal.dll; do [ -e "$ASSETS/Binaries/$f" ] && cp "$ASSETS/Binaries/$f" "$OUT/Binaries/"; done
+[ -e "$BUILD/Binaries/SDL2.dll" ] && cp "$BUILD/Binaries/SDL2.dll" "$OUT/Binaries/"
+[ -x "$LINUX/Binaries/UT3" ] && cp "$LINUX/Binaries/UT3" "$OUT/Binaries/UT3"
 chmod 644 "$OUT"/Binaries/*.dll "$OUT"/Binaries/PhysXLocal/*.dll 2>/dev/null || true
 
 for d in Config Shaders Localization; do cp -r "$REPO/Engine/$d" "$OUT/Engine/$d"; done
@@ -34,6 +41,7 @@ cp "$ASSETS"/UTGame/Config/*.ini "$OUT/UTGame/Config/"; chmod 644 "$OUT"/UTGame/
 cp -r "$ASSETS/UTGame/CookedPC" "$OUT/UTGame/CookedPC"
 chmod -R u+w "$OUT/UTGame"
 cp "$SCRIPTS/UTGame/Script/OnlineSubsystemPC.u" "$OUT/UTGame/CookedPC/"
+[ -e "$PAIRS" ] && { mkdir -p "$OUT/UTGame/GLCache"; cp "$PAIRS" "$OUT/UTGame/GLCache/ProgramPairs.bin"; }
 [ -d "$ASSETS/UTGame/Movies" ] && cp -r "$ASSETS/UTGame/Movies" "$OUT/UTGame/Movies"
 cp -rL "$ASSETS/UTGame/Localization" "$OUT/UTGame/Localization"
 [ -d "$ASSETS/UTGame/Splash" ] && cp -r "$ASSETS/UTGame/Splash" "$OUT/UTGame/Splash"
