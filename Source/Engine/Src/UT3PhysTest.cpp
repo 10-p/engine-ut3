@@ -20,6 +20,13 @@
 	                                               G <tag> <dx> <dy> <z of the hit, or "none"> <shape type>
 	                                               <z of the engine's own trace of the world there>
 	  impulse <tag> <x> <y> <z>                    an impulse on the actor's body
+	  player <tag>                                 records what the first local player controls from then on: the
+	                                               pawn, or the vehicle it sits in or rides (needs a client run).
+	                                               The script waits here until the player has a pawn, and the
+	                                               later lines' times count as if it had one at this line's time
+	  console <command...>                         a console command through the first local player, once
+	  hold <key>                                   the first local player presses a key (W, A, SpaceBar ...) and
+	  release <key>                                lets it go: through the player's input, as a keyboard's keys go
 	  quit                                         end the run
 	'#' starts a comment.
 
@@ -36,6 +43,7 @@
 
 #include "EnginePrivate.h"
 #include "EnginePhysicsClasses.h"
+#include "EngineUserInterfaceClasses.h"
 #if WITH_NOVODEX
 #include "UnNovodexSupport.h"
 #endif
@@ -51,12 +59,19 @@ struct FPhysTestActor
 {
 	FString	Tag;
 	AActor*	Actor;
+	/** the entry follows the first local player's pawn, whatever that is in each frame */
+	UBOOL	bPlayer;
 	UBOOL	bDrive;
 	UBOOL	bMassLogged;
 	FLOAT	Throttle, Steering, Rise;
 	/** where the actor was made: the same place in every build, whatever became of the actor since */
 	FVector	SpawnLocation;
 };
+
+/** Waiting for the local player's pawn (the "player" line), the time of that line, and what the wait added to the script's times. */
+static UBOOL					GPhysTestWaitPlayer = FALSE;
+static FLOAT					GPhysTestWaitTime = 0.f;
+static FLOAT					GPhysTestTimeOffset = 0.f;
 
 static UBOOL					GPhysTestRead = FALSE;
 static TArray<FPhysTestCommand>	GPhysTestCommands;
@@ -114,6 +129,7 @@ static void PhysTestRun( FPhysTestCommand& Command )
 			FPhysTestActor Entry;
 			Entry.Tag = T(2);
 			Entry.Actor = Actor;
+			Entry.bPlayer = FALSE;
 			Entry.bDrive = FALSE;
 			Entry.bMassLogged = FALSE;
 			Entry.SpawnLocation = Location;
@@ -146,6 +162,7 @@ static void PhysTestRun( FPhysTestCommand& Command )
 			FPhysTestActor Entry;
 			Entry.Tag = T(2);
 			Entry.Actor = Actor;
+			Entry.bPlayer = FALSE;
 			Entry.bDrive = FALSE;
 			Entry.bMassLogged = FALSE;
 			Entry.SpawnLocation = Location;
@@ -222,6 +239,56 @@ static void PhysTestRun( FPhysTestCommand& Command )
 			debugf( TEXT("PhysTest: impulse on %s"), *T(1) );
 		}
 	}
+	else if( T(0) == TEXT("player") && T.Num() >= 2 )
+	{
+		FPhysTestActor Entry;
+		Entry.Tag = T(1);
+		Entry.Actor = NULL;
+		Entry.bPlayer = TRUE;
+		Entry.bDrive = FALSE;
+		Entry.bMassLogged = FALSE;
+		Entry.SpawnLocation = FVector( 0.f, 0.f, 0.f );
+		Entry.Throttle = Entry.Steering = Entry.Rise = 0.f;
+		GPhysTestActors.AddItem( Entry );
+		GPhysTestWaitPlayer = TRUE;
+		GPhysTestWaitTime = Command.Time;
+		debugf( TEXT("PhysTest: %s is what the local player controls"), *T(1) );
+	}
+	else if( T(0) == TEXT("console") && T.Num() >= 2 )
+	{
+		FString Line;
+		for( INT i=1; i<T.Num(); i++ )
+		{
+			if( Line.Len() )
+			{
+				Line += TEXT(" ");
+			}
+			Line += T(i);
+		}
+		if( GEngine && GEngine->GamePlayers.Num() && GEngine->GamePlayers(0) )
+		{
+			debugf( TEXT("PhysTest: console: %s"), *Line );
+			GEngine->GamePlayers(0)->Exec( *Line, *GLog );
+		}
+		else
+		{
+			debugf( TEXT("PhysTest: console: no local player (a server run?)") );
+		}
+	}
+	else if( (T(0) == TEXT("hold") || T(0) == TEXT("release")) && T.Num() >= 2 )
+	{
+		ULocalPlayer* Player = (GEngine && GEngine->GamePlayers.Num()) ? GEngine->GamePlayers(0) : NULL;
+		if( Player && Player->Actor && Player->Actor->PlayerInput )
+		{
+			const UBOOL bPress = T(0) == TEXT("hold");
+			Player->Actor->PlayerInput->InputKey( Player->ControllerId, FName(*T(1)), bPress ? IE_Pressed : IE_Released, 1.f, FALSE );
+			debugf( TEXT("PhysTest: key %s %s"), *T(1), bPress ? TEXT("pressed") : TEXT("released") );
+		}
+		else
+		{
+			debugf( TEXT("PhysTest: %s: no local player with input (a server run?)"), *T(0) );
+		}
+	}
 	else if( T(0) == TEXT("quit") )
 	{
 		debugf( TEXT("PhysTest: quit") );
@@ -289,6 +356,22 @@ void UT3PhysTestTick()
 	for( INT i=0; i<GPhysTestActors.Num(); i++ )
 	{
 		FPhysTestActor& Entry = GPhysTestActors(i);
+		if( Entry.bPlayer )
+		{
+			ULocalPlayer* Player = (GEngine && GEngine->GamePlayers.Num()) ? GEngine->GamePlayers(0) : NULL;
+			AActor* Controlled = (Player && Player->Actor) ? Player->Actor->Pawn : NULL;
+			if( Controlled != Entry.Actor )
+			{
+				Entry.Actor = Controlled;
+				Entry.bMassLogged = FALSE;
+				if( Controlled && GPhysTestWaitPlayer )
+				{
+					GPhysTestWaitPlayer = FALSE;
+					GPhysTestTimeOffset = Time - GPhysTestWaitTime;
+				}
+				debugf( TEXT("PhysTest: %s is now %s"), *Entry.Tag, Controlled ? *Controlled->GetName() : TEXT("nothing") );
+			}
+		}
 		AActor* Actor = Entry.Actor;
 		if( !Actor || Actor->bDeleteMe )
 		{
@@ -351,7 +434,11 @@ void UT3PhysTestTick()
 	for( INT i=0; i<GPhysTestCommands.Num(); i++ )
 	{
 		FPhysTestCommand& Command = GPhysTestCommands(i);
-		if( !Command.bDone && Time >= Command.Time )
+		if( GPhysTestWaitPlayer )
+		{
+			break;
+		}
+		if( !Command.bDone && Time - GPhysTestTimeOffset >= Command.Time )
 		{
 			Command.bDone = TRUE;
 			PhysTestRun( Command );

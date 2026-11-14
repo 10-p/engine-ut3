@@ -1,0 +1,12 @@
+# The player on the hover board (PHYSTEST_CLIENT=1): put on flat ground beside a vehicle factory, on the board,
+# standing a moment, then forward, a turn each way, forward again, and standing.
+1.0 player A
+2.0 console TELEPORT -7526 -5815 60 0
+4.0 console ToggleTranslocator
+7.0 hold W
+10.0 hold D
+11.0 release D
+12.0 hold A
+13.0 release A
+15.0 release W
+18.0 quit
