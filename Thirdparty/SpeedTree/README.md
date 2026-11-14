@@ -17,6 +17,15 @@ the SDK's own switch for a build that asks for no licence key, and defines `WITH
 C++17 (the publisher modernised parts of it), Microsoft extensions on, and the C headers the Visual C++ 2005
 library used to bring in by itself are force-included (`Thirdparty/CMakeLists.txt`).
 
+**Outside Visual C++** two things are added (`port.h`, force-included, and `msvcrand.c`), without which the trees
+come out wrong:
+
+- the library tests `#ifdef BIG_ENDIAN` before swapping the bytes of tree data, and the C libraries of Linux and
+  Emscripten define that name on every machine; `port.h` takes it away on a little-endian one;
+- trees are grown with the C library's `rand()` among other things, and the game's trees were made with Visual
+  C++'s: `rand`, `srand` and `RAND_MAX` are that generator everywhere. The library is also compiled for SSE
+  arithmetic on x86, as Visual C++ did, not for the x87.
+
 **Changed against the origin:**
 
 - `src/SpeedTreeRT.h`, `src/SpeedTreeAllocator.h`, `src/SpeedTreeMemory.h` removed: they were copies of the three
