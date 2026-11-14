@@ -11,6 +11,11 @@
 //   UT3_BOOT_AFTER  seconds to keep recording after the world is up (default 15)
 //   UT3_BOOT_OUT    output folder                 (default <work>/.cache/web-boot)
 //   UT3_BOOT_KEEP_PROFILE=1  keep the browser profile (the OPFS package cache) for the next run
+//   UT3_BOOT_STEPS  what to do once the world is up and UT3_BOOT_AFTER has passed, steps divided by ';':
+//                     wait <seconds> | size <w>x<h> (the browser's viewport) | key <Name> (Playwright's key names)
+//                     | keydown <Name> | keyup <Name> | click <x> <y> (in the canvas) | move <dx> <dy> (relative,
+//                     in ten small moves) | exec <console command> (its output is logged) | shot <name>
+//                     | lock (says whether the pointer is locked to the canvas)
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -26,6 +31,7 @@ const SECS = parseInt(process.env.UT3_BOOT_SECS || '240', 10);
 const AFTER = parseInt(process.env.UT3_BOOT_AFTER || '15', 10);
 const OUT = process.env.UT3_BOOT_OUT || '/home/ion/WorkUT3/.cache/web-boot';
 const KEEP = process.env.UT3_BOOT_KEEP_PROFILE === '1';
+const STEPS = (process.env.UT3_BOOT_STEPS || '').split(';').map((x) => x.trim()).filter(Boolean);
 
 const { chromium } = require(path.join(FE, 'node_modules', '@playwright', 'test'));
 const { GPU_LAUNCH_ARGS } = require(path.join(FE, 'packages', 'e2e', 'lib', 'gpu.js')); // also drops DISPLAY
@@ -162,6 +168,62 @@ async function waitForServer(url, ms) {
             if (state.world && Date.now() - state.world > AFTER * 1000) break;
             if (state.crash && Date.now() - state.crash.at > 8000) break;
             await new Promise((r) => setTimeout(r, 250));
+        }
+        if (state.world && !state.crash) {
+            const canvas = page.locator('#canvas');
+            let mx = 0, my = 0;
+            for (const step of STEPS) {
+                const [verb, ...rest] = step.split(/\s+/);
+                const arg = rest.join(' ');
+                try {
+                    if (verb === 'wait') await new Promise((r) => setTimeout(r, parseFloat(arg) * 1000));
+                    else if (verb === 'size') {
+                        const [w, h] = arg.split('x').map((v) => parseInt(v, 10));
+                        await page.setViewportSize({ width: w, height: h });
+                    } else if (verb === 'key') await page.keyboard.press(arg);
+                    else if (verb === 'keydown') await page.keyboard.down(arg);
+                    else if (verb === 'keyup') await page.keyboard.up(arg);
+                    else if (verb === 'click') {
+                        const box = await canvas.boundingBox();
+                        mx = box.x + parseFloat(rest[0]);
+                        my = box.y + parseFloat(rest[1]);
+                        await page.mouse.move(mx - 1, my);
+                        await page.mouse.move(mx, my);
+                        await page.mouse.down();
+                        await new Promise((r) => setTimeout(r, 80));
+                        await page.mouse.up();
+                    } else if (verb === 'move') {
+                        const dx = parseFloat(rest[0]) / 10, dy = parseFloat(rest[1]) / 10;
+                        for (let i = 0; i < 10; i++) {
+                            mx += dx;
+                            my += dy;
+                            await page.mouse.move(mx, my);
+                            await new Promise((r) => setTimeout(r, 30));
+                        }
+                    } else if (verb === 'exec') {
+                        const out = await Promise.race([
+                            page.evaluate((c) => window.ueExecResult(c, 8000), arg),
+                            new Promise((r) => setTimeout(() => r('(no answer)'), 10000)),
+                        ]);
+                        say(`exec "${arg}": ${typeof out === 'string' ? out.trim() : JSON.stringify(out)}`);
+                        continue;
+                    } else if (verb === 'shot') {
+                        await page.screenshot({ path: SHOT.replace('.png', `-${arg}.png`), timeout: 20000 });
+                    } else if (verb === 'lock') {
+                        const l = await page.evaluate(() => {
+                            const c = document.querySelector('#canvas');
+                            const r = c.getBoundingClientRect();
+                            return { locked: document.pointerLockElement === c, css: [r.width, r.height], dpr: window.devicePixelRatio, fullscreen: !!document.fullscreenElement };
+                        });
+                        say(`lock: ${JSON.stringify(l)}`);
+                        continue;
+                    } else say(`unknown step "${step}"`);
+                    say(`step: ${step}`);
+                } catch (e) {
+                    say(`step "${step}" failed: ${e.message.split('\n')[0]}`);
+                }
+                if (state.crash) break;
+            }
         }
         const fetchedBytes = [...fetched.values()].reduce((a, v) => a + (v.bytes || 0), 0);
         say(

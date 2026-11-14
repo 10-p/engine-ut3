@@ -2,8 +2,38 @@
 	SDL2Viewport.cpp: FSDL2Viewport code.
 =============================================================================*/
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>			// (before the engine's headers: they define clock() as a macro)
+#include <emscripten/html5.h>
+#endif
 #include "SDL2Drv.h"
 #include "EngineUserInterfaceClasses.h"
+
+#if PLATFORM_WEB
+/**
+ * The size of the page's canvas in device pixels: its CSS box, which is the page's business, times the device
+ * pixel ratio. A frame of another size would be resampled by the browser. Both calls are answered by the
+ * browser's main thread.
+ */
+static UBOOL WebCanvasSize( UINT& OutSizeX, UINT& OutSizeY )
+{
+	double CssX = 0.0, CssY = 0.0;
+	if( emscripten_get_element_css_size("#canvas",&CssX,&CssY) != EMSCRIPTEN_RESULT_SUCCESS )
+	{
+		return FALSE;
+	}
+	const double Ratio = emscripten_get_device_pixel_ratio();
+	const INT SizeX = (INT)(CssX * Ratio + 0.5);
+	const INT SizeY = (INT)(CssY * Ratio + 0.5);
+	if( SizeX < 320 || SizeY < 200 )
+	{
+		return FALSE;
+	}
+	OutSizeX = SizeX;
+	OutSizeY = SizeY;
+	return TRUE;
+}
+#endif
 
 /** Extra SDL_WindowFlags for the windows viewports create; a renderer that needs its own kind of window sets them. */
 Uint32 GSDL2WindowFlags = 0;
@@ -119,6 +149,23 @@ void FSDL2Viewport::Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT I
 		return;
 	}
 
+#if PLATFORM_WEB
+	// In a page the viewport is the canvas: it has the canvas's size whatever size is asked for, it is a window
+	// (fullscreen is the page's to give), and the game's own resolution stays as it is.
+	UINT CanvasSizeX = 0, CanvasSizeY = 0;
+	const UBOOL bCanvasSize = WebCanvasSize(CanvasSizeX,CanvasSizeY);
+	if( bCanvasSize && NewSizeX && NewSizeY )
+	{
+		if( !Window )
+		{
+			debugf(NAME_Init,TEXT("The canvas is %ux%u device pixels (ratio %.2f): drawing at that size, not at %ux%u"),CanvasSizeX,CanvasSizeY,emscripten_get_device_pixel_ratio(),NewSizeX,NewSizeY);
+		}
+		NewSizeX = CanvasSizeX;
+		NewSizeY = CanvasSizeY;
+	}
+	NewFullscreen = FALSE;
+#endif
+
 	bPerformingSize				= TRUE;
 	const UBOOL bWasFullscreen	= IsFullscreen();
 	const UBOOL bWasBorderless	= bWasFullscreen && bWindowBorderless;
@@ -212,6 +259,10 @@ void FSDL2Viewport::Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT I
 			}
 
 			Uint32 WindowFlags = GSDL2WindowFlags | SDL_WINDOW_RESIZABLE;
+#if PLATFORM_WEB
+			// (SDL would give a "resizable" canvas its CSS size, in CSS pixels, at every resize of the page)
+			WindowFlags &= ~SDL_WINDOW_RESIZABLE;
+#endif
 			if( bBorderless )
 			{
 				WindowFlags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
@@ -299,6 +350,9 @@ void FSDL2Viewport::Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT I
 
 		// Update system settings which actually saves the resolution. It is the window's: borderless fullscreen
 		// leaves it as it is.
+#if PLATFORM_WEB
+		if( !bCanvasSize )
+#endif
 		GSystemSettings.SetResolution(bBorderless ? WindowedSizeX : NewSizeX, bBorderless ? WindowedSizeY : NewSizeY, NewFullscreen);
 	}
 	else
@@ -593,6 +647,25 @@ void FSDL2Viewport::Tick( FLOAT DeltaTime )
 			}
 		}
 	}
+
+#if PLATFORM_WEB
+	// The page gave the canvas another box (its window was sized, it went fullscreen, the zoom changed): asked
+	// twice a second, taken like a window the user sized.
+	static DOUBLE LastCanvasCheck = 0.0;
+	const DOUBLE Now = appSeconds();
+	if( Window && !bPerformingSize && Now - LastCanvasCheck > 0.5 )
+	{
+		LastCanvasCheck = Now;
+		UINT CanvasSizeX = 0, CanvasSizeY = 0;
+		if( WebCanvasSize(CanvasSizeX,CanvasSizeY) && (CanvasSizeX != GetSizeX() || CanvasSizeY != GetSizeY())
+		&&	(CanvasSizeX != PendingSizeX || CanvasSizeY != PendingSizeY) )
+		{
+			PendingSizeX = CanvasSizeX;
+			PendingSizeY = CanvasSizeY;
+			PendingSizeTime = Now;
+		}
+	}
+#endif
 
 	// Update the cursor and the mouse lock every frame.
 	UpdateMouseCursor();
