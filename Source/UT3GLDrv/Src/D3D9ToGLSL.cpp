@@ -149,6 +149,8 @@ static void FormatFloat( char* Buffer, int Size, float Value )
 -----------------------------------------------------------------------------*/
 
 enum { MAX_REGS = 32, MAX_DEFS = 512, MAX_OPERANDS = 5 };
+/** Temporaries: Direct3D has 32; bytecode compiled by vkd3d for this renderer may use more (Thirdparty/vkd3d/ut3/config.h). */
+enum { MAX_TEMPS = 256 };
 
 /** A register operand: its token, and the token of the address register when it is indexed. */
 struct FOperand
@@ -170,7 +172,7 @@ struct FTranslator
 	int					Indent;
 
 	// What the declarations say.
-	bool				TempUsed[MAX_REGS];
+	bool				TempUsed[MAX_TEMPS];
 	int					InputSlot[MAX_REGS];		// vertex: attribute location of v#; pixel: varying slot of v#
 	int					OutputSlot[MAX_REGS];		// vertex: varying slot of o#, -2 for the position, -1 undeclared
 	int					SamplerKind[16];
@@ -402,7 +404,7 @@ struct FTranslator
 		switch( Type )
 		{
 			case RT_TEMP:
-				if( Num >= MAX_REGS )
+				if( Num >= MAX_TEMPS )
 				{
 					return Fail( "temporary r%u", Num );
 				}
@@ -919,7 +921,19 @@ struct FTranslator
 					{
 						return Fail( "texkill in a vertex shader" );
 					}
-					if( !SourceMasked( A, P[0], Mask ) ) { return false; }
+					// (the operand is a destination: its write mask names the components that are tested)
+					if( NumComponents == 0 || !WriteRegister( A, P[0] ) ) { return false; }
+					if( Mask != 15 )
+					{
+						A.Append( "." );
+						for( int Component=0; Component<4; Component++ )
+						{
+							if( Mask & (1u << Component) )
+							{
+								A.Appendf( "%c", "xyzw"[Component] );
+							}
+						}
+					}
 					Line();
 					if( NumComponents == 1 )
 					{
@@ -1031,7 +1045,7 @@ struct FTranslator
 		Out.NumConstants = MaxConstant + 1;
 
 		FGLSLText& Main = Out.Main;
-		for( int Index=0; Index<MAX_REGS; Index++ )
+		for( int Index=0; Index<MAX_TEMPS; Index++ )
 		{
 			if( TempUsed[Index] )
 			{

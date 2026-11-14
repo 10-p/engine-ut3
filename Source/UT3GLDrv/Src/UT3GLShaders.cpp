@@ -128,7 +128,7 @@ void FOpenGLDynamicRHI::OnShaderDeleted(FOpenGLShaderBase* Shader)
 -----------------------------------------------------------------------------*/
 
 /** Bumped when the GLSL written for a shader changes, so that stored programs are linked again. */
-#define OPENGL_PROGRAM_CACHE_VERSION 3
+#define OPENGL_PROGRAM_CACHE_VERSION 4
 
 #ifndef GL_PROGRAM_BINARY_RETRIEVABLE_HINT
 #define GL_PROGRAM_BINARY_RETRIEVABLE_HINT	0x8257
