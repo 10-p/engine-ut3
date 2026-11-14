@@ -64,6 +64,9 @@ public:
  */
 static const PxReal NpWheelForceScale = 4.35f;
 
+/** How many times the load counts in a tire's limit without the clamped friction model (fitted to the reference's record of a Goliath). */
+static const PxReal NpUnclampedLoadScale = 1.6f;
+
 /** The body's velocity at a point, with what the wheels stepped before this one have already changed of it. */
 static PxVec3 NpVelocityAt( NpActor* Actor, const PxVec3& Point )
 {
@@ -252,14 +255,15 @@ void NpWheelShape::Step( NxReal Dt )
 	const PxReal SlipAlong = SlipSpeed / PxMax( PxMax( ::fabsf(SpeedAlong), ::fabsf(Rim) ), 1.5f );
 	const PxReal SlipAcross = ::atan2f( SpeedAcross, PxMax( ::fabsf(SpeedAlong), 0.5f ) );
 
-	// The most the tire holds, along and across: the tire function's value at the slip, times the load (the
-	// clamped model) or the function's stiffness. A stiffness counts, like the suspension's spring, 4.35 times:
-	// a Goliath's tracks push with about that much of the product in the reference's record.
+	// The most the tire holds, along and across: the tire function's value at the slip times the load. Without
+	// the clamped model the load counts 1.6 times: a Goliath pulls away with that much in the reference's record
+	// (the wheels' own report there is the value times the load; the body gains 1.5 to 1.7 times that), and its
+	// tracks turn it and stop it with pushes in proportion to the loads. A function's stiffness does not show in
+	// the record (the engine scales a function's values to change grip, a tank's steering wheels to 3% in a turn).
 	const bool bClamped = (Desc.wheelFlags & NX_WF_CLAMPED_FRICTION) != 0;
-	const PxReal MaxAlong = NpTireValue( Desc.longitudalTireForceFunction, (Desc.wheelFlags & NX_WF_INPUT_LNG_SLIPVELOCITY) ? SlipSpeed : SlipAlong )
-		* (bClamped ? Load : NpWheelForceScale * Desc.longitudalTireForceFunction.stiffnessFactor) * Dt;
-	const PxReal MaxAcross = NpTireValue( Desc.lateralTireForceFunction, (Desc.wheelFlags & NX_WF_INPUT_LAT_SLIPVELOCITY) ? SpeedAcross : SlipAcross )
-		* (bClamped ? Load : NpWheelForceScale * Desc.lateralTireForceFunction.stiffnessFactor) * Dt;
+	const PxReal LoadScale = bClamped ? 1.0f : NpUnclampedLoadScale;
+	const PxReal MaxAlong = NpTireValue( Desc.longitudalTireForceFunction, (Desc.wheelFlags & NX_WF_INPUT_LNG_SLIPVELOCITY) ? SlipSpeed : SlipAlong ) * LoadScale * Load * Dt;
+	const PxReal MaxAcross = NpTireValue( Desc.lateralTireForceFunction, (Desc.wheelFlags & NX_WF_INPUT_LAT_SLIPVELOCITY) ? SpeedAcross : SlipAcross ) * LoadScale * Load * Dt;
 
 	// Across: the impulse that would stop the sideways motion, as far as the tire holds.
 	PxReal ImpulseAcross = -SpeedAcross * NpEffectiveMass( Body, Point, AcrossGround );

@@ -53,8 +53,8 @@ furthest the two are apart in 4.6 s of driving):
 |---|---|---|---|
 | Scorpion | 57 | within 5 % | turns in a little later, squats a third more under throttle |
 | Hellbender | 36 | within 10 % | |
-| SPMA | 48 | 12 % faster | |
-| Goliath | 43 | within 2 %, 8 % at the end of the turn | turns on the spot at a third of the reference's rate |
+| SPMA | 63 | 12 to 17 % faster | |
+| Goliath | 12 until the turn ends (the reference then strikes something) | within 2 % | a moving turn at the reference's rate; on the spot 2.25 times too fast (below) |
 
 A match of ten bots on DM-Deck made 3,006 bodies and 1,046 joints (ragdolls) in 4,591 steps without a message
 from PhysX. `NXCOMPAT_LOG=1` prints PhysX's messages and one line of counts per scene.
@@ -71,10 +71,10 @@ from PhysX. `NXCOMPAT_LOG=1` prints PhysX's messages and one line of counts per 
   the skin width (the 4 units between the libraries' rays and the engine's own trace are the same either way).
 
 
-## The Goliath's turn: what the record says, and two trials that were not kept
+## The tire limit without the clamped model: what the Goliath's records say
 
-The reference's own wheel report (`W` lines: slip, load, impulses) during the Goliath test fits one formula in
-every phase, along the wheel and across it, although the Goliath is not on the clamped friction model:
+The reference's own wheel report (`W` lines: slip, load, impulses) during `goliath.txt` fits one formula in every
+phase, along the wheel and across it, although the Goliath is not on the clamped friction model:
 
     reported impulse = tire function's value at the slip (slope 1.2 below the extremum) x load x step
 
@@ -83,22 +83,28 @@ every phase, along the wheel and across it, although the Goliath is not on the c
 | pulling away (6.18 to 6.62 s) | middle left, along | 1.04, 1.04, 1.02, 1.01, 1.00, 0.99, 0.98 |
 | mid-turn (6.985 s), along | three left wheels with loads 750, 728, 620 and one slip | 0.98 each: the impulses are in proportion to the loads |
 | mid-turn, across | the middle wheels (full grip) and the four steering wheels | within 15%, with the engine's grip scale (3% while the tracks differ) inside the tire function's values |
-| the skid at the end of the turn (7.32 to 7.39 s) | loads of 1,850 to 2,140 on the outer side | along 0.92, across 0.82 |
+| the end of the turn (7.32 to 7.39 s) | loads of 1,850 to 2,140 on the outer side | along 0.92, across 0.82 |
 
-A tire function's stiffness (250 along, 20,000 across) does not show in the reported impulses at all. But the
-body gains 1.5 to 1.7 times the momentum that the reported impulses along account for while it pulls away
-(six wheels, four steps between two records): what the solver adds beyond the report is not known, and it is
-why the layer's stiffness-based limit along the wheel (4.35 x stiffness) fits the pulling away.
+A tire function's stiffness (250 along, 20,000 across) does not show in the reported impulses at all. The body
+gains 1.5 to 1.7 times the momentum that the reported impulses along account for while it pulls away (six wheels,
+four steps between two records): the layer's limit without the clamped model is therefore **1.6 x value x load**,
+along and across (`NpUnclampedLoadScale`), which is numerically what the earlier stiffness-based limit
+(4.35 x 250) gave a Goliath standing on its static load.
 
-| Trial | Pulling away | Yaw while steering (reference -626, -1524 at 7.0, 7.2 s) | After the controls are released | Furthest apart |
+| Model | Pulling away | Yaw in a moving turn (reference -626, -1524 at 7.0, 7.2 s) | Turn on the spot (reference -6,500 units/s) | SPMA, furthest apart |
 |---|---|---|---|---|
-| as committed: stiffness-based limits in the unclamped model | within 2% | -159, -515 (a third) | stops as the reference does | 37 |
-| load-based limit along and across | two thirds of the speed | -218, -841 | spins on to -5,900 | 217 |
-| stiffness-based along, load-based across | within 2% | -444, -1504 (within 2% at 7.2 s) | no skid: spins on to -7,100 | 316 |
+| before: stiffness-based limits (across: 4.35 x 20,000, in effect no limit) | within 2% | -159, -515 (a third) | -680 (a tenth) | 48 |
+| load-based without the factor | two thirds of the speed | -218, -841 | | |
+| stiffness-based along, load-based across | within 2% | -444, -1504 | | |
+| **now: 1.6 x value x load both ways** | within 2% | -452, -1519 | -14,600 (2.25 times) | 63 |
 
-The third trial shows the turn itself is right once the steering wheels slide as the reference's do; what it
-lacks is the reference's stop at the end of the turn, where the outer wheels carry three times their load and
-both directions push in proportion to it. The model that fits all phases has load-proportional limits in both
-directions and the unexplained factor along; finding that factor (the report's unit, or a second push from the
-solver's friction rows) is the next step, with the Scorpion's and Hellbender's records as the check that the
-clamped model is not disturbed.
+Scorpion and Hellbender (clamped model, untouched) stay at 28 and 36 units. Open:
+
+- **On the spot the Goliath now turns 2.25 times too fast** (`goliath-spin.txt`), where before it hardly turned.
+  The reference's tracks slip more there than the model's; what holds it back (a larger share of the load across
+  the wheel than along it, or something outside the tires) is the next thing to find, with both Goliath scripts.
+- In `goliath.txt` the reference comes to rest within a tenth of a second after the turn (its speed falls from
+  171 to 38 units/s in two steps while the wheels report driving impulses: no tire does that; the hull strikes
+  something of the site). The layer's Goliath, on a slightly different line, passes that place: the records
+  after 7.3 s of that script cannot be compared.
+- The factor's origin is not known (the report's unit, or a second push from the solver's friction rows).

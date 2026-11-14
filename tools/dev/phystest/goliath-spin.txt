@@ -1,0 +1,8 @@
+# a Goliath turned on the spot (steering alone), then let go: the turn rate of a tracked vehicle and how it comes
+# to rest, without the travel of goliath.txt (whose turn ends against an obstacle of the site)
+1.0 spawnat UTGameContent.UTVehicle_Goliath_Content A VehicleFactory 2 80 150 300
+2.0 impulse A 0 0 -1
+6.0 drive A 0 1
+7.5 drive A 0 0
+9.5 leave A
+11.0 quit
