@@ -11,9 +11,12 @@ void FOpenGLDynamicRHI::SetStreamSource(UINT StreamIndex,FVertexBufferRHIParamRe
 {
 	DYNAMIC_CAST_OPENGLRESOURCE(VertexBuffer,VertexBuffer);
 	check(StreamIndex < MAX_STREAMS);
-	// (no instancing: GSupportsVertexInstancing is off)
+	// As Direct3D's stream frequencies: a stream of instance data advances once per instance, and the stream of
+	// vertices says how many instances the draw makes.
 	Streams[StreamIndex].VertexBuffer = VertexBuffer;
 	Streams[StreamIndex].Stride = Stride;
+	Streams[StreamIndex].bInstanceData = bUseInstanceIndex;
+	Streams[StreamIndex].NumInstances = bUseInstanceIndex ? 1 : Max<UINT>(NumInstances,1);
 }
 
 // Rasterizer state.
@@ -366,6 +369,8 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 
 	// The vertex elements, from the streams that are set (or from the buffer of a "user pointer" draw call).
 	DWORD AttribMask = 0;
+	DWORD InstancedMask = 0;
+	PendingInstances = 1;
 	const TArray<FOpenGLVertexElement>& Elements = CurrentBoundShaderState->VertexDeclaration->Elements;
 	for( INT ElementIndex=0; ElementIndex<Elements.Num(); ElementIndex++ )
 	{
@@ -390,11 +395,30 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 		{
 			continue;
 		}
+		const UBOOL bInstanceData = !OverrideVertexBuffer && Streams[Element.StreamIndex].bInstanceData;
+		if( !OverrideVertexBuffer && Streams[Element.StreamIndex].NumInstances > PendingInstances )
+		{
+			PendingInstances = Streams[Element.StreamIndex].NumInstances;
+		}
 		GL.BindBuffer(GL_ARRAY_BUFFER,Buffer);
+		// (the base vertex is for the vertices; instance data starts at its first entry)
 		GL.VertexAttribPointer(Element.Location,Element.Size,Element.Type,Element.bNormalized,Stride,
-			(const void*)(PTRINT)(Element.Offset + BaseVertexIndex * (INT)Stride));
+			(const void*)(PTRINT)(Element.Offset + (bInstanceData ? 0 : BaseVertexIndex * (INT)Stride)));
 		AttribMask |= 1 << Element.Location;
+		if( bInstanceData )
+		{
+			InstancedMask |= 1 << Element.Location;
+		}
 	}
+	const DWORD DivisorChanged = (InstancedMask ^ InstancedAttribMask) & AttribMask;
+	for( INT Location=0; DivisorChanged >> Location; Location++ )
+	{
+		if( DivisorChanged & (1 << Location) )
+		{
+			GL.VertexAttribDivisor(Location,(InstancedMask >> Location) & 1);
+		}
+	}
+	InstancedAttribMask = (InstancedAttribMask & ~AttribMask) | InstancedMask;
 	const DWORD Changed = AttribMask ^ EnabledAttribMask;
 	for( INT Location=0; Changed >> Location; Location++ )
 	{
@@ -431,9 +455,24 @@ void FOpenGLDynamicRHI::DrawIndexedPrimitive(FIndexBufferRHIParamRef IndexBuffer
 	if( PrepareDraw(BaseVertexIndex,0,0) )
 	{
 		GL.BindBuffer(GL_ELEMENT_ARRAY_BUFFER,IndexBuffer->Buffer);
-		GL.DrawElements(GetGLPrimitiveType(PrimitiveType),GetVertexCount(PrimitiveType,NumPrimitives),
-			IndexBuffer->Stride == sizeof(WORD) ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT,
-			(const void*)(PTRINT)(StartIndex * IndexBuffer->Stride));
+		if( PendingInstances > 1 )
+		{
+			static UBOOL bLogged = FALSE;
+			if( !bLogged )
+			{
+				bLogged = TRUE;
+				debugf(NAME_Init,TEXT("OpenGL renderer: the first instanced draw (%u instances of %u triangles)"),PendingInstances,NumPrimitives);
+			}
+			GL.DrawElementsInstanced(GetGLPrimitiveType(PrimitiveType),GetVertexCount(PrimitiveType,NumPrimitives),
+				IndexBuffer->Stride == sizeof(WORD) ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT,
+				(const void*)(PTRINT)(StartIndex * IndexBuffer->Stride),PendingInstances);
+		}
+		else
+		{
+			GL.DrawElements(GetGLPrimitiveType(PrimitiveType),GetVertexCount(PrimitiveType,NumPrimitives),
+				IndexBuffer->Stride == sizeof(WORD) ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT,
+				(const void*)(PTRINT)(StartIndex * IndexBuffer->Stride));
+		}
 		OpenGLCheckError(TEXT("DrawIndexedPrimitive"));
 	}
 }

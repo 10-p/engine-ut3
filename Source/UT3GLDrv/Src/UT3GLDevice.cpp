@@ -136,6 +136,8 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI():
 	PosFixSerial(1),
 	AlphaTestSerial(1),
 	EnabledAttribMask(0),
+	InstancedAttribMask(0),
+	PendingInstances(1),
 	ViewportX(0), ViewportY(0), ViewportSizeX(0), ViewportSizeY(0),
 	bScissorEnabled(FALSE),
 	ScissorX(0), ScissorY(0), ScissorSizeX(0), ScissorSizeY(0),
@@ -218,7 +220,8 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI():
 	GSupportsHardwarePCF = FALSE;
 	GSupportsFetch4 = FALSE;
 	GSupportsFPFiltering = TRUE;
-	GSupportsVertexInstancing = FALSE;
+	// (instanced draws and per-instance attributes are in OpenGL 3.3 and in OpenGL ES 3.0)
+	GSupportsVertexInstancing = TRUE;
 	GVertexElementsCanShareStreamOffset = TRUE;
 
 	GVertexElementTypeSupport.SetSupported( VET_PackedNormal, TRUE );
@@ -291,6 +294,8 @@ FOpenGLDynamicRHI::~FOpenGLDynamicRHI()
 	for( INT StreamIndex=0; StreamIndex<MAX_STREAMS; StreamIndex++ )
 	{
 		Streams[StreamIndex].VertexBuffer = NULL;
+		Streams[StreamIndex].bInstanceData = FALSE;
+		Streams[StreamIndex].NumInstances = 1;
 	}
 	BackBuffer = NULL;
 
@@ -690,6 +695,8 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 	for( INT StreamIndex=0; StreamIndex<MAX_STREAMS; StreamIndex++ )
 	{
 		Streams[StreamIndex].VertexBuffer = NULL;
+		Streams[StreamIndex].bInstanceData = FALSE;
+		Streams[StreamIndex].NumInstances = 1;
 	}
 	for( UINT TextureIndex=0; TextureIndex<MAX_TEXTURE_UNITS; TextureIndex++ )
 	{

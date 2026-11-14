@@ -57,6 +57,8 @@
 	F(void, VertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void*)) \
 	F(void, DrawArrays, (GLenum, GLint, GLsizei)) \
 	F(void, DrawElements, (GLenum, GLsizei, GLenum, const void*)) \
+	F(void, DrawElementsInstanced, (GLenum, GLsizei, GLenum, const void*, GLsizei)) \
+	F(void, VertexAttribDivisor, (GLuint, GLuint)) \
 	F(void, GenTextures, (GLsizei, GLuint*)) \
 	F(void, DeleteTextures, (GLsizei, const GLuint*)) \
 	F(void, BindTexture, (GLenum, GLuint)) \
@@ -763,9 +765,17 @@ private:
 	{
 		TRefCountPtr<FOpenGLVertexBuffer> VertexBuffer;
 		UINT Stride;
+		/** the stream holds one entry per instance, not per vertex */
+		UBOOL bInstanceData;
+		/** how many instances a draw from this stream of vertices makes (1: no instancing) */
+		UINT NumInstances;
 	};
 	FStream Streams[MAX_STREAMS];
 	DWORD EnabledAttribMask;
+	/** the attributes that advance once per instance, as the vertex array object has them */
+	DWORD InstancedAttribMask;
+	/** how many instances the draw being prepared makes */
+	UINT PendingInstances;
 
 	// Viewport and scissor as set, for Clear.
 	INT ViewportX, ViewportY, ViewportSizeX, ViewportSizeY;
