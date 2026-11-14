@@ -410,6 +410,41 @@ retail's exe and ours alike. `tools/dev/altrace` (an `OpenAL32.dll` that logs EF
 Soft) shows retail's exe setting the same reverb values as ours for that volume: density 1, diffusion 1, gain
 0.5, decay 2.7 s, slot gain 0.2 (the volume's `Volume`).
 
+**The rendering census** (`tools/dev/map-census.sh` with `CENSUS_RENDER=1`: a six-player bot match for 40 seconds
+on every map, OpenGL on the NVIDIA GPU, `-glcheck`):
+
+| Bucket | Maps loaded | Bot matches started | Crashes | OpenGL errors |
+|---|---|---|---|---|
+| 5 (highest) | 66 | 62 of the 62 gameplay maps | 0 | 0 |
+| 1 (lowest) | 66 | 62 | 0 | 0 |
+
+The four maps without a match are the front end, the entry map, the mission selection and the credits. Two maps
+(WAR-Serenity, CTF-Nanoblack) get notes from `-glcheck` about a 512x512 DXT1 texture unlocked with a third of its
+bytes never written (the engine fills part of it; what it leaves is zero here). The program pair list grew to
+4,108 pairs over the two passes; that file ships.
+
+**SpeedTree.** The engine's tree code was compiled out for want of the SDK; the runtime's source (4.1) is public in
+a repository and builds on every target (`Thirdparty/SpeedTree`, whose README has the licence question). Two
+things had to be found before Linux drew retail's trees: the library byte-swapped tree data because the C library
+defines `BIG_ENDIAN` on every machine, and it grows trees with `rand()`, which must be Visual C++'s generator.
+WAR-Serenity's forest, pinned view, bucket 5: our Direct3D build against retail 0.10% of pixels; OpenGL in the
+Windows build against Direct3D 0.15%; OpenGL on Linux the same picture with speckle where the wind moves trunks
+and canopy (14%: the wind's phase is not the same number on both systems).
+
+**The web build, first milestone** (plan step 8; `analysis/web-build-survey.md` is the recipe taken from
+engine-uc2). Every package compiles with Emscripten after a handful of changes, and runs under Node.
+
+| Question | Answer |
+|---|---|
+| wasm32 aligns 8-byte scalars to 8, the script's layouts want 4 | the engine's own `QWORD`, `SQWORD` and `DOUBLE` are typedefs with 4-byte alignment on the web. Every struct made of them comes out as on i386 and under Visual C++ `/Zp4`, the C library's structs are not touched, and nothing is packed by pragma. The native class size check passes on wasm32 |
+| Exceptions | WebAssembly's own (`-fwasm-exceptions`): this build has no Asyncify for them to clash with |
+| The main loop | still the blocking loop under Node. In a browser the engine's thread must return to its event loop once a frame; the plan is a callback loop there, not Asyncify (the front end does not require Asyncify) |
+| Threads | `main()` on a thread (`PROXY_TO_PTHREAD`), as in a browser; the log's master thread and the end of the process had to follow |
+| Speed under Node | slow to load (every file call of the engine's thread is relayed to Node's first thread); it is a test host only |
+
+Under Node: the class size check passes, `UnrealScriptTest.TestCommandlet` runs to success and exits 0, a
+dedicated server loads DM-Deck, starts the match and builds the bots' characters.
+
 ## Findings carried over from the analysis (see `../../../docs/decision-report.md`)
 
 - The UT3 branch encodes bytecode sizes in one byte where this tree uses two (`VariableSizeType`, `Core/Inc/UnStack.h`).
