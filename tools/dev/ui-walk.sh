@@ -15,32 +15,93 @@
 #   typefile <file>           type the first line of a file: for text that must not be written into a walk or a log
 #   typeparts <file> <keysym> the same, split at '-', with the key pressed between the parts (a product key typed
 #                             into four boxes: typeparts ../../.ut3-cdkey Tab)
-#   click <x> <y>             move the pointer there (screen pixels) and click
+#   click <x> <y>             move the pointer there and click; pixels of the game's window (which is the screen on
+#                             the private X server)
+#   move <dx> <dy>            move the pointer by that much (steering, where the game has the mouse)
+#   keydown <keysym>, keyup <keysym>   hold and release a key (alt+Return is "key alt+Return")
+#   focus away|back           give the keyboard to another window (an xmessage), or back to the game's window
+#   focus switcher            Alt+Tab: the window manager's switcher takes the keyboard for a moment
+#   size <w> <h>              ask the window manager to give the game's window this size
+#   exec <console command>    type a command into the game's console (Tab opens the typing bar)
 # The game runs windowed with -nosound -unattended -nomoviestartup. Its log is copied to <out-dir>/Launch.log.
+# A tree with a Linux build (Binaries/UT3) is run as it is, the others under wine.
 # UT3_WINEPREFIX and UT3_DISPLAY choose another wine prefix and display for a second walk at the same time.
-# UT3_DISPLAY=:0 runs on the real display and GPU; 'shot' reads the private server's screen, so there use the
-# game's own screenshot key instead ("key F9": a .bmp in UTGame/ScreenShots, copied to <out-dir> at the end).
+# UT3_DISPLAY=:0 runs on the real display and GPU, under the desktop's window manager. 'shot' reads the private
+# server's screen; on the real display it asks the desktop for a picture of the screen (KDE's spectacle) and keeps
+# the part the game's window covers.
+# UT3_INPUT=uinput sends the keys and the mouse through a virtual keyboard and mouse (tools/dev/uinject): real
+# input, which a Wayland desktop needs (xdotool reaches no window there). Since real input goes to whatever window
+# has the keyboard, every step first checks that this is the game's window and the walk stops when it is not.
+# 'type', 'typefile', 'typeparts' and 'exec' need xdotool.
 set -u
 REPO=$(cd "$(dirname "$0")/../.." && pwd); W=$(dirname "$REPO")
 TREE=$W/run/$1; OUT=$(mkdir -p "$2" && cd "$2" && pwd); STEPS=$(realpath "$3"); STEPDIR=$(dirname "$STEPS"); shift 3
 export HOME=$W/.wine-home WINEPREFIX=${UT3_WINEPREFIX:-$W/.wine-prefix} WINEDEBUG=${WINEDEBUG:--all} DISPLAY=${UT3_DISPLAY:-:97}
 export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml=;winedbg.exe=d;d3dx9_35,d3dx10_35=n,b}"
+DESKTOP_WAYLAND=${WAYLAND_DISPLAY:-wayland-0}
 unset WAYLAND_DISPLAY
 # UT3_DISPLAY may be the real display (":0": the machine's GPU); the private X server is started for any other
 [ "$DISPLAY" = ":0" ] || "$W/bin/xvfb-up.sh" "$DISPLAY"
 rm -f "$OUT"/*.png "$TREE/UTGame/Logs/Launch.log"
-shot() { python3 -W ignore "$W/tools/xwd2png.py" "$W/.cache/xvfb/Xvfb_screen0" "$OUT/$1.png" > /dev/null; }
+shot() {
+  if [ "$DISPLAY" = ":97" ]; then python3 -W ignore "$W/tools/xwd2png.py" "$W/.cache/xvfb/Xvfb_screen0" "$OUT/$1.png" > /dev/null
+  else
+    winpos
+    WAYLAND_DISPLAY=$DESKTOP_WAYLAND timeout 20 spectacle -b -n -f -o "$OUT/.screen.png" > /dev/null 2>&1
+    python3 -c "import sys; from PIL import Image; x, y, w, h = map(int, sys.argv[3:7]); im = Image.open(sys.argv[1]); (im.crop((x, y, x + w, y + h)) if w and h else im).save(sys.argv[2])" "$OUT/.screen.png" "$OUT/$1.png" $WX $WY $WW $WH
+    rm -f "$OUT/.screen.png"
+  fi
+}
+# The game's window, and its place and size on the screen (at 0 0 without a window manager).
+gamewindow() { xdotool search --onlyvisible --name '^UnrealEngine3$' 2>/dev/null | tail -1; }
+winpos() { WX=0; WY=0; WW=0; WH=0; local id; id=$(gamewindow); [ -n "$id" ] && eval "$(xdotool getwindowgeometry --shell "$id" | sed -n 's/^X=/WX=/p; s/^Y=/WY=/p; s/^WIDTH=/WW=/p; s/^HEIGHT=/WH=/p')"; }
+INPUT=${UT3_INPUT:-xdotool}
+if [ "$INPUT" = uinput ]; then
+  mkdir -p "$W/.cache/uinject"
+  [ "$W/.cache/uinject/uinject" -nt "$REPO/tools/dev/uinject/uinject.c" ] || cc -O1 -o "$W/.cache/uinject/uinject" "$REPO/tools/dev/uinject/uinject.c" || exit 2
+  coproc UINJECT { "$W/.cache/uinject/uinject"; }
+  read -r _ <&"${UINJECT[0]}"            # "ready"
+  SCREEN=$(xdotool getdisplaygeometry)
+fi
+# One input step. With real input: only while the game's window has the keyboard.
+ABORT=0
+inject() {
+  if [ "$INPUT" = uinput ]; then
+    local id; id=$(gamewindow)
+    if [ -z "$id" ] || [ "$(xdotool getactivewindow 2>/dev/null)" != "$id" ]; then
+      echo "the game's window does not have the keyboard: stopping before '$*'" | tee -a "$OUT/run.log"; ABORT=1; return 1
+    fi
+    echo "$*" >&"${UINJECT[1]}"; read -r _ <&"${UINJECT[0]}"
+  else
+    case $1 in
+      key) xdotool key --delay 80 "$2" ;;
+      down) xdotool keydown "$2" ;;
+      up) xdotool keyup "$2" ;;
+      move) xdotool mousemove_relative -- "$2" "$3" ;;
+      abs) xdotool mousemove "$2" "$3" ;;
+      click) xdotool mousedown 1; sleep 0.2; xdotool mouseup 1 ;;
+    esac
+  fi
+}
 cd "$TREE/Binaries" || exit 2
-wine UT3.exe -windowed -nosound -unattended -nopause -forcelogflush -nomoviestartup "$@" > "$OUT/run.log" 2>&1 &
+rm -rf "$TREE/UTGame/ScreenShots"
+# a map or URL to start in comes first on the game's command line
+URL=(); case ${1:-} in -*|"") ;; *) URL=("$1"); shift ;; esac
+if [ -x UT3 ] && [ ! -e UT3.exe ]; then
+  HOME=$W/.native-home ./UT3 "${URL[@]}" -windowed -nosound -unattended -nopause -forcelogflush -nomoviestartup "$@" > "$OUT/run.log" 2>&1 &
+else
+  wine UT3.exe "${URL[@]}" -windowed -nosound -unattended -nopause -forcelogflush -nomoviestartup "$@" > "$OUT/run.log" 2>&1 &
+fi
 PID=$!
 while IFS= read -r line || [ -n "$line" ]; do
   set -- $line; [ $# = 0 ] && continue
   kill -0 $PID 2>/dev/null || { echo "the game ended before: $line" | tee -a "$OUT/run.log"; break; }
+  [ $ABORT = 1 ] && break
   case $1 in
     \#*) ;;
     wait) sleep "$2" ;;
     shot) shot "$2" ;;
-    key) for _ in $(seq "${3:-1}"); do xdotool key --delay 80 "$2"; sleep 0.25; done ;;
+    key) for _ in $(seq "${3:-1}"); do inject key "$2"; sleep 0.25; done ;;
     type) xdotool type --delay 80 "${line#type }" ;;
     typefile) xdotool type --delay 80 "$(head -1 "$2")" ;;
     typeparts)
@@ -49,11 +110,21 @@ while IFS= read -r line || [ -n "$line" ]; do
         [ $n -gt 0 ] && { xdotool key --delay 80 "$3"; sleep 0.3; }
         xdotool type --delay 80 "$part"; sleep 0.3; n=$((n + 1))
       done ;;
-    click) xdotool mousemove "$2" "$3"; sleep 0.6; xdotool mousedown 1; sleep 0.2; xdotool mouseup 1 ;;
+    click) winpos; inject abs $((WX + $2 - 1)) $((WY + $3)) ${SCREEN:-}; sleep 0.2; inject abs $((WX + $2)) $((WY + $3)) ${SCREEN:-}; sleep 0.6; inject click left ;;
+    move) inject move "$2" "$3" ;;
+    keydown) inject down "$2" ;;
+    keyup) inject up "$2" ;;
+    # away: the desktop's window switcher takes the keyboard to another window; back: the game's window is asked for again
+    focus) if [ "$2" = away ]; then xmessage -geometry +0+0 "ui-walk: the keyboard is here for a moment" & AWAY=$!; sleep 1.5
+           elif [ "$2" = switcher ]; then inject key alt+Tab
+           else [ -n "${AWAY:-}" ] && kill "$AWAY" 2>/dev/null; AWAY=; id=$(gamewindow); [ -n "$id" ] && xdotool windowactivate "$id" 2>/dev/null; sleep 1; fi ;;
+    size) id=$(gamewindow); [ -n "$id" ] && xdotool windowsize "$id" "$2" "$3" ;;
+    exec) xdotool key --delay 80 Tab; sleep 0.4; xdotool type --delay 40 "${line#exec }"; sleep 0.2; xdotool key --delay 80 Return ;;
     *) echo "unknown step: $line" | tee -a "$OUT/run.log" ;;
   esac
 done < "$STEPS"
 kill $PID 2>/dev/null
+[ "$INPUT" = uinput ] && { exec {UINJECT[1]}>&-; wait "$UINJECT_PID" 2>/dev/null; }
 /usr/lib/x86_64-linux-gnu/wine/wineserver -k 2>/dev/null
 for l in "$TREE/UTGame/Logs/Launch.log" "$TREE/User/UTGame/Logs/Launch.log"; do [ -e "$l" ] && cp "$l" "$OUT/Launch.log"; done
 for d in "$TREE/UTGame/ScreenShots" "$TREE/User/UTGame/ScreenShots"; do
