@@ -141,3 +141,16 @@ if(UT3_WITH_PHYSX3)
   set_target_properties(physx34 PROPERTIES CXX_STANDARD 14 UNITY_BUILD OFF)
   target_link_libraries(physx34 PRIVATE ut3_thirdparty_settings)
 endif()
+
+# wxWidgets, the editor's window toolkit
+if(WIN32 AND UT3_WITH_UNREALED)
+  add_subdirectory(wxWidgets)
+endif()
+
+# John Ratcliff's convex decomposition, for the editor's collision tools
+if(UT3_WITH_UNREALED)
+  file(GLOB _CD_SOURCES ConvexDecomposition/ConvexDecomposition/*.cpp)
+  add_library(convexdecomposition STATIC ${_CD_SOURCES})
+  target_include_directories(convexdecomposition PUBLIC ConvexDecomposition/ConvexDecomposition)
+  target_link_libraries(convexdecomposition PRIVATE ut3_thirdparty_settings)
+endif()

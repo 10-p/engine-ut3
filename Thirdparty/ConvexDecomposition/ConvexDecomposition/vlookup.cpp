@@ -255,8 +255,8 @@ private:
 };
 
 
-VertexPosition VertexLess<VertexPosition>::mFind;
-std::vector<VertexPosition > *VertexLess<VertexPosition>::mList=0;
+template<> VertexPosition VertexLess<VertexPosition>::mFind = VertexPosition();
+template<> std::vector<VertexPosition > *VertexLess<VertexPosition>::mList=0;
 
 enum RDIFF
 {
@@ -288,7 +288,7 @@ static RDIFF relativeDiff(const double *a,const double *b,double magnitude)
 }
 
 
-bool VertexLess<VertexPosition>::operator()(int v1,int v2) const
+template<> bool VertexLess<VertexPosition>::operator()(int v1,int v2) const
 {
   bool ret = false;
 
