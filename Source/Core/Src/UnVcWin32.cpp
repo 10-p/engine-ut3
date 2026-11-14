@@ -1518,6 +1518,14 @@ static INT CaptureStackTraceHelper( QWORD *BackTrace, DWORD MaxDepth, CONTEXT* C
 
 			BackTrace[CurrentDepth++] = StackFrame64.AddrPC.Offset;
 
+			// A walk that no longer moves gives the same place again and again (wine's does, past the program's
+			// first function): the stack ends there.
+			if( CurrentDepth > 1 && BackTrace[CurrentDepth-1] == BackTrace[CurrentDepth-2] )
+			{
+				CurrentDepth--;
+				break;
+			}
+
 			if( !bStackWalkSucceeded  )
 			{
 				// StackWalk failed! give up.
