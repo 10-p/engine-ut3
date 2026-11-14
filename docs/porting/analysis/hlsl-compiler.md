@@ -28,16 +28,61 @@ Two things the sources need on the way in, without touching the `.usf` files:
 - `COMPILER_SUPPORTS_ATTRIBUTES` is 0, as for the old Direct3D compiler: `[branch]` and its kin are not parsed
   before an `if`.
 
-## What is not known yet
+## In the engine
 
-- Whether the bytecode draws the same picture as D3DX's: the instructions vkd3d writes have to be among those
-  the translator to GLSL handles, and its register allocation and constant table have to carry the parameters
-  the engine binds by name.
-- Compile times, in a browser above all.
+`Thirdparty/vkd3d` holds the library (`tools/dev/vendor-vkd3d.sh` takes it from a source tree, makes the parser
+files, and applies our patches in `Thirdparty/vkd3d/ut3/patches`). `UT3_WITH_VKD3D` builds it and
+`Source/Engine/Src/HlslCompilerVkd3d.cpp`, the compile function for the Direct3D shader platform beside D3DX's:
+on in the Linux and WebAssembly presets, where `ShaderCompilerAvailable` now answers yes for shader model 3. A
+material without cached shaders is compiled as it loads, as on Windows, and the result goes into the local
+shader cache (`LocalShaderCache-PC-D3D-SM3.upk`), which is saved in the tick after the compile.
 
-## The route
+The function hands over the file's text and answers `#include` from the compile's environment (`Material.usf`,
+`VertexFactory.usf`) or `Engine/Shaders`, passes the environment's definitions, and reads the bytecode's constant
+table into the parameter map as the D3DX path reads D3DX's table object. Three settings:
+- half-precision globals allowed (Epic's shaders declare them);
+- arithmetic folded as D3DX folds it (`x * 0` is 0): vkd3d's default keeps IEEE behaviour and the terms a
+  material multiplies by zero then stay in the code;
+- more than Direct3D's 32 temporary registers allowed (`VKD3D_SM3_TEMP_REGISTER_LIMIT` in
+  `Thirdparty/vkd3d/ut3/config.h`, our patch 0002; the translator to GLSL takes 256). vkd3d's code is about three
+  times as long as D3DX's (no `mad`, `nrm` or `pow`; matrix products as `mul`/`add`) and holds more values at
+  once: D3DX's largest base pass pixel shader of the test map has 148 instructions in 11 registers, vkd3d's 449
+  and, for two character materials, up to r36. The OpenGL driver compiles the GLSL made from it again, so the
+  length does not reach the GPU; **a shader with more than 32 temporaries is not valid for a Direct3D 9 device**,
+  so a local shader cache written by a build that compiles with vkd3d is not for the Direct3D build.
 
-The library goes into `Thirdparty/` with its generated parser files, built for Linux and WebAssembly; a compile
-function for the Direct3D shader platform beside D3DX's feeds it the engine's includes and defines and reads the
-constant table into the parameter map. The check is a mod map whose materials have no cache, drawn on Linux and
-compared with the frames of the Windows build, which compiles them with D3DX.
+Our patch 0001: `clip()` of a constant. One that is not negative writes nothing (a masked material whose mask
+is a constant); a negative one (a material made to be invisible) is moved to a temporary and tested, any
+temporary, since every pixel goes. vkd3d stopped on an internal error there, the one of the trial above.
+
+A shader that fails is written whole (includes and definitions resolved) to
+`<game>/Logs/FailedShader-<n>-<file>-<function>-<profile>.hlsl`; `tools/dev/hlsl-eval/build-compiler.sh` builds
+vkd3d's command line compiler from the vendored library to try such a text outside the game.
+
+## Checked
+
+DM-CBP3-Radiant (a user-cooked map, none of its materials in any cache), pinned view, highest quality, on the
+OpenGL renderer: once with the local shader cache the Windows build wrote with D3DX, once with that cache removed
+and everything compiled by vkd3d (21 materials, 650 shaders, about 12 s on the test machine). The two frames are
+equal: no pixel differs by more than 1 of 255. The same view on a build without a compiler has no materials.
+
+That comparison found a fault of the translator, not of the compiler: `texkill`'s operand is a destination (a
+write mask names the components tested) and was read as a source. D3DX always writes all four components and
+fills them alike, so it never showed; vkd3d writes `texkill r0.x`.
+
+Every other mod map of the test set, loaded without a renderer on the Linux build with an empty local shader
+cache (23 maps: the twelve other CBP3 maps and the eleven Jailbreak maps): 459 materials compiled, none failed.
+A terrain layer without a material (DM-CBP3-Rothem) is refused, as D3DX refuses it (a constant division by zero
+is an error for shader model 3 in both). A map of 58 materials takes about a minute.
+
+In the browser (the shipping build, headless Chromium, the test page of `tools/web/page-assemble.sh` with
+`UT3_STAGE_MAPS`): DM-CBP3-Radiant's first load compiles its materials and takes 21.5 s; the page keeps the
+local shader cache with the player's files (`userFiles` of the front end's target), and the second load takes
+1.2 s and compiles nothing. The picture is the Linux build's.
+
+## Open
+
+- The compile holds the load: a map with many materials of its own takes a minute or more on its first load
+  (twice that in a browser), with nothing on screen but the loading picture.
+- vkd3d's code size: a `mad`/`nrm`/`pow` pass would shorten what the GLSL compiler has to read.
+- The Windows builds still compile with D3DX only.

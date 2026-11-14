@@ -1,0 +1,43 @@
+--- a/libs/vkd3d-shader/hlsl_codegen.c
++++ b/libs/vkd3d-shader/hlsl_codegen.c
+@@ -11645,6 +11645,40 @@
+     {
+         VKD3D_ASSERT(condition->data_type->e.numeric.dimx == 4);
+ 
++        /* texkill takes a temporary register. A constant that is never negative discards nothing; a negative
++         * one discards every pixel, so what follows does not count and any temporary can carry it. */
++        if (condition->type == HLSL_IR_CONSTANT)
++        {
++            const struct hlsl_ir_constant *constant = hlsl_ir_constant(condition);
++            unsigned int i;
++
++            for (i = 0; i < 4; ++i)
++            {
++                if (constant->value.u[i].f < 0.0f)
++                    break;
++            }
++            if (i == 4)
++                return;
++
++            if (!(ins = generate_vsir_add_program_instruction(ctx, program, &instr->loc, VSIR_OP_MOV, 1, 1)))
++                return;
++            vsir_dst_operand_init(&ins->dst[0], VSIR_REGISTER_TEMP, VSIR_DATA_F32, 1);
++            ins->dst[0].reg.idx[0].offset = 0;
++            ins->dst[0].reg.dimension = VSIR_DIMENSION_VEC4;
++            ins->dst[0].write_mask = VKD3DSP_WRITEMASK_ALL;
++            vsir_src_from_hlsl_node(&ins->src[0], ctx, condition, VKD3DSP_WRITEMASK_ALL);
++
++            if (!(ins = generate_vsir_add_program_instruction(ctx, program, &instr->loc, VSIR_OP_TEXKILL, 0, 1)))
++                return;
++            vsir_operand_init(&ins->src[0].reg, VSIR_REGISTER_TEMP, VSIR_DATA_F32, 1);
++            ins->src[0].reg.idx[0].offset = 0;
++            ins->src[0].reg.dimension = VSIR_DIMENSION_VEC4;
++            ins->src[0].swizzle = VKD3D_SHADER_NO_SWIZZLE;
++            if (!ctx->temp_count)
++                ctx->temp_count = 1;
++            return;
++        }
++
+         if (!(ins = generate_vsir_add_program_instruction(ctx, program, &instr->loc, VSIR_OP_TEXKILL, 0, 1)))
+             return;
+ 

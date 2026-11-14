@@ -100,10 +100,21 @@ UBOOL ShaderCompilerAvailable(EShaderPlatform Platform)
 		return UT3_WITH_D3D9;
 	}
 	return GConsoleShaderPrecompilers[Platform] != NULL;
+#elif UT3_WITH_VKD3D
+	return Platform == SP_PCD3D_SM3;
 #else
 	return FALSE;
 #endif
 }
+
+extern UBOOL Vkd3dCompileShader(
+	const TCHAR* SourceFilename,
+	const TCHAR* FunctionName,
+	FShaderTarget Target,
+	const FShaderCompilerEnvironment& Environment,
+	FShaderCompilerOutput& Output,
+	UBOOL bSilent
+	);
 
 extern UBOOL D3D9CompileShader(
 	const TCHAR* SourceFilename,
@@ -195,6 +206,15 @@ UBOOL CompileShader(
 			// if we have a global shader precompiler object, use that to compile the shader instead
 			check(GConsoleShaderPrecompilers[Target.Platform]);
 			bResult = GConsoleShaderPrecompilers[Target.Platform]->CallPrecompiler(SourceFilename, FunctionName, Target, Environment, Output);
+		}
+#elif UT3_WITH_VKD3D
+		if(!ShaderCompilerAvailable((EShaderPlatform)Target.Platform))
+		{
+			bResult = FALSE;
+		}
+		else
+		{
+			bResult = Vkd3dCompileShader(SourceFilename,FunctionName,Target,Environment,Output,bSilent);
 		}
 #else
 		{

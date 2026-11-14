@@ -1,0 +1,23 @@
+--- a/libs/vkd3d-shader/d3dbc.c
++++ b/libs/vkd3d-shader/d3dbc.c
+@@ -3880,6 +3880,11 @@
+             | (reg->o.index & VKD3D_SM1_REGISTER_NUMBER_MASK));
+ }
+ 
++/* Direct3D 9 has 32 temporary registers. A build whose only reader of the bytecode is not Direct3D may set more. */
++#ifndef VKD3D_SM3_TEMP_REGISTER_LIMIT
++#define VKD3D_SM3_TEMP_REGISTER_LIMIT 32
++#endif
++
+ static void validate_register_limits(struct d3dbc_compiler *compiler,
+         const struct d3dbc_operand *reg, const struct vkd3d_shader_location *loc)
+ {
+@@ -3891,7 +3896,7 @@
+         if ((version->type == VKD3D_SHADER_TYPE_PIXEL && vkd3d_shader_ver_le(version, 1, 3) && idx >= 2)
+                 || (version->type == VKD3D_SHADER_TYPE_PIXEL && vkd3d_shader_ver_le(version, 1, 4) && idx >= 6)
+                 || (version->type == VKD3D_SHADER_TYPE_VERTEX && vkd3d_shader_ver_le(version, 2, 0) && idx >= 12)
+-                || idx >= 32)
++                || idx >= VKD3D_SM3_TEMP_REGISTER_LIMIT)
+         {
+             vkd3d_shader_error(compiler->message_context, loc, VKD3D_SHADER_ERROR_VSIR_INVALID_INDEX,
+                     "Register r%u exceeds limits for shader type %#x, version %u.%u.",

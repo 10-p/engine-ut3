@@ -84,6 +84,16 @@ if(UT3_WITH_SPEEDTREE)
   target_link_libraries(speedtree PRIVATE ut3_thirdparty_settings)
 endif()
 
+# vkd3d-shader (Wine's vkd3d, LGPL): the HLSL compiler for builds without D3DX. See vkd3d/README.md.
+if(UT3_WITH_VKD3D)
+  file(GLOB _VKD3D_SOURCES vkd3d/libs/vkd3d-shader/*.c vkd3d/libs/vkd3d-common/*.c vkd3d/generated/*.c)
+  add_library(vkd3d_shader STATIC ${_VKD3D_SOURCES} vkd3d/ut3/spirv_stub.c)
+  target_include_directories(vkd3d_shader PRIVATE vkd3d/ut3 vkd3d/generated vkd3d/include/private vkd3d/libs/vkd3d-shader)
+  target_include_directories(vkd3d_shader PUBLIC vkd3d/include)
+  target_compile_definitions(vkd3d_shader PRIVATE _GNU_SOURCE HAVE_CONFIG_H LIBVKD3D_SHADER_SOURCE LIBVKD3D_COMMON_SOURCE)
+  target_compile_options(vkd3d_shader PRIVATE -w)
+endif()
+
 # OpenAL 1.1 headers only: the engine loads the OpenAL library at run time.
 add_library(openal_headers INTERFACE)
 target_include_directories(openal_headers INTERFACE OpenAL/include)

@@ -24,7 +24,7 @@ source ../env.sh          # puts the tools on PATH, points every tool's state in
 | `windows-min` | Windows i686 | No binary middleware: null renderer, no physics. ALAudio is built (it loads OpenAL at run time). |
 | `windows-ref` | Windows i686 | The reference for A/B comparison: Direct3D 9 (`d3dx9_35`) and PhysX 2.7.2, both binary-only (`Thirdparty/DirectX9`, `Thirdparty/PhysX2`; each has a README), beside the SDL 2 client and the OpenGL renderer, which are its default (`Thirdparty/SDL2`: headers, import library and `SDL2.dll`). |
 | `windows-ed` | Windows i686 | `windows-ref`'s Direct3D 9 and PhysX 2.7.2 with UnrealEd (`UT3_WITH_UNREALED`): the editor, `UT3.exe editor [map]`, on wxWidgets 2.8.9 built from source (`Thirdparty/wxWidgets`). Only the UT3 executable; the client is `WinDrv`. |
-| `native` | Linux i686 | Window and input on SDL 2 (`SDL2Drv`), the OpenGL renderer (`UT3GLDrv`), no physics. ALAudio is built. |
+| `native` | Linux i686 | Window and input on SDL 2 (`SDL2Drv`), the OpenGL renderer (`UT3GLDrv`), physics on PhysX 3.4 (`UT3_WITH_PHYSX3`), and vkd3d's HLSL compiler (`UT3_WITH_VKD3D`, `Thirdparty/vkd3d`) for materials no shader cache holds. ALAudio is built. |
 | `native-ed` | Linux i686 | `native` with UnrealEd: the editor, `UT3 editor [map]`, on wxWidgets 3.1.5 for GTK 3, which is built outside the repository first (`tools/dev/build-wx3.sh`, see "The editor"). |
 
 ```
@@ -34,7 +34,7 @@ cmake --preset native
 cmake --build build-native -j 7                # -> build-native/Binaries/UT3
 ```
 
-Options (`-DUT3_WITH_...=ON`): `D3D9`, `D3D10`, `PHYSX2`, `NVDXT`, `SDL2`, `GL`, `EDITOR_COMMANDLETS` (on by default).
+Options (`-DUT3_WITH_...=ON`): `D3D9`, `D3D10`, `PHYSX2`, `PHYSX3`, `VKD3D`, `NVDXT`, `SDL2`, `GL`, `EDITOR_COMMANDLETS` (on by default).
 `UT3_USE_PCH=OFF` builds without precompiled headers.
 
 What the settings in `CMakeLists.txt` are for: 4-byte struct packing as a force-included `#pragma` (Clang's `/Zp4`

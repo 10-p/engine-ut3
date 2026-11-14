@@ -50,7 +50,8 @@
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "UT3_WITH_SDL2": "ON",
         "UT3_WITH_GL": "ON",
-        "UT3_WITH_PHYSX3": "ON"
+        "UT3_WITH_PHYSX3": "ON",
+        "UT3_WITH_VKD3D": "ON"
       }
     },
     {
@@ -64,6 +65,7 @@
         "UT3_WITH_SDL2": "ON",
         "UT3_WITH_GL": "ON",
         "UT3_WITH_PHYSX3": "ON",
+        "UT3_WITH_VKD3D": "ON",
         "UT3_WITH_UNREALED": "ON"
       }
     },
@@ -77,7 +79,8 @@
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "UT3_WITH_SDL2": "ON",
         "UT3_WITH_GL": "ON",
-        "UT3_WITH_PHYSX3": "ON"
+        "UT3_WITH_PHYSX3": "ON",
+        "UT3_WITH_VKD3D": "ON"
       }
     },
     {
@@ -101,6 +104,7 @@
         "UT3_WITH_SDL2": "ON",
         "UT3_WITH_GL": "ON",
         "UT3_WITH_PHYSX3": "ON",
+        "UT3_WITH_VKD3D": "ON",
         "UT3_WITH_UNREALED": "ON",
         "UT3_WX_CONFIG": "${sourceDir}/../toolchains/wx315-wasm32/bin/wx-config"
       }

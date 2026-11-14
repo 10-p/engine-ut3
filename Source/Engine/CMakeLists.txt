@@ -252,6 +252,7 @@ ut3_package(Engine PCH Inc/EnginePrivate.h
     Src/UnSequenceMusic.cpp
     Src/UnAutoFov.cpp
     Src/UnRenderChoice.cpp
+    Src/HlslCompilerVkd3d.cpp
     Src/UnSimpleMaterial.cpp
     Src/UnShadowMap.cpp
     Src/UnSkelControl.cpp
@@ -315,6 +316,9 @@ if(TARGET NxCompat)
 endif()
 if(TARGET physx2)
   target_link_libraries(Engine PUBLIC physx2)
+endif()
+if(TARGET vkd3d_shader)
+  target_link_libraries(Engine PUBLIC vkd3d_shader)
 endif()
 if(TARGET speedtree)
   target_link_libraries(Engine PUBLIC speedtree)
