@@ -30,6 +30,27 @@ void* (*GGetNativeWindowHandle)(void* Window) = NULL;
 /** Set by a renderer that switches the display mode itself (Direct3D's exclusive fullscreen): the client then leaves the mode alone. */
 UBOOL GRendererOwnsFullscreen = FALSE;
 
+void RHIFitFrameInWindow(INT FrameSizeX,INT FrameSizeY,INT WindowSizeX,INT WindowSizeY,INT& OutX,INT& OutY,INT& OutSizeX,INT& OutSizeY)
+{
+	OutX = OutY = 0;
+	OutSizeX = WindowSizeX;
+	OutSizeY = WindowSizeY;
+	if( FrameSizeX > 0 && FrameSizeY > 0 && WindowSizeX > 0 && WindowSizeY > 0 )
+	{
+		if( WindowSizeX * FrameSizeY > WindowSizeY * FrameSizeX )
+		{
+			// the window is the wider one: bars at the sides
+			OutSizeX = Max( 1, (WindowSizeY * FrameSizeX + FrameSizeY / 2) / FrameSizeY );
+			OutX = (WindowSizeX - OutSizeX) / 2;
+		}
+		else
+		{
+			OutSizeY = Max( 1, (WindowSizeX * FrameSizeY + FrameSizeX / 2) / FrameSizeX );
+			OutY = (WindowSizeY - OutSizeY) / 2;
+		}
+	}
+}
+
 /**
  * Whether this run uses the Windows client (WinDrv) instead of the SDL 2 client: only when asked with -windrv, or
  * where the SDL 2 client is not built.

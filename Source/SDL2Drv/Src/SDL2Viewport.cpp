@@ -33,6 +33,17 @@ FSDL2Viewport::FSDL2Viewport(USDL2Client* InClient,FViewportClient* InViewportCl
 	,	Window(NULL)
 	,	Name(InName)
 	,	bPerformingSize(FALSE)
+	,	bWindowFullscreen(FALSE)
+	,	bWindowBorderless(FALSE)
+	,	WindowedSizeX(0)
+	,	WindowedSizeY(0)
+	,	PendingSizeX(0)
+	,	PendingSizeY(0)
+	,	PendingSizeTime(0.0)
+	,	WindowedPosX(SDL_WINDOWPOS_UNDEFINED)
+	,	WindowedPosY(SDL_WINDOWPOS_UNDEFINED)
+	,	WindowedBorderLeft(0)
+	,	WindowedBorderTop(0)
 	,	bCapturingMouseInput(FALSE)
 	,	bCapturingJoystickInput(TRUE)
 	,	bMouseLockRequested(FALSE)
@@ -108,13 +119,66 @@ void FSDL2Viewport::Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT I
 		return;
 	}
 
-	bPerformingSize			= TRUE;
-	UBOOL bWasFullscreen	= IsFullscreen();
-
-	// Make sure we're using a supported fullscreen resolution.
-	if ( NewFullscreen )
+	bPerformingSize				= TRUE;
+	const UBOOL bWasFullscreen	= IsFullscreen();
+	const UBOOL bWasBorderless	= bWasFullscreen && bWindowBorderless;
+	const UBOOL bBorderless		= NewFullscreen && USDL2Client::bBorderlessFullscreen;
+	static const UBOOL bTraceInput = ParseParam(appCmdLine(),TEXT("inputtrace"));
+	if( bTraceInput )
 	{
-		RHIGetSupportedResolution(NewSizeX,NewSizeY);
+		debugf(TEXT("inputtrace: %.2f: resize to %ux%u, fullscreen %i (was %i)"),appSeconds() - GStartTime,NewSizeX,NewSizeY,(INT)NewFullscreen,(INT)bWasFullscreen);
+	}
+
+	SDL_DisplayMode ExclusiveMode;
+	UBOOL bHaveExclusiveMode = FALSE;
+	if( NewFullscreen )
+	{
+		// (a window that starts fullscreen: the size asked for is the one it has when it leaves fullscreen)
+		if( !WindowedSizeX || !WindowedSizeY )
+		{
+			WindowedSizeX = NewSizeX;
+			WindowedSizeY = NewSizeY;
+		}
+		if( bBorderless )
+		{
+			// Borderless fullscreen has the display's own size, whatever size is asked for.
+			if( bWasBorderless && (NewSizeX != GetSizeX() || NewSizeY != GetSizeY()) )
+			{
+				debugf(TEXT("Resolution %ux%u not applied: borderless fullscreen stays at %ux%u"),NewSizeX,NewSizeY,GetSizeX(),GetSizeY());
+			}
+			SDL_DisplayMode Desktop;
+			if( SDL_GetDesktopDisplayMode( Window ? Max(SDL_GetWindowDisplayIndex(Window),0) : 0, &Desktop ) == 0 )
+			{
+				NewSizeX = Desktop.w;
+				NewSizeY = Desktop.h;
+			}
+		}
+		else if( GRendererOwnsFullscreen )
+		{
+			// Make sure we're using a supported fullscreen resolution.
+			RHIGetSupportedResolution(NewSizeX,NewSizeY);
+		}
+		else
+		{
+			// the display mode nearest to the size asked for
+			SDL_DisplayMode Wanted;
+			appMemzero( &Wanted, sizeof(Wanted) );
+			Wanted.w = NewSizeX;
+			Wanted.h = NewSizeY;
+			if( SDL_GetClosestDisplayMode( Window ? Max(SDL_GetWindowDisplayIndex(Window),0) : 0, &Wanted, &ExclusiveMode ) )
+			{
+				bHaveExclusiveMode = TRUE;
+				NewSizeX = ExclusiveMode.w;
+				NewSizeY = ExclusiveMode.h;
+			}
+		}
+	}
+	else if( bWasBorderless && NewSizeX == GetSizeX() && NewSizeY == GetSizeY() && WindowedSizeX && WindowedSizeY )
+	{
+		// Leaving borderless fullscreen at its own size (Alt+Enter, the settings' screen mode) gives the window
+		// back the size it had.
+		NewSizeX = WindowedSizeX;
+		NewSizeY = WindowedSizeY;
 	}
 
 	// A renderer cannot have a viewport without area: keep one pixel of a side that is zero while the other is not.
@@ -129,6 +193,10 @@ void FSDL2Viewport::Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT I
 
 	if( NewSizeX && NewSizeY )
 	{
+		// Exclusive fullscreen is SDL's mode change, or the renderer's own (Direct3D sizes the window of an
+		// exclusive fullscreen device itself).
+		const UBOOL bSDLExclusive = NewFullscreen && !bBorderless && !GRendererOwnsFullscreen;
+
 		if( Window == NULL )
 		{
 			// Center the window, unless the position is given.
@@ -143,68 +211,109 @@ void FSDL2Viewport::Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT I
 				WindowPosY = SDL_WINDOWPOS_CENTERED;
 			}
 
-			Uint32 WindowFlags = GSDL2WindowFlags;
-			if( NewFullscreen && !GRendererOwnsFullscreen )
+			Uint32 WindowFlags = GSDL2WindowFlags | SDL_WINDOW_RESIZABLE;
+			if( bBorderless )
+			{
+				WindowFlags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+			}
+			else if( bSDLExclusive )
 			{
 				WindowFlags |= SDL_WINDOW_FULLSCREEN;
 			}
-			else if( !GIsGame )
-			{
-				WindowFlags |= SDL_WINDOW_RESIZABLE;
-			}
 
-			Window = SDL_CreateWindow( TCHAR_TO_UTF8(*Name), WindowPosX, WindowPosY, NewSizeX, NewSizeY, WindowFlags );
+			// (a borderless window is made with the size it will have as a window)
+			const UINT CreateSizeX = bBorderless ? WindowedSizeX : NewSizeX;
+			const UINT CreateSizeY = bBorderless ? WindowedSizeY : NewSizeY;
+			Window = SDL_CreateWindow( TCHAR_TO_UTF8(*Name), WindowPosX, WindowPosY, CreateSizeX, CreateSizeY, WindowFlags );
 			if( Window == NULL )
 			{
-				appErrorf(TEXT("SDL_CreateWindow(%ux%u) failed: %s"), NewSizeX, NewSizeY, UTF8_TO_TCHAR(SDL_GetError()));
+				appErrorf(TEXT("SDL_CreateWindow(%ux%u) failed: %s"), CreateSizeX, CreateSizeY, UTF8_TO_TCHAR(SDL_GetError()));
 			}
+			SDL_SetWindowMinimumSize(Window,320,240);
 			SDL_GetMouseState(&MouseX,&MouseY);
-		}
-		else if( GRendererOwnsFullscreen )
-		{
-			// (Direct3D sizes the window of an exclusive fullscreen device itself)
-			if( !NewFullscreen )
-			{
-				SDL_SetWindowSize(Window,NewSizeX,NewSizeY);
-			}
 		}
 		else
 		{
 			if( bWasFullscreen && !NewFullscreen )
 			{
+				// SDL 2 on X11 puts the window back with the borders of a fullscreen window, none, in mind:
+				// lower and further right by its title and frame, more each time. Tell it a place that
+				// allows for them.
+				const char* VideoDriver = SDL_GetCurrentVideoDriver();
+				if( (SDL_GetWindowFlags(Window) & SDL_WINDOW_FULLSCREEN) && WindowedPosX != (INT)SDL_WINDOWPOS_UNDEFINED && VideoDriver && strcmp(VideoDriver,"x11") == 0 )
+				{
+					SDL_SetWindowPosition(Window,WindowedPosX - WindowedBorderLeft,WindowedPosY - WindowedBorderTop);
+				}
 				SDL_SetWindowFullscreen(Window,0);
 			}
-			SDL_SetWindowSize(Window,NewSizeX,NewSizeY);
-			if( NewFullscreen )
+			else if( !bWasFullscreen && NewFullscreen )
 			{
-				// the display mode nearest to the size asked for
-				SDL_DisplayMode Wanted, Closest;
-				appMemzero( &Wanted, sizeof(Wanted) );
-				Wanted.w = NewSizeX;
-				Wanted.h = NewSizeY;
-				if( SDL_GetClosestDisplayMode( Max(SDL_GetWindowDisplayIndex(Window),0), &Wanted, &Closest ) )
+				SDL_GetWindowPosition(Window,&WindowedPosX,&WindowedPosY);
+				WindowedBorderLeft = WindowedBorderTop = 0;
+				SDL_GetWindowBordersSize(Window,&WindowedBorderTop,&WindowedBorderLeft,NULL,NULL);
+			}
+
+			if( !NewFullscreen || bSDLExclusive )
+			{
+				SDL_SetWindowSize(Window,NewSizeX,NewSizeY);
+			}
+			if( bBorderless )
+			{
+				// SDL's desktop fullscreen: the display keeps its mode.
+				SDL_SetWindowFullscreen(Window,SDL_WINDOW_FULLSCREEN_DESKTOP);
+			}
+			else if( bSDLExclusive )
+			{
+				if( bHaveExclusiveMode )
 				{
-					SDL_SetWindowDisplayMode(Window,&Closest);
+					SDL_SetWindowDisplayMode(Window,&ExclusiveMode);
 				}
 				SDL_SetWindowFullscreen(Window,SDL_WINDOW_FULLSCREEN);
 			}
 		}
+		if( bTraceInput )
+		{
+			debugf(TEXT("inputtrace: %.2f: window set"),appSeconds() - GStartTime);
+		}
 
-		// Initialize the viewport's render device.
-		UpdateViewportRHI(FALSE,NewSizeX,NewSizeY,NewFullscreen);
+		PendingSizeX = PendingSizeY = 0;
+		bWindowFullscreen = NewFullscreen;
+		bWindowBorderless = bBorderless;
+		if( !NewFullscreen )
+		{
+			WindowedSizeX = NewSizeX;
+			WindowedSizeY = NewSizeY;
+		}
+		if( bBorderless && !bWasBorderless )
+		{
+			debugf(TEXT("Borderless fullscreen at %ux%u"),NewSizeX,NewSizeY);
+		}
 
-		// Update system settings which actually saves the resolution
-		GSystemSettings.SetResolution(NewSizeX, NewSizeY, NewFullscreen);
+		// Initialize the viewport's render device. A borderless window is a window to the renderer: "fullscreen"
+		// there is a display mode of the game's own.
+		UpdateViewportRHI(FALSE,NewSizeX,NewSizeY,NewFullscreen && !bBorderless);
+		if( bTraceInput )
+		{
+			debugf(TEXT("inputtrace: %.2f: renderer set"),appSeconds() - GStartTime);
+		}
+
+		// Update system settings which actually saves the resolution. It is the window's: borderless fullscreen
+		// leaves it as it is.
+		GSystemSettings.SetResolution(bBorderless ? WindowedSizeX : NewSizeX, bBorderless ? WindowedSizeY : NewSizeY, NewFullscreen);
 	}
 	else
 	{
-		UpdateViewportRHI(TRUE,NewSizeX,NewSizeY,NewFullscreen);
+		UpdateViewportRHI(TRUE,NewSizeX,NewSizeY,NewFullscreen && !bBorderless);
 	}
 
 	bPerformingSize = FALSE;
 
 	UpdateMouseCursor();
 	UpdateMouseLock();
+	if( bTraceInput )
+	{
+		debugf(TEXT("inputtrace: %.2f: resized"),appSeconds() - GStartTime);
+	}
 }
 
 //
@@ -321,7 +430,10 @@ void FSDL2Viewport::UpdateMouseLock()
 	const UBOOL bIsSystemCursorVisible	= (SystemMouseCursor != MC_None);
 	const UBOOL bIsGameCursorVisible	= (GEngine && GEngine->GameViewport && GEngine->GameViewport->bDisplayingUIMouseCursor);
 	const UBOOL bIsAnyCursorVisible		= bIsSystemCursorVisible || bIsGameCursorVisible;
-	const UBOOL bShouldMouseLock		= HasFocus() && (IsFullscreen() || !bIsAnyCursorVisible || bMouseLockRequested);
+	// Without a cursor the mouse is relative, which keeps the pointer in by itself. With one, the pointer is
+	// kept in the window when the game asks for it and in exclusive fullscreen; a borderless window lets it go.
+	const UBOOL bShouldBeRelative		= HasFocus() && !bIsAnyCursorVisible;
+	const UBOOL bShouldMouseLock		= HasFocus() && !bShouldBeRelative && ((IsFullscreen() && !bWindowBorderless) || bMouseLockRequested);
 
 	if( bShouldMouseLock != (SDL_GetWindowGrab(Window) == SDL_TRUE) )
 	{
@@ -329,13 +441,13 @@ void FSDL2Viewport::UpdateMouseLock()
 	}
 
 	// With no cursor on screen the mouse only steers: relative movement does not stop at the window's edge.
-	const UBOOL bShouldBeRelative = HasFocus() && !bIsAnyCursorVisible;
 	if( bShouldBeRelative != (SDL_GetRelativeMouseMode() == SDL_TRUE) )
 	{
 		SDL_SetRelativeMouseMode( bShouldBeRelative ? SDL_TRUE : SDL_FALSE );
 		if( !bShouldBeRelative )
 		{
 			SDL_GetMouseState(&MouseX,&MouseY);
+			WindowToViewport(MouseX,MouseY);
 		}
 	}
 }
@@ -391,11 +503,53 @@ void FSDL2Viewport::GetMousePos( FIntPoint& MousePosition )
 	MousePosition.Y = MouseY;
 }
 
+//
+//	The viewport's pixels and the window's are not the same ones while the frame is fitted into a window of
+//	another size (fullscreen, or a window being sized).
+//
+void FSDL2Viewport::WindowToViewport( INT& X, INT& Y ) const
+{
+	INT WindowSizeX = 0, WindowSizeY = 0;
+	SDL_GetWindowSize(Window,&WindowSizeX,&WindowSizeY);
+	const INT FrameSizeX = GetSizeX();
+	const INT FrameSizeY = GetSizeY();
+	if( FrameSizeX > 0 && FrameSizeY > 0 && WindowSizeX > 0 && WindowSizeY > 0 && (WindowSizeX != FrameSizeX || WindowSizeY != FrameSizeY) )
+	{
+		INT FitX = 0, FitY = 0, FitSizeX = WindowSizeX, FitSizeY = WindowSizeY;
+		if( !GRendererOwnsFullscreen )
+		{
+			RHIFitFrameInWindow(FrameSizeX,FrameSizeY,WindowSizeX,WindowSizeY,FitX,FitY,FitSizeX,FitSizeY);
+		}
+		X = Clamp( (X - FitX) * FrameSizeX / FitSizeX, 0, FrameSizeX - 1 );
+		Y = Clamp( (Y - FitY) * FrameSizeY / FitSizeY, 0, FrameSizeY - 1 );
+	}
+}
+
+void FSDL2Viewport::ViewportToWindow( INT& X, INT& Y ) const
+{
+	INT WindowSizeX = 0, WindowSizeY = 0;
+	SDL_GetWindowSize(Window,&WindowSizeX,&WindowSizeY);
+	const INT FrameSizeX = GetSizeX();
+	const INT FrameSizeY = GetSizeY();
+	if( FrameSizeX > 0 && FrameSizeY > 0 && WindowSizeX > 0 && WindowSizeY > 0 && (WindowSizeX != FrameSizeX || WindowSizeY != FrameSizeY) )
+	{
+		INT FitX = 0, FitY = 0, FitSizeX = WindowSizeX, FitSizeY = WindowSizeY;
+		if( !GRendererOwnsFullscreen )
+		{
+			RHIFitFrameInWindow(FrameSizeX,FrameSizeY,WindowSizeX,WindowSizeY,FitX,FitY,FitSizeX,FitSizeY);
+		}
+		X = FitX + X * FitSizeX / FrameSizeX;
+		Y = FitY + Y * FitSizeY / FrameSizeY;
+	}
+}
+
 void FSDL2Viewport::SetMouse(INT x, INT y)
 {
 	if( Window )
 	{
-		SDL_WarpMouseInWindow(Window,x,y);
+		INT WindowX = x, WindowY = y;
+		ViewportToWindow(WindowX,WindowY);
+		SDL_WarpMouseInWindow(Window,WindowX,WindowY);
 	}
 	// the system reports the move later; the game reads the position back at once
 	MouseX = x;
@@ -415,6 +569,31 @@ void FSDL2Viewport::InvalidateDisplay()
 
 void FSDL2Viewport::Tick( FLOAT DeltaTime )
 {
+	// The window the user is sizing: the viewport takes its size once it has rested for a moment (every step
+	// of a drag would make the renderer's targets again); until then the frame is fitted into the window.
+	if( PendingSizeX && PendingSizeY && !bPerformingSize && appSeconds() - PendingSizeTime > 0.25 )
+	{
+		const UINT NewSizeX = PendingSizeX;
+		const UINT NewSizeY = PendingSizeY;
+		PendingSizeX = PendingSizeY = 0;
+		if( NewSizeX != GetSizeX() || NewSizeY != GetSizeY() )
+		{
+			if( !IsFullscreen() )
+			{
+				Resize( NewSizeX, NewSizeY, FALSE );
+			}
+			else if( bWindowBorderless )
+			{
+				// (the window manager gave the borderless window another size than the display's mode)
+				UpdateViewportRHI(FALSE,NewSizeX,NewSizeY,FALSE);
+			}
+			if( ViewportClient )
+			{
+				ViewportClient->ReceivedFocus(this);
+			}
+		}
+	}
+
 	// Update the cursor and the mouse lock every frame.
 	UpdateMouseCursor();
 	UpdateMouseLock();
@@ -541,6 +720,28 @@ void FSDL2Viewport::HandleEvent( const SDL_Event& Event )
 		return;
 	}
 
+	// -inputtrace: what the window system sends, in the log
+	static const UBOOL bTraceInput = ParseParam(appCmdLine(),TEXT("inputtrace"));
+	if( bTraceInput )
+	{
+		switch( Event.type )
+		{
+			case SDL_WINDOWEVENT:
+			{
+				INT BorderTop = -1, BorderLeft = -1;
+				SDL_GetWindowBordersSize(Window,&BorderTop,&BorderLeft,NULL,NULL);
+				debugf(TEXT("inputtrace: %.2f: window event %i (%i,%i), borders %i %i"),appSeconds() - GStartTime,(INT)Event.window.event,(INT)Event.window.data1,(INT)Event.window.data2,BorderTop,BorderLeft);
+				break;
+			}
+			case SDL_MOUSEMOTION:		debugf(TEXT("inputtrace: %.2f: mouse at %i,%i moved %i,%i relative=%i grab=%i"),appSeconds() - GStartTime,(INT)Event.motion.x,(INT)Event.motion.y,(INT)Event.motion.xrel,(INT)Event.motion.yrel,(INT)SDL_GetRelativeMouseMode(),(INT)SDL_GetWindowGrab(Window)); break;
+			case SDL_MOUSEBUTTONDOWN:
+			case SDL_MOUSEBUTTONUP:		debugf(TEXT("inputtrace: %.2f: mouse button %i %s at %i,%i"),appSeconds() - GStartTime,(INT)Event.button.button,Event.type == SDL_MOUSEBUTTONDOWN ? TEXT("down") : TEXT("up"),(INT)Event.button.x,(INT)Event.button.y); break;
+			case SDL_KEYDOWN:
+			case SDL_KEYUP:				debugf(TEXT("inputtrace: %.2f: key %i %s"),appSeconds() - GStartTime,(INT)Event.key.keysym.sym,Event.type == SDL_KEYDOWN ? TEXT("down") : TEXT("up")); break;
+			default: break;
+		}
+	}
+
 	switch( Event.type )
 	{
 		case SDL_QUIT:
@@ -572,16 +773,24 @@ void FSDL2Viewport::HandleEvent( const SDL_Event& Event )
 					// the user (or the window manager) gave the window another size
 					const UINT NewSizeX = Event.window.data1;
 					const UINT NewSizeY = Event.window.data2;
-					if( !bPerformingSize && !IsFullscreen() && NewSizeX && NewSizeY && (NewSizeX != GetSizeX() || NewSizeY != GetSizeY()) )
+					if( (!IsFullscreen() || bWindowBorderless) && NewSizeX && NewSizeY && (NewSizeX != GetSizeX() || NewSizeY != GetSizeY()) )
 					{
-						Resize( NewSizeX, NewSizeY, FALSE );
-						if( ViewportClient )
-						{
-							ViewportClient->ReceivedFocus(this);
-						}
+						PendingSizeX = NewSizeX;
+						PendingSizeY = NewSizeY;
+						PendingSizeTime = appSeconds();
+					}
+					else
+					{
+						PendingSizeX = PendingSizeY = 0;
 					}
 					break;
 				}
+
+				case SDL_WINDOWEVENT_TAKE_FOCUS:
+					// The window manager had the keyboard (its window switcher) and gives it back; the keys
+					// let go meanwhile were never reported. All keys up: one still held comes again as it repeats.
+					SDL_ResetKeyboard();
+					break;
 
 				case SDL_WINDOWEVENT_FOCUS_GAINED:
 					if( GIsGame && GEngine )
@@ -632,6 +841,7 @@ void FSDL2Viewport::HandleEvent( const SDL_Event& Event )
 			{
 				MouseX = Event.motion.x;
 				MouseY = Event.motion.y;
+				WindowToViewport(MouseX,MouseY);
 				if( !bCapturingMouseInput && ViewportClient )
 				{
 					FSDL2CallbackHelper CallbackHelper(this, Event.type);

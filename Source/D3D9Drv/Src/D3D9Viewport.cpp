@@ -41,11 +41,10 @@ FViewportRHIRef FD3D9DynamicRHI::CreateViewport(void* WindowHandle,UINT SizeX,UI
 {
 	check( IsInGameThread() );
 	// A client that is not the Windows client (SDL 2) hands out its own kind of window: Direct3D takes the HWND
-	// behind it, and switches display modes itself.
+	// behind it.
 	if( GGetNativeWindowHandle )
 	{
 		WindowHandle = GGetNativeWindowHandle(WindowHandle);
-		GRendererOwnsFullscreen = TRUE;
 	}
 	return new FD3D9Viewport(this,WindowHandle,SizeX,SizeY,bIsFullscreen);
 }

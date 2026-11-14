@@ -518,11 +518,27 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 				SDL_GL_SetSwapInterval( GSystemSettings.bUseVSync ? 1 : 0 );
 			}
 		}
+		// A window of another size than the frame (fullscreen, a window being sized) shows it as large as fits.
+		INT FitX, FitY, FitSizeX, FitSizeY;
+		RHIFitFrameInWindow(SourceSizeX,SourceSizeY,WindowSizeX,WindowSizeY,FitX,FitY,FitSizeX,FitSizeY);
+
 		GL.BindFramebuffer(GL_READ_FRAMEBUFFER,GetFramebuffer(BackBuffer,NULL));
 		GL.BindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
 		GL.Disable(GL_SCISSOR_TEST);
-		GL.BlitFramebuffer(0,0,SourceSizeX,SourceSizeY,0,WindowSizeY,WindowSizeX,0,GL_COLOR_BUFFER_BIT,
-			(WindowSizeX == (INT)SourceSizeX && WindowSizeY == (INT)SourceSizeY) ? GL_NEAREST : GL_LINEAR);
+		if( FitSizeX != WindowSizeX || FitSizeY != WindowSizeY )
+		{
+			// black beside the frame
+			GL.ColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+			GL.ClearColor(0.0f,0.0f,0.0f,1.0f);
+			GL.Clear(GL_COLOR_BUFFER_BIT);
+			GL.ColorMask(
+				(ColorWriteMask & CW_RED) ? GL_TRUE : GL_FALSE,
+				(ColorWriteMask & CW_GREEN) ? GL_TRUE : GL_FALSE,
+				(ColorWriteMask & CW_BLUE) ? GL_TRUE : GL_FALSE,
+				(ColorWriteMask & CW_ALPHA) ? GL_TRUE : GL_FALSE);
+		}
+		GL.BlitFramebuffer(0,0,SourceSizeX,SourceSizeY,FitX,FitY + FitSizeY,FitX + FitSizeX,FitY,GL_COLOR_BUFFER_BIT,
+			(FitSizeX == (INT)SourceSizeX && FitSizeY == (INT)SourceSizeY) ? GL_NEAREST : GL_LINEAR);
 		if( bScissorEnabled )
 		{
 			GL.Enable(GL_SCISSOR_TEST);
@@ -559,16 +575,7 @@ DWORD FOpenGLDynamicRHI::GetAvailableTextureMemory()
 
 void FOpenGLDynamicRHI::GetSupportedResolution(UINT& Width,UINT& Height)
 {
-	// the display mode nearest to the size asked for
-	SDL_DisplayMode Wanted, Closest;
-	appMemzero(&Wanted,sizeof(Wanted));
-	Wanted.w = Width;
-	Wanted.h = Height;
-	if( SDL_GetClosestDisplayMode(0,&Wanted,&Closest) )
-	{
-		Width = Closest.w;
-		Height = Closest.h;
-	}
+	// Any size will do: fullscreen is a window as large as the desktop and the frame is fitted into it.
 }
 
 UBOOL FOpenGLDynamicRHI::GetAvailableResolutions(FScreenResolutionArray& Resolutions, UBOOL bIgnoreRefreshRate)

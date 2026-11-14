@@ -555,6 +555,8 @@ extern UBOOL appUseLegacyWindowsClient();
 extern void* (*GGetNativeWindowHandle)(void* Window);
 /** Set by a renderer that switches the display mode itself (Direct3D's exclusive fullscreen): the client then leaves the mode alone. */
 extern UBOOL GRendererOwnsFullscreen;
+/** Where a frame goes in a window of another size: as large as fits, in its own shape, in the middle. */
+extern void RHIFitFrameInWindow(INT FrameSizeX,INT FrameSizeY,INT WindowSizeX,INT WindowSizeY,INT& OutX,INT& OutY,INT& OutSizeX,INT& OutSizeY);
 
 /** Shuts down the RHI. */
 extern void RHIExit();

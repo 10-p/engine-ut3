@@ -30,6 +30,13 @@ class USDL2Client : public UClient
 	/** TRUE when SDL runs on a video driver without a screen (the null renderer's company). */
 	static UBOOL					bNoDisplay;
 
+	/**
+	 * Fullscreen is borderless: the window over its display, at the display's own resolution, and the game at
+	 * that size. FALSE: exclusive fullscreen, a display mode of the game's own.
+	 * [SDL2Drv.SDL2Client] BorderlessFullscreen in the engine's ini; -exclusivefullscreen and -borderless.
+	 */
+	static UBOOL					bBorderlessFullscreen;
+
 	// Variables.
 	UEngine*				Engine;
 
@@ -101,6 +108,7 @@ public:
 
 	// FViewport interface.
 	virtual void*	GetWindow() { return Window; }
+	virtual UBOOL	IsFullscreen() { return bWindowFullscreen; }
 
 	virtual UBOOL	HasMouseCapture() const { return bCapturingMouseInput; }
 	virtual UBOOL	HasFocus() const;
@@ -140,6 +148,25 @@ private:
 
 	UBOOL					bPerformingSize;	// TRUE when the game is resizing inside Resize()
 
+	/** The window is fullscreen, and in the borderless way. (The renderer is told "fullscreen" only for a display mode of the game's own.) */
+	UBOOL					bWindowFullscreen;
+	UBOOL					bWindowBorderless;
+
+	/** The size of the window when it is not fullscreen: the resolution that is saved. */
+	UINT					WindowedSizeX;
+	UINT					WindowedSizeY;
+
+	/** The size the user is giving the window, and when it last changed; the viewport follows once it rests. */
+	UINT					PendingSizeX;
+	UINT					PendingSizeY;
+	DOUBLE					PendingSizeTime;
+
+	/** Where the window was before it went fullscreen (SDL_WINDOWPOS_UNDEFINED: nowhere yet), and its borders. */
+	INT						WindowedPosX;
+	INT						WindowedPosY;
+	INT						WindowedBorderLeft;
+	INT						WindowedBorderTop;
+
 	/** SDL key codes and mouse buttons (as key names) that are down. */
 	TArray<INT>				KeysDown;
 	TArray<FName>			ButtonsDown;
@@ -158,6 +185,8 @@ private:
 	INT						MouseDeltaX;
 	INT						MouseDeltaY;
 
+	void	WindowToViewport( INT& X, INT& Y ) const;
+	void	ViewportToWindow( INT& X, INT& Y ) const;
 	void	UpdateMouseCursor();
 	void	UpdateMouseLock();
 	void	SetKeyDown( INT KeyCode, UBOOL bDown );

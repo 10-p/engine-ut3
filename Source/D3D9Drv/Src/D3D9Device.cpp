@@ -48,6 +48,9 @@ FD3D9DynamicRHI::FD3D9DynamicRHI():
 	PendingMinVertexIndex(0),
 	PendingIndexDataStride(0)
 {
+	// Exclusive fullscreen is Direct3D's own: it switches the display mode and sizes the window itself.
+	GRendererOwnsFullscreen = TRUE;
+
 	// This should be called once at the start 
 	check( IsInGameThread() );
 	check( !GIsThreadedRendering );

@@ -34,6 +34,7 @@ IMPLEMENT_CLASS(USDL2Client);
 //
 TArray<FSDL2Viewport*>		USDL2Client::Viewports;
 UBOOL						USDL2Client::bNoDisplay = FALSE;
+UBOOL						USDL2Client::bBorderlessFullscreen = TRUE;
 
 /*-----------------------------------------------------------------------------
 	USDL2Client implementation.
@@ -208,6 +209,19 @@ void USDL2Client::Init( UEngine* InEngine )
 
 	const char* VideoDriver = SDL_GetCurrentVideoDriver();
 	bNoDisplay = VideoDriver && (strcmp(VideoDriver,"dummy") == 0 || strcmp(VideoDriver,"offscreen") == 0);
+
+	// Fullscreen is borderless unless the ini or the command line asks for exclusive fullscreen.
+	bBorderlessFullscreen = TRUE;
+	GConfig->GetBool( TEXT("SDL2Drv.SDL2Client"), TEXT("BorderlessFullscreen"), bBorderlessFullscreen, GEngineIni );
+	if( ParseParam(appCmdLine(),TEXT("exclusivefullscreen")) )
+	{
+		bBorderlessFullscreen = FALSE;
+	}
+	else if( ParseParam(appCmdLine(),TEXT("borderless")) )
+	{
+		bBorderlessFullscreen = TRUE;
+	}
+	debugf( NAME_Init, TEXT("Fullscreen is %s"), bBorderlessFullscreen ? TEXT("borderless, at the display's resolution") : TEXT("exclusive, in a display mode of its own") );
 
 	SDL_version CompiledSDLVersion, LinkedSDLVersion;
 	SDL_VERSION(&CompiledSDLVersion);
