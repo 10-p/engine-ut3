@@ -25,6 +25,9 @@
 #   focus away|back           give the keyboard to another window (an xmessage), or back to the game's window
 #   focus switcher            Alt+Tab: the window manager's switcher takes the keyboard for a moment
 #   size <w> <h>              ask the window manager to give the game's window this size
+#   xfocus [title]            give the game's window (or the window with that title) the X server's keyboard focus:
+#                             a GTK window, the Linux editor, takes no keys on the private X server otherwise
+#                             (there is no window manager)
 #   exec <console command>    type a command into the game's console (Tab opens the typing bar)
 # The game runs windowed with -nosound -unattended -nomoviestartup (UT3_SOUND=1: with sound, for audio-capture.sh). Its log is copied to <out-dir>/Launch.log.
 # A tree with a Linux build (Binaries/UT3) is run as it is, the others under wine.
@@ -133,6 +136,9 @@ while IFS= read -r line || [ -n "$line" ]; do
            elif [ "$2" = switcher ]; then inject key alt+Tab
            else [ -n "${AWAY:-}" ] && kill "$AWAY" 2>/dev/null; AWAY=; id=$(gamewindow); [ -n "$id" ] && xdotool windowactivate "$id" 2>/dev/null; sleep 1; fi ;;
     size) id=$(gamewindow); [ -n "$id" ] && xdotool windowsize "$id" "$2" "$3" ;;
+    # (no window manager on the private X server: a toolkit window gets the keyboard only when it is given)
+    xfocus) if [ -n "${2:-}" ]; then id=$(xdotool search --onlyvisible --name "$2" 2>/dev/null | tail -1); else id=$(gamewindow); fi
+            [ -n "$id" ] && xdotool windowfocus "$id" 2>/dev/null ;;
     exec) xdotool key --delay 80 Tab; sleep 0.4; xdotool type --delay 40 "${line#exec }"; sleep 0.2; xdotool key --delay 80 Return ;;
     *) echo "unknown step: $line" | tee -a "$OUT/run.log" ;;
   esac
