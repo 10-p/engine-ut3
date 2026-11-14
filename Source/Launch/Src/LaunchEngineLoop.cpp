@@ -1579,7 +1579,7 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 
 	// create global debug communications object (for talking to UnrealConsole)
 //#if CONSOLE
-#if !FINAL_RELEASE && !SHIPPING_PC_GAME && WITH_UE3_NETWORKING
+#if !FINAL_RELEASE && !SHIPPING_PC_GAME && WITH_UE3_NETWORKING && !PLATFORM_WEB
 	GDebugChannel = new FDebugServer();
 	GDebugChannel->Init(DefaultDebugChannelReceivePort, DefaultDebugChannelSendPort);
 #endif
@@ -1607,8 +1607,19 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 	#error implement async io manager for platform
 #endif
 	// This will auto- register itself with GIOMananger and be cleaned up when the manager is destroyed.
+	if( GIsWebPage )
+	{
+		// In a page one thread reads files (the host's file layer serves one reader): the IO system gets no
+		// thread and fulfills each request as it is made.
+		GAsyncIOInline = TRUE;
+		AsyncIOSystem->Init();
+		AsyncIOThread = NULL;
+	}
+	else
+	{
 	AsyncIOThread = GThreadFactory->CreateThread( AsyncIOSystem, TEXT("AsyncIOSystem"), 0, 0, 0, TPri_BelowNormal );
 	check(AsyncIOThread);
+	}
 #if XBOX
 	// See UnXenon.h
 	AsyncIOThread->SetProcessorAffinity(ASYNCIO_HWTHREAD);
@@ -2198,7 +2209,8 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 	appPlatformPostInit();
 
 	// -onethread will disable renderer thread
-	if (GIsClient && !ParseParam(appCmdLine(),TEXT("ONETHREAD")))
+	// (in a page the thread that owns the canvas draws: no rendering thread)
+	if (GIsClient && !GIsWebPage && !ParseParam(appCmdLine(),TEXT("ONETHREAD")))
 	{
 		// Create the rendering thread.  Note that commandlets don't make it to this point.
 		if(GNumHardwareThreads > 1)
@@ -2454,7 +2466,10 @@ void FEngineLoop::Exit()
 	GDebugChannel = NULL;
 #endif	//#if WITH_UE3_NETWORKING
 
-	GThreadFactory->Destroy( AsyncIOThread );
+	if( AsyncIOThread )
+	{
+		GThreadFactory->Destroy( AsyncIOThread );
+	}
 
 #if STATS
 	// Shutdown stats

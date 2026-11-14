@@ -660,7 +660,13 @@ QWORD FAsyncIOSystemBase::QueueIORequest(
 	OutstandingRequestsEvent->Trigger();
 
 	// Return unique ID associated with request which can be used to cancel it.
-	return IORequest.RequestIndex;
+	const QWORD QueuedRequestIndex = IORequest.RequestIndex;
+	if( GAsyncIOInline )
+	{
+		// (no IO thread: the work is done here and now)
+		FulfillPendingRequests();
+	}
+	return QueuedRequestIndex;
 }
 
 /**
@@ -685,7 +691,13 @@ QWORD FAsyncIOSystemBase::QueueDestroyHandleRequest(const FString& FileName)
 	OutstandingRequestsEvent->Trigger();
 
 	// Return unique ID associated with request which can be used to cancel it.
-	return IORequest.RequestIndex;
+	const QWORD QueuedRequestIndex = IORequest.RequestIndex;
+	if( GAsyncIOInline )
+	{
+		// (no IO thread: the work is done here and now)
+		FulfillPendingRequests();
+	}
+	return QueuedRequestIndex;
 }
 
 /**
@@ -1076,6 +1088,9 @@ void FAsyncIOSystemBase::ConstrainBandwidth( INT BytesRead, FLOAT ReadTime )
  *
  * @return True if initialization was successful, false otherwise
  */
+/** TRUE when the IO system has no thread: requests are fulfilled by the thread that makes them, as they are made. */
+UBOOL GAsyncIOInline = FALSE;
+
 UBOOL FAsyncIOSystemBase::Init()
 {
 	CriticalSection				= GSynchronizeFactory->CreateCriticalSection();
@@ -1100,6 +1115,10 @@ void FAsyncIOSystemBase::Suspend()
 void FAsyncIOSystemBase::Resume()
 {
 	SuspendCount.Decrement();
+	if( GAsyncIOInline )
+	{
+		FulfillPendingRequests();
+	}
 }
 
 /**
@@ -1119,6 +1138,10 @@ void FAsyncIOSystemBase::SetMinPriority( EAsyncIOPriority InMinPriority )
 	}
 	// Update priority.
 	MinPriority = InMinPriority;
+	if( GAsyncIOInline )
+	{
+		FulfillPendingRequests();
+	}
 }
 
 /**
@@ -1159,85 +1182,106 @@ void FAsyncIOSystemBase::Stop()
  *
  * @return always 0
  */
+/**
+ * Takes the next request that may be fulfilled now off the queue and fulfills it.
+ *
+ * @return TRUE if there was one
+ */
+UBOOL FAsyncIOSystemBase::FulfillNextRequest()
+{
+	// Copy of read request.
+	FAsyncIORequest IORequest				= {0};
+	UBOOL			bIsReadRequestPending	= FALSE;
+	{
+		FScopeLock ScopeLock( CriticalSection );
+		if( OutstandingRequests.Num() )
+		{
+			// Gets next request index based on platform specific criteria like layout on disc.
+			INT TheRequestIndex = PlatformGetNextRequestIndex();
+			if( TheRequestIndex != INDEX_NONE )
+			{					
+				// We need to copy as we're going to remove it...
+				IORequest = OutstandingRequests( TheRequestIndex );
+				// ...right here.
+				OutstandingRequests.Remove( TheRequestIndex );		
+				// We're busy reading. Updated inside scoped lock to ensure BlockTillAllRequestsFinished works correctly.
+				BusyReading.Increment();
+				bIsReadRequestPending = TRUE;
+			}
+		}
+	}
+
+	// We only have work to do if there's a v
+	if( bIsReadRequestPending )
+	{
+		// handle a destroy handle request from the queue
+		if (IORequest.bIsDestroyHandleRequest)
+		{
+			// don't use GetCachedFileHandle, as that will attempt to create it if it doesn't exist
+			FAsyncIOHandle*	FileHandlePtr	= NameToHandleMap.Find( IORequest.FileName );
+			if (FileHandlePtr)
+			{
+				// destroy and remove the handle
+				PlatformDestroyHandle(*FileHandlePtr);
+				NameToHandleMap.Remove(*IORequest.FileName);
+			}
+		}
+		else
+		{
+			// Retrieve cached handle or create it if it wasn't cached.
+			IORequest.FileHandle = GetCachedFileHandle( IORequest.FileName );
+			if( PlatformIsHandleValid(IORequest.FileHandle) )
+			{
+				if( IORequest.UncompressedSize )
+				{
+					// Data is compressed on disc so we need to also decompress.
+					FulfillCompressedRead( IORequest );
+				}
+				else
+				{
+					// Read data after seeking.
+					PlatformRead( IORequest.FileHandle, IORequest.Offset, IORequest.Size, IORequest.Dest );
+				}
+				INC_DWORD_STAT( STAT_AsyncIO_FulfilledReadCount );
+				INC_DWORD_STAT_BY( STAT_AsyncIO_FulfilledReadSize, IORequest.Size );
+			}
+			else
+			{
+				//@todo streaming: add warning once we have thread safe logging.
+			}
+		}
+
+		DEC_DWORD_STAT( STAT_AsyncIO_OutstandingReadCount );
+		DEC_DWORD_STAT_BY( STAT_AsyncIO_OutstandingReadSize, IORequest.Size );
+
+		// Request fulfilled.
+		if (IORequest.Counter)
+		{
+			IORequest.Counter->Decrement(); 
+		}
+		// We're done reading for now.
+		BusyReading.Decrement();	
+	}
+	return bIsReadRequestPending;
+}
+
+/**
+ * Fulfills what is queued on the calling thread: for a platform where the IO system has no thread of its own
+ * (GAsyncIOInline).
+ */
+void FAsyncIOSystemBase::FulfillPendingRequests()
+{
+	while( FulfillNextRequest() )
+	{
+	}
+}
+
 DWORD FAsyncIOSystemBase::Run()
 {
 	// IsRunning gets decremented by Stop.
 	while( IsRunning.GetValue() > 0 )
 	{
-		// Copy of read request.
-		FAsyncIORequest IORequest				= {0};
-		UBOOL			bIsReadRequestPending	= FALSE;
-		{
-			FScopeLock ScopeLock( CriticalSection );
-			if( OutstandingRequests.Num() )
-			{
-				// Gets next request index based on platform specific criteria like layout on disc.
-				INT TheRequestIndex = PlatformGetNextRequestIndex();
-				if( TheRequestIndex != INDEX_NONE )
-				{					
-					// We need to copy as we're going to remove it...
-					IORequest = OutstandingRequests( TheRequestIndex );
-					// ...right here.
-					OutstandingRequests.Remove( TheRequestIndex );		
-					// We're busy reading. Updated inside scoped lock to ensure BlockTillAllRequestsFinished works correctly.
-					BusyReading.Increment();
-					bIsReadRequestPending = TRUE;
-				}
-			}
-		}
-
-		// We only have work to do if there's a v
-		if( bIsReadRequestPending )
-		{
-			// handle a destroy handle request from the queue
-			if (IORequest.bIsDestroyHandleRequest)
-			{
-				// don't use GetCachedFileHandle, as that will attempt to create it if it doesn't exist
-				FAsyncIOHandle*	FileHandlePtr	= NameToHandleMap.Find( IORequest.FileName );
-				if (FileHandlePtr)
-				{
-					// destroy and remove the handle
-					PlatformDestroyHandle(*FileHandlePtr);
-					NameToHandleMap.Remove(*IORequest.FileName);
-				}
-			}
-			else
-			{
-				// Retrieve cached handle or create it if it wasn't cached.
-				IORequest.FileHandle = GetCachedFileHandle( IORequest.FileName );
-				if( PlatformIsHandleValid(IORequest.FileHandle) )
-				{
-					if( IORequest.UncompressedSize )
-					{
-						// Data is compressed on disc so we need to also decompress.
-						FulfillCompressedRead( IORequest );
-					}
-					else
-					{
-						// Read data after seeking.
-						PlatformRead( IORequest.FileHandle, IORequest.Offset, IORequest.Size, IORequest.Dest );
-					}
-					INC_DWORD_STAT( STAT_AsyncIO_FulfilledReadCount );
-					INC_DWORD_STAT_BY( STAT_AsyncIO_FulfilledReadSize, IORequest.Size );
-				}
-				else
-				{
-					//@todo streaming: add warning once we have thread safe logging.
-				}
-			}
-
-			DEC_DWORD_STAT( STAT_AsyncIO_OutstandingReadCount );
-			DEC_DWORD_STAT_BY( STAT_AsyncIO_OutstandingReadSize, IORequest.Size );
-
-			// Request fulfilled.
-			if (IORequest.Counter)
-			{
-				IORequest.Counter->Decrement(); 
-			}
-			// We're done reading for now.
-			BusyReading.Decrement();	
-		}
-		else
+		if( !FulfillNextRequest() )
 		{
 			// Wait till the calling thread signals further work.
 			OutstandingRequestsEvent->Wait();

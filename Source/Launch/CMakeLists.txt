@@ -58,3 +58,41 @@ ut3_game(UT3 UTGAME UTGame UWeb OnlineSubsystemGameSpy OnlineSubsystemPC)
 if(NOT EMSCRIPTEN)
   ut3_game(ExampleGame EXAMPLEGAME ExampleGame OnlineSubsystemPC)
 endif()
+
+if(EMSCRIPTEN)
+  # The page build: the same engine linked for a browser, as the artifact the front end hosts
+  # (docs/porting/analysis/frontend-target-survey.md): build-wasm/web/SDLLaunch.{js,wasm} and meta.json. The names
+  # are the front end's. main() and the engine are on one thread, which owns the page's canvas and returns to its
+  # event loop every frame (no Asyncify); files come from the host through WasmFS and the glue's shims.
+  ut3_game(UT3Page UTGAME UTGame UWeb OnlineSubsystemGameSpy OnlineSubsystemPC)
+  set(_PAGE launch-UT3Page)
+  target_compile_definitions(${_PAGE} PRIVATE UT3_WEB_PAGE=1)
+  set_target_properties(${_PAGE} PROPERTIES OUTPUT_NAME SDLLaunch RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/web)
+  file(STRINGS ${CMAKE_SOURCE_DIR}/vendor/glue/ue_abi.h _ABI_LINE REGEX "#define UE_ABI_VERSION")
+  string(REGEX MATCH "[0-9]+" UT3_UE_ABI_VERSION "${_ABI_LINE}")
+  set(_PAGE_FLAGS
+    -sENVIRONMENT=web,worker -sPROXY_TO_PTHREAD -sPTHREAD_POOL_SIZE=8
+    -sSTACK_SIZE=3145728 -sDEFAULT_PTHREAD_STACK_SIZE=2097152
+    -sINITIAL_MEMORY=536870912 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=2147483648
+    -sOFFSCREENCANVAS_SUPPORT "-sOFFSCREENCANVASES_TO_PTHREAD=#canvas"
+    -sFORCE_FILESYSTEM -sWASMFS
+    -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
+    -sASSERTIONS=1 -sSTACK_OVERFLOW_CHECK=1)
+  # (the Node host's options, set by ut3_game for every wasm executable, do not belong here; the property also
+  # held the options every wasm link gets, which go back in)
+  set_property(TARGET ${_PAGE} PROPERTY LINK_OPTIONS "")
+  target_link_options(${_PAGE} PRIVATE -pthread -fwasm-exceptions -O2 -g2 ${_PAGE_FLAGS}
+    "-sEXPORTED_FUNCTIONS=['_main','_malloc','_free','_close','_ue_exec_command','_wasmfs_create_jsimpl_backend','_wasmfs_create_file','_ufront_wasmfs_register','_ufront_wasmfs_set_pending']"
+    "-sEXPORTED_RUNTIME_METHODS=['callMain','stringToUTF8','UTF8ToString','HEAPU8','stackSave','stackAlloc','stackRestore','lengthBytesUTF8','PThread','FS']"
+    "-sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=['$ueWorkerBoot']"
+    "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/wasmfs-shim.js"
+    "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/webgl-shim.js")
+  set_property(TARGET ${_PAGE} APPEND PROPERTY LINK_DEPENDS
+    ${CMAKE_SOURCE_DIR}/vendor/glue/wasmfs-shim.js ${CMAKE_SOURCE_DIR}/vendor/glue/webgl-shim.js)
+  find_program(NODE_EXECUTABLE node REQUIRED)
+  string(JOIN " " _PAGE_FLAGS_TEXT ${_PAGE_FLAGS})
+  add_custom_command(TARGET ${_PAGE} POST_BUILD
+    COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/web/emit-artifact-meta.mjs
+      --out=$<TARGET_FILE_DIR:${_PAGE}> --abi=${UT3_UE_ABI_VERSION} --emcc=${EMSCRIPTEN_VERSION} "--flags=${_PAGE_FLAGS_TEXT}"
+    COMMENT "Writing the page artifact's meta.json" VERBATIM)
+endif()

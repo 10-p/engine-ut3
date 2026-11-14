@@ -210,6 +210,9 @@ struct FAsyncIOHandle
 /**
  * Base implementation of an async IO system allowing most of the code to be shared across platforms.
  */
+/** TRUE when the IO system has no thread: requests are fulfilled by the thread that makes them, as they are made. */
+extern UBOOL GAsyncIOInline;
+
 struct FAsyncIOSystemBase : public FIOSystem, FRunnable
 {
 	// FAsyncIOSystem interface.
@@ -309,6 +312,10 @@ struct FAsyncIOSystemBase : public FIOSystem, FRunnable
 	 * @return always 0
 	 */
 	virtual DWORD Run();
+	/** Fulfills the next request that may be fulfilled now; FALSE if there is none. */
+	UBOOL FulfillNextRequest();
+	/** Fulfills what is queued, on the calling thread (GAsyncIOInline). */
+	void FulfillPendingRequests();
 	
 	/**
 	 * This is called if a thread is requested to terminate early.

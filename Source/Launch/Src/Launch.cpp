@@ -132,6 +132,77 @@ void SetShouldPauseBeforeExit(INT ErrorLevel)
 	}
 }
 
+/** TRUE once the main loop has been handed to a page's event loop (always FALSE elsewhere). */
+static UBOOL GWebLoopRuns = FALSE;
+
+#if PLATFORM_WEB
+/** One frame of the engine, called by the page's event loop; ends the engine when it asks to exit. */
+static void WebFrame()
+{
+	if( GIsRequestingExit )
+	{
+		emscripten_cancel_main_loop();
+		GWebLoopRuns = FALSE;
+		GEngineLoop.Exit();
+		appExit();
+		// the host of the page takes over: it knows this line, and the launcher is where the page goes back to
+		MAIN_THREAD_EM_ASM({
+			if (typeof window !== 'undefined') {
+				console.log('[SHELL] Engine exit requested, returning to menu');
+				setTimeout(function() { window.location.href = window.location.pathname; }, 0);
+			}
+		});
+		return;
+	}
+#if STATS
+	GFPSCounter.Update(appSeconds());
+#endif
+	{
+		SCOPE_CYCLE_COUNTER(STAT_FrameTime);
+		GEngineLoop.Tick();
+	}
+#if STATS
+	GStatManager.AdvanceFrame();
+#endif
+}
+
+/**
+ * The host page's way to run a console command (the glue's ue_abi.h): the first player's commands first, then the
+ * engine's. Called on the engine's thread, between frames. The text returned stays valid until the next call.
+ */
+extern "C" EMSCRIPTEN_KEEPALIVE char* ue_exec_command( const char* Cmd )
+{
+	static TArray<ANSICHAR> Result;
+	FStringOutputDevice Output;
+	const FString Command = UTF8_TO_TCHAR(Cmd ? Cmd : "");
+	if( appStricmp(*Command,TEXT("flushconfig")) == 0 )
+	{
+		if( GConfig )
+		{
+			GConfig->Flush( FALSE );
+		}
+	}
+	else if( GEngine )
+	{
+		UBOOL bHandled = FALSE;
+		if( GEngine->GamePlayers.Num() && GEngine->GamePlayers(0) )
+		{
+			bHandled = GEngine->GamePlayers(0)->Exec( *Command, Output );
+		}
+		if( !bHandled )
+		{
+			GEngine->Exec( *Command, Output );
+		}
+	}
+	FTCHARToUTF8 Utf8( *Output );
+	const INT Length = strlen( (const ANSICHAR*)Utf8 );
+	Result.Empty( Length + 1 );
+	Result.Add( Length + 1 );
+	appMemcpy( Result.GetData(), (const ANSICHAR*)Utf8, Length + 1 );
+	return (char*)Result.GetData();
+}
+#endif
+
 /**
  * Static guarded main function. Rolled into own function so we can have error handling for debug/ release builds depending
  * on whether a debugger is attached or not.
@@ -139,7 +210,8 @@ void SetShouldPauseBeforeExit(INT ErrorLevel)
 static INT GuardedMain( const TCHAR* CmdLine, HINSTANCE hInInstance, HINSTANCE hPrevInstance, INT nCmdShow )
 {
 	// make sure GEngineLoop::Exit() is always called.
-	struct EngineLoopCleanupGuard  { ~EngineLoopCleanupGuard() { GEngineLoop.Exit(); } } CleanupGuard;
+	// (not when the loop has been handed to the page's event loop: the engine goes on running after this returns)
+	struct EngineLoopCleanupGuard  { ~EngineLoopCleanupGuard() { if( !GWebLoopRuns ) { GEngineLoop.Exit(); } } } CleanupGuard;
 
 	// Set up minidump filename. We cannot do this directly inside main as we use an FString that requires 
 	// destruction and main uses SEH.
@@ -196,6 +268,16 @@ static INT GuardedMain( const TCHAR* CmdLine, HINSTANCE hInInstance, HINSTANCE h
 			appHideSplash();
 		}
 
+#if PLATFORM_WEB
+		if( GIsWebPage && !GIsRequestingExit )
+		{
+			// In a page the engine's thread has to return to its event loop after every frame (that is when a
+			// frame is shown, input arrives and the host's messages are heard): the loop is the browser's.
+			GWebLoopRuns = TRUE;
+			emscripten_set_main_loop( WebFrame, 0, 0 );
+			return ErrorLevel;
+		}
+#endif
 		while( !GIsRequestingExit )
 		{
 #if STATS
@@ -379,6 +461,12 @@ int main(int argc, char **argv)
 	// Static constructors ran on the program's first thread; main() and the engine are on another one there, and
 	// that is the thread the log calls its master.
 	GLog->SetCurrentThreadAsMasterThread();
+#if UT3_WEB_PAGE
+	// The page build: the host's file system has the game's folders at its root and no Binaries beside them.
+	GIsWebPage = TRUE;
+	mkdir( "/Binaries", 0777 );
+	chdir( "/Binaries" );
+#endif
 #endif
 
 	// Initialize all timing info
@@ -392,6 +480,11 @@ int main(int argc, char **argv)
 	FString CmdLine;
 	BuildUnixCommandLine(CmdLine, argc, argv);
 	ErrorLevel = GuardedMain( *CmdLine, NULL, NULL, 0 );
+	if( GWebLoopRuns )
+	{
+		// (the page's event loop calls the engine from here on; this thread goes back to it)
+		return 0;
+	}
 
 	// Final shut down.
 	appExit();

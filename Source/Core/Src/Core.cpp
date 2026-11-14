@@ -333,6 +333,7 @@ DWORD					GUglyHackFlags					= 0;						/* Flags for passing around globally hack
 #if !CONSOLE
 UBOOL					GIsEditor						= FALSE;					/* Whether engine was launched for editing */
 UBOOL					GIsUCC							= FALSE;					/* Is UCC running? */
+UBOOL					GIsWebPage						= FALSE;					/* Running in a browser page (set by the launcher of the page build) */
 UBOOL					GIsUCCMake						= FALSE;					/* Are we rebuilding script via ucc make? */
 #endif // CONSOLE
 UBOOL					GEdSelectionLock				= FALSE;					/* Are selections locked? (you can't select/deselect additional actors) */

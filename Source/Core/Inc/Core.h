@@ -1383,6 +1383,8 @@ extern class FCallbackQueryDevice*	GCallbackQuery;
 #if !CONSOLE
 extern UBOOL					GIsEditor;
 extern UBOOL					GIsUCC;
+/** The engine runs in a browser page: one thread does the engine's work and returns to its event loop every frame. */
+extern UBOOL					GIsWebPage;
 extern UBOOL					GIsUCCMake;
 #else
 #define GIsEditor				0

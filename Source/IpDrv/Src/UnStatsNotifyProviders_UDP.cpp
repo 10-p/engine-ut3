@@ -15,6 +15,10 @@
  */
 UBOOL FStatNotifyProvider_UDP::Init(void)
 {
+#if PLATFORM_WEB
+	// (no UDP there, and its two threads would come out of the page's small pool)
+	return FALSE;
+#endif
 	INT ListenPort = 13000;
 	// Read the port that is to be used for listening for client broadcasts
 	GConfig->GetInt(TEXT("StatNotifyProviders.StatNotifyProvider_UDP"),
