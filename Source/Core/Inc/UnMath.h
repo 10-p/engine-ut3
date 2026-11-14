@@ -2569,13 +2569,22 @@ public:
 	void Normalize()
 	{
 		const FLOAT SquareSum = X*X + Y*Y + Z*Z + W*W;
-		// Make sure we have a non null SquareSum. It shouldn't happen with a quaternion, but better be safe.
-		check(SquareSum > SMALL_NUMBER);
-		const FLOAT Scale = appInvSqrt(SquareSum);
-		X *= Scale; 
-		Y *= Scale; 
-		Z *= Scale;
-		W *= Scale;
+		// A null SquareSum does happen: a bone a vehicle's damage scales to nothing leaves its children a matrix
+		// without rotation. The shipped game compiled the check that stood here out and went on with what the
+		// division gave; the engine's later versions give the identity, as here.
+		if( SquareSum > SMALL_NUMBER )
+		{
+			const FLOAT Scale = appInvSqrt(SquareSum);
+			X *= Scale; 
+			Y *= Scale; 
+			Z *= Scale;
+			W *= Scale;
+		}
+		else
+		{
+			X = Y = Z = 0.0f;
+			W = 1.0f;
+		}
 	}
 
 	FLOAT SizeSquared() const
