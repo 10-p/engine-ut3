@@ -38,7 +38,7 @@ to recordings of the Windows build. To judge how the vehicles feel, alone on a m
   ./UT3-linux.sh "WAR-Torlan_Leviathan?NumPlay=1?QuickStart=1"   with the Leviathan
   ./UT3-linux.sh "WAR-TankCrossing?NumPlay=1?QuickStart=1"       tanks
   ./UT3-linux.sh "WAR-Downtown?NumPlay=1?QuickStart=1"           Necris vehicles
-In the console (F10 or Tab) "summon UTGameContent.UTVehicle_Goliath_Content" puts any vehicle class in front of
+In the console (the tilde key or F10; Tab for one line) "summon UTGameContent.UTVehicle_Goliath_Content" puts any vehicle class in front of
 you (Scorpion, Hellbender, Manta, Raptor, Cicada, SPMA, Paladin, Goliath, Leviathan, Viper, Nemesis, Fury,
 DarkWalker, Scavenger, StealthBender, NightShade: UTVehicle_<name>_Content).
 The same URLs after Binaries\UT3.exe on Windows give the reference to compare with. Known: wheeled cars and the
@@ -101,7 +101,7 @@ Switches that help when checking
   -USERDIR=<folder>                             use another folder for everything the game writes
 (On Linux the same switches go after ./UT3; a map or URL comes first.)
 
-Console (F10, or Tab for one line):
+Console (the tilde key or F10, or Tab for one line; T opens the say line):
   WHEREAMI                                      prints "x y z yaw pitch" of where you are
   TELEPORT x y z [yaw [pitch]]                  puts you exactly there: two people can look at the same view
   ToggleHUD, Pause, shot (F9: a screenshot in UTGame\ScreenShots)
@@ -138,6 +138,9 @@ The game's field of view is the horizontal one, so on a wide screen the picture 
 73.7 degrees of height at 4:3 but 58.7 at 16:9). AutoFOV, as in the sibling engines, widens the view on a screen
 wider than 4:3 so that the height stays: 90 becomes 106.3 at 16:9 and 120.5 at 21:9; nothing changes at 4:3.
   UT3 ... -ini:Engine:[ufront.AutoFOV]:AutoFOV=0     off for one run (1 = always Hor+, 2 = the default)
+  -ut3gl | -simplegl | -nullrhi                      on the command line: the renderer (full shaders, the simple
+                                                      shaders, none). A renderer chosen this way is kept for the
+                                                      next start, until another one is chosen.
   autofov off | horplus | adaptive                    in the console, for the session
 [ufront.AutoFOV] in UTGame/Config/UTEngine.ini keeps it: AutoFOV, ReferenceAspect (1.333333),
 SplitClampToFullScreen.
