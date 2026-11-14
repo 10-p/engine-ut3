@@ -15,7 +15,7 @@ Kinds: **Q** a question the owner asked that needs an answer, **W** work, **P** 
 | 5 | Linux editor quirks | Use the Windows version to learn the original behaviour. Second monitor and GTK feature tests later. | Q+W | Compare with the Windows editor under wine; fix what differs. | open |
 | 6 | Simple tier | Finish it. Ideally all shaders are simple and OpenGL ES 2 is enough: or does ES 3 stay required anyway? | Q+W | Second answer: a separate driver. Three renderers: D3D9, UT3GL (OpenGL ES 3, translated shaders), SimpleGL (OpenGL ES 2 / WebGL 1, Epic's mobile shaders only), as XOpenGL and NOpenGLES stand beside each other in engine-ut99. The simple tier's code moves into the new driver. | open |
 | 7 | Web page | Assemble and serve on all interfaces. All front end work on a branch, never merged to master. | W | Reassemble, serve, re-run tier and AutoFOV in a browser. Served over HTTPS on all interfaces, port 8095, from `frontend/serve-web-ut3`. | done |
-| 8 | AutoFOV in the front end | Do exactly what the other engines do. | W | Copy the other targets. | open |
+| 8 | AutoFOV in the front end | Do exactly what the other engines do. | W | Copy the other targets. The shared AutoFOV tests are registered for ut3 and pass (4:3 unchanged, 24:9 widens to 126.87, the off switch). | done |
 | 9 | Web crash reports | Nobody else has used it: serve it and see. | W | Covered by 7. | done |
 | 10 | Web editor | Do it, last. | W | After everything else. | open |
 | 11 | Tank turn and the rest of physics | Needs the proper A/B of 1. "What are you asking here?" | Q | Nothing was asked: it is work under 1. The tank's turn waits for the tire law. | doing |
@@ -23,11 +23,11 @@ Kinds: **Q** a question the owner asked that needs an answer, **W** work, **P** 
 | 13 | Double-buffered scene | What is it and why would the reference need it? | Q | Answer below. | dropped |
 | 14 | Pointer lock, play in a browser | Test it or serve it locally; follow the front end template, nothing original. | W | Covered by 7, with the template's pointer lock. | open |
 | 15 | Web memory and fetch sizes | Parked: needs more thought. | P | | parked |
-| 16 | Web leftovers | Finish them all. | W | Exit path, front end test spec, dependency prefetch, mouse speed under a render scale, release preset. | open |
+| 16 | Web leftovers | Finish them all. | W | Exit path, front end test spec, dependency prefetch, mouse speed under a render scale, release preset. Done: the shipping preset `wasm-perf` (the page's engine; the checked build is its debug engine). The exit line was there already. Open: dependency prefetch (needs a UE3 package reader in the front end's glue), mouse speed under a render scale, the test blocks nobody wrote for ut3. | doing |
 | 17 | Idle threads spin | Stop them, without breaking function or speed of what runs today. | W | | open |
-| 18 | OpenGL gaps | Were they in the D3D9 renderer? Then all go in, and work on WebGL. | Q+W | Answer below. | open |
+| 18 | OpenGL gaps | Were they in the D3D9 renderer? Then all go in, and work on WebGL. | Q+W | Answer below. Done: instancing (foliage draws; Torlan against the Direct3D frame). Open: hardware-filtered shadows. | doing |
 | 19 | OpenGL coverage | No moving A/B. Maps without bots, WHEREAMI and TELEPORT. | W | Pinned views: vehicles, terrain, fog volumes. | open |
-| 20 | First-draw stall | Fine if cached for later. What was the plan to avoid it? | Q | Answer below. | open |
+| 20 | First-draw stall | Fine if cached for later. What was the plan to avoid it? | Q | Answer below. The pair list ships with the page and the page keeps a visitor's additions; pairs are linked during loading without waiting for the driver. Not measured: a first visit's stalls in a real browser (a headless run showed frames of about a second in the first seconds of a match). | done |
 | 21 | ES 3 / WebGL 2 gaps | Fix them: the goal is the web, WebGL first. | W | | open |
 | 22 | Shader compiling without D3DX | Linux and web must run without Windows. What is missing? | Q+W | Answer below. | open |
 | 23 | A/B views are stills | Acceptable. | P | | dropped |
