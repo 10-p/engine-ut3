@@ -14,6 +14,7 @@
 HERE=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$HERE/EditorUser" "$HERE/UTGame/CookedPC/CustomMaps"
 [ "${UT3_ED_SANDBOXED_ICONS:-0}" = 1 ] || PATH="$HERE/Binaries/gtk-helpers:$PATH"
-export PATH LC_NUMERIC=C
+# (X11 for SDL and GTK: the editor's views are X11 child windows; the program says so itself too)
+export PATH LC_NUMERIC=C SDL_VIDEODRIVER=x11 GDK_BACKEND=x11
 cd "$HERE/Binaries" && exec ./UT3Ed editor "$@" -seekfreeloading '-USERDIR=../EditorUser' \
   '-ini:Editor:[Directories]:UNR=..\UTGame\CookedPC\CustomMaps\'

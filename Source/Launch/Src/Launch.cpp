@@ -521,6 +521,17 @@ int main(int argc, char **argv)
 #endif
 #endif
 
+#if HAVE_WXWIDGETS && !PLATFORM_WEB
+	// The editor's viewports are X11 child windows of the toolkit's windows (SDL2ChildWindowX11.cpp): SDL and the
+	// toolkit both go through the X server, on a Wayland desktop through the one it provides. Said before
+	// anything starts either of them (the renderer starts SDL's video early, and SDL prefers Wayland).
+	if( argc > 1 && strcasecmp( argv[1], "editor" ) == 0 )
+	{
+		setenv( "SDL_VIDEODRIVER", "x11", 1 );
+		setenv( "GDK_BACKEND", "x11", 1 );
+	}
+#endif
+
 	// Initialize all timing info
 	appInitTiming();
 	// default to no game
