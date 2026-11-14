@@ -7,7 +7,8 @@ Start
 -----
   Windows:  Binaries\UT3.exe                 the game
             Binaries\UT3.com <arguments>     the same from a console window, with the log printed there
-  Linux:    cd Binaries && ./UT3             needs the 32-bit SDL 2 and OpenAL Soft libraries of the system
+  Linux:    ./UT3-linux.sh [map] [switches]  (or: cd Binaries && ./UT3)
+                                             needs the 32-bit SDL 2 and OpenAL Soft libraries of the system
                                              (Debian and Ubuntu: libsdl2-2.0-0:i386 libopenal1:i386) and a
                                              32-bit OpenGL driver
 
@@ -27,6 +28,22 @@ Not there yet: online play and the server browser (LAN only), movies (start-up, 
 cinematics are skipped), facial animation, game controllers; on Linux also maps or mods whose materials have to
 be compiled (the shader compiler is Direct3D's: start such a mod once on Windows with -d3d9 and Linux uses what
 that wrote).
+
+Vehicles (physics)
+------------------
+Windows drives on PhysX 2.7, as retail does; Linux on PhysX 3.4 behind the same calls, with a wheel model fitted
+to recordings of the Windows build. To judge how the vehicles feel, alone on a map with them:
+  ./UT3-linux.sh "VCTF-Sandstorm?NumPlay=1?QuickStart=1"         a vehicle capture-the-flag map
+  ./UT3-linux.sh "WAR-Torlan?NumPlay=1?QuickStart=1"             Warfare, Axon vehicles
+  ./UT3-linux.sh "WAR-Torlan_Leviathan?NumPlay=1?QuickStart=1"   with the Leviathan
+  ./UT3-linux.sh "WAR-TankCrossing?NumPlay=1?QuickStart=1"       tanks
+  ./UT3-linux.sh "WAR-Downtown?NumPlay=1?QuickStart=1"           Necris vehicles
+In the console (F10 or Tab) "summon UTGameContent.UTVehicle_Goliath_Content" puts any vehicle class in front of
+you (Scorpion, Hellbender, Manta, Raptor, Cicada, SPMA, Paladin, Goliath, Leviathan, Viper, Nemesis, Fury,
+DarkWalker, Scavenger, StealthBender, NightShade: UTVehicle_<name>_Content).
+The same URLs after Binaries\UT3.exe on Windows give the reference to compare with. Known: wheeled cars and the
+Goliath's driving and moving turns follow the reference closely; the Goliath turns too fast on the spot; hover
+and flying vehicles, the Leviathan and the walkers have not been compared yet.
 
 Window, input and renderer
 --------------------------
