@@ -503,6 +503,9 @@ struct FOpenGLSimpleBinding
 struct FOpenGLProgram
 {
 	GLuint	Program;
+	/** A program whose compiling and linking were asked for ahead of use and not looked at since, and the vertex shader object it was made from. */
+	GLuint	PendingProgram;
+	GLuint	PendingVertexObject;
 	GLint	VertexConstantsLocation;
 	GLint	PixelConstantsLocation;
 	GLint	PosFixLocation;

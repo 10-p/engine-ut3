@@ -102,6 +102,11 @@ void FOpenGLDynamicRHI::OnShaderDeleted(FOpenGLShaderBase* Shader)
 				CurrentProgram = 0;
 			}
 			GL.DeleteProgram(It.Value()->Program);
+			if( It.Value()->PendingProgram )
+			{
+				GL.DeleteProgram(It.Value()->PendingProgram);
+				GL.DeleteShader(It.Value()->PendingVertexObject);
+			}
 			delete It.Value();
 			It.RemoveCurrent();
 			// bound shader states look their program up again
@@ -309,7 +314,7 @@ void FOpenGLDynamicRHI::OnShaderCreated(FOpenGLShaderBase* Shader)
 }
 
 /** Compiles the GLSL of a translated shader; 0 when the driver refuses it. */
-static GLuint CompileShader(FOpenGLShaderBase* Shader,DWORD LinkedVaryingMask)
+static GLuint CompileShader(FOpenGLShaderBase* Shader,DWORD LinkedVaryingMask,UBOOL bWait=TRUE)
 {
 	FGLSLText Source;
 	D3D9ToGLSL_Assemble(Shader->Translation,LinkedVaryingMask,GOpenGLES != 0,Source);
@@ -318,6 +323,11 @@ static GLuint CompileShader(FOpenGLShaderBase* Shader,DWORD LinkedVaryingMask)
 	const GLchar* Text = *Source;
 	GL.ShaderSource(Object,1,&Text,NULL);
 	GL.CompileShader(Object);
+	if( !bWait )
+	{
+		// (asking for the result would wait for it; a shader that does not compile shows when its program is linked)
+		return Object;
+	}
 	GLint bCompiled = 0;
 	GL.GetShaderiv(Object,GL_COMPILE_STATUS,&bCompiled);
 	if( !bCompiled )
@@ -341,37 +351,50 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 	FOpenGLProgramKey Key;
 	Key.VertexShader = VertexShader;
 	Key.PixelShader = PixelShader;
+	// A pair linked ahead of use (while a level loads) is only asked for: the driver, or the browser, compiles it
+	// on threads of its own meanwhile, and what came of it is looked at when the pair is first drawn with.
 	FOpenGLProgram* Program = Programs.FindRef(Key);
+	GLuint Object = 0;
+	GLuint VertexObject = 0;
+	UBOOL bFromBinary = FALSE;
+	UBOOL bLinked = FALSE;
 	if( Program )
 	{
-		return Program;
+		if( !Program->PendingProgram || bAhead )
+		{
+			return Program;
+		}
+		Object = Program->PendingProgram;
+		VertexObject = Program->PendingVertexObject;
+		Program->PendingProgram = Program->PendingVertexObject = 0;
+		bLinked = TRUE;
 	}
-
-	Program = new FOpenGLProgram;
-	appMemzero(Program,sizeof(FOpenGLProgram));
-	Program->VertexConstantsLocation = Program->PixelConstantsLocation = Program->PosFixLocation = Program->AlphaTestLocation = -1;
-	Programs.Set(Key,Program);
-	if( !VertexShader->bTranslated || !PixelShader->bTranslated )
+	else
 	{
-		return Program;
+		Program = new FOpenGLProgram;
+		appMemzero(Program,sizeof(FOpenGLProgram));
+		Program->VertexConstantsLocation = Program->PixelConstantsLocation = Program->PosFixLocation = Program->AlphaTestLocation = -1;
+		Programs.Set(Key,Program);
+		if( !VertexShader->bTranslated || !PixelShader->bTranslated )
+		{
+			return Program;
+		}
 	}
 
 	const DOUBLE StartTime = appSeconds();
 	FOpenGLProgramKeyHash HashKey;
 	HashKey.VertexShader = VertexShader->CodeHash;
 	HashKey.PixelShader = PixelShader->CodeHash;
-	GLuint Object = 0;
-	UBOOL bFromBinary = FALSE;
 
 	// The program as this driver linked it before.
-	FProgramBinary* Binary = bProgramCacheEnabled ? ProgramBinaries.FindRef(HashKey) : NULL;
+	FProgramBinary* Binary = (bProgramCacheEnabled && !Object) ? ProgramBinaries.FindRef(HashKey) : NULL;
 	if( Binary )
 	{
 		Object = GL.CreateProgram();
 		GL.ProgramBinary(Object,Binary->Format,&Binary->Data(0),Binary->Data.Num());
-		GLint bLinked = 0;
-		GL.GetProgramiv(Object,GL_LINK_STATUS,&bLinked);
-		if( bLinked )
+		GLint bTaken = 0;
+		GL.GetProgramiv(Object,GL_LINK_STATUS,&bTaken);
+		if( bTaken )
 		{
 			bFromBinary = TRUE;
 		}
@@ -393,9 +416,9 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 		// it is compiled for the pair.
 		if( !PixelShader->Shader )
 		{
-			PixelShader->Shader = CompileShader(PixelShader,0);
+			PixelShader->Shader = CompileShader(PixelShader,0,!bAhead);
 		}
-		const GLuint VertexObject = CompileShader(VertexShader,PixelShader->Translation.VaryingMask);
+		VertexObject = CompileShader(VertexShader,PixelShader->Translation.VaryingMask,!bAhead);
 		if( PixelShader->Shader && VertexObject )
 		{
 			Object = GL.CreateProgram();
@@ -406,9 +429,25 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 			GL.AttachShader(Object,VertexObject);
 			GL.AttachShader(Object,PixelShader->Shader);
 			GL.LinkProgram(Object);
-			GLint bLinked = 0;
-			GL.GetProgramiv(Object,GL_LINK_STATUS,&bLinked);
-			if( !bLinked )
+			bLinked = TRUE;
+			if( bAhead )
+			{
+				Program->PendingProgram = Object;
+				Program->PendingVertexObject = VertexObject;
+				NumProgramsLinkedAhead++;
+				ProgramCompileSeconds += appSeconds() - StartTime;
+				return Program;
+			}
+		}
+	}
+
+	if( bLinked && !bFromBinary )
+	{
+		if( Object )
+		{
+			GLint bLinkedWell = 0;
+			GL.GetProgramiv(Object,GL_LINK_STATUS,&bLinkedWell);
+			if( !bLinkedWell )
 			{
 				if( GLog )
 				{
