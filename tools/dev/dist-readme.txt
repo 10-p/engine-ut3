@@ -21,11 +21,12 @@ No product key is asked for: the key only existed for the GameSpy service, which
 What to expect
 --------------
 Works: the menus, Instant Action and Campaign start, all 66 maps, bots, the HUD, sound (OpenAL), published mods
-(see below), physics on Windows.
+(see below), SpeedTree trees, physics (PhysX 2.7 on Windows; on Linux PhysX 3.4 behind the same calls: vehicles
+drive and ragdolls fall, handling is close to Windows' but not identical, and there is no cloth).
 Not there yet: online play and the server browser (LAN only), movies (start-up, loading screens and campaign
-cinematics are skipped), facial animation, SpeedTree trees, game controllers; on Linux also physics (vehicles,
-ragdolls, cloth) and maps or mods whose materials have to be compiled (the shader compiler is Direct3D's: start
-such a mod once on Windows with -d3d9 and Linux uses what that wrote).
+cinematics are skipped), facial animation, game controllers; on Linux also maps or mods whose materials have to
+be compiled (the shader compiler is Direct3D's: start such a mod once on Windows with -d3d9 and Linux uses what
+that wrote).
 
 Window, input and renderer
 --------------------------
