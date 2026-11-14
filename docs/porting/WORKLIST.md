@@ -1,0 +1,218 @@
+# Work list
+
+The owner's answers to the numbered list of pending things, and what follows from each. Order of work: every
+question is answered first (the "Answer" lines), then the work starts. A line is edited as its item moves:
+`open`, `doing`, `done`, `parked` (the owner's word), `dropped`, `waits` (on the owner).
+
+Kinds: **Q** a question the owner asked that needs an answer, **W** work, **P** parked or dropped.
+
+| # | Item | Owner's answer (short) | Kind | What is done about it | State |
+|---|---|---|---|---|---|
+| 1 | Vehicle feel | Hoverboards swing and fling until the rider hits the ground, sometimes fatally; bots stop using them. Fixes must be generic (a general damping fault is suspected). A/B at the level of function calls with arguments, as the Karma work did. Is the 2.7.3 SDK usable; can the Windows original be used for the tests? | Q+W | Answer below. Function-level A/B harness, then the damping fault, then the hoverboard. | open |
+| 2 | Crashes gone? | Still testing. | P | Nothing until the owner reports. | waits |
+| 3 | SpeedTree licence | Dropped: nor is UE3 itself. | P | Item removed from the open list. | dropped |
+| 4 | Linux editor windows | Open them and work them a little: clicks, dialogs. | W | Kismet, material editor, property windows, UI editor, generic browser actions. | open |
+| 5 | Linux editor quirks | Use the Windows version to learn the original behaviour. Second monitor and GTK feature tests later. | Q+W | Compare with the Windows editor under wine; fix what differs. | open |
+| 6 | Simple tier | Finish it. Ideally all shaders are simple and OpenGL ES 2 is enough: or does ES 3 stay required anyway? | Q+W | Answer below. Remaining passes. | open |
+| 7 | Web page | Assemble and serve on all interfaces. All front end work on a branch, never merged to master. | W | Reassemble, serve, re-run tier and AutoFOV in a browser. | open |
+| 8 | AutoFOV in the front end | Do exactly what the other engines do. | W | Copy the other targets. | open |
+| 9 | Web crash reports | Nobody else has used it: serve it and see. | W | Covered by 7. | open |
+| 10 | Web editor | Do it, last. | W | After everything else. | open |
+| 11 | Tank turn and the rest of physics | Needs the proper A/B of 1. "What are you asking here?" | Q | Nothing was asked: it is work under 1. | open |
+| 12 | PhysX 2.7.2 vs 2.7.3 | Did the 2.7.3 SDK with Linux binaries not work? | Q | Answer below. | open |
+| 13 | Double-buffered scene | What is it and why would the reference need it? | Q | Answer below. | open |
+| 14 | Pointer lock, play in a browser | Test it or serve it locally; follow the front end template, nothing original. | W | Covered by 7, with the template's pointer lock. | open |
+| 15 | Web memory and fetch sizes | Parked: needs more thought. | P | | parked |
+| 16 | Web leftovers | Finish them all. | W | Exit path, front end test spec, dependency prefetch, mouse speed under a render scale, release preset. | open |
+| 17 | Idle threads spin | Stop them, without breaking function or speed of what runs today. | W | | open |
+| 18 | OpenGL gaps | Were they in the D3D9 renderer? Then all go in, and work on WebGL. | Q+W | Answer below. | open |
+| 19 | OpenGL coverage | No moving A/B. Maps without bots, WHEREAMI and TELEPORT. | W | Pinned views: vehicles, terrain, fog volumes. | open |
+| 20 | First-draw stall | Fine if cached for later. What was the plan to avoid it? | Q | Answer below. | open |
+| 21 | ES 3 / WebGL 2 gaps | Fix them: the goal is the web, WebGL first. | W | | open |
+| 22 | Shader compiling without D3DX | Linux and web must run without Windows. What is missing? | Q+W | Answer below. | open |
+| 23 | A/B views are stills | Acceptable. | P | | dropped |
+| 24 | Cascade | Build it and test it: a key part of the editor. | W | | open |
+| 25 | COLLADA, FaceFX Studio, source control | Why is COLLADA missing (open libraries exist)? FaceFX Studio may stay out. What is source control? | Q+W | Answer below. COLLADA import. | open |
+| 26 | ExampleGame editor | Remove ExampleGame: this is the UT3 engine. | W | With 48. | open |
+| 27 | Bink movies | Are movies the only thing to transcode? Then decode Bink ourselves (libavcodec, LGPL); the web transcodes to VP9 or AV1. | Q+W | Answer below. | open |
+| 28 | FaceFX | Why compiled out? Say exactly what is missing so the owner can look for it. | Q | Answer below. | open |
+| 29 | Online service | Stays gone. Needed: dedicated servers, listen servers, server browser by broadcast discovery. | W | | open |
+| 30 | Front end pages | Follow the other engines to the letter. | W | With 7, 8, 14, 16. | open |
+| 31 | Audio comparisons | OpenAL Soft is accepted. | P | | dropped |
+| 32 | Mods at play | Play through them, run custom scripts. | W | | open |
+| 33 | Reconstructed natives | Can this be tested? | Q+W | Answer below. | open |
+| 34 | Natives that do nothing | The offline server list matters. Remove the CD key and account requirement. | W | With 29. | open |
+| 35 | Members retail drives natively | Check. Is demo recording simulation driven or position driven? | Q+W | Answer below. | open |
+| 36 | Web admin | What does it give? If hard, remove or disable. | Q | Answer below. | open |
+| 37 | Warning counts | How can this be better? | Q | Answer below. | open |
+| 38 | SDL client coverage | What do you suggest? | Q | Answer below. | open |
+| 39 | Exclusive fullscreen | Check it properly. | W | | open |
+| 40 | `-windrv` double clicks | Do you know the cause? If not, leave it for real Windows. | Q | Answer below. | open |
+| 41 | Unix file layer | Test it. | W | Case in every path component, `-usehomedir`. | open |
+| 42 | Compilers | How does WebAssembly build? Can GCC build it, for parity with the other engines? | Q+W | Answer below. | open |
+| 43 | `-ResX/-ResY` under wine | Is it a problem? An easy fix? | Q | Answer below. | open |
+| 44 | Fault after a critical error | Fix it. | W | | open |
+| 45 | Unreal Console | Fix it. Also: the console and the say line cannot be opened in the Linux game. | W | Console key first. | open |
+| 46 | Splash and icons | Do we have them? Then use them. | Q+W | Answer below. | open |
+| 47 | Shader types missing in the null build | Why is this an issue? | Q | Answer below. | open |
+| 48 | ExampleGame content | Retire it. | W | With 26. | open |
+| 49 | Script compiler behaviour | Investigate? What does it bring? | Q | Answer below. | open |
+| 50 | Housekeeping | Delete what is recreated automatically. | W | | open |
+| E1 | A real Windows machine | Available on request; taking it removes this machine's GPU. | P | Ask only when wine cannot answer. | waits |
+| E2 | Renderer choice on the web | Three: UT3GL, SimpleGL, Null. Sticky. | W | As the other targets declare theirs. | open |
+
+## Answers
+
+From the code and the records, before any work started. "Decision" is what the work follows unless the owner
+says otherwise.
+
+**1, 11, 12. Physics A/B, the 2.7.3 SDK, the Windows original.**
+The 2.7.3 SDK is on disk and was never tried: `../epic-sources/phys-x-sdk.zip` holds the installers for 2.7.3 and
+2.7.2, Windows and Linux (i386, with headers). What was deleted was `../epic-sources/physx/`, an interrupted
+52 MB unpack whose files are all in the zip. Nothing records the Linux libraries being run: that was a miss, not
+a failure of theirs. They are for evaluation and non-commercial use, so they serve the local A/B only, as the
+AGEIA Windows binaries do.
+Today's harness (`tools/dev/phystest`) drives whole vehicles and compares positions: the level the owner calls
+unpredictable. It cannot drive a hoverboard at all (the board needs a rider).
+Decision: a test program of single Nx calls (a body with damping, a force in each force mode, a D6 drive with
+spring and damping, a soft limit, a wheel on a plane, a dominance pair, fixed and split time steps), built twice
+on Linux: once against the real 2.7.3 library, once against `NxCompat` over 3.4. Same calls, same arguments, the
+numbers compared step by step. No game, no wine, no vehicle. The Windows arm of the same program runs under wine
+against retail's own 2.7.3.7 DLLs to check that the Linux 2.7.3 library and retail's agree. The Windows reference
+build moves from 2.7.2 to 2.7.3 with the SDK's headers (convex data is cooked again at load: there is no 2.7.3
+`NxQuickLoad.lib`, which was Epic's own).
+Two faults in the layer already stand out for the hoverboard, both generic: (a) a joint drive's damping is
+dropped when only the position bit is set, which is how the engine sets the board's upright spring and every
+bone spring: they run undamped; (b) PhysX 2.7's dominance groups act on joints as well as contacts ("the rider
+of a vehicle" is its documented use), PhysX 3.4's on contacts only, and the layer does nothing for joints: the
+rider's ragdoll pulls the board around. The harness says which reading 2.7.3 takes before anything is changed.
+Item 11 asked nothing: the tank's turn (2.25 times too fast) is work for the same harness.
+
+**13. The double-buffered scene.** PhysX 2.7 had an optional wrapper (`Nxd`) that queues changes made to a scene
+while it is simulating on another thread and applies them afterwards. Retail's exe has it linked, and uses it
+only on maps that set `WorldInfo.bSupportDoubleBufferedPhysics`, on machines with two or more threads. Neither
+side of the A/B uses it, so it does not skew the comparison; it changes cloth most. Decision: the reference does
+not need it; the item is dropped, after one check of whether any retail map sets the flag.
+
+**6. Would OpenGL ES 2 do if every shader were a simple one?** No. The driver itself needs ES 3, whatever the
+shaders: GLSL ES 3.00 text, up to 251 vertex uniform vectors (ES 2 promises 128), sampler objects, vertex array
+objects, framebuffer blits (multisample resolve, depth copy, showing the frame), multisample renderbuffers,
+occlusion queries, buffer range mapping, 32-bit indices, half-float attributes, single and two channel, float and
+sRGB formats, mipmaps on textures of any size. An ES 2 renderer would be a second driver. WebGL 2 is in every
+current browser. Decision: the tier is finished on ES 3 / WebGL 2; its purpose is speed on weak GPUs.
+
+**18. Were the three in the D3D9 renderer?** Yes, all three.
+Instancing: used for foliage, terrain foliage and instanced mesh particles; and with it off, the engine does not
+draw foliage at all, so this is a missing feature on OpenGL, not a slower path. WebGL 2 has it in core: it goes in.
+Depth-texture shadows: D3D9 uses hardware percentage-closer filtering where the card has it; OpenGL falls back
+to the manual filter on a colour target. WebGL 2 has depth textures and shadow samplers in core: it goes in (the
+translator has to learn which sampler is a shadow sampler). The Fetch4 variant was for ATI cards and needs
+`textureGather`, which WebGL 2 lacks: not needed beside hardware filtering.
+Depth bounds test: an NVIDIA-only optimization in D3D9 (skip pixels outside a light's depth range), with clip
+planes as its fallback. WebGL has neither. The picture is the same without it. Decision: stays a no-op.
+
+**20. Is a first-draw compile cached? What was the plan?** On Linux and Windows yes: the list of shader pairs and
+the driver's linked programs are kept, and listed pairs are linked while a level loads. In a browser no, today:
+program binaries are off there and the pair list is neither served nor saved, so every visit compiles at first
+draw. Plan: serve the pair list the map census drew with the page and keep the visitor's additions with the saved
+files; link the list during loading; use `KHR_parallel_shader_compile` so linking does not block the frame.
+
+**22. What is missing to compile shaders without Windows?** The translator turns compiled Direct3D bytecode into
+GLSL: that exists and covers every shader in retail's caches. What is missing is the step before it, for a
+material that has no compiled shader anywhere: HLSL source to bytecode, which only Direct3D's D3DX library does
+today. It bites three mods of the test set (Radiant, Suraj, Domination) and any material edited in the editor.
+Candidate: vkd3d-shader's HLSL compiler (C, LGPL, writes shader model 3 bytecode with its constant table); it was
+named in the plan and never evaluated. Decision: evaluate it against Epic's shader sources first (compile retail
+materials and compare with retail's cached bytecode by drawing), then build it into Linux and web.
+
+**25. COLLADA, source control.** Epic used FCollada 1.14 (MIT licence). The 2008 drop does not carry it, which is
+why it was cut; the March 2007 drop has its full source. Decision: build it from there and turn the import back
+on. "Source control" is the editor's client for Microsoft's source-control plug-in interface (in practice
+Perforce: check a package out from inside the editor). Windows only, inert without a provider: left as it is.
+FaceFX Studio stays out.
+
+**27. Are movies the only thing to transcode?** On desktops yes. All 22 movies are Bink 1 (revision `i`),
+1.8 GB; libavcodec decodes that video and its audio (LGPL). Decision: no transcode on desktops: a small static
+libavcodec with only the Bink decoders and demuxer, behind the engine's movie player and movie textures. For the
+web the movies are transcoded when the page is assembled (VP9; the cinematics are 160 to 360 MB each as Bink),
+played the way the front end's other targets play theirs if they do, else by the same libavcodec in the page.
+
+**28. FaceFX.** It is compiled out because the January 2008 drop has no `External/FaceFX` folder, which the
+engine's glue includes and links. On disk: FaceFX SDK 1.61 source (March 2007 drop) and 1.74 source with a Linux
+library (2011 and 2013 drops). Retail and Epic's 2008 exe both report 1.71. The exact missing thing: **OC3
+Entertainment FaceFX SDK 1.7.1** (`FxSDK`, `FX_SDK_VERSION 1710`): the `FxSDK/Inc` and `FxSDK/Src` folders, as
+they sat in `Development/External/FaceFX` of an Unreal Engine 3 drop from late 2007 or early 2008. Not strictly
+needed: 1.74's source reads older data, and fitting it to the 2008 glue is the fallback. Decision: 1.74 unless
+1.71 turns up.
+
+**33. Can reconstructed natives be tested?** Yes. Retail's exe runs under wine and takes the same `-exec=` files.
+A small test mutator (script, loaded by both as any mod is) spawns the Titan Pack actors, runs a Betrayal round
+with bots and logs their state every tick; the two logs are compared. Achievements: the same actions, then the
+profile's bytes compared.
+
+**35. Demo recording: simulation or position driven?** Position driven. A demo is the stream of network packets a
+client would have received, replayed into a client-like world. Vehicles simulate locally between corrections and
+are pulled to the recorded rigid-body states; ragdolls are local only. It cannot replay forces through the engine,
+so it does not help a call-level physics comparison. The demo flags retail sets natively are work (item 35).
+
+**36. Web admin.** `UWeb` is a small HTTP server inside a game server; with the WebAdmin package it gives a server
+owner a page for the current game, chat, a console, map lists, voting and admins. Retail ships it off
+(`bEnabled=false`), without the page templates and without WebAdmin's compiled script. Its natives here are
+written and have never run. Decision: keep it, off as retail has it; one short run of its test page on a
+dedicated server; not in the web build (a page cannot listen on a port).
+
+**37. Warning counts.** Retail's exe needs no renderer as a dedicated server. Improvement: the census runs every
+map as a dedicated server with bots on retail's exe (under wine) and on ours, for the same time, strips times and
+addresses from the logs and compares warnings by text, per map, in one table.
+
+**38. SDL client coverage, suggestion.** Now: SDL's own Wayland driver on this desktop (it is a Wayland session);
+keys by position as the sibling engines map them (layout independent); game controllers and text input copied
+from `engine-uc2`'s client, which the web needs anyway. Later: other window managers and two monitors when at
+hand; real Windows with the Windows machine.
+
+**40. `-windrv` double clicks.** The cause is not known. It happens with retail's exe too under wine; the legacy
+client reads buttons from window messages and from DirectInput, which is a suspect and no more. Left for real
+Windows.
+
+**42. Compilers.** WebAssembly is built by Emscripten, which is Clang; there is no GCC for it, and the sibling
+engines build their web targets the same way. Their Linux builds use the system GCC and their Windows builds
+MinGW GCC. GCC 15 with 32-bit support is installed here. Decision: a GCC build of the Linux tree that passes the
+same checks, then GCC as the Linux default as the siblings have it, Clang kept as the second compiler. Windows
+stays on Clang in Microsoft mode while it links the AGEIA and D3DX binaries.
+
+**43. `-ResX/-ResY` under wine without a window manager.** Not a problem for anyone: it shows only on the private
+test display, on both exes alike. No cause is recorded, so no easy fix is known. Dropped.
+
+**45. Console and say line.** The full console is on F10 and the quick console on Tab, as retail UT3 binds them
+(the tilde key is not bound in UT3). The say line (T) cannot open: our local online subsystem leaves
+`CanCommunicate` without a body, so the game is told chat is disabled. That is a fault of ours and is fixed
+first. Keys are also read by layout instead of by position, unlike the sibling engines: changed with it.
+Unreal Console: Epic's header with the port numbers is in the tree under a lower-case name and a rewritten one
+is used, with two ports swapped: the fix is to use Epic's.
+
+**46. Splash and icons.** We have them: the icons in Epic's drops, the splash bitmaps in the retail install.
+Windows: the resource file is not compiled today, so the exe has the default icon (the splash already shows when
+the file is present). Linux: no splash and no window icon. Both are done.
+
+**47. Shader types missing in the null build.** Not an issue: a null renderer never draws them and nothing is
+marked stale. Dropped.
+
+**49. Script compiler behaviour.** Understanding it would bring nothing practical: it decides only which
+generated header a native class is written to, and a wrong guess shows as a build error, not as game behaviour.
+Dropped.
+
+**5. Linux editor quirks.** From the Windows code: a click gives a view the keyboard and it keeps it wherever
+the pointer goes, so the Linux behaviour is wrong and is fixed. The command box keeping its text after Enter is
+Epic's own behaviour: left. Both are confirmed against the Windows editor under wine.
+
+**8, E2, 7, 14. What the front end's other targets do.** AutoFOV has no launcher option anywhere: it is a
+`[ufront.AutoFOV]` section in each engine's web ini and a shared browser test. Renderer choice is a list in the
+target's data; stickiness is the engine's job (it writes a successful choice to its ini, which the page keeps),
+so the three entries need the engine's select-and-persist as engine-ut99 has it. Serving binds all interfaces by
+default; a LAN address needs TLS, with the certificate the original front end already has. Pointer lock is the
+shared shell's and needs nothing from a target.
+
+**29, 34. Online.** The CD key check and the login screen are already gone here (the local subsystem accepts any
+key and always has a local player). LAN broadcast discovery exists in Epic's code (`FLanBeacon`) and has never
+been run; a client joining a server and a listen server have never been tried; the offline server list natives
+only log. All of that is work.
