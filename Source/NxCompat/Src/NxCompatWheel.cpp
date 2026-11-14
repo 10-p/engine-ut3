@@ -58,6 +58,12 @@ public:
 	}
 };
 
+/**
+ * How much more a wheel's spring and tire stiffness numbers count than their plain product with a length or a
+ * slip, in PhysX 2.7: fitted to the reference's records, the same at every frame and step length tried.
+ */
+static const PxReal NpWheelForceScale = 4.35f;
+
 /** The body's velocity at a point, with what the wheels stepped before this one have already changed of it. */
 static PxVec3 NpVelocityAt( NpActor* Actor, const PxVec3& Point )
 {
@@ -183,7 +189,7 @@ void NpWheelShape::Step( NxReal Dt )
 	const PxReal Compression = Travel - PxMax( Buffer.block.distance - Radius, 0.0f );
 	const PxVec3 SpringDir = (Desc.wheelFlags & NX_WF_WHEEL_AXIS_CONTACT_NORMAL) ? Up : Normal;
 	const PxReal Closing = -RelVel.dot(SpringDir);
-	const PxReal SpringScale = 4.35f, DamperScale = 8.7f;
+	const PxReal SpringScale = NpWheelForceScale, DamperScale = 2.0f * NpWheelForceScale;
 	PxReal Load = SpringScale * Desc.suspension.spring * (Compression + Desc.suspension.targetValue * (Travel + Radius)) + DamperScale * Desc.suspension.damper * Closing;
 	if( Load < 0.0f )
 	{
@@ -240,19 +246,20 @@ void NpWheelShape::Step( NxReal Dt )
 	}
 	const PxReal Rim = AxleSpeed * Radius;
 
-	// Slip: along, how much faster the rim runs than the ground as a share of the ground's speed (not less than
-	// a walking pace: the record's slips at a standstill fit 1.5); across, the angle of the motion.
+	// Slip: along, how much faster the rim runs than the ground as a share of the faster of the two (not less
+	// than a walking pace: the record's slips at a standstill fit 1.5); across, the angle of the motion.
 	const PxReal SlipSpeed = Rim - SpeedAlong;
-	const PxReal SlipAlong = SlipSpeed / PxMax( ::fabsf(SpeedAlong), 1.5f );
+	const PxReal SlipAlong = SlipSpeed / PxMax( PxMax( ::fabsf(SpeedAlong), ::fabsf(Rim) ), 1.5f );
 	const PxReal SlipAcross = ::atan2f( SpeedAcross, PxMax( ::fabsf(SpeedAlong), 0.5f ) );
 
 	// The most the tire holds, along and across: the tire function's value at the slip, times the load (the
-	// clamped model) or the function's stiffness.
+	// clamped model) or the function's stiffness. A stiffness counts, like the suspension's spring, 4.35 times:
+	// a Goliath's tracks push with about that much of the product in the reference's record.
 	const bool bClamped = (Desc.wheelFlags & NX_WF_CLAMPED_FRICTION) != 0;
 	const PxReal MaxAlong = NpTireValue( Desc.longitudalTireForceFunction, (Desc.wheelFlags & NX_WF_INPUT_LNG_SLIPVELOCITY) ? SlipSpeed : SlipAlong )
-		* (bClamped ? Load : Desc.longitudalTireForceFunction.stiffnessFactor) * Dt;
+		* (bClamped ? Load : NpWheelForceScale * Desc.longitudalTireForceFunction.stiffnessFactor) * Dt;
 	const PxReal MaxAcross = NpTireValue( Desc.lateralTireForceFunction, (Desc.wheelFlags & NX_WF_INPUT_LAT_SLIPVELOCITY) ? SpeedAcross : SlipAcross )
-		* (bClamped ? Load : Desc.lateralTireForceFunction.stiffnessFactor) * Dt;
+		* (bClamped ? Load : NpWheelForceScale * Desc.lateralTireForceFunction.stiffnessFactor) * Dt;
 
 	// Across: the impulse that would stop the sideways motion, as far as the tire holds.
 	PxReal ImpulseAcross = -SpeedAcross * NpEffectiveMass( Body, Point, AcrossGround );

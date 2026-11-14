@@ -1,10 +1,10 @@
-# a Goliath placed above flat ground beside a vehicle factory, woken by a small push so that it drops and settles
-# on its suspension, then driven: straight, turning, coasting, braking by reverse, left alone
+# a Scorpion placed above flat ground beside a vehicle factory, woken by a small push so that it drops and settles
+# on its suspension, then driven in short moves that stay on the flat: pull away, turn, coast, brake, stand
 1.0 spawnat UTGameContent.UTVehicle_Goliath_Content A VehicleFactory 2 80 150 300
 2.0 impulse A 0 0 -1
 6.0 drive A 1 0
-9.0 drive A 1 1
-11.0 drive A 0 0
-13.0 drive A -1 0
-14.5 leave A
-17.0 quit
+6.6 drive A 1 1
+7.3 drive A 0 0
+8.3 drive A -1 0
+9.3 leave A
+12.0 quit

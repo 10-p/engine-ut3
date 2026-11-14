@@ -1125,9 +1125,18 @@ void appUpdateTimeAndHandleMaxTickRate()
 #endif
 
 	// Calculate delta time and update time.
+	// -benchmarkfps=<n>: every frame is 1/n seconds long, whatever the clock says (a dedicated server's frames are
+	// otherwise as long as its tick rate makes them): for tests that must step alike in two builds, and for tests
+	// of what depends on the frame's length.
+	static FLOAT FixedFPS = -1.f;
+	if( FixedFPS < 0.f && (!Parse( appCmdLine(), TEXT("benchmarkfps="), FixedFPS ) || FixedFPS < 1.f) )
+	{
+		FixedFPS = 0.f;
+	}
+	bUseFixedTimeStep = bUseFixedTimeStep || FixedFPS > 0.f;
 	if( bUseFixedTimeStep )
 	{
-		GDeltaTime		= 1.0f / 30.0f;
+		GDeltaTime		= 1.0f / (FixedFPS > 0.f ? FixedFPS : 30.0f);
 		LastTime		= GCurrentTime;
 		GCurrentTime	+= GDeltaTime;
 	}
