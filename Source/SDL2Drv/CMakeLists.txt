@@ -22,6 +22,13 @@ ut3_package(SDL2Drv
   INCLUDES ${UT3_SDL2_INCLUDE_DIR}
   DEPENDS Engine NullAudio
 )
+if(UNIX AND NOT EMSCRIPTEN AND NOT APPLE)
+  # viewports inside the windows of a toolkit (the editor's): X11 child windows
+  find_library(UT3_X11_LIBRARY NAMES X11 REQUIRED)
+  target_sources(SDL2Drv PRIVATE Src/SDL2ChildWindowX11.cpp)
+  target_compile_definitions(SDL2Drv PRIVATE SDL2_CHILD_WINDOWS=1)
+  target_link_libraries(SDL2Drv PUBLIC ${UT3_X11_LIBRARY})
+endif()
 if(EMSCRIPTEN)
   target_compile_options(SDL2Drv PUBLIC -sUSE_SDL=2)
   target_link_options(SDL2Drv PUBLIC -sUSE_SDL=2)

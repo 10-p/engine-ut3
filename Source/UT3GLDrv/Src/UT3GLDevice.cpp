@@ -166,6 +166,14 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI():
 	appMemzero(AlphaTest,sizeof(AlphaTest));
 	appMemzero(&GL,sizeof(GL));
 
+#if PLATFORM_UNIX && !PLATFORM_WEB
+	// The editor's viewports are X11 child windows of the toolkit's (SDL2ChildWindowX11.cpp): on a Wayland
+	// desktop both go through its X server.
+	if( GIsEditor && !GIsUCC )
+	{
+		SDL_setenv("SDL_VIDEODRIVER","x11",1);
+	}
+#endif
 	// The windows of this run are OpenGL windows; the context is made with the first of them.
 	if( SDL_InitSubSystem(SDL_INIT_VIDEO) != 0 )
 	{
@@ -707,6 +715,14 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 			{
 				DrawWindow = Viewport->GetWindow();
 				SDL_GL_SetSwapInterval( GSystemSettings.bUseVSync ? 1 : 0 );
+			}
+			else
+			{
+				static INT NumWarnings = 0;
+				if( NumWarnings++ < 8 )
+				{
+					debugf(NAME_Warning,TEXT("The OpenGL context could not be made current in a viewport's window: %s"),UTF8_TO_TCHAR(SDL_GetError()));
+				}
 			}
 		}
 #endif

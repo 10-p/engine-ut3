@@ -195,6 +195,14 @@ void USDL2Client::Init( UEngine* InEngine )
 	debugf( NAME_Init, TEXT("Initializing SDL client...") );
 	GGetNativeWindowHandle = SDL2GetNativeWindowHandle;
 
+#if PLATFORM_UNIX && !PLATFORM_WEB
+	// The editor's viewports are X11 child windows of the toolkit's (SDL2ChildWindowX11.cpp): on a Wayland
+	// desktop both go through its X server.
+	if( GIsEditor && !GIsUCC )
+	{
+		SDL_setenv("SDL_VIDEODRIVER","x11",1);
+	}
+#endif
 	if( SDL_InitSubSystem(SDL_INIT_VIDEO) != 0 )
 	{
 		// Without a display the game still runs on the null renderer: SDL's dummy video driver has windows nobody sees.
@@ -346,7 +354,18 @@ void USDL2Client::Tick( FLOAT DeltaTime )
 			{
 				case SDL_WINDOWEVENT:		Viewport = FindViewport(Event.window.windowID); break;
 				case SDL_KEYDOWN:
-				case SDL_KEYUP:				Viewport = FindViewport(Event.key.windowID); break;
+				case SDL_KEYUP:
+					Viewport = FindViewport(Event.key.windowID);
+					if( Viewport == NULL && SDL_GetMouseFocus() )
+					{
+						// (a key that came to a child viewport's window, which never has the window system's focus)
+						Viewport = FindViewport(SDL_GetWindowID(SDL_GetMouseFocus()));
+						if( Viewport && !Viewport->IsChildWindow() )
+						{
+							Viewport = NULL;
+						}
+					}
+					break;
 				case SDL_TEXTINPUT:			Viewport = FindViewport(Event.text.windowID); break;
 				case SDL_MOUSEMOTION:		Viewport = FindViewport(Event.motion.windowID); break;
 				case SDL_MOUSEBUTTONDOWN:
@@ -393,8 +412,39 @@ FViewportFrame* USDL2Client::CreateViewportFrame(FViewportClient* ViewportClient
 //
 FViewport* USDL2Client::CreateWindowChildViewport(FViewportClient* ViewportClient,void* ParentWindow,UINT SizeX,UINT SizeY,INT InPosX,INT InPosY)
 {
-	check(ParentWindow == NULL);
-	return new FSDL2Viewport(this,ViewportClient,TEXT(""),SizeX,SizeY,0,InPosX,InPosY);
+	return new FSDL2Viewport(this,ViewportClient,TEXT(""),SizeX,SizeY,0,InPosX,InPosY,ParentWindow);
+}
+
+/** Places the window of a child viewport (FViewport::GetWindow) inside its parent's. */
+void appSDL2MoveChildViewport( void* Window, INT X, INT Y, INT Width, INT Height )
+{
+	for(INT ViewportIndex = 0;ViewportIndex < USDL2Client::Viewports.Num();ViewportIndex++)
+	{
+		FSDL2Viewport* Viewport = USDL2Client::Viewports(ViewportIndex);
+		if( Window && Viewport->GetWindow() == Window )
+		{
+			Viewport->MoveChildWindow( X, Y, Max(Width,0), Max(Height,0) );
+			break;
+		}
+	}
+}
+
+/** The toolkit's window loses its system window (bGone) or has one again: the child viewports in it are told. */
+void appSDL2ParentWindowChanged( void* ParentWindow, UBOOL bGone )
+{
+	for(INT ViewportIndex = 0;ViewportIndex < USDL2Client::Viewports.Num();ViewportIndex++)
+	{
+		FSDL2Viewport* Viewport = USDL2Client::Viewports(ViewportIndex);
+		if( ParentWindow && Viewport->GetParentWindow() == ParentWindow )
+		{
+			Viewport->ParentWindowChanged( bGone );
+		}
+	}
+}
+
+/** Asked when the editor wants a viewport to have the keyboard: a child viewport has it while the pointer is over it. */
+void appSDL2FocusChildViewport( void* Window )
+{
 }
 
 //

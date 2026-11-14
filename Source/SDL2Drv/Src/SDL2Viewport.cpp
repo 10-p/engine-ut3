@@ -123,6 +123,11 @@ static void WebViewportSize( UINT CanvasSizeX, UINT CanvasSizeY, UINT& OutSizeX,
 /** Extra SDL_WindowFlags for the windows viewports create; a renderer that needs its own kind of window sets them. */
 Uint32 GSDL2WindowFlags = 0;
 
+#if !_WINDOWS
+/** Set by the editor around a map load, for the Windows client to hold back its modifier key updates; this client has none to hold back. */
+UBOOL GShouldEnqueueModifierStateUpdates = FALSE;
+#endif
+
 /** Sends the callbacks the engine expects around the handling of an input event. */
 class FSDL2CallbackHelper
 {
@@ -142,10 +147,17 @@ public:
 //
 //	FSDL2Viewport::FSDL2Viewport
 //
-FSDL2Viewport::FSDL2Viewport(USDL2Client* InClient,FViewportClient* InViewportClient,const TCHAR* InName,UINT InSizeX,UINT InSizeY,UBOOL InFullscreen,INT InPosX, INT InPosY)
+FSDL2Viewport::FSDL2Viewport(USDL2Client* InClient,FViewportClient* InViewportClient,const TCHAR* InName,UINT InSizeX,UINT InSizeY,UBOOL InFullscreen,INT InPosX, INT InPosY,void* InParentWindow)
 	:	FViewport(InViewportClient)
 	,	Client(InClient)
 	,	Window(NULL)
+	,	ParentWindow(InParentWindow)
+	,	ParentOffsetX(0)
+	,	ParentOffsetY(0)
+	,	ChildXWindow(0)
+	,	ChildPosX(0)
+	,	ChildPosY(0)
+	,	bChildParked(FALSE)
 	,	Name(InName)
 	,	bPerformingSize(FALSE)
 	,	bWindowFullscreen(FALSE)
@@ -173,7 +185,129 @@ FSDL2Viewport::FSDL2Viewport(USDL2Client* InClient,FViewportClient* InViewportCl
 	Client->Viewports.AddItem(this);
 
 	// Creates the viewport window.
-	Resize(InSizeX,InSizeY,InFullscreen,InPosX,InPosY);
+	if( ParentWindow )
+	{
+		CreateChildWindow( Max(InPosX,0), Max(InPosY,0), InSizeX, InSizeY );
+	}
+	else
+	{
+		Resize(InSizeX,InSizeY,InFullscreen,InPosX,InPosY);
+	}
+}
+
+#if SDL2_CHILD_WINDOWS
+// SDL2ChildWindowX11.cpp
+extern unsigned long SDL2X11CreateChildWindow( unsigned long Parent, int X, int Y, int Width, int Height, unsigned int SDLWindowFlags );
+extern void SDL2X11MoveChildWindow( unsigned long Window, int X, int Y, int Width, int Height );
+extern void SDL2X11DestroyChildWindow( unsigned long Window );
+extern void SDL2X11ReparentChildWindow( unsigned long Window, unsigned long Parent, int X, int Y );
+extern void SDL2X11SelectChildInput( SDL_Window* Window );
+#endif
+
+/** Turns a window handle of the toolkit into the system's window; set by whoever knows the toolkit (UnrealEd). */
+void* (*GSDL2NativeParentWindow)( void* ParentWindow, INT& OutOffsetX, INT& OutOffsetY ) = NULL;
+
+/**
+ * Makes the window of a child viewport: a child of the toolkit's window, known to SDL as a foreign window that
+ * the renderer can draw into.
+ */
+void FSDL2Viewport::CreateChildWindow( INT X, INT Y, UINT NewSizeX, UINT NewSizeY )
+{
+#if SDL2_CHILD_WINDOWS
+	const char* VideoDriver = SDL_GetCurrentVideoDriver();
+	void* NativeParent = GSDL2NativeParentWindow ? GSDL2NativeParentWindow( ParentWindow, ParentOffsetX, ParentOffsetY ) : NULL;
+	if( NativeParent == NULL || VideoDriver == NULL || strcmp(VideoDriver,"x11") != 0 )
+	{
+		appErrorf(TEXT("A viewport inside another window needs SDL's x11 video driver (it is '%s') and a toolkit on X11"),VideoDriver ? UTF8_TO_TCHAR(VideoDriver) : TEXT("none"));
+	}
+	// (a viewport without a size yet gets one pixel; whoever holds it places it)
+	ChildPosX = X;
+	ChildPosY = Y;
+	ChildXWindow = SDL2X11CreateChildWindow( (unsigned long)NativeParent, ParentOffsetX + X, ParentOffsetY + Y, Max<INT>(NewSizeX,1), Max<INT>(NewSizeY,1), GSDL2WindowFlags );
+	if( ChildXWindow == 0 )
+	{
+		appErrorf(TEXT("The X window of a child viewport could not be made"));
+	}
+	SDL_SetHint( SDL_HINT_VIDEO_FOREIGN_WINDOW_OPENGL, (GSDL2WindowFlags & SDL_WINDOW_OPENGL) ? "1" : "0" );
+	Window = SDL_CreateWindowFrom( (void*)ChildXWindow );
+	SDL_SetHint( SDL_HINT_VIDEO_FOREIGN_WINDOW_OPENGL, "0" );
+	if( Window == NULL )
+	{
+		appErrorf(TEXT("SDL_CreateWindowFrom failed: %s"),UTF8_TO_TCHAR(SDL_GetError()));
+	}
+	SDL2X11SelectChildInput( Window );
+	debugf(NAME_Init,TEXT("Child viewport: X window 0x%x in 0x%x at %i,%i, %ux%u"),(UINT)ChildXWindow,(UINT)(PTRINT)NativeParent,ParentOffsetX + X,ParentOffsetY + Y,NewSizeX,NewSizeY);
+	SDL_GetMouseState(&MouseX,&MouseY);
+	if( NewSizeX && NewSizeY )
+	{
+		UpdateViewportRHI(FALSE,NewSizeX,NewSizeY,FALSE);
+	}
+	UpdateMouseCursor();
+#else
+	appErrorf(TEXT("This build's SDL client has no viewports inside other windows"));
+#endif
+}
+
+void FSDL2Viewport::MoveChildWindow( INT X, INT Y, UINT NewSizeX, UINT NewSizeY )
+{
+#if SDL2_CHILD_WINDOWS
+	if( ChildXWindow == 0 || bPerformingSize )
+	{
+		return;
+	}
+	static const UBOOL bTraceChildren = ParseParam(appCmdLine(),TEXT("childtrace"));
+	if( bTraceChildren )
+	{
+		debugf(TEXT("childtrace: window 0x%x to %i,%i, %ux%u (was %ux%u)"),(UINT)ChildXWindow,ParentOffsetX + X,ParentOffsetY + Y,NewSizeX,NewSizeY,GetSizeX(),GetSizeY());
+	}
+	bPerformingSize = TRUE;
+	ChildPosX = X;
+	ChildPosY = Y;
+	SDL2X11MoveChildWindow( ChildXWindow, bChildParked ? 0 : ParentOffsetX + X, bChildParked ? 0 : ParentOffsetY + Y, NewSizeX, NewSizeY );
+	// (SDL hears of the new size with its events, and the renderer asks it for the window's size: the events
+	// are taken in now. SDL's own call for a size would also put the window where SDL last saw it.)
+	SDL_PumpEvents();
+	PendingSizeX = PendingSizeY = 0;
+	if( NewSizeX != GetSizeX() || NewSizeY != GetSizeY() )
+	{
+		// (a viewport without area has no render device)
+		UpdateViewportRHI( NewSizeX == 0 || NewSizeY == 0, NewSizeX, NewSizeY, FALSE );
+	}
+	bPerformingSize = FALSE;
+#endif
+}
+
+void FSDL2Viewport::ParentWindowChanged( UBOOL bGone )
+{
+#if SDL2_CHILD_WINDOWS
+	if( ChildXWindow == 0 )
+	{
+		return;
+	}
+	if( bGone )
+	{
+		// The system window of the toolkit's window is about to be destroyed (the toolkit moves it to another
+		// place, or closes it): the viewport's window must not go with it.
+		if( !bChildParked )
+		{
+			SDL2X11ReparentChildWindow( ChildXWindow, 0, 0, 0 );
+			bChildParked = TRUE;
+		}
+	}
+	else
+	{
+		void* NativeParent = GSDL2NativeParentWindow ? GSDL2NativeParentWindow( ParentWindow, ParentOffsetX, ParentOffsetY ) : NULL;
+		if( NativeParent )
+		{
+			SDL2X11ReparentChildWindow( ChildXWindow, (unsigned long)NativeParent, ParentOffsetX + ChildPosX, ParentOffsetY + ChildPosY );
+			bChildParked = FALSE;
+			if( ViewportClient )
+			{
+				ViewportClient->RedrawRequested(this);
+			}
+		}
+	}
+#endif
 }
 
 //
@@ -214,6 +348,14 @@ void FSDL2Viewport::Destroy()
 		SDL_DestroyWindow(Window);
 		Window = NULL;
 	}
+#if SDL2_CHILD_WINDOWS
+	if( ChildXWindow )
+	{
+		debugf(NAME_Init,TEXT("Child viewport: X window 0x%x closed"),(UINT)ChildXWindow);
+		SDL2X11DestroyChildWindow( ChildXWindow );
+		ChildXWindow = 0;
+	}
+#endif
 }
 
 //
@@ -221,6 +363,12 @@ void FSDL2Viewport::Destroy()
 //
 void FSDL2Viewport::Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT InPosX, INT InPosY)
 {
+	// A child viewport has the size of its place in its parent (MoveChildWindow), and is never fullscreen.
+	if( ChildXWindow )
+	{
+		return;
+	}
+
 	if( bPerformingSize )
 	{
 		debugf(NAME_Error,TEXT("bPerformingSize == 1, FSDL2Viewport::Resize"));
@@ -484,6 +632,12 @@ void FSDL2Viewport::ShutdownAfterError()
 
 UBOOL FSDL2Viewport::HasFocus() const
 {
+	// A child viewport has the keyboard while the pointer is over it, or while it holds the mouse: the keyboard
+	// focus of the window system stays with the toolkit's window around it.
+	if( ChildXWindow )
+	{
+		return Window && ( bCapturingMouseInput || SDL_GetMouseFocus() == Window );
+	}
 	// a window of the dummy video driver is never focused by anything; it is the only one, so it has the input
 	return Window && ( Client->bNoDisplay || (SDL_GetWindowFlags(Window) & SDL_WINDOW_INPUT_FOCUS) );
 }
@@ -964,7 +1118,7 @@ void FSDL2Viewport::HandleEvent( const SDL_Event& Event )
 					// (in a page the size is the canvas's, followed in Tick)
 					const UINT NewSizeX = Event.window.data1;
 					const UINT NewSizeY = Event.window.data2;
-					if( !PLATFORM_WEB && (!IsFullscreen() || bWindowBorderless) && NewSizeX && NewSizeY && (NewSizeX != GetSizeX() || NewSizeY != GetSizeY()) )
+					if( !PLATFORM_WEB && !ChildXWindow && (!IsFullscreen() || bWindowBorderless) && NewSizeX && NewSizeY && (NewSizeX != GetSizeX() || NewSizeY != GetSizeY()) )
 					{
 						PendingSizeX = NewSizeX;
 						PendingSizeY = NewSizeY;

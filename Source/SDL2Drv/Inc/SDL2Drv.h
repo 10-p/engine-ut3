@@ -103,7 +103,8 @@ public:
 		UINT InSizeY,
 		UBOOL InFullscreen,
 		INT InPosX = -1,
-		INT InPosY = -1
+		INT InPosY = -1,
+		void* InParentWindow = NULL
 		);
 
 	// FViewport interface.
@@ -137,6 +138,12 @@ public:
 	void Tick( FLOAT DeltaTime );
 	void HandleEvent( const SDL_Event& Event );
 	Uint32 GetWindowID() const { return Window ? SDL_GetWindowID(Window) : 0; }
+	UBOOL IsChildWindow() const { return ChildXWindow != 0; }
+	void* GetParentWindow() const { return ParentWindow; }
+	/** The toolkit's window a child viewport lives in loses its system window (bGone), or has one again. */
+	void ParentWindowChanged( UBOOL bGone );
+	/** Places the window of a child viewport inside its parent's, and gives the viewport that size. */
+	void MoveChildWindow( INT X, INT Y, UINT NewSizeX, UINT NewSizeY );
 	FViewportClient* GetClient() const { return ViewportClient; }
 
 private:
@@ -144,6 +151,19 @@ private:
 	// Viewport state.
 	USDL2Client*			Client;
 	SDL_Window*				Window;
+
+	/**
+	 * A child viewport (the editor's): the window of the toolkit it lives in, where that window's widget is inside
+	 * it, and the X window made there for the viewport, which SDL knows as a foreign window.
+	 */
+	void*					ParentWindow;
+	INT						ParentOffsetX;
+	INT						ParentOffsetY;
+	unsigned long			ChildXWindow;
+	/** Where the child window is in its parent, and whether it waits for its parent to have a window again. */
+	INT						ChildPosX;
+	INT						ChildPosY;
+	UBOOL					bChildParked;
 	FString					Name;
 
 	UBOOL					bPerformingSize;	// TRUE when the game is resizing inside Resize()
@@ -185,6 +205,7 @@ private:
 	INT						MouseDeltaX;
 	INT						MouseDeltaY;
 
+	void	CreateChildWindow( INT X, INT Y, UINT NewSizeX, UINT NewSizeY );
 	void	WindowToViewport( INT& X, INT& Y ) const;
 	void	ViewportToWindow( INT& X, INT& Y ) const;
 	void	UpdateMouseCursor();
