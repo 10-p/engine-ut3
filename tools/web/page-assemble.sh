@@ -1,5 +1,5 @@
 #!/bin/bash
-# Assembles the UT3 page from the engine's page artifact (build-wasm/web) and the front end working copy
+# Assembles the UT3 page from the engine's page artifacts (build-wasm-perf/web, and build-wasm/web for debugging) and the front end working copy
 # (<work>/frontend, branch feat/ut3-target; target data in targets/ut3), without yarn. The game's files are staged
 # under <work>/web-assets/ut3 (hard links to the install, copies of this repo's Engine folder).
 #   page-assemble.sh            manifest + glue bundles + Vite app + assemble serve-web-ut3
@@ -9,7 +9,10 @@ set -eu
 W=/home/ion/WorkUT3
 FE=$W/frontend
 STAGE=$W/web-assets/ut3
-ARTIFACT=${UT3_ARTIFACT:-$W/engine-ut3/build-wasm/web}
+# The page's engine is the shipping build (preset wasm-perf); the build with checks and names (preset wasm) goes
+# beside it as the debug engine, which the page loads with ?debug=1.
+ARTIFACT=${UT3_ARTIFACT:-$W/engine-ut3/build-wasm-perf/web}
+DEBUG_ARTIFACT=${UT3_DEBUG_ARTIFACT:-$W/engine-ut3/build-wasm/web}
 OUT=${UT3_BOOT_ROOT:-$FE/serve-web-ut3}
 source "$W/env.sh"
 export HOME="$W/.native-home"; mkdir -p "$HOME"
@@ -45,4 +48,4 @@ if [ "${1:-}" != assemble ]; then
     node $E src/portal-inline-entry.js --bundle --format=iife --minify --outfile=dist/ufront-portal-inline.js )
   ( cd packages/frontend && UFRONT_TARGET=ut3 node ../../node_modules/vite/bin/vite.js build && printf ut3 > .ufront-dist-target )
 fi
-node packages/build/bin/ufront-build.mjs --target ut3 --assets "$STAGE" --engine-artifact "$ARTIFACT" --skip-build --out "$OUT"
+node packages/build/bin/ufront-build.mjs --target ut3 --assets "$STAGE" --engine-artifact "$ARTIFACT" --debug-engine-artifact "$DEBUG_ARTIFACT" --skip-build --out "$OUT"

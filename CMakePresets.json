@@ -81,6 +81,16 @@
       }
     },
     {
+      "name": "wasm-perf",
+      "displayName": "WebAssembly, shipping: the engine for the browser at the highest optimization, without Emscripten's runtime checks",
+      "inherits": "wasm",
+      "binaryDir": "${sourceDir}/build-wasm-perf",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "UT3_WEB_PERF": "ON"
+      }
+    },
+    {
       "name": "wasm-ed",
       "displayName": "WebAssembly with UnrealEd: an experiment of its own (the WebAssembly port of wxWidgets 3.1.5, built outside the repository)",
       "generator": "Ninja",

@@ -92,12 +92,20 @@ if(EMSCRIPTEN)
     -sINITIAL_MEMORY=536870912 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=2147483648
     -sOFFSCREENCANVAS_SUPPORT "-sOFFSCREENCANVASES_TO_PTHREAD=#canvas"
     -sFORCE_FILESYSTEM -sWASMFS
-    -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sGL_ENABLE_GET_PROC_ADDRESS=1
-    -sASSERTIONS=1 -sSTACK_OVERFLOW_CHECK=1)
+    -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sGL_ENABLE_GET_PROC_ADDRESS=1)
+  # The shipping build (preset wasm-perf) has the highest optimization and none of the runtime's own checks; the
+  # other one (preset wasm) keeps function names and the checks, and is what the page loads for debugging.
+  if(UT3_WEB_PERF)
+    list(APPEND _PAGE_FLAGS -sASSERTIONS=0)
+    set(_PAGE_OPT -O3)
+  else()
+    list(APPEND _PAGE_FLAGS -sASSERTIONS=1 -sSTACK_OVERFLOW_CHECK=1)
+    set(_PAGE_OPT -O2 -g2)
+  endif()
   # (the Node host's options, set by ut3_game for every wasm executable, do not belong here; the property also
   # held the options every wasm link gets, which go back in)
   set_property(TARGET ${_PAGE} PROPERTY LINK_OPTIONS "")
-  target_link_options(${_PAGE} PRIVATE -pthread -fwasm-exceptions -O2 -g2 ${_PAGE_FLAGS}
+  target_link_options(${_PAGE} PRIVATE -pthread -fwasm-exceptions ${_PAGE_OPT} ${_PAGE_FLAGS}
     "-sEXPORTED_FUNCTIONS=['_main','_malloc','_free','_close','_ue_exec_command','_wasmfs_create_jsimpl_backend','_wasmfs_create_file','_ufront_wasmfs_register','_ufront_wasmfs_set_pending']"
     "-sEXPORTED_RUNTIME_METHODS=['callMain','stringToUTF8','UTF8ToString','HEAPU8','stackSave','stackAlloc','stackRestore','lengthBytesUTF8','PThread','FS']"
     "-sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=['$ueWorkerBoot']"
