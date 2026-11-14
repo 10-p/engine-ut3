@@ -395,7 +395,7 @@ void FFileManagerUnix::Init(UBOOL Startup)
 			return;
 		}
 
-		if (UserPath.Left(1) != TEXT("/"))
+		if (UserPath.Right(1) != TEXT("/"))
 		{
 			UserPath += TEXT("/");
 		}
