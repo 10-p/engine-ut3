@@ -843,7 +843,8 @@ UBOOL FFileManagerUnix::InternalMakeDirectory( const TCHAR* Path, UBOOL Tree )
 	{
 		return FFileManagerGeneric::MakeDirectory( Path, TRUE );
 	}
-	return (mkdir(TCHAR_TO_UTF8(Path), 0766) || (errno == EEXIST));
+	// (mkdir gives 0 when it made the directory; one that is there already is as good)
+	return (mkdir(TCHAR_TO_UTF8(Path), 0766) == 0 || (errno == EEXIST));
 }
 
 UBOOL FFileManagerUnix::InternalDeleteDirectory( const TCHAR* Path, UBOOL RequireExists, UBOOL Tree )
