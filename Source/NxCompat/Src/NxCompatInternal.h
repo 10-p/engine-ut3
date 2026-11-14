@@ -232,7 +232,10 @@ public:
 
 	NpJoint( NpScene* InScene, NxJointType InType ) : Scene(InScene), Type(InType), Px(0), bBroken(false), Name(0) { Actors[0] = Actors[1] = 0; }
 	virtual ~NpJoint() {}
+	/** before a step of the scene */
 	virtual void Step( NxReal Dt ) {}
+	/** after it */
+	virtual void PostStep( NxReal Dt ) {}
 };
 
 class NpD6Joint : public NpJoint
@@ -241,9 +244,26 @@ public:
 	NxD6JointDesc	Desc;
 	PxD6Joint*		D6;
 
-	NpD6Joint( NpScene* InScene ) : NpJoint( InScene, NX_JOINT_D6 ), D6(0) {}
+	NpD6Joint( NpScene* InScene ) : NpJoint( InScene, NX_JOINT_D6 ), D6(0), NumRows(0) { Scale[0] = Scale[1] = 1.0f; }
 	/** make the PhysX joint from Desc, or bring it up to Desc */
 	void Apply();
+	/** the drives and the bodies' shares for the step to come: both depend on the bodies as they are now */
+	virtual void Step( NxReal Dt );
+	/** the drives' last pass over the velocities, after the positions have moved */
+	virtual void PostStep( NxReal Dt );
+
+	/** A soft drive's row for PostStep: its axis in the world, the share of the way to the target one pass takes, the target. */
+	struct FDriveRow
+	{
+		PxVec3	Axis;
+		PxReal	Relax;
+		PxReal	Target;
+		bool	bAngular;
+	};
+	FDriveRow	Rows[6];
+	PxU32		NumRows;
+	/** each body's share in the joint: 0 for the body of the lower dominance group */
+	PxReal		Scale[2];
 };
 
 /** A rope over two pulleys, kept by forces of the layer's own: the sum of the two rope lengths is held. */

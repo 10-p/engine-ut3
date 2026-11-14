@@ -764,6 +764,10 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	NumSteps++;
 	Px->simulate(Dt);
 	Px->fetchResults(true);
+	for( size_t i=0; i<Joints.size(); i++ )
+	{
+		Joints[i]->PostStep(Dt);
+	}
 }
 
 bool NxScene::fetchResults( NxSimulationStatus Status, bool bBlock, NxU32* ErrorState )

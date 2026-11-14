@@ -1,0 +1,720 @@
+// physcall: single PhysX 2 calls with fixed arguments, and the numbers they give, step by step.
+//
+// The same source is built against the PhysX 2.7.3 SDK (PHYSCALL_REAL) and against Source/NxCompat, the layer that
+// gives those calls over PhysX 3.4. Each case prints lines "case step values..."; tools/dev/physcall/compare.py
+// lines two outputs up. A case uses only what the engine's physics code uses, with arguments of the kind it passes.
+//
+//   physcall                 every case
+//   physcall drive wheel     the cases whose names start with one of the words
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <cmath>
+
+#include "NxPhysics.h"
+#ifdef PHYSCALL_REAL
+#include "PhysXLoader.h"
+#endif
+
+static NxPhysicsSDK* GSdk = NULL;
+
+class FOutput : public NxUserOutputStream
+{
+public:
+	virtual void reportError( NxErrorCode Code, const char* Message, const char* File, int Line )
+	{
+		fprintf( stderr, "physx error %d: %s (%s:%d)\n", (int)Code, Message, File, Line );
+	}
+	virtual NxAssertResponse reportAssertViolation( const char* Message, const char* File, int Line )
+	{
+		fprintf( stderr, "physx assert: %s (%s:%d)\n", Message, File, Line );
+		return NX_AR_CONTINUE;
+	}
+	virtual void print( const char* Message )
+	{
+		fprintf( stderr, "physx: %s\n", Message );
+	}
+};
+static FOutput GOutput;
+
+/** A scene that steps in the calling thread, with the fixed sub-step the engine asks for. */
+static NxScene* MakeScene( const NxVec3& Gravity, NxReal MaxTimestep = 1.0f / 60.0f, NxU32 MaxIter = 8 )
+{
+	NxSceneDesc Desc;
+	Desc.gravity = Gravity;
+	Desc.flags &= ~NX_SF_SIMULATE_SEPARATE_THREAD;
+	Desc.maxTimestep = MaxTimestep;
+	Desc.maxIter = MaxIter;
+	Desc.timeStepMethod = NX_TIMESTEP_FIXED;
+	NxScene* Scene = GSdk->createScene( Desc );
+	if( !Scene )
+	{
+		fprintf( stderr, "no scene\n" );
+		exit( 2 );
+	}
+	Scene->setTiming( MaxTimestep, MaxIter, NX_TIMESTEP_FIXED );
+	return Scene;
+}
+
+static void Step( NxScene* Scene, NxReal DeltaTime = 1.0f / 60.0f )
+{
+	Scene->simulate( DeltaTime );
+	Scene->flushStream();
+	Scene->fetchResults( NX_RIGID_BODY_FINISHED, true );
+}
+
+/** A dynamic box with the mass and the inertia given: nothing is left for the library to work out. */
+static NxActor* MakeBody( NxScene* Scene, const NxVec3& Pos, NxReal Mass, const NxVec3& Inertia, const NxBodyDesc* Template = NULL,
+	const NxVec3& Half = NxVec3( 0.5f, 0.5f, 0.5f ), NxDominanceGroup Dominance = 0 )
+{
+	NxBoxShapeDesc Box;
+	Box.dimensions = Half;
+	NxBodyDesc Body;
+	if( Template )
+	{
+		Body = *Template;
+	}
+	else
+	{
+		Body.angularDamping = 0.0f;
+	}
+	Body.mass = Mass;
+	Body.massSpaceInertia = Inertia;
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t = Pos;
+	Desc.dominanceGroup = Dominance;
+	NxActor* Actor = Scene->createActor( Desc );
+	if( !Actor )
+	{
+		fprintf( stderr, "no actor\n" );
+		exit( 2 );
+	}
+	return Actor;
+}
+
+static void MakeGround( NxScene* Scene )
+{
+	NxPlaneShapeDesc Plane;
+	Plane.normal.set( 0.0f, 1.0f, 0.0f );
+	Plane.d = 0.0f;
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Plane );
+	Scene->createActor( Desc );
+}
+
+static void PrintVec( const NxVec3& V )
+{
+	printf( " %.5f %.5f %.5f", V.x, V.y, V.z );
+}
+static void PrintQuat( const NxQuat& Q )
+{
+	// one of the two equal quaternions: the one with a positive w
+	const NxReal Sign = Q.w < 0.0f ? -1.0f : 1.0f;
+	printf( " %.5f %.5f %.5f %.5f", Sign * Q.x, Sign * Q.y, Sign * Q.z, Sign * Q.w );
+}
+
+/*-----------------------------------------------------------------------------
+	Damping: a body's own linear and angular damping, with nothing else acting.
+-----------------------------------------------------------------------------*/
+
+static void CaseDamping()
+{
+	static const NxReal Dampings[] = { 0.0f, 0.1f, 1.0f, 5.0f, 20.0f };
+	static const NxReal Timesteps[] = { 1.0f / 60.0f, 1.0f / 30.0f };
+	for( int t=0; t<2; t++ )
+	{
+		for( int d=0; d<5; d++ )
+		{
+			NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ), Timesteps[t] );
+			NxBodyDesc Body;
+			Body.linearDamping = Dampings[d];
+			Body.angularDamping = Dampings[d];
+			Body.linearVelocity.set( 10.0f, 0.0f, 0.0f );
+			Body.angularVelocity.set( 0.0f, 0.0f, 5.0f );
+			Body.maxAngularVelocity = 100.0f;
+			NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 0.0f, 0.0f ), 10.0f, NxVec3( 1.0f, 1.0f, 1.0f ), &Body );
+			for( int s=1; s<=20; s++ )
+			{
+				Step( Scene, Timesteps[t] );
+				printf( "damping.d%g.dt%d %d %.5f %.5f %.5f\n", Dampings[d], t ? 30 : 60, s, Actor->getLinearVelocity().x, Actor->getAngularVelocity().z, Actor->getGlobalPosition().x );
+			}
+			GSdk->releaseScene( *Scene );
+		}
+	}
+	// damping against gravity: the speed a falling body settles at
+	{
+		NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
+		NxBodyDesc Body;
+		Body.linearDamping = 1.0f;
+		Body.angularDamping = 0.0f;
+		NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 1000.0f, 0.0f ), 10.0f, NxVec3( 1.0f, 1.0f, 1.0f ), &Body );
+		for( int s=1; s<=120; s++ )
+		{
+			Step( Scene );
+			if( s % 6 == 0 )
+			{
+				printf( "damping.fall %d %.5f\n", s, Actor->getLinearVelocity().y );
+			}
+		}
+		GSdk->releaseScene( *Scene );
+	}
+}
+
+/*-----------------------------------------------------------------------------
+	Forces: what each force mode adds to a body's velocity, in one step and in a step of two sub-steps.
+-----------------------------------------------------------------------------*/
+
+static void CaseForce()
+{
+	static const char* ModeNames[] = { "force", "impulse", "velchange", "smoothimpulse", "smoothvelchange", "acceleration" };
+	for( int Sub=1; Sub<=2; Sub++ )
+	{
+		for( int m=0; m<6; m++ )
+		{
+			// a frame of 1/60 s, as one step or as two sub-steps of 1/120 s
+			NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ), 1.0f / ( 60.0f * Sub ) );
+			NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 0.0f, 0.0f ), 4.0f, NxVec3( 2.0f, 2.0f, 2.0f ) );
+			Actor->setMaxAngularVelocity( 100.0f );
+			Actor->addForce( NxVec3( 8.0f, 0.0f, 0.0f ), (NxForceMode)m );
+			Actor->addTorque( NxVec3( 0.0f, 0.0f, 6.0f ), (NxForceMode)m );
+			for( int s=1; s<=3; s++ )
+			{
+				Step( Scene, 1.0f / 60.0f );
+				printf( "force.%s.sub%d %d %.5f %.5f\n", ModeNames[m], Sub, s, Actor->getLinearVelocity().x, Actor->getAngularVelocity().z );
+			}
+			GSdk->releaseScene( *Scene );
+		}
+	}
+	// a force every frame, as the engine's vehicles apply theirs
+	for( int Sub=1; Sub<=2; Sub++ )
+	{
+		NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ), 1.0f / ( 60.0f * Sub ) );
+		NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 0.0f, 0.0f ), 4.0f, NxVec3( 2.0f, 2.0f, 2.0f ) );
+		Actor->setMaxAngularVelocity( 100.0f );
+		for( int s=1; s<=5; s++ )
+		{
+			Actor->addForce( NxVec3( 8.0f, 0.0f, 0.0f ), NX_FORCE );
+			Actor->addForceAtLocalPos( NxVec3( 0.0f, 4.0f, 0.0f ), NxVec3( 1.0f, 0.0f, 0.0f ), NX_FORCE );
+			Step( Scene, 1.0f / 60.0f );
+			printf( "force.everyframe.sub%d %d", Sub, s );
+			PrintVec( Actor->getLinearVelocity() );
+			PrintVec( Actor->getAngularVelocity() );
+			printf( "\n" );
+		}
+		GSdk->releaseScene( *Scene );
+	}
+	// the cap on angular velocity
+	{
+		NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+		NxBodyDesc Body;
+		Body.angularDamping = 0.0f;
+		Body.angularVelocity.set( 0.0f, 0.0f, 20.0f );
+		Body.maxAngularVelocity = 7.0f;
+		NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 0.0f, 0.0f ), 4.0f, NxVec3( 2.0f, 2.0f, 2.0f ), &Body );
+		for( int s=1; s<=3; s++ )
+		{
+			Step( Scene );
+			printf( "force.maxangvel %d %.5f\n", s, Actor->getAngularVelocity().z );
+		}
+		Actor->addTorque( NxVec3( 0.0f, 0.0f, 100.0f ), NX_VELOCITY_CHANGE );
+		Step( Scene );
+		printf( "force.maxangvel 4 %.5f\n", Actor->getAngularVelocity().z );
+		GSdk->releaseScene( *Scene );
+	}
+}
+
+/*-----------------------------------------------------------------------------
+	Timing: how many fixed sub-steps a frame of a given length is given.
+-----------------------------------------------------------------------------*/
+
+static void CaseTiming()
+{
+	static const NxReal Frames[] = { 0.010f, 0.010f, 0.020f, 0.0166667f, 0.050f, 0.004f, 0.300f, 0.0166667f };
+	for( int MaxIter=2; MaxIter<=8; MaxIter+=6 )
+	{
+		NxScene* Scene = MakeScene( NxVec3( 0.0f, -10.0f, 0.0f ), 1.0f / 60.0f, MaxIter );
+		NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 0.0f, 0.0f ), 1.0f, NxVec3( 1.0f, 1.0f, 1.0f ) );
+		for( int s=0; s<8; s++ )
+		{
+			Step( Scene, Frames[s] );
+			printf( "timing.maxiter%d %d %.5f %.5f\n", MaxIter, s + 1, Actor->getLinearVelocity().y, Actor->getGlobalPosition().y );
+		}
+		GSdk->releaseScene( *Scene );
+	}
+	// the engine's way: a frame cut into N equal sub-steps
+	{
+		NxScene* Scene = MakeScene( NxVec3( 0.0f, -10.0f, 0.0f ) );
+		NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 0.0f, 0.0f ), 1.0f, NxVec3( 1.0f, 1.0f, 1.0f ) );
+		static const NxReal EngineFrames[] = { 0.0166667f, 0.033f, 0.05f, 0.011f, 0.1f };
+		for( int s=0; s<5; s++ )
+		{
+			const NxU32 NumSubSteps = (NxU32)ceilf( EngineFrames[s] / ( 1.0f / 60.0f ) - 0.001f );
+			Scene->setTiming( EngineFrames[s] / NumSubSteps, NumSubSteps, NX_TIMESTEP_FIXED );
+			Step( Scene, EngineFrames[s] );
+			printf( "timing.engine %d %.5f %.5f\n", s + 1, Actor->getLinearVelocity().y, Actor->getGlobalPosition().y );
+		}
+		GSdk->releaseScene( *Scene );
+	}
+}
+
+/*-----------------------------------------------------------------------------
+	Joint drives: a body held to the world by a D6 joint and pulled to its rest pose by a drive.
+-----------------------------------------------------------------------------*/
+
+struct FDriveCase
+{
+	const char*	Name;
+	NxU32		DriveType;
+	NxReal		Spring;
+	NxReal		Damping;
+};
+static const FDriveCase GDriveCases[] =
+{
+	{ "pos.k100.c10",		NX_D6JOINT_DRIVE_POSITION,								100.0f,	10.0f },
+	{ "posvel.k100.c10",	NX_D6JOINT_DRIVE_POSITION | NX_D6JOINT_DRIVE_VELOCITY,	100.0f,	10.0f },
+	{ "pos.k100.c0",		NX_D6JOINT_DRIVE_POSITION,								100.0f,	0.0f },
+	{ "vel.k100.c10",		NX_D6JOINT_DRIVE_VELOCITY,								100.0f,	10.0f },
+	{ "pos.k1000.c100",		NX_D6JOINT_DRIVE_POSITION,								1000.0f, 100.0f },
+	{ "pos.k10.c0.5",		NX_D6JOINT_DRIVE_POSITION,								10.0f,	0.5f },
+};
+
+/** Which angular drive of the joint a case uses. */
+enum EAngularDrive { AD_Swing, AD_Twist, AD_Slerp };
+
+static void RunAngularDrive( const char* Kind, EAngularDrive Which, const NxVec3& StartAxis )
+{
+	for( unsigned c=0; c<sizeof(GDriveCases)/sizeof(GDriveCases[0]); c++ )
+	{
+		const FDriveCase& Case = GDriveCases[c];
+		NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+		NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 0.0f, 0.0f ), 10.0f, NxVec3( 1.0f, 1.0f, 1.0f ) );
+		Actor->setMaxAngularVelocity( 100.0f );
+
+		NxD6JointDesc Desc;
+		Desc.actor[0] = NULL;
+		Desc.actor[1] = Actor;
+		Desc.xMotion = Desc.yMotion = Desc.zMotion = NX_D6JOINT_MOTION_LOCKED;
+		Desc.swing1Motion = Desc.swing2Motion = Desc.twistMotion = NX_D6JOINT_MOTION_FREE;
+		NxJointDriveDesc Drive;
+		Drive.driveType = Case.DriveType;
+		Drive.spring = Case.Spring;
+		Drive.damping = Case.Damping;
+		if( Which == AD_Swing )
+		{
+			Desc.swingDrive = Drive;
+		}
+		else if( Which == AD_Twist )
+		{
+			Desc.twistDrive = Drive;
+		}
+		else
+		{
+			Desc.slerpDrive = Drive;
+			Desc.flags |= NX_D6JOINT_SLERP_DRIVE;
+		}
+		Desc.driveOrientation.id();
+		Desc.driveAngularVelocity.zero();
+		NxJoint* Joint = Scene->createJoint( Desc );
+		if( !Joint )
+		{
+			fprintf( stderr, "no joint\n" );
+			exit( 2 );
+		}
+
+		// turned 30 degrees away from the pose the drive pulls to, and let go
+		NxQuat Start;
+		Start.fromAngleAxis( 30.0f, StartAxis );
+		Actor->setGlobalOrientationQuat( Start );
+		for( int s=1; s<=90; s++ )
+		{
+			Step( Scene );
+			if( s <= 12 || s % 6 == 0 )
+			{
+				printf( "drive.%s.%s %d", Kind, Case.Name, s );
+				PrintQuat( Actor->getGlobalOrientationQuat() );
+				PrintVec( Actor->getAngularVelocity() );
+				printf( "\n" );
+			}
+		}
+		GSdk->releaseScene( *Scene );
+	}
+}
+
+static void CaseDrive()
+{
+	// the joint's axis is the world's z (twist); swing1 is about x, swing2 about y
+	RunAngularDrive( "swing", AD_Swing, NxVec3( 0.0f, 1.0f, 0.0f ) );
+	RunAngularDrive( "twist", AD_Twist, NxVec3( 0.0f, 0.0f, 1.0f ) );
+	RunAngularDrive( "slerp", AD_Slerp, NxVec3( 0.0f, 1.0f, 0.0f ) );
+
+	// a linear drive along the joint's axis
+	for( unsigned c=0; c<sizeof(GDriveCases)/sizeof(GDriveCases[0]); c++ )
+	{
+		const FDriveCase& Case = GDriveCases[c];
+		NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+		NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 0.0f, 0.0f ), 10.0f, NxVec3( 1.0f, 1.0f, 1.0f ) );
+		NxD6JointDesc Desc;
+		Desc.actor[0] = NULL;
+		Desc.actor[1] = Actor;
+		// the joint's x axis is its axis, which the description leaves along the world's z
+		Desc.xMotion = NX_D6JOINT_MOTION_FREE;
+		Desc.yMotion = Desc.zMotion = NX_D6JOINT_MOTION_LOCKED;
+		Desc.swing1Motion = Desc.swing2Motion = Desc.twistMotion = NX_D6JOINT_MOTION_LOCKED;
+		Desc.xDrive.driveType = Case.DriveType;
+		Desc.xDrive.spring = Case.Spring;
+		Desc.xDrive.damping = Case.Damping;
+		Desc.drivePosition.zero();
+		Desc.driveLinearVelocity.zero();
+		Scene->createJoint( Desc );
+		Actor->setGlobalPosition( NxVec3( 0.0f, 0.0f, 1.0f ) );
+		for( int s=1; s<=90; s++ )
+		{
+			Step( Scene );
+			if( s <= 12 || s % 6 == 0 )
+			{
+				printf( "drive.linear.%s %d %.5f %.5f\n", Case.Name, s, Actor->getGlobalPosition().z, Actor->getLinearVelocity().z );
+			}
+		}
+		GSdk->releaseScene( *Scene );
+	}
+}
+
+/*-----------------------------------------------------------------------------
+	Joint limits: a hard limit and a soft one (a spring past the limit), on twist and on swing.
+-----------------------------------------------------------------------------*/
+
+static void CaseLimit()
+{
+	struct FLimitCase { const char* Name; NxReal Spring, Damping; };
+	static const FLimitCase Cases[] = { { "hard", 0.0f, 0.0f }, { "soft.k50.c0", 50.0f, 0.0f }, { "soft.k50.c5", 50.0f, 5.0f }, { "soft.k500.c20", 500.0f, 20.0f } };
+	for( int Axis=0; Axis<2; Axis++ )
+	{
+		for( int c=0; c<4; c++ )
+		{
+			NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+			NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 0.0f, 0.0f ), 10.0f, NxVec3( 1.0f, 1.0f, 1.0f ) );
+			Actor->setMaxAngularVelocity( 100.0f );
+			NxD6JointDesc Desc;
+			Desc.actor[0] = NULL;
+			Desc.actor[1] = Actor;
+			Desc.xMotion = Desc.yMotion = Desc.zMotion = NX_D6JOINT_MOTION_LOCKED;
+			Desc.swing1Motion = Desc.swing2Motion = Desc.twistMotion = NX_D6JOINT_MOTION_LOCKED;
+			const NxReal Limit = 20.0f * 3.14159265f / 180.0f;
+			if( Axis == 0 )
+			{
+				Desc.twistMotion = NX_D6JOINT_MOTION_LIMITED;
+				Desc.twistLimit.low.value = -Limit;
+				Desc.twistLimit.high.value = Limit;
+				Desc.twistLimit.low.spring = Desc.twistLimit.high.spring = Cases[c].Spring;
+				Desc.twistLimit.low.damping = Desc.twistLimit.high.damping = Cases[c].Damping;
+			}
+			else
+			{
+				Desc.swing1Motion = NX_D6JOINT_MOTION_LIMITED;
+				Desc.swing1Limit.value = Limit;
+				Desc.swing1Limit.spring = Cases[c].Spring;
+				Desc.swing1Limit.damping = Cases[c].Damping;
+			}
+			Scene->createJoint( Desc );
+			// spun towards the limit: twist is about the joint's axis (the world's z), swing1 about its normal (x)
+			Actor->setAngularVelocity( Axis == 0 ? NxVec3( 0.0f, 0.0f, 3.0f ) : NxVec3( 3.0f, 0.0f, 0.0f ) );
+			for( int s=1; s<=60; s++ )
+			{
+				Step( Scene );
+				if( s % 3 == 0 )
+				{
+					printf( "limit.%s.%s %d", Axis == 0 ? "twist" : "swing", Cases[c].Name, s );
+					PrintQuat( Actor->getGlobalOrientationQuat() );
+					PrintVec( Actor->getAngularVelocity() );
+					printf( "\n" );
+				}
+			}
+			GSdk->releaseScene( *Scene );
+		}
+	}
+}
+
+/*-----------------------------------------------------------------------------
+	Dominance: two bodies of different dominance groups held together by a joint, one of them pushed.
+-----------------------------------------------------------------------------*/
+
+static void CaseDominance()
+{
+	// groups of the first and the second body; the engine sets groups only and leaves the pair table as it comes
+	static const int Groups[][2] = { { 0, 0 }, { 0, 1 }, { 1, 0 }, { 15, 16 } };
+	for( int Joint=0; Joint<2; Joint++ )
+	{
+		for( int g=0; g<4; g++ )
+		{
+			for( int Pushed=0; Pushed<2; Pushed++ )
+			{
+				NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+				NxActor* A = MakeBody( Scene, NxVec3( 0.0f, 0.0f, 0.0f ), 10.0f, NxVec3( 1.0f, 1.0f, 1.0f ), NULL, NxVec3( 0.5f, 0.5f, 0.5f ), (NxDominanceGroup)Groups[g][0] );
+				NxActor* B = MakeBody( Scene, NxVec3( 2.0f, 0.0f, 0.0f ), 10.0f, NxVec3( 1.0f, 1.0f, 1.0f ), NULL, NxVec3( 0.5f, 0.5f, 0.5f ), (NxDominanceGroup)Groups[g][1] );
+				NxD6JointDesc Desc;
+				Desc.actor[0] = A;
+				Desc.actor[1] = B;
+				Desc.localAnchor[0].set( 1.0f, 0.0f, 0.0f );
+				Desc.localAnchor[1].set( -1.0f, 0.0f, 0.0f );
+				Desc.yMotion = Desc.zMotion = NX_D6JOINT_MOTION_LOCKED;
+				Desc.swing1Motion = Desc.swing2Motion = Desc.twistMotion = NX_D6JOINT_MOTION_LOCKED;
+				if( Joint == 0 )
+				{
+					Desc.xMotion = NX_D6JOINT_MOTION_LOCKED;
+				}
+				else
+				{
+					// a spring between the two instead of a rigid hold
+					Desc.xMotion = NX_D6JOINT_MOTION_FREE;
+					Desc.xDrive.driveType = NX_D6JOINT_DRIVE_POSITION;
+					Desc.xDrive.spring = 200.0f;
+					Desc.xDrive.damping = 20.0f;
+				}
+				Scene->createJoint( Desc );
+				( Pushed ? B : A )->addForce( NxVec3( 10.0f, 0.0f, 0.0f ), NX_VELOCITY_CHANGE );
+				for( int s=1; s<=30; s++ )
+				{
+					Step( Scene );
+					if( s <= 4 || s % 10 == 0 )
+					{
+						printf( "dominance.%s.g%d-%d.push%c %d %.5f %.5f\n", Joint == 0 ? "locked" : "spring", Groups[g][0], Groups[g][1], Pushed ? 'B' : 'A', s,
+							A->getLinearVelocity().x, B->getLinearVelocity().x );
+					}
+				}
+				GSdk->releaseScene( *Scene );
+			}
+		}
+	}
+	// contacts: a body of each group pushed into the other
+	for( int g=0; g<3; g++ )
+	{
+		NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+		NxActor* A = MakeBody( Scene, NxVec3( 0.0f, 0.0f, 0.0f ), 10.0f, NxVec3( 1.0f, 1.0f, 1.0f ), NULL, NxVec3( 0.5f, 0.5f, 0.5f ), (NxDominanceGroup)Groups[g][0] );
+		NxActor* B = MakeBody( Scene, NxVec3( 1.5f, 0.0f, 0.0f ), 10.0f, NxVec3( 1.0f, 1.0f, 1.0f ), NULL, NxVec3( 0.5f, 0.5f, 0.5f ), (NxDominanceGroup)Groups[g][1] );
+		A->setLinearVelocity( NxVec3( 4.0f, 0.0f, 0.0f ) );
+		for( int s=1; s<=30; s++ )
+		{
+			Step( Scene );
+			if( s % 5 == 0 )
+			{
+				printf( "dominance.contact.g%d-%d %d %.5f %.5f\n", Groups[g][0], Groups[g][1], s, A->getLinearVelocity().x, B->getLinearVelocity().x );
+			}
+		}
+		GSdk->releaseScene( *Scene );
+	}
+}
+
+/*-----------------------------------------------------------------------------
+	Wheels: a body on four wheel shapes over a plane, settling on its suspension, then pushed sideways.
+-----------------------------------------------------------------------------*/
+
+static void RunWheel( const char* Name, NxU32 WheelFlags, NxReal Spring, NxReal Damper, NxReal Mass, bool bPush )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
+	MakeGround( Scene );
+
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.0f, 0.25f, 2.0f );
+	NxWheelShapeDesc Wheels[4];
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	for( int w=0; w<4; w++ )
+	{
+		Wheels[w].radius = 0.4f;
+		Wheels[w].suspensionTravel = 0.3f;
+		Wheels[w].suspension.spring = Spring;
+		Wheels[w].suspension.damper = Damper;
+		Wheels[w].suspension.targetValue = 0.0f;
+		Wheels[w].inverseWheelMass = 0.1f;
+		Wheels[w].wheelFlags = WheelFlags;
+		Wheels[w].localPose.t.set( ( w & 1 ) ? 0.8f : -0.8f, -0.25f, ( w & 2 ) ? 1.5f : -1.5f );
+		Desc.shapes.pushBack( &Wheels[w] );
+	}
+	NxBodyDesc Body;
+	Body.mass = Mass;
+	Body.massSpaceInertia.set( Mass * 1.4f, Mass * 1.7f, Mass * 0.35f );
+	Body.angularDamping = 0.0f;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, 1.2f, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	if( !Actor )
+	{
+		fprintf( stderr, "no wheeled actor\n" );
+		exit( 2 );
+	}
+	NxWheelShape* Wheel = NULL;
+	for( NxU32 i=0; i<Actor->getNbShapes(); i++ )
+	{
+		NxShape* Shape = Actor->getShapes()[i];
+		if( Shape->getType() == NX_SHAPE_WHEEL )
+		{
+			Wheel = (NxWheelShape*)Shape;
+			break;
+		}
+	}
+	for( int s=1; s<=180; s++ )
+	{
+		if( bPush && s == 121 )
+		{
+			// settled: now sliding sideways and rolling forward at once
+			Actor->setLinearVelocity( NxVec3( 3.0f, 0.0f, 6.0f ) );
+		}
+		Step( Scene );
+		if( s <= 6 || s % 6 == 0 || ( bPush && s > 120 && s % 2 == 0 ) )
+		{
+			NxWheelContactData Contact;
+			Contact.contactForce = 0.0f;
+			Contact.contactPosition = 0.0f;
+			Contact.lateralSlip = 0.0f;
+			Contact.longitudalSlip = 0.0f;
+			NxShape* Hit = Wheel ? Wheel->getContact( Contact ) : NULL;
+			printf( "wheel.%s %d %.5f %.5f", Name, s, Actor->getGlobalPosition().y, Actor->getLinearVelocity().y );
+			printf( " %d %.4f %.3f", Hit ? 1 : 0, Hit ? Contact.contactPosition : 0.0f, Hit ? Contact.contactForce : 0.0f );
+			if( bPush )
+			{
+				printf( " %.5f %.5f %.4f %.4f", Actor->getLinearVelocity().x, Actor->getLinearVelocity().z, Hit ? Contact.lateralSlip : 0.0f, Hit ? Contact.longitudalSlip : 0.0f );
+			}
+			printf( "\n" );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseWheel()
+{
+	RunWheel( "plain.k4000.c300",		0,																	4000.0f,	300.0f,	400.0f, false );
+	RunWheel( "unscaled.k4000.c300",	NX_WF_UNSCALED_SPRING_BEHAVIOR,										4000.0f,	300.0f,	400.0f, false );
+	RunWheel( "engine.k4000.c300",		NX_WF_UNSCALED_SPRING_BEHAVIOR | NX_WF_WHEEL_AXIS_CONTACT_NORMAL,	4000.0f,	300.0f,	400.0f, false );
+	// soft and springy, as a hover board's two wheels are: spring 200, damper 20
+	RunWheel( "engine.k200.c20",		NX_WF_UNSCALED_SPRING_BEHAVIOR | NX_WF_WHEEL_AXIS_CONTACT_NORMAL,	200.0f,		20.0f,	20.0f, false );
+	RunWheel( "engine.k200.c0",			NX_WF_UNSCALED_SPRING_BEHAVIOR | NX_WF_WHEEL_AXIS_CONTACT_NORMAL,	200.0f,		0.0f,	20.0f, false );
+	RunWheel( "push.k4000.c300",		NX_WF_UNSCALED_SPRING_BEHAVIOR,										4000.0f,	300.0f,	400.0f, true );
+	RunWheel( "push.clamped",			NX_WF_UNSCALED_SPRING_BEHAVIOR | NX_WF_CLAMPED_FRICTION,			4000.0f,	300.0f,	400.0f, true );
+}
+
+/*-----------------------------------------------------------------------------
+	Contacts: a box dropped on a plane and a box sliding over it.
+-----------------------------------------------------------------------------*/
+
+static void CaseContact()
+{
+	{
+		NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
+		MakeGround( Scene );
+		NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 3.0f, 0.0f ), 10.0f, NxVec3( 1.67f, 1.67f, 1.67f ) );
+		for( int s=1; s<=120; s++ )
+		{
+			Step( Scene );
+			if( s % 6 == 0 )
+			{
+				printf( "contact.drop %d %.4f %.4f\n", s, Actor->getGlobalPosition().y, Actor->getLinearVelocity().y );
+			}
+		}
+		GSdk->releaseScene( *Scene );
+	}
+	{
+		NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
+		MakeGround( Scene );
+		NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 0.5f, 0.0f ), 10.0f, NxVec3( 1.67f, 1.67f, 1.67f ) );
+		Actor->setLinearVelocity( NxVec3( 5.0f, 0.0f, 0.0f ) );
+		for( int s=1; s<=120; s++ )
+		{
+			Step( Scene );
+			if( s % 6 == 0 )
+			{
+				printf( "contact.slide %d %.4f %.4f\n", s, Actor->getGlobalPosition().x, Actor->getLinearVelocity().x );
+			}
+		}
+		GSdk->releaseScene( *Scene );
+	}
+}
+
+/*-----------------------------------------------------------------------------
+	Mass: what the library works out from shapes when it is given a density or a total mass.
+-----------------------------------------------------------------------------*/
+
+static void CaseMass()
+{
+	for( int Mode=0; Mode<2; Mode++ )
+	{
+		NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+		NxBoxShapeDesc Box;
+		Box.dimensions.set( 0.5f, 1.0f, 2.0f );
+		NxCapsuleShapeDesc Capsule;
+		Capsule.radius = 0.5f;
+		Capsule.height = 2.0f;
+		Capsule.localPose.t.set( 0.0f, 2.0f, 0.0f );
+		NxBodyDesc Body;
+		NxActorDesc Desc;
+		Desc.shapes.pushBack( &Box );
+		Desc.shapes.pushBack( &Capsule );
+		Desc.body = &Body;
+		if( Mode == 0 )
+		{
+			Desc.density = 2.0f;
+		}
+		else
+		{
+			Desc.density = 0.0f;
+			Body.mass = 30.0f;
+		}
+		NxActor* Actor = Scene->createActor( Desc );
+		printf( "mass.%s 1 %.5f", Mode == 0 ? "density" : "total", Actor->getMass() );
+		PrintVec( Actor->getMassSpaceInertiaTensor() );
+		PrintVec( Actor->getCMassLocalPosition() );
+		printf( "\n" );
+		GSdk->releaseScene( *Scene );
+	}
+}
+
+/*-----------------------------------------------------------------------------
+	Main.
+-----------------------------------------------------------------------------*/
+
+struct FCase
+{
+	const char* Name;
+	void (*Run)();
+};
+static const FCase GCases[] =
+{
+	{ "damping",	CaseDamping },
+	{ "force",		CaseForce },
+	{ "timing",		CaseTiming },
+	{ "drive",		CaseDrive },
+	{ "limit",		CaseLimit },
+	{ "dominance",	CaseDominance },
+	{ "wheel",		CaseWheel },
+	{ "contact",	CaseContact },
+	{ "mass",		CaseMass },
+};
+
+int main( int argc, char** argv )
+{
+	GSdk = NxCreatePhysicsSDK( NX_PHYSICS_SDK_VERSION, NULL, &GOutput );
+	if( !GSdk )
+	{
+		fprintf( stderr, "no PhysX SDK\n" );
+		return 2;
+	}
+	for( unsigned c=0; c<sizeof(GCases)/sizeof(GCases[0]); c++ )
+	{
+		bool bRun = argc < 2;
+		for( int a=1; a<argc; a++ )
+		{
+			bRun = bRun || strncmp( GCases[c].Name, argv[a], strlen(argv[a]) ) == 0;
+		}
+		if( bRun )
+		{
+			GCases[c].Run();
+			fflush( stdout );
+		}
+	}
+	NxReleasePhysicsSDK( GSdk );
+	return 0;
+}
