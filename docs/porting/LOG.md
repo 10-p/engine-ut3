@@ -479,7 +479,7 @@ filled). Pictures: `../docs/shots/ut3-web-main-menu.png`, `ut3-web-dm-deck-bots.
 | Saved files | the inis and the profile are written into the host's file layer and restored at the next start (13 files) |
 | Frame rate | `FPSLOG`, the sibling engines' log line: 60 fps in a four-bot DM-Deck at 1024x768 in headless Chromium |
 | The canvas's size | below |
-| Physics | `Source/NxCompat` over PhysX 3.4 links into the page build; not tried in a page yet (`analysis/physx-layer.md`) |
+| Physics | `Source/NxCompat` over PhysX 3.4 in the page build (`build-wasm-px`, `UT3_WITH_PHYSX3=ON`): vCTF-Sandstorm with six bots comes up in headless Chromium, its 1,723 convex hulls cooked at load in 0.17 s, no fault; vehicles are not tuned (`analysis/physx-layer.md`) |
 
 **The viewport is the canvas.** The game is drawn at the canvas's size in device pixels, whatever resolution the
 inis ask for, and its own resolution setting is left alone. The page's main thread watches the canvas with a

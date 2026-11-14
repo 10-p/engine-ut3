@@ -180,6 +180,8 @@ extern "C" EMSCRIPTEN_KEEPALIVE char* ue_exec_command( const char* Cmd )
 		if( GConfig )
 		{
 			GConfig->Flush( FALSE );
+			// (the answer the sibling engines give: the host's tests wait for it)
+			Output.Log( TEXT("flushed config to disk") );
 		}
 	}
 	else if( GEngine )
