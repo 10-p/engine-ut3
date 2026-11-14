@@ -378,6 +378,8 @@ IMPLEMENT_COMPARE_POINTER( UStaticMesh, UnGame, { return B->GetResourceSize() - 
 // This always going to be the last exec handler in the chain. It
 // handles passing the command to all other global handlers.
 //
+extern void UT3PhysTestTick();
+
 // The frame rate in the log (UnFpsLog.cpp).
 extern void FpsLogTick();
 extern UBOOL FpsLogExec( const TCHAR* Cmd, FOutputDevice& Ar );
@@ -2880,6 +2882,9 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 	// Tick the world.
 	GameCycles=0;
 	CLOCK_CYCLES(GameCycles);
+	// The scripted physics test, when one was asked for (UT3PhysTest.cpp).
+	UT3PhysTestTick();
+
 	GWorld->Tick( LEVELTICK_All, DeltaSeconds );
 	UNCLOCK_CYCLES(GameCycles);
 

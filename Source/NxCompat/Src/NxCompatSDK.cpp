@@ -3,11 +3,20 @@
 =============================================================================*/
 
 #include "NxCompatInternal.h"
+#include <stdio.h>
+#include <stdlib.h>
 
 NpGlobals GNp;
 
 void NpReport( NxErrorCode Code, const char* Message, const char* File, int Line )
 {
+	// (the engine's own stream writes under a log category that is suppressed by default: with NXCOMPAT_LOG
+	// set in the environment the messages of PhysX and of this layer also go to the standard error stream)
+	static const bool bToStderr = getenv("NXCOMPAT_LOG") != 0;
+	if( bToStderr )
+	{
+		fprintf( stderr, "NxCompat (%i): %s\n", (int)Code, Message );
+	}
 	if( GNp.Output )
 	{
 		GNp.Output->reportError( Code, Message, File, Line );
@@ -476,40 +485,56 @@ void NxPhysicsSDK::releaseHeightField( NxHeightField& HeightField )
 	delete Field;
 }
 
-PxHeightField* NpHeightField::Get( NxU32 HoleMaterial )
+PxHeightField* NpHeightField::Get( NxU32 HoleMaterial, bool bFlipRows, bool bFlipColumns )
 {
-	std::map<NxU32,PxHeightField*>::iterator It = ByHole.find(HoleMaterial);
+	const NxU32 Key = (HoleMaterial & 0x1ff) | (bFlipRows ? 0x1000 : 0) | (bFlipColumns ? 0x2000 : 0);
+	std::map<NxU32,PxHeightField*>::iterator It = ByHole.find(Key);
 	if( It != ByHole.end() )
 	{
 		return It->second;
 	}
-	std::vector<PxHeightFieldSample> Copy = Samples;
-	for( size_t i=0; i<Copy.size(); i++ )
+	std::vector<PxHeightFieldSample> Copy( Samples.size() );
+	for( NxU32 r=0; r<Rows; r++ )
 	{
-		// a material named 127 that is not the hole material would be read as a hole: it becomes 126
-		PxU8 M0 = Copy[i].materialIndex0, M1 = Copy[i].materialIndex1;
-		const bool bTess = Copy[i].tessFlag() != 0;
-		M0 &= 0x7f;
-		M1 &= 0x7f;
-		if( HoleMaterial < 0x80 )
+		for( NxU32 c=0; c<Columns; c++ )
 		{
-			M0 = (M0 == HoleMaterial) ? (PxU8)PxHeightFieldMaterial::eHOLE : (M0 == 127 ? 126 : M0);
-			M1 = (M1 == HoleMaterial) ? (PxU8)PxHeightFieldMaterial::eHOLE : (M1 == 127 ? 126 : M1);
-		}
-		else
-		{
-			M0 = (M0 == 127 ? 126 : M0);
-			M1 = (M1 == 127 ? 126 : M1);
-		}
-		Copy[i].materialIndex0 = M0;
-		Copy[i].materialIndex1 = M1;
-		if( bTess )
-		{
-			Copy[i].setTessFlag();
-		}
-		else
-		{
-			Copy[i].clearTessFlag();
+			// the height is the corner's; the materials and the diagonal are those of the cell that starts here,
+			// which in a reversed order is the cell that ended here, its diagonal the other one
+			const NxU32 SrcR = bFlipRows ? Rows - 1 - r : r;
+			const NxU32 SrcC = bFlipColumns ? Columns - 1 - c : c;
+			const NxU32 CellR = bFlipRows ? (SrcR > 0 ? SrcR - 1 : 0) : SrcR;
+			const NxU32 CellC = bFlipColumns ? (SrcC > 0 ? SrcC - 1 : 0) : SrcC;
+			const PxHeightFieldSample& Corner = Samples[SrcR * Columns + SrcC];
+			const PxHeightFieldSample& Cell = Samples[CellR * Columns + CellC];
+			PxU8 M0 = Cell.materialIndex0 & 0x7f, M1 = Cell.materialIndex1 & 0x7f;
+			bool bTess = Cell.tessFlag() != 0;
+			if( bFlipRows != bFlipColumns )
+			{
+				bTess = !bTess;
+			}
+			// a material named 127 that is not the hole material would be read as a hole: it becomes 126
+			if( HoleMaterial < 0x80 )
+			{
+				M0 = (M0 == HoleMaterial) ? (PxU8)PxHeightFieldMaterial::eHOLE : (M0 == 127 ? 126 : M0);
+				M1 = (M1 == HoleMaterial) ? (PxU8)PxHeightFieldMaterial::eHOLE : (M1 == 127 ? 126 : M1);
+			}
+			else
+			{
+				M0 = (M0 == 127 ? 126 : M0);
+				M1 = (M1 == 127 ? 126 : M1);
+			}
+			PxHeightFieldSample& Out = Copy[r * Columns + c];
+			Out.height = Corner.height;
+			Out.materialIndex0 = M0;
+			Out.materialIndex1 = M1;
+			if( bTess )
+			{
+				Out.setTessFlag();
+			}
+			else
+			{
+				Out.clearTessFlag();
+			}
 		}
 	}
 	PxHeightFieldDesc PxDesc;
@@ -525,7 +550,7 @@ PxHeightField* NpHeightField::Get( NxU32 HoleMaterial )
 		PxDesc.flags |= PxHeightFieldFlag::eNO_BOUNDARY_EDGES;
 	}
 	PxHeightField* Field = GNp.Cooking ? GNp.Cooking->createHeightField( PxDesc, GNp.Physics->getPhysicsInsertionCallback() ) : 0;
-	ByHole[HoleMaterial] = Field;
+	ByHole[Key] = Field;
 	return Field;
 }
 

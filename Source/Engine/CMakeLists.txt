@@ -295,6 +295,7 @@ ut3_package(Engine PCH Inc/EnginePrivate.h
     Src/UOnlineSubsystem.cpp
     Src/USettings.cpp
     Src/UT3Cheats.cpp
+    Src/UT3PhysTest.cpp
     Src/UT3EngineNatives.cpp
     Src/VelocityRendering.cpp
     Src/VertexFactory.cpp

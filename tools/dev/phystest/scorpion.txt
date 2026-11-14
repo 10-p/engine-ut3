@@ -1,0 +1,8 @@
+# a Scorpion placed above a vehicle factory's pad (it sleeps there), woken by a small push so that it drops and
+# settles on its suspension, then driven: straight, turning, released
+1.0 spawnat UTGameContent.UTVehicle_Scorpion_Content A VehicleFactory 0 80
+2.0 impulse A 0 0 -1
+6.0 drive A 1 0
+10.0 drive A 1 1
+13.0 drive A 0 0
+16.0 quit

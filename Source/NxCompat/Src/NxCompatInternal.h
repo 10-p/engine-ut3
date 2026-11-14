@@ -123,8 +123,11 @@ public:
 	std::map<NxU32,PxHeightField*>		ByHole;
 
 	NpHeightField() : Rows(0), Columns(0), Thickness(0.0f), ConvexEdgeThreshold(0.0f), Flags(0), RefCount(0) {}
-	/** the field whose samples with this material (its low seven bits) are holes; 0x100 for none */
-	PxHeightField* Get( NxU32 HoleMaterial );
+	/**
+	 * The field whose samples with this material (its low seven bits) are holes, 0x100 for none; with its rows or
+	 * columns in reverse order for a shape whose row or column scale is negative (PhysX 3 has no such scale).
+	 */
+	PxHeightField* Get( NxU32 HoleMaterial, bool bFlipRows, bool bFlipColumns );
 	void Release();
 };
 

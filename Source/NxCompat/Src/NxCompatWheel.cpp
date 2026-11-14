@@ -135,17 +135,18 @@ void NpWheelShape::Step( NxReal Dt )
 	const PxVec3 OtherVel = (HitActor && HitActor->Dyn) ? PxRigidBodyExt::getVelocityAtPos( *HitActor->Dyn, Point ) : PxVec3(0.0f);
 	const PxVec3 RelVel = PxRigidBodyExt::getVelocityAtPos( *Body, Point ) - OtherVel;
 
-	// Suspension. Extension is how far the wheel hangs below the top: none when fully compressed.
-	const PxReal Extension = PxMax( Buffer.block.distance - Radius, 0.0f );
-	const PxReal Rest = Travel * (1.0f - Desc.suspension.targetValue);
+	// Suspension. Compression is how far the wheel is pushed up from hanging at the end of its travel.
+	//
+	// The law is fitted to what PhysX 2.7 gave back for a Scorpion at rest and while it settled (the record of
+	// UT3PhysTest.cpp): its force is the spring and damper numbers times the square root of the body's mass per
+	// wheel, and the spring is at rest a little past the end of the travel, by about two thirds of the target
+	// value's share of it. See docs/porting/analysis/physx-layer.md.
+	const PxReal Compression = Travel - PxMax( Buffer.block.distance - Radius, 0.0f );
 	const PxVec3 SpringDir = (Desc.wheelFlags & NX_WF_WHEEL_AXIS_CONTACT_NORMAL) ? Normal : Up;
 	const PxReal Closing = -RelVel.dot(SpringDir);
-	PxReal Load = Desc.suspension.spring * (Rest - Extension) + Desc.suspension.damper * Closing;
-	if( !(Desc.wheelFlags & NX_WF_UNSCALED_SPRING_BEHAVIOR) )
-	{
-		// the scaled spring is given per unit of the body's mass
-		Load *= Body->getMass();
-	}
+	const PxReal WheelCount = (PxReal)(Actor->Wheels.empty() ? 1 : Actor->Wheels.size());
+	const PxReal Scale = (Desc.wheelFlags & NX_WF_UNSCALED_SPRING_BEHAVIOR) ? PxSqrt( Body->getMass() / WheelCount ) : Body->getMass() / WheelCount;
+	PxReal Load = Scale * (Desc.suspension.spring * (Compression + 0.65f * Desc.suspension.targetValue * Travel) + Desc.suspension.damper * Closing);
 	if( Load < 0.0f )
 	{
 		Load = 0.0f;

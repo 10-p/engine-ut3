@@ -80,8 +80,13 @@ void NpShape::ApplyFlags()
 	// (whether it collides is decided pair by pair in the scene's filter: ask again)
 	if( Actor->Px->getScene() )
 	{
+		const bool bAsleep = Actor->CanMove() && Actor->Dyn->isSleeping();
 		PxShape* One = Px;
 		Actor->Px->getScene()->resetFiltering( *Actor->Px, &One, 1 );
+		if( bAsleep )
+		{
+			Actor->Dyn->putToSleep();
+		}
 	}
 }
 
@@ -177,12 +182,17 @@ static NpShape* NpCreateShape( NpActor* Actor, const NxShapeDesc& Desc )
 		{
 			const NxHeightFieldShapeDesc& HF = static_cast<const NxHeightFieldShapeDesc&>(Desc);
 			NpHeightField* Field = Np( HF.heightField );
-			PxHeightField* PxField = Field ? Field->Get( HF.holeMaterial & 0x7f ) : 0;
-			if( PxField && HF.heightScale > 0.0f && HF.rowScale != 0.0f && HF.columnScale != 0.0f )
+			// a negative row or column scale mirrors the field: PhysX 3 takes the samples in reverse order instead,
+			// from where the mirrored field's far edge lies
+			const bool bFlipRows = HF.rowScale < 0.0f, bFlipColumns = HF.columnScale < 0.0f;
+			const PxReal RowScale = ::fabsf(HF.rowScale), ColumnScale = ::fabsf(HF.columnScale);
+			PxHeightField* PxField = Field ? Field->Get( HF.holeMaterial & 0x7f, bFlipRows, bFlipColumns ) : 0;
+			if( PxField && HF.heightScale > 0.0f && RowScale > 0.0f && ColumnScale > 0.0f )
 			{
-				Px = PxRigidActorExt::createExclusiveShape( *Actor->Px, PxHeightFieldGeometry( PxField, PxMeshGeometryFlags(), HF.heightScale, HF.rowScale, HF.columnScale ), &Material, 1, PxFlags );
+				Px = PxRigidActorExt::createExclusiveShape( *Actor->Px, PxHeightFieldGeometry( PxField, PxMeshGeometryFlags(), HF.heightScale, RowScale, ColumnScale ), &Material, 1, PxFlags );
 				if( Px )
 				{
+					Local = Local * PxTransform( PxVec3( bFlipRows ? -RowScale * (PxReal)(Field->Rows - 1) : 0.0f, 0.0f, bFlipColumns ? -ColumnScale * (PxReal)(Field->Columns - 1) : 0.0f ) );
 					Shape->HeightField = Field;
 					Shape->HFDesc = HF;
 					Field->RefCount++;
@@ -259,6 +269,11 @@ void NxShape::setLocalPose( const NxMat34& Pose )
 		if( S->Type == NX_SHAPE_CAPSULE )
 		{
 			Local = Local * PxTransform( CapsuleTurn() );
+		}
+		else if( S->HeightField )
+		{
+			Local = Local * PxTransform( PxVec3( S->HFDesc.rowScale < 0.0f ? S->HFDesc.rowScale * (PxReal)(S->HeightField->Rows - 1) : 0.0f, 0.0f,
+				S->HFDesc.columnScale < 0.0f ? S->HFDesc.columnScale * (PxReal)(S->HeightField->Columns - 1) : 0.0f ) );
 		}
 		S->Px->setLocalPose(Local);
 	}
@@ -469,7 +484,13 @@ void NpActor::ResetFiltering()
 {
 	if( Px && Px->getScene() && Px->getNbShapes() )
 	{
+		// (PhysX 3 wakes a body whose filtering is reset; PhysX 2 left a sleeping body asleep)
+		const bool bAsleep = CanMove() && Dyn->isSleeping();
 		Px->getScene()->resetFiltering(*Px);
+		if( bAsleep )
+		{
+			Dyn->putToSleep();
+		}
 	}
 }
 
@@ -498,6 +519,66 @@ void NpActor::AddFrameForce( const PxVec3& Force, const PxVec3& Torque, NxForceM
 	{
 		Dyn->wakeUp();
 	}
+}
+
+/**
+ * Mass, inertia and centre of mass of a body from its shapes: by a density, or scaled to a total mass (the other
+ * is 0). A wheel counts too, as PhysX 2 counted it: the recorded masses and inertias of the reference fit a
+ * cylinder of the wheel's radius, as wide as that radius, where the shape is.
+ */
+static bool NpMassFromShapes( NpActor* Actor, NxReal Density, NxReal TotalMass )
+{
+	PxRigidDynamic* Dyn = Actor->Dyn;
+	std::vector<PxMassProperties> Parts;
+	std::vector<PxTransform> Poses;
+	const PxU32 Count = Dyn->getNbShapes();
+	if( Count )
+	{
+		std::vector<PxShape*> PxShapes(Count);
+		Dyn->getShapes( &PxShapes[0], Count );
+		for( PxU32 i=0; i<Count; i++ )
+		{
+			const PxGeometryType::Enum Type = PxShapes[i]->getGeometryType();
+			if( Type == PxGeometryType::eSPHERE || Type == PxGeometryType::eBOX || Type == PxGeometryType::eCAPSULE || Type == PxGeometryType::eCONVEXMESH )
+			{
+				Parts.push_back( PxMassProperties( PxShapes[i]->getGeometry().any() ) );
+				Poses.push_back( PxShapes[i]->getLocalPose() );
+			}
+		}
+	}
+	for( size_t i=0; i<Actor->Wheels.size(); i++ )
+	{
+		// a cylinder about the axle (the shape's x), as wide as its radius
+		const PxReal r = PxMax( Actor->Wheels[i]->Desc.radius, 1.0e-3f );
+		const PxReal m = PxPi * r * r * r;
+		Parts.push_back( PxMassProperties( m, PxMat33::createDiagonal( PxVec3( 0.5f * m * r * r, m * r * r / 3.0f, m * r * r / 3.0f ) ), PxVec3(0.0f) ) );
+		Poses.push_back( N2P( Actor->Wheels[i]->LocalPose ) );
+	}
+	if( Parts.empty() )
+	{
+		return false;
+	}
+	PxMassProperties Total = PxMassProperties::sum( &Parts[0], &Poses[0], (PxU32)Parts.size() );
+	if( !(Total.mass > 0.0f) )
+	{
+		return false;
+	}
+	const PxReal Scale = Density > 0.0f ? Density : (TotalMass > 0.0f ? TotalMass / Total.mass : 0.0f);
+	if( !(Scale > 0.0f) )
+	{
+		return false;
+	}
+	Total = Total * Scale;
+	PxQuat Orientation;
+	const PxVec3 Inertia = PxMassProperties::getMassSpaceInertia( Total.inertiaTensor, Orientation );
+	if( !(Inertia.x > 0.0f && Inertia.y > 0.0f && Inertia.z > 0.0f) )
+	{
+		return false;
+	}
+	Dyn->setMass( Total.mass );
+	Dyn->setMassSpaceInertiaTensor( Inertia );
+	Dyn->setCMassLocalPose( PxTransform( Total.centerOfMass, Orientation ) );
+	return true;
 }
 
 NxActor* NxScene::createActor( const NxActorDescBase& InDesc )
@@ -557,16 +638,13 @@ NxActor* NxScene::createActor( const NxActorDescBase& InDesc )
 			Dyn->setCMassLocalPose( N2P( Body.massLocalPose ) );
 			bMassSet = true;
 		}
-		else if( Dyn->getNbShapes() )
+		else if( Body.mass > 0.0f )
 		{
-			if( Body.mass > 0.0f )
-			{
-				bMassSet = PxRigidBodyExt::setMassAndUpdateInertia( *Dyn, Body.mass );
-			}
-			else if( Desc.density > 0.0f )
-			{
-				bMassSet = PxRigidBodyExt::updateMassAndInertia( *Dyn, Desc.density );
-			}
+			bMassSet = NpMassFromShapes( Actor, 0.0f, Body.mass );
+		}
+		else if( Desc.density > 0.0f )
+		{
+			bMassSet = NpMassFromShapes( Actor, Desc.density, 0.0f );
 		}
 		if( !bMassSet || !(Dyn->getMass() > 0.0f) )
 		{
@@ -808,9 +886,14 @@ bool NxActor::saveBodyToDesc( NxBodyDesc& Desc )
 	return true;
 }
 
-// Poses.
+// Poses. Placing a sleeping body leaves it asleep, as PhysX 2 did.
 
-void NxActor::setGlobalPose( const NxMat34& Pose )	{ Np(this)->Px->setGlobalPose( N2P(Pose) ); }
+static void NpSetPose( NpActor* A, const PxTransform& Pose )
+{
+	A->Px->setGlobalPose( Pose, false );
+}
+
+void NxActor::setGlobalPose( const NxMat34& Pose )	{ NpSetPose( Np(this), N2P(Pose) ); }
 NxMat34 NxActor::getGlobalPose() const				{ return P2N( Np(this)->Px->getGlobalPose() ); }
 NxVec3 NxActor::getGlobalPosition() const			{ return P2N( Np(this)->Px->getGlobalPose().p ); }
 NxMat33 NxActor::getGlobalOrientation() const		{ return P2NRot( Np(this)->Px->getGlobalPose().q ); }
@@ -820,14 +903,14 @@ void NxActor::setGlobalPosition( const NxVec3& Pos )
 {
 	PxTransform Pose = Np(this)->Px->getGlobalPose();
 	Pose.p = N2P(Pos);
-	Np(this)->Px->setGlobalPose(Pose);
+	NpSetPose( Np(this), Pose );
 }
 
 void NxActor::setGlobalOrientation( const NxMat33& Rot )
 {
 	PxTransform Pose = Np(this)->Px->getGlobalPose();
 	Pose.q = N2PRot(Rot);
-	Np(this)->Px->setGlobalPose(Pose);
+	NpSetPose( Np(this), Pose );
 }
 
 void NxActor::setGlobalOrientationQuat( const NxQuat& Rot )
@@ -836,7 +919,7 @@ void NxActor::setGlobalOrientationQuat( const NxQuat& Rot )
 	NxQuat q = Rot;
 	q.normalize();
 	Pose.q = N2P(q);
-	Np(this)->Px->setGlobalPose(Pose);
+	NpSetPose( Np(this), Pose );
 }
 
 static void NpMoveTo( NpActor* A, const PxTransform& Target )
@@ -1075,19 +1158,11 @@ NxMat33 NxActor::getGlobalInertiaTensorInverse() const	{ return NpWorldInertia( 
 bool NxActor::updateMassFromShapes( NxReal Density, NxReal TotalMass )
 {
 	NpActor* A = Np(this);
-	if( !A->Dyn || !A->Dyn->getNbShapes() )
+	if( !A->Dyn )
 	{
 		return false;
 	}
-	if( Density > 0.0f )
-	{
-		return PxRigidBodyExt::updateMassAndInertia( *A->Dyn, Density );
-	}
-	if( TotalMass > 0.0f )
-	{
-		return PxRigidBodyExt::setMassAndUpdateInertia( *A->Dyn, TotalMass );
-	}
-	return false;
+	return NpMassFromShapes( A, Density, TotalMass );
 }
 
 // Motion.
