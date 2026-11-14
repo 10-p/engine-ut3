@@ -197,7 +197,7 @@ public:
 	int GetVertex(const Type& vtx)
 	{
 		VertexLess<Type>::SetSearch(vtx,&mVtxs);
-		VertexSet::iterator found;
+		typename VertexSet::iterator found;
 		found = mVertSet.find( -1 );
 		if ( found != mVertSet.end() )
 		{

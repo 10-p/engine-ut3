@@ -142,9 +142,25 @@ if(UT3_WITH_PHYSX3)
   target_link_libraries(physx34 PRIVATE ut3_thirdparty_settings)
 endif()
 
-# wxWidgets, the editor's window toolkit
+# wxWidgets, the editor's window toolkit: on Windows 2.8.9 from the sources here; elsewhere a wxWidgets 3.1 built
+# outside the repository (GTK 3 on Linux), found through its wx-config (UT3_WX_CONFIG).
 if(WIN32 AND UT3_WITH_UNREALED)
   add_subdirectory(wxWidgets)
+elseif(UT3_WITH_UNREALED)
+  set(UT3_WX_CONFIG "${CMAKE_SOURCE_DIR}/../toolchains/wx315-gtk3-i386/bin/wx-config" CACHE FILEPATH "wx-config of the wxWidgets the editor is built on")
+  execute_process(COMMAND ${UT3_WX_CONFIG} --cxxflags OUTPUT_VARIABLE _WX_CXXFLAGS OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE _WX_RESULT)
+  if(NOT _WX_RESULT EQUAL 0)
+    message(FATAL_ERROR "UT3_WITH_UNREALED: no wxWidgets at ${UT3_WX_CONFIG} (docs/porting/analysis/editor.md says how it is built)")
+  endif()
+  execute_process(COMMAND ${UT3_WX_CONFIG} --libs std,aui OUTPUT_VARIABLE _WX_LIBS OUTPUT_STRIP_TRAILING_WHITESPACE)
+  separate_arguments(_WX_CXXFLAGS)
+  separate_arguments(_WX_LIBS)
+  add_library(wxwidgets INTERFACE)
+  target_compile_options(wxwidgets INTERFACE ${_WX_CXXFLAGS})
+  # (wxString hands out 16-bit text, the engine's TCHAR, and never narrow text by itself)
+  target_compile_definitions(wxwidgets INTERFACE UT3_WX_STATIC=1 UT3_WX3=1
+    wxNO_UNSAFE_WXSTRING_CONV=1 wxNO_NARROW_CSTRDATA_CONV=1)
+  target_link_libraries(wxwidgets INTERFACE ${_WX_LIBS})
 endif()
 
 # John Ratcliff's convex decomposition, for the editor's collision tools
@@ -153,4 +169,10 @@ if(UT3_WITH_UNREALED)
   add_library(convexdecomposition STATIC ${_CD_SOURCES})
   target_include_directories(convexdecomposition PUBLIC ConvexDecomposition/ConvexDecomposition)
   target_link_libraries(convexdecomposition PRIVATE ut3_thirdparty_settings)
+  if(NOT WIN32)
+    # written for Visual C++: templates are checked when used, and the C library has stricmp
+    target_compile_options(convexdecomposition PRIVATE -fms-extensions -fdelayed-template-parsing -fpermissive
+      -Wno-everything)
+    target_compile_definitions(convexdecomposition PRIVATE stricmp=strcasecmp strnicmp=strncasecmp)
+  endif()
 endif()

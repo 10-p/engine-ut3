@@ -54,6 +54,20 @@
       }
     },
     {
+      "name": "native-ed",
+      "displayName": "Linux i686 with UnrealEd (wxWidgets 3.1 on GTK 3, built outside the repository)",
+      "generator": "Ninja",
+      "toolchainFile": "${sourceDir}/cmake/toolchain-clang-linux32.cmake",
+      "binaryDir": "${sourceDir}/build-native-ed",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "UT3_WITH_SDL2": "ON",
+        "UT3_WITH_GL": "ON",
+        "UT3_WITH_PHYSX3": "ON",
+        "UT3_WITH_UNREALED": "ON"
+      }
+    },
+    {
       "name": "wasm",
       "displayName": "WebAssembly (Emscripten): the engine for the browser, and a commandlet host for Node",
       "generator": "Ninja",
@@ -83,6 +97,10 @@
     {
       "name": "native",
       "configurePreset": "native"
+    },
+    {
+      "name": "native-ed",
+      "configurePreset": "native-ed"
     },
     {
       "name": "wasm",
