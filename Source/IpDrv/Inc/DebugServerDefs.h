@@ -1,64 +1,67 @@
-/*=============================================================================
-	DebugServerDefs.h: wire constants of the debug channel between the engine and the Unreal Console tool.
+/**
+ * Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+ *
+ * This file contains the definitions used by the the debug server.
+ */
 
-	Epic's file is not part of the source drop. The names are the ones the engine and Windows/WindowsTools use;
-	the port numbers and message tags here are this port's own.
-=============================================================================*/
+#ifndef __DEBUG_SERVER_DEFS_H__
+#define __DEBUG_SERVER_DEFS_H__
 
-#ifndef __DEBUGSERVERDEFS_H__
-#define __DEBUGSERVERDEFS_H__
+/// The port the debug channel receives messages
+#define DefaultDebugChannelReceivePort 13500
+/// The port the debug channel sends regular messages
+#define DefaultDebugChannelSendPort 13501
+/// The port the debug channel sends 'server response' message
+#define DefaultDebugChannelTrafficPort 13502
+/// The port the debug channel listens for client connections on.
+#define DefaultDebugChannelListenPort 13503
 
-/** UDP port the engine listens on for console announcements and connection requests. */
-const int DefaultDebugChannelReceivePort = 13500;
-/** UDP port the console listens on for the engine's answers. */
-const int DefaultDebugChannelSendPort = 13501;
-/** TCP port the engine listens on for a console's commands. */
-const int DefaultDebugChannelListenPort = 13502;
-/** UDP port the console listens on for the engine's log output. */
-const int DefaultDebugChannelTrafficPort = 13503;
-
-/** Every message starts with a tag of this many characters. */
-const int DebugServerMessageTypeNameLength = 2;
-
+/// Available types of debug server messages
 enum EDebugServerMessageType
 {
-	EDebugServerMessageType_Unknown = 0,
-	EDebugServerMessageType_ServerAnnounce,
-	EDebugServerMessageType_ServerResponse,
-	EDebugServerMessageType_ServerDisconnect,
-	EDebugServerMessageType_ServerTransmission,
+	// Sent to server from client
+	EDebugServerMessageType_ServerAnnounce = 0,
 	EDebugServerMessageType_ClientConnect,
 	EDebugServerMessageType_ClientDisconnect,
 	EDebugServerMessageType_ClientText,
-	EDebugServerMessageType_Max
+
+	// Sent to client from server
+	EDebugServerMessageType_ServerResponse,
+	EDebugServerMessageType_ServerDisconnect,
+	EDebugServerMessageType_ServerTransmission,
+
+	EDebugServerMessageType_Unknown,
+
+	EDebugServerMessageType_Max,
 };
 
-inline const char* ToString( const EDebugServerMessageType Type )
+/// Length of the debug server message type name
+#define DebugServerMessageTypeNameLength 2
+
+/// Converts debug server message type to string name
+static char* ToString(EDebugServerMessageType type)
 {
-	switch( Type )
+	switch (type)
 	{
-	case EDebugServerMessageType_ServerAnnounce:		return "SA";
-	case EDebugServerMessageType_ServerResponse:		return "SR";
-	case EDebugServerMessageType_ServerDisconnect:		return "SD";
-	case EDebugServerMessageType_ServerTransmission:	return "ST";
-	case EDebugServerMessageType_ClientConnect:			return "CC";
-	case EDebugServerMessageType_ClientDisconnect:		return "CD";
-	case EDebugServerMessageType_ClientText:			return "CT";
-	default:											return "UN";
+		case EDebugServerMessageType_ServerAnnounce: return "SA";
+		case EDebugServerMessageType_ClientConnect: return "CC";
+		case EDebugServerMessageType_ClientDisconnect: return "CD";
+		case EDebugServerMessageType_ClientText: return "CT";
+
+		case EDebugServerMessageType_ServerResponse: return "SR";
+		case EDebugServerMessageType_ServerDisconnect: return "SD";
+		case EDebugServerMessageType_ServerTransmission: return "ST";
 	}
+	return "??";
 }
 
-inline EDebugServerMessageType ToDebugServerMessageType( const char* Tag )
+/// Converts string to debug channel message type
+static EDebugServerMessageType ToDebugServerMessageType(const char* messageType)
 {
-	for( int Type=EDebugServerMessageType_Unknown+1; Type<EDebugServerMessageType_Max; Type++ )
-	{
-		const char* Name = ToString( (EDebugServerMessageType)Type );
-		if( Tag[0] == Name[0] && Tag[1] == Name[1] )
-		{
-			return (EDebugServerMessageType)Type;
-		}
-	}
+	for (unsigned int i = 0; i < EDebugServerMessageType_Max; i++)
+		if (strcmp(ToString((EDebugServerMessageType) i), messageType) == 0)
+			return (EDebugServerMessageType) i;
 	return EDebugServerMessageType_Unknown;
 }
 
-#endif
+#endif //__DEBUG_SERVER_DEFS_H__
