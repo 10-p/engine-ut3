@@ -4120,6 +4120,26 @@ void appInit( const TCHAR* InCmdLine, FOutputDevice* InLog, FOutputDeviceConsole
 	{
 		GLog->AddOutputDevice( new FOutputDeviceDebug() );
 	}
+#if PLATFORM_UNIX
+	// The log on standard output as well: always on the web (the page that hosts the engine reads it from there),
+	// with -stdout elsewhere.
+	if( PLATFORM_WEB || ParseParam( appCmdLine(), TEXT( "STDOUT" ) ) )
+	{
+		class FOutputDeviceStdout : public FOutputDevice
+		{
+		public:
+			virtual void Serialize( const TCHAR* Data, enum EName Event )
+			{
+				if( Event != NAME_Title && Event != NAME_Color && !FName::SafeSuppressed(Event) )
+				{
+					printf( "%s: %s\n", TCHAR_TO_UTF8(*FName::SafeString(Event)), TCHAR_TO_UTF8(Data) );
+					fflush( stdout );
+				}
+			}
+		};
+		GLog->AddOutputDevice( new FOutputDeviceStdout );
+	}
+#endif
 
 	// if the config directory doesn't exist or is empty, create it and copy the .ini's from the default directory
 	if (GConfigSubDirectory[0] != 0)

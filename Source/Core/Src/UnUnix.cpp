@@ -518,6 +518,15 @@ const TCHAR* appBaseDir()
 		return Result;  // already calculated.
 	}
 
+#if PLATFORM_WEB
+	// The program is no file there (argv[0] is a made-up name): whoever starts it makes Binaries the current folder.
+	Result = MakeRealDir(".");
+	if (Result != NULL)
+	{
+		return Result;
+	}
+#endif
+
 	// fast path: we have a path on argv[0]?
 	char *AnsiBuf = NULL;
 	const char *Argv0 = GArgv[0];
@@ -1085,6 +1094,10 @@ void appPlatformInit()
 		CpuCount = 1;
 	}
 	GNumHardwareThreads = CpuCount;
+#elif PLATFORM_WEB
+	// A thread is a worker there, taken from a pool that is sized when the program is linked: the engine is
+	// told of two processors whatever the machine has, so it does not ask for a thread per core.
+	GNumHardwareThreads = Clamp<INT>( sysconf(_SC_NPROCESSORS_ONLN), 1, 2 );
 #else
 #	error Please define your platform.
 	GNumHardwareThreads = 1;

@@ -722,7 +722,8 @@ inline UE3::EPlatformType appGetPlatformType(void)
 	return UE3::PLATFORM_Xenon;
 #elif PS3
 	return UE3::PLATFORM_PS3;
-#elif PLATFORM_LINUX
+#elif PLATFORM_LINUX || PLATFORM_WEB
+	// (the web build reads what the Linux build reads: the packages cooked for the PC)
 	return UE3::PLATFORM_Linux;
 #elif PLATFORM_MACOSX
 	return UE3::PLATFORM_MacOSX;

@@ -45,6 +45,8 @@ FORCEINLINE INT appInterlockedIncrement(volatile INT* Value)
 	return retval+1;  // have to add here, since we get back the original val.
 #elif PLATFORM_MACOSX  // This is only used on PowerPC, since the x86 version gets used on Intel Mac.
 	return (INT) OSAtomicIncrement32Barrier((int32_t *) Value);
+#elif defined(__GNUC__)	// any other processor: the compiler's own atomics
+	return __sync_add_and_fetch(Value, 1);
 #else
 #	error Please define your platform.
 #endif
@@ -69,6 +71,8 @@ FORCEINLINE INT appInterlockedDecrement(volatile INT* Value)
 	return retval-1; // have to sub here, since we get back the original val.
 #elif PLATFORM_MACOSX  // This is only used on PowerPC, since the x86 version gets used on Intel Mac.
 	return (INT) OSAtomicDecrement32Barrier((int32_t *) Value);
+#elif defined(__GNUC__)	// any other processor: the compiler's own atomics
+	return __sync_sub_and_fetch(Value, 1);
 #else
 #	error Please define your platform.
 #endif
@@ -94,6 +98,8 @@ FORCEINLINE INT appInterlockedAdd(volatile INT* Value,INT Amount)
 	return retval;
 #elif PLATFORM_MACOSX  // This is only used on PowerPC, since the x86 version gets used on Intel Mac.
 	return (INT) OSAtomicAdd32Barrier((int32_t) Amount, (int32_t *) Value);
+#elif defined(__GNUC__)	// any other processor: the compiler's own atomics
+	return __sync_fetch_and_add(Value, Amount);
 #else
 #	error Please define your platform.
 #endif
@@ -123,6 +129,8 @@ FORCEINLINE INT appInterlockedExchange(volatile INT* Value,INT Exchange)
 		RetVal = *Value;
 	} while (!OSAtomicCompareAndSwap32Barrier(RetVal, Exchange, (int32_t *) Value));
 	return RetVal;
+#elif defined(__GNUC__)	// any other processor: the compiler's own atomics
+	return __atomic_exchange_n(Value, Exchange, __ATOMIC_SEQ_CST);
 #else
 #	error Please define your platform.
 #endif
@@ -154,6 +162,8 @@ FORCEINLINE INT appInterlockedCompareExchange(volatile INT* Dest,INT Exchange,IN
 		RetVal = *Dest;
 	} while ( (!OSAtomicCompareAndSwap32Barrier(Comperand, Exchange, (int32_t *) Dest)) && (RetVal == Comperand) );
 	return RetVal;
+#elif defined(__GNUC__)	// any other processor: the compiler's own atomics
+	return __sync_val_compare_and_swap(Dest, Comperand, Exchange);
 #else
 #	error Please define your platform.
 #endif
@@ -199,6 +209,8 @@ FORCEINLINE void* appInterlockedCompareExchangePointer(void** Dest,void* Exchang
 		RetVal = *Dest;
 	} while ( (!OSAtomicCompareAndSwap64Barrier((int64_t) Comperand, (int64_t) Exchange, (int64_t *) Dest)) && (RetVal == Comperand) );
 	return RetVal;
+#elif defined(__GNUC__)	// any other processor: the compiler's own atomics
+	return __sync_val_compare_and_swap(Dest, Comperand, Exchange);
 #else
 #	error Please define your platform.
 #endif

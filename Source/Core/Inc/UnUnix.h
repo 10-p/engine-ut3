@@ -136,7 +136,15 @@ typedef uint8_t					BYTE;		// 8-bit  unsigned.
 typedef uint16_t				WORD;		// 16-bit unsigned.
 typedef uint32_t				UINT;		// 32-bit unsigned.
 typedef unsigned long			DWORD;		// 32-bit unsigned.
+// wasm32 aligns 8-byte scalars to 8 where i386 and Visual C++ under /Zp4 align them to 4. The classes and structs
+// the script lays out, and data that is read into structs as it is, have the 4-byte layout: on the web the
+// engine's own 8-byte types are declared with that alignment, so every struct built from them comes out as on the
+// other 32-bit builds. (The C library's types are not touched.)
+#if PLATFORM_WEB
+typedef uint64_t QWORD __attribute__((aligned(4)));
+#else
 typedef uint64_t				QWORD;		// 64-bit unsigned.
+#endif
 typedef uint64_t				DWORD64;		// 64-bit unsigned.
 
 // Signed base types.
@@ -144,7 +152,11 @@ typedef int8_t					SBYTE;		// 8-bit  signed.
 typedef int16_t					SWORD;		// 16-bit signed.
 typedef int32_t					INT;		// 32-bit signed.
 typedef long					LONG;		// 32-bit signed.
+#if PLATFORM_WEB
+typedef int64_t SQWORD __attribute__((aligned(4)));
+#else
 typedef int64_t					SQWORD;		// 64-bit unsigned.
+#endif
 
 // Character types.
 typedef char					ANSICHAR;	// An ANSI character.
@@ -155,9 +167,17 @@ typedef char16_t				WCHAR;		// A unicode character.
 typedef UINT					UBOOL;		// Boolean 0 (false) or 1 (true).
 typedef INT						BOOL;		// Must be sint32 to match windows.h
 typedef float					FLOAT;		// 32-bit IEEE floating point.
+#if PLATFORM_WEB
+typedef double DOUBLE __attribute__((aligned(4)));
+#else
 typedef double					DOUBLE;		// 64-bit IEEE double.
+#endif
 typedef unsigned long			SIZE_T;     // Should be size_t, but windows uses this
+#if PLATFORM_WEB
+typedef int						PTRINT;		// (intptr_t is long there; int, as on i386, keeps the overloads apart)
+#else
 typedef intptr_t				PTRINT;		// Integer large enough to hold a pointer.
+#endif
 
 // Bitfield type.
 typedef uint32_t				BITFIELD;	// For bitfields.
@@ -192,6 +212,9 @@ typedef int64_t					__int64;	// 64-bit signed.
 	#ifndef __INTEL__
 	#define __INTEL__ 1
 	#endif
+#elif defined(__wasm__)
+	// (little-endian like x86, without its instruction set)
+	#define __INTEL_BYTE_ORDER__ 1
 #elif defined(__POWERPC__) || defined(__POWERPC64__)
 	#define __INTEL_BYTE_ORDER__ 0
 #else

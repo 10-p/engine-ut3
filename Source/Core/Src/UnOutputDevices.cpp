@@ -476,6 +476,10 @@ void FOutputDeviceDebug::Serialize( const TCHAR* Data, enum EName Event )
 	FOutputDeviceError subclasses.
 -----------------------------------------------------------------------------*/
 
+#if PLATFORM_WEB
+extern "C" void emscripten_log( int Flags, const char* Format, ... );
+#endif
+
 /** Constructor, initializing member variables */
 FOutputDeviceAnsiError::FOutputDeviceAnsiError()
 :	ErrorPos(0),
@@ -494,6 +498,10 @@ void FOutputDeviceAnsiError::Serialize( const TCHAR* Msg, enum EName Event )
   	LocalPrint( TEXT("\nappError called: \n") );
 	LocalPrint( Msg );
   	LocalPrint( TEXT("\n") );
+#if PLATFORM_WEB
+	// (the engine cannot walk its own stack there; the JavaScript engine can, with the functions' names)
+	emscripten_log( 4 /*EM_LOG_ERROR*/ | 8 /*EM_LOG_C_STACK*/ | 16 /*EM_LOG_JS_STACK*/, "appError: the stack" );
+#endif
 
 	if( !GIsCriticalError )
 	{

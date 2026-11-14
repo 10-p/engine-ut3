@@ -41,7 +41,20 @@ function(ut3_game NAME GAMENAME)
     # whole 32-bit address space.
     target_link_options(${EXE} PRIVATE /STACK:3145728,3145728 /LARGEADDRESSAWARE /NXCOMPAT)
   endif()
+  if(EMSCRIPTEN)
+    # The commandlet host: <Name>.js runs under Node on the real file system (commandlets, a server, the null
+    # renderer). main() and the engine are on a thread, as they will be in a browser, so that threads the engine
+    # starts come from the pool at once. Epic's 3 MB stack; threads get 2 MB (the default there is 64 KB).
+    set_target_properties(${EXE} PROPERTIES SUFFIX ".js")
+    target_link_options(${EXE} PRIVATE
+      -sENVIRONMENT=node -sNODERAWFS=1 -sPROXY_TO_PTHREAD -sPTHREAD_POOL_SIZE=12 -sEXIT_RUNTIME=1
+      -sSTACK_SIZE=3145728 -sDEFAULT_PTHREAD_STACK_SIZE=2097152
+      -sINITIAL_MEMORY=536870912 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4294967296
+      -sASSERTIONS=1 -sSTACK_OVERFLOW_CHECK=1)
+  endif()
 endfunction()
 
 ut3_game(UT3 UTGAME UTGame UWeb OnlineSubsystemGameSpy OnlineSubsystemPC)
-ut3_game(ExampleGame EXAMPLEGAME ExampleGame OnlineSubsystemPC)
+if(NOT EMSCRIPTEN)
+  ut3_game(ExampleGame EXAMPLEGAME ExampleGame OnlineSubsystemPC)
+endif()

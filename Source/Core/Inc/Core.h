@@ -85,10 +85,17 @@ public:
 #elif (defined(__linux__))
 #define PLATFORM_LINUX 1
 #define PLATFORM_UNIX 1
+#elif (defined(__EMSCRIPTEN__))
+// The web: a Unix as far as the engine is concerned (POSIX files, pthreads), with its own few differences.
+#define PLATFORM_WEB 1
+#define PLATFORM_UNIX 1
 #elif (defined(unix))
 #define PLATFORM_UNIX 1
 #else
 #error Please define your platform.
+#endif
+#ifndef PLATFORM_WEB
+#define PLATFORM_WEB 0
 #endif
 
 
@@ -136,7 +143,7 @@ public:
 #if defined(__x86_64__) || defined(_M_X64) || defined(__LP64__) || defined(__POWERPC64__)
 	#define PLATFORM_64BITS 1
 	checkAtCompileTime(sizeof (void *) == 8, 64BitPlatformsShouldHave8BytePointers);
-#elif defined(__i386__) || defined(_M_IX86) || defined(_M_PPC) || defined(__LP32__) || defined(__POWERPC__)
+#elif defined(__i386__) || defined(_M_IX86) || defined(_M_PPC) || defined(__LP32__) || defined(__POWERPC__) || defined(__wasm32__)
 	#define PLATFORM_32BITS 1
 	checkAtCompileTime(sizeof (void *) == 4, 32BitPlatformsShouldHave4BytePointers);
 #else

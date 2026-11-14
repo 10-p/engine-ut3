@@ -3,6 +3,9 @@
 	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>	// (before the engine's headers: they define clock() as a macro)
+#endif
 #include "LaunchPrivate.h"
 
 #if _WINDOWS && UT3_WITH_UNREALED
@@ -372,6 +375,12 @@ int main(int argc, char **argv)
 	GArgc = argc;
 	GArgv = argv;
 
+#if PLATFORM_WEB
+	// Static constructors ran on the program's first thread; main() and the engine are on another one there, and
+	// that is the thread the log calls its master.
+	GLog->SetCurrentThreadAsMasterThread();
+#endif
+
 	// Initialize all timing info
 	appInitTiming();
 	// default to no game
@@ -394,6 +403,14 @@ int main(int argc, char **argv)
 	}
 
 	GIsStarted = 0;
+#if PLATFORM_WEB
+	// main() runs on a thread of its own there, and returning from it would run the static destructors on the
+	// program's first thread, which the engine is not on: under Node the process is ended from that first thread
+	// without them. (In a browser there is no process to end: the page that hosts the engine takes over.)
+	fflush(stdout);
+	fflush(stderr);
+	MAIN_THREAD_EM_ASM({ if (typeof process !== 'undefined' && process.exit) { process.exit($0); } }, ErrorLevel);
+#endif
 	return ErrorLevel;
 }
 #endif

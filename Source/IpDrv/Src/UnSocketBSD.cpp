@@ -519,9 +519,11 @@ const TCHAR* FSocketSubsystemBSD::GetSocketError(INT Code)
 //		case SE_SYSNOTREADY: return TEXT("SE_SYSNOTREADY");
 //		case SE_VERNOTSUPPORTED: return TEXT("SE_VERNOTSUPPORTED");
 //		case SE_NOTINITIALISED: return TEXT("SE_NOTINITIALISED");
+#if !PLATFORM_WEB	// (the resolver's codes are numbers of their own; there they are the same as errno's first ones)
 		case SE_HOST_NOT_FOUND: return TEXT("SE_HOST_NOT_FOUND");
 		case SE_TRY_AGAIN: return TEXT("SE_TRY_AGAIN");
 		case SE_NO_RECOVERY: return TEXT("SE_NO_RECOVERY");
+#endif
 
 // !!! FIXME: same value as EINTR.
 		//case SE_NO_DATA: return TEXT("SE_NO_DATA");

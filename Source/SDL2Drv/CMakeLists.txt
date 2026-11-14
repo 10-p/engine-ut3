@@ -5,6 +5,10 @@ if(WIN32)
   set(UT3_SDL2_INCLUDE_DIR ${CMAKE_SOURCE_DIR}/Thirdparty/SDL2/include/SDL2)
   set(UT3_SDL2_LIBRARY ${CMAKE_SOURCE_DIR}/Thirdparty/SDL2/lib/Win32/SDL2.lib)
   file(COPY ${CMAKE_SOURCE_DIR}/Thirdparty/SDL2/lib/Win32/SDL2.dll DESTINATION ${CMAKE_BINARY_DIR}/Binaries)
+elseif(EMSCRIPTEN)
+  # Emscripten's own port of SDL 2 (built into the Emscripten cache on first use), with threads
+  set(UT3_SDL2_INCLUDE_DIR "")
+  set(UT3_SDL2_LIBRARY "")
 else()
   find_library(UT3_SDL2_LIBRARY NAMES SDL2 REQUIRED)
   find_path(UT3_SDL2_INCLUDE_DIR NAMES SDL.h PATH_SUFFIXES SDL2 REQUIRED)
@@ -18,5 +22,10 @@ ut3_package(SDL2Drv
   INCLUDES ${UT3_SDL2_INCLUDE_DIR}
   DEPENDS Engine NullAudio
 )
-target_include_directories(SDL2Drv PUBLIC ${UT3_SDL2_INCLUDE_DIR})
-target_link_libraries(SDL2Drv PUBLIC ${UT3_SDL2_LIBRARY})
+if(EMSCRIPTEN)
+  target_compile_options(SDL2Drv PUBLIC -sUSE_SDL=2)
+  target_link_options(SDL2Drv PUBLIC -sUSE_SDL=2)
+else()
+  target_include_directories(SDL2Drv PUBLIC ${UT3_SDL2_INCLUDE_DIR})
+  target_link_libraries(SDL2Drv PUBLIC ${UT3_SDL2_LIBRARY})
+endif()

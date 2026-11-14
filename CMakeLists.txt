@@ -72,6 +72,14 @@ if(UNIX)
     # with them). The flags go to every object, third-party ones included.
     add_compile_options(-pthread -fwasm-exceptions)
     add_link_options(-pthread -fwasm-exceptions)
+    # One optimisation level, and function names without DWARF: Binaryen takes most of an hour to optimise a
+    # module of this size that carries DWARF.
+    foreach(_cfg DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+      set(CMAKE_C_FLAGS_${_cfg} "")
+      set(CMAKE_CXX_FLAGS_${_cfg} "")
+    endforeach()
+    add_compile_options(-O2 -g2)
+    add_link_options(-O2 -g2)
   else()
     # SSE2 math like the Windows build.
     target_compile_options(ut3_settings INTERFACE -msse2 -mfpmath=sse -fexceptions)

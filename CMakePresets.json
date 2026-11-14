@@ -40,6 +40,17 @@
         "UT3_WITH_SDL2": "ON",
         "UT3_WITH_GL": "ON"
       }
+    },
+    {
+      "name": "wasm",
+      "displayName": "WebAssembly (Emscripten): the engine for the browser, and a commandlet host for Node",
+      "generator": "Ninja",
+      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+      "binaryDir": "${sourceDir}/build-wasm",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "UT3_WITH_SDL2": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -54,6 +65,10 @@
     {
       "name": "native",
       "configurePreset": "native"
+    },
+    {
+      "name": "wasm",
+      "configurePreset": "wasm"
     }
   ]
 }

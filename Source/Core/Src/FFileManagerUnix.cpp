@@ -711,10 +711,12 @@ FArchive* FFileManagerUnix::InternalCreateFileWriter( const TCHAR* Filename, DWO
 		UnixFlags |= O_TRUNC;  // truncate existing file to zero bytes.
 	}
 
+#if !PLATFORM_WEB	// (no such thing there, and under Node a file asked for with it is not opened at all)
 	if (Flags & FILEWRITE_Unbuffered)
 	{
 		UnixFlags |= O_SYNC;
 	}
+#endif
 
 	int Handle = ::open(TCHAR_TO_UTF8(Filename), UnixFlags, 0600);
 	if ( (Handle == -1) && (errno == EACCES) && (errno == (Flags & FILEWRITE_EvenIfReadOnly)) )

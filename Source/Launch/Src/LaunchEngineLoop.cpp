@@ -2009,6 +2009,13 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 
 			Commandlet->InitExecution();
 			Commandlet->ParseParms( appCmdLine() );
+			// -checkclasssizes: the native class size check before a commandlet (a server, a test) runs; the game
+			// makes it at every start. For a platform that has no window to start the game in.
+			if( ParseParam(appCmdLine(),TEXT("CHECKCLASSSIZES")) )
+			{
+				extern void CheckNativeClassSizes();
+				CheckNativeClassSizes();
+			}
 			INT ErrorLevel = Commandlet->Main( appCmdLine() );
 
 			// Log warning/ error summary.

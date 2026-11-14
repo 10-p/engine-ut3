@@ -2774,7 +2774,7 @@ void FScriptCompiler::CompileConst( UStruct* Scope, UBOOL& NeedSemicolon )
 		{
 			Start++;
 		}
-		appStrncpy( Value, Start, Min(1024,Input+InputPos-Start+1) );
+		appStrncpy( Value, Start, Min<INT>(1024,Input+InputPos-Start+1) );
 	}
 
 	// Create constant.
