@@ -7,9 +7,18 @@
 #include <emscripten.h>	// (before the engine's headers: they define clock() as a macro)
 #endif
 #include "LaunchPrivate.h"
+#if PLATFORM_UNIX
+#include <signal.h>
+#endif
 
-#if _WINDOWS && UT3_WITH_UNREALED
+#if UT3_WITH_UNREALED
 #define HAVE_WXWIDGETS 1
+#endif
+
+// Epic's hook into the main loop of its wxWidgets 2.8 (wxUnrealCallbacks); a build on wxWidgets 3 has the loop
+// in its application class (WxLaunchApp::OnRun).
+#if HAVE_WXWIDGETS && !UT3_WX3
+#define HAVE_WX_UNREAL_CALLBACKS 1
 #endif
 
 #if HAVE_WXWIDGETS
@@ -30,7 +39,7 @@ FFPSCounter GFPSCounter;
 #endif 
  
 // !!! FIXME: remove this.
-#if PLATFORM_UNIX
+#if PLATFORM_UNIX && !HAVE_WXWIDGETS
 #define appShowSplash(x) STUBBED("appShowSplash")
 #define appHideSplash() STUBBED("appHideSplash")
 #endif
@@ -52,7 +61,13 @@ extern void appHideSplash();
 #endif
 #endif
 
-#if HAVE_WXWIDGETS
+#if PLATFORM_UNIX && HAVE_WXWIDGETS
+// (UnrealEd's Utils.cpp)
+extern void appShowSplash( const TCHAR* SplashName );
+extern void appHideSplash();
+#endif
+
+#if HAVE_WX_UNREAL_CALLBACKS
 class WxUnrealCallbacks : public wxUnrealCallbacks
 {
 public:
@@ -115,7 +130,7 @@ static void StaticShutdownAfterError()
 #endif
 }
 
-#if HAVE_WXWIDGETS
+#if HAVE_WX_UNREAL_CALLBACKS
 void WxUnrealCallbacks::WndProcUnhandledExceptionCallback()
 {
 	GError->HandleError();
@@ -267,12 +282,25 @@ static INT GuardedMain( const TCHAR* CmdLine, HINSTANCE hInInstance, HINSTANCE h
 	if( GUsewxWindows )
 	{
 #if HAVE_WXWIDGETS
+#if HAVE_WX_UNREAL_CALLBACKS
 		// use wxWidgets as a DLL
 		// set the call back class here
 		SetUnrealCallbacks( &s_UnrealCallbacks );
+#endif
 
 		// UnrealEd of game with wxWindows.
+#if _WINDOWS
 		ErrorLevel = wxEntry( hInInstance, hPrevInstance, "", nCmdShow);
+#else
+		// (the toolkit on X11, where the viewports are child windows of its windows; it gets the program's name
+		// only: the command line is the engine's)
+		setenv( "GDK_BACKEND", "x11", 1 );
+		// The engine's handler for ended child processes collects every child of the program. The toolkit starts
+		// helper processes of its own (its image loaders) and must hear itself how they ended.
+		signal( SIGCHLD, SIG_DFL );
+		int ToolkitArgc = 1;
+		ErrorLevel = wxEntry( ToolkitArgc, GArgv );
+#endif
 #endif
 	}
 	else

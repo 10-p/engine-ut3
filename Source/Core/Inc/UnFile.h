@@ -1469,6 +1469,12 @@ inline void appPhysicalFree( void* Original )
 //
 // C++ style memory allocation.
 //
+// A build that links a C++ toolkit (the editor's wxWidgets) has one definition for the whole program instead
+// (UnOperatorNew.cpp): the toolkit's inline functions are compiled on both sides and the linker keeps one copy of
+// each, so what one side allocates the other must be able to free.
+#if PLATFORM_UNIX && UT3_WITH_UNREALED
+#define UT3_GLOBAL_OPERATOR_NEW 1
+#else
 OPERATOR_NEW_INLINE void* operator new( size_t Size )
 #if __GNUC__ && !PS3
 throw (std::bad_alloc)
@@ -1489,6 +1495,7 @@ OPERATOR_NEW_INLINE void operator delete[]( void* Ptr )
 {
 	appFree( Ptr );
 }
+#endif // UT3_GLOBAL_OPERATOR_NEW
 //@}
 
 /** 

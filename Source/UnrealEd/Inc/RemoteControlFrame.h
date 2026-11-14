@@ -8,6 +8,8 @@
 // Forward declarations.
 class FRemoteControlGame;
 
+class FRemoteControlPageFactory;
+
 class WxRemoteControlFrame : public wxFrame
 {
 	/** FRemoteControlPageFactory is a friend so that it can call RegisterPageFactory. */

@@ -16,6 +16,16 @@ BEGIN_EVENT_TABLE( WxMainToolBar, wxToolBar )
 	EVT_TOOL_RCLICKED( ID_EDIT_SCALE_NONUNIFORM, WxMainToolBar::OnTransformButtonRightClick )
 END_EVENT_TABLE()
 
+
+#if UT3_WX3
+WxMainToolBar::~WxMainToolBar()
+{
+	// The toolbar there destroys the controls of its tools. The MRU button is a member of this object, destroyed
+	// with it: its tool is taken out first (and left alone: deleting it would destroy the control).
+	RemoveTool( IDPB_MRU_DROPDOWN );
+}
+#endif
+
 WxMainToolBar::WxMainToolBar( wxWindow* InParent, wxWindowID InID )
 	: wxToolBar( InParent, InID, wxDefaultPosition, wxDefaultSize, wxTB_HORIZONTAL | wxNO_BORDER | wxTB_3DBUTTONS )
 {
@@ -173,11 +183,11 @@ WxMainToolBar::WxMainToolBar( wxWindow* InParent, wxWindowID InID )
 	{
 		// select console icon
 		WxBitmap* PlayConsoleB = PlayB[B_PC];
-		if( appStricmp( It->GetConsoleName(), TEXT("PS3") ) == 0 )
+		if( appStricmp( WCHAR_TO_TCHAR(It->GetConsoleName()), TEXT("PS3") ) == 0 )
 		{
 			PlayConsoleB = PlayB[B_PS3];
 		}
-		else if( appStricmp( It->GetConsoleName(), TEXT("Xenon") ) == 0 )
+		else if( appStricmp( WCHAR_TO_TCHAR(It->GetConsoleName()), TEXT("Xenon") ) == 0 )
 		{
 			PlayConsoleB = PlayB[B_XBox360];
 		}
@@ -187,7 +197,7 @@ WxMainToolBar::WxMainToolBar( wxWindow* InParent, wxWindowID InID )
 			IDM_BuildPlayConsole_START + ConsoleIndex, 
 			TEXT(""),
 			*PlayConsoleB,
-			*FString::Printf(LocalizeSecure(LocalizeUnrealEd("ToolTip_50_F"), It->GetConsoleName()))
+			*FString::Printf(LocalizeSecure(LocalizeUnrealEd("ToolTip_50_F"), WCHAR_TO_TCHAR(It->GetConsoleName())))
 			);
 	}
 #endif // !SHIPPING_PC_GAME

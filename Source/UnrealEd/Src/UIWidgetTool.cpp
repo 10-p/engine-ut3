@@ -118,7 +118,7 @@ void WxSelectionToolProxy::OnContext_DockingEditor( wxCommandEvent& Event )
 	// Forward this event to our parent.
 	Event.SetEventObject(GetParent());
 
-	GetParent()->ProcessEvent(Event);
+	GetParent()->GetEventHandler()->ProcessEvent(Event);
 }
 
 /** 

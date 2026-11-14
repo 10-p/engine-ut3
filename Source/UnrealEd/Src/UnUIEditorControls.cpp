@@ -940,7 +940,7 @@ void WxSceneTreeCtrl::OnKeyDown(wxTreeEvent& Event)
 				wxCommandEvent Event(wxEVT_COMMAND_MENU_SELECTED, IDM_UI_MOVEUP);
 				Event.SetEventObject(this);
 
-				UIEditor->AddPendingEvent(Event);
+				UIEditor->GetEventHandler()->AddPendingEvent(Event);
 			}
 			break;
 		case WXK_DOWN:
@@ -948,7 +948,7 @@ void WxSceneTreeCtrl::OnKeyDown(wxTreeEvent& Event)
 				wxCommandEvent Event(wxEVT_COMMAND_MENU_SELECTED, IDM_UI_MOVEDOWN);
 				Event.SetEventObject(this);
 
-				UIEditor->AddPendingEvent(Event);
+				UIEditor->GetEventHandler()->AddPendingEvent(Event);
 			}
 			break;
 		case WXK_HOME:
@@ -956,7 +956,7 @@ void WxSceneTreeCtrl::OnKeyDown(wxTreeEvent& Event)
 				wxCommandEvent Event(wxEVT_COMMAND_MENU_SELECTED, IDM_UI_MOVETOTOP);
 				Event.SetEventObject(this);
 
-				UIEditor->AddPendingEvent(Event);
+				UIEditor->GetEventHandler()->AddPendingEvent(Event);
 			}
 			break;
 		case WXK_END:
@@ -964,7 +964,7 @@ void WxSceneTreeCtrl::OnKeyDown(wxTreeEvent& Event)
 				wxCommandEvent Event(wxEVT_COMMAND_MENU_SELECTED, IDM_UI_MOVETOBOTTOM);
 				Event.SetEventObject(this);
 
-				UIEditor->AddPendingEvent(Event);
+				UIEditor->GetEventHandler()->AddPendingEvent(Event);
 			}
 			break;
 		default:

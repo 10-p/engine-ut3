@@ -6,6 +6,9 @@ function(ut3_game NAME GAMENAME)
   # LaunchMisc.cpp is the Windows crash dump (and Epic's wxWidgets application)
   if(WIN32)
     add_executable(${EXE} WIN32 Src/Launch.cpp Src/LaunchEngineLoop.cpp Src/LaunchMisc.cpp)
+  elseif(UT3_WITH_UNREALED)
+    # (off Windows the file is the wxWidgets application only)
+    add_executable(${EXE} Src/Launch.cpp Src/LaunchEngineLoop.cpp Src/LaunchMisc.cpp)
   else()
     add_executable(${EXE} Src/Launch.cpp Src/LaunchEngineLoop.cpp)
   endif()
@@ -46,6 +49,11 @@ function(ut3_game NAME GAMENAME)
     # Epic's linker settings: a 3 MB stack, reserved and committed (the script compiler recurses deeply), and the
     # whole 32-bit address space.
     target_link_options(${EXE} PRIVATE /STACK:3145728,3145728 /LARGEADDRESSAWARE /NXCOMPAT)
+  endif()
+  if(UNIX AND NOT EMSCRIPTEN AND UT3_WITH_UNREALED)
+    # The toolkit's libraries load the system's libpng, zlib, ogg and vorbis: the engine's own copies are the
+    # program's alone and are not offered to them.
+    target_link_options(${EXE} PRIVATE -Wl,--exclude-libs,libpng.a:libzlib.a:libogg.a:libvorbis.a)
   endif()
   if(EMSCRIPTEN)
     # The commandlet host: <Name>.js runs under Node on the real file system (commandlets, a server, the null

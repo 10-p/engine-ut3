@@ -1005,7 +1005,15 @@ void WxGenericBrowser::Create(INT DockID,const TCHAR* FriendlyName,wxWindow* Par
 	ImageListTree->Add( WxBitmap( "SCC_NotCurrent" ), wxColor( 192,192,192 ) );
 	ImageListTree->Add( WxBitmap( "SCC_NotInDepot" ), wxColor( 192,192,192 ) );
 
+#if UT3_WX3
+	// (an image list is not copied by assignment there)
+	for( INT ImageIndex = 0; ImageIndex < ImageListTree->GetImageCount(); ImageIndex++ )
+	{
+		ImageListView->Add( ImageListTree->GetBitmap(ImageIndex) );
+	}
+#else
 	*ImageListView = *ImageListTree;
+#endif
 
 	wxBoxSizer* MainSizer = new wxBoxSizer(wxVERTICAL);
 	{
@@ -1571,7 +1579,7 @@ UPackage* WxGenericBrowser::LoadPackage( FFilename InFilename )
 void WxGenericBrowser::OnFileOpen( wxCommandEvent& In )
 {
 	// Get the filename
-	const wxChar* FileTypes = TEXT("All Files|*.*");
+	const TCHAR* FileTypes = TEXT("All Files|*.*");
 
 	WxFileDialog OpenFileDialog( this, 
 		*LocalizeUnrealEd("OpenPackage"), 
@@ -4353,7 +4361,9 @@ public:
 BEGIN_EVENT_TABLE( WxGBLeftContainer, wxPanel )
 	EVT_TREE_SEL_CHANGED( ID_PKG_GRP_TREE, WxGBLeftContainer::OnTreeSelChanged )
 	EVT_TREE_SEL_CHANGING( ID_PKG_GRP_TREE, WxGBLeftContainer::OnTreeSelChanging )
+#if !UT3_WX3
 	EVT_SIZE( WxGBLeftContainer::OnSize )
+#endif
 	EVT_MENU_RANGE( IDMN_BatchProcess_START, IDMN_BatchProcess_END, WxGBLeftContainer::OnBatchProcess )
 	EVT_MENU( IDMN_PackageContext_ClusterSounds, WxGBLeftContainer::OnClusterSounds )
 	EVT_MENU( IDMN_PackageContext_ClusterSoundsWithAttenuation, WxGBLeftContainer::OnClusterSoundsWithAttenuation )

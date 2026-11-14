@@ -247,6 +247,12 @@ public:
 	 * @param unused
 	 */
 	FName( const TCHAR* Name, EFindName FindType=FNAME_Add, UBOOL bUnused=TRUE );
+#if UT3_WX3
+	template<class T> FName( const T& In, typename TWxCStrDataOnly<T,INT>::Type = 0 )
+	{
+		*this = FName(appWxText(In));
+	}
+#endif
 
 	/**
 	 * Create an FName. If FindType is FNAME_Find, and the string part of the name 

@@ -1856,7 +1856,8 @@ public:
 	virtual void ClearDownloadedPackages(INT UserIndex);
 };
 
-#if _WINDOWS
+// (a type of its own beside DWORD there, and on Unix, where DWORD is unsigned long)
+#if _WINDOWS || PLATFORM_UNIX
 static inline TCHAR GetFormatType(UINT)			{ return TEXT('u'); }
 #endif
 static inline TCHAR	GetFormatType(DWORD)		{ return TEXT('u'); }

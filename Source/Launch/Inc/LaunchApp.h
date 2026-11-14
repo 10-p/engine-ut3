@@ -31,7 +31,17 @@ public:
 	 */
 	virtual void	ShutdownAfterError();
 
+#if UT3_WX3
+	/** The main loop: the toolkit's events, and a frame of the engine whenever there are none (wxWidgets 3 has no hook for it). */
+	virtual int		OnRun();
+	/** The toolkit asks for the main loop to end (the last window closed). */
+	virtual void	ExitMainLoop();
+#endif
+
 protected:
+#if UT3_WX3
+	UBOOL			bExitMainLoop;
+#endif
 };
 
 #endif

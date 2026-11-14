@@ -663,7 +663,7 @@ void WxDlgBindHotkeys::OnCategorySelected(wxTreeEvent& Event)
 void WxDlgBindHotkeys::OnLoadConfig(wxCommandEvent& Event)
 {
 	// Get the filename
-	const wxChar* FileTypes = TEXT("INI Files (*.ini)|*.ini|All Files (*.*)|*.*");
+	const TCHAR* FileTypes = TEXT("INI Files (*.ini)|*.ini|All Files (*.*)|*.*");
 
 	WxFileDialog Dlg( this, 
 		*LocalizeUnrealEd("LoadKeyConfig"), 
@@ -697,7 +697,7 @@ void WxDlgBindHotkeys::OnLoadConfig(wxCommandEvent& Event)
 void WxDlgBindHotkeys::OnSaveConfig(wxCommandEvent& Event)
 {
 	// Get the filename
-	const wxChar* FileTypes = TEXT("INI Files (*.ini)|*.ini|All Files (*.*)|*.*");
+	const TCHAR* FileTypes = TEXT("INI Files (*.ini)|*.ini|All Files (*.*)|*.*");
 
 	WxFileDialog Dlg( this, 
 		*LocalizeUnrealEd("SaveKeyConfig"), 
@@ -1931,7 +1931,7 @@ void WxDlgColor::LoadColorData( wxColourData* InData )
 	for( INT x = 0 ; x < 16 ; ++x )
 	{
 		const FString Key = FString::Printf( TEXT("Color%d"), x );
-		INT Color = wxColour(255,255,255).GetPixel();
+		INT Color = appWxColourRef(wxColour(255,255,255));
 		GConfig->GetInt( TEXT("ColorDialog"), *Key, Color, GEditorIni );
 		InData->SetCustomColour( x, wxColour( Color ) );
 	}
@@ -1956,7 +1956,7 @@ void WxDlgColor::SaveColorData( wxColourData* InData )
 	for( INT x = 0 ; x < 16 ; ++x )
 	{
 		const FString Key = FString::Printf( TEXT("Color%d"), x );
-		GConfig->SetInt( TEXT("ColorDialog"), *Key, InData->GetCustomColour(x).GetPixel(), GEditorIni );
+		GConfig->SetInt( TEXT("ColorDialog"), *Key, appWxColourRef(InData->GetCustomColour(x)), GEditorIni );
 	}
 }
 
@@ -1982,9 +1982,13 @@ void WxDlgLoadErrors::Update()
 	PackageList->Clear();
 	ObjectList->Clear();
 
+#ifdef _WINDOWS
 	// Use Windows methods since wxWindows doesn't give us what we need
 	HWND hWnd = (HWND)GetHandle();
 	HDC hDC = ::GetDC(hWnd);
+#else
+	wxClientDC TextDC(this);
+#endif
 	DWORD MaxWidth = 0;
 
 	for( INT x = 0 ; x < GEdLoadErrors.Num() ; ++x )
@@ -1997,16 +2001,22 @@ void WxDlgLoadErrors::Update()
 		{
 			ObjectList->Append( *GEdLoadErrors(x).Desc );
 			// Figure out the size of the string
+#ifdef _WINDOWS
 			DWORD StrWidth = LOWORD(::GetTabbedTextExtent(hDC,*GEdLoadErrors(x).Desc,
 				GEdLoadErrors(x).Desc.Len(),0,NULL));
+#else
+			DWORD StrWidth = TextDC.GetTextExtent(wxString(*GEdLoadErrors(x).Desc)).GetWidth();
+#endif
 			if (MaxWidth < StrWidth)
 			{
 				MaxWidth = StrWidth;
 			}
 		}
 	}
+#ifdef _WINDOWS
 	// Done with the DC so let it go
 	::ReleaseDC(hWnd,hDC);
+#endif
 	// Get the object list rect so we know how much to change the dialog size by
 	wxRect ObjectListRect = ObjectList->GetRect();
 	wxSize DialogSize = GetClientSize();

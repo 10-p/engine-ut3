@@ -45,7 +45,7 @@ void WxTextCtrl::OnChar( wxKeyEvent& In )
 		case WXK_DOWN:
 		case WXK_UP:
 		case WXK_TAB:
-			GetParent()->AddPendingEvent( In );
+			GetParent()->GetEventHandler()->AddPendingEvent( In );
 			break;
 
 		default:
@@ -115,7 +115,7 @@ WxNameTextValidator::WxNameTextValidator( wxString* StorageLocation, DWORD NameV
 	wxString Char;
 	for ( int a = 0; a < InvalidCharacters.Len(); ++a )
 	{
-		Char = InvalidCharacters[a];
+		Char = wxString((wxChar)InvalidCharacters[a]);
 		if(InvalidCharactersArray.Index(Char) == wxNOT_FOUND)
 		{
 			InvalidCharactersArray.Add( Char );
@@ -240,8 +240,12 @@ UBOOL WxTreeCtrl::Create( wxWindow* InParent, wxWindowID InID, wxMenu* InMenu, L
 void WxTreeCtrl::SortChildren(const wxTreeItemId& item)
 {
     wxCHECK_RET( item.IsOk(), wxT("invalid tree item") );
+#ifdef __WXMSW__
 	// Just use the default sorting code
 	TreeView_SortChildren(GetHwnd(), item.m_pItem, 0);
+#else
+	wxTreeCtrl::SortChildren(item);
+#endif
 }
 
 /**

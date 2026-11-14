@@ -362,6 +362,19 @@ void UBrowserManager::DestroyBrowserPanes(void)
 		{
 			// Write out an state changes before destroying
 			Pane->SaveWindowState();
+#if UT3_WX3
+			// A notebook there deletes the pages it lists when it is destroyed itself (the docking container's
+			// is, a moment later): a page destroyed here is taken out of its notebook first.
+			wxNotebook* Book = wxDynamicCast( Pane->GetParent(), wxNotebook );
+			if( Book )
+			{
+				const INT PageIndex = Book->FindPage( Pane );
+				if( PageIndex != wxNOT_FOUND )
+				{
+					Book->RemovePage( PageIndex );
+				}
+			}
+#endif
 			// Destroy it
 			Pane->Destroy();
 			// Null it out, so we don't try to use it later

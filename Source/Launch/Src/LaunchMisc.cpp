@@ -5,16 +5,17 @@
 #include "LaunchPrivate.h"
 #if UT3_WITH_UNREALED
 #include "PropertyWindowManager.h"
+#if UT3_WX3
+#include <wx/evtloop.h>
 #endif
+#endif
+#if _WINDOWS
 #include <ErrorRep.h>
 
 #pragma comment(lib, "Faultrep.lib")
-
-// !!! FIXME: remove this.
-#if PLATFORM_UNIX
-#define appShowSplash(x) STUBBED("appShowSplash")
-#define appHideSplash() STUBBED("appHideSplash")
 #endif
+
+#if _WINDOWS
 
 //
 // Minidump support/ exception handling.
@@ -64,7 +65,16 @@ INT CreateMiniDump( LPEXCEPTION_POINTERS ExceptionInfo )
 	return EXCEPTION_EXECUTE_HANDLER;
 }
 
+#endif // _WINDOWS
+
 #if UT3_WITH_UNREALED
+
+#if !_WINDOWS
+// (UnrealEd's Utils.cpp and WxPortable.cpp)
+extern void appShowSplash( const TCHAR* SplashName );
+extern void appHideSplash();
+extern void appInitWxPortable();
+#endif
 
 //
 //	WxLaunchApp implementation.
@@ -86,6 +96,11 @@ bool WxLaunchApp::OnInit()
 			appShowSplash( *SplashPath );
 		}
 	}
+
+#if !_WINDOWS
+	// The toolkit's part of the client's child viewports.
+	appInitWxPortable();
+#endif
 
 	// Initialize XML resources
 	wxXmlResource::Get()->InitAllHandlers();
@@ -150,6 +165,43 @@ void WxLaunchApp::TickUnreal()
 
 	}
 }
+
+#if UT3_WX3
+/**
+ * The main loop, as Epic's loop in its wxWidgets 2.8 runs it: a frame of the engine and the toolkit's idle work
+ * while no event waits, then the events.
+ */
+int WxLaunchApp::OnRun()
+{
+	wxEventLoop Loop;
+	wxEventLoopActivator Activate( &Loop );
+	bExitMainLoop = FALSE;
+	while( !GIsRequestingExit )
+	{
+		do
+		{
+			TickUnreal();
+			ProcessPendingEvents();
+			ProcessIdle();
+		} while( !Loop.Pending() && !GIsRequestingExit && !bExitMainLoop );
+
+		while( Loop.Pending() )
+		{
+			Loop.Dispatch();
+		}
+		if( bExitMainLoop )
+		{
+			GIsRequestingExit = TRUE;
+		}
+	}
+	return 0;
+}
+
+void WxLaunchApp::ExitMainLoop()
+{
+	bExitMainLoop = TRUE;
+}
+#endif
 
 /**
  * The below is a manual expansion of wxWindows's IMPLEMENT_APP to allow multiple wxApps.

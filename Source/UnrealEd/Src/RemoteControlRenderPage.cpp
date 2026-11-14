@@ -396,7 +396,7 @@ void WxRemoteControlRenderPage::OnGameResolutionChoice(wxCommandEvent &In)
 	unsigned long width, height;		
 	UBOOL bFullscreen;
 
-	if( str.CompareTo(TEXT("Custom...")) == 0 )
+	if( str.Cmp(wxString(TEXT("Custom..."))) == 0 )
 	{
 		UINT Width, Height;
 		UBOOL FullScreen;

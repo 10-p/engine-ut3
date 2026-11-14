@@ -1,0 +1,213 @@
+/*=============================================================================
+	WxPortable.cpp: The Win32 calls UnrealEd makes directly, off Windows (WxPortable.h): keyboard and mouse
+	state and the desktop's size from wxWidgets, a viewport's window through the SDL client.
+=============================================================================*/
+
+#include "UnrealEd.h"
+#include "FFileManagerUnix.h"
+#include <wx/strconv.h>
+#include <locale.h>
+
+// The SDL client's side (SDL2Drv, SDL2Client.cpp): a viewport's window is a child of a window of the toolkit.
+extern void appSDL2MoveChildViewport( void* Window, INT X, INT Y, INT Width, INT Height );
+extern void appSDL2FocusChildViewport( void* Window );
+extern void* (*GSDL2NativeParentWindow)( void* ParentWindow, INT& OutOffsetX, INT& OutOffsetY );
+extern void appSDL2ParentWindowChanged( void* ParentWindow, UBOOL bGone );
+
+// GTK 3 on X11, by name: what turns the toolkit's window handle (a GtkWidget) into an X window.
+extern "C"
+{
+	struct _GtkWidget;
+	struct _GdkWindow;
+	struct GtkAllocationRect { int x, y, width, height; };
+	void gtk_widget_realize( struct _GtkWidget* Widget );
+	struct _GdkWindow* gtk_widget_get_window( struct _GtkWidget* Widget );
+	int gtk_widget_get_has_window( struct _GtkWidget* Widget );
+	void gtk_widget_get_allocation( struct _GtkWidget* Widget, struct GtkAllocationRect* OutAllocation );
+	unsigned long gdk_x11_window_get_xid( struct _GdkWindow* Window );
+	void gdk_window_ensure_native( struct _GdkWindow* Window );
+	void gdk_flush();
+	int gtk_widget_get_realized( struct _GtkWidget* Widget );
+	unsigned long g_signal_connect_data( void* Instance, const char* Signal, void (*Handler)(void), void* Data, void* DestroyData, int Flags );
+	void* g_object_get_data( void* Object, const char* Key );
+	void g_object_set_data( void* Object, const char* Key, void* Data );
+}
+
+// GTK destroys a widget's X window when the widget is taken out of its place (the toolkit moves a panel into a
+// docking container, a notebook, a floating frame) and makes another when it is put somewhere: the viewports'
+// windows inside are told before and after.
+static void OnParentUnrealize( struct _GtkWidget* Widget, void* Data )
+{
+	appSDL2ParentWindowChanged( Widget, TRUE );
+}
+static void OnParentRealize( struct _GtkWidget* Widget, void* Data )
+{
+	appSDL2ParentWindowChanged( Widget, FALSE );
+}
+
+/** The X window of a wxWidgets window's handle, and where the widget is inside it. */
+static void* NativeParentWindow( void* ParentWindow, INT& OutOffsetX, INT& OutOffsetY )
+{
+	struct _GtkWidget* Widget = (struct _GtkWidget*)ParentWindow;
+	OutOffsetX = OutOffsetY = 0;
+	if( Widget == NULL )
+	{
+		return NULL;
+	}
+	if( g_object_get_data( Widget, "ut3-child-viewports" ) == NULL )
+	{
+		g_object_set_data( Widget, "ut3-child-viewports", Widget );
+		g_signal_connect_data( Widget, "unrealize", (void (*)(void))OnParentUnrealize, NULL, NULL, 0 );
+		g_signal_connect_data( Widget, "realize", (void (*)(void))OnParentRealize, NULL, NULL, 0 );
+	}
+	gtk_widget_realize( Widget );
+	struct _GdkWindow* Window = gtk_widget_get_window( Widget );
+	if( Window == NULL )
+	{
+		return NULL;
+	}
+	if( !gtk_widget_get_has_window( Widget ) )
+	{
+		// The widget draws in its parent's window, at its allocation.
+		GtkAllocationRect Allocation;
+		gtk_widget_get_allocation( Widget, &Allocation );
+		OutOffsetX = Allocation.x;
+		OutOffsetY = Allocation.y;
+	}
+	gdk_window_ensure_native( Window );
+	const unsigned long XWindow = gdk_x11_window_get_xid( Window );
+	// (the X server must know the window before another connection makes a child of it)
+	gdk_flush();
+	return (void*)XWindow;
+}
+
+/**
+ * The file names the toolkit hands to the system. UnrealEd names its files the Windows way (backslashes, any
+ * case: "wxres\\New.bmp" for wxRes/New.bmp); every name goes through the file manager's lookup here, as the
+ * engine's own file access does.
+ */
+class FWxFileNameConv : public wxMBConv
+{
+public:
+	virtual size_t ToWChar( wchar_t* Dest, size_t DestLen, const char* Src, size_t SrcLen = wxNO_LEN ) const
+	{
+		return wxConvUTF8.ToWChar( Dest, DestLen, Src, SrcLen );
+	}
+	virtual size_t FromWChar( char* Dest, size_t DestLen, const wchar_t* Src, size_t SrcLen = wxNO_LEN ) const
+	{
+		const wxString Given = SrcLen == wxNO_LEN ? wxString(Src) : wxString(Src,SrcLen);
+		const FString UnixPath = FFileManagerUnix::ConvertToUnixPath( Given.AsChar16() );
+		const wxString Found( *UnixPath );
+		return wxConvUTF8.FromWChar( Dest, DestLen, Found.wc_str(), SrcLen == wxNO_LEN ? wxNO_LEN : Found.length() );
+	}
+	virtual wxMBConv* Clone() const
+	{
+		return new FWxFileNameConv;
+	}
+};
+static FWxFileNameConv GWxFileNameConv;
+
+/** Registers the toolkit's part of child viewports with the SDL client, and the file name lookup with the toolkit. */
+void appInitWxPortable()
+{
+	GSDL2NativeParentWindow = NativeParentWindow;
+	wxConvFileName = &GWxFileNameConv;
+	// (the toolkit took the user's locale; numbers in the engine's files are written with a point)
+	setlocale( LC_NUMERIC, "C" );
+}
+
+short GetAsyncKeyState( int VirtualKey )
+{
+	UBOOL bDown = FALSE;
+	switch( VirtualKey )
+	{
+		case VK_LBUTTON:	bDown = wxGetMouseState().LeftIsDown(); break;
+		case VK_RBUTTON:	bDown = wxGetMouseState().RightIsDown(); break;
+		case VK_MBUTTON:	bDown = wxGetMouseState().MiddleIsDown(); break;
+		case VK_SHIFT:		bDown = wxGetKeyState(WXK_SHIFT); break;
+		case VK_CONTROL:	bDown = wxGetKeyState(WXK_CONTROL); break;
+		case VK_MENU:		bDown = wxGetKeyState(WXK_ALT); break;
+		case VK_SPACE:		bDown = wxGetKeyState(WXK_SPACE); break;
+		default:			bDown = wxGetKeyState((wxKeyCode)VirtualKey); break;
+	}
+	return bDown ? (short)0x8000 : 0;
+}
+
+int GetCursorPos( POINT* OutPoint )
+{
+	const wxPoint Position = wxGetMousePosition();
+	OutPoint->x = Position.x;
+	OutPoint->y = Position.y;
+	return 1;
+}
+
+int GetSystemMetrics( int Index )
+{
+	switch( Index )
+	{
+		case SM_CXVIRTUALSCREEN:	return wxGetDisplaySize().GetWidth();
+		case SM_CYVIRTUALSCREEN:	return wxGetDisplaySize().GetHeight();
+		default:					return 0;
+	}
+}
+
+int MessageBox( HWND Parent, const char16_t* Text, const char16_t* Caption, unsigned Type )
+{
+	const int Answer = wxMessageBox( wxString(Text), wxString(Caption), (Type & 0xF) == MB_YESNO ? wxYES_NO : wxOK );
+	return Answer == wxYES ? IDYES : Answer == wxNO ? IDNO : IDOK;
+}
+
+int MessageBoxA( HWND Parent, const char* Text, const char* Caption, unsigned Type )
+{
+	const int Answer = wxMessageBox( wxString(Text), wxString(Caption), (Type & 0xF) == MB_YESNO ? wxYES_NO : wxOK );
+	return Answer == wxYES ? IDYES : Answer == wxNO ? IDNO : IDOK;
+}
+
+int MoveWindow( HWND Window, int X, int Y, int Width, int Height, int bRepaint )
+{
+	appSDL2MoveChildViewport( Window, X, Y, Width, Height );
+	return 1;
+}
+
+int SetWindowPos( HWND Window, HWND InsertAfter, int X, int Y, int Width, int Height, unsigned Flags )
+{
+	// (only a viewport's window is placed this way; the stacking of a toolkit window is left alone)
+	if( !(Flags & (SWP_NOMOVE|SWP_NOSIZE)) )
+	{
+		appSDL2MoveChildViewport( Window, X, Y, Width, Height );
+	}
+	return 1;
+}
+
+HWND SetFocus( HWND Window )
+{
+	appSDL2FocusChildViewport( Window );
+	return NULL;
+}
+
+int SetWindowText( HWND Window, const char16_t* Text )
+{
+	return 1;
+}
+
+int IsWindow( HWND Window )
+{
+	return Window != NULL;
+}
+
+int GetWindowRect( HWND Window, RECT* OutRect )
+{
+	// (asked of the game's window by the remote control, to stand beside it: not known here)
+	OutRect->left = OutRect->top = OutRect->right = OutRect->bottom = 0;
+	return 0;
+}
+
+int SetForegroundWindow( HWND Window )
+{
+	return 1;
+}
+
+HWND SetActiveWindow( HWND Window )
+{
+	return NULL;
+}

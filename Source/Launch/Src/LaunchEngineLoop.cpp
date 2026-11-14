@@ -73,9 +73,13 @@ extern void AutoGenerateNamesExampleGame();
 extern void AutoGenerateNamesExampleEditor();
 
 // !!! FIXME: remove this.
-#if PLATFORM_UNIX
+// (a build with UnrealEd has both in its Utils.cpp)
+#if PLATFORM_UNIX && !UT3_WITH_UNREALED
 #define appShowSplash(x) STUBBED("appShowSplash")
 void appHideSplash() { STUBBED("appHideSplash"); }
+#elif PLATFORM_UNIX
+extern void appShowSplash( const TCHAR* SplashName );
+extern void appHideSplash();
 #endif
 
 
@@ -199,7 +203,15 @@ static FFeedbackContextAnsi					GameWarn;
 static FFileManagerPS3						FileManager;
 static FQueuedThreadPoolPS3					ThreadPool;
 #elif PLATFORM_UNIX
+#if UT3_WITH_UNREALED
+#include "FFeedbackContextEditor.h"
+#endif
 #include "ALAudio.h"
+#if UT3_WITH_UNREALED
+static FFeedbackContextEditor				UnrealEdWarn;
+static FCallbackEventDeviceEditor			UnrealEdEventCallback;
+static FCallbackQueryDeviceEditor			UnrealEdQueryCallback;
+#endif
 static FSynchronizeFactoryUnix				SynchronizeFactory;
 static FThreadFactoryUnix					ThreadFactory;
 static FOutputDeviceFile					Log;
@@ -480,7 +492,7 @@ void appGetGameScriptPackageNames(TArray<FString>& PackageNames, UBOOL bCanInclu
  */
 void appGetGameNativeScriptPackageNames(TArray<FString>& PackageNames, UBOOL bCanIncludeEditorOnlyPackages)
 {
-#if CONSOLE || PLATFORM_UNIX || !UT3_WITH_UNREALED
+#if CONSOLE || !UT3_WITH_UNREALED
 	// consoles and unix NEVER want to load editor only packages
 	// (the games' editor packages need UnrealEd, so a build without it skips them too)
 	bCanIncludeEditorOnlyPackages = FALSE;
@@ -1660,22 +1672,22 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 	appCleanFileCache();
 
 #if !CONSOLE
-#if _WINDOWS && !UT3_WITH_UNREALED
+#if !UT3_WITH_UNREALED
 	if( bHasEditorToken )
 	{
 		appErrorf(TEXT("This build has no editor."));
 	}
-#elif _WINDOWS  // !!! FIXME: get editor working on Unix.
+#else
 	if( bHasEditorToken )
 	{	
 #if DEMOVERSION
 		appErrorf(TEXT("Editor not supported in demo version."));
 #endif
 
+#if _WINDOWS
 		// release our .com launcher -- this is to mimic previous behavior of detaching the console we launched from
 		InheritedLogConsole.DisconnectInherited();
 
-#if _WINDOWS
 		// here we start COM (used by some console support DLLs)
 		CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
 
@@ -1693,7 +1705,9 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 		GIsServer	= 1;
 		GIsEditor	= 1;
 		GIsUCC		= 0;
+#if _WINDOWS
 		GGameIcon	= GEditorIcon;
+#endif
 
 		// UnrealEd requires a special callback handler and feedback context.
 		GCallbackEvent	= &UnrealEdEventCallback;
@@ -2297,7 +2311,7 @@ INT FEngineLoop::Init()
 	}
 	else
 	{
-#if !CONSOLE && !PLATFORM_UNIX && UT3_WITH_UNREALED
+#if !CONSOLE && UT3_WITH_UNREALED
 		// We're UnrealEd.
 		EngineClass = UObject::StaticLoadClass( UUnrealEdEngine::StaticClass(), NULL, TEXT("engine-ini:Engine.Engine.UnrealEdEngine"), NULL, LOAD_None, NULL );
 		GEngine = GEditor = GUnrealEd = ConstructObject<UUnrealEdEngine>( EngineClass );
@@ -2789,7 +2803,7 @@ void InitializeRegistrantsAndRegisterNames()
 #if !CONSOLE && UT3_WITH_EDITOR_COMMANDLETS
 	AutoGenerateNamesEditor();
 #endif
-#if _WINDOWS && UT3_WITH_UNREALED
+#if UT3_WITH_UNREALED
 	AutoGenerateNamesUnrealEd();
 #endif
 #if WITH_UE3_NETWORKING

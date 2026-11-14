@@ -544,6 +544,12 @@ void WxStatusBarStandard::OnAutosaveToggleClick( wxCommandEvent& InEvent )
 
 void WxStatusBarStandard::OnSize( wxSizeEvent& InEvent )
 {
+	// (a toolkit may size the bar while it is created, before SetUp has made its controls)
+	if( ExecCombo == NULL )
+	{
+		return;
+	}
+
 	wxRect rect;
 
 	//////////////////////
@@ -726,7 +732,7 @@ void WxStatusBarStandard::OnUpdateUI(wxUpdateUIEvent &Event)
 
 		if(bAutosaveSoon)
 		{
-			if(AutoSaveSB->GetBitmap().GetHandle() != AutosaveSoon.GetHandle())
+			if(appWxBitmapId(AutoSaveSB->GetBitmap()) != appWxBitmapId(AutosaveSoon))
 			{
 				AutoSaveSB->SetBitmap(AutosaveSoon);
 			}
@@ -742,7 +748,7 @@ void WxStatusBarStandard::OnUpdateUI(wxUpdateUIEvent &Event)
 		}
 		else
 		{
-			if(AutoSaveSB->GetBitmap().GetHandle() != AutosaveEnabled.GetHandle())
+			if(appWxBitmapId(AutoSaveSB->GetBitmap()) != appWxBitmapId(AutosaveEnabled))
 			{
 				AutoSaveSB->SetBitmap(AutosaveEnabled);
 			}
@@ -761,7 +767,7 @@ void WxStatusBarStandard::OnUpdateUI(wxUpdateUIEvent &Event)
 	}
 	else
 	{
-		if(AutoSaveSB->GetBitmap().GetHandle() != AutosaveDisabled.GetHandle())
+		if(appWxBitmapId(AutoSaveSB->GetBitmap()) != appWxBitmapId(AutosaveDisabled))
 		{
 			AutoSaveSB->SetBitmap(AutosaveDisabled);
 			AutoSaveSB->SetToolTip(*LocalizeUnrealEd("Autosave_Disabled"));

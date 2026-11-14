@@ -531,7 +531,7 @@ void WxGroupBrowser::Create(INT DockID,const TCHAR* FriendlyName,wxWindow* Paren
 	{
 		SplitterWindow = new wxSplitterWindow( this, -1, wxDefaultPosition, wxDefaultSize, wxSP_3D | wxSP_LIVE_UPDATE | wxSP_BORDER );
 		{
-			GroupList = new wxCheckListBox( SplitterWindow, ID_GB_Groups, wxDefaultPosition, wxDefaultSize, 0, wxLB_EXTENDED );
+			GroupList = new wxCheckListBox( SplitterWindow, ID_GB_Groups, wxDefaultPosition, wxDefaultSize, wxArrayString(), wxLB_EXTENDED );
 			ActorList = new WxListView( SplitterWindow, ID_GB_ActorList, wxDefaultPosition, wxDefaultSize, wxLC_REPORT );
 			{
 				ActorList->InsertColumn( 0, *LocalizeUnrealEd("Class"), wxLIST_FORMAT_LEFT, 160 );

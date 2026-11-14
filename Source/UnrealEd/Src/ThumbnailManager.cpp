@@ -438,7 +438,7 @@ void UMemCountThumbnailLabelRenderer::BuildLabelList(UObject* Object,
 	if( ResourceSize > 0 )
 	{
 		// Default to using KByte.
-		TCHAR* SizeDescription = TEXT("KByte");
+		const TCHAR* SizeDescription = TEXT("KByte");
 		ResourceSize /= 1024;
 		// Use MByte if we're more than one.
 		if( ResourceSize > 1024 )

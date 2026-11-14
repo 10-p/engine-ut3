@@ -169,7 +169,12 @@ void WxDlgChooseInputKey::OnInputKeyPressed( wxKeyEvent& Event )
 			// We need to the windows virtual key code because this is what the WindowsClient uses for the key in its
 			// map of char code <==> input key name
 			bool bVirtual=false;
+#ifdef __WXMSW__
 			WORD TranslatedCode = wxCharCodeWXToMSW(wxCharCode, &bVirtual);
+#else
+			// (letters and digits have the codes the client's key map knows)
+			WORD TranslatedCode = wxCharCode;
+#endif
 			
 			bProcessedEvent = InterceptInputKey(TranslatedCode);
 		}

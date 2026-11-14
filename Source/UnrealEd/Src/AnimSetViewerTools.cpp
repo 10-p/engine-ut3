@@ -1319,7 +1319,7 @@ void WxAnimSetViewer::RefreshPlaybackUI()
 		const wxBitmap& CurrentBitmap = PlayButton->GetBitmapLabel();
 
 
-		if(CurrentBitmap.GetHandle() != StopB.GetHandle())
+		if(appWxBitmapId(CurrentBitmap) != appWxBitmapId(StopB))
 		{
 			PlayButton->SetBitmapLabel( StopB );
 			PlayButton->Refresh();
@@ -1330,7 +1330,7 @@ void WxAnimSetViewer::RefreshPlaybackUI()
 		// Only set the bitmap label if we actually are changing state.
 		const wxBitmap& CurrentBitmap = PlayButton->GetBitmapLabel();
 
-		if(CurrentBitmap.GetHandle() != PlayB.GetHandle())
+		if(appWxBitmapId(CurrentBitmap) != appWxBitmapId(PlayB))
 		{
 			PlayButton->SetBitmapLabel( PlayB );
 			PlayButton->Refresh();
@@ -1345,7 +1345,7 @@ void WxAnimSetViewer::RefreshPlaybackUI()
 		// Only set the bitmap label if we actually are changing state.
 		const wxBitmap& CurrentBitmap = LoopButton->GetBitmapLabel();
 
-		if(CurrentBitmap.GetHandle() != LoopB.GetHandle())
+		if(appWxBitmapId(CurrentBitmap) != appWxBitmapId(LoopB))
 		{
 			LoopButton->SetBitmapLabel( LoopB );
 			LoopButton->Refresh();
@@ -1356,7 +1356,7 @@ void WxAnimSetViewer::RefreshPlaybackUI()
 		// Only set the bitmap label if we actually are changing state.
 		const wxBitmap& CurrentBitmap = LoopButton->GetBitmapLabel();
 
-		if(CurrentBitmap.GetHandle() != NoLoopB.GetHandle())
+		if(appWxBitmapId(CurrentBitmap) != appWxBitmapId(NoLoopB))
 		{
 			LoopButton->SetBitmapLabel( NoLoopB );
 			LoopButton->Refresh();

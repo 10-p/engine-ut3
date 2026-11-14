@@ -453,7 +453,16 @@ void WxDockingContainer::OnSize( wxSizeEvent& In )
 
 void WxDockingContainer::OnPageChanged(	wxNotebookEvent& In )
 {
+	// (a toolkit may send this while the window, its notebook or the page is being destroyed)
+	if( IsBeingDeleted() || Notebook == NULL || In.GetSelection() < 0 || In.GetSelection() >= (INT)Notebook->GetPageCount() )
+	{
+		return;
+	}
 	WxBrowser* dw = (WxBrowser*)Notebook->GetPage( In.GetSelection() );
+	if( dw == NULL || dw->IsBeingDeleted() )
+	{
+		return;
+	}
 	dw->Activated();
 	dw->SetParentCaption();
 }

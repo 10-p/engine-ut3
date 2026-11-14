@@ -11,6 +11,7 @@ else()
     Src/UnAsyncLoadingUnix.cpp
     Src/UnTChar16.cpp
     Src/UnUnix.cpp
+    Src/UnOperatorNew.cpp
     Src/UnThreadingUnix.cpp)
 endif()
 

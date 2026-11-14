@@ -92,7 +92,7 @@ void UUIEvent_MetaObjectHelper::OnDoubleClick( const WxKismet* InEditor, USequen
 		wxCommandEvent Event;
 		Event.SetEventType(wxEVT_COMMAND_MENU_SELECTED);
 		Event.SetId(IDM_UI_FORCETREEREFRESH);
-		Editor->AddPendingEvent(Event);
+		Editor->GetEventHandler()->AddPendingEvent(Event);
 	}
 }
 

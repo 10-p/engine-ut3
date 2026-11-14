@@ -357,8 +357,8 @@ public:
 					// add a per-console Play On XXX menu
 					ConsoleMenu[0]->Append(
 						IDM_BuildPlayConsole_START + ConsoleIndex, 
-						*FString::Printf(LocalizeSecure(LocalizeUnrealEd("OnF"), It->GetConsoleName())), 
-						*FString::Printf(LocalizeSecure(LocalizeUnrealEd("ToolTip_129"), It->GetConsoleName()))
+						*FString::Printf(LocalizeSecure(LocalizeUnrealEd("OnF"), WCHAR_TO_TCHAR(It->GetConsoleName()))), 
+						*FString::Printf(LocalizeSecure(LocalizeUnrealEd("ToolTip_129"), WCHAR_TO_TCHAR(It->GetConsoleName())))
 						);
 				}
 				// stick this submenu in the menu
@@ -388,13 +388,14 @@ public:
 					for (INT ItemIndex = 0; ItemIndex < It->GetNumMenuItems() && ConsoleIndex < 40; ItemIndex++)
 					{
 						bool bIsChecked, bIsRadio;
-						const TCHAR* MenuLabel = It->GetMenuItem(ItemIndex, bIsChecked, bIsRadio);
+						const FString MenuLabelText = WCHAR_TO_TCHAR(It->GetMenuItem(ItemIndex, bIsChecked, bIsRadio));
+						const TCHAR* MenuLabel = *MenuLabelText;
 						// @todo: when wx supports radio menu items properly, use this for better feedback to user
 						// wxItemKind Kind = bIsRadio ? wxITEM_RADIO : wxITEM_CHECK;
 						wxItemKind Kind = wxITEM_CHECK;
 
 						// if it's the special separator text, append a separator, not a real menu item
-						if (appStricmp(MenuLabel, MENU_SEPARATOR_LABEL) == 0)
+						if (appStricmp(MenuLabel, WCHAR_TO_TCHAR(MENU_SEPARATOR_LABEL)) == 0)
 						{
 							ConsoleMenu[ConsoleIndex]->AppendSeparator();
 						}
@@ -2390,7 +2391,14 @@ void WxEditorFrame::MenuConsoleSpecific( wxCommandEvent& In )
 	{
 		// Let the plug-in manage it
 		TCHAR OutputConsoleCommand[1024] = TEXT("\0");
+#ifdef _WINDOWS
 		GConsoleSupportContainer->GetConsoleSupport(Console)->ProcessMenuItem(MenuItem, OutputConsoleCommand, sizeof(OutputConsoleCommand));
+#else
+		// (the console support libraries' text is wchar_t)
+		wchar_t WideConsoleCommand[1024] = L"\0";
+		GConsoleSupportContainer->GetConsoleSupport(Console)->ProcessMenuItem(MenuItem, WideConsoleCommand, sizeof(WideConsoleCommand));
+		appStrncpy(OutputConsoleCommand, WCHAR_TO_TCHAR(WideConsoleCommand), ARRAY_COUNT(OutputConsoleCommand));
+#endif
 
 		// if the meun item needs to exec a command, do it now
 		if (OutputConsoleCommand[0] != 0)
@@ -2403,7 +2411,7 @@ void WxEditorFrame::MenuConsoleSpecific( wxCommandEvent& In )
 			GEngine->Exec(OutputConsoleCommand, Ar);
 			if (bIsQueryingValue)
 			{
-				GConsoleSupportContainer->GetConsoleSupport(Console)->SetValueCallback(*QueryOutputDevice);
+				GConsoleSupportContainer->GetConsoleSupport(Console)->SetValueCallback(TCHAR_TO_WCHAR(*QueryOutputDevice));
 			}
 		}
 	}
@@ -2429,7 +2437,8 @@ void WxEditorFrame::UpdateUIConsoleSpecific(wxUpdateUIEvent& In)
 
 	if(Console >= 0 && Console < GConsoleSupportContainer->GetNumConsoleSupports())
 	{
-		const TCHAR* MenuLabel = GConsoleSupportContainer->GetConsoleSupport(Console)->GetMenuItem(MenuItem, bIsChecked, bIsRadio);
+		const FString MenuLabelText = WCHAR_TO_TCHAR(GConsoleSupportContainer->GetConsoleSupport(Console)->GetMenuItem(MenuItem, bIsChecked, bIsRadio));
+		const TCHAR* MenuLabel = *MenuLabelText;
 		MainMenuBar->ConsoleMenu[Console]->SetLabel(IDM_ConsoleSpecific_START + Console * MAX_CONSOLES_TO_DISPLAY_IN_MENU + MenuItem, MenuLabel);
 
 		// update checked status
@@ -5358,7 +5367,12 @@ static void PublishContent(UBOOL bCook)
 		{
 			// Create cooker commandline.
 			TCHAR ExeName[MAX_PATH];
+#ifdef _WINDOWS
 			GetModuleFileName(NULL, ExeName, MAX_PATH - 1);
+#else
+			extern char** GArgv;
+			appStrncpy(ExeName, UTF8_TO_TCHAR(GArgv[0]), MAX_PATH - 1);
+#endif
 #if SHIPPING_PC_GAME
 			// No need to specify '-user -installed' when shipping.
 			Command = FString::Printf(TEXT("%s CookPackages -platform=PC %s -AlwaysRecookMaps -UpdateInisAuto"), *FFilename(ExeName).GetCleanFilename(), *GWorld->GetOutermost()->GetName());

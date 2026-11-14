@@ -788,8 +788,8 @@ WxMainContextMenu::WxMainContextMenu()
 			// add a per-console Play From Here On XXX menu
 			Append(
 				IDM_BackDropPopupPlayFromHereConsole_START + ConsoleIndex, 
-				*FString::Printf(LocalizeSecure(LocalizeUnrealEd("PlayOnF"), It->GetConsoleName())), 
-				*FString::Printf(LocalizeSecure(LocalizeUnrealEd("ToolTip_136"), It->GetConsoleName()))
+				*FString::Printf(LocalizeSecure(LocalizeUnrealEd("PlayOnF"), WCHAR_TO_TCHAR(It->GetConsoleName()))), 
+				*FString::Printf(LocalizeSecure(LocalizeUnrealEd("ToolTip_136"), WCHAR_TO_TCHAR(It->GetConsoleName())))
 				);
 		}
 	}
@@ -881,8 +881,8 @@ WxMainContextSurfaceMenu::WxMainContextSurfaceMenu()
 			// add a per-console Play From Here On XXX menu
 			Append(
 				IDM_BackDropPopupPlayFromHereConsole_START + ConsoleIndex, 
-				*FString::Printf(LocalizeSecure(LocalizeUnrealEd("PlayOnF"), It->GetConsoleName())), 
-				*FString::Printf(LocalizeSecure(LocalizeUnrealEd("ToolTip_136"), It->GetConsoleName()))
+				*FString::Printf(LocalizeSecure(LocalizeUnrealEd("PlayOnF"), WCHAR_TO_TCHAR(It->GetConsoleName()))), 
+				*FString::Printf(LocalizeSecure(LocalizeUnrealEd("ToolTip_136"), WCHAR_TO_TCHAR(It->GetConsoleName())))
 				);
 		}
 	}

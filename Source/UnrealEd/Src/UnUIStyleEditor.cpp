@@ -2060,7 +2060,7 @@ void WxStyleCommonPropertiesGroup::SaveChanges()
 	EditingStyle->StyleTag = StyleTagString.c_str();
 
 	//@todo - save the friendly name to .int file
-	EditingStyle->StyleName = txt_FriendlyName->GetValue().c_str();
+	EditingStyle->StyleName = FString(txt_FriendlyName->GetValue().c_str());
 
 	const FString SelectedStyleGroupName = cmb_StyleGroupTag->GetValue().c_str();
 	if ( EditingStyle->StyleGroupName != SelectedStyleGroupName )

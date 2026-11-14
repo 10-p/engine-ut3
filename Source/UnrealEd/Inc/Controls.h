@@ -332,7 +332,7 @@ public:
 		long style = 0,
 		const wxValidator& validator = wxDefaultValidator,
 		const wxString& name = wxComboBoxNameStr) :
-	wxComboBox(parent,id,value,pos,size,n,choices,style,validator,name)
+	wxComboBox(parent,id,value,pos,size,n,choices,appWxComboStyle(style),validator,name)
 	{
 	}
 
@@ -347,7 +347,7 @@ public:
 		long style = 0,
 		const wxValidator& validator = wxDefaultValidator,
 			const wxString& name = wxComboBoxNameStr) :
-		wxComboBox(parent,id,value,pos,size,choices,style,validator,name)
+		wxComboBox(parent,id,value,pos,size,choices,appWxComboStyle(style),validator,name)
 	{
 	}
 

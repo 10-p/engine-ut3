@@ -12,6 +12,16 @@
 //
 // A dynamically sizeable string.
 //
+#if UT3_WX3
+// wxWidgets 3's c_str() gives an object, not a pointer. The editor's text comes into FString through this
+// function, which is defined where the toolkit is known (UnrealEd's WxPortable.h).
+class wxCStrData;
+const TCHAR* appWxText( const wxCStrData& In );
+/** Names a type only for wxCStrData itself, so that nothing else converts through these members. */
+template<class T,class R> struct TWxCStrDataOnly {};
+template<class R> struct TWxCStrDataOnly<wxCStrData,R> { typedef R Type; };
+#endif
+
 class FString : protected TArray<TCHAR>
 {
 public:
@@ -44,6 +54,20 @@ public:
 			appMemcpy( GetData(), In, ArrayNum*sizeof(TCHAR) );
 		}
 	}
+#if UT3_WX3
+	template<class T> FString( const T& In, typename TWxCStrDataOnly<T,INT>::Type = 0 )
+	{
+		*this = appWxText(In);
+	}
+	template<class T> typename TWxCStrDataOnly<T,FString&>::Type operator=( const T& Other )
+	{
+		return *this = appWxText(Other);
+	}
+	template<class T> typename TWxCStrDataOnly<T,FString&>::Type operator+=( const T& Other )
+	{
+		return *this += appWxText(Other);
+	}
+#endif
 	explicit FString( INT InCount, const TCHAR* InSrc )
 	:	TArray<TCHAR>( InCount ? InCount+1 : 0 )
 	{
@@ -708,6 +732,11 @@ public:
 	FFilename( const TCHAR* In )
 		: FString( In )
 	{}
+#if UT3_WX3
+	template<class T> FFilename( const T& In, typename TWxCStrDataOnly<T,INT>::Type = 0 )
+		: FString( appWxText(In) )
+	{}
+#endif
 #ifdef UNICODE // separate this out if ANSICHAR != UNICHAR
 	FFilename( const ANSICHAR* In )
 		: FString( In )

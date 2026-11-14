@@ -201,6 +201,7 @@ void FLocalizeChildren( wxWindow* InWin, UBOOL bOptional )
  * Splash screen functions and static globals
  */
 
+#ifdef _WINDOWS
 static HANDLE GSplashScreenThread = NULL;
 static HBITMAP GSplashScreenBitmap = NULL;
 static HWND GSplashScreenWnd = NULL; 
@@ -326,6 +327,15 @@ void appHideSplash( )
 		GSplashScreenWnd = NULL;
 	}
 }
+#else
+// (the splash window is a Windows window of its own thread; elsewhere the editor starts without one)
+void appShowSplash( const TCHAR* SplashName )
+{
+}
+void appHideSplash( )
+{
+}
+#endif
 
 
 /*-----------------------------------------------------------------------------

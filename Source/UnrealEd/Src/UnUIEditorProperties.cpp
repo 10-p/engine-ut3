@@ -964,7 +964,7 @@ void WxCustomPropertyPanel::OnChar(wxKeyEvent& Event)
 	{
 	case WXK_TAB:case WXK_UP:case WXK_DOWN:
 		Event.SetEventObject(Parent);
-		Parent->AddPendingEvent(Event);
+		Parent->GetEventHandler()->AddPendingEvent(Event);
 		break;
 
 	default:

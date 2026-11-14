@@ -355,7 +355,7 @@ public:
 		}
 		inline operator UBOOL() const
 		{
-			return ItemId;
+			return ItemId.IsOk();
 		}
 
 		UUIStyle* GetObject() const

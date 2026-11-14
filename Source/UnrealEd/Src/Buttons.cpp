@@ -30,7 +30,7 @@ void WxBitmapButton::OnRightButtonDown( wxMouseEvent& In )
 {
 	if (GetParent())
 	{
-		GetParent()->ProcessEvent(In);
+		GetParent()->GetEventHandler()->ProcessEvent(In);
 	}
 }
 
@@ -38,7 +38,7 @@ void WxBitmapButton::OnRightButtonUp(wxMouseEvent& In)
 {
 	if (GetParent())
 	{
-		GetParent()->ProcessEvent(In);
+		GetParent()->GetEventHandler()->ProcessEvent(In);
 	}
 }
 
@@ -46,7 +46,7 @@ void WxBitmapButton::OnRightClick(wxCommandEvent& In)
 {
 	if (GetParent())
 	{
-		GetParent()->ProcessEvent(In);
+		GetParent()->GetEventHandler()->ProcessEvent(In);
 	}
 }
 

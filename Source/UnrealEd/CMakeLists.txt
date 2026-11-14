@@ -175,3 +175,7 @@ ut3_package(UnrealEd PCH Inc/UnrealEd.h
   DEPENDS Editor Engine ALAudio wxwidgets convexdecomposition openal_headers
 )
 target_compile_definitions(UnrealEd PRIVATE UT3_WITH_CASCADE=$<BOOL:${UT3_WITH_CASCADE}>)
+if(NOT WIN32)
+  # the Win32 calls UnrealEd makes directly, on the toolkit and the SDL client
+  target_sources(UnrealEd PRIVATE Src/WxPortable.cpp)
+endif()

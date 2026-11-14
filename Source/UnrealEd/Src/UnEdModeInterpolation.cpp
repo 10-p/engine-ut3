@@ -163,7 +163,7 @@ FModeTool_InterpEdit::FModeTool_InterpEdit()
 	ID = MT_InterpEdit;
 
 	bMovingHandle = false;
-	DragGroup = false;
+	DragGroup = NULL;
 	DragTrackIndex = false;
 	DragKeyIndex = false;
 	bDragArriving = false;

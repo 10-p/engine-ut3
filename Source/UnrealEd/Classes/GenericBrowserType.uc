@@ -54,7 +54,7 @@ structcpptext
 	,	RequiredFlags(InRequiredFlags)
 	,	BorderColor(InBorderColor)
 	,	BrowserType(InBrowserType)
-	,	IsSupportedCallback(InIsSupportedCallback)
+	,	IsSupportedCallback((FPointer)InIsSupportedCallback)
 	{}
 
 	UBOOL Supports( UObject* Object ) const

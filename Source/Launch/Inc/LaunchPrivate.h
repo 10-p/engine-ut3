@@ -9,7 +9,7 @@
 #define GEARGAME	4
 
 //@warning: this needs to be the very first include
-#if _WINDOWS && UT3_WITH_UNREALED
+#if UT3_WITH_UNREALED
 #include "UnrealEd.h"
 #elif UT3_WITH_EDITOR_COMMANDLETS
 #include "Editor.h"

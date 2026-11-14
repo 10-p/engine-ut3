@@ -220,7 +220,17 @@ void UEditorEngine::Init()
 	EndLoad();
 
 	// Init the client.
-	UClass* ClientClass = StaticLoadClass( UClient::StaticClass(), NULL, TEXT("engine-ini:Editor.EditorEngine.Client"), NULL, LOAD_None, NULL );
+	UClass* ClientClass = StaticLoadClass( UClient::StaticClass(), NULL, TEXT("engine-ini:Editor.EditorEngine.Client"), NULL, LOAD_NoWarn|LOAD_Quiet, NULL );
+	if( ClientClass == NULL )
+	{
+		// (the inis name the Windows client; a build without it has the SDL 2 client)
+		ClientClass = StaticLoadClass( UClient::StaticClass(), NULL, TEXT("SDL2Drv.SDL2Client"), NULL, LOAD_NoWarn|LOAD_Quiet, NULL );
+	}
+	if( ClientClass == NULL )
+	{
+		appErrorf( TEXT("No client class: neither the one named by [Editor.EditorEngine] Client nor the SDL 2 client is in this build.") );
+	}
+	debugf( NAME_Init, TEXT("Client: %s"), *ClientClass->GetPathName() );
 	Client = (UClient*)StaticConstructObject( ClientClass );
 	Client->Init( this );
 	check(Client);

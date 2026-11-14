@@ -151,6 +151,8 @@
 #pragma pack( pop )
 #endif
 
+#include "WxPortable.h"
+
 // the following symbols are defined in wxWidgets so we need to undef them before we enter Unreal Land
 #undef __WIN32__
 #undef __INTEL__

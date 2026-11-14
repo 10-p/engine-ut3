@@ -69,9 +69,11 @@ enum
 #include "UnrealEdStandIns.h"
 #include "UnrealEdFactories.h"
 
+#ifdef _WINDOWS
 #include <commctrl.h>
 #include <commdlg.h>
 #include <shlobj.h>
+#endif
 
 enum {
 	GI_NUM_SELECTED			= 1,

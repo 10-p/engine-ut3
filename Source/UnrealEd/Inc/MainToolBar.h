@@ -25,6 +25,11 @@ public:
 	/** Enables/disables the 'Push View' button. */
 	void EnablePushView(UBOOL bEnabled);
 
+#if UT3_WX3
+	/** Takes the control that is a member of this class out of the toolbar before the toolbar destroys its controls. */
+	virtual ~WxMainToolBar();
+#endif
+
 private:
 	WxMaskedBitmap NewB, OpenB, SaveB, SaveAllB, UndoB, RedoB, CutB, CopyB, PasteB, SearchB, FullScreenB, GenericB, KismetB, TranslateB,
 		ShowWidgetB, RotateB, ScaleB, ScaleNonUniformB, MouseLockB, BrushPolysB, PrefabLockB, CamSlowB, CamNormalB, CamFastB, ViewPushStartB, ViewPushStopB, ViewPushSyncB,
