@@ -211,7 +211,10 @@ function string GetPlayerNickname(byte LocalUserNum)
  *
  * @return the Privilege level that is enabled
  */
-function EFeaturePrivilegeLevel CanPlayOnline(byte LocalUserNum);
+function EFeaturePrivilegeLevel CanPlayOnline(byte LocalUserNum)
+{
+	return FPL_Enabled;
+}
 
 /**
  * Determines whether the player is allowed to use voice or text chat online
@@ -220,7 +223,10 @@ function EFeaturePrivilegeLevel CanPlayOnline(byte LocalUserNum);
  *
  * @return the Privilege level that is enabled
  */
-function EFeaturePrivilegeLevel CanCommunicate(byte LocalUserNum);
+function EFeaturePrivilegeLevel CanCommunicate(byte LocalUserNum)
+{
+	return FPL_Enabled;
+}
 
 /**
  * Determines whether the player is allowed to download user created content
@@ -229,7 +235,10 @@ function EFeaturePrivilegeLevel CanCommunicate(byte LocalUserNum);
  *
  * @return the Privilege level that is enabled
  */
-function EFeaturePrivilegeLevel CanDownloadUserContent(byte LocalUserNum);
+function EFeaturePrivilegeLevel CanDownloadUserContent(byte LocalUserNum)
+{
+	return FPL_Enabled;
+}
 
 /**
  * Determines whether the player is allowed to buy content online
@@ -247,7 +256,10 @@ function EFeaturePrivilegeLevel CanPurchaseContent(byte LocalUserNum);
  *
  * @return the Privilege level that is enabled
  */
-function EFeaturePrivilegeLevel CanViewPlayerProfiles(byte LocalUserNum);
+function EFeaturePrivilegeLevel CanViewPlayerProfiles(byte LocalUserNum)
+{
+	return FPL_Enabled;
+}
 
 /**
  * Determines whether the player is allowed to have their online presence
@@ -257,7 +269,10 @@ function EFeaturePrivilegeLevel CanViewPlayerProfiles(byte LocalUserNum);
  *
  * @return the Privilege level that is enabled
  */
-function EFeaturePrivilegeLevel CanShowPresenceInformation(byte LocalUserNum);
+function EFeaturePrivilegeLevel CanShowPresenceInformation(byte LocalUserNum)
+{
+	return FPL_Enabled;
+}
 
 /**
  * Checks that a unique player id is part of the specified user's friends list
