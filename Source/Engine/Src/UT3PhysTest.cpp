@@ -10,7 +10,8 @@
 	  spawnat <class> <tag> <name> <n> <dz>        an actor <dz> above the n-th actor (from 0) whose class name
 	                                               contains <name>, turned as that actor is: a vehicle factory's
 	                                               pad is flat, open ground
-	  drive <tag> <throttle> <steering> [<rise>]   a vehicle's inputs from then on (it drives without a driver)
+	  drive <tag> <throttle> <steering> [<rise>]   a vehicle's inputs from then on (it drives without a driver,
+	                                               and is kept awake while an input is not zero)
 	  impulse <tag> <x> <y> <z>                    an impulse on the actor's body
 	  quit                                         end the run
 	'#' starts a comment.
@@ -273,6 +274,11 @@ void UT3PhysTestTick()
 				Vehicle->Throttle = Entry.Throttle;
 				Vehicle->Steering = Entry.Steering;
 				Vehicle->Rise = Entry.Rise;
+				// (a vehicle at rest sleeps and takes no input; a driver who gets in wakes it)
+				if( (Entry.Throttle != 0.f || Entry.Steering != 0.f || Entry.Rise != 0.f) && Vehicle->CollisionComponent )
+				{
+					Vehicle->CollisionComponent->WakeRigidBody();
+				}
 			}
 		}
 	}
