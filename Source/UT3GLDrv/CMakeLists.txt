@@ -8,6 +8,7 @@ ut3_package(UT3GLDrv
     Src/UT3GLDrv.cpp
     Src/UT3GLRenderTarget.cpp
     Src/UT3GLShaders.cpp
+    Src/UT3GLSimple.cpp
     Src/UT3GLState.cpp
     Src/UT3GLTexture.cpp
   DEPENDS Engine SDL2Drv

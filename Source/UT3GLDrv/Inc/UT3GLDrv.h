@@ -105,6 +105,10 @@
 	F(GLint, GetUniformLocation, (GLuint, const GLchar*)) \
 	F(void, Uniform1i, (GLint, GLint)) \
 	F(void, Uniform4fv, (GLint, GLsizei, const GLfloat*)) \
+	F(void, Uniform1f, (GLint, GLfloat)) \
+	F(void, UniformMatrix3fv, (GLint, GLsizei, GLboolean, const GLfloat*)) \
+	F(void, UniformMatrix4fv, (GLint, GLsizei, GLboolean, const GLfloat*)) \
+	F(void, BindAttribLocation, (GLuint, GLuint, const GLchar*)) \
 	F(void, GenQueries, (GLsizei, GLuint*)) \
 	F(void, DeleteQueries, (GLsizei, const GLuint*)) \
 	F(void, BeginQuery, (GLenum, GLuint)) \
@@ -420,11 +424,26 @@ public:
 	Shaders.
 -----------------------------------------------------------------------------*/
 
+/** A constant of a Direct3D shader, as its constant table names it. */
+struct FOpenGLNamedConstant
+{
+	ANSICHAR	Name[40];
+	/** Float registers, else sampler registers. */
+	UBOOL		bSampler;
+	WORD		Index;
+	WORD		Count;
+};
+
 /** A shader of either stage: the translation of its Direct3D bytecode. */
 class FOpenGLShaderBase : public FRefCountedObject
 {
 public:
 	FD3D9ToGLSLShader Translation;
+	/** The bytecode's constant table, kept when the simple shader tier is on (it feeds its programs by name). */
+	TArray<FOpenGLNamedConstant> NamedConstants;
+	const FOpenGLNamedConstant* FindConstant(const ANSICHAR* Name,UBOOL bSampler=FALSE) const;
+	/** A vertex shader the simple tier can stand in for (1), or not (2); 0 until it has been looked at. */
+	BYTE SimpleKind;
 	UBOOL bTranslated;
 	/** Pixel shaders are compiled once; a vertex shader is compiled for the pixel shader it is linked with. */
 	GLuint Shader;
@@ -447,6 +466,34 @@ class FOpenGLPixelShader : public FOpenGLShaderBase, public TDynamicRHIResource<
 {
 public:
 	FOpenGLPixelShader(const TArray<BYTE>& Code) : FOpenGLShaderBase(Code) {}
+};
+
+/**
+ * A program of the simple shader tier: Epic's hand-built mobile shader pair (Engine/Shaders/Mobile) compiled for
+ * one set of features, with the locations of what it is fed.
+ */
+struct FOpenGLSimpleProgram
+{
+	GLuint	Program;
+	GLint	LocalToWorld, LocalToProjection, LocalToWorldRotation, ViewProjection;
+	GLint	LightmapCoordinateScaleBias, LightMapScale, UpperSkyColor, LowerSkyColor, TextureTransform;
+	GLint	AlphaTestRef, PosFix;
+	GLint	TextureBase, TextureLightmap, TextureMask, TextureEmissive, ConstantEmissiveColor;
+};
+
+/** What the simple tier found for a bound shader state and a material: the program and where its inputs are. */
+struct FOpenGLSimpleBinding
+{
+	/** What it was found for: the shaders' bytecode, the material's description and the pass. */
+	QWORD	VertexHash, PixelHash;
+	const struct FSimpleMaterialInfo* Material;
+	DWORD	PassFlags;
+	/** NULL: these shaders with this material are drawn by the translated program. */
+	FOpenGLSimpleProgram* Program;
+	DWORD	Features;
+	/** Registers and texture units, -1 for none. */
+	SWORD	LocalToWorld, LightMapScale, LightMapCoordinateScaleBias, UpperSkyColor, LowerSkyColor;
+	SWORD	BaseUnit, LightMapUnit, MaskUnit, EmissiveUnit;
 };
 
 /** A vertex and a pixel shader linked. */
@@ -752,6 +799,25 @@ private:
 	void SetRasterizerStateInternal(const FRasterizerStateInitializerRHI& State);
 	/** Links (or finds) the program of a bound shader state. */
 	FOpenGLProgram* GetProgram(FOpenGLBoundShaderState* BoundShaderState);
+
+public:
+	// The simple shader tier (UT3GLSimple.cpp): base passes of meshes drawn with Epic's hand-built mobile shaders.
+	UBOOL bSimpleShaders;
+	/** The material and pass the engine last set pixel shader parameters for, and that pixel shader. */
+	const struct FSimpleMaterialInfo* SimpleMaterial;
+	DWORD SimplePassFlags;
+	FOpenGLPixelShader* SimplePixelShader;
+	TMap<DWORD,FOpenGLSimpleProgram*> SimplePrograms;
+	TMap<QWORD,FOpenGLSimpleBinding> SimpleBindings;
+	void ResolveSimpleBinding(FOpenGLSimpleBinding& Binding);
+	TArray<ANSICHAR> MobileCommon, MobileVertexPrefix, MobilePixelPrefix, MobileVertexBody, MobilePixelBody;
+	UBOOL bMobileSourcesLoaded, bMobileSourcesMissing;
+	INT NumSimpleDraws, NumSimplePrograms, NumOtherDraws;
+	void InitSimpleShaders();
+	/** The simple program for the bound shaders and the current material, made current and fed; NULL: draw as usual. */
+	FOpenGLSimpleProgram* PrepareSimpleProgram();
+	FOpenGLSimpleProgram* FindOrBuildSimpleProgram(DWORD Features);
+private:
 	/** Links (or finds) the program of a pair of shaders. */
 	FOpenGLProgram* FindOrLinkProgram(FOpenGLShaderBase* VertexShader,FOpenGLShaderBase* PixelShader,UBOOL bAhead);
 	void LoadProgramCache();

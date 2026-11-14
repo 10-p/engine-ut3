@@ -4,6 +4,7 @@
 =============================================================================*/
 
 #include "EnginePrivate.h"
+#include "SimpleMaterial.h"
 #include "ScenePrivate.h"
 
 //
@@ -268,6 +269,34 @@ void FMaterialPixelShaderParameters::Set(FShader* PixelShader,const FMaterialRen
 {
 	// Set the uniform parameters.
 	const FMaterial* Material = MaterialRenderContext.MaterialRenderProxy->GetMaterial();
+
+	// A renderer that substitutes shaders hears which material and which pass the following draws are.
+	if( GRHISimpleMaterialHook )
+	{
+		static TMap<FShaderType*,DWORD> PassFlagsOfType;
+		FShaderType* Type = PixelShader->GetType();
+		DWORD* Known = PassFlagsOfType.Find(Type);
+		if( !Known )
+		{
+			const TCHAR* TypeName = Type->GetName();
+			DWORD Flags = 0;
+			if( appStrstr(TypeName,TEXT("TBasePassPixelShader")) )
+			{
+				Flags |= SPF_BasePass;
+				if( appStrstr(TypeName,TEXT("FSimpleLightMapTexturePolicy")) )				{ Flags |= SPF_LightMapTexture; }
+				else if( appStrstr(TypeName,TEXT("FDirectionalLightMapTexturePolicy")) )	{ Flags |= SPF_DirectionalLightMap; }
+				else if( appStrstr(TypeName,TEXT("FSimpleVertexLightMapPolicy")) )			{ Flags |= SPF_VertexLightMap; }
+				else if( appStrstr(TypeName,TEXT("FDirectionalVertexLightMapPolicy")) )		{ Flags |= SPF_VertexLightMap | SPF_DirectionalLightMap; }
+				if( !appStrstr(TypeName,TEXT("NoSkyLight")) )								{ Flags |= SPF_SkyLight; }
+			}
+			else if( appStrstr(TypeName,TEXT("TLightPixelShader")) )
+			{
+				Flags |= SPF_LightPass;
+			}
+			Known = &PassFlagsOfType.Set(Type,Flags);
+		}
+		GRHISimpleMaterialHook( GetSimpleMaterialInfo(Material), *Known, PixelShader->GetPixelShader() );
+	}
 	for(INT ParameterIndex = 0;ParameterIndex < UniformParameters.Num();ParameterIndex++)
 	{
 		const TUniformParameter<FShaderParameter>& UniformParameter = UniformParameters(ParameterIndex);

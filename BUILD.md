@@ -92,6 +92,9 @@ AB_EXEC=pin.txt tools/dev/gl-frames.sh :0 5 8 "DM-Deck?SpectatorOnly=1?NumPlay=0
 Renderer switches: `-glcheck` reports OpenGL errors and verifies what textures read back, `-gltrace=N` logs the
 render targets and draw calls of the first N frames, `-onethread` runs without the rendering thread, `-nomsaa`
 draws without multisampling whatever `MaxMultisamples` says, `-noglcache` runs without the program cache.
+`-simpleshaders` draws the base pass of static meshes and BSP with Epic's hand-built mobile shaders
+(`Engine/Shaders/Mobile`; use it with `-CompatScale=1` or `2`, whose light maps it takes), and `-simplelog` logs what
+each material became for it (`docs/porting/analysis/gles-fallback.md`).
 
 **Client and renderer.** Every desktop build that has them uses the SDL 2 client and the OpenGL renderer. In the
 Windows reference build the older ones stay for comparison:

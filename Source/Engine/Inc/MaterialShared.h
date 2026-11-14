@@ -514,6 +514,9 @@ public:
 	const TArray<TRefCountPtr<FMaterialUniformExpression> >& GetUniformCubeTextureExpressions() const { return UniformCubeTextureExpressions; }
 	class FMaterialShaderMap* GetShaderMap() const { return ShaderMap; }
 	const FGuid& GetId() const { return Id; }
+
+	/** The material whose expressions this resource was compiled from, for the simple shader tier (SimpleMaterial.h). */
+	virtual class UMaterial* GetSimpleSourceMaterial() const { return NULL; }
 	void SetId(const FGuid& NewId)
 	{
 		Id = NewId;
@@ -793,6 +796,8 @@ public:
 
 	FMaterialResource(UMaterial* InMaterial);
 	virtual ~FMaterialResource() {}
+
+	virtual class UMaterial* GetSimpleSourceMaterial() const { return Material; }
 
 	void SetMaterial(UMaterial* InMaterial)
 	{

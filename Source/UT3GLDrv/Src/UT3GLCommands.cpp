@@ -303,8 +303,10 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 	{
 		return FALSE;
 	}
-	FOpenGLProgram* Program = GetProgram(CurrentBoundShaderState);
-	if( !Program || !Program->Program )
+	// The simple shader tier draws what it covers with a hand-built program; the rest follows.
+	const UBOOL bSimple = bSimpleShaders && PrepareSimpleProgram() != NULL;
+	FOpenGLProgram* Program = bSimple ? NULL : GetProgram(CurrentBoundShaderState);
+	if( !bSimple && (!Program || !Program->Program) )
 	{
 		if( OPENGL_TRACING && GOpenGLTraceSkippedDraws < 8 )
 		{
@@ -319,43 +321,47 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 		return FALSE;
 	}
 	GOpenGLTraceDraws++;
+	NumOtherDraws += bSimple ? 0 : 1;
 
-	if( CurrentProgram != Program->Program )
+	if( !bSimple )
 	{
-		GL.UseProgram(Program->Program);
-		CurrentProgram = Program->Program;
-	}
-
-	// The registers and the states that live in uniforms, where the program does not have their current values.
-	if( Program->VertexConstantsLocation >= 0 && Program->VertexConstantsSerial != VertexConstantsSerial )
-	{
-		GL.Uniform4fv(Program->VertexConstantsLocation,Program->NumVertexConstants,VertexConstants[0]);
-		Program->VertexConstantsSerial = VertexConstantsSerial;
-	}
-	if( Program->PixelConstantsLocation >= 0 && Program->PixelConstantsSerial != PixelConstantsSerial )
-	{
-		GL.Uniform4fv(Program->PixelConstantsLocation,Program->NumPixelConstants,PixelConstants[0]);
-		Program->PixelConstantsSerial = PixelConstantsSerial;
-	}
-	if( GOpenGLES && CurrentBoundShaderState && CurrentBoundShaderState->VertexDeclaration )
-	{
-		// which attributes the vertex shader has to swap (colours stored blue first)
-		const FLOAT SwapMask = (FLOAT)CurrentBoundShaderState->VertexDeclaration->SwapRedBlueMask;
-		if( PosFix[2] != SwapMask )
+		if( CurrentProgram != Program->Program )
 		{
-			PosFix[2] = SwapMask;
-			PosFixSerial++;
+			GL.UseProgram(Program->Program);
+			CurrentProgram = Program->Program;
 		}
-	}
-	if( Program->PosFixLocation >= 0 && Program->PosFixSerial != PosFixSerial )
-	{
-		GL.Uniform4fv(Program->PosFixLocation,1,PosFix);
-		Program->PosFixSerial = PosFixSerial;
-	}
-	if( Program->AlphaTestLocation >= 0 && Program->AlphaTestSerial != AlphaTestSerial )
-	{
-		GL.Uniform4fv(Program->AlphaTestLocation,1,AlphaTest);
-		Program->AlphaTestSerial = AlphaTestSerial;
+
+		// The registers and the states that live in uniforms, where the program does not have their current values.
+		if( Program->VertexConstantsLocation >= 0 && Program->VertexConstantsSerial != VertexConstantsSerial )
+		{
+			GL.Uniform4fv(Program->VertexConstantsLocation,Program->NumVertexConstants,VertexConstants[0]);
+			Program->VertexConstantsSerial = VertexConstantsSerial;
+		}
+		if( Program->PixelConstantsLocation >= 0 && Program->PixelConstantsSerial != PixelConstantsSerial )
+		{
+			GL.Uniform4fv(Program->PixelConstantsLocation,Program->NumPixelConstants,PixelConstants[0]);
+			Program->PixelConstantsSerial = PixelConstantsSerial;
+		}
+		if( GOpenGLES && CurrentBoundShaderState && CurrentBoundShaderState->VertexDeclaration )
+		{
+			// which attributes the vertex shader has to swap (colours stored blue first)
+			const FLOAT SwapMask = (FLOAT)CurrentBoundShaderState->VertexDeclaration->SwapRedBlueMask;
+			if( PosFix[2] != SwapMask )
+			{
+				PosFix[2] = SwapMask;
+				PosFixSerial++;
+			}
+		}
+		if( Program->PosFixLocation >= 0 && Program->PosFixSerial != PosFixSerial )
+		{
+			GL.Uniform4fv(Program->PosFixLocation,1,PosFix);
+			Program->PosFixSerial = PosFixSerial;
+		}
+		if( Program->AlphaTestLocation >= 0 && Program->AlphaTestSerial != AlphaTestSerial )
+		{
+			GL.Uniform4fv(Program->AlphaTestLocation,1,AlphaTest);
+			Program->AlphaTestSerial = AlphaTestSerial;
+		}
 	}
 
 	// The vertex elements, from the streams that are set (or from the buffer of a "user pointer" draw call).

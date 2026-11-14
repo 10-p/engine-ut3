@@ -57,6 +57,27 @@ class World:
         if t.get('SRGB', True) is False and 'Specular' in t.get('LODGroup', ''): return 'mask'
         return 'color'
 
+def role_score(world, name, role):
+    """What a colour texture is by its group and its name (the engine's rule, UnSimpleMaterial.cpp): content names
+    its textures _D, _S, _E, _M and groups specular maps apart."""
+    n = name.split('.')[-1].upper(); group = str(world.tex.get(name, {}).get('LODGroup', ''))
+    spec_group = group.endswith('Specular')
+    diffuse = n.endswith('_D') or '_D_' in n or 'DIFF' in n
+    spec = n.endswith('_S') or '_S_' in n or 'SPEC' in n
+    emissive = n.endswith('_E') or '_E_' in n or 'EMIS' in n or 'GLOW' in n
+    helper = 'CUBE' in n or 'MASK' in n or n.endswith('_M') or 'NOISE' in n or 'DETAIL' in n or 'REFLECT' in n
+    if role == 'diffuse': return (100 if diffuse else 0) - (100 if spec or spec_group else 0) - (60 if emissive else 0) - (80 if helper else 0)
+    if role == 'specular': return (100 if spec or spec_group else 0) - (60 if diffuse else 0) - (60 if emissive else 0)
+    return (100 if emissive else 0) - (60 if spec or spec_group else 0) - (40 if helper else 0)
+
+def best_for_role(world, names, role, exclude=None):
+    best = None; best_score = 0
+    for n in names:
+        if n == exclude: continue
+        sc = role_score(world, n, role)
+        if best is None or sc > best_score: best, best_score = n, sc
+    return best
+
 def expression_class(pk, idx):
     return pk.class_of(pk.exports[idx - 1]) if idx > 0 else 'import'
 
@@ -87,8 +108,11 @@ def analyze(pk, world, name, p):
     unlit = p.get('LightingModel', 'MLM_Phong') == 'MLM_Unlit'
     blend = p.get('BlendMode', 'BLEND_Opaque')
     colour_chain = chains['EmissiveColor'] if (unlit or not chains['DiffuseColor']) else chains['DiffuseColor']
-    colour_tex = [t for t in textures(colour_chain) if t[1] in ('color', 'unknown')]
-    base = colour_tex[0][0] if colour_tex else None
+    def colours(chain): return [t[0] for t in textures(chain) if t[1] in ('color', 'unknown')]
+    base = best_for_role(world, colours(colour_chain), 'diffuse')
+    if base and role_score(world, base, 'diffuse') < 0:
+        named = best_for_role(world, colours(chains['DiffuseColor']) + colours(chains['EmissiveColor']) + colours(chains['SpecularColor']), 'diffuse')
+        if named and role_score(world, named, 'diffuse') > 0: base = named
     defines = []; slots = {'base': base}; dropped = 0
     if not unlit: defines.append('USE_LIGHTING')
     normal_tex = [t for t in textures(chains['Normal']) if t[1] in ('normal', 'unknown')]
@@ -97,13 +121,15 @@ def analyze(pk, world, name, p):
     if chains['SpecularColor'] and not unlit:
         defines.append('USE_SPECULAR')
         st = [t[0] for t in textures(chains['SpecularColor'])]
-        if st and st[0] != base: defines.append('SPECMASK_MASK_TEXTURE_RGB'); slots['mask'] = st[0]
+        mask = best_for_role(world, colours(chains['SpecularColor']), 'specular', base)
+        if mask: defines.append('SPECMASK_MASK_TEXTURE_RGB'); slots['mask'] = mask
         elif st: defines.append('SPECMASK_LUMINANCE')
         else: defines.append('SPECMASK_CONSTANT')
     if chains['EmissiveColor'] and not unlit and chains['DiffuseColor']:
         defines.append('USE_EMISSIVE')
         et = [t[0] for t in textures(chains['EmissiveColor']) if t[1] != 'normal']
-        if et and et[0] != base: defines.append('EMISSIVE_COLOR_SOURCE_EMISSIVE_TEXTURE'); slots['emissive'] = et[0]
+        emissive = best_for_role(world, colours(chains['EmissiveColor']), 'emissive', base)
+        if emissive: defines.append('EMISSIVE_COLOR_SOURCE_EMISSIVE_TEXTURE'); slots['emissive'] = emissive
         elif et: defines.append('EMISSIVE_COLOR_SOURCE_BASE_TEXTURE')
         else: defines.append('EMISSIVE_COLOR_SOURCE_CONSTANT')
     alpha_chain = chains['OpacityMask'] if blend == 'BLEND_Masked' else chains['Opacity']

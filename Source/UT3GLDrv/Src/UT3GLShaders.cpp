@@ -18,6 +18,13 @@ FOpenGLShaderBase::FOpenGLShaderBase(const TArray<BYTE>& Code)
 ,	bFailureLogged(FALSE)
 {
 	CodeHash = ((QWORD)appMemCrc(&Code(0),Code.Num(),0) << 32) | appMemCrc(&Code(0),Code.Num(),0x9E3779B9);
+	SimpleKind = 0;
+	extern UBOOL GOpenGLSimpleShaders;
+	extern void OpenGLParseConstantTable(const TArray<BYTE>& Code,TArray<FOpenGLNamedConstant>& OutConstants);
+	if( GOpenGLSimpleShaders )
+	{
+		OpenGLParseConstantTable(Code,NamedConstants);
+	}
 	bTranslated = D3D9ToGLSL_Translate((const unsigned int*)&Code(0),Code.Num() / 4,Translation);
 	if( !bTranslated )
 	{

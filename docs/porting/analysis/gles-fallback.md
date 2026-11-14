@@ -17,6 +17,8 @@ wrote it therefore needs two things UT3 lacks: the properties, and a renderer th
 
 ## What is in the repository now
 
+- **A tier that draws with them**, `-simpleshaders` (below).
+
 - **The hand-built shaders**: `Engine/Shaders/Mobile/` (the 49 files that are not Scaleform's, as they are in the
   2013 drop).
 - **The heuristic** that gives a UT3 material the mobile properties: `tools/dev/mobilematch.py materials`.
@@ -41,13 +43,13 @@ wrote it therefore needs two things UT3 lacks: the properties, and a renderer th
 
 | Grade | Materials | Meaning |
 |---|---|---|
-| exact | 764 (18.9%) | every connected input is something the mobile shader has a slot for |
-| close | 468 (11.6%) | the textures fit the slots; arithmetic between them (tints, powers, blends) is dropped |
-| reduced | 2,007 (49.7%) | more textures than slots (765 materials lose one texture, 550 two, 343 three), or values animated by time |
+| exact | 766 (19.0%) | every connected input is something the mobile shader has a slot for |
+| close | 480 (11.9%) | the textures fit the slots; arithmetic between them (tints, powers, blends) is dropped |
+| reduced | 1,993 (49.3%) | more textures than slots (809 materials lose one texture, 548 two, 319 three), or values animated by time |
 | flat | 154 (3.8%) | no colour texture: a constant colour |
 | screen | 648 (16.0%) | reads the scene behind it (distortion, depth-biased alpha); 585 of them are blended effects that can be drawn without it |
 
-The materials need **336 different sets of defines**; the two most used (lit, normal map, specular from the
+The materials need **332 different sets of defines**; the two most used (lit, normal map, specular from the
 base texture's luminance or from a mask texture) cover 769 materials. What the mobile shader has no place for,
 by the number of materials using it: Add 1,869, LinearInterpolate 1,131, Power 615, Desaturation 605,
 ReflectionVector 492, Clamp 471, Rotator 335, OneMinus 329, BumpOffset 314 (the shader has a bump offset, the
@@ -59,8 +61,8 @@ and depth of field, gamma, canvas); 12,770 belong to passes the mobile path does
 the per-light passes (the mobile shader lights with one directional light and a light map inside the base pass),
 fog volumes and fog passes (it fogs in the base shader), distortion, editor view modes, motion blur.
 
-**The hand-built shader compiles for all of them**: the default pair generated for each of the 336 sets, and
-again with a light map for the 194 lit ones: 530 programs, all compiled and linked, on Mesa (OpenGL ES 3.2,
+**The hand-built shader compiles for all of them**: the default pair generated for each of the 332 sets, and
+again with a light map for the 188 lit ones: 520 programs, all compiled and linked, on Mesa (OpenGL ES 3.2,
 llvmpipe) and on the machine's NVIDIA driver (OpenGL ES 3.2).
 
 ```
@@ -71,25 +73,53 @@ tools/dev/mobilematch.py glsl $E/Src/Mobile.cpp $E/Inc/EngineClasses.h ../.cache
 tools/dev/glslcheck/compile.sh :97 ../.cache/mobileglsl
 ```
 
-## What is not there: drawing with it
+## The tier that draws with them: `-simpleshaders`
 
-No frame is drawn through the hand-built shaders yet. The renderer of this engine (`UT3GLDrv`) is given
-Direct3D bytecode and registers, never a material; to draw with the mobile shader it needs what `ES2Drv` has:
+With `-simpleshaders` the OpenGL renderer draws the base pass of static meshes and BSP surfaces with Epic's
+hand-built pair instead of the material's translated shaders (`Source/UT3GLDrv/Src/UT3GLSimple.cpp`). Nothing
+else in the engine changes its ways: it still binds the material's own shaders and fills their registers and
+samplers. The mobile shader's inputs are the ones UT3's shaders have, under the same names (its vertex streams
+are the local vertex factory's by usage; `LocalToWorld`, the light-map scale and coordinate scale, the sky
+colours), so the renderer takes each from the register the Direct3D constant table gives that name, and points
+the mobile samplers at the texture units the engine bound.
 
-1. The material's mobile properties at draw time. In the engine: the heuristic in C++ (the same rules, on
-   `UMaterial`'s inputs), computed once per material and handed to the renderer with each mesh, as the 2013
-   engine's draw policies do (`RHISetMobileMaterialVertexParams` / `PixelParams`).
-2. The generator (`ES2ShaderSourceFromKeys` with the program key, 1,400 lines of `Mobile.cpp` / `Mobile.h`) in
-   the engine instead of in the tool.
-3. A tier in `UT3GLDrv`: for a base pass draw, the program of the key instead of the translated pair; its
-   uniforms by name (transforms, camera, the one light, light map scale, fog, texture transforms, colours) from
-   the engine's view and mesh state; its attributes by name from the vertex declaration; the light map policy
-   from the shader type. Depth, shadow, canvas and post-process passes keep their translated shaders at first:
-   they are small.
-4. A switch (`-mobileshaders`, a compatibility level below 1) and frames compared with the full renderer, at the
-   lowest and highest settings.
+- **The engine's part** (`Source/Engine/Src/UnSimpleMaterial.cpp`, `Inc/SimpleMaterial.h`): the heuristic in
+  C++, on `UMaterial`'s inputs, once per material: which of the material's textures is the base, the normal, the
+  mask and the emissive one, by walking each input, by texture group (Epic's cooker rule) and by the content's
+  naming (`_D`, `_S`, `_E`); blend mode, lighting model, tiling. Whenever a material's pixel shader parameters
+  are set the renderer hears the material's description and the pass (base pass with its light-map policy, light
+  pass). `-simplelog` logs what each material became.
+- **The renderer's part**: a program per set of features (the `#define` block of Epic's generator, table
+  `MobileDefines.inl`), GLSL ES 1.00 text compiled as GLSL ES 3.00 or GLSL 3.30, ending as every translated
+  vertex shader ends (Direct3D's clip space). What a bound pair of shaders and a material resolve to is found
+  once and kept.
 
-The grades say what to expect: a third of the materials would look as they do now, half would lose detail
-layers and tints, the effects that bend or read the scene would lose that. The gain is one shader family
-compiled at start instead of 15,000 base pass shaders translated on demand, no per-light passes, and pixel
-shaders a tenth of the size: what a low-end phone or an integrated GPU in a browser needs.
+What it covers now: opaque and masked materials with a base texture, on the local vertex factory (static meshes,
+BSP), with a light-map texture or a vertex light map of the simple policies (the lowest two quality buckets,
+`-CompatScale=1` and `2`, use them), with the base pass's sky light, or unlit; an emissive texture; masks from
+the base texture's alpha or a mask texture; tiled base coordinates. Everything else is drawn by the translated
+shaders as before: skinned meshes, terrain, particles, decals, SpeedTree, translucent and distorting materials,
+materials without a base texture, directional light maps (the higher buckets), depth, shadow, light, fog and
+post-process passes.
+
+**Measured** (DM-Deck, lowest bucket, a spectator's view):
+
+| | |
+|---|---|
+| Draws through the tier | 145 a frame with 11 mobile programs on Linux (176 in the browser), 280 (447) by translated shaders |
+| The picture against the translated shaders' | 7.0% of pixels differ by more than 8 levels, 1.1% by more than 32 (OpenGL 3.3 and OpenGL ES 3.2 alike) |
+| Frame rate where pixels are the cost (Mesa's software rasterizer, 1024x768) | 11.3 to 11.8 fps translated, 13.0 to 13.1 with the tier |
+| Frame rate on the machine's GPU (Quadro P620, 1920x1080, one pinned view) | 196 to 211 fps translated, 198 to 206 with the tier: no difference, that GPU is not pixel-bound there |
+| In the browser (headless Chromium, WebGL 2) | the map draws; no program fails to compile |
+
+What is open, in the order it would pay:
+
+1. The passes the tier leaves alone are most of the frame's cost on a weak GPU: one pass per dynamic light
+   (the mobile shader lights with a light map or one directional light inside the base pass), shadow projection,
+   the post-process chain. A tier that is worth its name drops or replaces those too.
+2. Skinned meshes (the mobile vertex shader takes the same bone matrices), particles (Epic's particle shader
+   pair is in the folder), translucent materials.
+3. Normal mapping and specular, which the mobile shader has and the heuristic already finds textures for; fog
+   (the mobile shader takes UT3's height fog parameters by name); panning and rotating coordinates.
+4. Materials without lighting information look flat: a pickup lit only by the sky light is too bright.
+5. The frame rate's worth in a browser on a weak GPU has not been measured.
