@@ -695,7 +695,7 @@ void WxCurveEditor::OnSize( wxSizeEvent& In )
 	}
 
 	// Update the window position and size
-	::MoveWindow( (HWND)CurveEdVC->Viewport->GetWindow(), ViewportRect.x, ViewportRect.y, ViewportRect.GetWidth(), ViewportRect.GetHeight(), 1 );
+	::MoveWindow( appWxViewportWindow(CurveEdVC->Viewport), ViewportRect.x, ViewportRect.y, ViewportRect.GetWidth(), ViewportRect.GetHeight(), 1 );
 
 	// Also update the toolbar size
 	if( ToolBar != NULL )

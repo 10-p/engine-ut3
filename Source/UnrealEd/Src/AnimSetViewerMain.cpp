@@ -810,7 +810,7 @@ private:
 		{
 			checkSlow( ASVPreviewVC->Viewport );
 			const wxRect rc = GetClientRect();
-			::MoveWindow( (HWND)ASVPreviewVC->Viewport->GetWindow(), 0, 0, rc.GetWidth(), rc.GetHeight(), 1 );
+			::MoveWindow( appWxViewportWindow(ASVPreviewVC->Viewport), 0, 0, rc.GetWidth(), rc.GetHeight(), 1 );
 
 			ASVPreviewVC->Viewport->Invalidate();
 		}

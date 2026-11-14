@@ -376,7 +376,7 @@ WxLensFlareEditorPreview::~WxLensFlareEditorPreview()
 void WxLensFlareEditorPreview::OnSize( wxSizeEvent& In )
 {
 	wxRect rc = GetClientRect();
-	::MoveWindow( (HWND)LensFlareEditorPreviewVC->Viewport->GetWindow(), 0, 0, rc.GetWidth(), rc.GetHeight(), 1 );
+	::MoveWindow( appWxViewportWindow(LensFlareEditorPreviewVC->Viewport), 0, 0, rc.GetWidth(), rc.GetHeight(), 1 );
 }
 
 //

@@ -638,7 +638,7 @@ void WxCascadePreview::OnSize( wxSizeEvent& In )
 {
 	wxRect rc = GetClientRect();
 
-	::MoveWindow( (HWND)CascadePreviewVC->Viewport->GetWindow(), 0, 0, rc.GetWidth(), rc.GetHeight(), 1 );
+	::MoveWindow( appWxViewportWindow(CascadePreviewVC->Viewport), 0, 0, rc.GetWidth(), rc.GetHeight(), 1 );
 }
 
 //

@@ -43,7 +43,7 @@ WxPhATPreview::~WxPhATPreview()
 void WxPhATPreview::OnSize( wxSizeEvent& In )
 {
 	wxRect rc = GetClientRect();
-	::MoveWindow( (HWND)PhATPreviewVC->Viewport->GetWindow(), 0, 0, rc.GetWidth(), rc.GetHeight(), 1 );
+	::MoveWindow( appWxViewportWindow(PhATPreviewVC->Viewport), 0, 0, rc.GetWidth(), rc.GetHeight(), 1 );
 }
 
 /*-----------------------------------------------------------------------------

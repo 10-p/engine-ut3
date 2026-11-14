@@ -396,7 +396,7 @@ WxAnimTreePreview::~WxAnimTreePreview()
 void WxAnimTreePreview::OnSize( wxSizeEvent& In )
 {
 	const wxRect rc = GetClientRect();
-	::MoveWindow( (HWND)AnimTreePreviewVC->Viewport->GetWindow(), 0, 0, rc.GetWidth(), rc.GetHeight(), 1 );
+	::MoveWindow( appWxViewportWindow(AnimTreePreviewVC->Viewport), 0, 0, rc.GetWidth(), rc.GetHeight(), 1 );
 }
 
 

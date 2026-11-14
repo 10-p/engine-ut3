@@ -1426,7 +1426,7 @@ void WxCascadeEmitterEd::OnSize(wxSizeEvent& In)
 	INT	Width	= rc.GetWidth() - rcSBV.GetWidth();
 	INT	Height	= rc.GetHeight() - rcSBH.GetHeight();
 
-	::MoveWindow((HWND)EmitterEdVC->Viewport->GetWindow(), PosX, PosY, Width, Height, 1);
+	::MoveWindow(appWxViewportWindow(EmitterEdVC->Viewport), PosX, PosY, Width, Height, 1);
 
 	Refresh();
 	if (EmitterEdVC && EmitterEdVC->Viewport && EmitterEdVC->Cascade && EmitterEdVC->Cascade->ToolBar)

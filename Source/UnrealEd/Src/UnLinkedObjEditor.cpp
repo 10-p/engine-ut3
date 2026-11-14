@@ -1061,6 +1061,9 @@ WxLinkedObjVCHolder::WxLinkedObjVCHolder( wxWindow* InParent, wxWindowID InID, F
 	LinkedObjVC = new FLinkedObjViewportClient( InEdInterface );
 	LinkedObjVC->Viewport = GEngine->Client->CreateWindowChildViewport(LinkedObjVC, (HWND)GetHandle());
 	LinkedObjVC->Viewport->CaptureJoystickInput(false);
+	// (a size event that came while the viewport was being made found none to place)
+	wxSizeEvent DummyEvent;
+	OnSize( DummyEvent );
 }
 
 WxLinkedObjVCHolder::~WxLinkedObjVCHolder()
@@ -1074,7 +1077,7 @@ void WxLinkedObjVCHolder::OnSize( wxSizeEvent& In )
 {
 	wxRect rc = GetClientRect();
 
-	::MoveWindow( (HWND)LinkedObjVC->Viewport->GetWindow(), 0, 0, rc.GetWidth(), rc.GetHeight(), 1 );
+	::MoveWindow( appWxViewportWindow(LinkedObjVC->Viewport), 0, 0, rc.GetWidth(), rc.GetHeight(), 1 );
 }
 
 /*-----------------------------------------------------------------------------
@@ -1219,7 +1222,11 @@ void WxLinkedObjEd::OnSize( wxSizeEvent& In )
 
 void WxLinkedObjEd::RefreshViewport()
 {
-	LinkedObjVC->Viewport->Invalidate();
+	// (a toolkit may send a size event before the window's viewport is made)
+	if ( LinkedObjVC && LinkedObjVC->Viewport )
+	{
+		LinkedObjVC->Viewport->Invalidate();
+	}
 }
 
 void WxLinkedObjEd::DrawObjects(FViewport* Viewport, FCanvas* Canvas)

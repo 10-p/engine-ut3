@@ -1002,7 +1002,7 @@ void WxInterpEdVCHolder::UpdateWindowLayout()
 			rc.x += ScrollBarWidth;
 			rc.width -= ScrollBarWidth;
 		}
-		::MoveWindow( (HWND)InterpEdVC->Viewport->GetWindow(), rc.x, rc.y, rc.GetWidth(), rc.GetHeight(), 1 );
+		::MoveWindow( appWxViewportWindow(InterpEdVC->Viewport), rc.x, rc.y, rc.GetWidth(), rc.GetHeight(), 1 );
 	}
 }
 

@@ -36,6 +36,12 @@ inline const char16_t* appWxText( const wxCStrData& In )	{ return In.AsChar16();
 inline long appWxComboStyle( long Style )					{ return (Style & wxCB_READONLY) ? Style : (Style | wxTE_PROCESS_ENTER); }
 
 /** A number that is the same for two bitmaps that share their picture (2.8's GetHandle on Windows). */
+/**
+ * A viewport's window for a size handler; none while the viewport is still being made (a toolkit may send a size
+ * event from inside the call that makes it, before the caller has the viewport).
+ */
+#define appWxViewportWindow(Viewport)	((Viewport) ? (HWND)(Viewport)->GetWindow() : (HWND)NULL)
+
 inline const void* appWxBitmapId( const wxBitmap& In )		{ return In.GetRefData(); }
 
 /** A colour as the number Windows keeps (0x00bbggrr). */

@@ -670,7 +670,7 @@ void WxLensFlareElementEd::OnSize(wxSizeEvent& In)
 	INT	Width	= rc.GetWidth() - rcSBV.GetWidth();
 	INT	Height	= rc.GetHeight() - rcSBH.GetHeight();
 
-	::MoveWindow((HWND)ElementEdVC->Viewport->GetWindow(), PosX, PosY, Width, Height, 1);
+	::MoveWindow(appWxViewportWindow(ElementEdVC->Viewport), PosX, PosY, Width, Height, 1);
 
 	Refresh();
 	if (ElementEdVC && ElementEdVC->Viewport && ElementEdVC->LensFlareEditor && ElementEdVC->LensFlareEditor->ToolBar)

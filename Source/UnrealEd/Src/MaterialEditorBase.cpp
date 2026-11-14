@@ -47,7 +47,7 @@ private:
 	{
 		MaterialEditorPrevewVC->Viewport->Invalidate();
 		const wxRect rc = GetClientRect();
-		::MoveWindow( (HWND)MaterialEditorPrevewVC->Viewport->GetWindow(), 0, 0, rc.GetWidth(), rc.GetHeight(), 1 );
+		::MoveWindow( appWxViewportWindow(MaterialEditorPrevewVC->Viewport), 0, 0, rc.GetWidth(), rc.GetHeight(), 1 );
 		In.Skip();
 	}
 

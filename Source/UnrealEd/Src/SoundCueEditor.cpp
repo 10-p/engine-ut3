@@ -606,7 +606,7 @@ void WxSoundCueEditor::OnSize( wxSizeEvent& In )
 {
 	RefreshViewport();
 	const wxRect rc = GetClientRect();
-	::MoveWindow( ( HWND )LinkedObjVC->Viewport->GetWindow(), 0, 0, rc.GetWidth(), rc.GetHeight(), 1 );
+	::MoveWindow( appWxViewportWindow(LinkedObjVC->Viewport), 0, 0, rc.GetWidth(), rc.GetHeight(), 1 );
 	In.Skip();
 }
 
