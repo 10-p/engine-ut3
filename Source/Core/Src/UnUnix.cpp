@@ -34,6 +34,8 @@
 #if PLATFORM_LINUX
 #define HAVE_EXECINFO_H 1
 #include <execinfo.h>
+#include <ucontext.h>
+#include <limits.h>
 #endif
 
 int GArgc = 0;
@@ -786,6 +788,219 @@ static void HandleChild(int Signal)
 	}
 }
 
+#if HAVE_EXECINFO_H
+
+/** Appends formatted text to a buffer of a fixed size. */
+static void UnixAppend( ANSICHAR* Out, SIZE_T OutSize, const ANSICHAR* Format, ... )
+{
+	const SIZE_T Used = strlen(Out);
+	if( Used + 1 < OutSize )
+	{
+		va_list Args;
+		va_start( Args, Format );
+		vsnprintf( Out + Used, OutSize - Used, Format, Args );
+		va_end( Args );
+	}
+}
+
+/** A source path from the build as the part people know: from "Source/" on. */
+static const ANSICHAR* UnixShortPath( const ANSICHAR* Path )
+{
+	const ANSICHAR* Source = strstr( Path, "/Source/" );
+	return Source ? Source + 1 : Path;
+}
+
+/**
+ * Describes program counters as text, a numbered line each: the function, the source file and the line, with the
+ * functions inlined there. That is read from the executable's debug information by addr2line (binutils); without
+ * debug information or without addr2line the line names the module and the offset in it, which addr2line turns
+ * into the rest later ("addr2line -f -C -i -e <module> <offset>").
+ *
+ * @param FaultIndex	the entry that is where the program stopped; the others are where calls return to, and the
+ *						line wanted is the call's
+ */
+static void UnixDescribeAddresses( void** Addresses, INT Count, INT FaultIndex, ANSICHAR* Out, SIZE_T OutSize )
+{
+	enum { MAX_FRAMES = 64 };
+	Count = Min<INT>( Count, MAX_FRAMES );
+
+	// The executable, and where it is loaded.
+	static ANSICHAR ExePath[PATH_MAX];
+	Dl_info ExeInfo;
+	appMemzero( &ExeInfo, sizeof(ExeInfo) );
+	dladdr( (void*)&UnixDescribeAddresses, &ExeInfo );
+	const ssize_t ExePathLength = readlink( "/proc/self/exe", ExePath, sizeof(ExePath) - 1 );
+	ExePath[Max<ssize_t>(ExePathLength,0)] = 0;
+
+	// addr2line on the frames that are the executable's.
+	static ANSICHAR Offsets[MAX_FRAMES][20];
+	static ANSICHAR Symbolized[32768];
+	const ANSICHAR* Arguments[MAX_FRAMES + 10];
+	INT NumArguments = 0, NumOffsets = 0;
+	Arguments[NumArguments++] = "addr2line";
+	Arguments[NumArguments++] = "-a";
+	Arguments[NumArguments++] = "-p";
+	Arguments[NumArguments++] = "-f";
+	Arguments[NumArguments++] = "-C";
+	Arguments[NumArguments++] = "-i";
+	Arguments[NumArguments++] = "-e";
+	Arguments[NumArguments++] = ExePath;
+	Dl_info Info[MAX_FRAMES];
+	UBOOL bOfExe[MAX_FRAMES];
+	for( INT Index=0; Index<Count; Index++ )
+	{
+		appMemzero( &Info[Index], sizeof(Info[Index]) );
+		dladdr( Addresses[Index], &Info[Index] );
+		bOfExe[Index] = ExeInfo.dli_fbase && Info[Index].dli_fbase == ExeInfo.dli_fbase;
+		if( bOfExe[Index] )
+		{
+			const size_t Offset = (size_t)Addresses[Index] - (size_t)ExeInfo.dli_fbase - (Index == FaultIndex ? 0 : 1);
+			snprintf( Offsets[NumOffsets], sizeof(Offsets[0]), "0x%zx", Offset );
+			Arguments[NumArguments++] = Offsets[NumOffsets++];
+		}
+	}
+	Arguments[NumArguments] = NULL;
+
+	Symbolized[0] = 0;
+	int Pipe[2];
+	if( NumOffsets && ExePath[0] && pipe(Pipe) == 0 )
+	{
+		const pid_t Child = fork();
+		if( Child == 0 )
+		{
+			dup2( Pipe[1], 1 );
+			close( Pipe[0] );
+			close( Pipe[1] );
+			const int Null = open( "/dev/null", O_WRONLY );
+			if( Null >= 0 )
+			{
+				dup2( Null, 2 );
+			}
+			execvp( "addr2line", (char* const*)Arguments );
+			_exit( 127 );
+		}
+		close( Pipe[1] );
+		if( Child > 0 )
+		{
+			size_t Length = 0;
+			ssize_t Got;
+			while( Length + 1 < sizeof(Symbolized) && (Got = read( Pipe[0], Symbolized + Length, sizeof(Symbolized) - 1 - Length )) > 0 )
+			{
+				Length += Got;
+			}
+			Symbolized[Length] = 0;
+			int Status;
+			waitpid( Child, &Status, 0 );
+		}
+		close( Pipe[0] );
+	}
+
+	// addr2line's text has, per address, a line "0x<offset>: <function> at <file>:<line>" and a line
+	// " (inlined by) ..." for every function that one is inlined into.
+	const ANSICHAR* Block = Symbolized;
+	for( INT Index=0; Index<Count; Index++ )
+	{
+		const size_t ModuleOffset = Info[Index].dli_fbase ? (size_t)Addresses[Index] - (size_t)Info[Index].dli_fbase : (size_t)Addresses[Index];
+		const ANSICHAR* Module = Info[Index].dli_fname ? Info[Index].dli_fname : "?";
+		const ANSICHAR* ModuleName = strrchr( Module, '/' ) ? strrchr( Module, '/' ) + 1 : Module;
+		UBOOL bDescribed = FALSE;
+		if( bOfExe[Index] && Block && Block[0] == '0' && Block[1] == 'x' )
+		{
+			// this address's block: up to the next line that starts with "0x"
+			const ANSICHAR* End = Block;
+			UBOOL bFirstLine = TRUE;
+			while( *End )
+			{
+				const ANSICHAR* LineEnd = strchr( End, '\n' );
+				const size_t LineLength = LineEnd ? (size_t)(LineEnd - End) : strlen(End);
+				if( !bFirstLine && End[0] == '0' && End[1] == 'x' )
+				{
+					break;
+				}
+				static ANSICHAR Line[1024];
+				snprintf( Line, sizeof(Line), "%.*s", (int)Min<size_t>(LineLength,sizeof(Line)-1), End );
+				// (the first line begins with the offset and a colon; a function without information is "?? ??:0")
+				const ANSICHAR* Text = bFirstLine && strchr( Line, ':' ) ? strchr( Line, ':' ) + 2 : Line;
+				if( bFirstLine )
+				{
+					bDescribed = strncmp( Text, "??", 2 ) != 0;
+					if( bDescribed )
+					{
+						ANSICHAR* At = strstr( (ANSICHAR*)Text, " at " );
+						if( At )
+						{
+							*At = 0;
+							UnixAppend( Out, OutSize, "[%2i] %s\n         %s\n", Index + 1, Text, UnixShortPath(At + 4) );
+						}
+						else
+						{
+							UnixAppend( Out, OutSize, "[%2i] %s\n", Index + 1, Text );
+						}
+					}
+				}
+				else if( bDescribed )
+				{
+					ANSICHAR* At = strstr( (ANSICHAR*)Text, " at " );
+					if( At )
+					{
+						*At = 0;
+						UnixAppend( Out, OutSize, "    %s\n         %s\n", Text, UnixShortPath(At + 4) );
+					}
+					else
+					{
+						UnixAppend( Out, OutSize, "    %s\n", Text );
+					}
+				}
+				bFirstLine = FALSE;
+				End = LineEnd ? LineEnd + 1 : End + LineLength;
+			}
+			Block = End;
+		}
+		if( !bDescribed )
+		{
+			if( Info[Index].dli_sname )
+			{
+				UnixAppend( Out, OutSize, "[%2i] %s (%s+0x%zx)\n", Index + 1, Info[Index].dli_sname, ModuleName, ModuleOffset );
+			}
+			else
+			{
+				UnixAppend( Out, OutSize, "[%2i] %s+0x%zx\n", Index + 1, ModuleName, ModuleOffset );
+			}
+		}
+	}
+	if( NumOffsets && !Symbolized[0] )
+	{
+		UnixAppend( Out, OutSize, "(no function names: addr2line of binutils did not run. \"addr2line -f -C -i -e %s <offset>\" names an offset of %s.)\n", ExePath, strrchr(ExePath,'/') ? strrchr(ExePath,'/') + 1 : ExePath );
+	}
+}
+
+/** Writes a report to the terminal and, line by line, to the log. */
+static void UnixPrintReport( const ANSICHAR* Report )
+{
+	fprintf( stderr, "%s", Report );
+	fflush( stderr );
+	const ANSICHAR* Line = Report;
+	while( *Line )
+	{
+		const ANSICHAR* LineEnd = strchr( Line, '\n' );
+		const size_t Length = LineEnd ? (size_t)(LineEnd - Line) : strlen(Line);
+		ANSICHAR Text[1024];
+		snprintf( Text, sizeof(Text), "%.*s", (int)Min<size_t>(Length,sizeof(Text)-1), Line );
+		debugf( TEXT("%s"), ANSI_TO_TCHAR(Text) );
+		Line = LineEnd ? LineEnd + 1 : Line + Length;
+	}
+	if( GLog )
+	{
+		GLog->Flush();
+	}
+}
+
+/** Where the program stopped and what it touched, from the signal's own information. */
+static void* GSignalProgramCounter = NULL;
+static void* GSignalFaultAddress = NULL;
+
+#endif // HAVE_EXECINFO_H
+
 static UBOOL bAlreadyAborting = FALSE;
 static INT SignalExit = 0;
 static INT SignalCritical = 0;
@@ -872,15 +1087,33 @@ static void HandleSignal( int Signal )
 			printf( "Aborting.\n\n" );
 
 			#if HAVE_EXECINFO_H
+				// The report: what stopped the program and where, then the stack of the thread it stopped in,
+				// from the place it stopped (the handler's own frames left out). On the terminal and in the log.
+				static ANSICHAR Report[49152];
 				void *aTrace[64];
-				char **tString;
 				int size = backtrace(aTrace, ARRAY_COUNT(aTrace));
-				tString = backtrace_symbols(aTrace, size);
-				debugf(TEXT("\nDeveloper Backtrace:"));
+				INT FaultIndex = INDEX_NONE;
 				for (int i = 0; i < size; i++)
-					debugf(TEXT("[%2.i]  %s"), i+1, ANSI_TO_TCHAR(tString[i]));
-				GLog->Flush();
-				printf( "\nCrash information will be saved to your logfile.\n" );
+				{
+					if (GSignalProgramCounter && aTrace[i] == GSignalProgramCounter)
+					{
+						FaultIndex = i;
+						break;
+					}
+				}
+				const INT Skip = FaultIndex != INDEX_NONE ? FaultIndex : Min(2,size);
+				Report[0] = 0;
+				UnixAppend( Report, sizeof(Report), "\n=== Crash report ===\n%s", sig_text );
+				if( GSignalProgramCounter )
+				{
+					UnixAppend( Report, sizeof(Report), ", touching address %p", GSignalFaultAddress );
+				}
+				UnixAppend( Report, sizeof(Report), "\nThread: %s\n", (GIsGameThreadIdInitialized && appGetCurrentThreadId() == GGameThreadId) ? "the game thread" : "not the game thread (rendering, loading, audio or a worker)" );
+				UnixAppend( Report, sizeof(Report), "Engine version %i, command line: %s\n", GEngineVersion, TCHAR_TO_UTF8(appCmdLine()) );
+				UnixAppend( Report, sizeof(Report), "Stack, innermost first%s:\n", FaultIndex != INDEX_NONE ? "" : " (the place it stopped is not known: the first entries may be the handler's)" );
+				UnixDescribeAddresses( aTrace + Skip, size - Skip, FaultIndex != INDEX_NONE ? 0 : INDEX_NONE, Report, sizeof(Report) );
+				UnixAppend( Report, sizeof(Report), "=== End of the crash report (it is in the log too, after what the game logged before) ===\n" );
+				UnixPrintReport( Report );
 			#endif
 
 			appExit();
@@ -895,6 +1128,20 @@ static void HandleSignal( int Signal )
 	}
 }
 
+
+#if HAVE_EXECINFO_H
+/** A signal that stops the program: keeps where it stopped and what it touched for the report. */
+static void HandleSignalWithInfo( int Signal, siginfo_t* Info, void* Context )
+{
+	GSignalFaultAddress = Info ? Info->si_addr : NULL;
+#if defined(__i386__)
+	GSignalProgramCounter = Context ? (void*)((ucontext_t*)Context)->uc_mcontext.gregs[REG_EIP] : NULL;
+#elif defined(__x86_64__)
+	GSignalProgramCounter = Context ? (void*)((ucontext_t*)Context)->uc_mcontext.gregs[REG_RIP] : NULL;
+#endif
+	HandleSignal( Signal );
+}
+#endif
 
 // special case for CTRL-C.  --ryan.
 static void HandleInterrupt( int Signal )
@@ -942,13 +1189,23 @@ static void InitializeUnixSignalHandlers()
 	// Only try once.
 	INT DefaultFlag			= SA_RESETHAND;
 
+#if HAVE_EXECINFO_H
+	SigAction.sa_sigaction	= HandleSignalWithInfo;
+	SigAction.sa_flags		= DefaultFlag | SA_SIGINFO;
+#else
 	SigAction.sa_handler	= HandleSignal;
 	SigAction.sa_flags		= DefaultFlag;
+#endif
 	sigemptyset( &SigAction.sa_mask );
 	sigaction( SIGSEGV, &SigAction, 0 );
 
+#if HAVE_EXECINFO_H
+	SigAction.sa_sigaction	= HandleSignalWithInfo;
+	SigAction.sa_flags		= DefaultFlag | SA_SIGINFO;
+#else
 	SigAction.sa_handler	= HandleSignal;
 	SigAction.sa_flags		= DefaultFlag;
+#endif
 	sigemptyset( &SigAction.sa_mask );
 	sigaction( SIGILL, &SigAction, 0 );
 
@@ -970,23 +1227,43 @@ static void InitializeUnixSignalHandlers()
 	sigemptyset( &SigAction.sa_mask );
 	sigaction( SIGQUIT, &SigAction, 0 );
 
+#if HAVE_EXECINFO_H
+	SigAction.sa_sigaction	= HandleSignalWithInfo;
+	SigAction.sa_flags		= DefaultFlag | SA_SIGINFO;
+#else
 	SigAction.sa_handler	= HandleSignal;
 	SigAction.sa_flags		= DefaultFlag;
+#endif
 	sigemptyset( &SigAction.sa_mask );
 	sigaction( SIGTRAP, &SigAction, 0 );
 
+#if HAVE_EXECINFO_H
+	SigAction.sa_sigaction	= HandleSignalWithInfo;
+	SigAction.sa_flags		= DefaultFlag | SA_SIGINFO;
+#else
 	SigAction.sa_handler	= HandleSignal;
 	SigAction.sa_flags		= DefaultFlag;
+#endif
 	sigemptyset( &SigAction.sa_mask );
 	sigaction( SIGIOT, &SigAction, 0 );
 
+#if HAVE_EXECINFO_H
+	SigAction.sa_sigaction	= HandleSignalWithInfo;
+	SigAction.sa_flags		= DefaultFlag | SA_SIGINFO;
+#else
 	SigAction.sa_handler	= HandleSignal;
 	SigAction.sa_flags		= DefaultFlag;
+#endif
 	sigemptyset( &SigAction.sa_mask );
 	sigaction( SIGBUS, &SigAction, 0 );
 
+#if HAVE_EXECINFO_H
+	SigAction.sa_sigaction	= HandleSignalWithInfo;
+	SigAction.sa_flags		= DefaultFlag | SA_SIGINFO;
+#else
 	SigAction.sa_handler	= HandleSignal;
 	SigAction.sa_flags		= DefaultFlag;
+#endif
 	sigemptyset( &SigAction.sa_mask );
 	sigaction( SIGFPE, &SigAction, 0 );
 
@@ -1169,7 +1446,16 @@ void appShowGameWindow()
  */
 void appCaptureStackBackTrace( DWORD64* BackTrace, DWORD MaxDepth, CONTEXT* Context )
 {
+#if HAVE_EXECINFO_H
+	void* Addresses[128];
+	const INT Count = backtrace( Addresses, Min<INT>(MaxDepth,ARRAY_COUNT(Addresses)) );
+	for( DWORD Index=0; Index<MaxDepth; Index++ )
+	{
+		BackTrace[Index] = (INT)Index < Count ? (DWORD64)(size_t)Addresses[Index] : 0;
+	}
+#else
     STUBBED("backtrace");   // !!! FIXME: glibc can hook us up here.
+#endif
 }
 
 
@@ -1183,7 +1469,15 @@ void appCaptureStackBackTrace( DWORD64* BackTrace, DWORD MaxDepth, CONTEXT* Cont
  */ 
 void appStackWalkAndDump( ANSICHAR* HumanReadableString, SIZE_T HumanReadableStringSize, INT IgnoreCount, CONTEXT* Context )
 {
+#if HAVE_EXECINFO_H
+	// The callers' counts are Windows': there the capture itself is two frames, here it is this function alone.
+	void* Addresses[64];
+	const INT Count = backtrace( Addresses, ARRAY_COUNT(Addresses) );
+	const INT Skip = Min<INT>( Max<INT>( IgnoreCount - 1, 1 ), Count );
+	UnixDescribeAddresses( Addresses + Skip, Count - Skip, INDEX_NONE, HumanReadableString, HumanReadableStringSize );
+#else
     STUBBED("backtrace");   // !!! FIXME: glibc can hook us up here.
+#endif
 }
 
 
@@ -1227,7 +1521,19 @@ void appDumpCallStackToLog(INT IgnoreCount/* =2 */)
  */ 
 void appProgramCounterToHumanReadableString( QWORD ProgramCounter, ANSICHAR* HumanReadableString, SIZE_T HumanReadableStringSize, EVerbosityFlags VerbosityFlags )
 {
+#if HAVE_EXECINFO_H
+	// The module and the offset in it, and the function's name where the module exports it: cheap enough to be
+	// asked for often (the memory tracker does). appStackWalkAndDump has files and lines.
+	Dl_info Info;
+	appMemzero( &Info, sizeof(Info) );
+	dladdr( (void*)(size_t)ProgramCounter, &Info );
+	const ANSICHAR* Module = Info.dli_fname ? Info.dli_fname : "?";
+	const ANSICHAR* ModuleName = strrchr( Module, '/' ) ? strrchr( Module, '/' ) + 1 : Module;
+	const size_t Offset = Info.dli_fbase ? (size_t)ProgramCounter - (size_t)Info.dli_fbase : (size_t)ProgramCounter;
+	UnixAppend( HumanReadableString, HumanReadableStringSize, "%s%s%s+0x%zx", Info.dli_sname ? Info.dli_sname : "", Info.dli_sname ? " " : "", ModuleName, Offset );
+#else
     STUBBED("program counter");   // !!! FIXME: glibc can hook us up here.
+#endif
 }
 
 /**
@@ -1235,8 +1541,13 @@ void appProgramCounterToHumanReadableString( QWORD ProgramCounter, ANSICHAR* Hum
  */ 
 UBOOL appInitStackWalking()
 {
+#if HAVE_EXECINFO_H
+	// (nothing to load: the stack is walked by the C library, names come from the executable when asked for)
+	return 1;
+#else
     STUBBED("backtrace");   // !!! FIXME: glibc can hook us up here.
 	return 0;
+#endif
 }
 
 /** Returns the language setting that is configured for the platform */

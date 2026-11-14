@@ -511,6 +511,28 @@ void FOutputDeviceAnsiError::Serialize( const TCHAR* Msg, enum EName Event )
 		debugf( NAME_Critical, TEXT("appError called:") );
 		debugf( NAME_Critical, Msg );
 
+#if PLATFORM_LINUX
+		// The stack of the thread that called it, with functions, files and lines: on the terminal and in the log.
+		// (a failed assertion's message has it already)
+		if( appStrstr( Msg, TEXT("Stack: ") ) == NULL )
+		{
+			static ANSICHAR Stack[32768];
+			Stack[0] = 0;
+			appStackWalkAndDump( Stack, sizeof(Stack), 3 );
+			fprintf( stderr, "Stack of the error, innermost first:\n%s\n", Stack );
+			debugf( NAME_Critical, TEXT("Stack of the error, innermost first:") );
+			for( const ANSICHAR* Line = Stack; *Line; )
+			{
+				const ANSICHAR* LineEnd = strchr( Line, '\n' );
+				const INT Length = LineEnd ? (INT)(LineEnd - Line) : (INT)strlen(Line);
+				ANSICHAR Text[1024];
+				snprintf( Text, sizeof(Text), "%.*s", Min<INT>(Length,sizeof(Text)-1), Line );
+				debugf( NAME_Critical, TEXT("%s"), ANSI_TO_TCHAR(Text) );
+				Line = LineEnd ? LineEnd + 1 : Line + Length;
+			}
+		}
+#endif
+
 		appStrncpy( GErrorHist, Msg, ARRAY_COUNT(GErrorHist) - 5 );
 		appStrncat( GErrorHist, TEXT("\r\n\r\n"), ARRAY_COUNT(GErrorHist) - 1 );
 		ErrorPos = appStrlen(GErrorHist);
