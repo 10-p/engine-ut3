@@ -23,7 +23,7 @@
 #   focus switcher            Alt+Tab: the window manager's switcher takes the keyboard for a moment
 #   size <w> <h>              ask the window manager to give the game's window this size
 #   exec <console command>    type a command into the game's console (Tab opens the typing bar)
-# The game runs windowed with -nosound -unattended -nomoviestartup. Its log is copied to <out-dir>/Launch.log.
+# The game runs windowed with -nosound -unattended -nomoviestartup (UT3_SOUND=1: with sound, for audio-capture.sh). Its log is copied to <out-dir>/Launch.log.
 # A tree with a Linux build (Binaries/UT3) is run as it is, the others under wine.
 # UT3_WINEPREFIX and UT3_DISPLAY choose another wine prefix and display for a second walk at the same time.
 # UT3_DISPLAY=:0 runs on the real display and GPU, under the desktop's window manager. 'shot' reads the private
@@ -87,10 +87,11 @@ cd "$TREE/Binaries" || exit 2
 rm -rf "$TREE/UTGame/ScreenShots"
 # a map or URL to start in comes first on the game's command line
 URL=(); case ${1:-} in -*|"") ;; *) URL=("$1"); shift ;; esac
+NOSOUND=(-nosound); [ "${UT3_SOUND:-0}" = 1 ] && NOSOUND=()
 if [ -x UT3 ] && [ ! -e UT3.exe ]; then
-  HOME=$W/.native-home ./UT3 "${URL[@]}" -windowed -nosound -unattended -nopause -forcelogflush -nomoviestartup "$@" > "$OUT/run.log" 2>&1 &
+  HOME=$W/.native-home ./UT3 "${URL[@]}" -windowed "${NOSOUND[@]}" -unattended -nopause -forcelogflush -nomoviestartup "$@" > "$OUT/run.log" 2>&1 &
 else
-  wine UT3.exe "${URL[@]}" -windowed -nosound -unattended -nopause -forcelogflush -nomoviestartup "$@" > "$OUT/run.log" 2>&1 &
+  wine UT3.exe "${URL[@]}" -windowed "${NOSOUND[@]}" -unattended -nopause -forcelogflush -nomoviestartup "$@" > "$OUT/run.log" 2>&1 &
 fi
 PID=$!
 while IFS= read -r line || [ -n "$line" ]; do
@@ -123,7 +124,7 @@ while IFS= read -r line || [ -n "$line" ]; do
     *) echo "unknown step: $line" | tee -a "$OUT/run.log" ;;
   esac
 done < "$STEPS"
-kill $PID 2>/dev/null
+kill $PID 2>/dev/null; sleep 1
 [ "$INPUT" = uinput ] && { exec {UINJECT[1]}>&-; wait "$UINJECT_PID" 2>/dev/null; }
 /usr/lib/x86_64-linux-gnu/wine/wineserver -k 2>/dev/null
 for l in "$TREE/UTGame/Logs/Launch.log" "$TREE/User/UTGame/Logs/Launch.log"; do [ -e "$l" ] && cp "$l" "$OUT/Launch.log"; done
