@@ -3,6 +3,7 @@
 =============================================================================*/
 
 #include "EnginePrivate.h"
+#include "AutoFov.h"
 #include "EngineMaterialClasses.h"
 #include "UnTerrain.h"
 #include "EngineAIClasses.h"
@@ -811,6 +812,7 @@ UBOOL UEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 	if( GMalloc				&&	GMalloc->Exec		(Cmd,Ar) ) return TRUE;
 	if(	GObjectPropagator->Exec						(Cmd,Ar) ) return TRUE;
 	if( GSystemSettings.Exec						(Cmd,Ar) ) return TRUE;
+	if( ufrontAutoFovExec							(Cmd,Ar) ) return TRUE;
 #if USING_REMOTECONTROL
 	if( RemoteControlExec	&&	RemoteControlExec->Exec	(Cmd,Ar) ) return TRUE;
 #endif

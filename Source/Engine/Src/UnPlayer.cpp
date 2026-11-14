@@ -4,6 +4,7 @@
 =============================================================================*/
  
 #include "EnginePrivate.h"
+#include "AutoFov.h"
 #include "CanvasScene.h"
 #include "EngineUserInterfaceClasses.h"
 #include "EngineSequenceClasses.h"
@@ -2324,9 +2325,19 @@ FSceneView* ULocalPlayer::CalcSceneView( FSceneViewFamily* ViewFamily, FVector& 
 	else 
 	{
 		FLOAT CurViewAspectRatio = ((FLOAT)Viewport->GetSizeX()) / ((FLOAT)Viewport->GetSizeY());
+		// AutoFOV (AutoFov.h): the field of view drawn is wider on a view wider than the picture the game was
+		// made for, so that the view keeps its height. A split-screen view wider than the whole window (a strip)
+		// gets the window's field of view, not a wider one.
+		const FLOAT AspectSizeX = SizeX * Viewport->GetDesiredAspectRatio() / CurViewAspectRatio;
+		FLOAT FovSizeX = AspectSizeX;
+		if( (Size.X < 1.0f || Size.Y < 1.0f) && SizeY > 0 && ufrontAutoFovSplitClamp() )
+		{
+			FovSizeX = Min<FLOAT>( FovSizeX, SizeY * Viewport->GetDesiredAspectRatio() );
+		}
+		const FLOAT DrawFOV = ufrontEffectiveFov( fFOV, FovSizeX, SizeY, GEngine && GEngine->GamePlayers.Num() && GEngine->GamePlayers(0) == this );
 		ProjectionMatrix = FPerspectiveMatrix(
-			fFOV * (FLOAT)PI / 360.0f,
-			SizeX * Viewport->GetDesiredAspectRatio() / CurViewAspectRatio,
+			DrawFOV * (FLOAT)PI / 360.0f,
+			AspectSizeX,
 			SizeY,
 			NEAR_CLIPPING_PLANE
 			);
