@@ -4516,7 +4516,12 @@ UBOOL USystem::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 		else if( ParseCommand( &Cmd, TEXT("GPF") ) )
 		{
 			Ar.Log( TEXT("Crashing with voluntary GPF") );
+#if PLATFORM_WEB
+			// (address 0 is memory like any other there: the program stops by a trap instead)
+			__builtin_trap();
+#else
 			*(int *)NULL = 123;
+#endif
 			return TRUE;
 		}
 		else if( ParseCommand( &Cmd, TEXT("ASSERT") ) )

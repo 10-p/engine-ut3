@@ -60,7 +60,7 @@ function(ut3_game NAME GAMENAME)
     # renderer). main() and the engine are on a thread, as they will be in a browser, so that threads the engine
     # starts come from the pool at once. Epic's 3 MB stack; threads get 2 MB (the default there is 64 KB).
     set_target_properties(${EXE} PROPERTIES SUFFIX ".js")
-    target_link_options(${EXE} PRIVATE
+    target_link_options(${EXE} PRIVATE "SHELL:--pre-js ${CMAKE_SOURCE_DIR}/tools/web/crash-report.js"
       -sENVIRONMENT=node -sNODERAWFS=1 -sPROXY_TO_PTHREAD -sPTHREAD_POOL_SIZE=12 -sEXIT_RUNTIME=1
       -sSTACK_SIZE=3145728 -sDEFAULT_PTHREAD_STACK_SIZE=2097152
       -sINITIAL_MEMORY=536870912 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4294967296
@@ -104,10 +104,12 @@ if(EMSCRIPTEN)
     "-sEXPORTED_FUNCTIONS=['_main','_malloc','_free','_close','_ue_exec_command','_wasmfs_create_jsimpl_backend','_wasmfs_create_file','_ufront_wasmfs_register','_ufront_wasmfs_set_pending']"
     "-sEXPORTED_RUNTIME_METHODS=['callMain','stringToUTF8','UTF8ToString','HEAPU8','stackSave','stackAlloc','stackRestore','lengthBytesUTF8','PThread','FS']"
     "-sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=['$ueWorkerBoot']"
+    "SHELL:--pre-js ${CMAKE_SOURCE_DIR}/tools/web/crash-report.js"
     "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/wasmfs-shim.js"
     "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/webgl-shim.js")
   set_property(TARGET ${_PAGE} APPEND PROPERTY LINK_DEPENDS
-    ${CMAKE_SOURCE_DIR}/vendor/glue/wasmfs-shim.js ${CMAKE_SOURCE_DIR}/vendor/glue/webgl-shim.js)
+    ${CMAKE_SOURCE_DIR}/vendor/glue/wasmfs-shim.js ${CMAKE_SOURCE_DIR}/vendor/glue/webgl-shim.js
+    ${CMAKE_SOURCE_DIR}/tools/web/crash-report.js)
   find_program(NODE_EXECUTABLE node REQUIRED)
   string(JOIN " " _PAGE_FLAGS_TEXT ${_PAGE_FLAGS})
   add_custom_command(TARGET ${_PAGE} POST_BUILD
