@@ -470,6 +470,35 @@ main menu is on the canvas, and `DM-Deck?NumPlay=4?QuickStart=1` starts its matc
 host keeps every package it has fetched whole, up to its budget; the renderer keeps every texture level it has
 filled). Pictures: `../docs/shots/ut3-web-main-menu.png`, `ut3-web-dm-deck-bots.png`.
 
+### The page: sound, input, the canvas's size, physics begun
+
+| Part | State |
+|---|---|
+| Sound | OpenAL Soft's fork with a Web Audio backend (the one engine-uc2 links), fetched by CMake and linked in; ALAudio finds its functions by name in the linked library. The menu's music plays: level measured on the output node, no underrun |
+| Input | keys and mouse arrive through SDL; `WHEREAMI` before and after shows a player walking on W and turning with the mouse. Pointer lock is refused in headless Chromium (the browser's rule) |
+| Saved files | the inis and the profile are written into the host's file layer and restored at the next start (13 files) |
+| Frame rate | `FPSLOG`, the sibling engines' log line: 60 fps in a four-bot DM-Deck at 1024x768 in headless Chromium |
+| The canvas's size | below |
+| Physics | `Source/NxCompat` over PhysX 3.4 links into the page build; not tried in a page yet (`analysis/physx-layer.md`) |
+
+**The viewport is the canvas.** The game is drawn at the canvas's size in device pixels, whatever resolution the
+inis ask for, and its own resolution setting is left alone. The page's main thread watches the canvas with a
+`ResizeObserver` (which gives the exact count of device pixels; with a device pixel ratio set by the page, the
+host's render scale, the CSS box times that ratio) and writes the size into the engine's memory; the engine's
+thread reads it every frame and resizes at once, then again as the size goes on changing, leaving between two
+resizes three times what a resize takes. Measured in headless Chromium: a resize takes 9 to 17 ms (35 to 100 ms
+for the first one of a new shape), a window dragged by its corner in 30 steps over 1.5 s was followed by 27
+resizes, and at every rest the engine drew exactly the canvas's device pixels, at ratios 1, 1.5 and 2 and at
+sizes from 700x500 to 3840x1620.
+
+The game is drawn in shapes between 5:4 and 32:9 and not below 320x240: its menus are cut off in a narrower
+picture. A canvas of another shape or a smaller one shows the frame as large as fits with black beside it (the
+renderer's own fit, the one a desktop window being sized uses), and the mouse is mapped through the same fit: a
+click on a menu entry lands in a 600x1000 window as in a 1280x720 one.
+
+Open: with a render scale below 1 the mouse turns the view more slowly (SDL scales movement by the canvas's
+pixels per CSS pixel), as in the sibling engines.
+
 ## Findings carried over from the analysis (see `../../../docs/decision-report.md`)
 
 - The UT3 branch encodes bytecode sizes in one byte where this tree uses two (`VariableSizeType`, `Core/Inc/UnStack.h`).

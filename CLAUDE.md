@@ -54,6 +54,8 @@ Read `README.md`, `BUILD.md` and `docs/porting/PLAN.md` first.
 - Client and driver behaviour follows `engine-uc2` and `engine-ut2004` where they have it (same ini key, same
   default): look there first. Fullscreen is borderless by default; the renderer hears "fullscreen" only for an
   exclusive mode.
+- In a page the viewport is the canvas: its size comes from the page (SDL2Viewport.cpp's watch), never from the
+  inis or a resolution command, and it is followed at once. Do not add a delay or a poll there.
 - `appSleep(0)` is for loops that ask again and again; it must stay short on every platform (it was 10 ms on
   Unix once, and everything that waits that way crawled).
 - Game content, binaries and build trees are never committed. Vendored libraries go in `Thirdparty/`.

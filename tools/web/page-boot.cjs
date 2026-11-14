@@ -16,6 +16,11 @@
 //                     | keydown <Name> | keyup <Name> | click <x> <y> (in the canvas) | move <dx> <dy> (relative,
 //                     in ten small moves) | exec <console command> (its output is logged) | shot <name>
 //                     | lock (says whether the pointer is locked to the canvas)
+//                     | drag <w0>x<h0> <w1>x<h1> <steps> <ms> (the viewport sized from one to the other in steps, as
+//                       a window dragged by its corner) | canvas (the canvas's box and what the engine draws at)
+//   UT3_BOOT_VIEWPORT  the browser's viewport at the start, <w>x<h>    (default 1024x768)
+//   UT3_BOOT_DPR       the device pixel ratio                           (default 1)
+//   UT3_BOOT_EARLY_SIZE  viewport sizes <w>x<h>,... set one after the other, 1.5 s apart, right after Start
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -31,6 +36,8 @@ const SECS = parseInt(process.env.UT3_BOOT_SECS || '240', 10);
 const AFTER = parseInt(process.env.UT3_BOOT_AFTER || '15', 10);
 const OUT = process.env.UT3_BOOT_OUT || '/home/ion/WorkUT3/.cache/web-boot';
 const KEEP = process.env.UT3_BOOT_KEEP_PROFILE === '1';
+const [VIEW_W, VIEW_H] = (process.env.UT3_BOOT_VIEWPORT || '1024x768').split('x').map((v) => parseInt(v, 10));
+const DPR = parseFloat(process.env.UT3_BOOT_DPR || '1');
 const STEPS = (process.env.UT3_BOOT_STEPS || '').split(';').map((x) => x.trim()).filter(Boolean);
 
 const { chromium } = require(path.join(FE, 'node_modules', '@playwright', 'test'));
@@ -106,7 +113,8 @@ async function waitForServer(url, ms) {
     const context = await chromium.launchPersistentContext(profileDir, {
         headless: false, // the GPU args carry --headless=new
         args: [...GPU_LAUNCH_ARGS, '--mute-audio'], // muting is on the output stream only: the audio graph runs
-        viewport: { width: 1024, height: 768 },
+        viewport: { width: VIEW_W, height: VIEW_H },
+        deviceScaleFactor: DPR,
     });
     await context.addInitScript(EXPAND_SECTIONS_SEAM);
     const page = context.pages()[0] || (await context.newPage());
@@ -118,6 +126,8 @@ async function waitForServer(url, ms) {
         log(kind, text);
         if (!state.world && /Bringing World .* up for play/.test(text)) state.world = Date.now();
         if (!state.crash && CRASH.test(text)) state.crash = { at: Date.now(), text };
+        if (/frames [\d.]+ fps; frame ms/.test(text)) state.fpsLine = text;
+        if (/The viewport follows the canvas/.test(text)) say(text);
     };
     page.on('console', (msg) => {
         const loc = msg.location();
@@ -162,6 +172,15 @@ async function waitForServer(url, ms) {
         await page.screenshot({ path: SHOT.replace('.png', '-launcher.png'), timeout: 20000 }).catch(() => {});
         await page.locator('#start-btn').click();
         say('Start clicked');
+        if (process.env.UT3_BOOT_EARLY_SIZE) {
+            // a window sized while the game is still starting and loading
+            const sizes = process.env.UT3_BOOT_EARLY_SIZE.split(',').map((v) => v.split('x').map((n) => parseInt(n, 10)));
+            for (const [w, h] of sizes) {
+                await new Promise((r) => setTimeout(r, 1500));
+                await page.setViewportSize({ width: w, height: h });
+                say(`early size ${w}x${h}`);
+            }
+        }
 
         const end = Date.now() + SECS * 1000;
         while (Date.now() < end) {
@@ -180,6 +199,37 @@ async function waitForServer(url, ms) {
                     else if (verb === 'size') {
                         const [w, h] = arg.split('x').map((v) => parseInt(v, 10));
                         await page.setViewportSize({ width: w, height: h });
+                    } else if (verb === 'drag') {
+                        const [w0, h0] = rest[0].split('x').map((v) => parseInt(v, 10));
+                        const [w1, h1] = rest[1].split('x').map((v) => parseInt(v, 10));
+                        const n = parseInt(rest[2], 10);
+                        const ms = parseInt(rest[3], 10);
+                        for (let i = 0; i <= n; i++) {
+                            const t = i / n;
+                            await page.setViewportSize({ width: Math.round(w0 + (w1 - w0) * t), height: Math.round(h0 + (h1 - h0) * t) });
+                            await new Promise((r) => setTimeout(r, ms / n));
+                        }
+                    } else if (verb === 'canvas') {
+                        const box = await page.evaluate(() => {
+                            const c = document.querySelector('#canvas');
+                            const r = c.getBoundingClientRect();
+                            return { css: [r.width, r.height], dpr: window.devicePixelRatio, want: [Math.round(r.width * window.devicePixelRatio), Math.round(r.height * window.devicePixelRatio)] };
+                        });
+                        const fps = await Promise.race([
+                            page.evaluate(async () => {
+                                await window.ueExecResult('FPSLOG 1', 3000);
+                                return null;
+                            }),
+                            new Promise((r) => setTimeout(() => r(null), 4000)),
+                        ]);
+                        state.fpsLine = null;
+                        const until = Date.now() + 3500;
+                        while (!state.fpsLine && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+                        await page.evaluate(() => window.ueExecResult('FPSLOG 0', 3000)).catch(() => {});
+                        const m = state.fpsLine && /([\d.]+) fps;.*; (\d+)x(\d+);/.exec(state.fpsLine);
+                        const got = m ? [parseInt(m[2], 10), parseInt(m[3], 10)] : null;
+                        say(`canvas: css ${box.css.join('x')} dpr ${box.dpr} -> wants ${box.want.join('x')}; the engine draws ${got ? got.join('x') : '?'} at ${m ? m[1] : '?'} fps ${got && got[0] === box.want[0] && got[1] === box.want[1] ? 'the canvas itself' : 'ANOTHER SIZE (a shape or size the game is not drawn in: fitted, or a fault)'}`);
+                        continue;
                     } else if (verb === 'key') await page.keyboard.press(arg);
                     else if (verb === 'keydown') await page.keyboard.down(arg);
                     else if (verb === 'keyup') await page.keyboard.up(arg);
@@ -189,6 +239,8 @@ async function waitForServer(url, ms) {
                         my = box.y + parseFloat(rest[1]);
                         await page.mouse.move(mx - 1, my);
                         await page.mouse.move(mx, my);
+                        // (a hand rests on the place before it presses: the game finds what is under the cursor once a frame)
+                        await new Promise((r) => setTimeout(r, 150));
                         await page.mouse.down();
                         await new Promise((r) => setTimeout(r, 80));
                         await page.mouse.up();

@@ -11,27 +11,112 @@
 
 #if PLATFORM_WEB
 /**
- * The size of the page's canvas in device pixels: its CSS box, which is the page's business, times the device
- * pixel ratio. A frame of another size would be resampled by the browser. Both calls are answered by the
- * browser's main thread.
+ * The page's canvas, watched. The viewport is the canvas: it is drawn at the canvas's size in device pixels (its
+ * CSS box, which is the page's business, times the device pixel ratio), because a frame of another size would be
+ * resampled by the browser. The page's main thread writes that size here whenever the box or the ratio changes
+ * (a ResizeObserver, which also gives the exact count of device pixels), so the engine's thread reads it every
+ * frame for nothing and follows a window that is being dragged as it moves.
  */
+static volatile INT GWebCanvasBox[3] = { 0, 0, 0 };	// width, height, count of changes
+
+/** The smallest size the game is drawn at; a smaller canvas shows that frame scaled down. */
+static const INT GWebMinSizeX = 320, GWebMinSizeY = 240;
+
+/**
+ * The shapes the game is drawn in: its menus are laid out for a screen at least 5:4 wide and are cut off in a
+ * narrower one, and its view is not made for more than a 32:9 screen. A canvas of another shape (a tall, narrow
+ * window, a phone held upright) shows the frame as large as fits, with black beside it.
+ */
+static const FLOAT GWebMinAspect = 1.25f, GWebMaxAspect = 32.0f / 9.0f;
+
+/** The size of the canvas the viewport was last made for. */
+static UINT GWebBoxSizeX = 0, GWebBoxSizeY = 0;
+
+static void WebWatchCanvas()
+{
+	static UBOOL bWatching = FALSE;
+	if( bWatching )
+	{
+		return;
+	}
+	bWatching = TRUE;
+	MAIN_THREAD_EM_ASM({
+		const box = $0 >> 2;
+		const canvas = document.querySelector('#canvas');
+		if (!canvas) return;
+		const put = (w, h) => {
+			w = Math.max(1, Math.round(w));
+			h = Math.max(1, Math.round(h));
+			if (Atomics.load(HEAP32, box) !== w || Atomics.load(HEAP32, box + 1) !== h) {
+				Atomics.store(HEAP32, box, w);
+				Atomics.store(HEAP32, box + 1, h);
+				Atomics.add(HEAP32, box + 2, 1);
+			}
+		};
+		const measure = (entry) => {
+			const ratio = window.devicePixelRatio || 1;
+			const rect = canvas.getBoundingClientRect();
+			let w = rect.width * ratio;
+			let h = rect.height * ratio;
+			// The observer knows the exact count of device pixels (a box at a fractional place rounds either
+			// way). It is taken unless the page has set a ratio of its own, a render scale, which it ignores.
+			const exact = entry && entry.devicePixelContentBoxSize && entry.devicePixelContentBoxSize[0];
+			if (exact && Math.abs(exact.inlineSize - w) < 1.5 && Math.abs(exact.blockSize - h) < 1.5) {
+				w = exact.inlineSize;
+				h = exact.blockSize;
+			}
+			if (rect.width > 0 && rect.height > 0) put(w, h);
+		};
+		measure(null);
+		if (typeof ResizeObserver !== 'undefined') {
+			const observer = new ResizeObserver((entries) => measure(entries[entries.length - 1]));
+			try {
+				observer.observe(canvas, { box: 'device-pixel-content-box' });
+			} catch (e) {
+				observer.observe(canvas);
+			}
+		}
+		window.addEventListener('resize', () => measure(null));
+		document.addEventListener('fullscreenchange', () => measure(null));
+		// the ratio alone changes too: the browser's zoom, a window moved to another screen
+		const watchRatio = () => {
+			const query = window.matchMedia('(resolution: ' + (window.devicePixelRatio || 1) + 'dppx)');
+			const changed = () => { query.removeEventListener('change', changed); measure(null); watchRatio(); };
+			query.addEventListener('change', changed);
+		};
+		try { watchRatio(); } catch (e) {}
+	}, (INT)(PTRINT)&GWebCanvasBox[0]);
+}
+
+/** The size of the canvas in device pixels; FALSE while the page has not said. */
 static UBOOL WebCanvasSize( UINT& OutSizeX, UINT& OutSizeY )
 {
-	double CssX = 0.0, CssY = 0.0;
-	if( emscripten_get_element_css_size("#canvas",&CssX,&CssY) != EMSCRIPTEN_RESULT_SUCCESS )
-	{
-		return FALSE;
-	}
-	const double Ratio = emscripten_get_device_pixel_ratio();
-	const INT SizeX = (INT)(CssX * Ratio + 0.5);
-	const INT SizeY = (INT)(CssY * Ratio + 0.5);
-	if( SizeX < 320 || SizeY < 200 )
+	WebWatchCanvas();
+	const INT SizeX = GWebCanvasBox[0], SizeY = GWebCanvasBox[1];
+	if( SizeX <= 0 || SizeY <= 0 )
 	{
 		return FALSE;
 	}
 	OutSizeX = SizeX;
 	OutSizeY = SizeY;
 	return TRUE;
+}
+
+/** The size the game is drawn at in a canvas of a size: the canvas's own, within the shapes and sizes above. */
+static void WebViewportSize( UINT CanvasSizeX, UINT CanvasSizeY, UINT& OutSizeX, UINT& OutSizeY )
+{
+	FLOAT SizeX = Max<UINT>( CanvasSizeX, 1 ), SizeY = Max<UINT>( CanvasSizeY, 1 );
+	if( SizeX < SizeY * GWebMinAspect )
+	{
+		SizeY = SizeX / GWebMinAspect;
+	}
+	else if( SizeX > SizeY * GWebMaxAspect )
+	{
+		SizeX = SizeY * GWebMaxAspect;
+	}
+	const FLOAT Scale = Max( 1.0f, Max( GWebMinSizeX / SizeX, GWebMinSizeY / SizeY ) );
+	OutSizeX = Max( appRound( SizeX * Scale ), GWebMinSizeX );
+	OutSizeY = Max( appRound( SizeY * Scale ), GWebMinSizeY );
 }
 #endif
 
@@ -153,15 +238,17 @@ void FSDL2Viewport::Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT I
 	// In a page the viewport is the canvas: it has the canvas's size whatever size is asked for, it is a window
 	// (fullscreen is the page's to give), and the game's own resolution stays as it is.
 	UINT CanvasSizeX = 0, CanvasSizeY = 0;
-	const UBOOL bCanvasSize = WebCanvasSize(CanvasSizeX,CanvasSizeY);
-	if( bCanvasSize && NewSizeX && NewSizeY )
+	const UBOOL bCanvasSize = WebCanvasSize(CanvasSizeX,CanvasSizeY) && NewSizeX && NewSizeY;
+	if( bCanvasSize )
 	{
+		const UINT AskedSizeX = NewSizeX, AskedSizeY = NewSizeY;
+		WebViewportSize(CanvasSizeX,CanvasSizeY,NewSizeX,NewSizeY);
 		if( !Window )
 		{
-			debugf(NAME_Init,TEXT("The canvas is %ux%u device pixels (ratio %.2f): drawing at that size, not at %ux%u"),CanvasSizeX,CanvasSizeY,emscripten_get_device_pixel_ratio(),NewSizeX,NewSizeY);
+			debugf(NAME_Init,TEXT("The canvas is %ux%u device pixels: drawing at %ux%u, not at %ux%u"),CanvasSizeX,CanvasSizeY,NewSizeX,NewSizeY,AskedSizeX,AskedSizeY);
 		}
-		NewSizeX = CanvasSizeX;
-		NewSizeY = CanvasSizeY;
+		GWebBoxSizeX = CanvasSizeX;
+		GWebBoxSizeY = CanvasSizeY;
 	}
 	NewFullscreen = FALSE;
 #endif
@@ -273,8 +360,14 @@ void FSDL2Viewport::Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT I
 			}
 
 			// (a borderless window is made with the size it will have as a window)
+#if PLATFORM_WEB
+			// (the window is the canvas: it has the canvas's size, whatever size the frame shown in it has)
+			const UINT CreateSizeX = bCanvasSize ? CanvasSizeX : NewSizeX;
+			const UINT CreateSizeY = bCanvasSize ? CanvasSizeY : NewSizeY;
+#else
 			const UINT CreateSizeX = bBorderless ? WindowedSizeX : NewSizeX;
 			const UINT CreateSizeY = bBorderless ? WindowedSizeY : NewSizeY;
+#endif
 			Window = SDL_CreateWindow( TCHAR_TO_UTF8(*Name), WindowPosX, WindowPosY, CreateSizeX, CreateSizeY, WindowFlags );
 			if( Window == NULL )
 			{
@@ -306,6 +399,13 @@ void FSDL2Viewport::Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT I
 
 			if( !NewFullscreen || bSDLExclusive )
 			{
+#if PLATFORM_WEB
+				if( bCanvasSize )
+				{
+					SDL_SetWindowSize(Window,CanvasSizeX,CanvasSizeY);
+				}
+				else
+#endif
 				SDL_SetWindowSize(Window,NewSizeX,NewSizeY);
 			}
 			if( bBorderless )
@@ -649,20 +749,37 @@ void FSDL2Viewport::Tick( FLOAT DeltaTime )
 	}
 
 #if PLATFORM_WEB
-	// The page gave the canvas another box (its window was sized, it went fullscreen, the zoom changed): asked
-	// twice a second, taken like a window the user sized.
-	static DOUBLE LastCanvasCheck = 0.0;
-	const DOUBLE Now = appSeconds();
-	if( Window && !bPerformingSize && Now - LastCanvasCheck > 0.5 )
+	// The page gave the canvas another size (its window is being sized, it went fullscreen, the zoom changed):
+	// the viewport takes it at once, and again as the size goes on changing, leaving between two resizes a few
+	// times what a resize takes so that a drag stays fluid.
 	{
-		LastCanvasCheck = Now;
+		static DOUBLE LastResizeEnd = 0.0, LastResizeCost = 0.0, LastChange = 0.0, WorstCost = 0.0;
+		static INT NumResizes = 0;
 		UINT CanvasSizeX = 0, CanvasSizeY = 0;
-		if( WebCanvasSize(CanvasSizeX,CanvasSizeY) && (CanvasSizeX != GetSizeX() || CanvasSizeY != GetSizeY())
-		&&	(CanvasSizeX != PendingSizeX || CanvasSizeY != PendingSizeY) )
+		const DOUBLE Now = appSeconds();
+		if( Window && !bPerformingSize && WebCanvasSize(CanvasSizeX,CanvasSizeY) && (CanvasSizeX != GWebBoxSizeX || CanvasSizeY != GWebBoxSizeY) )
 		{
-			PendingSizeX = CanvasSizeX;
-			PendingSizeY = CanvasSizeY;
-			PendingSizeTime = Now;
+			if( Now - LastResizeEnd >= Min( 0.25, 3.0 * LastResizeCost ) )
+			{
+				// (Resize works the frame's size out from the canvas's)
+				Resize( CanvasSizeX, CanvasSizeY, FALSE );
+				LastResizeEnd = appSeconds();
+				LastResizeCost = LastResizeEnd - Now;
+				WorstCost = Max( WorstCost, LastResizeCost );
+				LastChange = LastResizeEnd;
+				NumResizes++;
+				if( ViewportClient )
+				{
+					ViewportClient->ReceivedFocus(this);
+				}
+			}
+		}
+		else if( NumResizes && Now - LastChange > 0.5 )
+		{
+			// (one line when the size has come to rest, not one per step of a drag)
+			debugf(TEXT("The viewport follows the canvas: %ux%u in a canvas of %ux%u after %i resize(s), the slowest %.1f ms"),GetSizeX(),GetSizeY(),GWebBoxSizeX,GWebBoxSizeY,NumResizes,WorstCost * 1000.0);
+			NumResizes = 0;
+			WorstCost = 0.0;
 		}
 	}
 #endif
@@ -844,9 +961,10 @@ void FSDL2Viewport::HandleEvent( const SDL_Event& Event )
 				case SDL_WINDOWEVENT_SIZE_CHANGED:
 				{
 					// the user (or the window manager) gave the window another size
+					// (in a page the size is the canvas's, followed in Tick)
 					const UINT NewSizeX = Event.window.data1;
 					const UINT NewSizeY = Event.window.data2;
-					if( (!IsFullscreen() || bWindowBorderless) && NewSizeX && NewSizeY && (NewSizeX != GetSizeX() || NewSizeY != GetSizeY()) )
+					if( !PLATFORM_WEB && (!IsFullscreen() || bWindowBorderless) && NewSizeX && NewSizeY && (NewSizeX != GetSizeX() || NewSizeY != GetSizeY()) )
 					{
 						PendingSizeX = NewSizeX;
 						PendingSizeY = NewSizeY;
