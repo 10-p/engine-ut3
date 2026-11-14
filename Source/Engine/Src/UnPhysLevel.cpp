@@ -842,6 +842,7 @@ void UWorld::DeferredRBResourceCleanup()
 	}
 	GNovodexPendingKillActor.Empty();
 
+#if !NX_DISABLE_CLOTH
 	// Clean up any Cloths in the 'pending kill' array. (Note: to be done before deleting cloth meshes)
 	NxScene* nxScene = GWorld->RBPhysScene->GetNovodexPrimaryScene();
 	for(INT i=0; i<GNovodexPendingKillCloths.Num(); i++)
@@ -854,6 +855,7 @@ void UWorld::DeferredRBResourceCleanup()
 		nxScene.releaseCloth(*nCloth);
 	}
 	GNovodexPendingKillCloths.Empty();
+#endif // !NX_DISABLE_CLOTH
 
 	// Clean up any convex meshes in the 'pending kill' array.
 	INT ConvexIndex = 0;

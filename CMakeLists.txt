@@ -7,6 +7,7 @@ project(engine-ut3 LANGUAGES C CXX)
 option(UT3_WITH_D3D9   "Direct3D 9 renderer (Windows only; needs d3dx9)" OFF)
 option(UT3_WITH_D3D10  "Direct3D 10 renderer (Windows only; needs d3dx10)" OFF)
 option(UT3_WITH_PHYSX2 "PhysX 2.7 physics (Windows only; binary SDK)" OFF)
+option(UT3_WITH_PHYSX3 "Physics on PhysX 3.4 from source (Thirdparty/PhysX34) behind the engine's PhysX 2 calls (Source/NxCompat)" OFF)
 option(UT3_WITH_SPEEDTREE "SpeedTree trees (the SpeedTreeRT 4.1 runtime, from source in Thirdparty/SpeedTree)" ON)
 option(UT3_WITH_NVDXT  "nvDXT texture compression for light building and texture import (Windows only; binary library)" OFF)
 option(UT3_WITH_GL     "OpenGL renderer (needs UT3_WITH_SDL2)" OFF)
@@ -23,7 +24,8 @@ add_library(ut3_settings INTERFACE)
 target_include_directories(ut3_settings INTERFACE ${CMAKE_SOURCE_DIR}/Source/Core/Inc/Licensee)
 target_compile_definitions(ut3_settings INTERFACE
   UNICODE _UNICODE NDEBUG
-  WITH_NOVODEX=$<BOOL:${UT3_WITH_PHYSX2}>
+  WITH_NOVODEX=$<OR:$<BOOL:${UT3_WITH_PHYSX2}>,$<BOOL:${UT3_WITH_PHYSX3}>>
+  UT3_WITH_PHYSX3=$<BOOL:${UT3_WITH_PHYSX3}>
   WITH_FACEFX=0 WITH_COLLADA=0 WITH_TTS=0 USE_BINK_CODEC=0 WITH_GAMESPY=0 USING_REMOTECONTROL=0
   WITH_SPEEDTREE=$<BOOL:${UT3_WITH_SPEEDTREE}> WITH_SPEEDTREE_EXPORT=0 WITH_SPEEDTREE_MANGLE=0 UT3_SPEEDTREE_FROM_SOURCE=1
   UT3_WITH_D3D9=$<BOOL:${UT3_WITH_D3D9}>
@@ -132,6 +134,9 @@ include(cmake/UT3Package.cmake)
 
 add_subdirectory(Thirdparty)
 
+if(UT3_WITH_PHYSX3)
+  add_subdirectory(Source/NxCompat)
+endif()
 add_subdirectory(Source/Core)
 add_subdirectory(Source/Engine)
 add_subdirectory(Source/GameFramework)

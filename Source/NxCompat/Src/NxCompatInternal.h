@@ -1,0 +1,410 @@
+/*=============================================================================
+	NxCompatInternal.h: the objects behind the PhysX 2 interface: each Nx class has an Np class that holds the
+	PhysX 3.4 object. Included by the layer's own sources only.
+=============================================================================*/
+
+#ifndef NX_COMPAT_INTERNAL_H
+#define NX_COMPAT_INTERNAL_H
+
+#include "NxCompat.h"
+
+#include "PxPhysicsAPI.h"
+#include "extensions/PxDefaultStreams.h"
+#include "extensions/PxRigidBodyExt.h"
+#include "extensions/PxRigidActorExt.h"
+#include "extensions/PxD6Joint.h"
+#include "extensions/PxDistanceJoint.h"
+#include "extensions/PxDefaultCpuDispatcher.h"
+#include "geometry/PxGeometryQuery.h"
+#include "geometry/PxMeshQuery.h"
+
+#include <vector>
+#include <map>
+#include <utility>
+
+using namespace physx;
+
+/*-----------------------------------------------------------------------------
+	Conversions.
+-----------------------------------------------------------------------------*/
+
+inline PxVec3 N2P( const NxVec3& v )				{ return PxVec3( v.x, v.y, v.z ); }
+inline NxVec3 P2N( const PxVec3& v )				{ return NxVec3( v.x, v.y, v.z ); }
+inline PxQuat N2P( const NxQuat& q )				{ return PxQuat( q.x, q.y, q.z, q.w ); }
+inline NxQuat P2N( const PxQuat& q )				{ NxQuat r; r.setXYZW( q.x, q.y, q.z, q.w ); return r; }
+inline PxTransform N2P( const NxMat34& m )
+{
+	NxQuat q;
+	m.M.toQuat(q);
+	q.normalize();
+	return PxTransform( N2P(m.t), N2P(q) );
+}
+inline NxMat34 P2N( const PxTransform& t )
+{
+	NxMat34 m;
+	m.M.fromQuat( P2N(t.q) );
+	m.t = P2N(t.p);
+	return m;
+}
+inline NxMat33 P2NRot( const PxQuat& q )			{ NxMat33 m; m.fromQuat( P2N(q) ); return m; }
+inline PxQuat N2PRot( const NxMat33& m )			{ NxQuat q; m.toQuat(q); q.normalize(); return N2P(q); }
+
+/** PhysX 3's capsule lies along its x axis, PhysX 2's along y: the turn from one to the other. */
+inline PxQuat CapsuleTurn()							{ return PxQuat( PxHalfPi, PxVec3( 0.0f, 0.0f, 1.0f ) ); }
+
+/*-----------------------------------------------------------------------------
+	The library.
+-----------------------------------------------------------------------------*/
+
+class NpScene;
+class NpActor;
+class NpShape;
+class NpWheelShape;
+class NpJoint;
+class NpEffector;
+
+struct NpGlobals
+{
+	NxUserAllocator*	Allocator;
+	NxUserOutputStream*	Output;
+	PxFoundation*		Foundation;
+	PxPhysics*			Physics;
+	PxCooking*			Cooking;
+	NxCookingParams		CookingParams;
+	NxReal				Params[NX_PARAMS_NUM_VALUES];
+	std::vector<NpScene*> Scenes;
+	NxU32				NumConvexMeshes, NumTriangleMeshes;
+};
+extern NpGlobals GNp;
+
+/** A message of the layer's own, through the application's output stream. */
+void NpReport( NxErrorCode Code, const char* Message, const char* File, int Line );
+#define NP_WARN(msg) NpReport( NXE_DB_WARNING, msg, __FILE__, __LINE__ )
+
+/*-----------------------------------------------------------------------------
+	Meshes.
+-----------------------------------------------------------------------------*/
+
+class NpConvexMesh : public NxConvexMesh
+{
+public:
+	PxConvexMesh*		Px;
+	NxU32				RefCount;
+	/** the hull's vertices and its faces as triangles, made when first asked for */
+	std::vector<NxVec3>	Verts;
+	std::vector<NxI32>	Tris;
+	bool				bHaveArrays;
+
+	NpConvexMesh( PxConvexMesh* InPx ) : Px(InPx), RefCount(0), bHaveArrays(false) {}
+	void MakeArrays();
+};
+
+class NpTriangleMesh : public NxTriangleMesh
+{
+public:
+	PxTriangleMesh*	Px;
+	NxU32			RefCount;
+	/** the highest material index its triangles name, 0 when they name none */
+	NxU32			MaxMaterial;
+	bool			bHasMaterials;
+
+	NpTriangleMesh( PxTriangleMesh* InPx ) : Px(InPx), RefCount(0), MaxMaterial(0), bHasMaterials(false) {}
+};
+
+class NpHeightField : public NxHeightField
+{
+public:
+	/** the samples as given: the PhysX object is made per hole material, when a shape needs it */
+	std::vector<PxHeightFieldSample>	Samples;
+	NxU32								Rows, Columns;
+	NxReal								Thickness, ConvexEdgeThreshold;
+	NxU32								Flags;
+	NxU32								RefCount;
+	std::map<NxU32,PxHeightField*>		ByHole;
+
+	NpHeightField() : Rows(0), Columns(0), Thickness(0.0f), ConvexEdgeThreshold(0.0f), Flags(0), RefCount(0) {}
+	/** the field whose samples with this material (its low seven bits) are holes; 0x100 for none */
+	PxHeightField* Get( NxU32 HoleMaterial );
+	void Release();
+};
+
+class NpCCDSkeleton : public NxCCDSkeleton
+{
+};
+
+/*-----------------------------------------------------------------------------
+	Materials, shapes, actors.
+-----------------------------------------------------------------------------*/
+
+class NpMaterial : public NxMaterial
+{
+public:
+	PxMaterial*		Px;
+	NpScene*		Scene;
+	NxMaterialIndex	Index;
+	NxMaterialDesc	Desc;
+
+	NpMaterial( NpScene* InScene, NxMaterialIndex InIndex );
+	void Apply();
+};
+
+class NpShape : public NxShape
+{
+public:
+	NpActor*			Actor;
+	/** NULL for a wheel */
+	PxShape*			Px;
+	NxShapeType			Type;
+	NxCollisionGroup	Group;
+	NxU32				Flags;
+	NxGroupsMask		Mask;
+	NxMaterialIndex		Material;
+	NxCCDSkeleton*		CCD;
+	NxReal				SkinWidth;
+	const char*			Name;
+	NpConvexMesh*		Convex;
+	NpTriangleMesh*		TriMesh;
+	NpHeightField*		HeightField;
+	NxHeightFieldShapeDesc HFDesc;
+	/** the pose in the actor as PhysX 2 has it (for a capsule not the PhysX 3 shape's) */
+	NxMat34				LocalPose;
+
+	NpShape( NpActor* InActor, NxShapeType InType );
+	virtual ~NpShape();
+	/** flags and filter words of the PhysX shape from this shape's and its actor's settings */
+	void ApplyFlags();
+	void ApplyMaterial();
+	/** the pose of the PhysX 3 shape in the world */
+	PxTransform GlobalPose() const;
+};
+
+class NpActor : public NxActor
+{
+public:
+	NpScene*			Scene;
+	PxRigidActor*		Px;
+	/** NULL for a static actor */
+	PxRigidDynamic*		Dyn;
+	std::vector<NxShape*> Shapes;
+	NxActorGroup		Group;
+	NxU32				ActorFlags;
+	NxU32				BodyFlags;
+	const char*			Name;
+	NxCompartment*		Compartment;
+	NxReal				SleepLinVel, SleepAngVel;
+	/** forces and torques that act through every step of the frame being simulated */
+	PxVec3				FrameForce, FrameTorque, FrameAccel, FrameAngAccel;
+	bool				bHasFrameForces;
+	/** a kinematic actor's place at the end of the frame, and whether one was asked for */
+	PxTransform			KinTarget;
+	bool				bHasKinTarget;
+	std::vector<NpWheelShape*> Wheels;
+
+	NpActor( NpScene* InScene );
+	~NpActor();
+	bool IsKinematic() const						{ return Dyn && (BodyFlags & NX_BF_KINEMATIC); }
+	bool CanMove() const							{ return Dyn && !(BodyFlags & NX_BF_KINEMATIC); }
+	void ApplyBodyFlags();
+	/** filtering is decided again for every shape of the actor */
+	void ResetFiltering();
+	void AddFrameForce( const PxVec3& Force, const PxVec3& Torque, NxForceMode Mode, bool bWakeUp );
+};
+
+/*-----------------------------------------------------------------------------
+	Joints.
+-----------------------------------------------------------------------------*/
+
+/** Every joint the layer makes; the Nx joint classes add no members, so an NxJoint* of ours is one of these. */
+class NpJoint : public NxJoint
+{
+public:
+	NpScene*		Scene;
+	NxJointType		Type;
+	PxJoint*		Px;
+	NpActor*		Actors[2];
+	bool			bBroken;
+	const char*		Name;
+
+	NpJoint( NpScene* InScene, NxJointType InType ) : Scene(InScene), Type(InType), Px(0), bBroken(false), Name(0) { Actors[0] = Actors[1] = 0; }
+	virtual ~NpJoint() {}
+	virtual void Step( NxReal Dt ) {}
+};
+
+class NpD6Joint : public NpJoint
+{
+public:
+	NxD6JointDesc	Desc;
+	PxD6Joint*		D6;
+
+	NpD6Joint( NpScene* InScene ) : NpJoint( InScene, NX_JOINT_D6 ), D6(0) {}
+	/** make the PhysX joint from Desc, or bring it up to Desc */
+	void Apply();
+};
+
+/** A rope over two pulleys, kept by forces of the layer's own: the sum of the two rope lengths is held. */
+class NpPulleyJoint : public NpJoint
+{
+public:
+	NxPulleyJointDesc Desc;
+
+	NpPulleyJoint( NpScene* InScene ) : NpJoint( InScene, NX_JOINT_PULLEY ) {}
+	virtual void Step( NxReal Dt );
+};
+
+inline NpJoint* Np( NxJoint* j )					{ return static_cast<NpJoint*>(j); }
+inline const NpJoint* Np( const NxJoint* j )		{ return static_cast<const NpJoint*>(j); }
+
+class NpEffector : public NxSpringAndDamperEffector
+{
+public:
+	NpScene*						Scene;
+	NxSpringAndDamperEffectorDesc	Desc;
+	/** the two points, in their actors' frames (the world's for no actor) */
+	PxVec3							Local1, Local2;
+
+	NpEffector( NpScene* InScene ) : Scene(InScene), Local1(0.0f), Local2(0.0f) {}
+	void Step();
+};
+
+/*-----------------------------------------------------------------------------
+	Wheels.
+-----------------------------------------------------------------------------*/
+
+class NpWheelShape : public NpShape
+{
+public:
+	NxWheelShapeDesc	Desc;
+	NxReal				AxleSpeed;
+	/** the last step's contact */
+	bool				bContact;
+	NxWheelContactData	Contact;
+	NpShape*			ContactShape;
+
+	NpWheelShape( NpActor* InActor, const NxWheelShapeDesc& InDesc );
+	void Step( NxReal Dt );
+};
+
+/*-----------------------------------------------------------------------------
+	Scene.
+-----------------------------------------------------------------------------*/
+
+struct NpContactPoint
+{
+	NxVec3	Point;
+	NxReal	Separation;
+	NxReal	Force;
+	NxU32	Feature0, Feature1;
+};
+
+struct NpContactPatch
+{
+	NxVec3						Normal;
+	std::vector<NpContactPoint>	Points;
+};
+
+struct NpContactShapePair
+{
+	NxShape*					Shapes[2];
+	std::vector<NpContactPatch>	Patches;
+};
+
+/** What NxContactPair::stream points at. */
+struct NxContactStreamData
+{
+	std::vector<NpContactShapePair> Pairs;
+};
+
+struct NpQueuedRay
+{
+	NxRay			Ray;
+	NxShapesType	ShapesType;
+	NxU32			Groups;
+	NxReal			MaxDist;
+	bool			bHasMask;
+	NxGroupsMask	Mask;
+	void*			UserData;
+};
+
+class NpSceneQuery : public NxSceneQuery
+{
+public:
+	NpScene*					Scene;
+	NxSceneQueryDesc			Desc;
+	mutable std::vector<NpQueuedRay> Rays;
+
+	NpSceneQuery( NpScene* InScene, const NxSceneQueryDesc& InDesc ) : Scene(InScene), Desc(InDesc) {}
+};
+
+class NpScene : public NxScene, public PxSimulationEventCallback, public PxContactModifyCallback, public PxSimulationFilterCallback
+{
+public:
+	PxScene*				Px;
+	PxDefaultCpuDispatcher*	Dispatcher;
+	NxSceneDesc				Desc;
+	std::vector<NpMaterial*> Materials;
+	std::vector<NxActor*>	Actors;
+	std::vector<NpJoint*>	Joints;
+	std::vector<NpEffector*> Effectors;
+	std::vector<NpWheelShape*> Wheels;
+	std::vector<NpActor*>	ForceActors;
+	std::vector<NpActor*>	KinActors;
+	std::vector<NpSceneQuery*> Queries;
+	NxCompartment			Compartments[4];
+
+	NxFilterOp				FilterOp0, FilterOp1, FilterOp2;
+	bool					bFilterBool;
+	NxGroupsMask			FilterK0, FilterK1;
+	NxU32					ActorGroupPairFlags[32][32];
+	bool					GroupCollision[32][32];
+	std::map<std::pair<NpActor*,NpActor*>,NxU32> ActorPairFlags;
+
+	NxReal					MaxTimestep;
+	NxU32					MaxIter;
+	NxTimeStepMethod		TimeStepMethod;
+	NxReal					TimeAccumulator;
+	NxReal					PendingTime;
+	bool					bSimulating;
+	NxU32					LastSubSteps;
+	NxReal					StepDt;
+
+	NpScene( const NxSceneDesc& InDesc );
+	~NpScene();
+
+	/** whether two shapes with these masks collide by the scene's filter equation */
+	bool MasksCollide( const NxGroupsMask& A, const NxGroupsMask& B ) const;
+	NxU32 PairFlags( NpActor* A, NpActor* B ) const;
+	PxMaterial* PxMaterialOf( NxMaterialIndex Index );
+	void StepOnce( NxReal Dt, NxReal FrameFraction );
+	void RemoveActorRefs( NpActor* Actor );
+
+	// PxSimulationEventCallback
+	virtual void onConstraintBreak( PxConstraintInfo* Constraints, PxU32 Count );
+	virtual void onWake( PxActor** InActors, PxU32 Count ) {}
+	virtual void onSleep( PxActor** InActors, PxU32 Count ) {}
+	virtual void onContact( const PxContactPairHeader& Header, const PxContactPair* Pairs, PxU32 NbPairs );
+	virtual void onTrigger( PxTriggerPair* Pairs, PxU32 Count ) {}
+	virtual void onAdvance( const PxRigidBody* const* Bodies, const PxTransform* Poses, const PxU32 Count ) {}
+	// PxContactModifyCallback
+	virtual void onContactModify( PxContactModifyPair* const Pairs, PxU32 Count );
+	// PxSimulationFilterCallback
+	virtual PxFilterFlags pairFound( PxU32 PairID, PxFilterObjectAttributes Attributes0, PxFilterData FilterData0, const PxActor* A0, const PxShape* S0,
+		PxFilterObjectAttributes Attributes1, PxFilterData FilterData1, const PxActor* A1, const PxShape* S1, PxPairFlags& PairFlags );
+	virtual void pairLost( PxU32 PairID, PxFilterObjectAttributes Attributes0, PxFilterData FilterData0, PxFilterObjectAttributes Attributes1, PxFilterData FilterData1, bool bObjectRemoved ) {}
+	virtual bool statusChange( PxU32& PairID, PxPairFlags& PairFlags, PxFilterFlags& FilterFlags )	{ return false; }
+};
+
+inline NpScene*		Np( NxScene* s )				{ return static_cast<NpScene*>(s); }
+inline const NpScene* Np( const NxScene* s )		{ return static_cast<const NpScene*>(s); }
+inline NpActor*		Np( NxActor* a )				{ return static_cast<NpActor*>(a); }
+inline const NpActor* Np( const NxActor* a )		{ return static_cast<const NpActor*>(a); }
+inline NpShape*		Np( NxShape* s )				{ return static_cast<NpShape*>(s); }
+inline const NpShape* Np( const NxShape* s )		{ return static_cast<const NpShape*>(s); }
+inline NpMaterial*	Np( NxMaterial* m )				{ return static_cast<NpMaterial*>(m); }
+inline const NpMaterial* Np( const NxMaterial* m )	{ return static_cast<const NpMaterial*>(m); }
+inline NpConvexMesh* Np( NxConvexMesh* m )			{ return static_cast<NpConvexMesh*>(m); }
+inline const NpConvexMesh* Np( const NxConvexMesh* m )	{ return static_cast<const NpConvexMesh*>(m); }
+inline NpTriangleMesh* Np( NxTriangleMesh* m )		{ return static_cast<NpTriangleMesh*>(m); }
+inline NpHeightField* Np( NxHeightField* m )		{ return static_cast<NpHeightField*>(m); }
+inline const NpHeightField* Np( const NxHeightField* m )	{ return static_cast<const NpHeightField*>(m); }
+
+#endif

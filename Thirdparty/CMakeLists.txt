@@ -114,3 +114,30 @@ if(WIN32 AND UT3_WITH_PHYSX2)
     target_link_libraries(physx2 INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/PhysX2/lib/win32/${_l}.lib)
   endforeach()
 endif()
+
+# PhysX 3.4 from NVIDIA's source (BSD licence; PhysX34/NVIDIA-README.md), one static library: foundation, task,
+# common, low level, scene query, simulation controller, cloth, particles, the SDK, extensions and cooking. The
+# flags are its Linux makefiles'. On 32-bit x86 it wants doubles aligned to 8 bytes: what includes its headers is
+# compiled that way too (physx34's interface option).
+if(UT3_WITH_PHYSX3)
+  include(PhysX34/sources.cmake)
+  list(TRANSFORM PHYSX34_SOURCES PREPEND PhysX34/)
+  list(TRANSFORM PHYSX34_INCLUDE_DIRS PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/PhysX34/)
+  add_library(physx34 STATIC ${PHYSX34_SOURCES})
+  target_include_directories(physx34 PRIVATE ${PHYSX34_INCLUDE_DIRS})
+  target_include_directories(physx34 SYSTEM INTERFACE PhysX34/Include PhysX34/PxShared/include)
+  target_compile_definitions(physx34 PUBLIC PX_PHYSX_STATIC_LIB NDEBUG PX_SUPPORT_PVD=0 PX_FOUNDATION_DLL=0
+    PRIVATE PX_COOKING PX_BUILD_NUMBER=0)
+  target_compile_options(physx34 PRIVATE -fno-exceptions -fno-rtti -fno-strict-aliasing -O3)
+  if(EMSCRIPTEN)
+    # (its vector code is SSE2's, which Emscripten's headers give through WebAssembly SIMD)
+    target_compile_options(physx34 PUBLIC -msimd128 -msse2)
+  else()
+    target_compile_options(physx34 PUBLIC -msse2 -mfpmath=sse)
+    if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+      target_compile_options(physx34 PUBLIC -malign-double)
+    endif()
+  endif()
+  set_target_properties(physx34 PROPERTIES CXX_STANDARD 14 UNITY_BUILD OFF)
+  target_link_libraries(physx34 PRIVATE ut3_thirdparty_settings)
+endif()

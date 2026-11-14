@@ -121,6 +121,7 @@ static void AddForceFieldToBody(NxActor* Actor, FForceApplicator* Applicator)
 	}
 }
 
+#if !NX_DISABLE_CLOTH
 static void AddForceFieldToCloth(NxCloth* Cloth, FForceApplicator* Applicator, FLOAT ClothForceScale)
 {
 
@@ -202,6 +203,7 @@ static void AddForceFieldToCloth(NxCloth* Cloth, FForceApplicator* Applicator, F
 		}
 	}
 }
+#endif // !NX_DISABLE_CLOTH
 
 #endif // WITH_NOVODEX
 
@@ -2719,8 +2721,10 @@ void USkeletalMeshComponent::AddForceField(FForceApplicator* Applicator, const F
 		}
 		else
 		{
+#if !NX_DISABLE_CLOTH
 			NxCloth* nCloth = (NxCloth *)ClothSim;
 			AddForceFieldToCloth(nCloth, Applicator, ClothForceScale);
+#endif // !NX_DISABLE_CLOTH
 		}
 	}
 #endif // WITH_NOVODEX

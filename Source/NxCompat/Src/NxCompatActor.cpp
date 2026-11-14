@@ -1,0 +1,1354 @@
+/*=============================================================================
+	NxCompatActor.cpp: actors and their shapes.
+=============================================================================*/
+
+#include "NxCompatInternal.h"
+
+/*-----------------------------------------------------------------------------
+	Shapes.
+-----------------------------------------------------------------------------*/
+
+NpShape::NpShape( NpActor* InActor, NxShapeType InType )
+:	Actor(InActor), Px(0), Type(InType), Group(0), Flags(0), Material(0), CCD(0), SkinWidth(-1.0f), Name(0)
+,	Convex(0), TriMesh(0), HeightField(0)
+{
+	LocalPose.id();
+}
+
+NpShape::~NpShape()
+{
+	if( Convex )
+	{
+		Convex->RefCount--;
+	}
+	if( TriMesh )
+	{
+		TriMesh->RefCount--;
+	}
+	if( HeightField )
+	{
+		HeightField->RefCount--;
+	}
+}
+
+PxTransform NpShape::GlobalPose() const
+{
+	return Px ? Actor->Px->getGlobalPose() * Px->getLocalPose() : Actor->Px->getGlobalPose() * N2P(LocalPose);
+}
+
+void NpShape::ApplyMaterial()
+{
+	if( !Px )
+	{
+		return;
+	}
+	NpScene* S = Actor->Scene;
+	if( TriMesh && TriMesh->bHasMaterials )
+	{
+		// the triangles name materials by the scene's indices
+		std::vector<PxMaterial*> Table( TriMesh->MaxMaterial + 1 );
+		for( size_t i=0; i<Table.size(); i++ )
+		{
+			Table[i] = S->PxMaterialOf( (NxMaterialIndex)i );
+		}
+		Px->setMaterials( &Table[0], (PxU16)Table.size() );
+	}
+	else if( HeightField )
+	{
+		// the samples name the low seven bits of a material index
+		PxMaterial* Table[127];
+		for( NxU32 i=0; i<127; i++ )
+		{
+			Table[i] = S->PxMaterialOf( (NxMaterialIndex)(HFDesc.materialIndexHighBits | i) );
+		}
+		Px->setMaterials( Table, 127 );
+	}
+	else
+	{
+		PxMaterial* One = S->PxMaterialOf(Material);
+		Px->setMaterials( &One, 1 );
+	}
+}
+
+void NpShape::ApplyFlags()
+{
+	if( !Px )
+	{
+		return;
+	}
+	Px->setFlag( PxShapeFlag::eSCENE_QUERY_SHAPE, !(Flags & NX_SF_DISABLE_RAYCASTING) );
+	// (whether it collides is decided pair by pair in the scene's filter: ask again)
+	if( Actor->Px->getScene() )
+	{
+		PxShape* One = Px;
+		Actor->Px->getScene()->resetFiltering( *Actor->Px, &One, 1 );
+	}
+}
+
+static NpShape* NpCreateShape( NpActor* Actor, const NxShapeDesc& Desc )
+{
+	NpScene* S = Actor->Scene;
+	const NxShapeType Type = Desc.getType();
+	if( Type == NX_SHAPE_WHEEL )
+	{
+		NpWheelShape* Wheel = new NpWheelShape( Actor, static_cast<const NxWheelShapeDesc&>(Desc) );
+		Actor->Wheels.push_back(Wheel);
+		S->Wheels.push_back(Wheel);
+		return Wheel;
+	}
+
+	NpShape* Shape = new NpShape( Actor, Type );
+	Shape->userData = Desc.userData;
+	Shape->Group = Desc.group;
+	Shape->Flags = Desc.shapeFlags;
+	Shape->Mask = Desc.groupsMask;
+	Shape->Material = Desc.materialIndex;
+	Shape->CCD = Desc.ccdSkeleton;
+	Shape->SkinWidth = Desc.skinWidth;
+	Shape->Name = Desc.name;
+	Shape->LocalPose = Desc.localPose;
+
+	PxTransform Local = N2P( Desc.localPose );
+	PxMaterial* Material = S->PxMaterialOf( Desc.materialIndex );
+	const PxShapeFlags PxFlags = PxShapeFlag::eSIMULATION_SHAPE | PxShapeFlag::eSCENE_QUERY_SHAPE;
+	PxShape* Px = 0;
+	switch( Type )
+	{
+		case NX_SHAPE_BOX:
+		{
+			const NxBoxShapeDesc& Box = static_cast<const NxBoxShapeDesc&>(Desc);
+			const PxReal Min = 1.0e-4f;
+			Px = PxRigidActorExt::createExclusiveShape( *Actor->Px, PxBoxGeometry( PxMax(Box.dimensions.x,Min), PxMax(Box.dimensions.y,Min), PxMax(Box.dimensions.z,Min) ), &Material, 1, PxFlags );
+			break;
+		}
+		case NX_SHAPE_SPHERE:
+		{
+			const NxSphereShapeDesc& Sphere = static_cast<const NxSphereShapeDesc&>(Desc);
+			Px = PxRigidActorExt::createExclusiveShape( *Actor->Px, PxSphereGeometry( PxMax(Sphere.radius,1.0e-4f) ), &Material, 1, PxFlags );
+			break;
+		}
+		case NX_SHAPE_CAPSULE:
+		{
+			const NxCapsuleShapeDesc& Capsule = static_cast<const NxCapsuleShapeDesc&>(Desc);
+			Px = PxRigidActorExt::createExclusiveShape( *Actor->Px, PxCapsuleGeometry( PxMax(Capsule.radius,1.0e-4f), PxMax(Capsule.height * 0.5f,1.0e-4f) ), &Material, 1, PxFlags );
+			Local = Local * PxTransform( CapsuleTurn() );
+			break;
+		}
+		case NX_SHAPE_PLANE:
+		{
+			const NxPlaneShapeDesc& Plane = static_cast<const NxPlaneShapeDesc&>(Desc);
+			NxVec3 n = Plane.normal;
+			n.normalize();
+			Px = PxRigidActorExt::createExclusiveShape( *Actor->Px, PxPlaneGeometry(), &Material, 1, PxFlags );
+			Local = PxTransformFromPlaneEquation( PxPlane( N2P(n), -Plane.d ) );
+			break;
+		}
+		case NX_SHAPE_CONVEX:
+		{
+			const NxConvexShapeDesc& Convex = static_cast<const NxConvexShapeDesc&>(Desc);
+			NpConvexMesh* Mesh = Np( Convex.meshData );
+			if( Mesh && Mesh->Px )
+			{
+				Px = PxRigidActorExt::createExclusiveShape( *Actor->Px, PxConvexMeshGeometry( Mesh->Px ), &Material, 1, PxFlags );
+				if( Px )
+				{
+					Shape->Convex = Mesh;
+					Mesh->RefCount++;
+				}
+			}
+			break;
+		}
+		case NX_SHAPE_MESH:
+		{
+			const NxTriangleMeshShapeDesc& TriMesh = static_cast<const NxTriangleMeshShapeDesc&>(Desc);
+			NpTriangleMesh* Mesh = Np( TriMesh.meshData );
+			if( Mesh && Mesh->Px )
+			{
+				Px = PxRigidActorExt::createExclusiveShape( *Actor->Px, PxTriangleMeshGeometry( Mesh->Px ), &Material, 1, PxFlags );
+				if( Px )
+				{
+					Shape->TriMesh = Mesh;
+					Mesh->RefCount++;
+				}
+			}
+			break;
+		}
+		case NX_SHAPE_HEIGHTFIELD:
+		{
+			const NxHeightFieldShapeDesc& HF = static_cast<const NxHeightFieldShapeDesc&>(Desc);
+			NpHeightField* Field = Np( HF.heightField );
+			PxHeightField* PxField = Field ? Field->Get( HF.holeMaterial & 0x7f ) : 0;
+			if( PxField && HF.heightScale > 0.0f && HF.rowScale != 0.0f && HF.columnScale != 0.0f )
+			{
+				Px = PxRigidActorExt::createExclusiveShape( *Actor->Px, PxHeightFieldGeometry( PxField, PxMeshGeometryFlags(), HF.heightScale, HF.rowScale, HF.columnScale ), &Material, 1, PxFlags );
+				if( Px )
+				{
+					Shape->HeightField = Field;
+					Shape->HFDesc = HF;
+					Field->RefCount++;
+				}
+			}
+			break;
+		}
+		default:
+			break;
+	}
+	if( !Px )
+	{
+		NP_WARN( "NxCompat: a shape could not be made (its geometry, or a mesh on a body that moves freely)" );
+		delete Shape;
+		return 0;
+	}
+	Px->userData = Shape;
+	Px->setLocalPose(Local);
+	Shape->Px = Px;
+	Shape->ApplyMaterial();
+	Px->setFlag( PxShapeFlag::eSCENE_QUERY_SHAPE, !(Shape->Flags & NX_SF_DISABLE_RAYCASTING) );
+	return Shape;
+}
+
+NxActor& NxShape::getActor() const					{ return *Np(this)->Actor; }
+NxShapeType NxShape::getType() const				{ return Np(this)->Type; }
+NxCollisionGroup NxShape::getGroup() const			{ return Np(this)->Group; }
+void NxShape::setGroup( NxCollisionGroup Group )	{ Np(this)->Group = Group; Np(this)->ApplyFlags(); }
+NxU32 NxShape::getFlag( NxShapeFlag Flag ) const	{ return Np(this)->Flags & Flag; }
+const NxGroupsMask NxShape::getGroupsMask() const	{ return Np(this)->Mask; }
+void NxShape::setGroupsMask( const NxGroupsMask& Mask )	{ Np(this)->Mask = Mask; Np(this)->ApplyFlags(); }
+NxMaterialIndex NxShape::getMaterial() const		{ return Np(this)->Material; }
+void NxShape::setMaterial( NxMaterialIndex Index )	{ Np(this)->Material = Index; Np(this)->ApplyMaterial(); }
+NxReal NxShape::getSkinWidth() const				{ return Np(this)->SkinWidth; }
+void NxShape::setSkinWidth( NxReal Width )			{ Np(this)->SkinWidth = Width; }
+NxCCDSkeleton* NxShape::getCCDSkeleton() const		{ return Np(this)->CCD; }
+void NxShape::setCCDSkeleton( NxCCDSkeleton* Skeleton )	{ Np(this)->CCD = Skeleton; }
+const char* NxShape::getName() const				{ return Np(this)->Name; }
+void NxShape::setName( const char* Name )			{ Np(this)->Name = Name; }
+
+void NxShape::setFlag( NxShapeFlag Flag, bool bValue )
+{
+	NpShape* S = Np(this);
+	const NxU32 Old = S->Flags;
+	S->Flags = bValue ? (S->Flags | Flag) : (S->Flags & ~(NxU32)Flag);
+	if( S->Flags != Old )
+	{
+		S->ApplyFlags();
+	}
+}
+
+void NxShape::getWorldBounds( NxBounds3& Dest ) const
+{
+	const NpShape* S = Np(this);
+	if( S->Px )
+	{
+		const PxBounds3 Bounds = PxShapeExt::getWorldBounds( *S->Px, *S->Actor->Px, 1.0f );
+		Dest.set( P2N(Bounds.minimum), P2N(Bounds.maximum) );
+	}
+	else
+	{
+		const NxVec3 p = P2N( S->GlobalPose().p );
+		Dest.set( p, p );
+	}
+}
+
+void NxShape::setLocalPose( const NxMat34& Pose )
+{
+	NpShape* S = Np(this);
+	S->LocalPose = Pose;
+	if( S->Px )
+	{
+		PxTransform Local = N2P(Pose);
+		if( S->Type == NX_SHAPE_CAPSULE )
+		{
+			Local = Local * PxTransform( CapsuleTurn() );
+		}
+		S->Px->setLocalPose(Local);
+	}
+}
+
+void NxShape::setLocalPosition( const NxVec3& Pos )	{ NxMat34 m = Np(this)->LocalPose; m.t = Pos; setLocalPose(m); }
+void NxShape::setLocalOrientation( const NxMat33& Rot )	{ NxMat34 m = Np(this)->LocalPose; m.M = Rot; setLocalPose(m); }
+NxMat34 NxShape::getLocalPose() const				{ return Np(this)->LocalPose; }
+NxVec3 NxShape::getLocalPosition() const			{ return Np(this)->LocalPose.t; }
+NxMat33 NxShape::getLocalOrientation() const		{ return Np(this)->LocalPose.M; }
+
+NxMat34 NxShape::getGlobalPose() const
+{
+	const NpShape* S = Np(this);
+	NxMat34 Result;
+	Result.multiply( P2N( S->Actor->Px->getGlobalPose() ), S->LocalPose );
+	return Result;
+}
+
+NxVec3 NxShape::getGlobalPosition() const			{ return getGlobalPose().t; }
+NxMat33 NxShape::getGlobalOrientation() const		{ return getGlobalPose().M; }
+
+void NxShape::setGlobalPose( const NxMat34& Pose )
+{
+	NpShape* S = Np(this);
+	NxMat34 Local;
+	Local.multiplyInverseRTLeft( P2N( S->Actor->Px->getGlobalPose() ), Pose );
+	setLocalPose(Local);
+}
+
+void NxShape::setGlobalPosition( const NxVec3& Pos )
+{
+	NxMat34 Pose = getGlobalPose();
+	Pose.t = Pos;
+	setGlobalPose(Pose);
+}
+
+bool NxShape::raycast( const NxRay& WorldRay, NxReal MaxDist, NxU32 HintFlags, NxRaycastHit& Hit, bool bFirstHit ) const
+{
+	const NpShape* S = Np(this);
+	PxVec3 Dir = N2P( WorldRay.dir );
+	const PxReal Length = Dir.magnitude();
+	if( !S->Px || Length < 1.0e-6f || !(MaxDist > 0.0f) )
+	{
+		return false;
+	}
+	Dir *= 1.0f / Length;
+	if( MaxDist > 1.0e7f )
+	{
+		MaxDist = 1.0e7f;
+	}
+	PxRaycastHit PxHit;
+	const PxU32 Count = PxGeometryQuery::raycast( N2P(WorldRay.orig), Dir, S->Px->getGeometry().any(), S->GlobalPose(), MaxDist,
+		PxHitFlag::ePOSITION | PxHitFlag::eNORMAL | PxHitFlag::eDISTANCE, 1, &PxHit );
+	if( !Count )
+	{
+		return false;
+	}
+	Hit.shape = const_cast<NxShape*>(this);
+	Hit.worldImpact = P2N( PxHit.position );
+	Hit.worldNormal = P2N( PxHit.normal );
+	Hit.faceID = Hit.internalFaceID = PxHit.faceIndex;
+	Hit.distance = PxHit.distance;
+	Hit.u = PxHit.u;
+	Hit.v = PxHit.v;
+	Hit.materialIndex = S->Material;
+	Hit.flags = NX_RAYCAST_SHAPE | NX_RAYCAST_IMPACT | NX_RAYCAST_NORMAL | NX_RAYCAST_DISTANCE | NX_RAYCAST_FACE_INDEX | NX_RAYCAST_MATERIAL;
+	return true;
+}
+
+NxBoxShape* NxShape::isBox()							{ return Np(this)->Type == NX_SHAPE_BOX ? static_cast<NxBoxShape*>(this) : 0; }
+NxSphereShape* NxShape::isSphere()						{ return Np(this)->Type == NX_SHAPE_SPHERE ? static_cast<NxSphereShape*>(this) : 0; }
+NxCapsuleShape* NxShape::isCapsule()					{ return Np(this)->Type == NX_SHAPE_CAPSULE ? static_cast<NxCapsuleShape*>(this) : 0; }
+NxConvexShape* NxShape::isConvexMesh()					{ return Np(this)->Type == NX_SHAPE_CONVEX ? static_cast<NxConvexShape*>(this) : 0; }
+NxTriangleMeshShape* NxShape::isTriangleMesh()			{ return Np(this)->Type == NX_SHAPE_MESH ? static_cast<NxTriangleMeshShape*>(this) : 0; }
+NxHeightFieldShape* NxShape::isHeightField()			{ return Np(this)->Type == NX_SHAPE_HEIGHTFIELD ? static_cast<NxHeightFieldShape*>(this) : 0; }
+NxWheelShape* NxShape::isWheel()						{ return Np(this)->Type == NX_SHAPE_WHEEL ? static_cast<NxWheelShape*>(this) : 0; }
+NxPlaneShape* NxShape::isPlane()						{ return Np(this)->Type == NX_SHAPE_PLANE ? static_cast<NxPlaneShape*>(this) : 0; }
+const NxBoxShape* NxShape::isBox() const				{ return const_cast<NxShape*>(this)->isBox(); }
+const NxSphereShape* NxShape::isSphere() const			{ return const_cast<NxShape*>(this)->isSphere(); }
+const NxCapsuleShape* NxShape::isCapsule() const		{ return const_cast<NxShape*>(this)->isCapsule(); }
+const NxConvexShape* NxShape::isConvexMesh() const		{ return const_cast<NxShape*>(this)->isConvexMesh(); }
+const NxTriangleMeshShape* NxShape::isTriangleMesh() const	{ return const_cast<NxShape*>(this)->isTriangleMesh(); }
+const NxHeightFieldShape* NxShape::isHeightField() const	{ return const_cast<NxShape*>(this)->isHeightField(); }
+const NxWheelShape* NxShape::isWheel() const			{ return const_cast<NxShape*>(this)->isWheel(); }
+const NxPlaneShape* NxShape::isPlane() const			{ return const_cast<NxShape*>(this)->isPlane(); }
+
+void NxBoxShape::setDimensions( const NxVec3& HalfSides )
+{
+	Np(this)->Px->setGeometry( PxBoxGeometry( PxMax(HalfSides.x,1.0e-4f), PxMax(HalfSides.y,1.0e-4f), PxMax(HalfSides.z,1.0e-4f) ) );
+}
+
+NxVec3 NxBoxShape::getDimensions() const
+{
+	PxBoxGeometry Box;
+	Np(this)->Px->getBoxGeometry(Box);
+	return P2N( Box.halfExtents );
+}
+
+void NxSphereShape::setRadius( NxReal Radius )		{ Np(this)->Px->setGeometry( PxSphereGeometry( PxMax(Radius,1.0e-4f) ) ); }
+
+NxReal NxSphereShape::getRadius() const
+{
+	PxSphereGeometry Sphere;
+	Np(this)->Px->getSphereGeometry(Sphere);
+	return Sphere.radius;
+}
+
+void NxCapsuleShape::setDimensions( NxReal Radius, NxReal Height )
+{
+	Np(this)->Px->setGeometry( PxCapsuleGeometry( PxMax(Radius,1.0e-4f), PxMax(Height * 0.5f,1.0e-4f) ) );
+}
+
+void NxCapsuleShape::setRadius( NxReal Radius )		{ setDimensions( Radius, getHeight() ); }
+void NxCapsuleShape::setHeight( NxReal Height )		{ setDimensions( getRadius(), Height ); }
+
+NxReal NxCapsuleShape::getRadius() const
+{
+	PxCapsuleGeometry Capsule;
+	Np(this)->Px->getCapsuleGeometry(Capsule);
+	return Capsule.radius;
+}
+
+NxReal NxCapsuleShape::getHeight() const
+{
+	PxCapsuleGeometry Capsule;
+	Np(this)->Px->getCapsuleGeometry(Capsule);
+	return Capsule.halfHeight * 2.0f;
+}
+
+NxConvexMesh& NxConvexShape::getConvexMesh()		{ return *Np(this)->Convex; }
+NxTriangleMesh& NxTriangleMeshShape::getTriangleMesh()	{ return *Np(this)->TriMesh; }
+NxHeightField& NxHeightFieldShape::getHeightField() const	{ return *Np(this)->HeightField; }
+NxReal NxHeightFieldShape::getHeightScale() const	{ return Np(this)->HFDesc.heightScale; }
+NxReal NxHeightFieldShape::getRowScale() const		{ return Np(this)->HFDesc.rowScale; }
+NxReal NxHeightFieldShape::getColumnScale() const	{ return Np(this)->HFDesc.columnScale; }
+
+bool NxHeightFieldShape::getTriangle( NxTriangle& WorldTri, NxTriangle* EdgeTri, NxU32* Flags, NxTriangleID TriangleIndex, bool bWorldSpaceTranslation, bool bWorldSpaceRotation ) const
+{
+	const NpShape* S = Np(this);
+	if( Flags )
+	{
+		*Flags = 0;
+	}
+	PxHeightFieldGeometry Geometry;
+	if( !S->Px || !S->Px->getHeightFieldGeometry(Geometry) || TriangleIndex >= Geometry.heightField->getNbRows() * Geometry.heightField->getNbColumns() * 2 )
+	{
+		WorldTri.verts[0].zero(); WorldTri.verts[1].zero(); WorldTri.verts[2].zero();
+		return false;
+	}
+	PxTransform Pose = S->GlobalPose();
+	if( !bWorldSpaceTranslation )
+	{
+		Pose.p = PxVec3(0.0f);
+	}
+	if( !bWorldSpaceRotation )
+	{
+		Pose.q = PxQuat(PxIdentity);
+	}
+	PxTriangle Triangle;
+	PxMeshQuery::getTriangle( Geometry, Pose, TriangleIndex, Triangle );
+	for( int i=0; i<3; i++ )
+	{
+		WorldTri.verts[i] = P2N( Triangle.verts[i] );
+	}
+	return true;
+}
+
+/*-----------------------------------------------------------------------------
+	Actors.
+-----------------------------------------------------------------------------*/
+
+NpActor::NpActor( NpScene* InScene )
+:	Scene(InScene), Px(0), Dyn(0), Group(0), ActorFlags(0), BodyFlags(0), Name(0), Compartment(0)
+,	SleepLinVel(-1.0f), SleepAngVel(-1.0f)
+,	FrameForce(0.0f), FrameTorque(0.0f), FrameAccel(0.0f), FrameAngAccel(0.0f), bHasFrameForces(false)
+,	KinTarget(PxIdentity), bHasKinTarget(false)
+{
+}
+
+NpActor::~NpActor()
+{
+	for( size_t i=0; i<Shapes.size(); i++ )
+	{
+		delete Np( Shapes[i] );
+	}
+}
+
+void NpActor::ApplyBodyFlags()
+{
+	if( !Dyn )
+	{
+		return;
+	}
+	Dyn->setRigidBodyFlag( PxRigidBodyFlag::eKINEMATIC, (BodyFlags & NX_BF_KINEMATIC) != 0 );
+	Dyn->setActorFlag( PxActorFlag::eDISABLE_GRAVITY, (BodyFlags & NX_BF_DISABLE_GRAVITY) != 0 );
+	PxRigidDynamicLockFlags Locks;
+	if( BodyFlags & NX_BF_FROZEN_POS_X ) Locks |= PxRigidDynamicLockFlag::eLOCK_LINEAR_X;
+	if( BodyFlags & NX_BF_FROZEN_POS_Y ) Locks |= PxRigidDynamicLockFlag::eLOCK_LINEAR_Y;
+	if( BodyFlags & NX_BF_FROZEN_POS_Z ) Locks |= PxRigidDynamicLockFlag::eLOCK_LINEAR_Z;
+	if( BodyFlags & NX_BF_FROZEN_ROT_X ) Locks |= PxRigidDynamicLockFlag::eLOCK_ANGULAR_X;
+	if( BodyFlags & NX_BF_FROZEN_ROT_Y ) Locks |= PxRigidDynamicLockFlag::eLOCK_ANGULAR_Y;
+	if( BodyFlags & NX_BF_FROZEN_ROT_Z ) Locks |= PxRigidDynamicLockFlag::eLOCK_ANGULAR_Z;
+	Dyn->setRigidDynamicLockFlags(Locks);
+}
+
+void NpActor::ResetFiltering()
+{
+	if( Px && Px->getScene() && Px->getNbShapes() )
+	{
+		Px->getScene()->resetFiltering(*Px);
+	}
+}
+
+void NpActor::AddFrameForce( const PxVec3& Force, const PxVec3& Torque, NxForceMode Mode, bool bWakeUp )
+{
+	if( !CanMove() )
+	{
+		return;
+	}
+	if( Mode == NX_ACCELERATION )
+	{
+		FrameAccel += Force;
+		FrameAngAccel += Torque;
+	}
+	else
+	{
+		FrameForce += Force;
+		FrameTorque += Torque;
+	}
+	if( !bHasFrameForces )
+	{
+		bHasFrameForces = true;
+		Scene->ForceActors.push_back(this);
+	}
+	if( bWakeUp && Dyn->isSleeping() )
+	{
+		Dyn->wakeUp();
+	}
+}
+
+NxActor* NxScene::createActor( const NxActorDescBase& InDesc )
+{
+	NpScene* S = Np(this);
+	// (the engine gives the full descriptor)
+	const NxActorDesc& Desc = static_cast<const NxActorDesc&>(InDesc);
+	if( !S->Px || !Desc.isValid() )
+	{
+		return 0;
+	}
+	NpActor* Actor = new NpActor(S);
+	const PxTransform Pose = N2P( Desc.globalPose );
+	if( Desc.body )
+	{
+		Actor->Dyn = GNp.Physics->createRigidDynamic(Pose);
+		Actor->Px = Actor->Dyn;
+	}
+	else
+	{
+		Actor->Px = GNp.Physics->createRigidStatic(Pose);
+	}
+	if( !Actor->Px )
+	{
+		delete Actor;
+		return 0;
+	}
+	Actor->Px->userData = Actor;
+	Actor->userData = Desc.userData;
+	Actor->Name = Desc.name;
+	Actor->Group = Desc.group;
+	Actor->ActorFlags = Desc.flags;
+	Actor->Compartment = Desc.compartment;
+	if( Actor->Dyn )
+	{
+		// (before the shapes: a kinematic body may carry meshes, a free one may not)
+		Actor->BodyFlags = Desc.body->flags;
+		Actor->ApplyBodyFlags();
+	}
+	for( NxU32 i=0; i<Desc.shapes.size(); i++ )
+	{
+		NpShape* Shape = NpCreateShape( Actor, *Desc.shapes[i] );
+		if( Shape )
+		{
+			Actor->Shapes.push_back(Shape);
+		}
+	}
+	if( Actor->Dyn )
+	{
+		const NxBodyDesc& Body = *Desc.body;
+		PxRigidDynamic* Dyn = Actor->Dyn;
+		bool bMassSet = false;
+		if( Body.mass > 0.0f && !Body.massSpaceInertia.isZero() )
+		{
+			Dyn->setMass( Body.mass );
+			Dyn->setMassSpaceInertiaTensor( N2P( Body.massSpaceInertia ) );
+			Dyn->setCMassLocalPose( N2P( Body.massLocalPose ) );
+			bMassSet = true;
+		}
+		else if( Dyn->getNbShapes() )
+		{
+			if( Body.mass > 0.0f )
+			{
+				bMassSet = PxRigidBodyExt::setMassAndUpdateInertia( *Dyn, Body.mass );
+			}
+			else if( Desc.density > 0.0f )
+			{
+				bMassSet = PxRigidBodyExt::updateMassAndInertia( *Dyn, Desc.density );
+			}
+		}
+		if( !bMassSet || !(Dyn->getMass() > 0.0f) )
+		{
+			Dyn->setMass( Body.mass > 0.0f ? Body.mass : 1.0f );
+			Dyn->setMassSpaceInertiaTensor( PxVec3( 1.0f, 1.0f, 1.0f ) );
+		}
+		Dyn->setLinearDamping( Body.linearDamping > 0.0f ? Body.linearDamping : 0.0f );
+		Dyn->setAngularDamping( Body.angularDamping > 0.0f ? Body.angularDamping : 0.0f );
+		Dyn->setMaxAngularVelocity( Body.maxAngularVelocity > 0.0f ? Body.maxAngularVelocity : (GNp.Params[NX_MAX_ANGULAR_VELOCITY] > 0.0f ? GNp.Params[NX_MAX_ANGULAR_VELOCITY] : 7.0f) );
+		Dyn->setSolverIterationCounts( Body.solverIterationCount ? Body.solverIterationCount : 4, 1 );
+		if( Body.sleepEnergyThreshold >= 0.0f )
+		{
+			Dyn->setSleepThreshold( Body.sleepEnergyThreshold );
+		}
+		Actor->SleepLinVel = Body.sleepLinearVelocity;
+		Actor->SleepAngVel = Body.sleepAngularVelocity;
+		if( !(Actor->BodyFlags & NX_BF_KINEMATIC) )
+		{
+			Dyn->setLinearVelocity( N2P( Body.linearVelocity ) );
+			Dyn->setAngularVelocity( N2P( Body.angularVelocity ) );
+		}
+	}
+	if( Desc.dominanceGroup )
+	{
+		Actor->Px->setDominanceGroup( (PxDominanceGroup)(Desc.dominanceGroup & 31) );
+	}
+	S->Px->addActor( *Actor->Px );
+	S->Actors.push_back(Actor);
+	return Actor;
+}
+
+void NpScene::RemoveActorRefs( NpActor* Actor )
+{
+	for( size_t i=0; i<ForceActors.size(); i++ )
+	{
+		if( ForceActors[i] == Actor )
+		{
+			ForceActors.erase( ForceActors.begin() + i );
+			break;
+		}
+	}
+	for( size_t i=0; i<KinActors.size(); i++ )
+	{
+		if( KinActors[i] == Actor )
+		{
+			KinActors.erase( KinActors.begin() + i );
+			break;
+		}
+	}
+	for( size_t w=0; w<Actor->Wheels.size(); w++ )
+	{
+		for( size_t i=0; i<Wheels.size(); i++ )
+		{
+			if( Wheels[i] == Actor->Wheels[w] )
+			{
+				Wheels.erase( Wheels.begin() + i );
+				break;
+			}
+		}
+	}
+	for( size_t i=0; i<Wheels.size(); i++ )
+	{
+		if( Wheels[i]->ContactShape && Wheels[i]->ContactShape->Actor == Actor )
+		{
+			Wheels[i]->ContactShape = 0;
+			Wheels[i]->bContact = false;
+		}
+	}
+	for( std::map<std::pair<NpActor*,NpActor*>,NxU32>::iterator It = ActorPairFlags.begin(); It != ActorPairFlags.end(); )
+	{
+		if( It->first.first == Actor || It->first.second == Actor )
+		{
+			ActorPairFlags.erase( It++ );
+		}
+		else
+		{
+			++It;
+		}
+	}
+	for( size_t i=0; i<Joints.size(); i++ )
+	{
+		for( int a=0; a<2; a++ )
+		{
+			if( Joints[i]->Actors[a] == Actor )
+			{
+				Joints[i]->Actors[a] = 0;
+			}
+		}
+	}
+	for( size_t i=0; i<Effectors.size(); i++ )
+	{
+		if( Effectors[i]->Desc.body1 == Actor )
+		{
+			Effectors[i]->Desc.body1 = 0;
+		}
+		if( Effectors[i]->Desc.body2 == Actor )
+		{
+			Effectors[i]->Desc.body2 = 0;
+		}
+	}
+}
+
+void NxScene::releaseActor( NxActor& InActor )
+{
+	NpScene* S = Np(this);
+	NpActor* Actor = Np(&InActor);
+	S->RemoveActorRefs(Actor);
+	for( size_t i=0; i<S->Actors.size(); i++ )
+	{
+		if( S->Actors[i] == Actor )
+		{
+			S->Actors.erase( S->Actors.begin() + i );
+			break;
+		}
+	}
+	if( Actor->Px )
+	{
+		Actor->Px->userData = 0;
+		const PxU32 Count = Actor->Px->getNbShapes();
+		if( Count )
+		{
+			std::vector<PxShape*> PxShapes(Count);
+			Actor->Px->getShapes( &PxShapes[0], Count );
+			for( PxU32 i=0; i<Count; i++ )
+			{
+				PxShapes[i]->userData = 0;
+			}
+		}
+		Actor->Px->release();
+	}
+	delete Actor;
+}
+
+NxScene& NxActor::getScene() const					{ return *Np(this)->Scene; }
+const char* NxActor::getName() const				{ return Np(this)->Name; }
+void NxActor::setName( const char* Name )			{ Np(this)->Name = Name; }
+NxActorGroup NxActor::getGroup() const				{ return Np(this)->Group; }
+bool NxActor::isDynamic() const						{ return Np(this)->Dyn != 0; }
+NxCompartment* NxActor::getCompartment() const		{ return Np(this)->Compartment; }
+bool NxActor::readActorFlag( NxActorFlag Flag ) const	{ return (Np(this)->ActorFlags & Flag) != 0; }
+bool NxActor::readBodyFlag( NxBodyFlag Flag ) const	{ return (Np(this)->BodyFlags & Flag) != 0; }
+NxU32 NxActor::getNbShapes() const					{ return (NxU32)Np(this)->Shapes.size(); }
+NxShape* const* NxActor::getShapes() const			{ const NpActor* A = Np(this); return A->Shapes.empty() ? 0 : &A->Shapes[0]; }
+
+void NxActor::setGroup( NxActorGroup Group )
+{
+	NpActor* A = Np(this);
+	if( A->Group != Group )
+	{
+		A->Group = Group;
+		A->ResetFiltering();
+	}
+}
+
+void NxActor::setDominanceGroup( NxDominanceGroup Group )	{ Np(this)->Px->setDominanceGroup( (PxDominanceGroup)(Group & 31) ); }
+NxDominanceGroup NxActor::getDominanceGroup() const	{ return Np(this)->Px->getDominanceGroup(); }
+
+void NxActor::raiseActorFlag( NxActorFlag Flag )
+{
+	NpActor* A = Np(this);
+	if( !(A->ActorFlags & Flag) )
+	{
+		A->ActorFlags |= Flag;
+		A->ResetFiltering();
+	}
+}
+
+void NxActor::clearActorFlag( NxActorFlag Flag )
+{
+	NpActor* A = Np(this);
+	if( A->ActorFlags & Flag )
+	{
+		A->ActorFlags &= ~(NxU32)Flag;
+		A->ResetFiltering();
+	}
+}
+
+void NxActor::raiseBodyFlag( NxBodyFlag Flag )
+{
+	NpActor* A = Np(this);
+	if( A->Dyn && !(A->BodyFlags & Flag) )
+	{
+		A->BodyFlags |= Flag;
+		A->ApplyBodyFlags();
+	}
+}
+
+void NxActor::clearBodyFlag( NxBodyFlag Flag )
+{
+	NpActor* A = Np(this);
+	if( A->Dyn && (A->BodyFlags & Flag) )
+	{
+		A->BodyFlags &= ~(NxU32)Flag;
+		A->bHasKinTarget = false;
+		A->ApplyBodyFlags();
+		if( (Flag & NX_BF_KINEMATIC) && A->Px->getScene() )
+		{
+			A->Dyn->wakeUp();
+		}
+	}
+}
+
+void NxActor::saveToDesc( NxActorDescBase& Desc )
+{
+	NpActor* A = Np(this);
+	Desc.globalPose = getGlobalPose();
+	Desc.body = 0;
+	Desc.density = 0.0f;
+	Desc.flags = A->ActorFlags;
+	Desc.group = A->Group;
+	Desc.dominanceGroup = getDominanceGroup();
+	Desc.userData = userData;
+	Desc.name = A->Name;
+	Desc.compartment = A->Compartment;
+}
+
+bool NxActor::saveBodyToDesc( NxBodyDesc& Desc )
+{
+	NpActor* A = Np(this);
+	if( !A->Dyn )
+	{
+		return false;
+	}
+	Desc.massLocalPose = P2N( A->Dyn->getCMassLocalPose() );
+	Desc.massSpaceInertia = P2N( A->Dyn->getMassSpaceInertiaTensor() );
+	Desc.mass = A->Dyn->getMass();
+	Desc.linearVelocity = P2N( A->Dyn->getLinearVelocity() );
+	Desc.angularVelocity = P2N( A->Dyn->getAngularVelocity() );
+	Desc.linearDamping = A->Dyn->getLinearDamping();
+	Desc.angularDamping = A->Dyn->getAngularDamping();
+	Desc.maxAngularVelocity = A->Dyn->getMaxAngularVelocity();
+	Desc.flags = A->BodyFlags;
+	Desc.sleepLinearVelocity = A->SleepLinVel;
+	Desc.sleepAngularVelocity = A->SleepAngVel;
+	Desc.sleepEnergyThreshold = A->Dyn->getSleepThreshold();
+	PxU32 Pos = 4, Vel = 1;
+	A->Dyn->getSolverIterationCounts( Pos, Vel );
+	Desc.solverIterationCount = Pos;
+	return true;
+}
+
+// Poses.
+
+void NxActor::setGlobalPose( const NxMat34& Pose )	{ Np(this)->Px->setGlobalPose( N2P(Pose) ); }
+NxMat34 NxActor::getGlobalPose() const				{ return P2N( Np(this)->Px->getGlobalPose() ); }
+NxVec3 NxActor::getGlobalPosition() const			{ return P2N( Np(this)->Px->getGlobalPose().p ); }
+NxMat33 NxActor::getGlobalOrientation() const		{ return P2NRot( Np(this)->Px->getGlobalPose().q ); }
+NxQuat NxActor::getGlobalOrientationQuat() const	{ return P2N( Np(this)->Px->getGlobalPose().q ); }
+
+void NxActor::setGlobalPosition( const NxVec3& Pos )
+{
+	PxTransform Pose = Np(this)->Px->getGlobalPose();
+	Pose.p = N2P(Pos);
+	Np(this)->Px->setGlobalPose(Pose);
+}
+
+void NxActor::setGlobalOrientation( const NxMat33& Rot )
+{
+	PxTransform Pose = Np(this)->Px->getGlobalPose();
+	Pose.q = N2PRot(Rot);
+	Np(this)->Px->setGlobalPose(Pose);
+}
+
+void NxActor::setGlobalOrientationQuat( const NxQuat& Rot )
+{
+	PxTransform Pose = Np(this)->Px->getGlobalPose();
+	NxQuat q = Rot;
+	q.normalize();
+	Pose.q = N2P(q);
+	Np(this)->Px->setGlobalPose(Pose);
+}
+
+static void NpMoveTo( NpActor* A, const PxTransform& Target )
+{
+	if( !A->IsKinematic() )
+	{
+		return;
+	}
+	A->KinTarget = Target;
+	if( !A->bHasKinTarget )
+	{
+		A->bHasKinTarget = true;
+		A->Scene->KinActors.push_back(A);
+	}
+}
+
+static PxTransform NpMoveBase( NpActor* A )
+{
+	return A->bHasKinTarget ? A->KinTarget : A->Px->getGlobalPose();
+}
+
+void NxActor::moveGlobalPose( const NxMat34& Pose )	{ NpMoveTo( Np(this), N2P(Pose) ); }
+
+void NxActor::moveGlobalPosition( const NxVec3& Pos )
+{
+	PxTransform Target = NpMoveBase( Np(this) );
+	Target.p = N2P(Pos);
+	NpMoveTo( Np(this), Target );
+}
+
+void NxActor::moveGlobalOrientation( const NxMat33& Rot )
+{
+	PxTransform Target = NpMoveBase( Np(this) );
+	Target.q = N2PRot(Rot);
+	NpMoveTo( Np(this), Target );
+}
+
+void NxActor::moveGlobalOrientationQuat( const NxQuat& Rot )
+{
+	PxTransform Target = NpMoveBase( Np(this) );
+	NxQuat q = Rot;
+	q.normalize();
+	Target.q = N2P(q);
+	NpMoveTo( Np(this), Target );
+}
+
+// Shapes after the actor was made.
+
+NxShape* NxActor::createShape( const NxShapeDesc& Desc )
+{
+	NpActor* A = Np(this);
+	NpShape* Shape = NpCreateShape( A, Desc );
+	if( Shape )
+	{
+		A->Shapes.push_back(Shape);
+	}
+	return Shape;
+}
+
+void NxActor::releaseShape( NxShape& InShape )
+{
+	NpActor* A = Np(this);
+	NpShape* Shape = Np(&InShape);
+	for( size_t i=0; i<A->Shapes.size(); i++ )
+	{
+		if( A->Shapes[i] == Shape )
+		{
+			A->Shapes.erase( A->Shapes.begin() + i );
+			break;
+		}
+	}
+	if( Shape->Type == NX_SHAPE_WHEEL )
+	{
+		NpWheelShape* Wheel = static_cast<NpWheelShape*>(Shape);
+		for( size_t i=0; i<A->Wheels.size(); i++ )
+		{
+			if( A->Wheels[i] == Wheel )
+			{
+				A->Wheels.erase( A->Wheels.begin() + i );
+				break;
+			}
+		}
+		for( size_t i=0; i<A->Scene->Wheels.size(); i++ )
+		{
+			if( A->Scene->Wheels[i] == Wheel )
+			{
+				A->Scene->Wheels.erase( A->Scene->Wheels.begin() + i );
+				break;
+			}
+		}
+	}
+	for( size_t i=0; i<A->Scene->Wheels.size(); i++ )
+	{
+		if( A->Scene->Wheels[i]->ContactShape == Shape )
+		{
+			A->Scene->Wheels[i]->ContactShape = 0;
+			A->Scene->Wheels[i]->bContact = false;
+		}
+	}
+	if( Shape->Px )
+	{
+		Shape->Px->userData = 0;
+		A->Px->detachShape( *Shape->Px );
+	}
+	delete Shape;
+}
+
+// Mass.
+
+NxMat34 NxActor::getCMassLocalPose() const
+{
+	const NpActor* A = Np(this);
+	return A->Dyn ? P2N( A->Dyn->getCMassLocalPose() ) : NxMat34(true);
+}
+
+NxVec3 NxActor::getCMassLocalPosition() const		{ return getCMassLocalPose().t; }
+NxMat33 NxActor::getCMassLocalOrientation() const	{ return getCMassLocalPose().M; }
+
+NxMat34 NxActor::getCMassGlobalPose() const
+{
+	const NpActor* A = Np(this);
+	return A->Dyn ? P2N( A->Dyn->getGlobalPose() * A->Dyn->getCMassLocalPose() ) : getGlobalPose();
+}
+
+NxVec3 NxActor::getCMassGlobalPosition() const		{ return getCMassGlobalPose().t; }
+NxMat33 NxActor::getCMassGlobalOrientation() const	{ return getCMassGlobalPose().M; }
+
+void NxActor::setCMassOffsetLocalPose( const NxMat34& Pose )
+{
+	NpActor* A = Np(this);
+	if( A->Dyn )
+	{
+		A->Dyn->setCMassLocalPose( N2P(Pose) );
+	}
+}
+
+void NxActor::setCMassOffsetLocalPosition( const NxVec3& Pos )
+{
+	NpActor* A = Np(this);
+	if( A->Dyn )
+	{
+		PxTransform Pose = A->Dyn->getCMassLocalPose();
+		Pose.p = N2P(Pos);
+		A->Dyn->setCMassLocalPose(Pose);
+	}
+}
+
+void NxActor::setCMassOffsetLocalOrientation( const NxMat33& Rot )
+{
+	NpActor* A = Np(this);
+	if( A->Dyn )
+	{
+		PxTransform Pose = A->Dyn->getCMassLocalPose();
+		Pose.q = N2PRot(Rot);
+		A->Dyn->setCMassLocalPose(Pose);
+	}
+}
+
+void NxActor::setCMassOffsetGlobalPosition( const NxVec3& Pos )
+{
+	NpActor* A = Np(this);
+	if( A->Dyn )
+	{
+		setCMassOffsetLocalPosition( P2N( A->Dyn->getGlobalPose().transformInv( N2P(Pos) ) ) );
+	}
+}
+
+void NxActor::setCMassGlobalPose( const NxMat34& Pose )
+{
+	// the actor is moved so that its centre of mass comes to the pose
+	NpActor* A = Np(this);
+	if( A->Dyn )
+	{
+		A->Dyn->setGlobalPose( N2P(Pose) * A->Dyn->getCMassLocalPose().getInverse() );
+	}
+}
+
+void NxActor::setCMassGlobalPosition( const NxVec3& Pos )
+{
+	NpActor* A = Np(this);
+	if( A->Dyn )
+	{
+		PxTransform Pose = A->Dyn->getGlobalPose();
+		Pose.p += N2P(Pos) - Pose.transform( A->Dyn->getCMassLocalPose().p );
+		A->Dyn->setGlobalPose(Pose);
+	}
+}
+
+void NxActor::setMass( NxReal Mass )
+{
+	NpActor* A = Np(this);
+	if( A->Dyn && Mass > 0.0f )
+	{
+		A->Dyn->setMass(Mass);
+	}
+}
+
+NxReal NxActor::getMass() const						{ const NpActor* A = Np(this); return A->Dyn ? A->Dyn->getMass() : 0.0f; }
+
+void NxActor::setMassSpaceInertiaTensor( const NxVec3& Inertia )
+{
+	NpActor* A = Np(this);
+	if( A->Dyn && Inertia.x > 0.0f && Inertia.y > 0.0f && Inertia.z > 0.0f )
+	{
+		A->Dyn->setMassSpaceInertiaTensor( N2P(Inertia) );
+	}
+}
+
+NxVec3 NxActor::getMassSpaceInertiaTensor() const
+{
+	const NpActor* A = Np(this);
+	return A->Dyn ? P2N( A->Dyn->getMassSpaceInertiaTensor() ) : NxVec3( 0.0f, 0.0f, 0.0f );
+}
+
+static NxMat33 NpWorldInertia( const NpActor* A, bool bInverse )
+{
+	NxMat33 Result( NX_ZERO_MATRIX );
+	if( A->Dyn )
+	{
+		const PxVec3 I = A->Dyn->getMassSpaceInertiaTensor();
+		const NxMat33 R = P2NRot( (A->Dyn->getGlobalPose() * A->Dyn->getCMassLocalPose()).q );
+		NxMat33 D( NX_ZERO_MATRIX );
+		D(0,0) = bInverse ? (I.x > 0.0f ? 1.0f / I.x : 0.0f) : I.x;
+		D(1,1) = bInverse ? (I.y > 0.0f ? 1.0f / I.y : 0.0f) : I.y;
+		D(2,2) = bInverse ? (I.z > 0.0f ? 1.0f / I.z : 0.0f) : I.z;
+		NxMat33 Rt;
+		Rt.setTransposed(R);
+		Result = R * D * Rt;
+	}
+	return Result;
+}
+
+NxMat33 NxActor::getGlobalInertiaTensor() const		{ return NpWorldInertia( Np(this), false ); }
+NxMat33 NxActor::getGlobalInertiaTensorInverse() const	{ return NpWorldInertia( Np(this), true ); }
+
+bool NxActor::updateMassFromShapes( NxReal Density, NxReal TotalMass )
+{
+	NpActor* A = Np(this);
+	if( !A->Dyn || !A->Dyn->getNbShapes() )
+	{
+		return false;
+	}
+	if( Density > 0.0f )
+	{
+		return PxRigidBodyExt::updateMassAndInertia( *A->Dyn, Density );
+	}
+	if( TotalMass > 0.0f )
+	{
+		return PxRigidBodyExt::setMassAndUpdateInertia( *A->Dyn, TotalMass );
+	}
+	return false;
+}
+
+// Motion.
+
+void NxActor::setLinearDamping( NxReal Damping )	{ NpActor* A = Np(this); if( A->Dyn ) A->Dyn->setLinearDamping( Damping > 0.0f ? Damping : 0.0f ); }
+NxReal NxActor::getLinearDamping() const			{ const NpActor* A = Np(this); return A->Dyn ? A->Dyn->getLinearDamping() : 0.0f; }
+void NxActor::setAngularDamping( NxReal Damping )	{ NpActor* A = Np(this); if( A->Dyn ) A->Dyn->setAngularDamping( Damping > 0.0f ? Damping : 0.0f ); }
+NxReal NxActor::getAngularDamping() const			{ const NpActor* A = Np(this); return A->Dyn ? A->Dyn->getAngularDamping() : 0.0f; }
+void NxActor::setMaxAngularVelocity( NxReal MaxVel )	{ NpActor* A = Np(this); if( A->Dyn && MaxVel > 0.0f ) A->Dyn->setMaxAngularVelocity(MaxVel); }
+NxReal NxActor::getMaxAngularVelocity() const		{ const NpActor* A = Np(this); return A->Dyn ? A->Dyn->getMaxAngularVelocity() : 0.0f; }
+void NxActor::setCCDMotionThreshold( NxReal Threshold )	{}
+NxReal NxActor::getCCDMotionThreshold() const		{ return 0.0f; }
+
+void NxActor::setLinearVelocity( const NxVec3& Vel )
+{
+	NpActor* A = Np(this);
+	if( A->CanMove() )
+	{
+		A->Dyn->setLinearVelocity( N2P(Vel) );
+	}
+}
+
+void NxActor::setAngularVelocity( const NxVec3& Vel )
+{
+	NpActor* A = Np(this);
+	if( A->CanMove() )
+	{
+		A->Dyn->setAngularVelocity( N2P(Vel) );
+	}
+}
+
+NxVec3 NxActor::getLinearVelocity() const			{ const NpActor* A = Np(this); return A->Dyn ? P2N( A->Dyn->getLinearVelocity() ) : NxVec3( 0.0f, 0.0f, 0.0f ); }
+NxVec3 NxActor::getAngularVelocity() const			{ const NpActor* A = Np(this); return A->Dyn ? P2N( A->Dyn->getAngularVelocity() ) : NxVec3( 0.0f, 0.0f, 0.0f ); }
+
+void NxActor::setLinearMomentum( const NxVec3& Momentum )
+{
+	const NxReal Mass = getMass();
+	if( Mass > 0.0f )
+	{
+		setLinearVelocity( Momentum / Mass );
+	}
+}
+
+void NxActor::setAngularMomentum( const NxVec3& Momentum )
+{
+	setAngularVelocity( getGlobalInertiaTensorInverse() * Momentum );
+}
+
+NxVec3 NxActor::getLinearMomentum() const			{ return getLinearVelocity() * getMass(); }
+NxVec3 NxActor::getAngularMomentum() const			{ return getGlobalInertiaTensor() * getAngularVelocity(); }
+
+NxVec3 NxActor::getPointVelocity( const NxVec3& Point ) const
+{
+	const NpActor* A = Np(this);
+	if( !A->Dyn )
+	{
+		return NxVec3( 0.0f, 0.0f, 0.0f );
+	}
+	return P2N( PxRigidBodyExt::getVelocityAtPos( *A->Dyn, N2P(Point) ) );
+}
+
+NxVec3 NxActor::getLocalPointVelocity( const NxVec3& Point ) const
+{
+	const NpActor* A = Np(this);
+	return getPointVelocity( P2N( A->Px->getGlobalPose().transform( N2P(Point) ) ) );
+}
+
+// Forces. A force acts through the frame's steps; an impulse or a change of velocity acts once.
+
+static void NpAddForce( NpActor* A, const PxVec3& Force, const PxVec3* WorldPos, NxForceMode Mode, bool bWakeUp )
+{
+	if( !A->CanMove() )
+	{
+		return;
+	}
+	PxVec3 Torque(0.0f);
+	if( WorldPos )
+	{
+		const PxVec3 Com = A->Dyn->getGlobalPose().transform( A->Dyn->getCMassLocalPose().p );
+		Torque = (*WorldPos - Com).cross(Force);
+	}
+	switch( Mode )
+	{
+		case NX_FORCE:
+			A->AddFrameForce( Force, Torque, NX_FORCE, bWakeUp );
+			break;
+		case NX_ACCELERATION:
+			if( WorldPos )
+			{
+				// at a point: the force that gives the centre this acceleration
+				A->AddFrameForce( Force * A->Dyn->getMass(), Torque * A->Dyn->getMass(), NX_FORCE, bWakeUp );
+			}
+			else
+			{
+				A->AddFrameForce( Force, Torque, NX_ACCELERATION, bWakeUp );
+			}
+			break;
+		case NX_IMPULSE:
+		case NX_SMOOTH_IMPULSE:
+			if( WorldPos )
+			{
+				PxRigidBodyExt::addForceAtPos( *A->Dyn, Force, *WorldPos, PxForceMode::eIMPULSE, bWakeUp );
+			}
+			else
+			{
+				A->Dyn->addForce( Force, PxForceMode::eIMPULSE, bWakeUp );
+			}
+			break;
+		default:
+			if( WorldPos )
+			{
+				PxRigidBodyExt::addForceAtPos( *A->Dyn, Force * A->Dyn->getMass(), *WorldPos, PxForceMode::eIMPULSE, bWakeUp );
+			}
+			else
+			{
+				A->Dyn->addForce( Force, PxForceMode::eVELOCITY_CHANGE, bWakeUp );
+			}
+			break;
+	}
+}
+
+void NxActor::addForce( const NxVec3& Force, NxForceMode Mode, bool bWakeUp )
+{
+	NpAddForce( Np(this), N2P(Force), 0, Mode, bWakeUp );
+}
+
+void NxActor::addLocalForce( const NxVec3& Force, NxForceMode Mode, bool bWakeUp )
+{
+	NpActor* A = Np(this);
+	NpAddForce( A, A->Px->getGlobalPose().q.rotate( N2P(Force) ), 0, Mode, bWakeUp );
+}
+
+void NxActor::addForceAtPos( const NxVec3& Force, const NxVec3& Pos, NxForceMode Mode, bool bWakeUp )
+{
+	const PxVec3 WorldPos = N2P(Pos);
+	NpAddForce( Np(this), N2P(Force), &WorldPos, Mode, bWakeUp );
+}
+
+void NxActor::addForceAtLocalPos( const NxVec3& Force, const NxVec3& Pos, NxForceMode Mode, bool bWakeUp )
+{
+	NpActor* A = Np(this);
+	const PxVec3 WorldPos = A->Px->getGlobalPose().transform( N2P(Pos) );
+	NpAddForce( A, N2P(Force), &WorldPos, Mode, bWakeUp );
+}
+
+void NxActor::addLocalForceAtPos( const NxVec3& Force, const NxVec3& Pos, NxForceMode Mode, bool bWakeUp )
+{
+	NpActor* A = Np(this);
+	const PxVec3 WorldPos = N2P(Pos);
+	NpAddForce( A, A->Px->getGlobalPose().q.rotate( N2P(Force) ), &WorldPos, Mode, bWakeUp );
+}
+
+void NxActor::addLocalForceAtLocalPos( const NxVec3& Force, const NxVec3& Pos, NxForceMode Mode, bool bWakeUp )
+{
+	NpActor* A = Np(this);
+	const PxTransform Pose = A->Px->getGlobalPose();
+	const PxVec3 WorldPos = Pose.transform( N2P(Pos) );
+	NpAddForce( A, Pose.q.rotate( N2P(Force) ), &WorldPos, Mode, bWakeUp );
+}
+
+static void NpAddTorque( NpActor* A, const PxVec3& Torque, NxForceMode Mode, bool bWakeUp )
+{
+	if( !A->CanMove() )
+	{
+		return;
+	}
+	switch( Mode )
+	{
+		case NX_FORCE:
+			A->AddFrameForce( PxVec3(0.0f), Torque, NX_FORCE, bWakeUp );
+			break;
+		case NX_ACCELERATION:
+			A->AddFrameForce( PxVec3(0.0f), Torque, NX_ACCELERATION, bWakeUp );
+			break;
+		case NX_IMPULSE:
+		case NX_SMOOTH_IMPULSE:
+			A->Dyn->addTorque( Torque, PxForceMode::eIMPULSE, bWakeUp );
+			break;
+		default:
+			A->Dyn->addTorque( Torque, PxForceMode::eVELOCITY_CHANGE, bWakeUp );
+			break;
+	}
+}
+
+void NxActor::addTorque( const NxVec3& Torque, NxForceMode Mode, bool bWakeUp )
+{
+	NpAddTorque( Np(this), N2P(Torque), Mode, bWakeUp );
+}
+
+void NxActor::addLocalTorque( const NxVec3& Torque, NxForceMode Mode, bool bWakeUp )
+{
+	NpActor* A = Np(this);
+	NpAddTorque( A, A->Px->getGlobalPose().q.rotate( N2P(Torque) ), Mode, bWakeUp );
+}
+
+// Sleep.
+
+bool NxActor::isSleeping() const
+{
+	const NpActor* A = Np(this);
+	return A->Dyn ? (A->Px->getScene() ? A->Dyn->isSleeping() : true) : true;
+}
+
+bool NxActor::isGroupSleeping() const				{ return isSleeping(); }
+NxReal NxActor::getSleepLinearVelocity() const		{ return Np(this)->SleepLinVel; }
+void NxActor::setSleepLinearVelocity( NxReal Threshold )	{ Np(this)->SleepLinVel = Threshold; }
+NxReal NxActor::getSleepAngularVelocity() const		{ return Np(this)->SleepAngVel; }
+void NxActor::setSleepAngularVelocity( NxReal Threshold )	{ Np(this)->SleepAngVel = Threshold; }
+NxReal NxActor::getSleepEnergyThreshold() const		{ const NpActor* A = Np(this); return A->Dyn ? A->Dyn->getSleepThreshold() : 0.0f; }
+
+void NxActor::setSleepEnergyThreshold( NxReal Threshold )
+{
+	NpActor* A = Np(this);
+	if( A->Dyn && Threshold >= 0.0f )
+	{
+		A->Dyn->setSleepThreshold(Threshold);
+	}
+}
+
+void NxActor::wakeUp( NxReal WakeCounterValue )
+{
+	NpActor* A = Np(this);
+	if( A->CanMove() && A->Px->getScene() )
+	{
+		A->Dyn->wakeUp();
+		if( WakeCounterValue > 0.0f )
+		{
+			A->Dyn->setWakeCounter(WakeCounterValue);
+		}
+	}
+}
+
+void NxActor::putToSleep()
+{
+	NpActor* A = Np(this);
+	if( A->CanMove() && A->Px->getScene() )
+	{
+		A->Dyn->putToSleep();
+	}
+}
+
+void NxActor::setSolverIterationCount( NxU32 Count )
+{
+	NpActor* A = Np(this);
+	if( A->Dyn && Count )
+	{
+		A->Dyn->setSolverIterationCounts( Count, 1 );
+	}
+}
+
+NxU32 NxActor::getSolverIterationCount() const
+{
+	const NpActor* A = Np(this);
+	PxU32 Pos = 4, Vel = 1;
+	if( A->Dyn )
+	{
+		A->Dyn->getSolverIterationCounts( Pos, Vel );
+	}
+	return Pos;
+}
+
+void NxActor::recomputeAdaptiveForceCounters()
+{
+}

@@ -1,0 +1,982 @@
+/*=============================================================================
+	NxCompatScene.cpp: the scene: which shapes collide, contact reports, stepping, materials, ray queries.
+=============================================================================*/
+
+#include "NxCompatInternal.h"
+
+/*-----------------------------------------------------------------------------
+	Filtering. Every pair goes to pairFound, which has the two shapes and decides as PhysX 2 did: shape and actor
+	flags, collision groups, the groups-mask equation, the flags of the pair of actors and of their groups.
+-----------------------------------------------------------------------------*/
+
+static PxFilterFlags NpFilterShader( PxFilterObjectAttributes Attributes0, PxFilterData FilterData0, PxFilterObjectAttributes Attributes1, PxFilterData FilterData1,
+	PxPairFlags& PairFlags, const void* ConstantBlock, PxU32 ConstantBlockSize )
+{
+	PairFlags = PxPairFlag::eCONTACT_DEFAULT;
+	return PxFilterFlag::eCALLBACK;
+}
+
+static inline NxU32 FilterOp( NxFilterOp Op, NxU32 A, NxU32 B )
+{
+	switch( Op )
+	{
+		case NX_FILTEROP_AND:	return A & B;
+		case NX_FILTEROP_OR:	return A | B;
+		case NX_FILTEROP_XOR:	return A ^ B;
+		case NX_FILTEROP_NAND:	return ~(A & B);
+		case NX_FILTEROP_NOR:	return ~(A | B);
+		case NX_FILTEROP_NXOR:	return ~(A ^ B);
+		default:				return A & B;
+	}
+}
+
+bool NpScene::MasksCollide( const NxGroupsMask& A, const NxGroupsMask& B ) const
+{
+	const NxU32 G0[4] = { FilterOp( FilterOp0, A.bits0, FilterK0.bits0 ), FilterOp( FilterOp0, A.bits1, FilterK0.bits1 ), FilterOp( FilterOp0, A.bits2, FilterK0.bits2 ), FilterOp( FilterOp0, A.bits3, FilterK0.bits3 ) };
+	const NxU32 G1[4] = { FilterOp( FilterOp1, B.bits0, FilterK1.bits0 ), FilterOp( FilterOp1, B.bits1, FilterK1.bits1 ), FilterOp( FilterOp1, B.bits2, FilterK1.bits2 ), FilterOp( FilterOp1, B.bits3, FilterK1.bits3 ) };
+	NxU32 Result;
+	if( FilterOp2 == NX_FILTEROP_SWAP_AND )
+	{
+		// the halves of one mask against the other halves of the other
+		Result = (G0[0] & G1[2]) | (G0[1] & G1[3]) | (G0[2] & G1[0]) | (G0[3] & G1[1]);
+	}
+	else
+	{
+		Result = FilterOp( FilterOp2, G0[0], G1[0] ) | FilterOp( FilterOp2, G0[1], G1[1] ) | FilterOp( FilterOp2, G0[2], G1[2] ) | FilterOp( FilterOp2, G0[3], G1[3] );
+	}
+	return (Result != 0) == bFilterBool;
+}
+
+NxU32 NpScene::PairFlags( NpActor* A, NpActor* B ) const
+{
+	NxU32 Flags = ActorGroupPairFlags[A->Group & 31][B->Group & 31];
+	if( !ActorPairFlags.empty() )
+	{
+		const std::pair<NpActor*,NpActor*> Key = A < B ? std::make_pair(A,B) : std::make_pair(B,A);
+		std::map<std::pair<NpActor*,NpActor*>,NxU32>::const_iterator It = ActorPairFlags.find(Key);
+		if( It != ActorPairFlags.end() )
+		{
+			Flags |= It->second;
+		}
+	}
+	return Flags;
+}
+
+PxFilterFlags NpScene::pairFound( PxU32 PairID, PxFilterObjectAttributes Attributes0, PxFilterData FilterData0, const PxActor* A0, const PxShape* S0,
+	PxFilterObjectAttributes Attributes1, PxFilterData FilterData1, const PxActor* A1, const PxShape* S1, PxPairFlags& OutPairFlags )
+{
+	NpShape* ShapeA = S0 ? (NpShape*)S0->userData : 0;
+	NpShape* ShapeB = S1 ? (NpShape*)S1->userData : 0;
+	if( !ShapeA || !ShapeB )
+	{
+		return PxFilterFlag::eSUPPRESS;
+	}
+	NpActor* ActorA = ShapeA->Actor;
+	NpActor* ActorB = ShapeB->Actor;
+	if( (ShapeA->Flags | ShapeB->Flags) & NX_SF_DISABLE_COLLISION )
+	{
+		return PxFilterFlag::eSUPPRESS;
+	}
+	if( (ActorA->ActorFlags | ActorB->ActorFlags) & NX_AF_DISABLE_COLLISION )
+	{
+		return PxFilterFlag::eSUPPRESS;
+	}
+	if( !GroupCollision[ShapeA->Group & 31][ShapeB->Group & 31] || !MasksCollide( ShapeA->Mask, ShapeB->Mask ) )
+	{
+		return PxFilterFlag::eSUPPRESS;
+	}
+	const NxU32 Flags = PairFlags( ActorA, ActorB );
+	if( Flags & NX_IGNORE_PAIR )
+	{
+		return PxFilterFlag::eSUPPRESS;
+	}
+	OutPairFlags = PxPairFlag::eDETECT_DISCRETE_CONTACT;
+	const bool bResponse = !((ActorA->ActorFlags | ActorB->ActorFlags) & NX_AF_DISABLE_RESPONSE) && !((ShapeA->Flags | ShapeB->Flags) & NX_SF_DISABLE_RESPONSE);
+	if( bResponse )
+	{
+		OutPairFlags |= PxPairFlag::eSOLVE_CONTACT;
+	}
+	if( Desc.userContactReport )
+	{
+		if( Flags & NX_NOTIFY_ON_START_TOUCH )
+		{
+			OutPairFlags |= PxPairFlag::eNOTIFY_TOUCH_FOUND | PxPairFlag::eNOTIFY_CONTACT_POINTS;
+		}
+		if( Flags & NX_NOTIFY_ON_TOUCH )
+		{
+			OutPairFlags |= PxPairFlag::eNOTIFY_TOUCH_PERSISTS | PxPairFlag::eNOTIFY_CONTACT_POINTS;
+		}
+		if( Flags & NX_NOTIFY_ON_END_TOUCH )
+		{
+			OutPairFlags |= PxPairFlag::eNOTIFY_TOUCH_LOST;
+		}
+	}
+	if( (Flags & NX_NOTIFY_CONTACT_MODIFICATION) && Desc.userContactModify )
+	{
+		OutPairFlags |= PxPairFlag::eMODIFY_CONTACTS;
+	}
+	return PxFilterFlag::eDEFAULT;
+}
+
+/*-----------------------------------------------------------------------------
+	Reports.
+-----------------------------------------------------------------------------*/
+
+void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair* Pairs, PxU32 NbPairs )
+{
+	if( !Desc.userContactReport || (Header.flags & (PxContactPairHeaderFlag::eREMOVED_ACTOR_0 | PxContactPairHeaderFlag::eREMOVED_ACTOR_1)) )
+	{
+		return;
+	}
+	NpActor* ActorA = Header.actors[0] ? (NpActor*)Header.actors[0]->userData : 0;
+	NpActor* ActorB = Header.actors[1] ? (NpActor*)Header.actors[1]->userData : 0;
+	if( !ActorA || !ActorB )
+	{
+		return;
+	}
+	NxContactStreamData Stream;
+	NxContactPair Pair;
+	Pair.actors[0] = ActorA;
+	Pair.actors[1] = ActorB;
+	Pair.sumNormalForce.zero();
+	Pair.sumFrictionForce.zero();
+	NxU32 Events = 0;
+	const NxReal InvDt = StepDt > 0.0f ? 1.0f / StepDt : 0.0f;
+	std::vector<PxContactPairPoint> Points;
+	for( PxU32 i=0; i<NbPairs; i++ )
+	{
+		const PxContactPair& In = Pairs[i];
+		if( In.flags & (PxContactPairFlag::eREMOVED_SHAPE_0 | PxContactPairFlag::eREMOVED_SHAPE_1) )
+		{
+			continue;
+		}
+		if( In.events & PxPairFlag::eNOTIFY_TOUCH_FOUND )
+		{
+			Events |= NX_NOTIFY_ON_START_TOUCH;
+		}
+		if( In.events & PxPairFlag::eNOTIFY_TOUCH_PERSISTS )
+		{
+			Events |= NX_NOTIFY_ON_TOUCH;
+		}
+		if( In.events & PxPairFlag::eNOTIFY_TOUCH_LOST )
+		{
+			Events |= NX_NOTIFY_ON_END_TOUCH;
+		}
+		NpContactShapePair Out;
+		Out.Shapes[0] = (NpShape*)In.shapes[0]->userData;
+		Out.Shapes[1] = (NpShape*)In.shapes[1]->userData;
+		if( !Out.Shapes[0] || !Out.Shapes[1] )
+		{
+			continue;
+		}
+		Points.resize( In.contactCount );
+		const PxU32 Count = In.contactCount ? In.extractContacts( &Points[0], In.contactCount ) : 0;
+		for( PxU32 p=0; p<Count; p++ )
+		{
+			// a patch is a run of points with one normal
+			const NxVec3 Normal = P2N( Points[p].normal );
+			if( Out.Patches.empty() || Out.Patches.back().Normal.dot(Normal) < 0.999f )
+			{
+				NpContactPatch Patch;
+				Patch.Normal = Normal;
+				Out.Patches.push_back(Patch);
+			}
+			NpContactPoint Point;
+			Point.Point = P2N( Points[p].position );
+			Point.Separation = Points[p].separation;
+			Point.Force = Points[p].impulse.magnitude() * InvDt;
+			Point.Feature0 = Points[p].internalFaceIndex0;
+			Point.Feature1 = Points[p].internalFaceIndex1;
+			Out.Patches.back().Points.push_back(Point);
+			Pair.sumNormalForce += P2N( Points[p].impulse ) * InvDt;
+		}
+		Stream.Pairs.push_back(Out);
+	}
+	if( Events )
+	{
+		Pair.stream = &Stream;
+		Desc.userContactReport->onContactNotify( Pair, Events );
+	}
+}
+
+void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
+{
+	if( !Desc.userContactModify )
+	{
+		return;
+	}
+	for( PxU32 i=0; i<Count; i++ )
+	{
+		PxContactModifyPair& Pair = Pairs[i];
+		const NpShape* ShapeA = (const NpShape*)Pair.shape[0]->userData;
+		const NpShape* ShapeB = (const NpShape*)Pair.shape[1]->userData;
+		if( !ShapeA || !ShapeB )
+		{
+			continue;
+		}
+		for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+		{
+			NxContactCallbackData Data;
+			Data.minImpulse = 0.0f;
+			Data.maxImpulse = Pair.contacts.getMaxImpulse(c);
+			Data.error = P2N( Pair.contacts.getNormal(c) ) * Pair.contacts.getSeparation(c);
+			Data.target = P2N( Pair.contacts.getTargetVelocity(c) );
+			Data.localpos0 = P2N( Pair.transform[0].transformInv( Pair.contacts.getPoint(c) ) );
+			Data.localpos1 = P2N( Pair.transform[1].transformInv( Pair.contacts.getPoint(c) ) );
+			Data.localorientation0.id();
+			Data.localorientation1.id();
+			Data.staticFriction0 = Data.staticFriction1 = Pair.contacts.getStaticFriction(c);
+			Data.dynamicFriction0 = Data.dynamicFriction1 = Pair.contacts.getDynamicFriction(c);
+			Data.restitution = Pair.contacts.getRestitution(c);
+			NxU32 Changed = 0;
+			const bool bKeep = Desc.userContactModify->onContactConstraint( Changed, ShapeA, ShapeB, Pair.contacts.getInternalFaceIndex0(c), Pair.contacts.getInternalFaceIndex1(c), Data );
+			if( !bKeep )
+			{
+				Pair.contacts.ignore(c);
+				continue;
+			}
+			if( Changed & NX_CCC_MAXIMPULSE )
+			{
+				Pair.contacts.setMaxImpulse( c, Data.maxImpulse );
+			}
+			if( Changed & NX_CCC_TARGET )
+			{
+				Pair.contacts.setTargetVelocity( c, N2P(Data.target) );
+			}
+			if( Changed & (NX_CCC_STATICFRICTION0 | NX_CCC_STATICFRICTION1) )
+			{
+				Pair.contacts.setStaticFriction( c, 0.5f * (Data.staticFriction0 + Data.staticFriction1) );
+			}
+			if( Changed & (NX_CCC_DYNAMICFRICTION0 | NX_CCC_DYNAMICFRICTION1) )
+			{
+				Pair.contacts.setDynamicFriction( c, 0.5f * (Data.dynamicFriction0 + Data.dynamicFriction1) );
+			}
+			if( Changed & NX_CCC_RESTITUTION )
+			{
+				Pair.contacts.setRestitution( c, Data.restitution );
+			}
+		}
+	}
+}
+
+void NpScene::onConstraintBreak( PxConstraintInfo* Constraints, PxU32 Count )
+{
+	for( PxU32 i=0; i<Count; i++ )
+	{
+		if( Constraints[i].type != PxConstraintExtIDs::eJOINT || !Constraints[i].externalReference )
+		{
+			continue;
+		}
+		PxJoint* Joint = (PxJoint*)Constraints[i].externalReference;
+		NpJoint* Np = (NpJoint*)Joint->userData;
+		if( Np && !Np->bBroken )
+		{
+			Np->bBroken = true;
+			if( Desc.userNotify )
+			{
+				PxReal Force = 0.0f, Torque = 0.0f;
+				Joint->getBreakForce( Force, Torque );
+				Desc.userNotify->onJointBreak( Force, *Np );
+			}
+		}
+	}
+}
+
+/*-----------------------------------------------------------------------------
+	Construction.
+-----------------------------------------------------------------------------*/
+
+NpScene::NpScene( const NxSceneDesc& InDesc )
+:	Px(0), Dispatcher(0), Desc(InDesc)
+,	FilterOp0(NX_FILTEROP_AND), FilterOp1(NX_FILTEROP_AND), FilterOp2(NX_FILTEROP_AND), bFilterBool(false)
+,	MaxTimestep(InDesc.maxTimestep), MaxIter(InDesc.maxIter), TimeStepMethod(InDesc.timeStepMethod)
+,	TimeAccumulator(0.0f), PendingTime(0.0f), bSimulating(false), LastSubSteps(0), StepDt(InDesc.maxTimestep)
+{
+	userData = InDesc.userData;
+	for( int i=0; i<32; i++ )
+	{
+		for( int j=0; j<32; j++ )
+		{
+			ActorGroupPairFlags[i][j] = 0;
+			GroupCollision[i][j] = true;
+		}
+	}
+	if( !GNp.Physics )
+	{
+		return;
+	}
+	PxSceneDesc PxDesc( GNp.Physics->getTolerancesScale() );
+	PxDesc.gravity = N2P( InDesc.gravity );
+	// no threads of PhysX's own: a step runs on the thread that asks for it (there may be no other: a web page)
+	Dispatcher = PxDefaultCpuDispatcherCreate(0);
+	PxDesc.cpuDispatcher = Dispatcher;
+	PxDesc.filterShader = NpFilterShader;
+	PxDesc.filterCallback = this;
+	PxDesc.simulationEventCallback = this;
+	PxDesc.contactModifyCallback = this;
+	// a body slower than this does not bounce (PhysX 2's parameter is the negative of the speed)
+	if( GNp.Params[NX_BOUNCE_THRESHOLD] != 0.0f )
+	{
+		PxDesc.bounceThresholdVelocity = ::fabsf( GNp.Params[NX_BOUNCE_THRESHOLD] );
+	}
+	Px = GNp.Physics->createScene(PxDesc);
+	if( !Px )
+	{
+		return;
+	}
+	// material 0 is the scene's default
+	Materials.push_back( new NpMaterial( this, 0 ) );
+}
+
+NpScene::~NpScene()
+{
+	for( size_t i=0; i<Queries.size(); i++ )
+	{
+		delete Queries[i];
+	}
+	while( !Joints.empty() )
+	{
+		releaseJoint( *Joints.back() );
+	}
+	while( !Effectors.empty() )
+	{
+		releaseEffector( *Effectors.back() );
+	}
+	while( !Actors.empty() )
+	{
+		releaseActor( *Actors.back() );
+	}
+	for( size_t i=0; i<Materials.size(); i++ )
+	{
+		if( Materials[i] )
+		{
+			if( Materials[i]->Px )
+			{
+				Materials[i]->Px->release();
+			}
+			delete Materials[i];
+		}
+	}
+	if( Px )
+	{
+		Px->release();
+	}
+	if( Dispatcher )
+	{
+		Dispatcher->release();
+	}
+}
+
+bool NxScene::saveToDesc( NxSceneDesc& OutDesc ) const
+{
+	OutDesc = Np(this)->Desc;
+	return true;
+}
+
+NxU32 NxScene::getFlags() const						{ return Np(this)->Desc.flags; }
+NxSimulationType NxScene::getSimType() const		{ return NX_SIMULATION_SW; }
+
+void NxScene::setGravity( const NxVec3& Gravity )
+{
+	NpScene* S = Np(this);
+	S->Desc.gravity = Gravity;
+	S->Px->setGravity( N2P(Gravity) );
+}
+
+void NxScene::getGravity( NxVec3& Gravity )			{ Gravity = Np(this)->Desc.gravity; }
+
+NxCompartment* NxScene::createCompartment( const NxCompartmentDesc& InDesc )
+{
+	return &Np(this)->Compartments[InDesc.type & 3];
+}
+
+NxU32 NxScene::getNbCompartments() const			{ return 0; }
+
+void NxScene::setUserContactReport( NxUserContactReport* Report )	{ Np(this)->Desc.userContactReport = Report; }
+NxUserContactReport* NxScene::getUserContactReport() const			{ return Np(this)->Desc.userContactReport; }
+void NxScene::setUserNotify( NxUserNotify* Notify )					{ Np(this)->Desc.userNotify = Notify; }
+NxUserNotify* NxScene::getUserNotify() const						{ return Np(this)->Desc.userNotify; }
+void NxScene::setUserContactModify( NxUserContactModify* Modify )	{ Np(this)->Desc.userContactModify = Modify; }
+NxUserContactModify* NxScene::getUserContactModify() const			{ return Np(this)->Desc.userContactModify; }
+
+/*-----------------------------------------------------------------------------
+	Pair flags and the filter equation.
+-----------------------------------------------------------------------------*/
+
+void NxScene::setActorPairFlags( NxActor& ActorA, NxActor& ActorB, NxU32 Flags )
+{
+	NpScene* S = Np(this);
+	NpActor* A = Np(&ActorA);
+	NpActor* B = Np(&ActorB);
+	const std::pair<NpActor*,NpActor*> Key = A < B ? std::make_pair(A,B) : std::make_pair(B,A);
+	if( Flags )
+	{
+		S->ActorPairFlags[Key] = Flags;
+	}
+	else
+	{
+		S->ActorPairFlags.erase(Key);
+	}
+	A->ResetFiltering();
+	B->ResetFiltering();
+}
+
+NxU32 NxScene::getActorPairFlags( NxActor& ActorA, NxActor& ActorB ) const
+{
+	const NpScene* S = Np(this);
+	NpActor* A = Np(&ActorA);
+	NpActor* B = Np(&ActorB);
+	const std::pair<NpActor*,NpActor*> Key = A < B ? std::make_pair(A,B) : std::make_pair(B,A);
+	std::map<std::pair<NpActor*,NpActor*>,NxU32>::const_iterator It = S->ActorPairFlags.find(Key);
+	return It != S->ActorPairFlags.end() ? It->second : 0;
+}
+
+void NxScene::setShapePairFlags( NxShape& ShapeA, NxShape& ShapeB, NxU32 Flags )
+{
+	// (pairs of shapes are not kept apart from their actors' pair)
+	setActorPairFlags( ShapeA.getActor(), ShapeB.getActor(), Flags );
+}
+
+NxU32 NxScene::getShapePairFlags( NxShape& ShapeA, NxShape& ShapeB ) const
+{
+	return getActorPairFlags( ShapeA.getActor(), ShapeB.getActor() );
+}
+
+void NxScene::setGroupCollisionFlag( NxCollisionGroup Group1, NxCollisionGroup Group2, bool bEnable )
+{
+	NpScene* S = Np(this);
+	S->GroupCollision[Group1 & 31][Group2 & 31] = bEnable;
+	S->GroupCollision[Group2 & 31][Group1 & 31] = bEnable;
+}
+
+bool NxScene::getGroupCollisionFlag( NxCollisionGroup Group1, NxCollisionGroup Group2 ) const
+{
+	return Np(this)->GroupCollision[Group1 & 31][Group2 & 31];
+}
+
+void NxScene::setActorGroupPairFlags( NxActorGroup Group1, NxActorGroup Group2, NxU32 Flags )
+{
+	NpScene* S = Np(this);
+	S->ActorGroupPairFlags[Group1 & 31][Group2 & 31] = Flags;
+	S->ActorGroupPairFlags[Group2 & 31][Group1 & 31] = Flags;
+}
+
+NxU32 NxScene::getActorGroupPairFlags( NxActorGroup Group1, NxActorGroup Group2 ) const
+{
+	return Np(this)->ActorGroupPairFlags[Group1 & 31][Group2 & 31];
+}
+
+void NxScene::setDominanceGroupPair( NxDominanceGroup Group1, NxDominanceGroup Group2, NxReal Dominance0, NxReal Dominance1 )
+{
+	Np(this)->Px->setDominanceGroupPair( (PxDominanceGroup)Group1, (PxDominanceGroup)Group2, PxDominanceGroupPair( (PxU8)Dominance0, (PxU8)Dominance1 ) );
+}
+
+void NxScene::setFilterOps( NxFilterOp Op0, NxFilterOp Op1, NxFilterOp Op2 )
+{
+	NpScene* S = Np(this);
+	S->FilterOp0 = Op0;
+	S->FilterOp1 = Op1;
+	S->FilterOp2 = Op2;
+}
+
+void NxScene::setFilterBool( bool bFlag )						{ Np(this)->bFilterBool = bFlag; }
+void NxScene::setFilterConstant0( const NxGroupsMask& Mask )	{ Np(this)->FilterK0 = Mask; }
+void NxScene::setFilterConstant1( const NxGroupsMask& Mask )	{ Np(this)->FilterK1 = Mask; }
+
+/*-----------------------------------------------------------------------------
+	Materials.
+-----------------------------------------------------------------------------*/
+
+NpMaterial::NpMaterial( NpScene* InScene, NxMaterialIndex InIndex )
+:	Px(0), Scene(InScene), Index(InIndex)
+{
+	Px = GNp.Physics->createMaterial( 0.0f, 0.0f, 0.0f );
+	Apply();
+}
+
+static PxCombineMode::Enum CombineMode( NxCombineMode Mode )
+{
+	switch( Mode )
+	{
+		case NX_CM_MIN:			return PxCombineMode::eMIN;
+		case NX_CM_MULTIPLY:	return PxCombineMode::eMULTIPLY;
+		case NX_CM_MAX:			return PxCombineMode::eMAX;
+		default:				return PxCombineMode::eAVERAGE;
+	}
+}
+
+void NpMaterial::Apply()
+{
+	if( !Px )
+	{
+		return;
+	}
+	Px->setStaticFriction( Desc.staticFriction > 0.0f ? Desc.staticFriction : 0.0f );
+	Px->setDynamicFriction( Desc.dynamicFriction > 0.0f ? Desc.dynamicFriction : 0.0f );
+	Px->setRestitution( Desc.restitution < 0.0f ? 0.0f : (Desc.restitution > 1.0f ? 1.0f : Desc.restitution) );
+	Px->setFrictionCombineMode( CombineMode( Desc.frictionCombineMode ) );
+	Px->setRestitutionCombineMode( CombineMode( Desc.restitutionCombineMode ) );
+	Px->setFlag( PxMaterialFlag::eDISABLE_FRICTION, (Desc.flags & NX_MF_DISABLE_FRICTION) != 0 );
+	Px->setFlag( PxMaterialFlag::eDISABLE_STRONG_FRICTION, (Desc.flags & NX_MF_DISABLE_STRONG_FRICTION) != 0 );
+}
+
+NxMaterial* NxScene::createMaterial( const NxMaterialDesc& InDesc )
+{
+	NpScene* S = Np(this);
+	NpMaterial* Material = new NpMaterial( S, (NxMaterialIndex)S->Materials.size() );
+	Material->Desc = InDesc;
+	Material->Apply();
+	S->Materials.push_back(Material);
+	return Material;
+}
+
+void NxScene::releaseMaterial( NxMaterial& Material )
+{
+	// (the index stays taken: shapes may still name it)
+}
+
+NxU32 NxScene::getNbMaterials() const				{ return (NxU32)Np(this)->Materials.size(); }
+NxMaterialIndex NxScene::getHighestMaterialIndex() const	{ return (NxMaterialIndex)(Np(this)->Materials.size() - 1); }
+
+NxMaterial* NxScene::getMaterialFromIndex( NxMaterialIndex Index )
+{
+	NpScene* S = Np(this);
+	return Index < S->Materials.size() ? S->Materials[Index] : 0;
+}
+
+PxMaterial* NpScene::PxMaterialOf( NxMaterialIndex Index )
+{
+	return (Index < Materials.size() && Materials[Index]) ? Materials[Index]->Px : Materials[0]->Px;
+}
+
+NxMaterialIndex NxMaterial::getMaterialIndex()		{ return Np(this)->Index; }
+NxScene& NxMaterial::getScene() const				{ return *Np(this)->Scene; }
+void NxMaterial::loadFromDesc( const NxMaterialDesc& InDesc )	{ Np(this)->Desc = InDesc; Np(this)->Apply(); }
+void NxMaterial::saveToDesc( NxMaterialDesc& OutDesc ) const	{ OutDesc = Np(this)->Desc; }
+void NxMaterial::setDynamicFriction( NxReal v )		{ Np(this)->Desc.dynamicFriction = v; Np(this)->Apply(); }
+NxReal NxMaterial::getDynamicFriction() const		{ return Np(this)->Desc.dynamicFriction; }
+void NxMaterial::setStaticFriction( NxReal v )		{ Np(this)->Desc.staticFriction = v; Np(this)->Apply(); }
+NxReal NxMaterial::getStaticFriction() const		{ return Np(this)->Desc.staticFriction; }
+void NxMaterial::setRestitution( NxReal v )			{ Np(this)->Desc.restitution = v; Np(this)->Apply(); }
+NxReal NxMaterial::getRestitution() const			{ return Np(this)->Desc.restitution; }
+void NxMaterial::setDynamicFrictionV( NxReal v )	{ Np(this)->Desc.dynamicFrictionV = v; }
+void NxMaterial::setStaticFrictionV( NxReal v )		{ Np(this)->Desc.staticFrictionV = v; }
+void NxMaterial::setDirOfAnisotropy( const NxVec3& v )	{ Np(this)->Desc.dirOfAnisotropy = v; }
+void NxMaterial::setFlags( NxU32 Flags )			{ Np(this)->Desc.flags = Flags; Np(this)->Apply(); }
+NxU32 NxMaterial::getFlags() const					{ return Np(this)->Desc.flags; }
+void NxMaterial::setFrictionCombineMode( NxCombineMode Mode )		{ Np(this)->Desc.frictionCombineMode = Mode; Np(this)->Apply(); }
+void NxMaterial::setRestitutionCombineMode( NxCombineMode Mode )	{ Np(this)->Desc.restitutionCombineMode = Mode; Np(this)->Apply(); }
+
+/*-----------------------------------------------------------------------------
+	Lists, statistics.
+-----------------------------------------------------------------------------*/
+
+NxU32 NxScene::getNbActors() const					{ return (NxU32)Np(this)->Actors.size(); }
+NxActor** NxScene::getActors()						{ NpScene* S = Np(this); return S->Actors.empty() ? 0 : &S->Actors[0]; }
+NxU32 NxScene::getNbJoints() const					{ return (NxU32)Np(this)->Joints.size(); }
+
+NxU32 NxScene::getNbStaticShapes() const
+{
+	const NpScene* S = Np(this);
+	NxU32 Count = 0;
+	for( size_t i=0; i<S->Actors.size(); i++ )
+	{
+		if( !S->Actors[i]->isDynamic() )
+		{
+			Count += S->Actors[i]->getNbShapes();
+		}
+	}
+	return Count;
+}
+
+NxU32 NxScene::getNbDynamicShapes() const
+{
+	const NpScene* S = Np(this);
+	NxU32 Count = 0;
+	for( size_t i=0; i<S->Actors.size(); i++ )
+	{
+		if( S->Actors[i]->isDynamic() )
+		{
+			Count += S->Actors[i]->getNbShapes();
+		}
+	}
+	return Count;
+}
+
+const NxDebugRenderable* NxScene::getDebugRenderable()
+{
+	static NxDebugRenderable Empty;
+	return &Empty;
+}
+
+void NxScene::getStats( NxSceneStats& Stats ) const
+{
+	const NpScene* S = Np(this);
+	Stats = NxSceneStats();
+	Stats.numActors = (NxU32)S->Actors.size();
+	Stats.numJoints = (NxU32)S->Joints.size();
+	if( S->Px )
+	{
+		PxSimulationStatistics PxStats;
+		S->Px->getSimulationStatistics(PxStats);
+		Stats.numDynamicActors = PxStats.nbDynamicBodies;
+		Stats.numDynamicActorsInAwakeGroups = PxStats.nbActiveDynamicBodies;
+		Stats.numAxisConstraints = PxStats.nbAxisSolverConstraints;
+		Stats.numSolverBodies = PxStats.nbActiveDynamicBodies;
+	}
+}
+
+const NxSceneStats2* NxScene::getStats2() const
+{
+	static NxSceneStats2 Empty = { 0, 0 };
+	return &Empty;
+}
+
+const NxProfileData* NxScene::readProfileData( bool bClearData )
+{
+	static NxProfileData Empty = { 0, 0 };
+	return &Empty;
+}
+
+/*-----------------------------------------------------------------------------
+	Stepping. simulate() says how much time to advance; the steps run in fetchResults(), on its caller's thread,
+	in steps of the timing's fixed length as PhysX 2 took them. Forces given for the frame act in every step.
+-----------------------------------------------------------------------------*/
+
+void NxScene::setTiming( NxReal InMaxTimestep, NxU32 InMaxIter, NxTimeStepMethod Method )
+{
+	NpScene* S = Np(this);
+	S->MaxTimestep = InMaxTimestep;
+	S->MaxIter = InMaxIter;
+	S->TimeStepMethod = Method;
+}
+
+void NxScene::getTiming( NxReal& OutMaxTimestep, NxU32& OutMaxIter, NxTimeStepMethod& Method, NxU32* NumSubSteps ) const
+{
+	const NpScene* S = Np(this);
+	OutMaxTimestep = S->MaxTimestep;
+	OutMaxIter = S->MaxIter;
+	Method = S->TimeStepMethod;
+	if( NumSubSteps )
+	{
+		*NumSubSteps = S->LastSubSteps;
+	}
+}
+
+void NxScene::simulate( NxReal ElapsedTime )
+{
+	NpScene* S = Np(this);
+	S->PendingTime += ElapsedTime;
+	S->bSimulating = true;
+}
+
+bool NxScene::checkResults( NxSimulationStatus Status, bool bBlock )
+{
+	return true;
+}
+
+bool NxScene::isWritable()
+{
+	return true;
+}
+
+void NxScene::flushStream()
+{
+}
+
+void NxScene::flushCaches()
+{
+	Np(this)->Px->flushSimulation();
+}
+
+void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
+{
+	StepDt = Dt;
+	// kinematic actors move towards where they are to be at the end of the frame
+	for( size_t i=0; i<KinActors.size(); i++ )
+	{
+		NpActor* Actor = KinActors[i];
+		if( Actor->bHasKinTarget && Actor->IsKinematic() )
+		{
+			const PxTransform Now = Actor->Px->getGlobalPose();
+			PxTransform Target;
+			if( FrameFraction >= 1.0f )
+			{
+				Target = Actor->KinTarget;
+			}
+			else
+			{
+				Target.p = Now.p + (Actor->KinTarget.p - Now.p) * FrameFraction;
+				NxQuat q;
+				q.slerp( FrameFraction, P2N(Now.q), P2N(Actor->KinTarget.q) );
+				q.normalize();
+				Target.q = N2P(q);
+			}
+			Actor->Dyn->setKinematicTarget(Target);
+		}
+	}
+	for( size_t i=0; i<ForceActors.size(); i++ )
+	{
+		NpActor* Actor = ForceActors[i];
+		if( Actor->CanMove() )
+		{
+			if( !Actor->FrameForce.isZero() )
+			{
+				Actor->Dyn->addForce( Actor->FrameForce, PxForceMode::eFORCE, false );
+			}
+			if( !Actor->FrameTorque.isZero() )
+			{
+				Actor->Dyn->addTorque( Actor->FrameTorque, PxForceMode::eFORCE, false );
+			}
+			if( !Actor->FrameAccel.isZero() )
+			{
+				Actor->Dyn->addForce( Actor->FrameAccel, PxForceMode::eACCELERATION, false );
+			}
+			if( !Actor->FrameAngAccel.isZero() )
+			{
+				Actor->Dyn->addTorque( Actor->FrameAngAccel, PxForceMode::eACCELERATION, false );
+			}
+		}
+	}
+	for( size_t i=0; i<Effectors.size(); i++ )
+	{
+		Effectors[i]->Step();
+	}
+	for( size_t i=0; i<Joints.size(); i++ )
+	{
+		Joints[i]->Step(Dt);
+	}
+	for( size_t i=0; i<Wheels.size(); i++ )
+	{
+		Wheels[i]->Step(Dt);
+	}
+	Px->simulate(Dt);
+	Px->fetchResults(true);
+}
+
+bool NxScene::fetchResults( NxSimulationStatus Status, bool bBlock, NxU32* ErrorState )
+{
+	NpScene* S = Np(this);
+	if( ErrorState )
+	{
+		*ErrorState = 0;
+	}
+	if( !S->bSimulating )
+	{
+		return true;
+	}
+	S->bSimulating = false;
+	NxU32 Steps = 0;
+	NxReal Dt = S->MaxTimestep;
+	if( S->TimeStepMethod == NX_TIMESTEP_VARIABLE )
+	{
+		Steps = S->PendingTime > 0.0f ? 1 : 0;
+		Dt = S->PendingTime;
+		S->PendingTime = 0.0f;
+	}
+	else
+	{
+		S->TimeAccumulator += S->PendingTime;
+		S->PendingTime = 0.0f;
+		if( S->MaxTimestep > 0.0f )
+		{
+			Steps = (NxU32)((S->TimeAccumulator + S->MaxTimestep * 0.001f) / S->MaxTimestep);
+		}
+		if( Steps > S->MaxIter )
+		{
+			// more time than the steps allowed can take: the rest is dropped
+			Steps = S->MaxIter;
+			S->TimeAccumulator = 0.0f;
+		}
+		else
+		{
+			S->TimeAccumulator -= Steps * S->MaxTimestep;
+			if( S->TimeAccumulator < 0.0f )
+			{
+				S->TimeAccumulator = 0.0f;
+			}
+		}
+	}
+	S->LastSubSteps = Steps;
+	for( NxU32 i=0; i<Steps; i++ )
+	{
+		S->StepOnce( Dt, 1.0f / (NxReal)(Steps - i) );
+	}
+	if( Steps )
+	{
+		for( size_t i=0; i<S->ForceActors.size(); i++ )
+		{
+			NpActor* Actor = S->ForceActors[i];
+			Actor->FrameForce = Actor->FrameTorque = Actor->FrameAccel = Actor->FrameAngAccel = PxVec3(0.0f);
+			Actor->bHasFrameForces = false;
+		}
+		S->ForceActors.clear();
+		for( size_t i=0; i<S->KinActors.size(); i++ )
+		{
+			S->KinActors[i]->bHasKinTarget = false;
+		}
+		S->KinActors.clear();
+	}
+	return true;
+}
+
+/*-----------------------------------------------------------------------------
+	Rays.
+-----------------------------------------------------------------------------*/
+
+class FNpRayFilter : public PxQueryFilterCallback
+{
+public:
+	const NpScene*		Scene;
+	NxU32				Groups;
+	const NxGroupsMask*	Mask;
+
+	virtual PxQueryHitType::Enum preFilter( const PxFilterData& FilterData, const PxShape* Shape, const PxRigidActor* Actor, PxHitFlags& QueryFlags )
+	{
+		const NpShape* S = (const NpShape*)Shape->userData;
+		if( !S || (S->Flags & NX_SF_DISABLE_RAYCASTING) )
+		{
+			return PxQueryHitType::eNONE;
+		}
+		if( !(Groups & (1u << (S->Group & 31))) )
+		{
+			return PxQueryHitType::eNONE;
+		}
+		if( Mask && !Scene->MasksCollide( *Mask, S->Mask ) )
+		{
+			return PxQueryHitType::eNONE;
+		}
+		return PxQueryHitType::eBLOCK;
+	}
+	virtual PxQueryHitType::Enum postFilter( const PxFilterData& FilterData, const PxQueryHit& Hit )
+	{
+		return PxQueryHitType::eBLOCK;
+	}
+};
+
+static bool NpRaycast( const NpScene* S, const NxRay& WorldRay, NxShapesType ShapesType, NxU32 Groups, NxReal MaxDist, const NxGroupsMask* Mask, bool bAny, PxRaycastBuffer& Buffer )
+{
+	PxVec3 Dir = N2P( WorldRay.dir );
+	const PxReal Length = Dir.magnitude();
+	if( !S->Px || Length < 1.0e-6f || !(MaxDist > 0.0f) )
+	{
+		return false;
+	}
+	Dir *= 1.0f / Length;
+	if( MaxDist > 1.0e7f )
+	{
+		MaxDist = 1.0e7f;
+	}
+	FNpRayFilter Filter;
+	Filter.Scene = S;
+	Filter.Groups = Groups;
+	Filter.Mask = Mask;
+	PxQueryFilterData FilterData;
+	FilterData.flags = PxQueryFlag::ePREFILTER;
+	if( ShapesType & NX_STATIC_SHAPES )
+	{
+		FilterData.flags |= PxQueryFlag::eSTATIC;
+	}
+	if( ShapesType & NX_DYNAMIC_SHAPES )
+	{
+		FilterData.flags |= PxQueryFlag::eDYNAMIC;
+	}
+	if( bAny )
+	{
+		FilterData.flags |= PxQueryFlag::eANY_HIT;
+	}
+	return S->Px->raycast( N2P(WorldRay.orig), Dir, MaxDist, Buffer, PxHitFlag::ePOSITION | PxHitFlag::eNORMAL | PxHitFlag::eDISTANCE, FilterData, &Filter ) && Buffer.hasBlock;
+}
+
+bool NxScene::raycastAnyShape( const NxRay& WorldRay, NxShapesType ShapesType, NxU32 Groups, NxReal MaxDist, const NxGroupsMask* GroupsMask, NxShape** Cache ) const
+{
+	PxRaycastBuffer Buffer;
+	return NpRaycast( Np(this), WorldRay, ShapesType, Groups, MaxDist, GroupsMask, true, Buffer );
+}
+
+NxShape* NxScene::raycastClosestShape( const NxRay& WorldRay, NxShapesType ShapesType, NxRaycastHit& Hit, NxU32 Groups, NxReal MaxDist, NxU32 HintFlags, const NxGroupsMask* GroupsMask, NxShape** Cache ) const
+{
+	PxRaycastBuffer Buffer;
+	if( !NpRaycast( Np(this), WorldRay, ShapesType, Groups, MaxDist, GroupsMask, false, Buffer ) )
+	{
+		return 0;
+	}
+	NpShape* Shape = (NpShape*)Buffer.block.shape->userData;
+	Hit.shape = Shape;
+	Hit.worldImpact = P2N( Buffer.block.position );
+	Hit.worldNormal = P2N( Buffer.block.normal );
+	Hit.faceID = Hit.internalFaceID = Buffer.block.faceIndex;
+	Hit.distance = Buffer.block.distance;
+	Hit.u = Buffer.block.u;
+	Hit.v = Buffer.block.v;
+	Hit.materialIndex = Shape ? Shape->Material : 0;
+	Hit.flags = NX_RAYCAST_SHAPE | NX_RAYCAST_IMPACT | NX_RAYCAST_NORMAL | NX_RAYCAST_DISTANCE | NX_RAYCAST_FACE_INDEX | NX_RAYCAST_MATERIAL;
+	return Shape;
+}
+
+NxSceneQuery* NxScene::createSceneQuery( const NxSceneQueryDesc& InDesc )
+{
+	NpScene* S = Np(this);
+	NpSceneQuery* Query = new NpSceneQuery( S, InDesc );
+	S->Queries.push_back(Query);
+	return Query;
+}
+
+bool NxScene::releaseSceneQuery( NxSceneQuery& Query )
+{
+	NpScene* S = Np(this);
+	NpSceneQuery* Q = static_cast<NpSceneQuery*>(&Query);
+	for( size_t i=0; i<S->Queries.size(); i++ )
+	{
+		if( S->Queries[i] == Q )
+		{
+			S->Queries.erase( S->Queries.begin() + i );
+			delete Q;
+			return true;
+		}
+	}
+	return false;
+}
+
+NxSceneQueryReport* NxSceneQuery::getReport()			{ return static_cast<NpSceneQuery*>(this)->Desc.report; }
+NxSceneQueryExecuteMode NxSceneQuery::getExecuteMode()	{ return static_cast<NpSceneQuery*>(this)->Desc.executeMode; }
+
+bool NxSceneQuery::raycastAnyShape( const NxRay& WorldRay, NxShapesType ShapesType, NxU32 Groups, NxReal MaxDist, const NxGroupsMask* GroupsMask, NxShape** Cache, void* UserData ) const
+{
+	const NpSceneQuery* Q = static_cast<const NpSceneQuery*>(this);
+	NpQueuedRay Ray;
+	Ray.Ray = WorldRay;
+	Ray.ShapesType = ShapesType;
+	Ray.Groups = Groups;
+	Ray.MaxDist = MaxDist;
+	Ray.bHasMask = GroupsMask != 0;
+	if( GroupsMask )
+	{
+		Ray.Mask = *GroupsMask;
+	}
+	Ray.UserData = UserData;
+	Q->Rays.push_back(Ray);
+	return false;
+}
+
+void NxSceneQuery::execute()
+{
+	NpSceneQuery* Q = static_cast<NpSceneQuery*>(this);
+	std::vector<NpQueuedRay> Rays;
+	Rays.swap( Q->Rays );
+	for( size_t i=0; i<Rays.size(); i++ )
+	{
+		const NpQueuedRay& Ray = Rays[i];
+		PxRaycastBuffer Buffer;
+		const bool bHit = NpRaycast( Q->Scene, Ray.Ray, Ray.ShapesType, Ray.Groups, Ray.MaxDist, Ray.bHasMask ? &Ray.Mask : 0, true, Buffer );
+		if( Q->Desc.report && Q->Desc.report->onBooleanQuery( Ray.UserData, bHit ) == NX_SQR_ABORT_ALL_QUERIES )
+		{
+			break;
+		}
+	}
+}
+
+bool NxSceneQuery::finish( bool bBlock )
+{
+	return true;
+}

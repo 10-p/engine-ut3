@@ -660,6 +660,11 @@ void SetNxActorMaterial(NxActor* nActor, NxMaterialIndex NewMaterial, const UPhy
 /** Util to force-set the ref count of an NxTriangleMesh */
 void SetNxTriMeshRefCount( NxTriangleMesh * tm, int refCount )
 {
+#if UT3_WITH_PHYSX3
+	// (the layer over PhysX 3.4 keeps the count itself)
+	NxCompatSetReferenceCount( tm, refCount );
+	return;
+#endif
 	class RefCountable
 	{
 	public:
@@ -679,6 +684,10 @@ void SetNxTriMeshRefCount( NxTriangleMesh * tm, int refCount )
 /** Util to force-set the ref count of an NxConvexMesh */
 void SetNxConvexMeshRefCount( NxConvexMesh * cm, int refCount )
 {
+#if UT3_WITH_PHYSX3
+	NxCompatSetReferenceCount( cm, refCount );
+	return;
+#endif
 	class RefCountable
 	{
 	public:
