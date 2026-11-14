@@ -25,9 +25,7 @@ Works: the menus, Instant Action and Campaign start, all 66 maps, bots, the HUD,
 (see below), SpeedTree trees, physics (PhysX 2.7 on Windows; on Linux PhysX 3.4 behind the same calls: vehicles
 drive and ragdolls fall, handling is close to Windows' but not identical, and there is no cloth).
 Not there yet: online play and the server browser (LAN only), movies (start-up, loading screens and campaign
-cinematics are skipped), facial animation, game controllers; on Linux also maps or mods whose materials have to
-be compiled (the shader compiler is Direct3D's: start such a mod once on Windows with -d3d9 and Linux uses what
-that wrote).
+cinematics are skipped), facial animation, game controllers.
 
 Vehicles (physics)
 ------------------
@@ -117,8 +115,9 @@ Mods
 Put a mod's files under UTGame\Published\CookedPC\ (what its readme says to put under
 My Documents\My Games\Unreal Tournament 3\UTGame\Published\CookedPC), its inis in UTGame\Config and its
 localization in UTGame\Localization. Or start with -usehomedir to use the mods already installed for retail.
-Maps with their own materials compile shaders on first load, which takes a while once and needs Direct3D:
-load such a map once with -d3d9.
+Maps with their own materials compile shaders on first load, which takes a while once (up to a minute for a
+map with many): on Linux with the engine's own compiler, on Windows with Direct3D's, so load such a map once
+with -d3d9 there. Compile on one system only: shaders the Linux compiler wrote can be too large for Direct3D.
 
 If something goes wrong
 -----------------------
