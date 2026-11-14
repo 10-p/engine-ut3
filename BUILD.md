@@ -133,6 +133,13 @@ The window can be sized by its frame. `-inputtrace` logs every window, key and m
 - `../bin/strays.sh` lists game, wine and X server processes left behind (`-k` stops them): check before a batch
   of tests and after an interrupted one.
 - `-forcelogflush` keeps the log complete up to a crash. `-noexceptionhandler` leaves a crash to the system.
+- A crash, a failed assertion or an engine error gives a full report in every build (Linux: on the terminal and in
+  the log, names through `addr2line`; Windows: the log's "History", names from the `.pdb` beside the exe; web:
+  the console). To see one on purpose: a file in `Binaries` holding `debug gpf` (or `debug assert`, `debug
+  crash`), run with `-exec=<file>`.
+- The field of view follows the window's aspect (AutoFOV, `Engine/Inc/AutoFov.h`):
+  `-ini:Engine:[ufront.AutoFOV]:AutoFOV=0` gives the stock one, for a comparison with retail's frame on a wide
+  window.
 - Copy the `.pdb` beside the exe to get function names in the engine's crash report.
 
 ## The editor

@@ -132,7 +132,7 @@ BSP having one coordinate set for shadow and light maps.)
 On the machine's GPU (Quadro P620, 1920x1080, the same view, lowest bucket) the tier made no difference when it
 was measured (196 to 211 fps translated, 198 to 206 with the tier, before BSP went through it): that GPU is not
 pixel-bound there. In the browser (headless Chromium, WebGL 2) the map draws and no program fails to compile.
-`-fpslog` writes the frame rate of every five seconds into the log.
+The rates are the engine's own log of them (`-ini:Engine:[Engine.GameEngine]:FpsLogSeconds=5`).
 
 What is open, in the order it would pay:
 

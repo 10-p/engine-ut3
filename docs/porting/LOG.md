@@ -579,3 +579,41 @@ As opens GTK's file dialog in the maps folder, the map is saved (with a user fol
 - GTK decodes icons in sandboxed helper processes. Here the sandbox tool is refused by the environment the tests
   run in and GTK runs the helpers plainly; whether the sandbox as the 32-bit library sets it up lets the system's
   64-bit helpers run was not seen. The hand-over script makes the tested case the one that runs.
+
+## Crash reports, and AutoFOV
+
+**Crash reports.** A crash on Linux left three lines on the terminal and module offsets in the log
+(`./UT3(+0x4d1b3c)`); a failed assertion had an empty "Stack:" (the stack functions of `UnUnix.cpp` were stubs).
+
+| Build | What a crash, a failed assertion or `appErrorf` gives now |
+|---|---|
+| Linux | "=== Crash report ===" on the terminal and in the log: the signal and the address touched, the thread, the engine version and command line, and the stack from the place the program stopped, each entry with its function, source file and line and the functions inlined there. The stack is the C library's (`backtrace`); names come from the executable's debug information through `addr2line`, run by the handler (module offsets without it). `appCaptureStackBackTrace`, `appStackWalkAndDump` and `appProgramCounterToHumanReadableString` are implemented |
+| Windows | Epic's report already had functions, files and lines from the `.pdb` (wine's symbol library reads it too); the walk went on past `WinMain` with one address repeated dozens of times, and now ends there |
+| Web | `appErrorf` and failed assertions log the JavaScript engine's stack (function names from the wasm); an error nobody catches (a trap) is reported whole from every thread by `tools/web/crash-report.js`. `debug gpf` traps there (address 0 is ordinary memory in WebAssembly) |
+
+Checked with `debug gpf` and `debug assert` through `-exec=`: Linux and Windows (under wine) give the ten frames
+from `USystem::Exec` to `main`/`WinMain` with files and lines.
+
+**The crash the reports then showed.** A bot match on a vehicle map, played as from the desktop (sound on, the
+player among ten bots), stopped within a minute or two: `Assertion failed: SquareSum > SMALL_NUMBER`
+(`FQuat::Normalize`) from `USkeletalMeshComponent::ComposeSkeleton`. A vehicle's damage controller scales the bone
+of a part that broke off to nothing; the controller blending then inverts a parent matrix that has no inverse and
+makes a quaternion of the result, which is all zeros. The shipped game has no checks compiled in and went on; this
+build asserted, on every platform. `FQuat::Normalize` gives the identity for such a quaternion, as the engine's
+later versions do. The map censuses never met it: their view is a spectator's, and controllers are skipped on
+meshes that are not drawn.
+
+**The editor chose SDL's Wayland driver on a Wayland desktop** and stopped ("A viewport inside another window
+needs SDL's x11 video driver"): the renderer starts SDL's video before the engine knows it is the editor, and
+every test here ran with `WAYLAND_DISPLAY` unset. X11 is chosen in `main` now, from the command line's first word,
+and by the hand-over script; checked with the desktop's own environment.
+
+**AutoFOV** (`Engine/Inc/AutoFov.h`, as in `engine-uc2` and `engine-ut2004`: same section, keys, default and
+console command). UT3's field of view is horizontal: 90 degrees show 73.7 degrees of height at 4:3 and 58.7 at
+16:9. `ULocalPlayer::CalcSceneView` now draws with the field of view that keeps the height of the 4:3 picture
+(106.3 at 16:9); script, the mouse and the cull distances keep the player's own value; a camera that constrains
+its aspect (cinematics) is left alone; a split-screen strip gets the window's field of view. Pinned view of
+DM-Deck: at 1024x768 the picture with and without it is the same (0.12% of pixels, what two runs differ by); at
+1280x720 30% of the pixels change and the frame shows what the 4:3 frame shows plus the sides
+(`../docs/shots/ut3-autofov-16x9-off-on.png`). The first-person weapon is drawn in the same view here, so there
+is no separate weapon value.

@@ -125,3 +125,19 @@ If something goes wrong
 UTGame\Logs\Launch.log is the log of the last run; a crash on Windows also writes UTGame\Logs\unreal-*.dmp. Those
 files, the command line and what you did are what is needed to look into it. UT3.pdb beside the exe gives
 function names in the crash report: leave it there.
+On Linux a crash, a failed assertion or an engine error prints a report on the terminal and into the log: what
+stopped the program and at which address, the thread, the command line, and the stack with every function, its
+source file and line. The names come from the debug information inside Binaries/UT3 and UT3Ed (do not strip
+them) through addr2line (the binutils package); without addr2line the report has module offsets instead. The
+whole report, from "=== Crash report ===" or "appError called" on, is what is needed. The editor's log is
+EditorUser/UTGame/Logs/Launch.log.
+
+Field of view (AutoFOV)
+-----------------------
+The game's field of view is the horizontal one, so on a wide screen the picture lost height (90 degrees showed
+73.7 degrees of height at 4:3 but 58.7 at 16:9). AutoFOV, as in the sibling engines, widens the view on a screen
+wider than 4:3 so that the height stays: 90 becomes 106.3 at 16:9 and 120.5 at 21:9; nothing changes at 4:3.
+  UT3 ... -ini:Engine:[ufront.AutoFOV]:AutoFOV=0     off for one run (1 = always Hor+, 2 = the default)
+  autofov off | horplus | adaptive                    in the console, for the session
+[ufront.AutoFOV] in UTGame/Config/UTEngine.ini keeps it: AutoFOV, ReferenceAspect (1.333333),
+SplitClampToFullScreen.

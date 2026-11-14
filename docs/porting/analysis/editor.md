@@ -96,7 +96,13 @@ set by the launcher in editor mode).
      applications use Asyncify or callbacks for them; UnrealEd has several hundred `ShowModal` calls.
   4. Memory: the editor keeps editor-only objects and loads more than a match does; the page build is at 4 to
      5 GB for a match already (wasm32's limit is 4 GB).
-- Not started: nothing of the editor is built for the web yet.
+- Begun and set aside (the web editor is the least of the three and must never cost the other two anything): its
+  toolkit is a dependency of its own. `tools/dev/build-wx3-wasm.sh` builds the fork's libraries (base, core, adv,
+  aui, html, xrc, with the same text patch, threads and WebAssembly exceptions as the engine's web build) into
+  `../toolchains/wx315-wasm32`; the preset `wasm-ed` points at them. What the fork needed: wxUniversal switched
+  on explicitly, its own `--with-wasm` left out (its configure refuses it), the system libpng and zlib it links
+  taken out, a newer `config.sub` for the bundled expat, the rich text library off, and its `wxrc` helper does
+  not link. UnrealEd has not been compiled against it yet; the Windows and Linux editors use none of this.
 
 ## Open in the editor
 
