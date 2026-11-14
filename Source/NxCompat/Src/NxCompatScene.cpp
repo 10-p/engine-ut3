@@ -3,6 +3,7 @@
 =============================================================================*/
 
 #include "NxCompatInternal.h"
+#include <stdio.h>
 
 /*-----------------------------------------------------------------------------
 	Filtering. Every pair goes to pairFound, which has the two shapes and decides as PhysX 2 did: shape and actor
@@ -194,6 +195,7 @@ void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair*
 	}
 	if( Events )
 	{
+		NumContactReports++;
 		Pair.stream = &Stream;
 		Desc.userContactReport->onContactNotify( Pair, Events );
 	}
@@ -271,6 +273,7 @@ void NpScene::onConstraintBreak( PxConstraintInfo* Constraints, PxU32 Count )
 		NpJoint* Np = (NpJoint*)Joint->userData;
 		if( Np && !Np->bBroken )
 		{
+			NumJointsBroken++;
 			Np->bBroken = true;
 			if( Desc.userNotify )
 			{
@@ -291,6 +294,7 @@ NpScene::NpScene( const NxSceneDesc& InDesc )
 ,	FilterOp0(NX_FILTEROP_AND), FilterOp1(NX_FILTEROP_AND), FilterOp2(NX_FILTEROP_AND), bFilterBool(false)
 ,	MaxTimestep(InDesc.maxTimestep), MaxIter(InDesc.maxIter), TimeStepMethod(InDesc.timeStepMethod)
 ,	TimeAccumulator(0.0f), PendingTime(0.0f), bSimulating(false), LastSubSteps(0), StepDt(InDesc.maxTimestep)
+,	NumActorsMade(0), NumJointsMade(0), NumContactReports(0), NumJointsBroken(0), NumSteps(0)
 {
 	userData = InDesc.userData;
 	for( int i=0; i<32; i++ )
@@ -330,6 +334,9 @@ NpScene::NpScene( const NxSceneDesc& InDesc )
 
 NpScene::~NpScene()
 {
+	char Text[200];
+	snprintf( Text, sizeof(Text), "scene released after %u steps: %u actors and %u joints made, %u joints broken, %u contact reports", NumSteps, NumActorsMade, NumJointsMade, NumJointsBroken, NumContactReports );
+	NpReport( NXE_DB_INFO, Text, __FILE__, __LINE__ );
 	for( size_t i=0; i<Queries.size(); i++ )
 	{
 		delete Queries[i];
@@ -754,6 +761,7 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	{
 		Wheels[i]->Step(Dt);
 	}
+	NumSteps++;
 	Px->simulate(Dt);
 	Px->fetchResults(true);
 }

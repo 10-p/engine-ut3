@@ -194,6 +194,7 @@ NxJoint* NxScene::createJoint( const NxJointDesc& InDesc )
 			return 0;
 		}
 		S->Joints.push_back(Joint);
+		S->NumJointsMade++;
 		return Joint;
 	}
 	if( InDesc.getType() == NX_JOINT_PULLEY )

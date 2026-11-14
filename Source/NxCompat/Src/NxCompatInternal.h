@@ -371,6 +371,8 @@ public:
 	bool					bSimulating;
 	NxU32					LastSubSteps;
 	NxReal					StepDt;
+	/** counts for the line the scene leaves when it is released (NXCOMPAT_LOG) */
+	NxU32					NumActorsMade, NumJointsMade, NumContactReports, NumJointsBroken, NumSteps;
 
 	NpScene( const NxSceneDesc& InDesc );
 	~NpScene();

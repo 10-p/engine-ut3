@@ -14,25 +14,58 @@ made of it (mass, inertia, centre of mass, gravity, dampings). Both builds run i
 `-benchmark`, so every frame has the same length. `tools/dev/phystest/run.sh px|ref <script>` runs one side;
 the scripts are beside it.
 
-## What the record has shown so far (Scorpion on vCTF-Sandstorm)
+## What the records have shown
 
-| Number | PhysX 2.7 | Layer, first | Layer, now | What it was |
+On vCTF-Sandstorm, beside a vehicle factory, on level ground (the pads themselves hold the factories' own vehicles,
+which throw a second one into the air in both builds).
+
+| Number | PhysX 2.7 | Layer at first | Layer now | What it was |
 |---|---|---|---|---|
 | A body just made | asleep where it was put | awake, falls | asleep | PhysX 3 wakes a body when its filtering is reset or it is placed; the layer puts a sleeping body back to sleep |
-| Terrain | holds | everything falls through | holds | the engine gives the height field a negative column scale (a mirrored field); PhysX 3 has no such scale and says nothing: the layer makes the field with its columns in reverse order |
-| Mass | 26.0777 | 17.3646 | 26.0777 | PhysX 2 counts wheel shapes in a body's mass: the numbers fit a cylinder of the wheel's radius, as wide as that radius |
-| Inertia | 36.827, 47.514, 78.338 | 12.18, 25.69, 33.08 | 36.827, 49.333, 76.519 | the same; two axes are still 4 % and 2 % off (their sum is equal) |
-| Wheel load at rest | 424, 412, 236, 128 (as reported) | 60, 59, 59, 45, hull on the ground | 187, 184, 186, 141 | the suspension law: PhysX 2's force fits spring and damper times the square root of the mass per wheel; what it reports as contact force is about 2.27 times the force that holds the car |
-| Height at rest | 213.2 | 197.6 | 198.4 | open: the car still sits about 15 units low, nose down |
+| The static world, probed on a grid | | terrain held nothing | equal to the unit | the engine gives a height field a negative column scale (a mirrored field); PhysX 3 has no such scale and says nothing: the layer makes the field with its columns in reverse order. Both libraries then answer rays alike, 4 units under the engine's own trace |
+| Mass (Scorpion) | 26.0777 | 17.3646 | 26.0777 | PhysX 2 counts wheel shapes in a body's mass: the numbers fit a cylinder of the wheel's radius, as wide as that radius. Hellbender, SPMA and Goliath match to the last digit too |
+| Inertia (Scorpion) | 36.827, 47.514, 78.338 | 12.18, 25.69, 33.08 | 36.827, 49.333, 76.519 | the same; two axes are 4 % and 2 % off (their sum is equal), under 1 % for the other vehicles |
+| Suspension travel at rest (Scorpion) | 9.21, 9.21, 8.41, 8.41 | on its hull | 9.30, 9.33, 8.51, 8.54 | the spring law, below |
+| Height and pitch at rest | 68, 77 | 54, bouncing | 68, 76 | the same, and wheels that each cancelled the whole sideways speed |
+| Speed 0.4 s after full throttle | 160 | 28 | 175 | the wheel's spin, below |
+| Heading after a 0.7 s turn at speed | -7,500 | -4,900 | -6,950 to -8,200 | the tire across |
+
+**The wheel as PhysX 2.7 has it** (fitted; none of it is in a document):
+
+- Spring force = 4.35 x spring number x (compression + target value x (travel + radius)); damper about twice
+  4.35 x damper number x closing speed. Not scaled by mass (five vehicles from 26 to 196 units of mass give 4.31
+  to 4.65). The same at 20, 30 and 60 frames a second, and within 5 % with a physics step 40 % shorter: a
+  constant, not something of the step.
+- A wheel on the ground has no spin of its own: its rim runs at the ground's speed plus what the motor torque
+  times the inverse wheel mass adds in the step. The car gains exactly that (each wheel moves its share, the
+  body's mass over the wheel count), as far as the tire function allows. The slip reported is the step's gain
+  over the faster of rim and ground, not below 1.5 units a second. A wheel whose car hits a wall stops with it.
+- The tire function rises in a straight line to its extremum (about 1.2 times the line through it), then falls
+  as its own curve. In the clamped model its value times the load is the most the tire holds; in the other
+  model its value times 4.35 times the stiffness.
+- The contact force and impulses it reports are not in plain units (the forces of a car at rest add up to 0.95
+  to 1.13 of its weight); the layer reports the forces it applies.
+
+**Where the vehicles stand** (the same script on both builds: drop, pull away, turn, coast, reverse, stop; the
+furthest the two are apart in 4.6 s of driving):
+
+| Vehicle | Apart | Speeds | Open |
+|---|---|---|---|
+| Scorpion | 57 | within 5 % | turns in a little later, squats a third more under throttle |
+| Hellbender | 36 | within 10 % | |
+| SPMA | 48 | 12 % faster | |
+| Goliath | 43 | within 2 %, 8 % at the end of the turn | turns on the spot at a third of the reference's rate |
+
+A match of ten bots on DM-Deck made 3,006 bodies and 1,046 joints (ragdolls) in 4,591 steps without a message
+from PhysX. `NXCOMPAT_LOG=1` prints PhysX's messages and one line of counts per scene.
 
 ## What is open
 
-- Vehicles are not tuned: the rest pose above, and the driven part of the script moves neither side (a vehicle
-  without a driver does not take throttle on the reference either: the script needs a driver).
-- The tire model (forces from slip) has not been compared at all.
-- The reported contact force and impulses are not yet in PhysX 2's units.
-- Free fall differs by about 6 % in the velocity the engine reads per frame; not looked into.
-- Cloth and fluids are not in the layer. Joints (ragdolls, constraints) have not been compared.
-- Collision data is cooked again at every load (1,723 convex hulls in 0.12 s on vCTF-Sandstorm): no cache yet.
+- The Goliath's turning; hover and flying vehicles, the Leviathan, the Darkwalker's legs have not been run.
+- Ragdolls and constraints run, but their motion has not been compared (joint limits and drives are mapped by the
+  book, not by a record).
+- Cloth and fluids are not in the layer.
+- Collision data is cooked again at every load (1,723 convex hulls in 0.12 s on vCTF-Sandstorm, 0.17 s in a
+  browser): no cache yet.
 - Skin width: PhysX 3's rest offset is left at 0, so bodies rest on a surface where PhysX 2 let them sink in by
-  the skin width.
+  the skin width (the 4 units between the libraries' rays and the engine's own trace are the same either way).

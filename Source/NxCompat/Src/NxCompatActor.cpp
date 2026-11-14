@@ -674,6 +674,7 @@ NxActor* NxScene::createActor( const NxActorDescBase& InDesc )
 	}
 	S->Px->addActor( *Actor->Px );
 	S->Actors.push_back(Actor);
+	S->NumActorsMade++;
 	return Actor;
 }
 
