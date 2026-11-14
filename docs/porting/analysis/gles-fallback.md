@@ -95,28 +95,51 @@ the mobile samplers at the texture units the engine bound.
   once and kept.
 
 What it covers now: opaque and masked materials with a base texture, on the local vertex factory (static meshes,
-BSP), with a light-map texture or a vertex light map of the simple policies (the lowest two quality buckets,
-`-CompatScale=1` and `2`, use them), with the base pass's sky light, or unlit; an emissive texture; masks from
-the base texture's alpha or a mask texture; tiled base coordinates. Everything else is drawn by the translated
-shaders as before: skinned meshes, terrain, particles, decals, SpeedTree, translucent and distorting materials,
-materials without a base texture, directional light maps (the higher buckets), depth, shadow, light, fog and
-post-process passes.
+BSP), with a light-map texture or a vertex light map of the simple policies, with the base pass's sky light, or
+unlit; an emissive texture; masks from the base texture's alpha or a mask texture; tiled base coordinates. A run
+with the tier has directional light maps off whatever its quality bucket (the lowest two buckets have them off
+anyway; the setting is the run's and is not saved), so the tier draws the same share of the frame at every
+bucket. Everything else is drawn by the translated shaders as before: skinned meshes, terrain, particles,
+decals, SpeedTree, translucent and distorting materials, materials without a base texture, depth, shadow, light,
+fog and post-process passes.
 
-**Measured** (DM-Deck, lowest bucket, a spectator's view):
+`-simplecensus` logs, with the tier's report every 120 frames, why the other draws were left to the translated
+shaders. DM-Deck with four players at the lowest bucket (1280x720, a player's view):
 
-| | |
+| Draws a frame | |
 |---|---|
-| Draws through the tier | 145 a frame with 11 mobile programs on Linux (176 in the browser), 280 (447) by translated shaders |
-| The picture against the translated shaders' | 7.0% of pixels differ by more than 8 levels, 1.1% by more than 32 (OpenGL 3.3 and OpenGL ES 3.2 alike) |
-| Frame rate where pixels are the cost (Mesa's software rasterizer, 1024x768) | 11.3 to 11.8 fps translated, 13.0 to 13.1 with the tier |
-| Frame rate on the machine's GPU (Quadro P620, 1920x1080, one pinned view) | 196 to 211 fps translated, 198 to 206 with the tier: no difference, that GPU is not pixel-bound there |
-| In the browser (headless Chromium, WebGL 2) | the map draws; no program fails to compile |
+| 430 | through the tier, with 14 mobile programs |
+| 390 | no material's shader: depth, shadow, canvas (the HUD), post-process |
+| 17 | materials without a base texture |
+| 8 | materials that read the scene |
+| 8 | a dynamic light's pass |
+| 8 | blended materials |
+| 4 | another vertex factory (skinned meshes, particles) |
+| 3 | an input the mobile program needs is missing |
+
+So the tier takes nine of ten draws that run a material's shader there. (BSP surfaces were outside it at first,
+300 draws a frame: their vertex shader names the light map's coordinate transform `ShadowCoordinateScaleBias`,
+BSP having one coordinate set for shadow and light maps.)
+
+**Measured** (DM-Deck, a spectator's pinned view, 1024x768):
+
+| | Lowest bucket | Highest bucket |
+|---|---|---|
+| Draws through the tier, of the frame's | 289 of 718, with 14 mobile programs | 73 of 133 in a player's view |
+| The picture against the translated shaders' | 6.0% of pixels differ by more than 8 levels, 0.5% by more than 32 | 6.9% and 1.0% (the tier lights with simple light maps there) |
+| Frame rate where pixels are the cost (Mesa's software rasterizer) | 11.3 fps translated, 15.5 to 15.8 with the tier | 0.5 fps translated, 1.4 with the tier |
+
+On the machine's GPU (Quadro P620, 1920x1080, the same view, lowest bucket) the tier made no difference when it
+was measured (196 to 211 fps translated, 198 to 206 with the tier, before BSP went through it): that GPU is not
+pixel-bound there. In the browser (headless Chromium, WebGL 2) the map draws and no program fails to compile.
+`-fpslog` writes the frame rate of every five seconds into the log.
 
 What is open, in the order it would pay:
 
-1. The passes the tier leaves alone are most of the frame's cost on a weak GPU: one pass per dynamic light
+1. The passes the tier leaves alone are most of what is left at the higher buckets: one pass per dynamic light
    (the mobile shader lights with a light map or one directional light inside the base pass), shadow projection,
-   the post-process chain. A tier that is worth its name drops or replaces those too.
+   the post-process chain (the highest bucket runs at a third of the lowest's rate with the tier on, for those).
+   A run with the tier should switch them off as it switches directional light maps off.
 2. Skinned meshes (the mobile vertex shader takes the same bone matrices), particles (Epic's particle shader
    pair is in the folder), translucent materials.
 3. Normal mapping and specular, which the mobile shader has and the heuristic already finds textures for; fog
