@@ -617,3 +617,41 @@ DM-Deck: at 1024x768 the picture with and without it is the same (0.12% of pixel
 1280x720 30% of the pixels change and the frame shows what the 4:3 frame shows plus the sides
 (`../docs/shots/ut3-autofov-16x9-off-on.png`). The first-person weapon is drawn in the same view here, so there
 is no separate weapon value.
+
+## Shaders compiled without Direct3D, and what the mod census found on the way
+
+**vkd3d's HLSL compiler in the Linux and web builds** (`analysis/hlsl-compiler.md`). A material no cache holds is
+compiled as it loads and saved in the local shader cache, as the Direct3D build does with D3DX. DM-CBP3-Radiant
+with all its materials compiled by vkd3d draws the frame D3DX's shaders draw (no pixel off by more than 1 of 255);
+23 more mod maps compile 459 materials without a failure; in the browser the first load of Radiant takes 21.5 s
+and the second 1.2 s, the cache being kept with the player's files.
+
+What it took beyond calling the library:
+- **`texkill` in the translator to GLSL.** Its operand is a destination and its write mask names the components
+  tested; the translator read it as a source. D3DX writes all four components alike, vkd3d writes `texkill r0.x`:
+  a masked ceiling was gone.
+- **`x * 0`.** vkd3d keeps IEEE arithmetic unless told otherwise, and a material's unused terms then stay in the
+  code; with them a character material needed a 33rd temporary register.
+- **32 temporaries.** Even so vkd3d holds more values at once than D3DX (up to r36 for the same character
+  material, D3DX 11). The limit is lifted for this build (the translator takes 256); such a shader is not valid
+  for a Direct3D 9 device.
+- **`clip()` of a constant** stopped vkd3d on an internal error: a masked material with a constant mask, and one
+  made invisible with a negative one. Patched in the vendored copy.
+
+**Fog volumes freed the wrong object.** Two Jailbreak maps stopped with glibc's "corrupted size" and "double
+free" a moment after loading, with or without the compiler. `FScene::RemoveFogVolume` looked a volume's entry up,
+removed it from the map, and then deleted through the pointer it had looked up, which by then showed another
+volume's entry (the removal moves the last pair into the gap) or nothing. Epic's later source deletes first; so
+does this one now. A map with one fog volume never showed it.
+
+**`-usehomedir` wrote beside the home folder.** The user's folder was `<home>.Unreal Tournament 3` (a slash
+tested at the wrong end of the path): on a user's machine a folder in `/home` that cannot be made, and every
+write then failed without a word. It is `<home>/.Unreal Tournament 3` now. The rest of the Unix file layer held:
+a run tree with every folder and file name in lower case, and one in mixed case with the map named in lower
+case, run a dedicated server match with no warning the normal tree does not give, and write into the folders
+that exist.
+
+**A second fault after a crash report on Windows.** After the report the launcher shut the engine down and
+returned, and the C runtime then destroyed statics that log through a device already gone (a read of address 0
+in `FOutputDevice::Logf`, exit status 5). The process ends after the report now; `debug assert` and `debug gpf`
+under wine give one report and exit status 1.
