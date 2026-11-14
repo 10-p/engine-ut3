@@ -23,6 +23,7 @@ source ../env.sh          # puts the tools on PATH, points every tool's state in
 |---|---|---|
 | `windows-min` | Windows i686 | No binary middleware: null renderer, no physics. ALAudio is built (it loads OpenAL at run time). |
 | `windows-ref` | Windows i686 | The reference for A/B comparison: Direct3D 9 (`d3dx9_35`) and PhysX 2.7.2, both binary-only (`Thirdparty/DirectX9`, `Thirdparty/PhysX2`; each has a README), beside the SDL 2 client and the OpenGL renderer, which are its default (`Thirdparty/SDL2`: headers, import library and `SDL2.dll`). |
+| `windows-ed` | Windows i686 | `windows-ref`'s Direct3D 9 and PhysX 2.7.2 with UnrealEd (`UT3_WITH_UNREALED`): the editor, `UT3.exe editor [map]`, on wxWidgets 2.8.9 built from source (`Thirdparty/wxWidgets`). Only the UT3 executable; the client is `WinDrv`. |
 | `native` | Linux i686 | Window and input on SDL 2 (`SDL2Drv`), the OpenGL renderer (`UT3GLDrv`), no physics. ALAudio is built. |
 
 ```
@@ -53,6 +54,7 @@ A run tree is our binaries plus links to the game. Two kinds:
 ```
 tools/dev/mkrun.sh --retail ut3-retail build-windows-min          # the retail game as installed -> ../run/ut3-retail
 tools/dev/mkrun.sh ut3-min build-windows-min                      # development: compiles its own scripts -> ../run/ut3-min
+tools/dev/mkrun.sh --retail ut3-ed build-windows-ed               # the editor on retail's packages (wxRC, wxRes, EditorRes from the drop)
 ```
 
 - **Retail mode** takes retail's script packages, inis and cooked content as they are. A game folder with cooked
@@ -128,6 +130,26 @@ The window can be sized by its frame. `-inputtrace` logs every window, key and m
   of tests and after an interrupted one.
 - `-forcelogflush` keeps the log complete up to a crash. `-noexceptionhandler` leaves a crash to the system.
 - Copy the `.pdb` beside the exe to get function names in the engine's crash report.
+
+## The editor
+
+`windows-ed` builds UnrealEd into `UT3.exe`: `UT3.exe editor` starts it, `UT3.exe editor DM-Deck.ut3` with a map
+(the map's name must be the first word after `editor`).
+
+```
+cmake --preset windows-ed && cmake --build build-windows-ed --target launch-UT3 -j 7
+tools/dev/mkrun.sh --retail ut3-ed build-windows-ed
+tools/dev/ui-walk.sh ut3-ed ../.cache/ed/walk tools/dev/walks/editor-map.walk editor DM-Deck.ut3 -seekfreeloading
+```
+
+- The walk loads a map and drags in the perspective and the top view; its header says what the tree's
+  `UTEditorUserSettings.ini` must hold on the private X server (no window manager there: the frame at 0,0, the
+  browser window aside, no tip of the day).
+- UnrealEd's and UTEditor's generated headers (`UnrealEdClasses.h`, `UTEditorClasses.h`) come from retail's
+  scripts like every other package's. A build without UnrealEd leaves those two script packages out; any build
+  makes their headers with `UT3 make -full -auto -editorpackages` in a development tree.
+- Not in it: Cascade (`UT3_WITH_CASCADE`, see `docs/porting/BLOCKERS.md`), COLLADA, FaceFX Studio, source control,
+  ExampleGame's editor package.
 
 ## A folder to hand over
 

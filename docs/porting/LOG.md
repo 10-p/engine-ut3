@@ -506,3 +506,36 @@ pixels per CSS pixel), as in the sibling engines.
   `TMap` layout; both are in the March 2007 tree.
 - Retail 2.1 needs 104 native functions this tree does not have, 9 native UTGame classes, `Engine.ScriptedTexture`
   and the native `UWeb` package.
+
+## UnrealEd on Windows
+
+**What was built.** `windows-ed`: UnrealEd (167 files, the main line's of January 2008) and UTEditor in `UT3.exe`,
+on wxWidgets 2.8.9 with Epic's changes (the 2011 drop's source, built as a static library by clang-cl: 453 files,
+three small build settings, no source change). Epic's own DLLs of it could not be used: they run on another C
+runtime and the engine replaces `operator new`, so a window made by the editor and deleted by the toolkit would
+be freed by the wrong allocator.
+
+| What stood in the way | What was done |
+|---|---|
+| `UnrealEdClasses.h` was still the main line's; the scripts are retail's | `-editorpackages` keeps UnrealEd and UTEditor in `make` for a build without their native code; the headers were made again from retail's scripts |
+| Classes retail does not have: fractured static meshes (Engine), two generic browser types and a label renderer (UnrealEd) | stand-in classes without script (`EngineMeshClasses.h`, `UnrealEdStandIns.h`): abstract, never instanced, so every `Cast<>` is NULL and the main line's code stays as it is |
+| Members retail's classes do not have: the material input `DiffusePower`, `OffsetTime`/`bOffsetFromEnd` of time-varying parameters, `FKismetKeyBind.bShift`, `SeqVar_Object.SupportedClasses` | the code that uses them is under `UT3_MAIN_LINE_MEMBERS` (0); the material editor's inputs are numbered without `DiffusePower` |
+| Cascade edits the main line's particle model | left out (`UT3_WITH_CASCADE`), its three script classes implemented in `CascadeAbsent.cpp` |
+| Clang against Visual C++ 2005 code | 36 handlers in event tables named with their class, 13 list-sort callbacks cast to wxWidgets' type, five one-line fixes |
+| wxWidgets 2.8.9's hook for the engine is `wxUnrealCallbacks` with two crash callbacks | the launcher implements them as the 2011 engine does |
+| FCollada and the ConvexDecomposition library file | `UnColladaAbsent.cpp` answers "not in this build"; ConvexDecomposition is built from `Thirdparty/` |
+
+**What was checked** (wine, retail's packages, `tools/dev/walks/editor-map.walk`): the editor starts with its
+frame, tool bars, four viewports and the generic browser listing retail's packages; `editor DM-Deck.ut3` runs
+`MAP LOAD` to the end and shows the map in the three wireframe views and lit in the perspective view; a click
+selects an actor and a right click opens the actor menu; holding the right button and moving turns the
+perspective view, the left button flies it, the right button slides the top view (the pictures before and after
+each drag differ in half of that view's pixels and in none of the others).
+
+**Found on the way.**
+- A viewport gave DirectInput its own (child) window as the cooperative window. Windows refuses a child and keeps
+  the frame it had; wine accepts it and then never delivers the mouse, so no view could be dragged. The viewport
+  now names its top-level window.
+- A drag is read once a frame while the button is held. On the private X server (software rendering, a frame or
+  two a second with a lit view) a quick scripted drag ends before a frame reads it: the walk drags slowly.
+- The Linux build with PhysX 3.4 does not return from a commandlet (`make` finishes, the process stays): open.
