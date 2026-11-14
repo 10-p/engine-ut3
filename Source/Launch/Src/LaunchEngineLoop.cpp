@@ -1346,6 +1346,21 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 #endif // WITH_FIREWALL_SUPPORT
 #endif // _WINDOWS
 
+#if !CONSOLE
+	// The renderer of a game run: a switch, the choice kept from an earlier run, or the default.
+	if( !bHasEditorToken && Token != TEXT("SERVER") && Token != TEXT("MAKE") )
+	{
+		extern void ufrontSelectRenderDevice( const TCHAR* DefaultDevice );
+#if UT3_WITH_GL
+		ufrontSelectRenderDevice( TEXT("UT3GL") );
+#elif UT3_WITH_D3D9
+		ufrontSelectRenderDevice( TEXT("D3D9") );
+#else
+		ufrontSelectRenderDevice( TEXT("Null") );
+#endif
+	}
+#endif
+
 	// Initialize system settings before anyone tries to use it...
 	GSystemSettings.Initialize( bHasEditorToken );
 	
@@ -2343,6 +2358,13 @@ INT FEngineLoop::Init()
 	debugf(TEXT("Initializing Engine..."));
 	GEngine->Init();
 	debugf(TEXT("Initializing Engine Completed"));
+
+	// A renderer chosen by a switch has started: it is the next run's renderer too.
+	if( GIsGame && GIsClient )
+	{
+		extern void ufrontPersistRenderChoice();
+		ufrontPersistRenderChoice();
+	}
 
 	// Verify native class sizes and member offsets.
 	CheckNativeClassSizes();

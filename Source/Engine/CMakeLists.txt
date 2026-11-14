@@ -251,6 +251,7 @@ ut3_package(Engine PCH Inc/EnginePrivate.h
     Src/UnSequenceDraw.cpp
     Src/UnSequenceMusic.cpp
     Src/UnAutoFov.cpp
+    Src/UnRenderChoice.cpp
     Src/UnSimpleMaterial.cpp
     Src/UnShadowMap.cpp
     Src/UnSkelControl.cpp

@@ -13,7 +13,7 @@ Kinds: **Q** a question the owner asked that needs an answer, **W** work, **P** 
 | 3 | SpeedTree licence | Dropped: nor is UE3 itself. | P | Item removed from the open list. | dropped |
 | 4 | Linux editor windows | Open them and work them a little: clicks, dialogs. | W | Kismet, material editor, property windows, UI editor, generic browser actions. | open |
 | 5 | Linux editor quirks | Use the Windows version to learn the original behaviour. Second monitor and GTK feature tests later. | Q+W | Compare with the Windows editor under wine; fix what differs. | open |
-| 6 | Simple tier | Finish it. Ideally all shaders are simple and OpenGL ES 2 is enough: or does ES 3 stay required anyway? | Q+W | Answer below. Remaining passes. | open |
+| 6 | Simple tier | Finish it. Ideally all shaders are simple and OpenGL ES 2 is enough: or does ES 3 stay required anyway? | Q+W | Second answer: a separate driver. Three renderers: D3D9, UT3GL (OpenGL ES 3, translated shaders), SimpleGL (OpenGL ES 2 / WebGL 1, Epic's mobile shaders only), as XOpenGL and NOpenGLES stand beside each other in engine-ut99. The simple tier's code moves into the new driver. | open |
 | 7 | Web page | Assemble and serve on all interfaces. All front end work on a branch, never merged to master. | W | Reassemble, serve, re-run tier and AutoFOV in a browser. | open |
 | 8 | AutoFOV in the front end | Do exactly what the other engines do. | W | Copy the other targets. | open |
 | 9 | Web crash reports | Nobody else has used it: serve it and see. | W | Covered by 7. | open |
@@ -35,7 +35,7 @@ Kinds: **Q** a question the owner asked that needs an answer, **W** work, **P** 
 | 25 | COLLADA, FaceFX Studio, source control | Why is COLLADA missing (open libraries exist)? FaceFX Studio may stay out. What is source control? | Q+W | Answer below. COLLADA import. | open |
 | 26 | ExampleGame editor | Remove ExampleGame: this is the UT3 engine. | W | With 48. | open |
 | 27 | Bink movies | Are movies the only thing to transcode? Then decode Bink ourselves (libavcodec, LGPL); the web transcodes to VP9 or AV1. | Q+W | Answer below. | open |
-| 28 | FaceFX | Why compiled out? Say exactly what is missing so the owner can look for it. | Q | Answer below. | open |
+| 28 | FaceFX | Why compiled out? Say exactly what is missing so the owner can look for it. | Q | Second answer: fit the 1.74 source we have. Say how it is tested so the owner can help. | open |
 | 29 | Online service | Stays gone. Needed: dedicated servers, listen servers, server browser by broadcast discovery. | W | | open |
 | 30 | Front end pages | Follow the other engines to the letter. | W | With 7, 8, 14, 16. | open |
 | 31 | Audio comparisons | OpenAL Soft is accepted. | P | | dropped |
@@ -49,17 +49,18 @@ Kinds: **Q** a question the owner asked that needs an answer, **W** work, **P** 
 | 39 | Exclusive fullscreen | Check it properly. | W | | open |
 | 40 | `-windrv` double clicks | Do you know the cause? If not, leave it for real Windows. | Q | Answer below. | open |
 | 41 | Unix file layer | Test it. | W | Case in every path component, `-usehomedir`. | open |
-| 42 | Compilers | How does WebAssembly build? Can GCC build it, for parity with the other engines? | Q+W | Answer below. | open |
+| 42 | Compilers | How does WebAssembly build? Can GCC build it, for parity with the other engines? | P | Second answer: GCC dropped. One compiler family, enough for Windows, Linux, web and Android. | open |
 | 43 | `-ResX/-ResY` under wine | Is it a problem? An easy fix? | Q | Answer below. | open |
 | 44 | Fault after a critical error | Fix it. | W | | open |
-| 45 | Unreal Console | Fix it. Also: the console and the say line cannot be opened in the Linux game. | W | Console key first. | open |
+| 45 | Unreal Console | Fix it. Also: the console and the say line cannot be opened in the Linux game. | W | Second answer: console keys as UT2004 and UC2 have them (tilde opens the console). Say line fixed (the local subsystem allows chat); keys named by position. | open |
 | 46 | Splash and icons | Do we have them? Then use them. | Q+W | Answer below. | open |
 | 47 | Shader types missing in the null build | Why is this an issue? | Q | Answer below. | open |
 | 48 | ExampleGame content | Retire it. | W | With 26. | open |
 | 49 | Script compiler behaviour | Investigate? What does it bring? | Q | Answer below. | open |
 | 50 | Housekeeping | Delete what is recreated automatically. | W | | open |
 | E1 | A real Windows machine | Available on request; taking it removes this machine's GPU. | P | Ask only when wine cannot answer. | waits |
-| E2 | Renderer choice on the web | Three: UT3GL, SimpleGL, Null. Sticky. | W | As the other targets declare theirs. | open |
+| E3 | Android | Named as a fourth platform (with Windows, Linux, web). | W | After the web; the ES 2 and ES 3 drivers serve it. | open |
+| E2 | Renderer choice on the web | Three: UT3GL, SimpleGL, Null. Sticky. | W | As the other targets declare theirs; the engine keeps the choice. With the separate SimpleGL driver the choice can ask for a WebGL 1 or OpenGL ES 2 session. | open |
 
 ## Answers
 
