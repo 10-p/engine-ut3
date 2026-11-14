@@ -1054,6 +1054,38 @@ static FName MapMouseButtonToName( Uint8 Button )
 	}
 }
 
+// The key code a key has on a US layout: keys are named by their position, as the sibling engines' clients name
+// them, so that bindings do not move with the keyboard layout. Text typed comes from SDL's text events.
+static INT SDL2PositionalKeyCode( const SDL_Keysym& Sym )
+{
+	const INT Code = Sym.scancode;
+	if( Code >= SDL_SCANCODE_A && Code <= SDL_SCANCODE_Z )
+	{
+		return SDLK_a + (Code - SDL_SCANCODE_A);
+	}
+	if( Code >= SDL_SCANCODE_1 && Code <= SDL_SCANCODE_9 )
+	{
+		return SDLK_1 + (Code - SDL_SCANCODE_1);
+	}
+	switch( Code )
+	{
+		case SDL_SCANCODE_0:			return SDLK_0;
+		case SDL_SCANCODE_MINUS:		return SDLK_MINUS;
+		case SDL_SCANCODE_EQUALS:		return SDLK_EQUALS;
+		case SDL_SCANCODE_LEFTBRACKET:	return SDLK_LEFTBRACKET;
+		case SDL_SCANCODE_RIGHTBRACKET:	return SDLK_RIGHTBRACKET;
+		case SDL_SCANCODE_BACKSLASH:	return SDLK_BACKSLASH;
+		case SDL_SCANCODE_NONUSHASH:	return SDLK_BACKSLASH;
+		case SDL_SCANCODE_SEMICOLON:	return SDLK_SEMICOLON;
+		case SDL_SCANCODE_APOSTROPHE:	return SDLK_QUOTE;
+		case SDL_SCANCODE_GRAVE:		return SDLK_BACKQUOTE;
+		case SDL_SCANCODE_COMMA:		return SDLK_COMMA;
+		case SDL_SCANCODE_PERIOD:		return SDLK_PERIOD;
+		case SDL_SCANCODE_SLASH:		return SDLK_SLASH;
+		default:						return Sym.sym;
+	}
+}
+
 //
 //	FSDL2Viewport::HandleEvent - one event of the window of this viewport.
 //
@@ -1081,7 +1113,7 @@ void FSDL2Viewport::HandleEvent( const SDL_Event& Event )
 			case SDL_MOUSEBUTTONDOWN:
 			case SDL_MOUSEBUTTONUP:		debugf(TEXT("inputtrace: %.2f: mouse button %i %s at %i,%i"),appSeconds() - GStartTime,(INT)Event.button.button,Event.type == SDL_MOUSEBUTTONDOWN ? TEXT("down") : TEXT("up"),(INT)Event.button.x,(INT)Event.button.y); break;
 			case SDL_KEYDOWN:
-			case SDL_KEYUP:				debugf(TEXT("inputtrace: %.2f: key %i %s"),appSeconds() - GStartTime,(INT)Event.key.keysym.sym,Event.type == SDL_KEYDOWN ? TEXT("down") : TEXT("up")); break;
+			case SDL_KEYUP:				debugf(TEXT("inputtrace: %.2f: key %i at position %i %s"),appSeconds() - GStartTime,(INT)Event.key.keysym.sym,(INT)Event.key.keysym.scancode,Event.type == SDL_KEYDOWN ? TEXT("down") : TEXT("up")); break;
 			default: break;
 		}
 	}
@@ -1220,7 +1252,7 @@ void FSDL2Viewport::HandleEvent( const SDL_Event& Event )
 		{
 			FSDL2CallbackHelper CallbackHelper(this, Event.type);
 
-			const INT KeyCode = Event.key.keysym.sym;
+			const INT KeyCode = SDL2PositionalKeyCode(Event.key.keysym);
 			const FName* Key = Client->KeyMapVirtualToName.Find(KeyCode);
 			if( Key )
 			{
@@ -1248,7 +1280,7 @@ void FSDL2Viewport::HandleEvent( const SDL_Event& Event )
 		{
 			FSDL2CallbackHelper CallbackHelper(this, Event.type);
 
-			const INT KeyCode = Event.key.keysym.sym;
+			const INT KeyCode = SDL2PositionalKeyCode(Event.key.keysym);
 			const FName* Key = Client->KeyMapVirtualToName.Find(KeyCode);
 			if( Key )
 			{
