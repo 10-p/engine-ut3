@@ -538,4 +538,4 @@ each drag differ in half of that view's pixels and in none of the others).
   now names its top-level window.
 - A drag is read once a frame while the button is held. On the private X server (software rendering, a frame or
   two a second with a lit view) a quick scripted drag ends before a frame reads it: the walk drags slowly.
-- The Linux build with PhysX 3.4 does not return from a commandlet (`make` finishes, the process stays): open.
+- `make` without `-nopause` waits at its end on Linux too (the launcher's pause before exit, an hour's sleep where Windows waits for a key): a commandlet run by a script needs `-nopause`, as `BUILD.md`'s lines have it.

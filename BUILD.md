@@ -147,7 +147,7 @@ tools/dev/ui-walk.sh ut3-ed ../.cache/ed/walk tools/dev/walks/editor-map.walk ed
   browser window aside, no tip of the day).
 - UnrealEd's and UTEditor's generated headers (`UnrealEdClasses.h`, `UTEditorClasses.h`) come from retail's
   scripts like every other package's. A build without UnrealEd leaves those two script packages out; any build
-  makes their headers with `UT3 make -full -auto -editorpackages` in a development tree.
+  makes their headers with `UT3 make -full -auto -editorpackages -unattended -nopause` in a development tree.
 - Not in it: Cascade (`UT3_WITH_CASCADE`, see `docs/porting/BLOCKERS.md`), COLLADA, FaceFX Studio, source control,
   ExampleGame's editor package.
 
