@@ -164,6 +164,12 @@ protected:
 	 */
 	virtual DWORD FindInternetGames(void)
 	{
+		// A subsystem without a service of its own has the network it is on: the search goes out as a broadcast.
+		if( GameSearch != NULL )
+		{
+			GameSearch->bIsLanQuery = TRUE;
+			return FindLanGames();
+		}
 		return (DWORD)-1;
 	}
 
@@ -186,6 +192,12 @@ protected:
 	 */
 	virtual DWORD CreateInternetGame(BYTE HostingPlayerNum)
 	{
+		// (likewise: the game is announced to those who ask on the local network)
+		if( GameSettings != NULL )
+		{
+			GameSettings->bIsLanMatch = TRUE;
+			return CreateLanGame(HostingPlayerNum);
+		}
 		return (DWORD)-1;
 	}
 

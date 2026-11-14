@@ -309,6 +309,16 @@ void UOnlineGameInterfaceImpl::ReadGameSettingsFromPacket(FNboSerializeFromBuffe
 }
 
 /**
+ * The platform a LAN packet names. The builds for desktops and the web are one family that plays together, and
+ * the game's ini lets through the family's first member only (LanPacketPlatformMask=1): they all name that one.
+ */
+static BYTE LanPacketPlatform()
+{
+	const UE3::EPlatformType Platform = appGetPlatformType();
+	return (BYTE)((Platform & UE3::PLATFORM_PC) ? UE3::PLATFORM_Windows : Platform);
+}
+
+/**
  * Builds a LAN query and broadcasts it
  *
  * @return an error/success code
@@ -327,7 +337,7 @@ DWORD UOnlineGameInterfaceImpl::FindLanGames(void)
 		// Build the discovery packet
 		Packet << LAN_BEACON_PACKET_VERSION
 			// Platform information
-			<< (BYTE)appGetPlatformType()
+			<< LanPacketPlatform()
 			// Game id to prevent cross game lan packets
 			<< LanGameUniqueId
 			// Identify the packet type
@@ -645,7 +655,7 @@ void UOnlineGameInterfaceImpl::ProcessLanPacket(BYTE* PacketData,INT PacketLengt
 				// Add the supported version
 				Packet << LAN_BEACON_PACKET_VERSION
 					// Platform information
-					<< (BYTE)appGetPlatformType()
+					<< LanPacketPlatform()
 					// Game id to prevent cross game lan packets
 					<< LanGameUniqueId
 					// Add the packet type
@@ -755,7 +765,8 @@ UBOOL UOnlineGameInterfaceImpl::JoinOnlineGame(BYTE PlayerNum,const FOnlineGameS
 {
 	DWORD Return = E_FAIL;
 	// Don't join a session if already in one or hosting one
-	if (SessionInfo == NULL)
+	// (a result without session data is a placeholder for a server known by its address only: the caller connects to that)
+	if (SessionInfo == NULL && DesiredGame.PlatformData != NULL)
 	{
 		Return = S_OK;
 		// Make the selected game our current game settings

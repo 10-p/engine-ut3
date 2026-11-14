@@ -388,15 +388,43 @@ void UOnlineSubsystem::execCanAutoLogin( FFrame& Stack, RESULT_DECL )
 		&& Login.Len() > 0 && Password.Len() > 0;
 }
 
-/** Placeholders for servers that a search did not return (history, favorites). The online service they belong to is gone: nothing is added. */
+/**
+ * Placeholders for servers that a search did not return (history, favorites): a result with the server's last known
+ * name and, where one is known, its address, which the browser connects to when the result is chosen.
+ */
+static void AddPlaceholderServer( UUIDataStore_OnlineGameSearch* DataStore, const FString& ServerName, const FString& ServerIP )
+{
+	UOnlineGameSearch* Search = DataStore->eventGetCurrentGameSearch();
+	if( Search == NULL )
+	{
+		return;
+	}
+	// (not twice, and not beside the same server found by the search itself)
+	for( INT ResultIndex=0; ResultIndex<Search->Results.Num(); ResultIndex++ )
+	{
+		const UOnlineGameSettings* Existing = Search->Results(ResultIndex).GameSettings;
+		if( Existing && ((ServerIP.Len() && Existing->ServerIP == ServerIP) || (!ServerIP.Len() && Existing->OwningPlayerName == ServerName)) )
+		{
+			return;
+		}
+	}
+	UClass* SettingsClass = Search->GameSettingsClass ? Search->GameSettingsClass : UOnlineGameSettings::StaticClass();
+	UOnlineGameSettings* Settings = ConstructObject<UOnlineGameSettings>( SettingsClass );
+	Settings->OwningPlayerName = ServerName;
+	Settings->ServerIP = ServerIP;
+	const INT NewIndex = Search->Results.AddZeroed();
+	Search->Results(NewIndex).GameSettings = Settings;
+	Search->Results(NewIndex).PlatformData = NULL;
+}
+
 void UUIDataStore_OnlineGameSearch::AddOfflineServer(const FString& OwningPlayerId,const FString& ServerName)
 {
-	debugf(NAME_DevOnline, TEXT("AddOfflineServer: %s (%s) not listed"), *ServerName, *OwningPlayerId);
+	AddPlaceholderServer( this, ServerName, FString() );
 }
 
 void UUIDataStore_OnlineGameSearch::AddJoinableOfflineServer(const FString& OwningPlayerId,const FString& ServerName,const FString& ServerIP)
 {
-	debugf(NAME_DevOnline, TEXT("AddJoinableOfflineServer: %s (%s) at %s not listed"), *ServerName, *OwningPlayerId, *ServerIP);
+	AddPlaceholderServer( this, ServerName, ServerIP );
 }
 
 /** Takes the player's rating from the first row of a finished stats read: the last integer column. */

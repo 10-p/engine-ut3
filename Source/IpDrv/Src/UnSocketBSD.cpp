@@ -654,6 +654,31 @@ UBOOL FSocketSubsystemBSD::GetLocalHostAddr(FOutputDevice& Out,
 	{
 		if (GSocketSubsystem->GetHostByName(TCHAR_TO_ANSI(*HostName),HostAddr) == 0)
 		{
+			// A host name that resolves to the machine itself (127.0.1.1 in /etc/hosts) is no address another
+			// machine can reach: the address is then the one packets leave by. Connecting a datagram socket
+			// sends nothing; it only makes the system choose the interface.
+			BYTE A, B, C, D;
+			HostAddr.GetIp(A,B,C,D);
+			if( A == 127 )
+			{
+				const int Probe = socket(AF_INET,SOCK_DGRAM,0);
+				if( Probe >= 0 )
+				{
+					sockaddr_in Far;
+					appMemzero(&Far,sizeof(Far));
+					Far.sin_family = AF_INET;
+					Far.sin_port = htons(9);
+					Far.sin_addr.s_addr = htonl(0xC0000201);	// 192.0.2.1, an address kept for documentation
+					sockaddr_in Near;
+					socklen_t NearSize = sizeof(Near);
+					if( connect(Probe,(sockaddr*)&Far,sizeof(Far)) == 0 && getsockname(Probe,(sockaddr*)&Near,&NearSize) == 0
+						&& (ntohl(Near.sin_addr.s_addr) >> 24) != 127 && Near.sin_addr.s_addr != 0 )
+					{
+						HostAddr.SetIp(Near.sin_addr);
+					}
+					close(Probe);
+				}
+			}
 			if( !ParseParam(appCmdLine(),TEXT("PRIMARYNET")) )
 			{
 				CanBindAll = TRUE;
