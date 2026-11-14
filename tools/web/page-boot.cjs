@@ -1,0 +1,231 @@
+// First boot of the ut3 target in headless Chromium: serves the assembled root, opens the launcher, fills the
+// map / engine options, clicks Start and records every console message and page error until the engine brings
+// a world up, crashes, or the time is over. Run it under bin/capped (see run-boot.sh beside it).
+//
+//   UT3_BOOT_ROOT   the assembled root            (default <frontend>/serve-web-ut3)
+//   UT3_BOOT_PORT   the static server's port      (default 24183)
+//   UT3_BOOT_MAP    the launcher's map field      (default empty: the game's front end map)
+//   UT3_BOOT_TRAVEL the travel options field      (default empty)
+//   UT3_BOOT_OPTS   the engine options field      (default -nullrhi -nosound -unattended -log)
+//   UT3_BOOT_SECS   how long to wait after Start  (default 240)
+//   UT3_BOOT_AFTER  seconds to keep recording after the world is up (default 15)
+//   UT3_BOOT_OUT    output folder                 (default <work>/.cache/web-boot)
+//   UT3_BOOT_KEEP_PROFILE=1  keep the browser profile (the OPFS package cache) for the next run
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
+
+const FE = process.env.UT3_FRONTEND || '/home/ion/WorkUT3/frontend';
+const ROOT = process.env.UT3_BOOT_ROOT || path.join(FE, 'serve-web-ut3');
+const PORT = parseInt(process.env.UT3_BOOT_PORT || '24183', 10);
+const MAP = process.env.UT3_BOOT_MAP || '';
+const TRAVEL = process.env.UT3_BOOT_TRAVEL || '';
+const OPTS = process.env.UT3_BOOT_OPTS !== undefined ? process.env.UT3_BOOT_OPTS : '-nullrhi -nosound -unattended -log';
+const SECS = parseInt(process.env.UT3_BOOT_SECS || '240', 10);
+const AFTER = parseInt(process.env.UT3_BOOT_AFTER || '15', 10);
+const OUT = process.env.UT3_BOOT_OUT || '/home/ion/WorkUT3/.cache/web-boot';
+const KEEP = process.env.UT3_BOOT_KEEP_PROFILE === '1';
+
+const { chromium } = require(path.join(FE, 'node_modules', '@playwright', 'test'));
+const { GPU_LAUNCH_ARGS } = require(path.join(FE, 'packages', 'e2e', 'lib', 'gpu.js')); // also drops DISPLAY
+const { EXPAND_SECTIONS_SEAM } = require(path.join(FE, 'packages', 'e2e', 'lib', 'launcher-sections.js'));
+
+fs.mkdirSync(OUT, { recursive: true });
+const stamp = new Date().toISOString().replace(/[-:.]/g, '').slice(0, 15);
+const LOG = path.join(OUT, `boot-${stamp}.log`);
+const SHOT = path.join(OUT, `boot-${stamp}.png`);
+const t0 = Date.now();
+const lines = [];
+const log = (kind, text) => {
+    const line = `+${((Date.now() - t0) / 1000).toFixed(2)}s [${kind}] ${text}`;
+    lines.push({ kind, text });
+    fs.appendFileSync(LOG, line + '\n');
+};
+const say = (s) => {
+    console.log(s);
+    log('test', s);
+};
+
+function cgroupDir() {
+    try {
+        const line = fs.readFileSync('/proc/self/cgroup', 'utf8').split('\n').find((l) => l.startsWith('0::'));
+        const dir = '/sys/fs/cgroup' + line.slice(3).trim();
+        return fs.existsSync(dir + '/memory.current') ? dir : null;
+    } catch {
+        return null;
+    }
+}
+const readInt = (f) => {
+    try {
+        return parseInt(fs.readFileSync(f, 'utf8'), 10);
+    } catch {
+        return null;
+    }
+};
+const MiB = (n) => (n == null ? 'n/a' : `${(n / 1048576).toFixed(0)} MiB`);
+
+async function waitForServer(url, ms) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+        try {
+            const r = await fetch(url);
+            if (r.ok) return true;
+        } catch {
+            /* not up yet */
+        }
+        await new Promise((r) => setTimeout(r, 200));
+    }
+    return false;
+}
+
+(async () => {
+    say(`root=${ROOT} port=${PORT} map="${MAP}" travel="${TRAVEL}" opts="${OPTS}" wait=${SECS}s log=${LOG}`);
+    const server = spawn(
+        process.execPath,
+        [path.join(FE, 'packages', 'build', 'bin', 'ufront-serve.mjs'), '--root', ROOT, '--port', String(PORT), '--host', '127.0.0.1'],
+        { stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    server.stdout.on('data', (d) => log('server', String(d).trimEnd()));
+    server.stderr.on('data', (d) => log('server-err', String(d).trimEnd()));
+    const BASE = `http://localhost:${PORT}/`;
+    if (!(await waitForServer(BASE + 'ufront-target.json', 20000))) {
+        say('the static server did not come up');
+        server.kill();
+        process.exit(3);
+    }
+
+    const profileDir = KEEP ? path.join(OUT, 'profile-kept') : fs.mkdtempSync(path.join(OUT, 'profile-'));
+    fs.mkdirSync(profileDir, { recursive: true });
+    const context = await chromium.launchPersistentContext(profileDir, {
+        headless: false, // the GPU args carry --headless=new
+        args: GPU_LAUNCH_ARGS,
+        viewport: { width: 1024, height: 768 },
+    });
+    await context.addInitScript(EXPAND_SECTIONS_SEAM);
+    const page = context.pages()[0] || (await context.newPage());
+
+    const fetched = new Map(); // asset path -> {status, bytes}
+    let state = { world: null, crash: null };
+    const CRASH = /^Critical: |RuntimeError|Aborted\(|memory access out of bounds|unreachable|table index is out of bounds|Assertion failed|appError|WasmFS hook fired|\[SHELL\].*crash/i;
+    const onLine = (kind, text) => {
+        log(kind, text);
+        if (!state.world && /Bringing World .* up for play/.test(text)) state.world = Date.now();
+        if (!state.crash && CRASH.test(text)) state.crash = { at: Date.now(), text };
+    };
+    page.on('console', (msg) => {
+        const loc = msg.location();
+        const where = loc && loc.url && !/SDLLaunch|ufront-glue|assets\/index/.test(loc.url) ? ` (${loc.url}:${loc.lineNumber})` : '';
+        onLine(`console.${msg.type()}`, msg.text() + where);
+    });
+    page.on('pageerror', (err) => onLine('pageerror', `${err.message}\n${err.stack || ''}`));
+    page.on('crash', () => onLine('pageerror', 'PAGE CRASHED (renderer process gone)'));
+    page.on('worker', (w) => log('worker', `started ${w.url()}`));
+    page.on('requestfailed', (r) => log('requestfailed', `${r.url()} ${r.failure() ? r.failure().errorText : ''}`));
+    page.on('response', (r) => {
+        const u = r.url();
+        if (!u.startsWith(BASE)) return;
+        const p = decodeURIComponent(u.slice(BASE.length).split('?')[0]);
+        if (/^(UTGame|Engine)\//.test(p)) {
+            const len = parseInt(r.headers()['content-length'] || '0', 10);
+            fetched.set(p, { status: r.status(), bytes: len });
+            log('fetch', `${r.status()} ${p} ${len}`);
+        } else if (r.status() >= 400) log('http', `${r.status()} ${p}`);
+    });
+
+    const cg = cgroupDir();
+    let peak = 0;
+    const memTimer = setInterval(() => {
+        const cur = cg ? readInt(cg + '/memory.current') : null;
+        if (cur != null && cur > peak) peak = cur;
+    }, 1000);
+    const memLog = setInterval(() => log('mem', `cgroup=${MiB(cg ? readInt(cg + '/memory.current') : null)} peak=${MiB(peak)}`), 10000);
+
+    let exit = 1;
+    try {
+        await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        say(`crossOriginIsolated=${await page.evaluate(() => self.crossOriginIsolated === true)}`);
+        await page.locator('#start-btn').waitFor({ state: 'visible', timeout: 120000 });
+        // Engine options live in the collapsed Advanced fieldset.
+        await page.locator('.p-fieldset-legend').filter({ hasText: 'Advanced' }).first().click().catch(() => {});
+        if (MAP) await page.fill('#map-input', MAP, { timeout: 30000 });
+        if (TRAVEL) await page.fill('#travel-options', TRAVEL, { timeout: 30000 });
+        await page.fill('#engine-options', OPTS, { timeout: 30000 });
+        // Start is enabled once the launcher is ready (file list loaded, precache done).
+        await page.waitForFunction(() => { const b = document.querySelector('#start-btn'); return b && !b.disabled; }, null, { timeout: 120000 });
+        await page.screenshot({ path: SHOT.replace('.png', '-launcher.png'), timeout: 20000 }).catch(() => {});
+        await page.locator('#start-btn').click();
+        say('Start clicked');
+
+        const end = Date.now() + SECS * 1000;
+        while (Date.now() < end) {
+            if (state.world && Date.now() - state.world > AFTER * 1000) break;
+            if (state.crash && Date.now() - state.crash.at > 8000) break;
+            await new Promise((r) => setTimeout(r, 250));
+        }
+        const fetchedBytes = [...fetched.values()].reduce((a, v) => a + (v.bytes || 0), 0);
+        say(
+            state.world
+                ? `WORLD UP ${((state.world - t0) / 1000).toFixed(1)}s after the script started`
+                : state.crash
+                  ? `STOPPED ON: ${state.crash.text.split('\n')[0]}`
+                  : `NO WORLD after ${SECS}s`,
+        );
+        say(`asset files fetched: ${fetched.size} (${MiB(fetchedBytes)} by content-length); cgroup memory peak ${MiB(peak)}`);
+        const pageMem = await Promise.race([
+            page.evaluate(() => {
+                const pm = performance.memory || {};
+                let wasm = null;
+                try {
+                    // eslint-disable-next-line no-undef
+                    wasm = Module.HEAPU8.length;
+                } catch (e) {
+                    /* no module */
+                }
+                return { jsHeap: pm.usedJSHeapSize || null, wasm };
+            }),
+            new Promise((r) => setTimeout(() => r(null), 10000)),
+        ]).catch(() => null);
+        say(`page memory: ${pageMem ? `wasm heap ${MiB(pageMem.wasm)}, main JS heap ${MiB(pageMem.jsHeap)}` : 'not readable'}`);
+        exit = state.world && !state.crash ? 0 : 1;
+    } catch (e) {
+        say(`script error: ${e.stack || e}`);
+    }
+    await Promise.race([
+        page.screenshot({ path: SHOT, timeout: 20000 }),
+        new Promise((r) => setTimeout(r, 25000)),
+    ]).catch((e) => say(`screenshot failed: ${e.message}`));
+    say(`screenshot: ${SHOT}`);
+    // What the engine wrote into the virtual file system (its generated inis, logs), read on the page's main
+    // thread; a dead engine thread can leave this hanging, hence the time limit.
+    const probe = await Promise.race([
+        page.evaluate(() => {
+            // eslint-disable-next-line no-undef
+            const F = FS;
+            const out = {};
+            for (const d of ['/', '/Binaries', '/UTGame', '/UTGame/Config', '/UTGame/Logs', '/UTGame/SaveData']) {
+                try {
+                    out[d] = F.readdir(d).filter((n) => n !== '.' && n !== '..');
+                } catch (e) {
+                    out[d] = 'ERR ' + (e && e.message ? e.message : e);
+                }
+            }
+            try {
+                const b = F.readFile('/UTGame/Config/UTEngine.ini');
+                out.utEngineIni = { size: b.length, head: Array.from(b.slice(0, 24)).map((x) => x.toString(16).padStart(2, '0')).join(' ') };
+            } catch (e) {
+                out.utEngineIni = 'ERR ' + (e && e.message ? e.message : e);
+            }
+            return out;
+        }),
+        new Promise((r) => setTimeout(() => r('timed out'), 10000)),
+    ]).catch((e) => 'failed: ' + e.message);
+    say(`file system probe: ${JSON.stringify(probe)}`);
+    clearInterval(memTimer);
+    clearInterval(memLog);
+    await Promise.race([context.close(), new Promise((r) => setTimeout(r, 15000))]).catch(() => {});
+    server.kill();
+    if (!KEEP) fs.rmSync(profileDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 500 });
+    console.log(`log: ${LOG}`);
+    process.exit(exit);
+})();
