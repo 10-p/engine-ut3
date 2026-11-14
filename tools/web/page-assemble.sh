@@ -25,6 +25,10 @@ if [ "${1:-}" = stage ]; then
   # UTGame/CookedPC: one hard link per file of the install (never written through), without the Direct3D 10 cache.
   cp -al "$A/UTGame/CookedPC" "$STAGE/UTGame/CookedPC"
   rm -f "$STAGE/UTGame/CookedPC/RefShaderCache-PC-D3D-SM4.upk"
+  # The shader pairs the maps are known to draw (the map census wrote the list): the renderer links them while a
+  # level loads instead of at their first draw.
+  PAIRS=${UT3_PAIRS:-$W/run/ut3-retail-linux2/UTGame/GLCache/ProgramPairs.bin}
+  [ -e "$PAIRS" ] && { mkdir -p "$STAGE/UTGame/GLCache"; cp "$PAIRS" "$STAGE/UTGame/GLCache/ProgramPairs.bin"; }
   # The one package the install lacks: a real copy.
   cp "$(readlink -f "$W/run/ut3-retail-linux/UTGame/CookedPC/OnlineSubsystemPC.u")" "$STAGE/UTGame/CookedPC/OnlineSubsystemPC.u"
 fi
