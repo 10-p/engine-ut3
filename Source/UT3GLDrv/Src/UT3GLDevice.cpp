@@ -431,6 +431,12 @@ void FOpenGLDynamicRHI::InitContext()
 	*(void**)&GL.GetProgramBinary = OpenGLGetProcAddress("glGetProgramBinary");
 	*(void**)&GL.ProgramBinary = OpenGLGetProcAddress("glProgramBinary");
 	*(void**)&GL.ProgramParameteri = OpenGLGetProcAddress("glProgramParameteri");
+#if PLATFORM_WEB
+	// (WebGL has no program binaries, whatever names the library answers to)
+	GL.GetProgramBinary = NULL;
+	GL.ProgramBinary = NULL;
+	GL.ProgramParameteri = NULL;
+#endif
 
 	debugf(NAME_Init,TEXT("OpenGL renderer: %s"),UTF8_TO_TCHAR((const char*)GL.GetString(GL_RENDERER)));
 	debugf(NAME_Init,TEXT("OpenGL vendor  : %s"),UTF8_TO_TCHAR((const char*)GL.GetString(GL_VENDOR)));
