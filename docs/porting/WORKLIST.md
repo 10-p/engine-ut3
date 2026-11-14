@@ -8,19 +8,19 @@ Kinds: **Q** a question the owner asked that needs an answer, **W** work, **P** 
 
 | # | Item | Owner's answer (short) | Kind | What is done about it | State |
 |---|---|---|---|---|---|
-| 1 | Vehicle feel | Hoverboards swing and fling until the rider hits the ground, sometimes fatally; bots stop using them. Fixes must be generic (a general damping fault is suspected). A/B at the level of function calls with arguments, as the Karma work did. Is the 2.7.3 SDK usable; can the Windows original be used for the tests? | Q+W | Answer below. Function-level A/B harness, then the damping fault, then the hoverboard. | open |
+| 1 | Vehicle feel | Hoverboards swing and fling until the rider hits the ground, sometimes fatally; bots stop using them. Fixes must be generic (a general damping fault is suspected). A/B at the level of function calls with arguments, as the Karma work did. Is the 2.7.3 SDK usable; can the Windows original be used for the tests? | Q+W | Answer below. Function-level A/B harness, then the damping fault, then the hoverboard. Done: `tools/dev/physcall` (single calls against the 2.7.3 library, 91 cases) and its probes; joint drives, joint dominance and wheel suspension now follow the library; the board is ridden by script on both builds (`phystest/hoverboard.txt`) and agrees within 2 %. Open: tire law, joint limits, slerp at large angles (`analysis/physx-layer.md`). | doing |
 | 2 | Crashes gone? | Still testing. | P | Nothing until the owner reports. | waits |
 | 3 | SpeedTree licence | Dropped: nor is UE3 itself. | P | Item removed from the open list. | dropped |
 | 4 | Linux editor windows | Open them and work them a little: clicks, dialogs. | W | Kismet, material editor, property windows, UI editor, generic browser actions. | open |
 | 5 | Linux editor quirks | Use the Windows version to learn the original behaviour. Second monitor and GTK feature tests later. | Q+W | Compare with the Windows editor under wine; fix what differs. | open |
 | 6 | Simple tier | Finish it. Ideally all shaders are simple and OpenGL ES 2 is enough: or does ES 3 stay required anyway? | Q+W | Second answer: a separate driver. Three renderers: D3D9, UT3GL (OpenGL ES 3, translated shaders), SimpleGL (OpenGL ES 2 / WebGL 1, Epic's mobile shaders only), as XOpenGL and NOpenGLES stand beside each other in engine-ut99. The simple tier's code moves into the new driver. | open |
-| 7 | Web page | Assemble and serve on all interfaces. All front end work on a branch, never merged to master. | W | Reassemble, serve, re-run tier and AutoFOV in a browser. | open |
+| 7 | Web page | Assemble and serve on all interfaces. All front end work on a branch, never merged to master. | W | Reassemble, serve, re-run tier and AutoFOV in a browser. Served over HTTPS on all interfaces, port 8095, from `frontend/serve-web-ut3`. | done |
 | 8 | AutoFOV in the front end | Do exactly what the other engines do. | W | Copy the other targets. | open |
-| 9 | Web crash reports | Nobody else has used it: serve it and see. | W | Covered by 7. | open |
+| 9 | Web crash reports | Nobody else has used it: serve it and see. | W | Covered by 7. | done |
 | 10 | Web editor | Do it, last. | W | After everything else. | open |
-| 11 | Tank turn and the rest of physics | Needs the proper A/B of 1. "What are you asking here?" | Q | Nothing was asked: it is work under 1. | open |
-| 12 | PhysX 2.7.2 vs 2.7.3 | Did the 2.7.3 SDK with Linux binaries not work? | Q | Answer below. | open |
-| 13 | Double-buffered scene | What is it and why would the reference need it? | Q | Answer below. | open |
+| 11 | Tank turn and the rest of physics | Needs the proper A/B of 1. "What are you asking here?" | Q | Nothing was asked: it is work under 1. The tank's turn waits for the tire law. | doing |
+| 12 | PhysX 2.7.2 vs 2.7.3 | Did the 2.7.3 SDK with Linux binaries not work? | Q | Answer below. The 2.7.3 Linux library runs here and is the A/B's reference. Moving the Windows reference to 2.7.3: open. | done |
+| 13 | Double-buffered scene | What is it and why would the reference need it? | Q | Answer below. | dropped |
 | 14 | Pointer lock, play in a browser | Test it or serve it locally; follow the front end template, nothing original. | W | Covered by 7, with the template's pointer lock. | open |
 | 15 | Web memory and fetch sizes | Parked: needs more thought. | P | | parked |
 | 16 | Web leftovers | Finish them all. | W | Exit path, front end test spec, dependency prefetch, mouse speed under a render scale, release preset. | open |
@@ -47,20 +47,20 @@ Kinds: **Q** a question the owner asked that needs an answer, **W** work, **P** 
 | 37 | Warning counts | How can this be better? | Q | Answer below. | open |
 | 38 | SDL client coverage | What do you suggest? | Q | Answer below. | open |
 | 39 | Exclusive fullscreen | Check it properly. | W | | open |
-| 40 | `-windrv` double clicks | Do you know the cause? If not, leave it for real Windows. | Q | Answer below. | open |
+| 40 | `-windrv` double clicks | Do you know the cause? If not, leave it for real Windows. | Q | Answer below. Left for real Windows. | waits |
 | 41 | Unix file layer | Test it. | W | Case in every path component, `-usehomedir`. | open |
 | 42 | Compilers | How does WebAssembly build? Can GCC build it, for parity with the other engines? | P | Second answer: GCC dropped. One compiler family, enough for Windows, Linux, web and Android. | open |
-| 43 | `-ResX/-ResY` under wine | Is it a problem? An easy fix? | Q | Answer below. | open |
+| 43 | `-ResX/-ResY` under wine | Is it a problem? An easy fix? | Q | Answer below. | dropped |
 | 44 | Fault after a critical error | Fix it. | W | | open |
-| 45 | Unreal Console | Fix it. Also: the console and the say line cannot be opened in the Linux game. | W | Second answer: console keys as UT2004 and UC2 have them (tilde opens the console). Say line fixed (the local subsystem allows chat); keys named by position. | open |
+| 45 | Unreal Console | Fix it. Also: the console and the say line cannot be opened in the Linux game. | W | Second answer: console keys as UT2004 and UC2 have them (tilde opens the console). Say line fixed (the local subsystem allows chat); keys named by position. Done: say line, tilde for the console, keys by position. Open: Unreal Console's constants. | doing |
 | 46 | Splash and icons | Do we have them? Then use them. | Q+W | Answer below. | open |
-| 47 | Shader types missing in the null build | Why is this an issue? | Q | Answer below. | open |
+| 47 | Shader types missing in the null build | Why is this an issue? | Q | Answer below. | dropped |
 | 48 | ExampleGame content | Retire it. | W | With 26. | open |
-| 49 | Script compiler behaviour | Investigate? What does it bring? | Q | Answer below. | open |
+| 49 | Script compiler behaviour | Investigate? What does it bring? | Q | Answer below. | dropped |
 | 50 | Housekeeping | Delete what is recreated automatically. | W | | open |
 | E1 | A real Windows machine | Available on request; taking it removes this machine's GPU. | P | Ask only when wine cannot answer. | waits |
 | E3 | Android | Named as a fourth platform (with Windows, Linux, web). | W | After the web; the ES 2 and ES 3 drivers serve it. | open |
-| E2 | Renderer choice on the web | Three: UT3GL, SimpleGL, Null. Sticky. | W | As the other targets declare theirs; the engine keeps the choice. With the separate SimpleGL driver the choice can ask for a WebGL 1 or OpenGL ES 2 session. | open |
+| E2 | Renderer choice on the web | Three: UT3GL, SimpleGL, Null. Sticky. | W | As the other targets declare theirs; the engine keeps the choice. With the separate SimpleGL driver the choice can ask for a WebGL 1 or OpenGL ES 2 session. Done: three entries and the engine's sticky choice. Open: SimpleGL as its own driver. | doing |
 
 ## Answers
 
