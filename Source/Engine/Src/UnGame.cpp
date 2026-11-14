@@ -378,9 +378,17 @@ IMPLEMENT_COMPARE_POINTER( UStaticMesh, UnGame, { return B->GetResourceSize() - 
 // This always going to be the last exec handler in the chain. It
 // handles passing the command to all other global handlers.
 //
+// The frame rate in the log (UnFpsLog.cpp).
+extern void FpsLogTick();
+extern UBOOL FpsLogExec( const TCHAR* Cmd, FOutputDevice& Ar );
+
 UBOOL UGameEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 {
 	const TCHAR* Str=Cmd;
+	if( FpsLogExec( Cmd, Ar ) )
+	{
+		return TRUE;
+	}
 	if( ParseCommand( &Str, TEXT("MEMTAG_UPDATE") ) )
 	{
 #if !FINAL_RELEASE
@@ -2772,6 +2780,8 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 {
 	INT LocalTickCycles=0;
 	CLOCK_CYCLES(LocalTickCycles);
+
+	FpsLogTick();
 
 	check(GWorld);
 

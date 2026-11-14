@@ -183,6 +183,7 @@ ut3_package(Engine PCH Inc/EnginePrivate.h
     Src/UnFaceFXMorphTargetProxy.cpp
     Src/UnFaceFXSupport.cpp
     Src/UnFont.cpp
+    Src/UnFpsLog.cpp
     Src/UnForceFeedbackWaveform.cpp
     Src/UnFPoly.cpp
     Src/UnGame.cpp
