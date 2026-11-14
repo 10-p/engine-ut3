@@ -32,10 +32,9 @@ which throw a second one into the air in both builds).
 
 **The wheel as PhysX 2.7 has it** (fitted; none of it is in a document):
 
-- Spring force = 4.35 x spring number x (compression + target value x (travel + radius)); damper about twice
-  4.35 x damper number x closing speed. Not scaled by mass (five vehicles from 26 to 196 units of mass give 4.31
-  to 4.65). The same at 20, 30 and 60 frames a second, and within 5 % with a physics step 40 % shorter: a
-  constant, not something of the step.
+- The suspension is a row of the solver, measured on the library itself (next section): its force grows with
+  the body's solver iteration count and is not a plain spring. The fit that stood here before (4.35 x spring
+  number x compression) held for the vehicles it was fitted on and put a car 3 to 4 units too high.
 - A wheel on the ground has no spin of its own: its rim runs at the ground's speed plus what the motor torque
   times the inverse wheel mass adds in the step. The car gains exactly that (each wheel moves its share, the
   body's mass over the wheel count), as far as the tire function allows. The slip reported is the step's gain
@@ -59,11 +58,73 @@ furthest the two are apart in 4.6 s of driving):
 A match of ten bots on DM-Deck made 3,006 bodies and 1,046 joints (ragdolls) in 4,591 steps without a message
 from PhysX. `NXCOMPAT_LOG=1` prints PhysX's messages and one line of counts per scene.
 
+## What the 2.7.3 library does, call by call
+
+The PhysX 2.7.3 SDK for Linux (32-bit libraries and headers, in `../epic-sources/phys-x-sdk.zip`; evaluation
+licence, so it is unpacked beside the repository and never shipped) runs on this machine. `tools/dev/physcall`
+builds one program of single calls against it and against the layer and compares the numbers step by step
+(`run.sh`, 91 cases); `tools/dev/physcall/probes` holds the programs that vary one thing at a time, from which
+the laws below were read. Each law reproduces the library's numbers to five or six digits.
+
+**A soft row.** Joint drives and wheel suspensions are rows of the solver with a spring k and a damper c. With
+the step h, the row's response K (what a unit impulse changes of its velocity), s = h k + c, a = h K s and
+q = 1 / (1 + a), one pass over the row is
+
+    v = q v + (1 - q) (target velocity - 0.7 (h k / s) error / h)
+
+The solver makes one pass per solver iteration of the body (the larger count of a joint's two bodies), then
+integrates the positions, then makes one more pass without the error term. So a drive's strength grows with the
+iteration count (0.7 times a plain spring at one iteration, 2.8 at four, 5.5 at eight), it takes 70 % of the
+error per pass at most, its damper always acts, and it is stable at any stiffness. PhysX 3.4 solves a spring row
+once and exactly: the layer gives it the spring and damper that leave the same velocity as the N passes
+(`NpDrive`), and makes the pass after the integration itself (`PostStep`).
+
+**Joint drives** (`NxD6Joint`):
+- position bit: the soft row; the drive velocity counts only if the velocity bit is set too (linear and slerp);
+- velocity bit alone: a rigid velocity motor, whatever spring and damper say;
+- twist and swing with the velocity bit: rigid motors, with or without the position bit;
+- the error of a twist is 2 sin(angle / 2), of a swing sin(angle): a swing drive is weakest near 180 degrees;
+- the joint's x axis is its axis (twist), y its normal (swing 1), z the third (swing 2); a drive angular velocity
+  turns the second body the other way round than its sign says;
+- a slerp drive differs from a swing drive by a few per cent at 30 degrees and by a third at 150 with a damper.
+  The layer gives a slerp drive as a twist and a swing drive; that difference is open.
+
+**Dominance groups** act on joints as on contacts: of two jointed bodies, the one in the lower group is not moved
+through the joint. PhysX 3.4's groups are for contacts only; the layer sets the joint's mass scales.
+
+**Wheel suspension** (`NxWheelShape`): the same soft row, pushing only, along the suspension or the ground's
+normal, with the error
+
+    radius + travel - (skin width of the wheel + skin width of what it stands on) + target value - distance
+
+(the target value is a length, not a share of the travel). A shape without a skin width of its own has the
+library's (`NX_SKIN_WIDTH`). The force does not depend on `NX_WF_UNSCALED_SPRING_BEHAVIOR`. A wheel on a
+kinematic body does nothing. The wheels of a body are passed over in turn, pass by pass.
+
+**Equal already:** a body's linear and angular damping (v times 1 - d h per step), every force mode in one step
+and in sub-steps (a force acts in every sub-step of the frame), the cap on angular velocity, sub-steps as the
+engine asks for them.
+
+**Measured and not yet followed by the layer:**
+- A hard joint limit is approached softly: the body slows before the limit and closes about a fifth of the
+  remaining gap per step; PhysX 3.4 runs into the limit at full speed and stops there. A soft limit (a spring) is
+  several times stiffer and far more lossy in 2.7 than the same numbers in 3.4, as with the drives.
+- The tire: `probes/wheel-tire.cpp` prints what a free body on four wheels loses of a sideways or forward speed
+  per step, over speed, stiffness, mass, iterations, brake and motor. Without the clamped model the loss is not
+  bounded by the load and grows with the speed; with it, it is a constant per step (0.1145 units of speed for
+  the settings there). The layer's tire is still the one fitted to whole vehicles.
+- A frame that is no whole number of sub-steps (the engine never asks for one): the library keeps the rest for
+  the next frame in another way than the layer.
+- Mass worked out from a box and a capsule together is 5 to 7 % off in inertia.
+- Bodies rest in a surface by the skin width (0.05 of a unit box at the library's default); in the layer on it.
+
 ## What is open
 
-- The Goliath's turning (below); hover and flying vehicles, the Leviathan, the Darkwalker's legs have not been run.
-- Ragdolls and constraints run, but their motion has not been compared (joint limits and drives are mapped by the
-  book, not by a record).
+- The Goliath's turning (below) and the tire in general. The hover board is compared (`hoverboard.txt`, the
+  player riding: within 2 % of the reference in place and speed through 13 s); the other hover and flying
+  vehicles, the Leviathan and the Darkwalker's legs have not been run.
+- Ragdolls: drives and dominance now follow the library; joint limits and the slerp drive at large angles do not
+  yet (above), and no ragdoll's motion has been compared as a whole.
 - Cloth and fluids are not in the layer.
 - Collision data is cooked again at every load (1,723 convex hulls in 0.12 s on vCTF-Sandstorm, 0.17 s in a
   browser): no cache yet.

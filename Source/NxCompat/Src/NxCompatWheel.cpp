@@ -12,7 +12,7 @@
 #include "NxCompatInternal.h"
 
 NpWheelShape::NpWheelShape( NpActor* InActor, const NxWheelShapeDesc& InDesc )
-:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), AxleSpeed(0.0f), bContact(false), ContactShape(0)
+:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), RowOther(0), RowShape(0), RowImpulse(0.0f), RowPasses(0)
 {
 	userData = InDesc.userData;
 	Group = InDesc.group;
@@ -117,6 +117,8 @@ void NpWheelShape::Step( NxReal Dt )
 {
 	bContact = false;
 	ContactShape = 0;
+	bRow = false;
+	RowImpulse = 0.0f;
 	if( !Actor->CanMove() || Dt <= 0.0f )
 	{
 		return;
@@ -127,8 +129,8 @@ void NpWheelShape::Step( NxReal Dt )
 
 	// What the motor and the brake change of the wheel's spin in this step. A wheel in the air keeps its spin
 	// and takes them; a wheel on the ground turns with the ground (below).
-	const NxReal MotorGain = Desc.motorTorque * InvWheelMass * Dt;
-	const NxReal Braking = ::fabsf(Desc.brakeTorque) * InvWheelMass * Dt;
+	MotorGain = Desc.motorTorque * InvWheelMass * Dt;
+	Braking = ::fabsf(Desc.brakeTorque) * InvWheelMass * Dt;
 	if( !bSpeedOverride )
 	{
 		AxleSpeed += MotorGain;
@@ -177,43 +179,115 @@ void NpWheelShape::Step( NxReal Dt )
 		// (the wheel is under or inside the thing: nothing to stand on)
 		return;
 	}
-	PxRigidDynamic* Other = (HitActor && HitActor->CanMove()) ? HitActor->Dyn : 0;
-	const PxVec3 OtherVel = (HitActor && HitActor->Dyn) ? PxRigidBodyExt::getVelocityAtPos( *HitActor->Dyn, Point ) : PxVec3(0.0f);
-	const PxVec3 RelVel = NpVelocityAt( Actor, Point ) - OtherVel;
-
-	// Suspension. Compression is how far the wheel is pushed up from hanging at the end of its travel.
-	//
-	// The law is fitted to what PhysX 2.7 gave back for five vehicles at rest on level ground and while they
-	// settled (the records of UT3PhysTest.cpp; docs/porting/analysis/physx-layer.md): its force is 4.35 times the
-	// spring number times the compression, measured from a rest place that lies the target value's share of the
-	// whole ray (travel and radius) beyond the end of the travel, and about 8.7 times the damper number times
-	// the closing speed; neither depends on the body's mass. The force acts along the ground's normal, or along
-	// the suspension when the wheel's flag asks for its axis.
-	const PxReal Compression = Travel - PxMax( Buffer.block.distance - Radius, 0.0f );
-	const PxVec3 SpringDir = (Desc.wheelFlags & NX_WF_WHEEL_AXIS_CONTACT_NORMAL) ? Up : Normal;
-	const PxReal Closing = -RelVel.dot(SpringDir);
-	const PxReal SpringScale = NpWheelForceScale, DamperScale = 2.0f * NpWheelForceScale;
-	PxReal Load = SpringScale * Desc.suspension.spring * (Compression + Desc.suspension.targetValue * (Travel + Radius)) + DamperScale * Desc.suspension.damper * Closing;
-	if( Load < 0.0f )
+	// Suspension: a row of the solver as PhysX 2.7 runs it (measured on the 2.7.3 library, tools/dev/physcall).
+	// The spring's error is how far the ground is inside the ray's length less the skin widths of the wheel and of
+	// what it stands on, plus the target value as a length. With s = h*spring + damper, a = h*K*s and q = 1/(1+a),
+	// each solver iteration takes the row's velocity the share (1-q) of the way to 0.7 of the error per step,
+	// weighted h*spring/s; the row only pushes. So the force grows with the body's iteration count, and what it
+	// is at rest is the body's weight whatever the numbers. It acts along the suspension when the wheel's flag
+	// asks for its axis, else along the ground's normal.
+	RowOther = (HitActor && HitActor->CanMove()) ? HitActor->Dyn : 0;
+	RowOtherVel = (HitActor && HitActor->Dyn) ? PxRigidBodyExt::getVelocityAtPos( *HitActor->Dyn, Point ) : PxVec3(0.0f);
+	RowShape = HitShape;
+	RowPoint = Point;
+	RowNormal = Normal;
+	RowAlong = Along;
+	RowAcross = Across;
+	RowDistance = Buffer.block.distance;
+	RowDir = (Desc.wheelFlags & NX_WF_WHEEL_AXIS_CONTACT_NORMAL) ? Up : Normal;
+	const PxReal Mass = NpEffectiveMass( Body, Point, RowDir );
+	RowResponse = (Mass > 0.0f ? 1.0f / Mass : 0.0f) + (RowOther ? 1.0f / PxMax( NpEffectiveMass( RowOther, Point, RowDir ), 1.0e-6f ) : 0.0f);
+	const PxReal DefaultSkin = GNp.Params[NX_SKIN_WIDTH];
+	const PxReal Skins = (SkinWidth >= 0.0f ? SkinWidth : DefaultSkin) + (HitShape->SkinWidth >= 0.0f ? HitShape->SkinWidth : DefaultSkin);
+	const PxReal Error = Travel + Radius - Skins + Desc.suspension.targetValue - Buffer.block.distance;
+	const PxReal Spring = PxMax( Desc.suspension.spring, 0.0f );
+	const PxReal S = Dt * Spring + PxMax( Desc.suspension.damper, 0.0f );
+	RowRelax = 0.0f;
+	RowTarget = 0.0f;
+	if( S > 0.0f && RowResponse > 0.0f )
 	{
-		Load = 0.0f;
+		RowRelax = 1.0f - 1.0f / (1.0f + Dt * RowResponse * S);
+		RowTarget = 0.7f * (Dt * Spring / S) * Error / Dt;
 	}
-	// a suspension pushed past its end holds like a stop: the body's approach is taken up within the step
-	if( Buffer.block.distance < Radius && Closing > 0.0f )
+	PxU32 Pos, Vel;
+	Body->getSolverIterationCounts( Pos, Vel );
+	RowPasses = PxMax<PxU32>( Pos, 1 );
+	// (the solver sees the step's gravity in the velocities it starts from)
+	RowGravity = (Actor->BodyFlags & NX_BF_DISABLE_GRAVITY) ? 0.0f : Actor->Scene->Px->getGravity().dot( RowDir ) * Dt;
+	bRow = true;
+}
+
+void NpWheelShape::SuspensionPass( PxU32 Pass )
+{
+	if( !bRow || Pass >= RowPasses || RowRelax <= 0.0f )
 	{
-		const PxReal Stop = Closing * NpEffectiveMass( Body, Point, SpringDir ) / Dt;
-		if( Stop > Load )
+		return;
+	}
+	const PxReal Velocity = (NpVelocityAt( Actor, RowPoint ) - RowOtherVel).dot( RowDir ) + RowGravity;
+	PxReal Impulse = RowRelax * (RowTarget - Velocity) / RowResponse;
+	if( RowImpulse + Impulse < 0.0f )
+	{
+		Impulse = -RowImpulse;
+	}
+	if( Impulse != 0.0f )
+	{
+		RowImpulse += Impulse;
+		NpWheelImpulse( Actor, RowDir * Impulse, RowPoint );
+		if( RowOther )
 		{
-			Load = Stop;
+			PxRigidBodyExt::addForceAtPos( *RowOther, RowDir * -Impulse, RowPoint, PxForceMode::eIMPULSE, true );
 		}
 	}
-	if( Load > 0.0f )
+}
+
+void NpWheelShape::PostStep( NxReal Dt )
+{
+	// The pass after the positions have moved has no share of the error in it: it damps the approach.
+	if( !bRow || RowRelax <= 0.0f || !Actor->CanMove() || Actor->Dyn->isSleeping() )
 	{
-		PxRigidBodyExt::addForceAtPos( *Body, SpringDir * Load, Point, PxForceMode::eFORCE, true );
+		return;
+	}
+	PxRigidDynamic* Body = Actor->Dyn;
+	const PxReal Velocity = (PxRigidBodyExt::getVelocityAtPos( *Body, RowPoint ) - RowOtherVel).dot( RowDir );
+	const PxReal Impulse = -RowRelax * Velocity / RowResponse;
+	if( Impulse > 0.0f )
+	{
+		const PxTransform ComPose = Body->getGlobalPose() * Body->getCMassLocalPose();
+		const PxVec3 InvI = Body->getMassSpaceInvInertiaTensor();
+		const PxVec3 Local = ComPose.q.rotateInv( (RowPoint - ComPose.p).cross( RowDir * Impulse ) );
+		Body->setLinearVelocity( Body->getLinearVelocity() + RowDir * (Impulse * Body->getInvMass()), false );
+		Body->setAngularVelocity( Body->getAngularVelocity() + ComPose.q.rotate( PxVec3( Local.x * InvI.x, Local.y * InvI.y, Local.z * InvI.z ) ), false );
+	}
+}
+
+void NpWheelShape::Finish( NxReal Dt )
+{
+	if( !bRow )
+	{
+		return;
+	}
+	PxRigidDynamic* Body = Actor->Dyn;
+	PxRigidDynamic* Other = RowOther;
+	NpShape* HitShape = RowShape;
+	const PxVec3 Point = RowPoint;
+	const PxVec3 Normal = RowNormal;
+	const PxVec3 Along = RowAlong;
+	const PxVec3 Across = RowAcross;
+	const PxReal Radius = Desc.radius;
+	const bool bSpeedOverride = (Desc.wheelFlags & NX_WF_AXLE_SPEED_OVERRIDE) != 0;
+	const PxVec3 RelVel = NpVelocityAt( Actor, Point ) - RowOtherVel;
+	PxReal Load = RowImpulse / Dt;
+	// a suspension pushed past its end holds like a stop: the body's approach is taken up within the step
+	const PxReal Closing = -RelVel.dot( RowDir ) - RowGravity;
+	if( RowDistance < Radius && Closing > 0.0f )
+	{
+		const PxReal Stop = Closing * NpEffectiveMass( Body, Point, RowDir );
+		NpWheelImpulse( Actor, RowDir * Stop, Point );
 		if( Other )
 		{
-			PxRigidBodyExt::addForceAtPos( *Other, SpringDir * -Load, Point, PxForceMode::eFORCE, true );
+			PxRigidBodyExt::addForceAtPos( *Other, RowDir * -Stop, Point, PxForceMode::eIMPULSE, true );
 		}
+		Load += Stop / Dt;
 	}
 
 	// The tire's two directions on the ground.
@@ -296,7 +370,7 @@ void NpWheelShape::Step( NxReal Dt )
 	Contact.longitudalImpulse = ImpulseAlong;
 	Contact.lateralImpulse = ImpulseAcross;
 	Contact.otherShapeMaterialIndex = HitShape->Material;
-	Contact.contactPosition = Buffer.block.distance - Radius;
+	Contact.contactPosition = PxMax( RowDistance, Radius );
 }
 
 static inline NpWheelShape* NpWheel( NxWheelShape* Shape )

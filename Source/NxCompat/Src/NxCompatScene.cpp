@@ -757,9 +757,27 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	{
 		Wheels[i]->Actor->WheelLinVel = Wheels[i]->Actor->WheelAngVel = PxVec3(0.0f);
 	}
+	// The wheels: every suspension's row first, then the solver's passes over all of them in turn (a wheel's push
+	// changes what the next wheel of the same body sees), then the tires from the loads that came of it.
+	PxU32 WheelPasses = 0;
 	for( size_t i=0; i<Wheels.size(); i++ )
 	{
 		Wheels[i]->Step(Dt);
+		if( Wheels[i]->bRow && Wheels[i]->RowPasses > WheelPasses )
+		{
+			WheelPasses = Wheels[i]->RowPasses;
+		}
+	}
+	for( PxU32 Pass=0; Pass<WheelPasses; Pass++ )
+	{
+		for( size_t i=0; i<Wheels.size(); i++ )
+		{
+			Wheels[i]->SuspensionPass( Pass );
+		}
+	}
+	for( size_t i=0; i<Wheels.size(); i++ )
+	{
+		Wheels[i]->Finish(Dt);
 	}
 	NumSteps++;
 	Px->simulate(Dt);
@@ -767,6 +785,10 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	for( size_t i=0; i<Joints.size(); i++ )
 	{
 		Joints[i]->PostStep(Dt);
+	}
+	for( size_t i=0; i<Wheels.size(); i++ )
+	{
+		Wheels[i]->PostStep(Dt);
 	}
 }
 

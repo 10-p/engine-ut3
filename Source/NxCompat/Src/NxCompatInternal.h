@@ -305,8 +305,30 @@ public:
 	NxWheelContactData	Contact;
 	NpShape*			ContactShape;
 
+	/** The suspension as a row of the step being made: where and along what it pushes, and how far it has got. */
+	bool				bRow;
+	PxVec3				RowPoint, RowDir, RowNormal, RowAlong, RowAcross;
+	/** the other thing's velocity at the point, and the other thing if it can be pushed */
+	PxVec3				RowOtherVel;
+	PxRigidDynamic*		RowOther;
+	NpShape*			RowShape;
+	PxReal				RowDistance;
+	/** what a unit impulse changes of the row's velocity, the share of the way to the target a pass takes, the target */
+	PxReal				RowResponse, RowRelax, RowTarget;
+	/** what gravity adds to the row's velocity in the step, and the impulse given so far */
+	PxReal				RowGravity, RowImpulse;
+	PxU32				RowPasses;
+	NxReal				MotorGain, Braking;
+
 	NpWheelShape( NpActor* InActor, const NxWheelShapeDesc& InDesc );
+	/** before a step of the scene: the ray, and the suspension's row from what it hits */
 	void Step( NxReal Dt );
+	/** one pass of the solver over the suspension's row */
+	void SuspensionPass( PxU32 Pass );
+	/** the tire's forces from the load the passes gave, and the report */
+	void Finish( NxReal Dt );
+	/** the pass after the positions have moved */
+	void PostStep( NxReal Dt );
 };
 
 /*-----------------------------------------------------------------------------
