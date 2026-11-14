@@ -222,6 +222,18 @@ void UGameEngine::Init()
 	{
 		appStrcpy( Parm, *FURL::DefaultLocalMap );
 	}
+	else
+	{
+		// A launcher may give options without a map ("Name=Player"): Key=Value before any '?' is no map. The
+		// options go to the default map.
+		const TCHAR* Equals = appStrchr( Parm, '=' );
+		const TCHAR* Question = appStrchr( Parm, '?' );
+		if( Equals && Equals != Parm && (!Question || Equals < Question) )
+		{
+			const FString Options = Parm;
+			appStrcpy( Parm, *(FURL::DefaultLocalMap + TEXT("?") + Options) );
+		}
+	}
 	FURL URL( &DefaultURL, Parm, TRAVEL_Partial );
 	if( !URL.Valid )
 	{

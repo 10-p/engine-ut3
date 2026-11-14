@@ -24,6 +24,7 @@ static UINT TranslateUsage(BYTE Usage)
 FVertexDeclarationRHIRef FOpenGLDynamicRHI::CreateVertexDeclaration(const FVertexDeclarationElementList& Elements)
 {
 	FOpenGLVertexDeclaration* VertexDeclaration = new FOpenGLVertexDeclaration;
+	VertexDeclaration->SwapColor[0] = VertexDeclaration->SwapColor[1] = 0.0f;
 	for(UINT ElementIndex = 0;ElementIndex < Elements.Num();ElementIndex++)
 	{
 		const FVertexElement& Element = Elements(ElementIndex);
@@ -37,6 +38,7 @@ FVertexDeclarationRHIRef FOpenGLDynamicRHI::CreateVertexDeclaration(const FVerte
 			continue;
 		}
 		GLElement.Location = Location;
+		GLElement.bSwapRedBlue = FALSE;
 		switch(Element.Type)
 		{
 		case VET_Float1:		GLElement.Type = GL_FLOAT;			GLElement.Size = 1;	GLElement.bNormalized = GL_FALSE; break;
@@ -48,13 +50,17 @@ FVertexDeclarationRHIRef FOpenGLDynamicRHI::CreateVertexDeclaration(const FVerte
 		case VET_UByte4:		GLElement.Type = GL_UNSIGNED_BYTE;	GLElement.Size = 4;	GLElement.bNormalized = GL_FALSE; break;
 		case VET_UByte4N:		GLElement.Type = GL_UNSIGNED_BYTE;	GLElement.Size = 4;	GLElement.bNormalized = GL_TRUE; break;
 		// a colour is stored blue first
-		case VET_Color:			GLElement.Type = GL_UNSIGNED_BYTE;	GLElement.Size = GL_BGRA; GLElement.bNormalized = GL_TRUE; break;
+		case VET_Color:			GLElement.Type = GL_UNSIGNED_BYTE;	GLElement.Size = GOpenGLES ? 4 : GL_BGRA; GLElement.bNormalized = GL_TRUE; GLElement.bSwapRedBlue = GOpenGLES; break;
 		case VET_Short2:		GLElement.Type = GL_SHORT;			GLElement.Size = 2;	GLElement.bNormalized = GL_FALSE; break;
 		case VET_Short2N:		GLElement.Type = GL_SHORT;			GLElement.Size = 2;	GLElement.bNormalized = GL_TRUE; break;
 		case VET_Half2:			GLElement.Type = GL_HALF_FLOAT;		GLElement.Size = 2;	GLElement.bNormalized = GL_FALSE; break;
 		default: appErrorf(TEXT("Unknown RHI vertex element type %u"),Element.Type);
 		};
 		VertexDeclaration->Elements.AddItem(GLElement);
+		if( GLElement.bSwapRedBlue && (Location == GLSL_ATTRIB_Color0 || Location == GLSL_ATTRIB_Color0 + 1) )
+		{
+			VertexDeclaration->SwapColor[Location - GLSL_ATTRIB_Color0] = 1.0f;
+		}
 	}
 	return VertexDeclaration;
 }
@@ -97,7 +103,20 @@ void* FOpenGLBufferBase::Lock(UINT Offset,UINT InSize,UBOOL bReadOnly)
 	if( bReadOnly && InSize )
 	{
 		GL.BindBuffer(Target,Buffer);
-		GL.GetBufferSubData(Target,Offset,InSize,&LockBuffer(0));
+		if( GL.GetBufferSubData )
+		{
+			GL.GetBufferSubData(Target,Offset,InSize,&LockBuffer(0));
+		}
+		else if( GL.MapBufferRange && GL.UnmapBuffer )
+		{
+			// (OpenGL ES 3.0 reads a buffer by mapping it)
+			const void* Mapped = GL.MapBufferRange(Target,Offset,InSize,GL_MAP_READ_BIT);
+			if( Mapped )
+			{
+				appMemcpy(&LockBuffer(0),Mapped,InSize);
+			}
+			GL.UnmapBuffer(Target);
+		}
 	}
 	return InSize ? &LockBuffer(0) : NULL;
 }

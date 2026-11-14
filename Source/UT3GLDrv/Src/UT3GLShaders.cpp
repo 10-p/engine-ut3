@@ -305,7 +305,7 @@ void FOpenGLDynamicRHI::OnShaderCreated(FOpenGLShaderBase* Shader)
 static GLuint CompileShader(FOpenGLShaderBase* Shader,DWORD LinkedVaryingMask)
 {
 	FGLSLText Source;
-	D3D9ToGLSL_Assemble(Shader->Translation,LinkedVaryingMask,FALSE,Source);
+	D3D9ToGLSL_Assemble(Shader->Translation,LinkedVaryingMask,GOpenGLES != 0,Source);
 
 	const GLuint Object = GL.CreateShader(Shader->Translation.bVertexShader ? GL_VERTEX_SHADER : GL_FRAGMENT_SHADER);
 	const GLchar* Text = *Source;

@@ -28,7 +28,14 @@ void FOpenGLDynamicRHI::SetViewport(UINT MinX,UINT MinY,FLOAT MinZ,UINT MaxX,UIN
 		ViewportSizeX = MaxX - MinX;
 		ViewportSizeY = MaxY - MinY;
 		GL.Viewport(ViewportX,ViewportY,ViewportSizeX,ViewportSizeY);
-		GL.DepthRange(MinZ,MaxZ);
+		if( GL.DepthRange )
+		{
+			GL.DepthRange(MinZ,MaxZ);
+		}
+		else
+		{
+			GL.DepthRangef(MinZ,MaxZ);
+		}
 
 		// Half a pixel of this viewport, for the vertex shaders (see D3D9ToGLSL).
 		const FLOAT NewX = 1.0f / ViewportSizeX;
@@ -254,13 +261,14 @@ UBOOL FOpenGLDynamicRHI::GetOcclusionQueryResult(FOcclusionQueryRHIParamRef Occl
 void FOpenGLDynamicRHI::BeginOcclusionQuery(FOcclusionQueryRHIParamRef OcclusionQueryRHI)
 {
 	DYNAMIC_CAST_OPENGLRESOURCE(OcclusionQuery,OcclusionQuery);
-	GL.BeginQuery(GL_SAMPLES_PASSED,OcclusionQuery->Query);
+	// (OpenGL ES counts no samples: it says whether any passed, and the result is 1 or 0)
+	GL.BeginQuery(GOpenGLES ? GL_ANY_SAMPLES_PASSED : GL_SAMPLES_PASSED,OcclusionQuery->Query);
 }
 
 void FOpenGLDynamicRHI::EndOcclusionQuery(FOcclusionQueryRHIParamRef OcclusionQueryRHI)
 {
 	DYNAMIC_CAST_OPENGLRESOURCE(OcclusionQuery,OcclusionQuery);
-	GL.EndQuery(GL_SAMPLES_PASSED);
+	GL.EndQuery(GOpenGLES ? GL_ANY_SAMPLES_PASSED : GL_SAMPLES_PASSED);
 	OcclusionQuery->bIssued = TRUE;
 }
 
@@ -327,6 +335,17 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 	{
 		GL.Uniform4fv(Program->PixelConstantsLocation,Program->NumPixelConstants,PixelConstants[0]);
 		Program->PixelConstantsSerial = PixelConstantsSerial;
+	}
+	if( GOpenGLES && CurrentBoundShaderState && CurrentBoundShaderState->VertexDeclaration )
+	{
+		// which of the two colour attributes the vertex shader has to swap (they are stored blue first)
+		const FLOAT* SwapColor = CurrentBoundShaderState->VertexDeclaration->SwapColor;
+		if( PosFix[2] != SwapColor[0] || PosFix[3] != SwapColor[1] )
+		{
+			PosFix[2] = SwapColor[0];
+			PosFix[3] = SwapColor[1];
+			PosFixSerial++;
+		}
 	}
 	if( Program->PosFixLocation >= 0 && Program->PosFixSerial != PosFixSerial )
 	{
@@ -671,7 +690,14 @@ void FOpenGLDynamicRHI::Clear(UBOOL bClearColor,const FLinearColor& Color,UBOOL 
 	// The colour is the 8-bit one D3D9Drv gives to Direct3D.
 	FColor QuantizedColor(Color.Quantize());
 	GL.ClearColor(QuantizedColor.R / 255.0f,QuantizedColor.G / 255.0f,QuantizedColor.B / 255.0f,QuantizedColor.A / 255.0f);
-	GL.ClearDepth(Depth);
+	if( GL.ClearDepth )
+	{
+		GL.ClearDepth(Depth);
+	}
+	else
+	{
+		GL.ClearDepthf(Depth);
+	}
 	GL.ClearStencil(Stencil);
 
 	INT X = ViewportX, Y = ViewportY, X2 = ViewportX + ViewportSizeX, Y2 = ViewportY + ViewportSizeY;

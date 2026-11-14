@@ -39,7 +39,8 @@ FOpenGLTextureBase::FOpenGLTextureBase(GLenum InTarget,UINT InSizeX,UINT InSizeY
 	// (samplers come from sampler objects; these only keep the texture usable without one)
 	GL.TexParameteri(Target,GL_TEXTURE_MIN_FILTER,NumMips > 1 ? GL_NEAREST_MIPMAP_NEAREST : GL_NEAREST);
 	GL.TexParameteri(Target,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-	if( GLFormat.Swizzle[0] != GL_RED || GLFormat.Swizzle[1] != GL_GREEN || GLFormat.Swizzle[2] != GL_BLUE || GLFormat.Swizzle[3] != GL_ALPHA )
+	// (WebGL 2 has no swizzle: there the components a format lacks read 0, 0, 1, which the game's shaders do not look at)
+	if( !PLATFORM_WEB && (GLFormat.Swizzle[0] != GL_RED || GLFormat.Swizzle[1] != GL_GREEN || GLFormat.Swizzle[2] != GL_BLUE || GLFormat.Swizzle[3] != GL_ALPHA) )
 	{
 		GL.TexParameteri(Target,GL_TEXTURE_SWIZZLE_R,GLFormat.Swizzle[0]);
 		GL.TexParameteri(Target,GL_TEXTURE_SWIZZLE_G,GLFormat.Swizzle[1]);
@@ -87,6 +88,11 @@ FOpenGLTextureBase::FOpenGLTextureBase(GLenum InTarget,UINT InSizeX,UINT InSizeY
 
 FOpenGLTextureBase::~FOpenGLTextureBase()
 {
+	for( TMap<DWORD,TArray<BYTE>*>::TIterator It(FilledLevels); It; ++It )
+	{
+		delete It.Value();
+	}
+	FilledLevels.Empty();
 	for( INT LockIndex=0; LockIndex<Locks.Num(); LockIndex++ )
 	{
 		delete Locks(LockIndex);
@@ -123,7 +129,20 @@ void* FOpenGLTextureBase::Lock(GLenum FaceTarget,UINT MipIndex,UBOOL bIsDataBein
 		// What is not written is black; with -glcheck a pattern, so that an unlock can tell memory nobody wrote to.
 		appMemset(&NewLock->Data(0),GOpenGLCheckErrors ? 0xCD : 0,MipBytes);
 	}
-	if( !bIsDataBeingWrittenTo )
+	if( !bIsDataBeingWrittenTo && GOpenGLES )
+	{
+		// what the level was filled with (a level that never was is black)
+		TArray<BYTE>** Filled = FilledLevels.Find((FaceTarget << 8) | MipIndex);
+		if( Filled && (*Filled)->Num() == (INT)MipBytes )
+		{
+			appMemcpy(&NewLock->Data(0),&(**Filled)(0),MipBytes);
+		}
+		else
+		{
+			appMemzero(&NewLock->Data(0),MipBytes);
+		}
+	}
+	else if( !bIsDataBeingWrittenTo )
 	{
 		// read the level back
 		GOpenGLRHI->BindScratchTexture(Target,Texture);
@@ -178,16 +197,33 @@ void FOpenGLTextureBase::Unlock(GLenum FaceTarget,UINT MipIndex)
 				const UINT MipSizeX = Max<UINT>(SizeX >> MipIndex,1);
 				const UINT MipSizeY = Max<UINT>(SizeY >> MipIndex,1);
 				GOpenGLRHI->BindScratchTexture(Target,Texture);
+				if( GOpenGLES )
+				{
+					// kept for read locks: the driver gives nothing back
+					const DWORD LevelKey = (FaceTarget << 8) | MipIndex;
+					TArray<BYTE>** Filled = FilledLevels.Find(LevelKey);
+					TArray<BYTE>* Copy = Filled ? *Filled : FilledLevels.Set(LevelKey,new TArray<BYTE>);
+					*Copy = TheLock->Data;
+				}
 				if( GLFormat.bCompressed )
 				{
 					GL.CompressedTexSubImage2D(FaceTarget,MipIndex,0,0,MipSizeX,MipSizeY,bSRGB ? GLFormat.InternalFormatSRGB : GLFormat.InternalFormat,TheLock->Data.Num(),&TheLock->Data(0));
 				}
 				else
 				{
+					if( GLFormat.bSwapRedBlue )
+					{
+						// blue, green, red, alpha in memory; the driver takes red first
+						BYTE* Pixel = &TheLock->Data(0);
+						for( INT PixelIndex=0; PixelIndex<TheLock->Data.Num() / 4; PixelIndex++, Pixel += 4 )
+						{
+							Exchange(Pixel[0],Pixel[2]);
+						}
+					}
 					GL.TexSubImage2D(FaceTarget,MipIndex,0,0,MipSizeX,MipSizeY,GLFormat.Format,GLFormat.Type,&TheLock->Data(0));
 				}
 				OpenGLCheckError(TEXT("texture upload"));
-				if( OPENGL_CHECKING && GLFormat.bCompressed )
+				if( OPENGL_CHECKING && GLFormat.bCompressed && !GOpenGLES )
 				{
 					// read the level straight back
 					TArray<BYTE> Check;

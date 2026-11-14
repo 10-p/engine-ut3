@@ -52,6 +52,8 @@ void OpenGLCheckError(const TCHAR* Where)
 	}
 }
 
+UBOOL GOpenGLES = FALSE;
+
 static void SetFormat(EPixelFormat Format,GLenum InternalFormat,GLenum InternalFormatSRGB,GLenum GLFormat,GLenum Type,UBOOL bCompressed,UBOOL bDepth,GLint G = GL_GREEN,GLint B = GL_BLUE,GLint A = GL_ALPHA,GLint R = GL_RED)
 {
 	FOpenGLFormat& Info = GOpenGLFormats[Format];
@@ -65,6 +67,7 @@ static void SetFormat(EPixelFormat Format,GLenum InternalFormat,GLenum InternalF
 	Info.Swizzle[1] = G;
 	Info.Swizzle[2] = B;
 	Info.Swizzle[3] = A;
+	Info.bSwapRedBlue = FALSE;
 	GPixelFormats[Format].PlatformFormat = InternalFormat;
 	GPixelFormats[Format].Supported = InternalFormat != 0;
 }
@@ -133,9 +136,19 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI():
 	{
 		appErrorf(TEXT("SDL cannot open a display for the OpenGL renderer (%s). -nullrhi runs without one."),UTF8_TO_TCHAR(SDL_GetError()));
 	}
+	GOpenGLES = PLATFORM_WEB || ParseParam(appCmdLine(),TEXT("gles"));
+	if( GOpenGLES )
+	{
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_ES);
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,0);
+	}
+	else
+	{
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_CORE);
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,3);
+	}
 	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
 	// the window's own buffer only takes the finished frame
 	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,0);
@@ -189,6 +202,13 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI():
 	SetFormat( PF_G32R32F,			GL_RG32F,				GL_RG32F,				GL_RG,				GL_FLOAT,							FALSE, FALSE, GL_GREEN, GL_ONE, GL_ONE );
 	SetFormat( PF_A2B10G10R10,		GL_RGB10_A2,			GL_RGB10_A2,			GL_RGBA,			GL_UNSIGNED_INT_2_10_10_10_REV,		FALSE, FALSE );
 	SetFormat( PF_A16B16G16R16,		GL_RGBA16,				GL_RGBA16,				GL_RGBA,			GL_UNSIGNED_SHORT,					FALSE, FALSE );
+	if( GOpenGLES )
+	{
+		// no GL_BGRA there: the bytes are swapped when a level is uploaded
+		GOpenGLFormats[PF_A8R8G8B8].Format = GL_RGBA;
+		GOpenGLFormats[PF_A8R8G8B8].Type = GL_UNSIGNED_BYTE;
+		GOpenGLFormats[PF_A8R8G8B8].bSwapRedBlue = TRUE;
+	}
 	GPixelFormats[PF_FloatRGB].BlockBytes = 8;
 	GPixelFormats[PF_FloatRGBA].BlockBytes = 8;
 	GPixelFormats[PF_UYVY].Supported = 0;
@@ -271,6 +291,37 @@ void FOpenGLDynamicRHI::OnWindowClosing(SDL_Window* Window)
 	SaveProgramCache(TRUE);
 }
 
+/** -glcheck: a message of the driver's about a call (errors only, and each text a few times). */
+static void APIENTRY OpenGLDebugMessage(GLenum Source,GLenum Type,GLuint Id,GLenum Severity,GLsizei Length,const GLchar* Message,const void*)
+{
+	static TMap<FString,INT> Seen;
+	if( Type == 0x824C /*GL_DEBUG_TYPE_ERROR*/ && GLog )
+	{
+		const FString Text = ANSI_TO_TCHAR(Message);
+		INT* Counted = Seen.Find(Text);
+		const INT Count = Counted ? *Counted : 0;
+		Seen.Set(*Text,Count + 1);
+		if( Count < 3 )
+		{
+			debugf(NAME_Warning,TEXT("glcheck: the driver says: %s"),*Text);
+		}
+	}
+}
+
+/** The functions of the table that OpenGL ES 3.0 does not have. */
+static UBOOL IsDesktopOnlyFunction(const ANSICHAR* Name)
+{
+	static const ANSICHAR* Names[] = { "PolygonMode", "DepthRange", "ClearDepth", "GetTexImage", "GetCompressedTexImage", "GetBufferSubData" };
+	for( INT Index=0; Index<ARRAY_COUNT(Names); Index++ )
+	{
+		if( strcmp(Name,Names[Index]) == 0 )
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
 void FOpenGLDynamicRHI::InitContext()
 {
 	check(!Context);
@@ -278,15 +329,31 @@ void FOpenGLDynamicRHI::InitContext()
 	Context = DeviceWindow ? SDL_GL_CreateContext(DeviceWindow) : NULL;
 	if( !Context )
 	{
-		appErrorf(TEXT("No OpenGL 3.3 core context: %s"),UTF8_TO_TCHAR(SDL_GetError()));
+		appErrorf(TEXT("No %s context: %s"),GOpenGLES ? TEXT("OpenGL ES 3.0") : TEXT("OpenGL 3.3 core"),UTF8_TO_TCHAR(SDL_GetError()));
 	}
 
-	// Look the functions up.
+	// Look the functions up. (OpenGL ES has not all of them: those are not called there, see GOpenGLES.)
 #define UT3GL_LOAD(Result, Name, Parameters) \
 	*(void**)&GL.Name = SDL_GL_GetProcAddress("gl" #Name); \
-	if( !GL.Name ) { appErrorf(TEXT("The OpenGL driver has no gl%s"),TEXT(#Name)); }
+	if( !GL.Name && !(GOpenGLES && IsDesktopOnlyFunction(#Name)) ) { appErrorf(TEXT("The OpenGL driver has no gl%s"),TEXT(#Name)); }
 	UT3GL_FUNCTIONS(UT3GL_LOAD)
 #undef UT3GL_LOAD
+	*(void**)&GL.DepthRangef = SDL_GL_GetProcAddress("glDepthRangef");
+	*(void**)&GL.ClearDepthf = SDL_GL_GetProcAddress("glClearDepthf");
+	*(void**)&GL.MapBufferRange = SDL_GL_GetProcAddress("glMapBufferRange");
+	*(void**)&GL.UnmapBuffer = SDL_GL_GetProcAddress("glUnmapBuffer");
+	if( GOpenGLES )
+	{
+		// (a desktop driver hands these out for any context; they are errors in an OpenGL ES one)
+		GL.PolygonMode = NULL;
+		GL.DepthRange = NULL;
+		GL.ClearDepth = NULL;
+		GL.GetTexImage = NULL;
+		GL.GetCompressedTexImage = NULL;
+#if !PLATFORM_WEB
+		GL.GetBufferSubData = NULL;
+#endif
+	}
 	*(void**)&GL.TexStorage2D = SDL_GL_GetProcAddress("glTexStorage2D");
 	*(void**)&GL.GetProgramBinary = SDL_GL_GetProcAddress("glGetProgramBinary");
 	*(void**)&GL.ProgramBinary = SDL_GL_GetProcAddress("glProgramBinary");
@@ -296,7 +363,7 @@ void FOpenGLDynamicRHI::InitContext()
 	debugf(NAME_Init,TEXT("OpenGL vendor  : %s"),UTF8_TO_TCHAR((const char*)GL.GetString(GL_VENDOR)));
 	debugf(NAME_Init,TEXT("OpenGL version : %s, GLSL %s"),UTF8_TO_TCHAR((const char*)GL.GetString(GL_VERSION)),UTF8_TO_TCHAR((const char*)GL.GetString(GL_SHADING_LANGUAGE_VERSION)));
 
-	if( !SDL_GL_ExtensionSupported("GL_EXT_texture_compression_s3tc") )
+	if( !SDL_GL_ExtensionSupported("GL_EXT_texture_compression_s3tc") && !SDL_GL_ExtensionSupported("GL_WEBGL_compressed_texture_s3tc") )
 	{
 		appErrorf(TEXT("The OpenGL driver cannot read S3TC (DXT) textures, which the game's textures are."));
 	}
@@ -306,6 +373,25 @@ void FOpenGLDynamicRHI::InitContext()
 		GLint Max = 1;
 		GL.GetIntegerv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT,&Max);
 		MaxAnisotropy = Max;
+	}
+
+	if( GOpenGLCheckErrors )
+	{
+		// -glcheck: what the driver itself says about a call it refuses (KHR_debug), at the call
+		typedef void (APIENTRY *FDebugProc)(GLenum,GLenum,GLuint,GLenum,GLsizei,const GLchar*,const void*);
+		void (APIENTRY *DebugMessageCallback)(FDebugProc,const void*) = NULL;
+		*(void**)&DebugMessageCallback = SDL_GL_GetProcAddress("glDebugMessageCallback");
+		if( !DebugMessageCallback )
+		{
+			*(void**)&DebugMessageCallback = SDL_GL_GetProcAddress("glDebugMessageCallbackKHR");
+		}
+		if( DebugMessageCallback )
+		{
+			DebugMessageCallback(OpenGLDebugMessage,NULL);
+			GL.Enable(0x92E0 /*GL_DEBUG_OUTPUT*/);
+			GL.Enable(0x8242 /*GL_DEBUG_OUTPUT_SYNCHRONOUS*/);
+			while( GL.GetError() != GL_NO_ERROR ) {}
+		}
 	}
 
 	GL.GetIntegerv(GL_MAX_SAMPLES,&MaxSamples);

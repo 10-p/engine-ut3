@@ -1161,7 +1161,16 @@ void D3D9ToGLSL_Assemble( const FD3D9ToGLSLShader& Shader, unsigned int LinkedVa
 		{
 			if( Shader.AttribMask & (1u << Index) )
 			{
-				OutSource.Appendf( "layout(location = %d) in vec4 in_%d;\n", Index, Index );
+				if( bES && (Index == GLSL_ATTRIB_Color0 || Index == GLSL_ATTRIB_Color0 + 1) )
+				{
+					// OpenGL ES has no GL_BGRA for attributes: a colour stored blue first is swapped here when
+					// the renderer says so (u_posfix.z for COLOR0, .w for COLOR1).
+					OutSource.Appendf( "layout(location = %d) in vec4 raw_%d;\nvec4 in_%d;\n", Index, Index, Index );
+				}
+				else
+				{
+					OutSource.Appendf( "layout(location = %d) in vec4 in_%d;\n", Index, Index );
+				}
 			}
 		}
 		const unsigned int Varyings = Shader.VaryingMask | LinkedVaryingMask;
@@ -1188,6 +1197,16 @@ void D3D9ToGLSL_Assemble( const FD3D9ToGLSLShader& Shader, unsigned int LinkedVa
 
 	OutSource.Append( *Shader.Globals );
 	OutSource.Append( "void main()\n{\n" );
+	if( Shader.bVertexShader && bES )
+	{
+		for( int Index=GLSL_ATTRIB_Color0; Index<=GLSL_ATTRIB_Color0 + 1; Index++ )
+		{
+			if( Shader.AttribMask & (1u << Index) )
+			{
+				OutSource.Appendf( "\tin_%d = (u_posfix.%c > 0.5) ? raw_%d.zyxw : raw_%d;\n", Index, Index == GLSL_ATTRIB_Color0 ? 'z' : 'w', Index, Index );
+			}
+		}
+	}
 	if( Shader.bVertexShader )
 	{
 		// what the pixel shader reads and this vertex shader does not write

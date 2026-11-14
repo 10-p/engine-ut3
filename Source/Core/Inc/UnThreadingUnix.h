@@ -317,7 +317,13 @@ public:
 	 */
 	FORCEINLINE FCriticalSection(void)
 	{
-		pthread_mutex_init(&mutex, NULL);
+		// The thread that holds a critical section may enter it again, as with Windows' critical sections: the
+		// engine does (the async IO system queues a request under its lock and may fulfill it at once).
+		pthread_mutexattr_t Attributes;
+		pthread_mutexattr_init(&Attributes);
+		pthread_mutexattr_settype(&Attributes, PTHREAD_MUTEX_RECURSIVE);
+		pthread_mutex_init(&mutex, &Attributes);
+		pthread_mutexattr_destroy(&Attributes);
 	}
 
 	/**

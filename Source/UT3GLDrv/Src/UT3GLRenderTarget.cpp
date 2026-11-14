@@ -521,7 +521,20 @@ void FOpenGLDynamicRHI::ReadSurfaceData(FSurfaceRHIParamRef SurfaceRHI,UINT MinX
 	else
 	{
 		// FColor's bytes are blue, green, red, alpha; the rows come top first, as they are stored.
-		GL.ReadPixels(MinX,MinY,SizeX,SizeY,GL_BGRA,GL_UNSIGNED_BYTE,&OutData(0));
+		if( GOpenGLES )
+		{
+			// (red first is all OpenGL ES promises to read)
+			GL.ReadPixels(MinX,MinY,SizeX,SizeY,GL_RGBA,GL_UNSIGNED_BYTE,&OutData(0));
+			BYTE* Pixel = &OutData(0);
+			for( UINT PixelIndex=0; PixelIndex<SizeX*SizeY; PixelIndex++, Pixel += 4 )
+			{
+				Exchange(Pixel[0],Pixel[2]);
+			}
+		}
+		else
+		{
+			GL.ReadPixels(MinX,MinY,SizeX,SizeY,GL_BGRA,GL_UNSIGNED_BYTE,&OutData(0));
+		}
 	}
 	RestoreFramebuffer();
 	OpenGLCheckError(TEXT("ReadSurfaceData"));

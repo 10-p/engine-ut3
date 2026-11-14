@@ -126,12 +126,31 @@ struct FOpenGLFunctions
 	/** Not in OpenGL 3.3 itself (OpenGL 4.2, OpenGL ES 3.0, or the texture storage extension): NULL without it. */
 	void (APIENTRY *TexStorage2D)(GLenum, GLsizei, GLenum, GLsizei, GLsizei);
 
+	/** OpenGL ES's spellings of glDepthRange and glClearDepth (also in OpenGL 4.1): NULL without them. */
+	void (APIENTRY *DepthRangef)(GLfloat, GLfloat);
+	void (APIENTRY *ClearDepthf)(GLfloat);
+
+	/** Reading a buffer in OpenGL ES 3.0, which has no glGetBufferSubData: NULL without them (WebGL 2 has neither). */
+	void* (APIENTRY *MapBufferRange)(GLenum, GLintptr, GLsizeiptr, GLbitfield);
+	GLboolean (APIENTRY *UnmapBuffer)(GLenum);
+
 	/** Program binaries (OpenGL 4.1, OpenGL ES 3.0, or the extension): NULL without them. */
 	void (APIENTRY *GetProgramBinary)(GLuint, GLsizei, GLsizei*, GLenum*, void*);
 	void (APIENTRY *ProgramBinary)(GLuint, GLenum, const void*, GLsizei);
 	void (APIENTRY *ProgramParameteri)(GLuint, GLenum, GLint);
 };
 extern FOpenGLFunctions GL;
+
+/**
+ * The renderer runs by the rules of OpenGL ES 3.0 and WebGL 2 (always in a browser; -gles elsewhere, to see the
+ * web's renderer on a desktop). What that takes away, and what stands in:
+ * - no reading of textures back: every level that is filled is also kept in memory, for read locks;
+ * - no BGRA: 8-bit colour textures are uploaded with red and blue swapped, vertex colours are swapped by the vertex
+ *   shader (u_posfix.zw say which), read-back swaps after reading;
+ * - no polygon mode (wireframe), no sample counts from occlusion queries (any sample, or none);
+ * - glDepthRangef and glClearDepthf.
+ */
+extern UBOOL GOpenGLES;
 
 // Constants of extensions that are everywhere but not in every header.
 #ifndef GL_COMPRESSED_RGBA_S3TC_DXT1_EXT
@@ -229,6 +248,8 @@ struct FOpenGLVertexElement
 	BYTE	Location;
 	/** Number of components, or GL_BGRA for a colour. */
 	GLint	Size;
+	/** A colour stored blue first where the driver has no GL_BGRA: the vertex shader swaps it. */
+	UBOOL	bSwapRedBlue;
 	GLenum	Type;
 	GLboolean bNormalized;
 };
@@ -237,6 +258,8 @@ class FOpenGLVertexDeclaration : public FRefCountedObject, public TDynamicRHIRes
 {
 public:
 	TArray<FOpenGLVertexElement> Elements;
+	/** Whether COLOR0 and COLOR1 are stored blue first and have to be swapped by the vertex shader (GOpenGLES). */
+	FLOAT SwapColor[2];
 };
 
 /** A vertex or index buffer. */
@@ -293,6 +316,8 @@ struct FOpenGLFormat
 	UBOOL	bDepth;
 	/** What a sampler reads for green, blue and alpha when the format does not hold them, as Direct3D has it. */
 	GLint	Swizzle[4];
+	/** The data is blue, green, red, alpha and the driver only takes red first: swapped when uploaded. */
+	UBOOL	bSwapRedBlue;
 };
 extern FOpenGLFormat GOpenGLFormats[PF_MAX];
 
@@ -322,6 +347,8 @@ public:
 
 	/** With -glcheck: a checksum of what each level was last filled with (key: face and level), to check reads. */
 	TMap<DWORD,DWORD> UploadedCrcs;
+	/** GOpenGLES: what each level was last filled with, by (face target << 8) | level; read locks are served from it. */
+	TMap<DWORD,TArray<BYTE>*> FilledLevels;
 
 	FOpenGLTextureBase(GLenum InTarget,UINT InSizeX,UINT InSizeY,BYTE InFormat,UINT InNumMips,DWORD Flags);
 	~FOpenGLTextureBase();

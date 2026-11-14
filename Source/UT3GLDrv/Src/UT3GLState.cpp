@@ -120,7 +120,10 @@ FRasterizerStateRHIRef FOpenGLDynamicRHI::CreateRasterizerState(const FRasterize
 
 void FOpenGLDynamicRHI::SetRasterizerStateInternal(const FRasterizerStateInitializerRHI& State)
 {
-	GL.PolygonMode(GL_FRONT_AND_BACK,State.FillMode == FM_Point ? GL_POINT : State.FillMode == FM_Wireframe ? GL_LINE : GL_FILL);
+	if( GL.PolygonMode )
+	{
+		GL.PolygonMode(GL_FRONT_AND_BACK,State.FillMode == FM_Point ? GL_POINT : State.FillMode == FM_Wireframe ? GL_LINE : GL_FILL);
+	}
 
 	// Direct3D culls by winding. What it calls clockwise is OpenGL's front here (see InitContext).
 	if( State.CullMode == CM_None )
@@ -139,13 +142,19 @@ void FOpenGLDynamicRHI::SetRasterizerStateInternal(const FRasterizerStateInitial
 	if( DepthBias != 0.0f || State.SlopeScaleDepthBias != 0.0f )
 	{
 		GL.Enable(GL_POLYGON_OFFSET_FILL);
-		GL.Enable(GL_POLYGON_OFFSET_LINE);
+		if( !GOpenGLES )
+		{
+			GL.Enable(GL_POLYGON_OFFSET_LINE);
+		}
 		GL.PolygonOffset(State.SlopeScaleDepthBias,DepthBias * 16777216.0f);
 	}
 	else
 	{
 		GL.Disable(GL_POLYGON_OFFSET_FILL);
-		GL.Disable(GL_POLYGON_OFFSET_LINE);
+		if( !GOpenGLES )
+		{
+			GL.Disable(GL_POLYGON_OFFSET_LINE);
+		}
 	}
 }
 
