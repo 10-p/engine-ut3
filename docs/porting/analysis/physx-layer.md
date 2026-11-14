@@ -51,7 +51,7 @@ furthest the two are apart in 4.6 s of driving):
 
 | Vehicle | Apart | Speeds | Open |
 |---|---|---|---|
-| Scorpion | 57 | within 5 % | turns in a little later, squats a third more under throttle |
+| Scorpion | 28 | within 5 % | turns in a little later, squats a third more under throttle |
 | Hellbender | 36 | within 10 % | |
 | SPMA | 63 | 12 to 17 % faster | |
 | Goliath | 12 until the turn ends (the reference then strikes something) | within 2 % | a moving turn at the reference's rate; on the spot 2.25 times too fast (below) |
