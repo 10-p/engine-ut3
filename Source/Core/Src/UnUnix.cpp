@@ -332,9 +332,11 @@ VARARG_BODY( void VARARGS, EdLoadErrorf, const TCHAR*, VARARG_EXTRA(INT Type) )
 //
 void appSleep( FLOAT Seconds )
 {
-	// Try to sleep for (Seconds), but just sleep 10 milliseconds if Seconds <= 0.0 ...
+	// Zero is for the loops that wait by asking again and again (the rendering thread for commands, the frame
+	// limiter, a streaming flush): on Windows Sleep(0) comes straight back. Here it is the shortest real sleep,
+	// about a tenth of a millisecond, so that a thread with nothing to do does not keep a processor busy.
 	const INT usec = appTrunc(Seconds * 1000000.0f);
-	usleep((usec > 0) ? usec : 10000);
+	usleep((usec > 0) ? usec : 50);
 }
 
 /**
