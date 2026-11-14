@@ -29,11 +29,19 @@
 #include "ALAudioDevice.h"
 
 // OpenAL function prototypes.
+// (in the web build OpenAL Soft is linked in and has functions of these very names: the pointers get a namespace)
+#if PLATFORM_WEB
+namespace UT3AL {
+#endif
 #define AL_EXT( name, strname ) extern UBOOL SUPPORTS##name;
 #define AL_PROC( name, strname, ret, func, parms ) extern ret ( CDECL * func ) parms;
 #include "ALFuncs.h"
 #undef AL_EXT
 #undef AL_PROC
+#if PLATFORM_WEB
+}
+using namespace UT3AL;
+#endif
 
 
 

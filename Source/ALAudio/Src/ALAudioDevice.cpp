@@ -18,11 +18,19 @@
 #define AUDIO_DISTANCE_FACTOR ( 0.0127f )
 
 // OpenAL function pointers
+#if PLATFORM_WEB
+namespace UT3AL {
+#endif
 #define AL_EXT( name, strname ) UBOOL SUPPORTS##name;
 #define AL_PROC( name, strname, ret, func, parms ) ret ( CDECL * func ) parms;
 #include "ALFuncs.h"
 #undef AL_EXT
 #undef AL_PROC
+#if PLATFORM_WEB
+}
+/** The OpenAL function of that name in the library linked into the web build (ALAudioWeb.cpp). */
+extern void* UT3ALFindLinkedFunction( const char* Name );
+#endif
 
 #if SUPPORTS_PRAGMA_PACK
 #pragma pack( push, 8 )
@@ -183,6 +191,10 @@ UBOOL UALAudioDevice::Init( void )
 	}
 
 	// Find DLL's.
+#if PLATFORM_WEB
+	// (OpenAL Soft is linked in: there is no library to load)
+	DLLHandle = (void*)1;
+#endif
 	if( !DLLHandle )
 	{
 		DLLHandle = appGetDllHandle( AL_DLL );
@@ -707,10 +719,14 @@ UBOOL UALAudioDevice::FindExt( const TCHAR* Name )
 void UALAudioDevice::FindProc( void*& ProcAddress, char* Name, char* SupportName, UBOOL& Supports, UBOOL AllowExt )
 {
 	ProcAddress = NULL;
+#if PLATFORM_WEB
+	ProcAddress = UT3ALFindLinkedFunction( Name );
+#else
 	if( !ProcAddress )
 	{
 		ProcAddress = appGetDllExport( DLLHandle, ANSI_TO_TCHAR( Name ) );
 	}
+#endif
 	if( !ProcAddress && Supports && AllowExt )
 	{
 		ProcAddress = alGetProcAddress( ( ALchar * ) Name );

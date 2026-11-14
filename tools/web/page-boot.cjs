@@ -99,7 +99,7 @@ async function waitForServer(url, ms) {
     fs.mkdirSync(profileDir, { recursive: true });
     const context = await chromium.launchPersistentContext(profileDir, {
         headless: false, // the GPU args carry --headless=new
-        args: GPU_LAUNCH_ARGS,
+        args: [...GPU_LAUNCH_ARGS, '--mute-audio'], // muting is on the output stream only: the audio graph runs
         viewport: { width: 1024, height: 768 },
     });
     await context.addInitScript(EXPAND_SECTIONS_SEAM);
@@ -187,6 +187,32 @@ async function waitForServer(url, ms) {
             new Promise((r) => setTimeout(() => r(null), 10000)),
         ]).catch(() => null);
         say(`page memory: ${pageMem ? `wasm heap ${MiB(pageMem.wasm)}, main JS heap ${MiB(pageMem.jsHeap)}` : 'not readable'}`);
+        // Sound: OpenAL Soft's own account of its Web Audio output, and two seconds of the level on its worklet node.
+        const sound = await Promise.race([
+            page.evaluate(async () => {
+                const S = globalThis.__alsoftWeb;
+                if (!S || !S.ctx) return null;
+                const out = { stats: S.stats ? S.stats() : null, rms: null, peak: null };
+                if (S.node) {
+                    const an = S.ctx.createAnalyser();
+                    an.fftSize = 2048;
+                    S.node.connect(an);
+                    const buf = new Float32Array(an.fftSize);
+                    let sum = 0, n = 0, peak = 0;
+                    for (let i = 0; i < 40; i++) {
+                        await new Promise((r) => setTimeout(r, 50));
+                        an.getFloatTimeDomainData(buf);
+                        for (const v of buf) { sum += v * v; n++; if (Math.abs(v) > peak) peak = Math.abs(v); }
+                    }
+                    S.node.disconnect(an);
+                    out.rms = Math.sqrt(sum / n);
+                    out.peak = peak;
+                }
+                return out;
+            }),
+            new Promise((r) => setTimeout(() => r('timed out'), 10000)),
+        ]).catch((e) => 'failed: ' + e.message);
+        say(`sound: ${sound ? JSON.stringify(sound) : 'no Web Audio output (the build has no sound, or -nosound)'}`);
         exit = state.world && !state.crash ? 0 : 1;
     } catch (e) {
         say(`script error: ${e.stack || e}`);

@@ -87,6 +87,47 @@ if(UNIX)
   endif()
 endif()
 
+# The web build's sound: OpenAL Soft linked in, from the fork that has a Web Audio backend (the mixer on a thread
+# of its own fills a ring in the shared memory, an AudioWorklet plays it), built as engine-uc2 builds it: its own
+# options (C++20, SIMD through Emscripten's SSE headers, none of the engine's dialect flags), no wave writer, no
+# dlopen, no EAX, no C++ modules (its web backend is written against the headers). Its exceptions are
+# WebAssembly's, as the engine's are.
+if(EMSCRIPTEN)
+  include(FetchContent)
+  set(OPENALSOFT_GIT_REPOSITORY "https://github.com/10-p/openal-soft-web.git"
+      CACHE STRING "openal-soft git remote; its ufront/web branch carries the Web Audio backend")
+  set(OPENALSOFT_GIT_TAG "ufront/web" CACHE STRING "openal-soft git ref")
+  FetchContent_Declare(OpenALSoft GIT_REPOSITORY ${OPENALSOFT_GIT_REPOSITORY} GIT_TAG ${OPENALSOFT_GIT_TAG} GIT_SHALLOW TRUE)
+  set(_UT3_SAVED_CXX_STANDARD "${CMAKE_CXX_STANDARD}")
+  set(CMAKE_CXX_STANDARD 20)
+  set(LIBTYPE STATIC CACHE STRING "" FORCE)
+  foreach(opt ALSOFT_UTILS ALSOFT_EXAMPLES ALSOFT_TESTS ALSOFT_INSTALL ALSOFT_INSTALL_CONFIG
+              ALSOFT_INSTALL_HRTF_DATA ALSOFT_INSTALL_AMBDEC_PRESETS ALSOFT_UPDATE_BUILD_VERSION
+              ALSOFT_BACKEND_WAVE ALSOFT_CPUEXT_NEON ALSOFT_DLOPEN ALSOFT_EAX ALSOFT_ENABLE_MODULES)
+    set(${opt} OFF CACHE BOOL "" FORCE)
+  endforeach()
+  set(ALSOFT_BACKEND_WEB ON CACHE BOOL "" FORCE)
+  set(ALSOFT_BACKEND_NULL ON CACHE BOOL "" FORCE)
+  set(ALSOFT_REQUIRE_SSE4_1 ON CACHE BOOL "" FORCE)
+  set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
+  get_directory_property(_UT3_SAVED_DEFS COMPILE_DEFINITIONS)
+  get_directory_property(_UT3_SAVED_OPTS COMPILE_OPTIONS)
+  set_directory_properties(PROPERTIES COMPILE_DEFINITIONS "" COMPILE_OPTIONS "-O2;-g2")
+  set(_UT3_SAVED_C_FLAGS "${CMAKE_C_FLAGS}")
+  set(_UT3_SAVED_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+  string(APPEND CMAKE_C_FLAGS " -pthread -msimd128 -msse4.1")
+  string(APPEND CMAKE_CXX_FLAGS " -pthread -fwasm-exceptions -msimd128 -msse4.1")
+  FetchContent_MakeAvailable(OpenALSoft)
+  set(CMAKE_C_FLAGS "${_UT3_SAVED_C_FLAGS}")
+  set(CMAKE_CXX_FLAGS "${_UT3_SAVED_CXX_FLAGS}")
+  set_directory_properties(PROPERTIES COMPILE_DEFINITIONS "${_UT3_SAVED_DEFS}" COMPILE_OPTIONS "${_UT3_SAVED_OPTS}")
+  unset(CMAKE_POLICY_VERSION_MINIMUM)
+  set(CMAKE_CXX_STANDARD "${_UT3_SAVED_CXX_STANDARD}")
+  if(NOT TARGET OpenAL)
+    message(FATAL_ERROR "openal-soft: expected target 'OpenAL' was not created")
+  endif()
+endif()
+
 include(cmake/UT3Package.cmake)
 
 add_subdirectory(Thirdparty)
