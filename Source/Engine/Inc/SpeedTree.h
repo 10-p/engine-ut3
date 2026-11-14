@@ -16,7 +16,7 @@
 #include "SpeedTreeVertexFactory.h"			// SpeedTree vertex factory
 
 #pragma pack(push,8)
-#include "../../../External/SpeedTreeRT/include/SpeedTreeRT.h"
+#include "SpeedTreeRT.h"
 #pragma pack(pop)
 
 class UMaterialInstanceConstant;

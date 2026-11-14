@@ -13,12 +13,15 @@
 #pragma pack(push,8)
 #pragma warning(push)
 #pragma warning(disable : 4548) // expression before comma has no effect; expected expression with side-effect  (needed as xlocale does not compile cleanly)
-#include "../../../External/SpeedTreeRT/include/SpeedTreeAllocator.h"
+#include "SpeedTreeAllocator.h"
 #pragma warning(pop)
 #pragma pack(pop)
 
 // Link against the SpeedTreeRT libraries.
-#if WIN32
+#if UT3_SPEEDTREE_FROM_SOURCE
+	// (built from Thirdparty/SpeedTree and linked by CMake; that build asks for no key)
+	#define EPIC_SPEEDTREE_KEY ""
+#elif WIN32
 #ifdef _DEBUG
 #pragma comment(lib,"../../External/SpeedTreeRT/lib/PC/Debug/SpeedTreeRT_Static_d.lib")
 #else

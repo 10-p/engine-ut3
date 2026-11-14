@@ -7,6 +7,7 @@ project(engine-ut3 LANGUAGES C CXX)
 option(UT3_WITH_D3D9   "Direct3D 9 renderer (Windows only; needs d3dx9)" OFF)
 option(UT3_WITH_D3D10  "Direct3D 10 renderer (Windows only; needs d3dx10)" OFF)
 option(UT3_WITH_PHYSX2 "PhysX 2.7 physics (Windows only; binary SDK)" OFF)
+option(UT3_WITH_SPEEDTREE "SpeedTree trees (the SpeedTreeRT 4.1 runtime, from source in Thirdparty/SpeedTree)" ON)
 option(UT3_WITH_NVDXT  "nvDXT texture compression for light building and texture import (Windows only; binary library)" OFF)
 option(UT3_WITH_GL     "OpenGL renderer (needs UT3_WITH_SDL2)" OFF)
 option(UT3_WITH_SDL2   "Window and input on SDL 2 (the client of the builds that are not Windows)" OFF)
@@ -23,7 +24,8 @@ target_include_directories(ut3_settings INTERFACE ${CMAKE_SOURCE_DIR}/Source/Cor
 target_compile_definitions(ut3_settings INTERFACE
   UNICODE _UNICODE NDEBUG
   WITH_NOVODEX=$<BOOL:${UT3_WITH_PHYSX2}>
-  WITH_FACEFX=0 WITH_COLLADA=0 WITH_TTS=0 WITH_SPEEDTREE=0 USE_BINK_CODEC=0 WITH_GAMESPY=0 USING_REMOTECONTROL=0
+  WITH_FACEFX=0 WITH_COLLADA=0 WITH_TTS=0 USE_BINK_CODEC=0 WITH_GAMESPY=0 USING_REMOTECONTROL=0
+  WITH_SPEEDTREE=$<BOOL:${UT3_WITH_SPEEDTREE}> WITH_SPEEDTREE_EXPORT=0 WITH_SPEEDTREE_MANGLE=0 UT3_SPEEDTREE_FROM_SOURCE=1
   UT3_WITH_D3D9=$<BOOL:${UT3_WITH_D3D9}>
   UT3_WITH_D3D10=$<BOOL:${UT3_WITH_D3D10}>
   UT3_WITH_NVDXT=$<BOOL:${UT3_WITH_NVDXT}>
@@ -59,13 +61,22 @@ endif()
 if(UNIX)
   # The same language rules as the Windows build (code written for Visual C++ 2005), in GNU spelling.
   # i386 lays structs out with 4-byte alignment for 8-byte members, which is the 4-byte packing Epic's projects ask
-  # of Visual C++, so no packing is forced here. SSE2 math like the Windows build.
+  # of Visual C++, so no packing is forced here (wasm32 does not: see the 8-byte types in Core/Inc/UnUnix.h).
   target_compile_options(ut3_settings INTERFACE
-    -msse2 -mfpmath=sse -fno-rtti -fexceptions
+    -fno-rtti
     -fms-extensions -fdelayed-template-parsing
     -fno-delete-null-pointer-checks -fno-strict-aliasing -fno-lifetime-dse
     -fno-sized-deallocation -fwrapv -Wno-everything)
-  target_link_libraries(ut3_settings INTERFACE pthread dl m)
+  if(EMSCRIPTEN)
+    # Threads are pthreads on workers; C++ exceptions are WebAssembly's own (no Asyncify in this build to clash
+    # with them). The flags go to every object, third-party ones included.
+    add_compile_options(-pthread -fwasm-exceptions)
+    add_link_options(-pthread -fwasm-exceptions)
+  else()
+    # SSE2 math like the Windows build.
+    target_compile_options(ut3_settings INTERFACE -msse2 -mfpmath=sse -fexceptions)
+    target_link_libraries(ut3_settings INTERFACE pthread dl m)
+  endif()
 endif()
 
 include(cmake/UT3Package.cmake)
