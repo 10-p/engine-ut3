@@ -653,6 +653,29 @@ void FOpenGLDynamicRHI::BeginDrawingViewport(FViewportRHIParamRef ViewportRHI)
 
 void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOOL bPresent,UBOOL bLockToVsync)
 {
+	// -fpslog: the frame rate of the last five seconds, in the log.
+	{
+		static const UBOOL bLogFrameRate = ParseParam(appCmdLine(),TEXT("fpslog"));
+		static DOUBLE PeriodStart = 0.0;
+		static INT PeriodFrames = 0;
+		if( bLogFrameRate && bPresent )
+		{
+			const DOUBLE Now = appSeconds();
+			PeriodFrames++;
+			if( PeriodStart == 0.0 )
+			{
+				PeriodStart = Now;
+				PeriodFrames = 0;
+			}
+			else if( Now - PeriodStart >= 5.0 )
+			{
+				debugf(TEXT("fpslog: %.1f frames a second (%i frames in %.1f s)"),PeriodFrames / (Now - PeriodStart),PeriodFrames,Now - PeriodStart);
+				PeriodStart = Now;
+				PeriodFrames = 0;
+			}
+		}
+	}
+
 	// The simple shader tier says now and then how much it drew.
 	if( bSimpleShaders )
 	{
@@ -665,6 +688,19 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 				(NumSimpleDraws - DrawsAtLastReport) / 120,NumSimplePrograms,(NumOtherDraws - OtherDrawsAtLastReport) / 120);
 			DrawsAtLastReport = NumSimpleDraws;
 			OtherDrawsAtLastReport = NumOtherDraws;
+			if( bSimpleCensus )
+			{
+				// (the reasons' names are UT3GLSimple.cpp's)
+				extern const TCHAR* GSimpleReasonNames[];
+				for( INT Reason=1; Reason<ARRAY_COUNT(NumDrawsByReason); Reason++ )
+				{
+					if( NumDrawsByReason[Reason] )
+					{
+						debugf(TEXT("simplecensus: %5.1f draws a frame left to the translated shaders: %s"),NumDrawsByReason[Reason] / 120.0f,GSimpleReasonNames[Reason]);
+						NumDrawsByReason[Reason] = 0;
+					}
+				}
+			}
 		}
 	}
 	DYNAMIC_CAST_OPENGLRESOURCE(Viewport,Viewport);

@@ -1040,9 +1040,30 @@ void FSystemSettings::SetResolution(INT InSizeX, INT InSizeY, UBOOL InFullscreen
 /**
  * Overriden function that selects the proper ini section to write to
  */
+/**
+ * The simple shader tier (-simpleshaders, UT3GLSimple.cpp) lights with one light map texture, the way of the lowest
+ * quality buckets: directional light maps are off for such a run whatever its bucket. What the settings asked for
+ * is kept, and is what gets saved.
+ */
+static UBOOL GDirectionalLightMapsAsked = TRUE;
+static UBOOL SimpleTierIsOn()
+{
+	static const UBOOL bOn = ParseParam(appCmdLine(),TEXT("simpleshaders"));
+	return bOn;
+}
+void FSystemSettings::ApplySimpleTier()
+{
+	if( SimpleTierIsOn() )
+	{
+		GDirectionalLightMapsAsked = bAllowDirectionalLightMaps;
+		bAllowDirectionalLightMaps = FALSE;
+	}
+}
+
 void FSystemSettings::LoadFromIni()
 {
 	FSystemSettingsData::LoadFromIni(GetSectionName(bIsEditor));
+	ApplySimpleTier();
 }
 
 void FSystemSettings::SaveToIni()
@@ -1053,7 +1074,14 @@ void FSystemSettings::SaveToIni()
 		debugf(TEXT("Can't save system settings to ini in an editor mode"));
 		return;
 	}
+	// (the tier's override is the run's, not the user's setting)
+	const UBOOL bDirectionalLightMapsNow = bAllowDirectionalLightMaps;
+	if( SimpleTierIsOn() && !bAllowDirectionalLightMaps )
+	{
+		bAllowDirectionalLightMaps = GDirectionalLightMapsAsked;
+	}
 	FSystemSettingsData::SaveToIni(GetSectionName(bIsEditor));
+	bAllowDirectionalLightMaps = bDirectionalLightMapsNow;
 }
 
 /**
@@ -1204,6 +1232,7 @@ void FSystemSettings::ApplyNewSettings( const FSystemSettingsData& NewSettings, 
 		{
 			SaveToIni();
 		}
+		ApplySimpleTier();
 	}
 
 	// Dump settings to the log so we know what values are being used.

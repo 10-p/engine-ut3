@@ -421,6 +421,9 @@ private:
 	 */
 	void SaveToIni();
 
+	/** Applies what a run with the simple shader tier (-simpleshaders) needs of the settings. */
+	void ApplySimpleTier();
+
 	/**
 	 * Reads a single entry and parses it into the group array.
 	 *

@@ -488,8 +488,9 @@ struct FOpenGLSimpleBinding
 	QWORD	VertexHash, PixelHash;
 	const struct FSimpleMaterialInfo* Material;
 	DWORD	PassFlags;
-	/** NULL: these shaders with this material are drawn by the translated program. */
+	/** NULL: these shaders with this material are drawn by the translated program (Reason says why: ESimpleReason). */
 	FOpenGLSimpleProgram* Program;
+	BYTE	Reason;
 	DWORD	Features;
 	/** Registers and texture units, -1 for none. */
 	SWORD	LocalToWorld, LightMapScale, LightMapCoordinateScaleBias, UpperSkyColor, LowerSkyColor;
@@ -813,6 +814,9 @@ public:
 	TArray<ANSICHAR> MobileCommon, MobileVertexPrefix, MobilePixelPrefix, MobileVertexBody, MobilePixelBody;
 	UBOOL bMobileSourcesLoaded, bMobileSourcesMissing;
 	INT NumSimpleDraws, NumSimplePrograms, NumOtherDraws;
+	/** -simplecensus: why draws were left to the translated shaders, counted per reason (ESimpleReason). */
+	UBOOL bSimpleCensus;
+	INT NumDrawsByReason[16];
 	void InitSimpleShaders();
 	/** The simple program for the bound shaders and the current material, made current and fed; NULL: draw as usual. */
 	FOpenGLSimpleProgram* PrepareSimpleProgram();

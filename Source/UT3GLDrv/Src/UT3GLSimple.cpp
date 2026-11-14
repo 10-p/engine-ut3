@@ -98,6 +98,8 @@ void FOpenGLDynamicRHI::InitSimpleShaders()
 	SimplePixelShader = NULL;
 	bMobileSourcesLoaded = bMobileSourcesMissing = FALSE;
 	NumSimpleDraws = NumSimplePrograms = NumOtherDraws = 0;
+	bSimpleCensus = ParseParam(appCmdLine(),TEXT("simplecensus"));
+	appMemzero(NumDrawsByReason,sizeof(NumDrawsByReason));
 	if( bSimpleShaders )
 	{
 		GRHISimpleMaterialHook = OpenGLSimpleMaterialHook;
@@ -382,6 +384,31 @@ static UBOOL IsLocalVertexFactoryShader(const FOpenGLShaderBase* Shader)
 	return bLocalToWorld;
 }
 
+/** Why a draw is left to the translated shaders (-simplecensus counts them). */
+enum ESimpleReason
+{
+	SR_Taken = 0,
+	SR_NotAMaterial,		// no material's pixel shader: depth, shadow, post-process, canvas
+	SR_AnotherPass,			// a material's shader of a pass that is not the base pass (a dynamic light's)
+	SR_Blended,				// a translucent, additive or modulating material
+	SR_NoBaseTexture,
+	SR_ReadsScene,
+	SR_DirectionalLightMap,
+	SR_VertexFactory,		// not the local vertex factory: skinned meshes, particles, terrain, decals, trees
+	SR_Inputs,				// a stream, register or sampler the mobile program needs is not there
+	SR_Program,				// the mobile program did not compile
+	SR_Count
+};
+const TCHAR* GSimpleReasonNames[SR_Count] =
+{
+	TEXT("taken"), TEXT("no material (depth, shadow, post-process, canvas)"), TEXT("another pass (dynamic light)"), TEXT("blended material"),
+	TEXT("no base texture"), TEXT("reads the scene"), TEXT("directional light map"), TEXT("another vertex factory"),
+	TEXT("inputs missing"), TEXT("program failed")
+};
+
+/** -simplecensus: which input a binding lacked, once per binding. */
+#define SIMPLE_MISSING(What) if( bSimpleCensus ) { debugf(TEXT("simplecensus: a binding lacks %s (pass flags 0x%x)"),What,SimplePassFlags); }
+
 /** Finds, once per bound shader state and material, whether the tier draws them and with what. */
 void FOpenGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 {
@@ -390,6 +417,7 @@ void FOpenGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	FOpenGLPixelShader* PixelShader = State->PixelShader;
 	const FSimpleMaterialInfo& Material = *SimpleMaterial;
 	Binding.Program = NULL;
+	Binding.Reason = SR_Inputs;
 	Binding.Features = 0;
 	Binding.LocalToWorld = Binding.LightMapScale = Binding.LightMapCoordinateScaleBias = Binding.UpperSkyColor = Binding.LowerSkyColor = -1;
 	Binding.BaseUnit = Binding.LightMapUnit = Binding.MaskUnit = Binding.EmissiveUnit = -1;
@@ -397,6 +425,9 @@ void FOpenGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	if( (Material.BlendMode != BLEND_Opaque && Material.BlendMode != BLEND_Masked) || Material.BaseTexture == INDEX_NONE || Material.bReadsScene
 	||	(SimplePassFlags & SPF_DirectionalLightMap) )
 	{
+		Binding.Reason = Material.bReadsScene ? SR_ReadsScene
+			: (Material.BlendMode != BLEND_Opaque && Material.BlendMode != BLEND_Masked) ? SR_Blended
+			: Material.BaseTexture == INDEX_NONE ? SR_NoBaseTexture : SR_DirectionalLightMap;
 		return;
 	}
 	if( VertexShader->SimpleKind == 0 )
@@ -405,6 +436,7 @@ void FOpenGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	}
 	if( VertexShader->SimpleKind != 1 )
 	{
+		Binding.Reason = SR_VertexFactory;
 		return;
 	}
 	UBOOL bPosition = FALSE, bTexCoord = FALSE, bLightMapCoordinate = FALSE, bVertexLightMap = FALSE;
@@ -418,6 +450,7 @@ void FOpenGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	}
 	if( !bPosition || !bTexCoord )
 	{
+		SIMPLE_MISSING(TEXT("a position or texture coordinate stream"));
 		return;
 	}
 
@@ -428,6 +461,7 @@ void FOpenGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	const FOpenGLNamedConstant* LocalToWorld = VertexShader->FindConstant("LocalToWorld");
 	if( !BaseSampler || !LocalToWorld || LocalToWorld->Index + 4 > MAX_VERTEX_CONSTANTS )
 	{
+		SIMPLE_MISSING(!BaseSampler ? TEXT("the base texture's sampler") : TEXT("LocalToWorld"));
 		return;
 	}
 	DWORD Features = 0;
@@ -440,8 +474,15 @@ void FOpenGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 		const FOpenGLNamedConstant* LightMapSampler = PixelShader->FindConstant("LightMapTextures",TRUE);
 		const FOpenGLNamedConstant* LightMapScale = PixelShader->FindConstant("LightMapScale");
 		const FOpenGLNamedConstant* ScaleBias = VertexShader->FindConstant("LightMapCoordinateScaleBias");
+		if( !ScaleBias )
+		{
+			// (BSP surfaces have one coordinate set for shadow maps and light maps, and the shader names its
+			// transform after the former)
+			ScaleBias = VertexShader->FindConstant("ShadowCoordinateScaleBias");
+		}
 		if( !LightMapSampler || !LightMapScale || !ScaleBias || !bLightMapCoordinate )
 		{
+			SIMPLE_MISSING(!LightMapSampler ? TEXT("the light map's sampler") : !LightMapScale ? TEXT("LightMapScale (pixel)") : !ScaleBias ? TEXT("LightMapCoordinateScaleBias") : TEXT("the light map coordinate stream"));
 			return;
 		}
 		Binding.LightMapUnit = LightMapSampler->Index;
@@ -454,6 +495,7 @@ void FOpenGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 		const FOpenGLNamedConstant* LightMapScale = VertexShader->FindConstant("LightMapScale");
 		if( !LightMapScale || !bVertexLightMap )
 		{
+			SIMPLE_MISSING(!LightMapScale ? TEXT("LightMapScale (vertex)") : TEXT("the vertex light map stream"));
 			return;
 		}
 		Binding.LightMapScale = LightMapScale->Index;
@@ -499,6 +541,10 @@ void FOpenGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 		Features |= SF_TexTransform;
 	}
 	FOpenGLSimpleProgram* Program = FindOrBuildSimpleProgram(Features);
+	if( !Program->Program )
+	{
+		Binding.Reason = SR_Program;
+	}
 	if( Program->Program )
 	{
 		Binding.Program = Program;
@@ -515,6 +561,7 @@ FOpenGLSimpleProgram* FOpenGLDynamicRHI::PrepareSimpleProgram()
 	FOpenGLPixelShader* PixelShader = State->PixelShader;
 	if( !SimpleMaterial || !PixelShader || !VertexShader || PixelShader != SimplePixelShader || !(SimplePassFlags & SPF_BasePass) )
 	{
+		NumDrawsByReason[(SimpleMaterial && PixelShader && PixelShader == SimplePixelShader) ? SR_AnotherPass : SR_NotAMaterial]++;
 		return NULL;
 	}
 
@@ -536,6 +583,7 @@ FOpenGLSimpleProgram* FOpenGLDynamicRHI::PrepareSimpleProgram()
 	FOpenGLSimpleProgram* Program = Binding->Program;
 	if( !Program )
 	{
+		NumDrawsByReason[Binding->Reason < SR_Count ? Binding->Reason : SR_Inputs]++;
 		return NULL;
 	}
 	const FSimpleMaterialInfo& Material = *SimpleMaterial;
