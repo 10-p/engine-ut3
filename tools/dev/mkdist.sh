@@ -47,14 +47,27 @@ cp -rL "$ASSETS/UTGame/Localization" "$OUT/UTGame/Localization"
 [ -d "$ASSETS/UTGame/Splash" ] && cp -r "$ASSETS/UTGame/Splash" "$OUT/UTGame/Splash"
 sed 's/$/\r/' "$REPO/tools/dev/dist-readme.txt" | sed "s/@COMMIT@/$(git -C "$REPO" rev-parse --short HEAD)/; s/@DATE@/$(date -u +%Y-%m-%d)/" > "$OUT/README.txt"
 cp "$REPO/tools/dev/dist-start.sh" "$OUT/UT3-linux.sh"; chmod +x "$OUT/UT3-linux.sh"
-# The editor, when there is a build with UnrealEd (UT3_ED_BUILD, default build-windows-ed): its exe as UT3Ed.exe,
-# Epic's window layouts and pictures, and the scripts that start it under wine and play a saved map.
+# The Windows editor, when there is a build with UnrealEd (UT3_ED_BUILD, default build-windows-ed): its exe as
+# UT3Ed.exe, Epic's window layouts and pictures, and the scripts that start it under wine and play a saved map.
 ED=$REPO/${UT3_ED_BUILD:-build-windows-ed}
 if [ -e "$ED/Binaries/UT3.exe" ]; then
   cp "$ED/Binaries/UT3.exe" "$OUT/Binaries/UT3Ed.exe"; cp "$ED/Binaries/UT3.pdb" "$OUT/Binaries/UT3Ed.pdb"
   for d in wxRC wxRes EditorRes; do cp -r "$DROP/Binaries/$d" "$OUT/Binaries/$d"; done
   chmod -R u+w "$OUT/Binaries/wxRC" "$OUT/Binaries/wxRes" "$OUT/Binaries/EditorRes"
-  cp "$REPO/tools/dev/dist-editor.sh" "$OUT/UnrealEd.sh"; cp "$REPO/tools/dev/dist-playmap.sh" "$OUT/play-map.sh"
-  chmod +x "$OUT/UnrealEd.sh" "$OUT/play-map.sh"
+  cp "$REPO/tools/dev/dist-editor-wine.sh" "$OUT/UnrealEd-wine.sh"; cp "$REPO/tools/dev/dist-playmap.sh" "$OUT/play-map.sh"
+  chmod +x "$OUT/UnrealEd-wine.sh" "$OUT/play-map.sh"
+fi
+# The Linux editor, when there is a Linux build with UnrealEd (UT3_ED_LINUX_BUILD, default build-native-ed): its
+# executable as UT3Ed, the same layouts and pictures, the script that starts it, and what that script puts in
+# GTK's way instead of the sandbox tool (the script says why).
+EDL=$REPO/${UT3_ED_LINUX_BUILD:-build-native-ed}
+if [ -x "$EDL/Binaries/UT3" ]; then
+  cp "$EDL/Binaries/UT3" "$OUT/Binaries/UT3Ed"
+  for d in wxRC wxRes EditorRes; do
+    [ -d "$OUT/Binaries/$d" ] || { cp -r "$DROP/Binaries/$d" "$OUT/Binaries/$d"; chmod -R u+w "$OUT/Binaries/$d"; }
+  done
+  mkdir -p "$OUT/Binaries/gtk-helpers"; cp "$REPO/tools/dev/dist-bwrap-absent.sh" "$OUT/Binaries/gtk-helpers/bwrap"
+  cp "$REPO/tools/dev/dist-editor-linux.sh" "$OUT/UnrealEd.sh"; cp "$REPO/tools/dev/dist-playmap.sh" "$OUT/play-map.sh"
+  chmod +x "$OUT/UnrealEd.sh" "$OUT/play-map.sh" "$OUT/Binaries/gtk-helpers/bwrap"
 fi
 du -sh "$OUT" | sed "s|$W/||"

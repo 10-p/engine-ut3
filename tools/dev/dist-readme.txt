@@ -47,8 +47,10 @@ and flying vehicles, the Leviathan and the walkers have not been compared yet.
 
 The editor (UnrealEd)
 ---------------------
-  Linux:    ./UnrealEd.sh [map]              the Windows editor under wine (wine with 32-bit support; the first
-                                             start makes a wine prefix, .wine in this folder)
+  Linux:    ./UnrealEd.sh [map]              the Linux editor (Binaries/UT3Ed; needs the system's 32-bit GTK 3
+                                             and SDL 2 libraries; its windows are X11 windows)
+            ./UnrealEd-wine.sh [map]         the Windows editor under wine, for comparison (wine with 32-bit
+                                             support; the first start makes a wine prefix, .wine in this folder)
   Windows:  Binaries\UT3Ed.exe editor [map] -USERDIR=..\EditorUser
 A map is made as in retail's editor: a builder brush, Brush > Add, actors from the right-click menu (a
 PlayerStart at least), Build > Build All, File > Save As. Maps are saved under
@@ -58,7 +60,10 @@ editor's folder stands for it). Play a saved map:
                                              -useunpublished)
 The game's own maps open (./UnrealEd.sh DM-Deck.ut3) but are cooked and cannot be saved. Not in this editor: the
 particle editor (Cascade), COLLADA import, FaceFX Studio. In a view: left drag flies, right drag turns, both
-slide; a click selects, a right click opens the actor menu.
+slide; a click selects, a right click opens the actor menu. The box at the bottom left takes console commands
+(BRUSH ADD, ACTOR ADD CLASS=PlayerStart, MAP REBUILD ALLVISIBLE).
+The Linux editor: a view takes keys while the pointer is over it. UnrealEd.sh starts it so that GTK decodes its
+icons without its sandbox tool (the script says why and how to leave GTK to itself).
 
 Window, input and renderer
 --------------------------
