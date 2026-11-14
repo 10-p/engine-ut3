@@ -236,7 +236,8 @@ UBOOL FOpenGLDynamicRHI::GetOcclusionQueryResult(FOcclusionQueryRHIParamRef Occl
 		else
 		{
 			GLuint bAvailable = GL_TRUE;
-			if( !bWait )
+			// (in a browser a result only arrives once this thread has been back in its event loop: never wait)
+			if( !bWait || PLATFORM_WEB )
 			{
 				GL.GetQueryObjectuiv(OcclusionQuery->Query,GL_QUERY_RESULT_AVAILABLE,&bAvailable);
 			}

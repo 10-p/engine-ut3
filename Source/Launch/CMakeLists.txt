@@ -76,7 +76,7 @@ if(EMSCRIPTEN)
     -sINITIAL_MEMORY=536870912 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=2147483648
     -sOFFSCREENCANVAS_SUPPORT "-sOFFSCREENCANVASES_TO_PTHREAD=#canvas"
     -sFORCE_FILESYSTEM -sWASMFS
-    -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
+    -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sGL_ENABLE_GET_PROC_ADDRESS=1
     -sASSERTIONS=1 -sSTACK_OVERFLOW_CHECK=1)
   # (the Node host's options, set by ut3_game for every wasm executable, do not belong here; the property also
   # held the options every wasm link gets, which go back in)

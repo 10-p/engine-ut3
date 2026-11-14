@@ -12,3 +12,8 @@ ut3_package(UT3GLDrv
     Src/UT3GLTexture.cpp
   DEPENDS Engine SDL2Drv
 )
+
+if(EMSCRIPTEN)
+  # the context is WebGL 2's, and the renderer looks its functions up by name
+  target_link_options(UT3GLDrv PUBLIC -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sGL_ENABLE_GET_PROC_ADDRESS=1)
+endif()

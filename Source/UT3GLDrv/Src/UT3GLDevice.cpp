@@ -2,8 +2,43 @@
 	UT3GLDevice.cpp: OpenGL device RHI implementation: the context, capabilities, viewports and presenting.
 =============================================================================*/
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>			// (before the engine's headers: they define clock() as a macro)
+#include <emscripten/html5.h>
+#endif
 #include "UT3GLDrvPrivate.h"
 #include "../Src/SceneRenderTargets.h"
+
+/*
+	In a browser the context is WebGL 2's, made on the engine's thread for the page's canvas (which that thread
+	owns) with Emscripten's own calls: SDL's way to a context goes through the page's first thread, where the
+	canvas no longer is. SDL keeps the window and the input there. One thread draws; a frame is shown when that
+	thread returns to its event loop.
+*/
+#if PLATFORM_WEB
+static EMSCRIPTEN_WEBGL_CONTEXT_HANDLE GWebGLContext = 0;
+#endif
+
+/** A function of the OpenGL library by name. */
+static void* OpenGLGetProcAddress(const ANSICHAR* Name)
+{
+#if PLATFORM_WEB
+	return emscripten_webgl_get_proc_address(Name);
+#else
+	return SDL_GL_GetProcAddress(Name);
+#endif
+}
+
+/** Whether the context has an extension (named as on the desktop, with "GL_"). */
+static UBOOL OpenGLHasExtension(const ANSICHAR* Name)
+{
+#if PLATFORM_WEB
+	// (WebGL's names have no "GL_"; asking for one turns it on)
+	return emscripten_webgl_enable_extension(GWebGLContext,strncmp(Name,"GL_",3) == 0 ? Name + 3 : Name);
+#else
+	return SDL_GL_ExtensionSupported(Name);
+#endif
+}
 
 FOpenGLFunctions GL;
 FOpenGLFormat GOpenGLFormats[PF_MAX];
@@ -137,6 +172,7 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI():
 		appErrorf(TEXT("SDL cannot open a display for the OpenGL renderer (%s). -nullrhi runs without one."),UTF8_TO_TCHAR(SDL_GetError()));
 	}
 	GOpenGLES = PLATFORM_WEB || ParseParam(appCmdLine(),TEXT("gles"));
+#if !PLATFORM_WEB
 	if( GOpenGLES )
 	{
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_ES);
@@ -154,6 +190,7 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI():
 	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,0);
 	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,0);
 	GSDL2WindowFlags |= SDL_WINDOW_OPENGL;
+#endif
 
 	GRHIAcquireThreadOwnership = OpenGLAcquireThreadOwnership;
 	GRHIReleaseThreadOwnership = OpenGLReleaseThreadOwnership;
@@ -202,6 +239,10 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI():
 	SetFormat( PF_G32R32F,			GL_RG32F,				GL_RG32F,				GL_RG,				GL_FLOAT,							FALSE, FALSE, GL_GREEN, GL_ONE, GL_ONE );
 	SetFormat( PF_A2B10G10R10,		GL_RGB10_A2,			GL_RGB10_A2,			GL_RGBA,			GL_UNSIGNED_INT_2_10_10_10_REV,		FALSE, FALSE );
 	SetFormat( PF_A16B16G16R16,		GL_RGBA16,				GL_RGBA16,				GL_RGBA,			GL_UNSIGNED_SHORT,					FALSE, FALSE );
+#if PLATFORM_WEB
+	// WebGL 2 has no swizzle to make red, red, red, 1 of a one-channel texture; it has luminance, which reads so.
+	SetFormat( PF_G8,				GL_LUMINANCE,			GL_LUMINANCE,			GL_LUMINANCE,		GL_UNSIGNED_BYTE,					FALSE, FALSE );
+#endif
 	if( GOpenGLES )
 	{
 		// no GL_BGRA there: the bytes are swapped when a level is uploaded
@@ -251,8 +292,13 @@ FOpenGLDynamicRHI::~FOpenGLDynamicRHI()
 			delete It.Value();
 		}
 		Programs.Empty();
+#if PLATFORM_WEB
+		emscripten_webgl_destroy_context(GWebGLContext);
+		GWebGLContext = 0;
+#else
 		SDL_GL_MakeCurrent(DeviceWindow,NULL);
 		SDL_GL_DeleteContext(Context);
+#endif
 		Context = NULL;
 	}
 	if( DeviceWindow )
@@ -265,28 +311,34 @@ FOpenGLDynamicRHI::~FOpenGLDynamicRHI()
 
 void FOpenGLDynamicRHI::AcquireThreadOwnership()
 {
+#if !PLATFORM_WEB
 	if( Context && SDL_GL_MakeCurrent(DrawWindow ? DrawWindow : DeviceWindow,Context) != 0 )
 	{
 		debugf(NAME_Warning,TEXT("The OpenGL context could not be made current: %s"),UTF8_TO_TCHAR(SDL_GetError()));
 	}
+#endif
 }
 
 void FOpenGLDynamicRHI::ReleaseThreadOwnership()
 {
+#if !PLATFORM_WEB
 	if( Context )
 	{
 		SDL_GL_MakeCurrent(DeviceWindow,NULL);
 	}
+#endif
 }
 
 void FOpenGLDynamicRHI::OnWindowClosing(SDL_Window* Window)
 {
 	// (called on the game thread, with the rendering thread stopped: the context is this thread's)
+#if !PLATFORM_WEB
 	if( Context && DrawWindow == Window )
 	{
 		DrawWindow = NULL;
 		SDL_GL_MakeCurrent(DeviceWindow,Context);
 	}
+#endif
 	// (the last moment of a run at which the renderer is told anything)
 	SaveProgramCache(TRUE);
 }
@@ -325,8 +377,29 @@ static UBOOL IsDesktopOnlyFunction(const ANSICHAR* Name)
 void FOpenGLDynamicRHI::InitContext()
 {
 	check(!Context);
+#if PLATFORM_WEB
+	EmscriptenWebGLContextAttributes Attributes;
+	emscripten_webgl_init_context_attributes(&Attributes);
+	Attributes.majorVersion = 2;
+	Attributes.minorVersion = 0;
+	// the canvas only takes the finished frame
+	Attributes.alpha = 0;
+	Attributes.depth = 0;
+	Attributes.stencil = 0;
+	Attributes.antialias = 0;
+	Attributes.premultipliedAlpha = 0;
+	Attributes.enableExtensionsByDefault = 1;
+	GWebGLContext = emscripten_webgl_create_context("#canvas",&Attributes);
+	if( GWebGLContext <= 0 )
+	{
+		appErrorf(TEXT("The browser gave no WebGL 2 context for the page's canvas (%i). -nullrhi runs without one."),(INT)GWebGLContext);
+	}
+	emscripten_webgl_make_context_current(GWebGLContext);
+	Context = (SDL_GLContext)(PTRINT)GWebGLContext;
+#else
 	DeviceWindow = SDL_CreateWindow("",0,0,16,16,SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
 	Context = DeviceWindow ? SDL_GL_CreateContext(DeviceWindow) : NULL;
+#endif
 	if( !Context )
 	{
 		appErrorf(TEXT("No %s context: %s"),GOpenGLES ? TEXT("OpenGL ES 3.0") : TEXT("OpenGL 3.3 core"),UTF8_TO_TCHAR(SDL_GetError()));
@@ -334,14 +407,14 @@ void FOpenGLDynamicRHI::InitContext()
 
 	// Look the functions up. (OpenGL ES has not all of them: those are not called there, see GOpenGLES.)
 #define UT3GL_LOAD(Result, Name, Parameters) \
-	*(void**)&GL.Name = SDL_GL_GetProcAddress("gl" #Name); \
+	*(void**)&GL.Name = OpenGLGetProcAddress("gl" #Name); \
 	if( !GL.Name && !(GOpenGLES && IsDesktopOnlyFunction(#Name)) ) { appErrorf(TEXT("The OpenGL driver has no gl%s"),TEXT(#Name)); }
 	UT3GL_FUNCTIONS(UT3GL_LOAD)
 #undef UT3GL_LOAD
-	*(void**)&GL.DepthRangef = SDL_GL_GetProcAddress("glDepthRangef");
-	*(void**)&GL.ClearDepthf = SDL_GL_GetProcAddress("glClearDepthf");
-	*(void**)&GL.MapBufferRange = SDL_GL_GetProcAddress("glMapBufferRange");
-	*(void**)&GL.UnmapBuffer = SDL_GL_GetProcAddress("glUnmapBuffer");
+	*(void**)&GL.DepthRangef = OpenGLGetProcAddress("glDepthRangef");
+	*(void**)&GL.ClearDepthf = OpenGLGetProcAddress("glClearDepthf");
+	*(void**)&GL.MapBufferRange = OpenGLGetProcAddress("glMapBufferRange");
+	*(void**)&GL.UnmapBuffer = OpenGLGetProcAddress("glUnmapBuffer");
 	if( GOpenGLES )
 	{
 		// (a desktop driver hands these out for any context; they are errors in an OpenGL ES one)
@@ -354,20 +427,20 @@ void FOpenGLDynamicRHI::InitContext()
 		GL.GetBufferSubData = NULL;
 #endif
 	}
-	*(void**)&GL.TexStorage2D = SDL_GL_GetProcAddress("glTexStorage2D");
-	*(void**)&GL.GetProgramBinary = SDL_GL_GetProcAddress("glGetProgramBinary");
-	*(void**)&GL.ProgramBinary = SDL_GL_GetProcAddress("glProgramBinary");
-	*(void**)&GL.ProgramParameteri = SDL_GL_GetProcAddress("glProgramParameteri");
+	*(void**)&GL.TexStorage2D = OpenGLGetProcAddress("glTexStorage2D");
+	*(void**)&GL.GetProgramBinary = OpenGLGetProcAddress("glGetProgramBinary");
+	*(void**)&GL.ProgramBinary = OpenGLGetProcAddress("glProgramBinary");
+	*(void**)&GL.ProgramParameteri = OpenGLGetProcAddress("glProgramParameteri");
 
 	debugf(NAME_Init,TEXT("OpenGL renderer: %s"),UTF8_TO_TCHAR((const char*)GL.GetString(GL_RENDERER)));
 	debugf(NAME_Init,TEXT("OpenGL vendor  : %s"),UTF8_TO_TCHAR((const char*)GL.GetString(GL_VENDOR)));
 	debugf(NAME_Init,TEXT("OpenGL version : %s, GLSL %s"),UTF8_TO_TCHAR((const char*)GL.GetString(GL_VERSION)),UTF8_TO_TCHAR((const char*)GL.GetString(GL_SHADING_LANGUAGE_VERSION)));
 
-	if( !SDL_GL_ExtensionSupported("GL_EXT_texture_compression_s3tc") && !SDL_GL_ExtensionSupported("GL_WEBGL_compressed_texture_s3tc") )
+	if( !OpenGLHasExtension("GL_EXT_texture_compression_s3tc") && !OpenGLHasExtension("GL_WEBGL_compressed_texture_s3tc") )
 	{
 		appErrorf(TEXT("The OpenGL driver cannot read S3TC (DXT) textures, which the game's textures are."));
 	}
-	if( SDL_GL_ExtensionSupported("GL_EXT_texture_filter_anisotropic") )
+	if( OpenGLHasExtension("GL_EXT_texture_filter_anisotropic") )
 	{
 		GL.GetIntegerv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT,(GLint*)&MaxAnisotropy);
 		GLint Max = 1;
@@ -380,10 +453,10 @@ void FOpenGLDynamicRHI::InitContext()
 		// -glcheck: what the driver itself says about a call it refuses (KHR_debug), at the call
 		typedef void (APIENTRY *FDebugProc)(GLenum,GLenum,GLuint,GLenum,GLsizei,const GLchar*,const void*);
 		void (APIENTRY *DebugMessageCallback)(FDebugProc,const void*) = NULL;
-		*(void**)&DebugMessageCallback = SDL_GL_GetProcAddress("glDebugMessageCallback");
+		*(void**)&DebugMessageCallback = OpenGLGetProcAddress("glDebugMessageCallback");
 		if( !DebugMessageCallback )
 		{
-			*(void**)&DebugMessageCallback = SDL_GL_GetProcAddress("glDebugMessageCallbackKHR");
+			*(void**)&DebugMessageCallback = OpenGLGetProcAddress("glDebugMessageCallbackKHR");
 		}
 		if( DebugMessageCallback )
 		{
@@ -401,7 +474,9 @@ void FOpenGLDynamicRHI::InitContext()
 	GMaxTextureMipCount = appCeilLogTwo( MaxTextureSize ) + 1;
 	GMaxTextureMipCount = Min<INT>( MAX_TEXTURE_MIP_COUNT, GMaxTextureMipCount );
 
+#if !PLATFORM_WEB
 	SDL_GL_SetSwapInterval( GSystemSettings.bUseVSync ? 1 : 0 );
+#endif
 
 	// State that stays.
 	GL.GenVertexArrays(1,&VertexArray);
@@ -592,10 +667,16 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 		// The frame was drawn top row first; the window shows it turned over, which is the right way up.
 		INT WindowSizeX = Viewport->GetSizeX();
 		INT WindowSizeY = Viewport->GetSizeY();
+#if PLATFORM_WEB
+		// (the canvas is the window)
+		emscripten_get_canvas_element_size("#canvas",&WindowSizeX,&WindowSizeY);
+#else
 		SDL_GL_GetDrawableSize(Viewport->GetWindow(),&WindowSizeX,&WindowSizeY);
+#endif
 		const UINT SourceSizeX = Min(Viewport->GetSizeX(),DeviceSizeX);
 		const UINT SourceSizeY = Min(Viewport->GetSizeY(),DeviceSizeY);
 
+#if !PLATFORM_WEB
 		if( DrawWindow != Viewport->GetWindow() )
 		{
 			if( SDL_GL_MakeCurrent(Viewport->GetWindow(),Context) == 0 )
@@ -604,6 +685,7 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 				SDL_GL_SetSwapInterval( GSystemSettings.bUseVSync ? 1 : 0 );
 			}
 		}
+#endif
 		// A window of another size than the frame (fullscreen, a window being sized) shows it as large as fits.
 		INT FitX, FitY, FitSizeX, FitSizeY;
 		RHIFitFrameInWindow(SourceSizeX,SourceSizeY,WindowSizeX,WindowSizeY,FitX,FitY,FitSizeX,FitSizeY);
@@ -629,7 +711,10 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 		{
 			GL.Enable(GL_SCISSOR_TEST);
 		}
+#if !PLATFORM_WEB
+		// (in a page the frame is shown when this thread returns to its event loop)
 		SDL_GL_SwapWindow(Viewport->GetWindow());
+#endif
 		OpenGLCheckError(TEXT("EndDrawingViewport"));
 	}
 

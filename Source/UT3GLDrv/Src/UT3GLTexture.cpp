@@ -51,7 +51,8 @@ FOpenGLTextureBase::FOpenGLTextureBase(GLenum InTarget,UINT InSizeX,UINT InSizeY
 	// Every level gets its storage now, the largest first, and is filled later: a level that is never filled is
 	// black, as with Direct3D, and a driver never sees small levels before the level they belong under.
 	const GLenum InternalFormat = bSRGB ? GLFormat.InternalFormatSRGB : GLFormat.InternalFormat;
-	if( GL.TexStorage2D )
+	// (a format without a sized name, WebGL 2's luminance, has no storage call: its levels are specified one by one)
+	if( GL.TexStorage2D && InternalFormat != GL_LUMINANCE )
 	{
 		GL.TexStorage2D(Target,NumMips,InternalFormat,SizeX,SizeY);
 	}
