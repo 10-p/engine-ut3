@@ -146,7 +146,7 @@ extern FOpenGLFunctions GL;
  * web's renderer on a desktop). What that takes away, and what stands in:
  * - no reading of textures back: every level that is filled is also kept in memory, for read locks;
  * - no BGRA: 8-bit colour textures are uploaded with red and blue swapped, vertex colours are swapped by the vertex
- *   shader (u_posfix.zw say which), read-back swaps after reading;
+ *   shader (u_posfix.z says which attributes), read-back swaps after reading;
  * - no polygon mode (wireframe), no sample counts from occlusion queries (any sample, or none);
  * - glDepthRangef and glClearDepthf.
  */
@@ -258,8 +258,8 @@ class FOpenGLVertexDeclaration : public FRefCountedObject, public TDynamicRHIRes
 {
 public:
 	TArray<FOpenGLVertexElement> Elements;
-	/** Whether COLOR0 and COLOR1 are stored blue first and have to be swapped by the vertex shader (GOpenGLES). */
-	FLOAT SwapColor[2];
+	/** GOpenGLES: the attribute locations whose data is stored blue first, one bit each, for the vertex shader to swap. */
+	DWORD SwapRedBlueMask;
 };
 
 /** A vertex or index buffer. */

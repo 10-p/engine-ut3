@@ -338,12 +338,11 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 	}
 	if( GOpenGLES && CurrentBoundShaderState && CurrentBoundShaderState->VertexDeclaration )
 	{
-		// which of the two colour attributes the vertex shader has to swap (they are stored blue first)
-		const FLOAT* SwapColor = CurrentBoundShaderState->VertexDeclaration->SwapColor;
-		if( PosFix[2] != SwapColor[0] || PosFix[3] != SwapColor[1] )
+		// which attributes the vertex shader has to swap (colours stored blue first)
+		const FLOAT SwapMask = (FLOAT)CurrentBoundShaderState->VertexDeclaration->SwapRedBlueMask;
+		if( PosFix[2] != SwapMask )
 		{
-			PosFix[2] = SwapColor[0];
-			PosFix[3] = SwapColor[1];
+			PosFix[2] = SwapMask;
 			PosFixSerial++;
 		}
 	}

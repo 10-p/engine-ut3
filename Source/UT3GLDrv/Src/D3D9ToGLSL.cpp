@@ -1161,10 +1161,10 @@ void D3D9ToGLSL_Assemble( const FD3D9ToGLSLShader& Shader, unsigned int LinkedVa
 		{
 			if( Shader.AttribMask & (1u << Index) )
 			{
-				if( bES && (Index == GLSL_ATTRIB_Color0 || Index == GLSL_ATTRIB_Color0 + 1) )
+				if( bES )
 				{
-					// OpenGL ES has no GL_BGRA for attributes: a colour stored blue first is swapped here when
-					// the renderer says so (u_posfix.z for COLOR0, .w for COLOR1).
+					// OpenGL ES has no GL_BGRA for attributes: an attribute stored blue first is swapped here
+					// when the renderer says so (u_posfix.z holds one bit per attribute location).
 					OutSource.Appendf( "layout(location = %d) in vec4 raw_%d;\nvec4 in_%d;\n", Index, Index, Index );
 				}
 				else
@@ -1199,11 +1199,12 @@ void D3D9ToGLSL_Assemble( const FD3D9ToGLSLShader& Shader, unsigned int LinkedVa
 	OutSource.Append( "void main()\n{\n" );
 	if( Shader.bVertexShader && bES )
 	{
-		for( int Index=GLSL_ATTRIB_Color0; Index<=GLSL_ATTRIB_Color0 + 1; Index++ )
+		OutSource.Append( "\tint bgra = int(u_posfix.z + 0.5);\n" );
+		for( int Index=0; Index<GLSL_NUM_ATTRIBS; Index++ )
 		{
 			if( Shader.AttribMask & (1u << Index) )
 			{
-				OutSource.Appendf( "\tin_%d = (u_posfix.%c > 0.5) ? raw_%d.zyxw : raw_%d;\n", Index, Index == GLSL_ATTRIB_Color0 ? 'z' : 'w', Index, Index );
+				OutSource.Appendf( "\tin_%d = ((bgra >> %d) & 1) != 0 ? raw_%d.zyxw : raw_%d;\n", Index, Index, Index, Index );
 			}
 		}
 	}

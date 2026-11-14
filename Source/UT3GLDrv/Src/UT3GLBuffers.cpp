@@ -24,7 +24,7 @@ static UINT TranslateUsage(BYTE Usage)
 FVertexDeclarationRHIRef FOpenGLDynamicRHI::CreateVertexDeclaration(const FVertexDeclarationElementList& Elements)
 {
 	FOpenGLVertexDeclaration* VertexDeclaration = new FOpenGLVertexDeclaration;
-	VertexDeclaration->SwapColor[0] = VertexDeclaration->SwapColor[1] = 0.0f;
+	VertexDeclaration->SwapRedBlueMask = 0;
 	for(UINT ElementIndex = 0;ElementIndex < Elements.Num();ElementIndex++)
 	{
 		const FVertexElement& Element = Elements(ElementIndex);
@@ -57,9 +57,9 @@ FVertexDeclarationRHIRef FOpenGLDynamicRHI::CreateVertexDeclaration(const FVerte
 		default: appErrorf(TEXT("Unknown RHI vertex element type %u"),Element.Type);
 		};
 		VertexDeclaration->Elements.AddItem(GLElement);
-		if( GLElement.bSwapRedBlue && (Location == GLSL_ATTRIB_Color0 || Location == GLSL_ATTRIB_Color0 + 1) )
+		if( GLElement.bSwapRedBlue )
 		{
-			VertexDeclaration->SwapColor[Location - GLSL_ATTRIB_Color0] = 1.0f;
+			VertexDeclaration->SwapRedBlueMask |= 1 << Location;
 		}
 	}
 	return VertexDeclaration;
