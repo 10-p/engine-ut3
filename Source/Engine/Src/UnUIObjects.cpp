@@ -3968,7 +3968,11 @@ UBOOL UUIScreenObject::GainFocus( UUIObject* FocusedChild, INT PlayerIndex/*=0*/
 
 		// get the currently focused control
 		UUIObject* CurrentlyFocusedControl = RootWidget->GetFocusedControl(TRUE, PlayerIndex);
-		if ( CurrentlyFocusedControl != NULL )
+		// (not the control that is taking the focus, nor the child the focus comes up from or anything inside it:
+		// a script that answers the loss of focus by asking for it again, as UT3's scoreboard does, would go round
+		// for ever)
+		if ( CurrentlyFocusedControl != NULL && CurrentlyFocusedControl != this && CurrentlyFocusedControl != FocusedChild
+		&&	(FocusedChild == NULL || !FocusedChild->ContainsChild(CurrentlyFocusedControl,TRUE)) )
 		{
 			bCanBecomeFocused = CurrentlyFocusedControl->KillFocus(NULL, PlayerIndex);
 		}
