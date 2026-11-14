@@ -5,10 +5,13 @@
 #   page-assemble.sh            manifest + glue bundles + Vite app + assemble serve-web-ut3
 #   page-assemble.sh stage      first remake the staging asset tree (web-assets/ut3) from the engine repo and the install
 #   page-assemble.sh assemble   only re-assemble (a new engine artifact, nothing else changed)
+# UT3_STAGE=<folder> and UT3_BOOT_ROOT=<folder> name another staging tree and another assembled root (a test page
+# beside the served one); UT3_STAGE_MAPS=<folder> adds that folder's files to the stage as custom maps
+# (UTGame/CookedPC/CustomMaps), for a page that has a mod map from its first load.
 set -eu
 W=/home/ion/WorkUT3
 FE=$W/frontend
-STAGE=$W/web-assets/ut3
+STAGE=${UT3_STAGE:-$W/web-assets/ut3}
 # The page's engine is the shipping build (preset wasm-perf); the build with checks and names (preset wasm) goes
 # beside it as the debug engine, which the page loads with ?debug=1.
 ARTIFACT=${UT3_ARTIFACT:-$W/engine-ut3/build-wasm-perf/web}
@@ -32,6 +35,10 @@ if [ "${1:-}" = stage ]; then
   # level loads instead of at their first draw.
   PAIRS=${UT3_PAIRS:-$W/run/ut3-retail-linux2/UTGame/GLCache/ProgramPairs.bin}
   [ -e "$PAIRS" ] && { mkdir -p "$STAGE/UTGame/GLCache"; cp "$PAIRS" "$STAGE/UTGame/GLCache/ProgramPairs.bin"; }
+  if [ -n "${UT3_STAGE_MAPS:-}" ]; then
+    mkdir -p "$STAGE/UTGame/CookedPC/CustomMaps"
+    for f in "$UT3_STAGE_MAPS"/*; do [ -f "$f" ] && cp "$(readlink -f "$f")" "$STAGE/UTGame/CookedPC/CustomMaps/"; done
+  fi
   # The one package the install lacks: a real copy.
   cp "$(readlink -f "$W/run/ut3-retail-linux/UTGame/CookedPC/OnlineSubsystemPC.u")" "$STAGE/UTGame/CookedPC/OnlineSubsystemPC.u"
 fi
