@@ -420,7 +420,7 @@ void FStreamingManagerTexture::UpdateResourceStreaming( FLOAT DeltaTime )
 				// Don't stream in all referenced textures but rather only those that have been rendered in the last 5 minutes if
 				// we only stream in textures. This means you still might see texture popping, but the option is designed to avoid
 				// hitching due to CPU overhead, which is still taken care off by the 5 minute rule.
-				if( GSystemSettings.bOnlyStreamInTextures )
+				if( GSystemSettings.bOnlyStreamInTextures || GRHITextureStreamingOnlyStreamsIn )
 				{
 					FLOAT SecondsSinceLastRender = (GCurrentTime - Texture->Resource->LastRenderTime);
 					if( SecondsSinceLastRender < 300 )

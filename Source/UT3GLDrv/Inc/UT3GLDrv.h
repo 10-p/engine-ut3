@@ -150,6 +150,16 @@ struct FOpenGLFunctions
 extern FOpenGLFunctions GL;
 
 /**
+ * S3TC (DXT) textures where the graphics card reads none (UT3GLTranscode.cpp): 0, or what a DXT level is encoded
+ * as when it is uploaded.
+ */
+enum { OPENGL_TRANSCODE_NONE = 0, OPENGL_TRANSCODE_ASTC = 1, OPENGL_TRANSCODE_ETC2 = 2 };
+extern INT GOpenGLTranscode;
+extern UBOOL OpenGLInitTranscode(INT Target);
+extern UINT OpenGLTranscodedLevelSize(GLenum UploadFormat,UINT SizeX,UINT SizeY);
+extern UBOOL OpenGLTranscodeLevel(EPixelFormat Format,GLenum UploadFormat,UINT SizeX,UINT SizeY,const BYTE* Data,TArray<BYTE>& Out);
+
+/**
  * The renderer runs by the rules of OpenGL ES 3.0 and WebGL 2 (always in a browser; -gles elsewhere, to see the
  * web's renderer on a desktop). What that takes away, and what stands in:
  * - no reading of textures back: every level that is filled is also kept in memory, for read locks;
@@ -836,6 +846,10 @@ protected:
 	UBOOL bProgramCacheDirty;
 	/** The driver compiles and links on threads of its own and says without waiting whether a program is ready. */
 	UBOOL bParallelShaderCompile;
+	/** Pairs compiled at their first draw that the log's summary line has not named yet. */
+	TArray<FOpenGLProgramKeyHash> FirstDrawPairsToReport;
+	DOUBLE FirstDrawPairsSince;
+	void ReportFirstDrawPairs();
 	UBOOL bProgramCacheEnabled;
 	DOUBLE LastProgramCacheSaveTime;
 	DWORD DriverHash;

@@ -4,16 +4,23 @@ which pixel shader, by the hashes of their bytecode. Pairs of the list are linke
 that is not in it is compiled when it is first drawn with, which holds that frame up, and the engine's log says so:
 
     Log: OpenGL: shader pair 0123456789ABCDEF 0123456789ABCDEF was compiled at its first draw (41.3 ms)
+    Log: OpenGL: shader pairs compiled at their first draw: 0123456789ABCDEF 0123456789ABCDEF; 0123... (a summary
+         of the lines above, which a page reports home as telemetry: gpu / shader-pairs, the list as its data)
 
   glpairs.py count <ProgramPairs.bin>...              how many pairs each list holds
   glpairs.py add <ProgramPairs.bin> <log or list>...  adds the pairs those lines name in logs (a game log, a
-                                                       browser console log), and the pairs of other lists
+                                                       browser console log), the pairs of other lists, and the
+                                                       pairs of a telemetry export (a text file of the reported
+                                                       lists, e.g. the "data" column of the gpu / shader-pairs rows)
   glpairs.py missing <ProgramPairs.bin> <log>...      the pairs logs name that the list lacks, without changing it
 """
 import re, struct, sys
 
 MAGIC = 0x50334C47
 LINE = re.compile(r'shader pair ([0-9A-Fa-f]{16}) ([0-9A-Fa-f]{16}) was compiled at its first draw')
+# the summary line (what a page reports home; a telemetry export holds only what follows the colon)
+SUMMARY = re.compile(r'shader pairs compiled at their first draw: (.*)')
+PAIR = re.compile(r'\b([0-9A-Fa-f]{16}) ([0-9A-Fa-f]{16})\b')
 
 def load(path):
     data = open(path, 'rb').read()
@@ -32,7 +39,15 @@ def pairs_of(path):
     data = open(path, 'rb').read()
     if data[:4] == struct.pack('<I', MAGIC):
         return load(path)
-    return [(int(m.group(1), 16), int(m.group(2), 16)) for m in LINE.finditer(data.decode('latin-1'))]
+    text = data.decode('latin-1')
+    found = [(int(m.group(1), 16), int(m.group(2), 16)) for m in LINE.finditer(text)]
+    summaries = [m.group(1) for m in SUMMARY.finditer(text)]
+    if not found and not summaries:
+        # neither kind of line: an export of what pages reported, the lists alone
+        summaries = [text]
+    for summary in summaries:
+        found += [(int(m.group(1), 16), int(m.group(2), 16)) for m in PAIR.finditer(summary)]
+    return found
 
 def main():
     if len(sys.argv) < 3 or sys.argv[1] not in ('count', 'add', 'missing'):

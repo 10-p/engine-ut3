@@ -13,6 +13,7 @@ UBOOL GIsRHIInitialized = FALSE;
 INT GMaxTextureMipCount = MAX_TEXTURE_MIP_COUNT;
 INT GMinTextureResidentMipCount = 7;
 UBOOL GSupportsDepthTextures = FALSE;
+UBOOL GRHITextureStreamingOnlyStreamsIn = FALSE;
 UBOOL GSupportsHardwarePCF = FALSE;
 UBOOL GSupportsFetch4 = FALSE;
 UBOOL GSupportsFPFiltering = TRUE;

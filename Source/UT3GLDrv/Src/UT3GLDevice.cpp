@@ -519,10 +519,7 @@ void FOpenGLDynamicRHI::InitContext()
 	debugf(NAME_Init,TEXT("OpenGL vendor  : %s"),UTF8_TO_TCHAR((const char*)GL.GetString(GL_VENDOR)));
 	debugf(NAME_Init,TEXT("OpenGL version : %s, GLSL %s"),UTF8_TO_TCHAR((const char*)GL.GetString(GL_VERSION)),UTF8_TO_TCHAR((const char*)GL.GetString(GL_SHADING_LANGUAGE_VERSION)));
 
-	if( !OpenGLHasExtension("GL_EXT_texture_compression_s3tc") && !OpenGLHasExtension("GL_WEBGL_compressed_texture_s3tc") )
-	{
-		appErrorf(TEXT("The OpenGL driver cannot read S3TC (DXT) textures, which the game's textures are."));
-	}
+	const UBOOL bS3TC = OpenGLHasExtension("GL_EXT_texture_compression_s3tc") || OpenGLHasExtension("GL_WEBGL_compressed_texture_s3tc");
 	if( GOpenGLES2 )
 	{
 		// What the frame needs beyond OpenGL ES 2.0 itself; the context of a desktop driver or browser has these.
@@ -563,6 +560,33 @@ void FOpenGLDynamicRHI::InitContext()
 		}
 		debugf(NAME_Init,TEXT("OpenGL ES 2 session: sRGB textures %s, sRGB S3TC textures %s"),bSRGB ? TEXT("yes") : TEXT("read as stored"),bSRGBS3TC ? TEXT("yes") : TEXT("read as stored"));
 	}
+	// S3TC textures where the card reads none (a phone's): encoded again as ASTC, else as ETC2, when uploaded.
+	// -gltranscode=astc|etc2 does that where the card reads S3TC too.
+	{
+		FString Wanted;
+		Parse(appCmdLine(),TEXT("gltranscode="),Wanted);
+		if( !bS3TC || Wanted.Len() )
+		{
+			const UBOOL bASTC = OpenGLHasExtension("GL_KHR_texture_compression_astc_ldr") || OpenGLHasExtension("GL_WEBGL_compressed_texture_astc");
+			const UBOOL bETC2 = OpenGLHasExtension("GL_WEBGL_compressed_texture_etc") || OpenGLHasExtension("GL_ARB_ES3_compatibility")
+				|| (GOpenGLES && !GOpenGLES2 && !PLATFORM_WEB);
+			if( !GOpenGLES2 && bASTC && Wanted != TEXT("etc2") && OpenGLInitTranscode(OPENGL_TRANSCODE_ASTC) )
+			{
+			}
+			else if( !GOpenGLES2 && bETC2 && Wanted != TEXT("astc") && OpenGLInitTranscode(OPENGL_TRANSCODE_ETC2) )
+			{
+			}
+			else if( !bS3TC )
+			{
+				appErrorf(TEXT("The OpenGL driver reads no S3TC (DXT) textures, which the game's textures are, and none of what they can be turned into (ASTC %s, ETC2 %s)."),
+					bASTC ? TEXT("yes") : TEXT("no"),bETC2 ? TEXT("yes") : TEXT("no"));
+			}
+			debugf(NAME_Init,TEXT("OpenGL renderer: S3TC textures %s; they are %s"),bS3TC ? TEXT("can be read") : TEXT("cannot be read"),
+				GOpenGLTranscode == OPENGL_TRANSCODE_ASTC ? TEXT("encoded as ASTC 4x4 when uploaded") : GOpenGLTranscode == OPENGL_TRANSCODE_ETC2 ? TEXT("encoded as ETC2 when uploaded") : TEXT("uploaded as they are"));
+		}
+	}
+	// (-glstreamout: textures stream out again as the settings say, for comparing)
+	GRHITextureStreamingOnlyStreamsIn = (PLATFORM_WEB || GOpenGLTranscode) && !ParseParam(appCmdLine(),TEXT("glstreamout"));
 	if( OpenGLHasExtension("GL_EXT_texture_filter_anisotropic") )
 	{
 		GL.GetIntegerv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT,(GLint*)&MaxAnisotropy);

@@ -77,9 +77,12 @@ FOpenGLTextureBase::FOpenGLTextureBase(GLenum InTarget,UINT InSizeX,UINT InSizeY
 			const UINT MipSizeY = Max<UINT>(SizeY >> MipIndex,1);
 			UINT Stride = 0;
 			const UINT MipBytes = GetMipSize(MipIndex,Stride);
+			// (a level encoded again when it is uploaded has that encoding's size)
+			const UBOOL bTranscoded = GOpenGLTranscode && (Format == PF_DXT1 || Format == PF_DXT3 || Format == PF_DXT5);
+			const UINT StoredBytes = bTranscoded ? OpenGLTranscodedLevelSize(InternalFormat,MipSizeX,MipSizeY) : MipBytes;
 			if( GLFormat.bCompressed && !Zeros.Num() )
 			{
-				Zeros.AddZeroed(MipBytes);
+				Zeros.AddZeroed(Max(StoredBytes,MipBytes));
 			}
 			const UINT NumFaces = Target == GL_TEXTURE_CUBE_MAP ? 6 : 1;
 			for( UINT FaceIndex=0; FaceIndex<NumFaces; FaceIndex++ )
@@ -87,7 +90,7 @@ FOpenGLTextureBase::FOpenGLTextureBase(GLenum InTarget,UINT InSizeX,UINT InSizeY
 				const GLenum FaceTarget = Target == GL_TEXTURE_CUBE_MAP ? GL_TEXTURE_CUBE_MAP_POSITIVE_X + FaceIndex : Target;
 				if( GLFormat.bCompressed )
 				{
-					GL.CompressedTexImage2D(FaceTarget,MipIndex,InternalFormat,MipSizeX,MipSizeY,0,MipBytes,&Zeros(0));
+					GL.CompressedTexImage2D(FaceTarget,MipIndex,InternalFormat,MipSizeX,MipSizeY,0,StoredBytes,&Zeros(0));
 				}
 				else
 				{
@@ -143,7 +146,7 @@ void* FOpenGLTextureBase::Lock(GLenum FaceTarget,UINT MipIndex,UBOOL bIsDataBein
 		// What is not written is black; with -glcheck a pattern, so that an unlock can tell memory nobody wrote to.
 		appMemset(&NewLock->Data(0),GOpenGLCheckErrors ? 0xCD : 0,MipBytes);
 	}
-	if( !bIsDataBeingWrittenTo && GOpenGLES )
+	if( !bIsDataBeingWrittenTo && (GOpenGLES || GOpenGLTranscode) )
 	{
 		// what the level was filled with (a level that never was is black)
 		TArray<BYTE>** Filled = FilledLevels.Find((FaceTarget << 8) | MipIndex);
@@ -211,7 +214,7 @@ void FOpenGLTextureBase::Unlock(GLenum FaceTarget,UINT MipIndex)
 				const UINT MipSizeX = Max<UINT>(SizeX >> MipIndex,1);
 				const UINT MipSizeY = Max<UINT>(SizeY >> MipIndex,1);
 				GOpenGLRHI->BindScratchTexture(Target,Texture);
-				if( GOpenGLES )
+				if( GOpenGLES || GOpenGLTranscode )
 				{
 					// kept for read locks: the driver gives nothing back
 					const DWORD LevelKey = (FaceTarget << 8) | MipIndex;
@@ -219,7 +222,17 @@ void FOpenGLTextureBase::Unlock(GLenum FaceTarget,UINT MipIndex)
 					TArray<BYTE>* Copy = Filled ? *Filled : FilledLevels.Set(LevelKey,new TArray<BYTE>);
 					*Copy = TheLock->Data;
 				}
-				if( GLFormat.bCompressed )
+				if( GLFormat.bCompressed && GOpenGLTranscode && (Format == PF_DXT1 || Format == PF_DXT3 || Format == PF_DXT5) )
+				{
+					// what the card reads instead of S3TC
+					const GLenum UploadFormat = bSRGB ? GLFormat.InternalFormatSRGB : GLFormat.InternalFormat;
+					TArray<BYTE> Encoded;
+					if( OpenGLTranscodeLevel((EPixelFormat)Format,UploadFormat,MipSizeX,MipSizeY,&TheLock->Data(0),Encoded) )
+					{
+						GL.CompressedTexSubImage2D(FaceTarget,MipIndex,0,0,MipSizeX,MipSizeY,UploadFormat,Encoded.Num(),&Encoded(0));
+					}
+				}
+				else if( GLFormat.bCompressed )
 				{
 					GL.CompressedTexSubImage2D(FaceTarget,MipIndex,0,0,MipSizeX,MipSizeY,bSRGB ? GLFormat.InternalFormatSRGB : GLFormat.InternalFormat,TheLock->Data.Num(),&TheLock->Data(0));
 				}
@@ -238,7 +251,7 @@ void FOpenGLTextureBase::Unlock(GLenum FaceTarget,UINT MipIndex)
 					GL.TexSubImage2D(FaceTarget,MipIndex,0,0,MipSizeX,MipSizeY,(GOpenGLES2 && bSRGB) ? GLFormat.InternalFormatSRGB : GLFormat.Format,GLFormat.Type,&TheLock->Data(0));
 				}
 				OpenGLCheckError(TEXT("texture upload"));
-				if( OPENGL_CHECKING && GLFormat.bCompressed && !GOpenGLES )
+				if( OPENGL_CHECKING && GLFormat.bCompressed && !GOpenGLES && !GOpenGLTranscode )
 				{
 					// read the level straight back
 					TArray<BYTE> Check;

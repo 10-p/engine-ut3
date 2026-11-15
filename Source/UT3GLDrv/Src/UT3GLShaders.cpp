@@ -197,6 +197,28 @@ static FString ProgramCacheFile(const TCHAR* Name)
 	return appGameDir() + TEXT("GLCache") PATH_SEPARATOR + Name;
 }
 
+/**
+ * One line for the pairs compiled at their first draw since the last such line: what a page's host reports home
+ * (each line is one report, and a session has few), so that the list that ships learns what players met.
+ */
+void FOpenGLDynamicRHI::ReportFirstDrawPairs()
+{
+	enum { MaxPairsPerLine = 24 };
+	while( FirstDrawPairsToReport.Num() )
+	{
+		const INT NumPairs = Min<INT>(FirstDrawPairsToReport.Num(),MaxPairsPerLine);
+		FString Pairs;
+		for( INT PairIndex=0; PairIndex<NumPairs; PairIndex++ )
+		{
+			const FOpenGLProgramKeyHash& Pair = FirstDrawPairsToReport(PairIndex);
+			Pairs += FString::Printf(TEXT("%s%08X%08X %08X%08X"),PairIndex ? TEXT("; ") : TEXT(""),
+				(DWORD)(Pair.VertexShader >> 32),(DWORD)Pair.VertexShader,(DWORD)(Pair.PixelShader >> 32),(DWORD)Pair.PixelShader);
+		}
+		debugf(TEXT("OpenGL: shader pairs compiled at their first draw: %s"),*Pairs);
+		FirstDrawPairsToReport.Remove(0,NumPairs);
+	}
+}
+
 void FOpenGLDynamicRHI::RememberPair(QWORD VertexHash,QWORD PixelHash)
 {
 	PixelShadersOfVertexShader.AddUnique(VertexHash,PixelHash);
@@ -281,6 +303,12 @@ void FOpenGLDynamicRHI::LoadProgramCache()
 
 void FOpenGLDynamicRHI::SaveProgramCache(UBOOL bEvenIfRecent)
 {
+	// (the summary of first-draw pairs: when a line is full, fifteen seconds after the first of them, and at the end)
+	if( FirstDrawPairsToReport.Num() >= 24 || (FirstDrawPairsToReport.Num() && (bEvenIfRecent || appSeconds() - FirstDrawPairsSince >= 15.0)) )
+	{
+		ReportFirstDrawPairs();
+	}
+
 	if( !GLog )
 	{
 		return;
@@ -655,6 +683,14 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 		}
 		// Said for each pair that held a frame up: one nobody knew would be drawn with (its line names it, for
 		// tools/dev/glpairs.py to add to the list that ships), and one linked ahead that the draw had to wait for.
+		if( bWasAskedByDraw || (!bWasLinkedAhead && !bFromBinary) )
+		{
+			if( !FirstDrawPairsToReport.Num() )
+			{
+				FirstDrawPairsSince = appSeconds();
+			}
+			FirstDrawPairsToReport.AddItem(HashKey);
+		}
 		if( bWasAskedByDraw )
 		{
 			// (the same words as below up to the bracket, for the tools that read these lines)

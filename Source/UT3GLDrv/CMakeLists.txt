@@ -10,8 +10,14 @@ ut3_package(UT3GLDrv
     Src/UT3GLShaders.cpp
     Src/UT3GLState.cpp
     Src/UT3GLTexture.cpp
+    Src/UT3GLTranscode.cpp
   DEPENDS Engine SDL2Drv
 )
+# (S3TC textures for a graphics card that reads none: see Src/UT3GLTranscode.cpp)
+if(TARGET texencoders)
+  target_link_libraries(UT3GLDrv PRIVATE texencoders)
+  target_compile_definitions(UT3GLDrv PRIVATE UT3GL_TRANSCODE=1)
+endif()
 
 if(EMSCRIPTEN)
   # the context is WebGL 2's, and the renderer looks its functions up by name

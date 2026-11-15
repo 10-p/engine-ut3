@@ -125,6 +125,32 @@ if(WIN32 AND UT3_WITH_PHYSX2)
   endforeach()
 endif()
 
+# The texture encoders of the OpenGL renderer's S3TC transcoding (a graphics card that reads no S3TC: phones):
+# etcpak and ARM's astc-encoder, their codec sources (tools/dev/vendor-texencoders.sh) behind
+# texencoders/texencoders.h. Each picks its vector code from the compiler's target macros; the web build gives
+# them WebAssembly SIMD through Emscripten's SSE headers, as it gives OpenAL Soft.
+if(UT3_WITH_GL AND UNIX)
+  file(GLOB _ASTCENC_SOURCES astcenc/Source/astcenc_*.cpp)
+  add_library(texencoders STATIC texencoders/texencoders.cpp
+    etcpak/ProcessRGB.cpp etcpak/Tables.cpp etcpak/Dither.cpp ${_ASTCENC_SOURCES})
+  target_include_directories(texencoders PRIVATE etcpak astcenc/Source PUBLIC texencoders)
+  set_target_properties(texencoders PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+  target_compile_options(texencoders PRIVATE -O3 -Wno-everything)
+  if(EMSCRIPTEN)
+    target_compile_options(texencoders PRIVATE -msimd128 -msse4.1)
+    # (the umbrella header of the x86 intrinsics, which Emscripten has not: texencoders/wasm/x86intrin.h)
+    target_include_directories(texencoders BEFORE PRIVATE texencoders/wasm)
+  else()
+    # (the encoders' fast code is SSE4.1's; they only run for a graphics card without S3TC, which no PC of a
+    # processor older than that has)
+    target_compile_options(texencoders PRIVATE -msse4.1 -mfpmath=sse)
+    if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+      # (etcpak stores vectors to plain arrays on the stack, which 64-bit x86 aligns for it: texencoders/unaligned_x86_32.h)
+      target_compile_options(texencoders PRIVATE -mstackrealign -include ${CMAKE_CURRENT_SOURCE_DIR}/texencoders/unaligned_x86_32.h)
+    endif()
+  endif()
+endif()
+
 # PhysX 3.4 from NVIDIA's source (BSD licence; PhysX34/NVIDIA-README.md), one static library: foundation, task,
 # common, low level, scene query, simulation controller, cloth, particles, the SDK, extensions and cooking. The
 # flags are its Linux makefiles'. On 32-bit x86 it wants doubles aligned to 8 bytes: what includes its headers is

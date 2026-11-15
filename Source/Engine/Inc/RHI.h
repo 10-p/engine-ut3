@@ -44,6 +44,14 @@ extern 	INT		GMinTextureResidentMipCount;
 /** TRUE if PF_DepthStencil textures can be created and sampled. */
 extern UBOOL GSupportsDepthTextures;
 
+/**
+ * TRUE where every change of a texture's mip count is dear (a page: uploads are slow there and what streams in
+ * comes with a pause; a graphics card that reads no S3TC: every level is encoded again). Texture streaming then
+ * only streams in, as with the OnlyStreamInTextures system setting: a texture drawn in the last five minutes
+ * gets all its mips once and keeps them.
+ */
+extern UBOOL GRHITextureStreamingOnlyStreamsIn;
+
 /** 
 * TRUE if PF_DepthStencil textures can be created and sampled to obtain PCF values. 
 * This is different from GSupportsDepthTextures in three ways:
