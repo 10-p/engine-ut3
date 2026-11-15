@@ -207,14 +207,25 @@ void NpD6Joint::Step( NxReal Dt )
 			Row.Relax = Relax;
 			Row.Target = (LinearDrives[i]->driveType & NX_D6JOINT_DRIVE_VELOCITY) ? LinearTarget[i] : 0.0f;
 			Row.bAngular = false;
+			Row.bKept = false;
 		}
 		Angular[i] = Body0.AngularResponse( Axes[i] ) + Body1.AngularResponse( Axes[i] );
 	}
 	const PxD6JointDrive None( 0.0f, 0.0f, PX_MAX_F32, false );
+	// (a slerp drive that pulls to a pose, with no speed asked for: its own rows)
+	if( bSlerp && (Desc.slerpDrive.driveType & NX_D6JOINT_DRIVE_POSITION) && (!(Desc.slerpDrive.driveType & NX_D6JOINT_DRIVE_VELOCITY) || Desc.driveAngularVelocity.isZero()) )
+	{
+		D6->setDrive( PxD6Drive::eSLERP, None );
+		D6->setDrive( PxD6Drive::eSWING, None );
+		D6->setDrive( PxD6Drive::eTWIST, None );
+		D6->setDriveVelocity( LinearTarget, PxVec3( 0.0f ) );
+		StepSlerp( Dt );
+		return;
+	}
 	// which of the three angular axes a drive covers: slerp all, twist the first, swing the other two
 	const NxJointDriveDesc* AngularDrives[3] = { bSlerp ? &Desc.slerpDrive : &Desc.twistDrive, bSlerp ? &Desc.slerpDrive : &Desc.swingDrive, bSlerp ? &Desc.slerpDrive : &Desc.swingDrive };
-	// A slerp drive is given as a twist and a swing drive of the same spring: PhysX 3.4's own slerp drive measures
-	// the angle another way, and its twist and swing drives are the ones checked against the 2.7.3 library.
+	// A slerp drive with the velocity bit is given as a twist and a swing drive of the same spring (one with the
+	// position bit alone has its own rows, StepSlerp).
 	D6->setDrive( PxD6Drive::eSLERP, None );
 	D6->setDrive( PxD6Drive::eSWING, NpDrive( *AngularDrives[1], !bSlerp, 0.5f * (Angular[1] + Angular[2]), Iterations, Dt, Relax ) );
 	D6->setDrive( PxD6Drive::eTWIST, NpDrive( *AngularDrives[0], !bSlerp, Angular[0], Iterations, Dt, Relax ) );
@@ -229,9 +240,98 @@ void NpD6Joint::Step( NxReal Dt )
 			Row.Relax = Relax;
 			Row.Target = (AngularDrives[i]->driveType & NX_D6JOINT_DRIVE_VELOCITY) ? AngularTarget[i] : 0.0f;
 			Row.bAngular = true;
+			Row.bKept = false;
 		}
 	}
 	D6->setDriveVelocity( LinearTarget, AngularTarget );
+}
+
+/**
+ * A slerp drive with the position bit, as the 2.7.3 library runs it (tools/dev/physcall/probes/drive-slerp.cpp):
+ * three soft rows like any drive's (NpDrive), one per axis of the frame the drive pulls to. With (v, w) the
+ * quaternion of the second body's joint frame in that frame (w not negative), the row of axis e has the error
+ * 2 v.e and turns about w e + v x e: the rate of that error. So a row's reach shrinks with the cosine of half the
+ * angle about its own axis, which is what tells a slerp drive from a swing drive at large angles.
+ * The passes before the bodies move are made here; the pass after it is PostStep's, over the same rows.
+ */
+void NpD6Joint::StepSlerp( NxReal Dt )
+{
+	NpRowBody Body0( Actors[0], Scale[0] );
+	NpRowBody Body1( Actors[1], Scale[1] );
+	const PxU32 Iterations = PxMax<PxU32>( PxMax( Body0.Iterations, Body1.Iterations ), 1 );
+	const PxReal Spring = PxMax( Desc.slerpDrive.spring, 0.0f );
+	const PxReal Soft = Dt * Spring + PxMax( Desc.slerpDrive.damping, 0.0f );
+	if( Soft <= 0.0f || Dt <= 0.0f || (!Body0.bMoves && !Body1.bMoves) )
+	{
+		return;
+	}
+	const PxQuat Frame0 = ((Actors[0] ? Actors[0]->Px->getGlobalPose() : PxTransform( PxIdentity )) * D6->getLocalPose( PxJointActorIndex::eACTOR0 )).q;
+	const PxQuat Frame1 = ((Actors[1] ? Actors[1]->Px->getGlobalPose() : PxTransform( PxIdentity )) * D6->getLocalPose( PxJointActorIndex::eACTOR1 )).q;
+	NxQuat Wanted = Desc.driveOrientation;
+	Wanted.normalize();
+	const PxQuat Target = Frame0 * N2P(Wanted);
+	PxQuat Error = Target.getConjugate() * Frame1;
+	if( Error.w < 0.0f )
+	{
+		Error = -Error;
+	}
+	const PxVec3 V( Error.x, Error.y, Error.z );
+	// what the torques of this step will add to the second body's turning against the first's
+	PxVec3 Pending( 0.0f );
+	for( int i=0; i<2; i++ )
+	{
+		NpActor* Actor = Actors[i];
+		if( Actor && Actor->CanMove() && !Actor->IsKinematic() && !(Actor->FrameTorque.isZero() && Actor->FrameAngAccel.isZero()) )
+		{
+			const PxMat33 R( Actor->Dyn->getGlobalPose().q * Actor->Dyn->getCMassLocalPose().q );
+			const PxVec3 Change = (R * PxMat33::createDiagonal( Actor->Dyn->getMassSpaceInvInertiaTensor() ) * R.getTranspose() * Actor->FrameTorque + Actor->FrameAngAccel) * Dt;
+			Pending += i ? Change : -Change;
+		}
+	}
+	PxReal Response[3], Goal[3];
+	const PxU32 First = NumRows;
+	for( int i=0; i<3; i++ )
+	{
+		PxVec3 Unit( 0.0f );
+		Unit[i] = 1.0f;
+		const PxVec3 Axis = Target.rotate( Unit * Error.w + V.cross(Unit) );
+		const PxReal K = Body0.AngularResponse( Axis ) + Body1.AngularResponse( Axis );
+		if( K <= 0.0f )
+		{
+			continue;
+		}
+		Response[NumRows - First] = K;
+		Goal[NumRows - First] = -0.7f * (Dt * Spring / Soft) * 2.0f * V[i] / Dt;
+		FDriveRow& Row = Rows[NumRows++];
+		Row.Axis = Axis;
+		Row.Relax = 1.0f - 1.0f / (1.0f + Dt * K * Soft);
+		Row.Target = 0.0f;
+		Row.bAngular = true;
+		Row.bKept = true;
+		Row.Response = K;
+		Row.Turn[0] = Body0.InvInertia * Axis;
+		Row.Turn[1] = Body1.InvInertia * Axis;
+	}
+	const PxVec3 Before0 = Body0.AngVel, Before1 = Body1.AngVel;
+	for( PxU32 Pass=0; Pass<Iterations; Pass++ )
+	{
+		for( PxU32 i=First; i<NumRows; i++ )
+		{
+			const FDriveRow& Row = Rows[i];
+			const PxReal Velocity = (Body1.AngVel - Body0.AngVel + Pending).dot( Row.Axis );
+			const PxVec3 Impulse = Row.Axis * (Row.Relax * (Goal[i - First] - Velocity) / Response[i - First]);
+			Body1.ApplyAngular( Impulse );
+			Body0.ApplyAngular( -Impulse );
+		}
+	}
+	if( Body0.bMoves && Body0.AngVel != Before0 )
+	{
+		Body0.Dyn->setAngularVelocity( Body0.AngVel, true );
+	}
+	if( Body1.bMoves && Body1.AngVel != Before1 )
+	{
+		Body1.Dyn->setAngularVelocity( Body1.AngVel, true );
+	}
 }
 
 /** tan of a quarter of the angle: the measure the 2.7.3 library has its angular limits and their gaps in */
@@ -390,6 +490,15 @@ void NpD6Joint::PostStep( NxReal Dt )
 	for( PxU32 i=0; i<NumRows; i++ )
 	{
 		const FDriveRow& Row = Rows[i];
+		if( Row.bKept )
+		{
+			// (the library makes this row's last pass with the row as it was before the bodies moved)
+			const PxReal Change = Row.Relax * (Row.Target - (Body1.AngVel - Body0.AngVel).dot( Row.Axis )) / Row.Response;
+			Body1.AngVel += Row.Turn[1] * Change;
+			Body0.AngVel -= Row.Turn[0] * Change;
+			bChanged = true;
+			continue;
+		}
 		const PxReal K = Row.bAngular
 			? Body0.AngularResponse( Row.Axis ) + Body1.AngularResponse( Row.Axis )
 			: Body0.LinearResponse( Row.Axis, Anchor0 ) + Body1.LinearResponse( Row.Axis, Anchor1 );

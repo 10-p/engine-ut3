@@ -922,3 +922,11 @@ answered as on the reference. The scripts parted where a hull strikes the site a
 generator: PhysX 2.7 answers a shallow strike with the corner that struck, as PhysX 3.4's older generator does;
 3.4's default (PCM) spreads the answer over the face and leaves half the spin. The layer's scenes use the older
 one now (`analysis/physx-layer.md`, "Contacts"), and the Goliath's whole script is within 8 units.
+
+Three more things of the same kind followed, each found by a call-level case first and then seen in a vehicle:
+a slerp drive is three rows whose reach shrinks with the cosine of half the angle (the layer gave it as twist and
+swing, a third too weak at 30 degrees with a damper); a suspension's pass after the integration takes back what
+the passes gave a body that is parting (a Manta engaging its hover rose a fifth too fast and jumped 13 units
+higher); and PhysX 2 lets shapes into each other by their skin widths, which PhysX 3.4 takes as a rest offset
+below zero (a Viper was caught by a rock the reference's only grazes). Scripts and reference records now exist
+for every vehicle of the game.

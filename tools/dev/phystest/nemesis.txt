@@ -1,0 +1,10 @@
+# a Nemesis placed above flat ground beside a vehicle factory, woken by a small push so that it settles, then driven:
+# straight, turning, coasting, back, left alone
+1.0 spawnat UTGameContent.UTVehicle_Nemesis A VehicleFactory 2 80 150 300
+2.0 impulse A 0 0 -1
+6.0 drive A 1 0
+8.0 drive A 1 1
+9.5 drive A 0 0
+11.0 drive A -1 0
+12.5 leave A
+15.0 quit

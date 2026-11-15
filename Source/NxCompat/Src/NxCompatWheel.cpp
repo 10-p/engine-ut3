@@ -277,15 +277,20 @@ void NpWheelShape::SuspensionPass( PxU32 Pass )
 
 void NpWheelShape::PostStep( NxReal Dt )
 {
-	// The pass after the positions have moved has no share of the error in it: it damps the approach.
+	// The pass after the positions have moved has no share of the error in it: it damps the approach, and takes
+	// back of a parting what the passes before it gave (the row's sum over the step never pulls).
 	if( !bRow || RowRelax <= 0.0f || !Actor->CanMove() || Actor->Dyn->isSleeping() )
 	{
 		return;
 	}
 	PxRigidDynamic* Body = Actor->Dyn;
 	const PxReal Velocity = (PxRigidBodyExt::getVelocityAtPos( *Body, RowPoint ) - RowOtherVel).dot( RowDir );
-	const PxReal Impulse = -RowRelax * Velocity / RowResponse;
-	if( Impulse > 0.0f )
+	PxReal Impulse = -RowRelax * Velocity / RowResponse;
+	if( RowImpulse + Impulse < 0.0f )
+	{
+		Impulse = -RowImpulse;
+	}
+	if( Impulse != 0.0f )
 	{
 		const PxTransform ComPose = Body->getGlobalPose() * Body->getCMassLocalPose();
 		const PxVec3 InvI = Body->getMassSpaceInvInertiaTensor();
@@ -293,6 +298,7 @@ void NpWheelShape::PostStep( NxReal Dt )
 		Body->setLinearVelocity( Body->getLinearVelocity() + RowDir * (Impulse * Body->getInvMass()), false );
 		Body->setAngularVelocity( Body->getAngularVelocity() + ComPose.q.rotate( PxVec3( Local.x * InvI.x, Local.y * InvI.y, Local.z * InvI.z ) ), false );
 		// (the load of the step is all the suspension gave in it, this pass too)
+		RowImpulse += Impulse;
 		RowLoad += Impulse / Dt;
 	}
 }

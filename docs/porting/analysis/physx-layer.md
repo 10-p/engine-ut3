@@ -53,6 +53,11 @@ furthest the two are apart in 5 s of driving; `tools/dev/phystest`):
 | Goliath, driving and turning | 8 | every wheel's spin, slips, load and reported impulses equal to three digits; the strike at 7.3 s as the reference's since the contacts are made by the older generator (the end of this document) |
 | Goliath, turning on the spot (`goliath-spin.txt`) | 2 | heading -8,812 against -8,785 units after two seconds of turning |
 | Manta kicked about its axes (`manta-tilt.txt`) | 5 while hovering | a roll kick tilts it 5 % further (it was a third); a yaw kick is stopped as on the reference |
+| Manta flying a line (`manta.txt`) | 21 through take-off and the first turn | then the reference clips something at 1,160 units/s that the layer's Manta passes |
+| Viper (`viper.txt`) | 13 until it grazes a rock at 1,270 units/s | both glance off; the layer keeps 875 units/s of its speed, the reference 725 |
+| Raptor, Cicada, Fury (flying up, ahead, a turn, down) | 12 to 54 over 4,000 units of flight | apart only once they come down |
+| Nemesis, Paladin, Scavenger | 18, 54, 64 | |
+| Nightshade, Darkwalker, Leviathan | 155 to 210 | open: they turn further, the Leviathan sits lower (below) |
 
 The two builds' frames do not fall on the same instants (3 ms apart in these runs), so a scripted command can
 take effect a frame later on one of them: the ranges above are with and without that frame.
@@ -88,8 +93,14 @@ once and exactly: the layer gives it the spring and damper that leave the same v
 - the error of a twist is 2 sin(angle / 2), of a swing sin(angle): a swing drive is weakest near 180 degrees;
 - the joint's x axis is its axis (twist), y its normal (swing 1), z the third (swing 2); a drive angular velocity
   turns the second body the other way round than its sign says;
-- a slerp drive differs from a swing drive by a few per cent at 30 degrees and by a third at 150 with a damper.
-  The layer gives a slerp drive as a twist and a swing drive; that difference is open.
+- a slerp drive that pulls to a pose is three soft rows, one per axis e of the frame it pulls to. With (v, w) the
+  quaternion of the second body's joint frame in that frame, a row's error is `2 v.e` and it turns about
+  `w e + v x e`, the rate of that error: its reach shrinks with the cosine of half the angle about its own axis,
+  which is what tells it from a swing drive at large angles (`probes/drive-slerp.cpp`; a third stronger at 30
+  degrees with a damper, 13 times at 150). The row keeps its axis and response for the pass after the
+  integration. The layer runs these rows itself (`NpD6Joint::StepSlerp`): the drives that pull ragdoll bones to
+  an animated pose (a pawn's hit reactions, the hover board's rider) are of this kind. With a target speed that
+  is not zero the slerp drive behaves otherwise (partly a rigid motor) and is still given as twist and swing.
 
 **Dominance groups** act on joints as on contacts: of two jointed bodies, the one in the lower group is not moved
 through the joint. PhysX 3.4's groups are for contacts only; the layer sets the joint's mass scales.
@@ -101,7 +112,9 @@ normal, with the error
 
 (the target value is a length, not a share of the travel). A shape without a skin width of its own has the
 library's (`NX_SKIN_WIDTH`). The force does not depend on `NX_WF_UNSCALED_SPRING_BEHAVIOR`. A wheel on a
-kinematic body does nothing. The wheels of a body are passed over in turn, pass by pass.
+kinematic body does nothing. The wheels of a body are passed over in turn, pass by pass. The pass after the integration takes back
+of a body that is parting what the passes before it gave (the row's sum over the step never pulls): without that a
+hover vehicle whose suspension lengthens step by step rose a fifth too fast (physcall `wheel.raise`).
 
 **Tires** (`probes/wheel-lateral-vary.cpp`, which varies one thing from its command line, and
 `probes/wheel-directions.cpp`; physcall's `tire` cases, 169 of them: bodies on four wheels sliding, rolling,
@@ -153,6 +166,15 @@ step's forces in the velocity (a wheel that stands has gravity's part and so no 
 given for the step. The layer's wheel rows are made before PhysX 3.4's step, so they add both themselves
 (`NpStepGain`): a body pressed down sinks at the library's rate (it sank 60 % faster on gravity alone).
 
+**Skin width.** Two shapes are let into each other by their skin widths and held there: a box rests 0.05 inside a
+plane at the default 0.025 each, and the engine makes its own shapes that much larger to make up for it. PhysX 3.4
+says the same with a rest offset below zero, which the layer gives every shape (`NpShape::ApplySkin`), and the
+scene's threshold for friction is wider by two skins so that a contact made that far further out still rubs.
+With it physcall's contact cases under dominance groups equal the library to five digits, a body that arrives at
+a wall is taken up over three or four steps as on 2.7 (not in one), and a body put on the ground slides its
+first five steps without friction as there. In the game every hull was 1.25 to 2.5 units fatter than on the
+reference before: a Viper that grazes a rock at 1,270 units/s on the reference was caught and pinned by it.
+
 **Equal already:** a body's linear and angular damping (v times 1 - d h per step), every force mode in one step
 and in sub-steps (a force acts in every sub-step of the frame), the cap on angular velocity, sub-steps as the
 engine asks for them.
@@ -191,19 +213,17 @@ spring there. The Manta's pitch under full thrust is now the reference's (-951 a
 - A frame that is no whole number of sub-steps (the engine never asks for one): the library keeps the rest for
   the next frame in another way than the layer.
 - Mass worked out from a box and a capsule together is 5 to 7 % off in inertia.
-- Bodies rest in a surface by the skin width (0.05 of a unit box at the library's default); in the layer on it.
 
 ## What is open
 
-- The hover board is compared (`hoverboard.txt`, the player riding); the other hover and flying vehicles, the
-  Leviathan and the Darkwalker's legs have not been run.
-- Ragdolls: drives, dominance and joint limits now follow the library; the slerp drive at large angles does not
-  yet, and no ragdoll's motion has been compared as a whole.
+- Turning: a Nightshade and a Darkwalker turn about two thirds further than the reference in the same time
+  (`nightshade.txt`, `darkwalker.txt`: heading 643 against 1,064 units after a second of turning); the
+  Leviathan rests 30 units lower. Not looked into yet.
+- Ragdolls: drives (slerp too), dominance and joint limits follow the library; no ragdoll's motion has been
+  compared as a whole.
 - Cloth and fluids are not in the layer.
 - Collision data is cooked again at every load (1,723 convex hulls in 0.12 s on vCTF-Sandstorm, 0.17 s in a
   browser): no cache yet.
-- Skin width: PhysX 3's rest offset is left at 0, so bodies rest on a surface where PhysX 2 let them sink in by
-  the skin width (the 4 units between the libraries' rays and the engine's own trace are the same either way).
 
 
 ## The one change inside the library

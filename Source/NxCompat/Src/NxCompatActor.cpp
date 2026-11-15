@@ -212,9 +212,24 @@ static NpShape* NpCreateShape( NpActor* Actor, const NxShapeDesc& Desc )
 	Px->userData = Shape;
 	Px->setLocalPose(Local);
 	Shape->Px = Px;
+	Shape->ApplySkin();
 	Shape->ApplyMaterial();
 	Px->setFlag( PxShapeFlag::eSCENE_QUERY_SHAPE, !(Shape->Flags & NX_SF_DISABLE_RAYCASTING) );
 	return Shape;
+}
+
+/**
+ * PhysX 2 lets two shapes into each other by their skin widths and holds them there (a box rests 0.05 inside a
+ * plane at the default 0.025 each; the engine makes its shapes that much larger to make up for it). PhysX 3.4
+ * says the same with a rest offset below zero.
+ */
+void NpShape::ApplySkin()
+{
+	if( Px )
+	{
+		const PxReal Skin = SkinWidth >= 0.0f ? SkinWidth : GNp.Params[NX_SKIN_WIDTH];
+		Px->setRestOffset( -PxMax( Skin, 0.0f ) );
+	}
 }
 
 NxActor& NxShape::getActor() const					{ return *Np(this)->Actor; }
@@ -227,7 +242,7 @@ void NxShape::setGroupsMask( const NxGroupsMask& Mask )	{ Np(this)->Mask = Mask;
 NxMaterialIndex NxShape::getMaterial() const		{ return Np(this)->Material; }
 void NxShape::setMaterial( NxMaterialIndex Index )	{ Np(this)->Material = Index; Np(this)->ApplyMaterial(); }
 NxReal NxShape::getSkinWidth() const				{ return Np(this)->SkinWidth; }
-void NxShape::setSkinWidth( NxReal Width )			{ Np(this)->SkinWidth = Width; }
+void NxShape::setSkinWidth( NxReal Width )			{ Np(this)->SkinWidth = Width; Np(this)->ApplySkin(); }
 NxCCDSkeleton* NxShape::getCCDSkeleton() const		{ return Np(this)->CCD; }
 void NxShape::setCCDSkeleton( NxCCDSkeleton* Skeleton )	{ Np(this)->CCD = Skeleton; }
 const char* NxShape::getName() const				{ return Np(this)->Name; }

@@ -1,0 +1,11 @@
+# a Fury placed above flat ground beside a vehicle factory, woken by a small push, then flown: up, ahead, a turn
+# while going ahead, down, left alone
+1.0 spawnat UTGameContent.UTVehicle_Fury_Content A VehicleFactory 2 80 150 300
+2.0 impulse A 0 0 -1
+5.0 drive A 0 0 1
+6.5 drive A 1 0 0
+8.0 drive A 1 1 0
+9.5 drive A 0 0 -1
+11.0 drive A 0 0 0
+12.0 leave A
+15.0 quit

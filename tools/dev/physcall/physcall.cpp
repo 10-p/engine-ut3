@@ -287,13 +287,13 @@ static const FDriveCase GDriveCases[] =
 /** Which angular drive of the joint a case uses. */
 enum EAngularDrive { AD_Swing, AD_Twist, AD_Slerp };
 
-static void RunAngularDrive( const char* Kind, EAngularDrive Which, const NxVec3& StartAxis )
+static void RunAngularDrive( const char* Kind, EAngularDrive Which, const NxVec3& StartAxis, NxReal StartAngle = 30.0f, const NxVec3& Inertia = NxVec3( 1.0f, 1.0f, 1.0f ) )
 {
 	for( unsigned c=0; c<sizeof(GDriveCases)/sizeof(GDriveCases[0]); c++ )
 	{
 		const FDriveCase& Case = GDriveCases[c];
 		NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
-		NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 0.0f, 0.0f ), 10.0f, NxVec3( 1.0f, 1.0f, 1.0f ) );
+		NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 0.0f, 0.0f ), 10.0f, Inertia );
 		Actor->setMaxAngularVelocity( 100.0f );
 
 		NxD6JointDesc Desc;
@@ -327,9 +327,9 @@ static void RunAngularDrive( const char* Kind, EAngularDrive Which, const NxVec3
 			exit( 2 );
 		}
 
-		// turned 30 degrees away from the pose the drive pulls to, and let go
+		// turned away from the pose the drive pulls to, and let go
 		NxQuat Start;
-		Start.fromAngleAxis( 30.0f, StartAxis );
+		Start.fromAngleAxis( StartAngle, StartAxis );
 		Actor->setGlobalOrientationQuat( Start );
 		for( int s=1; s<=90; s++ )
 		{
@@ -352,6 +352,10 @@ static void CaseDrive()
 	RunAngularDrive( "swing", AD_Swing, NxVec3( 0.0f, 1.0f, 0.0f ) );
 	RunAngularDrive( "twist", AD_Twist, NxVec3( 0.0f, 0.0f, 1.0f ) );
 	RunAngularDrive( "slerp", AD_Slerp, NxVec3( 0.0f, 1.0f, 0.0f ) );
+	// a slerp drive from far away, about an axis that is none of the joint's, on a body with uneven inertia
+	RunAngularDrive( "slerp90", AD_Slerp, NxVec3( 0.0f, 1.0f, 0.0f ), 90.0f );
+	RunAngularDrive( "slerp150", AD_Slerp, NxVec3( 0.2672612f, 0.5345225f, 0.8017837f ), 150.0f );
+	RunAngularDrive( "slerp100.uneven", AD_Slerp, NxVec3( 0.2672612f, 0.5345225f, 0.8017837f ), 100.0f, NxVec3( 2.0f, 1.0f, 0.5f ) );
 
 	// a linear drive along the joint's axis
 	for( unsigned c=0; c<sizeof(GDriveCases)/sizeof(GDriveCases[0]); c++ )
@@ -626,7 +630,7 @@ static void CaseDominance()
 	Wheels: a body on four wheel shapes over a plane, settling on its suspension, then pushed sideways.
 -----------------------------------------------------------------------------*/
 
-static void RunWheel( const char* Name, NxU32 WheelFlags, NxReal Spring, NxReal Damper, NxReal Mass, bool bPush )
+static void RunWheel( const char* Name, NxU32 WheelFlags, NxReal Spring, NxReal Damper, NxReal Mass, bool bPush, bool bRaise = false )
 {
 	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
 	MakeGround( Scene );
@@ -673,13 +677,26 @@ static void RunWheel( const char* Name, NxU32 WheelFlags, NxReal Spring, NxReal 
 	}
 	for( int s=1; s<=180; s++ )
 	{
+		if( bRaise && s > 120 && s <= 150 )
+		{
+			// a hover vehicle engaging: every wheel's travel grows step by step, and the body is thrust ahead
+			for( NxU32 i=0; i<Actor->getNbShapes(); i++ )
+			{
+				NxShape* Shape = Actor->getShapes()[i];
+				if( Shape->getType() == NX_SHAPE_WHEEL )
+				{
+					((NxWheelShape*)Shape)->setSuspensionTravel( 0.3f + 0.03f * (NxReal)(s - 120) );
+				}
+			}
+			Actor->addForce( NxVec3( 0.0f, 0.0f, 8.0f * Mass ) );
+		}
 		if( bPush && s == 121 )
 		{
 			// settled: now sliding sideways and rolling forward at once
 			Actor->setLinearVelocity( NxVec3( 3.0f, 0.0f, 6.0f ) );
 		}
 		Step( Scene );
-		if( s <= 6 || s % 6 == 0 || ( s >= 12 && s <= 24 ) || ( bPush && s > 120 && ( s <= 130 || s % 2 == 0 ) ) )
+		if( s <= 6 || s % 6 == 0 || ( s >= 12 && s <= 24 ) || ( ( bPush || bRaise ) && s > 120 && ( s <= 130 || s % 2 == 0 ) ) )
 		{
 			NxWheelContactData Contact;
 			Contact.contactForce = 0.0f;
@@ -708,6 +725,8 @@ static void CaseWheel()
 	RunWheel( "engine.k200.c20",		NX_WF_UNSCALED_SPRING_BEHAVIOR | NX_WF_WHEEL_AXIS_CONTACT_NORMAL,	200.0f,		20.0f,	20.0f, false );
 	RunWheel( "engine.k200.c0",			NX_WF_UNSCALED_SPRING_BEHAVIOR | NX_WF_WHEEL_AXIS_CONTACT_NORMAL,	200.0f,		0.0f,	20.0f, false );
 	RunWheel( "push.k4000.c300",		NX_WF_UNSCALED_SPRING_BEHAVIOR,										4000.0f,	300.0f,	400.0f, true );
+	RunWheel( "raise.k200.c20",			NX_WF_UNSCALED_SPRING_BEHAVIOR | NX_WF_WHEEL_AXIS_CONTACT_NORMAL,	200.0f,		20.0f,	20.0f, false, true );
+	RunWheel( "raise.k4000.c300",		NX_WF_UNSCALED_SPRING_BEHAVIOR,										4000.0f,	300.0f,	400.0f, false, true );
 	RunWheel( "push.clamped",			NX_WF_UNSCALED_SPRING_BEHAVIOR | NX_WF_CLAMPED_FRICTION,			4000.0f,	300.0f,	400.0f, true );
 }
 

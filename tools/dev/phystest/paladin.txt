@@ -1,6 +1,6 @@
 # a Paladin placed above flat ground beside a vehicle factory, woken by a small push so that it drops and settles
 # on its suspension, then driven: straight, turning, coasting, braking by reverse, left alone
-1.0 spawnat UTGameContent.UTVehicle_Paladin_Content A VehicleFactory 2 80 150 300
+1.0 spawnat UTGameContent.UTVehicle_Paladin A VehicleFactory 2 80 150 300
 2.0 impulse A 0 0 -1
 6.0 drive A 1 0
 9.0 drive A 1 1

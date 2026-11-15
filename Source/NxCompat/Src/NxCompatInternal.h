@@ -177,6 +177,8 @@ public:
 	/** flags and filter words of the PhysX shape from this shape's and its actor's settings */
 	void ApplyFlags();
 	void ApplyMaterial();
+	/** the skin width, to PhysX 3.4 as a rest offset */
+	void ApplySkin();
 	/** the pose of the PhysX 3 shape in the world */
 	PxTransform GlobalPose() const;
 };
@@ -259,6 +261,10 @@ public:
 		PxReal	Relax;
 		PxReal	Target;
 		bool	bAngular;
+		/** a slerp drive's row keeps what it was made with for its last pass: its response, and what a unit impulse turns each body by */
+		bool	bKept;
+		PxReal	Response;
+		PxVec3	Turn[2];
 	};
 	FDriveRow	Rows[6];
 	PxU32		NumRows;
@@ -277,6 +283,8 @@ public:
 	};
 	FLimitRow	LimitRows[3];
 	PxU32		NumLimitRows;
+	/** a slerp drive's rows before a step */
+	void StepSlerp( NxReal Dt );
 	/** the limits' rows before a step: the passes the library makes before it moves the bodies */
 	void StepLimits( NxReal Dt );
 	void AddLimitRow( struct NpRowBody& Body0, struct NpRowBody& Body1, const PxVec3& Pending, const PxVec3& Axis, PxReal Error, PxReal Spring, PxReal Damping, PxU32 Iterations, PxReal Dt );
