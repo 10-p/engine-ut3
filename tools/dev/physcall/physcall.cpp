@@ -15,6 +15,8 @@
 #include "NxPhysics.h"
 #ifdef PHYSCALL_REAL
 #include "PhysXLoader.h"
+#include "NxStream.h"
+#include "NxCooking.h"
 #endif
 
 static NxPhysicsSDK* GSdk = NULL;
@@ -785,6 +787,160 @@ static void CaseMass()
 }
 
 /*-----------------------------------------------------------------------------
+	Sliver: a hull of 64 corners held against a wall that has a triangle with next to no area (three corners on
+	one line to within 3e-7, as DM-Morbias has), at thousands of orientations. Every body must come back with a
+	finite pose: turned into the hull's frame such a triangle can lose its area altogether.
+-----------------------------------------------------------------------------*/
+
+class FMemoryStream : public NxStream
+{
+public:
+	FMemoryStream() : Data(NULL), Size(0), Max(0), Pos(0) {}
+	virtual ~FMemoryStream() { free( Data ); }
+	virtual NxU8	readByte() const	{ NxU8 V; readBuffer( &V, sizeof(V) ); return V; }
+	virtual NxU16	readWord() const	{ NxU16 V; readBuffer( &V, sizeof(V) ); return V; }
+	virtual NxU32	readDword() const	{ NxU32 V; readBuffer( &V, sizeof(V) ); return V; }
+	virtual NxF32	readFloat() const	{ NxF32 V; readBuffer( &V, sizeof(V) ); return V; }
+	virtual NxF64	readDouble() const	{ NxF64 V; readBuffer( &V, sizeof(V) ); return V; }
+	virtual void	readBuffer( void* Buffer, NxU32 Count ) const
+	{
+		memcpy( Buffer, Data + Pos, Count );
+		Pos += Count;
+	}
+	virtual NxStream& storeByte( NxU8 V )		{ return storeBuffer( &V, sizeof(V) ); }
+	virtual NxStream& storeWord( NxU16 V )		{ return storeBuffer( &V, sizeof(V) ); }
+	virtual NxStream& storeDword( NxU32 V )		{ return storeBuffer( &V, sizeof(V) ); }
+	virtual NxStream& storeFloat( NxF32 V )		{ return storeBuffer( &V, sizeof(V) ); }
+	virtual NxStream& storeDouble( NxF64 V )	{ return storeBuffer( &V, sizeof(V) ); }
+	virtual NxStream& storeBuffer( const void* Buffer, NxU32 Count )
+	{
+		if( Size + Count > Max )
+		{
+			Max = (Size + Count) * 2;
+			Data = (NxU8*)realloc( Data, Max );
+		}
+		memcpy( Data + Size, Buffer, Count );
+		Size += Count;
+		return *this;
+	}
+private:
+	NxU8* Data;
+	NxU32 Size, Max;
+	mutable NxU32 Pos;
+};
+
+#ifdef PHYSCALL_REAL
+#define COOKING(Call)	NxGetCookingLib(NX_PHYSICS_SDK_VERSION)->Call
+#else
+#define COOKING(Call)	Call
+#endif
+
+static NxU32 GSliverSeed = 12345;
+static NxReal SliverRandom()
+{
+	GSliverSeed = GSliverSeed * 1664525u + 1013904223u;
+	return (NxReal)(GSliverSeed >> 8) / 16777216.0f;
+}
+
+static void CaseSliver()
+{
+	COOKING(NxInitCooking)( NULL, &GOutput );
+
+	// the wall: two large triangles in the plane x = 100.16, and the sliver in the same plane (corners not shared)
+	static const NxVec3 WallVerts[] =
+	{
+		NxVec3( 100.16f, -56.0f, -4.0f ), NxVec3( 100.16f, -72.0f, -4.0f ), NxVec3( 100.16f, -72.0f, 6.0f ), NxVec3( 100.16f, -56.0f, 6.0f ),
+		NxVec3( 100.159996f, -58.8799973f, 0.639999986f ), NxVec3( 100.159996f, -64.0f, 0.639999986f ), NxVec3( 100.159996f, -66.2399902f, 0.639999688f ),
+	};
+	static const NxU32 WallTris[] = { 0, 1, 2,  0, 2, 3,  4, 5, 6 };
+	NxTriangleMeshDesc WallDesc;
+	WallDesc.numVertices = 7;
+	WallDesc.numTriangles = 3;
+	WallDesc.pointStrideBytes = sizeof(NxVec3);
+	WallDesc.triangleStrideBytes = 3 * sizeof(NxU32);
+	WallDesc.points = WallVerts;
+	WallDesc.triangles = WallTris;
+	FMemoryStream WallData;
+	if( !COOKING(NxCookTriangleMesh)( WallDesc, WallData ) )
+	{
+		fprintf( stderr, "the wall did not cook\n" );
+		exit( 2 );
+	}
+	NxTriangleMesh* WallMesh = GSdk->createTriangleMesh( WallData );
+
+	// the hull: 64 points on an ellipsoid
+	NxVec3 HullVerts[64];
+	for( int i=0; i<64; i++ )
+	{
+		const NxReal Y = 1.0f - 2.0f * ((NxReal)i + 0.5f) / 64.0f, R = sqrtf( 1.0f - Y * Y ), A = 2.39996323f * (NxReal)i;
+		HullVerts[i].set( 0.30f * R * cosf(A), 0.22f * Y, 0.16f * R * sinf(A) );
+	}
+	NxConvexMeshDesc HullDesc;
+	HullDesc.numVertices = 64;
+	HullDesc.pointStrideBytes = sizeof(NxVec3);
+	HullDesc.points = HullVerts;
+	HullDesc.flags = NX_CF_COMPUTE_CONVEX;
+	FMemoryStream HullData;
+	if( !COOKING(NxCookConvexMesh)( HullDesc, HullData ) )
+	{
+		fprintf( stderr, "the hull did not cook\n" );
+		exit( 2 );
+	}
+	NxConvexMesh* HullMesh = GSdk->createConvexMesh( HullData );
+
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+	NxTriangleMeshShapeDesc WallShape;
+	WallShape.meshData = WallMesh;
+	NxActorDesc WallActor;
+	WallActor.shapes.pushBack( &WallShape );
+	Scene->createActor( WallActor );
+
+	enum { NUM_BODIES = 48, NUM_STEPS = 2000 };
+	NxActor* Bodies[NUM_BODIES];
+	for( int b=0; b<NUM_BODIES; b++ )
+	{
+		NxConvexShapeDesc HullShape;
+		HullShape.meshData = HullMesh;
+		NxBodyDesc Body;
+		Body.mass = 5.0f;
+		Body.massSpaceInertia.set( 0.1f, 0.1f, 0.1f );
+		NxActorDesc Desc;
+		Desc.shapes.pushBack( &HullShape );
+		Desc.body = &Body;
+		Desc.density = 0.0f;
+		Desc.globalPose.t.set( 100.39f, -63.0667f, 0.816349f );
+		Bodies[b] = Scene->createActor( Desc );
+	}
+	for( int s=1; s<=NUM_STEPS; s++ )
+	{
+		// every body is put back beside the sliver, turned another way
+		for( int b=0; b<NUM_BODIES; b++ )
+		{
+			NxQuat Q;
+			Q.setXYZW( SliverRandom() - 0.5f, SliverRandom() - 0.5f, SliverRandom() - 0.5f, SliverRandom() - 0.5f );
+			Q.normalize();
+			Bodies[b]->setGlobalOrientationQuat( Q );
+			Bodies[b]->setGlobalPosition( NxVec3( 100.36f + 0.06f * SliverRandom(), -64.5f + 3.0f * SliverRandom(), 0.5f + 0.4f * SliverRandom() ) );
+			Bodies[b]->setLinearVelocity( NxVec3( 0.0f, 0.0f, 0.0f ) );
+			Bodies[b]->setAngularVelocity( NxVec3( 0.0f, 0.0f, 0.0f ) );
+		}
+		Step( Scene );
+		if( s % 250 == 0 )
+		{
+			int Finite = 0;
+			for( int b=0; b<NUM_BODIES; b++ )
+			{
+				const NxVec3 P = Bodies[b]->getGlobalPosition();
+				const NxVec3 V = Bodies[b]->getLinearVelocity();
+				Finite += ( P.isFinite() && V.isFinite() && fabsf(P.x - 100.4f) < 2.0f ) ? 1 : 0;
+			}
+			printf( "sliver.finite %d %d\n", s, Finite );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+/*-----------------------------------------------------------------------------
 	Main.
 -----------------------------------------------------------------------------*/
 
@@ -805,6 +961,7 @@ static const FCase GCases[] =
 	{ "wheel",		CaseWheel },
 	{ "contact",	CaseContact },
 	{ "mass",		CaseMass },
+	{ "sliver",		CaseSliver },
 };
 
 int main( int argc, char** argv )

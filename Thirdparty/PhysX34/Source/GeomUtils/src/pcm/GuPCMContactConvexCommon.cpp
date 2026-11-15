@@ -561,6 +561,9 @@ bool Gu::PCMSphereVsMeshContactGeneration::processTriangle(const PxVec3* verts, 
 	const Vec3V v1 = V3LoadU(verts[1]);
 	const Vec3V v2 = V3LoadU(verts[2]);
 
+	if(!pcmTriangleHasArea(v0, v1, v2))
+		return false;
+
 	const Vec3V v10 = V3Sub(v1, v0);
 	const Vec3V v20 = V3Sub(v2, v0);
 
@@ -1200,6 +1203,9 @@ bool Gu::PCMCapsuleVsMeshContactGeneration::processTriangle(const PxVec3* verts,
 	const Vec3V p1 = V3LoadU(verts[1]);
 	const Vec3V p2 = V3LoadU(verts[2]);
 
+	if(!pcmTriangleHasArea(p0, p1, p2))
+		return false;
+
 	const Vec3V p10 = V3Sub(p1, p0);
 	const Vec3V p20 = V3Sub(p2, p0);
 
@@ -1304,6 +1310,9 @@ bool Gu::PCMCapsuleVsMeshContactGeneration::processTriangle(const TriangleV& tri
 	const Vec3V p0 = triangleV.verts[0];
 	const Vec3V p1 = triangleV.verts[1];
 	const Vec3V p2 = triangleV.verts[2];
+
+	if(!pcmTriangleHasArea(p0, p1, p2))
+		return false;
 
 	const Vec3V n = triangleV.normal();
 

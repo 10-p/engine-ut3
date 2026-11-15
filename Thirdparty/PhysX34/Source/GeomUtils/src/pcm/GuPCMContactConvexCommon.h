@@ -44,6 +44,16 @@ namespace physx
 namespace Gu
 {
 
+// engine-ut3: a triangle whose corners lie on one line (as stored, or once rounded in another frame) has no
+// normal; contact generation leaves it out, its edges being its neighbours' too.
+PX_FORCE_INLINE bool pcmTriangleHasArea(const Ps::aos::Vec3VArg p0, const Ps::aos::Vec3VArg p1, const Ps::aos::Vec3VArg p2)
+{
+	using namespace Ps::aos;
+	const Vec3V n = V3Cross(V3Sub(p1, p0), V3Sub(p2, p0));
+	return FAllGrtr(V3Dot(n, n), FLoad(1e-30f)) != 0;
+}
+
+
 #define MAX_CACHE_SIZE	128
 
 class PCMMeshContactGeneration

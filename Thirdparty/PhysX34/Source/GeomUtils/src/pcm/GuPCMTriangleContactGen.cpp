@@ -1103,6 +1103,9 @@ namespace physx
 	
 		using namespace Ps::aos;
 
+		if(!pcmTriangleHasArea(localTriangle.verts[0], localTriangle.verts[1], localTriangle.verts[2]))
+			return false;
+
 		{
 				
 			FeatureStatus status = POLYDATA0;
@@ -1206,6 +1209,9 @@ namespace physx
 	{
 	
 		using namespace Ps::aos;
+
+		if(!pcmTriangleHasArea(localTriangle.verts[0], localTriangle.verts[1], localTriangle.verts[2]))
+			return false;
 
 		const FloatV threshold = FLoad(0.7071f);//about 45 degree
 		PX_UNUSED(threshold);

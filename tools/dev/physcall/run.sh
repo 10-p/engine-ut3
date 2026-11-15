@@ -17,7 +17,7 @@ export HOME=$W/.native-home; mkdir -p "$HOME"
 printf '<?xml version="1.0" ?>\n<PhysXConfig>\n<PhysXCorePath>%s/lib/PhysX</PhysXCorePath>\n<PhysXIncludePath>%s/include/PhysX</PhysXIncludePath>\n</PhysXConfig>\n' "$SDK" "$SDK" > "$HOME/.PhysX.conf"
 VERBOSE=; [ "${1:-}" = -v ] && { VERBOSE=-v; shift; }
 clang++ -m32 -O1 -w -DPHYSCALL_REAL -DLINUX -DNX32 -DCORELIB -DNX_DISABLE_FLUIDS -DNX_DISABLE_HARDWARE \
-  -I"$INC/Physics/include" -I"$INC/Foundation/include" -I"$INC/PhysXLoader/include" -I"$INC/Cooking/include" \
+  -I"$INC/Physics/include" -I"$INC/Foundation/include" -I"$INC/PhysXLoader/include" -I"$INC/Cooking/Include" \
   "$REPO/tools/dev/physcall/physcall.cpp" -o "$OUT/physcall-273" "$SDK/lib/libPhysXLoader.so.1" -ldl -lpthread
 cmake --build "$REPO/${UT3_BUILD:-build-native}" --target physcall -j 7 > "$OUT/build.log" 2>&1 || { tail -20 "$OUT/build.log"; exit 1; }
 LD_LIBRARY_PATH=$SDK/lib:$SDK/lib/PhysX/v2.7.3 timeout 300 "$OUT/physcall-273" "$@" > "$OUT/273.txt" 2> "$OUT/273-err.txt"
