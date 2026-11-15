@@ -338,6 +338,9 @@ public:
 
 	const FSystemSettingsData& GetDefaultSettings(EFriendlySettingsLevel Level);
 
+	/** Reads the settings from the ini again, for the game and the rendering thread (something else wrote them there). */
+	void ReloadFromIni();
+
 	/**
 	 * Exec handler implementation.
 	 *

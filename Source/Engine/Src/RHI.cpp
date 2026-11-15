@@ -14,6 +14,7 @@ INT GMaxTextureMipCount = MAX_TEXTURE_MIP_COUNT;
 INT GMinTextureResidentMipCount = 7;
 UBOOL GSupportsDepthTextures = FALSE;
 UBOOL GRHITextureStreamingOnlyStreamsIn = FALSE;
+UBOOL (*GRHIFramesAreWaiting)() = NULL;
 UBOOL GSupportsHardwarePCF = FALSE;
 UBOOL GSupportsFetch4 = FALSE;
 UBOOL GSupportsFPFiltering = TRUE;

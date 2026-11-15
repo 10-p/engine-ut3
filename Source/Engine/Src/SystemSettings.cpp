@@ -604,6 +604,12 @@ void FSystemSettings::Initialize( UBOOL bSetupForEditor )
 	ApplySystemSettingsToRenderThread();
 }
 
+void FSystemSettings::ReloadFromIni()
+{
+	LoadFromIni();
+	ApplySystemSettingsToRenderThread();
+}
+
 /**
  * Exec handler implementation.
  *
@@ -1041,11 +1047,16 @@ void FSystemSettings::SetResolution(INT InSizeX, INT InSizeY, UBOOL InFullscreen
  * Overriden function that selects the proper ini section to write to
  */
 /**
- * The simple renderer (-SIMPLEGLRENDERER, SimpleGLDrv) lights with one light map texture, the way of the lowest
- * quality buckets: directional light maps are off for such a run whatever its bucket. What the settings asked for
- * is kept, and is what gets saved.
+ * The simple renderer (-SIMPLEGLRENDERER, SimpleGLDrv) draws a material with one small shader and one light map
+ * texture. The passes around that (one per dynamic light, projected shadows, the post-process chain, several
+ * samples per pixel) are the translated shaders' and cost more than the simple shaders save, so a run with it
+ * takes the world detail of the lowest quality bucket and one sample per pixel, whatever its bucket. Texture
+ * detail and the picture's size stay as asked. What the settings asked for is kept, and is what gets saved.
  */
-static UBOOL GDirectionalLightMapsAsked = TRUE;
+static FSystemSettingsDataWorldDetail GWorldDetailAsked;
+static INT GMaxMultiSamplesAsked = 1;
+/** Whether GSystemSettings holds the run's override now (FALSE from when asked values are put in until it is applied). */
+static UBOOL GSimpleTierInEffect = FALSE;
 static UBOOL SimpleTierIsOn()
 {
 	static const UBOOL bOn = ParseParam(appCmdLine(),TEXT("SIMPLEGLRENDERER"));
@@ -1055,14 +1066,18 @@ void FSystemSettings::ApplySimpleTier()
 {
 	if( SimpleTierIsOn() )
 	{
-		GDirectionalLightMapsAsked = bAllowDirectionalLightMaps;
-		bAllowDirectionalLightMaps = FALSE;
+		GWorldDetailAsked = (const FSystemSettingsDataWorldDetail&)(*this);
+		GMaxMultiSamplesAsked = MaxMultiSamples;
+		(FSystemSettingsDataWorldDetail&)(*this) = (const FSystemSettingsDataWorldDetail&)GetDefaultSettings(FSL_Level1);
+		MaxMultiSamples = 1;
+		GSimpleTierInEffect = TRUE;
 	}
 }
 
 void FSystemSettings::LoadFromIni()
 {
 	FSystemSettingsData::LoadFromIni(GetSectionName(bIsEditor));
+	GSimpleTierInEffect = FALSE;
 	ApplySimpleTier();
 }
 
@@ -1075,13 +1090,16 @@ void FSystemSettings::SaveToIni()
 		return;
 	}
 	// (the tier's override is the run's, not the user's setting)
-	const UBOOL bDirectionalLightMapsNow = bAllowDirectionalLightMaps;
-	if( SimpleTierIsOn() && !bAllowDirectionalLightMaps )
+	const FSystemSettingsDataWorldDetail WorldDetailNow = (const FSystemSettingsDataWorldDetail&)(*this);
+	const INT MaxMultiSamplesNow = MaxMultiSamples;
+	if( SimpleTierIsOn() && GSimpleTierInEffect )
 	{
-		bAllowDirectionalLightMaps = GDirectionalLightMapsAsked;
+		(FSystemSettingsDataWorldDetail&)(*this) = GWorldDetailAsked;
+		MaxMultiSamples = GMaxMultiSamplesAsked;
 	}
 	FSystemSettingsData::SaveToIni(GetSectionName(bIsEditor));
-	bAllowDirectionalLightMaps = bDirectionalLightMapsNow;
+	(FSystemSettingsDataWorldDetail&)(*this) = WorldDetailNow;
+	MaxMultiSamples = MaxMultiSamplesNow;
 }
 
 /**
@@ -1161,6 +1179,7 @@ void FSystemSettings::ApplySettingsAtRuntime(const FSystemSettingsData& NewSetti
 
 	// Set new settings. Would look prettier if we didn't derive from the Data class...
 	(FSystemSettingsData&)(*this) = NewSettings;
+	GSimpleTierInEffect = FALSE;	// (asked values: the simple renderer's override follows)
 
 	// apply any runtime changes that need to be made
 	UBOOL bUpdateTextureStreamingSucceeded = FALSE;
@@ -1204,6 +1223,8 @@ void FSystemSettings::ApplySettingsAtRuntime(const FSystemSettingsData& NewSetti
 	{
 		FGlobalComponentReattachContext PropagateDetailModeChanges;
 	}
+
+	ApplySimpleTier();
 }
 
 /**
@@ -1226,6 +1247,7 @@ void FSystemSettings::ApplyNewSettings( const FSystemSettingsData& NewSettings, 
 		// as we do above.
 		// Set new settings. Would look prettier if we didn't derive from the Data class...
 		(FSystemSettingsData&)(*this) = NewSettings;
+		GSimpleTierInEffect = FALSE;	// (asked values: the simple renderer's override follows)
 
 		// If requested, save the settings to ini.
 		if ( bWriteToIni )

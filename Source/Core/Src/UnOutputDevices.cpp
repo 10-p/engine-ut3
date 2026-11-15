@@ -305,7 +305,17 @@ void FOutputDeviceFile::Serialize( const TCHAR* Data, enum EName Event )
 						LogAr->Serialize( &UnicodeBOM, 2 );
 					}
 #endif
-					Logf( NAME_Log, TEXT("Log file open, %s"), appTimestamp() );
+					const FString OpenLine = FString::Printf( TEXT("Log file open, %s"), appTimestamp() );
+					Logf( NAME_Log, TEXT("%s"), *OpenLine );
+#if PLATFORM_UNIX
+					// (the log's copy on standard output gets the file's own first line too: a page's console and
+					// its log file then hold the same lines)
+					if( PLATFORM_WEB || ParseParam( appCmdLine(), TEXT("STDOUT") ) )
+					{
+						printf( "Log: %s\n", TCHAR_TO_UTF8(*OpenLine) );
+						fflush( stdout );
+					}
+#endif
 				}
 				else Dead = 1;
 			}

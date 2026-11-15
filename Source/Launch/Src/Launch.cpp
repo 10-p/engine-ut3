@@ -191,6 +191,11 @@ static void WebFrame()
 		});
 		return;
 	}
+	// (no new frame while the graphics card is behind with the ones it has: the next call asks again)
+	if( GRHIFramesAreWaiting && GRHIFramesAreWaiting() )
+	{
+		return;
+	}
 #if STATS
 	GFPSCounter.Update(appSeconds());
 #endif

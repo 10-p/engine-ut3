@@ -26,11 +26,23 @@ FOpenGLSurface::~FOpenGLSurface()
 
 UINT FOpenGLDynamicRHI::GetNumSamples(DWORD Flags,BYTE Format)
 {
-	if( !(Flags & TargetSurfCreate_Multisample) || GSystemSettings.MaxMultiSamples <= 1 || !GL.RenderbufferStorageMultisample || ParseParam(appCmdLine(),TEXT("nomsaa")) )
+	if( !(Flags & TargetSurfCreate_Multisample) )
 	{
 		return 1;
 	}
-	return Clamp<INT>(GSystemSettings.MaxMultiSamples,1,MaxSamples);
+	UINT NumSamples = 1;
+	if( GSystemSettings.MaxMultiSamples > 1 && GL.RenderbufferStorageMultisample && !ParseParam(appCmdLine(),TEXT("nomsaa")) )
+	{
+		NumSamples = Clamp<INT>(GSystemSettings.MaxMultiSamples,1,MaxSamples);
+	}
+	// (said when the scene's targets are first made, and again when the count changes)
+	static UINT SaidSamples = 0;
+	if( NumSamples != SaidSamples )
+	{
+		SaidSamples = NumSamples;
+		debugf(NAME_Init,TEXT("OpenGL renderer: the scene is drawn with %u sample%s per pixel"),NumSamples,NumSamples == 1 ? TEXT("") : TEXT("s"));
+	}
+	return NumSamples;
 }
 
 GLuint FOpenGLDynamicRHI::GetDepthRenderbufferFor(FOpenGLSurface* Color,FOpenGLSurface* Depth)

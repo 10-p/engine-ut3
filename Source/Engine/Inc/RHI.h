@@ -52,6 +52,14 @@ extern UBOOL GSupportsDepthTextures;
  */
 extern UBOOL GRHITextureStreamingOnlyStreamsIn;
 
+/**
+ * Set by a renderer that can tell: whether the graphics card still works on frames handed over earlier, more of
+ * them than it should have waiting. A page's frame callback asks before it starts a frame and starts none while the
+ * answer is TRUE: frames then come as evenly as the card finishes them, where a browser would take them as fast as
+ * they are made and hold the page back in bursts.
+ */
+extern UBOOL (*GRHIFramesAreWaiting)();
+
 /** 
 * TRUE if PF_DepthStencil textures can be created and sampled to obtain PCF values. 
 * This is different from GSupportsDepthTextures in three ways:

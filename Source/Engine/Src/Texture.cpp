@@ -345,6 +345,19 @@ INT FTextureLODSettings::CalculateLODBias( UTexture* Texture ) const
 	INT UsedLODBias		= LODGroup.LODBias + Texture->LODBias;
 	UsedLODBias			= TextureMipCount - Clamp( TextureMipCount - UsedLODBias, LODGroup.MinLODMipCount, LODGroup.MaxLODMipCount );
 
+	// (the first levels of a cooked texture can be ones its cooker took out, with no data anywhere: they are
+	// never asked for, whatever the settings say)
+	UTexture2D* Texture2D = Cast<UTexture2D>(Texture);
+	if( Texture2D )
+	{
+		INT NumLevelsTakenOut = 0;
+		while( NumLevelsTakenOut < Texture2D->Mips.Num() - 1 && !Texture2D->Mips(NumLevelsTakenOut).Data.IsAvailableForUse() )
+		{
+			NumLevelsTakenOut++;
+		}
+		UsedLODBias = Max( UsedLODBias, NumLevelsTakenOut );
+	}
+
 	// Return clamped LOD bias; we never increase detail.
 	return Max( UsedLODBias, 0 );
 }

@@ -59,6 +59,12 @@ const TCHAR* appTimestamp()
 	appStrDate( Result, ARRAY_COUNT(Result) );
 	appStrcat( Result, TEXT(" ") );
 	appStrTime( Result + appStrlen(Result), ARRAY_COUNT(Result) - appStrlen(Result) );
+#else
+	// (the date and time as the Microsoft library's _strdate and _strtime give them)
+	const time_t Now = time(NULL);
+	struct tm Local;
+	localtime_r( &Now, &Local );
+	appSprintf( Result, TEXT("%02d/%02d/%02d %02d:%02d:%02d"), Local.tm_mon + 1, Local.tm_mday, Local.tm_year % 100, Local.tm_hour, Local.tm_min, Local.tm_sec );
 #endif
 	return Result;
 }

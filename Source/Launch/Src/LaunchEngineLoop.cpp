@@ -1444,6 +1444,11 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 					GConfig->SetInt( AppCompatStr, AppCompatCPUEntryStr, NewAppCompatLevel.CPULevel, GEngineIni );
 					GConfig->SetInt( AppCompatStr, AppCompatGPUEntryStr, NewAppCompatLevel.GPULevel, GEngineIni );
 					GConfig->Flush( FALSE, GEngineIni );
+					// (the level's values, now in the ini, went over what the command line's -ini: switches ask
+					// of [SystemSettings]: they are put back and read again)
+					extern void appApplyIniOverrides( UBOOL bSay );
+					appApplyIniOverrides( FALSE );
+					GSystemSettings.ReloadFromIni();
 				}
 			}
 		}

@@ -835,3 +835,29 @@ SimpleGL draws 2,200 times a frame with its simple shaders and still 2,500 times
 shadows, lights, translucency): faster in the page at the smaller size, slower at the larger, and not yet the
 light renderer it is meant to be. A page always takes the top quality level, four samples per pixel included
 (`appGetCompatibilityLevel` for Unix answers 5 for every machine).
+
+**The Radeon 780M's logs, and frames held back for the card.** The owner's runs on DM-Deck and Torlan (a
+Radeon 780M through ANGLE's Direct3D 11, a canvas of 3840x1958, `-nomsaa`, the page of this day with the
+textures' files and Zstandard): 29 and 31 frames a second, a frame taking between 8 and 880 ms. The shortest
+frames are the engine's own 8 to 16 ms, so its one thread is not what limits that machine: the card is, and the
+swing is what a browser does with frames made faster than the card draws them, taking several and then stopping
+the page for the card to catch up.
+- A page now starts no frame while the card has more than one unfinished (`GRHIFramesAreWaiting`; the OpenGL
+  renderer puts a fence behind each frame and looks at it without waiting; `-glframesahead=0` is the old way). With
+  a canvas of 3840x1958 in the test browser, where this machine gets the 780M's 29 frames a second: the slowest
+  hundredth of the frames takes 50 ms where it took 100, the longest 80 where it took 110, and a frame a second
+  more comes out.
+- That canvas in the test browser measures the browser, not the card: the engine's thread idles for 59 % of the
+  time and the scene at a quarter of the size still takes 24.6 ms a frame. In a window on the display with a canvas
+  of 3200x1720 the same view holds the display's 60 frames a second with the Quadro P620 at 84 % (top quality, one
+  sample per pixel). The 780M's limit is therefore its own; the page's render scale is what answers it.
+- Multisampling was off in those runs by the switch. It is off by default now, as on the other engines of the
+  front end (its Antialiasing switch sets `MaxMultisamples`); the first start used to write the quality level's 4
+  over what the command line asked.
+- 12 pairs of shaders those runs compiled at their first draw are in the shipped list.
+Found on the way: with `-CompatScale=N` the page died in the level (`Offset != INDEX_NONE`, a texture level asked
+for that its cooker had taken out: the settings of the bare ini, read back after the level's, set no limit on
+texture sizes). The level's settings stay now, and a level taken out is never asked for whatever the settings
+(`FTextureLODSettings::CalculateLODBias`). The log has its time on Unix (`appTimestamp` was Windows' alone), names
+the language it runs in, and a page's console has the log file's first line too: the front end's three known gaps
+for this engine (`language`, `invite-autolaunch`, `log-parity`) are closed.

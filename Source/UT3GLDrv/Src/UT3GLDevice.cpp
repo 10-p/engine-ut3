@@ -81,6 +81,8 @@ FDynamicRHI* UT3GLCreateRHI()
 	return new FOpenGLDynamicRHI();
 }
 
+static UBOOL OpenGLFramesAreWaiting();
+
 static void OpenGLAcquireThreadOwnership()
 {
 	if( GOpenGLRHI )
@@ -161,6 +163,9 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	PosFixSerial(1),
 	AlphaTestSerial(1),
 	bParallelShaderCompile(FALSE),
+	NumFrameFences(0),
+	MaxFramesWaiting(0),
+	FramesHeldSince(0.0),
 	CurrentVertexArray(NULL),
 	IndexBufferGeneration(0),
 	bRasterizerStateKnown(FALSE),
@@ -351,6 +356,7 @@ FOpenGLDynamicRHI::~FOpenGLDynamicRHI()
 
 	GRHIAcquireThreadOwnership = NULL;
 	GRHIReleaseThreadOwnership = NULL;
+	GRHIFramesAreWaiting = NULL;
 	if( Context )
 	{
 		for( TMap<FOpenGLProgramKey,FOpenGLProgram*>::TIterator It(Programs); It; ++It )
@@ -502,6 +508,9 @@ void FOpenGLDynamicRHI::InitContext()
 	*(void**)&GL.DepthRangef = OpenGLGetProcAddress("glDepthRangef");
 	*(void**)&GL.ClearDepthf = OpenGLGetProcAddress("glClearDepthf");
 	*(void**)&GL.MapBufferRange = OpenGLGetProcAddress("glMapBufferRange");
+	*(void**)&GL.FenceSync = GOpenGLES2 ? NULL : OpenGLGetProcAddress("glFenceSync");
+	*(void**)&GL.ClientWaitSync = GOpenGLES2 ? NULL : OpenGLGetProcAddress("glClientWaitSync");
+	*(void**)&GL.DeleteSync = GOpenGLES2 ? NULL : OpenGLGetProcAddress("glDeleteSync");
 	*(void**)&GL.UnmapBuffer = OpenGLGetProcAddress("glUnmapBuffer");
 	if( GOpenGLES )
 	{
@@ -686,6 +695,22 @@ void FOpenGLDynamicRHI::InitContext()
 		&& !ParseParam(appCmdLine(),TEXT("glwaitforshaders"));
 	debugf(NAME_Init,TEXT("OpenGL renderer: a shader pair that is not ready when it is first drawn with %s"),
 		bParallelShaderCompile ? TEXT("is left out until the driver has it") : TEXT("holds the frame up"));
+#if PLATFORM_WEB
+	// A page's frame waits while the card has more than one frame unfinished (-glframesahead=N: more than N;
+	// 0: frames are handed over as fast as they are made).
+	MaxFramesWaiting = 1;
+	Parse(appCmdLine(),TEXT("glframesahead="),MaxFramesWaiting);
+	MaxFramesWaiting = Clamp<INT>(MaxFramesWaiting,0,MAX_FRAME_FENCES - 1);
+	if( MaxFramesWaiting > 0 && GL.FenceSync && GL.ClientWaitSync && GL.DeleteSync )
+	{
+		GRHIFramesAreWaiting = OpenGLFramesAreWaiting;
+		debugf(NAME_Init,TEXT("OpenGL renderer: a frame waits while the graphics card has more than %i unfinished"),MaxFramesWaiting);
+	}
+	else
+	{
+		MaxFramesWaiting = 0;
+	}
+#endif
 	// A triangle Direct3D calls clockwise comes out counter-clockwise once y is turned over; that is the front.
 	GL.FrontFace(GL_CCW);
 	GL.Disable(GL_DITHER);
@@ -940,6 +965,8 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 #if !PLATFORM_WEB
 		// (in a page the frame is shown when this thread returns to its event loop)
 		SDL_GL_SwapWindow(Viewport->GetWindow());
+#else
+		AddFrameFence();
 #endif
 		OpenGLCheckError(TEXT("EndDrawingViewport"));
 	}
@@ -948,6 +975,69 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 	CurrentDepthTarget = NULL;
 	CurrentFramebuffer = 0;
 	GL.BindFramebuffer(GL_FRAMEBUFFER,0);
+}
+
+/*-----------------------------------------------------------------------------
+	Frames held back for the graphics card (a page).
+-----------------------------------------------------------------------------*/
+
+static UBOOL OpenGLFramesAreWaiting()
+{
+	return GOpenGLRHI && GOpenGLRHI->FramesAreWaiting();
+}
+
+void FOpenGLDynamicRHI::AddFrameFence()
+{
+	if( MaxFramesWaiting <= 0 || !GL.FenceSync || !GL.ClientWaitSync || !GL.DeleteSync )
+	{
+		return;
+	}
+	if( NumFrameFences == MAX_FRAME_FENCES )
+	{
+		GL.DeleteSync(FrameFences[0]);
+		appMemmove(&FrameFences[0],&FrameFences[1],(MAX_FRAME_FENCES - 1) * sizeof(GLsync));
+		NumFrameFences--;
+	}
+	GLsync Fence = GL.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
+	if( Fence )
+	{
+		FrameFences[NumFrameFences++] = Fence;
+		// (the fence goes to the card now, not with the next frame's commands)
+		GL.Flush();
+	}
+}
+
+UBOOL FOpenGLDynamicRHI::FramesAreWaiting()
+{
+	// The fences the card has passed are done with.
+	while( NumFrameFences > 0 )
+	{
+		const GLenum State = GL.ClientWaitSync(FrameFences[0],0,0);
+		if( State == GL_TIMEOUT_EXPIRED )
+		{
+			break;
+		}
+		GL.DeleteSync(FrameFences[0]);
+		appMemmove(&FrameFences[0],&FrameFences[1],(MAX_FRAME_FENCES - 1) * sizeof(GLsync));
+		NumFrameFences--;
+	}
+	if( MaxFramesWaiting <= 0 || NumFrameFences <= MaxFramesWaiting )
+	{
+		FramesHeldSince = 0.0;
+		return FALSE;
+	}
+	// (a fence that never passes, a lost context's, must not stop the game: a quarter of a second at most)
+	const DOUBLE Now = appSeconds();
+	if( FramesHeldSince == 0.0 )
+	{
+		FramesHeldSince = Now;
+	}
+	if( Now - FramesHeldSince > 0.25 )
+	{
+		FramesHeldSince = 0.0;
+		return FALSE;
+	}
+	return TRUE;
 }
 
 FSurfaceRHIRef FOpenGLDynamicRHI::GetViewportBackBuffer(FViewportRHIParamRef Viewport)

@@ -146,6 +146,11 @@ struct FOpenGLFunctions
 	void (APIENTRY *GetProgramBinary)(GLuint, GLsizei, GLsizei*, GLenum*, void*);
 	void (APIENTRY *ProgramBinary)(GLuint, GLenum, const void*, GLsizei);
 	void (APIENTRY *ProgramParameteri)(GLuint, GLenum, GLint);
+
+	/** Sync objects (OpenGL 3.2, OpenGL ES 3.0): NULL without them. */
+	GLsync (APIENTRY *FenceSync)(GLenum, GLbitfield);
+	GLenum (APIENTRY *ClientWaitSync)(GLsync, GLbitfield, GLuint64);
+	void (APIENTRY *DeleteSync)(GLsync);
 };
 extern FOpenGLFunctions GL;
 
@@ -846,6 +851,20 @@ protected:
 	UBOOL bProgramCacheDirty;
 	/** The driver compiles and links on threads of its own and says without waiting whether a program is ready. */
 	UBOOL bParallelShaderCompile;
+	/**
+	 * In a page: a fence behind each of the last frames handed over, oldest first, and how many of them the card may
+	 * still be working on when the next frame starts (0: frames are not held back).
+	 */
+	enum { MAX_FRAME_FENCES = 4 };
+	GLsync FrameFences[MAX_FRAME_FENCES];
+	INT NumFrameFences;
+	INT MaxFramesWaiting;
+	DOUBLE FramesHeldSince;
+	void AddFrameFence();
+public:
+	/** Whether a new frame should wait for the card (GRHIFramesAreWaiting). */
+	UBOOL FramesAreWaiting();
+protected:
 	/** Pairs compiled at their first draw that the log's summary line has not named yet. */
 	TArray<FOpenGLProgramKeyHash> FirstDrawPairsToReport;
 	DOUBLE FirstDrawPairsSince;

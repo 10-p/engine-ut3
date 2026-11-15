@@ -75,7 +75,19 @@ lists a map's texture files, so the page fetches them beside the map, several at
 The same level loaded from a filled cache takes 8.7 s with Zstandard and 8.4 s with LZO on a Ryzen 1700X; the
 browser's cache for it is 819 MB against 1,016.
 
-**Measuring the page.** `tools/web/page-boot.sh` (variables in `page-boot.cjs`) boots the assembled page in
+**What a page starts with.** The game's highest quality level (every machine is taken for the best: `-CompatScale=N`
+picks another) with one sample per pixel: the front end's Antialiasing switch is off by default and sets
+`[SystemSettings] MaxMultisamples` through `-ini:`, which holds on a first start too (the level's values are
+written, then the command line's are put back). The player's name is `UTGame.ini [DefaultPlayer] Name`. A run with
+SimpleGL takes the world detail of the lowest level and one sample per pixel whatever its level; its settings are
+saved as they were asked.
+
+**Measuring the page.** Before any measurement that depends on the graphics card: `nvidia-smi
+--query-gpu=memory.used --format=csv` (350 MB in use is this machine at rest; with 1.7 GB of its 2 GB in use,
+everything measured was the card running out). The test browser has no display, and with a canvas of several
+million pixels it is the browser that limits the frames (the engine's thread idles): for a large picture use
+`UT3_BOOT_BROWSER=headed-gl` with `UT3_BOOT_DPR=2`, a real window whose canvas has twice the window's pixels each
+way. `tools/web/page-boot.sh` (variables in `page-boot.cjs`) boots the assembled page in
 Chromium, runs steps and keeps the log. For performance: the engine logs its frame rate every N seconds with
 `-ini:Engine:[Engine.GameEngine]:FpsLogSeconds=5` or the console command `FPSLOG 5`; the step `profile <seconds>
 <name>` records the browser's sampling profile of every thread, which `tools/web/profile-summary.py` reads (by
@@ -134,7 +146,8 @@ AB_EXEC=pin.txt tools/dev/gl-frames.sh :0 5 8 "DM-Deck?SpectatorOnly=1?NumPlay=0
 Renderer switches: `-glcheck` reports OpenGL errors and verifies what textures read back, `-gltrace=N` logs the
 render targets and draw calls of the first N frames, `-onethread` runs without the rendering thread, `-nomsaa`
 draws without multisampling whatever `MaxMultisamples` says, `-noglcache` runs without the program cache.
-`-glwaitforshaders` makes a draw wait for a shader pair that is not ready (the default where the driver cannot say
+`-glframesahead=N` sets how many frames a page lets the graphics card have unfinished before it starts another
+(1; 0 hands frames over as fast as they are made). `-glwaitforshaders` makes a draw wait for a shader pair that is not ready (the default where the driver cannot say
 whether one is: otherwise the draw is left out until it is), `-gltranscode=astc|etc2` encodes S3TC textures again
 as on a graphics card that reads none, `-glstreamout` lets textures stream out where they would only stream in (a
 page, a transcoding card), `-gles` runs the desktop build in an OpenGL ES 3 context (what a page has), and

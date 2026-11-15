@@ -3964,8 +3964,10 @@ void appDeleteOldLogs()
  * class reads its config. <File> is Engine (or System), Game (or User), Input, UI, Editor or Compat for the main
  * inis, anything else names <Game><File>.ini in the game's Config folder (Weapon: UTWeapon.ini). The value is set
  * like any other and is saved with the ini. A value with spaces needs the whole switch in double quotes.
+ * Called once more, without the log lines, after a first start has written its quality level's settings: what the
+ * command line asks of them holds then as on every later start.
  */
-static void appApplyIniOverrides()
+void appApplyIniOverrides( UBOOL bSay )
 {
 	const TCHAR* Stream = appCmdLine();
 	FString Token;
@@ -4005,7 +4007,10 @@ static void appApplyIniOverrides()
 		else													{ Filename = FString::Printf( TEXT("%s%s%s.ini"), *appGameConfigDir(), GGameName, *File ); }
 
 		GConfig->SetString( *Section, *Key, *Value, *Filename );
-		debugf( NAME_Init, TEXT("Ini override: [%s] %s=%s (%s)"), *Section, *Key, *Value, *Filename );
+		if( bSay )
+		{
+			debugf( NAME_Init, TEXT("Ini override: [%s] %s=%s (%s)"), *Section, *Key, *Value, *Filename );
+		}
 	}
 }
 
@@ -4245,7 +4250,7 @@ void appInit( const TCHAR* InCmdLine, FOutputDevice* InLog, FOutputDeviceConsole
 		appCheckIniForOutdatedness( GUIIni, GDefaultUIIni, YesNoToAll );
 	}
 
-	appApplyIniOverrides();
+	appApplyIniOverrides( TRUE );
 
 	// okie so after the above has run we now have the REQUIRED set of engine .inis  (all of the other .inis)
 	// that are gotten from .uc files' config() are not requires and are dynamically loaded when the .u files are loaded
@@ -4319,6 +4324,8 @@ void appInit( const TCHAR* InCmdLine, FOutputDevice* InLog, FOutputDeviceConsole
 	{
 		UObject::SetLanguage(*appGetLanguageExt());
 	}
+	// (the line the sibling engines log: which language's text and packages this run reads)
+	debugf( NAME_Init, TEXT("Language: %s"), UObject::GetLanguage() );
 
 #if CONSOLE
 	if( GUseSeekFreeLoading )
