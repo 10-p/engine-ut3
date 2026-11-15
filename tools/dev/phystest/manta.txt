@@ -1,0 +1,13 @@
+# a Manta placed above flat ground beside a vehicle factory, woken by a small push so that it settles on its
+# hover, then flown: ahead, a full turn to each side while going ahead (it leans; the stay-upright joint holds
+# the lean), coast, stand
+1.0 spawnat UTGameContent.UTVehicle_Manta_Content A VehicleFactory 2 80 150 300
+2.0 impulse A 0 0 -1
+5.0 drive A 1 0
+6.0 drive A 1 1
+7.5 drive A 1 0
+8.0 drive A 1 -1
+9.5 drive A 1 0
+10.0 drive A 0 0
+11.0 leave A
+13.0 quit

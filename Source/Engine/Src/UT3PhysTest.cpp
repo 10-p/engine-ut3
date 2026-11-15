@@ -239,6 +239,18 @@ static void PhysTestRun( FPhysTestCommand& Command )
 			debugf( TEXT("PhysTest: impulse on %s"), *T(1) );
 		}
 	}
+	else if( T(0) == TEXT("spin") && T.Num() >= 5 )
+	{
+		// a turning speed added about the actor's own axes (radians a second): x rolls it, y pitches it, z yaws it
+		FPhysTestActor* Entry = PhysTestFind( T(1) );
+		if( Entry && Entry->Actor && Entry->Actor->CollisionComponent )
+		{
+			const FVector Local( appAtof(*T(2)), appAtof(*T(3)), appAtof(*T(4)) );
+			Entry->Actor->CollisionComponent->WakeRigidBody();
+			Entry->Actor->CollisionComponent->SetRBAngularVelocity( Entry->Actor->LocalToWorld().TransformNormal( Local ), TRUE );
+			debugf( TEXT("PhysTest: spin on %s"), *T(1) );
+		}
+	}
 	else if( T(0) == TEXT("player") && T.Num() >= 2 )
 	{
 		FPhysTestActor Entry;
