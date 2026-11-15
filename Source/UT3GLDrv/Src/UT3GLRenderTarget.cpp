@@ -164,7 +164,8 @@ GLuint FOpenGLDynamicRHI::GetFramebuffer(FOpenGLSurface* Color,FOpenGLSurface* D
 	{
 		GL.FramebufferRenderbuffer(GL_FRAMEBUFFER,DepthAttachment,GL_RENDERBUFFER,Key.DepthRenderbuffer);
 	}
-	const GLenum Status = GL.CheckFramebufferStatus(GL_FRAMEBUFFER);
+	// (asking holds a browser's frame up until its graphics process has made the framebuffer: there only with -glcheck)
+	const GLenum Status = (PLATFORM_WEB && !OPENGL_CHECKING) ? GL_FRAMEBUFFER_COMPLETE : GL.CheckFramebufferStatus(GL_FRAMEBUFFER);
 	if( Status != GL_FRAMEBUFFER_COMPLETE )
 	{
 		debugf(NAME_Warning,TEXT("OpenGL framebuffer is not complete (0x%04x): colour %s %ux%u, depth %s %ux%u"),Status,
@@ -638,6 +639,7 @@ void FOpenGLDynamicRHI::DrawCopyQuad(FOpenGLTextureBase* Source,FLOAT U0,FLOAT V
 	CopySampler.MinFilter = CopySampler.MagFilter = bLinear ? GL_LINEAR : GL_NEAREST;
 	ApplySamplerToTexture(Source,&CopySampler);
 
+	BindDefaultVertexArray();
 	GL.BindBuffer(GL_ARRAY_BUFFER,CopyVertexBuffer);
 	GL.VertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,NULL);
 	for( INT Location=0; (EnabledAttribMask | 1) >> Location; Location++ )

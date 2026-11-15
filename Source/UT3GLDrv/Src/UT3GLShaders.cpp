@@ -428,17 +428,36 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 	UBOOL bFromBinary = FALSE;
 	UBOOL bLinked = FALSE;
 	UBOOL bWasLinkedAhead = FALSE;
+	UBOOL bWasAskedByDraw = FALSE;
+	DOUBLE AskedByDrawTime = 0.0;
 	if( Program )
 	{
 		if( !Program->PendingProgram || bAhead )
 		{
 			return Program;
 		}
+		if( bParallelShaderCompile )
+		{
+			// Asked once a frame, without waiting: the draws that want the pair are left out until it is there.
+			if( Program->PendingAskedFrame == GFrameCounter )
+			{
+				return Program;
+			}
+			Program->PendingAskedFrame = GFrameCounter;
+			GLint bComplete = 0;
+			GL.GetProgramiv(Program->PendingProgram,0x91B1 /*GL_COMPLETION_STATUS_KHR*/,&bComplete);
+			if( !bComplete )
+			{
+				return Program;
+			}
+		}
 		Object = Program->PendingProgram;
 		VertexObject = Program->PendingVertexObject;
 		Program->PendingProgram = Program->PendingVertexObject = 0;
 		bLinked = TRUE;
-		bWasLinkedAhead = TRUE;
+		bWasLinkedAhead = !Program->bPendingFromDraw;
+		bWasAskedByDraw = Program->bPendingFromDraw;
+		AskedByDrawTime = Program->PendingStartTime;
 	}
 	else
 	{
@@ -485,11 +504,14 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 	{
 		// The pixel shader is compiled once. The vertex shader declares the varyings its pixel shader reads, so
 		// it is compiled for the pair.
+		// A pair that is first met in a draw: where the driver says without waiting when a program is ready, the
+		// draw asks for it like one linked ahead and goes without it until then (a frame held up is worse).
+		const UBOOL bDrawLater = !bAhead && bParallelShaderCompile;
 		if( !PixelShader->Shader )
 		{
-			PixelShader->Shader = CompileShader(PixelShader,0,!bAhead);
+			PixelShader->Shader = CompileShader(PixelShader,0,!bAhead && !bDrawLater);
 		}
-		VertexObject = CompileShader(VertexShader,PixelShader->Translation.VaryingMask,!bAhead);
+		VertexObject = CompileShader(VertexShader,PixelShader->Translation.VaryingMask,!bAhead && !bDrawLater);
 		if( PixelShader->Shader && VertexObject )
 		{
 			Object = GL.CreateProgram();
@@ -501,11 +523,17 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 			GL.AttachShader(Object,PixelShader->Shader);
 			GL.LinkProgram(Object);
 			bLinked = TRUE;
-			if( bAhead )
+			if( bAhead || bDrawLater )
 			{
 				Program->PendingProgram = Object;
 				Program->PendingVertexObject = VertexObject;
-				NumProgramsLinkedAhead++;
+				Program->bPendingFromDraw = !bAhead;
+				Program->PendingStartTime = StartTime;
+				Program->PendingAskedFrame = GFrameCounter;
+				if( bAhead )
+				{
+					NumProgramsLinkedAhead++;
+				}
 				ProgramCompileSeconds += appSeconds() - StartTime;
 				return Program;
 			}
@@ -621,10 +649,19 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 	}
 	else
 	{
-		LongestProgramSeconds = Max(LongestProgramSeconds,Seconds);
+		if( !bWasAskedByDraw )
+		{
+			LongestProgramSeconds = Max(LongestProgramSeconds,Seconds);
+		}
 		// Said for each pair that held a frame up: one nobody knew would be drawn with (its line names it, for
 		// tools/dev/glpairs.py to add to the list that ships), and one linked ahead that the draw had to wait for.
-		if( !bWasLinkedAhead && !bFromBinary )
+		if( bWasAskedByDraw )
+		{
+			// (the same words as below up to the bracket, for the tools that read these lines)
+			debugf(TEXT("OpenGL: shader pair %08X%08X %08X%08X was compiled at its first draw (drawn %.1f ms late, no frame held up)"),
+				(DWORD)(HashKey.VertexShader >> 32),(DWORD)HashKey.VertexShader,(DWORD)(HashKey.PixelShader >> 32),(DWORD)HashKey.PixelShader,(appSeconds() - AskedByDrawTime) * 1000.0);
+		}
+		else if( !bWasLinkedAhead && !bFromBinary )
 		{
 			debugf(TEXT("OpenGL: shader pair %08X%08X %08X%08X was compiled at its first draw (%.1f ms)"),
 				(DWORD)(HashKey.VertexShader >> 32),(DWORD)HashKey.VertexShader,(DWORD)(HashKey.PixelShader >> 32),(DWORD)HashKey.PixelShader,Seconds * 1000.0);
@@ -641,7 +678,8 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 
 FOpenGLProgram* FOpenGLDynamicRHI::GetProgram(FOpenGLBoundShaderState* BoundShaderState)
 {
-	if( BoundShaderState->Program && BoundShaderState->ProgramGeneration == ProgramGeneration )
+	// (a program still being made by the driver is asked about again)
+	if( BoundShaderState->Program && BoundShaderState->ProgramGeneration == ProgramGeneration && !BoundShaderState->Program->PendingProgram )
 	{
 		return BoundShaderState->Program;
 	}

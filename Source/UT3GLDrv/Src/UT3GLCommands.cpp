@@ -390,11 +390,80 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 		}
 	}
 
+	PendingInstances = 1;
+	const FOpenGLVertexDeclaration* Declaration = CurrentBoundShaderState->VertexDeclaration;
+	const TArray<FOpenGLVertexElement>& Elements = Declaration->Elements;
+
+	// A draw from the vertex streams: the vertex array object that has these buffers, made at its first draw.
+	if( !OverrideVertexBuffer && GL.DeleteVertexArrays && Declaration->NumUsedStreams >= 0 )
+	{
+		FOpenGLVertexArrayKey Key;
+		appMemzero(&Key,sizeof(Key));
+		Key.Declaration = Declaration;
+		Key.BaseVertexIndex = BaseVertexIndex;
+		for( INT UsedIndex=0; UsedIndex<Declaration->NumUsedStreams; UsedIndex++ )
+		{
+			const FStream& Stream = Streams[Declaration->UsedStreams[UsedIndex]];
+			if( Stream.VertexBuffer )
+			{
+				Key.Buffers[UsedIndex] = Stream.VertexBuffer->Buffer;
+				Key.Strides[UsedIndex] = Stream.Stride | (Stream.bInstanceData ? 0x80000000u : 0);
+				PendingInstances = Max(PendingInstances,Stream.NumInstances);
+			}
+		}
+		if( CurrentVertexArray && CurrentVertexArray->Key == Key )
+		{
+			return TRUE;
+		}
+		FOpenGLVertexArray** Found = VertexArrays.Find(Key);
+		if( Found )
+		{
+			GL.BindVertexArray((*Found)->VertexArray);
+			CurrentVertexArray = *Found;
+			return TRUE;
+		}
+		FOpenGLVertexArray* Array = new FOpenGLVertexArray;
+		appMemzero(Array,sizeof(*Array));
+		Array->Key = Key;
+		Array->ElementBufferGeneration = IndexBufferGeneration;
+		GL.GenVertexArrays(1,&Array->VertexArray);
+		GL.BindVertexArray(Array->VertexArray);
+		CurrentVertexArray = Array;
+		VertexArrays.Add(Array);
+		for( INT UsedIndex=0; UsedIndex<Declaration->NumUsedStreams; UsedIndex++ )
+		{
+			FOpenGLVertexBuffer* VertexBuffer = Streams[Declaration->UsedStreams[UsedIndex]].VertexBuffer;
+			if( VertexBuffer )
+			{
+				Array->Buffers[UsedIndex] = VertexBuffer;
+				VertexBuffer->VertexArrays.AddUniqueItem(Array);
+			}
+		}
+		for( INT ElementIndex=0; ElementIndex<Elements.Num(); ElementIndex++ )
+		{
+			const FOpenGLVertexElement& Element = Elements(ElementIndex);
+			const FStream& Stream = Streams[Element.StreamIndex];
+			if( !Stream.VertexBuffer )
+			{
+				continue;
+			}
+			GL.BindBuffer(GL_ARRAY_BUFFER,Stream.VertexBuffer->Buffer);
+			// (the base vertex is for the vertices; instance data starts at its first entry)
+			GL.VertexAttribPointer(Element.Location,Element.Size,Element.Type,Element.bNormalized,Stream.Stride,
+				(const void*)(PTRINT)(Element.Offset + (Stream.bInstanceData ? 0 : BaseVertexIndex * (INT)Stream.Stride)));
+			GL.EnableVertexAttribArray(Element.Location);
+			if( Stream.bInstanceData && GL.VertexAttribDivisor )
+			{
+				GL.VertexAttribDivisor(Element.Location,1);
+			}
+		}
+		return TRUE;
+	}
+
 	// The vertex elements, from the streams that are set (or from the buffer of a "user pointer" draw call).
+	BindDefaultVertexArray();
 	DWORD AttribMask = 0;
 	DWORD InstancedMask = 0;
-	PendingInstances = 1;
-	const TArray<FOpenGLVertexElement>& Elements = CurrentBoundShaderState->VertexDeclaration->Elements;
 	for( INT ElementIndex=0; ElementIndex<Elements.Num(); ElementIndex++ )
 	{
 		const FOpenGLVertexElement& Element = Elements(ElementIndex);
@@ -477,7 +546,7 @@ void FOpenGLDynamicRHI::DrawIndexedPrimitive(FIndexBufferRHIParamRef IndexBuffer
 	// The base vertex goes into where the arrays start (OpenGL ES has no draw call that takes one).
 	if( PrepareDraw(BaseVertexIndex,0,0) )
 	{
-		GL.BindBuffer(GL_ELEMENT_ARRAY_BUFFER,IndexBuffer->Buffer);
+		BindIndexBuffer(IndexBuffer->Buffer);
 		if( PendingInstances > 1 && GL.DrawElementsInstanced )
 		{
 			static UBOOL bLogged = FALSE;

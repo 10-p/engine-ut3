@@ -25,6 +25,7 @@ FVertexDeclarationRHIRef FOpenGLDynamicRHI::CreateVertexDeclaration(const FVerte
 {
 	FOpenGLVertexDeclaration* VertexDeclaration = new FOpenGLVertexDeclaration;
 	VertexDeclaration->SwapRedBlueMask = 0;
+	VertexDeclaration->NumUsedStreams = 0;
 	for(UINT ElementIndex = 0;ElementIndex < Elements.Num();ElementIndex++)
 	{
 		const FVertexElement& Element = Elements(ElementIndex);
@@ -57,6 +58,22 @@ FVertexDeclarationRHIRef FOpenGLDynamicRHI::CreateVertexDeclaration(const FVerte
 		default: appErrorf(TEXT("Unknown RHI vertex element type %u"),Element.Type);
 		};
 		VertexDeclaration->Elements.AddItem(GLElement);
+		INT UsedIndex = 0;
+		while( UsedIndex < VertexDeclaration->NumUsedStreams && VertexDeclaration->UsedStreams[UsedIndex] != GLElement.StreamIndex )
+		{
+			UsedIndex++;
+		}
+		if( UsedIndex == VertexDeclaration->NumUsedStreams && VertexDeclaration->NumUsedStreams >= 0 )
+		{
+			if( UsedIndex < FOpenGLVertexDeclaration::MAX_USED_STREAMS )
+			{
+				VertexDeclaration->UsedStreams[VertexDeclaration->NumUsedStreams++] = GLElement.StreamIndex;
+			}
+			else
+			{
+				VertexDeclaration->NumUsedStreams = -1;
+			}
+		}
 		if( GLElement.bSwapRedBlue )
 		{
 			VertexDeclaration->SwapRedBlueMask |= 1 << Location;
@@ -65,9 +82,110 @@ FVertexDeclarationRHIRef FOpenGLDynamicRHI::CreateVertexDeclaration(const FVerte
 	return VertexDeclaration;
 }
 
+FOpenGLVertexDeclaration::~FOpenGLVertexDeclaration()
+{
+	if( GOpenGLRHI )
+	{
+		GOpenGLRHI->OnVertexDeclarationDeleted(this);
+	}
+}
+
+/*-----------------------------------------------------------------------------
+	Vertex array objects.
+-----------------------------------------------------------------------------*/
+
+void FOpenGLDynamicRHI::BindDefaultVertexArray()
+{
+	if( CurrentVertexArray )
+	{
+		GL.BindVertexArray(VertexArray);
+		CurrentVertexArray = NULL;
+	}
+}
+
+/** The index buffer of the draw that follows, in the vertex array object that is bound. */
+void FOpenGLDynamicRHI::BindIndexBuffer(GLuint Buffer)
+{
+	if( !CurrentVertexArray )
+	{
+		GL.BindBuffer(GL_ELEMENT_ARRAY_BUFFER,Buffer);
+	}
+	else if( CurrentVertexArray->ElementBuffer != Buffer || CurrentVertexArray->ElementBufferGeneration != IndexBufferGeneration )
+	{
+		GL.BindBuffer(GL_ELEMENT_ARRAY_BUFFER,Buffer);
+		CurrentVertexArray->ElementBuffer = Buffer;
+		CurrentVertexArray->ElementBufferGeneration = IndexBufferGeneration;
+	}
+}
+
+void FOpenGLDynamicRHI::DeleteVertexArray(FOpenGLVertexArray* Array)
+{
+	if( CurrentVertexArray == Array )
+	{
+		BindDefaultVertexArray();
+	}
+	GL.DeleteVertexArrays(1,&Array->VertexArray);
+	for( INT Index=0; Index<FOpenGLVertexDeclaration::MAX_USED_STREAMS; Index++ )
+	{
+		if( Array->Buffers[Index] )
+		{
+			Array->Buffers[Index]->VertexArrays.RemoveItem(Array);
+		}
+	}
+	VertexArrays.RemoveKey(Array->Key);
+	delete Array;
+}
+
+void FOpenGLDynamicRHI::OnVertexBufferDeleted(FOpenGLVertexBuffer* VertexBuffer)
+{
+	while( VertexBuffer->VertexArrays.Num() )
+	{
+		DeleteVertexArray(VertexBuffer->VertexArrays.Last());
+	}
+}
+
+void FOpenGLDynamicRHI::OnIndexBufferDeleted()
+{
+	IndexBufferGeneration++;
+}
+
+void FOpenGLDynamicRHI::OnVertexDeclarationDeleted(const FOpenGLVertexDeclaration* Declaration)
+{
+	TArray<FOpenGLVertexArray*> Arrays;
+	for( TSet<FOpenGLVertexArray*,FOpenGLVertexArrayKeyFuncs>::TIterator It(VertexArrays); It; ++It )
+	{
+		if( (*It)->Key.Declaration == Declaration )
+		{
+			Arrays.AddItem(*It);
+		}
+	}
+	for( INT Index=0; Index<Arrays.Num(); Index++ )
+	{
+		DeleteVertexArray(Arrays(Index));
+	}
+}
+
+FOpenGLVertexBuffer::~FOpenGLVertexBuffer()
+{
+	if( GOpenGLRHI )
+	{
+		GOpenGLRHI->OnVertexBufferDeleted(this);
+	}
+}
+
 /*-----------------------------------------------------------------------------
 	Buffers.
 -----------------------------------------------------------------------------*/
+
+/** An index buffer is bound in a vertex array object: the one for everything is where a buffer is filled. */
+static void BindBufferToFill(GLenum Target,GLuint Buffer)
+{
+	if( Target == GL_ELEMENT_ARRAY_BUFFER && GOpenGLRHI )
+	{
+		GOpenGLRHI->BindDefaultVertexArray();
+	}
+	GL.BindBuffer(Target,Buffer);
+}
 
 FOpenGLBufferBase::FOpenGLBufferBase(GLenum InTarget,UINT InSize,UBOOL bInDynamic,UINT InStride,const void* InitialData)
 :	Buffer(0)
@@ -80,7 +198,7 @@ FOpenGLBufferBase::FOpenGLBufferBase(GLenum InTarget,UINT InSize,UBOOL bInDynami
 ,	bLockedReadOnly(FALSE)
 {
 	GL.GenBuffers(1,&Buffer);
-	GL.BindBuffer(Target,Buffer);
+	BindBufferToFill(Target,Buffer);
 	GL.BufferData(Target,Size,InitialData,bDynamic ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW);
 }
 
@@ -88,6 +206,10 @@ FOpenGLBufferBase::~FOpenGLBufferBase()
 {
 	if( Buffer && GOpenGLRHI )
 	{
+		if( Target == GL_ELEMENT_ARRAY_BUFFER )
+		{
+			GOpenGLRHI->OnIndexBufferDeleted();
+		}
 		GL.DeleteBuffers(1,&Buffer);
 	}
 }
@@ -102,7 +224,7 @@ void* FOpenGLBufferBase::Lock(UINT Offset,UINT InSize,UBOOL bReadOnly)
 	LockBuffer.Add(InSize);
 	if( bReadOnly && InSize )
 	{
-		GL.BindBuffer(Target,Buffer);
+		BindBufferToFill(Target,Buffer);
 		if( GL.GetBufferSubData )
 		{
 			GL.GetBufferSubData(Target,Offset,InSize,&LockBuffer(0));
@@ -125,7 +247,7 @@ void FOpenGLBufferBase::Unlock()
 {
 	if( !bLockedReadOnly && LockSize )
 	{
-		GL.BindBuffer(Target,Buffer);
+		BindBufferToFill(Target,Buffer);
 		if( LockOffset == 0 && LockSize == Size )
 		{
 			// the whole buffer: a new store, so nothing waits for draws that use the old one

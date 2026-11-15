@@ -139,6 +139,10 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	PixelConstantsSerial(1),
 	PosFixSerial(1),
 	AlphaTestSerial(1),
+	bParallelShaderCompile(FALSE),
+	CurrentVertexArray(NULL),
+	IndexBufferGeneration(0),
+	bRasterizerStateKnown(FALSE),
 	EnabledAttribMask(0),
 	InstancedAttribMask(0),
 	PendingInstances(1),
@@ -423,7 +427,7 @@ static UBOOL IsES3OnlyFunction(const ANSICHAR* Name)
 	{
 		"GenSamplers", "DeleteSamplers", "BindSampler", "SamplerParameteri", "SamplerParameterf",
 		"DrawBuffers", "ReadBuffer", "BlitFramebuffer", "RenderbufferStorageMultisample",
-		"GenVertexArrays", "BindVertexArray", "VertexAttribDivisor", "DrawElementsInstanced",
+		"GenVertexArrays", "BindVertexArray", "DeleteVertexArrays", "VertexAttribDivisor", "DrawElementsInstanced",
 		"GenQueries", "DeleteQueries", "BeginQuery", "EndQuery", "GetQueryObjectuiv",
 	};
 	for( INT Index=0; Index<ARRAY_COUNT(Names); Index++ )
@@ -609,6 +613,11 @@ void FOpenGLDynamicRHI::InitContext()
 	GL.GenFramebuffers(1,&ScratchDrawFramebuffer);
 	GL.PixelStorei(GL_UNPACK_ALIGNMENT,1);
 	GL.PixelStorei(GL_PACK_ALIGNMENT,1);
+	// (-glwaitforshaders: a draw waits for its program, as where the driver cannot say whether one is ready)
+	bParallelShaderCompile = (OpenGLHasExtension("GL_KHR_parallel_shader_compile") || OpenGLHasExtension("GL_ARB_parallel_shader_compile"))
+		&& !ParseParam(appCmdLine(),TEXT("glwaitforshaders"));
+	debugf(NAME_Init,TEXT("OpenGL renderer: a shader pair that is not ready when it is first drawn with %s"),
+		bParallelShaderCompile ? TEXT("is left out until the driver has it") : TEXT("holds the frame up"));
 	// A triangle Direct3D calls clockwise comes out counter-clockwise once y is turned over; that is the front.
 	GL.FrontFace(GL_CCW);
 	GL.Disable(GL_DITHER);

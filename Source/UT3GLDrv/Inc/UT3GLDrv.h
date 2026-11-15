@@ -52,6 +52,7 @@
 	F(void, GetBufferSubData, (GLenum, GLintptr, GLsizeiptr, void*)) \
 	F(void, GenVertexArrays, (GLsizei, GLuint*)) \
 	F(void, BindVertexArray, (GLuint)) \
+	F(void, DeleteVertexArrays, (GLsizei, const GLuint*)) \
 	F(void, EnableVertexAttribArray, (GLuint)) \
 	F(void, DisableVertexAttribArray, (GLuint)) \
 	F(void, VertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void*)) \
@@ -277,9 +278,69 @@ struct FOpenGLVertexElement
 class FOpenGLVertexDeclaration : public FRefCountedObject, public TDynamicRHIResource<RRT_VertexDeclaration>
 {
 public:
+	enum { MAX_USED_STREAMS = 8 };
+
 	TArray<FOpenGLVertexElement> Elements;
 	/** GOpenGLES: the attribute locations whose data is stored blue first, one bit each, for the vertex shader to swap. */
 	DWORD SwapRedBlueMask;
+	/** The streams the elements read, in the order they first appear (more than MAX_USED_STREAMS: NumUsedStreams is -1). */
+	INT NumUsedStreams;
+	BYTE UsedStreams[MAX_USED_STREAMS];
+
+	~FOpenGLVertexDeclaration();
+};
+
+/** What a vertex array object describes: a declaration read from these buffers, the vertices counted from a base. */
+struct FOpenGLVertexArrayKey
+{
+	const FOpenGLVertexDeclaration* Declaration;
+	INT BaseVertexIndex;
+	/** Per stream the declaration reads (its order): the buffer, and its stride with bit 31 set for instance data. */
+	GLuint Buffers[FOpenGLVertexDeclaration::MAX_USED_STREAMS];
+	DWORD Strides[FOpenGLVertexDeclaration::MAX_USED_STREAMS];
+
+	UBOOL operator==(const FOpenGLVertexArrayKey& Other) const
+	{
+		return appMemcmp(this,&Other,sizeof(*this)) == 0;
+	}
+	friend DWORD GetTypeHash(const FOpenGLVertexArrayKey& Key)
+	{
+		DWORD Hash = PointerHash(Key.Declaration,(DWORD)Key.BaseVertexIndex);
+		for( INT Index=0; Index<FOpenGLVertexDeclaration::MAX_USED_STREAMS && Key.Buffers[Index]; Index++ )
+		{
+			Hash = (Hash ^ Key.Buffers[Index]) * 0x01000193u;
+			Hash = (Hash ^ Key.Strides[Index]) * 0x01000193u;
+		}
+		return Hash;
+	}
+};
+
+/** A vertex array object, and the index buffer bound in it. */
+struct FOpenGLVertexArray
+{
+	FOpenGLVertexArrayKey Key;
+	GLuint VertexArray;
+	GLuint ElementBuffer;
+	DWORD ElementBufferGeneration;
+	/** The vertex buffers of the key; each lists this object, and takes it along when it goes. */
+	class FOpenGLVertexBuffer* Buffers[FOpenGLVertexDeclaration::MAX_USED_STREAMS];
+};
+
+/** Vertex array objects in a set, found by what they describe. */
+struct FOpenGLVertexArrayKeyFuncs : BaseKeyFuncs<FOpenGLVertexArray*,FOpenGLVertexArrayKey,FALSE>
+{
+	static const FOpenGLVertexArrayKey& GetSetKey(FOpenGLVertexArray* Element)
+	{
+		return Element->Key;
+	}
+	static UBOOL Matches(const FOpenGLVertexArrayKey& A,const FOpenGLVertexArrayKey& B)
+	{
+		return A == B;
+	}
+	static DWORD GetKeyHash(const FOpenGLVertexArrayKey& Key)
+	{
+		return GetTypeHash(Key);
+	}
 };
 
 /** A vertex or index buffer. */
@@ -308,9 +369,13 @@ public:
 class FOpenGLVertexBuffer : public FOpenGLBufferBase, public TDynamicRHIResource<RRT_VertexBuffer>
 {
 public:
+	/** The vertex array objects that read this buffer. */
+	TArray<FOpenGLVertexArray*> VertexArrays;
+
 	FOpenGLVertexBuffer(UINT InSize,UBOOL bInDynamic,const void* InitialData)
 	:	FOpenGLBufferBase(GL_ARRAY_BUFFER,InSize,bInDynamic,0,InitialData)
 	{}
+	~FOpenGLVertexBuffer();
 };
 
 class FOpenGLIndexBuffer : public FOpenGLBufferBase, public TDynamicRHIResource<RRT_IndexBuffer>
@@ -494,6 +559,10 @@ struct FOpenGLProgram
 	/** A program whose compiling and linking were asked for ahead of use and not looked at since, and the vertex shader object it was made from. */
 	GLuint	PendingProgram;
 	GLuint	PendingVertexObject;
+	/** The pending program was asked for by a draw (not ahead of use), then; and the frame it was last asked about. */
+	UBOOL	bPendingFromDraw;
+	DOUBLE	PendingStartTime;
+	QWORD	PendingAskedFrame;
 	GLint	VertexConstantsLocation;
 	GLint	PixelConstantsLocation;
 	GLint	PosFixLocation;
@@ -702,8 +771,30 @@ protected:
 	UINT DeviceSizeX;
 	UINT DeviceSizeY;
 
-	/** The one vertex array object (OpenGL's core profile wants one bound). */
+	/**
+	 * The vertex array object of everything but draws from vertex streams (and of all draws where there are no
+	 * such objects); those draws have one object per declaration and set of buffers, so that a draw binds one
+	 * object where it set every attribute's buffer and pointer (calls are what a browser is slow at).
+	 */
 	GLuint VertexArray;
+	TSet<FOpenGLVertexArray*,FOpenGLVertexArrayKeyFuncs> VertexArrays;
+	/** The object of VertexArrays that is bound (NULL: VertexArray is). */
+	FOpenGLVertexArray* CurrentVertexArray;
+	/** Changes when an index buffer is deleted: what an object remembers as bound may be another buffer by then. */
+	DWORD IndexBufferGeneration;
+	void BindIndexBuffer(GLuint Buffer);
+	void DeleteVertexArray(FOpenGLVertexArray* Array);
+public:
+	void BindDefaultVertexArray();
+	void OnVertexBufferDeleted(FOpenGLVertexBuffer* VertexBuffer);
+	void OnIndexBufferDeleted();
+	void OnVertexDeclarationDeleted(const FOpenGLVertexDeclaration* Declaration);
+protected:
+
+	/** The rasterizer state as OpenGL has it (bRasterizerStateKnown), to leave a state that is set again alone. */
+	UBOOL bRasterizerStateKnown;
+	BYTE RasterizerFillMode, RasterizerCullMode;
+	FLOAT RasterizerDepthBias, RasterizerSlopeScaleDepthBias;
 	/** Buffers that take the vertices and indices of the "user pointer" draw calls. */
 	GLuint UPVertexBuffer;
 	GLuint UPIndexBuffer;
@@ -743,6 +834,8 @@ protected:
 	/** Linked programs as this driver gave them back, by pair. */
 	TMap<FOpenGLProgramKeyHash,FProgramBinary*> ProgramBinaries;
 	UBOOL bProgramCacheDirty;
+	/** The driver compiles and links on threads of its own and says without waiting whether a program is ready. */
+	UBOOL bParallelShaderCompile;
 	UBOOL bProgramCacheEnabled;
 	DOUBLE LastProgramCacheSaveTime;
 	DWORD DriverHash;

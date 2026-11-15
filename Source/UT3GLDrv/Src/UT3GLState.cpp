@@ -180,6 +180,19 @@ FRasterizerStateRHIRef FOpenGLDynamicRHI::CreateRasterizerState(const FRasterize
 
 void FOpenGLDynamicRHI::SetRasterizerStateInternal(const FRasterizerStateInitializerRHI& State)
 {
+	// (a state is set for every mesh drawn, mostly the one that is set already)
+	extern FLOAT GDepthBiasOffset;
+	if( bRasterizerStateKnown && RasterizerFillMode == State.FillMode && RasterizerCullMode == State.CullMode
+		&& RasterizerDepthBias == State.DepthBias + GDepthBiasOffset && RasterizerSlopeScaleDepthBias == State.SlopeScaleDepthBias )
+	{
+		return;
+	}
+	bRasterizerStateKnown = TRUE;
+	RasterizerFillMode = State.FillMode;
+	RasterizerCullMode = State.CullMode;
+	RasterizerDepthBias = State.DepthBias + GDepthBiasOffset;
+	RasterizerSlopeScaleDepthBias = State.SlopeScaleDepthBias;
+
 	if( GL.PolygonMode )
 	{
 		GL.PolygonMode(GL_FRONT_AND_BACK,State.FillMode == FM_Point ? GL_POINT : State.FillMode == FM_Wireframe ? GL_LINE : GL_FILL);
@@ -197,7 +210,6 @@ void FOpenGLDynamicRHI::SetRasterizerStateInternal(const FRasterizerStateInitial
 	}
 
 	// Direct3D's depth bias is in units of the depth range; OpenGL's in units of the smallest step of a 24-bit buffer.
-	extern FLOAT GDepthBiasOffset;
 	const FLOAT DepthBias = State.DepthBias + GDepthBiasOffset;
 	if( DepthBias != 0.0f || State.SlopeScaleDepthBias != 0.0f )
 	{
