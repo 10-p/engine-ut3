@@ -374,6 +374,25 @@ void UT3PhysTestTick()
 	}
 	const FLOAT Time = GWorld->GetTimeSeconds();
 
+	// A paused game never reaches the script's later lines (a menu that opened by itself pauses a game without
+	// other players): after ten seconds with the game's clock standing still the run ends.
+	static FLOAT LastTime = -1.f;
+	static DOUBLE StillSince = 0.0;
+	if( Time != LastTime )
+	{
+		LastTime = Time;
+		StillSince = 0.0;
+	}
+	else if( StillSince == 0.0 )
+	{
+		StillSince = appSeconds();
+	}
+	else if( appSeconds() - StillSince > 10.0 && !GIsRequestingExit )
+	{
+		debugf( TEXT("PhysTest: the game's clock stood still for ten seconds at %.2f (paused), quit"), Time );
+		appRequestExit( 0 );
+	}
+
 	for( INT i=0; i<GPhysTestActors.Num(); i++ )
 	{
 		FPhysTestActor& Entry = GPhysTestActors(i);
