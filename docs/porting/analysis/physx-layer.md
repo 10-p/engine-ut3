@@ -57,7 +57,7 @@ furthest the two are apart in 5 s of driving; `tools/dev/phystest`):
 | Viper (`viper.txt`) | 13 until it grazes a rock at 1,270 units/s | both glance off; the layer keeps 875 units/s of its speed, the reference 725 |
 | Raptor, Cicada, Fury (flying up, ahead, a turn, down) | 12 to 54 over 4,000 units of flight | apart only once they come down |
 | Nemesis, Paladin, Scavenger | 18, 54, 64 | |
-| Nightshade, Darkwalker, Leviathan | 155 to 210 | open: they turn further, the Leviathan sits lower (below) |
+| Nightshade, Darkwalker, Leviathan | 90 to 210 | open: headings wander once they turn, the Leviathan sits 11 units lower (below) |
 
 The two builds' frames do not fall on the same instants (3 ms apart in these runs), so a scripted command can
 take effect a frame later on one of them: the ranges above are with and without that frame.
@@ -114,7 +114,10 @@ normal, with the error
 library's (`NX_SKIN_WIDTH`). The force does not depend on `NX_WF_UNSCALED_SPRING_BEHAVIOR`. A wheel on a
 kinematic body does nothing. The wheels of a body are passed over in turn, pass by pass. The pass after the integration takes back
 of a body that is parting what the passes before it gave (the row's sum over the step never pulls): without that a
-hover vehicle whose suspension lengthens step by step rose a fifth too fast (physcall `wheel.raise`).
+hover vehicle whose suspension lengthens step by step rose a fifth too fast (physcall `wheel.raise`). A
+suspension pushed in to its end is a stop: once the ground is nearer than the wheel's radius the approach is taken
+up within the step, and the body comes to rest with the ground at the radius less the two skin widths (physcall
+`wheel.bottom`: the rest height equals the library's to 3 mm; the step in which the stop is met differs).
 
 **Tires** (`probes/wheel-lateral-vary.cpp`, which varies one thing from its command line, and
 `probes/wheel-directions.cpp`; physcall's `tire` cases, 169 of them: bodies on four wheels sliding, rolling,
@@ -216,9 +219,9 @@ spring there. The Manta's pitch under full thrust is now the reference's (-951 a
 
 ## What is open
 
-- Turning: a Nightshade and a Darkwalker turn about two thirds further than the reference in the same time
-  (`nightshade.txt`, `darkwalker.txt`: heading 643 against 1,064 units after a second of turning); the
-  Leviathan rests 30 units lower. Not looked into yet.
+- A Nightshade's and a Darkwalker's headings wander 2.5 to 16 degrees from the reference's once they turn
+  and ride over rough ground (`nightshade.txt`, `darkwalker.txt`); the Leviathan rests 11 units lower and less
+  nose-down (its four small wheels carry more than on the reference: 450 against 315 each). Not looked into.
 - Ragdolls: drives (slerp too), dominance and joint limits follow the library; no ragdoll's motion has been
   compared as a whole.
 - Cloth and fluids are not in the layer.

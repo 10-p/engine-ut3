@@ -725,6 +725,9 @@ static void CaseWheel()
 	RunWheel( "engine.k200.c20",		NX_WF_UNSCALED_SPRING_BEHAVIOR | NX_WF_WHEEL_AXIS_CONTACT_NORMAL,	200.0f,		20.0f,	20.0f, false );
 	RunWheel( "engine.k200.c0",			NX_WF_UNSCALED_SPRING_BEHAVIOR | NX_WF_WHEEL_AXIS_CONTACT_NORMAL,	200.0f,		0.0f,	20.0f, false );
 	RunWheel( "push.k4000.c300",		NX_WF_UNSCALED_SPRING_BEHAVIOR,										4000.0f,	300.0f,	400.0f, true );
+	// too heavy for its springs: the body comes to rest on the ends of its suspensions
+	RunWheel( "bottom.k200.c20",		NX_WF_UNSCALED_SPRING_BEHAVIOR | NX_WF_WHEEL_AXIS_CONTACT_NORMAL,	200.0f,		20.0f,	400.0f, false );
+	RunWheel( "bottom.k4000.c300",		NX_WF_UNSCALED_SPRING_BEHAVIOR,										4000.0f,	300.0f,	3000.0f, false );
 	RunWheel( "raise.k200.c20",			NX_WF_UNSCALED_SPRING_BEHAVIOR | NX_WF_WHEEL_AXIS_CONTACT_NORMAL,	200.0f,		20.0f,	20.0f, false, true );
 	RunWheel( "raise.k4000.c300",		NX_WF_UNSCALED_SPRING_BEHAVIOR,										4000.0f,	300.0f,	400.0f, false, true );
 	RunWheel( "push.clamped",			NX_WF_UNSCALED_SPRING_BEHAVIOR | NX_WF_CLAMPED_FRICTION,			4000.0f,	300.0f,	400.0f, true );

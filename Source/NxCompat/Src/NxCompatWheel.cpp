@@ -232,6 +232,7 @@ void NpWheelShape::Step( NxReal Dt )
 	RowResponse = (Mass > 0.0f ? 1.0f / Mass : 0.0f) + (RowOther ? 1.0f / PxMax( NpEffectiveMass( RowOther, Point, RowDir ), 1.0e-6f ) : 0.0f);
 	const PxReal DefaultSkin = GNp.Params[NX_SKIN_WIDTH];
 	const PxReal Skins = (SkinWidth >= 0.0f ? SkinWidth : DefaultSkin) + (HitShape->SkinWidth >= 0.0f ? HitShape->SkinWidth : DefaultSkin);
+	RowSkins = Skins;
 	const PxReal Error = Travel + Radius - Skins + Desc.suspension.targetValue - Buffer.block.distance;
 	const PxReal Spring = PxMax( Desc.suspension.spring, 0.0f );
 	const PxReal S = Dt * Spring + PxMax( Desc.suspension.damper, 0.0f );
@@ -310,17 +311,32 @@ void NpWheelShape::Finish( NxReal Dt )
 		return;
 	}
 	RowLoad = RowImpulse / Dt;
-	// a suspension pushed past its end holds like a stop: the body's approach is taken up within the step
-	const PxReal Closing = -(NpVelocityAt( Actor, RowPoint ) - RowOtherVel).dot( RowDir ) - RowGravity;
-	if( RowDistance < Desc.radius && Closing > 0.0f )
+	// A suspension pushed in to its end is a stop, as PhysX 2.7 has it: once the ground is nearer than the wheel's
+	// radius the approach is taken up within the step, but for a twentieth of what is left to the radius less the
+	// skin widths, where the body comes to rest; past that it is pushed back, 0.7 of the way per step and no
+	// faster than it would cross a skin.
+	if( RowDistance < Desc.radius )
 	{
-		const PxReal Stop = Closing * NpEffectiveMass( Actor->Dyn, RowPoint, RowDir );
-		NpWheelImpulse( Actor, RowDir * Stop, RowPoint );
-		if( RowOther )
+		const PxReal Speed = (NpVelocityAt( Actor, RowPoint ) - RowOtherVel).dot( RowDir ) + RowGravity;
+		PxReal Wanted = (Desc.radius - RowSkins - RowDistance) / Dt;
+		if( Wanted > 0.0f )
 		{
-			PxRigidBodyExt::addForceAtPos( *RowOther, RowDir * -Stop, RowPoint, PxForceMode::eIMPULSE, true );
+			Wanted = PxMin( 0.7f * Wanted, RowSkins / Dt );
 		}
-		RowLoad += Stop / Dt;
+		else
+		{
+			Wanted *= 0.05f;
+		}
+		if( Speed < Wanted )
+		{
+			const PxReal Stop = (Wanted - Speed) * NpEffectiveMass( Actor->Dyn, RowPoint, RowDir );
+			NpWheelImpulse( Actor, RowDir * Stop, RowPoint );
+			if( RowOther )
+			{
+				PxRigidBodyExt::addForceAtPos( *RowOther, RowDir * -Stop, RowPoint, PxForceMode::eIMPULSE, true );
+			}
+			RowLoad += Stop / Dt;
+		}
 	}
 }
 

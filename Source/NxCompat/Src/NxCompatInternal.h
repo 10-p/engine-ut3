@@ -339,6 +339,8 @@ public:
 	PxRigidDynamic*		RowOther;
 	NpShape*			RowShape;
 	PxReal				RowDistance;
+	/** the skin widths of the wheel and of what it stands on */
+	PxReal				RowSkins;
 	/** what a unit impulse changes of the row's velocity, the share of the way to the target a pass takes, the target */
 	PxReal				RowResponse, RowRelax, RowTarget;
 	/** what gravity and the frame's forces add to the row's velocity in the step, and the impulse given so far */
