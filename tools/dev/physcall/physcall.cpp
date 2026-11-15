@@ -439,6 +439,118 @@ static void CaseLimit()
 }
 
 /*-----------------------------------------------------------------------------
+	The joint that keeps a vehicle upright (SVehicle's stay-upright constraint): nothing held but the tilt, both
+	swings limited softly about the world's up axis; and other cones, and a limit between two bodies.
+-----------------------------------------------------------------------------*/
+
+static NxActor* MakeUpright( NxScene* Scene, NxReal Limit1Deg, NxReal Limit2Deg, NxReal Spring, NxReal Damping, const NxVec3& Inertia )
+{
+	NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 0.0f, 0.0f ), 10.0f, Inertia );
+	Actor->setMaxAngularVelocity( 100.0f );
+	NxD6JointDesc Desc;
+	Desc.actor[0] = NULL;
+	Desc.actor[1] = Actor;
+	Desc.xMotion = Desc.yMotion = Desc.zMotion = NX_D6JOINT_MOTION_FREE;
+	Desc.twistMotion = NX_D6JOINT_MOTION_FREE;
+	Desc.swing1Motion = Desc.swing2Motion = NX_D6JOINT_MOTION_LIMITED;
+	Desc.swing1Limit.value = Limit1Deg * 3.14159265f / 180.0f;
+	Desc.swing2Limit.value = Limit2Deg * 3.14159265f / 180.0f;
+	Desc.swing1Limit.spring = Desc.swing2Limit.spring = Spring;
+	Desc.swing1Limit.damping = Desc.swing2Limit.damping = Damping;
+	Scene->createJoint( Desc );
+	return Actor;
+}
+
+static void CaseUpright()
+{
+	struct FUprightCase { const char* Name; NxReal Limit1, Limit2, Spring, Damping; NxVec3 Inertia; NxVec3 TiltAxis; NxReal StartDeg; NxVec3 W0; NxVec3 Torque; };
+	static const FUprightCase Cases[] =
+	{
+		{ "tilt.x",			5, 5, 450, 20, NxVec3(1,1,1), NxVec3(1,0,0), 0,  NxVec3(3,0,0), NxVec3(0,0,0) },
+		{ "tilt.y",			5, 5, 450, 20, NxVec3(1,1,1), NxVec3(0,1,0), 0,  NxVec3(0,3,0), NxVec3(0,0,0) },
+		{ "tilt.xy",		5, 5, 450, 20, NxVec3(1,1,1), NxVec3(1,1,0), 0,  NxVec3(2.1213f,2.1213f,0), NxVec3(0,0,0) },
+		{ "beyond.x",		5, 5, 450, 20, NxVec3(1,1,1), NxVec3(1,0,0), 15, NxVec3(0,0,0), NxVec3(0,0,0) },
+		{ "beyond.xy",		5, 5, 450, 20, NxVec3(1,1,1), NxVec3(1,1,0), 15, NxVec3(0,0,0), NxVec3(0,0,0) },
+		{ "torque.x",		5, 5, 450, 20, NxVec3(1,1,1), NxVec3(1,0,0), 0,  NxVec3(0,0,0), NxVec3(60,0,0) },
+		{ "torque.big",		5, 5, 450, 20, NxVec3(1,1,1), NxVec3(1,0,0), 0,  NxVec3(0,0,0), NxVec3(300,0,0) },
+		{ "torque.spin",	5, 5, 450, 20, NxVec3(1,1,1), NxVec3(1,0,0), 0,  NxVec3(0,0,2), NxVec3(60,0,0) },
+		{ "beyond.spin",	5, 5, 450, 20, NxVec3(1,1,1), NxVec3(1,0,0), 15, NxVec3(0,0,2), NxVec3(0,0,0) },
+		{ "wide.inertia",	5, 5, 450, 20, NxVec3(4,9,12), NxVec3(1,0,0), 0, NxVec3(2,1,0.5f), NxVec3(40,-20,0) },
+		{ "cone.hard.x",	10, 30, 0, 0,  NxVec3(1,1,1), NxVec3(1,0,0), 0,  NxVec3(3,0,0), NxVec3(0,0,0) },
+		{ "cone.hard.y",	10, 30, 0, 0,  NxVec3(1,1,1), NxVec3(0,1,0), 0,  NxVec3(0,3,0), NxVec3(0,0,0) },
+		{ "cone.hard.xy",	10, 30, 0, 0,  NxVec3(1,1,1), NxVec3(1,1,0), 0,  NxVec3(2.1213f,2.1213f,0), NxVec3(0,0,0) },
+		{ "cone.soft.xy",	10, 30, 50, 5, NxVec3(1,1,1), NxVec3(1,2,0), 0,  NxVec3(1.5f,3.0f,0), NxVec3(0,0,0) },
+	};
+	for( unsigned c=0; c<sizeof(Cases)/sizeof(Cases[0]); c++ )
+	{
+		const FUprightCase& C = Cases[c];
+		NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+		NxActor* Actor = MakeUpright( Scene, C.Limit1, C.Limit2, C.Spring, C.Damping, C.Inertia );
+		if( C.StartDeg != 0.0f )
+		{
+			NxVec3 Axis = C.TiltAxis; Axis.normalize();
+			NxQuat Q; Q.fromAngleAxis( C.StartDeg, Axis );
+			Actor->setGlobalOrientationQuat( Q );
+		}
+		Actor->setAngularVelocity( C.W0 );
+		for( int s=1; s<=60; s++ )
+		{
+			if( C.Torque.magnitudeSquared() > 0.0f )
+			{
+				Actor->addTorque( C.Torque );
+			}
+			Step( Scene );
+			if( s % 3 == 0 )
+			{
+				printf( "upright.%s %d", C.Name, s );
+				PrintQuat( Actor->getGlobalOrientationQuat() );
+				PrintVec( Actor->getAngularVelocity() );
+				printf( "\n" );
+			}
+		}
+		GSdk->releaseScene( *Scene );
+	}
+
+	// A limit between two bodies that both move: a soft twist limit, the second body spun towards it.
+	for( int c=0; c<2; c++ )
+	{
+		NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+		NxActor* First = MakeBody( Scene, NxVec3( 0.0f, 0.0f, 0.0f ), 10.0f, NxVec3( 2.0f, 2.0f, 2.0f ) );
+		NxActor* Second = MakeBody( Scene, NxVec3( 0.0f, 0.0f, 1.0f ), 5.0f, NxVec3( 1.0f, 1.0f, 1.0f ) );
+		First->setMaxAngularVelocity( 100.0f );
+		Second->setMaxAngularVelocity( 100.0f );
+		NxD6JointDesc Desc;
+		Desc.actor[0] = First;
+		Desc.actor[1] = Second;
+		Desc.setGlobalAnchor( NxVec3( 0.0f, 0.0f, 0.5f ) );
+		Desc.setGlobalAxis( NxVec3( 0.0f, 0.0f, 1.0f ) );
+		Desc.xMotion = Desc.yMotion = Desc.zMotion = NX_D6JOINT_MOTION_LOCKED;
+		Desc.swing1Motion = Desc.swing2Motion = NX_D6JOINT_MOTION_LOCKED;
+		Desc.twistMotion = NX_D6JOINT_MOTION_LIMITED;
+		Desc.twistLimit.low.value = -20.0f * 3.14159265f / 180.0f;
+		Desc.twistLimit.high.value = 20.0f * 3.14159265f / 180.0f;
+		Desc.twistLimit.low.spring = Desc.twistLimit.high.spring = c ? 50.0f : 0.0f;
+		Desc.twistLimit.low.damping = Desc.twistLimit.high.damping = c ? 5.0f : 0.0f;
+		Scene->createJoint( Desc );
+		Second->setAngularVelocity( NxVec3( 0.0f, 0.0f, 3.0f ) );
+		for( int s=1; s<=60; s++ )
+		{
+			Step( Scene );
+			if( s % 3 == 0 )
+			{
+				printf( "upright.pair.%s %d", c ? "soft" : "hard", s );
+				PrintQuat( First->getGlobalOrientationQuat() );
+				PrintQuat( Second->getGlobalOrientationQuat() );
+				PrintVec( First->getAngularVelocity() );
+				PrintVec( Second->getAngularVelocity() );
+				printf( "\n" );
+			}
+		}
+		GSdk->releaseScene( *Scene );
+	}
+}
+
+/*-----------------------------------------------------------------------------
 	Dominance: two bodies of different dominance groups held together by a joint, one of them pushed.
 -----------------------------------------------------------------------------*/
 
@@ -688,6 +800,7 @@ static const FCase GCases[] =
 	{ "timing",		CaseTiming },
 	{ "drive",		CaseDrive },
 	{ "limit",		CaseLimit },
+	{ "upright",	CaseUpright },
 	{ "dominance",	CaseDominance },
 	{ "wheel",		CaseWheel },
 	{ "contact",	CaseContact },

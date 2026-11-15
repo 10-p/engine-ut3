@@ -105,10 +105,34 @@ kinematic body does nothing. The wheels of a body are passed over in turn, pass 
 and in sub-steps (a force acts in every sub-step of the frame), the cap on angular velocity, sub-steps as the
 engine asks for them.
 
+**Angular limits of a D6 joint** (`probes/limit-law.cpp`, `probes/limit-swing.cpp`; physcall's `limit` and
+`upright` cases, 24 of them, equal to five decimals). A limit is a row like a drive's, with these differences:
+- Its measure is the tangent of a quarter of the angle: the gap is `tan(limit/4) - tan(angle/4)`. The row acts
+  when the gap is below 0.025 (about 5.7 degrees before a small limit), and beyond the limit.
+- It aims at a speed towards the limit of `0.7 x gap / h`: a body turning faster is slowed to that, so it closes
+  0.175 of the remaining gap (in angle) per step and arrives without passing; one beyond the limit is moved back
+  at the same rate. PhysX 3.4 turns freely up to its limit and stops there.
+- With a spring and damper the row is soft exactly as a drive's is (`s = h k + c`, `q = 1 / (1 + h K s)`, target
+  times `h k / s`): the limit holds less, and a torque pushes the body past it to where the passes balance it,
+  several times nearer than the same spring would in PhysX 3.4.
+- It only ever slows the approach, counted over the whole step: the passes before the bodies move and the pass
+  after. That last pass aims at the same speed when the body is short of the limit, and at no speed when beyond.
+- The row sees the step's torques: the library adds forces to the velocities before its rows run.
+- Twist has a row at each end. One swing limited alone is the same row about its axis, to either side. Both
+  swings limited make a cone with one row, about the line the joint's axis is tilted around; its limit in that
+  direction is `1 / (cos^2 / first + sin^2 / second)` in the same measure (15 degrees halfway between limits of
+  10 and 30, where an ellipse has 13.4). An axis that is not tilted has no direction and no row.
+
+The layer runs these rows itself (`NpD6Joint::StepLimits`, the last pass in `PostStep`), as changes of the
+bodies' turning before and after PhysX 3.4's step. A limit with a spring is that row alone (the axis is free in
+PhysX 3.4's joint); a hard limit keeps PhysX 3.4's own limit at it (half as wide again for a cone, whose shape
+differs) for what the row cannot hold within a step, a contact pushing through it.
+
+This is the joint that keeps a vehicle upright (`RB_StayUprightSetup`: both swings limited to 5 degrees with a
+spring of 450 and a damper of 20 on the Manta): before, a vehicle tilted freely to the limit and met a weak
+spring there. The Manta's pitch under full thrust is now the reference's (-951 against -940 units; -1290 before).
+
 **Measured and not yet followed by the layer:**
-- A hard joint limit is approached softly: the body slows before the limit and closes about a fifth of the
-  remaining gap per step; PhysX 3.4 runs into the limit at full speed and stops there. A soft limit (a spring) is
-  several times stiffer and far more lossy in 2.7 than the same numbers in 3.4, as with the drives.
 - The tire: `probes/wheel-tire.cpp` prints what a free body on four wheels loses of a sideways or forward speed
   per step, over speed, stiffness, mass, iterations, brake and motor. Without the clamped model the loss is not
   bounded by the load and grows with the speed; with it, it is a constant per step (0.1145 units of speed for
@@ -123,8 +147,12 @@ engine asks for them.
 - The Goliath's turning (below) and the tire in general. The hover board is compared (`hoverboard.txt`, the
   player riding: within 2 % of the reference in place and speed through 13 s); the other hover and flying
   vehicles, the Leviathan and the Darkwalker's legs have not been run.
-- Ragdolls: drives and dominance now follow the library; joint limits and the slerp drive at large angles do not
-  yet (above), and no ragdoll's motion has been compared as a whole.
+- Ragdolls: drives, dominance and joint limits now follow the library; the slerp drive at large angles does not
+  yet, and no ragdoll's motion has been compared as a whole.
+- A hovering Manta kicked about its own axes (`phystest/manta-tilt.txt`): a pitch kick is answered as on the
+  reference; a roll kick tilts it 30 to 36 % further (4.8 degrees against 3.5), and a yaw kick turns it 13
+  degrees where the reference stops it within a step. Both go with the sideways force of its hover wheels'
+  tires: the tire law, below.
 - Cloth and fluids are not in the layer.
 - Collision data is cooked again at every load (1,723 convex hulls in 0.12 s on vCTF-Sandstorm, 0.17 s in a
   browser): no cache yet.

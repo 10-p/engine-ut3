@@ -244,7 +244,7 @@ public:
 	NxD6JointDesc	Desc;
 	PxD6Joint*		D6;
 
-	NpD6Joint( NpScene* InScene ) : NpJoint( InScene, NX_JOINT_D6 ), D6(0), NumRows(0) { Scale[0] = Scale[1] = 1.0f; }
+	NpD6Joint( NpScene* InScene ) : NpJoint( InScene, NX_JOINT_D6 ), D6(0), NumRows(0), NumLimitRows(0) { Scale[0] = Scale[1] = 1.0f; }
 	/** make the PhysX joint from Desc, or bring it up to Desc */
 	void Apply();
 	/** the drives and the bodies' shares for the step to come: both depend on the bodies as they are now */
@@ -262,6 +262,24 @@ public:
 	};
 	FDriveRow	Rows[6];
 	PxU32		NumRows;
+
+	/**
+	 * An angular limit's row, as the 2.7.3 library runs one (docs/porting/analysis/physx-layer.md): from a
+	 * distance before the limit the speed towards it is held to what closes a share of the gap, softly when the
+	 * limit has a spring; the row only ever slows the approach, counted over the whole step.
+	 */
+	struct FLimitRow
+	{
+		PxVec3	Axis;		// the second body turns about it towards the limit, in the world
+		PxReal	Relax;		// the share of the way to the target one pass takes
+		PxReal	Target;		// the speed towards the limit the passes aim at
+		PxReal	Applied;	// what the row has changed of that speed in this step: never positive
+	};
+	FLimitRow	LimitRows[3];
+	PxU32		NumLimitRows;
+	/** the limits' rows before a step: the passes the library makes before it moves the bodies */
+	void StepLimits( NxReal Dt );
+	void AddLimitRow( struct NpRowBody& Body0, struct NpRowBody& Body1, const PxVec3& Pending, const PxVec3& Axis, PxReal Error, PxReal Spring, PxReal Damping, PxU32 Iterations, PxReal Dt );
 	/** each body's share in the joint: 0 for the body of the lower dominance group */
 	PxReal		Scale[2];
 };
