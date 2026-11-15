@@ -1166,7 +1166,9 @@ void appUpdateTimeAndHandleMaxTickRate()
 		}
 
 		// Get max tick rate based on network settings and current delta time.
-		FLOAT MaxTickRate	= GEngine->GetMaxTickRate( DeltaTime );
+		// (In a page the browser paces the frames, one per display refresh at most: the smoothed rate would wait
+		// inside a frame for a rate it works out from frames that already waited for the display.)
+		FLOAT MaxTickRate	= GEngine->GetMaxTickRate( DeltaTime, !GIsWebPage );
 		FLOAT WaitTime		= 0;
 		// Convert from max FPS to wait time.
 		if( MaxTickRate > 0 )

@@ -2768,6 +2768,24 @@ FLOAT UGameEngine::GetMaxTickRate( FLOAT DeltaTime, UBOOL bAllowFrameRateSmoothi
 		// Clamp FPS into ini defined min/ max range.
 		MaxTickRate = Clamp<FLOAT>( AverageFPS, MinSmoothedFrameRate, MaxSmoothedFrameRate );
 	}
+
+	// [Engine.Engine] FrameRateCap=<fps> caps a client's frame rate (0, the default: no cap); the same key as
+	// engine-uc2 and engine-ut2004 have.
+	if( GIsClient )
+	{
+		static FLOAT FrameRateCap = -1.f;
+		if( FrameRateCap < 0.f )
+		{
+			FrameRateCap = 0.f;
+			GConfig->GetFloat( TEXT("Engine.Engine"), TEXT("FrameRateCap"), FrameRateCap, GEngineIni );
+			FrameRateCap = Max( 0.f, FrameRateCap );
+			debugf( NAME_Init, TEXT("ufront: client frame rate cap %.0f fps%s"), FrameRateCap, FrameRateCap > 0.f ? TEXT("") : TEXT(" (uncapped)") );
+		}
+		if( FrameRateCap > 0.f && (MaxTickRate <= 0.f || FrameRateCap < MaxTickRate) )
+		{
+			MaxTickRate = FrameRateCap;
+		}
+	}
 #endif
 
 	return MaxTickRate;
