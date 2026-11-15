@@ -53,7 +53,7 @@ Kinds: **Q** a question the owner asked that needs an answer, **W** work, **P** 
 | 43 | `-ResX/-ResY` under wine | Is it a problem? An easy fix? | Q | Answer below. | dropped |
 | 44 | Fault after a critical error | Fix it. | W | On Linux and the web an error ends the run once, with its report. Windows (under wine): the second fault came after the report, from statics destroyed at exit that log through a device already gone; the process ends after the report now (`debug assert`, `debug gpf`: one report, exit status 1). | done |
 | 45 | Unreal Console | Fix it. Also: the console and the say line cannot be opened in the Linux game. | W | Second answer: console keys as UT2004 and UC2 have them (tilde opens the console). Say line fixed (the local subsystem allows chat); keys named by position. Done: say line, tilde for the console, keys by position. Open: Unreal Console's constants. Epic's debug channel header is back (untested against the tool). | doing |
-| 46 | Splash and icons | Do we have them? Then use them. | Q+W | Answer below. | open |
+| 46 | Splash and icons | Do we have them? Then use them. | Q+W | Answer below. Done: the Windows exes carry Epic's game and editor icons (`tools/dev/mkres.py` writes the resource file: there is no resource compiler in the toolchain); on Linux the window has the icon and the retail splash bitmap shows while the game loads (`SDL2Splash.cpp`). A run tree needs `UTGame/Splash` for it (`mkrun.sh` copies it). | done |
 | 47 | Shader types missing in the null build | Why is this an issue? | Q | Answer below. | dropped |
 | 48 | ExampleGame content | Retire it. | W | With 26. | done |
 | 49 | Script compiler behaviour | Investigate? What does it bring? | Q | Answer below. | dropped |
@@ -192,8 +192,8 @@ Unreal Console: Epic's header with the port numbers is in the tree under a lower
 is used, with two ports swapped: the fix is to use Epic's.
 
 **46. Splash and icons.** We have them: the icons in Epic's drops, the splash bitmaps in the retail install.
-Windows: the resource file is not compiled today, so the exe has the default icon (the splash already shows when
-the file is present). Linux: no splash and no window icon. Both are done.
+Windows: the exe carries Epic's icons (a resource file written at build time), and the splash shows when the file
+is present. Linux: the window has the icon and the splash shows the same bitmap.
 
 **47. Shader types missing in the null build.** Not an issue: a null renderer never draws them and nothing is
 marked stale. Dropped.

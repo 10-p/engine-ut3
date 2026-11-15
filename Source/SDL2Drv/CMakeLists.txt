@@ -19,6 +19,7 @@ ut3_package(SDL2Drv
     Src/SDL2Client.cpp
     Src/SDL2Drv.cpp
     Src/SDL2Pads.cpp
+    Src/SDL2Splash.cpp
     Src/SDL2Viewport.cpp
   INCLUDES ${UT3_SDL2_INCLUDE_DIR}
   DEPENDS Engine NullAudio

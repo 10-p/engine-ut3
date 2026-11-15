@@ -43,6 +43,9 @@ was added (see `porting/LOG.md`).
 | `Source/IpDrv/Inc/DebugServerDefs.h` | wire constants of the Unreal Console debug channel; Epic's file is not in the drop, the values are ours |
 | `Source/Editor/Src/EditorHeadless.cpp` | what the Editor package takes from UnrealEd, without UnrealEd |
 | `Source/WinDrv/Src/WinSplash.cpp` | the splash window, the same code as in `UnrealEd/Src/Utils.cpp` |
+| `Source/SDL2Drv/Src/SDL2Splash.cpp` | the splash window where the client is SDL's and there is no toolkit: a borderless window with the retail bitmap (`UTGame/Splash/PC/Splash.bmp`) |
+| `Source/SDL2Drv/Src/SDL2Icon.h` | the game's icon as pixels for the SDL window, made from `Source/Launch/Resources/Envy.ico` by `tools/dev/ico2c.py` |
+| `Source/Launch/Resources/Envy.ico`, `EnvyEditor.ico` | Epic's icons (from the May 2009 drop). The Windows exes get them through a resource file that `tools/dev/mkres.py` writes at build time: the toolchain has no resource compiler |
 | `Source/UT3GLDrv/` | the OpenGL renderer: this engine's RHI method list on OpenGL 3.3 core, file for file after `D3D9Drv`, with OpenGL specifics after Epic's later `OpenGLDrv` (2013 drop). `D3D9ToGLSL` translates the game's Direct3D 9 shader bytecode to GLSL and uses nothing of the engine |
 | `Source/SimpleGLDrv/` | the simple OpenGL renderer (`-SIMPLEGLRENDERER`): a driver of its own built on `UT3GLDrv`'s device, drawing the base pass of meshes with Epic's hand-built mobile shaders (`Engine/Shaders/Mobile`) for weak graphics hardware; see `porting/analysis/gles-fallback.md` |
 | `Source/SDL2Drv/` | window, keyboard and mouse on SDL 2 (`SDL2Drv.SDL2Client`), after Epic's `SDLDrv` and the behaviour of `WinDrv`; without a display it uses SDL's dummy video driver. The client of every desktop build, Windows included (`Thirdparty/SDL2` there) |

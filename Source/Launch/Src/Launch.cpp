@@ -38,10 +38,15 @@ UBOOL		GShouldPauseBeforeExit;
 FFPSCounter GFPSCounter;
 #endif 
  
-// !!! FIXME: remove this.
-#if PLATFORM_UNIX && !HAVE_WXWIDGETS
-#define appShowSplash(x) STUBBED("appShowSplash")
-#define appHideSplash() STUBBED("appHideSplash")
+#if PLATFORM_UNIX && !UT3_WITH_UNREALED
+#if UT3_WITH_SDL2 && !PLATFORM_WEB
+// (SDL2Drv's SDL2Splash.cpp)
+extern void appShowSplash( const TCHAR* SplashName );
+extern void appHideSplash();
+#else
+#define appShowSplash(x)
+#define appHideSplash()
+#endif
 #endif
 
 /*-----------------------------------------------------------------------------

@@ -7,6 +7,9 @@
 #include <emscripten/html5.h>
 #endif
 #include "SDL2Drv.h"
+#if !PLATFORM_WEB
+#include "SDL2Icon.h"
+#endif
 #include "EngineUserInterfaceClasses.h"
 
 #if PLATFORM_WEB
@@ -555,6 +558,15 @@ void FSDL2Viewport::Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT I
 				appErrorf(TEXT("SDL_CreateWindow(%ux%u) failed: %s"), CreateSizeX, CreateSizeY, UTF8_TO_TCHAR(SDL_GetError()));
 			}
 			SDL_SetWindowMinimumSize(Window,320,240);
+#if !PLATFORM_WEB
+			// (the game's icon; on Windows the exe's own resource is the window's icon already)
+			SDL_Surface* Icon = SDL_CreateRGBSurfaceFrom( (void*)GUT3Icon, GUT3IconSize, GUT3IconSize, 32, GUT3IconSize * 4, 0x000000ff, 0x0000ff00, 0x00ff0000, 0xff000000 );
+			if( Icon )
+			{
+				SDL_SetWindowIcon( Window, Icon );
+				SDL_FreeSurface( Icon );
+			}
+#endif
 			SDL_GetMouseState(&MouseX,&MouseY);
 		}
 		else

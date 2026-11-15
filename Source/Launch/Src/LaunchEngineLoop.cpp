@@ -72,11 +72,11 @@ extern void AutoGenerateNamesUTEditor();
 extern void AutoGenerateNamesExampleGame();
 extern void AutoGenerateNamesExampleEditor();
 
-// !!! FIXME: remove this.
-// (a build with UnrealEd has both in its Utils.cpp)
-#if PLATFORM_UNIX && !UT3_WITH_UNREALED
-#define appShowSplash(x) STUBBED("appShowSplash")
-void appHideSplash() { STUBBED("appHideSplash"); }
+// (a build with UnrealEd has both in its Utils.cpp, one with the SDL client in SDL2Splash.cpp; a page and a
+// build without a client show no splash)
+#if PLATFORM_UNIX && !UT3_WITH_UNREALED && !(UT3_WITH_SDL2 && !PLATFORM_WEB)
+#define appShowSplash(x)
+void appHideSplash() {}
 #elif PLATFORM_UNIX
 extern void appShowSplash( const TCHAR* SplashName );
 extern void appHideSplash();
