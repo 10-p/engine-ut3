@@ -115,7 +115,8 @@ draws without multisampling whatever `MaxMultisamples` says, `-noglcache` runs w
 `-glwaitforshaders` makes a draw wait for a shader pair that is not ready (the default where the driver cannot say
 whether one is: otherwise the draw is left out until it is), `-gltranscode=astc|etc2` encodes S3TC textures again
 as on a graphics card that reads none, `-glstreamout` lets textures stream out where they would only stream in (a
-page, a transcoding card).
+page, a transcoding card), `-gles` runs the desktop build in an OpenGL ES 3 context (what a page has), and
+`-glwithout=<part of a name>[+<part>]` makes extensions count as absent (`-gles -glwithout=norm16`).
 The renderer is chosen as in the sibling engines: `-UT3GLRENDERER` (`UT3GLDrv`, the default: every material's own
 shaders translated to GLSL), `-SIMPLEGLRENDERER` (`SimpleGLDrv`, a driver of its own built on the first: the base
 pass of static meshes and BSP with Epic's hand-built mobile shaders, `Engine/Shaders/Mobile`, for weak graphics

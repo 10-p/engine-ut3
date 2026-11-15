@@ -32,6 +32,27 @@ static void* OpenGLGetProcAddress(const ANSICHAR* Name)
 /** Whether the context has an extension (named as on the desktop, with "GL_"). */
 static UBOOL OpenGLHasExtension(const ANSICHAR* Name)
 {
+	// -glwithout=<part of a name>[+<part>...]: those extensions count as absent (for trying what the renderer
+	// does on a browser or card that lacks them).
+	static FString Without;
+	static UBOOL bParsed = FALSE;
+	if( !bParsed )
+	{
+		bParsed = TRUE;
+		Parse(appCmdLine(),TEXT("glwithout="),Without);
+	}
+	if( Without.Len() )
+	{
+		TArray<FString> Parts;
+		Without.ParseIntoArray(&Parts,TEXT("+"),TRUE);
+		for( INT PartIndex=0; PartIndex<Parts.Num(); PartIndex++ )
+		{
+			if( FString(ANSI_TO_TCHAR(Name)).InStr(*Parts(PartIndex)) != INDEX_NONE )
+			{
+				return FALSE;
+			}
+		}
+	}
 #if PLATFORM_WEB
 	// (WebGL's names have no "GL_"; asking for one turns it on)
 	return emscripten_webgl_enable_extension(GWebGLContext,strncmp(Name,"GL_",3) == 0 ? Name + 3 : Name);
@@ -559,6 +580,29 @@ void FOpenGLDynamicRHI::InitContext()
 			GOpenGLFormats[PF_DXT5].InternalFormatSRGB = GOpenGLFormats[PF_DXT5].InternalFormat;
 		}
 		debugf(NAME_Init,TEXT("OpenGL ES 2 session: sRGB textures %s, sRGB S3TC textures %s"),bSRGB ? TEXT("yes") : TEXT("read as stored"),bSRGBS3TC ? TEXT("yes") : TEXT("read as stored"));
+	}
+	if( GOpenGLES && !GOpenGLES2 )
+	{
+		// What an OpenGL ES 3.0 / WebGL 2 context has only by extension. (Asking turns an extension on in a page.)
+		if( !OpenGLHasExtension("GL_EXT_color_buffer_float") && !OpenGLHasExtension("GL_EXT_color_buffer_half_float") )
+		{
+			debugf(NAME_Warning,TEXT("OpenGL ES 3: the context cannot draw to float colour targets (EXT_color_buffer_float), which the scene's colour is: the picture will be wrong."));
+		}
+		if( !OpenGLHasExtension("GL_EXT_texture_norm16") )
+		{
+			// (the velocities of motion blur: half floats hold them nearly as well)
+			GOpenGLFormats[PF_G16R16] = GOpenGLFormats[PF_G16R16F];
+			debugf(NAME_Init,TEXT("OpenGL ES 3: no 16-bit normalized textures (EXT_texture_norm16); two-channel ones are half floats."));
+		}
+		// (a desktop driver's OpenGL ES context names its sRGB S3TC formats in other extensions)
+		if( bS3TC && !OpenGLHasExtension("GL_EXT_texture_compression_s3tc_srgb") && !OpenGLHasExtension("GL_WEBGL_compressed_texture_s3tc_srgb")
+			&& (PLATFORM_WEB || (!OpenGLHasExtension("GL_NV_sRGB_formats") && !OpenGLHasExtension("GL_EXT_texture_sRGB"))) )
+		{
+			GOpenGLFormats[PF_DXT1].InternalFormatSRGB = GOpenGLFormats[PF_DXT1].InternalFormat;
+			GOpenGLFormats[PF_DXT3].InternalFormatSRGB = GOpenGLFormats[PF_DXT3].InternalFormat;
+			GOpenGLFormats[PF_DXT5].InternalFormatSRGB = GOpenGLFormats[PF_DXT5].InternalFormat;
+			debugf(NAME_Init,TEXT("OpenGL ES 3: no sRGB S3TC textures; they are read as they are stored (the picture is much too bright)."));
+		}
 	}
 	// S3TC textures where the card reads none (a phone's): encoded again as ASTC, else as ETC2, when uploaded.
 	// -gltranscode=astc|etc2 does that where the card reads S3TC too.
