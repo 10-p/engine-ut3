@@ -812,11 +812,26 @@ start to level on DM-Deck with an empty cache fetched 300 MB in 12.8 s (LZO: 367
 own disk); from a filled cache 8.7 s against 8.4 s, which is what the stronger compression costs to decode here,
 and the browser's cache for it is 819 MB against 1,016.
 
-**Where the graphics card is the limit.** The front end's fixed-view benchmark (1920x1080, a player in the level)
-reported 12 frames a second on this machine, where the pinned view at 1280x720 gives 88. It is the card (a Quadro
-P620, 2 GB), not the port: at 1920x1080 and the highest quality the Linux build draws the same pinned view of
-DM-Deck at 25 frames a second (frames of 21 to 59 ms), the page in the test browser at 20 with frames as fast as
-they come (8 to 110 ms: the engine's thread hands frames over faster than the card finishes them, and the browser
-holds it back in bursts) and at 11 when the browser paces it. At 1280x720 nothing waits for the card. So on a small
-card the size of the picture decides, the page's render scale is the setting that answers it, and a page loses about
-a fifth to the browser's graphics process once the card is the limit.
+**A card with its memory full, and what 1920x1080 really costs.** The front end's fixed-view benchmark
+(1920x1080, a player in the level) reported 12 frames a second on this machine, where the pinned view at 1280x720
+gives 80 to 88. That was the machine, not the port: the card (a Quadro P620, 2 GB) had 1.7 GB of its memory in use
+before the game started (by what is not known; it was free again half an hour later, 350 MB in use), and the top
+quality level's four samples per pixel at that size did not fit in the rest. In that state the Linux build drew
+the pinned view of DM-Deck at 13 to 25 frames a second, the page at 11 to 20, and the Linux build died five times
+inside the driver (`glXMakeCurrent`, as the rendering thread gave the context back for the window's resize); with
+the memory free it ran every time. `nvidia-smi` before a measurement says which state the card is in.
+With the card's memory free, at the highest quality level, the same view, frames as fast as they come:
+
+| | 1280x720 | 1920x1080 | 1920x1080, one sample per pixel |
+|---|---|---|---|
+| Linux build, UT3GL | 133 | 122 (the card fully busy) | 154 |
+| Linux build, SimpleGL | 147 | 135 | |
+| page (test browser), UT3GL | 80 | 57 (the card half busy) | 64 |
+| page (test browser), SimpleGL | 119 | 47 | 52 |
+
+The page is not limited by the card at either size: its frame takes 5 ms more at the larger size where the Linux
+build's takes 0.7, which is the test browser's own handling of a larger picture and has not been looked into.
+SimpleGL draws 2,200 times a frame with its simple shaders and still 2,500 times with translated ones (depth,
+shadows, lights, translucency): faster in the page at the smaller size, slower at the larger, and not yet the
+light renderer it is meant to be. A page always takes the top quality level, four samples per pixel included
+(`appGetCompatibilityLevel` for Unix answers 5 for every machine).
