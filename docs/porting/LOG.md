@@ -811,3 +811,12 @@ The Linux build draws the pinned view of DM-Deck from that tree as from the inst
 start to level on DM-Deck with an empty cache fetched 300 MB in 12.8 s (LZO: 367 MB, 13.3 s, from this machine's
 own disk); from a filled cache 8.7 s against 8.4 s, which is what the stronger compression costs to decode here,
 and the browser's cache for it is 819 MB against 1,016.
+
+**Where the graphics card is the limit.** The front end's fixed-view benchmark (1920x1080, a player in the level)
+reported 12 frames a second on this machine, where the pinned view at 1280x720 gives 88. It is the card (a Quadro
+P620, 2 GB), not the port: at 1920x1080 and the highest quality the Linux build draws the same pinned view of
+DM-Deck at 25 frames a second (frames of 21 to 59 ms), the page in the test browser at 20 with frames as fast as
+they come (8 to 110 ms: the engine's thread hands frames over faster than the card finishes them, and the browser
+holds it back in bursts) and at 11 when the browser paces it. At 1280x720 nothing waits for the card. So on a small
+card the size of the picture decides, the page's render scale is the setting that answers it, and a page loses about
+a fifth to the browser's graphics process once the card is the limit.
