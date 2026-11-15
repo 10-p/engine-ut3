@@ -680,6 +680,12 @@ FTextureResource* UTexture2D::CreateResource()
 	// Only allow streaming if enabled on the engine level.
 	bIsStreamable = bIsStreamable && (!GEngine || GEngine->bUseTextureStreaming);
 
+	// (the file this texture's larger mips are read from during play)
+	if( bIsStreamable )
+	{
+		appAsyncIOWillRead( Filename );
+	}
+
 	// number of levels in the packed miptail
 	INT NumMipTailLevels = Max(0,Mips.Num() - MipTailBaseIdx);
 

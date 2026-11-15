@@ -852,7 +852,16 @@ void FAsyncIOSystemBase::FulfillCompressedRead( const FAsyncIORequest& IORequest
 								(Padding > 0) ? TRUE : FALSE
 											);
 		// Add to queued work pool for processing.
-		GThreadPool->AddQueuedWork( Uncompressor );
+		// (a thread that fulfills its own requests uncompresses here too: it would only wait for the pool to)
+		if( GAsyncIOInline )
+		{
+			Uncompressor->DoWork();
+			Uncompressor->Dispose();
+		}
+		else
+		{
+			GThreadPool->AddQueuedWork( Uncompressor );
+		}
 
 		// Advance destination pointer.
 		UncompressedBuffer += CompressionChunks[CurrentChunkIndex].UncompressedSize;
@@ -1090,6 +1099,26 @@ void FAsyncIOSystemBase::ConstrainBandwidth( INT BytesRead, FLOAT ReadTime )
  */
 /** TRUE when the IO system has no thread: requests are fulfilled by the thread that makes them, as they are made. */
 UBOOL GAsyncIOInline = FALSE;
+
+void appAsyncIOWillRead( const FString& FileName )
+{
+	static TArray<FString> FilesSeen;
+	if( !GAsyncIOInline || !FileName.Len() || FilesSeen.ContainsItem(FileName) )
+	{
+		return;
+	}
+	FilesSeen.AddItem(FileName);
+	FArchive* Reader = GFileManager->CreateFileReader( *FileName );
+	if( Reader )
+	{
+		BYTE First = 0;
+		if( Reader->TotalSize() > 0 )
+		{
+			Reader->Serialize( &First, 1 );
+		}
+		delete Reader;
+	}
+}
 
 UBOOL FAsyncIOSystemBase::Init()
 {

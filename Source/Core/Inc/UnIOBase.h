@@ -213,6 +213,13 @@ struct FAsyncIOHandle
 /** TRUE when the IO system has no thread: requests are fulfilled by the thread that makes them, as they are made. */
 extern UBOOL GAsyncIOInline;
 
+/**
+ * Says that requests for parts of this file will follow later, during play. Where requests are fulfilled by the
+ * thread that makes them (GAsyncIOInline) and a file's first read may have to bring the file from far away (a
+ * page: the whole file comes over the network), that wait is taken here, once per file: called while loading.
+ */
+extern void appAsyncIOWillRead( const FString& FileName );
+
 struct FAsyncIOSystemBase : public FIOSystem, FRunnable
 {
 	// FAsyncIOSystem interface.
