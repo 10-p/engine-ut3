@@ -1451,10 +1451,12 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 	// Initialize the RHI.
 #if UT3_WITH_GL
 	{
-		// the renderer this build has beside the null one
+		// the renderers this build has beside the null one: UT3GL, and SimpleGL when the run's choice is that one
+		// (-SIMPLEGLRENDERER: the switch, or the choice an earlier run kept, see RenderChoice.h)
 		extern FDynamicRHI* UT3GLCreateRHI();
+		extern FDynamicRHI* SimpleGLCreateRHI();
 		extern FDynamicRHI* (*GCreatePlatformRHI)();
-		GCreatePlatformRHI = &UT3GLCreateRHI;
+		GCreatePlatformRHI = ParseParam(appCmdLine(),TEXT("SIMPLEGLRENDERER")) ? &SimpleGLCreateRHI : &UT3GLCreateRHI;
 	}
 #endif
 	RHIInit();

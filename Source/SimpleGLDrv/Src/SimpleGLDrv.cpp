@@ -1,78 +1,27 @@
 /*=============================================================================
-	UT3GLSimple.cpp: the simple shader tier.
+	SimpleGLDrv.cpp: the simple OpenGL renderer (-SIMPLEGLRENDERER).
 
-	With -simpleshaders the base pass of a static mesh or a BSP surface whose material fits is drawn with Epic's
-	hand-built mobile shader pair (Engine/Shaders/Mobile/DefaultVertexShader.msf and DefaultPixelShader.msf, the
-	OpenGL ES 2 path of the later engine) instead of the material's own translated shaders: one small program per
-	set of features in place of a program per material. The engine goes on as before: it binds the material's
-	shaders and fills their registers and samplers. This file takes what the mobile program needs from there,
-	by the names of the Direct3D constant tables, which are the names the mobile shader's uniforms have.
+	The base pass of a static mesh or a BSP surface whose material fits is drawn with Epic's hand-built mobile
+	shader pair (Engine/Shaders/Mobile/DefaultVertexShader.msf and DefaultPixelShader.msf, the OpenGL ES 2 path of
+	the later engine) instead of the material's own translated shaders: one small program per set of features in
+	place of a program per material. The engine goes on as before: it binds the material's shaders and fills their
+	registers and samplers. This file takes what the mobile program needs from there, by the names of the
+	Direct3D constant tables, which are the names the mobile shader's uniforms have.
 
 	What a material is to the mobile shader (its base texture, its mask, how alpha is made) comes from the
-	engine (SimpleMaterial.h). Everything the tier does not cover is drawn by the translated shaders.
+	engine (SimpleMaterial.h). Everything this renderer does not cover is drawn as UT3GLDrv draws it.
 =============================================================================*/
 
-#include "UT3GLDrvPrivate.h"
+#include "Engine.h"
+#include "SimpleGLDrv.h"
 #include "SimpleMaterial.h"
 
-/** -simpleshaders: set before the first shader is made. */
-UBOOL GOpenGLSimpleShaders = FALSE;
+/** The simple renderer that exists. */
+static FSimpleGLDynamicRHI* GSimpleGLRHI = NULL;
 
-/*-----------------------------------------------------------------------------
-	The names of a Direct3D shader's constants.
------------------------------------------------------------------------------*/
-
-void OpenGLParseConstantTable(const TArray<BYTE>& Code,TArray<FOpenGLNamedConstant>& OutConstants)
+FDynamicRHI* SimpleGLCreateRHI()
 {
-	const DWORD* Tokens = (const DWORD*)&Code(0);
-	const INT NumTokens = Code.Num() / 4;
-	for( INT TokenIndex=1; TokenIndex<NumTokens; )
-	{
-		const DWORD Token = Tokens[TokenIndex];
-		if( (Token & 0xFFFF) != 0xFFFE )
-		{
-			break;
-		}
-		const INT Length = Token >> 16;
-		const BYTE* Body = (const BYTE*)&Tokens[TokenIndex + 1];
-		if( Length >= 8 && Body[0] == 'C' && Body[1] == 'T' && Body[2] == 'A' && Body[3] == 'B' )
-		{
-			// D3DXSHADER_CONSTANTTABLE, then one D3DXSHADER_CONSTANTINFO of 20 bytes per constant; offsets from the table.
-			const BYTE* Table = Body + 4;
-			const INT TableBytes = Length * 4 - 4;
-			const DWORD* Header = (const DWORD*)Table;
-			const DWORD Count = Header[3], InfoOffset = Header[4];
-			for( DWORD Index=0; Index<Count && (INT)(InfoOffset + (Index + 1) * 20) <= TableBytes; Index++ )
-			{
-				const BYTE* Info = Table + InfoOffset + Index * 20;
-				const DWORD NameOffset = *(const DWORD*)Info;
-				const WORD RegisterSet = *(const WORD*)(Info + 4);
-				if( (INT)NameOffset >= TableBytes || (RegisterSet != 2 && RegisterSet != 3) )
-				{
-					continue;
-				}
-				FOpenGLNamedConstant Constant;
-				appStrncpyANSI(Constant.Name,(const ANSICHAR*)Table + NameOffset,ARRAY_COUNT(Constant.Name));
-				Constant.bSampler = RegisterSet == 3;
-				Constant.Index = *(const WORD*)(Info + 6);
-				Constant.Count = *(const WORD*)(Info + 8);
-				OutConstants.AddItem(Constant);
-			}
-		}
-		TokenIndex += 1 + Length;
-	}
-}
-
-const FOpenGLNamedConstant* FOpenGLShaderBase::FindConstant(const ANSICHAR* Name,UBOOL bSampler) const
-{
-	for( INT Index=0; Index<NamedConstants.Num(); Index++ )
-	{
-		if( NamedConstants(Index).bSampler == bSampler && !strcmp(NamedConstants(Index).Name,Name) )
-		{
-			return &NamedConstants(Index);
-		}
-	}
-	return NULL;
+	return new FSimpleGLDynamicRHI();
 }
 
 /*-----------------------------------------------------------------------------
@@ -81,18 +30,19 @@ const FOpenGLNamedConstant* FOpenGLShaderBase::FindConstant(const ANSICHAR* Name
 
 static void OpenGLSimpleMaterialHook(const FSimpleMaterialInfo* Info,DWORD PassFlags,FPixelShaderRHIParamRef PixelShaderRHI)
 {
-	if( GOpenGLRHI )
+	if( GSimpleGLRHI )
 	{
 		DYNAMIC_CAST_OPENGLRESOURCE(PixelShader,PixelShader);
-		GOpenGLRHI->SimpleMaterial = Info;
-		GOpenGLRHI->SimplePassFlags = PassFlags;
-		GOpenGLRHI->SimplePixelShader = PixelShader;
+		GSimpleGLRHI->SimpleMaterial = Info;
+		GSimpleGLRHI->SimplePassFlags = PassFlags;
+		GSimpleGLRHI->SimplePixelShader = PixelShader;
 	}
 }
 
-void FOpenGLDynamicRHI::InitSimpleShaders()
+FSimpleGLDynamicRHI::FSimpleGLDynamicRHI()
 {
-	bSimpleShaders = GOpenGLSimpleShaders;
+	GSimpleGLRHI = this;
+	GOpenGLKeepConstantNames = TRUE;
 	SimpleMaterial = NULL;
 	SimplePassFlags = 0;
 	SimplePixelShader = NULL;
@@ -100,11 +50,8 @@ void FOpenGLDynamicRHI::InitSimpleShaders()
 	NumSimpleDraws = NumSimplePrograms = NumOtherDraws = 0;
 	bSimpleCensus = ParseParam(appCmdLine(),TEXT("simplecensus"));
 	appMemzero(NumDrawsByReason,sizeof(NumDrawsByReason));
-	if( bSimpleShaders )
-	{
-		GRHISimpleMaterialHook = OpenGLSimpleMaterialHook;
-		debugf(NAME_Init,TEXT("OpenGL renderer: the simple shader tier is on (base passes of meshes through Engine/Shaders/Mobile)"));
-	}
+	GRHISimpleMaterialHook = OpenGLSimpleMaterialHook;
+	debugf(NAME_Init,TEXT("SimpleGL renderer: base passes of meshes are drawn with the engine's simple shaders (Engine/Shaders/Mobile)"));
 }
 
 /*-----------------------------------------------------------------------------
@@ -216,7 +163,7 @@ static GLuint CompileMobileShader(GLenum Kind,const TArray<ANSICHAR>& Text,DWORD
 	return Object;
 }
 
-FOpenGLSimpleProgram* FOpenGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Features)
+FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Features)
 {
 	FOpenGLSimpleProgram* Program = SimplePrograms.FindRef(Features);
 	if( Program )
@@ -410,7 +357,7 @@ const TCHAR* GSimpleReasonNames[SR_Count] =
 #define SIMPLE_MISSING(What) if( bSimpleCensus ) { debugf(TEXT("simplecensus: a binding lacks %s (pass flags 0x%x)"),What,SimplePassFlags); }
 
 /** Finds, once per bound shader state and material, whether the tier draws them and with what. */
-void FOpenGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
+void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 {
 	FOpenGLBoundShaderState* State = CurrentBoundShaderState;
 	FOpenGLVertexShader* VertexShader = State->VertexShader;
@@ -554,7 +501,7 @@ void FOpenGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	}
 }
 
-FOpenGLSimpleProgram* FOpenGLDynamicRHI::PrepareSimpleProgram()
+FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 {
 	FOpenGLBoundShaderState* State = CurrentBoundShaderState;
 	FOpenGLVertexShader* VertexShader = State->VertexShader;
@@ -699,4 +646,44 @@ FOpenGLSimpleProgram* FOpenGLDynamicRHI::PrepareSimpleProgram()
 	}
 	NumSimpleDraws++;
 	return Program;
+}
+
+/*-----------------------------------------------------------------------------
+	The hooks of the OpenGL driver this one is built on.
+-----------------------------------------------------------------------------*/
+
+UBOOL FSimpleGLDynamicRHI::PrepareSubstituteProgram()
+{
+	if( PrepareSimpleProgram() != NULL )
+	{
+		return TRUE;
+	}
+	NumOtherDraws++;
+	return FALSE;
+}
+
+/** Says now and then how much the simple shaders drew. */
+void FSimpleGLDynamicRHI::EndFrameReport()
+{
+	static INT Frames = 0;
+	static INT DrawsAtLastReport = 0;
+	static INT OtherDrawsAtLastReport = 0;
+	if( ++Frames % 120 == 0 )
+	{
+		debugf(TEXT("Simple shader tier: %i draws a frame with %i mobile programs, %i draws a frame by translated shaders"),
+			(NumSimpleDraws - DrawsAtLastReport) / 120,NumSimplePrograms,(NumOtherDraws - OtherDrawsAtLastReport) / 120);
+		DrawsAtLastReport = NumSimpleDraws;
+		OtherDrawsAtLastReport = NumOtherDraws;
+		if( bSimpleCensus )
+		{
+			for( INT Reason=1; Reason<ARRAY_COUNT(NumDrawsByReason); Reason++ )
+			{
+				if( NumDrawsByReason[Reason] )
+				{
+					debugf(TEXT("simplecensus: %5.1f draws a frame left to the translated shaders: %s"),NumDrawsByReason[Reason] / 120.0f,GSimpleReasonNames[Reason]);
+					NumDrawsByReason[Reason] = 0;
+				}
+			}
+		}
+	}
 }

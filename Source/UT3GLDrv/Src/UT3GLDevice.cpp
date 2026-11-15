@@ -182,10 +182,6 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI():
 		appErrorf(TEXT("SDL cannot open a display for the OpenGL renderer (%s). -nullrhi runs without one."),UTF8_TO_TCHAR(SDL_GetError()));
 	}
 	GOpenGLES = PLATFORM_WEB || ParseParam(appCmdLine(),TEXT("gles"));
-	// -simpleshaders: base passes of meshes through Epic's hand-built mobile shaders (UT3GLSimple.cpp).
-	extern UBOOL GOpenGLSimpleShaders;
-	GOpenGLSimpleShaders = ParseParam(appCmdLine(),TEXT("simpleshaders"));
-	InitSimpleShaders();
 #if !PLATFORM_WEB
 	if( GOpenGLES )
 	{
@@ -658,33 +654,7 @@ void FOpenGLDynamicRHI::BeginDrawingViewport(FViewportRHIParamRef ViewportRHI)
 
 void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOOL bPresent,UBOOL bLockToVsync)
 {
-	// The simple shader tier says now and then how much it drew.
-	if( bSimpleShaders )
-	{
-		static INT Frames = 0;
-		static INT DrawsAtLastReport = 0;
-		static INT OtherDrawsAtLastReport = 0;
-		if( ++Frames % 120 == 0 )
-		{
-			debugf(TEXT("Simple shader tier: %i draws a frame with %i mobile programs, %i draws a frame by translated shaders"),
-				(NumSimpleDraws - DrawsAtLastReport) / 120,NumSimplePrograms,(NumOtherDraws - OtherDrawsAtLastReport) / 120);
-			DrawsAtLastReport = NumSimpleDraws;
-			OtherDrawsAtLastReport = NumOtherDraws;
-			if( bSimpleCensus )
-			{
-				// (the reasons' names are UT3GLSimple.cpp's)
-				extern const TCHAR* GSimpleReasonNames[];
-				for( INT Reason=1; Reason<ARRAY_COUNT(NumDrawsByReason); Reason++ )
-				{
-					if( NumDrawsByReason[Reason] )
-					{
-						debugf(TEXT("simplecensus: %5.1f draws a frame left to the translated shaders: %s"),NumDrawsByReason[Reason] / 120.0f,GSimpleReasonNames[Reason]);
-						NumDrawsByReason[Reason] = 0;
-					}
-				}
-			}
-		}
-	}
+	EndFrameReport();
 	DYNAMIC_CAST_OPENGLRESOURCE(Viewport,Viewport);
 
 	check(DrawingViewport.GetReference() == Viewport);

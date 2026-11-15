@@ -306,8 +306,8 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 	{
 		return FALSE;
 	}
-	// The simple shader tier draws what it covers with a hand-built program; the rest follows.
-	const UBOOL bSimple = bSimpleShaders && PrepareSimpleProgram() != NULL;
+	// A driver built on this one draws what it covers with a program of its own; the rest follows.
+	const UBOOL bSimple = PrepareSubstituteProgram();
 	FOpenGLProgram* Program = bSimple ? NULL : GetProgram(CurrentBoundShaderState);
 	if( !bSimple && (!Program || !Program->Program) )
 	{
@@ -324,7 +324,6 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 		return FALSE;
 	}
 	GOpenGLTraceDraws++;
-	NumOtherDraws += bSimple ? 0 : 1;
 
 	if( !bSimple )
 	{

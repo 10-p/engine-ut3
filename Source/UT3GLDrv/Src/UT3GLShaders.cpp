@@ -11,6 +11,65 @@ void OpenGLTraceBreak()
 	Count++;
 }
 
+UBOOL GOpenGLKeepConstantNames = FALSE;
+
+/*-----------------------------------------------------------------------------
+	The names of a Direct3D shader's constants.
+-----------------------------------------------------------------------------*/
+
+void OpenGLParseConstantTable(const TArray<BYTE>& Code,TArray<FOpenGLNamedConstant>& OutConstants)
+{
+	const DWORD* Tokens = (const DWORD*)&Code(0);
+	const INT NumTokens = Code.Num() / 4;
+	for( INT TokenIndex=1; TokenIndex<NumTokens; )
+	{
+		const DWORD Token = Tokens[TokenIndex];
+		if( (Token & 0xFFFF) != 0xFFFE )
+		{
+			break;
+		}
+		const INT Length = Token >> 16;
+		const BYTE* Body = (const BYTE*)&Tokens[TokenIndex + 1];
+		if( Length >= 8 && Body[0] == 'C' && Body[1] == 'T' && Body[2] == 'A' && Body[3] == 'B' )
+		{
+			// D3DXSHADER_CONSTANTTABLE, then one D3DXSHADER_CONSTANTINFO of 20 bytes per constant; offsets from the table.
+			const BYTE* Table = Body + 4;
+			const INT TableBytes = Length * 4 - 4;
+			const DWORD* Header = (const DWORD*)Table;
+			const DWORD Count = Header[3], InfoOffset = Header[4];
+			for( DWORD Index=0; Index<Count && (INT)(InfoOffset + (Index + 1) * 20) <= TableBytes; Index++ )
+			{
+				const BYTE* Info = Table + InfoOffset + Index * 20;
+				const DWORD NameOffset = *(const DWORD*)Info;
+				const WORD RegisterSet = *(const WORD*)(Info + 4);
+				if( (INT)NameOffset >= TableBytes || (RegisterSet != 2 && RegisterSet != 3) )
+				{
+					continue;
+				}
+				FOpenGLNamedConstant Constant;
+				appStrncpyANSI(Constant.Name,(const ANSICHAR*)Table + NameOffset,ARRAY_COUNT(Constant.Name));
+				Constant.bSampler = RegisterSet == 3;
+				Constant.Index = *(const WORD*)(Info + 6);
+				Constant.Count = *(const WORD*)(Info + 8);
+				OutConstants.AddItem(Constant);
+			}
+		}
+		TokenIndex += 1 + Length;
+	}
+}
+
+const FOpenGLNamedConstant* FOpenGLShaderBase::FindConstant(const ANSICHAR* Name,UBOOL bSampler) const
+{
+	for( INT Index=0; Index<NamedConstants.Num(); Index++ )
+	{
+		if( NamedConstants(Index).bSampler == bSampler && !strcmp(NamedConstants(Index).Name,Name) )
+		{
+			return &NamedConstants(Index);
+		}
+	}
+	return NULL;
+}
+
 FOpenGLShaderBase::FOpenGLShaderBase(const TArray<BYTE>& Code)
 :	bTranslated(FALSE)
 ,	Shader(0)
@@ -19,9 +78,7 @@ FOpenGLShaderBase::FOpenGLShaderBase(const TArray<BYTE>& Code)
 {
 	CodeHash = ((QWORD)appMemCrc(&Code(0),Code.Num(),0) << 32) | appMemCrc(&Code(0),Code.Num(),0x9E3779B9);
 	SimpleKind = 0;
-	extern UBOOL GOpenGLSimpleShaders;
-	extern void OpenGLParseConstantTable(const TArray<BYTE>& Code,TArray<FOpenGLNamedConstant>& OutConstants);
-	if( GOpenGLSimpleShaders )
+	if( GOpenGLKeepConstantNames )
 	{
 		OpenGLParseConstantTable(Code,NamedConstants);
 	}

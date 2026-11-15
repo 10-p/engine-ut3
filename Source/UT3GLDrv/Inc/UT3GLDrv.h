@@ -441,10 +441,10 @@ class FOpenGLShaderBase : public FRefCountedObject
 {
 public:
 	FD3D9ToGLSLShader Translation;
-	/** The bytecode's constant table, kept when the simple shader tier is on (it feeds its programs by name). */
+	/** The bytecode's constant table, kept for a driver that feeds programs of its own by name (GOpenGLKeepConstantNames). */
 	TArray<FOpenGLNamedConstant> NamedConstants;
 	const FOpenGLNamedConstant* FindConstant(const ANSICHAR* Name,UBOOL bSampler=FALSE) const;
-	/** A vertex shader the simple tier can stand in for (1), or not (2); 0 until it has been looked at. */
+	/** For the simple driver: a vertex shader it can stand in for (1), or not (2); 0 until it has been looked at. */
 	BYTE SimpleKind;
 	UBOOL bTranslated;
 	/** Pixel shaders are compiled once; a vertex shader is compiled for the pixel shader it is linked with. */
@@ -468,35 +468,6 @@ class FOpenGLPixelShader : public FOpenGLShaderBase, public TDynamicRHIResource<
 {
 public:
 	FOpenGLPixelShader(const TArray<BYTE>& Code) : FOpenGLShaderBase(Code) {}
-};
-
-/**
- * A program of the simple shader tier: Epic's hand-built mobile shader pair (Engine/Shaders/Mobile) compiled for
- * one set of features, with the locations of what it is fed.
- */
-struct FOpenGLSimpleProgram
-{
-	GLuint	Program;
-	GLint	LocalToWorld, LocalToProjection, LocalToWorldRotation, ViewProjection;
-	GLint	LightmapCoordinateScaleBias, LightMapScale, UpperSkyColor, LowerSkyColor, TextureTransform;
-	GLint	AlphaTestRef, PosFix;
-	GLint	TextureBase, TextureLightmap, TextureMask, TextureEmissive, ConstantEmissiveColor;
-};
-
-/** What the simple tier found for a bound shader state and a material: the program and where its inputs are. */
-struct FOpenGLSimpleBinding
-{
-	/** What it was found for: the shaders' bytecode, the material's description and the pass. */
-	QWORD	VertexHash, PixelHash;
-	const struct FSimpleMaterialInfo* Material;
-	DWORD	PassFlags;
-	/** NULL: these shaders with this material are drawn by the translated program (Reason says why: ESimpleReason). */
-	FOpenGLSimpleProgram* Program;
-	BYTE	Reason;
-	DWORD	Features;
-	/** Registers and texture units, -1 for none. */
-	SWORD	LocalToWorld, LightMapScale, LightMapCoordinateScaleBias, UpperSkyColor, LowerSkyColor;
-	SWORD	BaseUnit, LightMapUnit, MaskUnit, EmissiveUnit;
 };
 
 /** A vertex and a pixel shader linked. */
@@ -561,7 +532,7 @@ public:
 	UINT GetSizeY() const { return SizeY; }
 	UBOOL IsFullscreen() const { return bIsFullscreen; }
 
-private:
+protected:
 	FOpenGLDynamicRHI* RHI;
 	void* WindowHandle;
 	UINT SizeX;
@@ -682,7 +653,7 @@ public:
 	/** Rebinds the framebuffer of the current render targets, after a detour. */
 	void RestoreFramebuffer();
 
-private:
+protected:
 
 	/** The number of bytes in each shader register. */
 	static const UINT NumBytesPerShaderRegister = sizeof(FLOAT) * 4;
@@ -815,26 +786,12 @@ private:
 	FOpenGLProgram* GetProgram(FOpenGLBoundShaderState* BoundShaderState);
 
 public:
-	// The simple shader tier (UT3GLSimple.cpp): base passes of meshes drawn with Epic's hand-built mobile shaders.
-	UBOOL bSimpleShaders;
-	/** The material and pass the engine last set pixel shader parameters for, and that pixel shader. */
-	const struct FSimpleMaterialInfo* SimpleMaterial;
-	DWORD SimplePassFlags;
-	FOpenGLPixelShader* SimplePixelShader;
-	TMap<DWORD,FOpenGLSimpleProgram*> SimplePrograms;
-	TMap<QWORD,FOpenGLSimpleBinding> SimpleBindings;
-	void ResolveSimpleBinding(FOpenGLSimpleBinding& Binding);
-	TArray<ANSICHAR> MobileCommon, MobileVertexPrefix, MobilePixelPrefix, MobileVertexBody, MobilePixelBody;
-	UBOOL bMobileSourcesLoaded, bMobileSourcesMissing;
-	INT NumSimpleDraws, NumSimplePrograms, NumOtherDraws;
-	/** -simplecensus: why draws were left to the translated shaders, counted per reason (ESimpleReason). */
-	UBOOL bSimpleCensus;
-	INT NumDrawsByReason[16];
-	void InitSimpleShaders();
-	/** The simple program for the bound shaders and the current material, made current and fed; NULL: draw as usual. */
-	FOpenGLSimpleProgram* PrepareSimpleProgram();
-	FOpenGLSimpleProgram* FindOrBuildSimpleProgram(DWORD Features);
-private:
+	// A driver built on this one that draws some draws with programs of its own (SimpleGLDrv).
+	/** TRUE: the program for the draw being prepared is current and fed; FALSE: the bound shaders' program draws it. */
+	virtual UBOOL PrepareSubstituteProgram() { return FALSE; }
+	/** Called as a frame ends. */
+	virtual void EndFrameReport() {}
+protected:
 	/** Links (or finds) the program of a pair of shaders. */
 	FOpenGLProgram* FindOrLinkProgram(FOpenGLShaderBase* VertexShader,FOpenGLShaderBase* PixelShader,UBOOL bAhead);
 	void LoadProgramCache();
@@ -850,6 +807,11 @@ private:
 	/** Samples per pixel a surface created with these flags gets. */
 	UINT GetNumSamples(DWORD Flags,BYTE Format);
 };
+
+/** Set by a driver that feeds programs of its own by name (SimpleGLDrv), before the first shader is made: shaders keep the names of their constants. */
+extern UBOOL GOpenGLKeepConstantNames;
+/** The names of a Direct3D shader's constants, from its constant table. */
+void OpenGLParseConstantTable(const TArray<BYTE>& Code,TArray<FOpenGLNamedConstant>& OutConstants);
 
 /** Reports OpenGL errors raised since the last check (debug aid; -glcheck). */
 extern UBOOL GOpenGLCheckErrors;
