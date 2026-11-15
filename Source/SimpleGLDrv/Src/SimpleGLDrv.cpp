@@ -39,7 +39,10 @@ static void OpenGLSimpleMaterialHook(const FSimpleMaterialInfo* Info,DWORD PassF
 	}
 }
 
+// -gles2: the renderer asks for an OpenGL ES 2.0 session (WebGL 1 in a browser). Not yet its default: the shaders'
+// text for that session is not written yet (docs/porting/analysis/gles-fallback.md).
 FSimpleGLDynamicRHI::FSimpleGLDynamicRHI()
+:	FOpenGLDynamicRHI( ParseParam(appCmdLine(),TEXT("gles2")) )
 {
 	GSimpleGLRHI = this;
 	GOpenGLKeepConstantNames = TRUE;

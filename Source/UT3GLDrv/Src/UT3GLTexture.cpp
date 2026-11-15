@@ -35,12 +35,24 @@ FOpenGLTextureBase::FOpenGLTextureBase(GLenum InTarget,UINT InSizeX,UINT InSizeY
 
 	GL.GenTextures(1,&Texture);
 	GOpenGLRHI->BindScratchTexture(Target,Texture);
+	AppliedWrapS = AppliedWrapT = AppliedMinFilter = AppliedMagFilter = 0;
+	AppliedAnisotropy = 1.0f;
+	if( GOpenGLES2 )
+	{
+		// (no sampler objects and no level count there: the texture is given its filtering as it is bound)
+		GL.TexParameteri(Target,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+		GL.TexParameteri(Target,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+		AppliedMinFilter = AppliedMagFilter = GL_NEAREST;
+	}
+	else
+	{
 	GL.TexParameteri(Target,GL_TEXTURE_MAX_LEVEL,NumMips - 1);
 	// (samplers come from sampler objects; these only keep the texture usable without one)
 	GL.TexParameteri(Target,GL_TEXTURE_MIN_FILTER,NumMips > 1 ? GL_NEAREST_MIPMAP_NEAREST : GL_NEAREST);
 	GL.TexParameteri(Target,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+	}
 	// (WebGL 2 has no swizzle: there the components a format lacks read 0, 0, 1, which the game's shaders do not look at)
-	if( !PLATFORM_WEB && (GLFormat.Swizzle[0] != GL_RED || GLFormat.Swizzle[1] != GL_GREEN || GLFormat.Swizzle[2] != GL_BLUE || GLFormat.Swizzle[3] != GL_ALPHA) )
+	if( !PLATFORM_WEB && !GOpenGLES2 && (GLFormat.Swizzle[0] != GL_RED || GLFormat.Swizzle[1] != GL_GREEN || GLFormat.Swizzle[2] != GL_BLUE || GLFormat.Swizzle[3] != GL_ALPHA) )
 	{
 		GL.TexParameteri(Target,GL_TEXTURE_SWIZZLE_R,GLFormat.Swizzle[0]);
 		GL.TexParameteri(Target,GL_TEXTURE_SWIZZLE_G,GLFormat.Swizzle[1]);
@@ -79,7 +91,8 @@ FOpenGLTextureBase::FOpenGLTextureBase(GLenum InTarget,UINT InSizeX,UINT InSizeY
 				}
 				else
 				{
-					GL.TexImage2D(FaceTarget,MipIndex,InternalFormat,MipSizeX,MipSizeY,0,GLFormat.Format,GLFormat.Type,NULL);
+					// (OpenGL ES 2.0: the format given with the data is the internal format, sRGB ones too)
+					GL.TexImage2D(FaceTarget,MipIndex,InternalFormat,MipSizeX,MipSizeY,0,GOpenGLES2 ? InternalFormat : GLFormat.Format,GLFormat.Type,NULL);
 				}
 			}
 		}
@@ -221,7 +234,8 @@ void FOpenGLTextureBase::Unlock(GLenum FaceTarget,UINT MipIndex)
 							Exchange(Pixel[0],Pixel[2]);
 						}
 					}
-					GL.TexSubImage2D(FaceTarget,MipIndex,0,0,MipSizeX,MipSizeY,GLFormat.Format,GLFormat.Type,&TheLock->Data(0));
+					// (OpenGL ES 2.0: an sRGB texture's data is named by its sRGB format)
+					GL.TexSubImage2D(FaceTarget,MipIndex,0,0,MipSizeX,MipSizeY,(GOpenGLES2 && bSRGB) ? GLFormat.InternalFormatSRGB : GLFormat.Format,GLFormat.Type,&TheLock->Data(0));
 				}
 				OpenGLCheckError(TEXT("texture upload"));
 				if( OPENGL_CHECKING && GLFormat.bCompressed && !GOpenGLES )

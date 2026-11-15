@@ -68,6 +68,7 @@
 	F(void, CompressedTexImage2D, (GLenum, GLint, GLenum, GLsizei, GLsizei, GLint, GLsizei, const void*)) \
 	F(void, CompressedTexSubImage2D, (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLsizei, const void*)) \
 	F(void, TexParameteri, (GLenum, GLenum, GLint)) \
+	F(void, TexParameterf, (GLenum, GLenum, GLfloat)) \
 	F(void, GetTexImage, (GLenum, GLint, GLenum, GLenum, void*)) \
 	F(void, GetCompressedTexImage, (GLenum, GLint, void*)) \
 	F(void, PixelStorei, (GLenum, GLint)) \
@@ -158,6 +159,16 @@ extern FOpenGLFunctions GL;
  */
 extern UBOOL GOpenGLES;
 
+/**
+ * The context is OpenGL ES 2.0 (WebGL 1 in a browser): what the simple renderer asks for. On top of GOpenGLES:
+ * - GLSL ES 1.00 shader text;
+ * - no sampler objects (filtering and addressing are set on each texture as it is bound), no texture storage
+ *   call, no vertex array objects, no instanced draws, no occlusion queries, no program binaries;
+ * - one framebuffer binding point and no blit: copies are a quad drawn with a small program;
+ * - formats without sized names; float colour targets by extension.
+ */
+extern UBOOL GOpenGLES2;
+
 // Constants of extensions that are everywhere but not in every header.
 #ifndef GL_COMPRESSED_RGBA_S3TC_DXT1_EXT
 #define GL_COMPRESSED_RGBA_S3TC_DXT1_EXT		0x83F1
@@ -187,10 +198,13 @@ class FOpenGLDynamicRHI;
 class FOpenGLSamplerState : public FRefCountedObject, public TDynamicRHIResource<RRT_SamplerState>
 {
 public:
-	/** The sampler object. */
+	/** The sampler object (none in an OpenGL ES 2 context). */
 	GLuint Sampler;
+	/** What the state asks for, for a context without sampler objects. */
+	GLenum WrapS, WrapT, MinFilter, MagFilter;
+	FLOAT Anisotropy;
 
-	FOpenGLSamplerState() : Sampler(0) {}
+	FOpenGLSamplerState() : Sampler(0), WrapS(0), WrapT(0), MinFilter(0), MagFilter(0), Anisotropy(1.0f) {}
 	~FOpenGLSamplerState();
 };
 
@@ -340,6 +354,9 @@ public:
 	UINT	NumMips;
 	UBOOL	bSRGB;
 	UBOOL	bDynamic;
+	/** GOpenGLES2: the filtering and addressing last set on the texture itself (0: none yet). */
+	GLenum	AppliedWrapS, AppliedWrapT, AppliedMinFilter, AppliedMagFilter;
+	FLOAT	AppliedAnisotropy;
 
 	/** The memory handed out by a lock of one mip of one face; several mips can be locked at a time. */
 	struct FLock
@@ -596,7 +613,7 @@ public:
 	friend class FOpenGLViewport;
 
 	/** Initialization constructor. */
-	FOpenGLDynamicRHI();
+	FOpenGLDynamicRHI(UBOOL bES2Session = FALSE);
 
 	/** Destructor. */
 	~FOpenGLDynamicRHI();
@@ -652,6 +669,13 @@ public:
 
 	/** Rebinds the framebuffer of the current render targets, after a detour. */
 	void RestoreFramebuffer();
+	/**
+	 * GOpenGLES2: draws a part of a 2D texture (in texture coordinates) over a rectangle of the framebuffer that is
+	 * bound, with nothing but the copy enabled, and puts the states it changed back.
+	 */
+	void DrawCopyQuad(FOpenGLTextureBase* Source,FLOAT U0,FLOAT V0,FLOAT U1,FLOAT V1,INT X,INT Y,INT SizeX,INT SizeY,UBOOL bLinear);
+	/** GOpenGLES2: filtering and addressing of a sampler state set on the texture bound to the active unit. */
+	void ApplySamplerToTexture(FOpenGLTextureBase* Texture,const FOpenGLSamplerState* State);
 
 protected:
 
@@ -693,6 +717,10 @@ protected:
 	/** Framebuffer objects for copying from one texture to another. */
 	GLuint ScratchReadFramebuffer;
 	GLuint ScratchDrawFramebuffer;
+	/** GOpenGLES2: the program and the quad of DrawCopyQuad. */
+	GLuint CopyProgram;
+	GLint CopyProgramUV;
+	GLuint CopyVertexBuffer;
 
 	/** Programs linked so far; the generation changes when one is deleted. */
 	TMap<FOpenGLProgramKey,FOpenGLProgram*> Programs;

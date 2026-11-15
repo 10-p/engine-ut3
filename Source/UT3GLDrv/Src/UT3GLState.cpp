@@ -74,7 +74,7 @@ static GLenum TranslateBlendFactor(EBlendFactor BlendFactor)
 
 FOpenGLSamplerState::~FOpenGLSamplerState()
 {
-	if( Sampler && GOpenGLRHI )
+	if( Sampler && GOpenGLRHI && GL.DeleteSamplers )
 	{
 		GL.DeleteSamplers(1,&Sampler);
 	}
@@ -83,32 +83,92 @@ FOpenGLSamplerState::~FOpenGLSamplerState()
 FSamplerStateRHIRef FOpenGLDynamicRHI::CreateSamplerState(const FSamplerStateInitializerRHI& Initializer)
 {
 	FOpenGLSamplerState* SamplerState = new FOpenGLSamplerState;
-	GL.GenSamplers(1,&SamplerState->Sampler);
-	const GLuint Sampler = SamplerState->Sampler;
-	GL.SamplerParameteri(Sampler,GL_TEXTURE_WRAP_S,TranslateAddressMode(Initializer.AddressU));
-	GL.SamplerParameteri(Sampler,GL_TEXTURE_WRAP_T,TranslateAddressMode(Initializer.AddressV));
-	GL.SamplerParameteri(Sampler,GL_TEXTURE_WRAP_R,TranslateAddressMode(Initializer.AddressW));
+	SamplerState->WrapS = TranslateAddressMode(Initializer.AddressU);
+	SamplerState->WrapT = TranslateAddressMode(Initializer.AddressV);
 	switch(Initializer.Filter)
 	{
 	case SF_AnisotropicLinear:
 		// Trilinear filtering isn't used with anisotropic filtering unless the settings ask for it, as in D3D9Drv.
-		GL.SamplerParameteri(Sampler,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
-		GL.SamplerParameteri(Sampler,GL_TEXTURE_MIN_FILTER,GSystemSettings.bUseTrilinearFiltering ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR_MIPMAP_NEAREST);
+		SamplerState->MagFilter = GL_LINEAR;
+		SamplerState->MinFilter = GSystemSettings.bUseTrilinearFiltering ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR_MIPMAP_NEAREST;
 		if( GSystemSettings.MaxAnisotropy > 1 && MaxAnisotropy > 1.0f )
 		{
-			GL.SamplerParameterf(Sampler,GL_TEXTURE_MAX_ANISOTROPY_EXT,Min<FLOAT>(Clamp(GSystemSettings.MaxAnisotropy,1,16),MaxAnisotropy));
+			SamplerState->Anisotropy = Min<FLOAT>(Clamp(GSystemSettings.MaxAnisotropy,1,16),MaxAnisotropy);
 		}
 		break;
 	case SF_Linear:
-		GL.SamplerParameteri(Sampler,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
-		GL.SamplerParameteri(Sampler,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+		SamplerState->MagFilter = GL_LINEAR;
+		SamplerState->MinFilter = GL_LINEAR_MIPMAP_LINEAR;
 		break;
-	case SF_Nearest:
-		GL.SamplerParameteri(Sampler,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-		GL.SamplerParameteri(Sampler,GL_TEXTURE_MIN_FILTER,GL_NEAREST_MIPMAP_NEAREST);
+	default:
+		SamplerState->MagFilter = GL_NEAREST;
+		SamplerState->MinFilter = GL_NEAREST_MIPMAP_NEAREST;
 		break;
 	}
+	if( GL.GenSamplers )
+	{
+		GL.GenSamplers(1,&SamplerState->Sampler);
+		const GLuint Sampler = SamplerState->Sampler;
+		GL.SamplerParameteri(Sampler,GL_TEXTURE_WRAP_S,SamplerState->WrapS);
+		GL.SamplerParameteri(Sampler,GL_TEXTURE_WRAP_T,SamplerState->WrapT);
+		GL.SamplerParameteri(Sampler,GL_TEXTURE_WRAP_R,TranslateAddressMode(Initializer.AddressW));
+		GL.SamplerParameteri(Sampler,GL_TEXTURE_MAG_FILTER,SamplerState->MagFilter);
+		GL.SamplerParameteri(Sampler,GL_TEXTURE_MIN_FILTER,SamplerState->MinFilter);
+		if( SamplerState->Anisotropy > 1.0f )
+		{
+			GL.SamplerParameterf(Sampler,GL_TEXTURE_MAX_ANISOTROPY_EXT,SamplerState->Anisotropy);
+		}
+	}
 	return SamplerState;
+}
+
+/**
+ * Without sampler objects a texture carries its own filtering and addressing. OpenGL ES 2.0 samples black from a
+ * texture whose levels do not go down to one texel when the filter asks for levels, and from one whose size is not
+ * a power of two unless it is clamped and read without levels: such textures get what they can have.
+ */
+void FOpenGLDynamicRHI::ApplySamplerToTexture(FOpenGLTextureBase* Texture,const FOpenGLSamplerState* State)
+{
+	GLenum WrapS = State ? State->WrapS : GL_CLAMP_TO_EDGE;
+	GLenum WrapT = State ? State->WrapT : GL_CLAMP_TO_EDGE;
+	GLenum MinFilter = State ? State->MinFilter : GL_NEAREST;
+	GLenum MagFilter = State ? State->MagFilter : GL_NEAREST;
+	const FLOAT Anisotropy = State ? State->Anisotropy : 1.0f;
+	const UBOOL bPowerOfTwo = !(Texture->SizeX & (Texture->SizeX - 1)) && !(Texture->SizeY & (Texture->SizeY - 1));
+	const UBOOL bAllLevels = Texture->NumMips > 1 && (Max(Texture->SizeX,Texture->SizeY) >> (Texture->NumMips - 1)) <= 1;
+	if( !bPowerOfTwo )
+	{
+		WrapS = WrapT = GL_CLAMP_TO_EDGE;
+	}
+	if( !bPowerOfTwo || !bAllLevels )
+	{
+		MinFilter = (MinFilter == GL_NEAREST || MinFilter == GL_NEAREST_MIPMAP_NEAREST) ? GL_NEAREST : GL_LINEAR;
+	}
+	if( Texture->AppliedWrapS != WrapS )
+	{
+		GL.TexParameteri(Texture->Target,GL_TEXTURE_WRAP_S,WrapS);
+		Texture->AppliedWrapS = WrapS;
+	}
+	if( Texture->AppliedWrapT != WrapT )
+	{
+		GL.TexParameteri(Texture->Target,GL_TEXTURE_WRAP_T,WrapT);
+		Texture->AppliedWrapT = WrapT;
+	}
+	if( Texture->AppliedMinFilter != MinFilter )
+	{
+		GL.TexParameteri(Texture->Target,GL_TEXTURE_MIN_FILTER,MinFilter);
+		Texture->AppliedMinFilter = MinFilter;
+	}
+	if( Texture->AppliedMagFilter != MagFilter )
+	{
+		GL.TexParameteri(Texture->Target,GL_TEXTURE_MAG_FILTER,MagFilter);
+		Texture->AppliedMagFilter = MagFilter;
+	}
+	if( Texture->AppliedAnisotropy != Anisotropy && MaxAnisotropy > 1.0f )
+	{
+		GL.TexParameterf(Texture->Target,GL_TEXTURE_MAX_ANISOTROPY_EXT,Anisotropy);
+		Texture->AppliedAnisotropy = Anisotropy;
+	}
 }
 
 FRasterizerStateRHIRef FOpenGLDynamicRHI::CreateRasterizerState(const FRasterizerStateInitializerRHI& Initializer)

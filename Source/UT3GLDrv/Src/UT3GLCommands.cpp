@@ -105,7 +105,14 @@ void FOpenGLDynamicRHI::SetSamplerState(FPixelShaderRHIParamRef PixelShaderRHI,U
 	{
 		GL.BindTexture(NewTexture->Target,NewTexture->Texture);
 	}
-	GL.BindSampler(TextureIndex,NewState ? NewState->Sampler : 0);
+	if( GL.BindSampler )
+	{
+		GL.BindSampler(TextureIndex,NewState ? NewState->Sampler : 0);
+	}
+	else if( NewTexture )
+	{
+		ApplySamplerToTexture(NewTexture,NewState);
+	}
 }
 
 void FOpenGLDynamicRHI::SetVertexShaderParameter(FVertexShaderRHIParamRef VertexShaderRHI,UINT BufferIndex,UINT BaseIndex,UINT NumBytes,const void* NewValue)
@@ -202,7 +209,11 @@ FOpenGLOcclusionQuery::FOpenGLOcclusionQuery()
 ,	bResultIsCached(FALSE)
 ,	bIssued(FALSE)
 {
-	GL.GenQueries(1,&Query);
+	// (an OpenGL ES 2.0 context has no queries: there everything asked about counts as seen)
+	if( GL.GenQueries )
+	{
+		GL.GenQueries(1,&Query);
+	}
 }
 
 FOpenGLOcclusionQuery::~FOpenGLOcclusionQuery()
@@ -238,6 +249,13 @@ UBOOL FOpenGLDynamicRHI::GetOcclusionQueryResult(FOcclusionQueryRHIParamRef Occl
 		}
 		else
 		{
+			if( !GL.GetQueryObjectuiv )
+			{
+				OcclusionQuery->Result = 1;
+				OcclusionQuery->bResultIsCached = TRUE;
+				OutNumPixels = OcclusionQuery->Result;
+				return TRUE;
+			}
 			GLuint bAvailable = GL_TRUE;
 			// (in a browser a result only arrives once this thread has been back in its event loop: never wait)
 			if( !bWait || PLATFORM_WEB )
@@ -266,13 +284,19 @@ void FOpenGLDynamicRHI::BeginOcclusionQuery(FOcclusionQueryRHIParamRef Occlusion
 {
 	DYNAMIC_CAST_OPENGLRESOURCE(OcclusionQuery,OcclusionQuery);
 	// (OpenGL ES counts no samples: it says whether any passed, and the result is 1 or 0)
-	GL.BeginQuery(GOpenGLES ? GL_ANY_SAMPLES_PASSED : GL_SAMPLES_PASSED,OcclusionQuery->Query);
+	if( GL.BeginQuery )
+	{
+		GL.BeginQuery(GOpenGLES ? GL_ANY_SAMPLES_PASSED : GL_SAMPLES_PASSED,OcclusionQuery->Query);
+	}
 }
 
 void FOpenGLDynamicRHI::EndOcclusionQuery(FOcclusionQueryRHIParamRef OcclusionQueryRHI)
 {
 	DYNAMIC_CAST_OPENGLRESOURCE(OcclusionQuery,OcclusionQuery);
-	GL.EndQuery(GOpenGLES ? GL_ANY_SAMPLES_PASSED : GL_SAMPLES_PASSED);
+	if( GL.EndQuery )
+	{
+		GL.EndQuery(GOpenGLES ? GL_ANY_SAMPLES_PASSED : GL_SAMPLES_PASSED);
+	}
 	OcclusionQuery->bIssued = TRUE;
 }
 
@@ -412,7 +436,7 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 	const DWORD DivisorChanged = (InstancedMask ^ InstancedAttribMask) & AttribMask;
 	for( INT Location=0; DivisorChanged >> Location; Location++ )
 	{
-		if( DivisorChanged & (1 << Location) )
+		if( (DivisorChanged & (1 << Location)) && GL.VertexAttribDivisor )
 		{
 			GL.VertexAttribDivisor(Location,(InstancedMask >> Location) & 1);
 		}
@@ -454,7 +478,7 @@ void FOpenGLDynamicRHI::DrawIndexedPrimitive(FIndexBufferRHIParamRef IndexBuffer
 	if( PrepareDraw(BaseVertexIndex,0,0) )
 	{
 		GL.BindBuffer(GL_ELEMENT_ARRAY_BUFFER,IndexBuffer->Buffer);
-		if( PendingInstances > 1 )
+		if( PendingInstances > 1 && GL.DrawElementsInstanced )
 		{
 			static UBOOL bLogged = FALSE;
 			if( !bLogged )

@@ -26,7 +26,7 @@ FOpenGLSurface::~FOpenGLSurface()
 
 UINT FOpenGLDynamicRHI::GetNumSamples(DWORD Flags,BYTE Format)
 {
-	if( !(Flags & TargetSurfCreate_Multisample) || GSystemSettings.MaxMultiSamples <= 1 || ParseParam(appCmdLine(),TEXT("nomsaa")) )
+	if( !(Flags & TargetSurfCreate_Multisample) || GSystemSettings.MaxMultiSamples <= 1 || !GL.RenderbufferStorageMultisample || ParseParam(appCmdLine(),TEXT("nomsaa")) )
 	{
 		return 1;
 	}
@@ -143,7 +143,7 @@ GLuint FOpenGLDynamicRHI::GetFramebuffer(FOpenGLSurface* Color,FOpenGLSurface* D
 		GL.FramebufferRenderbuffer(GL_FRAMEBUFFER,(Color && IsDepthFormat(Color->Format)) ? GL_DEPTH_ATTACHMENT : GL_COLOR_ATTACHMENT0,GL_RENDERBUFFER,Key.ColorRenderbuffer);
 	}
 	const UBOOL bHasColor = Color && !IsDepthFormat(Color->Format);
-	if( !bHasColor )
+	if( !bHasColor && GL.DrawBuffers )
 	{
 		const GLenum None = GL_NONE;
 		GL.DrawBuffers(1,&None);
@@ -153,6 +153,12 @@ GLuint FOpenGLDynamicRHI::GetFramebuffer(FOpenGLSurface* Color,FOpenGLSurface* D
 	if( Key.DepthTexture )
 	{
 		GL.FramebufferTexture2D(GL_FRAMEBUFFER,DepthAttachment,Depth->AttachTarget,Key.DepthTexture,0);
+	}
+	else if( Key.DepthRenderbuffer && GOpenGLES2 && !PLATFORM_WEB && Key.bDepthHasStencil )
+	{
+		// (OpenGL ES 2.0 has no attachment point for both: the one render buffer goes to each)
+		GL.FramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,Key.DepthRenderbuffer);
+		GL.FramebufferRenderbuffer(GL_FRAMEBUFFER,GL_STENCIL_ATTACHMENT,GL_RENDERBUFFER,Key.DepthRenderbuffer);
 	}
 	else if( Key.DepthRenderbuffer )
 	{
@@ -187,7 +193,7 @@ void FOpenGLDynamicRHI::SetRenderTarget(FSurfaceRHIParamRef NewRenderTargetRHI, 
 	{
 		// what the target that is left holds in its middle
 		FLOAT Pixel[4] = { -1.0f, -1.0f, -1.0f, -1.0f };
-		GL.BindFramebuffer(GL_READ_FRAMEBUFFER,CurrentFramebuffer);
+		GL.BindFramebuffer(GOpenGLES2 ? GL_FRAMEBUFFER : GL_READ_FRAMEBUFFER,CurrentFramebuffer);
 		GL.ReadPixels(CurrentRenderTarget->SizeX / 2,CurrentRenderTarget->SizeY / 2,1,1,GL_RGBA,GL_FLOAT,Pixel);
 		debugf(TEXT("gltrace: leaving %s %ux%u%s after %i draws (%i skipped): middle = %g %g %g %g"),GPixelFormats[CurrentRenderTarget->Format].Name,
 			CurrentRenderTarget->SizeX,CurrentRenderTarget->SizeY,CurrentRenderTarget->bBackBuffer ? TEXT(" (back buffer)") : TEXT(""),
@@ -333,7 +339,11 @@ void FOpenGLDynamicRHI::AttachRenderbufferToScratch(GLenum FramebufferTarget,GLu
 	{
 		GL.FramebufferRenderbuffer(FramebufferTarget,GL_COLOR_ATTACHMENT0,GL_RENDERBUFFER,Renderbuffer);
 	}
-	if( FramebufferTarget == GL_READ_FRAMEBUFFER )
+	if( !GL.DrawBuffers )
+	{
+		// (OpenGL ES 2.0: one colour attachment, nothing to choose)
+	}
+	else if( FramebufferTarget == GL_READ_FRAMEBUFFER )
 	{
 		GL.ReadBuffer(bDepth ? GL_NONE : GL_COLOR_ATTACHMENT0);
 	}
@@ -353,7 +363,11 @@ void FOpenGLDynamicRHI::AttachToScratch(GLenum FramebufferTarget,FOpenGLTextureB
 	const UBOOL bDepth = IsDepthFormat(Texture->Format);
 	GL.FramebufferTexture2D(FramebufferTarget,GL_COLOR_ATTACHMENT0,bDepth ? GL_TEXTURE_2D : FaceTarget,bDepth ? 0 : Texture->Texture,0);
 	GL.FramebufferTexture2D(FramebufferTarget,GL_DEPTH_ATTACHMENT,bDepth ? FaceTarget : GL_TEXTURE_2D,bDepth ? Texture->Texture : 0,0);
-	if( FramebufferTarget == GL_READ_FRAMEBUFFER )
+	if( !GL.DrawBuffers )
+	{
+		// (OpenGL ES 2.0: one colour attachment, nothing to choose)
+	}
+	else if( FramebufferTarget == GL_READ_FRAMEBUFFER )
 	{
 		GL.ReadBuffer(bDepth ? GL_NONE : GL_COLOR_ATTACHMENT0);
 	}
@@ -406,6 +420,21 @@ void FOpenGLDynamicRHI::CopyToResolveTarget(FSurfaceRHIParamRef SourceSurfaceRHI
 		Y1 = ResolveParams.Y1;
 		X2 = ResolveParams.X2;
 		Y2 = ResolveParams.Y2;
+	}
+
+	if( GOpenGLES2 )
+	{
+		// No blit there: the part is drawn into the destination, texel for texel. (A depth format cannot be.)
+		if( SourceSurface->Texture2D && !IsDepthFormat(SourceSurface->Format) && !IsDepthFormat(Destination->Format) )
+		{
+			GL.BindFramebuffer(GL_FRAMEBUFFER,ScratchDrawFramebuffer);
+			AttachToScratch(GL_FRAMEBUFFER,Destination,DestinationTarget);
+			FOpenGLTextureBase* Source = SourceSurface->Texture2D;
+			DrawCopyQuad(Source,(FLOAT)X1 / Source->SizeX,(FLOAT)Y1 / Source->SizeY,(FLOAT)X2 / Source->SizeX,(FLOAT)Y2 / Source->SizeY,X1,Y1,X2 - X1,Y2 - Y1,FALSE);
+			RestoreFramebuffer();
+			OpenGLCheckError(TEXT("CopyToResolveTarget"));
+		}
+		return;
 	}
 
 	// Both textures hold their rows in the same order: a plain copy.
@@ -462,18 +491,19 @@ void FOpenGLDynamicRHI::ReadSurfaceData(FSurfaceRHIParamRef SurfaceRHI,UINT MinX
 	OutData.Add(SizeX * SizeY * sizeof(FColor));
 
 	// Read what a sampler of the surface's texture would see.
-	GL.BindFramebuffer(GL_READ_FRAMEBUFFER,ScratchReadFramebuffer);
+	const GLenum ReadTarget = GOpenGLES2 ? GL_FRAMEBUFFER : GL_READ_FRAMEBUFFER;
+	GL.BindFramebuffer(ReadTarget,ScratchReadFramebuffer);
 	if( Surface->ResolveTargetTextureCube )
 	{
-		AttachToScratch(GL_READ_FRAMEBUFFER,Surface->ResolveTargetTextureCube,GL_TEXTURE_CUBE_MAP_POSITIVE_X + CubeFace);
+		AttachToScratch(ReadTarget,Surface->ResolveTargetTextureCube,GL_TEXTURE_CUBE_MAP_POSITIVE_X + CubeFace);
 	}
 	else if( Surface->ResolveTargetTexture2D )
 	{
-		AttachToScratch(GL_READ_FRAMEBUFFER,Surface->ResolveTargetTexture2D,GL_TEXTURE_2D);
+		AttachToScratch(ReadTarget,Surface->ResolveTargetTexture2D,GL_TEXTURE_2D);
 	}
 	else if( Surface->Texture2D )
 	{
-		AttachToScratch(GL_READ_FRAMEBUFFER,Surface->Texture2D,GL_TEXTURE_2D);
+		AttachToScratch(ReadTarget,Surface->Texture2D,GL_TEXTURE_2D);
 	}
 	else
 	{
@@ -538,4 +568,108 @@ void FOpenGLDynamicRHI::ReadSurfaceData(FSurfaceRHIParamRef SurfaceRHI,UINT MinX
 	}
 	RestoreFramebuffer();
 	OpenGLCheckError(TEXT("ReadSurfaceData"));
+}
+
+/*-----------------------------------------------------------------------------
+	Copies in a context without glBlitFramebuffer (GOpenGLES2).
+-----------------------------------------------------------------------------*/
+
+void FOpenGLDynamicRHI::DrawCopyQuad(FOpenGLTextureBase* Source,FLOAT U0,FLOAT V0,FLOAT U1,FLOAT V1,INT X,INT Y,INT SizeX,INT SizeY,UBOOL bLinear)
+{
+	if( !CopyProgram )
+	{
+		static const ANSICHAR* VertexText =
+			"attribute vec2 a_pos;\nuniform vec4 u_uv;\nvarying vec2 v_uv;\n"
+			"void main()\n{\n\tv_uv = u_uv.xy + a_pos * u_uv.zw;\n\tgl_Position = vec4(a_pos * 2.0 - 1.0, 0.0, 1.0);\n}\n";
+		static const ANSICHAR* PixelText =
+			"precision highp float;\nuniform sampler2D u_tex;\nvarying vec2 v_uv;\n"
+			"void main()\n{\n\tgl_FragColor = texture2D(u_tex, v_uv);\n}\n";
+		const GLuint VertexShader = GL.CreateShader(GL_VERTEX_SHADER);
+		GL.ShaderSource(VertexShader,1,&VertexText,NULL);
+		GL.CompileShader(VertexShader);
+		const GLuint PixelShader = GL.CreateShader(GL_FRAGMENT_SHADER);
+		GL.ShaderSource(PixelShader,1,&PixelText,NULL);
+		GL.CompileShader(PixelShader);
+		CopyProgram = GL.CreateProgram();
+		GL.AttachShader(CopyProgram,VertexShader);
+		GL.AttachShader(CopyProgram,PixelShader);
+		GL.BindAttribLocation(CopyProgram,0,"a_pos");
+		GL.LinkProgram(CopyProgram);
+		GLint bLinked = 0;
+		GL.GetProgramiv(CopyProgram,GL_LINK_STATUS,&bLinked);
+		if( !bLinked )
+		{
+			appErrorf(TEXT("The OpenGL renderer's copy program does not link."));
+		}
+		GL.DeleteShader(VertexShader);
+		GL.DeleteShader(PixelShader);
+		GL.UseProgram(CopyProgram);
+		GL.Uniform1i(GL.GetUniformLocation(CopyProgram,"u_tex"),0);
+		CopyProgramUV = GL.GetUniformLocation(CopyProgram,"u_uv");
+		static const FLOAT Corners[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f };
+		GL.GenBuffers(1,&CopyVertexBuffer);
+		GL.BindBuffer(GL_ARRAY_BUFFER,CopyVertexBuffer);
+		GL.BufferData(GL_ARRAY_BUFFER,sizeof(Corners),Corners,GL_STATIC_DRAW);
+	}
+
+	// Nothing but the copy: the states the engine set are read, turned off, and put back.
+	static const GLenum Capabilities[4] = { GL_DEPTH_TEST, GL_BLEND, GL_CULL_FACE, GL_STENCIL_TEST };
+	GLint WasEnabled[4] = { 0, 0, 0, 0 };
+	for( INT Index=0; Index<4; Index++ )
+	{
+		GL.GetIntegerv(Capabilities[Index],&WasEnabled[Index]);
+		if( WasEnabled[Index] )
+		{
+			GL.Disable(Capabilities[Index]);
+		}
+	}
+	GL.Disable(GL_SCISSOR_TEST);
+	GL.ColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+	GL.Viewport(X,Y,SizeX,SizeY);
+
+	GL.UseProgram(CopyProgram);
+	CurrentProgram = CopyProgram;
+	const FLOAT UV[4] = { U0, V0, U1 - U0, V1 - V0 };
+	GL.Uniform4fv(CopyProgramUV,1,UV);
+	GL.ActiveTexture(GL_TEXTURE0);
+	GL.BindTexture(GL_TEXTURE_2D,Source->Texture);
+	FOpenGLSamplerState CopySampler;
+	CopySampler.WrapS = CopySampler.WrapT = GL_CLAMP_TO_EDGE;
+	CopySampler.MinFilter = CopySampler.MagFilter = bLinear ? GL_LINEAR : GL_NEAREST;
+	ApplySamplerToTexture(Source,&CopySampler);
+
+	GL.BindBuffer(GL_ARRAY_BUFFER,CopyVertexBuffer);
+	GL.VertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,NULL);
+	for( INT Location=0; (EnabledAttribMask | 1) >> Location; Location++ )
+	{
+		const UBOOL bEnabled = (EnabledAttribMask >> Location) & 1;
+		if( Location == 0 && !bEnabled )
+		{
+			GL.EnableVertexAttribArray(0);
+		}
+		else if( Location != 0 && bEnabled )
+		{
+			GL.DisableVertexAttribArray(Location);
+		}
+	}
+	EnabledAttribMask = 1;
+	GL.DrawArrays(GL_TRIANGLE_STRIP,0,4);
+
+	for( INT Index=0; Index<4; Index++ )
+	{
+		if( WasEnabled[Index] )
+		{
+			GL.Enable(Capabilities[Index]);
+		}
+	}
+	if( bScissorEnabled )
+	{
+		GL.Enable(GL_SCISSOR_TEST);
+	}
+	GL.ColorMask(
+		(ColorWriteMask & CW_RED) ? GL_TRUE : GL_FALSE,
+		(ColorWriteMask & CW_GREEN) ? GL_TRUE : GL_FALSE,
+		(ColorWriteMask & CW_BLUE) ? GL_TRUE : GL_FALSE,
+		(ColorWriteMask & CW_ALPHA) ? GL_TRUE : GL_FALSE);
+	GL.Viewport(ViewportX,ViewportY,ViewportSizeX,ViewportSizeY);
 }

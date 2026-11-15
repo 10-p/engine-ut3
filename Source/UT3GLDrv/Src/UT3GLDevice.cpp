@@ -88,6 +88,7 @@ void OpenGLCheckError(const TCHAR* Where)
 }
 
 UBOOL GOpenGLES = FALSE;
+UBOOL GOpenGLES2 = FALSE;
 
 static void SetFormat(EPixelFormat Format,GLenum InternalFormat,GLenum InternalFormatSRGB,GLenum GLFormat,GLenum Type,UBOOL bCompressed,UBOOL bDepth,GLint G = GL_GREEN,GLint B = GL_BLUE,GLint A = GL_ALPHA,GLint R = GL_RED)
 {
@@ -107,7 +108,7 @@ static void SetFormat(EPixelFormat Format,GLenum InternalFormat,GLenum InternalF
 	GPixelFormats[Format].Supported = InternalFormat != 0;
 }
 
-FOpenGLDynamicRHI::FOpenGLDynamicRHI():
+FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	Context(NULL),
 	DeviceWindow(NULL),
 	DrawWindow(NULL),
@@ -119,6 +120,9 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI():
 	CurrentFramebuffer(0),
 	ScratchReadFramebuffer(0),
 	ScratchDrawFramebuffer(0),
+	CopyProgram(0),
+	CopyProgramUV(-1),
+	CopyVertexBuffer(0),
 	ProgramGeneration(1),
 	CurrentProgram(0),
 	bProgramCacheDirty(FALSE),
@@ -181,12 +185,13 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI():
 	{
 		appErrorf(TEXT("SDL cannot open a display for the OpenGL renderer (%s). -nullrhi runs without one."),UTF8_TO_TCHAR(SDL_GetError()));
 	}
-	GOpenGLES = PLATFORM_WEB || ParseParam(appCmdLine(),TEXT("gles"));
+	GOpenGLES2 = bES2Session;
+	GOpenGLES = PLATFORM_WEB || GOpenGLES2 || ParseParam(appCmdLine(),TEXT("gles"));
 #if !PLATFORM_WEB
 	if( GOpenGLES )
 	{
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_ES);
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,GOpenGLES2 ? 2 : 3);
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,0);
 	}
 	else
@@ -217,7 +222,7 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI():
 	GSupportsFetch4 = FALSE;
 	GSupportsFPFiltering = TRUE;
 	// (instanced draws and per-instance attributes are in OpenGL 3.3 and in OpenGL ES 3.0)
-	GSupportsVertexInstancing = TRUE;
+	GSupportsVertexInstancing = !GOpenGLES2;
 	GVertexElementsCanShareStreamOffset = TRUE;
 
 	GVertexElementTypeSupport.SetSupported( VET_PackedNormal, TRUE );
@@ -260,6 +265,30 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI():
 		GOpenGLFormats[PF_A8R8G8B8].Format = GL_RGBA;
 		GOpenGLFormats[PF_A8R8G8B8].Type = GL_UNSIGNED_BYTE;
 		GOpenGLFormats[PF_A8R8G8B8].bSwapRedBlue = TRUE;
+	}
+	if( GOpenGLES2 )
+	{
+		// OpenGL ES 2.0 names a texture's format once (the internal format is the format), has four-channel colour
+		// only, and half-float and float channels by extension; InitContext looks at what the context really has.
+		const GLenum HalfFloat = 0x8D61;	// GL_HALF_FLOAT_OES
+		SetFormat( PF_A32B32G32R32F,	GL_RGBA,			GL_RGBA,			GL_RGBA,			GL_FLOAT,			FALSE, FALSE );
+		SetFormat( PF_A8R8G8B8,			GL_RGBA,			0x8C42,				GL_RGBA,			GL_UNSIGNED_BYTE,	FALSE, FALSE );	// GL_SRGB_ALPHA_EXT
+		GOpenGLFormats[PF_A8R8G8B8].bSwapRedBlue = TRUE;
+		SetFormat( PF_G8,				GL_LUMINANCE,		GL_LUMINANCE,		GL_LUMINANCE,		GL_UNSIGNED_BYTE,	FALSE, FALSE );
+		SetFormat( PF_FloatRGB,			GL_RGBA,			GL_RGBA,			GL_RGBA,			HalfFloat,			FALSE, FALSE );
+		SetFormat( PF_FloatRGBA,		GL_RGBA,			GL_RGBA,			GL_RGBA,			HalfFloat,			FALSE, FALSE );
+		SetFormat( PF_R32F,				GL_RGBA,			GL_RGBA,			GL_RGBA,			GL_FLOAT,			FALSE, FALSE );
+		SetFormat( PF_G16R16,			GL_RGBA,			GL_RGBA,			GL_RGBA,			HalfFloat,			FALSE, FALSE );
+		SetFormat( PF_G16R16F,			GL_RGBA,			GL_RGBA,			GL_RGBA,			HalfFloat,			FALSE, FALSE );
+		SetFormat( PF_G32R32F,			GL_RGBA,			GL_RGBA,			GL_RGBA,			GL_FLOAT,			FALSE, FALSE );
+		SetFormat( PF_A2B10G10R10,		GL_RGBA,			GL_RGBA,			GL_RGBA,			HalfFloat,			FALSE, FALSE );
+		SetFormat( PF_A16B16G16R16,		GL_RGBA,			GL_RGBA,			GL_RGBA,			HalfFloat,			FALSE, FALSE );
+		// (render buffers: WebGL 1 names depth with stencil GL_DEPTH_STENCIL; OpenGL ES 2 has it by extension)
+		const GLenum DepthStencil = PLATFORM_WEB ? GL_DEPTH_STENCIL : GL_DEPTH24_STENCIL8;
+		SetFormat( PF_DepthStencil,		DepthStencil,		DepthStencil,		GL_DEPTH_STENCIL,	GL_UNSIGNED_INT_24_8,	FALSE, TRUE );
+		SetFormat( PF_ShadowDepth,		GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT,	FALSE, TRUE );
+		SetFormat( PF_FilteredShadowDepth, GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT, FALSE, TRUE );
+		SetFormat( PF_D24,				GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT,	FALSE, TRUE );
 	}
 	GPixelFormats[PF_FloatRGB].BlockBytes = 8;
 	GPixelFormats[PF_FloatRGBA].BlockBytes = 8;
@@ -387,13 +416,33 @@ static UBOOL IsDesktopOnlyFunction(const ANSICHAR* Name)
 	return FALSE;
 }
 
+/** Functions of OpenGL ES 3.0 that an OpenGL ES 2.0 context lacks (a driver may still answer to their names). */
+static UBOOL IsES3OnlyFunction(const ANSICHAR* Name)
+{
+	static const ANSICHAR* Names[] =
+	{
+		"GenSamplers", "DeleteSamplers", "BindSampler", "SamplerParameteri", "SamplerParameterf",
+		"DrawBuffers", "ReadBuffer", "BlitFramebuffer", "RenderbufferStorageMultisample",
+		"GenVertexArrays", "BindVertexArray", "VertexAttribDivisor", "DrawElementsInstanced",
+		"GenQueries", "DeleteQueries", "BeginQuery", "EndQuery", "GetQueryObjectuiv",
+	};
+	for( INT Index=0; Index<ARRAY_COUNT(Names); Index++ )
+	{
+		if( strcmp(Name,Names[Index]) == 0 )
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
 void FOpenGLDynamicRHI::InitContext()
 {
 	check(!Context);
 #if PLATFORM_WEB
 	EmscriptenWebGLContextAttributes Attributes;
 	emscripten_webgl_init_context_attributes(&Attributes);
-	Attributes.majorVersion = 2;
+	Attributes.majorVersion = GOpenGLES2 ? 1 : 2;
 	Attributes.minorVersion = 0;
 	// the canvas only takes the finished frame
 	Attributes.alpha = 0;
@@ -405,7 +454,7 @@ void FOpenGLDynamicRHI::InitContext()
 	GWebGLContext = emscripten_webgl_create_context("#canvas",&Attributes);
 	if( GWebGLContext <= 0 )
 	{
-		appErrorf(TEXT("The browser gave no WebGL 2 context for the page's canvas (%i). -nullrhi runs without one."),(INT)GWebGLContext);
+		appErrorf(TEXT("The browser gave no WebGL %i context for the page's canvas (%i). -nullrhi runs without one."),GOpenGLES2 ? 1 : 2,(INT)GWebGLContext);
 	}
 	emscripten_webgl_make_context_current(GWebGLContext);
 	Context = (SDL_GLContext)(PTRINT)GWebGLContext;
@@ -415,13 +464,14 @@ void FOpenGLDynamicRHI::InitContext()
 #endif
 	if( !Context )
 	{
-		appErrorf(TEXT("No %s context: %s"),GOpenGLES ? TEXT("OpenGL ES 3.0") : TEXT("OpenGL 3.3 core"),UTF8_TO_TCHAR(SDL_GetError()));
+		appErrorf(TEXT("No %s context: %s"),GOpenGLES2 ? TEXT("OpenGL ES 2.0") : GOpenGLES ? TEXT("OpenGL ES 3.0") : TEXT("OpenGL 3.3 core"),UTF8_TO_TCHAR(SDL_GetError()));
 	}
 
 	// Look the functions up. (OpenGL ES has not all of them: those are not called there, see GOpenGLES.)
 #define UT3GL_LOAD(Result, Name, Parameters) \
 	*(void**)&GL.Name = OpenGLGetProcAddress("gl" #Name); \
-	if( !GL.Name && !(GOpenGLES && IsDesktopOnlyFunction(#Name)) ) { appErrorf(TEXT("The OpenGL driver has no gl%s"),TEXT(#Name)); }
+	if( GOpenGLES2 && IsES3OnlyFunction(#Name) ) { *(void**)&GL.Name = NULL; } \
+	else if( !GL.Name && !(GOpenGLES && IsDesktopOnlyFunction(#Name)) ) { appErrorf(TEXT("The OpenGL driver has no gl%s"),TEXT(#Name)); }
 	UT3GL_FUNCTIONS(UT3GL_LOAD)
 #undef UT3GL_LOAD
 	*(void**)&GL.DepthRangef = OpenGLGetProcAddress("glDepthRangef");
@@ -444,6 +494,16 @@ void FOpenGLDynamicRHI::InitContext()
 	*(void**)&GL.GetProgramBinary = OpenGLGetProcAddress("glGetProgramBinary");
 	*(void**)&GL.ProgramBinary = OpenGLGetProcAddress("glProgramBinary");
 	*(void**)&GL.ProgramParameteri = OpenGLGetProcAddress("glProgramParameteri");
+	if( GOpenGLES2 )
+	{
+		GL.MapBufferRange = NULL;
+		GL.UnmapBuffer = NULL;
+		GL.GetBufferSubData = NULL;
+		GL.TexStorage2D = NULL;
+		GL.GetProgramBinary = NULL;
+		GL.ProgramBinary = NULL;
+		GL.ProgramParameteri = NULL;
+	}
 #if PLATFORM_WEB
 	// (WebGL has no program binaries, whatever names the library answers to)
 	GL.GetProgramBinary = NULL;
@@ -458,6 +518,46 @@ void FOpenGLDynamicRHI::InitContext()
 	if( !OpenGLHasExtension("GL_EXT_texture_compression_s3tc") && !OpenGLHasExtension("GL_WEBGL_compressed_texture_s3tc") )
 	{
 		appErrorf(TEXT("The OpenGL driver cannot read S3TC (DXT) textures, which the game's textures are."));
+	}
+	if( GOpenGLES2 )
+	{
+		// What the frame needs beyond OpenGL ES 2.0 itself; the context of a desktop driver or browser has these.
+		static const ANSICHAR* Needed[] =
+		{
+			"GL_OES_texture_half_float", "GL_EXT_color_buffer_half_float", "GL_OES_texture_half_float_linear",
+			"GL_OES_texture_float", "GL_OES_element_index_uint", "GL_OES_standard_derivatives", "GL_EXT_shader_texture_lod",
+		};
+		for( INT Index=0; Index<ARRAY_COUNT(Needed); Index++ )
+		{
+			if( !OpenGLHasExtension(Needed[Index]) )
+			{
+				debugf(NAME_Warning,TEXT("OpenGL ES 2: the context has no %s; what needs it will not draw as it should."),ANSI_TO_TCHAR(Needed[Index]));
+			}
+		}
+		// (drawing to float targets has two names)
+		OpenGLHasExtension("GL_WEBGL_color_buffer_float");
+		OpenGLHasExtension("GL_EXT_frag_depth");
+#if !PLATFORM_WEB
+		if( !OpenGLHasExtension("GL_OES_packed_depth_stencil") )
+		{
+			debugf(NAME_Warning,TEXT("OpenGL ES 2: the context has no depth buffer with stencil."));
+		}
+#endif
+		// sRGB textures: by extension, for plain and for S3TC ones; without it they are read as they are stored.
+		const UBOOL bSRGB = OpenGLHasExtension("GL_EXT_sRGB");
+		const UBOOL bSRGBS3TC = OpenGLHasExtension("GL_EXT_texture_compression_s3tc_srgb") || OpenGLHasExtension("GL_WEBGL_compressed_texture_s3tc_srgb")
+			|| (!PLATFORM_WEB && OpenGLHasExtension("GL_EXT_texture_sRGB"));
+		if( !bSRGB )
+		{
+			GOpenGLFormats[PF_A8R8G8B8].InternalFormatSRGB = GOpenGLFormats[PF_A8R8G8B8].InternalFormat;
+		}
+		if( !bSRGBS3TC )
+		{
+			GOpenGLFormats[PF_DXT1].InternalFormatSRGB = GOpenGLFormats[PF_DXT1].InternalFormat;
+			GOpenGLFormats[PF_DXT3].InternalFormatSRGB = GOpenGLFormats[PF_DXT3].InternalFormat;
+			GOpenGLFormats[PF_DXT5].InternalFormatSRGB = GOpenGLFormats[PF_DXT5].InternalFormat;
+		}
+		debugf(NAME_Init,TEXT("OpenGL ES 2 session: sRGB textures %s, sRGB S3TC textures %s"),bSRGB ? TEXT("yes") : TEXT("read as stored"),bSRGBS3TC ? TEXT("yes") : TEXT("read as stored"));
 	}
 	if( OpenGLHasExtension("GL_EXT_texture_filter_anisotropic") )
 	{
@@ -498,8 +598,11 @@ void FOpenGLDynamicRHI::InitContext()
 #endif
 
 	// State that stays.
-	GL.GenVertexArrays(1,&VertexArray);
-	GL.BindVertexArray(VertexArray);
+	if( GL.GenVertexArrays )
+	{
+		GL.GenVertexArrays(1,&VertexArray);
+		GL.BindVertexArray(VertexArray);
+	}
 	GL.GenBuffers(1,&UPVertexBuffer);
 	GL.GenBuffers(1,&UPIndexBuffer);
 	GL.GenFramebuffers(1,&ScratchReadFramebuffer);
@@ -720,8 +823,15 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 		INT FitX, FitY, FitSizeX, FitSizeY;
 		RHIFitFrameInWindow(SourceSizeX,SourceSizeY,WindowSizeX,WindowSizeY,FitX,FitY,FitSizeX,FitSizeY);
 
-		GL.BindFramebuffer(GL_READ_FRAMEBUFFER,GetFramebuffer(BackBuffer,NULL));
-		GL.BindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
+		if( GOpenGLES2 )
+		{
+			GL.BindFramebuffer(GL_FRAMEBUFFER,0);
+		}
+		else
+		{
+			GL.BindFramebuffer(GL_READ_FRAMEBUFFER,GetFramebuffer(BackBuffer,NULL));
+			GL.BindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
+		}
 		GL.Disable(GL_SCISSOR_TEST);
 		if( FitSizeX != WindowSizeX || FitSizeY != WindowSizeY )
 		{
@@ -735,8 +845,17 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 				(ColorWriteMask & CW_BLUE) ? GL_TRUE : GL_FALSE,
 				(ColorWriteMask & CW_ALPHA) ? GL_TRUE : GL_FALSE);
 		}
-		GL.BlitFramebuffer(0,0,SourceSizeX,SourceSizeY,FitX,FitY + FitSizeY,FitX + FitSizeX,FitY,GL_COLOR_BUFFER_BIT,
-			(FitSizeX == (INT)SourceSizeX && FitSizeY == (INT)SourceSizeY) ? GL_NEAREST : GL_LINEAR);
+		const UBOOL bSameSize = FitSizeX == (INT)SourceSizeX && FitSizeY == (INT)SourceSizeY;
+		if( GOpenGLES2 )
+		{
+			// (the frame's row 0 is its top row: turned over as it is shown)
+			FOpenGLTextureBase* Frame = BackBuffer->Texture2D;
+			DrawCopyQuad(Frame,0.0f,(FLOAT)SourceSizeY / Frame->SizeY,(FLOAT)SourceSizeX / Frame->SizeX,0.0f,FitX,FitY,FitSizeX,FitSizeY,!bSameSize);
+		}
+		else
+		{
+			GL.BlitFramebuffer(0,0,SourceSizeX,SourceSizeY,FitX,FitY + FitSizeY,FitX + FitSizeX,FitY,GL_COLOR_BUFFER_BIT,bSameSize ? GL_NEAREST : GL_LINEAR);
+		}
 		if( bScissorEnabled )
 		{
 			GL.Enable(GL_SCISSOR_TEST);
