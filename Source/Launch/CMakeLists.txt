@@ -113,6 +113,12 @@ if(EMSCRIPTEN)
     "SHELL:--pre-js ${CMAKE_SOURCE_DIR}/tools/web/crash-report.js"
     "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/wasmfs-shim.js"
     "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/webgl-shim.js")
+  # The page's log says when its engine was linked (a browser may still hold an older one): the time is written
+  # before every link and goes into the module's JavaScript.
+  add_custom_command(TARGET ${_PAGE} PRE_LINK
+    COMMAND ${CMAKE_COMMAND} -DOUT=${CMAKE_BINARY_DIR}/web-build-stamp.js -P ${CMAKE_SOURCE_DIR}/cmake/WriteBuildStamp.cmake
+    VERBATIM)
+  target_link_options(${_PAGE} PRIVATE "SHELL:--pre-js ${CMAKE_BINARY_DIR}/web-build-stamp.js")
   set_property(TARGET ${_PAGE} APPEND PROPERTY LINK_DEPENDS
     ${CMAKE_SOURCE_DIR}/vendor/glue/wasmfs-shim.js ${CMAKE_SOURCE_DIR}/vendor/glue/webgl-shim.js
     ${CMAKE_SOURCE_DIR}/tools/web/crash-report.js)

@@ -23,6 +23,8 @@
 //   UT3_BOOT_BROWSER   headed-gl: a window on display :0 (UT3_BOOT_DISPLAY) with ANGLE's OpenGL backend, not the
 //                      headless Vulkan one
 //   UT3_BOOT_CHROME_ARGS  more browser switches, divided by spaces
+//   UT3_BOOT_ENGINE    a folder holding SDLLaunch.js and SDLLaunch.wasm to run in place of the root's (another
+//                      build tree's web folder: for comparing builds)
 //   UT3_BOOT_INJECT    a script appended to the glue bundle the page loads, so that it runs on the engine's thread
 //   UT3_BOOT_VIEWPORT  the browser's viewport at the start, <w>x<h>    (default 1024x768)
 //   UT3_BOOT_DPR       the device pixel ratio                           (default 1)
@@ -132,6 +134,17 @@ async function waitForServer(url, ms) {
         deviceScaleFactor: DPR,
     });
     await context.addInitScript(EXPAND_SECTIONS_SEAM);
+    if (process.env.UT3_BOOT_ENGINE) {
+        // the engine of another build tree's web folder in place of the assembled root's (the root is not touched)
+        const dir = process.env.UT3_BOOT_ENGINE;
+        for (const [name, type] of [['SDLLaunch.js', 'text/javascript'], ['SDLLaunch.wasm', 'application/wasm']]) {
+            await context.route('**/' + name + '*', async (route) => {
+                const response = await route.fetch();
+                await route.fulfill({ response, body: fs.readFileSync(path.join(dir, name)), contentType: type });
+            });
+        }
+        say(`engine: ${dir}`);
+    }
     if (process.env.UT3_BOOT_INJECT) {
         // a script appended to the glue bundle as this browser gets it: the engine's thread loads that bundle, so
         // the script runs there (the front end's packages/e2e/tools/gl-census-inject.js and gl-time-inject.js)

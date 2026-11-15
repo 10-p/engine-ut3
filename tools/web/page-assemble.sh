@@ -9,7 +9,9 @@
 #                               changed since the last staging, else re-assemble (tools/dev/build-all.sh ends so)
 # UT3_STAGE=<folder> and UT3_BOOT_ROOT=<folder> name another staging tree and another assembled root (a test page
 # beside the served one); UT3_STAGE_MAPS=<folder> adds that folder's files to the stage as custom maps
-# (UTGame/CookedPC/CustomMaps), for a page that has a mod map from its first load.
+# (UTGame/CookedPC/CustomMaps), for a page that has a mod map from its first load. Demos in <work>/bench-demos
+# (UT3_DEMOS; tools/dev/demo-record.sh makes them) go to UTGame/Demos: a page plays one with the console command
+# "demoplay <name>?timedemo", which ends with the frame rate it ran at.
 set -eu
 W=/home/ion/WorkUT3
 FE=$W/frontend
@@ -23,12 +25,14 @@ source "$W/env.sh"
 export HOME="$W/.native-home"; mkdir -p "$HOME"
 
 PAIRS=${UT3_PAIRS:-$W/run/ut3-retail-linux2/UTGame/GLCache/ProgramPairs.bin}
+DEMOS=${UT3_DEMOS:-$W/bench-demos}
 MODE=${1:-}
 if [ "$MODE" = auto ]; then
   MODE=assemble
   [ -d "$STAGE/Engine" ] || MODE=stage
   for d in Config Shaders Localization; do diff -rq "$W/engine-ut3/Engine/$d" "$STAGE/Engine/$d" > /dev/null 2>&1 || MODE=stage; done
   [ ! -e "$PAIRS" ] || cmp -s "$PAIRS" "$STAGE/UTGame/GLCache/ShippedPairs.bin" || MODE=stage
+  for f in "$DEMOS"/*.demo; do [ ! -f "$f" ] || cmp -s "$f" "$STAGE/UTGame/Demos/$(basename "$f")" || MODE=stage; done
   echo "page-assemble: $MODE"
 fi
 
@@ -52,6 +56,7 @@ if [ "$MODE" = stage ]; then
     mkdir -p "$STAGE/UTGame/CookedPC/CustomMaps"
     for f in "$UT3_STAGE_MAPS"/*; do [ -f "$f" ] && cp "$(readlink -f "$f")" "$STAGE/UTGame/CookedPC/CustomMaps/"; done
   fi
+  for f in "$DEMOS"/*.demo; do [ -f "$f" ] && { mkdir -p "$STAGE/UTGame/Demos"; cp "$f" "$STAGE/UTGame/Demos/"; }; done
   # The one package the install lacks: a real copy.
   cp "$(readlink -f "$W/run/ut3-retail-linux/UTGame/CookedPC/OnlineSubsystemPC.u")" "$STAGE/UTGame/CookedPC/OnlineSubsystemPC.u"
 fi

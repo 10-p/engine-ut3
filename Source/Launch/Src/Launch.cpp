@@ -325,6 +325,12 @@ static INT GuardedMain( const TCHAR* CmdLine, HINSTANCE hInInstance, HINSTANCE h
 		{
 			// In a page the engine's thread has to return to its event loop after every frame (that is when a
 			// frame is shown, input arrives and the host's messages are heard): the loop is the browser's.
+			// (which engine this is: the module's JavaScript holds the time it was linked)
+			{
+				ANSICHAR Stamp[64] = "";
+				EM_ASM({ stringToUTF8((typeof Module !== 'undefined' && Module['ut3BuildStamp']) || 'at a time the module does not say', $0, 64); }, Stamp);
+				debugf( NAME_Init, TEXT("Engine built %s"), ANSI_TO_TCHAR(Stamp) );
+			}
 			GWebLoopRuns = TRUE;
 			emscripten_set_main_loop( WebFrame, 0, 0 );
 			return ErrorLevel;
