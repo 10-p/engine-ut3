@@ -301,6 +301,15 @@ static void PhysTestRun( FPhysTestCommand& Command )
 			debugf( TEXT("PhysTest: %s: no local player with input (a server run?)"), *T(0) );
 		}
 	}
+	else if( T(0) == TEXT("look") && T.Num() >= 3 )
+	{
+		// where the local player looks: yaw and pitch in Unreal's units (65536 a turn)
+		ULocalPlayer* Player = (GEngine && GEngine->GamePlayers.Num()) ? GEngine->GamePlayers(0) : NULL;
+		if( Player && Player->Actor )
+		{
+			Player->Actor->SetRotation( FRotator( appAtoi(*T(2)), appAtoi(*T(1)), 0 ) );
+		}
+	}
 	else if( T(0) == TEXT("quit") )
 	{
 		debugf( TEXT("PhysTest: quit") );

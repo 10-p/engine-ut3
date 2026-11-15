@@ -1,0 +1,142 @@
+# The local player in a bot match takes every weapon and fires both modes of each, ahead, at the floor and
+# upwards, walking on between: what a player sees of weapons, shots and their impacts. For the shader pair
+# census (tools/dev/pairs-census.sh): generated, see that script.
+1.0 player A
+1.5 console God
+1.6 console AllWeapons
+1.7 console AllAmmo
+2.5 console SwitchWeapon 1
+3.5 look 6000 0
+3.6 hold LeftMouseButton
+4.8 release LeftMouseButton
+5.1 hold RightMouseButton
+6.3 release RightMouseButton
+6.6 look 22384 -9000
+6.7 hold LeftMouseButton
+7.9 release LeftMouseButton
+8.2 hold RightMouseButton
+9.4 release RightMouseButton
+9.7 hold W
+10.5 release W
+10.7 console SwitchWeapon 2
+11.7 look 44768 6000
+11.8 hold LeftMouseButton
+13.0 release LeftMouseButton
+13.3 hold RightMouseButton
+14.5 release RightMouseButton
+14.8 look 61152 -3000
+14.9 hold LeftMouseButton
+16.1 release LeftMouseButton
+16.4 hold RightMouseButton
+17.6 release RightMouseButton
+17.9 hold W
+18.7 release W
+18.9 console SwitchWeapon 3
+19.9 look 18000 0
+20.0 hold LeftMouseButton
+21.2 release LeftMouseButton
+21.5 hold RightMouseButton
+22.7 release RightMouseButton
+23.0 look 34384 -9000
+23.1 hold LeftMouseButton
+24.3 release LeftMouseButton
+24.6 hold RightMouseButton
+25.8 release RightMouseButton
+26.1 hold W
+26.9 release W
+27.1 console SwitchWeapon 4
+28.1 look 56768 6000
+28.2 hold LeftMouseButton
+29.4 release LeftMouseButton
+29.7 hold RightMouseButton
+30.9 release RightMouseButton
+31.2 look 7616 -3000
+31.3 hold LeftMouseButton
+32.5 release LeftMouseButton
+32.8 hold RightMouseButton
+34.0 release RightMouseButton
+34.3 hold W
+35.1 release W
+35.3 console SwitchWeapon 5
+36.3 look 30000 0
+36.4 hold LeftMouseButton
+37.6 release LeftMouseButton
+37.9 hold RightMouseButton
+39.1 release RightMouseButton
+39.4 look 46384 -9000
+39.5 hold LeftMouseButton
+40.7 release LeftMouseButton
+41.0 hold RightMouseButton
+42.2 release RightMouseButton
+42.5 hold W
+43.3 release W
+43.5 console SwitchWeapon 6
+44.5 look 3232 6000
+44.6 hold LeftMouseButton
+45.8 release LeftMouseButton
+46.1 hold RightMouseButton
+47.3 release RightMouseButton
+47.6 look 19616 -3000
+47.7 hold LeftMouseButton
+48.9 release LeftMouseButton
+49.2 hold RightMouseButton
+50.4 release RightMouseButton
+50.7 hold W
+51.5 release W
+51.7 console SwitchWeapon 7
+52.7 look 42000 0
+52.8 hold LeftMouseButton
+54.0 release LeftMouseButton
+54.3 hold RightMouseButton
+55.5 release RightMouseButton
+55.8 look 58384 -9000
+55.9 hold LeftMouseButton
+57.1 release LeftMouseButton
+57.4 hold RightMouseButton
+58.6 release RightMouseButton
+58.9 hold W
+59.7 release W
+59.9 console SwitchWeapon 8
+60.9 look 15232 6000
+61.0 hold LeftMouseButton
+62.2 release LeftMouseButton
+62.5 hold RightMouseButton
+63.7 release RightMouseButton
+64.0 look 31616 -3000
+64.1 hold LeftMouseButton
+65.3 release LeftMouseButton
+65.6 hold RightMouseButton
+66.8 release RightMouseButton
+67.1 hold W
+67.9 release W
+68.1 console SwitchWeapon 9
+69.1 look 54000 0
+69.2 hold LeftMouseButton
+70.4 release LeftMouseButton
+70.7 hold RightMouseButton
+71.9 release RightMouseButton
+72.2 look 4848 -9000
+72.3 hold LeftMouseButton
+73.5 release LeftMouseButton
+73.8 hold RightMouseButton
+75.0 release RightMouseButton
+75.3 hold W
+76.1 release W
+76.3 console SwitchWeapon 10
+77.3 look 27232 6000
+77.4 hold LeftMouseButton
+78.6 release LeftMouseButton
+78.9 hold RightMouseButton
+80.1 release RightMouseButton
+80.4 look 43616 -3000
+80.5 hold LeftMouseButton
+81.7 release LeftMouseButton
+82.0 hold RightMouseButton
+83.2 release RightMouseButton
+83.5 hold W
+84.3 release W
+84.5 console ToggleTranslocator
+85.5 hold LeftMouseButton
+85.8 release LeftMouseButton
+87.3 console God
+107.3 quit
