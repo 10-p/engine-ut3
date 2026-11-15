@@ -9,7 +9,11 @@
 -----------------------------------------------------------------------------*/
 
 /** Whether to track information of how bulk data is being used */
-#define TRACK_BULKDATA_USE !FINAL_RELEASE
+// (a map of every bulk data object for the bulk data usage dump; removal from it costs a pass over the whole map,
+// which is seconds when a level's textures go: built in on demand)
+#ifndef TRACK_BULKDATA_USE
+#define TRACK_BULKDATA_USE 0
+#endif
 
 
 #if TRACK_BULKDATA_USE
