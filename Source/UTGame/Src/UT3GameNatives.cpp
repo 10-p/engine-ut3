@@ -7,6 +7,7 @@
 #include "UTGame.h"
 #include "EngineAnimClasses.h"
 #include "EngineMaterialClasses.h"
+#include "EngineSoundClasses.h"
 #include "EngineSoundNodeClasses.h"
 #include "UTGamevehicleClasses.h"
 #include "UTGameUIClasses.h"
@@ -305,16 +306,108 @@ void AUTPawn::SetMaxStepHeight(FLOAT NewMaxStepHeight)
 }
 
 /**
- * The engine sound's attenuation node is handed over to have its radius corrected. The corrected value is not
- * known: the node keeps the radius its sound cue was saved with.
+ * The engine sound's attenuation node is handed over to have its radius corrected, as retail's exe does it: in
+ * the node's table of largest radii 3,500 becomes 9,500, and 3,000 and 3,100 become 15,000 (the hover vehicles'
+ * engines carry further than their sound cues were saved with).
  */
+/** (a distribution keeps its table to itself and its descendants) */
+struct FUT3DistributionTable : public FRawDistribution
+{
+	static TArrayNoInit<FLOAT>& Of( FRawDistribution& Distribution )
+	{
+		return Distribution.*(&FUT3DistributionTable::LookupTable);
+	}
+};
+
 void AUTVehicle::SetMaxRadius(USoundNodeAttenuation* Node)
 {
+	if ( Node == NULL )
+	{
+		return;
+	}
+	TArrayNoInit<FLOAT>& Table = FUT3DistributionTable::Of( Node->MaxRadius );
+	for ( INT i = 0; i < Table.Num(); i++ )
+	{
+		FLOAT& Radius = Table(i);
+		if ( Radius == 3500.f )
+		{
+			Radius = 9500.f;
+		}
+		else if ( Radius == 3100.f || Radius == 3000.f )
+		{
+			Radius = 15000.f;
+		}
+	}
 }
 
-/** Adjusts the vehicle's HUD texture coordinates after it is created. What retail adjusts is not known: nothing is changed. */
+/** Where a vehicle's picture is in the HUD's texture of the 2.x patches, and where its seats' marks go on it. */
+struct FUT3VehicleHudFix
+{
+	const TCHAR*	ClassName;
+	FLOAT			U, UL, V, VL;
+	FLOAT			SeatIconPos[5][2];
+};
+
+/** Retail's exe carries this table (the packages still have the coordinates of the texture as it first shipped). */
+static const FUT3VehicleHudFix GUT3VehicleHudFixes[] =
+{
+	{ TEXT("UTVehicle_Hoverboard"),					0, 0, 0, 0,			{ {0,0} } },
+	{ TEXT("UTVehicle_HellBender_Content"),			877, 79, 9, 119,	{ {0.45f,0.46f}, {0.45f,0.75f} } },
+	{ TEXT("UTVehicle_Darkwalker_Content"),			584, 99, 131, 127,	{ {0.54f,0.25f}, {0.54f,0.5f} } },
+	{ TEXT("UTVehicle_Paladin"),					798, 84, 147, 125,	{ {0.54f,0.48f} } },
+	{ TEXT("UTVehicle_Raptor_Content"),				796, 76, 6, 131,	{ {0.48f,0.46f} } },
+	{ TEXT("UTVehicle_Fury_Content"),				643, 146, 4, 119,	{ {0.53f,0.5f} } },
+	{ TEXT("UTVehicle_SPMA_Content"),				363, 80, 262, 130,	{ {0.54f,0.3f}, {0.54f,0.7f} } },
+	{ TEXT("UTVehicle_Eradicator_Content"),			363, 80, 262, 130,	{ {0.54f,0.7f} } },
+	{ TEXT("UTVehicle_Scorpion_Content"),			358, 81, 130, 119,	{ {0.47f,0.44f} } },
+	{ TEXT("UTVehicle_Goliath_Content"),			259, 86, 127, 119,	{ {0.31f,0.35f}, {0.48f,0.69f} } },
+	{ TEXT("UTVehicle_Scavenger_Content"),			451, 121, 132, 119,	{ {0.46f,0.46f} } },
+	{ TEXT("UTVehicle_Manta_Content"),				292, 118, 4, 119,	{ {0.47f,0.42f} } },
+	{ TEXT("UTVehicle_Nemesis"),					257, 90, 261, 135,	{ {0.47f,0.46f} } },
+	{ TEXT("UTVehicle_Viper_Content"),				453, 73, 264, 122,	{ {0.515f,0.55f} } },
+	{ TEXT("UTVehicle_Nightshade_Content"),			695, 91, 152, 119,	{ {0.46f,0.46f} } },
+	{ TEXT("UTVehicle_Cicada_Content"),				529, 106, 3, 119,	{ {0.47f,0.25f}, {0.47f,0.58f} } },
+	{ TEXT("UTVehicle_ShieldedTurret"),				413, 110, 4, 119,	{ {0.48f,0.65f} } },
+	{ TEXT("UTVehicle_ShieldedTurret_Rocket"),		413, 110, 4, 119,	{ {0.48f,0.65f} } },
+	{ TEXT("UTVehicle_ShieldedTurret_Shock"),		413, 110, 4, 119,	{ {0.48f,0.65f} } },
+	{ TEXT("UTVehicle_ShieldedTurret_Stinger"),		413, 110, 4, 119,	{ {0.48f,0.65f} } },
+	{ TEXT("UTVehicle_Turret"),						413, 110, 4, 119,	{ {0.48f,0.65f} } },
+	{ TEXT("UTVehicle_Leviathan_Content"),			895, 97, 146, 126,	{ {0.5f,0.45f}, {0.29f,0.17f}, {0.71f,0.17f}, {0.29f,0.81f}, {0.71f,0.81f} } },
+	{ TEXT("UTVehicle_StealthBenderGold_Content"),	877, 79, 9, 119,	{ {0.45f,0.48f} } },
+	{ TEXT("UTVehicle_StealthBender_Content"),		877, 79, 9, 119,	{ {0.45f,0.48f} } },
+};
+
+/**
+ * Sets the vehicle's place in the HUD's texture and its seats' marks from the table above, by the class's name,
+ * as retail's exe does when a vehicle is made: a class the table does not know gets no picture.
+ */
 void AUTVehicle::VehicleHudCoordsFixup()
 {
+	const FName ClassName = GetClass()->GetFName();
+	if ( ClassName == FName(TEXT("UTVehicle_Paladin")) )
+	{
+		// (where the Paladin's charge bar sits on its picture)
+		ChargeBarPosX = 2.5f;
+		ChargeBarPosY = 4.0f;
+	}
+	for ( INT i = 0; i < ARRAY_COUNT(GUT3VehicleHudFixes); i++ )
+	{
+		const FUT3VehicleHudFix& Fix = GUT3VehicleHudFixes[i];
+		if ( ClassName == FName(Fix.ClassName) )
+		{
+			HudCoords.U = Fix.U;
+			HudCoords.V = Fix.V;
+			HudCoords.UL = Fix.UL;
+			HudCoords.VL = Fix.VL;
+			for ( INT Seat = 0; Seat < Seats.Num() && Seat < 5; Seat++ )
+			{
+				Seats(Seat).SeatIconPOS.X = Fix.SeatIconPos[Seat][0];
+				Seats(Seat).SeatIconPOS.Y = Fix.SeatIconPos[Seat][1];
+			}
+			return;
+		}
+	}
+	HudCoords.U = HudCoords.V = HudCoords.UL = HudCoords.VL = 0.f;
 }
 
 /** Sets a config option of the running game type by name; only the logged-in admin may. */

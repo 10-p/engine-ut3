@@ -41,7 +41,7 @@ Kinds: **Q** a question the owner asked that needs an answer, **W** work, **P** 
 | 31 | Audio comparisons | OpenAL Soft is accepted. | P | | dropped |
 | 32 | Mods at play | Play through them, run custom scripts. | W | | open |
 | 33 | Reconstructed natives | Can this be tested? | Q+W | Answer below. | open |
-| 34 | Natives that do nothing | The offline server list matters. Remove the CD key and account requirement. | W | With 29. Done: the history and favourites placeholders; the CD key and login were gone already. Open: `UTVehicle.SetMaxRadius`, `VehicleHudCoordsFixup`, UI mouse bounds. | doing |
+| 34 | Natives that do nothing | The offline server list matters. Remove the CD key and account requirement. | W | With 29. Done: the history and favourites placeholders; the CD key and login were gone already; `UTVehicle.SetMaxRadius` and `VehicleHudCoordsFixup` do what retail's exe does (read from its code: the hover vehicles' engine sounds carry 9,500 and 15,000 units, and 24 vehicle classes get their place in the patched HUD texture and their seat marks from a table in the exe); a scene's mouse bounds hold the pointer (the campaign's two scenes set them). | done |
 | 35 | Members retail drives natively | Check. Is demo recording simulation driven or position driven? | Q+W | Answer below. | open |
 | 36 | Web admin | What does it give? If hard, remove or disable. | Q | Answer below. | open |
 | 37 | Warning counts | How can this be better? | Q | Answer below. | open |

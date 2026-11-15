@@ -884,6 +884,35 @@ void UGameUISceneClient::UpdateMousePosition()
 	{
 		RenderViewport->GetMousePos(MousePosition);
 
+		// The topmost scene may keep the pointer inside bounds of its own (UIScene.MouseBounds, set from script by
+		// the campaign's scenes): each face is a widget's face, a share of the viewport or a pixel value.
+		UUIScene* TopScene = ActiveScenes.Num() > 0 ? ActiveScenes.Last() : NULL;
+		if ( TopScene != NULL && TopScene->bMouseBoundsSet && (!TopScene->MouseBounds.bFullscreenOnly || RenderViewport->IsFullscreen()) )
+		{
+			const FUIMouseBounds& Bounds = TopScene->MouseBounds;
+			FLOAT Limit[UIFACE_MAX];
+			for ( INT Face = 0; Face < UIFACE_MAX; Face++ )
+			{
+				const FLOAT Extent = (Face == UIFACE_Left || Face == UIFACE_Right) ? RenderViewport->GetSizeX() : RenderViewport->GetSizeY();
+				if ( Bounds.BoundaryObject[Face] != NULL )
+				{
+					Limit[Face] = Bounds.BoundaryObject[Face]->GetPosition( Face, EVALPOS_PixelViewport );
+				}
+				else
+				{
+					Limit[Face] = Bounds.bPixelValue[Face] ? Bounds.Value[Face] : Bounds.Value[Face] * Extent;
+				}
+			}
+			const INT BoundedX = Clamp<INT>( MousePosition.X, appTrunc(Limit[UIFACE_Left]), Max( appTrunc(Limit[UIFACE_Left]), appTrunc(Limit[UIFACE_Right]) ) );
+			const INT BoundedY = Clamp<INT>( MousePosition.Y, appTrunc(Limit[UIFACE_Top]), Max( appTrunc(Limit[UIFACE_Top]), appTrunc(Limit[UIFACE_Bottom]) ) );
+			if ( BoundedX != MousePosition.X || BoundedY != MousePosition.Y )
+			{
+				RenderViewport->SetMouse( BoundedX, BoundedY );
+				MousePosition.X = BoundedX;
+				MousePosition.Y = BoundedY;
+			}
+		}
+
 		// if necessary, notify the ActiveControl that the mouse is hovering on it
 		if (ActiveControl != NULL
 		&&	ActiveControl->NeedsActiveCursorUpdates())

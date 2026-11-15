@@ -930,3 +930,15 @@ the passes gave a body that is parting (a Manta engaging its hover rose a fifth 
 higher); and PhysX 2 lets shapes into each other by their skin widths, which PhysX 3.4 takes as a rest offset
 below zero (a Viper was caught by a rock the reference's only grazes). Scripts and reference records now exist
 for every vehicle of the game.
+
+## Two natives read from retail's exe
+
+`UTVehicle.SetMaxRadius` and `UTVehicle.VehicleHudCoordsFixup` exist only as declarations in the 2.x script
+source; no drop has their C++. Retail's `UT3.exe` names every native in a table of wide strings beside its entry
+(`intAUTVehicleexecSetMaxRadius`); the entry is a thunk that calls a virtual slot (0x440 and 0x444 of the
+vehicle classes' tables), and the eleven tables of the right length that share those two slots give the
+functions. `SetMaxRadius` walks the attenuation node's table of largest radii and turns 3,500 into 9,500 and
+3,000 or 3,100 into 15,000. `VehicleHudCoordsFixup` builds, once, a table of 24 class names with four numbers
+(U, UL, V, VL in the HUD texture of the patches) and up to five pairs (the seats' marks), looks its own class up
+in it and takes the values; a class it does not know gets no picture, and a Paladin gets its charge bar's place
+(2.5, 4.0). Both are in `Source/UTGame/Src/UT3GameNatives.cpp` with the table as the exe has it.
