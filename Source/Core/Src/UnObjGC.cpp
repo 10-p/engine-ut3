@@ -11,7 +11,11 @@
 
 #define DETAILED_PER_CLASS_GC_STATS				_DEBUG
 
-#define VERIFY_DISREGARD_GC_ASSUMPTIONS			((!FINAL_RELEASE) && (!SHIPPING_PC_GAME))
+// (every collection then serializes each object that collections disregard, script bytecode and all: most of a
+// collection's time, and a frame held up for it. Built in on demand.)
+#ifndef VERIFY_DISREGARD_GC_ASSUMPTIONS
+#define VERIFY_DISREGARD_GC_ASSUMPTIONS			0
+#endif
 
 #define CATCH_GC_CRASHES						(!CONSOLE)
 
