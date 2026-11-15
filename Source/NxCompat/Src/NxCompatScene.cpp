@@ -319,6 +319,12 @@ NpScene::NpScene( const NxSceneDesc& InDesc )
 	PxDesc.simulationEventCallback = this;
 	PxDesc.contactModifyCallback = this;
 	// a body slower than this does not bounce (PhysX 2's parameter is the negative of the speed)
+	// PhysX 2.7 makes contacts as PhysX 3.4's older generator does, not as its newer one (PCM): a hull that strikes
+	// a wall at a shallow angle comes away with twice the spin. NXCOMPAT_PCM=1 keeps the newer one, to compare.
+	if( !getenv("NXCOMPAT_PCM") )
+	{
+		PxDesc.flags &= ~PxSceneFlag::eENABLE_PCM;
+	}
 	if( GNp.Params[NX_BOUNCE_THRESHOLD] != 0.0f )
 	{
 		PxDesc.bounceThresholdVelocity = ::fabsf( GNp.Params[NX_BOUNCE_THRESHOLD] );

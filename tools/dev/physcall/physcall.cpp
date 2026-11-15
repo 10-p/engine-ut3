@@ -977,6 +977,70 @@ static void CaseContact()
 }
 
 /*-----------------------------------------------------------------------------
+	Strikes: a box sliding over the ground into a wall at an angle, as a vehicle's hull meets a building. What it
+	keeps of its speed and what spin it comes away with, for materials as the engine makes them.
+-----------------------------------------------------------------------------*/
+
+static void RunStrike( const char* Name, NxReal Yaw, NxReal Speed, NxReal Friction, NxReal Restitution, bool bOnGround )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, bOnGround ? -9.81f : 0.0f, 0.0f ) );
+	NxMaterial* Default = Scene->getMaterialFromIndex( 0 );
+	Default->setDynamicFriction( Friction );
+	Default->setStaticFriction( Friction );
+	Default->setRestitution( Restitution );
+	MakeGround( Scene );
+	{
+		NxBoxShapeDesc Wall;
+		Wall.dimensions.set( 8.0f, 3.0f, 0.5f );
+		NxActorDesc Desc;
+		Desc.shapes.pushBack( &Wall );
+		Desc.globalPose.t.set( 0.0f, 3.0f, 5.0f );
+		Scene->createActor( Desc );
+	}
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.0f, 0.5f, 2.0f );
+	NxBodyDesc Body;
+	Body.mass = 400.0f;
+	Body.massSpaceInertia.set( 560.0f, 680.0f, 170.0f );
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = 8;
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, bOnGround ? 0.5f : 1.5f, 0.0f );
+	Desc.globalPose.M.rotY( Yaw );
+	NxActor* Actor = Scene->createActor( Desc );
+	if( !Actor )
+	{
+		fprintf( stderr, "no actor\n" );
+		exit( 2 );
+	}
+	Actor->setLinearVelocity( NxVec3( 0.0f, 0.0f, Speed ) );
+	for( int s=1; s<=60; s++ )
+	{
+		Step( Scene );
+		const NxVec3 P = Actor->getGlobalPosition(), V = Actor->getLinearVelocity(), W = Actor->getAngularVelocity();
+		printf( "strike.%s %d %.4f %.4f %.4f %.4f %.4f %.4f\n", Name, s, P.x, P.z, V.x, V.z, W.y, Actor->getGlobalOrientation().getColumn(2).x );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseStrike()
+{
+	//          name                  yaw     speed  friction restitution on the ground
+	RunStrike( "free.smooth",		0.5f,	8.0f,	0.0f,	0.0f,	false );
+	RunStrike( "free.rough",		0.5f,	8.0f,	0.7f,	0.0f,	false );
+	RunStrike( "free.bouncy",		0.5f,	8.0f,	0.7f,	0.3f,	false );
+	RunStrike( "free.shallow",		0.15f,	8.0f,	0.7f,	0.3f,	false );
+	RunStrike( "ground.smooth",		0.5f,	8.0f,	0.0f,	0.0f,	true );
+	RunStrike( "ground.rough",		0.5f,	8.0f,	0.7f,	0.0f,	true );
+	RunStrike( "ground.bouncy",		0.5f,	8.0f,	0.7f,	0.3f,	true );
+	RunStrike( "ground.slow",		0.5f,	2.0f,	0.7f,	0.3f,	true );
+	RunStrike( "ground.headon",		0.0f,	8.0f,	0.7f,	0.3f,	true );
+}
+
+/*-----------------------------------------------------------------------------
 	Mass: what the library works out from shapes when it is given a density or a total mass.
 -----------------------------------------------------------------------------*/
 
@@ -1189,6 +1253,7 @@ static const FCase GCases[] =
 	{ "wheel",		CaseWheel },
 	{ "tire",		CaseTire },
 	{ "contact",	CaseContact },
+	{ "strike",		CaseStrike },
 	{ "mass",		CaseMass },
 	{ "sliver",		CaseSliver },
 };

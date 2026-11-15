@@ -28,7 +28,7 @@ which throw a second one into the air in both builds).
 | Suspension travel at rest (Scorpion) | 9.21, 9.21, 8.41, 8.41 | on its hull | 9.30, 9.33, 8.51, 8.54 | the spring law, below |
 | Height and pitch at rest | 68, 77 | 54, bouncing | 68, 76 | the same, and wheels that each cancelled the whole sideways speed |
 | Speed 0.4 s after full throttle | 160 | 28 | 175 | the wheel's spin, below |
-| Heading after a 0.7 s turn at speed | -7,500 | -4,900 | -7,290 | the tire across; both builds then strike the site, and what a hull does there differs |
+| Heading after a 0.7 s turn at speed | -7,500 | -4,900 | -7,290 | the tire across |
 
 **The wheel as PhysX 2.7 has it** (none of it is in a document; all of it is now measured on the library itself,
 next section):
@@ -47,10 +47,10 @@ furthest the two are apart in 5 s of driving; `tools/dev/phystest`):
 
 | Vehicle | Apart | What differs |
 |---|---|---|
-| Scorpion | 28 to 39 | pulls away wheel for wheel as the reference (spin, slips, loads to three digits); 4 % further round after 0.3 s of turning; then both strike the site at 800 units/s and come away turned 5 % apart |
-| Hellbender | 22 to 34 | the same picture |
+| Scorpion | 28 to 38 | pulls away wheel for wheel as the reference (spin, slips, loads to three digits); 4 % further round after 0.3 s of turning; then both strike the site at 800 units/s and come away turned 5 % apart |
+| Hellbender | 22 to 24 | the same picture |
 | SPMA | 9 | |
-| Goliath, driving and turning | 12 until it strikes the site at 7.3 s, 30 to 40 after | every wheel's spin, slips, load and reported impulses equal to three digits until the strike; the yaw the strike leaves differs (-0.70 against -1.09 radians a second) |
+| Goliath, driving and turning | 8 | every wheel's spin, slips, load and reported impulses equal to three digits; the strike at 7.3 s as the reference's since the contacts are made by the older generator (the end of this document) |
 | Goliath, turning on the spot (`goliath-spin.txt`) | 2 | heading -8,812 against -8,785 units after two seconds of turning |
 | Manta kicked about its axes (`manta-tilt.txt`) | 5 while hovering | a roll kick tilts it 5 % further (it was a third); a yaw kick is stopped as on the reference |
 
@@ -195,9 +195,8 @@ spring there. The Manta's pitch under full thrust is now the reference's (-951 a
 
 ## What is open
 
-- What a vehicle's hull does when it strikes something at speed: the yaw it comes away with differs from the
-  reference's (the end of this document). The hover board is compared (`hoverboard.txt`, the player riding);
-  the other hover and flying vehicles, the Leviathan and the Darkwalker's legs have not been run.
+- The hover board is compared (`hoverboard.txt`, the player riding); the other hover and flying vehicles, the
+  Leviathan and the Darkwalker's legs have not been run.
 - Ragdolls: drives, dominance and joint limits now follow the library; the slerp drive at large angles does not
   yet, and no ragdoll's motion has been compared as a whole.
 - Cloth and fluids are not in the layer.
@@ -220,12 +219,31 @@ triangle; one match in four). physcall's `sliver` case holds 48 hulls of 64 corn
 96,000 orientations: the 2.7.3 library and the layer keep every body's pose finite; the library without the
 change crashes within the case.
 
-## Where the vehicle scripts part: a hull striking the site
+## Contacts: PhysX 3.4's older generator
 
 `goliath.txt`, `scorpion.txt` and `hellbender.txt` drive into something of the vehicle factory's site near the end
-of their turn (the Goliath's speed falls from 494 to 172 units/s within a frame at 7.3 s, the Scorpion's from 800
-to 10 at 7.5 s). Until then the reference's own wheel records (`W` lines: spin, slips, load, reported impulses)
-and the layer's agree to three digits. What the strike leaves differs: the Goliath turns on at 0.70 radians a
-second on the reference and 1.09 on the layer, and ends 890 units of heading (4.9 degrees) further round. That is
-a contact of the hull, PhysX 3.4's against PhysX 2.7's (friction and restitution at the hull's shapes), and has
-not been taken apart yet; physcall's `contact` and `dominance.contact` cases are where to start.
+of their turn (the Goliath's speed falls from 494 to 172 units/s within a frame at 7.3 s). With PhysX 3.4's
+default contact generation (PCM) the Goliath came away from that turning at 1.09 radians a second where the
+reference has 0.70, and ended 890 units of heading further round.
+
+physcall's `strike` cases are a box of a hull's size sliding into a wall. Head-on and at 30 degrees the two
+libraries leave the same speeds and spin within a tenth. At a shallow angle (9 degrees, friction 0.7,
+restitution 0.3) they did not:
+
+| | speed along the wall | speed off the wall | spin |
+|---|---|---|---|
+| PhysX 2.7.3 | 2.34 | -1.54 | -0.95 |
+| PhysX 3.4, PCM | 1.06 | -2.36 | -0.49 |
+| PhysX 3.4, PCM, contact offset 0.002 | 2.07 | -2.03 | -0.93 |
+| PhysX 3.4, the older generator | 2.30 | -1.68 | -1.05 |
+
+PCM answers with points spread over the face that is nearly parallel to the wall; 2.7 and 3.4's older generator
+with the corner that struck. The layer's scenes therefore turn PCM off (`NxCompatScene.cpp`;
+`NXCOMPAT_PCM=1` in the environment keeps it, to compare). Every other physcall case gives the same numbers
+either way, the sliver case included; the generator costs 18 % more time in that case (48 hulls of 64 corners on
+a mesh) and nothing measurable in a match. With it the Goliath's whole script stays within 8 units of the
+reference (heading -2,535 against -2,461 at the end), and Scorpions dropped on six pads rest within 7 units
+(11 before).
+
+Still different: 2.7 takes three or four steps to take up a body that arrives at a wall (it lets it into the skin
+width first), 3.4 one; and a body put exactly on the ground slides five steps on 2.7 before friction starts.

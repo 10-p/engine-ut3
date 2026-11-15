@@ -918,4 +918,7 @@ binary, then run `tools/dev/phystest`.
 Against the reference build (PhysX 2.7 under wine) the Goliath now turns on the spot to within 30 units of
 heading in 8,800, its six wheels report the reference's spin, slips, loads and impulses to three digits while it
 drives and turns, the SPMA stays within 9 units through its whole drive, and the Manta's roll and yaw kicks are
-answered as on the reference. The scripts part where a hull strikes the site at speed: a contact, not a tire.
+answered as on the reference. The scripts parted where a hull strikes the site at speed. That was the contact
+generator: PhysX 2.7 answers a shallow strike with the corner that struck, as PhysX 3.4's older generator does;
+3.4's default (PCM) spreads the answer over the face and leaves half the spin. The layer's scenes use the older
+one now (`analysis/physx-layer.md`, "Contacts"), and the Goliath's whole script is within 8 units.
