@@ -41,7 +41,7 @@ cp "$ASSETS"/UTGame/Config/*.ini "$OUT/UTGame/Config/"; chmod 644 "$OUT"/UTGame/
 cp -r "$ASSETS/UTGame/CookedPC" "$OUT/UTGame/CookedPC"
 chmod -R u+w "$OUT/UTGame"
 cp "$SCRIPTS/UTGame/Script/OnlineSubsystemPC.u" "$OUT/UTGame/CookedPC/"
-[ -e "$PAIRS" ] && { mkdir -p "$OUT/UTGame/GLCache"; cp "$PAIRS" "$OUT/UTGame/GLCache/ProgramPairs.bin"; }
+[ -e "$PAIRS" ] && { mkdir -p "$OUT/UTGame/GLCache"; cp "$PAIRS" "$OUT/UTGame/GLCache/ProgramPairs.bin"; cp "$PAIRS" "$OUT/UTGame/GLCache/ShippedPairs.bin"; }
 [ -d "$ASSETS/UTGame/Movies" ] && cp -r "$ASSETS/UTGame/Movies" "$OUT/UTGame/Movies"
 cp -rL "$ASSETS/UTGame/Localization" "$OUT/UTGame/Localization"
 [ -d "$ASSETS/UTGame/Splash" ] && cp -r "$ASSETS/UTGame/Splash" "$OUT/UTGame/Splash"

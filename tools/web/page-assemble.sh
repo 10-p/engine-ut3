@@ -5,6 +5,8 @@
 #   page-assemble.sh            manifest + glue bundles + Vite app + assemble serve-web-ut3
 #   page-assemble.sh stage      first remake the staging asset tree (web-assets/ut3) from the engine repo and the install
 #   page-assemble.sh assemble   only re-assemble (a new engine artifact, nothing else changed)
+#   page-assemble.sh auto       what a build needs: stage when the repo's Engine folder or the shader pair list
+#                               changed since the last staging, else re-assemble (tools/dev/build-all.sh ends so)
 # UT3_STAGE=<folder> and UT3_BOOT_ROOT=<folder> name another staging tree and another assembled root (a test page
 # beside the served one); UT3_STAGE_MAPS=<folder> adds that folder's files to the stage as custom maps
 # (UTGame/CookedPC/CustomMaps), for a page that has a mod map from its first load.
@@ -20,7 +22,17 @@ OUT=${UT3_BOOT_ROOT:-$FE/serve-web-ut3}
 source "$W/env.sh"
 export HOME="$W/.native-home"; mkdir -p "$HOME"
 
-if [ "${1:-}" = stage ]; then
+PAIRS=${UT3_PAIRS:-$W/run/ut3-retail-linux2/UTGame/GLCache/ProgramPairs.bin}
+MODE=${1:-}
+if [ "$MODE" = auto ]; then
+  MODE=assemble
+  [ -d "$STAGE/Engine" ] || MODE=stage
+  for d in Config Shaders Localization; do diff -rq "$W/engine-ut3/Engine/$d" "$STAGE/Engine/$d" > /dev/null 2>&1 || MODE=stage; done
+  [ ! -e "$PAIRS" ] || cmp -s "$PAIRS" "$STAGE/UTGame/GLCache/ShippedPairs.bin" || MODE=stage
+  echo "page-assemble: $MODE"
+fi
+
+if [ "$MODE" = stage ]; then
   A=$W/ut3-assets; E=$W/engine-ut3
   rm -rf "$STAGE"; mkdir -p "$STAGE/Engine" "$STAGE/UTGame/Config"
   # Engine/: ours, real copies (small files the engine may write beside).
@@ -31,10 +43,11 @@ if [ "${1:-}" = stage ]; then
   # UTGame/CookedPC: one hard link per file of the install (never written through), without the Direct3D 10 cache.
   cp -al "$A/UTGame/CookedPC" "$STAGE/UTGame/CookedPC"
   rm -f "$STAGE/UTGame/CookedPC/RefShaderCache-PC-D3D-SM4.upk"
-  # The shader pairs the maps are known to draw (the map census wrote the list): the renderer links them while a
-  # level loads instead of at their first draw.
-  PAIRS=${UT3_PAIRS:-$W/run/ut3-retail-linux2/UTGame/GLCache/ProgramPairs.bin}
-  [ -e "$PAIRS" ] && { mkdir -p "$STAGE/UTGame/GLCache"; cp "$PAIRS" "$STAGE/UTGame/GLCache/ProgramPairs.bin"; }
+  # The shader pairs play is known to draw with (tools/dev/pairs-census.sh grows the list): the renderer links
+  # them while a level loads instead of at their first draw. Under two names: the list a visitor's own play
+  # grows and the page keeps for them, and the list that only ever comes from here (a returning visitor's kept
+  # list is older than a newer build's).
+  [ -e "$PAIRS" ] && { mkdir -p "$STAGE/UTGame/GLCache"; cp "$PAIRS" "$STAGE/UTGame/GLCache/ProgramPairs.bin"; cp "$PAIRS" "$STAGE/UTGame/GLCache/ShippedPairs.bin"; }
   if [ -n "${UT3_STAGE_MAPS:-}" ]; then
     mkdir -p "$STAGE/UTGame/CookedPC/CustomMaps"
     for f in "$UT3_STAGE_MAPS"/*; do [ -f "$f" ] && cp "$(readlink -f "$f")" "$STAGE/UTGame/CookedPC/CustomMaps/"; done
@@ -44,7 +57,7 @@ if [ "${1:-}" = stage ]; then
 fi
 
 cd "$FE"
-if [ "${1:-}" != assemble ]; then
+if [ "$MODE" != assemble ]; then
   node packages/glue/bin/generate-manifest.cjs "$STAGE" targets/ut3/file-manifest.json --exclude-from targets/ut3/target.json
   ( cd packages/glue
     E=../../node_modules/esbuild/bin/esbuild
