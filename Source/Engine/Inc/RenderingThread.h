@@ -7,6 +7,14 @@
 extern FRingBuffer GRenderCommandBuffer;
 
 /**
+ * Nonzero while the rendering thread sleeps for want of commands: whoever writes one then wakes it
+ * (RenderingThreadWake). The thread used to ask again every fraction of a millisecond, a third of a processor
+ * with nothing to draw.
+ */
+extern volatile INT GRenderingThreadSleeps;
+extern void RenderingThreadWake();
+
+/**
  * Whether the renderer is currently running in a separate thread.
  * If this is false, then all rendering commands will be executed immediately instead of being enqueued in the rendering command buffer.
  */
@@ -97,6 +105,10 @@ public:
 		if(GIsThreadedRendering) \
 		{ \
 			new(FRingBuffer::AllocationContext(GRenderCommandBuffer,sizeof(TypeName))) TypeName Params; \
+			if(GRenderingThreadSleeps) \
+			{ \
+				RenderingThreadWake(); \
+			} \
 		} \
 		else \
 		{ \

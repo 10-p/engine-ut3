@@ -39,6 +39,20 @@ UBOOL GGameThreadWantsToSuspendRendering = FALSE;
  */
 UBOOL GIsRenderingThreadIdling = FALSE;
 
+volatile INT GRenderingThreadSleeps = 0;
+/** What the rendering thread sleeps on for commands, and the game thread for a fence to be passed. */
+static FEvent* GRenderCommandsEvent = NULL;
+static FEvent* GRenderFenceEvent = NULL;
+static volatile INT GGameThreadSleepsForFence = 0;
+
+void RenderingThreadWake()
+{
+	if( GRenderCommandsEvent )
+	{
+		GRenderCommandsEvent->Trigger();
+	}
+}
+
 /**
  * Maximum rate the rendering thread will tick tickables when idle (in Hz)
  */
@@ -166,8 +180,27 @@ void RenderingThreadMain()
 				}
 #endif
 
-				// Yield CPU time if there aren't any rendering commands.
-				appSleep(0);
+				// Sleep until a command is written. The flag is set, then the buffer asked a few more times (a
+				// command written while the flag went up is seen so), then the thread sleeps: a millisecond at
+				// most, for what is ticked below.
+				if( GRenderCommandsEvent )
+				{
+					appInterlockedExchange((INT*)&GRenderingThreadSleeps,1);
+					UBOOL bHasCommands = FALSE;
+					for( INT Try=0; Try<64 && !bHasCommands; Try++ )
+					{
+						bHasCommands = GRenderCommandBuffer.BeginRead(ReadPointer,NumReadBytes);
+					}
+					if( !bHasCommands )
+					{
+						GRenderCommandsEvent->Wait(1);
+					}
+					appInterlockedExchange((INT*)&GRenderingThreadSleeps,0);
+				}
+				else
+				{
+					appSleep(0);
+				}
 
 				GRenderThreadIdle += appCycles() - IdleStart;
 				// tick tickable objects when there are no commands to process, so if there are
@@ -269,6 +302,14 @@ void StartRenderingThread()
 	if( GRHIReleaseThreadOwnership )
 	{
 		GRHIReleaseThreadOwnership();
+	}
+
+	// The events the rendering thread and the game thread sleep on for each other (-renderpoll: they ask again
+	// and again instead, as they used to).
+	if( !GRenderCommandsEvent && !ParseParam(appCmdLine(),TEXT("renderpoll")) )
+	{
+		GRenderCommandsEvent = GSynchronizeFactory->CreateSynchEvent(FALSE);
+		GRenderFenceEvent = GSynchronizeFactory->CreateSynchEvent(FALSE);
 	}
 
 	// Create the rendering thread.
@@ -394,6 +435,11 @@ void FRenderCommandFence::BeginFence()
 			appMemoryBarrier();
 
 			appInterlockedDecrement((INT*)&Fence->NumPendingFences);
+			// (the game thread may be asleep waiting for this)
+			if( GGameThreadSleepsForFence && GRenderFenceEvent )
+			{
+				GRenderFenceEvent->Trigger();
+			}
 		});
 }
 
@@ -423,8 +469,20 @@ void FRenderCommandFence::Wait( UINT NumFencesLeft/*=0*/ ) const
 		// Check that the rendering thread is still running.
 		CheckRenderingThreadHealth();
 
-		// Yield CPU time while waiting.
-		appSleep(0);
+		// Sleep until the rendering thread passes a fence (a millisecond at most: its health is looked at above).
+		if( GRenderFenceEvent )
+		{
+			appInterlockedExchange((INT*)&GGameThreadSleepsForFence,1);
+			if( NumPendingFences > NumFencesLeft )
+			{
+				GRenderFenceEvent->Wait(1);
+			}
+			appInterlockedExchange((INT*)&GGameThreadSleepsForFence,0);
+		}
+		else
+		{
+			appSleep(0);
+		}
 	};
 	GGameThreadIdle += appCycles() - IdleStart;
 }

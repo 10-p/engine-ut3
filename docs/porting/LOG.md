@@ -761,3 +761,10 @@ single frame of 100 to 120 ms in every third interval of five seconds on both ma
 verification pass (its cost is the script packages', the same on every map). A page's log now says when its
 engine was linked ("Engine built ..."): a browser can hold an older one.
 
+**Threads that waited by asking again.** The rendering thread asked its command buffer again every fraction of a
+millisecond when it had nothing to do, and the game thread asked the same way whether the rendering thread had
+passed its fence. Both sleep on an event now (`RenderingThread.cpp`; whoever writes a command wakes the rendering
+thread if it sleeps; `-renderpoll` keeps the asking). With the frame rate capped at 60 on Linux the main menu takes
+34 % of a processor in all against 40 % (two runs each, within half a point); the timed demo runs as fast either
+way. Most of what the rendering thread takes at the menu (27 %) is drawing its scene sixty times a second, not
+waiting: the old note of "a third of a processor" for the waiting was wrong by that much.

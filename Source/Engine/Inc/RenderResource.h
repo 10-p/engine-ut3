@@ -177,6 +177,10 @@ private:
 		virtual ~FRingBufferContext()
 		{
 			AllocationContext.Commit();
+			if( GRenderingThreadSleeps )
+			{
+				RenderingThreadWake();
+			}
 		}
 		virtual typename ResourceType::DataType* GetPendingValue()
 		{
