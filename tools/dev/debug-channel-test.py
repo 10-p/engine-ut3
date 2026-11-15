@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Talks to a running game over the debug channel as Unreal Console does (the tool's side is Epic's WindowsTools,
+NetworkManager.cpp of the May 2009 drop; the game's side is Source/IpDrv/Src/FDebugServer.cpp).
+
+    debug-channel-test.py [host, default 127.0.0.1] [console command, default "obj gc"]
+
+The steps, as the tool makes them:
+  1. listen on UDP 13501, send "SA" (server announce) to the game's UDP 13500;
+  2. the game answers "SR": computer name, game name, game type, platform type, a port;
+  3. send "CC" (client connect); the game then listens on TCP 13503: connect to it;
+  4. the game's log arrives there as "ST", a channel byte, a length and the text;
+  5. send "CT" with a console command; its output arrives the same way;
+  6. send "CD" (client disconnect).
+Prints what it got at each step and ends with 0 when a log line arrived after the command.
+"""
+import socket, struct, sys, time
+
+RECEIVE, SEND, LISTEN = 13500, 13501, 13503
+
+def string_be(data, at):
+    length = struct.unpack('>i', data[at:at + 4])[0]
+    return data[at + 4:at + 4 + length].decode('latin-1'), at + 4 + length
+
+def main():
+    host = sys.argv[1] if len(sys.argv) > 1 else '127.0.0.1'
+    command = sys.argv[2] if len(sys.argv) > 2 else 'obj gc'
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    udp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    udp.bind(('', SEND)); udp.settimeout(3)
+    for _ in range(3): udp.sendto(b'SA', (host, RECEIVE))
+    try:
+        data, sender = udp.recvfrom(4096)
+    except socket.timeout:
+        print('no answer to the announce request'); return 2
+    assert data[:2] == b'SR', data[:16]
+    computer, at = string_be(data, 2); game, at = string_be(data, at)
+    game_type, platform = data[at], data[at + 1]; port = struct.unpack('>i', data[at + 2:at + 6])[0]
+    print(f'announce answered by {sender[0]}: computer "{computer}", game "{game}", game type {game_type}, platform {platform}, port {port}')
+    udp.sendto(b'CC', (host, RECEIVE))
+    tcp = None
+    for _ in range(30):
+        try:
+            tcp = socket.create_connection((host, LISTEN), timeout=1); break
+        except OSError:
+            time.sleep(0.2)
+    if not tcp:
+        print('the game did not open its TCP port after the connect request'); return 3
+    print('connected to the game\'s TCP port', LISTEN)
+    tcp.settimeout(1)
+    buffer = b''; lines = []; sent = None; after = 0
+    end = time.time() + 12
+    while time.time() < end:
+        if sent is None and time.time() > end - 9:
+            message = command.encode('latin-1')
+            udp.sendto(b'CT' + struct.pack('>i', len(message)) + message, (host, RECEIVE)); sent = len(lines)
+            print(f'sent the command "{command}"')
+        try:
+            chunk = tcp.recv(65536)
+        except socket.timeout:
+            continue
+        if not chunk: break
+        buffer += chunk
+        while len(buffer) >= 7 and buffer[:2] == b'ST':
+            length = struct.unpack('>i', buffer[3:7])[0]
+            if len(buffer) < 7 + length: break
+            lines.append((buffer[2], buffer[7:7 + length].decode('latin-1').rstrip()))
+            buffer = buffer[7 + length:]
+    for channel, text in lines[:4] + ([('', '...')] if len(lines) > 12 else []) + lines[-8:]:
+        print(f'   [{channel}] {text[:160]}')
+    after = len(lines) - (sent or 0)
+    print(f'{len(lines)} transmissions, {after} after the command')
+    for _ in range(3): udp.sendto(b'CD', (host, RECEIVE))
+    return 0 if sent is not None and after > 0 else 1
+
+if __name__ == '__main__':
+    sys.exit(main())
