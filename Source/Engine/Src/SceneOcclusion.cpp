@@ -379,57 +379,118 @@ FOcclusionQueryBatcher::~FOcclusionQueryBatcher()
 	check(!Primitives.Num());
 }
 
+/**
+ * The boxes the occlusion queries of one flush draw: their corners in one vertex buffer, filled once per flush, and
+ * the indices of as many boxes as 16-bit indices reach in a buffer that never changes. Each query then draws its
+ * range. (One upload per query, as the queries were drawn before, is what a browser is slow at.)
+ */
+class FOcclusionQueryBoxBuffers : public FRenderResource
+{
+public:
+	enum { MaxPrimitives = 8191 };
+
+	FVertexBufferRHIRef VertexBufferRHI;
+	FIndexBufferRHIRef IndexBufferRHI;
+	UINT NumVertexBufferBytes;
+
+	FOcclusionQueryBoxBuffers()
+	:	NumVertexBufferBytes(0)
+	{}
+
+	virtual void InitRHI()
+	{
+		const UINT NumIndexBytes = MaxPrimitives * 12 * 3 * sizeof(WORD);
+		IndexBufferRHI = RHICreateIndexBuffer(sizeof(WORD),NumIndexBytes,NULL,FALSE);
+		WORD* Indices = (WORD*)RHILockIndexBuffer(IndexBufferRHI,0,NumIndexBytes);
+		for(UINT PrimitiveIndex = 0;PrimitiveIndex < MaxPrimitives;PrimitiveIndex++)
+		{
+			for(INT Index = 0;Index < 12*3;Index++)
+			{
+				Indices[PrimitiveIndex * 12 * 3 + Index] = PrimitiveIndex * 8 + GCubeIndices[Index];
+			}
+		}
+		RHIUnlockIndexBuffer(IndexBufferRHI);
+	}
+	virtual void ReleaseRHI()
+	{
+		IndexBufferRHI.SafeRelease();
+	}
+	virtual void ReleaseDynamicRHI()
+	{
+		VertexBufferRHI.SafeRelease();
+		NumVertexBufferBytes = 0;
+	}
+
+	/** The memory for the corners of NumPrimitives boxes (24 floats each); UnlockVertices when it is filled. */
+	FLOAT* LockVertices(UINT NumPrimitives)
+	{
+		const UINT NumBytes = NumPrimitives * 8 * sizeof(FVector);
+		if( NumBytes > NumVertexBufferBytes )
+		{
+			NumVertexBufferBytes = Align<UINT>(NumBytes,64 * 8 * sizeof(FVector));
+			VertexBufferRHI = RHICreateVertexBuffer(NumVertexBufferBytes,NULL,TRUE);
+		}
+		return (FLOAT*)RHILockVertexBuffer(VertexBufferRHI,0,NumVertexBufferBytes,FALSE);
+	}
+	void UnlockVertices()
+	{
+		RHIUnlockVertexBuffer(VertexBufferRHI);
+	}
+};
+static TGlobalResource<FOcclusionQueryBoxBuffers> GOcclusionQueryBoxBuffers;
+
 void FOcclusionQueryBatcher::Flush()
 {
 	if(BatchOcclusionQueries.Num())
 	{
-		WORD* BakedIndices = new WORD[MaxBatchedPrimitives * 12 * 3];
-		for(UINT PrimitiveIndex = 0;PrimitiveIndex < MaxBatchedPrimitives;PrimitiveIndex++)
+		// As many batches at a time as the index buffer has boxes for.
+		const INT MaxBatchesAtOnce = Max<INT>( FOcclusionQueryBoxBuffers::MaxPrimitives / MaxBatchedPrimitives, 1 );
+		for(INT FirstBatchIndex = 0;FirstBatchIndex < BatchOcclusionQueries.Num();FirstBatchIndex += MaxBatchesAtOnce)
 		{
-			for(INT Index = 0;Index < 12*3;Index++)
+			const INT NumBatches = Min<INT>( BatchOcclusionQueries.Num() - FirstBatchIndex, MaxBatchesAtOnce );
+			const INT FirstPrimitiveIndex = FirstBatchIndex * MaxBatchedPrimitives;
+			const INT NumPrimitives = Clamp<INT>( Primitives.Num() - FirstPrimitiveIndex, 0, NumBatches * MaxBatchedPrimitives );
+
+			if( NumPrimitives > 0 )
 			{
-				BakedIndices[PrimitiveIndex * 12 * 3 + Index] = PrimitiveIndex * 8 + GCubeIndices[Index];
-			}
-		}
+				FLOAT* RESTRICT Vertices = GOcclusionQueryBoxBuffers.LockVertices(NumPrimitives);
+				for(INT PrimitiveIndex = 0;PrimitiveIndex < NumPrimitives;PrimitiveIndex++)
+				{
+					const FPrimitive& Primitive = Primitives(FirstPrimitiveIndex + PrimitiveIndex);
+					const FVector PrimitiveBoxMin = Primitive.Origin - Primitive.Extent;
+					const FVector PrimitiveBoxMax = Primitive.Origin + Primitive.Extent;
 
-		// Draw the batches.
-		for(INT BatchIndex = 0;BatchIndex < BatchOcclusionQueries.Num();BatchIndex++)
-		{
-			FOcclusionQueryRHIParamRef BatchOcclusionQuery = BatchOcclusionQueries(BatchIndex);
-			const INT NumPrimitivesInBatch = Clamp<INT>( Primitives.Num() - BatchIndex * MaxBatchedPrimitives, 0, MaxBatchedPrimitives );
-				
-			RHIBeginOcclusionQuery(BatchOcclusionQuery);
+					Vertices[ 0] = PrimitiveBoxMin.X; Vertices[ 1] = PrimitiveBoxMin.Y; Vertices[ 2] = PrimitiveBoxMin.Z;
+					Vertices[ 3] = PrimitiveBoxMin.X; Vertices[ 4] = PrimitiveBoxMin.Y; Vertices[ 5] = PrimitiveBoxMax.Z;
+					Vertices[ 6] = PrimitiveBoxMin.X; Vertices[ 7] = PrimitiveBoxMax.Y; Vertices[ 8] = PrimitiveBoxMin.Z;
+					Vertices[ 9] = PrimitiveBoxMin.X; Vertices[10] = PrimitiveBoxMax.Y; Vertices[11] = PrimitiveBoxMax.Z;
+					Vertices[12] = PrimitiveBoxMax.X; Vertices[13] = PrimitiveBoxMin.Y; Vertices[14] = PrimitiveBoxMin.Z;
+					Vertices[15] = PrimitiveBoxMax.X; Vertices[16] = PrimitiveBoxMin.Y; Vertices[17] = PrimitiveBoxMax.Z;
+					Vertices[18] = PrimitiveBoxMax.X; Vertices[19] = PrimitiveBoxMax.Y; Vertices[20] = PrimitiveBoxMin.Z;
+					Vertices[21] = PrimitiveBoxMax.X; Vertices[22] = PrimitiveBoxMax.Y; Vertices[23] = PrimitiveBoxMax.Z;
 
-			FLOAT* RESTRICT Vertices;
-			WORD* RESTRICT Indices;
-			RHIBeginDrawIndexedPrimitiveUP(PT_TriangleList,NumPrimitivesInBatch * 12,NumPrimitivesInBatch * 8,sizeof(FVector),*(void**)&Vertices,0,NumPrimitivesInBatch * 12 * 3,sizeof(WORD),*(void**)&Indices);
-
-			for(INT PrimitiveIndex = 0;PrimitiveIndex < NumPrimitivesInBatch;PrimitiveIndex++)
-			{
-				const FPrimitive& Primitive = Primitives(BatchIndex * MaxBatchedPrimitives + PrimitiveIndex);
-				const UINT BaseVertexIndex = PrimitiveIndex * 8;
-				const FVector PrimitiveBoxMin = Primitive.Origin - Primitive.Extent;
-				const FVector PrimitiveBoxMax = Primitive.Origin + Primitive.Extent;
-
-				Vertices[ 0] = PrimitiveBoxMin.X; Vertices[ 1] = PrimitiveBoxMin.Y; Vertices[ 2] = PrimitiveBoxMin.Z;
-				Vertices[ 3] = PrimitiveBoxMin.X; Vertices[ 4] = PrimitiveBoxMin.Y; Vertices[ 5] = PrimitiveBoxMax.Z;
-				Vertices[ 6] = PrimitiveBoxMin.X; Vertices[ 7] = PrimitiveBoxMax.Y; Vertices[ 8] = PrimitiveBoxMin.Z;
-				Vertices[ 9] = PrimitiveBoxMin.X; Vertices[10] = PrimitiveBoxMax.Y; Vertices[11] = PrimitiveBoxMax.Z;
-				Vertices[12] = PrimitiveBoxMax.X; Vertices[13] = PrimitiveBoxMin.Y; Vertices[14] = PrimitiveBoxMin.Z;
-				Vertices[15] = PrimitiveBoxMax.X; Vertices[16] = PrimitiveBoxMin.Y; Vertices[17] = PrimitiveBoxMax.Z;
-				Vertices[18] = PrimitiveBoxMax.X; Vertices[19] = PrimitiveBoxMax.Y; Vertices[20] = PrimitiveBoxMin.Z;
-				Vertices[21] = PrimitiveBoxMax.X; Vertices[22] = PrimitiveBoxMax.Y; Vertices[23] = PrimitiveBoxMax.Z;
-
-				Vertices += 24;
+					Vertices += 24;
+				}
+				GOcclusionQueryBoxBuffers.UnlockVertices();
+				RHISetStreamSource(0,GOcclusionQueryBoxBuffers.VertexBufferRHI,sizeof(FVector),FALSE,0,1);
 			}
 
-			appMemcpy(Indices,BakedIndices,sizeof(WORD) * NumPrimitivesInBatch * 12 * 3);
+			// Draw the batches.
+			for(INT BatchIndex = 0;BatchIndex < NumBatches;BatchIndex++)
+			{
+				FOcclusionQueryRHIParamRef BatchOcclusionQuery = BatchOcclusionQueries(FirstBatchIndex + BatchIndex);
+				const INT FirstPrimitiveInBatch = BatchIndex * MaxBatchedPrimitives;
+				const INT NumPrimitivesInBatch = Clamp<INT>( NumPrimitives - FirstPrimitiveInBatch, 0, MaxBatchedPrimitives );
 
-			RHIEndDrawIndexedPrimitiveUP();
-			RHIEndOcclusionQuery(BatchOcclusionQuery);
+				RHIBeginOcclusionQuery(BatchOcclusionQuery);
+				if( NumPrimitivesInBatch > 0 )
+				{
+					RHIDrawIndexedPrimitive(GOcclusionQueryBoxBuffers.IndexBufferRHI,PT_TriangleList,0,
+						FirstPrimitiveInBatch * 8,NumPrimitivesInBatch * 8,FirstPrimitiveInBatch * 12 * 3,NumPrimitivesInBatch * 12);
+				}
+				RHIEndOcclusionQuery(BatchOcclusionQuery);
+			}
 		}
-
-		delete[] BakedIndices;
 
 		INC_DWORD_STAT_BY(STAT_OcclusionQueries,BatchOcclusionQueries.Num());
 
