@@ -17,7 +17,7 @@ wrote it therefore needs two things UT3 lacks: the properties, and a renderer th
 
 ## What is in the repository now
 
-- **A tier that draws with them**, `-simpleshaders` (below).
+- **A renderer that draws with them**, `SimpleGLDrv`, `-SIMPLEGLRENDERER` (below).
 
 - **The hand-built shaders**: `Engine/Shaders/Mobile/` (the 49 files that are not Scaleform's, as they are in the
   2013 drop).
@@ -73,10 +73,15 @@ tools/dev/mobilematch.py glsl $E/Src/Mobile.cpp $E/Inc/EngineClasses.h ../.cache
 tools/dev/glslcheck/compile.sh :97 ../.cache/mobileglsl
 ```
 
-## The tier that draws with them: `-simpleshaders`
+## The renderer that draws with them: `SimpleGLDrv` (`-SIMPLEGLRENDERER`)
 
-With `-simpleshaders` the OpenGL renderer draws the base pass of static meshes and BSP surfaces with Epic's
-hand-built pair instead of the material's translated shaders (`Source/UT3GLDrv/Src/UT3GLSimple.cpp`). Nothing
+`SimpleGLDrv` is a renderer of its own beside `UT3GLDrv` and built on it (its class derives from the OpenGL
+renderer's and takes three hooks: a program of its own for a draw, the frame's end, the shaders' constant names);
+the launcher creates it when the run's renderer is SimpleGL (`-SIMPLEGLRENDERER`, or the choice an earlier run
+kept). It draws the base pass of static meshes and BSP surfaces with Epic's hand-built pair instead of the
+material's translated shaders (`Source/SimpleGLDrv/Src/SimpleGLDrv.cpp`). It still asks for the same OpenGL
+session as `UT3GLDrv` (OpenGL 3.3 core, OpenGL ES 3.0, WebGL 2): an OpenGL ES 2 / WebGL 1 session is the open
+part, below. Nothing
 else in the engine changes its ways: it still binds the material's own shaders and fills their registers and
 samplers. The mobile shader's inputs are the ones UT3's shaders have, under the same names (its vertex streams
 are the local vertex factory's by usage; `LocalToWorld`, the light-map scale and coordinate scale, the sky
@@ -146,3 +151,23 @@ What is open, in the order it would pay:
    (the mobile shader takes UT3's height fog parameters by name); panning and rotating coordinates.
 4. Materials without lighting information look flat: a pickup lit only by the sky light is too bright.
 5. The frame rate's worth in a browser on a weak GPU has not been measured.
+
+## An OpenGL ES 2 / WebGL 1 session: what it takes
+
+`SimpleGLDrv` is meant to ask for an OpenGL ES 2.0 context (WebGL 1 in a browser), for hardware that has nothing
+newer. What the renderer underneath uses that such a context lacks, from a reading of `UT3GLDrv`:
+
+| Used today | In OpenGL ES 2 / WebGL 1 |
+|---|---|
+| GLSL 3.30 / ES 3.00 text, for the translated shaders and the simple programs | GLSL ES 1.00: `attribute`/`varying`, `gl_FragColor`, `texture2D`; `textureLod` and derivatives in a pixel shader only by extension |
+| Sampler objects | filtering and addressing set on each texture |
+| `glTexStorage2D` | `glTexImage2D` level by level |
+| `glMapBufferRange` | a copy in memory, `glBufferData` on unlock |
+| Vertex array objects, instanced draws, 32-bit indices, occlusion queries | extensions (`OES_vertex_array_object`, `ANGLE_instanced_arrays`, `OES_element_index_uint`, `EXT_occlusion_query_boolean`), or done without |
+| `glBlitFramebuffer`, multisampled render buffers, `glDrawBuffers`, `glReadBuffer` | a quad drawn with a copy shader; no multisampling; one colour target |
+| Program binaries | none in WebGL 1 |
+| Half-float scene colour with depth in its alpha, float colour targets for scene and shadow depth (`R32F`), `RG` formats | `OES_texture_half_float` with `EXT_color_buffer_half_float`, `OES_texture_float` with `WEBGL_color_buffer_float`; no one- and two-channel float formats (RGBA in their place). Without those extensions the engine's frame itself has to change: 8-bit scene colour, no effect that reads depth, no dynamic shadows |
+| DXT textures, sRGB formats | `WEBGL_compressed_texture_s3tc`; sRGB by extension or converted in the shader |
+
+Desktop browsers' WebGL 1 has those extensions, so the frame as it is can be drawn there once the API calls and
+the shader text are ES 2's; hardware that is only OpenGL ES 2 (no float targets) needs the reduced frame as well.

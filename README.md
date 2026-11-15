@@ -31,6 +31,6 @@ retail game's own script packages, cooked maps, inis and shader cache load unmod
 Not there yet: vehicles that drive exactly as retail's (physics runs on PhysX 3.4 behind the engine's PhysX 2 calls on
 Linux and in the browser; the wheel model is fitted to the reference's records, hover and air vehicles are not
 checked), the online service (GameSpy is gone; the local subsystem stands in), Bink movies, FaceFX, shader compiling
-without Direct3D's D3DX, the editor in a browser, the rest of the simple-shader tier for weak GPUs (`-simpleshaders`
+without Direct3D's D3DX, the editor in a browser, the rest of the simple renderer for weak GPUs (`-SIMPLEGLRENDERER`
 draws the base pass of static meshes and BSP with Epic's mobile shaders). `docs/porting/BLOCKERS.md` has
 the list.

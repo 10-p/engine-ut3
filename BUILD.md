@@ -93,9 +93,13 @@ AB_EXEC=pin.txt tools/dev/gl-frames.sh :0 5 8 "DM-Deck?SpectatorOnly=1?NumPlay=0
 Renderer switches: `-glcheck` reports OpenGL errors and verifies what textures read back, `-gltrace=N` logs the
 render targets and draw calls of the first N frames, `-onethread` runs without the rendering thread, `-nomsaa`
 draws without multisampling whatever `MaxMultisamples` says, `-noglcache` runs without the program cache.
-`-simpleshaders` draws the base pass of static meshes and BSP with Epic's hand-built mobile shaders
-(`Engine/Shaders/Mobile`; use it with `-CompatScale=1` or `2`, whose light maps it takes), and `-simplelog` logs what
-each material became for it (`docs/porting/analysis/gles-fallback.md`).
+The renderer is chosen as in the sibling engines: `-UT3GLRENDERER` (`UT3GLDrv`, the default: every material's own
+shaders translated to GLSL), `-SIMPLEGLRENDERER` (`SimpleGLDrv`, a driver of its own built on the first: the base
+pass of static meshes and BSP with Epic's hand-built mobile shaders, `Engine/Shaders/Mobile`, for weak graphics
+hardware) and `-NULLRENDERER` (Epic's `-nullrhi`); a choice made by a switch is kept for the next start
+(`[Engine.Engine] ufrontUserRenderDevice`), except in an `-unattended` run. `-simplelog` logs what each material
+became for the simple renderer and `-simplecensus` what it left to translated shaders
+(`docs/porting/analysis/gles-fallback.md`).
 
 **Client and renderer.** Every desktop build that has them uses the SDL 2 client and the OpenGL renderer. In the
 Windows reference build the older ones stay for comparison:
