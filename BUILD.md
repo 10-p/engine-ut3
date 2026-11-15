@@ -150,8 +150,9 @@ The window can be sized by its frame. `-inputtrace` logs every window, key and m
 - `-forcelogflush` keeps the log complete up to a crash. `-noexceptionhandler` leaves a crash to the system.
 - A crash, a failed assertion or an engine error gives a full report in every build (Linux: on the terminal and in
   the log, names through `addr2line`; Windows: the log's "History", names from the `.pdb` beside the exe; web:
-  the console). To see one on purpose: a file in `Binaries` holding `debug gpf` (or `debug assert`, `debug
-  crash`), run with `-exec=<file>`.
+  the console). On Linux a report that cannot finish (a crash in a damaged heap) is replaced after a minute by
+  a short one: the signal, the place and the stack as module offsets, for `addr2line -f -C -i -e`. To see one on
+  purpose: a file in `Binaries` holding `debug gpf` (or `debug assert`, `debug crash`), run with `-exec=<file>`.
 - The field of view follows the window's aspect (AutoFOV, `Engine/Inc/AutoFov.h`):
   `-ini:Engine:[ufront.AutoFOV]:AutoFOV=0` gives the stock one, for a comparison with retail's frame on a wide
   window.

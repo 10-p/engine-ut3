@@ -63,7 +63,7 @@ from PhysX. `NXCOMPAT_LOG=1` prints PhysX's messages and one line of counts per 
 The PhysX 2.7.3 SDK for Linux (32-bit libraries and headers, in `../epic-sources/phys-x-sdk.zip`; evaluation
 licence, so it is unpacked beside the repository and never shipped) runs on this machine. `tools/dev/physcall`
 builds one program of single calls against it and against the layer and compares the numbers step by step
-(`run.sh`, 91 cases); `tools/dev/physcall/probes` holds the programs that vary one thing at a time, from which
+(`run.sh`, 92 cases); `tools/dev/physcall/probes` holds the programs that vary one thing at a time, from which
 the laws below were read. Each law reproduces the library's numbers to five or six digits.
 
 **A soft row.** Joint drives and wheel suspensions are rows of the solver with a spring k and a damper c. With
@@ -177,6 +177,19 @@ spring there. The Manta's pitch under full thrust is now the reference's (-951 a
 - Skin width: PhysX 3's rest offset is left at 0, so bodies rest on a surface where PhysX 2 let them sink in by
   the skin width (the 4 units between the libraries' rays and the engine's own trace are the same either way).
 
+
+## The one change inside the library
+
+`Thirdparty/PhysX34` is NVIDIA's source with one change (marked `engine-ut3` in
+`GeomUtils/src/pcm/GuPCMContactConvexCommon.h`): contact generation of a convex, a sphere or a capsule against a
+mesh leaves out a triangle that has no area. Levels have triangles whose three corners lie on one line to within
+a rounding step (DM-Morbias: corners 5.12 and 7.36 along one edge, the third 3e-7 off it). Cooking keeps them:
+its cleaner drops a triangle only when its area is exactly zero. Turned into a hull's frame such a triangle can
+come out exactly flat, its normal is then not a number, and a hull of more than 32 corners looks its support
+point up in a table with that normal: a read far outside the table (the crash when Krall gibs landed on that
+triangle; one match in four). physcall's `sliver` case holds 48 hulls of 64 corners against that triangle at
+96,000 orientations: the 2.7.3 library and the layer keep every body's pose finite; the library without the
+change crashes within the case.
 
 ## The tire limit without the clamped model: what the Goliath's records say
 

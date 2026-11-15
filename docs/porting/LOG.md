@@ -658,3 +658,32 @@ that exist.
 returned, and the C runtime then destroyed statics that log through a device already gone (a read of address 0
 in `FOutputDevice::Logf`, exit status 5). The process ends after the report now; `debug assert` and `debug gpf`
 under wine give one report and exit status 1.
+
+## The pair census from play, and the faults it met
+
+**The census** (`tools/dev/pairs-census.sh`: a ten-player bot match on each of the 62 gameplay maps at bucket 5,
+the local player scripted to take every weapon and fire both modes). The shipped pair list went from 4,399 to
+4,861 pairs: 462 pairs were compiled at their first draw, on 53 of the 62 maps (most on DM-OceanRelic, 52, and
+DM-Darkmatch, 49). The runs made while the faults below were looked for added 28 more (4,889). Fifty-seven
+runs ended as they should; five did not, from three causes.
+
+| Maps | What was seen | Cause | Now |
+|---|---|---|---|
+| WAR-Downtown_Necris, WAR-OnyxCoast (one run in two or three) | the game hung with no report; once the C library's "double free or corruption"; under a debugger a crash in a different place every time (the canvas' draw data freed under it, a copy running off its buffer, the allocator's own lists) | Epic's code of January 2008: for a map with a scene capture the rendering thread appended the capture's view to the streaming manager's list of views while the game thread emptied that list at the end of its tick. Two threads reallocating one array free the same block twice | the scene keeps a game thread list of its captures and adds their views there, which is what Epic's 2009 source does. Twelve runs of the failed maps under the debugger with a double-free check, ten more through the census: all clean |
+| DM-Morbias (one run in four) | a crash in PhysX (`ConvexHullV::hillClimbing`) while gibs lay on the floor | a level triangle with next to no area and a hull's support table (`analysis/physx-layer.md`, "The one change inside the library") | contact generation leaves such a triangle out; a physcall case holds it |
+| WAR-Islander, WAR-PowerSurge | the run did not end (stopped by its time limit) | not the engine: the scripted player died at the end, the scoreboard menu opened and paused the game, and the script's clock is the game's | the scripted run ends after ten seconds of a standing clock |
+
+How the first one was found, for the next fault of its kind: the crash moved between runs, so memory misuse.
+`MALLOC_PERTURB_` (the C library fills freed memory with a byte) made the damage visible; the fault that said
+most was the allocator crashing on its own free list of one thread, whose next pointer held the fill byte: a
+block that thread had freed was freed again by another thread. A table in `FMallocAnsi::Free` of freed blocks
+with the stack of each free (cleared when the block is handed out again) then named both frees at the second
+one. 22 retail maps have a scene capture; that the shipped game is stable with the same code is a matter of
+timing between the two threads, which differs here.
+
+**A crash in a damaged heap gave no report.** The report allocates; with the allocator's lock held by the
+crashed thread it waited for ever, which is why the faults above first showed as hangs. A report that has not
+finished after a minute is replaced by a short one written without allocating (the signal, the place, the
+address touched and the stack as module offsets), and the program ends; a shutdown that hangs after a full
+report ends after thirty seconds. Checked under a debugger by holding the report, and the shutdown, at a
+breakpoint.
