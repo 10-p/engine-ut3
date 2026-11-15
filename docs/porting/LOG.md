@@ -793,3 +793,21 @@ The same start now fetches 1,238 files of 421 MB (254 MB of them texture levels:
 map's 67, four characters), the memory of the browser's processes peaks at 3.9 GB against 5.6, and frames of the
 Linux build with and without the folder are equal to the pixel. The files every start reads are the page's
 precache list (133 files, 110 MB), fetched before Start.
+
+**Zstandard in place of LZO, in the page's tree.** Once the tree was the port's own, its compression could be too.
+On texture levels LZO leaves 78 % of the bytes and Zstandard 19 leaves 60 %; level 22 leaves the same (76.0 MB of
+122 either way) and decodes at the same speed (540 MB/s on one busy core of the Ryzen 1700X; level 3: 831 MB/s
+and 12 % more bytes), so 19 it is. A transfer compressed with Zstandard already got most of that out of the LZO
+bytes (77 % of their size): what storing Zstandard inside adds is that the page's cache and memory hold the small
+form, and that the bytes are decoded once, not twice.
+- The engine reads compression 16 wherever it read LZO or zlib (`appUncompressMemory`), on every platform. A
+  compressed chunk says its own block size, so a block can be the whole chunk (up to 1 MiB): 5 % smaller than
+  blocks of 128 KiB.
+- `tools/web/recompress-packages.py` rewrites the 455 packages stored as chunks: 3,993 MB become 2,987. Only the
+  chunk table and the flag change; the tool reads each package back and compares before it replaces the file.
+- The textures' files carry a table of their levels (each level's offset in its package, and where and how long
+  it is in the file), so their levels are Zstandard too: 1,336 MB become 1,034.
+The Linux build draws the pinned view of DM-Deck from that tree as from the install, to the pixel. In the page,
+start to level on DM-Deck with an empty cache fetched 300 MB in 12.8 s (LZO: 367 MB, 13.3 s, from this machine's
+own disk); from a filled cache 8.7 s against 8.4 s, which is what the stronger compression costs to decode here,
+and the browser's cache for it is 819 MB against 1,016.

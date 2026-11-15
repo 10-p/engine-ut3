@@ -1690,6 +1690,8 @@ enum ECompressionFlags
 	COMPRESS_BiasMemory 			= 4,
 	/** Prefer compression that compresses faster (ONLY VALID FOR COMPRESSION)		*/
 	COMPRESS_BiasSpeed				= 8,
+	/** Zstandard, read only: a page's asset tree stores packages and texture levels with it (tools/web)	*/
+	COMPRESS_ZSTD					= 16,
 };
 
 /**

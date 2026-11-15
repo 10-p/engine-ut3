@@ -33,6 +33,17 @@ public:
 /**
  * FTextureResource implementation for streamable 2D textures.
  */
+/** Where one level of a texture is in the texture's own file (SplitMips, see FindSplitMipFile). */
+struct FTextureSplitLevel
+{
+	/** The level's offset in its package's file: what the texture recorded and asks by. */
+	INT		PackageOffset;
+	/** Where the level is in the texture's file. */
+	INT		FileOffset;
+	/** How many bytes it takes there. */
+	INT		Size;
+};
+
 class FTexture2DResource : public FTextureResource
 {
 public:
@@ -43,7 +54,7 @@ public:
 	 * @param InitialMipCount	Initial number of miplevels to upload to card
 	 * @param InFilename		Filename to read data from
  	 */
-	FTexture2DResource( UTexture2D* InOwner, INT InitialMipCount, const FString& InFilename, INT InFileOffsetBias = 0 );
+	FTexture2DResource( UTexture2D* InOwner, INT InitialMipCount, const FString& InFilename, const TArray<FTextureSplitLevel>* InSplitLevels = NULL, DWORD InSplitCompression = 0 );
 
 	/**
 	 * Destructor, freeing MipData in the case of resource being destroyed without ever 
@@ -106,8 +117,9 @@ private:
 	INT					FirstMip;
 	/** Cached filename.																					*/
 	FString				Filename;
-	/** What a level's recorded offset is too large by in Filename (a file holding only this texture's levels). */
-	INT					FileOffsetBias;
+	/** The levels Filename holds when it is the texture's own file, and what they are compressed with there. */
+	TArray<FTextureSplitLevel>	SplitLevels;
+	DWORD				SplitCompression;
 
 	/** Local copy/ cache of mip data between creation and first call to InitRHI.							*/
 	void*				MipData[MAX_TEXTURE_MIP_COUNT];

@@ -53,17 +53,27 @@ named), and when the web trees built it assembles the page again (`tools/web/pag
 `tools/web/page-serve.sh` serves that page over HTTPS on every interface (port 8095): the way to try a build in
 a browser on another machine.
 
-**What the page's asset tree holds beyond the install.** `tools/web/page-assemble.sh stage` links the install's
-files into `<work>/web-assets/ut3` and adds, with `tools/web/split-mips.py`, the larger levels of every streamed
-texture as one file per texture (`UTGame/SplitMips/<package>/<identity><offset>.mip`, 4,285 files, 1.3 GB; kept
-across a restaging). A cooked package carries its textures up to 64x64 and reads the larger levels from the package
-each texture came from; a page fetches whole files, so without these a map pulls some fifty packages for a quarter
-of their bytes. `UTexture2D::CreateResource` reads a texture from its own file when the game folder has
-`SplitMips/SplitMips.txt` and the file (any build does, a Linux run tree with that folder too), and from the
-package otherwise: a mod's textures need nothing. The front end's dependency manifest (`generate-deps` with the
-target's `bulk` rule, run by `page-assemble.sh`) lists a map's texture files, so the page fetches them beside the
-map, several at a time; `targets/ut3/precache.json` lists what every start reads. Boot and a first match on DM-Deck
-with an empty cache: 1,170 MB in 230 files before, 420 MB after.
+**What the page's asset tree changes and adds.** `tools/web/page-assemble.sh stage` links the install's files into
+`<work>/web-assets/ut3` and then makes two things of its own (both kept across a restaging; both need Python's
+`zstandard` module):
+- `tools/web/recompress-packages.py` stores the packages the install has as LZO chunks (maps, script and startup
+  packages, characters: 455 files) with Zstandard at level 19: 2,987 MB where there were 3,993. The package once
+  loaded is the same byte for byte; the summary names compression 16 (`COMPRESS_ZSTD`), which every build of the
+  engine reads (`appUncompressMemory`, the decoder in `Thirdparty/zstd`). Level 22 gives the same sizes and the same
+  decoding speed for more time spent compressing.
+- `tools/web/split-mips.py` writes the larger levels of every streamed texture as one file per texture
+  (`UTGame/SplitMips/<package>/<identity><offset>.mip`, 4,285 files, 1,034 MB with Zstandard 19 against 1,336 MB
+  as LZO in their packages). A cooked package carries its textures up to 64x64 and reads the larger levels from the
+  package each texture came from; a page fetches whole files, so without these a map pulls some fifty packages
+  for a quarter of their bytes. `UTexture2D::CreateResource` reads a texture from its own file when the game
+  folder has `SplitMips/SplitMips.txt` and the file (any build does, a Linux run tree with that folder too), and
+  from the package otherwise: a mod's textures need nothing.
+The front end's dependency manifest (`generate-deps` with the target's `bulk` rule, run by `page-assemble.sh`)
+lists a map's texture files, so the page fetches them beside the map, several at a time;
+`targets/ut3/precache.json` lists what every start reads. Boot and a first match on DM-Deck with an empty cache:
+1,170 MB in 230 files from the install as it is, 420 MB with the textures' files, 310 MB with Zstandard as well.
+The same level loaded from a filled cache takes 8.7 s with Zstandard and 8.4 s with LZO on a Ryzen 1700X; the
+browser's cache for it is 819 MB against 1,016.
 
 **Measuring the page.** `tools/web/page-boot.sh` (variables in `page-boot.cjs`) boots the assembled page in
 Chromium, runs steps and keeps the log. For performance: the engine logs its frame rate every N seconds with
@@ -312,8 +322,9 @@ AB_EXEC=pin.txt tools/dev/ab-frames.sh 5 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -
 
 ## Third-party sources
 
-`Thirdparty/` is built from source: zlib, libpng, lzopro, libogg, libvorbis, nvTriStrip, and the OpenAL 1.1 headers.
-`tools/dev/vendor-thirdparty.py` records where each came from. Binary-only and used by `windows-ref` alone:
+`Thirdparty/` is built from source: zlib, libpng, lzopro, libogg, libvorbis, nvTriStrip, Zstandard's decoder, and
+the OpenAL 1.1 headers. `tools/dev/vendor-thirdparty.py` records where each came from (`tools/dev/vendor-zstd.sh`
+for Zstandard 1.5.7, `tools/dev/vendor-texencoders.sh` for the two texture encoders). Binary-only and used by `windows-ref` alone:
 `Thirdparty/DirectX9` (D3DX headers, import library made from a `.def`), `Thirdparty/PhysX2` (headers and
 libraries) and `Thirdparty/SDL2` (SDL 2.30.2's headers, Win32 import library and DLL; the Linux build uses the
 system's SDL 2).

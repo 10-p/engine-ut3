@@ -1,8 +1,9 @@
 #!/bin/bash
 # Assembles the UT3 page from the engine's page artifacts (build-wasm-perf/web, and build-wasm/web for debugging) and the front end working copy
 # (<work>/frontend, branch feat/ut3-target; target data in targets/ut3), without yarn. The game's files are staged
-# under <work>/web-assets/ut3 (hard links to the install, copies of this repo's Engine folder, and the streamed
-# textures' larger levels as one file per texture: tools/web/split-mips.py).
+# under <work>/web-assets/ut3: hard links to the install, copies of this repo's Engine folder, the compressed
+# packages stored again with Zstandard (tools/web/recompress-packages.py) and the streamed textures' larger levels
+# as one file per texture (tools/web/split-mips.py).
 #   page-assemble.sh            file and dependency manifests + glue bundles + Vite app + assemble serve-web-ut3
 #   page-assemble.sh stage      first remake the staging asset tree (web-assets/ut3) from the engine repo and the install
 #   page-assemble.sh assemble   only re-assemble (a new engine artifact, nothing else changed)
@@ -40,10 +41,11 @@ fi
 
 if [ "$MODE" = stage ]; then
   A=$W/ut3-assets; E=$W/engine-ut3
-  # The textures' own files (below) are kept across a restaging: they follow from the install alone.
-  KEPT=$STAGE.SplitMips; [ ! -d "$STAGE/UTGame/SplitMips" ] || { rm -rf "$KEPT"; mv "$STAGE/UTGame/SplitMips" "$KEPT"; }
+  # What follows from the install alone and takes minutes to make is kept across a restaging: the packages stored
+  # with Zstandard and the textures' own files (both below).
+  KEPT=$STAGE.kept; rm -rf "$KEPT"; mkdir -p "$KEPT"
+  for d in CookedPC SplitMips; do [ ! -d "$STAGE/UTGame/$d" ] || mv "$STAGE/UTGame/$d" "$KEPT/$d"; done
   rm -rf "$STAGE"; mkdir -p "$STAGE/Engine" "$STAGE/UTGame/Config"
-  [ ! -d "$KEPT" ] || mv "$KEPT" "$STAGE/UTGame/SplitMips"
   # Engine/: ours, real copies (small files the engine may write beside).
   for d in Config Shaders Localization; do cp -r "$E/Engine/$d" "$STAGE/Engine/$d"; done
   # UTGame/Config and Localization: copies of the install's.
@@ -64,9 +66,15 @@ if [ "$MODE" = stage ]; then
   for f in "$DEMOS"/*.demo; do [ -f "$f" ] && { mkdir -p "$STAGE/UTGame/Demos"; cp "$f" "$STAGE/UTGame/Demos/"; }; done
   # The one package the install lacks: a real copy.
   cp "$(readlink -f "$W/run/ut3-retail-linux/UTGame/CookedPC/OnlineSubsystemPC.u")" "$STAGE/UTGame/CookedPC/OnlineSubsystemPC.u"
+  # The packages stored as compressed chunks (maps, script and startup packages, characters) get Zstandard where
+  # the install has LZO: a quarter smaller, in the transfer and in what a page keeps. The files become the
+  # stage's own; the install's stay as they are.
+  python3 "$E/tools/web/recompress-packages.py" "$STAGE/UTGame" --reuse "$KEPT/CookedPC"
   # The larger levels of every streamed texture, one small file per texture: a page fetches whole files, and a
   # map's textures sit in some fifty packages of which it needs a quarter of the bytes.
+  [ ! -d "$KEPT/SplitMips" ] || mv "$KEPT/SplitMips" "$STAGE/UTGame/SplitMips"
   python3 "$E/tools/web/split-mips.py" "$STAGE/UTGame"
+  rm -rf "$KEPT"
 fi
 
 cd "$FE"

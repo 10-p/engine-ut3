@@ -5072,6 +5072,19 @@ static BYTE* GetLZOCompressBuffer( INT DataSize )
 	return( CompressedBuffer );
 }
 
+#include "zstd.h"
+
+/**
+ * Uncompresses one Zstandard frame (Thirdparty/zstd, the decoder only). Thread-safe: each call has its own state.
+ *
+ * @return TRUE if the frame decoded to exactly UncompressedSize bytes
+ */
+static UBOOL appUncompressMemoryZSTD( void* UncompressedBuffer, INT UncompressedSize, void* CompressedBuffer, INT CompressedSize )
+{
+	const size_t Result = ZSTD_decompress( UncompressedBuffer, UncompressedSize, CompressedBuffer, CompressedSize );
+	return !ZSTD_isError( Result ) && Result == (size_t)UncompressedSize;
+}
+
 // VS 2005 SP1 seems to generate bad code calling appUncompressMemoryLZO if optmizations are enabled.
 #if _MSC_VER > 1400 && !__clang__
 #error Re-evaluate workaround with newer compiler
@@ -5254,9 +5267,17 @@ UBOOL appUncompressMemory( ECompressionFlags Flags, void* UncompressedBuffer, IN
 	STAT(DOUBLE UncompressorStartTime = appSeconds();)
 	
 	// make sure a valid compression scheme was provided
-	check(Flags & (COMPRESS_ZLIB | COMPRESS_LZO));
+	check(Flags & (COMPRESS_ZLIB | COMPRESS_LZO | COMPRESS_ZSTD));
 
 	UBOOL bUncompressSucceeded = FALSE;
+
+	// (Zstandard on every platform, whatever the build compresses with)
+	if( Flags & COMPRESS_ZSTD )
+	{
+		bUncompressSucceeded = appUncompressMemoryZSTD(UncompressedBuffer, UncompressedSize, CompressedBuffer, CompressedSize);
+		INC_FLOAT_STAT_BY(STAT_UncompressorTime,(FLOAT)(appSeconds()-UncompressorStartTime));
+		return bUncompressSucceeded;
+	}
 
 #if PS3
 	// we only do zlib decompression now on PS3

@@ -29,6 +29,12 @@ target_include_directories(png PUBLIC libPNG)
 target_compile_definitions(png PRIVATE PNG_NO_MMX_CODE)
 target_link_libraries(png PUBLIC zlib PRIVATE ut3_thirdparty_settings)
 
+# Zstandard's decoder (the single file its sources generate, zstd 1.5.7): packages and texture levels a page's
+# asset tree stores with it are read by every build.
+add_library(zstddec STATIC zstd/zstddeclib.c)
+target_include_directories(zstddec PUBLIC zstd)
+target_link_libraries(zstddec PRIVATE ut3_thirdparty_settings)
+
 file(GLOB _LZO_SOURCES CONFIGURE_DEPENDS lzopro/src/*.c)
 add_library(lzopro STATIC ${_LZO_SOURCES})
 target_include_directories(lzopro PUBLIC lzopro/include PRIVATE lzopro/src)

@@ -68,7 +68,7 @@ ut3_package(Core PCH Inc/CorePrivate.h
     Src/UnThreadingBase.cpp
   INCLUDES
     ${CMAKE_SOURCE_DIR}/Source/Engine/Inc
-  DEPENDS zlib lzopro png
+  DEPENDS zlib lzopro png zstddec
 )
 
 # With Direct3D the SSE math header takes its matrix inverse from D3DX, as Epic's build does.

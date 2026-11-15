@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""UE3 package reader for the UT3 era (file versions ~491-530): summary, compressed chunks (LZO/zlib), name, import
+"""UE3 package reader for the UT3 era (file versions ~491-530): summary, compressed chunks (LZO/zlib, and the
+Zstandard of tools/web/recompress-packages.py), name, import
 and export tables.  Library + CLI.
 
   upk.py info  FILE...           one line per package
@@ -48,8 +49,9 @@ class Package:
         if self.ver >= 415: self.depends_off = r.i()
         self.guid = r.raw(16).hex()
         self.generations = [(r.i(), r.i(), r.i() if self.ver >= 322 else 0) for _ in range(r.i())]
-        self.engine = r.i(); self.cooker = r.i(); self.comp_flags = r.u()
+        self.engine = r.i(); self.cooker = r.i(); self.comp_flags_at = r.o; self.comp_flags = r.u()
         self.chunks = [(r.i(), r.i(), r.i(), r.i()) for _ in range(r.i())]  # uoff, usize, coff, csize
+        self.summary_end = r.o
         self.file_size = len(d)
         self.image = None
         if tables:
@@ -72,7 +74,9 @@ class Package:
             pos = uoff
             for cs, us in sizes:
                 raw = r.raw(cs)
-                if self.comp_flags & 2: out = lzo_decompress(raw, us)
+                if self.comp_flags & 16:
+                    import zstandard; out = zstandard.ZstdDecompressor().decompress(raw, max_output_size=us)
+                elif self.comp_flags & 2: out = lzo_decompress(raw, us)
                 elif self.comp_flags & 1: out = zlib.decompress(raw)
                 else: raise ValueError(f'compression {self.comp_flags}')
                 img[pos:pos + us] = out; pos += us
