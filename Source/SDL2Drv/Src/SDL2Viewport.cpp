@@ -632,6 +632,21 @@ void FSDL2Viewport::Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT I
 		{
 			debugf(TEXT("Borderless fullscreen at %ux%u"),NewSizeX,NewSizeY);
 		}
+#if !PLATFORM_WEB
+		if( NewFullscreen != bWasFullscreen || (NewFullscreen && !bBorderless) )
+		{
+			// (what the window and the display are now, as SDL has them)
+			SDL_DisplayMode Mode;
+			appMemzero(&Mode,sizeof(Mode));
+			SDL_GetCurrentDisplayMode( Max(SDL_GetWindowDisplayIndex(Window),0), &Mode );
+			INT WindowX = 0, WindowY = 0;
+			SDL_GetWindowSize(Window,&WindowX,&WindowY);
+			const Uint32 Flags = SDL_GetWindowFlags(Window);
+			debugf( TEXT("SDL2 viewport: %s, the window %ix%i, the display in %ix%i at %i Hz"),
+				(Flags & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP ? TEXT("borderless fullscreen") : (Flags & SDL_WINDOW_FULLSCREEN) ? TEXT("exclusive fullscreen") : TEXT("a window"),
+				WindowX, WindowY, Mode.w, Mode.h, Mode.refresh_rate );
+		}
+#endif
 
 		// Initialize the viewport's render device. A borderless window is a window to the renderer: "fullscreen"
 		// there is a display mode of the game's own.
