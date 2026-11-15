@@ -1002,6 +1002,47 @@ static void UnixPrintReport( const ANSICHAR* Report )
 static void* GSignalProgramCounter = NULL;
 static void* GSignalFaultAddress = NULL;
 
+/** The stack of the crash as plain addresses and how far its report got, for the report that did not finish. */
+static void* GCrashAddresses[64];
+static INT GCrashAddressCount = 0;
+static const char* GCrashSignalText = "";
+static volatile INT GCrashReportStage = 0;
+
+/**
+ * The crash report did not finish in time: a crash in a damaged heap leaves the allocator locked and the report
+ * allocates. Writes the stack without names (nothing here allocates) and ends the program.
+ */
+static void HandleStuckReport( int )
+{
+	static const char Head[] = "\n=== Crash report (short: the full one did not finish, the heap is probably damaged) ===\n";
+	static const char Tail[] = "(addr2line -f -C -i -e <module> <offset> names an entry)\n=== End of the crash report ===\n";
+	static const char Late[] = "\nThe shutdown after the crash report did not finish: ending the program.\n";
+	if( GCrashReportStage < 2 )
+	{
+		write( STDERR_FILENO, Head, sizeof(Head) - 1 );
+		write( STDERR_FILENO, GCrashSignalText, strlen(GCrashSignalText) );
+		// (the place and the address touched, in hexadecimal digits made here)
+		char Where[64] = " at 0x00000000, touching 0x00000000\n";
+		const PTRINT Values[2] = { (PTRINT)GSignalProgramCounter, (PTRINT)GSignalFaultAddress };
+		static const INT Ends[2] = { 13, 34 };
+		for( INT v=0; v<2; v++ )
+		{
+			for( INT Digit=0; Digit<8; Digit++ )
+			{
+				Where[Ends[v] - Digit] = "0123456789abcdef"[ ((DWORD)Values[v] >> (4 * Digit)) & 15 ];
+			}
+		}
+		write( STDERR_FILENO, Where, strlen(Where) );
+		backtrace_symbols_fd( GCrashAddresses, GCrashAddressCount, STDERR_FILENO );
+		write( STDERR_FILENO, Tail, sizeof(Tail) - 1 );
+	}
+	else
+	{
+		write( STDERR_FILENO, Late, sizeof(Late) - 1 );
+	}
+	_exit(1);
+}
+
 #endif // HAVE_EXECINFO_H
 
 static UBOOL bAlreadyAborting = FALSE;
@@ -1093,6 +1134,11 @@ static void HandleSignal( int Signal )
 				// The report: what stopped the program and where, then the stack of the thread it stopped in,
 				// from the place it stopped (the handler's own frames left out). On the terminal and in the log.
 				static ANSICHAR Report[49152];
+				// (a report that cannot finish is replaced by the short one after a minute)
+				GCrashSignalText = sig_text;
+				GCrashReportStage = 1;
+				signal( SIGALRM, HandleStuckReport );
+				alarm( 60 );
 				void *aTrace[64];
 				int size = backtrace(aTrace, ARRAY_COUNT(aTrace));
 				INT FaultIndex = INDEX_NONE;
@@ -1105,6 +1151,8 @@ static void HandleSignal( int Signal )
 					}
 				}
 				const INT Skip = FaultIndex != INDEX_NONE ? FaultIndex : Min(2,size);
+				GCrashAddressCount = size - Skip;
+				memcpy( GCrashAddresses, aTrace + Skip, GCrashAddressCount * sizeof(void*) );
 				Report[0] = 0;
 				UnixAppend( Report, sizeof(Report), "\n=== Crash report ===\n%s", sig_text );
 				if( GSignalProgramCounter )
@@ -1117,6 +1165,8 @@ static void HandleSignal( int Signal )
 				UnixDescribeAddresses( aTrace + Skip, size - Skip, FaultIndex != INDEX_NONE ? 0 : INDEX_NONE, Report, sizeof(Report) );
 				UnixAppend( Report, sizeof(Report), "=== End of the crash report (it is in the log too, after what the game logged before) ===\n" );
 				UnixPrintReport( Report );
+				GCrashReportStage = 2;
+				alarm( 30 );
 			#endif
 
 			appExit();
@@ -1195,6 +1245,9 @@ static void InitializeUnixSignalHandlers()
 	INT DefaultFlag			= SA_RESETHAND;
 
 #if HAVE_EXECINFO_H
+	// (the first backtrace loads the unwinder's library, which allocates: done here, not inside a crash)
+	void* FirstTrace[2];
+	backtrace( FirstTrace, ARRAY_COUNT(FirstTrace) );
 	SigAction.sa_sigaction	= HandleSignalWithInfo;
 	SigAction.sa_flags		= DefaultFlag | SA_SIGINFO;
 #else
