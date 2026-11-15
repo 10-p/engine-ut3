@@ -1041,14 +1041,14 @@ void FSystemSettings::SetResolution(INT InSizeX, INT InSizeY, UBOOL InFullscreen
  * Overriden function that selects the proper ini section to write to
  */
 /**
- * The simple shader tier (-simpleshaders, UT3GLSimple.cpp) lights with one light map texture, the way of the lowest
+ * The simple renderer (-SIMPLEGLRENDERER, SimpleGLDrv) lights with one light map texture, the way of the lowest
  * quality buckets: directional light maps are off for such a run whatever its bucket. What the settings asked for
  * is kept, and is what gets saved.
  */
 static UBOOL GDirectionalLightMapsAsked = TRUE;
 static UBOOL SimpleTierIsOn()
 {
-	static const UBOOL bOn = ParseParam(appCmdLine(),TEXT("simpleshaders"));
+	static const UBOOL bOn = ParseParam(appCmdLine(),TEXT("SIMPLEGLRENDERER"));
 	return bOn;
 }
 void FSystemSettings::ApplySimpleTier()

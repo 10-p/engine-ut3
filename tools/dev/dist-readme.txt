@@ -138,7 +138,7 @@ The game's field of view is the horizontal one, so on a wide screen the picture 
 73.7 degrees of height at 4:3 but 58.7 at 16:9). AutoFOV, as in the sibling engines, widens the view on a screen
 wider than 4:3 so that the height stays: 90 becomes 106.3 at 16:9 and 120.5 at 21:9; nothing changes at 4:3.
   UT3 ... -ini:Engine:[ufront.AutoFOV]:AutoFOV=0     off for one run (1 = always Hor+, 2 = the default)
-  -ut3gl | -simplegl | -nullrhi                      on the command line: the renderer (full shaders, the simple
+  -UT3GLRENDERER | -SIMPLEGLRENDERER | -NULLRENDERER  on the command line: the renderer (full shaders, the simple
                                                       shaders, none). A renderer chosen this way is kept for the
                                                       next start, until another one is chosen.
   autofov off | horplus | adaptive                    in the console, for the session

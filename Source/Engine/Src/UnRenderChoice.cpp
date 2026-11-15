@@ -16,9 +16,11 @@ struct FRenderSwitch
 
 static const FRenderSwitch GRenderSwitches[] =
 {
-	{ TEXT("ut3gl"),	TEXT("UT3GL"),		NULL },
-	{ TEXT("simplegl"),	TEXT("SimpleGL"),	TEXT("simpleshaders") },
-	{ TEXT("nullrhi"),	TEXT("Null"),		TEXT("nullrhi") },
+	// (named as the sibling engines name theirs: -XOPENGLRENDERER, -NULLRENDERER; -nullrhi is Epic's own switch)
+	{ TEXT("UT3GLRENDERER"),	TEXT("UT3GL"),		NULL },
+	{ TEXT("SIMPLEGLRENDERER"),	TEXT("SimpleGL"),	TEXT("SIMPLEGLRENDERER") },
+	{ TEXT("NULLRENDERER"),		TEXT("Null"),		TEXT("nullrhi") },
+	{ TEXT("nullrhi"),			TEXT("Null"),		TEXT("nullrhi") },
 };
 
 /** The renderer a switch of this run asked for; empty when none did. */

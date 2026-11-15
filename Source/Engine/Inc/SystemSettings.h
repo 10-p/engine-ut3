@@ -421,7 +421,7 @@ private:
 	 */
 	void SaveToIni();
 
-	/** Applies what a run with the simple shader tier (-simpleshaders) needs of the settings. */
+	/** Applies what a run with the simple renderer (-SIMPLEGLRENDERER) needs of the settings. */
 	void ApplySimpleTier();
 
 	/**
