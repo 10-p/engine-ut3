@@ -3675,6 +3675,20 @@ const TCHAR* appCmdLine()
 }
 
 /**
+ * What a generated ini remembers of each default ini it was made from, to be made again when one changes: the
+ * file's time. In a page a file has the time of the visit, whatever its text: there it is a checksum of the text.
+ */
+static DOUBLE appIniStamp( const TCHAR* Filename )
+{
+#if PLATFORM_WEB
+	TArray<BYTE> Text;
+	return appLoadFileToArray( Text, Filename ) ? (DOUBLE)appMemCrc( Text.GetData(), Text.Num() ) : -1.0;
+#else
+	return GFileManager->GetFileTimestamp( Filename );
+#endif
+}
+
+/**
  * This will completely load an .ini file into the passed in FConfigFile.  This means that it will 
  * recurse up the BasedOn hierarchy loading each of those .ini.  The passed in FConfigFile will then
  * have the data after combining all of those .ini 
@@ -3731,7 +3745,7 @@ void LoadAnIniFile( const TCHAR* FilenameToLoad, FConfigFile& ConfigFile, UBOOL 
 	// Read root ini.
 	//debugf( TEXT( "Combining configFile: %s" ), *IniList(IniIndex) );
 	ConfigFile.Read( *IniList(IniIndex) );
-	DOUBLE AFiletimestamp = GFileManager->GetFileTimestamp(*IniList(IniIndex));
+	DOUBLE AFiletimestamp = appIniStamp(*IniList(IniIndex));
 	TimestampsOfInis.AddItem( AFiletimestamp );
 
 	// Traverse ini list back to front, merging along the way.
@@ -3739,7 +3753,7 @@ void LoadAnIniFile( const TCHAR* FilenameToLoad, FConfigFile& ConfigFile, UBOOL 
 	{
 		//debugf( TEXT( "Combining configFile: %s" ), *IniList(IniIndex) );
 		ConfigFile.Combine( *IniList(IniIndex) );
-		AFiletimestamp = GFileManager->GetFileTimestamp( *IniList(IniIndex) );
+		AFiletimestamp = appIniStamp( *IniList(IniIndex) );
 		TimestampsOfInis.AddItem( AFiletimestamp );
 	}
 

@@ -83,6 +83,13 @@ class USDL2Client : public UClient
 
 	/** The viewport that owns an SDL window, or NULL. */
 	FSDL2Viewport* FindViewport( Uint32 WindowID ) const;
+
+	/** Game pads (SDL2Pads.cpp). */
+	void InitPads();
+	void ExitPads();
+	void PadAdded( INT DeviceIndex );
+	void PadRemoved( INT InstanceID );
+	void ReadPads( FSDL2Viewport* Viewport, FLOAT DeltaTime );
 };
 
 /**
@@ -109,7 +116,7 @@ public:
 
 	// FViewport interface.
 	virtual void*	GetWindow() { return Window; }
-	virtual UBOOL	IsFullscreen() { return bWindowFullscreen; }
+	virtual UBOOL	IsFullscreen();
 
 	virtual UBOOL	HasMouseCapture() const { return bCapturingMouseInput; }
 	virtual UBOOL	HasFocus() const;

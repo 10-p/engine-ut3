@@ -231,6 +231,8 @@ void USDL2Client::Init( UEngine* InEngine )
 	}
 	debugf( NAME_Init, TEXT("Fullscreen is %s"), bBorderlessFullscreen ? TEXT("borderless, at the display's resolution") : TEXT("exclusive, in a display mode of its own") );
 
+	InitPads();
+
 	SDL_version CompiledSDLVersion, LinkedSDLVersion;
 	SDL_VERSION(&CompiledSDLVersion);
 	SDL_GetVersion(&LinkedSDLVersion);
@@ -296,6 +298,7 @@ void USDL2Client::FinishDestroy()
 		}
 		Viewports.Empty();
 
+		ExitPads();
 		SDL_QuitSubSystem(SDL_INIT_VIDEO);
 
 		debugf( NAME_Exit, TEXT("SDL client shut down") );
@@ -372,6 +375,8 @@ void USDL2Client::Tick( FLOAT DeltaTime )
 				case SDL_MOUSEBUTTONUP:		Viewport = FindViewport(Event.button.windowID); break;
 				case SDL_MOUSEWHEEL:		Viewport = FindViewport(Event.wheel.windowID); break;
 				case SDL_QUIT:				Viewport = Viewports.Num() ? Viewports(0) : NULL; break;
+				case SDL_CONTROLLERDEVICEADDED:		PadAdded( Event.cdevice.which ); break;
+				case SDL_CONTROLLERDEVICEREMOVED:	PadRemoved( Event.cdevice.which ); break;
 				default:					break;
 			}
 			if( Viewport )

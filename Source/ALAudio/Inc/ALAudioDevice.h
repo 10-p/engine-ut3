@@ -398,6 +398,8 @@ protected:
 
 	/** The name of the OpenAL Device to open - defaults to "Generic Software" */
 	FStringNoInit								DeviceName;
+	/** [ALAudio.ALAudioDevice] UseHRTF: the listener hears through OpenAL Soft's head model (headphones). The player's choice, off by default. */
+	UBOOL										UseHRTF;
 	/** All loaded resident buffers */
 	TArray<FALSoundBuffer*>						Buffers;
 	/** Map from resource ID to sound buffer */

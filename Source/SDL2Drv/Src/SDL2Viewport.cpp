@@ -17,7 +17,7 @@
  * (a ResizeObserver, which also gives the exact count of device pixels), so the engine's thread reads it every
  * frame for nothing and follows a window that is being dragged as it moves.
  */
-static volatile INT GWebCanvasBox[3] = { 0, 0, 0 };	// width, height, count of changes
+static volatile INT GWebCanvasBox[4] = { 0, 0, 0, 0 };	// width, height, count of changes, whether the page is fullscreen
 
 /** The smallest size the game is drawn at; a smaller canvas shows that frame scaled down. */
 static const INT GWebMinSizeX = 320, GWebMinSizeY = 240;
@@ -54,6 +54,7 @@ static void WebWatchCanvas()
 			}
 		};
 		const measure = (entry) => {
+			Atomics.store(HEAP32, box + 3, document.fullscreenElement ? 1 : 0);
 			const ratio = window.devicePixelRatio || 1;
 			const rect = canvas.getBoundingClientRect();
 			let w = rect.width * ratio;
@@ -87,6 +88,16 @@ static void WebWatchCanvas()
 		try { watchRatio(); } catch (e) {}
 	}, (INT)(PTRINT)&GWebCanvasBox[0]);
 }
+
+/** Whether the page is fullscreen (by the game's asking, a gesture of the front end's, or the browser's own key). */
+static UBOOL WebPageIsFullscreen()
+{
+	WebWatchCanvas();
+	return GWebCanvasBox[3] != 0;
+}
+
+/** TRUE while the viewport takes a new size from the canvas: no wish of the game's about fullscreen then. */
+static UBOOL GWebFollowingCanvas = FALSE;
 
 /** The size of the canvas in device pixels; FALSE while the page has not said. */
 static UBOOL WebCanvasSize( UINT& OutSizeX, UINT& OutSizeY )
@@ -358,6 +369,16 @@ void FSDL2Viewport::Destroy()
 #endif
 }
 
+/** Whether the viewport is fullscreen: in a page, whether the page is (the viewport itself is always the canvas). */
+UBOOL FSDL2Viewport::IsFullscreen()
+{
+#if PLATFORM_WEB
+	return WebPageIsFullscreen();
+#else
+	return bWindowFullscreen;
+#endif
+}
+
 //
 //	FSDL2Viewport::Resize
 //
@@ -398,11 +419,23 @@ void FSDL2Viewport::Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT I
 		GWebBoxSizeX = CanvasSizeX;
 		GWebBoxSizeY = CanvasSizeY;
 	}
+	// Fullscreen is the page's to give. When the game asks for the other state than the page's (its menu,
+	// TOGGLEFULLSCREEN), the page is asked: SDL asks on the canvas, and the front end puts the whole page there.
+	// The viewport stays the canvas and follows the size the page then gives it.
+	if( Window && !GWebFollowingCanvas && (NewFullscreen != 0) != WebPageIsFullscreen() )
+	{
+		debugf(TEXT("AttemptFullscreen: the page is asked to %s fullscreen"),NewFullscreen ? TEXT("go") : TEXT("leave"));
+		SDL_SetWindowFullscreen(Window,NewFullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+	}
 	NewFullscreen = FALSE;
 #endif
 
 	bPerformingSize				= TRUE;
+#if PLATFORM_WEB
+	const UBOOL bWasFullscreen	= FALSE;
+#else
 	const UBOOL bWasFullscreen	= IsFullscreen();
+#endif
 	const UBOOL bWasBorderless	= bWasFullscreen && bWindowBorderless;
 	const UBOOL bBorderless		= NewFullscreen && USDL2Client::bBorderlessFullscreen;
 	static const UBOOL bTraceInput = ParseParam(appCmdLine(),TEXT("inputtrace"));
@@ -741,7 +774,7 @@ void FSDL2Viewport::UpdateMouseLock()
 	// Without a cursor the mouse is relative, which keeps the pointer in by itself. With one, the pointer is
 	// kept in the window when the game asks for it and in exclusive fullscreen; a borderless window lets it go.
 	const UBOOL bShouldBeRelative		= HasFocus() && !bIsAnyCursorVisible;
-	const UBOOL bShouldMouseLock		= HasFocus() && !bShouldBeRelative && ((IsFullscreen() && !bWindowBorderless) || bMouseLockRequested);
+	const UBOOL bShouldMouseLock		= HasFocus() && !bShouldBeRelative && ((IsFullscreen() && !bWindowBorderless && !PLATFORM_WEB) || bMouseLockRequested);
 
 	if( bShouldMouseLock != (SDL_GetWindowGrab(Window) == SDL_TRUE) )
 	{
@@ -916,7 +949,9 @@ void FSDL2Viewport::Tick( FLOAT DeltaTime )
 			if( Now - LastResizeEnd >= Min( 0.25, 3.0 * LastResizeCost ) )
 			{
 				// (Resize works the frame's size out from the canvas's)
+				GWebFollowingCanvas = TRUE;
 				Resize( CanvasSizeX, CanvasSizeY, FALSE );
+				GWebFollowingCanvas = FALSE;
 				LastResizeEnd = appSeconds();
 				LastResizeCost = LastResizeEnd - Now;
 				WorstCost = Max( WorstCost, LastResizeCost );
@@ -967,6 +1002,12 @@ void FSDL2Viewport::ProcessInput( FLOAT DeltaTime )
 		{
 			ViewportClient->InputAxis( this, 0, KEY_MouseY, DeltaY, DeltaTime );
 		}
+	}
+
+	// Game pads, for the viewport that has the focus (as the Windows client reads them).
+	if( HasFocus() && (bCapturingJoystickInput || ViewportClient->RequiresUncapturedAxisInput()) )
+	{
+		Client->ReadPads( this, DeltaTime );
 	}
 
 	// Mouse buttons repeat while they are held.

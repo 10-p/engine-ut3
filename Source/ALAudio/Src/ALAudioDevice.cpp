@@ -59,6 +59,7 @@ IMPLEMENT_CLASS( UALAudioDevice );
 void UALAudioDevice::StaticConstructor( void )
 {
 	new( GetClass(), TEXT( "DeviceName" ), RF_Public ) UStrProperty( CPP_PROPERTY( DeviceName ), TEXT( "ALAudio" ), CPF_Config );
+	new( GetClass(), TEXT( "UseHRTF" ), RF_Public ) UBoolProperty( CPP_PROPERTY( UseHRTF ), TEXT( "ALAudio" ), CPF_Config );
 	new( GetClass(), TEXT( "MinOggVorbisDurationEditor" ), RF_Public ) UFloatProperty( CPP_PROPERTY( MinOggVorbisDurationEditor ), TEXT( "ALAudio" ), CPF_Config );
 	new( GetClass(), TEXT( "MinOggVorbisDurationGame" ), RF_Public ) UFloatProperty( CPP_PROPERTY( MinOggVorbisDurationGame ), TEXT( "ALAudio" ), CPF_Config );
 }
@@ -232,12 +233,47 @@ UBOOL UALAudioDevice::Init( void )
 	debugf( NAME_Init, TEXT( "ALAudio device opened    : %s" ), ANSI_TO_TCHAR( OpenedDeviceName ) );
 
 	// Create a context
-	INT Caps[] = { ALC_FREQUENCY, 44100, ALC_MAX_AUXILIARY_SENDS, 5, ALC_STEREO_SOURCES, 4, 0, 0 };
+	// HRTF is asked for explicitly, on or off, where the library has it (OpenAL Soft's ALC_SOFT_HRTF): left to
+	// itself the library turns it on when it takes the output for headphones, which a browser never tells it and
+	// a desktop only sometimes, and HRTF over speakers sounds wrong. It is a stereo rendering, so with it goes the
+	// stereo-HRTF output mode. (The extension's constants: the OpenAL 1.1 headers here have none of them.)
+	enum { ALC_HRTF_SOFT_ = 0x1992, ALC_HRTF_STATUS_SOFT_ = 0x1993, ALC_HRTF_ENABLED_SOFT_ = 0x0001, ALC_HRTF_SPECIFIER_SOFT_ = 0x1995, ALC_OUTPUT_MODE_SOFT_ = 0x19AC, ALC_STEREO_HRTF_SOFT_ = 0x19B2 };
+	INT Caps[16] = { ALC_FREQUENCY, 44100, ALC_MAX_AUXILIARY_SENDS, 5, ALC_STEREO_SOURCES, 4, 0, 0 };
+	const UBOOL bHasHRTF = alcIsExtensionPresent( HardwareDevice, "ALC_SOFT_HRTF" );
+	if( bHasHRTF )
+	{
+		INT NumCaps = 6;
+		Caps[NumCaps++] = ALC_HRTF_SOFT_;
+		Caps[NumCaps++] = UseHRTF ? ALC_TRUE : ALC_FALSE;
+		if( UseHRTF && alcIsExtensionPresent( HardwareDevice, "ALC_SOFT_output_mode" ) )
+		{
+			Caps[NumCaps++] = ALC_OUTPUT_MODE_SOFT_;
+			Caps[NumCaps++] = ALC_STEREO_HRTF_SOFT_;
+		}
+		Caps[NumCaps] = 0;
+	}
 	SoundContext = alcCreateContext( HardwareDevice, Caps );
 	if( !SoundContext )
 	{
 		debugf( NAME_Init, TEXT( "ALAudio: context creation failed." ) );
 		return( FALSE );
+	}
+	// What was asked and what the library made of it (a request is not a result: no data set, or a device
+	// without the stereo-HRTF mode, says no).
+	if( !UseHRTF )
+	{
+		debugf( NAME_Init, TEXT( "ALAudio: HRTF off (UseHRTF=False)" ) );
+	}
+	else
+	{
+		ALCint Status = 0;
+		if( bHasHRTF )
+		{
+			alcGetIntegerv( HardwareDevice, ALC_HRTF_SOFT_, 1, &Status );
+		}
+		const ALCchar* DataSet = Status ? alcGetString( HardwareDevice, ALC_HRTF_SPECIFIER_SOFT_ ) : NULL;
+		debugf( NAME_Init, TEXT( "ALAudio: HRTF requested (UseHRTF=True); HRTF is %s%s%s%s" ), Status ? TEXT("ACTIVE") : TEXT("inactive"),
+			DataSet ? TEXT(", data set \"") : TEXT(""), DataSet ? ANSI_TO_TCHAR( DataSet ) : TEXT(""), DataSet ? TEXT("\"") : TEXT("") );
 	}
 
 	alcMakeContextCurrent( SoundContext );

@@ -1730,6 +1730,15 @@ UBOOL UGameViewportClient::Exec(const TCHAR* Cmd,FOutputDevice& Ar)
 		}
 		return TRUE;
 	}
+	else if( ParseCommand(&Cmd,TEXT("TOGGLEFULLSCREEN")) )
+	{
+		// (the earlier engines' command: the viewport as it is, the other way round)
+		if( Viewport && ViewportFrame )
+		{
+			ViewportFrame->Resize( Viewport->GetSizeX(), Viewport->GetSizeY(), !Viewport->IsFullscreen() );
+		}
+		return TRUE;
+	}
 	else if( ParseCommand(&Cmd,TEXT("TILEDSHOT")) )
 	{
 		GIsTiledScreenshot = TRUE;

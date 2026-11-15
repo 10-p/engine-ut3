@@ -861,3 +861,29 @@ texture sizes). The level's settings stay now, and a level taken out is never as
 (`FTextureLODSettings::CalculateLODBias`). The log has its time on Unix (`appTimestamp` was Windows' alone), names
 the language it runs in, and a page's console has the log file's first line too: the front end's three known gaps
 for this engine (`language`, `invite-autolaunch`, `log-parity`) are closed.
+
+**Game pads and headphone audio, as the front end's other engines have them.** The SDL client had no game pad
+(the front end's on-screen gamepad is one, the only way to play on a phone) and the audio device no HRTF switch.
+- `SDL2Pads.cpp`: SDL's game controllers, doing what the Windows client's Xbox 360 path does with XInput (the
+  XboxTypeS keys the game's bindings and menus already know, a trigger a button past 30 of 255, raw sticks, the
+  client's repeat delays, the port as the controller id; port 0 is player one's with the keyboard and the mouse).
+  `[SDL2Drv.SDL2Client] UseJoystick` switches them off. In a page a browser lists a pad only at its first press
+  and SDL takes that press for the pad's rest: it is read from the page once and held until the button changes.
+  The retail inis have pads off on Windows (`AllowJoystickInput=0`); here they are on, as on the sibling engines.
+- `[ALAudio.ALAudioDevice] UseHRTF` (False): asked of OpenAL Soft on or off at the context's creation, with the
+  stereo-HRTF output mode, and logged with what the library made of it.
+The front end's pad test passes in the page (the stick walks the player 631 units), its on-screen gamepad tests
+pass with the look stick at the game's own rate (166 degrees a second at full tilt), and its launcher-settings
+tests are registered for this engine.
+
+**A page's settings never lasted.** The front end's launcher-settings test sets the frame rate limit and HRTF at
+one start and expects the engine to have them at the next, from its own ini: it had neither. The engine makes
+`UTEngine.ini` and the others from the default inis and makes them again when a default ini changes, which it
+tells by the default's time, kept in the generated file (`[IniVersion]`). In a page a file has the time of the
+visit, so every start found its defaults "changed" and made every ini afresh: the quality level, key bindings,
+anything set in the game's own menus were gone at each reload, behind a front end that put the launcher's own
+settings back each time. A default ini is stamped by a checksum of its text in a page now (`appIniStamp`), so the
+inis are made again exactly when a default's text changes: a new build of the site.
+The game's own fullscreen (its video settings, `TOGGLEFULLSCREEN`, a command the earlier engines have and this one
+lacked) did nothing in a page; it asks the page now, through SDL on the canvas as engine-uc2 does, which the front
+end turns into the whole page with the on-screen gamepad in it. The viewport stays the canvas.
