@@ -14,4 +14,4 @@ printf '<?xml version="1.0" ?>\n<PhysXConfig>\n<PhysXCorePath>%s/lib/PhysX</Phys
 clang++ -m32 -O1 -w -DPHYSCALL_REAL -DLINUX -DNX32 -DCORELIB -DNX_DISABLE_FLUIDS -DNX_DISABLE_HARDWARE \
   -I"$INC/Physics/include" -I"$INC/Foundation/include" -I"$INC/PhysXLoader/include" \
   "$HERE/$1.cpp" -o "$OUT/$1" "$SDK/lib/libPhysXLoader.so.1" -ldl -lpthread
-LD_LIBRARY_PATH=$SDK/lib:$SDK/lib/PhysX/v2.7.3 "$OUT/$1"
+LD_LIBRARY_PATH=$SDK/lib:$SDK/lib/PhysX/v2.7.3 "$OUT/$1" "${@:2}"

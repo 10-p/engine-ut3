@@ -133,10 +133,28 @@ spring of 450 and a damper of 20 on the Manta): before, a vehicle tilted freely 
 spring there. The Manta's pitch under full thrust is now the reference's (-951 against -940 units; -1290 before).
 
 **Measured and not yet followed by the layer:**
-- The tire: `probes/wheel-tire.cpp` prints what a free body on four wheels loses of a sideways or forward speed
-  per step, over speed, stiffness, mass, iterations, brake and motor. Without the clamped model the loss is not
-  bounded by the load and grows with the speed; with it, it is a constant per step (0.1145 units of speed for
-  the settings there). The layer's tire is still the one fitted to whole vehicles.
+- The tire across its rolling direction, without the clamped model (what the game's vehicles use):
+  `probes/wheel-lateral.cpp`, a body on four wheels with its centre of mass at the height of the ground (the
+  first probe, `wheel-tire.cpp`, tipped its body over and measured that). What is established:
+  - It is a row that takes a share of the sideways speed at the wheel, not a force bounded by the load: with the
+    game's kind of numbers (stiffness 20,000) a sideways speed of 1 or of 10 is down to 2 % after one step, and a
+    spin of 3 radians a second is gone in one step. The layer's fitted tire (a force of 1.6 x value x load) lets
+    the same body slide and spin on for many steps: vehicles "rotate too much", and a yaw kick turns the Manta 13
+    degrees where the reference stops it at once.
+  - In the first step after rest the share is the same for every speed, with or without forward speed. For a weak
+    tire (stiffness 200, where nothing else interferes) what remains is `exp(-0.006536 (N + 1))` for N solver
+    iterations: N passes and one more, each wheel taking `a / (1 + a)` of the speed per pass with
+    `a = 9.64e-6 x stiffness x extremum value` at this body (independent of the body's mass, so the row's
+    strength goes with the load).
+  - Only the stiffness factor and the extremum value count; the extremum slip, the asymptote's slip and value,
+    the forward speed, the suspension and the spring flag do not. The impulse the wheel reports is something
+    else: curve value x load x step, the clamped model's bound, whichever model runs.
+  - Not understood yet: the steps after the first. Sliding purely sideways the loss per step then swings between
+    two sizes around a constant (as a force would give); with forward speed it shrinks with the square of the
+    slip angle. And what the constant 9.64e-6 is made of (the step, the wheel's radius and mass and gravity were
+    not varied).
+  The clamped model is a plain bound: a loss of curve value x load x step per wheel and step.
+  The layer's tire is still the one fitted to whole vehicles.
 - A frame that is no whole number of sub-steps (the engine never asks for one): the library keeps the rest for
   the next frame in another way than the layer.
 - Mass worked out from a box and a capsule together is 5 to 7 % off in inertia.
