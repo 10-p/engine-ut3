@@ -48,6 +48,11 @@ there), Microsoft's meaning of `%s` and `%S` in the engine's printf, and the nat
 (checked at every start). `-fms-extensions` and `-fdelayed-template-parsing` let Clang take the same 2005-era
 templates.
 
+**Everything at once, and the page.** `tools/dev/build-all.sh` builds every preset's tree in turn (or the trees
+named), and when the web trees built it assembles the page again (`tools/web/page-assemble.sh auto`).
+`tools/web/page-serve.sh` serves that page over HTTPS on every interface (port 8095): the way to try a build in
+a browser on another machine.
+
 ## Running
 
 A run tree is our binaries plus links to the game. Two kinds:
@@ -114,7 +119,13 @@ Windows reference build the older ones stay for comparison:
 hashes of their Direct3D bytecode; it works with any driver, grows as the game is played and is the file to ship.
 `ProgramBinaries.bin` holds the driver's linked programs and is thrown away when the driver changes. Pairs on the
 list are linked while a level loads; the log's last lines say how many programs a run compiled, loaded and linked
-ahead of use, and the longest stall at a first draw.
+ahead of use, and the longest stall at a first draw. A pair that is not on the list holds the frame of its first
+draw up, and the log names it (`OpenGL: shader pair <vertex> <pixel> was compiled at its first draw (<ms>)`).
+`ShippedPairs.bin` beside it is the list as the game came with it, read too: a page's visitor keeps their own
+`ProgramPairs.bin`, and a newer build's longer list reaches them through the other file.
+`tools/dev/pairs-census.sh <map>...` grows the list that ships from play (a bot match per map and quality bucket
+with a scripted player who fires every weapon); `tools/dev/glpairs.py add <list> <log>...` adds the pairs that
+logs name, a browser's console log among them.
 
 **The window** (SDL 2 client). Fullscreen (Alt+Enter, the settings menu, `Fullscreen=True`) is borderless: the
 window over its display at the display's resolution and the game at that size; the saved resolution stays the
