@@ -757,9 +757,10 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	{
 		Wheels[i]->Actor->WheelLinVel = Wheels[i]->Actor->WheelAngVel = PxVec3(0.0f);
 	}
-	// The wheels: every suspension's row first, then the solver's passes over all of them in turn (a wheel's push
-	// changes what the next wheel of the same body sees), then the tires from the loads that came of it.
+	// The wheels: the rows of every suspension and tire first, then the solver's passes over all of them in turn
+	// (a wheel's push changes what the next wheel of the same body sees; the tires get one pass more).
 	PxU32 WheelPasses = 0;
+	bool bTires = false;
 	for( size_t i=0; i<Wheels.size(); i++ )
 	{
 		Wheels[i]->Step(Dt);
@@ -767,17 +768,37 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 		{
 			WheelPasses = Wheels[i]->RowPasses;
 		}
+		bTires = bTires || Wheels[i]->bTire;
 	}
-	for( PxU32 Pass=0; Pass<WheelPasses; Pass++ )
+	for( PxU32 Pass=0; Pass<WheelPasses+1; Pass++ )
 	{
-		for( size_t i=0; i<Wheels.size(); i++ )
+		// (PhysX 2.7 takes the wheels last made first, and a wheel's suspension before its tire)
+		for( size_t i=Wheels.size(); i-- > 0; )
 		{
 			Wheels[i]->SuspensionPass( Pass );
+			Wheels[i]->TirePass( Pass, false );
 		}
 	}
 	for( size_t i=0; i<Wheels.size(); i++ )
 	{
 		Wheels[i]->Finish(Dt);
+	}
+	if( bTires )
+	{
+		// One more pass, as holding tires and tried only: where a tire that let go has its patch after the step.
+		WheelKept.resize( Wheels.size() );
+		for( size_t i=0; i<Wheels.size(); i++ )
+		{
+			WheelKept[i] = Wheels[i]->bTire ? Wheels[i]->TireVelocity() : PxVec3(0.0f);
+		}
+		for( size_t i=Wheels.size(); i-- > 0; )
+		{
+			Wheels[i]->TirePass( 0, true );
+		}
+		for( size_t i=0; i<Wheels.size(); i++ )
+		{
+			Wheels[i]->TireFinish( Dt, WheelKept[i] );
+		}
 	}
 	NumSteps++;
 	Px->simulate(Dt);

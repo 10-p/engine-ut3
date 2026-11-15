@@ -679,7 +679,7 @@ static void RunWheel( const char* Name, NxU32 WheelFlags, NxReal Spring, NxReal 
 			Actor->setLinearVelocity( NxVec3( 3.0f, 0.0f, 6.0f ) );
 		}
 		Step( Scene );
-		if( s <= 6 || s % 6 == 0 || ( bPush && s > 120 && s % 2 == 0 ) )
+		if( s <= 6 || s % 6 == 0 || ( s >= 12 && s <= 24 ) || ( bPush && s > 120 && ( s <= 130 || s % 2 == 0 ) ) )
 		{
 			NxWheelContactData Contact;
 			Contact.contactForce = 0.0f;
@@ -709,6 +709,234 @@ static void CaseWheel()
 	RunWheel( "engine.k200.c0",			NX_WF_UNSCALED_SPRING_BEHAVIOR | NX_WF_WHEEL_AXIS_CONTACT_NORMAL,	200.0f,		0.0f,	20.0f, false );
 	RunWheel( "push.k4000.c300",		NX_WF_UNSCALED_SPRING_BEHAVIOR,										4000.0f,	300.0f,	400.0f, true );
 	RunWheel( "push.clamped",			NX_WF_UNSCALED_SPRING_BEHAVIOR | NX_WF_CLAMPED_FRICTION,			4000.0f,	300.0f,	400.0f, true );
+}
+
+/*-----------------------------------------------------------------------------
+	Tires: a body settled on four wheel shapes, then given a speed across and along its wheels, with or without
+	motor and brake torques and steering. Three kinds of lines: the body's velocities, the first wheel's report
+	(across without its sign: at a standstill that is the sign of nothing), and how much of the sideways speed
+	each step leaves.
+-----------------------------------------------------------------------------*/
+
+struct FTireRun
+{
+	const char*	Name;
+	NxReal		LatStiffness, LongStiffness;
+	NxReal		SpeedAcross, SpeedAlong;
+	NxReal		Motor, Brake, Steer;
+	/** the centre of mass against the body's origin: -0.6146 puts it on the ground, where a tire's push turns nothing over */
+	NxReal		ComY;
+	int			Steps;
+	/** with bTracks the wheels' spins are given, as a tank's are: one for the wheels of each side, set before every step */
+	bool		bTracks;
+	NxReal		SpinLeft, SpinRight;
+	/** with Drop the body is not settled first: it starts that much higher and falls, its centre of mass ComZ ahead of the middle */
+	NxReal		Drop, ComZ;
+	/** how much the ground rises across and along the body per unit of length */
+	NxReal		SlopeX, SlopeZ;
+	/** a force straight down on the body in the measured steps: it sinks on its suspension */
+	NxReal		Push;
+	/** wheel flags on top of the others (the clamped friction model) */
+	NxU32		Flags;
+};
+
+static void RunTire( const FTireRun& Run )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
+	{
+		NxPlaneShapeDesc Plane;
+		Plane.normal.set( -Run.SlopeX, 1.0f, -Run.SlopeZ );
+		Plane.normal.normalize();
+		Plane.d = 0.0f;
+		NxActorDesc Ground;
+		Ground.shapes.pushBack( &Plane );
+		Scene->createActor( Ground );
+	}
+
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.0f, 0.25f, 2.0f );
+	Box.localPose.t.set( 0.0f, 1.0f, 0.0f );
+	NxWheelShapeDesc Wheels[4];
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	for( int w=0; w<4; w++ )
+	{
+		Wheels[w].radius = 0.4f;
+		Wheels[w].suspensionTravel = 0.3f;
+		Wheels[w].suspension.spring = 4000.0f;
+		Wheels[w].suspension.damper = 300.0f;
+		Wheels[w].inverseWheelMass = 1.0f;
+		Wheels[w].wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR | ( Run.bTracks ? NX_WF_AXLE_SPEED_OVERRIDE : 0 ) | Run.Flags;
+		Wheels[w].lateralTireForceFunction.extremumSlip = 0.35f;
+		Wheels[w].lateralTireForceFunction.extremumValue = 0.85f;
+		Wheels[w].lateralTireForceFunction.asymptoteSlip = 1.4f;
+		Wheels[w].lateralTireForceFunction.asymptoteValue = 0.7f;
+		Wheels[w].lateralTireForceFunction.stiffnessFactor = Run.LatStiffness;
+		Wheels[w].longitudalTireForceFunction.extremumSlip = 1.0f;
+		Wheels[w].longitudalTireForceFunction.extremumValue = 1.0f;
+		Wheels[w].longitudalTireForceFunction.asymptoteSlip = 2.0f;
+		Wheels[w].longitudalTireForceFunction.asymptoteValue = 0.01f;
+		Wheels[w].longitudalTireForceFunction.stiffnessFactor = Run.LongStiffness;
+		Wheels[w].localPose.t.set( ( w & 1 ) ? 0.8f : -0.8f, 0.0f, ( w & 2 ) ? 1.5f : -1.5f );
+		Desc.shapes.pushBack( &Wheels[w] );
+	}
+	NxBodyDesc Body;
+	Body.mass = 400.0f;
+	Body.massSpaceInertia.set( 400.0f * 1.4f, 400.0f * 1.7f, 400.0f * 0.35f );
+	Body.massLocalPose.t.set( 0.0f, Run.ComY, Run.ComZ );
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = 8;
+	Body.sleepLinearVelocity = 0.0f;
+	Body.sleepAngularVelocity = 0.0f;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, 0.57f + Run.Drop, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	if( !Actor )
+	{
+		fprintf( stderr, "no wheeled actor\n" );
+		exit( 2 );
+	}
+	NxWheelShape* All[4];
+	int Count = 0;
+	for( NxU32 i=0; i<Actor->getNbShapes() && Count<4; i++ )
+	{
+		NxShape* Shape = Actor->getShapes()[i];
+		if( Shape->getType() == NX_SHAPE_WHEEL )
+		{
+			All[Count++] = (NxWheelShape*)Shape;
+		}
+	}
+	for( int s=0; s<240 && Run.Drop == 0.0f; s++ )
+	{
+		Actor->wakeUp();
+		Step( Scene );
+	}
+	Actor->setLinearVelocity( NxVec3( Run.SpeedAcross, 0.0f, Run.SpeedAlong ) );
+	Actor->setAngularVelocity( NxVec3( 0.0f, 0.0f, 0.0f ) );
+	for( int w=0; w<Count; w++ )
+	{
+		All[w]->setMotorTorque( Run.Motor );
+		All[w]->setBrakeTorque( Run.Brake );
+		// (the wheels with the larger z are the front ones)
+		if( All[w]->getLocalPosition().z > 0.0f )
+		{
+			All[w]->setSteerAngle( Run.Steer );
+		}
+	}
+	NxReal Before = Run.SpeedAcross;
+	for( int s=1; s<=Run.Steps; s++ )
+	{
+		for( int w=0; w<Count && Run.bTracks; w++ )
+		{
+			All[w]->setAxleSpeed( All[w]->getLocalPosition().x < 0.0f ? Run.SpinLeft : Run.SpinRight );
+		}
+		if( Run.Push != 0.0f )
+		{
+			Actor->addForce( NxVec3( 0.0f, -Run.Push, 0.0f ) );
+		}
+		Step( Scene );
+		NxWheelContactData Contact;
+		Contact.lateralSlip = Contact.longitudalSlip = Contact.lateralImpulse = Contact.longitudalImpulse = Contact.contactForce = 0.0f;
+		NxShape* Hit = Count ? All[0]->getContact( Contact ) : NULL;
+		const NxVec3 V = Actor->getLinearVelocity(), W = Actor->getAngularVelocity();
+		printf( "tire.%s.body %d %.5f %.5f %.5f %.5f %.5f\n", Run.Name, s, V.x, V.z, W.x, W.y, W.z );
+		if( Run.Drop != 0.0f || Run.SlopeX != 0.0f || Run.SlopeZ != 0.0f )
+		{
+			const NxMat33 M = Actor->getGlobalOrientation();
+			printf( "tire.%s.fall %d %.5f %.5f %.5f %.5f\n", Run.Name, s, Actor->getGlobalPosition().y, V.y, M.getColumn(2).y, M.getColumn(0).y );
+		}
+		printf( "tire.%s.wheel %d %d %.4f %.4f %.4f %.3f %.3f %.2f\n", Run.Name, s, Hit ? 1 : 0, Count ? All[0]->getAxleSpeed() : 0.0f,
+			Hit ? ::fabsf(Contact.lateralSlip) : 0.0f, Hit ? Contact.longitudalSlip : 0.0f, Hit ? ::fabsf(Contact.lateralImpulse) : 0.0f, Hit ? Contact.longitudalImpulse : 0.0f, Hit ? Contact.contactForce : 0.0f );
+		if( Run.SpeedAcross != 0.0f && s <= 7 )
+		{
+			printf( "tire.%s.left %d %.4f\n", Run.Name, s, ::fabsf(Before) > 0.002f * ::fabsf(Run.SpeedAcross) ? V.x / Before : 0.0f );
+		}
+		Before = V.x;
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseTire()
+{
+	static const FTireRun Runs[] =
+	{
+		//	name				across	along	sideways fwd	motor	brake	steer	com		steps
+		{ "side.weak",			200,	200,	1.0f,	0.0f,	0,		0,		0,		-0.6146f, 10 },
+		{ "side.mid",			2000,	200,	1.0f,	0.0f,	0,		0,		0,		-0.6146f, 10 },
+		{ "side.strong",		20000,	200,	0.5f,	0.0f,	0,		0,		0,		-0.6146f, 10 },
+		{ "side.fast",			20000,	200,	3.0f,	0.0f,	0,		0,		0,		-0.6146f, 10 },
+		{ "roll.weak",			200,	200,	1.0f,	5.0f,	0,		0,		0,		-0.6146f, 10 },
+		{ "roll.mid",			2000,	200,	1.0f,	5.0f,	0,		0,		0,		-0.6146f, 10 },
+		{ "roll.strong",		20000,	200,	2.0f,	5.0f,	0,		0,		0,		-0.6146f, 10 },
+		{ "roll.strong.fast",	20000,	200,	1.0f,	20.0f,	0,		0,		0,		-0.6146f, 10 },
+		// slow enough along that the tire holds in one step and lets go in the next
+		{ "creep.mid",			2000,	200,	0.5f,	1.0f,	0,		0,		0,		-0.6146f, 10 },
+		{ "creep.6000",			6000,	200,	0.5f,	1.0f,	0,		0,		0,		-0.6146f, 10 },
+		{ "creep.strong",		20000,	200,	0.5f,	1.0f,	0,		0,		0,		-0.6146f, 10 },
+		{ "creep.slower",		6000,	200,	0.5f,	0.4f,	0,		0,		0,		-0.6146f, 10 },
+		{ "locked",				2000,	200,	0.0f,	1.0f,	0,		1.0e9f,	0,		-0.6146f, 10 },
+		{ "locked.slow",		2000,	200,	0.0f,	0.2f,	0,		1.0e9f,	0,		-0.6146f, 10 },
+		{ "locked.fast",		2000,	200,	0.0f,	5.0f,	0,		1.0e9f,	0,		-0.6146f, 10 },
+		{ "locked.aslant",		2000,	2000,	1.0f,	1.0f,	0,		1.0e9f,	0,		-0.6146f, 10 },
+		{ "motor.rest",			2000,	200,	0.0f,	0.0f,	20,		0,		0,		-0.6146f, 10 },
+		{ "motor.rest.strong",	2000,	20000,	0.0f,	0.0f,	20,		0,		0,		-0.6146f, 10 },
+		{ "motor.rolling",		2000,	200,	0.0f,	1.0f,	100,	0,		0,		-0.6146f, 10 },
+		{ "brake.rolling",		2000,	200,	0.0f,	1.0f,	0,		50,		0,		-0.6146f, 10 },
+		{ "brake.to.stop",		2000,	20000,	0.0f,	1.0f,	0,		200,	0,		-0.6146f, 14 },
+		// the game's numbers (250 along, 20,000 across), the centre of mass where a car has it, a steered turn
+		{ "car.turn",			20000,	250,	0.0f,	8.0f,	40,		0,		0.2f,	-0.25f,	  30 },
+		{ "car.slide",			20000,	250,	4.0f,	8.0f,	0,		0,		0,		-0.25f,	  30 },
+		{ "car.handbrake",		1000,	250,	2.0f,	8.0f,	0,		1.0e9f,	0.2f,	-0.25f,	  30 },
+		// tracks: the spins given per side, as the engine drives a tank
+		{ "track.pull",			20000,	250,	0.0f,	0.0f,	0,		0,		0,		-0.6146f, 12, true, 6.0f, 6.0f },
+		{ "track.pull.strong",	20000,	20000,	0.0f,	0.0f,	0,		0,		0,		-0.6146f, 12, true, 6.0f, 6.0f },
+		{ "track.overrun",		20000,	250,	0.0f,	4.0f,	0,		0,		0,		-0.6146f, 12, true, 2.0f, 2.0f },
+		{ "track.stopped",		20000,	250,	0.0f,	2.0f,	0,		0,		0,		-0.6146f, 12, true, 0.0f, 0.0f },
+		{ "track.turn",			20000,	250,	0.0f,	2.0f,	0,		0,		0,		-0.6146f, 30, true, 8.0f, 2.0f },
+		{ "track.spin",			20000,	250,	0.0f,	0.0f,	0,		0,		0,		-0.6146f, 30, true, 5.0f, -5.0f },
+		{ "track.spin.weak",	1000,	250,	0.0f,	0.0f,	0,		0,		0,		-0.6146f, 30, true, 5.0f, -5.0f },
+		{ "tank.turn",			20000,	250,	0.0f,	2.0f,	0,		0,		0,		-0.25f,	  40, true, 8.0f, 2.0f },
+		{ "tank.spin",			20000,	250,	0.0f,	0.0f,	0,		0,		0,		-0.25f,	  40, true, 5.0f, -5.0f },
+		// dropped onto its wheels, nose-heavy: free wheels, braked wheels, a tank's standing tracks
+		{ "drop.free",			20000,	20000,	0.0f,	0.0f,	0,		0,		0,		-0.25f,	  60, false, 0, 0, 0.5f, 0.4f },
+		{ "drop.braked",		20000,	20000,	0.0f,	0.0f,	0,		1.0e9f,	0,		-0.25f,	  60, false, 0, 0, 0.5f, 0.4f },
+		{ "drop.tracks",		20000,	20000,	0.0f,	0.0f,	0,		0,		0,		-0.25f,	  60, true, 0, 0, 0.5f, 0.4f },
+		{ "drop.tracks.weak",	200,	200,	0.0f,	0.0f,	0,		0,		0,		-0.25f,	  60, true, 0, 0, 0.5f, 0.4f },
+		// dropped while moving sideways, and while rolling over to one side
+		{ "drop.sideways",		20000,	20000,	0.3f,	0.0f,	0,		0,		0,		-0.25f,	  40, true, 0, 0, 0.5f, 0.0f },
+		{ "drop.sideways.free",	20000,	20000,	0.3f,	0.0f,	0,		0,		0,		-0.25f,	  40, false, 0, 0, 0.5f, 0.0f },
+		{ "drop.forward",		20000,	20000,	0.0f,	0.3f,	0,		0,		0,		-0.25f,	  40, true, 0, 0, 0.5f, 0.0f },
+		// the same on ground that rises ahead and to one side; then standing and driving on such ground
+		{ "slope.drop.free",	20000,	20000,	0.0f,	0.0f,	0,		0,		0,		-0.25f,	  60, false, 0, 0, 0.5f, 0.0f, 0.05f, 0.07f },
+		{ "slope.drop.tracks",	20000,	20000,	0.0f,	0.0f,	0,		0,		0,		-0.25f,	  60, true, 0, 0, 0.5f, 0.0f, 0.05f, 0.07f },
+		{ "slope.drop.across",	20000,	20000,	0.0f,	0.0f,	0,		0,		0,		-0.25f,	  60, true, 0, 0, 0.5f, 0.0f, 0.07f, 0.0f },
+		{ "slope.drop.along",	20000,	20000,	0.0f,	0.0f,	0,		0,		0,		-0.25f,	  60, true, 0, 0, 0.5f, 0.0f, 0.0f, 0.07f },
+		{ "slope.drop.weak",	200,	200,	0.0f,	0.0f,	0,		0,		0,		-0.25f,	  60, true, 0, 0, 0.5f, 0.0f, 0.05f, 0.07f },
+		// standing on a slope with the wheels held, then pressed down: the body sinks on its suspension
+		{ "slope.stand",		20000,	20000,	0.0f,	0.0f,	0,		1.0e9f,	0,		-0.25f,	  30, false, 0, 0, 0, 0, 0.0f, 0.1f, 0 },
+		{ "slope.press.along",	20000,	20000,	0.0f,	0.0f,	0,		1.0e9f,	0,		-0.25f,	  30, false, 0, 0, 0, 0, 0.0f, 0.1f, 4000.0f },
+		{ "slope.press.across",	20000,	20000,	0.0f,	0.0f,	0,		1.0e9f,	0,		-0.25f,	  30, false, 0, 0, 0, 0, 0.1f, 0.0f, 4000.0f },
+		{ "slope.press.weak",	200,	200,	0.0f,	0.0f,	0,		1.0e9f,	0,		-0.25f,	  30, false, 0, 0, 0, 0, 0.0f, 0.1f, 4000.0f },
+		{ "flat.press",			20000,	20000,	0.0f,	0.0f,	0,		1.0e9f,	0,		-0.25f,	  30, false, 0, 0, 0, 0, 0.0f, 0.0f, 4000.0f },
+		// the clamped friction model (a car's: Scorpion, Hellbender)
+		{ "clamp.side",			20000,	250,	1.0f,	0.0f,	0,		0,		0,		-0.6146f, 12, false, 0, 0, 0, 0, 0, 0, 0, NX_WF_CLAMPED_FRICTION },
+		{ "clamp.side.slow",	20000,	250,	0.1f,	0.0f,	0,		0,		0,		-0.6146f, 12, false, 0, 0, 0, 0, 0, 0, 0, NX_WF_CLAMPED_FRICTION },
+		{ "clamp.roll",			20000,	250,	2.0f,	5.0f,	0,		0,		0,		-0.6146f, 12, false, 0, 0, 0, 0, 0, 0, 0, NX_WF_CLAMPED_FRICTION },
+		{ "clamp.roll.small",	20000,	250,	0.2f,	5.0f,	0,		0,		0,		-0.6146f, 12, false, 0, 0, 0, 0, 0, 0, 0, NX_WF_CLAMPED_FRICTION },
+		{ "clamp.locked",		20000,	250,	0.0f,	2.0f,	0,		1.0e9f,	0,		-0.6146f, 12, false, 0, 0, 0, 0, 0, 0, 0, NX_WF_CLAMPED_FRICTION },
+		{ "clamp.locked.slow",	20000,	250,	0.0f,	0.2f,	0,		1.0e9f,	0,		-0.6146f, 12, false, 0, 0, 0, 0, 0, 0, 0, NX_WF_CLAMPED_FRICTION },
+		{ "clamp.motor.rest",	20000,	250,	0.0f,	0.0f,	20,		0,		0,		-0.6146f, 12, false, 0, 0, 0, 0, 0, 0, 0, NX_WF_CLAMPED_FRICTION },
+		{ "clamp.motor.hard",	20000,	250,	0.0f,	0.0f,	150,	0,		0,		-0.6146f, 12, false, 0, 0, 0, 0, 0, 0, 0, NX_WF_CLAMPED_FRICTION },
+		{ "clamp.motor.roll",	20000,	250,	0.0f,	2.0f,	100,	0,		0,		-0.6146f, 12, false, 0, 0, 0, 0, 0, 0, 0, NX_WF_CLAMPED_FRICTION },
+		{ "clamp.brake",		20000,	250,	0.0f,	2.0f,	0,		50,		0,		-0.6146f, 12, false, 0, 0, 0, 0, 0, 0, 0, NX_WF_CLAMPED_FRICTION },
+		{ "clamp.car.turn",		20000,	250,	0.0f,	8.0f,	40,		0,		0.2f,	-0.25f,	  30, false, 0, 0, 0, 0, 0, 0, 0, NX_WF_CLAMPED_FRICTION },
+		{ "clamp.car.slide",	20000,	250,	2.0f,	8.0f,	0,		0,		0,		-0.25f,	  30, false, 0, 0, 0, 0, 0, 0, 0, NX_WF_CLAMPED_FRICTION },
+	};
+	for( size_t i=0; i<sizeof(Runs)/sizeof(Runs[0]); i++ )
+	{
+		RunTire( Runs[i] );
+	}
 }
 
 /*-----------------------------------------------------------------------------
@@ -959,6 +1187,7 @@ static const FCase GCases[] =
 	{ "upright",	CaseUpright },
 	{ "dominance",	CaseDominance },
 	{ "wheel",		CaseWheel },
+	{ "tire",		CaseTire },
 	{ "contact",	CaseContact },
 	{ "mass",		CaseMass },
 	{ "sliver",		CaseSliver },

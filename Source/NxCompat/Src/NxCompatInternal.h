@@ -333,18 +333,48 @@ public:
 	PxReal				RowDistance;
 	/** what a unit impulse changes of the row's velocity, the share of the way to the target a pass takes, the target */
 	PxReal				RowResponse, RowRelax, RowTarget;
-	/** what gravity adds to the row's velocity in the step, and the impulse given so far */
+	/** what gravity and the frame's forces add to the row's velocity in the step, and the impulse given so far */
 	PxReal				RowGravity, RowImpulse;
+	/** the force the suspension gave in the last step it worked: the load of the tire in the next */
+	PxReal				RowLoad;
 	PxU32				RowPasses;
 	NxReal				MotorGain, Braking;
+
+	/**
+	 * The tire as two rows of the step being made, across the wheel (0) and along it (1): the direction on the
+	 * ground, what a unit impulse there changes of the body's velocities and of the row's, what the tire's give
+	 * adds to that as it is in this step and as a holding tire's, the share of the patch's offset a pass takes
+	 * back, and the impulse given so far.
+	 */
+	bool				bTire, bTireSlides, bTireLocked;
+	/** the clamped friction model instead: rows without give, each within TireLimit in the step */
+	bool				bTireClamped;
+	PxReal				TireLimit[2];
+	PxVec3				TireDir[2], TireLin[2], TireAng[2];
+	PxReal				TireResponse[2], TireGive[2], TireHoldGive[2], TireBias[2], TireImpulse[2];
+	/** the patch against the body's centre of mass, the body's velocity there before the wheels, what the forces of the step add */
+	PxVec3				TireArm, TireBaseVel, TireGravity;
+	/** the rim's speed the row along the wheel pulls to, and how many passes the rows get */
+	PxReal				TireRim;
+	PxU32				TirePasses;
+	/** how far the patch has moved over the ground since the tire last let go */
+	PxVec3				TireOffset;
 
 	NpWheelShape( NpActor* InActor, const NxWheelShapeDesc& InDesc );
 	/** before a step of the scene: the ray, and the suspension's row from what it hits */
 	void Step( NxReal Dt );
 	/** one pass of the solver over the suspension's row */
 	void SuspensionPass( PxU32 Pass );
-	/** the tire's forces from the load the passes gave, and the report */
+	/** after the passes: the load the suspension gave, and its stop */
 	void Finish( NxReal Dt );
+	/** the tire's rows for a load, and the report */
+	void TireSetup( NxReal Dt, PxReal Load );
+	/** one pass of the solver over the tire's rows; a trial pass is one as a holding tire that pulls nothing back */
+	void TirePass( PxU32 Pass, bool bTrial );
+	/** the patch's velocity over the ground as the passes so far leave it */
+	PxVec3 TireVelocity() const;
+	/** the tire's impulses to the bodies, and where the patch is against the place the tire holds to */
+	void TireFinish( NxReal Dt, const PxVec3& Kept );
 	/** the pass after the positions have moved */
 	void PostStep( NxReal Dt );
 };
@@ -411,6 +441,8 @@ public:
 	std::vector<NpJoint*>	Joints;
 	std::vector<NpEffector*> Effectors;
 	std::vector<NpWheelShape*> Wheels;
+	/** the tire patches' velocities between the solver's passes and the trial pass of a step */
+	std::vector<PxVec3>	WheelKept;
 	std::vector<NpActor*>	ForceActors;
 	std::vector<NpActor*>	KinActors;
 	std::vector<NpSceneQuery*> Queries;

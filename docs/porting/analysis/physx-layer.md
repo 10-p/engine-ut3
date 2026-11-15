@@ -28,32 +28,34 @@ which throw a second one into the air in both builds).
 | Suspension travel at rest (Scorpion) | 9.21, 9.21, 8.41, 8.41 | on its hull | 9.30, 9.33, 8.51, 8.54 | the spring law, below |
 | Height and pitch at rest | 68, 77 | 54, bouncing | 68, 76 | the same, and wheels that each cancelled the whole sideways speed |
 | Speed 0.4 s after full throttle | 160 | 28 | 175 | the wheel's spin, below |
-| Heading after a 0.7 s turn at speed | -7,500 | -4,900 | -6,950 to -8,200 | the tire across |
+| Heading after a 0.7 s turn at speed | -7,500 | -4,900 | -7,290 | the tire across; both builds then strike the site, and what a hull does there differs |
 
-**The wheel as PhysX 2.7 has it** (fitted; none of it is in a document):
+**The wheel as PhysX 2.7 has it** (none of it is in a document; all of it is now measured on the library itself,
+next section):
 
-- The suspension is a row of the solver, measured on the library itself (next section): its force grows with
-  the body's solver iteration count and is not a plain spring. The fit that stood here before (4.35 x spring
-  number x compression) held for the vehicles it was fitted on and put a car 3 to 4 units too high.
+- The suspension is a row of the solver: its force grows with the body's solver iteration count and is not a
+  plain spring.
 - A wheel on the ground has no spin of its own: its rim runs at the ground's speed plus what the motor torque
-  times the inverse wheel mass adds in the step. The car gains exactly that (each wheel moves its share, the
-  body's mass over the wheel count), as far as the tire function allows. The slip reported is the step's gain
-  over the faster of rim and ground, not below 1.5 units a second. A wheel whose car hits a wall stops with it.
-- The tire function rises in a straight line to its extremum (about 1.2 times the line through it), then falls
-  as its own curve. In the clamped model its value times the load is the most the tire holds; in the other
-  model its value times 4.35 times the stiffness.
-- The contact force and impulses it reports are not in plain units (the forces of a car at rest add up to 0.95
-  to 1.13 of its weight); the layer reports the forces it applies.
+  times the inverse wheel mass adds in the step, less what the brake takes.
+- The tire is two more rows, with or without the clamped friction model. A tire function's stiffness is the
+  strength of the row; its value at the slip times the load is what the wheel reports, and the clamped
+  model's limit.
+- The contact force a wheel reports, and the load its tire works with, are the suspension's of the step before.
 
 **Where the vehicles stand** (the same script on both builds: drop, pull away, turn, coast, reverse, stop; the
-furthest the two are apart in 4.6 s of driving):
+furthest the two are apart in 5 s of driving; `tools/dev/phystest`):
 
-| Vehicle | Apart | Speeds | Open |
-|---|---|---|---|
-| Scorpion | 28 | within 5 % | turns in a little later, squats a third more under throttle |
-| Hellbender | 36 | within 10 % | |
-| SPMA | 63 | 12 to 17 % faster | |
-| Goliath | 12 until the turn ends (the reference then strikes something) | within 2 % | a moving turn at the reference's rate; on the spot 2.25 times too fast (below) |
+| Vehicle | Apart | What differs |
+|---|---|---|
+| Scorpion | 28 to 39 | pulls away wheel for wheel as the reference (spin, slips, loads to three digits); 4 % further round after 0.3 s of turning; then both strike the site at 800 units/s and come away turned 5 % apart |
+| Hellbender | 22 to 34 | the same picture |
+| SPMA | 9 | |
+| Goliath, driving and turning | 12 until it strikes the site at 7.3 s, 30 to 40 after | every wheel's spin, slips, load and reported impulses equal to three digits until the strike; the yaw the strike leaves differs (-0.70 against -1.09 radians a second) |
+| Goliath, turning on the spot (`goliath-spin.txt`) | 2 | heading -8,812 against -8,785 units after two seconds of turning |
+| Manta kicked about its axes (`manta-tilt.txt`) | 5 while hovering | a roll kick tilts it 5 % further (it was a third); a yaw kick is stopped as on the reference |
+
+The two builds' frames do not fall on the same instants (3 ms apart in these runs), so a scripted command can
+take effect a frame later on one of them: the ranges above are with and without that frame.
 
 A match of ten bots on DM-Deck made 3,006 bodies and 1,046 joints (ragdolls) in 4,591 steps without a message
 from PhysX. `NXCOMPAT_LOG=1` prints PhysX's messages and one line of counts per scene.
@@ -101,6 +103,56 @@ normal, with the error
 library's (`NX_SKIN_WIDTH`). The force does not depend on `NX_WF_UNSCALED_SPRING_BEHAVIOR`. A wheel on a
 kinematic body does nothing. The wheels of a body are passed over in turn, pass by pass.
 
+**Tires** (`probes/wheel-lateral-vary.cpp`, which varies one thing from its command line, and
+`probes/wheel-directions.cpp`; physcall's `tire` cases, 169 of them: bodies on four wheels sliding, rolling,
+braked, driven, steered, on tracks, dropped, on slopes, pressed down). On the ground a wheel has two directions:
+along is square to the axle and to the ground's normal, across is square to that and the normal. The velocity is
+the body's at the point on the ground. The rim's speed is the ground's speed along the wheel when the step
+starts plus `motor torque x inverse wheel mass x h`, less the brake's `brake torque x inverse wheel mass x h`
+(a brake stops the rim and no more); with the axle speed override it is the speed given. The slips:
+
+    along   (speed along - rim's speed) / max(|rim's speed|, 1)
+    across  atan2(speed across, all the rest of the velocity)
+
+"All the rest" counts a fall too: a wheel that lands has almost no angle, a wheel that stands a quarter turn.
+A tire function's value V at a slip x is `ev (t + t^2 - t^3)`, `t = x / extremum slip`, up to the extremum, the
+smooth step from `ev` down to the asymptote's value between the two slips, and the asymptote's value beyond.
+What the wheel reports as its impulses is `V x load x h` each way, against the slip, whatever the rows give.
+The load is the force the suspension gave in the step before, its pass after the integration included: a
+wheel's first step on the ground has no tire, and a body that wakes has one step without.
+
+*Without the clamped model* (tanks, hover vehicles) each direction is a soft row. One pass gives it the impulse
+
+    -(v + b) / (K + g)        g = h / (6.5545e-8 x stiffness factor x V x load)
+
+with v the row's velocity (the forces of the step already in it) and K what a unit impulse changes of it. The
+solver makes one pass more than the body's iteration count, over the wheels last made first, each wheel's
+suspension before its tire.
+- The patch holds to a place on the ground while it is within the skin width (`NX_SKIN_WIDTH`) of it. Then V is
+  the function's extremum value, whatever the slip, and every pass but the first asks 0.7 of the offset back
+  within the step (`b = 0.7 offset / h`). The offset grows by the patch's velocity after the passes times h.
+- Further away the tire lets go for one step: the place becomes the patch, V is the function at the slip, b is 0.
+  After such a step the offset is h times the velocity that one more pass, made as holding tires and without b,
+  would leave (a pass that is tried only).
+- Across, this is all. Along, a wheel whose rim turns never holds: its row pulls the body's speed towards the
+  rim's with V at the slip. A wheel that does not turn (braked to a stop, or an axle speed of 0 given) holds
+  along as it does across.
+- Slipping both ways at once, the two values are scaled down together until
+  `(V across / ev across)^2 + (V along / ev along)^2 = 1`; the holding rows are not.
+
+So the stiffness factors the game gives (20,000 across, 250 along a Goliath's wheel, 20,000 both ways parked)
+set how much of a slip a step removes: with 20,000 nearly all of it at rest, a share that grows with the slip
+angle at speed.
+
+*With the clamped model* (cars) each direction is a row without give: a pass gives it `-v / K` (along: the
+difference to the rim's speed), the row's sum over the passes staying within `V x load x h`. Nothing is held,
+the stiffness factors do nothing, the two values are not scaled together, and the slip angle is taken with the
+step's forces in the velocity (a wheel that stands has gravity's part and so no angle).
+
+**Rows see the step's forces.** The solver starts from velocities that already hold gravity and every force
+given for the step. The layer's wheel rows are made before PhysX 3.4's step, so they add both themselves
+(`NpStepGain`): a body pressed down sinks at the library's rate (it sank 60 % faster on gravity alone).
+
 **Equal already:** a body's linear and angular damping (v times 1 - d h per step), every force mode in one step
 and in sub-steps (a force acts in every sub-step of the frame), the cap on angular velocity, sub-steps as the
 engine asks for them.
@@ -133,28 +185,9 @@ spring of 450 and a damper of 20 on the Manta): before, a vehicle tilted freely 
 spring there. The Manta's pitch under full thrust is now the reference's (-951 against -940 units; -1290 before).
 
 **Measured and not yet followed by the layer:**
-- The tire across its rolling direction, without the clamped model (what the game's vehicles use):
-  `probes/wheel-lateral.cpp`, a body on four wheels with its centre of mass at the height of the ground (the
-  first probe, `wheel-tire.cpp`, tipped its body over and measured that). What is established:
-  - It is a row that takes a share of the sideways speed at the wheel, not a force bounded by the load: with the
-    game's kind of numbers (stiffness 20,000) a sideways speed of 1 or of 10 is down to 2 % after one step, and a
-    spin of 3 radians a second is gone in one step. The layer's fitted tire (a force of 1.6 x value x load) lets
-    the same body slide and spin on for many steps: vehicles "rotate too much", and a yaw kick turns the Manta 13
-    degrees where the reference stops it at once.
-  - In the first step after rest the share is the same for every speed, with or without forward speed. For a weak
-    tire (stiffness 200, where nothing else interferes) what remains is `exp(-0.006536 (N + 1))` for N solver
-    iterations: N passes and one more, each wheel taking `a / (1 + a)` of the speed per pass with
-    `a = 9.64e-6 x stiffness x extremum value` at this body (independent of the body's mass, so the row's
-    strength goes with the load).
-  - Only the stiffness factor and the extremum value count; the extremum slip, the asymptote's slip and value,
-    the forward speed, the suspension and the spring flag do not. The impulse the wheel reports is something
-    else: curve value x load x step, the clamped model's bound, whichever model runs.
-  - Not understood yet: the steps after the first. Sliding purely sideways the loss per step then swings between
-    two sizes around a constant (as a force would give); with forward speed it shrinks with the square of the
-    slip angle. And what the constant 9.64e-6 is made of (the step, the wheel's radius and mass and gravity were
-    not varied).
-  The clamped model is a plain bound: a loss of curve value x load x step per wheel and step.
-  The layer's tire is still the one fitted to whole vehicles.
+- Landings: where a suspension bottoms out within a step the layer stops it after the passes, the library within
+  them; the bodies' velocities differ by a few per cent for a step or two (physcall `tire.drop.*`).
+- A wheel on a sleeping body: the library keeps reporting its last contact, the layer reports none.
 - A frame that is no whole number of sub-steps (the engine never asks for one): the library keeps the rest for
   the next frame in another way than the layer.
 - Mass worked out from a box and a capsule together is 5 to 7 % off in inertia.
@@ -162,15 +195,11 @@ spring there. The Manta's pitch under full thrust is now the reference's (-951 a
 
 ## What is open
 
-- The Goliath's turning (below) and the tire in general. The hover board is compared (`hoverboard.txt`, the
-  player riding: within 2 % of the reference in place and speed through 13 s); the other hover and flying
-  vehicles, the Leviathan and the Darkwalker's legs have not been run.
+- What a vehicle's hull does when it strikes something at speed: the yaw it comes away with differs from the
+  reference's (the end of this document). The hover board is compared (`hoverboard.txt`, the player riding);
+  the other hover and flying vehicles, the Leviathan and the Darkwalker's legs have not been run.
 - Ragdolls: drives, dominance and joint limits now follow the library; the slerp drive at large angles does not
   yet, and no ragdoll's motion has been compared as a whole.
-- A hovering Manta kicked about its own axes (`phystest/manta-tilt.txt`): a pitch kick is answered as on the
-  reference; a roll kick tilts it 30 to 36 % further (4.8 degrees against 3.5), and a yaw kick turns it 13
-  degrees where the reference stops it within a step. Both go with the sideways force of its hover wheels'
-  tires: the tire law, below.
 - Cloth and fluids are not in the layer.
 - Collision data is cooked again at every load (1,723 convex hulls in 0.12 s on vCTF-Sandstorm, 0.17 s in a
   browser): no cache yet.
@@ -191,40 +220,12 @@ triangle; one match in four). physcall's `sliver` case holds 48 hulls of 64 corn
 96,000 orientations: the 2.7.3 library and the layer keep every body's pose finite; the library without the
 change crashes within the case.
 
-## The tire limit without the clamped model: what the Goliath's records say
+## Where the vehicle scripts part: a hull striking the site
 
-The reference's own wheel report (`W` lines: slip, load, impulses) during `goliath.txt` fits one formula in every
-phase, along the wheel and across it, although the Goliath is not on the clamped friction model:
-
-    reported impulse = tire function's value at the slip (slope 1.2 below the extremum) x load x step
-
-| Phase | Wheels | Reported over formula |
-|---|---|---|
-| pulling away (6.18 to 6.62 s) | middle left, along | 1.04, 1.04, 1.02, 1.01, 1.00, 0.99, 0.98 |
-| mid-turn (6.985 s), along | three left wheels with loads 750, 728, 620 and one slip | 0.98 each: the impulses are in proportion to the loads |
-| mid-turn, across | the middle wheels (full grip) and the four steering wheels | within 15%, with the engine's grip scale (3% while the tracks differ) inside the tire function's values |
-| the end of the turn (7.32 to 7.39 s) | loads of 1,850 to 2,140 on the outer side | along 0.92, across 0.82 |
-
-A tire function's stiffness (250 along, 20,000 across) does not show in the reported impulses at all. The body
-gains 1.5 to 1.7 times the momentum that the reported impulses along account for while it pulls away (six wheels,
-four steps between two records): the layer's limit without the clamped model is therefore **1.6 x value x load**,
-along and across (`NpUnclampedLoadScale`), which is numerically what the earlier stiffness-based limit
-(4.35 x 250) gave a Goliath standing on its static load.
-
-| Model | Pulling away | Yaw in a moving turn (reference -626, -1524 at 7.0, 7.2 s) | Turn on the spot (reference -6,500 units/s) | SPMA, furthest apart |
-|---|---|---|---|---|
-| before: stiffness-based limits (across: 4.35 x 20,000, in effect no limit) | within 2% | -159, -515 (a third) | -680 (a tenth) | 48 |
-| load-based without the factor | two thirds of the speed | -218, -841 | | |
-| stiffness-based along, load-based across | within 2% | -444, -1504 | | |
-| **now: 1.6 x value x load both ways** | within 2% | -452, -1519 | -14,600 (2.25 times) | 63 |
-
-Scorpion and Hellbender (clamped model, untouched) stay at 28 and 36 units. Open:
-
-- **On the spot the Goliath now turns 2.25 times too fast** (`goliath-spin.txt`), where before it hardly turned.
-  The reference's tracks slip more there than the model's; what holds it back (a larger share of the load across
-  the wheel than along it, or something outside the tires) is the next thing to find, with both Goliath scripts.
-- In `goliath.txt` the reference comes to rest within a tenth of a second after the turn (its speed falls from
-  171 to 38 units/s in two steps while the wheels report driving impulses: no tire does that; the hull strikes
-  something of the site). The layer's Goliath, on a slightly different line, passes that place: the records
-  after 7.3 s of that script cannot be compared.
-- The factor's origin is not known (the report's unit, or a second push from the solver's friction rows).
+`goliath.txt`, `scorpion.txt` and `hellbender.txt` drive into something of the vehicle factory's site near the end
+of their turn (the Goliath's speed falls from 494 to 172 units/s within a frame at 7.3 s, the Scorpion's from 800
+to 10 at 7.5 s). Until then the reference's own wheel records (`W` lines: spin, slips, load, reported impulses)
+and the layer's agree to three digits. What the strike leaves differs: the Goliath turns on at 0.70 radians a
+second on the reference and 1.09 on the layer, and ends 890 units of heading (4.9 degrees) further round. That is
+a contact of the hull, PhysX 3.4's against PhysX 2.7's (friction and restitution at the hull's shapes), and has
+not been taken apart yet; physcall's `contact` and `dominance.contact` cases are where to start.

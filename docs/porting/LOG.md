@@ -887,3 +887,35 @@ inis are made again exactly when a default's text changes: a new build of the si
 The game's own fullscreen (its video settings, `TOGGLEFULLSCREEN`, a command the earlier engines have and this one
 lacked) did nothing in a page; it asks the page now, through SDL on the canvas as engine-uc2 does, which the front
 end turns into the whole page with the on-screen gamepad in it. The viewport stays the canvas.
+
+## The tire of PhysX 2.7, read from the library
+
+The wheels of the game's vehicles are `NxWheelShape`s, which PhysX 3.4 does not have. The layer's wheel had a
+suspension measured on the 2.7.3 library and a tire fitted to whole vehicles' records. The tire is now measured
+too (`tools/dev/physcall/probes/wheel-lateral-vary.cpp`, one quantity varied per run; the law is in
+`analysis/physx-layer.md`, "Tires") and physcall holds 169 tire cases beside the library.
+
+| What was found | How it showed |
+|---|---|
+| The tire is two rows of the solver, soft by `h / (6.5545e-8 x stiffness factor x value x load)`, passed over once more than the body's iteration count | what is left of a sideways speed after one step, against stiffness, load, step, iterations |
+| A tire holds to a place within the skin width (extremum value, 0.7 of the offset asked back per pass) and lets go beyond it (the function at the slip) | steps alternating between two losses at a creeping speed; the threshold follows `NX_SKIN_WIDTH` |
+| After a step in which it let go, the offset is what one more pass as a holding tire would leave | the one case the first model missed, by 0.6 % of the speed; found by setting the speed at chosen steps |
+| Along a turning wheel there is no holding: the row pulls to the rim's speed; a wheel that does not turn holds | locked, braked, driven and free wheels with an outside force |
+| Slipping both ways the values are scaled into a circle of the extremum values | a wheel spun up at a standstill reported 0.8632 of both impulses |
+| The load is the suspension's force of the step before, its last pass included | pressing a standing body down from a chosen step; the landing cases |
+| The slip angle is against all the rest of the velocity | on a tilted plane a falling wheel reported 0.099 where the forward speed alone gave 1.1 |
+| The clamped model is a row as well: no give, the sum within value x load x step | a slow sideways speed ends within one step, exactly, yaw included |
+| Rows see every force of the step, not gravity alone | a body pressed down sank 60 % faster in the layer |
+
+Faults of the layer's own met on the way: all four wheels of a car on the clamped model cancelled the same
+sideways speed (a Scorpion shook at rest); a tire's place drifted during the wheel's first step on the ground,
+when it has no load, and pulled a landing tank's nose down five times too far.
+
+The vehicle scripts ran on a stale binary for a while: `run/ut3-px/Binaries/UT3` is a copy, not a link, and
+building only `physcall` does not link the game. After a change to the layer: build the whole preset, copy the
+binary, then run `tools/dev/phystest`.
+
+Against the reference build (PhysX 2.7 under wine) the Goliath now turns on the spot to within 30 units of
+heading in 8,800, its six wheels report the reference's spin, slips, loads and impulses to three digits while it
+drives and turns, the SPMA stays within 9 units through its whole drive, and the Manta's roll and yaw kicks are
+answered as on the reference. The scripts part where a hull strikes the site at speed: a contact, not a tire.
