@@ -585,9 +585,60 @@ INT UTexture2D::GetSize( INT MipCount ) const
 	return Size;
 }
 
+/**
+ * Finds the file a streamable texture's levels stored apart are read from.
+ *
+ * A game folder can hold the levels a cooked texture reads from its package's file as one small file per texture,
+ * SplitMips/<package>/<identity><offset>.mip (tools/web/split-mips.py; SplitMips.txt says the folder is there): the
+ * package's bytes from the texture's first such level on. A page fetches whole files, and this one is the texture's.
+ *
+ * @param Texture		the streamable texture
+ * @param Filename		in: its package's file; out: the texture's own file where there is one
+ * @param OffsetBias	out: what the levels' recorded offsets are too large by in that file
+ * @return				whether the texture has levels stored apart at all (one that has none reads no file)
+ */
+static UBOOL FindSplitMipFile( UTexture2D* Texture, FString& Filename, INT& OffsetBias )
+{
+	INT FirstOffset = MAXINT;
+	for( INT MipIndex=0; MipIndex<Texture->Mips.Num(); MipIndex++ )
+	{
+		const FTextureMipBulkData& Data = Texture->Mips(MipIndex).Data;
+		if( Data.IsStoredInSeparateFile() && Data.IsAvailableForUse() )
+		{
+			FirstOffset = Min( FirstOffset, Data.GetBulkDataOffsetInFile() );
+		}
+	}
+	if( FirstOffset == MAXINT )
+	{
+		return FALSE;
+	}
+	static INT HasSplitMips = -1;
+	if( HasSplitMips < 0 )
+	{
+		HasSplitMips = GFileManager->FileSize( *(appGameDir() + TEXT("SplitMips") PATH_SEPARATOR TEXT("SplitMips.txt")) ) > 0;
+		if( HasSplitMips )
+		{
+			debugf( NAME_Init, TEXT("Textures: larger levels are read from one file per texture where %sSplitMips has it"), *appGameDir() );
+		}
+	}
+	if( HasSplitMips )
+	{
+		UPackage* Package = Texture->GetOutermost();
+		FString SplitFile = appGameDir() + TEXT("SplitMips") PATH_SEPARATOR + Package->GetName().ToLower() + PATH_SEPARATOR
+			+ FString::Printf( TEXT("%08x%08x.mip"), Package->GetGuid().A, FirstOffset );
+		if( GFileManager->FileSize( *SplitFile ) > 0 )
+		{
+			Filename	= SplitFile;
+			OffsetBias	= FirstOffset;
+		}
+	}
+	return TRUE;
+}
+
 FTextureResource* UTexture2D::CreateResource()
 {
 	FString Filename	= TEXT("");	
+	INT FileOffsetBias	= 0;
 	// This might be a new texture that has never been loaded, a texture which just had it's linker detached
 	// as it was renamed or saved or a texture that was re-imported and therefore has a linker but has never
 	// been loaded from disk.
@@ -680,8 +731,9 @@ FTextureResource* UTexture2D::CreateResource()
 	// Only allow streaming if enabled on the engine level.
 	bIsStreamable = bIsStreamable && (!GEngine || GEngine->bUseTextureStreaming);
 
-	// (the file this texture's larger mips are read from during play)
-	if( bIsStreamable )
+	// (the file this texture's larger mips are read from during play: one of its own where the game folder has it;
+	// a texture with every level in its package reads none, and its package's file is not asked for)
+	if( bIsStreamable && FindSplitMipFile( this, Filename, FileOffsetBias ) )
 	{
 		appAsyncIOWillRead( Filename );
 	}
@@ -736,7 +788,7 @@ FTextureResource* UTexture2D::CreateResource()
 	// Create and return 2D resource if there are any miplevels.
 	if( RequestedMips > 0 )
 	{
-		Texture2DResource = new FTexture2DResource( this, RequestedMips, Filename );
+		Texture2DResource = new FTexture2DResource( this, RequestedMips, Filename, FileOffsetBias );
 		// preallocated memory for the UTexture2D resource is now owned by this resource
 		// and will be freed by the RHI resource or when the FTexture2DResource is deleted
 		ResourceMem = NULL;
@@ -790,10 +842,11 @@ UBOOL UTexture2D::IsFullyStreamedIn()
  * @param InitialMipCount	Initial number of miplevels to upload to card
  * @param InFilename		Filename to read data from
  */
-FTexture2DResource::FTexture2DResource( UTexture2D* InOwner, INT InitialMipCount, const FString& InFilename )
+FTexture2DResource::FTexture2DResource( UTexture2D* InOwner, INT InitialMipCount, const FString& InFilename, INT InFileOffsetBias )
 :	Owner( InOwner )
 ,	ResourceMem( InOwner->ResourceMem )
 ,	Filename( InFilename )
+,	FileOffsetBias( InFileOffsetBias )
 ,	IORequestCount( 0 )
 #if STATS
 ,	TextureSize( 0 )
@@ -1205,7 +1258,7 @@ void FTexture2DResource::UpdateMipCount()
 		{
 			IORequestIndices[IORequestCount++] = IO->LoadCompressedData( 
 				Filename,											// filename
-				MipMap.Data.GetBulkDataOffsetInFile(),				// offset
+				MipMap.Data.GetBulkDataOffsetInFile() - FileOffsetBias,	// offset
 				MipMap.Data.GetBulkDataSizeOnDisk(),				// compressed size
 				MipMap.Data.GetBulkDataSize(),						// uncompressed size
 				TheMipData,											// dest pointer
@@ -1219,7 +1272,7 @@ void FTexture2DResource::UpdateMipCount()
 		{
 			IORequestIndices[IORequestCount++] = IO->LoadData( 
 				Filename,											// filename
-				MipMap.Data.GetBulkDataOffsetInFile(),				// offset
+				MipMap.Data.GetBulkDataOffsetInFile() - FileOffsetBias,	// offset
 				MipMap.Data.GetBulkDataSize(),						// size
 				TheMipData,											// dest pointer
 				&Owner->PendingMipChangeRequestStatus,				// counter to decrement

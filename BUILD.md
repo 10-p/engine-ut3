@@ -53,6 +53,18 @@ named), and when the web trees built it assembles the page again (`tools/web/pag
 `tools/web/page-serve.sh` serves that page over HTTPS on every interface (port 8095): the way to try a build in
 a browser on another machine.
 
+**What the page's asset tree holds beyond the install.** `tools/web/page-assemble.sh stage` links the install's
+files into `<work>/web-assets/ut3` and adds, with `tools/web/split-mips.py`, the larger levels of every streamed
+texture as one file per texture (`UTGame/SplitMips/<package>/<identity><offset>.mip`, 4,285 files, 1.3 GB; kept
+across a restaging). A cooked package carries its textures up to 64x64 and reads the larger levels from the package
+each texture came from; a page fetches whole files, so without these a map pulls some fifty packages for a quarter
+of their bytes. `UTexture2D::CreateResource` reads a texture from its own file when the game folder has
+`SplitMips/SplitMips.txt` and the file (any build does, a Linux run tree with that folder too), and from the
+package otherwise: a mod's textures need nothing. The front end's dependency manifest (`generate-deps` with the
+target's `bulk` rule, run by `page-assemble.sh`) lists a map's texture files, so the page fetches them beside the
+map, several at a time; `targets/ut3/precache.json` lists what every start reads. Boot and a first match on DM-Deck
+with an empty cache: 1,170 MB in 230 files before, 420 MB after.
+
 **Measuring the page.** `tools/web/page-boot.sh` (variables in `page-boot.cjs`) boots the assembled page in
 Chromium, runs steps and keeps the log. For performance: the engine logs its frame rate every N seconds with
 `-ini:Engine:[Engine.GameEngine]:FpsLogSeconds=5` or the console command `FPSLOG 5`; the step `profile <seconds>

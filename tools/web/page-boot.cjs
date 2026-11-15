@@ -102,6 +102,11 @@ async function waitForServer(url, ms) {
 
 (async () => {
     say(`root=${ROOT} port=${PORT} map="${MAP}" travel="${TRAVEL}" opts="${OPTS}" wait=${SECS}s log=${LOG}`);
+    // A server left on the port by an interrupted run would answer in place of this run's, with its own root.
+    if (await waitForServer(`http://localhost:${PORT}/ufront-target.json`, 400)) {
+        say(`port ${PORT} already has a server (a leftover of another run?): stop it, or set UT3_BOOT_PORT`);
+        process.exit(3);
+    }
     const server = spawn(
         process.execPath,
         [path.join(FE, 'packages', 'build', 'bin', 'ufront-serve.mjs'), '--root', ROOT, '--port', String(PORT), '--host', '127.0.0.1'],

@@ -768,3 +768,28 @@ thread if it sleeps; `-renderpoll` keeps the asking). With the frame rate capped
 34 % of a processor in all against 40 % (two runs each, within half a point); the timed demo runs as fast either
 way. Most of what the rendering thread takes at the menu (27 %) is drawing its scene sixty times a second, not
 waiting: the old note of "a third of a processor" for the waiting was wrong by that much.
+
+**What a first visit downloaded.** With an empty cache, starting the page and a match on DM-Deck fetched 230 files
+of 1,170 MB: 104 packages of 1,090 MB beside the 40 MB map. A cooked package (a map, a startup or script package,
+a character) carries its textures up to 64x64; the larger levels stay in the package each texture came from, and
+the page's file layer fetches a whole file at the first read of any part of it, one file after another as the
+engine reaches them. DM-Deck's 247 streamed textures sit in 52 packages of 584 MB and are 69 MB of them; over the
+game it is 4,292 textures and 1,337 MB in 240 packages of 1,928 MB, read by 93 cooked packages (65 maps: 137 MB in
+396 textures at the median). Three things changed:
+- The asset tree holds each texture's levels once more as a file of its own (`tools/web/split-mips.py`), and a
+  texture reads from that file when it is there (`FindSplitMipFile` in `Texture2D.cpp`). The file is the package's
+  bytes from the texture's first level stored there to its last, so a read moves by one subtraction. It is named
+  by the package's name, the identity the reader recorded and the offset: what the engine has at hand. 4,285 of
+  the 4,292 got one; the tool checks each against what the package's own textures say is at those offsets, which
+  is how readers cooked against an earlier build of a patched character package (896 textures) are served, and why
+  7 textures of three patched UI packages are not (their bytes moved; retail reads the wrong ones).
+- The front end's dependency generator reads UT3's packages and lists those files as a map's dependencies, so the
+  page fetches them in parallel from the moment the engine opens the map. Without that, 250 small files one by
+  one would have been slower than 52 large ones.
+- A page touched the file of every streamable texture when the texture was made, to keep that download out of
+  play. A texture with no level stored elsewhere has nothing to read later: asking for its package fetched
+  Pickups.upk (39 MB) and a dozen others for nothing. It is asked only for textures that have such levels.
+The same start now fetches 1,238 files of 421 MB (254 MB of them texture levels: the script package's 79, the
+map's 67, four characters), the memory of the browser's processes peaks at 3.9 GB against 5.6, and frames of the
+Linux build with and without the folder are equal to the pixel. The files every start reads are the page's
+precache list (133 files, 110 MB), fetched before Start.
