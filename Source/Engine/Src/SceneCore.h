@@ -361,6 +361,9 @@ public:
 	/** The index of the info in Scene->SceneCaptures. */
 	INT Id;
 
+	/** The index of the info in Scene->SceneCapturesGameThread. */
+	INT GameThreadId;
+
 	/** Scene currently using this capture info */
 	FScene* Scene;
 

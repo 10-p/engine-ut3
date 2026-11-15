@@ -367,6 +367,9 @@ public:
 	/** The scene capture probes for rendering the scene to texture targets */
 	TSparseArray<FCaptureSceneInfo*> SceneCaptures;
 
+	/** Game thread copy of scene capture probes for rendering the scene to texture targets */
+	TSparseArray<FCaptureSceneInfo*> SceneCapturesGameThread;
+
 	/** The lights in the scene. */
 	TSparseArray<FLightSceneInfoCompact> Lights;
 
@@ -511,13 +514,6 @@ public:
 	 */
 	virtual void AddSceneCaptureViewInformation(FStreamingManagerCollection* StreamingManager, FSceneView* View);
 
-	/**
-	 *	Add the scene captures view info to the streaming manager - render thread
-	 *
-	 *	@param	StreamingManager			The streaming manager to add the view info to.
-	 *	@param	InSceneCaptureViewInfoData	The scene capture view data required
-	 */
-	virtual void AddSceneCaptureViewInformation_RenderThread(FStreamingManagerCollection* StreamingManager, FSceneCaptureViewInfoData* InSceneCaptureViewInfoData);
 
 private:
 

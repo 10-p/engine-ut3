@@ -664,6 +664,7 @@ FCaptureSceneInfo::FCaptureSceneInfo(USceneCaptureComponent* InComponent,FSceneC
 :	SceneCaptureProbe(InSceneCaptureProbe)
 ,	Component(InComponent)
 ,	Id(INDEX_NONE)
+,	GameThreadId(INDEX_NONE)
 ,	Scene(NULL)
 {
 	check(Component);

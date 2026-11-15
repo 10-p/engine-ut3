@@ -974,6 +974,9 @@ void FScene::AddSceneCapture(USceneCaptureComponent* CaptureComponent)
 		// Create a new capture info for the component
 		FCaptureSceneInfo* CaptureInfo = new FCaptureSceneInfo(CaptureComponent,SceneProbe);
 
+		// Add the game thread copy of the scene capture info
+		CaptureInfo->GameThreadId = SceneCapturesGameThread.AddItem(CaptureInfo);
+
 		// Send a command to the rendering thread to add the capture to the scene.
 		ENQUEUE_UNIQUE_RENDER_COMMAND_TWOPARAMETER(
 			FAddSceneCaptureCommand,
@@ -999,6 +1002,12 @@ void FScene::RemoveSceneCapture(USceneCaptureComponent* CaptureComponent)
 	{
 		// Disassociate the component's capture info.
 		CaptureComponent->CaptureInfo = NULL;
+
+		// Remove the game thread copy of the SceneCaptureInfo
+		if (CaptureInfo->GameThreadId != INDEX_NONE)
+		{
+			SceneCapturesGameThread.Remove(CaptureInfo->GameThreadId);
+		}
 
 		// Send a command to the rendering thread to remove the capture from the scene.
 		ENQUEUE_UNIQUE_RENDER_COMMAND_TWOPARAMETER(
@@ -1161,39 +1170,14 @@ UBOOL FScene::GetPrimitiveMotionBlurInfo(const FPrimitiveSceneInfo* PrimitiveSce
  */
 void FScene::AddSceneCaptureViewInformation(FStreamingManagerCollection* StreamingManager, FSceneView* View)
 {
-	FSceneCaptureViewInfoData SCVID;
-	SCVID.PlayerViewOrigin = View->ViewOrigin;
-	SCVID.PlayerViewScreenSize = View->SizeX;
-	SCVID.PlayerViewFOVScreenSize = View->SizeX * View->ProjectionMatrix.M[0][0];
-
-	ENQUEUE_UNIQUE_RENDER_COMMAND_THREEPARAMETER(
-		AddSceneCaptureViewInformationCommand,
-		FScene*, InScene, this,
-		FStreamingManagerCollection*, InStreamingManager, StreamingManager,
-		FSceneCaptureViewInfoData, InSceneCaptureViewInfoData, SCVID,
-		{
-			InScene->AddSceneCaptureViewInformation_RenderThread(InStreamingManager, &InSceneCaptureViewInfoData);
-		}
-		);
-}
-
-/**
- *	Add the scene captures view info to the streaming manager - render thread
- *
- *	@param	StreamingManager			The streaming manager to add the view info to.
- *	@param	InSceneCaptureViewInfoData	The scene capture view data required
- */
-void FScene::AddSceneCaptureViewInformation_RenderThread(FStreamingManagerCollection* StreamingManager, 
-														 FSceneCaptureViewInfoData* InSceneCaptureViewInfoData)
-{
-	for( TSparseArray<FCaptureSceneInfo*>::TConstIterator CaptureIt(SceneCaptures); CaptureIt; ++CaptureIt )
+	for( TSparseArray<FCaptureSceneInfo*>::TConstIterator CaptureIt(SceneCapturesGameThread); CaptureIt; ++CaptureIt )
 	{
 		FCaptureSceneInfo* CaptureInfo = *CaptureIt;
 
 		if (CaptureInfo->SceneCaptureProbe)
 		{
 			FVector ProbeLocation = CaptureInfo->SceneCaptureProbe->GetProbeLocation();
-			FVector DistanceToProbe = ProbeLocation - InSceneCaptureViewInfoData->PlayerViewOrigin;
+			FVector DistanceToProbe = ProbeLocation - View->ViewOrigin;
 			FLOAT DistSq = DistanceToProbe.SizeSquared();
 			FLOAT ProbeMSUDS = CaptureInfo->SceneCaptureProbe->GetMaxStreamingUpdateDistSq() * GSystemSettings.SceneCaptureStreamingMultiplier;
 
@@ -1204,8 +1188,8 @@ void FScene::AddSceneCaptureViewInformation_RenderThread(FStreamingManagerCollec
 				{
 					StreamingManager->AddViewInformation(
 						CaptureInfo->SceneCaptureProbe->GetViewActorLocation(),
-						InSceneCaptureViewInfoData->PlayerViewScreenSize, 
-						InSceneCaptureViewInfoData->PlayerViewFOVScreenSize
+						View->SizeX, 
+						View->SizeX * View->ProjectionMatrix.M[0][0]
 						);
 				}
 			}
