@@ -16,8 +16,14 @@
 //                     | keydown <Name> | keyup <Name> | click <x> <y> (in the canvas) | move <dx> <dy> (relative,
 //                     in ten small moves) | exec <console command> (its output is logged) | shot <name>
 //                     | lock (says whether the pointer is locked to the canvas)
+//                     | profile <seconds> <name> (the browser's CPU profile of every thread, as
+//                       boot-<stamp>-<name>.trace.json; tools/web/profile-summary.py reads it)
 //                     | drag <w0>x<h0> <w1>x<h1> <steps> <ms> (the viewport sized from one to the other in steps, as
 //                       a window dragged by its corner) | canvas (the canvas's box and what the engine draws at)
+//   UT3_BOOT_BROWSER   headed-gl: a window on display :0 (UT3_BOOT_DISPLAY) with ANGLE's OpenGL backend, not the
+//                      headless Vulkan one
+//   UT3_BOOT_CHROME_ARGS  more browser switches, divided by spaces
+//   UT3_BOOT_INJECT    a script appended to the glue bundle the page loads, so that it runs on the engine's thread
 //   UT3_BOOT_VIEWPORT  the browser's viewport at the start, <w>x<h>    (default 1024x768)
 //   UT3_BOOT_DPR       the device pixel ratio                           (default 1)
 //   UT3_BOOT_EARLY_SIZE  viewport sizes <w>x<h>,... set one after the other, 1.5 s apart, right after Start
@@ -110,13 +116,31 @@ async function waitForServer(url, ms) {
 
     const profileDir = KEEP ? path.join(OUT, 'profile-kept') : fs.mkdtempSync(path.join(OUT, 'profile-'));
     fs.mkdirSync(profileDir, { recursive: true });
+    // UT3_BOOT_BROWSER=headed-gl: a window on the machine's display (:0) with ANGLE's OpenGL backend, which has
+    // what the headless recipe's Vulkan backend lacks (KHR_parallel_shader_compile, ASTC and ETC2 textures).
+    let launchArgs = [...GPU_LAUNCH_ARGS];
+    if (process.env.UT3_BOOT_BROWSER === 'headed-gl') {
+        process.env.DISPLAY = process.env.UT3_BOOT_DISPLAY || ':0';
+        launchArgs = launchArgs.filter((a) => a !== '--headless=new' && !a.startsWith('--use-angle')).concat(['--use-angle=gl']);
+    }
+    // UT3_BOOT_CHROME_ARGS: more switches (--disable-gpu-vsync --disable-frame-rate-limit: frames as fast as they come)
+    launchArgs = launchArgs.concat((process.env.UT3_BOOT_CHROME_ARGS || '').split(' ').filter(Boolean));
     const context = await chromium.launchPersistentContext(profileDir, {
         headless: false, // the GPU args carry --headless=new
-        args: [...GPU_LAUNCH_ARGS, '--mute-audio'], // muting is on the output stream only: the audio graph runs
+        args: [...launchArgs, '--mute-audio'], // muting is on the output stream only: the audio graph runs
         viewport: { width: VIEW_W, height: VIEW_H },
         deviceScaleFactor: DPR,
     });
     await context.addInitScript(EXPAND_SECTIONS_SEAM);
+    if (process.env.UT3_BOOT_INJECT) {
+        // a script appended to the glue bundle as this browser gets it: the engine's thread loads that bundle, so
+        // the script runs there (the front end's packages/e2e/tools/gl-census-inject.js and gl-time-inject.js)
+        const extra = fs.readFileSync(process.env.UT3_BOOT_INJECT, 'utf8');
+        await context.route('**/ufront-glue.js*', async (route) => {
+            const response = await route.fetch();
+            await route.fulfill({ response, body: (await response.text()) + '\n;' + extra });
+        });
+    }
     const page = context.pages()[0] || (await context.newPage());
 
     const fetched = new Map(); // asset path -> {status, bytes}
@@ -258,6 +282,25 @@ async function waitForServer(url, ms) {
                             new Promise((r) => setTimeout(() => r('(no answer)'), 10000)),
                         ]);
                         say(`exec "${arg}": ${typeof out === 'string' ? out.trim() : JSON.stringify(out)}`);
+                        continue;
+                    } else if (verb === 'profile') {
+                        // the browser's sampling profiler on every thread of the page (workers too), as a trace file
+                        const secs = parseFloat(rest[0]);
+                        const file = path.join(OUT, `boot-${stamp}-${rest[1] || 'profile'}.trace.json`);
+                        const cdp = await context.newCDPSession(page);
+                        const events = [];
+                        cdp.on('Tracing.dataCollected', (e) => events.push(...e.value));
+                        const done = new Promise((r) => cdp.once('Tracing.tracingComplete', r));
+                        await cdp.send('Tracing.start', {
+                            transferMode: 'ReportEvents',
+                            traceConfig: { includedCategories: ['disabled-by-default-v8.cpu_profiler', '__metadata'], excludedCategories: ['*'] },
+                        });
+                        await new Promise((r) => setTimeout(r, secs * 1000));
+                        await cdp.send('Tracing.end');
+                        await done;
+                        await cdp.detach().catch(() => {});
+                        fs.writeFileSync(file, JSON.stringify(events));
+                        say(`profile: ${secs} s, ${events.length} trace events in ${file}`);
                         continue;
                     } else if (verb === 'shot') {
                         await page.screenshot({ path: SHOT.replace('.png', `-${arg}.png`), timeout: 20000 });

@@ -94,10 +94,11 @@ if(EMSCRIPTEN)
     -sFORCE_FILESYSTEM -sWASMFS
     -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sGL_ENABLE_GET_PROC_ADDRESS=1)
   # The shipping build (preset wasm-perf) has the highest optimization and none of the runtime's own checks; the
-  # other one (preset wasm) keeps function names and the checks, and is what the page loads for debugging.
+  # other one (preset wasm) keeps the checks, and is what the page loads for debugging. Both keep function names:
+  # a crash's stack and a browser's profile are read by them.
   if(UT3_WEB_PERF)
     list(APPEND _PAGE_FLAGS -sASSERTIONS=0)
-    set(_PAGE_OPT -O3)
+    set(_PAGE_OPT -O3 --profiling-funcs)
   else()
     list(APPEND _PAGE_FLAGS -sASSERTIONS=1 -sSTACK_OVERFLOW_CHECK=1)
     set(_PAGE_OPT -O2 -g2)
