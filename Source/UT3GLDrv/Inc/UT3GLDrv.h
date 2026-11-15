@@ -738,6 +738,8 @@ protected:
 	/** Pairs that were drawn with, in this run or an earlier one: pixel shaders of a vertex shader, and the reverse. */
 	TMultiMap<QWORD,QWORD> PixelShadersOfVertexShader;
 	TMultiMap<QWORD,QWORD> VertexShadersOfPixelShader;
+	/** The pairs read from the lists at start (two lists may name the same pair). */
+	TSet<FOpenGLProgramKeyHash> KnownPairs;
 	/** Linked programs as this driver gave them back, by pair. */
 	TMap<FOpenGLProgramKeyHash,FProgramBinary*> ProgramBinaries;
 	UBOOL bProgramCacheDirty;

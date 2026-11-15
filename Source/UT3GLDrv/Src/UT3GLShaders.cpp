@@ -215,23 +215,35 @@ void FOpenGLDynamicRHI::LoadProgramCache()
 	const FString DriverName = FString(ANSI_TO_TCHAR((const ANSICHAR*)GL.GetString(GL_VENDOR))) + TEXT("|") + ANSI_TO_TCHAR((const ANSICHAR*)GL.GetString(GL_RENDERER)) + TEXT("|") + ANSI_TO_TCHAR((const ANSICHAR*)GL.GetString(GL_VERSION));
 	DriverHash = appStrCrc(*DriverName) ^ (OPENGL_PROGRAM_CACHE_VERSION * 0x01000193);
 
+	// Two lists: ProgramPairs.bin, which this installation's own play grows (a page keeps it for its visitor), and
+	// ShippedPairs.bin, which only ever comes with the game: a newer build's longer list reaches a player whose
+	// own list is older.
 	INT NumPairs = 0;
-	if( FArchive* Ar = GFileManager->CreateFileReader(*ProgramCacheFile(TEXT("ProgramPairs.bin"))) )
+	static const TCHAR* PairFiles[] = { TEXT("ProgramPairs.bin"), TEXT("ShippedPairs.bin") };
+	for( INT FileIndex=0; FileIndex<ARRAY_COUNT(PairFiles); FileIndex++ )
 	{
-		DWORD Magic = 0, Count = 0;
-		*Ar << Magic << Count;
-		if( Magic == 0x50334C47 /* GL3P */ && Count < 0x100000 )
+		if( FArchive* Ar = GFileManager->CreateFileReader(*ProgramCacheFile(PairFiles[FileIndex])) )
 		{
-			for( DWORD PairIndex=0; PairIndex<Count && !Ar->IsError(); PairIndex++ )
+			DWORD Magic = 0, Count = 0;
+			*Ar << Magic << Count;
+			if( Magic == 0x50334C47 /* GL3P */ && Count < 0x100000 )
 			{
-				QWORD VertexHash = 0, PixelHash = 0;
-				*Ar << VertexHash << PixelHash;
-				PixelShadersOfVertexShader.Add(VertexHash,PixelHash);
-				VertexShadersOfPixelShader.Add(PixelHash,VertexHash);
-				NumPairs++;
+				for( DWORD PairIndex=0; PairIndex<Count && !Ar->IsError(); PairIndex++ )
+				{
+					FOpenGLProgramKeyHash Pair;
+					Pair.VertexShader = Pair.PixelShader = 0;
+					*Ar << Pair.VertexShader << Pair.PixelShader;
+					if( !KnownPairs.Contains(Pair) )
+					{
+						KnownPairs.Add(Pair);
+						PixelShadersOfVertexShader.Add(Pair.VertexShader,Pair.PixelShader);
+						VertexShadersOfPixelShader.Add(Pair.PixelShader,Pair.VertexShader);
+						NumPairs++;
+					}
+				}
 			}
+			delete Ar;
 		}
-		delete Ar;
 	}
 
 	INT NumBinaries = 0;
@@ -415,6 +427,7 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 	GLuint VertexObject = 0;
 	UBOOL bFromBinary = FALSE;
 	UBOOL bLinked = FALSE;
+	UBOOL bWasLinkedAhead = FALSE;
 	if( Program )
 	{
 		if( !Program->PendingProgram || bAhead )
@@ -425,6 +438,7 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 		VertexObject = Program->PendingVertexObject;
 		Program->PendingProgram = Program->PendingVertexObject = 0;
 		bLinked = TRUE;
+		bWasLinkedAhead = TRUE;
 	}
 	else
 	{
@@ -608,6 +622,18 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 	else
 	{
 		LongestProgramSeconds = Max(LongestProgramSeconds,Seconds);
+		// Said for each pair that held a frame up: one nobody knew would be drawn with (its line names it, for
+		// tools/dev/glpairs.py to add to the list that ships), and one linked ahead that the draw had to wait for.
+		if( !bWasLinkedAhead && !bFromBinary )
+		{
+			debugf(TEXT("OpenGL: shader pair %08X%08X %08X%08X was compiled at its first draw (%.1f ms)"),
+				(DWORD)(HashKey.VertexShader >> 32),(DWORD)HashKey.VertexShader,(DWORD)(HashKey.PixelShader >> 32),(DWORD)HashKey.PixelShader,Seconds * 1000.0);
+		}
+		else if( Seconds > 0.004 )
+		{
+			debugf(TEXT("OpenGL: shader pair %08X%08X %08X%08X, linked ahead, was waited for at its first draw (%.1f ms)"),
+				(DWORD)(HashKey.VertexShader >> 32),(DWORD)HashKey.VertexShader,(DWORD)(HashKey.PixelShader >> 32),(DWORD)HashKey.PixelShader,Seconds * 1000.0);
+		}
 	}
 	OpenGLCheckError(TEXT("program link"));
 	return Program;
