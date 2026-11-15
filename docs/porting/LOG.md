@@ -687,3 +687,77 @@ finished after a minute is replaced by a short one written without allocating (t
 address touched and the stack as module offsets), and the program ends; a shutdown that hangs after a full
 report ends after thirty seconds. Checked under a debugger by holding the report, and the shutdown, at a
 breakpoint.
+
+## Where a frame went in the browser
+
+**How it was measured.** `tools/web/page-boot.cjs` runs the page in Chromium and now takes: a profile step (the
+browser's sampling profiler on every thread; the shipped module keeps its function names), a script to run on the
+engine's thread (the front end's WebGL call census, `packages/e2e/tools/gl-census-inject.js`), another build's
+engine in place of the root's, and a window on the display with ANGLE's OpenGL backend (the headless recipe's
+Vulkan backend has no `KHR_parallel_shader_compile` and no ASTC or ETC2). `tools/web/profile-summary.py` reads a
+profile by function, by slow frame (`-f WebFrame 30`) and by pattern. `tools/web/page-bench.sh` compares builds
+with frames as fast as they come. The machine: Ryzen 7 1700X, Quadro P620; the scene: DM-Deck, eight bots,
+1280x720, the highest quality bucket, no sound.
+
+**Before:** 30 frames a second, 31.5 ms a frame on the engine's thread (a page has no rendering thread: the
+thread that owns the canvas draws), with frames of 100 ms every few seconds.
+
+| Share of the thread | What | Now |
+|---|---|---|
+| 23 % | asleep in the engine's own frame limiter (`appUpdateTimeAndHandleMaxTickRate`): the smoothed frame rate works out a cap from past frame times, which in a page include the wait for the display, and then waits inside the frame for it; the cap ratchets down | no smoothing in a page (the browser paces), and none by default anywhere: `bSmoothFrameRate=FALSE` in `BaseEngine.ini`, `[Engine.Engine] FrameRateCap` (0: none) as the sibling engines have |
+| 40 % | inside WebGL calls: 31,000 a frame for 1,570 draws. `bindBuffer` 10,200 and `vertexAttribPointer` 8,100 (every draw set every attribute again), `enable`/`disable`/`cullFace` 3,500 (the rasterizer state set per mesh, mostly unchanged), 470 occlusion queries each uploading its box (`bufferData` 1,000) | a vertex array object per declaration and set of buffers (one bind a draw), the rasterizer state sent only when it changes, the boxes of a flush's queries in one upload: about 9,000 calls a frame |
+| 12 % | the world's tick (script, physics, animation) | as it was |
+| the rest | scene traversal and shader parameters in the engine | as it was |
+
+**After:** the display's 60 frames a second with 8.7 ms of work a frame (57 % of the thread), about 100 a second
+with the display's pacing off. The native build, which has a rendering thread, runs the same match at 120 to 150.
+The slow frames of the first profile had the same shape as the others with more time inside WebGL calls: the
+browser's graphics process could not keep up with 31,000 calls.
+
+**The hitches,** one cause at a time (each found in the slow frames of a profile):
+
+| What was felt | Cause | Now |
+|---|---|---|
+| "texture streaming destroys performance, textures blurry while the game chugs" | the page has no IO thread (the front end's file layer serves one reader, the engine's thread), so a texture's stream-in reads its file inside a frame; a file's first read brings the whole package over the network. Retail's cooked maps keep the larger mips in the textures' own packages: 20 packages of 3 to 14 MB each on DM-Deck, one after the other, mid-game | `appAsyncIOWillRead`: the file of every streamable texture is touched when the texture is created, behind the loading screen (8 s more loading on DM-Deck over localhost, no download during play in the owner's logs) |
+| the same | a compressed read slept until a pool thread had uncompressed each chunk | the reading thread uncompresses where it fulfills its own requests |
+| a second of stall when a match's first garbage collection ran | a map of every bulk data object (`TRACK_BULKDATA_USE`, a debugging aid of builds that are not Epic's shipping configuration); removal from this branch's `TMap` passes over the whole map | off unless asked for |
+| a frame of 55 ms natively, 90 to 120 ms in a browser, every 30 seconds and at every forced collection, the same on every map | `VERIFY_DISREGARD_GC_ASSUMPTIONS`, also of non-shipping builds: every collection serialized each of the objects collections disregard (the script packages loaded at start, bytecode and all) | off unless asked for: the worst frame in 10 s natively went from 55 ms to 12-33 ms |
+| a stall when firing a weapon for the first time, at a first impact | a shader pair linked when first drawn with (the browser blocks in `getProgramParameter`), and pairs linked ahead whose link had not finished | where the driver has `KHR_parallel_shader_compile` the draw is left out until the pair is ready (`-glwaitforshaders` keeps the wait); the log names the pair and how late it was drawn. The owner's browser has it: two pairs on DM-Deck, fifteen on WAR-Torlan, no frame held up |
+| a stall at a first use of a render target combination | `checkFramebufferStatus` waits for the browser's graphics process | not asked in a page without `-glcheck` |
+
+What remains at a match's start is loading: the players' character packages are loaded (and, in a page,
+downloaded) when the match begins, as retail does it, and one garbage collection follows.
+
+**Turning texture streaming off is not possible with retail's data.** `bUseTextureStreaming=False` draws DM-Deck
+almost black: the mips above 64x64 are only reachable through the streaming path. Streaming in a page (and
+wherever uploads are dear) only streams in (`GRHITextureStreamingOnlyStreamsIn`, the engine's own
+`OnlyStreamInTextures` rule: a texture drawn in the last five minutes gets all its mips once and keeps them;
+`-glstreamout` gives the stock behaviour for comparing).
+
+**WebAssembly SIMD in the engine's own code: no gain.** A build with `-msimd128` everywhere against the shipped
+one (which has it in PhysX, OpenAL Soft and the texture encoders, all of which have vector code written for it), a
+spectator held at one place, three runs each with frames as fast as they come: 85.4, 85.6, 84.1 frames a second
+without, 86.5, 83.4, 87.3 with. It stays out (`UT3_WEB_SIMD`, off). PhysX without its vector code does not
+compile (its scalar path is broken in 3.4's GeomUtils), so `UT3_WEB_PHYSX_SIMD` stays on. A bot match is not a
+benchmark (the same build gave 77 and 99 frames a second in two runs); a demo is: `tools/dev/demo-record.sh`
+records one with the scripted player, the page carries it (`<work>/bench-demos`), and `demoplay <name>?timedemo`
+ends with "N frames in S seconds". A demo checks the identity of every script package, so it plays only where
+those are the same build as where it was recorded.
+
+**Textures for a graphics card without S3TC** (phones): `UT3GLTranscode.cpp` decodes a DXT level and encodes it
+again when it is uploaded, as ASTC 4x4, else as ETC2 (the order and the encoders of the sibling engines' gl4es
+fork: ARM's astc-encoder and etcpak, vendored by `tools/dev/vendor-texencoders.sh`); `-gltranscode=astc|etc2`
+does it on a card that reads S3TC. Before this the renderer refused to start without S3TC. DM-Deck with ETC2
+natively: the picture differs from the S3TC one by a mean of 2.4 of 255 (0.14 % of pixels by more than 24), and
+the level holds about 340 million texels: 8.8 s of encoding natively and 7.8 s in a browser as ETC2 (one
+thread), 11.4 s in a browser as ASTC (its encoder's threads), which arrive inside frames as textures stream in
+(checked in Chromium with ANGLE's OpenGL backend, which offers both formats beside S3TC). Open for phones:
+encoding behind the loading screen, ETC2 on several threads too, and the result kept between visits.
+
+**The owner's logs** (a Radeon 6900 XT at 5120x1992, an engine from before the garbage collection change):
+DM-Deck a median of 111 frames a second (9.0 ms a frame, 99th percentile 20 ms), WAR-Torlan 88 (11.3 ms, 17 ms);
+no download during play; 2 and 15 shader pairs first met in play, each drawn late and none holding a frame; a
+single frame of 100 to 120 ms in every third interval of five seconds on both maps, which is the collection's
+verification pass (its cost is the script packages', the same on every map). A page's log now says when its
+engine was linked ("Engine built ..."): a browser can hold an older one.
+

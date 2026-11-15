@@ -53,6 +53,20 @@ named), and when the web trees built it assembles the page again (`tools/web/pag
 `tools/web/page-serve.sh` serves that page over HTTPS on every interface (port 8095): the way to try a build in
 a browser on another machine.
 
+**Measuring the page.** `tools/web/page-boot.sh` (variables in `page-boot.cjs`) boots the assembled page in
+Chromium, runs steps and keeps the log. For performance: the engine logs its frame rate every N seconds with
+`-ini:Engine:[Engine.GameEngine]:FpsLogSeconds=5` or the console command `FPSLOG 5`; the step `profile <seconds>
+<name>` records the browser's sampling profile of every thread, which `tools/web/profile-summary.py` reads (by
+function; `-f WebFrame 30` the frames longer than 30 ms only; `-g <pattern>`); `UT3_BOOT_INJECT=<script>` runs a
+script on the engine's thread (the front end's `packages/e2e/tools/gl-census-inject.js` counts WebGL calls);
+`UT3_BOOT_BROWSER=headed-gl` uses a window on the display with ANGLE's OpenGL backend, which has what the
+headless Vulkan one lacks (`KHR_parallel_shader_compile`, ASTC, ETC2); `UT3_BOOT_ENGINE=<folder>` runs another
+build tree's engine in the same page. `tools/web/page-bench.sh name=<web folder>...` compares builds on a held
+view and a bot match with the display's pacing off; a repeatable load is a demo: `tools/dev/demo-record.sh <map>
+<name>` records one (the page carries those in `<work>/bench-demos`), and the console command `demoplay
+<name>?timedemo` plays it as fast as frames come and logs "Demo ... ended: N frames in S seconds". A line "Engine
+built <time>" in a page's log, where the engine has started, says which engine a browser really ran.
+
 ## Running
 
 A run tree is our binaries plus links to the game. Two kinds:
@@ -98,6 +112,10 @@ AB_EXEC=pin.txt tools/dev/gl-frames.sh :0 5 8 "DM-Deck?SpectatorOnly=1?NumPlay=0
 Renderer switches: `-glcheck` reports OpenGL errors and verifies what textures read back, `-gltrace=N` logs the
 render targets and draw calls of the first N frames, `-onethread` runs without the rendering thread, `-nomsaa`
 draws without multisampling whatever `MaxMultisamples` says, `-noglcache` runs without the program cache.
+`-glwaitforshaders` makes a draw wait for a shader pair that is not ready (the default where the driver cannot say
+whether one is: otherwise the draw is left out until it is), `-gltranscode=astc|etc2` encodes S3TC textures again
+as on a graphics card that reads none, `-glstreamout` lets textures stream out where they would only stream in (a
+page, a transcoding card).
 The renderer is chosen as in the sibling engines: `-UT3GLRENDERER` (`UT3GLDrv`, the default: every material's own
 shaders translated to GLSL), `-SIMPLEGLRENDERER` (`SimpleGLDrv`, a driver of its own built on the first: the base
 pass of static meshes and BSP with Epic's hand-built mobile shaders, `Engine/Shaders/Mobile`, for weak graphics
@@ -125,7 +143,11 @@ draw up, and the log names it (`OpenGL: shader pair <vertex> <pixel> was compile
 `ProgramPairs.bin`, and a newer build's longer list reaches them through the other file.
 `tools/dev/pairs-census.sh <map>...` grows the list that ships from play (a bot match per map and quality bucket
 with a scripted player who fires every weapon); `tools/dev/glpairs.py add <list> <log>...` adds the pairs that
-logs name, a browser's console log among them.
+logs name, a browser's console log among them. The pairs of one stretch of play are also summed up in one line (`OpenGL: shader
+pairs compiled at their first draw: <vs> <ps>; ...`, up to 24 pairs): the front end's UT3 target reports that
+line home as telemetry (`gpu` / `shader-pairs`, the list as the event's data), and `glpairs.py add` takes a text
+export of those events as it takes a log. In the relay's Log Analytics table the rows are those with category
+`gpu` and id `shader-pairs`; their data column, saved as text, is the export.
 
 **The window** (SDL 2 client). Fullscreen (Alt+Enter, the settings menu, `Fullscreen=True`) is borderless: the
 window over its display at the display's resolution and the game at that size; the saved resolution stays the
