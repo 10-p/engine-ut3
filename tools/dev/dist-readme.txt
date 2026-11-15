@@ -117,7 +117,8 @@ My Documents\My Games\Unreal Tournament 3\UTGame\Published\CookedPC), its inis i
 localization in UTGame\Localization. Or start with -usehomedir to use the mods already installed for retail.
 Maps with their own materials compile shaders on first load, which takes a while once (up to a minute for a
 map with many): on Linux with the engine's own compiler, on Windows with Direct3D's, so load such a map once
-with -d3d9 there. Compile on one system only: shaders the Linux compiler wrote can be too large for Direct3D.
+with -d3d9 there. Both keep what they compiled in the same file; the Windows build compiles again what the
+Linux compiler wrote, and Linux uses what Windows wrote.
 
 If something goes wrong
 -----------------------

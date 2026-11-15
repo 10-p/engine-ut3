@@ -637,6 +637,9 @@ What it took beyond calling the library:
   for a Direct3D 9 device.
 - **`clip()` of a constant** stopped vkd3d on an internal error: a masked material with a constant mask, and one
   made invisible with a negative one. Patched in the vendored copy.
+- **A folder shared with the Direct3D build.** The Direct3D build stopped on the local shader cache the Linux
+  build had written (`CreateVertexShader` refused a shader of vkd3d's). It now drops, on loading a local cache,
+  the shaders whose constant table names vkd3d, and compiles them again with D3DX.
 
 **Fog volumes freed the wrong object.** Two Jailbreak maps stopped with glibc's "corrupted size" and "double
 free" a moment after loading, with or without the compiler. `FScene::RemoveFogVolume` looked a volume's entry up,

@@ -48,8 +48,15 @@ table into the parameter map as the D3DX path reads D3DX's table object. Three s
   times as long as D3DX's (no `mad`, `nrm` or `pow`; matrix products as `mul`/`add`) and holds more values at
   once: D3DX's largest base pass pixel shader of the test map has 148 instructions in 11 registers, vkd3d's 449
   and, for two character materials, up to r36. The OpenGL driver compiles the GLSL made from it again, so the
-  length does not reach the GPU; **a shader with more than 32 temporaries is not valid for a Direct3D 9 device**,
-  so a local shader cache written by a build that compiles with vkd3d is not for the Direct3D build.
+  length does not reach the GPU.
+
+**What vkd3d compiles is for the OpenGL renderer only.** A Direct3D 9 device refuses a shader with more than 32
+temporaries, and it refused one of vkd3d's vertex shaders that had fewer (wined3d, `CreateVertexShader`:
+`D3DERR_INVALIDCALL`; the reason was not looked for). A game folder shared by a Linux and a Windows build shares
+the local shader cache, so a build with Direct3D (`UT3_WITH_D3D9`) drops, as it loads a local cache, every shader
+whose constant table names vkd3d as its compiler, and compiles those materials again with D3DX; what D3DX writes
+both renderers take. Checked: the Direct3D build stopped on the cache the Linux build had written for the mod
+maps; with the rule it drops 5,135 of its 5,262 shaders, compiles DM-CBP3-Radiant's materials itself and runs.
 
 Our patch 0001: `clip()` of a constant. One that is not negative writes nothing (a masked material whose mask
 is a constant); a negative one (a material made to be invisible) is moved to a temporary and tested, any
@@ -85,4 +92,4 @@ local shader cache with the player's files (`userFiles` of the front end's targe
 - The compile holds the load: a map with many materials of its own takes a minute or more on its first load
   (twice that in a browser), with nothing on screen but the loading picture.
 - vkd3d's code size: a `mad`/`nrm`/`pow` pass would shorten what the GLSL compiler has to read.
-- The Windows builds still compile with D3DX only.
+- The Windows builds compile with D3DX only (the build without Direct3D has no compiler).

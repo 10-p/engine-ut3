@@ -800,6 +800,34 @@ IMPLEMENT_COMPARE_CONSTREF(FStaticParameterSet,SortMaterialsByStaticParamSet,
 })
 
 /**
+ * Whether Direct3D 9 bytecode was compiled by vkd3d: its constant table names its compiler. Such a shader is
+ * made for the OpenGL renderer's translator and a Direct3D device may refuse it.
+ */
+static UBOOL IsCompiledByVkd3d(const TArray<BYTE>& Code)
+{
+	const INT NumTokens = Code.Num() / sizeof(DWORD);
+	const DWORD* Tokens = NumTokens ? (const DWORD*)&Code(0) : NULL;
+	for( INT TokenIndex=1; TokenIndex<NumTokens; )
+	{
+		const DWORD Token = Tokens[TokenIndex];
+		if( (Token & 0xFFFF) != 0xFFFE )
+		{
+			break;
+		}
+		const INT NumCommentTokens = (Token >> 16) & 0x7FFF;
+		if( NumCommentTokens >= 3 && TokenIndex + 1 + NumCommentTokens <= NumTokens && Tokens[TokenIndex + 1] == 0x42415443 /* "CTAB" */ )
+		{
+			const ANSICHAR* Table = (const ANSICHAR*)(Tokens + TokenIndex + 2);
+			const INT TableSize = (NumCommentTokens - 1) * sizeof(DWORD);
+			const DWORD CreatorOffset = *(const DWORD*)(Table + 4);
+			return CreatorOffset + 5 <= (DWORD)TableSize && appMemcmp( Table + CreatorOffset, "vkd3d", 5 ) == 0;
+		}
+		TokenIndex += 1 + NumCommentTokens;
+	}
+	return FALSE;
+}
+
+/**
  * Presave function. Gets called once before an object gets serialized for saving.  Sorts the MaterialShaderMap
  * maps so that shader cache serialization is deterministic.
  */
@@ -988,7 +1016,23 @@ void UShaderCache::Serialize(FArchive& Ar)
 						Ar.Seek(SkipOffset);
 					}
 
-					if (bShaderHasOutdatedParameters || bWrongSize)
+					// A local cache written by a build that compiles with vkd3d holds shaders made for the OpenGL
+					// renderer (more temporaries than Direct3D has, for one). A build with Direct3D drops those and
+					// compiles them again with D3DX, which both renderers take.
+					UBOOL bNotForDirect3D = FALSE;
+#if UT3_WITH_D3D9
+					if ( !bWrongSize && !bShaderHasOutdatedParameters && Platform == SP_PCD3D_SM3
+						&& GetOutermost()->GetName().StartsWith(TEXT("Local"))
+						&& IsCompiledByVkd3d(Shader->GetCode()) )
+					{
+						bNotForDirect3D = TRUE;
+						const FString Reason = FString::Printf(TEXT("compiled by vkd3d, not for Direct3D: %s"), ShaderType->GetName());
+						LegacyReasons.Set(Reason, LegacyReasons.FindRef(Reason) + 1);
+						NumLegacyShaders++;
+					}
+#endif
+
+					if (bShaderHasOutdatedParameters || bWrongSize || bNotForDirect3D)
 					{
 						//remove all references to the shader and delete it since it has outdated parameters.
 						ShaderType->DeregisterShader(Shader);
