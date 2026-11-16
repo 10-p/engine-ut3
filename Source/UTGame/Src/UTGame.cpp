@@ -19,6 +19,8 @@
 #include "UTGameOnslaughtClasses.h"
 #include "UTGameUIFrontEndClasses.h"
 #include "UTDownloadableContent.h"
+#include "UTPatchHelper.h"
+#include "EngineInterpolationClasses.h"
 
 #define STATIC_LINKING_MOJO 1
 
@@ -529,6 +531,274 @@ UBOOL FUTDownloadableContent::IsIniOrLocFileValid(const FFilename& FullFilename,
 	}
 
 	return bIsFileAllowed;
+}
+
+/*-----------------------------------------------------------------------------
+	FUTPatchHelper.
+-----------------------------------------------------------------------------*/
+
+/** Marks the named navigation points as blocked for vehicles. */
+static void FixupBlockForVehicles(ULevel* PersistentLevel, const TCHAR** Names, INT Count)
+{
+	for (INT i = 0; i < Count; i++)
+	{
+		ANavigationPoint* Nav = FindObject<ANavigationPoint>(PersistentLevel, Names[i], FALSE);
+		if (Nav != NULL)
+		{
+			Nav->bBlockedForVehicles = TRUE;
+		}
+		else
+		{
+			debugf(NAME_Warning, TEXT("Failed to find %s for fixup"), Names[i]);
+		}
+	}
+}
+
+/** The named static mesh blocks non-zero extent traces (players). */
+static void FixupBlockNonZeroExtent(ULevel* PersistentLevel, const TCHAR* Name)
+{
+	AStaticMeshActor* BrokenMesh = FindObject<AStaticMeshActor>(PersistentLevel, Name, FALSE);
+	if (BrokenMesh != NULL && BrokenMesh->StaticMeshComponent != NULL)
+	{
+		FComponentReattachContext Context(BrokenMesh->StaticMeshComponent);
+		BrokenMesh->StaticMeshComponent->BlockNonZeroExtent = TRUE;
+	}
+}
+
+/** The named volume no longer stops zero extent traces (weapon fire). */
+static void FixupVolumeBlockZeroExtent(ULevel* PersistentLevel, const TCHAR* Name)
+{
+	APhysicsVolume* Volume = FindObject<APhysicsVolume>(PersistentLevel, Name, FALSE);
+	if (Volume != NULL && Volume->BrushComponent != NULL)
+	{
+		Volume->BrushComponent->BlockZeroExtent = FALSE;
+	}
+}
+
+/** Spawns an invisible blocking cylinder that is world geometry. */
+static void FixupSpawnBlocker(const FVector& Location, FLOAT Radius, FLOAT Height, UBOOL bMovable)
+{
+	AKeypoint* Blocker = Cast<AKeypoint>(GWorld->SpawnActor(FindObject<UClass>(NULL, TEXT("Engine.TargetPoint")), NAME_None, Location, FRotator(0,0,0), NULL, TRUE));
+	if (Blocker != NULL)
+	{
+		UCylinderComponent* NewCylinder = ConstructObject<UCylinderComponent>(UCylinderComponent::StaticClass(), Blocker);
+		NewCylinder->CollisionRadius = Radius;
+		NewCylinder->CollisionHeight = Height;
+		NewCylinder->BlockZeroExtent = FALSE;
+		NewCylinder->BlockNonZeroExtent = TRUE;
+		NewCylinder->CollideActors = TRUE;
+		NewCylinder->BlockActors = TRUE;
+		Blocker->AttachComponent(NewCylinder);
+		Blocker->bProjTarget = FALSE;
+		Blocker->bWorldGeometry = TRUE;
+		if (!bMovable)
+		{
+			Blocker->bMovable = FALSE;
+		}
+		Blocker->SetCollision(TRUE, TRUE, TRUE);
+	}
+}
+
+/** CTF-Searchlight's flag marker: tiny, not simulated, replicated, and without collision of its own. */
+static void FixupSearchlightMarker(AInterpActor* Marker, const TCHAR* GroupName)
+{
+	Marker->DrawScale = 0.01f;
+	Marker->ForceUpdateComponents(FALSE, FALSE);
+	if (GroupName != NULL)
+	{
+		Marker->Group = FName(GroupName);
+	}
+	Marker->RemoteRole = ROLE_SimulatedProxy;
+	if (Marker->StaticMeshComponent != NULL)
+	{
+		Marker->StaticMeshComponent->bDisableAllRigidBody = TRUE;
+	}
+	Marker->setPhysics(PHYS_None);
+	Marker->CollisionComponent = NULL;
+}
+
+/**
+ * Fix up the world in code however necessary
+ * The maps and fixes are those of retail 2.1's exe: the 2009 main line's, VCTF-Suspense's volumes, DM-Deck's
+ * second mesh, and CTF-Searchlight, CTF-Hydrosis, VCTF-Rails and CTF-Reflection.
+ *
+ * @param World UWorld object for the world to fix
+ */
+void FUTPatchHelper::FixupWorld(UWorld* World)
+{
+	FName PackageName = World->GetOutermost()->GetFName();
+	ULevel* PersistentLevel = World->PersistentLevel;
+
+	if (PackageName == FName(TEXT("VCTF-Suspense")))
+	{
+		debugf(TEXT("Fixing up %s..."), *PackageName.ToString());
+		FixupVolumeBlockZeroExtent(PersistentLevel, TEXT("ForcedDirVolume_20"));
+		FixupVolumeBlockZeroExtent(PersistentLevel, TEXT("ForcedDirVolume_21"));
+		// set bBlockedForVehicles on some additional navigation points
+		const TCHAR* BlockForVehiclesNames[] = { TEXT("UTAmmo_LinkGun_34"), TEXT("PathNode_243"), TEXT("UTAmmo_FlakCannon_1"),
+										TEXT("UTAmmo_LinkGun_35"), TEXT("UTAmmo_FlakCannon_8"), TEXT("PathNode_241") };
+		FixupBlockForVehicles(PersistentLevel, BlockForVehiclesNames, ARRAY_COUNT(BlockForVehiclesNames));
+	}
+	else if (PackageName == FName(TEXT("VCTF-Suspense_Necris")))
+	{
+		debugf(TEXT("Fixing up %s..."), *PackageName.ToString());
+		FixupVolumeBlockZeroExtent(PersistentLevel, TEXT("ForcedDirVolume_20"));
+		FixupVolumeBlockZeroExtent(PersistentLevel, TEXT("ForcedDirVolume_21"));
+	}
+	else if (PackageName == FName(TEXT("DM-Deimos")))
+	{
+		debugf(TEXT("Fixing up %s..."), *PackageName.ToString());
+		// set bStopOnEncroach to FALSE for a mover whose Kismet doesn't actually stop/return when it hits stuff
+		AInterpActor* BrokenMover = FindObject<AInterpActor>(PersistentLevel, TEXT("InterpActor_2"), FALSE);
+		if (BrokenMover != NULL)
+		{
+			BrokenMover->bStopOnEncroach = FALSE;
+		}
+		else
+		{
+			debugf(NAME_Warning, TEXT("Failed to find InterpActor_2 for fixup"));
+		}
+	}
+	else if (PackageName == FName(TEXT("DM-Gateway")))
+	{
+		debugf(TEXT("Fixing up %s..."), *PackageName.ToString());
+		// fix the TranslucentSortPriority on some meshes that have it set too high
+		const TCHAR* BrokenMeshNames[] = { TEXT("StaticMeshActor_1563"), TEXT("StaticMeshActor_1673"), TEXT("StaticMeshActor_1345") };
+		for (INT i = 0; i < ARRAY_COUNT(BrokenMeshNames); i++)
+		{
+			AStaticMeshActor* BrokenMesh = FindObject<AStaticMeshActor>(PersistentLevel, BrokenMeshNames[i], FALSE);
+			if (BrokenMesh != NULL && BrokenMesh->StaticMeshComponent != NULL)
+			{
+				FComponentReattachContext Context(BrokenMesh->StaticMeshComponent);
+				BrokenMesh->StaticMeshComponent->TranslucencySortPriority = -1 - i;
+			}
+			else
+			{
+				debugf(NAME_Warning, TEXT("Failed to find %s for fixup"), BrokenMeshNames[i]);
+			}
+		}
+	}
+	else if (PackageName == FName(TEXT("DM-Deck")))
+	{
+		FixupBlockNonZeroExtent(PersistentLevel, TEXT("StaticMeshActor_673"));
+		// a mesh that stops weapon fire and players but not rigid bodies
+		AStaticMeshActor* BrokenMesh = FindObject<AStaticMeshActor>(PersistentLevel, TEXT("StaticMeshActor_1753"), FALSE);
+		if (BrokenMesh != NULL && BrokenMesh->StaticMeshComponent != NULL)
+		{
+			FComponentReattachContext Context(BrokenMesh->StaticMeshComponent);
+			BrokenMesh->SetCollision(TRUE, TRUE, TRUE);
+			BrokenMesh->StaticMeshComponent->BlockZeroExtent = TRUE;
+			BrokenMesh->StaticMeshComponent->BlockNonZeroExtent = FALSE;
+			BrokenMesh->StaticMeshComponent->CollideActors = TRUE;
+			BrokenMesh->StaticMeshComponent->BlockActors = TRUE;
+			BrokenMesh->StaticMeshComponent->BlockRigidBody = FALSE;
+		}
+	}
+	else if (PackageName == FName(TEXT("CTF-OmicronDawn")))
+	{
+		debugf(TEXT("Fixing up %s..."), *PackageName.ToString());
+		// add some extra blocking volumes near a hole where players can fall through the world
+		FVector BlockerLocations[] = { FVector(-8505.0f, 114.0f, 233.0f), FVector(-10949.0f, -5756.0, 233.0f) };
+		for (INT i = 0; i < ARRAY_COUNT(BlockerLocations); i++)
+		{
+			FixupSpawnBlocker(BlockerLocations[i], 150.0f, 300.0f, TRUE);
+		}
+	}
+	else if (PackageName == FName(TEXT("WAR-Islander")) || PackageName == FName(TEXT("WAR-Islander_Necris")))
+	{
+		debugf(TEXT("Fixing up %s..."), *PackageName.ToString());
+		// fix hole where players can get stuck
+		FixupSpawnBlocker(FVector(-5484.0f, -8546.0f, 527.4f), 100.0f, 50.0f, FALSE);
+	}
+	else if (PackageName == FName(TEXT("WAR-Torlan_Leviathan")))
+	{
+		debugf(TEXT("Fixing up %s..."), *PackageName.ToString());
+		// set bPreferredVehiclePath on some additional navigation points to help Leviathan navigation
+		const TCHAR* BlockForVehiclesNames[] = { TEXT("PathNode_646"), TEXT("PathNode_649"), TEXT("PathNode_30"),
+										TEXT("PathNode_31"), TEXT("PathNode_32"), TEXT("PathNode_184"),
+										TEXT("PathNode_185"), TEXT("PathNode_210"), TEXT("PathNode_149"),
+										TEXT("PathNode_33"), TEXT("PathNode_34") };
+		for (INT i = 0; i < ARRAY_COUNT(BlockForVehiclesNames); i++)
+		{
+			ANavigationPoint* Nav = FindObject<ANavigationPoint>(PersistentLevel, BlockForVehiclesNames[i], FALSE);
+			if (Nav != NULL)
+			{
+				Nav->bPreferredVehiclePath = TRUE;
+			}
+			else
+			{
+				debugf(NAME_Warning, TEXT("Failed to find %s for fixup"), BlockForVehiclesNames[i]);
+			}
+		}
+	}
+	else if (PackageName == FName(TEXT("CTF-Coret")))
+	{
+		const TCHAR* BrokenMeshNames[] = { TEXT("StaticMeshActor_1943"), TEXT("StaticMeshActor_1417"), TEXT("StaticMeshActor_1828"),
+											TEXT("StaticMeshActor_1829"), TEXT("StaticMeshActor_1831"), TEXT("StaticMeshActor_1830"),
+											TEXT("StaticMeshActor_1832"), TEXT("StaticMeshActor_1833"), TEXT("StaticMeshActor_1835"),
+											TEXT("StaticMeshActor_1834") };
+		for (INT i = 0; i < ARRAY_COUNT(BrokenMeshNames); i++)
+		{
+			FixupBlockNonZeroExtent(PersistentLevel, BrokenMeshNames[i]);
+		}
+	}
+	else if (PackageName == FName(TEXT("CTF-Searchlight")))
+	{
+		// the flag markers ride the flags: the red one takes the red group, and Kismet attaches each to its flag
+		AInterpActor* RedMarker = FindObject<AInterpActor>(PersistentLevel, TEXT("InterpActor_16"), FALSE);
+		if (RedMarker != NULL)
+		{
+			FixupSearchlightMarker(RedMarker, TEXT("RedFlagMarker"));
+		}
+		AInterpActor* BlueMarker = FindObject<AInterpActor>(PersistentLevel, TEXT("InterpActor_18"), FALSE);
+		if (BlueMarker != NULL)
+		{
+			FixupSearchlightMarker(BlueMarker, NULL);
+		}
+		UInterpTrackMove* MoveTrack = FindObject<UInterpTrackMove>(PersistentLevel, TEXT("Main_Sequence.Searchlights.InterpData_2.InterpGroup_5.InterpTrackMove_5"), FALSE);
+		if (MoveTrack != NULL)
+		{
+			MoveTrack->LookAtGroupName = FName(TEXT("RedFlagMarker"));
+		}
+		USeqVar_Object* MarkerVar = FindObject<USeqVar_Object>(PersistentLevel, TEXT("Main_Sequence.Searchlights.SeqVar_Object_12"), FALSE);
+		if (MarkerVar != NULL)
+		{
+			MarkerVar->ObjValue = RedMarker;
+		}
+		USequenceAction* RedAttach = FindObject<USequenceAction>(PersistentLevel, TEXT("Main_Sequence.Searchlights.SeqAct_AttachToActor_1"), FALSE);
+		if (RedAttach != NULL)
+		{
+			RedAttach->ObjComment = TEXT("___RedFlag");
+		}
+		USequenceAction* BlueAttach = FindObject<USequenceAction>(PersistentLevel, TEXT("Main_Sequence.Searchlights.SeqAct_AttachToActor_2"), FALSE);
+		if (BlueAttach != NULL)
+		{
+			BlueAttach->ObjComment = TEXT("___BlueFlag");
+		}
+	}
+	else if (PackageName == FName(TEXT("CTF-Hydrosis")))
+	{
+		FixupBlockNonZeroExtent(PersistentLevel, TEXT("StaticMeshActor_684"));
+		FixupBlockNonZeroExtent(PersistentLevel, TEXT("StaticMeshActor_1259"));
+	}
+	else if (PackageName == FName(TEXT("VCTF-Rails")))
+	{
+		debugf(TEXT("Fixing up %s..."), *PackageName.ToString());
+		// two pickups ride the mover they sit on
+		AInterpActor* Mover = FindObject<AInterpActor>(PersistentLevel, TEXT("InterpActor_0"), FALSE);
+		APickupFactory* JumpBoots = FindObject<APickupFactory>(PersistentLevel, TEXT("UTPickupFactory_Jumpboots_2"), FALSE);
+		APickupFactory* Invisibility = FindObject<APickupFactory>(PersistentLevel, TEXT("UTPickupFactory_Invisibility_0"), FALSE);
+		if (Mover != NULL && JumpBoots != NULL && Invisibility != NULL)
+		{
+			JumpBoots->SetBase(Mover);
+			Invisibility->SetBase(Mover);
+		}
+	}
+	else if (PackageName == FName(TEXT("CTF-Reflection")))
+	{
+		FixupSpawnBlocker(FVector(-6400.0f, 2843.0f, -1973.0f), 400.0f, 160.0f, FALSE);
+		FixupSpawnBlocker(FVector(-4000.0f, 2843.0f, -1973.0f), 350.0f, 160.0f, FALSE);
+	}
 }
 
 void AUTDroppedPickup::TickSpecial(FLOAT DeltaSeconds)
@@ -1509,6 +1779,28 @@ void AUTCTFFlag::PostNetReceiveLocation()
 	Super::PostNetReceiveLocation();
 	//debugf(TEXT("POST RECEIVE FLAG"));
 	SkelMesh->ResetClothVertsToRefPose();
+}
+
+/** On CTF-Searchlight each flag carries its marker, which the searchlights follow (retail 2.1's exe does this). */
+void AUTCTFFlag::PostBeginPlay()
+{
+	if (GWorld->GetOutermost()->GetFName() == FName(TEXT("CTF-Searchlight")))
+	{
+		AInterpActor* Marker = NULL;
+		if (GetClass()->GetFName() == FName(TEXT("UTCTFRedFlag")))
+		{
+			Marker = FindObject<AInterpActor>(GWorld->PersistentLevel, TEXT("InterpActor_16"), FALSE);
+		}
+		else if (GetClass()->GetFName() == FName(TEXT("UTCTFBlueFlag")))
+		{
+			Marker = FindObject<AInterpActor>(GWorld->PersistentLevel, TEXT("InterpActor_18"), FALSE);
+		}
+		if (Marker != NULL)
+		{
+			Marker->SetBase(this);
+		}
+	}
+	Super::PostBeginPlay();
 }
 
 void AForcedDirVolume::PostEditChange(UProperty* Property)

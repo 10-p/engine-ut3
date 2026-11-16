@@ -41,6 +41,7 @@ replication
 cpptext
 {
 	virtual void PostNetReceiveLocation();
+	virtual void PostBeginPlay();
 }
 
 

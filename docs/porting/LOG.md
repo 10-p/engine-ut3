@@ -1031,3 +1031,24 @@ A longer answer stopped after five lines: for datagrams Epic's code made the rin
 (64 KB) large, and `FMultiThreadedRingBuffer::BeginPush` then wraps to the start on the second line and refuses
 any line longer than the first from there on. A datagram packet is now 32 KB (one UDP datagram holds it) in a
 256 KB ring; the 26 lines of `getall InterpActor Base` on CTF-Searchlight all arrive.
+
+## Maps retail patches in code (FUTPatchHelper)
+
+Retail's exe patches fourteen maps in code as they come up for play. Epic's 2009 main line has the mechanism:
+`GGamePatchHelper->FixupWorld(World)`, called by `UWorld::BeginPlay` before the actors start, with UT's
+`FUTPatchHelper` in UTGame; retail calls it at the same place. The 2009 source has nine maps. Retail's table, read
+from its exe, adds VCTF-Suspense's (and Suspense_Necris') two forced direction volumes, which no longer stop
+weapon fire; DM-Deck's `StaticMeshActor_1753`, which blocks weapons and players but not rigid bodies;
+CTF-Hydrosis's two meshes, which block players; VCTF-Rails' jump boots and invisibility, which ride the mover they
+sit on; CTF-Reflection's two blocking cylinders; and CTF-Searchlight. There the two flag markers (wires the
+searchlights follow) become tiny simulated proxies without collision or rigid body, the red one gets its group,
+a move track looks at it, a Kismet variable points at it, and the two attach actions get the `___RedFlag` and
+`___BlueFlag` comments that make `Actor.OnAttachToActor` attach to a flag (`GetUTFlag`) when a flag event fires.
+A second piece of the same fix, `AUTCTFFlag::PostBeginPlay`, bases each marker on its flag on that map; it sits
+in the flag class's own table slot in retail's exe. The markers' saved Physics is the name `PHYS_Unused`, which
+our build ran and warned about ("unsupported physics mode 12"): that one warning, which only ours logged in the
+census, led here. Field offsets and bits were named from our build's layouts (equal to retail's), the virtual
+calls by table slot (`ForceUpdateComponents`, `setPhysics`, `SetBase`). Checked: on CTF-Searchlight 210 values
+asked through `-exec` (`getall` of the movers' physics, roles, bases, groups, scales and places, every Kismet
+object variable and move track) are those retail's exe gives; the census logs the same "Fixing up" lines as
+retail's on the maps that log one, and no "Failed to find".

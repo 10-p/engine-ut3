@@ -166,3 +166,22 @@ private:
 	FDetailedTickStats& DetailedTickStats;
 };
 
+/**
+ * Empty base class for post-ship patching support, allowing per-game
+ * code-based level patching, etc.
+ */
+class FGamePatchHelper
+{
+public:
+	/**
+	 * Fix up the world in code however necessary
+	 *
+	 * @param World UWorld object for the world to fix
+	 */
+	virtual void FixupWorld(UWorld* World)
+	{
+	}
+};
+
+/** Global GamePatchHelper object that a game can override */
+extern FGamePatchHelper* GGamePatchHelper;

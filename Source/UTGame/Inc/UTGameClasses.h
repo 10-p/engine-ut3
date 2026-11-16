@@ -5673,6 +5673,7 @@ public:
 
     DECLARE_ABSTRACT_CLASS(AUTCTFFlag,AUTCarriedObject,0,UTGame)
 	virtual void PostNetReceiveLocation();
+	virtual void PostBeginPlay();
 };
 
 struct UTCustomChar_Preview_eventOnToggle_Parms

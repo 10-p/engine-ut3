@@ -192,6 +192,9 @@ UBOOL			GWorldWasLoadedThisTick = FALSE;
 UBOOL			GShowMaterialDrawEvents = FALSE;
 #endif
 
+/** Global GamePatchHelper object that a game can override */
+FGamePatchHelper* GGamePatchHelper = NULL;
+
 IMPLEMENT_COMPARE_CONSTREF( FString, UnEngine, { return appStricmp(*A,*B); } )
 
 /*-----------------------------------------------------------------------------

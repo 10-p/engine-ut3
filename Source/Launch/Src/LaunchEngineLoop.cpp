@@ -243,6 +243,7 @@ static FQueuedThreadPoolWin					ThreadPool;
 #include "DownloadableContent.h"
 #if GAMENAME == UTGAME
 #include "UTDownloadableContent.h"
+#include "UTPatchHelper.h"
 #endif
 
 
@@ -1681,8 +1682,10 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 	// create the game specific DLC manager here
 #if GAMENAME == UTGAME
 	GDownloadableContent = new FUTDownloadableContent;
+	GGamePatchHelper = new FUTPatchHelper;
 #else
 	GDownloadableContent = new FDownloadableContent;
+	GGamePatchHelper = new FGamePatchHelper;
 #endif
 
 	// create the platform specific DLC helper here

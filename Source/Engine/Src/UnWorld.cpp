@@ -2108,6 +2108,12 @@ void UWorld::BeginPlay(const FURL& InURL, UBOOL bResetTime)
 	// Init level gameplay info.
 	if( !HasBegunPlay() )
 	{
+		// allow any post-ship patching
+		if( GGamePatchHelper )
+		{
+			GGamePatchHelper->FixupWorld(this);
+		}
+
 		// Check that paths are valid
 		if ( !GetWorldInfo()->bPathsRebuilt )
 		{
