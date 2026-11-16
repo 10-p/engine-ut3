@@ -3,7 +3,87 @@
  * line each, so that the log of retail's exe and the log of ours can be compared line by line
  * (tools/dev/natives-test.sh). Many of these natives are reconstructions; the rest are the 2008 source's.
  */
-class UT3NativesTestCommandlet extends Commandlet;
+class UT3NativesTestCommandlet extends Commandlet
+	dependson(UTUIFrontEnd_SettingsVideoAdvanced);
+
+/** Every value of the advanced video page but the field of view (it asks the player). */
+function LogVideoSettings(UTUIFrontEnd_SettingsVideoAdvanced Page, string What)
+{
+	local int i;
+	local string S;
+
+	for (i = 0; i <= PVS_ShadowFilterQualityBias; i++)
+	{
+		if (i != PVS_PlayerFOV)
+		{
+			S = S $ " " $ Page.GetVideoSettingValue(EPossibleVideoSettings(i));
+		}
+	}
+	`log("NT video " $ What $ S);
+}
+
+/** Gives the page all of its settings at once, as its Accept does (values in the order of the enum, -9 = left out). */
+function SetVideoSettings(UTUIFrontEnd_SettingsVideoAdvanced Page, array<int> Values)
+{
+	local array<EPossibleVideoSettings> Settings;
+	local array<int> Given;
+	local int i;
+
+	for (i = 0; i < Values.Length; i++)
+	{
+		if (Values[i] != -9 && i != PVS_PlayerFOV)
+		{
+			Settings.AddItem(EPossibleVideoSettings(i));
+			Given.AddItem(Values[i]);
+		}
+	}
+	Page.SetVideoSettingValueArray(Settings, Given);
+}
+
+/**
+ * The advanced video page's natives: two full sets of values as its Accept gives them (world detail custom first),
+ * a world detail level alone, motion blur alone and the page's reset, each read back. Writes the tree's
+ * [SystemSettings] (natives-test.sh puts the ini back).
+ */
+function TestVideoSettings()
+{
+	local UTUIFrontEnd_SettingsVideoAdvanced Page;
+	local array<int> V;
+
+	Page = new(self) class'UTUIFrontEnd_SettingsVideoAdvanced';
+	// the same start in every tree: the top levels
+	Page.SetVideoSettingValue(PVS_WorldDetail, 5);
+	Page.SetVideoSettingValue(PVS_TextureDetail, 5);
+	LogVideoSettings(Page, "start");
+	// screen %, texture, world, 5 quality sliders, vsync, smoothing, fov, motion blur, first direct, the 23 direct
+	V.Length = 0;
+	V.AddItem(100); V.AddItem(5); V.AddItem(0); V.AddItem(-9); V.AddItem(-9); V.AddItem(-9); V.AddItem(-9); V.AddItem(-9);
+	V.AddItem(0); V.AddItem(0); V.AddItem(-9); V.AddItem(0); V.AddItem(-9);
+	V.AddItem(1); V.AddItem(1); V.AddItem(1); V.AddItem(1); V.AddItem(1); V.AddItem(1); V.AddItem(1); V.AddItem(-9);
+	V.AddItem(1); V.AddItem(1); V.AddItem(1); V.AddItem(1); V.AddItem(1); V.AddItem(1); V.AddItem(2); V.AddItem(1);
+	V.AddItem(1); V.AddItem(-9); V.AddItem(1); V.AddItem(0); V.AddItem(1); V.AddItem(0); V.AddItem(1);
+	V[2] = -9; SetVideoSettings(Page, V);
+	`log("NT video world detail before " $ Page.GetVideoSettingValue(PVS_WorldDetail));
+	V[2] = 0; SetVideoSettings(Page, V);
+	LogVideoSettings(Page, "top");
+
+	V.Length = 0;
+	V.AddItem(80); V.AddItem(3); V.AddItem(0); V.AddItem(-9); V.AddItem(-9); V.AddItem(-9); V.AddItem(-9); V.AddItem(-9);
+	V.AddItem(1); V.AddItem(0); V.AddItem(-9); V.AddItem(1); V.AddItem(-9);
+	V.AddItem(0); V.AddItem(0); V.AddItem(0); V.AddItem(0); V.AddItem(0); V.AddItem(0); V.AddItem(1); V.AddItem(1);
+	V.AddItem(0); V.AddItem(0); V.AddItem(0); V.AddItem(0); V.AddItem(0); V.AddItem(0); V.AddItem(1); V.AddItem(0);
+	V.AddItem(0); V.AddItem(0); V.AddItem(0); V.AddItem(2); V.AddItem(0); V.AddItem(-3); V.AddItem(0);
+	SetVideoSettings(Page, V);
+	LogVideoSettings(Page, "low");
+
+	Page.SetVideoSettingValue(PVS_WorldDetail, 4);
+	LogVideoSettings(Page, "level4");
+	Page.SetVideoSettingValue(PVS_EnableMotionBlur, 0);
+	LogVideoSettings(Page, "noblur");
+	Page.SetVideoSettingValue(PVS_EnableMotionBlur, 1);
+	Page.ResetToDefaults();
+	LogVideoSettings(Page, "reset");
+}
 
 event int Main(string Params)
 {
@@ -93,6 +173,7 @@ event int Main(string Params)
 		V = -1; B = P.GetAchievementValue(Id, V);
 		`log("NT final " $ Id $ " " $ B $ " " $ V);
 	}
+	TestVideoSettings();
 	`log("NT end");
 	return 0;
 }

@@ -923,12 +923,25 @@ void UUTUIDataProvider_AvailableContent::ToggleCollapse(INT CurrentIndex)
 	}
 }
 
-/** Puts the video settings back to what the game's default ini asks for. */
+/**
+ * Puts the video settings back to the machine's compatibility level, as retail's exe does: world detail (motion
+ * blur with it) from [AppCompat] CompatLevelComposite, texture detail from CompatLevelGPU; v-sync, screen
+ * percentage, resolution and multisampling stay.
+ */
 void UUTUIFrontEnd_SettingsVideoAdvanced::ResetToDefaults()
 {
-	FSystemSettingsData Defaults;
-	Defaults.LoadFromIni(TEXT("SystemSettings"), *(appGameConfigDir() + TEXT("DefaultEngine.ini")));
-	GSystemSettings.ApplyNewSettings(Defaults, TRUE);
+	INT CompositeLevel = 0;
+	INT GPULevel = 0;
+	GConfig->GetInt(TEXT("AppCompat"), TEXT("CompatLevelComposite"), CompositeLevel, GEngineIni);
+	GConfig->GetInt(TEXT("AppCompat"), TEXT("CompatLevelGPU"), GPULevel, GEngineIni);
+	// (an ini without the levels takes the machine's: a level of 0 has no defaults)
+	const FCompatibilityLevelInfo MachineLevel = appGetCompatibilityLevel();
+	CompositeLevel = (CompositeLevel >= FSL_Level1 && CompositeLevel <= FSL_Level5) ? CompositeLevel : INT(MachineLevel.CompositeLevel);
+	GPULevel = (GPULevel >= FSL_Level1 && GPULevel <= FSL_Level5) ? GPULevel : INT(MachineLevel.GPULevel);
+	FSystemSettingsData NewData = (const FSystemSettingsData&)GSystemSettings;
+	(FSystemSettingsDataWorldDetail&)NewData = (const FSystemSettingsDataWorldDetail&)GSystemSettings.GetDefaultSettings(EFriendlySettingsLevel(CompositeLevel));
+	(FSystemSettingsDataTextureDetail&)NewData = (const FSystemSettingsDataTextureDetail&)GSystemSettings.GetDefaultSettings(EFriendlySettingsLevel(GPULevel));
+	GSystemSettings.ApplyNewSettings(NewData, TRUE);
 }
 
 /** Whether servers started from here are for the local network (more bandwidth per client). */

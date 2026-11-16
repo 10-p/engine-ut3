@@ -2458,16 +2458,15 @@ void UUTUITabPage_EpicContent::LaunchWebBrowser(const FString &URL)
 //////////////////////////////////////////////////////////////////////////
 IMPLEMENT_CLASS(UUTUIFrontEnd_SettingsVideoAdvanced)
 
-/** 
- * Sets the value of the video setting. 
- *
- * @param Setting	Setting to set the value of
- * @param Value		New value for the se
+/**
+ * Puts one value of the page into the friendly settings, or into Settings, a copy of the current settings, for the
+ * single world detail settings (the page then applies the friendly settings with a custom world detail taken from
+ * there): retail's exe writes those into the current settings.
+ * The page's values are shown the way players read them: the inverted ones (composite lights, distortion dropping,
+ * thread lag) as "disable ..." boxes and the LOD biases as positive levels.
  */
-void UUTUIFrontEnd_SettingsVideoAdvanced::SetVideoSettingValue(BYTE Setting,INT Value)
+static void SetVideoSetting(UUTUIFrontEnd_SettingsVideoAdvanced* Scene, FSystemSettingsFriendly& FriendlySettings, FSystemSettingsData& Settings, BYTE Setting, INT Value)
 {
-	FSystemSettingsFriendly FriendlySettings = GSystemSettings.ConvertToFriendlySettings();
-
 	switch(EPossibleVideoSettings(Setting))
 	{
 	case PVS_ScreenPercentage:
@@ -2494,12 +2493,60 @@ void UUTUIFrontEnd_SettingsVideoAdvanced::SetVideoSettingValue(BYTE Setting,INT 
 		break;
 
 	case PVS_PlayerFOV:
-		eventSetPlayerFOV(Value);
+		Scene->eventSetPlayerFOV(Value);
+		break;
+	case PVS_EnableMotionBlur:
+		FriendlySettings.bAllowMotionBlur = (Value!=0);
 		break;
 
+	case PVS_StaticDecals:					Settings.bAllowStaticDecals = (Value!=0);						break;
+	case PVS_DynamicDecals:					Settings.bAllowDynamicDecals = (Value!=0);						break;
+	case PVS_DynamicLights:					Settings.bAllowDynamicLights = (Value!=0);						break;
+	case PVS_DynamicShadows:				Settings.bAllowDynamicShadows = (Value!=0);						break;
+	case PVS_LightEnvironmentShadows:		Settings.bAllowLightEnvironmentShadows = (Value!=0);				break;
+	case PVS_CompositeDynamicLights:		Settings.bUseCompositeDynamicLights = (Value==0);				break;
+	case PVS_DirectionalLightmaps:			Settings.bAllowDirectionalLightMaps = (Value!=0);				break;
+	case PVS_Bloom:
+		// (one box for both)
+		Settings.bAllowBloom = (Value!=0);
+		Settings.bAllowDepthOfField = (Value!=0);
+		break;
+	case PVS_QualityBloom:					Settings.bUseHighQualityBloom = (Value!=0);						break;
+	case PVS_Distortion:					Settings.bAllowDistortion = (Value!=0);							break;
+	case PVS_DropParticleDistortion:		Settings.bAllowParticleDistortionDropping = (Value==0);			break;
+	case PVS_SpeedTreeLeaves:				Settings.bAllowSpeedTreeLeaves = (Value!=0);						break;
+	case PVS_SpeedTreeFronds:				Settings.bAllowSpeedTreeFronds = (Value!=0);						break;
+	case PVS_DetailMode:					Settings.DetailMode = Value;										break;
+	case PVS_LensFlares:					Settings.bAllowLensFlares = (Value!=0);							break;
+	case PVS_FogVolumes:
+		// (retail's exe keeps them on, whatever the box says)
+		Settings.bAllowFogVolumes = TRUE;
+		break;
+	case PVS_OneFrameThreadLag:				Settings.bAllowOneFrameThreadLag = (Value==0);					break;
+	case PVS_SkeletalMeshLODBias:			Settings.SkeletalMeshLODBias = -Value;							break;
+	case PVS_HighPolyChars:					Settings.bEnableHighPolyChars = (Value!=0);						break;
+	case PVS_ParticleLODBias:
+		// (-3, the page's lowest, stands for MAXINT)
+		Settings.ParticleLODBias = (Value == -3) ? MAXINT : -Value;
+		break;
+	case PVS_ShadowFilterQualityBias:		Settings.ShadowFilterQualityBias = Value;						break;
 	}
+}
 
-	GSystemSettings.ApplyFriendlySettings(FriendlySettings, TRUE);
+/** 
+ * Sets the value of the video setting. 
+ *
+ * @param Setting	Setting to set the value of
+ * @param Value		New value for the se
+ */
+void UUTUIFrontEnd_SettingsVideoAdvanced::SetVideoSettingValue(BYTE Setting,INT Value)
+{
+	FSystemSettingsFriendly FriendlySettings = GSystemSettings.ConvertToFriendlySettings();
+	FSystemSettingsData Settings = (const FSystemSettingsData&)GSystemSettings;
+
+	SetVideoSetting(this, FriendlySettings, Settings, Setting, Value);
+
+	GSystemSettings.ApplyFriendlySettings(FriendlySettings, TRUE, Settings);
 }
 
 
@@ -2513,46 +2560,16 @@ void UUTUIFrontEnd_SettingsVideoAdvanced::SetVideoSettingValueArray(const TArray
 {
 	FSystemSettingsFriendly FriendlySettings = GSystemSettings.ConvertToFriendlySettings();
 
+	FSystemSettingsData NewSettings = (const FSystemSettingsData&)GSystemSettings;
+
 	check(Settings.Num()==Values.Num());
 
 	for(INT ArrayIdx=0; ArrayIdx<Settings.Num(); ArrayIdx++)
 	{
-		BYTE Setting = Settings(ArrayIdx);
-		INT Value = Values(ArrayIdx);
-
-		switch(EPossibleVideoSettings(Setting))
-		{
-		case PVS_ScreenPercentage:
-			FriendlySettings.ScreenPercentage=Value;
-			break;
-		case PVS_TextureDetail:
-			FriendlySettings.TextureDetail=EFriendlySettingsLevel(Value);
-			break;
-		case PVS_WorldDetail:
-			FriendlySettings.WorldDetail=EFriendlySettingsLevel(Value);
-			break;
-		case PVS_VSyncValue:
-			FriendlySettings.bUseVSync=(Value!=0);
-			break;
-		case PVS_SmoothFramerate:
-			{
-				UGameEngine* GE= Cast<UGameEngine>(GEngine);
-				if (GE)
-				{
-					GE->bSmoothFrameRate = (Value!=0);
-					GE->SaveConfig();
-				}
-			}
-			break;
-
-		case PVS_PlayerFOV:
-			eventSetPlayerFOV(Value);
-			break;
-
-		}
+		SetVideoSetting(this, FriendlySettings, NewSettings, Settings(ArrayIdx), Values(ArrayIdx));
 	}
 
-	GSystemSettings.ApplyFriendlySettings(FriendlySettings, TRUE);
+	GSystemSettings.ApplyFriendlySettings(FriendlySettings, TRUE, NewSettings);
 }
 
 
@@ -2564,6 +2581,7 @@ INT UUTUIFrontEnd_SettingsVideoAdvanced::GetVideoSettingValue(BYTE Setting)
 {
 	INT Result=0;
 	FSystemSettingsFriendly FriendlySettings = GSystemSettings.ConvertToFriendlySettings();
+	const FSystemSettingsData Settings = (const FSystemSettingsData&)GSystemSettings;
 
 	switch(EPossibleVideoSettings(Setting))
 	{
@@ -2614,6 +2632,34 @@ INT UUTUIFrontEnd_SettingsVideoAdvanced::GetVideoSettingValue(BYTE Setting)
 			}
 		}
 		break;
+	case PVS_EnableMotionBlur:
+		Result = FriendlySettings.bAllowMotionBlur;
+		break;
+
+	// the single world detail settings, as SetVideoSetting takes them
+	case PVS_StaticDecals:					Result = Settings.bAllowStaticDecals;							break;
+	case PVS_DynamicDecals:					Result = Settings.bAllowDynamicDecals;							break;
+	case PVS_DynamicLights:					Result = Settings.bAllowDynamicLights;							break;
+	case PVS_DynamicShadows:				Result = Settings.bAllowDynamicShadows;							break;
+	case PVS_LightEnvironmentShadows:		Result = Settings.bAllowLightEnvironmentShadows;					break;
+	case PVS_CompositeDynamicLights:		Result = 1 - Settings.bUseCompositeDynamicLights;		break;
+	case PVS_DirectionalLightmaps:			Result = Settings.bAllowDirectionalLightMaps;					break;
+	case PVS_Bloom:							Result = Settings.bAllowBloom;									break;
+	case PVS_QualityBloom:					Result = Settings.bUseHighQualityBloom;							break;
+	case PVS_Distortion:					Result = Settings.bAllowDistortion;								break;
+	case PVS_DropParticleDistortion:		Result = 1 - Settings.bAllowParticleDistortionDropping;	break;
+	case PVS_SpeedTreeLeaves:				Result = Settings.bAllowSpeedTreeLeaves;							break;
+	case PVS_SpeedTreeFronds:				Result = Settings.bAllowSpeedTreeFronds;							break;
+	case PVS_DetailMode:					Result = Settings.DetailMode;									break;
+	case PVS_LensFlares:					Result = Settings.bAllowLensFlares;								break;
+	case PVS_FogVolumes:					Result = Settings.bAllowFogVolumes;								break;
+	case PVS_OneFrameThreadLag:				Result = 1 - Settings.bAllowOneFrameThreadLag;			break;
+	case PVS_SkeletalMeshLODBias:			Result = -Settings.SkeletalMeshLODBias;					break;
+	case PVS_HighPolyChars:					Result = Settings.bEnableHighPolyChars;							break;
+	case PVS_ParticleLODBias:
+		Result = (Settings.ParticleLODBias == MAXINT) ? -3 : -Settings.ParticleLODBias;
+		break;
+	case PVS_ShadowFilterQualityBias:		Result = Settings.ShadowFilterQualityBias;						break;
 	}
 	return Result;
 }

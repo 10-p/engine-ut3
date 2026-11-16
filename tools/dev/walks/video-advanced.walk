@@ -1,0 +1,18 @@
+# From the main menu: Settings, then the Advanced button of the Video page, and the advanced video page scrolled to
+# its end: every value the page reads from the natives. Run the game at 1024x768 (-ResX=1024 -ResY=768): on the
+# private X server the window then sits at 128 128 and the click is in the window's pixels.
+# Prefix it with what brings each exe to the main menu (ours: wait; retail: wait, then Play Offline at its login).
+key Down 4
+key Return
+wait 4
+shot 30-video
+# Advanced, in the button bar
+click 734 734
+wait 5
+shot 31-advanced
+key Down 11
+wait 2
+shot 32-advanced-middle
+key Down 11
+wait 2
+shot 33-advanced-end

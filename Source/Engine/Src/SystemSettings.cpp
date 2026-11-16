@@ -63,8 +63,20 @@ FSystemSettingsFriendly ConvertToFriendlySettings( const FSystemSettingsData& Se
 
 	// World Detail
 	{
-		EFriendlySettingsLevel Level = FindMatchingSystemSetting<FSystemSettingsDataWorldDetail>(Settings);
-		Result.WorldDetail = Level;
+		// motion blur is a friendly setting of its own (retail's exe keeps it apart from world detail)
+		Result.WorldDetail = FSL_Custom;
+		for (INT IntLevel=FSL_Level5;IntLevel>=FSL_Level1;--IntLevel)
+		{
+			const FSystemSettingsDataWorldDetail& DefaultSettings = GSystemSettings.GetDefaultSettings((EFriendlySettingsLevel)IntLevel);
+			FSystemSettingsDataWorldDetail WorldDetail = (const FSystemSettingsDataWorldDetail&)Settings;
+			WorldDetail.bAllowMotionBlur = DefaultSettings.bAllowMotionBlur;
+			if (DefaultSettings == WorldDetail)
+			{
+				Result.WorldDetail = (EFriendlySettingsLevel)IntLevel;
+				break;
+			}
+		}
+		Result.bAllowMotionBlur = Settings.bAllowMotionBlur;
 	}
 
 	// VSync
@@ -120,9 +132,11 @@ FSystemSettingsFriendly ConvertToFriendlySettings( const FSystemSettingsData& Se
 /**
  * Uses the default settings mappings to return a system setting corresponding to a friendly setting.
  */
-FSystemSettingsData ConvertToSystemSettings( const FSystemSettingsFriendly& FriendlySettings )
+FSystemSettingsData ConvertToSystemSettings( const FSystemSettingsFriendly& FriendlySettings, const FSystemSettingsData& SourceForCustomSettings )
 {
-	FSystemSettingsData Result;
+	// a custom detail keeps the given values (retail's exe keeps the current world detail; the advanced video page
+	// gives its single settings this way)
+	FSystemSettingsData Result = SourceForCustomSettings;
 
 	// Texture Detail
 	{
@@ -140,6 +154,7 @@ FSystemSettingsData ConvertToSystemSettings( const FSystemSettingsFriendly& Frie
 		{
 			(FSystemSettingsDataWorldDetail&)Result = (const FSystemSettingsDataWorldDetail&)GSystemSettings.GetDefaultSettings(FriendlySettings.WorldDetail);
 		}
+		Result.bAllowMotionBlur = FriendlySettings.bAllowMotionBlur;
 	}
 
 	// VSync
@@ -368,7 +383,7 @@ void FSystemSettingsData::LoadFromIni( const TCHAR* IniSection, const TCHAR* Ini
 	#endif
 
 	// Disable VSYNC if -novsync is on the command line.
-	bUseVSync = bUseVSync && ParseParam(appCmdLine(), TEXT("novsync"));
+	bUseVSync = bUseVSync && !ParseParam(appCmdLine(), TEXT("novsync"));
 
 	// Enable VSYNC if -vsync is on the command line.
 	bUseVSync = bUseVSync || ParseParam(appCmdLine(), TEXT("vsync"));
@@ -1128,7 +1143,12 @@ FSystemSettingsFriendly FSystemSettings::ConvertToFriendlySettings( bool bReadSe
  */
 void FSystemSettings::ApplyFriendlySettings( const FSystemSettingsFriendly& FriendlySettings, UBOOL bWriteToIni )
 {
-	ApplyNewSettings(ConvertToSystemSettings(FriendlySettings), bWriteToIni);
+	ApplyFriendlySettings(FriendlySettings, bWriteToIni, (const FSystemSettingsData&)(*this));
+}
+
+void FSystemSettings::ApplyFriendlySettings( const FSystemSettingsFriendly& FriendlySettings, UBOOL bWriteToIni, const FSystemSettingsData& SourceForCustomSettings )
+{
+	ApplyNewSettings(ConvertToSystemSettings(FriendlySettings, SourceForCustomSettings), bWriteToIni);
 
 }
 

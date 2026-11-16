@@ -38,6 +38,7 @@ enum EFriendlySettingsLevel
 		 ,bUpscaleScreenPercentage(TRUE)
 		 ,ResX(0)
 		 ,ResY(0)
+		 ,bAllowMotionBlur(FALSE)
 	 {}
 
 	 /** Friendly values */
@@ -50,6 +51,8 @@ enum EFriendlySettingsLevel
 	 UBOOL bUpscaleScreenPercentage;
 	 INT ResX;
 	 INT ResY;
+	 /** a setting of its own, as in retail's exe: changing it does not make the world detail custom */
+	 UBOOL bAllowMotionBlur;
  };
 
 
@@ -325,6 +328,9 @@ public:
 	 * Sets the system settings using the given friendly settings (optionally writes out to the ini).
 	 */
 	void ApplyFriendlySettings(const FSystemSettingsFriendly& FriendlySettings, UBOOL bWriteToIni);
+
+	/** The same, a custom texture or world detail taking its values from SourceForCustomSettings (else the current ones). */
+	void ApplyFriendlySettings(const FSystemSettingsFriendly& FriendlySettings, UBOOL bWriteToIni, const FSystemSettingsData& SourceForCustomSettings);
 
 	/** 
 	 * Makes System Settings take effect on the renderthread 

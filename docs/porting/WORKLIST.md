@@ -68,7 +68,9 @@ Rows not done, in the order they are being worked: 1 and 11 (the hoverboard NaN 
 "outside the world bounds" lines, then the open physics list), 33 (retail's award lock; the natives that need a
 world, in a commandlet run on a map), 19 (vehicles in a pinned view: a started match with the player held in
 place), 18, 29 (the web build against a Linux server), 32, 27, 28, 24, 25, 4, 5, 10, E3. Rows 6 and E2 (SimpleGL)
-are set aside by the owner (16 Nov). Rows 14, 16 and 30 are front end test work and wait for the final stage; 38
+are set aside by the owner (16 Nov). Done outside the list (16 Nov): the top quality level on every system with
+motion blur off, and the advanced video page's natives as retail has them (LOG.md, "The top quality level
+everywhere, and the advanced video page"). Rows 14, 16 and 30 are front end test work and wait for the final stage; 38
 and E1 wait on hardware.
 
 How the work is checked meanwhile: the engine's own runs (`tools/dev/physcall`, `phystest`, the census and the

@@ -1099,3 +1099,45 @@ of the test passed ids and compared nothing but failures.) What it took, read fr
 Retail's Get It On passes its profile id where an index belongs and always fails ("Internal badness in 'get it on'
 achievement"); ours does the same. Not reproduced: retail's award lock (no achievement progress once a cheat is on
 or a mod's package has loaded), which our build does not have.
+
+## The top quality level everywhere, and the advanced video page
+
+On its first start the game writes one of the five buckets of `UTCompat.ini` into `[SystemSettings]` and the level
+into `[AppCompat]`. Linux and a page always took level 5; Windows asked WinDrv's table of graphics cards, which
+knows no card made after 2008. `appGetCompatibilityLevel` now answers 5 on Windows too (`-CompatScale=` still
+picks another). Motion blur is off at every level (`FSystemSettings::Initialize`, the owner's choice); the page
+turns it on. The top bucket already has the one-frame thread lag off (a frame of latency), 4 samples per pixel
+and 16x anisotropy. On the Quadro P620 at 1920x1080 the benchdeck timedemo runs at 75.5 fps at that level.
+
+Read from retail's exe for the advanced video page (`UTUIFrontEnd_SettingsVideoAdvanced`: get at 0x69c3c0, set at
+0x69c330 with the helper at 0x69c050, reset at 0x696ea0, the friendly-to-system conversion at 0xc7db40):
+- The page's 23 single world-detail settings (decals, lights, shadows, bloom, the LOD biases ...) are written
+  straight into the current settings, and the page then applies the friendly settings with a custom world
+  detail. The 2008 source handled only the six friendly ones: every box of that list was dropped on Accept and
+  read back as 0. Ours writes them into a copy of the current settings and applies the friendly settings with
+  that copy as the source of a custom detail (`ApplyFriendlySettings`' third argument, as in Epic's later code):
+  the same values, without writing what the rendering thread reads before the settings are applied.
+- Values as the page shows them: composite lights, particle distortion dropping and the thread lag are "disable"
+  boxes (inverted); the skeletal mesh and particle LOD biases are negated, a particle level of -3 standing for
+  MAXINT; the Bloom box sets depth of field as well; fog volumes stay on whatever their box says; depth of field
+  and floating point targets read 0.
+- Motion blur is a friendly setting of its own, outside world detail: turning it on does not make the world
+  detail custom, and a world detail level does not change it.
+- Applying friendly settings with a custom world detail keeps the current values. The 2008 conversion started
+  from default-constructed settings, so changing the resolution from the menu threw a custom world detail away.
+  (Ours keeps a custom texture detail the same way, as Epic's later code does; retail's exe starts that one from
+  default values.)
+- Reset to Defaults takes world detail (motion blur with it) from `[AppCompat] CompatLevelComposite` and texture
+  detail from `CompatLevelGPU`; v-sync, screen percentage, resolution and multisampling stay.
+- Epic's 2008 `LoadFromIni` turned v-sync off unless `-novsync` was given (a missing `!`): the ini's value never
+  held. Retail keeps it, and so does ours.
+
+`tools/dev/natives-test.sh` gives the page two full sets of values as its Accept does, a world detail level
+alone, motion blur alone and a reset, and reads all back after each: the same to the line as retail's exe.
+`tools/dev/walks/video-advanced.walk` shows the page. The simple renderer (SimpleGL) is left as it was: with it
+on, the page shows and saves the run's lowered world detail.
+
+What the page cannot get without a script change: an antialiasing or anisotropy entry. Its entries are an enum
+and a widget table in UTGame's script (`EPossibleVideoSettings`, `SettingWidgetMapping`), so a new one would make
+our UTGame differ from retail's; not done. Multisampling is the front end's Antialiasing switch; anisotropy is 16
+at the top level.
