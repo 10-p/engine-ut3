@@ -438,12 +438,6 @@ void AUTPlayerController::ServerAdminChangeOption(const FString& Option, const F
 	value is a count, a mask of things done, or four byte-sized counts.
 -----------------------------------------------------------------------------*/
 
-/** Bit of a map, game type, vehicle or mutator in an achievement mask. Retail shifts on x86, where the count wraps at 32. */
-static inline DWORD AchievementBit(INT Index)
-{
-	return 1u << (Index & 31);
-}
-
 UBOOL UUTProfileSettings::GetAchievementUnlockType(INT AchievementId, INT& UnlockType)
 {
 	for ( INT Idx = 0; Idx < AchievementsArray.Num(); Idx++ )
@@ -458,66 +452,221 @@ UBOOL UUTProfileSettings::GetAchievementUnlockType(INT AchievementId, INT& Unloc
 }
 
 /** Adds each byte of Value to the matching byte-sized count; unlocked once every count the criteria asks for is reached. */
-UBOOL UUTProfileSettings::UpdateAchievementByteCount(INT AchievementId, INT Value)
+/**
+ * One more in byte ByteIndex of the value (a byte at 255 stays there); unlocked when every byte has reached the
+ * criterion's, the bytes compared as retail's exe compares them (each masked in place, signed).
+ */
+UBOOL UUTProfileSettings::UpdateAchievementByteCount(INT AchievementId, INT ByteIndex)
 {
-	INT Current = 0;
-	INT UnlockCriteria = 0;
-	if ( !GetAchievementValue(AchievementId, Current) || !GetAchievementUnlockCriteria(AchievementId, UnlockCriteria) )
+	INT Value = 0;
+	if ( !GetAchievementValue(AchievementId, Value) )
 	{
 		warnf(TEXT("Failed to get achievement count for %d"), AchievementId);
 		return FALSE;
 	}
-
-	DWORD NewValue = 0;
-	UBOOL bUnlocked = TRUE;
-	for ( INT ByteIndex = 0; ByteIndex < 4; ByteIndex++ )
+	const INT Shift = (ByteIndex * 8) & 31;
+	const INT Mask = 0xFF << Shift;
+	if ( (Value & Mask) != Mask )
 	{
-		const INT Shift = ByteIndex * 8;
-		const DWORD Count = Min<DWORD>(255, ((DWORD(Current) >> Shift) & 0xFF) + ((DWORD(Value) >> Shift) & 0xFF));
-		const DWORD Needed = (DWORD(UnlockCriteria) >> Shift) & 0xFF;
-		NewValue |= Count << Shift;
-		if ( Count < Needed )
-		{
-			bUnlocked = FALSE;
-		}
+		Value += 1 << Shift;
 	}
-	return SetAchievementValue(AchievementId, INT(NewValue)) && bUnlocked;
+	if ( !SetAchievementValue(AchievementId, Value) )
+	{
+		warnf(TEXT("Failed to set achievement count for %d"), AchievementId);
+		return FALSE;
+	}
+	INT UnlockCriteria = 0;
+	if ( !GetAchievementUnlockCriteria(AchievementId, UnlockCriteria) )
+	{
+		warnf(TEXT("Failed to find achievement %d in achievements array"), AchievementId);
+		return FALSE;
+	}
+	return (Value & 0xFF) >= (UnlockCriteria & 0xFF)
+		&& (Value & 0xFF00) >= (UnlockCriteria & 0xFF00)
+		&& (Value & 0xFF0000) >= (UnlockCriteria & 0xFF0000)
+		&& INT(Value & 0xFF000000) >= INT(UnlockCriteria & 0xFF000000);
 }
 
+/** Forward: the 64-bit reading of a raw-value setting (below). */
+static UBOOL GetProfileSettingValueQWORD(UUTProfileSettings* Profile, INT ProfileSettingId, QWORD& OutValue);
+
+/** The set bits of the 64-bit value; for the two map achievements the bits their criterion leaves out do not count. */
 INT UUTProfileSettings::CountBits64InAchivementValue(INT AchievementId)
 {
-	INT Value = 0;
-	INT Count = 0;
-	if ( GetAchievementValue(AchievementId, Value) )
+	if ( DWORD(AchievementId - 1) > 59 )
 	{
-		for ( DWORD Bits = DWORD(Value); Bits != 0; Bits &= Bits - 1 )
-		{
-			Count++;
-		}
+		warnf(TEXT("Invalid achievement ID: %d"), AchievementId);
+		return 0;
+	}
+	QWORD Value = 0;
+	if ( !GetProfileSettingValueQWORD(this, UCONST_UTAID_Achievement_Start + AchievementId, Value) )
+	{
+		return 0;
+	}
+	if ( AchievementId == EUTA_EXPLORE_AllPowerups || AchievementId == EUTA_VERSUS_AroundTheWorld )
+	{
+		Value &= 0xFFFFEBFFFFBFFFFEull;
+	}
+	INT Count = 0;
+	for ( ; Value != 0; Value >>= 1 )
+	{
+		Count += INT(Value & 1);
 	}
 	return Count;
 }
 
-/** Whether a bit of an achievement mask is set. */
-static UBOOL CheckAchievementBit(UUTProfileSettings* Profile, INT AchievementId, INT Index)
+/** Whether bit Index (0 to 31; any other is not set) of an achievement mask is set. */
+static UBOOL CheckAchievementBit(UUTProfileSettings* Profile, INT AchievementId, INT Index, const TCHAR* AchievementName)
 {
+	if ( DWORD(Index) > 31 )
+	{
+		return FALSE;
+	}
+	const INT Bit = 1 << Index;
 	INT Value = 0;
-	return Profile->GetAchievementValue(AchievementId, Value) && (DWORD(Value) & AchievementBit(Index)) != 0;
+	if ( Profile->GetAchievementValue(AchievementId, Value) != TRUE )
+	{
+		debugf(NAME_Error, TEXT("Internal badness in %s achievement"), AchievementName);
+		return FALSE;
+	}
+	return (Value & Bit) == Bit;
+}
+
+/** A raw-value profile setting as 64 bits: the map achievements keep one bit per map context there. */
+static UBOOL GetProfileSettingValueQWORD(UUTProfileSettings* Profile, INT ProfileSettingId, QWORD& OutValue)
+{
+	for ( INT MappingIndex = 0; MappingIndex < Profile->ProfileMappings.Num(); MappingIndex++ )
+	{
+		const FSettingsPropertyPropertyMetaData& Mapping = Profile->ProfileMappings(MappingIndex);
+		if ( Mapping.Id != ProfileSettingId )
+		{
+			continue;
+		}
+		for ( INT SettingIndex = 0; SettingIndex < Profile->ProfileSettings.Num(); SettingIndex++ )
+		{
+			if ( Profile->ProfileSettings(SettingIndex).ProfileSetting.PropertyId == ProfileSettingId )
+			{
+				if ( Mapping.MappingType == PVMT_RawValue )
+				{
+					Profile->ProfileSettings(SettingIndex).ProfileSetting.Data.GetData(OutValue);
+					return TRUE;
+				}
+				warnf(TEXT("GetProfileSettingValueQWORD did not find a valid MappingType.  ProfileSettingId: %d Value: %d"), ProfileSettingId, INT(OutValue & 0xFFFFFFFF));
+				return FALSE;
+			}
+		}
+	}
+	return FALSE;
+}
+
+static UBOOL SetProfileSettingValueQWORD(UUTProfileSettings* Profile, INT ProfileSettingId, QWORD Value)
+{
+	for ( INT MappingIndex = 0; MappingIndex < Profile->ProfileMappings.Num(); MappingIndex++ )
+	{
+		const FSettingsPropertyPropertyMetaData& Mapping = Profile->ProfileMappings(MappingIndex);
+		if ( Mapping.Id != ProfileSettingId )
+		{
+			continue;
+		}
+		for ( INT SettingIndex = 0; SettingIndex < Profile->ProfileSettings.Num(); SettingIndex++ )
+		{
+			if ( Profile->ProfileSettings(SettingIndex).ProfileSetting.PropertyId == ProfileSettingId )
+			{
+				if ( Mapping.MappingType == PVMT_RawValue )
+				{
+					Profile->ProfileSettings(SettingIndex).ProfileSetting.Data.SetData(Value);
+					return TRUE;
+				}
+				warnf(TEXT("SetProfileSettingValue(%d) did not find a valid MappingType"), ProfileSettingId);
+				return FALSE;
+			}
+		}
+	}
+	return FALSE;
+}
+
+/** Bit MapContextId of 64 (none from 64 on, as a 64-bit shift does). */
+static QWORD MapContextBit(INT MapContextId)
+{
+	const DWORD Shift = DWORD(MapContextId) & 0xFF;
+	return Shift < 64 ? (QWORD(1) << Shift) : 0;
+}
+
+/** The 64-bit counterpart of UpdateAchievementBitMask: only the criterion's bits are kept, all of them unlock it. */
+static UBOOL UpdateAchievementBitMaskQWORD(UUTProfileSettings* Profile, INT AchievementId, QWORD Value, QWORD Criteria)
+{
+	const INT ProfileSettingId = UCONST_UTAID_Achievement_Start + AchievementId;
+	if ( DWORD(AchievementId - 1) > 59 )
+	{
+		warnf(TEXT("Invalid achievement ID: %d"), AchievementId);
+		warnf(TEXT("Failed to get achievement bitmask for %d"), AchievementId);
+		return FALSE;
+	}
+	QWORD OldValue = 0;
+	if ( !GetProfileSettingValueQWORD(Profile, ProfileSettingId, OldValue) )
+	{
+		warnf(TEXT("Failed to get achievement bitmask for %d"), AchievementId);
+		return FALSE;
+	}
+	const QWORD NewValue = OldValue | (Value & Criteria);
+	if ( !SetProfileSettingValueQWORD(Profile, ProfileSettingId, NewValue) )
+	{
+		warnf(TEXT("Failed to set achievement bitmask for %d"), AchievementId);
+		return FALSE;
+	}
+	return (NewValue & Criteria) == Criteria;
+}
+
+/**
+ * A map won for one of the two map achievements: its bit is set, and the achievement's criterion is all maps but
+ * a few, or two of them when its unlock criterion in the achievements table is 1 (retail's exe has both constants).
+ */
+static UBOOL UpdateMapAchievement(UUTProfileSettings* Profile, INT AchievementId, INT MapContextId, const TCHAR* AchievementName)
+{
+	QWORD Value = 0;
+	if ( GetProfileSettingValueQWORD(Profile, UCONST_UTAID_Achievement_Start + AchievementId, Value) == TRUE )
+	{
+		Value |= MapContextBit(MapContextId);
+		INT UnlockCriteria = 0;
+		Profile->GetAchievementUnlockCriteria(AchievementId, UnlockCriteria);
+		const QWORD Criteria = (UnlockCriteria == 1) ? QWORD(0x0000400000000080ull) : QWORD(0xFFFFEBFFFFBFFFFEull);
+		return UpdateAchievementBitMaskQWORD(Profile, AchievementId, Value, Criteria);
+	}
+	debugf(NAME_Error, TEXT("Internal badness in '%s' achievement"), AchievementName);
+	return FALSE;
+}
+
+/** Whether a map's bit is set in one of the two map achievements. */
+static UBOOL CheckMapAchievement(UUTProfileSettings* Profile, INT AchievementId, INT MapContextId, const TCHAR* AchievementName)
+{
+	QWORD Value = 0;
+	if ( GetProfileSettingValueQWORD(Profile, UCONST_UTAID_Achievement_Start + AchievementId, Value) == TRUE )
+	{
+		return (Value & MapContextBit(MapContextId)) != 0;
+	}
+	debugf(NAME_Error, TEXT("Internal badness in '%s' achievement"), AchievementName);
+	return FALSE;
 }
 
 UBOOL UUTProfileSettings::UpdateLikeTheBackOfMyHand(INT MapContextId)
 {
-	return UpdateAchievementBitMask(EUTA_EXPLORE_AllPowerups, INT(AchievementBit(MapContextId)));
+	return UpdateMapAchievement(this, EUTA_EXPLORE_AllPowerups, MapContextId, TEXT("like the back of my hand"));
 }
 
 UBOOL UUTProfileSettings::CheckLikeTheBackOfMyHandMap(INT MapContextId)
 {
-	return CheckAchievementBit(this, EUTA_EXPLORE_AllPowerups, MapContextId);
+	return CheckMapAchievement(this, EUTA_EXPLORE_AllPowerups, MapContextId, TEXT("like the back of my hand"));
 }
 
 UBOOL UUTProfileSettings::CheckAroundTheWorldMap(INT MapContextId)
 {
-	return CheckAchievementBit(this, EUTA_VERSUS_AroundTheWorld, MapContextId);
+	return CheckMapAchievement(this, EUTA_VERSUS_AroundTheWorld, MapContextId, TEXT("around the world"));
+}
+
+/** Around the World is one of the two map achievements (UTGame.cpp's UpdateAroundTheWorld calls here). */
+UBOOL UTUpdateAroundTheWorld(UUTProfileSettings* Profile, INT MapContextId)
+{
+	return UpdateMapAchievement(Profile, EUTA_VERSUS_AroundTheWorld, MapContextId, TEXT("around the world"));
 }
 
 /** The achievement a "mix it up" kind stands for: 1 is instant action, 2 is online play. */
@@ -526,69 +675,221 @@ static INT MixItUpAchievement(INT AchievementType)
 	return AchievementType == 1 ? EUTA_IA_EveryGameMode : (AchievementType == 2 ? EUTA_VERSUS_GetItOn : INDEX_NONE);
 }
 
+/** A game type's bit goes in through UpdateAchievementBitMask, which keeps only the criterion's bits (game types 0 to 8). */
 UBOOL UUTProfileSettings::IncrementMixItUp(INT GameType, INT AchievementType)
 {
+	if ( GameType >= 9 )
+	{
+		return FALSE;
+	}
 	const INT AchievementId = MixItUpAchievement(AchievementType);
 	if ( AchievementId == INDEX_NONE )
 	{
+		debugf(NAME_Error, TEXT("Invalid AchievementType %i in mix it up achievement"), AchievementType);
 		return FALSE;
 	}
-
 	INT Value = 0;
-	INT UnlockCriteria = 0;
-	if ( !GetAchievementValue(AchievementId, Value) || !GetAchievementUnlockCriteria(AchievementId, UnlockCriteria) )
+	if ( !GetAchievementValue(AchievementId, Value) )
 	{
+		debugf(NAME_Error, TEXT("Internal badness in mix it up achievement"));
 		return FALSE;
 	}
-	Value |= INT(AchievementBit(GameType));
-	// unlocked when every game type the criteria names has been won
-	return SetAchievementValue(AchievementId, Value) && (Value & UnlockCriteria) == UnlockCriteria;
+	return UpdateAchievementBitMask(AchievementId, Value | (1 << GameType));
 }
 
 UBOOL UUTProfileSettings::CheckMixItUp(INT GameType, INT AchievementType)
 {
+	if ( GameType >= 9 )
+	{
+		return FALSE;
+	}
 	const INT AchievementId = MixItUpAchievement(AchievementType);
-	return AchievementId != INDEX_NONE && CheckAchievementBit(this, AchievementId, GameType);
+	if ( AchievementId == INDEX_NONE )
+	{
+		debugf(NAME_Error, TEXT("Invalid AchievementType %i in mix it up achievement"), AchievementType);
+		return FALSE;
+	}
+	const INT Bit = 1 << GameType;
+	INT Value = 0;
+	if ( !GetAchievementValue(AchievementId, Value) )
+	{
+		debugf(NAME_Error, TEXT("Internal badness in mix it up achievement"));
+		return FALSE;
+	}
+	return (Value & Bit) == Bit;
 }
 
 UBOOL UUTProfileSettings::CheckJackOfAllTradesBitmask(INT VehicleIndex)
 {
-	return CheckAchievementBit(this, EUTA_VEHICLE_JackOfAllTrades, VehicleIndex);
+	return CheckAchievementBit(this, EUTA_VEHICLE_JackOfAllTrades, VehicleIndex, TEXT("jack of all trades"));
 }
 
 UBOOL UUTProfileSettings::CheckSpiceOfLifeBitmask(INT MutatorIndex)
 {
-	return CheckAchievementBit(this, EUTA_EXPLORE_EveryMutator, MutatorIndex);
+	return CheckAchievementBit(this, EUTA_EXPLORE_EveryMutator, MutatorIndex, TEXT("spice of life"));
 }
 
-/** One more match for "get a life": its first byte counts matches (which byte retail counts in is an assumption). */
+/**
+ * One more match for "get a life". Its value holds the month and day of the last match (bytes 3 and 2), the matches
+ * of that day (byte 1, from 1 again on another day) and the days on which the matches reached the criterion's
+ * byte 1 (byte 0); unlocked when those days reach the criterion's byte 0.
+ */
 UBOOL UUTProfileSettings::IncrementGetALife()
 {
-	return UpdateAchievementByteCount(EUTA_VERSUS_GetALife, 1);
+	INT Value = 0;
+	if ( GetAchievementValue(EUTA_VERSUS_GetALife, Value) != TRUE )
+	{
+		return FALSE;
+	}
+	const BYTE StoredMonth = BYTE(DWORD(Value) >> 24);
+	const BYTE StoredDay = BYTE(Value >> 16);
+	BYTE MatchesToday = BYTE(Value >> 8);
+	BYTE Days = BYTE(Value);
+	INT UnlockCriteria = 0;
+	if ( GetAchievementUnlockCriteria(EUTA_VERSUS_GetALife, UnlockCriteria) != TRUE )
+	{
+		return FALSE;
+	}
+	const BYTE DaysNeeded = BYTE(UnlockCriteria);
+	const BYTE MatchesNeeded = BYTE(UnlockCriteria >> 8);
+
+	INT Year, Month, DayOfWeek, Day, Hour, Min, Sec, MSec;
+	appSystemTime(Year, Month, DayOfWeek, Day, Hour, Min, Sec, MSec);
+
+	UBOOL bUnlocked = FALSE;
+	if ( INT(StoredMonth) == Month && INT(StoredDay) == Day )
+	{
+		if ( MatchesToday != 0xFF )
+		{
+			MatchesToday++;
+		}
+		if ( MatchesToday == MatchesNeeded )
+		{
+			if ( Days != 0xFF )
+			{
+				Days++;
+			}
+			bUnlocked = (Days == DaysNeeded);
+		}
+	}
+	else
+	{
+		MatchesToday = 1;
+	}
+	SetAchievementValue(EUTA_VERSUS_GetALife, INT((DWORD(BYTE(Month)) << 24) | (DWORD(BYTE(Day)) << 16) | (DWORD(MatchesToday) << 8) | DWORD(Days)));
+	return bUnlocked;
+}
+
+/**
+ * The setting of the first mapping with this name that has one, as retail's exe looks it up: the mappings in order,
+ * then the setting whose id is the mapping's.
+ */
+static FSettingsData* FindProfileSettingDataByName(UUTProfileSettings* Profile, FName SettingName, const FSettingsPropertyPropertyMetaData*& OutMapping, INT StartMapping = 0)
+{
+	for ( INT MappingIndex = StartMapping; MappingIndex < Profile->ProfileMappings.Num(); MappingIndex++ )
+	{
+		const FSettingsPropertyPropertyMetaData& Mapping = Profile->ProfileMappings(MappingIndex);
+		if ( Mapping.Name != SettingName )
+		{
+			continue;
+		}
+		for ( INT SettingIndex = 0; SettingIndex < Profile->ProfileSettings.Num(); SettingIndex++ )
+		{
+			if ( Profile->ProfileSettings(SettingIndex).ProfileSetting.PropertyId == Mapping.Id )
+			{
+				OutMapping = &Mapping;
+				return &Profile->ProfileSettings(SettingIndex).ProfileSetting.Data;
+			}
+		}
+	}
+	return NULL;
 }
 
 UBOOL UUTProfileSettings::GetProfileSettingValueIntByName(FName SettingName, INT& OutValue)
 {
-	INT SettingId = 0;
-	return GetProfileSettingId(SettingName, SettingId) && GetProfileSettingValueInt(SettingId, OutValue);
+	const FSettingsPropertyPropertyMetaData* Mapping = NULL;
+	FSettingsData* Data = FindProfileSettingDataByName(this, SettingName, Mapping);
+	if ( Data == NULL )
+	{
+		return FALSE;
+	}
+	if ( Mapping->MappingType == PVMT_RawValue )
+	{
+		Data->GetData(OutValue);
+		return TRUE;
+	}
+	warnf(TEXT("GetProfileSettingValueIntByName did not find a valid MappingType.  ProfileSettingName: %s Value: %d"), *SettingName.ToString(), OutValue);
+	return FALSE;
 }
 
 UBOOL UUTProfileSettings::GetProfileSettingValueFloatByName(FName SettingName, FLOAT& OutValue)
 {
-	INT SettingId = 0;
-	return GetProfileSettingId(SettingName, SettingId) && GetProfileSettingValueFloat(SettingId, OutValue);
+	const FSettingsPropertyPropertyMetaData* Mapping = NULL;
+	FSettingsData* Data = FindProfileSettingDataByName(this, SettingName, Mapping);
+	if ( Data == NULL )
+	{
+		return FALSE;
+	}
+	if ( Mapping->MappingType == PVMT_RawValue )
+	{
+		Data->GetData(OutValue);
+		return TRUE;
+	}
+	// (retail's message hands the float, made a double, to a %d: what it prints is the double's low word)
+	const DOUBLE AsDouble = OutValue;
+	INT LowWord = 0;
+	appMemcpy(&LowWord, &AsDouble, sizeof(LowWord));
+	warnf(TEXT("GetProfileSettingValueFloatByName did not find a valid MappingType.  ProfileSettingName: %s ValueId: %d"), *SettingName.ToString(), LowWord);
+	return FALSE;
 }
 
 UBOOL UUTProfileSettings::GetProfileSettingValueStringByName(FName SettingName, FString& OutValue)
 {
-	INT SettingId = 0;
-	return GetProfileSettingId(SettingName, SettingId) && GetProfileSettingValue(SettingId, OutValue);
+	// an id-mapped setting gives the name of its value (a value without a name is passed over), any other its data as text
+	INT StartMapping = 0;
+	while ( StartMapping < ProfileMappings.Num() )
+	{
+		const FSettingsPropertyPropertyMetaData* Mapping = NULL;
+		FSettingsData* Data = FindProfileSettingDataByName(this, SettingName, Mapping, StartMapping);
+		if ( Data == NULL )
+		{
+			return FALSE;
+		}
+		if ( Mapping->MappingType != PVMT_IdMapped )
+		{
+			OutValue = Data->ToString();
+			return TRUE;
+		}
+		INT ValueId = 0;
+		Data->GetData(ValueId);
+		for ( INT ValueIndex = 0; ValueIndex < Mapping->ValueMappings.Num(); ValueIndex++ )
+		{
+			if ( Mapping->ValueMappings(ValueIndex).Id == ValueId )
+			{
+				OutValue = Mapping->ValueMappings(ValueIndex).Name.ToString();
+				return TRUE;
+			}
+		}
+		StartMapping = INT(Mapping - &ProfileMappings(0)) + 1;
+	}
+	return FALSE;
 }
 
 UBOOL UUTProfileSettings::GetProfileSettingValueIdByName(FName SettingName, INT& OutValue)
 {
-	INT SettingId = 0;
-	return GetProfileSettingId(SettingName, SettingId) && GetProfileSettingValueId(SettingId, OutValue);
+	const FSettingsPropertyPropertyMetaData* Mapping = NULL;
+	FSettingsData* Data = FindProfileSettingDataByName(this, SettingName, Mapping);
+	if ( Data == NULL )
+	{
+		return FALSE;
+	}
+	if ( Mapping->MappingType == PVMT_IdMapped )
+	{
+		Data->GetData(OutValue);
+		return TRUE;
+	}
+	warnf(TEXT("GetProfileSettingValueIdByName did not find a valid MappingType.  ProfileSettingName: %s ValueId: %d"), *SettingName.ToString(), OutValue);
+	return FALSE;
 }
 
 /*-----------------------------------------------------------------------------

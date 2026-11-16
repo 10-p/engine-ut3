@@ -1075,17 +1075,27 @@ terminal it was started from: `SetShouldPauseBeforeExit` now counts it as inheri
 
 `Source/UT3NativesTest` is a script package with one commandlet that calls UTProfileSettings' profile and
 achievement natives with fixed arguments and logs each answer; `tools/dev/natives-test.sh` runs it under retail's
-exe (wine) and ours and compares the 1,795 lines. Unlock types and criteria, byte counts, counts and bit masks
-over every achievement id are retail's to the line. 224 lines differ, all in reconstructions:
-- Retail keeps the map achievements (Around the World, setting 845; Like the Back of My Hand, 815) as 64-bit
-  values: the check is `Value & (1 << MapContextId)` in 64 bits, and the update ORs the bit in and hands value
-  and a 64-bit unlock criterion to a shared routine (`Old | (Value & Criteria)`, unlocked when every criterion
-  bit is set). The criterion is one of two constants, chosen by a per-achievement entry in a table the profile
-  holds. Ours uses 32-bit masks, other storage, and returns TRUE where retail returns FALSE.
-- Mix It Up stops at eight game types (bits 0 to 7, criterion 255); ours takes ten.
-- Get a Life counts elsewhere in its value (retail leaves 185,604,352 after 25 matches where ours leaves 25).
-- `GetProfileSetting*ByName` on a value-mapped setting: retail's Int and String give the stored number (True,
-  "1"), Float gives 0 (True) and Id fails; ours does the opposite.
-The entry points and table slots are in the exe at the `intUUTProfileSettingsexec*` names (UTProfileSettings'
-table at 0x17cb800).
-
+exe (wine) and ours and compares the answers and the warnings and errors the natives log: 1,862 lines, now the
+same to the line. (The natives take an achievement's index, 1 to 60, not its profile setting id; a first version
+of the test passed ids and compared nothing but failures.) What it took, read from retail's exe at the
+`intUUTProfileSettingsexec*` entries (UTProfileSettings' table at 0x17cb800):
+- A 64-bit setting's halves: Epic's 2008 `FSettingsData::SetData(QWORD)` put the high half in `Value1` while
+  `GetData` and the profile file read `Value1` as the low half, so every write swapped them. Retail keeps the low
+  half in `Value1`; so does ours now.
+- The two map achievements (Around the World, Like the Back of My Hand) are 64-bit masks, one bit per map
+  context: an update ORs the bit in and keeps only the criterion's bits (`0xFFFFEBFFFFBFFFFE`, or
+  `0x0000400000000080` when the achievement's unlock criterion is 1), unlocked when all of them are set; a check
+  tests the bit; the bit count masks the same bits out.
+- `UpdateAchievementBitMask` keeps only the criterion's bits and unlocks when all are set (the 2008 code ORed in
+  any bit and unlocked on any overlap); `UpdateAchievementByteCount(Id, N)` adds one to byte N (at most 255) and
+  unlocks when every byte has reached the criterion's.
+- Mix It Up takes game types 0 to 8 and goes through `UpdateAchievementBitMask`; Jack of All Trades and Spice of
+  Life test bits 0 to 31 only.
+- Get a Life keeps the month and day of the last match, that day's matches and the days on which they reached the
+  criterion, from the system clock.
+- `GetProfileSetting*ByName` take the first mapping of that name and its setting: Int and Float give a raw value's
+  data, Id an id-mapped one's, String an id-mapped value's name or the data as text; any other case warns as
+  retail does.
+Retail's Get It On passes its profile id where an index belongs and always fails ("Internal badness in 'get it on'
+achievement"); ours does the same. Not reproduced: retail's award lock (no achievement progress once a cheat is on
+or a mod's package has loaded), which our build does not have.

@@ -2268,23 +2268,9 @@ void UUTProfileSettings::ResetToDefault(int ProfileId)
 */
 UBOOL UUTProfileSettings::UpdateAroundTheWorld(INT MapContextId)
 {
-	DWORD MapMask = 1u << (MapContextId & 31);
-	INT CurrentValue = 0;
-	UBOOL bShouldUnlock = FALSE;
-
-	// Read the value so we can OR the map bit in
-	if (GetAchievementValue(UCONST_UTAID_ACHIEVEMENT_VERSUS_AroundTheWorld, CurrentValue) == TRUE)
-	{
-		CurrentValue |= MapMask;
-		// Now replace the value with the new one
-		bShouldUnlock = UpdateAchievementBitMask(UCONST_UTAID_ACHIEVEMENT_VERSUS_AroundTheWorld, CurrentValue);
-	}
-	else
-	{
-		debugf(NAME_Error,TEXT("Internal badness in 'around the world' achievement"));
-	}
-	// If all bits for the map list are set, then it's unlocked
-	return bShouldUnlock;
+	// a 64-bit map mask, as retail's exe keeps it (UT3GameNatives.cpp)
+	extern UBOOL UTUpdateAroundTheWorld(UUTProfileSettings* Profile, INT MapContextId);
+	return UTUpdateAroundTheWorld(this, MapContextId);
 }
 
 /**
@@ -2322,35 +2308,26 @@ UBOOL UUTProfileSettings::UpdateGetItOn(INT MapContextId)
 // compares this value against a bitmask and returns if the achievement should be awarded
 UBOOL UUTProfileSettings::UpdateAchievementBitMask(INT AchievementId, INT BitMask)
 {
-	UBOOL Unlocked = FALSE;
-	INT Value;
-
-	if (GetAchievementValue(AchievementId, Value))
-	{
-		Value |= BitMask;
-		if (SetAchievementValue(AchievementId, Value))
-		{
-			INT UnlockCriteria;
-			if (GetAchievementUnlockCriteria(AchievementId, UnlockCriteria))
-			{
-				Unlocked = (Value & UnlockCriteria);
-			}
-			else
-			{
-				warnf(TEXT("Failed to find achievement %d in achievements array"), AchievementId);
-			}
-		}
-		else
-		{
-			warnf(TEXT("Failed to set achievement count for %d"), AchievementId);
-		}
-	}
-	else
+	// only the criterion's bits are kept, and it is unlocked when all of them are set (as retail's exe does)
+	INT Value = 0;
+	if (!GetAchievementValue(AchievementId, Value))
 	{
 		warnf(TEXT("Failed to get achievement count for %d"), AchievementId);
+		return FALSE;
 	}
-
-	return Unlocked;
+	INT UnlockCriteria = 0;
+	if (!GetAchievementUnlockCriteria(AchievementId, UnlockCriteria))
+	{
+		warnf(TEXT("Failed to find achievement %d in achievements array"), AchievementId);
+		return FALSE;
+	}
+	Value |= (UnlockCriteria & BitMask);
+	if (!SetAchievementValue(AchievementId, Value))
+	{
+		warnf(TEXT("Failed to set achievement bitmask for %d"), AchievementId);
+		return FALSE;
+	}
+	return (UnlockCriteria & Value) == UnlockCriteria;
 }
 
 // Increment the particular achievement by Count

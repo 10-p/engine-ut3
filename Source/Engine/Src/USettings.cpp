@@ -174,9 +174,9 @@ void FSettingsData::SetData(QWORD InData)
 {
 	CleanUp();
 	Type = SDT_Int64;
-	// Copy it into high/low parts
-	Value1 = (InData >> 32) & 0xFFFFFFFF;
-	Value2 = (INT*)(PTRINT)(InData & 0xFFFFFFFF);
+	// the low half in Value1 and the high half in Value2, as retail's exe keeps them (GetData and the profile file read them so)
+	Value1 = INT(InData & 0xFFFFFFFF);
+	Value2 = (INT*)(PTRINT)DWORD(InData >> 32);
 }
 
 /**
@@ -236,7 +236,7 @@ void FSettingsData::GetData(QWORD& OutData) const
 {
 	if (Type == SDT_Int64)
 	{
-		OutData = *(QWORD*)&Value1;
+		OutData = (QWORD(DWORD(PTRINT(Value2))) << 32) | QWORD(DWORD(Value1));
 	}
 	else
 	{

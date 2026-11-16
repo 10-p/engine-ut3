@@ -18,8 +18,9 @@ event int Main(string Params)
 	P.SetToDefaults();
 	`log("NT begin, " $ P.ProfileMappings.Length $ " mappings, " $ P.ProfileSettings.Length $ " settings");
 
-	// every achievement id and the ones beside them: what it is, then counted up by bytes and bits
-	for (Id = 799; Id <= 859; Id++)
+	// every achievement (the natives take its index, EUTGameAchievements, not its profile setting id) and the ones
+	// beside them: what it is, then counted up by bytes and bits
+	for (Id = 0; Id <= 61; Id++)
 	{
 		V = -1; B = P.GetAchievementUnlockType(Id, V);
 		`log("NT unlocktype " $ Id $ " " $ B $ " " $ V);
@@ -87,7 +88,7 @@ event int Main(string Params)
 	`log("NT setting int NoSuchSetting " $ B $ " " $ V);
 
 	// what all of the above left in the achievements
-	for (Id = 799; Id <= 859; Id++)
+	for (Id = 0; Id <= 61; Id++)
 	{
 		V = -1; B = P.GetAchievementValue(Id, V);
 		`log("NT final " $ Id $ " " $ B $ " " $ V);
