@@ -1341,6 +1341,13 @@ void FSDL2Viewport::HandleEvent( const SDL_Event& Event )
 					ViewportClient->InputKey(this,0,*Key,OldKeyState ? IE_Repeat : IE_Pressed);
 				}
 			}
+			// Ctrl with a letter types the character 1 to 26 on Windows (WM_CHAR), by the layout's letter: an edit
+			// box's select all, copy, paste and cut are those characters. SDL's text events leave them out.
+			if( ViewportClient && (Event.key.keysym.mod & KMOD_CTRL) && !(Event.key.keysym.mod & (KMOD_ALT|KMOD_GUI))
+				&& Event.key.keysym.sym >= SDLK_a && Event.key.keysym.sym <= SDLK_z )
+			{
+				ViewportClient->InputChar(this,0,(TCHAR)(Event.key.keysym.sym - SDLK_a + 1));
+			}
 			break;
 		}
 

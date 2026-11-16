@@ -958,3 +958,14 @@ Three things made the first runs show nothing, none of them the engine's: anothe
 the keyboard, and the client reads pads only for the viewport that has it (the test uses SDL's dummy video
 driver, whose only window always has the input, and SDL then needs SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS); and
 the lines are in the log category Input, which the inis suppress (`-EXEC=` with `unsuppress Input`).
+
+## The clipboard on Unix and in a page
+
+`appClipboardCopy` and `appClipboardPaste` were Epic's "write me" stubs on Unix, so the console's Ctrl+V, the edit
+boxes and the editor's copy of actors had no clipboard. Core now has two hooks (`UnUnix.h`) that the SDL client
+fills with SDL's clipboard. Two more things were missing around it. An edit box does not look at keys for its
+select all, copy, paste and cut: it listens for the characters 1, 3, 22 and 24, which Windows types for Ctrl with
+a letter (WM_CHAR) and SDL's text events leave out; the viewport now types them on such a key. And a page cannot
+read the clipboard when asked: there the paste comes as the page's paste event (`SDL2Paste.js`, engine-uc2's
+file under our name), whose text is typed into whatever takes typing, and `appClipboardPaste` answers nothing.
+`tools/dev/clipboard-test.sh` checks both directions against another program's clipboard (`tools/dev/uclip.c`).

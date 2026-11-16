@@ -863,6 +863,11 @@ UBOOL appEncryptBuffer(const BYTE* SrcBuffer,const DWORD SrcLen,BYTE* DestBuffer
  */
 UBOOL appDecryptBuffer(const BYTE* SrcBuffer,const DWORD SrcLen,BYTE* DestBuffer,DWORD& DestLen);
 
+/** The window system's clipboard for appClipboardCopy and appClipboardPaste, set by the client that has one. */
+class FString;
+extern void (*GUnixClipboardCopy)( const TCHAR* Str );
+extern FString (*GUnixClipboardPaste)();
+
 #endif // UNGCC_HEADER
 
 

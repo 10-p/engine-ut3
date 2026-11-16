@@ -23,6 +23,59 @@ static void* SDL2GetNativeWindowHandle( void* Window )
 	return Window;
 }
 
+#if !_WINDOWS
+/*-----------------------------------------------------------------------------
+	The clipboard, for Core's appClipboardCopy and appClipboardPaste (UnUnix.cpp).
+-----------------------------------------------------------------------------*/
+
+#if PLATFORM_WEB
+#include <pthread.h>
+#include <emscripten/em_asm.h>
+
+/** The most characters one paste types (engine-uc2's PASTE_MAX_CHARACTERS). */
+#define SDL2_PASTE_MAX_CHARACTERS 1024
+
+// SDL2Paste.js: the page's paste events go to Callback on Thread with the pasted text (UTF-8, NUL-terminated), cut
+// to what MaxChars typed characters can need.
+extern "C" void ut3_web_listen_paste( bool (*Callback)( int EventType, void* Text, void* UserData ), pthread_t Thread, int MaxChars );
+
+// The text of each paste the page handed over since the last Tick. Only this thread touches it: the page's pastes
+// arrive on it through Emscripten's proxying queue, as its key events do.
+static TArray<FString> GWebPastes;
+
+static bool WebPasteArrived( int EventType, void* Text, void* UserData )
+{
+	new(GWebPastes) FString( UTF8_TO_TCHAR((const char*)Text) );
+	return 0;
+}
+#endif
+
+static void SDL2ClipboardCopy( const TCHAR* Str )
+{
+#if PLATFORM_WEB
+	// The page's clipboard takes text on the page's thread, and only soon after a key or a click there.
+	MAIN_THREAD_EM_ASM({
+		if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(UTF8ToString($0)).catch(function () {});
+	}, (const char*)TCHAR_TO_UTF8(Str));
+#else
+	SDL_SetClipboardText( TCHAR_TO_UTF8(Str) );
+#endif
+}
+
+static FString SDL2ClipboardPaste()
+{
+#if PLATFORM_WEB
+	// A page cannot read the clipboard when asked: what is pasted comes with the page's paste event (Tick).
+	return FString();
+#else
+	char* Text = SDL_GetClipboardText();
+	const FString Result = UTF8_TO_TCHAR(Text ? Text : "");
+	SDL_free( Text );
+	return Result;
+#endif
+}
+#endif
+
 /*-----------------------------------------------------------------------------
 	Class implementation.
 -----------------------------------------------------------------------------*/
@@ -233,6 +286,15 @@ void USDL2Client::Init( UEngine* InEngine )
 
 	InitPads();
 
+#if !_WINDOWS
+	GUnixClipboardCopy = SDL2ClipboardCopy;
+	GUnixClipboardPaste = SDL2ClipboardPaste;
+#if PLATFORM_WEB
+	// A paste on the page (Ctrl+V, Shift+Insert, the browser's menu) comes as the page's paste event.
+	ut3_web_listen_paste( WebPasteArrived, pthread_self(), SDL2_PASTE_MAX_CHARACTERS );
+#endif
+#endif
+
 	SDL_version CompiledSDLVersion, LinkedSDLVersion;
 	SDL_VERSION(&CompiledSDLVersion);
 	SDL_GetVersion(&LinkedSDLVersion);
@@ -384,6 +446,26 @@ void USDL2Client::Tick( FLOAT DeltaTime )
 				Viewport->HandleEvent( Event );
 			}
 		}
+#if PLATFORM_WEB
+		// The page's pastes, after the key events that came before them (the Ctrl+V of a paste among them): typed
+		// into whatever takes typing, control characters left out.
+		for( INT PasteIndex=0; PasteIndex<GWebPastes.Num(); PasteIndex++ )
+		{
+			FViewportClient* PasteClient = Viewports.Num() ? Viewports(0)->GetClient() : NULL;
+			const FString& Text = GWebPastes(PasteIndex);
+			INT Typed = 0;
+			for( INT CharIndex=0; CharIndex<Text.Len() && Typed<SDL2_PASTE_MAX_CHARACTERS && PasteClient; CharIndex++ )
+			{
+				if( Text[CharIndex] >= 32 && Text[CharIndex] != 127 )
+				{
+					PasteClient->InputChar( Viewports(0), 0, Text[CharIndex] );
+					Typed++;
+				}
+			}
+			debugf( NAME_Input, TEXT("SDL2 client: the page's paste, %i characters typed"), Typed );
+		}
+		GWebPastes.Empty();
+#endif
 
 		// Update the viewports and process their input.
 		for(INT ViewportIndex = 0;ViewportIndex < Viewports.Num();ViewportIndex++)

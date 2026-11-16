@@ -114,9 +114,16 @@ const TCHAR* appGetSystemErrorMessage( INT Error )
 //
 // Copy text to clipboard.
 //
+// The window system's clipboard, given by the client that has one (SDL2Drv). Without a client there is none.
+void (*GUnixClipboardCopy)( const TCHAR* Str ) = NULL;
+FString (*GUnixClipboardPaste)() = NULL;
+
 void appClipboardCopy( const TCHAR* Str )
 {
-    STUBBED("write me");  // !!! FIXME
+	if( GUnixClipboardCopy )
+	{
+		GUnixClipboardCopy( Str );
+	}
 }
 
 //
@@ -124,9 +131,7 @@ void appClipboardCopy( const TCHAR* Str )
 //
 FString appClipboardPaste()
 {
-	FString Result;
-    STUBBED("write me");  // !!! FIXME
-	return Result;
+	return GUnixClipboardPaste ? GUnixClipboardPaste() : FString();
 }
 
 /*-----------------------------------------------------------------------------
