@@ -1152,3 +1152,22 @@ What the page cannot get without a script change: an antialiasing or anisotropy 
 and a widget table in UTGame's script (`EPossibleVideoSettings`, `SettingWidgetMapping`), so a new one would make
 our UTGame differ from retail's; not done. Multisampling is the front end's Antialiasing switch; anisotropy is 16
 at the top level.
+
+## The first-person weapon drawn white in a page
+
+With motion blur off (the default since the top quality level became everyone's), a match in a page drew the
+player's arms and weapon plain white; the desktop builds, OpenGL or OpenGL ES, drew them right, and so did the page
+with motion blur on or in a browser on ANGLE's OpenGL backend. It took ANGLE's Vulkan backend, a headless Chromium's
+default.
+
+How it was found: `GLTRACE` (a console command now, for a page) showed the engine's own frame white at those
+pixels, and a frame traced came out right, since the trace reads pixels back. A read of one pixel after each depth or
+stencil clear was enough; waiting for the GPU (`glFinish`) was not. The first-person pass clears the depth-stencil
+with the light attenuation target bound and draws nothing there, then draws to scene colour, which shares that
+depth-stencil. ANGLE's Vulkan backend keeps a clear until its framebuffer is used; that one did not reach the shared
+depth-stencil, so the weapon's lighting passes met the world's stencil and added light after light up to white. With
+motion blur on, other passes used the framebuffer in between.
+
+The fix (`Clear`, a page only): after a clear of a depth or stencil, one pixel of the framebuffer is read into a pixel
+pack buffer, which uses the framebuffer at once without the CPU waiting for it. Three runs of DM-Deck: 0.2% of the
+weapon's corner white, as with motion blur on (35 to 46% before), 60 frames a second.

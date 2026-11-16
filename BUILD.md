@@ -145,7 +145,9 @@ AB_EXEC=pin.txt tools/dev/gl-frames.sh :0 5 8 "DM-Deck?SpectatorOnly=1?NumPlay=0
 ```
 
 Renderer switches: `-glcheck` reports OpenGL errors and verifies what textures read back, `-gltrace=N` logs the
-render targets and draw calls of the first N frames, `-onethread` runs without the rendering thread, `-nomsaa`
+render targets and draw calls of the first N frames (each draw's two shaders, primitive count and textures, each render
+target left read at one pixel); the console command `GLTRACE <frames> [<x> <y>]` does the same from the next frame on
+at that pixel, in a page too. `-onethread` runs without the rendering thread, `-nomsaa`
 draws without multisampling whatever `MaxMultisamples` says, `-noglcache` runs without the program cache.
 `-glframesahead=N` sets how many frames a page lets the graphics card have unfinished before it starts another
 (1; 0 hands frames over as fast as they are made). `-glwaitforshaders` makes a draw wait for a shader pair that is not ready (the default where the driver cannot say

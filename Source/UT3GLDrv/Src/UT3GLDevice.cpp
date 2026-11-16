@@ -66,6 +66,32 @@ FOpenGLFormat GOpenGLFormats[PF_MAX];
 FOpenGLDynamicRHI* GOpenGLRHI = NULL;
 UBOOL GOpenGLCheckErrors = FALSE;
 INT GOpenGLTraceFrames = 0;
+INT GOpenGLTracePixelX = -1;
+INT GOpenGLTracePixelY = -1;
+
+/**
+ * GLTRACE <frames> [<x> <y>]: the trace -gltrace= gives (render targets and draw calls) for that many frames from the
+ * next one on, for where the command line cannot be changed once the game runs (a page); each render target left is
+ * read at that pixel (its middle without one).
+ */
+static class FOpenGLTraceExec : public FSelfRegisteringExec
+{
+public:
+	virtual UBOOL Exec( const TCHAR* Cmd, FOutputDevice& Ar )
+	{
+		if( ParseCommand(&Cmd,TEXT("GLTRACE")) )
+		{
+			FString Frames, PixelX, PixelY;
+			ParseToken( Cmd, Frames, FALSE );
+			GOpenGLTracePixelX = ParseToken( Cmd, PixelX, FALSE ) ? appAtoi(*PixelX) : -1;
+			GOpenGLTracePixelY = ParseToken( Cmd, PixelY, FALSE ) ? appAtoi(*PixelY) : -1;
+			GOpenGLTraceFrames = Max( appAtoi(*Frames), 1 );
+			Ar.Logf( TEXT("gltrace: the next %i frame(s), pixel %i,%i"), GOpenGLTraceFrames, GOpenGLTracePixelX, GOpenGLTracePixelY );
+			return TRUE;
+		}
+		return FALSE;
+	}
+} GOpenGLTraceExec;
 INT GOpenGLTraceDraws = 0;
 INT GOpenGLTraceSkippedDraws = 0;
 
@@ -146,6 +172,7 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	CopyProgram(0),
 	CopyProgramUV(-1),
 	CopyVertexBuffer(0),
+	ClearReadBuffer(0),
 	ProgramGeneration(1),
 	CurrentProgram(0),
 	bProgramCacheDirty(FALSE),
@@ -199,6 +226,11 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	appMemzero(VertexConstants,sizeof(VertexConstants));
 	appMemzero(PixelConstants,sizeof(PixelConstants));
 	appMemzero(PosFix,sizeof(PosFix));
+	appMemzero(TraceUnitTexture,sizeof(TraceUnitTexture));
+	appMemzero(TraceUnitSizeX,sizeof(TraceUnitSizeX));
+	appMemzero(TraceUnitSizeY,sizeof(TraceUnitSizeY));
+	appMemzero(bTraceUnitNoTexture,sizeof(bTraceUnitNoTexture));
+	TracePrimitives = TraceIndexBuffer = 0;
 	appMemzero(AlphaTest,sizeof(AlphaTest));
 	appMemzero(&GL,sizeof(GL));
 
@@ -688,6 +720,16 @@ void FOpenGLDynamicRHI::InitContext()
 	GL.GenBuffers(1,&UPIndexBuffer);
 	GL.GenFramebuffers(1,&ScratchReadFramebuffer);
 	GL.GenFramebuffers(1,&ScratchDrawFramebuffer);
+#if PLATFORM_WEB
+	if( !GOpenGLES2 )
+	{
+		// (one pixel of any target, read after a clear of a depth-stencil: Clear)
+		GL.GenBuffers(1,&ClearReadBuffer);
+		GL.BindBuffer(GL_PIXEL_PACK_BUFFER,ClearReadBuffer);
+		GL.BufferData(GL_PIXEL_PACK_BUFFER,16,NULL,GL_STREAM_READ);
+		GL.BindBuffer(GL_PIXEL_PACK_BUFFER,0);
+	}
+#endif
 	GL.PixelStorei(GL_UNPACK_ALIGNMENT,1);
 	GL.PixelStorei(GL_PACK_ALIGNMENT,1);
 	// (-glwaitforshaders: a draw waits for its program, as where the driver cannot say whether one is ready)
@@ -880,6 +922,17 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 		GL.BindTexture(GL_TEXTURE_CUBE_MAP,0);
 	}
 
+	if( bPresent && BackBuffer && OPENGL_TRACING && BackBuffer->NumSamples <= 1 )
+	{
+		// the finished frame at the traced pixel, as it is shown
+		BYTE Bytes[4] = { 0, 0, 0, 0 };
+		const INT X = GOpenGLTracePixelX >= 0 ? Min<INT>(GOpenGLTracePixelX,BackBuffer->SizeX - 1) : BackBuffer->SizeX / 2;
+		const INT Y = GOpenGLTracePixelY >= 0 ? Min<INT>(GOpenGLTracePixelY,BackBuffer->SizeY - 1) : BackBuffer->SizeY / 2;
+		GL.BindFramebuffer(GOpenGLES2 ? GL_FRAMEBUFFER : GL_READ_FRAMEBUFFER,GetFramebuffer(BackBuffer,NULL));
+		GL.ReadPixels(X,Y,1,1,GL_RGBA,GL_UNSIGNED_BYTE,Bytes);
+		debugf(TEXT("gltrace: the frame shown: pixel %i,%i = %u %u %u %u"),X,Y,Bytes[0],Bytes[1],Bytes[2],Bytes[3]);
+		GL.GetError();
+	}
 	if( OPENGL_TRACING )
 	{
 		debugf(TEXT("gltrace: frame ends: %i draw calls, %i skipped, %i programs, %i framebuffers"),GOpenGLTraceDraws,GOpenGLTraceSkippedDraws,Programs.Num(),Framebuffers.Num());

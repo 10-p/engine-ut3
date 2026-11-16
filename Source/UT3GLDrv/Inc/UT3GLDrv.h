@@ -827,11 +827,20 @@ protected:
 	GLuint CopyProgram;
 	GLint CopyProgramUV;
 	GLuint CopyVertexBuffer;
+	/** A page: where a clear of a depth-stencil reads one pixel (Clear). */
+	GLuint ClearReadBuffer;
 
 	/** Programs linked so far; the generation changes when one is deleted. */
 	TMap<FOpenGLProgramKey,FOpenGLProgram*> Programs;
 	DWORD ProgramGeneration;
 	GLuint CurrentProgram;
+
+	/** For the trace (-gltrace=, GLTRACE): each unit's texture, its size, and whether the last sampler set there had none. */
+	GLuint TraceUnitTexture[MAX_TEXTURE_UNITS];
+	UINT TraceUnitSizeX[MAX_TEXTURE_UNITS], TraceUnitSizeY[MAX_TEXTURE_UNITS];
+	UBOOL bTraceUnitNoTexture[MAX_TEXTURE_UNITS];
+	/** For the trace: the indexed draw being prepared. */
+	UINT TracePrimitives, TraceIndexBuffer;
 
 	// The program cache (see UT3GLShaders.cpp).
 	struct FProgramBinary
@@ -976,6 +985,7 @@ extern UBOOL GOpenGLCheckErrors;
  * of the target that is left, and the frame's draw calls: made, and skipped for want of a program.
  */
 extern INT GOpenGLTraceFrames;
+extern INT GOpenGLTracePixelX, GOpenGLTracePixelY;
 extern INT GOpenGLTraceDraws;
 extern INT GOpenGLTraceSkippedDraws;
 

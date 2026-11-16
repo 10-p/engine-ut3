@@ -104,7 +104,11 @@ void FOpenGLDynamicRHI::SetSamplerState(FPixelShaderRHIParamRef PixelShaderRHI,U
 	if( NewTexture )
 	{
 		GL.BindTexture(NewTexture->Target,NewTexture->Texture);
+		TraceUnitTexture[TextureIndex] = NewTexture->Texture;
+		TraceUnitSizeX[TextureIndex] = NewTexture->SizeX;
+		TraceUnitSizeY[TextureIndex] = NewTexture->SizeY;
 	}
+	bTraceUnitNoTexture[TextureIndex] = (NewTexture == NULL);
 	if( GL.BindSampler )
 	{
 		GL.BindSampler(TextureIndex,NewState ? NewState->Sampler : 0);
@@ -348,6 +352,32 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 		return FALSE;
 	}
 	GOpenGLTraceDraws++;
+	if( OPENGL_TRACING && !bSimple )
+	{
+		// the program's two shaders, then each unit's texture (GL name and size; "kept" where the engine set no
+		// texture and the one before stays bound)
+		FString Units;
+		for( INT Unit = 0; Unit < 8; Unit++ )
+		{
+			if( TraceUnitTexture[Unit] || bTraceUnitNoTexture[Unit] )
+			{
+				Units += FString::Printf(TEXT(" %i:%u(%ux%u)%s"),Unit,TraceUnitTexture[Unit],TraceUnitSizeX[Unit],TraceUnitSizeY[Unit],bTraceUnitNoTexture[Unit] ? TEXT("kept") : TEXT(""));
+			}
+		}
+		if( CurrentRenderTarget && CurrentRenderTarget->bBackBuffer && CurrentRenderTarget->NumSamples <= 1 && GOpenGLTracePixelX >= 0 )
+		{
+			// the back buffer at the traced pixel before this draw
+			BYTE Bytes[4] = { 0, 0, 0, 0 };
+			GL.BindFramebuffer(GOpenGLES2 ? GL_FRAMEBUFFER : GL_READ_FRAMEBUFFER,CurrentFramebuffer);
+			GL.ReadPixels(Min<INT>(GOpenGLTracePixelX,CurrentRenderTarget->SizeX - 1),Min<INT>(GOpenGLTracePixelY,CurrentRenderTarget->SizeY - 1),1,1,GL_RGBA,GL_UNSIGNED_BYTE,Bytes);
+			Units += FString::Printf(TEXT(", back buffer before: %u %u %u %u"),Bytes[0],Bytes[1],Bytes[2],Bytes[3]);
+		}
+		FOpenGLShaderBase* VS = CurrentBoundShaderState->VertexShader;
+		FOpenGLShaderBase* PS = CurrentBoundShaderState->PixelShader;
+		debugf(TEXT("gltrace: draw: %016llX %016llX, %u primitives of index buffer %u, declaration %08X%s"),VS ? VS->CodeHash : 0,PS ? PS->CodeHash : 0,
+			TracePrimitives,TraceIndexBuffer,(UINT)(PTRINT)CurrentBoundShaderState->VertexDeclaration.GetReference(),*Units);
+		TracePrimitives = TraceIndexBuffer = 0;
+	}
 
 	if( !bSimple )
 	{
@@ -544,6 +574,8 @@ void FOpenGLDynamicRHI::DrawIndexedPrimitive(FIndexBufferRHIParamRef IndexBuffer
 	DYNAMIC_CAST_OPENGLRESOURCE(IndexBuffer,IndexBuffer);
 
 	// The base vertex goes into where the arrays start (OpenGL ES has no draw call that takes one).
+	TracePrimitives = NumPrimitives;
+	TraceIndexBuffer = IndexBuffer->Buffer;
 	if( PrepareDraw(BaseVertexIndex,0,0) )
 	{
 		BindIndexBuffer(IndexBuffer->Buffer);
@@ -852,6 +884,22 @@ void FOpenGLDynamicRHI::Clear(UBOOL bClearColor,const FLinearColor& Color,UBOOL 
 	GL.StencilMask(0xFFFFFFFF);
 
 	GL.Clear(Flags);
+#if PLATFORM_WEB
+	if( (Flags & (GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT)) && !GOpenGLES2 && CurrentRenderTarget && CurrentFramebuffer && ClearReadBuffer )
+	{
+		// ANGLE's Vulkan backend keeps a clear until the framebuffer is used, and one of the depth-stencil kept on a
+		// framebuffer that draws nothing is lost to another framebuffer drawing to the same depth-stencil (the
+		// first-person pass clears with the light attenuation target bound, then draws to scene colour): its lighting
+		// passes met the world's stencil and added up to white. A read of one pixel uses the framebuffer at once; into
+		// a buffer, the CPU does not wait for it.
+		const EPixelFormat Format = (EPixelFormat)CurrentRenderTarget->Format;
+		const UBOOL bFloat = Format == PF_FloatRGBA || Format == PF_A32B32G32R32F || Format == PF_R32F || Format == PF_G16R16F || Format == PF_FloatRGB;
+		GL.BindFramebuffer(GL_READ_FRAMEBUFFER,CurrentFramebuffer);
+		GL.BindBuffer(GL_PIXEL_PACK_BUFFER,ClearReadBuffer);
+		GL.ReadPixels(0,0,1,1,GL_RGBA,bFloat ? GL_FLOAT : GL_UNSIGNED_BYTE,NULL);
+		GL.BindBuffer(GL_PIXEL_PACK_BUFFER,0);
+	}
+#endif
 
 	GL.ColorMask(
 		(ColorWriteMask & CW_RED) ? GL_TRUE : GL_FALSE,
@@ -862,6 +910,7 @@ void FOpenGLDynamicRHI::Clear(UBOOL bClearColor,const FLinearColor& Color,UBOOL 
 	GL.StencilMask(StencilWriteMask);
 	if( bScissorEnabled )
 	{
+		GL.Enable(GL_SCISSOR_TEST);
 		GL.Scissor(ScissorX,ScissorY,ScissorSizeX,ScissorSizeY);
 	}
 	else

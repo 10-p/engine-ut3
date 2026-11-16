@@ -204,13 +204,30 @@ void FOpenGLDynamicRHI::SetRenderTarget(FSurfaceRHIParamRef NewRenderTargetRHI, 
 
 	if( OPENGL_TRACING && CurrentRenderTarget && CurrentFramebuffer && !GOpenGLFormats[CurrentRenderTarget->Format].bDepth && CurrentRenderTarget->NumSamples <= 1 )
 	{
-		// what the target that is left holds in its middle
+		// what the target that is left holds at the traced pixel (GLTRACE <frames> <x> <y>; its middle by default):
+		// a float target read as floats, any other as bytes
 		FLOAT Pixel[4] = { -1.0f, -1.0f, -1.0f, -1.0f };
+		const INT X = GOpenGLTracePixelX >= 0 ? Min<INT>(GOpenGLTracePixelX,CurrentRenderTarget->SizeX - 1) : CurrentRenderTarget->SizeX / 2;
+		const INT Y = GOpenGLTracePixelY >= 0 ? Min<INT>(GOpenGLTracePixelY,CurrentRenderTarget->SizeY - 1) : CurrentRenderTarget->SizeY / 2;
 		GL.BindFramebuffer(GOpenGLES2 ? GL_FRAMEBUFFER : GL_READ_FRAMEBUFFER,CurrentFramebuffer);
-		GL.ReadPixels(CurrentRenderTarget->SizeX / 2,CurrentRenderTarget->SizeY / 2,1,1,GL_RGBA,GL_FLOAT,Pixel);
-		debugf(TEXT("gltrace: leaving %s %ux%u%s after %i draws (%i skipped): middle = %g %g %g %g"),GPixelFormats[CurrentRenderTarget->Format].Name,
+		const EPixelFormat Format = (EPixelFormat)CurrentRenderTarget->Format;
+		if( Format == PF_FloatRGBA || Format == PF_A32B32G32R32F || Format == PF_R32F || Format == PF_G16R16F || Format == PF_FloatRGB )
+		{
+			GL.ReadPixels(X,Y,1,1,GL_RGBA,GL_FLOAT,Pixel);
+		}
+		else
+		{
+			BYTE Bytes[4] = { 0, 0, 0, 0 };
+			GL.ReadPixels(X,Y,1,1,GL_RGBA,GL_UNSIGNED_BYTE,Bytes);
+			for( INT Channel = 0; Channel < 4; Channel++ )
+			{
+				Pixel[Channel] = Bytes[Channel] / 255.0f;
+			}
+		}
+		debugf(TEXT("gltrace: leaving %s %ux%u%s after %i draws (%i skipped): pixel %i,%i = %g %g %g %g"),GPixelFormats[CurrentRenderTarget->Format].Name,
 			CurrentRenderTarget->SizeX,CurrentRenderTarget->SizeY,CurrentRenderTarget->bBackBuffer ? TEXT(" (back buffer)") : TEXT(""),
-			GOpenGLTraceDraws,GOpenGLTraceSkippedDraws,Pixel[0],Pixel[1],Pixel[2],Pixel[3]);
+			GOpenGLTraceDraws,GOpenGLTraceSkippedDraws,X,Y,Pixel[0],Pixel[1],Pixel[2],Pixel[3]);
+		GL.GetError();
 	}
 
 	// Without a colour target Direct3D draws to the back buffer.
