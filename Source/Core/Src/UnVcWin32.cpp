@@ -2492,10 +2492,9 @@ void appUpdateMemoryChartStats( struct FMemoryChartEntry& MemoryEntry )
  */
 FCompatibilityLevelInfo appGetCompatibilityLevel()
 {
-	// extern the function in from WinDrv. Shady, but better than calling a WinDrv function directly from where we shouldn't.
-	extern FCompatibilityLevelInfo GetCompatibilityLevelWindows();
-
-	return GetCompatibilityLevelWindows();
+	// The top level on every machine, as on Linux and in a page (SystemSettings.cpp): any machine of today runs the
+	// 2007 game at its highest level, and WinDrv's card table knows no card of today. -CompatScale= picks another.
+	return FCompatibilityLevelInfo(5,5,5);
 }
 
 /**

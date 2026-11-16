@@ -588,6 +588,8 @@ void FSystemSettings::Initialize( UBOOL bSetupForEditor )
 		{
 			Defaults[Level].LoadFromIni(GetSectionName(bIsEditor));
 		}
+		// no level of this port turns motion blur on (the owner's choice); a player can still turn it on
+		Defaults[Level].bAllowMotionBlur = FALSE;
 	}
 
 	LoadFromIni();

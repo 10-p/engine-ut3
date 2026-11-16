@@ -75,8 +75,8 @@ lists a map's texture files, so the page fetches them beside the map, several at
 The same level loaded from a filled cache takes 8.7 s with Zstandard and 8.4 s with LZO on a Ryzen 1700X; the
 browser's cache for it is 819 MB against 1,016.
 
-**What a page starts with.** The game's highest quality level (every machine is taken for the best: `-CompatScale=N`
-picks another) with one sample per pixel: the front end's Antialiasing switch is off by default and sets
+**What a page starts with.** The game's highest quality level, as on Linux and Windows (every machine is taken for
+the best: `-CompatScale=N` picks another), motion blur off, with one sample per pixel: the front end's Antialiasing switch is off by default and sets
 `[SystemSettings] MaxMultisamples` through `-ini:`, which holds on a first start too (the level's values are
 written, then the command line's are put back). The player's name is `UTGame.ini [DefaultPlayer] Name`. Game pads are on (`[SDL2Drv.SDL2Client] UseJoystick`), headphone audio is off
 (`[ALAudio.ALAudioDevice] UseHRTF`). A run with
