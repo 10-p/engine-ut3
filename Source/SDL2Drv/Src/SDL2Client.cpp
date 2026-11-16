@@ -604,6 +604,27 @@ void appSDL2ToolkitClicked( void* TopLevelWindow )
 #endif
 }
 
+#if SDL2_CHILD_WINDOWS
+extern int SDL2X11HandPointerToToolkit( SDL_Window* Window, unsigned int ButtonMask );
+#endif
+
+/**
+ * A toolkit menu is about to open from a press in a viewport (the editor's menus that open as the button goes
+ * down): the viewport's window holds the pointer while the button is down, which the menu needs.
+ */
+void appSDL2HandPointerToToolkit()
+{
+#if SDL2_CHILD_WINDOWS
+	SDL_Window* MouseWindow = SDL_GetMouseFocus();
+	const Uint32 Buttons = SDL_GetMouseState( NULL, NULL );
+	if( MouseWindow && Buttons )
+	{
+		SDL_CaptureMouse( SDL_FALSE );
+		SDL2X11HandPointerToToolkit( MouseWindow, Buttons );
+	}
+#endif
+}
+
 //
 //	USDL2Client::CloseViewport
 //

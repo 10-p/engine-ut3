@@ -1251,3 +1251,29 @@ which Epic's 2008 base half had (the linker's user content flag, which nothing r
 The natives test's last part (a cheat, then every achievement native on a fresh profile, before and after) gives
 retail's answers and lines: 1,896 lines, none differ. A dedicated server on a community map (DM-CBP3-Radiant) says
 the mod line.
+
+## Cascade, the particle editor
+
+The 2008 drop's Cascade edits the main line's particle model: a spawn module in every LOD level, modules shared
+between LOD levels (`LODValidity`, `LODDuplicate`), module kinds and options retail's classes do not have. Retail's
+particle classes are the March 2007 drop's (`ParticleLODLevel` and `ParticleModule` member for member;
+`ParticleEmitter` less one deprecated array), less what that drop had already deprecated (the SubUV emitter and its
+type data, the sprite emitter's own material and alignment, `PreviewLODSetting`); retail's three Cascade script
+classes are that drop's too. So Cascade is the March 2007 drop's, on this editor:
+- the code that converted the deprecated members of older content is gone (nothing in retail's content has them);
+- docking is this editor's (`AddDockingWindow`, the window menu) instead of wxDockit's panes; the tickable
+  interface's functions are `const`; the preview locks the mouse to the window while it has it, and previews the
+  top LOD level, as the later Cascade does;
+- the four LOD controls of that Cascade have their ids again (`ResourceIDs.h`), and wxWidgets 3 calls the end of a
+  scroll `EVT_COMMAND_SCROLL_CHANGED` (`WxPortable.h`);
+- localized formats go through `LocalizeSecure`, as this engine's localization asks (the captions showed `` `~ ``).
+Checked in the Linux editor (`tools/dev/walks/editor-cascade.walk`): retail particle systems open from the generic
+browser with their emitters and modules, properties and curves, the preview draws and restarts them, a click
+selects a module and shows its properties, a right click opens the module's menu.
+
+Found on the way, for every menu of the Linux editor that opens as a mouse button goes down in a viewport
+(Cascade's do; the level viewport's open as it comes up): the menu did not open. While a button is held in a
+window, X gives the pointer to the connection that asked for the press, which for a viewport is SDL's, and the
+toolkit's menu could not take it. Before such a menu opens (`FTrackPopupMenu::Show`), the SDL client ends that grab
+and sends SDL the release the menu will get instead, so the viewport does not keep the button down
+(`appSDL2HandPointerToToolkit`, `SDL2X11HandPointerToToolkit`).

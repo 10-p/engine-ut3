@@ -1,6 +1,6 @@
 /*=============================================================================
 	CascadeMenus.cpp: 'Cascade' particle editor menus
-	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+	Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
 #include "UnrealEd.h"
@@ -58,15 +58,12 @@ WxCascadeMenuBar::~WxCascadeMenuBar()
 WxMBCascadeModule::WxMBCascadeModule(WxCascade* Cascade)
 {
 	Append(IDM_CASCADE_DELETE_MODULE,	*LocalizeUnrealEd("DeleteModule"),	TEXT(""));
-
-	INT CurrLODLevel = Cascade->GetCurrentlySelectedLODLevelIndex();
-	if (CurrLODLevel > 0)
+	if (Cascade->SelectedModule && (Cascade->SelectedModule->bEditable == FALSE))
 	{
-		AppendSeparator();
-		Append(IDM_CASCADE_MODULE_DUPHIGH,		*LocalizeUnrealEd("DuplicateFromHigher"),	TEXT(""));
-		Append(IDM_CASCADE_MODULE_SHAREHIGH,	*LocalizeUnrealEd("ShareWithHigher"),		TEXT(""));
-		Append(IDM_CASCADE_MODULE_DUPHIGHEST,	*LocalizeUnrealEd("DuplicateFromHighest"),	TEXT(""));
+		Append(IDM_CASCADE_ENABLE_MODULE,	*LocalizeUnrealEd("EnableModule"),	TEXT(""));
 	}
+	AppendSeparator();
+	Append(IDM_CASCADE_RESET_MODULE,	*LocalizeUnrealEd("ResetModule"),	TEXT(""));
 }
 
 WxMBCascadeModule::~WxMBCascadeModule()
@@ -224,6 +221,8 @@ void WxMBCascadeEmitterBkg::AddPSysEntries(WxCascade* Cascade, Mode eMode)
 
 void WxMBCascadeEmitterBkg::AddSelectedModuleEntries(WxCascade* Cascade, WxMBCascadeEmitterBkg::Mode eMode)
 {
+	Append(IDM_CASCADE_ENABLE_MODULE, *LocalizeUnrealEd("EnableModule"), TEXT(""));
+	AppendSeparator();
 }
 
 void WxMBCascadeEmitterBkg::AddTypeDataEntries(WxCascade* Cascade, WxMBCascadeEmitterBkg::Mode eMode)
@@ -319,7 +318,7 @@ WxMBCascadeBkg::WxMBCascadeBkg(WxCascade* Cascade)
 	{
 		UParticleEmitter* DefEmitter = 
 			(UParticleEmitter*)Cascade->ParticleEmitterClasses(i)->GetDefaultObject();
-		if ( Cascade->ParticleEmitterClasses(i) == UParticleSpriteEmitter::StaticClass() )
+		if (Cascade->ParticleEmitterClasses(i) == UParticleSpriteEmitter::StaticClass())
 		{
 			FString NewModuleString = FString::Printf( LocalizeSecure(LocalizeUnrealEd("New_F"), *Cascade->ParticleEmitterClasses(i)->GetDescription()) );
 			Append(IDM_CASCADE_NEW_EMITTER_START+i, *NewModuleString, TEXT(""));
@@ -449,11 +448,9 @@ WxCascadeToolBar::WxCascadeToolBar( wxWindow* InParent, wxWindowID InID )
 
 	LODHigh.Load(TEXT("CASC_LODHigh"));
 	LODHigher.Load(TEXT("CASC_LODHigher"));
+	LODAdd.Load(TEXT("CASC_LODAdd"));
 	LODLower.Load(TEXT("CASC_LODLower"));
 	LODLow.Load(TEXT("CASC_LODLow"));
-
-	LODAddBefore.Load(TEXT("CASC_LODAddBefore"));
-	LODAddAfter.Load(TEXT("CASC_LODAddAfter"));
 
 	LODDelete.Load(TEXT("CASC_LODDelete"));
 	LODRegenerate.Load(TEXT("CASC_LODRegen"));
@@ -516,40 +513,45 @@ WxCascadeToolBar::WxCascadeToolBar( wxWindow* InParent, wxWindowID InID )
 
 	AddSeparator();
 	AddSeparator();
-	if (GIsEpicInternal)
-	{
-		AddTool(IDM_CASCADE_LOD_REGENDUP,	LODRegenerateDuplicate,	*LocalizeUnrealEd("CascadeLODRegenerateDuplicate"));
-		AddTool(IDM_CASCADE_LOD_REGEN,		LODRegenerate,			*LocalizeUnrealEd("CascadeLODRegenerate"));
-	}
 	AddSeparator();
 
-	LODCurrent = new wxTextCtrl(this, IDM_CASCADE_LOD_CURRENT, TEXT("0"));
-	check(LODCurrent);
-	wxSize CurrentToolSize = LODCurrent->GetSize();
-	LODCurrent->SetSize(CurrentToolSize.GetWidth() / 4, CurrentToolSize.GetHeight());
-	LODCurrent->SetEditable(FALSE);
-	LODTotal = new wxTextCtrl(this, IDM_CASCADE_LOD_TOTAL, TEXT("of -1"));
-	check(LODTotal);
-	LODTotal->SetSize(CurrentToolSize.GetWidth() / 2, CurrentToolSize.GetHeight());
-	LODTotal->SetEditable(FALSE);
+	wxStaticText*	LODLabel	= new wxStaticText(this, -1, *LocalizeUnrealEd("CascadeLODLabel"), wxDefaultPosition);
+	check(LODLabel);
+	AddControl(LODLabel);
 
-	AddTool(IDM_CASCADE_LOD_HIGH,		LODHigh,		*LocalizeUnrealEd("CascadeLODHigh"));
-	AddTool(IDM_CASCADE_LOD_HIGHER,		LODHigher,		*LocalizeUnrealEd("CascadeLODHigher"));
-	AddTool(IDM_CASCADE_LOD_ADDBEFORE,	LODAddBefore,	*LocalizeUnrealEd("CascadeLODAddBefore"));
-	AddControl(LODCurrent);
-	AddControl(LODTotal);
-	AddTool(IDM_CASCADE_LOD_ADDAFTER,	LODAddAfter,	*LocalizeUnrealEd("CascadeLODAddAfter"));
-	AddTool(IDM_CASCADE_LOD_LOWER,		LODLower,		*LocalizeUnrealEd("CascadeLODLower"));
-	AddTool(IDM_CASCADE_LOD_LOW,		LODLow,			*LocalizeUnrealEd("CascadeLODLow"));
+	LODSlider	= new wxSlider(this, IDM_CASCADE_LOD_SLIDER, 0, 0, 100);
+	check(LODSlider);
+	AddControl(LODSlider);
+
+	LODSetting	= new wxTextCtrl(this, IDM_CASCADE_LOD_SETTING, TEXT("0"));
+	check(LODSetting);
+	AddControl(LODSetting);
+//	LODSetting->SetEditable(FALSE);
 
 	AddSeparator();
 
-	if (!GIsEpicInternal)
-	{
-		AddTool(IDM_CASCADE_LOD_REGEN,		LODRegenerate,	*LocalizeUnrealEd("CascadeLODRegenerate"));
-		AddTool(IDM_CASCADE_LOD_REGENDUP,	LODRegenerateDuplicate,	*LocalizeUnrealEd("CascadeLODRegenerateDuplicate"));
-		AddSeparator();
-	}
+	AddTool(IDM_CASCADE_LOD_HIGH,	LODHigh,		*LocalizeUnrealEd("CascadeLODHigh"));
+	AddTool(IDM_CASCADE_LOD_HIGHER,	LODHigher,		*LocalizeUnrealEd("CascadeLODHigher"));
+	AddTool(IDM_CASCADE_LOD_ADD,	LODAdd,			*LocalizeUnrealEd("CascadeLODAdd"));
+	AddTool(IDM_CASCADE_LOD_LOWER,	LODLower,		*LocalizeUnrealEd("CascadeLODLower"));
+	AddTool(IDM_CASCADE_LOD_LOW,	LODLow,			*LocalizeUnrealEd("CascadeLODLow"));
+
+	AddSeparator();
+
+	LODCombo	= new wxComboBox(this, IDM_CASCADE_LOD_COMBO);
+	check(LODCombo);
+	AddControl(LODCombo);
+	LODCombo->SetEditable(FALSE);
+#if 0
+	LODCombo->Append(wxString(TEXT("LOD 0")));
+	LODCombo->Append(wxString(TEXT("LOD Lowest")));
+	LODCombo->SetSelection(0);
+#endif
+
+	AddSeparator();
+	AddTool(IDM_CASCADE_LOD_REGEN,		LODRegenerate,	*LocalizeUnrealEd("CascadeLODRegenerate"));
+	AddTool(IDM_CASCADE_LOD_REGENDUP,	LODRegenerateDuplicate,	*LocalizeUnrealEd("CascadeLODRegenerateDuplicate"));
+	AddSeparator();
 	AddTool(IDM_CASCADE_LOD_DELETE,		LODDelete,		*LocalizeUnrealEd("CascadeLODDelete"));
 
 	Realize();

@@ -1,6 +1,6 @@
 /*=============================================================================
 	Cascade.cpp: 'Cascade' particle editor
-	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+	Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
 #include "UnrealEd.h"
@@ -8,6 +8,7 @@
 #include "CurveEd.h"
 #include "EngineMaterialClasses.h"
 #include "Properties.h"
+#include "UnEdTran.h"
 
 IMPLEMENT_CLASS(UCascadeOptions);
 IMPLEMENT_CLASS(UCascadePreviewComponent);
@@ -90,22 +91,24 @@ void WxCascade::InitParticleModuleClasses()
 		// Find all ParticleModule classes (ignoring abstract or ParticleTrailModule classes
 		if (It->IsChildOf(UParticleModule::StaticClass()))
 		{
-			if (!(It->ClassFlags & CLASS_Abstract) &&
-				(*It != UParticleModuleTypeDataTrail::StaticClass()) &&
-				(*It != UParticleModuleTypeDataBeam::StaticClass()) &&
-				(*It != UParticleModuleLocationPrimitiveBase::StaticClass()) &&
-				// Spawn module is NOT allowed to be in the list...
-				(*It != UParticleModuleSpawn::StaticClass()) &&
-				// Required module either!
-				(*It != UParticleModuleRequired::StaticClass())
-				)
+			if (!(It->ClassFlags & CLASS_Abstract))
 			{
-				ParticleModuleClasses.AddItem(*It);
+					
+				if (
+					// Do not want to put the LocationPrimitiveBase class in either...
+					!(*It == UParticleModuleLocationPrimitiveBase::StaticClass()) &&
+					// Removing the old beam and trail type data modules
+					!(*It == UParticleModuleTypeDataBeam::StaticClass()) &&
+					!(*It == UParticleModuleTypeDataTrail::StaticClass()) &&
+					!(It->IsChildOf(UParticleModuleUberBase::StaticClass()))
+					)
+				{
+					ParticleModuleClasses.AddItem(*It);
+				}
 			}
 			else
 			{
-				if (!(*It == UParticleModuleUberBase::StaticClass()) &&
-					(*It != UParticleModuleSpawn::StaticClass()))
+				if (!(*It == UParticleModuleUberBase::StaticClass()))
 				{
 					ParticleModuleBaseClasses.AddItem(*It);
 				}
@@ -139,34 +142,6 @@ void WxCascade::InitParticleEmitterClasses()
 
 bool WxCascade::DuplicateEmitter(UParticleEmitter* SourceEmitter, UParticleSystem* DestSystem, UBOOL bShare)
 {
-	UObject* SourceOuter = SourceEmitter->GetOuter();
-	if (SourceOuter != DestSystem)
-	{
-		if (bShare == TRUE)
-		{
-			warnf(TEXT("Can't share modules across particle systems!"));
-			bShare = FALSE;
-		}
-	}
-
-	INT InsertionIndex = -1;
-	if (SourceOuter == DestSystem)
-	{
-		UParticleSystem* SourcePSys = Cast<UParticleSystem>(SourceOuter);
-		if (SourcePSys)
-		{
-			// Find the source emitter in the SourcePSys emitter array
-			for (INT CheckSourceIndex = 0; CheckSourceIndex < SourcePSys->Emitters.Num(); CheckSourceIndex++)
-			{
-				if (SourcePSys->Emitters(CheckSourceIndex) == SourceEmitter)
-				{
-					InsertionIndex = CheckSourceIndex + 1;
-					break;
-				}
-			}
-		}
-	}
-
 	// Find desired class of new module.
     UClass* NewEmitClass = SourceEmitter->GetClass();
 	if (NewEmitClass == UParticleSpriteEmitter::StaticClass())
@@ -177,6 +152,7 @@ bool WxCascade::DuplicateEmitter(UParticleEmitter* SourceEmitter, UParticleSyste
 		check(NewEmitter);
 
 		FString	NewName = SourceEmitter->GetEmitterName().ToString();
+		NewName += TEXT("_Dup");
 
 		NewEmitter->SetEmitterName(FName(*NewName));
 
@@ -184,8 +160,6 @@ bool WxCascade::DuplicateEmitter(UParticleEmitter* SourceEmitter, UParticleSyste
 		UObject*			DupObject;
 		UParticleLODLevel*	SourceLODLevel;
 		UParticleLODLevel*	NewLODLevel;
-		UParticleLODLevel*	PrevSourceLODLevel = NULL;
-		UParticleLODLevel*	PrevLODLevel = NULL;
 
 		NewEmitter->LODLevels.InsertZeroed(0, SourceEmitter->LODLevels.Num());
 		for (INT LODIndex = 0; LODIndex < SourceEmitter->LODLevels.Num(); LODIndex++)
@@ -195,51 +169,15 @@ bool WxCascade::DuplicateEmitter(UParticleEmitter* SourceEmitter, UParticleSyste
 			check(NewLODLevel);
 
 			NewLODLevel->Level					= SourceLODLevel->Level;
+			NewLODLevel->LevelSetting			= SourceLODLevel->LevelSetting;
+
 			NewLODLevel->bEnabled				= SourceLODLevel->bEnabled;
 
 			// The RequiredModule
-			if (bShare)
-			{
-				NewLODLevel->RequiredModule = SourceLODLevel->RequiredModule;
-			}
-			else
-			{
-				if ((LODIndex > 0) && (PrevSourceLODLevel->RequiredModule == SourceLODLevel->RequiredModule))
-				{
-					PrevLODLevel->RequiredModule->LODValidity |= (1 << LODIndex);
-					NewLODLevel->RequiredModule = PrevLODLevel->RequiredModule;
-				}
-				else
-				{
-					DupObject = GEditor->StaticDuplicateObject(SourceLODLevel->RequiredModule, SourceLODLevel->RequiredModule, DestSystem, TEXT("None"));
-					check(DupObject);
-					NewLODLevel->RequiredModule						= Cast<UParticleModuleRequired>(DupObject);
-					NewLODLevel->RequiredModule->ModuleEditorColor	= FColor::MakeRandomColor();
-					NewLODLevel->RequiredModule->LODValidity		= (1 << LODIndex);
-				}
-			}
-
-			// The SpawnModule
-			if (bShare)
-			{
-				NewLODLevel->SpawnModule = SourceLODLevel->SpawnModule;
-			}
-			else
-			{
-				if ((LODIndex > 0) && (PrevSourceLODLevel->SpawnModule == SourceLODLevel->SpawnModule))
-				{
-					PrevLODLevel->SpawnModule->LODValidity |= (1 << LODIndex);
-					NewLODLevel->SpawnModule = PrevLODLevel->SpawnModule;
-				}
-				else
-				{
-					DupObject = GEditor->StaticDuplicateObject(SourceLODLevel->SpawnModule, SourceLODLevel->SpawnModule, DestSystem, TEXT("None"));
-					check(DupObject);
-					NewLODLevel->SpawnModule					= Cast<UParticleModuleSpawn>(DupObject);
-					NewLODLevel->SpawnModule->ModuleEditorColor	= FColor::MakeRandomColor();
-					NewLODLevel->SpawnModule->LODValidity		= (1 << LODIndex);
-				}
-			}
+			DupObject = GEditor->StaticDuplicateObject(SourceLODLevel->RequiredModule, SourceLODLevel->RequiredModule, DestSystem, TEXT("None"));
+			check(DupObject);
+			NewLODLevel->RequiredModule						= Cast<UParticleModuleRequired>(DupObject);
+			NewLODLevel->RequiredModule->ModuleEditorColor	= FColor::MakeRandomColor();
 
 			// Copy each module
 			NewLODLevel->Modules.InsertZeroed(0, SourceLODLevel->Modules.Num());
@@ -252,20 +190,12 @@ bool WxCascade::DuplicateEmitter(UParticleEmitter* SourceEmitter, UParticleSyste
 				}
 				else
 				{
-					if ((LODIndex > 0) && (PrevSourceLODLevel->Modules(ModuleIndex) == SourceLODLevel->Modules(ModuleIndex)))
+					DupObject = GEditor->StaticDuplicateObject(SourceModule, SourceModule, DestSystem, TEXT("None"));
+					if (DupObject)
 					{
-						PrevLODLevel->Modules(ModuleIndex)->LODValidity |= (1 << LODIndex);
-						NewLODLevel->Modules(ModuleIndex) = PrevLODLevel->Modules(ModuleIndex);
-					}
-					else
-					{
-						DupObject = GEditor->StaticDuplicateObject(SourceModule, SourceModule, DestSystem, TEXT("None"));
-						if (DupObject)
-						{
-							UParticleModule* Module				= Cast<UParticleModule>(DupObject);
-							Module->ModuleEditorColor			= FColor::MakeRandomColor();
-							NewLODLevel->Modules(ModuleIndex)	= Module;
-						}
+						UParticleModule* Module				= Cast<UParticleModule>(DupObject);
+						Module->ModuleEditorColor			= FColor::MakeRandomColor();
+						NewLODLevel->Modules(ModuleIndex)	= Module;
 					}
 				}
 			}
@@ -279,20 +209,12 @@ bool WxCascade::DuplicateEmitter(UParticleEmitter* SourceEmitter, UParticleSyste
 				}
 				else
 				{
-					if ((LODIndex > 0) && (PrevSourceLODLevel->TypeDataModule == SourceLODLevel->TypeDataModule))
+					DupObject = GEditor->StaticDuplicateObject(SourceLODLevel->TypeDataModule, SourceLODLevel->TypeDataModule, DestSystem, TEXT("None"));
+					if (DupObject)
 					{
-						PrevLODLevel->TypeDataModule->LODValidity |= (1 << LODIndex);
-						NewLODLevel->TypeDataModule = PrevLODLevel->TypeDataModule;
-					}
-					else
-					{
-						DupObject = GEditor->StaticDuplicateObject(SourceLODLevel->TypeDataModule, SourceLODLevel->TypeDataModule, DestSystem, TEXT("None"));
-						if (DupObject)
-						{
-							UParticleModule* Module		= Cast<UParticleModule>(DupObject);
-							Module->ModuleEditorColor	= FColor::MakeRandomColor();
-							NewLODLevel->TypeDataModule	= Module;
-						}
+						UParticleModule* Module		= Cast<UParticleModule>(DupObject);
+						Module->ModuleEditorColor	= FColor::MakeRandomColor();
+						NewLODLevel->TypeDataModule	= Module;
 					}
 				}
 			}
@@ -300,9 +222,6 @@ bool WxCascade::DuplicateEmitter(UParticleEmitter* SourceEmitter, UParticleSyste
 			NewLODLevel->PeakActiveParticles	= SourceLODLevel->PeakActiveParticles;
 
 			NewEmitter->LODLevels(LODIndex)		= NewLODLevel;
-
-			PrevLODLevel = NewLODLevel;
-			PrevSourceLODLevel = SourceLODLevel;
 		}
 
 		//@todo. Compare against the destination system, and insert appropriate LOD levels where necessary
@@ -311,45 +230,59 @@ bool WxCascade::DuplicateEmitter(UParticleEmitter* SourceEmitter, UParticleSyste
 		if (DestSystem->Emitters.Num() > 0)
 		{
 			UParticleEmitter* DestEmitter = DestSystem->Emitters(0);
-			INT DestLODCount = DestEmitter->LODLevels.Num();
-			INT NewLODCount = NewEmitter->LODLevels.Num();
-			if (DestLODCount != NewLODCount)
-			{
-				debugf(TEXT("Generating existing LOD levels..."));
 
-				if (DestLODCount < NewLODCount)
+			debugf(TEXT("Generating existing LOD levels..."));
+
+			UParticleEmitter* OuterEmitter = DestEmitter;
+			UParticleEmitter* InnerEmitter = NewEmitter;
+
+			UINT OuterLODIndex = 0;
+			UINT OuterLastLODIndex = OuterEmitter->LODLevels.Num();
+			UINT InnerLODIndex = 0;
+			UINT InnerLastLODIndex = InnerEmitter->LODLevels.Num();
+
+			UParticleLODLevel* OuterLOD;
+			UParticleLODLevel* NextOuterLOD;
+			UParticleLODLevel* InnerLOD;
+			UParticleLODLevel* NextInnerLOD;
+
+			// Run through the destination emitter...
+			// If we find an LOD level that does NOT exist in the NewEmitter, add it
+			for (OuterLODIndex = 0; OuterLODIndex < OuterLastLODIndex - 1; OuterLODIndex++)
+			{
+				OuterLOD = OuterEmitter->LODLevels(OuterLODIndex);
+				NextOuterLOD = OuterEmitter->LODLevels(OuterLODIndex + 1);
+
+				InnerLastLODIndex = InnerEmitter->LODLevels.Num();
+				for (InnerLODIndex = 0; InnerLODIndex < InnerLastLODIndex - 1; InnerLODIndex++)
 				{
-					for (INT DestEmitIndex = 0; DestEmitIndex < DestSystem->Emitters.Num(); DestEmitIndex++)
+					InnerLOD = DestEmitter->LODLevels(InnerLODIndex);
+					NextInnerLOD = DestEmitter->LODLevels(InnerLODIndex + 1);
+
+					if (InnerLOD->LevelSetting == OuterLOD->LevelSetting)
 					{
-						UParticleEmitter* DestEmitter = DestSystem->Emitters(DestEmitIndex);
-						for (INT InsertIndex = DestLODCount; InsertIndex < NewLODCount; InsertIndex++)
-						{
-							DestEmitter->CreateLODLevel(InsertIndex);
-						}
-						DestEmitter->UpdateModuleLists();
+						// Level already exists... skip to the next one
+						debugf(TEXT("NewEmitter - LOD %3d exists  in DestEmitter!"), OuterLOD->LevelSetting);
+						continue;
 					}
-				}
-				else
-				{
-					for (INT InsertIndex = NewLODCount; InsertIndex < DestLODCount; InsertIndex++)
+
+					if ((OuterLOD->LevelSetting < NextInnerLOD->LevelSetting) &&
+						(OuterLOD->LevelSetting > InnerLOD->LevelSetting))
 					{
-						NewEmitter->CreateLODLevel(InsertIndex);
+						// Generate this level in the new emitter...
+						debugf(TEXT("NewEmitter - LOD %3d missing in DestEmitter!"), OuterLOD->LevelSetting);
 					}
 				}
 			}
+
+			// Now, run through the new emitter. The problem is, each emitter in the destination system 
+			// will have to be updated if required.
 		}
 
         NewEmitter->UpdateModuleLists();
 
 		// Add to selected emitter
-		if ((InsertionIndex >= 0) && (InsertionIndex < DestSystem->Emitters.Num()))
-		{
-			DestSystem->Emitters.InsertItem(NewEmitter, InsertionIndex);
-		}
-		else
-		{
-	        DestSystem->Emitters.AddItem(NewEmitter);
-		}
+        DestSystem->Emitters.AddItem(NewEmitter);
 	}
 	else
 	{
@@ -371,7 +304,7 @@ bool WxCascade::BeginTransaction(const TCHAR* pcTransaction)
 		return FALSE;
 	}
 
-	GEditor->BeginTransaction(pcTransaction);
+	GEditor->Trans->Begin(pcTransaction);
 	kTransactionName = FString(pcTransaction);
 	bTransactionInProgress = TRUE;
 
@@ -395,7 +328,7 @@ bool WxCascade::EndTransaction(const TCHAR* pcTransaction)
 		return FALSE;
 	}
 
-	GEditor->EndTransaction();
+	GEditor->Trans->End();
 
 	kTransactionName = TEXT("");
 	bTransactionInProgress = FALSE;
@@ -444,14 +377,14 @@ void WxCascade::ModifyEmitter(UParticleEmitter* Emitter)
 
 void WxCascade::CascadeUndo()
 {
-	GEditor->UndoTransaction();
+	GEditor->Trans->Undo();
 
 	CascadeTouch();
 }
 
 void WxCascade::CascadeRedo()
 {
-	GEditor->RedoTransaction();
+	GEditor->Trans->Redo();
 
 	CascadeTouch();
 }
@@ -464,18 +397,120 @@ void WxCascade::CascadeTouch()
 		UParticleEmitter* pkEmitter = PartSys->Emitters(ii);
 		pkEmitter->UpdateModuleLists();
 	}
-	UpdateLODLevelControls();
 	PartSysComp->ResetParticles();
 	PartSysComp->InitializeSystem();
 	// 'Refresh' the viewport
 	EmitterEdVC->Viewport->Invalidate();
-	CurveEd->CurveChanged();
 }
 
-void WxCascade::UpdateLODLevelControls()
+void WxCascade::FillLODCombo()
 {
-	INT CurrentLODLevel = GetCurrentlySelectedLODLevelIndex();
-	SetLODValue(CurrentLODLevel);
+	if (!ToolBar)
+	{
+		return;
+	}
+
+	ToolBar->LODCombo->Clear();
+
+	// Add the strings and data for each LOD level
+	ToolBar->LODCombo->Append(wxString(*LocalizeUnrealEd("LODUnset")));
+
+	if (PartSys && (PartSys->Emitters.Num() > 0) && (PartSys->Emitters(0) != NULL))
+	{
+		// Grab emitter 0.
+		UParticleEmitter* Emitter = PartSys->Emitters(0);
+		check(Emitter);
+
+		for (INT LODIndex = 0; LODIndex < Emitter->LODLevels.Num(); LODIndex++)
+		{
+			UParticleLODLevel* LODLevel = Emitter->LODLevels(LODIndex);
+			if (LODLevel)
+			{
+				if (LODLevel->LevelSetting == 0)
+				{
+					ToolBar->LODCombo->Append(wxString(*LocalizeUnrealEd("LODHighest")));
+				}
+				else
+				if (LODLevel->LevelSetting == 100)
+				{
+					ToolBar->LODCombo->Append(wxString(*LocalizeUnrealEd("LODLowest")));
+				}
+				else
+				{
+					FString	ValueString	= FString::Printf(TEXT("%s %d"), 
+						*LocalizeUnrealEd("CascadeLODLabel"), 
+						LODLevel->LevelSetting);
+					ToolBar->LODCombo->Append(wxString(*ValueString));
+				}
+			}
+		}
+	}
+	else
+	{
+		ToolBar->LODCombo->Append(wxString(*LocalizeUnrealEd("LODHighest")));
+		ToolBar->LODCombo->Append(wxString(*LocalizeUnrealEd("LODLowest")));
+	}
+
+	UpdateLODCombo();
+}
+
+void WxCascade::UpdateLODCombo()
+{
+	if (!ToolBar)
+	{
+		return;
+	}
+
+	// Grab the settings
+	INT		Value	= ToolBar->LODSlider->GetValue();
+	FString	Compare	= FString::Printf(TEXT("%s %d"), *LocalizeUnrealEd("CascadeLODLabel"), Value);
+
+	INT SetIndex	= -1;
+	// Set the combo
+	for (INT Index = 0; Index < ToolBar->LODCombo->GetCount(); Index++)
+	{
+		FString	ComboString	= FString(ToolBar->LODCombo->GetString(Index));
+		if (Value == 100)
+		{
+			if (appStrcmp(*ComboString, *LocalizeUnrealEd("LODLowest")) == 0)
+			{
+				SetIndex	= Index;
+				break;
+			}
+		}
+		else
+		if (Value == 0)
+		{
+			if (appStrcmp(*ComboString, *LocalizeUnrealEd("LODHighest")) == 0)
+			{
+				SetIndex	= Index;
+				break;
+			}
+		}
+		else
+		{
+			if (appStrcmp(*ComboString, *Compare) == 0)
+			{
+				SetIndex	= Index;
+				break;
+			}
+		}
+	}
+
+	if (SetIndex == -1)
+	{
+		ToolBar->LODCombo->SetSelection(0);
+	}
+	else
+	{
+		ToolBar->LODCombo->SetSelection(SetIndex);
+	}
+	
+	// Set the LOD level on the particle system
+	if (PartSysComp)
+	{
+		PartSysComp->SetEditorLODLevel(Value);
+	}
 }
 
 // PostProces
@@ -574,111 +609,27 @@ void WxCascade::UpdatePostProcessChain()
 }
 
 /**
- *	Return the currently selected LOD level
- *
- *	@return	INT		The currently selected LOD level...
- */
-INT WxCascade::GetCurrentlySelectedLODLevelIndex()
-{
-	if (ToolBar)
-	{
-		FString CurrLODText = ToolBar->LODCurrent->GetValue().c_str();
-		INT SetLODLevelIndex = appAtoi(*CurrLODText) - 1;
-		if (SetLODLevelIndex < 0)
-		{
-			SetLODLevelIndex = 0;
-		}
-		else
-		{
-			if (PartSys && (PartSys->Emitters.Num() > 0))
-			{
-				UParticleEmitter* Emitter = PartSys->Emitters(0);
-				if (Emitter)
-				{
-					if (SetLODLevelIndex >= Emitter->LODLevels.Num())
-					{
-						SetLODLevelIndex = Emitter->LODLevels.Num() - 1;
-					}
-				}
-			}
-			else
-			{
-				SetLODLevelIndex = 0;
-			}
-		}
-
-		return SetLODLevelIndex;
-	}
-
-	return -1;
-}
-
-/**
- *	Return the currently selected LOD level
- *
- *	@return	UParticleLODLevel*	The currently selected LOD level...
- */
-UParticleLODLevel* WxCascade::GetCurrentlySelectedLODLevel()
-{
-	INT CurrentLODLevel = GetCurrentlySelectedLODLevelIndex();
-	if ((CurrentLODLevel >= 0) && SelectedEmitter)
-	{
-		return SelectedEmitter->GetLODLevel(CurrentLODLevel);
-	}
-
-	return NULL;
-}
-
-/**
- *	Return the currently selected LOD level
- *
- *	@param	InEmitter			The emitter to retrieve it from.
- *	@return	UParticleLODLevel*	The currently selected LOD level.
- */
-UParticleLODLevel* WxCascade::GetCurrentlySelectedLODLevel(UParticleEmitter* InEmitter)
-{
-	if (InEmitter)
-	{
-		UParticleEmitter* SaveSelectedEmitter = SelectedEmitter;
-		SelectedEmitter = InEmitter;
-		UParticleLODLevel* ReturnLODLevel = GetCurrentlySelectedLODLevel();
-		SelectedEmitter = SaveSelectedEmitter;
-		return ReturnLODLevel;
-	}
-
-	return NULL;
-}
-
-/**
  */
 void WxCascade::SetLODValue(INT LODSetting)
 {
 	if (ToolBar)
 	{
-		FString	ValueStr = FString::Printf(TEXT("%d"), LODSetting + 1);
-		ToolBar->LODCurrent->SetValue(*ValueStr);
-		INT LODCount = PartSys ? (PartSys->Emitters.Num() > 0) ? PartSys->Emitters(0)->LODLevels.Num() : -1 : -2;
-		ValueStr = FString::Printf(TEXT("Total = %d"), LODCount);
-		ToolBar->LODTotal->SetValue(*ValueStr);
+		FString	ValueStr = FString::Printf(TEXT("%d"), LODSetting);
+		ToolBar->LODSetting->SetValue(*ValueStr);
+		ToolBar->LODSlider->SetValue(LODSetting);
 	}
 
-	if (LODSetting >= 0)
+	if (PartSys)
 	{
-		if (PartSys)
-		{
-			PartSys->EditorLODSetting	= LODSetting;
-		}
-		if (PartSysComp)
-		{
-			PartSysComp->EditorLODLevel = LODSetting;
-			PartSysComp->SetLODLevel(LODSetting);
-		}
+		check(LODSetting >= 0);
+		PartSys->EditorLODSetting	= LODSetting;
 	}
 }
 
-BEGIN_EVENT_TABLE(WxCascade, WxTrackableFrame)
+BEGIN_EVENT_TABLE(WxCascade, wxFrame)
 	EVT_SIZE(WxCascade::OnSize)
 	EVT_MENU(IDM_CASCADE_RENAME_EMITTER, WxCascade::OnRenameEmitter)
+//	EVT_MENU_RANGE( IDM_CASCADE_NEW_SPRITEEMITTER, IDM_CASCADE_NEW_TRAILEMITTER, WxCascade::OnNewEmitter )
 	EVT_MENU_RANGE(	IDM_CASCADE_NEW_EMITTER_START, IDM_CASCADE_NEW_EMITTER_END, WxCascade::OnNewEmitter )
 	EVT_MENU(IDM_CASCADE_SELECT_PARTICLESYSTEM, WxCascade::OnSelectParticleSystem)
 	EVT_MENU(IDM_CASCADE_PSYS_NEW_EMITTER_BEFORE, WxCascade::OnNewEmitterBefore)
@@ -690,9 +641,6 @@ BEGIN_EVENT_TABLE(WxCascade, WxTrackableFrame)
 	EVT_MENU( IDM_CASCADE_DELETE_MODULE, WxCascade::OnDeleteModule )
 	EVT_MENU( IDM_CASCADE_ENABLE_MODULE, WxCascade::OnEnableModule )
 	EVT_MENU( IDM_CASCADE_RESET_MODULE, WxCascade::OnResetModule )
-	EVT_MENU( IDM_CASCADE_MODULE_DUPHIGHEST, WxCascade::OnModuleDupHighest )
-	EVT_MENU( IDM_CASCADE_MODULE_SHAREHIGH, WxCascade::OnModuleShareHigher )
-	EVT_MENU( IDM_CASCADE_MODULE_DUPHIGH, WxCascade::OnModuleDupHigher )
 	EVT_MENU(IDM_CASCADE_DUPLICATE_EMITTER, WxCascade::OnDuplicateEmitter)
 	EVT_MENU(IDM_CASCADE_DUPLICATE_SHARE_EMITTER, WxCascade::OnDuplicateEmitter)
 	EVT_MENU( IDM_CASCADE_DELETE_EMITTER, WxCascade::OnDeleteEmitter )
@@ -708,7 +656,6 @@ BEGIN_EVENT_TABLE(WxCascade, WxTrackableFrame)
 	EVT_TOOL( IDM_CASCADE_ORBITMODE, WxCascade::OnOrbitMode )
 	EVT_TOOL(IDM_CASCADE_WIREFRAME, WxCascade::OnWireframe)
 	EVT_TOOL(IDM_CASCADE_BOUNDS, WxCascade::OnBounds)
-	EVT_TOOL_RCLICKED(IDM_CASCADE_BOUNDS, WxCascade::OnBoundsRightClick)
 	EVT_TOOL(IDM_CASCADE_POSTPROCESS, WxCascade::OnPostProcess)
 	EVT_TOOL(IDM_CASCADE_TOGGLEGRID, WxCascade::OnToggleGrid)
 	EVT_TOOL(IDM_CASCADE_PLAY, WxCascade::OnPlay)
@@ -725,10 +672,12 @@ BEGIN_EVENT_TABLE(WxCascade, WxTrackableFrame)
 	EVT_TOOL(IDM_CASCADE_UNDO, WxCascade::OnUndo)
 	EVT_TOOL(IDM_CASCADE_REDO, WxCascade::OnRedo)
 	EVT_TOOL(IDM_CASCADE_PERFORMANCE_CHECK, WxCascade::OnPerformanceCheck)
+	EVT_COMMAND_SCROLL_ENDSCROLL(IDM_CASCADE_LOD_SLIDER, WxCascade::OnLODSlider)
+	EVT_TEXT(IDM_CASCADE_LOD_SETTING, WxCascade::OnLODSetting)
+	EVT_COMBOBOX(IDM_CASCADE_LOD_COMBO, WxCascade::OnLODCombo)
 	EVT_TOOL(IDM_CASCADE_LOD_LOW, WxCascade::OnLODLow)
 	EVT_TOOL(IDM_CASCADE_LOD_LOWER, WxCascade::OnLODLower)
-	EVT_TOOL(IDM_CASCADE_LOD_ADDBEFORE, WxCascade::OnLODAddBefore)
-	EVT_TOOL(IDM_CASCADE_LOD_ADDAFTER, WxCascade::OnLODAddAfter)
+	EVT_TOOL(IDM_CASCADE_LOD_ADD, WxCascade::OnLODAdd)
 	EVT_TOOL(IDM_CASCADE_LOD_HIGHER, WxCascade::OnLODHigher)
 	EVT_TOOL(IDM_CASCADE_LOD_HIGH, WxCascade::OnLODHigh)
 	EVT_TOOL(IDM_CASCADE_LOD_DELETE, WxCascade::OnLODDelete)
@@ -755,7 +704,7 @@ END_EVENT_TABLE()
 #define CASCADE_NUM_SASHES		4
 
 WxCascade::WxCascade(wxWindow* InParent, wxWindowID InID, UParticleSystem* InPartSys) : 
-	WxTrackableFrame(InParent, InID, TEXT(""), wxDefaultPosition, wxDefaultSize, wxDEFAULT_FRAME_STYLE | wxFRAME_FLOAT_ON_PARENT | wxFRAME_NO_TASKBAR, 
+	wxFrame(InParent, InID, TEXT(""), wxDefaultPosition, wxDefaultSize, wxDEFAULT_FRAME_STYLE | wxFRAME_FLOAT_ON_PARENT | wxFRAME_NO_TASKBAR, 
 		InPartSys ? *(InPartSys->GetPathName()) : TEXT("EMPTY")),
 	FDockingParent(this),
 	MenuBar(NULL),
@@ -798,8 +747,6 @@ WxCascade::WxCascade(wxWindow* InParent, wxWindowID InID, UParticleSystem* InPar
 					LODLevel->SetFlags(RF_Transactional);
 					check(LODLevel->RequiredModule);
 					LODLevel->RequiredModule->SetFlags(RF_Transactional);
-					check(LODLevel->SpawnModule);
-					LODLevel->SpawnModule->SetFlags(RF_Transactional);
 					for (INT jj = 0; jj < LODLevel->Modules.Num(); jj++)
 					{
 						UParticleModule* pkModule = LODLevel->Modules(jj);
@@ -868,12 +815,13 @@ WxCascade::WxCascade(wxWindow* InParent, wxWindowID InID, UParticleSystem* InPar
 
 	// Create Docking Windows
 	{
-		AddDockingWindow(PropertyWindow, FDockingParent::DH_Bottom, *FString::Printf( LocalizeSecure(LocalizeUnrealEd(TEXT("PropertiesCaption_F")), *PartSys->GetName()) ), *LocalizeUnrealEd(TEXT("Properties")) );
-		AddDockingWindow(CurveEd, FDockingParent::DH_Bottom, *FString::Printf( LocalizeSecure(LocalizeUnrealEd(TEXT("CurveEditorCaption_F")), *PartSys->GetName()) ), *LocalizeUnrealEd(TEXT("CurveEditor")) );
-		AddDockingWindow(PreviewWindow, FDockingParent::DH_Left, *FString::Printf( LocalizeSecure(LocalizeUnrealEd(TEXT("PreviewCaption_F")), *PartSys->GetName()) ), *LocalizeUnrealEd(TEXT("Preview")) );
+		AddDockingWindow(PropertyWindow, FDockingParent::DH_Bottom, *FString::Printf( LocalizeSecure(LocalizeUnrealEd("PropertiesCaption_F"), *PartSys->GetName()) ), *LocalizeUnrealEd("Properties") );
+		AddDockingWindow(CurveEd, FDockingParent::DH_Bottom, *FString::Printf( LocalizeSecure(LocalizeUnrealEd("CurveEditorCaption_F"), *PartSys->GetName()) ), *LocalizeUnrealEd("CurveEditor") );
+		AddDockingWindow(PreviewWindow, FDockingParent::DH_Left, *FString::Printf( LocalizeSecure(LocalizeUnrealEd("PreviewCaption_F"), *PartSys->GetName()) ), *LocalizeUnrealEd("Preview") );
 		
 		SetDockHostSize(FDockingParent::DH_Left, 500);
 
+		// (this editor's docking: the emitter editor fills what the docked windows leave)
 		AddDockingWindow( EmitterEdWindow, FDockingParent::DH_None, NULL );
 
 		// Try to load a existing layout for the docking windows.
@@ -889,6 +837,7 @@ WxCascade::WxCascade(wxWindow* InParent, wxWindowID InID, UParticleSystem* InPar
 	ToolBar	= NULL;
 	ToolBar = new WxCascadeToolBar( this, -1 );
 	SetToolBar( ToolBar );
+	FillLODCombo();
 
 	// Set window title to particle system we are editing.
 	SetTitle( *FString::Printf( LocalizeSecure(LocalizeUnrealEd("CascadeCaption_F"), *PartSys->GetName()) ) );
@@ -904,26 +853,75 @@ WxCascade::WxCascade(wxWindow* InParent, wxWindowID InID, UParticleSystem* InPar
 	TArray<wxAcceleratorEntry> Entries;
 	// Allow derived classes an opportunity to register accelerator keys.
 	// Bind SPACE to reset.
-	if (EditorOptions->bUseSpaceBarResetInLevel == FALSE)
-	{
-		Entries.AddItem(wxAcceleratorEntry(wxACCEL_NORMAL, WXK_SPACE, IDM_CASCADE_RESETSYSTEM));
-	}
-	else
-	{
-		Entries.AddItem(wxAcceleratorEntry(wxACCEL_NORMAL, WXK_SPACE, IDM_CASCADE_RESETINLEVEL));
-	}
+	Entries.AddItem(wxAcceleratorEntry(wxACCEL_NORMAL, WXK_SPACE, IDM_CASCADE_RESETSYSTEM));
 	// Create the new table with these.
 	SetAcceleratorTable(wxAcceleratorTable(Entries.Num(),Entries.GetTypedData()));
 
 	PartSysComp->InitializeSystem();
 	PartSysComp->ActivateSystem();
-
-	UpdateLODLevelControls();
 }
 
 WxCascade::~WxCascade()
 {
-	GEditor->ResetTransaction(TEXT("QuitCascade"));
+	if (PartSys)
+	{
+		UPackage* Package = PartSys->GetOutermost();
+		if (Package && (Package->IsDirty() == TRUE))
+		{
+			for (INT EmitterIndex = 0; EmitterIndex < PartSys->Emitters.Num(); EmitterIndex++)
+			{
+				UParticleEmitter* Emitter = PartSys->Emitters(EmitterIndex);
+				if (Emitter)
+				{
+					// Check the LOD levels to see if they are unedited.
+					// If so, re-generate the lowest.
+					if (Emitter->LODLevels.Num() == 2)
+					{
+						// There are only two levels, so it is likely unedited.
+						UBOOL bRegenerate = TRUE;
+						UParticleLODLevel* LODLevel = Emitter->LODLevels(1);
+						if (LODLevel)
+						{
+							if (LODLevel->RequiredModule->bEditable == TRUE)
+							{
+								bRegenerate = FALSE;
+							}
+							else
+							{
+								for (INT ModuleIndex = 0; ModuleIndex < LODLevel->Modules.Num(); ModuleIndex++)
+								{
+									UParticleModule* Module = LODLevel->Modules(ModuleIndex);
+									if (Module)
+									{
+										if (Module->bEditable == TRUE)
+										{
+											bRegenerate = FALSE;
+											break;
+										}
+									}
+								}
+							}
+
+							if (bRegenerate == TRUE)
+							{
+								Emitter->LODLevels.Remove(1);
+								// The re-generation will happen below...
+								if (Emitter->AutogenerateLowestLODLevel(PartSys->bRegenerateLODDuplicate) == TRUE)
+								{
+									Emitter->UpdateModuleLists();
+								}
+
+								wxCommandEvent DummyEvent;
+								OnResetInLevel(DummyEvent);
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	GEditor->Trans->Reset(TEXT("QuitCascade"));
 
 	// Save the desired window position to the .ini file
 	FWindowUtil::SavePosSize(TEXT("CascadeEditor"), this);
@@ -975,14 +973,6 @@ WxCascade::~WxCascade()
 	delete PropertyWindow;
 }
 
-/**
- * This function is called when the window has been selected from within the ctrl + tab dialog.
- */
-void WxCascade::OnSelected()
-{
-	Raise();
-}
-
 wxToolBar* WxCascade::OnCreateToolBar(long style, wxWindowID id, const wxString& name)
 {
 	if (name == TEXT("Cascade"))
@@ -991,7 +981,7 @@ wxToolBar* WxCascade::OnCreateToolBar(long style, wxWindowID id, const wxString&
 	wxToolBar*	ReturnToolBar = OnCreateToolBar(style, id, name);
 	if (ReturnToolBar)
 	{
-		UpdateLODLevelControls();
+		FillLODCombo();
 	}
 
 	return ReturnToolBar;
@@ -1069,8 +1059,6 @@ void WxCascade::PreEditCurve(TArray<UObject*> CurvesAboutToChange)
 
 //	InterpEdTrans->BeginSpecial(*LocalizeUnrealEd("CurveEdit"));
 	BeginTransaction(*LocalizeUnrealEd("CurveEdit"));
-	ModifyParticleSystem();
-	ModifySelectedObjects();
 
 	// Call Modify on all tracks with keys selected
 	for (INT i = 0; i < CurvesAboutToChange.Num(); i++)
@@ -1079,13 +1067,11 @@ void WxCascade::PreEditCurve(TArray<UObject*> CurvesAboutToChange)
 		UDistributionFloat* DistFloat = Cast<UDistributionFloat>(CurvesAboutToChange(i));
 		if (DistFloat)
 		{
-			DistFloat->SetFlags(RF_Transactional);
 			DistFloat->Modify();
 		}
 		UDistributionVector* DistVector = Cast<UDistributionVector>(CurvesAboutToChange(i));
 		if (DistVector)
 		{
-			DistVector->SetFlags(RF_Transactional);
 			DistVector->Modify();
 		}
 	}
@@ -1156,8 +1142,10 @@ void WxCascade::OnRenameEmitter(wxCommandEvent& In)
 	WxDlgGenericStringEntry dlg;
 	if (dlg.ShowModal(TEXT("RenameEmitter"), TEXT("Name"), *CurrentName.ToString()) == wxID_OK)
 	{
+//		element->Modify();
 		FName newName = FName(*(dlg.GetEnteredString()));
 		SelectedEmitter->SetEmitterName(newName);
+//		element->Rename(*newElementName,Container);
 	}
 
 	PartSysComp->PostEditChange(NULL);
@@ -1235,15 +1223,15 @@ void WxCascade::OnNewEmitter(wxCommandEvent& In)
 				UParticleLODLevel* NewLOD_Prev = NewEmitter->LODLevels(0);
 				UParticleLODLevel* NewLOD_Next = NewEmitter->LODLevels(1);
 
-				check(NewLOD_Prev);
-				check(NewLOD_Next);
+				check(NewLOD_Prev && (NewLOD_Prev->LevelSetting == 0));
+				check(NewLOD_Next && (NewLOD_Next->LevelSetting == 100));
 
 				for (INT LODIndex = 1; LODIndex < ExistingEmitter->LODLevels.Num() - 1; LODIndex++)
 				{
 					ExistingLOD = ExistingEmitter->LODLevels(LODIndex);
 
 					// Add this one
-					INT ResultIndex = NewEmitter->CreateLODLevel(ExistingLOD->Level, TRUE);
+					INT ResultIndex = NewEmitter->CreateLODLevel(ExistingLOD->LevelSetting, TRUE);
 
 					UParticleLODLevel* NewLODLevel	= NewEmitter->LODLevels(ResultIndex);
 					check(NewLODLevel);
@@ -1266,8 +1254,6 @@ void WxCascade::OnNewEmitter(wxCommandEvent& In)
 					LODLevel->SetFlags(RF_Transactional);
 					check(LODLevel->RequiredModule);
 					LODLevel->RequiredModule->SetFlags(RF_Transactional);
-					check(LODLevel->SpawnModule);
-					LODLevel->SpawnModule->SetFlags(RF_Transactional);
 					for (INT jj = 0; jj < LODLevel->Modules.Num(); jj++)
 					{
 						UParticleModule* pkModule = LODLevel->Modules(jj);
@@ -1492,11 +1478,13 @@ void WxCascade::OnConvertRainEmitter(wxCommandEvent& In)
 			UParticleLODLevel* LODLevel = SelectedEmitter->LODLevels(0);
 			UBOOL bEnabledSave	= LODLevel->bEnabled;
 			LODLevel->bEnabled = FALSE;
+//			SelectedEmitter->bEnabled = FALSE;
 			if (!DuplicateEmitter(SelectedEmitter, PartSys))
 			{
 				check(!TEXT("BAD DUPLICATE IN UBER-RAIN CONVERSION!"));
 			}
 			LODLevel->bEnabled = bEnabledSave;
+//			SelectedEmitter->bEnabled	= LODLevel->bEnabled;
 
 			// Convert it
 			if (RainBase->ConvertToUberModule(SelectedEmitter) == TRUE)
@@ -1570,24 +1558,6 @@ void WxCascade::OnEnableModule(wxCommandEvent& In)
 void WxCascade::OnResetModule(wxCommandEvent& In)
 {
 	ResetSelectedModule();
-}
-
-void WxCascade::OnModuleDupHighest( wxCommandEvent& In )
-{
-	DupHighestSelectedModule();
-}
-
-void WxCascade::OnModuleDupHigher( wxCommandEvent& In )
-{
-	DupHigherSelectedModule();
-}
-
-/**
- *	Set the module to the SAME module in the next higher LOD level.
- */
-void WxCascade::OnModuleShareHigher( wxCommandEvent& In )
-{
-	ShareHigherSelectedModule();
 }
 
 void WxCascade::OnMenuSimSpeed(wxCommandEvent& In)
@@ -1682,11 +1652,6 @@ void WxCascade::OnResetSystem(wxCommandEvent& In)
 			PreviewVC->PreviewScene.AddComponent(PartSysComp, FMatrix::Identity);
 		}
 	}
-
-	if (PartSys)
-	{
-		PartSys->CalculateMaxActiveParticleCounts();
-	}
 }
 
 void WxCascade::OnResetInLevel(wxCommandEvent& In)
@@ -1697,9 +1662,6 @@ void WxCascade::OnResetInLevel(wxCommandEvent& In)
 		if (It->Template == PartSysComp->Template)
 		{
 			UParticleSystemComponent* PSysComp = *It;
-
-			// Force a recache of the view relevance
-			PSysComp->bIsViewRelevanceDirty = TRUE;
 
 			PSysComp->ResetParticles();
 			PSysComp->ActivateSystem();
@@ -1836,22 +1798,26 @@ void WxCascade::OnRegenerateLowestLOD(wxCommandEvent& In)
 			}
 		}
 
+		wxCommandEvent DummyEvent;
+		OnResetInLevel(DummyEvent);
+
 		check(TransactionInProgress());
 		EndTransaction(TEXT("CascadeRegenerateLowestLOD"));
 
 		// Re-fill the LODCombo so that deleted LODLevels are removed.
+		FillLODCombo();
 		EmitterEdVC->Viewport->Invalidate();
 		PropertyWindow->Rebuild();
-
-		wxCommandEvent DummyEvent;
-		OnResetInLevel(DummyEvent);
+		if (PartSysComp)
+		{
+			PartSysComp->ResetParticles();
+			PartSysComp->InitializeSystem();
+		}
 	}
 	else
 	{
 		debugf(TEXT("CANCELLED Regenerate Lowest LOD levels!"));
 	}
-
-	UpdateLODLevelControls();
 }
 
 /**
@@ -1925,6 +1891,7 @@ void WxCascade::OnRegenerateLowestLODDuplicateHighest(wxCommandEvent& In)
 		EndTransaction(TEXT("CascadeRegenerateLowestLOD"));
 
 		// Re-fill the LODCombo so that deleted LODLevels are removed.
+		FillLODCombo();
 		EmitterEdVC->Viewport->Invalidate();
 		PropertyWindow->Rebuild();
 		if (PartSysComp)
@@ -1937,8 +1904,6 @@ void WxCascade::OnRegenerateLowestLODDuplicateHighest(wxCommandEvent& In)
 	{
 		debugf(TEXT("CANCELLED Regenerate Lowest LOD levels!"));
 	}
-
-	UpdateLODLevelControls();
 }
 
 void WxCascade::OnSavePackage(wxCommandEvent& In)
@@ -2032,26 +1997,6 @@ void WxCascade::OnBounds(wxCommandEvent& In)
 {
 	bBounds = In.IsChecked();
 	PreviewVC->bBounds = bBounds;
-}
-
-void WxCascade::OnBoundsRightClick(wxCommandEvent& In)
-{
-	if ((PartSys != NULL) && (PartSysComp != NULL))
-	{
-		if (appMsgf(AMT_YesNo, *LocalizeUnrealEd("Casc_SetFixedBounds")))
-		{
-			BeginTransaction(TEXT("CascadeSetFixedBounds"));
-
-			// Grab the current bounds of the PSysComp & set it on the PSystem itself
-			PartSys->FixedRelativeBoundingBox.Min = PartSysComp->Bounds.GetBoxExtrema(0);
-			PartSys->FixedRelativeBoundingBox.Max = PartSysComp->Bounds.GetBoxExtrema(0);
-			PartSys->bUseFixedRelativeBoundingBox = TRUE;
-
-			PartSys->MarkPackageDirty();
-
-			EndTransaction(TEXT("CascadeSetFixedBounds"));
-		}
-	}
 }
 
 /**
@@ -2358,6 +2303,107 @@ void WxCascade::OnPerformanceCheck(wxCommandEvent& In)
 	debugf(TEXT("PERFORMANCE CHECK!"));
 }
 
+void WxCascade::OnLODSlider(wxScrollEvent& In)
+{
+	if (!ToolBar || !PartSys || (PartSys->Emitters.Num() == 0))
+	{
+		return;
+	}
+
+	//
+	INT	Value	= ToolBar->LODSlider->GetValue();
+
+	FString	ValueStr = FString::Printf(TEXT("%d"), Value);
+	ToolBar->LODSetting->SetValue(*ValueStr);
+
+	UpdateLODCombo();
+
+	this->PartSys->EditorLODSetting	= Value;
+	SetSelectedModule(SelectedEmitter, SelectedModule);
+	EmitterEdVC->Viewport->Invalidate();
+}
+
+void WxCascade::OnLODSetting(wxCommandEvent& In)
+{
+	if (!ToolBar || !PartSys || (PartSys->Emitters.Num() == 0))
+	{
+		return;
+	}
+
+	// Get the setting
+	INT	Value	= appAtoi(In.GetString());
+	// Verify
+	if (Value < 0)
+	{
+		ToolBar->LODSetting->SetValue(TEXT("0"));
+		Value	= 0;
+	}
+	else
+	if (Value > 100)
+	{
+		ToolBar->LODSetting->SetValue(TEXT("100"));
+		Value	= 100;
+	}
+
+	ToolBar->LODSlider->SetValue(Value);
+
+	UpdateLODCombo();
+
+	this->PartSys->EditorLODSetting	= Value;
+	SetSelectedModule(SelectedEmitter, SelectedModule);
+	EmitterEdVC->Viewport->Invalidate();
+}
+
+void WxCascade::OnLODCombo(wxCommandEvent& In)
+{
+	if (!ToolBar || !PartSys || (PartSys->Emitters.Num() == 0))
+	{
+		return;
+	}
+
+	INT	Value	= -1;
+	INT	Index	= ToolBar->LODCombo->GetSelection();
+	if (Index > 0)
+	{
+		FString	ComboString	= FString(ToolBar->LODCombo->GetString(Index));
+		if (appStrcmp(*ComboString, TEXT("LOD Unset")) == 0)
+		{
+			// Leave the value where it is...
+		}
+		else
+		if (appStrcmp(*ComboString, *LocalizeUnrealEd("LODLowest")) == 0)
+		{
+			Value	= 100;
+		}
+		else
+		if (appStrcmp(*ComboString, *LocalizeUnrealEd("LODHighest")) == 0)
+		{
+			Value	= 0;
+		}
+		else
+		{
+			// Parse off the LOD level index. Grab the information from the particle system component.
+			FString	LODString;
+			FString	ValueString;
+
+			ComboString.Split(*LocalizeUnrealEd("CascadeLODLabel"), &LODString, &ValueString);
+			Value	= appAtoi(*ValueString);
+		}
+	}
+
+	if (Value != -1)
+	{
+		FString	ValueStr = FString::Printf(TEXT("%d"), Value);
+		ToolBar->LODSetting->SetValue(*ValueStr);
+		ToolBar->LODSlider->SetValue(Value);
+
+		PartSys->EditorLODSetting	= Value;
+		SetSelectedModule(SelectedEmitter, SelectedModule);
+	}
+
+	EmitterEdVC->Viewport->Invalidate();
+}
+
 void WxCascade::OnLODLow(wxCommandEvent& In)
 {
 	if (!ToolBar || !PartSys || (PartSys->Emitters.Num() == 0))
@@ -2365,9 +2411,16 @@ void WxCascade::OnLODLow(wxCommandEvent& In)
 		return;
 	}
 
-	INT	Value = PartSys->Emitters(0)->LODLevels.Num() - 1;
+	INT	Value = 100;
 
 	SetLODValue(Value);
+/***
+	FString	ValueStr = FString::Printf(TEXT("%d"), Value);
+	ToolBar->LODSetting->SetValue(*ValueStr);
+	ToolBar->LODSlider->SetValue(Value);
+
+	this->PartSys->EditorLODSetting	= Value;
+***/
 	SetSelectedModule(SelectedEmitter, SelectedModule);
 	EmitterEdVC->Viewport->Invalidate();
 }
@@ -2379,7 +2432,8 @@ void WxCascade::OnLODLower(wxCommandEvent& In)
 		return;
 	}
 
-	INT	LODValue = GetCurrentlySelectedLODLevelIndex();
+	INT	LODValue	= ToolBar->LODSlider->GetValue();
+
 	// Find the next lower LOD...
 	// We can use any emitter, since they will all have the same number of LOD levels
 	UParticleEmitter* Emitter	= PartSys->Emitters(0);
@@ -2390,9 +2444,9 @@ void WxCascade::OnLODLower(wxCommandEvent& In)
 			UParticleLODLevel* LODLevel	= Emitter->LODLevels(LODIndex);
 			if (LODLevel)
 			{
-				if (LODLevel->Level > LODValue)
+				if (LODLevel->LevelSetting > LODValue)
 				{
-					SetLODValue(LODLevel->Level);
+					SetLODValue(LODLevel->LevelSetting);
 					SetSelectedModule(SelectedEmitter, SelectedModule);
 					EmitterEdVC->Viewport->Invalidate();
 					break;
@@ -2402,125 +2456,126 @@ void WxCascade::OnLODLower(wxCommandEvent& In)
 	}
 }
 
-void WxCascade::OnLODAddBefore(wxCommandEvent& In)
+void WxCascade::OnLODAdd(wxCommandEvent& In)
 {
-	if (PartSys == NULL)
+	if (!ToolBar || !PartSys || (PartSys->Emitters.Num() == 0))
 	{
 		return;
 	}
 
-	// See if there is already a LOD level for this value...
-	if (PartSys->Emitters.Num() > 0)
-	{
-		UParticleEmitter* FirstEmitter = PartSys->Emitters(0);
-		if (FirstEmitter)
-		{
-			if (FirstEmitter->LODLevels.Num() >= 8)
-			{
-				appMsgf(AMT_OK, *(LocalizeUnrealEd("CascadeTooManyLODs")));
-				return;
-			}
-		}
+	// Get the LOD setting
+	INT	LODValue	= ToolBar->LODSlider->GetValue();
 
-		INT CurrentLODIndex = GetCurrentlySelectedLODLevelIndex();
-		if (CurrentLODIndex < 0)
-		{
-			return;
-		}
-
-		debugf(TEXT("Inserting LOD level at %d"), CurrentLODIndex);
-
-		BeginTransaction(TEXT("CascadeLODAddBefore"));
-		ModifyParticleSystem();
-
-		for (INT EmitterIndex = 0; EmitterIndex < PartSys->Emitters.Num(); EmitterIndex++)
-		{
-			UParticleEmitter* Emitter = PartSys->Emitters(EmitterIndex);
-			if (Emitter)
-			{
-				Emitter->CreateLODLevel(CurrentLODIndex);
-			}
-		}
-
-		PartSys->LODDistances.InsertZeroed(CurrentLODIndex, 1);
-		if (CurrentLODIndex == 0)
-		{
-			PartSys->LODDistances(CurrentLODIndex) = 0.0f;
-		}
-		else
-		{
-			PartSys->LODDistances(CurrentLODIndex) = PartSys->LODDistances(CurrentLODIndex - 1);
-		}
-
-		check(TransactionInProgress());
-		EndTransaction(TEXT("CascadeLODAddBefore"));
-
-		UpdateLODLevelControls();
-		SetSelectedModule(SelectedEmitter, SelectedModule);
-		CascadeTouch();
-
-		wxCommandEvent DummyEvent;
-		OnResetInLevel(DummyEvent);
-	}
-}
-
-void WxCascade::OnLODAddAfter(wxCommandEvent& In)
-{
-	if (PartSys == NULL)
-	{
-		return;
-	}
+	INT InsertIndex	= -1;
 
 	// See if there is already a LOD level for this value...
 	if (PartSys->Emitters.Num() > 0)
 	{
-		UParticleEmitter* FirstEmitter = PartSys->Emitters(0);
-		if (FirstEmitter)
+		UParticleEmitter* CheckEmitter	= PartSys->Emitters(0);
+		if (CheckEmitter)
 		{
-			if (FirstEmitter->LODLevels.Num() >= 8)
+			for (INT LODIndex = 0; LODIndex < CheckEmitter->LODLevels.Num(); LODIndex++)
 			{
-				appMsgf(AMT_OK, *(LocalizeUnrealEd("CascadeTooManyLODs")));
-				return;
+				UParticleLODLevel* CheckLODLevel = CheckEmitter->LODLevels(LODIndex);
+				if (CheckLODLevel)
+				{
+					if (CheckLODLevel->LevelSetting == LODValue)
+					{
+						// Already exists...
+						return;
+					}
+					else
+					if (CheckLODLevel->LevelSetting < LODValue)
+					{
+						InsertIndex	= LODIndex + 1;
+					}
+				}
 			}
 		}
+	}
 
-		INT CurrentLODIndex = GetCurrentlySelectedLODLevelIndex();
-		CurrentLODIndex++;
+	// Add it
+	if (InsertIndex != -1)
+	{
+		debugf(TEXT("Inserting LOD level %d at %d"), LODValue, InsertIndex);
 
-		debugf(TEXT("Inserting LOD level at %d"), CurrentLODIndex);
-
-		BeginTransaction(TEXT("CascadeLODAddAfter"));
+		BeginTransaction(TEXT("CascadeInsertLOD"));
 		ModifyParticleSystem();
 
+		// Insert the LOD into the distance array
+		PartSys->LODDistances.Insert(InsertIndex, 1);
+		FLOAT	LowerDistance	= PartSys->LODDistances(InsertIndex - 1);
+		FLOAT	HigherDistance	= PartSys->LODDistances(InsertIndex + 1);
+		
+		PartSys->LODDistances(InsertIndex)	= LowerDistance + (HigherDistance - LowerDistance) / 2;
+
+		// Update all the emitters
 		for (INT EmitterIndex = 0; EmitterIndex < PartSys->Emitters.Num(); EmitterIndex++)
 		{
-			UParticleEmitter* Emitter = PartSys->Emitters(EmitterIndex);
+			UParticleEmitter* Emitter	= PartSys->Emitters(EmitterIndex);
 			if (Emitter)
 			{
-				Emitter->CreateLODLevel(CurrentLODIndex);
+				// 
+				INT ResultIndex = Emitter->CreateLODLevel(LODValue, FALSE);
+				if (ResultIndex != InsertIndex)
+				{
+					warnf(TEXT("LODAdd: WTF Happened???"));
+				}
+				else
+				{
+					UParticleLODLevel* NewLODLevel	= Emitter->LODLevels(ResultIndex);
+					check(NewLODLevel);
+					NewLODLevel->UpdateModuleLists();
+
+					// <<<TESTING>>>
+					if ((ResultIndex > 0) && (ResultIndex < (Emitter->LODLevels.Num() - 1)))
+					{
+						UParticleLODLevel*	HighLevel	= Emitter->LODLevels(ResultIndex - 1);
+						UParticleLODLevel*	LowLevel	= Emitter->LODLevels(ResultIndex + 1);
+
+						UParticleModule* TargetModule;
+						UParticleModule* HighModule;
+						UParticleModule* LowModule;
+
+						TargetModule	= NewLODLevel->RequiredModule;
+						HighModule		= HighLevel->RequiredModule;
+						LowModule		= LowLevel->RequiredModule;
+
+						FLOAT	Percentage	= (
+							(FLOAT)(LowLevel->LevelSetting - NewLODLevel->LevelSetting) / 
+							(FLOAT)(LowLevel->LevelSetting - HighLevel->LevelSetting));
+						GenerateLODModuleValues(TargetModule, HighModule, LowModule, Percentage);
+
+						for (INT ModuleIndex = 0; ModuleIndex < NewLODLevel->Modules.Num(); ModuleIndex++)
+						{
+							TargetModule	= NewLODLevel->Modules(ModuleIndex);
+							HighModule		= HighLevel->Modules(ModuleIndex);
+							LowModule		= LowLevel->Modules(ModuleIndex);
+							GenerateLODModuleValues(TargetModule, HighModule, LowModule, Percentage);
+						}
+					}
+				}
 			}
 		}
-
-		PartSys->LODDistances.InsertZeroed(CurrentLODIndex, 1);
-		if (CurrentLODIndex == 0)
-		{
-			PartSys->LODDistances(CurrentLODIndex) = 0.0f;
-		}
-		else
-		{
-			PartSys->LODDistances(CurrentLODIndex) = PartSys->LODDistances(CurrentLODIndex - 1);
-		}
-
-		check(TransactionInProgress());
-		EndTransaction(TEXT("CascadeLODAddAfter"));
-
-		UpdateLODLevelControls();
-		SetSelectedModule(SelectedEmitter, SelectedModule);
-		CascadeTouch();
 
 		wxCommandEvent DummyEvent;
 		OnResetInLevel(DummyEvent);
+
+		check(TransactionInProgress());
+		EndTransaction(TEXT("CascadeInsertLOD"));
+
+		// Add it to the LOD combo...
+		FillLODCombo();
+		SetSelectedModule(SelectedEmitter, SelectedModule);
+		EmitterEdVC->Viewport->Invalidate();
+		if (PartSysComp)
+		{
+			PartSysComp->ResetParticles();
+			PartSysComp->InitializeSystem();
+		}
 	}
+
+	PropertyWindow->Refresh();
 }
 
 void WxCascade::OnLODHigher(wxCommandEvent& In)
@@ -2530,7 +2585,7 @@ void WxCascade::OnLODHigher(wxCommandEvent& In)
 		return;
 	}
 
-	INT	LODValue = GetCurrentlySelectedLODLevelIndex();
+	INT	LODValue	= ToolBar->LODSlider->GetValue();
 
 	// Find the next higher LOD...
 	// We can use any emitter, since they will all have the same number of LOD levels
@@ -2543,9 +2598,9 @@ void WxCascade::OnLODHigher(wxCommandEvent& In)
 			UParticleLODLevel* LODLevel	= Emitter->LODLevels(LODIndex);
 			if (LODLevel)
 			{
-				if (LODLevel->Level < LODValue)
+				if (LODLevel->LevelSetting < LODValue)
 				{
-					SetLODValue(LODLevel->Level);
+					SetLODValue(LODLevel->LevelSetting);
 					SetSelectedModule(SelectedEmitter, SelectedModule);
 					EmitterEdVC->Viewport->Invalidate();
 					break;
@@ -2576,33 +2631,47 @@ void WxCascade::OnLODDelete(wxCommandEvent& In)
 		return;
 	}
 
-	UParticleEmitter* Emitter = PartSys->Emitters(0);
-	if (Emitter == NULL)
+	INT	Selection	= ToolBar->LODCombo->GetSelection();
+	FString	ComboSetting	= FString(ToolBar->LODCombo->GetString(Selection));
+
+	if (appStrcmp(*ComboSetting, TEXT("LOD Highest")) == 0)
 	{
+		appMsgf(AMT_OK, *LocalizeUnrealEd("CascadeCantDeleteLOD"), TEXT("LOD 0"));
 		return;
 	}
-
-	INT	Selection = GetCurrentlySelectedLODLevelIndex();
-	if ((Selection < 0) || ((Selection == 0) && (Emitter->LODLevels.Num() == 0)))
+	else
+	if (appStrcmp(*ComboSetting, TEXT("LOD Lowest")) == 0)
 	{
-		appMsgf(AMT_OK, *(LocalizeUnrealEd("CascadeCantDeleteLOD")));
+		appMsgf(AMT_OK, *LocalizeUnrealEd("CascadeCantDeleteLOD"), TEXT("LOD Lowest"));
+		return;
+	}
+	else
+	if (appStrcmp(*ComboSetting, TEXT("LOD Unset")) == 0)
+	{
+		appMsgf(AMT_OK, *LocalizeUnrealEd("CascadeCantDeleteLOD"), TEXT("LOD Unset"));
 		return;
 	}
 
 	// Delete the setting...
+	INT	LODSetting	= ToolBar->LODSlider->GetValue();
+
 	BeginTransaction(TEXT("CascadeDeleteLOD"));
 	ModifyParticleSystem();
 
 	// Remove the LOD entry from the distance array
-	for (INT LODIndex = 0; LODIndex < Emitter->LODLevels.Num(); LODIndex++)
+	UParticleEmitter* Emitter = PartSys->Emitters(0);
+	if (Emitter)
 	{
-		UParticleLODLevel* LODLevel	= Emitter->LODLevels(LODIndex);
-		if (LODLevel)
+		for (INT LODIndex = 0; LODIndex < Emitter->LODLevels.Num(); LODIndex++)
 		{
-			if (LODLevel->Level == Selection)
+			UParticleLODLevel* LODLevel	= Emitter->LODLevels(LODIndex);
+			if (LODLevel)
 			{
-				PartSys->LODDistances.Remove(LODLevel->Level);
-				break;
+				if (LODLevel->LevelSetting == LODSetting)
+				{
+					PartSys->LODDistances.Remove(LODLevel->Level);
+					break;
+				}
 			}
 		}
 	}
@@ -2618,25 +2687,8 @@ void WxCascade::OnLODDelete(wxCommandEvent& In)
 				UParticleLODLevel* LODLevel	= Emitter->LODLevels(LODIndex);
 				if (LODLevel)
 				{
-					if (LODLevel->Level == Selection)
+					if (LODLevel->LevelSetting == LODSetting)
 					{
-						// Clear out the flags from the modules.
-						LODLevel->RequiredModule->LODValidity &= ~(1 << LODLevel->Level);
-						LODLevel->SpawnModule->LODValidity &= ~(1 << LODLevel->Level);
-						if (LODLevel->TypeDataModule)
-						{
-							LODLevel->TypeDataModule->LODValidity &= ~(1 << LODLevel->Level);
-						}
-
-						for (INT ModuleIndex = 0; ModuleIndex < LODLevel->Modules.Num(); ModuleIndex++)
-						{
-							UParticleModule* PModule = LODLevel->Modules(ModuleIndex);
-							if (PModule)
-							{
-								PModule->LODValidity  &= ~(1 << LODLevel->Level);
-							}
-						}
-
 						// Delete it and shift all down
 						Emitter->LODLevels.Remove(LODIndex);
 
@@ -2645,7 +2697,7 @@ void WxCascade::OnLODDelete(wxCommandEvent& In)
 							UParticleLODLevel* RemapLODLevel	= Emitter->LODLevels(LODIndex);
 							if (RemapLODLevel)
 							{
-								RemapLODLevel->SetLevelIndex(RemapLODLevel->Level - 1);
+								RemapLODLevel->Level--;
 							}
 						}
 						break;
@@ -2655,14 +2707,15 @@ void WxCascade::OnLODDelete(wxCommandEvent& In)
 		}
 	}
 
+	wxCommandEvent DummyEvent;
+	OnResetInLevel(DummyEvent);
+
 	check(TransactionInProgress());
 	EndTransaction(TEXT("CascadeDeleteLOD"));
 
-	CascadeTouch();
+	FillLODCombo();
+	EmitterEdVC->Viewport->Invalidate();
 	PropertyWindow->Rebuild();
-
-	wxCommandEvent DummyEvent;
-	OnResetInLevel(DummyEvent);
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////
@@ -2671,29 +2724,6 @@ void WxCascade::OnLODDelete(wxCommandEvent& In)
 void WxCascade::NotifyDestroy( void* Src )
 {
 
-}
-
-void WxCascade::NotifyPreChange( void* Src, UProperty* PropertyAboutToChange )
-{
-
-}
-
-void WxCascade::NotifyPostChange( void* Src, UProperty* PropertyThatChanged )
-{
-	if (SelectedModule)
-	{
-		SelectedModule->PostEditChange(PropertyThatChanged);
-	}
-	else
-	if (SelectedEmitter)
-	{
-		SelectedEmitter->PostEditChange(PropertyThatChanged);
-	}
-	else
-	if (PartSys)
-	{
-		PartSys->PostEditChange(PropertyThatChanged);
-	}
 }
 
 void WxCascade::NotifyPreChange( FEditPropertyChain* PropertyChain )
@@ -2820,15 +2850,24 @@ void WxCascade::NotifyPostChange( FEditPropertyChain* PropertyChain )
 				}
 			}
 		}
+
+		if (SelectedEmitter)
+		{
+			for (INT LODIndex = 0; LODIndex < SelectedEmitter->LODLevels.Num(); LODIndex++)
+			{
+				UParticleLODLevel* LODLevel = SelectedEmitter->GetLODLevel(LODIndex);
+				CurveEd->EdSetup->ChangeCurveColor(LODLevel->RequiredModule->SpawnRate.Distribution, LODLevel->RequiredModule->EmitterEditorColor);
+			}
+		}
 	}
 
 	PartSys->ThumbnailImageOutOfDate = TRUE;
 
-	check(TransactionInProgress());
-	EndTransaction(TEXT("CascadePropertyChange"));
-
 	CurveEd->CurveChanged();
 	EmitterEdVC->Viewport->Invalidate();
+
+	check(TransactionInProgress());
+	EndTransaction(TEXT("CascadePropertyChange"));
 }
 
 void WxCascade::NotifyExec( void* Src, const TCHAR* Cmd )
@@ -2845,11 +2884,10 @@ void WxCascade::CreateNewModule(INT ModClassIndex)
 		return;
 	}
 
-	INT CurrLODLevel = GetCurrentlySelectedLODLevelIndex();
-	if (CurrLODLevel != 0)
+	if (ToolBar->LODSlider->GetValue() != 0)
 	{
 		// Don't allow creating modules if not at highest LOD
-		appMsgf(AMT_OK, *(LocalizeUnrealEd(TEXT("CascadeLODAddError"))));
+		warnf(TEXT("Cascade: Attempting to create module while not on highest LOD (0)"));
 		return;
 	}
 
@@ -2878,18 +2916,21 @@ void WxCascade::CreateNewModule(INT ModClassIndex)
 	PartSysComp->PreEditChange(NULL);
 
 	// Construct it and add to selected emitter.
-	UParticleModule* NewModule = ConstructObject<UParticleModule>(NewModClass, PartSys, NAME_None, RF_Transactional);
-	NewModule->ModuleEditorColor = FColor::MakeRandomColor();
-	NewModule->SetToSensibleDefaults(SelectedEmitter);
-	NewModule->LODValidity = 1;
-
-	UParticleLODLevel* LODLevel	= SelectedEmitter->GetLODLevel(0);
-	LODLevel->Modules.AddItem(NewModule);
-
-	for (INT LODIndex = 1; LODIndex < SelectedEmitter->LODLevels.Num(); LODIndex++)
+	for (INT LODIndex = 0; LODIndex < SelectedEmitter->LODLevels.Num(); LODIndex++)
 	{
-		LODLevel = SelectedEmitter->GetLODLevel(LODIndex);
-		NewModule->LODValidity |= (1 << LODIndex);
+		UParticleModule* NewModule = ConstructObject<UParticleModule>(NewModClass, PartSys, NAME_None, RF_Transactional);
+		NewModule->ModuleEditorColor = FColor::MakeRandomColor();
+
+		UParticleLODLevel* LODLevel	= SelectedEmitter->GetLODLevel(LODIndex);
+		if (LODLevel->LevelSetting != 0)
+		{
+			NewModule->bEditable	= FALSE;
+		}
+
+		//@todo.SAS. Add a SetToSensibleDefaults function for ALL modules that takes the emitter pointer.
+		// This will allow for setting (for example) the Size to appropriate values when it is a sprite vs. mesh emitter.
+		NewModule->SetToSensibleDefaults(SelectedEmitter);
+
 		LODLevel->Modules.AddItem(NewModule);
 	}
 
@@ -2898,9 +2939,9 @@ void WxCascade::CreateNewModule(INT ModClassIndex)
 	PartSysComp->PostEditChange(NULL);
 	PartSys->PostEditChange(NULL);
 
-	EndTransaction(TEXT("CreateNewModule"));
-
 	PartSys->MarkPackageDirty();
+
+	EndTransaction(TEXT("CreateNewModule"));
 
 	// Refresh viewport
 	EmitterEdVC->Viewport->Invalidate();
@@ -2914,11 +2955,10 @@ void WxCascade::PasteCurrentModule()
 		return;
 	}
 
-	INT CurrLODIndex = GetCurrentlySelectedLODLevelIndex();
-	if (CurrLODIndex != 0)
+	if (ToolBar->LODSlider->GetValue() != 0)
 	{
 		// Don't allow pasting modules if not at highest LOD
-		appMsgf(AMT_OK, *(LocalizeUnrealEd(TEXT("CascadeLODPasteError"))));
+		warnf(TEXT("Cascade: Attempting to paste module while not on highest LOD (0)"));
 		return;
 	}
 
@@ -2941,11 +2981,10 @@ void WxCascade::CopyModuleToEmitter(UParticleModule* pkSourceModule, UParticleEm
     check(pkTargetEmitter);
 	check(pkTargetSystem);
 
-	INT CurrLODIndex = GetCurrentlySelectedLODLevelIndex();
-	if (CurrLODIndex != 0)
+	if (ToolBar->LODSlider->GetValue() != 0)
 	{
 		// Don't allow copying modules if not at highest LOD
-		appMsgf(AMT_OK, *(LocalizeUnrealEd(TEXT("CascadeLODCopyError"))));
+		warnf(TEXT("Cascade: Attempting to copy module while not on highest LOD (0)"));
 		return;
 	}
 
@@ -2997,86 +3036,42 @@ void WxCascade::SetSelectedModule( UParticleEmitter* NewSelectedEmitter, UPartic
 {
 	SelectedEmitter = NewSelectedEmitter;
 
-	INT CurrLODIndex = GetCurrentlySelectedLODLevelIndex();
-	if (CurrLODIndex < 0)
-	{
-		return;
-	}
+	INT	SliderValue	= ToolBar->LODSlider->GetValue();
 
 	UParticleLODLevel* LODLevel = NULL;
 	// Make sure it's the correct LOD level...
 	if (SelectedEmitter)
 	{
-		LODLevel = SelectedEmitter->GetLODLevel(CurrLODIndex);
+		LODLevel = SelectedEmitter->GetClosestLODLevel(SliderValue);
+		SelectedEmitter->RequiredModule	= LODLevel->RequiredModule;
+
 		if (NewSelectedModule)
 		{
-			INT	ModuleIndex	= INDEX_NONE;
+			INT	ModuleIndex	= -1;
 			for (INT LODLevelCheck = 0; LODLevelCheck < SelectedEmitter->LODLevels.Num(); LODLevelCheck++)
 			{
 				UParticleLODLevel* CheckLODLevel	= SelectedEmitter->LODLevels(LODLevelCheck);
 				if (LODLevel)
 				{
-					// Check the type data...
-					if (CheckLODLevel->TypeDataModule &&
-						(CheckLODLevel->TypeDataModule == NewSelectedModule))
+					for (INT ModuleCheck = 0; ModuleCheck < CheckLODLevel->Modules.Num(); ModuleCheck++)
 					{
-						ModuleIndex = INDEX_TYPEDATAMODULE;
-					}
-
-					// Check the required module...
-					if (ModuleIndex == INDEX_NONE)
-					{
-						if (CheckLODLevel->RequiredModule == NewSelectedModule)
+						if (CheckLODLevel->Modules(ModuleCheck) == NewSelectedModule)
 						{
-							ModuleIndex = INDEX_REQUIREDMODULE;
-						}
-					}
-
-					// Check the spawn...
-					if (ModuleIndex == INDEX_NONE)
-					{
-						if (CheckLODLevel->SpawnModule == NewSelectedModule)
-						{
-							ModuleIndex = INDEX_SPAWNMODULE;
-						}
-					}
-
-					// Check the rest...
-					if (ModuleIndex == INDEX_NONE)
-					{
-						for (INT ModuleCheck = 0; ModuleCheck < CheckLODLevel->Modules.Num(); ModuleCheck++)
-						{
-							if (CheckLODLevel->Modules(ModuleCheck) == NewSelectedModule)
-							{
-								ModuleIndex = ModuleCheck;
-								break;
-							}
+							ModuleIndex = ModuleCheck;
+							break;
 						}
 					}
 				}
 
-				if (ModuleIndex != INDEX_NONE)
+				if (ModuleIndex != -1)
 				{
 					break;
 				}
 			}
 
-			switch (ModuleIndex)
+			if (ModuleIndex != -1)
 			{
-			case INDEX_NONE:
-				break;
-			case INDEX_TYPEDATAMODULE:
-				NewSelectedModule = LODLevel->TypeDataModule;
-				break;
-			case INDEX_REQUIREDMODULE:
-				NewSelectedModule = LODLevel->RequiredModule;
-				break;
-			case INDEX_SPAWNMODULE:
-				NewSelectedModule = LODLevel->SpawnModule;
-				break;
-			default:
-				NewSelectedModule = LODLevel->Modules(ModuleIndex);
-				break;
+				NewSelectedModule	= LODLevel->Modules(ModuleIndex);
 			}
 			SelectedModuleIndex	= ModuleIndex;
 		}
@@ -3084,57 +3079,52 @@ void WxCascade::SetSelectedModule( UParticleEmitter* NewSelectedEmitter, UPartic
 
 	SelectedModule = NewSelectedModule;
 
-	UBOOL bReadOnly = FALSE;
-	UObject* PropObj = PartSys;
-	if (SelectedEmitter)
+	if (SelectedModule && SelectedEmitter)
 	{
-		if (SelectedModule)
+		if (LODLevel && LODLevel->LevelSetting != SliderValue)
 		{
-			if (LODLevel != NULL)
-			{
-				if (LODLevel->Level != CurrLODIndex)
-				{
-					bReadOnly = TRUE;
-				}
-				else
-				{
-					bReadOnly = !LODLevel->IsModuleEditable(SelectedModule);
-				}
-			}
-			PropObj = SelectedModule;
+			PropertyWindow->SetReadOnly(TRUE);
 		}
 		else
 		{
-			// Only allowing editing the SelectedEmitter 
-			// properties when at the highest LOD level.
-			if (!(LODLevel && (LODLevel->Level == 0)))
-			{
-				bReadOnly = TRUE;
-			}
-			PropObj = SelectedEmitter;
+			PropertyWindow->SetReadOnly(!SelectedModule->bEditable);
 		}
+		PropertyWindow->SetObject(SelectedModule, 1, 0, 1);
 	}
-	PropertyWindow->SetReadOnly(bReadOnly);
-	PropertyWindow->SetObject(PropObj, 1, 0, 1);
+	else
+	if (SelectedEmitter)
+	{
+		if (LODLevel && LODLevel->LevelSetting != SliderValue)
+		{
+			PropertyWindow->SetReadOnly(TRUE);
+		}
+		else
+		{
+			PropertyWindow->SetReadOnly(!SelectedEmitter->RequiredModule->bEditable);
+		}
+		PropertyWindow->SetObject(SelectedEmitter, 1, 0, 1);
+	}
+	else
+	{
+		PropertyWindow->SetReadOnly(FALSE);
+		PropertyWindow->SetObject(PartSys, 1, 0, 1);
+	}
 
 	SetSelectedInCurveEditor();
 	EmitterEdVC->Viewport->Invalidate();
 }
 
 // Insert the selected module into the target emitter at the desired location.
-UBOOL WxCascade::InsertModule(UParticleModule* Module, UParticleEmitter* TargetEmitter, INT TargetIndex, UBOOL bSetSelected)
+void WxCascade::InsertModule(UParticleModule* Module, UParticleEmitter* TargetEmitter, INT TargetIndex, UBOOL bSetSelected)
 {
 	if (!Module || !TargetEmitter || TargetIndex == INDEX_NONE)
-	{
-		return FALSE;
-	}
+		return;
 
-	INT CurrLODIndex = GetCurrentlySelectedLODLevelIndex();
-	if (CurrLODIndex != 0)
+	if (ToolBar->LODSlider->GetValue() != 0)
 	{
 		// Don't allow moving modules if not at highest LOD
-		warnf(*(LocalizeUnrealEd(TEXT("CascadeLODMoveError"))));
-		return FALSE;
+		warnf(TEXT("Cascade: Attempting to move module while not on highest LOD (0)"));
+		return;
 	}
 
 	// Cannot insert the same module more than once into the same emitter.
@@ -3144,15 +3134,8 @@ UBOOL WxCascade::InsertModule(UParticleModule* Module, UParticleEmitter* TargetE
 		if (LODLevel->Modules(i) == Module)
 		{
 			appMsgf(AMT_OK, *LocalizeUnrealEd("Error_ModuleCanOnlyBeUsedInEmitterOnce"));
-			return FALSE;
+			return;
 		}
-	}
-
-	// If the Spawn or Required modules are being 're-inserted', do nothing!
-	if ((LODLevel->SpawnModule == Module) ||
-		(LODLevel->RequiredModule == Module))
-	{
-		return FALSE;
 	}
 
 	BeginTransaction(TEXT("InsertModule"));
@@ -3166,49 +3149,21 @@ UBOOL WxCascade::InsertModule(UParticleModule* Module, UParticleEmitter* TargetE
 	{
 		if (LODLevel->TypeDataModule)
 		{
-			LODLevel->TypeDataModule = Module;
-
-			if (EmitterEdVC->DraggedModules.Num() > 0)
-			{
-				// Swap the modules in all the LOD levels
-				for (INT LODIndex = 1; LODIndex < TargetEmitter->LODLevels.Num(); LODIndex++)
-				{
-					UParticleLODLevel*	LODLevel	= TargetEmitter->GetLODLevel(LODIndex);
-					UParticleModule*	Module		= EmitterEdVC->DraggedModules(LODIndex);
-
-					LODLevel->TypeDataModule	= Module;
-				}
-			}
 		}
-	}
-	else if (Module->IsA(UParticleModuleSpawn::StaticClass()))
-	{
-		// There can be only one...
-		LODLevel->SpawnModule = CastChecked<UParticleModuleSpawn>(Module);
+		LODLevel->TypeDataModule = Module;
+
 		if (EmitterEdVC->DraggedModules.Num() > 0)
 		{
 			// Swap the modules in all the LOD levels
 			for (INT LODIndex = 1; LODIndex < TargetEmitter->LODLevels.Num(); LODIndex++)
 			{
-				UParticleLODLevel* LODLevel	= TargetEmitter->GetLODLevel(LODIndex);
-				UParticleModuleSpawn* Module = CastChecked<UParticleModuleSpawn>(EmitterEdVC->DraggedModules(LODIndex));
-				LODLevel->SpawnModule = Module;
+				UParticleLODLevel*	LODLevel	= TargetEmitter->GetLODLevel(LODIndex);
+				UParticleModule*	Module		= EmitterEdVC->DraggedModules(LODIndex);
+
+				LODLevel->TypeDataModule	= Module;
 			}
-		}
-	}
-	else if (Module->IsA(UParticleModuleRequired::StaticClass()))
-	{
-		// There can be only one...
-		LODLevel->RequiredModule = CastChecked<UParticleModuleRequired>(Module);
-		if (EmitterEdVC->DraggedModules.Num() > 0)
-		{
-			// Swap the modules in all the LOD levels
-			for (INT LODIndex = 1; LODIndex < TargetEmitter->LODLevels.Num(); LODIndex++)
-			{
-				UParticleLODLevel* LODLevel	= TargetEmitter->GetLODLevel(LODIndex);
-				UParticleModuleRequired* Module = CastChecked<UParticleModuleRequired>(EmitterEdVC->DraggedModules(LODIndex));
-				LODLevel->RequiredModule = Module;
-			}
+
+			EmitterEdVC->DraggedModules.Empty();
 		}
 	}
 	else
@@ -3228,9 +3183,10 @@ UBOOL WxCascade::InsertModule(UParticleModule* Module, UParticleEmitter* TargetE
 				LODLevel->Modules.Insert(NewModuleIndex);
 				LODLevel->Modules(NewModuleIndex)	= Module;
 			}
+
+			EmitterEdVC->DraggedModules.Empty();
 		}
 	}
-	EmitterEdVC->DraggedModules.Empty();
 
 	TargetEmitter->UpdateModuleLists();
 
@@ -3242,12 +3198,11 @@ UBOOL WxCascade::InsertModule(UParticleModule* Module, UParticleEmitter* TargetE
         SetSelectedModule(TargetEmitter, Module);
     }
 
-	EndTransaction(TEXT("InsertModule"));
-
-	PartSys->MarkPackageDirty();
 	EmitterEdVC->Viewport->Invalidate();
 
-	return TRUE;
+	PartSys->MarkPackageDirty();
+
+	EndTransaction(TEXT("InsertModule"));
 }
 
 // Delete entire Emitter from System
@@ -3259,64 +3214,12 @@ void WxCascade::DeleteSelectedEmitter()
 
 	check(PartSys->Emitters.ContainsItem(SelectedEmitter));
 
-	INT	CurrLODSetting	= GetCurrentlySelectedLODLevelIndex();
-	if (SelectedEmitter->IsLODLevelValid(CurrLODSetting) == FALSE)
-	{
-		return;
-	}
-
-	// If there are differences in the enabled states of the LOD levels for an emitter,
-	// prompt the user to ensure they want to delete it...
-	UParticleLODLevel* LODLevel = SelectedEmitter->LODLevels(0);
-	UBOOL bEnabledStateDifferent = FALSE;
-	UBOOL bEnabled = LODLevel->bEnabled;
-	for (INT LODIndex = 1; (LODIndex < SelectedEmitter->LODLevels.Num()) && !bEnabledStateDifferent; LODIndex++)
-	{
-		LODLevel = SelectedEmitter->LODLevels(LODIndex);
-		if (bEnabled != LODLevel->bEnabled)
-		{
-			bEnabledStateDifferent = TRUE;
-		}
-		else
-		{
-			if (LODLevel->IsModuleEditable(LODLevel->RequiredModule))
-			{
-				bEnabledStateDifferent = TRUE;
-			}
-			if (LODLevel->IsModuleEditable(LODLevel->SpawnModule))
-			{
-				bEnabledStateDifferent = TRUE;
-			}
-			if (LODLevel->TypeDataModule && LODLevel->IsModuleEditable(LODLevel->TypeDataModule))
-			{
-				bEnabledStateDifferent = TRUE;
-			}
-
-			for (INT CheckModIndex = 0; CheckModIndex < LODLevel->Modules.Num(); CheckModIndex++)
-			{
-				if (LODLevel->IsModuleEditable(LODLevel->Modules(CheckModIndex)))
-				{
-					bEnabledStateDifferent = TRUE;
-				}
-			}
-		}
-	}
-
-	if (bEnabledStateDifferent == TRUE)
-	{
-		if (appMsgf(AMT_YesNo, *LocalizeUnrealEd("EmitterDeleteConfirm")) == FALSE)
-		{
-			return;
-		}
-	}
-
 	BeginTransaction(TEXT("DeleteSelectedEmitter"));
 	ModifyParticleSystem();
 
 	PartSys->PreEditChange(NULL);
 
 	SelectedEmitter->RemoveEmitterCurvesFromEditor(CurveEd->EdSetup);
-	CurveEd->CurveChanged();
 
 	PartSys->Emitters.RemoveItem(SelectedEmitter);
 
@@ -3324,10 +3227,11 @@ void WxCascade::DeleteSelectedEmitter()
 
 	SetSelectedEmitter(NULL);
 
-	EndTransaction(TEXT("DeleteSelectedEmitter"));
+	EmitterEdVC->Viewport->Invalidate();
 
 	PartSys->MarkPackageDirty();
-	EmitterEdVC->Viewport->Invalidate();
+
+	EndTransaction(TEXT("DeleteSelectedEmitter"));
 }
 
 // Move the selected amitter by MoveAmount in the array of Emitters.
@@ -3357,9 +3261,9 @@ void WxCascade::MoveSelectedEmitter(INT MoveAmount)
 		EmitterEdVC->Viewport->Invalidate();
 	}
 
-	EndTransaction(TEXT("MoveSelectedEmitter"));
-
 	PartSys->MarkPackageDirty();
+
+	EndTransaction(TEXT("MoveSelectedEmitter"));
 }
 
 // Export the selected emitter for importing into another particle system
@@ -3395,7 +3299,7 @@ void WxCascade::ExportSelectedEmitter()
 						UParticleLODLevel* DestLODLevel	= DestEmitter0->LODLevels(LODIndex);
 						UParticleLODLevel* SelLODLevel	= SelectedEmitter->LODLevels(LODIndex);
 
-						if (DestLODLevel->Level != SelLODLevel->Level)
+						if (DestLODLevel->LevelSetting != SelLODLevel->LevelSetting)
 						{
 							bSafeToExport = FALSE;
 							break;
@@ -3407,13 +3311,13 @@ void WxCascade::ExportSelectedEmitter()
 				for (INT SourceLODIndex = 0; SourceLODIndex < SelectedEmitter->LODLevels.Num(); SourceLODIndex++)
 				{
 					UParticleLODLevel* SourceLOD = SelectedEmitter->LODLevels(SourceLODIndex);
-					INT SourceLODLevel = SourceLOD->Level;
+					INT SourceLODLevel = SourceLOD->LevelSetting;
 
 					UBOOL bSourceInDest = FALSE;
 					for (INT DestLODIndex = 0; DestLODIndex < DestEmitter0->LODLevels.Num(); DestLODIndex++)
 					{
 						UParticleLODLevel* DestLOD = DestEmitter0->LODLevels(DestLODIndex);
-						INT DestLODLevel = DestLOD->Level;
+						INT DestLODLevel = DestLOD->LevelSetting;
 
 						if (DestLODLevel == SourceLODLevel)
 						{
@@ -3448,8 +3352,6 @@ void WxCascade::ExportSelectedEmitter()
 										UParticleLODLevel*	HighLevel	= DestEmitter->LODLevels(ResultIndex - 1);
 										UParticleLODLevel*	LowLevel	= DestEmitter->LODLevels(ResultIndex + 1);
 
-										FLOAT	Percentage	= 100.0f;
-
 										UParticleModule* TargetModule;
 										UParticleModule* HighModule;
 										UParticleModule* LowModule;
@@ -3457,11 +3359,10 @@ void WxCascade::ExportSelectedEmitter()
 										TargetModule	= NewLODLevel->RequiredModule;
 										HighModule		= HighLevel->RequiredModule;
 										LowModule		= LowLevel->RequiredModule;
-										GenerateLODModuleValues(TargetModule, HighModule, LowModule, Percentage);
 
-										TargetModule	= NewLODLevel->SpawnModule;
-										HighModule		= HighLevel->SpawnModule;
-										LowModule		= LowLevel->SpawnModule;
+										FLOAT	Percentage	= (
+											(FLOAT)(LowLevel->LevelSetting - NewLODLevel->LevelSetting) / 
+											(FLOAT)(LowLevel->LevelSetting - HighLevel->LevelSetting));
 										GenerateLODModuleValues(TargetModule, HighModule, LowModule, Percentage);
 
 										for (INT ModuleIndex = 0; ModuleIndex < NewLODLevel->Modules.Num(); ModuleIndex++)
@@ -3480,15 +3381,13 @@ void WxCascade::ExportSelectedEmitter()
 					}
 				}
 			}
-			else
+/***
+			if (bSafeToExport == FALSE)
 			{
-				DestPartSys->LODDistances.AddZeroed(SelectedEmitter->LODLevels.Num());
-				for (INT LODIndex = 0; LODIndex < DestPartSys->LODDistances.Num(); LODIndex++)
-				{
-					DestPartSys->LODDistances(LODIndex) = LODIndex * 2500.0f;
-				}
+				appMsgf(AMT_OK, *LocalizeUnrealEd("Error_ExportEmitterLODDiscrepancy"));
+				continue;
 			}
-
+***/
 			if (!DuplicateEmitter(SelectedEmitter, DestPartSys))
 			{
 				appMsgf(AMT_OK, LocalizeSecure(LocalizeUnrealEd("Error_FailedToCopy"), 
@@ -3497,92 +3396,24 @@ void WxCascade::ExportSelectedEmitter()
 			}
 
 			DestPartSys->MarkPackageDirty();
-
-			// Find instances of this particle system and reset them...
-			for (TObjectIterator<UParticleSystemComponent> It;It;++It)
-			{
-				if (It->Template == DestPartSys)
-				{
-					UParticleSystemComponent* PSysComp = *It;
-
-					// Force a recache of the view relevance
-					PSysComp->bIsViewRelevanceDirty = TRUE;
-					UBOOL bIsActive = It->bIsActive;
-					It->DeactivateSystem();
-					It->ResetParticles();
-					if (bIsActive)
-					{
-						It->ActivateSystem();
-					}
-					It->BeginDeferredReattach();
-				}
-			}
 		}
 	}
 }
 
 // Delete selected module from selected emitter.
 // Module may be used in other Emitters, so we don't destroy it or anything - garbage collection will handle that.
-void WxCascade::DeleteSelectedModule(UBOOL bConfirm)
+void WxCascade::DeleteSelectedModule()
 {
 	if (!SelectedModule || !SelectedEmitter)
 	{
 		return;
 	}
 
-	if (SelectedModuleIndex == INDEX_NONE)
-	{
-		return;
-	}
-
-	if ((SelectedModuleIndex == INDEX_REQUIREDMODULE) || 
-		(SelectedModuleIndex == INDEX_SPAWNMODULE))
-	{
-		appMsgf(AMT_OK, *LocalizeUnrealEd(TEXT("Cascade_NoDeleteRequiredOrSpawn")));
-		return;
-	}
-
-	INT	CurrLODSetting	= GetCurrentlySelectedLODLevelIndex();
-	if (CurrLODSetting != 0)
+	if (ToolBar->LODSlider->GetValue() != 0)
 	{
 		// Don't allow deleting modules if not at highest LOD
-		appMsgf(AMT_OK, *LocalizeUnrealEd("Cascade_ModuleDeleteLODWarning"));
+		warnf(TEXT("Cascade: Attempting to delete module while not on highest LOD (0)"));
 		return;
-	}
-
-	// If there are differences in the enabled states of the LOD levels for an emitter,
-	// prompt the user to ensure they want to delete it...
-	UParticleLODLevel* LODLevel = SelectedEmitter->LODLevels(0);
-	UParticleModule* CheckModule;
-	UBOOL bEnabledStateDifferent = FALSE;
-	UBOOL bEnabled = SelectedModule->bEnabled;
-	for (INT LODIndex = 1; (LODIndex < SelectedEmitter->LODLevels.Num()) && !bEnabledStateDifferent; LODIndex++)
-	{
-		LODLevel = SelectedEmitter->LODLevels(LODIndex);
-		switch (SelectedModuleIndex)
-		{
-		case INDEX_TYPEDATAMODULE:
-			CheckModule = LODLevel->TypeDataModule;
-			break;
-		default:
-			CheckModule = LODLevel->Modules(SelectedModuleIndex);
-			break;
-		}
-
-		check(CheckModule);
-
-		if (LODLevel->IsModuleEditable(CheckModule))
-		{
-			bEnabledStateDifferent = TRUE;
-		}
-	}
-
-	if ((bConfirm == TRUE) && (bEnabledStateDifferent == TRUE))
-	{
-		if (appMsgf(AMT_YesNo, *LocalizeUnrealEd("ModuleDeleteConfirm")) == FALSE)
-		{
-			return;
-		}
 	}
 
 	BeginTransaction(TEXT("DeleteSelectedModule"));
@@ -3610,7 +3441,6 @@ void WxCascade::DeleteSelectedModule(UBOOL bConfirm)
 	{
 		// Remove it from the curve editor!
 		SelectedModule->RemoveModuleCurvesFromEditor(CurveEd->EdSetup);
-		CurveEd->CurveChanged();
 	}
 
 	// Check all the others...
@@ -3633,7 +3463,6 @@ void WxCascade::DeleteSelectedModule(UBOOL bConfirm)
 			if (Module)
 			{
 				Module->RemoveModuleCurvesFromEditor(CurveEd->EdSetup);
-				CurveEd->CurveChanged();
 			}
 		}
 			
@@ -3685,14 +3514,13 @@ void WxCascade::DeleteSelectedModule(UBOOL bConfirm)
 
 	PartSys->PostEditChange(NULL);
 
-	EndTransaction(TEXT("DeleteSelectedModule"));
-
 	SetSelectedEmitter(SelectedEmitter);
 
 	EmitterEdVC->Viewport->Invalidate();
 
 	PartSys->MarkPackageDirty();
 
+	EndTransaction(TEXT("DeleteSelectedModule"));
 }
 
 void WxCascade::EnableSelectedModule()
@@ -3702,21 +3530,11 @@ void WxCascade::EnableSelectedModule()
 		return;
 	}
 
-	INT	CurrLODSetting	= GetCurrentlySelectedLODLevelIndex();
+	INT	CurrLODSetting	= ToolBar->LODSlider->GetValue();
 	if (SelectedEmitter->IsLODLevelValid(CurrLODSetting) == FALSE)
 	{
 		return;
 	}
-
-	UParticleLODLevel* DestLODLevel = SelectedEmitter->GetLODLevel(CurrLODSetting);
-	if (DestLODLevel->Level == 0)
-	{
-		// High LOD modules are ALWAYS enabled.
-		return;
-	}
-
-	UParticleLODLevel* SourceLODLevel = SelectedEmitter->GetLODLevel(DestLODLevel->Level - 1);
-	check(SourceLODLevel);
 
 	BeginTransaction(TEXT("EnableSelectedModule"));
 	ModifySelectedObjects();
@@ -3726,401 +3544,40 @@ void WxCascade::EnableSelectedModule()
 
 	if (SelectedModule)
 	{
-		// Store the index of the selected module...
-		// Force copy the source module...
-		UParticleModule* NewModule = SelectedModule->GenerateLODModule(SourceLODLevel, DestLODLevel, 100.0f, FALSE, TRUE);
-		check(NewModule);
-
-		// Turn off the LOD validity in the original module...
-		SelectedModule->LODValidity &= ~(1 << DestLODLevel->Level);
-
-		// Store the new module
-		switch (SelectedModuleIndex)
-		{
-		case INDEX_NONE:
-			break;
-		case INDEX_REQUIREDMODULE:
-			DestLODLevel->RequiredModule = CastChecked<UParticleModuleRequired>(NewModule);
-			break;
-		case INDEX_SPAWNMODULE:
-			DestLODLevel->SpawnModule = CastChecked<UParticleModuleSpawn>(NewModule);
-			break;
-		case INDEX_TYPEDATAMODULE:
-			DestLODLevel->TypeDataModule = NewModule;
-			break;
-		default:
-			DestLODLevel->Modules(SelectedModuleIndex) = NewModule;
-			break;
-		}
-
-		SelectedModule = NewModule;
+		SelectedModule->bEditable = TRUE;
+	}
+	else
+	if (SelectedEmitter)
+	{
+		UParticleLODLevel* LODLevel = SelectedEmitter->GetClosestLODLevel(CurrLODSetting);
+		LODLevel->RequiredModule->bEditable	= TRUE;
 	}
 
 	PartSys->PostEditChange(NULL);
 
-	EndTransaction(TEXT("EnableSelectedModule"));
-
-	SetSelectedModule(SelectedEmitter, SelectedModule);
+	SetSelectedEmitter(SelectedEmitter);
 
 	EmitterEdVC->Viewport->Invalidate();
 
 	PartSys->MarkPackageDirty();
 
+	EndTransaction(TEXT("EnableSelectedModule"));
 }
 
 void WxCascade::ResetSelectedModule()
 {
 }
 
-/**
- *	Set the module to an exact duplicate (copy) of the same module in the highest LOD level.
- */
-void WxCascade::DupHighestSelectedModule()
-{
-	if (!SelectedModule && !SelectedEmitter)
-	{
-		return;
-	}
-
-	INT	CurrLODSetting	= GetCurrentlySelectedLODLevelIndex();
-	if (SelectedEmitter->IsLODLevelValid(CurrLODSetting) == FALSE)
-	{
-		return;
-	}
-
-	if (CurrLODSetting == 0)
-	{
-		// High LOD modules don't allow this.
-		return;
-	}
-
-	UParticleLODLevel* SourceLODLevel = SelectedEmitter->GetLODLevel(0);
-	check(SourceLODLevel);
-	UParticleModule* HighestModule = SourceLODLevel->GetModuleAtIndex(SelectedModuleIndex);
-	if (HighestModule == NULL)
-	{
-		// Couldn't find the highest module???
-		return;
-	}
-
-	BeginTransaction(TEXT("DupHighestSelectedModule"));
-	ModifySelectedObjects();
-	ModifyParticleSystem();
-
-	PartSys->PreEditChange(NULL);
-
-	UBOOL bIsShared = ModuleIsShared(SelectedModule);
-	UParticleModule* NewModule = NULL;
-	UParticleLODLevel* DestLODLevel;
-
-	// Store the index of the selected module...
-	// Force copy the source module...
-	DestLODLevel = SelectedEmitter->GetLODLevel(CurrLODSetting);
-	NewModule = HighestModule->GenerateLODModule(SourceLODLevel, DestLODLevel, 100.0f, FALSE, TRUE);
-	check(NewModule);
-
-	for (INT LODIndex = CurrLODSetting; LODIndex < SelectedEmitter->LODLevels.Num(); LODIndex++)
-	{
-		DestLODLevel = SelectedEmitter->GetLODLevel(LODIndex);
-		if (SelectedModule->IsUsedInLODLevel(LODIndex))
-		{
-			if (bIsShared == FALSE)
-			{
-				// Turn off the LOD validity in the original module... only if it wasn't shared!
-				SelectedModule->LODValidity &= ~(1 << LODIndex);
-			}
-			// Turn on the LOD validity in the new module...
-			NewModule->LODValidity |= (1 << LODIndex);
-
-			// Store the new module
-			switch (SelectedModuleIndex)
-			{
-			case INDEX_NONE:
-				break;
-			case INDEX_REQUIREDMODULE:
-				DestLODLevel->RequiredModule = CastChecked<UParticleModuleRequired>(NewModule);
-				break;
-			case INDEX_SPAWNMODULE:
-				DestLODLevel->SpawnModule = CastChecked<UParticleModuleSpawn>(NewModule);
-				break;
-			case INDEX_TYPEDATAMODULE:
-				DestLODLevel->TypeDataModule = NewModule;
-				break;
-			default:
-				DestLODLevel->Modules(SelectedModuleIndex) = NewModule;
-				break;
-			}
-		}
-	}
-
-	SelectedModule = NewModule;
-	if (SelectedEmitter)
-	{
-		SelectedEmitter->UpdateModuleLists();
-	}
-
-	PartSys->PostEditChange(NULL);
-
-	EndTransaction(TEXT("DupHighestSelectedModule"));
-
-	SetSelectedModule(SelectedEmitter, SelectedModule);
-	CascadeTouch();
-
-	EmitterEdVC->Viewport->Invalidate();
-
-	PartSys->MarkPackageDirty();
-}
-
-/**
- *	Set the module to the same module in the next higher LOD level.
- */
-void WxCascade::DupHigherSelectedModule()
-{
-	if (!SelectedModule && !SelectedEmitter)
-	{
-		return;
-	}
-
-	INT	CurrLODSetting	= GetCurrentlySelectedLODLevelIndex();
-	if (SelectedEmitter->IsLODLevelValid(CurrLODSetting) == FALSE)
-	{
-		return;
-	}
-
-	if (CurrLODSetting == 0)
-	{
-		// High LOD modules don't allow this.
-		return;
-	}
-
-	UParticleLODLevel* SourceLODLevel = SelectedEmitter->GetLODLevel(CurrLODSetting - 1);
-	check(SourceLODLevel);
-	UParticleModule* HighModule = SourceLODLevel->GetModuleAtIndex(SelectedModuleIndex);
-	if (HighModule == NULL)
-	{
-		// Couldn't find the highest module???
-		return;
-	}
-
-	BeginTransaction(TEXT("DupHighSelectedModule"));
-	ModifySelectedObjects();
-	ModifyParticleSystem();
-
-	PartSys->PreEditChange(NULL);
-
-	UParticleModule* NewModule = NULL;
-	UParticleLODLevel* DestLODLevel;
-
-	UBOOL bIsShared = ModuleIsShared(SelectedModule);
-	// Store the index of the selected module...
-	// Force copy the source module...
-	DestLODLevel = SelectedEmitter->GetLODLevel(CurrLODSetting);
-	NewModule = HighModule->GenerateLODModule(SourceLODLevel, DestLODLevel, 100.0f, FALSE, TRUE);
-	check(NewModule);
-
-	for (INT LODIndex = CurrLODSetting; LODIndex < SelectedEmitter->LODLevels.Num(); LODIndex++)
-	{
-		DestLODLevel = SelectedEmitter->GetLODLevel(LODIndex);
-		if (SelectedModule->IsUsedInLODLevel(LODIndex))
-		{
-			if (bIsShared == FALSE)
-			{
-				// Turn off the LOD validity in the original module... only if it wasn't shared!
-				SelectedModule->LODValidity &= ~(1 << LODIndex);
-			}
-			// Turn on the LOD validity int he new module...
-			NewModule->LODValidity |= (1 << LODIndex);
-
-			// Store the new module
-			switch (SelectedModuleIndex)
-			{
-			case INDEX_NONE:
-				break;
-			case INDEX_REQUIREDMODULE:
-				DestLODLevel->RequiredModule = CastChecked<UParticleModuleRequired>(NewModule);
-				break;
-			case INDEX_SPAWNMODULE:
-				DestLODLevel->SpawnModule = CastChecked<UParticleModuleSpawn>(NewModule);
-				break;
-			case INDEX_TYPEDATAMODULE:
-				DestLODLevel->TypeDataModule = NewModule;
-				break;
-			default:
-				DestLODLevel->Modules(SelectedModuleIndex) = NewModule;
-				break;
-			}
-		}
-	}
-
-	SelectedModule = NewModule;
-	if (SelectedEmitter)
-	{
-		SelectedEmitter->UpdateModuleLists();
-	}
-
-	PartSys->PostEditChange(NULL);
-
-	SetSelectedModule(SelectedEmitter, SelectedModule);
-
-	EndTransaction(TEXT("DupHighSelectedModule"));
-	CascadeTouch();
-
-	PartSys->MarkPackageDirty();
-	EmitterEdVC->Viewport->Invalidate();
-}
-
-void WxCascade::ShareHigherSelectedModule()
-{
-	if (!SelectedModule && !SelectedEmitter)
-	{
-		return;
-	}
-
-	INT	CurrLODSetting	= GetCurrentlySelectedLODLevelIndex();
-	if (SelectedEmitter->IsLODLevelValid(CurrLODSetting) == FALSE)
-	{
-		return;
-	}
-
-	if (CurrLODSetting == 0)
-	{
-		// High LOD modules don't allow this.
-		return;
-	}
-
-	UParticleLODLevel* SourceLODLevel = SelectedEmitter->GetLODLevel(CurrLODSetting - 1);
-	check(SourceLODLevel);
-	UParticleModule* HighModule = SourceLODLevel->GetModuleAtIndex(SelectedModuleIndex);
-	if (HighModule == NULL)
-	{
-		// Couldn't find the highest module???
-		return;
-	}
-
-	BeginTransaction(TEXT("ShareHigherSelectedModule"));
-	ModifySelectedObjects();
-	ModifyParticleSystem();
-
-	PartSys->PreEditChange(NULL);
-
-	UParticleModule* NewModule = NULL;
-	UParticleLODLevel* DestLODLevel;
-	UBOOL bIsShared = ModuleIsShared(SelectedModule);
-	// Store the index of the selected module...
-	// Force copy the source module...
-	DestLODLevel = SelectedEmitter->GetLODLevel(CurrLODSetting);
-	NewModule = HighModule->GenerateLODModule(SourceLODLevel, DestLODLevel, 100.0f, FALSE, FALSE);
-	check(NewModule);
-
-	for (INT LODIndex = CurrLODSetting; LODIndex < SelectedEmitter->LODLevels.Num(); LODIndex++)
-	{
-		DestLODLevel = SelectedEmitter->GetLODLevel(LODIndex);
-		if (SelectedModule->IsUsedInLODLevel(LODIndex))
-		{
-			if (bIsShared == FALSE)
-			{
-				// Turn off the LOD validity in the original module...
-				SelectedModule->LODValidity &= ~(1 << DestLODLevel->Level);
-			}
-			// Turn on the LOD validity int he new module...
-			NewModule->LODValidity |= (1 << LODIndex);
-
-			// Store the new module
-			switch (SelectedModuleIndex)
-			{
-			case INDEX_NONE:
-				break;
-			case INDEX_REQUIREDMODULE:
-				DestLODLevel->RequiredModule = CastChecked<UParticleModuleRequired>(NewModule);
-				break;
-			case INDEX_SPAWNMODULE:
-				DestLODLevel->SpawnModule = CastChecked<UParticleModuleSpawn>(NewModule);
-				break;
-			case INDEX_TYPEDATAMODULE:
-				DestLODLevel->TypeDataModule = NewModule;
-				break;
-			default:
-				DestLODLevel->Modules(SelectedModuleIndex) = NewModule;
-				break;
-			}
-		}
-	}
-
-	SelectedModule = NewModule;
-	if (SelectedEmitter)
-	{
-		SelectedEmitter->UpdateModuleLists();
-	}
-
-	PartSys->PostEditChange(NULL);
-
-	CascadeTouch();
-	SetSelectedModule(SelectedEmitter, SelectedModule);
-
-	EndTransaction(TEXT("ShareHigherSelectedModule"));
-
-	PartSys->MarkPackageDirty();
-	EmitterEdVC->Viewport->Invalidate();
-}
-
 UBOOL WxCascade::ModuleIsShared(UParticleModule* InModule)
 {
 	INT FindCount = 0;
 
-	UParticleModuleSpawn* SpawnModule = Cast<UParticleModuleSpawn>(InModule);
-	UParticleModuleRequired* RequiredModule = Cast<UParticleModuleRequired>(InModule);
-	UParticleModuleTypeDataBase* TypeDataModule = Cast<UParticleModuleTypeDataBase>(InModule);
-
-	INT	CurrLODSetting	= GetCurrentlySelectedLODLevelIndex();
-	if (CurrLODSetting < 0)
-	{
-		return FALSE;
-	}
-
 	for (INT i = 0; i < PartSys->Emitters.Num(); i++)
 	{
 		UParticleEmitter* Emitter = PartSys->Emitters(i);
-		UParticleLODLevel* LODLevel = Emitter->GetLODLevel(CurrLODSetting);
-		if (LODLevel == NULL)
+		for (INT LODIndex = 0; LODIndex < Emitter->LODLevels.Num(); LODIndex++)
 		{
-			continue;
-		}
-
-		if (SpawnModule)
-		{
-			if (SpawnModule == LODLevel->SpawnModule)
-			{
-				FindCount++;
-				if (FindCount >= 2)
-				{
-					return TRUE;
-				}
-			}
-		}
-		else if (RequiredModule)
-		{
-			if (RequiredModule == LODLevel->RequiredModule)
-            {
-                FindCount++;
-                if (FindCount >= 2)
-                {
-	                return TRUE;
-                }
-            }
-		}
-		else if (TypeDataModule)
-		{
-			if (TypeDataModule == LODLevel->TypeDataModule)
-			{
-				FindCount++;
-				if (FindCount >= 2)
-				{
-					return TRUE;
-				}
-			}
-		}
-		else
-		{
+			UParticleLODLevel* LODLevel = Emitter->GetLODLevel(LODIndex);
 			for (INT j = 0; j < LODLevel->Modules.Num(); j++)
 			{
 				if (LODLevel->Modules(j) == InModule)
@@ -4143,7 +3600,7 @@ void WxCascade::AddSelectedToGraph()
 	if (!SelectedEmitter)
 		return;
 
-	INT	CurrLODSetting	= GetCurrentlySelectedLODLevelIndex();
+	INT	CurrLODSetting	= ToolBar->LODSlider->GetValue();
 	if (SelectedEmitter->IsLODLevelValid(CurrLODSetting) == FALSE)
 	{
 		return;
@@ -4151,11 +3608,18 @@ void WxCascade::AddSelectedToGraph()
 
 	if (SelectedModule)
 	{
-		UParticleLODLevel* LODLevel = SelectedEmitter->GetLODLevel(CurrLODSetting);
-		if (LODLevel->IsModuleEditable(SelectedModule))
+		if (SelectedModule->bEditable)
 		{
 			SelectedModule->AddModuleCurvesToEditor( PartSys->CurveEdSetup );
-			CurveEd->CurveChanged();
+		}
+	}
+	else
+	{
+		UParticleLODLevel* LODLevel	= SelectedEmitter->GetClosestLODLevel(CurrLODSetting);
+		check(LODLevel);
+		if (LODLevel->RequiredModule->bEditable)
+		{
+			LODLevel->RequiredModule->AddModuleCurvesToEditor( PartSys->CurveEdSetup );
 		}
 	}
 
@@ -4178,8 +3642,14 @@ void WxCascade::SetSelectedInCurveEditor()
 				CurveEd->SetCurveSelected(Distribution, TRUE);
 			}
 		}
-		CurveEd->ScrollToFirstSelected();
 	}
+	else
+	if (SelectedEmitter)
+	{
+		UParticleLODLevel* LODLevel = SelectedEmitter->GetClosestLODLevel(ToolBar->LODSlider->GetValue());
+		CurveEd->SetCurveSelected(LODLevel->RequiredModule->SpawnRate.Distribution, TRUE);
+	}
+
 	CurveEd->CurveEdVC->Viewport->Invalidate();
 }
 

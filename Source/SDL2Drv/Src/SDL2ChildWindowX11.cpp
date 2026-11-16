@@ -164,3 +164,40 @@ void SDL2X11SelectChildInput( SDL_Window* Window )
 		XFlush( Info.info.x11.display );
 	}
 }
+
+/**
+ * A mouse button held in a viewport's window gives SDL's connection the pointer (X's grab for a press), and a
+ * toolkit menu opened from that press cannot take it: the grab is ended. The release then goes to the menu, so SDL
+ * is sent one for each held button (ButtonMask is SDL's: bit 0 the left button), as X would have sent it; SDL
+ * reads it when it next asks for events and lets the buttons up. Returns how many were sent.
+ */
+int SDL2X11HandPointerToToolkit( SDL_Window* Window, unsigned int ButtonMask )
+{
+	SDL_SysWMinfo Info;
+	SDL_VERSION(&Info.version);
+	if( Window == NULL || !SDL_GetWindowWMInfo(Window,&Info) || Info.subsystem != SDL_SYSWM_X11 )
+	{
+		return 0;
+	}
+	Display* XDisplay = Info.info.x11.display;
+	XUngrabPointer( XDisplay, CurrentTime );
+	int Sent = 0;
+	for( unsigned int Button = 1; Button <= 5; Button++ )
+	{
+		if( ButtonMask & (1u << (Button - 1)) )
+		{
+			XEvent Event = {};
+			Event.xbutton.type = ButtonRelease;
+			Event.xbutton.display = XDisplay;
+			Event.xbutton.window = Info.info.x11.window;
+			Event.xbutton.root = DefaultRootWindow( XDisplay );
+			Event.xbutton.time = CurrentTime;
+			Event.xbutton.button = Button;
+			Event.xbutton.same_screen = True;
+			XSendEvent( XDisplay, Info.info.x11.window, False, ButtonReleaseMask, &Event );
+			Sent++;
+		}
+	}
+	XFlush( XDisplay );
+	return Sent;
+}

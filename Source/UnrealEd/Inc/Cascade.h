@@ -1,6 +1,6 @@
 /*=============================================================================
 	Cascade.h: 'Cascade' particle editor
-	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+	Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
 #ifndef __CASCADE_H__
@@ -8,18 +8,11 @@
 
 #include "UnrealEd.h"
 #include "CurveEd.h"
-#include "TrackableWindow.h"
 
 // NOTE: Do not enable the module dump at this time...
 // Use the Enable/Disable feature of modules to 'rem
 //#define _CASCADE_ENABLE_MODULE_DUMP_
 
-// Module offsets for drawing emitter editor window...
-#define CASC_OFFSET_REQUIREDMODULE	1
-#define CASC_OFFSET_SPAWNMODULE		2
-#define CASC_OFFSET_MODULES			3
-
-/** Hit proxies */
 struct HCascadeEmitterProxy : public HHitProxy
 {
 	DECLARE_HIT_PROXY(HCascadeEmitterProxy,HHitProxy);
@@ -308,10 +301,7 @@ public:
     void DrawEmitter(INT Index, INT XPos, UParticleEmitter* Emitter, FViewport* Viewport, FCanvas* Canvas);
 	void DrawHeaderBlock(INT Index, INT XPos, UParticleEmitter* Emitter, FViewport* Viewport, FCanvas* Canvas);
 	void DrawTypeDataBlock(INT XPos, UParticleEmitter* Emitter, FViewport* Viewport, FCanvas* Canvas);
-	void DrawRequiredBlock(INT XPos, UParticleEmitter* Emitter, FViewport* Viewport, FCanvas* Canvas);
-	void DrawSpawnBlock(INT XPos, UParticleEmitter* Emitter, FViewport* Viewport, FCanvas* Canvas);
-    void DrawModule(INT XPos, INT YPos, UParticleEmitter* Emitter, UParticleModule* Module, 
-		FViewport* Viewport, FCanvas* Canvas, UBOOL bDrawEnableButton = TRUE);
+    void DrawModule(INT XPos, INT YPos, UParticleEmitter* Emitter, UParticleModule* Module, FViewport* Viewport, FCanvas* Canvas);
 	void DrawModule(FCanvas* Canvas, UParticleModule* Module, FColor ModuleBkgColor, UParticleEmitter* Emitter);
     void DrawDraggedModule(UParticleModule* Module, FViewport* Viewport, FCanvas* Canvas);
     void DrawCurveButton(UParticleEmitter* Emitter, UParticleModule* Module, UBOOL bHitTesting, FCanvas* Canvas);
@@ -401,17 +391,17 @@ public:
 	WxMaskedBitmap	RedoB;
 	WxMaskedBitmap	PerformanceMeterB;
 
+	wxSlider*		LODSlider;
+	wxTextCtrl*		LODSetting;
 	WxMaskedBitmap	LODLow;
 	WxMaskedBitmap	LODLower;
-	WxMaskedBitmap	LODAddBefore;
-	wxTextCtrl*		LODCurrent;
-	wxTextCtrl*		LODTotal;
-	WxMaskedBitmap	LODAddAfter;
+	WxMaskedBitmap	LODAdd;
 	WxMaskedBitmap	LODHigher;
 	WxMaskedBitmap	LODHigh;
 	WxMaskedBitmap	LODDelete;
 	WxMaskedBitmap	LODRegenerate;
 	WxMaskedBitmap	LODRegenerateDuplicate;
+	wxComboBox*		LODCombo;
     
 	DECLARE_EVENT_TABLE()
 };
@@ -432,9 +422,10 @@ public:
 	WxCascade
 -----------------------------------------------------------------------------*/
 
-class WxCascade : public WxTrackableFrame, public FNotifyHook, public FSerializableObject, FDockingParent, FTickableObject, FCurveEdNotifyInterface
+class WxCascade : public wxFrame, public FNotifyHook, public FSerializableObject, FDockingParent, FTickableObject, FCurveEdNotifyInterface
 {
 public:
+
 	FCascadeNotifyHook	PropWindowNotifyHook;
 
 	WxCascadeMenuBar* MenuBar;
@@ -492,11 +483,6 @@ public:
 
 	WxCascade( wxWindow* InParent, wxWindowID InID, class UParticleSystem* InPartSys  );
 	~WxCascade();
-
-	/**
-	 * This function is called when the window has been selected from within the ctrl + tab dialog.
-	 */
-	virtual void OnSelected();
 
 	// wxFrame interface
 	virtual wxToolBar* OnCreateToolBar(long style, wxWindowID id, const wxString& name);
@@ -599,18 +585,6 @@ public:
 	void OnDeleteModule( wxCommandEvent& In );
 	void OnEnableModule( wxCommandEvent& In );
 	void OnResetModule( wxCommandEvent& In );
-	/**
-	 *	Set the module to an exact duplicate (copy) of the same module in the highest LOD level.
-	 */
-	void OnModuleDupHighest( wxCommandEvent& In );
-	/**
-	 *	Set the module to an exact duplicate (copy) of the same module in the next higher LOD level.
-	 */
-	void OnModuleDupHigher( wxCommandEvent& In );
-	/**
-	 *	Set the module to the SAME module in the next higher LOD level.
-	 */
-	void OnModuleShareHigher( wxCommandEvent& In );
 
 	void OnMenuSimSpeed( wxCommandEvent& In );
 	void OnSaveCam( wxCommandEvent& In );
@@ -624,7 +598,6 @@ public:
 	void OnOrbitMode(wxCommandEvent& In);
 	void OnWireframe(wxCommandEvent& In);
 	void OnBounds(wxCommandEvent& In);
-	void OnBoundsRightClick(wxCommandEvent& In);
 	void OnPostProcess(wxCommandEvent& In);
 	void OnToggleGrid(wxCommandEvent& In);
 	void OnViewAxes( wxCommandEvent& In );
@@ -657,10 +630,12 @@ public:
 
 	void OnPerformanceCheck(wxCommandEvent& In);
 
+	void OnLODSlider(wxScrollEvent& In);
+	void OnLODSetting(wxCommandEvent& In);
+	void OnLODCombo(wxCommandEvent& In);
 	void OnLODLow(wxCommandEvent& In);
 	void OnLODLower(wxCommandEvent& In);
-	void OnLODAddBefore(wxCommandEvent& In);
-	void OnLODAddAfter(wxCommandEvent& In);
+	void OnLODAdd(wxCommandEvent& In);
 	void OnLODHigher(wxCommandEvent& In);
 	void OnLODHigh(wxCommandEvent& In);
 	void OnLODDelete(wxCommandEvent& In);
@@ -677,13 +652,10 @@ public:
 	void MoveSelectedEmitter(INT MoveAmount);
 	void ExportSelectedEmitter();
 
-	void DeleteSelectedModule(UBOOL bConfirm = TRUE);
+	void DeleteSelectedModule();
 	void EnableSelectedModule();
 	void ResetSelectedModule();
-	void DupHighestSelectedModule();
-	void DupHigherSelectedModule();
-	void ShareHigherSelectedModule();
-	UBOOL InsertModule(UParticleModule* Module, UParticleEmitter* TargetEmitter, INT TargetIndex, UBOOL bSetSelected = true);
+	void InsertModule(UParticleModule* Module, UParticleEmitter* TargetEmitter, INT TargetIndex, UBOOL bSetSelected = true);
 
 	UBOOL ModuleIsShared(UParticleModule* Module);
 
@@ -697,8 +669,6 @@ public:
 
 	// FNotify interface
 	void NotifyDestroy( void* Src );
-	void NotifyPreChange( void* Src, UProperty* PropertyAboutToChange );
-	void NotifyPostChange( void* Src, UProperty* PropertyThatChanged );
 	void NotifyPreChange( FEditPropertyChain* PropertyChain );
 	void NotifyPostChange( FEditPropertyChain* PropertyChain );
 	void NotifyExec( void* Src, const TCHAR* Cmd );
@@ -723,35 +693,14 @@ public:
 	void CascadeTouch();
 
 	// LOD settings
-	void UpdateLODLevelControls();
+	void FillLODCombo();
+	void UpdateLODCombo();
 
 	// PostProces
 	/**
 	 *	Update the post process chain according to the show options
 	 */
 	void UpdatePostProcessChain();
-
-	/**
-	 *	Return the index of the currently selected LOD level
-	 *
-	 *	@return	INT		The currently selected LOD level...
-	 */
-	INT GetCurrentlySelectedLODLevelIndex();
-
-	/**
-	 *	Return the currently selected LOD level
-	 *
-	 *	@return	UParticleLODLevel*	The currently selected LOD level...
-	 */
-	UParticleLODLevel* GetCurrentlySelectedLODLevel();
-
-	/**
-	 *	Return the currently selected LOD level
-	 *
-	 *	@param	InEmitter			The emitter to retrieve it from.
-	 *	@return	UParticleLODLevel*	The currently selected LOD level.
-	 */
-	UParticleLODLevel* GetCurrentlySelectedLODLevel(UParticleEmitter* InEmitter);
 
 protected:
 	/**

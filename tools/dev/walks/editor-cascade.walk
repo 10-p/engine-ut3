@@ -1,0 +1,40 @@
+# Cascade in the Linux editor: the generic browser shows only particle systems (Show All Resource Types off,
+# Particle System on), Envy_Effects is selected and P_HoverBoard_Ground_Dust opened by a double click; the emitter
+# editor, the properties, the curve editor and the preview (the dust is a thin streak seen from the side) show,
+# then space restarts the system. As editor-tools.walk for places and waits.
+#   tools/dev/ui-walk.sh ut3-ed-linux ../.cache/ed/cascade tools/dev/walks/editor-cascade.walk editor DM-Deck.ut3 -seekfreeloading
+wait 120
+raise Generic 300 0
+wait 5
+click 316 82
+wait 3
+click 345 112
+wait 2
+key Down 14
+wait 1
+key space
+wait 10
+click 393 440
+wait 20
+shot 50-particle-systems
+double 908 500
+wait 60
+windows 51-windows
+shot 51-cascade
+xfocus UnrealCascade
+click 400 550
+key space
+wait 2
+shot 52-restarted
+# a module selected: the properties show it; a right click on a module opens the module's menu
+click 640 476
+wait 3
+shot 53-module-selected
+point 640 735
+wait 1
+mousedown 3
+mouseup 3
+wait 3
+windows 54-windows
+shot 54-module-menu
+key Escape

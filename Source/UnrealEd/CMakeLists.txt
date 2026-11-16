@@ -1,14 +1,11 @@
-# Cascade, the particle editor: its sources edit the main line's particle model (a spawn module per LOD level,
-# modules shared between LOD levels), which this engine's classes do not have.
-option(UT3_WITH_CASCADE "UnrealEd's particle editor (does not compile against this engine's particle classes yet)" OFF)
-if(UT3_WITH_CASCADE)
-  set(_CASCADE Src/Cascade.cpp Src/CascadeEmitterEd.cpp Src/CascadeMenus.cpp Src/CascadePreview.cpp)
-else()
-  set(_CASCADE Src/CascadeAbsent.cpp)
-endif()
+# Cascade, the particle editor, is the March 2007 drop's: retail's particle classes are that model (no spawn module
+# per LOD level, no modules shared between LOD levels).
 ut3_package(UnrealEd PCH Inc/UnrealEd.h
   SOURCES
-    ${_CASCADE}
+    Src/Cascade.cpp
+    Src/CascadeEmitterEd.cpp
+    Src/CascadeMenus.cpp
+    Src/CascadePreview.cpp
     Src/ActorBrowser.cpp
     Src/AnimAimOffsetEditor.cpp
     Src/AnimSetViewerMain.cpp
@@ -174,7 +171,6 @@ ut3_package(UnrealEd PCH Inc/UnrealEd.h
   INCLUDES ${CMAKE_SOURCE_DIR}/Source/Engine/Src ${CMAKE_SOURCE_DIR}/Source/Launch/Resources
   DEPENDS Editor Engine ALAudio wxwidgets convexdecomposition openal_headers
 )
-target_compile_definitions(UnrealEd PRIVATE UT3_WITH_CASCADE=$<BOOL:${UT3_WITH_CASCADE}>)
 if(NOT WIN32)
   # the Win32 calls UnrealEd makes directly, on the toolkit and the SDL client
   target_sources(UnrealEd PRIVATE Src/WxPortable.cpp)

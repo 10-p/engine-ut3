@@ -24,6 +24,7 @@
 #define WXK_PRIOR			WXK_PAGEUP
 #define WXK_NEXT			WXK_PAGEDOWN
 #define EVT_GRID_CMD_RANGE_SELECT	EVT_GRID_CMD_RANGE_SELECTED
+#define EVT_COMMAND_SCROLL_ENDSCROLL	EVT_COMMAND_SCROLL_CHANGED
 
 // The engine's text for wxWidgets 3's c_str(), which is an object and not a pointer (Core's FString takes it).
 #ifdef _WINDOWS
@@ -34,6 +35,9 @@ inline const char16_t* appWxText( const wxCStrData& In )	{ return In.AsChar16();
 
 /** A combo box one can type in tells of the Enter key only when asked to, there; 2.8 on Windows always did. */
 inline long appWxComboStyle( long Style )					{ return (Style & wxCB_READONLY) ? Style : (Style | wxTE_PROCESS_ENTER); }
+
+/** Before a menu opens from a press in a viewport, which holds the pointer while the button is down (WxPortable.cpp). */
+void appWxBeforePopupMenu();
 
 /** A number that is the same for two bitmaps that share their picture (2.8's GetHandle on Windows). */
 inline const void* appWxBitmapId( const wxBitmap& In )		{ return In.GetRefData(); }

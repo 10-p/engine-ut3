@@ -14,6 +14,7 @@ extern void appSDL2FocusChildViewport( void* Window );
 extern void* (*GSDL2NativeParentWindow)( void* ParentWindow, INT& OutOffsetX, INT& OutOffsetY );
 extern void appSDL2ParentWindowChanged( void* ParentWindow, UBOOL bGone );
 extern void appSDL2ToolkitClicked( void* TopLevelWindow );
+extern void appSDL2HandPointerToToolkit();
 
 // GTK 3 on X11, by name: what turns the toolkit's window handle (a GtkWidget) into an X window.
 extern "C"
@@ -268,4 +269,10 @@ int SetForegroundWindow( HWND Window )
 HWND SetActiveWindow( HWND Window )
 {
 	return NULL;
+}
+
+/** Before a menu opens from a press in a viewport: the toolkit's menu needs the pointer the viewport holds. */
+void appWxBeforePopupMenu()
+{
+	appSDL2HandPointerToToolkit();
 }

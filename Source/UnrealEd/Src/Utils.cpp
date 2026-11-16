@@ -463,6 +463,9 @@ void FTrackPopupMenu::Show( INT InX, INT InY )
 		pt = Window->ScreenToClient( wxGetMousePosition() );
 	}
 
+#if UT3_WX3
+	appWxBeforePopupMenu();
+#endif
 	Window->PopupMenu( Menu, pt );
 }
 

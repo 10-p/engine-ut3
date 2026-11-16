@@ -1,6 +1,6 @@
 /*=============================================================================
 	CascadeEmitterEd.cpp: 'Cascade' particle editor emitter editor
-	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+	Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
 #include "UnrealEd.h"
@@ -11,7 +11,7 @@ static const INT	EmitterWidth = 180;
 static const INT	EmitterHeadHeight = 60;
 static const INT	EmitterThumbBorder = 5;
 
-static INT	ModuleHeight = 40;
+static const INT	ModuleHeight = 40;
 
 enum ECascadeParticleModuleSelected
 {
@@ -26,8 +26,6 @@ static FColor	ModuleColors[EPMT_MAX][ECPMS_MAX] =
     {	FColor(200, 200, 200), FColor(255, 200,   0)	},		//EPMT_TypeData
     {	FColor(200, 200, 255), FColor( 50,  50, 200)	},		//EPMT_Beam
 	{	FColor( 50, 200, 255), FColor( 50, 100, 150)	},		//EPMT_Trail
-	{	FColor(200, 100, 100), FColor(255,  50,  50)	},		//EPMT_Spawn
-	{	FColor(200, 200, 100), FColor(255,  225, 50)	},		//EPMT_Required
 };
 
 static FColor EmptyBackgroundColor(112,112,112);
@@ -41,6 +39,8 @@ static const FColor RenderModeUnselected(112,112,112);
 static const FColor Module3DDrawModeEnabledColor(255,200,0);
 static const FColor Module3DDrawModeDisabledColor(112,112,112);
 
+#define INDEX_TYPEDATAMODULE	(INDEX_NONE - 1)
+
 /*-----------------------------------------------------------------------------
 FCascadePreviewViewportClient
 -----------------------------------------------------------------------------*/
@@ -48,16 +48,6 @@ FCascadePreviewViewportClient
 FCascadeEmitterEdViewportClient::FCascadeEmitterEdViewportClient(WxCascade* InCascade) :
 	  Cascade(InCascade)
 {
-	if (Cascade->EditorOptions->bUseSlimCascadeDraw == TRUE)
-	{
-		ModuleHeight = Max<INT>(Cascade->EditorOptions->SlimCascadeDrawHeight, 20);
-	}
-	else
-	{
-		Cascade->EditorOptions->bCenterCascadeModuleText = FALSE;
-		ModuleHeight = 40;
-	}
-
 	CurrentMoveMode = CMMM_None;
 	MouseHoldOffset = FIntPoint(0,0);
 	MousePressPosition = FIntPoint(0,0);
@@ -102,14 +92,6 @@ FCascadeEmitterEdViewportClient::FCascadeEmitterEdViewportClient(WxCascade* InCa
 	ModuleColors[EPMT_Trail][ECPMS_Unselected].A	= 255;
 	ModuleColors[EPMT_Trail][ECPMS_Selected]		= Cascade->EditorOptions->ModuleColor_Trail_Selected;
 	ModuleColors[EPMT_Trail][ECPMS_Selected].A		= 255;
-	ModuleColors[EPMT_Spawn][ECPMS_Unselected]		= Cascade->EditorOptions->ModuleColor_Spawn_Unselected;
-	ModuleColors[EPMT_Spawn][ECPMS_Unselected].A	= 255;
-	ModuleColors[EPMT_Spawn][ECPMS_Selected]		= Cascade->EditorOptions->ModuleColor_Spawn_Selected;
-	ModuleColors[EPMT_Spawn][ECPMS_Selected].A		= 255;
-	ModuleColors[EPMT_Required][ECPMS_Unselected]	= Cascade->EditorOptions->ModuleColor_Required_Unselected;
-	ModuleColors[EPMT_Required][ECPMS_Unselected].A	= 255;
-	ModuleColors[EPMT_Required][ECPMS_Selected]		= Cascade->EditorOptions->ModuleColor_Required_Selected;
-	ModuleColors[EPMT_Required][ECPMS_Selected].A	= 255;
 
 	CreateIconMaterials();
 }
@@ -182,36 +164,24 @@ void FCascadeEmitterEdViewportClient::DrawEmitter(INT Index, INT XPos, UParticle
 	// Draw the type data module
 	DrawTypeDataBlock(XPos, Emitter, Viewport, Canvas);
 
-	// Draw the required module
-	DrawRequiredBlock(XPos, Emitter, Viewport, Canvas);
-
-	// Draw the spawn module
-	DrawSpawnBlock(XPos, Emitter, Viewport, Canvas);
-
-    // Draw each module - skipping the 'required' modules!
-	INT YPos = EmitterHeadHeight + CASC_OFFSET_MODULES * ModuleHeight;
+    // Draw each module
+	INT YPos = EmitterHeadHeight + ModuleHeight;
     INT j;
 
-	UParticleEmitter* SaveSelectedEmitter = Cascade->SelectedEmitter;
     // Now, draw the remaining modules
 	//@todo. Add appropriate editor support for LOD here!
-	Cascade->SelectedEmitter = Emitter;
-	UParticleLODLevel* LODLevel = Cascade->GetCurrentlySelectedLODLevel();
-	if (LODLevel)
+	UParticleLODLevel* LODLevel = Emitter->GetClosestLODLevel(Cascade->ToolBar->LODSlider->GetValue());
+	for(j = 0; j < LODLevel->Modules.Num(); j++)
 	{
-		for(j = 0; j < LODLevel->Modules.Num(); j++)
-		{
-			UParticleModule* Module = LODLevel->Modules(j);
-			check(Module);
-			if (!Module->IsA(UParticleModuleTypeDataBase::StaticClass()))
-			{
-				DrawModule(XPos, YPos, Emitter, Module, Viewport, Canvas);
-				// Update Y position for next module.
-				YPos += ModuleHeight;
-			}
-		}
+		UParticleModule* Module = LODLevel->Modules(j);
+		check(Module);
+        if (!Module->IsA(UParticleModuleTypeDataBase::StaticClass()))
+        {
+            DrawModule(XPos, YPos, Emitter, Module, Viewport, Canvas);
+            // Update Y position for next module.
+		    YPos += ModuleHeight;
+        }
 	}
-	Cascade->SelectedEmitter = SaveSelectedEmitter;
 }
 
 void FCascadeEmitterEdViewportClient::DrawHeaderBlock(INT Index, INT XPos, UParticleEmitter* Emitter, FViewport* Viewport,FCanvas* Canvas)
@@ -219,17 +189,13 @@ void FCascadeEmitterEdViewportClient::DrawHeaderBlock(INT Index, INT XPos, UPart
 	INT ViewY = Viewport->GetSizeY();
 	FColor HeadColor = (Emitter == Cascade->SelectedEmitter) ? EmitterSelectedColor : EmitterUnselectedColor;
 
-	UParticleLODLevel* LODLevel = Cascade->GetCurrentlySelectedLODLevel(Emitter);
-	if (LODLevel == NULL)
-	{
-		return;
-	}
+	INT					CurrLODSetting	= Cascade->ToolBar->LODSlider->GetValue();
+	UBOOL				bValidLevel		= Emitter->IsLODLevelValid(CurrLODSetting);
+	UParticleLODLevel*	LODLevel		= Emitter->GetClosestLODLevel(CurrLODSetting);
 
 	if (Canvas->IsHitTesting())
         Canvas->SetHitProxy(new HCascadeEmitterProxy(Emitter));
-
-	// If the module is shared w/ higher LOD levels, then mark it as such...
-	if (LODLevel->bEnabled == TRUE)
+	if (LODLevel->RequiredModule->bEditable && bValidLevel)
 	{
 		DrawTile(Canvas,XPos, 0, EmitterWidth, EmitterHeadHeight, 0.f, 0.f, 1.f, 1.f, HeadColor);
 	}
@@ -255,6 +221,7 @@ void FCascadeEmitterEdViewportClient::DrawHeaderBlock(INT Index, INT XPos, UPart
 			ThumbPos.Y += Origin2D.Y;
 
 			//@todo. Add appropriate editor support for LOD here!
+			UParticleLODLevel* LODLevel = Emitter->GetClosestLODLevel(Cascade->ToolBar->LODSlider->GetValue());
 			UParticleLODLevel* HighestLODLevel = Emitter->LODLevels(0);
 
 			TempString = FString::Printf(TEXT("%4d"), HighestLODLevel->PeakActiveParticles);
@@ -290,7 +257,7 @@ void FCascadeEmitterEdViewportClient::DrawHeaderBlock(INT Index, INT XPos, UPart
 
 	// Draw enable/disable button
 	FTexture* EnabledIconTxtr = NULL;
-	if (LODLevel->bEnabled == TRUE)
+	if (LODLevel->RequiredModule->bEnabled)
 	{
 		EnabledIconTxtr	= GetIconTexture(CASC_Icon_Module_Enabled);
 	}
@@ -330,49 +297,28 @@ void FCascadeEmitterEdViewportClient::DrawHeaderBlock(INT Index, INT XPos, UPart
 	if (Canvas->IsHitTesting())
         Canvas->SetHitProxy(NULL);
 
+	// Draw button for sending emitter properties to graph.
+	if (Canvas->IsHitTesting())
+        Canvas->SetHitProxy(new HCascadeGraphButton(Emitter, NULL));
+	DrawTile(Canvas,XPos + 52, 26, 16, 16, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, GetIconTexture(CASC_Icon_CurveEdit));
+	if (Canvas->IsHitTesting())
+        Canvas->SetHitProxy(NULL);
+
 	DrawColorButton(XPos, Emitter, NULL, Canvas->IsHitTesting(), Canvas);
 }
 
 void FCascadeEmitterEdViewportClient::DrawTypeDataBlock(INT XPos, UParticleEmitter* Emitter, FViewport* Viewport, FCanvas* Canvas)
 {
-	UParticleLODLevel* LODLevel = Cascade->GetCurrentlySelectedLODLevel(Emitter);
-	if (LODLevel)
+	UParticleLODLevel*	LODLevel	= Emitter->GetClosestLODLevel(Cascade->ToolBar->LODSlider->GetValue());
+	UParticleModule*	Module		= LODLevel->TypeDataModule;
+	if (Module)
 	{
-		UParticleModule* Module = LODLevel->TypeDataModule;
-		if (Module)
-		{
-			check(Module->IsA(UParticleModuleTypeDataBase::StaticClass()));
-			DrawModule(XPos, EmitterHeadHeight, Emitter, Module, Viewport, Canvas, FALSE);
-		}
+        check(Module->IsA(UParticleModuleTypeDataBase::StaticClass()));
+        DrawModule(XPos, EmitterHeadHeight, Emitter, Module, Viewport, Canvas);
 	}
 }
 
-void FCascadeEmitterEdViewportClient::DrawRequiredBlock(INT XPos, UParticleEmitter* Emitter, FViewport* Viewport, FCanvas* Canvas)
-{
-	UParticleLODLevel* LODLevel = Cascade->GetCurrentlySelectedLODLevel(Emitter);
-	if (LODLevel)
-	{
-		check(LODLevel->RequiredModule);
-		DrawModule(XPos, EmitterHeadHeight + CASC_OFFSET_REQUIREDMODULE * ModuleHeight, Emitter, LODLevel->RequiredModule, Viewport, Canvas, FALSE);
-	}
-}
-
-void FCascadeEmitterEdViewportClient::DrawSpawnBlock(INT XPos, UParticleEmitter* Emitter, FViewport* Viewport, FCanvas* Canvas)
-{
-	UParticleLODLevel* LODLevel = Cascade->GetCurrentlySelectedLODLevel(Emitter);
-	if (LODLevel)
-	{
-		UParticleModule* Module = LODLevel->SpawnModule;
-		if (Module)
-		{
-	        check(Module->IsA(UParticleModuleSpawn::StaticClass()));
-		    DrawModule(XPos, EmitterHeadHeight + CASC_OFFSET_SPAWNMODULE * ModuleHeight, Emitter, Module, Viewport, Canvas);
-		}
-	}
-}
-
-void FCascadeEmitterEdViewportClient::DrawModule(INT XPos, INT YPos, UParticleEmitter* Emitter, UParticleModule* Module, 
-	FViewport* Viewport, FCanvas* Canvas, UBOOL bDrawEnableButton)
+void FCascadeEmitterEdViewportClient::DrawModule(INT XPos, INT YPos, UParticleEmitter* Emitter, UParticleModule* Module, FViewport* Viewport, FCanvas* Canvas)
 {	
     // Hack to ensure no black modules...
 	if (Module->ModuleEditorColor == FColor(0,0,0,0))
@@ -392,41 +338,37 @@ void FCascadeEmitterEdViewportClient::DrawModule(INT XPos, INT YPos, UParticleEm
 	}
 
     // Offset the 2D draw origin
+//	Canvas->PushRelativeTransform(FTranslationMatrix(FVector(XPos + Origin2D.X,YPos + Origin2D.Y,0)));
 	Canvas->PushRelativeTransform(FTranslationMatrix(FVector(XPos,YPos,0)));
 
-	UBOOL bCanvasHitTesting = Canvas->IsHitTesting();
     // Draw the module box and it's proxy
 	DrawModule(Canvas, Module, ModuleBkgColor, Emitter);
 	if (Cascade->ModuleIsShared(Module) || Module->IsDisplayedInCurveEd(Cascade->CurveEd->EdSetup))
 	{
-		DrawColorButton(XPos, Emitter, Module, bCanvasHitTesting, Canvas);
+		DrawColorButton(XPos, Emitter, Module, Canvas->IsHitTesting(), Canvas);
 	}
 
 	// Draw little 'send properties to graph' button.
 	if (Module->ModuleHasCurves())
 	{
-		DrawCurveButton(Emitter, Module, bCanvasHitTesting, Canvas);
+		DrawCurveButton(Emitter, Module, Canvas->IsHitTesting(), Canvas);
 	}
 
 	// Draw button for 3DDrawMode.
-	if (Cascade->EditorOptions->bUseSlimCascadeDraw == FALSE)
+	if (Module->bSupported3DDrawMode)
 	{
-		if (Module->bSupported3DDrawMode)
-		{
-		    Draw3DDrawButton(Emitter, Module, bCanvasHitTesting, Canvas);
-		}
+        Draw3DDrawButton(Emitter, Module, Canvas->IsHitTesting(), Canvas);
 	}
 
-	if (bDrawEnableButton == TRUE)
-	{
-		DrawEnableButton(Emitter, Module, bCanvasHitTesting, Canvas);
-	}
+    DrawEnableButton(Emitter, Module, Canvas->IsHitTesting(), Canvas);
 
 	Canvas->PopTransform();
 }
 
 void FCascadeEmitterEdViewportClient::DrawModule(FCanvas* Canvas, UParticleModule* Module, FColor ModuleBkgColor, UParticleEmitter* Emitter)
 {
+	UBOOL bValidLevel	= Emitter ? Emitter->IsLODLevelValid(Cascade->ToolBar->LODSlider->GetValue()) : TRUE;
+
 	if (Canvas->IsHitTesting())
 		Canvas->SetHitProxy(new HCascadeModuleProxy(Emitter, Module));
 	DrawTile(Canvas,-1, -1, EmitterWidth+1, ModuleHeight+2, 0.f, 0.f, 0.f, 0.f, FLinearColor::Black);
@@ -436,11 +378,7 @@ void FCascadeEmitterEdViewportClient::DrawModule(FCanvas* Canvas, UParticleModul
 		return;
 	}
 
-	INT CurrLODSetting	= Cascade->GetCurrentlySelectedLODLevelIndex();
-	UParticleLODLevel* LODLevel = Cascade->GetCurrentlySelectedLODLevel(Emitter);
-
-	// If the module is shared w/ higher LOD levels, then mark it as such...
-	if (LODLevel->IsModuleEditable(Module))
+	if (Module->bEditable && bValidLevel)
 	{
 		DrawTile(Canvas,0, 0, EmitterWidth-1, ModuleHeight, 0.f, 0.f, 1.f, 1.f, ModuleBkgColor);
 	}
@@ -458,12 +396,7 @@ void FCascadeEmitterEdViewportClient::DrawModule(FCanvas* Canvas, UParticleModul
 		ModuleName = ModuleName + FString(TEXT("+"));
 
 	StringSize(GEngine->SmallFont, XL, YL, *(ModuleName));
-	INT StartY = 3;
-	if (Cascade->EditorOptions->bCenterCascadeModuleText == TRUE)
-	{
-		StartY = Max<INT>((ModuleHeight - YL) / 2, 3);
-	}
-	DrawShadowedString(Canvas,10, StartY, *(ModuleName), GEngine->SmallFont, FLinearColor::White);
+	DrawShadowedString(Canvas,10, 3, *(ModuleName), GEngine->SmallFont, FLinearColor::White);
 }
 
 void FCascadeEmitterEdViewportClient::DrawDraggedModule(UParticleModule* Module, FViewport* Viewport, FCanvas* Canvas)
@@ -475,24 +408,23 @@ void FCascadeEmitterEdViewportClient::DrawDraggedModule(UParticleModule* Module,
 	INT TargetIndex = INDEX_NONE;
 	FindDesiredModulePosition(MousePos, TargetEmitter, TargetIndex);
 
+	//@todo. Fix the drawing of the 'helper' line!
+#if 0
+	if (TargetEmitter && TargetIndex != INDEX_NONE)
+	{
+		FIntPoint DropPos = FindModuleTopLeft(TargetEmitter, NULL, Viewport);
+		DropPos.Y = EmitterHeadHeight + (TargetIndex + 1) * ModuleHeight;
+
+		DrawTile(Canvas,DropPos.X, DropPos.Y - 2, EmitterWidth, 5, 0.f, 0.f, 1.f, 1.f, FLinearColor::Black);
+	}
+#endif
+
 	// When dragging, draw the module under the mouse cursor.
 	FVector Translate(MousePos.X + MouseHoldOffset.X, MousePos.Y + MouseHoldOffset.Y, 0);
 	Translate -= Origin2D;
 	if (!Module->IsA(UParticleModuleTypeDataBase::StaticClass()))
 	{
-		if (Module->GetModuleType() == EPMT_Required)
-		{
-			Translate.Y += CASC_OFFSET_REQUIREDMODULE * ModuleHeight;
-		}
-		else
-		if (Module->GetModuleType() == EPMT_Spawn)
-		{
-			Translate.Y += CASC_OFFSET_SPAWNMODULE * ModuleHeight;
-		}
-		else
-		{
-			Translate.Y += CASC_OFFSET_MODULES * ModuleHeight;
-		}
+		Translate.Y += ModuleHeight;
 	}
 
 	Canvas->PushRelativeTransform(FTranslationMatrix(Translate));
@@ -504,12 +436,7 @@ void FCascadeEmitterEdViewportClient::DrawCurveButton(UParticleEmitter* Emitter,
 {
 	if (bHitTesting)
         Canvas->SetHitProxy(new HCascadeGraphButton(Emitter, Module));
-	INT YPosition = 2;
-	if (Cascade->EditorOptions->bCenterCascadeModuleText == TRUE)
-	{
-		YPosition = Max<INT>((ModuleHeight - 16) / 2, 2);
-	}
-	DrawTile(Canvas,EmitterWidth - 20, YPosition, 16, 16, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, GetIconTexture(CASC_Icon_CurveEdit));
+	DrawTile(Canvas,EmitterWidth - 20, 2, 16, 16, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, GetIconTexture(CASC_Icon_CurveEdit));
 	if (bHitTesting)
         Canvas->SetHitProxy(NULL);
 }
@@ -524,7 +451,7 @@ void FCascadeEmitterEdViewportClient::DrawColorButton(INT XPos, UParticleEmitter
 	}
 	else
 	{
-		UParticleLODLevel* LODLevel = Cascade->GetCurrentlySelectedLODLevel(Emitter);
+		UParticleLODLevel* LODLevel = Emitter->GetClosestLODLevel(Cascade->ToolBar->LODSlider->GetValue());
 		DrawTile(Canvas,XPos, 0, 5, EmitterHeadHeight, 0.f, 0.f, 1.f, 1.f, LODLevel->RequiredModule->EmitterEditorColor);
 	}
 	if (bHitTesting)
@@ -563,32 +490,13 @@ void FCascadeEmitterEdViewportClient::DrawEnableButton(UParticleEmitter* Emitter
 {
 	if (bHitTesting)
 		Canvas->SetHitProxy(new HCascadeEnableButtonProxy(Emitter, Module));
-	if (Cascade->EditorOptions->bUseSlimCascadeDraw == FALSE)
+	if (Module->bEnabled)
 	{
-		if (Module->bEnabled)
-		{
-			DrawTile(Canvas,EmitterWidth - 20, 21, 16, 16, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, GetIconTexture(CASC_Icon_Module_Enabled));
-		}
-		else
-		{
-			DrawTile(Canvas,EmitterWidth - 20, 21, 16, 16, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, GetIconTexture(CASC_Icon_Module_Disabled));
-		}
+		DrawTile(Canvas,EmitterWidth - 20, 21, 16, 16, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, GetIconTexture(CASC_Icon_Module_Enabled));
 	}
 	else
 	{
-		INT YPosition = 2;
-		if (Cascade->EditorOptions->bCenterCascadeModuleText == TRUE)
-		{
-			YPosition = Max<INT>((ModuleHeight - 16) / 2, 2);
-		}
-		if (Module->bEnabled)
-		{
-			DrawTile(Canvas,EmitterWidth - 40, YPosition, 16, 16, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, GetIconTexture(CASC_Icon_Module_Enabled));
-		}
-		else
-		{
-			DrawTile(Canvas,EmitterWidth - 40, YPosition, 16, 16, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, GetIconTexture(CASC_Icon_Module_Disabled));
-		}
+		DrawTile(Canvas,EmitterWidth - 20, 21, 16, 16, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, GetIconTexture(CASC_Icon_Module_Disabled));
 	}
 	if (bHitTesting)
 		Canvas->SetHitProxy(NULL);
@@ -719,11 +627,24 @@ UBOOL FCascadeEmitterEdViewportClient::InputKey(FViewport* Viewport, INT Control
 {
 	Viewport->LockMouseToWindow(Viewport->KeyState(KEY_LeftMouseButton) || Viewport->KeyState(KEY_MiddleMouseButton));
 
-	UBOOL bLODIsValid = TRUE;
-	UParticleSystem* CascPartSys = Cascade->PartSys;
+	UBOOL				bLODIsValid	= FALSE;
+	UParticleSystem*	CascPartSys	= Cascade->PartSys;
+	if (CascPartSys)
+	{
+		if (CascPartSys->Emitters.Num())
+		{
+			UParticleEmitter* Emitter = CascPartSys->Emitters(0);
+			if (Emitter)
+			{
+				bLODIsValid	= Emitter->IsLODLevelValid(Cascade->ToolBar->LODSlider->GetValue());
+			}
+		}
+	}
+
 	UBOOL bCtrlDown = Viewport->KeyState(KEY_LeftControl) || Viewport->KeyState(KEY_RightControl);
 	UBOOL bShiftDown = Viewport->KeyState(KEY_LeftShift) || Viewport->KeyState(KEY_RightShift);
 	UBOOL bAltDown = Viewport->KeyState(KEY_LeftAlt) || Viewport->KeyState(KEY_RightAlt);
+
 	INT HitX = Viewport->GetMouseX();
 	INT HitY = Viewport->GetMouseY();
 	FIntPoint MousePos = FIntPoint(HitX, HitY);
@@ -766,11 +687,19 @@ UBOOL FCascadeEmitterEdViewportClient::InputKey(FViewport* Viewport, INT Control
 				{
 					if (bLODIsValid)
 					{
-						UParticleEmitter* Emitter = ((HCascadeDrawModeButtonProxy*)HitResult)->Emitter;
-						UParticleLODLevel* LODLevel = Cascade->GetCurrentlySelectedLODLevel(Emitter);
-						if (LODLevel)
+						UParticleEmitter*	Emitter		= ((HCascadeDrawModeButtonProxy*)HitResult)->Emitter;
+
+						INT LODLevelValue = Cascade->ToolBar->LODSlider->GetValue();
+						if (Emitter->IsLODLevelValid(LODLevelValue))
 						{
-							LODLevel->bEnabled	= !LODLevel->bEnabled;
+							UParticleLODLevel* LODLevel = Emitter->GetClosestLODLevel(LODLevelValue);
+							if (LODLevel->RequiredModule->bEditable == TRUE)
+							{
+								LODLevel->bEnabled	= !LODLevel->bEnabled;
+								LODLevel->RequiredModule->bEnabled = LODLevel->bEnabled;
+							}
+
+//							Cascade->OnResetSystem(wxCommandEvent());
 						}
 					}
 				}
@@ -790,8 +719,8 @@ UBOOL FCascadeEmitterEdViewportClient::InputKey(FViewport* Viewport, INT Control
 						case ERM_None:		DrawMode	= ERM_Normal;	break;
 						}
 						Cascade->SetSelectedEmitter(Emitter);
-						UParticleLODLevel* LODLevel = Cascade->GetCurrentlySelectedLODLevel(Emitter);
-						if (LODLevel && LODLevel->IsModuleEditable(LODLevel->RequiredModule))
+						UParticleLODLevel* LODLevel = Emitter->GetClosestLODLevel(Cascade->ToolBar->LODSlider->GetValue());
+//						if (LODLevel->RequiredModule->bEditable == TRUE)
 						{
 							LODLevel->RequiredModule->EmitterRenderMode	= DrawMode;
 						}
@@ -815,13 +744,8 @@ UBOOL FCascadeEmitterEdViewportClient::InputKey(FViewport* Viewport, INT Control
 							else
 							{
 								check(Emitter);
-								UParticleLODLevel* LODLevel = Cascade->GetCurrentlySelectedLODLevel(Emitter);
-								wxColorIn	= LODLevel ? 
-									wxColour(LODLevel->RequiredModule->EmitterEditorColor.R, 
-											 LODLevel->RequiredModule->EmitterEditorColor.G, 
-											 LODLevel->RequiredModule->EmitterEditorColor.B) :
-									wxColour(255,255,255);
-
+								UParticleLODLevel* LODLevel = Emitter->GetClosestLODLevel(Cascade->ToolBar->LODSlider->GetValue());
+								wxColorIn	= wxColour(LODLevel->RequiredModule->EmitterEditorColor.R, LODLevel->RequiredModule->EmitterEditorColor.G, LODLevel->RequiredModule->EmitterEditorColor.B);
 							}
 
 							// Let go of the mouse lock...
@@ -937,15 +861,9 @@ UBOOL FCascadeEmitterEdViewportClient::InputKey(FViewport* Viewport, INT Control
 				{
 					if (bLODIsValid)
 					{
-						UParticleEmitter* Emitter = ((HCascadeModuleProxy*)HitResult)->Emitter;
-						check(Emitter);
 						UParticleModule* Module = ((HCascadeModuleProxy*)HitResult)->Module;
 						check(Module);
-						UParticleLODLevel* LODLevel = Cascade->GetCurrentlySelectedLODLevel(Emitter);
-						if (LODLevel && LODLevel->IsModuleEditable(Module))
-						{
-							Module->bEnabled = !Module->bEnabled;
-						}
+						Module->bEnabled = !Module->bEnabled;
 					}
 				}
 				else
@@ -1024,15 +942,8 @@ UBOOL FCascadeEmitterEdViewportClient::InputKey(FViewport* Viewport, INT Control
                             }
 							else
                             {
-							    if (Cascade->InsertModule(DraggedModule, TargetEmitter, TargetIndex))
-								{
-								    TargetEmitter->UpdateModuleLists();
-								}
-								else
-								{
-									Cascade->InsertModule(DraggedModule, Cascade->SelectedEmitter, ResetDragModIndex);
-									Cascade->SelectedEmitter->UpdateModuleLists();
-								}
+							    Cascade->InsertModule(DraggedModule, TargetEmitter, TargetIndex);
+							    TargetEmitter->UpdateModuleLists();
 							    Cascade->RemoveModuleFromDump(DraggedModule);
                             }
 
@@ -1151,27 +1062,14 @@ void FCascadeEmitterEdViewportClient::MouseMove(FViewport* Viewport, INT X, INT 
 
 		if (TotalMouseMove.Size() > 4)
 		{
-			if ((Cascade->SelectedModuleIndex == INDEX_REQUIREDMODULE) ||
-				(Cascade->SelectedModuleIndex == INDEX_SPAWNMODULE))
-			{
-				// Only allow dragging of these if they are being copied/shared...
-				if ((Viewport->KeyState(KEY_LeftControl) || Viewport->KeyState(KEY_RightControl)) ||
-					(Viewport->KeyState(KEY_LeftShift) || Viewport->KeyState(KEY_RightShift)))
-				{
-					bMouseDragging = TRUE;
-				}
-			}
-			else
-			{
-				bMouseDragging = TRUE;
-			}
+			bMouseDragging = TRUE;
 		}
 
 		if (Cascade->SelectedEmitter)
 		{
-			INT CurrentLODIndex = Cascade->GetCurrentlySelectedLODLevelIndex();
-			if (CurrentLODIndex != 0)
+			if (Cascade->ToolBar->LODSlider->GetValue() != 0)
 			{
+				debugf(TEXT("Mouse down on invalid LOD!"));
 				MousePressPosition = FIntPoint(X,Y);
 				bMouseDragging = FALSE;
 			}
@@ -1185,37 +1083,26 @@ void FCascadeEmitterEdViewportClient::MouseMove(FViewport* Viewport, INT X, INT 
 			{
 				DraggedModule = Cascade->SelectedModule;
 
-				if (Cascade->SelectedEmitter)
+				// DraggedModules
+				if (DraggedModules.Num() == 0)
 				{
-					// DraggedModules
-					if (DraggedModules.Num() == 0)
+					if (Cascade->SelectedEmitter)
 					{
 						// We are pulling from an emitter...
 						DraggedModules.Insert(0, Cascade->SelectedEmitter->LODLevels.Num());
-					}
-
-					for (INT LODIndex = 0; LODIndex < Cascade->SelectedEmitter->LODLevels.Num(); LODIndex++)
-					{
-						UParticleLODLevel* LODLevel = Cascade->SelectedEmitter->LODLevels(LODIndex);
-						if (LODLevel)
+						for (INT LODIndex = 0; LODIndex < Cascade->SelectedEmitter->LODLevels.Num(); LODIndex++)
 						{
-							if (Cascade->SelectedModuleIndex >= 0)
+							UParticleLODLevel* LODLevel = Cascade->SelectedEmitter->LODLevels(LODIndex);
+							if (LODLevel)
 							{
-								DraggedModules(LODIndex) = LODLevel->Modules(Cascade->SelectedModuleIndex);
-							}
-							else
-							{
-								if (Cascade->SelectedModuleIndex == INDEX_TYPEDATAMODULE)
+								if (Cascade->SelectedModuleIndex >= 0)
 								{
+									DraggedModules(LODIndex)	= LODLevel->Modules(Cascade->SelectedModuleIndex);
+								}
+								else
+								{
+									//@todo. Implement code for type data modules!
 									DraggedModules(LODIndex)	= LODLevel->TypeDataModule;
-								}
-								else if (Cascade->SelectedModuleIndex == INDEX_REQUIREDMODULE)
-								{
-									DraggedModules(LODIndex)	= LODLevel->RequiredModule;
-								}
-								else if (Cascade->SelectedModuleIndex == INDEX_SPAWNMODULE)
-								{
-									DraggedModules(LODIndex)	= LODLevel->SpawnModule;
 								}
 							}
 						}
@@ -1228,40 +1115,22 @@ void FCascadeEmitterEdViewportClient::MouseMove(FViewport* Viewport, INT X, INT 
 					ResetDragModIndex = INDEX_NONE;
 					if (Cascade->SelectedEmitter)
 					{
-						UParticleLODLevel* LODLevel = Cascade->GetCurrentlySelectedLODLevel();
-						if (LODLevel)
+						UParticleLODLevel* LODLevel = Cascade->SelectedEmitter->GetClosestLODLevel(Cascade->ToolBar->LODSlider->GetValue());
+						for (INT i=0; i < LODLevel->Modules.Num(); i++)
 						{
-							for (INT i=0; i < LODLevel->Modules.Num(); i++)
-							{
-								if (LODLevel->Modules(i) == Cascade->SelectedModule)
-								{
-									ResetDragModIndex = i;
-								}
-							}
+							if (LODLevel->Modules(i) == Cascade->SelectedModule)
+								ResetDragModIndex = i;
 						}
-
 						if (ResetDragModIndex == INDEX_NONE)
 						{
 							if (Cascade->SelectedModule->IsA(UParticleModuleTypeDataBase::StaticClass()))
 							{
 								ResetDragModIndex = INDEX_TYPEDATAMODULE;
-							}
-							else if (Cascade->SelectedModule->IsA(UParticleModuleRequired::StaticClass()))
-							{
-								ResetDragModIndex = INDEX_REQUIREDMODULE;
-							}
-							else if (Cascade->SelectedModule->IsA(UParticleModuleSpawn::StaticClass()))
-							{
-								ResetDragModIndex = INDEX_SPAWNMODULE;
-							}
+							}							
 						}
 
 						check(ResetDragModIndex != INDEX_NONE);
-						if ((ResetDragModIndex != INDEX_SPAWNMODULE) &&
-							(ResetDragModIndex != INDEX_REQUIREDMODULE))
-						{
-							Cascade->DeleteSelectedModule(FALSE);
-						}
+						Cascade->DeleteSelectedModule();
 					}
 					else
 					{
@@ -1282,13 +1151,6 @@ void FCascadeEmitterEdViewportClient::MouseMove(FViewport* Viewport, INT X, INT 
 
 UBOOL FCascadeEmitterEdViewportClient::InputAxis(FViewport* Viewport, INT ControllerId, FName Key, FLOAT Delta, FLOAT DeltaTime, UBOOL bGamepad)
 {
-	if ( Key == KEY_MouseX || Key == KEY_MouseY )
-	{
-		INT X = Viewport->GetMouseX();
-		INT Y = Viewport->GetMouseY();
-		MouseMove(Viewport, X, Y);
-		return TRUE;
-	}
 	return FALSE;
 }
 
@@ -1307,7 +1169,7 @@ void FCascadeEmitterEdViewportClient::FindDesiredModulePosition(const FIntPoint&
 
 	OutEmitter = Cascade->PartSys->Emitters(EmitterIndex);
 	UParticleLODLevel* LODLevel	= OutEmitter->LODLevels(0);
-	OutIndex = Clamp<INT>(((Pos.Y - Origin2D.Y) - EmitterHeadHeight - CASC_OFFSET_MODULES * ModuleHeight) / ModuleHeight, 0, LODLevel->Modules.Num());
+	OutIndex = Clamp<INT>(((Pos.Y - Origin2D.Y) - EmitterHeadHeight - ModuleHeight) / ModuleHeight, 0, LODLevel->Modules.Num());
 }
 
 FIntPoint FCascadeEmitterEdViewportClient::FindModuleTopLeft(class UParticleEmitter* Emitter, class UParticleModule* Module, FViewport* Viewport)
@@ -1331,15 +1193,12 @@ FIntPoint FCascadeEmitterEdViewportClient::FindModuleTopLeft(class UParticleEmit
 		}
 		else
 		{
-			UParticleLODLevel* LODLevel = Cascade->GetCurrentlySelectedLODLevel(Emitter);
-			if (LODLevel)
+			UParticleLODLevel* LODLevel = Emitter->GetClosestLODLevel(Cascade->ToolBar->LODSlider->GetValue());
+			for(i = 0; i < LODLevel->Modules.Num(); i++)
 			{
-				for(i = 0; i < LODLevel->Modules.Num(); i++)
+				if (LODLevel->Modules(i) == Module)
 				{
-					if (LODLevel->Modules(i) == Module)
-					{
-						ModuleIndex = i;
-					}
+					ModuleIndex = i;
 				}
 			}
 		}

@@ -1,6 +1,6 @@
 /*=============================================================================
 	CascadePreview.cpp: 'Cascade' particle editor preview pane
-	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
+	Copyright 1998-2007 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 
 #include "UnrealEd.h"
@@ -300,13 +300,12 @@ void FCascadePreviewViewportClient::Draw(FViewport* Viewport, FCanvas* Canvas)
 				{
 					//@todo. Add appropriate editor support for LOD here!
 					UParticleLODLevel* LODLevel = Instance->SpriteTemplate->GetCurrentLODLevel(Instance);
-					UParticleLODLevel* HighLODLevel = Instance->SpriteTemplate->GetLODLevel(0);
 					if (LODLevel && (LODLevel->RequiredModule->EmitterRenderMode != ERM_None))
 					{
 						if (bDrawParticleCounts)
 						{
 							strOutput += FString::Printf(TEXT("%4d/%4d"), 
-								Instance->ActiveParticles, HighLODLevel->PeakActiveParticles);
+								Instance->ActiveParticles, LODLevel->PeakActiveParticles);
 						}
 						if (bDrawParticleTimes)
 						{
@@ -392,7 +391,7 @@ void FCascadePreviewViewportClient::Draw(FViewport* Viewport, FCanvas* Canvas)
 			FImageUtils::ImageResize( SrcWidth, SrcHeight, OrigBitmap, ScaledWidth, ScaledHeight, ScaledBitmap );
 
 			// Compress.
-			EObjectFlags ObjectFlags = RF_NotForClient|RF_NotForServer;
+			EObjectFlags ObjectFlags = 0;
 			Cascade->PartSys->ThumbnailImage = FImageUtils::ConstructTexture2D( ScaledWidth, ScaledHeight, ScaledBitmap, Cascade->PartSys, TEXT("ThumbnailTexture"), ObjectFlags );
 
 			Cascade->PartSys->ThumbnailImageOutOfDate = FALSE;
@@ -427,19 +426,27 @@ void FCascadePreviewViewportClient::Draw(const FSceneView* View,FPrimitiveDrawIn
 				check(EmitterInst->SpriteTemplate == Emitter);
 
 				UParticleLODLevel* LODLevel = Emitter->GetCurrentLODLevel(EmitterInst);
-				for( INT j=0; j< LODLevel->Modules.Num(); j++)
+				for (INT j=0; j< LODLevel->Modules.Num(); j++)
 				{
 					UParticleModule* Module = LODLevel->Modules(j);
-					if (Module && Module->bSupported3DDrawMode && Module->b3DDrawMode)
+
+					for( INT j=0; j< LODLevel->Modules.Num(); j++)
 					{
-						Module->Render3DPreview( EmitterInst, View, PDI);
+						UParticleModule* Module = LODLevel->Modules(j);
+
+						if (Module && Module->bSupported3DDrawMode && Module->b3DDrawMode)
+						{
+							Module->Render3DPreview( EmitterInst, View, PDI);
+						}
 					}
 				}
 			}
 		}
 	}
 
-//	Cascade->PartSysComp->SetLODLevel(0);
+	// (retail's particle system has no PreviewLODSetting, deprecated in this Cascade's day: the top level, as the
+	// later Cascade has it)
+	Cascade->PartSysComp->SetLODLevel(0);
 }
 
 /**
@@ -460,8 +467,8 @@ FSceneView* FCascadePreviewViewportClient::CalcSceneView(FSceneViewFamily* ViewF
 
 UBOOL FCascadePreviewViewportClient::InputKey(FViewport* Viewport, INT ControllerId, FName Key, EInputEvent Event,FLOAT /*AmountDepressed*/,UBOOL /*Gamepad*/)
 {
-	// Hide and lock mouse cursor if we're capturing mouse input
-	Viewport->ShowCursor( !Viewport->HasMouseCapture() );
+	// (this editor's viewports capture the mouse while a button is down; a drag keeps it in the window, as the
+	// later Cascade does)
 	Viewport->LockMouseToWindow( Viewport->HasMouseCapture() );
 
 	if (Event == IE_Pressed)
@@ -472,14 +479,7 @@ UBOOL FCascadePreviewViewportClient::InputKey(FViewport* Viewport, INT Controlle
 			if (Cascade->EditorOptions->bUseSpaceBarReset)
 			{
 				wxCommandEvent In;
-				if (Cascade->EditorOptions->bUseSpaceBarResetInLevel == FALSE)
-				{
-					Cascade->OnResetSystem(In);
-				}
-				else
-				{
-					Cascade->OnResetInLevel(In);
-				}
+				Cascade->OnResetSystem(In);
 			}
 		}
 	}
@@ -687,5 +687,7 @@ void UCascadePreviewComponent::Render(const FSceneView* View,FPrimitiveDrawInter
 		}
 	}
 
+	// (retail's particle system has no PreviewLODSetting, deprecated in this Cascade's day: the top level, as the
+	// later Cascade has it)
 	Cascade->PartSysComp->SetLODLevel(0);
 }

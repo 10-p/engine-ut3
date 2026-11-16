@@ -271,7 +271,8 @@ tools/dev/ui-walk.sh ut3-ed-linux ../.cache/ed-linux/map <walk> editor DM-Deck.u
 - UnrealEd's and UTEditor's generated headers (`UnrealEdClasses.h`, `UTEditorClasses.h`) come from retail's
   scripts like every other package's. A build without UnrealEd leaves those two script packages out; any build
   makes their headers with `UT3 make -full -auto -editorpackages -unattended -nopause` in a development tree.
-- Not in it: Cascade (`UT3_WITH_CASCADE`, see `docs/porting/BLOCKERS.md`), COLLADA, FaceFX Studio, source control.
+- Cascade, the particle editor, is the March 2007 drop's (retail's particle model): `tools/dev/walks/editor-cascade.walk`
+  opens a retail particle system in it. Not in it: COLLADA, FaceFX Studio, source control.
 
 ## A folder to hand over
 
