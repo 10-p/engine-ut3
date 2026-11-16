@@ -2,7 +2,9 @@
 """Talks to a running game over the debug channel as Unreal Console does (the tool's side is Epic's WindowsTools,
 NetworkManager.cpp of the May 2009 drop; the game's side is Source/IpDrv/Src/FDebugServer.cpp).
 
-    debug-channel-test.py [host, default 127.0.0.1] [console command, default "obj gc"]
+    debug-channel-test.py [host, default 127.0.0.1] [console command]
+
+The default command, "getall WorldInfo TimeSeconds", logs one line on any game, a dedicated server included.
 
 The steps, as the tool makes them:
   1. listen on UDP 13501, send "SA" (server announce) to the game's UDP 13500;
@@ -24,7 +26,7 @@ def string_be(data, at):
 
 def main():
     host = sys.argv[1] if len(sys.argv) > 1 else '127.0.0.1'
-    command = sys.argv[2] if len(sys.argv) > 2 else 'obj gc'
+    command = sys.argv[2] if len(sys.argv) > 2 else 'getall WorldInfo TimeSeconds'
     udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     udp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     udp.bind(('', SEND)); udp.settimeout(3)
@@ -70,7 +72,8 @@ def main():
             if len(buffer) < 7 + length: break
             lines.append((buffer[2], buffer[7:7 + length].decode('latin-1').rstrip()))
             buffer = buffer[7 + length:]
-    for channel, text in lines[:4] + ([('', '...')] if len(lines) > 12 else []) + lines[-8:]:
+    shown = lines if len(lines) <= 12 else lines[:4] + [('', '...')] + lines[-8:]
+    for channel, text in shown:
         print(f'   [{channel}] {text[:160]}')
     after = len(lines) - (sent or 0)
     print(f'{len(lines)} transmissions, {after} after the command')

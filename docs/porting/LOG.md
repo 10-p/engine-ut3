@@ -1015,3 +1015,15 @@ asks for a new route) in place of the bare `MoveTimer = -1` at every site the 20
 (with the 2.1 `SetAdjustLocation`, which has no flag). The warning census ran on it over all 63 maps without a
 crash. WAR-Islander logs dozens of "outside the world bounds" lines with or without it (A/B, two runs each);
 retail logs none there.
+
+## The debug channel (Unreal Console) on Linux
+
+`tools/dev/debug-channel-test.py` speaks the tool's side. Three faults kept it from hearing anything from a Linux
+game, although the announce and the connect were answered. The Unix `appOutputDebugString` and
+`appSendNotificationString` wrote to standard error only; Windows' and Epic's Mac port also hand the text to
+`GDebugChannel`, and now so does ours. A dedicated server runs `UServerCommandlet::Main`, whose 2008 loop never
+ticks the channel or runs `GEngine->DeferredCommands`, so a command sent to a server was never run: the loop now
+does both, as Epic's 2011 server loop does (which also runs `DEFER` and `WorldInfo.DeferredExecs` on a server).
+And `appComputerName` on Unix had its test turned round: it gave "unknown" whenever the host name was found.
+Datagrams go to the client's address on the traffic port as Epic's consoles had it; only Windows streams over
+TCP. A game and a dedicated server both send their log and answer a command (`getall WorldInfo TimeSeconds`).

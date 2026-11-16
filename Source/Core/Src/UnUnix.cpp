@@ -52,11 +52,24 @@ void appOutputDebugString( const TCHAR *Message )
 {
     fprintf(stderr, "%s", TCHAR_TO_UTF8(Message));
 	//OutputDebugString( Message );
+#if WITH_UE3_NETWORKING && !SHIPPING_PC_GAME
+	if ( GDebugChannel )
+	{
+		GDebugChannel->SendText( FDebugServer::CHANNEL_Debug, TCHAR_TO_ANSI(Message) );
+	}
+#endif
 }
 
 /** Sends a message to a remote tool. */
 void appSendNotificationString( const ANSICHAR *Message )
 {
+	fprintf(stderr, "%s", Message);
+#if WITH_UE3_NETWORKING && !SHIPPING_PC_GAME
+	if ( GDebugChannel )
+	{
+		GDebugChannel->SendText( FDebugServer::CHANNEL_Remote, Message );
+	}
+#endif
 /*
 	if ( GDebugComm )
 	{
@@ -635,8 +648,8 @@ const TCHAR* appComputerName()
 	if( !Result[0] )
 	{
 		char buf[256];
-		if (gethostname(buf, sizeof (buf)) != -1)
-			strcpy(buf, "unknown");  // !!! FIXME: not sure that's right.
+		if (gethostname(buf, sizeof (buf)) == -1)
+			strcpy(buf, "unknown");
         appStrcpy(Result, ARRAY_COUNT(Result), UTF8_TO_TCHAR(buf));
 
 		DWORD Size=ARRAY_COUNT(Result);

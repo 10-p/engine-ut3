@@ -35,6 +35,8 @@
 #include "../../UnrealEd/Inc/DebugToolExec.h"
 #endif
 
+#include "../../IpDrv/Inc/UnIpDrv.h"		// For GDebugChannel
+
 /*-----------------------------------------------------------------------------
 	Static linking.
 -----------------------------------------------------------------------------*/
@@ -1605,6 +1607,34 @@ INT UServerCommandlet::Main( const FString& Params )
 		// Write all stats for this frame out
 		GStatManager.AdvanceFrame();
 #endif
+
+		// The debug channel's commands, as the game's own loop runs them (Epic's later server loop has the same).
+#if WITH_UE3_NETWORKING && !SHIPPING_PC_GAME
+		if ( GDebugChannel )
+		{
+			GDebugChannel->Tick();
+		}
+#endif	//#if WITH_UE3_NETWORKING
+
+		// Execute deferred commands.
+		for( INT DeferredCommandsIndex=0; DeferredCommandsIndex<GEngine->DeferredCommands.Num(); DeferredCommandsIndex++ )
+		{
+			// Use LocalPlayer if available...
+			if( GEngine->GamePlayers.Num() && GEngine->GamePlayers(0) )
+			{
+				ULocalPlayer* Player = GEngine->GamePlayers(0);
+				{
+					Player->Exec( *GEngine->DeferredCommands(DeferredCommandsIndex), *GLog );
+				}
+			}
+			// and fall back to UEngine otherwise.
+			else
+			{
+				GEngine->Exec( *GEngine->DeferredCommands(DeferredCommandsIndex), *GLog );
+			}
+
+		}
+		GEngine->DeferredCommands.Empty();
 
 #if !CONSOLE && !__GNUC__
 		// See if the Ctrl-C handler of the .com wrapper asked us to exit
