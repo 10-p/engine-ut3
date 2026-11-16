@@ -1027,3 +1027,7 @@ does both, as Epic's 2011 server loop does (which also runs `DEFER` and `WorldIn
 And `appComputerName` on Unix had its test turned round: it gave "unknown" whenever the host name was found.
 Datagrams go to the client's address on the traffic port as Epic's consoles had it; only Windows streams over
 TCP. A game and a dedicated server both send their log and answer a command (`getall WorldInfo TimeSeconds`).
+A longer answer stopped after five lines: for datagrams Epic's code made the ring buffer exactly one packet
+(64 KB) large, and `FMultiThreadedRingBuffer::BeginPush` then wraps to the start on the second line and refuses
+any line longer than the first from there on. A datagram packet is now 32 KB (one UDP datagram holds it) in a
+256 KB ring; the 26 lines of `getall InterpActor Base` on CTF-Searchlight all arrive.

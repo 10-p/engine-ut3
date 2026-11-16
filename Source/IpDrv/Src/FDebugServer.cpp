@@ -495,7 +495,10 @@ UBOOL FDebugServer::Init(INT ListenPort, INT TrafficPort, INT BufferSize, INT In
 	}
 	else
 	{
-		MaxUDPPacketSize = BufferSize = DEFAULT_BUFFER_SIZE*4;
+		// A datagram's packet fits one UDP datagram, and the ring holds many: a ring of one packet's size jams
+		// after its first wrap and drops every later line.
+		MaxUDPPacketSize = DEFAULT_BUFFER_SIZE*2;
+		BufferSize = DEFAULT_BUFFER_SIZE*16;
 	}
 	// Create cyclic buffer for messages that are to be sent
 	LogBuffer = new FMultiThreadedRingBuffer(BufferSize, MaxUDPPacketSize);
