@@ -2919,7 +2919,10 @@ void WxUIEditorBase::SynchronizeSelectedWidgets( FSelectionInterface* Source )
 		// Update the status bar.
 		TArray<UUIObject*> SelectedItems;
 		GetSelectedWidgets(SelectedItems);
-		StatusBar->UpdateSelectedWidgets(SelectedItems);
+		if( StatusBar )
+		{
+			StatusBar->UpdateSelectedWidgets(SelectedItems);
+		}
 	}
 	else if ( Source == SceneTree )
 	{
@@ -2936,7 +2939,10 @@ void WxUIEditorBase::SynchronizeSelectedWidgets( FSelectionInterface* Source )
 		}
 
 		// Update the status bar.
-		StatusBar->UpdateSelectedWidgets(SelectedTreeItems);
+		if( StatusBar )		// (the toolkit's tree tells of its selection while the editor is being made, before the status bar)
+		{
+			StatusBar->UpdateSelectedWidgets(SelectedTreeItems);
+		}
 	}
 	else
 	{
@@ -2955,7 +2961,10 @@ void WxUIEditorBase::SynchronizeSelectedWidgets( FSelectionInterface* Source )
 				SceneTree->SynchronizeSelectedWidgets(this);
 
 				// Update the status bar.
-				StatusBar->UpdateSelectedWidgets(SelectedTreeItems);
+				if( StatusBar )
+				{
+					StatusBar->UpdateSelectedWidgets(SelectedTreeItems);
+				}
 			}
 		}
 	}

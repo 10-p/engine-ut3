@@ -81,6 +81,20 @@ static void OnParentRealize( struct _GtkWidget* Widget, void* Data )
 	appSDL2ParentWindowChanged( Widget, FALSE );
 }
 
+/** Whether a viewport's window is being made inside a window of the toolkit (appWxDeferredSizeEvent). */
+static UBOOL GMakingChildViewport = FALSE;
+
+bool appWxDeferredSizeEvent( wxEvent& Event )
+{
+	wxWindow* Window = wxDynamicCast( Event.GetEventObject(), wxWindow );
+	if( GMakingChildViewport && Event.GetEventType() == wxEVT_SIZE && Window )
+	{
+		Window->PostSizeEvent();
+		return true;
+	}
+	return false;
+}
+
 /** The X window of a wxWidgets window's handle, and where the widget is inside it. */
 static void* NativeParentWindow( void* ParentWindow, INT& OutOffsetX, INT& OutOffsetY )
 {
@@ -96,7 +110,11 @@ static void* NativeParentWindow( void* ParentWindow, INT& OutOffsetX, INT& OutOf
 		g_signal_connect_data( Widget, "unrealize", (void (*)(void))OnParentUnrealize, NULL, NULL, 0 );
 		g_signal_connect_data( Widget, "realize", (void (*)(void))OnParentRealize, NULL, NULL, 0 );
 	}
+	// Realizing lays the widgets out, and their size handlers would run while the viewport is still being made:
+	// Windows sends them nothing then. They run once the event queue is next seen.
+	GMakingChildViewport = TRUE;
 	gtk_widget_realize( Widget );
+	GMakingChildViewport = FALSE;
 	struct _GdkWindow* Window = gtk_widget_get_window( Widget );
 	if( Window == NULL )
 	{

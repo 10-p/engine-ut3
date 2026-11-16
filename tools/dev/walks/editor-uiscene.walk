@@ -1,0 +1,21 @@
+# The UI editor in the Linux editor: the package UI_InGameHud found in the generic browser's tree, MidGameMenu
+# opened by a double click, and a widget selected in its scene tree (the canvas shows its handles, the panels
+# follow). As editor-tools.walk for places and waits.
+#   tools/dev/ui-walk.sh ut3-ed-linux ../.cache/ed/ui tools/dev/walks/editor-uiscene.walk editor DM-Deck.ut3 -seekfreeloading
+wait 120
+raise Generic 300 0
+wait 5
+click 420 390
+wait 2
+type UI_InGameHud
+wait 3
+key Return
+wait 20
+shot 40-uiscenes
+double 840 293
+wait 50
+windows 41-windows
+shot 41-ui-editor
+click 1092 590
+wait 10
+shot 42-ui-selected

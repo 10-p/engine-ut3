@@ -703,6 +703,10 @@ int WxUnrealEdApp::FilterEvent( wxEvent& Event )
 	{
 		appWxToolkitClicked( wxDynamicCast( Event.GetEventObject(), wxWindow ) );
 	}
+	if( appWxDeferredSizeEvent( Event ) )
+	{
+		return Event_Processed;
+	}
 	return WxLaunchApp::FilterEvent( Event );
 }
 #endif

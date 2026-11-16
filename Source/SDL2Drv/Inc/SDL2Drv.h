@@ -226,6 +226,14 @@ private:
 	/** SDL key codes and mouse buttons (as key names) that are down. */
 	TArray<INT>				KeysDown;
 	TArray<FName>			ButtonsDown;
+	/** The last press of a mouse button (for double clicks): the button, where, when (the X server's time), and whether it was the second of a double click. */
+	INT						LastPressButton;
+	INT						LastPressX;
+	INT						LastPressY;
+	DWORD					LastPressTime;
+	UBOOL					bLastPressDouble;
+	/** Whether a press is the second of a double click, as Windows decides it (the Windows client's viewport gets those outside the game). */
+	UBOOL	IsDoubleClick( const SDL_MouseButtonEvent& Button );
 
 	UBOOL					bCapturingMouseInput;
 	UBOOL					bCapturingJoystickInput;
@@ -247,7 +255,7 @@ private:
 	void	UpdateMouseCursor();
 	void	UpdateMouseLock();
 	void	SetKeyDown( INT KeyCode, UBOOL bDown );
-	void	ButtonEvent( FName Key, UBOOL bDown );
+	void	ButtonEvent( FName Key, UBOOL bDown, UBOOL bDoubleClick = FALSE );
 	void	ReleaseButtons();
 };
 

@@ -17,6 +17,7 @@
 #                             into four boxes: typeparts ../../.ut3-cdkey Tab)
 #   click <x> <y>             move the pointer there and click; pixels of the game's window (which is the screen on
 #                             the private X server)
+#   double <x> <y>            the same with a double click (opens an item of a list, as in the editor's browser)
 #   move <dx> <dy>            move the pointer by that much (steering, where the game has the mouse)
 #   point <x> <y>             move the pointer there without clicking
 #   mousedown <n>, mouseup <n>  hold and release a mouse button (1 left, 2 middle, 3 right): a drag is point,
@@ -82,6 +83,9 @@ inject() {
     if [ -z "$id" ] || [ "$(xdotool getactivewindow 2>/dev/null)" != "$id" ]; then
       echo "the game's window does not have the keyboard: stopping before '$*'" | tee -a "$OUT/run.log"; ABORT=1; return 1
     fi
+    if [ "$1" = double ]; then
+      echo "click left" >&"${UINJECT[1]}"; read -r _ <&"${UINJECT[0]}"; echo "click left" >&"${UINJECT[1]}"; read -r _ <&"${UINJECT[0]}"; return
+    fi
     echo "$*" >&"${UINJECT[1]}"; read -r _ <&"${UINJECT[0]}"
   else
     case $1 in
@@ -91,6 +95,7 @@ inject() {
       move) xdotool mousemove_relative -- "$2" "$3" ;;
       abs) xdotool mousemove "$2" "$3" ;;
       click) xdotool mousedown 1; sleep 0.2; xdotool mouseup 1 ;;
+      double) xdotool click --repeat 2 --delay 100 1 ;;
       btndown) xdotool mousedown "$2" ;;
       btnup) xdotool mouseup "$2" ;;
     esac
@@ -128,6 +133,7 @@ while IFS= read -r line || [ -n "$line" ]; do
         xdotool type --delay 80 "$part"; sleep 0.3; n=$((n + 1))
       done ;;
     click) winpos; inject abs $((WX + $2 - 1)) $((WY + $3)) ${SCREEN:-}; sleep 0.2; inject abs $((WX + $2)) $((WY + $3)) ${SCREEN:-}; sleep 0.6; inject click left ;;
+    double) winpos; inject abs $((WX + $2 - 1)) $((WY + $3)) ${SCREEN:-}; sleep 0.2; inject abs $((WX + $2)) $((WY + $3)) ${SCREEN:-}; sleep 0.6; inject double ;;
     move) inject move "$2" "$3" ;;
     point) winpos; inject abs $((WX + $2)) $((WY + $3)) ${SCREEN:-} ;;
     mousedown) if [ "$INPUT" = uinput ]; then inject btndown "$(btnname "$2")"; else inject btndown "$2"; fi ;;

@@ -563,6 +563,11 @@ drawn by the OpenGL renderer. How it is put together is in `analysis/editor.md`;
 | `mkdir(...) \|\| errno == EEXIST` in Epic's Unix file manager | a made directory counts as made: saving into a user folder (`-USERDIR`) stopped after the first new folder of `Unpublished/CookedPC/CustomMaps` |
 | On Windows a clicked view keeps the keyboard; under X the keys went to the view under the pointer (a view's X window is inside the toolkit's, and the X server sends keys there to the window under the pointer) | a mouse button in a view gives its X window the X focus, as the Windows client's view takes the focus on a button (and the editor's own `SetFocus` on a view does the same); a mouse button in a window of the toolkit gives the focus back to that window's top level (`WxUnrealEdApp::FilterEvent`), so its text boxes have the keys again |
 | GTK pads a button more than Windows frames it: the mode bar's 32 pixel pictures in 36 pixel buttons lost their sides, the views' 16 pixel pictures in 28 pixel tool bars their top and bottom | Epic's sizes stay; those two bars get a style class with thinner padding (`appWxStyleClass`, a style sheet at application priority) |
+| The editor's windows had no double clicks (the generic browser opened nothing): the Windows client's window class asks for them outside the game, SDL's client never made one | outside the game the second press of a double click is `IE_DoubleClick`, decided as Windows does (500 ms, 4 pixels, not the press after one) on the X server's times, which SDL passes on as X events: SDL times a click when it reads it, a slow frame later |
+| SDL drops a click it reads within 10 ms of the window's focus, and a click gives a view the focus | the editor lets the click through (`SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH`), as Windows passes on the click that activates a window |
+| Making a view's window realizes the toolkit's widgets, and GTK lays them out at once: size handlers ran inside the panel's constructor, before it had its viewport (the material editor's preview crashed) | a size event while a view's window is being made is sent again from the event queue (`appWxDeferredSizeEvent`); Windows sends none then |
+| The SDL client asked a view's client for its cursor while the view was being made (the UI editor's canvas crashed) | the cursor is asked once the view ticks, as Windows asks when the pointer is over the window |
+| GTK tells of a tree's selection changed from code, while the UI editor is being made: its status bar did not exist yet | the selection handler checks for the status bar |
 
 **What was checked** (`tools/dev/ui-walk.sh` on the private X server with Mesa's software renderer, and on the
 desktop with the Quadro P620): the editor starts with its frame, menus, tool bars, mode bar, status bar and four
@@ -572,7 +577,11 @@ flies it, the right button slides the top view (22%, 24% and 53% of that view's 
 into the status bar's box run (`BRUSH ADD`, `ACTOR ADD CLASS=PlayerStart`, `MAP REBUILD ALLVISIBLE`); File > Save
 As opens GTK's file dialog in the maps folder, the map is saved (with a user folder: under
 `Unpublished/CookedPC/CustomMaps`), the Linux game loads it and the player spawns; File > Exit leaves with status
-0. The hand-over folder's `UnrealEd.sh` and `play-map.sh` do the same (`tools/dev/mkdist.sh`).
+0. The hand-over folder's `UnrealEd.sh` and `play-map.sh` do the same (`tools/dev/mkdist.sh`). Then
+(`tools/dev/walks/editor-*.walk`): a clicked view keeps the keyboard; the material editor opens from the generic
+browser with its preview, graph, expression list and properties, a check box and a number change there; UnrealKismet
+opens, adds a node from its canvas's menu and takes it back with Ctrl+Z; the UI editor opens MidGameMenu and a widget
+is selected in its scene tree.
 
 **Found on the way.**
 - The desktop's screen cannot be captured from here (the desktop asks its user): `tools/dev/xgrab.py` reads a

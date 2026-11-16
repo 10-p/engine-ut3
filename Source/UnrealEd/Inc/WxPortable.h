@@ -59,6 +59,8 @@ inline void appWxStyleClass( wxWindow* Window, const char* StyleClass )	{}
 void appWxStyleClass( wxWindow* Window, const char* StyleClass );
 /** A mouse button went down in a window of the toolkit: a viewport that has the keyboard gives it back. */
 void appWxToolkitClicked( wxWindow* Window );
+/** A size event while a viewport's window is being made is sent again later: returns TRUE for one put off. */
+bool appWxDeferredSizeEvent( wxEvent& Event );
 #endif
 
 /**

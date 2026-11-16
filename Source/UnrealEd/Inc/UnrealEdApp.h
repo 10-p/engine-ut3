@@ -115,7 +115,10 @@ public:
 	virtual void ShutdownAfterError();
 
 #ifndef _WINDOWS
-	/** Sees every event first: a click in a window of the toolkit takes the keyboard back from a viewport. */
+	/**
+	 * Sees every event first: a click in a window of the toolkit takes the keyboard back from a viewport, and a
+	 * size event while a viewport's window is being made is put off.
+	 */
 	virtual int FilterEvent( wxEvent& Event );
 #endif
 

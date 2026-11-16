@@ -135,6 +135,20 @@ int SDL2X11SetInputFocus( unsigned long Window )
 }
 
 /**
+ * The X server's time of a mouse button press (an SDL_SYSWMEVENT's X event), in milliseconds: SDL times a click when
+ * it reads it, a frame later or more on a slow frame. Returns 0 for any other event.
+ */
+int SDL2X11ButtonPressTime( const SDL_SysWMmsg* Message, unsigned int* OutTime )
+{
+	if( Message && Message->subsystem == SDL_SYSWM_X11 && Message->msg.x11.event.type == ButtonPress )
+	{
+		*OutTime = (unsigned int)Message->msg.x11.event.xbutton.time;
+		return 1;
+	}
+	return 0;
+}
+
+/**
  * SDL asks the X server for input only in windows it made itself: asks for the same events in a foreign one, on
  * SDL's own connection, which is where they must arrive.
  */

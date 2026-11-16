@@ -241,9 +241,18 @@ void USDL2Client::StaticConstructor()
 // Must be called after the Unreal object manager has been initialized.
 // Must be called before any viewports are created.
 //
+/** Whether the second press of a double click is a double click (as the Windows client's window class: not in the game). */
+UBOOL GSDL2DoubleClicks = FALSE;
+/** The X server's time of the last mouse button press read (FSDL2Viewport::IsDoubleClick); 0 where it is not known. */
+DWORD GSDL2LastXPressTime = 0;
+#if SDL2_CHILD_WINDOWS
+extern int SDL2X11ButtonPressTime( const SDL_SysWMmsg* Message, unsigned int* OutTime );
+#endif
+
 void USDL2Client::Init( UEngine* InEngine )
 {
 	Engine = InEngine;
+	GSDL2DoubleClicks = !GIsGame;
 
 	debugf( NAME_Init, TEXT("Initializing SDL client...") );
 	GGetNativeWindowHandle = SDL2GetNativeWindowHandle;
@@ -254,6 +263,9 @@ void USDL2Client::Init( UEngine* InEngine )
 	if( GIsEditor && !GIsUCC )
 	{
 		SDL_setenv("SDL_VIDEODRIVER","x11",1);
+		// A click on a viewport gives it the keyboard; SDL would drop a click read within 10 ms of that focus (the
+		// second press of a double click on a slow frame). Windows passes the click that activates a window on.
+		SDL_SetHint( SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1" );
 	}
 #endif
 	if( SDL_InitSubSystem(SDL_INIT_VIDEO) != 0 )
@@ -268,6 +280,13 @@ void USDL2Client::Init( UEngine* InEngine )
 		debugf( NAME_Init, TEXT("No display (%s); using SDL's dummy video driver."), *FirstError );
 	}
 
+#if SDL2_CHILD_WINDOWS
+	if( GSDL2DoubleClicks )
+	{
+		// (the X server's times of mouse presses, for double clicks)
+		SDL_EventState( SDL_SYSWMEVENT, SDL_ENABLE );
+	}
+#endif
 	const char* VideoDriver = SDL_GetCurrentVideoDriver();
 	bNoDisplay = VideoDriver && (strcmp(VideoDriver,"dummy") == 0 || strcmp(VideoDriver,"offscreen") == 0);
 
@@ -443,7 +462,24 @@ void USDL2Client::Tick( FLOAT DeltaTime )
 				case SDL_QUIT:				Viewport = Viewports.Num() ? Viewports(0) : NULL; break;
 				case SDL_CONTROLLERDEVICEADDED:		PadAdded( Event.cdevice.which ); break;
 				case SDL_CONTROLLERDEVICEREMOVED:	PadRemoved( Event.cdevice.which ); break;
+#if SDL2_CHILD_WINDOWS
+				case SDL_SYSWMEVENT:
+				{
+					// (SDL sends a press's X event just before the press)
+					unsigned int PressTime = 0;
+					if( SDL2X11ButtonPressTime( Event.syswm.msg, &PressTime ) )
+					{
+						GSDL2LastXPressTime = PressTime ? PressTime : 1;
+					}
+					break;
+				}
+#endif
 				default:					break;
+			}
+			static const UBOOL bTraceInput = ParseParam(appCmdLine(),TEXT("inputtrace"));
+			if( bTraceInput && Viewport == NULL && (Event.type == SDL_MOUSEBUTTONDOWN || Event.type == SDL_MOUSEBUTTONUP) )
+			{
+				debugf(TEXT("inputtrace: %.2f: mouse button %i %s for window %u, which is no viewport's"),appSeconds() - GStartTime,(INT)Event.button.button,Event.type == SDL_MOUSEBUTTONDOWN ? TEXT("down") : TEXT("up"),(UINT)Event.button.windowID);
 			}
 			if( Viewport )
 			{
@@ -555,6 +591,11 @@ extern UBOOL GSDL2ChildViewportHasKeyboard;
 /** A window of the toolkit was clicked: a child viewport that has the keyboard gives it to that window's top level. */
 void appSDL2ToolkitClicked( void* TopLevelWindow )
 {
+	static const UBOOL bTraceInput = ParseParam(appCmdLine(),TEXT("inputtrace"));
+	if( bTraceInput )
+	{
+		debugf(TEXT("inputtrace: %.2f: a window of the toolkit was clicked (a viewport %s the keyboard)"),appSeconds() - GStartTime,GSDL2ChildViewportHasKeyboard ? TEXT("had") : TEXT("did not have"));
+	}
 #if SDL2_CHILD_WINDOWS
 	if( GSDL2ChildViewportHasKeyboard && TopLevelWindow && SDL2X11SetInputFocus( (unsigned long)(PTRINT)TopLevelWindow ) )
 	{

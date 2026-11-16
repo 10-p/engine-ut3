@@ -185,6 +185,11 @@ FSDL2Viewport::FSDL2Viewport(USDL2Client* InClient,FViewportClient* InViewportCl
 	,	WindowedPosY(SDL_WINDOWPOS_UNDEFINED)
 	,	WindowedBorderLeft(0)
 	,	WindowedBorderTop(0)
+	,	LastPressButton(0)
+	,	LastPressX(0)
+	,	LastPressY(0)
+	,	LastPressTime(0)
+	,	bLastPressDouble(FALSE)
 	,	bCapturingMouseInput(FALSE)
 	,	bCapturingJoystickInput(TRUE)
 	,	bMouseLockRequested(FALSE)
@@ -270,7 +275,8 @@ void FSDL2Viewport::CreateChildWindow( INT X, INT Y, UINT NewSizeX, UINT NewSize
 	{
 		UpdateViewportRHI(FALSE,NewSizeX,NewSizeY,FALSE);
 	}
-	UpdateMouseCursor();
+	// (the cursor is asked of the client once the pointer is over the window, as Windows asks it: the client does
+	// not have its viewport yet)
 #else
 	appErrorf(TEXT("This build's SDL client has no viewports inside other windows"));
 #endif
@@ -1075,7 +1081,33 @@ void FSDL2Viewport::SetKeyDown( INT KeyCode, UBOOL bDown )
 	}
 }
 
-void FSDL2Viewport::ButtonEvent( FName Key, UBOOL bDown )
+/** Whether the client gives double clicks (SDL2Client.cpp), and the X server's time of the last press it read (0: none). */
+extern UBOOL GSDL2DoubleClicks;
+extern DWORD GSDL2LastXPressTime;
+
+/**
+ * The second press of a double click is a double click where the Windows client's window class asks for them
+ * (outside the game: the game's interface makes its own), with Windows' defaults: within 500 ms and 4 pixels of
+ * the first press, which was not itself the second of one. The time is the X server's where it is known.
+ */
+UBOOL FSDL2Viewport::IsDoubleClick( const SDL_MouseButtonEvent& Button )
+{
+	if( !GSDL2DoubleClicks )
+	{
+		return FALSE;
+	}
+	const DWORD Now = GSDL2LastXPressTime ? GSDL2LastXPressTime : (DWORD)Button.timestamp;
+	const UBOOL bDouble = !bLastPressDouble && LastPressTime != 0 && LastPressButton == Button.button
+		&& Now - LastPressTime <= 500 && Abs(Button.x - LastPressX) <= 4 && Abs(Button.y - LastPressY) <= 4;
+	LastPressButton = Button.button;
+	LastPressX = Button.x;
+	LastPressY = Button.y;
+	LastPressTime = Now ? Now : 1;
+	bLastPressDouble = bDouble;
+	return bDouble;
+}
+
+void FSDL2Viewport::ButtonEvent( FName Key, UBOOL bDown, UBOOL bDoubleClick )
 {
 	if( Key == NAME_None )
 	{
@@ -1086,7 +1118,7 @@ void FSDL2Viewport::ButtonEvent( FName Key, UBOOL bDown )
 		ButtonsDown.AddUniqueItem(Key);
 		if( ViewportClient )
 		{
-			ViewportClient->InputKey(this,0,Key,IE_Pressed);
+			ViewportClient->InputKey(this,0,Key,bDoubleClick ? IE_DoubleClick : IE_Pressed);
 		}
 	}
 	else
@@ -1193,7 +1225,7 @@ void FSDL2Viewport::HandleEvent( const SDL_Event& Event )
 			}
 			case SDL_MOUSEMOTION:		debugf(TEXT("inputtrace: %.2f: mouse at %i,%i moved %i,%i relative=%i grab=%i"),appSeconds() - GStartTime,(INT)Event.motion.x,(INT)Event.motion.y,(INT)Event.motion.xrel,(INT)Event.motion.yrel,(INT)SDL_GetRelativeMouseMode(),(INT)SDL_GetWindowGrab(Window)); break;
 			case SDL_MOUSEBUTTONDOWN:
-			case SDL_MOUSEBUTTONUP:		debugf(TEXT("inputtrace: %.2f: mouse button %i %s at %i,%i"),appSeconds() - GStartTime,(INT)Event.button.button,Event.type == SDL_MOUSEBUTTONDOWN ? TEXT("down") : TEXT("up"),(INT)Event.button.x,(INT)Event.button.y); break;
+			case SDL_MOUSEBUTTONUP:		debugf(TEXT("inputtrace: %.2f: mouse button %i %s at %i,%i, click %i"),appSeconds() - GStartTime,(INT)Event.button.button,Event.type == SDL_MOUSEBUTTONDOWN ? TEXT("down") : TEXT("up"),(INT)Event.button.x,(INT)Event.button.y,(INT)Event.button.clicks); break;
 			case SDL_KEYDOWN:
 			case SDL_KEYUP:				debugf(TEXT("inputtrace: %.2f: key %i at position %i %s"),appSeconds() - GStartTime,(INT)Event.key.keysym.sym,(INT)Event.key.keysym.scancode,Event.type == SDL_KEYDOWN ? TEXT("down") : TEXT("up")); break;
 			default: break;
@@ -1318,7 +1350,8 @@ void FSDL2Viewport::HandleEvent( const SDL_Event& Event )
 				TakeKeyboard();
 			}
 			FSDL2CallbackHelper CallbackHelper(this, Event.type);
-			ButtonEvent( MapMouseButtonToName(Event.button.button), Event.type == SDL_MOUSEBUTTONDOWN );
+			const UBOOL bDoubleClick = Event.type == SDL_MOUSEBUTTONDOWN && IsDoubleClick( Event.button );
+			ButtonEvent( MapMouseButtonToName(Event.button.button), Event.type == SDL_MOUSEBUTTONDOWN, bDoubleClick );
 			break;
 		}
 

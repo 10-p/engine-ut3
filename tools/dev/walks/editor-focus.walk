@@ -1,0 +1,21 @@
+# The keyboard in the Linux editor: the perspective view clicked, the pointer moved over the top view, the arrow
+# key held (the perspective view moves, the top view does not), then the status bar's command box clicked and
+# typed into (the text lands there). As editor-tools.walk for places and waits.
+#   tools/dev/ui-walk.sh ut3-ed-linux ../.cache/ed/focus tools/dev/walks/editor-focus.walk editor DM-Deck.ut3 -seekfreeloading
+wait 110
+shot 01-loaded
+click 580 760
+wait 2
+point 640 300
+wait 2
+shot 02-before-keys
+keydown Up
+wait 4
+keyup Up
+wait 3
+shot 03-after-up
+click 170 988
+wait 2
+type hello
+wait 3
+shot 04-typed

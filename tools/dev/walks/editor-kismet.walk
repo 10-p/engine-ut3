@@ -1,0 +1,23 @@
+# UnrealKismet in the Linux editor: opened from the main tool bar, a Matinee added from the canvas's menu where
+# the right button went down, and taken back with Ctrl+Z typed into the canvas (which has the keyboard once
+# clicked). As editor-tools.walk for places and waits.
+#   tools/dev/ui-walk.sh ut3-ed-linux ../.cache/ed/kismet tools/dev/walks/editor-kismet.walk editor DM-Deck.ut3 -seekfreeloading
+wait 140
+click 1025 47
+wait 40
+point 500 450
+wait 1
+mousedown 3
+wait 0.2
+mouseup 3
+wait 4
+shot 30-kismet-menu
+windows 30-windows
+click 571 495
+wait 6
+shot 31-kismet-matinee
+click 400 400
+wait 2
+key ctrl+z
+wait 6
+shot 32-kismet-undone
