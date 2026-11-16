@@ -671,6 +671,7 @@ FRunnableThreadUnix::FRunnableThreadUnix(void)
 	Runnable				= NULL;
 	bShouldDeleteSelf		= FALSE;
 	bShouldDeleteRunnable	= FALSE;
+	ThreadInitSyncEvent		= NULL;
 }
 
 /**
@@ -709,11 +710,19 @@ UBOOL FRunnableThreadUnix::Create(FRunnable* InRunnable, const TCHAR* ThreadName
 	bShouldDeleteSelf = bAutoDeleteSelf;
 	bShouldDeleteRunnable = bAutoDeleteRunnable;
 	ThreadHasTerminated = FALSE;
+	// The creator goes on only when the runnable's Init has run in the new thread: what Init makes (the async IO
+	// system's lock, for one) is used by the creator at once, and a busy machine starts a thread late.
+	// (a thread that deletes itself may be gone when the wait is over: the event is kept in a local)
+	FEvent* InitEvent = GSynchronizeFactory->CreateSynchEvent(TRUE);
+	ThreadInitSyncEvent = InitEvent;
 	// Create the new thread
 	ThreadCreated = SpinPthread(&ThreadHandle, _ThreadProc, 0, InStackSize, this);
 	if (ThreadCreated)
 	{
 		pthread_detach(ThreadHandle);  // we can't join on these, since we can't determine when they'll die.
+		InitEvent->Wait(INFINITE);
+		GSynchronizeFactory->Destroy(InitEvent);
+		return TRUE;
 	}
 	else // If it fails, clear all the vars
 	{
@@ -722,6 +731,8 @@ UBOOL FRunnableThreadUnix::Create(FRunnable* InRunnable, const TCHAR* ThreadName
 			delete InRunnable;
 		}
 		Runnable = NULL;
+		ThreadInitSyncEvent = NULL;
+		GSynchronizeFactory->Destroy(InitEvent);
 	}
 	return ThreadCreated;
 }
@@ -836,7 +847,10 @@ DWORD FRunnableThreadUnix::Run(void)
 		SetThreadPriority(ThreadPriority);
 	}
 	// Initialize the runnable object
-	if (Runnable->Init() == TRUE)
+	const UBOOL bInitialized = Runnable->Init() == TRUE;
+	// (Create is waiting for this, and owns the event: it is not touched again here)
+	ThreadInitSyncEvent->Trigger();
+	if (bInitialized)
 	{
 		// Now run the task that needs to be done
 		ExitCode = Runnable->Run();

@@ -10,7 +10,8 @@
 # A tree with a Linux build (Binaries/UT3) runs natively, the others under wine with -nohomedir (retail's exe then
 # keeps its inis and its log inside the tree). The logs go to <work>/.cache/warnings/<tree>/<Map>.log, with one
 # line per map in summary.tsv there: the game's lines, script warnings, warnings, errors, and whether it stopped
-# on an error. Two trees can run at once.
+# on an error (a map whose crash column is not 0 has no census: its log ends at the error). Two trees can run at
+# once.
 set -u
 REPO=$(cd "$(dirname "$0")/../.." && pwd); W=$(dirname "$REPO")
 TREE=$W/run/$1; SECS=${2:-60}; PAT=${3:-*}
@@ -30,5 +31,5 @@ for f in $(find -L "$TREE/UTGame/CookedPC" -name "$PAT.ut3" | sort); do
   fi
   log=$OUT/$map.log; cp "$TREE/UTGame/Logs/Launch.log" "$log" 2>/dev/null || : > "$log"
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$map" "$(wc -l < "$log")" "$(grep -a -c '^ScriptWarning' "$log")" "$(grep -a -c '^Warning' "$log")" \
-    "$(grep -a -c '^Error' "$log")" "$(grep -a -c 'Critical error' "$log")" | tee -a "$OUT/summary.tsv"
+    "$(grep -a -c '^Error' "$log")" "$(grep -a -c '^Critical: \(appError\|Assertion\)\|Critical error' "$log")" | tee -a "$OUT/summary.tsv"
 done

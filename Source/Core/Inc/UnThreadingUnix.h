@@ -649,6 +649,11 @@ class FRunnableThreadUnix : public FRunnableThread
 	volatile UBOOL ThreadHasTerminated;
 
 	/**
+	 * Set by the new thread when the runnable's Init is over; Create waits for it
+	 */
+	FEvent* ThreadInitSyncEvent;
+
+	/**
 	 * The real thread entry point. It calls the Init/Run/Exit methods on
 	 * the runnable object
 	 */
