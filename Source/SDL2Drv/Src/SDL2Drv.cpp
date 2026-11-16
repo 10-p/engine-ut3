@@ -13,6 +13,7 @@
 void AutoInitializeRegistrantsSDL2Drv( INT& Lookup )
 {
 	USDL2Client::StaticClass();
+	USDL2ForceFeedbackManager::StaticClass();
 }
 
 /**

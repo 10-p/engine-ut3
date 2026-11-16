@@ -90,6 +90,33 @@ class USDL2Client : public UClient
 	void PadAdded( INT DeviceIndex );
 	void PadRemoved( INT InstanceID );
 	void ReadPads( FSDL2Viewport* Viewport, FLOAT DeltaTime );
+	/** a pad's two motors, 0 to 65535 each, for as long as the levels hold */
+	void SetPadRumble( INT PadIndex, WORD Left, WORD Right, FLOAT HoldSeconds );
+};
+
+/**
+ * The force feedback manager of the SDL client's pads: Epic's waveforms worked out as the Xbox 360 manager of the
+ * Windows client does (WinDrv's UXnaForceFeedbackManager), given to SDL's rumble by the client. Retail's PC inis
+ * name no manager; the client gives a local player this one when a pad is connected.
+ */
+class USDL2ForceFeedbackManager : public UForceFeedbackManager
+{
+	DECLARE_CLASS(USDL2ForceFeedbackManager,UForceFeedbackManager,CLASS_Config|CLASS_Transient,SDL2Drv)
+
+	USDL2ForceFeedbackManager()
+	{
+		bAllowsForceFeedback = 1;
+		ScaleAllWaveformsBy = 1.f;
+	}
+
+	virtual void ApplyForceFeedback(INT DeviceID,FLOAT DeltaTime);
+	virtual void ForceClearWaveformData(INT DeviceID);
+
+	/** the two motors' levels for the waveform as it stands after DeltaTime, and how long they hold */
+	void GetRumbleState(FLOAT DeltaTime,WORD& LeftAmount,WORD& RightAmount,FLOAT& HoldSeconds);
+
+private:
+	WORD EvaluateFunction(BYTE Function,BYTE Amplitude,FLOAT DeltaTime,FLOAT Duration);
 };
 
 /**

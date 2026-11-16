@@ -942,3 +942,19 @@ functions. `SetMaxRadius` walks the attenuation node's table of largest radii an
 (U, UL, V, VL in the HUD texture of the patches) and up to five pairs (the seats' marks), looks its own class up
 in it and takes the values; a class it does not know gets no picture, and a Paladin gets its charge bar's place
 (2.5, 4.0). Both are in `Source/UTGame/Src/UT3GameNatives.cpp` with the table as the exe has it.
+
+## Force feedback on the SDL client
+
+Retail's PC inis name no force feedback manager, so a PC player never had one and script's waveforms went
+nowhere. The SDL client gives a local player without a manager its own (`SDL2Drv.SDL2ForceFeedbackManager`, the
+levels worked out as WinDrv's Xbox 360 manager does) and sends them to `SDL_GameControllerRumble`, in a page to
+the browser's `vibrationActuator` (dual-rumble). Script plays a waveform only while the player's last input came
+from a pad (`bUsingGamepad`), so a keyboard player's pad stays still.
+
+Testing it needs a pad whose motors can be read: `tools/dev/upad.c` is one (uinput, looks like a wired Xbox 360
+pad, prints every effect the kernel passes on), and `tools/dev/pad-rumble-test.sh` fires an Enforcer with it.
+Three things made the first runs show nothing, none of them the engine's: another pad on the machine was port 0
+(SDL_GAMECONTROLLER_IGNORE_DEVICES names it away); a window on a display without a window manager never gets
+the keyboard, and the client reads pads only for the viewport that has it (the test uses SDL's dummy video
+driver, whose only window always has the input, and SDL then needs SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS); and
+the lines are in the log category Input, which the inis suppress (`-EXEC=` with `unsuppress Input`).

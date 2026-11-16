@@ -8,6 +8,10 @@
 	pad's port as the controller id. Port 0 is player one's, together with the keyboard and the mouse.
 
 	[SDL2Drv.SDL2Client] UseJoystick (True) switches the pads off, as on the sibling engines.
+
+	Rumble: the game's force feedback waveforms reach a pad's two motors through SDL (in a page through the
+	browser's own haptics, which SDL does not have there), as on the sibling engines. [SDL2Drv.SDL2Client]
+	PadRumble (True) switches it off, PadRumbleScale (1.0) scales it.
 =============================================================================*/
 
 #include "SDL2Drv.h"
@@ -28,11 +32,18 @@ struct FSDL2Pad
 	DOUBLE				NextRepeatTime[SDL2_PAD_BUTTONS];
 	/** In a page: the buttons that were down when the browser listed the pad, until they are let go (below). */
 	DWORD				HeldAtConnect;
+	/** the motors' levels as last sent, when, and (in a page) the browser's pad and until when its effect runs */
+	WORD				RumbleLeft, RumbleRight;
+	DOUBLE				RumbleSentTime, WebHoldUntil;
+	INT					WebIndex;
+	UBOOL				bWebHaptics;
 };
 
 static FSDL2Pad	GPads[SDL2_MAX_PADS];
 static UBOOL	GPadsInitialized = FALSE;
 static UBOOL	GPadsOn = FALSE;
+static UBOOL	GPadRumble = TRUE;
+static FLOAT	GPadRumbleScale = 1.f;
 
 /** The key of each button, in the order of the Windows client's JoyNames. */
 static FName PadKey( INT ButtonIndex )
@@ -100,6 +111,46 @@ static DWORD WebPadHeld( const char* Id )
 }
 #endif
 
+#if PLATFORM_WEB
+/**
+ * The browser's pad with this id (the Ordinal-th of them): its index twice, plus one when it has a dual-rumble
+ * actuator; -1 when the browser lists none.
+ */
+static INT WebPadProbe( const char* Id, INT Ordinal )
+{
+	return MAIN_THREAD_EM_ASM_INT({
+		if (typeof navigator === 'undefined' || !navigator.getGamepads) return -1;
+		var id = UTF8ToString($0);
+		var k = $1;
+		var pads = navigator.getGamepads();
+		for (var i = 0; i < pads.length; i++) {
+			var g = pads[i];
+			if (!g || g.id !== id || k-- > 0) continue;
+			var a = g.vibrationActuator;
+			var dual = !!a && typeof a.playEffect === 'function' &&
+				(!a.effects || a.effects.indexOf('dual-rumble') >= 0) && (!a.type || a.type === 'dual-rumble');
+			return (g.index << 1) | (dual ? 1 : 0);
+		}
+		return -1;
+	}, Id, Ordinal );
+}
+
+/** An effect on the browser's pad: the strong (large) and weak motors 0 to 1 for a time; a time of 0 stops it. */
+static void WebPadEffect( INT Index, DOUBLE Strong, DOUBLE Weak, INT DurationMs )
+{
+	MAIN_THREAD_ASYNC_EM_ASM({
+		var pads = navigator.getGamepads ? navigator.getGamepads() : [];
+		var g = pads[$0];
+		var a = g && g.vibrationActuator;
+		if (!a || typeof a.playEffect !== 'function') return;
+		var p = $3 > 0 || typeof a.reset !== 'function'
+			? a.playEffect('dual-rumble', { startDelay: 0, duration: $3, weakMagnitude: $2, strongMagnitude: $1 })
+			: a.reset();
+		if (p && typeof p.catch === 'function') p.catch(function () {});
+	}, Index, Strong, Weak, DurationMs );
+}
+#endif
+
 void USDL2Client::InitPads()
 {
 	appMemzero( GPads, sizeof(GPads) );
@@ -115,6 +166,8 @@ void USDL2Client::InitPads()
 	GPadsInitialized = TRUE;
 	GPadsOn = TRUE;
 	GConfig->GetBool( TEXT("SDL2Drv.SDL2Client"), TEXT("UseJoystick"), GPadsOn, GEngineIni );
+	GConfig->GetBool( TEXT("SDL2Drv.SDL2Client"), TEXT("PadRumble"), GPadRumble, GEngineIni );
+	GConfig->GetFloat( TEXT("SDL2Drv.SDL2Client"), TEXT("PadRumbleScale"), GPadRumbleScale, GEngineIni );
 	// (pads already there arrive as SDL_CONTROLLERDEVICEADDED with the first events)
 	debugf( NAME_Init, TEXT("SDL2 pads: GameController API up, %i joystick(s) present, trigger threshold %i/255"), SDL_NumJoysticks(), GTriggerThreshold );
 	if( !GPadsOn )
@@ -181,6 +234,32 @@ void USDL2Client::PadAdded( INT DeviceIndex )
 #if PLATFORM_WEB
 	Pad.HeldAtConnect = WebPadHeld( SDL_JoystickName(SDL_GameControllerGetJoystick(Controller)) );
 	debugf( NAME_Log, TEXT("SDL2 pads: port %i buttons held at connect: %04x"), FreePort, Pad.HeldAtConnect );
+	// SDL has no rumble in a page: the browser's haptics on this pad, looked for once.
+	Pad.WebIndex = -1;
+	const char* JoyName = SDL_JoystickName( SDL_GameControllerGetJoystick(Controller) );
+	INT Ordinal = 0;
+	for( INT PadIndex=0; PadIndex<SDL2_MAX_PADS && JoyName; PadIndex++ )
+	{
+		if( PadIndex != FreePort && GPads[PadIndex].Controller && GPads[PadIndex].InstanceID < InstanceID )
+		{
+			const char* Other = SDL_JoystickName( SDL_GameControllerGetJoystick(GPads[PadIndex].Controller) );
+			Ordinal += (Other && !SDL_strcmp(Other,JoyName)) ? 1 : 0;
+		}
+	}
+	const INT Probe = JoyName ? WebPadProbe( JoyName, Ordinal ) : -1;
+	Pad.WebIndex = Probe >= 0 ? (Probe >> 1) : -1;
+	Pad.bWebHaptics = Probe >= 0 && (Probe & 1);
+	if( Pad.bWebHaptics )
+	{
+		debugf( NAME_Log, TEXT("SDL2 pads: port %i rumble through the browser: Gamepad %i vibrationActuator, dual-rumble"), FreePort, Pad.WebIndex );
+	}
+	else
+	{
+		debugf( NAME_Log, TEXT("SDL2 pads: port %i has no rumble: %s"), FreePort,
+			Probe < 0 ? TEXT("the browser lists no pad with its id") : TEXT("this browser gives the pad no vibrationActuator") );
+	}
+#else
+	debugf( NAME_Log, TEXT("SDL2 pads: port %i rumble: %s"), FreePort, SDL_GameControllerHasRumble(Controller) ? TEXT("SDL_GameControllerRumble") : TEXT("none on this pad") );
 #endif
 }
 
@@ -273,5 +352,174 @@ void USDL2Client::ReadPads( FSDL2Viewport* Viewport, FLOAT DeltaTime )
 			}
 		}
 		appMemcpy( Pad.States, CurrentStates, sizeof(Pad.States) );
+
+		// Rumble (the Windows client's ApplyForceFeedback after a pad's input). A local player without a force
+		// feedback manager gets this client's: retail's PC inis name none.
+		UGameViewportClient* GameClient = GEngine ? GEngine->GameViewport : NULL;
+		if( GameClient && GEngine->GamePlayers.Num() > PadIndex && GEngine->GamePlayers(PadIndex) && GEngine->GamePlayers(PadIndex)->Actor )
+		{
+			APlayerController* Actor = GEngine->GamePlayers(PadIndex)->Actor;
+			if( !Actor->ForceFeedbackManager )
+			{
+				Actor->ForceFeedbackManager = ConstructObject<UForceFeedbackManager>( USDL2ForceFeedbackManager::StaticClass(), Actor );
+			}
+		}
+		UForceFeedbackManager* Manager = ViewportClient->GetForceFeedbackManager( PadIndex );
+		if( Manager )
+		{
+			Manager->ApplyForceFeedback( PadIndex, DeltaTime );
+		}
+		else
+		{
+			SetPadRumble( PadIndex, 0, 0, 0.f );
+		}
 	}
+}
+
+/**
+ * The motors' levels to SDL: sent when they change and again every half second while they run (SDL wants a
+ * time; the Xbox's motors run until told otherwise). In a page to the browser's haptics instead: an effect per
+ * change of level that lasts HoldSeconds and 50 ms more, sent again if the level still holds when it runs out.
+ */
+void USDL2Client::SetPadRumble( INT PadIndex, WORD Left, WORD Right, FLOAT HoldSeconds )
+{
+	if( PadIndex < 0 || PadIndex >= SDL2_MAX_PADS || !GPads[PadIndex].Controller )
+	{
+		return;
+	}
+	FSDL2Pad& Pad = GPads[PadIndex];
+	if( !GPadRumble )
+	{
+		Left = Right = 0;
+	}
+	else if( GPadRumbleScale != 1.f )
+	{
+		Left = (WORD)Clamp( appRound(Left * GPadRumbleScale), 0, 65535 );
+		Right = (WORD)Clamp( appRound(Right * GPadRumbleScale), 0, 65535 );
+	}
+	const DOUBLE Now = appSeconds();
+	const UBOOL bChanged = Left != Pad.RumbleLeft || Right != Pad.RumbleRight;
+#if PLATFORM_WEB
+	if( Pad.bWebHaptics )
+	{
+		if( !bChanged && (!(Left | Right) || Now < Pad.WebHoldUntil) )
+		{
+			return;
+		}
+		const FLOAT Hold = (Left | Right) ? (HoldSeconds > 0.f ? HoldSeconds : 0.5f) : 0.f;
+		const INT DurationMs = (Left | Right) ? Clamp( appRound(1000.f * Hold) + 50, 50, 5000 ) : 0;
+		WebPadEffect( Pad.WebIndex, Left / 65535.0, Right / 65535.0, DurationMs );
+		if( bChanged )
+		{
+			debugf( NAME_Input, TEXT("SDL2 pads: port %i rumble %u %u -> browser dual-rumble strong %.3f weak %.3f, %i ms"), PadIndex, (DWORD)Left, (DWORD)Right, Left / 65535.0, Right / 65535.0, DurationMs );
+		}
+		Pad.RumbleLeft = Left;
+		Pad.RumbleRight = Right;
+		Pad.RumbleSentTime = Now;
+		Pad.WebHoldUntil = Now + Hold;
+		return;
+	}
+#endif
+	if( !bChanged && (!(Left | Right) || Now - Pad.RumbleSentTime < 0.5) )
+	{
+		return;
+	}
+	// (the Xbox's left motor is the large, low one: SDL's first)
+	const INT Result = SDL_GameControllerRumble( Pad.Controller, Left, Right, (Left | Right) ? 1000 : 0 );
+	if( bChanged )
+	{
+		debugf( NAME_Input, TEXT("SDL2 pads: port %i rumble %u %u -> SDL_GameControllerRumble %i"), PadIndex, (DWORD)Left, (DWORD)Right, Result );
+	}
+	Pad.RumbleLeft = Left;
+	Pad.RumbleRight = Right;
+	Pad.RumbleSentTime = Now;
+}
+
+/*-----------------------------------------------------------------------------
+	USDL2ForceFeedbackManager: the waveform's levels, worked out as UXnaForceFeedbackManager does (WinDrv).
+-----------------------------------------------------------------------------*/
+
+IMPLEMENT_CLASS(USDL2ForceFeedbackManager);
+
+void USDL2ForceFeedbackManager::ApplyForceFeedback(INT DeviceID,FLOAT DeltaTime)
+{
+	WORD Left = 0, Right = 0;
+	FLOAT Hold = 0.f;
+	GetRumbleState( DeltaTime, Left, Right, Hold );
+	USDL2Client* Client = GEngine ? Cast<USDL2Client>(GEngine->Client) : NULL;
+	if( Client )
+	{
+		Client->SetPadRumble( DeviceID, Left, Right, Hold );
+	}
+}
+
+void USDL2ForceFeedbackManager::ForceClearWaveformData(INT DeviceID)
+{
+	USDL2Client* Client = GEngine ? Cast<USDL2Client>(GEngine->Client) : NULL;
+	if( Client )
+	{
+		Client->SetPadRumble( DeviceID, 0, 0, 0.f );
+	}
+}
+
+void USDL2ForceFeedbackManager::GetRumbleState(FLOAT DeltaTime,WORD& LeftAmount,WORD& RightAmount,FLOAT& HoldSeconds)
+{
+	LeftAmount = RightAmount = 0;
+	HoldSeconds = 0.f;
+	// Only update time/sample if there is a current waveform playing
+	if (FFWaveform != NULL && bIsPaused == 0)
+	{
+		// Update the current tick for this
+		UpdateWaveformData(DeltaTime);
+		// Only calculate a new waveform amount if the waveform is still valid
+		if (FFWaveform != NULL)
+		{
+			const FWaveformSample& Sample = FFWaveform->Samples(CurrentSample);
+			LeftAmount = EvaluateFunction(Sample.LeftFunction,Sample.LeftAmplitude,DeltaTime,Sample.Duration);
+			RightAmount = EvaluateFunction(Sample.RightFunction,Sample.RightAmplitude,DeltaTime,Sample.Duration);
+			// Scale the samples if the user requested it
+			if (ScaleAllWaveformsBy != 1.f)
+			{
+				LeftAmount = (WORD)((FLOAT)LeftAmount * ScaleAllWaveformsBy);
+				RightAmount = (WORD)((FLOAT)RightAmount * ScaleAllWaveformsBy);
+			}
+			// (how long these levels hold: the rest of the sample, for where an effect needs a time)
+			HoldSeconds = Max( Sample.Duration - ElapsedTime, 0.f );
+		}
+	}
+}
+
+WORD USDL2ForceFeedbackManager::EvaluateFunction(BYTE Function,BYTE Amplitude,FLOAT DeltaTime,FLOAT Duration)
+{
+	// Default to no rumble in case of unknown type
+	WORD Amount = 0;
+	switch(Function)
+	{
+		case WF_Constant:
+			// Constant values represent percentage
+			Amount = Amplitude * (65535 / 100);
+			break;
+		case WF_LinearIncreasing:
+			// From zero to the amplitude over the sample's time
+			Amount = (Amplitude * (ElapsedTime / Duration)) * (65535 / 100);
+			break;
+		case WF_LinearDecreasing:
+			// From the amplitude to zero
+			Amount = (Amplitude * (1.f - (ElapsedTime / Duration))) * (65535 / 100);
+			break;
+		case WF_Sin0to90:
+			Amount = (Amplitude * (appSin(PI/2 * (DeltaTime / Duration)))) * (65535 / 100);
+			break;
+		case WF_Sin90to180:
+			Amount = (Amplitude * (appSin(PI/2 + PI/2 * (DeltaTime / Duration)))) * (65535 / 100);
+			break;
+		case WF_Sin0to180:
+			Amount = (Amplitude * (appSin(PI * (DeltaTime / Duration)))) * (65535 / 100);
+			break;
+		case WF_Noise:
+			// A random value between 0 and the amplitude
+			Amount = (Amplitude * (65535 / 100)) * appFrand();
+			break;
+	};
+	return Amount;
 }
