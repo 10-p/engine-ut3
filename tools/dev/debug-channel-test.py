@@ -7,7 +7,8 @@ NetworkManager.cpp of the May 2009 drop; the game's side is Source/IpDrv/Src/FDe
 The steps, as the tool makes them:
   1. listen on UDP 13501, send "SA" (server announce) to the game's UDP 13500;
   2. the game answers "SR": computer name, game name, game type, platform type, a port;
-  3. send "CC" (client connect); the game then listens on TCP 13503: connect to it;
+  3. send "CC" (client connect); a Windows game then listens on the TCP port its answer named: connect to it;
+     any other platform (Epic's consoles, and Linux here) sends its traffic as UDP datagrams to that port instead;
   4. the game's log arrives there as "ST", a channel byte, a length and the text;
   5. send "CT" with a console command; its output arrives the same way;
   6. send "CD" (client disconnect).
@@ -36,17 +37,21 @@ def main():
     computer, at = string_be(data, 2); game, at = string_be(data, at)
     game_type, platform = data[at], data[at + 1]; port = struct.unpack('>i', data[at + 2:at + 6])[0]
     print(f'announce answered by {sender[0]}: computer "{computer}", game "{game}", game type {game_type}, platform {platform}, port {port}')
+    traffic = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    traffic.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    traffic.bind(('', port or LISTEN)); traffic.settimeout(1)
     udp.sendto(b'CC', (host, RECEIVE))
     tcp = None
-    for _ in range(30):
+    for _ in range(15):
         try:
-            tcp = socket.create_connection((host, LISTEN), timeout=1); break
+            tcp = socket.create_connection((host, port or LISTEN), timeout=1); break
         except OSError:
             time.sleep(0.2)
-    if not tcp:
-        print('the game did not open its TCP port after the connect request'); return 3
-    print('connected to the game\'s TCP port', LISTEN)
-    tcp.settimeout(1)
+    if tcp:
+        print('connected to the game\'s TCP port', port or LISTEN)
+        tcp.settimeout(1)
+    else:
+        print(f'no TCP port: the traffic comes as datagrams to UDP {port or LISTEN}')
     buffer = b''; lines = []; sent = None; after = 0
     end = time.time() + 12
     while time.time() < end:
@@ -55,7 +60,7 @@ def main():
             udp.sendto(b'CT' + struct.pack('>i', len(message)) + message, (host, RECEIVE)); sent = len(lines)
             print(f'sent the command "{command}"')
         try:
-            chunk = tcp.recv(65536)
+            chunk = tcp.recv(65536) if tcp else traffic.recv(65536)
         except socket.timeout:
             continue
         if not chunk: break
