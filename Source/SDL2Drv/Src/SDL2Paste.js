@@ -1,5 +1,5 @@
 // SDL2Paste.js: the page's paste events for SDL2Drv on the web (SDL2Client.cpp), linked with --js-library
-// (Source/Launch/CMakeLists.txt). As engine-uc2's file of the same name.
+// (Source/SDL2Drv/CMakeLists.txt). As engine-uc2's file of the same name.
 //
 // A paste event hands the page the clipboard's text (clipboardData) without the permission prompt that
 // navigator.clipboard.readText() may show. The listener runs on the page's thread and hands the text to the engine's

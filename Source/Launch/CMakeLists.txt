@@ -127,8 +127,7 @@ if(EMSCRIPTEN)
     "-sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=['$ueWorkerBoot']"
     "SHELL:--pre-js ${CMAKE_SOURCE_DIR}/tools/web/crash-report.js"
     "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/wasmfs-shim.js"
-    "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/webgl-shim.js"
-    "SHELL:--js-library ${CMAKE_SOURCE_DIR}/Source/SDL2Drv/Src/SDL2Paste.js")
+    "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/webgl-shim.js")
   # The page's log says when its engine was linked (a browser may still hold an older one): the time is written
   # before every link and goes into the module's JavaScript.
   add_custom_command(TARGET ${_PAGE} PRE_LINK

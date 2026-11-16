@@ -55,7 +55,7 @@ static void SDL2ClipboardCopy( const TCHAR* Str )
 #if PLATFORM_WEB
 	// The page's clipboard takes text on the page's thread, and only soon after a key or a click there.
 	MAIN_THREAD_EM_ASM({
-		if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(UTF8ToString($0)).catch(function () {});
+		if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(UTF8ToString($0)).catch(function () {});
 	}, (const char*)TCHAR_TO_UTF8(Str));
 #else
 	SDL_SetClipboardText( TCHAR_TO_UTF8(Str) );
@@ -290,8 +290,12 @@ void USDL2Client::Init( UEngine* InEngine )
 	GUnixClipboardCopy = SDL2ClipboardCopy;
 	GUnixClipboardPaste = SDL2ClipboardPaste;
 #if PLATFORM_WEB
-	// A paste on the page (Ctrl+V, Shift+Insert, the browser's menu) comes as the page's paste event.
-	ut3_web_listen_paste( WebPasteArrived, pthread_self(), SDL2_PASTE_MAX_CHARACTERS );
+	// A paste on the page (Ctrl+V, Shift+Insert, the browser's menu) comes as the page's paste event; the Node
+	// host has no page.
+	if( GIsWebPage )
+	{
+		ut3_web_listen_paste( WebPasteArrived, pthread_self(), SDL2_PASTE_MAX_CHARACTERS );
+	}
 #endif
 #endif
 
