@@ -14,7 +14,7 @@
 #                                                inis and cooked content, run with -seekfreeloading. Only
 #                                                OnlineSubsystemPC.u is ours (retail has no such package): it is
 #                                                taken from a tree whose scripts are compiled (UT3_SCRIPT_TREE,
-#                                                default <work>/run/ut3-min).
+#                                                default <work>/run/ut3-min-linux).
 #
 # UTGame/ takes the retail game's inis and cooked packages (UT3_ASSETS, default <work>/ut3-assets) without its
 # script packages: the tree runs the scripts it compiles itself into UTGame/Script (UT3.com make).
@@ -86,7 +86,7 @@ if [ $RETAIL = 1 ]; then
   # every ini of the install: the defaults, and the Titan Pack's (TitanPack.ini, DLC_MapInfo.ini: its game modes and maps)
   cp "$ASSETS"/UTGame/Config/*.ini "$RUN/UTGame/Config/"; chmod 644 "$RUN"/UTGame/Config/*.ini
   cp -rs "$ASSETS/UTGame/CookedPC" "$RUN/UTGame/CookedPC"
-  cp "${UT3_SCRIPT_TREE:-$W/run/ut3-min}/UTGame/Script/OnlineSubsystemPC.u" "$RUN/UTGame/CookedPC/"
+  cp "${UT3_SCRIPT_TREE:-$W/run/ut3-min-linux}/UTGame/Script/OnlineSubsystemPC.u" "$RUN/UTGame/CookedPC/"
   cp -r "$ASSETS/UTGame/Localization" "$RUN/UTGame/Localization"; chmod -R u+w "$RUN/UTGame/Localization"
   [ -d "$ASSETS/UTGame/Movies" ] && cp -rs "$ASSETS/UTGame/Movies" "$RUN/UTGame/Movies"
   echo "$RUN"; exit 0

@@ -11,7 +11,7 @@
 # against, and the install's OpenAL; UT3, the Linux binary (left out when the Linux build folder has none).
 # Engine: this repository's Config, Shaders and Localization. UTGame: the install's inis, cooked content,
 # localization, movies and splash, our OnlineSubsystemPC.u (from a development tree whose scripts are compiled:
-# UT3_SCRIPT_TREE, default run/ut3-min), and the OpenGL renderer's list of shader pairs (UT3_PAIRS, default the
+# UT3_SCRIPT_TREE, default run/ut3-min-linux), and the OpenGL renderer's list of shader pairs (UT3_PAIRS, default the
 # one the rendering census grew in run/ut3-retail-linux2).
 # Everything is a copy (9 GB): the folder is independent of the install and can be moved, changed or deleted. The
 # retail exe, the Steam libraries and the editor's files are left out.
@@ -22,7 +22,7 @@ PAIRS=${UT3_PAIRS:-$W/run/ut3-retail-linux2/UTGame/GLCache/ProgramPairs.bin}
 ASSETS=${UT3_ASSETS:-$W/ut3-assets}
 DROP=${UT3_EPIC_DROP:-$W/epic-sources/ue3-2008-01-main-3717-utgame/UnrealEngine3}
 DROP2007=${UT3_EPIC_DROP_2007:-$W/epic-sources/ue3-2007-03-main-3127/UnrealEngine3}
-SCRIPTS=${UT3_SCRIPT_TREE:-$W/run/ut3-min}
+SCRIPTS=${UT3_SCRIPT_TREE:-$W/run/ut3-min-linux}
 
 rm -rf "$OUT"; mkdir -p "$OUT/Binaries/PhysXLocal" "$OUT/Engine" "$OUT/UTGame/Config" "$OUT/UTGame/Published/CookedPC"
 cp "$BUILD/Binaries/UT3.exe" "$BUILD/Binaries/UT3.pdb" "$ASSETS/Binaries/UT3.com" "$OUT/Binaries/"

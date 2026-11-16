@@ -74,6 +74,8 @@ Read `README.md`, `BUILD.md` and `docs/porting/PLAN.md` first.
   `../bin/native-run.sh` for Linux ones).
 - On the real display (`:0`, a Wayland session) input goes through `tools/dev/uinject` (`UT3_INPUT=uinput`),
   never `xdotool`: its synthetic input does not arrive there and makes the desktop ask the user for permission.
+- Every tree, the page and the hand-over folder carry one and the same `OnlineSubsystemPC.u` (our script package,
+  compiled in `run/ut3-min-linux`): each compile has its own GUID, and a server refuses a client whose copy differs.
 - No stray processes: `../bin/strays.sh` before a batch of runs and after an interrupted one. A leftover `UT3.exe`
   burns a core and skews the next test.
 - Builds run in parallel (`-j 7`: the machine has 8 cores, 7 for this work). Drop to one job only to read a failure

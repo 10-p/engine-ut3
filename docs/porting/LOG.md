@@ -1052,3 +1052,14 @@ calls by table slot (`ForceUpdateComponents`, `setPhysics`, `SetBase`). Checked:
 asked through `-exec` (`getall` of the movers' physics, roles, bases, groups, scales and places, every Kismet
 object variable and move track) are those retail's exe gives; the census logs the same "Fixing up" lines as
 retail's on the maps that log one, and no "Failed to find".
+
+## Two builds in one match
+
+A listen server (a game started with `?listen`, as Host Game starts one) takes a second Linux game that joins
+it by address, and our Windows build under wine joins a Linux dedicated server and plays with its bots
+(`tools/dev/listen-server-test.sh`, `windows-client-test.sh`). The Windows join was refused at first: "Package
+'OnlineSubsystemPC' is not downloadable". OnlineSubsystemPC.u is the one script package that is ours and not
+retail's, and the run trees had been given four different compiles of it over three days; a package is known by
+its GUID, which every compile draws anew, so a client and a server with different copies refuse each other
+before any download. Every tree now has the current compile, `mkrun.sh` and `mkdist.sh` take it from
+`run/ut3-min-linux` (the page takes it from `run/ut3-retail-linux`, which has the same file).
