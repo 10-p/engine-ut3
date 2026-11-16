@@ -498,6 +498,21 @@ UBOOL UNetDriver::InitConnectionClass(void)
 }
 
 
+UClass* UNetDriver::GetDriverClass()
+{
+	UClass* DriverClass = NULL;
+#if PLATFORM_WEB
+	// A page has no sockets; its driver is WebRTCDrv's, linked into the page only (the Node host keeps the ini's).
+	DriverClass = StaticLoadClass( UNetDriver::StaticClass(), NULL, TEXT("WebRTCDrv.WebRTCNetDriver"), NULL, LOAD_NoWarn|LOAD_Quiet, NULL );
+#endif
+	if( DriverClass == NULL )
+	{
+		DriverClass = StaticLoadClass( UNetDriver::StaticClass(), NULL, TEXT("engine-ini:Engine.Engine.NetworkDevice"), NULL, LOAD_None, NULL );
+	}
+	debugf( TEXT("Net driver: %s"), DriverClass ? *DriverClass->GetPathName() : TEXT("none") );
+	return DriverClass;
+}
+
 UBOOL UNetDriver::InitConnect( FNetworkNotify* InNotify, const FURL& URL, FString& Error )
 {
 	InitConnectionClass();

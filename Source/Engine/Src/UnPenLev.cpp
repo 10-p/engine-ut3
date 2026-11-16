@@ -44,7 +44,7 @@ UNetPendingLevel::UNetPendingLevel( const FURL& InURL )
 	if (!GDisallowNetworkTravel)
 	{
 		// Try to create network driver.
-		UClass* NetDriverClass = StaticLoadClass( UNetDriver::StaticClass(), NULL, TEXT("engine-ini:Engine.Engine.NetworkDevice"), NULL, LOAD_None, NULL );
+		UClass* NetDriverClass = UNetDriver::GetDriverClass();
 		NetDriver = ConstructObject<UNetDriver>( NetDriverClass );
 		check(NetDriver);
 		if( NetDriver->InitConnect( this, URL, ConnectionError ) )

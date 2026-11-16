@@ -1171,3 +1171,51 @@ motion blur on, other passes used the framebuffer in between.
 The fix (`Clear`, a page only): after a clear of a depth or stencil, one pixel of the framebuffer is read into a pixel
 pack buffer, which uses the framebuffer at once without the CPU waiting for it. Three runs of DM-Deck: 0.2% of the
 weapon's corner white, as with motion blur on (35 to 46% before), 60 frames a second.
+
+## Multiplayer in a page (WebRTCDrv)
+
+A page has no sockets. The front end carries a game's packets over WebRTC data channels (`@ufront/glue`, reached
+through the `ue_net_*` imports of `vendor/glue/ue_abi.h`), as it does for the sibling engines, and `WebRTCDrv` is
+their driver on UE3's net driver: one data channel per connection, opened reliable and ordered by the glue, with the
+engine's own acknowledgements and resends on top. The design is the siblings' (`engine-uc2`, `engine-ut2004`): a
+listen server registers `<room>/<server name>` and the glue builds the peer id `ut3-<room>_<serverSlug>-srv`; a
+guest's invite reaches the engine as `<room>_<serverSlug>?connect`, which `UGameEngine::Browse` turns into a network
+URL with that host; the client has one transport slot, and a server travel's new driver detaches the old one; a
+pipe offered while the world answers "ignore" (a server travel) is parked and offered again. There is no proxy mode:
+this engine differs too much from the original for one.
+
+What differs from the siblings:
+- The driver is chosen in the engine, not in an ini: `UNetDriver::GetDriverClass` takes `WebRTCDrv.WebRTCNetDriver`
+  where it is built (the page only; the Node host keeps `[Engine.Engine] NetworkDevice`), whatever the install's
+  inis name.
+- UE3's `UNetDriver` reads its settings from the driver's own config section, which no ini has: every timeout and
+  rate is then zero, and a connection timed out at once. Values not positive are taken from `[IpDrv.TcpNetDriver]`,
+  the initial connect gets at least 300 seconds (a page may still be fetching the map's packages), and the line
+  `[WebRTC] InitListen/InitConnect: net config ...` says where each came from.
+- The game's ini suppresses `DevNet` (retail's `+Suppress=DevNet`), so UWorld's join lines never print. The
+  driver's events are logged under `Log`: the pipe accepted or closed, a guest the engine drops itself, and the
+  listen status when it changes (`[WebRTC] listen status: '<name>' on <map>, <players>/<max> players, <game
+  class>`). A guest whose page is closed is timed out by the engine (`ConnectionTimeout`, 60 s) before the glue gives
+  up the pipe (90 s, its window for a reconnect); the connection then closes its pipe itself
+  (`UWebRTCConnection::CleanUp`), since a reconnect would reach a connection the engine no longer has.
+- The retail `ServerName` is empty (the game then names its session after the player). The peer id needs a name:
+  the driver takes `UT3 Server`, the target's `defaultServerName`, and the launcher seeds the ini with a name of the
+  install's own.
+
+The game's own Join LAN Game list: UT3 finds LAN games with `FLanBeacon` (IpDrv), a query broadcast on
+`LanAnnouncePort` and an answer broadcast by every hosting game, with the searcher's nonce, the host's address and
+its game settings. On the web `FLanBeacon` hands its packets to `GLanBeaconTransport`, which `WebRTCDrv` provides
+(`WebRTCLan.cpp`), and Epic's packet code runs unchanged: a hosting page answers a query of its own about once a
+second (`UOnlineGameInterfaceImpl::TickLanTasks`, a page only), the answer goes out with the listen status in the
+game-type field (` lan:<base64>`, where the siblings carry their beacon text), and a searching page's query starts
+the glue's discovery and gets every answer back with its own nonce and a synthetic address `10.199.0.N`, whose `N`
+the driver turns back into the join key when the game travels to it. Every listen game registers a LAN session here
+(`OnlineSubsystemPC` makes an internet session a LAN one), so a game hosted from the launcher is listed too.
+
+How it was checked: the front end's `packages/e2e/ut3-wasm-net.spec.js` (two pages on the null renderer and a broker
+of the run's own) hosts DM-Deck with bots in one page and joins it from an invite in the other: the guest loads the
+host's map as itself and is given its player controller, the host's status counts two players, a discovery in the
+room shows the host's row with its LAN answer, both pages run, and the host's driver reports the guest gone after its
+page is closed. Its `lan-list` test walks the game's own menus in a guest page on the GPU (retail's first-visit
+prompts, then Multiplayer > Join LAN Game): the list shows the host's game (name, map, players), and Join from it
+travels to `10.199.0.1:7777`, reaches the host's match and is counted; by hand, the guest then spawns with its HUD.

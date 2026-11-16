@@ -8,6 +8,11 @@
 
 IMPLEMENT_CLASS(UOnlineGameInterfaceImpl);
 
+#if PLATFORM_WEB
+FLanBeaconTransport* GLanBeaconTransport = NULL;
+static BYTE LanPacketPlatform();
+#endif
+
 /**
  * Ticks this object to update any async tasks
  *
@@ -125,6 +130,23 @@ void UOnlineGameInterfaceImpl::TickLanTasks(FLOAT DeltaTime)
 {
 	if (LanBeaconState > LANB_NotUsingLanBeacon && LanBeacon != NULL)
 	{
+#if PLATFORM_WEB
+		// No page hears another's query: a hosting page answers one of its own about once a second, and the
+		// transport hands that answer to the pages that search.
+		static DOUBLE LastSelfQueryTime = 0.0;
+		if (LanBeaconState == LANB_Hosting && GLanBeaconTransport != NULL && appSeconds() - LastSelfQueryTime >= 1.0)
+		{
+			LastSelfQueryTime = appSeconds();
+			QWORD Nonce = 0;
+			FNboSerializeToBuffer Query(LAN_BEACON_MAX_PACKET_SIZE);
+			Query << LAN_BEACON_PACKET_VERSION
+				<< LanPacketPlatform()
+				<< LanGameUniqueId
+				<< LAN_SERVER_QUERY1 << LAN_SERVER_QUERY2
+				<< Nonce;
+			ProcessLanPacket(Query,Query.GetByteCount());
+		}
+#endif
 		BYTE PacketData[512];
 		UBOOL bShouldRead = TRUE;
 		// Read each pending packet and pass it out for processing

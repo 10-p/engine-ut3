@@ -37,6 +37,7 @@ extern void AutoInitializeRegistrantsNullAudio( INT& Lookup );
 extern void AutoInitializeRegistrantsWinDrv( INT& Lookup );
 extern void AutoInitializeRegistrantsSDLDrv( INT& Lookup );
 extern void AutoInitializeRegistrantsSDL2Drv( INT& Lookup );
+extern void AutoInitializeRegistrantsWebRTCDrv( INT& Lookup );
 extern void AutoInitializeRegistrantsWarfareGame( INT& Lookup );
 extern void AutoInitializeRegistrantsWarfareEditor( INT& Lookup );
 extern void AutoInitializeRegistrantsOnlineSubsystemLive( INT& Lookup );
@@ -2755,6 +2756,10 @@ void InitializeRegistrantsAndRegisterNames()
 #endif
 #if UT3_WITH_SDL2
 	AutoInitializeRegistrantsSDL2Drv( Lookup );
+#endif
+#if UT3_WITH_WEBRTCDRV
+	// the page's network driver (UNetDriver::GetDriverClass takes it where it is built)
+	AutoInitializeRegistrantsWebRTCDrv( Lookup );
 #endif
 #endif
 

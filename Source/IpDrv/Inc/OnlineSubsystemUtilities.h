@@ -1164,6 +1164,25 @@ inline FString BuildPropertyString(USettings* Settings,const FSettingsProperty& 
 }
 #endif
 
+#if PLATFORM_WEB
+/**
+ * A page has no broadcast: the network driver package of the page (WebRTCDrv) carries the LAN beacon's packets
+ * between pages, and FLanBeacon hands them to it when it is there.
+ */
+class FLanBeaconTransport
+{
+public:
+	virtual ~FLanBeaconTransport() {}
+	virtual UBOOL Init(INT Port) = 0;
+	/** A packet for this page's beacon (0 when none) */
+	virtual INT Receive(BYTE* PacketData,INT BufferSize) = 0;
+	/** A packet this page's beacon broadcasts */
+	virtual UBOOL Broadcast(const BYTE* Packet,INT Length) = 0;
+	virtual void Close() = 0;
+};
+extern FLanBeaconTransport* GLanBeaconTransport;
+#endif
+
 /**
  * Class responsible for sending/receiving UDP broadcasts for lan match
  * discovery
@@ -1176,17 +1195,30 @@ class FLanBeacon
 	FSocket* ListenSocket;
 	/** The address in bound requests come in on */
 	FInternetIpAddr ListenAddr;
+#if PLATFORM_WEB
+	/** The packets go through GLanBeaconTransport */
+	UBOOL bUsesTransport;
+#endif
 
 public:
 	/** Sets the broadcast address for this object */
 	inline FLanBeacon(void) :
 		ListenSocket(NULL)
 	{
+#if PLATFORM_WEB
+		bUsesTransport = FALSE;
+#endif
 	}
 
 	/** Frees the broadcast socket */
 	~FLanBeacon(void)
 	{
+#if PLATFORM_WEB
+		if (bUsesTransport)
+		{
+			GLanBeaconTransport->Close();
+		}
+#endif
 		delete ListenSocket;
 	}
 
@@ -1200,6 +1232,13 @@ public:
 	UBOOL Init(INT Port)
 	{
 		UBOOL bSuccess = FALSE;
+#if PLATFORM_WEB
+		if (GLanBeaconTransport != NULL)
+		{
+			bUsesTransport = GLanBeaconTransport->Init(Port);
+			return bUsesTransport;
+		}
+#endif
 		// Set our broadcast address
 		BroadcastAddr.SetIp(INADDR_BROADCAST);
 		BroadcastAddr.SetPort(Port);
@@ -1246,6 +1285,12 @@ public:
 	INT ReceivePacket(BYTE* PacketData,INT BufferSize)
 	{
 		check(PacketData && BufferSize);
+#if PLATFORM_WEB
+		if (bUsesTransport)
+		{
+			return GLanBeaconTransport->Receive(PacketData,BufferSize);
+		}
+#endif
 		// Default to no data being read
 		INT BytesRead = 0;
 		if (ListenSocket != NULL)
@@ -1265,6 +1310,12 @@ public:
 	 */
 	inline UBOOL BroadcastPacket(BYTE* Packet,INT Length)
 	{
+#if PLATFORM_WEB
+		if (bUsesTransport)
+		{
+			return GLanBeaconTransport->Broadcast(Packet,Length);
+		}
+#endif
 		INT BytesSent = 0;
 		return ListenSocket->SendTo(Packet,Length,BytesSent,BroadcastAddr) && BytesSent == Length;
 	}

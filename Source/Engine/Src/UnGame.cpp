@@ -1502,6 +1502,26 @@ UBOOL UGameEngine::Browse( FURL URL, FString& Error )
 		else return FALSE;
 	}
 
+#if PLATFORM_WEB
+	// The front end joins a game (WebRTCDrv) with "<room>_<serverSlug>?connect". A join key has no '.', so FURL reads
+	// it as a map: the option says it is the host to dial. The option is dropped, so that no later URL built from
+	// this one (a partial travel copies the options) turns a map name into a host.
+	if( URL.IsLocalInternal() && URL.HasOption(TEXT("connect")) && URL.Map.Len() )
+	{
+		debugf( TEXT("Browse: '%s' with ?connect is a WebRTC join key, not a map"), *URL.Map );
+		URL.Host = URL.Map;
+		URL.Map = FURL::DefaultMap;
+		// (not RemoveOption, which also edits the game ini's [DefaultPlayer])
+		for( INT OptionIndex = URL.Op.Num() - 1; OptionIndex >= 0; OptionIndex-- )
+		{
+			if( appStricmp( *URL.Op(OptionIndex), TEXT("connect") ) == 0 )
+			{
+				URL.Op.Remove( OptionIndex );
+			}
+		}
+	}
+#endif
+
 	// Handle normal URL's.
 	if (GDisallowNetworkTravel && URL.HasOption(TEXT("listen")))
 	{

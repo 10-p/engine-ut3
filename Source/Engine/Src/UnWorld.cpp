@@ -3538,7 +3538,7 @@ UBOOL UWorld::Listen( FURL InURL, FString& Error)
 	}
 
 	// Create net driver.
-	UClass* NetDriverClass = StaticLoadClass( UNetDriver::StaticClass(), NULL, TEXT("engine-ini:Engine.Engine.NetworkDevice"), NULL, LOAD_None, NULL );
+	UClass* NetDriverClass = UNetDriver::GetDriverClass();
 	if (NetDriverClass == NULL)
 	{
 		debugf( TEXT("No driver class.") );

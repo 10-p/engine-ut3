@@ -83,6 +83,15 @@ written, then the command line's are put back). The player's name is `UTGame.ini
 SimpleGL takes the world detail of the lowest level and one sample per pixel whatever its level; its settings are
 saved as they were asked.
 
+**Multiplayer in a page.** The page's network driver is `WebRTCDrv` (the page build only: its `ue_net_*` imports
+are the front end's, `vendor/glue/net-shim.js`); the engine takes it whatever `[Engine.Engine] NetworkDevice` says.
+A listen game registers with the front end's broker as `ut3-<room>_<server name slug>-srv` (the server name is
+`UTGame.ini [Engine.GameReplicationInfo] ServerName`, `UT3 Server` when empty); a guest's invite starts the engine
+on `<room>_<serverSlug>?connect`. The game's Join LAN Game list shows the room's games that host a LAN session.
+The driver logs under `Log` (the game's ini suppresses `DevNet`): `[WebRTC] ...` for its connections and its
+listen status, `[WebRTC-LAN] ...` for the LAN search. The front end's `packages/e2e/ut3-wasm-net.spec.js` joins one
+page to another's game.
+
 **Measuring the page.** Before any measurement that depends on the graphics card: `nvidia-smi
 --query-gpu=memory.used --format=csv` (350 MB in use is this machine at rest; with 1.7 GB of its 2 GB in use,
 everything measured was the card running out). The test browser has no display, and with a canvas of several

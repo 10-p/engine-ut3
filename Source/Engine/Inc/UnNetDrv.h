@@ -187,6 +187,9 @@ class UNetDriver : public USubsystem, public FNetObjectNotify
 	 */
 	virtual UBOOL InitConnectionClass(void);
 
+	/** The network driver class to create: the page's WebRTC driver where it is built, else [Engine.Engine] NetworkDevice. */
+	static UClass* GetDriverClass();
+
 	// UNetDriver interface.
 	virtual void LowLevelDestroy() PURE_VIRTUAL(UNetDriver::LowLevelDestroy,);
 	virtual FString LowLevelGetNetworkNumber() PURE_VIRTUAL(UNetDriver::LowLevelGetNetworkNumber,return TEXT(""););

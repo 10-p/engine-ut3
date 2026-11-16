@@ -97,7 +97,10 @@ if(EMSCRIPTEN)
   # event loop every frame (no Asyncify); files come from the host through WasmFS and the glue's shims.
   ut3_game(UT3Page UTGAME UTGame UWeb OnlineSubsystemGameSpy OnlineSubsystemPC)
   set(_PAGE launch-UT3Page)
-  target_compile_definitions(${_PAGE} PRIVATE UT3_WEB_PAGE=1)
+  # The network driver is the page's alone: its ue_net_* imports come from the front end's glue (net-shim.js),
+  # which the Node host does not have.
+  target_link_libraries(${_PAGE} PRIVATE WebRTCDrv)
+  target_compile_definitions(${_PAGE} PRIVATE UT3_WEB_PAGE=1 UT3_WITH_WEBRTCDRV=1)
   set_target_properties(${_PAGE} PROPERTIES OUTPUT_NAME SDLLaunch RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/web)
   file(STRINGS ${CMAKE_SOURCE_DIR}/vendor/glue/ue_abi.h _ABI_LINE REGEX "#define UE_ABI_VERSION")
   string(REGEX MATCH "[0-9]+" UT3_UE_ABI_VERSION "${_ABI_LINE}")
@@ -127,7 +130,8 @@ if(EMSCRIPTEN)
     "-sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=['$ueWorkerBoot']"
     "SHELL:--pre-js ${CMAKE_SOURCE_DIR}/tools/web/crash-report.js"
     "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/wasmfs-shim.js"
-    "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/webgl-shim.js")
+    "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/webgl-shim.js"
+    "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/net-shim.js")
   # The page's log says when its engine was linked (a browser may still hold an older one): the time is written
   # before every link and goes into the module's JavaScript.
   add_custom_command(TARGET ${_PAGE} PRE_LINK
@@ -136,6 +140,7 @@ if(EMSCRIPTEN)
   target_link_options(${_PAGE} PRIVATE "SHELL:--pre-js ${CMAKE_BINARY_DIR}/web-build-stamp.js")
   set_property(TARGET ${_PAGE} APPEND PROPERTY LINK_DEPENDS
     ${CMAKE_SOURCE_DIR}/vendor/glue/wasmfs-shim.js ${CMAKE_SOURCE_DIR}/vendor/glue/webgl-shim.js
+    ${CMAKE_SOURCE_DIR}/vendor/glue/net-shim.js
     ${CMAKE_SOURCE_DIR}/tools/web/crash-report.js)
   find_program(NODE_EXECUTABLE node REQUIRED)
   string(JOIN " " _PAGE_FLAGS_TEXT ${_PAGE_FLAGS})
