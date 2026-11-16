@@ -5474,6 +5474,29 @@ void UObject::SkipFunction(FFrame& Stack, RESULT_DECL, UFunction* Function)
 
 //
 // Call a function.
+/**
+ * The function whose call a demo is being given (AActor::ProcessDemoRecFunction sets it): calls made while it
+ * runs are not recorded a second time, as retail's exe has it. The scope clears it when that call is over.
+ */
+UFunction* GDemoRecordedFunction = NULL;
+
+struct FDemoRecordedFunctionScope
+{
+	UFunction*	Function;
+	UBOOL		bWasRecording;
+	FDemoRecordedFunctionScope( UFunction* InFunction )
+	:	Function( InFunction )
+	,	bWasRecording( GDemoRecordedFunction != NULL )
+	{}
+	~FDemoRecordedFunctionScope()
+	{
+		if( !bWasRecording && GDemoRecordedFunction == Function )
+		{
+			GDemoRecordedFunction = NULL;
+		}
+	}
+};
+
 //
 void UObject::CallFunction( FFrame& Stack, RESULT_DECL, UFunction* Function )
 {
@@ -5505,6 +5528,7 @@ void UObject::CallFunction( FFrame& Stack, RESULT_DECL, UFunction* Function )
 	{
 		// Call native networkable function.
 		BYTE Buffer[1024];
+		FDemoRecordedFunctionScope DemoScope( Function );
 		if( !ProcessRemoteFunction( Function, Buffer, &Stack ) )
 		{
 #if defined(SHOW_SLOW_UNREALSCRIPT_FUNCTION_CALLS) || LOOKING_FOR_PERF_ISSUES
@@ -5761,6 +5785,7 @@ void UObject::ProcessInternal( FFrame& Stack, RESULT_DECL )
 #endif //#if PROFILER_TRACK_USCRIPT_STACKS
 
 	DWORD IsSingularFunction = ((UFunction*)Stack.Node)->FunctionFlags & FUNC_Singular;
+	FDemoRecordedFunctionScope DemoScope( (UFunction*)Stack.Node );
 	if
 	(	!ProcessRemoteFunction( (UFunction*)Stack.Node, Stack.Locals, NULL )
 	&&	IsProbing( Stack.Node->GetFName() )
@@ -5836,6 +5861,7 @@ void UObject::ProcessEvent( UFunction* Function, void* Parms, void* UnusedResult
 	checkf(!HasAnyFlags(RF_Unreachable),TEXT("%s  Function: '%s'"), *GetFullName(), *Function->GetPathName());
 
 	// Reject.
+	FDemoRecordedFunctionScope DemoScope( Function );
 	if
 	(	(!(Function->FunctionFlags & (FUNC_Native | FUNC_Defined)))
 	||	!IsProbing( Function->GetFName() )

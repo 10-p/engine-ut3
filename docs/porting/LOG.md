@@ -969,3 +969,37 @@ a letter (WM_CHAR) and SDL's text events leave out; the viewport now types them 
 read the clipboard when asked: there the paste comes as the page's paste event (`SDL2Paste.js`, engine-uc2's
 file under our name), whose text is typed into whatever takes typing, and `appClipboardPaste` answers nothing.
 `tools/dev/clipboard-test.sh` checks both directions against another program's clipboard (`tools/dev/uclip.c`).
+
+## A thread's Init and its creator (a crash at start on a busy machine)
+
+`Assertion failed: SynchObject` in `FAsyncIOSystemBase::LoadData`, called from `LoadStartupPackages`, a few lines
+into a dedicated server's log: the async IO system makes its lock in `Init`, which runs in its own thread, and
+the main thread asked it for data before that thread had run. Epic's Unix thread creation returned as soon as
+`pthread_create` did. With the machine busy (two censuses and a build beside them) 15 of 63 server starts died
+this way; idle, none. `FRunnableThreadUnix::Create` now waits until the new thread has run the runnable's `Init`
+(an event, as the main line's later `ThreadInitSyncEvent`). The warning census had counted those runs as clean:
+its crash column looked for "Critical error" and the log says "Critical: appError called".
+
+## Demo recording as the UT3 branch has it
+
+Read from retail's exe (members by their offsets, functions found through the names of the two events):
+
+- `UDemoRecDriver::InitListen`: after the welcome, `Connection->PackageMap->Compute()`; a network client then
+  calls `StartClientDemoRec` on its own player controller and gets no spectator, everything else spawns the
+  spectator, which gets `StartServerDemoRec`. Those two events are how script writes `DemoPlaybackNotify` into
+  the recording, which sets `WorldInfo.bWithinDemoPlayback` on playback: nothing called them, so no playback
+  ever knew it was one.
+- Replicating one actor into a demo: `bNetDirty = 1` and `bClientDemoRecording` = "a client records" for the
+  call; no actor whose class is static by default unless it is static itself; on a client the first local
+  player's controller is recorded too (`NetPlayerIndex == 0`).
+- `UActorChannel::ReplicateActor`: `bRepClientDemo` = owner whose controller has `bClientDemo`; and for a demo
+  the actor always counts as changed (`bNetDirty = ActorDirty || bNetInitial || bDemoRecording`). Without that a
+  client's demo never carried what only goes out "when changed" (the controller's `PlayerReplicationInfo`).
+- `AActor::GetOptimizedRepList`: `RemoteRole` is not sent for a torn off actor in a client's demo.
+- `AActor::ProcessDemoRecFunction`: on a client the controller's own calls are recorded; and while a recorded
+  call runs, the calls it makes are not recorded again (a global holds the function; the three places script
+  calls go through clear it when that call is over).
+
+The main line's `CLIENT_DEMO` switch covers part of it and is now on (`UnBuild.h`). `tools/dev/demo-client-test.sh`
+records on a client of a dedicated server and plays the demo back: the playback knows it is one and has the
+recorded player's controller with its HUD and replication info.

@@ -266,6 +266,10 @@ INT* AActor::GetOptimizedRepList( BYTE* Recent, FPropertyRetirement* Retire, INT
 			}
 		}
 		DOREP(Actor,Role);
+#if CLIENT_DEMO
+		// (a torn off actor in a client's demo keeps the role the recording gave it)
+		if( !(bClientDemoRecording && bTearOff) )
+#endif
 		DOREP(Actor,RemoteRole);
 		DOREP(Actor,bNetOwner);
 		DOREP(Actor,bTearOff);

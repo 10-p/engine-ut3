@@ -230,6 +230,18 @@ UBOOL UDemoRecDriver::InitListen( FNetworkNotify* InNotify, FURL& ConnectURL, FS
 
 	GWorld->WelcomePlayer(Connection, *WelcomeExtra);
 
+#if CLIENT_DEMO
+	// As retail: a network client records through its own player, everything else through a spectator.
+	Connection->PackageMap->Compute();
+	if( WorldInfo->NetMode == NM_Client )
+	{
+		if( GWorld->NetDriver && GWorld->NetDriver->ServerConnection && GWorld->NetDriver->ServerConnection->Actor )
+		{
+			GWorld->NetDriver->ServerConnection->Actor->eventStartClientDemoRec();
+		}
+	}
+	else
+#endif
 	// Spawn the demo recording spectator.
 	SpawnDemoRecSpectator(Connection);
 #endif
@@ -541,6 +553,10 @@ void UDemoRecDriver::SpawnDemoRecSpectator( UNetConnection* Connection )
 	}
 
 	Controller->SetPlayer(Connection);
+#if CLIENT_DEMO
+	// (retail: script notes in the recording that it is one, WorldInfo.bWithinDemoPlayback on playback)
+	Controller->eventStartServerDemoRec();
+#endif
 }
 IMPLEMENT_CLASS(UDemoRecDriver);
 

@@ -106,6 +106,14 @@
 
 
 /**
+ * Client-side demo recording as the UT3 branch has it: Actor.bClientDemoRecording and Actor.bRepClientDemo are
+ * driven while a network client records (retail's exe does; the main line left the code switched off).
+ */
+#ifndef CLIENT_DEMO
+#define CLIENT_DEMO 1
+#endif
+
+/**
  * Whether to tie Ageia's Performance Monitor into Unreal's timers.
  **/
 #ifdef WIN32

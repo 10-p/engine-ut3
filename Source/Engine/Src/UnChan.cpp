@@ -1389,7 +1389,12 @@ void UActorChannel::ReplicateActor()
 		Actor->RemoteRole=ROLE_SimulatedProxy;
 	}
 
+#if CLIENT_DEMO
+	// (as retail: for a demo every actor counts as changed; nothing marks a recording client's channels)
+	Actor->bNetDirty = ActorDirty || Actor->bNetInitial || Actor->bDemoRecording;
+#else
 	Actor->bNetDirty = ActorDirty || Actor->bNetInitial;
+#endif
 	Actor->bNetInitial = Actor->bNetInitial || bActorStillInitial; // for replication purposes, bNetInitial stays true until all properties sent
 	bActorMustStayDirty = false;
 	bActorStillInitial = false;

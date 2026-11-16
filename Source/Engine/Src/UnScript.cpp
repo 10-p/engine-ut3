@@ -2488,6 +2488,15 @@ void AActor::ProcessDemoRecFunction( UFunction* Function, void* Parms, FFrame* S
 	{
 		return;
 	}
+#if CLIENT_DEMO
+	// (as retail: nothing called from inside a call the demo was given is given to it again)
+	extern UFunction* GDemoRecordedFunction;
+	if( GDemoRecordedFunction )
+	{
+		return;
+	}
+	UFunction* CalledFunction = Function;
+#endif
 
 #if CLIENT_DEMO
 	UBOOL IsNetClient = (WorldInfo->NetMode == NM_Client);
@@ -2529,7 +2538,7 @@ void AActor::ProcessDemoRecFunction( UFunction* Function, void* Parms, FFrame* S
 	bDemoRecording = 0;
 #endif
 
-#if CLIENT_DEMO
+#if CLIENT_DEMO && MAYBE_NEEDED
 	bClientDemoRecording = 0;
 
 	if(IsNetClient)
@@ -2554,11 +2563,19 @@ void AActor::ProcessDemoRecFunction( UFunction* Function, void* Parms, FFrame* S
 	}
 
 	//@todo: FIXME: UActorChannel::ReceivedBunch() currently doesn't handle receiving non-owned PCs (tries to hook them up to a splitscreen viewport). Do demos need those other PCs in them?
+#if CLIENT_DEMO
+	// (as retail: a network client's demo is recorded through its own controller, whose calls belong in it)
+	if (!IsNetClient && this != Connection->Actor && this->GetAPlayerController() != NULL)
+#else
 	if (this != Connection->Actor && this->GetAPlayerController() != NULL)
+#endif
 	{
 		return;
 	}
 
+#if CLIENT_DEMO
+	GDemoRecordedFunction = CalledFunction;
+#endif
 	// Send function data to remote.
 	BYTE* SavedCode = Stack ? Stack->Code : NULL;
 	InternalProcessRemoteFunction( this, Connection, Function, Parms, Stack, 1 );

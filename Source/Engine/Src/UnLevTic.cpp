@@ -1944,7 +1944,15 @@ static void DemoReplicateActor(AActor* Actor, UNetConnection* Connection, UBOOL 
 		(	Actor
 		&&	((IsNetClient && Actor->bTearOff) || Actor->RemoteRole != ROLE_None || (IsNetClient && Actor->Role != ROLE_None && Actor->Role != ROLE_Authority))
 		&&  (!Actor->bNetTemporary || !Connection->SentTemporaries.ContainsItem(Actor))
+#if CLIENT_DEMO
+		// As retail: no actor of a class that is static by default unless it is static itself, and on a network
+		// client the first local player's controller is recorded (the demo has no spectator of its own there).
+		&& (Actor->bStatic || !Actor->GetClass()->GetDefaultActor()->bStatic)
+		&& (Actor == Connection->Actor || Actor->GetAPlayerController() == NULL
+			|| (IsNetClient && Actor->GetAPlayerController()->NetPlayerIndex == 0))
+#else
 		&& (Actor == Connection->Actor || Actor->GetAPlayerController() == NULL)
+#endif
 		)
 	{
 		// Create a new channel for this actor.
@@ -1967,6 +1975,8 @@ static void DemoReplicateActor(AActor* Actor, UNetConnection* Connection, UBOOL 
 			{
 				Actor->bDemoRecording = 1;
 #if CLIENT_DEMO
+				// (retail: everything counts as changed for a demo, and stays marked)
+				Actor->bNetDirty = 1;
 				Actor->bClientDemoRecording = IsNetClient;
 #endif
 				UBOOL TornOff = 0;
