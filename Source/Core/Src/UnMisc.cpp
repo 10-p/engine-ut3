@@ -2940,12 +2940,22 @@ UBOOL appHasAnyUserCreatedContentLoaded()
 	return GWasUserCreatedContentLoaded;
 }
 
+/** UT3's award lock (as retail's exe has it): cheats turned on this session, and a count that suspends the check for
+ *  user created packages while it is above zero (the front end's map counts it up, every other map down). */
+static INT GCheatsEnabledCount = 0;
+static INT GUserCreatedContentCheckSuspended = 0;
+
 /**
  * Marks that some user created content was loaded
  */
-void appSetUserCreatedContentLoaded()
+void appSetUserCreatedContentLoaded( const TCHAR* Filename )
 {
+	if ( GUserCreatedContentCheckSuspended > 0 || GWasUserCreatedContentLoaded )
+	{
+		return;
+	}
 	GWasUserCreatedContentLoaded = TRUE;
+	debugf( TEXT("A mod has been loaded via file '%s', award progress has been disabled..."), Filename );
 }
 
 /**
@@ -2953,7 +2963,31 @@ void appSetUserCreatedContentLoaded()
  */
 void appResetUserCreatedContentLoaded()
 {
-	GWasUserCreatedContentLoaded = FALSE;
+	// (retail says this with cheats on too, as long as a mod was loaded)
+	if ( GWasUserCreatedContentLoaded || GCheatsEnabledCount == 0 )
+	{
+		debugf( TEXT("Award progress has now been fully reenabled!") );
+		GWasUserCreatedContentLoaded = FALSE;
+	}
+}
+
+void appCheatWasEnabled()
+{
+	if ( GCheatsEnabledCount == 0 )
+	{
+		debugf( TEXT("A cheat was turned on, so award progress is now disabled") );
+	}
+	GCheatsEnabledCount++;
+}
+
+void appSuspendUserCreatedContentCheck( UBOOL bSuspend )
+{
+	GUserCreatedContentCheckSuspended += bSuspend ? 1 : -1;
+}
+
+UBOOL appIsAwardProgressDisabled()
+{
+	return GWasUserCreatedContentLoaded || GCheatsEnabledCount > 0;
 }
 
 /*-----------------------------------------------------------------------------

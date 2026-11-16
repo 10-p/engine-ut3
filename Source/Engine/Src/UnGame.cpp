@@ -1745,6 +1745,11 @@ UBOOL UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, FString& Er
 	}
 #endif
 
+	// UT3's award lock, as retail's exe does it here: a new map clears the user created content flag, and the check
+	// for such packages is suspended while the front end's map is loaded (counted up there, down on any other map)
+	appResetUserCreatedContentLoaded();
+	appSuspendUserCreatedContentCheck( appStricmp( *URL.Map, TEXT("UTFrontend") ) == 0 );
+
 #if PS3
 	extern UBOOL GNoRecovery;
 	// if we are in a no recovery state, we can't call LoadMap, as it will [b]lock

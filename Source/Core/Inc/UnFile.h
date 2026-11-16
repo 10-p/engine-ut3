@@ -371,13 +371,23 @@ UBOOL appHasAnyUserCreatedContentLoaded();
 
 /**
  * Marks that some user created content was loaded
+ *
+ * @param Filename	the package's file (as UT3 says it; nothing is marked while the check is suspended)
  */
-void appSetUserCreatedContentLoaded();
+void appSetUserCreatedContentLoaded( const TCHAR* Filename=TEXT("") );
 
 /**
  * Resets the flag that tracks if any user created content was loaded (say, on return to main menu, etc)
  */
 void appResetUserCreatedContentLoaded();
+
+/**
+ * UT3's award lock: no award progress once a cheat was turned on (for the session) or while a package a user saved
+ * is loaded. The check for such packages is suspended on the front end's map.
+ */
+void appCheatWasEnabled();
+void appSuspendUserCreatedContentCheck( UBOOL bSuspend );
+UBOOL appIsAwardProgressDisabled();
 
 
 /*-----------------------------------------------------------------------------

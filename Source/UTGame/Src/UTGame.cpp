@@ -2268,6 +2268,11 @@ void UUTProfileSettings::ResetToDefault(int ProfileId)
 */
 UBOOL UUTProfileSettings::UpdateAroundTheWorld(INT MapContextId)
 {
+	// no progress while a cheat was on or a package a user saved is loaded (as retail)
+	if ( appIsAwardProgressDisabled() )
+	{
+		return FALSE;
+	}
 	// a 64-bit map mask, as retail's exe keeps it (UT3GameNatives.cpp)
 	extern UBOOL UTUpdateAroundTheWorld(UUTProfileSettings* Profile, INT MapContextId);
 	return UTUpdateAroundTheWorld(this, MapContextId);
@@ -2308,6 +2313,11 @@ UBOOL UUTProfileSettings::UpdateGetItOn(INT MapContextId)
 // compares this value against a bitmask and returns if the achievement should be awarded
 UBOOL UUTProfileSettings::UpdateAchievementBitMask(INT AchievementId, INT BitMask)
 {
+	// no progress while a cheat was on or a package a user saved is loaded (as retail)
+	if ( appIsAwardProgressDisabled() )
+	{
+		return FALSE;
+	}
 	// only the criterion's bits are kept, and it is unlocked when all of them are set (as retail's exe does)
 	INT Value = 0;
 	if (!GetAchievementValue(AchievementId, Value))
@@ -2335,6 +2345,11 @@ UBOOL UUTProfileSettings::UpdateAchievementBitMask(INT AchievementId, INT BitMas
 // compares this number against a total count and returns if the achievement should be awarded
 UBOOL UUTProfileSettings::UpdateAchievementCount(INT AchievementId, INT Count)
 {
+	// no progress while a cheat was on or a package a user saved is loaded (as retail)
+	if ( appIsAwardProgressDisabled() )
+	{
+		return FALSE;
+	}
 	UBOOL Unlocked = FALSE;
 	INT Value = 0;
 
@@ -2389,6 +2404,11 @@ UBOOL UUTProfileSettings::GetAchievementValue(INT AchievementId, INT& Value)
 // Set the value for this particular achievement
 UBOOL UUTProfileSettings::SetAchievementValue(INT AchievementId, INT Value)
 {
+	// no progress while a cheat was on or a package a user saved is loaded (as retail)
+	if ( appIsAwardProgressDisabled() )
+	{
+		return FALSE;
+	}
 	UBOOL Success = FALSE;
 
 	INT AchievementIdx = UCONST_UTAID_Achievement_Start + AchievementId;

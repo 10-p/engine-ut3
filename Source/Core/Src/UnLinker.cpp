@@ -1599,7 +1599,9 @@ UBOOL ULinkerLoad::FinalizeCreation()
 		if (Summary.PackageSource != appStrCrcCaps(*(FFilename(Filename).GetBaseFilename())))
 		{
 //			debugf(TEXT("Found a user created pacakge (%s)"), *(FFilename(Filename).GetBaseFilename()));
-			appSetUserCreatedContentLoaded();
+			debugf(NAME_DevOnline, TEXT("Found a user created package (%s) has script %d has level %d"), *(FFilename(Filename).GetBaseFilename()),
+				(Summary.PackageFlags & PKG_ContainsScript) ? 1 : 0, (Summary.PackageFlags & PKG_ContainsMap) ? 1 : 0);
+			appSetUserCreatedContentLoaded(*(FFilename(Filename).GetBaseFilename()));
 		}
 
 		if( !(LoadFlags & LOAD_NoVerify) )

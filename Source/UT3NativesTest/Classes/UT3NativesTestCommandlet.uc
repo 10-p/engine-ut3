@@ -85,6 +85,39 @@ function TestVideoSettings()
 	LogVideoSettings(Page, "reset");
 }
 
+/** Every achievement native on a fresh profile, before and after a cheat is turned on (twice: said once). */
+function TestAwardLock()
+{
+	local int Pass, V;
+	local bool B;
+	local UTProfileSettings P;
+
+	for (Pass = 0; Pass < 2; Pass++)
+	{
+		if (Pass == 1)
+		{
+			class'Engine'.static.CheatWasEnabled();
+			class'Engine'.static.CheatWasEnabled();
+		}
+		P = new(self) class'UTProfileSettings';
+		P.SetToDefaults();
+		`log("NT lock " $ Pass $ " setvalue " $ P.SetAchievementValue(2, 1));
+		`log("NT lock " $ Pass $ " bytecount " $ P.UpdateAchievementByteCount(2, 0));
+		`log("NT lock " $ Pass $ " count " $ P.UpdateAchievementCount(2, 1));
+		`log("NT lock " $ Pass $ " bitmask " $ P.UpdateAchievementBitMask(2, 1));
+		`log("NT lock " $ Pass $ " aroundtheworld " $ P.UpdateAroundTheWorld(3) $ " " $ P.CheckAroundTheWorldMap(3));
+		`log("NT lock " $ Pass $ " backofmyhand " $ P.UpdateLikeTheBackOfMyHand(3) $ " " $ P.CheckLikeTheBackOfMyHandMap(3));
+		`log("NT lock " $ Pass $ " getiton " $ P.UpdateGetItOn(3));
+		`log("NT lock " $ Pass $ " mixitup " $ P.IncrementMixItUp(1, 1) $ " " $ P.CheckMixItUp(1, 1));
+		`log("NT lock " $ Pass $ " getalife " $ P.IncrementGetALife());
+		`log("NT lock " $ Pass $ " jackofalltrades " $ P.CheckJackOfAllTradesBitmask(1) $ " spiceoflife " $ P.CheckSpiceOfLifeBitmask(1));
+		V = -1; B = P.GetAchievementValue(2, V);
+		`log("NT lock " $ Pass $ " value " $ B $ " " $ V);
+		V = -1; B = P.GetAchievementUnlockCriteria(2, V);
+		`log("NT lock " $ Pass $ " criteria " $ B $ " " $ V);
+	}
+}
+
 event int Main(string Params)
 {
 	local UTProfileSettings P;
@@ -174,6 +207,8 @@ event int Main(string Params)
 		`log("NT final " $ Id $ " " $ B $ " " $ V);
 	}
 	TestVideoSettings();
+	// last: a cheat stops award progress for the rest of the session
+	TestAwardLock();
 	`log("NT end");
 	return 0;
 }

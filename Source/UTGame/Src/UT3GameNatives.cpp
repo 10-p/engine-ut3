@@ -458,6 +458,11 @@ UBOOL UUTProfileSettings::GetAchievementUnlockType(INT AchievementId, INT& Unloc
  */
 UBOOL UUTProfileSettings::UpdateAchievementByteCount(INT AchievementId, INT ByteIndex)
 {
+	// no progress while a cheat was on or a package a user saved is loaded (as retail)
+	if ( appIsAwardProgressDisabled() )
+	{
+		return FALSE;
+	}
 	INT Value = 0;
 	if ( !GetAchievementValue(AchievementId, Value) )
 	{
@@ -650,6 +655,11 @@ static UBOOL CheckMapAchievement(UUTProfileSettings* Profile, INT AchievementId,
 
 UBOOL UUTProfileSettings::UpdateLikeTheBackOfMyHand(INT MapContextId)
 {
+	// no progress while a cheat was on or a package a user saved is loaded (as retail)
+	if ( appIsAwardProgressDisabled() )
+	{
+		return FALSE;
+	}
 	return UpdateMapAchievement(this, EUTA_EXPLORE_AllPowerups, MapContextId, TEXT("like the back of my hand"));
 }
 
@@ -678,6 +688,11 @@ static INT MixItUpAchievement(INT AchievementType)
 /** A game type's bit goes in through UpdateAchievementBitMask, which keeps only the criterion's bits (game types 0 to 8). */
 UBOOL UUTProfileSettings::IncrementMixItUp(INT GameType, INT AchievementType)
 {
+	// no progress while a cheat was on or a package a user saved is loaded (as retail)
+	if ( appIsAwardProgressDisabled() )
+	{
+		return FALSE;
+	}
 	if ( GameType >= 9 )
 	{
 		return FALSE;
@@ -736,6 +751,11 @@ UBOOL UUTProfileSettings::CheckSpiceOfLifeBitmask(INT MutatorIndex)
  */
 UBOOL UUTProfileSettings::IncrementGetALife()
 {
+	// no progress while a cheat was on or a package a user saved is loaded (as retail)
+	if ( appIsAwardProgressDisabled() )
+	{
+		return FALSE;
+	}
 	INT Value = 0;
 	if ( GetAchievementValue(EUTA_VERSUS_GetALife, Value) != TRUE )
 	{

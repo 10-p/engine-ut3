@@ -201,12 +201,10 @@ AActor* AActor::GetUTFlag(UBOOL bIsRed)
 	return NULL;
 }
 
-/** Set once a cheat was used; achievement progress stops for the session. */
-UBOOL GCheatWasEnabled = FALSE;
-
+/** A cheat stops award progress for the session (Core's award lock). */
 void UEngine::CheatWasEnabled()
 {
-	GCheatWasEnabled = TRUE;
+	appCheatWasEnabled();
 }
 
 UBOOL AWorldInfo::MapExists(const FString& MapName)

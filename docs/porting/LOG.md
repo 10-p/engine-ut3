@@ -1219,3 +1219,35 @@ room shows the host's row with its LAN answer, both pages run, and the host's dr
 page is closed. Its `lan-list` test walks the game's own menus in a guest page on the GPU (retail's first-visit
 prompts, then Multiplayer > Join LAN Game): the list shows the host's game (name, map, players), and Join from it
 travels to `10.199.0.1:7777`, reaches the host's match and is counted; by hand, the guest then spawns with its HUD.
+
+## The award list and the award lock
+
+The Awards page (Community, Awards) was empty. Its list asks `UTUIDataProvider_AvailableContent` for rows, and the
+2008 code of that class still served Epic's content-package list. Retail's exe serves the achievement rows the
+script builds (`SetupAchievementList`, then `ToggleCollapse` into `CurrentAchievementView`), read from its code
+(the provider's vtable at 0x17f92f0, its list cell interface at object + 0x58):
+- `GetElementCount` is `CurrentAchievementView.Num()`.
+- The cell tags are `AchievementName` and `AchievementProgress` (labelled from `[Achievements]` in UTGameUI), then
+  `AchievementHowTo`, `AchievementIcon` and `Expandable` (all three labelled as the progress column), then the three
+  content tags as before.
+- A row's name begins with a red `+ ` (expandable, collapsed) or `- ` (expanded) or two white spaces, in
+  `UI_Fonts_Positec14`; the icon is the row's image markup followed by `U=%f,UL=%f,V=%f,VL=%f>` when its
+  coordinates have a size; `Expandable` is `TRUE` or `FALSE`. The content rows still follow.
+In a page: every award with its progress, the selected award's icon and how to get it, and the expandable ones
+open and close.
+
+The award lock: retail stops award progress once a cheat was turned on and while a package a user saved is loaded,
+which Epic's 2008 base half had (the linker's user content flag, which nothing read). Read from retail's code:
+- `CheatWasEnabled` counts up and says "A cheat was turned on, so award progress is now disabled" the first time;
+  nothing counts it down (its counterpart has no caller), so it lasts the session.
+- The linker marks a package whose summary's `PackageSource` is not the CRC of its file name ("Found a user created
+  package (%s) has script %d has level %d", under `DevOnline`) and says "A mod has been loaded via file '%s', award
+  progress has been disabled..." once; a list of files that would not count is never filled.
+- `LoadMap` clears the mod flag first ("Award progress has now been fully reenabled!" when there was one or no
+  cheat is on), and suspends the check while the front end's map (`UTFrontend`) is loaded.
+- The eight natives that change progress (`SetAchievementValue`, `UpdateAchievementBitMask`, `UpdateAchievementCount`,
+  `UpdateAchievementByteCount`, `UpdateAroundTheWorld`, `UpdateLikeTheBackOfMyHand`, `IncrementMixItUp`,
+  `IncrementGetALife`) return FALSE at once while it holds; the getters and checks do not.
+The natives test's last part (a cheat, then every achievement native on a fresh profile, before and after) gives
+retail's answers and lines: 1,896 lines, none differ. A dedicated server on a community map (DM-CBP3-Radiant) says
+the mod line.

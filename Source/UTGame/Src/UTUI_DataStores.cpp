@@ -5647,7 +5647,8 @@ void UUTUIDataProvider_AvailableContent::ParseContentString(const FString &Conte
 /** @return Returns the number of elements(rows) provided. */
 INT UUTUIDataProvider_AvailableContent::GetElementCount()
 {
-	return Packages.Num();
+	// retail's: the rows are the achievement page's (ToggleCollapse builds them)
+	return CurrentAchievementView.Num();
 }
 
 // IUIListElement interface
@@ -5663,6 +5664,13 @@ INT UUTUIDataProvider_AvailableContent::GetElementCount()
 void UUTUIDataProvider_AvailableContent::GetElementCellTags( FName FieldName, TMap<FName,FString>& OutCellTags )
 {
 	OutCellTags.Empty();
+
+	// retail's achievement columns first (the last three are labelled as the progress column is)
+	OutCellTags.Set(TEXT("AchievementName"),*Localize(TEXT("Achievements"), TEXT("AchievementName"), TEXT("UTGameUI")));
+	OutCellTags.Set(TEXT("AchievementProgress"),*Localize(TEXT("Achievements"), TEXT("AchievementProgress"), TEXT("UTGameUI")));
+	OutCellTags.Set(TEXT("AchievementHowTo"),*Localize(TEXT("Achievements"), TEXT("AchievementProgress"), TEXT("UTGameUI")));
+	OutCellTags.Set(TEXT("AchievementIcon"),*Localize(TEXT("Achievements"), TEXT("AchievementProgress"), TEXT("UTGameUI")));
+	OutCellTags.Set(TEXT("Expandable"),*Localize(TEXT("Achievements"), TEXT("AchievementProgress"), TEXT("UTGameUI")));
 
 	OutCellTags.Set(TEXT("FileName"),*Localize(TEXT("Content"), TEXT("FileName"), TEXT("UTGameUI")));
 	OutCellTags.Set(TEXT("FriendlyName"),*Localize(TEXT("Content"), TEXT("Name"), TEXT("UTGameUI")));
@@ -5683,6 +5691,51 @@ UBOOL UUTUIDataProvider_AvailableContent::GetCellFieldValue(FName FieldName, con
 {
 	UBOOL bResult = FALSE;
 	FOnlineStatsRow StatsRow(EC_EventParm);
+
+	// retail's: a row of the achievement page (an expandable row's name begins with a red + or -, any other's with
+	// two spaces; the icon is the image markup with its texture coordinates)
+	if(ListIndex < CurrentAchievementView.Num())
+	{
+		OutFieldValue.PropertyTag = CellTag;
+		OutFieldValue.PropertyType = DATATYPE_Property;
+
+		const FAchievementUIInfo* Info = CurrentAchievementView(ListIndex);
+		if(CellTag==TEXT("AchievementName"))
+		{
+			OutFieldValue.StringValue = !Info->bIsCollapsable
+				? TEXT("<Color:R=1,G=1,B=1,A=1><Fonts:UI_Fonts.Fonts.UI_Fonts_Positec14>  <Fonts:/><Color:/>")
+				: Info->bIsExpanded
+					? TEXT("<Color:R=.6,G=0,B=0,A=1><Fonts:UI_Fonts.Fonts.UI_Fonts_Positec14>- <Fonts:/><Color:/>")
+					: TEXT("<Color:R=.6,G=0,B=0,A=1><Fonts:UI_Fonts.Fonts.UI_Fonts_Positec14>+ <Fonts:/><Color:/>");
+			OutFieldValue.StringValue += Info->Name;
+			bResult = TRUE;
+		}
+		else if(CellTag==TEXT("AchievementProgress"))
+		{
+			OutFieldValue.StringValue = Info->ProgressStr;
+			bResult = TRUE;
+		}
+		else if(CellTag==TEXT("AchievementHowTo"))
+		{
+			OutFieldValue.StringValue = Info->HowTo;
+			bResult = TRUE;
+		}
+		else if(CellTag==TEXT("AchievementIcon"))
+		{
+			OutFieldValue.StringValue = Info->IconStr;
+			const FTextureCoordinates& Coords = Info->IconCoordinates;
+			if(Coords.UL != 0.f && Coords.VL != 0.f)
+			{
+				OutFieldValue.StringValue += FString::Printf(TEXT("U=%f,UL=%f,V=%f,VL=%f>"), Coords.U, Coords.UL, Coords.V, Coords.VL);
+			}
+			bResult = TRUE;
+		}
+		else if(CellTag==TEXT("Expandable"))
+		{
+			OutFieldValue.StringValue = Info->bIsCollapsable ? TEXT("TRUE") : TEXT("FALSE");
+			bResult = TRUE;
+		}
+	}
 
 	if(ListIndex < Packages.Num())
 	{
