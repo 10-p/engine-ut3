@@ -791,19 +791,17 @@ UBOOL FFileManagerUnix::InternalDelete( const TCHAR* Filename, UBOOL RequireExis
 	//  in the spirit of what the Windows codebase probably wants, we'll just
 	//  ignore EvenReadOnly here.
 
-	INT Result = (::unlink(TCHAR_TO_UTF8(Filename)) == -1);
-	if( !Result )
+	// (a failure is -1; a missing file is no failure unless it was required)
+	if( ::unlink(TCHAR_TO_UTF8(Filename)) == -1 )
 	{
 		if ( (!RequireExists) && ((errno == ENOENT) || (errno == ENOTDIR)) )
 		{
-			Result = 0;  // we'll call that success.
+			return TRUE;  // we'll call that success.
 		}
-		else
-		{
-			debugf( NAME_Error, TEXT("Error deleting file '%s' (errno: %d)"), Filename, errno );
-		}
+		debugf( NAME_Error, TEXT("Error deleting file '%s' (errno: %d)"), Filename, errno );
+		return FALSE;
 	}
-	return Result!=-1;
+	return TRUE;
 }
 
 UBOOL FFileManagerUnix::InternalIsReadOnly( const TCHAR* Filename )
