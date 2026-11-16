@@ -162,6 +162,10 @@ void SetShouldPauseBeforeExit(INT ErrorLevel)
 			bInheritConsole = GLogConsole->IsInherited();
 		}
 #endif
+#if PLATFORM_UNIX
+		// a Unix program writes to the terminal it was started from: it has no window of its own to hold open
+		bInheritConsole = TRUE;
+#endif
 
 		// Either close log window manually or press CTRL-C to exit if not in "silent" or "nopause" mode.
 		GShouldPauseBeforeExit = !bInheritConsole && !GIsSilent && !ParseParam(appCmdLine(),TEXT("NOPAUSE"));

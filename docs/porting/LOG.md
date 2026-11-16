@@ -1063,3 +1063,29 @@ retail's, and the run trees had been given four different compiles of it over th
 its GUID, which every compile draws anew, so a client and a server with different copies refuse each other
 before any download. Every tree now has the current compile, `mkrun.sh` and `mkdist.sh` take it from
 `run/ut3-min-linux` (the page takes it from `run/ut3-retail-linux`, which has the same file).
+
+## A commandlet that never ended on Linux
+
+`UT3 make` (and any commandlet) without `-nopause` finished its work and then slept: Epic's "pause before exit"
+holds a command window the tool opened itself, never one it inherited, and on Unix it is `sleep(0xFFFFFFFF)`.
+No console device is made on Unix, so nothing said the console was inherited. A Unix program always writes to the
+terminal it was started from: `SetShouldPauseBeforeExit` now counts it as inherited, and the pause never happens.
+
+## Testing the reconstructed natives
+
+`Source/UT3NativesTest` is a script package with one commandlet that calls UTProfileSettings' profile and
+achievement natives with fixed arguments and logs each answer; `tools/dev/natives-test.sh` runs it under retail's
+exe (wine) and ours and compares the 1,795 lines. Unlock types and criteria, byte counts, counts and bit masks
+over every achievement id are retail's to the line. 224 lines differ, all in reconstructions:
+- Retail keeps the map achievements (Around the World, setting 845; Like the Back of My Hand, 815) as 64-bit
+  values: the check is `Value & (1 << MapContextId)` in 64 bits, and the update ORs the bit in and hands value
+  and a 64-bit unlock criterion to a shared routine (`Old | (Value & Criteria)`, unlocked when every criterion
+  bit is set). The criterion is one of two constants, chosen by a per-achievement entry in a table the profile
+  holds. Ours uses 32-bit masks, other storage, and returns TRUE where retail returns FALSE.
+- Mix It Up stops at eight game types (bits 0 to 7, criterion 255); ours takes ten.
+- Get a Life counts elsewhere in its value (retail leaves 185,604,352 after 25 matches where ours leaves 25).
+- `GetProfileSetting*ByName` on a value-mapped setting: retail's Int and String give the stored number (True,
+  "1"), Float gives 0 (True) and Id fails; ours does the opposite.
+The entry points and table slots are in the exe at the `intUUTProfileSettingsexec*` names (UTProfileSettings'
+table at 0x17cb800).
+
