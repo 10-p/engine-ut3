@@ -13,6 +13,7 @@ extern void appSDL2MoveChildViewport( void* Window, INT X, INT Y, INT Width, INT
 extern void appSDL2FocusChildViewport( void* Window );
 extern void* (*GSDL2NativeParentWindow)( void* ParentWindow, INT& OutOffsetX, INT& OutOffsetY );
 extern void appSDL2ParentWindowChanged( void* ParentWindow, UBOOL bGone );
+extern void appSDL2ToolkitClicked( void* TopLevelWindow );
 
 // GTK 3 on X11, by name: what turns the toolkit's window handle (a GtkWidget) into an X window.
 extern "C"
@@ -31,6 +32,41 @@ extern "C"
 	unsigned long g_signal_connect_data( void* Instance, const char* Signal, void (*Handler)(void), void* Data, void* DestroyData, int Flags );
 	void* g_object_get_data( void* Object, const char* Key );
 	void g_object_set_data( void* Object, const char* Key, void* Data );
+	struct _GtkStyleContext* gtk_widget_get_style_context( struct _GtkWidget* Widget );
+	void gtk_style_context_add_class( struct _GtkStyleContext* Context, const char* ClassName );
+	void* gtk_css_provider_new();
+	int gtk_css_provider_load_from_data( void* Provider, const char* Data, long Length, void** Error );
+	void* gdk_screen_get_default();
+	void gtk_style_context_add_provider_for_screen( void* Screen, void* Provider, unsigned int Priority );
+}
+
+/**
+ * The editor's style classes. Its bars are sized for Windows' thin frames: the mode bar's buttons are 36 pixels
+ * square around a 32 pixel picture, the views' tool bars 28 pixels high around 16 pixel pictures. GTK's padding
+ * would cut the pictures (the sides in the mode bar, the top and bottom in the views' bars).
+ */
+static const char GEditorStyle[] =
+	".ut3-modebutton { padding: 0; min-width: 0; min-height: 0; }\n"
+	".ut3-viewbar { padding: 0; min-height: 0; }\n"
+	".ut3-viewbar button { padding: 1px 2px; min-width: 0; min-height: 0; }\n";
+
+void appWxStyleClass( wxWindow* Window, const char* StyleClass )
+{
+	if( Window && Window->GetHandle() )
+	{
+		gtk_style_context_add_class( gtk_widget_get_style_context( (struct _GtkWidget*)Window->GetHandle() ), StyleClass );
+	}
+}
+
+void appWxToolkitClicked( wxWindow* Window )
+{
+	wxWindow* TopLevel = Window ? wxGetTopLevelParent( Window ) : NULL;
+	struct _GtkWidget* Widget = TopLevel ? (struct _GtkWidget*)TopLevel->GetHandle() : NULL;
+	struct _GdkWindow* GdkWindow = Widget ? gtk_widget_get_window( Widget ) : NULL;
+	if( GdkWindow )
+	{
+		appSDL2ToolkitClicked( (void*)gdk_x11_window_get_xid( GdkWindow ) );
+	}
 }
 
 // GTK destroys a widget's X window when the widget is taken out of its place (the toolkit moves a panel into a
@@ -112,6 +148,10 @@ void appInitWxPortable()
 {
 	GSDL2NativeParentWindow = NativeParentWindow;
 	wxConvFileName = &GWxFileNameConv;
+	// (application priority: above the theme's)
+	void* StyleProvider = gtk_css_provider_new();
+	gtk_css_provider_load_from_data( StyleProvider, GEditorStyle, -1, NULL );
+	gtk_style_context_add_provider_for_screen( gdk_screen_get_default(), StyleProvider, 600 );
 	// (the toolkit took the user's locale; numbers in the engine's files are written with a point)
 	setlocale( LC_NUMERIC, "C" );
 }

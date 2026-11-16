@@ -86,6 +86,8 @@ WxLevelViewportToolBar::WxLevelViewportToolBar( wxWindow* InParent, wxWindowID I
 	: wxToolBar( InParent, InID, wxDefaultPosition, wxDefaultSize, wxTB_HORIZONTAL | wxTB_3DBUTTONS )
 	,	ViewportClient( InViewportClient )
 {
+	appWxStyleClass( this, "ut3-viewbar" );
+
 	// Bitmaps
 	MakeViewOcclusionParentB.Load( TEXT("LVT_MakeViewOcclusionParent") );
 	LockSelectedToCameraB.Load( TEXT("LVT_LockSelectedToCamera") );

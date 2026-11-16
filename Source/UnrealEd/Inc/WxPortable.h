@@ -50,6 +50,18 @@ inline int appWxColourRef( const wxColour& In )				{ return (int)In.GetPixel(); 
 #endif // UT3_WX3
 
 /**
+ * Puts a window of the toolkit in a style class of the editor's (WxPortable.cpp): GTK's room around a button's
+ * picture is larger than Windows' frame, and bars sized for Windows cut their pictures.
+ */
+#ifdef _WINDOWS
+inline void appWxStyleClass( wxWindow* Window, const char* StyleClass )	{}
+#else
+void appWxStyleClass( wxWindow* Window, const char* StyleClass );
+/** A mouse button went down in a window of the toolkit: a viewport that has the keyboard gives it back. */
+void appWxToolkitClicked( wxWindow* Window );
+#endif
+
+/**
  * A viewport's window for a size handler; none while the viewport is still being made (a toolkit may send a size
  * event from inside the call that makes it, before the caller has the viewport).
  */

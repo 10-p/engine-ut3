@@ -91,6 +91,7 @@ WxButtonGroupButton::WxButtonGroupButton( wxWindow* parent, wxWindowID id, WxBit
 	: wxEvtHandler()
 {
 	Button = new WxBitmapButton( parent, id, InBitmap );
+	appWxStyleClass( Button, "ut3-modebutton" );
 	ButtonType = InButtonType;
 	Class = InClass;
 	StartMenuID = InStartMenuID;
@@ -101,6 +102,7 @@ WxButtonGroupButton::WxButtonGroupButton( wxWindow* parent, wxWindowID id, WxBit
 	: wxEvtHandler()
 {
 	Button = new WxBitmapCheckButton( parent, parent, id, &InBitmapOff, &InBitmapOn );
+	appWxStyleClass( Button, "ut3-modebutton" );
 	ButtonType = InButtonType;
 	Class = InClass;
 	StartMenuID = InStartMenuID;

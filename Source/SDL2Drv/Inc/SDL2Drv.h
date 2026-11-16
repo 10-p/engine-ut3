@@ -178,6 +178,8 @@ public:
 	void ParentWindowChanged( UBOOL bGone );
 	/** Places the window of a child viewport inside its parent's, and gives the viewport that size. */
 	void MoveChildWindow( INT X, INT Y, UINT NewSizeX, UINT NewSizeY );
+	/** A child viewport takes the keyboard, wherever the pointer goes, until a window of the toolkit is clicked. */
+	void TakeKeyboard();
 	FViewportClient* GetClient() const { return ViewportClient; }
 
 private:

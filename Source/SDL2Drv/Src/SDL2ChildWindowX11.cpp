@@ -117,6 +117,24 @@ void SDL2X11DestroyChildWindow( unsigned long Window )
 }
 
 /**
+ * Gives a window the keyboard: a child viewport when it is clicked (Windows gives a clicked window the focus), or a
+ * top-level window of the toolkit when one of its windows is clicked. Only a window that is shown can take it.
+ * Returns whether it was given.
+ */
+int SDL2X11SetInputFocus( unsigned long Window )
+{
+	XWindowAttributes Attributes;
+	if( GChildDisplay == NULL || Window == 0 || !XGetWindowAttributes( GChildDisplay, (::Window)Window, &Attributes )
+		|| Attributes.map_state != IsViewable )
+	{
+		return 0;
+	}
+	XSetInputFocus( GChildDisplay, (::Window)Window, RevertToParent, CurrentTime );
+	XFlush( GChildDisplay );
+	return 1;
+}
+
+/**
  * SDL asks the X server for input only in windows it made itself: asks for the same events in a foreign one, on
  * SDL's own connection, which is where they must arrive.
  */

@@ -114,6 +114,11 @@ public:
 	 */
 	virtual void ShutdownAfterError();
 
+#ifndef _WINDOWS
+	/** Sees every event first: a click in a window of the toolkit takes the keyboard back from a viewport. */
+	virtual int FilterEvent( wxEvent& Event );
+#endif
+
 // FCallbackEventDevice interface
 
 	/**

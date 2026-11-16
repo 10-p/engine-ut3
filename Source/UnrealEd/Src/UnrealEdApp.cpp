@@ -695,6 +695,18 @@ void WxUnrealEdApp::ShutdownAfterError()
 #endif
 }
 
+#ifndef _WINDOWS
+int WxUnrealEdApp::FilterEvent( wxEvent& Event )
+{
+	const wxEventType Type = Event.GetEventType();
+	if( Type == wxEVT_LEFT_DOWN || Type == wxEVT_RIGHT_DOWN || Type == wxEVT_MIDDLE_DOWN )
+	{
+		appWxToolkitClicked( wxDynamicCast( Event.GetEventObject(), wxWindow ) );
+	}
+	return WxLaunchApp::FilterEvent( Event );
+}
+#endif
+
 /** Generate a mapping of wx keys to unreal key names */
 void WxUnrealEdApp::GenerateWxToUnrealKeyMap()
 {

@@ -533,9 +533,34 @@ void appSDL2ParentWindowChanged( void* ParentWindow, UBOOL bGone )
 	}
 }
 
-/** Asked when the editor wants a viewport to have the keyboard: a child viewport has it while the pointer is over it. */
+/** Asked when the editor wants a viewport to have the keyboard (Win32's SetFocus on its window). */
 void appSDL2FocusChildViewport( void* Window )
 {
+	for(INT ViewportIndex = 0;ViewportIndex < USDL2Client::Viewports.Num();ViewportIndex++)
+	{
+		FSDL2Viewport* Viewport = USDL2Client::Viewports(ViewportIndex);
+		if( Window && Viewport->GetWindow() == Window )
+		{
+			Viewport->TakeKeyboard();
+			break;
+		}
+	}
+}
+
+#if SDL2_CHILD_WINDOWS
+extern int SDL2X11SetInputFocus( unsigned long Window );
+#endif
+extern UBOOL GSDL2ChildViewportHasKeyboard;
+
+/** A window of the toolkit was clicked: a child viewport that has the keyboard gives it to that window's top level. */
+void appSDL2ToolkitClicked( void* TopLevelWindow )
+{
+#if SDL2_CHILD_WINDOWS
+	if( GSDL2ChildViewportHasKeyboard && TopLevelWindow && SDL2X11SetInputFocus( (unsigned long)(PTRINT)TopLevelWindow ) )
+	{
+		GSDL2ChildViewportHasKeyboard = FALSE;
+	}
+#endif
 }
 
 //

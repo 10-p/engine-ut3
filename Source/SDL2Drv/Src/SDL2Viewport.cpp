@@ -216,7 +216,21 @@ extern void SDL2X11MoveChildWindow( unsigned long Window, int X, int Y, int Widt
 extern void SDL2X11DestroyChildWindow( unsigned long Window );
 extern void SDL2X11ReparentChildWindow( unsigned long Window, unsigned long Parent, int X, int Y );
 extern void SDL2X11SelectChildInput( SDL_Window* Window );
+extern int SDL2X11SetInputFocus( unsigned long Window );
 #endif
+
+/** Whether a child viewport has the keyboard (SDL2Client.cpp gives it back to the toolkit when the toolkit is clicked). */
+UBOOL GSDL2ChildViewportHasKeyboard = FALSE;
+
+void FSDL2Viewport::TakeKeyboard()
+{
+#if SDL2_CHILD_WINDOWS
+	if( ChildXWindow && !bChildParked && SDL2X11SetInputFocus( ChildXWindow ) )
+	{
+		GSDL2ChildViewportHasKeyboard = TRUE;
+	}
+#endif
+}
 
 /** Turns a window handle of the toolkit into the system's window; set by whoever knows the toolkit (UnrealEd). */
 void* (*GSDL2NativeParentWindow)( void* ParentWindow, INT& OutOffsetX, INT& OutOffsetY ) = NULL;
@@ -1298,6 +1312,11 @@ void FSDL2Viewport::HandleEvent( const SDL_Event& Event )
 		case SDL_MOUSEBUTTONDOWN:
 		case SDL_MOUSEBUTTONUP:
 		{
+			if( Event.type == SDL_MOUSEBUTTONDOWN && IsChildWindow() )
+			{
+				// (as the Windows client's viewport takes the focus on a button)
+				TakeKeyboard();
+			}
 			FSDL2CallbackHelper CallbackHelper(this, Event.type);
 			ButtonEvent( MapMouseButtonToName(Event.button.button), Event.type == SDL_MOUSEBUTTONDOWN );
 			break;
