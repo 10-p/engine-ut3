@@ -985,7 +985,7 @@ void APawn::physWalking(FLOAT deltaTime, INT Iterations)
 				}
 				if ( Controller )
 				{
-					Controller->MoveTimer = -1.f;
+					Controller->FailMove();
 				}
 				return;
 			}

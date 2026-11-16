@@ -22,6 +22,7 @@ cpptext
 	virtual UBOOL AirControlFromWall(FLOAT DeltaTime, FVector& RealAcceleration);
 	virtual UReachSpec* PrepareForMove(ANavigationPoint *NavGoal, UReachSpec* CurrentPath);
 	virtual void AdjustFromWall(FVector HitNormal, AActor* HitActor);
+	virtual void FailMove();
 	virtual void JumpOverWall(FVector WallNormal);
 	virtual void NotifyJumpApex();
 	virtual FRotator SetRotationRate(FLOAT deltaTime);

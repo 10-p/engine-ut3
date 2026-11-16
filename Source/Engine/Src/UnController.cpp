@@ -228,11 +228,18 @@ UBOOL AController::StopAtLedge()
 		!Pawn->bCanJump || 
 		 Pawn->bStopAtLedges )
 	{
-		MoveTimer = -1.f;
+		FailMove();
 		return TRUE;
 	}
 
 	return FALSE;
+}
+
+/** Called to force controller to abort current move
+*/
+void AController::FailMove()
+{
+	MoveTimer = -1.f;
 }
 //-------------------------------------------------------------------------------------------------
 /*
@@ -1197,6 +1204,19 @@ void AController::execMoveToward(FFrame& Stack, RESULT_DECL)
 
 	MoveTarget = goal;
 	Focus = viewfocus ? viewfocus : goal;
+
+	if ( (MoveTimer < -1.f) && (MoveTarget == FailedMoveTarget) )
+	{
+		MoveFailureCount++;
+	}
+	else
+	{
+		MoveFailureCount = 0;
+		FailedMoveTarget = NULL;
+	}
+
+	UBOOL bAllowAdvancedTactics = (MoveTimer > -1.f);
+
 	if( goal->GetAPawn() )
 	{
 		MoveTimer = 1.2f; //max before re-assess movetoward
@@ -1211,7 +1231,7 @@ void AController::execMoveToward(FFrame& Stack, RESULT_DECL)
 	bAdjusting = false;
 	AdjustLoc = Destination;
 	Pawn->ClearSerpentine();
-	bAdvancedTactics = bStrafe && ( (PlayerReplicationInfo && PlayerReplicationInfo->bHasFlag) || bForceStrafe || (GWorld->GetNetMode() != NM_Standalone) || (GWorld->GetTimeSeconds() - Pawn->LastRenderTime < 5.f) || bSoaking );
+	bAdvancedTactics = bStrafe && bAllowAdvancedTactics && ( (PlayerReplicationInfo && PlayerReplicationInfo->bHasFlag) || bForceStrafe || (GWorld->GetNetMode() != NM_Standalone) || (GWorld->GetTimeSeconds() - Pawn->LastRenderTime < 5.f) || bSoaking );
 	bUsingPathLanes = FALSE;
 	LaneOffset = 0.f;
 
@@ -1540,7 +1560,7 @@ void AController::execPollMoveToward( FFrame& Stack, RESULT_DECL )
 			Pawn->DesiredSpeed = oldDesiredSpeed; //don't slow down when moving toward a pawn
 			if ( !Pawn->bCanSwim && MoveTarget->PhysicsVolume->bWaterVolume )
 			{
-				MoveTimer = -1.f; //give up
+				FailMove();
 			}
 		}
 	}
@@ -2241,13 +2261,17 @@ void AAIController::AdjustFromWall(FVector HitNormal, AActor* HitActor)
 		}
 		if ( bAdjusting )
 		{
-			MoveTimer = -1.f;
+			FailMove();
+			FailedMoveTarget = MoveTarget;
 		}
 		else
 		{
 			Pawn->SerpentineDir *= -1.f;
 			if ( !Pawn->PickWallAdjust(HitNormal, HitActor) )
-				MoveTimer = -1.f;
+			{
+				FailMove();
+				FailedMoveTarget = MoveTarget;
+			}
 		}
 	}
 }

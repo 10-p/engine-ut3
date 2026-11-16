@@ -4871,6 +4871,7 @@ public:
 	}
 	AActor* SetPath(INT bInitialPath=1);
 	virtual void SetAdjustLocation(FVector NewLoc);
+	virtual void FailMove();
 	virtual UBOOL LocalPlayerController();
 	virtual UBOOL WantsLedgeCheck();
 	virtual UBOOL StopAtLedge();

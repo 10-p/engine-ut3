@@ -337,7 +337,7 @@ UBOOL UReachSpec::PrepareForMove(AController* C)
 						if (!C->eventHandlePathObstruction(CheckHit->Actor))
 						{
 							debugfSuppressed(NAME_DevPath, TEXT("AI goal %s obstructed by bBlocksNavigation Actor %s"), *End->GetName(), *CheckHit->Actor->GetName());
-							C->MoveTimer = -1.f;
+							C->FailMove();
 							BlockedBy = CheckHit->Actor;
 						}
 						bResult = TRUE;
@@ -404,7 +404,7 @@ UBOOL UReachSpec::PrepareForMove(AController* C)
 						// we failed to find a way around
 						if (!C->eventHandlePathObstruction(CheckHit->Actor))
 						{
-							C->MoveTimer = -1.f;
+							C->FailMove();
 							BlockedBy = CheckHit->Actor;
 						}
 						bResult = TRUE;

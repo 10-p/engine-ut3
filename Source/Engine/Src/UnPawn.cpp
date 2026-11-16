@@ -396,7 +396,7 @@ UBOOL APawn::moveToward(const FVector &Dest, AActor *GoalActor )
 			{
 				if ( ZDiff > 2.f * MaxJumpHeight )
 				{
-					Controller->MoveTimer = -1.f;
+					Controller->FailMove();
 					Controller->eventNotifyMissedJump();
 				}
 			}

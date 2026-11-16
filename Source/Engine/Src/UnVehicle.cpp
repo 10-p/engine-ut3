@@ -254,7 +254,7 @@ UBOOL AVehicle::moveToward(const FVector &Dest, AActor *GoalActor )
 
 	if ( IsStuck() )
 	{
-		Controller->MoveTimer = -1.f;
+		Controller->FailMove();
 	}
 
 	FLOAT Speed = Velocity.Size(); 

@@ -1003,3 +1003,15 @@ Read from retail's exe (members by their offsets, functions found through the na
 The main line's `CLIENT_DEMO` switch covers part of it and is now on (`UnBuild.h`). `tools/dev/demo-client-test.sh`
 records on a client of a dedicated server and plays the demo back: the playback knows it is one and has the
 recorded player's controller with its HUD and replication info.
+
+## Bots that fail a move (FailMove, MoveFailureCount)
+
+`Controller.FailedMoveTarget` and `MoveFailureCount` were members nothing set. Retail's exe uses them as Epic's
+2009 main line does (the code at the same offsets: `MoveToward` counts a repeated failure toward the same
+target, a bot that cannot get past a wall three times makes that path 500 units dearer and stops trying a
+double jump there). Taken from the 2009 source: `AController::FailMove` (and `AUTBot::FailMove`, which also
+asks for a new route) in place of the bare `MoveTimer = -1` at every site the 2009 code has it,
+`FailedMoveTarget` set where a wall stops a move, the count in `MoveToward`, and `AUTBot::AdjustFromWall` whole
+(with the 2.1 `SetAdjustLocation`, which has no flag). The warning census ran on it over all 63 maps without a
+crash. WAR-Islander logs dozens of "outside the world bounds" lines with or without it (A/B, two runs each);
+retail logs none there.

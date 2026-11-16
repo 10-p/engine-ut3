@@ -478,6 +478,14 @@ AActor* AUTBot::FindBestInventoryPath(FLOAT& Weight)
 	return bestPath;
 }
 
+/** Called to force controller to abort current move
+*/
+void AUTBot::FailMove()
+{
+	MoveTimer = -1.f;
+	bForceRefreshRoute = TRUE;
+}
+
 void AUTBot::AdjustFromWall(FVector HitNormal, AActor* HitActor)
 {
 	FLOAT OldMoveTimer = MoveTimer;
@@ -501,16 +509,58 @@ void AUTBot::AdjustFromWall(FVector HitNormal, AActor* HitActor)
 			JumpTestPoint.Z = Pawn->Location.Z;
 			if (!GWorld->SingleLineCheck(Hit, Pawn, JumpTestPoint, Pawn->Location, TRACE_AllBlocking, Pawn->GetCylinderExtent()))
 			{
-				FVector JumpDir = FVector(0.f, 0.f, ((AUTPawn*)Pawn)->bCanDoubleJump ? ((AUTPawn*)Pawn)->MaxDoubleJumpHeight : Pawn->MaxJumpHeight);
+				FVector JumpDir = FVector(0.f, 0.f, (((AUTPawn*)Pawn)->bCanDoubleJump | (((AUTPawn*)Pawn)->MaxMultiJump > 0)) ? ((AUTPawn*)Pawn)->MaxDoubleJumpHeight : Pawn->MaxJumpHeight);
 				FCheckResult Hit2(1.0f);
 				if (GWorld->SingleLineCheck(Hit2, Pawn, JumpTestPoint + JumpDir, Pawn->Location + JumpDir, TRACE_AllBlocking | TRACE_StopAtAnyHit, Pawn->GetCylinderExtent()))
 				{
+					MoveFailureCount++;
+					if ( MoveFailureCount > 3 )
+					{
+						if ( CurrentPath )
+						{ 
+							CurrentPath->reachFlags |= R_HIGHJUMP;
+							CurrentPath->Distance += 500;
+							eventTimeDJReset();
+							((AUTPawn*)Pawn)->bCanDoubleJump = FALSE;
+
+						}
+						FailMove();
+						return;
+					}
+
 					//@FIXME: should use PickWallAdjust(), but that uses DesiredDirection() to figure out dest which doesn't take adjust location into account
 					JumpOverWall(Hit.Normal);
 				}
 				else
 				{
-					MoveTimer = -1.f;
+				  MoveFailureCount++;
+				  if ( MoveFailureCount > 2 )
+				  {
+					  if ( CurrentPath )
+					  { 
+						  CurrentPath->Distance += 500;
+					  }
+				  }
+					  FailMove();
+				}
+			}
+			else 
+			{
+				MoveFailureCount++;
+				if ( MoveFailureCount > 3 )
+				{
+					if ( CurrentPath )
+					{ 
+						CurrentPath->Distance += 500;
+					}
+				}
+				
+				if ( CurrentPath )
+				{
+					// Move toward center of path
+					FVector ClosestPoint = Pawn->Location;
+					PointDistToLine(Pawn->Location, CurrentPath->End->Location - CurrentPath->Start->Location, CurrentPath->Start->Location, ClosestPoint);
+					SetAdjustLocation( ClosestPoint + Pawn->CylinderComponent->CollisionRadius * (ClosestPoint - Pawn->Location).SafeNormal() );
 				}
 			}
 		}
