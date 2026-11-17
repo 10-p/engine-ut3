@@ -4133,7 +4133,7 @@ public:
     //## END PROPS UTSlowField
 
     DECLARE_ABSTRACT_CLASS(AUTSlowField,AUTTimedPowerup,0,UTGame)
-    NO_DEFAULT_CONSTRUCTOR(AUTSlowField)
+	virtual void TickSpecial(FLOAT DeltaTime);
 };
 
 struct UTWeapon_eventGetPowerPerc_Parms

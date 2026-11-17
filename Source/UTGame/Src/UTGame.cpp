@@ -1744,6 +1744,34 @@ void AUTTimedPowerup::TickSpecial(FLOAT DeltaTime)
 	}
 }
 
+/** Moves one axis of a scale towards its target: up at 1.5 a second, down at 1.25 a second. */
+static void SlowFieldScaleTowards(FLOAT& Scale, FLOAT Desired, FLOAT DeltaTime)
+{
+	if (Desired - Scale > 0.0001)
+	{
+		Scale = Min(Scale + 1.5f * DeltaTime, Desired);
+	}
+	else if (Scale - Desired > 0.0001)
+	{
+		Scale = Max(Desired, Scale - 1.25f * DeltaTime);
+	}
+}
+
+/** The field's mesh around its owner grows to (or shrinks to) DesiredScale and turns, as retail's exe does. */
+void AUTSlowField::TickSpecial(FLOAT DeltaTime)
+{
+	Super::TickSpecial(DeltaTime);
+
+	if (PawnOwner != NULL && bEffectsOn && SlowFieldMesh != NULL)
+	{
+		SlowFieldScaleTowards(SlowFieldMesh->Scale3D.X, DesiredScale.X, DeltaTime);
+		SlowFieldScaleTowards(SlowFieldMesh->Scale3D.Y, DesiredScale.Y, DeltaTime);
+		SlowFieldScaleTowards(SlowFieldMesh->Scale3D.Z, DesiredScale.Z, DeltaTime);
+		SlowFieldMesh->Rotation.Yaw += appRound(YawRotationRate * DeltaTime);
+		SlowFieldMesh->BeginDeferredUpdateTransform();
+	}
+}
+
 AActor* UUTActorFactoryAI::CreateActor(const FVector* const Location, const FRotator* const Rotation, const USeqAct_ActorFactory* const ActorFactoryData)
 {
 	APawn* NewPawn = (APawn*)Super::CreateActor(Location, Rotation, ActorFactoryData);

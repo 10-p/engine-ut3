@@ -334,6 +334,7 @@ AB_EXEC=pin.txt tools/dev/ab-frames.sh 5 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -
 | Tool | What it does |
 |---|---|
 | `tools/dev/map-census.sh <tree> [seconds] [pattern]` | starts a bot match on every map of a retail-mode tree (null renderer; a Linux tree runs natively) and tabulates start, errors and warnings. `CENSUS_RENDER=1` draws the maps with the tree's renderer on a display, counts OpenGL errors and grows the tree's program pair list |
+| `tools/dev/world-ab.sh <mutator> <prefix> [map]` | a test mutator of `Source/UT3NativesTest` in a game on retail's exe and ours with a fixed time step, its log lines compared number by number (`SlowFieldTest SF`) |
 | `tools/dev/facefx-test.sh [tree]` | plays a line of FaceFX on retail's exe and ours with a fixed time step (the mutator `UT3NativesTest.FaceFXTest`) and compares the face bones frame by frame |
 | `tools/dev/script-vm-diff.sh [tree]` | runs the test commandlets of retail's `UnrealScriptTest.u` under retail's exe and ours and compares what they print |
 | `tools/dev/mod-install.sh <tree> <folder>` | links a mod from `../ut3-mods` into the tree's user folder (`<tree>/User`); run the game with `-USERDIR=..\User` |

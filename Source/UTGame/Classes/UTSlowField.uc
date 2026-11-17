@@ -35,7 +35,10 @@ replication
 		bEffectsOn, PawnOwner;
 }
 
-
+cpptext
+{
+	virtual void TickSpecial(FLOAT DeltaTime);
+}
 
 simulated event ReplicatedEvent(name VarName)
 {

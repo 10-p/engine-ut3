@@ -1349,3 +1349,31 @@ Found on the way:
   after 240 (BLOCKERS.md). With servers the two faces drifted apart for that reason alone.
 - The Windows build linked Epic's prebuilt library through a `#pragma comment(lib)` in the glue; with the library
   built from source the glue leaves those lines out (`UT3_FACEFX_FROM_SOURCE`, as SpeedTree's glue does).
+
+## Titan Pack native ticks
+
+Retail's `UTSlowField` and `UTLinkGenerator` (Titan Pack, in `UTGame`) are native classes whose C++ is in no drop.
+Their native parts were found by comparing vtables in retail's exe: a class's vtable comes from its internal
+constructor, whose address the class's registration passes beside its name (`AUTSlowField` as UTF-16, referenced
+from its second character); each vtable is compared with its parent's entry by entry, and Clang's vtable dump of
+our Windows build names the entries (`-Xclang -fdump-vtable-layouts`; retail has one virtual more before
+`TickSpecial`, which is entry 107 there and 106 here, a difference nothing outside the binary sees). Both classes
+override `TickSpecial` alone.
+
+`AUTSlowField::TickSpecial` (retail 0x5f4d50) runs the timed powerup's tick, then, while the field is on its owner,
+moves each axis of the field mesh's `Scale3D` towards `DesiredScale` (up at 1.5 a second, down at 1.25, nothing within
+0.0001), turns its yaw by `YawRotationRate * DeltaTime` and asks for its transform to be updated. It is in
+`UTGame.cpp`. Checked with `tools/dev/world-ab.sh SlowFieldTest SF`: a game on each executable with `-BENCHMARK`,
+where the mutator `UT3NativesTest.SlowFieldTest` gives the player a slow field with six seconds left and logs the
+mesh's scale and yaw every frame; the 241 lines are retail's to the digit (grown, turned, faded, shrunk, gone on the
+same frame).
+
+`AUTLinkGenerator::TickSpecial` (retail 0x6b9530, vtable 0x1808458) is not done yet. What its code does: for each of
+the five link slots, a vehicle that is gone or out of `MaxEffectDistSq` is unlinked (the script's `UnLink`), else
+the beam is updated and, on the authority, the vehicle healed every `HealInterval` (`UpdateHealing`); with no link
+the generator loses a charge a second and is destroyed at none; on the authority, with a slot free, vehicles within
+`MaxRange` are found through the collision hash, checked by a line test from the generator (raised by a constant)
+and linked into the first free slot; last (read less closely) a free slot's beam is aimed at a random spot and
+traced (`SetImpactedActor`). Its helpers in retail's exe: 0x6b4910 (can slot N link this vehicle), 0x6b8c80 (update slot
+N's beam), 0x6b49b0, 0x6b0a60 (the next free slot), 0x6b1510 and 0x6b1590 (the `SetImpactedActor` and
+`UpdateHealing` events).
