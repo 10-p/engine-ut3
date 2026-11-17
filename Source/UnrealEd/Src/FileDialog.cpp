@@ -5,8 +5,19 @@
 #include "UnrealEd.h"
 #include "FileDialog.h"
 
+#if defined(__WXUNIVERSAL__)
+#include "FFileManagerUnix.h"
+/** The toolkit's own file dialog reads a folder the system's way: the engine's folder (..\UTGame\...) is turned into it. */
+static wxString SystemFolder( const wxString& Folder )
+{
+	return Folder.IsEmpty() ? Folder : wxString( *FFileManagerUnix::ConvertToUnixPath( Folder.AsChar16() ) );
+}
+#else
+#define SystemFolder(Folder) (Folder)
+#endif
+
 WxFileDialog::WxFileDialog(wxWindow* parent, const wxString& message /* =  */, const wxString& defaultDir /* =  */, const wxString& defaultFile /* =  */, const wxString& wildcard /* =  */, long style /* = 0 */, const wxPoint& pos /* = wxDefaultPosition */) : 
-wxFileDialog(parent, message, defaultDir, defaultFile, wildcard, style, pos)
+wxFileDialog(parent, message, SystemFolder(defaultDir), defaultFile, wildcard, style, pos)
 {
 
 }

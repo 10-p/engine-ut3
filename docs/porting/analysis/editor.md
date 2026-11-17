@@ -115,26 +115,37 @@ set by the launcher in editor mode).
   `int` where the declarations said `intptr_t`, the same type on 32-bit Windows and Linux and not in wasm32; the
   page build brings the UTEditor package with the editor, as the desktop build does.
 - It runs in a page (`tools/web/editor-page.sh` assembles one beside the game's, with Epic's layouts and pictures
-  under `Binaries`): the engine starts, the editor's frames and the Generic Browser are drawn, and a click reaches
-  them (the Tip of the Day closes). How:
+  under `Binaries`): the editor's frame fills the page with its menus, tool bars and mode bar, the Generic Browser
+  lies along the page's right side, a map opens (DM-Deck) and the perspective view draws it and takes the mouse
+  (an actor is selected, a drag moves the camera), menus open, modal dialogs run (File > Open lists the maps of
+  `UTGame/CookedPC/Maps` with `-ini:Editor:[Directories]:UNR=..\UTGame\CookedPC\Maps\`). How:
   - The port's calls to the page (`EM_ASM`, its JavaScript `wx.js`) run on the page's main thread
     (`MAIN_THREAD_EM_ASM`): the engine's thread is a worker. Its elements have names of their own beside the
     engine's `#canvas` (`#wx-canvas`, the main window, which takes the pointer; `#wx-window-container`, the other
     windows, each a canvas that lets the pointer through), made by `tools/web/editor-shell.js` and shown once the
-    toolkit makes its main window. Both scripts are `--pre-js` of the editor's page build.
+    toolkit makes its main window; a pointer event over the engine's canvas inside one of those windows (a menu, a
+    dialog) goes to `#wx-canvas`. Both scripts are `--pre-js` of the editor's page build.
   - The engine's thread goes back to the browser after every frame: the launcher starts the toolkit and the editor
     by hand (`wxEntryStart`, `CallOnInit`) and the page's event loop runs one turn of the editor's main loop a frame
-    (`WxLaunchApp::WebFrame`: a frame of the engine, the toolkit's events, its painting and its idle work).
-  - The page's launcher gives its URL first; the editor's page build puts "editor" first again.
-  - The editor's views: the toolkit's windows have no system window in a page, so the SDL client gives the first
-    view the page's canvas, placed over the view's window on the page between the toolkit's main window and its
-    other windows, and the others no window; a view without a window is kept while it has its client (the client
-    used to delete it as closed).
-  - The port lacked `wxBitmap::LoadFile` (the toolkit script adds GTK's, through `wxImage`); the view windows'
-    size handler waits for their viewport.
-- Open: whether the view with the canvas draws where it should (the Generic Browser, a frame of its own, lies over
-  the main frame's views at the start), one view at a time only, modal dialogs (the port's `ShowModal` returns at
-  once; on the worker a nested loop can block), the speed of drawing through the main thread, memory.
+    (`WxLaunchApp::WebFrame`: a frame of the engine, the toolkit's events, its painting and its idle work). The
+    editor's frame is the toolkit's top window, fitted to the page; windows saved at places of a desktop are brought
+    into the page, a floating frame (the browsers' container, without a title bar there) along its right side.
+  - Modal dialogs: the port's `ShowModal` returned at once (a browser's main thread cannot wait); on the worker the
+    toolkit script makes it a loop that takes the page's input, paints and idles until `EndModal`.
+  - The page's launcher gives its URL first; the editor's page build puts "editor" first again, with the URL's map.
+  - The views: a window's handle is the window itself in the port (it was NULL), so a view keeps its parent; the
+    SDL client gives one view at a time the page's canvas (the perspective view, or a view that takes the focus),
+    placed over the view's window through a hook the editor registers and followed every frame; the other views
+    answer with their window and draw nothing.
+  - What the port lacked or did otherwise, patched by the toolkit script: `wxBitmap::LoadFile` (GTK's, through
+    `wxImage`), the installed headers and library names. UnrealEd's side for wxUniversal: the editor frame lays its
+    bars out itself (its size handler replaces the frame's own), the file dialog gets the system's folder (the
+    engine's `..\UTGame\...` through the Unix path lookup), the view windows' size handler waits for their
+    viewport.
+- Open: one view at a time draws; the Generic Browser repaints with a trail of copies of itself after a click in
+  a view (an area nobody paints, or the generic `ScrollWindow` copying within its canvas); a menu stays drawn behind
+  the modal dialog it opened; drawing goes through the main thread call by call (speed not measured); the page's
+  map folder is passed by hand; saving and memory are not tried.
 
 ## Open in the editor
 

@@ -16,6 +16,7 @@
 //                     | keydown <Name> | keyup <Name> | click <x> <y> (in the canvas) | pageclick <x> <y> (in the page)
 //                     | move <dx> <dy> (relative,
 //                     in ten small moves) | exec <console command> (its output is logged) | shot <name>
+//                     | mousedown [left|right|middle] | mouseup [button] (at the pointer, for a drag with move)
 //                     | lock (says whether the pointer is locked to the canvas) | eval <script> (run in the page, its
 //                       value logged)
 //                     | profile <seconds> <name> (the browser's CPU profile of every thread, as
@@ -279,7 +280,9 @@ async function waitForServer(url, ms) {
                     } else if (verb === 'eval') {
                         const result = await page.evaluate((code) => { try { return String(eval(code)); } catch (e) { return 'error: ' + e; } }, rest.join(' '));
                         log('test', `eval: ${result}`);
-                    } else if (verb === 'key') await page.keyboard.press(arg);
+                    } else if (verb === 'mousedown') await page.mouse.down({ button: arg || 'left' });
+                    else if (verb === 'mouseup') await page.mouse.up({ button: arg || 'left' });
+                    else if (verb === 'key') await page.keyboard.press(arg);
                     else if (verb === 'keydown') await page.keyboard.down(arg);
                     else if (verb === 'keyup') await page.keyboard.up(arg);
                     else if (verb === 'click' || verb === 'pageclick') {
