@@ -1418,6 +1418,27 @@ the reconstruction lacked: the SPMA's way on seat 0's cannon, without the SPMA's
 compared in a game: these four have no test of their own yet (a Betrayal match and an Eradicator's camera shot
 are next). `UTPawn.HeroFits` is still the reconstruction.
 
+**Compared in a game.** `UTPawn.HeroFits` read from retail's exe (its native table names `execHeroFits` beside
+0x5e92f0, which calls 0x6e1a80): it grows the pawn the function is called on (the `P` argument is not read) into the
+new size, crouched: a spot near the pawn where the new radius and half the new height fit (`AActor::FindSpot`), and
+there `bIsCrouched`, the cylinder made that size (`SetCylinderSize`, then `UpdateBounds`) and the pawn moved
+(`FarMoveActor`); FALSE and nothing changed when there is none. The reconstruction only asked whether the full size
+fitted where the pawn stood. Half the hero's height is the hero's crouch height (88 and 44, 176 and 88 for the super
+hero), and `ActivateHero` then crouches it again at that size. Three test mutators of `Source/UT3NativesTest`, each on
+retail's exe and ours with `tools/dev/world-ab.sh`, the player moved first to a fixed player start (the lowest X,
+then Y: the two executables pick a random start, their random numbers differ) and left to stand for 30 frames:
+- `HeroFitsTest` (DM-Deck): the pawn against a wall, then `HeroFits` at the super hero's size, at a size that fits
+  nowhere and at the hero's, then 55 frames of the pawn: 62 lines, the same to the last digit (one unit in a tenth).
+- `BetrayalTest` (DM-Deck as Betrayal): three more player infos, two Betrayal pawns and two alliances;
+  `GetBetrayalPRIFor` and `OnSameTeam` for every actor and pair of the set, `GetTeamNum` with and without a team
+  invitation shot, and 60 frames of the pawns' ally colour (the native tick) while the alliances change: 204 lines,
+  the same. Retail's `GetBetrayalPRIFor` does not check for None (it stopped the program there); ours answers None,
+  and nothing in script relies on the stop.
+- `EradicatorTest` (WAR-Torlan): an Eradicator beside the player, held still, the player in its seat turning a
+  little each frame, the cannon's camera fired at frame 30 and deployed at frame 60; its weapon rotation, its turret
+  controllers' rotations and `GetTargetLocation` with and without the alternate target, 120 frames: 123 lines, the
+  same.
+
 ## Script packages that make did not rebuild on Linux
 
 `UT3 make` takes a package's sources as missing when their age is 0 (`SourceAgeInSeconds > 0` in

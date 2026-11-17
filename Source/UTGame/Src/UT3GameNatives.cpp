@@ -373,16 +373,24 @@ UBOOL AUTGame::IsLowGoreVersion()
 	return bLowGore;
 }
 
-/** Whether a pawn would fit where it stands with a cylinder of another size, standing on the same floor. */
+/**
+ * Grows the pawn into a hero, crouched, as retail's exe does (0x6e1a80): a spot near the pawn where the new radius
+ * and half the new height fit, the cylinder made that size there; FALSE and nothing changed when there is none.
+ * P is not read: the pawn is the one the function is called on (script passes self).
+ */
 UBOOL AUTPawn::HeroFits(AUTPawn* P, FLOAT NewRadius, FLOAT NewHeight)
 {
-	if ( P == NULL || P->CylinderComponent == NULL )
+	FVector NewLocation = Location;
+	const FLOAT CrouchedHeight = NewHeight * 0.5f;
+	if ( !FindSpot(FVector(NewRadius, NewRadius, CrouchedHeight), NewLocation) )
 	{
 		return FALSE;
 	}
-	const FVector NewLocation = P->Location + FVector(0.f, 0.f, NewHeight - P->CylinderComponent->CollisionHeight);
-	FCheckResult Hit(1.f);
-	return !GWorld->EncroachingWorldGeometry(Hit, NewLocation, FVector(NewRadius, NewRadius, NewHeight));
+	bIsCrouched = TRUE;
+	CylinderComponent->SetCylinderSize(NewRadius, CrouchedHeight);
+	CylinderComponent->UpdateBounds();
+	GWorld->FarMoveActor(this, NewLocation, FALSE, FALSE, FALSE);
+	return TRUE;
 }
 
 void AUTPawn::SetMaxStepHeight(FLOAT NewMaxStepHeight)
