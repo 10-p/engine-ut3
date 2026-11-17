@@ -393,12 +393,22 @@ public:
 	~FOpenGLVertexBuffer();
 };
 
+/** Without a polygon mode (OpenGL ES): the edges of triangles a wireframe draw takes, as a line list. */
+struct FOpenGLWireLines
+{
+	TRefCountPtr<FOpenGLBufferBase> Buffer;
+	UINT NumIndices;
+};
+
 class FOpenGLIndexBuffer : public FOpenGLBufferBase, public TDynamicRHIResource<RRT_IndexBuffer>
 {
 public:
 	FOpenGLIndexBuffer(UINT InStride,UINT InSize,UBOOL bInDynamic,const void* InitialData)
 	:	FOpenGLBufferBase(GL_ELEMENT_ARRAY_BUFFER,InSize,bInDynamic,InStride,InitialData)
 	{}
+
+	/** The edges of the ranges of triangles wireframe draws took (by range and kind), until the buffer is written. */
+	TMap<QWORD,FOpenGLWireLines> WireLines;
 };
 
 /*-----------------------------------------------------------------------------
@@ -804,6 +814,13 @@ protected:
 	/** Changes when an index buffer is deleted: what an object remembers as bound may be another buffer by then. */
 	DWORD IndexBufferGeneration;
 	void BindIndexBuffer(GLuint Buffer);
+	/** Without a polygon mode: whether a draw of triangles is to be drawn as their edges (a wireframe draw). */
+	UBOOL DrawsWireLines(UINT PrimitiveType) const;
+	/** The edges of a range of an index buffer's triangles (read back once, kept with the buffer). */
+	const FOpenGLWireLines* GetWireLines(FOpenGLIndexBuffer* IndexBuffer,UINT PrimitiveType,UINT StartIndex,UINT NumPrimitives);
+	/** The edges of a count of triangles that take the vertices in order, with no index buffer. */
+	const FOpenGLWireLines* GetWirePattern(UINT PrimitiveType,UINT NumPrimitives);
+	TMap<QWORD,FOpenGLWireLines> WirePatterns;
 	void DeleteVertexArray(FOpenGLVertexArray* Array);
 public:
 	void BindDefaultVertexArray();

@@ -138,10 +138,15 @@ set by the launcher in editor mode).
     application's pending events, which the main loop and a modal loop both run (a menu's command was already one).
   - The page's launcher gives its URL first and the editor's switch after it (the target's `editor`
     engine options); the editor's page build puts "editor" first again, with the URL's map.
-  - The views: a window's handle is the window itself in the port (it was NULL), so a view keeps its parent; the
-    SDL client gives one view at a time the page's canvas (the perspective view, or a view that takes the focus),
-    placed over the view's window through a hook the editor registers and followed every frame; the other views
-    answer with their window and draw nothing.
+  - The views: a window's handle is the window itself in the port (it was NULL), so a view keeps its parent. The
+    page has one canvas for the engine and the views share it: it lies over all of them and over the toolkit's
+    windows, each view draws at its own size and is shown in its own place in it (`GRHIPageViewRect`), and the page
+    clips the canvas to what of the views no toolkit window above them covers (`tools/web/editor-shell.js`: the
+    editor tells it each view's place and the toolkit's page window the view lies in). The canvas keeps nothing from
+    one frame to the next, so each view keeps its last frame in a texture of its own and every present shows them
+    all. The pointer: the clip leaves the toolkit's bars and windows the pointer; a press on a view gives that view
+    the canvas's SDL window, which has the pointer and the keys, and a press keeps the pointer on the canvas until
+    it is let go.
   - What the port lacked or did otherwise, patched by the toolkit script: `wxBitmap::LoadFile` (GTK's, through
     `wxImage`), the installed headers and library names. UnrealEd's side for wxUniversal: the editor frame lays its
     bars out itself (its size handler replaces the frame's own), the file dialog gets the system's folder (the
@@ -157,9 +162,19 @@ set by the launcher in editor mode).
   to save it. Made with the editor's commands (`BRUSH ADD`, `ACTOR ADD CLASS=PlayerStart`, `MAP REBUILD`), saved
   from Play's Save As and played in the second tab, again after a reload: the front end's
   `packages/e2e/ut3-wasm-editor.spec.js`.
-- Open: one view at a time draws; the Generic Browser repaints with a trail of copies of itself after a click in
-  a view (an area nobody paints, or the generic `ScrollWindow` copying within its canvas); a menu stays drawn behind
-  the modal dialog it opened; drawing goes through the main thread call by call (speed not measured); memory is not
+- Menus: wxUniversal sent a menu item's command and closed the menu after it, so a dialog the command opened ran
+  its loop under the open menu; the toolkit script makes the menu close first, as native menus do. The port's
+  `PopupMenu` returned at once, while UnrealEd's context menus are its callers' locals: it now waits for the menu
+  to close, as a modal dialog waits.
+- Wireframe: OpenGL ES (WebGL) has no polygon mode, and a wireframe draw of triangles came out filled (the top,
+  front and side views). The renderer draws such a draw as the triangles' edges: a line list made once from the
+  triangles' indices (read back from the card) and kept with the index buffer until it is written again; draws with
+  no index buffer use a line list of the vertices in order.
+- Scrolling: wxUniversal scrolls a window by copying its pixels, and the port's copy read from the top-level
+  window's corner instead of the window's place (the Generic Browser's trail of copies of itself); the copy is
+  corrected, and in a page a scrolled window is drawn again rather than copied.
+- Open: the Generic Browser's thumbnail view shows another view's leftovers (it presents without drawing a frame
+  of its own); drawing the toolkit goes through the main thread call by call (speed not measured); memory is not
   tried; Play from here starts at the map's own start.
 
 ## Open in the editor

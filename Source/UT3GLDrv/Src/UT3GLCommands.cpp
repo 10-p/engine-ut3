@@ -328,6 +328,113 @@ static UINT GetVertexCount(UINT PrimitiveType,UINT NumPrimitives)
 	};
 }
 
+/*-----------------------------------------------------------------------------
+	Wireframe without a polygon mode.
+
+	OpenGL ES (WebGL) has no polygon mode: a draw of triangles in Direct3D's wireframe fill mode is drawn as the
+	triangles' edges, a line list made once from the triangles' indices and kept (the editor's wireframe views draw
+	the same meshes frame after frame).
+-----------------------------------------------------------------------------*/
+
+UBOOL FOpenGLDynamicRHI::DrawsWireLines(UINT PrimitiveType) const
+{
+	return !GL.PolygonMode && bRasterizerStateKnown && RasterizerFillMode == FM_Wireframe
+		&& (PrimitiveType == PT_TriangleList || PrimitiveType == PT_TriangleStrip);
+}
+
+/** Each triangle's three edges, from the triangles' indices (a list, or a strip's triangles in turn). */
+template<typename IndexType>
+static void MakeWireLines(const IndexType* Triangles,UINT PrimitiveType,UINT NumPrimitives,TArray<BYTE>& OutLines)
+{
+	OutLines.Empty(NumPrimitives * 6 * sizeof(IndexType));
+	OutLines.Add(NumPrimitives * 6 * sizeof(IndexType));
+	IndexType* Lines = (IndexType*)&OutLines(0);
+	for( UINT Primitive = 0; Primitive < NumPrimitives; Primitive++ )
+	{
+		const IndexType* Triangle = PrimitiveType == PT_TriangleStrip ? Triangles + Primitive : Triangles + Primitive * 3;
+		*Lines++ = Triangle[0];
+		*Lines++ = Triangle[1];
+		*Lines++ = Triangle[1];
+		*Lines++ = Triangle[2];
+		*Lines++ = Triangle[2];
+		*Lines++ = Triangle[0];
+	}
+}
+
+/** Each triangle's edges for a draw that takes the vertices in order: the indices are the triangles' own. */
+template<typename IndexType>
+static void MakeWirePattern(UINT PrimitiveType,UINT NumPrimitives,TArray<BYTE>& OutLines)
+{
+	const UINT NumIndices = PrimitiveType == PT_TriangleStrip ? NumPrimitives + 2 : NumPrimitives * 3;
+	TArray<IndexType> Triangles;
+	Triangles.Add(NumIndices);
+	for( UINT Index = 0; Index < NumIndices; Index++ )
+	{
+		Triangles(Index) = (IndexType)Index;
+	}
+	MakeWireLines<IndexType>(&Triangles(0),PrimitiveType,NumPrimitives,OutLines);
+}
+
+const FOpenGLWireLines* FOpenGLDynamicRHI::GetWireLines(FOpenGLIndexBuffer* IndexBuffer,UINT PrimitiveType,UINT StartIndex,UINT NumPrimitives)
+{
+	const QWORD Key = ((QWORD)StartIndex << 32) | ((QWORD)NumPrimitives << 1) | (PrimitiveType == PT_TriangleStrip ? 1 : 0);
+	FOpenGLWireLines* Lines = IndexBuffer->WireLines.Find(Key);
+	if( Lines )
+	{
+		return Lines;
+	}
+	const UINT NumIndices = GetVertexCount(PrimitiveType,NumPrimitives);
+	const UINT Stride = IndexBuffer->Stride;
+	if( !NumPrimitives || (StartIndex + NumIndices) * Stride > IndexBuffer->Size )
+	{
+		return NULL;
+	}
+	// (the triangles' indices, read back from the card once)
+	const void* Triangles = IndexBuffer->Lock(StartIndex * Stride,NumIndices * Stride,TRUE);
+	TArray<BYTE> LineData;
+	if( Stride == sizeof(WORD) )
+	{
+		MakeWireLines<WORD>((const WORD*)Triangles,PrimitiveType,NumPrimitives,LineData);
+	}
+	else
+	{
+		MakeWireLines<DWORD>((const DWORD*)Triangles,PrimitiveType,NumPrimitives,LineData);
+	}
+	IndexBuffer->Unlock();
+	FOpenGLWireLines NewLines;
+	NewLines.Buffer = new FOpenGLBufferBase(GL_ELEMENT_ARRAY_BUFFER,LineData.Num(),FALSE,Stride,&LineData(0));
+	NewLines.NumIndices = LineData.Num() / Stride;
+	return &IndexBuffer->WireLines.Set(Key,NewLines);
+}
+
+const FOpenGLWireLines* FOpenGLDynamicRHI::GetWirePattern(UINT PrimitiveType,UINT NumPrimitives)
+{
+	const QWORD Key = ((QWORD)NumPrimitives << 1) | (PrimitiveType == PT_TriangleStrip ? 1 : 0);
+	FOpenGLWireLines* Lines = WirePatterns.Find(Key);
+	if( Lines )
+	{
+		return Lines;
+	}
+	if( !NumPrimitives )
+	{
+		return NULL;
+	}
+	const UINT Stride = GetVertexCount(PrimitiveType,NumPrimitives) <= 0x10000 ? sizeof(WORD) : sizeof(DWORD);
+	TArray<BYTE> LineData;
+	if( Stride == sizeof(WORD) )
+	{
+		MakeWirePattern<WORD>(PrimitiveType,NumPrimitives,LineData);
+	}
+	else
+	{
+		MakeWirePattern<DWORD>(PrimitiveType,NumPrimitives,LineData);
+	}
+	FOpenGLWireLines NewLines;
+	NewLines.Buffer = new FOpenGLBufferBase(GL_ELEMENT_ARRAY_BUFFER,LineData.Num(),FALSE,Stride,&LineData(0));
+	NewLines.NumIndices = LineData.Num() / Stride;
+	return &WirePatterns.Set(Key,NewLines);
+}
+
 UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBuffer,UINT OverrideStride)
 {
 	if( !CurrentBoundShaderState )
@@ -568,6 +675,18 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 
 void FOpenGLDynamicRHI::DrawPrimitive(UINT PrimitiveType,UINT BaseVertexIndex,UINT NumPrimitives)
 {
+	if( DrawsWireLines(PrimitiveType) )
+	{
+		// (the base vertex goes into where the arrays start)
+		const FOpenGLWireLines* Lines = GetWirePattern(PrimitiveType,NumPrimitives);
+		if( Lines && PrepareDraw(BaseVertexIndex,0,0) )
+		{
+			BindIndexBuffer(Lines->Buffer->Buffer);
+			GL.DrawElements(GL_LINES,Lines->NumIndices,Lines->Buffer->Stride == sizeof(WORD) ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT,NULL);
+			OpenGLCheckError(TEXT("DrawPrimitive"));
+		}
+		return;
+	}
 	if( PrepareDraw(0,0,0) )
 	{
 		GL.DrawArrays(GetGLPrimitiveType(PrimitiveType),BaseVertexIndex,GetVertexCount(PrimitiveType,NumPrimitives));
@@ -582,6 +701,26 @@ void FOpenGLDynamicRHI::DrawIndexedPrimitive(FIndexBufferRHIParamRef IndexBuffer
 	// The base vertex goes into where the arrays start (OpenGL ES has no draw call that takes one).
 	TracePrimitives = NumPrimitives;
 	TraceIndexBuffer = IndexBuffer->Buffer;
+	if( DrawsWireLines(PrimitiveType) )
+	{
+		// (the edges are made before the draw's vertex arrays are set up: making them binds buffers)
+		const FOpenGLWireLines* Lines = GetWireLines(IndexBuffer,PrimitiveType,StartIndex,NumPrimitives);
+		if( Lines && PrepareDraw(BaseVertexIndex,0,0) )
+		{
+			BindIndexBuffer(Lines->Buffer->Buffer);
+			const GLenum IndexType = Lines->Buffer->Stride == sizeof(WORD) ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT;
+			if( PendingInstances > 1 && GL.DrawElementsInstanced )
+			{
+				GL.DrawElementsInstanced(GL_LINES,Lines->NumIndices,IndexType,NULL,PendingInstances);
+			}
+			else
+			{
+				GL.DrawElements(GL_LINES,Lines->NumIndices,IndexType,NULL);
+			}
+			OpenGLCheckError(TEXT("DrawIndexedPrimitive"));
+		}
+		return;
+	}
 	if( PrepareDraw(BaseVertexIndex,0,0) )
 	{
 		BindIndexBuffer(IndexBuffer->Buffer);
@@ -665,6 +804,18 @@ void FOpenGLDynamicRHI::DrawPrimitiveUP(UINT PrimitiveType, UINT NumPrimitives, 
 	const UINT NumVertices = GetVertexCount(PrimitiveType,NumPrimitives);
 	GL.BindBuffer(GL_ARRAY_BUFFER,UPVertexBuffer);
 	GL.BufferData(GL_ARRAY_BUFFER,NumVertices * VertexDataStride,VertexData,GL_STREAM_DRAW);
+	if( DrawsWireLines(PrimitiveType) )
+	{
+		const FOpenGLWireLines* Lines = GetWirePattern(PrimitiveType,NumPrimitives);
+		GL.BindBuffer(GL_ARRAY_BUFFER,UPVertexBuffer);
+		if( Lines && PrepareDraw(0,UPVertexBuffer,VertexDataStride) )
+		{
+			BindIndexBuffer(Lines->Buffer->Buffer);
+			GL.DrawElements(GL_LINES,Lines->NumIndices,Lines->Buffer->Stride == sizeof(WORD) ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT,NULL);
+			OpenGLCheckError(TEXT("DrawPrimitiveUP"));
+		}
+		return;
+	}
 	if( PrepareDraw(0,UPVertexBuffer,VertexDataStride) )
 	{
 		GL.DrawArrays(GetGLPrimitiveType(PrimitiveType),0,NumVertices);
@@ -747,8 +898,25 @@ void FOpenGLDynamicRHI::DrawIndexedPrimitiveUP(UINT PrimitiveType, UINT MinVerte
 	if( PrepareDraw(0,UPVertexBuffer,VertexDataStride) )
 	{
 		GL.BindBuffer(GL_ELEMENT_ARRAY_BUFFER,UPIndexBuffer);
-		GL.BufferData(GL_ELEMENT_ARRAY_BUFFER,NumIndices * IndexDataStride,IndexData,GL_STREAM_DRAW);
-		GL.DrawElements(GetGLPrimitiveType(PrimitiveType),NumIndices,IndexDataStride == sizeof(WORD) ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT,NULL);
+		if( DrawsWireLines(PrimitiveType) )
+		{
+			TArray<BYTE> LineData;
+			if( IndexDataStride == sizeof(WORD) )
+			{
+				MakeWireLines<WORD>((const WORD*)IndexData,PrimitiveType,NumPrimitives,LineData);
+			}
+			else
+			{
+				MakeWireLines<DWORD>((const DWORD*)IndexData,PrimitiveType,NumPrimitives,LineData);
+			}
+			GL.BufferData(GL_ELEMENT_ARRAY_BUFFER,LineData.Num(),LineData.Num() ? &LineData(0) : NULL,GL_STREAM_DRAW);
+			GL.DrawElements(GL_LINES,LineData.Num() / IndexDataStride,IndexDataStride == sizeof(WORD) ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT,NULL);
+		}
+		else
+		{
+			GL.BufferData(GL_ELEMENT_ARRAY_BUFFER,NumIndices * IndexDataStride,IndexData,GL_STREAM_DRAW);
+			GL.DrawElements(GetGLPrimitiveType(PrimitiveType),NumIndices,IndexDataStride == sizeof(WORD) ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT,NULL);
+		}
 		OpenGLCheckError(TEXT("DrawIndexedPrimitiveUP"));
 	}
 }

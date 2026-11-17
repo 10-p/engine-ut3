@@ -1643,3 +1643,37 @@ at once: "Failed to find file for package Core for async preloading". Reproduced
   `tabreload` steps (the brush, a player start and a rebuild by the editor's commands, Play, the name typed into
   Save As, the play tab brought up and reloaded), and the front end's `ut3-wasm-editor.spec.js` (the same, and the
   map in a new tab's list). The two engines in two tabs of one headless browser took 6.1 GB at their peak.
+
+## The web editor's views on one canvas
+
+- A page has one canvas for the engine (a WebGL context cannot draw into other canvases), and the editor has four
+  views, the Generic Browser's thumbnail view and the views of other tools. Before, the canvas lay over one view
+  at a time and the others drew nothing.
+- Now every view keeps its own render target at its own size and the canvas lies over all of them; the renderer
+  shows each view in its place (`GRHIPageViewRect`, answered by the SDL client from the toolkit's window places).
+  The renderer already drew every viewport into one back buffer as large as the largest and copied it to the
+  viewport's window, which is the model here too.
+- The toolkit's floating windows (the browsers' container among them) lie above the page's main window, and a
+  canvas under them could not show a view inside one. The canvas lies over all the toolkit's windows and the page
+  clips it every frame to what of the views no toolkit window above them covers; the editor tells the page each
+  view's place and the toolkit's page window it lies in. The clip also routes the pointer: where the canvas is
+  clipped away the toolkit's own elements below take it.
+- The views went black one after the other: during a drag in one view the others are not drawn, and a worker's
+  canvas did not keep their pictures from one frame to the next (`preserveDrawingBuffer` asked for it). Each view
+  now keeps its last frame in a texture of its own and every present shows all of them.
+- The toolkit's "display" is its main window element's own size, and the editor fits its frame to that every
+  frame: a frame restored at a desktop's size makes the page's layout that large. Screenshots taken while a map
+  loads show the toolkit unpainted (the engine's thread is loading; nothing paints).
+- Menus: wxUniversal sends a menu item's command and closes the menu after it, so the dialog a command opened ran
+  under the open menu; the toolkit script closes the menu first. The port's `PopupMenu` returned at once and
+  UnrealEd's context menus are its callers' locals: it now waits for the menu to close, as a dialog does.
+- WebGL has no polygon mode, and wireframe drew filled (the top, front and side views were solid teal and olive).
+  A wireframe draw of triangles is drawn as the triangles' edges, from a line list made once per range of an index
+  buffer (the indices read back from the card) and kept until the buffer is written; the top view then matches the
+  Linux editor's.
+- The Generic Browser's trail of copies of itself, a step of (21, 83) each: wxUniversal scrolls a window by copying
+  its pixels, and the port's blit read its source in the top-level canvas's own pixels, without the source window's
+  place in it, so each scroll of the list copied the browser's corner into the list. With the read fixed, the copy
+  still landed outside the list; in a page the scrolled window is drawn again instead.
+- Open: the Generic Browser's thumbnail view shows another view's leftovers (it presents without drawing a frame
+  of its own).

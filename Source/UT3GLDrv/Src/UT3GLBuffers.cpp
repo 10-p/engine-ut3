@@ -289,6 +289,8 @@ void FOpenGLDynamicRHI::UnlockIndexBuffer(FIndexBufferRHIParamRef IndexBufferRHI
 {
 	DYNAMIC_CAST_OPENGLRESOURCE(IndexBuffer,IndexBuffer);
 	IndexBuffer->Unlock();
+	// (edges made from what the buffer held)
+	IndexBuffer->WireLines.Empty();
 }
 
 FVertexBufferRHIRef FOpenGLDynamicRHI::CreateVertexBuffer(UINT Size,FResourceArrayInterface* ResourceArray,UBOOL bIsDynamic)
