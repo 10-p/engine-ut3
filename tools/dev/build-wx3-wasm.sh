@@ -45,6 +45,13 @@ sed -i 's/"#canvas"/"#wx-canvas"/g' "$SRC/src/wasm/app.cpp"
 sed -i "s/\bmainWindow\./document.getElementById('wx-main-window')./g" "$SRC/src/wasm/app.cpp" "$SRC/src/wasm/evtloop.cpp" "$SRC/src/wasm/display.cpp"
 # (the port leaves wxBitmap::LoadFile unimplemented: it is GTK's, through wxImage, which reads the formats)
 perl -0pi -e 's/bool wxBitmap::LoadFile\(const wxString &WXUNUSED\(filename\), wxBitmapType WXUNUSED\(type\)\)\n\{\n    \/\/ TODO: implement\n    wxFAIL_MSG\(wxT\("LoadFile is not implemented"\)\);\n    return false;\n\}/bool wxBitmap::LoadFile(const wxString &filename, wxBitmapType type)\n{\n    wxImage image;\n    if ( !image.LoadFile(filename, type) || !image.IsOk() )\n        return false;\n    *this = wxBitmap(image);\n    return IsOk();\n}/' "$SRC/src/wasm/bitmap.cpp"
+# (the page's input reaches the program as calls queued to its thread, and a call that ran a modal loop held up the
+# rest: a thread does not take its queued calls inside one of them, and the dialog never had its input. Each input
+# callback hands its event to the application's pending events instead, which the main loop and a modal loop both run)
+grep -q 'ut3 deferred input' "$SRC/src/wasm/app.cpp" || {
+  perl -0pi -e 's/EM_BOOL (Key|Mouse|Touch|Wheel)Callback\(/EM_BOOL $1CallbackNow(/g' "$SRC/src/wasm/app.cpp"
+  perl -0pi -e 's/(\nconst char \*UnloadCallback\()/\n\/\/ ut3 deferred input: the event, copied, is handled from the pending events\n#define UT3_DEFERRED_CALLBACK(Name, EventType) \\\nEM_BOOL Name##Callback(int eventType, const EventType* emscriptenEvent, void* userData) \\\n{ \\\n    const EventType copy = *emscriptenEvent; \\\n    static_cast<wxApp*>(userData)->CallAfter([=]() { Name##CallbackNow(eventType, &copy, userData); }); \\\n    return true; \\\n}\nUT3_DEFERRED_CALLBACK(Key, EmscriptenKeyboardEvent)\nUT3_DEFERRED_CALLBACK(Mouse, EmscriptenMouseEvent)\nUT3_DEFERRED_CALLBACK(Touch, EmscriptenTouchEvent)\nUT3_DEFERRED_CALLBACK(Wheel, EmscriptenWheelEvent)\n$1/' "$SRC/src/wasm/app.cpp"
+}
 # (the port's windows have no native window and their handle was NULL: a window's handle is the window, which is
 # what UnrealEd gives the engine as a viewport's parent)
 sed -i 's/    virtual WXWidget GetHandle() const wxOVERRIDE { return NULL; }/    virtual WXWidget GetHandle() const wxOVERRIDE { return (WXWidget)const_cast<wxWindowWasm*>(this); }/' "$SRC/include/wx/wasm/window.h"
