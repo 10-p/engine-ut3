@@ -24,11 +24,23 @@ sed -i 's/^\(         !defined(__WXWASM__)\)$/\1  \&\& \\/' "$SRC/include/wx/def
 # (the fork's configure links the system's libpng and zlib, which its author's Emscripten had; this build uses
 # the bundled, prefixed ones)
 sed -i -e 's/^        GUI_TK_LIBRARY="-lpng"$/        GUI_TK_LIBRARY=""/' -e 's/^        LIBS="\$LIBS -lz"$/        :/' "$SRC/configure"
+# (the port's wxFont declares SetWeight again, which hides the base class's overloads for the 2.8 constants: wxBOLD)
+grep -q 'using wxFontBase::SetWeight' "$SRC/include/wx/wasm/font.h" || \
+  sed -i 's/^\(    virtual void SetWeight(wxFontWeight weight);\)$/\1\n    using wxFontBase::SetWeight;/' "$SRC/include/wx/wasm/font.h"
+# (the port declares the 2.8 brush and pen constructors with an int style but does not define them)
+grep -q 'wxBrush::wxBrush(const wxColour& col, int style)' "$SRC/src/wasm/brush.cpp" || \
+  printf '\nwxBrush::wxBrush(const wxColour& col, int style)\n{\n    m_refData = new wxBrushRefData(col, (wxBrushStyle)style);\n}\n' >> "$SRC/src/wasm/brush.cpp"
+grep -q 'wxPen::wxPen(const wxColour& col, int width, int style)' "$SRC/src/wasm/pen.cpp" || \
+  printf '\nwxPen::wxPen(const wxColour& col, int width, int style)\n{\n    m_refData = new wxPenRefData();\n    SetColour(col);\n    SetWidth(width);\n    SetStyle((wxPenStyle)style);\n}\n' >> "$SRC/src/wasm/pen.cpp"
+# (the port has no wxFindWindowAtPointer, which the context help of the core library calls: GTK's, as it is)
+grep -q 'wxFindWindowAtPointer' "$SRC/src/wasm/window.cpp" || \
+  printf '\nwxWindow* wxFindWindowAtPointer(wxPoint& pt)\n{\n    pt = wxGetMousePosition();\n    return wxFindWindowAtPoint(pt);\n}\n' >> "$SRC/src/wasm/window.cpp"
 # (the bundled expat's configure does not know Emscripten's host name; the fork's own config.sub does)
 cp "$SRC/config.sub" "$SRC/config.guess" "$SRC/src/expat/expat/conftools/"
 mkdir -p "$BUILD"; cd "$BUILD"
-# (the bundled C libraries are older than what Clang now refuses outright)
-export CFLAGS="-O2 -pthread -w -Wno-error=implicit-function-declaration -Wno-error=int-conversion -Wno-error=incompatible-pointer-types" CXXFLAGS="-O2 -pthread -fwasm-exceptions -w" LDFLAGS="-pthread -fwasm-exceptions"
+# (the bundled C libraries are older than what Clang now refuses outright; WebAssembly exceptions as the engine has
+# them, which also make libpng's setjmp and longjmp WebAssembly's)
+export CFLAGS="-O2 -pthread -fwasm-exceptions -w -Wno-error=implicit-function-declaration -Wno-error=int-conversion -Wno-error=incompatible-pointer-types" CXXFLAGS="-O2 -pthread -fwasm-exceptions -w" LDFLAGS="-pthread -fwasm-exceptions"
 # (the port is chosen by the host: the fork's configure refuses its own --with-wasm. wxUniversal draws the
 # controls. The rich text library does not compile for this port and UnrealEd does not use it.)
 OPTIONS="--host=wasm32-unknown-emscripten --prefix=$OUT --enable-universal --disable-shared --enable-unicode
@@ -36,15 +48,21 @@ OPTIONS="--host=wasm32-unknown-emscripten --prefix=$OUT --enable-universal --dis
   --with-libjpeg=builtin --with-libpng=builtin --with-zlib=builtin --with-expat=builtin --with-regex=builtin
   --disable-webview --disable-mediactrl --disable-stc --disable-ribbon --disable-propgrid --disable-richtext
   --disable-xlocale --disable-precomp-headers --disable-tests"
-if [ ! -e Makefile ] || [ "$(cat configured-with.txt 2>/dev/null)" != "$OPTIONS" ]; then
+if [ ! -e Makefile ] || [ "$(cat configured-with.txt 2>/dev/null)" != "$OPTIONS $CFLAGS $CXXFLAGS" ]; then
   # (objects of another configuration must not stay)
   [ -e Makefile ] && "$EMSCRIPTEN/emmake" make clean > /dev/null 2>&1
   "$EMSCRIPTEN/emconfigure" "$SRC/configure" $OPTIONS
-  echo "$OPTIONS" > configured-with.txt
+  echo "$OPTIONS $CFLAGS $CXXFLAGS" > configured-with.txt
 fi
 # The libraries build; wxrc, a command-line helper nothing here uses, does not link for this port (its base
-# library names a class of the GUI library). The build goes on past it, and the libraries are what is checked.
+# library names a class of the GUI library). The build goes on past it, and the install leaves it out (the headers
+# are installed by the install rule itself, which waits for every prerequisite).
 "$EMSCRIPTEN/emmake" make -k -j"${UT3_JOBS:-7}" || true
-"$EMSCRIPTEN/emmake" make -k install || true
-ls "$OUT"/lib/libwx_wasmunivu_core-3.1-*.a "$OUT"/lib/libwx_wasmunivu_aui-3.1-*.a "$OUT"/lib/libwx_wasmunivu_xrc-3.1-*.a "$OUT/bin/wx-config" > /dev/null
+"$EMSCRIPTEN/emmake" make install __install_wxrc___depname=
+# (the install's header list for this port leaves out generic headers its library is built with: the colour dialog's)
+cp -r --update=none "$SRC/include/wx/." "$OUT/include/wx-3.1/wx/"
+# (wx-config names the libraries without the host in their names, as installed)
+for f in "$OUT"/lib/lib*-3.1-wasm32-unknown-emscripten.a; do ln -sf "$(basename "$f")" "${f%-wasm32-unknown-emscripten.a}.a"; done
+ls "$OUT"/lib/libwx_wasmunivu_core-3.1-*.a "$OUT"/lib/libwx_wasmunivu_aui-3.1-*.a "$OUT"/lib/libwx_wasmunivu_xrc-3.1-*.a "$OUT/bin/wx-config" \
+  "$OUT/include/wx-3.1/wx/wxprec.h" > /dev/null
 echo "wxWidgets for wasm32 is in $OUT"

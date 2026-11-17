@@ -96,13 +96,31 @@ set by the launcher in editor mode).
      applications use Asyncify or callbacks for them; UnrealEd has several hundred `ShowModal` calls.
   4. Memory: the editor keeps editor-only objects and loads more than a match does; the page build is at 4 to
      5 GB for a match already (wasm32's limit is 4 GB).
-- Begun and set aside (the web editor is the least of the three and must never cost the other two anything): its
-  toolkit is a dependency of its own. `tools/dev/build-wx3-wasm.sh` builds the fork's libraries (base, core, adv,
-  aui, html, xrc, with the same text patch, threads and WebAssembly exceptions as the engine's web build) into
-  `../toolchains/wx315-wasm32`; the preset `wasm-ed` points at them. What the fork needed: wxUniversal switched
-  on explicitly, its own `--with-wasm` left out (its configure refuses it), the system libpng and zlib it links
-  taken out, a newer `config.sub` for the bundled expat, the rich text library off, and its `wxrc` helper does
-  not link. UnrealEd has not been compiled against it yet; the Windows and Linux editors use none of this.
+- Step 1 is done: `wasm-ed` compiles UnrealEd against the port and links (`build-wasm-ed/web`, a 40 MB module
+  beside the game's 28 MB). The toolkit is a dependency of its own (`tools/dev/build-wx3-wasm.sh` into
+  `../toolchains/wx315-wasm32`), built as the engine's web build is: threads, WebAssembly exceptions (for its
+  bundled C libraries too: libpng's setjmp and longjmp must be WebAssembly's), no RTTI, the same text patch. What
+  the port needed: wxUniversal switched on explicitly and its own `--with-wasm` left out, the system libpng and zlib
+  taken out of its configure, a newer `config.sub` for the bundled expat, the rich text library off; its install
+  leaves out the `wxrc` helper (which does not link) and the generic headers its library is built with (the colour
+  dialog's), and names the libraries with the host where `wx-config` names them without; its `wxFont` declares
+  `SetWeight` again and so hides the overloads for the 2.8 constants (`wxBOLD`); it declares the 2.8 brush and pen
+  constructors with an int style without defining them, and has no `wxFindWindowAtPointer`. The script patches
+  each of these in the clone.
+- What UnrealEd's code needed, each valid for every toolkit: the `wxMenuItem` constructor with `wxITEM_NORMAL` (the
+  2.8 one with a bool for "checkable" is GTK's and Windows' only); `WxLevelViewportWindow` names the viewport
+  client's `Invalidate` (the port's `wxWindow` has one too); `WxPortable.cpp`'s GTK parts (style classes, the X
+  window of a toolkit widget for child viewports) are for `__WXGTK__` only. The toolkit's `-fno-exceptions` is not
+  passed on (the editor keeps the engine's setting); FCollada's libxml2 had three functions whose definitions said
+  `int` where the declarations said `intptr_t`, the same type on 32-bit Windows and Linux and not in wasm32; the
+  page build brings the UTEditor package with the editor, as the desktop build does.
+- The way to running it (step 2 on): the port's JavaScript (`build/wasm/wx.js`, 1,250 lines) draws each top-level
+  window on a canvas of the page with the DOM, and the port calls it with `EM_ASM` and takes input through
+  Emscripten's HTML5 callbacks on `#canvas`. The page runs the engine on a worker: the port's calls go to the main
+  thread (proxied, synchronous where they return a value or pass a pointer), its canvases are elements of their own
+  beside the engine's `#canvas` (which the engine's WebGL has), its input callbacks deliver to the engine's thread,
+  and `WxLaunchApp::OnRun`'s loop gives the browser a turn every frame as the game's does. A modal dialog's nested
+  loop can then block the worker while the page stays live: the drawing and the input are the main thread's.
 
 ## Open in the editor
 

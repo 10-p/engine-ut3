@@ -16,6 +16,7 @@ extern void appSDL2ParentWindowChanged( void* ParentWindow, UBOOL bGone );
 extern void appSDL2ToolkitClicked( void* TopLevelWindow );
 extern void appSDL2HandPointerToToolkit();
 
+#if defined(__WXGTK__)
 // GTK 3 on X11, by name: what turns the toolkit's window handle (a GtkWidget) into an X window.
 extern "C"
 {
@@ -136,6 +137,24 @@ static void* NativeParentWindow( void* ParentWindow, INT& OutOffsetX, INT& OutOf
 	return (void*)XWindow;
 }
 
+#else
+
+// The web toolkit (wxUniversal on a page's canvas) draws its controls itself and has no native windows.
+void appWxStyleClass( wxWindow* Window, const char* StyleClass )
+{
+}
+
+void appWxToolkitClicked( wxWindow* Window )
+{
+}
+
+bool appWxDeferredSizeEvent( wxEvent& Event )
+{
+	return false;
+}
+
+#endif
+
 /**
  * The file names the toolkit hands to the system. UnrealEd names its files the Windows way (backslashes, any
  * case: "wxres\\New.bmp" for wxRes/New.bmp); every name goes through the file manager's lookup here, as the
@@ -165,12 +184,14 @@ static FWxFileNameConv GWxFileNameConv;
 /** Registers the toolkit's part of child viewports with the SDL client, and the file name lookup with the toolkit. */
 void appInitWxPortable()
 {
-	GSDL2NativeParentWindow = NativeParentWindow;
 	wxConvFileName = &GWxFileNameConv;
+#if defined(__WXGTK__)
+	GSDL2NativeParentWindow = NativeParentWindow;
 	// (application priority: above the theme's)
 	void* StyleProvider = gtk_css_provider_new();
 	gtk_css_provider_load_from_data( StyleProvider, GEditorStyle, -1, NULL );
 	gtk_style_context_add_provider_for_screen( gdk_screen_get_default(), StyleProvider, 600 );
+#endif
 	// (the toolkit took the user's locale; numbers in the engine's files are written with a point)
 	setlocale( LC_NUMERIC, "C" );
 }

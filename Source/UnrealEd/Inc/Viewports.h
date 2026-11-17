@@ -222,6 +222,9 @@ public:
 class WxLevelViewportWindow : public wxWindow, public FEditorLevelViewportClient
 {
 public:
+	// (the web toolkit's wxWindow has an Invalidate of its own)
+	using FEditorLevelViewportClient::Invalidate;
+
 	class WxLevelViewportToolBar* ToolBar;
 
 	WxLevelViewportWindow();

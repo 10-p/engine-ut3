@@ -276,7 +276,7 @@ void check_buffer(xmlParserInputPtr in) {
  * end of this entity
  */
 intptr_t
-xmlParserInputRead(xmlParserInputPtr in, int len) {
+xmlParserInputRead(xmlParserInputPtr in, intptr_t len) {
     intptr_t ret;
     intptr_t used;
     intptr_t indx;

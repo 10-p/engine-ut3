@@ -894,7 +894,7 @@ XMLPUBFUN void XMLCALL
 				 const char *str2,
 				 const char *str3,
 				 int int1,
-				 int col,
+				 intptr_t col,
 				 const char *msg,
 				 ...);
 XMLPUBFUN void XMLCALL 

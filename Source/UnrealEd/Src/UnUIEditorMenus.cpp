@@ -740,7 +740,7 @@ void WxUIMenu::AppendCustomWidgetMenu()
 					ClickedColumn = ClickedCell.HitColumn;
 				}
 				WxUIListBindMenu* ListMenu = new WxUIListBindMenu(GetInvokingWindow());
-				Append(new wxMenuItem(this, IDM_UI_LISTCELL_CHANGEBINDING, TEXT("UI List"), wxEmptyString, FALSE, ListMenu));
+				Append(new wxMenuItem(this, IDM_UI_LISTCELL_CHANGEBINDING, TEXT("UI List"), wxEmptyString, wxITEM_NORMAL, ListMenu));
 				ListMenu->Create(List, ClickedColumn);
 			}
 		}

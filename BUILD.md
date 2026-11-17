@@ -26,6 +26,7 @@ source ../env.sh          # puts the tools on PATH, points every tool's state in
 | `windows-ed` | Windows i686 | `windows-ref`'s Direct3D 9 and PhysX 2.7.2 with UnrealEd (`UT3_WITH_UNREALED`): the editor, `UT3.exe editor [map]`, on wxWidgets 2.8.9 built from source (`Thirdparty/wxWidgets`). Only the UT3 executable; the client is `WinDrv`. |
 | `native` | Linux i686 | Window and input on SDL 2 (`SDL2Drv`), the OpenGL renderer (`UT3GLDrv`), physics on PhysX 3.4 (`UT3_WITH_PHYSX3`), and vkd3d's HLSL compiler (`UT3_WITH_VKD3D`, `Thirdparty/vkd3d`) for materials no shader cache holds. ALAudio is built. |
 | `native-ed` | Linux i686 | `native` with UnrealEd: the editor, `UT3 editor [map]`, on wxWidgets 3.1.5 for GTK 3, which is built outside the repository first (`tools/dev/build-wx3.sh`, see "The editor"). |
+| `wasm-ed` | WebAssembly | the page build with UnrealEd, on the WebAssembly port of wxWidgets 3.1.5 (wxUniversal drawn on canvases), built outside the repository first (`tools/dev/build-wx3-wasm.sh`, see "The editor"). It compiles and links; it does not run in a page yet. Nothing of it is in `windows-ed` or `native-ed`. |
 
 ```
 cmake --preset windows-min
@@ -265,6 +266,20 @@ tools/dev/ui-walk.sh ut3-ed-linux ../.cache/ed-linux/map <walk> editor DM-Deck.u
   without a window manager: the perspective view is around 550,820, the top view around 550,350).
 - How the pieces fit (the toolkit's version, 16-bit text, the main loop, viewports as child windows) is in
   `docs/porting/analysis/editor.md`.
+
+### In a browser
+
+`wasm-ed` is the editor for a page. Its toolkit is the WebAssembly port of wxWidgets 3.1.5 (ahilss/wxWidgets-wasm, a
+clone in `../external/wxwidgets-wasm`, with the 3.1.5 release's sources for its bundled libraries), built once into
+`../toolchains/wx315-wasm32`:
+
+```
+tools/dev/build-wx3-wasm.sh      # about ten minutes; the script says what it patches in the port
+cmake --preset wasm-ed && cmake --build build-wasm-ed -j 7     # -> build-wasm-ed/web/SDLLaunch.{js,wasm}
+```
+
+It links; it is not run yet (`docs/porting/analysis/editor.md`, "The web"). After a change to UnrealEd's sources,
+`native-ed` and `windows-ed` are rebuilt and walked as well: the web editor must never cost those two anything.
 
 ### Both
 

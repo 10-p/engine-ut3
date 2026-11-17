@@ -10034,7 +10034,7 @@ done:
  * Returns zero if no error, the xmlParserErrors otherwise.
  */
 int
-xmlParseChunk(xmlParserCtxtPtr ctxt, const char *chunk, int size,
+xmlParseChunk(xmlParserCtxtPtr ctxt, const char *chunk, intptr_t size,
               int terminate) {
     if (ctxt == NULL)
         return(XML_ERR_INTERNAL_ERROR);

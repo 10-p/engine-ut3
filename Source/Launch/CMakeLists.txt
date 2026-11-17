@@ -99,7 +99,11 @@ if(EMSCRIPTEN)
   # (docs/porting/analysis/frontend-target-survey.md): build-wasm/web/SDLLaunch.{js,wasm} and meta.json. The names
   # are the front end's. main() and the engine are on one thread, which owns the page's canvas and returns to its
   # event loop every frame (no Asyncify); files come from the host through WasmFS and the glue's shims.
-  ut3_game(UT3Page UTGAME UTGame UWeb OnlineSubsystemGameSpy OnlineSubsystemPC)
+  if(UT3_WITH_UNREALED)
+    ut3_game(UT3Page UTGAME UTGame UTEditor UWeb OnlineSubsystemGameSpy OnlineSubsystemPC)
+  else()
+    ut3_game(UT3Page UTGAME UTGame UWeb OnlineSubsystemGameSpy OnlineSubsystemPC)
+  endif()
   set(_PAGE launch-UT3Page)
   # The network driver is the page's alone: its ue_net_* imports come from the front end's glue (net-shim.js),
   # which the Node host does not have.
