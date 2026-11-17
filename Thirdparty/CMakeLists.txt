@@ -207,6 +207,15 @@ elseif(UT3_WITH_UNREALED)
   target_link_libraries(wxwidgets INTERFACE ${_WX_LIBS})
 endif()
 
+# The FaceFX SDK 1.74 (OC3 Entertainment), from the May 2011 drop's External/FaceFX/FxSDK: retail's exe has 1.71, whose
+# archives this one reads; its sources only, the engine's glue is Engine/Src/UnFaceFX*.cpp.
+if(UT3_WITH_FACEFX)
+  file(GLOB _FX_SOURCES FaceFX/FxSDK/Src/*.cpp)
+  add_library(facefx STATIC ${_FX_SOURCES})
+  target_include_directories(facefx PUBLIC FaceFX/FxSDK/Inc)
+  target_link_libraries(facefx PRIVATE ut3_thirdparty_settings)
+endif()
+
 # FCollada 1.14 (Feeling Software, MIT) with its libxml2 2.6.19 (MIT): the Editor package's COLLADA import and
 # export. From the March 2007 drop, which carried it (External/FCollada-1.14); Epic's later code is written for this
 # version. Off Windows its characters are 16-bit like the engine's (FCOLLADA_CHAR16, FUtils/FUChar16.h). An editor

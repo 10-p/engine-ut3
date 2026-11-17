@@ -20,7 +20,7 @@
 
 	#include "../FaceFX/UnFaceFXMaterialNode.h"
 	#include "../FaceFX/UnFaceFXMorphNode.h"
-	#include "../../../External/FaceFX/FxSDK/Inc/FxActorInstance.h"
+	#include "FxActorInstance.h"
 
 	using namespace OC3Ent;
 	using namespace Face;

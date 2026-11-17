@@ -13,6 +13,7 @@ option(UT3_WEB_SIMD "The web build's own code compiled for WebAssembly SIMD (-ms
 option(UT3_WEB_PHYSX_SIMD "PhysX in the web build uses its SSE2 vector code, through WebAssembly SIMD" ON)
 option(UT3_WITH_PHYSX3 "Physics on PhysX 3.4 from source (Thirdparty/PhysX34) behind the engine's PhysX 2 calls (Source/NxCompat)" OFF)
 option(UT3_WITH_SPEEDTREE "SpeedTree trees (the SpeedTreeRT 4.1 runtime, from source in Thirdparty/SpeedTree)" ON)
+option(UT3_WITH_FACEFX "FaceFX facial animation (the FaceFX SDK 1.74, from source in Thirdparty/FaceFX)" ON)
 option(UT3_WITH_NVDXT  "nvDXT texture compression for light building and texture import (Windows only; binary library)" OFF)
 option(UT3_WITH_GL     "OpenGL renderer (needs UT3_WITH_SDL2)" OFF)
 option(UT3_WITH_SDL2   "Window and input on SDL 2 (the client of the builds that are not Windows)" OFF)
@@ -31,7 +32,7 @@ target_compile_definitions(ut3_settings INTERFACE
   UNICODE _UNICODE NDEBUG
   WITH_NOVODEX=$<OR:$<BOOL:${UT3_WITH_PHYSX2}>,$<BOOL:${UT3_WITH_PHYSX3}>>
   UT3_WITH_PHYSX3=$<BOOL:${UT3_WITH_PHYSX3}>
-  WITH_FACEFX=0 WITH_COLLADA=$<BOOL:${UT3_WITH_UNREALED}> WITH_TTS=0 USE_BINK_CODEC=0 WITH_GAMESPY=0 USING_REMOTECONTROL=0
+  WITH_FACEFX=$<BOOL:${UT3_WITH_FACEFX}> WITH_FACEFX_STUDIO=0 WITH_COLLADA=$<BOOL:${UT3_WITH_UNREALED}> WITH_TTS=0 USE_BINK_CODEC=0 WITH_GAMESPY=0 USING_REMOTECONTROL=0
   WITH_SPEEDTREE=$<BOOL:${UT3_WITH_SPEEDTREE}> WITH_SPEEDTREE_EXPORT=0 WITH_SPEEDTREE_MANGLE=0 UT3_SPEEDTREE_FROM_SOURCE=1
   UT3_WITH_D3D9=$<BOOL:${UT3_WITH_D3D9}>
   UT3_WITH_VKD3D=$<BOOL:${UT3_WITH_VKD3D}>

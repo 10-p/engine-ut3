@@ -19,7 +19,9 @@
 // Define this to link in the debug libraries.
 #define USE_FACEFX_DEBUG_LIBS
 
-#if defined(XBOX)
+#if UT3_FACEFX_FROM_SOURCE
+	// (built from Thirdparty/FaceFX and linked by CMake)
+#elif defined(XBOX)
 
 #if defined(_DEBUG) && defined(USE_FACEFX_DEBUG_LIBS)
 	#pragma message("Linking Xenon DEBUG FaceFX Libs")

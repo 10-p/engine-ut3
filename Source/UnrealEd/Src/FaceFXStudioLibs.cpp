@@ -5,7 +5,7 @@
 
 #include "UnrealEd.h"
 
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
 
 #include "../../../External/FaceFX/Studio/Main/Inc/FxStudioMainWin.h"
 
@@ -27,5 +27,5 @@ OC3Ent::Face::FxStudioMainWin* GFaceFXStudio = NULL;
 
 #pragma comment(lib, "../../External/FaceFX/Studio/External/libresample-0.1.3/libresample.lib")
 
-#endif // WITH_FACEFX
+#endif // WITH_FACEFX_STUDIO
 

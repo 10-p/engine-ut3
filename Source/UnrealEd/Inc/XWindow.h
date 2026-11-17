@@ -117,7 +117,7 @@
 #include <wx/aui/framemanager.h>
 
 
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
 #include <wx/fileconf.h>
 #include <wx/confbase.h>
 #include <wx/textfile.h>
@@ -145,7 +145,7 @@
 #include <wx/help.h>
 #include <wx/minifram.h>
 #include "../../../External/FaceFX/Studio/Main/Inc/FxWxWrappers.h"
-#endif // WITH_FACEFX
+#endif // WITH_FACEFX_STUDIO
 
 #ifdef _WINDOWS
 #pragma pack( pop )

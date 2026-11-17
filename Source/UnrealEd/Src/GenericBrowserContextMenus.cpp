@@ -321,9 +321,9 @@ WxMBGenericBrowserContext_Skeletal::WxMBGenericBrowserContext_Skeletal()
 {
 	Append(IDMN_ObjectContext_Editor,*LocalizeUnrealEd("AnimSetViewer"),TEXT("")); 
 	CreateNewPhysicsAssetItem = Append(IDMN_ObjectContext_CreateNewPhysicsAsset,*LocalizeUnrealEd("CreateNewPhysicsAsset"),TEXT("")); 
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
 	CreateNewFaceFXAssetItem = Append(IDMN_ObjectContext_CreateNewFaceFXAsset, *LocalizeUnrealEd("CreateNewFaceFXAsset"), TEXT(""));
-#endif // WITH_FACEFX
+#endif // WITH_FACEFX_STUDIO
 	AppendObjectMenu();
 }
 

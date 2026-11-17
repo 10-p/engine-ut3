@@ -9,7 +9,7 @@
 #ifndef UnFaceFXNode_H__
 #define UnFaceFXNode_H__
 
-#include "../../../External/FaceFX/FxSDK/Inc/FxGenericTargetNode.h"
+#include "FxGenericTargetNode.h"
 
 using OC3Ent::Face::FxBool;
 using OC3Ent::Face::FxGenericTargetNode;

@@ -334,6 +334,7 @@ AB_EXEC=pin.txt tools/dev/ab-frames.sh 5 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -
 | Tool | What it does |
 |---|---|
 | `tools/dev/map-census.sh <tree> [seconds] [pattern]` | starts a bot match on every map of a retail-mode tree (null renderer; a Linux tree runs natively) and tabulates start, errors and warnings. `CENSUS_RENDER=1` draws the maps with the tree's renderer on a display, counts OpenGL errors and grows the tree's program pair list |
+| `tools/dev/facefx-test.sh [tree]` | plays a line of FaceFX on retail's exe and ours with a fixed time step (the mutator `UT3NativesTest.FaceFXTest`) and compares the face bones frame by frame |
 | `tools/dev/script-vm-diff.sh [tree]` | runs the test commandlets of retail's `UnrealScriptTest.u` under retail's exe and ours and compares what they print |
 | `tools/dev/mod-install.sh <tree> <folder>` | links a mod from `../ut3-mods` into the tree's user folder (`<tree>/User`); run the game with `-USERDIR=..\User` |
 | `tools/dev/gl-frames.sh <display> <quality> <seconds> <url>` | frames of the OpenGL renderer from the engine's frame dump, compared with the Direct3D frames `ab-frames.sh` made for the same view |
@@ -353,7 +354,9 @@ AB_EXEC=pin.txt tools/dev/ab-frames.sh 5 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -
 the OpenAL 1.1 headers. `tools/dev/vendor-thirdparty.py` records where each came from (`tools/dev/vendor-zstd.sh`
 for Zstandard 1.5.7, `tools/dev/vendor-texencoders.sh` for the two texture encoders). FCollada 1.14 with its libxml2,
 for the editor builds, is the March 2007 drop's `External/FCollada-1.14` without its tests and samples, with the
-changes `docs/porting/LOG.md` lists ("COLLADA import and export"). Binary-only and used by `windows-ref` alone:
+changes `docs/porting/LOG.md` lists ("COLLADA import and export"). The FaceFX SDK 1.74 (`Thirdparty/FaceFX`, every
+preset) and SpeedTreeRT 4.1 (`Thirdparty/SpeedTree`) are proprietary sources; each folder's README says where it
+came from. Binary-only and used by `windows-ref` alone:
 `Thirdparty/DirectX9` (D3DX headers, import library made from a `.def`), `Thirdparty/PhysX2` (headers and
 libraries) and `Thirdparty/SDL2` (SDL 2.30.2's headers, Win32 import library and DLL; the Linux build uses the
 system's SDL 2).

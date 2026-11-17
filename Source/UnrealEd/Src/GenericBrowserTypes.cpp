@@ -43,10 +43,10 @@
 #include "LensFlareEditor.h"
 #include "TrackableWindow.h"
 
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
 	#include "../../../External/FaceFX/Studio/Main/Inc/FxStudioApp.h"
 	#include "../FaceFX/FxRenderWidgetUE3.h"
-#endif // WITH_FACEFX
+#endif // WITH_FACEFX_STUDIO
 
 #include "../../Launch/Resources/resource.h"
 
@@ -2332,13 +2332,13 @@ void UGenericBrowserType_FaceFXAsset::Init()
 	SupportInfo.AddItem(FGenericBrowserTypeInfo(UFaceFXAsset::StaticClass(), FColor(200,128,128), new WxMBGenericBrowserContext_FaceFXAsset, 0, this));
 }
 
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
 extern OC3Ent::Face::FxStudioMainWin* GFaceFXStudio;
-#endif // WITH_FACEFX
+#endif // WITH_FACEFX_STUDIO
 
 UBOOL UGenericBrowserType_FaceFXAsset::ShowObjectEditor( UObject* InObject )
 {
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
 	UFaceFXAsset* FaceFXAsset = Cast<UFaceFXAsset>(InObject);
 	if( FaceFXAsset )
 	{
@@ -2388,13 +2388,13 @@ UBOOL UGenericBrowserType_FaceFXAsset::ShowObjectEditor( UObject* InObject )
 			wxMessageBox(wxString(TEXT("The FaceFX Asset does not reference a Skeletal Mesh.  Use the AnimSet Viewer to set a Skeletal Mesh's FaceFXAsset property.")), wxString(TEXT("FaceFX")));
 		}
 	}
-#endif // WITH_FACEFX
+#endif // WITH_FACEFX_STUDIO
 	return 0;
 }
 
 UBOOL UGenericBrowserType_FaceFXAsset::ShowObjectProperties( UObject* InObject )
 {
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
 	WxPropertyWindowFrame* ObjectPropertyWindow = NULL;
 	OC3Ent::Face::FxStudioMainWin* FaceFXStudio = 
 		static_cast<OC3Ent::Face::FxStudioMainWin*>(OC3Ent::Face::FxStudioApp::GetMainWindow());
@@ -2415,7 +2415,7 @@ UBOOL UGenericBrowserType_FaceFXAsset::ShowObjectProperties( UObject* InObject )
 #else
 	WxPropertyWindowFrame* ObjectPropertyWindow = new WxPropertyWindowFrame;
 	ObjectPropertyWindow->Create(GApp->EditorFrame, -1, TRUE, GUnrealEd);
-#endif // WITH_FACEFX
+#endif // WITH_FACEFX_STUDIO
 	if( ObjectPropertyWindow )
 	{
 		ObjectPropertyWindow->SetSize(64,64, 350,600);
@@ -2427,7 +2427,7 @@ UBOOL UGenericBrowserType_FaceFXAsset::ShowObjectProperties( UObject* InObject )
 
 UBOOL UGenericBrowserType_FaceFXAsset::ShowObjectProperties( const TArray<UObject*>& InObjects )
 {
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
     WxPropertyWindowFrame* ObjectPropertyWindow = NULL;
 	OC3Ent::Face::FxStudioMainWin* FaceFXStudio = 
 		static_cast<OC3Ent::Face::FxStudioMainWin*>(OC3Ent::Face::FxStudioApp::GetMainWindow());
@@ -2448,7 +2448,7 @@ UBOOL UGenericBrowserType_FaceFXAsset::ShowObjectProperties( const TArray<UObjec
 #else
 	WxPropertyWindowFrame* ObjectPropertyWindow = new WxPropertyWindowFrame;
 	ObjectPropertyWindow->Create(GApp->EditorFrame, -1, TRUE, GUnrealEd);
-#endif // WITH_FACEFX
+#endif // WITH_FACEFX_STUDIO
 	if( ObjectPropertyWindow )
 	{
 		ObjectPropertyWindow->SetSize(64,64, 350,600);
@@ -2460,7 +2460,7 @@ UBOOL UGenericBrowserType_FaceFXAsset::ShowObjectProperties( const TArray<UObjec
 
 void UGenericBrowserType_FaceFXAsset::InvokeCustomCommand( INT InCommand, UObject* InObject )
 {
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
 	WxGenericBrowser* GenericBrowser = static_cast<WxGenericBrowser*>(GUnrealEd->GetBrowserManager()->GetBrowserPane(TEXT("GenericBrowser")));
 	UFaceFXAsset* FaceFXAsset = Cast<UFaceFXAsset>(InObject);
 	if( GenericBrowser && FaceFXAsset )
@@ -2592,7 +2592,7 @@ void UGenericBrowserType_FaceFXAsset::InvokeCustomCommand( INT InCommand, UObjec
 			}
 		}
 	}
-#endif // WITH_FACEFX
+#endif // WITH_FACEFX_STUDIO
 }
 
 /*------------------------------------------------------------------------------
@@ -2606,7 +2606,7 @@ void UGenericBrowserType_FaceFXAnimSet::Init()
 
 UBOOL UGenericBrowserType_FaceFXAnimSet::ShowObjectEditor( UObject* InObject )
 {
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
 	UFaceFXAnimSet* FaceFXAnimSet = Cast<UFaceFXAnimSet>(InObject);
 	if( FaceFXAnimSet )
 	{
@@ -2664,20 +2664,20 @@ UBOOL UGenericBrowserType_FaceFXAnimSet::ShowObjectEditor( UObject* InObject )
 			wxMessageBox(wxString(TEXT("The FaceFX AnimSet does not reference a FaceFX Asset.  Right click the FaceFX AnimSet and use the property editor to set the FaceFXAsset property.")), wxString(TEXT("FaceFX")));
 		}
 	}
-#endif // WITH_FACEFX
+#endif // WITH_FACEFX_STUDIO
 	return 0;
 }
 
 void UGenericBrowserType_FaceFXAnimSet::InvokeCustomCommand( INT InCommand, UObject* InObject )
 {
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
 	WxGenericBrowser* GenericBrowser = static_cast<WxGenericBrowser*>(GUnrealEd->GetBrowserManager()->GetBrowserPane(TEXT("GenericBrowser")));
 	UFaceFXAnimSet* FaceFXAnimSet = Cast<UFaceFXAnimSet>(InObject);
 	if( GenericBrowser && FaceFXAnimSet )
 	{
 		//@todo Implement this!
 	}
-#endif // WITH_FACEFX
+#endif // WITH_FACEFX_STUDIO
 }
 
 /*------------------------------------------------------------------------------

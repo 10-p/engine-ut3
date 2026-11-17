@@ -794,7 +794,8 @@ void UActorComponent::UpdateComponent(FSceneInterface* InScene,AActor* InOwner,c
 		else if(bNeedsReattach)
 		{
 			// Reattach the component if it has changed since it was last updated.
-			ConditionalDetach();
+			// (attached again at once: a skeletal mesh keeps its FaceFX instance and the animation it plays)
+			ConditionalDetach( TRUE );
 			ConditionalAttach(InScene,InOwner,InLocalToWorld);
 		}
 		else if(bNeedsUpdateTransform)

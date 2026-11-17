@@ -13,7 +13,7 @@
 #include "Properties.h"
 #include "GenericBrowser.h"
 
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
 using namespace OC3Ent;
 using namespace Face;
 #endif
@@ -153,7 +153,7 @@ UBOOL UUnrealEdEngine::Exec( const TCHAR* Stream, FOutputDevice& Ar )
 	}
 	else if( ParseCommand(&Str,TEXT("UNMOUNTALLFACEFX")) )
 	{
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
 		for( TObjectIterator<UFaceFXAsset> It; It; ++It )
 		{
 			UFaceFXAsset* Asset = *It;
@@ -178,7 +178,7 @@ UBOOL UUnrealEdEngine::Exec( const TCHAR* Stream, FOutputDevice& Ar )
 				}
 			}
 		}
-#endif // WITH_FACEFX
+#endif // WITH_FACEFX_STUDIO
 
 		return TRUE;
 	}

@@ -1403,7 +1403,7 @@ void WxAnimSetViewer::NotifyPreChange( void* Src, UProperty* PropertyAboutToChan
 			if( SelectedSkelMesh && SelectedSkelMesh->FaceFXAsset )
 			{
 				SelectedSkelMesh->FaceFXAsset->DefaultSkelMesh = NULL;
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
 				OC3Ent::Face::FxActor* Actor = SelectedSkelMesh->FaceFXAsset->GetFxActor();
 				if( Actor )
 				{
@@ -1425,7 +1425,7 @@ void WxAnimSetViewer::NotifyPostChange( void* Src, UProperty* PropertyThatChange
 			if( SelectedSkelMesh && SelectedSkelMesh->FaceFXAsset )
 			{
 				SelectedSkelMesh->FaceFXAsset->DefaultSkelMesh = SelectedSkelMesh;
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
 				OC3Ent::Face::FxActor* Actor = SelectedSkelMesh->FaceFXAsset->GetFxActor();
 				if( Actor )
 				{

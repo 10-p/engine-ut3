@@ -5,12 +5,12 @@
 
 #if WITH_FACEFX
 
-#include "../../../External/FaceFX/FxSDK/Inc/FxSDK.h"
-#include "../../../External/FaceFX/FxSDK/Inc/FxMemory.h"
-#include "../../../External/FaceFX/FxSDK/Inc/FxActor.h"
-#include "../../../External/FaceFX/FxSDK/Inc/FxActorInstance.h"
-#include "../../../External/FaceFX/FxSDK/Inc/FxArchiveStoreFile.h"
-#include "../../../External/FaceFX/FxSDK/Inc/FxArchiveStoreMemory.h"
+#include "FxSDK.h"
+#include "FxMemory.h"
+#include "FxActor.h"
+#include "FxActorInstance.h"
+#include "FxArchiveStoreFile.h"
+#include "FxArchiveStoreMemory.h"
 
 // Set this to 1 to log FaceFX performance timing data to the log.
 #define LOG_FACEFX_PERF 0

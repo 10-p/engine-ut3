@@ -71,6 +71,11 @@ ut3_package(Core PCH Inc/CorePrivate.h
   DEPENDS zlib lzopro png zstddec
 )
 
+# Engine.h, which some of Core's files read (the Unix platform's through IpDrv), names the FaceFX SDK's headers.
+if(UT3_WITH_FACEFX)
+  target_include_directories(Core PRIVATE ${CMAKE_SOURCE_DIR}/Thirdparty/FaceFX/FxSDK/Inc)
+endif()
+
 # With Direct3D the SSE math header takes its matrix inverse from D3DX, as Epic's build does.
 if(TARGET d3dx9)
   target_link_libraries(Core PUBLIC d3dx9)

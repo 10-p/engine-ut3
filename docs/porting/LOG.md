@@ -1305,3 +1305,47 @@ were drawn in the middle of the collection. On Windows an invalidation only asks
 `FSDL2Viewport::InvalidateDisplay` now does the same: the client's tick draws it. Open: after that assertion the
 editor did not end (twice, the process stayed); five tries at an error in a collection and in a draw ended as
 they should (BLOCKERS.md).
+
+## FaceFX
+
+FaceFX is the facial animation SDK of OC3 Entertainment the engine's FaceFX code was written for. Retail UT3 runs
+1.71, of which there is no source; the May 2011 drop has 1.74 (`External/FaceFX/FxSDK`), which is vendored in
+`Thirdparty/FaceFX` unchanged and built for every preset (`UT3_WITH_FACEFX`, `Thirdparty/FaceFX/README.md`). The
+engine's glue includes its headers by name. FaceFX Studio, the editor's FaceFX window, stays out (WORKLIST.md, 25):
+UnrealEd's Studio code now sits under `WITH_FACEFX_STUDIO`, which is 0.
+
+What retail does with it: nothing plays a FaceFX animation. A scan of the name tables of all 1,116 packages of the
+install and of the mods (`SeqAct_PlayFaceFXAnim`, `InterpTrackFaceFX`, `AnimNotify_PlayFaceFxAnim`, `FaceFXAnimSet`,
+`FaceFXAsset`; most retail packages are LZO-compressed, so a text search does not see inside them) finds FaceFX data
+in `Characters/CH_TwinSouls_Cine.upk` alone: the faces of Bishop, Jester, Othello and Reaper with the 23 animation
+sets of the campaign's cut-scenes, which retail shows as movies. Jester's face is also in UTFrontEnd, DM-HeatRay and
+CTF-Strident (a cinematic mesh placed there), where it is loaded and never animated. No mod of the corpus has any.
+So FaceFX shows in no retail scene; it has to load those assets and play what a mod or a new map asks of it.
+
+The test (`tools/dev/facefx-test.sh`, the mutator `UT3NativesTest.FaceFXTest`): DM-Deck with the mutator, on
+retail's exe under wine and on ours, both with `-BENCHMARK`, so that every frame is 1/30 s. Once the match has
+begun, an actor plays Reaper's first line of the intro (`Reaper_Cine_Intro`, group `Reaper_Cine_Intro`, animation
+`Bishop_Provide_Cover`) on his cinematic mesh and logs every frame whether FaceFX plays, its clock, and where eight
+face bones are (head, jaw, lips, a lip corner each side, an eyelid, a brow, the tongue). Result: both play the line
+for 290 frames and stop on the same frame; the clocks are equal; of 2,700 logged bone positions and rotations per
+side, 2,692 agree to the last digit kept or within 2 of it (thousandths of a unit, ten-thousandths of a rotation),
+the other 8 within 6. 1.74 plays retail's 1.71 data as retail does. Our Windows build (`windows-ref`, under wine,
+drawing) gives the same numbers within 3 for the 54 frames it reached in the time allowed.
+
+Found on the way:
+
+- The face moved for one frame and then stood still. On the first frame FaceFX's material parameters give the mesh
+  a material instance of its own (`FFaceFXMaterialParameterProxy`), which asks for a reattachment at the end of the
+  tick; `UActorComponent::UpdateComponent` detached the component as for good, and a skeletal mesh deletes its
+  FaceFX instance, with the animation it plays, when it is detached for good. Retail goes on playing. That detach
+  now says it is followed by an attach at once, as Epic's 2011 code has it; only the skeletal mesh's FaceFX branch
+  reads that flag.
+- The match's start stops what is playing: the line, started at load, stops three frames before `START MATCH` on
+  both executables, which is why the test starts it after.
+- A dedicated server reads `-BENCHMARK` only after it has run (the server runs inside `PreInit`, the switch is read
+  further on, in Epic's order and in retail's exe, whose only reference to the string is next to `DUMPMOVIE` and
+  `NOINI` as in the source), so a server's frames follow the clock with either executable. Retail's server stepped
+  33.3 ms every frame of the test; ours took 36 to 43 ms once in about every 30 frames, and its clock was 48 ms ahead
+  after 240 (BLOCKERS.md). With servers the two faces drifted apart for that reason alone.
+- The Windows build linked Epic's prebuilt library through a `#pragma comment(lib)` in the glue; with the library
+  built from source the glue leaves those lines out (`UT3_FACEFX_FROM_SOURCE`, as SpeedTree's glue does).

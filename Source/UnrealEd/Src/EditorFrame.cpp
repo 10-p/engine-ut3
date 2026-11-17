@@ -36,9 +36,9 @@
 #include "UnEdTran.h"
 #include "DlgGenericComboEntry.h"
 
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
 	#include "../../../External/FaceFX/Studio/Main/Inc/FxStudioApp.h"
-#endif // WITH_FACEFX
+#endif // WITH_FACEFX_STUDIO
 
 ////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1694,12 +1694,12 @@ void WxEditorFrame::OnClose( wxCloseEvent& InEvent )
 
         // If a FaceFX Studio window is open we need to make sure it is closed in
 	// a certain way so that it can prompt the user to save changes.
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
 	if( OC3Ent::Face::FxStudioApp::GetMainWindow() )
 	{
 		OC3Ent::Face::FxStudioApp::GetMainWindow()->ProcessEvent(InEvent);
 	}
-#endif // WITH_FACEFX
+#endif // WITH_FACEFX_STUDIO
 
 	// if this returns false, then we don't want to actually shut down, and we should go back to 
 	// true means to save the map (this way all package failures are handled the same)

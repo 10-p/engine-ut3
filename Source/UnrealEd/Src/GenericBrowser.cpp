@@ -24,10 +24,10 @@
 #include "LocalizationExport.h"
 #include "DlgGenericComboEntry.h"
 
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
 #include "../../../External/FaceFX/Studio/Main/Inc/FxStudioApp.h"
 #include "../FaceFX/FxRenderWidgetUE3.h"
-#endif // WITH_FACEFX
+#endif // WITH_FACEFX_STUDIO
 
 #define _GB_SCROLL_SPEED	50
 
@@ -1631,7 +1631,7 @@ void WxGenericBrowser::OnFileOpen( wxCommandEvent& In )
 	((WxMBGenericBrowser*)MenuBar)->MRUList->UpdateMenu();
 }
 
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
 /**
  * If FaceFX is open, gives the user the option to close it.
  *
@@ -1700,7 +1700,7 @@ UBOOL WxGenericBrowser::AllowPackageSave( UPackage* PackageToSave )
  */
 UBOOL WxGenericBrowser::SavePackages(const TArray<UPackage*>& InPackages, UBOOL bUnloadPackagesAfterSave)
 {
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
 	// FaceFX must be closed before saving.
 	if ( !CloseFaceFX() )
 	{
@@ -1820,7 +1820,7 @@ UBOOL WxGenericBrowser::SavePackages(const TArray<UPackage*>& InPackages, UBOOL 
 */
 UBOOL WxGenericBrowser::SaveAsSelectedPackages()
 {
-#if WITH_FACEFX
+#if WITH_FACEFX_STUDIO
 	// FaceFX must be closed before saving.
 	if ( !CloseFaceFX() )
 	{
