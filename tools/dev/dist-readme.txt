@@ -1,5 +1,3 @@
-Unreal Tournament 3 on engine-ut3 (Windows and Linux, 32-bit)
-==============================================================
 Build @COMMIT@ of @DATE@. The game's content is the retail game's (patch 2.1 with the Titan Pack), unmodified.
 The executables are built from one portable source with Clang; they replace retail's UT3.exe and nothing else.
 
@@ -22,10 +20,16 @@ No product key is asked for: the key only existed for the GameSpy service, which
 What to expect
 --------------
 Works: the menus, Instant Action and Campaign start, all 66 maps, bots, the HUD, sound (OpenAL), published mods
-(see below), SpeedTree trees, physics (PhysX 2.7 on Windows; on Linux PhysX 3.4 behind the same calls: vehicles
-drive and ragdolls fall, handling is close to Windows' but not identical, and there is no cloth).
-Not there yet: online play and the server browser (LAN only), movies (start-up, loading screens and campaign
-cinematics are skipped), facial animation, game controllers.
+(see below), SpeedTree trees, facial animation (FaceFX), the movies (the start-up logos, the loading screens and
+the campaign's cinematics with their subtitles: retail's Bink files, decoded by FFmpeg), physics (PhysX 2.7 on
+Windows; on Linux PhysX 3.4 behind the same calls: vehicles drive and ragdolls fall, handling is close to Windows'
+but not identical, and there is no cloth).
+Not there yet: online play and the server browser (LAN only), game controllers.
+
+Every character and every chapter of the campaign can be offered from the start, without playing for them:
+  -ini:Game:[UTGame.UTProfileSettings]:bUnlockAll=True     for one run (or bUnlockAll=True in that section of
+                                                            UTGame\Config\UTGame.ini to keep it)
+Nothing is written into the profile: without the switch the profile's own progress applies again.
 
 Vehicles (physics)
 ------------------
