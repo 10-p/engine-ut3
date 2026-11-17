@@ -13,7 +13,8 @@
 //   UT3_BOOT_KEEP_PROFILE=1  keep the browser profile (the OPFS package cache) for the next run
 //   UT3_BOOT_STEPS  what to do once the world is up and UT3_BOOT_AFTER has passed, steps divided by ';':
 //                     wait <seconds> | size <w>x<h> (the browser's viewport) | key <Name> (Playwright's key names)
-//                     | keydown <Name> | keyup <Name> | click <x> <y> (in the canvas) | move <dx> <dy> (relative,
+//                     | keydown <Name> | keyup <Name> | click <x> <y> (in the canvas) | pageclick <x> <y> (in the page)
+//                     | move <dx> <dy> (relative,
 //                     in ten small moves) | exec <console command> (its output is logged) | shot <name>
 //                     | lock (says whether the pointer is locked to the canvas)
 //                     | profile <seconds> <name> (the browser's CPU profile of every thread, as
@@ -26,6 +27,7 @@
 //   UT3_BOOT_ENGINE    a folder holding SDLLaunch.js and SDLLaunch.wasm to run in place of the root's (another
 //                      build tree's web folder: for comparing builds)
 //   UT3_BOOT_INJECT    a script appended to the glue bundle the page loads, so that it runs on the engine's thread
+//   UT3_BOOT_READY     the log line (a regular expression) after which the steps run   (default a world up for play)
 //   UT3_BOOT_VIEWPORT  the browser's viewport at the start, <w>x<h>    (default 1024x768)
 //   UT3_BOOT_DPR       the device pixel ratio                           (default 1)
 //   UT3_BOOT_EARLY_SIZE  viewport sizes <w>x<h>,... set one after the other, 1.5 s apart, right after Start
@@ -47,6 +49,7 @@ const KEEP = process.env.UT3_BOOT_KEEP_PROFILE === '1';
 const [VIEW_W, VIEW_H] = (process.env.UT3_BOOT_VIEWPORT || '1024x768').split('x').map((v) => parseInt(v, 10));
 const DPR = parseFloat(process.env.UT3_BOOT_DPR || '1');
 const STEPS = (process.env.UT3_BOOT_STEPS || '').split(';').map((x) => x.trim()).filter(Boolean);
+const READY = new RegExp(process.env.UT3_BOOT_READY || 'Bringing World .* up for play');
 
 const { chromium } = require(path.join(FE, 'node_modules', '@playwright', 'test'));
 const { GPU_LAUNCH_ARGS } = require(path.join(FE, 'packages', 'e2e', 'lib', 'gpu.js')); // also drops DISPLAY
@@ -166,7 +169,7 @@ async function waitForServer(url, ms) {
     const CRASH = /^Critical: |RuntimeError|Aborted\(|memory access out of bounds|unreachable|table index is out of bounds|Assertion failed|appError|WasmFS hook fired|\[SHELL\].*crash/i;
     const onLine = (kind, text) => {
         log(kind, text);
-        if (!state.world && /Bringing World .* up for play/.test(text)) state.world = Date.now();
+        if (!state.world && READY.test(text)) state.world = Date.now();
         if (!state.crash && CRASH.test(text)) state.crash = { at: Date.now(), text };
         if (/frames [\d.]+ fps; frame ms/.test(text)) state.fpsLine = text;
         if (/The viewport follows the canvas/.test(text)) say(text);
@@ -275,8 +278,8 @@ async function waitForServer(url, ms) {
                     } else if (verb === 'key') await page.keyboard.press(arg);
                     else if (verb === 'keydown') await page.keyboard.down(arg);
                     else if (verb === 'keyup') await page.keyboard.up(arg);
-                    else if (verb === 'click') {
-                        const box = await canvas.boundingBox();
+                    else if (verb === 'click' || verb === 'pageclick') {
+                        const box = verb === 'click' ? await canvas.boundingBox() : { x: 0, y: 0 };
                         mx = box.x + parseFloat(rest[0]);
                         my = box.y + parseFloat(rest[1]);
                         await page.mouse.move(mx - 1, my);

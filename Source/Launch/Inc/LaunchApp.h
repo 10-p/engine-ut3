@@ -36,6 +36,10 @@ public:
 	virtual int		OnRun();
 	/** The toolkit asks for the main loop to end (the last window closed). */
 	virtual void	ExitMainLoop();
+#if PLATFORM_WEB
+	/** In a page: one turn of the main loop, called by the page's event loop; FALSE once the editor is to end. */
+	UBOOL			WebFrame();
+#endif
 #endif
 
 protected:

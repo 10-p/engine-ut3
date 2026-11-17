@@ -515,10 +515,10 @@ void USDL2Client::Tick( FLOAT DeltaTime )
 		}
 	}
 
-	// Cleanup viewports that have been destroyed.
+	// Cleanup viewports that have been destroyed (a page's view without a window is destroyed once it has no client).
 	for(INT ViewportIndex = 0;ViewportIndex < Viewports.Num();ViewportIndex++)
 	{
-		if(!Viewports(ViewportIndex)->GetWindow())
+		if(!Viewports(ViewportIndex)->GetWindow() && !(Viewports(ViewportIndex)->IsPageChild() && Viewports(ViewportIndex)->GetClient()))
 		{
 			delete Viewports(ViewportIndex);
 			Viewports.Remove(ViewportIndex--);
@@ -539,7 +539,14 @@ FViewportFrame* USDL2Client::CreateViewportFrame(FViewportClient* ViewportClient
 //
 FViewport* USDL2Client::CreateWindowChildViewport(FViewportClient* ViewportClient,void* ParentWindow,UINT SizeX,UINT SizeY,INT InPosX,INT InPosY)
 {
+#if PLATFORM_WEB
+	GSDL2MakingPageChild = TRUE;
+	FViewport* Viewport = new FSDL2Viewport(this,ViewportClient,TEXT(""),SizeX,SizeY,0,InPosX,InPosY,NULL);
+	GSDL2MakingPageChild = FALSE;
+	return Viewport;
+#else
 	return new FSDL2Viewport(this,ViewportClient,TEXT(""),SizeX,SizeY,0,InPosX,InPosY,ParentWindow);
+#endif
 }
 
 /** Places the window of a child viewport (FViewport::GetWindow) inside its parent's. */

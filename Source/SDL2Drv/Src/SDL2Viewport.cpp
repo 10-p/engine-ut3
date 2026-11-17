@@ -172,6 +172,7 @@ FSDL2Viewport::FSDL2Viewport(USDL2Client* InClient,FViewportClient* InViewportCl
 	,	ChildPosX(0)
 	,	ChildPosY(0)
 	,	bChildParked(FALSE)
+	,	bPageChild(FALSE)
 	,	Name(InName)
 	,	bPerformingSize(FALSE)
 	,	bWindowFullscreen(FALSE)
@@ -205,6 +206,25 @@ FSDL2Viewport::FSDL2Viewport(USDL2Client* InClient,FViewportClient* InViewportCl
 	Client->Viewports.AddItem(this);
 
 	// Creates the viewport window.
+#if PLATFORM_WEB
+	// In a page the toolkit's windows have no system window to put a child in: the engine has the page's one
+	// canvas. The first such viewport draws on it, placed over its window on the page (MoveChildWindow); the
+	// others have no window and draw nothing.
+	if( GSDL2MakingPageChild )
+	{
+		bPageChild = TRUE;
+		for( INT ViewportIndex = 0; ViewportIndex < Client->Viewports.Num(); ViewportIndex++ )
+		{
+			if( Client->Viewports(ViewportIndex) != this && Client->Viewports(ViewportIndex)->Window )
+			{
+				return;
+			}
+		}
+		// (a window is made for a size; the canvas's own is taken)
+		Resize( Max<UINT>(InSizeX,1), Max<UINT>(InSizeY,1), FALSE, InPosX, InPosY );
+		return;
+	}
+#endif
 	if( ParentWindow )
 	{
 		CreateChildWindow( Max(InPosX,0), Max(InPosY,0), InSizeX, InSizeY );
@@ -214,6 +234,10 @@ FSDL2Viewport::FSDL2Viewport(USDL2Client* InClient,FViewportClient* InViewportCl
 		Resize(InSizeX,InSizeY,InFullscreen,InPosX,InPosY);
 	}
 }
+
+#if PLATFORM_WEB
+UBOOL GSDL2MakingPageChild = FALSE;
+#endif
 
 #if SDL2_CHILD_WINDOWS
 // SDL2ChildWindowX11.cpp
@@ -285,6 +309,25 @@ void FSDL2Viewport::CreateChildWindow( INT X, INT Y, UINT NewSizeX, UINT NewSize
 
 void FSDL2Viewport::MoveChildWindow( INT X, INT Y, UINT NewSizeX, UINT NewSizeY )
 {
+#if PLATFORM_WEB
+	// (X, Y: the place on the page, in CSS pixels; the canvas lies between the toolkit's main window and its other
+	// windows, and the viewport takes the canvas's size as it does in the game's page)
+	if( bPageChild && Window )
+	{
+		MAIN_THREAD_EM_ASM({
+			var Canvas = document.getElementById('canvas');
+			if (Canvas) {
+				Canvas.style.position = 'fixed';
+				Canvas.style.left = $0 + 'px';
+				Canvas.style.top = $1 + 'px';
+				Canvas.style.width = $2 + 'px';
+				Canvas.style.height = $3 + 'px';
+				Canvas.style.zIndex = '905';
+				Canvas.style.display = ($2 > 0 && $3 > 0) ? 'block' : 'none';
+			}
+		}, X, Y, NewSizeX, NewSizeY);
+	}
+#endif
 #if SDL2_CHILD_WINDOWS
 	if( ChildXWindow == 0 || bPerformingSize )
 	{

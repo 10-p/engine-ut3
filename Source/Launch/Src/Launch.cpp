@@ -24,6 +24,10 @@
 #if HAVE_WXWIDGETS
 // use wxWidgets as a DLL
 #include <wx/evtloop.h>  // has our base callback class
+#if PLATFORM_WEB
+#include <wx/init.h>
+#include "LaunchApp.h"
+#endif
 #endif
 
 FEngineLoop	GEngineLoop;
@@ -217,6 +221,33 @@ static void WebFrame()
 #endif
 }
 
+#if HAVE_WXWIDGETS
+/** One turn of the editor's main loop, called by the page's event loop; ends the editor and the engine when asked. */
+static void WebEditorFrame()
+{
+	WxLaunchApp* App = (WxLaunchApp*)wxTheApp;
+	if( App && App->WebFrame() )
+	{
+		return;
+	}
+	emscripten_cancel_main_loop();
+	GWebLoopRuns = FALSE;
+	if( App )
+	{
+		App->OnExit();
+	}
+	wxEntryCleanup();
+	GEngineLoop.Exit();
+	appExit();
+	MAIN_THREAD_EM_ASM({
+		if (typeof window !== 'undefined') {
+			console.log('[SHELL] Engine exit requested, returning to menu');
+			setTimeout(function() { window.location.href = window.location.pathname; }, 0);
+		}
+	});
+}
+#endif
+
 /**
  * The host page's way to run a console command (the glue's ue_abi.h): the first player's commands first, then the
  * engine's. Called on the engine's thread, between frames. The text returned stays valid until the next call.
@@ -305,6 +336,18 @@ static INT GuardedMain( const TCHAR* CmdLine, HINSTANCE hInInstance, HINSTANCE h
 		// UnrealEd of game with wxWindows.
 #if _WINDOWS
 		ErrorLevel = wxEntry( hInInstance, hPrevInstance, "", nCmdShow);
+#elif PLATFORM_WEB
+		// In a page the engine's thread goes back to the browser after every frame: the toolkit is started and the
+		// application initialised here, and the page's event loop runs the main loop a turn at a time
+		// (WebEditorFrame) instead of wxEntry's loop, which would never give the browser its turn.
+		int ToolkitArgc = 1;
+		if( wxEntryStart( ToolkitArgc, GArgv ) && wxTheApp && wxTheApp->CallOnInit() )
+		{
+			GWebLoopRuns = TRUE;
+			emscripten_set_main_loop( WebEditorFrame, 0, 0 );
+			return 0;
+		}
+		ErrorLevel = 1;
 #else
 		// (the toolkit on X11, where the viewports are child windows of its windows; it gets the program's name
 		// only: the command line is the engine's)
@@ -569,6 +612,44 @@ int main(int argc, char **argv)
 	int ErrorLevel			= 0;
 	GIsStarted				= 1;
 	
+#if PLATFORM_WEB && HAVE_WXWIDGETS
+	// The page's launcher gives its URL first (the map and the player's options, or the options alone) and the
+	// engine options after it: with "editor" among those, the editor starts as "editor [map] switches", the URL's
+	// map as the editor's and its options left out (the editor reads its first word only).
+	static char* EditorArgv[256];
+	int EditorAt = 0;
+	for( int ArgIndex = 2; ArgIndex < argc && !EditorAt; ArgIndex++ )
+	{
+		EditorAt = strcasecmp( argv[ArgIndex], "editor" ) == 0 ? ArgIndex : 0;
+	}
+	if( EditorAt && argc < 256 )
+	{
+		static char EditorMap[1024];
+		int EditorArgc = 0;
+		EditorArgv[EditorArgc++] = argv[0];
+		EditorArgv[EditorArgc++] = argv[EditorAt];
+		strncpy( EditorMap, argv[1], sizeof(EditorMap) - 1 );
+		if( char* Options = strchr( EditorMap, '?' ) )
+		{
+			*Options = 0;
+		}
+		if( EditorMap[0] && !strchr( EditorMap, '=' ) )
+		{
+			EditorArgv[EditorArgc++] = EditorMap;
+		}
+		for( int ArgIndex = 2; ArgIndex < argc; ArgIndex++ )
+		{
+			if( ArgIndex != EditorAt )
+			{
+				EditorArgv[EditorArgc++] = argv[ArgIndex];
+			}
+		}
+		argc = EditorArgc;
+		argv = EditorArgv;
+		GArgc = argc;
+		GArgv = argv;
+	}
+#endif
 	FString CmdLine;
 	BuildUnixCommandLine(CmdLine, argc, argv);
 	ErrorLevel = GuardedMain( *CmdLine, NULL, NULL, 0 );

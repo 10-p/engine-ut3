@@ -25,7 +25,7 @@ source ../env.sh          # puts the tools on PATH, points every tool's state in
 | `windows-ref` | Windows i686 | The game and the editor in one `UT3.exe`, and the reference for A/B comparison: Direct3D 9 (`d3dx9_35`) and PhysX 2.7.2, both binary-only (`Thirdparty/DirectX9`, `Thirdparty/PhysX2`; each has a README), beside the SDL 2 client and the OpenGL renderer, which are its default (`Thirdparty/SDL2`: headers, import library and `SDL2.dll`). UnrealEd (`UT3_WITH_UNREALED`, wxWidgets 2.8.9 built from source, `Thirdparty/wxWidgets`): `UT3.exe editor` draws with Direct3D 9 in the Windows client's child windows. |
 | `native` | Linux i686 | Window and input on SDL 2 (`SDL2Drv`), the OpenGL renderer (`UT3GLDrv`), physics on PhysX 3.4 (`UT3_WITH_PHYSX3`), and vkd3d's HLSL compiler (`UT3_WITH_VKD3D`, `Thirdparty/vkd3d`) for materials no shader cache holds. ALAudio is built. |
 | `native-ed` | Linux i686 | `native` with UnrealEd: the editor, `UT3 editor [map]`, on wxWidgets 3.1.5 for GTK 3, which is built outside the repository first (`tools/dev/build-wx3.sh`, see "The editor"). |
-| `wasm-ed` | WebAssembly | the page build with UnrealEd, on the WebAssembly port of wxWidgets 3.1.5 (wxUniversal drawn on canvases), built outside the repository first (`tools/dev/build-wx3-wasm.sh`, see "The editor"). It compiles and links; it does not run in a page yet. Nothing of it is in the Windows or the Linux build. |
+| `wasm-ed` | WebAssembly | the page build with UnrealEd, on the WebAssembly port of wxWidgets 3.1.5 (wxUniversal drawn on canvases), built outside the repository first (`tools/dev/build-wx3-wasm.sh`, see "The editor"). It starts in a page and its frames take the pointer; the views are not finished. Nothing of it is in the Windows or the Linux build. |
 
 ```
 cmake --preset windows-min
@@ -279,7 +279,17 @@ tools/dev/build-wx3-wasm.sh      # about ten minutes; the script says what it pa
 cmake --preset wasm-ed && cmake --build build-wasm-ed -j 7     # -> build-wasm-ed/web/SDLLaunch.{js,wasm}
 ```
 
-It links; it is not run yet (`docs/porting/analysis/editor.md`, "The web"). After a change to UnrealEd's sources,
+A page for it is assembled beside the game's served page (the game's page with the editor's engine and Epic's
+layouts and pictures under `Binaries`):
+
+```
+tools/web/editor-page.sh         # -> ../frontend/serve-web-ut3-ed
+UT3_BOOT_ROOT=$PWD/../frontend/serve-web-ut3-ed UT3_BOOT_OPTS='editor -log' UT3_BOOT_READY='OpenGL program cache:' \
+  UT3_BOOT_STEPS='shot ui' tools/web/page-boot.sh
+```
+
+The editor's frames are drawn and take the pointer; what is open is in `docs/porting/analysis/editor.md`, "The web".
+After a change to UnrealEd's sources,
 `native-ed` and `windows-ref` are rebuilt and walked as well: the web editor must never cost those two anything.
 
 ### Both

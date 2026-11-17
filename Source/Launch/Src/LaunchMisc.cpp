@@ -201,6 +201,43 @@ void WxLaunchApp::ExitMainLoop()
 {
 	bExitMainLoop = TRUE;
 }
+
+#if PLATFORM_WEB
+#include <emscripten.h>
+
+/**
+ * One turn of the main loop above, for a page, where the engine's thread goes back to the browser after every frame:
+ * a frame of the engine, then the toolkit's events (the page's input reaches this thread between frames), its
+ * painting and its idle work, as the toolkit's own loop does them in a page (ProcessEvents, src/wasm/evtloop.cpp).
+ */
+UBOOL WxLaunchApp::WebFrame()
+{
+	static wxEventLoop* Loop = NULL;
+	if( Loop == NULL )
+	{
+		bExitMainLoop = FALSE;
+		Loop = new wxEventLoop;
+		wxEventLoopBase::SetActive( Loop );
+		// (the top window fills the page, as the toolkit's loop sizes it when it starts)
+		if( !wxTopLevelWindows.empty() )
+		{
+			const int Width = MAIN_THREAD_EM_ASM_INT({ return window.innerWidth; });
+			const int Height = MAIN_THREAD_EM_ASM_INT({ return window.innerHeight; });
+			wxTopLevelWindows.front()->SetSize( 0, 0, Width, Height );
+			wxTopLevelWindows.front()->Refresh();
+		}
+	}
+	if( GIsRequestingExit || bExitMainLoop )
+	{
+		return FALSE;
+	}
+	TickUnreal();
+	ProcessPendingEvents();
+	Paint();
+	ProcessIdle();
+	return !GIsRequestingExit && !bExitMainLoop;
+}
+#endif
 #endif
 
 /**

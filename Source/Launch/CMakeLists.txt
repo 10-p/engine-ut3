@@ -134,9 +134,19 @@ if(EMSCRIPTEN)
   # (the Node host's options, set by ut3_game for every wasm executable, do not belong here; the property also
   # held the options every wasm link gets, which go back in)
   set_property(TARGET ${_PAGE} PROPERTY LINK_OPTIONS "")
+  if(UT3_WITH_UNREALED)
+    # The editor's page: the toolkit's page script (installed beside its wx-config by tools/dev/build-wx3-wasm.sh)
+    # and the elements it draws on.
+    get_filename_component(_WX_PREFIX ${UT3_WX_CONFIG} DIRECTORY)
+    set(_WX_JS ${_WX_PREFIX}/../share/wx-wasm/wx.js)
+    target_link_options(${_PAGE} PRIVATE "SHELL:--pre-js ${_WX_JS}" "SHELL:--pre-js ${CMAKE_SOURCE_DIR}/tools/web/editor-shell.js")
+    # (what the toolkit's script takes from the module besides the page build's own list)
+    set(_PAGE_RUNTIME_EXTRA ",'HEAP8','HEAP32','ccall'")
+    set_property(TARGET ${_PAGE} APPEND PROPERTY LINK_DEPENDS ${_WX_JS} ${CMAKE_SOURCE_DIR}/tools/web/editor-shell.js)
+  endif()
   target_link_options(${_PAGE} PRIVATE -pthread -fwasm-exceptions ${_PAGE_OPT} ${_PAGE_FLAGS}
     "-sEXPORTED_FUNCTIONS=['_main','_malloc','_free','_close','_ue_exec_command','_wasmfs_create_jsimpl_backend','_wasmfs_create_file','_ufront_wasmfs_register','_ufront_wasmfs_set_pending']"
-    "-sEXPORTED_RUNTIME_METHODS=['callMain','stringToUTF8','UTF8ToString','HEAPU8','stackSave','stackAlloc','stackRestore','lengthBytesUTF8','PThread','FS']"
+    "-sEXPORTED_RUNTIME_METHODS=['callMain','stringToUTF8','UTF8ToString','HEAPU8','stackSave','stackAlloc','stackRestore','lengthBytesUTF8','PThread','FS'${_PAGE_RUNTIME_EXTRA}]"
     "-sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=['$ueWorkerBoot']"
     "SHELL:--pre-js ${CMAKE_SOURCE_DIR}/tools/web/crash-report.js"
     "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/wasmfs-shim.js"

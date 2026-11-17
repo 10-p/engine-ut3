@@ -939,7 +939,17 @@ void WxLevelViewportWindow::OnSize( wxSizeEvent& InEvent )
 		rc.height -= WxLevelViewportToolBar::GetToolbarHeight();
 
 		ToolBar->SetSize( rc.GetWidth(), WxLevelViewportToolBar::GetToolbarHeight() );
-		::SetWindowPos( (HWND)Viewport->GetWindow(), HWND_TOP, rc.GetLeft()+1, rc.GetTop()+1, rc.GetWidth()-2, rc.GetHeight()-2, SWP_SHOWWINDOW );
+		// (none when it could not be made)
+		if( Viewport )
+		{
+#if PLATFORM_WEB
+			// (in a page the viewport's window lies over the page, not inside this window: the place on the page)
+			const wxPoint OnPage = ClientToScreen( wxPoint( rc.GetLeft()+1, rc.GetTop()+1 ) );
+			::SetWindowPos( (HWND)Viewport->GetWindow(), HWND_TOP, OnPage.x, OnPage.y, rc.GetWidth()-2, rc.GetHeight()-2, SWP_SHOWWINDOW );
+#else
+			::SetWindowPos( (HWND)Viewport->GetWindow(), HWND_TOP, rc.GetLeft()+1, rc.GetTop()+1, rc.GetWidth()-2, rc.GetHeight()-2, SWP_SHOWWINDOW );
+#endif
+		}
 	}
 	InEvent.Skip();
 }

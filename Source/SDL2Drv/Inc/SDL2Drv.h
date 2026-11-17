@@ -14,6 +14,11 @@
 
 class FSDL2Viewport;
 
+#if PLATFORM_WEB
+/** Set while USDL2Client::CreateWindowChildViewport makes a viewport in a page (the editor's views). */
+extern UBOOL GSDL2MakingPageChild;
+#endif
+
 /** Extra SDL_WindowFlags for the windows viewports create; a renderer that needs its own kind of window sets them. */
 extern Uint32 GSDL2WindowFlags;
 
@@ -178,6 +183,8 @@ public:
 	void ParentWindowChanged( UBOOL bGone );
 	/** Places the window of a child viewport inside its parent's, and gives the viewport that size. */
 	void MoveChildWindow( INT X, INT Y, UINT NewSizeX, UINT NewSizeY );
+	/** In a page: whether this is one of the editor's views (bPageChild). */
+	UBOOL IsPageChild() const { return bPageChild; }
 	/** A child viewport takes the keyboard, wherever the pointer goes, until a window of the toolkit is clicked. */
 	void TakeKeyboard();
 	FViewportClient* GetClient() const { return ViewportClient; }
@@ -200,6 +207,8 @@ private:
 	INT						ChildPosX;
 	INT						ChildPosY;
 	UBOOL					bChildParked;
+	/** In a page: a viewport inside a window of the toolkit (the editor's views), which has no system window there. */
+	UBOOL					bPageChild;
 	FString					Name;
 
 	UBOOL					bPerformingSize;	// TRUE when the game is resizing inside Resize()

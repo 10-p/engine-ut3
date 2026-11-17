@@ -35,6 +35,16 @@ grep -q 'wxPen::wxPen(const wxColour& col, int width, int style)' "$SRC/src/wasm
 # (the port has no wxFindWindowAtPointer, which the context help of the core library calls: GTK's, as it is)
 grep -q 'wxFindWindowAtPointer' "$SRC/src/wasm/window.cpp" || \
   printf '\nwxWindow* wxFindWindowAtPointer(wxPoint& pt)\n{\n    pt = wxGetMousePosition();\n    return wxFindWindowAtPoint(pt);\n}\n' >> "$SRC/src/wasm/window.cpp"
+# The page runs the program on a worker, the engine's thread: what the port asks of the page (its EM_ASM calls)
+# runs on the page's main thread, where the document is. Its page elements have names of their own beside the
+# engine's canvas (#canvas is the engine's there): #wx-canvas, #wx-main-window, #wx-window-container.
+for f in "$SRC"/src/wasm/*.cpp "$SRC/src/common/intl.cpp" "$SRC/src/univ/dialog.cpp"; do
+  sed -i -E 's/(^|[^_A-Za-z])EM_ASM(_INT|_DOUBLE|_PTR)?\(/\1MAIN_THREAD_EM_ASM\2(/g' "$f"
+done
+sed -i 's/"#canvas"/"#wx-canvas"/g' "$SRC/src/wasm/app.cpp"
+sed -i "s/\bmainWindow\./document.getElementById('wx-main-window')./g" "$SRC/src/wasm/app.cpp" "$SRC/src/wasm/evtloop.cpp" "$SRC/src/wasm/display.cpp"
+# (the port leaves wxBitmap::LoadFile unimplemented: it is GTK's, through wxImage, which reads the formats)
+perl -0pi -e 's/bool wxBitmap::LoadFile\(const wxString &WXUNUSED\(filename\), wxBitmapType WXUNUSED\(type\)\)\n\{\n    \/\/ TODO: implement\n    wxFAIL_MSG\(wxT\("LoadFile is not implemented"\)\);\n    return false;\n\}/bool wxBitmap::LoadFile(const wxString &filename, wxBitmapType type)\n{\n    wxImage image;\n    if ( !image.LoadFile(filename, type) || !image.IsOk() )\n        return false;\n    *this = wxBitmap(image);\n    return IsOk();\n}/' "$SRC/src/wasm/bitmap.cpp"
 # (the bundled expat's configure does not know Emscripten's host name; the fork's own config.sub does)
 cp "$SRC/config.sub" "$SRC/config.guess" "$SRC/src/expat/expat/conftools/"
 mkdir -p "$BUILD"; cd "$BUILD"
@@ -61,6 +71,13 @@ fi
 "$EMSCRIPTEN/emmake" make install __install_wxrc___depname=
 # (the install's header list for this port leaves out generic headers its library is built with: the colour dialog's)
 cp -r --update=none "$SRC/include/wx/." "$OUT/include/wx-3.1/wx/"
+# The port's page script, with the same names (a --pre-js of the editor's page build: tools/web/editor-shell.js
+# makes the elements)
+mkdir -p "$OUT/share/wx-wasm"
+sed -e "s/window = document.getElementById('main-window');/window = document.getElementById('wx-main-window'); window.style.display = 'block';/" -e "s/getElementById('canvas')/getElementById('wx-canvas')/" \
+  -e "s/getElementById('window-container')/getElementById('wx-window-container')/g" \
+  -e "s/Module\.canvas\.style\.cursor/document.getElementById('wx-canvas').style.cursor/g" \
+  "$SRC/build/wasm/wx.js" > "$OUT/share/wx-wasm/wx.js"
 # (wx-config names the libraries without the host in their names, as installed)
 for f in "$OUT"/lib/lib*-3.1-wasm32-unknown-emscripten.a; do ln -sf "$(basename "$f")" "${f%-wasm32-unknown-emscripten.a}.a"; done
 ls "$OUT"/lib/libwx_wasmunivu_core-3.1-*.a "$OUT"/lib/libwx_wasmunivu_aui-3.1-*.a "$OUT"/lib/libwx_wasmunivu_xrc-3.1-*.a "$OUT/bin/wx-config" \

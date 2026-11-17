@@ -114,13 +114,27 @@ set by the launcher in editor mode).
   passed on (the editor keeps the engine's setting); FCollada's libxml2 had three functions whose definitions said
   `int` where the declarations said `intptr_t`, the same type on 32-bit Windows and Linux and not in wasm32; the
   page build brings the UTEditor package with the editor, as the desktop build does.
-- The way to running it (step 2 on): the port's JavaScript (`build/wasm/wx.js`, 1,250 lines) draws each top-level
-  window on a canvas of the page with the DOM, and the port calls it with `EM_ASM` and takes input through
-  Emscripten's HTML5 callbacks on `#canvas`. The page runs the engine on a worker: the port's calls go to the main
-  thread (proxied, synchronous where they return a value or pass a pointer), its canvases are elements of their own
-  beside the engine's `#canvas` (which the engine's WebGL has), its input callbacks deliver to the engine's thread,
-  and `WxLaunchApp::OnRun`'s loop gives the browser a turn every frame as the game's does. A modal dialog's nested
-  loop can then block the worker while the page stays live: the drawing and the input are the main thread's.
+- It runs in a page (`tools/web/editor-page.sh` assembles one beside the game's, with Epic's layouts and pictures
+  under `Binaries`): the engine starts, the editor's frames and the Generic Browser are drawn, and a click reaches
+  them (the Tip of the Day closes). How:
+  - The port's calls to the page (`EM_ASM`, its JavaScript `wx.js`) run on the page's main thread
+    (`MAIN_THREAD_EM_ASM`): the engine's thread is a worker. Its elements have names of their own beside the
+    engine's `#canvas` (`#wx-canvas`, the main window, which takes the pointer; `#wx-window-container`, the other
+    windows, each a canvas that lets the pointer through), made by `tools/web/editor-shell.js` and shown once the
+    toolkit makes its main window. Both scripts are `--pre-js` of the editor's page build.
+  - The engine's thread goes back to the browser after every frame: the launcher starts the toolkit and the editor
+    by hand (`wxEntryStart`, `CallOnInit`) and the page's event loop runs one turn of the editor's main loop a frame
+    (`WxLaunchApp::WebFrame`: a frame of the engine, the toolkit's events, its painting and its idle work).
+  - The page's launcher gives its URL first; the editor's page build puts "editor" first again.
+  - The editor's views: the toolkit's windows have no system window in a page, so the SDL client gives the first
+    view the page's canvas, placed over the view's window on the page between the toolkit's main window and its
+    other windows, and the others no window; a view without a window is kept while it has its client (the client
+    used to delete it as closed).
+  - The port lacked `wxBitmap::LoadFile` (the toolkit script adds GTK's, through `wxImage`); the view windows'
+    size handler waits for their viewport.
+- Open: whether the view with the canvas draws where it should (the Generic Browser, a frame of its own, lies over
+  the main frame's views at the start), one view at a time only, modal dialogs (the port's `ShowModal` returns at
+  once; on the worker a nested loop can block), the speed of drawing through the main thread, memory.
 
 ## Open in the editor
 
