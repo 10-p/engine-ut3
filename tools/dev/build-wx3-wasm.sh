@@ -48,6 +48,11 @@ perl -0pi -e 's/bool wxBitmap::LoadFile\(const wxString &WXUNUSED\(filename\), w
 # (the port's windows have no native window and their handle was NULL: a window's handle is the window, which is
 # what UnrealEd gives the engine as a viewport's parent)
 sed -i 's/    virtual WXWidget GetHandle() const wxOVERRIDE { return NULL; }/    virtual WXWidget GetHandle() const wxOVERRIDE { return (WXWidget)const_cast<wxWindowWasm*>(this); }/' "$SRC/include/wx/wasm/window.h"
+# (the port's ShowModal showed the dialog and returned Cancel at once: a browser's main thread cannot wait. The
+# program runs on a worker here, which can: the dialog's loop takes the page's input, paints and idles until
+# EndModal)
+grep -q 'ut3 modal loop' "$SRC/src/univ/dialog.cpp" || perl -0pi -e 's|    m_isShowingModal = true;\n\n    //int result = startModal\(\);\n\n    return wxID_CANCEL;|    m_isShowingModal = true;\n\n    // ut3 modal loop: on a worker the program can wait for EndModal\n    {\n        wxWindowDisabler disabler(this);\n        while ( m_isShowingModal )\n        {\n            emscripten_current_thread_process_queued_calls();\n            wxTheApp->ProcessPendingEvents();\n            static_cast<wxApp*>(wxTheApp)->Paint();\n            wxTheApp->ProcessIdle();\n            if ( m_isShowingModal )\n                emscripten_thread_sleep(10);\n        }\n    }\n    return GetReturnCode();|' "$SRC/src/univ/dialog.cpp"
+grep -q 'emscripten/threading.h' "$SRC/src/univ/dialog.cpp" || sed -i '0,/^int wxDialog::ShowModal()$/s//#include <emscripten\/threading.h>\n\nint wxDialog::ShowModal()/' "$SRC/src/univ/dialog.cpp"
 # (the bundled expat's configure does not know Emscripten's host name; the fork's own config.sub does)
 cp "$SRC/config.sub" "$SRC/config.guess" "$SRC/src/expat/expat/conftools/"
 mkdir -p "$BUILD"; cd "$BUILD"

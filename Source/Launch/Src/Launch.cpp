@@ -26,6 +26,7 @@
 #include <wx/evtloop.h>  // has our base callback class
 #if PLATFORM_WEB
 #include <wx/init.h>
+#include <wx/log.h>
 #include "LaunchApp.h"
 #endif
 #endif
@@ -341,7 +342,12 @@ static INT GuardedMain( const TCHAR* CmdLine, HINSTANCE hInInstance, HINSTANCE h
 		// application initialised here, and the page's event loop runs the main loop a turn at a time
 		// (WebEditorFrame) instead of wxEntry's loop, which would never give the browser its turn.
 		int ToolkitArgc = 1;
-		if( wxEntryStart( ToolkitArgc, GArgv ) && wxTheApp && wxTheApp->CallOnInit() )
+		if( wxEntryStart( ToolkitArgc, GArgv ) )
+		{
+			// (the toolkit's own messages go to the page's console: its log window would be a dialog of its own)
+			delete wxLog::SetActiveTarget( new wxLogStderr() );
+		}
+		if( wxTheApp && wxTheApp->CallOnInit() )
 		{
 			GWebLoopRuns = TRUE;
 			emscripten_set_main_loop( WebEditorFrame, 0, 0 );

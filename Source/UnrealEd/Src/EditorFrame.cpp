@@ -1576,6 +1576,13 @@ FMRUList* WxEditorFrame::GetMRUFiles()
 
 void WxEditorFrame::OnSize( wxSizeEvent& InEvent )
 {
+#if defined(__WXUNIVERSAL__)
+	// (a toolkit that draws its own menu bar lays the frame's bars out in its frame's size handler, which this one
+	// replaces: the web toolkit)
+	PositionMenuBar();
+	PositionStatusBar();
+	PositionToolBar();
+#endif
 	if( MainToolBar )
 	{
 		wxRect rc = GetClientRect();

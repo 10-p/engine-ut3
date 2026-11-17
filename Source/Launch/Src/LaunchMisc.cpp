@@ -233,11 +233,36 @@ UBOOL WxLaunchApp::WebFrame()
 	{
 		return FALSE;
 	}
-	// (the editor's frame fills the page whatever size it was saved with)
-	if( GetTopWindow() && GetTopWindow()->GetSize() != wxGetDisplaySize() )
+	// (the editor's frame fills the page whatever size it was saved with; another window, a floating browser saved
+	// at a place of a desktop, is brought into the page with its title bar)
+	const wxSize Page = wxGetDisplaySize();
+	if( GetTopWindow() && GetTopWindow()->GetSize() != Page )
 	{
-		GetTopWindow()->SetSize( 0, 0, wxGetDisplaySize().x, wxGetDisplaySize().y );
+		GetTopWindow()->SetSize( 0, 0, Page.x, Page.y );
 		GetTopWindow()->Refresh();
+	}
+	for( wxWindowList::compatibility_iterator Node = wxTopLevelWindows.GetFirst(); Node; Node = Node->GetNext() )
+	{
+		wxWindow* Window = Node->GetData();
+		if( Window == GetTopWindow() || !Window->IsShown() )
+		{
+			continue;
+		}
+		const wxRect Was = Window->GetRect();
+		wxRect Fits( Was.x, Was.y, Min( Was.width, Page.x ), Min( Was.height, Page.y ) );
+		// (a floating frame, the browsers' container, has no title bar to be moved by in a page: it lies along the
+		// page's right side under the main frame's menu and tool bars, leaving the frame's tools and views free)
+		if( !wxDynamicCast( Window, wxDialog ) && GetTopWindow() && Was.width > Page.x / 2 )
+		{
+			const INT BarsHeight = GetTopWindow()->GetClientAreaOrigin().y + 60;
+			Fits = wxRect( Page.x - Page.x * 45 / 100, BarsHeight, Page.x * 45 / 100, Page.y - BarsHeight );
+		}
+		Fits.x = Clamp( Fits.x, 0, Page.x - Fits.width );
+		Fits.y = Clamp( Fits.y, 0, Page.y - Fits.height );
+		if( Fits != Was )
+		{
+			Window->SetSize( Fits );
+		}
 	}
 	TickUnreal();
 	ProcessPendingEvents();
