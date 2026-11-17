@@ -220,19 +220,24 @@ UBOOL AActor::FindInterpMoveTrack(UInterpTrackMove** OutMoveTrack, UInterpTrackI
 		if(InterpAct)
 		{
 			UInterpGroupInst* GrInst = InterpAct->FindGroupInst(this);
-			check(GrInst); // Should have an instance of some group for this actor.
-			check(GrInst->Group); // Should be based on an InterpGroup
-			check(GrInst->TrackInst.Num() == GrInst->Group->InterpTracks.Num()); // Check number of tracks match up.
 
-			for(INT j=0; j<GrInst->Group->InterpTracks.Num(); j++)
+			// (Epic's later code: a matinee may have no group for this actor, such as a client-side one on a
+			// dedicated server, which never started there, when a round's reset sets its position)
+			if (GrInst)
 			{
-				UInterpTrackMove* MoveTrack = Cast<UInterpTrackMove>( GrInst->Group->InterpTracks(j) );
-				if(MoveTrack)
+				check(GrInst->Group); // Should be based on an InterpGroup
+				check(GrInst->TrackInst.Num() == GrInst->Group->InterpTracks.Num()); // Check number of tracks match up.
+
+				for(INT j=0; j<GrInst->Group->InterpTracks.Num(); j++)
 				{
-					*OutMoveTrack = MoveTrack;
-					*OutMoveTrackInst = CastChecked<UInterpTrackInstMove>( GrInst->TrackInst(j) );
-					*OutSeq = InterpAct;
-					return true;
+					UInterpTrackMove* MoveTrack = Cast<UInterpTrackMove>( GrInst->Group->InterpTracks(j) );
+					if(MoveTrack)
+					{
+						*OutMoveTrack = MoveTrack;
+						*OutMoveTrackInst = CastChecked<UInterpTrackInstMove>( GrInst->TrackInst(j) );
+						*OutSeq = InterpAct;
+						return true;
+					}
 				}
 			}
 		}
