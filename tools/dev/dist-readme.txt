@@ -53,17 +53,17 @@ The editor (UnrealEd)
                                              and SDL 2 libraries; its windows are X11 windows)
             ./UnrealEd-wine.sh [map]         the Windows editor under wine, for comparison (wine with 32-bit
                                              support; the first start makes a wine prefix, .wine in this folder)
-  Windows:  Binaries\UT3Ed.exe editor [map] -USERDIR=..\EditorUser
+  Windows:  UnrealEd.bat [map]               the Windows editor (Binaries\UT3.exe editor [map] with this
+                                             folder's settings)
 A map is made as in retail's editor: a builder brush, Brush > Add, actors from the right-click menu (a
 PlayerStart at least), Build > Build All, File > Save As. Maps are saved under
 EditorUser/UTGame/Unpublished/CookedPC/CustomMaps (the Save dialog shows UTGame/CookedPC/CustomMaps: the
 editor's folder stands for it). Play a saved map:
-  ./play-map.sh DM-MyMap                     the Linux game on it (Windows: UT3.exe DM-MyMap -USERDIR=..\EditorUser
-                                             -useunpublished)
-The game's own maps open (./UnrealEd.sh DM-Deck.ut3) but are cooked and cannot be saved. Not in this editor: the
-particle editor (Cascade), COLLADA import, FaceFX Studio. In a view: left drag flies, right drag turns, both
-slide; a click selects, a right click opens the actor menu. The box at the bottom left takes console commands
-(BRUSH ADD, ACTOR ADD CLASS=PlayerStart, MAP REBUILD ALLVISIBLE).
+  ./play-map.sh DM-MyMap                     the Linux game on it (Windows: PlayMap.bat DM-MyMap)
+The game's own maps open (./UnrealEd.sh DM-Deck.ut3) but are cooked and cannot be saved. Cascade (the particle
+editor) and COLLADA import and export are there; FaceFX Studio and source control are not. In a view: left drag
+flies, right drag turns, both slide; a click selects, a right click opens the actor menu. The box at the bottom left
+takes console commands (BRUSH ADD, ACTOR ADD CLASS=PlayerStart, MAP REBUILD ALLVISIBLE).
 The Linux editor: a view takes keys while the pointer is over it. UnrealEd.sh starts it so that GTK decodes its
 icons without its sandbox tool (the script says why and how to leave GTK to itself).
 

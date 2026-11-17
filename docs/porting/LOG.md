@@ -1585,3 +1585,29 @@ still to come.
   eighteen runs on Linux, never with `-gltrace` (whose read-backs wait for each target). The driver's own caches
   handle the deletion (framebuffers by GL name, no texture cache). The player keeps its texture now; a picture of
   another size replaces it and the old one goes a frame later. After it: Windows two runs and Linux three, all clean.
+
+## The editor on a real Windows machine, and one Windows exe
+
+The owner's first run of the hand-over folder's editor on Windows (`UT3Ed.exe editor`, as the README said) stopped
+at once: "Failed to find file for package Core for async preloading". Reproduced under wine on a copy of the folder.
+- The editor looked for the script packages where a development tree has them (`[Core.System] ScriptPaths`,
+  `..\UTGame\Script`); only `-seekfreeloading` sends its package paths to `CookedPC`, and the walks and the wine
+  script passed it while the README's Windows line did not. An editor started on a cooked game folder (`Core.u` in
+  `CookedPC`, as retail installs it) now reads the cooked packages by itself, as the game already did;
+  `-noseekfreeloading` refuses. Checked: the same command reaches "Editor engine initialized".
+- The crash report had no function names although `UT3Ed.pdb` was beside the exe: the exe named its debug file
+  `UT3.pdb` (with the build machine's folder), and Windows took the game's `UT3.pdb` of that name, which belongs to
+  another build. Every Windows exe now names its file without a folder (`/PDBALTPATH`).
+- With `-USERDIR=` naming a folder that is not there, nothing was written at all (no log, no inis): making a folder
+  tree handed each partial path to `MakeDirectory`, which takes a folder of the install into the user's folder again,
+  and `<user>\Binaries` cannot be made while `<user>` is not there. Where the user's folder existed, the same left a
+  stray `Binaries` folder in it (run trees had them). Both file managers now make the path's folders as the system
+  reads the path ("." and "folder\.." taken out), each as it is. On Linux the stray folder had been doing a job:
+  Unix walks a ".." through the folders that are there, so `<user>/Binaries/../UTGame/Logs` needed `<user>/Binaries`.
+  The part of a path under the user's folder is now read by name there, as Windows reads every path.
+- The owner's choice: one Windows exe with the editor in it. `windows-ref` now builds UnrealEd into `UT3.exe` and
+  `windows-ed` is gone; the editor on Windows takes the Windows client and Direct3D 9 for its child-window views,
+  whatever the game uses (the renderer starts before `GIsEditor` is set, so the editor token is read there). Linux
+  keeps two binaries: an editor in the game's binary would make the game need the system's 32-bit GTK 3 to start.
+  The page keeps its own build (`wasm-ed`), which is 12 MB larger. The hand-over folder has `UnrealEd.bat` and
+  `PlayMap.bat` for Windows, as it has scripts for Linux.

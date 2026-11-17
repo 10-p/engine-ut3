@@ -52,12 +52,20 @@ void RHIFitFrameInWindow(INT FrameSizeX,INT FrameSizeY,INT WindowSizeX,INT Windo
 }
 
 /**
- * Whether this run uses the Windows client (WinDrv) instead of the SDL 2 client: only when asked with -windrv, or
- * where the SDL 2 client is not built.
+ * Whether this run uses the Windows client (WinDrv) instead of the SDL 2 client: when asked with -windrv, for the
+ * editor on Windows (its views are child windows of the toolkit's, which only the Windows client makes there), or
+ * where the SDL 2 client is not built. (The editor token is read here: the renderer starts before GIsEditor is set.)
  */
 UBOOL appUseLegacyWindowsClient()
 {
 #if UT3_WITH_SDL2
+#if _WINDOWS
+	const TCHAR* FirstTokenStream = appCmdLine();
+	if( ParseToken( FirstTokenStream, FALSE ).Trim() == TEXT("EDITOR") )
+	{
+		return TRUE;
+	}
+#endif
 	return ParseParam(appCmdLine(),TEXT("windrv"));
 #else
 	return TRUE;

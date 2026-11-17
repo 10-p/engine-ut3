@@ -2,7 +2,7 @@
 
 ## What exists
 
-UnrealEd builds and runs on **Windows** (`windows-ed`: wxWidgets 2.8.9 from `Thirdparty/wxWidgets`, viewports are
+UnrealEd builds and runs on **Windows** (in `windows-ref`'s `UT3.exe`: wxWidgets 2.8.9 from `Thirdparty/wxWidgets`, viewports are
 `WinDrv` child windows drawn by Direct3D 9) and on **Linux** (`native-ed`: wxWidgets 3.1.5 on GTK 3, viewports
 are child windows of the SDL client drawn by the OpenGL renderer). Both from the same UnrealEd sources
 (`BUILD.md`; `docs/porting/LOG.md`, "UnrealEd on Windows" and "UnrealEd on Linux").

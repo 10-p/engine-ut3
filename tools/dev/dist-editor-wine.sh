@@ -9,5 +9,5 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 export WINEPREFIX="${WINEPREFIX:-$HERE/.wine}" WINEDEBUG="${WINEDEBUG:--all}"
 export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml=;winemenubuilder.exe=d;d3dx9_35=n,b}"
 mkdir -p "$HERE/EditorUser" "$HERE/UTGame/CookedPC/CustomMaps"
-cd "$HERE/Binaries" && exec wine UT3Ed.exe editor "$@" -seekfreeloading '-USERDIR=..\EditorUser' \
+cd "$HERE/Binaries" && exec wine UT3.exe editor "$@" -seekfreeloading '-USERDIR=..\EditorUser' \
   '-ini:Editor:[Directories]:UNR=..\UTGame\CookedPC\CustomMaps\'

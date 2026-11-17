@@ -10,8 +10,8 @@
 # UT3_DIST=windows or linux: only that system's binaries and scripts (default both). UT3_DIST_SHARE=<another
 # hand-over folder>: the content every folder has the same (UTGame/CookedPC, UTGame/Movies) is hard-linked from
 # there instead of copied ("all" makes the two single-system folders that way, 0.7 GB more instead of 19 GB).
-# Binaries: UT3.exe (SDL 2 and OpenGL by default; Direct3D 9, the Windows client and PhysX for comparison) with
-# its .pdb, Epic's console launcher UT3.com, SDL2.dll, d3dx9_35.dll, the PhysX 2.7.2 DLLs the build was made
+# Binaries: UT3.exe (the game and the editor; SDL 2 and OpenGL by default, Direct3D 9, the Windows client and PhysX
+# for comparison) with its .pdb, Epic's console launcher UT3.com, SDL2.dll, d3dx9_35.dll, the PhysX 2.7.2 DLLs the build was made
 # against, and the install's OpenAL; UT3, the Linux binary (left out when the Linux build folder has none).
 # Engine: this repository's Config, Shaders and Localization. UTGame: the install's inis, cooked content,
 # localization, movies and splash, our OnlineSubsystemPC.u (from a development tree whose scripts are compiled:
@@ -81,14 +81,13 @@ esac
   sed "s/@COMMIT@/$(git -C "$REPO" rev-parse --short HEAD)/; s/@DATE@/$(date -u +%Y-%m-%d)/" "$REPO/tools/dev/dist-readme.txt"
 } | sed 's/$/\r/' > "$OUT/README.txt"
 [ $LIN = 1 ] && { cp "$REPO/tools/dev/dist-start.sh" "$OUT/UT3-linux.sh"; chmod +x "$OUT/UT3-linux.sh"; }
-# The Windows editor, when there is a build with UnrealEd (UT3_ED_BUILD, default build-windows-ed): its exe as
-# UT3Ed.exe, Epic's window layouts and pictures, and (with the Linux build) the scripts that start it under wine and
-# play a saved map.
-ED=$REPO/${UT3_ED_BUILD:-build-windows-ed}
-if [ $WIN = 1 ] && [ -e "$ED/Binaries/UT3.exe" ]; then
-  cp "$ED/Binaries/UT3.exe" "$OUT/Binaries/UT3Ed.exe"; cp "$ED/Binaries/UT3.pdb" "$OUT/Binaries/UT3Ed.pdb"
+# The Windows editor, when the Windows build has UnrealEd in it (UT3.exe editor): Epic's window layouts and pictures,
+# UnrealEd.bat and PlayMap.bat, and (with the Linux build) the scripts that start it under wine and play a saved map.
+if [ $WIN = 1 ] && grep -q '^UT3_WITH_UNREALED:BOOL=ON' "$BUILD/CMakeCache.txt"; then
   for d in wxRC wxRes EditorRes; do cp -r "$DROP/Binaries/$d" "$OUT/Binaries/$d"; done
   chmod -R u+w "$OUT/Binaries/wxRC" "$OUT/Binaries/wxRes" "$OUT/Binaries/EditorRes"
+  sed 's/$/\r/' "$REPO/tools/dev/dist-editor-windows.bat" > "$OUT/UnrealEd.bat"
+  sed 's/$/\r/' "$REPO/tools/dev/dist-playmap-windows.bat" > "$OUT/PlayMap.bat"
   if [ $LIN = 1 ]; then
     cp "$REPO/tools/dev/dist-editor-wine.sh" "$OUT/UnrealEd-wine.sh"; cp "$REPO/tools/dev/dist-playmap.sh" "$OUT/play-map.sh"
     chmod +x "$OUT/UnrealEd-wine.sh" "$OUT/play-map.sh"

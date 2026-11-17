@@ -22,11 +22,10 @@ source ../env.sh          # puts the tools on PATH, points every tool's state in
 | Preset | Target | Contents |
 |---|---|---|
 | `windows-min` | Windows i686 | No binary middleware: null renderer, no physics. ALAudio is built (it loads OpenAL at run time). |
-| `windows-ref` | Windows i686 | The reference for A/B comparison: Direct3D 9 (`d3dx9_35`) and PhysX 2.7.2, both binary-only (`Thirdparty/DirectX9`, `Thirdparty/PhysX2`; each has a README), beside the SDL 2 client and the OpenGL renderer, which are its default (`Thirdparty/SDL2`: headers, import library and `SDL2.dll`). |
-| `windows-ed` | Windows i686 | `windows-ref`'s Direct3D 9 and PhysX 2.7.2 with UnrealEd (`UT3_WITH_UNREALED`): the editor, `UT3.exe editor [map]`, on wxWidgets 2.8.9 built from source (`Thirdparty/wxWidgets`). Only the UT3 executable; the client is `WinDrv`. |
+| `windows-ref` | Windows i686 | The game and the editor in one `UT3.exe`, and the reference for A/B comparison: Direct3D 9 (`d3dx9_35`) and PhysX 2.7.2, both binary-only (`Thirdparty/DirectX9`, `Thirdparty/PhysX2`; each has a README), beside the SDL 2 client and the OpenGL renderer, which are its default (`Thirdparty/SDL2`: headers, import library and `SDL2.dll`). UnrealEd (`UT3_WITH_UNREALED`, wxWidgets 2.8.9 built from source, `Thirdparty/wxWidgets`): `UT3.exe editor` draws with Direct3D 9 in the Windows client's child windows. |
 | `native` | Linux i686 | Window and input on SDL 2 (`SDL2Drv`), the OpenGL renderer (`UT3GLDrv`), physics on PhysX 3.4 (`UT3_WITH_PHYSX3`), and vkd3d's HLSL compiler (`UT3_WITH_VKD3D`, `Thirdparty/vkd3d`) for materials no shader cache holds. ALAudio is built. |
 | `native-ed` | Linux i686 | `native` with UnrealEd: the editor, `UT3 editor [map]`, on wxWidgets 3.1.5 for GTK 3, which is built outside the repository first (`tools/dev/build-wx3.sh`, see "The editor"). |
-| `wasm-ed` | WebAssembly | the page build with UnrealEd, on the WebAssembly port of wxWidgets 3.1.5 (wxUniversal drawn on canvases), built outside the repository first (`tools/dev/build-wx3-wasm.sh`, see "The editor"). It compiles and links; it does not run in a page yet. Nothing of it is in `windows-ed` or `native-ed`. |
+| `wasm-ed` | WebAssembly | the page build with UnrealEd, on the WebAssembly port of wxWidgets 3.1.5 (wxUniversal drawn on canvases), built outside the repository first (`tools/dev/build-wx3-wasm.sh`, see "The editor"). It compiles and links; it does not run in a page yet. Nothing of it is in the Windows or the Linux build. |
 
 ```
 cmake --preset windows-min
@@ -119,7 +118,7 @@ A run tree is our binaries plus links to the game. Two kinds:
 ```
 tools/dev/mkrun.sh --retail ut3-retail build-windows-min          # the retail game as installed -> ../run/ut3-retail
 tools/dev/mkrun.sh ut3-min build-windows-min                      # development: compiles its own scripts -> ../run/ut3-min
-tools/dev/mkrun.sh --retail ut3-ed build-windows-ed               # the editor on retail's packages (wxRC, wxRes, EditorRes from the drop)
+tools/dev/mkrun.sh --retail ut3-ed build-windows-ref              # the editor on retail's packages (wxRC, wxRes, EditorRes from the drop)
 ```
 
 - **Retail mode** takes retail's script packages, inis and cooked content as they are. A game folder with cooked
@@ -231,12 +230,14 @@ The window can be sized by its frame. `-inputtrace` logs every window, key and m
 
 ## The editor
 
-`windows-ed` builds UnrealEd into `UT3.exe`: `UT3.exe editor` starts it, `UT3.exe editor DM-Deck.ut3` with a map
-(the map's name must be the first word after `editor`).
+`windows-ref`'s `UT3.exe` has UnrealEd in it: `UT3.exe editor` starts it, `UT3.exe editor DM-Deck.ut3` with a map
+(the map's name must be the first word after `editor`). On a cooked game folder, as retail installs it, the editor
+reads the cooked packages by itself, as `-seekfreeloading` asks (`-noseekfreeloading` refuses). Its views are child
+windows of the Windows client drawn by Direct3D 9: on Windows the editor takes those whatever the game uses.
 
 ```
-cmake --preset windows-ed && cmake --build build-windows-ed --target launch-UT3 -j 7
-tools/dev/mkrun.sh --retail ut3-ed build-windows-ed
+cmake --preset windows-ref && cmake --build build-windows-ref -j 7
+tools/dev/mkrun.sh --retail ut3-ed build-windows-ref
 tools/dev/ui-walk.sh ut3-ed ../.cache/ed/walk tools/dev/walks/editor-map.walk editor DM-Deck.ut3 -seekfreeloading
 ```
 
@@ -279,7 +280,7 @@ cmake --preset wasm-ed && cmake --build build-wasm-ed -j 7     # -> build-wasm-e
 ```
 
 It links; it is not run yet (`docs/porting/analysis/editor.md`, "The web"). After a change to UnrealEd's sources,
-`native-ed` and `windows-ed` are rebuilt and walked as well: the web editor must never cost those two anything.
+`native-ed` and `windows-ref` are rebuilt and walked as well: the web editor must never cost those two anything.
 
 ### Both
 
