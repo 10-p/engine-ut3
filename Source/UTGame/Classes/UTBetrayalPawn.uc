@@ -18,7 +18,10 @@ var soundcue AnnouncerSoundCue;
 /** currently playing TeamInvitation AudioComponent */
 var AudioComponent CurrentAnnouncementComponent;
 
-
+cpptext
+{
+	virtual void TickSpecial(FLOAT DeltaTime);
+}
 
 simulated native function byte GetTeamNum();
 

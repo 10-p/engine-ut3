@@ -1350,7 +1350,7 @@ Found on the way:
 - The Windows build linked Epic's prebuilt library through a `#pragma comment(lib)` in the glue; with the library
   built from source the glue leaves those lines out (`UT3_FACEFX_FROM_SOURCE`, as SpeedTree's glue does).
 
-## Titan Pack native ticks
+## Titan Pack natives read from retail's exe
 
 Retail's `UTSlowField` and `UTLinkGenerator` (Titan Pack, in `UTGame`) are native classes whose C++ is in no drop.
 Their native parts were found by comparing vtables in retail's exe: a class's vtable comes from its internal
@@ -1368,15 +1368,30 @@ where the mutator `UT3NativesTest.SlowFieldTest` gives the player a slow field w
 mesh's scale and yaw every frame; the 241 lines are retail's to the digit (grown, turned, faded, shrunk, gone on the
 same frame).
 
-`AUTLinkGenerator::TickSpecial` (retail 0x6b9530, vtable 0x1808458) is not done yet. What its code does: for each of
-the five link slots, a vehicle that is gone or out of `MaxEffectDistSq` is unlinked (the script's `UnLink`), else
-the beam is updated and, on the authority, the vehicle healed every `HealInterval` (`UpdateHealing`); with no link
-the generator loses a charge a second and is destroyed at none; on the authority, with a slot free, vehicles within
-`MaxRange` are found through the collision hash, checked by a line test from the generator (raised by a constant)
-and linked into the first free slot; last (read less closely) a free slot's beam is aimed at a random spot and
-traced (`SetImpactedActor`). Its helpers in retail's exe: 0x6b4910 (can slot N link this vehicle), 0x6b8c80 (update slot
-N's beam), 0x6b49b0, 0x6b0a60 (the next free slot), 0x6b1510 and 0x6b1590 (the `SetImpactedActor` and
-`UpdateHealing` events).
+`AUTLinkGenerator::TickSpecial` (retail 0x6b9530, vtable 0x1808458, with its helpers 0x6b4910, 0x6b49b0, 0x6b8c80
+and 0x6b0a60) is in `UTGame.cpp`: for each of the five link slots a vehicle that is gone or out of `MaxEffectDistSq`
+is unlinked (the script's `UnLink`), else its beam is pointed at where a line from 50 units above the generator
+meets the vehicle's mesh and, on the authority, the vehicle is healed every `HealInterval` (`UpdateHealing`); with
+none linked the generator loses a charge a second and is destroyed at none; on the authority, while a slot below
+the fifth is free, vehicles that the collision hash finds within `MaxRange` and a line from the generator reaches
+are linked into free slots (retail looks for the next free slot two places on); free slots' beams follow a point
+that drifts over the surroundings, traced from the generator, and pick a new point at random now and then. Checked
+with `tools/dev/world-ab.sh LinkGeneratorTest LG WAR-Torlan` (a deployed generator beside a Scorpion at half health
+of its team, both made at 15 seconds of world time so that the generator's clock rules see the same times):
+the 241 frames (link, charge spent on each heal, heal times, health) are retail's to the digit The wandering beams are random by design and not compared.
+
+Read from retail's exe at the same time, and changed to match it: `UTBetrayalGRI.GetBetrayalPRIFor` asks the
+actor's controller, then its pawn, then the actor itself (the reconstruction had an instigator fallback and another
+order); `OnSameTeam` gives the game's general answer when either side has no Betrayal player info, and otherwise
+"same alliance" only (the reconstruction answered no, and yes for one player with no alliance);
+`UTVehicle_Eradicator`'s alternate target is the camera of seat 0's cannon, asked only with more than one seat (the
+reconstruction searched every seat); a Betrayal pawn's team number is 1 while its shot is a team invitation, else
+the pawn's usual answer (the reconstruction said 255), and on a client its native tick (0x6e58d0, which the
+reconstruction lacked) gives every pawn in a local player's alliance a strong blue body colour each frame and the
+others none; the Eradicator's turret follows the driver's cannon with its own `ApplyWeaponRotation` (0x6bfbf0, which
+the reconstruction lacked: the SPMA's way on seat 0's cannon, without the SPMA's deploy states). Read but not
+compared in a game: these four have no test of their own yet (a Betrayal match and an Eradicator's camera shot
+are next). `UTPawn.HeroFits` is still the reconstruction.
 
 ## Script packages that make did not rebuild on Linux
 

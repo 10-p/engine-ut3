@@ -1772,6 +1772,243 @@ void AUTSlowField::TickSpecial(FLOAT DeltaTime)
 	}
 }
 
+/** The first of a link generator's five slots from Start on that holds no vehicle (5 when none is free). */
+static INT LinkGeneratorFreeSlot(AUTLinkGenerator* G, INT Start)
+{
+	INT Index = Start;
+	while (Index < 5 && G->LinkedTo[Index] != NULL)
+	{
+		Index++;
+	}
+	return Index;
+}
+
+/**
+ * Links slot Index to V when V may be linked and is not the slot's vehicle yet; then says whether the slot holds a
+ * live vehicle, unlinking one that is gone or destroyed.
+ */
+static UBOOL LinkGeneratorLink(AUTLinkGenerator* G, INT Index, AUTVehicle* V)
+{
+	if (V != NULL && V->bValidLinkTarget && G->LinkedTo[Index] != V)
+	{
+		G->eventUpdateLink(V, Index);
+	}
+	AUTVehicle* Linked = G->LinkedTo[Index];
+	if (Linked == NULL)
+	{
+		return FALSE;
+	}
+	if (!Linked->bDeleteMe && Linked->Health > 0)
+	{
+		return TRUE;
+	}
+	G->eventUnLink(Index);
+	G->LinkedTo[Index] = NULL;
+	return FALSE;
+}
+
+/** Where slot Index's beam ends: where a line from the generator's top meets the vehicle's mesh, or the slot's point. */
+static FVector LinkGeneratorBeamEnd(AUTLinkGenerator* G, INT Index)
+{
+	AUTVehicle* V = G->LinkedTo[Index];
+	if (V == NULL)
+	{
+		return G->LinkLocation[Index];
+	}
+	const FVector Start = G->Location + FVector(0.f, 0.f, 50.f);
+	const FVector Target = V->GetTargetLocation();
+	FCheckResult Hit(1.f);
+	if (V->Mesh != NULL && !V->Mesh->LineCheck(Hit, Target, Start, FVector(0.f, 0.f, 0.f), TRACE_AllBlocking))
+	{
+		return Hit.Location;
+	}
+	return Target;
+}
+
+/** Points slot Index's beam at its end and puts the end's effect there (made by the script when there is none). */
+static void LinkGeneratorUpdateBeam(AUTLinkGenerator* G, INT Index)
+{
+	UParticleSystemComponent* Beam = G->BeamEmitter[Index];
+	if (Beam == NULL)
+	{
+		return;
+	}
+	const FVector End = LinkGeneratorBeamEnd(G, Index);
+	Beam->SetVectorParameter(G->EndPointParamName, End);
+	FRotator BeamRotation = (End - G->Location).Rotation();
+	BeamRotation.Pitch += G->BeamPitchAdjust[Index] + 2048;
+	if (Beam->Rotation != BeamRotation)
+	{
+		Beam->Rotation = BeamRotation;
+		Beam->BeginDeferredUpdateTransform();
+	}
+	if (G->WorldInfo->NetMode != NM_DedicatedServer)
+	{
+		AUTEmitter* Endpoint = G->BeamEndpointEffect[Index];
+		if (Endpoint != NULL && !Endpoint->bDeleteMe)
+		{
+			Endpoint->SetLocation(End);
+			if (Endpoint->ParticleSystemComponent != NULL)
+			{
+				Endpoint->ParticleSystemComponent->SetFloatParameter(NAME_Touch, 1.f);
+			}
+		}
+		else
+		{
+			G->eventCreateEndpoint(Index, End);
+		}
+	}
+}
+
+/**
+ * A deployed link generator, as retail's exe runs it: its linked vehicles keep their beams while in reach and are
+ * healed every HealInterval; with none linked it loses a charge a second; on the authority it links vehicles in
+ * MaxRange that a line from it reaches; the beams of free slots wander over the surroundings.
+ */
+void AUTLinkGenerator::TickSpecial(FLOAT DeltaTime)
+{
+	Super::TickSpecial(DeltaTime);
+	if (!bDeployed)
+	{
+		return;
+	}
+
+	INT NumLinks = 0;
+	for (INT Index = 0; Index < 5; Index++)
+	{
+		AUTVehicle* V = LinkedTo[Index];
+		if (V == NULL)
+		{
+			LinkedTo[Index] = NULL;
+			continue;
+		}
+		if (!V->bDeleteMe && (Location - V->Location).SizeSquared() < MaxEffectDistSq && LinkGeneratorLink(this, Index, V))
+		{
+			LinkGeneratorUpdateBeam(this, Index);
+			if (Role == ROLE_Authority && WorldInfo->TimeSeconds - LastHealTime[Index] > HealInterval)
+			{
+				eventUpdateHealing(Index);
+				if (bDeleteMe)
+				{
+					return;
+				}
+			}
+			NumLinks++;
+		}
+		else
+		{
+			if (LinkedTo[Index] != NULL)
+			{
+				eventUnLink(Index);
+			}
+			LinkedTo[Index] = NULL;
+		}
+	}
+	if (NumLinks >= 5)
+	{
+		return;
+	}
+	if (NumLinks == 0 && WorldInfo->TimeSeconds - LastChargeLostTime > 1.f)
+	{
+		AvailableCharge--;
+		LastChargeLostTime = WorldInfo->TimeSeconds;
+		if (AvailableCharge <= 0)
+		{
+			GWorld->DestroyActor(this);
+			return;
+		}
+	}
+
+	INT Free = LinkGeneratorFreeSlot(this, 0);
+	const FVector Start = Location + FVector(0.f, 0.f, 50.f);
+	if (Role == ROLE_Authority && Free < 4)
+	{
+		FMemMark Mark(GMem);
+		for (FCheckResult* Link = GWorld->Hash->ActorRadiusCheck(GMem, Location, MaxRange); Link != NULL; Link = Link->GetNext())
+		{
+			AActor* Other = Link->Actor;
+			if (Other == NULL || !Other->bCollideActors || Other->bDeleteMe || Other->GetAVehicle() == NULL)
+			{
+				continue;
+			}
+			AUTVehicle* V = Cast<AUTVehicle>(Other);
+			if (V == NULL)
+			{
+				continue;
+			}
+			UBOOL bLinked = FALSE;
+			for (INT Index = 0; Index < 5; Index++)
+			{
+				bLinked = bLinked || LinkedTo[Index] == V;
+			}
+			if (bLinked)
+			{
+				continue;
+			}
+			FCheckResult Hit(1.f);
+			GWorld->SingleLineCheck(Hit, this, V->Location, Start, TRACE_AllBlocking);
+			if ((Hit.Actor == V || Hit.Actor == NULL) && LinkGeneratorLink(this, Free, V))
+			{
+				BeamPitchAdjust[Free] = 0;
+				LastHealTime[Free] = WorldInfo->TimeSeconds;
+				eventSetImpactedActor(Free, V, LinkGeneratorBeamEnd(this, Free), Hit.Normal);
+				LinkGeneratorUpdateBeam(this, Free);
+				// (retail's exe looks for the next free slot two places on)
+				Free = LinkGeneratorFreeSlot(this, Free + 2);
+				if (Free > 4)
+				{
+					break;
+				}
+			}
+		}
+		Mark.Pop();
+	}
+
+	// a free slot's beam follows a point that drifts over the surroundings, traced from the generator's top, and
+	// takes a new point at random now and then, or when its point is out of reach
+	for (INT Index = Free; Index < 5; Index = LinkGeneratorFreeSlot(this, Index + 1))
+	{
+		if (LinkReset[Index] * DeltaTime <= appFrand() && (LinkLocation[Index] - Location).SizeSquared() <= MaxEffectDistSq)
+		{
+			const FVector Target = LinkLocation[Index] + LinkDirection[Index] * DeltaTime;
+			FCheckResult Hit(1.f);
+			GWorld->SingleLineCheck(Hit, this, Start + (Target - Start) * 1.1f, Start, TRACE_World);
+			if (Hit.Actor != NULL)
+			{
+				LinkReset[Index] = (LinkLocation[Index] - Hit.Location).Size() > 120.f * DeltaTime ? 1.f : 8.f;
+				LinkLocation[Index] = Hit.Location;
+				LinkGeneratorUpdateBeam(this, Index);
+			}
+			else
+			{
+				LinkReset[Index] = 8.f;
+			}
+		}
+		else
+		{
+			const FLOAT Up = appFrand();
+			const FLOAT Side = appFrand();
+			const FLOAT Ahead = appFrand();
+			const FVector End = Start + FVector(1000.f - 2000.f * Ahead, 1000.f - 2000.f * Side, 350.f - 500.f * Up);
+			FCheckResult Hit(1.f);
+			GWorld->SingleLineCheck(Hit, this, End, Start, TRACE_World);
+			if (Hit.Actor != NULL)
+			{
+				BeamPitchAdjust[Index] = appRand() % 4096;
+				LinkReset[Index] = 1.f;
+				LinkLocation[Index] = Hit.Location;
+				LinkGeneratorUpdateBeam(this, Index);
+				LinkDirection[Index].X = appFrand() * 600.f - 300.f;
+				LinkDirection[Index].Y = appFrand() * 600.f - 300.f;
+			}
+			else
+			{
+				LinkReset[Index] = 4.f;
+			}
+		}
+	}
+}
+
 AActor* UUTActorFactoryAI::CreateActor(const FVector* const Location, const FRotator* const Rotation, const USeqAct_ActorFactory* const ActorFactoryData)
 {
 	APawn* NewPawn = (APawn*)Super::CreateActor(Location, Rotation, ActorFactoryData);

@@ -25,6 +25,11 @@ replication
 		GunnerFlashCount, GunnerFiringMode, GunnerWeaponRotation;
 }
 
+cpptext
+{
+	virtual void ApplyWeaponRotation(INT SeatIndex, FRotator NewRotation);
+}
+
 native simulated function vector GetTargetLocation(optional Actor RequestedBy, optional bool bRequestAlternateLoc);
 
 simulated function PostBeginPlay()

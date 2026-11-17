@@ -1396,7 +1396,7 @@ public:
 
     virtual BYTE GetTeamNum();
     DECLARE_CLASS(AUTBetrayalPawn,AUTPawn,0|CLASS_Config,UTGame)
-    NO_DEFAULT_CONSTRUCTOR(AUTBetrayalPawn)
+	virtual void TickSpecial(FLOAT DeltaTime);
 };
 
 class AUTScout : public AScout
@@ -5918,7 +5918,7 @@ public:
         ProcessEvent(FindFunctionChecked(UTGAME_UpdateLink),&Parms);
     }
     DECLARE_ABSTRACT_CLASS(AUTLinkGenerator,AUTDeployedActor,0,UTGame)
-    NO_DEFAULT_CONSTRUCTOR(AUTLinkGenerator)
+	virtual void TickSpecial(FLOAT DeltaTime);
 };
 
 class AUTWeaponShield : public AActor

@@ -82,6 +82,11 @@ replication
 		LinkedTo;
 }
 
+cpptext
+{
+	virtual void TickSpecial(FLOAT DeltaTime);
+}
+
 simulated event PostBeginPlay()
 {
 	Super.PostBeginPlay();

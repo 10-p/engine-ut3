@@ -2028,7 +2028,7 @@ public:
 
     virtual FVector GetTargetLocation(class AActor* RequestedBy=NULL,UBOOL bRequestAlternateLoc=FALSE);
     DECLARE_ABSTRACT_CLASS(AUTVehicle_Eradicator,AUTVehicle,0|CLASS_Config,UTGame)
-    NO_DEFAULT_CONSTRUCTOR(AUTVehicle_Eradicator)
+	virtual void ApplyWeaponRotation(INT SeatIndex, FRotator NewRotation);
 };
 
 class AUTVehicle_Goliath : public AUTVehicle

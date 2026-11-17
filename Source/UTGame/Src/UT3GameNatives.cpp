@@ -10,6 +10,7 @@
 #include "EngineSoundClasses.h"
 #include "EngineSoundNodeClasses.h"
 #include "UTGamevehicleClasses.h"
+#include "UTGameAnimationClasses.h"
 #include "UTGameUIClasses.h"
 #include "UTGameUIFrontEndClasses.h"
 
@@ -213,59 +214,143 @@ IMPLEMENT_CLASS(AUTVehicle_Eradicator);
 IMPLEMENT_CLASS(AUTProj_TransDisc);
 IMPLEMENT_CLASS(UUTUIDynamicOptionList);
 
-/** The Betrayal player info of a pawn, a controller or a player info. */
+/** The Betrayal player info of a controller, of a pawn, or the actor itself (retail's exe asks in that order). */
 AUTBetrayalPRI* AUTBetrayalGRI::GetBetrayalPRIFor(AActor* A)
 {
 	if ( A == NULL )
 	{
 		return NULL;
 	}
-	if ( AUTBetrayalPRI* PRI = Cast<AUTBetrayalPRI>(A) )
+	if ( AController* C = A->GetAController() )
 	{
-		return PRI;
+		return Cast<AUTBetrayalPRI>(C->PlayerReplicationInfo);
 	}
 	if ( APawn* P = A->GetAPawn() )
 	{
 		return Cast<AUTBetrayalPRI>(P->PlayerReplicationInfo);
 	}
-	if ( AController* C = A->GetAController() )
-	{
-		return Cast<AUTBetrayalPRI>(C->PlayerReplicationInfo);
-	}
-	// anything else (a projectile, a vehicle weapon) answers through who instigated it
-	return A->Instigator != NULL ? Cast<AUTBetrayalPRI>(A->Instigator->PlayerReplicationInfo) : NULL;
+	return Cast<AUTBetrayalPRI>(A);
 }
 
-/** In Betrayal two players are on the same team while they are members of the same alliance. */
+/**
+ * In Betrayal two players are on the same team while they are in the same alliance; what has no Betrayal player
+ * info is judged as the game's other modes judge it.
+ */
 UBOOL AUTBetrayalGRI::OnSameTeam(AActor* A, AActor* B)
 {
+	if ( A == NULL || B == NULL )
+	{
+		return FALSE;
+	}
 	AUTBetrayalPRI* PRIA = GetBetrayalPRIFor(A);
 	AUTBetrayalPRI* PRIB = GetBetrayalPRIFor(B);
 	if ( PRIA == NULL || PRIB == NULL )
 	{
-		return FALSE;
+		return Super::OnSameTeam(A, B);
 	}
-	return PRIA == PRIB || (PRIA->CurrentTeam != NULL && PRIA->CurrentTeam == PRIB->CurrentTeam);
+	return PRIA->CurrentTeam != NULL && PRIA->CurrentTeam == PRIB->CurrentTeam;
 }
 
-/** Betrayal has no fixed teams: a pawn has no team number. */
+/**
+ * On a client every frame, as retail's exe does: a pawn in the same alliance as one of the local players shows it on
+ * its body (the body material's colour, a strong blue), any other pawn none.
+ */
+void AUTBetrayalPawn::TickSpecial(FLOAT DeltaTime)
+{
+	Super::TickSpecial(DeltaTime);
+	if ( WorldInfo->NetMode == NM_DedicatedServer || GEngine == NULL || GEngine->GameViewport == NULL )
+	{
+		return;
+	}
+	UBOOL bAlly = FALSE;
+	AUTBetrayalPRI* PRI = Cast<AUTBetrayalPRI>(PlayerReplicationInfo);
+	if ( PRI != NULL )
+	{
+		for ( INT i = 0; i < GEngine->GamePlayers.Num() && !bAlly; i++ )
+		{
+			ULocalPlayer* Player = GEngine->GamePlayers(i);
+			bAlly = Player != NULL && Player->Actor != NULL && Player->Actor->PlayerReplicationInfo != NULL
+				&& WorldInfo->GRI->OnSameTeam(Player->Actor->PlayerReplicationInfo, PRI);
+		}
+	}
+	if ( bAlly )
+	{
+		RemainingBodyMatDuration = 1000.f;
+		ClientBodyMatDuration = 1000.f;
+		BodyMatFadeDuration = 500.f;
+		BodyMatColor = FLinearColor(0.f, 0.f, 16.f, 1.f);
+		CompressedBodyMatColor.Roll = 4096;
+	}
+	else
+	{
+		RemainingBodyMatDuration = 0.f;
+		ClientBodyMatDuration = 0.f;
+		BodyMatFadeDuration = 0.f;
+		BodyMatColor = FLinearColor(0.f, 0.f, 0.f, 1.f);
+		CompressedBodyMatColor.Roll = 0;
+	}
+	CurrentBodyMatColor = BodyMatColor;
+	CurrentBodyMatColor.R += 1.f;
+	CompressedBodyMatColor.Yaw = 0;
+	CompressedBodyMatColor.Pitch = 0;
+}
+
+/** A pawn whose shot is a team invitation counts as team 1 (retail's exe); otherwise the pawn's own answer. */
 BYTE AUTBetrayalPawn::GetTeamNum()
 {
-	return 255;
+	return bTeamInvitation ? 1 : Super::GetTeamNum();
+}
+
+/**
+ * The turret follows the driver's cannon as retail's exe has it (the SPMA's way, on seat 0's cannon, deployed or
+ * not): while the cannon's camera flies the turret stays, once it is down the turret takes the cannon's arc to the
+ * camera's target; a bot's turret aims at its focal point, a little above the arc.
+ */
+void AUTVehicle_Eradicator::ApplyWeaponRotation(INT SeatIndex, FRotator NewRotation)
+{
+	const FRotator OldWeaponRotation = WeaponRotation;
+	Super::ApplyWeaponRotation(SeatIndex, NewRotation);
+
+	AUTVWeap_SPMACannon* Gun = Cast<AUTVWeap_SPMACannon>(Seats(0).Gun);
+	if ( Gun != NULL )
+	{
+		if ( Gun->RemoteCamera != NULL )
+		{
+			if ( !Gun->RemoteCamera->bDeployed )
+			{
+				WeaponRotation = OldWeaponRotation;
+			}
+			else
+			{
+				WeaponRotation = (Gun->RemoteCamera->GetCurrentTargetLocation(Controller) - Location).Rotation();
+				Gun->eventCalcTargetVelocity();
+				WeaponRotation.Pitch = Gun->TargetVelocity.Rotation().Pitch;
+			}
+		}
+		else if ( Seats(SeatIndex).SeatPawn != NULL && Cast<AAIController>(Seats(SeatIndex).SeatPawn->Controller) != NULL )
+		{
+			WeaponRotation = (Seats(SeatIndex).SeatPawn->Controller->FocalPoint - Location).Rotation();
+			Gun->eventCalcTargetVelocity();
+			WeaponRotation.Pitch = Min<INT>(Gun->TargetVelocity.Rotation().Pitch + 500, 16384);
+		}
+	}
+
+	for ( INT i = 0; i < Seats(SeatIndex).TurretControllers.Num(); i++ )
+	{
+		Seats(SeatIndex).TurretControllers(i)->DesiredBoneRotation = WeaponRotation;
+	}
 }
 
 FVector AUTVehicle_Eradicator::GetTargetLocation(AActor* RequestedBy, UBOOL bRequestAlternateLoc)
 {
-	// like the SPMA: the alternate target is the camera of the cannon while it is deployed
-	if ( bRequestAlternateLoc )
+	// like the SPMA: the alternate target is the camera of the driver's cannon while it is deployed (retail's exe
+	// asks only a vehicle with more than one seat)
+	if ( bRequestAlternateLoc && Seats.Num() > 1 )
 	{
-		for ( INT SeatIndex = 0; SeatIndex < Seats.Num(); SeatIndex++ )
+		AUTVWeap_SPMACannon* Gun = Cast<AUTVWeap_SPMACannon>(Seats(0).Gun);
+		if ( Gun != NULL && Gun->RemoteCamera != NULL && Gun->RemoteCamera->bDeployed )
 		{
-			AUTVWeap_SPMACannon* Gun = Cast<AUTVWeap_SPMACannon>(Seats(SeatIndex).Gun);
-			if ( Gun != NULL && Gun->RemoteCamera != NULL && Gun->RemoteCamera->bDeployed )
-			{
-				return Gun->RemoteCamera->GetTargetLocation(RequestedBy, FALSE);
-			}
+			return Gun->RemoteCamera->GetTargetLocation(RequestedBy, FALSE);
 		}
 	}
 	return Super::GetTargetLocation(RequestedBy, bRequestAlternateLoc);

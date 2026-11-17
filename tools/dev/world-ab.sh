@@ -9,8 +9,9 @@
 #
 # The package is compiled by `UT3 make` in run/ut3-min-linux (EditPackages=UT3NativesTest) and copied into both
 # trees' CookedPC. Logs in <work>/.cache/world-ab/<mutator>/{retail,ours}.txt. Numbers may differ by AB_TOL
-# (default 2: last-digit rounding). UT3_WINEPREFIX names another wine prefix when one is busy. Exit status: the
-# number of lines that differ by more, or 255 when a side logged nothing.
+# (default 2: last-digit rounding). AB_SECS is the time retail's side gets (default 450: it draws under wine).
+# UT3_WINEPREFIX names another wine prefix when one is busy. Exit status: the number of lines that differ by more,
+# or 255 when a side logged nothing.
 set -u
 REPO=$(cd "$(dirname "$0")/../.." && pwd); W=$(dirname "$REPO")
 MUT=$1; PRE=$2; MAP=${3:-DM-Deck}; OURS=${4:-ut3-px}
@@ -22,7 +23,8 @@ cp "$PKG" "$W/run/$OURS/UTGame/CookedPC/UT3NativesTest.u"
 URL="$MAP?Mutator=UT3NativesTest.$MUT?NumPlay=1"
 ARGS=(-BENCHMARK -nosound -unattended -nopause -forcelogflush -nomoviestartup)
 rm -f "$W/run/retail-exe/UTGame/Logs/Launch.log"
-SHOT_EVERY=30 "$W/bin/capped" 6G 480 -- "$W/bin/wine-client.sh" "$W/run/retail-exe" 450 "$OUT/retail-run" UT3.exe "$URL" \
+SECS=${AB_SECS:-450}
+SHOT_EVERY=30 "$W/bin/capped" 6G $((SECS + 30)) -- "$W/bin/wine-client.sh" "$W/run/retail-exe" "$SECS" "$OUT/retail-run" UT3.exe "$URL" \
   "${ARGS[@]}" -windowed -ResX=640 -ResY=480 -nohomedir > /dev/null 2>&1
 tr -d '\r' < "$W/run/retail-exe/UTGame/Logs/Launch.log" > "$OUT/retail.log"
 rm -f "$W/run/$OURS/UTGame/Logs/Launch.log"
