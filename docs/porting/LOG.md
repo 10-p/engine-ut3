@@ -1377,3 +1377,10 @@ and linked into the first free slot; last (read less closely) a free slot's beam
 traced (`SetImpactedActor`). Its helpers in retail's exe: 0x6b4910 (can slot N link this vehicle), 0x6b8c80 (update slot
 N's beam), 0x6b49b0, 0x6b0a60 (the next free slot), 0x6b1510 and 0x6b1590 (the `SetImpactedActor` and
 `UpdateHealing` events).
+
+## Script packages that make did not rebuild on Linux
+
+`UT3 make` takes a package's sources as missing when their age is 0 (`SourceAgeInSeconds > 0` in
+`UMakeCommandlet.cpp`), and the Unix file manager gave ages in whole seconds: a class saved in the same second as
+`make` started was not compiled ("No scripts need recompiling"). Windows gives ages to 100 ns. The Unix age is now
+to the nanosecond (`st_mtim`, `clock_gettime`).

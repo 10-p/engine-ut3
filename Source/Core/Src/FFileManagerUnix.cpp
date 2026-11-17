@@ -976,10 +976,11 @@ DOUBLE FFileManagerUnix::InternalGetFileAgeSeconds( const TCHAR* Filename )
 	struct stat FileInfo;
 	if (stat(TCHAR_TO_UTF8(Filename), &FileInfo) != -1)
 	{
-		time_t FileTime = FileInfo.st_mtime;
-		time_t CurrentTime;
-		time( &CurrentTime );
-		return difftime( CurrentTime, FileTime );
+		// to the nanosecond, as Windows gives it to 100 ns: a file written this second is not 0 seconds old (make
+		// takes an age of 0 for a missing source)
+		struct timespec CurrentTime;
+		clock_gettime( CLOCK_REALTIME, &CurrentTime );
+		return (DOUBLE)(CurrentTime.tv_sec - FileInfo.st_mtim.tv_sec) + (CurrentTime.tv_nsec - FileInfo.st_mtim.tv_nsec) / 1e9;
 	}
 	return -1.0;
 }
