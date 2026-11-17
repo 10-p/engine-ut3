@@ -670,7 +670,9 @@ UBOOL UEngine::PlayLoadMapMovie()
 {
 	// don't try to load a movie if one is already going
 	UBOOL bStartedLoadMapMovie=FALSE;
-	if (GFullScreenMovie && !GFullScreenMovie->GameThreadIsMoviePlaying(TEXT("")))
+	// (a page shows a frame only when the engine's thread returns to the browser, which it does not while a map
+	// loads: no loading movie there; the front end's own loading screen and the precaching screen show instead)
+	if (GFullScreenMovie && !GIsWebPage && !GFullScreenMovie->GameThreadIsMoviePlaying(TEXT("")))
 	{
 		// potentially load a movie here
 		TMultiMap<FString,FString>* MovieIni = GConfig->GetSectionPrivate(TEXT("FullScreenMovie"), FALSE, TRUE, GEngineIni);

@@ -12,6 +12,33 @@ IMPLEMENT_CLASS(UCodecMovieBink);
 
 #if USE_BINK_CODEC
 	#include "../Bink/Src/UnCodecBink.inl"
+#else
+FMovieTextureDecoder* (*GCreateMovieTextureDecoder)() = NULL;
+
+UBOOL UCodecMovieBink::Open( void* Source, DWORD Size )
+{
+	Close();
+	if( !GCreateMovieTextureDecoder )
+	{
+		appFree( Source );
+		return FALSE;
+	}
+	MovieDecoder = GCreateMovieTextureDecoder();
+	if( !MovieDecoder->Open( Source, Size ) )
+	{
+		delete MovieDecoder;
+		MovieDecoder = NULL;
+		return FALSE;
+	}
+	PlaybackDuration = MovieDecoder->GetDuration();
+	return TRUE;
+}
+
+void UCodecMovieBink::Close()
+{
+	delete MovieDecoder;
+	MovieDecoder = NULL;
+}
 #endif
 
 /*-----------------------------------------------------------------------------

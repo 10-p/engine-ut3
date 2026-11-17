@@ -30,6 +30,7 @@ extern "C"
 
 #include "EnginePrivate.h"
 #include "EngineAudioDeviceClasses.h"
+#include "UnCodecs.h"
 #include "LibavMovie.h"
 
 /** Seconds of sound kept queued on the audio device ahead of what plays. */
@@ -125,15 +126,22 @@ public:
 	 */
 	UBOOL Open( const FString& Path, UBOOL bInLoop, UAudioDevice* AudioDevice, FLOAT InEffectsVolume, FLOAT InVoiceVolume )
 	{
-		bLoop = bInLoop;
-		EffectsVolume = Clamp( InEffectsVolume, 0.f, 1.f );
-		VoiceVolume = Clamp( InVoiceVolume, 0.f, 1.f );
-		Ar = GFileManager->CreateFileReader( *Path );
-		if( !Ar )
+		FArchive* FileAr = GFileManager->CreateFileReader( *Path );
+		if( !FileAr )
 		{
 			debugf( NAME_Warning, TEXT("Movie: cannot open %s"), *Path );
 			return FALSE;
 		}
+		return OpenArchive( FileAr, Path, bInLoop, AudioDevice, InEffectsVolume, InVoiceVolume );
+	}
+
+	/** The same from an archive the movie file keeps and deletes (a movie texture's bytes); Path names it. */
+	UBOOL OpenArchive( FArchive* InAr, const FString& Path, UBOOL bInLoop, UAudioDevice* AudioDevice, FLOAT InEffectsVolume, FLOAT InVoiceVolume )
+	{
+		bLoop = bInLoop;
+		EffectsVolume = Clamp( InEffectsVolume, 0.f, 1.f );
+		VoiceVolume = Clamp( InVoiceVolume, 0.f, 1.f );
+		Ar = InAr;
 		const INT IoSize = 65536;
 		BYTE* IoBuffer = (BYTE*)av_malloc( IoSize );
 		Io = avio_alloc_context( IoBuffer, IoSize, 0, Ar, LibavRead, NULL, LibavSeek );
@@ -252,6 +260,37 @@ public:
 	}
 
 	void SetMuted( UBOOL bInMuted ) { bMuted = bInMuted; }
+	void SetLoop( UBOOL bInLoop ) { bLoop = bInLoop; }
+	INT GetCodedSizeX() const { return VideoCodec ? VideoCodec->width : 0; }
+	INT GetCodedSizeY() const { return VideoCodec ? VideoCodec->height : 0; }
+	FLOAT GetFrameRate() const { return FrameDuration > 0.0 ? (FLOAT)(1.0 / FrameDuration) : 0.f; }
+	FLOAT GetDuration() const { return Format && Format->duration > 0 ? (FLOAT)(Format->duration / (DOUBLE)AV_TIME_BASE) : 0.f; }
+
+	/** Back to the first picture, the clock at 0 (a silent movie: movie textures). */
+	void Rewind()
+	{
+		if( !Format || av_seek_frame( Format, -1, 0, AVSEEK_FLAG_BACKWARD ) < 0 )
+		{
+			return;
+		}
+		avcodec_flush_buffers( VideoCodec );
+		for( INT i = 0; i < VideoPackets.Num(); i++ )
+		{
+			av_packet_free( &VideoPackets(i) );
+		}
+		VideoPackets.Empty();
+		bHaveNext = FALSE;
+		Frame = -1;
+		PassOffset = PassLength = 0.0;
+		LastPictureTime = -1.0;
+		bDemuxEnded = bVideoFlushed = bVideoDrained = FALSE;
+		WallStart = appSeconds();
+		PausedTotal = 0.0;
+		if( bPaused )
+		{
+			PauseStart = WallStart;
+		}
+	}
 
 	void Pause( UBOOL bPause )
 	{
@@ -802,6 +841,21 @@ struct FLibavStartupMovie
 	UBOOL	bSkippable;
 };
 
+/** Movies/<Name> with the first extension found ("" when there is none). */
+static FString LibavLocateMovie( const FString& Name )
+{
+	static const TCHAR* Extensions[] = { TEXT(".bik"), TEXT(".webm"), TEXT(".mkv"), TEXT(".ogv"), TEXT(".ogg") };
+	const FString Base = appGameDir() + TEXT("Movies") PATH_SEPARATOR + Name;
+	for( INT i = 0; i < ARRAY_COUNT(Extensions); i++ )
+	{
+		if( GFileManager->FileSize( *(Base + Extensions[i]) ) > 0 )
+		{
+			return Base + Extensions[i];
+		}
+	}
+	return FString();
+}
+
 /*-----------------------------------------------------------------------------
 	FFullScreenMovieLibav.
 -----------------------------------------------------------------------------*/
@@ -1093,20 +1147,7 @@ private:
 	UBOOL					bRedraw;
 	FString					ShownSubtitle;
 
-	/** Movies/<Name> with the first extension found ("" when there is none). */
-	static FString LocateMovie( const FString& Name )
-	{
-		static const TCHAR* Extensions[] = { TEXT(".bik"), TEXT(".webm"), TEXT(".mkv"), TEXT(".ogv"), TEXT(".ogg") };
-		const FString Base = appGameDir() + TEXT("Movies") PATH_SEPARATOR + Name;
-		for( INT i = 0; i < ARRAY_COUNT(Extensions); i++ )
-		{
-			if( GFileManager->FileSize( *(Base + Extensions[i]) ) > 0 )
-			{
-				return Base + Extensions[i];
-			}
-		}
-		return FString();
-	}
+	static FString LocateMovie( const FString& Name ) { return LibavLocateMovie( Name ); }
 
 	UBOOL IsThisMovie( const TCHAR* MovieFilename ) const
 	{
@@ -1445,6 +1486,179 @@ private:
 		}
 	}
 };
+
+/*-----------------------------------------------------------------------------
+	Movie textures.
+-----------------------------------------------------------------------------*/
+
+/** A movie texture's movie (FMovieTextureDecoder, UnCodecs.h): its bytes in memory, silent, on its own clock. Each
+    new picture is drawn into the texture's target and resolved into the texture, as retail's Bink codec did. */
+class FLibavTextureDecoder : public FMovieTextureDecoder
+{
+public:
+	FLibavTextureDecoder() : Movie(NULL), UploadedRevision(-1), NumPictures(0) {}
+	virtual ~FLibavTextureDecoder() { delete Movie; }
+
+	virtual UBOOL Open( void* Source, DWORD Size )
+	{
+		if( !Source || !Size )
+		{
+			appFree( Source );
+			return FALSE;
+		}
+		// (the archive frees the bytes when the movie closes)
+		Movie = new FLibavMovieFile();
+		if( !Movie->OpenArchive( new FBufferReader( Source, Size, TRUE ), TEXT("TextureMovie"), FALSE, NULL, 0.f, 0.f ) )
+		{
+			delete Movie;
+			Movie = NULL;
+			return FALSE;
+		}
+		return TRUE;
+	}
+	virtual UINT GetSizeX() { return Movie ? Movie->GetCodedSizeX() : 0; }
+	virtual UINT GetSizeY() { return Movie ? Movie->GetCodedSizeY() : 0; }
+	virtual FLOAT GetFrameRate() { return Movie ? Movie->GetFrameRate() : 0.f; }
+	virtual FLOAT GetDuration() { return Movie ? Movie->GetDuration() : 0.f; }
+	virtual void Play( UBOOL bLooping, UBOOL bOneFrameOnly )
+	{
+		if( Movie )
+		{
+			Movie->SetLoop( bLooping );
+			Movie->Pause( bOneFrameOnly );
+		}
+	}
+	virtual void Pause( UBOOL bPause ) { if( Movie ) Movie->Pause( bPause ); }
+	virtual void Stop() { if( Movie ) Movie->Pause( TRUE ); }
+	virtual void ResetStream() { if( Movie ) Movie->Rewind(); }
+
+	virtual void GetFrame( FTextureMovieResource* Resource )
+	{
+		if( !Movie || !Resource )
+		{
+			return;
+		}
+		Movie->Advance();
+		if( Movie->Revision == UploadedRevision || !Movie->BGRA.Num() )
+		{
+			return;
+		}
+		FLibavBackBuffer Target;
+		Target.Surface = Resource->GetRenderTargetSurface();
+		Target.SizeX = Resource->GetSizeX();
+		Target.SizeY = Resource->GetSizeY();
+		Target.Gamma = 1.f;
+		if( !IsValidRef( Target.Surface ) || !Target.SizeX || !Target.SizeY )
+		{
+			return;
+		}
+		Texture.Upload( &Movie->BGRA(0), Movie->Width, Movie->Height );
+		UploadedRevision = Movie->Revision;
+		NumPictures++;
+		{
+			FCanvas Canvas( &Target, NULL );
+			DrawTile( &Canvas, 0.f, 0.f, Target.SizeX, Target.SizeY, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, &Texture, FALSE );
+			Canvas.Flush();
+		}
+		RHICopyToResolveTarget( Target.Surface, FALSE, FResolveParams() );
+	}
+
+	virtual void ReleaseDynamicResources()
+	{
+		Texture.Release();
+		UploadedRevision = -1;
+	}
+
+	/** Pictures drawn into the texture so far. */
+	INT NumPictures;
+
+private:
+	FLibavMovieFile*	Movie;
+	FLibavMovieTexture	Texture;
+	INT					UploadedRevision;
+};
+
+static FMovieTextureDecoder* LibavCreateTextureDecoder()
+{
+	return new FLibavTextureDecoder();
+}
+
+/**
+ * MOVIETEXTURE <movie>: a movie texture made of Movies/<movie> (any file the player reads), looping, as a package's
+ * would be. MOVIETEXTURE SHOT: what its texture holds, saved as MovieTexture<n>.bmp in the screenshot folder. To
+ * check movie textures without content that has one.
+ */
+class FLibavMovieTextureExec : public FSelfRegisteringExec
+{
+public:
+	UTextureMovie* Texture;
+	FLibavMovieTextureExec() : Texture(NULL) {}
+
+	virtual UBOOL Exec( const TCHAR* Cmd, FOutputDevice& Ar )
+	{
+		if( !ParseCommand( &Cmd, TEXT("MOVIETEXTURE") ) )
+		{
+			return FALSE;
+		}
+		if( ParseCommand( &Cmd, TEXT("SHOT") ) )
+		{
+			FTextureMovieResource* Resource = Texture ? Texture->GetTextureMovieResource() : NULL;
+			if( !Resource )
+			{
+				Ar.Logf( TEXT("MOVIETEXTURE: no movie texture") );
+				return TRUE;
+			}
+			TArray<BYTE> Pixels;
+			FlushRenderingCommands();
+			ENQUEUE_UNIQUE_RENDER_COMMAND_TWOPARAMETER( LibavReadMovieTexture, FTextureMovieResource*, Resource, Resource,
+				TArray<BYTE>*, Pixels, &Pixels,
+			{
+				RHIReadSurfaceData( Resource->GetRenderTargetSurface(), 0, 0, Resource->GetSizeX() - 1, Resource->GetSizeY() - 1, *Pixels, CubeFace_PosX );
+			});
+			FlushRenderingCommands();
+			UCodecMovieBink* Codec = Cast<UCodecMovieBink>( Texture->Decoder );
+			const INT NumPictures = Codec && Codec->MovieDecoder ? ((FLibavTextureDecoder*)Codec->MovieDecoder)->NumPictures : 0;
+			if( Pixels.Num() == (INT)(Texture->SizeX * Texture->SizeY * sizeof(FColor)) )
+			{
+				appCreateBitmap( *(GSys->ScreenShotPath + PATH_SEPARATOR + TEXT("MovieTexture")), Texture->SizeX, Texture->SizeY, (FColor*)&Pixels(0), GFileManager );
+			}
+			Ar.Logf( TEXT("MOVIETEXTURE: %ix%i saved in %s, %i pictures drawn into it"), Texture->SizeX, Texture->SizeY, *GSys->ScreenShotPath, NumPictures );
+			return TRUE;
+		}
+		const FString Path = LibavLocateMovie( ParseToken( Cmd, FALSE ) );
+		TArray<BYTE> Bytes;
+		if( Path.Len() == 0 || !appLoadFileToArray( Bytes, *Path ) || Bytes.Num() == 0 )
+		{
+			Ar.Logf( TEXT("MOVIETEXTURE: no such movie") );
+			return TRUE;
+		}
+		Texture = ConstructObject<UTextureMovie>( UTextureMovie::StaticClass(), UObject::GetTransientPackage() );
+		Texture->AddToRoot();
+		Texture->DecoderClass = UCodecMovieBink::StaticClass();
+		Texture->Looping = TRUE;
+		Texture->AutoPlay = TRUE;
+		void* Data = Texture->Data.Lock( LOCK_READ_WRITE );
+		Data = Texture->Data.Realloc( Bytes.Num() );
+		appMemcpy( Data, &Bytes(0), Bytes.Num() );
+		Texture->Data.Unlock();
+		// (as an edited texture: the decoder opens, the size is taken, the resource is made and the movie plays)
+		Texture->PostEditChange( NULL );
+		Ar.Logf( TEXT("MOVIETEXTURE: %s, %ix%i, %.2f frames a second, %.2f s, decoder %s"), *Path, Texture->SizeX, Texture->SizeY,
+			Texture->Decoder ? Texture->Decoder->GetFrameRate() : 0.f, Texture->Decoder ? Texture->Decoder->GetDuration() : 0.f,
+			Texture->Decoder ? *Texture->Decoder->GetClass()->GetName() : TEXT("none") );
+		return TRUE;
+	}
+};
+
+void LibavMovieRegisterTextureDecoder()
+{
+	if( !GCreateMovieTextureDecoder )
+	{
+		GCreateMovieTextureDecoder = &LibavCreateTextureDecoder;
+		// (made here, after the engine's static data: the command registers itself)
+		new FLibavMovieTextureExec();
+	}
+}
 
 FFullScreenMovieSupport* LibavMovieStaticInitialize( UBOOL bUseSound )
 {

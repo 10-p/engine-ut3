@@ -1521,8 +1521,29 @@ sound against the expected mix 0.980 and 0.983, the outer bands within 3 dB, as 
 Chromium (`page-boot.sh` with `-movietest=UTCin-Intro`): the WebM is fetched and opened (VP9 1280x720, ten tracks,
 six mixed), Web Audio plays it (level 0.34 RMS), the pictures and the subtitle are where they are natively. The page
 skips the startup logos (`-nostartupmovies` in the target's engine options, as the uc2 target): a page cannot wait
-for movies, its frames show only between the engine's. With no rendering thread in a page, a loading movie stands
-still while a map loads and plays before and after it.
+for movies, its frames show only between the engine's. It plays no loading movie either: the front end's loading
+screen and then the precaching screen show instead, since a frame reaches the screen only when the engine's thread
+returns to the browser, which it does not while a map loads.
+
+**No rendering thread in the page.** Emscripten's threads would allow one: the engine's thread can hand the canvas
+on to a rendering thread (as an `OffscreenCanvas`) before a context exists there, and that thread could show a frame
+whenever it returns to its own event loop, while the game thread loads. It would need the rendering thread's loop
+turned into a callback a frame, every GL call made from that thread, and a frame queued between the two threads.
+The siblings have no rendering thread: UE2 is single-threaded; UT2004's page runs its engine on a thread of its own
+that owns the canvas (that is what the `OffscreenCanvas` is for: the engine draws off the browser's main thread, not
+on a second thread), and it shows frames during a load by giving the browser control in the middle of it (Asyncify,
+with explicit swap control and an offscreen back buffer); this page has no Asyncify. Owner's choice (17 Nov): no
+rendering thread and no loading movie in the page, for less latency and fewer ways to fail.
+
+**Movie textures.** A `TextureMovie` (a movie stored in a package and played on a material) names Epic's
+`UCodecMovieBink` as its decoder. Without Bink's SDK that class now hands the movie's bytes to a decoder the launcher
+registers (`FMovieTextureDecoder`, `GCreateMovieTextureDecoder` in `UnCodecs.h`); LibavMovie's reads them from memory
+(any container and codec it plays), draws each picture into the texture's render target on the rendering thread and
+resolves it there. No retail or corpus package has one, so the console command `MOVIETEXTURE <movie>` builds one from
+a movie file and `MOVIETEXTURE SHOT` saves it as a bitmap: `UT_loadmovie1.bik` on DM-Deck reads 1280x720, 30 frames
+a second, 2.37 s, and the two shots match FFmpeg's own decode of the movie's frames 33 and 66 at 46.4 dB; the
+Windows build under wine the same (frames 10 and 25, 46.4 dB). A map of the owner's with a movie texture is the check
+still to come.
 
 **Found on the way.**
 - The OpenGL renderer asked about a program it is still linking once a frame by the game's frame counter, which

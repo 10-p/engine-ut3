@@ -14,4 +14,7 @@
  */
 FFullScreenMovieSupport* LibavMovieStaticInitialize( UBOOL bUseSound );
 
+/** Movie textures (TextureMovie) decode with the same decoders from now on; adds the console command MOVIETEXTURE. */
+void LibavMovieRegisterTextureDecoder();
+
 #endif

@@ -307,6 +307,11 @@ void appInitFullScreenMoviePlayer()
 
 	UBOOL bUseSound = !(ParseParam(appCmdLine(),TEXT("nosound")) || GIsBenchmarking);
 
+#if UT3_WITH_LIBAVMOVIE
+	// movie textures decode whatever plays (the editor's and with -nomovie too)
+	LibavMovieRegisterTextureDecoder();
+#endif
+
 	// handle disabling of movies
 	if( appStrfind(GCmdLine, TEXT("nomovie")) != NULL || GIsEditor || !GIsGame )
 	{
