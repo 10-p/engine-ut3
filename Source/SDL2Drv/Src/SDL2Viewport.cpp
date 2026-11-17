@@ -178,6 +178,7 @@ FSDL2Viewport::FSDL2Viewport(USDL2Client* InClient,FViewportClient* InViewportCl
 	,	bWindowBorderless(FALSE)
 	,	WindowedSizeX(0)
 	,	WindowedSizeY(0)
+	,	bRedrawPending(FALSE)
 	,	PendingSizeX(0)
 	,	PendingSizeY(0)
 	,	PendingSizeTime(0.0)
@@ -949,14 +950,23 @@ void FSDL2Viewport::SetMouse(INT x, INT y)
 //
 void FSDL2Viewport::InvalidateDisplay()
 {
-	if( ViewportClient )
-	{
-		ViewportClient->RedrawRequested(this);
-	}
+	// As a window's invalidation on Windows: the redraw comes later, from the client's tick. A redraw in the middle
+	// of what asked for it drew objects a garbage collection was taking (the generic browser updates its list when
+	// the collection serializes it).
+	bRedrawPending = TRUE;
 }
 
 void FSDL2Viewport::Tick( FLOAT DeltaTime )
 {
+	if( bRedrawPending )
+	{
+		bRedrawPending = FALSE;
+		if( ViewportClient )
+		{
+			ViewportClient->RedrawRequested(this);
+		}
+	}
+
 	// The window the user is sizing: the viewport takes its size once it has rested for a moment (every step
 	// of a drag would make the renderer's targets again); until then the frame is fitted into the window.
 	if( PendingSizeX && PendingSizeY && !bPerformingSize && appSeconds() - PendingSizeTime > 0.25 )

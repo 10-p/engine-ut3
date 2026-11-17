@@ -212,6 +212,9 @@ private:
 	UINT					WindowedSizeX;
 	UINT					WindowedSizeY;
 
+	/** A redraw was asked for (InvalidateDisplay); the client's tick does it. */
+	UBOOL					bRedrawPending;
+
 	/** The size the user is giving the window, and when it last changed; the viewport follows once it rests. */
 	UINT					PendingSizeX;
 	UINT					PendingSizeY;
