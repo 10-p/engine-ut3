@@ -43,6 +43,8 @@ function(ut3_game NAME GAMENAME)
     endif()
     add_dependencies(${EXE} ut3-icons)
     target_link_options(${EXE} PRIVATE ${_RES})
+    # (the exe names its debug information's file without a folder: Windows looks for it beside the exe)
+    target_link_options(${EXE} PRIVATE "/PDBALTPATH:$<TARGET_PDB_FILE_NAME:${EXE}>")
     target_link_libraries(${EXE} PRIVATE ws2_32 winmm comctl32 dbghelp psapi iphlpapi powrprof shell32 ole32 oleaut32
       uuid advapi32 user32 gdi32 version rpcrt4 shlwapi imm32 dinput8 dxguid xinput d3d9 wininet urlmon faultrep crypt32
       wtsapi32)

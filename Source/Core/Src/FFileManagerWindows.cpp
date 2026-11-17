@@ -857,7 +857,50 @@ UBOOL FFileManagerWindows::InternalMakeDirectory( const TCHAR* Path, UBOOL Tree 
 {
 	if( Tree )
 	{
-		return FFileManagerGeneric::MakeDirectory( Path, Tree );
+		// The path's folders as the system reads them ("." and "folder/.." taken out: Binaries/../UTGame is UTGame),
+		// then each in turn as it stands. FFileManagerGeneric's loop hands each partial path to MakeDirectory, which
+		// takes a folder of the install into the user's folder again: a stray Binaries folder there, or nothing made
+		// at all while the user's folder is not there yet.
+		TArray<FString> Folders;
+		FString Folder;
+		for( const TCHAR* Ptr = Path; ; Ptr++ )
+		{
+			if( *Ptr == 0 || appIsPathSeparator(*Ptr) )
+			{
+				if( Folder == TEXT("..") && Folders.Num() > 0 && Folders.Last().Len() > 0 && Folders.Last() != TEXT("..") )
+				{
+					Folders.Pop();
+				}
+				else if( Folder != TEXT(".") && (Folder.Len() > 0 || Folders.Num() == 0) )
+				{
+					Folders.AddItem( Folder );
+				}
+				Folder = TEXT("");
+				if( *Ptr == 0 )
+				{
+					break;
+				}
+			}
+			else
+			{
+				Folder += FString::Chr(*Ptr);
+			}
+		}
+		FString Prefix;
+		UBOOL bMade = FALSE;
+		for( INT FolderIndex = 0; FolderIndex < Folders.Num(); FolderIndex++ )
+		{
+			Prefix += FolderIndex > 0 ? FString(PATH_SEPARATOR) + Folders(FolderIndex) : Folders(FolderIndex);
+			if( Prefix.Len() && !IsDrive(*Prefix) )
+			{
+				if( !InternalMakeDirectory( *Prefix, FALSE ) )
+				{
+					return FALSE;
+				}
+				bMade = TRUE;
+			}
+		}
+		return bMade;
 	}
 	return TCHAR_CALL_OS( CreateDirectoryW(Path,NULL), CreateDirectoryA(TCHAR_TO_ANSI(Path),NULL) )!=0 || GetLastError()==ERROR_ALREADY_EXISTS;
 }

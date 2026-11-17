@@ -4342,7 +4342,13 @@ void appInit( const TCHAR* InCmdLine, FOutputDevice* InLog, FOutputDeviceConsole
 	const UBOOL bIsCookedEditor = ParseParam(appCmdLine(), TEXT("cookededitor"));
 	const UBOOL bIsCookingAsUser = (appStristr(appCmdLine(), TEXT("CookPackages")) != NULL) && 
 		(ParseParam(appCmdLine(), TEXT("user")) || ParseParam(appCmdLine(), TEXT("installed")));
-	bUseSeekFreePCPaths = bIsPCSeekFree || bIsCookedEditor || bIsCookingAsUser;
+	// UnrealEd on a cooked game folder, as retail installs it (its script packages in CookedPC): it reads the cooked
+	// packages, as -seekfreeloading makes it do; -noseekfreeloading refuses
+	const TCHAR* FirstTokenStream = appCmdLine();
+	const UBOOL bIsEditorOnCookedGame = ParseToken( FirstTokenStream, FALSE ).Trim() == TEXT("EDITOR")
+		&& !ParseParam(appCmdLine(), TEXT("NOSEEKFREELOADING"))
+		&& GFileManager->FileSize( *(appGameDir() + TEXT("CookedPC") PATH_SEPARATOR TEXT("Core.u")) ) > 0;
+	bUseSeekFreePCPaths = bIsPCSeekFree || bIsCookedEditor || bIsCookingAsUser || bIsEditorOnCookedGame;
 #endif // SHIPPING_PC_GAME
 
 	// check for the cases where we want to use the seekfree PC paths

@@ -254,6 +254,46 @@ FString FFileManagerUnix::ConvertToAbsolutePath( const TCHAR* Filename )
  *
  * @return Path to the user directory
  */
+/** A relative path with "." and "folder/.." taken out by name ("Binaries/../UTGame/Logs" is "UTGame/Logs"). */
+static FString CollapseParentFolders( const FString& RelativePath )
+{
+	TArray<FString> Folders;
+	FString Folder;
+	for( const TCHAR* Ptr = *RelativePath; ; Ptr++ )
+	{
+		if( *Ptr == 0 || *Ptr == '/' )
+		{
+			if( Folder == TEXT("..") && Folders.Num() > 0 && Folders.Last() != TEXT("..") )
+			{
+				Folders.Pop();
+			}
+			else if( Folder.Len() > 0 && Folder != TEXT(".") )
+			{
+				Folders.AddItem( Folder );
+			}
+			Folder = TEXT("");
+			if( *Ptr == 0 )
+			{
+				break;
+			}
+		}
+		else
+		{
+			Folder += FString::Chr(*Ptr);
+		}
+	}
+	FString Result;
+	for( INT FolderIndex = 0; FolderIndex < Folders.Num(); FolderIndex++ )
+	{
+		Result += FolderIndex > 0 ? FString(TEXT("/")) + Folders(FolderIndex) : Folders(FolderIndex);
+	}
+	if( RelativePath.Len() > 0 && RelativePath[RelativePath.Len() - 1] == '/' && Result.Len() > 0 )
+	{
+		Result += TEXT("/");
+	}
+	return Result;
+}
+
 FString FFileManagerUnix::ConvertAbsolutePathToUserPath(const TCHAR* AbsolutePath)
 {
 	// a path that is in the user directory already stays (the directory may lie inside the install: -USERDIR=)
@@ -300,7 +340,14 @@ FString FFileManagerUnix::ConvertAbsolutePathToUserPath(const TCHAR* AbsolutePat
 		}
 
 		// replace /usr/local/mygame/Binaries with /home/username/.mygame/Binaries
-		return UserContentPath.Replace(*UnixRootDir, *UnixUserDir);
+		const FString UserPath = UserContentPath.Replace(*UnixRootDir, *UnixUserDir);
+		// (the part under the user's folder is read as Windows reads a path, "Binaries/../UTGame" as "UTGame": Unix
+		// walks a ".." through the folders that are there, and the user's folder has no Binaries)
+		if( appStrncmp(*UserPath, *UnixUserDir, UnixUserDir.Len()) == 0 )
+		{
+			return UnixUserDir + CollapseParentFolders( UserPath.Mid(UnixUserDir.Len()) );
+		}
+		return UserPath;
 	}
 	else
 	{
@@ -839,7 +886,50 @@ UBOOL FFileManagerUnix::InternalMakeDirectory( const TCHAR* Path, UBOOL Tree )
 {
 	if( Tree )
 	{
-		return FFileManagerGeneric::MakeDirectory( Path, TRUE );
+		// The path's folders as the system reads them ("." and "folder/.." taken out: Binaries/../UTGame is UTGame),
+		// then each in turn as it stands. FFileManagerGeneric's loop hands each partial path to MakeDirectory, which
+		// takes a folder of the install into the user's folder again: a stray Binaries folder there, or nothing made
+		// at all while the user's folder is not there yet.
+		TArray<FString> Folders;
+		FString Folder;
+		for( const TCHAR* Ptr = Path; ; Ptr++ )
+		{
+			if( *Ptr == 0 || appIsPathSeparator(*Ptr) )
+			{
+				if( Folder == TEXT("..") && Folders.Num() > 0 && Folders.Last().Len() > 0 && Folders.Last() != TEXT("..") )
+				{
+					Folders.Pop();
+				}
+				else if( Folder != TEXT(".") && (Folder.Len() > 0 || Folders.Num() == 0) )
+				{
+					Folders.AddItem( Folder );
+				}
+				Folder = TEXT("");
+				if( *Ptr == 0 )
+				{
+					break;
+				}
+			}
+			else
+			{
+				Folder += FString::Chr(*Ptr);
+			}
+		}
+		FString Prefix;
+		UBOOL bMade = FALSE;
+		for( INT FolderIndex = 0; FolderIndex < Folders.Num(); FolderIndex++ )
+		{
+			Prefix += FolderIndex > 0 ? FString(PATH_SEPARATOR) + Folders(FolderIndex) : Folders(FolderIndex);
+			if( Prefix.Len() && !IsDrive(*Prefix) )
+			{
+				if( !InternalMakeDirectory( *Prefix, FALSE ) )
+				{
+					return FALSE;
+				}
+				bMade = TRUE;
+			}
+		}
+		return bMade;
 	}
 	// (mkdir gives 0 when it made the directory; one that is there already is as good)
 	return (mkdir(TCHAR_TO_UTF8(Path), 0766) == 0 || (errno == EEXIST));
