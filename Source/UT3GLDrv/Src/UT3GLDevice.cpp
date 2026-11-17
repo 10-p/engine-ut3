@@ -515,8 +515,11 @@ void FOpenGLDynamicRHI::InitContext()
 	emscripten_webgl_init_context_attributes(&Attributes);
 	Attributes.majorVersion = GOpenGLES2 ? 1 : 2;
 	Attributes.minorVersion = 0;
-	// the canvas only takes the finished frame
-	Attributes.alpha = 0;
+	// the canvas only takes the finished frame; where the editor's views share it, it is see-through around them
+	const TCHAR* CommandLine = appCmdLine();
+	FString FirstToken;
+	const UBOOL bViewsShareCanvas = ParseToken(CommandLine,FirstToken,FALSE) && appStricmp(*FirstToken,TEXT("editor")) == 0;
+	Attributes.alpha = bViewsShareCanvas ? 1 : 0;
 	Attributes.depth = 0;
 	Attributes.stencil = 0;
 	Attributes.antialias = 0;
@@ -848,12 +851,19 @@ FOpenGLViewport::FOpenGLViewport(FOpenGLDynamicRHI* InRHI,void* InWindowHandle,U
 	SizeY(InSizeY),
 	bIsFullscreen(bInIsFullscreen)
 {
+	KeptTexture = KeptFramebuffer = 0;
+	KeptSizeX = KeptSizeY = 0;
 	RHI->Viewports.AddItem(this);
 	RHI->UpdateDeviceFromViewports();
 }
 
 FOpenGLViewport::~FOpenGLViewport()
 {
+	if( KeptFramebuffer )
+	{
+		GL.DeleteFramebuffers(1,&KeptFramebuffer);
+		GL.DeleteTextures(1,&KeptTexture);
+	}
 	RHI->Viewports.RemoveItem(this);
 	RHI->OnWindowClosing(GetWindow());
 }
@@ -973,46 +983,57 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 			}
 		}
 #endif
-		// A window of another size than the frame (fullscreen, a window being sized) shows it as large as fits.
-		INT FitX, FitY, FitSizeX, FitSizeY;
-		RHIFitFrameInWindow(SourceSizeX,SourceSizeY,WindowSizeX,WindowSizeY,FitX,FitY,FitSizeX,FitSizeY);
+#if PLATFORM_WEB
+		// A view of the editor that shares the page's canvas with others is shown with them (ShowPageViews).
+		INT ViewX = 0, ViewY = 0, ViewSizeX = 0, ViewSizeY = 0;
+		if( !GOpenGLES2 && GRHIPageViewRect && GRHIPageViewRect((void*)Viewport->GetWindow(),ViewX,ViewY,ViewSizeX,ViewSizeY) )
+		{
+			ShowPageViews(Viewport,SourceSizeX,SourceSizeY,WindowSizeX,WindowSizeY);
+		}
+		else
+#endif
+		{
+			// A window of another size than the frame (fullscreen, a window being sized) shows it as large as fits.
+			INT FitX, FitY, FitSizeX, FitSizeY;
+			RHIFitFrameInWindow(SourceSizeX,SourceSizeY,WindowSizeX,WindowSizeY,FitX,FitY,FitSizeX,FitSizeY);
 
-		if( GOpenGLES2 )
-		{
-			GL.BindFramebuffer(GL_FRAMEBUFFER,0);
-		}
-		else
-		{
-			GL.BindFramebuffer(GL_READ_FRAMEBUFFER,GetFramebuffer(BackBuffer,NULL));
-			GL.BindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
-		}
-		GL.Disable(GL_SCISSOR_TEST);
-		if( FitSizeX != WindowSizeX || FitSizeY != WindowSizeY )
-		{
-			// black beside the frame
-			GL.ColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
-			GL.ClearColor(0.0f,0.0f,0.0f,1.0f);
-			GL.Clear(GL_COLOR_BUFFER_BIT);
-			GL.ColorMask(
-				(ColorWriteMask & CW_RED) ? GL_TRUE : GL_FALSE,
-				(ColorWriteMask & CW_GREEN) ? GL_TRUE : GL_FALSE,
-				(ColorWriteMask & CW_BLUE) ? GL_TRUE : GL_FALSE,
-				(ColorWriteMask & CW_ALPHA) ? GL_TRUE : GL_FALSE);
-		}
-		const UBOOL bSameSize = FitSizeX == (INT)SourceSizeX && FitSizeY == (INT)SourceSizeY;
-		if( GOpenGLES2 )
-		{
-			// (the frame's row 0 is its top row: turned over as it is shown)
-			FOpenGLTextureBase* Frame = BackBuffer->Texture2D;
-			DrawCopyQuad(Frame,0.0f,(FLOAT)SourceSizeY / Frame->SizeY,(FLOAT)SourceSizeX / Frame->SizeX,0.0f,FitX,FitY,FitSizeX,FitSizeY,!bSameSize);
-		}
-		else
-		{
-			GL.BlitFramebuffer(0,0,SourceSizeX,SourceSizeY,FitX,FitY + FitSizeY,FitX + FitSizeX,FitY,GL_COLOR_BUFFER_BIT,bSameSize ? GL_NEAREST : GL_LINEAR);
-		}
-		if( bScissorEnabled )
-		{
-			GL.Enable(GL_SCISSOR_TEST);
+			if( GOpenGLES2 )
+			{
+				GL.BindFramebuffer(GL_FRAMEBUFFER,0);
+			}
+			else
+			{
+				GL.BindFramebuffer(GL_READ_FRAMEBUFFER,GetFramebuffer(BackBuffer,NULL));
+				GL.BindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
+			}
+			GL.Disable(GL_SCISSOR_TEST);
+			if( FitSizeX != WindowSizeX || FitSizeY != WindowSizeY )
+			{
+				// black beside the frame
+				GL.ColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+				GL.ClearColor(0.0f,0.0f,0.0f,1.0f);
+				GL.Clear(GL_COLOR_BUFFER_BIT);
+				GL.ColorMask(
+					(ColorWriteMask & CW_RED) ? GL_TRUE : GL_FALSE,
+					(ColorWriteMask & CW_GREEN) ? GL_TRUE : GL_FALSE,
+					(ColorWriteMask & CW_BLUE) ? GL_TRUE : GL_FALSE,
+					(ColorWriteMask & CW_ALPHA) ? GL_TRUE : GL_FALSE);
+			}
+			const UBOOL bSameSize = FitSizeX == (INT)SourceSizeX && FitSizeY == (INT)SourceSizeY;
+			if( GOpenGLES2 )
+			{
+				// (the frame's row 0 is its top row: turned over as it is shown)
+				FOpenGLTextureBase* Frame = BackBuffer->Texture2D;
+				DrawCopyQuad(Frame,0.0f,(FLOAT)SourceSizeY / Frame->SizeY,(FLOAT)SourceSizeX / Frame->SizeX,0.0f,FitX,FitY,FitSizeX,FitSizeY,!bSameSize);
+			}
+			else
+			{
+				GL.BlitFramebuffer(0,0,SourceSizeX,SourceSizeY,FitX,FitY + FitSizeY,FitX + FitSizeX,FitY,GL_COLOR_BUFFER_BIT,bSameSize ? GL_NEAREST : GL_LINEAR);
+			}
+			if( bScissorEnabled )
+			{
+				GL.Enable(GL_SCISSOR_TEST);
+			}
 		}
 #if !PLATFORM_WEB
 		// (in a page the frame is shown when this thread returns to its event loop)
@@ -1027,6 +1048,91 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 	CurrentDepthTarget = NULL;
 	CurrentFramebuffer = 0;
 	GL.BindFramebuffer(GL_FRAMEBUFFER,0);
+}
+
+/*-----------------------------------------------------------------------------
+	The editor's views in a page.
+-----------------------------------------------------------------------------*/
+
+/**
+ * The editor's views in a page share the page's one canvas, each in its own place (GRHIPageViewRect), and the
+ * canvas keeps nothing from one frame to the next: a view that does not draw in a frame would be gone. Each view
+ * keeps its last frame in a texture of its own, and whenever one of them is shown, every view's last frame is shown
+ * in its place; the canvas is see-through around them.
+ */
+void FOpenGLDynamicRHI::ShowPageViews(FOpenGLViewport* Viewport,UINT SourceSizeX,UINT SourceSizeY,INT CanvasSizeX,INT CanvasSizeY)
+{
+	// (the textures are bound on the last unit, which EndDrawingViewport has just emptied)
+	if( !Viewport->KeptFramebuffer || Viewport->KeptSizeX != SourceSizeX || Viewport->KeptSizeY != SourceSizeY )
+	{
+		if( Viewport->KeptFramebuffer )
+		{
+			GL.DeleteFramebuffers(1,&Viewport->KeptFramebuffer);
+			GL.DeleteTextures(1,&Viewport->KeptTexture);
+		}
+		GL.GenTextures(1,&Viewport->KeptTexture);
+		GL.BindTexture(GL_TEXTURE_2D,Viewport->KeptTexture);
+		GL.TexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,SourceSizeX,SourceSizeY,0,GL_RGBA,GL_UNSIGNED_BYTE,NULL);
+		GL.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+		GL.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+		GL.BindTexture(GL_TEXTURE_2D,0);
+		GL.GenFramebuffers(1,&Viewport->KeptFramebuffer);
+		GL.BindFramebuffer(GL_FRAMEBUFFER,Viewport->KeptFramebuffer);
+		GL.FramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,Viewport->KeptTexture,0);
+		Viewport->KeptSizeX = SourceSizeX;
+		Viewport->KeptSizeY = SourceSizeY;
+	}
+	GL.Disable(GL_SCISSOR_TEST);
+	GL.ColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+	GL.BindFramebuffer(GL_READ_FRAMEBUFFER,GetFramebuffer(BackBuffer,NULL));
+	GL.BindFramebuffer(GL_DRAW_FRAMEBUFFER,Viewport->KeptFramebuffer);
+	GL.BlitFramebuffer(0,0,SourceSizeX,SourceSizeY,0,0,SourceSizeX,SourceSizeY,GL_COLOR_BUFFER_BIT,GL_NEAREST);
+
+	GL.BindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
+	GL.ClearColor(0.0f,0.0f,0.0f,0.0f);
+	GL.Clear(GL_COLOR_BUFFER_BIT);
+	for( INT ViewportIndex = 0; ViewportIndex < Viewports.Num(); ViewportIndex++ )
+	{
+		FOpenGLViewport* View = Viewports(ViewportIndex);
+		INT X = 0, Y = 0, SizeX = 0, SizeY = 0;
+		if( !View->KeptFramebuffer || !GRHIPageViewRect((void*)View->GetWindow(),X,Y,SizeX,SizeY) || SizeX <= 0 || SizeY <= 0 )
+		{
+			continue;
+		}
+		// (the place's rows counted from the canvas's bottom; the frame turned over as it is shown, black beside it
+		// when the place has another size, and opaque: the frame's alpha is not coverage)
+		const INT Bottom = CanvasSizeY - (Y + SizeY);
+		INT FitX, FitY, FitSizeX, FitSizeY;
+		RHIFitFrameInWindow(View->KeptSizeX,View->KeptSizeY,SizeX,SizeY,FitX,FitY,FitSizeX,FitSizeY);
+		GL.Enable(GL_SCISSOR_TEST);
+		GL.Scissor(X,Bottom,SizeX,SizeY);
+		if( FitSizeX != SizeX || FitSizeY != SizeY )
+		{
+			GL.ClearColor(0.0f,0.0f,0.0f,1.0f);
+			GL.Clear(GL_COLOR_BUFFER_BIT);
+		}
+		const UBOOL bSameSize = FitSizeX == (INT)View->KeptSizeX && FitSizeY == (INT)View->KeptSizeY;
+		GL.BindFramebuffer(GL_READ_FRAMEBUFFER,View->KeptFramebuffer);
+		GL.BlitFramebuffer(0,0,View->KeptSizeX,View->KeptSizeY,X + FitX,Bottom + FitY + FitSizeY,X + FitX + FitSizeX,Bottom + FitY,GL_COLOR_BUFFER_BIT,bSameSize ? GL_NEAREST : GL_LINEAR);
+		GL.ColorMask(GL_FALSE,GL_FALSE,GL_FALSE,GL_TRUE);
+		GL.ClearColor(0.0f,0.0f,0.0f,1.0f);
+		GL.Clear(GL_COLOR_BUFFER_BIT);
+		GL.ColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+	}
+	GL.ColorMask(
+		(ColorWriteMask & CW_RED) ? GL_TRUE : GL_FALSE,
+		(ColorWriteMask & CW_GREEN) ? GL_TRUE : GL_FALSE,
+		(ColorWriteMask & CW_BLUE) ? GL_TRUE : GL_FALSE,
+		(ColorWriteMask & CW_ALPHA) ? GL_TRUE : GL_FALSE);
+	GL.Scissor(ScissorX,ScissorY,ScissorSizeX,ScissorSizeY);
+	if( bScissorEnabled )
+	{
+		GL.Enable(GL_SCISSOR_TEST);
+	}
+	else
+	{
+		GL.Disable(GL_SCISSOR_TEST);
+	}
 }
 
 /*-----------------------------------------------------------------------------

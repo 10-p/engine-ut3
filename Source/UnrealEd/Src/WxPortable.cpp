@@ -141,13 +141,16 @@ static void* NativeParentWindow( void* ParentWindow, INT& OutOffsetX, INT& OutOf
 
 // The web toolkit (wxUniversal on a page's canvas) draws its controls itself and has no native windows: a window's
 // handle is the window, and a viewport inside it is placed on the page by where the window is.
-extern UBOOL (*GSDL2PageWindowOrigin)( void* ParentWindow, INT& OutX, INT& OutY );
+extern UBOOL (*GSDL2PageWindowOrigin)( void* ParentWindow, INT& OutX, INT& OutY, INT& OutLayer );
 
-static UBOOL PageWindowOrigin( void* ParentWindow, INT& OutX, INT& OutY )
+static UBOOL PageWindowOrigin( void* ParentWindow, INT& OutX, INT& OutY, INT& OutLayer )
 {
 	const wxPoint Origin = ParentWindow ? ((wxWindow*)ParentWindow)->ClientToScreen( wxPoint( 0, 0 ) ) : wxPoint( 0, 0 );
 	OutX = Origin.x;
 	OutY = Origin.y;
+	// (the page window of its top-level window: the main frame's is 0, a floating frame's or a dialog's its own)
+	wxWindow* TopLevel = ParentWindow ? wxGetTopLevelParent( (wxWindow*)ParentWindow ) : NULL;
+	OutLayer = TopLevel && !static_cast<wxNonOwnedWindow*>(TopLevel)->IsMainFrame() ? static_cast<wxNonOwnedWindow*>(TopLevel)->GetCSSId() : 0;
 	return ParentWindow == NULL || ((wxWindow*)ParentWindow)->IsShownOnScreen();
 }
 

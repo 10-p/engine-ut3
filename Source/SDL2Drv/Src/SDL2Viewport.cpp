@@ -179,6 +179,9 @@ FSDL2Viewport::FSDL2Viewport(USDL2Client* InClient,FViewportClient* InViewportCl
 	,	PlacedY(-1)
 	,	PlacedSizeX(-1)
 	,	PlacedSizeY(-1)
+	,	PageOffsetX(0)
+	,	PageOffsetY(0)
+	,	PageLayer(0)
 	,	Name(InName)
 	,	bPerformingSize(FALSE)
 	,	bWindowFullscreen(FALSE)
@@ -223,7 +226,7 @@ FSDL2Viewport::FSDL2Viewport(USDL2Client* InClient,FViewportClient* InViewportCl
 }
 
 #if PLATFORM_WEB
-UBOOL (*GSDL2PageWindowOrigin)( void* ParentWindow, INT& OutX, INT& OutY ) = NULL;
+UBOOL (*GSDL2PageWindowOrigin)( void* ParentWindow, INT& OutX, INT& OutY, INT& OutLayer ) = NULL;
 
 FSDL2Viewport* FSDL2Viewport::PageCanvasHolder( TArray<FSDL2Viewport*>& Viewports )
 {
@@ -246,60 +249,163 @@ void FSDL2Viewport::TakePageCanvas()
 	static const UBOOL bTracePageChildren = ParseParam(appCmdLine(),TEXT("childtrace"));
 	if( bTracePageChildren )
 	{
-		debugf(TEXT("childtrace: view %p takes the page's canvas"),this);
+		debugf(TEXT("childtrace: view %p takes the page canvas's pointer and keys"),this);
 	}
 	FSDL2Viewport* Holder = PageCanvasHolder( Client->Viewports );
 	if( Holder == NULL )
 	{
-		// (a window is made for a size; the canvas's own is taken)
+		// (the canvas's SDL window is made for a size; the views give it theirs)
 		Resize( 1, 1, FALSE );
+		GRHIPageViewRect = PageViewRect;
 	}
 	else
 	{
-		// The window passes from one view to the other with the canvas: the other one has no render target any
-		// more, this one gets one at the canvas's size once the canvas lies over it.
-		Holder->UpdateViewportRHI( TRUE, 0, 0, FALSE );
+		// (every view keeps its own render target: only the input passes from one view to the other)
 		Window = Holder->Window;
 		Holder->Window = NULL;
-		PlacedX = PlacedY = PlacedSizeX = PlacedSizeY = -1;
-		UpdateViewportRHI( FALSE, Max<UINT>(GetSizeX(),1), Max<UINT>(GetSizeY(),1), FALSE );
 	}
-	PlacePageCanvas();
+	if( PageChildSizeX && PageChildSizeY && (GetSizeX() != PageChildSizeX || GetSizeY() != PageChildSizeY) )
+	{
+		UpdateViewportRHI( FALSE, PageChildSizeX, PageChildSizeY, FALSE );
+	}
+	PlacePageViews( Client->Viewports );
 }
 
-void FSDL2Viewport::PlacePageCanvas()
+/** In a page: the canvas the editor's views share, where it was last put (CSS pixels on the page). */
+static INT GPageCanvasX = -1, GPageCanvasY = -1, GPageCanvasSizeX = -1, GPageCanvasSizeY = -1;
+
+void FSDL2Viewport::PlacePageViews( TArray<FSDL2Viewport*>& Viewports )
 {
-	INT OriginX = 0, OriginY = 0;
-	const UBOOL bShown = GSDL2PageWindowOrigin ? GSDL2PageWindowOrigin( ParentWindow, OriginX, OriginY ) : TRUE;
-	const INT SizeX = bShown ? PageChildSizeX : 0;
-	const INT SizeY = bShown ? PageChildSizeY : 0;
-	if( OriginX + ChildPosX == PlacedX && OriginY + ChildPosY == PlacedY && SizeX == PlacedSizeX && SizeY == PlacedSizeY )
+	FSDL2Viewport* Holder = PageCanvasHolder( Viewports );
+	if( Holder == NULL )
 	{
 		return;
 	}
-	PlacedX = OriginX + ChildPosX;
-	PlacedY = OriginY + ChildPosY;
-	PlacedSizeX = SizeX;
-	PlacedSizeY = SizeY;
 	static const UBOOL bTracePageChildren = ParseParam(appCmdLine(),TEXT("childtrace"));
-	if( bTracePageChildren )
+	// Where each view is on the page now (a hidden view has no place), and the box around them all.
+	UBOOL bMoved = FALSE;
+	INT MinX = MAXINT, MinY = MAXINT, MaxX = -MAXINT, MaxY = -MAXINT;
+	for( INT ViewportIndex = 0; ViewportIndex < Viewports.Num(); ViewportIndex++ )
 	{
-		debugf(TEXT("childtrace: the page's canvas to %i,%i, %ix%i"),PlacedX,PlacedY,SizeX,SizeY);
-	}
-	// (CSS pixels; the canvas lies between the toolkit's main window and its other windows, and the viewport takes
-	// the canvas's size as in the game's page)
-	MAIN_THREAD_EM_ASM({
-		var Canvas = document.getElementById('canvas');
-		if (Canvas) {
-			Canvas.style.position = 'fixed';
-			Canvas.style.left = $0 + 'px';
-			Canvas.style.top = $1 + 'px';
-			Canvas.style.width = $2 + 'px';
-			Canvas.style.height = $3 + 'px';
-			Canvas.style.zIndex = '905';
-			Canvas.style.display = ($2 > 0 && $3 > 0) ? 'block' : 'none';
+		FSDL2Viewport* View = Viewports(ViewportIndex);
+		if( !View->bPageChild )
+		{
+			continue;
 		}
-	}, PlacedX, PlacedY, SizeX, SizeY);
+		INT OriginX = 0, OriginY = 0, Layer = 0;
+		const UBOOL bShown = GSDL2PageWindowOrigin ? GSDL2PageWindowOrigin( View->ParentWindow, OriginX, OriginY, Layer ) : TRUE;
+		const INT X = OriginX + View->ChildPosX, Y = OriginY + View->ChildPosY;
+		const INT SizeX = bShown ? (INT)View->PageChildSizeX : 0, SizeY = bShown ? (INT)View->PageChildSizeY : 0;
+		if( X != View->PlacedX || Y != View->PlacedY || SizeX != View->PlacedSizeX || SizeY != View->PlacedSizeY || Layer != View->PageLayer )
+		{
+			if( bTracePageChildren )
+			{
+				debugf(TEXT("childtrace: view %p at %i,%i, %ix%i on the page"),View,X,Y,SizeX,SizeY);
+			}
+			View->PlacedX = X;
+			View->PlacedY = Y;
+			View->PlacedSizeX = SizeX;
+			View->PlacedSizeY = SizeY;
+			View->PageLayer = Layer;
+			bMoved = TRUE;
+		}
+		if( SizeX > 0 && SizeY > 0 )
+		{
+			MinX = Min( MinX, X );
+			MinY = Min( MinY, Y );
+			MaxX = Max( MaxX, X + SizeX );
+			MaxY = Max( MaxY, Y + SizeY );
+		}
+	}
+	if( MinX > MaxX )
+	{
+		MinX = MinY = MaxX = MaxY = 0;
+	}
+	if( MinX != GPageCanvasX || MinY != GPageCanvasY || MaxX - MinX != GPageCanvasSizeX || MaxY - MinY != GPageCanvasSizeY )
+	{
+		GPageCanvasX = MinX;
+		GPageCanvasY = MinY;
+		GPageCanvasSizeX = MaxX - MinX;
+		GPageCanvasSizeY = MaxY - MinY;
+		bMoved = TRUE;
+		if( bTracePageChildren )
+		{
+			debugf(TEXT("childtrace: the page's canvas over the views: %i,%i, %ix%i"),GPageCanvasX,GPageCanvasY,GPageCanvasSizeX,GPageCanvasSizeY);
+		}
+		// (CSS pixels; the canvas lies over the toolkit's windows, see-through around the views, and the page clips it
+		// to what of the views is not under a window of the toolkit: tools/web/editor-shell.js. SDL's window has the
+		// canvas's size, so that the pointer's place in it is the page's.)
+		MAIN_THREAD_EM_ASM({
+			var Canvas = document.getElementById('canvas');
+			if (Canvas) {
+				Canvas.style.position = 'fixed';
+				Canvas.style.left = $0 + 'px';
+				Canvas.style.top = $1 + 'px';
+				Canvas.style.width = $2 + 'px';
+				Canvas.style.height = $3 + 'px';
+				Canvas.style.zIndex = '920';
+				Canvas.style.display = ($2 > 0 && $3 > 0) ? 'block' : 'none';
+			}
+		}, GPageCanvasX, GPageCanvasY, GPageCanvasSizeX, GPageCanvasSizeY);
+		if( GPageCanvasSizeX > 0 && GPageCanvasSizeY > 0 )
+		{
+			SDL_SetWindowSize( Holder->Window, GPageCanvasSizeX, GPageCanvasSizeY );
+		}
+	}
+	if( bMoved )
+	{
+		// Each view's place in the canvas; every view draws again at its new place.
+		for( INT ViewportIndex = 0; ViewportIndex < Viewports.Num(); ViewportIndex++ )
+		{
+			FSDL2Viewport* View = Viewports(ViewportIndex);
+			if( View->bPageChild )
+			{
+				View->PageOffsetX = View->PlacedX - GPageCanvasX;
+				View->PageOffsetY = View->PlacedY - GPageCanvasY;
+				View->InvalidateDisplay();
+			}
+		}
+	}
+	// The page is told where the views are (CSS pixels on the page) and which of the toolkit's page windows each lies
+	// in: it shows the canvas where a view is not under another window (tools/web/editor-shell.js).
+	if( bMoved )
+	{
+		FString Places;
+		for( INT ViewportIndex = 0; ViewportIndex < Viewports.Num(); ViewportIndex++ )
+		{
+			FSDL2Viewport* View = Viewports(ViewportIndex);
+			if( View->bPageChild && View->PlacedSizeX > 0 && View->PlacedSizeY > 0 )
+			{
+				Places += FString::Printf(TEXT("%s%i,%i,%i,%i,%i"),Places.Len() ? TEXT(";") : TEXT(""),View->PlacedX,View->PlacedY,View->PlacedSizeX,View->PlacedSizeY,View->PageLayer);
+			}
+		}
+		MAIN_THREAD_EM_ASM({
+			var Canvas = document.getElementById('canvas');
+			if (Canvas) Canvas.dataset.viewRects = UTF8ToString($0);
+		}, TCHAR_TO_UTF8(*Places));
+	}
+}
+
+UBOOL FSDL2Viewport::PageViewRect( void* WindowHandle, INT& OutX, INT& OutY, INT& OutSizeX, INT& OutSizeY )
+{
+	for( INT ViewportIndex = 0; ViewportIndex < USDL2Client::Viewports.Num(); ViewportIndex++ )
+	{
+		FSDL2Viewport* View = USDL2Client::Viewports(ViewportIndex);
+		if( View->bPageChild && View->ParentWindow == WindowHandle )
+		{
+			// (the canvas's pixels: as many as its CSS pixels, or more on a screen of another ratio)
+			INT CanvasSizeX = 0, CanvasSizeY = 0;
+			emscripten_get_canvas_element_size( "#canvas", &CanvasSizeX, &CanvasSizeY );
+			const FLOAT ScaleX = GPageCanvasSizeX > 0 ? (FLOAT)CanvasSizeX / GPageCanvasSizeX : 1.0f;
+			const FLOAT ScaleY = GPageCanvasSizeY > 0 ? (FLOAT)CanvasSizeY / GPageCanvasSizeY : 1.0f;
+			OutX = appTrunc( View->PageOffsetX * ScaleX );
+			OutY = appTrunc( View->PageOffsetY * ScaleY );
+			OutSizeX = View->PlacedSizeX > 0 ? appTrunc( View->PlacedSizeX * ScaleX ) : 0;
+			OutSizeY = View->PlacedSizeY > 0 ? appTrunc( View->PlacedSizeY * ScaleY ) : 0;
+			return TRUE;
+		}
+	}
+	return FALSE;
 }
 #endif
 
@@ -368,8 +474,9 @@ void FSDL2Viewport::CreateChildWindow( INT X, INT Y, UINT NewSizeX, UINT NewSize
 	// not have its viewport yet)
 #elif PLATFORM_WEB
 	// In a page the toolkit's windows are drawn on canvases of the page and have no system window to put a child
-	// in: the engine has the page's one canvas. The first view takes it, the editor gives it to another one
-	// (appSDL2GiveCanvasTo), and a view without it draws nothing meanwhile.
+	// in: the engine has the page's one canvas, which lies over all the views. Each view draws at its own size and
+	// is shown in its place in the canvas (GRHIPageViewRect); one view at a time has the canvas's SDL window, the
+	// pointer and the keys (the first one, then the one the editor gives them to: appSDL2GiveCanvasTo).
 	bPageChild = TRUE;
 	ChildPosX = X;
 	ChildPosY = Y;
@@ -378,6 +485,14 @@ void FSDL2Viewport::CreateChildWindow( INT X, INT Y, UINT NewSizeX, UINT NewSize
 	if( PageCanvasHolder( Client->Viewports ) == NULL )
 	{
 		TakePageCanvas();
+	}
+	else
+	{
+		if( NewSizeX && NewSizeY )
+		{
+			UpdateViewportRHI( FALSE, NewSizeX, NewSizeY, FALSE );
+		}
+		PlacePageViews( Client->Viewports );
 	}
 #else
 	appErrorf(TEXT("This build's SDL client has no viewports inside other windows"));
@@ -397,12 +512,15 @@ void FSDL2Viewport::MoveChildWindow( INT X, INT Y, UINT NewSizeX, UINT NewSizeY 
 		}
 		ChildPosX = X;
 		ChildPosY = Y;
+		const UBOOL bNewSize = NewSizeX != PageChildSizeX || NewSizeY != PageChildSizeY;
 		PageChildSizeX = NewSizeX;
 		PageChildSizeY = NewSizeY;
-		if( Window )
+		// (each view draws at its own size, into its place in the canvas the views share)
+		if( bNewSize && NewSizeX && NewSizeY && PageCanvasHolder( Client->Viewports ) )
 		{
-			PlacePageCanvas();
+			UpdateViewportRHI( FALSE, NewSizeX, NewSizeY, FALSE );
 		}
+		PlacePageViews( Client->Viewports );
 		return;
 	}
 #endif
@@ -499,8 +617,8 @@ void FSDL2Viewport::Destroy()
 	}
 
 #if PLATFORM_WEB
-	// (a view of the editor in a page hands the page's canvas on to another view, and is deleted once it has no
-	// window: GetWindow answers with nothing from now on)
+	// (a view of the editor in a page hands the canvas's SDL window on to another view, and is deleted once it has
+	// no window: GetWindow answers with nothing from now on)
 	if( bPageChild )
 	{
 		bPageChild = FALSE;
@@ -511,10 +629,9 @@ void FSDL2Viewport::Destroy()
 			{
 				Other->Window = Window;
 				Window = NULL;
-				Other->UpdateViewportRHI( FALSE, Max<UINT>(Other->PageChildSizeX,1), Max<UINT>(Other->PageChildSizeY,1), FALSE );
-				Other->PlacePageCanvas();
 			}
 		}
+		PlacePageViews( Client->Viewports );
 	}
 #endif
 	// Destroy the viewport's window; the client deletes viewports without one.
@@ -553,6 +670,13 @@ void FSDL2Viewport::Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT I
 	{
 		return;
 	}
+#if PLATFORM_WEB
+	// (so has a view of the editor in a page; the canvas's SDL window has the size of the canvas over the views)
+	if( bPageChild && Window )
+	{
+		return;
+	}
+#endif
 
 	if( bPerformingSize )
 	{
@@ -1038,6 +1162,15 @@ void FSDL2Viewport::GetMousePos( FIntPoint& MousePosition )
 //
 void FSDL2Viewport::WindowToViewport( INT& X, INT& Y ) const
 {
+#if PLATFORM_WEB
+	// (a view of the editor in a page: the window is the canvas over all the views, and the view is its place in it)
+	if( bPageChild )
+	{
+		X = Clamp<INT>( X - PageOffsetX, 0, Max<INT>( (INT)GetSizeX() - 1, 0 ) );
+		Y = Clamp<INT>( Y - PageOffsetY, 0, Max<INT>( (INT)GetSizeY() - 1, 0 ) );
+		return;
+	}
+#endif
 	INT WindowSizeX = 0, WindowSizeY = 0;
 	SDL_GetWindowSize(Window,&WindowSizeX,&WindowSizeY);
 	const INT FrameSizeX = GetSizeX();
@@ -1056,6 +1189,14 @@ void FSDL2Viewport::WindowToViewport( INT& X, INT& Y ) const
 
 void FSDL2Viewport::ViewportToWindow( INT& X, INT& Y ) const
 {
+#if PLATFORM_WEB
+	if( bPageChild )
+	{
+		X += PageOffsetX;
+		Y += PageOffsetY;
+		return;
+	}
+#endif
 	INT WindowSizeX = 0, WindowSizeY = 0;
 	SDL_GetWindowSize(Window,&WindowSizeX,&WindowSizeY);
 	const INT FrameSizeX = GetSizeX();
@@ -1099,10 +1240,11 @@ void FSDL2Viewport::InvalidateDisplay()
 void FSDL2Viewport::Tick( FLOAT DeltaTime )
 {
 #if PLATFORM_WEB
-	// (a view's window may move without a new size, or be hidden: the canvas follows the view that has it)
+	// (a view's window may move without a new size, or be hidden: the canvas and the views' places follow, once a
+	// frame, from the view that has the canvas's SDL window)
 	if( bPageChild && Window )
 	{
-		PlacePageCanvas();
+		PlacePageViews( Client->Viewports );
 	}
 #endif
 	if( bRedrawPending )
@@ -1148,7 +1290,7 @@ void FSDL2Viewport::Tick( FLOAT DeltaTime )
 		static INT NumResizes = 0;
 		UINT CanvasSizeX = 0, CanvasSizeY = 0;
 		const DOUBLE Now = appSeconds();
-		if( Window && !bPerformingSize && WebCanvasSize(CanvasSizeX,CanvasSizeY) && (CanvasSizeX != GWebBoxSizeX || CanvasSizeY != GWebBoxSizeY) )
+		if( Window && !bPageChild && !bPerformingSize && WebCanvasSize(CanvasSizeX,CanvasSizeY) && (CanvasSizeX != GWebBoxSizeX || CanvasSizeY != GWebBoxSizeY) )
 		{
 			if( Now - LastResizeEnd >= Min( 0.25, 3.0 * LastResizeCost ) )
 			{
@@ -1366,6 +1508,37 @@ void FSDL2Viewport::HandleEvent( const SDL_Event& Event )
 	{
 		return;
 	}
+
+#if PLATFORM_WEB
+	// A view of the editor in a page has the pointer for the canvas over all the views: a button pressed over
+	// another view gives that view the pointer and the keys, and the press is its; the pointer moving over another
+	// view with no button held is no one's.
+	if( bPageChild && (Event.type == SDL_MOUSEBUTTONDOWN || (Event.type == SDL_MOUSEMOTION && Event.motion.state == 0)) )
+	{
+		const INT X = Event.type == SDL_MOUSEBUTTONDOWN ? Event.button.x : Event.motion.x;
+		const INT Y = Event.type == SDL_MOUSEBUTTONDOWN ? Event.button.y : Event.motion.y;
+		const UBOOL bInside = X >= PageOffsetX && X < PageOffsetX + PlacedSizeX && Y >= PageOffsetY && Y < PageOffsetY + PlacedSizeY;
+		if( !bInside && !SDL_GetRelativeMouseMode() )
+		{
+			if( Event.type == SDL_MOUSEBUTTONDOWN )
+			{
+				for( INT ViewportIndex = 0; ViewportIndex < Client->Viewports.Num(); ViewportIndex++ )
+				{
+					FSDL2Viewport* Other = Client->Viewports(ViewportIndex);
+					if( Other != this && Other->bPageChild && Other->ViewportClient
+						&& X >= Other->PageOffsetX && X < Other->PageOffsetX + Other->PlacedSizeX
+						&& Y >= Other->PageOffsetY && Y < Other->PageOffsetY + Other->PlacedSizeY )
+					{
+						Other->TakePageCanvas();
+						Other->HandleEvent( Event );
+						break;
+					}
+				}
+			}
+			return;
+		}
+	}
+#endif
 
 	// -inputtrace: what the window system sends, in the log
 	static const UBOOL bTraceInput = ParseParam(appCmdLine(),TEXT("inputtrace"));

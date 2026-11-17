@@ -633,6 +633,12 @@ public:
 	UINT GetSizeY() const { return SizeY; }
 	UBOOL IsFullscreen() const { return bIsFullscreen; }
 
+	/** In a page, a view that shares the canvas with others: its last frame, which the canvas does not keep. */
+	GLuint KeptTexture;
+	GLuint KeptFramebuffer;
+	UINT KeptSizeX;
+	UINT KeptSizeY;
+
 protected:
 	FOpenGLDynamicRHI* RHI;
 	void* WindowHandle;
@@ -875,6 +881,8 @@ protected:
 	INT MaxFramesWaiting;
 	DOUBLE FramesHeldSince;
 	void AddFrameFence();
+	/** In a page: keeps a shared-canvas view's frame and shows every such view's last frame in its place. */
+	void ShowPageViews(FOpenGLViewport* Viewport,UINT SourceSizeX,UINT SourceSizeY,INT CanvasSizeX,INT CanvasSizeY);
 public:
 	/** Whether a new frame should wait for the card (GRHIFramesAreWaiting). */
 	UBOOL FramesAreWaiting();

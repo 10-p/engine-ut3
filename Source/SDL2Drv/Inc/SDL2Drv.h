@@ -15,9 +15,10 @@
 class FSDL2Viewport;
 
 #if PLATFORM_WEB
-/** In a page: where a window of the toolkit is on the page (its client area's top left, in CSS pixels), and whether
- *  it is shown there; set by whoever knows the toolkit (UnrealEd). */
-extern UBOOL (*GSDL2PageWindowOrigin)( void* ParentWindow, INT& OutX, INT& OutY );
+/** In a page: where a window of the toolkit is on the page (its client area's top left, in CSS pixels), the toolkit's
+ *  page window it lies in (0 for the main one), and whether it is shown there; set by whoever knows the toolkit
+ *  (UnrealEd). */
+extern UBOOL (*GSDL2PageWindowOrigin)( void* ParentWindow, INT& OutX, INT& OutY, INT& OutLayer );
 /** In a page: the editor's view with this handle (FViewport::GetWindow) is to have the page's canvas. */
 void appSDL2GiveCanvasTo( void* Window );
 #endif
@@ -150,8 +151,9 @@ public:
 		);
 
 	// FViewport interface.
-	/** The SDL window; in a page, a view of the editor without the page's canvas answers with its toolkit window. */
-	virtual void*	GetWindow() { return Window ? Window : (bPageChild ? ParentWindow : NULL); }
+	/** The SDL window; in a page, a view of the editor answers with its toolkit window (the views share the page's
+	 *  canvas, and that is how the renderer tells them apart). */
+	virtual void*	GetWindow() { return bPageChild ? ParentWindow : Window; }
 	virtual UBOOL	IsFullscreen();
 
 	virtual UBOOL	HasMouseCapture() const { return bCapturingMouseInput; }
@@ -188,12 +190,14 @@ public:
 	/** Places the window of a child viewport inside its parent's, and gives the viewport that size. */
 	void MoveChildWindow( INT X, INT Y, UINT NewSizeX, UINT NewSizeY );
 #if PLATFORM_WEB
-	/** In a page: this view takes the page's canvas from the view that has it. */
+	/** In a page: this view takes the pointer and the keys (the page canvas's SDL window) from the view that has them. */
 	void TakePageCanvas();
-	/** In a page: places the canvas over this view, where its window is on the page. */
-	void PlacePageCanvas();
-	/** In a page: the view of the editor that has the page's canvas (its SDL window), if any. */
+	/** In a page: the canvas over the editor's views, each view's place in it, and the place that takes the pointer. */
+	static void PlacePageViews( TArray<FSDL2Viewport*>& Viewports );
+	/** In a page: the view of the editor that has the page canvas's SDL window, if any. */
 	static FSDL2Viewport* PageCanvasHolder( TArray<FSDL2Viewport*>& Viewports );
+	/** In a page: where the view with this window handle is shown in the canvas (GRHIPageViewRect). */
+	static UBOOL PageViewRect( void* WindowHandle, INT& OutX, INT& OutY, INT& OutSizeX, INT& OutSizeY );
 #endif
 	/** A child viewport takes the keyboard, wherever the pointer goes, until a window of the toolkit is clicked. */
 	void TakeKeyboard();
@@ -222,11 +226,15 @@ private:
 	UBOOL					bPageChild;
 	UINT					PageChildSizeX;
 	UINT					PageChildSizeY;
-	/** In a page: where the canvas was last put for this view (the page is told only of a change). */
+	/** In a page: where this view is on the page (CSS pixels; a size of 0 while it is hidden). */
 	INT						PlacedX;
 	INT						PlacedY;
 	INT						PlacedSizeX;
 	INT						PlacedSizeY;
+	/** In a page: where this view is in the canvas the views share, and the toolkit's page window it lies in. */
+	INT						PageOffsetX;
+	INT						PageOffsetY;
+	INT						PageLayer;
 	FString					Name;
 
 	UBOOL					bPerformingSize;	// TRUE when the game is resizing inside Resize()

@@ -1,7 +1,8 @@
 // The editor's page elements (a --pre-js of the web editor's page build, with the toolkit's own wx.js): the
 // WebAssembly port of wxWidgets draws the main window on #wx-canvas, which takes every pointer event of the page,
 // and each other window (a menu, a dialog, a floating frame) on a canvas of its own inside #wx-window-container,
-// which lets the pointer through. They lie over the page, above the engine's canvas (#canvas). Made on the page's
+// which lets the pointer through. They lie over the page; the engine's canvas (#canvas) lies over them, clipped to
+// the editor's views (below). Made on the page's
 // main thread only: the engine's thread is a worker, and the toolkit's calls to the page are run here
 // (MAIN_THREAD_EM_ASM). The page loads the script with its launcher: the elements show once the toolkit makes its
 // main window (wx.js, as the toolkit script installs it).
@@ -37,34 +38,83 @@ if (typeof document !== 'undefined' && typeof importScripts === 'undefined') {
       document.body.appendChild(main);
       document.body.appendChild(container);
     };
-    // The engine's canvas takes the pointer where it lies (the view's input is the engine's); where one of the
-    // toolkit's other windows lies over it (a menu, a dialog), the pointer is the toolkit's: such an event goes
-    // to #wx-canvas instead, where the toolkit takes all of its input.
-    var overToolkitWindow = function (event) {
-      var windows = document.querySelectorAll('#wx-window-container > div');
-      for (var i = 0; i < windows.length; i++) {
-        if (windows[i].style.display === 'none') {
-          continue;
+    // The engine's canvas lies over the toolkit's windows and the editor's views (their places on the page and the
+    // toolkit's page window each lies in, 0 for the main one, are the canvas's data-view-rects, set by the engine:
+    // "x,y,width,height,window;..."). Every frame it is clipped to what of the views no toolkit window above them
+    // covers: there the canvas shows the views and takes the pointer, everywhere else the toolkit's own elements
+    // below it do (#wx-canvas takes all of the toolkit's input; its other windows let the pointer through).
+    var isShown = function (element) {
+      return element.style.display !== 'none' && element.offsetWidth > 0;
+    };
+    var zOf = function (element) {
+      var z = parseInt(window.getComputedStyle(element).zIndex, 10);
+      return isNaN(z) ? 0 : z;
+    };
+    // (the browser stacks the toolkit's windows by their z-index, then by their order in their container)
+    var isAbove = function (a, b, order) {
+      var za = zOf(a), zb = zOf(b);
+      return za !== zb ? za > zb : order.indexOf(a) > order.indexOf(b);
+    };
+    var subtract = function (rects, cut) {
+      var out = [];
+      rects.forEach(function (r) {
+        if (cut[0] >= r[2] || cut[2] <= r[0] || cut[1] >= r[3] || cut[3] <= r[1]) {
+          out.push(r);
+          return;
         }
-        var box = windows[i].getBoundingClientRect();
-        if (event.clientX >= box.left && event.clientX < box.right && event.clientY >= box.top && event.clientY < box.bottom) {
-          return true;
+        var top = Math.max(r[1], cut[1]), bottom = Math.min(r[3], cut[3]);
+        if (cut[1] > r[1]) out.push([r[0], r[1], r[2], cut[1]]);
+        if (cut[3] < r[3]) out.push([r[0], cut[3], r[2], r[3]]);
+        if (cut[0] > r[0]) out.push([r[0], top, cut[0], bottom]);
+        if (cut[2] < r[2]) out.push([cut[2], top, r[2], bottom]);
+      });
+      return out;
+    };
+    var lastClip = '';
+    var clip = function () {
+      var canvas = document.getElementById('canvas');
+      var container = document.getElementById('wx-window-container');
+      if (canvas && container && canvas.dataset.viewRects !== undefined) {
+        var order = Array.prototype.slice.call(container.children);
+        var windows = order.filter(isShown);
+        var box = canvas.getBoundingClientRect();
+        var path = '';
+        canvas.dataset.viewRects.split(';').forEach(function (place) {
+          var p = place.split(',').map(Number);
+          if (p.length < 5 || p[2] <= 0 || p[3] <= 0) {
+            return;
+          }
+          var own = p[4] > 0 ? document.getElementById('window-' + p[4]) : null;
+          var rects = [[p[0], p[1], p[0] + p[2], p[1] + p[3]]];
+          windows.forEach(function (w) {
+            if (w !== own && (!own || isAbove(w, own, order))) {
+              var r = w.getBoundingClientRect();
+              rects = subtract(rects, [r.left, r.top, r.right, r.bottom]);
+            }
+          });
+          rects.forEach(function (r) {
+            path += 'M' + (r[0] - box.left) + ' ' + (r[1] - box.top) + 'H' + (r[2] - box.left) + 'V' + (r[3] - box.top) +
+              'H' + (r[0] - box.left) + 'Z';
+          });
+        });
+        var value = path ? 'path("' + path + '")' : 'inset(50%)';
+        if (value !== lastClip) {
+          lastClip = value;
+          canvas.style.clipPath = value;
         }
       }
-      return false;
+      window.requestAnimationFrame(clip);
     };
-    var forward = function (event) {
-      var target = document.getElementById('wx-canvas');
-      if (event.target !== document.getElementById('canvas') || !target || !overToolkitWindow(event)) {
-        return;
+    window.requestAnimationFrame(clip);
+    // A button pressed on the canvas keeps the pointer there until it is let go (a drag that leaves the view).
+    document.addEventListener('pointerdown', function (event) {
+      var canvas = document.getElementById('canvas');
+      if (event.target === canvas && canvas.setPointerCapture) {
+        try {
+          canvas.setPointerCapture(event.pointerId);
+        } catch (e) {}
       }
-      event.stopImmediatePropagation();
-      event.preventDefault();
-      target.dispatchEvent(new event.constructor(event.type, event));
-    };
-    ['mousedown', 'mouseup', 'mousemove', 'wheel', 'click', 'dblclick', 'contextmenu'].forEach(function (type) {
-      window.addEventListener(type, forward, true);
-    });
+    }, true);
     if (document.body) {
       make();
     } else {

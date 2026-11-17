@@ -571,6 +571,12 @@ extern UBOOL appUseLegacyWindowsClient();
 extern void* (*GGetNativeWindowHandle)(void* Window);
 /** Set by a renderer that switches the display mode itself (Direct3D's exclusive fullscreen): the client then leaves the mode alone. */
 extern UBOOL GRendererOwnsFullscreen;
+/**
+ * In a page several viewports share the page's one canvas (the editor's views): where the viewport made with this
+ * window handle is shown in the canvas, in the canvas's pixels from its top left. FALSE for a viewport that has the
+ * whole canvas (the game's), or none while there is nothing to show it in. Set by the client that places the views.
+ */
+extern UBOOL (*GRHIPageViewRect)(void* WindowHandle,INT& OutX,INT& OutY,INT& OutSizeX,INT& OutSizeY);
 /** Where a frame goes in a window of another size: as large as fits, in its own shape, in the middle. */
 extern void RHIFitFrameInWindow(INT FrameSizeX,INT FrameSizeY,INT WindowSizeX,INT WindowSizeY,INT& OutX,INT& OutY,INT& OutSizeX,INT& OutSizeY);
 
