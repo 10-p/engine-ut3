@@ -74,6 +74,8 @@ void AUTPlayerController::HearSound( USoundCue* InSoundCue, AActor* SoundPlayer,
  
 UBOOL AUTPlayerController::Tick(FLOAT DeltaSeconds, ELevelTick TickType)
 {
+	// ("unlock all content", once: a level started without the menus has no scene to do it)
+	UUTProfileSettings::ApplyUnlockAll();
 	if ( Super::Tick(DeltaSeconds,TickType) )
 	{
 #if FORCELOWGORE

@@ -2573,6 +2573,58 @@ UBOOL UUTProfileSettings::UpdateGetItOn(INT MapContextId)
 }
 
 
+/** "Unlock all content": [UTGame.UTProfileSettings] bUnlockAll=True in the game ini (the launcher's button writes it). */
+UBOOL UUTProfileSettings::UnlockAll()
+{
+	static INT bUnlockAll = -1;
+	if( bUnlockAll < 0 )
+	{
+		UBOOL bValue = FALSE;
+		bUnlockAll = GConfig->GetBool( TEXT("UTGame.UTProfileSettings"), TEXT("bUnlockAll"), bValue, GGameIni ) && bValue;
+	}
+	return bUnlockAll;
+}
+
+/** Stands in for IsChapterUnlocked and AreAnyChaptersUnlocked while "unlock all content" is on: reads the caller's
+    parameters, if any, and answers TRUE. */
+void UUTProfileSettings::execUnlockAllChapterOpen( FFrame& Stack, RESULT_DECL )
+{
+	while( *Stack.Code != EX_EndFunctionParms )
+	{
+		BYTE Parm[64];
+		appMemzero( Parm, sizeof(Parm) );
+		Stack.Step( Stack.Object, Parm );
+	}
+	P_FINISH;
+	*(UBOOL*)Result = TRUE;
+}
+
+/** The campaign's chapters are offered by two script functions of retail's UTGame.u that only its chapter menu calls;
+    they become natives answering TRUE, for this run. The profile is never written by this. */
+void UUTProfileSettings::ApplyUnlockAll()
+{
+	static UBOOL bApplied = FALSE;
+	if( bApplied || !UnlockAll() )
+	{
+		return;
+	}
+	bApplied = TRUE;
+	static const TCHAR* ChapterChecks[] = { TEXT("IsChapterUnlocked"), TEXT("AreAnyChaptersUnlocked") };
+	INT Set = 0;
+	for( INT i = 0; i < ARRAY_COUNT(ChapterChecks); i++ )
+	{
+		UFunction* Function = FindField<UFunction>( StaticClass(), ChapterChecks[i] );
+		if( Function && !(Function->FunctionFlags & FUNC_Native) )
+		{
+			Function->Func = (Native)&UUTProfileSettings::execUnlockAllChapterOpen;
+			Function->FunctionFlags |= FUNC_Native;
+			Set++;
+		}
+	}
+	debugf( TEXT("Unlock all: every character and every chapter of the campaign is offered (UTGame.UTProfileSettings bUnlockAll=True, %i of %i chapter checks)"),
+		Set, (INT)ARRAY_COUNT(ChapterChecks) );
+}
+
 // Update an achievement int32 by by treating it as a bitmask
 // for stats like "complete all campaign", etc
 // compares this value against a bitmask and returns if the achievement should be awarded

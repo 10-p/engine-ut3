@@ -3526,7 +3526,8 @@ UBOOL UUTUIDataProvider_Character::IsFiltered()
 		{
 			if(PlayerDatastore->ProfileProvider->Profile->GetProfileSettingValueInt(UCONST_UTPID_UnlockedCharacters, UnlockMask))
 			{	
-				if(CustomData.bLocked && DataDefault->CharIsUnlocked(CustomData.CharName, UnlockMask)==FALSE)
+				// ("Unlock all content" offers the locked characters too; the profile's record is not changed)
+				if(CustomData.bLocked && DataDefault->CharIsUnlocked(CustomData.CharName, UnlockMask)==FALSE && !UUTProfileSettings::UnlockAll())
 				{
 					bResult=TRUE;
 				}

@@ -2237,7 +2237,12 @@ public:
     DECLARE_CLASS(UUTProfileSettings,UOnlineProfileSettings,0,UTGame)
     static const TCHAR* StaticConfigName() {return TEXT("Game");}
 
-    NO_DEFAULT_CONSTRUCTOR(UUTProfileSettings)
+	/** "Unlock all content": bUnlockAll=True in this class's section of the game ini. Read once. */
+	static UBOOL UnlockAll();
+	/** With it, IsChapterUnlocked and AreAnyChaptersUnlocked answer TRUE, in memory: the menus offer every chapter of
+	    the campaign, while the profile's record (UnlockChapter, the awards) stays the player's own. */
+	static void ApplyUnlockAll();
+	DECLARE_FUNCTION(execUnlockAllChapterOpen);
 };
 
 struct FObjectiveAnnouncementInfo

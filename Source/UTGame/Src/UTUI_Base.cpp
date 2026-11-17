@@ -419,6 +419,7 @@ UBOOL UUTGameInteraction::InputChar(INT ControllerId,TCHAR Character)
 
 void UUTUIScene::Initialize( UUIScene* inOwnerScene, UUIObject* inOwner )
 {
+	UUTProfileSettings::ApplyUnlockAll();
 	Super::Initialize(inOwnerScene, inOwner);
 	AutoPlaceChildren( this );
  

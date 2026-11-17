@@ -1455,3 +1455,25 @@ Found:
 - A dedicated server compiles the materials it lacks shaders for, which it never draws: CDOM-CBP3-Enslaved took
   196 seconds to load the first time (55 materials), and a Jailbreak map stood for half a minute after its match
   began (the players' characters' materials). Retail's server plays at once (BLOCKERS.md).
+
+## Unlock all content
+
+The front end's "Unlock all content" button (owner, 17 Nov: in memory, as engine-uc2 does it) seeds
+`[UTGame.UTProfileSettings] bUnlockAll=True` in UTGame.ini, the profile class's own section (`False` in
+`BaseGame.ini`). UT3 records what a player has earned in the binary profile: ten characters (`UnlockedCharacters`,
+from `UTCustomChar_Data.UnlockableChars`) and the campaign's chapters (`ChapterMask`). The key opens the menus'
+gates and nothing else:
+
+- The character list: `UTUIDataProvider_Character::IsFiltered` (C++) no longer hides a locked character. The Necris
+  faction, all of whose characters are locked, appears with them.
+- The campaign: retail's script asks `UTProfileSettings.IsChapterUnlocked` and `AreAnyChaptersUnlocked`, and only the
+  chapter menu calls them; `UUTProfileSettings::ApplyUnlockAll` turns the two into natives that answer TRUE for the
+  run (a script function marked native is called through its `Func` with the caller's own bytecode for its
+  parameters, so retail's `UTGame.u` is untouched). It runs at the first menu scene and at a UT player controller's
+  first tick (a level started without the menus), and logs `Unlock all: every character and every chapter of the
+  campaign is offered (...)`.
+
+What records an unlock (`UnlockChar`, `UnlockChapter`, the awards) reads the profile's own values, so the player's
+wins are recorded as always and stay when the key is turned off. Checked from a fresh user folder (`-USERDIR`):
+without the key the campaign menu offers New Campaign, Join Campaign and Join LAN Campaign and the factions are Iron
+Guard, Ronin, Krall and Liandri; with it the campaign menu adds Replay Chapter and the factions add Necris.
