@@ -1277,3 +1277,31 @@ window, X gives the pointer to the connection that asked for the press, which fo
 toolkit's menu could not take it. Before such a menu opens (`FTrackPopupMenu::Show`), the SDL client ends that grab
 and sends SDL the release the menu will get instead, so the viewport does not keep the button down
 (`appSDL2HandPointerToToolkit`, `SDL2X11HandPointerToToolkit`).
+
+## COLLADA import and export
+
+The editor's COLLADA code (`Editor/Src/UnCollada*.cpp`) is the March 2007 drop's nearly line for line and is written
+for FCollada 1.14 (Feeling Software, MIT, with libxml2 2.6.19, MIT), which that drop carries
+(`External/FCollada-1.14`). It is vendored in `Thirdparty/FCollada` (sources only; the tests and Sony's sample are
+left out) and built for the editor builds; `WITH_COLLADA` follows `UT3_WITH_UNREALED`, since an import asks in
+UnrealEd's dialog which resources to take (a build without UnrealEd keeps `UnColladaAbsent.cpp`).
+
+The editor hands FCollada the engine's text as it is (`fchar` must be `TCHAR`). On Windows FCollada's characters are
+`TCHAR` already; elsewhere `wchar_t` is 32-bit, so FCollada gets a third branch, `FCOLLADA_CHAR16`: `char16_t`
+strings and their few functions, with a printf for its `FC("...")` formats (`FUtils/FUChar16.h`). Also: libxml2
+gets a configuration for Linux and Emscripten (`config-unix.h`: the file system's headers, the C library's file
+functions by their Windows names), `<stdint.h>` for its `intptr_t`, and C++ fixes clang asks for (the standard
+headers before FCollada's `min`/`max` macros, members of dependent bases named through `this`, one conversion of a
+tracked pointer for `delete`, a function declared `inline` but defined in its .cpp).
+
+Checked in the Linux editor (`tools/dev/walks/editor-collada.walk`, `tools/dev/walks/data/TestCube.dae`, a cube
+written for it): File > Import in the generic browser shows the COLLADA options, the COLLADA Resources dialog
+lists the cube, and the import makes `MyPackage.TestCube_TestCube`, 12 triangles.
+
+Found on the way: the editor stopped on an assertion (`!HasAnyFlags(RF_Unreachable)`, a component attached while a
+garbage collection runs) right after an import. The collection serializes the generic browser, which updates its
+list and invalidates its viewport, and the SDL client drew a viewport the moment it was invalidated: thumbnails
+were drawn in the middle of the collection. On Windows an invalidation only asks for a paint, which comes later.
+`FSDL2Viewport::InvalidateDisplay` now does the same: the client's tick draws it. Open: after that assertion the
+editor did not end (twice, the process stayed); five tries at an error in a collection and in a draw ended as
+they should (BLOCKERS.md).

@@ -207,6 +207,30 @@ elseif(UT3_WITH_UNREALED)
   target_link_libraries(wxwidgets INTERFACE ${_WX_LIBS})
 endif()
 
+# FCollada 1.14 (Feeling Software, MIT) with its libxml2 2.6.19 (MIT): the Editor package's COLLADA import and
+# export. From the March 2007 drop, which carried it (External/FCollada-1.14); Epic's later code is written for this
+# version. Off Windows its characters are 16-bit like the engine's (FCOLLADA_CHAR16, FUtils/FUChar16.h). An editor
+# build's only: the import asks which resources to take in UnrealEd's dialog.
+if(UT3_WITH_UNREALED)
+  file(GLOB _FC_SOURCES FCollada/FCollada.cpp FCollada/FCDocument/*.cpp FCollada/FMath/*.cpp FCollada/FUtils/*.cpp)
+  set(_LX FCollada/LibXML)
+  set(_FC_XML_SOURCES ${_LX}/SAX.c ${_LX}/entities.c ${_LX}/encoding.c ${_LX}/error.c ${_LX}/parserInternals.c
+    ${_LX}/parser.c ${_LX}/tree.c ${_LX}/hash.c ${_LX}/list.c ${_LX}/xmlIO.c ${_LX}/xmlmemory.c ${_LX}/uri.c ${_LX}/valid.c
+    ${_LX}/xlink.c ${_LX}/HTMLparser.c ${_LX}/HTMLtree.c ${_LX}/debugXML.c ${_LX}/xinclude.c ${_LX}/nanohttp.c
+    ${_LX}/nanoftp.c ${_LX}/DOCBparser.c ${_LX}/catalog.c ${_LX}/globals.c ${_LX}/threads.c ${_LX}/c14n.c
+    ${_LX}/xmlstring.c ${_LX}/xmlregexp.c ${_LX}/xmlunicode.c ${_LX}/xmlreader.c ${_LX}/relaxng.c ${_LX}/dict.c
+    ${_LX}/SAX2.c ${_LX}/xmlwriter.c ${_LX}/legacy.c ${_LX}/chvalid.c ${_LX}/pattern.c ${_LX}/xmlsave.c)
+  add_library(fcollada STATIC ${_FC_SOURCES} ${_FC_XML_SOURCES})
+  target_include_directories(fcollada PUBLIC FCollada FCollada/LibXML/include PRIVATE FCollada/LibXML)
+  # (LIBXML_STATIC: libxml2 is in the library, not a DLL; without it its globals are defined in every file on Windows)
+  target_compile_definitions(fcollada PUBLIC UNICODE _UNICODE LIBXML_STATIC PRIVATE FCOLLADA_INTERNAL)
+  if(NOT WIN32)
+    target_compile_definitions(fcollada PUBLIC LINUX FCOLLADA_CHAR16)
+    target_compile_options(fcollada PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fms-extensions -fdelayed-template-parsing>)
+  endif()
+  target_link_libraries(fcollada PRIVATE ut3_thirdparty_settings)
+endif()
+
 # John Ratcliff's convex decomposition, for the editor's collision tools
 if(UT3_WITH_UNREALED)
   file(GLOB _CD_SOURCES ConvexDecomposition/ConvexDecomposition/*.cpp)

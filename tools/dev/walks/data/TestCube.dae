@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+  <asset>
+    <created>2026-11-16T00:00:00Z</created>
+    <modified>2026-11-16T00:00:00Z</modified>
+    <unit name="centimeter" meter="0.01"/>
+    <up_axis>Z_UP</up_axis>
+  </asset>
+  <library_geometries>
+    <geometry id="TestCube-mesh" name="TestCube">
+      <mesh>
+        <source id="TestCube-positions">
+          <float_array id="TestCube-positions-array" count="24">-50 -50 -50 50 -50 -50 50 50 -50 -50 50 -50 -50 -50 50 50 -50 50 50 50 50 -50 50 50</float_array>
+          <technique_common>
+            <accessor source="#TestCube-positions-array" count="8" stride="3">
+              <param name="X" type="float"/>
+              <param name="Y" type="float"/>
+              <param name="Z" type="float"/>
+            </accessor>
+          </technique_common>
+        </source>
+        <source id="TestCube-uvs">
+          <float_array id="TestCube-uvs-array" count="8">0 0 1 0 1 1 0 1</float_array>
+          <technique_common>
+            <accessor source="#TestCube-uvs-array" count="4" stride="2">
+              <param name="S" type="float"/>
+              <param name="T" type="float"/>
+            </accessor>
+          </technique_common>
+        </source>
+        <vertices id="TestCube-vertices">
+          <input semantic="POSITION" source="#TestCube-positions"/>
+        </vertices>
+        <triangles count="12">
+          <input semantic="VERTEX" source="#TestCube-vertices" offset="0"/>
+          <input semantic="TEXCOORD" source="#TestCube-uvs" offset="1" set="0"/>
+          <p>0 0 2 2 1 1  0 0 3 3 2 2  4 0 5 1 6 2  4 0 6 2 7 3  0 0 1 1 5 2  0 0 5 2 4 3  1 0 2 1 6 2  1 0 6 2 5 3  2 0 3 1 7 2  2 0 7 2 6 3  3 0 0 1 4 2  3 0 4 2 7 3</p>
+        </triangles>
+      </mesh>
+    </geometry>
+  </library_geometries>
+  <library_visual_scenes>
+    <visual_scene id="Scene" name="Scene">
+      <node id="TestCube" name="TestCube">
+        <instance_geometry url="#TestCube-mesh"/>
+      </node>
+    </visual_scene>
+  </library_visual_scenes>
+  <scene>
+    <instance_visual_scene url="#Scene"/>
+  </scene>
+</COLLADA>

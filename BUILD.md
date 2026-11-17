@@ -272,7 +272,8 @@ tools/dev/ui-walk.sh ut3-ed-linux ../.cache/ed-linux/map <walk> editor DM-Deck.u
   scripts like every other package's. A build without UnrealEd leaves those two script packages out; any build
   makes their headers with `UT3 make -full -auto -editorpackages -unattended -nopause` in a development tree.
 - Cascade, the particle editor, is the March 2007 drop's (retail's particle model): `tools/dev/walks/editor-cascade.walk`
-  opens a retail particle system in it. Not in it: COLLADA, FaceFX Studio, source control.
+  opens a retail particle system in it. COLLADA import and export are FCollada 1.14's (`Thirdparty/FCollada`):
+  `tools/dev/walks/editor-collada.walk` imports a cube. Not in it: FaceFX Studio, source control.
 
 ## A folder to hand over
 
@@ -350,7 +351,9 @@ AB_EXEC=pin.txt tools/dev/ab-frames.sh 5 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -
 
 `Thirdparty/` is built from source: zlib, libpng, lzopro, libogg, libvorbis, nvTriStrip, Zstandard's decoder, and
 the OpenAL 1.1 headers. `tools/dev/vendor-thirdparty.py` records where each came from (`tools/dev/vendor-zstd.sh`
-for Zstandard 1.5.7, `tools/dev/vendor-texencoders.sh` for the two texture encoders). Binary-only and used by `windows-ref` alone:
+for Zstandard 1.5.7, `tools/dev/vendor-texencoders.sh` for the two texture encoders). FCollada 1.14 with its libxml2,
+for the editor builds, is the March 2007 drop's `External/FCollada-1.14` without its tests and samples, with the
+changes `docs/porting/LOG.md` lists ("COLLADA import and export"). Binary-only and used by `windows-ref` alone:
 `Thirdparty/DirectX9` (D3DX headers, import library made from a `.def`), `Thirdparty/PhysX2` (headers and
 libraries) and `Thirdparty/SDL2` (SDL 2.30.2's headers, Win32 import library and DLL; the Linux build uses the
 system's SDL 2).

@@ -65,4 +65,8 @@ ut3_package(Editor PCH Src/EditorPrivate.h
 if(UT3_WITH_UNREALED)
   # Editor.h takes the window toolkit's headers through UnrealEd's XWindow.h
   target_link_libraries(Editor PUBLIC wxwidgets)
+  # COLLADA import and export (WITH_COLLADA), with UnrealEd's dialog for what to import
+  target_sources(Editor PRIVATE Src/UnColladaExporter.cpp Src/UnColladaImporter.cpp Src/UnColladaSceneGraph.cpp
+    Src/UnColladaSkeletalMesh.cpp Src/UnColladaStaticMesh.cpp)
+  target_link_libraries(Editor PUBLIC fcollada UnrealEd)
 endif()

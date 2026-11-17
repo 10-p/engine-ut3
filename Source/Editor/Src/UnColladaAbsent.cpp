@@ -1,6 +1,6 @@
 /*=============================================================================
-	UnColladaAbsent.cpp: the COLLADA importer and exporter of a build without FCollada (WITH_COLLADA=0).
-	Every import fails with a message; an export writes nothing.
+	UnColladaAbsent.cpp: the COLLADA importer and exporter of a build without UnrealEd (WITH_COLLADA=0: the import
+	asks in UnrealEd's dialog which resources to take). Every import fails with a message; an export writes nothing.
 =============================================================================*/
 
 #include "EditorPrivate.h"

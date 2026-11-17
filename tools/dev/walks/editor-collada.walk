@@ -1,0 +1,38 @@
+# COLLADA import in the Linux editor: the generic browser's File > Import takes tools/dev/walks/data/TestCube.dae
+# (typed into the toolkit's file chooser), the import dialog shows the COLLADA options, the COLLADA Resources
+# dialog lists the cube, Select All and OK import it; the editor's command box lists the static meshes into the log
+# (MyPackage.TestCube_TestCube).
+# As editor-tools.walk for places and waits; the file's path is this machine's.
+#   tools/dev/ui-walk.sh ut3-ed-linux ../.cache/ed/collada tools/dev/walks/editor-collada.walk editor DM-Deck.ut3 -seekfreeloading
+wait 120
+raise Generic 300 0
+wait 5
+click 318 13
+wait 2
+click 358 152
+wait 5
+xfocus Import
+type /home/ion/WorkUT3/engine-ut3/tools/dev/walks/data/TestCube.dae
+wait 2
+key Return
+wait 8
+shot 60-import-options
+click 942 410
+wait 8
+shot 61-collada-resources
+xfocus COLLADA
+click 765 529
+wait 2
+shot 61b-selected
+click 765 425
+wait 2
+windows 61c-windows
+wait 10
+shot 62-imported
+raise Unreal 0 0
+wait 3
+click 150 988
+wait 1
+type OBJ LIST CLASS=StaticMesh
+key Return
+wait 5

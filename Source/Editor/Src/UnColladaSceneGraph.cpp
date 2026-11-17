@@ -35,7 +35,7 @@ CSceneGraph::CSceneGraph(FCDocument* _ColladaDocument)
 	TArray<FCDSceneNode*> NodeQueue; \
 	NodeQueue.Reserve(12); \
 	NodeQueue.Push(ColladaSceneRoot); \
-	UINT32 BreakCounter = 0; \
+	UINT BreakCounter = 0; \
 	while (NodeQueue.Num() != 0 && ExtraCondition && ++BreakCounter < 1024) \
 	{ \
 		FCDSceneNode* Node = NodeQueue.Pop(); \
