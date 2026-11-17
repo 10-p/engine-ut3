@@ -337,6 +337,8 @@ AB_EXEC=pin.txt tools/dev/ab-frames.sh 5 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -
 | `tools/dev/world-ab.sh <mutator> <prefix> [map]` | a test mutator of `Source/UT3NativesTest` in a game on retail's exe and ours with a fixed time step, its log lines compared number by number (`SlowFieldTest SF`) |
 | `tools/dev/facefx-test.sh [tree]` | plays a line of FaceFX on retail's exe and ours with a fixed time step (the mutator `UT3NativesTest.FaceFXTest`) and compares the face bones frame by frame |
 | `tools/dev/script-vm-diff.sh [tree]` | runs the test commandlets of retail's `UnrealScriptTest.u` under retail's exe and ours and compares what they print |
+| `tools/dev/mods-install-all.sh <tree>` | installs the whole mod corpus into a tree as each readme says, into the game's own folder (retail's exe with `-nohomedir`, ours as it is) |
+| `tools/dev/mod-play.sh <tree> [seconds] [pattern]` | every mod map (and the game-mode and mutator mods on stock maps) as a server with eight bots and the mutator `UT3NativesTest.PlayCensus` logging kills, objectives and scores; `tools/dev/mod-play-diff.py` sets retail's and ours side by side |
 | `tools/dev/mod-install.sh <tree> <folder>` | links a mod from `../ut3-mods` into the tree's user folder (`<tree>/User`); run the game with `-USERDIR=..\User` |
 | `tools/dev/gl-frames.sh <display> <quality> <seconds> <url>` | frames of the OpenGL renderer from the engine's frame dump, compared with the Direct3D frames `ab-frames.sh` made for the same view |
 | `tools/dev/glslcheck/run.sh <display> core\|es [-link] -- <cache.upk>...` | translates every Direct3D shader of shader caches to GLSL with the renderer's translator and compiles (and links) each with the display's OpenGL driver |

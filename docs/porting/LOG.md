@@ -1410,3 +1410,34 @@ are next). `UTPawn.HeroFits` is still the reconstruction.
 `UMakeCommandlet.cpp`), and the Unix file manager gave ages in whole seconds: a class saved in the same second as
 `make` started was not compiled ("No scripts need recompiling"). Windows gives ages to 100 ns. The Unix age is now
 to the nanosecond (`st_mtim`, `clock_gettime`).
+
+## Mods at play
+
+The whole corpus (`../ut3-mods`) installed as each readme says (`tools/dev/mods-install-all.sh`) into a retail tree
+and into a tree of ours, and every one of its 64 maps played as a dedicated server with eight bots for 100 seconds,
+plus WarfarePlus on WAR-Torlan, Excessive Overkill on DM-Deck and MultiTeam on DM-CBP3-Rothem
+(`tools/dev/mod-play.sh`): 67 runs on each side. The mutator `UT3NativesTest.PlayCensus` logs the play every ten
+seconds (kills, suicides, objectives, pawns, vehicles, team scores); `tools/dev/mod-play-diff.py` sets the two
+sides side by side and `tools/dev/warning-diff.py` their warnings. Jailbreak and Domination maps get their game
+classes (`Jailbreak.Jailbreak`, `UTDom.Domination`), MultiTeam `UTMultiTeamContent.UTMultiTeamGame`.
+
+Result: on ours all 67 start and play: kills in every map, captures in the CTF and vehicle CTF maps, jail captures
+and releases in all eleven Jailbreak maps, Domination points scored, vehicles on the Warfare and vehicle maps, the
+custom characters (Spartan pack, CBP3's) built for bots. Counts per run are in the same range as retail's (bots
+decide them). The warnings are the same kinds; only retail logs GameSpy's "Can't start an online game", and the few
+lines only one side logs are mod scripts' "Accessed None" on events that one match had and the other not.
+
+Found:
+
+- JB-Seven stopped the engine at every round's reset: a client-side matinee is active on a dedicated server but
+  never set up there, the reset sets its position, and `AActor::FindInterpMoveTrack` checked for the actor's group
+  (the same check is in retail's exe; retail's matinee ends when it is not playing before it reads its inputs,
+  which keeps it out of that state). Fixed as Epic's later code has it: such a matinee is skipped. Retail's order
+  in `UpdateOp` was tried first: it ended the stops but bots on JB-FacingWorlds then touched pawns that were gone
+  (70 to 300 "Accessed None" a run, none on retail or before); retail must handle something else around it.
+- VCTF-CBP3-InDust stops on the hoverboard's NaN force check (`UTHoverBoard.cpp`): a board's physics goes off near
+  8585, 5781, 169 and its rider lands 280,000 units away with an endless speed (`UT3NativesTest.FallWatch` logs
+  such falls). It is the open hoverboard problem of the physics layer (WORKLIST.md, 1); retail never falls there.
+- A dedicated server compiles the materials it lacks shaders for, which it never draws: CDOM-CBP3-Enslaved took
+  196 seconds to load the first time (55 materials), and a Jailbreak map stood for half a minute after its match
+  began (the players' characters' materials). Retail's server plays at once (BLOCKERS.md).
