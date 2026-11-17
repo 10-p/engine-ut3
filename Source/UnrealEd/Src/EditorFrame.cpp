@@ -2374,7 +2374,11 @@ void WxEditorFrame::MenuBrushAddSpecial( wxCommandEvent& In )
 
 void WxEditorFrame::MenuBuildPlayInEditor( wxCommandEvent& In )
 {
+#if PLATFORM_WEB
+	appWebPlayLevel();
+#else
 	GUnrealEd->PlayMap();
+#endif
 }
 
 void WxEditorFrame::MenuBuildPlayOnConsole( wxCommandEvent& In )
@@ -5158,7 +5162,12 @@ static void PlayFromHere(INT WhichConsole = -1)
 	}
 
 	// kick off the play from here request
+#if PLATFORM_WEB
+	// (a page plays the saved map in a tab of its own, from the map's own start)
+	appWebPlayLevel();
+#else
 	GUnrealEd->PlayMap(&StartLocation, StartRotation, WhichConsole);
+#endif
 }
 
 void WxEditorFrame::MenuPlayFromHereInEditor( wxCommandEvent& In )

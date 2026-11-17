@@ -1611,3 +1611,35 @@ at once: "Failed to find file for package Core for async preloading". Reproduced
   keeps two binaries: an editor in the game's binary would make the game need the system's 32-bit GTK 3 to start.
   The page keeps its own build (`wasm-ed`), which is 12 MB larger. The hand-over folder has `UnrealEd.bat` and
   `PlayMap.bat` for Windows, as it has scripts for Linux.
+
+## The web editor makes a map and plays it in a tab of its own
+
+- The owner's goal for the web editor: make a map, save it, and start it from the map list of another tab; the
+  editor's Play opens the game in a new tab on the map, and a refresh of that tab plays it as last saved.
+- One page for both: the browser's storage is per origin, so the editor is not a page of its own (it was assembled
+  beside the game's on another port) but the game's page with the editor build beside the game's binary
+  (`SDLLaunch-editor.*`, loaded on `?editor=1`, as `?debug=1` loads the debug build). The two tabs share the
+  page's package cache and its user files.
+- Where maps are kept: a page has no user folder, and the game finds a map anywhere under `UTGame/CookedPC`. The
+  editor in a page saves in `UTGame/CookedPC/CustomMaps` (where an uploaded map goes too), whose `*.ut3` the
+  front end keeps in IndexedDB (`userFiles`) and lists in its map list (`mapList.folders`). An uncooked map plays
+  in the cooked game as on Linux (`-useunpublished` there; the page reads every folder under `CookedPC`).
+- Play saved, then nothing: the Save As dialog opened from the tool bar took no click and no key. The page's input
+  reaches the toolkit as calls queued to the engine's thread (the toolkit registers its callbacks from that
+  thread), the tool bar's command runs inside the click's call, and Emscripten does not run a thread's queued calls
+  inside one of them (a guard against recursion): the dialog's loop asked for the next ones and got none. Dialogs
+  from menus worked because a menu's command is a pending event, run from the main loop. Each input callback now
+  hands a copy of its event to the application's pending events (`tools/dev/build-wx3-wasm.sh`).
+- A name typed without `.ut3` was saved without it (the page then refused to keep `DM-WebEd`): Windows' file dialog
+  adds the filter's extension and GTK's and the toolkit's own do not. Save As adds the map extension to a name
+  without one, which changes nothing where the dialog already added it.
+- The front end's `?map=` link fills the launch and waits for the Start click; only an invite launched by itself.
+  `&launch=1` makes a map link launch as an invite does, and the play tab is such a link, so its reload plays the map
+  again without a click.
+- The tab is opened while the click that pressed Play still allows a window to open (the save comes first and takes
+  well under the browser's few seconds), then pointed at the map once the file is in IndexedDB; the store takes a
+  file the editor names at once (`persistPath`), not after the scan's quiet second.
+- Checked: `tools/web/page-boot.sh` with `UT3_BOOT_QUERY='?editor=1'` and its new `type`, `tabwait`, `tabshot` and
+  `tabreload` steps (the brush, a player start and a rebuild by the editor's commands, Play, the name typed into
+  Save As, the play tab brought up and reloaded), and the front end's `ut3-wasm-editor.spec.js` (the same, and the
+  map in a new tab's list). The two engines in two tabs of one headless browser took 6.1 GB at their peak.

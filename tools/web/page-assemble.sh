@@ -1,5 +1,6 @@
 #!/bin/bash
-# Assembles the UT3 page from the engine's page artifacts (build-wasm-perf/web, and build-wasm/web for debugging) and the front end working copy
+# Assembles the UT3 page from the engine's page artifacts (build-wasm-perf/web, build-wasm/web for debugging and
+# build-wasm-ed/web, the editor, which the page loads with ?editor=1) and the front end working copy
 # (<work>/frontend, branch feat/ut3-target; target data in targets/ut3), without yarn. The game's files are staged
 # under <work>/web-assets/ut3: hard links to the install, copies of this repo's Engine folder, the compressed
 # packages stored again with Zstandard (tools/web/recompress-packages.py) and the streamed textures' larger levels
@@ -7,6 +8,7 @@
 #   page-assemble.sh            file and dependency manifests + glue bundles + Vite app + assemble serve-web-ut3
 #   page-assemble.sh stage      first remake the staging asset tree (web-assets/ut3) from the engine repo and the install
 #   page-assemble.sh assemble   only re-assemble (a new engine artifact, nothing else changed)
+#   page-assemble.sh manifest   the manifests, bundles and app again, then assemble (the staged files changed)
 #   page-assemble.sh auto       what a build needs: stage when the repo's Engine folder or the shader pair list
 #                               changed since the last staging, else re-assemble (tools/dev/build-all.sh ends so)
 # UT3_STAGE=<folder> and UT3_BOOT_ROOT=<folder> name another staging tree and another assembled root (a test page
@@ -22,6 +24,16 @@ STAGE=${UT3_STAGE:-$W/web-assets/ut3}
 # beside it as the debug engine, which the page loads with ?debug=1.
 ARTIFACT=${UT3_ARTIFACT:-$W/engine-ut3/build-wasm-perf/web}
 DEBUG_ARTIFACT=${UT3_DEBUG_ARTIFACT:-$W/engine-ut3/build-wasm/web}
+# The editor (preset wasm-ed) goes beside them too: the page's "launch the editor" link loads it.
+EDITOR_ARTIFACT=${UT3_EDITOR_ARTIFACT:-$W/engine-ut3/build-wasm-ed/web}
+# The editor's window layouts and pictures (wxRC, wxRes, EditorRes of the January 2008 drop, which this repo's
+# UnrealEd matches), staged under Binaries, where the editor reads them.
+DROP=${UT3_EPIC_DROP:-$W/epic-sources/ue3-2008-01-main-3717-utgame/UnrealEngine3}
+editor_files() {
+  rm -rf "$STAGE/Binaries"; mkdir -p "$STAGE/Binaries"
+  for d in wxRC wxRes EditorRes; do cp -r "$DROP/Binaries/$d" "$STAGE/Binaries/$d"; done
+  chmod -R u+w "$STAGE/Binaries"
+}
 OUT=${UT3_BOOT_ROOT:-$FE/serve-web-ut3}
 source "$W/env.sh"
 export HOME="$W/.native-home"; mkdir -p "$HOME"
@@ -36,6 +48,7 @@ if [ "$MODE" = auto ]; then
   [ ! -e "$PAIRS" ] || cmp -s "$PAIRS" "$STAGE/UTGame/GLCache/ShippedPairs.bin" || MODE=stage
   [ -s "$STAGE/UTGame/SplitMips/SplitMips.txt" ] || MODE=stage
   for f in "$DEMOS"/*.demo; do [ ! -f "$f" ] || cmp -s "$f" "$STAGE/UTGame/Demos/$(basename "$f")" || MODE=stage; done
+  [ "$MODE" = stage ] || [ -d "$STAGE/Binaries/wxRC" ] || { editor_files; MODE=manifest; }
   echo "page-assemble: $MODE"
 fi
 
@@ -48,6 +61,7 @@ if [ "$MODE" = stage ]; then
   rm -rf "$STAGE"; mkdir -p "$STAGE/Engine" "$STAGE/UTGame/Config"
   # Engine/: ours, real copies (small files the engine may write beside).
   for d in Config Shaders Localization; do cp -r "$E/Engine/$d" "$STAGE/Engine/$d"; done
+  editor_files
   # UTGame/Config and Localization: copies of the install's.
   cp "$A"/UTGame/Config/*.ini "$STAGE/UTGame/Config/"; chmod 644 "$STAGE"/UTGame/Config/*.ini
   cp -r "$A/UTGame/Localization" "$STAGE/UTGame/Localization"; chmod -R u+w "$STAGE/UTGame/Localization"
@@ -99,4 +113,4 @@ if [ "$MODE" != assemble ]; then
     node $E src/portal-inline-entry.js --bundle --format=iife --minify --outfile=dist/ufront-portal-inline.js )
   ( cd packages/frontend && UFRONT_TARGET=ut3 node ../../node_modules/vite/bin/vite.js build && printf ut3 > .ufront-dist-target )
 fi
-node packages/build/bin/ufront-build.mjs --target ut3 --assets "$STAGE" --engine-artifact "$ARTIFACT" --debug-engine-artifact "$DEBUG_ARTIFACT" --skip-build --out "$OUT"
+node packages/build/bin/ufront-build.mjs --target ut3 --assets "$STAGE" --engine-artifact "$ARTIFACT" --debug-engine-artifact "$DEBUG_ARTIFACT" --editor-engine-artifact "$EDITOR_ARTIFACT" --skip-build --out "$OUT"

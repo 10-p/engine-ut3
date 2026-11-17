@@ -175,3 +175,7 @@ if(NOT WIN32)
   # the Win32 calls UnrealEd makes directly, on the toolkit and the SDL client
   target_sources(UnrealEd PRIVATE Src/WxPortable.cpp)
 endif()
+if(EMSCRIPTEN)
+  # Play in a page: a tab of its own plays the saved map
+  target_sources(UnrealEd PRIVATE Src/WebPlay.cpp)
+endif()

@@ -484,6 +484,9 @@ bool WxUnrealEdApp::OnInit()
 			GApp->LastDir[PathIndex] = GApp->LastDir[PathIndex].Replace(TEXT("\\Content\\"),TEXT("\\CookedPC\\"),TRUE);
 		}
 	}
+#if PLATFORM_WEB
+	appWebEditorMapFolder();
+#endif
 
 	if( !GConfig->GetString( TEXT("URL"), TEXT("MapExt"), GApp->MapExt, GEngineIni ) )
 	{

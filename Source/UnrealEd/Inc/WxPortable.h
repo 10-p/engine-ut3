@@ -67,6 +67,14 @@ void appWxToolkitClicked( wxWindow* Window );
 bool appWxDeferredSizeEvent( wxEvent& Event );
 #endif
 
+#ifdef __EMSCRIPTEN__
+// (the compiler's name for a page: this header comes before Core's PLATFORM_WEB)
+/** Play in a page (WebPlay.cpp): the map is saved and the page plays it from its file in a tab of its own. */
+void appWebPlayLevel();
+/** The editor's map folder in a page: the folder whose maps the page keeps (WebPlay.cpp). */
+void appWebEditorMapFolder();
+#endif
+
 /**
  * A viewport's window for a size handler; none while the viewport is still being made (a toolkit may send a size
  * event from inside the call that makes it, before the caller has the viewport).

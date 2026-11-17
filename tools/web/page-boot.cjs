@@ -19,6 +19,9 @@
 //                     | mousedown [left|right|middle] | mouseup [button] (at the pointer, for a drag with move)
 //                     | lock (says whether the pointer is locked to the canvas) | eval <script> (run in the page, its
 //                       value logged)
+//                     | type <text> (typed at the keyboard's focus)
+//                     | tabwait <seconds> (until another tab of the page, the editor's play tab, brings its world up)
+//                     | tabshot <name> (that tab's picture) | tabreload (that tab reloaded, as a player refreshes it)
 //                     | profile <seconds> <name> (the browser's CPU profile of every thread, as
 //                       boot-<stamp>-<name>.trace.json; tools/web/profile-summary.py reads it)
 //                     | drag <w0>x<h0> <w1>x<h1> <steps> <ms> (the viewport sized from one to the other in steps, as
@@ -32,6 +35,7 @@
 //   UT3_BOOT_READY     the log line (a regular expression) after which the steps run   (default a world up for play)
 //   UT3_BOOT_VIEWPORT  the browser's viewport at the start, <w>x<h>    (default 1024x768)
 //   UT3_BOOT_DPR       the device pixel ratio                           (default 1)
+//   UT3_BOOT_QUERY     the launcher's query string, e.g. ?editor=1 (the editor build)
 //   UT3_BOOT_EARLY_SIZE  viewport sizes <w>x<h>,... set one after the other, 1.5 s apart, right after Start
 'use strict';
 const fs = require('fs');
@@ -184,6 +188,24 @@ async function waitForServer(url, ms) {
     page.on('pageerror', (err) => onLine('pageerror', `${err.message}\n${err.stack || ''}`));
     page.on('crash', () => onLine('pageerror', 'PAGE CRASHED (renderer process gone)'));
     page.on('worker', (w) => log('worker', `started ${w.url()}`));
+    // Another tab the page opens (the editor's Play): its console is logged as tab2, and its world noted.
+    const tab2 = { page: null, world: null };
+    context.on('page', (p) => {
+        if (p === page) return;
+        tab2.page = p;
+        tab2.world = null;
+        say(`another tab opened`);
+        p.on('console', (msg) => {
+            const text = msg.text();
+            log(`tab2.console.${msg.type()}`, text);
+            if (!tab2.world && /Bringing World .* up for play/.test(text)) tab2.world = Date.now();
+            if (CRASH.test(text)) say(`tab2: ${text}`);
+        });
+        p.on('framenavigated', (f) => {
+            if (f === p.mainFrame()) say(`tab2 at ${f.url()}`);
+        });
+        p.on('pageerror', (err) => log('tab2.pageerror', err.message));
+    });
     page.on('requestfailed', (r) => log('requestfailed', `${r.url()} ${r.failure() ? r.failure().errorText : ''}`));
     page.on('response', (r) => {
         const u = r.url();
@@ -206,7 +228,7 @@ async function waitForServer(url, ms) {
 
     let exit = 1;
     try {
-        await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        await page.goto(BASE + (process.env.UT3_BOOT_QUERY || ''), { waitUntil: 'domcontentloaded', timeout: 60000 });
         say(`crossOriginIsolated=${await page.evaluate(() => self.crossOriginIsolated === true)}`);
         await page.locator('#start-btn').waitFor({ state: 'visible', timeout: 120000 });
         // Engine options live in the collapsed Advanced fieldset.
@@ -330,6 +352,20 @@ async function waitForServer(url, ms) {
                         fs.writeFileSync(file, JSON.stringify(events));
                         say(`profile: ${secs} s, ${events.length} trace events in ${file}`);
                         continue;
+                    } else if (verb === 'type') {
+                        await page.keyboard.type(arg, { delay: 60 });
+                    } else if (verb === 'tabwait') {
+                        const until = Date.now() + parseFloat(arg) * 1000;
+                        while (Date.now() < until && !tab2.world) await new Promise((r) => setTimeout(r, 250));
+                        say(`tabwait: ${tab2.page ? (tab2.world ? 'its world is up' : 'no world yet') : 'no other tab'}`);
+                        continue;
+                    } else if (verb === 'tabshot') {
+                        if (tab2.page) await tab2.page.screenshot({ path: SHOT.replace('.png', `-tab-${arg}.png`), timeout: 20000 });
+                    } else if (verb === 'tabreload') {
+                        if (tab2.page) {
+                            tab2.world = null;
+                            await tab2.page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+                        }
                     } else if (verb === 'shot') {
                         await page.screenshot({ path: SHOT.replace('.png', `-${arg}.png`), timeout: 20000 });
                     } else if (verb === 'lock') {

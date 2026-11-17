@@ -114,8 +114,8 @@ set by the launcher in editor mode).
   passed on (the editor keeps the engine's setting); FCollada's libxml2 had three functions whose definitions said
   `int` where the declarations said `intptr_t`, the same type on 32-bit Windows and Linux and not in wasm32; the
   page build brings the UTEditor package with the editor, as the desktop build does.
-- It runs in a page (`tools/web/editor-page.sh` assembles one beside the game's, with Epic's layouts and pictures
-  under `Binaries`): the editor's frame fills the page with its menus, tool bars and mode bar, the Generic Browser
+- It runs in the game's page (`?editor=1`: the page ships the editor build as `SDLLaunch-editor.*` beside the game's
+  binary, with Epic's layouts and pictures under `Binaries`): the editor's frame fills the page with its menus, tool bars and mode bar, the Generic Browser
   lies along the page's right side, a map opens (DM-Deck) and the perspective view draws it and takes the mouse
   (an actor is selected, a drag moves the camera), menus open, modal dialogs run (File > Open lists the maps of
   `UTGame/CookedPC/Maps` with `-ini:Editor:[Directories]:UNR=..\UTGame\CookedPC\Maps\`). How:
@@ -132,7 +132,12 @@ set by the launcher in editor mode).
     into the page, a floating frame (the browsers' container, without a title bar there) along its right side.
   - Modal dialogs: the port's `ShowModal` returned at once (a browser's main thread cannot wait); on the worker the
     toolkit script makes it a loop that takes the page's input, paints and idles until `EndModal`.
-  - The page's launcher gives its URL first; the editor's page build puts "editor" first again, with the URL's map.
+  - The page's input reaches the toolkit as calls queued to the engine's thread, and a thread does not take its
+    queued calls inside one of them: a dialog opened from a click (the tool bar's Play, whose command runs inside
+    the click) never had its input. The toolkit script makes each input callback hand its event to the
+    application's pending events, which the main loop and a modal loop both run (a menu's command was already one).
+  - The page's launcher gives its URL first and the editor's switch after it (the target's `editor`
+    engine options); the editor's page build puts "editor" first again, with the URL's map.
   - The views: a window's handle is the window itself in the port (it was NULL), so a view keeps its parent; the
     SDL client gives one view at a time the page's canvas (the perspective view, or a view that takes the focus),
     placed over the view's window through a hook the editor registers and followed every frame; the other views
@@ -142,10 +147,20 @@ set by the launcher in editor mode).
     bars out itself (its size handler replaces the frame's own), the file dialog gets the system's folder (the
     engine's `..\UTGame\...` through the Unix path lookup), the view windows' size handler waits for their
     viewport.
+- Making and playing a map: the editor's map folder in a page is `UTGame/CookedPC/CustomMaps` (made at start), the
+  folder whose maps the page keeps in the browser's storage and lists in its map list. The tool bar's Play
+  (`Source/UnrealEd/Src/WebPlay.cpp`; Play from here too) saves the map when it has changes or no file yet (Save As
+  for a new one: a name typed without an extension gets the map's, as Windows' file dialog gives it) and hands the
+  file to the page (`Module.ufrontEditorPlay`), which stores it and points one tab of its own at the game on that map
+  (`?map=<map>&launch=1`, a map link that launches without the Start click). Play again, or a reload of that tab,
+  plays the map as last saved. A map saved in a folder the page does not keep is refused with a message saying where
+  to save it. Made with the editor's commands (`BRUSH ADD`, `ACTOR ADD CLASS=PlayerStart`, `MAP REBUILD`), saved
+  from Play's Save As and played in the second tab, again after a reload: the front end's
+  `packages/e2e/ut3-wasm-editor.spec.js`.
 - Open: one view at a time draws; the Generic Browser repaints with a trail of copies of itself after a click in
   a view (an area nobody paints, or the generic `ScrollWindow` copying within its canvas); a menu stays drawn behind
-  the modal dialog it opened; drawing goes through the main thread call by call (speed not measured); the page's
-  map folder is passed by hand; saving and memory are not tried.
+  the modal dialog it opened; drawing goes through the main thread call by call (speed not measured); memory is not
+  tried; Play from here starts at the map's own start.
 
 ## Open in the editor
 

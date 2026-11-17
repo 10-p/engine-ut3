@@ -379,7 +379,13 @@ static UBOOL SaveAsImplementation(const FFilename& DefaultFilename)
 	UBOOL bStatus = FALSE;
 	if( dlg.ShowModal() == wxID_OK )
 	{
-		bStatus = FEditorFileUtils::SaveMap( GWorld, FString( dlg.GetPath() ) );
+		// (Windows' file dialog adds the filter's extension to a name typed without one; GTK's and the page's do not)
+		FFilename SavePath = FString( dlg.GetPath() );
+		if( !SavePath.GetExtension().Len() )
+		{
+			SavePath += FString(TEXT(".")) + GApp->MapExt;
+		}
+		bStatus = FEditorFileUtils::SaveMap( GWorld, SavePath );
 	}
 
 	// Restore autosaving to its previous state.
@@ -454,6 +460,11 @@ static UBOOL IsWorldDirty()
  * @param	Level		The level to be SaveAs'd.
  * @return				TRUE if the level was saved.
  */
+FFilename FEditorFileUtils::GetLevelFilename(UObject* LevelObject)
+{
+	return GetFilename( LevelObject );
+}
+
 UBOOL FEditorFileUtils::SaveAs(UObject* LevelObject)
 {
 	const FFilename DefaultFilename = GetFilename( LevelObject );

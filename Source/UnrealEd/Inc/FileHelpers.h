@@ -56,6 +56,9 @@ public:
 	 */
 	static UBOOL SaveLevel(ULevel* Level);
 
+	/** The file a level was loaded from or last saved to; empty for a level that has never been saved. */
+	static FFilename GetLevelFilename(UObject* LevelObject);
+
 	/**
 	 * Does a saveAs for the specified level.
 	 *

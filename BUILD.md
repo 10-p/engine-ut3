@@ -279,14 +279,18 @@ tools/dev/build-wx3-wasm.sh      # about ten minutes; the script says what it pa
 cmake --preset wasm-ed && cmake --build build-wasm-ed -j 7     # -> build-wasm-ed/web/SDLLaunch.{js,wasm}
 ```
 
-A page for it is assembled beside the game's served page (the game's page with the editor's engine and Epic's
-layouts and pictures under `Binaries`):
+The game's page ships it beside the game's binary: `tools/web/page-assemble.sh` passes `build-wasm-ed/web` to the
+front end's build (`SDLLaunch-editor.*`) and stages Epic's layouts and pictures under `Binaries` (`tools/dev/build-all.sh`
+builds `wasm-ed` with the others). The launcher's "launch the editor" link (`?editor=1`) starts it; its toolbar's Play
+saves the map in `UTGame/CookedPC/CustomMaps`, which the page keeps, and opens the game in a tab of its own on it:
 
 ```
-tools/web/editor-page.sh         # -> ../frontend/serve-web-ut3-ed
-UT3_BOOT_ROOT=$PWD/../frontend/serve-web-ut3-ed UT3_BOOT_OPTS='editor -log' UT3_BOOT_READY='OpenGL program cache:' \
+UT3_BOOT_QUERY='?editor=1' UT3_BOOT_OPTS='-log' UT3_BOOT_READY='OpenGL program cache:' UT3_BOOT_VIEWPORT=1600x900 \
   UT3_BOOT_STEPS='shot ui' tools/web/page-boot.sh
 ```
+
+The front end's `packages/e2e/ut3-wasm-editor.spec.js` makes a map, plays it from Play, reloads the play tab and
+finds the map in a new tab's map list.
 
 What works and what is open is in `docs/porting/analysis/editor.md`, "The web".
 After a change to UnrealEd's sources,

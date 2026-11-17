@@ -624,7 +624,7 @@ int main(int argc, char **argv)
 	// map as the editor's and its options left out (the editor reads its first word only).
 	static char* EditorArgv[256];
 	int EditorAt = 0;
-	for( int ArgIndex = 2; ArgIndex < argc && !EditorAt; ArgIndex++ )
+	for( int ArgIndex = 1; ArgIndex < argc && !EditorAt; ArgIndex++ )
 	{
 		EditorAt = strcasecmp( argv[ArgIndex], "editor" ) == 0 ? ArgIndex : 0;
 	}
@@ -634,7 +634,8 @@ int main(int argc, char **argv)
 		int EditorArgc = 0;
 		EditorArgv[EditorArgc++] = argv[0];
 		EditorArgv[EditorArgc++] = argv[EditorAt];
-		strncpy( EditorMap, argv[1], sizeof(EditorMap) - 1 );
+		// (no URL before the options when the map field is empty: the editor then starts without a map)
+		strncpy( EditorMap, EditorAt > 1 ? argv[1] : "", sizeof(EditorMap) - 1 );
 		if( char* Options = strchr( EditorMap, '?' ) )
 		{
 			*Options = 0;
@@ -643,7 +644,7 @@ int main(int argc, char **argv)
 		{
 			EditorArgv[EditorArgc++] = EditorMap;
 		}
-		for( int ArgIndex = 2; ArgIndex < argc; ArgIndex++ )
+		for( int ArgIndex = EditorAt > 1 ? 2 : 1; ArgIndex < argc; ArgIndex++ )
 		{
 			if( ArgIndex != EditorAt )
 			{
