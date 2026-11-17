@@ -189,6 +189,7 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	NumProgramsCompiled(0),
 	NumProgramsFromBinaries(0),
 	NumProgramsLinkedAhead(0),
+	NumEndedFrames(0),
 	ProgramCompileSeconds(0.0),
 	ProgramBinarySeconds(0.0),
 	LongestProgramSeconds(0.0),
@@ -898,6 +899,7 @@ void FOpenGLDynamicRHI::BeginDrawingViewport(FViewportRHIParamRef ViewportRHI)
 
 void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOOL bPresent,UBOOL bLockToVsync)
 {
+	NumEndedFrames++;
 	EndFrameReport();
 	DYNAMIC_CAST_OPENGLRESOURCE(Viewport,Viewport);
 

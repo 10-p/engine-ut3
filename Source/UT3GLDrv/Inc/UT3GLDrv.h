@@ -890,6 +890,9 @@ protected:
 	INT NumProgramsCompiled;
 	INT NumProgramsFromBinaries;
 	INT NumProgramsLinkedAhead;
+	/** Frames ended (EndDrawingViewport): a program still being linked is asked about once each. Not the game's
+	    frame count, which stands still while the game thread waits (a movie plays meanwhile). */
+	UINT NumEndedFrames;
 	DOUBLE ProgramCompileSeconds;
 	DOUBLE ProgramBinarySeconds;
 	DOUBLE LongestProgramSeconds;

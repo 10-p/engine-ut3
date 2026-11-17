@@ -467,11 +467,11 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 		if( bParallelShaderCompile )
 		{
 			// Asked once a frame, without waiting: the draws that want the pair are left out until it is there.
-			if( Program->PendingAskedFrame == GFrameCounter )
+			if( Program->PendingAskedFrame == NumEndedFrames )
 			{
 				return Program;
 			}
-			Program->PendingAskedFrame = GFrameCounter;
+			Program->PendingAskedFrame = NumEndedFrames;
 			GLint bComplete = 0;
 			GL.GetProgramiv(Program->PendingProgram,0x91B1 /*GL_COMPLETION_STATUS_KHR*/,&bComplete);
 			if( !bComplete )
@@ -557,7 +557,7 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 				Program->PendingVertexObject = VertexObject;
 				Program->bPendingFromDraw = !bAhead;
 				Program->PendingStartTime = StartTime;
-				Program->PendingAskedFrame = GFrameCounter;
+				Program->PendingAskedFrame = NumEndedFrames;
 				if( bAhead )
 				{
 					NumProgramsLinkedAhead++;
