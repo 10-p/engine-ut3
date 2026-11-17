@@ -1477,3 +1477,58 @@ What records an unlock (`UnlockChar`, `UnlockChapter`, the awards) reads the pro
 wins are recorded as always and stay when the key is turned off. Checked from a fresh user folder (`-USERDIR`):
 without the key the campaign menu offers New Campaign, Join Campaign and Join LAN Campaign and the factions are Iron
 Guard, Ronin, Krall and Liandri; with it the campaign menu adds Replay Chapter and the factions add Necris.
+
+## Movies on FFmpeg (Bink, Theora, VP9, AV1)
+
+Retail plays 22 Bink movies (`UTGame/Movies`): seven startup movies (six logos and the first loading loop), eight
+loading loops of 2.4 s, eight cinematics of the campaign (1280x720, 30 frames a second). The January 2008 drop has
+no Bink glue, so every movie was skipped. Owner's decisions (16 and 17 Nov): decode Bink ourselves with libavcodec
+(LGPL) on the desktops, VP9 for the web, and keep Theora, VP9, AV1, Vorbis, Opus, Ogg, Matroska and WebM all the same.
+
+**Libraries.** FFmpeg 8.0.1 and dav1d 1.5.1 from their release tarballs (`../external`), static for each target
+(`tools/dev/build-ffmpeg.sh native|windows|wasm`, `BUILD.md`, "Movies"): decoders only, no assembly files (nasm is
+not used), inline assembly on Linux only (clang-cl runs out of 32-bit registers in libswscale's). dav1d is built from
+a CMake description of its meson lists (`tools/dev/ffmpeg/dav1d`); FFmpeg by its own configure, clang-cl and
+lld-link for Windows (it links "-ldav1d" as `dav1d.lib`), emcc for the page with pthreads.
+
+**The player** (`Source/LibavMovie`, Epic's `FFullScreenMovieSupport`, chosen by the launcher when the package is
+built): demuxing and decoding without a thread of its own (libavcodec's frame threads decode VP9 and AV1), the
+pictures converted to BGRA by libswscale and drawn with the engine's canvas on the rendering thread, the sound mixed
+to stereo and played through a stream the audio device opens (`UAudioDevice::OpenMovieAudio`, `FMovieAudioStream`,
+the OpenAL device's in `ALAudioMovie.cpp`, after engine-uc2's), the pictures on the sound's clock (the frames the
+device has played) or on real time when there is no sound or the movie loops. Epic's rules from their later Bink
+player: the startup sequence plays `[FullScreenMovie] StartupMovies` in order, the last one looping; a stop asked
+during it waits for the movies before the last; a key or a click ends a movie of `SkippableMovies`; the loading
+movies loop until the game stops them (UT3 does that once the players' characters are built); the text overlays of
+the loading screen are placed in the movie's picture. The cinematics' subtitles come from `Movies/<name>.txt`
+(start, stop, key) and `Subtitles.int`, shown when subtitles are on.
+
+**The sound, as retail mixed it.** Read from retail's exe (its calls to `BinkSetSoundTrack`, `BinkSetVolume` and
+`BinkSetPan`): a movie of six tracks or more plays tracks 0 to 4 and the dialogue track 5 + the language's index
+(FRA 1, ITA 2, DEU 3, ESN 4, ESM 5, JPN 6, else 0), panned left, right, left, right, centre and centre; the mix
+tracks at the volume of the sound group `MovieEffects`, the dialogue at `MovieVoice` (0.7 without an audio device,
+clamped to 0..1); a movie with fewer tracks plays them all in the centre at `MovieEffects`. The cinematics have ten
+mono tracks: five of mix, then English, French, Italian, German and Spanish dialogue. Checked: the intro recorded
+through OpenAL's wave writer (`UT3_MOVIES=1 tools/dev/audio-capture.sh ... -nostartupmovies -movietest=UTCin-Intro`)
+against the same mix made by the host's ffmpeg from the file: loudness curves correlate 0.994, every octave band
+within 0.1 dB (16 kHz 0.4), waveforms 1.000; the Windows build under wine 0.988, within 1 dB, 0.974.
+
+**Found on the way.**
+- The OpenGL renderer asked about a program it is still linking once a frame by the game's frame counter, which
+  stands still while the game thread waits for the startup movies: their draws were skipped for good (the screen
+  black). It counts the frames it ends itself now.
+- The canvas takes a texture's values as linear and writes them back with the display gamma (a colour texture is
+  sampled as sRGB); the picture is drawn with a gamma of 1, the overlays with the display's. Against FFmpeg's own
+  decode of the copyright screen: 0, 128 and 255 come out as 0, 126 and 253 (36 dB, the rest the mouse cursor).
+- The walks run without movies (`-nomoviestartup`, and any switch with "nomovie" in it leaves the engine without a
+  movie player); `UT3_MOVIES=1` runs them with movies, `UT3_GDB=1` runs a Linux build under gdb (an interrupt prints
+  every thread's stack).
+- FFmpeg's headers are now read with 8-byte packing: the Windows builds default to Epic's 4-byte packing, and the
+  structures with 64-bit members came out with other offsets than the libraries' (every movie ended at its first
+  picture there, the log read "0x1280" for 1280x720). Linux and the page align as FFmpeg does.
+- A movie's texture deleted right after the frame that drew with it made the next scene's resolve
+  (`glBlitFramebuffer` in `CopyToResolveTarget`) never return in Mesa's software renderer (llvmpipe 26.0.8, which
+  serves the native build and wine alike): every time on the Windows build under wine (OpenGL, four samples), once in
+  eighteen runs on Linux, never with `-gltrace` (whose read-backs wait for each target). The driver's own caches
+  handle the deletion (framebuffers by GL name, no texture cache). The player keeps its texture now; a picture of
+  another size replaces it and the old one goes a frame later. After it: Windows two runs and Linux three, all clean.

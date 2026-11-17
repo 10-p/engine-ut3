@@ -71,6 +71,10 @@ void UALAudioDevice::StaticConstructor( void )
  */
 void UALAudioDevice::Teardown( void )
 {
+	// (a movie's sound stream still open loses its source and buffers here: ALAudioMovie.cpp)
+	extern void ALDetachMovieStreams();
+	ALDetachMovieStreams();
+
 	// Flush stops all sources and deletes all buffers so sources can be safely deleted below.
 	Flush( NULL );
 	

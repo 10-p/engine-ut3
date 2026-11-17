@@ -4,6 +4,7 @@ ut3_package(ALAudio PCH Src/ALAudioPrivate.h
     Src/ALAudioDecompress.cpp
     Src/ALAudioDevice.cpp
     Src/ALAudioEffects.cpp
+    Src/ALAudioMovie.cpp
   DEPENDS Engine openal_headers vorbis
 )
 

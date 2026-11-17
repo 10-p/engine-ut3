@@ -70,6 +70,27 @@ class UAudioComponent;
 struct FReverbSettings;
 struct FSampleLoop;
 
+/*-----------------------------------------------------------------------------
+	FMovieAudioStream: a movie's sound, as one streamed 2D source of the audio device (UAudioDevice::OpenMovieAudio;
+	closed by deleting it). Used from one thread at a time: the one that plays the movie.
+-----------------------------------------------------------------------------*/
+
+class FMovieAudioStream
+{
+public:
+	virtual ~FMovieAudioStream() {}
+	/** Frames Write can take now (the device's queue is bounded). */
+	virtual INT FreeFrames()=0;
+	/** Interleaved 16-bit frames, in the channel count the stream was opened with. */
+	virtual void Write( const SWORD* Pcm, INT Frames )=0;
+	/** Frames played since the stream opened: the clock the movie's pictures follow. Includes the position inside
+	    the buffer playing now, never goes back, and stops advancing when the queue runs dry. */
+	virtual DOUBLE PlayedFrames()=0;
+	/** Frames written and not yet played. */
+	virtual INT QueuedFrames()=0;
+	virtual void Pause( UBOOL bPause )=0;
+};
+
 /** 
 * Removes the bulk data from any USoundNodeWave objects that were loaded 
 */

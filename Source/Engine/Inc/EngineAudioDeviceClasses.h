@@ -249,6 +249,16 @@ public:
 	}
 
 	/**
+	 * A movie's sound as one streamed 2D source (FMovieAudioStream, UnAudio.h).
+	 *
+	 * @return the stream, or NULL when this device cannot play one (the movie then runs on real time, silent)
+	 */
+	virtual class FMovieAudioStream* OpenMovieAudio( INT Rate, INT Channels )
+	{
+		return NULL;
+	}
+
+	/**
 	 * Lists a summary of loaded sound collated by group
 	 */
 	void ListSoundGroups( FOutputDevice& Ar );

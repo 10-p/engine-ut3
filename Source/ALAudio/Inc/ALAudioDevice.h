@@ -362,6 +362,9 @@ class UALAudioDevice : public UAudioDevice
 	 */
 	virtual UBOOL Exec( const TCHAR* Cmd, FOutputDevice& Ar );
 
+	/** A movie's sound: one source with a queue of small buffers (ALAudioMovie.cpp). */
+	virtual class FMovieAudioStream* OpenMovieAudio( INT Rate, INT Channels );
+
 	// Needed for OpenAL sound playback in FaceFX Studio.
 	//@todo Is there a better way to do this?
 	void* GetDLLHandle( void ) { return DLLHandle; }

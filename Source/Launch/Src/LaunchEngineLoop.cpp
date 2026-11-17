@@ -294,6 +294,9 @@ INT			GEditorIcon	= IDICON_DemoEditor;
 #if USE_BINK_CODEC
 #include "../Bink/Src/FullScreenMovieBink.h"
 #endif
+#if UT3_WITH_LIBAVMOVIE
+#include "LibavMovie.h"
+#endif
 
 /** global for full screen movie player */
 FFullScreenMovieSupport* GFullScreenMovie = NULL;
@@ -313,6 +316,8 @@ void appInitFullScreenMoviePlayer()
 	{
 #if USE_BINK_CODEC
 		GFullScreenMovie = FFullScreenMovieBink::StaticInitialize(bUseSound);
+#elif UT3_WITH_LIBAVMOVIE
+		GFullScreenMovie = LibavMovieStaticInitialize(bUseSound);
 #else
 		GFullScreenMovie = FFullScreenMovieFallback::StaticInitialize(bUseSound);
 #endif
