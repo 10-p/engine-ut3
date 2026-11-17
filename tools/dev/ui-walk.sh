@@ -36,6 +36,9 @@
 # The game runs windowed with -nosound -unattended -nomoviestartup (UT3_SOUND=1: with sound, for audio-capture.sh). Its log is copied to <out-dir>/Launch.log.
 # A tree with a Linux build (Binaries/UT3) is run as it is, the others under wine.
 # UT3_WINEPREFIX and UT3_DISPLAY choose another wine prefix and display for a second walk at the same time.
+# UT3_WINE_DESKTOP=<W>x<H> runs a Windows build inside a wine desktop. Without it, a window that is shown and hidden
+# again stays on the screen: wine 10 waits for a window manager to confirm the showing before it hides the window,
+# and the private X server has none (the editor's "Please Wait..." after a map load).
 # UT3_DISPLAY=:0 runs on the real display and GPU, under the desktop's window manager. 'shot' reads the private
 # server's screen; on the real display it asks the desktop for a picture of the screen (KDE's spectacle) and keeps
 # the part the game's window covers.
@@ -111,8 +114,9 @@ if [ -x UT3 ] && [ ! -e UT3.exe ]; then
 else
   # UT3_WINE_DESKTOP=<W>x<H>: inside a wine desktop of that size, where wine itself frames, moves and stacks the
   # windows (the private X server has no window manager): for a program with several windows, the editor
+  # (wine 10's explorer starts the program only by its Windows path)
   DESK=(); [ -n "${UT3_WINE_DESKTOP:-}" ] && DESK=(explorer "/desktop=ut3,$UT3_WINE_DESKTOP")
-  wine "${DESK[@]}" UT3.exe "${URL[@]}" -windowed "${NOSOUND[@]}" -unattended -nopause -forcelogflush -nomoviestartup "$@" > "$OUT/run.log" 2>&1 &
+  wine "${DESK[@]}" "$(winepath -w "$PWD/UT3.exe")" "${URL[@]}" -windowed "${NOSOUND[@]}" -unattended -nopause -forcelogflush -nomoviestartup "$@" > "$OUT/run.log" 2>&1 &
 fi
 PID=$!
 while IFS= read -r line || [ -n "$line" ]; do

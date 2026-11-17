@@ -539,6 +539,20 @@ each drag differ in half of that view's pixels and in none of the others).
 - A drag is read once a frame while the button is held. On the private X server (software rendering, a frame or
   two a second with a lit view) a quick scripted drag ends before a frame reads it: the walk drags slowly.
 - `make` without `-nopause` waits at its end on Linux too (the launcher's pause before exit, an hour's sleep where Windows waits for a key): a commandlet run by a script needs `-nopause`, as `BUILD.md`'s lines have it.
+- Tool bars cut their buttons' lower edge (a selected button lost the bottom of its frame), in the main tool bar and
+  the views' bars. Epic's copy of wxWidgets 2.8.9 (from the 2011 drop) sizes a tool bar to its buttons plus 2
+  pixels; wx's own code, and the wxWidgets 2.6.2 under retail's editor, add 6 (4 without a divider): the divider
+  and the borders above and below the buttons. `Thirdparty/wxWidgets/src/msw/tbar95.cpp` adds wx's 6 again (Epic's
+  other change there, no smaller rows for flat bars, stays). Under wine the main tool bar is now 27 pixels high as
+  in retail's editor, and every button's frame is whole. The Linux editor had the same symptom from GTK's padding
+  ("UnrealEd on Linux").
+- On the walks' private X server a window that is shown and hidden again stays on the screen: wine 10 waits for a
+  window manager to confirm a window's showing before it carries out its hiding, and there is none (wine's trace:
+  the editor hides its "Please Wait..." after a map load, wine asks to unmap it, the X window stays viewable).
+  `UT3_WINE_DESKTOP` runs the editor inside a wine desktop, where it is gone; that mode starts the program by its
+  Windows path now, which wine 10's explorer needs. Under wine the main tool bar's background is the frame's grey:
+  wx 2.8 paints it itself (the theme's rebar on Windows 6 and later, else the frame's colour) and under wine it
+  comes out in the frame's colour; retail's wx 2.6.2 left it to the control. Not checked on Windows.
 
 ## UnrealEd on Linux
 

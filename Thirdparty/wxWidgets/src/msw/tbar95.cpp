@@ -1547,6 +1547,7 @@ bool wxToolBar::HandleSize(WXWPARAM WXUNUSED(wParam), WXLPARAM lParam)
             if ( m_maxRows )
             {
                 // FIXME: hardcoded separator line height...
+#if 0
 				// @UE3: Fixed tool bar spacing issues
                 h *= m_maxRows;
 				if( m_maxRows <= 1 || HasFlag( wxTB_NODIVIDER ) )
@@ -1557,6 +1558,12 @@ bool wxToolBar::HandleSize(WXWPARAM WXUNUSED(wParam), WXLPARAM lParam)
 				{
 					h += 4 * m_maxRows;
 				}
+#else
+                // wx's own room for the divider and the borders around the buttons, as UT3's editor had it (wx 2.6.2):
+                // with less, a row's buttons lose their lower edge
+                h += HasFlag(wxTB_NODIVIDER) ? 4 : 6;
+                h *= m_maxRows;
+#endif
             }
         }
 
