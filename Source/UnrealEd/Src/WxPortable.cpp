@@ -139,7 +139,18 @@ static void* NativeParentWindow( void* ParentWindow, INT& OutOffsetX, INT& OutOf
 
 #else
 
-// The web toolkit (wxUniversal on a page's canvas) draws its controls itself and has no native windows.
+// The web toolkit (wxUniversal on a page's canvas) draws its controls itself and has no native windows: a window's
+// handle is the window, and a viewport inside it is placed on the page by where the window is.
+extern UBOOL (*GSDL2PageWindowOrigin)( void* ParentWindow, INT& OutX, INT& OutY );
+
+static UBOOL PageWindowOrigin( void* ParentWindow, INT& OutX, INT& OutY )
+{
+	const wxPoint Origin = ParentWindow ? ((wxWindow*)ParentWindow)->ClientToScreen( wxPoint( 0, 0 ) ) : wxPoint( 0, 0 );
+	OutX = Origin.x;
+	OutY = Origin.y;
+	return ParentWindow == NULL || ((wxWindow*)ParentWindow)->IsShownOnScreen();
+}
+
 void appWxStyleClass( wxWindow* Window, const char* StyleClass )
 {
 }
@@ -185,6 +196,9 @@ static FWxFileNameConv GWxFileNameConv;
 void appInitWxPortable()
 {
 	wxConvFileName = &GWxFileNameConv;
+#if !defined(__WXGTK__)
+	GSDL2PageWindowOrigin = PageWindowOrigin;
+#endif
 #if defined(__WXGTK__)
 	GSDL2NativeParentWindow = NativeParentWindow;
 	// (application priority: above the theme's)

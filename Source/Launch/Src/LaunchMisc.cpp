@@ -218,18 +218,26 @@ UBOOL WxLaunchApp::WebFrame()
 		bExitMainLoop = FALSE;
 		Loop = new wxEventLoop;
 		wxEventLoopBase::SetActive( Loop );
-		// (the top window fills the page, as the toolkit's loop sizes it when it starts)
-		if( !wxTopLevelWindows.empty() )
+		// (the editor's frame is the main window, which the toolkit fits to the page; it does not name it itself)
+		if( GIsEditor && GApp && GApp->EditorFrame )
 		{
-			const int Width = MAIN_THREAD_EM_ASM_INT({ return window.innerWidth; });
-			const int Height = MAIN_THREAD_EM_ASM_INT({ return window.innerHeight; });
-			wxTopLevelWindows.front()->SetSize( 0, 0, Width, Height );
-			wxTopLevelWindows.front()->Refresh();
+			SetTopWindow( GApp->EditorFrame );
 		}
+		// (the page is the screen: the toolkit hears its size as it hears every later one, ResizeCallback)
+		const int Width = MAIN_THREAD_EM_ASM_INT({ return window.innerWidth; });
+		const int Height = MAIN_THREAD_EM_ASM_INT({ return window.innerHeight; });
+		wxSizeEvent PageSize( wxSize( Width, Height ) );
+		HandleSizeEvent( PageSize );
 	}
 	if( GIsRequestingExit || bExitMainLoop )
 	{
 		return FALSE;
+	}
+	// (the editor's frame fills the page whatever size it was saved with)
+	if( GetTopWindow() && GetTopWindow()->GetSize() != wxGetDisplaySize() )
+	{
+		GetTopWindow()->SetSize( 0, 0, wxGetDisplaySize().x, wxGetDisplaySize().y );
+		GetTopWindow()->Refresh();
 	}
 	TickUnreal();
 	ProcessPendingEvents();

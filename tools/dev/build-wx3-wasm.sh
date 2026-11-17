@@ -45,6 +45,9 @@ sed -i 's/"#canvas"/"#wx-canvas"/g' "$SRC/src/wasm/app.cpp"
 sed -i "s/\bmainWindow\./document.getElementById('wx-main-window')./g" "$SRC/src/wasm/app.cpp" "$SRC/src/wasm/evtloop.cpp" "$SRC/src/wasm/display.cpp"
 # (the port leaves wxBitmap::LoadFile unimplemented: it is GTK's, through wxImage, which reads the formats)
 perl -0pi -e 's/bool wxBitmap::LoadFile\(const wxString &WXUNUSED\(filename\), wxBitmapType WXUNUSED\(type\)\)\n\{\n    \/\/ TODO: implement\n    wxFAIL_MSG\(wxT\("LoadFile is not implemented"\)\);\n    return false;\n\}/bool wxBitmap::LoadFile(const wxString &filename, wxBitmapType type)\n{\n    wxImage image;\n    if ( !image.LoadFile(filename, type) || !image.IsOk() )\n        return false;\n    *this = wxBitmap(image);\n    return IsOk();\n}/' "$SRC/src/wasm/bitmap.cpp"
+# (the port's windows have no native window and their handle was NULL: a window's handle is the window, which is
+# what UnrealEd gives the engine as a viewport's parent)
+sed -i 's/    virtual WXWidget GetHandle() const wxOVERRIDE { return NULL; }/    virtual WXWidget GetHandle() const wxOVERRIDE { return (WXWidget)const_cast<wxWindowWasm*>(this); }/' "$SRC/include/wx/wasm/window.h"
 # (the bundled expat's configure does not know Emscripten's host name; the fork's own config.sub does)
 cp "$SRC/config.sub" "$SRC/config.guess" "$SRC/src/expat/expat/conftools/"
 mkdir -p "$BUILD"; cd "$BUILD"

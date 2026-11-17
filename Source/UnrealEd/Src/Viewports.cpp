@@ -909,6 +909,14 @@ void WxLevelViewportWindow::SetUp( ELevelViewportType InViewportType, UBOOL bInS
 
 	// Create viewport
 	Viewport = GEngine->Client->CreateWindowChildViewport( (FViewportClient*)this, (HWND)GetHandle() );
+#if PLATFORM_WEB
+	// (in a page one view at a time has the engine's canvas: the perspective view to begin with)
+	extern void appSDL2GiveCanvasTo( void* Window );
+	if( Viewport != NULL && ViewportType == LVT_Perspective )
+	{
+		appSDL2GiveCanvasTo( Viewport->GetWindow() );
+	}
+#endif
 	if( Viewport != NULL )
 	{
 		Viewport->CaptureJoystickInput(false);
@@ -942,13 +950,7 @@ void WxLevelViewportWindow::OnSize( wxSizeEvent& InEvent )
 		// (none when it could not be made)
 		if( Viewport )
 		{
-#if PLATFORM_WEB
-			// (in a page the viewport's window lies over the page, not inside this window: the place on the page)
-			const wxPoint OnPage = ClientToScreen( wxPoint( rc.GetLeft()+1, rc.GetTop()+1 ) );
-			::SetWindowPos( (HWND)Viewport->GetWindow(), HWND_TOP, OnPage.x, OnPage.y, rc.GetWidth()-2, rc.GetHeight()-2, SWP_SHOWWINDOW );
-#else
 			::SetWindowPos( (HWND)Viewport->GetWindow(), HWND_TOP, rc.GetLeft()+1, rc.GetTop()+1, rc.GetWidth()-2, rc.GetHeight()-2, SWP_SHOWWINDOW );
-#endif
 		}
 	}
 	InEvent.Skip();

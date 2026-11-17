@@ -15,8 +15,11 @@
 class FSDL2Viewport;
 
 #if PLATFORM_WEB
-/** Set while USDL2Client::CreateWindowChildViewport makes a viewport in a page (the editor's views). */
-extern UBOOL GSDL2MakingPageChild;
+/** In a page: where a window of the toolkit is on the page (its client area's top left, in CSS pixels), and whether
+ *  it is shown there; set by whoever knows the toolkit (UnrealEd). */
+extern UBOOL (*GSDL2PageWindowOrigin)( void* ParentWindow, INT& OutX, INT& OutY );
+/** In a page: the editor's view with this handle (FViewport::GetWindow) is to have the page's canvas. */
+void appSDL2GiveCanvasTo( void* Window );
 #endif
 
 /** Extra SDL_WindowFlags for the windows viewports create; a renderer that needs its own kind of window sets them. */
@@ -147,7 +150,8 @@ public:
 		);
 
 	// FViewport interface.
-	virtual void*	GetWindow() { return Window; }
+	/** The SDL window; in a page, a view of the editor without the page's canvas answers with its toolkit window. */
+	virtual void*	GetWindow() { return Window ? Window : (bPageChild ? ParentWindow : NULL); }
 	virtual UBOOL	IsFullscreen();
 
 	virtual UBOOL	HasMouseCapture() const { return bCapturingMouseInput; }
@@ -183,8 +187,14 @@ public:
 	void ParentWindowChanged( UBOOL bGone );
 	/** Places the window of a child viewport inside its parent's, and gives the viewport that size. */
 	void MoveChildWindow( INT X, INT Y, UINT NewSizeX, UINT NewSizeY );
-	/** In a page: whether this is one of the editor's views (bPageChild). */
-	UBOOL IsPageChild() const { return bPageChild; }
+#if PLATFORM_WEB
+	/** In a page: this view takes the page's canvas from the view that has it. */
+	void TakePageCanvas();
+	/** In a page: places the canvas over this view, where its window is on the page. */
+	void PlacePageCanvas();
+	/** In a page: the view of the editor that has the page's canvas (its SDL window), if any. */
+	static FSDL2Viewport* PageCanvasHolder( TArray<FSDL2Viewport*>& Viewports );
+#endif
 	/** A child viewport takes the keyboard, wherever the pointer goes, until a window of the toolkit is clicked. */
 	void TakeKeyboard();
 	FViewportClient* GetClient() const { return ViewportClient; }
@@ -207,8 +217,16 @@ private:
 	INT						ChildPosX;
 	INT						ChildPosY;
 	UBOOL					bChildParked;
-	/** In a page: a viewport inside a window of the toolkit (the editor's views), which has no system window there. */
+	/** In a page: a viewport inside a window of the toolkit (the editor's views), which has no system window there,
+	 *  and its size in its parent. */
 	UBOOL					bPageChild;
+	UINT					PageChildSizeX;
+	UINT					PageChildSizeY;
+	/** In a page: where the canvas was last put for this view (the page is told only of a change). */
+	INT						PlacedX;
+	INT						PlacedY;
+	INT						PlacedSizeX;
+	INT						PlacedSizeY;
 	FString					Name;
 
 	UBOOL					bPerformingSize;	// TRUE when the game is resizing inside Resize()

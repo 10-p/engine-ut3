@@ -37,6 +37,34 @@ if (typeof document !== 'undefined' && typeof importScripts === 'undefined') {
       document.body.appendChild(main);
       document.body.appendChild(container);
     };
+    // The engine's canvas takes the pointer where it lies (the view's input is the engine's); where one of the
+    // toolkit's other windows lies over it (a menu, a dialog), the pointer is the toolkit's: such an event goes
+    // to #wx-canvas instead, where the toolkit takes all of its input.
+    var overToolkitWindow = function (event) {
+      var windows = document.querySelectorAll('#wx-window-container > div');
+      for (var i = 0; i < windows.length; i++) {
+        if (windows[i].style.display === 'none') {
+          continue;
+        }
+        var box = windows[i].getBoundingClientRect();
+        if (event.clientX >= box.left && event.clientX < box.right && event.clientY >= box.top && event.clientY < box.bottom) {
+          return true;
+        }
+      }
+      return false;
+    };
+    var forward = function (event) {
+      var target = document.getElementById('wx-canvas');
+      if (event.target !== document.getElementById('canvas') || !target || !overToolkitWindow(event)) {
+        return;
+      }
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      target.dispatchEvent(new event.constructor(event.type, event));
+    };
+    ['mousedown', 'mouseup', 'mousemove', 'wheel', 'click', 'dblclick', 'contextmenu'].forEach(function (type) {
+      window.addEventListener(type, forward, true);
+    });
     if (document.body) {
       make();
     } else {

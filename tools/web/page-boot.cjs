@@ -16,7 +16,8 @@
 //                     | keydown <Name> | keyup <Name> | click <x> <y> (in the canvas) | pageclick <x> <y> (in the page)
 //                     | move <dx> <dy> (relative,
 //                     in ten small moves) | exec <console command> (its output is logged) | shot <name>
-//                     | lock (says whether the pointer is locked to the canvas)
+//                     | lock (says whether the pointer is locked to the canvas) | eval <script> (run in the page, its
+//                       value logged)
 //                     | profile <seconds> <name> (the browser's CPU profile of every thread, as
 //                       boot-<stamp>-<name>.trace.json; tools/web/profile-summary.py reads it)
 //                     | drag <w0>x<h0> <w1>x<h1> <steps> <ms> (the viewport sized from one to the other in steps, as
@@ -275,6 +276,9 @@ async function waitForServer(url, ms) {
                         const got = m ? [parseInt(m[2], 10), parseInt(m[3], 10)] : null;
                         say(`canvas: css ${box.css.join('x')} dpr ${box.dpr} -> wants ${box.want.join('x')}; the engine draws ${got ? got.join('x') : '?'} at ${m ? m[1] : '?'} fps ${got && got[0] === box.want[0] && got[1] === box.want[1] ? 'the canvas itself' : 'ANOTHER SIZE (a shape or size the game is not drawn in: fitted, or a fault)'}`);
                         continue;
+                    } else if (verb === 'eval') {
+                        const result = await page.evaluate((code) => { try { return String(eval(code)); } catch (e) { return 'error: ' + e; } }, rest.join(' '));
+                        log('test', `eval: ${result}`);
                     } else if (verb === 'key') await page.keyboard.press(arg);
                     else if (verb === 'keydown') await page.keyboard.down(arg);
                     else if (verb === 'keyup') await page.keyboard.up(arg);

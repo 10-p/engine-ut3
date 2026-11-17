@@ -515,10 +515,10 @@ void USDL2Client::Tick( FLOAT DeltaTime )
 		}
 	}
 
-	// Cleanup viewports that have been destroyed (a page's view without a window is destroyed once it has no client).
+	// Cleanup viewports that have been destroyed.
 	for(INT ViewportIndex = 0;ViewportIndex < Viewports.Num();ViewportIndex++)
 	{
-		if(!Viewports(ViewportIndex)->GetWindow() && !(Viewports(ViewportIndex)->IsPageChild() && Viewports(ViewportIndex)->GetClient()))
+		if(!Viewports(ViewportIndex)->GetWindow())
 		{
 			delete Viewports(ViewportIndex);
 			Viewports.Remove(ViewportIndex--);
@@ -539,14 +539,7 @@ FViewportFrame* USDL2Client::CreateViewportFrame(FViewportClient* ViewportClient
 //
 FViewport* USDL2Client::CreateWindowChildViewport(FViewportClient* ViewportClient,void* ParentWindow,UINT SizeX,UINT SizeY,INT InPosX,INT InPosY)
 {
-#if PLATFORM_WEB
-	GSDL2MakingPageChild = TRUE;
-	FViewport* Viewport = new FSDL2Viewport(this,ViewportClient,TEXT(""),SizeX,SizeY,0,InPosX,InPosY,NULL);
-	GSDL2MakingPageChild = FALSE;
-	return Viewport;
-#else
 	return new FSDL2Viewport(this,ViewportClient,TEXT(""),SizeX,SizeY,0,InPosX,InPosY,ParentWindow);
-#endif
 }
 
 /** Places the window of a child viewport (FViewport::GetWindow) inside its parent's. */
@@ -576,7 +569,8 @@ void appSDL2ParentWindowChanged( void* ParentWindow, UBOOL bGone )
 	}
 }
 
-/** Asked when the editor wants a viewport to have the keyboard (Win32's SetFocus on its window). */
+/** Asked when the editor wants a viewport to have the keyboard (Win32's SetFocus on its window); in a page the view
+ *  takes the page's canvas with it. */
 void appSDL2FocusChildViewport( void* Window )
 {
 	for(INT ViewportIndex = 0;ViewportIndex < USDL2Client::Viewports.Num();ViewportIndex++)
@@ -584,11 +578,29 @@ void appSDL2FocusChildViewport( void* Window )
 		FSDL2Viewport* Viewport = USDL2Client::Viewports(ViewportIndex);
 		if( Window && Viewport->GetWindow() == Window )
 		{
+#if PLATFORM_WEB
+			Viewport->TakePageCanvas();
+#endif
 			Viewport->TakeKeyboard();
 			break;
 		}
 	}
 }
+
+#if PLATFORM_WEB
+void appSDL2GiveCanvasTo( void* Window )
+{
+	for(INT ViewportIndex = 0;ViewportIndex < USDL2Client::Viewports.Num();ViewportIndex++)
+	{
+		FSDL2Viewport* Viewport = USDL2Client::Viewports(ViewportIndex);
+		if( Window && Viewport->GetWindow() == Window )
+		{
+			Viewport->TakePageCanvas();
+			break;
+		}
+	}
+}
+#endif
 
 #if SDL2_CHILD_WINDOWS
 extern int SDL2X11SetInputFocus( unsigned long Window );
