@@ -51,6 +51,13 @@ if [ "$MODE" = stage ]; then
   # UTGame/Config and Localization: copies of the install's.
   cp "$A"/UTGame/Config/*.ini "$STAGE/UTGame/Config/"; chmod 644 "$STAGE"/UTGame/Config/*.ini
   cp -r "$A/UTGame/Localization" "$STAGE/UTGame/Localization"; chmod -R u+w "$STAGE/UTGame/Localization"
+  # UTGame/Movies: the movies as VP9 and Opus in WebM, with their subtitle timings (tools/web/transcode-movies.sh
+  # makes them once in <work>/web-movies; hard links). Without them the page plays no movie.
+  if [ -d "$W/web-movies" ]; then
+    mkdir -p "$STAGE/UTGame/Movies"
+    for f in "$W"/web-movies/*.webm; do [ -f "$f" ] && ln "$f" "$STAGE/UTGame/Movies/"; done
+    for f in "$W"/web-movies/*.txt; do [ -f "$f" ] && cp "$f" "$STAGE/UTGame/Movies/"; done
+  fi
   # UTGame/CookedPC: one hard link per file of the install (never written through), without the Direct3D 10 cache.
   cp -al "$A/UTGame/CookedPC" "$STAGE/UTGame/CookedPC"
   rm -f "$STAGE/UTGame/CookedPC/RefShaderCache-PC-D3D-SM4.upk"

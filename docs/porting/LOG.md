@@ -1513,6 +1513,17 @@ through OpenAL's wave writer (`UT3_MOVIES=1 tools/dev/audio-capture.sh ... -nost
 against the same mix made by the host's ffmpeg from the file: loudness curves correlate 0.994, every octave band
 within 0.1 dB (16 kHz 0.4), waveforms 1.000; the Windows build under wine 0.988, within 1 dB, 0.974.
 
+**The page.** Its movies are VP9 and Opus in WebM, made once from retail's files by the host's ffmpeg
+(`tools/web/transcode-movies.sh`: libvpx-vp9 at constant quality 32, every sound track a 32 kb/s Opus track of its
+own, pictures wider than 1280 scaled down) and staged with the page's files: 556 MB for the 22 movies against
+1.9 GB of Bink, the cinematics 26 to 154 MB. The same files natively: the intro's WebM plays as the Bink one (its
+sound against the expected mix 0.980 and 0.983, the outer bands within 3 dB, as 32 kb/s Opus gives). In headless
+Chromium (`page-boot.sh` with `-movietest=UTCin-Intro`): the WebM is fetched and opened (VP9 1280x720, ten tracks,
+six mixed), Web Audio plays it (level 0.34 RMS), the pictures and the subtitle are where they are natively. The page
+skips the startup logos (`-nostartupmovies` in the target's engine options, as the uc2 target): a page cannot wait
+for movies, its frames show only between the engine's. With no rendering thread in a page, a loading movie stands
+still while a map loads and plays before and after it.
+
 **Found on the way.**
 - The OpenGL renderer asked about a program it is still linking once a frame by the game's frame counter, which
   stands still while the game thread waits for the startup movies: their draws were skipped for good (the screen

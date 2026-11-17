@@ -351,6 +351,29 @@ AB_EXEC=pin.txt tools/dev/ab-frames.sh 5 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -
 | `tools/dev/minidump.py <dump> <exe>` | exception, registers and a symbolized stack scan of the engine's crash dumps (`UTGame/Logs/*.dmp`) |
 | `UT3.exe ... -shadercachereport` | logs why shaders of a cache were not used and which shader types it holds none of |
 
+## Movies
+
+The movie player (`Source/LibavMovie`, CMake switch `UT3_WITH_LIBAV`) decodes with FFmpeg's libraries and dav1d,
+built as static libraries for each target outside the repository, from the release tarballs:
+
+```
+# ffmpeg-8.0.1.tar.xz (ffmpeg.org/releases) unpacked as ../external/ffmpeg-8.0.1/ffmpeg-8.0.1
+# dav1d-1.5.1.tar.xz (downloads.videolan.org/pub/videolan/dav1d/1.5.1) unpacked as ../external/dav1d-1.5.1/dav1d-1.5.1
+tools/dev/build-ffmpeg.sh native     # and windows, wasm: a few minutes each, into ../toolchains/ffmpeg-<target>
+```
+
+dav1d is built by a CMake description of ours (`tools/dev/ffmpeg/dav1d`, its meson lists without assembly); FFmpeg
+by its own configure, decoders only (Bink, Theora, VP8, VP9, AV1 through dav1d, Vorbis, Opus, FLAC, PCM; Bink, Ogg,
+Matroska and WebM, WAV), LGPL (no `--enable-gpl`, nothing non-free; dav1d is BSD). A preset whose libraries are
+missing is configured without the switch and skips every movie, as before. The page plays the movies as VP9 and Opus
+in WebM, made once from retail's Bink files with the host's ffmpeg (libvpx-vp9 and libopus) and staged with the
+page's files:
+
+```
+tools/web/transcode-movies.sh        # into ../web-movies, kept; then
+tools/web/page-assemble.sh stage
+```
+
 ## Third-party sources
 
 `Thirdparty/` is built from source: zlib, libpng, lzopro, libogg, libvorbis, nvTriStrip, Zstandard's decoder, and
