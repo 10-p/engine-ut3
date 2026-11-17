@@ -30,7 +30,9 @@ export DISPLAY=${UT3_DISPLAY:-:97}; unset WAYLAND_DISPLAY
 [ "$DISPLAY" = ":0" ] || "$W/bin/xvfb-up.sh" "$DISPLAY"
 CONF=${OUTWAV%.wav}.alsoft.conf; LOG=${OUTWAV%.wav}.log
 rm -f "$OUTWAV"
-ARGS=("${URL[@]}" -windowed -unattended -nopause -nomoviestartup "$@")
+# (UT3_MOVIES=1: with movies; any switch containing "nomovie" leaves the engine without a movie player)
+NOMOVIES=(-nomoviestartup); [ "${UT3_MOVIES:-0}" = 1 ] && NOMOVIES=()
+ARGS=("${URL[@]}" -windowed -unattended -nopause "${NOMOVIES[@]}" "$@")
 export ALSOFT_DRIVERS=wave ALSOFT_LOGLEVEL=2
 # the game for <seconds>, or a walk with the sound on
 play() {

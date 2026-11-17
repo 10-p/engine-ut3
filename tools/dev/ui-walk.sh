@@ -33,7 +33,8 @@
 #   raise <title> [x y]       bring the window with that title to the front, to x y, and give it the keyboard (the
 #                             private X server has no window manager to do it)
 #   exec <console command>    type a command into the game's console (Tab opens the typing bar)
-# The game runs windowed with -nosound -unattended -nomoviestartup (UT3_SOUND=1: with sound, for audio-capture.sh). Its log is copied to <out-dir>/Launch.log.
+# The game runs windowed with -nosound -unattended -nomoviestartup (UT3_SOUND=1: with sound, for audio-capture.sh;
+# UT3_MOVIES=1: with movies, the startup sequence and the loading movies). Its log is copied to <out-dir>/Launch.log.
 # A tree with a Linux build (Binaries/UT3) is run as it is, the others under wine.
 # UT3_WINEPREFIX and UT3_DISPLAY choose another wine prefix and display for a second walk at the same time.
 # UT3_WINE_DESKTOP=<W>x<H> runs a Windows build inside a wine desktop. Without it, a window that is shown and hidden
@@ -109,14 +110,19 @@ rm -rf "$TREE/UTGame/ScreenShots"
 # a map or URL to start in comes first on the game's command line (or "editor <map>": every word before the first switch)
 URL=(); while [ $# -gt 0 ]; do case $1 in -*) break ;; *) URL+=("$1"); shift ;; esac; done
 NOSOUND=(-nosound); [ "${UT3_SOUND:-0}" = 1 ] && NOSOUND=()
+# (any switch containing "nomovie" leaves the engine without a movie player)
+NOMOVIES=(-nomoviestartup); [ "${UT3_MOVIES:-0}" = 1 ] && NOMOVIES=()
+# UT3_GDB=1 (a Linux build): the game runs under gdb; an interrupt (kill -INT <the game's pid>) prints every
+# thread's stack into run.log and ends the game: for a hang
+WRAP=(); [ "${UT3_GDB:-0}" = 1 ] && WRAP=(gdb -batch -ex "handle SIGPIPE nostop noprint" -ex run -ex "thread apply all bt 40" --args)
 if [ -x UT3 ] && [ ! -e UT3.exe ]; then
-  HOME=$W/.native-home ./UT3 "${URL[@]}" -windowed "${NOSOUND[@]}" -unattended -nopause -forcelogflush -nomoviestartup "$@" > "$OUT/run.log" 2>&1 &
+  HOME=$W/.native-home "${WRAP[@]}" ./UT3 "${URL[@]}" -windowed "${NOSOUND[@]}" -unattended -nopause -forcelogflush "${NOMOVIES[@]}" "$@" > "$OUT/run.log" 2>&1 &
 else
   # UT3_WINE_DESKTOP=<W>x<H>: inside a wine desktop of that size, where wine itself frames, moves and stacks the
   # windows (the private X server has no window manager): for a program with several windows, the editor
   # (wine 10's explorer starts the program only by its Windows path)
   DESK=(); [ -n "${UT3_WINE_DESKTOP:-}" ] && DESK=(explorer "/desktop=ut3,$UT3_WINE_DESKTOP")
-  wine "${DESK[@]}" "$(winepath -w "$PWD/UT3.exe")" "${URL[@]}" -windowed "${NOSOUND[@]}" -unattended -nopause -forcelogflush -nomoviestartup "$@" > "$OUT/run.log" 2>&1 &
+  wine "${DESK[@]}" "$(winepath -w "$PWD/UT3.exe")" "${URL[@]}" -windowed "${NOSOUND[@]}" -unattended -nopause -forcelogflush "${NOMOVIES[@]}" "$@" > "$OUT/run.log" 2>&1 &
 fi
 PID=$!
 while IFS= read -r line || [ -n "$line" ]; do
