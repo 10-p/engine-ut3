@@ -250,6 +250,7 @@ void FOpenGLDynamicRHI::SetRenderTarget(FSurfaceRHIParamRef NewRenderTargetRHI, 
 		SizeY = DrawingViewport->GetSizeY();
 	}
 	SetViewport(0,0,0.0f,SizeX,SizeY,1.0f);
+	RepeatUnusedClear();
 	OpenGLCheckError(TEXT("SetRenderTarget"));
 }
 

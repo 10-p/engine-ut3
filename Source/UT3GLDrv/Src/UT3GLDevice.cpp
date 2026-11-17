@@ -172,7 +172,14 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	CopyProgram(0),
 	CopyProgramUV(-1),
 	CopyVertexBuffer(0),
-	ClearReadBuffer(0),
+	UnusedClearFramebuffer(0),
+	UnusedClearFlags(0),
+	UnusedClearDepth(1.0f),
+	UnusedClearStencil(0),
+	UnusedClearX(0),
+	UnusedClearY(0),
+	UnusedClearSizeX(0),
+	UnusedClearSizeY(0),
 	ProgramGeneration(1),
 	CurrentProgram(0),
 	bProgramCacheDirty(FALSE),
@@ -720,16 +727,6 @@ void FOpenGLDynamicRHI::InitContext()
 	GL.GenBuffers(1,&UPIndexBuffer);
 	GL.GenFramebuffers(1,&ScratchReadFramebuffer);
 	GL.GenFramebuffers(1,&ScratchDrawFramebuffer);
-#if PLATFORM_WEB
-	if( !GOpenGLES2 )
-	{
-		// (one pixel of any target, read after a clear of a depth-stencil: Clear)
-		GL.GenBuffers(1,&ClearReadBuffer);
-		GL.BindBuffer(GL_PIXEL_PACK_BUFFER,ClearReadBuffer);
-		GL.BufferData(GL_PIXEL_PACK_BUFFER,16,NULL,GL_STREAM_READ);
-		GL.BindBuffer(GL_PIXEL_PACK_BUFFER,0);
-	}
-#endif
 	GL.PixelStorei(GL_UNPACK_ALIGNMENT,1);
 	GL.PixelStorei(GL_PACK_ALIGNMENT,1);
 	// (-glwaitforshaders: a draw waits for its program, as where the driver cannot say whether one is ready)

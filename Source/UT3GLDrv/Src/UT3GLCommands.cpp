@@ -351,6 +351,12 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 		GOpenGLTraceSkippedDraws++;
 		return FALSE;
 	}
+#if PLATFORM_WEB
+	if( UnusedClearDepthTarget && UnusedClearDepthTarget == CurrentDepthTarget )
+	{
+		UnusedClearDepthTarget = NULL;
+	}
+#endif
 	GOpenGLTraceDraws++;
 	if( OPENGL_TRACING && !bSimple )
 	{
@@ -885,19 +891,22 @@ void FOpenGLDynamicRHI::Clear(UBOOL bClearColor,const FLinearColor& Color,UBOOL 
 
 	GL.Clear(Flags);
 #if PLATFORM_WEB
-	if( (Flags & (GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT)) && !GOpenGLES2 && CurrentRenderTarget && CurrentFramebuffer && ClearReadBuffer )
+	// ANGLE's Vulkan backend keeps a clear until its framebuffer draws, and a clear of a depth-stencil kept on a
+	// framebuffer that then draws nothing is lost when another framebuffer draws through the same depth-stencil (the
+	// first-person pass clears with the light attenuation target bound, then draws to scene colour: its lighting
+	// passes met the world's stencil and added up to white). Such a clear is given again to the framebuffer that
+	// draws (RepeatUnusedClear); nothing drew in between, so that changes nothing, and other backends pay one clear.
+	if( (Flags & (GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT)) && CurrentDepthTarget )
 	{
-		// ANGLE's Vulkan backend keeps a clear until the framebuffer is used, and one of the depth-stencil kept on a
-		// framebuffer that draws nothing is lost to another framebuffer drawing to the same depth-stencil (the
-		// first-person pass clears with the light attenuation target bound, then draws to scene colour): its lighting
-		// passes met the world's stencil and added up to white. A read of one pixel uses the framebuffer at once; into
-		// a buffer, the CPU does not wait for it.
-		const EPixelFormat Format = (EPixelFormat)CurrentRenderTarget->Format;
-		const UBOOL bFloat = Format == PF_FloatRGBA || Format == PF_A32B32G32R32F || Format == PF_R32F || Format == PF_G16R16F || Format == PF_FloatRGB;
-		GL.BindFramebuffer(GL_READ_FRAMEBUFFER,CurrentFramebuffer);
-		GL.BindBuffer(GL_PIXEL_PACK_BUFFER,ClearReadBuffer);
-		GL.ReadPixels(0,0,1,1,GL_RGBA,bFloat ? GL_FLOAT : GL_UNSIGNED_BYTE,NULL);
-		GL.BindBuffer(GL_PIXEL_PACK_BUFFER,0);
+		UnusedClearDepthTarget = CurrentDepthTarget;
+		UnusedClearFramebuffer = CurrentFramebuffer;
+		UnusedClearFlags = Flags & (GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+		UnusedClearDepth = Depth;
+		UnusedClearStencil = Stencil;
+		UnusedClearX = X;
+		UnusedClearY = Y;
+		UnusedClearSizeX = Max(X2 - X,0);
+		UnusedClearSizeY = Max(Y2 - Y,0);
 	}
 #endif
 
@@ -918,6 +927,42 @@ void FOpenGLDynamicRHI::Clear(UBOOL bClearColor,const FLinearColor& Color,UBOOL 
 		GL.Disable(GL_SCISSOR_TEST);
 	}
 	OpenGLCheckError(TEXT("Clear"));
+}
+
+void FOpenGLDynamicRHI::RepeatUnusedClear()
+{
+#if PLATFORM_WEB
+	if( !UnusedClearDepthTarget || UnusedClearDepthTarget != CurrentDepthTarget || UnusedClearFramebuffer == CurrentFramebuffer )
+	{
+		return;
+	}
+	if( GL.ClearDepth )
+	{
+		GL.ClearDepth(UnusedClearDepth);
+	}
+	else
+	{
+		GL.ClearDepthf(UnusedClearDepth);
+	}
+	GL.ClearStencil(UnusedClearStencil);
+	GL.Enable(GL_SCISSOR_TEST);
+	GL.Scissor(UnusedClearX,UnusedClearY,UnusedClearSizeX,UnusedClearSizeY);
+	GL.DepthMask(GL_TRUE);
+	GL.StencilMask(0xFFFFFFFF);
+	GL.Clear(UnusedClearFlags);
+	GL.DepthMask(bDepthWriteEnabled ? GL_TRUE : GL_FALSE);
+	GL.StencilMask(StencilWriteMask);
+	if( bScissorEnabled )
+	{
+		GL.Scissor(ScissorX,ScissorY,ScissorSizeX,ScissorSizeY);
+	}
+	else
+	{
+		GL.Disable(GL_SCISSOR_TEST);
+	}
+	UnusedClearFramebuffer = CurrentFramebuffer;
+	OpenGLCheckError(TEXT("RepeatUnusedClear"));
+#endif
 }
 
 // Functions to yield and regain rendering control from the device

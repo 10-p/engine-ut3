@@ -1168,9 +1168,20 @@ depth-stencil. ANGLE's Vulkan backend keeps a clear until its framebuffer is use
 depth-stencil, so the weapon's lighting passes met the world's stencil and added light after light up to white. With
 motion blur on, other passes used the framebuffer in between.
 
-The fix (`Clear`, a page only): after a clear of a depth or stencil, one pixel of the framebuffer is read into a pixel
-pack buffer, which uses the framebuffer at once without the CPU waiting for it. Three runs of DM-Deck: 0.2% of the
-weapon's corner white, as with motion blur on (35 to 46% before), 60 frames a second.
+The first fix read one pixel back after every clear of a depth or stencil, in every page, whatever the browser's
+backend. Now (`Clear`, `RepeatUnusedClear`, a page only): such a clear is remembered until a draw goes through its
+depth-stencil, and a different framebuffer bound with the same depth-stencil before that gets the same clear again;
+nothing drew in between, so it changes nothing, and a backend that clears at once pays one clear in that one case.
+Measured on DM-Deck alone (the share of near-white pixels in the bottom-right quarter of the frame, where the weapon
+is): ANGLE's Vulkan backend 18.8% with no fix, 0.40% with the readback, 0.38% now; ANGLE's OpenGL backend 0.41% with
+no fix (it never had the fault) and 0.47% now. Frames a second with no fix, with the readback and now: a
+spectator held at one place on DM-Deck at 1280x720, three runs each, 99.2, 93.6 and 101.0 on the Vulkan backend
+(averages) and 134, 129 and 144 on the OpenGL one (medians: a desktop window, noisier); the benchdeck timedemo,
+two runs each, 51.3 and 52.3, 47.8 and 51.4, 55.1 and 54.9 on Vulkan, 48.9 and 52.8, 51.0 and 53.6, 51.2 and 51.3
+on OpenGL. The readback cost up to a tenth of the frame rate; the repeated clear costs nothing that shows. Not
+checked: ANGLE's Direct3D 11 backend (Chrome and Firefox on Windows), which this machine cannot run, and Firefox,
+which the page harness does not drive; the repeated clear does not depend on how a backend keeps its clears. The
+desktop builds do not run this code.
 
 ## Multiplayer in a page (WebRTCDrv)
 

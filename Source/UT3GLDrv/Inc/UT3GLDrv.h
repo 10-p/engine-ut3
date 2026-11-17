@@ -827,8 +827,13 @@ protected:
 	GLuint CopyProgram;
 	GLint CopyProgramUV;
 	GLuint CopyVertexBuffer;
-	/** A page: where a clear of a depth-stencil reads one pixel (Clear). */
-	GLuint ClearReadBuffer;
+	/** A page: the last clear of a depth-stencil, until a draw goes through that depth-stencil (Clear, SetRenderTarget). */
+	TRefCountPtr<FOpenGLSurface> UnusedClearDepthTarget;
+	GLuint UnusedClearFramebuffer;
+	GLbitfield UnusedClearFlags;
+	FLOAT UnusedClearDepth;
+	DWORD UnusedClearStencil;
+	INT UnusedClearX, UnusedClearY, UnusedClearSizeX, UnusedClearSizeY;
 
 	/** Programs linked so far; the generation changes when one is deleted. */
 	TMap<FOpenGLProgramKey,FOpenGLProgram*> Programs;
@@ -963,6 +968,8 @@ protected:
 	void RememberPair(QWORD VertexHash,QWORD PixelHash);
 	/** Everything a draw call needs set: program, uniforms, vertex arrays. */
 	UBOOL PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBuffer,UINT OverrideStride);
+	/** A page: gives the framebuffer just bound the depth-stencil clear its depth-stencil has not drawn since (Clear). */
+	void RepeatUnusedClear();
 	/** Attaches a level of a texture to one of the scratch framebuffer objects. */
 	void AttachToScratch(GLenum FramebufferTarget,FOpenGLTextureBase* Texture,GLenum FaceTarget);
 	/** Attaches a render buffer to one of the scratch framebuffer objects. */
