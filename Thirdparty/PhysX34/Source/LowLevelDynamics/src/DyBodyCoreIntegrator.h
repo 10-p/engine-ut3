@@ -352,7 +352,8 @@ PX_FORCE_INLINE PxReal updateWakeCounter(PxsRigidBody* originalBody, PxReal dt, 
 				const PxReal clusterFactor = PxReal(1 + bodyCore.numCountedInteractions);
 				const PxReal threshold = clusterFactor*bodyCore.sleepThreshold;
 
-				if (normalizedEnergy >= threshold)
+				// engine-ut3: PhysX 2.7 keeps a body's counter running at an energy just equal to the threshold
+				if (normalizedEnergy > threshold)
 				{
 					//PX_ASSERT(isActive());
 					originalBody->sleepLinVelAcc = PxVec3(0);

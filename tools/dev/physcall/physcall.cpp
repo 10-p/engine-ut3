@@ -4209,6 +4209,114 @@ static void RunSleepIn( const char* Ground, int GroundKind, bool bHullBody, bool
 
 /** A body made where another one sleeps: who is awake afterwards. The first body sleeps properly (steps have passed)
 	or was put to sleep in the same frame; the second is put to sleep as the engine does, or left awake. */
+/**
+ * What wakes a sleeping body: a box asleep in the air (made, put to sleep, never stepped; or left still until it fell
+ * asleep on its own), then one push of the size and kind given, along z. Whether it sleeps and its velocities.
+ */
+static void RunWake( const char* Name, int Kind, NxReal Size, bool bWakeUp, bool bSettled = false, int AsleepSteps = 0, int AwakeSteps = 0 )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, bSettled ? 0.0f : -9.81f, 0.0f ) );
+	NxBodyDesc Template;
+	Template.sleepEnergyThreshold = 0.5f;
+	Template.sleepDamping = 0.2f;
+	NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 5.0f, 0.0f ), 100.0f, NxVec3( 140.0f, 170.0f, 35.0f ), &Template, NxVec3( 1.0f, 0.25f, 2.0f ) );
+	if( bSettled )
+	{
+		// (no gravity: it lies still in the air until its counter runs out)
+		for( int i=0; i<60 && !Actor->isSleeping(); i++ )
+		{
+			Step( Scene );
+		}
+		Scene->setGravity( NxVec3( 0.0f, -9.81f, 0.0f ) );
+	}
+	else
+	{
+		for( int i=0; i<AwakeSteps; i++ )
+		{
+			Step( Scene );
+		}
+		Actor->putToSleep();
+		for( int i=0; i<AsleepSteps; i++ )
+		{
+			Step( Scene );
+		}
+	}
+	const NxVec3 Push( 0.0f, 0.0f, Size );
+	switch( Kind )
+	{
+	case 0:	Actor->addForce( Push, NX_FORCE, bWakeUp ); break;
+	case 1:	Actor->addForce( Push, NX_IMPULSE, bWakeUp ); break;
+	case 2:	Actor->addForce( Push, NX_VELOCITY_CHANGE, bWakeUp ); break;
+	case 3:	Actor->addForce( Push, NX_ACCELERATION, bWakeUp ); break;
+	case 4:	Actor->addTorque( Push, NX_FORCE, bWakeUp ); break;
+	case 5:	Actor->addForceAtPos( Push, NxVec3( 0.5f, 5.0f, 0.0f ), NX_FORCE, bWakeUp ); break;
+	case 6:	Actor->addLocalForce( Push, NX_FORCE, bWakeUp ); break;
+	case 7:	Actor->addTorque( Push, NX_IMPULSE, bWakeUp ); break;
+	case 9:	Actor->wakeUp(); break;
+	case 10: Actor->setLinearVelocity( Push ); break;
+	case 11: Actor->wakeUp(); Actor->addForce( Push, NX_FORCE, bWakeUp ); break;
+	default: break;
+	}
+	for( int i=0; i<=3; i++ )
+	{
+		if( i > 0 )
+		{
+			Step( Scene );
+		}
+		printf( "wake.%s %i %i", Name, i, Actor->isSleeping() ? 1 : 0 );
+		PrintVec( Actor->getLinearVelocity() );
+		PrintVec( Actor->getAngularVelocity() );
+		printf( "\n" );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseWake()
+{
+	RunWake( "force.1",				0, 1.0f,		true );
+	RunWake( "force.10",			0, 10.0f,		true );
+	RunWake( "force.100",			0, 100.0f,		true );
+	RunWake( "force.1000",			0, 1000.0f,		true );
+	RunWake( "force.10000",			0, 10000.0f,	true );
+	RunWake( "force.100000",		0, 100000.0f,	true );
+	RunWake( "force.10000.nowake",	0, 10000.0f,	false );
+	RunWake( "impulse.1",			1, 1.0f,		true );
+	RunWake( "impulse.10",			1, 10.0f,		true );
+	RunWake( "impulse.100",			1, 100.0f,		true );
+	RunWake( "change.001",			2, 0.01f,		true );
+	RunWake( "change.01",			2, 0.1f,		true );
+	RunWake( "change.1",			2, 1.0f,		true );
+	RunWake( "accel.1",				3, 1.0f,		true );
+	RunWake( "accel.100",			3, 100.0f,		true );
+	RunWake( "torque.1",			4, 1.0f,		true );
+	RunWake( "torque.10000",		4, 10000.0f,	true );
+	RunWake( "atpos.1",				5, 1.0f,		true );
+	RunWake( "atpos.10000",			5, 10000.0f,	true );
+	RunWake( "local.1",				6, 1.0f,		true );
+	RunWake( "local.10000",			6, 10000.0f,	true );
+	RunWake( "torque.impulse.1",	7, 1.0f,		true );
+	RunWake( "settled.force.1",		0, 1.0f,		true, true );
+	RunWake( "settled.force.10000",	0, 10000.0f,	true, true );
+	RunWake( "settled.impulse.1",	1, 1.0f,		true, true );
+	RunWake( "settled.none",		8, 0.0f,		true, true );
+	RunWake( "wakeup",				9, 0.0f,		true );
+	RunWake( "velocity.1",			10, 1.0f,		true );
+	RunWake( "wakeup.force.10000",	11, 10000.0f,	true );
+	RunWake( "stepped1.force.10000",	0, 10000.0f,	true, false, 1 );
+	RunWake( "stepped5.force.10000",	0, 10000.0f,	true, false, 5 );
+	RunWake( "stepped1.force.1",	0, 1.0f,		true, false, 1 );
+	RunWake( "stepped1.wakeup",		9, 0.0f,		true, false, 1 );
+	RunWake( "stepped1.velocity.1",	10, 1.0f,		true, false, 1 );
+	RunWake( "stepped1.force.10000.nowake",	0, 10000.0f,	false, false, 1 );
+	RunWake( "stepped1.impulse.10.nowake",	1, 10.0f,	false, false, 1 );
+	RunWake( "stepped1.torque.10000.nowake",	4, 10000.0f,	false, false, 1 );
+	RunWake( "awake3.force.10000.nowake",	0, 10000.0f,	false, false, 0, 3 );
+	RunWake( "awake3.force.10000",	0, 10000.0f,	true, false, 0, 3 );
+	RunWake( "awake3.velocity.1",	10, 1.0f,		true, false, 0, 3 );
+	RunWake( "awake3.wakeup",		9, 0.0f,		true, false, 0, 3 );
+	RunWake( "awake3.none",			8, 0.0f,		true, false, 0, 3 );
+}
+
 static void RunSleepPair( const char* Name, bool bFirstSettled, bool bSecondSleeps, bool bApart )
 {
 	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
@@ -4243,6 +4351,48 @@ static void RunSleepPair( const char* Name, bool bFirstSettled, bool bSecondSlee
 
 /** When a slow body falls asleep: the engine's thresholds, a speed or a spin, with or without a small force every step
 	(Push: 0 none, 1 a force that does not wake, 2 one that does, 3 and up other calls), free or lying on the ground. */
+/**
+ * Sleep damping alone: a free body moving or spinning slowly, with the engine's damping for bodies that are about to
+ * sleep (0.2 for a physics asset's body) or another, and energy thresholds. Its speed each step to six digits.
+ */
+static void RunSleepDamp( const char* Name, NxReal Speed, NxReal Spin, NxReal Damping, NxReal Threshold, NxReal Mass )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+	NxBodyDesc Template;
+	Template.sleepEnergyThreshold = Threshold;
+	Template.sleepDamping = Damping;
+	Template.angularDamping = 0.0f;
+	NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 5.0f, 0.0f ), Mass, NxVec3( 0.2f, 0.2f, 0.2f ) * Mass, &Template );
+	Actor->setLinearVelocity( NxVec3( Speed, 0.0f, 0.0f ) );
+	Actor->setAngularVelocity( NxVec3( 0.0f, Spin, 0.0f ) );
+	for( int i=1; i<=150; i++ )
+	{
+		Step( Scene );
+		printf( "sleepdamp.%s %i %i %.7f %.7f\n", Name, i, Actor->isSleeping() ? 1 : 0, Actor->getLinearVelocity().magnitude(), Actor->getAngularVelocity().magnitude() );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseSleepDamp()
+{
+	//				name				speed	spin	damping	threshold	mass
+	RunSleepDamp( "lin.03",			0.3f,	0.0f,	0.2f,	0.5f,		50.0f );
+	RunSleepDamp( "lin.03.nodamp",	0.3f,	0.0f,	0.0f,	0.5f,		50.0f );
+	RunSleepDamp( "lin.03.damp1",	0.3f,	0.0f,	1.0f,	0.5f,		50.0f );
+	RunSleepDamp( "lin.03.light",	0.3f,	0.0f,	0.2f,	0.5f,		1.0f );
+	RunSleepDamp( "lin.03.low",		0.3f,	0.0f,	0.2f,	0.01f,		50.0f );
+	RunSleepDamp( "lin.03.high",	0.3f,	0.0f,	0.2f,	10.0f,		50.0f );
+	RunSleepDamp( "lin.1",			1.0f,	0.0f,	0.2f,	0.5f,		50.0f );
+	RunSleepDamp( "lin.01",			0.1f,	0.0f,	0.2f,	0.5f,		50.0f );
+	RunSleepDamp( "ang.05",			0.0f,	0.5f,	0.2f,	0.5f,		50.0f );
+	RunSleepDamp( "ang.2",			0.0f,	2.0f,	0.2f,	0.5f,		50.0f );
+	RunSleepDamp( "both",			0.3f,	0.5f,	0.2f,	0.5f,		50.0f );
+	RunSleepDamp( "lin.03.t2",		0.3f,	0.0f,	0.2f,	2.0f,		50.0f );
+	RunSleepDamp( "lin.03.t01",		0.3f,	0.0f,	0.2f,	0.1f,		50.0f );
+	RunSleepDamp( "lin.03.damp05",	0.3f,	0.0f,	0.5f,	0.5f,		50.0f );
+	RunSleepDamp( "lin.06",			0.6f,	0.0f,	0.2f,	0.5f,		50.0f );
+}
+
 static void RunSleepTime( const char* Name, NxReal Speed, NxReal Spin, int Push, bool bOnGround, NxReal Threshold = 0.5f )
 {
 	NxScene* Scene = MakeScene( NxVec3( 0.0f, bOnGround ? -9.81f : 0.0f, 0.0f ) );
@@ -4475,6 +4625,8 @@ static const FCase GCases[] =
 	{ "rub",		CaseRub },
 	{ "report",		CaseReport },
 	{ "masswheels",	CaseMassWheels },
+	{ "sleepdamp",	CaseSleepDamp },
+	{ "wake",	CaseWake },
 	{ "strike",		CaseStrike },
 	{ "hullbox",	CaseHullBox },
 	{ "mass",		CaseMass },

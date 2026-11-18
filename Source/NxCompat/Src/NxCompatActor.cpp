@@ -467,7 +467,7 @@ bool NxHeightFieldShape::getTriangle( NxTriangle& WorldTri, NxTriangle* EdgeTri,
 
 NpActor::NpActor( NpScene* InScene )
 :	Scene(InScene), Px(0), Dyn(0), Group(0), ActorFlags(0), BodyFlags(0), Name(0), Compartment(0)
-,	SleepLinVel(-1.0f), SleepAngVel(-1.0f)
+,	SleepLinVel(-1.0f), SleepAngVel(-1.0f), SleepDamping(0.0f), bSleepWanted(false), bSeenAsleep(false)
 ,	FrameForce(0.0f), FrameTorque(0.0f), FrameAccel(0.0f), FrameAngAccel(0.0f), bHasFrameForces(false)
 ,	KinTarget(PxIdentity), bHasKinTarget(false)
 ,	WheelLinVel(0.0f), WheelAngVel(0.0f), NumHullPatches(0), HullRubPass(0)
@@ -695,6 +695,7 @@ NxActor* NxScene::createActor( const NxActorDescBase& InDesc )
 		}
 		Actor->SleepLinVel = Body.sleepLinearVelocity;
 		Actor->SleepAngVel = Body.sleepAngularVelocity;
+		Actor->SleepDamping = Body.sleepDamping > 0.0f ? Body.sleepDamping : 0.0f;
 		if( !(Actor->BodyFlags & NX_BF_KINEMATIC) )
 		{
 			Dyn->setLinearVelocity( N2P( Body.linearVelocity ) );
@@ -706,6 +707,7 @@ NxActor* NxScene::createActor( const NxActorDescBase& InDesc )
 		Actor->Px->setDominanceGroup( (PxDominanceGroup)(Desc.dominanceGroup & 31) );
 	}
 	S->Px->addActor( *Actor->Px );
+	Actor->bSeenAsleep = Actor->Dyn && Actor->Dyn->isSleeping();
 	S->Actors.push_back(Actor);
 	S->NumActorsMade++;
 	return Actor;
@@ -915,6 +917,7 @@ bool NxActor::saveBodyToDesc( NxBodyDesc& Desc )
 	Desc.sleepLinearVelocity = A->SleepLinVel;
 	Desc.sleepAngularVelocity = A->SleepAngVel;
 	Desc.sleepEnergyThreshold = A->Dyn->getSleepThreshold();
+	Desc.sleepDamping = A->SleepDamping;
 	PxU32 Pos = 4, Vel = 1;
 	A->Dyn->getSolverIterationCounts( Pos, Vel );
 	Desc.solverIterationCount = Pos;
@@ -1285,9 +1288,15 @@ NxVec3 NxActor::getLocalPointVelocity( const NxVec3& Point ) const
 
 // Forces. A force acts through the frame's steps; an impulse or a change of velocity acts once.
 
+/** PhysX 2.7 drops a push that is not to wake a sleeping body (PhysX 3.4 would wake it for a step) */
+static bool NpDropsPush( const NpActor* A, bool bWakeUp )
+{
+	return !A->CanMove() || (!bWakeUp && A->Px->getScene() && A->Dyn->isSleeping());
+}
+
 static void NpAddForce( NpActor* A, const PxVec3& Force, const PxVec3* WorldPos, NxForceMode Mode, bool bWakeUp )
 {
-	if( !A->CanMove() )
+	if( NpDropsPush( A, bWakeUp ) )
 	{
 		return;
 	}
@@ -1378,7 +1387,7 @@ void NxActor::addLocalForceAtLocalPos( const NxVec3& Force, const NxVec3& Pos, N
 
 static void NpAddTorque( NpActor* A, const PxVec3& Torque, NxForceMode Mode, bool bWakeUp )
 {
-	if( !A->CanMove() )
+	if( NpDropsPush( A, bWakeUp ) )
 	{
 		return;
 	}
@@ -1416,7 +1425,7 @@ void NxActor::addLocalTorque( const NxVec3& Torque, NxForceMode Mode, bool bWake
 bool NxActor::isSleeping() const
 {
 	const NpActor* A = Np(this);
-	return A->Dyn ? (A->Px->getScene() ? A->Dyn->isSleeping() : true) : true;
+	return A->Dyn ? (A->Px->getScene() ? A->bSeenAsleep : true) : true;
 }
 
 bool NxActor::isGroupSleeping() const				{ return isSleeping(); }
@@ -1438,6 +1447,7 @@ void NxActor::setSleepEnergyThreshold( NxReal Threshold )
 void NxActor::wakeUp( NxReal WakeCounterValue )
 {
 	NpActor* A = Np(this);
+	A->bSleepWanted = false;
 	if( A->CanMove() && A->Px->getScene() )
 	{
 		A->Dyn->wakeUp();
@@ -1451,9 +1461,9 @@ void NxActor::wakeUp( NxReal WakeCounterValue )
 void NxActor::putToSleep()
 {
 	NpActor* A = Np(this);
-	if( A->CanMove() && A->Px->getScene() )
+	if( A->CanMove() && A->Px->getScene() && !A->Dyn->isSleeping() )
 	{
-		A->Dyn->putToSleep();
+		A->bSleepWanted = true;
 	}
 }
 

@@ -39,7 +39,40 @@ Where the work stands; updated in the commit that moves it. The next item is the
   - B14 **recorded**: PhysX 2.7.3's cooker turns a turned box of 23.95 to 25.36 units across (world box) into a
     hull or a box by no rule found (`PHYSCALL_HULLBOX=1`: of 122 boxes the layer places 2 on the other side).
     Bound: turned box brushes whose world box's longest side is 1,197 to 1,268 Unreal units.
-  - Next: A4, then A5, A6.
+  - A4 **closed**: on the library itself a wheel pair's share is free (`skid.clamped.four.wheels`: a wheel carries
+    212 or 189 for gravity a hundred-thousandth off), which the spread of A2 now allows; the layer's share does not
+    move with such a nudge (207.14, 207.13, 207.10). The 32-bit builds already do their floating point in SSE.
+  - A5 **closed**: ten vehicle maps were probed from high above (`probe <tag> <half> <step> <above>`) for flat
+    terrain with nothing standing on it; the plain of WAR-Torlan (8,000 by 6,400 units within 60 of one height)
+    carries seventeen more courses (`torlan-<vehicle>.txt`: top speed, a long turn, a stand; fliers land there),
+    judged by the certificate beside the short ones. On the build before the contact laws below, 15 of the 17
+    passed there.
+  - A6 **closed**: the reference's ragdoll started a tenth of a unit away lies 3.6 units off at the hips, 18 at
+    most for any body: the reference is repeatable, and its spread is part of the allowance (`run.sh refn`).
+  - Stage 1 is done. Its certificate: in the table of `physx-layer.md`, "The certificate" (rewritten at the end
+    of stage 2).
+- Stage 2:
+  - B1, under way. Laws measured and made (commit "contacts rub and are solved in PhysX 2.7's way"): friction
+    along directions fixed by the normal, each limited on its own; a patch's friction solved once, at the end of
+    the position iterations; a pair with a height field rubbing point by point; a box or hull on a height field
+    touching at its own corners; the contacts of a body with a plane or a height field in the order they stand
+    on its shape. A box or hull on a height field keeps all PhysX 3.4 found unless three corners or more of it
+    lie on the field (a light box under a heavy one fell through with fewer). Open in B1: a body on a triangle
+    mesh (its contacts differ from PhysX 3.4's: `rublaw.mesh.*`), a hull let down on terrain (the order or set
+    of its points: `rubtip.terrain.hull.*`), two balls and edges.
+  - B5, under way. Laws measured and made: PhysX 2.7's sleep is PhysX 3.4's own counter (0.4 s; below 0.2 s the
+    step's velocities are summed and their energy per mass tested against the threshold, times one and the
+    body's contacts; a test passed resets the counter by the energy's share) with three differences, now in
+    the layer. The test is strict (an energy just equal to the threshold lets the counter run). A body about to
+    sleep is damped each step by (counter / 0.2)^(sleepDamping * dt), the counter no less than 0.01: 15
+    `sleepdamp` cases equal to the sixth digit, the step each falls asleep included. And putToSleep and wakeUp
+    wait for the next step: isSleeping tells the state after the last step, a body put to sleep keeps its
+    velocity until then and loses what is given to it meanwhile, only wakeUp takes the call back, and a push
+    that is not to wake a sleeping body is dropped (`wake`: 42 cases). `sleep` went from 23 differing cases to
+    13. Open in B5: when a body on wheels falls asleep (10 `sleep.wheels.*`: a fit of the layer's keeps such a
+    body awake while it moves 0.03 a second), a body made in a sleeping one (`sleep.pair.fresh.awake`), a hull
+    asleep on a plane or a mesh and woken (`sleep.in.*.hull.awake`), and the frame of more steps than allowed
+    (`timing.maxiter*`).
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

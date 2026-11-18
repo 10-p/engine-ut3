@@ -307,8 +307,17 @@ static void NpCornersOnly( PxContactModifyPair& Pair )
 			}
 		}
 	}
-	// (an edge across a triangle, with no corner in it, keeps what PhysX 3.4 found)
-	if( !bAnyCorner )
+	// (only a face that lies on the field with three corners or more: an edge or a corner on the field, or a shape
+	// pushed into it, keeps all PhysX 3.4 found, which is what holds it up)
+	std::vector<int> Distinct;
+	for( size_t c=0; c<At.size(); c++ )
+	{
+		if( At[c] >= 0 && std::find( Distinct.begin(), Distinct.end(), At[c] ) == Distinct.end() )
+		{
+			Distinct.push_back( At[c] );
+		}
+	}
+	if( !bAnyCorner || Distinct.size() < 3 )
 	{
 		return;
 	}
@@ -992,6 +1001,45 @@ struct NpTrail
 };
 static std::map<NpActor*,NpTrail> GNpTrails;
 
+void NpScene::SleepWanted()
+{
+	for( size_t i=0; i<Actors.size(); i++ )
+	{
+		NpActor* Actor = Np(Actors[i]);
+		if( Actor->bSleepWanted )
+		{
+			Actor->bSleepWanted = false;
+			if( Actor->CanMove() && Actor->Px->getScene() )
+			{
+				Actor->Dyn->putToSleep();
+				Actor->FrameForce = Actor->FrameTorque = Actor->FrameAccel = Actor->FrameAngAccel = PxVec3(0.0f);
+			}
+		}
+	}
+}
+
+void NpScene::SleepDamp( NxReal Dt )
+{
+	// PhysX 2.7 damps a body whose wake counter has run below half of its 0.4 s by (counter / 0.2)^(damping * dt)
+	// each step, the counter taken as no less than 0.01 (physcall's sleepdamp cases); a body whose energy reset the
+	// counter in the step is not damped, its counter being above 0.2 then
+	for( size_t i=0; i<Actors.size(); i++ )
+	{
+		NpActor* Actor = Np(Actors[i]);
+		if( Actor->SleepDamping <= 0.0f || !Actor->CanMove() || Actor->Dyn->isSleeping() )
+		{
+			continue;
+		}
+		const PxReal Counter = Actor->Dyn->getWakeCounter();
+		if( Counter < 0.2f )
+		{
+			const PxReal Scale = PxPow( PxMax( Counter, 0.01f ) / 0.2f, Actor->SleepDamping * Dt );
+			Actor->Dyn->setLinearVelocity( Actor->Dyn->getLinearVelocity() * Scale, false );
+			Actor->Dyn->setAngularVelocity( Actor->Dyn->getAngularVelocity() * Scale, false );
+		}
+	}
+}
+
 void NpScene::CheckFinite( const char* Stage )
 {
 	// NXCOMPAT_NANCHECK=<speed>: also a body faster than that (in the scene's units a second; 0 or nothing: 600)
@@ -1234,6 +1282,7 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	NumSteps++;
 	Px->simulate(Dt);
 	Px->fetchResults(true);
+	SleepDamp(Dt);
 	CheckFinite( "after the solver" );
 	for( size_t i=0; i<Joints.size(); i++ )
 	{
@@ -1293,12 +1342,21 @@ bool NxScene::fetchResults( NxSimulationStatus Status, bool bBlock, NxU32* Error
 		}
 	}
 	S->LastSubSteps = Steps;
+	if( Steps )
+	{
+		S->SleepWanted();
+	}
 	for( NxU32 i=0; i<Steps; i++ )
 	{
 		S->StepOnce( Dt, 1.0f / (NxReal)(Steps - i) );
 	}
 	if( Steps )
 	{
+		for( size_t i=0; i<S->Actors.size(); i++ )
+		{
+			NpActor* Actor = Np(S->Actors[i]);
+			Actor->bSeenAsleep = Actor->Dyn && Actor->Dyn->isSleeping();
+		}
 		for( size_t i=0; i<S->ForceActors.size(); i++ )
 		{
 			NpActor* Actor = S->ForceActors[i];

@@ -198,6 +198,13 @@ public:
 	const char*			Name;
 	NxCompartment*		Compartment;
 	NxReal				SleepLinVel, SleepAngVel;
+	/** PhysX 2.7's damping of a body about to sleep (NxBodyDesc::sleepDamping); NpScene::SleepDamp applies it */
+	NxReal				SleepDamping;
+	/** putToSleep was called: PhysX 2.7 puts the body to sleep when the scene next steps, dropping what was given
+		to it meanwhile; until then it is awake, and only wakeUp takes the call back (NpScene::SleepWanted) */
+	bool				bSleepWanted;
+	/** whether the body slept after the scene's last step: PhysX 2.7's isSleeping tells that, not what a call since asked */
+	bool				bSeenAsleep;
 	/** forces and torques that act through every step of the frame being simulated */
 	PxVec3				FrameForce, FrameTorque, FrameAccel, FrameAngAccel;
 	bool				bHasFrameForces;
@@ -522,6 +529,10 @@ public:
 	NxU32 PairFlags( NpActor* A, NpActor* B ) const;
 	PxMaterial* PxMaterialOf( NxMaterialIndex Index );
 	void StepOnce( NxReal Dt, NxReal FrameFraction );
+	/** PhysX 2.7's sleep damping, after each step: see NpActor::SleepDamping */
+	void SleepDamp( NxReal Dt );
+	/** puts to sleep the bodies whose putToSleep waited for the frame's steps */
+	void SleepWanted();
 	/**
 	 * NXCOMPAT_NANCHECK in the environment: after each part of a step, the first moving body with a number that is
 	 * not finite (its place, its velocities, the frame's forces on it) is reported once, with the part's name.
