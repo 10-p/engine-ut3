@@ -57,7 +57,10 @@ static UBOOL AddConvexPrim(FKAggregateGeom* outGeom, TArray<FPlane> &planes, UMo
 	UBOOL bSuccess = c->HullFromPlanes(planes, SnapVerts);
 
 	// If it failed for some reason, remove from the array
-	if(!bSuccess)
+	// (or made a hull without a volume, which has no box: a brush that is one flat polygon gives the part of the
+	// world its plane cuts, and the physics library makes a slab across the whole map of that. The main line has
+	// this check from 2009 on, and retail's maps hold no hull for such a brush.)
+	if(!bSuccess || !c->ElemBox.IsValid)
 	{
 		outGeom->ConvexElems.Remove(ex);
 	}

@@ -657,6 +657,26 @@ void SetNxActorMaterial(NxActor* nActor, NxMaterialIndex NewMaterial, const UPhy
 }
 
 
+#if UT3_WITH_PHYSX3
+/** What a body of the physics layer belongs to, for the layer's own reports (GNxCompatDescribeBody). */
+static void DescribeNxBody( void* UserData, char* Out, int OutSize )
+{
+	URB_BodyInstance* BodyInstance = (URB_BodyInstance*)UserData;
+	FString Text = TEXT("a body without an owner");
+	if( BodyInstance && BodyInstance->OwnerComponent )
+	{
+		AActor* Owner = BodyInstance->OwnerComponent->GetOwner();
+		Text = FString::Printf( TEXT("%s of %s (body %i)"), *BodyInstance->OwnerComponent->GetName(), Owner ? *Owner->GetPathName() : TEXT("no actor"), BodyInstance->BodyIndex );
+	}
+	appStrncpyANSI( Out, TCHAR_TO_ANSI(*Text), OutSize );
+}
+
+void RegisterNxBodyDescriber()
+{
+	GNxCompatDescribeBody = DescribeNxBody;
+}
+#endif
+
 /** Util to force-set the ref count of an NxTriangleMesh */
 void SetNxTriMeshRefCount( NxTriangleMesh * tm, int refCount )
 {

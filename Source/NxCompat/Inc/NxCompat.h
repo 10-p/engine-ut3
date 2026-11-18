@@ -2692,6 +2692,12 @@ bool NxCookConvexMesh( const NxConvexMeshDesc& Desc, NxStream& Stream );
 void NxCompatSetReferenceCount( NxTriangleMesh* Mesh, NxU32 Count );
 void NxCompatSetReferenceCount( NxConvexMesh* Mesh, NxU32 Count );
 
+/**
+ * Set by the application: says what a body belongs to from its userData. With NXCOMPAT_NANCHECK in the
+ * environment the layer reports the first body whose numbers are not finite, and names it through this.
+ */
+extern void (*GNxCompatDescribeBody)( void* UserData, char* Out, int OutSize );
+
 /** The velocity of a point of an actor given in the world; zero for no actor. */
 inline NxVec3 NxGetPointVelocity( NxActor* Actor, const NxVec3& Point )
 {

@@ -1589,6 +1589,10 @@ void InitGameRBPhys()
 #else
 	GNovodexSDK = NxCreatePhysicsSDK(NX_PHYSICS_SDK_VERSION, Allocator, Stream);
 #endif
+#if UT3_WITH_PHYSX3
+	extern void RegisterNxBodyDescriber();
+	RegisterNxBodyDescriber();
+#endif
 
 	// See "https://udn.epicgames.com/Three/DevelopingOnVista64bit if this check fires.
 	check(GNovodexSDK);

@@ -484,6 +484,12 @@ public:
 	NxU32 PairFlags( NpActor* A, NpActor* B ) const;
 	PxMaterial* PxMaterialOf( NxMaterialIndex Index );
 	void StepOnce( NxReal Dt, NxReal FrameFraction );
+	/**
+	 * NXCOMPAT_NANCHECK in the environment: after each part of a step, the first moving body with a number that is
+	 * not finite (its place, its velocities, the frame's forces on it) is reported once, with the part's name.
+	 */
+	void CheckFinite( const char* Stage );
+	bool					bNanFound;
 	void RemoveActorRefs( NpActor* Actor );
 
 	// PxSimulationEventCallback

@@ -4,6 +4,7 @@
 
 #include "NxCompatInternal.h"
 #include <stdio.h>
+#include <stdlib.h>
 
 /*-----------------------------------------------------------------------------
 	Filtering. Every pair goes to pairFound, which has the two shapes and decides as PhysX 2 did: shape and actor
@@ -116,6 +117,12 @@ PxFilterFlags NpScene::pairFound( PxU32 PairID, PxFilterObjectAttributes Attribu
 	{
 		OutPairFlags |= PxPairFlag::eMODIFY_CONTACTS;
 	}
+	// (NXCOMPAT_NANCHECK looks at the contacts of every body with wheels)
+	static const bool bWatchContacts = getenv("NXCOMPAT_NANCHECK") != 0;
+	if( bWatchContacts && (ActorA->Wheels.size() || ActorB->Wheels.size()) )
+	{
+		OutPairFlags |= PxPairFlag::eMODIFY_CONTACTS;
+	}
 	return PxFilterFlag::eDEFAULT;
 }
 
@@ -203,6 +210,53 @@ void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair*
 
 void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 {
+	// NXCOMPAT_NANCHECK: the deep contacts of bodies with wheels, with what they touch (the first few dozen)
+	static const bool bWatchContacts = getenv("NXCOMPAT_NANCHECK") != 0;
+	static int NumDeepReported = 0;
+	if( bWatchContacts && NumDeepReported < 60 )
+	{
+		for( PxU32 i=0; i<Count; i++ )
+		{
+			PxContactModifyPair& Pair = Pairs[i];
+			const NpShape* ShapeA = (const NpShape*)Pair.shape[0]->userData;
+			const NpShape* ShapeB = (const NpShape*)Pair.shape[1]->userData;
+			if( !ShapeA || !ShapeB || (!ShapeA->Actor->Wheels.size() && !ShapeB->Actor->Wheels.size()) )
+			{
+				continue;
+			}
+			for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+			{
+				if( Pair.contacts.getSeparation(c) < -1.0f && NumDeepReported < 60 )
+				{
+					NumDeepReported++;
+					char OwnerA[256] = "?", OwnerB[256] = "?";
+					if( GNxCompatDescribeBody )
+					{
+						if( ShapeA->Actor->userData ) GNxCompatDescribeBody( ShapeA->Actor->userData, OwnerA, sizeof(OwnerA) );
+						if( ShapeB->Actor->userData ) GNxCompatDescribeBody( ShapeB->Actor->userData, OwnerB, sizeof(OwnerB) );
+					}
+					const PxVec3 Normal = Pair.contacts.getNormal(c), Point = Pair.contacts.getPoint(c);
+					fprintf( stderr, "NxCompat deep contact: step %u, %g deep, normal %.2f %.2f %.2f at %.1f %.1f %.1f, face %u %u: [%s, shape kind %i] with [%s, shape kind %i]\n",
+						(unsigned)NumSteps, -Pair.contacts.getSeparation(c), Normal.x, Normal.y, Normal.z, Point.x, Point.y, Point.z,
+						(unsigned)Pair.contacts.getInternalFaceIndex0(c), (unsigned)Pair.contacts.getInternalFaceIndex1(c),
+						OwnerA, (int)Pair.shape[0]->getGeometryType(), OwnerB, (int)Pair.shape[1]->getGeometryType() );
+					for( int Side=0; Side<2; Side++ )
+					{
+						PxConvexMeshGeometry Convex;
+						if( Pair.shape[Side]->getConvexMeshGeometry(Convex) && Convex.convexMesh )
+						{
+							const PxBounds3 Bounds = Convex.convexMesh->getLocalBounds();
+							fprintf( stderr, "NxCompat deep contact:   side %i: a convex of %u vertices and %u polygons, %.1f %.1f %.1f to %.1f %.1f %.1f in its body, one of %u shapes; group %u, flags %x\n",
+								Side, (unsigned)Convex.convexMesh->getNbVertices(), (unsigned)Convex.convexMesh->getNbPolygons(),
+								Bounds.minimum.x, Bounds.minimum.y, Bounds.minimum.z, Bounds.maximum.x, Bounds.maximum.y, Bounds.maximum.z,
+								(unsigned)Pair.actor[Side]->getNbShapes(), (unsigned)(Side ? ShapeB : ShapeA)->Group, (unsigned)(Side ? ShapeB : ShapeA)->Flags );
+						}
+					}
+					break;
+				}
+			}
+		}
+	}
 	if( !Desc.userContactModify )
 	{
 		return;
@@ -294,7 +348,7 @@ NpScene::NpScene( const NxSceneDesc& InDesc )
 ,	FilterOp0(NX_FILTEROP_AND), FilterOp1(NX_FILTEROP_AND), FilterOp2(NX_FILTEROP_AND), bFilterBool(false)
 ,	MaxTimestep(InDesc.maxTimestep), MaxIter(InDesc.maxIter), TimeStepMethod(InDesc.timeStepMethod)
 ,	TimeAccumulator(0.0f), PendingTime(0.0f), bSimulating(false), LastSubSteps(0), StepDt(InDesc.maxTimestep)
-,	NumActorsMade(0), NumJointsMade(0), NumContactReports(0), NumJointsBroken(0), NumSteps(0)
+,	NumActorsMade(0), NumJointsMade(0), NumContactReports(0), NumJointsBroken(0), NumSteps(0), bNanFound(false)
 {
 	userData = InDesc.userData;
 	for( int i=0; i<32; i++ )
@@ -705,9 +759,109 @@ void NxScene::flushCaches()
 	Np(this)->Px->flushSimulation();
 }
 
+void (*GNxCompatDescribeBody)( void* UserData, char* Out, int OutSize ) = 0;
+
+static bool NpFinite( const PxVec3& V )
+{
+	return PxIsFinite(V.x) && PxIsFinite(V.y) && PxIsFinite(V.z);
+}
+
+/** NXCOMPAT_NANCHECK: what a wheeled body was after the last parts of the steps, to see where a runaway began. */
+struct NpTrail
+{
+	enum { NUM = 96 };
+	struct FEntry { const char* Stage; PxU32 Step; PxVec3 Pos, Lin, Ang, Force, Wheel; };
+	FEntry Entries[NUM];
+	PxU32 Count;
+	NpTrail() : Count(0) {}
+};
+static std::map<NpActor*,NpTrail> GNpTrails;
+
+void NpScene::CheckFinite( const char* Stage )
+{
+	// NXCOMPAT_NANCHECK=<speed>: also a body faster than that (in the scene's units a second; 0 or nothing: 600)
+	static const char* Setting = getenv("NXCOMPAT_NANCHECK");
+	if( !Setting )
+	{
+		return;
+	}
+	// (each body once, and no more than a dozen bodies)
+	static std::map<NpActor*,bool> Reported;
+	if( Reported.size() >= 12 )
+	{
+		return;
+	}
+	static const float MaxSpeed = atof(Setting) > 0.0 ? (float)atof(Setting) : 600.0f;
+	for( size_t i=0; i<Actors.size(); i++ )
+	{
+		NpActor* Actor = Np(Actors[i]);
+		if( !Actor->Dyn )
+		{
+			continue;
+		}
+		const PxTransform Pose = Actor->Px->getGlobalPose();
+		const PxVec3 Lin = Actor->Dyn->getLinearVelocity(), Ang = Actor->Dyn->getAngularVelocity();
+		if( Actor->Wheels.size() )
+		{
+			NpTrail& Trail = GNpTrails[Actor];
+			NpTrail::FEntry& Entry = Trail.Entries[Trail.Count++ % NpTrail::NUM];
+			Entry.Stage = Stage;
+			Entry.Step = NumSteps;
+			Entry.Pos = Pose.p;
+			Entry.Lin = Lin;
+			Entry.Ang = Ang;
+			Entry.Force = Actor->FrameForce;
+			Entry.Wheel = Actor->WheelLinVel;
+		}
+		const char* What =
+			!NpFinite(Pose.p) ? "its place" :
+			!(PxIsFinite(Pose.q.x) && PxIsFinite(Pose.q.y) && PxIsFinite(Pose.q.z) && PxIsFinite(Pose.q.w)) ? "its rotation" :
+			!NpFinite(Lin) ? "its velocity" :
+			!NpFinite(Ang) ? "its angular velocity" :
+			!NpFinite(Actor->FrameForce) ? "the frame's force" :
+			!NpFinite(Actor->FrameTorque) ? "the frame's torque" :
+			!NpFinite(Actor->FrameAccel) ? "the frame's acceleration" :
+			!NpFinite(Actor->FrameAngAccel) ? "the frame's angular acceleration" :
+			!NpFinite(Actor->WheelLinVel) || !NpFinite(Actor->WheelAngVel) ? "its wheels' push" :
+			(Actor->bHasKinTarget && !NpFinite(Actor->KinTarget.p)) ? "its kinematic target" :
+			(!Actor->IsKinematic() && Lin.magnitude() > MaxSpeed) ? "its speed (over the limit asked for)" : 0;
+		if( What && Reported.find(Actor) == Reported.end() )
+		{
+			Reported[Actor] = true;
+			bNanFound = true;
+			char Owner[256] = "?";
+			if( GNxCompatDescribeBody && Actor->userData )
+			{
+				GNxCompatDescribeBody( Actor->userData, Owner, sizeof(Owner) );
+			}
+			char Text[900];
+			snprintf( Text, sizeof(Text), "not finite: %s of %s (%s, mass %g, %u wheels, flags %x) %s, step %u (dt %g): place %g %g %g, velocity %g %g %g, angular %g %g %g, force %g %g %g, accel %g %g %g",
+				What, Owner, Actor->IsKinematic() ? "kinematic" : "dynamic", Actor->Dyn->getMass(), (unsigned)Actor->Wheels.size(), (unsigned)Actor->BodyFlags,
+				Stage, (unsigned)NumSteps, StepDt, Pose.p.x, Pose.p.y, Pose.p.z, Lin.x, Lin.y, Lin.z, Ang.x, Ang.y, Ang.z,
+				Actor->FrameForce.x, Actor->FrameForce.y, Actor->FrameForce.z, Actor->FrameAccel.x, Actor->FrameAccel.y, Actor->FrameAccel.z );
+			fprintf( stderr, "NxCompat: %s\n", Text );
+			NP_WARN( Text );
+			std::map<NpActor*,NpTrail>::iterator Found = GNpTrails.find(Actor);
+			if( Found != GNpTrails.end() )
+			{
+				const NpTrail& Trail = Found->second;
+				const PxU32 First = Trail.Count > NpTrail::NUM ? Trail.Count - NpTrail::NUM : 0;
+				for( PxU32 Index=First; Index<Trail.Count; Index++ )
+				{
+					const NpTrail::FEntry& E = Trail.Entries[Index % NpTrail::NUM];
+					fprintf( stderr, "NxCompat trail: step %u %-28s place %.2f %.2f %.2f  vel %.3f %.3f %.3f  ang %.3f %.3f %.3f  force %.1f %.1f %.1f  wheels %.3f %.3f %.3f\n",
+						(unsigned)E.Step, E.Stage, E.Pos.x, E.Pos.y, E.Pos.z, E.Lin.x, E.Lin.y, E.Lin.z, E.Ang.x, E.Ang.y, E.Ang.z,
+						E.Force.x, E.Force.y, E.Force.z, E.Wheel.x, E.Wheel.y, E.Wheel.z );
+				}
+			}
+		}
+	}
+}
+
 void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 {
 	StepDt = Dt;
+	CheckFinite( "as the application left it" );
 	// kinematic actors move towards where they are to be at the end of the frame
 	for( size_t i=0; i<KinActors.size(); i++ )
 	{
@@ -758,10 +912,12 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	{
 		Effectors[i]->Step();
 	}
+	CheckFinite( "after the spring effectors" );
 	for( size_t i=0; i<Joints.size(); i++ )
 	{
 		Joints[i]->Step(Dt);
 	}
+	CheckFinite( "after the joints' step" );
 	for( size_t i=0; i<Wheels.size(); i++ )
 	{
 		Wheels[i]->Actor->WheelLinVel = Wheels[i]->Actor->WheelAngVel = PxVec3(0.0f);
@@ -809,17 +965,21 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 			Wheels[i]->TireFinish( Dt, WheelKept[i] );
 		}
 	}
+	CheckFinite( "after the wheels" );
 	NumSteps++;
 	Px->simulate(Dt);
 	Px->fetchResults(true);
+	CheckFinite( "after the solver" );
 	for( size_t i=0; i<Joints.size(); i++ )
 	{
 		Joints[i]->PostStep(Dt);
 	}
+	CheckFinite( "after the joints' own rows" );
 	for( size_t i=0; i<Wheels.size(); i++ )
 	{
 		Wheels[i]->PostStep(Dt);
 	}
+	CheckFinite( "after the wheels' last part" );
 }
 
 bool NxScene::fetchResults( NxSimulationStatus Status, bool bBlock, NxU32* ErrorState )

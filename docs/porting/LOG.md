@@ -1683,3 +1683,37 @@ at once: "Failed to find file for package Core for async preloading". Reproduced
   change differs only in what moves (the weapon's sway, blinking screens).
 - Open: the Generic Browser's background texture draws nothing in a page (on Linux it is the dark grey behind the
   thumbnails).
+
+## A flat brush that became a slab across the map
+
+The stop on VCTF-CBP3-InDust (`check(!Force.ContainsNaN())` in the hoverboard's forces, every run within two
+minutes) and WAR-Islander's "outside the world bounds" lines, retail none.
+
+- Where the number came from: `NXCOMPAT_NANCHECK=<speed>` in the environment makes the physics layer look at every
+  moving body after each part of a step and report the first whose numbers are not finite or whose speed is over
+  the one given, with what it belongs to (the engine names a body through `GNxCompatDescribeBody`), the last
+  steps of a body with wheels, and the deep contacts of such bodies with what they touch. The board's numbers
+  stopped being numbers after its place had reached 10^14: the end of a runaway, not its start.
+- The runaway began at once and was not the boards': every vehicle of the map had a speed of 1,000 to 5,000 units
+  a second after the solver's first step, all along one axis, from contacts 470 to 510 units deep with one box,
+  `BlockingVolume_73`.
+- That volume's brush is one flat polygon (256 by 32 units, no thickness). `KModelToHulls` makes of its one plane
+  the part of the world the plane cuts, four corners 524,288 units apart, and `HullFromPlanes` returns before it
+  gives such a hull its box. The cooker makes a box about flat points, and the engine reads a hull of eight corners
+  as a box shape: a slab 52,000 units thick across the whole map, with every vehicle inside it.
+- What the real library does (`tools/dev/physcall`, new cases): `flat` cooks points without a volume. PhysX 2.7.3
+  makes a box about them as far to each side of their middle as they are long, a twentieth of their shortest side
+  thick where they have no size (for a sheet turned away from the axes it makes nothing); `inside` puts a body 440
+  units inside such a slab: 2.7.3 throws it out at 1,454 units a second in the first step, and the layer does the
+  same to three digits. So retail cannot have had the slab.
+- It has not: the map's own data for the volume holds no hull and no cooked data, as the editor saved it. Epic's
+  `AddConvexPrim` from 2009 on drops a hull that has no box (`!c->ElemBox.IsValid`); the January 2008 source lacks
+  the check. It is in now.
+- The layer's cooker follows 2.7.3 for flat points too (it had made hulls of any size from them, 10,000 units
+  across in this case), gives a sheet thinner than two skins that thickness, and refuses a cooked hull that lies
+  far outside its points.
+
+Checked: VCTF-CBP3-InDust with eight bots three times for 200 s with the check at 200 units a second: no body
+reported, no deep contact, no stop, no fall; WAR-Islander four times for 70 s and once for 110 s with the play
+census (7 kills, 13 to 16 vehicles): no body reported and no "outside the world bounds" line (27 to 84 a run
+before). physcall's other cases differ where they did before.

@@ -307,6 +307,23 @@ static bool LoadCooked( const NxStream& Stream, NxU32 Tag, NxU32& Extra, std::ve
 	return true;
 }
 
+/** Whether a cooked hull lies where its points are: a cook of points that span no volume can give a hull of any size. */
+static bool CookedHullFits( PxDefaultMemoryOutputStream& Data, const PxBounds3& PointBounds )
+{
+	PxDefaultMemoryInputData Input( Data.getData(), Data.getSize() );
+	PxConvexMesh* Mesh = GNp.Physics ? GNp.Physics->createConvexMesh( Input ) : 0;
+	if( !Mesh )
+	{
+		return false;
+	}
+	const PxBounds3 Bounds = Mesh->getLocalBounds();
+	Mesh->release();
+	const PxVec3 Margin = PointBounds.getDimensions() * 0.25f + PxVec3( 0.1f );
+	return Bounds.minimum.x >= PointBounds.minimum.x - Margin.x && Bounds.maximum.x <= PointBounds.maximum.x + Margin.x
+		&& Bounds.minimum.y >= PointBounds.minimum.y - Margin.y && Bounds.maximum.y <= PointBounds.maximum.y + Margin.y
+		&& Bounds.minimum.z >= PointBounds.minimum.z - Margin.z && Bounds.maximum.z <= PointBounds.maximum.z + Margin.z;
+}
+
 bool NxCookConvexMesh( const NxConvexMeshDesc& Desc, NxStream& Stream )
 {
 	if( !GNp.Cooking || !Desc.isValid() )
@@ -320,15 +337,82 @@ bool NxCookConvexMesh( const NxConvexMeshDesc& Desc, NxStream& Stream )
 	// (the hull is always computed from the points: the faces a caller gives are not needed for that)
 	PxDesc.flags = PxConvexFlag::eCOMPUTE_CONVEX;
 	PxDesc.vertexLimit = 255;
+
+	// Points that span no volume along an axis (a brush that is a flat sheet, or a line): PhysX 2.7 makes a box
+	// about them, as far to each side of their middle as they are long, and a twentieth of their shortest side
+	// thick where they have no size (tools/dev/physcall, "flat"). A sheet thinner than two skins is given that
+	// thickness, which every hull of the 2.7 cooker has from its skin.
+	PxBounds3 PointBounds = PxBounds3::empty();
+	for( NxU32 i=0; i<Desc.numVertices; i++ )
+	{
+		PointBounds.include( *(const PxVec3*)((const NxU8*)Desc.points + i * Desc.pointStrideBytes) );
+	}
+	const PxVec3 Size = PointBounds.getDimensions();
+	const PxReal Flat = 1.0e-6f, Thin = 2.0f * 0.025f;
+	const int NumFlat = (Size.x <= Flat ? 1 : 0) + (Size.y <= Flat ? 1 : 0) + (Size.z <= Flat ? 1 : 0);
+	PxVec3 BoxCorners[8];
+	std::vector<PxVec3> Widened;
+	if( NumFlat == 3 )
+	{
+		return false;
+	}
+	if( NumFlat > 0 )
+	{
+		PxReal Shortest = PX_MAX_F32;
+		for( int Axis=0; Axis<3; Axis++ )
+		{
+			if( Size[Axis] > Flat && Size[Axis] < Shortest )
+			{
+				Shortest = Size[Axis];
+			}
+		}
+		const PxVec3 Middle = PointBounds.getCenter();
+		PxVec3 Half;
+		for( int Axis=0; Axis<3; Axis++ )
+		{
+			Half[Axis] = Size[Axis] > Flat ? Size[Axis] : 0.05f * Shortest;
+		}
+		for( int Corner=0; Corner<8; Corner++ )
+		{
+			BoxCorners[Corner] = Middle + PxVec3( (Corner & 1) ? Half.x : -Half.x, (Corner & 2) ? Half.y : -Half.y, (Corner & 4) ? Half.z : -Half.z );
+		}
+		PxDesc.points.count = 8;
+		PxDesc.points.stride = sizeof(PxVec3);
+		PxDesc.points.data = BoxCorners;
+		PointBounds = PxBounds3( Middle - Half, Middle + Half );
+	}
+	else if( Size.x < Thin || Size.y < Thin || Size.z < Thin )
+	{
+		const PxVec3 Middle = PointBounds.getCenter();
+		PxVec3 Scale( 1.0f );
+		for( int Axis=0; Axis<3; Axis++ )
+		{
+			if( Size[Axis] < Thin )
+			{
+				Scale[Axis] = Thin / Size[Axis];
+			}
+		}
+		Widened.resize( Desc.numVertices );
+		for( NxU32 i=0; i<Desc.numVertices; i++ )
+		{
+			const PxVec3& Point = *(const PxVec3*)((const NxU8*)Desc.points + i * Desc.pointStrideBytes);
+			Widened[i] = Middle + (Point - Middle).multiply( Scale );
+		}
+		PxDesc.points.stride = sizeof(PxVec3);
+		PxDesc.points.data = &Widened[0];
+		PointBounds = PxBounds3( Middle - Size.multiply(Scale) * 0.5f, Middle + Size.multiply(Scale) * 0.5f );
+	}
+
 	PxDefaultMemoryOutputStream Data;
 	PxConvexMeshCookingResult::Enum Result;
-	if( !GNp.Cooking->cookConvexMesh( PxDesc, Data, &Result ) )
+	if( !GNp.Cooking->cookConvexMesh( PxDesc, Data, &Result ) || !CookedHullFits( Data, PointBounds ) )
 	{
 		// thin or tiny hulls: let the cooker move and quantize the points
 		PxDesc.flags = PxConvexFlag::eCOMPUTE_CONVEX | PxConvexFlag::eSHIFT_VERTICES | PxConvexFlag::eQUANTIZE_INPUT;
 		PxDefaultMemoryOutputStream Second;
-		if( !GNp.Cooking->cookConvexMesh( PxDesc, Second, &Result ) )
+		if( !GNp.Cooking->cookConvexMesh( PxDesc, Second, &Result ) || !CookedHullFits( Second, PointBounds ) )
 		{
+			// (points in one plane that is not along the axes, among others: PhysX 2.7 makes no hull of them either)
 			return false;
 		}
 		StoreCooked( Stream, NP_COOKED_CONVEX, 0, Second );

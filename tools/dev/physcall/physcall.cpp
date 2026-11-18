@@ -1255,6 +1255,165 @@ static void CaseSliver()
 }
 
 /*-----------------------------------------------------------------------------
+	Hulls without a volume.
+
+	A map can hold a volume whose brush is a flat sheet (eight corners, two of its sides in one plane) or a line.
+	The engine cooks its corners as a convex hull like any other brush's; what the library makes of it decides
+	whether the volume collides.
+-----------------------------------------------------------------------------*/
+
+static void CookFlat( const char* Name, const NxVec3* Points, int NumPoints )
+{
+	NxConvexMeshDesc Desc;
+	Desc.numVertices = NumPoints;
+	Desc.pointStrideBytes = sizeof(NxVec3);
+	Desc.points = Points;
+	// (the engine's flags for a brush or a mesh's hull)
+	Desc.flags = NX_CF_COMPUTE_CONVEX | NX_CF_USE_UNCOMPRESSED_NORMALS | NX_CF_INFLATE_CONVEX;
+	FMemoryStream Data;
+	const bool bCooked = COOKING(NxCookConvexMesh)( Desc, Data );
+	printf( "flat.%s.cooked 0 %d\n", Name, bCooked ? 1 : 0 );
+	if( !bCooked )
+	{
+		return;
+	}
+	NxConvexMesh* Mesh = GSdk->createConvexMesh( Data );
+	printf( "flat.%s.made 0 %d\n", Name, Mesh ? 1 : 0 );
+	if( !Mesh )
+	{
+		return;
+	}
+	// the hull's size: its corners' extent along each axis
+	const NxU32 NumVerts = Mesh->getCount( 0, NX_ARRAY_VERTICES );
+	const NxU32 Stride = Mesh->getStride( 0, NX_ARRAY_VERTICES );
+	const NxU8* Base = (const NxU8*)Mesh->getBase( 0, NX_ARRAY_VERTICES );
+	NxVec3 Min( 1.0e9f, 1.0e9f, 1.0e9f ), Max( -1.0e9f, -1.0e9f, -1.0e9f );
+	for( NxU32 v=0; v<NumVerts; v++ )
+	{
+		const NxVec3& P = *(const NxVec3*)(Base + v * Stride);
+		Min.min( P );
+		Max.max( P );
+	}
+	// (without the skin the 2.7 cooker adds on every side of a hull: the layer keeps skins apart from the shapes)
+#ifdef PHYSCALL_REAL
+	const NxReal Skins = 2.0f * COOKING(NxGetCookingParams)().skinWidth;
+#else
+	const NxReal Skins = 0.0f;
+#endif
+	printf( "flat.%s.size 0 %.3f %.3f %.3f\n", Name, Max.x - Min.x - Skins, Max.y - Min.y - Skins, Max.z - Min.z - Skins );
+	printf( "flat.%s.middle 0 %.3f %.3f %.3f\n", Name, 0.5f * (Max.x + Min.x), 0.5f * (Max.y + Min.y), 0.5f * (Max.z + Min.z) );
+	printf( "flat.%s.corners 0 %u\n", Name, (unsigned)NumVerts );
+}
+
+static void CaseFlat()
+{
+	COOKING(NxInitCooking)( NULL, &GOutput );
+	// a sheet: a brush of 256 x 0 x 32 units (in the scene's units, a fiftieth), each corner twice
+	static const NxVec3 Sheet[] =
+	{
+		NxVec3( -2.56f, 0.0f, -0.32f ), NxVec3( 2.56f, 0.0f, -0.32f ), NxVec3( 2.56f, 0.0f, 0.32f ), NxVec3( -2.56f, 0.0f, 0.32f ),
+		NxVec3( -2.56f, 0.0f, -0.32f ), NxVec3( 2.56f, 0.0f, -0.32f ), NxVec3( 2.56f, 0.0f, 0.32f ), NxVec3( -2.56f, 0.0f, 0.32f ),
+	};
+	CookFlat( "sheet", Sheet, 8 );
+	// a sheet that is nearly flat (a thousandth of a unit thick)
+	static const NxVec3 Thin[] =
+	{
+		NxVec3( -2.56f, -0.00001f, -0.32f ), NxVec3( 2.56f, -0.00001f, -0.32f ), NxVec3( 2.56f, -0.00001f, 0.32f ), NxVec3( -2.56f, -0.00001f, 0.32f ),
+		NxVec3( -2.56f, 0.00001f, -0.32f ), NxVec3( 2.56f, 0.00001f, -0.32f ), NxVec3( 2.56f, 0.00001f, 0.32f ), NxVec3( -2.56f, 0.00001f, 0.32f ),
+	};
+	CookFlat( "thin", Thin, 8 );
+	// a line
+	static const NxVec3 Line[] =
+	{
+		NxVec3( -2.56f, 0.0f, 0.0f ), NxVec3( 2.56f, 0.0f, 0.0f ), NxVec3( 1.0f, 0.0f, 0.0f ), NxVec3( -1.0f, 0.0f, 0.0f ),
+	};
+	CookFlat( "line", Line, 4 );
+	// the sheet away from the origin
+	NxVec3 Moved[8];
+	for( int i=0; i<8; i++ )
+	{
+		Moved[i] = Sheet[i] + NxVec3( 10.0f, 16.0f, 3.0f );
+	}
+	CookFlat( "moved", Moved, 8 );
+	// another shape of sheet (6 x 0 x 1), to tell which side sets its thickness
+	static const NxVec3 Long[] =
+	{
+		NxVec3( -3.0f, 0.0f, -0.5f ), NxVec3( 3.0f, 0.0f, -0.5f ), NxVec3( 3.0f, 0.0f, 0.5f ), NxVec3( -3.0f, 0.0f, 0.5f ),
+		NxVec3( -3.0f, 0.0f, -0.5f ), NxVec3( 3.0f, 0.0f, -0.5f ), NxVec3( 3.0f, 0.0f, 0.5f ), NxVec3( -3.0f, 0.0f, 0.5f ),
+	};
+	CookFlat( "long", Long, 8 );
+	// the sheet turned by 30 degrees about the upright axis
+	NxVec3 Turned[8];
+	for( int i=0; i<8; i++ )
+	{
+		Turned[i].set( 0.8660254f * Sheet[i].x - 0.5f * Sheet[i].y, 0.5f * Sheet[i].x + 0.8660254f * Sheet[i].y, Sheet[i].z );
+	}
+	CookFlat( "turned", Turned, 8 );
+	// a flat triangle
+	static const NxVec3 Triangle[] =
+	{
+		NxVec3( 0.0f, 0.0f, 0.0f ), NxVec3( 4.0f, 0.0f, 0.0f ), NxVec3( 0.0f, 0.0f, 2.0f ),
+		NxVec3( 0.0f, 0.0f, 0.0f ), NxVec3( 4.0f, 0.0f, 0.0f ), NxVec3( 0.0f, 0.0f, 2.0f ),
+	};
+	CookFlat( "triangle", Triangle, 6 );
+	// what a brush that is one flat polygon gives the cooker: the four corners of its plane's part of the world
+	static const NxVec3 World[] =
+	{
+		NxVec3( 5242.88f, 16.0f, 5242.88f ), NxVec3( -5242.88f, 16.0f, 5242.88f ), NxVec3( -5242.88f, 16.0f, -5242.88f ), NxVec3( 5242.88f, 16.0f, -5242.88f ),
+	};
+	CookFlat( "world", World, 4 );
+	// and four corners of an ordinary size
+	static const NxVec3 Four[] =
+	{
+		NxVec3( 2.56f, 16.0f, 0.32f ), NxVec3( -2.56f, 16.0f, 0.32f ), NxVec3( -2.56f, 16.0f, -0.32f ), NxVec3( 2.56f, 16.0f, -0.32f ),
+	};
+	CookFlat( "four", Four, 4 );
+	// a proper box, for the two to agree on
+	static const NxVec3 Box[] =
+	{
+		NxVec3( -2.56f, -1.0f, -0.32f ), NxVec3( 2.56f, -1.0f, -0.32f ), NxVec3( 2.56f, -1.0f, 0.32f ), NxVec3( -2.56f, -1.0f, 0.32f ),
+		NxVec3( -2.56f, 1.0f, -0.32f ), NxVec3( 2.56f, 1.0f, -0.32f ), NxVec3( 2.56f, 1.0f, 0.32f ), NxVec3( -2.56f, 1.0f, 0.32f ),
+	};
+	CookFlat( "box", Box, 8 );
+}
+
+/*-----------------------------------------------------------------------------
+	A body that starts deep inside a static box (a volume that covers where things are made).
+-----------------------------------------------------------------------------*/
+
+static void RunInside( const char* Name, const NxVec3& BoxHalf, const NxVec3& BoxPos, const NxVec3& BodyPos )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+	NxBoxShapeDesc Box;
+	Box.dimensions = BoxHalf;
+	NxActorDesc Static;
+	Static.shapes.pushBack( &Box );
+	Static.globalPose.t = BoxPos;
+	Scene->createActor( Static );
+	NxActor* Body = MakeBody( Scene, BodyPos, 20.0f, NxVec3( 4.0f, 4.0f, 4.0f ) );
+	for( int s=1; s<=30; s++ )
+	{
+		Step( Scene );
+		if( s <= 4 || s % 10 == 0 )
+		{
+			const NxVec3 P = Body->getGlobalPosition(), V = Body->getLinearVelocity();
+			printf( "inside.%s.pos %d %.3f %.3f %.3f\n", Name, s, P.x, P.y, P.z );
+			printf( "inside.%s.vel %d %.3f %.3f %.3f\n", Name, s, V.x, V.y, V.z );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseInside()
+{
+	// the slab of a flat world-size brush, with a body 440 units inside its nearest side
+	RunInside( "slab",		NxVec3( 10485.76f, 524.288f, 10485.76f ),	NxVec3( 0.0f, 16.0f, 0.0f ),	NxVec3( 3.0f, 100.0f, 0.0f ) );
+	// a box of a room's size with a body in its middle, and one with a body 2 units inside a side
+	RunInside( "room",		NxVec3( 20.0f, 20.0f, 20.0f ),				NxVec3( 0.0f, 0.0f, 0.0f ),		NxVec3( 0.0f, 0.0f, 0.0f ) );
+	RunInside( "shallow",	NxVec3( 20.0f, 20.0f, 20.0f ),				NxVec3( 0.0f, 0.0f, 0.0f ),		NxVec3( 0.0f, 18.0f, 0.0f ) );
+}
+
+/*-----------------------------------------------------------------------------
 	Main.
 -----------------------------------------------------------------------------*/
 
@@ -1278,6 +1437,8 @@ static const FCase GCases[] =
 	{ "strike",		CaseStrike },
 	{ "mass",		CaseMass },
 	{ "sliver",		CaseSliver },
+	{ "flat",		CaseFlat },
+	{ "inside",		CaseInside },
 };
 
 int main( int argc, char** argv )
