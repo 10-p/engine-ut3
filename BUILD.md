@@ -387,6 +387,9 @@ AB_EXEC=pin.txt tools/dev/ab-frames.sh 5 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -
 | `tools/dev/upk.py` | package summary, name, import and export tables |
 | `tools/dev/uprops.py <package> [Class] [name]` | the properties of objects in retail's packages (materials, expressions, textures) |
 | `tools/dev/mobilematch.py materials\|shaders\|glsl ...` | matches retail's materials and cached shader types to Epic's hand-built mobile shaders (`Engine/Shaders/Mobile`), and writes the GLSL of the hand-built default shader for a set of features; `tools/dev/glslcheck/compile.sh <display> <folder>` compiles such pairs (`docs/porting/analysis/gles-fallback.md`) |
+| `tools/dev/physcall/run.sh [case...]` | single PhysX 2 calls on the 2.7.3 library for Linux and on the layer over PhysX 3.4 (`Source/NxCompat`), the same program on both, compared case by case (`compare.py`: 1 % of each column's range). The SDK is not in the repository; the script's header says where it is unpacked |
+| `tools/dev/phystest/run.sh px\|ref <script>` | a script of timed commands in a game on the PhysX 3.4 build (`px`) or the Windows reference under wine (`ref`), with a record of every body and wheel each frame (`-benchmarkfps=30 -fixedseed`: a run repeats to the byte). `PHYSTEST_CLIENT=1` for scripts that put the player in a seat (`drive-<vehicle>.txt`, `ragdoll.txt`); `verdict.py`, `compare.py`, `compare-bodies.py` line the two records up |
+| `tools/dev/certify-physics.py [-keep] [calls] [courses] [ragdoll]` | the three above against stated tolerances, with one verdict (`docs/porting/analysis/physx-layer.md`, "The certificate") |
 | `tools/dev/minidump.py <dump> <exe>` | exception, registers and a symbolized stack scan of the engine's crash dumps (`UTGame/Logs/*.dmp`) |
 | `UT3.exe ... -shadercachereport` | logs why shaders of a cache were not used and which shader types it holds none of |
 

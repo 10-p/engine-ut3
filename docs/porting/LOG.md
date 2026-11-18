@@ -2120,3 +2120,83 @@ of the desktop session. The kernel's log has `Xid 31` (a fault of the graphics u
 `UT3` on 15 Nov and once on 18 Nov at 05:49, minutes after runs with `-gles -gltranscode=etc2` while the change
 to a texture's kept levels was being written. The same run on the present build, with `-glcheck`, gives no fault
 and no OpenGL error; the one of the 18th is not explained beyond that.
+
+## Asked to certify the physics: what a certificate would need, and five things that were not PhysX 2.7's
+
+The request was to finish the open physics items and certify that all of it works as the original game. A
+certificate needs a command that says pass or fail against stated tolerances, so there is one now
+(`tools/dev/certify-physics.py`: every case of single calls, every vehicle driven by the player on both builds, the
+ragdoll). It says **not certified**, and the day's work is what it took to make it say so truthfully.
+
+**The test drove parked cars.** The scripted `drive` verb set the vehicle's driver without the engine ever giving
+the wheels their driven tires: every vehicle ran on parked tires (stiffness 20,000 where a driven Manta has 0 and
+a Scorpion the clamped model). The courses now put the player in the seat (`ride`, keys held and released, the
+view turned), and the record carries what the game's own vehicle code works with (`V`: the speed ahead, the
+throttle it has ramped to), each wheel's contact as the library reports it (`C`) and what the library was given
+for each wheel (`D`, again when the tires change).
+
+**The place was not empty.** The courses started beside a vehicle factory of vCTF-Sandstorm. The Goliath was made
+inside a blocking volume, then, moved to the pad, it landed on the factory's own Viper and the Scorpion ran its
+right wheels up that Viper's hull at 390 units a second. Every large difference of the first two rounds (up to
+1,800 units) began at such a meeting. `near` lists every colliding actor of a map: the map has no clear circle of
+more than 950 units at the level the game is played on, so the courses are short now and keep to terrain.
+
+Then, at the level of single calls (physcall, the 2.7.3 library against the layer):
+
+- **A body's hull and its wheels are one solve in PhysX 2.7.** A body on two driven wheels and a skid under its
+  nose pulled away at half the library's speed: the layer ran the wheels' rows and left the hull to PhysX 3.4
+  afterwards, so the suspension held the nose up against nothing and the tires did not know the skid rubbed. The
+  hull's contacts of the last step are rows beside the wheels' rows now. They only hold and rub for the wheels to
+  see; PhysX 3.4 still gives the push. Which wheel of a pair carries more (132 and 155 on the library, the other
+  way round on the layer) turned out to follow the order of the hull's points: both libraries take them as they
+  stand on the shape. Where the rubbing is seen took the longest: clamped tires behave as if they saw it in every
+  pass, soft tires as if one wheel saw it once (a body on four soft tires and its belly stays where it is on the
+  library, and drove off when the tires saw the friction in every pass). In the body's last pass, before the
+  clamped tires and before the first wheel's tire, fits every case within 0.4 of the library's speed (1.9 to 3.4
+  before); it is a fit to ten cases, not a reading of the library's order.
+- **Friction is shape by shape in PhysX 2.7.** The probe's sliding case had no friction at all, so friction had
+  never been compared. With materials as the engine makes them a box on its face slows twice as fast as a ball on
+  both libraries (two points of a patch rub, each with the friction times all the patch is held with). A body on
+  two or three balls slows as one ball on 2.7 and twice as fast on PhysX 3.4, which joins every pair of shapes
+  between two bodies into one patch for its solver, unless the pair is one whose contacts are shown to the
+  program first. All pairs are shown now; nothing else moved.
+- **A turned box is a box.** The engine reads every cooked hull back and makes a box shape of one that has eight
+  corners and twelve triangles on three axes. PhysX 2.7's cooker grows a turned box into just that; PhysX 3.4's
+  cuts its edges off (twenty corners), so turned box brushes were hulls here and boxes in the reference, and a
+  box in a box is parted gently where a hull is thrown. The layer moves the eight corners out itself. Beyond some
+  25 across the 2.7 cooker's hull comes out a little out of true and stays a hull; that line is not one size
+  (searched: turned boxes of 96 sizes), so the layer's line at 25.25 is right for all but two of them.
+- **A braked car on a slope.** The comparison allowed 1 % of the range of all of a case's values together, and a
+  line that holds loads of hundreds beside speeds of hundredths hid this: on ground that rises one in twenty a
+  braked car stands on the library and crept down at a step's fall on the layer (let go, slid a step, caught).
+  With the clamped model the library's slip along counts what the step's forces add, as the angle across already
+  did. The comparison now gives every column its own range: 356 of 1,030 cases differ where the old measure said
+  256 of 1,022. That is the same layer, measured properly.
+- **A landing.** PhysX 3.4 holds two shapes from its contact offset out (0.02 a shape) and spread a landing over
+  four steps more than 2.7, which holds them from where they touch.
+
+**What the game does with a standing car.** On clean ground the Scorpion's whole course ends 25 units from the
+reference's, and the first thing that differs is the pull away: the game's throttle code takes one branch when the
+car's speed ahead is above zero and another when it is not, and a standing car's speed is never exactly zero. On
+the reference it swings between -1.3 and +1.3 units a second for as long as the car stands on uneven ground (the
+wheel loads go 144, 163, 144 with a period of 0.7 s and do not die away); on the layer the car comes to rest
+within a second. So the reference's first frame of throttle is 0.037 and the layer's 0.007, the reference's car
+yaws three degrees as it leaves and is 8 % slower after 0.7 s. On level ground both stand still and at the level
+of single calls a Scorpion-like body comes to rest alike on both (physcall `rock`). Why the reference keeps
+rocking on uneven ground is not found.
+
+Two more from the cases that were written to look for the rocking:
+
+- **A wheel whose top lies exactly in a surface.** A ray that starts inside a box does not meet it on PhysX 2.7
+  (the layer had that), and one that starts in its surface does. The body's resting height on its stops put the
+  wheels' tops at a ledge's height to the last digit: of the two front wheels one was held and one was not, and
+  the body went over (8.0 a second kept on the library, 2.6 left). The ray starts a hair above the top now.
+- **A ray that ends on a face looking sideways** (the Viper's hull under the Scorpion's wheel) pushes along that
+  face's normal on both libraries, and a body sliding into such a face is slowed alike (`steep`): not a
+  difference. The slanted ledge cases, which seemed to show one, had their ledge under the body from the start.
+
+Where it stands (the certificate): 382 of 1,072 cases of single calls differ; ten of seventeen courses are within
+25 units or 2 % of the way (the three cars with clamped tires end 42 to 49 units off after about a thousand: the
+Scorpion is within a unit through its pull away and parts while it brakes; the three that fly hover at other
+heights from the moment their driver is in); the ragdoll's hips are up to 60 units apart.
+`docs/porting/analysis/physx-layer.md`, "The certificate" and "What is open".

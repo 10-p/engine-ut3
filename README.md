@@ -28,8 +28,9 @@ retail game's own script packages, cooked maps, inis and shader cache load unmod
 | `wasm` (WebAssembly, Emscripten) | Runs in a browser. The page build (`build-wasm/web`), hosted by the front end that hosts the sibling engines (a working copy with a `ut3` target, `../frontend`), in headless Chromium on the GPU: the main menu draws through the OpenGL renderer on WebGL 2, and DM-Deck plays a bot match with its HUD; the game's files are fetched from the server as they are first read; the native class size check passes on wasm32. Two pages play a match together over the front end's WebRTC data channels (`WebRTCDrv`): one hosts, the other joins from an invite, and the game's Join LAN Game list shows the games of the room. The campaign's cinematics play, as VP9 and Opus made from retail's movies; a page plays no startup logos and no loading movie (it has no rendering thread to show one while a map loads). `UT3.js` is the same engine for Node (commandlets, a server). Memory is high (the host keeps whole packages, and every texture level is kept for read locks). |
 
 Not there yet: vehicles that drive exactly as retail's (physics runs on PhysX 3.4 behind the engine's PhysX 2 calls on
-Linux and in the browser; the wheel model is fitted to the reference's records, hover and air vehicles are not
-checked), the online service (GameSpy is gone; the local subsystem stands in), shader compiling
+Linux and in the browser; wheels, tires, joints and friction follow measurements of the 2.7.3 library call by call,
+and `tools/dev/certify-physics.py`, which compares every such call, every vehicle driven by the player and a ragdoll
+with the reference, does not pass yet: `docs/porting/analysis/physx-layer.md`, "The certificate"), the online service (GameSpy is gone; the local subsystem stands in), shader compiling
 without Direct3D's D3DX, the editor in a browser, the rest of the simple renderer for weak GPUs (`-SIMPLEGLRENDERER`
 draws meshes, particles and the HUD in an OpenGL ES 2 / WebGL 1 session; terrain, fog and decals are missing there). `docs/porting/BLOCKERS.md` has
 the list.

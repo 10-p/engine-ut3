@@ -22,6 +22,26 @@ for each body's shapes); `compare-bodies.py` lines the two sides' bodies up (`ra
 list what stands around one (`near`) and probe the static world under one (`probe`); a record line ends with
 whether the body is awake.
 
+A vehicle is driven by the player in its seat (`PHYSTEST_CLIENT=1`: `player`, `ride <class> <ahead> <up>`, keys
+held and released, the view turned; `drive-<vehicle>.txt`). The older `drive` verb sets a driver without the
+engine ever giving the wheels their driven tires: everything it drove ran on parked tires (stiffness 20,000 where
+a driven Manta has 0 and a Scorpion the clamped model). The record then also has what the game's own vehicle code
+works with each frame (`V`: the speed ahead it reads, the throttle it has ramped to), each wheel's contact as the
+library reports it (`C`), what the library was given for each wheel (`D`, again when the tires change), the
+scene's timing (`T`) and, on request, the library's shapes around an actor (`shapes`, `H`). `verdict.py` judges
+a course frame by frame; `near` with a large radius lists every colliding actor of a map, which is how a place
+is found that has nothing standing in it (vCTF-Sandstorm has no clear circle wider than 950 units at the level
+the game is played on: the courses are short and keep to terrain south of one factory's pad, east of that
+factory's own Viper).
+
+Single calls are compared by `tools/dev/physcall` (the 2.7.3 library for Linux against the layer, the same
+program on both). `compare.py` allows a value 1 % of the range its own column has in the reference's case: a
+line mixes speeds of hundredths with loads of hundreds, and one range for the whole line hid a car creeping down
+a slope.
+
+`tools/dev/certify-physics.py` runs all of it (the calls, the driven courses, the ragdoll) against stated
+tolerances and ends with one verdict; see "The certificate".
+
 ## What the records have shown
 
 On vCTF-Sandstorm, beside a vehicle factory, on level ground (the pads themselves hold the factories' own vehicles,
@@ -52,8 +72,11 @@ next section):
   model's limit.
 - The contact force a wheel reports, and the load its tire works with, are the suspension's of the step before.
 
-**Where the vehicles stand** (the same script on both builds, step for step: drop, pull away or take off, turn,
-coast, come down or stop; the furthest the two are apart over the whole script; `tools/dev/phystest`):
+**Where the vehicles stood with the scripted driver** (the same script on both builds, step for step: drop, pull
+away or take off, turn, coast, come down or stop; the furthest the two are apart over the whole script;
+`tools/dev/phystest`). These runs used the `drive` verb, so the wheels had their parked tires on both builds, and
+several of the scripts met something on the site; they compare the two libraries on equal terms but not the
+game as played. The courses driven by the player are in "The certificate".
 
 | Vehicle | Apart | What is known of it |
 |---|---|---|
@@ -306,25 +329,169 @@ three actors a third, on five a fifth; a second shape of one actor does not coun
 `near`, which exist because of it). Every reference case with a ledge was taken that way until physcall set the
 parameter: the low and middle ledges, 0.08 from the layer before, are 0.004 from it now.
 
+**A body's hull and its wheels** (physcall `skid`: a body on driven wheels with a skid under its nose, or on four
+wheels and its belly; smooth and rubbing, clamped tires and soft, 4, 8 and 16 solver iterations). PhysX 2.7 solves
+a body's contacts and its wheels in one pass; PhysX 3.4 knows nothing of the wheels. The layer runs the wheels'
+rows before PhysX 3.4's step, and with them the hull's contacts of the step before as rows that hold and rub but
+give nothing (what they would give, PhysX 3.4 gives in its step):
+- The points of a patch are taken in the order they stand on the shape (x, then y, then z): which wheel of a
+  pair carries more follows it (132 and 155 on the library).
+- A patch rubs at two of its points, each within the friction times all the patch is held with (below).
+- What holds the hull is seen in every pass, after the tires. What rubs is seen in the body's last pass alone,
+  before the clamped tires and before the tire of the body's first wheel. That is a fit: clamped tires behave
+  as if they saw the friction throughout, soft tires as if one wheel saw it once, and a body on four soft tires
+  and its belly stays where it is on the library.
+The pull away of every case is within 0.4 of the library's speed (1.9 to 3.4 without the rows); the loads
+reported at rest within 1.5 to 4 %.
+
+**Friction** (physcall `rub`: a body sliding with materials as the engine makes them, on a face, two feet, an
+edge, one ball, two and three balls). In both libraries a patch of two or more points rubs at two of them, each
+within the friction times all the patch is held with: a box on its face or on an edge slows twice as fast as a
+ball. A body at rest holds against more than that; a moving one does not. PhysX 2.7 counts a patch per pair of
+shapes: a body on two or three balls slows as on one. PhysX 3.4 joins every pair of shapes between two bodies
+into one patch for its solver (twice the friction) unless the pair's contacts are shown to the program before
+they are solved: the layer asks that for every pair.
+
+**A hull that is a box** (physcall `hullbox`). The engine reads a cooked hull back and makes a box shape of one
+with eight corners and twelve triangles on three axes (`RepresentConvexAsBox`); box against box is parted gently
+where a hull is thrown (`overlap`, `sunk`). The 2.7 cooker grows a box by its skin into a box however it is
+turned; PhysX 3.4's growing cooker cuts a turned box's edges off (twenty corners). The layer moves the corners
+of a turned box out itself. Past some 25 across the 2.7 cooker's result is a little out of true and stays a
+hull; where that line runs was not found (it is not one size), the layer's is at 25.25 (2 of 96 turned boxes on
+the other side of it).
+
+**A car that stands** (physcall `rock`: a body with a Scorpion's mass, inertia and wheels, dropped and left for
+six seconds, braked or not, level and on slopes). On level ground both come to rest alike. With the clamped
+model the slip along the wheel counts what the step's forces add, as the angle across does: a braked car on a
+slope has gravity's part as its slip and is held (the layer took the motion alone, let the wheel go, caught it a
+step later, and the car crept down at a step's fall). On a slope across its length the library's car creeps
+0.002 a second sideways; the layer's stands.
+
+**A wheel's ray** starts a hair (0.001) above the wheel's top: a ray that starts inside a box, a hull, a sphere
+or a capsule does not meet it on PhysX 2.7, and one that starts exactly in a surface does. A ray that ends on a
+face that looks sideways (the side of another vehicle, of a ledge the body comes to tilted) pushes along that
+face's normal on both libraries, and a body sliding into such a face is slowed alike (physcall `steep`).
+
+## The certificate
+
+`tools/dev/certify-physics.py` (`-keep` judges the last records). It says **not certified**:
+
+```
+calls (the 2.7.3 library against the layer, case by case)
+  group       cases  differ    by 5x   the first that differ
+  damping        11       0        0   
+  force          15       0        0   
+  timing          3       2        2   maxiter2, maxiter8
+  drive          42       0        0   
+  limit           8       0        0   
+  upright        16       1        0   wide.inertia
+  dominance      19       0        0   
+  wheel          11       2        1   push.k4000.c300, bottom.k200.c20
+  tire          207      73       46   side.strong.wheel, side.fast.wheel, creep.slower.left, brake.to.stop.wheel ...
+  contact         2       0        0   
+  rub            19      12       12   face, face.slippery, face.askew, feet ...
+  strike          9       7        6   free.rough, free.bouncy, free.shallow, ground.rough ...
+  hullbox        28       0        0   
+  mass            5       0        0   
+  sliver          1       0        0   
+  flat           46       2        1   thin.size, thin.middle
+  inside          6       2        2   room.pos, room.vel
+  surface         8       0        0   
+  sleep          96      24       14   air.force, time.free.lin.03, time.free.lin.11, time.free.ang.05 ...
+  heavy          28      18       11   leviathan.body, leviathan.wheel, leviathan.loads, no.target.wheel ...
+  ledge          36      27       18   low.hover.body, low.car.body, mid.hover.body, mid.car.body ...
+  perch          56      10        4   high.front.load, higher.front.load, high.axis.speed, high.axis.front.load ...
+  near           22       0        0   
+  stand          16       6        0   front.slab.loads, left.slab.loads, front.two.loads, four.slabs.loads ...
+  stack          18       8        8   set.ten, jointed.ten, jointed.fifty, terrain.fifty ...
+  skid          112      72       37   clamped.smooth.rest, clamped.smooth.pair, clamped.smooth.wheel, clamped.smooth.held ...
+  steep          26      11        9   slope84.soft.body, slope84.soft.wheel, slope84.high.body, slope84.high.wheel ...
+  rock           40      35       25   braked.tire, free.tire, braked.gently.tire, braked.damped ...
+  reach          44       5        2   plane.box.out30, plane.box.out10, plane.box.out2, terrain.box.out2 ...
+  release         5       0        0   
+  overlap        22       0        0   
+  sunk           18       0        0   
+  hover          77      65       44   land.speed, land.turn, land.pose, land.wheel0 ...
+  all          1072     382      242   FAIL
+
+courses (each vehicle driven by the player, frame for frame; allowed: 25 units or 2 % of the way, 2 degrees at the end)
+  vehicle            way  furthest   share   heading   
+  scorpion          1123      48.2    4.3%       5.2   FAIL
+  hellbender         946      49.3    5.2%       0.3   FAIL
+  stealthbender      786      42.4    5.4%       2.6   FAIL
+  goliath           1308       2.6    0.2%       0.1   pass
+  nemesis            989      11.6    1.2%       3.5   FAIL
+  paladin            459      22.3    4.9%       0.4   pass
+  spma               597       5.2    0.9%       0.0   pass
+  eradicator         184       3.9    2.1%       0.2   pass
+  leviathan          266      24.9    9.3%       0.8   pass
+  nightshade         836       0.2    0.0%       0.0   pass
+  manta             2913      48.1    1.7%       0.1   pass
+  viper             2496      24.9    1.0%       0.2   pass
+  scavenger         2438       5.7    0.2%       0.0   pass
+  darkwalker        1045       0.1    0.0%       0.0   pass
+  raptor            2241     110.2    4.9%       0.0   FAIL
+  cicada            3014     285.0    9.5%       0.5   FAIL
+  fury              2890      93.2    3.2%       0.0   FAIL
+  FAIL
+
+ragdoll (the player down from standing and from a run; allowed: the first body 10 units, any body 30)
+  232 frames as a ragdoll on both; b_Hips furthest apart 59.6, any body 92.7
+  FAIL
+
+physics as the reference: NOT CERTIFIED (calls fail, courses fail, ragdoll fail)
+```
+
+How to read it:
+- **calls**: a case is one situation run for some dozens of steps; it differs when any value of any step is off by
+  more than 1 % of its column's range in the reference. "by 5x" counts those off by five times that or more. A
+  body that tumbles after a hard landing follows the library for thirty steps and is elsewhere after sixty, and
+  counts as one differing case; so does a wheel that reports a slip of 0.005 where the library has 0. The groups
+  without a difference are the ones the layer was first built from (joint drives and limits, dominance, masses,
+  forces and damping, cooked boxes, bodies made inside one another).
+- **courses**: ten of seventeen stay within the tolerance. The cars with clamped tires (Scorpion, Hellbender,
+  Stealthbender) end 42 to 49 units from the reference after 800 to 1,100 units of driving. The Scorpion is
+  within a unit of the reference through its pull away to 770 units a second (both builds took the same branch
+  of the throttle code here), parts by 12 units while it brakes to a stand and rolls back, turned 2 degrees
+  otherwise, and the turn that follows takes it to 48. The three that fly differ before a key is pressed: with
+  a driver in they hover, and the Raptor's hover settles between 235 and 256 units up on the reference and
+  sinks to 214 on the layer; they are 60 apart when the course begins.
+- **ragdoll**: the hips 60 units apart at the worst, a limb 93.
+
 ## What is open
 
-- A Nightshade, a Darkwalker and a Manta follow the reference closely until they run onto a raised platform at
-  speed (`nightshade.txt`, `darkwalker.txt`, `manta.txt`); from there the two builds part by 130 to 190 units.
-  A wheel that meets a ledge is as the library's at the level of single calls; what the hovering hull does on the
-  platform's edge at that speed is not compared at that level yet.
-- Bodies that strike something at speed and glance off or stop (the Viper on a rock, the Scorpion and the
-  Hellbender on the site): which of the two happens is decided by a few units and a degree; the builds differ
-  there.
-- A Cicada lifting off from its hull gets a kick (6 degrees of roll) that the reference's does not; the flying
-  vehicles come down apart.
-- Ragdolls (`ragdoll.txt`: the player down from standing, up, and down from a run; 35 bodies). From standing the
-  two fall alike (the hips within 2 units for the first quarter second, the bodies' speeds 130 and 121 units/s at
-  their fastest) and lie with the hips 6 units apart and the limbs otherwise, up to 65; the reference's body
-  shifts 30 units over the two seconds after, the layer's over one. From a run at 300 units/s the hips come to
-  rest 43 apart after 115 units of tumbling. One thing is plainly different: while the body collapses onto its
-  feet, the reference's ankles stand on the ground (5.5 units up) and the layer's sink 8 units into it for a
-  quarter second (a body of 0.05 under thirty-four others: the solver of PhysX 3.4 does not hold it). Drives
-  (slerp too), dominance and joint limits follow the library at the level of single calls.
+In the order they would be taken:
+
+- **A standing car's small motions.** The game's throttle code branches on whether the car's speed ahead is
+  above zero (`UUTVehicleSimCar::UpdateVehicle`), and a standing car's is never exactly zero: on uneven ground the
+  reference's Scorpion keeps rocking (wheel loads 144 to 163 with a period of 0.7 s, the speed ahead swinging
+  1.3 units a second either way, for as long as it stands), the layer's comes to rest within a second. Which
+  branch the first frame of throttle takes then differs: 0.037 on the reference and 0.007 on the layer in the
+  run looked at, a yaw of three degrees as the reference's car leaves and 8 % less speed after 0.7 s; every later
+  difference of that course grows from there (seen on a platform of static meshes; on the certificate's
+  terrain course both builds took the same branch). On level ground both stand still, and so does a Scorpion-like body
+  on a level plane or a slope at the level of single calls (`rock`). What keeps the reference rocking on uneven
+  ground is not found: the next thing to look for.
+- **Braking a car with clamped tires to a stand, and what follows** (the Scorpion's course: 12 units and 2
+  degrees in the second after the brake).
+- **The hover of the flying vehicles** with a driver in and no key pressed (Raptor, Cicada, Fury: the heights
+  differ by 20 to 40 units within three seconds).
+- **Single calls that differ** (the certificate's table): the tires' reports and the landing steps of `tire`
+  and `hover` (a body that tumbles after a hard landing follows the library for thirty steps and is elsewhere
+  after sixty: the count is of whole cases), the loads wheels share on their stops (`heavy`, `stand`, `perch`),
+  slanted ledges (a wheel's ray meets the ledge's side in one step on one library and the next on the other),
+  stacks, strikes, sleep.
+- **Bodies that strike something at speed**: which of glancing off and stopping happens is decided by a few
+  units and a degree, so a course that reaches an obstacle a few units apart ends hundreds apart. The courses
+  avoid obstacles for that reason; the strike itself is compared in `strike` (7 of 9 cases differ).
+- **Ragdolls** (`ragdoll.txt`: the player down from standing, up, and down from a run; 35 bodies). From standing
+  the two fall alike and lie with the hips 6 units apart and the limbs otherwise, up to 65. While the body
+  collapses onto its feet, the reference's ankles stand on the ground and the layer's sink 8 units into it for
+  a quarter second (a body of 0.05 under thirty-four others: the solver of PhysX 3.4 does not hold it).
+- **A box body in a static hull** made there is parted gently in the reference's game and thrown at 6 m/s here
+  where the static thing is a hull on both sides; at the level of single calls both libraries throw it
+  (`sunk`). Turned box brushes are boxes on both sides now, which was most of it in the place it was seen.
+- Not compared at all: cloth, fluids, vehicle debris, rigid props in a level, a ragdoll on a death.
 
 ## The one change inside the library
 
