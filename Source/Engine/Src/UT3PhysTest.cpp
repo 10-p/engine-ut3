@@ -12,6 +12,8 @@
 	                                               (from 0) whose class name contains <name>, turned as that
 	                                               actor is. Beside a vehicle factory there is open ground; on
 	                                               it the factory's own vehicle stands
+	  tag <tag> <name> <n>                         records the n-th actor (from 0) of the map whose class name contains
+	                                               <name>: one the test did not make (a factory's own vehicle)
 	  drive <tag> <throttle> <steering> [<rise>]   a vehicle's inputs from then on; the vehicle is its own driver
 	  leave <tag>                                  the vehicle has no driver any more
 	  probe <tag> <half> <step>                    the static world under the actor, asked of the physics library:
@@ -19,6 +21,8 @@
 	                                               around where the actor was made, one record line each:
 	                                               G <tag> <dx> <dy> <z of the hit, or "none"> <shape type>
 	                                               <z of the engine's own trace of the world there>
+	  near <tag> <radius>                          the actors that collide within <radius> of the actor, one record line each:
+	                                               N <tag> <name> <x> <y> <z> <distance> <collides with actors> <physics>
 	  impulse <tag> <x> <y> <z>                    an impulse on the actor's body
 	  player <tag>                                 records what the first local player controls from then on: the
 	                                               pawn, or the vehicle it sits in or rides (needs a client run).
@@ -31,7 +35,7 @@
 	'#' starts a comment.
 
 	The record, one line per frame and recorded actor, in Unreal units:
-	  B <frame> <time> <tag> <x> <y> <z> <pitch> <yaw> <roll> <vx> <vy> <vz> <wx> <wy> <wz>
+	  B <frame> <time> <tag> <x> <y> <z> <pitch> <yaw> <roll> <vx> <vy> <vz> <wx> <wy> <wz> <awake>
 	and per wheel of a vehicle:
 	  W <frame> <time> <tag> <wheel> <on ground> <suspension position> <spin> <long slip> <lat slip>
 	    <contact force> <long impulse> <lat impulse> <suspension position asked for>
@@ -168,6 +172,48 @@ static void PhysTestRun( FPhysTestCommand& Command )
 			Entry.SpawnLocation = Location;
 			Entry.Throttle = Entry.Steering = Entry.Rise = 0.f;
 			GPhysTestActors.AddItem( Entry );
+		}
+	}
+	else if( T(0) == TEXT("tag") && T.Num() >= 4 )
+	{
+		AActor* Found = NULL;
+		INT Skip = appAtoi(*T(3));
+		for( FActorIterator It; It && !Found; ++It )
+		{
+			if( It->GetClass()->GetName().InStr( *T(2), FALSE, TRUE ) != INDEX_NONE && Skip-- == 0 )
+			{
+				Found = *It;
+			}
+		}
+		debugf( TEXT("PhysTest: tag %s is %s"), *T(1), Found ? *Found->GetName() : TEXT("NOTHING") );
+		if( Found )
+		{
+			FPhysTestActor Entry;
+			Entry.Tag = T(1);
+			Entry.Actor = Found;
+			Entry.bPlayer = FALSE;
+			Entry.bDrive = FALSE;
+			Entry.bMassLogged = FALSE;
+			Entry.SpawnLocation = Found->Location;
+			Entry.Throttle = Entry.Steering = Entry.Rise = 0.f;
+			GPhysTestActors.AddItem( Entry );
+		}
+	}
+	else if( T(0) == TEXT("near") && T.Num() >= 3 )
+	{
+		FPhysTestActor* Entry = PhysTestFind( T(1) );
+		const FLOAT Radius = appAtof(*T(2));
+		if( Entry && Entry->Actor )
+		{
+			for( FActorIterator It; It; ++It )
+			{
+				const FLOAT Dist = (It->Location - Entry->Actor->Location).Size();
+				if( *It != Entry->Actor && Dist <= Radius && (It->bCollideActors || It->CollisionComponent) )
+				{
+					PhysTestWrite( FString::Printf( TEXT("N %s %s %.1f %.1f %.1f %.1f %i %i"), *Entry->Tag, *It->GetName(), It->Location.X, It->Location.Y, It->Location.Z, Dist,
+						It->bCollideActors ? 1 : 0, (INT)It->Physics ) );
+				}
+			}
 		}
 	}
 	else if( T(0) == TEXT("drive") && T.Num() >= 4 )
@@ -435,9 +481,10 @@ void UT3PhysTestTick()
 				nActor->getLinearDamping(), nActor->getAngularDamping(), nActor->getMaxAngularVelocity(), (INT)nActor->getNbShapes() ) );
 		}
 #endif
-		PhysTestWrite( FString::Printf( TEXT("B %i %.4f %s %.3f %.3f %.3f %i %i %i %.3f %.3f %.3f %.4f %.4f %.4f"), GPhysTestFrame, Time, *Entry.Tag,
+		const UBOOL bAwake = Actor->CollisionComponent && Actor->CollisionComponent->RigidBodyIsAwake();
+		PhysTestWrite( FString::Printf( TEXT("B %i %.4f %s %.3f %.3f %.3f %i %i %i %.3f %.3f %.3f %.4f %.4f %.4f %i"), GPhysTestFrame, Time, *Entry.Tag,
 			Actor->Location.X, Actor->Location.Y, Actor->Location.Z, Actor->Rotation.Pitch, Actor->Rotation.Yaw, Actor->Rotation.Roll,
-			Actor->Velocity.X, Actor->Velocity.Y, Actor->Velocity.Z, AngVel.X, AngVel.Y, AngVel.Z ) );
+			Actor->Velocity.X, Actor->Velocity.Y, Actor->Velocity.Z, AngVel.X, AngVel.Y, AngVel.Z, bAwake ? 1 : 0 ) );
 		ASVehicle* Vehicle = Cast<ASVehicle>( Actor );
 		if( Vehicle )
 		{

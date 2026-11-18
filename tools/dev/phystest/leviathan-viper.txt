@@ -1,0 +1,5 @@
+# a factory's own Viper as it settles, and a Leviathan made on top of it while it still does: the Viper is awake
+# (its hover forces keep it so) and wakes the Leviathan, which is made asleep like every body
+0.2 tag V UTVehicle_Viper 0
+1.0 spawnat UTGameContent.UTVehicle_Leviathan_Content A VehicleFactory 2 80 150 300
+4.0 quit

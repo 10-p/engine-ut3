@@ -1,7 +1,8 @@
-# a Leviathan placed above flat ground beside a vehicle factory, woken by a small push so that it settles, then driven:
-# straight, turning, coasting, back, left alone
-1.0 spawnat UTGameContent.UTVehicle_Leviathan_Content A VehicleFactory 2 80 150 300
-2.0 impulse A 0 0 -1
+# map WAR-Torlan_Leviathan
+# the Leviathan that stands on its own factory's pad (the vehicle is some 1100 units across: VCTF-Sandstorm has no
+# clear ground that wide, and one made by the test in or beside something is thrown, on PhysX 2.7 as well): as it
+# settles, then driven: straight, turning, coasting, back, left alone
+0.3 tag A UTVehicle_Leviathan 0
 6.0 drive A 1 0
 8.0 drive A 1 1
 9.5 drive A 0 0

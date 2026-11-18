@@ -2,6 +2,7 @@
 # The scripted physics test (Source/Engine/Src/UT3PhysTest.cpp) on one build, for comparing the records of two.
 #   run.sh px  <script> [map]    the Linux build with the layer over PhysX 3.4 (run tree <work>/run/ut3-px)
 #   run.sh ref <script> [map]    the Windows reference build with PhysX 2.7, under wine (<work>/run/ut3-retail-ref)
+# The map is VCTF-Sandstorm unless the script has a line "# map <name>" or one is given here.
 # <script> is a file of this folder without ".txt". The record goes to <work>/.cache/px/<script>-<side>.log, the
 # run's own output beside it as .out. Both sides run a dedicated server with -benchmark (every frame the same
 # length; PHYSTEST_ARGS=-benchmarkfps=60 gives another length). NXCOMPAT_LOG=1 sends the messages of PhysX 3.4 and of the layer to the px run's output.
@@ -9,8 +10,11 @@
 # as the player ("player", "console", "hold": hoverboard.txt).
 set -u
 W=/home/ion/WorkUT3
-SIDE=$1; N=$2; MAP=${3:-VCTF-Sandstorm}
+SIDE=$1; N=$2
 S=$(dirname "$(readlink -f "$0")")/$N.txt
+# (a script names its map in a comment line "# map <name>"; a map on the command line goes first)
+MAP=${3:-$(sed -n 's/^# map \([A-Za-z0-9_-]*\).*/\1/p' "$S" | head -1)}
+MAP=${MAP:-VCTF-Sandstorm}
 OUT=$W/.cache/px; mkdir -p "$OUT"
 cd "$W"
 if [ "${PHYSTEST_CLIENT:-0}" = 1 ]; then MODE=; URL="$MAP?NumPlay=1?QuickStart=1"; else MODE=server; URL="$MAP?NumPlay=0"; fi
