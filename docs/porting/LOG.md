@@ -1835,3 +1835,8 @@ server (`GIsServer && !GIsClient`): its shader map is there, empty, and is not w
 a build without a compiler. With an empty local cache DM-CBP3-Radiant loads in 0.4 s and CDOM-CBP3-Enslaved, which
 has terrain, in 0.7 s, JB-Makoy in 1.4 s, each without a warning about a material and without writing a cache. (Where the compile does happen, on a
 client, it runs on every processor: "On several threads" in `analysis/hlsl-compiler.md`.)
+
+The other open item about the dedicated server, frames of 36 to 43 ms once in about every thirty at its 30 Hz
+tick, was the test's own logging (nine lines a frame, each flushed): the Linux server on DM-Deck with eight bots,
+logging as usual, made 1,151 frames of 33.27 to 33.55 ms in a row (the physics test's record of every frame's
+game time).
