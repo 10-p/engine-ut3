@@ -16,7 +16,7 @@
 	                                               <name>: one the test did not make (a factory's own vehicle)
 	  drive <tag> <throttle> <steering> [<rise>]   a vehicle's inputs from then on; the vehicle is its own driver
 	  leave <tag>                                  the vehicle has no driver any more
-	  probe <tag> <half> <step>                    the static world under the actor, asked of the physics library:
+	  probe <tag> <half> <step> [above]            the static world under the actor, asked of the physics library:
 	                                               rays straight down on a grid of <step> units out to <half>
 	                                               around where the actor was made, one record line each:
 	                                               G <tag> <dx> <dy> <z of the hit, or "none"> <shape type>
@@ -346,18 +346,20 @@ static void PhysTestRun( FPhysTestCommand& Command )
 		if( Entry && Entry->Actor && nScene )
 		{
 			const INT Half = appAtoi(*T(2)), Step = Max( appAtoi(*T(3)), 1 );
+			// (rays from so far above the place the actor was made, 1,500 unless given, down 2,500 past it)
+			const FLOAT Above = T.Num() >= 5 ? appAtof(*T(4)) : 1500.f, Length = Above + 2500.f;
 			const FVector Centre = Entry->SpawnLocation;
 			for( INT dy=-Half; dy<=Half; dy+=Step )
 			{
 				for( INT dx=-Half; dx<=Half; dx+=Step )
 				{
-					const FVector From = Centre + FVector( dx, dy, 1500.f );
+					const FVector From = Centre + FVector( dx, dy, Above );
 					NxRay nRay( U2NPosition(From), NxVec3( 0.f, 0.f, -1.f ) );
 					NxRaycastHit nHit;
-					NxShape* nShape = nScene->raycastClosestShape( nRay, NX_STATIC_SHAPES, nHit, 0xffffffff, 4000.f * U2PScale );
+					NxShape* nShape = nScene->raycastClosestShape( nRay, NX_STATIC_SHAPES, nHit, 0xffffffff, Length * U2PScale );
 					// the engine's own collision, which no physics library has a part in
 					FCheckResult Hit(1.f);
-					const UBOOL bMissed = GWorld->SingleLineCheck( Hit, NULL, From - FVector(0.f,0.f,4000.f), From, TRACE_World | TRACE_StopAtAnyHit * 0 );
+					const UBOOL bMissed = GWorld->SingleLineCheck( Hit, NULL, From - FVector(0.f,0.f,Length), From, TRACE_World | TRACE_StopAtAnyHit * 0 );
 					const FLOAT OwnZ = bMissed ? -99999.f : Hit.Location.Z;
 					if( nShape )
 					{

@@ -119,6 +119,10 @@ static void MakeGround( NxScene* Scene )
 	Scene->createActor( Desc );
 }
 
+static void MakeTerrain( NxScene* Scene );
+static void MakeRubGround( NxScene* Scene, int Kind, NxMaterial* Material, NxReal Friction );
+static NxConvexMesh* CookHull( const NxVec3* Points, int NumPoints );
+
 static void PrintVec( const NxVec3& V )
 {
 	printf( " %.5f %.5f %.5f", V.x, V.y, V.z );
@@ -1138,15 +1142,252 @@ static void RunRub( const char* Name, int Kind, NxReal Friction, const NxVec3& S
 		Step( Scene, StepLength );
 		const NxVec3 V = Actor->getLinearVelocity(), W = Actor->getAngularVelocity();
 		printf( "rub.%s %d %.4f %.4f %.4f %.4f\n", Name, s, V.z, V.x, W.x, W.y );
+		// (how high it rides and how far it has tipped forward)
+		printf( "rub.%s.pose %d %.4f %.4f %.4f\n", Name, s, Actor->getGlobalPosition().y, Actor->getGlobalOrientation().getColumn(2).y, V.y );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+/**
+ * The law of a box sliding on its face, one line per box: at the eighth step of a slide begun at 5, the speed lost
+ * in the step, the box's vertical speed, its turn about the axis across its way, how far it has tipped, and how
+ * high it rides: by its height, its length, the friction and its solver's iterations.
+ */
+static void RubLaw( const char* Name, NxReal Half, NxReal Length, NxReal Friction, NxU32 Iterations, NxReal Mass, int Ground = 0, bool bHull = false )
+{
+	const NxReal StepLength = 1.0f / 60.0f;
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 1 );
+	NxMaterialDesc MatDesc;
+	MatDesc.dynamicFriction = MatDesc.staticFriction = Friction;
+	MatDesc.restitution = 0.0f;
+	MatDesc.frictionCombineMode = NX_CM_MULTIPLY;
+	NxMaterial* Material = Scene->createMaterial( MatDesc );
+	MakeRubGround( Scene, Ground, Material, Friction );
+	NxBoxShapeDesc Box;
+	NxConvexShapeDesc HullShape;
+	Box.dimensions.set( 0.5f, Half, Length );
+	Box.materialIndex = Material->getMaterialIndex();
+	NxBodyDesc Body;
+	Body.mass = Mass;
+	Body.massSpaceInertia.set( Mass * ( Half * Half + Length * Length ) / 3.0f, Mass * ( 0.25f + Length * Length ) / 3.0f, Mass * ( 0.25f + Half * Half ) / 3.0f );
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = Iterations;
+	Body.sleepLinearVelocity = Body.sleepAngularVelocity = 0.0f;
+	NxActorDesc Desc;
+	if( bHull )
+	{
+		// (the same box as a cooked hull, as a vehicle's collision is)
+		NxVec3 Corners[8];
+		for( int c=0; c<8; c++ )
+		{
+			Corners[c].set( ( c & 1 ) ? Box.dimensions.x : -Box.dimensions.x, ( c & 2 ) ? Box.dimensions.y : -Box.dimensions.y, ( c & 4 ) ? Box.dimensions.z : -Box.dimensions.z );
+		}
+		HullShape.meshData = CookHull( Corners, 8 );
+		HullShape.materialIndex = Material->getMaterialIndex();
+		Desc.shapes.pushBack( &HullShape );
+	}
+	else
+	{
+		Desc.shapes.pushBack( &Box );
+	}
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, Half, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	for( int s=0; s<60; s++ )
+	{
+		Actor->wakeUp();
+		Step( Scene, StepLength );
+	}
+	Actor->setLinearVelocity( NxVec3( 0.0f, 0.0f, 5.0f ) );
+	NxReal Before = 5.0f;
+	for( int s=1; s<=8; s++ )
+	{
+		Before = Actor->getLinearVelocity().z;
+		Actor->wakeUp();
+		Step( Scene, StepLength );
+	}
+	const NxVec3 V = Actor->getLinearVelocity(), W = Actor->getAngularVelocity();
+	printf( "rublaw.%s 8 %.5f %.5f %.5f %.5f %.5f\n", Name, Before - V.z, V.y, W.x, Actor->getGlobalOrientation().getColumn(2).y, Actor->getGlobalPosition().y - Half );
+	GSdk->releaseScene( *Scene );
+}
+
+/**
+ * A box let down tipped onto the ground, with and without friction: how its pose comes back level step by step
+ * against the velocities the library reports (whether the velocity reported is the one the pose moves with).
+ */
+static void RubTip( const char* Name, NxReal Tip, NxReal Friction, NxReal Sink, int Ground = 0, bool bHull = false )
+{
+	const NxReal StepLength = 1.0f / 60.0f;
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 1 );
+	NxMaterialDesc MatDesc;
+	MatDesc.dynamicFriction = MatDesc.staticFriction = Friction;
+	MatDesc.restitution = 0.0f;
+	MatDesc.frictionCombineMode = NX_CM_MULTIPLY;
+	NxMaterial* Material = Scene->createMaterial( MatDesc );
+	MakeRubGround( Scene, Ground, Material, Friction );
+	NxBoxShapeDesc Box;
+	NxConvexShapeDesc HullShape;
+	Box.dimensions.set( 0.5f, 0.25f, 1.0f );
+	Box.materialIndex = Material->getMaterialIndex();
+	NxBodyDesc Body;
+	Body.mass = 10.0f;
+	Body.massSpaceInertia.set( 10.0f * ( 0.0625f + 1.0f ) / 3.0f, 10.0f * 1.25f / 3.0f, 10.0f * 0.3125f / 3.0f );
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = 8;
+	Body.sleepLinearVelocity = Body.sleepAngularVelocity = 0.0f;
+	NxActorDesc Desc;
+	if( bHull )
+	{
+		// (the same box as a cooked hull, as a vehicle's collision is)
+		NxVec3 Corners[8];
+		for( int c=0; c<8; c++ )
+		{
+			Corners[c].set( ( c & 1 ) ? Box.dimensions.x : -Box.dimensions.x, ( c & 2 ) ? Box.dimensions.y : -Box.dimensions.y, ( c & 4 ) ? Box.dimensions.z : -Box.dimensions.z );
+		}
+		HullShape.meshData = CookHull( Corners, 8 );
+		HullShape.materialIndex = Material->getMaterialIndex();
+		Desc.shapes.pushBack( &HullShape );
+	}
+	else
+	{
+		Desc.shapes.pushBack( &Box );
+	}
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	// (tipped about the axis across, the front corner Sink below the rest depth, the rear one above it)
+	Desc.globalPose.M.rotX( Tip );
+	Desc.globalPose.t.set( 0.0f, 0.25f - 0.05f - Sink, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	for( int s=1; s<=12; s++ )
+	{
+		const NxReal TiltBefore = Actor->getGlobalOrientation().getColumn(2).y, YBefore = Actor->getGlobalPosition().y;
+		Actor->wakeUp();
+		Step( Scene, StepLength );
+		const NxVec3 V = Actor->getLinearVelocity(), W = Actor->getAngularVelocity();
+		const NxReal Tilt = Actor->getGlobalOrientation().getColumn(2).y, Y = Actor->getGlobalPosition().y;
+		// (what the pose did in the step, as speeds, beside what is reported)
+		printf( "rubtip.%s %d %.5f %.5f %.5f %.5f %.5f %.5f\n", Name, s, Y, Tilt, V.y, ( Y - YBefore ) / StepLength, W.x, ( Tilt - TiltBefore ) / StepLength );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+/**
+ * Friction at one point: a ball that can spin, sliding (and spinning) on the ground. From one step's change of its
+ * speed and spin the friction impulse is read off whole: along and across, against the limit friction times load.
+ * Line per step: the speed along x and z, the spin about x and z, and the height.
+ */
+static void RubPoint( const char* Name, NxReal Friction, const NxVec3& Speed, const NxVec3& Spin, NxReal Radius, NxU32 Iterations )
+{
+	const NxReal StepLength = 1.0f / 60.0f;
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 1 );
+	NxMaterialDesc MatDesc;
+	MatDesc.dynamicFriction = MatDesc.staticFriction = Friction;
+	MatDesc.restitution = 0.0f;
+	MatDesc.frictionCombineMode = NX_CM_MULTIPLY;
+	NxMaterial* Material = Scene->createMaterial( MatDesc );
+	NxPlaneShapeDesc Plane;
+	Plane.normal.set( 0.0f, 1.0f, 0.0f );
+	Plane.materialIndex = Material->getMaterialIndex();
+	NxActorDesc GroundDesc;
+	GroundDesc.shapes.pushBack( &Plane );
+	Scene->createActor( GroundDesc );
+	NxSphereShapeDesc Ball;
+	Ball.radius = Radius;
+	Ball.materialIndex = Material->getMaterialIndex();
+	NxBodyDesc Body;
+	Body.mass = 10.0f;
+	const NxReal I = 0.4f * 10.0f * Radius * Radius;
+	Body.massSpaceInertia.set( I, I, I );
+	Body.angularDamping = 0.0f;
+	Body.maxAngularVelocity = 1000.0f;
+	Body.solverIterationCount = Iterations;
+	Body.sleepLinearVelocity = Body.sleepAngularVelocity = 0.0f;
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Ball );
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, Radius - 0.05f, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	for( int s=0; s<30; s++ )
+	{
+		Actor->wakeUp();
+		Step( Scene, StepLength );
+	}
+	Actor->setLinearVelocity( Speed );
+	Actor->setAngularVelocity( Spin );
+	for( int s=1; s<=12; s++ )
+	{
+		Actor->wakeUp();
+		Step( Scene, StepLength );
+		const NxVec3 V = Actor->getLinearVelocity(), W = Actor->getAngularVelocity();
+		printf( "rubpoint.%s %d %.5f %.5f %.5f %.5f %.5f\n", Name, s, V.x, V.z, W.x, W.z, Actor->getGlobalPosition().y );
 	}
 	GSdk->releaseScene( *Scene );
 }
 
 static void CaseRub()
 {
+	//			name				friction	speed							spin							radius	iterations
+	RubPoint( "slide",				0.7f,		NxVec3( 0.0f, 0.0f, 5.0f ),		NxVec3( 0.0f, 0.0f, 0.0f ),		0.5f,	8 );
+	RubPoint( "slide.askew",		0.7f,		NxVec3( 3.0f, 0.0f, 4.0f ),		NxVec3( 0.0f, 0.0f, 0.0f ),		0.5f,	8 );
+	RubPoint( "slide.diagonal",		0.7f,		NxVec3( 3.5355f, 0.0f, 3.5355f ),	NxVec3( 0.0f, 0.0f, 0.0f ),		0.5f,	8 );
+	RubPoint( "slide.x",			0.7f,		NxVec3( 5.0f, 0.0f, 0.0f ),		NxVec3( 0.0f, 0.0f, 0.0f ),		0.5f,	8 );
+	RubPoint( "slide.slow",			0.7f,		NxVec3( 0.0f, 0.0f, 0.5f ),		NxVec3( 0.0f, 0.0f, 0.0f ),		0.5f,	8 );
+	RubPoint( "slide.slippery",		0.3f,		NxVec3( 0.0f, 0.0f, 5.0f ),		NxVec3( 0.0f, 0.0f, 0.0f ),		0.5f,	8 );
+	RubPoint( "slide.iter1",		0.7f,		NxVec3( 0.0f, 0.0f, 5.0f ),		NxVec3( 0.0f, 0.0f, 0.0f ),		0.5f,	1 );
+	RubPoint( "slide.iter4",		0.7f,		NxVec3( 0.0f, 0.0f, 5.0f ),		NxVec3( 0.0f, 0.0f, 0.0f ),		0.5f,	4 );
+	RubPoint( "spin",				0.7f,		NxVec3( 0.0f, 0.0f, 0.0f ),		NxVec3( 20.0f, 0.0f, 0.0f ),	0.5f,	8 );
+	RubPoint( "spin.askew",			0.7f,		NxVec3( 0.0f, 0.0f, 0.0f ),		NxVec3( 12.0f, 0.0f, 16.0f ),	0.5f,	8 );
+	RubPoint( "roll",				0.7f,		NxVec3( 0.0f, 0.0f, 5.0f ),		NxVec3( 10.0f, 0.0f, 0.0f ),	0.5f,	8 );
+	RubPoint( "small",				0.7f,		NxVec3( 0.0f, 0.0f, 5.0f ),		NxVec3( 0.0f, 0.0f, 0.0f ),		0.2f,	8 );
+
+	//		name			tip			friction	sink
+	RubTip( "level.deep",	0.0f,		0.0f,		0.01f );
+	RubTip( "tipped",		0.01f,		0.0f,		0.0f );
+	RubTip( "tipped.rough",	0.01f,		0.7f,		0.0f );
+	RubTip( "tipped.more",	0.03f,		0.0f,		0.0f );
+	// (on each kind of static ground the engine makes, and as a hull: 1 terrain, 2 a mesh, 3 a box, 4 a hull)
+	static const char* Grounds[] = { "plane", "terrain", "mesh", "box", "hull" };
+	for( int g=1; g<5; g++ )
+	{
+		for( int h=0; h<2; h++ )
+		{
+			char Name[64];
+			sprintf( Name, "%s%s.level.deep", Grounds[g], h ? ".hull" : "" );
+			RubTip( Name, 0.0f, 0.0f, 0.01f, g, h != 0 );
+			sprintf( Name, "%s%s.tipped", Grounds[g], h ? ".hull" : "" );
+			RubTip( Name, 0.01f, 0.0f, 0.0f, g, h != 0 );
+			sprintf( Name, "%s%s.tipped.rough", Grounds[g], h ? ".hull" : "" );
+			RubTip( Name, 0.01f, 0.7f, 0.0f, g, h != 0 );
+			sprintf( Name, "%s%s.base", Grounds[g], h ? ".hull" : "" );
+			RubLaw( Name, 0.25f, 1.0f, 0.7f, 8, 10.0f, g, h != 0 );
+			sprintf( Name, "%s%s.short", Grounds[g], h ? ".hull" : "" );
+			RubLaw( Name, 0.25f, 0.5f, 0.7f, 8, 10.0f, g, h != 0 );
+			sprintf( Name, "%s%s.slippery", Grounds[g], h ? ".hull" : "" );
+			RubLaw( Name, 0.25f, 1.0f, 0.3f, 8, 10.0f, g, h != 0 );
+		}
+	}
+	RubLaw( "hull.base.onplane",	0.25f,	1.0f,	0.7f,	8,	10.0f,	0,	true );
+
+	//		name				half	length	friction	iterations	mass
+	RubLaw( "base",				0.25f,	1.0f,	0.7f,		8,			10.0f );
+	RubLaw( "low",				0.1f,	1.0f,	0.7f,		8,			10.0f );
+	RubLaw( "tall",				0.5f,	1.0f,	0.7f,		8,			10.0f );
+	RubLaw( "taller",			1.0f,	1.0f,	0.7f,		8,			10.0f );
+	RubLaw( "short",			0.25f,	0.5f,	0.7f,		8,			10.0f );
+	RubLaw( "long",				0.25f,	2.0f,	0.7f,		8,			10.0f );
+	RubLaw( "slippery",			0.25f,	1.0f,	0.3f,		8,			10.0f );
+	RubLaw( "rough",			0.25f,	1.0f,	1.0f,		8,			10.0f );
+	RubLaw( "iter4",			0.25f,	1.0f,	0.7f,		4,			10.0f );
+	RubLaw( "iter16",			0.25f,	1.0f,	0.7f,		16,			10.0f );
+	RubLaw( "iter1",			0.25f,	1.0f,	0.7f,		1,			10.0f );
+	RubLaw( "heavy",			0.25f,	1.0f,	0.7f,		8,			100.0f );
+
 	//		name				kind	friction	speed							push
 	RunRub( "face",				0,		0.7f,		NxVec3( 0.0f, 0.0f, 5.0f ),		0.0f );
 	RunRub( "face.slippery",	0,		0.3f,		NxVec3( 0.0f, 0.0f, 5.0f ),		0.0f );
+	RunRub( "face.rough",		0,		1.0f,		NxVec3( 0.0f, 0.0f, 5.0f ),		0.0f );
 	RunRub( "face.askew",		0,		0.7f,		NxVec3( 3.0f, 0.0f, 4.0f ),		0.0f );
 	RunRub( "feet",				1,		0.7f,		NxVec3( 0.0f, 0.0f, 5.0f ),		0.0f );
 	RunRub( "feet.across",		1,		0.7f,		NxVec3( 5.0f, 0.0f, 0.0f ),		0.0f );
@@ -3091,6 +3332,77 @@ static void MakeTerrain( NxScene* Scene )
 	// (the field's middle under the scene's origin: rows run along x, columns along -z)
 	Desc.globalPose.t.set( -8.0f * 1.28f, 0.0f, 8.0f * 1.28f );
 	Scene->createActor( Desc );
+}
+
+/** Static ground of a kind for the rubbing cases, its top at height 0, of this material (the default one too). */
+static void MakeRubGround( NxScene* Scene, int Kind, NxMaterial* Material, NxReal Friction )
+{
+	static bool bCooking = false;
+	if( !bCooking )
+	{
+		COOKING(NxInitCooking)( NULL, &GOutput );
+		bCooking = true;
+	}
+	NxMaterial* Default = Scene->getMaterialFromIndex( 0 );
+	Default->setStaticFriction( Friction );
+	Default->setDynamicFriction( Friction );
+	Default->setRestitution( 0.0f );
+	Default->setFrictionCombineMode( NX_CM_MULTIPLY );
+	static const NxVec3 Slab[] =
+	{
+		NxVec3( -10.0f, -2.0f, -10.0f ), NxVec3( 10.0f, -2.0f, -10.0f ), NxVec3( 10.0f, -2.0f, 10.0f ), NxVec3( -10.0f, -2.0f, 10.0f ),
+		NxVec3( -10.0f, 0.0f, -10.0f ), NxVec3( 10.0f, 0.0f, -10.0f ), NxVec3( 10.0f, 0.0f, 10.0f ), NxVec3( -10.0f, 0.0f, 10.0f ),
+	};
+	NxPlaneShapeDesc Plane;
+	NxBoxShapeDesc GroundBox;
+	NxConvexShapeDesc GroundHull;
+	NxTriangleMeshShapeDesc GroundMesh;
+	NxActorDesc GroundDesc;
+	if( Kind == 1 )
+	{
+		MakeTerrain( Scene );
+		return;
+	}
+	if( Kind == 0 )
+	{
+		Plane.normal.set( 0.0f, 1.0f, 0.0f );
+		Plane.materialIndex = Material->getMaterialIndex();
+		GroundDesc.shapes.pushBack( &Plane );
+	}
+	else if( Kind == 3 )
+	{
+		GroundBox.dimensions.set( 10.0f, 1.0f, 10.0f );
+		GroundBox.materialIndex = Material->getMaterialIndex();
+		GroundDesc.shapes.pushBack( &GroundBox );
+		GroundDesc.globalPose.t.set( 0.0f, -1.0f, 0.0f );
+	}
+	else if( Kind == 4 )
+	{
+		GroundHull.meshData = CookHull( Slab, 8 );
+		GroundHull.materialIndex = Material->getMaterialIndex();
+		GroundDesc.shapes.pushBack( &GroundHull );
+	}
+	else
+	{
+		static const NxU32 Tris[] = { 4, 6, 5,  4, 7, 6 };
+		NxTriangleMeshDesc MeshDesc;
+		MeshDesc.numVertices = 8;
+		MeshDesc.numTriangles = 2;
+		MeshDesc.pointStrideBytes = sizeof(NxVec3);
+		MeshDesc.triangleStrideBytes = 3 * sizeof(NxU32);
+		MeshDesc.points = Slab;
+		MeshDesc.triangles = Tris;
+		FMemoryStream MeshData;
+		if( !COOKING(NxCookTriangleMesh)( MeshDesc, MeshData ) )
+		{
+			fprintf( stderr, "the ground did not cook\n" );
+			exit( 2 );
+		}
+		GroundMesh.meshData = GSdk->createTriangleMesh( MeshData );
+		GroundMesh.materialIndex = Material->getMaterialIndex();
+		GroundDesc.shapes.pushBack( &GroundMesh );
+	}
+	Scene->createActor( GroundDesc );
 }
 
 static void RunStack( const char* Name, int Kind, NxReal LightMass, NxReal HeavyMass, NxU32 Iterations, bool bTerrain = false )

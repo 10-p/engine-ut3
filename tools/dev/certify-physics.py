@@ -9,7 +9,8 @@ Three parts, each against the reference (PhysX 2.7), each with its tolerance sta
             gravity a hundred-thousandth off (compare.py --spread). Listed by group, what bodies do apart from what
             wheels and contacts report (both count), with how many of the differing cases are off by five times
             what is allowed or more.
-  courses   tools/dev/phystest/drive-<vehicle>.txt: each vehicle driven by the player in its seat on both builds,
+  courses   tools/dev/phystest/drive-<vehicle>.txt and torlan-<vehicle>.txt: each vehicle driven by the player in
+            its seat on both builds, on the open ground of vCTF-Sandstorm and the plain of WAR-Torlan,
             frame for frame. A course passes when the two are never further apart than 25 units, 2 % of the way
             driven, or the reference from itself when started a tenth of a unit away (run.sh refn), whichever is
             most at that frame, and end within 2 degrees of heading (or the reference's own difference).
@@ -31,6 +32,7 @@ CALLS = os.path.join(WORK, '.cache', 'physcall', 'certify-calls.txt')
 VEHICLES = ['scorpion', 'hellbender', 'stealthbender', 'goliath', 'nemesis', 'paladin', 'spma', 'eradicator', 'leviathan',
             'nightshade', 'manta', 'viper', 'scavenger', 'darkwalker', 'raptor', 'cicada', 'fury']
 COURSE_FROM = 3.2       # seconds: the vehicle is made at 3.0
+COURSE_SETS = ['drive', 'torlan']   # drive-<vehicle>.txt (vCTF-Sandstorm, short) and torlan-<vehicle>.txt (WAR-Torlan, long)
 COURSE_APART, COURSE_SHARE, COURSE_HEADING = 25.0, 0.02, 2.0
 HIPS_APART, BODY_APART = 10.0, 30.0
 
@@ -96,8 +98,9 @@ def courses(keep):
     print('  reference from itself started a tenth of a unit away, whichever is most; %g degrees at the end, or the reference\'s own)' % COURSE_HEADING)
     print('  %-14s %7s %9s %7s %9s %9s %9s   %s' % ('vehicle', 'way', 'furthest', 'share', 'own', 'heading', 'own', ''))
     passed = True
-    for vehicle in VEHICLES:
-        name = 'drive-' + vehicle
+    for vehicle, name in [(v, s + '-' + v) for s in COURSE_SETS for v in VEHICLES]:
+        if name.startswith('torlan-') and vehicle == VEHICLES[0]:
+            print('  (the same on the plain of WAR-Torlan: longer, faster, with landings)')
         if not keep:
             for side in ('px', 'ref', 'refn'):
                 run(['tools/dev/phystest/run.sh', side, name], {'PHYSTEST_CLIENT': '1'})
