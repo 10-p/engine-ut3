@@ -1810,3 +1810,14 @@ comparison and the filtering done by the hardware, and retail's shader cache hol
   quality buckets took it from 4,946 to 4,953 pairs, the last eight runs found nothing new.
 - In a page (Chromium, WebGL 2 on ANGLE) a vehicle called up in a match has its shadow on the floor with the
   hardware filter and none with `-NOHWPCF`; the browser's console has no WebGL error.
+
+## Texture levels a page kept twice
+
+OpenGL ES and WebGL give no texture level back, and streaming copies the levels a texture has into the larger
+texture that replaces it (`RHICopyMipToMipAsync`): so the renderer kept every level it was given, of every
+texture, in memory beside the card's copy. Nothing else reads a level (the engine's other locks all write). In a
+page a texture only ever streams in, and one that has all its levels is never replaced: the engine now says at
+creation whether a texture's levels may be copied later (`TexCreate_LevelsCopiedLater`: a streamed texture that
+can still change), and the renderer keeps levels for those only. A spectator's view of DM-Deck through OpenGL ES
+with the textures encoded again (`-gles -gltranscode=etc2`, the page's rules): 859 MB resident before, 749 MB
+now, the frames equal to the pixel; a bot match under `-glcheck` reads no level that was not kept.

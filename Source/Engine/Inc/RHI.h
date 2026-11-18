@@ -485,6 +485,9 @@ enum ETextureCreateFlags
 	TexCreate_Dynamic				= 1<<6,
 	// Texture that didn't go through the offline cooker
 	TexCreate_Uncooked				= 1<<7,
+	// Texture whose levels may be copied into a texture that replaces it (streaming: RHICopyMipToMipAsync). A
+	// renderer that cannot read a texture back keeps what such a texture was filled with, and nothing of others.
+	TexCreate_LevelsCopiedLater		= 1<<8,
 };
 
 /** Flags used for targetable surface creation */

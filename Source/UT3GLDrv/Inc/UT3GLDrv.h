@@ -460,6 +460,8 @@ public:
 
 	/** With -glcheck: a checksum of what each level was last filled with (key: face and level), to check reads. */
 	TMap<DWORD,DWORD> UploadedCrcs;
+	/** Its levels may be read again (TexCreate_LevelsCopiedLater, a dynamic texture): only then are they kept. */
+	UBOOL	bKeepsLevels;
 	/** GOpenGLES: what each level was last filled with, by (face target << 8) | level; read locks are served from it. */
 	TMap<DWORD,TArray<BYTE>*> FilledLevels;
 

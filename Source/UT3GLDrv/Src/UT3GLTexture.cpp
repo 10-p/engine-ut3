@@ -26,6 +26,7 @@ FOpenGLTextureBase::FOpenGLTextureBase(GLenum InTarget,UINT InSizeX,UINT InSizeY
 ,	NumMips(Max<UINT>(InNumMips,1))
 ,	bSRGB((Flags & TexCreate_SRGB) != 0)
 ,	bDynamic((Flags & TexCreate_Dynamic) != 0)
+,	bKeepsLevels((Flags & (TexCreate_LevelsCopiedLater | TexCreate_Dynamic)) != 0)
 {
 	const FOpenGLFormat& GLFormat = GOpenGLFormats[Format];
 	if( !GLFormat.InternalFormat )
@@ -162,6 +163,10 @@ void* FOpenGLTextureBase::Lock(GLenum FaceTarget,UINT MipIndex,UBOOL bIsDataBein
 		}
 		else
 		{
+			if( !bKeepsLevels && OPENGL_CHECKING )
+			{
+				debugf(NAME_Warning,TEXT("glcheck: level %u of a %ux%u %s texture is read and the texture was not made to be read"),MipIndex,SizeX,SizeY,GPixelFormats[Format].Name);
+			}
 			appMemzero(&NewLock->Data(0),MipBytes);
 		}
 	}
@@ -220,7 +225,7 @@ void FOpenGLTextureBase::Unlock(GLenum FaceTarget,UINT MipIndex)
 				const UINT MipSizeX = Max<UINT>(SizeX >> MipIndex,1);
 				const UINT MipSizeY = Max<UINT>(SizeY >> MipIndex,1);
 				GOpenGLRHI->BindScratchTexture(Target,Texture);
-				if( GOpenGLES || GOpenGLTranscode )
+				if( (GOpenGLES || GOpenGLTranscode) && bKeepsLevels )
 				{
 					// kept for read locks: the driver gives nothing back
 					const DWORD LevelKey = (FaceTarget << 8) | MipIndex;

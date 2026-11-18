@@ -1006,6 +1006,13 @@ void FTexture2DResource::InitRHI()
 		TexCreateFlags |= TexCreate_NoMipTail;
 	}
 
+	// (a streamed texture that can still change its levels is copied from when it does; one that streams in only
+	// and has them all stays as it is)
+	if( Owner->bIsStreamable && !(GRHITextureStreamingOnlyStreamsIn && Owner->RequestedMips >= Owner->Mips.Num()) )
+	{
+		TexCreateFlags |= TexCreate_LevelsCopiedLater;
+	}
+
 	// create texture with ResourceMem data when available
 	Texture2DRHI	= RHICreateTexture2D( SizeX, SizeY, Owner->Format, Owner->RequestedMips, TexCreateFlags, ResourceMem );
 	TextureRHI		= Texture2DRHI;
@@ -1238,6 +1245,10 @@ void FTexture2DResource::UpdateMipCount()
 	if( Owner->MipTailBaseIdx == -1 )
 	{
 		TexCreateFlags |= TexCreate_NoMipTail;
+	}
+	if( !(GRHITextureStreamingOnlyStreamsIn && Owner->RequestedMips >= Owner->Mips.Num()) )
+	{
+		TexCreateFlags |= TexCreate_LevelsCopiedLater;
 	}
 	IntermediateTextureRHI = RHICreateTexture2D( SizeX, SizeY, Owner->Format, Owner->RequestedMips, TexCreateFlags, NULL );
 
