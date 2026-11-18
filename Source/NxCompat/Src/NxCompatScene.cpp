@@ -1250,12 +1250,11 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 			Wheels[i]->StopPass();
 		}
 		// What the hull rubs with is seen in the last pass alone, and there by the tires that end a velocity
-		// outright (the clamped model) and by the tire of the body's first wheel; the other tires have had their
-		// pass by then (physcall skid: a body whose hull rubs pulls away as on PhysX 2.7 with clamped tires, and
-		// one on soft tires is held as there).
+		// outright (the clamped model); the other tires have had their pass by then (physcall skid: a body whose
+		// hull rubs pulls away as on PhysX 2.7 with clamped tires).
 		for( size_t i=Wheels.size(); i-- > 0; )
 		{
-			if( Pass != Wheels[i]->Actor->HullRubPass || !(Wheels[i]->bTireClamped || WheelFirst[i]) )
+			if( Pass != Wheels[i]->Actor->HullRubPass || !Wheels[i]->bTireClamped )
 			{
 				Wheels[i]->TirePass( Pass, false );
 			}
@@ -1269,7 +1268,7 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 		}
 		for( size_t i=Wheels.size(); i-- > 0; )
 		{
-			if( Pass == Wheels[i]->Actor->HullRubPass && (Wheels[i]->bTireClamped || WheelFirst[i]) )
+			if( Pass == Wheels[i]->Actor->HullRubPass && Wheels[i]->bTireClamped )
 			{
 				Wheels[i]->TirePass( Pass, false );
 			}
