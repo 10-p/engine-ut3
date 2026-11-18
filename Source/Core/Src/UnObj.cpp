@@ -4,6 +4,7 @@
 =============================================================================*/
 
 #include "CorePrivate.h"
+#include "FConfigCacheIni.h"
 
 #if PS3
 #include "../../PS3/Inc/FMallocPS3.h"
@@ -2720,6 +2721,16 @@ void UObject::SaveConfig( QWORD Flags, const TCHAR* InFilename )
 		Section = FString::Printf(TEXT("%s %s"), *GetName(), *GetClass()->GetName());
 	}
 
+	// Whether this call changes what the file holds is watched: one that changes nothing (a game saves its
+	// settings again at every match's start) has nothing to write, and nothing to load back into the class, its
+	// child classes and their instances, which is a walk over every object.
+	FConfigFile* ConfigFile = GConfig->FindConfigFile( *Filename );
+	const UBOOL bWasDirty = ConfigFile ? ConfigFile->Dirty : TRUE;
+	if( ConfigFile )
+	{
+		ConfigFile->Dirty = FALSE;
+	}
+
 	for ( UProperty* Property = GetClass()->ConfigLink; Property; Property = Property->ConfigLinkNext )
 	{
 		if( (Property->PropertyFlags & Flags) == Flags )
@@ -2747,17 +2758,38 @@ void UObject::SaveConfig( QWORD Flags, const TCHAR* InFilename )
 			UArrayProperty* Array   = Cast<UArrayProperty>( Property );
 			if( Array )
 			{
-				TMultiMap<FString,FString>* Sec = GConfig->GetSectionPrivate( *Section, 1, 0, *Filename );
-				check(Sec);
-				Sec->Remove( *Key );
 				FArray* Ptr		= (FArray*)((BYTE*)this + Property->Offset);
 				const INT Size	= Array->Inner->ElementSize;
+				TArray<FString> NewValues;
 				for( INT i=0; i<Ptr->Num(); i++ )
 				{
 					FString	Buffer;
 					BYTE*	Dest = (BYTE*)Ptr->GetData() + i*Size;
 					Array->Inner->ExportTextItem( Buffer, Dest, Dest, this, 0 );
-					Sec->Add( *Key, *Buffer );
+					NewValues.AddItem( Buffer );
+				}
+				// (the section is only taken for writing, which marks the file changed, when the array differs
+				// from what it holds)
+				TMultiMap<FString,FString>* Held = GConfig->GetSectionPrivate( *Section, 0, 1, *Filename );
+				TArray<FString> HeldValues;
+				if( Held )
+				{
+					Held->MultiFind( *Key, HeldValues, TRUE );
+				}
+				UBOOL bSameArray = Held != NULL && HeldValues.Num() == NewValues.Num();
+				for( INT i=0; i<NewValues.Num() && bSameArray; i++ )
+				{
+					bSameArray = appStrcmp( *HeldValues(i), *NewValues(i) ) == 0;
+				}
+				if( !bSameArray )
+				{
+					TMultiMap<FString,FString>* Sec = GConfig->GetSectionPrivate( *Section, 1, 0, *Filename );
+					check(Sec);
+					Sec->Remove( *Key );
+					for( INT i=0; i<NewValues.Num(); i++ )
+					{
+						Sec->Add( *Key, *NewValues(i) );
+					}
 				}
 			}
 			else
@@ -2795,6 +2827,24 @@ void UObject::SaveConfig( QWORD Flags, const TCHAR* InFilename )
 				}
 			}
 		}
+	}
+
+	if( !ConfigFile )
+	{
+		ConfigFile = GConfig->FindConfigFile( *Filename );
+	}
+	const UBOOL bChanged = ConfigFile ? ConfigFile->Dirty : TRUE;
+	if( ConfigFile )
+	{
+		ConfigFile->Dirty = bChanged || bWasDirty;
+	}
+	if( !bChanged )
+	{
+		if( bWasDirty )
+		{
+			GConfig->Flush( 0 );
+		}
+		return;
 	}
 
 	GConfig->Flush( 0 );

@@ -34,6 +34,8 @@ under "Leads".
 | The binding of the draw before is tried first, saving a map look-up a draw | SimpleGL | demo 46.2 to 49.4 fps |
 | A page's file layer reads a streamed package in parts, with the file's handle kept open (earlier: the whole package into memory at its first read) | the page, both renderers | `LOG.md`, "Textures that arrive while the game runs" |
 | A match's character packages wait for their files without stopping the game | the page, both renderers | `LOG.md`, "The first seconds of a first visit" |
+| The page's cache thread forces a written package to disk in a moment without reads, writes in turns of 16 ms and joins a download in turns (it flushed after every write, 30 to 195 ms with the thread held) | the page, a first visit | with the next row: the frames over 60 ms in a first visit's first eight seconds from 13 (2.08 s in all) to 8 (1.22 s), in a browser window with ANGLE's OpenGL backend |
+| `UObject::SaveConfig` that changes nothing in the ini writes nothing and loads nothing back (it wrote the file and reloaded the class's and every child class's defaults each time; the game saves its settings at every match's start) | every platform; a returning visit | measured with the row above; on a first visit the ini is new, the save does change it, and the reload stays (0.25 s) |
 
 ## Leads
 
@@ -49,8 +51,9 @@ under "Leads".
 | A simple renderer's written programs (particles, terrain, trees) set every uniform on every draw, and each call looks its location up (`webglGetUniformLocation`, 1%) | SimpleGL | the comparison the mobile programs now make, per uniform |
 | UT3GL sends the whole register array of a stage whenever one register changed (`uniform4fv`, 1.5%) | UT3GL | only the range that changed; small |
 | Reads of streamed textures and packages are on the engine's thread (`callSync`, 2.5 to 3.4% during the demo; more in a level's first seconds) | the page, both | an IO thread, which needs the page's file layer to serve a second reader |
-| The page's cache thread flushes each stored package (30 to 195 ms), and a read that arrives then waits | the page, a first visit | reads served by another thread than the one that writes |
-| Shader programs linked at their first draw are 30% of a first visit's slow frames, `UObject::LoadConfig` of what a match spawns 13% | UT3GL (links), both (config) | the shipped pair list covers more; config values read once per class |
+| Reads still wait for the page's cache thread while it takes downloads in (13% of a first visit's slow frames now) | the page, a first visit | reads served by another thread than the one that writes |
+| The first save of a game class's config on a fresh profile reloads every child class's defaults: 0.25 s in `UObject::LoadConfig` | every platform, first start | reload only the properties that were saved |
+| Shader programs asked about at their first draw: 12% of a first visit's slow frames where the browser compiles in parallel (`KHR_parallel_shader_compile`: the draw is left out meanwhile), 30% where it does not and the frame is held (headless Chromium on Vulkan) | UT3GL | the shipped pair list covers more; where the browser cannot say whether a program is ready, leave the draw out for a few frames before asking |
 
 ## Tried, not kept
 

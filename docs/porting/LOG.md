@@ -1983,3 +1983,24 @@ What is left is not the renderer's code. WebGL 1 has no occlusion queries, so th
 view's frustum, 2,650 draws a frame where it draws a few hundred with queries, and still runs the depth-only pass
 and the light passes whose draws are then dropped. The owner parked SimpleGL here.
 
+## A first visit, in a browser that compiles shaders in parallel
+
+The headless browser of the tests has no `KHR_parallel_shader_compile`, so there a program that is not ready
+holds the frame; a browser window with ANGLE's OpenGL backend has it, as people's browsers do, and is the truer
+picture of a first visit's first seconds. Its frames over 60 ms in the first eight seconds: 13, 2.08 s in all,
+41% of it reads waiting for the page's cache thread, 27% a `SaveConfig` from script.
+
+- The cache thread flushed every package after writing it, 30 to 195 ms with the thread held. A written file is
+  now readable at once and forced to disk in a moment without reads; its index entry says so until then, and a
+  session that ends first fetches the file again. Writes turn every 16 ms.
+- The game saves its settings when a match starts (`UTGame`: "reset map cycle if we're just starting up").
+  `UObject::SaveConfig` wrote the ini and loaded it back into the class and every child class each time, changed
+  or not. A save that changes nothing in the file now does neither. (Checked with the `FOV` command: a new value
+  is written, the same value again leaves the file's time alone.)
+
+After: 8 frames, 1.22 s. On a first visit the ini is new and the first save still reloads (0.25 s); reads behind
+the cache thread are 13% of what is left, programs asked about at their first draw 12%.
+
+Two changes to occlusion queries were measured and not kept (`analysis/performance.md`): fewer queries do not
+make UT3GL's frame shorter in the page.
+
