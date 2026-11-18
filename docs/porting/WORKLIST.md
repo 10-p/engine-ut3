@@ -114,6 +114,11 @@ lacks in a page is a way to ask "is this file here?" without fetching it.
   thread (the engine has one on the desktops); the front end's file layer then has to serve a second reader, which
   is the one real piece of threading work. Encoding for phones (ASTC or ETC2, seconds of work a level) has to be
   on worker threads either way.
+- **Owner, 18 Nov, decided:** whole packages. "Lets implement the texture streaming and revert mip splitting
+  system, it was a good idea, but there are way too many mips and we're not transfer size limited." The file per
+  texture (`tools/web/split-mips.py`, `FindSplitMipFile`, the front end's `bulk` dependency rule) goes; the
+  packages are downloaded in the background and their textures stream in. The comparison below is kept as the
+  record of what was weighed.
 - Whole packages or a file per texture: with nothing blocking, this is one switch (`FindSplitMipFile` finds the
   file or reads the package), so both are measured on a slowed connection: time to the level, time until the view
   is sharp, hitches, bytes. The known sizes: DM-Deck's 247 streamed textures are 69 MB in 52 packages of 584 MB,
