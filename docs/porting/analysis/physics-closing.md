@@ -94,6 +94,14 @@ Where the work stands; updated in the commit that moves it. The next item is the
     lies. Open there: how its spin fades in the steps after (0.5 %), a body sunk past its own height, a box
     wholly under a plane (spun the other way: the game makes no planes), and the height field and the mesh,
     where the speed left over and which shapes are pushed at all differ.
+  - `contacts` prints every contact point a pair reports, in the library's order (where on the body, normal,
+    depth). A box half sunk into a flat height field has its four lower corners on PhysX 2.7, in the order of
+    the law above; PhysX 3.4 makes sixteen there (where the field's triangle edges cross the box, and at its
+    middle), of which only two are corners, so the layer's corner rule kept them all. A capsule on the field:
+    three or four on 2.7, twelve on 3.4. A capsule on a mesh: in the first step two (one triangle's) on 2.7,
+    four on 3.4; the same four after.
+  - The ragdoll differs from its first recorded frame (the hips 1.7 units, an ankle 6, where the reference's
+    own spread is 0.1): before it lands, so how it is made and its first step come first in stage 6.
   - Checked against the ragdoll (D, stage 6), each contact law of B1 switched off in turn: none brings the
     layer's ragdoll nearer. Without the friction solved at the end of the iterations the layer's ragdoll is
     chaotic (started a tenth of a unit away it lies 71 units elsewhere; with the law 4, the reference 3.6), so

@@ -4702,6 +4702,90 @@ static void CaseDepen()
 	}
 }
 
+/** Every contact point a pair reports in a step, in the library's order: where on the watched body (its own frame), the normal, the separation. */
+struct FContactDump : public NxUserContactReport
+{
+	NxActor*	Watched;
+	const char*	Name;
+	int			Step;
+	virtual void onContactNotify( NxContactPair& Pair, NxU32 InEvents )
+	{
+		NxContactStreamIterator It( Pair.stream );
+		int Index = 0;
+		while( It.goNextPair() )
+		{
+			while( It.goNextPatch() )
+			{
+				const NxVec3 Normal = It.getPatchNormal() * ( Pair.actors[0] == Watched ? 1.0f : -1.0f );
+				while( It.goNextPoint() )
+				{
+					NxVec3 Local;
+					Watched->getGlobalPose().multiplyByInverseRT( It.getPoint(), Local );
+					printf( "contacts.%s %d %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f\n", Name, Step, Index++, Local.x, Local.y, Local.z, Normal.x, Normal.y, Normal.z, It.getSeparation() );
+				}
+			}
+		}
+	}
+};
+static FContactDump GDump;
+
+/**
+ * The contacts of a body made sunk into the ground (see RunDepen), as the library reports them in the first two
+ * steps: which points of the body, in which order, how deep.
+ */
+static void RunContacts( const char* Name, int Kind, NxReal Depth, int Ground )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+	MakeRubGround( Scene, Ground, Scene->getMaterialFromIndex( 0 ), 0.5f );
+	NxActor* GroundActor = Scene->getActors()[Scene->getNbActors() - 1];
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 0.5f, 0.1f, 0.5f );
+	NxCapsuleShapeDesc Capsule;
+	Capsule.radius = 0.1f;
+	Capsule.height = 1.0f;
+	Capsule.localPose.M.rotX( 1.5707963f );
+	NxSphereShapeDesc Ball;
+	Ball.radius = 0.1f;
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( Kind == 0 ? (NxShapeDesc*)&Box : Kind == 2 ? (NxShapeDesc*)&Ball : (NxShapeDesc*)&Capsule );
+	NxBodyDesc Body;
+	Body.mass = 10.0f;
+	Body.massSpaceInertia.set( 1.0f, 1.0f, 1.0f );
+	Body.sleepLinearVelocity = Body.sleepAngularVelocity = 0.0f;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, 0.1f - Depth, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	GDump.Watched = Actor;
+	GDump.Name = Name;
+	Scene->setUserContactReport( &GDump );
+	Scene->setActorPairFlags( *Actor, *GroundActor, NX_NOTIFY_ON_TOUCH | NX_NOTIFY_ON_START_TOUCH );
+	for( int s=1; s<=2; s++ )
+	{
+		GDump.Step = s;
+		Actor->wakeUp();
+		Step( Scene );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseContacts()
+{
+	static const char* Kinds[] = { "box", "capsule", "ball" };
+	static const char* Grounds[] = { "plane", "field", "mesh", "box", "hull" };
+	char Name[64];
+	for( int k=0; k<3; k++ )
+	{
+		for( int g=0; g<5; g++ )
+		{
+			sprintf( Name, "%s.%s.0.03", Kinds[k], Grounds[g] );
+			RunContacts( Name, k, 0.03f, g );
+			sprintf( Name, "%s.%s.0.1", Kinds[k], Grounds[g] );
+			RunContacts( Name, k, 0.1f, g );
+		}
+	}
+}
+
 static void RunSleepPair( const char* Name, bool bFirstSettled, bool bSecondSleeps, bool bApart )
 {
 	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
@@ -5015,6 +5099,7 @@ static const FCase GCases[] =
 	{ "sleepcount",	CaseSleepCount },
 	{ "sleepground",	CaseSleepGround },
 	{ "depen",	CaseDepen },
+	{ "contacts",	CaseContacts },
 	{ "strike",		CaseStrike },
 	{ "hullbox",	CaseHullBox },
 	{ "mass",		CaseMass },
