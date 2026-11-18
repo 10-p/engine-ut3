@@ -100,6 +100,11 @@ Where the work stands; updated in the commit that moves it. The next item is the
     middle), of which only two are corners, so the layer's corner rule kept them all. A capsule on the field:
     three or four on 2.7, twelve on 3.4. A capsule on a mesh: in the first step two (one triangle's) on 2.7,
     four on 3.4; the same four after.
+  - PhysX 3.4's legacy height field contacts (`PxRegisterLegacyHeightFields`, the code that descends from 2.x)
+    come nearer the library's than the unified ones the layer registers: a box has its corners and the points
+    where its edges cross the field's grid (ten), a capsule three, as on 2.7, though one is elsewhere. Over all
+    the cases they change only `stack` (8 differing to 6) and `reach` (5 to 10). Not taken yet: with the corner
+    rule above they may give the library's own set; to be tried again with `contacts`.
   - The ragdoll differs from its first recorded frame (the hips 1.7 units, an ankle 6, where the reference's
     own spread is 0.1): before it lands, so how it is made and its first step come first in stage 6.
   - Checked against the ragdoll (D, stage 6), each contact law of B1 switched off in turn: none brings the
