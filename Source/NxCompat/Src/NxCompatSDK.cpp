@@ -326,6 +326,96 @@ static bool CookedHullFits( PxDefaultMemoryOutputStream& Data, const PxBounds3& 
 		&& Bounds.minimum.z >= PointBounds.minimum.z - Margin.z && Bounds.maximum.z <= PointBounds.maximum.z + Margin.z;
 }
 
+/**
+ * Whether the points are the corners of a box, however it is turned, and then the corners of that box with every
+ * face Skin further out. PhysX 2.7's cooker grows such a hull into just that (the engine then reads the eight
+ * corners back and makes a box shape of them: RepresentConvexAsBox); PhysX 3.4's growing cooker cuts the edges of
+ * a turned box off as well, and the hull stayed a hull of twenty corners (physcall hullbox). A turned box more than
+ * some 25 across comes out of the 2.7 cooker a little out of true and the engine keeps it as a hull: such a one
+ * is left to the growing cooker here too (where exactly 2.7 draws that line was not found: it is not one size).
+ */
+static bool GrownBox( const PxConvexMeshDesc& PointsDesc, PxReal Skin, PxVec3* OutCorners )
+{
+	PxDefaultMemoryOutputStream Plain;
+	PxConvexMeshCookingResult::Enum Result;
+	if( !GNp.Cooking->cookConvexMesh( PointsDesc, Plain, &Result ) )
+	{
+		return false;
+	}
+	PxDefaultMemoryInputData Input( Plain.getData(), Plain.getSize() );
+	PxConvexMesh* Mesh = GNp.Physics ? GNp.Physics->createConvexMesh( Input ) : 0;
+	if( !Mesh )
+	{
+		return false;
+	}
+	bool bBox = Mesh->getNbVertices() == 8 && Mesh->getNbPolygons() == 6;
+	PxVec3 Axes[3];
+	int NumAxes = 0, PerAxis[3] = { 0, 0, 0 };
+	for( PxU32 p=0; bBox && p<6; p++ )
+	{
+		PxHullPolygon Poly;
+		if( !Mesh->getPolygonData( p, Poly ) || Poly.mNbVerts != 4 )
+		{
+			bBox = false;
+			break;
+		}
+		const PxVec3 Normal( Poly.mPlane[0], Poly.mPlane[1], Poly.mPlane[2] );
+		int a = 0;
+		for( ; a<NumAxes; a++ )
+		{
+			if( PxAbs( Normal.dot( Axes[a] ) ) > 1.0f - 0.5e-6f )
+			{
+				break;
+			}
+		}
+		if( a == NumAxes )
+		{
+			if( NumAxes == 3 )
+			{
+				bBox = false;
+				break;
+			}
+			Axes[NumAxes++] = Normal;
+		}
+		PerAxis[a]++;
+	}
+	bBox = bBox && NumAxes == 3 && PerAxis[0] == 2 && PerAxis[1] == 2 && PerAxis[2] == 2
+		&& PxAbs( Axes[0].dot(Axes[1]) ) < 0.001f && PxAbs( Axes[1].dot(Axes[2]) ) < 0.001f && PxAbs( Axes[2].dot(Axes[0]) ) < 0.001f;
+	if( bBox )
+	{
+		const PxReal Upright = 0.9999f, LargestTurned = 25.25f;
+		const bool bTurned = PxMax( PxMax( PxAbs(Axes[0].x), PxAbs(Axes[0].y) ), PxAbs(Axes[0].z) ) < Upright
+			|| PxMax( PxMax( PxAbs(Axes[1].x), PxAbs(Axes[1].y) ), PxAbs(Axes[1].z) ) < Upright;
+		const PxVec3 Size = Mesh->getLocalBounds().getDimensions();
+		// (a box along the axes the growing cooker grows into a box already, with its corners in the order the
+		// rest of the comparison was made with: physcall sunk)
+		if( !bTurned || PxMax( PxMax( Size.x, Size.y ), Size.z ) > LargestTurned )
+		{
+			bBox = false;
+		}
+	}
+	if( bBox )
+	{
+		const PxVec3* Verts = Mesh->getVertices();
+		PxVec3 Middle( 0.0f );
+		for( int v=0; v<8; v++ )
+		{
+			Middle += Verts[v];
+		}
+		Middle *= 0.125f;
+		for( int v=0; v<8; v++ )
+		{
+			OutCorners[v] = Verts[v];
+			for( int a=0; a<3; a++ )
+			{
+				OutCorners[v] += Axes[a] * ( (Verts[v] - Middle).dot( Axes[a] ) > 0.0f ? Skin : -Skin );
+			}
+		}
+	}
+	Mesh->release();
+	return bBox;
+}
+
 bool NxCookConvexMesh( const NxConvexMeshDesc& Desc, NxStream& Stream )
 {
 	if( !GNp.Cooking || !Desc.isValid() )
@@ -410,6 +500,22 @@ bool NxCookConvexMesh( const NxConvexMeshDesc& Desc, NxStream& Stream )
 	// earlier (tools/dev/physcall, "surface"). PhysX 3.4 keeps that cooker beside its newer one.
 	if( (Desc.flags & NX_CF_INFLATE_CONVEX) && GNp.CookingParams.skinWidth > 0.0f )
 	{
+		// (a box, turned any way, grows into a box)
+		PxVec3 Corners[8];
+		if( GrownBox( PxDesc, GNp.CookingParams.skinWidth, Corners ) )
+		{
+			PxConvexMeshDesc BoxDesc = PxDesc;
+			BoxDesc.points.count = 8;
+			BoxDesc.points.stride = sizeof(PxVec3);
+			BoxDesc.points.data = Corners;
+			PxDefaultMemoryOutputStream Box;
+			PxConvexMeshCookingResult::Enum BoxResult;
+			if( GNp.Cooking->cookConvexMesh( BoxDesc, Box, &BoxResult ) )
+			{
+				StoreCooked( Stream, NP_COOKED_CONVEX, 0, Box );
+				return true;
+			}
+		}
 		PxCookingParams Inflating = MakeCookingParams();
 		Inflating.convexMeshCookingType = PxConvexMeshCookingType::eINFLATION_INCREMENTAL_HULL;
 		Inflating.skinWidth = GNp.CookingParams.skinWidth;
