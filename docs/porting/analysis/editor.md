@@ -176,10 +176,10 @@ set by the launcher in editor mode).
 - A view that shares the canvas draws over its own last frame (black before its first), as a viewport draws over
   its own back buffer on Direct3D: the renderer's one back buffer holds whichever view drew last, and a view that
   draws only part of its area (the Generic Browser between its thumbnails) showed another view's picture there.
-- Open: the Generic Browser's background texture draws nothing in a page (on Linux it is the dark grey behind the
-  thumbnails), so its first frame, taken while the map loads, stays behind them; drawing the toolkit goes through
-  the main thread call by call (speed not measured); memory is not tried; Play from here starts at the map's own
-  start.
+- Left as it stands (the owner, 18 Nov: an experiment, not a way to work), with these open: the Generic Browser's
+  background texture draws nothing in a page (on Linux it is the dark grey behind the thumbnails), so its first
+  frame, taken while the map loads, stays behind them; drawing the toolkit goes through the main thread call by
+  call (speed not measured); memory is not tried; Play from here starts at the map's own start.
 
 ## Open in the editor
 
