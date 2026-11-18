@@ -78,9 +78,17 @@ FOpenGLShaderBase::FOpenGLShaderBase(const TArray<BYTE>& Code)
 {
 	CodeHash = ((QWORD)appMemCrc(&Code(0),Code.Num(),0) << 32) | appMemCrc(&Code(0),Code.Num(),0x9E3779B9);
 	SimpleKind = 0;
+	TypeName = GRHIShaderTypeBeingCreated;
 	if( GOpenGLKeepConstantNames )
 	{
 		OpenGLParseConstantTable(Code,NamedConstants);
+	}
+	if( GOpenGLES2 )
+	{
+		// An OpenGL ES 2 session has no translated shaders (GLSL ES 1.00 cannot say what they say): the driver
+		// built on this one draws with programs of its own, and takes from the bytecode the constants' names.
+		Translation.bVertexShader = Code.Num() >= 4 && (*(const DWORD*)&Code(0) >> 16) == 0xFFFE;
+		return;
 	}
 	// Direct3D's hardware shadow filtering is a property of the texture's format there; a GLSL shader has to
 	// say it of the sampler. The shader types written for it (retail's "...HwPCF" ones) read the shadow depth

@@ -427,10 +427,14 @@ void FDynamicLightEnvironmentState::CreateEnvironmentLightList() const
 	DetachRepresentativeLights();
 
 	// Create a point light that is representative of the light environment.
-	CreateRepresentativeLight(RemainingLightEnvironment,TRUE,FALSE);
+	// (a renderer that draws no pass per light gets the whole environment in the sky light below)
+	if( !GRHINoLightPasses )
+	{
+		CreateRepresentativeLight(RemainingLightEnvironment,TRUE,FALSE);
+	}
 
 	// Create a shadow-only point light that is representative of the shadow-casting light environment.
-	if( Component->bCastShadows && GSystemSettings.bAllowLightEnvironmentShadows )
+	if( Component->bCastShadows && GSystemSettings.bAllowLightEnvironmentShadows && !GRHINoLightPasses )
 	{
 		FSHVectorRGB RemainingShadowLightEnvironment = StaticShadowEnvironment + DynamicShadowEnvironment;
 		CreateRepresentativeLight(RemainingShadowLightEnvironment,FALSE,TRUE);

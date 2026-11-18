@@ -1840,3 +1840,30 @@ The other open item about the dedicated server, frames of 36 to 43 ms once in ab
 tick, was the test's own logging (nine lines a frame, each flushed): the Linux server on DM-Deck with eight bots,
 logging as usual, made 1,151 frames of 33.27 to 33.55 ms in a row (the physics test's record of every frame's
 game time).
+
+## The simple renderer in an OpenGL ES 2 session
+
+SimpleGL was meant for a context with nothing newer than OpenGL ES 2 (WebGL 1), and until now it ran in UT3GL's
+session and left more than a third of a frame to translated shaders. It now asks for that context and draws with
+its own programs only (`analysis/gles-fallback.md`, "The OpenGL ES 2 session"): the mobile pair for static and
+skeletal meshes and for translucent materials, and GLSL ES 1.00 written after the engine's HLSL for particles,
+the canvas and the copy that ends a frame, fed by the names in the Direct3D shaders' constant tables.
+
+What turned up on the way:
+
+- The page never got WebGL 1: the web build linked with `-sMIN_WEBGL_VERSION=2`, and Emscripten then creates
+  WebGL 2 whatever version the context attributes name. The log said "OpenGL ES 3.0 (WebGL 2.0 ...)" under an
+  OpenGL ES 2 session, whose extension names do not exist there, and the scene was black.
+- NVIDIA's and Mesa's drivers answer a request for OpenGL ES 2 with an OpenGL ES 3.2 context, so the desktop
+  cannot show what WebGL 1 lacks. The first WebGL 1 frame had every texture smeared: static meshes carry their
+  texture coordinates as half floats, which WebGL 1 does not have in a vertex stream. The engine has the answer
+  (it converts at load when the renderer reports no `VET_Half2`).
+- The weapon in hand was white. The simple programs unpacked normals as 0 to 1 where the stream gives 0 to 255;
+  with the sky light a normal 500 times too long gives a weight some 65,000 times too large. Light-mapped geometry
+  never used the normal, which is how it stayed hidden, and it is what made sky-lit pickups too bright before.
+- With no pass per light, players and weapons were lit by a sky light that held only what the light environment
+  had not given to its directional light. `GRHINoLightPasses` makes the environment keep everything in the sky
+  light.
+
+A bot match on DM-Deck and the front end's menu draw in headless Chromium's WebGL 1. Terrain, decals, foliage
+and height fog have no program yet; the worklist's row 6 and BLOCKERS carry them.

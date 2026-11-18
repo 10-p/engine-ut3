@@ -77,6 +77,9 @@ extern UBOOL GSupportsHardwarePCF;
 */
 extern const TCHAR* GRHIShaderTypeBeingCreated;
 
+/** The renderer draws no pass per light: what lights a primitive has to be in its base pass (a light environment's sky light). */
+extern UBOOL GRHINoLightPasses;
+
 /** TRUE if D24 textures can be created and sampled, retrieving 4 neighboring texels in a single lookup. */
 extern UBOOL GSupportsFetch4;
 

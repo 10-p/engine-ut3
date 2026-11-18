@@ -31,5 +31,5 @@ Not there yet: vehicles that drive exactly as retail's (physics runs on PhysX 3.
 Linux and in the browser; the wheel model is fitted to the reference's records, hover and air vehicles are not
 checked), the online service (GameSpy is gone; the local subsystem stands in), shader compiling
 without Direct3D's D3DX, the editor in a browser, the rest of the simple renderer for weak GPUs (`-SIMPLEGLRENDERER`
-draws the base pass of static meshes and BSP with Epic's mobile shaders). `docs/porting/BLOCKERS.md` has
+draws meshes, particles and the HUD in an OpenGL ES 2 / WebGL 1 session; terrain, fog and decals are missing there). `docs/porting/BLOCKERS.md` has
 the list.

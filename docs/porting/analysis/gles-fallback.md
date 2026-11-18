@@ -78,10 +78,11 @@ tools/dev/glslcheck/compile.sh :97 ../.cache/mobileglsl
 `SimpleGLDrv` is a renderer of its own beside `UT3GLDrv` and built on it (its class derives from the OpenGL
 renderer's and takes three hooks: a program of its own for a draw, the frame's end, the shaders' constant names);
 the launcher creates it when the run's renderer is SimpleGL (`-SIMPLEGLRENDERER`, or the choice an earlier run
-kept). It draws the base pass of static meshes and BSP surfaces with Epic's hand-built pair instead of the
-material's translated shaders (`Source/SimpleGLDrv/Src/SimpleGLDrv.cpp`). It still asks for the same OpenGL
-session as `UT3GLDrv` (OpenGL 3.3 core, OpenGL ES 3.0, WebGL 2): an OpenGL ES 2 / WebGL 1 session is the open
-part, below. Nothing
+kept). Its session is OpenGL ES 2.0, WebGL 1 in a page, and there it draws everything with programs of its own:
+"The OpenGL ES 2 session" below. With `-gles3` it takes the session of `UT3GLDrv` (OpenGL 3.3 core, OpenGL ES
+3.0, WebGL 2) and draws only the base pass of static meshes and BSP surfaces with Epic's hand-built pair, the
+rest with the material's translated shaders (`Source/SimpleGLDrv/Src/SimpleGLDrv.cpp`): that is the renderer
+this section measured. Nothing
 else in the engine changes its ways: it still binds the material's own shaders and fills their registers and
 samplers. The mobile shader's inputs are the ones UT3's shaders have, under the same names (its vertex streams
 are the local vertex factory's by usage; `LocalToWorld`, the light-map scale and coordinate scale, the sky
@@ -149,25 +150,67 @@ What is open, in the order it would pay:
    pair is in the folder), translucent materials.
 3. Normal mapping and specular, which the mobile shader has and the heuristic already finds textures for; fog
    (the mobile shader takes UT3's height fog parameters by name); panning and rotating coordinates.
-4. Materials without lighting information look flat: a pickup lit only by the sky light is too bright.
+4. (Done: sky-lit meshes were too bright because of how normals were unpacked; "The OpenGL ES 2 session".)
 5. The frame rate's worth in a browser on a weak GPU has not been measured.
 
-## An OpenGL ES 2 / WebGL 1 session: what it takes
+## The OpenGL ES 2 session
 
-`SimpleGLDrv` is meant to ask for an OpenGL ES 2.0 context (WebGL 1 in a browser), for hardware that has nothing
-newer. What the renderer underneath uses that such a context lacks, from a reading of `UT3GLDrv`:
+SimpleGL asks for an OpenGL ES 2.0 context, WebGL 1 in a page (the web build links with
+`-sMIN_WEBGL_VERSION=1`; it was 2, and the browser then gave WebGL 2 whatever was asked). In that session no
+Direct3D shader is translated (GLSL ES 1.00 cannot say what they say: no `textureLod` or derivatives without an
+extension, no integer attributes, loops with fixed bounds only): `FOpenGLDynamicRHI::PrepareDraw` leaves out
+a draw that has no program of the simple renderer's. The engine still makes and binds its Direct3D shaders;
+the renderer reads their constant tables for names and the engine's name of each shader's type
+(`GRHIShaderTypeBeingCreated`, kept on the shader).
 
-| Used today | In OpenGL ES 2 / WebGL 1 |
+What draws there:
+
+| Draws | With |
 |---|---|
-| GLSL 3.30 / ES 3.00 text, for the translated shaders and the simple programs | GLSL ES 1.00: `attribute`/`varying`, `gl_FragColor`, `texture2D`; `textureLod` and derivatives in a pixel shader only by extension |
-| Sampler objects | filtering and addressing set on each texture |
-| `glTexStorage2D` | `glTexImage2D` level by level |
-| `glMapBufferRange` | a copy in memory, `glBufferData` on unlock |
-| Vertex array objects, instanced draws, 32-bit indices, occlusion queries | extensions (`OES_vertex_array_object`, `ANGLE_instanced_arrays`, `OES_element_index_uint`, `EXT_occlusion_query_boolean`), or done without |
-| `glBlitFramebuffer`, multisampled render buffers, `glDrawBuffers`, `glReadBuffer` | a quad drawn with a copy shader; no multisampling; one colour target |
-| Program binaries | none in WebGL 1 |
-| Half-float scene colour with depth in its alpha, float colour targets for scene and shadow depth (`R32F`), `RG` formats | `OES_texture_half_float` with `EXT_color_buffer_half_float`, `OES_texture_float` with `WEBGL_color_buffer_float`; no one- and two-channel float formats (RGBA in their place). Without those extensions the engine's frame itself has to change: 8-bit scene colour, no effect that reads depth, no dynamic shadows |
-| DXT textures, sRGB formats | `WEBGL_compressed_texture_s3tc`; sRGB by extension or converted in the shader |
+| Base pass of static meshes and BSP, as before | Epic's mobile pair, text as written (`#version 100`) |
+| Skeletal meshes (players, weapons in hand) | the same pair with `USE_GPU_SKINNING`: the engine's bone registers are the pair's `BoneMatrices`, three rows a bone |
+| Translucent, additive and modulating materials with a base texture | the same pair in the blend state the engine set; alpha is the base texture's, the mask texture's red, or the base texture's red where it has no alpha channel |
+| Particles: sprites, sprites with sub-images, beams and trails | three vertex shaders written after the engine's vertex factories (`ParticleSpriteVertexFactory.usf`, `ParticleBeamTrailVertexFactory.usf`), one pixel shader: base texture times the particle's colour |
+| The canvas: HUD, menus, text | programs written after `SimpleElementVertexShader.usf` and the three pixel shaders of `SimpleElementPixelShader.usf` |
+| The copy that ends a frame | a program written after `GammaCorrectionPixelShader.usf` |
 
-Desktop browsers' WebGL 1 has those extensions, so the frame as it is can be drawn there once the API calls and
-the shader text are ES 2's; hardware that is only OpenGL ES 2 (no float targets) needs the reduced frame as well.
+The programs written by hand are GLSL ES 1.00 whose uniforms carry the names of the HLSL constants; the renderer
+lists a linked program's uniforms and feeds each from the register the constant table of the bound Direct3D
+shader gives that name (a `mat4` from four registers as its columns, so HLSL's `mul(M,v)` is `M * v`), samplers
+from the units. A new one is a table entry and two strings (`GSimpleNamedSources`).
+
+Three things the session needed outside the shaders:
+
+- **Light.** Without a pass per light a player or a weapon had only its light environment's sky light. A renderer
+  that draws no light pass says so (`GRHINoLightPasses`), and a light environment then puts all its light in the
+  sky light instead of splitting off a directional one.
+- **Normals.** A packed normal reaches a shader as bytes 0 to 255 (as with Direct3D's UBYTE4); the simple
+  programs unpacked it as 0 to 1, which nothing showed while light came from light maps. Sky-lit meshes were lit
+  thousands of times too strongly and clamped to white: that was "a pickup lit only by the sky light is too bright".
+- **Half floats.** WebGL 1 has no half-float vertex attributes; the engine converts a mesh's texture coordinates
+  to floats at load where the renderer says it has none (`GVertexElementTypeSupport`), and an OpenGL ES 2 session
+  says so.
+
+The rest of the API was there from the groundwork (textures that carry their own filtering, copies without a
+blit, level-by-level texture storage, no queries); desktop browsers' WebGL 1 has the float and half-float
+targets, sRGB and S3TC by extension, and the session uses them.
+
+**Checked** on DM-Deck at the lowest bucket: the machine's GPU (NVIDIA gives an OpenGL ES 3.2 context for the
+request, which takes `#version 100` text), Mesa's software renderer, and headless Chromium's WebGL 1 (ANGLE on
+Vulkan, "OpenGL ES 2.0 (WebGL 1.0 ...)" in the log). No program fails to compile on any. In the page a bot match
+draws 2,650 times a frame with 19 mobile programs and 60 to 70 times with 5 written ones; the front end's main
+menu draws complete. Frame rates were not measured.
+
+**Not drawn there**, by `-simplecensus` (which lists them by the types of their shaders):
+
+- terrain, decals, foliage, SpeedTree, lens flares (vertex factories with no program yet): terrain is the one
+  that leaves a hole in a map;
+- height fog (a pass over the screen that reads scene depth; the mobile pair has fog per vertex, not wired);
+- every pass of a dynamic light, projected and modulated shadows, distortion, the post-process chain, the
+  depth-only pass (1,400 draws a frame on DM-Deck: nothing is lost by it);
+- materials without a base texture (constant colours, light beams made of a mask and a colour);
+- an emissive texture is added at full strength whatever the material multiplies it with, and some effect
+  sprites whose opacity is computed (not a texture's alpha or red) draw as squares.
+
+A context with fewer than 16 vertex attributes (OpenGL ES 2 guarantees 8) cannot take the engine's attribute
+locations as they are; no such context was tried.

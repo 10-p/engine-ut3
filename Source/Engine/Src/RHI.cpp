@@ -18,6 +18,7 @@ UBOOL (*GRHIFramesAreWaiting)() = NULL;
 UBOOL (*GRHIPageViewRect)(void* WindowHandle,INT& OutX,INT& OutY,INT& OutSizeX,INT& OutSizeY) = NULL;
 UBOOL GSupportsHardwarePCF = FALSE;
 const TCHAR* GRHIShaderTypeBeingCreated = NULL;
+UBOOL GRHINoLightPasses = FALSE;
 UBOOL GSupportsFetch4 = FALSE;
 UBOOL GSupportsFPFiltering = TRUE;
 UBOOL GSupportsQuads = FALSE;

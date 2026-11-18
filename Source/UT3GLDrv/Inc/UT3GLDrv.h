@@ -110,6 +110,9 @@
 	F(void, Uniform1i, (GLint, GLint)) \
 	F(void, Uniform4fv, (GLint, GLsizei, const GLfloat*)) \
 	F(void, Uniform1f, (GLint, GLfloat)) \
+	F(void, Uniform2fv, (GLint, GLsizei, const GLfloat*)) \
+	F(void, Uniform3fv, (GLint, GLsizei, const GLfloat*)) \
+	F(void, GetActiveUniform, (GLuint, GLuint, GLsizei, GLsizei*, GLint*, GLenum*, GLchar*)) \
 	F(void, UniformMatrix3fv, (GLint, GLsizei, GLboolean, const GLfloat*)) \
 	F(void, UniformMatrix4fv, (GLint, GLsizei, GLboolean, const GLfloat*)) \
 	F(void, BindAttribLocation, (GLuint, GLuint, const GLchar*)) \
@@ -555,6 +558,8 @@ public:
 	const FOpenGLNamedConstant* FindConstant(const ANSICHAR* Name,UBOOL bSampler=FALSE) const;
 	/** For the simple driver: a vertex shader it can stand in for (1), or not (2); 0 until it has been looked at. */
 	BYTE SimpleKind;
+	/** The engine's name of the shader's type (a literal of the engine's), NULL where it gave none. */
+	const TCHAR* TypeName;
 	UBOOL bTranslated;
 	/** Pixel shaders are compiled once; a vertex shader is compiled for the pixel shader it is linked with. */
 	GLuint Shader;

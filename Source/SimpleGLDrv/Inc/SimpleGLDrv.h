@@ -22,6 +22,7 @@ struct FOpenGLSimpleProgram
 	GLint	LightmapCoordinateScaleBias, LightMapScale, UpperSkyColor, LowerSkyColor, TextureTransform;
 	GLint	AlphaTestRef, PosFix;
 	GLint	TextureBase, TextureLightmap, TextureMask, TextureEmissive, ConstantEmissiveColor;
+	GLint	BoneMatrices;
 };
 
 /** What the simple tier found for a bound shader state and a material: the program and where its inputs are. */
@@ -38,6 +39,53 @@ struct FOpenGLSimpleBinding
 	/** Registers and texture units, -1 for none. */
 	SWORD	LocalToWorld, LightMapScale, LightMapCoordinateScaleBias, UpperSkyColor, LowerSkyColor;
 	SWORD	BaseUnit, LightMapUnit, MaskUnit, EmissiveUnit;
+	SWORD	BoneMatrices, NumBoneRegisters;
+};
+
+/** A uniform of a hand-written program, as the linked program lists it. */
+struct FSimpleNamedUniform
+{
+	ANSICHAR	Name[48];
+	GLint		Location;
+	GLenum		Type;
+	INT			Size;
+};
+
+/**
+ * A program written by hand for shaders of the engine's that are no material's (the canvas, the copy that ends a
+ * frame): GLSL ES 1.00 whose uniforms have the names of the Direct3D shaders' constants.
+ */
+struct FSimpleNamedProgram
+{
+	GLuint	Program;
+	GLint	PosFix, Bgra, AlphaRef, MaskAlpha;
+	TArray<FSimpleNamedUniform> Uniforms;
+	/** The binding whose sampler units the program's sampler uniforms hold. */
+	const struct FSimpleNamedBinding* SamplersOf;
+};
+
+/** Where a uniform of a hand-written program is fed from: a register of either stage, or a texture unit. */
+struct FSimpleNamedFeed
+{
+	GLint	Location;
+	GLenum	Type;
+	SWORD	Register;
+	SWORD	Count;
+	UBOOL	bPixel;
+};
+
+/** What a bound shader state resolves to among the hand-written programs. */
+struct FSimpleNamedBinding
+{
+	QWORD	VertexHash, PixelHash;
+	/** The material it was found for, where the program is one that draws a material (particles); else NULL. */
+	const struct FSimpleMaterialInfo* Material;
+	/** NULL: none is written for shaders of these types. */
+	FSimpleNamedProgram* Program;
+	/** A material's program: below which alpha a pixel is dropped (masked materials), and whether alpha is the mask texture's red. */
+	FLOAT	AlphaRef, MaskAlpha;
+	TArray<FSimpleNamedFeed> Feeds;
+	TArray<FSimpleNamedFeed> Samplers;
 };
 
 class FSimpleGLDynamicRHI : public FOpenGLDynamicRHI
@@ -58,13 +106,22 @@ public:
 	void ResolveSimpleBinding(FOpenGLSimpleBinding& Binding);
 	TArray<ANSICHAR> MobileCommon, MobileVertexPrefix, MobilePixelPrefix, MobileVertexBody, MobilePixelBody;
 	UBOOL bMobileSourcesLoaded, bMobileSourcesMissing;
-	INT NumSimpleDraws, NumSimplePrograms, NumOtherDraws;
+	INT NumSimpleDraws, NumSimplePrograms, NumOtherDraws, NumNamedDraws;
 	/** -simplecensus: why draws were left to the translated shaders, counted per reason (ESimpleReason). */
 	UBOOL bSimpleCensus;
 	INT NumDrawsByReason[16];
 	/** The simple program for the bound shaders and the current material, made current and fed; NULL: draw as usual. */
 	FOpenGLSimpleProgram* PrepareSimpleProgram();
 	FOpenGLSimpleProgram* FindOrBuildSimpleProgram(DWORD Features);
+
+	/** The hand-written programs, by their index in the table of sources, and what bound shader states resolve to. */
+	TMap<INT,FSimpleNamedProgram*> NamedPrograms;
+	TMap<QWORD,FSimpleNamedBinding> NamedBindings;
+	FSimpleNamedProgram* FindOrBuildNamedProgram(INT SourceIndex);
+	void ResolveNamedBinding(FSimpleNamedBinding& Binding);
+	UBOOL PrepareNamedProgram();
+	/** -simplecensus in an OpenGL ES 2 session: the draws nothing drew, by the types of their shaders. */
+	TMap<FString,INT> UndrawnByType;
 };
 
 #endif

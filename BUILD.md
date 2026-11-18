@@ -165,9 +165,11 @@ as on a graphics card that reads none, `-glstreamout` lets textures stream out w
 page, a transcoding card), `-gles` runs the desktop build in an OpenGL ES 3 context (what a page has), and
 `-glwithout=<part of a name>[+<part>]` makes extensions count as absent (`-gles -glwithout=norm16`).
 The renderer is chosen as in the sibling engines: `-UT3GLRENDERER` (`UT3GLDrv`, the default: every material's own
-shaders translated to GLSL), `-SIMPLEGLRENDERER` (`SimpleGLDrv`, a driver of its own built on the first: the base
-pass of static meshes and BSP with Epic's hand-built mobile shaders, `Engine/Shaders/Mobile`, for weak graphics
-hardware) and `-NULLRENDERER` (Epic's `-nullrhi`); a choice made by a switch is kept for the next start
+shaders translated to GLSL), `-SIMPLEGLRENDERER` (`SimpleGLDrv`, a driver of its own built on the first, for weak graphics
+hardware: an OpenGL ES 2 / WebGL 1 session in which meshes are drawn with Epic's hand-built mobile shaders,
+`Engine/Shaders/Mobile`, and particles, the HUD and the frame's last copy with programs written for it; no
+translated shader runs there, and `-gles3` gives it UT3GL's session, where translated shaders draw what the
+mobile ones do not cover) and `-NULLRENDERER` (Epic's `-nullrhi`); a choice made by a switch is kept for the next start
 (`[Engine.Engine] ufrontUserRenderDevice`), except in an `-unattended` run. `-simplelog` logs what each material
 became for the simple renderer and `-simplecensus` what it left to translated shaders
 (`docs/porting/analysis/gles-fallback.md`).

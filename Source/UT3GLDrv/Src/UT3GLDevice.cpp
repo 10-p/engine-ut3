@@ -301,7 +301,8 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	GVertexElementTypeSupport.SetSupported( VET_UByte4, TRUE );
 	GVertexElementTypeSupport.SetSupported( VET_UByte4N, TRUE );
 	GVertexElementTypeSupport.SetSupported( VET_Short2N, TRUE );
-	GVertexElementTypeSupport.SetSupported( VET_Half2, TRUE );
+	// (WebGL 1 has no half floats in a vertex stream: the engine makes them floats when it loads a mesh)
+	GVertexElementTypeSupport.SetSupported( VET_Half2, !GOpenGLES2 );
 
 	// Pixel formats. A sampler reads 1 for the components a format lacks, as Direct3D gives it.
 	appMemzero(GOpenGLFormats,sizeof(GOpenGLFormats));

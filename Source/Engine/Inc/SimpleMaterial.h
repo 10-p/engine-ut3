@@ -38,6 +38,8 @@ struct FSimpleMaterialInfo
 	BITFIELD bBaseTransformed:1;
 	/** Alpha (opacity or the mask) comes from the base texture, else from the mask texture or a constant. */
 	BITFIELD bAlphaFromBase:1;
+	/** The texture alpha comes from has no alpha channel: its red is what the material takes. */
+	BITFIELD bAlphaIsRed:1;
 	/** Emissive is connected beside diffuse. */
 	BITFIELD bEmissive:1;
 	/** The material reads the scene behind it (distortion, scene colour or depth). */

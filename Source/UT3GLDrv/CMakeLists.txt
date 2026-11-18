@@ -20,6 +20,7 @@ if(TARGET texencoders)
 endif()
 
 if(EMSCRIPTEN)
-  # the context is WebGL 2's, and the renderer looks its functions up by name
-  target_link_options(UT3GLDrv PUBLIC -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sGL_ENABLE_GET_PROC_ADDRESS=1)
+  # the context is WebGL 2's, or WebGL 1's for the simple renderer built on this one, and the renderer looks its
+  # functions up by name
+  target_link_options(UT3GLDrv PUBLIC -sMIN_WEBGL_VERSION=1 -sMAX_WEBGL_VERSION=2 -sGL_ENABLE_GET_PROC_ADDRESS=1)
 endif()

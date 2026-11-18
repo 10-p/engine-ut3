@@ -455,6 +455,11 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 	}
 	// A driver built on this one draws what it covers with a program of its own; the rest follows.
 	const UBOOL bSimple = PrepareSubstituteProgram();
+	if( !bSimple && GOpenGLES2 )
+	{
+		// (an OpenGL ES 2 session draws with such programs only)
+		return FALSE;
+	}
 	FOpenGLProgram* Program = bSimple ? NULL : GetProgram(CurrentBoundShaderState);
 	if( !bSimple && (!Program || !Program->Program) )
 	{

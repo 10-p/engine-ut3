@@ -180,6 +180,9 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 	if( Info.BlendMode != BLEND_Opaque )
 	{
 		Info.bAlphaFromBase = BaseTexture && OpacityTextures.ContainsItem(BaseTexture);
+		UTexture2D* BaseTexture2D = Cast<UTexture2D>(BaseTexture);
+		Info.bAlphaIsRed = Info.bAlphaFromBase && BaseTexture2D
+			&& (BaseTexture2D->Format == PF_DXT1 || BaseTexture2D->Format == PF_G8 || BaseTexture2D->CompressionNoAlpha);
 		if( !Info.bAlphaFromBase && OpacityTextures.Num() )
 		{
 			MaskTexture = OpacityTextures(0);
