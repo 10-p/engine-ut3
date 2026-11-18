@@ -598,10 +598,16 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	const PxReal SpeedAcross = RelVel.dot(AcrossGround);
 	// The wheel on the ground has no memory of its own: its rim runs at the ground's speed, plus what the motor
 	// adds and less what the brake takes in the step (a brake stops it and no more), and the tire pulls the body
-	// towards that speed. A wheel that does not turn holds along itself as it does across.
+	// towards that speed. A wheel that does not turn holds along itself as it does across. With the clamped model
+	// the ground's speed counts what the step's forces add (as the angle across does, below): a braked car on a
+	// slope has gravity's part as its slip and is held; with the motion alone it had no slip, was let go, slid a
+	// step and was caught, and crept down the slope at a step's fall (physcall rock.uphill).
+	const bool bClamped = (Desc.wheelFlags & NX_WF_CLAMPED_FRICTION) != 0;
+	const PxVec3 SlipVel = bClamped ? RelVel + TireGravity : RelVel;
+	const PxReal SpeedAlongSeen = SlipVel.dot(AlongGround);
 	if( !bSpeedOverride && Radius > 0.0f )
 	{
-		PxReal Spin = SpeedAlong / Radius + MotorGain;
+		PxReal Spin = SpeedAlongSeen / Radius + MotorGain;
 		if( ::fabsf(Spin) <= Braking )
 		{
 			Spin = 0.0f;
@@ -616,13 +622,11 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 
 	// Slip: along, how much faster the ground runs than the rim as a share of the rim's speed (of 1 when the rim
 	// is slower than that); across, the angle of the motion.
-	const PxReal SlipSpeed = SpeedAlong - Rim;
+	const PxReal SlipSpeed = SpeedAlongSeen - Rim;
 	const PxReal SlipAlong = SlipSpeed / PxMax( ::fabsf(Rim), 1.0f );
 	// (the angle is taken against all the rest of the motion, a fall too. Without the clamped model a wheel that
 	// stands is across its motion, a quarter turn; with it the motion counts what the step's forces add, so a
 	// wheel that stands has gravity's part and no angle.)
-	const bool bClamped = (Desc.wheelFlags & NX_WF_CLAMPED_FRICTION) != 0;
-	const PxVec3 SlipVel = bClamped ? RelVel + TireGravity : RelVel;
 	const PxReal SlipVelAcross = SlipVel.dot(AcrossGround);
 	const PxReal SpeedRest = (SlipVel - AcrossGround * SlipVelAcross).magnitude();
 	const PxReal SlipAcross = (::fabsf(SlipVelAcross) < 1.0e-5f && SpeedRest < 1.0e-5f) ? (bClamped ? 0.0f : PxHalfPi) : ::atan2f( SlipVelAcross, SpeedRest );
@@ -653,7 +657,7 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	Contact.lateralSlip = SlipAcross;
 	// (what the wheel reports is the function's value times the load, whatever the rows then give)
 	Contact.longitudalImpulse = (SlipSpeed > 0.0f ? -1.0f : 1.0f) * ValueAlong * Load * Dt;
-	Contact.lateralImpulse = (SpeedAcross > 0.0f ? -1.0f : 1.0f) * ValueAcross * Load * Dt;
+	Contact.lateralImpulse = (SlipVelAcross > 0.0f ? -1.0f : 1.0f) * ValueAcross * Load * Dt;
 	Contact.otherShapeMaterialIndex = HitShape->Material;
 	Contact.contactPosition = PxMax( RowDistance, Radius );
 
