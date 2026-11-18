@@ -229,6 +229,10 @@ void NpShape::ApplySkin()
 	{
 		const PxReal Skin = SkinWidth >= 0.0f ? SkinWidth : GNp.Params[NX_SKIN_WIDTH];
 		Px->setRestOffset( -PxMax( Skin, 0.0f ) );
+		// PhysX 2.7 holds two shapes from the moment they touch and lets them come 0.8 of the rest of the way
+		// together a step; until they touch a body falls freely (physcall reach, stack). PhysX 3.4 would hold them
+		// from its contact offset out, 0.02 a shape: a landing was spread over four steps more.
+		Px->setContactOffset( 0.001f );
 	}
 }
 
@@ -466,7 +470,7 @@ NpActor::NpActor( NpScene* InScene )
 ,	SleepLinVel(-1.0f), SleepAngVel(-1.0f)
 ,	FrameForce(0.0f), FrameTorque(0.0f), FrameAccel(0.0f), FrameAngAccel(0.0f), bHasFrameForces(false)
 ,	KinTarget(PxIdentity), bHasKinTarget(false)
-,	WheelLinVel(0.0f), WheelAngVel(0.0f)
+,	WheelLinVel(0.0f), WheelAngVel(0.0f), NumHullPatches(0), HullRubPass(0)
 {
 }
 

@@ -19,6 +19,7 @@
 #include "geometry/PxMeshQuery.h"
 
 #include <vector>
+#include <algorithm>
 #include <map>
 #include <utility>
 
@@ -204,6 +205,28 @@ public:
 	PxTransform			KinTarget;
 	bool				bHasKinTarget;
 	std::vector<NpWheelShape*> Wheels;
+	/**
+	 * What the body's own shapes touched in the scene's last step (a body with wheels only): where on the body,
+	 * the push's direction, how far from resting depth, the other thing's speed there. The wheels' rows of the
+	 * next step are solved with these as rows beside them, as PhysX 2.7 solves a body's contacts and wheels in one.
+	 */
+	struct FHullContact
+	{
+		PxVec3	Local, Normal, OtherVel, Point;
+		PxReal	Gap, Response, Allowed, Gravity, Impulse;
+		/** where it is on the body's own shape, which patch of contacts it is of (one pair of shapes, one normal), whether the patch rubs here */
+		PxVec3	ShapeLocal;
+		PxU32	Patch;
+		bool	bAnchor;
+		/** how it rubs: the friction, two directions along the surface, and for each what a push changes, what the step's forces add and what was given */
+		PxReal	Friction;
+		PxVec3	Along[2];
+		PxReal	AlongResponse[2], AlongGravity[2], AlongImpulse[2];
+	};
+	std::vector<FHullContact> HullContacts, HullRows;
+	PxU32				NumHullPatches;
+	/** the pass of the wheels' rows in which the hull's rubbing is seen: the body's last */
+	PxU32				HullRubPass;
 	/** what the wheels stepped so far in this step have changed of the body's velocities: the next wheel counts it in */
 	PxVec3				WheelLinVel, WheelAngVel;
 
@@ -460,6 +483,10 @@ public:
 	std::vector<NpJoint*>	Joints;
 	std::vector<NpEffector*> Effectors;
 	std::vector<NpWheelShape*> Wheels;
+	/** the bodies that have wheels, each once, for the step being made */
+	std::vector<NpActor*> WheelActors;
+	/** for each wheel, whether it is the first made of its body */
+	std::vector<bool>	WheelFirst;
 	/** the tire patches' velocities between the solver's passes and the trial pass of a step */
 	std::vector<PxVec3>	WheelKept;
 	std::vector<NpActor*>	ForceActors;
@@ -530,5 +557,10 @@ inline const NpConvexMesh* Np( const NxConvexMesh* m )	{ return static_cast<cons
 inline NpTriangleMesh* Np( NxTriangleMesh* m )		{ return static_cast<NpTriangleMesh*>(m); }
 inline NpHeightField* Np( NxHeightField* m )		{ return static_cast<NpHeightField*>(m); }
 inline const NpHeightField* Np( const NxHeightField* m )	{ return static_cast<const NpHeightField*>(m); }
+
+
+/** The rows of what a wheeled body's hull touched, beside its wheels' rows (NxCompatWheel.cpp). */
+void NpHullRowsSetup( NpActor* Actor, NxReal Dt );
+void NpHullRowsPass( NpActor* Actor, bool bHold, bool bRub );
 
 #endif

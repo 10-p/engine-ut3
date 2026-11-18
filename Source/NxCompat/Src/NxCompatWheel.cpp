@@ -134,6 +134,170 @@ static PxReal NpEffectiveMass( PxRigidDynamic* Body, const PxVec3& Point, const 
 	return Denominator > 1.0e-12f ? 1.0f / Denominator : 0.0f;
 }
 
+/** A push on the body that only its wheels' rows see: PhysX 3.4 gives the push itself in its step. */
+static void NpSeenImpulse( NpActor* Actor, const PxVec3& Impulse, const PxVec3& Point )
+{
+	PxRigidDynamic* Body = Actor->Dyn;
+	const PxTransform ComPose = Body->getGlobalPose() * Body->getCMassLocalPose();
+	const PxVec3 InvI = Body->getMassSpaceInvInertiaTensor();
+	const PxVec3 Local = ComPose.q.rotateInv( (Point - ComPose.p).cross(Impulse) );
+	Actor->WheelLinVel += Impulse * Body->getInvMass();
+	Actor->WheelAngVel += ComPose.q.rotate( PxVec3( Local.x * InvI.x, Local.y * InvI.y, Local.z * InvI.z ) );
+}
+
+/** Whether a contact of the hull comes before another: patch by patch, and in a patch by where it is on the shape (x, then y, then z). */
+static bool NpHullBefore( const NpActor::FHullContact& A, const NpActor::FHullContact& B )
+{
+	if( A.Patch != B.Patch )
+	{
+		return A.Patch < B.Patch;
+	}
+	for( int Axis=0; Axis<3; Axis++ )
+	{
+		const int a = (int)::floorf( A.ShapeLocal[Axis] * 100.0f + 0.5f ), b = (int)::floorf( B.ShapeLocal[Axis] * 100.0f + 0.5f );
+		if( a != b )
+		{
+			return a < b;
+		}
+	}
+	return false;
+}
+
+/**
+ * The rows of what the body's hull touched in the last step, for this step's passes. PhysX 2.7 solves a body's
+ * contacts and its wheels together; PhysX 3.4 knows nothing of the wheels, so their rows are run here with the
+ * hull's contacts beside them, as rows that hold and rub but give nothing: what they would give, PhysX 3.4 gives.
+ * Both libraries take a patch's points in the order they stand on the shape (physcall skid: which wheel of a pair
+ * carries more depends on it), and rub at no more than two points of a patch, at each with the friction times
+ * all that the patch is held with (physcall rub: a face slows twice as fast as a ball).
+ */
+void NpHullRowsSetup( NpActor* Actor, NxReal Dt )
+{
+	Actor->HullRows.clear();
+	Actor->NumHullPatches = 0;
+	if( !Actor->CanMove() || Dt <= 0.0f || Actor->Dyn->isSleeping() )
+	{
+		Actor->HullContacts.clear();
+		return;
+	}
+	PxRigidDynamic* Body = Actor->Dyn;
+	const PxTransform Pose = Body->getGlobalPose();
+	std::stable_sort( Actor->HullContacts.begin(), Actor->HullContacts.end(), NpHullBefore );
+	for( size_t i=0; i<Actor->HullContacts.size(); i++ )
+	{
+		NpActor::FHullContact Row = Actor->HullContacts[i];
+		Row.Point = Pose.transform( Row.Local );
+		const PxReal Mass = NpEffectiveMass( Body, Row.Point, Row.Normal );
+		if( Mass <= 0.0f )
+		{
+			continue;
+		}
+		Row.Response = 1.0f / Mass;
+		// (held from where the shapes touch: 0.8 of the rest of the way to the resting depth a step)
+		Row.Allowed = Row.Gap > 0.0f ? -0.8f * Row.Gap / Dt : 0.0f;
+		const PxVec3 Gain = NpStepGain( Actor, Row.Point, Dt );
+		Row.Gravity = Gain.dot( Row.Normal );
+		Row.Impulse = 0.0f;
+		// (two directions along the surface, for the rubbing)
+		const PxVec3 Any = ::fabsf(Row.Normal.x) < 0.7f ? PxVec3( 1.0f, 0.0f, 0.0f ) : PxVec3( 0.0f, 1.0f, 0.0f );
+		Row.Along[0] = Row.Normal.cross(Any).getNormalized();
+		Row.Along[1] = Row.Normal.cross(Row.Along[0]);
+		for( int t=0; t<2; t++ )
+		{
+			const PxReal AlongMass = NpEffectiveMass( Body, Row.Point, Row.Along[t] );
+			Row.AlongResponse[t] = AlongMass > 0.0f ? 1.0f / AlongMass : 0.0f;
+			Row.AlongGravity[t] = Gain.dot( Row.Along[t] );
+			Row.AlongImpulse[t] = 0.0f;
+		}
+		Actor->HullRows.push_back( Row );
+	}
+	Actor->HullContacts.clear();
+	// (where each patch rubs: at its two points furthest apart)
+	std::vector<NpActor::FHullContact>& Rows = Actor->HullRows;
+	for( size_t First=0; First<Rows.size(); )
+	{
+		size_t End = First + 1;
+		while( End < Rows.size() && Rows[End].Patch == Rows[First].Patch )
+		{
+			End++;
+		}
+		size_t A = First, B = First;
+		PxReal Furthest = -1.0f;
+		for( size_t i=First; i<End; i++ )
+		{
+			for( size_t j=i+1; j<End; j++ )
+			{
+				const PxReal Apart = (Rows[i].Point - Rows[j].Point).magnitudeSquared();
+				if( Apart > Furthest )
+				{
+					Furthest = Apart;
+					A = i;
+					B = j;
+				}
+			}
+		}
+		Rows[A].bAnchor = Rows[B].bAnchor = true;
+		First = End;
+	}
+}
+
+/** One pass over them, patch by patch: what holds the two apart at each point, then the rubbing. */
+void NpHullRowsPass( NpActor* Actor, bool bHold, bool bRub )
+{
+	std::vector<NpActor::FHullContact>& Rows = Actor->HullRows;
+	for( size_t First=0; First<Rows.size(); )
+	{
+		size_t End = First + 1;
+		while( End < Rows.size() && Rows[End].Patch == Rows[First].Patch )
+		{
+			End++;
+		}
+		PxReal Held = 0.0f;
+		for( size_t i=First; i<End; i++ )
+		{
+			NpActor::FHullContact& Row = Rows[i];
+			if( !bHold )
+			{
+				Held += Row.Impulse;
+				continue;
+			}
+			const PxReal Speed = (NpVelocityAt( Actor, Row.Point ) - Row.OtherVel).dot( Row.Normal ) + Row.Gravity;
+			PxReal Impulse = (Row.Allowed - Speed) / Row.Response;
+			if( Row.Impulse + Impulse < 0.0f )
+			{
+				Impulse = -Row.Impulse;
+			}
+			if( Impulse != 0.0f )
+			{
+				Row.Impulse += Impulse;
+				NpSeenImpulse( Actor, Row.Normal * Impulse, Row.Point );
+			}
+			Held += Row.Impulse;
+		}
+		for( size_t i=First; i<End; i++ )
+		{
+			NpActor::FHullContact& Row = Rows[i];
+			for( int t=0; t<2 && bRub && Row.bAnchor && Row.Friction > 0.0f; t++ )
+			{
+				if( Row.AlongResponse[t] <= 0.0f )
+				{
+					continue;
+				}
+				const PxReal Slide = (NpVelocityAt( Actor, Row.Point ) - Row.OtherVel).dot( Row.Along[t] ) + Row.AlongGravity[t];
+				const PxReal Most = Row.Friction * Held;
+				const PxReal Wanted = PxClamp( Row.AlongImpulse[t] - Slide / Row.AlongResponse[t], -Most, Most );
+				const PxReal Rub = Wanted - Row.AlongImpulse[t];
+				if( Rub != 0.0f )
+				{
+					Row.AlongImpulse[t] = Wanted;
+					NpSeenImpulse( Actor, Row.Along[t] * Rub, Row.Point );
+				}
+			}
+		}
+		First = End;
+	}
+}
+
 void NpWheelShape::Step( NxReal Dt )
 {
 	// (a sleeping body's wheel reports what it stood on when it fell asleep, as PhysX 2.7 does)

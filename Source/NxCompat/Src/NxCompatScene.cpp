@@ -93,6 +93,12 @@ PxFilterFlags NpScene::pairFound( PxU32 PairID, PxFilterObjectAttributes Attribu
 		return PxFilterFlag::eSUPPRESS;
 	}
 	OutPairFlags = PxPairFlag::eDETECT_DISCRETE_CONTACT;
+	// Every pair has its contacts shown before they are solved (onContactModify). What a body with wheels touches
+	// with its hull is kept there for its wheels' rows; and PhysX 3.4 joins the contacts of all the shapes two
+	// bodies touch with into one for the solver unless they are shown so, with one patch of friction for all of
+	// them: a body standing on two balls rubbed twice as hard as on PhysX 2.7, which rubs shape by shape
+	// (physcall rub).
+	OutPairFlags |= PxPairFlag::eMODIFY_CONTACTS;
 	const bool bResponse = !((ActorA->ActorFlags | ActorB->ActorFlags) & NX_AF_DISABLE_RESPONSE) && !((ShapeA->Flags | ShapeB->Flags) & NX_SF_DISABLE_RESPONSE);
 	if( bResponse )
 	{
@@ -210,6 +216,49 @@ void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair*
 
 void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 {
+	// What the hull of a body with wheels touches, for its wheels' rows in the next step.
+	for( PxU32 i=0; i<Count; i++ )
+	{
+		PxContactModifyPair& Pair = Pairs[i];
+		const NpShape* Shapes[2] = { (const NpShape*)Pair.shape[0]->userData, (const NpShape*)Pair.shape[1]->userData };
+		if( !Shapes[0] || !Shapes[1] )
+		{
+			continue;
+		}
+		const PxReal Rest = Pair.shape[0]->getRestOffset() + Pair.shape[1]->getRestOffset();
+		for( int Side=0; Side<2; Side++ )
+		{
+			NpActor* Actor = Shapes[Side]->Actor;
+			NpActor* Other = Shapes[1 - Side]->Actor;
+			if( !Actor->Wheels.size() || !Actor->CanMove() || Actor->HullContacts.size() >= 64 )
+			{
+				continue;
+			}
+			const PxTransform Pose = Actor->Px->getGlobalPose();
+			for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+			{
+				NpActor::FHullContact Contact;
+				const PxVec3 Point = Pair.contacts.getPoint(c);
+				Contact.Local = Pose.transformInv( Point );
+				Contact.ShapeLocal = Pair.transform[Side].transformInv( Point );
+				// (PhysX 3.4's normal points from the second shape to the first)
+				Contact.Normal = Side == 0 ? Pair.contacts.getNormal(c) : -Pair.contacts.getNormal(c);
+				// (a patch: the points of one pair of shapes that share a normal)
+				if( c == 0 || Contact.Normal.dot( Actor->HullContacts.back().Normal ) < 0.999f )
+				{
+					Actor->NumHullPatches++;
+				}
+				Contact.Patch = Actor->NumHullPatches;
+				Contact.bAnchor = false;
+				Contact.Gap = Pair.contacts.getSeparation(c) - Rest;
+				Contact.OtherVel = Other->Dyn ? PxRigidBodyExt::getVelocityAtPos( *Other->Dyn, Point ) : PxVec3(0.0f);
+				Contact.Point = Point;
+				Contact.Response = Contact.Allowed = Contact.Gravity = Contact.Impulse = 0.0f;
+				Contact.Friction = Pair.contacts.getDynamicFriction(c);
+				Actor->HullContacts.push_back( Contact );
+			}
+		}
+	}
 	// NXCOMPAT_NANCHECK: the deep contacts of bodies with wheels, with what they touch (the first few dozen)
 	static const bool bWatchContacts = getenv("NXCOMPAT_NANCHECK") != 0;
 	static int NumDeepReported = 0;
@@ -935,6 +984,25 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 		}
 		bTires = bTires || Wheels[i]->bTire;
 	}
+	// (the bodies that have wheels, each once, with what their hulls touched in the last step)
+	WheelActors.clear();
+	WheelFirst.resize( Wheels.size() );
+	for( size_t i=0; i<Wheels.size(); i++ )
+	{
+		NpActor* Actor = Wheels[i]->Actor;
+		WheelFirst[i] = std::find( WheelActors.begin(), WheelActors.end(), Actor ) == WheelActors.end();
+		if( WheelFirst[i] )
+		{
+			WheelActors.push_back( Actor );
+			NpHullRowsSetup( Actor, Dt );
+			Actor->HullRubPass = 0;
+		}
+		// (a body's last pass: the last its tires have)
+		if( Wheels[i]->bTire && Wheels[i]->TirePasses > Actor->HullRubPass + 1 )
+		{
+			Actor->HullRubPass = Wheels[i]->TirePasses - 1;
+		}
+	}
 	for( PxU32 Pass=0; Pass<WheelPasses+1; Pass++ )
 	{
 		// (PhysX 2.7 takes the wheels last made first, and in a pass every suspension, with the stop at its end,
@@ -944,9 +1012,35 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 			Wheels[i]->SuspensionPass( Pass );
 			Wheels[i]->StopPass();
 		}
+		// What the hull rubs with is seen in the last pass alone, and there by the tires that end a velocity
+		// outright (the clamped model) and by the tire of the body's first wheel; the other tires have had their
+		// pass by then (physcall skid: a body whose hull rubs pulls away as on PhysX 2.7 with clamped tires, and
+		// one on soft tires is held as there).
 		for( size_t i=Wheels.size(); i-- > 0; )
 		{
-			Wheels[i]->TirePass( Pass, false );
+			if( Pass != Wheels[i]->Actor->HullRubPass || !(Wheels[i]->bTireClamped || WheelFirst[i]) )
+			{
+				Wheels[i]->TirePass( Pass, false );
+			}
+		}
+		for( size_t i=0; i<WheelActors.size(); i++ )
+		{
+			if( Pass == WheelActors[i]->HullRubPass )
+			{
+				NpHullRowsPass( WheelActors[i], false, true );
+			}
+		}
+		for( size_t i=Wheels.size(); i-- > 0; )
+		{
+			if( Pass == Wheels[i]->Actor->HullRubPass && (Wheels[i]->bTireClamped || WheelFirst[i]) )
+			{
+				Wheels[i]->TirePass( Pass, false );
+			}
+		}
+		// (what holds the hull up, after the tires in every pass)
+		for( size_t i=0; i<WheelActors.size(); i++ )
+		{
+			NpHullRowsPass( WheelActors[i], true, false );
 		}
 	}
 	for( size_t i=0; i<Wheels.size(); i++ )
