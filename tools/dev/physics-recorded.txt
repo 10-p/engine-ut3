@@ -1,0 +1,6 @@
+# What PhysX 3.4 does otherwise than PhysX 2.7 and no general rule removes: the certificate's recorded exceptions
+# (tools/dev/certify-physics.py, docs/porting/analysis/physics-closing.md). One per line:
+#   <item> <part> <cases> <bound> <what differs>
+# <part> calls, courses or ragdoll; <cases> a pattern of case names (calls: physcall's, courses: <set>-<vehicle>,
+# ragdoll: hips or body); <bound> the measured size it may not grow past (calls: times what is allowed, "any" for a
+# case whose lines differ in number; courses and ragdoll: units apart at the worst frame).

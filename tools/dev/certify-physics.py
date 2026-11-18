@@ -20,10 +20,16 @@ Three parts, each against the reference (PhysX 2.7), each with its tolerance sta
 
 Without a part named, all three. -keep judges the records of the last run instead of running again (the courses
 take twenty minutes on both builds). The exit status is 0 only when every part passes.
+
+What PhysX 3.4 cannot be made to do as 2.7 did by a general rule is recorded in tools/dev/physics-recorded.txt
+(docs/porting/analysis/physics-closing.md): a named exception, the cases it covers, its measured size as a bound.
+A case within its exception's bound is counted as recorded, not as differing, and the exceptions are printed under
+the verdict; a case past its bound fails as any other, and an exception that no longer covers a differing case is
+marked so it can be struck.
 The reference side needs the Windows reference build in <work>/run/ut3-retail-ref and wine (run.sh ref); the
 calls need the 2.7.3 SDK for Linux (tools/dev/physcall/run.sh says where).
 """
-import sys, os, re, math, subprocess, collections
+import sys, os, re, math, subprocess, collections, fnmatch
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WORK = os.path.dirname(REPO)
@@ -35,6 +41,49 @@ COURSE_FROM = 3.2       # seconds: the vehicle is made at 3.0
 COURSE_SETS = ['drive', 'torlan']   # drive-<vehicle>.txt (vCTF-Sandstorm, short) and torlan-<vehicle>.txt (WAR-Torlan, long)
 COURSE_APART, COURSE_SHARE, COURSE_HEADING = 25.0, 0.02, 2.0
 HIPS_APART, BODY_APART = 10.0, 30.0
+RECORDED = os.path.join(REPO, 'tools', 'dev', 'physics-recorded.txt')
+
+class Exception_:
+    """One recorded exception: the plan's item, the part, the cases (a name pattern), the bound, what differs."""
+    def __init__(self, item, part, pattern, bound, what):
+        self.item, self.part, self.pattern, self.bound, self.what = item, part, pattern, bound, what
+        self.covered, self.worst, self.past = 0, 0.0, []
+
+def load_recorded():
+    """tools/dev/physics-recorded.txt: '<item> <part> <pattern> <bound> <what differs>', '#' starts a comment. For
+    calls the bound is the most times what is allowed a case may reach ('any': a case of another length too); for
+    courses the units the vehicle may be apart at the worst frame; for ragdoll ('hips' or 'body') the units."""
+    found = []
+    if os.path.exists(RECORDED):
+        for line in open(RECORDED):
+            line = line.split('#', 1)[0].strip()
+            if line:
+                item, part, pattern, bound, what = (line.split(None, 4) + [''])[:5]
+                found.append(Exception_(item, part, pattern, float('inf') if bound == 'any' else float(bound), what))
+    return found
+
+GRECORDED = load_recorded()
+
+def recorded_for(part, name, size):
+    """The exception that covers this case at this size (None if none does); a covering one it is past notes it."""
+    for e in GRECORDED:
+        if e.part == part and fnmatch.fnmatchcase(name, e.pattern):
+            if size <= e.bound:
+                e.covered += 1
+                e.worst = max(e.worst, size)
+                return e
+            e.past.append('%s %.4g' % (name, size))
+    return None
+
+def print_recorded():
+    if not GRECORDED:
+        return
+    print('recorded exceptions (tools/dev/physics-recorded.txt; the bound, the worst case now, how many it covers)')
+    for e in GRECORDED:
+        state = 'PAST ITS BOUND: ' + ', '.join(e.past[:3]) if e.past else ('covers nothing now: strike it' if not e.covered else '')
+        bound = 'any' if e.bound == float('inf') else '%g' % e.bound
+        print('  %-5s %-7s %-30s %6s %8.4g %4d   %s%s' % (e.item, e.part, e.pattern, bound, e.worst, e.covered, e.what, ('  ' + state) if state else ''))
+    print()
 
 def run(command, env=None):
     return subprocess.run(command, cwd=REPO, env=dict(os.environ, **(env or {})), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
@@ -55,12 +104,15 @@ def calls(keep):
         t = line.split()
         if len(t) >= 6 and t[1].isdigit():
             # cases, motion that differs, reports that differ, which, off by five times or more
-            g = groups.setdefault(t[0].split('.')[0], [0, 0, 0, [], 0])
+            g = groups.setdefault(t[0].split('.')[0], [0, 0, 0, [], 0, 0])
             g[0] += 1
             if 'DIFFERS' in line or 'missing' in line:
+                times = re.search(r'(\d+) times what is allowed', line)
+                if recorded_for('calls', t[0], float(times.group(1)) if times else float('inf')):
+                    g[5] += 1
+                    continue
                 g[2 if is_report(t[0]) else 1] += 1
                 g[3].append(t[0])
-                times = re.search(r'(\d+) times what is allowed', line)
                 if not times or int(times.group(1)) >= 5:
                     g[4] += 1
     if not groups:
@@ -68,12 +120,12 @@ def calls(keep):
         return False
     spread = re.search(r'\((\d+) more equal only within', open(CALLS).read())
     print('calls (the retail game\'s PhysX 2.7.3 against the layer, case by case)')
-    print('  %-10s %6s %7s %8s %8s   %s' % ('group', 'cases', 'motion', 'reports', 'by 5x', 'the first that differ'))
-    for name, (cases, motion, reports, which, clearly) in groups.items():
-        print('  %-10s %6d %7d %8d %8d   %s' % (name, cases, motion, reports, clearly, ', '.join(w[len(name) + 1:] for w in which[:4]) + (' ...' if len(which) > 4 else '')))
+    print('  %-10s %6s %7s %8s %8s %9s   %s' % ('group', 'cases', 'motion', 'reports', 'by 5x', 'recorded', 'the first that differ'))
+    for name, (cases, motion, reports, which, clearly, known) in groups.items():
+        print('  %-10s %6d %7d %8d %8d %9d   %s' % (name, cases, motion, reports, clearly, known, ', '.join(w[len(name) + 1:] for w in which[:4]) + (' ...' if len(which) > 4 else '')))
     total = sum(g[0] for g in groups.values())
-    motion, reports, clearly = (sum(g[i] for g in groups.values()) for i in (1, 2, 4))
-    print('  %-10s %6d %7d %8d %8d   %s' % ('all', total, motion, reports, clearly, 'PASS' if not motion + reports else 'FAIL'))
+    motion, reports, clearly, known = (sum(g[i] for g in groups.values()) for i in (1, 2, 4, 5))
+    print('  %-10s %6d %7d %8d %8d %9d   %s' % ('all', total, motion, reports, clearly, known, 'PASS' if not motion + reports else 'FAIL'))
     if spread:
         print('  (%s more cases are equal only within what the library itself leaves undetermined)' % spread.group(1))
     return motion + reports == 0
@@ -121,9 +173,12 @@ def courses(keep):
         turn = heading(ref[last][4], px[last][4])
         own_turn = heading(ref[last][4], refn[last][4]) if last in refn else 0.0
         ok = worst <= 1.0 and turn <= max(COURSE_HEADING, own_turn)
+        verdict = 'pass' if ok else 'FAIL'
+        if not ok and recorded_for('courses', name, apart):
+            ok, verdict = True, 'recorded'
         passed = passed and ok
         print('  %-14s %7.0f %9.1f %6.1f%% %9.1f %9.1f %9.1f   %s' % (vehicle, way, apart, 100.0 * apart / max(way, 1.0), own, turn, own_turn,
-            'pass' if ok else 'FAIL'))
+            verdict))
     print('  %s' % ('PASS' if passed else 'FAIL'))
     return passed
 
@@ -162,7 +217,9 @@ def ragdoll(keep):
         return hips, most
     hips, most = apart(ref, px)
     own_hips, own_most = apart(ref, refn) if refn else (0.0, 0.0)
-    ok = hips <= max(HIPS_APART, own_hips) and most <= max(BODY_APART, own_most)
+    ok_hips = hips <= max(HIPS_APART, own_hips) or recorded_for('ragdoll', 'hips', hips) is not None
+    ok_most = most <= max(BODY_APART, own_most) or recorded_for('ragdoll', 'body', most) is not None
+    ok = ok_hips and ok_most
     print('  %d frames as a ragdoll on both; %s furthest apart %.1f (the reference from itself %.1f), any body %.1f (%.1f)'
           % (len(times), first, hips, own_hips, most, own_most))
     if pxn:
@@ -183,8 +240,11 @@ def main():
             return 2
         results.append((part, known[part](keep)))
         print()
+    print_recorded()
     print('physics as the reference: %s (%s)' % ('CERTIFIED' if all(ok for _, ok in results) else 'NOT CERTIFIED',
         ', '.join('%s %s' % (part, 'pass' if ok else 'fail') for part, ok in results)))
+    if GRECORDED and all(ok for _, ok in results):
+        print('  with the %d recorded exceptions above' % len(GRECORDED))
     return 0 if all(ok for _, ok in results) else 1
 
 if __name__ == '__main__':
