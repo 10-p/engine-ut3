@@ -1120,6 +1120,61 @@ void appAsyncIOWillRead( const FString& FileName )
 	}
 }
 
+INT (*GBackgroundFileHook)( const TCHAR* FileName, INT Priority, UBOOL bFetch ) = NULL;
+
+/** What is known of a file that arrives during play. */
+struct FBackgroundFile
+{
+	INT		State;
+	INT		Priority;
+	/** When the platform is asked about it again. */
+	DOUBLE	NextAskTime;
+};
+
+INT appBackgroundFileState( const FString& FileName, INT Priority )
+{
+	if( !GBackgroundFileHook || !FileName.Len() )
+	{
+		return BGFILE_Local;
+	}
+	static TMap<FString,FBackgroundFile> Files;
+	// An answer comes from another thread of the page: a file on its way is asked about twice a second, and of
+	// all such files one every hundredth of a second at most.
+	static DOUBLE NextAnyAskTime = 0.0;
+	const DOUBLE Now = appSeconds();
+	FBackgroundFile* File = Files.Find( FileName );
+	if( !File )
+	{
+		FBackgroundFile NewFile;
+		NewFile.Priority	= Priority;
+		NewFile.State		= GBackgroundFileHook( *FileName, Priority, TRUE );
+		NewFile.NextAskTime	= Now + 0.5;
+		Files.Set( *FileName, NewFile );
+		if( NewFile.State == BGFILE_Arriving || NewFile.State == BGFILE_Absent )
+		{
+			debugf( NAME_DevStreaming, TEXT("Background file: %s is fetched while the game runs"), *FileName );
+		}
+		return NewFile.State;
+	}
+	if( File->State == BGFILE_Local || File->State == BGFILE_Unknown )
+	{
+		return File->State;
+	}
+	const UBOOL bWantedMore = Priority > File->Priority;
+	File->Priority = Max( File->Priority, Priority );
+	if( (Now >= File->NextAskTime || bWantedMore) && Now >= NextAnyAskTime )
+	{
+		File->State			= GBackgroundFileHook( *FileName, File->Priority, TRUE );
+		File->NextAskTime	= Now + 0.5;
+		NextAnyAskTime		= Now + 0.01;
+		if( File->State == BGFILE_Local )
+		{
+			debugf( NAME_DevStreaming, TEXT("Background file: %s is here"), *FileName );
+		}
+	}
+	return File->State;
+}
+
 UBOOL FAsyncIOSystemBase::Init()
 {
 	CriticalSection				= GSynchronizeFactory->CreateCriticalSection();

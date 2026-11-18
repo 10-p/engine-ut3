@@ -1867,3 +1867,54 @@ What turned up on the way:
 
 A bot match on DM-Deck and the front end's menu draw in headless Chromium's WebGL 1. Terrain, decals, foliage
 and height fog have no program yet; the worklist's row 6 and BLOCKERS carry them.
+
+## Textures that arrive while the game runs
+
+A page used to fetch every file a level's textures stream from before the level started (`appAsyncIOWillRead`,
+behind the loading screen), and to keep that small the tree held each texture's larger levels a second time as a
+file of its own. Both are gone. The level starts with what the map carries (textures up to 64x64); the texture
+packages arrive in the background and the streaming manager, which never needs a level at a given moment, reads
+from a package once it is on the device.
+
+- **Engine.** `appBackgroundFileState(file, priority)` (Core): the state of a file read during play, from memory;
+  a file not here is asked for through `GBackgroundFileHook`, which the page build sets (`Launch.cpp`, the front
+  end's `ue_bgfile_fetch`). The page is asked about a file on its way twice a second, one file every hundredth of
+  a second at most. `UTexture2D::CreateResource` asks for the texture's file; `UpdateResourceStreaming` starts an
+  increase only when `appTextureFileIsHere` says so, with the texture's priority (just drawn first, then by
+  missing levels). Where nothing can be kept (a browser without storage for the site, `-nobackgroundfiles`, any
+  platform without the hook) the earlier behaviour stands.
+- **A share of the frame.** In a page the thread that asks for a level reads it too. The streaming manager times
+  that work and, past `StreamInBudgetMs` (4), starts nothing more that frame and leaves textures in the middle of
+  a change for their next turn.
+- **Front end** (branch `feat/ut3-target`): the `bgfile` module (the engine's two questions, main's queue by
+  priority, the cache worker's store), reads in parts, a kept read handle, and a `bulk` dependency rule that says
+  `"prefetch": false`, so the page's prefetch does not pull a map's fifty texture packages beside the map.
+
+What the measurements changed. The first run streamed 276 textures in five seconds with 264 ms of stream-in work
+in one frame, although nothing waited for a download any more. The file layer of the page makes a file resident
+in the engine thread's memory at its first read, whole: a texture's 700 KB cost the 100 MB package around it.
+Reading only the bytes asked for removed that and was slower at first (25 ms a texture: every read opened the
+stored file again, several trips to the browser's storage); with the file's handle kept open between reads a
+texture costs 3 to 6 ms.
+
+DM-Deck with four bots from an empty browser profile, the page served from this machine (uncompressed tree, so
+the numbers are the engine's and the page's, not a network's), 1024x768, Quadro P620:
+
+| | Level up after Start | The 15 s after |
+|---|---|---|
+| Every package fetched first (`-nobackgroundfiles`) | 16.7 s | 60 fps from the second window on |
+| Textures in the background | 9.8 s | 55 to 60 fps while 290 textures stream in; frames up to 40 ms |
+| The same before reads in parts | 10.2 s | 15 to 49 fps for 10 s, frames up to 117 ms |
+
+Open:
+- One frame with some 250 ms of stream-in work in the first five seconds, in every run: a read that waits behind
+  the page's cache thread while it writes the first downloads (it yields every 50 ms, and two downloads write at
+  once). Served from the machine itself a gigabyte arrives in ten seconds, which a network does not do; what it
+  is on a real connection is not measured.
+- A published site serves the packages compressed, and the cache thread decodes each whole before it stores it:
+  a read can wait for that too. Not measured (the test tree is uncompressed).
+- A package the browser's cache evicts for room stays "here" for the engine, whose next read of it is then a
+  download inside a frame.
+- The reads are still on the engine's thread. An IO thread needs the page's file layer to serve a second reader.
+- Textures encoded for phones (ASTC or ETC2 at load, on worker threads) are not built.
+

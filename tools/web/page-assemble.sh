@@ -2,9 +2,8 @@
 # Assembles the UT3 page from the engine's page artifacts (build-wasm-perf/web, build-wasm/web for debugging and
 # build-wasm-ed/web, the editor, which the page loads with ?editor=1) and the front end working copy
 # (<work>/frontend, branch feat/ut3-target; target data in targets/ut3), without yarn. The game's files are staged
-# under <work>/web-assets/ut3: hard links to the install, copies of this repo's Engine folder, the compressed
-# packages stored again with Zstandard (tools/web/recompress-packages.py) and the streamed textures' larger levels
-# as one file per texture (tools/web/split-mips.py).
+# under <work>/web-assets/ut3: hard links to the install, copies of this repo's Engine folder and the compressed
+# packages stored again with Zstandard (tools/web/recompress-packages.py).
 #   page-assemble.sh            file and dependency manifests + glue bundles + Vite app + assemble serve-web-ut3
 #   page-assemble.sh stage      first remake the staging asset tree (web-assets/ut3) from the engine repo and the install
 #   page-assemble.sh assemble   only re-assemble (a new engine artifact, nothing else changed)
@@ -46,7 +45,8 @@ if [ "$MODE" = auto ]; then
   [ -d "$STAGE/Engine" ] || MODE=stage
   for d in Config Shaders Localization; do diff -rq "$W/engine-ut3/Engine/$d" "$STAGE/Engine/$d" > /dev/null 2>&1 || MODE=stage; done
   [ ! -e "$PAIRS" ] || cmp -s "$PAIRS" "$STAGE/UTGame/GLCache/ShippedPairs.bin" || MODE=stage
-  [ -s "$STAGE/UTGame/SplitMips/SplitMips.txt" ] || MODE=stage
+  # (a stage of before textures were read from their packages again: the files per texture go, the manifests follow)
+  [ ! -d "$STAGE/UTGame/SplitMips" ] || { rm -rf "$STAGE/UTGame/SplitMips"; [ "$MODE" = stage ] || MODE=manifest; }
   for f in "$DEMOS"/*.demo; do [ ! -f "$f" ] || cmp -s "$f" "$STAGE/UTGame/Demos/$(basename "$f")" || MODE=stage; done
   [ "$MODE" = stage ] || [ -d "$STAGE/Binaries/wxRC" ] || { editor_files; MODE=manifest; }
   echo "page-assemble: $MODE"
@@ -55,9 +55,9 @@ fi
 if [ "$MODE" = stage ]; then
   A=$W/ut3-assets; E=$W/engine-ut3
   # What follows from the install alone and takes minutes to make is kept across a restaging: the packages stored
-  # with Zstandard and the textures' own files (both below).
+  # with Zstandard (below).
   KEPT=$STAGE.kept; rm -rf "$KEPT"; mkdir -p "$KEPT"
-  for d in CookedPC SplitMips; do [ ! -d "$STAGE/UTGame/$d" ] || mv "$STAGE/UTGame/$d" "$KEPT/$d"; done
+  [ ! -d "$STAGE/UTGame/CookedPC" ] || mv "$STAGE/UTGame/CookedPC" "$KEPT/CookedPC"
   rm -rf "$STAGE"; mkdir -p "$STAGE/Engine" "$STAGE/UTGame/Config"
   # Engine/: ours, real copies (small files the engine may write beside).
   for d in Config Shaders Localization; do cp -r "$E/Engine/$d" "$STAGE/Engine/$d"; done
@@ -91,18 +91,15 @@ if [ "$MODE" = stage ]; then
   # the install has LZO: a quarter smaller, in the transfer and in what a page keeps. The files become the
   # stage's own; the install's stay as they are.
   python3 "$E/tools/web/recompress-packages.py" "$STAGE/UTGame" --reuse "$KEPT/CookedPC"
-  # The larger levels of every streamed texture, one small file per texture: a page fetches whole files, and a
-  # map's textures sit in some fifty packages of which it needs a quarter of the bytes.
-  [ ! -d "$KEPT/SplitMips" ] || mv "$KEPT/SplitMips" "$STAGE/UTGame/SplitMips"
-  python3 "$E/tools/web/split-mips.py" "$STAGE/UTGame"
   rm -rf "$KEPT"
 fi
 
 cd "$FE"
 if [ "$MODE" != assemble ]; then
   node packages/glue/bin/generate-manifest.cjs "$STAGE" targets/ut3/file-manifest.json --exclude-from targets/ut3/target.json
-  # What each cooked package reads from other files (its textures' files, a map's localized companion): the page
-  # fetches those beside the package, several at a time, instead of one by one as the engine reaches them.
+  # What each cooked package reads from other files beside it (a map's localized companion): the page fetches
+  # those with the package. The packages a map's textures stream from are not among them: the engine asks for
+  # each while the game runs (the target's bulk rule).
   node packages/glue/bin/generate-deps.cjs "$STAGE" targets/ut3/file-manifest.json targets/ut3/dependency-manifest.json --rules-from targets/ut3/target.json --quiet
   ( cd packages/glue
     E=../../node_modules/esbuild/bin/esbuild

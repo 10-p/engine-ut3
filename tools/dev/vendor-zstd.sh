@@ -1,7 +1,7 @@
 #!/bin/bash
 # Takes Zstandard's decoder into Thirdparty/zstd: the single file its sources generate (build/single_file_libs),
 # the two public headers and the licence (BSD-3-Clause; Meta Platforms). The engine only reads Zstandard: the page's
-# asset tree is written by tools/web/recompress-packages.py and split-mips.py with Python's zstandard module.
+# asset tree is written by tools/web/recompress-packages.py with Python's zstandard module.
 #
 #   tools/dev/vendor-zstd.sh <zstd tree>
 #

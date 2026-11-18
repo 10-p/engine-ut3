@@ -31,19 +31,14 @@ public:
 };
 
 /**
+ * Whether the file a streamable texture reads its larger levels from is where a read does not wait for a network.
+ * One that is not is asked for (appBackgroundFileState); Priority says how much, of the files asked for.
+ */
+extern UBOOL appTextureFileIsHere( class UTexture2D* Texture, INT Priority );
+
+/**
  * FTextureResource implementation for streamable 2D textures.
  */
-/** Where one level of a texture is in the texture's own file (SplitMips, see FindSplitMipFile). */
-struct FTextureSplitLevel
-{
-	/** The level's offset in its package's file: what the texture recorded and asks by. */
-	INT		PackageOffset;
-	/** Where the level is in the texture's file. */
-	INT		FileOffset;
-	/** How many bytes it takes there. */
-	INT		Size;
-};
-
 class FTexture2DResource : public FTextureResource
 {
 public:
@@ -54,7 +49,7 @@ public:
 	 * @param InitialMipCount	Initial number of miplevels to upload to card
 	 * @param InFilename		Filename to read data from
  	 */
-	FTexture2DResource( UTexture2D* InOwner, INT InitialMipCount, const FString& InFilename, const TArray<FTextureSplitLevel>* InSplitLevels = NULL, DWORD InSplitCompression = 0 );
+	FTexture2DResource( UTexture2D* InOwner, INT InitialMipCount, const FString& InFilename );
 
 	/**
 	 * Destructor, freeing MipData in the case of resource being destroyed without ever 
@@ -102,6 +97,12 @@ public:
 		return Texture2DRHI;
 	}
 
+	/** The file the texture's larger levels are read from during play. */
+	const FString& GetFilename() const
+	{
+		return Filename;
+	}
+
 private:
 	/** Texture streaming command classes that need to be friends in order to call Update/FinalizeMipCount.	*/
 	friend class FUpdateMipCountCommand;
@@ -117,9 +118,6 @@ private:
 	INT					FirstMip;
 	/** Cached filename.																					*/
 	FString				Filename;
-	/** The levels Filename holds when it is the texture's own file, and what they are compressed with there. */
-	TArray<FTextureSplitLevel>	SplitLevels;
-	DWORD				SplitCompression;
 
 	/** Local copy/ cache of mip data between creation and first call to InitRHI.							*/
 	void*				MipData[MAX_TEXTURE_MIP_COUNT];

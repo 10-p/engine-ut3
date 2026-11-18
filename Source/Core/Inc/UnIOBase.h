@@ -220,6 +220,32 @@ extern UBOOL GAsyncIOInline;
  */
 extern void appAsyncIOWillRead( const FString& FileName );
 
+/** Where a file read during play is, on a platform whose files arrive over a network while the game runs (a page). */
+enum EBackgroundFileState
+{
+	BGFILE_Unknown	= -1,	// nothing can be said or kept: read it as on any platform
+	BGFILE_Absent	= 0,	// not here, and not on its way (its download failed; it is asked for again)
+	BGFILE_Arriving	= 1,	// being fetched, or waiting its turn
+	BGFILE_Local	= 2,	// here: a read does not wait for a network
+};
+
+/**
+ * Set by a platform whose files arrive while the game runs: a file's state (EBackgroundFileState), and with bFetch
+ * a request to fetch it, the highest priority first. Answers at once, whatever the file's state. NULL: every file
+ * is where the game is.
+ */
+extern INT (*GBackgroundFileHook)( const TCHAR* FileName, INT Priority, UBOOL bFetch );
+
+/**
+ * The state of a file that is read during play; a file that is not here is asked for. What streams data in reads
+ * a file only when this says BGFILE_Local or BGFILE_Unknown. Cheap enough to call for every texture every frame:
+ * answered from memory, and the platform is asked about a file on its way only now and then. Game thread.
+ *
+ * @param	FileName	the file
+ * @param	Priority	how much it is wanted, of the files asked for (the largest a file was asked with counts)
+ */
+extern INT appBackgroundFileState( const FString& FileName, INT Priority );
+
 struct FAsyncIOSystemBase : public FIOSystem, FRunnable
 {
 	// FAsyncIOSystem interface.

@@ -582,6 +582,18 @@ static void BuildUnixCommandLine(FString &CmdLineStr, int argc, char **argv)
 	}
 }
 
+#if UT3_WEB_PAGE
+#include "ue_bgfile_abi.h"
+
+/** The page's answer about a file that arrives while the game runs (the front end's bgfile module). */
+static INT PageBackgroundFile( const TCHAR* FileName, INT Priority, UBOOL bFetch )
+{
+	FString Path( FileName );
+	Path = Path.Replace( TEXT("\\"), TEXT("/") );
+	return bFetch ? ue_bgfile_fetch( TCHAR_TO_UTF8(*Path), Priority ) : ue_bgfile_state( TCHAR_TO_UTF8(*Path) );
+}
+#endif
+
 int main(int argc, char **argv)
 {
 	GArgc = argc;
@@ -596,6 +608,18 @@ int main(int argc, char **argv)
 	GIsWebPage = TRUE;
 	mkdir( "/Binaries", 0777 );
 	chdir( "/Binaries" );
+	// Files a page reads during play are fetched while the game runs (-nobackgroundfiles: each when it is first read).
+	for( INT ArgIndex=1; ArgIndex<=argc; ArgIndex++ )
+	{
+		if( ArgIndex == argc )
+		{
+			GBackgroundFileHook = PageBackgroundFile;
+		}
+		else if( strcasecmp( argv[ArgIndex], "-nobackgroundfiles" ) == 0 )
+		{
+			break;
+		}
+	}
 #endif
 #endif
 

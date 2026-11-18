@@ -54,26 +54,31 @@ named), and when the web trees built it assembles the page again (`tools/web/pag
 a browser on another machine.
 
 **What the page's asset tree changes and adds.** `tools/web/page-assemble.sh stage` links the install's files into
-`<work>/web-assets/ut3` and then makes two things of its own (both kept across a restaging; both need Python's
+`<work>/web-assets/ut3` and then makes one thing of its own (kept across a restaging; it needs Python's
 `zstandard` module):
 - `tools/web/recompress-packages.py` stores the packages the install has as LZO chunks (maps, script and startup
   packages, characters: 455 files) with Zstandard at level 19: 2,987 MB where there were 3,993. The package once
   loaded is the same byte for byte; the summary names compression 16 (`COMPRESS_ZSTD`), which every build of the
   engine reads (`appUncompressMemory`, the decoder in `Thirdparty/zstd`). Level 22 gives the same sizes and the same
   decoding speed for more time spent compressing.
-- `tools/web/split-mips.py` writes the larger levels of every streamed texture as one file per texture
-  (`UTGame/SplitMips/<package>/<identity><offset>.mip`, 4,285 files, 1,034 MB with Zstandard 19 against 1,336 MB
-  as LZO in their packages). A cooked package carries its textures up to 64x64 and reads the larger levels from the
-  package each texture came from; a page fetches whole files, so without these a map pulls some fifty packages
-  for a quarter of their bytes. `UTexture2D::CreateResource` reads a texture from its own file when the game
-  folder has `SplitMips/SplitMips.txt` and the file (any build does, a Linux run tree with that folder too), and
-  from the package otherwise: a mod's textures need nothing.
-The front end's dependency manifest (`generate-deps` with the target's `bulk` rule, run by `page-assemble.sh`)
-lists a map's texture files, so the page fetches them beside the map, several at a time;
-`targets/ut3/precache.json` lists what every start reads. Boot and a first match on DM-Deck with an empty cache:
-1,170 MB in 230 files from the install as it is, 420 MB with the textures' files, 310 MB with Zstandard as well.
-The same level loaded from a filled cache takes 8.7 s with Zstandard and 8.4 s with LZO on a Ryzen 1700X; the
-browser's cache for it is 819 MB against 1,016.
+
+**Textures arrive while the game runs.** A cooked package carries its textures up to 64x64 and reads the larger
+levels from the package each texture came from, some fifty packages a map. In a page a level starts without them:
+when a streamed texture is made the engine asks the page for its package (`appBackgroundFileState`, Core; the
+page's answer is the front end's `bgfile` module, vendored in `vendor/glue`), the page fetches the packages in the
+background, two at a time, what was just drawn first, and the streaming manager asks for a texture's larger
+levels only once its package is on the device (`UnContentStreaming.cpp`). A level read then takes its bytes out of
+the stored package, not the whole package into memory. Stream-in work runs on the engine's thread there, so it
+has a share of each frame (`[TextureStreaming] StreamInBudgetMs`, 4 by default, 0 for no limit), and the log says
+every five seconds how much there was ("Texture streaming: ..."). `-nobackgroundfiles` gives the earlier way,
+which is also what a browser that keeps no files for the site gets: every package is fetched when its first
+texture is made, behind the loading screen. The front end's dependency manifest (`generate-deps`, run by
+`page-assemble.sh`) leaves those packages out (the target's `bulk` rule says `"prefetch": false`);
+`targets/ut3/precache.json` lists what every start reads. Boot and a first match on DM-Deck with an empty cache
+fetch 1,096 MB in 225 files of the tree as it is served for tests (uncompressed), and the level waits for none of
+the texture packages among them: served from the machine itself the level is up 9.8 s after Start, against 16.7 s
+with every package fetched first, and the textures are all in some fifteen seconds later at 55 to 60 frames a
+second.
 
 **What a page starts with.** The game's highest quality level, as on Linux and Windows (every machine is taken for
 the best: `-CompatScale=N` picks another), motion blur off, with one sample per pixel: the front end's Antialiasing switch is off by default and sets
