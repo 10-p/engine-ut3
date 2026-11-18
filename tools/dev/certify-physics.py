@@ -102,7 +102,8 @@ def calls(keep):
     groups = collections.OrderedDict()
     for line in open(CALLS):
         t = line.split()
-        if len(t) >= 6 and t[1].isdigit():
+        # (a case of another length in the layer's output is a case that differs, with no size)
+        if (len(t) >= 6 and t[1].isdigit()) or 'missing or of another length' in line:
             # cases, motion that differs, reports that differ, which, off by five times or more
             g = groups.setdefault(t[0].split('.')[0], [0, 0, 0, [], 0, 0])
             g[0] += 1
