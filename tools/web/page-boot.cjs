@@ -36,6 +36,8 @@
 //   UT3_BOOT_VIEWPORT  the browser's viewport at the start, <w>x<h>    (default 1024x768)
 //   UT3_BOOT_DPR       the device pixel ratio                           (default 1)
 //   UT3_BOOT_QUERY     the launcher's query string, e.g. ?editor=1 (the editor build)
+//   UT3_BOOT_MBIT      a connection of that many megabits a second: the page is served through a pacing proxy, all
+//                      its downloads together at that rate (the files' own server is on the next port)
 //   UT3_BOOT_EARLY_SIZE  viewport sizes <w>x<h>,... set one after the other, 1.5 s apart, right after Start
 'use strict';
 const fs = require('fs');
@@ -116,11 +118,45 @@ async function waitForServer(url, ms) {
         say(`port ${PORT} already has a server (a leftover of another run?): stop it, or set UT3_BOOT_PORT`);
         process.exit(3);
     }
+    const MBIT = parseFloat(process.env.UT3_BOOT_MBIT || '0');
+    const SERVER_PORT = MBIT > 0 ? PORT + 1 : PORT;
     const server = spawn(
         process.execPath,
-        [path.join(FE, 'packages', 'build', 'bin', 'ufront-serve.mjs'), '--root', ROOT, '--port', String(PORT), '--host', '127.0.0.1'],
+        [path.join(FE, 'packages', 'build', 'bin', 'ufront-serve.mjs'), '--root', ROOT, '--port', String(SERVER_PORT), '--host', '127.0.0.1'],
         { stdio: ['ignore', 'pipe', 'pipe'] },
     );
+    if (MBIT > 0) {
+        // The pacing proxy: every response's body goes out in small pieces, each at its turn on one clock, so that
+        // all downloads together make the rate.
+        const http = require('http');
+        const bytesPerMs = (MBIT * 1000000) / 8 / 1000;
+        let nextFree = 0;
+        const pace = (bytes) => {
+            const now = Date.now();
+            nextFree = Math.max(nextFree, now) + bytes / bytesPerMs;
+            return new Promise((r) => setTimeout(r, Math.max(0, nextFree - now)));
+        };
+        http.createServer((req, res) => {
+            const up = http.request({ host: '127.0.0.1', port: SERVER_PORT, path: req.url, method: req.method, headers: req.headers }, async (ur) => {
+                res.writeHead(ur.statusCode, ur.headers);
+                try {
+                    for await (const chunk of ur) {
+                        for (let at = 0; at < chunk.length; at += 16384) {
+                            const piece = chunk.subarray(at, at + 16384);
+                            await pace(piece.length);
+                            if (!res.write(piece)) await new Promise((r) => res.once('drain', r));
+                        }
+                    }
+                    res.end();
+                } catch (e) {
+                    res.destroy();
+                }
+            });
+            up.on('error', () => res.destroy());
+            req.pipe(up);
+        }).listen(PORT, '127.0.0.1');
+        say(`a connection of ${MBIT} Mbit/s (pacing proxy on ${PORT}, files on ${SERVER_PORT})`);
+    }
     server.stdout.on('data', (d) => log('server', String(d).trimEnd()));
     server.stderr.on('data', (d) => log('server-err', String(d).trimEnd()));
     const BASE = `http://localhost:${PORT}/`;

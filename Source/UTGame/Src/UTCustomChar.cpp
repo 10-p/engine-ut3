@@ -849,6 +849,31 @@ UUTCharFamilyAssetStore* UUTCustomChar_Data::LoadFamilyAssets(const FString& InF
 		return NULL;
 	}
 
+	// Where files arrive while the game runs (a page), a family whose packages are not here yet is not waited for:
+	// the game holds the match behind its "Precaching" screen until the first players' characters are made, which
+	// would be a wait for downloads. Its players get the default character this match, as the script answers parts
+	// that cannot be loaded, and the packages, asked for here ahead of every texture's, serve the next match. The
+	// local player's arms are waited for: they are in view all the time.
+	if( GBackgroundFileHook && !bArms && !bBlocking )
+	{
+		UBOOL bAllHere = TRUE;
+		for( INT PackageIndex=0; PackageIndex<FamilyPackageNames.Num(); PackageIndex++ )
+		{
+			FString Filename;
+			if( GPackageFileCache->FindPackageFile( *(FamilyPackageNames(PackageIndex) + STANDALONE_SEEKFREE_SUFFIX), NULL, Filename )
+			||	GPackageFileCache->FindPackageFile( *FamilyPackageNames(PackageIndex), NULL, Filename ) )
+			{
+				const INT State = appBackgroundFileState( Filename, 1000 );
+				bAllHere = bAllHere && (State == BGFILE_Local || State == BGFILE_Unknown);
+			}
+		}
+		if( !bAllHere )
+		{
+			debugf(TEXT("LoadFamilyAssets : the packages of family '%s' are still arriving; its players have the default character this match"), *InFamilyID);
+			return NULL;
+		}
+	}
+
 	// Create asset store object
 	UUTCharFamilyAssetStore* NewStore = ConstructObject<UUTCharFamilyAssetStore>(UUTCharFamilyAssetStore::StaticClass());
 	NewStore->FamilyID = InFamilyID;

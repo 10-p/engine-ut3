@@ -2004,3 +2004,23 @@ the cache thread are 13% of what is left, programs asked about at their first dr
 Two changes to occlusion queries were measured and not kept (`analysis/performance.md`): fewer queries do not
 make UT3GL's frame shorter in the page.
 
+## A first visit on a slow connection
+
+`tools/web/page-boot.sh` can put a connection of a given speed between the page and its files (`UT3_BOOT_MBIT`:
+a pacing proxy, all downloads together at that rate). DM-Deck with four bots, first visit, 50 Mbit/s, a browser
+window:
+
+| | Level up after Start | Playing | Then |
+|---|---|---|---|
+| Every package fetched first (`-nobackgroundfiles`) | 190 s | 190 s | a first frame of 2 s, then 58 to 60 fps |
+| Textures in the background | 37.6 s | after 70 s and more: the game's "Precaching..." screen was still up 32 s after the level | 53 to 60 fps while packages arrive |
+| With characters not waited for (below) | 37.3 s | 41 s | the same; all packages are down after two and a half minutes, and the textures sharpen as they come |
+
+The second row was the surprise. The game makes the first players' custom characters before it lets anyone play
+("Precaching..."), from each character family's packages, some 200 to 300 MB for five players; with the block
+gone the wait had only moved to that screen. The script already has an answer for parts it cannot load: the
+player gets the default character. `LoadFamilyAssets` now gives that answer for a family whose packages are not
+on the device yet (and asks for them ahead of every texture's package, so the next match has them); the local
+player's arms are still waited for. On a returning visit, or a connection that brings the packages before the
+level is up, nothing changes.
+
