@@ -107,6 +107,14 @@ UBOOL ShaderCompilerAvailable(EShaderPlatform Platform)
 #endif
 }
 
+extern void Vkd3dGatherShader(
+	const TCHAR* SourceFilename,
+	const TCHAR* FunctionName,
+	FShaderTarget Target,
+	const FShaderCompilerEnvironment& Environment
+	);
+extern void Vkd3dCompileGathered();
+
 extern UBOOL Vkd3dCompileShader(
 	const TCHAR* SourceFilename,
 	const TCHAR* FunctionName,
@@ -141,6 +149,24 @@ extern UBOOL XeD3DCompileShader(
 	const FShaderCompilerEnvironment& Environment,
 	FShaderCompilerOutput& Output
 	);
+
+UBOOL GShaderCompileGathering = FALSE;
+
+UBOOL ShaderCompilerGathers(EShaderPlatform Platform)
+{
+#if UT3_WITH_VKD3D && !_WINDOWS
+	return Platform == SP_PCD3D_SM3 && ShaderCompilerAvailable(Platform) && !ParseParam(appCmdLine(),TEXT("NOSHADERTHREADS"));
+#else
+	return FALSE;
+#endif
+}
+
+void CompileGatheredShaders()
+{
+#if UT3_WITH_VKD3D && !_WINDOWS
+	Vkd3dCompileGathered();
+#endif
+}
 
 UBOOL CompileShader(
 	const TCHAR* SourceFilename,
@@ -211,6 +237,12 @@ UBOOL CompileShader(
 		if(!ShaderCompilerAvailable((EShaderPlatform)Target.Platform))
 		{
 			bResult = FALSE;
+		}
+		else if(GShaderCompileGathering)
+		{
+			// (noted for the threads; the caller takes FALSE as "not yet")
+			Vkd3dGatherShader(SourceFilename,FunctionName,Target,Environment);
+			return FALSE;
 		}
 		else
 		{

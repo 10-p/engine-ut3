@@ -158,6 +158,10 @@ UBOOL FMeshMaterialShaderMap::Compile(
 			    {
 				    AddShader(ShaderType,Shader);
 			    }
+			    else if(GShaderCompileGathering)
+			    {
+					// (noted to be compiled on the threads: asked for again afterwards)
+			    }
 			    else
 			    {
 				    for(INT ErrorIndex = 0;ErrorIndex < ShaderErrors.Num();ErrorIndex++)

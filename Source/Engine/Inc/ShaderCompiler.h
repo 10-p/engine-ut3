@@ -193,3 +193,12 @@ enum EShaderCompilingStats
 
 /** Whether this build can compile shaders for a platform. */
 extern UBOOL ShaderCompilerAvailable(EShaderPlatform Platform);
+
+/**
+ * A material's shaders compiled on several threads (a compiler that can: vkd3d's). While GShaderCompileGathering
+ * is set, CompileShader only notes what it is asked for and returns FALSE, which is then no failure;
+ * CompileGatheredShaders compiles what was noted, and the same calls made again find their results.
+ */
+extern UBOOL GShaderCompileGathering;
+extern UBOOL ShaderCompilerGathers(EShaderPlatform Platform);
+extern void CompileGatheredShaders();

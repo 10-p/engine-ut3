@@ -9,6 +9,9 @@
 #if UT3_WITH_VKD3D
 
 #include "vkd3d_shader.h"
+#include <strings.h>
+
+IMPLEMENT_COMPARE_CONSTREF( FString, HlslCompilerVkd3d, { return appStricmp(*A,*B); } )
 
 /** The text of a shader file as the compiler takes it, in an array of its own. */
 static ANSICHAR* Vkd3dSourceText( const FString& InText, INT& OutLength )
@@ -116,6 +119,298 @@ static UINT Vkd3dCountInstructions( const DWORD* Tokens, INT NumTokens )
 	return NumInstructions;
 }
 
+/*-----------------------------------------------------------------------------
+	Compiling ahead on several threads.
+
+	A material is some thirty shaders, each a compile of its own. The engine asks for them one after the other;
+	in a first pass (GShaderCompileGathering) each call is only noted here, with everything it reads copied
+	into arrays of its own, so that any thread can compile it; Vkd3dCompileGathered compiles what was noted on
+	every processor, and the calls made again take their code from here. A compile that fails here is left for
+	the call itself, which compiles it as before and says what is wrong.
+-----------------------------------------------------------------------------*/
+
+struct FVkd3dAhead
+{
+	FString						Key;
+	TArray<ANSICHAR>			Source, SourceName, Function;
+	UBOOL						bPixel;
+	TArray< TArray<ANSICHAR> >	MacroNames, MacroValues;
+	TArray< TArray<ANSICHAR> >	IncludeNames, IncludeTexts;
+	TArray<BYTE>				Code;
+	UBOOL						bCompiled;
+};
+
+static TArray<FVkd3dAhead*>			GVkd3dAhead;
+/** every file of the shader folder, read once before the first threads run (the engine's own cache of them is not for threads) */
+static TArray< TArray<ANSICHAR> >	GVkd3dFileNames, GVkd3dFileTexts;
+static volatile INT					GVkd3dNextAhead = 0;
+/** the list has been compiled: what is still in it when the next material is noted was never asked for again */
+static UBOOL						GVkd3dAheadCompiled = FALSE;
+
+static void Vkd3dAnsiArray( TArray<ANSICHAR>& Out, const FString& In )
+{
+	Out.Empty( In.Len() + 1 );
+	Out.Add( In.Len() + 1 );
+	appStrncpyANSI( &Out(0), TCHAR_TO_ANSI(*In), In.Len() + 1 );
+}
+
+/** What tells two compiles apart: file, function, stage, definitions and the texts given for includes. */
+static FString Vkd3dAheadKey( const TCHAR* SourceFilename, const TCHAR* FunctionName, FShaderTarget Target, const FShaderCompilerEnvironment& Environment )
+{
+	FString Key = FString::Printf( TEXT("%s|%s|%i"), SourceFilename, FunctionName, (INT)Target.Frequency );
+	TArray<FString> Parts;
+	for( TMap<FName,FString>::TConstIterator DefinitionIt(Environment.Definitions); DefinitionIt; ++DefinitionIt )
+	{
+		Parts.AddItem( DefinitionIt.Key().ToString() + TEXT("=") + DefinitionIt.Value() );
+	}
+	for( TMap<FString,FString>::TConstIterator IncludeIt(Environment.IncludeFiles); IncludeIt; ++IncludeIt )
+	{
+		Parts.AddItem( FString::Printf( TEXT("%s:%i:%08x"), *IncludeIt.Key(), IncludeIt.Value().Len(), appStrCrc(*IncludeIt.Value()) ) );
+	}
+	Sort<USE_COMPARE_CONSTREF(FString,HlslCompilerVkd3d)>( &Parts(0), Parts.Num() );
+	for( INT PartIndex=0; PartIndex<Parts.Num(); PartIndex++ )
+	{
+		Key += TEXT("|");
+		Key += Parts(PartIndex);
+	}
+	return Key;
+}
+
+void Vkd3dGatherShader( const TCHAR* SourceFilename, const TCHAR* FunctionName, FShaderTarget Target, const FShaderCompilerEnvironment& Environment )
+{
+	if( Target.Platform != SP_PCD3D_SM3 )
+	{
+		return;
+	}
+	if( GVkd3dAheadCompiled )
+	{
+		GVkd3dAheadCompiled = FALSE;
+		for( INT AheadIndex=0; AheadIndex<GVkd3dAhead.Num(); AheadIndex++ )
+		{
+			delete GVkd3dAhead(AheadIndex);
+		}
+		GVkd3dAhead.Empty();
+	}
+	const FString Key = Vkd3dAheadKey( SourceFilename, FunctionName, Target, Environment );
+	for( INT AheadIndex=0; AheadIndex<GVkd3dAhead.Num(); AheadIndex++ )
+	{
+		if( GVkd3dAhead(AheadIndex)->Key == Key )
+		{
+			return;
+		}
+	}
+	FVkd3dAhead* Ahead = new FVkd3dAhead;
+	Ahead->Key = Key;
+	Ahead->bPixel = Target.Frequency == SF_Pixel;
+	Ahead->bCompiled = FALSE;
+	Vkd3dAnsiArray( Ahead->Source, LoadShaderSourceFile(SourceFilename).Replace( TEXT("[isolate]"), TEXT("") ) );
+	Vkd3dAnsiArray( Ahead->SourceName, FString(SourceFilename) + TEXT(".usf") );
+	Vkd3dAnsiArray( Ahead->Function, FunctionName );
+	for( TMap<FName,FString>::TConstIterator DefinitionIt(Environment.Definitions); DefinitionIt; ++DefinitionIt )
+	{
+		Vkd3dAnsiArray( *new(Ahead->MacroNames) TArray<ANSICHAR>, DefinitionIt.Key().ToString() );
+		Vkd3dAnsiArray( *new(Ahead->MacroValues) TArray<ANSICHAR>, DefinitionIt.Value() );
+	}
+	for( TMap<FString,FString>::TConstIterator IncludeIt(Environment.IncludeFiles); IncludeIt; ++IncludeIt )
+	{
+		Vkd3dAnsiArray( *new(Ahead->IncludeNames) TArray<ANSICHAR>, IncludeIt.Key() );
+		Vkd3dAnsiArray( *new(Ahead->IncludeTexts) TArray<ANSICHAR>, IncludeIt.Value().Replace( TEXT("[isolate]"), TEXT("") ) );
+	}
+	GVkd3dAhead.AddItem( Ahead );
+}
+
+/** An #include of a compile on a thread: a text the compile was given, else a file of the shader folder as read before. */
+static int Vkd3dAheadOpenInclude( const char* Filename, bool bLocal, const char* ParentData, void* Context, struct vkd3d_shader_code* Out )
+{
+	const FVkd3dAhead& Ahead = *(const FVkd3dAhead*)Context;
+	for( INT IncludeIndex=0; IncludeIndex<Ahead.IncludeNames.Num(); IncludeIndex++ )
+	{
+		if( !strcasecmp( &Ahead.IncludeNames(IncludeIndex)(0), Filename ) )
+		{
+			Out->code = &Ahead.IncludeTexts(IncludeIndex)(0);
+			Out->size = Ahead.IncludeTexts(IncludeIndex).Num() - 1;
+			return VKD3D_OK;
+		}
+	}
+	for( INT FileIndex=0; FileIndex<GVkd3dFileNames.Num(); FileIndex++ )
+	{
+		if( !strcasecmp( &GVkd3dFileNames(FileIndex)(0), Filename ) )
+		{
+			Out->code = &GVkd3dFileTexts(FileIndex)(0);
+			Out->size = GVkd3dFileTexts(FileIndex).Num() - 1;
+			return VKD3D_OK;
+		}
+	}
+	return VKD3D_ERROR;
+}
+
+static void Vkd3dAheadCloseInclude( const struct vkd3d_shader_code* Code, void* Context )
+{
+}
+
+/** One noted compile, on whatever thread: nothing of the engine's is touched but the allocator. */
+static void Vkd3dAheadCompile( FVkd3dAhead& Ahead )
+{
+	TArray<vkd3d_shader_macro> Macros;
+	for( INT MacroIndex=0; MacroIndex<Ahead.MacroNames.Num(); MacroIndex++ )
+	{
+		vkd3d_shader_macro Macro;
+		Macro.name = &Ahead.MacroNames(MacroIndex)(0);
+		Macro.value = &Ahead.MacroValues(MacroIndex)(0);
+		Macros.AddItem( Macro );
+	}
+	{
+		vkd3d_shader_macro Macro;
+		Macro.name = "COMPILER_HLSL";
+		Macro.value = "1";
+		Macros.AddItem( Macro );
+		Macro.name = "COMPILER_SUPPORTS_ATTRIBUTES";
+		Macro.value = "0";
+		Macros.AddItem( Macro );
+	}
+
+	vkd3d_shader_preprocess_info PreprocessInfo;
+	appMemzero( &PreprocessInfo, sizeof(PreprocessInfo) );
+	PreprocessInfo.type = VKD3D_SHADER_STRUCTURE_TYPE_PREPROCESS_INFO;
+	PreprocessInfo.macros = &Macros(0);
+	PreprocessInfo.macro_count = Macros.Num();
+	PreprocessInfo.pfn_open_include = &Vkd3dAheadOpenInclude;
+	PreprocessInfo.pfn_close_include = &Vkd3dAheadCloseInclude;
+	PreprocessInfo.include_context = (void*)&Ahead;
+
+	vkd3d_shader_hlsl_source_info HlslInfo;
+	appMemzero( &HlslInfo, sizeof(HlslInfo) );
+	HlslInfo.type = VKD3D_SHADER_STRUCTURE_TYPE_HLSL_SOURCE_INFO;
+	HlslInfo.next = &PreprocessInfo;
+	HlslInfo.entry_point = &Ahead.Function(0);
+	HlslInfo.profile = Ahead.bPixel ? "ps_3_0" : "vs_3_0";
+
+	vkd3d_shader_compile_option Options[3];
+	Options[0].name = VKD3D_SHADER_COMPILE_OPTION_API_VERSION;
+	Options[0].value = VKD3D_SHADER_API_VERSION_2_1;
+	Options[1].name = VKD3D_SHADER_COMPILE_OPTION_BACKWARD_COMPATIBILITY;
+	Options[1].value = VKD3D_SHADER_COMPILE_OPTION_BACKCOMPAT_ALLOW_HALF_GLOBALS;
+	Options[2].name = VKD3D_SHADER_COMPILE_OPTION_IEEE_754_FP;
+	Options[2].value = 0;
+
+	vkd3d_shader_compile_info CompileInfo;
+	appMemzero( &CompileInfo, sizeof(CompileInfo) );
+	CompileInfo.type = VKD3D_SHADER_STRUCTURE_TYPE_COMPILE_INFO;
+	CompileInfo.next = &HlslInfo;
+	CompileInfo.source.code = &Ahead.Source(0);
+	CompileInfo.source.size = Ahead.Source.Num() - 1;
+	CompileInfo.source_type = VKD3D_SHADER_SOURCE_HLSL;
+	CompileInfo.target_type = VKD3D_SHADER_TARGET_D3D_BYTECODE;
+	CompileInfo.options = Options;
+	CompileInfo.option_count = ARRAY_COUNT(Options);
+	CompileInfo.log_level = VKD3D_SHADER_LOG_NONE;
+	CompileInfo.source_name = &Ahead.SourceName(0);
+
+	vkd3d_shader_code Code;
+	appMemzero( &Code, sizeof(Code) );
+	const int Result = vkd3d_shader_compile( &CompileInfo, &Code, NULL );
+	if( Result >= 0 )
+	{
+		if( Code.size >= 2 * sizeof(DWORD) )
+		{
+			Ahead.Code.Empty( Code.size );
+			Ahead.Code.Add( Code.size );
+			appMemcpy( &Ahead.Code(0), Code.code, Code.size );
+			Ahead.bCompiled = TRUE;
+		}
+		vkd3d_shader_free_shader_code( &Code );
+	}
+}
+
+/** Takes noted compiles, one after the other, until none is left. */
+static void Vkd3dAheadWork()
+{
+	for(;;)
+	{
+		const INT AheadIndex = appInterlockedIncrement( (INT*)&GVkd3dNextAhead ) - 1;
+		if( AheadIndex >= GVkd3dAhead.Num() )
+		{
+			break;
+		}
+		Vkd3dAheadCompile( *GVkd3dAhead(AheadIndex) );
+	}
+}
+
+class FVkd3dAheadRunnable : public FRunnable
+{
+public:
+	virtual UBOOL Init() { return TRUE; }
+	virtual DWORD Run() { Vkd3dAheadWork(); return 0; }
+	virtual void Stop() {}
+	virtual void Exit() {}
+};
+
+void Vkd3dCompileGathered()
+{
+	GVkd3dAheadCompiled = TRUE;
+	if( GVkd3dAhead.Num() == 0 )
+	{
+		return;
+	}
+	if( GVkd3dFileNames.Num() == 0 )
+	{
+		TArray<FString> Files;
+		const FString Folder = FString(appBaseDir()) * appShaderDir();
+		GFileManager->FindFiles( Files, *(Folder * TEXT("*.usf")), TRUE, FALSE );
+		for( INT FileIndex=0; FileIndex<Files.Num(); FileIndex++ )
+		{
+			Vkd3dAnsiArray( *new(GVkd3dFileNames) TArray<ANSICHAR>, Files(FileIndex) );
+			Vkd3dAnsiArray( *new(GVkd3dFileTexts) TArray<ANSICHAR>, LoadShaderSourceFile(*Files(FileIndex)).Replace( TEXT("[isolate]"), TEXT("") ) );
+		}
+	}
+
+	// Every processor but the ones the game keeps busy; a page's threads come from a pool of a fixed size.
+#if PLATFORM_WEB
+	const INT NumThreads = 3;
+#else
+	const INT NumThreads = Clamp<INT>( (INT)GNumHardwareThreads - 1, 0, 7 );
+#endif
+	GVkd3dNextAhead = 0;
+	FVkd3dAheadRunnable Runnable;
+	TArray<FRunnableThread*> Threads;
+	const INT NumWanted = Min<INT>( NumThreads, GVkd3dAhead.Num() - 1 );
+	for( INT ThreadIndex=0; ThreadIndex<NumWanted && GThreadFactory; ThreadIndex++ )
+	{
+		FRunnableThread* Thread = GThreadFactory->CreateThread( &Runnable, TEXT("ShaderCompile"), FALSE, FALSE, 1024 * 1024 );
+		if( Thread )
+		{
+			Threads.AddItem( Thread );
+		}
+	}
+	Vkd3dAheadWork();
+	for( INT ThreadIndex=0; ThreadIndex<Threads.Num(); ThreadIndex++ )
+	{
+		Threads(ThreadIndex)->WaitForCompletion();
+		GThreadFactory->Destroy( Threads(ThreadIndex) );
+	}
+}
+
+/** The code of a compile that was made ahead, if it was: taken out of the list. */
+static UBOOL Vkd3dTakeAhead( const FString& Key, TArray<BYTE>& OutCode )
+{
+	for( INT AheadIndex=0; AheadIndex<GVkd3dAhead.Num(); AheadIndex++ )
+	{
+		FVkd3dAhead* Ahead = GVkd3dAhead(AheadIndex);
+		if( Ahead->Key == Key )
+		{
+			const UBOOL bCompiled = Ahead->bCompiled;
+			if( bCompiled )
+			{
+				OutCode = Ahead->Code;
+			}
+			delete Ahead;
+			GVkd3dAhead.Remove( AheadIndex );
+			return bCompiled;
+		}
+	}
+	return FALSE;
+}
+
 UBOOL Vkd3dCompileShader(
 	const TCHAR* SourceFilename,
 	const TCHAR* FunctionName,
@@ -128,6 +423,16 @@ UBOOL Vkd3dCompileShader(
 	if( Target.Platform != SP_PCD3D_SM3 )
 	{
 		return FALSE;
+	}
+
+	if( GVkd3dAhead.Num() && Vkd3dTakeAhead( Vkd3dAheadKey( SourceFilename, FunctionName, Target, Environment ), Output.Code ) )
+	{
+		const DWORD* AheadTokens = (const DWORD*)&Output.Code(0);
+		const INT NumAheadTokens = Output.Code.Num() / sizeof(DWORD);
+		Vkd3dReadConstantTable( AheadTokens, NumAheadTokens, Output.ParameterMap );
+		Output.Target = Target;
+		Output.NumInstructions = Vkd3dCountInstructions( AheadTokens, NumAheadTokens );
+		return TRUE;
 	}
 
 	// The environment's definitions, and the ones the Direct3D path adds. Attributes before statements are off,

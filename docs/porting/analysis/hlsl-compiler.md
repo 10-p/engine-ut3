@@ -87,9 +87,24 @@ In the browser (the shipping build, headless Chromium, the test page of `tools/w
 local shader cache with the player's files (`userFiles` of the front end's target), and the second load takes
 1.2 s and compiles nothing. The picture is the Linux build's.
 
+## On several threads
+
+A material is some thirty shaders, each a compile of its own, and the engine asks for them one after the other.
+`FMaterial::Compile` now runs its shader map's compile twice: a first pass with `GShaderCompileGathering` set,
+in which `CompileShader` only notes what it is asked for (`Vkd3dGatherShader` copies the source, the
+definitions and the texts given for includes into arrays of its own) and returns FALSE, which the loops then do
+not take for a failure; `CompileGatheredShaders` compiles what was noted on every processor but one (three
+threads beside the game's in a page, whose threads come from a pool of a fixed size), with the files of the
+shader folder read once beforehand, since the engine's cache of them is not for threads; the second pass is the
+compile as it always was, and each call finds its code made. A compile that fails on a thread is left to the call
+itself, which compiles it again and says what is wrong. `-NOSHADERTHREADS` gives the one pass.
+
+DM-CBP3-Radiant with an empty local shader cache, on the Linux build (eight cores): 12.3 s to load before, 2.9 s
+now; the cache written holds the same 650 shaders, each with the same bytecode.
+
 ## Open
 
-- The compile holds the load: a map with many materials of its own takes a minute or more on its first load
-  (twice that in a browser), with nothing on screen but the loading picture.
+- The compile still holds the first load of a map with materials of its own, on every processor now (below): a
+  quarter of what it was on a machine of eight cores.
 - vkd3d's code size: a `mad`/`nrm`/`pow` pass would shorten what the GLSL compiler has to read.
 - The Windows builds compile with D3DX only (the build without Direct3D has no compiler).

@@ -3283,6 +3283,16 @@ UBOOL FMaterial::FallbackCompile(
 	UBOOL bSuccess = TRUE;
 	if((!ExistingShaderMap || !ExistingShaderMap->IsComplete(this, FALSE)) && ShaderCompilerAvailable(Platform))
 	{
+		if(ShaderCompilerGathers(Platform))
+		{
+			// The shaders the material lacks are noted in a first pass and compiled on several threads; the
+			// pass that fills the map then finds each one compiled.
+			TArray<FString> Ignored;
+			GShaderCompileGathering = TRUE;
+			OutShaderMap->Compile(this,StaticParameters,*MaterialShaderCode,Platform,Ignored,TRUE);
+			GShaderCompileGathering = FALSE;
+			CompileGatheredShaders();
+		}
 		// Compile the shaders for the material.
 		bSuccess = OutShaderMap->Compile(this,StaticParameters,*MaterialShaderCode,Platform,CompileErrors,bSilent);
 	}

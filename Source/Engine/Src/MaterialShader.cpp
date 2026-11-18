@@ -696,6 +696,10 @@ UBOOL FMaterialShaderMap::Compile(const FMaterial* Material, const FStaticParame
 			    {
 				    AddShader(ShaderType,Shader);
 			    }
+			    else if(GShaderCompileGathering)
+			    {
+					// (noted to be compiled on the threads: asked for again afterwards)
+			    }
 			    else
 			    {
 				    for(INT ErrorIndex = 0;ErrorIndex < ShaderErrors.Num();ErrorIndex++)
@@ -707,6 +711,12 @@ UBOOL FMaterialShaderMap::Compile(const FMaterial* Material, const FStaticParame
 			    }
 			}
 		}
+	}
+
+	if(GShaderCompileGathering)
+	{
+		// (nothing was compiled: the map is filled by the same call made again)
+		return TRUE;
 	}
 
 	warnf(NAME_DevShaders, TEXT("	%u MeshMaterial Shaders among %u VertexFactories\n"), NumMeshMaterialShaders, NumVertexFactories);
