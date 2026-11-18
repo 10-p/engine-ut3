@@ -150,25 +150,32 @@ static void DecodeDXT(EPixelFormat Format,UINT SizeX,UINT SizeY,const BYTE* Data
 	}
 }
 
-UBOOL OpenGLTranscodeLevel(EPixelFormat Format,GLenum UploadFormat,UINT SizeX,UINT SizeY,const BYTE* Data,TArray<BYTE>& Out)
+/** Decodes a DXT level and encodes it as the upload format; from any thread (ASTC: one at a time). */
+static UBOOL TranscodeLevelCore(EPixelFormat Format,GLenum UploadFormat,UINT SizeX,UINT SizeY,const BYTE* Data,TArray<BYTE>& Out)
 {
-	static DOUBLE TotalSeconds = 0.0, DecodeSeconds = 0.0, LastLogSeconds = 0.0;
-	static INT NumLevels = 0;
-	static QWORD NumTexels = 0;
-	const DOUBLE StartSeconds = appSeconds();
-
 	// (whole blocks: a level smaller than a block is one block of data either way)
 	const UINT PaddedX = (SizeX + 3) & ~3, PaddedY = (SizeY + 3) & ~3;
 	TArray<BYTE> RGBA;
 	RGBA.Add(PaddedX * PaddedY * 4);
 	DecodeDXT(Format,PaddedX,PaddedY,Data,&RGBA(0));
-	DecodeSeconds += appSeconds() - StartSeconds;
 	Out.Empty();
 	Out.Add(OpenGLTranscodedLevelSize(UploadFormat,SizeX,SizeY));
 	const UBOOL bASTC = UploadFormat == GL_COMPRESSED_RGBA_ASTC_4x4_KHR || UploadFormat == GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR;
 	const INT Error = bASTC
 		? ut3_encode_astc4x4(&RGBA(0),PaddedX,PaddedY,&Out(0),Out.Num())
 		: ut3_encode_etc2(&RGBA(0),PaddedX,PaddedY,Format != PF_DXT1,&Out(0));
+	return Error == 0;
+}
+
+UBOOL OpenGLTranscodeLevel(EPixelFormat Format,GLenum UploadFormat,UINT SizeX,UINT SizeY,const BYTE* Data,TArray<BYTE>& Out)
+{
+	static DOUBLE TotalSeconds = 0.0, LastLogSeconds = 0.0;
+	static INT NumLevels = 0;
+	static QWORD NumTexels = 0;
+	const DOUBLE StartSeconds = appSeconds();
+	const UINT PaddedX = (SizeX + 3) & ~3, PaddedY = (SizeY + 3) & ~3;
+	const UBOOL bASTC = UploadFormat == GL_COMPRESSED_RGBA_ASTC_4x4_KHR || UploadFormat == GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR;
+	const INT Error = TranscodeLevelCore(Format,UploadFormat,SizeX,SizeY,Data,Out) ? 0 : 1;
 
 	const DOUBLE Now = appSeconds();
 	TotalSeconds += Now - StartSeconds;
@@ -178,13 +185,182 @@ UBOOL OpenGLTranscodeLevel(EPixelFormat Format,GLenum UploadFormat,UINT SizeX,UI
 	{
 		// (how much of loading, or of a frame, the encoder takes)
 		LastLogSeconds = Now;
-		debugf(TEXT("OpenGL: %i texture levels (%.1f million texels) encoded as %s so far, in %.0f ms (%.0f ms of it reading the S3TC)"),
-			NumLevels,NumTexels / 1000000.0,bASTC ? TEXT("ASTC") : TEXT("ETC2"),TotalSeconds * 1000.0,DecodeSeconds * 1000.0);
+		debugf(TEXT("OpenGL: %i texture levels (%.1f million texels) encoded as %s where they were uploaded so far, in %.0f ms"),
+			NumLevels,NumTexels / 1000000.0,bASTC ? TEXT("ASTC") : TEXT("ETC2"),TotalSeconds * 1000.0);
 	}
 	return Error == 0;
 }
 
+/*-----------------------------------------------------------------------------
+	Large levels, encoded on other threads.
+
+	Encoding a level takes its texels times the encoder's cost: a 1024x1024 level is tens of milliseconds, and
+	levels arrive during play as textures stream in. A level of 128x128 and up is handed to an encoder thread;
+	the texture is drawn from its smaller levels meanwhile (its base level), and the encoded level is uploaded at
+	a frame's end, within a share of the frame. ETC2's encoder is called from several threads; ASTC's has its own
+	threads and one context, so one thread feeds it.
+-----------------------------------------------------------------------------*/
+
+struct FOpenGLTranscodeJob
+{
+	FOpenGLTextureBase*	Texture;
+	GLenum				FaceTarget, UploadFormat;
+	UINT				MipIndex, SizeX, SizeY;
+	EPixelFormat		Format;
+	TArray<BYTE>		Data, Encoded;
+	UBOOL				bEncoded;
+};
+
+static FCriticalSection GTranscodeLock;
+static TArray<FOpenGLTranscodeJob*> GTranscodeWaiting, GTranscodeDone;
+static FEvent* GTranscodeWake = NULL;
+/** -1: not started yet; 0: there are none (levels are encoded where they are uploaded). */
+static INT GTranscodeNumThreads = -1;
+
+class FOpenGLTranscodeRunnable : public FRunnable
+{
+public:
+	virtual UBOOL Init() { return TRUE; }
+	virtual DWORD Run()
+	{
+		for( ;; )
+		{
+			FOpenGLTranscodeJob* Job = NULL;
+			{
+				FScopeLock Lock(&GTranscodeLock);
+				if( GTranscodeWaiting.Num() )
+				{
+					Job = GTranscodeWaiting(0);
+					GTranscodeWaiting.Remove(0);
+				}
+			}
+			if( !Job )
+			{
+				GTranscodeWake->Wait();
+				continue;
+			}
+			Job->bEncoded = TranscodeLevelCore(Job->Format,Job->UploadFormat,Job->SizeX,Job->SizeY,&Job->Data(0),Job->Encoded);
+			Job->Data.Empty();
+			FScopeLock Lock(&GTranscodeLock);
+			GTranscodeDone.AddItem(Job);
+		}
+		return 0;
+	}
+	virtual void Stop() {}
+	virtual void Exit() {}
+};
+
+UBOOL OpenGLTranscodeLevelLater(FOpenGLTextureBase* Texture,GLenum FaceTarget,UINT MipIndex,EPixelFormat Format,GLenum UploadFormat,UINT SizeX,UINT SizeY,const TArray<BYTE>& Data)
+{
+	// (a cube's faces and small levels are not worth a hand-over; a level beyond the mask's bits does not exist)
+	if( Texture->Target != GL_TEXTURE_2D || SizeX * SizeY < 128 * 128 || MipIndex >= 32 )
+	{
+		return FALSE;
+	}
+	if( GTranscodeNumThreads < 0 )
+	{
+		GTranscodeNumThreads = 0;
+		if( GThreadFactory && GSynchronizeFactory && !ParseParam(appCmdLine(),TEXT("gltranscodeinline")) )
+		{
+			GTranscodeWake = GSynchronizeFactory->CreateSynchEvent();
+			static FOpenGLTranscodeRunnable Runnable;
+			const INT NumWanted = GOpenGLTranscode == OPENGL_TRANSCODE_ASTC ? 1 : PLATFORM_WEB ? 3 : Clamp<INT>((INT)GNumHardwareThreads - 1,1,7);
+			for( INT ThreadIndex=0; ThreadIndex<NumWanted && GTranscodeWake; ThreadIndex++ )
+			{
+				if( GThreadFactory->CreateThread(&Runnable,TEXT("TextureEncode"),FALSE,FALSE,1024 * 1024) )
+				{
+					GTranscodeNumThreads++;
+				}
+			}
+			debugf(NAME_Init,TEXT("OpenGL: texture levels of 128x128 and up are encoded on %i other thread(s)"),GTranscodeNumThreads);
+		}
+	}
+	if( GTranscodeNumThreads == 0 )
+	{
+		return FALSE;
+	}
+	FOpenGLTranscodeJob* Job = new FOpenGLTranscodeJob;
+	Job->Texture = Texture;
+	Job->FaceTarget = FaceTarget;
+	Job->UploadFormat = UploadFormat;
+	Job->MipIndex = MipIndex;
+	Job->SizeX = SizeX;
+	Job->SizeY = SizeY;
+	Job->Format = Format;
+	Job->Data = Data;
+	Job->bEncoded = FALSE;
+	// (the texture lives until its level is in, whatever the engine does with it meanwhile)
+	Texture->AddRef();
+	Texture->PendingLevels |= 1u << MipIndex;
+	{
+		FScopeLock Lock(&GTranscodeLock);
+		GTranscodeWaiting.AddItem(Job);
+	}
+	GTranscodeWake->Trigger();
+	return TRUE;
+}
+
+void OpenGLTranscodeFinishSome(DOUBLE BudgetSeconds)
+{
+	if( GTranscodeNumThreads <= 0 )
+	{
+		return;
+	}
+	static INT NumLevels = 0;
+	static QWORD NumTexels = 0;
+	static DOUBLE LastLogSeconds = 0.0;
+	const DOUBLE StartSeconds = appSeconds();
+	for( ;; )
+	{
+		FOpenGLTranscodeJob* Job = NULL;
+		INT NumWaiting = 0;
+		{
+			FScopeLock Lock(&GTranscodeLock);
+			if( GTranscodeDone.Num() )
+			{
+				Job = GTranscodeDone(0);
+				GTranscodeDone.Remove(0);
+			}
+			NumWaiting = GTranscodeWaiting.Num();
+		}
+		if( !Job )
+		{
+			break;
+		}
+		FOpenGLTextureBase* Texture = Job->Texture;
+		GOpenGLRHI->BindScratchTexture(Texture->Target,Texture->Texture);
+		if( Job->bEncoded )
+		{
+			GL.CompressedTexSubImage2D(Job->FaceTarget,Job->MipIndex,0,0,Job->SizeX,Job->SizeY,Job->UploadFormat,Job->Encoded.Num(),&Job->Encoded(0));
+		}
+		Texture->PendingLevels &= ~(1u << Job->MipIndex);
+		Texture->ApplyBaseLevel();
+		NumLevels++;
+		NumTexels += Job->SizeX * Job->SizeY;
+		Texture->Release();
+		delete Job;
+		const DOUBLE Now = appSeconds();
+		if( Now - LastLogSeconds > 5.0 )
+		{
+			LastLogSeconds = Now;
+			debugf(TEXT("OpenGL: %i texture levels (%.1f million texels) encoded on other threads so far; %i wait"),NumLevels,NumTexels / 1000000.0,NumWaiting);
+		}
+		if( Now - StartSeconds > BudgetSeconds )
+		{
+			break;
+		}
+	}
+}
+
 #else
+
+UBOOL OpenGLTranscodeLevelLater(FOpenGLTextureBase* Texture,GLenum FaceTarget,UINT MipIndex,EPixelFormat Format,GLenum UploadFormat,UINT SizeX,UINT SizeY,const TArray<BYTE>& Data)
+{
+	return FALSE;
+}
+void OpenGLTranscodeFinishSome(DOUBLE BudgetSeconds)
+{
+}
 
 UBOOL OpenGLInitTranscode(INT Target)
 {

@@ -2024,3 +2024,17 @@ on the device yet (and asks for them ahead of every texture's package, so the ne
 player's arms are still waited for. On a returning visit, or a connection that brings the packages before the
 level is up, nothing changes.
 
+## Textures for phones, encoded off the engine's thread
+
+A card without S3TC gets every DXT level decoded and encoded again as ETC2 or ASTC when it is uploaded, and
+since levels arrive during play that was 8 s of encoding inside frames on DM-Deck. A level of 128x128 and up now
+goes to an encoder thread (three in a page, the processors but one elsewhere; one for ASTC, whose encoder has
+threads of its own and a single context). The texture is drawn from its smaller levels until the encoded one is
+there (`GL_TEXTURE_BASE_LEVEL`), and finished levels are uploaded at a frame's end, three milliseconds' worth a
+frame. `-gltranscodeinline` gives the earlier way.
+
+The Linux build through OpenGL ES with `-gltranscode=etc2`, DM-Deck: 227 million texels encoded on the other
+threads, 0.4 s left on the engine's thread (7.6 s before), the last frame equal to the pixel. In the page on this
+machine nothing can be said about smoothness: the Quadro has no ETC2, the browser's graphics process decodes each
+upload in software, and the engine's calls queue behind it either way. Not kept between visits yet.
+

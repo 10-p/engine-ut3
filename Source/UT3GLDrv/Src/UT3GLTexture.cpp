@@ -26,6 +26,8 @@ FOpenGLTextureBase::FOpenGLTextureBase(GLenum InTarget,UINT InSizeX,UINT InSizeY
 ,	NumMips(Max<UINT>(InNumMips,1))
 ,	bSRGB((Flags & TexCreate_SRGB) != 0)
 ,	bDynamic((Flags & TexCreate_Dynamic) != 0)
+,	PendingLevels(0)
+,	AppliedBaseLevel(0)
 ,	bKeepsLevels((Flags & (TexCreate_LevelsCopiedLater | TexCreate_Dynamic)) != 0)
 {
 	const FOpenGLFormat& GLFormat = GOpenGLFormats[Format];
@@ -108,6 +110,24 @@ FOpenGLTextureBase::FOpenGLTextureBase(GLenum InTarget,UINT InSizeX,UINT InSizeY
 		}
 	}
 	OpenGLCheckError(TEXT("texture creation"));
+}
+
+void FOpenGLTextureBase::ApplyBaseLevel()
+{
+	GLint Base = 0;
+	for( INT MipIndex=(INT)NumMips - 1; MipIndex>=0; MipIndex-- )
+	{
+		if( PendingLevels & (1u << MipIndex) )
+		{
+			Base = Min<INT>(MipIndex + 1,(INT)NumMips - 1);
+			break;
+		}
+	}
+	if( Base != AppliedBaseLevel )
+	{
+		GL.TexParameteri(Target,GL_TEXTURE_BASE_LEVEL,Base);
+		AppliedBaseLevel = Base;
+	}
 }
 
 FOpenGLTextureBase::~FOpenGLTextureBase()
@@ -241,7 +261,12 @@ void FOpenGLTextureBase::Unlock(GLenum FaceTarget,UINT MipIndex)
 					// what the card reads instead of S3TC
 					const GLenum UploadFormat = bSRGB ? GLFormat.InternalFormatSRGB : GLFormat.InternalFormat;
 					TArray<BYTE> Encoded;
-					if( OpenGLTranscodeLevel((EPixelFormat)Format,UploadFormat,MipSizeX,MipSizeY,&TheLock->Data(0),Encoded) )
+					if( OpenGLTranscodeLevelLater(this,FaceTarget,MipIndex,(EPixelFormat)Format,UploadFormat,MipSizeX,MipSizeY,TheLock->Data) )
+					{
+						// (encoded on another thread; the texture is drawn from its smaller levels until it is there)
+						ApplyBaseLevel();
+					}
+					else if( OpenGLTranscodeLevel((EPixelFormat)Format,UploadFormat,MipSizeX,MipSizeY,&TheLock->Data(0),Encoded) )
 					{
 						GL.CompressedTexSubImage2D(FaceTarget,MipIndex,0,0,MipSizeX,MipSizeY,UploadFormat,Encoded.Num(),&Encoded(0));
 					}

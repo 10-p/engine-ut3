@@ -990,6 +990,8 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 {
 	NumEndedFrames++;
 	EndFrameReport();
+	// (levels encoded on other threads go to the card here, a few milliseconds' worth a frame)
+	OpenGLTranscodeFinishSome(0.003);
 	DYNAMIC_CAST_OPENGLRESOURCE(Viewport,Viewport);
 
 	check(DrawingViewport.GetReference() == Viewport);

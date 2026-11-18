@@ -166,6 +166,14 @@ extern INT GOpenGLTranscode;
 extern UBOOL OpenGLInitTranscode(INT Target);
 extern UINT OpenGLTranscodedLevelSize(GLenum UploadFormat,UINT SizeX,UINT SizeY);
 extern UBOOL OpenGLTranscodeLevel(EPixelFormat Format,GLenum UploadFormat,UINT SizeX,UINT SizeY,const BYTE* Data,TArray<BYTE>& Out);
+/**
+ * Has a level of a 2D texture encoded on another thread and uploaded when it is done (OpenGLTranscodeFinishSome);
+ * the texture is drawn with its smaller levels until then. FALSE: not taken (a small level, no threads): the
+ * caller encodes it now.
+ */
+extern UBOOL OpenGLTranscodeLevelLater(class FOpenGLTextureBase* Texture,GLenum FaceTarget,UINT MipIndex,EPixelFormat Format,GLenum UploadFormat,UINT SizeX,UINT SizeY,const TArray<BYTE>& Data);
+/** Uploads levels that were encoded on other threads, for as long as the time allows; once a frame. */
+extern void OpenGLTranscodeFinishSome(DOUBLE BudgetSeconds);
 
 /**
  * The renderer runs by the rules of OpenGL ES 3.0 and WebGL 2 (always in a browser; -gles elsewhere, to see the
@@ -463,6 +471,11 @@ public:
 
 	/** With -glcheck: a checksum of what each level was last filled with (key: face and level), to check reads. */
 	TMap<DWORD,DWORD> UploadedCrcs;
+	/** The levels still being encoded on another thread (a bit per level), and the level the texture is drawn from meanwhile. */
+	DWORD	PendingLevels;
+	GLint	AppliedBaseLevel;
+	/** Draws the texture from its largest level whose every smaller level is there; the texture is bound. */
+	void ApplyBaseLevel();
 	/** Its levels may be read again (TexCreate_LevelsCopiedLater, a dynamic texture): only then are they kept. */
 	UBOOL	bKeepsLevels;
 	/** GOpenGLES: what each level was last filled with, by (face target << 8) | level; read locks are served from it. */

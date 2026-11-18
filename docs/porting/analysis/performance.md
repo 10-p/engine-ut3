@@ -32,6 +32,7 @@ under "Leads".
 | No questions to the context during a copy: the copy quad of a session without a blit asked which of four states were on, each time (`getParameter`, 7% of the frame); the driver knows them | SimpleGL (the copy quad is that session's) | measured with the row above |
 | A simple program's uniforms are set only when they differ from what it holds (the view's matrix, the light map's scale, the sky colours; the samplers and what belongs to a material once per change of binding) | SimpleGL's mobile programs | pinned view 100 to 108 fps; with the rows above the demo 34.5 to 46.2 fps |
 | The binding of the draw before is tried first, saving a map look-up a draw | SimpleGL | demo 46.2 to 49.4 fps |
+| Texture levels for a card without S3TC (ETC2, ASTC) of 128x128 and up are encoded on other threads and uploaded at a frame's end; the texture is drawn from its smaller levels meanwhile | UT3GL where it encodes (phones; `-gltranscode=etc2` elsewhere) | the Linux build through OpenGL ES, DM-Deck: 7.6 s of encoding on the engine's thread become 0.4 s (the small levels), the picture the same to the pixel. In the page on this machine the frame rate does not move: its card has no ETC2, the browser's graphics process decodes every upload in software and the engine's calls wait for it (`uniform4fv` 26% of the frame) |
 | A page's file layer reads a streamed package in parts, with the file's handle kept open (earlier: the whole package into memory at its first read) | the page, both renderers | `LOG.md`, "Textures that arrive while the game runs" |
 | A match's character packages wait for their files without stopping the game | the page, both renderers | `LOG.md`, "The first seconds of a first visit" |
 | The page's cache thread forces a written package to disk in a moment without reads, writes in turns of 16 ms and joins a download in turns (it flushed after every write, 30 to 195 ms with the thread held) | the page, a first visit | with the next row: the frames over 60 ms in a first visit's first eight seconds from 13 (2.08 s in all) to 8 (1.22 s), in a browser window with ANGLE's OpenGL backend |
@@ -54,6 +55,9 @@ under "Leads".
 | Reads still wait for the page's cache thread while it takes downloads in (13% of a first visit's slow frames now) | the page, a first visit | reads served by another thread than the one that writes |
 | The first save of a game class's config on a fresh profile reloads every child class's defaults: 0.25 s in `UObject::LoadConfig` | every platform, first start | reload only the properties that were saved |
 | Shader programs asked about at their first draw: 12% of a first visit's slow frames where the browser compiles in parallel (`KHR_parallel_shader_compile`: the draw is left out meanwhile), 30% where it does not and the frame is held (headless Chromium on Vulkan) | UT3GL | the shipped pair list covers more; where the browser cannot say whether a program is ready, leave the draw out for a few frames before asking |
+
+Still to do for phones: the encoded levels kept between visits (a store for them in the page; hundreds of
+megabytes a map), and a look at a real phone.
 
 ## Tried, not kept
 
