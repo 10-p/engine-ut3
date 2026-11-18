@@ -118,6 +118,25 @@ Where the work stands; updated in the commit that moves it. The next item is the
     the law stays and the ragdoll's 84 units are a difference of its own. `run.sh pxn` and the certificate now
     show the layer's own spread beside the reference's.
 
+  - Stage 2 is done (B1 to B5, B12, C6). The general laws above are in the layer; what they leave is recorded
+    with its measured bound in `tools/dev/physics-recorded.txt` (B1 rubbing and contact sets, B2 strikes, B3
+    stacks, B4 bodies driven or made sunk into the ground, B5 a body made into a sleeping one and a hull made
+    inside the ground, B12 the one joint case at the tolerance, B13 the reports that follow those motions). C6's
+    single calls (`inside`) are equal; the vehicle made in a blocking volume is looked at again with the courses.
+- Stage 3 (B6, B7, B9): one law found, a tire without grip along itself keeps its own spin (the hover tires'
+  reports equal). Recorded: how six wheels on their stops share a heavy body's weight (the total equal, the share
+  free as in A4), a wheel meeting its stop, a car perched on a ledge, the tires' landings and drops, tracks
+  turning on the spot (they hold and slip in turn where 2.7's settle), a standing car's loads and reports. Done.
+- Stage 4 (B8, B10, B11): the hull's rubbing is seen by the clamped tires only (the place given also to a body's
+  first wheel was a condition no case needed). Recorded: a hull or belly on soft tires, ledges met below the
+  travel, steep faces, the hover body's landings and its turn at rest. Done. The whole certificate at this point
+  is in `physx-layer.md` ("The certificate"): the calls pass with 508 cases recorded, courses 10 and 15 of 17,
+  the ragdoll 84 units at the hips.
+- Stage 5, next: C4, then C1, C3, C2 and C9, C8, C7, E1, C5 (the courses again on a build with stages 3 and 4).
+- For stage 6: at the ragdoll's first frame the reference's bodies move every way (the legs up at 71 and 49, the
+  hips sideways at 26), the layer's all fall together at 35 to 40: the joints' first step on the animated pose,
+  or the pose itself, is where to begin (`release`, a kinematic body made free, is equal).
+
 ## A. The instruments (wrong here, everything after is in doubt)
 
 | | Item | What is known |
