@@ -335,6 +335,9 @@ public:
 	bool				bRow;
 	/** the suspension was at its end in the step before */
 	bool				bAtStop;
+	/** the stop at the suspension's end as a row of this step: the speed it lets the wheel's point approach at, the mass it meets, what it gave */
+	bool				bStop;
+	PxReal				StopWanted, StopMass, StopImpulse;
 	PxVec3				RowPoint, RowDir, RowNormal, RowAlong, RowAcross;
 	/** the other thing's velocity at the point, and the other thing if it can be pushed */
 	PxVec3				RowOtherVel;
@@ -377,7 +380,11 @@ public:
 	void Step( NxReal Dt );
 	/** one pass of the solver over the suspension's row */
 	void SuspensionPass( PxU32 Pass );
-	/** after the passes: the load the suspension gave, and its stop */
+	/** one pass of the solver over the stop at the suspension's end */
+	void StopPass();
+	/** the stop's pass after the scene's step */
+	void StopPostStep( NxReal Dt );
+	/** after the passes: the load the suspension and its stop gave */
 	void Finish( NxReal Dt );
 	/** the tire's rows for a load, and the report */
 	void TireSetup( NxReal Dt, PxReal Load );

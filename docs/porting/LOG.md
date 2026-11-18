@@ -2059,3 +2059,64 @@ was not so from the change that brought the hardware filter: the hand-filtered f
   not looked for: it was true before the hardware filter's change and not after it.
 
 What stays: an OpenGL ES 2 session (the simple renderer's) has no light passes, so no dynamic shadows there.
+
+## Wheels again: the order of the rows, the stop as a row, and two faults of the test benches
+
+Three leftovers of the vehicles were on the list: the Leviathan pulls away faster than the reference, a small
+motor torque moves a body 13 to 25 % less than on the library, and hover and air vehicles part from the reference
+on platforms. Function level first (physcall, the 2.7.3 library against the layer).
+
+- **The order of the rows.** The layer solved each wheel's suspension and then that wheel's tire, wheel by wheel.
+  Printed pass by pass, a tire's row saw the body moving at its patch while the suspensions of the pass were half
+  done (the first wheel's push turns the body until the others answer): 0.003 of a rim speed of 0.013, and the
+  tire pulled that much less. The library's numbers fit nine clean passes. With every suspension of a pass before
+  any tire, 25 cases that differed are equal (every small motor case among them), three are a shade worse.
+- **The stop at a suspension's end** was made once, after the passes. A body that stands on its stops (the
+  Leviathan's springs carry next to nothing) was free to pitch while its tires' rows were solved, then set level
+  again: a quarter less speed from the same torque, a third more load reported. As a row of the passes (after the
+  wheel's spring) the body's speed is within 1.5 % of the library's. In the game the Leviathan went from 282
+  units off the reference to 21.
+- **A ledge higher than the travel.** The layer moved the body back by hand, after the passes. The library's
+  first step on such a ledge has the pose the layer had, but its velocities say that the rear springs answered
+  the move (a push up behind the centre of mass) and that the front gave no more than at rest. A row that asks
+  for the way back as a speed, seen by the other rows, and a pass after the integration that takes it back gives
+  that: the height through the run is within a millimetre (it gained its speed upwards twice as fast before),
+  the same pass makes a landing wheel's reported load right (44,000 off, now 800), and the pass is one sweep,
+  last wheel first (the library's body comes out turning about its length; so does the layer's now).
+
+Two faults of the benches turned up on the way, and both had coloured earlier conclusions:
+
+- **physcall did not set the library up as the engine does.** The engine turns "adaptive force" off; with the
+  library's default a body that touches N static actors takes 1/N of gravity and of its forces. Every ledge case
+  (the ground and the ledge: two actors) was measured that way: a body rested 0.018 higher there and its wheels
+  reported half their load, which looked for a while like a rule about wheels. Found by making the reference rest
+  on one, two, three and five slabs; fixed by the one parameter. Cases `stand`, `perch`, `near` stay.
+- **The scripted test did not repeat.** A dedicated server ignores `-benchmark` (the flag is read on the game's
+  own path), so frames followed the clock and the random numbers the time: the same build gave 1,555, 1,073 and
+  1,115 for the Cicada in three runs, and the "Viper, 3,737 apart" of the table was one such draw. `run.sh` gives
+  `-benchmarkfps=30 -fixedseed` to both builds now: three runs are equal to the byte, the two builds' frames fall
+  on the same instants, and the references were recorded again. Several of the day's first in-game readings
+  (Manta 115 to 2,979, Cicada 232 to 1,287) were this noise, not the change under test.
+
+Where it stands (physcall, 649 cases, 104 differ: tires on landing, sleep, strikes, the stops' shares of a load,
+the grazing ledge cases); the vehicles in the game: `docs/porting/analysis/physx-layer.md`, "Where the vehicles
+stand". Open there: a hull on a platform's edge, glancing strikes, the Cicada's lift-off.
+
+## A ragdoll against the reference, for the first time
+
+`ragdoll.txt` (the player, `PHYSTEST_CLIENT=1`): feign death from standing, up again, feign death from a run.
+The record has every body of the ragdoll (35) each frame and, once, the shapes the library holds for each (equal
+on both sides: the same boxes, capsules and spheres, masses and dampings). From standing the two fall alike: hips
+within 2 units and the bodies' fastest speeds 130 and 121 units/s in the first quarter second, lying with the
+hips 6 units apart; the limbs lie otherwise, up to 65 apart. From a run the hips rest 43 apart after 115 units.
+The plain difference: under the collapsing body the reference's ankles stand on the ground and the layer's sink
+8 units into it for a quarter second (a body of 0.05 holding thirty-four others up). Not followed further.
+
+## The graphics card's memory, and a fault in the kernel's log
+
+The frame rates were taken again with the card clean (`performance.md`). What had held 1.2 GB of it was not any
+process the driver lists (each was restarted or ended in turn: about 100 MiB together); it went with a restart
+of the desktop session. The kernel's log has `Xid 31` (a fault of the graphics unit's memory mapping) from our
+`UT3` on 15 Nov and once on 18 Nov at 05:49, minutes after runs with `-gles -gltranscode=etc2` while the change
+to a texture's kept levels was being written. The same run on the present build, with `-glcheck`, gives no fault
+and no OpenGL error; the one of the 18th is not explained beyond that.

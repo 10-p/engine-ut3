@@ -1659,6 +1659,15 @@ static void RunHeavy( const char* Name, NxReal Spring, NxReal Damper, NxReal Tar
 		printf( "heavy.%s.body %d %.5f %.5f\n", Name, s, Actor->getLinearVelocity().z, Actor->getLinearVelocity().y );
 		printf( "heavy.%s.wheel %d %d %.4f %.4f %.3f %.2f %.4f\n", Name, s, Hit ? 1 : 0, All[0]->getAxleSpeed(), Hit ? Contact.longitudalSlip : 0.0f,
 			Hit ? Contact.longitudalImpulse : 0.0f, Hit ? Contact.contactForce : 0.0f, Hit ? Contact.contactPosition : 0.0f );
+		// (how the wheels share the load: the first made is at the back on the left, the last at the front on the right)
+		printf( "heavy.%s.loads %d", Name, s );
+		for( int w=0; w<Count; w++ )
+		{
+			NxWheelContactData Each;
+			Each.contactForce = 0.0f;
+			printf( " %.2f", All[w]->getContact( Each ) ? Each.contactForce : 0.0f );
+		}
+		printf( "\n" );
 	}
 	GSdk->releaseScene( *Scene );
 }
@@ -1751,6 +1760,343 @@ static void RunLedge( const char* Name, NxReal Height, NxReal Speed, NxReal Long
 	GSdk->releaseScene( *Scene );
 }
 
+/*-----------------------------------------------------------------------------
+	A body at rest with its front wheels on a ledge and its rear wheels on the ground: where it comes to rest, and
+	what each wheel says of its ground. A ledge higher than the suspension's travel has the front wheels on their
+	stops.
+-----------------------------------------------------------------------------*/
+
+static void RunPerch( const char* Name, NxReal Height, NxReal Spring, NxReal Damper, NxU32 Flags )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
+	MakeGround( Scene );
+	if( Height > 0.0f )
+	{
+		// the ledge: from z = 0.75 on, between the axles
+		NxBoxShapeDesc Ledge;
+		Ledge.dimensions.set( 30.0f, Height, 20.0f );
+		NxActorDesc LedgeDesc;
+		LedgeDesc.shapes.pushBack( &Ledge );
+		LedgeDesc.globalPose.t.set( 0.0f, 0.0f, 20.75f );
+		Scene->createActor( LedgeDesc );
+	}
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.0f, 0.25f, 2.0f );
+	Box.localPose.t.set( 0.0f, 1.2f, 0.0f );
+	NxWheelShapeDesc Wheels[4];
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	for( int w=0; w<4; w++ )
+	{
+		Wheels[w].radius = 0.4f;
+		Wheels[w].suspensionTravel = 0.3f;
+		Wheels[w].suspension.spring = Spring;
+		Wheels[w].suspension.damper = Damper;
+		Wheels[w].inverseWheelMass = 1.0f;
+		Wheels[w].wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR | Flags;
+		Wheels[w].lateralTireForceFunction.extremumSlip = 0.35f;
+		Wheels[w].lateralTireForceFunction.extremumValue = 0.85f;
+		Wheels[w].lateralTireForceFunction.asymptoteSlip = 1.4f;
+		Wheels[w].lateralTireForceFunction.asymptoteValue = 0.7f;
+		Wheels[w].lateralTireForceFunction.stiffnessFactor = 0.0f;
+		Wheels[w].longitudalTireForceFunction.extremumSlip = 0.1f;
+		Wheels[w].longitudalTireForceFunction.extremumValue = 1.0f;
+		Wheels[w].longitudalTireForceFunction.asymptoteSlip = 2.0f;
+		Wheels[w].longitudalTireForceFunction.asymptoteValue = 0.6f;
+		Wheels[w].longitudalTireForceFunction.stiffnessFactor = 0.0f;
+		Wheels[w].localPose.t.set( ( w & 1 ) ? 0.8f : -0.8f, -0.25f, ( w & 2 ) ? 1.5f : -1.5f );
+		Desc.shapes.pushBack( &Wheels[w] );
+	}
+	NxBodyDesc Body;
+	Body.mass = 400.0f;
+	Body.massSpaceInertia.set( 560.0f, 680.0f, 140.0f );
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = 8;
+	Body.sleepLinearVelocity = 0.0f;
+	Body.sleepAngularVelocity = 0.0f;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, 0.82f + Height, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	NxWheelShape* All[4];
+	int Count = 0;
+	for( NxU32 i=0; i<Actor->getNbShapes() && Count<4; i++ )
+	{
+		NxShape* Shape = Actor->getShapes()[i];
+		if( Shape->getType() == NX_SHAPE_WHEEL )
+		{
+			All[Count++] = (NxWheelShape*)Shape;
+		}
+	}
+	for( int s=1; s<=400; s++ )
+	{
+		Actor->wakeUp();
+		Step( Scene );
+		if( s <= 40 || s % 40 == 0 )
+		{
+			const NxVec3 P = Actor->getGlobalPosition(), V = Actor->getLinearVelocity(), W = Actor->getAngularVelocity();
+			const NxMat33 M = Actor->getGlobalOrientation();
+			printf( "perch.%s.height %d %.4f\n", Name, s, P.y );
+			printf( "perch.%s.tilt %d %.4f\n", Name, s, M.getColumn(2).y );
+			printf( "perch.%s.speed %d %.4f %.4f\n", Name, s, V.y, W.x );
+			// (a rear wheel, then a front one)
+			for( int w=0; w<Count; w+=2 )
+			{
+				NxWheelContactData Contact;
+				Contact.contactForce = Contact.contactPosition = 0.0f;
+				NxShape* Hit = All[w]->getContact( Contact );
+				printf( "perch.%s.%s.at %d %.4f\n", Name, All[w]->getLocalPosition().z > 0.0f ? "front" : "rear", s, Hit ? Contact.contactPosition : 0.0f );
+				printf( "perch.%s.%s.load %d %.2f\n", Name, All[w]->getLocalPosition().z > 0.0f ? "front" : "rear", s, Hit ? Contact.contactForce : 0.0f );
+			}
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CasePerch()
+{
+	//			name			height	spring		damper	flags
+	RunPerch( "flat",			0.0f,	4000.0f,	300.0f,	0 );
+	RunPerch( "low",			0.1f,	4000.0f,	300.0f,	0 );
+	RunPerch( "mid",			0.2f,	4000.0f,	300.0f,	0 );
+	RunPerch( "high",			0.35f,	4000.0f,	300.0f,	0 );
+	RunPerch( "higher",			0.5f,	4000.0f,	300.0f,	0 );
+	RunPerch( "high.axis",		0.35f,	4000.0f,	300.0f,	NX_WF_WHEEL_AXIS_CONTACT_NORMAL );
+	RunPerch( "high.soft",		0.37f,	200.0f,		20.0f,	0 );
+	RunPerch( "high.stiff",		0.35f,	12000.0f,	600.0f,	0 );
+}
+
+/*-----------------------------------------------------------------------------
+	A body on four wheels on flat ground with other things near it that neither it nor its wheels' rays touch:
+	low boxes under its belly between the wheels. Where it rests and what a wheel says it carries.
+	Kind 0: so many static actors of one box each; 1: one static actor of so many boxes; 2: the boxes far away;
+	3: so many kinematic actors; 4: so many static actors beside the body, outside its hull's bounds but inside
+	its wheels'.
+-----------------------------------------------------------------------------*/
+
+static void RunNear( const char* Name, int Kind, int Number, NxU32 Iterations )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
+	MakeGround( Scene );
+	NxBoxShapeDesc Boxes[4];
+	NxActorDesc Together;
+	NxBodyDesc Moved;
+	Moved.flags |= NX_BF_KINEMATIC;
+	Moved.mass = 1.0f;
+	Moved.massSpaceInertia.set( 1.0f, 1.0f, 1.0f );
+	for( int i=0; i<Number && i<4; i++ )
+	{
+		Boxes[i].dimensions.set( 0.1f, 0.1f, 0.1f );
+		const NxVec3 At( Kind == 4 ? 0.8f : -0.3f + 0.2f * (NxReal)i, 0.1f, Kind == 2 ? 60.0f : ( Kind == 4 ? -0.4f + 0.3f * (NxReal)i : 0.0f ) );
+		if( Kind == 1 )
+		{
+			Boxes[i].localPose.t = At;
+			Together.shapes.pushBack( &Boxes[i] );
+		}
+		else
+		{
+			NxActorDesc One;
+			One.shapes.pushBack( &Boxes[i] );
+			One.globalPose.t = At;
+			if( Kind == 3 )
+			{
+				One.body = &Moved;
+				One.density = 0.0f;
+			}
+			Scene->createActor( One );
+		}
+	}
+	if( Kind == 1 && Number > 0 )
+	{
+		Scene->createActor( Together );
+	}
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.0f, 0.25f, 2.0f );
+	Box.localPose.t.set( 0.0f, 1.2f, 0.0f );
+	NxWheelShapeDesc Wheels[4];
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	for( int w=0; w<4; w++ )
+	{
+		Wheels[w].radius = 0.4f;
+		Wheels[w].suspensionTravel = 0.3f;
+		Wheels[w].suspension.spring = 4000.0f;
+		Wheels[w].suspension.damper = 300.0f;
+		Wheels[w].inverseWheelMass = 1.0f;
+		Wheels[w].wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR;
+		Wheels[w].lateralTireForceFunction.stiffnessFactor = 0.0f;
+		Wheels[w].longitudalTireForceFunction.stiffnessFactor = 0.0f;
+		Wheels[w].localPose.t.set( ( w & 1 ) ? 0.8f : -0.8f, -0.25f, ( w & 2 ) ? 1.5f : -1.5f );
+		Desc.shapes.pushBack( &Wheels[w] );
+	}
+	NxBodyDesc Body;
+	Body.mass = 400.0f;
+	Body.massSpaceInertia.set( 560.0f, 680.0f, 140.0f );
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = Iterations;
+	Body.sleepLinearVelocity = 0.0f;
+	Body.sleepAngularVelocity = 0.0f;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, 0.82f, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	NxWheelShape* First = NULL;
+	for( NxU32 i=0; i<Actor->getNbShapes() && !First; i++ )
+	{
+		NxShape* Shape = Actor->getShapes()[i];
+		if( Shape->getType() == NX_SHAPE_WHEEL )
+		{
+			First = (NxWheelShape*)Shape;
+		}
+	}
+	for( int s=1; s<=240; s++ )
+	{
+		Actor->wakeUp();
+		Step( Scene );
+		if( s <= 20 || s == 240 )
+		{
+			NxWheelContactData Contact;
+			Contact.contactForce = Contact.contactPosition = 0.0f;
+			NxShape* Hit = First->getContact( Contact );
+			printf( "near.%s.body %d %.4f %.4f\n", Name, s, Actor->getGlobalPosition().y, Actor->getLinearVelocity().y );
+			printf( "near.%s.load %d %.2f\n", Name, s, Hit ? Contact.contactForce : 0.0f );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+/*-----------------------------------------------------------------------------
+	A body on four wheels whose wheels stand on different things of almost the same height: the ground and slabs
+	whose tops are a centimetre above it. Layout 0: all four on one slab; 1: the front pair on a slab, the rear on
+	the ground; 2: the left pair on a slab; 3: each front wheel on a slab of its own, the rear on the ground;
+	4: every wheel on a slab of its own; 5: the front pair on a second box of the ground's own actor.
+-----------------------------------------------------------------------------*/
+
+static void RunStand( const char* Name, int Layout, NxU32 Iterations )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
+	NxBoxShapeDesc Slabs[4];
+	int NumSlabs = 0;
+	// (a slab: its middle and its half size on the ground)
+	const NxReal Places[6][4][4] =
+	{
+		{ { 0.0f, 0.0f, 10.0f, 10.0f } },
+		{ { 0.0f, 10.75f, 10.0f, 10.0f } },
+		{ { -10.4f, 0.0f, 10.0f, 10.0f } },
+		{ { -5.4f, 5.75f, 5.0f, 5.0f }, { 5.4f, 5.75f, 5.0f, 5.0f } },
+		{ { -5.4f, 5.75f, 5.0f, 5.0f }, { 5.4f, 5.75f, 5.0f, 5.0f }, { -5.4f, -5.75f, 5.0f, 5.0f }, { 5.4f, -5.75f, 5.0f, 5.0f } },
+		{ { 0.0f, 10.75f, 10.0f, 10.0f } },
+	};
+	const int Counts[6] = { 1, 1, 1, 2, 4, 1 };
+	NxPlaneShapeDesc Plane;
+	NxActorDesc Ground;
+	Ground.shapes.pushBack( &Plane );
+	for( int i=0; i<Counts[Layout]; i++ )
+	{
+		Slabs[i].dimensions.set( Places[Layout][i][2], 0.5f, Places[Layout][i][3] );
+		const NxVec3 At( Places[Layout][i][0], -0.49f, Places[Layout][i][1] );
+		if( Layout == 5 )
+		{
+			Slabs[i].localPose.t = At;
+			Ground.shapes.pushBack( &Slabs[i] );
+		}
+		else
+		{
+			NxActorDesc One;
+			One.shapes.pushBack( &Slabs[i] );
+			One.globalPose.t = At;
+			Scene->createActor( One );
+		}
+	}
+	Scene->createActor( Ground );
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.0f, 0.25f, 2.0f );
+	Box.localPose.t.set( 0.0f, 1.2f, 0.0f );
+	NxWheelShapeDesc Wheels[4];
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	for( int w=0; w<4; w++ )
+	{
+		Wheels[w].radius = 0.4f;
+		Wheels[w].suspensionTravel = 0.3f;
+		Wheels[w].suspension.spring = 4000.0f;
+		Wheels[w].suspension.damper = 300.0f;
+		Wheels[w].inverseWheelMass = 1.0f;
+		Wheels[w].wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR;
+		Wheels[w].lateralTireForceFunction.stiffnessFactor = 0.0f;
+		Wheels[w].longitudalTireForceFunction.stiffnessFactor = 0.0f;
+		Wheels[w].localPose.t.set( ( w & 1 ) ? 0.8f : -0.8f, -0.25f, ( w & 2 ) ? 1.5f : -1.5f );
+		Desc.shapes.pushBack( &Wheels[w] );
+	}
+	NxBodyDesc Body;
+	Body.mass = 400.0f;
+	Body.massSpaceInertia.set( 560.0f, 680.0f, 140.0f );
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = Iterations;
+	Body.sleepLinearVelocity = 0.0f;
+	Body.sleepAngularVelocity = 0.0f;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, 0.83f, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	NxWheelShape* All[4];
+	int Count = 0;
+	for( NxU32 i=0; i<Actor->getNbShapes() && Count<4; i++ )
+	{
+		NxShape* Shape = Actor->getShapes()[i];
+		if( Shape->getType() == NX_SHAPE_WHEEL )
+		{
+			All[Count++] = (NxWheelShape*)Shape;
+		}
+	}
+	for( int s=1; s<=240; s++ )
+	{
+		Actor->wakeUp();
+		Step( Scene );
+		if( s <= 20 || s == 240 )
+		{
+			printf( "stand.%s.body %d %.4f %.4f\n", Name, s, Actor->getGlobalPosition().y, Actor->getLinearVelocity().y );
+			printf( "stand.%s.loads %d", Name, s );
+			for( int w=0; w<Count; w++ )
+			{
+				NxWheelContactData Contact;
+				Contact.contactForce = 0.0f;
+				printf( " %.2f", All[w]->getContact( Contact ) ? Contact.contactForce : 0.0f );
+			}
+			printf( "\n" );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseStand()
+{
+	RunStand( "one.slab",		0, 8 );
+	RunStand( "front.slab",		1, 8 );
+	RunStand( "left.slab",		2, 8 );
+	RunStand( "front.two",		3, 8 );
+	RunStand( "four.slabs",		4, 8 );
+	RunStand( "front.shape",	5, 8 );
+	RunStand( "front.slab.i4",	1, 4 );
+	RunStand( "four.slabs.i4",	4, 4 );
+}
+
+static void CaseNear()
+{
+	//			name			kind	number	iterations
+	RunNear( "none",			0,		0,		8 );
+	RunNear( "actor.1",			0,		1,		8 );
+	RunNear( "actor.2",			0,		2,		8 );
+	RunNear( "actor.3",			0,		3,		8 );
+	RunNear( "shapes.3",		1,		3,		8 );
+	RunNear( "far.3",			2,		3,		8 );
+	RunNear( "kinematic.2",		3,		2,		8 );
+	RunNear( "beside.2",		4,		2,		8 );
+	RunNear( "none.i4",			0,		0,		4 );
+	RunNear( "actor.1.i4",		0,		1,		4 );
+	RunNear( "none.i16",		0,		0,		16 );
+}
+
 static void CaseLedge()
 {
 	//			name				height	speed	along		across		spring		damper	slant
@@ -1763,7 +2109,18 @@ static void CaseLedge()
 	RunLedge( "high.hover",			0.35f,	8.0f,	0.0f,		0.0f,		4000.0f,	300.0f,	0.0f );
 	RunLedge( "high.hover.slant",	0.35f,	8.0f,	0.0f,		0.0f,		4000.0f,	300.0f,	0.5f );
 	RunLedge( "high.car",			0.35f,	8.0f,	4000.0f,	20000.0f,	4000.0f,	300.0f,	0.0f );
+	// (in high.hover.slant a wheel's ray grazes the ledge's edge in the step before it is over it: other slants)
+	RunLedge( "high.hover.slant.less",	0.35f,	8.0f,	0.0f,	0.0f,		4000.0f,	300.0f,	0.3f );
+	RunLedge( "high.hover.slant.other",	0.35f,	8.0f,	0.0f,	0.0f,		4000.0f,	300.0f,	-0.4f );
+	RunLedge( "high.hover.slant.slow",	0.35f,	5.0f,	0.0f,	0.0f,		4000.0f,	300.0f,	0.5f );
 	RunLedge( "high.soft",			0.35f,	8.0f,	0.0f,		0.0f,		200.0f,		20.0f,	0.0f );
+	// (the body on soft springs is down on its stops, the tops of its suspensions level with a ledge of 0.35: a
+	// wheel's ray starts in the ledge's top face there. These two are clear of that.)
+	RunLedge( "lower.soft",			0.3f,	8.0f,	0.0f,		0.0f,		200.0f,		20.0f,	0.0f );
+	RunLedge( "lower.soft.slow",	0.3f,	3.0f,	0.0f,		0.0f,		200.0f,		20.0f,	0.0f );
+	RunLedge( "low.soft",			0.15f,	8.0f,	0.0f,		0.0f,		200.0f,		20.0f,	0.0f );
+	RunLedge( "higher.soft",		0.45f,	8.0f,	0.0f,		0.0f,		200.0f,		20.0f,	0.0f );
+	RunLedge( "higher.soft.slant",	0.45f,	8.0f,	0.0f,		0.0f,		200.0f,		20.0f,	0.5f );
 }
 
 /*-----------------------------------------------------------------------------
@@ -2269,6 +2626,9 @@ static const FCase GCases[] =
 	{ "sleep",		CaseSleep },
 	{ "heavy",		CaseHeavy },
 	{ "ledge",		CaseLedge },
+	{ "perch",		CasePerch },
+	{ "near",		CaseNear },
+	{ "stand",		CaseStand },
 };
 
 int main( int argc, char** argv )
@@ -2279,6 +2639,10 @@ int main( int argc, char** argv )
 		fprintf( stderr, "no PhysX SDK\n" );
 		return 2;
 	}
+	// As the engine has it (UnPhysLevel.cpp). With the library's default a body that touches several static
+	// actors takes only that share of gravity and of the forces given to it: a body on wheels that stand on the
+	// ground and on a ledge rests higher and reports half the load.
+	GSdk->setParameter( NX_ADAPTIVE_FORCE, 0 );
 	for( unsigned c=0; c<sizeof(GCases)/sizeof(GCases[0]); c++ )
 	{
 		bool bRun = argc < 2;

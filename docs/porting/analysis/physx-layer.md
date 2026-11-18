@@ -11,8 +11,14 @@ and is the side the numbers are compared with.
 inputs, push it) and writes a record every frame: the body's place, turn and velocities, each wheel's contact,
 suspension travel, spin, slips, contact force and impulses, and once per actor what the library was given and
 made of it (mass, inertia, centre of mass, gravity, dampings). Both builds run it on a dedicated server with
-`-benchmark`, so every frame has the same length. `tools/dev/phystest/run.sh px|ref <script>` runs one side;
-the scripts are beside it. A script can name its map (`# map <name>`), record an actor it did not make (`tag`),
+`-benchmarkfps=30 -fixedseed`: every frame has one length and the random numbers one seed, so a build's run
+repeats to the byte and the two builds' frames fall on the same instants. (A server ignores `-benchmark`: its
+frames followed the clock, the frame that loads a vehicle was 0.13 s long on one run and 0.28 s on another, and
+the same build gave 1,555, 1,073 and 1,115 units "apart" for the Cicada in three runs. The record says so now
+when a frame's length changes.) `tools/dev/phystest/run.sh px|ref <script>` runs one side; the scripts are
+beside it. A pawn that is a ragdoll has a line for every body of it (`R`, and once `S`: what the library holds
+for each body's shapes); `compare-bodies.py` lines the two sides' bodies up (`ragdoll.txt`, run with
+`PHYSTEST_CLIENT=1`). A script can name its map (`# map <name>`), record an actor it did not make (`tag`),
 list what stands around one (`near`) and probe the static world under one (`probe`); a record line ends with
 whether the body is awake.
 
@@ -46,26 +52,23 @@ next section):
   model's limit.
 - The contact force a wheel reports, and the load its tire works with, are the suspension's of the step before.
 
-**Where the vehicles stand** (the same script on both builds: drop, pull away, turn, coast, reverse, stop; the
-furthest the two are apart in 5 s of driving; `tools/dev/phystest`):
+**Where the vehicles stand** (the same script on both builds, step for step: drop, pull away or take off, turn,
+coast, come down or stop; the furthest the two are apart over the whole script; `tools/dev/phystest`):
 
-| Vehicle | Apart | What differs |
+| Vehicle | Apart | What is known of it |
 |---|---|---|
-| Scorpion | 32 | pulls away wheel for wheel as the reference (spin, slips, loads to three digits); 4 % further round after 0.3 s of turning; then both strike the site at 800 units/s and come away turned 5 % apart |
-| Hellbender | 35 | the same picture |
 | SPMA | 3 | |
-| Goliath, driving and turning | 11 | the strike at 7.3 s as the reference's since the contacts are made by the older generator (the end of this document) |
-| Goliath, turning on the spot (`goliath-spin.txt`) | 1 | |
-| Manta kicked about its axes (`manta-tilt.txt`) | 3 while hovering | a roll kick tilts it 5 % further (it was a third); a yaw kick is stopped as on the reference |
-| Manta flying a line (`manta.txt`) | 13 through take-off and the first turn | then both fly into a structure at 850 units/s: the reference stops there, the layer's Manta comes away from it |
-| Viper (`viper.txt`) | 7 until it grazes a rock at 1,240 units/s | it comes to rest turned 0.2 degrees from the reference's heading and so meets the rock 4 units deeper: the reference glances off (it keeps 400 units/s and flies on), the layer's is stopped |
-| Raptor, Cicada, Fury (flying up, ahead, a turn, down) | 12 to 54 over 4,000 units of flight | apart only once they come down |
-| Nemesis, Paladin, Scavenger | 9, 37, 23 | |
-| Nightshade, Darkwalker | 153, 263 | identical to within 1 unit for the first second of flight, then both builds run onto a raised platform at 700 units/s and come off it differently (below) |
-| Leviathan, on its own pad | 282 | rests, sleeps and wakes as the reference; pulls away faster and tops out 5 % higher (open, below) |
-
-The two builds' frames do not fall on the same instants (3 ms apart in these runs), so a scripted command can
-take effect a frame later on one of them: the ranges above are with and without that frame.
+| Goliath, driving and turning; turning on the spot (`goliath-spin.txt`) | 21; 0 | |
+| Manta kicked about its axes (`manta-tilt.txt`) | 6 | |
+| Nemesis | 14 | |
+| Leviathan, on its own pad | 21 | it was 282: rests, sleeps, wakes, pulls away and stops as the reference since the stops are rows of the passes |
+| Hellbender, Scorpion | 42, 68 | pull away wheel for wheel as the reference; both strike the site at 800 units/s and come away turned differently |
+| Paladin, Fury, Scavenger | 56, 65, 67 | |
+| Manta flying a line (`manta.txt`) | 128 | 16 through take-off and the first turn, then both fly onto a raised platform |
+| Nightshade, Darkwalker | 184, 188 | within a unit for the first second of flight, then both run onto a raised platform at 700 units/s |
+| Raptor | 212 | 8 at rest (it settles turned 0.5 degrees otherwise), 42 after 4,000 units of flight, apart once it comes down |
+| Viper (`viper.txt`) | 987 | 2 until it strikes a rock at 1,230 units/s: the reference is stopped there (141 units/s after), the layer's glances off (1,076) |
+| Cicada | 1,095 | rests on its hull turned 0.1 degrees from the reference; a kick as it lifts off (6 degrees of roll, 23 units) that the reference does not have; 59 through the flight, apart once it comes down |
 
 A match of ten bots on DM-Deck made 3,006 bodies and 1,046 joints (ragdolls) in 4,591 steps without a message
 from PhysX. `NXCOMPAT_LOG=1` prints PhysX's messages and one line of counts per scene.
@@ -120,29 +123,44 @@ library's (`NX_SKIN_WIDTH`). The force does not depend on `NX_WF_UNSCALED_SPRING
 kinematic body does nothing. The wheels of a body are passed over in turn, pass by pass. The pass after the integration takes back
 of a body that is parting what the passes before it gave (the row's sum over the step never pulls): without that a
 hover vehicle whose suspension lengthens step by step rose a fifth too fast (physcall `wheel.raise`). A
-suspension pushed in to its end is a stop: once the ground is nearer than the wheel's radius the approach is taken
-up within the step but for a share of what is left to the radius less the two skin widths, where the body comes to
-rest: 0.7 of it in the step that meets the stop and 0.3 in each one after (physcall `wheel.bottom`: the body's
-height is within 2.5 mm of the library's from the step the stop is met, and equal at rest; with a twentieth per
-step, as it was, a heavy vehicle took two seconds to come down and one that fell asleep first stood high). A wheel
-at its stop reports the ground at its rim (the engine draws the wheel from that), and a load 5 to 8 % under the
-library's. Driven, rolling, braked and sliding on its stops a body moves as the library's to 1.5 to 2.5 %
-(`tire.bottom.*`).
+suspension pushed in to its end is a stop: a row of its own in the passes, after the wheel's spring, that only
+pushes. Once the ground is nearer than the wheel's radius the approach is taken up within the step but for a share
+of what is left to the radius less the two skin widths, where the body comes to rest: 0.7 of it in the step that
+meets the stop and 0.3 in each one after. The stop has a pass after the integration as the spring has: it ends
+what approach is left and takes back of a parting what it gave (physcall `wheel.bottom`: with the stop made once,
+after the passes, the load a landing wheel reports was 44,000 off the library's 121,000 in the step of the
+landing; as a row with its pass after, 800). A wheel at its stop reports the ground at its rim (the engine draws
+the wheel from that). A body whose wheels all stand on their stops (a Leviathan: springs of 50 under 200 of mass)
+is held level by them while its tires pull: with the stop made after the passes the tires' rows saw a body free
+to pitch and gave it a quarter less speed, and the wheels reported a third more load than the library's
+(physcall `heavy`: the body's speed is within 1.5 % now; how the six stops share the load still differs, 520 to
+1,120 where the library has 620 to 860, the sum equal). Driven, rolling, braked and sliding on its stops a body
+moves as the library's to 1.5 to 2.5 % (`tire.bottom.*`).
 
 **A ledge** (physcall `ledge`: a body on four wheels, a hover vehicle's or a car's, runs onto a step in the
-ground). Up to what the suspension takes the two libraries agree. Where the ground rises under a wheel by more,
-so that the wheel is past the end of its travel from one step to the next:
-- the body is moved back, 0.7 of the way per step, and gains no speed from it: a body on soft springs that runs
-  onto a ledge of 0.35 with a travel of 0.3 is 0.12 higher after one step and still has no speed upwards. The
-  layer gave it the speed that would carry it there (1.2 to 1.8 a second) and it flew up, its hull met the ledge
-  and it was thrown back;
-- the spring is pushed in no further than its travel (the layer's kept growing with the ground's nearness);
+ground). Up to what the suspension takes the two libraries agree to millimetres. Where the ground rises under a
+wheel by more, so that the wheel is past the end of its travel from one step to the next:
+- the stop's row asks for the speed that takes the wheel 0.7 of the way back in the step. The body's other rows
+  see that speed in the passes (the springs behind push against the turn it gives the body), the body moves with
+  it, and the stop's pass after the integration takes it back: a body on stiff springs is 0.026 higher and tilted
+  0.022 after the first step on a ledge of 0.35 with a travel of 0.3 on both libraries, and keeps a twelfth of
+  the speed that carried it there (0.13 a second);
+- that pass is one sweep over the wheels, the last made first, each wheel's spring and then its stop: the
+  library's body comes out of the first step turning about its length at -0.148 (the wheels of one side were
+  taken first), the layer's at -0.144;
+- a body that already stands on its stops is thrown when one wheel meets a ledge, on both libraries (soft
+  springs, a ledge of 0.3 at 3 units a second: 1.90 a second upwards on the library, 1.96 on the layer): the
+  other stops push back for good what the one wheel's way back turns the body by;
+- the spring is pushed in no further than its travel;
 - a ray that starts inside a box (or a hull, a sphere, a capsule) does not meet it: the wheels behind, whose
   rays start below the ledge's top once the body is tilted, go on standing on the ground under the ledge, and
   the body rides on tilted. PhysX 3.4 answers such a ray with that shape at no distance.
-With these the soft body's height and tilt follow the library's within 2 cm and 0.03 through the whole run; a
-body on stiff springs is within 6 mm in the first steps and gains its speed upwards twice as fast in the first
-two (0.49 against 0.28 after two steps, equal after five).
+Through a run onto a high ledge the height follows the library's within a millimetre, the tilt within 0.002 and
+the speed upwards within 0.04 a second (it was 0.27). Where a
+wheel's ray grazes the ledge's edge the two libraries can see the ledge a step apart, or one sees the ledge's
+side where the other sees its top, and the runs part (`ledge.high.hover.slant`, `ledge.high.soft`, where the tops
+of the suspensions are level with the ledge's top: cases kept as they are, with others beside them that are clear
+of it).
 
 **Tires** (`probes/wheel-lateral-vary.cpp`, which varies one thing from its command line, and
 `probes/wheel-directions.cpp`; physcall's `tire` cases, 169 of them: bodies on four wheels sliding, rolling,
@@ -167,8 +185,11 @@ wheel's first step on the ground has no tire, and a body that wakes has one step
     -(v + b) / (K + g)        g = h / (6.5545e-8 x stiffness factor x V x load)
 
 with v the row's velocity (the forces of the step already in it) and K what a unit impulse changes of it. The
-solver makes one pass more than the body's iteration count, over the wheels last made first, each wheel's
-suspension before its tire.
+solver makes one pass more than the body's iteration count, over the wheels last made first; in a pass every
+wheel's suspension (and stop) comes before any wheel's tire. With each wheel's tire straight after its own
+suspension, as the layer had it, a tire's row saw the body half way through the suspensions of the pass, turning
+under the first wheel's push, and a small motor torque moved a body 13 to 25 % less than on the library
+(`tire.big.motor`, `tire.small.motor.weak`: equal now, with twenty other cases).
 - The patch holds to a place on the ground while it is within the skin width (`NX_SKIN_WIDTH`) of it. Then V is
   the function's extremum value, whatever the slip, and every pass but the first asks 0.7 of the offset back
   within the step (`b = 0.7 offset / h`). The offset grows by the patch's velocity after the passes times h.
@@ -268,40 +289,42 @@ spring of 450 and a damper of 20 on the Manta): before, a vehicle tilted freely 
 spring there. The Manta's pitch under full thrust is now the reference's (-951 against -940 units; -1290 before).
 
 **Measured and not yet followed by the layer:**
-- Landings: where a suspension bottoms out within a step the layer stops it after the passes, the library within
-  them; the bodies' velocities differ by a few per cent for a step or two (physcall `tire.drop.*`).
-- A ledge met at a slant by a hover vehicle past its travel (`ledge.high.hover.slant`): the turn it takes differs
-  in the first steps (0.34 against -0.73 about the line of travel).
+- How wheels that all stand on their stops share a load (physcall `heavy.*.loads`), and the turn a body comes
+  out of its first step on a high ledge with about its width (0.04 against the library's 0.16).
+- Landings on tires: the bodies' velocities differ by a few per cent for a step or two (physcall `tire.drop.*`).
 - A frame that is no whole number of sub-steps (the engine never asks for one): the library keeps the rest for
   the next frame in another way than the layer.
-- A small motor torque moves a body 13 to 25 % less than on the library (`tire.big.motor`, `tire.small.motor.weak`:
-  torques of 2 on wheels of 0.4 and of 1.8; with 20 and more the two agree to 2 %).
 - A hull pushed out of a triangle mesh it was made in keeps a tenth of the speed the library leaves it
   (`sleep.in.mesh.hull.awake`; the places agree).
 - A body that has been put to sleep in the same frame takes a waking force on the library without waking.
 
+**The probe must be set up as the engine sets the library up.** The engine turns the library's "adaptive force"
+off (`NX_ADAPTIVE_FORCE`, `UnPhysLevel.cpp`); physcall did not, and with the library's default a body that
+touches N static actors takes 1/N of gravity and of the forces given to it in a step. A body on four wheels that
+stand on the ground and on a slab (two actors) rests 0.018 higher and its wheels report half their load; on
+three actors a third, on five a fifth; a second shape of one actor does not count (physcall `stand`, `perch`,
+`near`, which exist because of it). Every reference case with a ledge was taken that way until physcall set the
+parameter: the low and middle ledges, 0.08 from the layer before, are 0.004 from it now.
+
 ## What is open
 
-- A Nightshade and a Darkwalker follow the reference to within a unit until they run onto the edge of a raised
-  platform (50 units high) at 700 units a second, 1.3 s into their drive (`nightshade.txt`, `darkwalker.txt`);
-  from there the two builds part: the reference loses more speed there (388 against 556 units a second after the
-  edge) and turns less. A wheel that meets a ledge is as the library's now (physcall `ledge`), and the Goliath,
-  the Nemesis and the Manta came closer with it; what a hovering hull does on such an edge at that speed is not
-  compared at the level of single calls yet.
-- The Leviathan (`leviathan.txt`: the one on its factory's pad in WAR-Torlan_Leviathan) rests as the reference's
-  and falls asleep and wakes in the same frames, but pulls away faster (243 against 190 units a second after
-  1.3 s of full throttle), tops out 5 % higher and brakes later, with the same slips and impulses reported by its
-  wheels. A body built like it and driven by single calls (physcall `heavy`: 208 of mass, six wheels of 1.8,
-  springs of 50, the engine's tire curve, a torque that grows) is 24 % slower on the layer than on the library
-  while it stands on the ends of its suspension under the game's gravity, and 3 to 5 % slower with small wheels,
-  with half the gravity or with springs that carry it; the layer's rear wheels then report a third more load
-  than the library's. The two levels do not agree, and neither is explained.
-- Ragdolls: drives (slerp too), dominance and joint limits follow the library; no ragdoll's motion has been
-  compared as a whole.
-- Cloth and fluids are not in the layer.
-- Collision data is cooked again at every load (1,723 convex hulls in 0.12 s on vCTF-Sandstorm, 0.17 s in a
-  browser): no cache yet.
-
+- A Nightshade, a Darkwalker and a Manta follow the reference closely until they run onto a raised platform at
+  speed (`nightshade.txt`, `darkwalker.txt`, `manta.txt`); from there the two builds part by 130 to 190 units.
+  A wheel that meets a ledge is as the library's at the level of single calls; what the hovering hull does on the
+  platform's edge at that speed is not compared at that level yet.
+- Bodies that strike something at speed and glance off or stop (the Viper on a rock, the Scorpion and the
+  Hellbender on the site): which of the two happens is decided by a few units and a degree; the builds differ
+  there.
+- A Cicada lifting off from its hull gets a kick (6 degrees of roll) that the reference's does not; the flying
+  vehicles come down apart.
+- Ragdolls (`ragdoll.txt`: the player down from standing, up, and down from a run; 35 bodies). From standing the
+  two fall alike (the hips within 2 units for the first quarter second, the bodies' speeds 130 and 121 units/s at
+  their fastest) and lie with the hips 6 units apart and the limbs otherwise, up to 65; the reference's body
+  shifts 30 units over the two seconds after, the layer's over one. From a run at 300 units/s the hips come to
+  rest 43 apart after 115 units of tumbling. One thing is plainly different: while the body collapses onto its
+  feet, the reference's ankles stand on the ground (5.5 units up) and the layer's sink 8 units into it for a
+  quarter second (a body of 0.05 under thirty-four others: the solver of PhysX 3.4 does not hold it). Drives
+  (slerp too), dominance and joint limits follow the library at the level of single calls.
 
 ## The one change inside the library
 

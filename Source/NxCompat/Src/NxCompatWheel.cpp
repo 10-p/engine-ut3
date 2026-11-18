@@ -13,7 +13,7 @@
 #include "NxCompatInternal.h"
 
 NpWheelShape::NpWheelShape( NpActor* InActor, const NxWheelShapeDesc& InDesc )
-:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), bAtStop(false), RowOther(0), RowShape(0), RowImpulse(0.0f), RowLoad(0.0f), RowPasses(0), bTire(false), bTireSlides(false), bTireLocked(false), bTireClamped(false), TireOffset(0.0f)
+:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), bAtStop(false), bStop(false), StopWanted(0.0f), StopMass(0.0f), StopImpulse(0.0f), RowOther(0), RowShape(0), RowImpulse(0.0f), RowLoad(0.0f), RowPasses(0), bTire(false), bTireSlides(false), bTireLocked(false), bTireClamped(false), TireOffset(0.0f)
 {
 	userData = InDesc.userData;
 	Group = InDesc.group;
@@ -258,6 +258,21 @@ void NpWheelShape::Step( NxReal Dt )
 	TireGravity = NpStepGain( Actor, Point, Dt );
 	RowGravity = TireGravity.dot( RowDir );
 	bRow = true;
+	// A suspension pushed in to its end is a stop, as PhysX 2.7 has it: a row of the passes like the others, after
+	// the wheel's spring, that only pushes. Once the ground is nearer than the wheel's radius the approach is taken
+	// up within the step, but for a share of what is left to the radius less the skin widths, where the body comes
+	// to rest: 0.7 of it in the step that meets the stop, 0.3 in those after (physcall wheel.bottom). A wheel that
+	// is past that point (the ground rose under it: a ledge) is sent back 0.7 of the way in the step: the row asks
+	// for that speed, the other rows of the body see it, the body moves with it, and the pass after the positions
+	// have moved takes it back (StopPostStep). A body down on its stops does not pitch under its tires' pull, and
+	// the stops together carry what the springs do not (physcall heavy, ledge.high).
+	{
+		const PxReal Past = Desc.radius - RowSkins - RowDistance;
+		bStop = RowDistance < Desc.radius;
+		StopWanted = Past > 0.0f ? 0.7f * Past / Dt : Past / Dt * (bAtStop ? 0.3f : 0.7f);
+		StopMass = Mass;
+		StopImpulse = 0.0f;
+	}
 	TireSetup( Dt, Load );
 }
 
@@ -281,6 +296,57 @@ void NpWheelShape::SuspensionPass( PxU32 Pass )
 		{
 			PxRigidBodyExt::addForceAtPos( *RowOther, RowDir * -Impulse, RowPoint, PxForceMode::eIMPULSE, true );
 		}
+	}
+}
+
+void NpWheelShape::StopPass()
+{
+	if( !bRow || !bStop )
+	{
+		return;
+	}
+	const PxReal Speed = (NpVelocityAt( Actor, RowPoint ) - RowOtherVel).dot( RowDir ) + RowGravity;
+	PxReal Impulse = (StopWanted - Speed) * StopMass;
+	if( StopImpulse + Impulse < 0.0f )
+	{
+		Impulse = -StopImpulse;
+	}
+	if( Impulse != 0.0f )
+	{
+		StopImpulse += Impulse;
+		NpWheelImpulse( Actor, RowDir * Impulse, RowPoint );
+	}
+}
+
+void NpWheelShape::StopPostStep( NxReal Dt )
+{
+	// The stop's pass after the positions have moved: it ends the approach that is left and takes back of a parting
+	// what its passes before gave, the speed it sent a wheel past its stop back with first of all (the row's sum
+	// over the step never pulls).
+	if( !bRow || !bStop || !Actor->CanMove() || Actor->Dyn->isSleeping() )
+	{
+		return;
+	}
+	PxRigidDynamic* Body = Actor->Dyn;
+	const PxReal Velocity = (PxRigidBodyExt::getVelocityAtPos( *Body, RowPoint ) - RowOtherVel).dot( RowDir );
+	PxReal Impulse = -Velocity * StopMass;
+	if( StopImpulse + Impulse < 0.0f )
+	{
+		Impulse = -StopImpulse;
+	}
+	if( Impulse != 0.0f )
+	{
+		const PxTransform ComPose = Body->getGlobalPose() * Body->getCMassLocalPose();
+		const PxVec3 InvI = Body->getMassSpaceInvInertiaTensor();
+		const PxVec3 Local = ComPose.q.rotateInv( (RowPoint - ComPose.p).cross( RowDir * Impulse ) );
+		Body->setLinearVelocity( Body->getLinearVelocity() + RowDir * (Impulse * Body->getInvMass()), false );
+		Body->setAngularVelocity( Body->getAngularVelocity() + ComPose.q.rotate( PxVec3( Local.x * InvI.x, Local.y * InvI.y, Local.z * InvI.z ) ), false );
+		if( RowOther )
+		{
+			PxRigidBodyExt::addForceAtPos( *RowOther, RowDir * -Impulse, RowPoint, PxForceMode::eIMPULSE, true );
+		}
+		StopImpulse += Impulse;
+		RowLoad += Impulse / Dt;
 	}
 }
 
@@ -331,59 +397,16 @@ void NpWheelShape::Finish( NxReal Dt )
 			Body->setWakeCounter( AwakeFor );
 		}
 	}
-	// A suspension pushed in to its end is a stop, as PhysX 2.7 has it: once the ground is nearer than the wheel's
-	// radius the approach is taken up within the step, but for a share of what is left to the radius less the
-	// skin widths, where the body comes to rest: 0.7 of it in the step that meets the stop, 0.3 in those after
-	// (physcall wheel.bottom). A wheel that is past that point (the ground rose under it: a ledge) has its
-	// approach stopped and the body moved back 0.7 of the way per step: moved, not thrown, so no speed comes of
-	// it (physcall ledge.high: a body that ran onto a ledge higher than its travel was thrown into the air).
-	const bool bWasAtStop = bAtStop;
-	bAtStop = RowDistance < Desc.radius;
-	if( bAtStop )
+	// (what the stop gave is part of what the wheel carries: its tire works with it)
+	if( bStop )
 	{
-		PxRigidDynamic* Body = Actor->Dyn;
-		const PxReal Speed = (NpVelocityAt( Actor, RowPoint ) - RowOtherVel).dot( RowDir ) + RowGravity;
-		const PxReal Past = Desc.radius - RowSkins - RowDistance;
-		const PxReal Wanted = Past > 0.0f ? 0.0f : Past / Dt * (bWasAtStop ? 0.3f : 0.7f);
-		const PxReal Mass = NpEffectiveMass( Body, RowPoint, RowDir );
-		if( Speed < Wanted )
+		if( RowOther && StopImpulse != 0.0f )
 		{
-			const PxReal Stop = (Wanted - Speed) * Mass;
-			NpWheelImpulse( Actor, RowDir * Stop, RowPoint );
-			if( RowOther )
-			{
-				PxRigidBodyExt::addForceAtPos( *RowOther, RowDir * -Stop, RowPoint, PxForceMode::eIMPULSE, true );
-			}
-			RowLoad += Stop / Dt;
+			PxRigidBodyExt::addForceAtPos( *RowOther, RowDir * -StopImpulse, RowPoint, PxForceMode::eIMPULSE, true );
 		}
-		if( Past > 0.0f && Mass > 0.0f )
-		{
-			// the move a push of 0.7 Past at the wheel's point gives the body: along, and about its centre of mass
-			const PxTransform Pose = Body->getGlobalPose();
-			const PxTransform ComPose = Pose * Body->getCMassLocalPose();
-			const PxVec3 Push = RowDir * (0.7f * Past * Mass);
-			// (what moves the body is part of what the wheel carries: its tire works with it)
-			RowLoad += 0.7f * Past * Mass / (Dt * Dt);
-			const PxVec3 Move = Push * Body->getInvMass();
-			const PxVec3 InvI = Body->getMassSpaceInvInertiaTensor();
-			const PxVec3 Local = ComPose.q.rotateInv( (RowPoint - ComPose.p).cross(Push) );
-			const PxVec3 Turn = ComPose.q.rotate( PxVec3( Local.x * InvI.x, Local.y * InvI.y, Local.z * InvI.z ) );
-			const PxReal Angle = Turn.magnitude();
-			const PxQuat Spin = Angle > 1.0e-9f ? PxQuat( Angle, Turn / Angle ) : PxQuat( PxIdentity );
-			PxTransform NewCom( ComPose.p + Move, (Spin * ComPose.q).getNormalized() );
-			Body->setGlobalPose( NewCom * Body->getCMassLocalPose().getInverse(), false );
-			// (the body's other wheels are that much nearer to or further from their ground now)
-			for( size_t i=0; i<Actor->Wheels.size(); i++ )
-			{
-				NpWheelShape* Other = Actor->Wheels[i];
-				if( Other->bRow )
-				{
-					const PxVec3 Moved = Move + Turn.cross( Other->RowPoint - ComPose.p );
-					Other->RowDistance += Moved.dot( Other->RowDir );
-				}
-			}
-		}
+		RowLoad += StopImpulse / Dt;
 	}
+	bAtStop = bStop;
 }
 
 void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )

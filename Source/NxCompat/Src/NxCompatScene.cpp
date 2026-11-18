@@ -922,8 +922,8 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	{
 		Wheels[i]->Actor->WheelLinVel = Wheels[i]->Actor->WheelAngVel = PxVec3(0.0f);
 	}
-	// The wheels: the rows of every suspension and tire first, then the solver's passes over all of them in turn
-	// (a wheel's push changes what the next wheel of the same body sees; the tires get one pass more).
+	// The wheels: the rows of every suspension, stop and tire first, then the solver's passes over all of them in
+	// turn (a wheel's push changes what the next wheel of the same body sees; the tires get one pass more).
 	PxU32 WheelPasses = 0;
 	bool bTires = false;
 	for( size_t i=0; i<Wheels.size(); i++ )
@@ -937,10 +937,15 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	}
 	for( PxU32 Pass=0; Pass<WheelPasses+1; Pass++ )
 	{
-		// (PhysX 2.7 takes the wheels last made first, and a wheel's suspension before its tire)
+		// (PhysX 2.7 takes the wheels last made first, and in a pass every suspension, with the stop at its end,
+		// before any tire: a tire's row sees the body as the suspensions of the pass leave it, not half way)
 		for( size_t i=Wheels.size(); i-- > 0; )
 		{
 			Wheels[i]->SuspensionPass( Pass );
+			Wheels[i]->StopPass();
+		}
+		for( size_t i=Wheels.size(); i-- > 0; )
+		{
 			Wheels[i]->TirePass( Pass, false );
 		}
 	}
@@ -975,9 +980,11 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 		Joints[i]->PostStep(Dt);
 	}
 	CheckFinite( "after the joints' own rows" );
-	for( size_t i=0; i<Wheels.size(); i++ )
+	// (one pass over the wheels, the last made first as before the step: a wheel's spring, then its stop)
+	for( size_t i=Wheels.size(); i-- > 0; )
 	{
 		Wheels[i]->PostStep(Dt);
+		Wheels[i]->StopPostStep(Dt);
 	}
 	CheckFinite( "after the wheels' last part" );
 }
