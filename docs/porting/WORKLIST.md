@@ -68,7 +68,8 @@ Kinds: **Q** a question the owner asked that needs an answer, **W** work, **P** 
 and 10 last. Not worked now and kept for later, each with what is open in its row:
 - 1 and 11, physics: asked for a certificate that it all works as the original (18 Nov): there is a command
   for one now (`tools/dev/certify-physics.py`) and it says no; what it lists is the work
-  (`analysis/physx-layer.md`, "The certificate" and "What is open"; LOG.md, "Asked to certify the physics").
+  (`analysis/physx-layer.md`, "The certificate"; LOG.md, "Asked to certify the physics"). Every open item
+  and the seven stages that close them: `analysis/physics-closing.md`.
   Before that: the Nightshade's and Darkwalker's headings over rough ground. (The Leviathan's pull away,
   small motor torques and a first whole ragdoll against the reference: done, 18 Nov; what the ragdoll showed is
   in `analysis/physx-layer.md`.) (The hoverboard crash under bots and WAR-Islander's "outside the world bounds" lines: done,

@@ -1,0 +1,165 @@
+# Physics: every open item, and the plan that closes them
+
+The physics outside Windows runs on PhysX 3.4 behind the engine's PhysX 2 calls (`Source/NxCompat`,
+`physx-layer.md`). `tools/dev/certify-physics.py` compares it with the original (PhysX 2.7) in three parts and
+fails in all three. This file is the whole list of what stands between that and a pass, and the order the items
+are taken in. An item is struck from the list in one of two ways only:
+
+- **equal**: the test named for it passes at the certificate's tolerance, or
+- **recorded**: the cause is found, shown by a test of its own, bounded by a number, and cannot be made equal
+  without copying the library's rounding or an accident of its code. Such an item is written into the
+  certificate as a named exception with its bound; the certificate then passes only with that list printed
+  under it, and anything outside a bound fails it again.
+
+Nothing is closed by "looks the same" or by a tolerance widened to fit.
+
+## A. The instruments (wrong here, everything after is in doubt)
+
+| | Item | What is known |
+|---|---|---|
+| A1 | The game-side reference is PhysX 2.7.2; retail is 2.7.3 | The Windows reference build links 2.7.2 (no 2.7.3 SDK for Windows in any drop). The same probe on 2.7.2 (Windows, under wine) and 2.7.3 (Linux) differs in `strike.ground.rough/bouncy/slow` and `flat.thin.middle/corners` only, which are among the cases the layer fails. The layer must follow 2.7.3; the courses and the ragdoll are judged against 2.7.2. |
+| A2 | Cases that tumble are judged to their last step | A body that rolls over after a hard landing agrees for thirty steps and is elsewhere after sixty (`hover.land.*`, `steep.*.come.*`, slanted ledges): one differing case each, though nothing may be wrong. No rule yet for where such a case stops being a comparison. |
+| A3 | What a wheel reports is counted with what a body does | 184 of the 382 differing cases are report lines (slip, impulse, load of a wheel) of cases whose motion agrees or nearly. The engine reads those reports (slip for effects and sounds, load for nothing else), so they count, but apart. |
+| A4 | A wheel pair's shares depend on the last digit | The 32-bit build's arithmetic changed which wheel of a pair carries more when an unrelated line of code moved (`skid.clamped.four.wheels`: 207 to 192 against the library's 212). Anything that reads one wheel of a pair is not repeatable across builds. |
+| A5 | The courses are short and in one place | vCTF-Sandstorm has no clear circle wider than 950 units. Top speed, long turns, slopes, jumps and landings from a flight are in no course; the Leviathan's is 266 units long. |
+| A6 | The ragdoll's reference is one run | One sample of a motion that is sensitive to its first frames; no measure of how far two runs of the *reference* differ when started a frame apart. The layer's own run moved from 45 to 60 units at the hips when friction and the contact offset changed. |
+
+## B. Single calls (physcall, the 2.7.3 library against the layer: 382 of 1,072 cases differ)
+
+Counted as cases of motion / cases of wheel reports, and of those how many are off by five times the tolerance
+or more.
+
+| | Group | Differ | What it is |
+|---|---|---|---|
+| B1 | `rub` | 11 / 1 (11 / 1) | Friction's size is right. The library's sliding box pitches as it slides (0.2 a second) and the layer's does not; sliding askew and pushed from rest follow. |
+| B2 | `strike` | 7 / 0 (6) | A box sliding on the ground into a wall (`ground.*`, 41 to 78 times the tolerance) and free strikes at shallow angles. See A1 for three of them. |
+| B3 | `stack` | 8 / 0 (8) | Ten and fifty boxes, set down, dropped, jointed, on terrain: the layer's stacks sink and settle otherwise. |
+| B4 | `reach`, `inside` | 7 / 0 (4) | A box exactly touching terrain (the library waits for an overlap); a body made inside a room of walls leaves the other way (`inside.room`: +36 against -36). |
+| B5 | `sleep`, `timing` | 26 / 0 (16) | When a parked car on wheels falls asleep (step 25 on the library, never in the case's span on the layer), a force on a body put to sleep in the same frame, a frame that is no whole number of sub-steps, a hull pushed out of a mesh it was made in. |
+| B6 | `wheel`, `heavy`, `stand`, `perch` | 10 / 26 (2 / 14) | How wheels that stand on their stops share a load; a wheel pushed at one spring setting (`push.k4000.c300`) loses contact on one side only. |
+| B7 | `tire` | 32 / 41 (15 / 31) | Landings on tires (the bodies' speeds for a step or two), drops sideways and on slopes, tracks; reports: a tire without stiffness reports a slip of 20 where the library reports 0, a spinning track's impulse 1.5 against 9.2. |
+| B8 | `skid` | 17 / 55 (8 / 29) | A body on wheels and its hull: the pull away is within 0.4, the belly cases 51 and 188 times the tolerance (a body on four soft tires and its belly creeps on the layer); loads per wheel 1.5 to 4 % off. The place the hull's friction enters is a fit to ten cases. |
+| B9 | `rock` | 15 / 20 (6 / 19) | A standing car: on steep and twisted ground the loads differ by a few per cent; a slope across the car, where the library's creeps 0.002 a second; the reports' signs and sizes while standing. |
+| B10 | `ledge`, `steep` | 32 / 6 (23 / 4) | Soft springs meeting a ledge below their travel (`lower.soft`, `low.soft`: 30 to 170 times), the first four steps on a high one, slanted ledges and sliding into a leaning face (A2). |
+| B11 | `hover` | 30 / 35 (22 / 22) | A Manta-like body landing: straight is close, sideways and heavy ones roll over (A2); at rest, a push and a turn differ by up to 22 times in the turn's rate. |
+| B12 | `upright`, `flat` | 3 / 0 (1) | One joint case with a wide inertia; a hull thinner than two skins (A1 for two of them). |
+| B13 | Reports of a contact | | `sumFrictionForce` is never filled (the engine copies it into its impact record); `sumNormalForce` has the other sign than the library's. Found by the way, in no case yet. |
+| B14 | A box cooked large and turned | | Past about 25 across the 2.7 cooker gives a hull a little out of true; the layer's line misplaces 2 of 96. |
+| B15 | Mass of a body with wheels | | The Scorpion's inertia is 4 % and 2 % off on two axes (their sum is equal); under 1 % for the others. |
+
+## C. The game (courses driven by the player: 7 of 17 outside 25 units or 2 % of the way, 2 degrees)
+
+| | Item | What is known |
+|---|---|---|
+| C1 | A car with clamped tires braked to a stand | Scorpion: within a unit through the pull away to 770 units a second, 12 units and 2 degrees apart in the second after the brake, 48 after the turn that follows. Hellbender 49, Stealthbender 42. |
+| C2 | The flying vehicles with a driver in | Raptor, Cicada, Fury: their speeds differ 0.3 s after they are made, the Raptor's hover settles 20 to 40 units lower, 60 to 93 apart before a key is pressed; 93 to 285 by the end. |
+| C3 | The Nemesis' heading | 12 units, 3.5 degrees. |
+| C4 | A standing car's small motions | On uneven ground the reference's Scorpion keeps rocking (loads 144 to 163, 0.7 s) and the layer's comes to rest; the game's throttle code branches on the sign of the speed ahead, so the first frame of throttle is 0.037 or 0.007. Not reproduced at the level of single calls, with or without the stay-upright joint. |
+| C5 | The ones that pass by little | Paladin 22 units of 459 (4.9 %), Leviathan 25 of 266 (9.3 %): inside "25 units" only because their courses are short (A5). |
+| C6 | A body made inside a static thing | A vehicle made 28 units inside a blocking volume is parted gently in the reference and thrown at 6 m/s here. Turned box brushes are boxes on both sides since; not looked at again. |
+| C7 | Strikes at speed, vehicle on vehicle | A wheel running up another vehicle's hull at 390 units a second cost the reference 29 units a second and the layer 88; a Goliath landing on a Viper rests on it in the reference and is thrown up here. Seen by accident, tested nowhere. |
+| C8 | A hover vehicle onto a platform at speed | Nightshade, Darkwalker and Manta parted by 130 to 190 units there on the old scripts (parked tires); not in the new courses. |
+| C9 | The Cicada lifting off from its hull | A kick of 6 degrees of roll the reference does not have (old script). |
+
+## D. Ragdolls (`ragdoll.txt`: the player down from standing, up, down from a run; 35 bodies)
+
+| | Item | What is known |
+|---|---|---|
+| D1 | The feet under the falling body | The reference's ankles stand on the ground (5.5 units up); the layer's sink 8 units into it for a quarter second. A body of mass 0.05 under thirty-four others. |
+| D2 | Where it comes to lie | Hips up to 60 units apart, a limb up to 93 (the certificate allows 10 and 30). From standing the first quarter second agrees within 2 units. |
+| D3 | After it lies | The reference's body shifts 30 units over two seconds, the layer's over one. |
+| D4 | From a run | Hips at rest 43 apart after 115 units of tumbling (A6: how far two reference runs differ is not known). |
+| D5 | Never compared | A death (the script uses feign death), a death in the air or by an explosion, a ragdoll struck by a vehicle or a shot, the rider thrown from a hoverboard and the tow rope, gibs, getting up again from the ragdoll's pose. |
+
+## E. Not compared at all
+
+| | Item | What is known |
+|---|---|---|
+| E1 | The hoverboard under the player | Compared once with the scripted rider (within 2 %); not from the seat. |
+| E2 | Rigid props of a level and what moves them | Kismet-moved and free bodies, impulses and radial impulses of weapons, thrusters, a pawn walking into a body. `weapons.txt` and `world.txt` exist and are in no certificate. |
+| E3 | Joints a level places | Hinges, prismatic joints, breakable ones, motors of constraint actors. Single calls for drives and limits agree; nothing is compared in a game. |
+| E4 | What a destroyed vehicle leaves | Debris, the burning hull, a turret thrown off. |
+| E5 | Contact reports the game acts on | Impact sounds and effects, damage by collision: when a report comes, and with what force (B13). |
+| E6 | Cloth | Left out of the layer (`NX_DISABLE_CLOTH`). Whether retail's content uses it (the flags) is not established. |
+| E7 | Force fields and fluids | Left out. Whether any retail map or mod of the corpus uses them is not established. |
+| E8 | The rest of the maps | Everything above is one map. No run says that bodies rest, sleep and stay in the world on all 62. |
+
+## F. The other builds of the same layer
+
+| | Item | What is known |
+|---|---|---|
+| F1 | The page (WebAssembly) | The same source, other arithmetic (A4). No case of the certificate has run there. |
+| F2 | Speed | Every pair of shapes now has its contacts shown to the program before they are solved, and the wheels' rows are longer. Not measured since. |
+
+## The plan
+
+Seven stages. Each ends in a test that is run and kept; a stage is not left with an item of it open. The
+certificate is run whole at the end of every stage and its counts go into `physx-layer.md`, so a stage that
+breaks an earlier one shows at once.
+
+**Stage 1. The instruments (A1 to A6, B13 to B15).** Nothing else first: three of the later stages would
+otherwise chase the 2.7.2 against 2.7.3 difference or the last digit.
+- A1: build the probe's 2.7.2 Windows arm into the certificate, so every case has three columns and a case where
+  the two libraries differ is judged against 2.7.3 and marked. For the game side: try the 2.7.3 runtime from
+  retail's install under the reference build (its headers do not fit, the calls the probe makes may); if it
+  cannot be had, the courses whose difference lies in a marked case are judged with that known.
+- A2: a case that tumbles is compared up to the step where the *two libraries' own* runs part when one is started
+  with its body moved by a thousandth (run the reference twice): beyond that step it is not a comparison. The
+  rule is computed by the tool, not chosen per case.
+- A3: the certificate lists motion and reports apart, both must pass.
+- A4: every case that reads one wheel of a pair reads the pair's sum and its difference; a difference that
+  flips with a thousandth of start offset on the library itself is marked as free. Check the build's arithmetic
+  (x87 against SSE in the 32-bit build) and make it one.
+- A5: longer courses on a map with room (the search by `near` over the vehicle maps; WAR-Torlan's plain first),
+  one flight with a landing, one slope; the Leviathan on its own pad.
+- A6: the reference's ragdoll run three times from starts a frame apart: the spread is the tolerance's floor.
+- B13, B14, B15: small and exact; done here because every later comparison reads them.
+Exit: the certificate prints three columns, motion and reports apart, tumble limits and free shares computed;
+its counts are the baseline of the stages after.
+
+**Stage 2. Bodies without wheels (B1 to B5, B12, C6).** The ground everything else stands on: friction's
+torque on a sliding box, strikes, stacks, a box on terrain, a body inside a static thing, sleep, the odd frame.
+Each is a difference of PhysX 3.4's solver or contact generation from 2.7's, so each gets the same treatment
+the tire got: measure the library's law on cases that isolate it, then make it (a row of the layer's own beside
+PhysX 3.4's step, a changed contact in `onContactModify`, or a marked change in `Thirdparty/PhysX34`).
+Exit: `rub`, `strike`, `stack`, `reach`, `inside`, `sleep`, `timing`, `upright`, `flat`, `overlap`, `sunk` pass.
+
+**Stage 3. Wheels on their own (B6, B7, B9).** Stops and shares, landings on tires, slopes, tracks, and every
+report a wheel gives.
+Exit: `wheel`, `heavy`, `stand`, `perch`, `tire`, `rock` pass, reports included.
+
+**Stage 4. Wheels with the rest of the body (B8, B10, B11).** The hull beside the wheels read from the library
+instead of fitted (more cases that vary one thing: iterations, the number of wheels, where the hull touches),
+ledges with soft springs, the hover body's landings and its turn at rest.
+Exit: `skid`, `ledge`, `steep`, `hover` pass. With that the calls part of the certificate passes, or lists its
+recorded exceptions.
+
+**Stage 5. The vehicles in the game (C1 to C5, C7 to C9, E1).** By now a difference in a course is either one of
+the game's own code reading something the layer reports otherwise, or something no single call shows. Each is
+traced the way the throttle was: record what the game's code reads (`V` lines, extended to the flying and
+hovering simulations' inputs), find the first frame that differs, reproduce it as a single call, fix it there.
+In order: C4 (it decides the first frame of every car), C1, C3, C2 and C9, C8, C7, E1, then C5 on the longer
+courses.
+Exit: the courses part passes on the longer courses, hoverboard included.
+
+**Stage 6. Ragdolls and the rest of the world (D1 to D5, E2 to E8).**
+- D1 first, as a single call (a chain of thirty-five bodies of the ragdoll's masses standing on one of 0.05):
+  it is the one plain fault. Then D2 to D4 against the spread from A6, then D5's scripts (a death, a death in the
+  air, an explosion, a vehicle's strike, the board's rider).
+- E2 to E5: scripts for props, impulses, placed joints, debris and reports, each judged like a course.
+- E6, E7: read retail's packages and the mod corpus for cloth, force fields and fluids. Used: implement over
+  PhysX 3.4 and compare. Not used anywhere: recorded as absent, with the search that shows it.
+- E8: a census of all 62 maps with bots and vehicles on both builds: bodies made, asleep after a minute, out of
+  the world, PhysX messages.
+Exit: the ragdoll part passes; every script of E is in the certificate; the census is equal or explained.
+
+**Stage 7. The other builds, and the close (F1, F2).** The calls part compiled for the page and run under node
+against the same references; frame times of a vehicle match and a ragdoll pile before and after. Then the
+certificate once more, whole, on a clean tree; `physx-layer.md` rewritten as the description of a finished
+thing; the rows of `BLOCKERS.md` and `WORKLIST.md` removed.
+Exit: `certify-physics.py` ends with CERTIFIED, with the recorded exceptions (if any) printed under it.
+
+What is not known before it is done: how many items end as "recorded". Three are likely to (the cooker's result
+for large turned boxes, a wheel pair's free share, tumbling past the libraries' own divergence); every other
+one is expected to end equal. The stages are in order of dependency, not of size: stages 2 and 4 are the large
+ones.

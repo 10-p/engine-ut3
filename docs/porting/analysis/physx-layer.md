@@ -460,7 +460,7 @@ How to read it:
 
 ## What is open
 
-In the order they would be taken:
+The whole list, item by item, and the plan that closes it: `physics-closing.md`. The largest of them:
 
 - **A standing car's small motions.** The game's throttle code branches on whether the car's speed ahead is
   above zero (`UUTVehicleSimCar::UpdateVehicle`), and a standing car's is never exactly zero: on uneven ground the
