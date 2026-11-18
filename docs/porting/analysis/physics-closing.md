@@ -79,6 +79,13 @@ Where the work stands; updated in the commit that moves it. The next item is the
     (`pair.fresh.awake`), and a hull made inside a plane or a mesh (`in.*.hull.awake`, how far and how fast it
     is pushed out: with B1 and B4). A frame that needs more steps than allowed keeps one step of the
     rest for the next frame (the layer dropped it): `timing` is equal.
+  - B4, under way: a box made at the very middle of another leaves along that box's first axis on PhysX 2.7 and
+    went the other way here, PhysX 3.4's box-box test sending an offset of exactly 0 to the other side:
+    `inside` is equal.
+  - B12, under way: a sheet thinner than two skins that is grown by its skin is a box one skin larger every way
+    on the 2.7.3 library for Linux (the Windows build of the same library makes a hull of ten corners of it,
+    0.04 larger and 0.02 off: what the library leaves undetermined); PhysX 3.4's growing cooker made it smaller
+    and off its middle. Such a box is grown by the layer now: `flat` is equal within the library's spread.
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

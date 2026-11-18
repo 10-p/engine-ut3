@@ -326,6 +326,28 @@ static bool CookedHullFits( PxDefaultMemoryOutputStream& Data, const PxBounds3& 
 		&& Bounds.minimum.z >= PointBounds.minimum.z - Margin.z && Bounds.maximum.z <= PointBounds.maximum.z + Margin.z;
 }
 
+/** Whether the points are all corners of their bounds (an upright box) and the box is thinner than Thin along an axis. */
+static bool ThinUprightBox( const PxConvexMeshDesc& Desc, const PxBounds3& Bounds, PxReal Thin )
+{
+	const PxVec3 Size = Bounds.getDimensions();
+	if( !(Size.x < Thin || Size.y < Thin || Size.z < Thin) || Size.minElement() <= 0.0f )
+	{
+		return false;
+	}
+	for( PxU32 i=0; i<Desc.points.count; i++ )
+	{
+		const PxVec3& P = *(const PxVec3*)((const PxU8*)Desc.points.data + i * Desc.points.stride);
+		for( int Axis=0; Axis<3; Axis++ )
+		{
+			if( P[Axis] != Bounds.minimum[Axis] && P[Axis] != Bounds.maximum[Axis] )
+			{
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
 /**
  * Whether the points are the corners of a box, however it is turned, and then the corners of that box with every
  * face Skin further out. PhysX 2.7's cooker grows such a hull into just that (the engine then reads the eight
@@ -500,9 +522,20 @@ bool NxCookConvexMesh( const NxConvexMeshDesc& Desc, NxStream& Stream )
 	// earlier (tools/dev/physcall, "surface"). PhysX 3.4 keeps that cooker beside its newer one.
 	if( (Desc.flags & NX_CF_INFLATE_CONVEX) && GNp.CookingParams.skinWidth > 0.0f )
 	{
-		// (a box, turned any way, grows into a box)
+		// (a box, turned any way, grows into a box; an upright one thinner than two skins too, which PhysX 3.4's
+		// growing cooker does not make a box of: physcall flat.thin)
 		PxVec3 Corners[8];
-		if( GrownBox( PxDesc, GNp.CookingParams.skinWidth, Corners ) )
+		if( ThinUprightBox( PxDesc, PointBounds, Thin ) )
+		{
+			const PxReal Skin = GNp.CookingParams.skinWidth;
+			for( int Corner=0; Corner<8; Corner++ )
+			{
+				Corners[Corner] = PxVec3( (Corner & 1) ? PointBounds.maximum.x + Skin : PointBounds.minimum.x - Skin,
+					(Corner & 2) ? PointBounds.maximum.y + Skin : PointBounds.minimum.y - Skin,
+					(Corner & 4) ? PointBounds.maximum.z + Skin : PointBounds.minimum.z - Skin );
+			}
+		}
+		if( ThinUprightBox( PxDesc, PointBounds, Thin ) || GrownBox( PxDesc, GNp.CookingParams.skinWidth, Corners ) )
 		{
 			PxConvexMeshDesc BoxDesc = PxDesc;
 			BoxDesc.points.count = 8;

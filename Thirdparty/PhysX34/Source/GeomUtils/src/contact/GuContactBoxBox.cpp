@@ -553,11 +553,9 @@ static PxI32 doBoxBoxContactGeneration(ContactBuffer& contactBuffer,
 
 	collisionData = PxU32(minIndex + 1);	// Leave "0" for separation
 
-#if PX_X86
-	const PxU32 sign = PXC_IS_NEGATIVE(d1[minIndex]);
-#else
-	const PxU32 sign = PxU32(PXC_IS_NEGATIVE(d1[minIndex]));
-#endif
+	// engine-ut3: an offset of exactly 0 (+0 or -0) counts as negative on every platform: PhysX 2.7 sends a box made
+	// at the middle of another out along that box's first axis (physcall inside.room)
+	const PxU32 sign = PxU32(d1[minIndex] <= 0.0f);
 	Cm::Matrix34 trs;
 	PxVec3 ctcNrm;
 
