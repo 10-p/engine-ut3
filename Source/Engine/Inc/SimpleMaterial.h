@@ -48,7 +48,30 @@ struct FSimpleMaterialInfo
 	FLOAT	BaseTilingU, BaseTilingV;
 	/** Textures the material samples that the simple shader has no slot for. */
 	INT		NumDroppedTextures;
+
+	/**
+	 * A terrain's material: the layers it adds up, each a base texture times a weight. 0: not a terrain's (then
+	 * the fields above describe it; for a terrain's they are empty).
+	 */
+	INT		NumTerrainLayers;
+	struct FTerrainLayer
+	{
+		/** Indices into the material's uniform 2D textures; the weight map's is INDEX_NONE for a weight of one. */
+		INT		BaseTexture;
+		INT		WeightTexture;
+		/** Which of the weight map's channels (0 red to 3 alpha) is the weight. */
+		INT		WeightChannel;
+		/** The base texture's coordinates: u = dot(P, MapU) + Pan[0], v = dot(P, MapV) + Pan[1], P the terrain's position in the plane. */
+		FLOAT	MapU[2], MapV[2], Pan[2];
+		/** The plane: 0 xy, 1 xz, 2 yz. */
+		INT		Plane;
+	};
+	enum { MAX_TERRAIN_LAYERS = 4 };
+	FTerrainLayer TerrainLayers[MAX_TERRAIN_LAYERS];
 };
+
+/** The texture the simple shaders take for a material's surface colour, as GetSimpleMaterialInfo finds it. */
+class UTexture* GetSimpleBaseTexture( class UMaterial* Material );
 
 /** The simple description of a material, made when first asked for (rendering thread). NULL: not a material with expressions. */
 const FSimpleMaterialInfo* GetSimpleMaterialInfo( const class FMaterial* Material );

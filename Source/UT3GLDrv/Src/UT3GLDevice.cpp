@@ -583,6 +583,25 @@ void FOpenGLDynamicRHI::InitContext()
 		GL.GetProgramBinary = NULL;
 		GL.ProgramBinary = NULL;
 		GL.ProgramParameteri = NULL;
+
+		// Instanced draws are an extension there (ANGLE_instanced_arrays in WebGL 1, which nearly every browser
+		// has): with them the engine draws foliage, which it only draws instanced.
+		static const ANSICHAR* DivisorNames[] = { "glVertexAttribDivisor", "glVertexAttribDivisorANGLE", "glVertexAttribDivisorEXT" };
+		static const ANSICHAR* DrawNames[] = { "glDrawElementsInstanced", "glDrawElementsInstancedANGLE", "glDrawElementsInstancedEXT" };
+		const UBOOL bInstancing = PLATFORM_WEB ? OpenGLHasExtension("GL_ANGLE_instanced_arrays")
+			: (OpenGLHasExtension("GL_EXT_instanced_arrays") || OpenGLHasExtension("GL_ANGLE_instanced_arrays") || appStrstr(UTF8_TO_TCHAR((const char*)GL.GetString(GL_VERSION)),TEXT("OpenGL ES 3")) != NULL);
+		for( INT NameIndex=0; NameIndex<3 && bInstancing; NameIndex++ )
+		{
+			if( !GL.VertexAttribDivisor ) { *(void**)&GL.VertexAttribDivisor = OpenGLGetProcAddress(DivisorNames[NameIndex]); }
+			if( !GL.DrawElementsInstanced ) { *(void**)&GL.DrawElementsInstanced = OpenGLGetProcAddress(DrawNames[NameIndex]); }
+		}
+		if( !GL.VertexAttribDivisor || !GL.DrawElementsInstanced )
+		{
+			GL.VertexAttribDivisor = NULL;
+			GL.DrawElementsInstanced = NULL;
+		}
+		GSupportsVertexInstancing = GL.VertexAttribDivisor != NULL;
+		debugf(NAME_Init,TEXT("OpenGL ES 2 session: instanced draws %s"),GSupportsVertexInstancing ? TEXT("yes") : TEXT("no (foliage is not drawn)"));
 	}
 #if PLATFORM_WEB
 	// (WebGL has no program binaries, whatever names the library answers to)

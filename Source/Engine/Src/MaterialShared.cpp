@@ -912,6 +912,10 @@ public:
 			*OutValue = DefaultValue->Resource;
 		}
 	}
+	virtual FName GetTextureParameterName() const
+	{
+		return ParameterName;
+	}
 	virtual void GetGameThreadTextureValue(UMaterialInterface* MaterialInterface,UTexture** OutValue) const
 	{
 		*OutValue = NULL;

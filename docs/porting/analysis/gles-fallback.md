@@ -171,6 +171,9 @@ What draws there:
 | Skeletal meshes (players, weapons in hand) | the same pair with `USE_GPU_SKINNING`: the engine's bone registers are the pair's `BoneMatrices`, three rows a bone |
 | Translucent, additive and modulating materials with a base texture | the same pair in the blend state the engine set; alpha is the base texture's, the mask texture's red, or the base texture's red where it has no alpha channel |
 | Particles: sprites, sprites with sub-images, beams and trails | three vertex shaders written after the engine's vertex factories (`ParticleSpriteVertexFactory.usf`, `ParticleBeamTrailVertexFactory.usf`), one pixel shader: base texture times the particle's colour |
+| Terrain | a vertex shader after `TerrainVertexFactory.usf` (without its morphing between tessellation levels) and a pixel shader that adds up to four layers: each layer's base texture mapped over the terrain's plane as the layer says, times its channel of a weight map, all times the light map. The engine describes the layers (`FTerrainMaterialResource::DescribeSimpleTerrain`) |
+| Trees (SpeedTree) | four vertex shaders after the branch, leaf card, leaf mesh and billboard factories: branches and fronds with the wind, a leaf card facing the camera, a leaf mesh at its place (both without the rocking and each leaf's own turn), a billboard cut by its fade value; lit by the light map in the vertex stream |
+| Foliage (grass on terrain, foliage components) | a vertex shader after `FoliageVertexFactory.usf` (an instance's place and axes beside each vertex), instanced through `ANGLE_instanced_arrays`: the engine only draws foliage instanced |
 | The canvas: HUD, menus, text | programs written after `SimpleElementVertexShader.usf` and the three pixel shaders of `SimpleElementPixelShader.usf` |
 | The copy that ends a frame | a program written after `GammaCorrectionPixelShader.usf` |
 
@@ -178,6 +181,9 @@ The programs written by hand are GLSL ES 1.00 whose uniforms carry the names of 
 lists a linked program's uniforms and feeds each from the register the constant table of the bound Direct3D
 shader gives that name (a `mat4` from four registers as its columns, so HLSL's `mul(M,v)` is `M * v`), samplers
 from the units. A new one is a table entry and two strings (`GSimpleNamedSources`).
+
+A run with SimpleGL takes the lowest level's world detail, which has the trees' leaves and fronds off; those two
+stay as the settings ask, since they are textured meshes like any other.
 
 Three things the session needed outside the shaders:
 
@@ -199,16 +205,19 @@ targets, sRGB and S3TC by extension, and the session uses them.
 request, which takes `#version 100` text), Mesa's software renderer, and headless Chromium's WebGL 1 (ANGLE on
 Vulkan, "OpenGL ES 2.0 (WebGL 1.0 ...)" in the log). No program fails to compile on any. In the page a bot match
 draws 2,650 times a frame with 19 mobile programs and 60 to 70 times with 5 written ones; the front end's main
-menu draws complete. Frame rates were not measured.
+menu draws complete; WAR-Torlan draws there with its terrain, trees and grass (10 written programs, 200 draws a
+frame through them beside 1,300 through the mobile ones). Frame rates were not measured.
 
 **Not drawn there**, by `-simplecensus` (which lists them by the types of their shaders):
 
-- terrain, decals, foliage, SpeedTree, lens flares (vertex factories with no program yet): terrain is the one
-  that leaves a hole in a map;
+- decals and lens flares (vertex factories with no program yet);
 - height fog (a pass over the screen that reads scene depth; the mobile pair has fog per vertex, not wired);
 - every pass of a dynamic light, projected and modulated shadows, distortion, the post-process chain, the
   depth-only pass (1,400 draws a frame on DM-Deck: nothing is lost by it);
-- materials without a base texture (constant colours, light beams made of a mask and a colour);
+- materials without a base texture (constant colours, light beams made of a mask and a colour): left out on
+  purpose for now, with fog, the light passes and the post-process chain;
+- a terrain's fifth and further layers in one section, and its morphing between tessellation levels; a tree's
+  near leaves are unlit where the pass has no vertex light map;
 - an emissive texture is added at full strength whatever the material multiplies it with, and some effect
   sprites whose opacity is computed (not a texture's alpha or red) draw as squares.
 

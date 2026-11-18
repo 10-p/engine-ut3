@@ -785,12 +785,112 @@ static const ANSICHAR GParticlePixelText[] =
 	"\tBase.a = mix(Base.a, texture2D(TextureMask, v_TexCoord.xy).r, u_maskalpha);\n"
 	"\tvec4 Color = Base * v_Color;\n\tif( Color.a < u_alpharef ) { discard; }\n\tgl_FragColor = Color;\n}\n";
 
+// Terrain: the engine's terrain vertex factory (TerrainVertexFactory.usf, without its morphing between tessellation
+// levels), and the layers its material adds up: each a base texture mapped over the terrain's plane, times a
+// channel of a weight map, all of it times the light map.
+static const ANSICHAR GTerrainVertexText[] =
+	"attribute vec4 in_Position;\n"
+	"uniform mat4 ViewProjectionMatrix;\nuniform mat4 LocalToWorld;\nuniform vec4 InvMaxTesselationLevel_ZScale;\nuniform vec4 InvTerrainSize_SectionBase;\n"
+	"uniform vec4 LightMapCoordinateScaleBias;\nuniform vec4 ShadowCoordinateScaleBias;\n"
+	"varying vec3 v_Local;\nvarying vec2 v_Weight;\nvarying vec2 v_LightMap;\n"
+	"void Main()\n{\n"
+	"\tvec3 Local = vec3(in_Position.xy * InvMaxTesselationLevel_ZScale.x, (-32768.0 + in_Position.z + 256.0 * in_Position.w) * InvMaxTesselationLevel_ZScale.y);\n"
+	"\tv_Local = vec3(InvTerrainSize_SectionBase.zw, 0.0) + Local;\n"
+	"\tv_Weight = (v_Local.xy + 0.5) * InvTerrainSize_SectionBase.xy;\n"
+	"\tv_LightMap = (Local.xy * LightMapCoordinateScaleBias.xy + LightMapCoordinateScaleBias.wz) * ShadowCoordinateScaleBias.xy + ShadowCoordinateScaleBias.wz;\n"
+	"\tgl_Position = ViewProjectionMatrix * (LocalToWorld * vec4(Local, 1.0));\n}\n";
+static const ANSICHAR GTerrainPixelText[] =
+	"uniform sampler2D TextureBase0;\nuniform sampler2D TextureBase1;\nuniform sampler2D TextureBase2;\nuniform sampler2D TextureBase3;\n"
+	"uniform sampler2D TextureWeight0;\nuniform sampler2D TextureWeight1;\nuniform sampler2D TextureWeight2;\nuniform sampler2D TextureWeight3;\n"
+	"uniform sampler2D LightMapTextures;\nuniform vec4 LightMapScale;\nuniform float u_lit;\n"
+	"uniform vec4 u_weightmask[4];\nuniform vec4 u_layermap[4];\nuniform vec4 u_layerpan[4];\n"
+	"varying vec3 v_Local;\nvarying vec2 v_Weight;\nvarying vec2 v_LightMap;\n"
+	"vec3 Layer(sampler2D Base, sampler2D Weight, vec4 Mask, vec4 Map, vec4 Pan)\n{\n"
+	"\tvec2 P = Pan.z < 0.5 ? v_Local.xy : (Pan.z < 1.5 ? v_Local.xz : v_Local.yz);\n"
+	"\tvec2 UV = vec2(dot(P, Map.xy), dot(P, Map.zw)) + Pan.xy;\n"
+	"\treturn texture2D(Base, UV).rgb * (Pan.w + dot(texture2D(Weight, v_Weight), Mask));\n}\n"
+	"void main()\n{\n"
+	"\tvec3 Color = Layer(TextureBase0, TextureWeight0, u_weightmask[0], u_layermap[0], u_layerpan[0])\n"
+	"\t\t+ Layer(TextureBase1, TextureWeight1, u_weightmask[1], u_layermap[1], u_layerpan[1])\n"
+	"\t\t+ Layer(TextureBase2, TextureWeight2, u_weightmask[2], u_layermap[2], u_layerpan[2])\n"
+	"\t\t+ Layer(TextureBase3, TextureWeight3, u_weightmask[3], u_layermap[3], u_layerpan[3]);\n"
+	"\tvec3 Light = mix(vec3(1.0), texture2D(LightMapTextures, v_LightMap).rgb * LightMapScale.rgb, u_lit);\n"
+	"\tgl_FragColor = vec4(Color * Light, 1.0);\n}\n";
+
+// Foliage: a mesh's vertices with their instance's place and axes beside them (FoliageVertexFactory.usf), lit by
+// the light map in its vertex stream; the pixel shader is the particles' (base texture times a colour).
+static const ANSICHAR GFoliageVertexText[] =
+	"attribute vec4 in_Position;\nattribute vec2 in_TexCoord0;\nattribute vec3 in_TexCoord1;\nattribute vec3 in_TexCoord2;\nattribute vec3 in_TexCoord3;\n"
+	"attribute vec3 in_TexCoord4;\nattribute vec4 in_TexCoord5;\n"
+	"uniform mat4 ViewProjectionMatrix;\nuniform vec4 LightMapScale;\nuniform float u_lit;\n"
+	"varying vec4 v_TexCoord;\nvarying vec4 v_Color;\nvarying float v_Blend;\n"
+	"void Main()\n{\n"
+	"\tvec3 World = in_TexCoord1 + in_TexCoord2 * in_Position.x + in_TexCoord3 * in_Position.y + in_TexCoord4 * in_Position.z;\n"
+	"\tgl_Position = ViewProjectionMatrix * vec4(World, 1.0);\n\tv_TexCoord = in_TexCoord0.xyxy;\n"
+	"\tvec3 Stored = mix(in_TexCoord5.rgb, in_TexCoord5.bgr, u_bgra.z);\n"
+	"\tv_Color = vec4(mix(vec3(1.0), pow(Stored, vec3(2.2)) * LightMapScale.rgb, u_lit), 1.0);\n\tv_Blend = 0.0;\n}\n";
+
+// Trees: the engine's SpeedTree vertex factories (SpeedTree*VertexFactory.usf). Branches and fronds move with the
+// wind as there; a leaf card faces the camera and a leaf mesh sits at its place, both without the rocking and
+// the turn each leaf has there; a billboard is the far tree's picture, cut by its fade value. All lit by the
+// light map in the vertex stream.
+#define SIMPLE_TREE_COMMON \
+	"attribute vec4 in_Position;\nattribute vec4 in_BlendIndices;\nattribute vec4 in_TexCoord5;\n" \
+	"uniform mat4 ViewProjectionMatrix;\nuniform mat4 LocalToWorld;\nuniform mat4 RotationOnlyMatrix;\nuniform mat4 WindMatrices[3];\nuniform float WindMatrixOffset;\n" \
+	"uniform vec4 LightMapScale;\nuniform float u_lit;\nuniform float u_alpharef;\n" \
+	"varying vec2 v_TexCoord;\nvarying vec3 v_Light;\nvarying float v_Clip;\n" \
+	"float Modulate(float X, float Y) { return X - float(int(X / Y)) * Y; }\n" \
+	"vec4 WindEffect(vec4 Position, vec4 WindInfo)\n{\n" \
+	"\tint First = int(Modulate(WindInfo.x + WindMatrixOffset, 3.0));\n\tint Second = int(Modulate(WindInfo.z + WindMatrixOffset, 3.0));\n" \
+	"\tvec4 Rotated = Position * RotationOnlyMatrix;\n" \
+	"\tvec4 Blown = mix(Rotated, Rotated * WindMatrices[First], WindInfo.y);\n" \
+	"\treturn mix(Blown, Blown * WindMatrices[Second], WindInfo.w);\n}\n" \
+	"void Light()\n{\n\tvec3 Stored = mix(in_TexCoord5.rgb, in_TexCoord5.bgr, u_bgra.z);\n" \
+	"\tv_Light = mix(vec3(1.0), pow(Stored, vec3(2.2)) * LightMapScale.rgb, u_lit);\n\tv_Clip = u_alpharef;\n}\n"
+static const ANSICHAR GTreeBranchVertexText[] =
+	SIMPLE_TREE_COMMON "attribute vec2 in_TexCoord0;\n"
+	"void Main()\n{\n\tgl_Position = ViewProjectionMatrix * (LocalToWorld * WindEffect(in_Position, in_BlendIndices));\n\tv_TexCoord = in_TexCoord0;\n\tLight();\n}\n";
+static const ANSICHAR GTreeLeafCardVertexText[] =
+	SIMPLE_TREE_COMMON "attribute vec4 in_TexCoord0;\nattribute vec4 in_TexCoord1;\nattribute vec2 in_TexCoord2;\nuniform mat4 CameraAlignMatrix;\n"
+	"void Main()\n{\n\tvec4 Origin = WindEffect(in_Position, in_BlendIndices);\n"
+	"\tvec3 Unit = vec3((in_TexCoord1.w < 0.5 || in_TexCoord1.w > 2.5) ? 0.5 : -0.5, in_TexCoord1.w < 1.5 ? 0.5 : -0.5, 0.0);\n"
+	"\tvec3 Corner = (Unit + vec3(0.0, in_TexCoord0.zw)) * in_TexCoord0.xxy;\n"
+	"\tCorner = mat3(CameraAlignMatrix[0].xyz, CameraAlignMatrix[1].xyz, CameraAlignMatrix[2].xyz) * Corner;\n"
+	"\tgl_Position = ViewProjectionMatrix * (LocalToWorld * vec4(Origin.xyz + Corner, 1.0));\n\tv_TexCoord = in_TexCoord2;\n\tLight();\n}\n";
+static const ANSICHAR GTreeLeafMeshVertexText[] =
+	SIMPLE_TREE_COMMON "attribute vec4 in_TexCoord0;\nattribute vec2 in_TexCoord3;\n"
+	"void Main()\n{\n\tvec4 Origin = WindEffect(in_Position, in_BlendIndices);\n"
+	"\tgl_Position = ViewProjectionMatrix * (LocalToWorld * vec4(Origin.xyz + in_TexCoord0.xyz, 1.0));\n\tv_TexCoord = in_TexCoord3;\n\tLight();\n}\n";
+static const ANSICHAR GTreeBillboardVertexText[] =
+	"attribute vec4 in_Position;\nattribute vec2 in_TexCoord0;\nattribute float in_TexCoord1;\nattribute float in_TexCoord2;\nattribute vec4 in_TexCoord5;\n"
+	"uniform mat4 ViewProjectionMatrix;\nuniform mat4 LocalToWorld;\nuniform mat4 RotationOnlyMatrix;\nuniform mat4 ViewToLocal;\n"
+	"uniform vec4 TextureCoordinateScaleBias[3];\nuniform vec4 BillboardMaskClipValues[3];\nuniform vec4 LightMapScale;\nuniform float u_lit;\nuniform float u_alpharef;\n"
+	"varying vec2 v_TexCoord;\nvarying vec3 v_Light;\nvarying float v_Clip;\n"
+	"void Main()\n{\n\tvec3 Position = in_Position.xyz;\n"
+	"\tif( in_TexCoord1 > 0.0 )\n\t{\n\t\tvec3 CameraZ = (ViewToLocal * vec4(0.0, 0.0, 1.0, 0.0)).xyz;\n\t\tvec3 Up = vec3(0.0, 0.0, 1.0);\n"
+	"\t\tvec3 Right = normalize(cross(Up, CameraZ));\n\t\tPosition = Right * in_Position.y + Up * in_Position.z + CameraZ * in_Position.x;\n\t}\n"
+	"\tgl_Position = ViewProjectionMatrix * (LocalToWorld * (vec4(Position, 1.0) * RotationOnlyMatrix));\n"
+	"\tint Index = int(min(floor(in_TexCoord2), 2.0));\n"
+	"\tv_TexCoord = TextureCoordinateScaleBias[Index].wz + TextureCoordinateScaleBias[Index].xy * in_TexCoord0;\n"
+	"\tvec3 Stored = mix(in_TexCoord5.rgb, in_TexCoord5.bgr, u_bgra.z);\n"
+	"\tv_Light = mix(vec3(1.0), pow(Stored, vec3(2.2)) * LightMapScale.rgb, u_lit);\n"
+	"\tv_Clip = max(u_alpharef, BillboardMaskClipValues[Index].x);\n}\n";
+static const ANSICHAR GTreePixelText[] =
+	"uniform sampler2D TextureBase;\nvarying vec2 v_TexCoord;\nvarying vec3 v_Light;\nvarying float v_Clip;\n"
+	"void main()\n{\n\tvec4 Base = texture2D(TextureBase, v_TexCoord);\n\tif( Base.a < v_Clip ) { discard; }\n\tgl_FragColor = vec4(Base.rgb * v_Light, 1.0);\n}\n";
+
 /** The programs that draw a material on a vertex factory the mobile shaders have no like of; the first entries of the table. */
 enum ESimpleMaterialProgram
 {
 	SMP_Sprite,
 	SMP_SubUVSprite,
 	SMP_BeamTrail,
+	SMP_Terrain,
+	SMP_Foliage,
+	SMP_TreeBranch,
+	SMP_TreeLeafCard,
+	SMP_TreeLeafMesh,
+	SMP_TreeBillboard,
 	SMP_Count
 };
 
@@ -799,6 +899,12 @@ static const FSimpleNamedSource GSimpleNamedSources[] =
 	{ TEXT("a sprite's vertex factory"),				TEXT("a material"),		GSpriteVertexText,			GParticlePixelText },
 	{ TEXT("a sprite with sub-images' vertex factory"),	TEXT("a material"),		GSubUVSpriteVertexText,		GParticlePixelText },
 	{ TEXT("a beam's or trail's vertex factory"),		TEXT("a material"),		GBeamTrailVertexText,		GParticlePixelText },
+	{ TEXT("the terrain's vertex factory"),				TEXT("a terrain's material"),	GTerrainVertexText,	GTerrainPixelText },
+	{ TEXT("the foliage's vertex factory"),				TEXT("a material"),		GFoliageVertexText,			GParticlePixelText },
+	{ TEXT("a tree's branch vertex factory"),			TEXT("a material"),		GTreeBranchVertexText,		GTreePixelText },
+	{ TEXT("a tree's leaf card vertex factory"),		TEXT("a material"),		GTreeLeafCardVertexText,	GTreePixelText },
+	{ TEXT("a tree's leaf mesh vertex factory"),		TEXT("a material"),		GTreeLeafMeshVertexText,	GTreePixelText },
+	{ TEXT("a tree's billboard vertex factory"),		TEXT("a material"),		GTreeBillboardVertexText,	GTreePixelText },
 	{ TEXT("FSimpleElementVertexShader"),	TEXT("FSimpleElementPixelShader"),				GSimpleElementVertexText,	GSimpleElementPixelText },
 	{ TEXT("FSimpleElementVertexShader"),	TEXT("FSimpleElementGammaPixelShader"),			GSimpleElementVertexText,	GSimpleElementGammaPixelText },
 	{ TEXT("FSimpleElementVertexShader"),	TEXT("FSimpleElementMaskedGammaPixelShader"),	GSimpleElementVertexText,	GSimpleElementMaskedGammaPixelText },
@@ -811,7 +917,7 @@ static GLuint CompileNamedShader(GLenum Kind,const ANSICHAR* Body,const FSimpleN
 	AppendText(Text,"#version 100\n");
 	if( Kind == GL_VERTEX_SHADER )
 	{
-		AppendText(Text,"precision highp float;\nuniform vec4 u_posfix;\nuniform vec2 u_bgra;\n#line 1\n");
+		AppendText(Text,"precision highp float;\nuniform vec4 u_posfix;\nuniform vec4 u_bgra;\n#line 1\n");
 		AppendText(Text,Body);
 		// Direct3D's clip space and pixel centres, as every translated vertex shader ends.
 		AppendText(Text,"\nvoid main()\n{\n\tMain();\n\tgl_Position.y = -gl_Position.y;\n\tgl_Position.xy += u_posfix.xy * gl_Position.w;\n\tgl_Position.z = gl_Position.z * 2.0 - gl_Position.w;\n}\n");
@@ -851,6 +957,7 @@ FSimpleNamedProgram* FSimpleGLDynamicRHI::FindOrBuildNamedProgram(INT SourceInde
 	Program = new FSimpleNamedProgram;
 	Program->Program = 0;
 	Program->PosFix = Program->Bgra = Program->AlphaRef = Program->MaskAlpha = -1;
+	Program->Lit = Program->WeightMask = Program->LayerMap = Program->LayerPan = -1;
 	Program->SamplersOf = NULL;
 	NamedPrograms.Set(SourceIndex,Program);
 
@@ -881,6 +988,10 @@ FSimpleNamedProgram* FSimpleGLDynamicRHI::FindOrBuildNamedProgram(INT SourceInde
 			Program->Bgra = GL.GetUniformLocation(Object,"u_bgra");
 			Program->AlphaRef = GL.GetUniformLocation(Object,"u_alpharef");
 			Program->MaskAlpha = GL.GetUniformLocation(Object,"u_maskalpha");
+			Program->Lit = GL.GetUniformLocation(Object,"u_lit");
+			Program->WeightMask = GL.GetUniformLocation(Object,"u_weightmask");
+			Program->LayerMap = GL.GetUniformLocation(Object,"u_layermap");
+			Program->LayerPan = GL.GetUniformLocation(Object,"u_layerpan");
 			GLint NumUniforms = 0;
 			GL.GetProgramiv(Object,GL_ACTIVE_UNIFORMS,&NumUniforms);
 			for( INT Index=0; Index<NumUniforms; Index++ )
@@ -932,11 +1043,16 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding)
 	{
 		return;
 	}
-	INT BaseUnit = -1, MaskUnit = -1;
+	// The material's textures a program's samplers stand for, by the samplers' names, and the units they are on.
+	struct FMaterialSampler { const ANSICHAR* Name; INT Unit; };
+	FMaterialSampler MaterialSamplers[10];
+	INT NumMaterialSamplers = 0;
+	Binding.Lit = 0.0f;
+	appMemzero( Binding.WeightMask, sizeof(Binding.WeightMask) );
+	appMemzero( Binding.LayerMap, sizeof(Binding.LayerMap) );
+	appMemzero( Binding.LayerPan, sizeof(Binding.LayerPan) );
 	if( Binding.Material )
 	{
-		// A material's base pass on a particle's streams: a rotation in the blend weight's place and no bone indices,
-		// the colour in a texture coordinate.
 		const FSimpleMaterialInfo& Material = *Binding.Material;
 		DWORD Locations = 0;
 		const TArray<FOpenGLVertexElement>& Elements = CurrentBoundShaderState->VertexDeclaration->Elements;
@@ -944,40 +1060,148 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding)
 		{
 			Locations |= 1 << Elements(ElementIndex).Location;
 		}
+		// A particle's streams: a rotation in the blend weight's place and no bone indices, the colour in a texture
+		// coordinate. The foliage's: an instance's place and axes in four texture coordinates, no blend weight.
 		const DWORD Particle = (1 << GLSL_ATTRIB_Position) | (1 << GLSL_ATTRIB_BlendWeight) | (1 << GLSL_ATTRIB_TexCoord0) | (1 << (GLSL_ATTRIB_TexCoord0 + 1));
+		const DWORD Foliage = (1 << GLSL_ATTRIB_Position) | (1 << GLSL_ATTRIB_TexCoord0) | (0xF << (GLSL_ATTRIB_TexCoord0 + 1));
 		ANSICHAR SamplerName[24];
 		appSprintfANSI(SamplerName,"Texture2D_%d",Material.BaseTexture);
 		const FOpenGLNamedConstant* BaseSampler = Material.BaseTexture != INDEX_NONE ? PixelShader->FindConstant(SamplerName,TRUE) : NULL;
-		if( (Locations & Particle) != Particle || (Locations & (1 << GLSL_ATTRIB_BlendIndices)) || !BaseSampler )
+		static const ANSICHAR* BaseNames[4] = { "TextureBase0", "TextureBase1", "TextureBase2", "TextureBase3" };
+		static const ANSICHAR* WeightNames[4] = { "TextureWeight0", "TextureWeight1", "TextureWeight2", "TextureWeight3" };
+		INT ProgramIndex = INDEX_NONE;
+		if( Material.NumTerrainLayers > 0 )
 		{
+			if( !VertexShader->FindConstant("InvMaxTesselationLevel_ZScale") )
+			{
+				if( bSimpleCensus )
+				{
+					FString Names;
+					for( INT Index=0; Index<VertexShader->NamedConstants.Num(); Index++ ) { Names += FString(TEXT(" ")) + ANSI_TO_TCHAR(VertexShader->NamedConstants(Index).Name); }
+					debugf(TEXT("simplecensus: a terrain's material on a vertex shader that is not the terrain's:%s"),*Names);
+				}
+				return;
+			}
+			INT FirstUnit = -1;
+			for( INT LayerIndex=0; LayerIndex<Material.NumTerrainLayers && LayerIndex<4; LayerIndex++ )
+			{
+				const FSimpleMaterialInfo::FTerrainLayer& Layer = Material.TerrainLayers[LayerIndex];
+				appSprintfANSI(SamplerName,"Texture2D_%d",Layer.BaseTexture);
+				const FOpenGLNamedConstant* LayerBase = PixelShader->FindConstant(SamplerName,TRUE);
+				appSprintfANSI(SamplerName,"Texture2D_%d",Layer.WeightTexture);
+				const FOpenGLNamedConstant* LayerWeight = Layer.WeightTexture != INDEX_NONE ? PixelShader->FindConstant(SamplerName,TRUE) : NULL;
+				if( !LayerBase || (Layer.WeightTexture != INDEX_NONE && !LayerWeight) )
+				{
+					// (the compiler dropped a layer's texture from this pass's shader: the layer adds nothing)
+					continue;
+				}
+				FirstUnit = FirstUnit < 0 ? LayerBase->Index : FirstUnit;
+				MaterialSamplers[NumMaterialSamplers].Name = BaseNames[LayerIndex];
+				MaterialSamplers[NumMaterialSamplers++].Unit = LayerBase->Index;
+				MaterialSamplers[NumMaterialSamplers].Name = WeightNames[LayerIndex];
+				MaterialSamplers[NumMaterialSamplers++].Unit = LayerWeight ? LayerWeight->Index : LayerBase->Index;
+				if( LayerWeight )
+				{
+					Binding.WeightMask[LayerIndex * 4 + Layer.WeightChannel] = 1.0f;
+				}
+				Binding.LayerMap[LayerIndex * 4 + 0] = Layer.MapU[0];
+				Binding.LayerMap[LayerIndex * 4 + 1] = Layer.MapU[1];
+				Binding.LayerMap[LayerIndex * 4 + 2] = Layer.MapV[0];
+				Binding.LayerMap[LayerIndex * 4 + 3] = Layer.MapV[1];
+				Binding.LayerPan[LayerIndex * 4 + 0] = Layer.Pan[0];
+				Binding.LayerPan[LayerIndex * 4 + 1] = Layer.Pan[1];
+				Binding.LayerPan[LayerIndex * 4 + 2] = (FLOAT)Layer.Plane;
+				Binding.LayerPan[LayerIndex * 4 + 3] = LayerWeight ? 0.0f : 1.0f;
+			}
+			if( FirstUnit < 0 )
+			{
+				if( bSimpleCensus )
+				{
+					FString Names;
+					for( INT Index=0; Index<PixelShader->NamedConstants.Num(); Index++ ) { Names += FString(TEXT(" ")) + ANSI_TO_TCHAR(PixelShader->NamedConstants(Index).Name); }
+					debugf(TEXT("simplecensus: a terrain's pixel shader has none of its %i layers' textures:%s"),Material.NumTerrainLayers,*Names);
+				}
+				return;
+			}
+			// (a layer that is not there still has samplers: they read a texture that is, with a weight of none)
+			for( INT LayerIndex=0; LayerIndex<4; LayerIndex++ )
+			{
+				UBOOL bNamed = FALSE;
+				for( INT SamplerIndex=0; SamplerIndex<NumMaterialSamplers; SamplerIndex++ )
+				{
+					bNamed = bNamed || MaterialSamplers[SamplerIndex].Name == BaseNames[LayerIndex];
+				}
+				if( !bNamed )
+				{
+					MaterialSamplers[NumMaterialSamplers].Name = BaseNames[LayerIndex];
+					MaterialSamplers[NumMaterialSamplers++].Unit = FirstUnit;
+					MaterialSamplers[NumMaterialSamplers].Name = WeightNames[LayerIndex];
+					MaterialSamplers[NumMaterialSamplers++].Unit = FirstUnit;
+				}
+			}
+			Binding.Lit = (SimplePassFlags & SPF_LightMapTexture) && PixelShader->FindConstant("LightMapTextures",TRUE) ? 1.0f : 0.0f;
+			ProgramIndex = SMP_Terrain;
+		}
+		else if( (Locations & Particle) == Particle && !(Locations & (1 << GLSL_ATTRIB_BlendIndices)) && BaseSampler )
+		{
+			const UBOOL bSprite = VertexShader->FindConstant("ParticleUpRightResultScalars") != NULL;
+			const UBOOL bSubImages = (Locations & (1 << (GLSL_ATTRIB_TexCoord0 + 3))) != 0;
+			ProgramIndex = !bSprite ? SMP_BeamTrail : bSubImages ? SMP_SubUVSprite : SMP_Sprite;
+		}
+		else if( BaseSampler && (VertexShader->FindConstant("RotationOnlyMatrix") || VertexShader->FindConstant("WindMatrices")) )
+		{
+			// A tree's part, by what only its vertex factory has.
+			Binding.Lit = (SimplePassFlags & SPF_VertexLightMap) && (Locations & (1 << (GLSL_ATTRIB_TexCoord0 + 5))) && VertexShader->FindConstant("LightMapScale") ? 1.0f : 0.0f;
+			ProgramIndex = (VertexShader->FindConstant("TextureCoordinateScaleBias") || VertexShader->FindConstant("BillboardMaskClipValues")) ? SMP_TreeBillboard
+				: VertexShader->FindConstant("CameraAlignMatrix") ? SMP_TreeLeafCard
+				: (VertexShader->FindConstant("LeafRockAngles") || VertexShader->FindConstant("LeafAngleScalars")) ? SMP_TreeLeafMesh : SMP_TreeBranch;
+		}
+		else if( (Locations & Foliage) == Foliage && !(Locations & (1 << GLSL_ATTRIB_BlendWeight)) && BaseSampler && !VertexShader->FindConstant("LocalToWorld") )
+		{
+			Binding.Lit = (SimplePassFlags & SPF_VertexLightMap) && (Locations & (1 << (GLSL_ATTRIB_TexCoord0 + 5))) && VertexShader->FindConstant("LightMapScale") ? 1.0f : 0.0f;
+			ProgramIndex = SMP_Foliage;
+		}
+		if( ProgramIndex == INDEX_NONE )
+		{
+			if( bSimpleCensus )
+			{
+				FString Names;
+				for( INT Index=0; Index<VertexShader->NamedConstants.Num(); Index++ ) { Names += FString(TEXT(" ")) + ANSI_TO_TCHAR(VertexShader->NamedConstants(Index).Name); }
+				debugf(TEXT("simplecensus: no program for a material on streams %04x (%s), vertex constants:%s"),Locations,BaseSampler ? TEXT("has a base texture") : TEXT("no base texture"),*Names);
+			}
 			return;
 		}
-		const UBOOL bSprite = VertexShader->FindConstant("ParticleUpRightResultScalars") != NULL;
-		const UBOOL bSubImages = (Locations & (1 << (GLSL_ATTRIB_TexCoord0 + 3))) != 0;
-		FSimpleNamedProgram* Program = FindOrBuildNamedProgram(!bSprite ? SMP_BeamTrail : bSubImages ? SMP_SubUVSprite : SMP_Sprite);
+		FSimpleNamedProgram* Program = FindOrBuildNamedProgram(ProgramIndex);
 		if( !Program->Program )
 		{
 			return;
 		}
 		Binding.Program = Program;
-		BaseUnit = MaskUnit = BaseSampler->Index;
-		if( Material.BlendMode == BLEND_Masked )
+		if( ProgramIndex != SMP_Terrain )
 		{
-			Binding.AlphaRef = 1.0f / 3.0f;
-		}
-		if( Material.bAlphaIsRed && Material.BlendMode != BLEND_Opaque && Material.BlendMode != BLEND_Additive )
-		{
-			Binding.MaskAlpha = 1.0f;
-		}
-		else if( !Material.bAlphaFromBase && Material.MaskTexture != INDEX_NONE && Material.BlendMode != BLEND_Opaque && Material.BlendMode != BLEND_Additive )
-		{
-			appSprintfANSI(SamplerName,"Texture2D_%d",Material.MaskTexture);
-			const FOpenGLNamedConstant* MaskSampler = PixelShader->FindConstant(SamplerName,TRUE);
-			if( MaskSampler )
+			INT MaskUnit = BaseSampler->Index;
+			if( Material.BlendMode == BLEND_Masked )
 			{
-				MaskUnit = MaskSampler->Index;
+				Binding.AlphaRef = 1.0f / 3.0f;
+			}
+			if( Material.bAlphaIsRed && Material.BlendMode != BLEND_Opaque && Material.BlendMode != BLEND_Additive )
+			{
 				Binding.MaskAlpha = 1.0f;
 			}
+			else if( !Material.bAlphaFromBase && Material.MaskTexture != INDEX_NONE && Material.BlendMode != BLEND_Opaque && Material.BlendMode != BLEND_Additive )
+			{
+				appSprintfANSI(SamplerName,"Texture2D_%d",Material.MaskTexture);
+				const FOpenGLNamedConstant* MaskSampler = PixelShader->FindConstant(SamplerName,TRUE);
+				if( MaskSampler )
+				{
+					MaskUnit = MaskSampler->Index;
+					Binding.MaskAlpha = 1.0f;
+				}
+			}
+			MaterialSamplers[NumMaterialSamplers].Name = "TextureBase";
+			MaterialSamplers[NumMaterialSamplers++].Unit = BaseSampler->Index;
+			MaterialSamplers[NumMaterialSamplers].Name = "TextureMask";
+			MaterialSamplers[NumMaterialSamplers++].Unit = MaskUnit;
 		}
 	}
 	for( INT SourceIndex=SMP_Count; SourceIndex<ARRAY_COUNT(GSimpleNamedSources) && !Binding.Program; SourceIndex++ )
@@ -1002,13 +1226,21 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding)
 		const FSimpleNamedUniform& Uniform = Binding.Program->Uniforms(UniformIndex);
 		const UBOOL bSampler = Uniform.Type == GL_SAMPLER_2D || Uniform.Type == GL_SAMPLER_CUBE;
 		const ANSICHAR* Name = Uniform.Name;
-		if( bSampler && BaseUnit >= 0 && (!strcmp(Name,"TextureBase") || !strcmp(Name,"TextureMask")) )
+		INT MaterialUnit = -1;
+		for( INT SamplerIndex=0; SamplerIndex<NumMaterialSamplers && bSampler; SamplerIndex++ )
+		{
+			if( !strcmp(Name,MaterialSamplers[SamplerIndex].Name) )
+			{
+				MaterialUnit = MaterialSamplers[SamplerIndex].Unit;
+			}
+		}
+		if( MaterialUnit >= 0 )
 		{
 			// (the material's textures, on the units the engine bound them to)
 			FSimpleNamedFeed Feed;
 			Feed.Location = Uniform.Location;
 			Feed.Type = Uniform.Type;
-			Feed.Register = !strcmp(Name,"TextureBase") ? BaseUnit : MaskUnit;
+			Feed.Register = MaterialUnit;
 			Feed.Count = 1;
 			Feed.bPixel = TRUE;
 			Binding.Samplers.AddItem(Feed);
@@ -1103,8 +1335,10 @@ UBOOL FSimpleGLDynamicRHI::PrepareNamedProgram()
 	{
 		// which of the two colour streams arrive blue first
 		const DWORD SwapMask = (GOpenGLES && State->VertexDeclaration) ? State->VertexDeclaration->SwapRedBlueMask : 0;
-		const FLOAT Bgra[2] = { (SwapMask & (1 << GLSL_ATTRIB_Color0)) ? 1.0f : 0.0f, (SwapMask & (1 << GLSL_ATTRIB_Color1)) ? 1.0f : 0.0f };
-		GL.Uniform2fv(Program->Bgra,1,Bgra);
+		// (the third: the light map in a vertex stream)
+		const FLOAT Bgra[4] = { (SwapMask & (1 << GLSL_ATTRIB_Color0)) ? 1.0f : 0.0f, (SwapMask & (1 << GLSL_ATTRIB_Color1)) ? 1.0f : 0.0f,
+			(SwapMask & (1 << (GLSL_ATTRIB_TexCoord0 + 5))) ? 1.0f : 0.0f, 0.0f };
+		GL.Uniform4fv(Program->Bgra,1,Bgra);
 	}
 	if( Program->AlphaRef >= 0 )
 	{
@@ -1113,6 +1347,22 @@ UBOOL FSimpleGLDynamicRHI::PrepareNamedProgram()
 	if( Program->MaskAlpha >= 0 )
 	{
 		GL.Uniform1f(Program->MaskAlpha,Binding->MaskAlpha);
+	}
+	if( Program->Lit >= 0 )
+	{
+		GL.Uniform1f(Program->Lit,Binding->Lit);
+	}
+	if( Program->WeightMask >= 0 )
+	{
+		GL.Uniform4fv(Program->WeightMask,4,Binding->WeightMask);
+	}
+	if( Program->LayerMap >= 0 )
+	{
+		GL.Uniform4fv(Program->LayerMap,4,Binding->LayerMap);
+	}
+	if( Program->LayerPan >= 0 )
+	{
+		GL.Uniform4fv(Program->LayerPan,4,Binding->LayerPan);
 	}
 	for( INT FeedIndex=0; FeedIndex<Binding->Feeds.Num(); FeedIndex++ )
 	{

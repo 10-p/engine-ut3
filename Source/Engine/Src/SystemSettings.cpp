@@ -1086,6 +1086,9 @@ void FSystemSettings::ApplySimpleTier()
 		GWorldDetailAsked = (const FSystemSettingsDataWorldDetail&)(*this);
 		GMaxMultiSamplesAsked = MaxMultiSamples;
 		(FSystemSettingsDataWorldDetail&)(*this) = (const FSystemSettingsDataWorldDetail&)GetDefaultSettings(FSL_Level1);
+		// (the trees' leaves and fronds are textured meshes like any other: they stay as asked)
+		bAllowSpeedTreeLeaves		= GWorldDetailAsked.bAllowSpeedTreeLeaves;
+		bAllowSpeedTreeFronds		= GWorldDetailAsked.bAllowSpeedTreeFronds;
 		MaxMultiSamples = 1;
 		GSimpleTierInEffect = TRUE;
 	}

@@ -3,6 +3,7 @@
 	Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
 =============================================================================*/
 #include "EnginePrivate.h"
+#include "SimpleMaterial.h"
 #include "UnTerrain.h"
 #include "UnTerrainRender.h"
 #include "LevelUtils.h"
@@ -216,6 +217,92 @@ INT FTerrainMaterialResource::CompileTerrainMaterial(EMaterialShaderPlatform Mat
  *
  *	@return	INT					The resulting code index for the compiled resource
  */
+/**
+ * The material for the simple shader tier (SimpleMaterial.h): the layers CompileProperty adds up, each as its
+ * material's base texture, mapped as CompileTerrainMaterial maps it, times its weight map's channel.
+ */
+UBOOL FTerrainMaterialResource::DescribeSimpleTerrain( FSimpleMaterialInfo& OutInfo ) const
+{
+	if( !Terrain )
+	{
+		return FALSE;
+	}
+	const TArray<TRefCountPtr<FMaterialUniformExpression> >& Uniforms = GetUniform2DTextureExpressions();
+	INT NumMaterials = 0;
+	for( INT MaterialIndex=0; MaterialIndex<Mask.Num(); MaterialIndex++ )
+	{
+		NumMaterials += Mask.Get(MaterialIndex) ? 1 : 0;
+	}
+	OutInfo.BlendMode = BLEND_Opaque;
+	OutInfo.NumTerrainLayers = 0;
+	for( INT MaterialIndex=0; MaterialIndex<Mask.Num() && OutInfo.NumTerrainLayers < FSimpleMaterialInfo::MAX_TERRAIN_LAYERS; MaterialIndex++ )
+	{
+		if( !Mask.Get(MaterialIndex) || MaterialIndex >= Terrain->WeightedMaterials.Num() )
+		{
+			continue;
+		}
+		const FTerrainWeightedMaterial* WeightedMaterial = &(Terrain->WeightedMaterials(MaterialIndex));
+		UTerrainMaterial* TerrainMaterial = WeightedMaterial->Material;
+		UMaterialInterface* LayerMaterial = TerrainMaterial ? TerrainMaterial->Material : NULL;
+		UMaterial* LayerSource = LayerMaterial ? LayerMaterial->GetMaterial() : NULL;
+		UTexture* BaseTexture = GetSimpleBaseTexture( LayerSource );
+		FSimpleMaterialInfo::FTerrainLayer& Layer = OutInfo.TerrainLayers[OutInfo.NumTerrainLayers];
+		Layer.BaseTexture = Layer.WeightTexture = INDEX_NONE;
+		// (the weight map is BGRA: the first of its four materials is in blue)
+		static const INT Channels[4] = { 2, 1, 0, 3 };
+		Layer.WeightChannel = Channels[MaterialIndex % 4];
+		const FName WeightMapName( *FString::Printf( TEXT("TWeightMap%d"), MaterialIndex / 4 ) );
+		for( INT Index=0; Index<Uniforms.Num(); Index++ )
+		{
+			const FName ParameterName = Uniforms(Index)->GetTextureParameterName();
+			UTexture* Texture = NULL;
+			if( ParameterName != NAME_None )
+			{
+				if( NumMaterials > 1 && ParameterName == WeightMapName && Layer.WeightTexture == INDEX_NONE )
+				{
+					Layer.WeightTexture = Index;
+					continue;
+				}
+				// (a layer whose material is an instance: the parameter is the layer's texture when the material
+				// the instance is made of has the base texture under that name)
+				if( !LayerSource || !LayerSource->GetTextureParameterValue( ParameterName, Texture ) )
+				{
+					continue;
+				}
+			}
+			else
+			{
+				Uniforms(Index)->GetGameThreadTextureValue( NULL, &Texture );
+			}
+			if( Texture && Texture == BaseTexture && Layer.BaseTexture == INDEX_NONE )
+			{
+				Layer.BaseTexture = Index;
+			}
+		}
+		static const UBOOL bLog = ParseParam(appCmdLine(),TEXT("simplelog"));
+		if( bLog )
+		{
+			debugf(TEXT("Simple terrain layer %s: material %s, base texture %s (%i), weight map (%i)"),TerrainMaterial ? *TerrainMaterial->GetName() : TEXT("-"),
+				LayerMaterial ? *LayerMaterial->GetPathName() : TEXT("-"),BaseTexture ? *BaseTexture->GetName() : TEXT("-"),Layer.BaseTexture,Layer.WeightTexture);
+		}
+		if( Layer.BaseTexture == INDEX_NONE || (NumMaterials > 1 && Layer.WeightTexture == INDEX_NONE) )
+		{
+			continue;
+		}
+		const FLOAT Scale = TerrainMaterial->MappingScale == 0.0f ? 1.0f : TerrainMaterial->MappingScale;
+		const FLOAT Angle = TerrainMaterial->MappingRotation * PI / 180.0;
+		Layer.MapU[0] = +appCos(Angle) / Scale;
+		Layer.MapU[1] = +appSin(Angle) / Scale;
+		Layer.MapV[0] = -appSin(Angle) / Scale;
+		Layer.MapV[1] = +appCos(Angle) / Scale;
+		Layer.Pan[0] = TerrainMaterial->MappingPanU;
+		Layer.Pan[1] = TerrainMaterial->MappingPanV;
+		Layer.Plane = TerrainMaterial->MappingType == TMT_XZ ? 1 : TerrainMaterial->MappingType == TMT_YZ ? 2 : 0;
+		OutInfo.NumTerrainLayers++;
+	}
+	return OutInfo.NumTerrainLayers > 0;
+}
+
 INT FTerrainMaterialResource::CompileProperty(EMaterialShaderPlatform MatPlatform,EMaterialProperty Property,FMaterialCompiler* Compiler) const
 {
 	// Count the number of terrain materials included in this material.

@@ -131,6 +131,33 @@ template<class T> static UBOOL HasExpression( const TArray<UMaterialExpression*>
 	return FALSE;
 }
 
+UTexture* GetSimpleBaseTexture( UMaterial* Material )
+{
+	if( !Material )
+	{
+		return NULL;
+	}
+	TArray<UMaterialExpression*> Diffuse, Emissive, Specular;
+	WalkExpressions( Material->DiffuseColor.Expression, Diffuse );
+	WalkExpressions( Material->EmissiveColor.Expression, Emissive );
+	WalkExpressions( Material->SpecularColor.Expression, Specular );
+	const TArray<UMaterialExpression*>& Colour = (Material->LightingModel == MLM_Unlit || !Diffuse.Num()) ? Emissive : Diffuse;
+	TArray<UTexture*> ColourTextures;
+	TexturesOf( Colour, ColourTextures );
+	UTexture* BaseTexture = BestForRole( ColourTextures, STR_Diffuse );
+	if( BaseTexture && RoleScore(BaseTexture,STR_Diffuse) < 0 )
+	{
+		TArray<UTexture*> Everywhere;
+		TexturesOf( Diffuse, Everywhere ); TexturesOf( Emissive, Everywhere ); TexturesOf( Specular, Everywhere );
+		UTexture* Named = BestForRole( Everywhere, STR_Diffuse );
+		if( Named && RoleScore(Named,STR_Diffuse) > 0 )
+		{
+			BaseTexture = Named;
+		}
+	}
+	return BaseTexture;
+}
+
 static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Material, FSimpleMaterialInfo& Info )
 {
 	appMemzero( &Info, sizeof(Info) );
@@ -272,6 +299,27 @@ const FSimpleMaterialInfo* GetSimpleMaterialInfo( const FMaterial* Material )
 		if( Source )
 		{
 			BuildSimpleMaterialInfo( Material, Source, Entry->Info );
+		}
+		else
+		{
+			// (a terrain's material is made of its layers' materials, not of one material's expressions)
+			appMemzero( &Entry->Info, sizeof(Entry->Info) );
+			Entry->Info.BaseTexture = Entry->Info.NormalTexture = Entry->Info.MaskTexture = Entry->Info.EmissiveTexture = INDEX_NONE;
+			Entry->Info.BaseTilingU = Entry->Info.BaseTilingV = 1.0f;
+			Entry->bValid = Material->DescribeSimpleTerrain( Entry->Info );
+			static const UBOOL bLog = ParseParam(appCmdLine(),TEXT("simplelog"));
+			if( bLog && Material->IsTerrainMaterial() )
+			{
+				// -simplelog: what a terrain's material became.
+				const FSimpleMaterialInfo& Info = Entry->Info;
+				debugf(TEXT("Simple material %s: a terrain's, %i layers of %i 2D textures"),*Material->GetFriendlyName(),Info.NumTerrainLayers,Material->GetUniform2DTextureExpressions().Num());
+				for( INT LayerIndex=0; LayerIndex<Info.NumTerrainLayers; LayerIndex++ )
+				{
+					debugf(TEXT("  layer %i: base %i, weight map %i channel %i, plane %i, mapping %g %g / %g %g"),LayerIndex,Info.TerrainLayers[LayerIndex].BaseTexture,
+						Info.TerrainLayers[LayerIndex].WeightTexture,Info.TerrainLayers[LayerIndex].WeightChannel,Info.TerrainLayers[LayerIndex].Plane,
+						Info.TerrainLayers[LayerIndex].MapU[0],Info.TerrainLayers[LayerIndex].MapU[1],Info.TerrainLayers[LayerIndex].MapV[0],Info.TerrainLayers[LayerIndex].MapV[1]);
+				}
+			}
 		}
 		Entries.Set( Material, Entry );
 	}

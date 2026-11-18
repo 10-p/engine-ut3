@@ -941,6 +941,7 @@ public:
 
 	// FMaterial interface.
 	virtual INT CompileProperty(EMaterialShaderPlatform MatPlatform,EMaterialProperty Property,FMaterialCompiler* Compiler) const;
+	virtual UBOOL DescribeSimpleTerrain( struct FSimpleMaterialInfo& OutInfo ) const;
 	virtual UBOOL IsTwoSided() const { return FALSE; }
 	virtual UBOOL NeedsDepthTestDisabled() const { return FALSE; }
 	virtual UBOOL IsLightFunction() const { return FALSE; }

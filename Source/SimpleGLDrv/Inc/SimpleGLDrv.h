@@ -59,6 +59,8 @@ struct FSimpleNamedProgram
 {
 	GLuint	Program;
 	GLint	PosFix, Bgra, AlphaRef, MaskAlpha;
+	/** A material's program: whether a light map lights it, and a terrain's layers. */
+	GLint	Lit, WeightMask, LayerMap, LayerPan;
 	TArray<FSimpleNamedUniform> Uniforms;
 	/** The binding whose sampler units the program's sampler uniforms hold. */
 	const struct FSimpleNamedBinding* SamplersOf;
@@ -84,6 +86,10 @@ struct FSimpleNamedBinding
 	FSimpleNamedProgram* Program;
 	/** A material's program: below which alpha a pixel is dropped (masked materials), and whether alpha is the mask texture's red. */
 	FLOAT	AlphaRef, MaskAlpha;
+	/** 1 where the pass has a light map the program reads, else 0. */
+	FLOAT	Lit;
+	/** A terrain's layers: each one's weight map channels, its mapping (u's and v's two factors) and its pan, plane and constant weight. */
+	FLOAT	WeightMask[16], LayerMap[16], LayerPan[16];
 	TArray<FSimpleNamedFeed> Feeds;
 	TArray<FSimpleNamedFeed> Samplers;
 };

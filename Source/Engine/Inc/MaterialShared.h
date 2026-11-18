@@ -130,6 +130,8 @@ public:
 	virtual void GetNumberValue(const FMaterialRenderContext& Context,FLinearColor& OutValue) const {}
 	virtual void GetTextureValue(const FMaterialRenderContext& Context,const FTexture** OutValue) const {}
 	virtual void GetGameThreadTextureValue(class UMaterialInterface* InMaterialInterface,UTexture** OutValue) const {}
+	/** The name of the parameter a texture parameter's expression reads; NAME_None for any other expression. */
+	virtual FName GetTextureParameterName() const { return NAME_None; }
 	virtual UBOOL IsConstant() const { return FALSE; }
 	virtual UBOOL IsIdentical(const FMaterialUniformExpression* OtherExpression) const { return FALSE; }
 };
@@ -517,6 +519,8 @@ public:
 
 	/** The material whose expressions this resource was compiled from, for the simple shader tier (SimpleMaterial.h). */
 	virtual class UMaterial* GetSimpleSourceMaterial() const { return NULL; }
+	/** A terrain's material describes its layers for the simple shader tier; FALSE for any other material. */
+	virtual UBOOL DescribeSimpleTerrain( struct FSimpleMaterialInfo& OutInfo ) const { return FALSE; }
 	void SetId(const FGuid& NewId)
 	{
 		Id = NewId;

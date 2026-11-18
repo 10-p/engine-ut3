@@ -1945,3 +1945,23 @@ still linking when the level comes up), `UObject::LoadConfig` of what the match 
 the page's cache thread (12%: it flushes each stored package, 30 to 195 ms a flush, and a read that arrives then
 waits; measured). From the second five seconds on the page holds 52 to 60 fps while the textures stream in.
 
+## Terrain, trees and grass in the simple renderer
+
+The OpenGL ES 2 session drew no terrain: a hole wherever a map has one. Three kinds of geometry got programs
+(`analysis/gles-fallback.md`):
+
+- **Terrain.** A terrain's material is no single material: the engine compiles the sum of its layers, each layer's
+  material mapped over the terrain's plane and multiplied by a channel of a weight map (`TWeightMap<n>`, a texture
+  parameter; four layers a map, the first in blue). The engine now describes that for the simple shaders
+  (`DescribeSimpleTerrain`: per layer the base texture its material would get from the heuristic, the weight map
+  and channel, the mapping), and the program adds up to four layers and multiplies by the light map. A layer whose
+  material is an instance names its textures by parameter; they are found through the material the instance is
+  made of.
+- **Trees.** SpeedTree's four vertex factories, each written after its HLSL with the wind, without the leaves'
+  rocking. The lowest world detail, which a SimpleGL run takes, has leaves and fronds off; those stay as asked.
+- **Grass.** The engine draws foliage only where the renderer has instanced draws, so the session takes them by
+  extension (`ANGLE_instanced_arrays` in WebGL 1; the driver looked them up for OpenGL ES 3 only).
+
+WAR-Torlan in headless Chromium's WebGL 1: terrain, trees and grass draw, no program fails to compile. Not
+compared pixel for pixel with the full renderer (the simple one has no fog there, which changes the whole picture).
+
