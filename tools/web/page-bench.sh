@@ -9,6 +9,8 @@
 # Scenes on DM-Deck at 1280x720: "view" (a spectator put at one place, BENCH_VIEW, nobody playing: drawing alone) and "match"
 # (eight bots, the player standing among them, unhurt). BENCH_SECONDS (default 40) is how long each is measured
 # after 25 s of settling; BENCH_SCENES picks scenes ("view match"); BENCH_REPEAT (default 1) runs each that often.
+# BENCH_OPTS adds engine switches (-SIMPLEGLRENDERER: the simple renderer; name the engine after it) and
+# BENCH_VIEWPORT is the picture's size (default 1280x720).
 # Results and logs: <work>/.cache/web-bench/<name>-<scene>-<n>.
 set -u
 REPO=$(cd "$(dirname "$0")/../.." && pwd); W=$(dirname "$REPO")
@@ -21,7 +23,7 @@ for n in $(seq 1 "$REPEAT"); do for scene in $SCENES; do for arg in "$@"; do
   esac
   out=$W/.cache/web-bench/$name-$scene-$n
   UT3_BOOT_ENGINE=$dir UT3_BOOT_CHROME_ARGS='--disable-gpu-vsync --disable-frame-rate-limit' UT3_BOOT_MAP=DM-Deck UT3_BOOT_TRAVEL=$travel \
-    UT3_BOOT_OPTS='-nosound -unattended -log -ini:Engine:[Engine.GameEngine]:FpsLogSeconds=5' UT3_BOOT_VIEWPORT=1280x720 \
+    UT3_BOOT_OPTS="-nosound -unattended -log -ini:Engine:[Engine.GameEngine]:FpsLogSeconds=5 ${BENCH_OPTS:-}" UT3_BOOT_VIEWPORT=${BENCH_VIEWPORT:-1280x720} \
     UT3_BOOT_AFTER=25 UT3_BOOT_SECS=420 UT3_BOOT_STEPS=$steps UT3_BOOT_OUT=$out "$REPO/tools/web/page-boot.sh" > "$out.out" 2>&1
   python3 - "$name" "$scene" "$n" "$out" "$SECS" <<'PY'
 import sys, glob, re, statistics

@@ -959,6 +959,8 @@ protected:
 	// Viewport and scissor as set, for Clear.
 	INT ViewportX, ViewportY, ViewportSizeX, ViewportSizeY;
 	UBOOL bScissorEnabled;
+	/** Whether the depth test, blending, culling and the stencil test are on, as the engine's states last set them. */
+	UBOOL bDepthTestEnabled, bBlendEnabled, bCullEnabled, bStencilTestEnabled;
 	INT ScissorX, ScissorY, ScissorSizeX, ScissorSizeY;
 	DWORD ColorWriteMask;
 	UBOOL bDepthWriteEnabled;

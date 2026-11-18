@@ -199,6 +199,7 @@ void FOpenGLDynamicRHI::SetRasterizerStateInternal(const FRasterizerStateInitial
 	}
 
 	// Direct3D culls by winding. What it calls clockwise is OpenGL's front here (see InitContext).
+	bCullEnabled = State.CullMode != CM_None;
 	if( State.CullMode == CM_None )
 	{
 		GL.Disable(GL_CULL_FACE);
@@ -253,6 +254,7 @@ FDepthStateRHIRef FOpenGLDynamicRHI::CreateDepthState(const FDepthStateInitializ
 void FOpenGLDynamicRHI::SetDepthState(FDepthStateRHIParamRef NewStateRHI)
 {
 	DYNAMIC_CAST_OPENGLRESOURCE(DepthState,NewState);
+	bDepthTestEnabled = NewState->bZEnable;
 	if( NewState->bZEnable )
 	{
 		GL.Enable(GL_DEPTH_TEST);
@@ -288,6 +290,7 @@ FStencilStateRHIRef FOpenGLDynamicRHI::CreateStencilState(const FStencilStateIni
 void FOpenGLDynamicRHI::SetStencilState(FStencilStateRHIParamRef NewStateRHI)
 {
 	DYNAMIC_CAST_OPENGLRESOURCE(StencilState,NewState);
+	bStencilTestEnabled = NewState->bStencilEnable;
 	if( NewState->bStencilEnable )
 	{
 		GL.Enable(GL_STENCIL_TEST);
@@ -334,6 +337,7 @@ FBlendStateRHIRef FOpenGLDynamicRHI::CreateBlendState(const FBlendStateInitializ
 void FOpenGLDynamicRHI::SetBlendState(FBlendStateRHIParamRef NewStateRHI)
 {
 	DYNAMIC_CAST_OPENGLRESOURCE(BlendState,NewState);
+	bBlendEnabled = NewState->bAlphaBlendEnable;
 	if( NewState->bAlphaBlendEnable )
 	{
 		GL.Enable(GL_BLEND);

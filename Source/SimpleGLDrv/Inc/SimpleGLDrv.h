@@ -23,6 +23,9 @@ struct FOpenGLSimpleProgram
 	GLint	AlphaTestRef, PosFix;
 	GLint	TextureBase, TextureLightmap, TextureMask, TextureEmissive, ConstantEmissiveColor;
 	GLint	BoneMatrices;
+	/** What the program's uniforms hold, so that a draw sets only what differs: the binding its per-binding ones are of, and the values of the others. */
+	DWORD	UniformsOfBinding;
+	FLOAT	HeldViewProjection[16], HeldPosFix[4], HeldLightMapScaleBias[4], HeldLightMapScale[4], HeldUpperSky[4], HeldLowerSky[4];
 };
 
 /** What the simple tier found for a bound shader state and a material: the program and where its inputs are. */
@@ -40,6 +43,8 @@ struct FOpenGLSimpleBinding
 	SWORD	LocalToWorld, LightMapScale, LightMapCoordinateScaleBias, UpperSkyColor, LowerSkyColor;
 	SWORD	BaseUnit, LightMapUnit, MaskUnit, EmissiveUnit;
 	SWORD	BoneMatrices, NumBoneRegisters;
+	/** Names the binding among all that were ever made (never 0). */
+	DWORD	Serial;
 };
 
 /** A uniform of a hand-written program, as the linked program lists it. */

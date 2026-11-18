@@ -643,12 +643,12 @@ void FOpenGLDynamicRHI::DrawCopyQuad(FOpenGLTextureBase* Source,FLOAT U0,FLOAT V
 		GL.BufferData(GL_ARRAY_BUFFER,sizeof(Corners),Corners,GL_STATIC_DRAW);
 	}
 
-	// Nothing but the copy: the states the engine set are read, turned off, and put back.
+	// Nothing but the copy: the states the engine set are turned off, and put back. (They are known here: asking
+	// the context for them is slow in a browser.)
 	static const GLenum Capabilities[4] = { GL_DEPTH_TEST, GL_BLEND, GL_CULL_FACE, GL_STENCIL_TEST };
-	GLint WasEnabled[4] = { 0, 0, 0, 0 };
+	const GLint WasEnabled[4] = { bDepthTestEnabled, bBlendEnabled, bCullEnabled, bStencilTestEnabled };
 	for( INT Index=0; Index<4; Index++ )
 	{
-		GL.GetIntegerv(Capabilities[Index],&WasEnabled[Index]);
 		if( WasEnabled[Index] )
 		{
 			GL.Disable(Capabilities[Index]);

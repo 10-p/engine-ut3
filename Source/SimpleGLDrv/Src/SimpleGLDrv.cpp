@@ -553,6 +553,17 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	}
 }
 
+/** Whether a uniform's value differs from what the program holds; the held copy is brought up to date. */
+static inline UBOOL SimpleUniformDiffers(FLOAT* Held,const FLOAT* Value,INT NumFloats)
+{
+	if( appMemcmp(Held,Value,NumFloats * sizeof(FLOAT)) == 0 )
+	{
+		return FALSE;
+	}
+	appMemcpy(Held,Value,NumFloats * sizeof(FLOAT));
+	return TRUE;
+}
+
 FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 {
 	FOpenGLBoundShaderState* State = CurrentBoundShaderState;
@@ -567,7 +578,10 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 	// What these shaders and this material resolve to is found once; the bytecode's hashes say that an address
 	// still is the bound state it was.
 	const QWORD Key = ((QWORD)(PTRINT)State << 32) ^ (QWORD)(PTRINT)SimpleMaterial;
-	FOpenGLSimpleBinding* Binding = SimpleBindings.Find(Key);
+	// (draws come sorted by their shaders: the binding of the draw before is the likeliest, and saves the look-up)
+	static QWORD LastKey = 0;
+	static FOpenGLSimpleBinding* LastBinding = NULL;
+	FOpenGLSimpleBinding* Binding = (LastBinding && Key == LastKey) ? LastBinding : SimpleBindings.Find(Key);
 	if( !Binding || Binding->VertexHash != VertexShader->CodeHash || Binding->PixelHash != PixelShader->CodeHash
 	||	Binding->Material != SimpleMaterial || Binding->PassFlags != SimplePassFlags )
 	{
@@ -576,9 +590,13 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 		NewBinding.PixelHash = PixelShader->CodeHash;
 		NewBinding.Material = SimpleMaterial;
 		NewBinding.PassFlags = SimplePassFlags;
+		static DWORD NextSerial = 0;
+		NewBinding.Serial = ++NextSerial;
 		ResolveSimpleBinding(NewBinding);
 		Binding = &SimpleBindings.Set(Key,NewBinding);
 	}
+	LastKey = Key;
+	LastBinding = Binding;
 	FOpenGLSimpleProgram* Program = Binding->Program;
 	if( !Program )
 	{
@@ -602,7 +620,11 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 	{
 		GL.UniformMatrix4fv(Program->LocalToWorld,1,GL_FALSE,World);
 	}
-	if( Program->ViewProjection >= 0 )
+	// (a call into the context costs more than comparing sixteen floats, in a browser many times more: what a
+	// program already holds is not set again)
+	const UBOOL bNewBinding = Program->UniformsOfBinding != Binding->Serial;
+	Program->UniformsOfBinding = Binding->Serial;
+	if( Program->ViewProjection >= 0 && SimpleUniformDiffers(Program->HeldViewProjection,ViewProjection,16) )
 	{
 		GL.UniformMatrix4fv(Program->ViewProjection,1,GL_FALSE,ViewProjection);
 	}
@@ -629,16 +651,16 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 		const FLOAT Rotation[9] = { World[0], World[1], World[2], World[4], World[5], World[6], World[8], World[9], World[10] };
 		GL.UniformMatrix3fv(Program->LocalToWorldRotation,1,GL_FALSE,Rotation);
 	}
-	if( Program->TextureTransform >= 0 )
+	if( Program->TextureTransform >= 0 && bNewBinding )
 	{
 		const FLOAT Transform[9] = { Material.BaseTilingU, 0.0f, 0.0f, 0.0f, Material.BaseTilingV, 0.0f, 0.0f, 0.0f, 1.0f };
 		GL.UniformMatrix3fv(Program->TextureTransform,1,GL_FALSE,Transform);
 	}
-	if( Program->PosFix >= 0 )
+	if( Program->PosFix >= 0 && SimpleUniformDiffers(Program->HeldPosFix,PosFix,4) )
 	{
 		GL.Uniform4fv(Program->PosFix,1,PosFix);
 	}
-	if( Program->AlphaTestRef >= 0 )
+	if( Program->AlphaTestRef >= 0 && bNewBinding )
 	{
 		GL.Uniform1f(Program->AlphaTestRef,1.0f / 3.0f);
 	}
@@ -650,45 +672,48 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 	// Lighting.
 	if( Features & SF_LightMap )
 	{
-		if( Program->LightmapCoordinateScaleBias >= 0 )
+		if( Program->LightmapCoordinateScaleBias >= 0 && SimpleUniformDiffers(Program->HeldLightMapScaleBias,VertexConstants[Binding->LightMapCoordinateScaleBias],4) )
 		{
 			GL.Uniform4fv(Program->LightmapCoordinateScaleBias,1,VertexConstants[Binding->LightMapCoordinateScaleBias]);
 		}
-		if( Program->LightMapScale >= 0 )
+		if( Program->LightMapScale >= 0 && SimpleUniformDiffers(Program->HeldLightMapScale,PixelConstants[Binding->LightMapScale],4) )
 		{
 			GL.Uniform4fv(Program->LightMapScale,1,PixelConstants[Binding->LightMapScale]);
 		}
-		if( Program->TextureLightmap >= 0 )
+		if( Program->TextureLightmap >= 0 && bNewBinding )
 		{
 			GL.Uniform1i(Program->TextureLightmap,Binding->LightMapUnit);
 		}
 	}
 	else if( (Features & SF_VertexLightMap) && Program->LightMapScale >= 0 )
 	{
-		GL.Uniform4fv(Program->LightMapScale,1,VertexConstants[Binding->LightMapScale]);
+		if( SimpleUniformDiffers(Program->HeldLightMapScale,VertexConstants[Binding->LightMapScale],4) )
+		{
+			GL.Uniform4fv(Program->LightMapScale,1,VertexConstants[Binding->LightMapScale]);
+		}
 	}
 	else if( Features & SF_SkyLight )
 	{
-		if( Program->UpperSkyColor >= 0 )
+		if( Program->UpperSkyColor >= 0 && SimpleUniformDiffers(Program->HeldUpperSky,PixelConstants[Binding->UpperSkyColor],4) )
 		{
 			GL.Uniform4fv(Program->UpperSkyColor,1,PixelConstants[Binding->UpperSkyColor]);
 		}
-		if( Program->LowerSkyColor >= 0 )
+		if( Program->LowerSkyColor >= 0 && SimpleUniformDiffers(Program->HeldLowerSky,PixelConstants[Binding->LowerSkyColor],4) )
 		{
 			GL.Uniform4fv(Program->LowerSkyColor,1,PixelConstants[Binding->LowerSkyColor]);
 		}
 	}
 
 	// The textures stay on the units the engine bound them to: the mobile samplers read those units.
-	if( Program->TextureBase >= 0 )
+	if( Program->TextureBase >= 0 && bNewBinding )
 	{
 		GL.Uniform1i(Program->TextureBase,Binding->BaseUnit);
 	}
-	if( (Features & SF_AlphaFromMask) && Program->TextureMask >= 0 )
+	if( (Features & SF_AlphaFromMask) && Program->TextureMask >= 0 && bNewBinding )
 	{
 		GL.Uniform1i(Program->TextureMask,Binding->MaskUnit);
 	}
-	if( Features & SF_Emissive )
+	if( (Features & SF_Emissive) && bNewBinding )
 	{
 		if( Program->TextureEmissive >= 0 )
 		{

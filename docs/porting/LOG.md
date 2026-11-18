@@ -1965,3 +1965,21 @@ The OpenGL ES 2 session drew no terrain: a hole wherever a map has one. Three ki
 WAR-Torlan in headless Chromium's WebGL 1: terrain, trees and grass draw, no program fails to compile. Not
 compared pixel for pixel with the full renderer (the simple one has no fog there, which changes the whole picture).
 
+## How fast the simple renderer is, and why not faster
+
+Measured in the page for the first time since it draws in WebGL 1 (`analysis/performance.md` has the table and
+keeps every optimisation found, done or not). It was slower than the renderer it is meant to relieve: a pinned
+view of DM-Deck at 68 fps against UT3GL's 113, the recorded demo at 34.5 against 68, and the same at 1920x1080 as
+at 1280x720: limited by the engine's thread, not the card.
+
+A profile named three things an OpenGL ES 2 session did on every draw that the other session does not: it bound
+every vertex buffer and set every attribute again (no vertex array objects: 15% of the frame), asked the context
+which states were on at every copy (7%), and set every uniform of the mobile program whether it had changed or
+not. Vertex array objects are an extension in WebGL 1 as instanced draws are; the states are the driver's own to
+know; a uniform is compared with what the program holds first. With a fourth, smaller one (the binding of the
+draw before is tried before the map), the pinned view is at 108 fps and the demo at 49.4.
+
+What is left is not the renderer's code. WebGL 1 has no occlusion queries, so the engine draws everything in the
+view's frustum, 2,650 draws a frame where it draws a few hundred with queries, and still runs the depth-only pass
+and the light passes whose draws are then dropped. The owner parked SimpleGL here.
+

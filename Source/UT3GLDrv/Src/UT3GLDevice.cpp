@@ -209,6 +209,10 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	PendingInstances(1),
 	ViewportX(0), ViewportY(0), ViewportSizeX(0), ViewportSizeY(0),
 	bScissorEnabled(FALSE),
+	bDepthTestEnabled(FALSE),
+	bBlendEnabled(FALSE),
+	bCullEnabled(FALSE),
+	bStencilTestEnabled(FALSE),
 	ScissorX(0), ScissorY(0), ScissorSizeX(0), ScissorSizeY(0),
 	ColorWriteMask(CW_RGBA),
 	bDepthWriteEnabled(TRUE),
@@ -601,6 +605,27 @@ void FOpenGLDynamicRHI::InitContext()
 			GL.DrawElementsInstanced = NULL;
 		}
 		GSupportsVertexInstancing = GL.VertexAttribDivisor != NULL;
+
+		// Vertex array objects are an extension there too (OES_vertex_array_object): without them every draw
+		// sets every attribute again.
+		static const ANSICHAR* GenNames[] = { "glGenVertexArrays", "glGenVertexArraysOES" };
+		static const ANSICHAR* BindNames[] = { "glBindVertexArray", "glBindVertexArrayOES" };
+		static const ANSICHAR* DeleteNames[] = { "glDeleteVertexArrays", "glDeleteVertexArraysOES" };
+		const UBOOL bVertexArrays = !ParseParam(appCmdLine(),TEXT("glnovao")) && (OpenGLHasExtension("GL_OES_vertex_array_object")
+			|| (!PLATFORM_WEB && appStrstr(UTF8_TO_TCHAR((const char*)GL.GetString(GL_VERSION)),TEXT("OpenGL ES 3")) != NULL));
+		for( INT NameIndex=0; NameIndex<2 && bVertexArrays; NameIndex++ )
+		{
+			if( !GL.GenVertexArrays ) { *(void**)&GL.GenVertexArrays = OpenGLGetProcAddress(GenNames[NameIndex]); }
+			if( !GL.BindVertexArray ) { *(void**)&GL.BindVertexArray = OpenGLGetProcAddress(BindNames[NameIndex]); }
+			if( !GL.DeleteVertexArrays ) { *(void**)&GL.DeleteVertexArrays = OpenGLGetProcAddress(DeleteNames[NameIndex]); }
+		}
+		if( !GL.GenVertexArrays || !GL.BindVertexArray || !GL.DeleteVertexArrays )
+		{
+			GL.GenVertexArrays = NULL;
+			GL.BindVertexArray = NULL;
+			GL.DeleteVertexArrays = NULL;
+		}
+		debugf(NAME_Init,TEXT("OpenGL ES 2 session: vertex array objects %s"),GL.GenVertexArrays ? TEXT("yes") : TEXT("no"));
 		debugf(NAME_Init,TEXT("OpenGL ES 2 session: instanced draws %s"),GSupportsVertexInstancing ? TEXT("yes") : TEXT("no (foliage is not drawn)"));
 	}
 #if PLATFORM_WEB
