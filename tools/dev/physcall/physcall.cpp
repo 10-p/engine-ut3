@@ -1967,12 +1967,15 @@ static void RunLedge( const char* Name, NxReal Height, NxReal Speed, NxReal Long
 	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
 	MakeGround( Scene );
 	{
-		// the ledge: a box whose top is Height above the ground, from z = 3 on (Slant turns its edge away from square)
+		// the ledge: a box whose top is Height above the ground, from z = 3 on (Slant turns its edge away from square:
+		// the edge then lies across the body's way from z = 3 on its nearer side, so that the body comes to it as to
+		// the square one. It stood under the body from the start before: the front wheels began on it, and a rear
+		// wheel's ray met its side a hair under the top edge on one library and over it on the other)
 		NxBoxShapeDesc Ledge;
 		Ledge.dimensions.set( 30.0f, Height, 20.0f );
 		NxActorDesc LedgeDesc;
 		LedgeDesc.shapes.pushBack( &Ledge );
-		LedgeDesc.globalPose.t.set( 0.0f, 0.0f, 23.0f );
+		LedgeDesc.globalPose.t.set( 0.0f, 0.0f, Slant == 0.0f ? 23.0f : 3.0f + 0.8f * NxMath::tan( NxMath::abs( Slant ) ) + 20.0f / NxMath::cos( Slant ) );
 		LedgeDesc.globalPose.M.rotY( Slant );
 		Scene->createActor( LedgeDesc );
 	}
@@ -2030,6 +2033,117 @@ static void RunLedge( const char* Name, NxReal Height, NxReal Speed, NxReal Long
 		printf( "ledge.%s.turn %d %.4f %.4f %.4f %.4f %.4f\n", Name, s, M.getColumn(2).y, M.getColumn(0).y, W.x, W.y, W.z );
 	}
 	GSdk->releaseScene( *Scene );
+}
+
+/*-----------------------------------------------------------------------------
+	A wheel whose ray meets a steep face: a body standing on four wheels with a slab leaning under its two right
+	wheels, so that their rays end on a face that looks mostly sideways (the side of another vehicle, of a kerb, of
+	a ledge the body comes to tilted). What those wheels report and where the body is pushed.
+-----------------------------------------------------------------------------*/
+
+static void RunSteep( const char* Name, NxReal Degrees, NxReal Spring, NxReal Damper, NxReal Above, NxReal Aside = 0.0f, NxReal Speed = 0.0f )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
+	MakeGround( Scene );
+	{
+		// the slab's upper face goes through the place Above over the ground under the right wheels, and leans
+		// Degrees from level, looking towards the body's middle
+		const NxReal Angle = Degrees * NxPi / 180.0f;
+		const NxVec3 Normal( -NxMath::sin( Angle ), NxMath::cos( Angle ), 0.0f );
+		NxBoxShapeDesc Slab;
+		Slab.dimensions.set( 0.6f, 0.5f, 5.0f );
+		NxActorDesc SlabDesc;
+		SlabDesc.shapes.pushBack( &Slab );
+		SlabDesc.globalPose.M.rotZ( Angle );
+		// (Aside: the slab stands that much further to the right, and the body comes to it sideways at Speed)
+		SlabDesc.globalPose.t = NxVec3( 0.8f + Aside, Above, 0.0f ) - Normal * 0.5f;
+		Scene->createActor( SlabDesc );
+	}
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.0f, 0.25f, 2.0f );
+	Box.localPose.t.set( 0.0f, 1.2f, 0.0f );
+	NxWheelShapeDesc Wheels[4];
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	for( int w=0; w<4; w++ )
+	{
+		Wheels[w].radius = 0.4f;
+		Wheels[w].suspensionTravel = 0.3f;
+		Wheels[w].suspension.spring = Spring;
+		Wheels[w].suspension.damper = Damper;
+		Wheels[w].inverseWheelMass = 1.0f;
+		Wheels[w].wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR;
+		Wheels[w].lateralTireForceFunction.stiffnessFactor = 0.0f;
+		Wheels[w].longitudalTireForceFunction.stiffnessFactor = 0.0f;
+		Wheels[w].localPose.t.set( ( w & 1 ) ? 0.8f : -0.8f, -0.25f, ( w & 2 ) ? 1.5f : -1.5f );
+		Desc.shapes.pushBack( &Wheels[w] );
+	}
+	NxBodyDesc Body;
+	Body.mass = 400.0f;
+	Body.massSpaceInertia.set( 560.0f, 680.0f, 140.0f );
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = 8;
+	Body.sleepLinearVelocity = 0.0f;
+	Body.sleepAngularVelocity = 0.0f;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, 0.82f, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	if( Speed != 0.0f )
+	{
+		// (settled on level ground first, then sent sideways)
+		for( int s=0; s<240; s++ )
+		{
+			Actor->wakeUp();
+			Step( Scene );
+		}
+		Actor->setLinearVelocity( NxVec3( Speed, 0.0f, 0.0f ) );
+	}
+	NxWheelShape* Right = NULL;
+	NxWheelShape* Left = NULL;
+	for( NxU32 i=0; i<Actor->getNbShapes(); i++ )
+	{
+		NxShape* Shape = Actor->getShapes()[i];
+		if( Shape->getType() == NX_SHAPE_WHEEL && Shape->getLocalPosition().z < 0.0f )
+		{
+			( Shape->getLocalPosition().x > 0.0f ? Right : Left ) = (NxWheelShape*)Shape;
+		}
+	}
+	for( int s=1; s<=60; s++ )
+	{
+		Actor->wakeUp();
+		Step( Scene );
+		const NxVec3 P = Actor->getGlobalPosition(), V = Actor->getLinearVelocity(), W = Actor->getAngularVelocity();
+		NxWheelContactData OnSlab, OnGround;
+		OnSlab.contactForce = OnGround.contactForce = 0.0f;
+		OnSlab.contactPosition = OnGround.contactPosition = 0.0f;
+		OnSlab.contactNormal.zero();
+		NxShape* HitSlab = Right->getContact( OnSlab );
+		NxShape* HitGround = Left->getContact( OnGround );
+		printf( "steep.%s.body %d %.4f %.4f %.4f %.4f %.4f\n", Name, s, P.x, P.y, V.x, V.y, W.z );
+		printf( "steep.%s.wheel %d %d %.4f %.2f %.4f %.4f %.2f\n", Name, s, HitSlab ? 1 : 0, HitSlab ? OnSlab.contactPosition : 0.0f, HitSlab ? OnSlab.contactForce : 0.0f,
+			HitSlab ? OnSlab.contactNormal.x : 0.0f, HitSlab ? OnSlab.contactNormal.y : 0.0f, HitGround ? OnGround.contactForce : 0.0f );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseSteep()
+{
+	//			name		degrees	spring		damper	above the ground
+	RunSteep( "level",		0.0f,	4000.0f,	300.0f,	0.05f );
+	RunSteep( "slope30",	30.0f,	4000.0f,	300.0f,	0.05f );
+	RunSteep( "slope60",	60.0f,	4000.0f,	300.0f,	0.05f );
+	RunSteep( "slope75",	75.0f,	4000.0f,	300.0f,	0.05f );
+	RunSteep( "slope84",	84.0f,	4000.0f,	300.0f,	0.05f );
+	RunSteep( "slope89",	89.0f,	4000.0f,	300.0f,	0.05f );
+	RunSteep( "slope84.soft",	84.0f,	200.0f,	20.0f,	0.05f );
+	RunSteep( "slope84.high",	84.0f,	4000.0f,	300.0f,	0.3f );
+	// (the body slides sideways into the leaning slab: its right wheels' rays meet the face while it moves)
+	RunSteep( "slope84.come",		84.0f,	4000.0f,	300.0f,	0.3f,	1.0f,	3.0f );
+	RunSteep( "slope84.come.fast",	84.0f,	4000.0f,	300.0f,	0.3f,	1.0f,	8.0f );
+	RunSteep( "slope84.come.low",	84.0f,	4000.0f,	300.0f,	0.05f,	1.0f,	3.0f );
+	RunSteep( "slope60.come",		60.0f,	4000.0f,	300.0f,	0.3f,	1.0f,	3.0f );
+	RunSteep( "slope30.come",		30.0f,	4000.0f,	300.0f,	0.3f,	1.0f,	3.0f );
 }
 
 /*-----------------------------------------------------------------------------
@@ -3795,6 +3909,7 @@ static const FCase GCases[] =
 	{ "stand",		CaseStand },
 	{ "stack",		CaseStack },
 	{ "skid",		CaseSkid },
+	{ "steep",		CaseSteep },
 	{ "rock",		CaseRock },
 	{ "reach",		CaseReach },
 	{ "release",	CaseRelease },

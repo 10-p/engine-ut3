@@ -365,10 +365,15 @@ void NpWheelShape::Step( NxReal Dt )
 	TireOffset -= Up * TireOffset.dot(Up);
 	const PxVec3 Offset = TireOffset;
 	TireOffset = PxVec3(0.0f);
-	if( !Actor->Scene->Px->raycast( Pose.p, -Up, Travel + Radius, Buffer, PxHitFlag::ePOSITION | PxHitFlag::eNORMAL | PxHitFlag::eDISTANCE, FilterData, &Filter ) || !Buffer.hasBlock )
+	// (the ray starts a hair above the wheel's top: a wheel whose top lies exactly in a surface stands on it, as on
+	// PhysX 2.7, and is not counted as inside the thing; physcall ledge.high.soft, where the body's resting height
+	// puts the wheels' tops at the ledge's height to the last digit and one front wheel was in and one out)
+	const PxReal Hair = 0.001f;
+	if( !Actor->Scene->Px->raycast( Pose.p + Up * Hair, -Up, Travel + Radius + Hair, Buffer, PxHitFlag::ePOSITION | PxHitFlag::eNORMAL | PxHitFlag::eDISTANCE, FilterData, &Filter ) || !Buffer.hasBlock )
 	{
 		return;
 	}
+	Buffer.block.distance = PxMax( Buffer.block.distance - Hair, 0.0f );
 	NpShape* HitShape = (NpShape*)Buffer.block.shape->userData;
 	NpActor* HitActor = HitShape ? HitShape->Actor : 0;
 	if( !HitShape )
