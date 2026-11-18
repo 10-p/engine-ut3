@@ -116,6 +116,28 @@ FOpenGLShaderBase::FOpenGLShaderBase(const TArray<BYTE>& Code)
 	{
 		GOpenGLRHI->OnShaderCreated(this);
 	}
+	// -glsource=<hash as -gltrace prints it>: that shader's GLSL goes to a file in the log folder.
+	static QWORD SourceWanted = 0;
+	static UBOOL bSourceAsked = FALSE;
+	if( !bSourceAsked )
+	{
+		FString Wanted;
+		bSourceAsked = TRUE;
+		if( Parse(appCmdLine(),TEXT("glsource="),Wanted) )
+		{
+			for( INT Index=0; Index<Wanted.Len(); Index++ )
+			{
+				const TCHAR Digit = appToUpper(Wanted[Index]);
+				SourceWanted = (SourceWanted << 4) | (Digit >= 'A' ? Digit - 'A' + 10 : Digit - '0');
+			}
+		}
+	}
+	if( bTranslated && SourceWanted && SourceWanted == CodeHash )
+	{
+		FGLSLText Source;
+		D3D9ToGLSL_Assemble(Translation,0xFFFFFFFF,GOpenGLES != 0,Source);
+		appSaveStringToFile(FString(ANSI_TO_TCHAR(*Source)),*FString::Printf(TEXT("%sglsl-%016llX.txt"),*appGameLogDir(),CodeHash));
+	}
 }
 
 FOpenGLShaderBase::~FOpenGLShaderBase()

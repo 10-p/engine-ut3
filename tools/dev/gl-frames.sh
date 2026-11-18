@@ -16,7 +16,9 @@
 # with it. At the higher buckets textures stream in over the first seconds: compare late frames.
 #
 # Renderer debugging switches: -glcheck (OpenGL errors, texture read-back checks), -gltrace=N (the first N frames'
-# render targets and draw calls), -onethread (no rendering thread).
+# render targets and draw calls; the console's GLTRACE <frames> [<x> <y>] does it later in a run),
+# -glsource=<hash> (the GLSL of the shader the trace names so, written to the tree's log folder), -onethread (no
+# rendering thread).
 set -u
 REPO=$(cd "$(dirname "$0")/../.." && pwd); W=$(dirname "$REPO")
 D=$1; Q=$2; SECS=$3; URL=$4; shift 4

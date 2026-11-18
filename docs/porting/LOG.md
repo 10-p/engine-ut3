@@ -2038,3 +2038,24 @@ threads, 0.4 s left on the engine's thread (7.6 s before), the last frame equal 
 machine nothing can be said about smoothness: the Quadro has no ETC2, the browser's graphics process decodes each
 upload in software, and the engine's calls queue behind it either way. Not kept between visits yet.
 
+
+## Hand-filtered shadows on OpenGL, looked at again
+
+The record said that without the hardware filter (`-NOHWPCF`: the engine's branching filter, the depth written to
+an R32F colour target and compared in the pixel shader) no shadow is drawn on this renderer. That is not so, and
+was not so from the change that brought the hardware filter: the hand-filtered frame kept from that work
+(`.cache/ab/gl-5-veh-manual`) already has the vehicles' shadows, and is equal to today's to the pixel.
+
+- The pinned vehicle view, hand-filtered against hardware-filtered: 4.4 % of pixels differ on NVIDIA and 4.3 %
+  on Mesa's software renderer, all of it the shadows' edges (the two filters have different kernels) and a
+  little self-shadowing on the hulls; the shadows on the floor are the same. An OpenGL ES 3 context on the same
+  card gives the hand-filtered frame again (0.3 %).
+- In a page (Chromium, WebGL 2 on ANGLE) a tank called up beside the camera has its shadow on the floor with
+  both filters.
+- The translated projection shader, read line by line against `BranchingPCFCommon.usf`
+  (`-glsource=<hash>` writes a shader's GLSL to the log folder; the hash is the one `-gltrace` prints): the edge
+  samples, the comparison, the refining branch and the modulated shadow's fade are what the HLSL says.
+- What made the first finding ("the depth is right, the shader reads right, nothing drawn") true at the time was
+  not looked for: it was true before the hardware filter's change and not after it.
+
+What stays: an OpenGL ES 2 session (the simple renderer's) has no light passes, so no dynamic shadows there.
