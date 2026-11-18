@@ -1905,11 +1905,12 @@ the numbers are the engine's and the page's, not a network's), 1024x768, Quadro 
 | Every package fetched first (`-nobackgroundfiles`) | 16.7 s | 60 fps from the second window on |
 | Textures in the background | 9.8 s | 55 to 60 fps while 290 textures stream in; frames up to 40 ms |
 | The same before reads in parts | 10.2 s | 15 to 49 fps for 10 s, frames up to 117 ms |
+| A returning visit (everything stored) | 6.8 s | 57 to 60 fps; no frame with more than 31 ms of stream-in work |
 
 Open:
-- One frame with some 250 ms of stream-in work in the first five seconds, in every run: a read that waits behind
-  the page's cache thread while it writes the first downloads (it yields every 50 ms, and two downloads write at
-  once). Served from the machine itself a gigabyte arrives in ten seconds, which a network does not do; what it
+- One frame with some 250 ms of stream-in work in the first five seconds, in every first visit and in no
+  returning one: a read that waits behind the page's cache thread while it writes the first downloads (it yields
+  every 50 ms, and two downloads write at once). Served from the machine itself a gigabyte arrives in ten seconds, which a network does not do; what it
   is on a real connection is not measured.
 - A published site serves the packages compressed, and the cache thread decodes each whole before it stores it:
   a read can wait for that too. Not measured (the test tree is uncompressed).
