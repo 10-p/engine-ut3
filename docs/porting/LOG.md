@@ -1825,3 +1825,13 @@ view of DM-Deck through OpenGL ES with the textures encoded again (`-gles -gltra
 859 MB resident before, 749 MB now, the frames equal to the pixel. A bot match showed the composites (65 part
 textures read with nothing kept, at first); with the rule for textures held resident it reads no level that was
 not kept.
+
+## A dedicated server compiles no shaders
+
+A material no shader cache holds was compiled wherever it loaded, on a dedicated server too: CDOM-CBP3-Enslaved
+took 196 s to load there the first time, a Jailbreak map stood half a minute after its start while the players'
+character materials compiled. `FMaterial::Compile` now leaves such a material without shaders on a dedicated
+server (`GIsServer && !GIsClient`): its shader map is there, empty, and is not written to the local cache, as on
+a build without a compiler. With an empty local cache DM-CBP3-Radiant loads in 0.4 s and CDOM-CBP3-Enslaved, which
+has terrain, in 0.7 s, without a warning; a Jailbreak map with six bots runs. (Where the compile does happen, on a
+client, it runs on every processor: "On several threads" in `analysis/hlsl-compiler.md`.)

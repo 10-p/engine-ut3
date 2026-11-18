@@ -3281,7 +3281,10 @@ UBOOL FMaterial::FallbackCompile(
 	}
 
 	UBOOL bSuccess = TRUE;
-	if((!ExistingShaderMap || !ExistingShaderMap->IsComplete(this, FALSE)) && ShaderCompilerAvailable(Platform))
+	// A dedicated server draws nothing: a material no cache has shaders for stays without them there (its shader
+	// map is there and empty, and is not written to the local cache), as on a build without a compiler.
+	const UBOOL bDedicatedServer = GIsServer && !GIsClient;
+	if((!ExistingShaderMap || !ExistingShaderMap->IsComplete(this, FALSE)) && ShaderCompilerAvailable(Platform) && !bDedicatedServer)
 	{
 		if(ShaderCompilerGathers(Platform))
 		{
