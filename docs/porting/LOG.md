@@ -1717,3 +1717,45 @@ Checked: VCTF-CBP3-InDust with eight bots three times for 200 s with the check a
 reported, no deep contact, no stop, no fall; WAR-Islander four times for 70 s and once for 110 s with the play
 census (7 kills, 13 to 16 vehicles): no body reported and no "outside the world bounds" line (27 to 84 a run
 before). physcall's other cases differ where they did before.
+
+## Sleeping bodies, grown hulls, and a Leviathan that was tested in the wrong place
+
+The Leviathan "resting 11 units low" (WORKLIST 11) was not a rest height. What the call-level comparison with the
+PhysX 2.7.3 library (`tools/dev/physcall`) and the records of both builds showed, in the order it came up:
+
+- The test made its Leviathan beside a vehicle factory of vCTF-Sandstorm, where every other vehicle fits. A
+  Leviathan is some 1,100 units across: there it stood with its tail on the factory's own Viper and in the
+  structures behind, in the ground when placed lower, and inside tall blocking volumes on the one stretch of flat
+  terrain the map has. Both builds threw it (1,000 to 1,700 units a second on 2.7.3), and where it came down
+  decided what the record called its rest. `leviathan.txt` now drives the Leviathan that stands on its own
+  factory's pad in WAR-Torlan_Leviathan (a script names its map; `tag` records an actor the test did not make,
+  `near` lists what stands around one, a record line says whether the body is awake). There both builds rest at
+  -7015.
+- Hulls: 2.7.3 grows every hull the engine cooks by the skin width. The layer's were 1.25 units thinner; its
+  cooker now uses PhysX 3.4's inflating hull builder (physcall `surface`).
+- A capsule weighs as a cylinder of its whole length (physcall `mass`: equal to seven digits now).
+- Who is awake: on the reference the factory's Viper was still settling when the test's Leviathan landed on it
+  and woke it; the layer's Viper had fallen asleep, lying tilted. 2.7.3 starts the time to sleep again for every
+  force that may wake; the layer woke only bodies that slept, so a hover vehicle held up by its own forces dozed
+  off 0.4 s after touching down. The other way round, the layer's wheels woke their body every step and no
+  parked car ever slept (the reference's sleep 1.5 s after they are dropped): every parked vehicle of a map cost
+  its rays and its solver rows every frame. A velocity given to a body is no reason to be awake on 2.7.3 either.
+  All of it is in physcall's `sleep` cases (96) and in the layer.
+- Asleep sooner showed the next thing: the layer let a body down onto the end of its suspension a twentieth of the
+  way per step, the library seven tenths in the first step and three tenths after. A Leviathan (its springs carry
+  a hundredth of it) took two seconds and stood high when it fell asleep first. And PhysX 3.4 lets a body sleep
+  on the sum of its last velocities, which is nothing for a body bobbing on its springs: a Scorpion stopped 2
+  units low, at the bottom of a swing. A body on wheels now stays awake while it moves more than 0.03 a second.
+
+What is left of the Leviathan: on its pad it pulls away faster on the layer (243 against 190 units a second after
+1.3 s of full throttle), tops out 5 % higher (414 against 394) and brakes later, 260 units apart after the test's
+drive. The wheels report the same slips and impulses on both builds in those frames. At the level of single calls
+a body built like it (physcall `heavy`: 208 units of mass, six wheels of 1.8, springs of 50, the engine's tire
+curve) moves 24 % less on the layer than on the library when it stands on the ends of its suspension under the
+game's gravity, and 3 to 5 % less with small wheels, half the gravity or springs that carry it. The two levels
+do not agree yet, and the game's difference is not explained.
+
+Checked: physcall, 512 cases, 89 differ (the 74 kinds known before, and the `heavy` ones); every vehicle script on
+the new build against the reference's record: Scorpion 33 apart (31 before), Hellbender 36 (24), Goliath 37 (22),
+SPMA 3 (3), Paladin 37 (54), Nemesis 21 (11), Scavenger 23 (24), Nightshade 156 (178), Darkwalker 179 (191); the
+flying ones as before until they strike something.

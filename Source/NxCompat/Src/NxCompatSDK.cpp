@@ -143,6 +143,8 @@ NxPhysicsSDK* NxCreatePhysicsSDK( NxU32 SdkVersion, NxUserAllocator* Allocator, 
 	GNp.Params[NX_SKIN_WIDTH] = 0.025f;
 	GNp.Params[NX_BOUNCE_THRESHOLD] = -2.0f;
 	GNp.Params[NX_MAX_ANGULAR_VELOCITY] = 7.0f;
+	GNp.Params[NX_DEFAULT_SLEEP_LIN_VEL_SQUARED] = 0.15f * 0.15f;
+	GNp.Params[NX_DEFAULT_SLEEP_ANG_VEL_SQUARED] = 0.14f * 0.14f;
 	GNp.CookingParams.targetPlatform = PLATFORM_PC;
 	GNp.CookingParams.skinWidth = 0.025f;
 	GNp.CookingParams.hintCollisionSpeed = false;
@@ -340,8 +342,8 @@ bool NxCookConvexMesh( const NxConvexMeshDesc& Desc, NxStream& Stream )
 
 	// Points that span no volume along an axis (a brush that is a flat sheet, or a line): PhysX 2.7 makes a box
 	// about them, as far to each side of their middle as they are long, and a twentieth of their shortest side
-	// thick where they have no size (tools/dev/physcall, "flat"). A sheet thinner than two skins is given that
-	// thickness, which every hull of the 2.7 cooker has from its skin.
+	// thick where they have no size (tools/dev/physcall, "flat"). A sheet thinner than two skins that is not to be
+	// grown by the skin (below) is given that thickness.
 	PxBounds3 PointBounds = PxBounds3::empty();
 	for( NxU32 i=0; i<Desc.numVertices; i++ )
 	{
@@ -381,7 +383,7 @@ bool NxCookConvexMesh( const NxConvexMeshDesc& Desc, NxStream& Stream )
 		PxDesc.points.data = BoxCorners;
 		PointBounds = PxBounds3( Middle - Half, Middle + Half );
 	}
-	else if( Size.x < Thin || Size.y < Thin || Size.z < Thin )
+	else if( !((Desc.flags & NX_CF_INFLATE_CONVEX) && GNp.CookingParams.skinWidth > 0.0f) && (Size.x < Thin || Size.y < Thin || Size.z < Thin) )
 	{
 		const PxVec3 Middle = PointBounds.getCenter();
 		PxVec3 Scale( 1.0f );
@@ -401,6 +403,30 @@ bool NxCookConvexMesh( const NxConvexMeshDesc& Desc, NxStream& Stream )
 		PxDesc.points.stride = sizeof(PxVec3);
 		PxDesc.points.data = &Widened[0];
 		PointBounds = PxBounds3( Middle - Size.multiply(Scale) * 0.5f, Middle + Size.multiply(Scale) * 0.5f );
+	}
+
+	// The 2.7 cooker grows a hull by its skin width when asked to (NX_CF_INFLATE_CONVEX, which the engine asks of
+	// every hull): each face lies that much further out, so a ray meets the hull and a body rests on it that much
+	// earlier (tools/dev/physcall, "surface"). PhysX 3.4 keeps that cooker beside its newer one.
+	if( (Desc.flags & NX_CF_INFLATE_CONVEX) && GNp.CookingParams.skinWidth > 0.0f )
+	{
+		PxCookingParams Inflating = MakeCookingParams();
+		Inflating.convexMeshCookingType = PxConvexMeshCookingType::eINFLATION_INCREMENTAL_HULL;
+		Inflating.skinWidth = GNp.CookingParams.skinWidth;
+		GNp.Cooking->setParams( Inflating );
+		PxConvexMeshDesc GrownDesc = PxDesc;
+		GrownDesc.flags |= PxConvexFlag::eINFLATE_CONVEX;
+		PxDefaultMemoryOutputStream Grown;
+		PxConvexMeshCookingResult::Enum GrownResult;
+		PxBounds3 GrownBounds = PointBounds;
+		GrownBounds.fattenFast( 4.0f * GNp.CookingParams.skinWidth );
+		const bool bGrown = GNp.Cooking->cookConvexMesh( GrownDesc, Grown, &GrownResult ) && CookedHullFits( Grown, GrownBounds );
+		GNp.Cooking->setParams( MakeCookingParams() );
+		if( bGrown )
+		{
+			StoreCooked( Stream, NP_COOKED_CONVEX, 0, Grown );
+			return true;
+		}
 	}
 
 	PxDefaultMemoryOutputStream Data;

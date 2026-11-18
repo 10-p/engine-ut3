@@ -531,7 +531,8 @@ void NpActor::AddFrameForce( const PxVec3& Force, const PxVec3& Torque, NxForceM
 		bHasFrameForces = true;
 		Scene->ForceActors.push_back(this);
 	}
-	if( bWakeUp && Dyn->isSleeping() )
+	// (a waking force also starts the time to sleep again: a body pushed every step never falls asleep)
+	if( bWakeUp )
 	{
 		Dyn->wakeUp();
 	}
@@ -539,7 +540,7 @@ void NpActor::AddFrameForce( const PxVec3& Force, const PxVec3& Torque, NxForceM
 
 /**
  * Mass, inertia and centre of mass of a body from its shapes: by a density, or scaled to a total mass (the other
- * is 0). A wheel counts too, as PhysX 2 counted it: the recorded masses and inertias of the reference fit a
+ * is 0). A capsule counts as PhysX 2 counted it, and so does a wheel: the recorded masses and inertias of the reference fit a
  * cylinder of the wheel's radius, as wide as that radius, where the shape is.
  */
 static bool NpMassFromShapes( NpActor* Actor, NxReal Density, NxReal TotalMass )
@@ -555,7 +556,18 @@ static bool NpMassFromShapes( NpActor* Actor, NxReal Density, NxReal TotalMass )
 		for( PxU32 i=0; i<Count; i++ )
 		{
 			const PxGeometryType::Enum Type = PxShapes[i]->getGeometryType();
-			if( Type == PxGeometryType::eSPHERE || Type == PxGeometryType::eBOX || Type == PxGeometryType::eCAPSULE || Type == PxGeometryType::eCONVEXMESH )
+			if( Type == PxGeometryType::eCAPSULE )
+			{
+				// PhysX 2.7 weighs a capsule as a cylinder of its whole length (tools/dev/physcall, "mass": mass,
+				// centre and inertia of the library's answer fit that to five digits); the shape's axis is x here.
+				const PxCapsuleGeometry& Capsule = PxShapes[i]->getGeometry().capsule();
+				const PxReal r = Capsule.radius, Length = 2.0f * (Capsule.halfHeight + Capsule.radius);
+				const PxReal m = PxPi * r * r * Length;
+				const PxReal Across = m * (3.0f * r * r + Length * Length) / 12.0f;
+				Parts.push_back( PxMassProperties( m, PxMat33::createDiagonal( PxVec3( 0.5f * m * r * r, Across, Across ) ), PxVec3(0.0f) ) );
+				Poses.push_back( PxShapes[i]->getLocalPose() );
+			}
+			else if( Type == PxGeometryType::eSPHERE || Type == PxGeometryType::eBOX || Type == PxGeometryType::eCONVEXMESH )
 			{
 				Parts.push_back( PxMassProperties( PxShapes[i]->getGeometry().any() ) );
 				Poses.push_back( PxShapes[i]->getLocalPose() );
@@ -1193,21 +1205,39 @@ NxReal NxActor::getMaxAngularVelocity() const		{ const NpActor* A = Np(this); re
 void NxActor::setCCDMotionThreshold( NxReal Threshold )	{}
 NxReal NxActor::getCCDMotionThreshold() const		{ return 0.0f; }
 
+/** PhysX 2 does not count a velocity given to a body as a reason to stay awake: only one above the speed below
+	which bodies sleep wakes a sleeping body, and a slower one leaves the time to sleep running. PhysX 3 wakes a
+	sleeping body for any velocity but zero. True when the body is to take the velocity. */
+static bool NpWakeForVelocity( NpActor* A, NxReal SpeedSquared, NxReal Threshold, NxParameter Default )
+{
+	if( !A->Px->getScene() )
+	{
+		return true;
+	}
+	const NxReal LimitSquared = Threshold >= 0.0f ? Threshold * Threshold : GNp.Params[Default];
+	if( SpeedSquared > LimitSquared )
+	{
+		A->Dyn->wakeUp();
+		return true;
+	}
+	return !A->Dyn->isSleeping();
+}
+
 void NxActor::setLinearVelocity( const NxVec3& Vel )
 {
 	NpActor* A = Np(this);
-	if( A->CanMove() )
+	if( A->CanMove() && NpWakeForVelocity( A, Vel.magnitudeSquared(), A->SleepLinVel, NX_DEFAULT_SLEEP_LIN_VEL_SQUARED ) )
 	{
-		A->Dyn->setLinearVelocity( N2P(Vel) );
+		A->Dyn->setLinearVelocity( N2P(Vel), false );
 	}
 }
 
 void NxActor::setAngularVelocity( const NxVec3& Vel )
 {
 	NpActor* A = Np(this);
-	if( A->CanMove() )
+	if( A->CanMove() && NpWakeForVelocity( A, Vel.magnitudeSquared(), A->SleepAngVel, NX_DEFAULT_SLEEP_ANG_VEL_SQUARED ) )
 	{
-		A->Dyn->setAngularVelocity( N2P(Vel) );
+		A->Dyn->setAngularVelocity( N2P(Vel), false );
 	}
 }
 

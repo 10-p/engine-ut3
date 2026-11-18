@@ -333,6 +333,8 @@ public:
 
 	/** The suspension as a row of the step being made: where and along what it pushes, and how far it has got. */
 	bool				bRow;
+	/** the suspension was at its end in the step before */
+	bool				bAtStop;
 	PxVec3				RowPoint, RowDir, RowNormal, RowAlong, RowAcross;
 	/** the other thing's velocity at the point, and the other thing if it can be pushed */
 	PxVec3				RowOtherVel;

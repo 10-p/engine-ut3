@@ -13,7 +13,7 @@
 #include "NxCompatInternal.h"
 
 NpWheelShape::NpWheelShape( NpActor* InActor, const NxWheelShapeDesc& InDesc )
-:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), RowOther(0), RowShape(0), RowImpulse(0.0f), RowLoad(0.0f), RowPasses(0), bTire(false), bTireSlides(false), bTireLocked(false), bTireClamped(false), TireOffset(0.0f)
+:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), bAtStop(false), RowOther(0), RowShape(0), RowImpulse(0.0f), RowLoad(0.0f), RowPasses(0), bTire(false), bTireSlides(false), bTireLocked(false), bTireClamped(false), TireOffset(0.0f)
 {
 	userData = InDesc.userData;
 	Group = InDesc.group;
@@ -97,7 +97,8 @@ static PxVec3 NpStepGain( NpActor* Actor, const PxVec3& Point, PxReal Dt )
 static void NpWheelImpulse( NpActor* Actor, const PxVec3& Impulse, const PxVec3& Point )
 {
 	PxRigidDynamic* Body = Actor->Dyn;
-	PxRigidBodyExt::addForceAtPos( *Body, Impulse, Point, PxForceMode::eIMPULSE, true );
+	// (not a reason to stay awake: a body at rest on its wheels falls asleep, as on PhysX 2.7)
+	PxRigidBodyExt::addForceAtPos( *Body, Impulse, Point, PxForceMode::eIMPULSE, false );
 	const PxTransform ComPose = Body->getGlobalPose() * Body->getCMassLocalPose();
 	const PxVec3 InvI = Body->getMassSpaceInvInertiaTensor();
 	const PxVec3 Local = ComPose.q.rotateInv( (Point - ComPose.p).cross(Impulse) );
@@ -133,8 +134,12 @@ static PxReal NpEffectiveMass( PxRigidDynamic* Body, const PxVec3& Point, const 
 
 void NpWheelShape::Step( NxReal Dt )
 {
-	bContact = false;
-	ContactShape = 0;
+	// (a sleeping body's wheel reports what it stood on when it fell asleep, as PhysX 2.7 does)
+	if( !Actor->CanMove() || !Actor->Dyn->isSleeping() )
+	{
+		bContact = false;
+		ContactShape = 0;
+	}
 	bRow = false;
 	bTire = false;
 	bTireClamped = false;
@@ -311,11 +316,26 @@ void NpWheelShape::Finish( NxReal Dt )
 		return;
 	}
 	RowLoad = RowImpulse / Dt;
+	// PhysX 3.4 looks at the sum of the last steps' velocities to let a body sleep, and a body bobbing on its
+	// springs sums to nothing: it fell asleep at the bottom of a swing. PhysX 2.7 lets a body on wheels sleep
+	// only once it hardly moves (physcall sleep.wheels: 0.03 a second or less in every case).
+	{
+		PxRigidDynamic* Body = Actor->Dyn;
+		const PxReal StillSquared = 0.03f * 0.03f, AwakeFor = 0.1f;
+		if( !Body->isSleeping() && Body->getWakeCounter() < AwakeFor
+			&& ( Body->getLinearVelocity().magnitudeSquared() > StillSquared || Body->getAngularVelocity().magnitudeSquared() > StillSquared ) )
+		{
+			Body->setWakeCounter( AwakeFor );
+		}
+	}
 	// A suspension pushed in to its end is a stop, as PhysX 2.7 has it: once the ground is nearer than the wheel's
-	// radius the approach is taken up within the step, but for a twentieth of what is left to the radius less the
-	// skin widths, where the body comes to rest; past that it is pushed back, 0.7 of the way per step and no
-	// faster than it would cross a skin.
-	if( RowDistance < Desc.radius )
+	// radius the approach is taken up within the step, but for a share of what is left to the radius less the
+	// skin widths, where the body comes to rest: 0.7 of it in the step that meets the stop, 0.3 in those after
+	// (physcall wheel.bottom); past that it is pushed back, 0.7 of the way per step and no faster than it would
+	// cross a skin.
+	const bool bWasAtStop = bAtStop;
+	bAtStop = RowDistance < Desc.radius;
+	if( bAtStop )
 	{
 		const PxReal Speed = (NpVelocityAt( Actor, RowPoint ) - RowOtherVel).dot( RowDir ) + RowGravity;
 		PxReal Wanted = (Desc.radius - RowSkins - RowDistance) / Dt;
@@ -325,7 +345,7 @@ void NpWheelShape::Finish( NxReal Dt )
 		}
 		else
 		{
-			Wanted *= 0.05f;
+			Wanted *= bWasAtStop ? 0.3f : 0.7f;
 		}
 		if( Speed < Wanted )
 		{
@@ -409,7 +429,9 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 
 	bContact = true;
 	ContactShape = HitShape;
-	Contact.contactPoint = P2N(Point);
+	// (a wheel pushed in to its end reports the ground at its rim, wherever the ground is)
+	const PxVec3 WheelUp = (Body->getGlobalPose() * N2P(LocalPose)).q.getBasisVector1();
+	Contact.contactPoint = P2N( RowDistance < Radius ? Point - WheelUp * (Radius - RowDistance) : Point );
 	Contact.contactNormal = P2N(Normal);
 	Contact.longitudalDirection = P2N(AlongGround);
 	Contact.lateralDirection = P2N(AcrossGround);
@@ -545,7 +567,7 @@ void NpWheelShape::TireFinish( NxReal Dt, const PxVec3& Kept )
 	const PxVec3 Impulse = TireDir[0] * TireImpulse[0] + TireDir[1] * TireImpulse[1];
 	if( !Impulse.isZero() )
 	{
-		PxRigidBodyExt::addForceAtPos( *Actor->Dyn, Impulse, RowPoint, PxForceMode::eIMPULSE, true );
+		PxRigidBodyExt::addForceAtPos( *Actor->Dyn, Impulse, RowPoint, PxForceMode::eIMPULSE, false );
 		if( RowOther )
 		{
 			PxRigidBodyExt::addForceAtPos( *RowOther, -Impulse, RowPoint, PxForceMode::eIMPULSE, true );

@@ -760,6 +760,8 @@ struct FTireRun
 	NxReal		Push;
 	/** wheel flags on top of the others (the clamped friction model) */
 	NxU32		Flags;
+	/** the wheels' radius (0: 0.4) and one over their inertia (0: 1) */
+	NxReal		Radius, InvMass;
 };
 
 static void RunTire( const FTireRun& Run )
@@ -783,11 +785,11 @@ static void RunTire( const FTireRun& Run )
 	Desc.shapes.pushBack( &Box );
 	for( int w=0; w<4; w++ )
 	{
-		Wheels[w].radius = 0.4f;
+		Wheels[w].radius = Run.Radius > 0.0f ? Run.Radius : 0.4f;
 		Wheels[w].suspensionTravel = 0.3f;
 		Wheels[w].suspension.spring = 4000.0f;
 		Wheels[w].suspension.damper = 300.0f;
-		Wheels[w].inverseWheelMass = 1.0f;
+		Wheels[w].inverseWheelMass = Run.InvMass > 0.0f ? Run.InvMass : 1.0f;
 		Wheels[w].wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR | ( Run.bTracks ? NX_WF_AXLE_SPEED_OVERRIDE : 0 ) | Run.Flags;
 		Wheels[w].lateralTireForceFunction.extremumSlip = 0.35f;
 		Wheels[w].lateralTireForceFunction.extremumValue = 0.85f;
@@ -812,7 +814,7 @@ static void RunTire( const FTireRun& Run )
 	Body.sleepAngularVelocity = 0.0f;
 	Desc.body = &Body;
 	Desc.density = 0.0f;
-	Desc.globalPose.t.set( 0.0f, 0.57f + Run.Drop, 0.0f );
+	Desc.globalPose.t.set( 0.0f, 0.57f + Run.Drop + ( Run.Radius > 0.0f ? Run.Radius - 0.4f : 0.0f ), 0.0f );
 	NxActor* Actor = Scene->createActor( Desc );
 	if( !Actor )
 	{
@@ -941,6 +943,24 @@ static void CaseTire()
 		{ "slope.press.across",	20000,	20000,	0.0f,	0.0f,	0,		1.0e9f,	0,		-0.25f,	  30, false, 0, 0, 0, 0, 0.1f, 0.0f, 4000.0f },
 		{ "slope.press.weak",	200,	200,	0.0f,	0.0f,	0,		1.0e9f,	0,		-0.25f,	  30, false, 0, 0, 0, 0, 0.0f, 0.1f, 4000.0f },
 		{ "flat.press",			20000,	20000,	0.0f,	0.0f,	0,		1.0e9f,	0,		-0.25f,	  30, false, 0, 0, 0, 0, 0.0f, 0.0f, 4000.0f },
+		// pressed down until the suspension is at its end (a Leviathan stands so: its springs carry a hundredth of
+		// it), then driven, rolling, braked, sliding
+		{ "bottom.motor",		20000,	12000,	0.0f,	0.0f,	20,		0,		0,		-0.25f,	  40, false, 0, 0, 0, 0, 0.0f, 0.0f, 4000.0f },
+		{ "bottom.motor.hard",	20000,	12000,	0.0f,	0.0f,	150,	0,		0,		-0.25f,	  40, false, 0, 0, 0, 0, 0.0f, 0.0f, 4000.0f },
+		{ "bottom.roll",		20000,	12000,	0.0f,	3.0f,	0,		0,		0,		-0.25f,	  40, false, 0, 0, 0, 0, 0.0f, 0.0f, 4000.0f },
+		{ "bottom.brake",		20000,	12000,	0.0f,	3.0f,	0,		8,		0,		-0.25f,	  40, false, 0, 0, 0, 0, 0.0f, 0.0f, 4000.0f },
+		{ "bottom.side",		20000,	12000,	1.0f,	3.0f,	0,		0,		0,		-0.25f,	  40, false, 0, 0, 0, 0, 0.0f, 0.0f, 4000.0f },
+		{ "bottom.heavy.motor",	20000,	12000,	0.0f,	0.0f,	20,		0,		0,		-0.25f,	  40, false, 0, 0, 0, 0, 0.0f, 0.0f, 12000.0f },
+		{ "bottom.heavy.roll",	20000,	12000,	0.0f,	3.0f,	0,		0,		0,		-0.25f,	  40, false, 0, 0, 0, 0, 0.0f, 0.0f, 12000.0f },
+		// large wheels and small torques (a Leviathan's wheels are 1.8 and 2 across, its motor gives 0.5 to 2.5)
+		{ "big.motor",			20000,	12000,	0.0f,	0.0f,	2,		0,		0,		-0.25f,	  40, false, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f, 0, 1.8f },
+		{ "big.motor.pressed",	20000,	12000,	0.0f,	0.0f,	2,		0,		0,		-0.25f,	  40, false, 0, 0, 0, 0, 0.0f, 0.0f, 4000.0f, 0, 1.8f },
+		{ "big.motor.strong",	20000,	12000,	0.0f,	0.0f,	20,		0,		0,		-0.25f,	  40, false, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f, 0, 1.8f },
+		{ "big.roll",			20000,	12000,	0.0f,	6.0f,	0,		0,		0,		-0.25f,	  40, false, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f, 0, 1.8f },
+		{ "big.brake",			20000,	12000,	0.0f,	6.0f,	0,		8,		0,		-0.25f,	  40, false, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f, 0, 1.8f },
+		{ "big.motor.rolling",	20000,	12000,	0.0f,	3.0f,	2.5f,	0,		0,		-0.25f,	  40, false, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f, 0, 1.8f },
+		{ "big.light.motor",	20000,	12000,	0.0f,	0.0f,	2,		0,		0,		-0.25f,	  40, false, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f, 0, 1.8f, 5.0f },
+		{ "small.motor.weak",	20000,	12000,	0.0f,	0.0f,	2,		0,		0,		-0.25f,	  40 },
 		// the clamped friction model (a car's: Scorpion, Hellbender)
 		{ "clamp.side",			20000,	250,	1.0f,	0.0f,	0,		0,		0,		-0.6146f, 12, false, 0, 0, 0, 0, 0, 0, 0, NX_WF_CLAMPED_FRICTION },
 		{ "clamp.side.slow",	20000,	250,	0.1f,	0.0f,	0,		0,		0,		-0.6146f, 12, false, 0, 0, 0, 0, 0, 0, 0, NX_WF_CLAMPED_FRICTION },
@@ -1066,8 +1086,55 @@ static void CaseStrike()
 	Mass: what the library works out from shapes when it is given a density or a total mass.
 -----------------------------------------------------------------------------*/
 
+#ifdef PHYSCALL_REAL
+#define COOKING(Call)	NxGetCookingLib(NX_PHYSICS_SDK_VERSION)->Call
+#else
+#define COOKING(Call)	Call
+#endif
+
+static NxConvexMesh* CookHull( const NxVec3* Points, int NumPoints );
+
+/** A body of one sphere, and one of one cooked hull (a box's corners, and a wedge), each by a density. */
+static void MassOfOne( const char* Name, NxShapeDesc* Shape )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+	NxBodyDesc Body;
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( Shape );
+	Desc.body = &Body;
+	Desc.density = 2.0f;
+	NxActor* Actor = Scene->createActor( Desc );
+	printf( "mass.%s 1 %.5f", Name, Actor->getMass() );
+	PrintVec( Actor->getMassSpaceInertiaTensor() );
+	PrintVec( Actor->getCMassLocalPosition() );
+	printf( "\n" );
+	GSdk->releaseScene( *Scene );
+}
+
 static void CaseMass()
 {
+	{
+		COOKING(NxInitCooking)( NULL, &GOutput );
+		NxSphereShapeDesc Sphere;
+		Sphere.radius = 0.75f;
+		MassOfOne( "sphere", &Sphere );
+		static const NxVec3 Corners[] =
+		{
+			NxVec3( -0.5f, -1.0f, -2.0f ), NxVec3( 0.5f, -1.0f, -2.0f ), NxVec3( 0.5f, -1.0f, 2.0f ), NxVec3( -0.5f, -1.0f, 2.0f ),
+			NxVec3( -0.5f, 1.0f, -2.0f ), NxVec3( 0.5f, 1.0f, -2.0f ), NxVec3( 0.5f, 1.0f, 2.0f ), NxVec3( -0.5f, 1.0f, 2.0f ),
+		};
+		NxConvexShapeDesc Hull;
+		Hull.meshData = CookHull( Corners, 8 );
+		MassOfOne( "hull", &Hull );
+		static const NxVec3 Wedge[] =
+		{
+			NxVec3( -1.0f, 0.0f, -1.0f ), NxVec3( 1.0f, 0.0f, -1.0f ), NxVec3( 1.0f, 0.0f, 1.0f ), NxVec3( -1.0f, 0.0f, 1.0f ),
+			NxVec3( -1.0f, 1.5f, -1.0f ), NxVec3( -1.0f, 1.5f, 1.0f ),
+		};
+		NxConvexShapeDesc WedgeHull;
+		WedgeHull.meshData = CookHull( Wedge, 6 );
+		MassOfOne( "wedge", &WedgeHull );
+	}
 	for( int Mode=0; Mode<2; Mode++ )
 	{
 		NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
@@ -1142,12 +1209,6 @@ private:
 	NxU32 Size, Max;
 	mutable NxU32 Pos;
 };
-
-#ifdef PHYSCALL_REAL
-#define COOKING(Call)	NxGetCookingLib(NX_PHYSICS_SDK_VERSION)->Call
-#else
-#define COOKING(Call)	Call
-#endif
 
 static NxU32 GSliverSeed = 12345;
 static NxReal SliverRandom()
@@ -1294,12 +1355,7 @@ static void CookFlat( const char* Name, const NxVec3* Points, int NumPoints )
 		Min.min( P );
 		Max.max( P );
 	}
-	// (without the skin the 2.7 cooker adds on every side of a hull: the layer keeps skins apart from the shapes)
-#ifdef PHYSCALL_REAL
-	const NxReal Skins = 2.0f * COOKING(NxGetCookingParams)().skinWidth;
-#else
 	const NxReal Skins = 0.0f;
-#endif
 	printf( "flat.%s.size 0 %.3f %.3f %.3f\n", Name, Max.x - Min.x - Skins, Max.y - Min.y - Skins, Max.z - Min.z - Skins );
 	printf( "flat.%s.middle 0 %.3f %.3f %.3f\n", Name, 0.5f * (Max.x + Min.x), 0.5f * (Max.y + Min.y), 0.5f * (Max.z + Min.z) );
 	printf( "flat.%s.corners 0 %u\n", Name, (unsigned)NumVerts );
@@ -1378,6 +1434,104 @@ static void CaseFlat()
 }
 
 /*-----------------------------------------------------------------------------
+	Where a cooked hull's surface is: for a ray, and for a body that comes to rest on it.
+
+	The 2.7 cooker grows a hull by the skin width (NX_CF_INFLATE_CONVEX, the engine's flag for every hull).
+-----------------------------------------------------------------------------*/
+
+static NxConvexMesh* CookHull( const NxVec3* Points, int NumPoints )
+{
+	NxConvexMeshDesc Desc;
+	Desc.numVertices = NumPoints;
+	Desc.pointStrideBytes = sizeof(NxVec3);
+	Desc.points = Points;
+	Desc.flags = NX_CF_COMPUTE_CONVEX | NX_CF_USE_UNCOMPRESSED_NORMALS | NX_CF_INFLATE_CONVEX;
+	FMemoryStream Data;
+	if( !COOKING(NxCookConvexMesh)( Desc, Data ) )
+	{
+		fprintf( stderr, "a hull did not cook\n" );
+		exit( 2 );
+	}
+	return GSdk->createConvexMesh( Data );
+}
+
+static void RunSurface( const char* Name, const NxVec3* Points, int NumPoints, NxReal RayX, bool bHullBody )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
+	NxConvexShapeDesc Hull;
+	Hull.meshData = CookHull( Points, NumPoints );
+	NxActorDesc Static;
+	Static.shapes.pushBack( &Hull );
+	Scene->createActor( Static );
+	// a ray straight down at the hull
+	NxRay Ray( NxVec3( RayX, 10.0f, 0.0f ), NxVec3( 0.0f, -1.0f, 0.0f ) );
+	NxRaycastHit Hit;
+	NxShape* Found = Scene->raycastClosestShape( Ray, NX_ALL_SHAPES, Hit );
+	printf( "surface.%s.ray 0 %.4f\n", Name, Found ? 10.0f - Hit.distance : -99.0f );
+	// a body let down on it: a box, or a hull of the box's corners
+	NxActor* Body;
+	if( bHullBody )
+	{
+		static const NxVec3 Corners[] =
+		{
+			NxVec3( -0.5f, -0.5f, -0.5f ), NxVec3( 0.5f, -0.5f, -0.5f ), NxVec3( 0.5f, -0.5f, 0.5f ), NxVec3( -0.5f, -0.5f, 0.5f ),
+			NxVec3( -0.5f, 0.5f, -0.5f ), NxVec3( 0.5f, 0.5f, -0.5f ), NxVec3( 0.5f, 0.5f, 0.5f ), NxVec3( -0.5f, 0.5f, 0.5f ),
+		};
+		NxConvexShapeDesc BodyHull;
+		BodyHull.meshData = CookHull( Corners, 8 );
+		NxBodyDesc BodyDesc;
+		BodyDesc.angularDamping = 0.0f;
+		BodyDesc.mass = 10.0f;
+		BodyDesc.massSpaceInertia.set( 1.67f, 1.67f, 1.67f );
+		NxActorDesc Desc;
+		Desc.shapes.pushBack( &BodyHull );
+		Desc.body = &BodyDesc;
+		Desc.density = 0.0f;
+		Desc.globalPose.t.set( RayX, 2.0f, 0.0f );
+		Body = Scene->createActor( Desc );
+	}
+	else
+	{
+		Body = MakeBody( Scene, NxVec3( RayX, 2.0f, 0.0f ), 10.0f, NxVec3( 1.67f, 1.67f, 1.67f ) );
+	}
+	for( int s=1; s<=240; s++ )
+	{
+		Step( Scene );
+		if( s % 60 == 0 )
+		{
+			printf( "surface.%s.rest %d %.4f\n", Name, s, Body->getGlobalPosition().y );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseSurface()
+{
+	COOKING(NxInitCooking)( NULL, &GOutput );
+	// a slab 8 x 1 x 8 with its top at 0.5
+	static const NxVec3 Slab[] =
+	{
+		NxVec3( -4.0f, -0.5f, -4.0f ), NxVec3( 4.0f, -0.5f, -4.0f ), NxVec3( 4.0f, -0.5f, 4.0f ), NxVec3( -4.0f, -0.5f, 4.0f ),
+		NxVec3( -4.0f, 0.5f, -4.0f ), NxVec3( 4.0f, 0.5f, -4.0f ), NxVec3( 4.0f, 0.5f, 4.0f ), NxVec3( -4.0f, 0.5f, 4.0f ),
+	};
+	RunSurface( "slab.box", Slab, 8, 0.0f, false );
+	RunSurface( "slab.hull", Slab, 8, 0.0f, true );
+	// a wedge whose top falls from 2 at x = -4 to 0 at x = 4 (a slope of 14 degrees), and a steep one (63 degrees)
+	static const NxVec3 Wedge[] =
+	{
+		NxVec3( -4.0f, -1.0f, -4.0f ), NxVec3( 4.0f, -1.0f, -4.0f ), NxVec3( 4.0f, -1.0f, 4.0f ), NxVec3( -4.0f, -1.0f, 4.0f ),
+		NxVec3( -4.0f, 2.0f, -4.0f ), NxVec3( 4.0f, 0.0f, -4.0f ), NxVec3( 4.0f, 0.0f, 4.0f ), NxVec3( -4.0f, 2.0f, 4.0f ),
+	};
+	RunSurface( "wedge", Wedge, 8, 0.0f, false );
+	static const NxVec3 Steep[] =
+	{
+		NxVec3( -1.0f, -1.0f, -4.0f ), NxVec3( 1.0f, -1.0f, -4.0f ), NxVec3( 1.0f, -1.0f, 4.0f ), NxVec3( -1.0f, -1.0f, 4.0f ),
+		NxVec3( -1.0f, 4.0f, -4.0f ), NxVec3( 1.0f, 0.0f, -4.0f ), NxVec3( 1.0f, 0.0f, 4.0f ), NxVec3( -1.0f, 4.0f, 4.0f ),
+	};
+	RunSurface( "steep", Steep, 8, 0.0f, false );
+}
+
+/*-----------------------------------------------------------------------------
 	A body that starts deep inside a static box (a volume that covers where things are made).
 -----------------------------------------------------------------------------*/
 
@@ -1417,6 +1571,587 @@ static void CaseInside()
 	Main.
 -----------------------------------------------------------------------------*/
 
+/*-----------------------------------------------------------------------------
+	A heavy vehicle on large wheels whose springs carry next to nothing (a Leviathan: six wheels of 1.8, springs
+	of 50, the body down on the ends of its suspension), settled and then driven by a small torque that grows.
+-----------------------------------------------------------------------------*/
+
+static void RunHeavy( const char* Name, NxReal Spring, NxReal Damper, NxReal Target, int NumWheels, NxReal Radius, NxReal Gravity, NxReal Stiffness )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -Gravity, 0.0f ) );
+	MakeGround( Scene );
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 2.0f, 0.5f, 4.0f );
+	Box.localPose.t.set( 0.0f, 2.0f, 0.0f );
+	NxWheelShapeDesc Wheels[6];
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	for( int w=0; w<NumWheels; w++ )
+	{
+		Wheels[w].radius = Radius;
+		Wheels[w].suspensionTravel = 0.8f;
+		Wheels[w].suspension.spring = Spring;
+		Wheels[w].suspension.damper = Damper;
+		Wheels[w].suspension.targetValue = Target;
+		Wheels[w].inverseWheelMass = 1.0f;
+		Wheels[w].wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR;
+		Wheels[w].lateralTireForceFunction.extremumSlip = 0.35f;
+		Wheels[w].lateralTireForceFunction.extremumValue = 0.85f;
+		Wheels[w].lateralTireForceFunction.asymptoteSlip = 1.4f;
+		Wheels[w].lateralTireForceFunction.asymptoteValue = 0.7f;
+		Wheels[w].lateralTireForceFunction.stiffnessFactor = 20000.0f;
+		// (the engine's tire along: SVehicleSimBase's defaults)
+		Wheels[w].longitudalTireForceFunction.extremumSlip = 0.1f;
+		Wheels[w].longitudalTireForceFunction.extremumValue = 1.0f;
+		Wheels[w].longitudalTireForceFunction.asymptoteSlip = 2.0f;
+		Wheels[w].longitudalTireForceFunction.asymptoteValue = 0.6f;
+		Wheels[w].longitudalTireForceFunction.stiffnessFactor = Stiffness;
+		const int Row = NumWheels == 6 ? w / 2 : w / 2 * 2;
+		Wheels[w].localPose.t.set( ( w & 1 ) ? 2.5f : -2.5f, 0.0f, -3.0f + 3.0f * (NxReal)Row );
+		Desc.shapes.pushBack( &Wheels[w] );
+	}
+	NxBodyDesc Body;
+	Body.mass = 208.77f;
+	Body.massSpaceInertia.set( 1949.0f, 6557.0f, 5468.0f );
+	Body.massLocalPose.t.set( 0.0f, 0.0f, 0.0f );
+	Body.angularDamping = 0.0f;
+	Body.linearDamping = 0.01f;
+	Body.solverIterationCount = 8;
+	Body.sleepLinearVelocity = 0.0f;
+	Body.sleepAngularVelocity = 0.0f;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, Radius + 0.9f, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	NxWheelShape* All[6];
+	int Count = 0;
+	for( NxU32 i=0; i<Actor->getNbShapes() && Count<6; i++ )
+	{
+		NxShape* Shape = Actor->getShapes()[i];
+		if( Shape->getType() == NX_SHAPE_WHEEL )
+		{
+			All[Count++] = (NxWheelShape*)Shape;
+			All[Count-1]->setBrakeTorque( 8.0f );
+		}
+	}
+	for( int s=0; s<300; s++ )
+	{
+		Actor->wakeUp();
+		Step( Scene );
+	}
+	printf( "heavy.%s.rest 0 %.4f\n", Name, Actor->getGlobalPosition().y );
+	for( int s=1; s<=40; s++ )
+	{
+		const NxReal Torque = 0.116f * (NxReal)s < 2.5f ? 0.116f * (NxReal)s : 2.5f;
+		for( int w=0; w<Count; w++ )
+		{
+			All[w]->setBrakeTorque( 0.0f );
+			All[w]->setMotorTorque( Torque );
+		}
+		Actor->wakeUp();
+		Step( Scene );
+		NxWheelContactData Contact;
+		Contact.contactForce = 0.0f;
+		Contact.longitudalSlip = 0.0f;
+		Contact.longitudalImpulse = 0.0f;
+		Contact.contactPosition = 0.0f;
+		NxShape* Hit = All[0]->getContact( Contact );
+		printf( "heavy.%s.body %d %.5f %.5f\n", Name, s, Actor->getLinearVelocity().z, Actor->getLinearVelocity().y );
+		printf( "heavy.%s.wheel %d %d %.4f %.4f %.3f %.2f %.4f\n", Name, s, Hit ? 1 : 0, All[0]->getAxleSpeed(), Hit ? Contact.longitudalSlip : 0.0f,
+			Hit ? Contact.longitudalImpulse : 0.0f, Hit ? Contact.contactForce : 0.0f, Hit ? Contact.contactPosition : 0.0f );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseHeavy()
+{
+	//			name				spring		damper	target	wheels	radius	gravity	stiffness
+	RunHeavy( "leviathan",			50.0f,		75.0f,	0.7f,	6,		1.8f,	20.8f,	12000.0f );
+	RunHeavy( "no.target",			50.0f,		75.0f,	0.0f,	6,		1.8f,	20.8f,	12000.0f );
+	RunHeavy( "sprung",				4000.0f,	300.0f,	0.0f,	6,		1.8f,	20.8f,	12000.0f );
+	RunHeavy( "four",				50.0f,		75.0f,	0.7f,	4,		1.8f,	20.8f,	12000.0f );
+	RunHeavy( "small",				50.0f,		75.0f,	0.7f,	6,		0.4f,	20.8f,	12000.0f );
+	RunHeavy( "gravity",			50.0f,		75.0f,	0.7f,	6,		1.8f,	9.81f,	12000.0f );
+	RunHeavy( "parked",				50.0f,		75.0f,	0.7f,	6,		1.8f,	20.8f,	20000.0f );
+}
+
+/*-----------------------------------------------------------------------------
+	What wakes a body that was put to sleep: the engine puts every new body to sleep and then goes on setting it up.
+-----------------------------------------------------------------------------*/
+
+enum ESleepOp
+{
+	SLEEP_None, SLEEP_CMass, SLEEP_Inertia, SLEEP_MaxAngVel, SLEEP_Mass, SLEEP_Damping, SLEEP_Group, SLEEP_Solver,
+	SLEEP_BodyFlag, SLEEP_Pose, SLEEP_Joint, SLEEP_ShapeGroup, SLEEP_ShapeFlag, SLEEP_ShapePose, SLEEP_WheelRadius,
+	SLEEP_WheelTravel, SLEEP_WheelSpring, SLEEP_WheelMass, SLEEP_WheelFlags, SLEEP_WheelTire, SLEEP_WheelMotor,
+	SLEEP_WheelBrake, SLEEP_WheelSteer, SLEEP_NewShape, SLEEP_Force, SLEEP_Velocity, SLEEP_Neighbour, SLEEP_Max
+};
+static const char* GSleepNames[SLEEP_Max] =
+{
+	"none", "cmass", "inertia", "maxangvel", "mass", "damping", "group", "solver",
+	"bodyflag", "pose", "joint", "shapegroup", "shapeflag", "shapepose", "wheelradius",
+	"wheeltravel", "wheelspring", "wheelmass", "wheelflags", "wheeltire", "wheelmotor",
+	"wheelbrake", "wheelsteer", "newshape", "force", "velocity", "neighbour"
+};
+
+/** A box with one wheel, asleep at the height given (its box is 0.25 high: below that it is in the ground), then one call. */
+static void RunSleep( const char* Prefix, ESleepOp Op, NxReal Height )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
+	MakeGround( Scene );
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.0f, 0.25f, 2.0f );
+	NxWheelShapeDesc WheelDesc;
+	WheelDesc.radius = 0.4f;
+	WheelDesc.suspensionTravel = 0.3f;
+	WheelDesc.suspension.spring = 5000.0f;
+	WheelDesc.suspension.damper = 300.0f;
+	WheelDesc.inverseWheelMass = 0.1f;
+	WheelDesc.localPose.t.set( 0.0f, -0.25f, 0.0f );
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	Desc.shapes.pushBack( &WheelDesc );
+	NxBodyDesc Body;
+	Body.mass = 100.0f;
+	Body.massSpaceInertia.set( 140.0f, 170.0f, 35.0f );
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, Height, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	NxShape* BoxShape = Actor->getShapes()[0];
+	NxWheelShape* Wheel = Actor->getShapes()[1]->isWheel() ? (NxWheelShape*)Actor->getShapes()[1] : (NxWheelShape*)Actor->getShapes()[0];
+	if( BoxShape == (NxShape*)Wheel )
+	{
+		BoxShape = Actor->getShapes()[1];
+	}
+	Actor->putToSleep();
+	switch( Op )
+	{
+	case SLEEP_CMass:		Actor->setCMassOffsetLocalPosition( NxVec3( 0.0f, -0.1f, 0.0f ) ); break;
+	case SLEEP_Inertia:		Actor->setMassSpaceInertiaTensor( NxVec3( 150.0f, 180.0f, 40.0f ) ); break;
+	case SLEEP_MaxAngVel:	Actor->setMaxAngularVelocity( 3.0f ); break;
+	case SLEEP_Mass:		Actor->setMass( 120.0f ); break;
+	case SLEEP_Damping:		Actor->setLinearDamping( 0.1f ); Actor->setAngularDamping( 0.1f ); break;
+	case SLEEP_Group:		Actor->setGroup( 3 ); break;
+	case SLEEP_Solver:		Actor->setSolverIterationCount( 8 ); break;
+	case SLEEP_BodyFlag:	Actor->raiseBodyFlag( NX_BF_DISABLE_GRAVITY ); Actor->clearBodyFlag( NX_BF_DISABLE_GRAVITY ); break;
+	case SLEEP_Pose:		Actor->setGlobalPosition( NxVec3( 0.0f, Height, 0.5f ) ); break;
+	case SLEEP_Joint:
+		{
+			NxD6JointDesc Joint;
+			Joint.actor[0] = Actor;
+			Joint.actor[1] = NULL;
+			Joint.setGlobalAnchor( NxVec3( 0.0f, Height, 0.0f ) );
+			Joint.setGlobalAxis( NxVec3( 0.0f, 1.0f, 0.0f ) );
+			Joint.swing1Motion = NX_D6JOINT_MOTION_LIMITED;
+			Joint.swing2Motion = NX_D6JOINT_MOTION_LIMITED;
+			Joint.swing1Limit.value = 0.5f;
+			Joint.swing2Limit.value = 0.5f;
+			Scene->createJoint( Joint );
+		}
+		break;
+	case SLEEP_ShapeGroup:	BoxShape->setGroup( 5 ); break;
+	case SLEEP_ShapeFlag:	BoxShape->setFlag( NX_SF_DISABLE_RAYCASTING, true ); break;
+	case SLEEP_ShapePose:	BoxShape->setLocalPosition( NxVec3( 0.0f, 0.05f, 0.0f ) ); break;
+	case SLEEP_WheelRadius:	Wheel->setRadius( 0.45f ); break;
+	case SLEEP_WheelTravel:	Wheel->setSuspensionTravel( 0.35f ); break;
+	case SLEEP_WheelSpring:
+		{
+			NxSpringDesc Spring;
+			Spring.spring = 6000.0f;
+			Spring.damper = 350.0f;
+			Wheel->setSuspension( Spring );
+		}
+		break;
+	case SLEEP_WheelMass:	Wheel->setInverseWheelMass( 0.2f ); break;
+	case SLEEP_WheelFlags:	Wheel->setWheelFlags( NX_WF_CLAMPED_FRICTION ); break;
+	case SLEEP_WheelTire:
+		{
+			NxTireFunctionDesc Tire;
+			Tire.stiffnessFactor = 500000.0f;
+			Wheel->setLongitudalTireForceFunction( Tire );
+			Wheel->setLateralTireForceFunction( Tire );
+		}
+		break;
+	case SLEEP_WheelMotor:	Wheel->setMotorTorque( 10.0f ); break;
+	case SLEEP_WheelBrake:	Wheel->setBrakeTorque( 10.0f ); break;
+	case SLEEP_WheelSteer:	Wheel->setSteerAngle( 0.2f ); break;
+	case SLEEP_NewShape:
+		{
+			NxSphereShapeDesc Sphere;
+			Sphere.radius = 0.2f;
+			Sphere.localPose.t.set( 0.0f, 0.5f, 0.0f );
+			Actor->createShape( Sphere );
+		}
+		break;
+	case SLEEP_Force:		Actor->addForce( NxVec3( 0.0f, 0.0f, 1.0f ) ); break;
+	case SLEEP_Velocity:	Actor->setLinearVelocity( NxVec3( 0.0f, 0.0f, 0.0f ) ); break;
+	case SLEEP_Neighbour:
+		{
+			// a static box made where the sleeping body is
+			NxBoxShapeDesc Other;
+			Other.dimensions.set( 0.5f, 0.5f, 0.5f );
+			NxActorDesc OtherDesc;
+			OtherDesc.shapes.pushBack( &Other );
+			OtherDesc.globalPose.t.set( 0.0f, Height, 1.0f );
+			Scene->createActor( OtherDesc );
+		}
+		break;
+	default: break;
+	}
+	// (asked before a step has passed, 2.7 calls a body that was put to sleep awake: not compared)
+	for( int i=1; i<=3; i++ )
+	{
+		Step( Scene );
+		printf( "sleep.%s.%s %i %i", Prefix, GSleepNames[Op], i, Actor->isSleeping() ? 1 : 0 );
+		PrintVec( Actor->getLinearVelocity() );
+		printf( "\n" );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+/** A body made asleep with its lower part inside static ground of one kind: does the library wake it and push it out. */
+static void RunSleepIn( const char* Ground, int GroundKind, bool bHullBody, bool bSleep )
+{
+	COOKING(NxInitCooking)( NULL, &GOutput );
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
+	static const NxVec3 Slab[] =
+	{
+		NxVec3( -10.0f, -2.0f, -10.0f ), NxVec3( 10.0f, -2.0f, -10.0f ), NxVec3( 10.0f, -2.0f, 10.0f ), NxVec3( -10.0f, -2.0f, 10.0f ),
+		NxVec3( -10.0f, 0.0f, -10.0f ), NxVec3( 10.0f, 0.0f, -10.0f ), NxVec3( 10.0f, 0.0f, 10.0f ), NxVec3( -10.0f, 0.0f, 10.0f ),
+	};
+	NxBoxShapeDesc GroundBox;
+	NxConvexShapeDesc GroundHull;
+	NxTriangleMeshShapeDesc GroundMesh;
+	NxActorDesc GroundDesc;
+	if( GroundKind == 0 )
+	{
+		MakeGround( Scene );
+	}
+	else if( GroundKind == 1 )
+	{
+		GroundBox.dimensions.set( 10.0f, 1.0f, 10.0f );
+		GroundDesc.shapes.pushBack( &GroundBox );
+		GroundDesc.globalPose.t.set( 0.0f, -1.0f, 0.0f );
+		Scene->createActor( GroundDesc );
+	}
+	else if( GroundKind == 2 )
+	{
+		GroundHull.meshData = CookHull( Slab, 8 );
+		GroundDesc.shapes.pushBack( &GroundHull );
+		Scene->createActor( GroundDesc );
+	}
+	else
+	{
+		static const NxU32 Tris[] = { 4, 6, 5,  4, 7, 6 };
+		NxTriangleMeshDesc MeshDesc;
+		MeshDesc.numVertices = 8;
+		MeshDesc.numTriangles = 2;
+		MeshDesc.pointStrideBytes = sizeof(NxVec3);
+		MeshDesc.triangleStrideBytes = 3 * sizeof(NxU32);
+		MeshDesc.points = Slab;
+		MeshDesc.triangles = Tris;
+		FMemoryStream MeshData;
+		if( !COOKING(NxCookTriangleMesh)( MeshDesc, MeshData ) )
+		{
+			fprintf( stderr, "the ground did not cook\n" );
+			exit( 2 );
+		}
+		GroundMesh.meshData = GSdk->createTriangleMesh( MeshData );
+		GroundDesc.shapes.pushBack( &GroundMesh );
+		Scene->createActor( GroundDesc );
+	}
+
+	static const NxVec3 Corners[] =
+	{
+		NxVec3( -1.0f, -0.5f, -2.0f ), NxVec3( 1.0f, -0.5f, -2.0f ), NxVec3( 1.0f, -0.5f, 2.0f ), NxVec3( -1.0f, -0.5f, 2.0f ),
+		NxVec3( -1.0f, 0.5f, -2.0f ), NxVec3( 1.0f, 0.5f, -2.0f ), NxVec3( 1.0f, 0.5f, 2.0f ), NxVec3( -1.0f, 0.5f, 2.0f ),
+	};
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.0f, 0.5f, 2.0f );
+	NxConvexShapeDesc Hull;
+	NxActorDesc Desc;
+	if( bHullBody )
+	{
+		Hull.meshData = CookHull( Corners, 8 );
+		Desc.shapes.pushBack( &Hull );
+	}
+	else
+	{
+		Desc.shapes.pushBack( &Box );
+	}
+	NxBodyDesc Body;
+	Body.mass = 100.0f;
+	Body.massSpaceInertia.set( 140.0f, 170.0f, 35.0f );
+	Body.sleepEnergyThreshold = 0.5f;
+	Body.sleepDamping = 0.2f;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, 0.3f, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	if( bSleep )
+	{
+		Actor->putToSleep();
+	}
+	for( int i=1; i<=12; i++ )
+	{
+		Step( Scene );
+		printf( "sleep.in.%s.%s%s %i %i", Ground, bHullBody ? "hull" : "box", bSleep ? "" : ".awake", i, Actor->isSleeping() ? 1 : 0 );
+		PrintVec( Actor->getGlobalPosition() );
+		PrintVec( Actor->getLinearVelocity() );
+		printf( "\n" );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+/** A body made where another one sleeps: who is awake afterwards. The first body sleeps properly (steps have passed)
+	or was put to sleep in the same frame; the second is put to sleep as the engine does, or left awake. */
+static void RunSleepPair( const char* Name, bool bFirstSettled, bool bSecondSleeps, bool bApart )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
+	MakeGround( Scene );
+	NxBodyDesc Template;
+	Template.sleepEnergyThreshold = 0.5f;
+	Template.sleepDamping = 0.2f;
+	NxActor* First = MakeBody( Scene, NxVec3( 0.0f, 0.5f, 0.0f ), 50.0f, NxVec3( 10.0f, 10.0f, 10.0f ), &Template );
+	First->putToSleep();
+	if( bFirstSettled )
+	{
+		for( int i=0; i<5; i++ )
+		{
+			Step( Scene );
+		}
+	}
+	NxActor* Second = MakeBody( Scene, NxVec3( bApart ? 3.0f : 0.3f, 1.0f, 0.0f ), 100.0f, NxVec3( 140.0f, 170.0f, 35.0f ), &Template, NxVec3( 1.0f, 0.5f, 2.0f ) );
+	if( bSecondSleeps )
+	{
+		Second->putToSleep();
+	}
+	for( int i=1; i<=12; i++ )
+	{
+		Step( Scene );
+		printf( "sleep.pair.%s %i %i %i", Name, i, First->isSleeping() ? 1 : 0, Second->isSleeping() ? 1 : 0 );
+		PrintVec( First->getLinearVelocity() );
+		PrintVec( Second->getLinearVelocity() );
+		printf( "\n" );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+/** When a slow body falls asleep: the engine's thresholds, a speed or a spin, with or without a small force every step
+	(Push: 0 none, 1 a force that does not wake, 2 one that does, 3 and up other calls), free or lying on the ground. */
+static void RunSleepTime( const char* Name, NxReal Speed, NxReal Spin, int Push, bool bOnGround, NxReal Threshold = 0.5f )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, bOnGround ? -9.81f : 0.0f, 0.0f ) );
+	if( bOnGround )
+	{
+		MakeGround( Scene );
+	}
+	NxBodyDesc Template;
+	Template.sleepEnergyThreshold = Threshold;
+	Template.sleepDamping = 0.2f;
+	Template.angularDamping = 0.0f;
+	NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, bOnGround ? 0.5f : 5.0f, 0.0f ), 50.0f, NxVec3( 10.0f, 10.0f, 10.0f ), &Template );
+	Actor->setLinearVelocity( NxVec3( Speed, 0.0f, 0.0f ) );
+	Actor->setAngularVelocity( NxVec3( 0.0f, Spin, 0.0f ) );
+	int SleptAt = -1;
+	for( int i=1; i<=90; i++ )
+	{
+		if( Push && !Actor->isSleeping() )
+		{
+			switch( Push )
+			{
+			case 1:		Actor->addForce( NxVec3( 5.0f, 0.0f, 0.0f ), NX_FORCE, false ); break;
+			case 2:		Actor->addForce( NxVec3( 5.0f, 0.0f, 0.0f ), NX_FORCE, true ); break;
+			case 3:		Actor->setLinearVelocity( Actor->getLinearVelocity() ); break;
+			case 4:		Actor->addTorque( NxVec3( 0.0f, 0.2f, 0.0f ) ); break;
+			case 5:		Actor->setGlobalPosition( Actor->getGlobalPosition() ); break;
+			case 6:		Actor->addForceAtPos( NxVec3( 5.0f, 0.0f, 0.0f ), Actor->getGlobalPosition() ); break;
+			case 7:		Actor->setAngularVelocity( Actor->getAngularVelocity() ); break;
+			case 8:		Actor->wakeUp(); break;
+			case 9:		Actor->addForce( NxVec3( 0.0f, 0.0f, 0.0f ) ); break;
+			default:	break;
+			}
+		}
+		Step( Scene );
+		if( SleptAt < 0 && Actor->isSleeping() )
+		{
+			SleptAt = i;
+		}
+		if( i % 10 == 0 )
+		{
+			printf( "sleep.time.%s %i %i %i %.4f %.4f\n", Name, i, Actor->isSleeping() ? 1 : 0, SleptAt, Actor->getLinearVelocity().magnitude(), Actor->getAngularVelocity().magnitude() );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+/** A body that sleeps properly (steps have passed) is given a speed or a spin: is it awake then, and for how long. */
+static void RunSleepSet( const char* Name, NxReal Speed, NxReal Spin, bool bSetSpeed, bool bSetSpin )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+	NxBodyDesc Template;
+	Template.sleepEnergyThreshold = 0.5f;
+	Template.sleepDamping = 0.2f;
+	Template.angularDamping = 0.0f;
+	NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 5.0f, 0.0f ), 50.0f, NxVec3( 10.0f, 10.0f, 10.0f ), &Template );
+	Actor->putToSleep();
+	for( int i=0; i<3; i++ )
+	{
+		Step( Scene );
+	}
+	if( bSetSpeed )
+	{
+		Actor->setLinearVelocity( NxVec3( Speed, 0.0f, 0.0f ) );
+	}
+	if( bSetSpin )
+	{
+		Actor->setAngularVelocity( NxVec3( 0.0f, Spin, 0.0f ) );
+	}
+	int SleptAt = -1;
+	// (2.7 wakes it in the next step, not at the call, and keeps a velocity too small to wake it as a number: not compared)
+	for( int i=1; i<=40; i++ )
+	{
+		Step( Scene );
+		if( SleptAt < 0 && Actor->isSleeping() )
+		{
+			SleptAt = i;
+		}
+		if( i <= 2 || i % 10 == 0 )
+		{
+			const bool bAsleep = Actor->isSleeping();
+			printf( "sleep.set.%s %i %i %i %.4f %.4f\n", Name, i, bAsleep ? 1 : 0, SleptAt, bAsleep ? 0.0f : Actor->getLinearVelocity().magnitude(), bAsleep ? 0.0f : Actor->getAngularVelocity().magnitude() );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+/** A body on four wheels dropped a little and left alone: when it falls asleep on its suspension
+	(PHYSCALL_EVERY in the environment prints every step instead of every 25th). */
+static void RunSleepWheels( const char* Name, NxReal Spring, NxReal Damper, NxReal Mass, NxReal Brake, NxReal Threshold = 0.5f )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
+	MakeGround( Scene );
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.0f, 0.25f, 2.0f );
+	NxWheelShapeDesc Wheels[4];
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	for( int w=0; w<4; w++ )
+	{
+		Wheels[w].radius = 0.4f;
+		Wheels[w].suspensionTravel = 0.3f;
+		Wheels[w].suspension.spring = Spring;
+		Wheels[w].suspension.damper = Damper;
+		Wheels[w].inverseWheelMass = 1.0f;
+		Wheels[w].wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR;
+		Wheels[w].longitudalTireForceFunction.stiffnessFactor = 4000.0f;
+		Wheels[w].lateralTireForceFunction.stiffnessFactor = 20000.0f;
+		Wheels[w].brakeTorque = Brake;
+		Wheels[w].localPose.t.set( ( w & 1 ) ? 0.8f : -0.8f, -0.25f, ( w & 2 ) ? 1.5f : -1.5f );
+		Desc.shapes.pushBack( &Wheels[w] );
+	}
+	NxBodyDesc Body;
+	Body.mass = Mass;
+	Body.massSpaceInertia.set( Mass * 1.4f, Mass * 1.7f, Mass * 0.35f );
+	Body.sleepEnergyThreshold = Threshold;
+	Body.sleepDamping = 0.2f;
+	Body.solverIterationCount = 8;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, 1.0f, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	int SleptAt = -1;
+	for( int i=1; i<=300; i++ )
+	{
+		Step( Scene );
+		if( SleptAt < 0 && Actor->isSleeping() )
+		{
+			SleptAt = i;
+		}
+		if( i % 25 == 0 || getenv("PHYSCALL_EVERY") )
+		{
+			printf( "sleep.wheels.%s %i %i %i %.4f %.4f\n", Name, i, Actor->isSleeping() ? 1 : 0, SleptAt, Actor->getGlobalPosition().y, Actor->isSleeping() ? 0.0f : Actor->getLinearVelocity().y );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseSleep()
+{
+	for( int Op=0; Op<SLEEP_Max; Op++ )
+	{
+		RunSleep( "air", (ESleepOp)Op, 1.2f );
+	}
+	// resting on its wheel, and with its box in the ground
+	RunSleep( "wheel", SLEEP_None, 0.8f );
+	RunSleep( "ground", SLEEP_None, 0.1f );
+	RunSleep( "ground", SLEEP_CMass, 0.1f );
+	RunSleep( "ground", SLEEP_WheelSpring, 0.1f );
+	RunSleepTime( "free.lin.005", 0.05f, 0.0f, 0, false );
+	RunSleepTime( "free.lin.03", 0.3f, 0.0f, 0, false );
+	RunSleepTime( "free.lin.09", 0.9f, 0.0f, 0, false );
+	RunSleepTime( "free.lin.11", 1.1f, 0.0f, 0, false );
+	RunSleepTime( "free.ang.005", 0.0f, 0.05f, 0, false );
+	RunSleepTime( "free.ang.05", 0.0f, 0.5f, 0, false );
+	RunSleepTime( "free.ang.15", 0.0f, 1.5f, 0, false );
+	RunSleepTime( "free.ang.3", 0.0f, 3.0f, 0, false );
+	RunSleepTime( "sensitive.lin.005", 0.05f, 0.0f, 0, false, 0.01f );
+	RunSleepTime( "sensitive.lin.03", 0.3f, 0.0f, 0, false, 0.01f );
+	RunSleepTime( "push.quiet", 0.02f, 0.0f, 1, false );
+	RunSleepTime( "push.waking", 0.02f, 0.0f, 2, false );
+	RunSleepTime( "set.velocity", 0.02f, 0.0f, 3, false );
+	RunSleepTime( "push.torque", 0.02f, 0.0f, 4, false );
+	RunSleepTime( "set.position", 0.02f, 0.0f, 5, false );
+	RunSleepTime( "push.atpos", 0.02f, 0.0f, 6, false );
+	RunSleepTime( "set.spin", 0.02f, 0.0f, 7, false );
+	RunSleepTime( "wake", 0.02f, 0.0f, 8, false );
+	RunSleepTime( "push.nothing", 0.02f, 0.0f, 9, false );
+	RunSleepTime( "ground.still", 0.0f, 0.0f, 0, true );
+	RunSleepTime( "ground.slide", 0.3f, 0.0f, 0, true );
+	RunSleepTime( "ground.push.quiet", 0.0f, 0.0f, 1, true );
+	RunSleepTime( "ground.push.waking", 0.0f, 0.0f, 2, true );
+	RunSleepSet( "speed.zero", 0.0f, 0.0f, true, false );
+	RunSleepSet( "speed.small", 0.02f, 0.0f, true, false );
+	RunSleepSet( "speed.large", 2.0f, 0.0f, true, false );
+	RunSleepSet( "speed.01", 0.1f, 0.0f, true, false );
+	RunSleepSet( "speed.02", 0.2f, 0.0f, true, false );
+	RunSleepSet( "speed.05", 0.5f, 0.0f, true, false );
+	RunSleepSet( "speed.09", 0.9f, 0.0f, true, false );
+	RunSleepSet( "speed.11", 1.1f, 0.0f, true, false );
+	RunSleepSet( "spin.05", 0.0f, 0.5f, false, true );
+	RunSleepSet( "spin.15", 0.0f, 1.5f, false, true );
+	RunSleepSet( "spin.25", 0.0f, 2.5f, false, true );
+	RunSleepSet( "spin.zero", 0.0f, 0.0f, false, true );
+	RunSleepSet( "spin.small", 0.0f, 0.02f, false, true );
+	RunSleepSet( "spin.large", 0.0f, 2.0f, false, true );
+	RunSleepWheels( "car", 4000.0f, 300.0f, 400.0f, 0.0f );
+	RunSleepWheels( "car.braked", 4000.0f, 300.0f, 400.0f, 8.0f );
+	RunSleepWheels( "soft", 200.0f, 20.0f, 20.0f, 0.0f );
+	RunSleepWheels( "undamped", 4000.0f, 30.0f, 400.0f, 8.0f );
+	RunSleepWheels( "bottomed", 200.0f, 20.0f, 400.0f, 8.0f );
+	// (the library's own threshold is 0.005, a "sensitive" body of the engine has 0.01, the others 0.5; one step of
+	// gravity is 0.1635 here, and half its square 0.0134)
+	RunSleepWheels( "threshold.default", 4000.0f, 300.0f, 400.0f, 8.0f, -1.0f );
+	RunSleepWheels( "threshold.0010", 4000.0f, 300.0f, 400.0f, 8.0f, 0.010f );
+	RunSleepWheels( "threshold.0013", 4000.0f, 300.0f, 400.0f, 8.0f, 0.013f );
+	RunSleepWheels( "threshold.0014", 4000.0f, 300.0f, 400.0f, 8.0f, 0.014f );
+	RunSleepWheels( "threshold.0020", 4000.0f, 300.0f, 400.0f, 8.0f, 0.020f );
+	RunSleepWheels( "threshold.0050", 4000.0f, 300.0f, 400.0f, 8.0f, 0.050f );
+	RunSleepPair( "settled.asleep", true, true, false );
+	RunSleepPair( "settled.awake", true, false, false );
+	RunSleepPair( "fresh.asleep", false, true, false );
+	RunSleepPair( "fresh.awake", false, false, false );
+	RunSleepPair( "apart.asleep", true, true, true );
+	static const char* Grounds[] = { "plane", "box", "hull", "mesh" };
+	for( int g=0; g<4; g++ )
+	{
+		RunSleepIn( Grounds[g], g, false, true );
+		RunSleepIn( Grounds[g], g, true, true );
+		RunSleepIn( Grounds[g], g, true, false );
+	}
+}
+
 struct FCase
 {
 	const char* Name;
@@ -1439,6 +2174,9 @@ static const FCase GCases[] =
 	{ "sliver",		CaseSliver },
 	{ "flat",		CaseFlat },
 	{ "inside",		CaseInside },
+	{ "surface",	CaseSurface },
+	{ "sleep",		CaseSleep },
+	{ "heavy",		CaseHeavy },
 };
 
 int main( int argc, char** argv )

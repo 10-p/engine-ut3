@@ -12,12 +12,16 @@ inputs, push it) and writes a record every frame: the body's place, turn and vel
 suspension travel, spin, slips, contact force and impulses, and once per actor what the library was given and
 made of it (mass, inertia, centre of mass, gravity, dampings). Both builds run it on a dedicated server with
 `-benchmark`, so every frame has the same length. `tools/dev/phystest/run.sh px|ref <script>` runs one side;
-the scripts are beside it.
+the scripts are beside it. A script can name its map (`# map <name>`), record an actor it did not make (`tag`),
+list what stands around one (`near`) and probe the static world under one (`probe`); a record line ends with
+whether the body is awake.
 
 ## What the records have shown
 
 On vCTF-Sandstorm, beside a vehicle factory, on level ground (the pads themselves hold the factories' own vehicles,
-which throw a second one into the air in both builds).
+which throw a second one into the air in both builds). The Leviathan does not fit there (it is 1,100 units
+across and stood on the factory's Viper and in the structures behind): its script drives the one on its own
+factory's pad in WAR-Torlan_Leviathan.
 
 | Number | PhysX 2.7 | Layer at first | Layer now | What it was |
 |---|---|---|---|---|
@@ -47,17 +51,18 @@ furthest the two are apart in 5 s of driving; `tools/dev/phystest`):
 
 | Vehicle | Apart | What differs |
 |---|---|---|
-| Scorpion | 28 to 38 | pulls away wheel for wheel as the reference (spin, slips, loads to three digits); 4 % further round after 0.3 s of turning; then both strike the site at 800 units/s and come away turned 5 % apart |
-| Hellbender | 22 to 24 | the same picture |
-| SPMA | 9 | |
-| Goliath, driving and turning | 8 | every wheel's spin, slips, load and reported impulses equal to three digits; the strike at 7.3 s as the reference's since the contacts are made by the older generator (the end of this document) |
-| Goliath, turning on the spot (`goliath-spin.txt`) | 2 | heading -8,812 against -8,785 units after two seconds of turning |
-| Manta kicked about its axes (`manta-tilt.txt`) | 5 while hovering | a roll kick tilts it 5 % further (it was a third); a yaw kick is stopped as on the reference |
-| Manta flying a line (`manta.txt`) | 21 through take-off and the first turn | then the reference clips something at 1,160 units/s that the layer's Manta passes |
-| Viper (`viper.txt`) | 13 until it grazes a rock at 1,270 units/s | both glance off; the layer keeps 875 units/s of its speed, the reference 725 |
+| Scorpion | 33 | pulls away wheel for wheel as the reference (spin, slips, loads to three digits); 4 % further round after 0.3 s of turning; then both strike the site at 800 units/s and come away turned 5 % apart |
+| Hellbender | 36 | the same picture |
+| SPMA | 3 | |
+| Goliath, driving and turning | 37 | 11 ahead of the reference half a second after pulling away, and a fifth further round after its 0.7 s turn; the strike at 7.3 s as the reference's since the contacts are made by the older generator (the end of this document) |
+| Goliath, turning on the spot (`goliath-spin.txt`) | 1 | |
+| Manta kicked about its axes (`manta-tilt.txt`) | 9 while hovering | a roll kick tilts it 5 % further (it was a third); a yaw kick is stopped as on the reference |
+| Manta flying a line (`manta.txt`) | 13 through take-off and the first turn | then both fly into a structure at 850 units/s: the reference stops there, the layer's Manta comes away from it |
+| Viper (`viper.txt`) | 7 until it grazes a rock at 1,240 units/s | it comes to rest turned 0.2 degrees from the reference's heading and so meets the rock 4 units deeper: the reference glances off (it keeps 400 units/s and flies on), the layer's is stopped |
 | Raptor, Cicada, Fury (flying up, ahead, a turn, down) | 12 to 54 over 4,000 units of flight | apart only once they come down |
-| Nemesis, Paladin, Scavenger | 18, 54, 64 | |
-| Nightshade, Darkwalker, Leviathan | 90 to 210 | open: headings wander once they turn, the Leviathan sits 11 units lower (below) |
+| Nemesis, Paladin, Scavenger | 21, 37, 23 | |
+| Nightshade, Darkwalker | 156, 179 | open: headings wander once they turn (below) |
+| Leviathan, on its own pad | 252 | rests, sleeps and wakes as the reference; pulls away faster and tops out 5 % higher (open, below) |
 
 The two builds' frames do not fall on the same instants (3 ms apart in these runs), so a scripted command can
 take effect a frame later on one of them: the ranges above are with and without that frame.
@@ -116,8 +121,13 @@ kinematic body does nothing. The wheels of a body are passed over in turn, pass 
 of a body that is parting what the passes before it gave (the row's sum over the step never pulls): without that a
 hover vehicle whose suspension lengthens step by step rose a fifth too fast (physcall `wheel.raise`). A
 suspension pushed in to its end is a stop: once the ground is nearer than the wheel's radius the approach is taken
-up within the step, and the body comes to rest with the ground at the radius less the two skin widths (physcall
-`wheel.bottom`: the rest height equals the library's to 3 mm; the step in which the stop is met differs).
+up within the step but for a share of what is left to the radius less the two skin widths, where the body comes to
+rest: 0.7 of it in the step that meets the stop and 0.3 in each one after (physcall `wheel.bottom`: the body's
+height is within 2.5 mm of the library's from the step the stop is met, and equal at rest; with a twentieth per
+step, as it was, a heavy vehicle took two seconds to come down and one that fell asleep first stood high). A wheel
+at its stop reports the ground at its rim (the engine draws the wheel from that), and a load 5 to 8 % under the
+library's. Driven, rolling, braked and sliding on its stops a body moves as the library's to 1.5 to 2.5 %
+(`tire.bottom.*`).
 
 **Tires** (`probes/wheel-lateral-vary.cpp`, which varies one thing from its command line, and
 `probes/wheel-directions.cpp`; physcall's `tire` cases, 169 of them: bodies on four wheels sliding, rolling,
@@ -178,6 +188,39 @@ a wall is taken up over three or four steps as on 2.7 (not in one), and a body p
 first five steps without friction as there. In the game every hull was 1.25 to 2.5 units fatter than on the
 reference before: a Viper that grazes a rock at 1,270 units/s on the reference was caught and pinned by it.
 
+**Hulls are grown by the skin width.** The engine cooks every hull with `NX_CF_INFLATE_CONVEX`, and the 2.7.3
+cooker then moves each face out by the cooker's skin width (0.025, so 1.25 units; more across a steep edge): a ray
+meets a slab 0.025 above its points, and a box rests 0.025 nearer to it than two skins would leave it (physcall
+`surface`). PhysX 3.4 has the same under `PxConvexMeshCookingType::eINFLATION_INCREMENTAL_HULL` with
+`PxConvexFlag::eINFLATE_CONVEX`, which the layer's cooker now uses when the flag is asked for: ray and rest
+heights equal to four digits on a slab, a wedge and a steep hull.
+
+**Mass from shapes.** A capsule weighs as a cylinder of its whole length (height plus two radii), not as a
+cylinder with two half spheres: physcall `mass` equals to seven digits for a box and a capsule together, a sphere
+and a hull (a wedge's inertia is 0.4 % off: the two cookers grow it differently).
+
+**Sleep** (physcall `sleep`, 96 cases):
+- `putToSleep` on a new body (the engine does that to every body it makes): the body stays asleep through
+  everything the engine then sets up: centre of mass, inertia, mass, dampings, groups, solver count, body flags,
+  a new place, a joint, shape groups, flags and places, every wheel setter, a new shape, a static shape made in
+  it. It also stays asleep with its box or hull inside a plane, a box, a hull or a triangle mesh, and on top of
+  another sleeping body. Asked before a step has passed, 2.7 calls it awake; the layer says asleep at once.
+- A force, a torque or a force at a point that may wake (`addForce`'s last argument, true by default) starts the
+  time to sleep again, even a force of nothing, and so does `wakeUp`: a body pushed every step never falls
+  asleep. A force that may not wake leaves the time running. The layer's forces are kept for the step and woke
+  only a body that slept: a hover vehicle, which its own forces hold up every tick, fell asleep 0.4 s after it
+  touched down, still tilting.
+- A velocity given to a body is no reason to be awake. A sleeping body wakes (in the next step) when the speed is
+  above 0.15 or the spin above 0.14 (`NX_DEFAULT_SLEEP_LIN_VEL_SQUARED`, `..._ANG_...`, or the body's own), and
+  stays asleep below; a slow body given its own velocity again every step falls asleep when it would have.
+  PhysX 3.4 wakes for any velocity but zero and starts the time again.
+- A new place (`setGlobalPosition`) does not start the time again either.
+- A body resting on its wheels falls asleep (25 to 56 steps after it was dropped, with the engine's thresholds
+  or the library's own); the layer's wheel impulses woke it every step, so no parked vehicle ever slept. The step
+  in which a body falls asleep differs by up to 17 (PhysX 3.4's test is on the speeds of the last steps added
+  up, 2.7's is not known): a body still bobbing on soft springs can stop 6 mm from where the reference does.
+- The wheel of a sleeping body goes on reporting what it stood on.
+
 **Equal already:** a body's linear and angular damping (v times 1 - d h per step), every force mode in one step
 and in sub-steps (a force acts in every sub-step of the frame), the cap on angular velocity, sub-steps as the
 engine asks for them.
@@ -212,16 +255,26 @@ spring there. The Manta's pitch under full thrust is now the reference's (-951 a
 **Measured and not yet followed by the layer:**
 - Landings: where a suspension bottoms out within a step the layer stops it after the passes, the library within
   them; the bodies' velocities differ by a few per cent for a step or two (physcall `tire.drop.*`).
-- A wheel on a sleeping body: the library keeps reporting its last contact, the layer reports none.
 - A frame that is no whole number of sub-steps (the engine never asks for one): the library keeps the rest for
   the next frame in another way than the layer.
-- Mass worked out from a box and a capsule together is 5 to 7 % off in inertia.
+- A small motor torque moves a body 13 to 25 % less than on the library (`tire.big.motor`, `tire.small.motor.weak`:
+  torques of 2 on wheels of 0.4 and of 1.8; with 20 and more the two agree to 2 %).
+- A hull pushed out of a triangle mesh it was made in keeps a tenth of the speed the library leaves it
+  (`sleep.in.mesh.hull.awake`; the places agree).
+- A body that has been put to sleep in the same frame takes a waking force on the library without waking.
 
 ## What is open
 
 - A Nightshade's and a Darkwalker's headings wander 2.5 to 16 degrees from the reference's once they turn
-  and ride over rough ground (`nightshade.txt`, `darkwalker.txt`); the Leviathan rests 11 units lower and less
-  nose-down (its four small wheels carry more than on the reference: 450 against 315 each). Not looked into.
+  and ride over rough ground (`nightshade.txt`, `darkwalker.txt`). Not looked into.
+- The Leviathan (`leviathan.txt`: the one on its factory's pad in WAR-Torlan_Leviathan) rests as the reference's
+  and falls asleep and wakes in the same frames, but pulls away faster (243 against 190 units a second after
+  1.3 s of full throttle), tops out 5 % higher and brakes later, with the same slips and impulses reported by its
+  wheels. A body built like it and driven by single calls (physcall `heavy`: 208 of mass, six wheels of 1.8,
+  springs of 50, the engine's tire curve, a torque that grows) is 24 % slower on the layer than on the library
+  while it stands on the ends of its suspension under the game's gravity, and 3 to 5 % slower with small wheels,
+  with half the gravity or with springs that carry it; the layer's rear wheels then report a third more load
+  than the library's. The two levels do not agree, and neither is explained.
 - Ragdolls: drives (slerp too), dominance and joint limits follow the library; no ragdoll's motion has been
   compared as a whole.
 - Cloth and fluids are not in the layer.
