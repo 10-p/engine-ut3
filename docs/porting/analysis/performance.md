@@ -15,6 +15,11 @@ every time; a live bot match is no measure: the same build gave 63 and 214 fps i
 | The same view at 1920x1080 | 68 fps | 67 fps | not measured again |
 | The recorded demo (eight players, every weapon fired) | 68 to 70 fps | 34.5 fps | 49.4 fps |
 
+A caution about the absolute numbers: when these were taken the card had 1.3 of its 2 GB in use with nothing of
+ours running (a state seen before on this machine, cause unknown; 350 MB is the clean one). The comparisons of
+SimpleGL with itself are of work on the engine's thread and stand; UT3GL's rates, and anything at 1920x1080, may
+be lower than on a clean card and are to be taken again before they are quoted.
+
 SimpleGL does not change with the picture's size: it is limited by the engine's thread, not by the graphics card.
 It is still slower than UT3GL in a busy scene although it draws with far simpler shaders, for the first reason
 under "Leads".
