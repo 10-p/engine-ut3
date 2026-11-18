@@ -86,6 +86,11 @@ Where the work stands; updated in the commit that moves it. The next item is the
     on the 2.7.3 library for Linux (the Windows build of the same library makes a hull of ten corners of it,
     0.04 larger and 0.02 off: what the library leaves undetermined); PhysX 3.4's growing cooker made it smaller
     and off its middle. Such a box is grown by the layer now: `flat` is equal within the library's spread.
+  - Checked against the ragdoll (D, stage 6), each contact law of B1 switched off in turn: none brings the
+    layer's ragdoll nearer. Without the friction solved at the end of the iterations the layer's ragdoll is
+    chaotic (started a tenth of a unit away it lies 71 units elsewhere; with the law 4, the reference 3.6), so
+    the law stays and the ragdoll's 84 units are a difference of its own. `run.sh pxn` and the certificate now
+    show the layer's own spread beside the reference's.
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

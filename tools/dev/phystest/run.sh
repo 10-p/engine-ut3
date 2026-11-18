@@ -5,6 +5,7 @@
 #   run.sh refn <script> [map]   the reference again with the script's TELEPORT a tenth of a unit further east: how
 #                                far the reference's own record moves for so small a change (certify-physics.py
 #                                allows the layer that much)
+#   run.sh pxn <script> [map]    the same for the Linux build: how far the layer's own record moves
 # The map is VCTF-Sandstorm unless the script has a line "# map <name>" or one is given here.
 # <script> is a file of this folder without ".txt". The record goes to <work>/.cache/px/<script>-<side>.log, the
 # run's own output beside it as .out. Both sides run a dedicated server with -benchmark (every frame the same
@@ -17,7 +18,7 @@ set -u
 W=/home/ion/WorkUT3
 SIDE=$1; N=$2
 S=$(dirname "$(readlink -f "$0")")/$N.txt
-if [ "$SIDE" = refn ]; then
+if [ "$SIDE" = refn ] || [ "$SIDE" = pxn ]; then
   mkdir -p "$W/.cache/px"
   awk '$2 == "console" && $3 == "TELEPORT" { $4 = $4 + 0.1 } { print }' "$S" > "$W/.cache/px/$N-nudged.txt"
   S=$W/.cache/px/$N-nudged.txt
@@ -28,9 +29,9 @@ MAP=${MAP:-VCTF-Sandstorm}
 OUT=$W/.cache/px; mkdir -p "$OUT"
 cd "$W"
 if [ "${PHYSTEST_CLIENT:-0}" = 1 ]; then MODE=; URL="$MAP?NumPlay=1?QuickStart=1"; else MODE=server; URL="$MAP?NumPlay=0"; fi
-if [ "$SIDE" = px ]; then
-  bin/capped 6G 160 -- bin/native-run.sh run/ut3-px 140 "$OUT/$N-px.out" UT3 $MODE "$URL" -seekfreeloading -unattended \
-    -nullrhi -nosound -log -stdout -benchmark -benchmarkfps=${PHYSTEST_FPS:-30} -fixedseed ${PHYSTEST_ARGS:-} "-phystest=$S" "-physlog=$OUT/$N-px.log"
+if [ "$SIDE" = px ] || [ "$SIDE" = pxn ]; then
+  bin/capped 6G 160 -- bin/native-run.sh run/ut3-px 140 "$OUT/$N-$SIDE.out" UT3 $MODE "$URL" -seekfreeloading -unattended \
+    -nullrhi -nosound -log -stdout -benchmark -benchmarkfps=${PHYSTEST_FPS:-30} -fixedseed ${PHYSTEST_ARGS:-} "-phystest=$S" "-physlog=$OUT/$N-$SIDE.log"
 else
   bin/capped 6G 240 -- bin/wine-run.sh run/ut3-retail-ref 210 "$OUT/$N-$SIDE.out" UT3.com $MODE "$URL" -seekfreeloading \
     -unattended -nullrhi -nosound -log -benchmark -benchmarkfps=${PHYSTEST_FPS:-30} -fixedseed ${PHYSTEST_ARGS:-} "-phystest=Z:${S//\//\\}" "-physlog=Z:${OUT//\//\\}\\$N-$SIDE.log"

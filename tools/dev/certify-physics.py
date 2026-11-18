@@ -130,7 +130,7 @@ def courses(keep):
 def ragdoll(keep):
     name = 'ragdoll'
     if not keep:
-        for side in ('px', 'ref', 'refn'):
+        for side in ('px', 'pxn', 'ref', 'refn'):
             run(['tools/dev/phystest/run.sh', side, name], {'PHYSTEST_CLIENT': '1'})
     def load(side):
         frames = collections.OrderedDict()
@@ -141,7 +141,7 @@ def ragdoll(keep):
                 if len(t) >= 11 and t[0] == 'R':
                     frames.setdefault(round(float(t[2]), 4), {})[t[4]] = [float(x) for x in t[5:11]]
         return frames
-    ref, px, refn = load('ref'), load('px'), load('refn')
+    ref, px, refn, pxn = load('ref'), load('px'), load('refn'), load('pxn')
     times = sorted(set(ref) & set(px))
     print('ragdoll (the player down from standing and from a run; allowed: the first body %g units, any body %g, or the reference'
           % (HIPS_APART, BODY_APART))
@@ -163,8 +163,12 @@ def ragdoll(keep):
     hips, most = apart(ref, px)
     own_hips, own_most = apart(ref, refn) if refn else (0.0, 0.0)
     ok = hips <= max(HIPS_APART, own_hips) and most <= max(BODY_APART, own_most)
-    print('  %d frames as a ragdoll on both; %s furthest apart %.1f (the reference from itself %.1f), any body %.1f (%.1f)\n  %s'
-          % (len(times), first, hips, own_hips, most, own_most, 'PASS' if ok else 'FAIL'))
+    print('  %d frames as a ragdoll on both; %s furthest apart %.1f (the reference from itself %.1f), any body %.1f (%.1f)'
+          % (len(times), first, hips, own_hips, most, own_most))
+    if pxn:
+        # (run.sh pxn: whether the layer's own motion is as settled as the reference's, or a result is chance)
+        print('  the layer from itself started a tenth of a unit away: %s %.1f, any body %.1f' % ((first,) + apart(px, pxn)))
+    print('  %s' % ('PASS' if ok else 'FAIL'))
     return ok
 
 def main():
