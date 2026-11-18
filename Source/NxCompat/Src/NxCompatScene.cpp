@@ -1331,9 +1331,10 @@ bool NxScene::fetchResults( NxSimulationStatus Status, bool bBlock, NxU32* Error
 		}
 		if( Steps > S->MaxIter )
 		{
-			// more time than the steps allowed can take: the rest is dropped
+			// more time than the steps allowed can take: PhysX 2.7 keeps one step of the rest and drops the others
+			// (physcall timing.maxiter*)
 			Steps = S->MaxIter;
-			S->TimeAccumulator = 0.0f;
+			S->TimeAccumulator = S->MaxTimestep;
 		}
 		else
 		{

@@ -77,8 +77,8 @@ Where the work stands; updated in the commit that moves it. The next item is the
     wheels awake while it moved is gone. `sleep` went from 23 differing cases to 4: a body on wheels on its
     stops (`wheels.bottomed`, the stop's dynamics: B6), a box made inside a sleeping one
     (`pair.fresh.awake`), and a hull made inside a plane or a mesh (`in.*.hull.awake`, how far and how fast it
-    is pushed out: with B1 and B4). Open in B5 besides: the frame of more steps than allowed
-    (`timing.maxiter*`).
+    is pushed out: with B1 and B4). A frame that needs more steps than allowed keeps one step of the
+    rest for the next frame (the layer dropped it): `timing` is equal.
 
 ## A. The instruments (wrong here, everything after is in doubt)
 
