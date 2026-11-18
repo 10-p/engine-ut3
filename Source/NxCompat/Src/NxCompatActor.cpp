@@ -257,7 +257,8 @@ const NxGroupsMask NxShape::getGroupsMask() const	{ return Np(this)->Mask; }
 void NxShape::setGroupsMask( const NxGroupsMask& Mask )	{ Np(this)->Mask = Mask; Np(this)->ApplyFlags(); }
 NxMaterialIndex NxShape::getMaterial() const		{ return Np(this)->Material; }
 void NxShape::setMaterial( NxMaterialIndex Index )	{ Np(this)->Material = Index; Np(this)->ApplyMaterial(); }
-NxReal NxShape::getSkinWidth() const				{ return Np(this)->SkinWidth; }
+// (a shape given no skin of its own reports the scene's, as PhysX 2.7's does)
+NxReal NxShape::getSkinWidth() const				{ return Np(this)->SkinWidth >= 0.0f ? Np(this)->SkinWidth : GNp.Params[NX_SKIN_WIDTH]; }
 void NxShape::setSkinWidth( NxReal Width )			{ Np(this)->SkinWidth = Width; Np(this)->ApplySkin(); }
 NxCCDSkeleton* NxShape::getCCDSkeleton() const		{ return Np(this)->CCD; }
 void NxShape::setCCDSkeleton( NxCCDSkeleton* Skeleton )	{ Np(this)->CCD = Skeleton; }
