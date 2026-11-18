@@ -130,7 +130,7 @@ static INT UTraceIndent=0;
 inline INT RandHelper(INT A)
 {
 	// RAND_MAX+1 give interval [0..A) with even distribution.
-	return A>0 ? appTrunc(appRand()/(FLOAT)((UINT)RAND_MAX+1) * A) : 0;
+	return A>0 ? appTrunc(appRand()/(FLOAT)((UINT)APP_RAND_MAX+1) * A) : 0;
 }
 
 /*-----------------------------------------------------------------------------

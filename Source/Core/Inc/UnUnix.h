@@ -513,9 +513,13 @@ inline UBOOL appIsNaN( FLOAT A ) { return isnan(A) != 0; }
 inline UBOOL appIsFinite( FLOAT A ) { return TRUE; }		//@todo: implement
 inline INT appFloor( FLOAT F );
 inline INT appCeil( FLOAT Value ) { return appTrunc(ceilf(Value)); }
-inline INT appRand() { return rand(); }
+// Microsoft's rand() and its range, a stream for each thread as Microsoft's library keeps: the random numbers retail
+// UT3 had on Windows, so that a seed gives what it gave there (a hover's jostle, a script's Rand, a death's spin)
+extern thread_local DWORD GAppRandState;
+#define APP_RAND_MAX 0x7fff
+inline INT appRand() { GAppRandState = GAppRandState * 214013u + 2531011u; return (INT)((GAppRandState >> 16) & APP_RAND_MAX); }
 inline FLOAT appCopySign( FLOAT A, FLOAT B ) { return copysignf(A,B); }
-inline void appRandInit(INT Seed) { srand( Seed ); }
+inline void appRandInit(INT Seed) { GAppRandState = (DWORD)Seed; }
 inline void appSRandInit( INT Seed ) { GSRandSeed = Seed; }
 inline FLOAT appFractional( FLOAT Value ) { return Value - appTrunc( Value ); }
 
@@ -566,8 +570,7 @@ inline FLOAT appSRand()
 	return appFractional( Result.f );
 } 
 
-//@todo: rand() is currently prohibitively expensive. We need a fast general purpose solution that isn't as bad as appSRand()
-inline FLOAT appFrand() { return appSRand(); }
+inline FLOAT appFrand() { return appRand() / (FLOAT)APP_RAND_MAX; }
 
 inline INT appRound( FLOAT F )
 {

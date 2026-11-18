@@ -523,6 +523,7 @@ inline UBOOL appIsFinite( FLOAT A ) { return _finite(A); }
 inline INT appFloor( FLOAT F );
 inline INT appCeil( FLOAT Value ) { return appTrunc(ceilf(Value)); }
 inline INT appRand() { return rand(); }
+#define APP_RAND_MAX RAND_MAX
 inline void appRandInit(INT Seed) { srand( Seed ); }
 inline FLOAT appFrand() { return rand() / (FLOAT)RAND_MAX; }
 inline void appSRandInit( INT Seed ) { GSRandSeed = Seed; }

@@ -1709,6 +1709,9 @@ UBOOL appDecryptBuffer(const BYTE* SrcBuffer,const DWORD SrcLen,BYTE* DestBuffer
 }
 
 
+// (appRand's state: Microsoft's library starts every thread's at 1)
+thread_local DWORD GAppRandState = 1;
+
 // Detecting a debugger under Mac OS X is compliments of Technical Q&A QA1361:
 //   http://developer.apple.com/qa/qa2004/qa1361.html
 

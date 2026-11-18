@@ -141,7 +141,7 @@ void FSubtitleStorage::ActivateMovie( FString const& MovieName )
 		if (LookupName == Movie.MovieName)
 		{
 			ActiveMovie = MovieIndex;
-			ActiveTip = ( appRand() * Movie.KeyFrames.Num() ) / RAND_MAX;
+			ActiveTip = ( appRand() * Movie.KeyFrames.Num() ) / APP_RAND_MAX;
 			return;
 		}
 	}
