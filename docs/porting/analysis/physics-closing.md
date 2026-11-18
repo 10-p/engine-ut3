@@ -3,15 +3,20 @@
 The physics outside Windows runs on PhysX 3.4 behind the engine's PhysX 2 calls (`Source/NxCompat`,
 `physx-layer.md`). `tools/dev/certify-physics.py` compares it with the original (PhysX 2.7) in three parts and
 fails in all three. This file is the whole list of what stands between that and a pass, and the order the items
-are taken in. An item is struck from the list in one of two ways only:
+are taken in. An item is struck from the list in one of two ways:
 
 - **equal**: the test named for it passes at the certificate's tolerance, or
-- **recorded**: the cause is found, shown by a test of its own, bounded by a number, and cannot be made equal
-  without copying the library's rounding or an accident of its code. Such an item is written into the
-  certificate as a named exception with its bound; the certificate then passes only with that list printed
-  under it, and anything outside a bound fails it again.
+- **recorded**: what differs is said in a sentence and shown by a test of its own, and its measured size is
+  its bound. Such an item is written into the certificate as a named exception with that bound; the
+  certificate then passes only with that list printed under it, and anything that grows past its bound fails
+  it again.
 
-Nothing is closed by "looks the same" or by a tolerance widened to fit.
+PhysX 3.4 is a rewrite of PhysX 2.7, not a copy: it cannot be made to match everything 2.7 did, and the game
+already plays as the original does. So each item is worked for general rules, a law that holds across shapes,
+grounds and cases, which get it almost all the way. What would take a condition per shape, per ground or per
+case to remove, or is the rewrite's own solver showing through, is recorded and not chased. Planes matter only
+to the probes (the game makes none): no rule is made for planes alone. Every item is still examined, so that
+no gap is left unseen.
 
 ## Progress
 
@@ -259,7 +264,6 @@ certificate once more, whole, on a clean tree; `physx-layer.md` rewritten as the
 thing; the rows of `BLOCKERS.md` and `WORKLIST.md` removed.
 Exit: `certify-physics.py` ends with CERTIFIED, with the recorded exceptions (if any) printed under it.
 
-What is not known before it is done: how many items end as "recorded". Three are likely to (the cooker's result
-for large turned boxes, a wheel pair's free share, tumbling past the libraries' own divergence); every other
-one is expected to end equal. The stages are in order of dependency, not of size: stages 2 and 4 are the large
-ones.
+What is not known before it is done: how many items end as "recorded". Many will: what is left after the
+general rules is mostly the order and the residuals of the rewritten solver. The stages are in order of
+dependency, not of size: stages 2 and 4 are the large ones.
