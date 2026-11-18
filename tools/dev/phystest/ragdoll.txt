@@ -1,0 +1,11 @@
+# The player as a ragdoll (PHYSTEST_CLIENT=1): put on flat ground beside a vehicle factory, down from standing
+# (feign death), up again, then down from a run. The record has a line for every body of the ragdoll
+# (compare-bodies.py).
+1.0 player A
+2.0 console TELEPORT -7526 -5815 60 0
+4.0 console FeignDeath
+8.0 console FeignDeath
+11.0 hold W
+12.5 console FeignDeath
+13.0 release W
+17.0 quit

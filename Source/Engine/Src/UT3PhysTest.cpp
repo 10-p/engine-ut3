@@ -463,6 +463,16 @@ void UT3PhysTestTick()
 	// other players): after ten seconds with the game's clock standing still the run ends.
 	static FLOAT LastTime = -1.f;
 	static DOUBLE StillSince = 0.0;
+	// (two runs step alike only when every frame has one length: -benchmarkfps; a server ignores -benchmark)
+	static FLOAT FrameLength = 0.f;
+	if( LastTime >= 0.f && Time > LastTime )
+	{
+		if( FrameLength > 0.f && Abs( (Time - LastTime) - FrameLength ) > 0.0005f )
+		{
+			debugf( TEXT("PhysTest: the frame that ends at %.4f was %.4f s long, the one before %.4f: the run is not one to compare step by step (-benchmarkfps=)"), Time, Time - LastTime, FrameLength );
+		}
+		FrameLength = Time - LastTime;
+	}
 	if( Time != LastTime )
 	{
 		LastTime = Time;
@@ -524,6 +534,68 @@ void UT3PhysTestTick()
 		PhysTestWrite( FString::Printf( TEXT("B %i %.4f %s %.3f %.3f %.3f %i %i %i %.3f %.3f %.3f %.4f %.4f %.4f %i"), GPhysTestFrame, Time, *Entry.Tag,
 			Actor->Location.X, Actor->Location.Y, Actor->Location.Z, Actor->Rotation.Pitch, Actor->Rotation.Yaw, Actor->Rotation.Roll,
 			Actor->Velocity.X, Actor->Velocity.Y, Actor->Velocity.Z, AngVel.X, AngVel.Y, AngVel.Z, bAwake ? 1 : 0 ) );
+		// A pawn that is a ragdoll: every body of it, by its bone's name.
+		APawn* Pawn = Cast<APawn>( Actor );
+		if( Pawn && Pawn->Physics == PHYS_RigidBody && Pawn->Mesh && Pawn->Mesh->PhysicsAsset && Pawn->Mesh->PhysicsAssetInstance )
+		{
+			UPhysicsAsset* Asset = Pawn->Mesh->PhysicsAsset;
+			UPhysicsAssetInstance* Instance = Pawn->Mesh->PhysicsAssetInstance;
+#if WITH_NOVODEX
+			// Once per ragdoll: what the library holds for every body (its mass, and each shape's kind, size in
+			// the library's units, group, skin width and whether it collides).
+			static AActor* ShapesWritten = NULL;
+			if( ShapesWritten != Actor )
+			{
+				ShapesWritten = Actor;
+				for( INT b=0; b<Instance->Bodies.Num() && b<Asset->BodySetup.Num(); b++ )
+				{
+					URB_BodyInstance* Body = Instance->Bodies(b);
+					NxActor* nActor = (Body && Asset->BodySetup(b)) ? Body->GetNxActor() : NULL;
+					if( nActor )
+					{
+						FString Line = FString::Printf( TEXT("S %s %s mass %.4f damping %.3f %.3f iterations %i"), *Entry.Tag, *Asset->BodySetup(b)->BoneName.ToString(),
+							nActor->getMass(), nActor->getLinearDamping(), nActor->getAngularDamping(), (INT)nActor->getSolverIterationCount() );
+						for( NxU32 i=0; i<nActor->getNbShapes(); i++ )
+						{
+							NxShape* Shape = nActor->getShapes()[i];
+							const NxVec3 At = Shape->getLocalPosition();
+							FString Kind = TEXT("other");
+							if( Shape->isBox() )
+							{
+								const NxVec3 D = Shape->isBox()->getDimensions();
+								Kind = FString::Printf( TEXT("box %.4f %.4f %.4f"), D.x, D.y, D.z );
+							}
+							else if( Shape->isSphere() )
+							{
+								Kind = FString::Printf( TEXT("sphere %.4f"), Shape->isSphere()->getRadius() );
+							}
+							else if( Shape->isCapsule() )
+							{
+								Kind = FString::Printf( TEXT("capsule %.4f %.4f"), Shape->isCapsule()->getRadius(), Shape->isCapsule()->getHeight() );
+							}
+							else if( Shape->isConvexMesh() )
+							{
+								Kind = TEXT("hull");
+							}
+							Line += FString::Printf( TEXT(" | %s at %.4f %.4f %.4f group %i skin %.4f%s"), *Kind, At.x, At.y, At.z, (INT)Shape->getGroup(), Shape->getSkinWidth(),
+								Shape->getFlag( NX_SF_DISABLE_COLLISION ) ? TEXT(" no collision") : TEXT("") );
+						}
+						PhysTestWrite( Line );
+					}
+				}
+			}
+#endif
+			for( INT b=0; b<Instance->Bodies.Num() && b<Asset->BodySetup.Num(); b++ )
+			{
+				URB_BodyInstance* Body = Instance->Bodies(b);
+				if( Body && Body->IsValidBodyInstance() && Asset->BodySetup(b) )
+				{
+					const FVector At = Body->GetUnrealWorldTM().GetOrigin(), Speed = Body->GetUnrealWorldVelocity();
+					PhysTestWrite( FString::Printf( TEXT("R %i %.4f %s %s %.3f %.3f %.3f %.3f %.3f %.3f"), GPhysTestFrame, Time, *Entry.Tag,
+						*Asset->BodySetup(b)->BoneName.ToString(), At.X, At.Y, At.Z, Speed.X, Speed.Y, Speed.Z ) );
+				}
+			}
+		}
 		ASVehicle* Vehicle = Cast<ASVehicle>( Actor );
 		if( Vehicle )
 		{
