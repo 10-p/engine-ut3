@@ -903,6 +903,38 @@ void FOpenGLDynamicRHI::BeginDrawingViewport(FViewportRHIParamRef ViewportRHI)
 	// update any resources that needed a deferred update of their RHI resources
 	FDeferredUpdateResource::UpdateResources();
 
+#if PLATFORM_WEB
+	// A view that shares the page's canvas draws over its own last frame (black before its first), as a viewport
+	// draws over its own back buffer elsewhere: the back buffer here holds whichever view drew last.
+	INT ViewX = 0, ViewY = 0, ViewSizeX = 0, ViewSizeY = 0;
+	if( BackBuffer && !GOpenGLES2 && GRHIPageViewRect && GRHIPageViewRect((void*)Viewport->GetWindow(),ViewX,ViewY,ViewSizeX,ViewSizeY) )
+	{
+		GL.BindFramebuffer(GL_DRAW_FRAMEBUFFER,GetFramebuffer(BackBuffer,NULL));
+		GL.Disable(GL_SCISSOR_TEST);
+		if( Viewport->KeptFramebuffer )
+		{
+			GL.BindFramebuffer(GL_READ_FRAMEBUFFER,Viewport->KeptFramebuffer);
+			GL.BlitFramebuffer(0,0,Viewport->KeptSizeX,Viewport->KeptSizeY,0,0,Viewport->KeptSizeX,Viewport->KeptSizeY,GL_COLOR_BUFFER_BIT,GL_NEAREST);
+		}
+		else
+		{
+			GL.ColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+			GL.ClearColor(0.0f,0.0f,0.0f,1.0f);
+			GL.Clear(GL_COLOR_BUFFER_BIT);
+			GL.ColorMask(
+				(ColorWriteMask & CW_RED) ? GL_TRUE : GL_FALSE,
+				(ColorWriteMask & CW_GREEN) ? GL_TRUE : GL_FALSE,
+				(ColorWriteMask & CW_BLUE) ? GL_TRUE : GL_FALSE,
+				(ColorWriteMask & CW_ALPHA) ? GL_TRUE : GL_FALSE);
+		}
+		if( bScissorEnabled )
+		{
+			GL.Enable(GL_SCISSOR_TEST);
+		}
+		GL.BindFramebuffer(GL_FRAMEBUFFER,0);
+	}
+#endif
+
 	// Set the configured render target.
 	SetRenderTarget(BackBuffer, FSurfaceRHIRef());
 }

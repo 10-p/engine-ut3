@@ -173,9 +173,13 @@ set by the launcher in editor mode).
 - Scrolling: wxUniversal scrolls a window by copying its pixels, and the port's copy read from the top-level
   window's corner instead of the window's place (the Generic Browser's trail of copies of itself); the copy is
   corrected, and in a page a scrolled window is drawn again rather than copied.
-- Open: the Generic Browser's thumbnail view shows another view's leftovers (it presents without drawing a frame
-  of its own); drawing the toolkit goes through the main thread call by call (speed not measured); memory is not
-  tried; Play from here starts at the map's own start.
+- A view that shares the canvas draws over its own last frame (black before its first), as a viewport draws over
+  its own back buffer on Direct3D: the renderer's one back buffer holds whichever view drew last, and a view that
+  draws only part of its area (the Generic Browser between its thumbnails) showed another view's picture there.
+- Open: the Generic Browser's background texture draws nothing in a page (on Linux it is the dark grey behind the
+  thumbnails), so its first frame, taken while the map loads, stays behind them; drawing the toolkit goes through
+  the main thread call by call (speed not measured); memory is not tried; Play from here starts at the map's own
+  start.
 
 ## Open in the editor
 

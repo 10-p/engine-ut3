@@ -108,6 +108,12 @@ void FOpenGLDynamicRHI::SetSamplerState(FPixelShaderRHIParamRef PixelShaderRHI,U
 		TraceUnitSizeX[TextureIndex] = NewTexture->SizeX;
 		TraceUnitSizeY[TextureIndex] = NewTexture->SizeY;
 	}
+	else
+	{
+		// (Direct3D samples nothing through a sampler set with no texture; OpenGL would sample what was bound last)
+		GL.BindTexture(GL_TEXTURE_2D,0);
+		GL.BindTexture(GL_TEXTURE_CUBE_MAP,0);
+	}
 	bTraceUnitNoTexture[TextureIndex] = (NewTexture == NULL);
 	if( GL.BindSampler )
 	{

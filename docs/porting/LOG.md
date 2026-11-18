@@ -1675,5 +1675,11 @@ at once: "Failed to find file for package Core for async preloading". Reproduced
   its pixels, and the port's blit read its source in the top-level canvas's own pixels, without the source window's
   place in it, so each scroll of the list copied the browser's corner into the list. With the read fixed, the copy
   still landed outside the list; in a page the scrolled window is drawn again instead.
-- Open: the Generic Browser's thumbnail view shows another view's leftovers (it presents without drawing a frame
-  of its own).
+- The Generic Browser's thumbnail view showed another view's picture: it presented once while the map loaded (its
+  draw returns early without a world) and kept what the shared back buffer held, and its background tile draws
+  nothing in a page, so the thumbnails it draws later lie over that picture. A view now draws over its own last
+  frame, as over its own back buffer on Direct3D. On the way: a sampler set with no texture left the last texture
+  bound (OpenGL samples it; Direct3D samples nothing); it is unbound now, and a game view drawn with and without the
+  change differs only in what moves (the weapon's sway, blinking screens).
+- Open: the Generic Browser's background texture draws nothing in a page (on Linux it is the dark grey behind the
+  thumbnails).
