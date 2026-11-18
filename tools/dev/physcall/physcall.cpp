@@ -961,6 +961,12 @@ static void CaseTire()
 		{ "big.motor.rolling",	20000,	12000,	0.0f,	3.0f,	2.5f,	0,		0,		-0.25f,	  40, false, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f, 0, 1.8f },
 		{ "big.light.motor",	20000,	12000,	0.0f,	0.0f,	2,		0,		0,		-0.25f,	  40, false, 0, 0, 0, 0, 0.0f, 0.0f, 0.0f, 0, 1.8f, 5.0f },
 		{ "small.motor.weak",	20000,	12000,	0.0f,	0.0f,	2,		0,		0,		-0.25f,	  40 },
+		// a hover vehicle's wheels: no stiffness at all (the engine gives 0 for both while such a vehicle is driven)
+		{ "hover.slide",		0,		0,		3.0f,	0.0f,	0,		0,		0,		-0.25f,	  40 },
+		{ "hover.slide.rolling",0,		0,		3.0f,	8.0f,	0,		0,		0,		-0.25f,	  40 },
+		{ "hover.braked",		0,		0,		0.0f,	3.0f,	0,		8,		0,		-0.25f,	  40 },
+		{ "hover.across.only",	20000,	0,		3.0f,	3.0f,	0,		8,		0,		-0.25f,	  40 },
+		{ "hover.along.only",	0,		12000,	3.0f,	3.0f,	0,		8,		0,		-0.25f,	  40 },
 		// the clamped friction model (a car's: Scorpion, Hellbender)
 		{ "clamp.side",			20000,	250,	1.0f,	0.0f,	0,		0,		0,		-0.6146f, 12, false, 0, 0, 0, 0, 0, 0, 0, NX_WF_CLAMPED_FRICTION },
 		{ "clamp.side.slow",	20000,	250,	0.1f,	0.0f,	0,		0,		0,		-0.6146f, 12, false, 0, 0, 0, 0, 0, 0, 0, NX_WF_CLAMPED_FRICTION },
@@ -1016,6 +1022,140 @@ static void CaseContact()
 		}
 		GSdk->releaseScene( *Scene );
 	}
+}
+
+/*-----------------------------------------------------------------------------
+	Rubbing: a body sliding over the ground with materials as the engine makes them (static and dynamic friction
+	equal, the two shapes' multiplied). How fast it slows on one face, on two feet, on a ball that cannot roll,
+	sliding askew, and whether a push below what the friction holds moves it.
+-----------------------------------------------------------------------------*/
+
+static void RunRub( const char* Name, int Kind, NxReal Friction, const NxVec3& Speed, NxReal Push )
+{
+	const NxReal StepLength = 0.018333f;
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 2 );
+	NxMaterialDesc MatDesc;
+	MatDesc.dynamicFriction = MatDesc.staticFriction = Friction;
+	MatDesc.restitution = 0.0f;
+	MatDesc.frictionCombineMode = NX_CM_MULTIPLY;
+	MatDesc.restitutionCombineMode = NX_CM_MAX;
+	NxMaterial* Material = Scene->createMaterial( MatDesc );
+	{
+		NxPlaneShapeDesc Plane;
+		Plane.normal.set( 0.0f, 1.0f, 0.0f );
+		Plane.d = 0.0f;
+		Plane.materialIndex = Material->getMaterialIndex();
+		NxActorDesc Desc;
+		Desc.shapes.pushBack( &Plane );
+		Scene->createActor( Desc );
+	}
+	NxBoxShapeDesc Box, Foot[2];
+	NxSphereShapeDesc Ball, Balls[3];
+	NxActorDesc Desc;
+	NxReal Height = 0.25f;
+	if( Kind == 0 )
+	{
+		Box.dimensions.set( 0.5f, 0.25f, 1.0f );
+		Box.materialIndex = Material->getMaterialIndex();
+		Desc.shapes.pushBack( &Box );
+	}
+	else if( Kind == 1 )
+	{
+		for( int f=0; f<2; f++ )
+		{
+			Foot[f].dimensions.set( 0.5f, 0.25f, 0.2f );
+			Foot[f].localPose.t.set( 0.0f, 0.0f, f ? 0.8f : -0.8f );
+			Foot[f].materialIndex = Material->getMaterialIndex();
+			Desc.shapes.pushBack( &Foot[f] );
+		}
+	}
+	else if( Kind == 2 )
+	{
+		Ball.radius = 0.25f;
+		Ball.materialIndex = Material->getMaterialIndex();
+		Desc.shapes.pushBack( &Ball );
+	}
+	else if( Kind == 3 )
+	{
+		// (two feet that stand on an edge each: boxes turned an eighth about the way the body slides)
+		for( int f=0; f<2; f++ )
+		{
+			Foot[f].dimensions.set( 0.2f, 0.2f, 0.5f );
+			Foot[f].localPose.t.set( f ? 0.6f : -0.6f, 0.0f, 0.0f );
+			Foot[f].localPose.M.rotZ( NxPi * 0.25f );
+			Foot[f].materialIndex = Material->getMaterialIndex();
+			Desc.shapes.pushBack( &Foot[f] );
+		}
+		Height = 0.2f * 1.41421f;
+	}
+	else
+	{
+		// (three balls as feet)
+		for( int f=( Kind == 7 ? 2 : 0 ); f<( Kind == 6 ? 2 : 3 ); f++ )
+		{
+			Balls[f].radius = 0.25f;
+			Balls[f].localPose.t.set( f == 0 ? 0.0f : ( f == 1 ? -0.6f : 0.6f ), 0.0f, f == 0 ? 0.8f : -0.6f );
+			Balls[f].materialIndex = Material->getMaterialIndex();
+			Desc.shapes.pushBack( &Balls[f] );
+		}
+	}
+	NxBodyDesc Body;
+	Body.mass = 10.0f;
+	// (a ball that cannot roll: it would not rub otherwise)
+	Body.massSpaceInertia = ( Kind == 2 || Kind >= 5 ) ? NxVec3( 1.0e6f, 1.0e6f, 1.0e6f ) : NxVec3( 4.0f, 4.5f, 1.2f );
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = 8;
+	Body.sleepLinearVelocity = 0.0f;
+	Body.sleepAngularVelocity = 0.0f;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, Height, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	for( int s=0; s<60; s++ )
+	{
+		Actor->wakeUp();
+		Step( Scene, StepLength );
+	}
+	Actor->setLinearVelocity( Speed );
+	for( int s=1; s<=40; s++ )
+	{
+		if( Push != 0.0f )
+		{
+			Actor->addForce( NxVec3( 0.0f, 0.0f, Push ) );
+		}
+		Actor->wakeUp();
+		Step( Scene, StepLength );
+		const NxVec3 V = Actor->getLinearVelocity(), W = Actor->getAngularVelocity();
+		printf( "rub.%s %d %.4f %.4f %.4f %.4f\n", Name, s, V.z, V.x, W.x, W.y );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseRub()
+{
+	//		name				kind	friction	speed							push
+	RunRub( "face",				0,		0.7f,		NxVec3( 0.0f, 0.0f, 5.0f ),		0.0f );
+	RunRub( "face.slippery",	0,		0.3f,		NxVec3( 0.0f, 0.0f, 5.0f ),		0.0f );
+	RunRub( "face.askew",		0,		0.7f,		NxVec3( 3.0f, 0.0f, 4.0f ),		0.0f );
+	RunRub( "feet",				1,		0.7f,		NxVec3( 0.0f, 0.0f, 5.0f ),		0.0f );
+	RunRub( "feet.across",		1,		0.7f,		NxVec3( 5.0f, 0.0f, 0.0f ),		0.0f );
+	RunRub( "ball",				2,		0.7f,		NxVec3( 0.0f, 0.0f, 5.0f ),		0.0f );
+	RunRub( "edges",			3,		0.7f,		NxVec3( 0.0f, 0.0f, 5.0f ),		0.0f );
+	RunRub( "edges.across",		3,		0.7f,		NxVec3( 5.0f, 0.0f, 0.0f ),		0.0f );
+	RunRub( "balls",			4,		0.7f,		NxVec3( 0.0f, 0.0f, 5.0f ),		0.0f );
+	// (three balls and two on a body that cannot turn)
+	RunRub( "balls.stiff",		5,		0.7f,		NxVec3( 0.0f, 0.0f, 5.0f ),		0.0f );
+	RunRub( "balls.two",		6,		0.7f,		NxVec3( 0.0f, 0.0f, 5.0f ),		0.0f );
+	// (and one ball away from the body's middle)
+	RunRub( "ball.aside",		7,		0.7f,		NxVec3( 0.0f, 0.0f, 5.0f ),		0.0f );
+	// (the weight is 208: the friction holds 102 of a push at 0.7, 18.7 at 0.3)
+	RunRub( "face.held",		0,		0.7f,		NxVec3( 0.0f, 0.0f, 0.0f ),		80.0f );
+	RunRub( "face.pushed",		0,		0.7f,		NxVec3( 0.0f, 0.0f, 0.0f ),		150.0f );
+	RunRub( "feet.pushed",		1,		0.7f,		NxVec3( 0.0f, 0.0f, 0.0f ),		150.0f );
+	RunRub( "ball.pushed",		2,		0.7f,		NxVec3( 0.0f, 0.0f, 0.0f ),		150.0f );
+	RunRub( "ball.pushed.hard",	2,		0.7f,		NxVec3( 0.0f, 0.0f, 0.0f ),		400.0f );
+	RunRub( "face.pushed.hard",	0,		0.7f,		NxVec3( 0.0f, 0.0f, 0.0f ),		400.0f );
+	RunRub( "ball.pushed.moving",2,		0.7f,		NxVec3( 0.0f, 0.0f, 1.0f ),		150.0f );
 }
 
 /*-----------------------------------------------------------------------------
@@ -1453,6 +1593,138 @@ static NxConvexMesh* CookHull( const NxVec3* Points, int NumPoints )
 		exit( 2 );
 	}
 	return GSdk->createConvexMesh( Data );
+}
+
+/**
+ * A box's corners cooked as the engine cooks every hull, and read back as the engine reads it to see whether the hull
+ * is a box (it then makes a box shape in the hull's place): how many vertices and triangles, how many of the
+ * triangles' normals fall on three axes and their opposites, and how far the hull reaches each way. Printed: whether
+ * that makes it a box, and the reach. PHYSCALL_HULLBOX=1 lists the counts and runs a search over sizes and turns.
+ */
+static void RunHullBox( const char* Name, NxReal X, NxReal Y, NxReal Z, NxReal Turn, const NxVec3& Middle )
+{
+	NxMat33 Rot;
+	Rot.rotY( Turn );
+	NxMat33 Tilt;
+	Tilt.rotX( Turn * 0.5f );
+	NxVec3 Corners[8];
+	for( int i=0; i<8; i++ )
+	{
+		Corners[i] = Middle + Tilt * ( Rot * NxVec3( ( i & 1 ) ? X : -X, ( i & 2 ) ? Y : -Y, ( i & 4 ) ? Z : -Z ) );
+	}
+	NxConvexMesh* Mesh = CookHull( Corners, 8 );
+	const NxU32 NumVerts = Mesh->getCount( 0, NX_ARRAY_VERTICES ), NumTris = Mesh->getCount( 0, NX_ARRAY_TRIANGLES );
+	const NxU8* Verts = (const NxU8*)Mesh->getBase( 0, NX_ARRAY_VERTICES );
+	const NxU8* Tris = (const NxU8*)Mesh->getBase( 0, NX_ARRAY_TRIANGLES );
+	const NxU32 VertStride = Mesh->getStride( 0, NX_ARRAY_VERTICES ), TriStride = Mesh->getStride( 0, NX_ARRAY_TRIANGLES );
+	const bool bShort = Mesh->getFormat( 0, NX_ARRAY_TRIANGLES ) == NX_FORMAT_SHORT;
+	// (the reach along the box's own axes, so that a turned box reads as an upright one)
+	NxMat33 Back;
+	Back.setTransposed( Tilt * Rot );
+	NxVec3 Reach( 0.0f, 0.0f, 0.0f );
+	for( NxU32 v=0; v<NumVerts; v++ )
+	{
+		const NxVec3 P = Back * ( *(const NxVec3*)( Verts + v * VertStride ) - Middle );
+		Reach.x = NxMath::max( Reach.x, NxMath::abs( P.x ) );
+		Reach.y = NxMath::max( Reach.y, NxMath::abs( P.y ) );
+		Reach.z = NxMath::max( Reach.z, NxMath::abs( P.z ) );
+	}
+	int OnAxes = 0;
+	NxVec3 Axes[3];
+	int NumAxes = 0;
+	for( NxU32 t=0; t<NumTris; t++ )
+	{
+		NxU32 Index[3];
+		for( int k=0; k<3; k++ )
+		{
+			Index[k] = bShort ? ( (const NxU16*)( Tris + t * TriStride ) )[k] : ( (const NxU32*)( Tris + t * TriStride ) )[k];
+		}
+		const NxVec3& A = *(const NxVec3*)( Verts + Index[0] * VertStride );
+		const NxVec3& B = *(const NxVec3*)( Verts + Index[1] * VertStride );
+		const NxVec3& C = *(const NxVec3*)( Verts + Index[2] * VertStride );
+		NxVec3 N;
+		N.cross( B - A, C - A );
+		N.normalize();
+		int a = 0;
+		for( ; a<NumAxes; a++ )
+		{
+			if( NxMath::abs( N.dot( Axes[a] ) ) > 1.0f - 0.5e-6f )
+			{
+				break;
+			}
+		}
+		if( a < NumAxes )
+		{
+			OnAxes++;
+		}
+		else if( NumAxes < 3 )
+		{
+			Axes[NumAxes++] = N;
+			OnAxes++;
+		}
+	}
+	// (whether the engine would take it for a box, and its reach: the corners of a hull that stays a hull differ by cooker)
+	printf( "hullbox.%s 0 %d %.4f %.4f %.4f\n", Name, ( NumVerts == 8 && NumTris == 12 && OnAxes == 12 ) ? 1 : 0, Reach.x, Reach.y, Reach.z );
+	if( getenv( "PHYSCALL_HULLBOX" ) )
+	{
+		NxVec3 Lo = Corners[0], Hi = Corners[0];
+		for( int i=1; i<8; i++ )
+		{
+			Lo.min( Corners[i] );
+			Hi.max( Corners[i] );
+		}
+		fprintf( stderr, "HULLBOX %s tris on axes %d of %u, verts %u, sizes %.3f %.3f %.3f, corner furthest %.3f\n", Name, OnAxes, NumTris, NumVerts, Hi.x - Lo.x, Hi.y - Lo.y, Hi.z - Lo.z,
+			NxMath::max( NxMath::max( NxMath::max( NxMath::abs(Lo.x), NxMath::abs(Hi.x) ), NxMath::max( NxMath::abs(Lo.y), NxMath::abs(Hi.y) ) ), NxMath::max( NxMath::abs(Lo.z), NxMath::abs(Hi.z) ) ) );
+	}
+}
+
+static void CaseHullBox()
+{
+	COOKING(NxInitCooking)( NULL, &GOutput );
+	//			name			half sizes				turned	middle
+	RunHullBox( "unit",			1.0f, 1.0f, 1.0f,		0.0f,	NxVec3( 0.0f, 0.0f, 0.0f ) );
+	RunHullBox( "slab",			3.66f, 0.66f, 6.1f,		0.0f,	NxVec3( 0.0f, 0.0f, 0.0f ) );
+	RunHullBox( "slab.far",		3.66f, 0.66f, 6.1f,		0.0f,	NxVec3( -135.3f, -123.0f, 4.8f ) );
+	RunHullBox( "slab.turned",	3.66f, 0.66f, 6.1f,		0.4f,	NxVec3( 0.0f, 0.0f, 0.0f ) );
+	RunHullBox( "slab.turned.far",3.66f, 0.66f, 6.1f,	0.4f,	NxVec3( -135.3f, -123.0f, 4.8f ) );
+	RunHullBox( "small",		0.2f, 0.1f, 0.3f,		0.0f,	NxVec3( 0.0f, 0.0f, 0.0f ) );
+	RunHullBox( "small.turned",	0.2f, 0.1f, 0.3f,		1.1f,	NxVec3( 0.0f, 0.0f, 0.0f ) );
+	RunHullBox( "long",			40.0f, 0.5f, 0.5f,		0.0f,	NxVec3( 0.0f, 0.0f, 0.0f ) );
+	RunHullBox( "long.turned",	40.0f, 0.5f, 0.5f,		0.7f,	NxVec3( 20.0f, 5.0f, -60.0f ) );
+	RunHullBox( "thin",			2.0f, 0.04f, 2.0f,		0.0f,	NxVec3( 0.0f, 0.0f, 0.0f ) );
+	// (turned boxes ever longer for their thickness, and turned ever further)
+	const NxReal Lengths[] = { 2.0f, 5.0f, 10.0f, 15.0f, 20.0f, 30.0f };
+	for( size_t i=0; i<sizeof(Lengths)/sizeof(Lengths[0]); i++ )
+	{
+		char Name[64];
+		sprintf( Name, "long%d.turned", (int)Lengths[i] );
+		RunHullBox( Name, Lengths[i], 0.5f, 0.5f, 0.7f, NxVec3( 0.0f, 0.0f, 0.0f ) );
+		sprintf( Name, "wide%d.turned", (int)Lengths[i] );
+		RunHullBox( Name, Lengths[i], 0.5f, Lengths[i], 0.7f, NxVec3( 0.0f, 0.0f, 0.0f ) );
+	}
+	if( getenv( "PHYSCALL_HULLBOX" ) )
+	{
+		// (a search for where the 2.7 cooker stops giving a box: not part of the comparison)
+		for( int i=0; i<24; i++ )
+		{
+			char Name[64];
+			sprintf( Name, "search.long%d", i );
+			RunHullBox( Name, 14.0f + 0.5f * (NxReal)i, 0.5f, 0.5f, 0.7f, NxVec3( 0.0f, 0.0f, 0.0f ) );
+			sprintf( Name, "search.wide%d", i );
+			RunHullBox( Name, 5.0f + 0.25f * (NxReal)i, 0.5f, 5.0f + 0.25f * (NxReal)i, 0.7f, NxVec3( 0.0f, 0.0f, 0.0f ) );
+			sprintf( Name, "search.far%d", i );
+			RunHullBox( Name, 3.0f, 0.5f, 3.0f, 0.7f, NxVec3( 2.0f * (NxReal)i, 0.0f, 0.0f ) );
+			sprintf( Name, "search.turn%d", i );
+			RunHullBox( Name, 9.0f, 0.5f, 9.0f, 0.07f * (NxReal)i, NxVec3( 0.0f, 0.0f, 0.0f ) );
+		}
+	}
+	const NxReal Turns[] = { 0.01f, 0.05f, 0.2f, 0.7854f, 1.3f, 1.5708f };
+	for( size_t i=0; i<sizeof(Turns)/sizeof(Turns[0]); i++ )
+	{
+		char Name[64];
+		sprintf( Name, "slab.turn%d", (int)( Turns[i] * 100.0f + 0.5f ) );
+		RunHullBox( Name, 3.66f, 0.66f, 6.1f, Turns[i], NxVec3( 0.0f, 0.0f, 0.0f ) );
+	}
 }
 
 static void RunSurface( const char* Name, const NxVec3* Points, int NumPoints, NxReal RayX, bool bHullBody )
@@ -2069,6 +2341,896 @@ static void RunStand( const char* Name, int Layout, NxU32 Iterations )
 	GSdk->releaseScene( *Scene );
 }
 
+/*-----------------------------------------------------------------------------
+	A hover vehicle as the game makes one (a Manta: 7.8 of mass, three wheels of 0.2 on suspensions of 2.9 with
+	springs of 20, tires of the parked stiffness 20,000 both ways, the scene's step 1/54.5 s, gravity 20.8). Its
+	tires meet the ground three units under its centre of mass. Coming down with speed ahead, to the side and
+	downwards; or settled first and then turned about its height or pushed sideways.
+-----------------------------------------------------------------------------*/
+
+static void RunHover( const char* Name, NxReal Ahead, NxReal Side, NxReal Down, NxReal Turn, bool bSettle, NxReal Stiffness, NxReal Mass )
+{
+	const NxReal StepLength = 0.018333f;
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 2 );
+	MakeGround( Scene );
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.0f, 0.2f, 1.5f );
+	Box.localPose.t.set( 0.0f, 0.5f, 0.0f );
+	NxWheelShapeDesc Wheels[3];
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	const NxVec3 Places[3] = { NxVec3( 2.0067f, -0.0902f, -0.9633f ), NxVec3( -1.9933f, -0.0902f, -0.9633f ), NxVec3( 0.0067f, -0.0902f, 1.6367f ) };
+	for( int w=0; w<3; w++ )
+	{
+		Wheels[w].radius = 0.2f;
+		Wheels[w].suspensionTravel = 2.9f;
+		Wheels[w].suspension.spring = 20.0f;
+		Wheels[w].suspension.damper = 1.0f;
+		Wheels[w].suspension.targetValue = 0.0f;
+		Wheels[w].inverseWheelMass = 1.0f;
+		Wheels[w].wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR;
+		Wheels[w].lateralTireForceFunction.extremumSlip = 0.35f;
+		Wheels[w].lateralTireForceFunction.extremumValue = 0.85f;
+		Wheels[w].lateralTireForceFunction.asymptoteSlip = 1.4f;
+		Wheels[w].lateralTireForceFunction.asymptoteValue = 0.7f;
+		Wheels[w].lateralTireForceFunction.stiffnessFactor = Stiffness;
+		Wheels[w].longitudalTireForceFunction.extremumSlip = 0.1f;
+		Wheels[w].longitudalTireForceFunction.extremumValue = 1.0f;
+		Wheels[w].longitudalTireForceFunction.asymptoteSlip = 2.0f;
+		Wheels[w].longitudalTireForceFunction.asymptoteValue = 0.6f;
+		Wheels[w].longitudalTireForceFunction.stiffnessFactor = Stiffness;
+		Wheels[w].localPose.t = Places[w];
+		Desc.shapes.pushBack( &Wheels[w] );
+	}
+	NxBodyDesc Body;
+	Body.mass = Mass;
+	Body.massSpaceInertia.set( 12.5796f * Mass / 7.8019f, 25.7483f * Mass / 7.8019f, 17.0408f * Mass / 7.8019f );
+	Body.angularDamping = 0.0f;
+	Body.linearDamping = 0.01f;
+	Body.maxAngularVelocity = 7.1906f;
+	Body.solverIterationCount = 8;
+	Body.sleepLinearVelocity = 0.0f;
+	Body.sleepAngularVelocity = 0.0f;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, bSettle ? 2.0f : 3.45f, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	NxWheelShape* All[3];
+	int Count = 0;
+	for( NxU32 i=0; i<Actor->getNbShapes() && Count<3; i++ )
+	{
+		NxShape* Shape = Actor->getShapes()[i];
+		if( Shape->getType() == NX_SHAPE_WHEEL )
+		{
+			All[Count++] = (NxWheelShape*)Shape;
+		}
+	}
+	for( int s=0; s<400 && bSettle; s++ )
+	{
+		Actor->wakeUp();
+		Step( Scene, StepLength );
+	}
+	if( bSettle )
+	{
+		printf( "hover.%s.rest 0 %.4f\n", Name, Actor->getGlobalPosition().y );
+	}
+	Actor->setLinearVelocity( NxVec3( Side, -Down, Ahead ) );
+	Actor->setAngularVelocity( NxVec3( 0.0f, Turn, 0.0f ) );
+	for( int s=1; s<=60; s++ )
+	{
+		Actor->wakeUp();
+		Step( Scene, StepLength );
+		const NxVec3 P = Actor->getGlobalPosition(), V = Actor->getLinearVelocity(), W = Actor->getAngularVelocity();
+		const NxMat33 M = Actor->getGlobalOrientation();
+		printf( "hover.%s.speed %d %.4f %.4f %.4f\n", Name, s, V.x, V.y, V.z );
+		printf( "hover.%s.turn %d %.4f %.4f %.4f\n", Name, s, W.x, W.y, W.z );
+		// (how high, and how it is turned: its forward axis against the world's, its side axis's height)
+		printf( "hover.%s.pose %d %.4f %.4f %.4f %.4f\n", Name, s, P.y, M.getColumn(2).x, M.getColumn(2).y, M.getColumn(0).y );
+		for( int w=0; w<Count; w++ )
+		{
+			NxWheelContactData Contact;
+			Contact.contactForce = Contact.lateralSlip = Contact.lateralImpulse = Contact.contactPosition = 0.0f;
+			NxShape* Hit = All[w]->getContact( Contact );
+			printf( "hover.%s.wheel%d %d %d %.4f %.2f %.3f %.4f\n", Name, w, s, Hit ? 1 : 0, Hit ? Contact.lateralSlip : 0.0f, Hit ? Contact.contactForce : 0.0f,
+				Hit ? Contact.lateralImpulse : 0.0f, Hit ? Contact.contactPosition : 0.0f );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseHover()
+{
+	//			name				ahead	side	down	turn	settle	stiffness	mass
+	RunHover( "land",				12.9f,	10.1f,	4.6f,	0.0f,	false,	20000.0f,	7.8019f );
+	RunHover( "land.straight",		12.9f,	0.0f,	4.6f,	0.0f,	false,	20000.0f,	7.8019f );
+	RunHover( "land.side",			0.0f,	10.1f,	4.6f,	0.0f,	false,	20000.0f,	7.8019f );
+	RunHover( "land.side.slow",		0.0f,	2.0f,	4.6f,	0.0f,	false,	20000.0f,	7.8019f );
+	RunHover( "land.gently",		12.9f,	10.1f,	1.0f,	0.0f,	false,	20000.0f,	7.8019f );
+	RunHover( "land.heavy",			12.9f,	10.1f,	4.6f,	0.0f,	false,	20000.0f,	78.019f );
+	RunHover( "land.soft.tire",		12.9f,	10.1f,	4.6f,	0.0f,	false,	1000.0f,	7.8019f );
+	RunHover( "rest.turn",			0.0f,	0.0f,	0.0f,	2.0f,	true,	20000.0f,	7.8019f );
+	RunHover( "rest.push",			0.0f,	1.0f,	0.0f,	0.0f,	true,	20000.0f,	7.8019f );
+	RunHover( "rest.push.hard",		0.0f,	5.0f,	0.0f,	0.0f,	true,	20000.0f,	7.8019f );
+	RunHover( "rest.slide",			6.0f,	2.0f,	0.0f,	0.0f,	true,	20000.0f,	7.8019f );
+	RunHover( "rest.slide.turn",	6.0f,	0.0f,	0.0f,	2.0f,	true,	20000.0f,	7.8019f );
+}
+
+/*-----------------------------------------------------------------------------
+	Two things in the same place: a body that finds itself inside another shape, and how the library takes them
+	apart. Kind 0: the body is made overlapping a static box by Depth. Kind 1: a kinematic capsule (a pawn's) is
+	put inside the body for Steps steps and then taken away (a driver getting in: the pawn is moved into the
+	vehicle before it stops colliding). Kind 2: the same with the capsule made there and released after.
+-----------------------------------------------------------------------------*/
+
+static void RunOverlap( const char* Name, int Kind, NxReal Depth, int Steps, NxReal Mass, NxReal Gravity, NxU32 Iterations )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -Gravity, 0.0f ) );
+	if( Gravity > 0.0f )
+	{
+		MakeGround( Scene );
+	}
+	NxActor* Capsule = NULL;
+	if( Kind == 0 )
+	{
+		NxBoxShapeDesc Wall;
+		Wall.dimensions.set( 2.0f, 2.0f, 2.0f );
+		NxActorDesc Desc;
+		Desc.shapes.pushBack( &Wall );
+		// (its face towards the body is Depth inside the body's side)
+		Desc.globalPose.t.set( 1.0f + 2.0f - Depth, 3.0f, 0.0f );
+		Scene->createActor( Desc );
+	}
+	else
+	{
+		NxCapsuleShapeDesc Shape;
+		Shape.radius = 0.42f;
+		Shape.height = 0.9f;
+		NxBodyDesc Moved;
+		Moved.flags |= NX_BF_KINEMATIC;
+		Moved.mass = 1.0f;
+		Moved.massSpaceInertia.set( 1.0f, 1.0f, 1.0f );
+		NxActorDesc Desc;
+		Desc.shapes.pushBack( &Shape );
+		Desc.body = &Moved;
+		Desc.density = 0.0f;
+		Desc.globalPose.t.set( 0.0f, 30.0f, 0.0f );
+		Capsule = Scene->createActor( Desc );
+	}
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.0f, 0.5f, 2.0f );
+	NxBodyDesc Body;
+	Body.mass = Mass;
+	Body.massSpaceInertia.set( Mass * 1.4f, Mass * 1.7f, Mass * 0.42f );
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = Iterations;
+	Body.sleepLinearVelocity = 0.0f;
+	Body.sleepAngularVelocity = 0.0f;
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, 3.0f, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	for( int s=1; s<=40; s++ )
+	{
+		if( Capsule )
+		{
+			// (inside the body, off its middle: Depth to the side, and ahead)
+			const NxVec3 In( Depth, 3.0f, 0.5f ), Away( 0.0f, 30.0f, 0.0f );
+			if( s <= Steps )
+			{
+				if( Kind == 1 ) Capsule->setGlobalPosition( In ); else Capsule->moveGlobalPosition( In );
+			}
+			else if( s == Steps + 1 )
+			{
+				Capsule->setGlobalPosition( Away );
+			}
+		}
+		Actor->wakeUp();
+		Step( Scene );
+		const NxVec3 P = Actor->getGlobalPosition(), V = Actor->getLinearVelocity(), W = Actor->getAngularVelocity();
+		printf( "overlap.%s.place %d %.4f %.4f %.4f %.4f\n", Name, s, P.x, P.y, P.z, Actor->getGlobalOrientation().getColumn(2).x );
+		printf( "overlap.%s.speed %d %.4f %.4f %.4f %.4f %.4f %.4f\n", Name, s, V.x, V.y, V.z, W.x, W.y, W.z );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+/** A box's eight corners as a cooked hull. */
+static NxConvexMesh* BoxHull( NxReal X, NxReal Y, NxReal Z )
+{
+	NxVec3 Corners[8];
+	for( int i=0; i<8; i++ )
+	{
+		Corners[i].set( ( i & 1 ) ? X : -X, ( i & 2 ) ? Y : -Y, ( i & 4 ) ? Z : -Z );
+	}
+	return CookHull( Corners, 8 );
+}
+
+/**
+ * The same overlap with hulls: a body (a box or a hull of the box's shape) made Depth inside a static thing (a box or
+ * such a hull), asleep for two steps and then woken, as a vehicle made inside a blocking volume is woken by its driver.
+ */
+static void RunSunk( const char* Name, bool bBodyHull, bool bWallHull, NxReal Depth, NxReal Mass, NxReal Gravity, bool bAsleep )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -Gravity, 0.0f ) );
+	NxBoxShapeDesc WallBox;
+	WallBox.dimensions.set( 2.0f, 2.0f, 2.0f );
+	NxConvexShapeDesc WallHull;
+	WallHull.meshData = bWallHull ? BoxHull( 2.0f, 2.0f, 2.0f ) : NULL;
+	{
+		NxActorDesc Desc;
+		Desc.shapes.pushBack( bWallHull ? (NxShapeDesc*)&WallHull : (NxShapeDesc*)&WallBox );
+		// (its face towards the body is Depth inside the body's side; turned a little, as nothing in a map is square to anything)
+		Desc.globalPose.t.set( 1.0f + 2.0f - Depth, 3.0f, 0.3f );
+		Desc.globalPose.M.rotY( 0.2f );
+		Scene->createActor( Desc );
+	}
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.0f, 0.5f, 2.0f );
+	NxConvexShapeDesc Hull;
+	Hull.meshData = bBodyHull ? BoxHull( 1.0f, 0.5f, 2.0f ) : NULL;
+	NxBodyDesc Body;
+	Body.mass = Mass;
+	Body.massSpaceInertia.set( Mass * 1.4f, Mass * 1.7f, Mass * 0.42f );
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = 8;
+	Body.sleepLinearVelocity = 0.0f;
+	Body.sleepAngularVelocity = 0.0f;
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( bBodyHull ? (NxShapeDesc*)&Hull : (NxShapeDesc*)&Box );
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, 3.0f, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	if( bAsleep )
+	{
+		Actor->putToSleep();
+	}
+	for( int s=1; s<=40; s++ )
+	{
+		if( !bAsleep || s > 2 )
+		{
+			Actor->wakeUp();
+		}
+		Step( Scene );
+		const NxVec3 P = Actor->getGlobalPosition(), V = Actor->getLinearVelocity(), W = Actor->getAngularVelocity();
+		printf( "sunk.%s.place %d %.4f %.4f %.4f %.4f\n", Name, s, P.x, P.y, P.z, Actor->getGlobalOrientation().getColumn(2).x );
+		printf( "sunk.%s.speed %d %.4f %.4f %.4f %.4f %.4f %.4f\n", Name, s, V.x, V.y, V.z, W.x, W.y, W.z );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseSunk()
+{
+	COOKING(NxInitCooking)( NULL, &GOutput );
+	//		name					body hull	wall hull	depth	mass	gravity	asleep
+	RunSunk( "box.box",				false,		false,		0.57f,	196.0f,	0.0f,	false );
+	RunSunk( "hull.box",			true,		false,		0.57f,	196.0f,	0.0f,	false );
+	RunSunk( "box.hull",			false,		true,		0.57f,	196.0f,	0.0f,	false );
+	RunSunk( "hull.hull",			true,		true,		0.57f,	196.0f,	0.0f,	false );
+	RunSunk( "hull.hull.shallow",	true,		true,		0.1f,	196.0f,	0.0f,	false );
+	RunSunk( "hull.hull.deep",		true,		true,		0.9f,	196.0f,	0.0f,	false );
+	RunSunk( "hull.hull.light",		true,		true,		0.57f,	8.0f,	0.0f,	false );
+	RunSunk( "hull.hull.woken",		true,		true,		0.57f,	196.0f,	0.0f,	true );
+	RunSunk( "hull.hull.falling",	true,		true,		0.57f,	196.0f,	20.8f,	true );
+}
+
+static void CaseOverlap()
+{
+	//			name					kind	depth	steps	mass	gravity	iterations
+	RunOverlap( "wall.shallow",			0,		0.1f,	0,		400.0f,	0.0f,	8 );
+	RunOverlap( "wall.deeper",			0,		0.3f,	0,		400.0f,	0.0f,	8 );
+	RunOverlap( "wall.deep",			0,		0.8f,	0,		400.0f,	0.0f,	8 );
+	RunOverlap( "wall.deep.light",		0,		0.8f,	0,		8.0f,	0.0f,	8 );
+	RunOverlap( "wall.deep.i4",			0,		0.8f,	0,		400.0f,	0.0f,	4 );
+	RunOverlap( "pawn.one.step",		1,		0.3f,	1,		196.0f,	0.0f,	8 );
+	RunOverlap( "pawn.two.steps",		1,		0.3f,	2,		196.0f,	0.0f,	8 );
+	RunOverlap( "pawn.five.steps",		1,		0.3f,	5,		196.0f,	0.0f,	8 );
+	RunOverlap( "pawn.middle",			1,		0.0f,	2,		196.0f,	0.0f,	8 );
+	RunOverlap( "pawn.light",			1,		0.3f,	2,		8.0f,	0.0f,	8 );
+	RunOverlap( "pawn.moved",			2,		0.3f,	2,		196.0f,	0.0f,	8 );
+}
+
+/*-----------------------------------------------------------------------------
+	A body that is kinematic for a while and then let go: what speed it has after. Kind 0: moved to a new place
+	each step (moveGlobalPosition) and then released; 1: put at a new place each step (setGlobalPosition) and
+	released; 2: a body that was moving, made kinematic and left where it is for some steps, then released;
+	3: moved and turned, released; 4: moved, held still for two steps, released.
+-----------------------------------------------------------------------------*/
+
+static void RunRelease( const char* Name, int Kind )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.0f, 0.5f, 2.0f );
+	NxBodyDesc Body;
+	Body.mass = 196.0f;
+	Body.massSpaceInertia.set( 274.0f, 333.0f, 82.0f );
+	Body.angularDamping = 0.0f;
+	Body.linearDamping = 0.0f;
+	Body.solverIterationCount = 8;
+	Body.sleepLinearVelocity = 0.0f;
+	Body.sleepAngularVelocity = 0.0f;
+	if( Kind == 2 )
+	{
+		Body.linearVelocity.set( 3.0f, 0.0f, 1.0f );
+		Body.angularVelocity.set( 0.0f, 1.0f, 0.0f );
+	}
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, 3.0f, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	if( Kind == 2 )
+	{
+		Step( Scene );
+	}
+	Actor->raiseBodyFlag( NX_BF_KINEMATIC );
+	for( int s=1; s<=12; s++ )
+	{
+		if( s <= 3 )
+		{
+			const NxVec3 To( 0.2f * (NxReal)s, 3.0f, 0.1f * (NxReal)s );
+			if( Kind == 0 || Kind == 3 || Kind == 4 )
+			{
+				Actor->moveGlobalPosition( To );
+				if( Kind == 3 )
+				{
+					NxMat33 Turned;
+					Turned.rotY( 0.05f * (NxReal)s );
+					Actor->moveGlobalOrientation( Turned );
+				}
+			}
+			else if( Kind == 1 )
+			{
+				Actor->setGlobalPosition( To );
+			}
+		}
+		if( s == ( Kind == 4 ? 6 : 4 ) )
+		{
+			Actor->clearBodyFlag( NX_BF_KINEMATIC );
+			Actor->wakeUp();
+		}
+		Step( Scene );
+		const NxVec3 P = Actor->getGlobalPosition(), V = Actor->getLinearVelocity(), W = Actor->getAngularVelocity();
+		printf( "release.%s %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f\n", Name, s, P.x, P.y, P.z, V.x, V.y, V.z, W.x, W.y, W.z );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseRelease()
+{
+	RunRelease( "moved", 0 );
+	RunRelease( "placed", 1 );
+	RunRelease( "was.moving", 2 );
+	RunRelease( "moved.turned", 3 );
+	RunRelease( "moved.held", 4 );
+}
+
+/*-----------------------------------------------------------------------------
+	A light body on the ground with a heavy one on it: a ragdoll's foot under the body. The heavy body is set
+	down on the light one (Kind 0), dropped on it from a little above (1), or hangs on it by a joint that lets
+	it turn (2: a ball joint, as an ankle is). How far the light body is pressed into the ground.
+-----------------------------------------------------------------------------*/
+
+/** Flat ground as the engine makes a terrain's: a height field of 17 x 17 samples a unit and a bit apart, its columns' scale negative. */
+static void MakeTerrain( NxScene* Scene )
+{
+	static NxHeightField* Field = NULL;
+	if( !Field )
+	{
+		static NxHeightFieldSample Samples[17 * 17];
+		memset( Samples, 0, sizeof(Samples) );
+		for( int i=0; i<17*17; i++ )
+		{
+			Samples[i].height = 0;
+			Samples[i].materialIndex0 = Samples[i].materialIndex1 = 0;
+			Samples[i].tessFlag = NX_HF_0TH_VERTEX_SHARED;
+		}
+		NxHeightFieldDesc Desc;
+		Desc.nbColumns = 17;
+		Desc.nbRows = 17;
+		Desc.samples = Samples;
+		Desc.sampleStride = sizeof(NxU32);
+		Desc.flags = NX_HF_NO_BOUNDARY_EDGES;
+		Field = GSdk->createHeightField( Desc );
+	}
+	NxHeightFieldShapeDesc Shape;
+	Shape.heightField = Field;
+	Shape.shapeFlags = NX_SF_FEATURE_INDICES | NX_SF_VISUALIZATION;
+	Shape.heightScale = 0.01f;
+	Shape.rowScale = 1.28f;
+	Shape.columnScale = -1.28f;
+	Shape.meshFlags = 0;
+	Shape.materialIndexHighBits = 0;
+	Shape.holeMaterial = 2;
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Shape );
+	// (the field's middle under the scene's origin: rows run along x, columns along -z)
+	Desc.globalPose.t.set( -8.0f * 1.28f, 0.0f, 8.0f * 1.28f );
+	Scene->createActor( Desc );
+}
+
+static void RunStack( const char* Name, int Kind, NxReal LightMass, NxReal HeavyMass, NxU32 Iterations, bool bTerrain = false )
+{
+	const NxReal StepLength = 0.018333f;
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 2 );
+	if( bTerrain )
+	{
+		MakeTerrain( Scene );
+	}
+	else
+	{
+		MakeGround( Scene );
+	}
+	NxBoxShapeDesc FootBox;
+	FootBox.dimensions.set( 0.12f, 0.1f, 0.19f );
+	NxBodyDesc FootBody;
+	FootBody.mass = LightMass;
+	FootBody.massSpaceInertia.set( LightMass * 0.02f, LightMass * 0.02f, LightMass * 0.01f );
+	FootBody.linearDamping = 0.01f;
+	FootBody.angularDamping = 2.0f;
+	FootBody.solverIterationCount = Iterations;
+	FootBody.sleepLinearVelocity = 0.0f;
+	FootBody.sleepAngularVelocity = 0.0f;
+	NxActorDesc FootDesc;
+	FootDesc.shapes.pushBack( &FootBox );
+	FootDesc.body = &FootBody;
+	FootDesc.density = 0.0f;
+	FootDesc.globalPose.t.set( 0.0f, 0.1f, 0.0f );
+	NxActor* Foot = Scene->createActor( FootDesc );
+	NxSphereShapeDesc Ball;
+	Ball.radius = 0.25f;
+	NxBodyDesc Heavy;
+	Heavy.mass = HeavyMass;
+	Heavy.massSpaceInertia.set( HeavyMass * 0.03f, HeavyMass * 0.03f, HeavyMass * 0.03f );
+	Heavy.linearDamping = 0.01f;
+	Heavy.angularDamping = 2.0f;
+	Heavy.solverIterationCount = Iterations;
+	Heavy.sleepLinearVelocity = 0.0f;
+	Heavy.sleepAngularVelocity = 0.0f;
+	NxActorDesc HeavyDesc;
+	HeavyDesc.shapes.pushBack( &Ball );
+	HeavyDesc.body = &Heavy;
+	HeavyDesc.density = 0.0f;
+	HeavyDesc.globalPose.t.set( 0.0f, Kind == 1 ? 0.75f : Kind == 2 ? 0.9f : 0.45f, 0.0f );
+	NxActor* Above = Scene->createActor( HeavyDesc );
+	if( Kind == 2 )
+	{
+		// the heavy body sits on a ball joint a little above the light one, and may swing only a little
+		NxD6JointDesc Joint;
+		Joint.actor[0] = Above;
+		Joint.actor[1] = Foot;
+		Joint.setGlobalAnchor( NxVec3( 0.0f, 0.3f, 0.0f ) );
+		Joint.setGlobalAxis( NxVec3( 0.0f, 1.0f, 0.0f ) );
+		Joint.xMotion = Joint.yMotion = Joint.zMotion = NX_D6JOINT_MOTION_LOCKED;
+		Joint.swing1Motion = Joint.swing2Motion = Joint.twistMotion = NX_D6JOINT_MOTION_LIMITED;
+		Joint.swing1Limit.value = Joint.swing2Limit.value = 0.3f;
+		Joint.twistLimit.low.value = -0.3f;
+		Joint.twistLimit.high.value = 0.3f;
+		Scene->createJoint( Joint );
+	}
+	if( Kind == 3 )
+	{
+		// (the heavy body alone, beside the light one)
+		Foot->setGlobalPosition( NxVec3( 3.0f, 0.1f, 0.0f ) );
+	}
+	if( Kind == 4 || Kind == 5 )
+	{
+		// (the light body alone, pressed by a force as heavy as the other body, at its middle or off it)
+		Above->setGlobalPosition( NxVec3( 3.0f, 0.45f, 0.0f ) );
+	}
+	for( int s=1; s<=80; s++ )
+	{
+		Foot->wakeUp();
+		Above->wakeUp();
+		if( Kind == 4 )
+		{
+			Foot->addForce( NxVec3( 0.0f, -HeavyMass * 20.8f, 0.0f ) );
+		}
+		if( Kind == 5 )
+		{
+			Foot->addForceAtLocalPos( NxVec3( 0.0f, -HeavyMass * 20.8f, 0.0f ), NxVec3( 0.05f, 0.1f, 0.08f ) );
+		}
+		Step( Scene, StepLength );
+		const NxVec3 A = Foot->getGlobalPosition(), B = Above->getGlobalPosition();
+		printf( "stack.%s %d %.4f %.4f %.4f %.4f\n", Name, s, A.y, Foot->getLinearVelocity().y, B.y, Above->getLinearVelocity().y );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+/*-----------------------------------------------------------------------------
+	From how far apart two things are held: a light box (or ball) put at a height above (or a depth in) the ground,
+	a plane or a terrain's height field, and pressed down hard for one step. A ground that holds it lets it come
+	down only by a share of the way to where it would rest; one that does not yet lets it fall freely.
+-----------------------------------------------------------------------------*/
+
+static void RunReach( const char* Name, bool bTerrain, bool bBall, NxReal Gap )
+{
+	const NxReal StepLength = 0.018333f;
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ), StepLength, 2 );
+	if( bTerrain )
+	{
+		MakeTerrain( Scene );
+	}
+	else
+	{
+		MakeGround( Scene );
+	}
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 0.12f, 0.1f, 0.19f );
+	NxSphereShapeDesc Ball;
+	Ball.radius = 0.1f;
+	NxBodyDesc Body;
+	Body.mass = 0.05f;
+	Body.massSpaceInertia.set( 0.001f, 0.001f, 0.0005f );
+	Body.solverIterationCount = 8;
+	Body.sleepLinearVelocity = 0.0f;
+	Body.sleepAngularVelocity = 0.0f;
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( bBall ? (NxShapeDesc*)&Ball : (NxShapeDesc*)&Box );
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	// (a little off the middle of a cell of the height field)
+	Desc.globalPose.t.set( 0.3f, 0.1f + Gap, 0.4f );
+	NxActor* Actor = Scene->createActor( Desc );
+	for( int s=1; s<=4; s++ )
+	{
+		Actor->wakeUp();
+		if( s == 1 )
+		{
+			Actor->addForce( NxVec3( 0.0f, -52.0f, 0.0f ) );
+		}
+		Step( Scene, StepLength );
+		printf( "reach.%s %d %.4f %.4f\n", Name, s, Actor->getGlobalPosition().y, Actor->getLinearVelocity().y );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseReach()
+{
+	static const NxReal Gaps[] = { 0.03f, 0.01f, 0.002f, 0.0f, -0.002f, -0.01f, -0.02f, -0.025f, -0.03f, -0.04f, -0.048f };
+	for( int i=0; i<(int)(sizeof(Gaps)/sizeof(Gaps[0])); i++ )
+	{
+		char Name[64];
+		const int Mm = (int)( Gaps[i] * 1000.0f + ( Gaps[i] < 0.0f ? -0.5f : 0.5f ) );
+		sprintf( Name, "plane.box.%s%d", Mm < 0 ? "in" : "out", Mm < 0 ? -Mm : Mm );
+		RunReach( Name, false, false, Gaps[i] );
+		sprintf( Name, "terrain.box.%s%d", Mm < 0 ? "in" : "out", Mm < 0 ? -Mm : Mm );
+		RunReach( Name, true, false, Gaps[i] );
+		sprintf( Name, "plane.ball.%s%d", Mm < 0 ? "in" : "out", Mm < 0 ? -Mm : Mm );
+		RunReach( Name, false, true, Gaps[i] );
+		sprintf( Name, "terrain.ball.%s%d", Mm < 0 ? "in" : "out", Mm < 0 ? -Mm : Mm );
+		RunReach( Name, true, true, Gaps[i] );
+	}
+}
+
+/*-----------------------------------------------------------------------------
+	A body that stands on two driven wheels at the back and on its own hull at the front (a skid: a box under its
+	nose), as a car stands whose front wheels hang over a hollow. Settled, then driven by a motor torque: how fast
+	it pulls away, with a skid that slides freely or one that rubs, with the clamped tire model or without.
+-----------------------------------------------------------------------------*/
+
+/** What the hull and the ground push each other with, and where they touch. */
+struct FSkidReport : public NxUserContactReport
+{
+	NxVec3	Force, Rub;
+	int		NumPoints;
+	NxVec3	Points[8];
+	NxReal	Depths[8], Forces[8];
+	virtual void onContactNotify( NxContactPair& Pair, NxU32 Events )
+	{
+		Force = Pair.sumNormalForce;
+		Rub = Pair.sumFrictionForce;
+		NumPoints = 0;
+		NxContactStreamIterator It( Pair.stream );
+		while( It.goNextPair() )
+		{
+			while( It.goNextPatch() )
+			{
+				while( It.goNextPoint() )
+				{
+					if( NumPoints < 8 )
+					{
+						Points[NumPoints] = It.getPoint();
+						Depths[NumPoints] = It.getSeparation();
+						Forces[NumPoints] = It.getPointNormalForce();
+						NumPoints++;
+					}
+				}
+			}
+		}
+	}
+};
+static FSkidReport GSkidReport;
+
+static void RunSkid( const char* Name, NxReal Torque, NxU32 Flags, NxReal SkidFriction, NxReal Mass, bool bFourWheels, NxU32 Iterations = 8, bool bBelly = false )
+{
+	const NxReal StepLength = 0.018333f;
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 2 );
+	MakeGround( Scene );
+	NxMaterialDesc Smooth;
+	Smooth.dynamicFriction = Smooth.staticFriction = SkidFriction;
+	Smooth.restitution = 0.0f;
+	NxMaterial* SkidMaterial = Scene->createMaterial( Smooth );
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.0f, 0.25f, 2.0f );
+	Box.localPose.t.set( 0.0f, 1.0f, 0.0f );
+	NxBoxShapeDesc Skid;
+	Skid.dimensions.set( 0.5f, 0.2f, 0.3f );
+	// (its underside a little above where the wheels would hold the nose: it carries the front)
+	Skid.localPose.t.set( 0.0f, bFourWheels ? -0.25f : -0.05f, 1.6f );
+	if( bBelly )
+	{
+		// (a body on four driven wheels whose belly rests on the ground between them and carries a part of it)
+		Skid.localPose.t.set( 0.0f, -0.494f, 0.0f );
+	}
+	Skid.materialIndex = SkidMaterial->getMaterialIndex();
+	NxWheelShapeDesc Wheels[4];
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	Desc.shapes.pushBack( &Skid );
+	const int NumWheels = bFourWheels ? 4 : 2;
+	for( int w=0; w<NumWheels; w++ )
+	{
+		Wheels[w].radius = 0.4f;
+		Wheels[w].suspensionTravel = 0.3f;
+		Wheels[w].suspension.spring = 1000.0f;
+		Wheels[w].suspension.damper = 60.0f;
+		Wheels[w].inverseWheelMass = 5.0f;
+		Wheels[w].wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR | Flags;
+		Wheels[w].lateralTireForceFunction.extremumSlip = 0.35f;
+		Wheels[w].lateralTireForceFunction.extremumValue = ( Flags & NX_WF_CLAMPED_FRICTION ) ? 6.8f : 0.85f;
+		Wheels[w].lateralTireForceFunction.asymptoteSlip = 1.4f;
+		Wheels[w].lateralTireForceFunction.asymptoteValue = ( Flags & NX_WF_CLAMPED_FRICTION ) ? 6.8f : 0.7f;
+		Wheels[w].lateralTireForceFunction.stiffnessFactor = ( Flags & NX_WF_CLAMPED_FRICTION ) ? 1000000.0f : 20000.0f;
+		Wheels[w].longitudalTireForceFunction.extremumSlip = 0.1f;
+		Wheels[w].longitudalTireForceFunction.extremumValue = ( Flags & NX_WF_CLAMPED_FRICTION ) ? 2.0f : 1.0f;
+		Wheels[w].longitudalTireForceFunction.asymptoteSlip = 2.0f;
+		Wheels[w].longitudalTireForceFunction.asymptoteValue = ( Flags & NX_WF_CLAMPED_FRICTION ) ? 1.2f : 0.6f;
+		Wheels[w].longitudalTireForceFunction.stiffnessFactor = ( Flags & NX_WF_CLAMPED_FRICTION ) ? 1000000.0f : 12000.0f;
+		Wheels[w].localPose.t.set( ( w & 1 ) ? 0.8f : -0.8f, 0.0f, ( w & 2 ) ? 1.5f : -1.5f );
+		Desc.shapes.pushBack( &Wheels[w] );
+	}
+	NxBodyDesc Body;
+	Body.mass = Mass;
+	Body.massSpaceInertia.set( Mass * 1.4f, Mass * 1.7f, Mass * 0.35f );
+	Body.massLocalPose.t.set( 0.0f, 0.3f, 0.0f );
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = Iterations;
+	Body.sleepLinearVelocity = 0.0f;
+	Body.sleepAngularVelocity = 0.0f;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, 0.75f, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	GSkidReport.Force.zero();
+	GSkidReport.Rub.zero();
+	GSkidReport.NumPoints = 0;
+	Scene->setUserContactReport( &GSkidReport );
+	Scene->setActorPairFlags( *Actor, *Scene->getActors()[0], NX_NOTIFY_ON_TOUCH | NX_NOTIFY_FORCES );
+	NxWheelShape* All[4];
+	int Count = 0;
+	for( NxU32 i=0; i<Actor->getNbShapes() && Count<4; i++ )
+	{
+		NxShape* Shape = Actor->getShapes()[i];
+		if( Shape->getType() == NX_SHAPE_WHEEL )
+		{
+			All[Count++] = (NxWheelShape*)Shape;
+		}
+	}
+	for( int s=0; s<300; s++ )
+	{
+		Actor->wakeUp();
+		Step( Scene, StepLength );
+	}
+	{
+		NxWheelContactData Contact;
+		Contact.contactForce = 0.0f;
+		All[0]->getContact( Contact );
+		printf( "skid.%s.rest 0 %.4f %.4f %.2f\n", Name, Actor->getGlobalPosition().y, Actor->getGlobalOrientation().getColumn(2).y, Contact.contactForce );
+		// (where the wheel stands on its travel, and how low the skid's two lower edges are)
+		const NxVec3 Front = Actor->getGlobalPose() * NxVec3( 0.0f, bBelly ? -0.694f : ( bFourWheels ? -0.45f : -0.25f ), bBelly ? 0.3f : 1.9f );
+		const NxVec3 Back = Actor->getGlobalPose() * NxVec3( 0.0f, bBelly ? -0.694f : ( bFourWheels ? -0.45f : -0.25f ), bBelly ? -0.3f : 1.3f );
+		printf( "skid.%s.stand 0 %.4f %.4f %.4f\n", Name, Contact.contactPosition, Front.y, Back.y );
+		// (what the other wheel of the pair carries, and whether the body turns as it stands)
+		NxWheelContactData Other;
+		Other.contactForce = 0.0f;
+		All[1]->getContact( Other );
+		printf( "skid.%s.pair 0 %.2f %.4f %.4f\n", Name, Other.contactForce, Actor->getAngularVelocity().y, Actor->getLinearVelocity().x );
+		// (what the hull carries)
+		printf( "skid.%s.hull 0 %.2f\n", Name, GSkidReport.Force.magnitude() );
+		// (PHYSCALL_TOUCH=1 lists the points: the 2.7 library reports the wheels' among them, and its hull's in the shape's own order)
+		for( int p=0; getenv( "PHYSCALL_TOUCH" ) && p<GSkidReport.NumPoints; p++ )
+		{
+			fprintf( stderr, "TOUCH skid.%s %d at %.4f %.4f depth %.4f force %.2f\n", Name, p, GSkidReport.Points[p].x, GSkidReport.Points[p].z, GSkidReport.Depths[p], GSkidReport.Forces[p] );
+		}
+	}
+	for( int s=1; s<=40; s++ )
+	{
+		for( int w=0; w<Count; w++ )
+		{
+			if( bBelly || All[w]->getLocalPosition().z < 0.0f )
+			{
+				All[w]->setMotorTorque( Torque * ( s < 10 ? 0.1f * (NxReal)s : 1.0f ) );
+			}
+		}
+		Actor->wakeUp();
+		Step( Scene, StepLength );
+		const NxVec3 V = Actor->getLinearVelocity(), W = Actor->getAngularVelocity();
+		NxWheelContactData Contact;
+		Contact.contactForce = Contact.longitudalSlip = Contact.longitudalImpulse = 0.0f;
+		NxShape* Hit = All[0]->getContact( Contact );
+		printf( "skid.%s.body %d %.4f %.4f %.4f %.4f\n", Name, s, V.z, V.y, W.x, Actor->getGlobalPosition().y );
+		printf( "skid.%s.wheel %d %.4f %.4f %.3f %.2f\n", Name, s, All[0]->getAxleSpeed(), Hit ? Contact.longitudalSlip : 0.0f, Hit ? Contact.longitudalImpulse : 0.0f, Hit ? Contact.contactForce : 0.0f );
+		// (what the hull is held up with, as a size: the two libraries sign it differently)
+		printf( "skid.%s.held %d %.2f\n", Name, s, GSkidReport.Force.magnitude() );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+/*-----------------------------------------------------------------------------
+	A car at rest: a body with a Scorpion's mass, inertia, centre of mass and wheels (the clamped tire model, weak
+	springs with little damping, as the game gives them), dropped a little and left standing for six seconds, with
+	the brake the game holds a standing car with or without it. Whether it comes to rest or keeps rocking on its
+	springs, and how fast it then creeps.
+-----------------------------------------------------------------------------*/
+
+static void RunRock( const char* Name, NxReal Brake, NxReal Drop, NxU32 Flags, NxReal Damper, NxReal RiseAhead = 0.0f, NxReal RiseAside = 0.0f )
+{
+	const NxReal StepLength = 0.018333f;
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 2 );
+	{
+		// (ground that rises ahead of the car or to its side by so much per unit)
+		NxPlaneShapeDesc Plane;
+		Plane.normal.set( -RiseAside, 1.0f, -RiseAhead );
+		Plane.normal.normalize();
+		Plane.d = 0.0f;
+		NxActorDesc GroundDesc;
+		GroundDesc.shapes.pushBack( &Plane );
+		Scene->createActor( GroundDesc );
+	}
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.4f, 0.3f, 1.7f );
+	Box.localPose.t.set( 0.0f, 1.2f, -0.9f );
+	NxWheelShapeDesc Wheels[4];
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	for( int w=0; w<4; w++ )
+	{
+		const bool bFront = ( w & 2 ) != 0;
+		Wheels[w].radius = 0.54f;
+		Wheels[w].suspensionTravel = 0.8f;
+		Wheels[w].suspension.spring = 100.0f;
+		Wheels[w].suspension.damper = Damper;
+		Wheels[w].suspension.targetValue = 0.1f;
+		Wheels[w].inverseWheelMass = 5.0f;
+		Wheels[w].wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR | Flags;
+		Wheels[w].lateralTireForceFunction.extremumSlip = 0.35f;
+		Wheels[w].lateralTireForceFunction.extremumValue = bFront ? 8.1f : 6.8062f;
+		Wheels[w].lateralTireForceFunction.asymptoteSlip = 1.4f;
+		Wheels[w].lateralTireForceFunction.asymptoteValue = bFront ? 8.1f : 6.8062f;
+		Wheels[w].lateralTireForceFunction.stiffnessFactor = 1000000.0f;
+		Wheels[w].longitudalTireForceFunction.extremumSlip = 0.1f;
+		Wheels[w].longitudalTireForceFunction.extremumValue = 2.0f;
+		Wheels[w].longitudalTireForceFunction.asymptoteSlip = 2.0f;
+		Wheels[w].longitudalTireForceFunction.asymptoteValue = 1.2f;
+		Wheels[w].longitudalTireForceFunction.stiffnessFactor = 1000000.0f;
+		Wheels[w].localPose.t.set( ( w & 1 ) ? -1.4386f : 1.4386f, -0.22f, bFront ? 0.437f : -2.2954f );
+		Desc.shapes.pushBack( &Wheels[w] );
+	}
+	NxBodyDesc Body;
+	Body.mass = 26.0777f;
+	Body.massSpaceInertia.set( 49.3326f, 76.5189f, 36.8273f );
+	Body.massLocalPose.t.set( 0.0f, -0.864f, -0.96f );
+	Body.linearDamping = 0.01f;
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = 8;
+	Body.sleepLinearVelocity = 0.0f;
+	Body.sleepAngularVelocity = 0.0f;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, 1.25f + Drop, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	NxWheelShape* All[4];
+	int Count = 0;
+	for( NxU32 i=0; i<Actor->getNbShapes() && Count<4; i++ )
+	{
+		NxShape* Shape = Actor->getShapes()[i];
+		if( Shape->getType() == NX_SHAPE_WHEEL )
+		{
+			All[Count++] = (NxWheelShape*)Shape;
+		}
+	}
+	for( int s=1; s<=330; s++ )
+	{
+		for( int w=0; w<Count; w++ )
+		{
+			All[w]->setBrakeTorque( Brake );
+		}
+		Actor->wakeUp();
+		Step( Scene, StepLength );
+		if( s % 5 == 0 )
+		{
+			const NxVec3 V = Actor->getLinearVelocity(), W = Actor->getAngularVelocity();
+			NxWheelContactData Back, Front;
+			Back.contactForce = Front.contactForce = 0.0f;
+			NxShape* HitBack = All[0]->getContact( Back );
+			NxShape* HitFront = All[2]->getContact( Front );
+			printf( "rock.%s %d %.4f %.4f %.4f %.4f %.2f %.2f\n", Name, s, V.z, V.y, W.x, Actor->getGlobalPosition().y, HitBack ? Back.contactForce : 0.0f, HitFront ? Front.contactForce : 0.0f );
+			// (what a rear tire reports while the car stands: its slips and what it gives along and across)
+			printf( "rock.%s.tire %d %.4f %.4f %.4f %.4f %.4f\n", Name, s, HitBack ? Back.longitudalSlip : 0.0f, HitBack ? Back.lateralSlip : 0.0f,
+				HitBack ? Back.longitudalImpulse : 0.0f, HitBack ? Back.lateralImpulse : 0.0f, V.x );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseRock()
+{
+	//		name				brake	dropped	flags						damper
+	RunRock( "braked",			5.0f,	0.3f,	NX_WF_CLAMPED_FRICTION,		3.0f );
+	RunRock( "free",			0.0f,	0.3f,	NX_WF_CLAMPED_FRICTION,		3.0f );
+	RunRock( "braked.gently",	5.0f,	0.05f,	NX_WF_CLAMPED_FRICTION,		3.0f );
+	RunRock( "braked.damped",	5.0f,	0.3f,	NX_WF_CLAMPED_FRICTION,		30.0f );
+	RunRock( "braked.soft",		5.0f,	0.3f,	0,							3.0f );
+	// (on ground that is not level: a twentieth and a fifth up ahead, a twentieth and a tenth up to one side, both)
+	RunRock( "uphill",			5.0f,	0.3f,	NX_WF_CLAMPED_FRICTION,		3.0f,	0.05f,	0.0f );
+	RunRock( "uphill.steep",	5.0f,	0.4f,	NX_WF_CLAMPED_FRICTION,		3.0f,	0.2f,	0.0f );
+	RunRock( "downhill",		5.0f,	0.3f,	NX_WF_CLAMPED_FRICTION,		3.0f,	-0.05f,	0.0f );
+	RunRock( "aslant",			5.0f,	0.3f,	NX_WF_CLAMPED_FRICTION,		3.0f,	0.0f,	0.05f );
+	RunRock( "aslant.more",		5.0f,	0.3f,	NX_WF_CLAMPED_FRICTION,		3.0f,	0.0f,	0.1f );
+	RunRock( "askew",			5.0f,	0.3f,	NX_WF_CLAMPED_FRICTION,		3.0f,	0.03f,	0.04f );
+	RunRock( "askew.free",		0.0f,	0.3f,	NX_WF_CLAMPED_FRICTION,		3.0f,	0.03f,	0.04f );
+}
+
+static void CaseSkid()
+{
+	//			name					torque	flags						skid friction	mass	four wheels
+	RunSkid( "clamped.smooth",			8.0f,	NX_WF_CLAMPED_FRICTION,		0.0f,			26.0f,	false );
+	RunSkid( "clamped.rough",			8.0f,	NX_WF_CLAMPED_FRICTION,		0.5f,			26.0f,	false );
+	RunSkid( "clamped.smooth.heavy",	80.0f,	NX_WF_CLAMPED_FRICTION,		0.0f,			400.0f,	false );
+	RunSkid( "soft.smooth",				8.0f,	0,							0.0f,			26.0f,	false );
+	RunSkid( "soft.rough",				8.0f,	0,							0.5f,			26.0f,	false );
+	RunSkid( "clamped.four.wheels",		8.0f,	NX_WF_CLAMPED_FRICTION,		0.0f,			26.0f,	true );
+	// (the rubbing skid with fewer and with more solver iterations for the body)
+	RunSkid( "clamped.rough.few",		8.0f,	NX_WF_CLAMPED_FRICTION,		0.5f,			26.0f,	false,	4 );
+	RunSkid( "clamped.rough.many",		8.0f,	NX_WF_CLAMPED_FRICTION,		0.5f,			26.0f,	false,	16 );
+	RunSkid( "soft.rough.few",			8.0f,	0,							0.5f,			26.0f,	false,	4 );
+	RunSkid( "soft.rough.many",			8.0f,	0,							0.5f,			26.0f,	false,	16 );
+	RunSkid( "soft.smooth.few",			8.0f,	0,							0.0f,			26.0f,	false,	4 );
+	RunSkid( "soft.smooth.many",		8.0f,	0,							0.0f,			26.0f,	false,	16 );
+	RunSkid( "belly.clamped.smooth",	4.0f,	NX_WF_CLAMPED_FRICTION,		0.0f,			26.0f,	true,	8,	true );
+	RunSkid( "belly.clamped.rough",		4.0f,	NX_WF_CLAMPED_FRICTION,		0.5f,			26.0f,	true,	8,	true );
+	RunSkid( "belly.soft.smooth",		4.0f,	0,							0.0f,			26.0f,	true,	8,	true );
+	RunSkid( "belly.soft.rough",		4.0f,	0,							0.5f,			26.0f,	true,	8,	true );
+}
+
+static void CaseStack()
+{
+	//			name				kind	light	heavy	iterations
+	RunStack( "set.equal",			0,		0.05f,	0.05f,	8 );
+	RunStack( "set.ten",			0,		0.05f,	0.5f,	8 );
+	RunStack( "set.fifty",			0,		0.05f,	2.5f,	8 );
+	RunStack( "set.fifty.i4",		0,		0.05f,	2.5f,	4 );
+	RunStack( "dropped.ten",		1,		0.05f,	0.5f,	8 );
+	RunStack( "dropped.fifty",		1,		0.05f,	2.5f,	8 );
+	RunStack( "jointed.ten",		2,		0.05f,	0.5f,	8 );
+	RunStack( "jointed.fifty",		2,		0.05f,	2.5f,	8 );
+	// the same on a terrain's height field
+	RunStack( "terrain.equal",		0,		0.05f,	0.05f,	8, true );
+	RunStack( "terrain.fifty",		0,		0.05f,	2.5f,	8, true );
+	RunStack( "terrain.dropped",	1,		0.05f,	2.5f,	8, true );
+	RunStack( "terrain.jointed",	2,		0.05f,	2.5f,	8, true );
+	RunStack( "terrain.ball",		3,		0.05f,	2.5f,	8, true );
+	RunStack( "terrain.pressed",	4,		0.05f,	2.5f,	8, true );
+	RunStack( "terrain.pressed.off",5,		0.05f,	2.5f,	8, true );
+	RunStack( "plane.ball",			3,		0.05f,	2.5f,	8 );
+	RunStack( "plane.pressed",		4,		0.05f,	2.5f,	8 );
+	RunStack( "plane.pressed.off",	5,		0.05f,	2.5f,	8 );
+}
+
 static void CaseStand()
 {
 	RunStand( "one.slab",		0, 8 );
@@ -2617,7 +3779,9 @@ static const FCase GCases[] =
 	{ "wheel",		CaseWheel },
 	{ "tire",		CaseTire },
 	{ "contact",	CaseContact },
+	{ "rub",		CaseRub },
 	{ "strike",		CaseStrike },
+	{ "hullbox",	CaseHullBox },
 	{ "mass",		CaseMass },
 	{ "sliver",		CaseSliver },
 	{ "flat",		CaseFlat },
@@ -2629,6 +3793,14 @@ static const FCase GCases[] =
 	{ "perch",		CasePerch },
 	{ "near",		CaseNear },
 	{ "stand",		CaseStand },
+	{ "stack",		CaseStack },
+	{ "skid",		CaseSkid },
+	{ "rock",		CaseRock },
+	{ "reach",		CaseReach },
+	{ "release",	CaseRelease },
+	{ "overlap",	CaseOverlap },
+	{ "sunk",		CaseSunk },
+	{ "hover",		CaseHover },
 };
 
 int main( int argc, char** argv )

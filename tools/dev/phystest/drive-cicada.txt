@@ -1,0 +1,22 @@
+# The Cicada driven by the player in its seat (PHYSTEST_CLIENT=1), so that everything is as in a game: the
+# driver gets in, the wheels go from parked to driven, the engine starts. Made on open, nearly level terrain south
+# of a vehicle factory's pad in vCTF-Sandstorm, east of the factory's own vehicle, left to settle, then a short
+# course that stays on that terrain (the map has no longer stretch without something standing in it):
+# up, ahead with a turn of the view each way, back, and down to the ground.
+1.0 player A
+1.5 console God
+2.0 console TELEPORT -7300 -5815 60 0
+2.6 look 49152 0
+3.0 ride UTGameContent.UTVehicle_Cicada_Content 200 220
+7.0 hold SpaceBar
+7.8 release SpaceBar
+7.8 hold W
+8.1 look 52152 0
+8.4 look 46152 0
+8.7 look 49152 0
+8.7 release W
+8.7 hold S
+9.5 release S
+9.7 hold C
+12.7 release C
+15.0 quit

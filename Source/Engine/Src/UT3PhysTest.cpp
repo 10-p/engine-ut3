@@ -255,6 +255,64 @@ static void PhysTestRun( FPhysTestCommand& Command )
 			}
 		}
 	}
+	else if( T(0) == TEXT("shapes") && T.Num() >= 3 )
+	{
+#if WITH_NOVODEX
+		// What the library holds around a tagged actor: every shape of its own body, and every shape of another
+		// actor whose bounds are within so many units of it (kind, bounds in Unreal units, group, the four words
+		// of its mask, flags, skin width, and whether the pair with the tagged body's first shape is switched off).
+		FPhysTestActor* Entry = PhysTestFind( T(1) );
+		const FLOAT Radius = appAtof(*T(2)) * U2PScale;
+		NxActor* Mine = (Entry && Entry->Actor && Entry->Actor->CollisionComponent) ? Entry->Actor->CollisionComponent->GetNxActor() : NULL;
+		if( Mine )
+		{
+			NxScene& Scene = Mine->getScene();
+			const NxVec3 At = Mine->getGlobalPosition();
+			for( NxU32 a=0; a<Scene.getNbActors(); a++ )
+			{
+				NxActor* Other = Scene.getActors()[a];
+				for( NxU32 i=0; i<Other->getNbShapes(); i++ )
+				{
+					NxShape* Shape = Other->getShapes()[i];
+					NxBounds3 Bounds;
+					Shape->getWorldBounds( Bounds );
+					const UBOOL bNear = Bounds.min.x - Radius < At.x && At.x < Bounds.max.x + Radius && Bounds.min.y - Radius < At.y && At.y < Bounds.max.y + Radius
+						&& Bounds.min.z - Radius < At.z && At.z < Bounds.max.z + Radius;
+					if( Other != Mine && ( !bNear || Shape->getType() == NX_SHAPE_WHEEL ) )
+					{
+						continue;
+					}
+					const NxGroupsMask Mask = Shape->getGroupsMask();
+					const TCHAR* Kind = Shape->isPlane() ? TEXT("plane") : Shape->isBox() ? TEXT("box") : Shape->isSphere() ? TEXT("sphere") : Shape->isCapsule() ? TEXT("capsule")
+						: Shape->isConvexMesh() ? TEXT("hull") : Shape->isTriangleMesh() ? TEXT("mesh") : Shape->isHeightField() ? TEXT("heightfield") : Shape->getType() == NX_SHAPE_WHEEL ? TEXT("wheel") : TEXT("other");
+					// (in parts: the Windows build's Printf takes only so many arguments)
+					FString Line = FString::Printf( TEXT("H %s %s %s %.0f %.0f %.0f to %.0f %.0f %.0f"), *Entry->Tag, Other == Mine ? TEXT("own") : Other->isDynamic() ? TEXT("dynamic") : TEXT("static"), Kind,
+						Bounds.min.x * P2UScale, Bounds.min.y * P2UScale, Bounds.min.z * P2UScale, Bounds.max.x * P2UScale, Bounds.max.y * P2UScale, Bounds.max.z * P2UScale );
+					Line += FString::Printf( TEXT(" group %i mask %08x %08x %08x %08x flags %x skin %.4f"), (INT)Shape->getGroup(), (UINT)Mask.bits0, (UINT)Mask.bits1, (UINT)Mask.bits2, (UINT)Mask.bits3,
+						(UINT)( (Shape->getFlag(NX_SF_DISABLE_COLLISION) ? 1 : 0) | (Shape->getFlag(NX_SF_DISABLE_RAYCASTING) ? 2 : 0) | (Shape->getFlag(NX_SF_DISABLE_RESPONSE) ? 4 : 0) ), Shape->getSkinWidth() );
+					Line += FString::Printf( TEXT(" actor group %i flags %x%s"), (INT)Other->getGroup(),
+						(UINT)( (Other->readActorFlag(NX_AF_DISABLE_COLLISION) ? 1 : 0) | (Other->readActorFlag(NX_AF_DISABLE_RESPONSE) ? 2 : 0) ),
+						( Other != Mine && Mine->getNbShapes() && ( Scene.getShapePairFlags( *Mine->getShapes()[0], *Shape ) & NX_IGNORE_PAIR ) ) ? TEXT(" pair ignored") : TEXT("") );
+					if( Shape->isBox() )
+					{
+						// (a box as it stands: half sizes, middle and axes, in the library's units)
+						const NxVec3 D = Shape->isBox()->getDimensions(), C = Shape->getGlobalPosition();
+						const NxMat33 M = Shape->getGlobalOrientation();
+						Line += FString::Printf( TEXT(" | half %.4f %.4f %.4f at %.4f %.4f %.4f"), D.x, D.y, D.z, C.x, C.y, C.z );
+						Line += FString::Printf( TEXT(" axes %.4f %.4f %.4f, %.4f %.4f %.4f, %.4f %.4f %.4f"), M.getColumn(0).x, M.getColumn(0).y, M.getColumn(0).z,
+							M.getColumn(1).x, M.getColumn(1).y, M.getColumn(1).z, M.getColumn(2).x, M.getColumn(2).y, M.getColumn(2).z );
+					}
+					PhysTestWrite( Line );
+				}
+			}
+			{
+				const NxVec3 C = Mine->getCMassGlobalPosition(), P = Mine->getGlobalPosition();
+				PhysTestWrite( FString::Printf( TEXT("H %s body at %.4f %.4f %.4f centre of mass %.4f %.4f %.4f"), *Entry->Tag, P.x, P.y, P.z, C.x, C.y, C.z ) );
+			}
+			debugf( TEXT("PhysTest: shapes around %s written"), *T(1) );
+		}
+#endif
+	}
 	else if( T(0) == TEXT("drive") && T.Num() >= 4 )
 	{
 		FPhysTestActor* Entry = PhysTestFind( T(1) );
@@ -599,6 +657,27 @@ void UT3PhysTestTick()
 		ASVehicle* Vehicle = Cast<ASVehicle>( Actor );
 		if( Vehicle )
 		{
+			// What the game's own vehicle code works with this frame (V): the speed ahead it reads, what the
+			// driver asks, and the throttle the simulation object has ramped to (a property of the game's class,
+			// read by name).
+			{
+				FLOAT ActualThrottle = 0.f;
+				UBOOL bForce = FALSE, bForced = FALSE;
+				if( Vehicle->SimObj )
+				{
+					UFloatProperty* Throttle = FindField<UFloatProperty>( Vehicle->SimObj->GetClass(), TEXT("ActualThrottle") );
+					UBoolProperty* Force = FindField<UBoolProperty>( Vehicle->SimObj->GetClass(), TEXT("bForceThrottle") );
+					UBoolProperty* Forced = FindField<UBoolProperty>( Vehicle->SimObj->GetClass(), TEXT("bHasForcedThrottle") );
+					if( Throttle )
+					{
+						ActualThrottle = *(FLOAT*)((BYTE*)Vehicle->SimObj + Throttle->Offset);
+					}
+					bForce = Force && (*(BITFIELD*)((BYTE*)Vehicle->SimObj + Force->Offset) & Force->BitMask);
+					bForced = Forced && (*(BITFIELD*)((BYTE*)Vehicle->SimObj + Forced->Offset) & Forced->BitMask);
+				}
+				PhysTestWrite( FString::Printf( TEXT("V %i %.4f %s ahead %.5f gas %.3f brake %.3f steer %.3f throttle %.5f %i %i driving %i"), GPhysTestFrame, Time, *Entry.Tag,
+					Vehicle->ForwardVel, Vehicle->OutputGas, Vehicle->OutputBrake, Vehicle->OutputSteering, ActualThrottle, bForce ? 1 : 0, bForced ? 1 : 0, Vehicle->bDriving ? 1 : 0 ) );
+			}
 			for( INT w=0; w<Vehicle->Wheels.Num(); w++ )
 			{
 				USVehicleWheel* Wheel = Vehicle->Wheels(w);
@@ -608,6 +687,59 @@ void UT3PhysTestTick()
 						Wheel->bWheelOnGround ? 1 : 0, Wheel->SuspensionPosition, Wheel->SpinVel, Wheel->LongSlipRatio, Wheel->LatSlipAngle,
 						Wheel->ContactForce, Wheel->LongImpulse, Wheel->LatImpulse, Wheel->DesiredSuspensionPosition,
 						Wheel->MotorTorque, Wheel->BrakeTorque, Wheel->Steer ) );
+#if WITH_NOVODEX
+					// Once per vehicle: every wheel as the library was given it (D), and the scene's timing (T).
+					// (again whenever the tires' stiffness changes: parked, driven, the hand brake)
+					static AActor* WheelsWritten = NULL;
+					static FLOAT StiffnessWritten = -1.f;
+					const FLOAT StiffnessNow = Wheel->GetNxWheelShape() ? Wheel->GetNxWheelShape()->getLateralTireForceFunction().stiffnessFactor + 3.f * Wheel->GetNxWheelShape()->getLongitudalTireForceFunction().stiffnessFactor : -1.f;
+					if( w == 0 && Wheel->GetNxWheelShape() && ( WheelsWritten != Actor || StiffnessWritten != StiffnessNow ) )
+					{
+						WheelsWritten = Actor;
+						StiffnessWritten = StiffnessNow;
+						NxReal MaxStep = 0.f;
+						NxU32 MaxIter = 0;
+						NxTimeStepMethod Method = NX_TIMESTEP_FIXED;
+						Wheel->GetNxWheelShape()->getActor().getScene().getTiming( MaxStep, MaxIter, Method );
+						PhysTestWrite( FString::Printf( TEXT("T %s at %.4f step %.6f iterations %i method %i body iterations %i"), *Entry.Tag, Time, MaxStep, (INT)MaxIter, (INT)Method,
+							(INT)Wheel->GetNxWheelShape()->getActor().getSolverIterationCount() ) );
+						for( INT d=0; d<Vehicle->Wheels.Num(); d++ )
+						{
+							NxWheelShape* Each = Vehicle->Wheels(d) ? Vehicle->Wheels(d)->GetNxWheelShape() : NULL;
+							if( Each )
+							{
+								NxWheelShapeDesc Desc;
+								Each->saveToDesc( Desc );
+								FString Line = FString::Printf( TEXT("D %s %i at %.4f %.4f %.4f radius %.4f travel %.4f spring %.3f %.3f %.4f invmass %.5f flags %u"),
+									*Entry.Tag, d, Desc.localPose.t.x, Desc.localPose.t.y, Desc.localPose.t.z, Desc.radius, Desc.suspensionTravel,
+									Desc.suspension.spring, Desc.suspension.damper, Desc.suspension.targetValue, Desc.inverseWheelMass, (UINT)Desc.wheelFlags );
+								Line += FString::Printf( TEXT(" lat %.4f %.4f %.4f %.4f %.2f long %.4f %.4f %.4f %.4f %.2f"),
+									Desc.lateralTireForceFunction.extremumSlip, Desc.lateralTireForceFunction.extremumValue, Desc.lateralTireForceFunction.asymptoteSlip,
+									Desc.lateralTireForceFunction.asymptoteValue, Desc.lateralTireForceFunction.stiffnessFactor,
+									Desc.longitudalTireForceFunction.extremumSlip, Desc.longitudalTireForceFunction.extremumValue, Desc.longitudalTireForceFunction.asymptoteSlip,
+									Desc.longitudalTireForceFunction.asymptoteValue, Desc.longitudalTireForceFunction.stiffnessFactor );
+								PhysTestWrite( Line );
+							}
+						}
+					}
+					// What the wheel's ray met, as the library says it: the point and the ground's normal (in the
+					// library's units and axes), how far along the ray, and the shape's kind.
+					NxWheelShape* Shape = Wheel->GetNxWheelShape();
+					if( Shape )
+					{
+						NxWheelContactData Met;
+						Met.contactPosition = 0.f;
+						Met.contactForce = 0.f;
+						NxShape* Other = Shape->getContact( Met );
+						if( Other )
+						{
+							PhysTestWrite( FString::Printf( TEXT("C %i %.4f %s %i %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.2f %s"), GPhysTestFrame, Time, *Entry.Tag, w,
+								Met.contactPoint.x, Met.contactPoint.y, Met.contactPoint.z, Met.contactNormal.x, Met.contactNormal.y, Met.contactNormal.z,
+								Met.contactPosition, Met.contactForce,
+								Other->isPlane() ? TEXT("plane") : Other->isBox() ? TEXT("box") : Other->isConvexMesh() ? TEXT("hull") : Other->isTriangleMesh() ? TEXT("mesh") : Other->isHeightField() ? TEXT("heightfield") : TEXT("other") ) );
+						}
+					}
+#endif
 				}
 			}
 			if( Entry.bDrive )

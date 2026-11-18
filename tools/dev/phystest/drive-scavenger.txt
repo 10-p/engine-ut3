@@ -1,0 +1,22 @@
+# The Scavenger driven by the player in its seat (PHYSTEST_CLIENT=1), so that everything is as in a game: the
+# driver gets in, the wheels go from parked to driven, the engine starts. Made on open, nearly level terrain south
+# of a vehicle factory's pad in vCTF-Sandstorm, east of the factory's own vehicle, left to settle, then a short
+# course that stays on that terrain (the map has no longer stretch without something standing in it):
+# ahead with a turn of the view each way, back to a stand, a jump, a duck.
+1.0 player A
+1.5 console God
+2.0 console TELEPORT -7300 -5815 60 0
+2.6 look 49152 0
+3.0 ride UTGameContent.UTVehicle_Scavenger_Content 200 220
+7.0 hold W
+7.3 look 52152 0
+7.6 look 46152 0
+7.9 look 49152 0
+7.9 release W
+7.9 hold S
+8.8 release S
+9.4 hold SpaceBar
+9.8 release SpaceBar
+10.2 hold C
+10.8 release C
+12.5 quit
