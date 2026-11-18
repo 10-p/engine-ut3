@@ -118,17 +118,42 @@ if(WIN32 AND UT3_WITH_D3D9)
   target_link_libraries(d3dx9 INTERFACE ${CMAKE_CURRENT_BINARY_DIR}/d3dx9_35.lib d3d9 dxguid)
 endif()
 
-# PhysX 2.7.2 (Windows reference build): AGEIA's headers and libraries from Epic's 2007 drop; see PhysX2/README.md.
-# The double-buffered scene wrapper (Nxd) is in no drop, so it is switched off.
+# PhysX 2.7 (Windows reference build); see PhysX2/README.md. With the PhysX 2.7.3 SDK's headers at
+# UT3_PHYSX273_SDK (not in the repository) the build is 2.7.3, the version the retail game ships, linked through
+# import libraries made from that game's DLLs (PhysX2/def273); without them it is 2.7.2, AGEIA's headers and
+# libraries from Epic's 2007 drop. The double-buffered scene wrapper (Nxd) is in no drop, so it is switched off.
+set(UT3_PHYSX273_SDK "${CMAKE_SOURCE_DIR}/../.cache/physx273/linux/root/usr/include/PhysX/v2.7.3/SDKs" CACHE PATH
+  "the PhysX 2.7.3 SDK's SDKs folder (headers), for the Windows reference build")
 if(WIN32 AND UT3_WITH_PHYSX2)
   add_library(physx2 INTERFACE)
-  foreach(_c Foundation Physics Cooking NxCharacter PhysXLoader Quickload)
-    target_include_directories(physx2 SYSTEM INTERFACE PhysX2/${_c}/include)
-  endforeach()
   target_compile_definitions(physx2 INTERFACE SUPPORT_DOUBLE_BUFFERING=0)
-  foreach(_l PhysXLoader NxCooking NxCharacter NxQuickLoad)
-    target_link_libraries(physx2 INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/PhysX2/lib/win32/${_l}.lib)
-  endforeach()
+  if(EXISTS "${UT3_PHYSX273_SDK}/Physics/include/NxPhysics.h")
+    set(UT3_PHYSX2_VERSION 2.7.3 CACHE INTERNAL "the PhysX 2 the Windows reference build is linked with")
+    # (NxQuickLoad, a faster way to make convex meshes from cooked data, is a static library of the 2007 drop
+    # built for 2.7.2; the meshes are the same made the ordinary way)
+    target_compile_definitions(physx2 INTERFACE USE_QUICKLOAD_CONVEX=0)
+    target_include_directories(physx2 SYSTEM INTERFACE ${UT3_PHYSX273_SDK}/Foundation/include ${UT3_PHYSX273_SDK}/Physics/include
+      ${UT3_PHYSX273_SDK}/Cooking/Include ${UT3_PHYSX273_SDK}/NxCharacter/include ${UT3_PHYSX273_SDK}/PhysXLoader/include)
+    foreach(_l PhysXLoader NxCooking NxCharacter)
+      add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${_l}-273.lib
+        COMMAND ${CMAKE_AR} /def:${CMAKE_CURRENT_SOURCE_DIR}/PhysX2/def273/${_l}.def /machine:x86
+                /out:${CMAKE_CURRENT_BINARY_DIR}/${_l}-273.lib
+        DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/PhysX2/def273/${_l}.def VERBATIM)
+      target_link_libraries(physx2 INTERFACE ${CMAKE_CURRENT_BINARY_DIR}/${_l}-273.lib)
+      list(APPEND _physx273_libs ${CMAKE_CURRENT_BINARY_DIR}/${_l}-273.lib)
+    endforeach()
+    add_custom_target(physx273_importlibs DEPENDS ${_physx273_libs})
+    add_dependencies(physx2 physx273_importlibs)
+  else()
+    set(UT3_PHYSX2_VERSION 2.7.2 CACHE INTERNAL "the PhysX 2 the Windows reference build is linked with")
+    foreach(_c Foundation Physics Cooking NxCharacter PhysXLoader Quickload)
+      target_include_directories(physx2 SYSTEM INTERFACE PhysX2/${_c}/include)
+    endforeach()
+    foreach(_l PhysXLoader NxCooking NxCharacter NxQuickLoad)
+      target_link_libraries(physx2 INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/PhysX2/lib/win32/${_l}.lib)
+    endforeach()
+  endif()
+  message(STATUS "PhysX 2 for the reference build: ${UT3_PHYSX2_VERSION}")
 endif()
 
 # The texture encoders of the OpenGL renderer's S3TC transcoding (a graphics card that reads no S3TC: phones):

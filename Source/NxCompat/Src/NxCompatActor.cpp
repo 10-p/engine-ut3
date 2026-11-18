@@ -471,6 +471,7 @@ NpActor::NpActor( NpScene* InScene )
 ,	FrameForce(0.0f), FrameTorque(0.0f), FrameAccel(0.0f), FrameAngAccel(0.0f), bHasFrameForces(false)
 ,	KinTarget(PxIdentity), bHasKinTarget(false)
 ,	WheelLinVel(0.0f), WheelAngVel(0.0f), NumHullPatches(0), HullRubPass(0)
+,	Serial(InScene ? InScene->NumActorsMade : 0)
 {
 }
 
@@ -580,10 +581,11 @@ static bool NpMassFromShapes( NpActor* Actor, NxReal Density, NxReal TotalMass )
 	}
 	for( size_t i=0; i<Actor->Wheels.size(); i++ )
 	{
-		// a cylinder about the axle (the shape's x), as wide as its radius
+		// a cylinder about the suspension's axis (the shape's y), as long as the wheel's radius: PhysX 2.7 weighs a
+		// wheel so whatever its travel or its steering (physcall masswheels: a wheel alone, beside a box, turned)
 		const PxReal r = PxMax( Actor->Wheels[i]->Desc.radius, 1.0e-3f );
 		const PxReal m = PxPi * r * r * r;
-		Parts.push_back( PxMassProperties( m, PxMat33::createDiagonal( PxVec3( 0.5f * m * r * r, m * r * r / 3.0f, m * r * r / 3.0f ) ), PxVec3(0.0f) ) );
+		Parts.push_back( PxMassProperties( m, PxMat33::createDiagonal( PxVec3( m * r * r / 3.0f, 0.5f * m * r * r, m * r * r / 3.0f ) ), PxVec3(0.0f) ) );
 		Poses.push_back( N2P( Actor->Wheels[i]->LocalPose ) );
 	}
 	if( Parts.empty() )

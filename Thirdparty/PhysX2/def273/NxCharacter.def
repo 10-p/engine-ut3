@@ -1,0 +1,11 @@
+; Import definitions for NxCharacter.dll of PhysX 2.7.3, the version the retail game ships (its Binaries folder): the
+; names of its exports. Built into an import library by Thirdparty/CMakeLists.txt.
+LIBRARY NxCharacter.dll
+EXPORTS
+  ??0NxControllerManager@@IAE@XZ
+  ??0NxControllerManager@@QAE@ABV0@@Z
+  ??1NxControllerManager@@MAE@XZ
+  ??4NxControllerManager@@QAEAAV0@ABV0@@Z
+  ??_7NxControllerManager@@6B@
+  NxCreateControllerManager
+  NxReleaseControllerManager

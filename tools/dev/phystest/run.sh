@@ -2,6 +2,9 @@
 # The scripted physics test (Source/Engine/Src/UT3PhysTest.cpp) on one build, for comparing the records of two.
 #   run.sh px  <script> [map]    the Linux build with the layer over PhysX 3.4 (run tree <work>/run/ut3-px)
 #   run.sh ref <script> [map]    the Windows reference build with PhysX 2.7, under wine (<work>/run/ut3-retail-ref)
+#   run.sh refn <script> [map]   the reference again with the script's TELEPORT a tenth of a unit further east: how
+#                                far the reference's own record moves for so small a change (certify-physics.py
+#                                allows the layer that much)
 # The map is VCTF-Sandstorm unless the script has a line "# map <name>" or one is given here.
 # <script> is a file of this folder without ".txt". The record goes to <work>/.cache/px/<script>-<side>.log, the
 # run's own output beside it as .out. Both sides run a dedicated server with -benchmark (every frame the same
@@ -14,6 +17,11 @@ set -u
 W=/home/ion/WorkUT3
 SIDE=$1; N=$2
 S=$(dirname "$(readlink -f "$0")")/$N.txt
+if [ "$SIDE" = refn ]; then
+  mkdir -p "$W/.cache/px"
+  awk '$2 == "console" && $3 == "TELEPORT" { $4 = $4 + 0.1 } { print }' "$S" > "$W/.cache/px/$N-nudged.txt"
+  S=$W/.cache/px/$N-nudged.txt
+fi
 # (a script names its map in a comment line "# map <name>"; a map on the command line goes first)
 MAP=${3:-$(sed -n 's/^# map \([A-Za-z0-9_-]*\).*/\1/p' "$S" | head -1)}
 MAP=${MAP:-VCTF-Sandstorm}
@@ -24,8 +32,8 @@ if [ "$SIDE" = px ]; then
   bin/capped 6G 160 -- bin/native-run.sh run/ut3-px 140 "$OUT/$N-px.out" UT3 $MODE "$URL" -seekfreeloading -unattended \
     -nullrhi -nosound -log -stdout -benchmark -benchmarkfps=${PHYSTEST_FPS:-30} -fixedseed ${PHYSTEST_ARGS:-} "-phystest=$S" "-physlog=$OUT/$N-px.log"
 else
-  bin/capped 6G 240 -- bin/wine-run.sh run/ut3-retail-ref 210 "$OUT/$N-ref.out" UT3.com $MODE "$URL" -seekfreeloading \
-    -unattended -nullrhi -nosound -log -benchmark -benchmarkfps=${PHYSTEST_FPS:-30} -fixedseed ${PHYSTEST_ARGS:-} "-phystest=Z:${S//\//\\}" "-physlog=Z:${OUT//\//\\}\\$N-ref.log"
+  bin/capped 6G 240 -- bin/wine-run.sh run/ut3-retail-ref 210 "$OUT/$N-$SIDE.out" UT3.com $MODE "$URL" -seekfreeloading \
+    -unattended -nullrhi -nosound -log -benchmark -benchmarkfps=${PHYSTEST_FPS:-30} -fixedseed ${PHYSTEST_ARGS:-} "-phystest=Z:${S//\//\\}" "-physlog=Z:${OUT//\//\\}\\$N-$SIDE.log"
 fi
 echo "$SIDE rc=$?"
 grep -a "PhysTest: spawn\|Critical\|Assert" "$OUT/$N-$SIDE.out" | cut -c1-200 | head -5

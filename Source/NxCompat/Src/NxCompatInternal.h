@@ -225,6 +225,8 @@ public:
 	};
 	std::vector<FHullContact> HullContacts, HullRows;
 	PxU32				NumHullPatches;
+	/** the order the scene made its actors in: PhysX 2.7 names the one made first as a contact pair's first actor */
+	NxU32				Serial;
 	/** the pass of the wheels' rows in which the hull's rubbing is seen: the body's last */
 	PxU32				HullRubPass;
 	/** what the wheels stepped so far in this step have changed of the body's velocities: the next wheel counts it in */

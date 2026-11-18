@@ -40,11 +40,22 @@ public:
 };
 static FOutput GOutput;
 
+/**
+ * PHYSCALL_NUDGE=<n>: gravity of every scene that has any is n of itself stronger and leans n of itself sideways.
+ * Run on the library, it shows how much a case's numbers depend on so small a change: what the library itself
+ * leaves undetermined (a body that tumbles, which of two wheels carries more), which compare.py then allows.
+ */
+static const NxReal GNudge = getenv( "PHYSCALL_NUDGE" ) ? (NxReal)atof( getenv( "PHYSCALL_NUDGE" ) ) : 0.0f;
+
 /** A scene that steps in the calling thread, with the fixed sub-step the engine asks for. */
 static NxScene* MakeScene( const NxVec3& Gravity, NxReal MaxTimestep = 1.0f / 60.0f, NxU32 MaxIter = 8 )
 {
 	NxSceneDesc Desc;
 	Desc.gravity = Gravity;
+	if( GNudge != 0.0f && Gravity.magnitude() > 0.0f )
+	{
+		Desc.gravity = Gravity * ( 1.0f + GNudge ) + NxVec3( GNudge * Gravity.magnitude(), 0.0f, 0.0f );
+	}
 	Desc.flags &= ~NX_SF_SIMULATE_SEPARATE_THREAD;
 	Desc.maxTimestep = MaxTimestep;
 	Desc.maxIter = MaxIter;
@@ -1159,6 +1170,141 @@ static void CaseRub()
 }
 
 /*-----------------------------------------------------------------------------
+	What a contact report says (the engine turns it into the impact a game hears and acts on: UnNovodexSupport.cpp
+	reads the pair's order, its summed normal and friction forces and its points). A box dropped on the ground and
+	left, sliding on it, a box dropped on another, a box sliding into a wall at an angle.
+-----------------------------------------------------------------------------*/
+
+struct FReportProbe : public NxUserContactReport
+{
+	NxActor*	Watched;
+	int			Calls;
+	NxU32		Events;
+	int			Order;
+	NxVec3		Normal, Friction;
+	int			Points, ShapeOrder;
+	NxReal		PointForces, Depth;
+	NxVec3		PatchNormal;
+	virtual void onContactNotify( NxContactPair& Pair, NxU32 InEvents )
+	{
+		Calls++;
+		Events |= InEvents;
+		Order = Pair.actors[0] == Watched ? 0 : ( Pair.actors[1] == Watched ? 1 : 2 );
+		Normal = Pair.sumNormalForce;
+		Friction = Pair.sumFrictionForce;
+		Points = 0;
+		PointForces = 0.0f;
+		Depth = 0.0f;
+		ShapeOrder = -1;
+		PatchNormal.zero();
+		NxContactStreamIterator It( Pair.stream );
+		while( It.goNextPair() )
+		{
+			if( ShapeOrder < 0 )
+			{
+				ShapeOrder = &It.getShape( 0 )->getActor() == Watched ? 0 : 1;
+			}
+			while( It.goNextPatch() )
+			{
+				if( PatchNormal.isZero() )
+				{
+					PatchNormal = It.getPatchNormal();
+				}
+				while( It.goNextPoint() )
+				{
+					Points++;
+					PointForces += It.getPointNormalForce();
+					Depth = NxMath::min( Depth, It.getSeparation() );
+				}
+			}
+		}
+	}
+};
+static FReportProbe GReport;
+
+static void RunReport( const char* Name, int Kind )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
+	NxMaterial* Default = Scene->getMaterialFromIndex( 0 );
+	Default->setStaticFriction( 0.5f );
+	Default->setDynamicFriction( 0.5f );
+	Default->setRestitution( 0.0f );
+	NxActor* Box = NULL;
+	if( Kind >= 4 )
+	{
+		// (the box made before what it lands on: the ground, or a box on the ground)
+		Box = MakeBody( Scene, NxVec3( 0.0f, Kind == 4 ? 1.5f : 1.8f, 0.0f ), 10.0f, NxVec3( 1.67f, 1.67f, 1.67f ) );
+	}
+	MakeGround( Scene );
+	NxActor* Other = Scene->getActors()[Kind >= 4 ? 1 : 0];
+	if( Kind == 5 )
+	{
+		Other = MakeBody( Scene, NxVec3( 0.2f, 0.5f, 0.1f ), 10.0f, NxVec3( 1.67f, 1.67f, 1.67f ) );
+	}
+	if( Kind >= 4 )
+	{
+	}
+	else if( Kind == 2 )
+	{
+		// (a box resting on the ground, another dropped on it: the report is of the two boxes)
+		Other = MakeBody( Scene, NxVec3( 0.0f, 0.5f, 0.0f ), 10.0f, NxVec3( 1.67f, 1.67f, 1.67f ) );
+		Box = MakeBody( Scene, NxVec3( 0.2f, 1.8f, 0.1f ), 10.0f, NxVec3( 1.67f, 1.67f, 1.67f ) );
+	}
+	else if( Kind == 3 )
+	{
+		// (a wall across the box's way, turned 30 degrees)
+		NxBoxShapeDesc Wall;
+		Wall.dimensions.set( 0.5f, 2.0f, 6.0f );
+		NxActorDesc WallDesc;
+		WallDesc.shapes.pushBack( &Wall );
+		WallDesc.globalPose.t.set( 3.0f, 2.0f, 0.0f );
+		WallDesc.globalPose.M.rotY( 0.5236f );
+		Other = Scene->createActor( WallDesc );
+		Box = MakeBody( Scene, NxVec3( 0.0f, 0.5f, 0.0f ), 10.0f, NxVec3( 1.67f, 1.67f, 1.67f ) );
+		Box->setLinearVelocity( NxVec3( 6.0f, 0.0f, 0.0f ) );
+	}
+	else
+	{
+		Box = MakeBody( Scene, NxVec3( 0.0f, Kind == 0 ? 1.5f : 0.5f, 0.0f ), 10.0f, NxVec3( 1.67f, 1.67f, 1.67f ) );
+		if( Kind == 1 )
+		{
+			Box->setLinearVelocity( NxVec3( 5.0f, 0.0f, 0.0f ) );
+		}
+	}
+	GReport.Watched = Box;
+	Scene->setUserContactReport( &GReport );
+	Scene->setActorPairFlags( *Box, *Other, NX_NOTIFY_FORCES | NX_NOTIFY_ON_TOUCH | NX_NOTIFY_ON_START_TOUCH );
+	for( int s=1; s<=40; s++ )
+	{
+		GReport.Calls = 0;
+		GReport.Events = 0;
+		GReport.Order = -1;
+		GReport.Normal.zero();
+		GReport.Friction.zero();
+		GReport.Points = 0;
+		GReport.PointForces = GReport.Depth = 0.0f;
+		GReport.ShapeOrder = -1;
+		GReport.PatchNormal.zero();
+		Step( Scene );
+		printf( "report.%s.event %d %d %u %d %d %d\n", Name, s, GReport.Calls, GReport.Events, GReport.Order, GReport.ShapeOrder, GReport.Points );
+		printf( "report.%s.patch %d %.4f %.4f %.4f %.4f\n", Name, s, GReport.PatchNormal.x, GReport.PatchNormal.y, GReport.PatchNormal.z, GReport.Depth );
+		printf( "report.%s.force %d %.3f %.3f %.3f %.3f %.3f %.3f %.3f\n", Name, s, GReport.Normal.x, GReport.Normal.y, GReport.Normal.z,
+			GReport.Friction.x, GReport.Friction.y, GReport.Friction.z, GReport.PointForces );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseReport()
+{
+	RunReport( "drop", 0 );
+	RunReport( "slide", 1 );
+	RunReport( "stack", 2 );
+	RunReport( "wall", 3 );
+	RunReport( "drop.first", 4 );
+	RunReport( "stack.first", 5 );
+}
+
+/*-----------------------------------------------------------------------------
 	Strikes: a box sliding over the ground into a wall at an angle, as a vehicle's hull meets a building. What it
 	keeps of its speed and what spin it comes away with, for materials as the engine makes them.
 -----------------------------------------------------------------------------*/
@@ -1305,6 +1451,87 @@ static void CaseMass()
 		printf( "\n" );
 		GSdk->releaseScene( *Scene );
 	}
+}
+
+/*-----------------------------------------------------------------------------
+	The mass a body with wheel shapes gets (a vehicle's: the engine gives the body its shapes and a total mass and
+	reads back the inertia): a wheel alone, a box with one wheel beside it, four wheels, a wheel turned, a longer
+	travel, and the inertia's frame.
+-----------------------------------------------------------------------------*/
+
+static void MassWithWheels( const char* Name, int NumWheels, NxReal Radius, NxReal Travel, NxReal Turn, bool bBox, NxReal TotalMass )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.0f, 0.4f, 2.0f );
+	Box.localPose.t.set( 0.0f, 0.5f, 0.3f );
+	NxWheelShapeDesc Wheels[4];
+	NxActorDesc Desc;
+	if( bBox )
+	{
+		Desc.shapes.pushBack( &Box );
+	}
+	for( int w=0; w<NumWheels; w++ )
+	{
+		Wheels[w].radius = Radius;
+		Wheels[w].suspensionTravel = Travel;
+		Wheels[w].localPose.t.set( ( w & 1 ) ? 1.2f : -1.2f, -0.2f, ( w & 2 ) ? 1.5f : -1.7f );
+		Wheels[w].localPose.M.rotY( Turn );
+		Desc.shapes.pushBack( &Wheels[w] );
+	}
+	NxBodyDesc Body;
+	NxActor* Actor = NULL;
+	if( TotalMass > 0.0f )
+	{
+		Body.mass = TotalMass;
+		Desc.density = 0.0f;
+	}
+	else
+	{
+		Desc.density = 1.0f;
+	}
+	Desc.body = &Body;
+	Actor = Scene->createActor( Desc );
+	if( !Actor )
+	{
+		printf( "mass.wheels.%s 1 0 0 0 0 0 0 0 0 0 0\n", Name );
+		GSdk->releaseScene( *Scene );
+		return;
+	}
+	const NxMat33 M = Actor->getCMassLocalOrientation();
+	printf( "mass.wheels.%s 1 %.5f", Name, Actor->getMass() );
+	PrintVec( Actor->getMassSpaceInertiaTensor() );
+	PrintVec( Actor->getCMassLocalPosition() );
+	printf( "\n" );
+	// (the inertia in the body's frame, which is one whatever the library chooses as axes where two moments are equal)
+	const NxVec3 I = Actor->getMassSpaceInertiaTensor();
+	const NxVec3 A[3] = { M.getColumn(0), M.getColumn(1), M.getColumn(2) };
+	NxReal T[3][3] = { { 0 } };
+	for( int k=0; k<3; k++ )
+	{
+		for( int i=0; i<3; i++ )
+		{
+			for( int j=0; j<3; j++ )
+			{
+				T[i][j] += I[k] * A[k][i] * A[k][j];
+			}
+		}
+	}
+	printf( "mass.wheels.%s.tensor 1 %.5f %.5f %.5f %.5f %.5f %.5f\n", Name, T[0][0], T[1][1], T[2][2], T[0][1], T[0][2], T[1][2] );
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseMassWheels()
+{
+	//				name				wheels	radius	travel	turned	box		total mass
+	MassWithWheels( "box",				0,		0.54f,	0.8f,	0.0f,	true,	0.0f );
+	MassWithWheels( "one",				1,		0.54f,	0.8f,	0.0f,	true,	0.0f );
+	MassWithWheels( "one.alone",		1,		0.54f,	0.8f,	0.0f,	false,	0.0f );
+	MassWithWheels( "one.travel",		1,		0.54f,	0.2f,	0.0f,	true,	0.0f );
+	MassWithWheels( "one.small",		1,		0.3f,	0.8f,	0.0f,	true,	0.0f );
+	MassWithWheels( "one.turned",		1,		0.54f,	0.8f,	0.7f,	true,	0.0f );
+	MassWithWheels( "four",				4,		0.54f,	0.8f,	0.0f,	true,	0.0f );
+	MassWithWheels( "four.total",		4,		0.54f,	0.8f,	0.0f,	true,	26.0777f );
 }
 
 /*-----------------------------------------------------------------------------
@@ -3934,6 +4161,8 @@ static const FCase GCases[] =
 	{ "tire",		CaseTire },
 	{ "contact",	CaseContact },
 	{ "rub",		CaseRub },
+	{ "report",		CaseReport },
+	{ "masswheels",	CaseMassWheels },
 	{ "strike",		CaseStrike },
 	{ "hullbox",	CaseHullBox },
 	{ "mass",		CaseMass },

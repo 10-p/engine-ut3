@@ -1,0 +1,18 @@
+; Import definitions for NxCooking.dll of PhysX 2.7.3, the version the retail game ships (its Binaries folder): the
+; names of its exports. Built into an import library by Thirdparty/CMakeLists.txt.
+LIBRARY NxCooking.dll
+EXPORTS
+  NxCloseCooking
+  NxCookClothMesh
+  NxCookConvexMesh
+  NxCookSoftBodyMesh
+  NxCookTriangleMesh
+  NxCreatePMap
+  NxGetCookingInterface
+  NxGetCookingParams
+  NxInitCooking
+  NxPlatformMismatch
+  NxReleasePMap
+  NxReportCooking
+  NxScaleCookedConvexMesh
+  NxSetCookingParams

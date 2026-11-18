@@ -62,11 +62,19 @@ fi
 if grep -q '^UT3_WITH_D3D9:BOOL=ON' "$BUILD/CMakeCache.txt"; then
   7z e -y -o"$RUN/Binaries" "$ASSETS/directx9c/AUG2007_d3dx9_35_x86.cab" d3dx9_35.dll >/dev/null
 fi
-# A PhysX build loads AGEIA's DLLs: the 2.7.2 core, cooker and character libraries that match the vendored SDK,
-# and the stand-alone loader Epic shipped later, which needs no PhysX system software installed.
+# A PhysX build loads AGEIA's DLLs. Built with the 2.7.3 headers (UT3_PHYSX2_VERSION, Thirdparty/CMakeLists.txt):
+# the retail game's own core, cooker, character library and stand-alone loader. Otherwise the 2.7.2 core, cooker
+# and character libraries that match the vendored SDK, and the stand-alone loader Epic shipped later. The
+# stand-alone loader needs no PhysX system software installed.
 if grep -q '^UT3_WITH_PHYSX2:BOOL=ON' "$BUILD/CMakeCache.txt"; then
-  for f in PhysXCore.dll NxCooking.dll NxCharacter.dll; do cp "$DROP2007/Binaries/$f" "$RUN/Binaries/"; done
-  mkdir -p "$RUN/Binaries/PhysXLocal"; cp "$DROP/Binaries/PhysXLocal/PhysXLoader.dll" "$RUN/Binaries/PhysXLocal/"
+  mkdir -p "$RUN/Binaries/PhysXLocal"
+  if grep -q '^UT3_PHYSX2_VERSION:INTERNAL=2.7.3' "$BUILD/CMakeCache.txt"; then
+    for f in PhysXCore.dll NxCooking.dll NxCharacter.dll; do cp "$ASSETS/Binaries/$f" "$RUN/Binaries/"; done
+    cp "$ASSETS/Binaries/PhysXLocal/PhysXLoader.dll" "$RUN/Binaries/PhysXLocal/"
+  else
+    for f in PhysXCore.dll NxCooking.dll NxCharacter.dll; do cp "$DROP2007/Binaries/$f" "$RUN/Binaries/"; done
+    cp "$DROP/Binaries/PhysXLocal/PhysXLoader.dll" "$RUN/Binaries/PhysXLocal/"
+  fi
   chmod 644 "$RUN"/Binaries/*.dll "$RUN"/Binaries/PhysXLocal/*.dll
 fi
 # A build with UnrealEd reads its window layouts and pictures beside the exe: Epic's, from the source drop.

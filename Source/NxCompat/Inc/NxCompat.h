@@ -107,8 +107,9 @@ public:
 	const NxReal* get() const						{ return &x; }
 	NxReal* get()									{ return &x; }
 	void get( NxF32* v ) const						{ v[0] = x; v[1] = y; v[2] = z; }
-	NxReal& operator[]( int i )						{ return (&x)[i]; }
-	NxReal operator[]( int i ) const				{ return (&x)[i]; }
+	// (indexing past x from x's own address lets an optimizer drop the reads of y and z: through the whole object)
+	NxReal& operator[]( int i )						{ return reinterpret_cast<NxReal*>(this)[i]; }
+	NxReal operator[]( int i ) const				{ return reinterpret_cast<const NxReal*>(this)[i]; }
 
 	void set( NxReal InX, NxReal InY, NxReal InZ )	{ x = InX; y = InY; z = InZ; }
 	void set( const NxVec3& v )						{ x = v.x; y = v.y; z = v.z; }

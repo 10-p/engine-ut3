@@ -13,6 +13,34 @@ are taken in. An item is struck from the list in one of two ways only:
 
 Nothing is closed by "looks the same" or by a tolerance widened to fit.
 
+## Progress
+
+Where the work stands; updated in the commit that moves it. The next item is the first one not marked.
+
+- Stage 1:
+  - A1 **closed (equal)**: the single calls are judged against the retail game's own PhysX 2.7.3 DLLs (Windows,
+    under wine: `tools/dev/physcall/windows`), which give the same numbers as the 2.7.3 library for Linux in all
+    but 56 of 1,072 cases (rounding of another compiler). The game-side reference build is 2.7.3 too, with the
+    retail game's DLLs (`Thirdparty/PhysX2/README.md`). Found on the way: what was taken for differences of 2.7.2
+    and 2.7.3 (`strike.ground.*`) were differences of the two builds of 2.7.3; 2.7.2 and 2.7.3 for Windows differ
+    in 9 cases (large turned hulls, a box pressed onto terrain that falls through it on 2.7.2).
+  - A2 **closed**: a case is allowed what the library itself leaves undetermined, measured, not chosen: the 2.7.3
+    library for Linux and the same with gravity a hundred-thousandth off are run beside the reference, and a value
+    may differ as far as they stray (`compare.py --spread`). Six cases are equal only by that; the tumbling cases
+    of `hover`, `steep` and `ledge` are not among them (the library's own runs stay together there), so they are
+    real differences and stay in B.
+  - A3 **closed**: the certificate counts what bodies do and what wheels and contacts report apart; both count.
+  - B13 **closed (equal)**: a contact report names the actor made first as the pair's first, its forces are on
+    that actor and its normals point towards it, and it gives no force per point; the layer had PhysX 3.4's
+    order (`report`). The friction force is never filled on either.
+  - B15 **closed (equal)**: PhysX 2.7 weighs a wheel as a cylinder about its suspension axis, not its axle
+    (`masswheels`). Found by the same case: the layer's `NxVec3::operator[]` indexed from `x`'s own address,
+    which the optimizer is free to break (it did: the case read zeros and NaNs); it indexes the object now.
+  - B14 **recorded**: PhysX 2.7.3's cooker turns a turned box of 23.95 to 25.36 units across (world box) into a
+    hull or a box by no rule found (`PHYSCALL_HULLBOX=1`: of 122 boxes the layer places 2 on the other side).
+    Bound: turned box brushes whose world box's longest side is 1,197 to 1,268 Unreal units.
+  - Next: A4, then A5, A6.
+
 ## A. The instruments (wrong here, everything after is in doubt)
 
 | | Item | What is known |

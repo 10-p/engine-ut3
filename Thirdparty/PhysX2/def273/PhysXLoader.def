@@ -1,0 +1,13 @@
+; Import definitions for PhysXLoader.dll of PhysX 2.7.3, the version the retail game ships (its Binaries folder): the
+; names of its exports. Built into an import library by Thirdparty/CMakeLists.txt.
+LIBRARY PhysXLoader.dll
+EXPORTS
+  NxCreatePhysicsSDK
+  NxCreatePhysicsSDKWithID
+  NxGetCookingLib
+  NxGetCookingLibWithID
+  NxGetFoundationSDK
+  NxGetPhysicsSDK
+  NxGetPhysicsSDKAllocator
+  NxGetUtilLib
+  NxReleasePhysicsSDK

@@ -148,6 +148,14 @@ void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair*
 	{
 		return;
 	}
+	// PhysX 2.7 names the actor made first as the pair's first; the forces are those on it and the normals point
+	// towards it (physcall report). PhysX 3.4's order is its own: the pair is turned round where it differs.
+	const bool bSwap = ActorB->Serial < ActorA->Serial;
+	if( bSwap )
+	{
+		std::swap( ActorA, ActorB );
+	}
+	const PxReal Sign = bSwap ? -1.0f : 1.0f;
 	NxContactStreamData Stream;
 	NxContactPair Pair;
 	Pair.actors[0] = ActorA;
@@ -177,8 +185,8 @@ void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair*
 			Events |= NX_NOTIFY_ON_END_TOUCH;
 		}
 		NpContactShapePair Out;
-		Out.Shapes[0] = (NpShape*)In.shapes[0]->userData;
-		Out.Shapes[1] = (NpShape*)In.shapes[1]->userData;
+		Out.Shapes[bSwap ? 1 : 0] = (NpShape*)In.shapes[0]->userData;
+		Out.Shapes[bSwap ? 0 : 1] = (NpShape*)In.shapes[1]->userData;
 		if( !Out.Shapes[0] || !Out.Shapes[1] )
 		{
 			continue;
@@ -188,7 +196,7 @@ void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair*
 		for( PxU32 p=0; p<Count; p++ )
 		{
 			// a patch is a run of points with one normal
-			const NxVec3 Normal = P2N( Points[p].normal );
+			const NxVec3 Normal = P2N( Points[p].normal ) * Sign;
 			if( Out.Patches.empty() || Out.Patches.back().Normal.dot(Normal) < 0.999f )
 			{
 				NpContactPatch Patch;
@@ -198,11 +206,12 @@ void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair*
 			NpContactPoint Point;
 			Point.Point = P2N( Points[p].position );
 			Point.Separation = Points[p].separation;
-			Point.Force = Points[p].impulse.magnitude() * InvDt;
+			// (PhysX 2.7 reports no force per point to a report the engine asks for)
+			Point.Force = 0.0f;
 			Point.Feature0 = Points[p].internalFaceIndex0;
 			Point.Feature1 = Points[p].internalFaceIndex1;
 			Out.Patches.back().Points.push_back(Point);
-			Pair.sumNormalForce += P2N( Points[p].impulse ) * InvDt;
+			Pair.sumNormalForce += P2N( Points[p].impulse ) * (InvDt * Sign);
 		}
 		Stream.Pairs.push_back(Out);
 	}
