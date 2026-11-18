@@ -1833,5 +1833,5 @@ took 196 s to load there the first time, a Jailbreak map stood half a minute aft
 character materials compiled. `FMaterial::Compile` now leaves such a material without shaders on a dedicated
 server (`GIsServer && !GIsClient`): its shader map is there, empty, and is not written to the local cache, as on
 a build without a compiler. With an empty local cache DM-CBP3-Radiant loads in 0.4 s and CDOM-CBP3-Enslaved, which
-has terrain, in 0.7 s, without a warning; a Jailbreak map with six bots runs. (Where the compile does happen, on a
+has terrain, in 0.7 s, JB-Makoy in 1.4 s, each without a warning about a material and without writing a cache. (Where the compile does happen, on a
 client, it runs on every processor: "On several threads" in `analysis/hlsl-compiler.md`.)
