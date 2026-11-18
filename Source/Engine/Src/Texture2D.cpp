@@ -1007,8 +1007,9 @@ void FTexture2DResource::InitRHI()
 	}
 
 	// (a streamed texture that can still change its levels is copied from when it does; one that streams in only
-	// and has them all stays as it is)
-	if( Owner->bIsStreamable && !(GRHITextureStreamingOnlyStreamsIn && Owner->RequestedMips >= Owner->Mips.Num()) )
+	// and has them all stays as it is. A texture held resident is being made ready for something that reads it:
+	// the parts a composite texture is put together from, UTexture2DComposite)
+	if( (Owner->bIsStreamable && !(GRHITextureStreamingOnlyStreamsIn && Owner->RequestedMips >= Owner->Mips.Num())) || Owner->bForceMiplevelsToBeResident )
 	{
 		TexCreateFlags |= TexCreate_LevelsCopiedLater;
 	}
@@ -1246,7 +1247,7 @@ void FTexture2DResource::UpdateMipCount()
 	{
 		TexCreateFlags |= TexCreate_NoMipTail;
 	}
-	if( !(GRHITextureStreamingOnlyStreamsIn && Owner->RequestedMips >= Owner->Mips.Num()) )
+	if( !(GRHITextureStreamingOnlyStreamsIn && Owner->RequestedMips >= Owner->Mips.Num()) || Owner->bForceMiplevelsToBeResident )
 	{
 		TexCreateFlags |= TexCreate_LevelsCopiedLater;
 	}

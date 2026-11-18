@@ -163,9 +163,12 @@ void* FOpenGLTextureBase::Lock(GLenum FaceTarget,UINT MipIndex,UBOOL bIsDataBein
 		}
 		else
 		{
-			if( !bKeepsLevels && OPENGL_CHECKING )
+			// (said always, a few times: what is copied from here is black)
+			static INT NumSaid = 0;
+			if( !bKeepsLevels && NumSaid < 8 )
 			{
-				debugf(NAME_Warning,TEXT("glcheck: level %u of a %ux%u %s texture is read and the texture was not made to be read"),MipIndex,SizeX,SizeY,GPixelFormats[Format].Name);
+				NumSaid++;
+				debugf(NAME_Warning,TEXT("OpenGL: level %u of a %ux%u %s texture is read, and the texture was not made to be read: black is given"),MipIndex,SizeX,SizeY,GPixelFormats[Format].Name);
 			}
 			appMemzero(&NewLock->Data(0),MipBytes);
 		}

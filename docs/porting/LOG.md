@@ -1815,9 +1815,13 @@ comparison and the filtering done by the hardware, and retail's shader cache hol
 
 OpenGL ES and WebGL give no texture level back, and streaming copies the levels a texture has into the larger
 texture that replaces it (`RHICopyMipToMipAsync`): so the renderer kept every level it was given, of every
-texture, in memory beside the card's copy. Nothing else reads a level (the engine's other locks all write). In a
-page a texture only ever streams in, and one that has all its levels is never replaced: the engine now says at
-creation whether a texture's levels may be copied later (`TexCreate_LevelsCopiedLater`: a streamed texture that
-can still change), and the renderer keeps levels for those only. A spectator's view of DM-Deck through OpenGL ES
-with the textures encoded again (`-gles -gltranscode=etc2`, the page's rules): 859 MB resident before, 749 MB
-now, the frames equal to the pixel; a bot match under `-glcheck` reads no level that was not kept.
+texture, in memory beside the card's copy. One more thing reads levels: a composite texture is put together from
+its parts' levels (`RHICopyTexture2D`; the players' characters), and the character merge holds those parts
+resident first (`bForceMiplevelsToBeResident`). In a page a texture only ever streams in, and one that has all
+its levels is never replaced: the engine now says at creation whether a texture's levels may be read later
+(`TexCreate_LevelsCopiedLater`: a streamed texture that can still change, and one held resident), and the
+renderer keeps levels for those only; a level read that was not kept is black and the log says so. A spectator's
+view of DM-Deck through OpenGL ES with the textures encoded again (`-gles -gltranscode=etc2`, the page's rules):
+859 MB resident before, 749 MB now, the frames equal to the pixel. A bot match showed the composites (65 part
+textures read with nothing kept, at first); with the rule for textures held resident it reads no level that was
+not kept.
