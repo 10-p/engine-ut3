@@ -41,10 +41,10 @@ under "Leads".
 |---|---|---|
 | WebGL 1 has no occlusion queries, so SimpleGL draws everything in the view's frustum: 2,650 draws a frame in a match where the engine with queries draws some 450 to 700. The base pass is 40% of its frame | SimpleGL | the largest by far. The simple programs are GLSL ES 1.00, which a WebGL 2 context takes as well: SimpleGL could ask for WebGL 2 where the browser has it (queries, and vertex arrays and instancing without extensions) and keep WebGL 1 as the fallback. A decision about what SimpleGL is, not only a change |
 | The engine still runs the passes whose draws an OpenGL ES 2 session drops: the depth-only pass (1,400 draws a frame on DM-Deck), each dynamic light's pass, shadow depths. Each dropped draw has had its shaders and parameters set | SimpleGL | not measured apart. A renderer's flag like `GRHINoLightPasses` that makes the scene renderer skip those passes |
-| Occlusion queries cost the browser's side a tenth of the frame: `getQueryParameter` 5.7%, `endQuery` 4.7%, `beginQuery` 2.3% of the demo's frames | UT3GL | fewer queries (none for what is near or small, or every other frame for what was visible), results asked for less often. Known since "Where a frame went in the browser" |
-| `getProgramParameter` 2.3% of the frame: the link status of programs still linking is asked every frame | UT3GL | ask a few a frame, or only the ones a draw is waiting for |
+| Occlusion queries show as a tenth of the frame in the browser's calls (`getQueryParameter` 5.7%, `endQuery` 4.7%, `beginQuery` 2.3% of the demo's frames): 400 group queries and 300 to 500 single ones a frame | UT3GL | fewer queries gave nothing ("Tried, not kept"): the cost is not per query. What is left to try is where the results are read (one place a frame, after the browser had its turn), which needs a look at what `getQueryParameter` waits for |
+| `getProgramParameter` 2.3% of the demo's frames | UT3GL | looked at: it is asked once per pair at the pair's first draw (is the program that was linked ahead complete, did it link), not every frame; a play-through's one-time cost |
+| Materials no cache holds are compiled during play: 2.8% of the demo's frames in `FMaterial::Compile` (which is where the frame's text formatting was) | both | BLOCKERS, "Shader compiling: open ends": compile in the background with the default material meanwhile, or ship their shaders |
 | Emscripten checks its views of the heap on every call that passes a pointer (`growMemViews`, 1.9%), because the memory can grow and is shared | both, and every call with a pointer | a fixed memory size, or fewer such calls |
-| Text is formatted every frame (`tc16vsnprintf`, 0.9 to 1.2%) | both | find the caller (a HUD or statistics string made whether shown or not) |
 | `FSceneRenderer::InitViews` 5 to 6% by itself (visibility of every primitive) | both | not looked into |
 | A simple renderer's written programs (particles, terrain, trees) set every uniform on every draw, and each call looks its location up (`webglGetUniformLocation`, 1%) | SimpleGL | the comparison the mobile programs now make, per uniform |
 | UT3GL sends the whole register array of a stage whenever one register changed (`uniform4fv`, 1.5%) | UT3GL | only the range that changed; small |
@@ -54,4 +54,9 @@ under "Leads".
 
 ## Tried, not kept
 
-Nothing in this round. (Earlier rounds' are in `LOG.md`: search for "not kept".)
+| What | Measured | Why it gave nothing |
+|---|---|---|
+| Every primitive tested with approximate occlusion in a page (hidden ones in groups, seen ones only now and then), as static meshes already are | the demo with UT3GL: 69.5 fps with, 70.0 without (two runs each) | it takes 200 of some 800 queries a frame away, and the frame does not notice |
+| Larger groups of hidden primitives per query (24 and 64 for the engine's 8) | 70.3 fps with groups of 24, 70.0 with 8; 71.2 and 70.9 against 69.4 in the first pair of runs | 400 group queries a frame become 100 and the rate stays within the runs' spread of one in a hundred. The query calls' share of the profile (12.7%) is not paid per query |
+
+(Earlier rounds' are in `LOG.md`: search for "not kept".)
