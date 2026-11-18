@@ -223,8 +223,165 @@ void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair*
 	}
 }
 
+/** One contact of a pair, all PhysX 3.4 lets be set of it, for putting a pair's contacts in another order. */
+struct FNpContactCopy
+{
+	PxVec3	Point, Normal, Target;
+	PxReal	Separation, MaxImpulse, StaticFriction, DynamicFriction, Restitution;
+	PxReal	Key[3];
+};
+
+static bool NpContactBefore( const FNpContactCopy& A, const FNpContactCopy& B )
+{
+	for( int Axis=0; Axis<3; Axis++ )
+	{
+		if( A.Key[Axis] != B.Key[Axis] )
+		{
+			return A.Key[Axis] < B.Key[Axis];
+		}
+	}
+	return false;
+}
+
+/**
+ * A box or a hull against a height field touches it at its own corners, each once, as PhysX 2.7 has it (a box on
+ * flat terrain moves exactly as on a plane there: physcall rubtip.terrain). PhysX 3.4 clips the shape's face
+ * against each triangle and gives thirty points for four: the others are left out.
+ */
+static void NpCornersOnly( PxContactModifyPair& Pair )
+{
+	int Side = -1;
+	for( int k=0; k<2; k++ )
+	{
+		const PxGeometryType::Enum Mine = Pair.shape[k]->getGeometryType(), Other = Pair.shape[1-k]->getGeometryType();
+		if( (Mine == PxGeometryType::eBOX || Mine == PxGeometryType::eCONVEXMESH) && Other == PxGeometryType::eHEIGHTFIELD )
+		{
+			Side = k;
+		}
+	}
+	if( Side < 0 || Pair.contacts.size() < 2 )
+	{
+		return;
+	}
+	// the shape's corners, in its own frame
+	std::vector<PxVec3> Corners;
+	PxReal Smallest = PX_MAX_F32;
+	const PxGeometryHolder Geometry = Pair.shape[Side]->getGeometry();
+	if( Geometry.getType() == PxGeometryType::eBOX )
+	{
+		const PxVec3 H = Geometry.box().halfExtents;
+		for( int c=0; c<8; c++ )
+		{
+			Corners.push_back( PxVec3( (c & 1) ? H.x : -H.x, (c & 2) ? H.y : -H.y, (c & 4) ? H.z : -H.z ) );
+		}
+		Smallest = PxMin( PxMin( H.x, H.y ), H.z );
+	}
+	else
+	{
+		const PxConvexMeshGeometry& Hull = Geometry.convexMesh();
+		const PxVec3* Verts = Hull.convexMesh->getVertices();
+		for( PxU32 c=0; c<Hull.convexMesh->getNbVertices(); c++ )
+		{
+			Corners.push_back( Hull.scale.toMat33() * Verts[c] );
+		}
+		const PxVec3 Size = Hull.convexMesh->getLocalBounds().getDimensions();
+		Smallest = 0.5f * PxMin( PxMin( Size.x, Size.y ), Size.z );
+	}
+	// (the corner a contact is at, measured across its normal; none if it is at none)
+	const PxReal Near = 0.01f * Smallest;
+	std::vector<int> At( Pair.contacts.size(), -1 );
+	bool bAnyCorner = false;
+	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+	{
+		const PxVec3 L = Pair.transform[Side].transformInv( Pair.contacts.getPoint(c) );
+		const PxVec3 N = Pair.transform[Side].rotateInv( Pair.contacts.getNormal(c) );
+		for( size_t v=0; v<Corners.size(); v++ )
+		{
+			PxVec3 D = L - Corners[v];
+			D -= N * D.dot(N);
+			if( D.magnitudeSquared() < Near * Near && (L - Corners[v]).magnitude() < Smallest )
+			{
+				At[c] = (int)v;
+				bAnyCorner = true;
+				break;
+			}
+		}
+	}
+	// (an edge across a triangle, with no corner in it, keeps what PhysX 3.4 found)
+	if( !bAnyCorner )
+	{
+		return;
+	}
+	std::vector<int> Seen;
+	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+	{
+		if( At[c] < 0 || std::find( Seen.begin(), Seen.end(), At[c] ) != Seen.end() )
+		{
+			Pair.contacts.ignore(c);
+			continue;
+		}
+		Seen.push_back( At[c] );
+	}
+}
+
+/**
+ * PhysX 2.7 solves the contacts of a body with a plane or a height field in the order they stand on the body's
+ * shape (the shape of the actor made later), by x, then z, then y (physcall rubtip: a box let down tipped or sunk
+ * turns as on the library only so). PhysX 3.4's order is its generator's: the contacts are put in that one.
+ */
+static void NpOrderContacts( PxContactModifyPair& Pair )
+{
+	const PxGeometryType::Enum T0 = Pair.shape[0]->getGeometryType(), T1 = Pair.shape[1]->getGeometryType();
+	const bool bGround = T0 == PxGeometryType::ePLANE || T1 == PxGeometryType::ePLANE || T0 == PxGeometryType::eHEIGHTFIELD || T1 == PxGeometryType::eHEIGHTFIELD;
+	const NpShape* S0 = (const NpShape*)Pair.shape[0]->userData;
+	const NpShape* S1 = (const NpShape*)Pair.shape[1]->userData;
+	if( !bGround || !S0 || !S1 || Pair.contacts.size() < 2 )
+	{
+		return;
+	}
+	const int Side = S0->Actor->Serial <= S1->Actor->Serial ? 1 : 0;
+	static const int Axes[3] = { 0, 2, 1 };
+	std::vector<FNpContactCopy> All( Pair.contacts.size() );
+	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+	{
+		FNpContactCopy& C = All[c];
+		C.Point = Pair.contacts.getPoint(c);
+		C.Normal = Pair.contacts.getNormal(c);
+		C.Target = Pair.contacts.getTargetVelocity(c);
+		C.Separation = Pair.contacts.getSeparation(c);
+		C.MaxImpulse = Pair.contacts.getMaxImpulse(c);
+		C.StaticFriction = Pair.contacts.getStaticFriction(c);
+		C.DynamicFriction = Pair.contacts.getDynamicFriction(c);
+		C.Restitution = Pair.contacts.getRestitution(c);
+		const PxVec3 Local = Pair.transform[Side].transformInv( C.Point );
+		for( int k=0; k<3; k++ )
+		{
+			// (rounded to a hundredth: points of one edge are one in that axis)
+			C.Key[k] = ::floorf( Local[Axes[k]] * 100.0f + 0.5f );
+		}
+	}
+	std::stable_sort( All.begin(), All.end(), NpContactBefore );
+	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+	{
+		const FNpContactCopy& C = All[c];
+		Pair.contacts.setPoint( c, C.Point );
+		Pair.contacts.setNormal( c, C.Normal );
+		Pair.contacts.setTargetVelocity( c, C.Target );
+		Pair.contacts.setSeparation( c, C.Separation );
+		Pair.contacts.setMaxImpulse( c, C.MaxImpulse );
+		Pair.contacts.setStaticFriction( c, C.StaticFriction );
+		Pair.contacts.setDynamicFriction( c, C.DynamicFriction );
+		Pair.contacts.setRestitution( c, C.Restitution );
+	}
+}
+
 void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 {
+	for( PxU32 i=0; i<Count; i++ )
+	{
+		NpCornersOnly( Pairs[i] );
+		NpOrderContacts( Pairs[i] );
+	}
 	// What the hull of a body with wheels touches, for its wheels' rows in the next step.
 	for( PxU32 i=0; i<Count; i++ )
 	{

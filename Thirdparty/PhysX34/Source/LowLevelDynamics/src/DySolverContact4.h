@@ -63,7 +63,9 @@ struct SolverContactHeader4
 	enum
 	{
 		eHAS_MAX_IMPULSE = 1 << 0,
-		eHAS_TARGET_VELOCITY = 1 << 1
+		eHAS_TARGET_VELOCITY = 1 << 1,
+		// engine-ut3: see SolverContactHeader::eFRICTION_AT_END
+		eFRICTION_AT_END = 1 << 2
 	};
 
 	PxU8	type;					//Note: mType should be first as the solver expects a type in the first byte.

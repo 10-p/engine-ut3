@@ -44,6 +44,8 @@ struct SolverContext
 {
 	bool doFriction;
 	bool writeBackIteration;
+	// engine-ut3: the last position iteration or a velocity iteration, where a patch's friction is solved
+	bool frictionAtEnd;
 
 	// for threshold stream output
 	ThresholdStreamElement*				mThresholdStream;

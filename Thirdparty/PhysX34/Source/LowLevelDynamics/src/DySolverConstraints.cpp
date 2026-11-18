@@ -187,7 +187,8 @@ void solveContact(const PxSolverConstraintDesc& desc, SolverContext& cache)
 		const FloatV accumulatedNormalImpulse = solveDynamicContacts(contacts, numNormalConstr, contactNormal, invMassA, invMassB, 
 			angDom0, angDom1, linVel0, angState0, linVel1, angState1, forceBuffer); 
 
-		if(cache.doFriction && numFrictionConstr)
+		// engine-ut3: a patch's friction at the end of the position iterations (SolverContactHeader::eFRICTION_AT_END)
+		if(((hdr->flags & SolverContactHeader::eFRICTION_AT_END) ? cache.frictionAtEnd : cache.doFriction) && numFrictionConstr)
 		{
 			const FloatV staticFrictionCof = hdr->getStaticFriction();
 			const FloatV dynamicFrictionCof = hdr->getDynamicFriction();
@@ -334,7 +335,8 @@ void solveContact_BStatic(const PxSolverConstraintDesc& desc, SolverContext& cac
 		const FloatV accumulatedNormalImpulse = solveStaticContacts(contacts, numNormalConstr, contactNormal,
 			invMassA, angDom0, linVel0, angState0, forceBuffer);
 
-		if(cache.doFriction && numFrictionConstr)
+		// engine-ut3: see solveContact
+		if(((hdr->flags & SolverContactHeader::eFRICTION_AT_END) ? cache.frictionAtEnd : cache.doFriction) && numFrictionConstr)
 		{
 			const FloatV maxFrictionImpulse = FMul(hdr->getStaticFriction(), accumulatedNormalImpulse);
 			const FloatV maxDynFrictionImpulse = FMul(hdr->getDynamicFriction(), accumulatedNormalImpulse);

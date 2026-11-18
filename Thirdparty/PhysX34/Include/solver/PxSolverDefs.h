@@ -202,6 +202,10 @@ struct PxSolverContactDesc : public PxSolverConstraintPrepDescBase
 	bool hasMaxImpulse;						//!< Defines whether this pairs has maxImpulses clamping enabled
 	bool disableStrongFriction;				//!< Defines whether this pair disables strong friction (sticky friction correlation)
 	bool hasForceThresholds;				//!< Defines whether this pair requires force thresholds	
+	// engine-ut3: PhysX 2.7 rubs a pair with a height field at each contact point on its own, its friction solved
+	// with the contacts; every other pair by patches of contacts, its friction solved once, at the end of the
+	// position iterations (tools/dev/physcall rub, rublaw).
+	bool frictionPerPoint;					//!< Each contact its own friction patch, friction in every iteration that has it
 
 	PxReal restDistance;					//!< A distance at which the solver should aim to hold the bodies separated. Default is 0
 	PxReal maxCCDSeparation;				//!< A distance used to configure speculative CCD behavior. Default is PX_MAX_F32. Set internally in PhysX for bodies with eENABLE_SPECULATIVE_CCD on. Do not set directly!

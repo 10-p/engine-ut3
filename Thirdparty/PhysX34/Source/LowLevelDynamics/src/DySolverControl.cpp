@@ -195,6 +195,7 @@ void SolverCoreGeneral::solveV_Blocks(SolverIslandParams& params) const
 	ThresholdStreamElement tempThresholdStream[TempThresholdStreamSize];
 
 	SolverContext cache;
+	cache.frictionAtEnd = true;
 	cache.solverBodyArray			= params.bodyDataList;
 	cache.mThresholdStream			= tempThresholdStream;
 	cache.mThresholdStreamLength	= TempThresholdStreamSize;
@@ -246,6 +247,8 @@ void SolverCoreGeneral::solveV_Blocks(SolverIslandParams& params) const
 	for (PxU32 iteration = positionIterations; iteration > 0; iteration--)	//decreasing positive numbers == position iters
 	{
 		cache.doFriction = iteration<=3;
+		// engine-ut3: a patch's friction in the last position iteration only (SolverContactHeader::eFRICTION_AT_END)
+		cache.frictionAtEnd = iteration == 1;
 
 		SolveBlockParallel(constraintList, batchCount, normalIter * batchCount, batchCount, 
 			cache, contactIterator, iteration == 1 ? gVTableSolveConcludeBlock : gVTableSolveBlock, normalIter);
@@ -267,6 +270,7 @@ void SolverCoreGeneral::solveV_Blocks(SolverIslandParams& params) const
 
 
 	const PxI32 velItersMinOne = (PxI32(velocityIterations)) - 1;
+	cache.frictionAtEnd = true;
 
 	PxI32 iteration = 0;
 
@@ -319,6 +323,7 @@ PxI32 SolverCoreGeneral::solveVParallelAndWriteBack
 #endif
 
 	SolverContext cache;
+	cache.frictionAtEnd = true;
 	cache.solverBodyArray = params.bodyDataList;
 	const PxU32 batchSize = params.batchSize;
 
@@ -370,6 +375,8 @@ PxI32 SolverCoreGeneral::solveVParallelAndWriteBack
 		for(; a < positionIterations - 1 + i; ++a)
 		{
 			cache.doFriction = (positionIterations - a) <= 3;
+			// engine-ut3: see the serial solver above
+			cache.frictionAtEnd = a == positionIterations - 1;
 			for(PxU32 b = 0; b < nbPartitions; ++b)
 			{
 				WAIT_FOR_PROGRESS(constraintIndex2, targetConstraintIndex);
@@ -475,6 +482,7 @@ PxI32 SolverCoreGeneral::solveVParallelAndWriteBack
 	WAIT_FOR_PROGRESS(bodyListIndex2, (bodyListSize + articulationListSize));
 
 	a = 1;
+	cache.frictionAtEnd = true;
 	for(; a < params.velocityIterations; ++a)
 	{
 		for(PxU32 b = 0; b < nbPartitions; ++b)
@@ -592,6 +600,7 @@ void SolverCoreGeneral::writeBackV
  PxSolverBodyData* atomListData, WriteBackBlockMethod writeBackTable[]) const
 {
 	SolverContext cache;
+	cache.frictionAtEnd = true;
 	cache.solverBodyArray			= atomListData;
 	cache.mThresholdStream			= thresholdStream;
 	cache.mThresholdStreamLength	= thresholdStreamLength;

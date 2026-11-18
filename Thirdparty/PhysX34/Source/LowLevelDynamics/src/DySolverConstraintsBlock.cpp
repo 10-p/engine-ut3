@@ -227,7 +227,14 @@ static void solveContact4_Block(const PxSolverConstraintDesc* PX_RESTRICT desc, 
 		linVel1T2 = V4NegMulSub(_normalT2, accumDeltaF_IM1, linVel1T2);
 
 
-		if(cache.doFriction && numFrictionConstr)
+		// engine-ut3: each of the four pairs has its friction now or not (SolverContactHeader4::eFRICTION_AT_END)
+		bool frictionNowLane[4];
+		for(PxU32 lane = 0; lane < 4; ++lane)
+			frictionNowLane[lane] = (hdr->flags[lane] & SolverContactHeader4::eFRICTION_AT_END) ? cache.frictionAtEnd : cache.doFriction;
+		const bool frictionNow = frictionNowLane[0] || frictionNowLane[1] || frictionNowLane[2] || frictionNowLane[3];
+		const BoolV frictionNowMask = V4IsGrtr(V4LoadXYZW(frictionNowLane[0] ? 1.f : 0.f, frictionNowLane[1] ? 1.f : 0.f,
+			frictionNowLane[2] ? 1.f : 0.f, frictionNowLane[3] ? 1.f : 0.f), V4Zero());
+		if(frictionNow && numFrictionConstr)
 		{
 			const Vec4V staticFric = hdr->staticFriction;
 			const Vec4V dynamicFric = hdr->dynamicFriction;
@@ -289,9 +296,10 @@ static void solveContact4_Block(const PxSolverConstraintDesc* PX_RESTRICT desc, 
 
 				const Vec4V totalImpulse = V4NegMulSub(normalVel, f.velMultiplier, tmp1);
 				
-				broken = BOr(broken, V4IsGrtr(V4Abs(totalImpulse), maxFrictionImpulse));
+				broken = BOr(broken, BAnd(frictionNowMask, V4IsGrtr(V4Abs(totalImpulse), maxFrictionImpulse)));
 
-				const Vec4V newAppliedForce = V4Sel(broken, V4Min(maxDynFrictionImpulse, V4Max(negMaxDynFrictionImpulse, totalImpulse)), totalImpulse);
+				// engine-ut3: a pair whose friction is not solved now keeps what it has
+				const Vec4V newAppliedForce = V4Sel(frictionNowMask, V4Sel(broken, V4Min(maxDynFrictionImpulse, V4Max(negMaxDynFrictionImpulse, totalImpulse)), totalImpulse), appliedForce);
 
 				const Vec4V deltaF =V4Sub(newAppliedForce, appliedForce);
 
@@ -523,7 +531,14 @@ static void solveContact4_StaticBlock(const PxSolverConstraintDesc* PX_RESTRICT 
 		linVel0T1 = V4MulAdd(_normalT1, deltaFInvMass0, linVel0T1);
 		linVel0T2 = V4MulAdd(_normalT2, deltaFInvMass0, linVel0T2);
 
-		if(cache.doFriction && numFrictionConstr)
+		// engine-ut3: each of the four pairs has its friction now or not (SolverContactHeader4::eFRICTION_AT_END)
+		bool frictionNowLane[4];
+		for(PxU32 lane = 0; lane < 4; ++lane)
+			frictionNowLane[lane] = (hdr->flags[lane] & SolverContactHeader4::eFRICTION_AT_END) ? cache.frictionAtEnd : cache.doFriction;
+		const bool frictionNow = frictionNowLane[0] || frictionNowLane[1] || frictionNowLane[2] || frictionNowLane[3];
+		const BoolV frictionNowMask = V4IsGrtr(V4LoadXYZW(frictionNowLane[0] ? 1.f : 0.f, frictionNowLane[1] ? 1.f : 0.f,
+			frictionNowLane[2] ? 1.f : 0.f, frictionNowLane[3] ? 1.f : 0.f), V4Zero());
+		if(frictionNow && numFrictionConstr)
 		{
 			const Vec4V staticFric = hdr->staticFriction;
 
@@ -576,9 +591,10 @@ static void solveContact4_StaticBlock(const PxSolverConstraintDesc* PX_RESTRICT 
 
 				const Vec4V totalImpulse = V4NegMulSub(normalVel, f.velMultiplier, tmp1);
 
-				broken = BOr(broken, V4IsGrtr(V4Abs(totalImpulse), maxFrictionImpulse));
+				broken = BOr(broken, BAnd(frictionNowMask, V4IsGrtr(V4Abs(totalImpulse), maxFrictionImpulse)));
 
-				const Vec4V newAppliedForce = V4Sel(broken, V4Min(maxDynFrictionImpulse, V4Max(negMaxDynFrictionImpulse, totalImpulse)), totalImpulse);
+				// engine-ut3: a pair whose friction is not solved now keeps what it has
+				const Vec4V newAppliedForce = V4Sel(frictionNowMask, V4Sel(broken, V4Min(maxDynFrictionImpulse, V4Max(negMaxDynFrictionImpulse, totalImpulse)), totalImpulse), appliedForce);
 
 				const Vec4V deltaF =V4Sub(newAppliedForce, appliedForce);
 

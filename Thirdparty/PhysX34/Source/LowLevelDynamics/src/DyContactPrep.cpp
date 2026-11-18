@@ -86,7 +86,8 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 							bool hasForceThreshold, bool staticOrKinematicBody,
 							const PxReal restDist, PxU8* frictionDataPtr,
 							const PxReal maxCCDSeparation,
-							const PxReal solverOffsetSlopF32)
+							const PxReal solverOffsetSlopF32,
+							bool frictionAtEnd)
 {
 	// NOTE II: the friction patches are sparse (some of them have no contact patches, and
 	// therefore did not get written back to the cache) but the patch addresses are dense,
@@ -96,7 +97,7 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 
 	const FloatV ccdMaxSeparation = FLoad(maxCCDSeparation);
 
-	PxU8 flags = PxU8(hasForceThreshold ? SolverContactHeader::eHAS_FORCE_THRESHOLDS : 0);
+	PxU8 flags = PxU8((hasForceThreshold ? SolverContactHeader::eHAS_FORCE_THRESHOLDS : 0) | (frictionAtEnd ? SolverContactHeader::eFRICTION_AT_END : 0));
 
 	PxU8* PX_RESTRICT ptr = workspace;
 
@@ -274,7 +275,10 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 			Vec3V t0Fallback = V3Sel(FIsGrtr(orthoThreshold, FAbs(normalX)), t0Fallback1, t0Fallback2);
 
 			Vec3V t0 = V3Sub(linVrel, V3Scale(normal, V3Dot(normal, linVrel)));
-			t0 = V3Sel(FIsGrtr(V3LengthSq(t0), p1), t0, t0Fallback);
+			// engine-ut3: PhysX 2.7 rubs along two directions fixed by the normal, each limited on its own, not along
+			// the motion (tools/dev/physcall rubpoint: a ball sliding askew loses the same speed along both axes)
+			PX_UNUSED(p1);
+			t0 = t0Fallback;
 			t0 = V3Normalize(t0);
 
 			const VecCrossV t0Cross = V3PrepareCross(t0);
@@ -581,8 +585,10 @@ bool createFinalizeSolverContacts(
 		getFrictionPatches(c, contactDesc.frictionPtr, contactDesc.frictionCount, contactDesc.bodyFrame0, contactDesc.bodyFrame1, correlationDistance);
 	}
 
-	bool overflow = !createContactPatches(c, contactDesc.contacts, contactDesc.numContacts, PXC_SAME_NORMAL);
-	overflow = correlatePatches(c, contactDesc.contacts, contactDesc.bodyFrame0, contactDesc.bodyFrame1, PXC_SAME_NORMAL, 0, 0) || overflow;
+	// engine-ut3: no two contacts of a pair with a height field share a patch (PxSolverContactDesc::frictionPerPoint)
+	const PxReal sameNormal = contactDesc.frictionPerPoint ? 2.0f : PXC_SAME_NORMAL;
+	bool overflow = !createContactPatches(c, contactDesc.contacts, contactDesc.numContacts, sameNormal);
+	overflow = correlatePatches(c, contactDesc.contacts, contactDesc.bodyFrame0, contactDesc.bodyFrame1, sameNormal, 0, 0) || overflow;
 	PX_UNUSED(overflow);
 
 #if PX_CHECKED
@@ -672,7 +678,8 @@ bool createFinalizeSolverContacts(
 				setupFinalizeSolverConstraints(contactDesc.shapeInteraction, contactDesc.contacts, c, contactDesc.bodyFrame0, contactDesc.bodyFrame1, solverConstraint,
 					data0, data1, invDtF32, bounceThresholdF32,
 					contactDesc.mInvMassScales.linear0, contactDesc.mInvMassScales.angular0, contactDesc.mInvMassScales.linear1, contactDesc.mInvMassScales.angular1, 
-					hasForceThreshold, staticOrKinematicBody, contactDesc.restDistance, frictionDataPtr, contactDesc.maxCCDSeparation, solverOffsetSlop);
+					hasForceThreshold, staticOrKinematicBody, contactDesc.restDistance, frictionDataPtr, contactDesc.maxCCDSeparation, solverOffsetSlop,
+					!contactDesc.frictionPerPoint);
 			}
 			//KS - set to 0 so we have a counter for the number of times we solved the constraint
 			//only going to be used on SPU but might as well set on all platforms because this code is shared

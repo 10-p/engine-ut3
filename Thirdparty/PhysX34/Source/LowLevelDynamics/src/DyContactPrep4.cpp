@@ -96,6 +96,9 @@ static void setupFinalizeSolverConstraints4(PxSolverContactDesc* PX_RESTRICT des
 						PxU8(descs[1].hasForceThresholds ? SolverContactHeader::eHAS_FORCE_THRESHOLDS : 0),
 						PxU8(descs[2].hasForceThresholds ? SolverContactHeader::eHAS_FORCE_THRESHOLDS : 0),
 						PxU8(descs[3].hasForceThresholds ? SolverContactHeader::eHAS_FORCE_THRESHOLDS : 0) };
+	// engine-ut3: see PxSolverContactDesc::frictionPerPoint
+	for(PxU32 i = 0; i < 4; ++i)
+		flags[i] = PxU8(flags[i] | (descs[i].frictionPerPoint ? 0 : SolverContactHeader4::eFRICTION_AT_END));
 
 	//The block is dynamic if **any** of the constraints have a non-static body B. This allows us to batch static and non-static constraints but we only get a memory/perf
 	//saving if all 4 are static. This simplifies the constraint partitioning such that it only needs to care about separating contacts and 1D constraints (which it already does)
@@ -719,7 +722,10 @@ static void setupFinalizeSolverConstraints4(PxSolverContactDesc* PX_RESTRICT des
 
 				const Vec4V lenSqvrelSubNorVelZ = V4MulAdd(vrelSubNorVelX, vrelSubNorVelX, V4MulAdd(vrelSubNorVelY, vrelSubNorVelY, V4Mul(vrelSubNorVelZ, vrelSubNorVelZ)));
 
-				const BoolV bcon2 = V4IsGrtr(lenSqvrelSubNorVelZ, p1);
+				// engine-ut3: friction directions fixed by the normal, as in DyContactPrep.cpp
+				PX_UNUSED(lenSqvrelSubNorVelZ);
+				PX_UNUSED(p1);
+				const BoolV bcon2 = BFFFF();
 
 				Vec4V t0X = V4Sel(bcon2, vrelSubNorVelX, t0FallbackX);
 				Vec4V t0Y = V4Sel(bcon2, vrelSubNorVelY, t0FallbackY);
@@ -1310,11 +1316,13 @@ SolverConstraintPrepState::Enum createFinalizeSolverContacts4(
 		}
 		//Create the contact patches
 		blockDesc.startContactPatchIndex = c.contactPatchCount;
-		if (!createContactPatches(c, blockDesc.contacts, blockDesc.numContacts, PXC_SAME_NORMAL))
+		// engine-ut3: see DyContactPrep.cpp
+		const PxReal sameNormal = blockDesc.frictionPerPoint ? 2.0f : PXC_SAME_NORMAL;
+		if (!createContactPatches(c, blockDesc.contacts, blockDesc.numContacts, sameNormal))
 			return SolverConstraintPrepState::eUNBATCHABLE;
 		blockDesc.numContactPatches = PxU16(c.contactPatchCount - blockDesc.startContactPatchIndex);
 
-		bool overflow = correlatePatches(c, blockDesc.contacts, blockDesc.bodyFrame0, blockDesc.bodyFrame1, PXC_SAME_NORMAL,
+		bool overflow = correlatePatches(c, blockDesc.contacts, blockDesc.bodyFrame0, blockDesc.bodyFrame1, sameNormal,
 			blockDesc.startContactPatchIndex, blockDesc.startFrictionPatchIndex);
 
 		if (overflow)

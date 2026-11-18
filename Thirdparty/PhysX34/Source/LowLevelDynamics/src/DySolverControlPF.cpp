@@ -217,6 +217,7 @@ void SolverCoreGeneralPF::solveV_Blocks(SolverIslandParams& params) const
 	ThresholdStreamElement tempThresholdStream[TempThresholdStreamSize];
 
 	SolverContext cache;
+	cache.frictionAtEnd = true;
 	cache.solverBodyArray			= params.bodyDataList;
 	cache.mThresholdStream			= tempThresholdStream;
 	cache.mThresholdStreamLength	= TempThresholdStreamSize;
@@ -365,6 +366,7 @@ void SolverCoreGeneralPF::solveV_Blocks(SolverIslandParams& params) const
 PxI32 SolverCoreGeneralPF::solveVParallelAndWriteBack(SolverIslandParams& params) const
 {
 	SolverContext cache;
+	cache.frictionAtEnd = true;
 	cache.solverBodyArray = params.bodyDataList;
 
 	const PxI32 UnrollCount = PxI32(params.batchSize);
@@ -731,6 +733,7 @@ void SolverCoreGeneralPF::writeBackV
  PxSolverBodyData* atomListData, WriteBackBlockMethod writeBackTable[]) const
 {
 	SolverContext cache;
+	cache.frictionAtEnd = true;
 	cache.solverBodyArray			= atomListData;
 	cache.mThresholdStream			= thresholdStream;
 	cache.mThresholdStreamLength	= thresholdStreamLength;
