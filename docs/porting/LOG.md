@@ -1759,3 +1759,23 @@ Checked: physcall, 512 cases, 89 differ (the 74 kinds known before, and the `hea
 the new build against the reference's record: Scorpion 33 apart (31 before), Hellbender 36 (24), Goliath 37 (22),
 SPMA 3 (3), Paladin 37 (54), Nemesis 21 (11), Scavenger 23 (24), Nightshade 156 (178), Darkwalker 179 (191); the
 flying ones as before until they strike something.
+
+## A wheel that meets a ledge
+
+The Nightshade's and the Darkwalker's "headings that wander" (WORKLIST 11) begin at one place: both builds fly
+level and equal to a unit for a second, then run onto the edge of a raised platform at 700 units a second.
+physcall's new `ledge` cases put a body on four wheels (a hover vehicle's or a car's) onto a step in the ground:
+- up to what the suspension takes the PhysX 2.7.3 library and the layer agreed already;
+- a step higher than the travel left: the library moves the body back out, 0.7 of the way per step, and gives it
+  no speed for that; the layer gave it the speed to get there, 1.2 to 1.8 a second upwards, the body flew, its
+  hull struck the ledge and it was thrown back. The library's spring is pushed in no further than its travel;
+  and its ray, when it starts inside a box, does not see the box: wheels whose rays start below the ledge's top
+  stay on the ground under it. All three are in the layer now (`NpWheelShape::Finish`, the ray's filter); what
+  moves the body counts as the wheel's load, without which the SPMA, whose outer wheels pass their travel in a
+  turn, turned too far (16 units from the reference instead of 3).
+
+Checked: physcall, 532 cases, 97 differ (the ones known, and the first steps of the ledge cases with stiff
+springs); every vehicle script again: Goliath 11 apart (37), Nemesis 9 (21), Manta kicked 3 (9), Cicada 232
+(561), Raptor 192 (405), Scorpion 32, Hellbender 35, SPMA 3, Paladin 37, Scavenger 23 as before; Nightshade 153
+(156), Darkwalker 263 (179) and Leviathan 282 (252) are not better: for the first two what remains is the hull on
+the platform's edge.

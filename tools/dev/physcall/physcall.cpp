@@ -1676,6 +1676,97 @@ static void CaseHeavy()
 }
 
 /*-----------------------------------------------------------------------------
+	A body on four wheels that runs onto a ledge: the ground under its wheels rises by a step from one simulation
+	step to the next, less than the suspension's travel or more (then the wheels are past their end at once).
+	Without tire stiffness the wheels are a hover vehicle's.
+-----------------------------------------------------------------------------*/
+
+static void RunLedge( const char* Name, NxReal Height, NxReal Speed, NxReal LongStiffness, NxReal LatStiffness, NxReal Spring, NxReal Damper, NxReal Slant )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
+	MakeGround( Scene );
+	{
+		// the ledge: a box whose top is Height above the ground, from z = 3 on (Slant turns its edge away from square)
+		NxBoxShapeDesc Ledge;
+		Ledge.dimensions.set( 30.0f, Height, 20.0f );
+		NxActorDesc LedgeDesc;
+		LedgeDesc.shapes.pushBack( &Ledge );
+		LedgeDesc.globalPose.t.set( 0.0f, 0.0f, 23.0f );
+		LedgeDesc.globalPose.M.rotY( Slant );
+		Scene->createActor( LedgeDesc );
+	}
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.0f, 0.25f, 2.0f );
+	Box.localPose.t.set( 0.0f, 1.2f, 0.0f );
+	NxWheelShapeDesc Wheels[4];
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	for( int w=0; w<4; w++ )
+	{
+		Wheels[w].radius = 0.4f;
+		Wheels[w].suspensionTravel = 0.3f;
+		Wheels[w].suspension.spring = Spring;
+		Wheels[w].suspension.damper = Damper;
+		Wheels[w].inverseWheelMass = 1.0f;
+		Wheels[w].wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR;
+		Wheels[w].lateralTireForceFunction.extremumSlip = 0.35f;
+		Wheels[w].lateralTireForceFunction.extremumValue = 0.85f;
+		Wheels[w].lateralTireForceFunction.asymptoteSlip = 1.4f;
+		Wheels[w].lateralTireForceFunction.asymptoteValue = 0.7f;
+		Wheels[w].lateralTireForceFunction.stiffnessFactor = LatStiffness;
+		Wheels[w].longitudalTireForceFunction.extremumSlip = 0.1f;
+		Wheels[w].longitudalTireForceFunction.extremumValue = 1.0f;
+		Wheels[w].longitudalTireForceFunction.asymptoteSlip = 2.0f;
+		Wheels[w].longitudalTireForceFunction.asymptoteValue = 0.6f;
+		Wheels[w].longitudalTireForceFunction.stiffnessFactor = LongStiffness;
+		Wheels[w].localPose.t.set( ( w & 1 ) ? 0.8f : -0.8f, -0.25f, ( w & 2 ) ? 1.5f : -1.5f );
+		Desc.shapes.pushBack( &Wheels[w] );
+	}
+	NxBodyDesc Body;
+	Body.mass = 400.0f;
+	Body.massSpaceInertia.set( 560.0f, 680.0f, 140.0f );
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = 8;
+	Body.sleepLinearVelocity = 0.0f;
+	Body.sleepAngularVelocity = 0.0f;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, 0.82f, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	for( int s=0; s<240; s++ )
+	{
+		Actor->wakeUp();
+		Step( Scene );
+	}
+	Actor->setLinearVelocity( NxVec3( 0.0f, 0.0f, Speed ) );
+	for( int s=1; s<=90; s++ )
+	{
+		Actor->wakeUp();
+		Step( Scene );
+		const NxVec3 P = Actor->getGlobalPosition(), V = Actor->getLinearVelocity(), W = Actor->getAngularVelocity();
+		const NxMat33 M = Actor->getGlobalOrientation();
+		printf( "ledge.%s.body %d %.4f %.4f %.4f %.4f\n", Name, s, P.y, P.z, V.y, V.z );
+		printf( "ledge.%s.turn %d %.4f %.4f %.4f %.4f %.4f\n", Name, s, M.getColumn(2).y, M.getColumn(0).y, W.x, W.y, W.z );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseLedge()
+{
+	//			name				height	speed	along		across		spring		damper	slant
+	RunLedge( "low.hover",			0.1f,	8.0f,	0.0f,		0.0f,		4000.0f,	300.0f,	0.0f );
+	RunLedge( "low.car",			0.1f,	8.0f,	4000.0f,	20000.0f,	4000.0f,	300.0f,	0.0f );
+	RunLedge( "mid.hover",			0.2f,	8.0f,	0.0f,		0.0f,		4000.0f,	300.0f,	0.0f );
+	RunLedge( "mid.car",			0.2f,	8.0f,	4000.0f,	20000.0f,	4000.0f,	300.0f,	0.0f );
+	RunLedge( "mid.hover.fast",		0.2f,	14.0f,	0.0f,		0.0f,		4000.0f,	300.0f,	0.0f );
+	RunLedge( "mid.hover.slant",	0.2f,	8.0f,	0.0f,		0.0f,		4000.0f,	300.0f,	0.5f );
+	RunLedge( "high.hover",			0.35f,	8.0f,	0.0f,		0.0f,		4000.0f,	300.0f,	0.0f );
+	RunLedge( "high.hover.slant",	0.35f,	8.0f,	0.0f,		0.0f,		4000.0f,	300.0f,	0.5f );
+	RunLedge( "high.car",			0.35f,	8.0f,	4000.0f,	20000.0f,	4000.0f,	300.0f,	0.0f );
+	RunLedge( "high.soft",			0.35f,	8.0f,	0.0f,		0.0f,		200.0f,		20.0f,	0.0f );
+}
+
+/*-----------------------------------------------------------------------------
 	What wakes a body that was put to sleep: the engine puts every new body to sleep and then goes on setting it up.
 -----------------------------------------------------------------------------*/
 
@@ -2177,6 +2268,7 @@ static const FCase GCases[] =
 	{ "surface",	CaseSurface },
 	{ "sleep",		CaseSleep },
 	{ "heavy",		CaseHeavy },
+	{ "ledge",		CaseLedge },
 };
 
 int main( int argc, char** argv )

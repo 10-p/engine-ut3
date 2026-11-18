@@ -51,18 +51,18 @@ furthest the two are apart in 5 s of driving; `tools/dev/phystest`):
 
 | Vehicle | Apart | What differs |
 |---|---|---|
-| Scorpion | 33 | pulls away wheel for wheel as the reference (spin, slips, loads to three digits); 4 % further round after 0.3 s of turning; then both strike the site at 800 units/s and come away turned 5 % apart |
-| Hellbender | 36 | the same picture |
+| Scorpion | 32 | pulls away wheel for wheel as the reference (spin, slips, loads to three digits); 4 % further round after 0.3 s of turning; then both strike the site at 800 units/s and come away turned 5 % apart |
+| Hellbender | 35 | the same picture |
 | SPMA | 3 | |
-| Goliath, driving and turning | 37 | 11 ahead of the reference half a second after pulling away, and a fifth further round after its 0.7 s turn; the strike at 7.3 s as the reference's since the contacts are made by the older generator (the end of this document) |
+| Goliath, driving and turning | 11 | the strike at 7.3 s as the reference's since the contacts are made by the older generator (the end of this document) |
 | Goliath, turning on the spot (`goliath-spin.txt`) | 1 | |
-| Manta kicked about its axes (`manta-tilt.txt`) | 9 while hovering | a roll kick tilts it 5 % further (it was a third); a yaw kick is stopped as on the reference |
+| Manta kicked about its axes (`manta-tilt.txt`) | 3 while hovering | a roll kick tilts it 5 % further (it was a third); a yaw kick is stopped as on the reference |
 | Manta flying a line (`manta.txt`) | 13 through take-off and the first turn | then both fly into a structure at 850 units/s: the reference stops there, the layer's Manta comes away from it |
 | Viper (`viper.txt`) | 7 until it grazes a rock at 1,240 units/s | it comes to rest turned 0.2 degrees from the reference's heading and so meets the rock 4 units deeper: the reference glances off (it keeps 400 units/s and flies on), the layer's is stopped |
 | Raptor, Cicada, Fury (flying up, ahead, a turn, down) | 12 to 54 over 4,000 units of flight | apart only once they come down |
-| Nemesis, Paladin, Scavenger | 21, 37, 23 | |
-| Nightshade, Darkwalker | 156, 179 | open: headings wander once they turn (below) |
-| Leviathan, on its own pad | 252 | rests, sleeps and wakes as the reference; pulls away faster and tops out 5 % higher (open, below) |
+| Nemesis, Paladin, Scavenger | 9, 37, 23 | |
+| Nightshade, Darkwalker | 153, 263 | identical to within 1 unit for the first second of flight, then both builds run onto a raised platform at 700 units/s and come off it differently (below) |
+| Leviathan, on its own pad | 282 | rests, sleeps and wakes as the reference; pulls away faster and tops out 5 % higher (open, below) |
 
 The two builds' frames do not fall on the same instants (3 ms apart in these runs), so a scripted command can
 take effect a frame later on one of them: the ranges above are with and without that frame.
@@ -128,6 +128,21 @@ step, as it was, a heavy vehicle took two seconds to come down and one that fell
 at its stop reports the ground at its rim (the engine draws the wheel from that), and a load 5 to 8 % under the
 library's. Driven, rolling, braked and sliding on its stops a body moves as the library's to 1.5 to 2.5 %
 (`tire.bottom.*`).
+
+**A ledge** (physcall `ledge`: a body on four wheels, a hover vehicle's or a car's, runs onto a step in the
+ground). Up to what the suspension takes the two libraries agree. Where the ground rises under a wheel by more,
+so that the wheel is past the end of its travel from one step to the next:
+- the body is moved back, 0.7 of the way per step, and gains no speed from it: a body on soft springs that runs
+  onto a ledge of 0.35 with a travel of 0.3 is 0.12 higher after one step and still has no speed upwards. The
+  layer gave it the speed that would carry it there (1.2 to 1.8 a second) and it flew up, its hull met the ledge
+  and it was thrown back;
+- the spring is pushed in no further than its travel (the layer's kept growing with the ground's nearness);
+- a ray that starts inside a box (or a hull, a sphere, a capsule) does not meet it: the wheels behind, whose
+  rays start below the ledge's top once the body is tilted, go on standing on the ground under the ledge, and
+  the body rides on tilted. PhysX 3.4 answers such a ray with that shape at no distance.
+With these the soft body's height and tilt follow the library's within 2 cm and 0.03 through the whole run; a
+body on stiff springs is within 6 mm in the first steps and gains its speed upwards twice as fast in the first
+two (0.49 against 0.28 after two steps, equal after five).
 
 **Tires** (`probes/wheel-lateral-vary.cpp`, which varies one thing from its command line, and
 `probes/wheel-directions.cpp`; physcall's `tire` cases, 169 of them: bodies on four wheels sliding, rolling,
@@ -255,6 +270,8 @@ spring there. The Manta's pitch under full thrust is now the reference's (-951 a
 **Measured and not yet followed by the layer:**
 - Landings: where a suspension bottoms out within a step the layer stops it after the passes, the library within
   them; the bodies' velocities differ by a few per cent for a step or two (physcall `tire.drop.*`).
+- A ledge met at a slant by a hover vehicle past its travel (`ledge.high.hover.slant`): the turn it takes differs
+  in the first steps (0.34 against -0.73 about the line of travel).
 - A frame that is no whole number of sub-steps (the engine never asks for one): the library keeps the rest for
   the next frame in another way than the layer.
 - A small motor torque moves a body 13 to 25 % less than on the library (`tire.big.motor`, `tire.small.motor.weak`:
@@ -265,8 +282,12 @@ spring there. The Manta's pitch under full thrust is now the reference's (-951 a
 
 ## What is open
 
-- A Nightshade's and a Darkwalker's headings wander 2.5 to 16 degrees from the reference's once they turn
-  and ride over rough ground (`nightshade.txt`, `darkwalker.txt`). Not looked into.
+- A Nightshade and a Darkwalker follow the reference to within a unit until they run onto the edge of a raised
+  platform (50 units high) at 700 units a second, 1.3 s into their drive (`nightshade.txt`, `darkwalker.txt`);
+  from there the two builds part: the reference loses more speed there (388 against 556 units a second after the
+  edge) and turns less. A wheel that meets a ledge is as the library's now (physcall `ledge`), and the Goliath,
+  the Nemesis and the Manta came closer with it; what a hovering hull does on such an edge at that speed is not
+  compared at the level of single calls yet.
 - The Leviathan (`leviathan.txt`: the one on its factory's pad in WAR-Torlan_Leviathan) rests as the reference's
   and falls asleep and wakes in the same frames, but pulls away faster (243 against 190 units a second after
   1.3 s of full throttle), tops out 5 % higher and brakes later, with the same slips and impulses reported by its
