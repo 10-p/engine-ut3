@@ -132,7 +132,33 @@ Where the work stands; updated in the commit that moves it. The next item is the
   travel, steep faces, the hover body's landings and its turn at rest. Done. The whole certificate at this point
   is in `physx-layer.md` ("The certificate"): the calls pass with 508 cases recorded, courses 10 and 15 of 17,
   the ragdoll 84 units at the hips.
-- Stage 5, next: C4, then C1, C3, C2 and C9, C8, C7, E1, C5 (the courses again on a build with stages 3 and 4).
+- Stage 5, under way.
+  - An instrument fault first: the game's random numbers. On Unix appRand was the C library's rand() and
+    appFrand drew from appSRand's stream, so every random force (a chopper's jostle, MaxRandForce; a script's
+    Rand and FRand) differed from the Windows reference whatever the seed. Unix and the page now draw
+    Microsoft's rand() sequence and range, a stream for each thread: the Cicada's course on vCTF-Sandstorm went
+    from 305 units apart to 40 and passes.
+  - C2: a hovering flier is chaotic in the original too: the reference against itself started a tenth of a unit
+    away parts by 45 to 54 units within three seconds of hover (Raptor, Fury); the layer parts from it as the
+    flier climbs. Recorded.
+  - C4: a car standing on uneven static meshes rocks on the reference and comes to rest on the layer; not
+    reproduced by single calls; on the certificate's courses both builds take the same throttle branch, so it
+    decides none of them. Recorded.
+  - The Leviathan's course showed that the hull's rubbing is to be seen by the body's first wheel's tire too
+    (19.5 units with it, 38.7 without): no single call needs it, the game does. Kept, and the lesson kept: a
+    rule is not dropped until the courses have run without it.
+  - D1, looked at here: PhysX 3.4's legacy height field contacts (the line of PhysX 2's) give a box on a field
+    its corners, and the ragdoll's feet then stand on terrain from the first frame as on the reference (the
+    ankles 5.4 units up against 5.5; they were at 0), the single calls as before. But cars on the same terrain
+    pull away 15 % slower (the Hellbender's course 46 units to 97) and the Cicada lands otherwise (40 to 168):
+    not taken; the unified ones stay.
+  - The older scripts, judged like courses: the Leviathan made onto a Viper (C7) passes (11 units); the Cicada
+    lifting off (C9), the Manta, Nightshade and Darkwalker onto platforms (C8) and the hoverboard (E1) part by
+    224 to 3,770 units, the Manta stopping at an edge the reference rides over. `run.sh refn` now moves a
+    spawnat's offset too, so that their reference's own spread is measured before they are judged.
+  - The ragdoll script is two falls in a row: down from standing (the layer steady to 1.7 units at the hips,
+    20 from the reference, 10 allowed) and down from a run, which starts where the pawn got up and ran to after
+    the first and so carries its timing (the layer 128 from itself there, the reference 3.6).
 - For stage 6: at the ragdoll's first frame the reference's bodies move every way (the legs up at 71 and 49, the
   hips sideways at 26), the layer's all fall together at 35 to 40: the joints' first step on the animated pose,
   or the pose itself, is where to begin (`release`, a kinematic body made free, is equal).

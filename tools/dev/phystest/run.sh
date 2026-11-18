@@ -2,7 +2,7 @@
 # The scripted physics test (Source/Engine/Src/UT3PhysTest.cpp) on one build, for comparing the records of two.
 #   run.sh px  <script> [map]    the Linux build with the layer over PhysX 3.4 (run tree <work>/run/ut3-px)
 #   run.sh ref <script> [map]    the Windows reference build with PhysX 2.7, under wine (<work>/run/ut3-retail-ref)
-#   run.sh refn <script> [map]   the reference again with the script's TELEPORT a tenth of a unit further east: how
+#   run.sh refn <script> [map]   the reference again with the script's TELEPORT (or spawnat) a tenth of a unit further east: how
 #                                far the reference's own record moves for so small a change (certify-physics.py
 #                                allows the layer that much)
 #   run.sh pxn <script> [map]    the same for the Linux build: how far the layer's own record moves
@@ -20,7 +20,8 @@ SIDE=$1; N=$2
 S=$(dirname "$(readlink -f "$0")")/$N.txt
 if [ "$SIDE" = refn ] || [ "$SIDE" = pxn ]; then
   mkdir -p "$W/.cache/px"
-  awk '$2 == "console" && $3 == "TELEPORT" { $4 = $4 + 0.1 } { print }' "$S" > "$W/.cache/px/$N-nudged.txt"
+  # (a TELEPORT, or a spawnat's offset east of its actor, a tenth of a unit further east)
+  awk '$2 == "console" && $3 == "TELEPORT" { $4 = $4 + 0.1 } $2 == "spawnat" && NF >= 8 { $8 = $8 + 0.1 } { print }' "$S" > "$W/.cache/px/$N-nudged.txt"
   S=$W/.cache/px/$N-nudged.txt
 fi
 # (a script names its map in a comment line "# map <name>"; a map on the command line goes first)
