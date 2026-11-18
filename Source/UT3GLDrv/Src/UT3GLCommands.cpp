@@ -115,7 +115,13 @@ void FOpenGLDynamicRHI::SetSamplerState(FPixelShaderRHIParamRef PixelShaderRHI,U
 		GL.BindTexture(GL_TEXTURE_CUBE_MAP,0);
 	}
 	bTraceUnitNoTexture[TextureIndex] = (NewTexture == NULL);
-	if( GL.BindSampler )
+	if( GL.BindSampler && NewTexture && NewTexture->Format == PF_FilteredShadowDepth )
+	{
+		// (a sampler object has a comparison mode of its own, none: the texture's own state is used)
+		GL.BindSampler(TextureIndex,0);
+		ApplySamplerToTexture(NewTexture,NewState);
+	}
+	else if( GL.BindSampler )
 	{
 		GL.BindSampler(TextureIndex,NewState ? NewState->Sampler : 0);
 	}

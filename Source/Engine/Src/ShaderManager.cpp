@@ -376,6 +376,7 @@ void FShader::InitRHI()
 		return;
 	}
 	check(Key.Code.Num());
+	GRHIShaderTypeBeingCreated = Type ? Type->GetName() : NULL;
 	if(Target.Frequency == SF_Vertex)
 	{
 		VertexShader = RHICreateVertexShader(Key.Code);
@@ -384,6 +385,7 @@ void FShader::InitRHI()
 	{
 		PixelShader = RHICreatePixelShader(Key.Code);
 	}
+	GRHIShaderTypeBeingCreated = NULL;
 
 #if CONSOLE
 	// Memory has been duplicated at this point.

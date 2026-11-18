@@ -76,6 +76,8 @@ struct FD3D9ToGLSLShader
 	/** Samplers used, and which of them are cube maps (bit per sampler register). */
 	unsigned int	SamplerMask;
 	unsigned int	CubeSamplerMask;
+	/** Samplers that compare with a depth texture (sampler2DShadow). */
+	unsigned int	ShadowSamplerMask;
 	/** Pixel shader: writes depth. */
 	bool			bWritesDepth;
 	/** Number of instructions translated. */
@@ -85,7 +87,7 @@ struct FD3D9ToGLSLShader
 	char			Error[256];
 
 	FD3D9ToGLSLShader()
-	:	bVertexShader(false), AttribMask(0), VaryingMask(0), NumConstants(0), SamplerMask(0), CubeSamplerMask(0)
+	:	bVertexShader(false), AttribMask(0), VaryingMask(0), NumConstants(0), SamplerMask(0), CubeSamplerMask(0), ShadowSamplerMask(0)
 	,	bWritesDepth(false), NumInstructions(0)
 	{
 		Error[0] = 0;
@@ -98,9 +100,13 @@ struct FD3D9ToGLSLShader
  * @param	Tokens		the bytecode, from its version token
  * @param	NumTokens	number of 32-bit tokens
  * @param	Out			the translation
+ * @param	ShadowSamplerMask	2D samplers of the shader that read a depth texture with Direct3D's hardware
+ *						shadow filtering (bit per sampler register): the third coordinate is compared with the
+ *						texture's depth and the answer is the share of the texels around that are not nearer.
+ *						The bytecode does not say so; in GLSL such a sampler is a sampler2DShadow
  * @return	false when the bytecode holds something that is not covered; Out.Error says what
  */
-bool D3D9ToGLSL_Translate( const unsigned int* Tokens, int NumTokens, FD3D9ToGLSLShader& Out );
+bool D3D9ToGLSL_Translate( const unsigned int* Tokens, int NumTokens, FD3D9ToGLSLShader& Out, unsigned int ShadowSamplerMask = 0 );
 
 /**
  * Writes the complete source of a translated shader.

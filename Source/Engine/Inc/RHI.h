@@ -70,6 +70,13 @@ extern UBOOL (*GRHIFramesAreWaiting)();
 */
 extern UBOOL GSupportsHardwarePCF;
 
+/**
+* The name of the shader type a shader is being created for, while FShader::InitRHI creates it (else NULL).
+* A renderer that translates the shaders' code needs it to know a shadow depth texture that is sampled for PCF
+* values, which the code itself does not tell.
+*/
+extern const TCHAR* GRHIShaderTypeBeingCreated;
+
 /** TRUE if D24 textures can be created and sampled, retrieving 4 neighboring texels in a single lookup. */
 extern UBOOL GSupportsFetch4;
 

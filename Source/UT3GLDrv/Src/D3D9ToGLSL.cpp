@@ -82,7 +82,7 @@ enum
 	USAGE_TANGENT = 6, USAGE_BINORMAL = 7, USAGE_COLOR = 10
 };
 
-enum { SAMPLER_2D = 2, SAMPLER_CUBE = 3 };
+enum { SAMPLER_2D = 2, SAMPLER_CUBE = 3, SAMPLER_SHADOW = 100 };
 
 /** Source modifiers (D3DSHADER_PARAM_SRCMOD_TYPE). */
 enum { SRCMOD_NONE = 0, SRCMOD_NEG = 1, SRCMOD_ABS = 11, SRCMOD_ABSNEG = 12 };
@@ -176,6 +176,8 @@ struct FTranslator
 	int					InputSlot[MAX_REGS];		// vertex: attribute location of v#; pixel: varying slot of v#
 	int					OutputSlot[MAX_REGS];		// vertex: varying slot of o#, -2 for the position, -1 undeclared
 	int					SamplerKind[16];
+	/** 2D samplers that are to be shadow samplers (the caller says which: the code does not) */
+	unsigned int		ShadowSamplers;
 	int					NumDefs;
 	int					DefReg[MAX_DEFS];
 	float				DefValue[MAX_DEFS][4];
@@ -191,7 +193,7 @@ struct FTranslator
 	int					RepDepth;
 
 	FTranslator( const unsigned int* InTokens, int InNumTokens, FD3D9ToGLSLShader& InOut )
-	:	Tokens(InTokens), NumTokens(InNumTokens), bVS(false), Out(InOut), Indent(1), NumDefs(0)
+	:	Tokens(InTokens), NumTokens(InNumTokens), bVS(false), Out(InOut), Indent(1), ShadowSamplers(0), NumDefs(0)
 	,	bAddressRegister(false), bRelative(false), bVFace(false), bColorOut(false), MaxConstant(-1), RepDepth(0)
 	{
 		memset( TempUsed, 0, sizeof(TempUsed) );
@@ -314,6 +316,11 @@ struct FTranslator
 					if( Kind == SAMPLER_CUBE )
 					{
 						Out.CubeSamplerMask |= 1u << Num;
+					}
+					else if( ShadowSamplers & (1u << Num) )
+					{
+						SamplerKind[Num] = SAMPLER_SHADOW;
+						Out.ShadowSamplerMask |= 1u << Num;
 					}
 				}
 				else if( Type == RT_INPUT && Num < MAX_REGS )
@@ -871,10 +878,33 @@ struct FTranslator
 						return Fail( "texture read from an undeclared sampler" );
 					}
 					const bool bCube = SamplerKind[Sampler] == SAMPLER_CUBE;
+					const bool bShadow = SamplerKind[Sampler] == SAMPLER_SHADOW;
 					const bool bProjected = Op == OP_TEX && (Control & 1);
 					const bool bBiased = Op == OP_TEX && (Control & 2);
-					if( !SourceFirst( A, P[1], bCube ? 3 : 2 ) || !SourceAt( B, P[1], 3 ) ) { return false; }
-					if( Op == OP_TEXLDL )
+					if( !SourceFirst( A, P[1], (bCube || bShadow) ? 3 : 2 ) || !SourceAt( B, P[1], 3 ) ) { return false; }
+					if( bShadow )
+					{
+						// Direct3D's hardware shadow filtering: the third coordinate against the texture's depth,
+						// one number, which the code reads as every component
+						if( Op == OP_TEXLDL )
+						{
+							E.Appendf( "vec4(textureLod(ps%u, %s, %s))", Sampler, *A, *B );
+						}
+						else if( bBiased )
+						{
+							E.Appendf( "vec4(texture(ps%u, %s, %s))", Sampler, *A, *B );
+						}
+						else if( bProjected )
+						{
+							if( !SourceFirst( C, P[1], 4 ) ) { return false; }
+							E.Appendf( "vec4(textureProj(ps%u, %s))", Sampler, *C );
+						}
+						else
+						{
+							E.Appendf( "vec4(texture(ps%u, %s))", Sampler, *A );
+						}
+					}
+					else if( Op == OP_TEXLDL )
 					{
 						E.Appendf( "textureLod(ps%u, %s, %s)", Sampler, *A, *B );
 					}
@@ -1122,9 +1152,10 @@ struct FTranslator
 	}
 };
 
-bool D3D9ToGLSL_Translate( const unsigned int* Tokens, int NumTokens, FD3D9ToGLSLShader& Out )
+bool D3D9ToGLSL_Translate( const unsigned int* Tokens, int NumTokens, FD3D9ToGLSLShader& Out, unsigned int ShadowSamplerMask )
 {
 	FTranslator Translator( Tokens, NumTokens, Out );
+	Translator.ShadowSamplers = ShadowSamplerMask;
 	if( NumTokens < 2 )
 	{
 		return Translator.Fail( "no code" );
@@ -1150,6 +1181,10 @@ void D3D9ToGLSL_Assemble( const FD3D9ToGLSLShader& Shader, unsigned int LinkedVa
 	if( bES )
 	{
 		OutSource.Append( "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp samplerCube;\n" );
+		if( Shader.ShadowSamplerMask )
+		{
+			OutSource.Append( "precision highp sampler2DShadow;\n" );
+		}
 	}
 	else
 	{
@@ -1164,7 +1199,8 @@ void D3D9ToGLSL_Assemble( const FD3D9ToGLSLShader& Shader, unsigned int LinkedVa
 	{
 		if( Shader.SamplerMask & (1u << Index) )
 		{
-			OutSource.Appendf( "uniform %s ps%d;\n", (Shader.CubeSamplerMask & (1u << Index)) ? "samplerCube" : "sampler2D", Index );
+			OutSource.Appendf( "uniform %s ps%d;\n", (Shader.CubeSamplerMask & (1u << Index)) ? "samplerCube"
+				: (Shader.ShadowSamplerMask & (1u << Index)) ? "sampler2DShadow" : "sampler2D", Index );
 		}
 	}
 

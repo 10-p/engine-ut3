@@ -1779,3 +1779,32 @@ springs); every vehicle script again: Goliath 11 apart (37), Nemesis 9 (21), Man
 (561), Raptor 192 (405), Scorpion 32, Hellbender 35, SPMA 3, Paladin 37, Scavenger 23 as before; Nightshade 153
 (156), Darkwalker 263 (179) and Leviathan 282 (252) are not better: for the first two what remains is the hull on
 the platform's edge.
+
+## Shadows on OpenGL: Direct3D's hardware filter, and that there were none before
+
+WORKLIST 18's last gap. Direct3D 9 on a card that can samples the shadow depth as a depth texture with the
+comparison and the filtering done by the hardware, and retail's shader cache holds the shaders written for that
+(the "...HwPCF" types). The OpenGL renderer had said no to it and taken the engine's other path.
+
+- A view to see it in: three vehicles the physics test drops on the paved ground beside a factory of
+  vCTF-Sandstorm, seen by a spectator put there by an exec file (`tools/dev/phystest/view-vehicles.txt`; the frame
+  tools take `-phystest=` as any switch). That is also WORKLIST 19's pinned view of vehicles.
+- In that view the OpenGL renderer drew no shadow under any vehicle, where Direct3D draws them. Without hardware
+  filtering the engine always takes its branching filter (`ShouldUseBranchingPCF`), with the comparison done by
+  hand on a colour target, and that path leaves nothing on this renderer, on NVIDIA and on Mesa alike: the depth
+  it samples is right (read back: 0.31 to 0.42 under the vehicles, 1 around), the translated shader reads as the
+  HLSL does. The cause is not found (BLOCKERS). No OpenGL build, the page included, has had dynamic shadows.
+- The hardware filter, now in: the shadow depth is a depth texture with `GL_COMPARE_REF_TO_TEXTURE`, drawn to as
+  the frame buffer's depth attachment; the pixel shaders of the hardware-filter types get a `sampler2DShadow`
+  where Direct3D's bytecode has a plain sampler (`textureProj`, `textureLod` and `texture` with the depth as
+  third coordinate, the one number read as every component). The bytecode does not say which sampler that is:
+  the engine names the shader type it creates a shader for (`GRHIShaderTypeBeingCreated`), and the translator is
+  told the register the constant table calls `ShadowDepthTexture`. A sampler object would switch the comparison
+  off (it has a mode of its own), so such a texture is bound with its own filtering. OpenGL 3.3 and OpenGL ES 3.0
+  have all of it; `-NOHWPCF` gives the other path.
+- With it the vehicles' shadows are there, uniform and branching filter alike, on NVIDIA and on Mesa's software
+  renderer, with no OpenGL error under `-glcheck`. The Windows exe's OpenGL against its own Direct3D 9 in that
+  view (`AB_OURS=sdl-gl tools/dev/ab-frames.sh`): 2.6 % of pixels differ by more than 2, edges only, the shadows
+  the same.
+- The shader pairs of the new shadow shaders are on the list the game ships: a census over six maps at two
+  quality buckets took it from 4,946 to 4,953 pairs, the last eight runs found nothing new.

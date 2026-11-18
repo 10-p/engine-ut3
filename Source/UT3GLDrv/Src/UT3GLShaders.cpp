@@ -82,7 +82,23 @@ FOpenGLShaderBase::FOpenGLShaderBase(const TArray<BYTE>& Code)
 	{
 		OpenGLParseConstantTable(Code,NamedConstants);
 	}
-	bTranslated = D3D9ToGLSL_Translate((const unsigned int*)&Code(0),Code.Num() / 4,Translation);
+	// Direct3D's hardware shadow filtering is a property of the texture's format there; a GLSL shader has to
+	// say it of the sampler. The shader types written for it (retail's "...HwPCF" ones) read the shadow depth
+	// that way and nothing else.
+	DWORD ShadowSamplerMask = 0;
+	if( GSupportsHardwarePCF && GRHIShaderTypeBeingCreated && appStristr(GRHIShaderTypeBeingCreated,TEXT("HwPCF")) )
+	{
+		TArray<FOpenGLNamedConstant> Names;
+		OpenGLParseConstantTable(Code,Names);
+		for( INT Index=0; Index<Names.Num(); Index++ )
+		{
+			if( Names(Index).bSampler && Names(Index).Index < 16 && !strcmp(Names(Index).Name,"ShadowDepthTexture") )
+			{
+				ShadowSamplerMask |= 1u << Names(Index).Index;
+			}
+		}
+	}
+	bTranslated = D3D9ToGLSL_Translate((const unsigned int*)&Code(0),Code.Num() / 4,Translation,ShadowSamplerMask);
 	if( !bTranslated )
 	{
 		debugf(NAME_Warning,TEXT("A shader cannot be translated to GLSL: %s"),ANSI_TO_TCHAR(Translation.Error));

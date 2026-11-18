@@ -285,10 +285,12 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	GCurrentMaterialPlatform = GetMaterialPlatform(GRHIShaderPlatform);
 	GPixelCenterOffset = 0.5f;
 
-	// Scene depth and shadow depth are read from colour targets; depth textures with their comparison sampling
-	// would need shaders written for them.
+	// Scene depth is read from a colour target (reading depth itself needs shaders written for it). Shadow depth
+	// is a depth texture sampled with comparison, Direct3D's hardware shadow filtering, for which retail has
+	// shaders: OpenGL 3.3 and OpenGL ES 3.0 have such samplers, OpenGL ES 2.0 has not. -NOHWPCF takes the
+	// colour target and the shaders that compare by hand.
 	GSupportsDepthTextures = FALSE;
-	GSupportsHardwarePCF = FALSE;
+	GSupportsHardwarePCF = !GOpenGLES2 && !ParseParam(appCmdLine(),TEXT("NOHWPCF"));
 	GSupportsFetch4 = FALSE;
 	GSupportsFPFiltering = TRUE;
 	// (instanced draws and per-instance attributes are in OpenGL 3.3 and in OpenGL ES 3.0)

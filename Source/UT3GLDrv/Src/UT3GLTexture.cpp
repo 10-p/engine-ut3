@@ -51,6 +51,12 @@ FOpenGLTextureBase::FOpenGLTextureBase(GLenum InTarget,UINT InSizeX,UINT InSizeY
 	GL.TexParameteri(Target,GL_TEXTURE_MIN_FILTER,NumMips > 1 ? GL_NEAREST_MIPMAP_NEAREST : GL_NEAREST);
 	GL.TexParameteri(Target,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
 	}
+	if( Format == PF_FilteredShadowDepth && !GOpenGLES2 )
+	{
+		// read through a shadow sampler: 1 where the coordinate's depth is not behind the texture's, filtered
+		GL.TexParameteri(Target,GL_TEXTURE_COMPARE_MODE,GL_COMPARE_REF_TO_TEXTURE);
+		GL.TexParameteri(Target,GL_TEXTURE_COMPARE_FUNC,GL_LEQUAL);
+	}
 	// (WebGL 2 has no swizzle: there the components a format lacks read 0, 0, 1, which the game's shaders do not look at)
 	if( !PLATFORM_WEB && !GOpenGLES2 && (GLFormat.Swizzle[0] != GL_RED || GLFormat.Swizzle[1] != GL_GREEN || GLFormat.Swizzle[2] != GL_BLUE || GLFormat.Swizzle[3] != GL_ALPHA) )
 	{

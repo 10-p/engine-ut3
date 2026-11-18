@@ -1,0 +1,8 @@
+# three vehicles dropped on the paved ground beside a vehicle factory for a pinned view of them (rendering A/B:
+# the camera is put there by the run's exec file, BugItGo -7336 -6155 400 -5500 40435 0)
+0.5 spawnat UTGameContent.UTVehicle_Scorpion_Content A VehicleFactory 2 80 0 -280
+0.5 spawnat UTGameContent.UTVehicle_Goliath_Content B VehicleFactory 2 80 -300 -420
+0.5 spawnat UTGameContent.UTVehicle_Manta_Content C VehicleFactory 2 80 -20 -560
+0.7 impulse A 0 0 -1
+0.7 impulse B 0 0 -1
+0.7 impulse C 0 0 -1
