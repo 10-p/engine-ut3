@@ -219,8 +219,9 @@ namespace Sc
 		PX_FORCE_INLINE IG::NodeIndex			getNodeIndex() const									{ return mNodeIndex; }
 
 						bool					isConnectedTo(const ActorSim& other, bool& collisionDisabled) const;  // Check if connected to specified object by a constraint
-		PX_FORCE_INLINE void					onConstraintAttach()									{ raiseInternalFlag(BF_HAS_CONSTRAINTS); registerCountedInteraction(); }
-						void					onConstraintDetach();
+		// engine-ut3: counted or not among the body's interactions as PhysX 2.7 counts a joint (ConstraintInteraction)
+		PX_FORCE_INLINE void					onConstraintAttach(bool counted)						{ raiseInternalFlag(BF_HAS_CONSTRAINTS); if (counted) registerCountedInteraction(); }
+						void					onConstraintDetach(bool counted);
 
 		PX_FORCE_INLINE	void					onOriginShift(const PxVec3& shift)						{ mLLBody.mLastTransform.p -= shift; }
 

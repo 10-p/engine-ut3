@@ -72,6 +72,17 @@ void NpShape::ApplyMaterial()
 
 void NpShape::ApplyFlags()
 {
+	if( Type == NX_SHAPE_WHEEL && static_cast<NpWheelShape*>(this)->Reach && Actor->Px->getScene() )
+	{
+		// (a wheel's reach is filtered as the wheel)
+		const bool bAsleep = Actor->CanMove() && Actor->Dyn->isSleeping();
+		PxShape* One = static_cast<NpWheelShape*>(this)->Reach;
+		Actor->Px->getScene()->resetFiltering( *Actor->Px, &One, 1 );
+		if( bAsleep )
+		{
+			Actor->Dyn->putToSleep();
+		}
+	}
 	if( !Px )
 	{
 		return;
@@ -99,6 +110,7 @@ static NpShape* NpCreateShape( NpActor* Actor, const NxShapeDesc& Desc )
 		NpWheelShape* Wheel = new NpWheelShape( Actor, static_cast<const NxWheelShapeDesc&>(Desc) );
 		Actor->Wheels.push_back(Wheel);
 		S->Wheels.push_back(Wheel);
+		Wheel->UpdateReach();
 		return Wheel;
 	}
 
@@ -295,6 +307,10 @@ void NxShape::setLocalPose( const NxMat34& Pose )
 				S->HFDesc.columnScale < 0.0f ? S->HFDesc.columnScale * (PxReal)(S->HeightField->Columns - 1) : 0.0f ) );
 		}
 		S->Px->setLocalPose(Local);
+	}
+	else if( S->Type == NX_SHAPE_WHEEL )
+	{
+		static_cast<NpWheelShape*>(S)->UpdateReach();
 	}
 }
 
@@ -560,6 +576,12 @@ static bool NpMassFromShapes( NpActor* Actor, NxReal Density, NxReal TotalMass )
 		Dyn->getShapes( &PxShapes[0], Count );
 		for( PxU32 i=0; i<Count; i++ )
 		{
+			const NpShape* Owner = (const NpShape*)PxShapes[i]->userData;
+			if( Owner && Owner->Type == NX_SHAPE_WHEEL )
+			{
+				// (a wheel's reach: the wheels are weighed below)
+				continue;
+			}
 			const PxGeometryType::Enum Type = PxShapes[i]->getGeometryType();
 			if( Type == PxGeometryType::eCAPSULE )
 			{
@@ -1047,6 +1069,12 @@ void NxActor::releaseShape( NxShape& InShape )
 				A->Scene->Wheels.erase( A->Scene->Wheels.begin() + i );
 				break;
 			}
+		}
+		if( Wheel->Reach )
+		{
+			Wheel->Reach->userData = 0;
+			A->Px->detachShape( *Wheel->Reach );
+			Wheel->Reach = 0;
 		}
 	}
 	for( size_t i=0; i<A->Scene->Wheels.size(); i++ )

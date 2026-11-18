@@ -62,16 +62,22 @@ Where the work stands; updated in the commit that moves it. The next item is the
     of its points: `rubtip.terrain.hull.*`), two balls and edges.
   - B5, under way. Laws measured and made: PhysX 2.7's sleep is PhysX 3.4's own counter (0.4 s; below 0.2 s the
     step's velocities are summed and their energy per mass tested against the threshold, times one and the
-    body's contacts; a test passed resets the counter by the energy's share) with three differences, now in
-    the layer. The test is strict (an energy just equal to the threshold lets the counter run). A body about to
-    sleep is damped each step by (counter / 0.2)^(sleepDamping * dt), the counter no less than 0.01: 15
-    `sleepdamp` cases equal to the sixth digit, the step each falls asleep included. And putToSleep and wakeUp
-    wait for the next step: isSleeping tells the state after the last step, a body put to sleep keeps its
-    velocity until then and loses what is given to it meanwhile, only wakeUp takes the call back, and a push
-    that is not to wake a sleeping body is dropped (`wake`: 42 cases). `sleep` went from 23 differing cases to
-    13. Open in B5: when a body on wheels falls asleep (10 `sleep.wheels.*`: a fit of the layer's keeps such a
-    body awake while it moves 0.03 a second), a body made in a sleeping one (`sleep.pair.fresh.awake`), a hull
-    asleep on a plane or a mesh and woken (`sleep.in.*.hull.awake`), and the frame of more steps than allowed
+    body's interactions; a test passed resets the counter by the energy's share) with these differences, now in
+    the layer and in `Thirdparty/PhysX34`. The test is strict (an energy just equal to the threshold lets the
+    counter run). A body about to sleep is damped each step by (counter / 0.2)^(sleepDamping * dt), the counter
+    no less than 0.01 (15 `sleepdamp` cases equal to the sixth digit, the step each falls asleep included).
+    putToSleep and wakeUp wait for the next step: isSleeping tells the state after the last step, a body put to
+    sleep keeps its velocity until then and loses what is given to it meanwhile, only wakeUp takes the call
+    back, and a push that is not to wake a sleeping body is dropped (`wake`: 42 cases). The interactions are
+    counted per pair of actors, not of shapes; a plane counts from 0.125 away, whatever the body's size or skin;
+    a wheel counts what its sphere meets along its travel (a shape of its own in PhysX 3.4 that makes no
+    contacts); a shape that does not collide counts, a pair kept apart by groups or by the actors' flags does
+    not; a joint counts once for its pair of bodies with what else joins them, once each to the world, not at
+    all to a static actor (`sleepcount`, `sleepground`: 172 cases). The layer's earlier fit that kept a body on
+    wheels awake while it moved is gone. `sleep` went from 23 differing cases to 4: a body on wheels on its
+    stops (`wheels.bottomed`, the stop's dynamics: B6), a box made inside a sleeping one
+    (`pair.fresh.awake`), and a hull made inside a plane or a mesh (`in.*.hull.awake`, how far and how fast it
+    is pushed out: with B1 and B4). Open in B5 besides: the frame of more steps than allowed
     (`timing.maxiter*`).
 
 ## A. The instruments (wrong here, everything after is in doubt)

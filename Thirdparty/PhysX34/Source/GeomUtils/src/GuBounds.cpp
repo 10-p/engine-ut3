@@ -126,6 +126,9 @@ static void computeMeshBounds(const PxTransform& pose, const CenterExtentsPadded
 
 static void computePlaneBounds(PxBounds3& bounds, const PxTransform& pose, float contactOffset, float inflation)
 {
+	// engine-ut3: PhysX 2.7 takes a plane for near a shape from 0.125 above it (counted among a body's interactions,
+	// its threshold for sleep growing with them); what touches is decided by the contact offsets as before
+	contactOffset += 0.125f;
 	// PT: A plane is infinite, so usually the bounding box covers the whole world.
 	// Now, in particular cases when the plane is axis-aligned, we can take
 	// advantage of this to compute a smaller bounding box anyway.

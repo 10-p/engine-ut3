@@ -6240,12 +6240,15 @@ void Sc::Scene::registerInteractions(PxBaseTask* /*continuation*/)
 				Sc::BodySim* bs1 = interaction->getShape1().getBodySim();
 
 				bs0->registerInteraction(interaction);
-				bs0->registerCountedInteraction();
-
 				interaction->getActor1().registerInteraction(interaction);
 
-				if (bs1)
-					bs1->registerCountedInteraction();
+				// engine-ut3: see ShapeInteraction::hasTwinInActors
+				if (!interaction->hasTwinInActors())
+				{
+					bs0->registerCountedInteraction();
+					if (bs1)
+						bs1->registerCountedInteraction();
+				}
 			}
 		}
 

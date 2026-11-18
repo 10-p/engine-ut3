@@ -1382,7 +1382,12 @@ PxFilterInfo Sc::NPhaseCore::filterRbCollisionPair(const ShapeSim& s0, const Sha
 	}
 	else
 	{
-		return filterOutRbCollisionPair(filterPairIndex, PxFilterFlag::eSUPPRESS);
+		// engine-ut3: PhysX 2.7 counts the overlap of jointed actors that do not collide among their interactions (a
+		// body's threshold for sleep grows with them): a pair without contacts, filtered as any other
+		PxFilterInfo finfo = filterRbCollisionPairSecondStage(s0, s1, b0, b1, filterPairIndex, runCallbacks);
+		if (!(finfo.filterFlags & (PxFilterFlag::eKILL | PxFilterFlag::eSUPPRESS)))
+			finfo.pairFlags = PxPairFlags();
+		return finfo;
 	}
 }
 

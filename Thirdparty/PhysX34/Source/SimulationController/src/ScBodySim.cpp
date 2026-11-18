@@ -909,13 +909,14 @@ bool Sc::BodySim::isConnectedTo(const ActorSim& other, bool& collisionDisabled) 
 	return false;
 }
 
-void Sc::BodySim::onConstraintDetach()
+void Sc::BodySim::onConstraintDetach(bool counted)
 {
 	PX_ASSERT(readInternalFlag(BF_HAS_CONSTRAINTS));
 
 	PxU32 size = getActorInteractionCount();
 	Interaction** interactions = getActorInteractions();
-	unregisterCountedInteraction();
+	if (counted)
+		unregisterCountedInteraction();
 
 	while(size--)
 	{

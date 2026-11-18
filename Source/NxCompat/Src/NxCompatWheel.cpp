@@ -13,7 +13,7 @@
 #include "NxCompatInternal.h"
 
 NpWheelShape::NpWheelShape( NpActor* InActor, const NxWheelShapeDesc& InDesc )
-:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), bAtStop(false), bStop(false), StopWanted(0.0f), StopMass(0.0f), StopImpulse(0.0f), RowOther(0), RowShape(0), RowImpulse(0.0f), RowLoad(0.0f), RowPasses(0), bTire(false), bTireSlides(false), bTireLocked(false), bTireClamped(false), TireOffset(0.0f)
+:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), Reach(0), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), bAtStop(false), bStop(false), StopWanted(0.0f), StopMass(0.0f), StopImpulse(0.0f), RowOther(0), RowShape(0), RowImpulse(0.0f), RowLoad(0.0f), RowPasses(0), bTire(false), bTireSlides(false), bTireLocked(false), bTireClamped(false), TireOffset(0.0f)
 {
 	userData = InDesc.userData;
 	Group = InDesc.group;
@@ -23,6 +23,34 @@ NpWheelShape::NpWheelShape( NpActor* InActor, const NxWheelShapeDesc& InDesc )
 	Name = InDesc.name;
 	LocalPose = InDesc.localPose;
 	memset( &Contact, 0, sizeof(Contact) );
+}
+
+void NpWheelShape::UpdateReach()
+{
+	if( !Actor->Px )
+	{
+		return;
+	}
+	const PxReal Radius = PxMax( Desc.radius, 1.0e-3f ), Half = PxMax( 0.5f * Desc.suspensionTravel, 1.0e-4f );
+	const PxCapsuleGeometry Geometry( Radius, Half );
+	if( !Reach )
+	{
+		PxMaterial* Default = Actor->Scene->PxMaterialOf(0);
+		Reach = PxRigidActorExt::createExclusiveShape( *Actor->Px, Geometry, &Default, 1, PxShapeFlag::eSIMULATION_SHAPE );
+		if( !Reach )
+		{
+			return;
+		}
+		Reach->userData = this;
+		Reach->setContactOffset( 0.001f );
+		Reach->setRestOffset( 0.0f );
+	}
+	else
+	{
+		Reach->setGeometry( Geometry );
+	}
+	// (from the wheel's place down its suspension by the travel: a capsule's axis is x)
+	Reach->setLocalPose( N2P(LocalPose) * PxTransform( PxVec3( 0.0f, -Half, 0.0f ), CapsuleTurn() ) );
 }
 
 /** The wheel's ray: what the wheel's own filter settings let it stand on, never its own actor. */
@@ -554,18 +582,6 @@ void NpWheelShape::Finish( NxReal Dt )
 		return;
 	}
 	RowLoad = RowImpulse / Dt;
-	// PhysX 3.4 looks at the sum of the last steps' velocities to let a body sleep, and a body bobbing on its
-	// springs sums to nothing: it fell asleep at the bottom of a swing. PhysX 2.7 lets a body on wheels sleep
-	// only once it hardly moves (physcall sleep.wheels: 0.03 a second or less in every case).
-	{
-		PxRigidDynamic* Body = Actor->Dyn;
-		const PxReal StillSquared = 0.03f * 0.03f, AwakeFor = 0.1f;
-		if( !Body->isSleeping() && Body->getWakeCounter() < AwakeFor
-			&& ( Body->getLinearVelocity().magnitudeSquared() > StillSquared || Body->getAngularVelocity().magnitudeSquared() > StillSquared ) )
-		{
-			Body->setWakeCounter( AwakeFor );
-		}
-	}
 	// (what the stop gave is part of what the wheel carries: its tire works with it)
 	if( bStop )
 	{
@@ -832,9 +848,9 @@ void NxWheelShape::saveToDesc( NxWheelShapeDesc& OutDesc ) const
 	OutDesc.userData = userData;
 }
 
-void NxWheelShape::setRadius( NxReal Radius )			{ NpWheel(this)->Desc.radius = Radius; }
+void NxWheelShape::setRadius( NxReal Radius )			{ NpWheel(this)->Desc.radius = Radius; NpWheel(this)->UpdateReach(); }
 NxReal NxWheelShape::getRadius() const					{ return NpWheel(this)->Desc.radius; }
-void NxWheelShape::setSuspensionTravel( NxReal Travel )	{ NpWheel(this)->Desc.suspensionTravel = Travel; }
+void NxWheelShape::setSuspensionTravel( NxReal Travel )	{ NpWheel(this)->Desc.suspensionTravel = Travel; NpWheel(this)->UpdateReach(); }
 NxReal NxWheelShape::getSuspensionTravel() const		{ return NpWheel(this)->Desc.suspensionTravel; }
 void NxWheelShape::setSuspension( NxSpringDesc Spring )	{ NpWheel(this)->Desc.suspension = Spring; }
 NxSpringDesc NxWheelShape::getSuspension() const		{ return NpWheel(this)->Desc.suspension; }

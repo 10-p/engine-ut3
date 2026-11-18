@@ -4317,6 +4317,318 @@ static void CaseWake()
 	RunWake( "awake3.none",			8, 0.0f,		true, false, 0, 3 );
 }
 
+/**
+ * What raises the energy a slow body may keep and still fall asleep (PhysX 3.4 multiplies the threshold by one and
+ * the number of the body's shape pairs and joints): a free box moving slowly along z without gravity, alone or with
+ * a plane far below it, static rails along its edges whose bounds overlap its own (they do not touch it), wheels of
+ * its own touching nothing, a joint to the world. Its speed each step; when its counter is reset shows in when it is
+ * damped.
+ */
+static void RunSleepCount( const char* Name, int Planes, int Rails, int Wheels, int Joints, NxReal Speed = 0.3f, NxReal Height = 5.0f,
+	NxReal RailGap = -0.03f, int RailShapes = 1, bool bDynamicRails = false, int BodyShapes = 1, int Filter = 0 )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+	for( int p=0; p<Planes; p++ )
+	{
+		NxPlaneShapeDesc Plane;
+		Plane.normal.set( 0.0f, 1.0f, 0.0f );
+		Plane.d = -10.0f * (NxReal)p;
+		NxActorDesc Desc;
+		Desc.shapes.pushBack( &Plane );
+		Scene->createActor( Desc );
+	}
+	NxActor* Rails_[4] = { NULL, NULL, NULL, NULL };
+	if( Filter == 1 )
+	{
+		Scene->setGroupCollisionFlag( 3, 4, false );
+	}
+	for( int r=0; r<Rails; r++ )
+	{
+		// (a long bar turned 45 degrees about z, its bounds RailGap from the box's (less than 0: into them; -0.03:
+		// its face 0.15 from the box's edge); the second of two bars of one actor is along the box's other upper
+		// edge; a dynamic rail is a kinematic body)
+		const NxReal Off = 0.5f + 0.2f * 1.41421356f + RailGap;
+		NxBoxShapeDesc Bar[2];
+		NxActorDesc Desc;
+		for( int b=0; b<RailShapes; b++ )
+		{
+			Bar[b].dimensions.set( 0.2f, 0.2f, 20.0f );
+			Bar[b].localPose.M.rotZ( 0.785398f );
+			Bar[b].localPose.t.set( b ? -2.0f * ((r & 1) ? -Off : Off) : 0.0f, 0.0f, 0.0f );
+			Desc.shapes.pushBack( &Bar[b] );
+		}
+		NxBodyDesc RailBody;
+		if( bDynamicRails )
+		{
+			RailBody.mass = 10.0f;
+			RailBody.massSpaceInertia.set( 1.0f, 1.0f, 1.0f );
+			Desc.body = &RailBody;
+			Desc.density = 0.0f;
+		}
+		Desc.globalPose.t.set( (r & 1) ? -Off : Off, Height + ((r & 2) ? -Off : Off), 0.0f );
+		if( Filter == 1 )
+		{
+			// (a group that does not collide with the body's)
+			Bar[0].group = 3;
+		}
+		else if( Filter == 3 )
+		{
+			Bar[0].shapeFlags |= NX_SF_DISABLE_COLLISION;
+		}
+		else if( Filter == 5 )
+		{
+			Desc.flags |= NX_AF_DISABLE_COLLISION;
+		}
+		NxActor* Rail = Scene->createActor( Desc );
+		if( bDynamicRails && Filter != 7 )
+		{
+			Rail->raiseBodyFlag( NX_BF_KINEMATIC );
+		}
+		Rails_[r] = Rail;
+	}
+	NxBoxShapeDesc Box, Twin;
+	Box.dimensions.set( 0.5f, 0.5f, 0.5f );
+	NxWheelShapeDesc Wheel[4];
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	if( BodyShapes > 1 )
+	{
+		// (the body's second box beside its first, both under the rail)
+		Twin.dimensions.set( 0.5f, 0.5f, 0.5f );
+		Twin.localPose.t.set( 0.0f, 0.0f, 1.0f );
+		Desc.shapes.pushBack( &Twin );
+	}
+	for( int w=0; w<Wheels; w++ )
+	{
+		Wheel[w].radius = 0.2f;
+		Wheel[w].suspensionTravel = 0.1f;
+		Wheel[w].localPose.t.set( (w & 1) ? 0.3f : -0.3f, -0.5f, (w & 2) ? 0.3f : -0.3f );
+		Desc.shapes.pushBack( &Wheel[w] );
+	}
+	NxBodyDesc Body;
+	Body.mass = 50.0f;
+	Body.massSpaceInertia.set( 10.0f, 10.0f, 10.0f );
+	Body.sleepEnergyThreshold = 0.5f;
+	Body.sleepDamping = 0.2f;
+	Body.angularDamping = 0.0f;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, Height, 0.0f );
+	if( Filter == 1 )
+	{
+		Box.group = 4;
+	}
+	NxActor* Actor = Scene->createActor( Desc );
+	if( Filter == 2 )
+	{
+		Scene->setActorPairFlags( *Actor, *Rails_[0], NX_IGNORE_PAIR );
+	}
+	for( int j=0; j<Joints; j++ )
+	{
+		// (a joint that holds nothing: every motion free)
+		NxD6JointDesc Joint;
+		Joint.actor[0] = Actor;
+		Joint.actor[1] = (Filter == 4 || Filter == 6 || Filter == 7) ? Rails_[0] : NULL;
+		if( Filter == 6 )
+		{
+			Joint.jointFlags |= NX_JF_COLLISION_ENABLED;
+		}
+		Joint.setGlobalAnchor( NxVec3( 0.0f, Height, 0.0f ) );
+		Joint.setGlobalAxis( NxVec3( 0.0f, 1.0f, 0.0f ) );
+		Joint.xMotion = Joint.yMotion = Joint.zMotion = NX_D6JOINT_MOTION_FREE;
+		Joint.swing1Motion = Joint.swing2Motion = Joint.twistMotion = NX_D6JOINT_MOTION_FREE;
+		Scene->createJoint( Joint );
+	}
+	Actor->setLinearVelocity( NxVec3( 0.0f, 0.0f, Speed ) );
+	for( int i=1; i<=150; i++ )
+	{
+		Step( Scene );
+		printf( "sleepcount.%s %i %i %.7f %.7f\n", Name, i, Actor->isSleeping() ? 1 : 0, Actor->getLinearVelocity().magnitude(), Actor->getAngularVelocity().magnitude() );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseSleepCount()
+{
+	//					name			planes	rails	wheels	joints
+	RunSleepCount( "alone",			0,		0,		0,		0 );
+	RunSleepCount( "plane",			1,		0,		0,		0 );
+	RunSleepCount( "planes2",		2,		0,		0,		0 );
+	RunSleepCount( "rail1",			0,		1,		0,		0 );
+	RunSleepCount( "rail2",			0,		2,		0,		0 );
+	RunSleepCount( "rail4",			0,		4,		0,		0 );
+	RunSleepCount( "wheel1",		0,		0,		1,		0 );
+	RunSleepCount( "wheel4",		0,		0,		4,		0 );
+	RunSleepCount( "wheel4.plane",	1,		0,		4,		0 );
+	RunSleepCount( "joint1",		0,		0,		0,		1 );
+	RunSleepCount( "joint2",		0,		0,		0,		2 );
+	RunSleepCount( "plane.rail2",	1,		2,		0,		0 );
+	RunSleepCount( "slow.plane",	1,		0,		0,		0,		0.15f );
+	RunSleepCount( "slow.rail4",	0,		4,		0,		0,		0.15f );
+	// (touching a plane without being pushed: the box within the skin above it, the wheels' rays reaching it, with
+	// neither spring nor tire to push)
+	RunSleepCount( "plane.touch",	1,		0,		0,		0,		0.3f,	0.51f );
+	RunSleepCount( "plane.near",	1,		0,		0,		0,		0.3f,	0.6f );
+	RunSleepCount( "wheel1.touch",	1,		0,		1,		0,		0.3f,	0.85f );
+	RunSleepCount( "wheel2.touch",	1,		0,		2,		0,		0.3f,	0.85f );
+	RunSleepCount( "wheel4.touch",	1,		0,		4,		0,		0.3f,	0.85f );
+	RunSleepCount( "plane.touch.wheel4",	1,		0,		4,		0,		0.3f,	0.6f );
+	RunSleepCount( "rail.shapes2",	0,		1,		0,		0,		0.3f,	5.0f,	-0.03f,	2 );
+	RunSleepCount( "rail.kinematic",	0,		1,		0,		0,		0.3f,	5.0f,	-0.03f,	1,	true );
+	RunSleepCount( "rail.body.shapes2",	0,		1,		0,		0,		0.3f,	5.0f,	-0.03f,	1,	false,	2 );
+	RunSleepCount( "rail.shapes2.body.shapes2",	0,	1,	0,		0,		0.3f,	5.0f,	-0.03f,	2,	false,	2 );
+	RunSleepCount( "rail.group.off",	0,		1,		0,		0,		0.3f,	5.0f,	-0.03f,	1,	false,	1,	1 );
+	RunSleepCount( "rail.pair.ignored",	0,		1,		0,		0,		0.3f,	5.0f,	-0.03f,	1,	false,	1,	2 );
+	RunSleepCount( "rail.shape.off",	0,		1,		0,		0,		0.3f,	5.0f,	-0.03f,	1,	false,	1,	3 );
+	RunSleepCount( "rail.jointed",		0,		1,		0,		1,		0.3f,	5.0f,	-0.03f,	1,	false,	1,	4 );
+	RunSleepCount( "rail.far.jointed",	0,		1,		0,		1,		0.3f,	5.0f,	0.3f,	1,	false,	1,	4 );
+	RunSleepCount( "rail.actor.off",	0,		1,		0,		0,		0.3f,	5.0f,	-0.03f,	1,	false,	1,	5 );
+	RunSleepCount( "rail.far.jointed.colliding",	0,	1,	0,	1,		0.3f,	5.0f,	0.3f,	1,	false,	1,	6 );
+	RunSleepCount( "rail.jointed.colliding",	0,	1,	0,	1,		0.3f,	5.0f,	-0.03f,	1,	false,	1,	6 );
+	RunSleepCount( "kinematic.far.jointed",	0,	1,	0,	1,		0.3f,	5.0f,	0.3f,	1,	true,	1,	4 );
+	RunSleepCount( "body.far.jointed",	0,	1,		0,		1,		0.3f,	5.0f,	0.3f,	1,	true,	1,	7 );
+	RunSleepCount( "body.near.jointed",	0,	1,		0,		1,		0.3f,	5.0f,	-0.03f,	1,	true,	1,	7 );
+	RunSleepCount( "body.near",			0,	1,		0,		0,		0.3f,	5.0f,	-0.03f,	1,	true,	1,	7 );
+	{
+		static const char* Names[] = { "rail.gap.0", "rail.gap.0.02", "rail.gap.0.05", "rail.gap.0.1", "rail.gap.0.15", "rail.gap.0.2", "rail.gap.0.3" };
+		static const NxReal Gaps[] = { 0.0f, 0.02f, 0.05f, 0.1f, 0.15f, 0.2f, 0.3f };
+		for( int g=0; g<7; g++ )
+		{
+			RunSleepCount( Names[g], 0, 1, 0, 0, 0.3f, 5.0f, Gaps[g] );
+		}
+	}
+	{
+		// (how near a plane must be to count: the box's lowest face this far above it)
+		static const char* Names[] = { "plane.at.0.02", "plane.at.0.05", "plane.at.0.2", "plane.at.0.35", "plane.at.0.5", "plane.at.1", "plane.at.2", "plane.at.3.5",
+			"plane.at.0.12", "plane.at.0.14", "plane.at.0.15", "plane.at.0.16", "plane.at.0.18" };
+		static const NxReal Gaps[] = { 0.02f, 0.05f, 0.2f, 0.35f, 0.5f, 1.0f, 2.0f, 3.5f, 0.12f, 0.14f, 0.15f, 0.16f, 0.18f };
+		for( int g=0; g<13; g++ )
+		{
+			RunSleepCount( Names[g], 1, 0, 0, 0, 0.3f, 0.5f + Gaps[g] );
+		}
+	}
+}
+
+/**
+ * How near a ground must be for PhysX 2.7 to count it with a slow body's contacts (see RunSleepCount): the box of
+ * RunSleepCount moving along z without gravity, its lowest face this far above a ground of each kind (0 plane,
+ * 1 height field, 2 triangle mesh, 3 box, 4 hull), its skin as given (less than 0: the scene's 0.025).
+ */
+static void RunSleepGround( const char* Name, int Kind, NxReal Gap, NxReal Skin = -1.0f, NxReal Half = 0.5f )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+	MakeRubGround( Scene, Kind, Scene->getMaterialFromIndex( 0 ), 0.5f );
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( Half, Half, Half );
+	if( Skin >= 0.0f )
+	{
+		Box.skinWidth = Skin;
+	}
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	NxBodyDesc Body;
+	Body.mass = 50.0f;
+	Body.massSpaceInertia.set( 10.0f, 10.0f, 10.0f );
+	Body.sleepEnergyThreshold = 0.5f;
+	Body.sleepDamping = 0.2f;
+	Body.angularDamping = 0.0f;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, Half + Gap, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	Actor->setLinearVelocity( NxVec3( 0.0f, 0.0f, 0.3f ) );
+	for( int i=1; i<=150; i++ )
+	{
+		Step( Scene );
+		printf( "sleepground.%s %i %i %.7f %.7f\n", Name, i, Actor->isSleeping() ? 1 : 0, Actor->getLinearVelocity().magnitude(), Actor->getAngularVelocity().magnitude() );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+/**
+ * How far below its place a wheel reaches for the count of RunSleepCount: the box held high above a plane, one wheel
+ * of radius 0.2 and travel 0.1 hanging below it, its lowest point at full travel Gap above the plane (less than 0:
+ * into it; the wheel has neither spring nor tire, so it pushes nothing).
+ */
+static void RunSleepWheelReach( const char* Name, NxReal Gap, int Kind = 0 )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+	MakeRubGround( Scene, Kind, Scene->getMaterialFromIndex( 0 ), 0.5f );
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 0.5f, 0.5f, 0.5f );
+	NxWheelShapeDesc Wheel;
+	Wheel.radius = 0.2f;
+	Wheel.suspensionTravel = 0.1f;
+	Wheel.localPose.t.set( 0.0f, -(3.0f - Gap - 0.3f), 0.0f );
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	Desc.shapes.pushBack( &Wheel );
+	NxBodyDesc Body;
+	Body.mass = 50.0f;
+	Body.massSpaceInertia.set( 10.0f, 10.0f, 10.0f );
+	Body.sleepEnergyThreshold = 0.5f;
+	Body.sleepDamping = 0.2f;
+	Body.angularDamping = 0.0f;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, 3.0f, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	Actor->setLinearVelocity( NxVec3( 0.0f, 0.0f, 0.3f ) );
+	for( int i=1; i<=150; i++ )
+	{
+		Step( Scene );
+		printf( "sleepground.%s %i %i %.7f %.7f\n", Name, i, Actor->isSleeping() ? 1 : 0, Actor->getLinearVelocity().magnitude(), Actor->getAngularVelocity().magnitude() );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseSleepGround()
+{
+	static const char* Kinds[] = { "plane", "field", "mesh", "box", "hull" };
+	static const char* GapNames[] = { "0.01", "0.05", "0.1", "0.12", "0.13", "0.14", "0.2", "0.5", "1", "3" };
+	static const NxReal Gaps[] = { 0.01f, 0.05f, 0.1f, 0.12f, 0.13f, 0.14f, 0.2f, 0.5f, 1.0f, 3.0f };
+	char Name[64];
+	for( int k=0; k<5; k++ )
+	{
+		for( int g=0; g<10; g++ )
+		{
+			sprintf( Name, "%s.%s", Kinds[k], GapNames[g] );
+			RunSleepGround( Name, k, Gaps[g] );
+		}
+	}
+	// (the skin doubled and halved: whether the reach goes with it)
+	static const char* SkinGapNames[] = { "0.05", "0.2", "0.24", "0.26", "0.3" };
+	static const NxReal SkinGaps[] = { 0.05f, 0.2f, 0.24f, 0.26f, 0.3f };
+	for( int g=0; g<5; g++ )
+	{
+		sprintf( Name, "plane.skin05.%s", SkinGapNames[g] );
+		RunSleepGround( Name, 0, SkinGaps[g], 0.05f );
+		sprintf( Name, "plane.skin0125.%s", SkinGapNames[g] );
+		RunSleepGround( Name, 0, SkinGaps[g] * 0.25f, 0.0125f );
+	}
+	// (a box half as large and twice as large: whether the reach goes with its size)
+	static const char* SizeGapNames[] = { "0.05", "0.06", "0.07", "0.1", "0.12", "0.13", "0.2", "0.24", "0.26", "0.3" };
+	static const NxReal SizeGaps[] = { 0.05f, 0.06f, 0.07f, 0.1f, 0.12f, 0.13f, 0.2f, 0.24f, 0.26f, 0.3f };
+	for( int g=0; g<10; g++ )
+	{
+		sprintf( Name, "plane.small.%s", SizeGapNames[g] );
+		RunSleepGround( Name, 0, SizeGaps[g], -1.0f, 0.25f );
+		sprintf( Name, "plane.large.%s", SizeGapNames[g] );
+		RunSleepGround( Name, 0, SizeGaps[g], -1.0f, 1.0f );
+	}
+	static const char* ReachNames[] = { "-0.05", "0", "0.05", "0.1", "0.12", "0.13", "0.15", "0.2", "0.25", "0.3", "0.35", "0.5" };
+	static const NxReal Reaches[] = { -0.05f, 0.0f, 0.05f, 0.1f, 0.12f, 0.13f, 0.15f, 0.2f, 0.25f, 0.3f, 0.35f, 0.5f };
+	for( int g=0; g<12; g++ )
+	{
+		sprintf( Name, "wheel.plane.%s", ReachNames[g] );
+		RunSleepWheelReach( Name, Reaches[g] );
+		sprintf( Name, "wheel.mesh.%s", ReachNames[g] );
+		RunSleepWheelReach( Name, Reaches[g], 2 );
+		sprintf( Name, "wheel.box.%s", ReachNames[g] );
+		RunSleepWheelReach( Name, Reaches[g], 3 );
+	}
+}
+
 static void RunSleepPair( const char* Name, bool bFirstSettled, bool bSecondSleeps, bool bApart )
 {
 	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
@@ -4627,6 +4939,8 @@ static const FCase GCases[] =
 	{ "masswheels",	CaseMassWheels },
 	{ "sleepdamp",	CaseSleepDamp },
 	{ "wake",	CaseWake },
+	{ "sleepcount",	CaseSleepCount },
+	{ "sleepground",	CaseSleepGround },
 	{ "strike",		CaseStrike },
 	{ "hullbox",	CaseHullBox },
 	{ "mass",		CaseMass },

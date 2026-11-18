@@ -86,15 +86,18 @@ Sc::ShapeInteraction::ShapeInteraction(ShapeSim& s1, ShapeSim& s2, PxPairFlags p
 	if (contactManager == NULL)
 	{
 		IG::NodeIndex indexA, indexB;
+		const bool counted = !hasTwinInActors();
 		//if(bs0)  // the first shape always belongs to a dynamic body (we assert for this above)
 		{
 			indexA = bs0->getNodeIndex();
-			bs0->registerCountedInteraction();
+			if (counted)
+				bs0->registerCountedInteraction();
 		}
 		if (bs1)
 		{
 			indexB = bs1->getNodeIndex();
-			bs1->registerCountedInteraction();
+			if (counted)
+				bs1->registerCountedInteraction();
 		}
 
 		IG::SimpleIslandManager* simpleIslandManager = scene.getSimpleIslandManager();
@@ -113,15 +116,40 @@ Sc::ShapeInteraction::ShapeInteraction(ShapeSim& s1, ShapeSim& s2, PxPairFlags p
 }
 
 
+bool Sc::hasCountedTwin(const Interaction* self, ActorSim& a0, ActorSim& a1)
+{
+	Interaction** interactions = a0.getActorInteractions();
+	for (PxU32 i = 0, n = a0.getActorInteractionCount(); i < n; i++)
+	{
+		const Interaction* other = interactions[i];
+		if (other == self || !((&other->getActor0() == &a0 && &other->getActor1() == &a1) || (&other->getActor0() == &a1 && &other->getActor1() == &a0)))
+			continue;
+		if (other->getType() == InteractionType::eOVERLAP)
+			return true;
+		// (a joint to a static actor or to the world is not a pair of actors that counts once: see ConstraintInteraction)
+		if (other->getType() == InteractionType::eCONSTRAINTSHADER && a0.getActorType() != PxActorType::eRIGID_STATIC && a1.getActorType() != PxActorType::eRIGID_STATIC)
+			return true;
+	}
+	return false;
+}
+
+bool Sc::ShapeInteraction::hasTwinInActors() const
+{
+	return hasCountedTwin(this, getActor0(), getActor1());
+}
+
 Sc::ShapeInteraction::~ShapeInteraction()
 {
 	Sc::BodySim* body0 = getShape0().getBodySim();
 	Sc::BodySim* body1 = getShape1().getBodySim();
 	PX_ASSERT(body0);  // the first shape always belongs to a dynamic body
 
-	body0->unregisterCountedInteraction();
-	if (body1)
-		body1->unregisterCountedInteraction();
+	if (!hasTwinInActors())
+	{
+		body0->unregisterCountedInteraction();
+		if (body1)
+			body1->unregisterCountedInteraction();
+	}
 
 	if (mManager)
 	{

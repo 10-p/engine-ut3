@@ -29,6 +29,7 @@
 
 
 #include "ScConstraintInteraction.h"
+#include "ScShapeInteraction.h"
 #include "ScConstraintSim.h"
 #include "ScBodySim.h"
 #include "ScScene.h"
@@ -39,6 +40,20 @@
 using namespace physx;
 
 
+// engine-ut3: PhysX 2.7 counts a joint among its bodies' interactions (their threshold for sleep grows with them) as
+// one with each joint to the world, none for a joint to a static actor, and for a joint of two bodies one for the pair
+// of actors, whatever else joins them (physcall sleepcount)
+static bool countsAsJoint(const Sc::Interaction* self, Sc::RigidSim& r0, Sc::RigidSim& r1, Sc::Scene& scene)
+{
+	const bool static0 = r0.getActorType() == PxActorType::eRIGID_STATIC, static1 = r1.getActorType() == PxActorType::eRIGID_STATIC;
+	if (static0 || static1)
+	{
+		const Sc::RigidSim* anchor = &scene.getStaticAnchor();
+		return static0 ? (&r0 == anchor) : (&r1 == anchor);
+	}
+	return !Sc::hasCountedTwin(self, r0, r1);
+}
+
 Sc::ConstraintInteraction::ConstraintInteraction(ConstraintSim* constraint, RigidSim& r0, RigidSim& r1) :
 	ActorInteraction	(r0, r1, InteractionType::eCONSTRAINTSHADER, InteractionFlag::eCONSTRAINT),
 	mConstraint			(constraint)
@@ -48,10 +63,11 @@ Sc::ConstraintInteraction::ConstraintInteraction(ConstraintSim* constraint, Rigi
 	BodySim* b0 = mConstraint->getBody(0);
 	BodySim* b1 = mConstraint->getBody(1);
 
+	const bool counted = countsAsJoint(this, r0, r1, getScene());
 	if (b0)
-		b0->onConstraintAttach();
+		b0->onConstraintAttach(counted);
 	if (b1)
-		b1->onConstraintAttach();
+		b1->onConstraintAttach(counted);
 
 	IG::SimpleIslandManager* simpleIslandManager = getScene().getSimpleIslandManager();
 	mEdgeIndex = simpleIslandManager->addConstraint(&mConstraint->getLowLevelConstraint(), b0 ? b0->getNodeIndex() : IG::NodeIndex(), b1 ? b1->getNodeIndex() : IG::NodeIndex(), this);
@@ -91,10 +107,11 @@ void Sc::ConstraintInteraction::destroy()
 	BodySim* b0 = mConstraint->getBody(0);
 	BodySim* b1 = mConstraint->getBody(1);
 
+	const bool counted = countsAsJoint(this, static_cast<RigidSim&>(getActor0()), static_cast<RigidSim&>(getActor1()), scene);
 	if (b0)
-		b0->onConstraintDetach();  // Note: Has to be done AFTER the interaction has unregistered from the actors
+		b0->onConstraintDetach(counted);  // Note: Has to be done AFTER the interaction has unregistered from the actors
 	if (b1)
-		b1->onConstraintDetach();  // Note: Has to be done AFTER the interaction has unregistered from the actors
+		b1->onConstraintDetach(counted);  // Note: Has to be done AFTER the interaction has unregistered from the actors
 
 	clearInteractionFlag(InteractionFlag::eIS_ACTIVE);  // ensures that broken constraints do not go into the list of active breakable constraints anymore
 }

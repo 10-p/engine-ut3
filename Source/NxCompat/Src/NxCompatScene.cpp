@@ -75,10 +75,6 @@ PxFilterFlags NpScene::pairFound( PxU32 PairID, PxFilterObjectAttributes Attribu
 	}
 	NpActor* ActorA = ShapeA->Actor;
 	NpActor* ActorB = ShapeB->Actor;
-	if( (ShapeA->Flags | ShapeB->Flags) & NX_SF_DISABLE_COLLISION )
-	{
-		return PxFilterFlag::eSUPPRESS;
-	}
 	if( (ActorA->ActorFlags | ActorB->ActorFlags) & NX_AF_DISABLE_COLLISION )
 	{
 		return PxFilterFlag::eSUPPRESS;
@@ -91,6 +87,13 @@ PxFilterFlags NpScene::pairFound( PxU32 PairID, PxFilterObjectAttributes Attribu
 	if( Flags & NX_IGNORE_PAIR )
 	{
 		return PxFilterFlag::eSUPPRESS;
+	}
+	if( ((ShapeA->Flags | ShapeB->Flags) & NX_SF_DISABLE_COLLISION) || ShapeA->Type == NX_SHAPE_WHEEL || ShapeB->Type == NX_SHAPE_WHEEL )
+	{
+		// A pair without contacts: PhysX 2.7 counts a shape that does not collide, and what a wheel reaches, among a
+		// body's interactions, its threshold for sleep growing with them (physcall sleepcount, sleepground).
+		OutPairFlags = PxPairFlags();
+		return PxFilterFlag::eDEFAULT;
 	}
 	OutPairFlags = PxPairFlag::eDETECT_DISCRETE_CONTACT;
 	// Every pair has its contacts shown before they are solved (onContactModify). What a body with wheels touches

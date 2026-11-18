@@ -357,6 +357,13 @@ class NpWheelShape : public NpShape
 {
 public:
 	NxWheelShapeDesc	Desc;
+	/**
+	 * The wheel's sphere along its travel as a shape of PhysX 3.4's that touches nothing (its pairs have no
+	 * contacts): PhysX 2.7 counts what a wheel's bounds meet among the body's interactions, and a body's threshold
+	 * for sleep grows with them (physcall sleepground.wheel.*). UpdateReach makes it fit the wheel again.
+	 */
+	PxShape*			Reach;
+	void				UpdateReach();
 	NxReal				AxleSpeed;
 	/** the last step's contact */
 	bool				bContact;

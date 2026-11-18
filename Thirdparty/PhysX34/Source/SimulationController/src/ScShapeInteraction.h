@@ -46,6 +46,11 @@ namespace physx
 class PxsContactManagerOutputIterator;
 namespace Sc
 {
+	class Interaction;
+	class ActorSim;
+	// engine-ut3: whether an interaction of a0's other than self joins a0 and a1 and counts for both as their one
+	bool hasCountedTwin(const Interaction* self, ActorSim& a0, ActorSim& a1);
+
 	/*
 	Description: A ShapeInteraction represents a pair of objects which _may_ have contacts. Created by the broadphase
 	and processed by the NPhaseCore.
@@ -107,6 +112,9 @@ namespace Sc
 		PX_FORCE_INLINE	void					sendLostTouchReport(bool shapeVolumeRemoved, const PxU32 ccdPass, PxsContactManagerOutputIterator& ouptuts);
 						void					resetManagerCachedState()	const;
 	
+		// engine-ut3: whether another pair of shapes, or a joint of two bodies, joins the same two actors (PhysX 2.7
+		// counts a pair of actors once among a body's interactions, its threshold for sleep growing with them)
+						bool					hasTwinInActors()			const;
 		PX_FORCE_INLINE	ActorPair*				getActorPair()				const	{ return mActorPair;								}
 		PX_FORCE_INLINE	void					setActorPair(ActorPair& aPair)		{ mActorPair = &aPair;								}
 		PX_FORCE_INLINE	void					clearActorPair()					{ mActorPair = NULL;							}
