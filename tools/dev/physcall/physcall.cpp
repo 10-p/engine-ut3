@@ -4629,6 +4629,79 @@ static void CaseSleepGround()
 	}
 }
 
+/**
+ * How a body made sunk into the ground is pushed out: no gravity, the body made Depth into it and still, then three
+ * steps: its height, its upward speed and its spin each step. A box (four contacts), a capsule lying down (two), a
+ * ball (one); the solver's iterations as given; a plane, or (".field", ".mesh", ".box") a height field, a triangle
+ * mesh or a static box, the ground kinds of MakeRubGround.
+ */
+static void RunDepen( const char* Name, int Kind, NxReal Depth, NxU32 Iterations, int Ground = 0 )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ) );
+	MakeRubGround( Scene, Ground, Scene->getMaterialFromIndex( 0 ), 0.5f );
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 0.5f, 0.1f, 0.5f );
+	NxCapsuleShapeDesc Capsule;
+	Capsule.radius = 0.1f;
+	Capsule.height = 1.0f;
+	// (lying along z; Kind 3 the other way round, Kind 4 along x)
+	if( Kind == 4 )
+	{
+		Capsule.localPose.M.rotZ( 1.5707963f );
+	}
+	else
+	{
+		Capsule.localPose.M.rotX( Kind == 3 ? -1.5707963f : 1.5707963f );
+	}
+	NxSphereShapeDesc Ball;
+	Ball.radius = 0.1f;
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( Kind == 0 ? (NxShapeDesc*)&Box : Kind == 2 ? (NxShapeDesc*)&Ball : (NxShapeDesc*)&Capsule );
+	NxBodyDesc Body;
+	Body.mass = 10.0f;
+	Body.massSpaceInertia.set( 1.0f, 1.0f, 1.0f );
+	Body.solverIterationCount = Iterations;
+	Body.sleepLinearVelocity = Body.sleepAngularVelocity = 0.0f;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, 0.1f - Depth, 0.0f );
+	NxActor* Actor = Scene->createActor( Desc );
+	for( int s=1; s<=3; s++ )
+	{
+		Actor->wakeUp();
+		Step( Scene );
+		const NxVec3 W = Actor->getAngularVelocity();
+		printf( "depen.%s %d %.5f %.5f %.5f %.5f %.5f\n", Name, s, Actor->getGlobalPosition().y - 0.1f, Actor->getLinearVelocity().y, W.x, W.y, W.z );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseDepen()
+{
+	static const char* Kinds[] = { "box", "capsule", "ball", "capsule.back", "capsule.across" };
+	static const char* DepthNames[] = { "0.03", "0.06", "0.1", "0.2", "0.4" };
+	static const NxReal Depths[] = { 0.03f, 0.06f, 0.1f, 0.2f, 0.4f };
+	static const NxU32 Iterations[] = { 1, 2, 4, 8, 16 };
+	char Name[64];
+	for( int k=0; k<5; k++ )
+	{
+		for( int d=0; d<5; d++ )
+		{
+			for( int i=0; i<5; i++ )
+			{
+				sprintf( Name, "%s.%s.iter%u", Kinds[k], DepthNames[d], Iterations[i] );
+				RunDepen( Name, k, Depths[d], Iterations[i] );
+			}
+			static const char* Grounds[] = { "", "field", "mesh", "box" };
+			for( int g=1; g<4; g++ )
+			{
+				sprintf( Name, "%s.%s.%s", Kinds[k], DepthNames[d], Grounds[g] );
+				RunDepen( Name, k, Depths[d], 8, g );
+			}
+		}
+	}
+}
+
 static void RunSleepPair( const char* Name, bool bFirstSettled, bool bSecondSleeps, bool bApart )
 {
 	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
@@ -4941,6 +5014,7 @@ static const FCase GCases[] =
 	{ "wake",	CaseWake },
 	{ "sleepcount",	CaseSleepCount },
 	{ "sleepground",	CaseSleepGround },
+	{ "depen",	CaseDepen },
 	{ "strike",		CaseStrike },
 	{ "hullbox",	CaseHullBox },
 	{ "mass",		CaseMass },

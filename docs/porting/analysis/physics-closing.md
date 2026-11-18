@@ -86,6 +86,14 @@ Where the work stands; updated in the commit that moves it. The next item is the
     on the 2.7.3 library for Linux (the Windows build of the same library makes a hull of ten corners of it,
     0.04 larger and 0.02 off: what the library leaves undetermined); PhysX 3.4's growing cooker made it smaller
     and off its middle. Such a box is grown by the layer now: `flat` is equal within the library's spread.
+  - A body made sunk into the ground (`depen`: a box, a capsule lying three ways, a ball; five depths; 1 to 16
+    iterations; plane, height field, mesh, box) is pushed out by 0.8 of its depth beyond two skins a step on
+    both, with the same speed left over on a plane. A capsule's two contacts are solved from the end its axis
+    points to on a plane, where they lie on the plane and not at the bottom of its spheres, and from the other
+    end on a box (its spin was the mirror image, or 9 % off): now equal at a depth of 0.1 whichever way it
+    lies. Open there: how its spin fades in the steps after (0.5 %), a body sunk past its own height, a box
+    wholly under a plane (spun the other way: the game makes no planes), and the height field and the mesh,
+    where the speed left over and which shapes are pushed at all differ.
   - Checked against the ragdoll (D, stage 6), each contact law of B1 switched off in turn: none brings the
     layer's ragdoll nearer. Without the friction solved at the end of the iterations the layer's ragdoll is
     chaotic (started a tenth of a unit away it lies 71 units elsewhere; with the law 4, the reference 3.6), so

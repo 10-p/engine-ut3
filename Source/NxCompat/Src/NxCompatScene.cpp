@@ -339,19 +339,29 @@ static void NpCornersOnly( PxContactModifyPair& Pair )
 /**
  * PhysX 2.7 solves the contacts of a body with a plane or a height field in the order they stand on the body's
  * shape (the shape of the actor made later), by x, then z, then y (physcall rubtip: a box let down tipped or sunk
- * turns as on the library only so). PhysX 3.4's order is its generator's: the contacts are put in that one.
+ * turns as on the library only so). A capsule's contacts start at the end its axis points to on a plane, where
+ * they lie on the plane, and at the other end on a box (physcall depen: a capsule pushed out of a plane or a box
+ * spins as on the library only so, whichever way it lies). PhysX 3.4's order is its generator's: the contacts are
+ * put in that one.
  */
 static void NpOrderContacts( PxContactModifyPair& Pair )
 {
 	const PxGeometryType::Enum T0 = Pair.shape[0]->getGeometryType(), T1 = Pair.shape[1]->getGeometryType();
-	const bool bGround = T0 == PxGeometryType::ePLANE || T1 == PxGeometryType::ePLANE || T0 == PxGeometryType::eHEIGHTFIELD || T1 == PxGeometryType::eHEIGHTFIELD;
+	const bool bPlane = T0 == PxGeometryType::ePLANE || T1 == PxGeometryType::ePLANE;
+	const bool bGround = bPlane || T0 == PxGeometryType::eHEIGHTFIELD || T1 == PxGeometryType::eHEIGHTFIELD;
 	const NpShape* S0 = (const NpShape*)Pair.shape[0]->userData;
 	const NpShape* S1 = (const NpShape*)Pair.shape[1]->userData;
-	if( !bGround || !S0 || !S1 || Pair.contacts.size() < 2 )
+	if( !S0 || !S1 || Pair.contacts.size() < 2 )
 	{
 		return;
 	}
 	const int Side = S0->Actor->Serial <= S1->Actor->Serial ? 1 : 0;
+	const bool bCapsule = Pair.shape[Side]->getGeometryType() == PxGeometryType::eCAPSULE;
+	const bool bOnBox = bCapsule && Pair.shape[1 - Side]->getGeometryType() == PxGeometryType::eBOX;
+	if( !bGround && !bOnBox )
+	{
+		return;
+	}
 	static const int Axes[3] = { 0, 2, 1 };
 	std::vector<FNpContactCopy> All( Pair.contacts.size() );
 	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
@@ -370,6 +380,16 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 		{
 			// (rounded to a hundredth: points of one edge are one in that axis)
 			C.Key[k] = ::floorf( Local[Axes[k]] * 100.0f + 0.5f );
+		}
+		if( bCapsule && bPlane )
+		{
+			// (a capsule's axis is PhysX 3.4's x: on a plane the end it points to first, and the contact on the
+			// plane, not at the bottom of the capsule's sphere: the normal points from the capsule)
+			C.Key[0] = -C.Key[0];
+			if( C.Separation < 0.0f )
+			{
+				C.Point += C.Normal * C.Separation * (Side == 1 ? 1.0f : -1.0f);
+			}
 		}
 	}
 	std::stable_sort( All.begin(), All.end(), NpContactBefore );
