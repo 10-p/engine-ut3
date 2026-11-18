@@ -11,14 +11,16 @@ every time; a live bot match is no measure: the same build gave 63 and 214 fps i
 
 | Scene (DM-Deck) | UT3GL (WebGL 2, highest level) | SimpleGL (WebGL 1) before this round | SimpleGL now |
 |---|---|---|---|
-| A spectator's pinned view, nobody playing | 113 fps | 68 fps | 108 fps |
-| The same view at 1920x1080 | 68 fps | 67 fps | not measured again |
-| The recorded demo (eight players, every weapon fired) | 68 to 70 fps | 34.5 fps | 49.4 fps |
+| A spectator's pinned view, nobody playing | 112 fps | 68 fps | 105 fps |
+| The same view at 1920x1080 | 66 fps | 67 fps | not measured again |
+| The recorded demo (eight players, every weapon fired) | 75 to 76 fps | 34.5 fps | 53 fps |
 
-A caution about the absolute numbers: when these were taken the card had 1.3 of its 2 GB in use with nothing of
-ours running (a state seen before on this machine, cause unknown; 350 MB is the clean one). The comparisons of
-SimpleGL with itself are of work on the engine's thread and stand; UT3GL's rates, and anything at 1920x1080, may
-be lower than on a clean card and are to be taken again before they are quoted.
+The UT3GL column and "SimpleGL now" were taken again on a clean card (233 MiB of its 2 GB in use). When they
+were first taken the card had 1.3 GB in use with nothing of ours running: the pinned view was the same then (113,
+68 and 108 fps), the demo lower (68 to 70 and 49.4 fps). What held that memory was looked for process by process
+(the desktop shell, the idle X server, the Claude app's graphics helper, the streaming and remote desktop servers,
+the crash helpers: about 100 MiB together); 1.2 GB belonged to no process the driver lists and went with a restart
+of the desktop session. `nvidia-smi --query-gpu=memory.used --format=csv` before any measurement here.
 
 SimpleGL does not change with the picture's size: it is limited by the engine's thread, not by the graphics card.
 It is still slower than UT3GL in a busy scene although it draws with far simpler shaders, for the first reason
