@@ -21,6 +21,10 @@
 	                                               around where the actor was made, one record line each:
 	                                               G <tag> <dx> <dy> <z of the hit, or "none"> <shape type>
 	                                               <z of the engine's own trace of the world there>
+	  ride <class> [<ahead> [<up>]]                a vehicle made <ahead> (400) in front of and <up> (150) above the
+	                                               first local player's pawn, with the pawn in its driver's seat
+	                                               (out of the vehicle it sat in, if any): for a player who drives
+	                                               one vehicle after the other wherever the match has put it
 	  near <tag> <radius>                          the actors that collide within <radius> of the actor, one record line each:
 	                                               N <tag> <name> <x> <y> <z> <distance> <collides with actors> <physics>
 	  impulse <tag> <x> <y> <z>                    an impulse on the actor's body
@@ -198,6 +202,41 @@ static void PhysTestRun( FPhysTestCommand& Command )
 			Entry.Throttle = Entry.Steering = Entry.Rise = 0.f;
 			GPhysTestActors.AddItem( Entry );
 		}
+	}
+	else if( T(0) == TEXT("ride") && T.Num() >= 2 )
+	{
+		// a vehicle of the class made ahead of the local player's pawn, wherever that is, and the pawn put in its
+		// driver's seat (the player's own "use" needs the vehicle to have come to rest in reach)
+		ULocalPlayer* Player = (GEngine && GEngine->GamePlayers.Num()) ? GEngine->GamePlayers(0) : NULL;
+		APawn* Pawn = (Player && Player->Actor) ? Player->Actor->Pawn : NULL;
+		AVehicle* Seated = Cast<AVehicle>( Pawn );
+		if( Seated )
+		{
+			// (in a vehicle still: out of it first)
+			Seated->eventDriverLeave( TRUE );
+			Pawn = Player->Actor->Pawn;
+		}
+		UClass* Class = UObject::StaticLoadClass( AActor::StaticClass(), NULL, *T(1), NULL, LOAD_None, NULL );
+		if( !Pawn || !Class || Cast<AVehicle>( Pawn ) )
+		{
+			debugf( TEXT("PhysTest: ride %s failed: %s"), *T(1), Class ? TEXT("the player has no pawn on foot") : TEXT("no such class") );
+			return;
+		}
+		const FRotator Facing( 0, Pawn->Rotation.Yaw, 0 );
+		const FVector Location = Pawn->Location + Facing.Vector() * (T.Num() > 2 ? appAtof(*T(2)) : 400.f) + FVector( 0.f, 0.f, T.Num() > 3 ? appAtof(*T(3)) : 150.f );
+		AVehicle* Vehicle = Cast<AVehicle>( GWorld->SpawnActor( Class, NAME_None, Location, Facing, NULL, TRUE ) );
+		UBOOL bDrives = FALSE;
+		if( Vehicle )
+		{
+			struct { APawn* P; UBOOL ReturnValue; } Parms = { Pawn, FALSE };
+			UFunction* Function = Vehicle->FindFunction( FName(TEXT("TryToDrive")) );
+			if( Function )
+			{
+				Vehicle->ProcessEvent( Function, &Parms );
+				bDrives = Parms.ReturnValue;
+			}
+		}
+		debugf( TEXT("PhysTest: ride %s: %s"), *T(1), !Vehicle ? TEXT("NOT MADE") : bDrives ? *Vehicle->GetName() : TEXT("made, the player did not get in") );
 	}
 	else if( T(0) == TEXT("near") && T.Num() >= 3 )
 	{

@@ -1808,3 +1808,5 @@ comparison and the filtering done by the hardware, and retail's shader cache hol
   the same.
 - The shader pairs of the new shadow shaders are on the list the game ships: a census over six maps at two
   quality buckets took it from 4,946 to 4,953 pairs, the last eight runs found nothing new.
+- In a page (Chromium, WebGL 2 on ANGLE) a vehicle called up in a match has its shadow on the floor with the
+  hardware filter and none with `-NOHWPCF`; the browser's console has no WebGL error.

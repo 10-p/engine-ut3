@@ -1,0 +1,3 @@
+# nothing for a minute: for maps that play by themselves (the front end, the mission map, the credits) in the
+# shader pair census (tools/dev/pairs-census.sh -s idle)
+60.0 quit

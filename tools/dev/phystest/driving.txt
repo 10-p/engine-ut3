@@ -1,288 +1,222 @@
-# The local player in a bot match calls up every vehicle in turn (the SummonV cheat puts it in front of the pawn),
-# gets in, drives off turning, fires both modes, jumps or rises, gets out and walks away from it; then rides the
-# hover board. What a driver sees of the vehicles, their weapons, effects and HUD, for the shader pair census
-# (tools/dev/pairs-census.sh -s driving). Written by a few lines of Python: one block of 11 s per vehicle.
+# The local player in a bot match drives every vehicle in turn: one is made ahead of the pawn with the pawn in
+# its seat ("ride"), driven off turning, both fire modes, a jump (not the flying ones), held down, then left
+# for the next; last the hover board. What a driver sees of the vehicles, their weapons, effects and HUD, for
+# the shader pair census (tools/dev/pairs-census.sh -s driving). Written by a few lines of Python: one block
+# of 9 s per vehicle.
 1.0 player A
 1.5 console God
 1.6 console AllWeapons
 1.7 console AllAmmo
+2.0 console SwitchWeapon 2
 3.0 look 0 0
-3.2 console SummonV Scorpion
-4.2 hold E
-4.4 release E
-5.2 hold W
-6.2 look 9000 -1500
-7.4 hold LeftMouseButton
-8.4 release LeftMouseButton
-8.6 hold RightMouseButton
-9.6 release RightMouseButton
-9.8 hold SpaceBar
-10.4 release SpaceBar
-10.8 release W
-11.4 hold E
-11.6 release E
-12.4 hold S
-13.4 release S
-14.0 look 19384 0
-14.2 console SummonV HellBender
-15.2 hold E
-15.4 release E
-16.2 hold W
-17.2 look 28384 -1500
-18.4 hold LeftMouseButton
-19.4 release LeftMouseButton
-19.6 hold RightMouseButton
-20.6 release RightMouseButton
-20.8 hold SpaceBar
-21.4 release SpaceBar
-21.8 release W
-22.4 hold E
-22.6 release E
-23.4 hold S
-24.4 release S
-25.0 look 38768 0
-25.2 console SummonV Goliath
-26.2 hold E
-26.4 release E
-27.2 hold W
-28.2 look 47768 -1500
-29.4 hold LeftMouseButton
-30.4 release LeftMouseButton
-30.6 hold RightMouseButton
-31.6 release RightMouseButton
-31.8 hold SpaceBar
-32.4 release SpaceBar
-32.8 release W
-33.4 hold E
-33.6 release E
-34.4 hold S
-35.4 release S
-36.0 look 58152 0
-36.2 console SummonV Manta
-37.2 hold E
-37.4 release E
-38.2 hold W
-39.2 look 1616 -1500
-40.4 hold LeftMouseButton
-41.4 release LeftMouseButton
-41.6 hold RightMouseButton
-42.6 release RightMouseButton
-42.8 hold SpaceBar
-43.4 release SpaceBar
-43.8 release W
-44.4 hold E
-44.6 release E
-45.4 hold S
-46.4 release S
-47.0 look 12000 0
-47.2 console SummonV Raptor
-48.2 hold E
-48.4 release E
-49.2 hold W
-50.2 look 21000 -1500
-51.4 hold LeftMouseButton
-52.4 release LeftMouseButton
-52.6 hold RightMouseButton
-53.6 release RightMouseButton
-53.8 hold SpaceBar
-54.4 release SpaceBar
-54.8 release W
-55.4 hold E
-55.6 release E
-56.4 hold S
-57.4 release S
-58.0 look 31384 0
-58.2 console SummonV Cicada
-59.2 hold E
-59.4 release E
-60.2 hold W
-61.2 look 40384 -1500
-62.4 hold LeftMouseButton
-63.4 release LeftMouseButton
-63.6 hold RightMouseButton
-64.6 release RightMouseButton
-64.8 hold SpaceBar
-65.4 release SpaceBar
-65.8 release W
-66.4 hold E
-66.6 release E
-67.4 hold S
-68.4 release S
-69.0 look 50768 0
-69.2 console SummonV SPMA
-70.2 hold E
-70.4 release E
-71.2 hold W
-72.2 look 59768 -1500
-73.4 hold LeftMouseButton
-74.4 release LeftMouseButton
-74.6 hold RightMouseButton
-75.6 release RightMouseButton
-75.8 hold SpaceBar
-76.4 release SpaceBar
-76.8 release W
-77.4 hold E
-77.6 release E
-78.4 hold S
-79.4 release S
-80.0 look 4616 0
-80.2 console SummonV Paladin
-81.2 hold E
-81.4 release E
-82.2 hold W
-83.2 look 13616 -1500
-84.4 hold LeftMouseButton
-85.4 release LeftMouseButton
-85.6 hold RightMouseButton
-86.6 release RightMouseButton
-86.8 hold SpaceBar
-87.4 release SpaceBar
-87.8 release W
-88.4 hold E
-88.6 release E
-89.4 hold S
-90.4 release S
-91.0 look 24000 0
-91.2 console SummonV Viper
-92.2 hold E
-92.4 release E
-93.2 hold W
-94.2 look 33000 -1500
-95.4 hold LeftMouseButton
-96.4 release LeftMouseButton
-96.6 hold RightMouseButton
-97.6 release RightMouseButton
-97.8 hold SpaceBar
-98.4 release SpaceBar
-98.8 release W
-99.4 hold E
-99.6 release E
-100.4 hold S
-101.4 release S
-102.0 look 43384 0
-102.2 console SummonV Nemesis
-103.2 hold E
-103.4 release E
-104.2 hold W
-105.2 look 52384 -1500
-106.4 hold LeftMouseButton
-107.4 release LeftMouseButton
-107.6 hold RightMouseButton
-108.6 release RightMouseButton
-108.8 hold SpaceBar
-109.4 release SpaceBar
-109.8 release W
-110.4 hold E
-110.6 release E
-111.4 hold S
-112.4 release S
-113.0 look 62768 0
-113.2 console SummonV NightShade
-114.2 hold E
-114.4 release E
-115.2 hold W
-116.2 look 6232 -1500
-117.4 hold LeftMouseButton
-118.4 release LeftMouseButton
-118.6 hold RightMouseButton
-119.6 release RightMouseButton
-119.8 hold SpaceBar
-120.4 release SpaceBar
-120.8 release W
-121.4 hold E
-121.6 release E
-122.4 hold S
-123.4 release S
-124.0 look 16616 0
-124.2 console SummonV DarkWalker
-125.2 hold E
-125.4 release E
-126.2 hold W
-127.2 look 25616 -1500
-128.4 hold LeftMouseButton
-129.4 release LeftMouseButton
-129.6 hold RightMouseButton
-130.6 release RightMouseButton
-130.8 hold SpaceBar
-131.4 release SpaceBar
-131.8 release W
-132.4 hold E
-132.6 release E
-133.4 hold S
-134.4 release S
-135.0 look 36000 0
-135.2 console SummonV Fury
-136.2 hold E
-136.4 release E
-137.2 hold W
-138.2 look 45000 -1500
-139.4 hold LeftMouseButton
-140.4 release LeftMouseButton
-140.6 hold RightMouseButton
-141.6 release RightMouseButton
-141.8 hold SpaceBar
-142.4 release SpaceBar
-142.8 release W
-143.4 hold E
-143.6 release E
-144.4 hold S
-145.4 release S
-146.0 look 55384 0
-146.2 console SummonV Scavenger
+3.3 ride UTGameContent.UTVehicle_Scorpion_Content
+4.5 hold W
+5.5 look 9000 -1500
+6.5 hold LeftMouseButton
+7.3 release LeftMouseButton
+7.5 hold RightMouseButton
+8.3 release RightMouseButton
+8.5 hold SpaceBar
+8.9 release SpaceBar
+9.3 release W
+9.4 hold C
+11.2 release C
+12.0 look 19384 0
+12.3 ride UTGameContent.UTVehicle_HellBender_Content
+13.5 hold W
+14.5 look 28384 -1500
+15.5 hold LeftMouseButton
+16.3 release LeftMouseButton
+16.5 hold RightMouseButton
+17.3 release RightMouseButton
+17.5 hold SpaceBar
+17.9 release SpaceBar
+18.3 release W
+18.4 hold C
+20.2 release C
+21.0 look 38768 0
+21.3 ride UTGameContent.UTVehicle_Goliath_Content
+22.5 hold W
+23.5 look 47768 -1500
+24.5 hold LeftMouseButton
+25.3 release LeftMouseButton
+25.5 hold RightMouseButton
+26.3 release RightMouseButton
+26.5 hold SpaceBar
+26.9 release SpaceBar
+27.3 release W
+27.4 hold C
+29.2 release C
+30.0 look 58152 0
+30.3 ride UTGameContent.UTVehicle_Manta_Content
+31.5 hold W
+32.5 look 1616 -1500
+33.5 hold LeftMouseButton
+34.3 release LeftMouseButton
+34.5 hold RightMouseButton
+35.3 release RightMouseButton
+35.5 hold SpaceBar
+35.9 release SpaceBar
+36.3 release W
+36.4 hold C
+38.2 release C
+39.0 look 12000 0
+39.3 ride UTGameContent.UTVehicle_Raptor_Content
+40.5 hold W
+41.5 look 21000 -1500
+42.5 hold LeftMouseButton
+43.3 release LeftMouseButton
+43.5 hold RightMouseButton
+44.3 release RightMouseButton
+45.3 release W
+45.4 hold C
+47.2 release C
+48.0 look 31384 0
+48.3 ride UTGameContent.UTVehicle_Cicada_Content
+49.5 hold W
+50.5 look 40384 -1500
+51.5 hold LeftMouseButton
+52.3 release LeftMouseButton
+52.5 hold RightMouseButton
+53.3 release RightMouseButton
+54.3 release W
+54.4 hold C
+56.2 release C
+57.0 look 50768 0
+57.3 ride UTGameContent.UTVehicle_SPMA_Content
+58.5 hold W
+59.5 look 59768 -1500
+60.5 hold LeftMouseButton
+61.3 release LeftMouseButton
+61.5 hold RightMouseButton
+62.3 release RightMouseButton
+62.5 hold SpaceBar
+62.9 release SpaceBar
+63.3 release W
+63.4 hold C
+65.2 release C
+66.0 look 4616 0
+66.3 ride UTGameContent.UTVehicle_Paladin
+67.5 hold W
+68.5 look 13616 -1500
+69.5 hold LeftMouseButton
+70.3 release LeftMouseButton
+70.5 hold RightMouseButton
+71.3 release RightMouseButton
+71.5 hold SpaceBar
+71.9 release SpaceBar
+72.3 release W
+72.4 hold C
+74.2 release C
+75.0 look 24000 0
+75.3 ride UTGameContent.UTVehicle_Viper_Content
+76.5 hold W
+77.5 look 33000 -1500
+78.5 hold LeftMouseButton
+79.3 release LeftMouseButton
+79.5 hold RightMouseButton
+80.3 release RightMouseButton
+80.5 hold SpaceBar
+80.9 release SpaceBar
+81.3 release W
+81.4 hold C
+83.2 release C
+84.0 look 43384 0
+84.3 ride UTGameContent.UTVehicle_Nemesis
+85.5 hold W
+86.5 look 52384 -1500
+87.5 hold LeftMouseButton
+88.3 release LeftMouseButton
+88.5 hold RightMouseButton
+89.3 release RightMouseButton
+89.5 hold SpaceBar
+89.9 release SpaceBar
+90.3 release W
+90.4 hold C
+92.2 release C
+93.0 look 62768 0
+93.3 ride UTGameContent.UTVehicle_NightShade_Content
+94.5 hold W
+95.5 look 6232 -1500
+96.5 hold LeftMouseButton
+97.3 release LeftMouseButton
+97.5 hold RightMouseButton
+98.3 release RightMouseButton
+98.5 hold SpaceBar
+98.9 release SpaceBar
+99.3 release W
+99.4 hold C
+101.2 release C
+102.0 look 16616 0
+102.3 ride UTGameContent.UTVehicle_DarkWalker_Content
+103.5 hold W
+104.5 look 25616 -1500
+105.5 hold LeftMouseButton
+106.3 release LeftMouseButton
+106.5 hold RightMouseButton
+107.3 release RightMouseButton
+107.5 hold SpaceBar
+107.9 release SpaceBar
+108.3 release W
+108.4 hold C
+110.2 release C
+111.0 look 36000 0
+111.3 ride UTGameContent.UTVehicle_Fury_Content
+112.5 hold W
+113.5 look 45000 -1500
+114.5 hold LeftMouseButton
+115.3 release LeftMouseButton
+115.5 hold RightMouseButton
+116.3 release RightMouseButton
+117.3 release W
+117.4 hold C
+119.2 release C
+120.0 look 55384 0
+120.3 ride UTGameContent.UTVehicle_Scavenger_Content
+121.5 hold W
+122.5 look 64384 -1500
+123.5 hold LeftMouseButton
+124.3 release LeftMouseButton
+124.5 hold RightMouseButton
+125.3 release RightMouseButton
+125.5 hold SpaceBar
+125.9 release SpaceBar
+126.3 release W
+126.4 hold C
+128.2 release C
+129.0 look 9232 0
+129.3 ride UTGameContent.UTVehicle_StealthBender_Content
+130.5 hold W
+131.5 look 18232 -1500
+132.5 hold LeftMouseButton
+133.3 release LeftMouseButton
+133.5 hold RightMouseButton
+134.3 release RightMouseButton
+134.5 hold SpaceBar
+134.9 release SpaceBar
+135.3 release W
+135.4 hold C
+137.2 release C
+138.0 look 28616 0
+138.3 ride UTGameContent.UTVehicle_Leviathan_Content
+139.5 hold W
+140.5 look 37616 -1500
+141.5 hold LeftMouseButton
+142.3 release LeftMouseButton
+142.5 hold RightMouseButton
+143.3 release RightMouseButton
+143.5 hold SpaceBar
+143.9 release SpaceBar
+144.3 release W
+144.4 hold C
+146.2 release C
 147.2 hold E
 147.4 release E
-148.2 hold W
-149.2 look 64384 -1500
-150.4 hold LeftMouseButton
-151.4 release LeftMouseButton
-151.6 hold RightMouseButton
-152.6 release RightMouseButton
-152.8 hold SpaceBar
-153.4 release SpaceBar
-153.8 release W
-154.4 hold E
-154.6 release E
-155.4 hold S
-156.4 release S
-157.0 look 9232 0
-157.2 console SummonV StealthBender
-158.2 hold E
-158.4 release E
-159.2 hold W
-160.2 look 18232 -1500
-161.4 hold LeftMouseButton
-162.4 release LeftMouseButton
-162.6 hold RightMouseButton
-163.6 release RightMouseButton
-163.8 hold SpaceBar
-164.4 release SpaceBar
-164.8 release W
-165.4 hold E
-165.6 release E
-166.4 hold S
-167.4 release S
-168.0 look 28616 0
-168.2 console SummonV Leviathan
-169.2 hold E
-169.4 release E
-170.2 hold W
-171.2 look 37616 -1500
-172.4 hold LeftMouseButton
-173.4 release LeftMouseButton
-173.6 hold RightMouseButton
-174.6 release RightMouseButton
-174.8 hold SpaceBar
-175.4 release SpaceBar
-175.8 release W
-176.4 hold E
-176.6 release E
-177.4 hold S
-178.4 release S
-179.5 console ToggleTranslocator
-181.0 hold W
-183.0 hold D
-184.0 release D
-185.0 hold A
-186.0 release A
-187.0 release W
-189.0 quit
+148.5 console ToggleTranslocator
+150.0 hold W
+152.0 hold D
+153.0 release D
+154.0 hold A
+155.0 release A
+156.0 release W
+158.0 quit
