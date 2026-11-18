@@ -201,6 +201,13 @@ private:
 	 * @return TRUE
 	 */
 	UBOOL CreateLinker();
+public:
+	/**
+	 * Whether the package's file is still on its way, on a platform whose files arrive while the game runs
+	 * (appBackgroundFileState); asking makes it wanted before any texture's file. FALSE once its linker exists.
+	 */
+	UBOOL WaitsForFile() const;
+private:
 	/**
 	 * Finalizes linker creation till time limit is exceeded.
 	 *

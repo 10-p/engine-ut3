@@ -248,8 +248,48 @@ UBOOL FAsyncPackage::Tick( UBOOL InbUseTimeLimit, FLOAT InTimeLimit )
  *
  * @return TRUE
  */
+UBOOL FAsyncPackage::WaitsForFile() const
+{
+	if( Linker != NULL || !GBackgroundFileHook )
+	{
+		return FALSE;
+	}
+	FString PackageFileName;
+	if( !GPackageFileCache->FindPackageFile( *PackageName, PackageGuid.IsValid() ? &PackageGuid : NULL, PackageFileName ) )
+	{
+		return FALSE;
+	}
+	const INT State = appBackgroundFileState( PackageFileName, 1000 );
+	return State == BGFILE_Arriving || State == BGFILE_Absent;
+}
+
+UBOOL appAsyncLoadingWaitsForFiles()
+{
+	return UObject::IsAsyncLoadingWaitingForFiles();
+}
+
+UBOOL UObject::IsAsyncLoadingWaitingForFiles()
+{
+	for( INT PackageIndex=0; PackageIndex<GObjAsyncPackages.Num(); PackageIndex++ )
+	{
+		if( GObjAsyncPackages(PackageIndex).WaitsForFile() )
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
 UBOOL FAsyncPackage::CreateLinker()
 {
+	// A package whose file is still on its way is not opened in a time slice: the game goes on and the load with
+	// it once the file is here. A load that has to finish now opens it, and waits for the download.
+	if( Linker == NULL && bUseTimeLimit && WaitsForFile() )
+	{
+		LastTypeOfWorkPerformed	= TEXT("waiting for the package's file");
+		bTimeLimitExceeded		= TRUE;
+		return FALSE;
+	}
 	if( Linker == NULL )
 	{
 		DETAILED_ASYNC_STATS(CreateLinkerCount++);
@@ -1148,7 +1188,7 @@ INT appBackgroundFileState( const FString& FileName, INT Priority )
 		FBackgroundFile NewFile;
 		NewFile.Priority	= Priority;
 		NewFile.State		= GBackgroundFileHook( *FileName, Priority, TRUE );
-		NewFile.NextAskTime	= Now + 0.5;
+		NewFile.NextAskTime	= Now + (NewFile.State == BGFILE_Local ? 2.0 : 0.5);
 		Files.Set( *FileName, NewFile );
 		if( NewFile.State == BGFILE_Arriving || NewFile.State == BGFILE_Absent )
 		{
@@ -1156,8 +1196,24 @@ INT appBackgroundFileState( const FString& FileName, INT Priority )
 		}
 		return NewFile.State;
 	}
-	if( File->State == BGFILE_Local || File->State == BGFILE_Unknown )
+	if( File->State == BGFILE_Unknown )
 	{
+		return File->State;
+	}
+	if( File->State == BGFILE_Local )
+	{
+		// The platform may have dropped a file it had (a browser's cache makes room): it is asked again now and
+		// then, and a file that went is fetched again in the background instead of being read.
+		if( Now >= File->NextAskTime && Now >= NextAnyAskTime )
+		{
+			File->State			= GBackgroundFileHook( *FileName, File->Priority, TRUE );
+			File->NextAskTime	= Now + 2.0;
+			NextAnyAskTime		= Now + 0.01;
+			if( File->State != BGFILE_Local )
+			{
+				debugf( NAME_DevStreaming, TEXT("Background file: %s is no longer here; it is fetched again"), *FileName );
+			}
+		}
 		return File->State;
 	}
 	const UBOOL bWantedMore = Priority > File->Priority;
@@ -1165,7 +1221,7 @@ INT appBackgroundFileState( const FString& FileName, INT Priority )
 	if( (Now >= File->NextAskTime || bWantedMore) && Now >= NextAnyAskTime )
 	{
 		File->State			= GBackgroundFileHook( *FileName, File->Priority, TRUE );
-		File->NextAskTime	= Now + 0.5;
+		File->NextAskTime	= Now + (File->State == BGFILE_Local ? 2.0 : 0.5);
 		NextAnyAskTime		= Now + 0.01;
 		if( File->State == BGFILE_Local )
 		{

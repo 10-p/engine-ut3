@@ -3203,6 +3203,25 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 	// Render everything.
 	RedrawViewports();
 	
+	// Where files arrive while the game runs, a block the game's script asked for (the players' character
+	// packages when a match starts) is not taken while those packages are still on their way: it would be a wait
+	// for downloads with the game stopped. They load in time slices once they are here. A streaming level that
+	// has to block is waited for as everywhere: the game must not go on without it.
+	if( GWorld->GetWorldInfo()->bRequestedBlockOnAsyncLoading && appAsyncLoadingWaitsForFiles() )
+	{
+		UBOOL bLevelBlocks = FALSE;
+		AWorldInfo* BlockWorldInfo = GWorld->GetWorldInfo();
+		for( INT LevelIndex=0; LevelIndex<BlockWorldInfo->StreamingLevels.Num(); LevelIndex++ )
+		{
+			ULevelStreaming* StreamingLevel = BlockWorldInfo->StreamingLevels(LevelIndex);
+			bLevelBlocks = bLevelBlocks || (StreamingLevel && StreamingLevel->bHasLoadRequestPending && StreamingLevel->bShouldBlockOnLoad);
+		}
+		if( !bLevelBlocks )
+		{
+			BlockWorldInfo->bRequestedBlockOnAsyncLoading = FALSE;
+		}
+	}
+
 	// Block on async loading if requested.
 	if( GWorld->GetWorldInfo()->bRequestedBlockOnAsyncLoading )
 	{

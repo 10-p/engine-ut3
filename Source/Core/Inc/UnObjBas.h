@@ -1457,6 +1457,9 @@ public:
 	 * @return TRUE if we are async loading a package, FALSE otherwise
 	 */
 	static UBOOL IsAsyncLoading();
+
+	/** Whether a package queued for async loading waits for its file to arrive (appAsyncLoadingWaitsForFiles). */
+	static UBOOL IsAsyncLoadingWaitingForFiles();
 	/**
 	 * Serializes a bit of data each frame with a soft time limit. The function is designed to be able
 	 * to fully load a package in a single pass given sufficient time.

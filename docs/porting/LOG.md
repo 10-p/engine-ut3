@@ -1919,3 +1919,29 @@ Open:
 - The reads are still on the engine's thread. An IO thread needs the page's file layer to serve a second reader.
 - Textures encoded for phones (ASTC or ETC2 at load, on worker threads) are not built.
 
+## The first seconds of a first visit
+
+A profile of the first seven seconds after DM-Deck comes up on a first visit (every thread sampled; the frames
+longer than 60 ms): 16 frames, 3.85 s in all, the longest 975 ms, and almost half of that in reads waiting for the
+page, under `UWorld::FlushLevelStreaming`. Not texture streaming: the game's script blocks on the players'
+character packages when a match starts ("During initial character creation, block on loading character
+packages", `UTGameReplicationInfo`), which on a first visit meant downloading them with the game stopped.
+
+- A package queued for async loading whose file is still on its way is not opened in a time slice
+  (`FAsyncPackage::WaitsForFile`), and a block the script asks for is not taken while such packages wait
+  (`UGameEngine::Tick`): the match runs, the packages are asked for ahead of every texture's, and they load in
+  slices once they are here. A streaming level that has to block still does. A load that has to finish at once
+  (`FlushAsyncLoading`) reads the file, and waits for it, as before.
+- The page's file layer takes an async loader's reads in parts as well (large reads, from the first byte on), so
+  such a load no longer brings a whole character package into memory in one frame.
+- A package the browser's cache evicted is asked about again before it is read (every two seconds at most) and
+  comes back through the background, not through a read that waits.
+- No package is served compressed as a whole file (the owner's decision): nothing is decoded on the page's cache
+  thread when a package arrives.
+
+After: 10 frames longer than 60 ms in the first eight seconds, 1.6 s in all, the longest 287 ms. What is left in
+them: shader programs linked at their first draw (30%; the pairs the shipped list does not know, and the ones
+still linking when the level comes up), `UObject::LoadConfig` of what the match spawns (13%), reads waiting for
+the page's cache thread (12%: it flushes each stored package, 30 to 195 ms a flush, and a read that arrives then
+waits; measured). From the second five seconds on the page holds 52 to 60 fps while the textures stream in.
+

@@ -246,6 +246,12 @@ extern INT (*GBackgroundFileHook)( const TCHAR* FileName, INT Priority, UBOOL bF
  */
 extern INT appBackgroundFileState( const FString& FileName, INT Priority );
 
+/**
+ * Whether a package queued for async loading waits for its file to arrive (see above). Such a load goes on by
+ * itself once the file is here; forcing it to finish now waits for the download.
+ */
+extern UBOOL appAsyncLoadingWaitsForFiles();
+
 struct FAsyncIOSystemBase : public FIOSystem, FRunnable
 {
 	// FAsyncIOSystem interface.
