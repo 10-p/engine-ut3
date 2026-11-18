@@ -626,7 +626,9 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	const bool bClamped = (Desc.wheelFlags & NX_WF_CLAMPED_FRICTION) != 0;
 	const PxVec3 SlipVel = bClamped ? RelVel + TireGravity : RelVel;
 	const PxReal SpeedAlongSeen = SlipVel.dot(AlongGround);
-	if( !bSpeedOverride && Radius > 0.0f )
+	// (a tire without grip along itself does not tie the rim to the ground: it keeps its own spin, with what the
+	// motor and the brake gave above; physcall tire.hover.*)
+	if( !bSpeedOverride && Radius > 0.0f && Desc.longitudalTireForceFunction.stiffnessFactor > 0.0f )
 	{
 		PxReal Spin = SpeedAlongSeen / Radius + MotorGain;
 		if( ::fabsf(Spin) <= Braking )
