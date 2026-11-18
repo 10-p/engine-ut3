@@ -3191,7 +3191,7 @@ static void RunSkid( const char* Name, NxReal Torque, NxU32 Flags, NxReal SkidFr
 	springs, and how fast it then creeps.
 -----------------------------------------------------------------------------*/
 
-static void RunRock( const char* Name, NxReal Brake, NxReal Drop, NxU32 Flags, NxReal Damper, NxReal RiseAhead = 0.0f, NxReal RiseAside = 0.0f )
+static void RunRock( const char* Name, NxReal Brake, NxReal Drop, NxU32 Flags, NxReal Damper, NxReal RiseAhead = 0.0f, NxReal RiseAside = 0.0f, NxReal Bump = 0.0f, bool bUpright = false )
 {
 	const NxReal StepLength = 0.018333f;
 	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 2 );
@@ -3204,6 +3204,17 @@ static void RunRock( const char* Name, NxReal Brake, NxReal Drop, NxU32 Flags, N
 		NxActorDesc GroundDesc;
 		GroundDesc.shapes.pushBack( &Plane );
 		Scene->createActor( GroundDesc );
+	}
+	if( Bump > 0.0f )
+	{
+		// (uneven ground: a slab that high under one front wheel, so that the car stands twisted, two wheels
+		// across a diagonal carrying more than the other two)
+		NxBoxShapeDesc Slab;
+		Slab.dimensions.set( 0.5f, Bump, 0.5f );
+		NxActorDesc SlabDesc;
+		SlabDesc.shapes.pushBack( &Slab );
+		SlabDesc.globalPose.t.set( -1.4386f, 0.0f, 0.437f );
+		Scene->createActor( SlabDesc );
 	}
 	NxBoxShapeDesc Box;
 	Box.dimensions.set( 1.4f, 0.3f, 1.7f );
@@ -3247,6 +3258,25 @@ static void RunRock( const char* Name, NxReal Brake, NxReal Drop, NxU32 Flags, N
 	Desc.density = 0.0f;
 	Desc.globalPose.t.set( 0.0f, 1.25f + Drop, 0.0f );
 	NxActor* Actor = Scene->createActor( Desc );
+	if( bUpright )
+	{
+		// (the joint the game keeps a car upright with: free to turn about the world's up, its two swings limited
+		// to five degrees by a spring)
+		NxD6JointDesc Joint;
+		Joint.actor[0] = NULL;
+		Joint.actor[1] = Actor;
+		Joint.localAxis[0].set( 0.0f, 1.0f, 0.0f );
+		Joint.localNormal[0].set( 0.0f, 0.0f, 1.0f );
+		Joint.localAxis[1].set( 0.0f, 1.0f, 0.0f );
+		Joint.localNormal[1].set( 0.0f, 0.0f, 1.0f );
+		Joint.xMotion = Joint.yMotion = Joint.zMotion = NX_D6JOINT_MOTION_FREE;
+		Joint.twistMotion = NX_D6JOINT_MOTION_FREE;
+		Joint.swing1Motion = Joint.swing2Motion = NX_D6JOINT_MOTION_LIMITED;
+		Joint.swing1Limit.value = Joint.swing2Limit.value = 5.0f * NxPi / 180.0f;
+		Joint.swing1Limit.spring = Joint.swing2Limit.spring = 450.0f;
+		Joint.swing1Limit.damping = Joint.swing2Limit.damping = 20.0f;
+		Scene->createJoint( Joint );
+	}
 	NxWheelShape* All[4];
 	int Count = 0;
 	for( NxU32 i=0; i<Actor->getNbShapes() && Count<4; i++ )
@@ -3297,6 +3327,16 @@ static void CaseRock()
 	RunRock( "aslant.more",		5.0f,	0.3f,	NX_WF_CLAMPED_FRICTION,		3.0f,	0.0f,	0.1f );
 	RunRock( "askew",			5.0f,	0.3f,	NX_WF_CLAMPED_FRICTION,		3.0f,	0.03f,	0.04f );
 	RunRock( "askew.free",		0.0f,	0.3f,	NX_WF_CLAMPED_FRICTION,		3.0f,	0.03f,	0.04f );
+	// (twisted: one front wheel on a slab a tenth and a fifth high)
+	RunRock( "twisted",			5.0f,	0.3f,	NX_WF_CLAMPED_FRICTION,		3.0f,	0.0f,	0.0f,	0.1f );
+	RunRock( "twisted.more",	5.0f,	0.3f,	NX_WF_CLAMPED_FRICTION,		3.0f,	0.0f,	0.0f,	0.2f );
+	RunRock( "twisted.askew",	5.0f,	0.3f,	NX_WF_CLAMPED_FRICTION,		3.0f,	0.03f,	0.04f,	0.1f );
+	// (with the joint that keeps a car upright: level, tilted short of its limit, at it and past it)
+	RunRock( "upright",			5.0f,	0.3f,	NX_WF_CLAMPED_FRICTION,		3.0f,	0.0f,	0.0f,	0.0f,	true );
+	RunRock( "upright.askew",	5.0f,	0.3f,	NX_WF_CLAMPED_FRICTION,		3.0f,	0.03f,	0.04f,	0.0f,	true );
+	RunRock( "upright.at",		5.0f,	0.3f,	NX_WF_CLAMPED_FRICTION,		3.0f,	0.06f,	0.06f,	0.0f,	true );
+	RunRock( "upright.past",	5.0f,	0.3f,	NX_WF_CLAMPED_FRICTION,		3.0f,	0.1f,	0.1f,	0.0f,	true );
+	RunRock( "upright.twisted",	5.0f,	0.3f,	NX_WF_CLAMPED_FRICTION,		3.0f,	0.03f,	0.04f,	0.2f,	true );
 }
 
 static void CaseSkid()
