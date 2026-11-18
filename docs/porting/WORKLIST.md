@@ -22,7 +22,7 @@ Kinds: **Q** a question the owner asked that needs an answer, **W** work, **P** 
 | 12 | PhysX 2.7.2 vs 2.7.3 | Did the 2.7.3 SDK with Linux binaries not work? | Q | Answer below. The 2.7.3 Linux library runs here and is the A/B's reference. Moving the Windows reference to 2.7.3: open. | done |
 | 13 | Double-buffered scene | What is it and why would the reference need it? | Q | Answer below. | dropped |
 | 14 | Pointer lock, play in a browser | Test it or serve it locally; follow the front end template, nothing original. | W | Covered by 7, with the template's pointer lock. The page is served on all interfaces (HTTPS, port 8095); headless Chromium refuses a pointer lock, so the template's specs cannot check it, and the in-app browser needs its window on screen to take a click. Waits for a run in a browser window: the owner's, or the in-app one with the window shown. | open |
-| 15 | Web memory and fetch sizes | Parked: needs more thought. | P | | parked |
+| 15 | Web memory and fetch sizes | Parked: needs more thought. | P | **Owner, 18 Nov:** last in the new order. Not convinced that many small texture files beat downloading whole packages (75 % with Zstandard); texture streaming exists to load textures in the background, so let the game start while the texture data downloads and stream it in when it has arrived; larger downloads are fine if the game starts sooner, bad hitches while textures arrive are not. The design and what has to be measured are under "Textures that arrive during play" below. | open |
 | 16 | Web leftovers | Finish them all. | W | Exit path, front end test spec, dependency prefetch, mouse speed under a render scale, release preset. Done: the shipping preset `wasm-perf` (the page's engine; the checked build is its debug engine). The exit line was there already. Done: dependency prefetch (the front end's `generate-deps` reads UT3 packages; a map's dependencies are its textures' own files, `tools/web/split-mips.py`, and its `_LOC_int` companion: a first match downloads 420 MB where it took 1,170), the boot precache list, and Zstandard 19 in the page's tree for the chunk-compressed packages and the textures' files (`tools/web/recompress-packages.py`; the engine reads it: 310 MB for that first match, a fifth less in the browser's cache). Mouse speed under a render scale was in the front end already. The front end's regular tests for ut3 pass with no known gap left (the language line, the player's name key and the log file's first line were the three). Open: the profile blocks nobody has written (`liveness`, `shot`, `renderConsistency`, `interactive`, `downloadFailure`, `wholeGame`); the shared layout and look rate of the other engines' pads are not asked of this one. The engine's inis survive a reload now (they were made afresh at every start in a page), and the game's own fullscreen asks the page. The HRTF switch (`[ALAudio.ALAudioDevice] UseHRTF`) and game pads are in, with the launcher-settings tests and the on-screen gamepad. **Done, 16 Nov:** the profile blocks are written and their tests pass run singly: `liveness-controls` (the level frozen with a TimeDilation under the minimum tick), `shot-aa`, `consistency[UT3GL (WebGL 2)]` (a still view of DM-Deck), `download-failure-offline`; `menu-precache` is a known gap (reaching the main menu downloads the front end map and its scene's texture mips, 222 MB beyond the 110 MB boot list: the open question of row 15); the whole download is a small game's test. On the way: the first-person weapon drawn white in a page (LOG.md). | done |
 | 17 | Idle threads spin | Stop them, without breaking function or speed of what runs today. | W | The rendering thread sleeps on an event until a command is written, and the game thread on one until its fence is passed (they asked again every fraction of a millisecond). Measured on Linux with the frame rate capped at 60: the main menu takes 34 % of a processor in all where it took 40 %; the rest is drawing. The timed demo runs as fast either way (75 to 76 frames a second). `-renderpoll` gives the old waits. A page has no rendering thread. | done |
 | 18 | OpenGL gaps | Were they in the D3D9 renderer? Then all go in, and work on WebGL. | Q+W | Answer below. Done: instancing (foliage draws; Torlan against the Direct3D frame). Open: hardware-filtered shadows. | doing |
@@ -86,6 +86,39 @@ singly; the whole suite and the remaining specs are a final stage. Run trees hol
 build of `build-native`, copy `Binaries/UT3` into the tree a test uses (`run/ut3-px`, `run/ut3-retail-linux2`).
 Done outside the list (16 Nov): the top quality level on every system with motion blur off, and the advanced
 video page's natives as retail has them (LOG.md, "The top quality level everywhere, and the advanced video page").
+
+**Owner, 18 Nov, the order from here:** rows 1 and 11, then 18, 19, 20 and 22, then every item of `BLOCKERS.md`,
+then 6 and E2 (SimpleGL, back from being set aside), and last 15. Row 10, the web editor, is left as it stands.
+
+### Textures that arrive during play (row 15, the owner's idea of 18 Nov)
+
+What happens today: a page has no IO thread (the front end's file layer serves one reader, the engine's thread),
+so a read of a file that is not in the browser's cache holds the frame until the file is down. To keep that out of
+play, every streamable texture's file is touched when the texture is made, behind the loading screen
+(`appAsyncIOWillRead`): the level starts with every texture downloaded, and loading waits for all of them.
+
+The idea, and why it works: a cooked package carries its textures up to 64x64, so the level can be drawn at once;
+the streaming manager already asks for larger levels over time and never needs them at a given moment. What it
+lacks in a page is a way to ask "is this file here?" without fetching it.
+- Downloading needs no new thread: the front end's cache worker is one already, downloads several files at a time
+  and stores them in the browser's cache (the prefetch does this today for a map's dependencies). The engine asks
+  it for a texture's file by priority (what is drawn, nearest first) and goes on.
+- The streaming manager asks for a texture's larger levels only once its file is local; until then the texture
+  keeps the levels it has. A file that has arrived is read from the cache as now.
+- Loading then waits for no texture: the level comes up with 64x64 textures and sharpens as files arrive.
+- Hitches: a read from the cache, the Zstandard decode and the upload still run on the engine's thread, inside a
+  frame. They are small per texture (a 1024x1024 DXT1 chain is 0.7 MB: about 1.5 ms to decode, a copy and an
+  upload), so the first step is a budget per frame (milliseconds of stream-in work, the rest waits a frame), which
+  is measured before anything else is built. If that is not smooth enough, the read and the decode move to an IO
+  thread (the engine has one on the desktops); the front end's file layer then has to serve a second reader, which
+  is the one real piece of threading work. Encoding for phones (ASTC or ETC2, seconds of work a level) has to be
+  on worker threads either way.
+- Whole packages or a file per texture: with nothing blocking, this is one switch (`FindSplitMipFile` finds the
+  file or reads the package), so both are measured on a slowed connection: time to the level, time until the view
+  is sharp, hitches, bytes. The known sizes: DM-Deck's 247 streamed textures are 69 MB in 52 packages of 584 MB,
+  so a first match needs about 41 MB as files against some 440 MB as packages; over the whole game it is 1,034 MB
+  against about 1,450 MB, in 4,285 files against 240. A third way is asking the server for a part of a package
+  (a range request), which needs no second copy of the textures in the tree.
 
 ## Answers
 
