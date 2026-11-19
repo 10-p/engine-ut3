@@ -121,6 +121,11 @@ local cache. Two things keep it rare for the mods that are known:
   whose D3DX compiles what no cache has; D3DX's code is the one both renderers take, and a third the length of
   vkd3d's. `tools/web/page-assemble.sh` stages it from `<work>/web-shaders`.
 
+The pass over the corpus (64 maps and the three game-mode and mutator runs, 90 s each with eight bots): 1,439
+materials compiled, a 25.6 MB cache, and a second pass over the same runs compiled none. On the Linux build with
+that cache and an empty local one, DM-CBP3-Radiant (19 materials compiled before) and JB-OfMiceandMen compile
+nothing at their load.
+
 ## Open
 
 - The compile still holds the first load of a map with materials of its own that is not in the shipped cache, on
