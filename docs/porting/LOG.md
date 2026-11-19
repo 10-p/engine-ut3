@@ -2216,3 +2216,34 @@ The toolchain has no resource compiler, so `tools/dev/mkres.py` now writes the t
 form a resource compiler gives them. The editor's and the game's "yes to all" prompts use them: with a default ini
 newer than the one generated from it and no `-unattended`, the Windows game asks "Your ini (...) file is outdated"
 with Yes, Yes to All, No and No to All under wine, where it showed a plain message box before.
+
+## The web editor: a dragged dialog, the browsers' frame, and a lost context
+
+The owner saw the web editor redraw every control, one after the other, at each step of a dialog dragged by its
+title bar (Tip of the Day), and could neither move nor close the browsers' container, which lay over the editor's
+menus with no title bar.
+
+- **Why a drag was slow.** The WebAssembly toolkit drew a window again whole whenever it moved, a top-level one
+  included, and also drew its owner (the editor's frame) again; and every drawing call waited for the page's main
+  thread. Timed in the page (`tools/web/page-boot.cjs`, a script that drags the dialog 200 pixels in 20 steps 30 ms
+  apart and counts the page's canvas calls): the first step moved the dialog, then it stood for 1.2 s while the
+  editor's frame was drawn again (1,918 canvas calls), then jumped to the end 600 ms after the button was let go.
+  Now drawing calls are queued without waiting, a window that only moves keeps its pixels and its owner is left
+  alone, and each step costs no canvas call: the dialog follows every step a frame later
+  (`Thirdparty/wxWidgets3/wasm-async-drawing.patch`, applied by `tools/dev/build-wx3-wasm.sh`).
+- **The browsers' container.** The port gave no title bar to a frame kept off the task bar, which every floating
+  frame of the editor is; and the launcher's page loop placed such a frame along the page's right side at every
+  frame, so it could not have been moved anyway. A window with a caption now has the port's title bar
+  (`wasm-title-bars.patch`), and the loop places a frame when it is first shown and afterwards only keeps some of
+  its title bar in the page. The floating frames' size handlers replace the toolkit frame's own, which lays out
+  the menu bar where the toolkit draws it, and put their child at the client area's origin a second time (the
+  origin is not zero there): `WxFloatingFrame::ChildArea` does both as the editor's frame does. Still open: the
+  container's own menu bar (File, View, Docking) keeps its room and is never drawn.
+- **A lost WebGL context.** Measuring this, the old editor build lost its WebGL context about 2 s into the editor
+  (as the Tip of the Day came up) in 18 boots of 22, headless on Vulkan and in a window on OpenGL alike, with 2D
+  canvas acceleration off too; the page's own 2D canvases lost theirs at the same moment, so the whole page's
+  channel to the GPU went. Ruled out: graphics memory (540 of 2048 MB at the loss), a GPU process crash (the same
+  process before and after), resizing the canvas (held at one size, still lost), large allocations (none above
+  16 MB or 4096 pixels). It went away when every WebGL call was slowed by a recorder. With the drawing queued, 17
+  boots of 17 kept the context; the cause in the browser is not known, the change that removed it is this one.
+

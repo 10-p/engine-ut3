@@ -59,9 +59,24 @@ void WxFloatingFrame::OnCtrlTab(wxKeyEvent& Event)
 	WxTrackableWindowBase::HandleCtrlTab(GApp->EditorFrame, Event.ShiftDown());
 }
 
+wxRect WxFloatingFrame::ChildArea()
+{
+#if defined(__WXUNIVERSAL__)
+	// (a toolkit that draws its own menu bar lays the frame's bars out in its frame's size handler, which the size
+	// handlers here replace: the web toolkit; there the client area's origin is below them, and a child's place
+	// counts from it)
+	PositionMenuBar();
+	PositionStatusBar();
+	PositionToolBar();
+	return wxRect( wxPoint( 0, 0 ), GetClientSize() );
+#else
+	return GetClientRect();
+#endif
+}
+
 void WxFloatingFrame::OnSize( wxSizeEvent& In )
 {
-	wxRect rc = GetClientRect();
+	wxRect rc = ChildArea();
 
 	if( ChildWindow )
 	{
@@ -448,7 +463,7 @@ WxDockingContainer::~WxDockingContainer()
 
 void WxDockingContainer::OnSize( wxSizeEvent& In )
 {
-	Notebook->SetSize( GetClientRect() );
+	Notebook->SetSize( ChildArea() );
 }
 
 void WxDockingContainer::OnPageChanged(	wxNotebookEvent& In )

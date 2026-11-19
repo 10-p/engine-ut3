@@ -241,6 +241,15 @@ UBOOL WxLaunchApp::WebFrame()
 		GetTopWindow()->SetSize( 0, 0, Page.x, Page.y );
 		GetTopWindow()->Refresh();
 	}
+	// (the windows already placed; one that is gone is forgotten)
+	static TArray<wxWindow*> PlacedWindows;
+	for( INT Index = PlacedWindows.Num() - 1; Index >= 0; Index-- )
+	{
+		if( !wxTopLevelWindows.Find( PlacedWindows(Index) ) )
+		{
+			PlacedWindows.Remove( Index );
+		}
+	}
 	for( wxWindowList::compatibility_iterator Node = wxTopLevelWindows.GetFirst(); Node; Node = Node->GetNext() )
 	{
 		wxWindow* Window = Node->GetData();
@@ -249,16 +258,48 @@ UBOOL WxLaunchApp::WebFrame()
 			continue;
 		}
 		const wxRect Was = Window->GetRect();
-		wxRect Fits( Was.x, Was.y, Min( Was.width, Page.x ), Min( Was.height, Page.y ) );
-		// (a floating frame, the browsers' container, has no title bar to be moved by in a page: it lies along the
-		// page's right side under the main frame's menu and tool bars, leaving the frame's tools and views free)
-		if( !wxDynamicCast( Window, wxDialog ) && GetTopWindow() && Was.width > Page.x / 2 )
+		// (a frame or a dialog has a title bar to be moved by; menus and other pop-ups are top-level windows of the
+		// toolkit too, and stay where they open)
+		const UBOOL bMovable = wxDynamicCast( Window, wxTopLevelWindow ) != NULL;
+		const UBOOL bFirst = PlacedWindows.FindItemIndex( Window ) == INDEX_NONE;
+		wxRect Fits = Was;
+		if( bFirst || !bMovable )
 		{
-			const INT BarsHeight = GetTopWindow()->GetClientAreaOrigin().y + 60;
-			Fits = wxRect( Page.x - Page.x * 45 / 100, BarsHeight, Page.x * 45 / 100, Page.y - BarsHeight );
+			Fits.width = Min( Was.width, Page.x );
+			Fits.height = Min( Was.height, Page.y );
 		}
-		Fits.x = Clamp( Fits.x, 0, Page.x - Fits.width );
-		Fits.y = Clamp( Fits.y, 0, Page.y - Fits.height );
+		// (a floating frame, the browsers' container, is placed when it is first shown: a wide one along the page's
+		// right side, any other below the main frame's menu and tool bars, leaving them and the frame's views free)
+		if( bFirst )
+		{
+			PlacedWindows.AddItem( Window );
+			if( wxDynamicCast( Window, wxFrame ) && GetTopWindow() )
+			{
+				const INT BarsHeight = GetTopWindow()->GetClientAreaOrigin().y + 60;
+				if( Was.width > Page.x / 2 )
+				{
+					Fits = wxRect( Page.x - Page.x * 45 / 100, BarsHeight, Page.x * 45 / 100, Page.y - BarsHeight );
+				}
+				else
+				{
+					Fits.y = Max( Fits.y, BarsHeight );
+					Fits.height = Min( Fits.height, Page.y - BarsHeight );
+				}
+			}
+		}
+		if( bFirst || !bMovable )
+		{
+			Fits.x = Clamp( Fits.x, 0, Page.x - Fits.width );
+			Fits.y = Clamp( Fits.y, 0, Page.y - Fits.height );
+		}
+		else
+		{
+			// (once placed, a window may lie partly outside the page, as on a desktop, while some of its title bar
+			// stays in it to be taken)
+			const INT Grip = 60, TitleBarHeight = 22;
+			Fits.x = Clamp( Fits.x, Grip - Fits.width, Page.x - Grip );
+			Fits.y = Clamp( Fits.y, 0, Page.y - TitleBarHeight );
+		}
 		if( Fits != Was )
 		{
 			Window->SetSize( Fits );

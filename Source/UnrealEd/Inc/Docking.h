@@ -95,6 +95,9 @@ public:
 	}
 
 protected:
+	/** The part of the client area a child fills, the frame's bars laid out first where the toolkit draws them. */
+	wxRect ChildArea();
+
 	/** The name of the window that this frame is being created for.  This is saved just so it's pos/size can restored. */
 	FString DockName;
 

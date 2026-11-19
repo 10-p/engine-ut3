@@ -74,6 +74,9 @@ grep -q 'emscripten/threading.h' "$SRC/src/univ/dialog.cpp" || sed -i '0,/^int w
 # (the port asks the page's main thread for every drawing call: those that return nothing are queued without waiting,
 # a top-level window that only moves keeps its pixels and leaves its owner alone, a text's width is measured once)
 grep -q 'ut3 async drawing' "$SRC/src/wasm/dc.cpp" || patch -d "$SRC" -p1 < "$REPO/Thirdparty/wxWidgets3/wasm-async-drawing.patch"
+# (a window with a caption has the port's title bar, to be moved and closed by, also one kept off the task bar, as the
+# editor's floating frames are; a new title is drawn in it)
+grep -q 'ut3 title bars' "$SRC/src/wasm/toplevel.cpp" || patch -d "$SRC" -p1 < "$REPO/Thirdparty/wxWidgets3/wasm-title-bars.patch"
 # (the bundled expat's configure does not know Emscripten's host name; the fork's own config.sub does)
 cp "$SRC/config.sub" "$SRC/config.guess" "$SRC/src/expat/expat/conftools/"
 mkdir -p "$BUILD"; cd "$BUILD"

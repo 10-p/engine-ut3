@@ -129,7 +129,11 @@ set by the launcher in editor mode).
     by hand (`wxEntryStart`, `CallOnInit`) and the page's event loop runs one turn of the editor's main loop a frame
     (`WxLaunchApp::WebFrame`: a frame of the engine, the toolkit's events, its painting and its idle work). The
     editor's frame is the toolkit's top window, fitted to the page; windows saved at places of a desktop are brought
-    into the page, a floating frame (the browsers' container, without a title bar there) along its right side.
+    into the page when they are first shown, a floating frame (the browsers' container) along its right side when it
+    is wide, else below the main frame's menu and tool bars. A frame or dialog has the port's title bar (the port
+    gave none to a frame kept off the task bar, as the floating frames are: the toolkit script adds it), is moved and
+    closed by it, and from then on is only kept where some of its title bar can be taken. The floating frames lay
+    their bars out in their own size handlers, as the editor's frame does (`WxFloatingFrame::ChildArea`).
   - Modal dialogs: the port's `ShowModal` returned at once (a browser's main thread cannot wait); on the worker the
     toolkit script makes it a loop that takes the page's input, paints and idles until `EndModal`.
   - Drawing: the port asks the page's main thread for each drawing call. Calls that return nothing are queued
@@ -184,8 +188,8 @@ set by the launcher in editor mode).
   draws only part of its area (the Generic Browser between its thumbnails) showed another view's picture there.
 - Left as it stands (the owner, 18 Nov: an experiment, not a way to work), with these open: the Generic Browser's
   background texture draws nothing in a page (on Linux it is the dark grey behind the thumbnails), so its first
-  frame, taken while the map loads, stays behind them; drawing the toolkit goes through the main thread call by
-  call (speed not measured); memory is not tried; Play from here starts at the map's own start.
+  frame, taken while the map loads, stays behind them; the browsers' container shows no menu bar of its own (its
+  room is kept, its items are never drawn); memory is not tried; Play from here starts at the map's own start.
 
 ## Open in the editor
 

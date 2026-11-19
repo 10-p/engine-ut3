@@ -1,0 +1,25 @@
+diff -ruN a/src/wasm/toplevel.cpp b/src/wasm/toplevel.cpp
+--- a/src/wasm/toplevel.cpp	2026-11-19 21:14:18.477842605 +0000
++++ b/src/wasm/toplevel.cpp	2026-11-19 21:38:42.968617217 +0000
+@@ -69,7 +69,8 @@
+ bool wxTopLevelWindowWasm::HasTitleBar() const
+ {
+     // Main frame already has a native title bar.
+-    return !IsMainFrame() && !(GetWindowStyle() & wxFRAME_NO_TASKBAR);
++    // ut3 title bars: a window with a caption has one, a floating frame kept off the task bar too
++    return !IsMainFrame() && ((GetWindowStyle() & wxCAPTION) || !(GetWindowStyle() & wxFRAME_NO_TASKBAR));
+ }
+ 
+ wxPoint wxTopLevelWindowWasm::GetClientAreaOrigin() const
+@@ -158,6 +159,11 @@
+ 
+ void wxTopLevelWindowWasm::SetTitle(const wxString &title)
+ {
++    // ut3 title bars: a new title is drawn in the title bar
++    if (title != m_title && HasTitleBar())
++    {
++        Refresh();
++    }
+     m_title = title;
+ 
+     if (IsMainFrame())
