@@ -2036,7 +2036,15 @@ frame. `-gltranscodeinline` gives the earlier way.
 The Linux build through OpenGL ES with `-gltranscode=etc2`, DM-Deck: 227 million texels encoded on the other
 threads, 0.4 s left on the engine's thread (7.6 s before), the last frame equal to the pixel. In the page on this
 machine nothing can be said about smoothness: the Quadro has no ETC2, the browser's graphics process decodes each
-upload in software, and the engine's calls queue behind it either way. Not kept between visits yet.
+upload in software, and the engine's calls queue behind it either way.
+
+What the threads encode is now kept (`GLCache/Encoded`, a file per level named by a 64-bit hash of its DXT data,
+its size and the two formats; 2 GB at most, `-glencodedcache=<MB>`) and read back on the thread the next time the
+level comes: DM-Deck through OpenGL ES with `-gltranscode=etc2`, two runs of 75 s, the first encoded 626 levels
+of 128x128 and up (22 came twice within it), the second read 560 of its 650 from disk (the rest are levels the
+first did not reach); 36 MB in 1,060 files for that view. A precache cannot do this work: it runs before the
+engine, and the encoder is the engine's; what the map carries is small and encoded where it is uploaded. In a
+page it is off: the file layer would keep the files in memory, and a store of its own for them is still to come.
 
 
 ## Hand-filtered shadows on OpenGL, looked at again

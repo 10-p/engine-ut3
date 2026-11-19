@@ -58,8 +58,8 @@ under "Leads".
 | The first save of a game class's config on a fresh profile reloads every child class's defaults: 0.25 s in `UObject::LoadConfig` | every platform, first start | reload only the properties that were saved |
 | Shader programs asked about at their first draw: 12% of a first visit's slow frames where the browser compiles in parallel (`KHR_parallel_shader_compile`: the draw is left out meanwhile), 30% where it does not and the frame is held (headless Chromium on Vulkan) | UT3GL | the shipped pair list covers more; where the browser cannot say whether a program is ready, leave the draw out for a few frames before asking |
 
-Still to do for phones: the encoded levels kept between visits (a store for them in the page; hundreds of
-megabytes a map), and a look at a real phone.
+Still to do for phones: a store in the page for the encoded levels (kept between runs natively, `GLCache/Encoded`;
+in a page they are encoded on every visit: tens to hundreds of megabytes a map), and a look at a real phone.
 
 ## Memory in the page
 

@@ -199,7 +199,15 @@ UBOOL OpenGLTranscodeLevel(EPixelFormat Format,GLenum UploadFormat,UINT SizeX,UI
 	the texture is drawn from its smaller levels meanwhile (its base level), and the encoded level is uploaded at
 	a frame's end, within a share of the frame. ETC2's encoder is called from several threads; ASTC's has its own
 	threads and one context, so one thread feeds it.
+
+	What the threads encode is kept on disk (GLCache/Encoded, a file per level named by a hash of its DXT data,
+	its size and both formats) and read back the next time the level is uploaded, here or in a later run: encoding
+	is the same work every time. -glencodedcache=<MB> caps it (2048 by default; 0: none); nothing is written past
+	the cap. A page has no store for it yet (the file layer would keep the files in memory): there it is off.
 -----------------------------------------------------------------------------*/
+
+/** Bumped when an encoder's output changes, so that kept levels are encoded again. */
+#define OPENGL_ENCODED_CACHE_VERSION 1
 
 struct FOpenGLTranscodeJob
 {
@@ -209,6 +217,8 @@ struct FOpenGLTranscodeJob
 	EPixelFormat		Format;
 	TArray<BYTE>		Data, Encoded;
 	UBOOL				bEncoded;
+	/** Read from the kept levels rather than encoded. */
+	UBOOL				bFromCache;
 };
 
 static FCriticalSection GTranscodeLock;
@@ -216,6 +226,88 @@ static TArray<FOpenGLTranscodeJob*> GTranscodeWaiting, GTranscodeDone;
 static FEvent* GTranscodeWake = NULL;
 /** -1: not started yet; 0: there are none (levels are encoded where they are uploaded). */
 static INT GTranscodeNumThreads = -1;
+
+/** Where the kept levels are; empty: none are kept. Set on the first hand-over, before any thread runs. */
+static FString GEncodedCacheDir;
+/** The kept levels' bytes, and the most there may be (under GTranscodeLock). */
+static QWORD GEncodedCacheBytes = 0, GEncodedCacheCap = 0;
+
+/** The file of a level's encoded data: a 64-bit hash of what decides it. */
+static FString EncodedCacheFile(const FOpenGLTranscodeJob& Job)
+{
+	QWORD Hash = 14695981039346656037ULL;
+	const DWORD Header[6] = { OPENGL_ENCODED_CACHE_VERSION, (DWORD)Job.Format, (DWORD)Job.UploadFormat, Job.SizeX, Job.SizeY, (DWORD)Job.Data.Num() };
+	for( INT i = 0; i < 6; i++ )
+	{
+		Hash = (Hash ^ Header[i]) * 1099511628211ULL;
+	}
+	const BYTE* Bytes = (const BYTE*)Job.Data.GetData();
+	const INT NumWords = Job.Data.Num() / 8;
+	for( INT i = 0; i < NumWords; i++ )
+	{
+		QWORD Word;
+		appMemcpy(&Word,Bytes + i * 8,8);
+		Hash = (Hash ^ Word) * 1099511628211ULL;
+	}
+	for( INT i = NumWords * 8; i < Job.Data.Num(); i++ )
+	{
+		Hash = (Hash ^ Bytes[i]) * 1099511628211ULL;
+	}
+	return FString::Printf(TEXT("%s%08X%08X.bin"),*GEncodedCacheDir,(DWORD)(Hash >> 32),(DWORD)Hash);
+}
+
+/** Sets up the kept levels: their folder and what it holds already. */
+static void InitEncodedCache()
+{
+	INT CapMB = 2048;
+	Parse(appCmdLine(),TEXT("glencodedcache="),CapMB);
+	if( PLATFORM_WEB || CapMB <= 0 )
+	{
+		return;
+	}
+	GEncodedCacheCap = (QWORD)CapMB * 1024 * 1024;
+	GEncodedCacheDir = appGameDir() + TEXT("GLCache") PATH_SEPARATOR TEXT("Encoded") PATH_SEPARATOR
+		+ (GOpenGLTranscode == OPENGL_TRANSCODE_ASTC ? TEXT("ASTC") : TEXT("ETC2")) + PATH_SEPARATOR;
+	GFileManager->MakeDirectory(*GEncodedCacheDir,TRUE);
+	TArray<FString> Files;
+	GFileManager->FindFiles(Files,*(GEncodedCacheDir + TEXT("*.bin")),TRUE,FALSE);
+	for( INT i = 0; i < Files.Num(); i++ )
+	{
+		const INT Size = GFileManager->FileSize(*(GEncodedCacheDir + Files(i)));
+		GEncodedCacheBytes += Size > 0 ? Size : 0;
+	}
+	debugf(NAME_Init,TEXT("OpenGL: %i encoded texture levels kept (%.0f MB, at most %i MB)"),Files.Num(),GEncodedCacheBytes / 1048576.0,CapMB);
+}
+
+/** A level's encoded data from the kept levels; FALSE when it is not there or is not whole. */
+static UBOOL ReadEncodedLevel(FOpenGLTranscodeJob& Job,const FString& File)
+{
+	TArray<BYTE> Kept;
+	if( !(GFileManager->FileSize(*File) > 0 && appLoadFileToArray(Kept,*File,GFileManager)) || (UINT)Kept.Num() != OpenGLTranscodedLevelSize(Job.UploadFormat,Job.SizeX,Job.SizeY) )
+	{
+		return FALSE;
+	}
+	Job.Encoded = Kept;
+	return TRUE;
+}
+
+/** Keeps a level's encoded data, while there is room (under a name of its own until it is whole). */
+static void KeepEncodedLevel(const FOpenGLTranscodeJob& Job,const FString& File)
+{
+	{
+		FScopeLock Lock(&GTranscodeLock);
+		if( GEncodedCacheBytes + Job.Encoded.Num() > GEncodedCacheCap )
+		{
+			return;
+		}
+		GEncodedCacheBytes += Job.Encoded.Num();
+	}
+	const FString Partial = File + FString::Printf(TEXT(".%u"),appGetCurrentThreadId());
+	if( !appSaveArrayToFile(Job.Encoded,*Partial,GFileManager) || !GFileManager->Move(*File,*Partial,TRUE,TRUE,FALSE) )
+	{
+		GFileManager->Delete(*Partial);
+	}
+}
 
 class FOpenGLTranscodeRunnable : public FRunnable
 {
@@ -239,7 +331,13 @@ public:
 				GTranscodeWake->Wait();
 				continue;
 			}
-			Job->bEncoded = TranscodeLevelCore(Job->Format,Job->UploadFormat,Job->SizeX,Job->SizeY,&Job->Data(0),Job->Encoded);
+			const FString File = GEncodedCacheDir.Len() ? EncodedCacheFile(*Job) : FString();
+			Job->bFromCache = File.Len() && ReadEncodedLevel(*Job,File);
+			Job->bEncoded = Job->bFromCache || TranscodeLevelCore(Job->Format,Job->UploadFormat,Job->SizeX,Job->SizeY,&Job->Data(0),Job->Encoded);
+			if( Job->bEncoded && !Job->bFromCache && File.Len() )
+			{
+				KeepEncodedLevel(*Job,File);
+			}
 			Job->Data.Empty();
 			FScopeLock Lock(&GTranscodeLock);
 			GTranscodeDone.AddItem(Job);
@@ -263,6 +361,7 @@ UBOOL OpenGLTranscodeLevelLater(FOpenGLTextureBase* Texture,GLenum FaceTarget,UI
 		if( GThreadFactory && GSynchronizeFactory && !ParseParam(appCmdLine(),TEXT("gltranscodeinline")) )
 		{
 			GTranscodeWake = GSynchronizeFactory->CreateSynchEvent();
+			InitEncodedCache();
 			static FOpenGLTranscodeRunnable Runnable;
 			const INT NumWanted = GOpenGLTranscode == OPENGL_TRANSCODE_ASTC ? 1 : PLATFORM_WEB ? 3 : Clamp<INT>((INT)GNumHardwareThreads - 1,1,7);
 			for( INT ThreadIndex=0; ThreadIndex<NumWanted && GTranscodeWake; ThreadIndex++ )
@@ -289,6 +388,7 @@ UBOOL OpenGLTranscodeLevelLater(FOpenGLTextureBase* Texture,GLenum FaceTarget,UI
 	Job->Format = Format;
 	Job->Data = Data;
 	Job->bEncoded = FALSE;
+	Job->bFromCache = FALSE;
 	// (the texture lives until its level is in, whatever the engine does with it meanwhile)
 	Texture->AddRef();
 	Texture->PendingLevels |= 1u << MipIndex;
@@ -306,7 +406,7 @@ void OpenGLTranscodeFinishSome(DOUBLE BudgetSeconds)
 	{
 		return;
 	}
-	static INT NumLevels = 0;
+	static INT NumLevels = 0, NumKept = 0;
 	static QWORD NumTexels = 0;
 	static DOUBLE LastLogSeconds = 0.0;
 	const DOUBLE StartSeconds = appSeconds();
@@ -336,6 +436,7 @@ void OpenGLTranscodeFinishSome(DOUBLE BudgetSeconds)
 		Texture->PendingLevels &= ~(1u << Job->MipIndex);
 		Texture->ApplyBaseLevel();
 		NumLevels++;
+		NumKept += Job->bFromCache ? 1 : 0;
 		NumTexels += Job->SizeX * Job->SizeY;
 		Texture->Release();
 		delete Job;
@@ -343,7 +444,7 @@ void OpenGLTranscodeFinishSome(DOUBLE BudgetSeconds)
 		if( Now - LastLogSeconds > 5.0 )
 		{
 			LastLogSeconds = Now;
-			debugf(TEXT("OpenGL: %i texture levels (%.1f million texels) encoded on other threads so far; %i wait"),NumLevels,NumTexels / 1000000.0,NumWaiting);
+			debugf(TEXT("OpenGL: %i texture levels (%.1f million texels) encoded on other threads so far, %i of them read from the kept ones; %i wait"),NumLevels,NumTexels / 1000000.0,NumKept,NumWaiting);
 		}
 		if( Now - StartSeconds > BudgetSeconds )
 		{
