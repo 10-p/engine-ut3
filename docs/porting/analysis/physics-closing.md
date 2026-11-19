@@ -168,7 +168,19 @@ Where the work stands; updated in the commit that moves it. The next item is the
     force actor of DM-CarbonFire is the engine's own push through forces, which the layer has).
   - E6: cloth is used. The CTF flag is a cloth (UTCTFFlag: bEnableClothSimulation, wind), in every CTF and vCTF
     map (46 packages carry its cloth bones); the layer leaves cloth out, so the port's flags hang where retail's
-    wave. To be made over PhysX 3.4's cloth: next.
+    wave. To be made over PhysX 3.4's cloth (its software solver is in the library on both the native and the
+    page's builds), next. What the engine calls, found by building it with cloth on against the layer: cloth
+    meshes cooked and made from a description (welded or not, tearable flag), a cloth made from a description
+    with mesh data buffers the step fills (positions, normals, indices, counts, dirty flags), all its
+    parameters read and written (thickness, density, bending and stretching, damping, friction, pressure,
+    collision and attachment response, tearing, sleep speed, flags, groups mask, valid bounds), positions and
+    velocities in and out, external acceleration (the wind), attaching to colliding shapes and to fixed
+    points and freeing vertices, a raycast, sleep and wake. The plan: NpClothMesh keeps the cooked points and
+    triangles and makes a PxClothFabric; NpCloth is a PxCloth whose particles' inverse weights come from the
+    density and the triangles' areas, whose attached particles are kinematic and moved each step to their
+    shape or point, which collides with the scene's shapes (eSCENE_COLLISION), takes the wind as its external
+    acceleration, and after each step writes its particles and their normals into the engine's buffers. The
+    test: a flag on a CTF map, its cloth's centre and extent recorded on both builds.
   - D5, E2 to E5 have no scripts yet (deaths of other kinds, props and impulses, placed joints, debris, the
     contact reports the game acts on); after E6.
 - For stage 6: at the ragdoll's first frame the reference's bodies move every way (the legs up at 71 and 49, the
