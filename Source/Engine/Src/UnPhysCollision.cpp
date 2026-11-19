@@ -510,6 +510,40 @@ static UBOOL EnsureHullIsValid(TArray<FVector>& InVerts)
 
 static INT ConvexDumpIndex = 0;
 
+#if WITH_NOVODEX
+/**
+ * The hull sets a game has cooked, by their points and scale: a mesh made again and again (a projectile, a gib, a
+ * level streamed in twice) is cooked once in a run, and the cooked bytes are the same either way. Emptied when it
+ * holds more than 32 MB.
+ */
+static TMap<QWORD,FKCachedConvexData> GCookedHullSets;
+static INT GCookedHullSetBytes = 0;
+
+static void MixHullSetKey( QWORD& Hash, const void* Data, INT Size )
+{
+	const BYTE* Bytes = (const BYTE*)Data;
+	for( INT i = 0; i < Size; i++ )
+	{
+		Hash = (Hash ^ Bytes[i]) * 1099511628211ULL;
+	}
+}
+
+static QWORD HullSetKey( const TArray<FKConvexElem>& ConvexElems, const FVector& Scale3D )
+{
+	QWORD Hash = 14695981039346656037ULL;
+	const INT NumElems = ConvexElems.Num();
+	MixHullSetKey( Hash, &NumElems, sizeof(NumElems) );
+	for( INT i = 0; i < NumElems; i++ )
+	{
+		const INT NumVerts = ConvexElems(i).VertexData.Num();
+		MixHullSetKey( Hash, &NumVerts, sizeof(NumVerts) );
+		MixHullSetKey( Hash, ConvexElems(i).VertexData.GetData(), NumVerts * sizeof(FVector) );
+	}
+	MixHullSetKey( Hash, &Scale3D, sizeof(Scale3D) );
+	return Hash;
+}
+#endif
+
 /**
  *	Take an FKAggregateGeom and cook the convex hull data into a FKCachedConvexData for a particular scale.
  *	This is a slow process, so is best done off-line if possible, and the results stored.
@@ -523,6 +557,19 @@ void MakeCachedConvexDataForAggGeom(FKCachedConvexData* OutCacheData, const TArr
 {
 #if WITH_NOVODEX
 	check(OutCacheData);
+
+	// (a game only: the editor and the cooker cook for what they save, as they always did)
+	const UBOOL bRemember = !GIsEditor;
+	const QWORD Key = bRemember ? HullSetKey( ConvexElems, Scale3D ) : 0;
+	if( bRemember )
+	{
+		const FKCachedConvexData* Cooked = GCookedHullSets.Find( Key );
+		if( Cooked )
+		{
+			*OutCacheData = *Cooked;
+			return;
+		}
+	}
 
 	OutCacheData->CachedConvexElements.Empty();
 
@@ -592,6 +639,22 @@ void MakeCachedConvexDataForAggGeom(FKCachedConvexData* OutCacheData, const TArr
 		{
 			debugf( TEXT("Convex with no verts (%s)"), debugName );
 		}
+	}
+
+	if( bRemember )
+	{
+		INT Bytes = 0;
+		for( INT i = 0; i < OutCacheData->CachedConvexElements.Num(); i++ )
+		{
+			Bytes += OutCacheData->CachedConvexElements(i).ConvexElementData.Num();
+		}
+		if( GCookedHullSetBytes + Bytes > 32 * 1024 * 1024 )
+		{
+			GCookedHullSets.Empty();
+			GCookedHullSetBytes = 0;
+		}
+		GCookedHullSets.Set( Key, *OutCacheData );
+		GCookedHullSetBytes += Bytes;
 	}
 #endif // WITH_NOVODEX
 }
