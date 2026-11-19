@@ -1,0 +1,7 @@
+# F2 of docs/porting/analysis/physics-closing.md, the physics' time with many ragdolls: a match of sixteen bots
+# (PHYSTEST_CLIENT=1 PHYSTEST_NUMPLAY=17) whose bots are all killed at once three times (kill), each time sixteen
+# ragdolls falling where the bots stood. NXCOMPAT_TIMING=1 on the layer writes where the step's time goes.
+10.0 kill UTPawn
+20.0 kill UTPawn
+30.0 kill UTPawn
+40.0 quit

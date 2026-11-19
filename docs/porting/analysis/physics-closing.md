@@ -285,6 +285,13 @@ Where the work stands; updated in the commit that moves it. The next item is the
     hull more (a hull 2.7 refuses to cook, as vCTF-Containment's sliver); contact reports over all maps 101,600
     (156,900 before, the reference 118,700), bodies awake after a minute 843 (925, the reference 689). E8 is
     explained.
+  - F2 **measured** (`NXCOMPAT_TIMING=1`: where a step's time goes, every 600 steps). A vehicle match (WAR-Torlan,
+    eleven bots): the physics takes 0.29 to 0.58 ms a step (1.05 at its busiest) of the program's 3.6 to 5.9;
+    of it PhysX 3.4's solver 0.16 to 0.33 (0.67), the contacts the layer is shown within it 0.001 to 0.005 ms
+    (0.023), the wheels' rows 0.07 to 0.17, the joints' 0.05 to 0.08 (0.21). Sixteen ragdolls falling at once
+    (`speed-ragdolls.txt`, three times): 1.0 to 1.1 ms a step of the program's 4.2 to 6.0, the solver 0.6 to 0.7,
+    the ragdolls' joint rows 0.2, the contacts shown 0.02. What the layer adds to PhysX 3.4 is the wheels' and
+    joints' rows that stand for 2.7's own; the contacts shown to it cost next to nothing.
 - Stage 8 **done**: every behaviour the layer and the engine-ut3 changes in Thirdparty/PhysX34 add was read again;
   each condition was switched off on its own and judged by the certificate. The certificate is CERTIFIED with 39
   recorded exceptions.

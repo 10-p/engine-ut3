@@ -5,6 +5,7 @@
 #include "NxCompatInternal.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <chrono>
 
 /*-----------------------------------------------------------------------------
 	Filtering. Every pair goes to pairFound, which has the two shapes and decides as PhysX 2 did: shape and actor
@@ -427,8 +428,25 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 	}
 }
 
+/** NXCOMPAT_TIMING=1: where a step's time goes, written every 600 steps (the solver, within it the contacts shown
+	to the layer, the wheels' rows, the joints' rows, the rest of the layer's step), for frame time measurements. */
+struct FNpTiming
+{
+	double Step, Solver, Contacts, Wheels, Joints;
+	PxU32 Steps, Pairs;
+	FNpTiming() : Step(0), Solver(0), Contacts(0), Wheels(0), Joints(0), Steps(0), Pairs(0) {}
+};
+static FNpTiming GNpTiming;
+static const bool GNpTimingOn = getenv("NXCOMPAT_TIMING") != 0;
+static inline double NpNow()
+{
+	return GNpTimingOn ? std::chrono::duration<double>( std::chrono::steady_clock::now().time_since_epoch() ).count() : 0.0;
+}
+
 void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 {
+	const double Start = NpNow();
+	struct FDone { double Start; PxU32 Count; ~FDone() { if( GNpTimingOn ) { GNpTiming.Contacts += NpNow() - Start; GNpTiming.Pairs += Count; } } } Done = { Start, Count };
 	for( PxU32 i=0; i<Count; i++ )
 	{
 		NpCornersOnly( Pairs[i] );
@@ -1166,6 +1184,8 @@ void NpScene::CheckFinite( const char* Stage )
 
 void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 {
+	const double StepStart = NpNow();
+	double Mark = StepStart;
 	StepDt = Dt;
 	CheckFinite( "as the application left it" );
 	// kinematic actors move towards where they are to be at the end of the frame
@@ -1221,11 +1241,13 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 		Effectors[i]->Step();
 	}
 	CheckFinite( "after the spring effectors" );
+	Mark = NpNow();
 	for( size_t i=0; i<Joints.size(); i++ )
 	{
 		Joints[i]->Step(Dt);
 	}
 	CheckFinite( "after the joints' step" );
+	if( GNpTimingOn ) { const double Now = NpNow(); GNpTiming.Joints += Now - Mark; Mark = Now; }
 	for( size_t i=0; i<Wheels.size(); i++ )
 	{
 		Wheels[i]->Actor->WheelLinVel = Wheels[i]->Actor->WheelAngVel = PxVec3(0.0f);
@@ -1321,10 +1343,13 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 		}
 	}
 	CheckFinite( "after the wheels" );
+	if( GNpTimingOn ) { const double Now = NpNow(); GNpTiming.Wheels += Now - Mark; Mark = Now; }
 	NumSteps++;
 	ClothsBeforeStep(Dt);
+	Mark = NpNow();
 	Px->simulate(Dt);
 	Px->fetchResults(true);
+	if( GNpTimingOn ) { const double Now = NpNow(); GNpTiming.Solver += Now - Mark; Mark = Now; }
 	ClothsAfterStep();
 	SleepDamp(Dt);
 	CheckFinite( "after the solver" );
@@ -1333,6 +1358,7 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 		Joints[i]->PostStep(Dt);
 	}
 	CheckFinite( "after the joints' own rows" );
+	if( GNpTimingOn ) { const double Now = NpNow(); GNpTiming.Joints += Now - Mark; Mark = Now; }
 	// (one pass over the wheels, the last made first as before the step: a wheel's spring, then its stop)
 	for( size_t i=Wheels.size(); i-- > 0; )
 	{
@@ -1340,6 +1366,22 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 		Wheels[i]->StopPostStep(Dt);
 	}
 	CheckFinite( "after the wheels' last part" );
+	if( GNpTimingOn )
+	{
+		const double Now = NpNow();
+		GNpTiming.Wheels += Now - Mark;
+		GNpTiming.Step += Now - StepStart;
+		static double LastReport = Now;
+		if( ++GNpTiming.Steps == 600 )
+		{
+			const double Ms = 1000.0 / GNpTiming.Steps;
+			fprintf( stderr, "NXCOMPAT timing: %u steps in %.3f s of the program's time (%.3f ms a step); in the physics a step %.3f ms: solver %.3f (of it contacts shown to the layer %.3f, %.0f pairs), wheels %.3f, joints %.3f, the rest %.3f\n",
+				GNpTiming.Steps, Now - LastReport, (Now - LastReport) * Ms, GNpTiming.Step * Ms, GNpTiming.Solver * Ms, GNpTiming.Contacts * Ms, GNpTiming.Pairs / (double)GNpTiming.Steps, GNpTiming.Wheels * Ms, GNpTiming.Joints * Ms,
+				(GNpTiming.Step - GNpTiming.Solver - GNpTiming.Wheels - GNpTiming.Joints) * Ms );
+			GNpTiming = FNpTiming();
+			LastReport = Now;
+		}
+	}
 }
 
 bool NxScene::fetchResults( NxSimulationStatus Status, bool bBlock, NxU32* ErrorState )

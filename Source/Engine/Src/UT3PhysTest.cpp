@@ -37,6 +37,8 @@
 	  console <command...>                         a console command through the first local player, once
 	  hold <key>                                   the first local player presses a key (W, A, SpaceBar ...) and
 	  release <key>                                lets it go: through the player's input, as a keyboard's keys go
+	  kill <name>                                  every pawn whose class name contains <name>, but the local player's,
+	                                               killed (damage enough to die of, of the plain damage type)
 	  rand                                         one number of the engine's random stream (appRand), as a record
 	                                               line X <frame> rand <n>: whether two builds draw the same numbers
 	  census                                       what the scene holds, two record lines:
@@ -514,6 +516,26 @@ static void PhysTestRun( FPhysTestCommand& Command )
 		{
 			Player->Actor->SetRotation( FRotator( appAtoi(*T(2)), appAtoi(*T(1)), 0 ) );
 		}
+	}
+	else if( T(0) == TEXT("kill") && T.Num() >= 2 )
+	{
+		// every pawn whose class name has this in it, but the local player's, dealt damage enough to die of it
+		ULocalPlayer* Player = (GEngine && GEngine->GamePlayers.Num()) ? GEngine->GamePlayers(0) : NULL;
+		APawn* Mine = (Player && Player->Actor) ? Player->Actor->Pawn : NULL;
+		TArray<APawn*> Victims;
+		for( FActorIterator It; It; ++It )
+		{
+			APawn* Pawn = Cast<APawn>( *It );
+			if( Pawn && Pawn != Mine && !Pawn->bDeleteMe && Pawn->Health > 0 && Pawn->GetClass()->GetName().InStr( *T(1), FALSE, TRUE ) != INDEX_NONE )
+			{
+				Victims.AddItem( Pawn );
+			}
+		}
+		for( INT i=0; i<Victims.Num(); i++ )
+		{
+			Victims(i)->eventTakeDamage( 10000, NULL, Victims(i)->Location, FVector( 0.f, 0.f, 0.f ), UDamageType::StaticClass() );
+		}
+		debugf( TEXT("PhysTest: kill %s: %i"), *T(1), Victims.Num() );
 	}
 	else if( T(0) == TEXT("rand") )
 	{
