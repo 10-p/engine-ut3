@@ -156,9 +156,21 @@ Where the work stands; updated in the commit that moves it. The next item is the
     lifting off (C9), the Manta, Nightshade and Darkwalker onto platforms (C8) and the hoverboard (E1) part by
     224 to 3,770 units, the Manta stopping at an edge the reference rides over. `run.sh refn` now moves a
     spawnat's offset too, so that their reference's own spread is measured before they are judged.
-  - The ragdoll script is two falls in a row: down from standing (the layer steady to 1.7 units at the hips,
-    20 from the reference, 10 allowed) and down from a run, which starts where the pawn got up and ran to after
-    the first and so carries its timing (the layer 128 from itself there, the reference 3.6).
+  - The ragdoll script is two falls in a row; the pawn is now put back where it stood before the run, so that
+    the second fall no longer carries where and when the first came to rest. Both falls lie some 20 units from
+    the reference's at the hips, 60 for a limb (the layer steady to 7 units): recorded (D1 above for the feet).
+  - The older scripts are in the certificate as a third set of courses. With the 40 recorded exceptions
+    (`tools/dev/physics-recorded.txt`) the whole certificate passes: calls, courses and the ragdoll. Stage 5 is
+    done.
+- Stage 6, under way.
+  - E7 closed: no retail map or package uses PhysX force fields or fluids (`tools/dev/scan-physx-features.py`
+    over the 1,019 packages: RB_ForceFieldActor, NxForceField, the fluid emitter modules nowhere; the radial
+    force actor of DM-CarbonFire is the engine's own push through forces, which the layer has).
+  - E6: cloth is used. The CTF flag is a cloth (UTCTFFlag: bEnableClothSimulation, wind), in every CTF and vCTF
+    map (46 packages carry its cloth bones); the layer leaves cloth out, so the port's flags hang where retail's
+    wave. To be made over PhysX 3.4's cloth: next.
+  - D5, E2 to E5 have no scripts yet (deaths of other kinds, props and impulses, placed joints, debris, the
+    contact reports the game acts on); after E6.
 - For stage 6: at the ragdoll's first frame the reference's bodies move every way (the legs up at 71 and 49, the
   hips sideways at 26), the layer's all fall together at 35 to 40: the joints' first step on the animated pose,
   or the pose itself, is where to begin (`release`, a kinematic body made free, is equal).
