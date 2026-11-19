@@ -1,100 +1,81 @@
-# The PhysX 2 calls on PhysX 3.4: what the layer does, and what the A/B record shows
+# The PhysX 2 calls on PhysX 3.4
 
-The engine's physics code is written against PhysX 2.7 ("Nx"), which exists as Windows binaries. `Source/NxCompat`
-gives that code the same calls over PhysX 3.4 built from source (`Thirdparty/PhysX34`), for every platform that
-has no PhysX 2: Linux and the web. `UT3_WITH_PHYSX3=ON` selects it. The Windows reference build keeps PhysX 2.7
-and is the side the numbers are compared with.
+The engine's physics code is written against PhysX 2.7 ("Nx"), which exists only as Windows binaries.
+`Source/NxCompat` gives that code the same calls over PhysX 3.4 built from source (`Thirdparty/PhysX34`), for
+every platform that has no PhysX 2: Linux and the web. `UT3_WITH_PHYSX3=ON` selects it (on in the `native` and
+`wasm` presets). The Windows reference build keeps PhysX 2.7.3, the retail game's own DLLs, and is the side
+everything is compared with.
 
-## How the two are compared
+The layer is certified: `tools/dev/certify-physics.py` judges single calls, the vehicles driven by the player,
+a ragdoll, and deaths, debris and the levels' props against the reference with stated tolerances, and passes.
+What PhysX 3.4 does otherwise and no general rule makes equal is recorded with its measured size as a bound the
+certificate enforces (`tools/dev/physics-recorded.txt`, 46 exceptions; "What is recorded" below). How it was
+closed, item by item: `physics-closing.md`.
 
-`Source/Engine/Src/UT3PhysTest.cpp` runs a script of timed commands (spawn an actor, drive a vehicle with fixed
-inputs, push it) and writes a record every frame: the body's place, turn and velocities, each wheel's contact,
-suspension travel, spin, slips, contact force and impulses, and once per actor what the library was given and
-made of it (mass, inertia, centre of mass, gravity, dampings). Both builds run it on a dedicated server with
+## What the layer adds to PhysX 3.4
+
+General laws of PhysX 2.7, each one rule over every shape, ground and case (measured on the 2.7.3 library call
+by call, next section):
+
+- Friction: a contact patch rubs at two of its points along two directions fixed by the normal, each within the
+  friction times what holds the patch; patch friction is solved at the end of the position passes.
+- Sleep: a body sleeps when its energy stays below its threshold (2.7's strict comparison) for 0.4 s, damped as
+  its counter runs out; a velocity given below the sleep speed neither wakes a body nor keeps it awake; a push
+  that is not to wake a sleeping body is dropped; a body that fell asleep in a frame takes none of the frame's
+  forces in its later steps.
+- Interactions are counted per pair of actors (joints by 2.7's rule), which sets each body's sleep threshold.
+- Wheels: the suspension, the stop and the tire are rows of the solver, solved in passes with the body's
+  (`NpWheelShape`); a wheel on the ground spins with the ground plus what the motor and brake change; a wheel's
+  reach is a volume; the hull beside the wheels has its own rows, what it rubs with seen by the clamped tires.
+- Joints: drives, soft limits and the slerp drive are rows as the library's; dominance acts on joints too.
+- Cooking: PhysX 2.7's hull grower (`InflationConvexHullLib`, below); points without volume along an axis make a
+  box as 2.7's cleaner does; thin points are cooked as they are.
+- The order contacts come out of a pair: the ground's along x, z, then y; a capsule's from the end its axis
+  points to, on a box as on a plane.
+
+Conditions on a kind of shape or ground, each the generator PhysX 2.7 has for it, each needed (switched off on its
+own, single calls fail; `physics-closing.md`, Stage 8):
+
+- On a height field each contact is its own patch with friction every pass (2.7's separate field path), and a
+  shape lying with a face on the field (three corners or more) touches at its corners.
+- A capsule on a plane has its contact on the plane (2.7's capsule and plane generator), and a plane counts as
+  near a shape from 0.125 above it. The game makes no planes; the single calls stand on them.
+- A box against a box: an offset of exactly 0 is taken as negative.
+- A hover tire's axle is tied to the ground only where the tire grips along it.
+
+Two engine changes the port needs, both because the layer's cooked data is not 2.7's: cached hulls that cannot be
+read are cooked again from the elements the package holds (`FKAggregateGeom::InstanceNovodexGeom`), and brush
+volumes keep the package's hulls when only their cooked form is out of date (`UBrushComponent::InitComponentRBPhys`).
+
+Switches in the environment: `NXCOMPAT_LOG=1` (PhysX's messages, one line of counts per scene),
+`NXCOMPAT_TIMING=1` (where a step's time goes, every 600 steps), `NXCOMPAT_HULLS=<file>` (every hull asked for,
+for `tools/dev/physcall/hulls.py`), `NXCOMPAT_PCM=1` (PhysX 3.4's newer contact generation, to compare),
+`NXCOMPAT_NANCHECK=<speed>` (where a body's numbers first went wrong). The time it costs: a vehicle match spends
+0.3 to 0.6 ms a step in the physics, sixteen ragdolls falling at once 1.0 to 1.1 ms, of a program step of 4 to
+6 ms; the contacts shown to the layer 0.001 to 0.024 ms of it.
+
+## How it is checked
+
+`Source/Engine/Src/UT3PhysTest.cpp` runs a script of timed commands (spawn or tag an actor, ride a vehicle as
+the player, hold keys, push, kill, take a census) and writes a record every frame: each followed body's place,
+turn, velocities and whether it sleeps; each wheel's contact, suspension travel, spin, slips, force and impulses;
+each ragdoll body (`R`); the impulses the engine gives a followed actor (`I`); once per actor what the library was
+given and made of it (mass, inertia, centre of mass, gravity, dampings). Both builds run it with
 `-benchmarkfps=30 -fixedseed`: every frame has one length and the random numbers one seed, so a build's run
-repeats to the byte and the two builds' frames fall on the same instants. (A server ignores `-benchmark`: its
-frames followed the clock, the frame that loads a vehicle was 0.13 s long on one run and 0.28 s on another, and
-the same build gave 1,555, 1,073 and 1,115 units "apart" for the Cicada in three runs. The record says so now
-when a frame's length changes.) `tools/dev/phystest/run.sh px|ref <script>` runs one side; the scripts are
-beside it. A pawn that is a ragdoll has a line for every body of it (`R`, and once `S`: what the library holds
-for each body's shapes); `compare-bodies.py` lines the two sides' bodies up (`ragdoll.txt`, run with
-`PHYSTEST_CLIENT=1`). A script can name its map (`# map <name>`), record an actor it did not make (`tag`),
-list what stands around one (`near`) and probe the static world under one (`probe`); a record line ends with
-whether the body is awake.
+repeats to the byte and the two builds' frames fall on the same instants. `tools/dev/phystest/run.sh
+px|ref|refn|pxn <script>` runs one side (`refn` and `pxn` start a tenth of a unit away: how far a build's own
+record moves for so small a change); the scripts are beside it and the header of `UT3PhysTest.cpp` lists every
+command and record line.
 
-A vehicle is driven by the player in its seat (`PHYSTEST_CLIENT=1`: `player`, `ride <class> <ahead> <up>`, keys
-held and released, the view turned; `drive-<vehicle>.txt`). The older `drive` verb sets a driver without the
-engine ever giving the wheels their driven tires: everything it drove ran on parked tires (stiffness 20,000 where
-a driven Manta has 0 and a Scorpion the clamped model). The record then also has what the game's own vehicle code
-works with each frame (`V`: the speed ahead it reads, the throttle it has ramped to), each wheel's contact as the
-library reports it (`C`), what the library was given for each wheel (`D`, again when the tires change), the
-scene's timing (`T`) and, on request, the library's shapes around an actor (`shapes`, `H`). `verdict.py` judges
-a course frame by frame; `near` with a large radius lists every colliding actor of a map, which is how a place
-is found that has nothing standing in it (vCTF-Sandstorm has no clear circle wider than 950 units at the level
-the game is played on: the courses are short and keep to terrain south of one factory's pad, east of that
-factory's own Viper).
+Single calls are compared by `tools/dev/physcall`: one program built against the retail game's PhysX 2.7.3 DLLs
+(Windows, under wine: the reference), against the 2.7.3 SDK for Linux (run as it is and with gravity a
+hundred-thousandth off: what the library itself leaves undetermined), and over the layer, natively or built for
+the page and run under node (`UT3_BUILD=build-wasm`). `compare.py` allows a value 1 % of the range its own column
+has in the reference's case, or as far as the library strays from itself.
 
-Single calls are compared by `tools/dev/physcall` (the 2.7.3 library for Linux against the layer, the same
-program on both). `compare.py` allows a value 1 % of the range its own column has in the reference's case: a
-line mixes speeds of hundredths with loads of hundreds, and one range for the whole line hid a car creeping down
-a slope.
-
-`tools/dev/certify-physics.py` runs all of it (the calls, the driven courses, the ragdoll) against stated
-tolerances and ends with one verdict; see "The certificate".
-
-## What the records have shown
-
-On vCTF-Sandstorm, beside a vehicle factory, on level ground (the pads themselves hold the factories' own vehicles,
-which throw a second one into the air in both builds). The Leviathan does not fit there (it is 1,100 units
-across and stood on the factory's Viper and in the structures behind): its script drives the one on its own
-factory's pad in WAR-Torlan_Leviathan.
-
-| Number | PhysX 2.7 | Layer at first | Layer now | What it was |
-|---|---|---|---|---|
-| A body just made | asleep where it was put | awake, falls | asleep | PhysX 3 wakes a body when its filtering is reset or it is placed; the layer puts a sleeping body back to sleep |
-| The static world, probed on a grid | | terrain held nothing | equal to the unit | the engine gives a height field a negative column scale (a mirrored field); PhysX 3 has no such scale and says nothing: the layer makes the field with its columns in reverse order. Both libraries then answer rays alike, 4 units under the engine's own trace |
-| Mass (Scorpion) | 26.0777 | 17.3646 | 26.0777 | PhysX 2 counts wheel shapes in a body's mass: the numbers fit a cylinder of the wheel's radius, as wide as that radius. Hellbender, SPMA and Goliath match to the last digit too |
-| Inertia (Scorpion) | 36.827, 47.514, 78.338 | 12.18, 25.69, 33.08 | 36.827, 49.333, 76.519 | the same; two axes are 4 % and 2 % off (their sum is equal), under 1 % for the other vehicles |
-| Suspension travel at rest (Scorpion) | 9.21, 9.21, 8.41, 8.41 | on its hull | 9.30, 9.33, 8.51, 8.54 | the spring law, below |
-| Height and pitch at rest | 68, 77 | 54, bouncing | 68, 76 | the same, and wheels that each cancelled the whole sideways speed |
-| Speed 0.4 s after full throttle | 160 | 28 | 175 | the wheel's spin, below |
-| Heading after a 0.7 s turn at speed | -7,500 | -4,900 | -7,290 | the tire across |
-
-**The wheel as PhysX 2.7 has it** (none of it is in a document; all of it is now measured on the library itself,
-next section):
-
-- The suspension is a row of the solver: its force grows with the body's solver iteration count and is not a
-  plain spring.
-- A wheel on the ground has no spin of its own: its rim runs at the ground's speed plus what the motor torque
-  times the inverse wheel mass adds in the step, less what the brake takes.
-- The tire is two more rows, with or without the clamped friction model. A tire function's stiffness is the
-  strength of the row; its value at the slip times the load is what the wheel reports, and the clamped
-  model's limit.
-- The contact force a wheel reports, and the load its tire works with, are the suspension's of the step before.
-
-**Where the vehicles stood with the scripted driver** (the same script on both builds, step for step: drop, pull
-away or take off, turn, coast, come down or stop; the furthest the two are apart over the whole script;
-`tools/dev/phystest`). These runs used the `drive` verb, so the wheels had their parked tires on both builds, and
-several of the scripts met something on the site; they compare the two libraries on equal terms but not the
-game as played. The courses driven by the player are in "The certificate".
-
-| Vehicle | Apart | What is known of it |
-|---|---|---|
-| SPMA | 3 | |
-| Goliath, driving and turning; turning on the spot (`goliath-spin.txt`) | 21; 0 | |
-| Manta kicked about its axes (`manta-tilt.txt`) | 6 | |
-| Nemesis | 14 | |
-| Leviathan, on its own pad | 21 | it was 282: rests, sleeps, wakes, pulls away and stops as the reference since the stops are rows of the passes |
-| Hellbender, Scorpion | 42, 68 | pull away wheel for wheel as the reference; both strike the site at 800 units/s and come away turned differently |
-| Paladin, Fury, Scavenger | 56, 65, 67 | |
-| Manta flying a line (`manta.txt`) | 128 | 16 through take-off and the first turn, then both fly onto a raised platform |
-| Nightshade, Darkwalker | 184, 188 | within a unit for the first second of flight, then both run onto a raised platform at 700 units/s |
-| Raptor | 212 | 8 at rest (it settles turned 0.5 degrees otherwise), 42 after 4,000 units of flight, apart once it comes down |
-| Viper (`viper.txt`) | 987 | 2 until it strikes a rock at 1,230 units/s: the reference is stopped there (141 units/s after), the layer's glances off (1,076) |
-| Cicada | 1,095 | rests on its hull turned 0.1 degrees from the reference; a kick as it lifts off (6 degrees of roll, 23 units) that the reference does not have; 59 through the flight, apart once it comes down |
-
-A match of ten bots on DM-Deck made 3,006 bodies and 1,046 joints (ragdolls) in 4,591 steps without a message
-from PhysX. `NXCOMPAT_LOG=1` prints PhysX's messages and one line of counts per scene.
+`tools/dev/certify-physics.py [-keep] [calls] [courses] [ragdoll] [world]` runs all of it and ends with one
+verdict ("The certificate" below). `tools/dev/phystest/census.sh` takes a census of every map on both builds
+(bodies, sleep, the world's bounds, shapes by kind, and the hulls each map asks for cooked on both libraries).
 
 ## What the 2.7.3 library does, call by call
 
@@ -372,104 +353,136 @@ face's normal on both libraries, and a body sliding into such a face is slowed a
 
 ## The certificate
 
-`tools/dev/certify-physics.py` (`-keep` judges the last records). At the end of stages 2 to 4 of
-`physics-closing.md` it says **not certified**: the single calls pass with their residuals recorded
-(`tools/dev/physics-recorded.txt`), the courses and the ragdoll do not yet (stages 5 and 6):
+`tools/dev/certify-physics.py` runs the four parts on both builds (an hour and forty minutes; `-keep` judges the
+last records again, a part named runs that part alone). On the committed tree, with both builds made from it:
 
 ```
 calls (the retail game's PhysX 2.7.3 against the layer, case by case)
   group       cases  motion  reports    by 5x  recorded   the first that differ
-  damping        11       0        0        0         0   
-  force          15       0        0        0         0   
-  timing          3       0        0        0         0   
-  drive          42       0        0        0         0   
-  limit           8       0        0        0         0   
-  upright        16       0        0        0         1   
-  dominance      19       0        0        0         0   
-  wheel          11       0        0        0         2   
-  tire          207       0        0        0        66   
-  contact         2       0        0        0         0   
-  rubpoint       12       0        0        0         1   
-  rubtip         28       0        0        0        15   
-  rublaw         37       0        0        0        28   
-  rub            40       0        0        0        26   
-  report         18       0        0        0         8   
-  mass           21       0        0        0         0   
-  sleepdamp      15       0        0        0         0   
-  wake           42       0        0        0         0   
-  sleepcount     56       0        0        0         1   
-  sleepground    116       0        0        0         0   
-  depen         200       0        0        0        88   
-  contacts       28       0        0        0        13   
-  strike          9       0        0        0         7   
-  hullbox        28       0        0        0         0   
-  sliver          1       0        0        0         0   
-  flat           46       0        0        0         0   
-  inside          6       0        0        0         0   
-  surface         8       0        0        0         0   
-  sleep          96       0        0        0         4   
-  heavy          28       0        0        0        18   
-  ledge          36       0        0        0        27   
-  perch          56       0        0        0        10   
-  near           22       0        0        0         0   
-  stand          16       0        0        0         6   
-  stack          18       0        0        0         8   
-  skid          112       0        0        0        63   
-  steep          26       0        0        0        11   
-  rock           40       0        0        0        35   
-  reach          44       0        0        0         5   
-  release         5       0        0        0         0   
-  overlap        22       0        0        0         0   
-  sunk           18       0        0        0         0   
-  hover          77       0        0        0        65   
-  all          1661       0        0        0       508   PASS
-  (10 more cases are equal only within what the library itself leaves undetermined)
+  damping        11       0        0        0         0
+  force          15       0        0        0         0
+  timing          3       0        0        0         0
+  drive          42       0        0        0         0
+  limit           8       0        0        0         0
+  upright        16       0        0        0         1
+  dominance      19       0        0        0         0
+  wheel          11       0        0        0         2
+  tire          207       0        0        0        66
+  contact         2       0        0        0         0
+  rubpoint       12       0        0        0         1
+  rubtip         28       0        0        0        15
+  rublaw         37       0        0        0        28
+  rub            40       0        0        0        26
+  report         18       0        0        0         8
+  mass           21       0        0        0         0
+  sleepdamp      15       0        0        0         0
+  wake           42       0        0        0         0
+  sleepcount     56       0        0        0         1
+  sleepground    116       0        0        0         0
+  depen         200       0        0        0        88
+  contacts       28       0        0        0        13
+  cloth           7       0        0        0         7
+  strike          9       0        0        0         7
+  kick           12       0        0        0        12
+  hullbox        28       0        0        0         0
+  sliver          1       0        0        0         0
+  flat          126       0        0        0         0
+  inside          6       0        0        0         0
+  surface         8       0        0        0         0
+  sleep          96       0        0        0         4
+  heavy          28       0        0        0        18
+  ledge          36       0        0        0        27
+  perch          56       0        0        0        10
+  near           22       0        0        0         0
+  stand          16       0        0        0         6
+  stack          18       0        0        0         8
+  skid          112       0        0        0        63
+  steep          26       0        0        0        11
+  rock           40       0        0        0        35
+  reach          44       0        0        0         5
+  release         5       0        0        0         0
+  overlap        22       0        0        0         0
+  sunk           18       0        0        0         0
+  hover          77       0        0        0        65
+  bevel          82       0        0        0         0
+  all          1842       0        0        0       527   PASS
+  (17 more cases are equal only within what the library itself leaves undetermined)
 
 courses (each vehicle driven by the player, frame for frame; allowed at each frame: 25 units, 2 % of the way, or the
   reference from itself started a tenth of a unit away, whichever is most; 2 degrees at the end, or the reference's own)
-  vehicle            way  furthest   share       own   heading       own   
-  scorpion          1122      50.2    4.5%       2.8       4.8       0.2   FAIL
-  hellbender         974      45.1    4.6%       3.1       1.6       0.1   FAIL
-  stealthbender      810      46.8    5.8%       0.1       6.2       0.0   FAIL
-  goliath           1308       2.9    0.2%       0.2       0.2       0.0   pass
-  nemesis            994       7.6    0.8%       0.5       2.0       0.0   FAIL
-  paladin            484       3.3    0.7%       0.4       0.3       0.0   pass
-  spma               599       4.7    0.8%      26.5       0.0       0.0   pass
-  eradicator         183       4.8    2.6%       0.1       0.0       0.0   pass
-  leviathan          266      19.5    7.3%       0.5       1.1       0.0   pass
+  vehicle            way  furthest   share       own   heading       own
+  scorpion          1121      50.7    4.5%       2.6       4.9       0.2   recorded
+  hellbender         974      46.6    4.8%       0.5       1.6       0.0   recorded
+  stealthbender      810      21.9    2.7%       0.4       2.4       0.0   recorded
+  goliath           1308       2.7    0.2%       0.2       0.1       0.0   pass
+  nemesis            995       7.6    0.8%       0.5       2.6       0.0   recorded
+  paladin            459      22.2    4.9%       0.2       0.4       0.0   pass
+  spma               599       4.7    0.8%      26.4       0.0       0.0   pass
+  eradicator         183       4.5    2.5%       0.1       0.1       0.0   pass
+  leviathan          281      13.4    4.8%       0.8       0.4       0.0   pass
   nightshade         836       0.1    0.0%       0.2       0.0       0.0   pass
-  manta             2902      51.3    1.8%       4.9       0.1       0.2   pass
-  viper             2513      44.7    1.8%       2.0       0.3       0.0   pass
+  manta             2909      63.8    2.2%       8.2       0.4       0.0   recorded
+  viper             2497       7.0    0.3%       0.1       0.3       0.0   pass
   scavenger         2438       5.6    0.2%       0.1       0.0       0.0   pass
   darkwalker        1045       0.1    0.0%       0.1       0.0       0.0   pass
-  raptor            2195     110.2    5.0%      60.1       0.0       0.0   FAIL
-  cicada            2987     305.3   10.2%       0.1       0.3       0.0   FAIL
-  fury              3143     116.4    3.7%      67.8       0.0       0.0   FAIL
+  raptor            2252      19.0    0.8%       0.1       0.0       0.0   pass
+  cicada            3148      55.1    1.8%       0.1       0.2       0.0   pass
+  fury              2836      30.3    1.1%       2.0       0.0       0.0   pass
   (the same on the plain of WAR-Torlan: longer, faster, with landings)
-  scorpion          5772      25.5    0.4%       4.3       1.0       0.1   pass
+  scorpion          5772      28.2    0.5%       0.3       1.0       0.0   pass
   hellbender        4902      60.9    1.2%       0.1       0.3       0.0   pass
-  stealthbender     2943      64.0    2.2%       3.5       2.5       0.2   FAIL
-  goliath           3654       3.3    0.1%       0.3       0.2       0.0   pass
+  stealthbender     2943      64.3    2.2%       3.2       2.5       0.2   recorded
+  goliath           3654       3.4    0.1%       0.5       0.2       0.0   pass
   nemesis           3246       3.1    0.1%       0.1       0.2       0.0   pass
-  paladin           2945      17.0    0.6%      35.6       0.2       0.3   pass
-  spma              2813      39.5    1.4%       0.1       0.2       0.0   pass
+  paladin           2945      17.0    0.6%      35.8       0.2       0.3   pass
+  spma              2856       7.0    0.2%      46.4       0.0       0.2   pass
   eradicator         186       7.3    3.9%       0.1       0.3       0.0   pass
-  leviathan         2334      15.7    0.7%       0.1       0.1       0.0   pass
+  leviathan         2334      15.8    0.7%       0.3       0.1       0.0   pass
   nightshade        1583       0.0    0.0%       0.1       0.0       0.0   pass
-  manta             5032      24.2    0.5%      21.5       0.1       0.1   pass
-  viper             4437       1.3    0.0%       1.2       0.0       0.0   pass
+  manta             5038      19.0    0.4%       0.1       0.1       0.0   pass
+  viper             4437       1.4    0.0%       0.1       0.0       0.0   pass
   scavenger         3611       4.9    0.1%       0.1       0.0       0.0   pass
   darkwalker        1504       0.1    0.0%       0.1       0.0       0.0   pass
-  raptor            4963     109.4    2.2%      23.5       0.1       0.1   FAIL
-  cicada            5435      60.4    1.1%      71.9       1.1       0.6   pass
-  fury              5191      92.5    1.8%      43.5       0.0       0.0   pass
-  FAIL
+  raptor            4963      35.1    0.7%       0.1       0.1       0.0   pass
+  cicada            5409      71.5    1.3%       0.1       0.6       0.0   pass
+  fury              5191      65.8    1.3%       0.1       0.0       0.0   pass
+  (the older scripts by a vehicle factory of vCTF-Sandstorm, from the moment the vehicle is made)
+  leviathan-viper      48      25.8   53.4%       1.5       0.3       0.1   recorded
+  cicada            8674     723.1    8.3%      95.2      31.9       5.4   recorded
+  manta             1589     242.9   15.3%      37.2      64.9      12.3   recorded
+  nightshade        2821     512.5   18.2%     602.3      11.7      15.6   recorded
+  darkwalker        1862     151.8    8.2%       0.3       3.2       0.0   recorded
+  hoverboard        9845     223.6    2.3%       0.3       5.9       0.0   recorded
+  PASS
 
 ragdoll (the player down from standing and from a run; allowed: the first body 10 units, any body 30, or the reference
   from itself started a tenth of a unit away)
-  232 frames as a ragdoll on both; b_Hips furthest apart 83.9 (the reference from itself 3.6), any body 123.6 (18.2)
-  the layer from itself started a tenth of a unit away: b_Hips 4.9, any body 43.2
-  FAIL
+  232 frames as a ragdoll on both; b_Hips furthest apart 15.1 (the reference from itself 16.4), any body 66.3 (30.1)
+  the layer from itself started a tenth of a unit away: b_Hips 4.8, any body 43.7
+  PASS
+
+world (deaths, debris, props: each body the script follows, as a course: 25 units, 2 % of its way or the reference
+  from itself; each ragdoll as the ragdoll: the first body 10 units, any body 30, or the reference from itself)
+  body                 way  furthest       own
+  deaths.G0            368     176.5      84.6   recorded
+  deaths.G1            331     150.6     110.4   recorded
+  deaths.G2            227     149.0      93.5   recorded
+  deaths.G3           1104     942.5     764.2   recorded
+  deaths.hips                   58.0      31.9   recorded
+  deaths.body                  123.7      53.9   recorded
+  debris.T            1940     211.1      18.7   recorded
+  debris.V             242       1.9       0.1   pass
+  debris.W             148       4.4       0.1   pass
+  carbonfire.K0      15688     760.9       0.0   recorded
+  carbonfire.K1      13358     784.9       0.0   recorded
+  carbonfire.K2       7668       4.4       0.0   pass
+  stranded.K0            0       0.0       0.0   pass
+  stranded.K1            0       0.0       0.0   pass
+  stranded.K2            0       7.8       0.0   pass
+  stranded.K3          150      74.1       4.8   recorded
+  stranded.K4          138      85.9       1.0   recorded
+  stranded.K5            0       0.1       0.0   pass
+  PASS
 
 recorded exceptions (tools/dev/physics-recorded.txt; the bound, the worst case now, how many it covers)
   B1    calls   rub.*                              87       87   26   a sliding body: the speed it loses is equal, how it pitches and sinks while it slides and turns differs (solver)
@@ -479,6 +492,7 @@ recorded exceptions (tools/dev/physics-recorded.txt; the bound, the worst case n
   B1    calls   contacts.*                        any      inf   13   the contact points PhysX 3.4's generators make on height fields, meshes and hulls: other points, other numbers of them
   B13   calls   report.*                          146      146    8   what a contact reports while the bodies of B1 to B3 move otherwise
   B2    calls   strike.*                           73       73    7   a box sliding into a wall or striking one askew: where it ends, by millimetres, and its spin after
+  B2    calls   kick.*                            433      433   12   a light body resting against a wall kicked into it, up and sideways (a life ring blown off it): the rebound within a few per cent, its spin after
   B3    calls   stack.*                           339      339    8   ten and fifty boxes set down, dropped, jointed, on terrain: how far they sink and how they settle
   B4    calls   reach.*                          9524     9524    5   a box driven a third of a unit into the ground in one step: on a plane it leaves with half the speed, a height field holds it where 2.7 lets it through
   B4    calls   depen.*                          3086     3086   88   a body made sunk: the speed and spin left after it is pushed out on a height field and a mesh, past its own height, as the spin fades
@@ -497,8 +511,29 @@ recorded exceptions (tools/dev/physics-recorded.txt; the bound, the worst case n
   B10   calls   ledge.*                           523      523   27   soft springs or a hover body meeting a ledge below their travel, slanted ledges; a car going up one is within the tolerance
   B10   calls   steep.*                           500      500   11   sliding into a leaning face, steep slopes on soft springs: how the body tips
   B11   calls   hover.*                           218      218   65   a Manta-like body landing: sideways and heavy ones roll over (A2); at rest a push and a turn differ in the turn's rate
+  C1    courses drive-scorpion                   50.7    50.67    1   a car with clamped tires braked to a stand: a few degrees apart after the brake, the turn that follows carries it on
+  C1    courses drive-hellbender                 46.6    46.56    1   as the Scorpion
+  C1    courses drive-stealthbender              21.9    21.87    1   as the Scorpion: 2.4 degrees at the end
+  C1    courses torlan-stealthbender             64.3    64.28    1   as the Scorpion
+  C3    courses drive-nemesis                     7.7    7.632    1   the Nemesis' heading at the end, 2 degrees
+  B11   courses drive-manta                      63.9    63.84    1   the Manta equal for 8.5 s, then its jump while the hover wheels are pressed (1 % of the speed) and a hard landing on them
+  C7    courses leviathan-viper                  25.9    25.83    1   a Leviathan made into a factory's Viper: pushed out faster on the reference (B4), it rises higher, then rests 10 units higher on its springs where the layer's rests on its stops (B6)
+  C9    courses cicada                          723.1    723.1    1   the Cicada lifting off from its hull and flown: the kick of roll as it lifts, then its flight
+  C8    courses manta                             243    242.9    1   a Manta driven fast onto a platform: both ride onto it, land and come to rest 170 units apart
+  C8    courses nightshade                      512.5    512.5    1   the Nightshade onto the platforms
+  C8    courses darkwalker                      151.8    151.8    1   the Darkwalker onto the platforms
+  E1    courses hoverboard                      223.6    223.6    1   the player on the hoverboard: 2 % of its way, 10 degrees at the end
+  D1    ragdoll body                             66.3    66.26    1   any body, the cloth chain and the limbs: up to 66 units (the reference from itself 30)
+  E6    calls   cloth.*                           105      105    7   a sheet hung, softened, damped, in the wind, dropped onto a box: its middle, size and lowest row
+  E5    world   deaths.G*                       942.6    942.5    4   gibs thrown by a rocket's death: where they bounce to (the reference from itself up to 764)
+  D2    world   deaths.hips                        58    57.99    1   ragdolls of a death standing, at a jump's top, by the player's own rocket: the hips up to 58 (the reference from itself 32)
+  D2    world   deaths.body                     123.7    123.7    1   the same, any body: the head up to 124 (the reference from itself 54)
+  E4    world   debris.T                        211.1    211.1    1   the Goliath's turret thrown off: equal in flight to its first landing (1.3), then the reference's rolls 200 units further
+  E3    world   carbonfire.K[01]                784.9    784.9    2   three props hung beside each other and swung by the level's force: equal for 15 s, then two of them knock into each other otherwise
+  E2    world   stranded.K[34]                     86    85.95    2   life rings standing against a wall, blown off it by a rocket: the rebound off the wall (B2), 74 and 86 units
 
-physics as the reference: NOT CERTIFIED (calls pass, courses fail, ragdoll fail)
+physics as the reference: CERTIFIED (calls pass, courses pass, ragdoll pass, world pass)
+  with the 46 recorded exceptions above
 ```
 
 How to read it:
@@ -506,54 +541,67 @@ How to read it:
   more than 1 % of its column's range in the reference (or than the library strays from itself). "by 5x" counts
   those off by five times that or more. "recorded" counts the cases within a recorded exception's bound: what no
   general rule makes equal (the order and the residuals of PhysX 3.4's own solver and contact generators, how a
-  load is shared where the share is free, bodies that tumble), each exception with its measured size, printed at
-  the end; a case past its bound fails again.
-- **courses**: ten of seventeen on vCTF-Sandstorm and fifteen of seventeen on WAR-Torlan stay within the
-  tolerance. The cars with clamped tires (Scorpion, Hellbender, Stealthbender) end 45 to 50 units from the
-  reference after 800 to 1,100 units of driving; the three that fly differ before a key is pressed (their hover
-  settles lower on the layer).
-- **ragdoll**: the hips 84 units apart at the worst, a limb 124; the layer's own run moved a tenth of a unit lies
-  5 away at the hips (the reference's 3.6), so the difference is the layer's, not chance. It shows from the first
-  frame, before the ragdoll lands (stage 6).
-## What is open
+  load is shared where the share is free, bodies that tumble). Of 1,842 cases none differs outside them.
+- **courses**: each vehicle driven by the player from the same keys, frame for frame. "way" is how far it went,
+  "furthest" how far apart the two builds came, "own" how far the reference strays from itself when started a
+  tenth of a unit away. Twenty-eight of the thirty-four drives stay within the tolerance; the six recorded are the
+  cars with clamped tires braked to a stand (a few degrees after the brake, carried on by the turn), the Nemesis'
+  heading and the Manta's hard landing. The factory scripts and the hoverboard are recorded whole: bodies that
+  land, tumble or knock into the platforms, where the reference itself strays up to 600 units.
+- **ragdoll**: the hips are as far from the reference as the reference is from itself; the limbs and the cloth
+  chain up to 66 units (the reference from itself 30).
+- **world**: what the levels and the weapons do with bodies the game makes itself: gibs and ragdolls of four deaths,
+  a Goliath blown apart, props a level swings, life rings blown off a wall. The gibs bounce where the reference
+  itself strays as far; the rest is the rebound of B2 and a collision between two props after fifteen equal
+  seconds.
+- Each exception prints its bound, the worst case now and how many cases it covers; a case past its bound fails
+  the part again, and an exception that covers nothing is printed to be struck.
 
-The whole list, item by item, and the plan that closes it: `physics-closing.md`. The largest of them:
+## What is recorded
 
-- **A standing car's small motions.** The game's throttle code branches on whether the car's speed ahead is
-  above zero (`UUTVehicleSimCar::UpdateVehicle`), and a standing car's is never exactly zero: on uneven ground the
-  reference's Scorpion keeps rocking (wheel loads 144 to 163 with a period of 0.7 s, the speed ahead swinging
-  1.3 units a second either way, for as long as it stands), the layer's comes to rest within a second. Which
-  branch the first frame of throttle takes then differs: 0.037 on the reference and 0.007 on the layer in the
-  run looked at, a yaw of three degrees as the reference's car leaves and 8 % less speed after 0.7 s; every later
-  difference of that course grows from there (seen on a platform of static meshes; on the certificate's
-  terrain course both builds took the same branch). On level ground both stand still, and so does a Scorpion-like body
-  on a level plane or a slope at the level of single calls (`rock`). What keeps the reference rocking on uneven
-  ground is not found: the next thing to look for.
-- **Braking a car with clamped tires to a stand, and what follows** (the Scorpion's course: 12 units and 2
-  degrees in the second after the brake).
-- **The hover of the flying vehicles** with a driver in and no key pressed (Raptor, Cicada, Fury: the heights
-  differ by 20 to 40 units within three seconds).
-- **Single calls that differ** (the certificate's table): the tires' reports and the landing steps of `tire`
-  and `hover` (a body that tumbles after a hard landing follows the library for thirty steps and is elsewhere
-  after sixty: the count is of whole cases), the loads wheels share on their stops (`heavy`, `stand`, `perch`),
-  slanted ledges (a wheel's ray meets the ledge's side in one step on one library and the next on the other),
-  stacks, strikes, sleep.
-- **Bodies that strike something at speed**: which of glancing off and stopping happens is decided by a few
-  units and a degree, so a course that reaches an obstacle a few units apart ends hundreds apart. The courses
-  avoid obstacles for that reason; the strike itself is compared in `strike` (7 of 9 cases differ).
-- **Ragdolls** (`ragdoll.txt`: the player down from standing, up, and down from a run; 35 bodies). From standing
-  the two fall alike and lie with the hips 6 units apart and the limbs otherwise, up to 65. While the body
-  collapses onto its feet, the reference's ankles stand on the ground and the layer's sink 8 units into it for
-  a quarter second (a body of 0.05 under thirty-four others: the solver of PhysX 3.4 does not hold it).
-- **A box body in a static hull** made there is parted gently in the reference's game and thrown at 6 m/s here
-  where the static thing is a hull on both sides; at the level of single calls both libraries throw it
-  (`sunk`). Turned box brushes are boxes on both sides now, which was most of it in the place it was seen.
-- Not compared at all: cloth, fluids, vehicle debris, rigid props in a level, a ragdoll on a death.
+Each exception in `tools/dev/physics-recorded.txt` names its item of `physics-closing.md`, the cases it covers,
+its bound (the size it was measured at) and what differs; the certificate prints them under its verdict, fails a
+case that grows past its bound, and marks an exception that no longer covers anything so that it is struck. By
+kind:
+
+- PhysX 3.4's own solver and contact generators (B1 to B3, B13): how a sliding body pitches and sinks, the contact
+  points on height fields, meshes and hulls, how stacks settle, where a struck body ends and how it spins after
+  (`strike`, and `kick`: a light body kicked into a wall it rests against), the reports that follow such motion.
+- Pushing out (B4, B5): the speed left in a body made inside another, after it is pushed out; a Leviathan made
+  into a Viper (C7).
+- Shares that are free (B6, B9): how wheels on their stops share a heavy body's weight (the total is equal), a
+  standing car's loads on twisted ground.
+- Tires on landings, slopes and tracks turning on the spot, ledges and steep faces, a hover body's landing (B7,
+  B8, B10, B11).
+- Cars with clamped tires braked to a stand (C1, C3): a few degrees apart after the brake, which the next turn
+  carries on; 46.6 to 64.3 units over 800 to 2,900 of driving.
+- Runs onto platforms and a lift-off (C8, C9, E1): the Manta, Nightshade and Darkwalker onto vCTF-Sandstorm's
+  raised platforms at speed, the Cicada lifting off its hull, the hoverboard (2 % of its way).
+- Ragdolls and explosions (D1, D2, E5): a limb up to 66 units, the hips of explosion deaths 58 (the reference
+  from itself 32), gibs.
+- Cloth (E6): PhysX 2.7's sheet of stiffness 1 stretches 3 % and sways, PhysX 3.4's cloth solver holds it.
+- The world (E2 to E4): a thrown turret's roll after its first landing, two props hung together that knock into
+  each other otherwise, life rings blown off a wall.
+
+Not in the layer, because nothing uses them (`tools/dev/scan-physx-features.py` over the 1,019 packages it
+reads): PhysX force fields and fluids.
 
 ## Changes inside the library
 
 `Thirdparty/PhysX34` is NVIDIA's source with changes, each marked `engine-ut3` (`grep -rn engine-ut3
-Thirdparty/PhysX34/Source`); the solver's are told with the items they close in `physics-closing.md`.
+Thirdparty/PhysX34/Source`); the solver's are told with the items they close in `physics-closing.md`:
+
+| Change | Files |
+|---|---|
+| Friction along two directions fixed by the normal | `DyContactPrep`, `DyContactPrep4` |
+| Patch friction solved at the end of the position passes | `DySolverControl`, `DySolverConstraints`, `DySolverContact`, `DySolverContext` |
+| A height field's contacts each their own patch, with friction every pass (PhysX 3.4's own per-point friction, chosen for height fields) | `DyDynamics`, `DyContactPrep` |
+| The sleep test's strict comparison | `DyBodyCoreIntegrator` |
+| Interactions counted per pair of actors, joints by 2.7's rule | `ScShapeInteraction`, `ScScene`, `ScBodySim`, `ScConstraintInteraction`, `ScNPhaseCore` |
+| A plane near a shape from 0.125 | `GuBounds` |
+| A box-box offset of exactly 0 taken as negative | `GuContactBoxBox` |
+| A triangle without area left out (below) | `GuPCMContactConvexCommon` |
+| PhysX 2.7's hull grower (below) | `InflationConvexHullLib` |
 
 **The hull grower** (`PhysXCooking/src/convex/InflationConvexHullLib.cpp`). The engine asks for every hull grown
 by its skin width (NX_CF_INFLATE_CONVEX), and PhysX 3.4 keeps PhysX 2.7's grower for that beside its newer

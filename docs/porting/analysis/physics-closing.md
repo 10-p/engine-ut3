@@ -20,7 +20,7 @@ no gap is left unseen.
 
 ## Progress
 
-Where the work stands; updated in the commit that moves it. The next item is the first one not marked.
+Where the work stands; updated in the commit that moves it. Every stage is done: the physics is certified.
 
 - Stage 1:
   - A1 **closed (equal)**: the single calls are judged against the retail game's own PhysX 2.7.3 DLLs (Windows,
@@ -132,7 +132,7 @@ Where the work stands; updated in the commit that moves it. The next item is the
   travel, steep faces, the hover body's landings and its turn at rest. Done. The whole certificate at this point
   is in `physx-layer.md` ("The certificate"): the calls pass with 508 cases recorded, courses 10 and 15 of 17,
   the ragdoll 84 units at the hips.
-- Stage 5, under way.
+- Stage 5 **done** (C1 to C5, C7 to C9, E1).
   - An instrument fault first: the game's random numbers. On Unix appRand was the C library's rand() and
     appFrand drew from appSRand's stream, so every random force (a chopper's jostle, MaxRandForce; a script's
     Rand and FRand) differed from the Windows reference whatever the seed. Unix and the page now draw
@@ -162,7 +162,8 @@ Where the work stands; updated in the commit that moves it. The next item is the
   - The older scripts are in the certificate as a third set of courses. With the 40 recorded exceptions
     (`tools/dev/physics-recorded.txt`) the whole certificate passes: calls, courses and the ragdoll. Stage 5 is
     done.
-- Stage 6, under way.
+- Stage 6 **done** (D1 to D5, E2 to E8): the ragdoll part passes, every script of E is in the certificate (its
+  fourth part, `world`), and the census is explained (E8).
   - E7 closed: no retail map or package uses PhysX force fields or fluids (`tools/dev/scan-physx-features.py`
     over the 1,019 packages: RB_ForceFieldActor, NxForceField, the fluid emitter modules nowhere; the radial
     force actor of DM-CarbonFire is the engine's own push through forces, which the layer has).
@@ -254,9 +255,6 @@ Where the work stands; updated in the commit that moves it. The next item is the
     hover (C2) and the ragdoll's hips (15.4 units, the reference from itself 16.4) now pass and are struck; the
     other bounds are set to the new measurements, the platform scripts' much lower than before (the Manta 3,099
     to 1,971).
-  - F1 **passes**: the single calls built for the page (`UT3_BUILD=build-wasm tools/dev/physcall/run.sh`, run
-    under node) pass as the native build's: 62,222 of 62,983 lines bit-equal, the rest last digits of tumbling
-    and slipping cases within the spread.
   - E8, the census of all 66 maps (bot matches of six, a minute) on both builds: no body leaves the world on
     either (vCTF-Necropolis 3 and 3). Three differences, each followed to its cause:
     - Brush volumes: the layer's cooked-data version is not 2.7's, so the engine took the brushes' cached data
@@ -285,6 +283,10 @@ Where the work stands; updated in the commit that moves it. The next item is the
     hull more (a hull 2.7 refuses to cook, as vCTF-Containment's sliver); contact reports over all maps 101,600
     (156,900 before, the reference 118,700), bodies awake after a minute 843 (925, the reference 689). E8 is
     explained.
+- Stage 7 **done** (F1, F2):
+  - F1 **passes**: the single calls built for the page (`UT3_BUILD=build-wasm tools/dev/physcall/run.sh`, run
+    under node) pass as the native build's: 62,222 of 62,983 lines bit-equal, the rest last digits of tumbling
+    and slipping cases within the spread.
   - F2 **measured** (`NXCOMPAT_TIMING=1`: where a step's time goes, every 600 steps). A vehicle match (WAR-Torlan,
     eleven bots): the physics takes 0.29 to 0.58 ms a step (1.05 at its busiest) of the program's 3.6 to 5.9;
     of it PhysX 3.4's solver 0.16 to 0.33 (0.67), the contacts the layer is shown within it 0.001 to 0.005 ms
@@ -292,6 +294,11 @@ Where the work stands; updated in the commit that moves it. The next item is the
     (`speed-ragdolls.txt`, three times): 1.0 to 1.1 ms a step of the program's 4.2 to 6.0, the solver 0.6 to 0.7,
     the ragdolls' joint rows 0.2, the contacts shown 0.02. What the layer adds to PhysX 3.4 is the wheels' and
     joints' rows that stand for 2.7's own; the contacts shown to it cost next to nothing.
+  - The whole certificate on the committed tree, both builds made from it: **CERTIFIED** (calls, courses, ragdoll
+    and world pass) with the 46 recorded exceptions of `tools/dev/physics-recorded.txt`; its output is in
+    `physx-layer.md`, "The certificate". `physx-layer.md` now describes the layer as finished (what it adds to
+    PhysX 3.4, how it is checked, what is recorded, the changes inside the library), and the physics rows of
+    `BLOCKERS.md` and `WORKLIST.md` are gone.
 - Stage 8 **done**: every behaviour the layer and the engine-ut3 changes in Thirdparty/PhysX34 add was read again;
   each condition was switched off on its own and judged by the certificate. The certificate is CERTIFIED with 39
   recorded exceptions.
@@ -317,9 +324,6 @@ Where the work stands; updated in the commit that moves it. The next item is the
     they are (physcall `flat`, slabs of 0.002 to 0.08), and so does 3.4's cooker without it.
   - Added on the way (E8 above): brush volumes keep the package's hulls; a body that fell asleep in a frame takes
     none of the frame's forces.
-- For stage 6: at the ragdoll's first frame the reference's bodies move every way (the legs up at 71 and 49, the
-  hips sideways at 26), the layer's all fall together at 35 to 40: the joints' first step on the animated pose,
-  or the pose itself, is where to begin (`release`, a kinematic body made free, is equal).
 
 ## A. The instruments (wrong here, everything after is in doubt)
 
