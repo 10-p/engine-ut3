@@ -455,6 +455,55 @@ static void PhysTestRun( FPhysTestCommand& Command )
 			Player->Actor->SetRotation( FRotator( appAtoi(*T(2)), appAtoi(*T(1)), 0 ) );
 		}
 	}
+#if WITH_NOVODEX
+	else if( T(0) == TEXT("census") )
+	{
+		// What the physics holds (census.txt): its bodies, those that move (not kinematic), those of them awake,
+		// those under the world's KillZ, its joints and cloths.
+		NxScene* nScene = (GWorld && GWorld->RBPhysScene) ? GWorld->RBPhysScene->GetNovodexPrimaryScene() : NULL;
+		if( nScene )
+		{
+			const FLOAT KillZ = GWorld->GetWorldInfo() ? GWorld->GetWorldInfo()->KillZ : -HALF_WORLD_MAX;
+			INT Moving = 0, Kinematic = 0, Awake = 0, Out = 0;
+			// (shapes by kind, NxShapeType 0-7, for static, kinematic and moving bodies)
+			INT Shapes[3][8];
+			appMemzero( Shapes, sizeof(Shapes) );
+			for( NxU32 i=0; i<nScene->getNbActors(); i++ )
+			{
+				NxActor* nActor = nScene->getActors()[i];
+				const INT Kind = !nActor->isDynamic() ? 0 : nActor->readBodyFlag( NX_BF_KINEMATIC ) ? 1 : 2;
+				for( NxU32 j=0; j<nActor->getNbShapes(); j++ )
+				{
+					const INT Type = nActor->getShapes()[j]->getType();
+					Shapes[Kind][Type < 8 ? Type : 7]++;
+				}
+				if( Kind == 0 )
+				{
+					continue;
+				}
+				if( Kind == 1 )
+				{
+					Kinematic++;
+					continue;
+				}
+				Moving++;
+				Awake += nActor->isSleeping() ? 0 : 1;
+				Out += nActor->getGlobalPosition().z * P2UScale < KillZ ? 1 : 0;
+			}
+			PhysTestWrite( FString::Printf( TEXT("C %i actors %u moving %i kinematic %i awake %i out %i joints %u cloths %u"), GPhysTestFrame,
+				nScene->getNbActors(), Moving, Kinematic, Awake, Out, nScene->getNbJoints(), nScene->getNbCloths() ) );
+			for( INT Kind=0; Kind<3; Kind++ )
+			{
+				FString Line = FString::Printf( TEXT("S %i %s"), GPhysTestFrame, Kind == 0 ? TEXT("static") : Kind == 1 ? TEXT("kinematic") : TEXT("moving") );
+				for( INT Type=0; Type<8; Type++ )
+				{
+					Line += FString::Printf( TEXT(" %i"), Shapes[Kind][Type] );
+				}
+				PhysTestWrite( Line );
+			}
+		}
+	}
+#endif
 	else if( T(0) == TEXT("quit") )
 	{
 		debugf( TEXT("PhysTest: quit") );

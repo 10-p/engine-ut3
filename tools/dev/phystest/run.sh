@@ -13,7 +13,8 @@
 # differently; PHYSTEST_FPS=60 gives another length). NXCOMPAT_LOG=1 sends the messages of PhysX 3.4 and of the
 # layer to the px run's output.
 # PHYSTEST_CLIENT=1 runs a client with one player and the null renderer instead of a server: for scripts that act
-# as the player ("player", "console", "hold": hoverboard.txt).
+# as the player ("player", "console", "hold": hoverboard.txt). PHYSTEST_NUMPLAY=<n> makes it a match of n players,
+# bots filling (census.txt).
 set -u
 W=/home/ion/WorkUT3
 SIDE=$1; N=$2
@@ -29,7 +30,7 @@ MAP=${3:-$(sed -n 's/^# map \([A-Za-z0-9_-]*\).*/\1/p' "$S" | head -1)}
 MAP=${MAP:-VCTF-Sandstorm}
 OUT=$W/.cache/px; mkdir -p "$OUT"
 cd "$W"
-if [ "${PHYSTEST_CLIENT:-0}" = 1 ]; then MODE=; URL="$MAP?NumPlay=1?QuickStart=1"; else MODE=server; URL="$MAP?NumPlay=0"; fi
+if [ "${PHYSTEST_CLIENT:-0}" = 1 ]; then MODE=; URL="$MAP?NumPlay=${PHYSTEST_NUMPLAY:-1}?QuickStart=1"; else MODE=server; URL="$MAP?NumPlay=0"; fi
 if [ "$SIDE" = px ] || [ "$SIDE" = pxn ]; then
   bin/capped 6G 160 -- bin/native-run.sh run/ut3-px 140 "$OUT/$N-$SIDE.out" UT3 $MODE "$URL" -seekfreeloading -unattended \
     -nullrhi -nosound -log -stdout -benchmark -benchmarkfps=${PHYSTEST_FPS:-30} -fixedseed ${PHYSTEST_ARGS:-} "-phystest=$S" "-physlog=$OUT/$N-$SIDE.log"

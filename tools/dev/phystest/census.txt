@@ -1,0 +1,6 @@
+# What the physics holds on a map in a bot match (E8 of physics-closing.md; tools/dev/phystest/census.sh runs every
+# map): after half a minute and after a minute, the scene's bodies, how many move, how many are awake, how many
+# are out of the world (under its KillZ), its joints and cloths.
+30.0 census
+60.0 census
+61.0 quit
