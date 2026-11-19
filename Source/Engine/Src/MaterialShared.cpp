@@ -868,6 +868,20 @@ private:
 };
 IMPLEMENT_MATERIALUNIFORMEXPRESSION_TYPE(FMaterialUniformExpressionVectorParameter);
 
+INT FMaterial::FindUniformVectorParameter( FName ParameterName, const FLinearColor& DefaultValue ) const
+{
+	const FMaterialUniformExpressionVectorParameter Wanted(ParameterName,DefaultValue);
+	for( INT Index = 0; Index < UniformVectorExpressions.Num(); Index++ )
+	{
+		const FMaterialUniformExpression* Expression = UniformVectorExpressions(Index);
+		if( Expression && Expression->GetType() == Wanted.GetType() && Wanted.IsIdentical(Expression) )
+		{
+			return Index;
+		}
+	}
+	return INDEX_NONE;
+}
+
 /**
  */
 class FMaterialUniformExpressionScalarParameter: public FMaterialUniformExpression

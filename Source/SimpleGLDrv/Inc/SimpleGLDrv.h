@@ -22,7 +22,7 @@ struct FOpenGLSimpleProgram
 	GLint	LightmapCoordinateScaleBias, LightMapScale, UpperSkyColor, LowerSkyColor, TextureTransform;
 	GLint	AlphaTestRef, PosFix;
 	GLint	TextureBase, TextureLightmap, TextureMask, TextureEmissive, ConstantEmissiveColor;
-	GLint	BoneMatrices;
+	GLint	BoneMatrices, UniformMultiplyColor;
 	/** What the program's uniforms hold, so that a draw sets only what differs: the binding its per-binding ones are of, and the values of the others. */
 	DWORD	UniformsOfBinding;
 	FLOAT	HeldViewProjection[16], HeldPosFix[4], HeldLightMapScaleBias[4], HeldLightMapScale[4], HeldUpperSky[4], HeldLowerSky[4];
@@ -43,6 +43,8 @@ struct FOpenGLSimpleBinding
 	SWORD	LocalToWorld, LightMapScale, LightMapCoordinateScaleBias, UpperSkyColor, LowerSkyColor;
 	SWORD	BaseUnit, LightMapUnit, MaskUnit, EmissiveUnit;
 	SWORD	BoneMatrices, NumBoneRegisters;
+	/** A material whose colour is no texture's: the pixel register of its colour (-1: its constant colour). */
+	SWORD	ColorVector;
 	/** Names the binding among all that were ever made (never 0). */
 	DWORD	Serial;
 };
@@ -113,6 +115,8 @@ public:
 	DWORD SimplePassFlags;
 	FOpenGLPixelShader* SimplePixelShader;
 	TMap<DWORD,FOpenGLSimpleProgram*> SimplePrograms;
+	/** One white texel: the base texture of a material whose colour is no texture's. */
+	GLuint WhiteTexture;
 	TMap<QWORD,FOpenGLSimpleBinding> SimpleBindings;
 	void ResolveSimpleBinding(FOpenGLSimpleBinding& Binding);
 	TArray<ANSICHAR> MobileCommon, MobileVertexPrefix, MobilePixelPrefix, MobileVertexBody, MobilePixelBody;

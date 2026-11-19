@@ -515,6 +515,8 @@ public:
 	const TMap<UMaterialExpression*,INT>& GetTextureDependencyLengthMap() const { return TextureDependencyLengthMap; }
 	INT GetMaxTextureDependencyLength() const { return MaxTextureDependencyLength; }
 	const TArray<TRefCountPtr<FMaterialUniformExpression> >& GetUniform2DTextureExpressions() const { return Uniform2DTextureExpressions; }
+	/** Which uniform vector (UniformVector_<n>) a vector parameter's value is, INDEX_NONE when it is none by itself. */
+	INT FindUniformVectorParameter( FName ParameterName, const FLinearColor& DefaultValue ) const;
 	const TArray<TRefCountPtr<FMaterialUniformExpression> >& GetUniformCubeTextureExpressions() const { return UniformCubeTextureExpressions; }
 	class FMaterialShaderMap* GetShaderMap() const { return ShaderMap; }
 	const FGuid& GetId() const { return Id; }

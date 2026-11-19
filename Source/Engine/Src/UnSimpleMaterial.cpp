@@ -162,6 +162,7 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 {
 	appMemzero( &Info, sizeof(Info) );
 	Info.BaseTexture = Info.NormalTexture = Info.MaskTexture = Info.EmissiveTexture = INDEX_NONE;
+	Info.ColorVector = INDEX_NONE;
 	Info.BaseTilingU = Info.BaseTilingV = 1.0f;
 	Info.BlendMode = Material->BlendMode;
 	Info.bUnlit = Material->LightingModel == MLM_Unlit;
@@ -220,6 +221,37 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 		MaskTexture = BestForRole( SpecularTextures, STR_Specular, BaseTexture );
 	}
 
+	// No colour texture: the colour itself, where it is a vector parameter's value or a constant.
+	if( !BaseTexture )
+	{
+		for( INT Index=0; Index<Colour.Num() && Info.ColorVector == INDEX_NONE && !Info.bConstantColor; Index++ )
+		{
+			UMaterialExpressionVectorParameter* Parameter = Cast<UMaterialExpressionVectorParameter>(Colour(Index));
+			UMaterialExpressionConstant3Vector* Constant3 = Cast<UMaterialExpressionConstant3Vector>(Colour(Index));
+			UMaterialExpressionConstant4Vector* Constant4 = Cast<UMaterialExpressionConstant4Vector>(Colour(Index));
+			UMaterialExpressionConstant* Constant = Cast<UMaterialExpressionConstant>(Colour(Index));
+			if( Parameter )
+			{
+				Info.ColorVector = Resource->FindUniformVectorParameter( Parameter->ParameterName, Parameter->DefaultValue );
+				if( Info.ColorVector == INDEX_NONE )
+				{
+					// (a parameter the material works on further: its default, as the closest constant)
+					Info.ConstantColor[0] = Parameter->DefaultValue.R; Info.ConstantColor[1] = Parameter->DefaultValue.G;
+					Info.ConstantColor[2] = Parameter->DefaultValue.B; Info.ConstantColor[3] = Parameter->DefaultValue.A;
+					Info.bConstantColor = TRUE;
+				}
+			}
+			else if( Constant3 || Constant4 || Constant )
+			{
+				Info.ConstantColor[0] = Constant3 ? Constant3->R : Constant4 ? Constant4->R : Constant->R;
+				Info.ConstantColor[1] = Constant3 ? Constant3->G : Constant4 ? Constant4->G : Constant->R;
+				Info.ConstantColor[2] = Constant3 ? Constant3->B : Constant4 ? Constant4->B : Constant->R;
+				Info.ConstantColor[3] = Constant4 ? Constant4->A : 1.0f;
+				Info.bConstantColor = TRUE;
+			}
+		}
+	}
+
 	Info.bVertexColor = HasExpression<UMaterialExpressionVertexColor>(Colour);
 	for( INT Index=0; Index<Colour.Num(); Index++ )
 	{
@@ -262,9 +294,11 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 	static const UBOOL bLog = ParseParam(appCmdLine(),TEXT("simplelog"));
 	if( bLog )
 	{
-		debugf(TEXT("Simple material %s: base %s (%i), normal %s, mask %s (%i), emissive %s (%i); blend %i%s%s%s%s, tiling %g %g, %i textures dropped"),
+		debugf(TEXT("Simple material %s: base %s (%i), colour %s, normal %s, mask %s (%i), emissive %s (%i); blend %i%s%s%s%s, tiling %g %g, %i textures dropped"),
 			*Material->GetPathName(),
-			BaseTexture ? *BaseTexture->GetName() : TEXT("-"),Info.BaseTexture,NormalTexture ? *NormalTexture->GetName() : TEXT("-"),
+			BaseTexture ? *BaseTexture->GetName() : TEXT("-"),Info.BaseTexture,
+			Info.ColorVector != INDEX_NONE ? *FString::Printf(TEXT("UniformVector_%i"),Info.ColorVector)
+				: Info.bConstantColor ? *FString::Printf(TEXT("%g %g %g %g"),Info.ConstantColor[0],Info.ConstantColor[1],Info.ConstantColor[2],Info.ConstantColor[3]) : TEXT("-"),NormalTexture ? *NormalTexture->GetName() : TEXT("-"),
 			MaskTexture ? *MaskTexture->GetName() : TEXT("-"),Info.MaskTexture,EmissiveTexture ? *EmissiveTexture->GetName() : TEXT("-"),Info.EmissiveTexture,
 			Info.BlendMode,Info.bUnlit ? TEXT(" unlit") : TEXT(""),Info.bVertexColor ? TEXT(" vertexcolour") : TEXT(""),
 			Info.bBaseTransformed ? TEXT(" moving") : TEXT(""),Info.bReadsScene ? TEXT(" scene") : TEXT(""),
@@ -305,6 +339,7 @@ const FSimpleMaterialInfo* GetSimpleMaterialInfo( const FMaterial* Material )
 			// (a terrain's material is made of its layers' materials, not of one material's expressions)
 			appMemzero( &Entry->Info, sizeof(Entry->Info) );
 			Entry->Info.BaseTexture = Entry->Info.NormalTexture = Entry->Info.MaskTexture = Entry->Info.EmissiveTexture = INDEX_NONE;
+			Entry->Info.ColorVector = INDEX_NONE;
 			Entry->Info.BaseTilingU = Entry->Info.BaseTilingV = 1.0f;
 			Entry->bValid = Material->DescribeSimpleTerrain( Entry->Info );
 			static const UBOOL bLog = ParseParam(appCmdLine(),TEXT("simplelog"));

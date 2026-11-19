@@ -46,6 +46,14 @@ struct FSimpleMaterialInfo
 	BITFIELD bReadsScene:1;
 	/** Tiling of the base texture's coordinates when it is a constant one. */
 	FLOAT	BaseTilingU, BaseTilingV;
+	/**
+	 * A material whose colour samples no texture: the colour, which the simple shader multiplies a white texture by.
+	 * ColorVector is the material's uniform vector that is it (the pixel shader's UniformVector_<n>, a vector
+	 * parameter's value), INDEX_NONE when none; else ConstantColor, when bConstantColor.
+	 */
+	INT		ColorVector;
+	FLOAT	ConstantColor[4];
+	BITFIELD bConstantColor:1;
 	/** Textures the material samples that the simple shader has no slot for. */
 	INT		NumDroppedTextures;
 

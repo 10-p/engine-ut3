@@ -214,8 +214,9 @@ frame through them beside 1,300 through the mobile ones). Frame rates were not m
 - height fog (a pass over the screen that reads scene depth; the mobile pair has fog per vertex, not wired);
 - every pass of a dynamic light, projected and modulated shadows, distortion, the post-process chain, the
   depth-only pass (1,400 draws a frame on DM-Deck: nothing is lost by it);
-- materials without a base texture (constant colours, light beams made of a mask and a colour): left out on
-  purpose for now, with fog, the light passes and the post-process chain;
+- materials without a base texture whose colour is computed rather than a constant or a vector parameter (those
+  two now draw: a white texture times the colour, the parameter's value read from the material's own register,
+  `UniformVector_<n>`, so each instance draws in its colour; the light beams and fog sheets of DM-Deck among them);
 - a terrain's fifth and further layers in one section, and its morphing between tessellation levels; a tree's
   near leaves are unlit where the pass has no vertex light map;
 - an emissive texture is added at full strength whatever the material multiplies it with, and some effect

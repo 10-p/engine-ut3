@@ -51,6 +51,7 @@ FSimpleGLDynamicRHI::FSimpleGLDynamicRHI()
 	SimplePassFlags = 0;
 	SimplePixelShader = NULL;
 	bMobileSourcesLoaded = bMobileSourcesMissing = FALSE;
+	WhiteTexture = 0;
 	NumSimpleDraws = NumSimplePrograms = NumOtherDraws = NumNamedDraws = 0;
 	bSimpleCensus = ParseParam(appCmdLine(),TEXT("simplecensus"));
 	appMemzero(NumDrawsByReason,sizeof(NumDrawsByReason));
@@ -75,6 +76,7 @@ enum ESimpleFeatures
 	SF_VertexLightMap	= 0x20,		// a light map in a vertex stream, scaled
 	SF_Emissive			= 0x40,		// an emissive texture, added
 	SF_Skinned			= 0x80,		// a skeletal mesh: four bones a vertex
+	SF_UniformColor		= 0x100,	// a colour that is no texture's: a white base texture times a uniform colour
 };
 
 struct FMobileDefine
@@ -143,6 +145,7 @@ static void AppendMobileDefines(TArray<ANSICHAR>& Text,DWORD Features)
 		else if( !strcmp(Name,"USE_VERTEX_LIGHTMAP") )		{ Value = (Features & SF_VertexLightMap) ? "1" : "0"; }
 		else if( !strcmp(Name,"USE_EMISSIVE") )				{ Value = (Features & SF_Emissive) ? "1" : "0"; }
 		else if( !strcmp(Name,"USE_GPU_SKINNING") )			{ Value = (Features & SF_Skinned) ? "1" : "0"; }
+		else if( !strcmp(Name,"USE_UNIFORM_COLOR_MULTIPLY") )	{ Value = (Features & SF_UniformColor) ? "1" : "0"; }
 		AppendText(Text,"#define ");
 		AppendText(Text,Name);
 		AppendText(Text," ");
@@ -297,6 +300,7 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 			Program->TextureEmissive = GL.GetUniformLocation(Object,"TextureEmissive");
 			Program->ConstantEmissiveColor = GL.GetUniformLocation(Object,"ConstantEmissiveColor");
 			Program->BoneMatrices = GL.GetUniformLocation(Object,"BoneMatrices");
+			Program->UniformMultiplyColor = GL.GetUniformLocation(Object,"UniformMultiplyColor");
 			NumSimplePrograms++;
 			debugf(NAME_Init,TEXT("Simple shader tier: the mobile program for features %02x (%i programs)"),Features,NumSimplePrograms);
 		}
@@ -389,11 +393,14 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	Binding.BaseUnit = Binding.LightMapUnit = Binding.MaskUnit = Binding.EmissiveUnit = -1;
 	Binding.BoneMatrices = -1;
 	Binding.NumBoneRegisters = 0;
+	Binding.ColorVector = -1;
 
 	// (with nothing else to draw them, an OpenGL ES 2 session takes blended materials too, in the blend state the
 	// engine set: the base texture and its alpha, without what the material reads of the scene)
 	const UBOOL bBlended = Material.BlendMode != BLEND_Opaque && Material.BlendMode != BLEND_Masked;
-	if( ((bBlended || Material.bReadsScene) && !GOpenGLES2) || Material.BaseTexture == INDEX_NONE || (SimplePassFlags & SPF_DirectionalLightMap) )
+	// (a colour that is no texture's, a vector parameter's or a constant: a white texture times that colour)
+	const UBOOL bUniformColor = Material.BaseTexture == INDEX_NONE && (Material.bConstantColor || Material.ColorVector != INDEX_NONE);
+	if( ((bBlended || Material.bReadsScene) && !GOpenGLES2) || (Material.BaseTexture == INDEX_NONE && !bUniformColor) || (SimplePassFlags & SPF_DirectionalLightMap) )
 	{
 		Binding.Reason = Material.BaseTexture == INDEX_NONE ? SR_NoBaseTexture : (Material.bReadsScene && !GOpenGLES2) ? SR_ReadsScene
 			: (bBlended && !GOpenGLES2) ? SR_Blended : SR_DirectionalLightMap;
@@ -435,14 +442,46 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	// Where the engine puts what the mobile program takes.
 	ANSICHAR SamplerName[24];
 	appSprintfANSI(SamplerName,"Texture2D_%d",Material.BaseTexture);
-	const FOpenGLNamedConstant* BaseSampler = PixelShader->FindConstant(SamplerName,TRUE);
+	const FOpenGLNamedConstant* BaseSampler = bUniformColor ? NULL : PixelShader->FindConstant(SamplerName,TRUE);
 	const FOpenGLNamedConstant* LocalToWorld = VertexShader->FindConstant("LocalToWorld");
-	if( !BaseSampler || !LocalToWorld || LocalToWorld->Index + 4 > MAX_VERTEX_CONSTANTS )
+	INT BaseUnit = BaseSampler ? BaseSampler->Index : -1;
+	DWORD Features = 0;
+	if( bUniformColor )
 	{
-		SIMPLE_MISSING(!BaseSampler ? TEXT("the base texture's sampler") : TEXT("LocalToWorld"));
+		// The white texture goes on a unit no sampler of the pixel shader uses (one of the first eight, which every
+		// context has), and the colour is the material's register or its constant.
+		DWORD Used = 0;
+		for( INT Index=0; Index<PixelShader->NamedConstants.Num(); Index++ )
+		{
+			const FOpenGLNamedConstant& Constant = PixelShader->NamedConstants(Index);
+			for( INT Unit=Constant.Index; Constant.bSampler && Unit<Constant.Index + Max<INT>(Constant.Count,1) && Unit<32; Unit++ )
+			{
+				Used |= 1u << Unit;
+			}
+		}
+		for( INT Unit=0; Unit<8 && BaseUnit < 0; Unit++ )
+		{
+			BaseUnit = (Used & (1u << Unit)) ? -1 : Unit;
+		}
+		if( Material.ColorVector != INDEX_NONE )
+		{
+			ANSICHAR VectorName[24];
+			appSprintfANSI(VectorName,"UniformVector_%d",Material.ColorVector);
+			const FOpenGLNamedConstant* ColorVector = PixelShader->FindConstant(VectorName);
+			Binding.ColorVector = ColorVector ? ColorVector->Index : -1;
+			if( !ColorVector )
+			{
+				SIMPLE_MISSING(TEXT("the colour's uniform vector"));
+				return;
+			}
+		}
+		Features |= SF_UniformColor;
+	}
+	if( BaseUnit < 0 || !LocalToWorld || LocalToWorld->Index + 4 > MAX_VERTEX_CONSTANTS )
+	{
+		SIMPLE_MISSING(BaseUnit < 0 ? TEXT("the base texture's sampler") : TEXT("LocalToWorld"));
 		return;
 	}
-	DWORD Features = 0;
 	if( bSkinned )
 	{
 		const FOpenGLNamedConstant* BoneMatrices = VertexShader->FindConstant("BoneMatrices");
@@ -508,7 +547,7 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	}
 	if( Material.BlendMode == BLEND_Masked || (bBlended && Material.BlendMode != BLEND_Additive) )
 	{
-		if( Material.bAlphaIsRed )
+		if( Material.bAlphaIsRed && BaseSampler )
 		{
 			// (the base texture again, as the mask whose red is alpha)
 			Binding.MaskUnit = BaseSampler->Index;
@@ -549,7 +588,7 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 		Binding.Program = Program;
 		Binding.Features = Features;
 		Binding.LocalToWorld = LocalToWorld->Index;
-		Binding.BaseUnit = BaseSampler->Index;
+		Binding.BaseUnit = BaseUnit;
 	}
 }
 
@@ -701,6 +740,30 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 		if( Program->LowerSkyColor >= 0 && SimpleUniformDiffers(Program->HeldLowerSky,PixelConstants[Binding->LowerSkyColor],4) )
 		{
 			GL.Uniform4fv(Program->LowerSkyColor,1,PixelConstants[Binding->LowerSkyColor]);
+		}
+	}
+
+	// A colour that is no texture's: the white texture on the unit found for it, times the colour.
+	if( Features & SF_UniformColor )
+	{
+		if( !WhiteTexture )
+		{
+			static const BYTE White[4] = { 255, 255, 255, 255 };
+			GL.GenTextures(1,&WhiteTexture);
+			BindScratchTexture(GL_TEXTURE_2D,WhiteTexture);
+			GL.TexImage2D(GL_TEXTURE_2D,0,GL_RGBA,1,1,0,GL_RGBA,GL_UNSIGNED_BYTE,White);
+			GL.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+			GL.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+		}
+		GL.ActiveTexture(GL_TEXTURE0 + Binding->BaseUnit);
+		GL.BindTexture(GL_TEXTURE_2D,WhiteTexture);
+		if( GL.BindSampler )
+		{
+			GL.BindSampler(Binding->BaseUnit,0);
+		}
+		if( Program->UniformMultiplyColor >= 0 )
+		{
+			GL.Uniform4fv(Program->UniformMultiplyColor,1,Binding->ColorVector >= 0 ? PixelConstants[Binding->ColorVector] : Material.ConstantColor);
 		}
 	}
 
