@@ -18,7 +18,7 @@
 //                     in ten small moves) | exec <console command> (its output is logged) | shot <name>
 //                     | mousedown [left|right|middle] | mouseup [button] (at the pointer, for a drag with move)
 //                     | lock (says whether the pointer is locked to the canvas) | eval <script> (run in the page, its
-//                       value logged)
+//                       value logged) | evalfile <path> (a script file run in the page, its value, awaited, logged)
 //                     | type <text> (typed at the keyboard's focus)
 //                     | tabwait <seconds> (until another tab of the page, the editor's play tab, brings its world up)
 //                     | tabshot <name> (that tab's picture) | tabreload (that tab reloaded, as a player refreshes it)
@@ -31,8 +31,8 @@
 //   UT3_BOOT_BROWSER   headed-gl: a window on display :0 (UT3_BOOT_DISPLAY) with ANGLE's OpenGL backend, not the
 //                      headless Vulkan one
 //   UT3_BOOT_CHROME_ARGS  more browser switches, divided by spaces
-//   UT3_BOOT_ENGINE    a folder holding SDLLaunch.js and SDLLaunch.wasm to run in place of the root's (another
-//                      build tree's web folder: for comparing builds)
+//   UT3_BOOT_ENGINE    a folder holding SDLLaunch.js and SDLLaunch.wasm (or the editor's SDLLaunch-editor.*) to run
+//                      in place of the root's (another build tree's web folder: for comparing builds)
 //   UT3_BOOT_INJECT    a script appended to the glue bundle the page loads, so that it runs on the engine's thread
 //   UT3_BOOT_READY     the log line (a regular expression) after which the steps run   (default a world up for play)
 //   UT3_BOOT_VIEWPORT  the browser's viewport at the start, <w>x<h>    (default 1024x768)
@@ -189,7 +189,9 @@ async function waitForServer(url, ms) {
     if (process.env.UT3_BOOT_ENGINE) {
         // the engine of another build tree's web folder in place of the assembled root's (the root is not touched)
         const dir = process.env.UT3_BOOT_ENGINE;
-        for (const [name, type] of [['SDLLaunch.js', 'text/javascript'], ['SDLLaunch.wasm', 'application/wasm']]) {
+        for (const [name, type] of [['SDLLaunch.js', 'text/javascript'], ['SDLLaunch.wasm', 'application/wasm'],
+            ['SDLLaunch-editor.js', 'text/javascript'], ['SDLLaunch-editor.wasm', 'application/wasm']]) {
+            if (!fs.existsSync(path.join(dir, name))) continue;
             await context.route('**/' + name + '*', async (route) => {
                 const response = await route.fetch();
                 await route.fulfill({ response, body: fs.readFileSync(path.join(dir, name)), contentType: type });
@@ -340,6 +342,10 @@ async function waitForServer(url, ms) {
                     } else if (verb === 'eval') {
                         const result = await page.evaluate((code) => { try { return String(eval(code)); } catch (e) { return 'error: ' + e; } }, rest.join(' '));
                         log('test', `eval: ${result}`);
+                    } else if (verb === 'evalfile') {
+                        const code = fs.readFileSync(arg, 'utf8');
+                        const result = await page.evaluate(async (c) => { try { return String(await eval(c)); } catch (e) { return 'error: ' + e; } }, code);
+                        log('test', `evalfile ${path.basename(arg)}: ${result}`);
                     } else if (verb === 'mousedown') await page.mouse.down({ button: arg || 'left' });
                     else if (verb === 'mouseup') await page.mouse.up({ button: arg || 'left' });
                     else if (verb === 'key') await page.keyboard.press(arg);
