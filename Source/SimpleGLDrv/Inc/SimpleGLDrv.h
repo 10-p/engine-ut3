@@ -23,6 +23,7 @@ struct FOpenGLSimpleProgram
 	GLint	AlphaTestRef, PosFix;
 	GLint	TextureBase, TextureLightmap, TextureMask, TextureEmissive, ConstantEmissiveColor;
 	GLint	BoneMatrices, UniformMultiplyColor;
+	GLint	FogDistanceScale, FogExtinctionDistance, FogStartDistance, FogMinHeight, FogMaxHeight, FogInScattering, FogCameraPosition;
 	/** What the program's uniforms hold, so that a draw sets only what differs: the binding its per-binding ones are of, and the values of the others. */
 	DWORD	UniformsOfBinding;
 	FLOAT	HeldViewProjection[16], HeldPosFix[4], HeldLightMapScaleBias[4], HeldLightMapScale[4], HeldUpperSky[4], HeldLowerSky[4];
@@ -45,6 +46,8 @@ struct FOpenGLSimpleBinding
 	SWORD	BoneMatrices, NumBoneRegisters;
 	/** A material whose colour is no texture's: the pixel register of its colour (-1: its constant colour). */
 	SWORD	ColorVector;
+	/** The vertex shader's CameraPosition register, for height fog (-1: no fog). */
+	SWORD	CameraPosition;
 	/** Names the binding among all that were ever made (never 0). */
 	DWORD	Serial;
 };
@@ -108,6 +111,7 @@ public:
 
 	// FOpenGLDynamicRHI's hooks.
 	virtual UBOOL PrepareSubstituteProgram();
+	void NoteHeightFogPass();
 	virtual void EndFrameReport();
 
 	/** The material and pass the engine last set pixel shader parameters for, and that pixel shader. */
@@ -125,6 +129,16 @@ public:
 	/** -simplecensus: why draws were left to the translated shaders, counted per reason (ESimpleReason). */
 	UBOOL bSimpleCensus;
 	INT NumDrawsByReason[16];
+	/**
+	 * The level's height fog, as the engine's fog pass (a pass over the screen the session does not draw) was given
+	 * it: distance scale, extinction, start, lowest and highest heights, then four in-scattering colours. The base
+	 * pass fogs per vertex with it while that pass is seen.
+	 */
+	FLOAT HeightFog[9][4];
+	DWORD HeightFogFrame;
+	UBOOL bHeightFogOn;
+	/** Bumped when the bindings are all found again. */
+	DWORD BindingsGeneration;
 	/** The simple program for the bound shaders and the current material, made current and fed; NULL: draw as usual. */
 	FOpenGLSimpleProgram* PrepareSimpleProgram();
 	FOpenGLSimpleProgram* FindOrBuildSimpleProgram(DWORD Features);

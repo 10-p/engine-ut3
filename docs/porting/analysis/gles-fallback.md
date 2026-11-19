@@ -211,7 +211,11 @@ frame through them beside 1,300 through the mobile ones). Frame rates were not m
 **Not drawn there**, by `-simplecensus` (which lists them by the types of their shaders):
 
 - decals and lens flares (vertex factories with no program yet);
-- height fog (a pass over the screen that reads scene depth; the mobile pair has fog per vertex, not wired);
+- the height fog pass itself (a pass over the screen that reads scene depth). The base pass is fogged instead, per
+  pixel by the mobile pair's height fog, with the parameters the engine gives that pass (kept when its draw is left
+  out; while it is seen, the bindings take the fog). The mobile fog works in mediump, which on most phones is a
+  16-bit float, and a world position or distance past 256 units does not fit it: the position and the distances
+  are made highp in its text, and a card without highp in pixel shaders draws without the fog;
 - every pass of a dynamic light, projected and modulated shadows, distortion, the post-process chain, the
   depth-only pass (1,400 draws a frame on DM-Deck: nothing is lost by it);
 - materials without a base texture whose colour is computed rather than a constant or a vector parameter (those

@@ -52,6 +52,10 @@ FSimpleGLDynamicRHI::FSimpleGLDynamicRHI()
 	SimplePixelShader = NULL;
 	bMobileSourcesLoaded = bMobileSourcesMissing = FALSE;
 	WhiteTexture = 0;
+	appMemzero(HeightFog,sizeof(HeightFog));
+	HeightFogFrame = 0;
+	bHeightFogOn = FALSE;
+	BindingsGeneration = 0;
 	NumSimpleDraws = NumSimplePrograms = NumOtherDraws = NumNamedDraws = 0;
 	bSimpleCensus = ParseParam(appCmdLine(),TEXT("simplecensus"));
 	appMemzero(NumDrawsByReason,sizeof(NumDrawsByReason));
@@ -77,6 +81,7 @@ enum ESimpleFeatures
 	SF_Emissive			= 0x40,		// an emissive texture, added
 	SF_Skinned			= 0x80,		// a skeletal mesh: four bones a vertex
 	SF_UniformColor		= 0x100,	// a colour that is no texture's: a white base texture times a uniform colour
+	SF_HeightFog		= 0x200,	// the level's height fog, per pixel from the fog pass's parameters
 };
 
 struct FMobileDefine
@@ -130,6 +135,26 @@ static UBOOL LoadMobileSource(const TCHAR* Name,TArray<ANSICHAR>& Out)
 	return TRUE;
 }
 
+/** Every From in a NUL-terminated text, replaced by To. */
+static void ReplaceInText(TArray<ANSICHAR>& Text,const ANSICHAR* From,const ANSICHAR* To)
+{
+	const INT FromLength = (INT)strlen(From), ToLength = (INT)strlen(To);
+	for( ANSICHAR* At = strstr(&Text(0),From); At; At = strstr(&Text(0) + (At - &Text(0)) + ToLength,From) )
+	{
+		const INT Index = At - &Text(0);
+		if( ToLength > FromLength )
+		{
+			Text.Insert(Index,ToLength - FromLength);
+		}
+		else if( ToLength < FromLength )
+		{
+			Text.Remove(Index,FromLength - ToLength);
+		}
+		appMemcpy(&Text(Index),To,ToLength);
+		At = &Text(Index);
+	}
+}
+
 /** The #define block Epic's generator writes, with the features' defines on. */
 static void AppendMobileDefines(TArray<ANSICHAR>& Text,DWORD Features)
 {
@@ -146,6 +171,7 @@ static void AppendMobileDefines(TArray<ANSICHAR>& Text,DWORD Features)
 		else if( !strcmp(Name,"USE_EMISSIVE") )				{ Value = (Features & SF_Emissive) ? "1" : "0"; }
 		else if( !strcmp(Name,"USE_GPU_SKINNING") )			{ Value = (Features & SF_Skinned) ? "1" : "0"; }
 		else if( !strcmp(Name,"USE_UNIFORM_COLOR_MULTIPLY") )	{ Value = (Features & SF_UniformColor) ? "1" : "0"; }
+		else if( !strcmp(Name,"USE_HEIGHT_FOG") )			{ Value = (Features & SF_HeightFog) ? "1" : "0"; }
 		AppendText(Text,"#define ");
 		AppendText(Text,Name);
 		AppendText(Text," ");
@@ -212,6 +238,28 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 			{
 				appMemcpy(Use,"LIGHTMAPA_RGB",13);
 			}
+			// The mobile height fog takes positions and heights from the camera; this engine's world positions are
+			// the world's, so the fog is given the camera's (the fog's heights are made relative when they are set).
+			// It works in the default precision, and a world position or a distance past 256 units does not fit a
+			// 16-bit float, which is what mediump is on most phones' graphics: the position it is given and the
+			// distances it works out are made highp.
+			static const ANSICHAR* PixelEdits[][2] =
+			{
+				{ "CalculateHeightFog(VarWorldPosition)", "CalculateHeightFog(VarWorldPosition - FogCameraPosition)" },
+				{ "IN_VARYING_MEDIUM( vec3, VarWorldPosition", "IN_VARYING_HIGH( vec3, VarWorldPosition" },
+				{ "vec4 LinePlaneIntersection(vec3 RelativeB,vec4 RelativeZ)", "highp vec4 LinePlaneIntersection(highp vec3 RelativeB,highp vec4 RelativeZ)" },
+				{ "mediump vec4 CalculateHeightFog(vec3 WorldPosition)", "mediump vec4 CalculateHeightFog(highp vec3 WorldPosition)" },
+				{ "vec3  WorldVector = WorldPosition.xyz;", "highp vec3 WorldVector = WorldPosition.xyz;" },
+				{ "float Distance = length(WorldVector);", "highp float Distance = length(WorldVector);" },
+				{ "vec4         MinHeightPercent", "highp vec4   MinHeightPercent" },
+				{ "vec4         MaxHeightPercent", "highp vec4   MaxHeightPercent" },
+				{ "mediump vec4 LayerDistance", "highp vec4 LayerDistance" },
+			};
+			for( INT Edit=0; Edit<ARRAY_COUNT(PixelEdits); Edit++ )
+			{
+				ReplaceInText(MobilePixelBody,PixelEdits[Edit][0],PixelEdits[Edit][1]);
+			}
+			ReplaceInText(MobileVertexBody,"OUT_VARYING_MEDIUM( vec3, VarWorldPosition","OUT_VARYING_HIGH( vec3, VarWorldPosition");
 		}
 	}
 	if( !bMobileSourcesLoaded )
@@ -253,6 +301,10 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 	AppendText(PixelText,&MobileCommon(0));
 	AppendText(PixelText,"\n#line 2000\n");
 	AppendText(PixelText,&MobilePixelPrefix(0));
+	if( Features & SF_HeightFog )
+	{
+		AppendText(PixelText,"\nuniform highp vec3 FogCameraPosition;\n");
+	}
 	AppendText(PixelText,"\n#line 10000\n");
 	AppendText(PixelText,&MobilePixelBody(0));
 	PixelText.AddItem(0);
@@ -301,6 +353,13 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 			Program->ConstantEmissiveColor = GL.GetUniformLocation(Object,"ConstantEmissiveColor");
 			Program->BoneMatrices = GL.GetUniformLocation(Object,"BoneMatrices");
 			Program->UniformMultiplyColor = GL.GetUniformLocation(Object,"UniformMultiplyColor");
+			Program->FogDistanceScale = GL.GetUniformLocation(Object,"FogDistanceScale");
+			Program->FogExtinctionDistance = GL.GetUniformLocation(Object,"FogExtinctionDistance");
+			Program->FogStartDistance = GL.GetUniformLocation(Object,"FogStartDistance");
+			Program->FogMinHeight = GL.GetUniformLocation(Object,"FogMinHeight");
+			Program->FogMaxHeight = GL.GetUniformLocation(Object,"FogMaxHeight");
+			Program->FogInScattering = GL.GetUniformLocation(Object,"FogInScattering");
+			Program->FogCameraPosition = GL.GetUniformLocation(Object,"FogCameraPosition");
 			NumSimplePrograms++;
 			debugf(NAME_Init,TEXT("Simple shader tier: the mobile program for features %02x (%i programs)"),Features,NumSimplePrograms);
 		}
@@ -394,6 +453,7 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	Binding.BoneMatrices = -1;
 	Binding.NumBoneRegisters = 0;
 	Binding.ColorVector = -1;
+	Binding.CameraPosition = -1;
 
 	// (with nothing else to draw them, an OpenGL ES 2 session takes blended materials too, in the blend state the
 	// engine set: the base texture and its alpha, without what the material reads of the scene)
@@ -578,7 +638,23 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	{
 		Features |= SF_TexTransform;
 	}
+	if( bHeightFogOn )
+	{
+		const FOpenGLNamedConstant* CameraPosition = VertexShader->FindConstant("CameraPosition");
+		if( CameraPosition && CameraPosition->Index < MAX_VERTEX_CONSTANTS )
+		{
+			Binding.CameraPosition = CameraPosition->Index;
+			Features |= SF_HeightFog;
+		}
+	}
 	FOpenGLSimpleProgram* Program = FindOrBuildSimpleProgram(Features);
+	if( !Program->Program && (Features & SF_HeightFog) )
+	{
+		// (a graphics card without highp in pixel shaders: the draw without the fog)
+		Features &= ~SF_HeightFog;
+		Binding.CameraPosition = -1;
+		Program = FindOrBuildSimpleProgram(Features);
+	}
 	if( !Program->Program )
 	{
 		Binding.Reason = SR_Program;
@@ -620,6 +696,13 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 	// (draws come sorted by their shaders: the binding of the draw before is the likeliest, and saves the look-up)
 	static QWORD LastKey = 0;
 	static FOpenGLSimpleBinding* LastBinding = NULL;
+	static DWORD LastGeneration = 0;
+	if( LastGeneration != BindingsGeneration )
+	{
+		// (the bindings were found again: the one of the draw before is gone)
+		LastGeneration = BindingsGeneration;
+		LastBinding = NULL;
+	}
 	FOpenGLSimpleBinding* Binding = (LastBinding && Key == LastKey) ? LastBinding : SimpleBindings.Find(Key);
 	if( !Binding || Binding->VertexHash != VertexShader->CodeHash || Binding->PixelHash != PixelShader->CodeHash
 	||	Binding->Material != SimpleMaterial || Binding->PassFlags != SimplePassFlags )
@@ -765,6 +848,25 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 		{
 			GL.Uniform4fv(Program->UniformMultiplyColor,1,Binding->ColorVector >= 0 ? PixelConstants[Binding->ColorVector] : Material.ConstantColor);
 		}
+	}
+
+	// The level's height fog, its heights from the camera.
+	if( Features & SF_HeightFog )
+	{
+		const FLOAT* Camera = VertexConstants[Binding->CameraPosition];
+		FLOAT MinHeight[4], MaxHeight[4];
+		for( INT Layer=0; Layer<4; Layer++ )
+		{
+			MinHeight[Layer] = HeightFog[3][Layer] - Camera[2];
+			MaxHeight[Layer] = HeightFog[4][Layer] - Camera[2];
+		}
+		if( Program->FogDistanceScale >= 0 )		{ GL.Uniform4fv(Program->FogDistanceScale,1,HeightFog[0]); }
+		if( Program->FogExtinctionDistance >= 0 )	{ GL.Uniform4fv(Program->FogExtinctionDistance,1,HeightFog[1]); }
+		if( Program->FogStartDistance >= 0 )		{ GL.Uniform4fv(Program->FogStartDistance,1,HeightFog[2]); }
+		if( Program->FogMinHeight >= 0 )			{ GL.Uniform4fv(Program->FogMinHeight,1,MinHeight); }
+		if( Program->FogMaxHeight >= 0 )			{ GL.Uniform4fv(Program->FogMaxHeight,1,MaxHeight); }
+		if( Program->FogInScattering >= 0 )			{ GL.Uniform4fv(Program->FogInScattering,4,HeightFog[5]); }
+		if( Program->FogCameraPosition >= 0 )		{ GL.Uniform3fv(Program->FogCameraPosition,1,Camera); }
 	}
 
 	// The textures stay on the units the engine bound them to: the mobile samplers read those units.
@@ -1486,14 +1588,49 @@ UBOOL FSimpleGLDynamicRHI::PrepareNamedProgram()
 	The hooks of the OpenGL driver this one is built on.
 -----------------------------------------------------------------------------*/
 
+/** Keeps the height fog the engine gives its fog pass, which the session does not draw: the base pass fogs with it. */
+void FSimpleGLDynamicRHI::NoteHeightFogPass()
+{
+	FOpenGLPixelShader* PixelShader = CurrentBoundShaderState ? CurrentBoundShaderState->PixelShader : NULL;
+	if( !PixelShader || !PixelShader->TypeName || appStrncmp(PixelShader->TypeName,TEXT("THeightFogPixelShader"),21) != 0 )
+	{
+		return;
+	}
+	// (the heights are the vertex shader's, the rest the pixel shader's)
+	FOpenGLVertexShader* VertexShader = CurrentBoundShaderState->VertexShader;
+	static const ANSICHAR* Names[6] = { "FogDistanceScale", "FogExtinctionDistance", "FogStartDistance", "FogMinHeight", "FogMaxHeight", "FogInScattering" };
+	for( INT Index=0; Index<6; Index++ )
+	{
+		const UBOOL bVertex = Index == 3 || Index == 4;
+		const FOpenGLNamedConstant* Constant = bVertex ? (VertexShader ? VertexShader->FindConstant(Names[Index]) : NULL) : PixelShader->FindConstant(Names[Index]);
+		const INT Rows = Index == 5 ? 4 : 1;
+		if( !Constant || Constant->Index + Rows > (bVertex ? MAX_VERTEX_CONSTANTS : MAX_PIXEL_CONSTANTS) )
+		{
+			return;
+		}
+		appMemcpy(HeightFog[Index],bVertex ? VertexConstants[Constant->Index] : PixelConstants[Constant->Index],Rows * 4 * sizeof(FLOAT));
+	}
+	HeightFogFrame = GFrameCounter;
+}
+
 UBOOL FSimpleGLDynamicRHI::PrepareSubstituteProgram()
 {
+	// (whether the level has height fog: the fog pass was seen in the last frames; when that changes, every binding
+	// is found again, with the fog or without it)
+	const UBOOL bFogNow = HeightFogFrame != 0 && GFrameCounter - HeightFogFrame <= 2;
+	if( bFogNow != bHeightFogOn )
+	{
+		bHeightFogOn = bFogNow;
+		SimpleBindings.Empty();
+		BindingsGeneration++;
+	}
 	if( PrepareSimpleProgram() != NULL )
 	{
 		return TRUE;
 	}
 	if( GOpenGLES2 )
 	{
+		NoteHeightFogPass();
 		if( PrepareNamedProgram() )
 		{
 			NumNamedDraws++;
