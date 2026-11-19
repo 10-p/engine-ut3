@@ -46,25 +46,23 @@ B11   calls   hover.*                     218  a Manta-like body landing: sidewa
 # Stage 5: the vehicles in the game. The random numbers are now drawn as on Windows (appRand, appFrand); a car
 # standing on uneven static meshes rocks on the reference and rests on the layer (C4: on these courses both take
 # the same throttle branch). What the courses still show:
-C1    courses drive-scorpion             50.3  a car with clamped tires braked to a stand: a few degrees apart after the brake, the turn that follows carries it on
-C1    courses drive-hellbender           45.2  as the Scorpion
-C1    courses drive-stealthbender        46.9  as the Scorpion, 6 degrees at the end
-C1    courses torlan-stealthbender       64.1  as the Scorpion
+C1    courses drive-scorpion             50.5  a car with clamped tires braked to a stand: a few degrees apart after the brake, the turn that follows carries it on
+C1    courses drive-hellbender           45.8  as the Scorpion
+C1    courses drive-stealthbender        46.6  as the Scorpion, 6 degrees at the end
+C1    courses torlan-stealthbender       64.3  as the Scorpion
 C3    courses drive-nemesis               7.7  the Nemesis' heading at the end, 2 degrees
-C2    courses drive-raptor               56.1  a hovering flier, chaotic in the original too (the reference 45 to 54 units from itself in three seconds of hover); the layer parts as it climbs
-C2    courses torlan-raptor             135.8  as on vCTF-Sandstorm
-C2    courses drive-fury                256.5  as the Raptor
-C9    courses cicada                    849.1  the Cicada lifting off from its hull and flown: the kick of roll as it lifts, then its flight
-C8    courses manta                    3099.0  a Manta driven fast onto a platform stops at an edge the reference rides over
-C8    courses nightshade                852.1  the Nightshade onto the platforms
-C8    courses darkwalker                384.8  the Darkwalker onto the platforms
-E1    courses hoverboard                213.2  the player on the hoverboard: 2 % of its way, 10 degrees at the end
+B11   courses drive-manta                63.9  the Manta equal for 8.5 s, then its jump while the hover wheels are pressed (1 % of the speed) and a hard landing on them
+C7    courses leviathan-viper            25.9  a Leviathan made into a factory's Viper: pushed out faster on the reference (B4), it rises higher, then rests 10 units higher on its springs where the layer's rests on its stops (B6)
+C9    courses cicada                    772.7  the Cicada lifting off from its hull and flown: the kick of roll as it lifts, then its flight
+C8    courses manta                    1971.3  a Manta driven fast onto a platform stops at an edge the reference rides over
+C8    courses nightshade                408.6  the Nightshade onto the platforms
+C8    courses darkwalker                151.7  the Darkwalker onto the platforms
+E1    courses hoverboard                213.0  the player on the hoverboard: 2 % of its way, 10 degrees at the end
 
 # Stage 6: ragdolls. Their masses and shapes are equal on both builds (the S lines). PhysX 3.4's unified height
 # field contacts press the light feet into terrain in the first step (the legacy ones do not, but cost the cars on
-# the same terrain: physics-closing.md, D1); the body then comes to lie some 20 units from the reference's.
-D1    ragdoll hips                       23.1  the hips, from standing and from a run: some 20 units from the reference's where they come to lie (the layer steady to 7 units)
-D1    ragdoll body                       60.0  any body, the cloth chain and the limbs: up to 60 units (the reference from itself 35)
+# the same terrain: physics-closing.md, D1); the hips come to lie within the reference's own spread, a limb not.
+D1    ragdoll body                       63.4  any body, the cloth chain and the limbs: up to 63 units (the reference from itself 30)
 
 # Stage 6: cloth (E6), now over PhysX 3.4's cloth solver: the CTF flags wave. The solvers differ: PhysX 2.7's
 # sheet of stiffness 1 stretches 3 % and sways under its own weight, PhysX 3.4's holds; a soft one sags and

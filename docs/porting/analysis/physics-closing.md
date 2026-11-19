@@ -41,9 +41,9 @@ Where the work stands; updated in the commit that moves it. The next item is the
   - B15 **closed (equal)**: PhysX 2.7 weighs a wheel as a cylinder about its suspension axis, not its axle
     (`masswheels`). Found by the same case: the layer's `NxVec3::operator[]` indexed from `x`'s own address,
     which the optimizer is free to break (it did: the case read zeros and NaNs); it indexes the object now.
-  - B14 **recorded**: PhysX 2.7.3's cooker turns a turned box of 23.95 to 25.36 units across (world box) into a
-    hull or a box by no rule found (`PHYSCALL_HULLBOX=1`: of 122 boxes the layer places 2 on the other side).
-    Bound: turned box brushes whose world box's longest side is 1,197 to 1,268 Unreal units.
+  - B14 **closed (equal)**, in stage 6: PhysX 2.7.3's cooker turns a turned box of 23.95 to 25.36 units across
+    into a hull or a box by its hull grower's own rules (the box it starts from, bevels, 35 planes: below, "the
+    world under it"); with those in PhysX 3.4's grower the search (`PHYSCALL_HULLBOX=1`, 124 lines) is equal.
   - A4 **closed**: on the library itself a wheel pair's share is free (`skid.clamped.four.wheels`: a wheel carries
     212 or 189 for gravity a hundred-thousandth off), which the spread of A2 now allows; the layer's share does not
     move with such a nudge (207.14, 207.13, 207.10). The 32-bit builds already do their floating point in SSE.
@@ -191,6 +191,57 @@ Where the work stands; updated in the commit that moves it. The next item is the
     then has the layer's shapes to one hull (3,453 convex and 153 boxes on static bodies against 3,452 and 153).
     Every course and ragdoll record before this was taken against a reference world without those shapes, so
     the courses and the ragdoll are measured again and their recorded bounds set anew.
+  - Measured again: the platform scripts came closer (the Manta 3,099 units to 1,106, the Nightshade 852 to 366,
+    the Darkwalker 385 to 150, the Cicada lifting off 849 to 764, the Fury 257 to 223); on vCTF-Sandstorm the
+    Cicada (142), Manta (65) and Raptor (98) parted from the first frames. Those are the vehicles whose game code
+    adds random forces (UTVehicleSimChopper's MaxRandForce, the air vehicles' jostle of 200 every frame they
+    hover slowly), and the harness's `rand` showed the two builds' random streams one draw apart right after the
+    vehicle is made. gdb on the layer named the draws: the weapon lockers' proximity check sets its next time
+    to `TimeSeconds + 0.15 + 0.1 * appFrand()` and draws again when the clock passes it, a float comparison on
+    the game's clock, no physics in it. The Windows builds were compiled with Epic's /fp:fast, which reorders such
+    sums, and the Linux build with strict SSE: a check falls a frame apart, the stream shifts by one, and every
+    random force after it differs. The Windows builds now use /fp:precise, the same arithmetic as the others.
+  - Three more causes, each found by tracing every draw (script Rand and FRand by function, the lockers, the
+    jostle) on both builds: the layer's run tree had kept compatibility level 1 from an earlier run and turned
+    every pawn's shadow off when the player entered a vehicle (an FRand each), so `run.sh` now runs both sides
+    at level 5 (-CompatScale=5); a player's character is made when its streamed textures are in, on a frame the
+    disk chose (the reference also strayed from itself between runs, the Raptor by 56 units), so the harness
+    finishes background loads and texture streaming every frame; and `FVector(appFrand(), appFrand(),
+    appFrand())`, the air vehicles' jostle, gets its three numbers in the other order on Linux (Visual C++
+    evaluates a call's arguments last to first, Clang on Unix first to last), so such draws are now made into
+    locals in Visual C++'s order (the jostle, a uniform vector distribution, a light environment's sample
+    points; the rule is in CLAUDE.md). With that the two builds draw the same numbers, the reference repeats
+    itself exactly, and the vCTF-Sandstorm courses come to: Cicada 141.8 units to 17.8, Raptor 98.3 to 31.2
+    (both pass), Manta 63.8 (equal to 0.05 for 8.5 s, then its jump while the hover wheels are pressed, 1 % of
+    the speed, and a hard landing on them: the wheel residuals of B6 and B11).
+  - The Leviathan made onto a factory's Viper went from 11 units to 26 with the reference's hulls restored, and
+    the world under it was the cause: of 6,493 rays down over 4,000 units around the factory (`probe`), 255 met
+    other heights on the two builds, the layer's within half a unit of the engine's own trace, the reference's
+    up to 105 units above it. The hulls a map asks for are now written out by the layer (`NXCOMPAT_HULLS=<file>`)
+    and cooked again on both libraries (physcall `hulls`, `tools/dev/physcall/hulls.py`): PhysX 3.4's copy of the
+    old hull grower lacked three of 2.7's rules, measured on single calls (`bevel`: wedges of every edge angle,
+    size and turn, needle pyramids, balls of 12 to 128 points) and now in `Thirdparty/PhysX34`. The box the grower
+    cuts from is the points' bounds grown by two and a half skins (it was the bounds: a hull did not grow past
+    its points where no face of it cut the box). Every edge whose faces meet at 60 degrees or less gets a plane
+    of its own along its bisector, grown by the skin, which cuts when it cuts enough (a sharp edge grown by the
+    skin otherwise reaches out by skin / sin(half its angle): 200 units on a rock of vCTF-Sandstorm). And the box
+    is cut by 35 planes at most, those that cut most first (it was 256). The single calls are equal but for an
+    edge of exactly 60 degrees, which 2.7 itself bevels or not by the wedge's size; of the 2,259 different hulls
+    of vCTF-Sandstorm 2,243 are equal within a tenth of a unit (1,013 before) and none is further apart than 9
+    units (35 were more than 25). With these rules the layer's own conditions on boxes did no work any more and
+    are gone: a turned box grown into a box up to 25.25 across, an upright box thinner than two skins, and the
+    check that a grown hull fits its points; the cooking cases stay equal and the search over turned boxes is
+    equal in all its 124 lines (it was two off): B14 is closed, its "no rule found" was the grower's missing
+    rules. Courses and ragdoll measured again on the new world.
+  - On the new world the certificate passes with 39 recorded exceptions (40 before). Around the factory's
+    Viper every ray within 600 units now meets the same height on both builds; of the 143 of 6,493 rays further
+    out that still differ, 122 meet the engine's own trace on the layer and not on the reference. The Leviathan
+    made into the Viper is not the world, then: it is pushed out of the Viper faster on the reference (B4),
+    rises 28 units, and comes to rest 10 units higher on its springs where the layer's rests on its stops (B6);
+    recorded under C7 (25.8 units). The Manta's course is recorded under B11 (63.8). The Raptor's and Fury's
+    hover (C2) and the ragdoll's hips (15.4 units, the reference from itself 16.4) now pass and are struck; the
+    other bounds are set to the new measurements, the platform scripts' much lower than before (the Manta 3,099
+    to 1,971).
 - For stage 6: at the ragdoll's first frame the reference's bodies move every way (the legs up at 71 and 49, the
   hips sideways at 26), the layer's all fall together at 35 to 40: the joints' first step on the animated pose,
   or the pose itself, is where to begin (`release`, a kinematic body made free, is equal).
@@ -226,7 +277,7 @@ or more.
 | B11 | `hover` | 30 / 35 (22 / 22) | A Manta-like body landing: straight is close, sideways and heavy ones roll over (A2); at rest, a push and a turn differ by up to 22 times in the turn's rate. |
 | B12 | `upright`, `flat` | 3 / 0 (1) | One joint case with a wide inertia; a hull thinner than two skins (A1 for two of them). |
 | B13 | Reports of a contact | | `sumFrictionForce` is never filled (the engine copies it into its impact record); `sumNormalForce` has the other sign than the library's. Found by the way, in no case yet. |
-| B14 | A box cooked large and turned | | Past about 25 across the 2.7 cooker gives a hull a little out of true; the layer's line misplaces 2 of 96. |
+| B14 | A box cooked large and turned | | Past about 25 across the 2.7 cooker gives a hull a little out of true; the layer's line misplaces 2 of 96. Closed: the grower's own rules (Progress). |
 | B15 | Mass of a body with wheels | | The Scorpion's inertia is 4 % and 2 % off on two axes (their sum is equal); under 1 % for the others. |
 
 ## C. The game (courses driven by the player: 7 of 17 outside 25 units or 2 % of the way, 2 degrees)
