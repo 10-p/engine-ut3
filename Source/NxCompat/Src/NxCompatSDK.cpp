@@ -357,18 +357,17 @@ bool NxCookConvexMesh( const NxConvexMeshDesc& Desc, NxStream& Stream )
 
 	// Points that span no volume along an axis (a brush that is a flat sheet, or a line): PhysX 2.7 makes a box
 	// about them, as far to each side of their middle as they are long, and a twentieth of their shortest side
-	// thick where they have no size (tools/dev/physcall, "flat"). A sheet thinner than two skins that is not to be
-	// grown by the skin (below) is given that thickness.
+	// thick where they have no size (tools/dev/physcall, "flat"). Points that are only thin are cooked as they are,
+	// as 2.7 does ("flat", the plain slabs).
 	PxBounds3 PointBounds = PxBounds3::empty();
 	for( NxU32 i=0; i<Desc.numVertices; i++ )
 	{
 		PointBounds.include( *(const PxVec3*)((const NxU8*)Desc.points + i * Desc.pointStrideBytes) );
 	}
 	const PxVec3 Size = PointBounds.getDimensions();
-	const PxReal Flat = 1.0e-6f, Thin = 2.0f * 0.025f;
+	const PxReal Flat = 1.0e-6f;
 	const int NumFlat = (Size.x <= Flat ? 1 : 0) + (Size.y <= Flat ? 1 : 0) + (Size.z <= Flat ? 1 : 0);
 	PxVec3 BoxCorners[8];
-	std::vector<PxVec3> Widened;
 	if( NumFlat == 3 )
 	{
 		NpReport( NXE_DB_WARNING, "no convex hull of points that are one point", __FILE__, __LINE__ );
@@ -398,27 +397,6 @@ bool NxCookConvexMesh( const NxConvexMeshDesc& Desc, NxStream& Stream )
 		PxDesc.points.stride = sizeof(PxVec3);
 		PxDesc.points.data = BoxCorners;
 		PointBounds = PxBounds3( Middle - Half, Middle + Half );
-	}
-	else if( !((Desc.flags & NX_CF_INFLATE_CONVEX) && GNp.CookingParams.skinWidth > 0.0f) && (Size.x < Thin || Size.y < Thin || Size.z < Thin) )
-	{
-		const PxVec3 Middle = PointBounds.getCenter();
-		PxVec3 Scale( 1.0f );
-		for( int Axis=0; Axis<3; Axis++ )
-		{
-			if( Size[Axis] < Thin )
-			{
-				Scale[Axis] = Thin / Size[Axis];
-			}
-		}
-		Widened.resize( Desc.numVertices );
-		for( NxU32 i=0; i<Desc.numVertices; i++ )
-		{
-			const PxVec3& Point = *(const PxVec3*)((const NxU8*)Desc.points + i * Desc.pointStrideBytes);
-			Widened[i] = Middle + (Point - Middle).multiply( Scale );
-		}
-		PxDesc.points.stride = sizeof(PxVec3);
-		PxDesc.points.data = &Widened[0];
-		PointBounds = PxBounds3( Middle - Size.multiply(Scale) * 0.5f, Middle + Size.multiply(Scale) * 0.5f );
 	}
 
 	// The 2.7 cooker grows a hull by its skin width when asked to (NX_CF_INFLATE_CONVEX, which the engine asks of
