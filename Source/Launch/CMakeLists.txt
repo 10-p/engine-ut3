@@ -30,15 +30,16 @@ function(ut3_game NAME GAMENAME)
   if(WIN32)
     # The icons (Epic's, by the numbers of Resources/resource.h: 119 the game's window, 112 the editor's as the
     # code asks for it, 120 as Epic's resource script names it; 1 is the game's again, so that it is the exe's own).
-    # The toolchain has no resource compiler: the resource file is written by tools/dev/mkres.py and given to the
-    # linker as it is.
+    # The toolchain has no resource compiler: the resource file (the icons and the dialog templates of
+    # Resources/PCLaunch.rc) is written by tools/dev/mkres.py and given to the linker as it is.
     set(_RES ${CMAKE_BINARY_DIR}/ut3-icons.res)
     if(NOT TARGET ut3-icons)
       add_custom_command(OUTPUT ${_RES}
         COMMAND python3 ${CMAKE_SOURCE_DIR}/tools/dev/mkres.py ${_RES}
+          --dialogs ${CMAKE_CURRENT_SOURCE_DIR}/Resources/PCLaunch.rc ${CMAKE_CURRENT_SOURCE_DIR}/Resources/resource.h
           1 ${CMAKE_CURRENT_SOURCE_DIR}/Resources/Envy.ico 112 ${CMAKE_CURRENT_SOURCE_DIR}/Resources/EnvyEditor.ico
           119 ${CMAKE_CURRENT_SOURCE_DIR}/Resources/Envy.ico 120 ${CMAKE_CURRENT_SOURCE_DIR}/Resources/EnvyEditor.ico
-        DEPENDS ${CMAKE_SOURCE_DIR}/tools/dev/mkres.py Resources/Envy.ico Resources/EnvyEditor.ico)
+        DEPENDS ${CMAKE_SOURCE_DIR}/tools/dev/mkres.py Resources/Envy.ico Resources/EnvyEditor.ico Resources/PCLaunch.rc Resources/resource.h)
       add_custom_target(ut3-icons DEPENDS ${_RES})
     endif()
     add_dependencies(${EXE} ut3-icons)

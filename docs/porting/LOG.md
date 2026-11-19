@@ -2208,3 +2208,11 @@ Where it stands (the certificate): 382 of 1,072 cases of single calls differ; te
 Scorpion is within a unit through its pull away and parts while it brakes; the three that fly hover at other
 heights from the moment their driver is in); the ragdoll's hips are up to 60 units apart.
 `docs/porting/analysis/physx-layer.md`, "The certificate" and "What is open".
+
+## The launcher's dialog templates
+
+The toolchain has no resource compiler, so `tools/dev/mkres.py` now writes the two `DIALOGEX` templates of
+`PCLaunch.rc` (`IDD_YESNO2ALL`, `IDD_YESNO2ALLCANCEL`) into the exe's resource file beside the icons, in the binary
+form a resource compiler gives them. The editor's and the game's "yes to all" prompts use them: with a default ini
+newer than the one generated from it and no `-unattended`, the Windows game asks "Your ini (...) file is outdated"
+with Yes, Yes to All, No and No to All under wine, where it showed a plain message box before.
