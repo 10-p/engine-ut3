@@ -1092,6 +1092,12 @@ void FSystemSettings::ApplySimpleTier()
 		bAllowSpeedTreeFronds		= GWorldDetailAsked.bAllowSpeedTreeFronds;
 		bAllowStaticDecals			= GWorldDetailAsked.bAllowStaticDecals;
 		bAllowDynamicDecals			= GWorldDetailAsked.bAllowDynamicDecals;
+		// (a dynamic light is a pass more over what it lights, which the tier draws with a program of its own:
+		// -SIMPLEDYNAMICLIGHTS keeps them as asked, else they stay off as the lowest bucket has them)
+		if( ParseParam(appCmdLine(),TEXT("SIMPLEDYNAMICLIGHTS")) )
+		{
+			bAllowDynamicLights = GWorldDetailAsked.bAllowDynamicLights;
+		}
 		MaxMultiSamples = 1;
 		GSimpleTierInEffect = TRUE;
 	}

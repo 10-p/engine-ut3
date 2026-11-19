@@ -690,6 +690,27 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	}
 }
 
+/**
+ * The mesh's transform to the screen, as the mobile programs take it (they compute Position * LocalToProjection):
+ * one computation for every program that draws a mesh, so that a pass drawn after the base pass meets its depth.
+ */
+static void SimpleLocalToProjection(const FLOAT* World,const FLOAT* ViewProjection,FLOAT* Product)
+{
+	for( INT Row=0; Row<4; Row++ )
+	{
+		for( INT Column=0; Column<4; Column++ )
+		{
+			FLOAT Sum = 0.0f;
+			for( INT Index=0; Index<4; Index++ )
+			{
+				Sum += World[Row * 4 + Index] * ViewProjection[Index * 4 + Column];
+			}
+			// (transposed: the shader computes Position * LocalToProjection)
+			Product[Column * 4 + Row] = Sum;
+		}
+	}
+}
+
 /** Whether a uniform's value differs from what the program holds; the held copy is brought up to date. */
 static inline UBOOL SimpleUniformDiffers(FLOAT* Held,const FLOAT* Value,INT NumFloats)
 {
@@ -775,19 +796,7 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 	if( Program->LocalToProjection >= 0 )
 	{
 		FLOAT Product[16];
-		for( INT Row=0; Row<4; Row++ )
-		{
-			for( INT Column=0; Column<4; Column++ )
-			{
-				FLOAT Sum = 0.0f;
-				for( INT Index=0; Index<4; Index++ )
-				{
-					Sum += World[Row * 4 + Index] * ViewProjection[Index * 4 + Column];
-				}
-				// (transposed: the shader computes Position * LocalToProjection)
-				Product[Column * 4 + Row] = Sum;
-			}
-		}
+		SimpleLocalToProjection(World,ViewProjection,Product);
 		GL.UniformMatrix4fv(Program->LocalToProjection,1,GL_FALSE,Product);
 	}
 	if( Program->LocalToWorldRotation >= 0 )
@@ -1099,6 +1108,30 @@ static const ANSICHAR GTreePixelText[] =
 	"uniform sampler2D TextureBase;\nvarying vec2 v_TexCoord;\nvarying vec3 v_Light;\nvarying float v_Clip;\n"
 	"void main()\n{\n\tvec4 Base = texture2D(TextureBase, v_TexCoord);\n\tif( Base.a < v_Clip ) { discard; }\n\tgl_FragColor = vec4(Base.rgb * v_Light, 1.0);\n}\n";
 
+// A dynamic light's pass on a mesh of the local vertex factory, for a light without static shadowing: what
+// PointLightPixelShader.usf and SpotLightPixelShader.usf say for the simplest of materials (its base texture as the
+// diffuse colour, the mesh's own normal): the light's colour times the angle to it and its radial falloff, and a
+// spot light's cone. Added to what the base pass drew, in the blend state the engine set.
+static const ANSICHAR GLightVertexText[] =
+	"attribute vec4 in_Position;\nattribute vec4 in_Normal;\nattribute vec2 in_TexCoord0;\n"
+	"uniform mat4 LocalToWorld;\nuniform mat4 u_localtoprojection;\nuniform vec4 LightPositionAndInvRadius;\n"
+	"varying vec2 v_TexCoord;\nvarying vec3 v_Normal;\nvarying vec3 v_LightVector;\n"
+	"void Main()\n{\n\tvec4 World = LocalToWorld * in_Position;\n\tgl_Position = in_Position * u_localtoprojection;\n\tv_TexCoord = in_TexCoord0;\n"
+	"\tv_Normal = (LocalToWorld * vec4(in_Normal.xyz / 127.5 - 1.0, 0.0)).xyz;\n"
+	"\tv_LightVector = (LightPositionAndInvRadius.xyz - World.xyz) * LightPositionAndInvRadius.w;\n}\n";
+#define SIMPLE_LIGHT_PIXEL(Uniforms,Cone) \
+	"uniform sampler2D TextureBase;\nuniform sampler2D TextureMask;\nuniform float u_alpharef;\nuniform float u_maskalpha;\n" \
+	"uniform vec4 LightColorAndFalloffExponent;\n" Uniforms \
+	"varying vec2 v_TexCoord;\nvarying vec3 v_Normal;\nvarying vec3 v_LightVector;\n" \
+	"void main()\n{\n\tfloat Distance = dot(v_LightVector, v_LightVector);\n\tif( Distance >= 1.0 ) { discard; }\n" \
+	"\tvec4 Base = texture2D(TextureBase, v_TexCoord);\n\tBase.a = mix(Base.a, texture2D(TextureMask, v_TexCoord).r, u_maskalpha);\n" \
+	"\tif( Base.a < u_alpharef ) { discard; }\n\tvec3 L = normalize(v_LightVector);\n" Cone \
+	"\tfloat Lit = max(dot(normalize(v_Normal), L), 0.0) * pow(1.0 - Distance, LightColorAndFalloffExponent.w) * Cone;\n" \
+	"\tgl_FragColor = vec4(Base.rgb * LightColorAndFalloffExponent.rgb * Lit, 0.0);\n}\n"
+static const ANSICHAR GPointLightPixelText[] = SIMPLE_LIGHT_PIXEL("", "\tfloat Cone = 1.0;\n");
+static const ANSICHAR GSpotLightPixelText[] = SIMPLE_LIGHT_PIXEL("uniform vec3 SpotDirection;\nuniform vec2 SpotAngles;\n",
+	"\tfloat Cone = clamp((dot(L, -SpotDirection) - SpotAngles.x) * SpotAngles.y, 0.0, 1.0);\n\tCone *= Cone;\n");
+
 /** The programs that draw a material on a vertex factory the mobile shaders have no like of; the first entries of the table. */
 enum ESimpleMaterialProgram
 {
@@ -1111,6 +1144,8 @@ enum ESimpleMaterialProgram
 	SMP_TreeLeafCard,
 	SMP_TreeLeafMesh,
 	SMP_TreeBillboard,
+	SMP_PointLight,
+	SMP_SpotLight,
 	SMP_Count
 };
 
@@ -1125,6 +1160,8 @@ static const FSimpleNamedSource GSimpleNamedSources[] =
 	{ TEXT("a tree's leaf card vertex factory"),		TEXT("a material"),		GTreeLeafCardVertexText,	GTreePixelText },
 	{ TEXT("a tree's leaf mesh vertex factory"),		TEXT("a material"),		GTreeLeafMeshVertexText,	GTreePixelText },
 	{ TEXT("a tree's billboard vertex factory"),		TEXT("a material"),		GTreeBillboardVertexText,	GTreePixelText },
+	{ TEXT("a point light's pass"),					TEXT("a material"),		GLightVertexText,			GPointLightPixelText },
+	{ TEXT("a spot light's pass"),						TEXT("a material"),		GLightVertexText,			GSpotLightPixelText },
 	{ TEXT("FSimpleElementVertexShader"),	TEXT("FSimpleElementPixelShader"),				GSimpleElementVertexText,	GSimpleElementPixelText },
 	{ TEXT("FSimpleElementVertexShader"),	TEXT("FSimpleElementGammaPixelShader"),			GSimpleElementVertexText,	GSimpleElementGammaPixelText },
 	{ TEXT("FSimpleElementVertexShader"),	TEXT("FSimpleElementMaskedGammaPixelShader"),	GSimpleElementVertexText,	GSimpleElementMaskedGammaPixelText },
@@ -1205,6 +1242,7 @@ FSimpleNamedProgram* FSimpleGLDynamicRHI::FindOrBuildNamedProgram(INT SourceInde
 		{
 			Program->Program = Object;
 			Program->PosFix = GL.GetUniformLocation(Object,"u_posfix");
+			Program->LocalToProjection = GL.GetUniformLocation(Object,"u_localtoprojection");
 			Program->Bgra = GL.GetUniformLocation(Object,"u_bgra");
 			Program->AlphaRef = GL.GetUniformLocation(Object,"u_alpharef");
 			Program->MaskAlpha = GL.GetUniformLocation(Object,"u_maskalpha");
@@ -1268,6 +1306,7 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding)
 	FMaterialSampler MaterialSamplers[10];
 	INT NumMaterialSamplers = 0;
 	Binding.Lit = 0.0f;
+	Binding.LocalToWorld = -1;
 	appMemzero( Binding.WeightMask, sizeof(Binding.WeightMask) );
 	appMemzero( Binding.LayerMap, sizeof(Binding.LayerMap) );
 	appMemzero( Binding.LayerPan, sizeof(Binding.LayerPan) );
@@ -1290,7 +1329,19 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding)
 		static const ANSICHAR* BaseNames[4] = { "TextureBase0", "TextureBase1", "TextureBase2", "TextureBase3" };
 		static const ANSICHAR* WeightNames[4] = { "TextureWeight0", "TextureWeight1", "TextureWeight2", "TextureWeight3" };
 		INT ProgramIndex = INDEX_NONE;
-		if( Material.NumTerrainLayers > 0 )
+		if( SimplePassFlags & SPF_LightPass )
+		{
+			// (a point or spot light without static shadowing, on a static mesh or BSP: the light passes of other
+			// meshes and lights are left out, as before)
+			if( BaseSampler && (Locations & (1 << GLSL_ATTRIB_Normal)) && VertexShader->FindConstant("LightPositionAndInvRadius")
+			&&	VertexShader->FindConstant("LocalToWorld") && !VertexShader->FindConstant("BoneMatrices")
+			&&	PixelShader->FindConstant("LightColorAndFalloffExponent") && appStrstr(PixelShader->TypeName,TEXT("FNoStaticShadowingPolicy")) )
+			{
+				ProgramIndex = PixelShader->FindConstant("SpotAngles") ? SMP_SpotLight : SMP_PointLight;
+				Binding.LocalToWorld = VertexShader->FindConstant("LocalToWorld")->Index;
+			}
+		}
+		else if( Material.NumTerrainLayers > 0 )
 		{
 			if( !VertexShader->FindConstant("InvMaxTesselationLevel_ZScale") )
 			{
@@ -1519,8 +1570,8 @@ UBOOL FSimpleGLDynamicRHI::PrepareNamedProgram()
 	{
 		return FALSE;
 	}
-	// (a material's base pass is found per material: which of its textures is the base one)
-	const FSimpleMaterialInfo* Material = (SimpleMaterial && PixelShader == SimplePixelShader && (SimplePassFlags & SPF_BasePass)) ? SimpleMaterial : NULL;
+	// (a material's base pass and its light passes are found per material: which of its textures is the base one)
+	const FSimpleMaterialInfo* Material = (SimpleMaterial && PixelShader == SimplePixelShader && (SimplePassFlags & (SPF_BasePass | SPF_LightPass))) ? SimpleMaterial : NULL;
 	const QWORD Key = ((QWORD)(PTRINT)State << 32) ^ (QWORD)(PTRINT)Material;
 	FSimpleNamedBinding* Binding = NamedBindings.Find(Key);
 	if( !Binding || Binding->VertexHash != VertexShader->CodeHash || Binding->PixelHash != PixelShader->CodeHash || Binding->Material != Material )
@@ -1583,6 +1634,12 @@ UBOOL FSimpleGLDynamicRHI::PrepareNamedProgram()
 	if( Program->LayerPan >= 0 )
 	{
 		GL.Uniform4fv(Program->LayerPan,4,Binding->LayerPan);
+	}
+	if( Program->LocalToProjection >= 0 && Binding->LocalToWorld >= 0 && Binding->LocalToWorld + 4 <= MAX_VERTEX_CONSTANTS )
+	{
+		FLOAT Product[16];
+		SimpleLocalToProjection(VertexConstants[Binding->LocalToWorld],VertexConstants[VSR_ViewProjMatrix],Product);
+		GL.UniformMatrix4fv(Program->LocalToProjection,1,GL_FALSE,Product);
 	}
 	for( INT FeedIndex=0; FeedIndex<Binding->Feeds.Num(); FeedIndex++ )
 	{

@@ -220,7 +220,14 @@ frame through them beside 1,300 through the mobile ones). Frame rates were not m
   out; while it is seen, the bindings take the fog). The mobile fog works in mediump, which on most phones is a
   16-bit float, and a world position or distance past 256 units does not fit it: the position and the distances
   are made highp in its text, and a card without highp in pixel shaders draws without the fog;
-- every pass of a dynamic light, projected and modulated shadows, distortion, the post-process chain, the
+- the passes of dynamic lights by default: the tier takes the lowest bucket's world detail, which has them off
+  (folded into the characters' light environments). With `-SIMPLEDYNAMICLIGHTS` they stay as the settings ask, and
+  a point or spot light without static shadowing draws its pass on static meshes and BSP with a program of its own
+  (the base texture as the diffuse colour, the mesh's normal, the light's radial falloff and a spot light's cone;
+  `SMP_PointLight`, `SMP_SpotLight`), placed with the same transform as the base pass so that the pass's depth test
+  meets it; a rocket's explosion lights DM-Deck's wall and pillars as the full renderer does, without its normal
+  maps and specular. Lights with static shadowing and lights on skinned meshes are still left out;
+- projected and modulated shadows, distortion, the post-process chain, the
   depth-only pass (1,400 draws a frame on DM-Deck: nothing is lost by it);
 - materials without a base texture whose colour is computed rather than a constant or a vector parameter (those
   two now draw: a white texture times the colour, the parameter's value read from the material's own register,

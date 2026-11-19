@@ -74,6 +74,8 @@ struct FSimpleNamedProgram
 	GLint	PosFix, Bgra, AlphaRef, MaskAlpha;
 	/** A material's program: whether a light map lights it, and a terrain's layers. */
 	GLint	Lit, WeightMask, LayerMap, LayerPan;
+	/** A light pass's: the transform the mobile programs draw the base pass with, so that its depth is theirs. */
+	GLint	LocalToProjection;
 	TArray<FSimpleNamedUniform> Uniforms;
 	/** The binding whose sampler units the program's sampler uniforms hold. */
 	const struct FSimpleNamedBinding* SamplersOf;
@@ -103,6 +105,8 @@ struct FSimpleNamedBinding
 	FLOAT	Lit;
 	/** A terrain's layers: each one's weight map channels, its mapping (u's and v's two factors) and its pan, plane and constant weight. */
 	FLOAT	WeightMask[16], LayerMap[16], LayerPan[16];
+	/** The vertex shader's LocalToWorld register, for a program that takes the base pass's transform (-1: none). */
+	SWORD	LocalToWorld;
 	TArray<FSimpleNamedFeed> Feeds;
 	TArray<FSimpleNamedFeed> Samplers;
 };
