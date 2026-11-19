@@ -181,6 +181,16 @@ Where the work stands; updated in the commit that moves it. The next item is the
     collision and attachment, valid bounds.
   - D5, E2 to E5 have no scripts yet (deaths of other kinds, props and impulses, placed joints, debris, the
     contact reports the game acts on); after E6.
+  - E8, the census (`tools/dev/phystest/census.sh`; the harness's `census` writes the scene's bodies, joints,
+    cloths and shapes by kind) found the reference at fault, not the layer: the retail packages' cached convex
+    hulls are cooked for NxQuickLoad, the reference build makes convex meshes without it, and every cached hull
+    failed, so its static meshes with simple collision had no rigid-body collision at all (vCTF-Sandstorm: 28
+    static bodies against the layer's 2,368, no convex or box shape among them; 1,643 "Could not create new
+    Shape"). The layer never read that cache (its SDK version makes it out of date) and cooks the hulls on load.
+    The engine now cooks the elements again when the first hull of cached data cannot be read; the reference
+    then has the layer's shapes to one hull (3,453 convex and 153 boxes on static bodies against 3,452 and 153).
+    Every course and ragdoll record before this was taken against a reference world without those shapes, so
+    the courses and the ragdoll are measured again and their recorded bounds set anew.
 - For stage 6: at the ragdoll's first frame the reference's bodies move every way (the legs up at 71 and 49, the
   hips sideways at 26), the layer's all fall together at 35 to 40: the joints' first step on the animated pose,
   or the pose itself, is where to begin (`release`, a kinematic body made free, is equal).
@@ -265,7 +275,7 @@ or more.
 
 ## The plan
 
-Seven stages. Each ends in a test that is run and kept; a stage is not left with an item of it open. The
+Eight stages. Each ends in a test that is run and kept; a stage is not left with an item of it open. The
 certificate is run whole at the end of every stage and its counts go into `physx-layer.md`, so a stage that
 breaks an earlier one shows at once.
 
@@ -330,6 +340,17 @@ against the same references; frame times of a vehicle match and a ragdoll pile b
 certificate once more, whole, on a clean tree; `physx-layer.md` rewritten as the description of a finished
 thing; the rows of `BLOCKERS.md` and `WORKLIST.md` removed.
 Exit: `certify-physics.py` ends with CERTIFIED, with the recorded exceptions (if any) printed under it.
+
+**Stage 8. The layer read again for rules, not cases.** Much of stages 2 to 5 was done before the closing rule
+above was set, and some of it after it only in part. Every behaviour the layer and the engine-ut3 changes in
+Thirdparty/PhysX34 add is read again and sorted: a general law (one rule over shapes, grounds and cases),
+or a condition on a shape, a ground, a kind of body, a size or a case. A condition stays only where no rule
+does the work and it was the last resort; then the reason is in its comment. One that a rule can replace is
+replaced; one that only fits the probe it was measured on is removed and what it fixed is recorded instead.
+Each change is judged by the whole certificate, which must stay as good (it may record more, as long as the
+game drives and falls as it did).
+Exit: a list in this file of what was kept and why, what was replaced, what was removed; the certificate
+CERTIFIED again.
 
 What is not known before it is done: how many items end as "recorded". Many will: what is left after the
 general rules is mostly the order and the residuals of the rewritten solver. The stages are in order of
