@@ -442,6 +442,7 @@ bool NxCookConvexMesh( const NxConvexMeshDesc& Desc, NxStream& Stream )
 {
 	if( !GNp.Cooking || !Desc.isValid() )
 	{
+		NpReport( NXE_DB_WARNING, "no convex hull of an invalid description", __FILE__, __LINE__ );
 		return false;
 	}
 	PxConvexMeshDesc PxDesc;
@@ -468,6 +469,7 @@ bool NxCookConvexMesh( const NxConvexMeshDesc& Desc, NxStream& Stream )
 	std::vector<PxVec3> Widened;
 	if( NumFlat == 3 )
 	{
+		NpReport( NXE_DB_WARNING, "no convex hull of points that are one point", __FILE__, __LINE__ );
 		return false;
 	}
 	if( NumFlat > 0 )
@@ -578,6 +580,9 @@ bool NxCookConvexMesh( const NxConvexMeshDesc& Desc, NxStream& Stream )
 		if( !GNp.Cooking->cookConvexMesh( PxDesc, Second, &Result ) || !CookedHullFits( Second, PointBounds ) )
 		{
 			// (points in one plane that is not along the axes, among others: PhysX 2.7 makes no hull of them either)
+			char Message[160];
+			snprintf( Message, sizeof(Message), "no convex hull of %u points, %g x %g x %g", Desc.numVertices, Size.x, Size.y, Size.z );
+			NpReport( NXE_DB_WARNING, Message, __FILE__, __LINE__ );
 			return false;
 		}
 		StoreCooked( Stream, NP_COOKED_CONVEX, 0, Second );
