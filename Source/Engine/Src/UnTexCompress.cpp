@@ -42,6 +42,82 @@ NV_ERROR_CODE CompressionCallback(const void *Data, size_t NumBytes, const MIPMa
 
 #endif
 
+/*-----------------------------------------------------------------------------
+	DXT encoding with rgbcx, where nvDXT is not built (UT3_WITH_NVDXT).
+-----------------------------------------------------------------------------*/
+
+#if !CONSOLE
+
+#include "rgbcx.h"
+
+/** rgbcx's highest quality level: the slowest, the closest to the source. */
+static const uint32_t DXTEncodeLevel = rgbcx::MAX_LEVEL;
+
+/**
+ * Appends a mip-level to a texture: colours (FColor, BGRA in memory, as nvDXT was given them) encoded as DXT1, DXT3
+ * or DXT5 by rgbcx. A level smaller than a block is stored as one block, with the edge texels repeated.
+ */
+void appAppendDXTMip(UTexture2D* Texture, const FColor* Colors, INT SizeX, INT SizeY, EPixelFormat Format)
+{
+	// (rgbcx's tables are made once, on the thread that encodes: the game thread)
+	static UBOOL bInitialized = FALSE;
+	if( !bInitialized )
+	{
+		rgbcx::init();
+		bInitialized = TRUE;
+	}
+	const INT BlocksX = Max(1, (SizeX + 3) / 4), BlocksY = Max(1, (SizeY + 3) / 4);
+	const INT BlockBytes = Format == PF_DXT1 ? 8 : 16;
+	FTexture2DMipMap* MipMap = new(Texture->Mips) FTexture2DMipMap;
+	MipMap->SizeX = Max(SizeX, 4);
+	MipMap->SizeY = Max(SizeY, 4);
+	MipMap->Data.Lock(LOCK_READ_WRITE);
+	BYTE* Dest = (BYTE*)MipMap->Data.Realloc(BlocksX * BlocksY * BlockBytes);
+	for( INT BlockY = 0; BlockY < BlocksY; BlockY++ )
+	{
+		for( INT BlockX = 0; BlockX < BlocksX; BlockX++ )
+		{
+			// (rgbcx reads RGBA, red first in memory)
+			BYTE Pixels[16 * 4];
+			for( INT Y = 0; Y < 4; Y++ )
+			{
+				for( INT X = 0; X < 4; X++ )
+				{
+					const FColor& Color = Colors[Min(BlockY * 4 + Y, SizeY - 1) * SizeX + Min(BlockX * 4 + X, SizeX - 1)];
+					BYTE* Pixel = &Pixels[(Y * 4 + X) * 4];
+					Pixel[0] = Color.R;
+					Pixel[1] = Color.G;
+					Pixel[2] = Color.B;
+					Pixel[3] = Color.A;
+				}
+			}
+			if( Format == PF_DXT5 )
+			{
+				rgbcx::encode_bc3_hq(DXTEncodeLevel, Dest, Pixels);
+			}
+			else if( Format == PF_DXT3 )
+			{
+				// (DXT3's alpha is four bits a texel, its colour block always has four colours)
+				for( INT Index = 0; Index < 16; Index += 2 )
+				{
+					const INT Low = (Pixels[Index * 4 + 3] * 15 + 127) / 255, High = (Pixels[(Index + 1) * 4 + 3] * 15 + 127) / 255;
+					Dest[Index / 2] = (BYTE)(Low | (High << 4));
+				}
+				rgbcx::encode_bc1(DXTEncodeLevel, Dest + 8, Pixels, false, false);
+			}
+			else
+			{
+				// (three-colour blocks, without the transparent black: alpha is not used)
+				rgbcx::encode_bc1(DXTEncodeLevel, Dest, Pixels, true, false);
+			}
+			Dest += BlockBytes;
+		}
+	}
+	MipMap->Data.Unlock();
+}
+
+#endif
+
 /**
  * Shared compression functionality. 
  */
@@ -398,7 +474,7 @@ static void GenerateMips2D(UTexture2D* Texture)
 
 void UTexture2D::Compress()
 {
-#if _MSC_VER && !CONSOLE && UT3_WITH_NVDXT
+#if !CONSOLE
 	Super::Compress();
 
 	switch( Format )
@@ -548,8 +624,10 @@ void UTexture2D::Compress()
 			PixelFormat = PF_DXT3;
 		}
 
+#if _MSC_VER && UT3_WITH_NVDXT
 		nvTextureFormats	TextureFormat	= PixelFormat == PF_DXT1 ? kDXT1 : PixelFormat == PF_DXT3 ? kDXT3 : kDXT5;
 		UBOOL				bIsNormalMap	= (CompressionSettings == TC_Normalmap) || (CompressionSettings == TC_NormalmapAlpha);
+#endif
 
 		// We need to flush all rendering commands before we can modify a textures' mip array.
 		if( Mips.Num() )
@@ -597,6 +675,7 @@ void UTexture2D::Compress()
 				FreeSourceData = TRUE;
 			}
 
+#if _MSC_VER && UT3_WITH_NVDXT
 			// Constructor fills in default data for CompressionOptions.
 			nvCompressionOptions nvOptions; 
 			nvOptions.mipMapGeneration		= kNoMipMaps;
@@ -619,6 +698,9 @@ void UTexture2D::Compress()
 				&nvOptions,					// compression options
 				CompressionCallback			// callback
 				);
+#else
+			appAppendDXTMip(this, SourceData, DestSizeX, DestSizeY, PixelFormat);
+#endif
 
 			// Once we've created mip-maps down to 1x1, we're done.
 			if(DestSizeX == 1 && DestSizeY == 1)

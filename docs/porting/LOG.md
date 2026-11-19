@@ -2268,3 +2268,27 @@ installer; 3.5 SP1 carries it), and 2.0 and 3.5 install only in a 32-bit wine pr
 (wow64 mode) cannot make: in a 64-bit prefix the 3.5 installer leaves type libraries and no runtime. The 2013 tool
 asks for 4.0, which installs in a 64-bit prefix.
 
+## Lighting builds made no texture light-maps
+
+The owner saw a lighting build finish quickly, with the BSP left without light-maps. DM-Deck in the Linux editor,
+Build > Lighting with BSP and static meshes ticked: 658 lights, 6,414 mappings (1,592 of them BSP surfaces from 94
+model components), the texture mappings computed in full (1.37 million texels, 17,800 light passes into light-maps),
+and "0.00 seconds encoding lightmaps". `FLightMap2D::AllocateLightMap`, the pending light-map textures and
+`FinishEncoding` were compiled only with nvDXT (`_MSC_VER && !CONSOLE && UT3_WITH_NVDXT`), NVIDIA's binary DXT
+library, which no build of ours has: every texture light-map was dropped as it was made. The BSP has only texture
+light-maps; static meshes are mostly vertex-lit, which is why they looked right. Texture import compressed nothing
+either (`UTexture2D::Compress`, the same guard).
+
+Both now run off consoles, as Epic had them, and where nvDXT is not built the blocks are encoded by rgbcx
+(`Thirdparty/rgbcx`, `tools/dev/vendor-rgbcx.sh`: Richard Geldreich's BC1-5 encoder from bc7enc_rdo, MIT or public
+domain), at its highest level (18). Chosen for quality: its author's benchmarks put its top level a little above
+icbc's high-quality mode (the encoder NVIDIA Texture Tools uses), and above libsquish and AMD's Compressonator;
+crunch, by the same author, is older and made for its own rate-distortion format. DXT1 allows three-colour blocks
+without transparent black, DXT5 uses its high-quality alpha, DXT3 is rgbcx's four-colour block with four-bit alpha.
+DM-Deck's lighting build now spends 24 s of its 36 encoding light-maps. The build logs what it gathered
+("Static lighting: ... lights, ... mappings to build; BSP: ...").
+
+After a build the editor checks the map and updated its progress window once an actor, each update with
+`wxSafeYield`, which on GTK disables and enables every window and repaints them: minutes on DM-Deck on the private X
+server, where the views draw with software OpenGL. The window is now brought up to date at most ten times a second.
+

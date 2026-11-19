@@ -14,7 +14,7 @@ option(UT3_WEB_PHYSX_SIMD "PhysX in the web build uses its SSE2 vector code, thr
 option(UT3_WITH_PHYSX3 "Physics on PhysX 3.4 from source (Thirdparty/PhysX34) behind the engine's PhysX 2 calls (Source/NxCompat)" OFF)
 option(UT3_WITH_SPEEDTREE "SpeedTree trees (the SpeedTreeRT 4.1 runtime, from source in Thirdparty/SpeedTree)" ON)
 option(UT3_WITH_FACEFX "FaceFX facial animation (the FaceFX SDK 1.74, from source in Thirdparty/FaceFX)" ON)
-option(UT3_WITH_NVDXT  "nvDXT texture compression for light building and texture import (Windows only; binary library)" OFF)
+option(UT3_WITH_NVDXT  "nvDXT texture compression for light building and texture import instead of the engine's own DXT encoder (Windows only; binary library)" OFF)
 option(UT3_WITH_GL     "OpenGL renderer (needs UT3_WITH_SDL2)" OFF)
 option(UT3_WITH_SDL2   "Window and input on SDL 2 (the client of the builds that are not Windows)" OFF)
 option(UT3_WITH_EDITOR_COMMANDLETS "Editor package without its UI: script compiler, cooker and the other commandlets" ON)

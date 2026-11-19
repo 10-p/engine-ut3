@@ -127,7 +127,7 @@ struct FLightMapCoefficients
  * An allocation of a region of light-map texture to a specific light-map.
  */
 
-#if _MSC_VER && !CONSOLE && UT3_WITH_NVDXT
+#if !CONSOLE
 struct FLightMapAllocation
 {
 	FLightMap2D* LightMap;
@@ -141,7 +141,12 @@ struct FLightMapAllocation
 	UMaterialInterface* Material;
 };
 
+#if _MSC_VER && UT3_WITH_NVDXT
 extern NV_ERROR_CODE CompressionCallback(const void *Data, size_t NumBytes, const MIPMapData * MipMapData, void * UserData );
+#else
+// (the engine's own DXT encoder, UnTexCompress.cpp)
+extern void appAppendDXTMip(UTexture2D* Texture, const FColor* Colors, INT SizeX, INT SizeY, EPixelFormat Format);
+#endif
 
 /**
  * A light-map texture which has been partially allocated, but not yet encoded.
@@ -324,6 +329,7 @@ struct FLightMapPendingTexture: FTextureLayout
 				UINT MipSizeY = Max(GPixelFormats[Texture->Format].BlockSizeY,Texture->SizeY >> MipIndex);
 
 				// Compress this mip-level.
+#if _MSC_VER && UT3_WITH_NVDXT
 				nvCompressionOptions nvOptions; 
 				nvOptions.mipMapGeneration		= kNoMipMaps;
 				nvOptions.textureType			= kTextureTypeTexture2D;
@@ -346,6 +352,16 @@ struct FLightMapPendingTexture: FTextureLayout
 					&nvOptions,						// compression options
 					CompressionCallback				// callback
 					);
+#elif COMPRESS_LIGHTMAPS
+				appAppendDXTMip(Texture, &MipData(MipIndex)(0), MipSizeX, MipSizeY, PF_DXT1);
+#else
+				FTexture2DMipMap* MipMap = new(Texture->Mips) FTexture2DMipMap;
+				MipMap->SizeX = MipSizeX;
+				MipMap->SizeY = MipSizeY;
+				MipMap->Data.Lock(LOCK_READ_WRITE);
+				appMemcpy(MipMap->Data.Realloc(MipSizeX * MipSizeY * sizeof(FColor)), &MipData(MipIndex)(0), MipSizeX * MipSizeY * sizeof(FColor));
+				MipMap->Data.Unlock();
+#endif
 			}
 
 			// Update the texture resource.
@@ -385,7 +401,7 @@ FLightMap2D* FLightMap2D::AllocateLightMap(UObject* LightMapOuter,FLightMapData2
 		return NULL;
 	}
 
-#if _MSC_VER && !CONSOLE && UT3_WITH_NVDXT
+#if !CONSOLE
 	FLightMapAllocation* Allocation = new(PendingLightMaps) FLightMapAllocation;
 	Allocation->Material = Material;
 	Allocation->Outer = LightMapOuter->GetOutermost();
@@ -490,13 +506,13 @@ FLightMap2D* FLightMap2D::AllocateLightMap(UObject* LightMapOuter,FLightMapData2
 #endif
 }
 
-#if _MSC_VER && !CONSOLE && UT3_WITH_NVDXT
+#if !CONSOLE
 IMPLEMENT_COMPARE_POINTER(FLightMapAllocation,UnLightMap,{ return Max(B->SizeX,B->SizeY) - Max(A->SizeX,A->SizeY); });
 #endif
 
 void FLightMap2D::FinishEncoding()
 {
-#if _MSC_VER && !CONSOLE && UT3_WITH_NVDXT
+#if !CONSOLE
 	GWarn->BeginSlowTask(TEXT("Encoding light-maps"),FALSE);
 
 	UINT PackedLightAndShadowMapTextureSize = GWorld->GetWorldInfo()->PackedLightAndShadowMapTextureSize;

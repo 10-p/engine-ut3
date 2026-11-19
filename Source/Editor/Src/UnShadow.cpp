@@ -42,6 +42,7 @@ FStaticLightingSystem::FStaticLightingSystem(const FLightingBuildOptions& InOpti
 	}
 
 	// Gather static lighting info from actor components.
+	INT NumModelComponents = 0, NumUnshadowedModelComponents = 0, NumModelNodes = 0, NumBSPMappings = 0;
 	for( INT LevelIndex=0; LevelIndex<GWorld->Levels.Num(); LevelIndex++ )
 	{
 		ULevel* const Level = GWorld->Levels(LevelIndex);
@@ -57,7 +58,15 @@ FStaticLightingSystem::FStaticLightingSystem(const FLightingBuildOptions& InOpti
 			UModelComponent* ModelComponent = Level->ModelComponents(ComponentIndex);
 			if( ModelComponent )
 			{
+				const INT MappingsBefore = Mappings.Num();
 				AddPrimitiveStaticLightingInfo(ModelComponent,bBuildBSPLighting);
+				NumModelComponents++;
+				NumUnshadowedModelComponents += ModelComponent->HasStaticShadowing() ? 0 : 1;
+				for( INT ElementIndex = 0; ElementIndex < ModelComponent->GetElements().Num(); ElementIndex++ )
+				{
+					NumModelNodes += ModelComponent->GetElements()(ElementIndex).Nodes.Num();
+				}
+				NumBSPMappings += Mappings.Num() - MappingsBefore;
 			}
 		}
 
@@ -84,6 +93,9 @@ FStaticLightingSystem::FStaticLightingSystem(const FLightingBuildOptions& InOpti
 			}
 		}
 	}
+
+	debugf(TEXT("Static lighting: %i lights, %i meshes, %i mappings to build; BSP: %i of the mappings, from %i model components (%i nodes, %i components without static shadowing)"),
+		Lights.Num(), Meshes.Num(), Mappings.Num(), NumBSPMappings, NumModelComponents, NumModelNodes, NumUnshadowedModelComponents);
 
 	// Prepare the aggregate mesh for raytracing.
 	AggregateMesh.PrepareForRaytracing();

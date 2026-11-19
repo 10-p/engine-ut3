@@ -156,6 +156,13 @@ if(WIN32 AND UT3_WITH_PHYSX2)
   message(STATUS "PhysX 2 for the reference build: ${UT3_PHYSX2_VERSION}")
 endif()
 
+# rgbcx (bc7enc_rdo's BC1-5 encoder, MIT or public domain; tools/dev/vendor-rgbcx.sh): the DXT encoder of texture
+# import and light-map building where nvDXT is not built (UT3_WITH_NVDXT), at its highest quality level.
+add_library(rgbcx STATIC rgbcx/rgbcx.cpp)
+target_include_directories(rgbcx PUBLIC rgbcx)
+target_link_libraries(rgbcx PRIVATE ut3_thirdparty_settings)
+set_target_properties(rgbcx PROPERTIES CXX_STANDARD 14 CXX_STANDARD_REQUIRED ON)
+
 # The texture encoders of the OpenGL renderer's S3TC transcoding (a graphics card that reads no S3TC: phones):
 # etcpak and ARM's astc-encoder, their codec sources (tools/dev/vendor-texencoders.sh) behind
 # texencoders/texencoders.h. Each picks its vector code from the compiler's target macros; the web build gives
