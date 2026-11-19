@@ -39,6 +39,9 @@ VEHICLES = ['scorpion', 'hellbender', 'stealthbender', 'goliath', 'nemesis', 'pa
             'nightshade', 'manta', 'viper', 'scavenger', 'darkwalker', 'raptor', 'cicada', 'fury']
 COURSE_FROM = 3.2       # seconds: the vehicle is made at 3.0
 COURSE_SETS = ['drive', 'torlan']   # drive-<vehicle>.txt (vCTF-Sandstorm, short) and torlan-<vehicle>.txt (WAR-Torlan, long)
+# The older scripts by a vehicle factory of vCTF-Sandstorm, driven by the script (the hoverboard by the player):
+# a vehicle made onto another, a Cicada lifting off its hull, hover vehicles onto platforms at speed, the board.
+OLDER_COURSES = ['leviathan-viper', 'cicada', 'manta', 'nightshade', 'darkwalker', 'hoverboard']
 COURSE_APART, COURSE_SHARE, COURSE_HEADING = 25.0, 0.02, 2.0
 HIPS_APART, BODY_APART = 10.0, 30.0
 RECORDED = os.path.join(REPO, 'tools', 'dev', 'physics-recorded.txt')
@@ -75,11 +78,12 @@ def recorded_for(part, name, size):
             e.past.append('%s %.4g' % (name, size))
     return None
 
-def print_recorded():
-    if not GRECORDED:
+def print_recorded(parts):
+    judged = [e for e in GRECORDED if e.part in parts]
+    if not judged:
         return
     print('recorded exceptions (tools/dev/physics-recorded.txt; the bound, the worst case now, how many it covers)')
-    for e in GRECORDED:
+    for e in judged:
         state = 'PAST ITS BOUND: ' + ', '.join(e.past[:3]) if e.past else ('covers nothing now: strike it' if not e.covered else '')
         bound = 'any' if e.bound == float('inf') else '%g' % e.bound
         print('  %-5s %-7s %-30s %6s %8.4g %4d   %s%s' % (e.item, e.part, e.pattern, bound, e.worst, e.covered, e.what, ('  ' + state) if state else ''))
@@ -131,14 +135,14 @@ def calls(keep):
         print('  (%s more cases are equal only within what the library itself leaves undetermined)' % spread.group(1))
     return motion + reports == 0
 
-def bodies(name, side):
+def bodies(name, side, older=False):
     rows = {}
     path = os.path.join(RECORDS, '%s-%s.log' % (name, side))
     if not os.path.exists(path):
         return rows
     for line in open(path, errors='replace'):
         t = line.split()
-        if len(t) >= 13 and t[0] == 'B' and t[3] == 'A' and float(t[2]) >= COURSE_FROM:
+        if len(t) >= 13 and t[0] == 'B' and t[3] == 'A' and float(t[2]) >= (1.0 if older else COURSE_FROM):
             rows[int(t[1])] = [float(x) for x in t[4:13]]
     return rows
 
@@ -151,15 +155,18 @@ def courses(keep):
     print('  reference from itself started a tenth of a unit away, whichever is most; %g degrees at the end, or the reference\'s own)' % COURSE_HEADING)
     print('  %-14s %7s %9s %7s %9s %9s %9s   %s' % ('vehicle', 'way', 'furthest', 'share', 'own', 'heading', 'own', ''))
     passed = True
-    for vehicle, name in [(v, s + '-' + v) for s in COURSE_SETS for v in VEHICLES]:
+    for vehicle, name in [(v, s + '-' + v) for s in COURSE_SETS for v in VEHICLES] + [(n, n) for n in OLDER_COURSES]:
         if name.startswith('torlan-') and vehicle == VEHICLES[0]:
             print('  (the same on the plain of WAR-Torlan: longer, faster, with landings)')
+        if name == OLDER_COURSES[0]:
+            print('  (the older scripts by a vehicle factory of vCTF-Sandstorm, from the moment the vehicle is made)')
+        older = name in OLDER_COURSES
         if not keep:
             for side in ('px', 'ref', 'refn'):
-                run(['tools/dev/phystest/run.sh', side, name], {'PHYSTEST_CLIENT': '1'})
-        ref, px, refn = bodies(name, 'ref'), bodies(name, 'px'), bodies(name, 'refn')
+                run(['tools/dev/phystest/run.sh', side, name], {'PHYSTEST_CLIENT': '1' if (not older or name == 'hoverboard') else '0'})
+        ref, px, refn = bodies(name, 'ref', older), bodies(name, 'px', older), bodies(name, 'refn', older)
         frames = sorted(set(ref) & set(px))
-        if len(frames) < 100 or len(frames) < 0.9 * max(len(ref), len(px)):
+        if len(frames) < (50 if older else 100) or len(frames) < 0.9 * max(len(ref), len(px)):
             print('  %-14s no record of both builds (%d and %d frames)' % (vehicle, len(ref), len(px)))
             passed = False
             continue
@@ -241,7 +248,7 @@ def main():
             return 2
         results.append((part, known[part](keep)))
         print()
-    print_recorded()
+    print_recorded(parts)
     print('physics as the reference: %s (%s)' % ('CERTIFIED' if all(ok for _, ok in results) else 'NOT CERTIFIED',
         ', '.join('%s %s' % (part, 'pass' if ok else 'fail') for part, ok in results)))
     if GRECORDED and all(ok for _, ok in results):
