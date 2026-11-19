@@ -1931,14 +1931,14 @@ static void CaseSliver()
 	whether the volume collides.
 -----------------------------------------------------------------------------*/
 
-static void CookFlat( const char* Name, const NxVec3* Points, int NumPoints )
+static void CookFlat( const char* Name, const NxVec3* Points, int NumPoints, bool bPlain = false )
 {
 	NxConvexMeshDesc Desc;
 	Desc.numVertices = NumPoints;
 	Desc.pointStrideBytes = sizeof(NxVec3);
 	Desc.points = Points;
-	// (the engine's flags for a brush or a mesh's hull)
-	Desc.flags = NX_CF_COMPUTE_CONVEX | NX_CF_USE_UNCOMPRESSED_NORMALS | NX_CF_INFLATE_CONVEX;
+	// (the engine's flags for a brush or a mesh's hull; plain: for the hull data of its own traces, not grown)
+	Desc.flags = bPlain ? NX_CF_COMPUTE_CONVEX : NX_CF_COMPUTE_CONVEX | NX_CF_USE_UNCOMPRESSED_NORMALS | NX_CF_INFLATE_CONVEX;
 	FMemoryStream Data;
 	const bool bCooked = COOKING(NxCookConvexMesh)( Desc, Data );
 	printf( "flat.%s.cooked 0 %d\n", Name, bCooked ? 1 : 0 );
@@ -2039,6 +2039,25 @@ static void CaseFlat()
 		NxVec3( -2.56f, 1.0f, -0.32f ), NxVec3( 2.56f, 1.0f, -0.32f ), NxVec3( 2.56f, 1.0f, 0.32f ), NxVec3( -2.56f, 1.0f, 0.32f ),
 	};
 	CookFlat( "box", Box, 8 );
+	// the same cooked plain, as the engine cooks its own trace data (FKConvexElem::GenerateHullData), and slabs
+	// thinner and thicker than two skins
+	CookFlat( "plain.sheet", Sheet, 8, true );
+	CookFlat( "plain.thin", Thin, 8, true );
+	CookFlat( "plain.line", Line, 4, true );
+	CookFlat( "plain.box", Box, 8, true );
+	static const float Slabs[] = { 0.002f, 0.01f, 0.03f, 0.049f, 0.051f, 0.08f };
+	static const char* SlabNames[] = { "plain.slab002", "plain.slab010", "plain.slab030", "plain.slab049", "plain.slab051", "plain.slab080" };
+	for( int s=0; s<6; s++ )
+	{
+		NxVec3 Slab[8];
+		for( int i=0; i<8; i++ )
+		{
+			Slab[i] = Box[i];
+			Slab[i].y = Box[i].y > 0.0f ? 0.5f * Slabs[s] : -0.5f * Slabs[s];
+		}
+		CookFlat( SlabNames[s], Slab, 8, true );
+		CookFlat( SlabNames[s] + 6, Slab, 8 );
+	}
 }
 
 /*-----------------------------------------------------------------------------
@@ -5231,8 +5250,57 @@ static void CaseSleep()
 	(NXCOMPAT_HULLS=<file> on a game run: one line per hull, its flags, skin width and points). Per hull, in the
 	file's order: how many vertices and triangles the hull has, and how far it reaches along 168 directions (the
 	six axes and 162 spread over the sphere), which hulls.py compares between two libraries and with the points
-	themselves. Without the variable the case prints nothing.
+	themselves, and whether the engine would make a box shape of it. Without the variable the case prints nothing.
 -----------------------------------------------------------------------------*/
+
+// The engine's test for a hull it makes a box shape instead (RepresentConvexAsBox, UnNovodexGeomUtils.cpp): eight
+// vertices, twelve triangles whose normals fall in three orthogonal pairs, to a thousandth of a radian.
+static bool HullIsBox( NxConvexMesh* Mesh )
+{
+	const NxReal Eps = 0.001f, Same = 1.0f - 0.5f * Eps * Eps;
+	if( Mesh->getCount( 0, NX_ARRAY_VERTICES ) != 8 || Mesh->getCount( 0, NX_ARRAY_TRIANGLES ) != 12 )
+	{
+		return false;
+	}
+	const NxU8* Verts = (const NxU8*)Mesh->getBase( 0, NX_ARRAY_VERTICES );
+	const NxU8* Tris = (const NxU8*)Mesh->getBase( 0, NX_ARRAY_TRIANGLES );
+	const NxU32 VStride = Mesh->getStride( 0, NX_ARRAY_VERTICES ), TStride = Mesh->getStride( 0, NX_ARRAY_TRIANGLES );
+	const bool Short = Mesh->getFormat( 0, NX_ARRAY_TRIANGLES ) == NX_FORMAT_SHORT;
+	NxVec3 Normal[3];
+	int Found = 0, Count[3] = { 0, 0, 0 }, Anti[3] = { 0, 0, 0 };
+	for( int t=0; t<12; t++ )
+	{
+		NxU32 Index[3];
+		for( int k=0; k<3; k++ )
+		{
+			Index[k] = Short ? ((const NxU16*)( Tris + t * TStride ))[k] : ((const NxU32*)( Tris + t * TStride ))[k];
+		}
+		const NxVec3& A = *(const NxVec3*)( Verts + Index[0] * VStride );
+		const NxVec3& B = *(const NxVec3*)( Verts + Index[1] * VStride );
+		const NxVec3& C = *(const NxVec3*)( Verts + Index[2] * VStride );
+		NxVec3 N;
+		N.cross( B - A, C - A );
+		N.normalize();
+		int j;
+		for( j=0; j<Found; j++ )
+		{
+			const NxReal Proj = N.dot( Normal[j] );
+			if( Proj > Same ) { Count[j]++; break; }
+			if( Proj < -Same ) { Anti[j]++; break; }
+		}
+		if( j == Found )
+		{
+			if( Found >= 3 )
+			{
+				return false;
+			}
+			Normal[Found] = N;
+			Count[Found++]++;
+		}
+	}
+	return Found == 3 && Count[0] == 2 && Count[1] == 2 && Count[2] == 2 && Anti[0] == 2 && Anti[1] == 2 && Anti[2] == 2
+		&& NxMath::abs( Normal[0].dot( Normal[1] ) ) <= Eps && NxMath::abs( Normal[1].dot( Normal[2] ) ) <= Eps && NxMath::abs( Normal[2].dot( Normal[0] ) ) <= Eps;
+}
 
 static void CaseHulls()
 {
@@ -5303,6 +5371,7 @@ static void CaseHulls()
 			const NxVec3& P = *(const NxVec3*)( Verts + v * Stride );
 			printf( "hulls.%d.v%u 0 %.4f %.4f %.4f\n", h, (unsigned)v, P.x, P.y, P.z );
 		}
+		printf( "hulls.%d.box 0 %d\n", h, HullIsBox( Mesh ) ? 1 : 0 );
 		GSdk->releaseConvexMesh( *Mesh );
 	}
 	free( Points );

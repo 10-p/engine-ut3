@@ -45,6 +45,14 @@
 	                                                 bodies under KillZ; reports: contact reports the game was given
 	                                                 since the start, and the sum of their normal forces)
 	                                               K <frame> static|kinematic|moving <shapes by NxShapeType 0-7>
+	                                               H <frame> cached <n> recooked <n> cooked <n>   (sets of hulls
+	                                                 made from cached data as it is, cooked again because it
+	                                                 could not be read, cooked without any)
+	                                               and, once "census pairs" ran, R <frame> <class> <class> <n>:
+	                                                 the reports by the classes of the pair's two actors
+	  census pairs                                 from here on, count the contact reports by the pair's classes
+	  census shapes                                every body that does not move: S <frame> static|kinematic
+	                                                 <actor> <component> <shapes by NxShapeType 0-7> <x> <y> <z>
 	  quit                                         end the run
 	'#' starts a comment.
 
@@ -473,6 +481,37 @@ static void PhysTestRun( FPhysTestCommand& Command )
 		PhysTestWrite( FString::Printf( TEXT("X %i rand %i"), GPhysTestFrame, appRand() ) );
 	}
 #if WITH_NOVODEX
+	else if( T(0) == TEXT("census") && T.Num() >= 2 && T(1) == TEXT("pairs") )
+	{
+		// from here on the contact reports are also counted by the classes of the two actors (census-detail.txt)
+		extern UBOOL GPhysContactPairsOn;
+		GPhysContactPairsOn = TRUE;
+	}
+	else if( T(0) == TEXT("census") && T.Num() >= 2 && T(1) == TEXT("shapes") )
+	{
+		// every body that does not move: its actor and component, its shapes by kind (NxShapeType 0-7)
+		NxScene* nScene = (GWorld && GWorld->RBPhysScene) ? GWorld->RBPhysScene->GetNovodexPrimaryScene() : NULL;
+		for( NxU32 i=0; nScene && i<nScene->getNbActors(); i++ )
+		{
+			NxActor* nActor = nScene->getActors()[i];
+			if( nActor->isDynamic() && !nActor->readBodyFlag( NX_BF_KINEMATIC ) )
+			{
+				continue;
+			}
+			URB_BodyInstance* Body = (URB_BodyInstance*)nActor->userData;
+			UPrimitiveComponent* Component = Body ? Body->OwnerComponent : NULL;
+			AActor* Owner = Component ? Component->GetOwner() : NULL;
+			INT Kinds[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+			for( NxU32 j=0; j<nActor->getNbShapes(); j++ )
+			{
+				Kinds[ Min<INT>( nActor->getShapes()[j]->getType(), 7 ) ]++;
+			}
+			const NxVec3 P = nActor->getGlobalPosition() * P2UScale;
+			PhysTestWrite( FString::Printf( TEXT("S %i %s %s %s %i %i %i %i %i %i %i %i %.0f %.0f %.0f"), GPhysTestFrame, nActor->isDynamic() ? TEXT("kinematic") : TEXT("static"),
+				Owner ? *Owner->GetName() : TEXT("None"), Component ? *Component->GetName() : TEXT("None"),
+				Kinds[0], Kinds[1], Kinds[2], Kinds[3], Kinds[4], Kinds[5], Kinds[6], Kinds[7], P.x, P.y, P.z ) );
+		}
+	}
 	else if( T(0) == TEXT("census") )
 	{
 		// What the physics holds (census.txt): its bodies, those that move (not kinematic), those of them awake,
@@ -519,6 +558,14 @@ static void PhysTestRun( FPhysTestCommand& Command )
 					Line += FString::Printf( TEXT(" %i"), Shapes[Kind][Type] );
 				}
 				PhysTestWrite( Line );
+			}
+			extern INT GPhysHullSets[3];
+			PhysTestWrite( FString::Printf( TEXT("H %i cached %i recooked %i cooked %i"), GPhysTestFrame, GPhysHullSets[0], GPhysHullSets[1], GPhysHullSets[2] ) );
+			// (the reports by the classes of the pair's actors, once "census pairs" has turned the count on)
+			extern TMap<FString,INT> GPhysContactPairs;
+			for( TMap<FString,INT>::TIterator It( GPhysContactPairs ); It; ++It )
+			{
+				PhysTestWrite( FString::Printf( TEXT("R %i %s %i"), GPhysTestFrame, *It.Key(), It.Value() ) );
 			}
 		}
 	}

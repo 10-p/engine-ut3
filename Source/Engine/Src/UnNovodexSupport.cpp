@@ -168,6 +168,9 @@ static void CreateCollisionInfo(NxActor* nActor, FRigidBodyCollisionInfo& OutInf
 /** Contact reports the game is given, and the sum of their normal forces (the scripted physics test's census). */
 INT GPhysContactReports = 0;
 DOUBLE GPhysContactForce = 0.0;
+/** The same reports by the classes of the pair's two actors, counted once the census asks for them ("census pairs"). */
+UBOOL GPhysContactPairsOn = FALSE;
+TMap<FString,INT> GPhysContactPairs;
 
 void FNxContactReport::onContactNotify(NxContactPair& pair, NxU32 events)
 {
@@ -249,6 +252,15 @@ void FNxContactReport::onContactNotify(NxContactPair& pair, NxU32 events)
 		NotifyInfo = new(RBPhysScene->PendingCollisionNotifies) FCollisionNotifyInfo();
 		GPhysContactReports++;
 		GPhysContactForce += pair.sumNormalForce.magnitude();
+		if( GPhysContactPairsOn )
+		{
+			AActor* Owner0 = (BodyInst0 && BodyInst0->OwnerComponent) ? BodyInst0->OwnerComponent->GetOwner() : NULL;
+			AActor* Owner1 = (BodyInst1 && BodyInst1->OwnerComponent) ? BodyInst1->OwnerComponent->GetOwner() : NULL;
+			const FString Class0 = Owner0 ? Owner0->GetClass()->GetName() : FString(TEXT("None"));
+			const FString Class1 = Owner1 ? Owner1->GetClass()->GetName() : FString(TEXT("None"));
+			const FString Key = appStricmp( *Class0, *Class1 ) <= 0 ? Class0 + TEXT(" ") + Class1 : Class1 + TEXT(" ") + Class0;
+			GPhysContactPairs.Set( *Key, GPhysContactPairs.FindRef( *Key ) + 1 );
+		}
 
 		// Fill in the NotifyInfo struct.
 		NotifyInfo->bCallEvent0 = (nActor0->getGroup() == UNX_GROUP_NOTIFYCOLLIDE);

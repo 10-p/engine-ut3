@@ -1,0 +1,10 @@
+# map VCTF-Containment
+# The factories' own Mantas, left where they were made (no driver, no bots): how they come to rest on the
+# factory's floor (a static mesh), with the contact reports by the classes of the pair.
+0.0 census pairs
+3.0 tag M0 UTVehicle_Manta 0
+3.0 tag M1 UTVehicle_Manta 1
+3.0 tag M2 UTVehicle_Manta 2
+3.0 tag M3 UTVehicle_Manta 3
+20.0 census
+20.5 quit

@@ -1,0 +1,8 @@
+# The census (census.txt) with its detail, for one map whose census differs between two builds: the contact reports
+# by the classes of the two actors (R lines) and every body that does not move with its shapes by kind (S lines).
+#   PHYSTEST_CLIENT=1 PHYSTEST_NUMPLAY=6 tools/dev/phystest/run.sh px census-detail <map>
+0.0 census pairs
+30.0 census
+30.0 census shapes
+60.0 census
+61.0 quit

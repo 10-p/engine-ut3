@@ -40,7 +40,7 @@ def load_cooked(path):
         name = t[0].split('.')
         if len(name) == 2:
             counts[int(name[1])] = (int(t[2]), int(t[3]))
-        else:
+        elif name[2] == 'reach':
             reach[int(name[1])] = [float(x) for x in t[2:]]
     return counts, reach
 

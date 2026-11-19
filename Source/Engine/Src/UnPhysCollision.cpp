@@ -604,6 +604,10 @@ extern INT TotalConvexGeomCount;
 
 #if WITH_NOVODEX
 
+/** Sets of hulls made from cached data as it is, cooked again because that data cannot be read, cooked without any
+	(the scripted physics test's census). */
+INT GPhysHullSets[3] = { 0, 0, 0 };
+
 NxActorDesc* FKAggregateGeom::InstanceNovodexGeom(const FVector& uScale3D, FKCachedConvexData* InCacheData, UBOOL bCreateCCDSkel, const TCHAR* debugName)
 {
 #if SHOW_PHYS_INIT_COSTS || defined(SHOW_SLOW_CONVEX)
@@ -734,6 +738,7 @@ NxActorDesc* FKAggregateGeom::InstanceNovodexGeom(const FVector& uScale3D, FKCac
 
 		MakeCachedConvexDataForAggGeom(&TempCacheData, ConvexElems, uScale3D, debugName);
 		UseCacheData = &TempCacheData;
+		GPhysHullSets[2] += ConvexElems.Num() > 0 ? 1 : 0;
 	}
 
 	// Iterate over each element in the cached data.
@@ -759,6 +764,7 @@ NxActorDesc* FKAggregateGeom::InstanceNovodexGeom(const FVector& uScale3D, FKCac
 		{
 			MakeCachedConvexDataForAggGeom(&TempCacheData, ConvexElems, uScale3D, debugName);
 			UseCacheData = &TempCacheData;
+			GPhysHullSets[1]++;
 			i = -1;
 			continue;
 		}
@@ -802,6 +808,10 @@ NxActorDesc* FKAggregateGeom::InstanceNovodexGeom(const FVector& uScale3D, FKCac
 
 			ActorDesc->shapes.pushBack(ConvexShapeDesc);
 		}
+	}
+	if( UseCacheData == InCacheData && UseCacheData->CachedConvexElements.Num() > 0 )
+	{
+		GPhysHullSets[0]++;
 	}
 
 #if SHOW_PHYS_INIT_COSTS || defined(SHOW_SLOW_CONVEX)
