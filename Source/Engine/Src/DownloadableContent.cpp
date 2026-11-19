@@ -445,6 +445,9 @@ void FPlatformDownloadableContent::FindDownloadableContent()
 		// tell engine about the DLC
 		GDownloadableContent->InstallDownloadableContent(*DLCDirectories(DLCIndex), PackageFiles, NonPackageFiles);
 	}
+
+	// the shaders of the known mods, now that the player's packages are known
+	LoadShippedShaderCache();
 }
 
 /**
@@ -477,4 +480,7 @@ void FPCPlatformDownloadableContent::FindDownloadableContent()
 	TArray<FDLCBundle> Bundles;
 	FDLCBundle::FindDLCFiles( DLCRoot, Bundles );
 	GDownloadableContent->InstallDLCBundles( Bundles );
+
+	// the shaders of the known mods, now that the player's packages are known
+	LoadShippedShaderCache();
 }

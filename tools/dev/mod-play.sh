@@ -12,13 +12,15 @@
 #
 # Logs in <work>/.cache/modplay/<tree>/<run>.log, one line per run in summary.tsv there; tools/dev/mod-play-diff.py
 # sets two trees' summaries side by side. A tree with a Linux build runs natively, the others under wine; two trees
-# can run at once.
+# can run at once. MODPLAY_AS=game plays each run as a game without a renderer instead of a dedicated server: a
+# game compiles the materials no shader cache has (a server never does), which tools/dev/shader-pass.sh collects.
 set -u
 REPO=$(cd "$(dirname "$0")/../.." && pwd); W=$(dirname "$REPO")
 TREE=$W/run/$1; SECS=${2:-100}; PAT=${3:-*}
 OUT=$W/.cache/modplay/$1; mkdir -p "$OUT"
 [ -f "$TREE/UTGame/CookedPC/UT3NativesTest.u" ] || { echo "no UT3NativesTest.u in $TREE/UTGame/CookedPC"; exit 2; }
 BOTS="NumPlay=8?bForceBots=1?QuickStart=1"
+AS=${MODPLAY_AS:-server}
 C=UT3NativesTest.PlayCensus
 
 runs() {
@@ -40,10 +42,13 @@ runs | while IFS='|' read -r name url; do
   case "$name" in $PAT) ;; *) continue ;; esac
   rm -f "$TREE/UTGame/Logs/Launch.log"
   if [ -x "$TREE/Binaries/UT3" ]; then
-    "$W/bin/capped" 4G $((SECS + 60)) -- "$W/bin/native-run.sh" "$TREE" "$SECS" "$OUT/$name.out" UT3 server "$url" \
-      -nullrhi -nosound -unattended -forcelogflush < /dev/null > /dev/null 2>&1
+    "$W/bin/capped" 4G $((SECS + 60)) -- "$W/bin/native-run.sh" "$TREE" "$SECS" "$OUT/$name.out" UT3 \
+      $([ "$AS" = game ] || echo server) "$url" -nullrhi -nosound -unattended -forcelogflush < /dev/null > /dev/null 2>&1
   else
-    "$W/bin/capped" 4G $((SECS + 80)) -- "$W/bin/wine-run.sh" "$TREE" "$SECS" "$OUT/$name.out" UT3.com server "$url" \
+    # (a game lets go of its .com launcher once it is up, unless it benchmarks, and the run would end there: the
+    # exe itself, whose log is the same file)
+    "$W/bin/capped" 4G $((SECS + 80)) -- "$W/bin/wine-run.sh" "$TREE" "$SECS" "$OUT/$name.out" \
+      $([ "$AS" = game ] && echo "UT3.exe $url -nullrhi -seekfreeloading" || echo "UT3.com server $url") \
       -nohomedir -nosound -unattended -forcelogflush < /dev/null > /dev/null 2>&1
   fi
   log=$OUT/$name.log; tr -d '\r' < "$TREE/UTGame/Logs/Launch.log" > "$log" 2>/dev/null || : > "$log"

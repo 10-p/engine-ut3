@@ -14,8 +14,11 @@ enum EShaderCacheType
 {
 	SC_Local				= 0,
 	SC_Reference			= 1,
+	// What the game's own content does not need: the shaders of the known mods' materials, loaded when the game has
+	// packages of a player's (ShippedShaderCache-<platform>.upk beside the reference cache; never saved).
+	SC_Shipped				= 2,
 
-	SC_NumShaderCacheTypes	= 2,
+	SC_NumShaderCacheTypes	= 3,
 };
 
 EShaderPlatform GRHIShaderPlatform = SP_PCD3D_SM3;
@@ -1391,6 +1394,21 @@ FString GetReferenceShaderCacheFilename( EShaderPlatform Platform )
 	return GetShaderCacheFilename(TEXT("Ref"), Platform);
 }
 
+/** Whether a package of a player's is there: one under a Published folder (an installed mod) or CustomMaps. */
+static UBOOL HasPlayerPackages()
+{
+	const TArray<FString> PackageFiles = GPackageFileCache->GetPackageFileList();
+	for( INT FileIndex = 0; FileIndex < PackageFiles.Num(); FileIndex++ )
+	{
+		const FString Path = PackageFiles(FileIndex).Replace(TEXT("\\"), TEXT("/"));
+		if( Path.InStr(TEXT("/Published/"), FALSE, TRUE) != INDEX_NONE || Path.InStr(TEXT("/CustomMaps/"), FALSE, TRUE) != INDEX_NONE )
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
 /**
  * Loads the reference and local shader caches for the passed in platform
  *
@@ -1417,6 +1435,11 @@ static void LoadShaderCaches( EShaderPlatform Platform )
 
 		// If desired, skip loading the local shader cache.
 		if(TypeIndex == SC_Local && bLoadOnlyReferenceShaderCache)
+		{
+			continue;
+		}
+		// The shipped cache is loaded once the player's packages are known (LoadShippedShaderCache).
+		if(TypeIndex == SC_Shipped)
 		{
 			continue;
 		}
@@ -1593,6 +1616,56 @@ void VerifyGlobalShaders(EShaderPlatform Platform)
 		}
 	}
 	GGlobalShaderMap[Platform]->BeginInit();
+}
+
+/**
+ * Loads the shipped shader cache of the renderer's platform once there is a package of a player's (a mod or a map
+ * that is not the game's own): the shaders of the known mods' materials, which no player then compiles. Read as the
+ * reference cache is; nothing is ever saved into it. Called once the player's packages are known (the content scan).
+ */
+void LoadShippedShaderCache()
+{
+	const EShaderPlatform Platform = GRHIShaderPlatform;
+	static UBOOL bTried[SP_NumPlatforms] = { FALSE };
+	if( bTried[Platform] || GIsEditor || ParseParam(appCmdLine(), TEXT("refcache")) || !HasPlayerPackages() )
+	{
+		return;
+	}
+	bTried[Platform] = TRUE;
+
+	// the caches the game has come first (local, reference), so that the CRC maps and the global shaders are theirs
+	GetLocalShaderCache(Platform);
+
+	const FFilename PackageName = GetShaderCacheFilename(TEXT("Shipped"), Platform);
+	FString Filename;
+	if( !GPackageFileCache->FindPackageFile(*PackageName, NULL, Filename) )
+	{
+		return;
+	}
+	UShaderCache* ShaderCache = NULL;
+#if !CONSOLE
+	if (GUseSeekFreeLoading)
+	{
+		GUseSeekFreeLoading = FALSE;
+		ShaderCache = LoadObject<UShaderCache>(NULL, *(PackageName.GetBaseFilename() + TEXT(".CacheObject")), NULL, LOAD_NoWarn, NULL );
+		GUseSeekFreeLoading = TRUE;
+	}
+	else
+#endif
+	{
+		UPackage* ShaderCachePackage = UObject::LoadPackage( NULL, *Filename, LOAD_NoWarn );
+		if( ShaderCachePackage )
+		{
+			ShaderCache = FindObject<UShaderCache>( ShaderCachePackage, TEXT("CacheObject") );
+		}
+	}
+	if( ShaderCache )
+	{
+		ShaderCache->GetLinker()->Preload(ShaderCache);
+		ShaderCache->AddToRoot();
+		GShaderCaches[SC_Shipped][Platform] = ShaderCache;
+		debugf(TEXT("Shaders: the shipped shader cache %s is loaded for the player's packages"), *Filename);
+	}
 }
 
 /**

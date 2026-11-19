@@ -501,6 +501,8 @@ public:
 	virtual enum EMaterialLightingModel GetLightingModel() const = 0;
 	virtual FLOAT GetOpacityMaskClipValue() const = 0;
 	virtual FString GetFriendlyName() const = 0;
+	/** What a report names the material by: the material object's path where there is one. */
+	virtual FString GetReportName() const { return GetFriendlyName(); }
 
 	/**
 	 * Should shaders compiled for this material be saved to disk?
@@ -838,6 +840,7 @@ public:
 	virtual UBOOL IsDistorted() const;
 	virtual UBOOL IsMasked() const;
 	virtual FString GetFriendlyName() const;
+	virtual FString GetReportName() const;
 	/**
 	 * Should shaders compiled for this material be saved to disk?
 	 */

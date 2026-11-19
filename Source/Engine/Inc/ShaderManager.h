@@ -1035,6 +1035,10 @@ extern void SaveLocalShaderCache( EShaderPlatform Platform, const TCHAR* Overrid
  * Saves all local shader caches.
  */
 extern void SaveLocalShaderCaches();
+/** Logs the materials compiled at load since the last call (MaterialShared.cpp). */
+extern void ReportMaterialsCompiledAtLoad();
+/** Loads the shipped shader cache (the known mods' materials) once a package of a player's is there. */
+extern void LoadShippedShaderCache();
 
 extern FString GetLocalShaderCacheFilename( EShaderPlatform Platform );
 

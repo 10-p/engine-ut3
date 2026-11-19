@@ -102,9 +102,28 @@ itself, which compiles it again and says what is wrong. `-NOSHADERTHREADS` gives
 DM-CBP3-Radiant with an empty local shader cache, on the Linux build (eight cores): 12.3 s to load before, 2.9 s
 now; the cache written holds the same 650 shaders, each with the same bytecode.
 
+## The cache that ships, and what players compile
+
+What no cache has is compiled as the game loads it, and that is meant to be rare: retail's maps compile nothing
+(the reference cache has them all), a player's mod or map compiles its own materials once and keeps them in the
+local cache. Two things keep it rare for the mods that are known:
+- Every material compiled at load is named in one log line per tick, `Shaders: materials compiled at load:
+  <object path>; ...` (up to 16 a line, `ReportMaterialsCompiledAtLoad`); the page's host reports those lines
+  home (the front end's ut3 target, telemetry `gpu` / `shader-materials`), as it does the OpenGL renderer's shader
+  pairs, so what players meet can be added.
+- A third cache, `ShippedShaderCache-PC-D3D-SM3.upk` beside the reference cache, holds the shaders of the known
+  mods' materials. It is read as the reference cache is and never saved, and only once the content scan has found
+  a package of a player's (one under a `Published` folder, an installed mod, or under `CustomMaps`, a map a page's
+  player uploaded or saved): a game without one never reads it, and a page never fetches it
+  (`LoadShippedShaderCache`, called at the end of the content scan, which runs before the first map and again
+  after a mod is imported in the front end). `tools/dev/shader-pass.sh` makes it: every map and mod of the corpus
+  played as a game with bots on the Windows build under wine (`tools/dev/mod-play.sh` with `MODPLAY_AS=game`),
+  whose D3DX compiles what no cache has; D3DX's code is the one both renderers take, and a third the length of
+  vkd3d's. `tools/web/page-assemble.sh` stages it from `<work>/web-shaders`.
+
 ## Open
 
-- The compile still holds the first load of a map with materials of its own, on every processor now (below): a
-  quarter of what it was on a machine of eight cores.
+- The compile still holds the first load of a map with materials of its own that is not in the shipped cache, on
+  every processor (above): a quarter of what it was on a machine of eight cores.
 - vkd3d's code size: a `mad`/`nrm`/`pow` pass would shorten what the GLSL compiler has to read.
 - The Windows builds compile with D3DX only (the build without Direct3D has no compiler).

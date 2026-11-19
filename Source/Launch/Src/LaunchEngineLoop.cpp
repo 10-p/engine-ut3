@@ -2565,6 +2565,7 @@ void FEngineLoop::Tick()
 	if ((!GIsEditor && !UObject::IsAsyncLoading()) || bIsFirstTick)
 	{
 		SaveLocalShaderCaches();
+		ReportMaterialsCompiledAtLoad();
 		bIsFirstTick = FALSE;
 	}
 #endif

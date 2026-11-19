@@ -38,6 +38,9 @@ source "$W/env.sh"
 export HOME="$W/.native-home"; mkdir -p "$HOME"
 
 PAIRS=${UT3_PAIRS:-$W/run/ut3-retail-linux2/UTGame/GLCache/ProgramPairs.bin}
+# The shaders of the known mods' materials (tools/dev/shader-pass.sh): the engine reads it only when a player has a
+# map or mod of their own, so a visit without one never fetches it.
+SHIPPED_SHADERS=${UT3_SHIPPED_SHADERS:-$W/web-shaders/ShippedShaderCache-PC-D3D-SM3.upk}
 DEMOS=${UT3_DEMOS:-$W/bench-demos}
 MODE=${1:-}
 if [ "$MODE" = auto ]; then
@@ -45,6 +48,7 @@ if [ "$MODE" = auto ]; then
   [ -d "$STAGE/Engine" ] || MODE=stage
   for d in Config Shaders Localization; do diff -rq "$W/engine-ut3/Engine/$d" "$STAGE/Engine/$d" > /dev/null 2>&1 || MODE=stage; done
   [ ! -e "$PAIRS" ] || cmp -s "$PAIRS" "$STAGE/UTGame/GLCache/ShippedPairs.bin" || MODE=stage
+  [ ! -e "$SHIPPED_SHADERS" ] || cmp -s "$SHIPPED_SHADERS" "$STAGE/UTGame/CookedPC/ShippedShaderCache-PC-D3D-SM3.upk" || MODE=stage
   # (a stage of before textures were read from their packages again: the files per texture go, the manifests follow)
   [ ! -d "$STAGE/UTGame/SplitMips" ] || { rm -rf "$STAGE/UTGame/SplitMips"; [ "$MODE" = stage ] || MODE=manifest; }
   for f in "$DEMOS"/*.demo; do [ ! -f "$f" ] || cmp -s "$f" "$STAGE/UTGame/Demos/$(basename "$f")" || MODE=stage; done
@@ -80,6 +84,7 @@ if [ "$MODE" = stage ]; then
   # grows and the page keeps for them, and the list that only ever comes from here (a returning visitor's kept
   # list is older than a newer build's).
   [ -e "$PAIRS" ] && { mkdir -p "$STAGE/UTGame/GLCache"; cp "$PAIRS" "$STAGE/UTGame/GLCache/ProgramPairs.bin"; cp "$PAIRS" "$STAGE/UTGame/GLCache/ShippedPairs.bin"; }
+  [ -e "$SHIPPED_SHADERS" ] && cp "$SHIPPED_SHADERS" "$STAGE/UTGame/CookedPC/ShippedShaderCache-PC-D3D-SM3.upk"
   if [ -n "${UT3_STAGE_MAPS:-}" ]; then
     mkdir -p "$STAGE/UTGame/CookedPC/CustomMaps"
     for f in "$UT3_STAGE_MAPS"/*; do [ -f "$f" ] && cp "$(readlink -f "$f")" "$STAGE/UTGame/CookedPC/CustomMaps/"; done

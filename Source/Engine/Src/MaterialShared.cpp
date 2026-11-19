@@ -550,6 +550,32 @@ UBOOL FMaterialResource::IsMasked() const { return Material->bIsMasked; }
 
 FString FMaterialResource::GetFriendlyName() const { return *Material->GetName(); }
 
+FString FMaterialResource::GetReportName() const { return Material->GetPathName(); }
+
+/** Materials no shader cache had shaders for, compiled as the game loaded them, for the next report. */
+static TArray<FString> GMaterialsCompiledToReport;
+
+/**
+ * One line for the materials compiled at load since the last such line: what a page's host reports home (each line
+ * is one report), so that the shader cache that ships learns what players met. The OpenGL renderer's shader pairs
+ * have a line of their own.
+ */
+void ReportMaterialsCompiledAtLoad()
+{
+	enum { MaxMaterialsPerLine = 16 };
+	while( GMaterialsCompiledToReport.Num() )
+	{
+		const INT NumMaterials = Min<INT>(GMaterialsCompiledToReport.Num(),MaxMaterialsPerLine);
+		FString Names;
+		for( INT MaterialIndex = 0; MaterialIndex < NumMaterials; MaterialIndex++ )
+		{
+			Names += FString::Printf(TEXT("%s%s"), MaterialIndex ? TEXT("; ") : TEXT(""), *GMaterialsCompiledToReport(MaterialIndex));
+		}
+		debugf(TEXT("Shaders: materials compiled at load: %s"), *Names);
+		GMaterialsCompiledToReport.Remove(0,NumMaterials);
+	}
+}
+
 /** Allows the resource to do things upon compile. */
 UBOOL FMaterialResource::Compile( FStaticParameterSet* StaticParameters, EShaderPlatform Platform, TRefCountPtr<FMaterialShaderMap>& OutShaderMap, UBOOL bForceCompile, UBOOL bCompileFallback)
 {
@@ -3302,6 +3328,10 @@ UBOOL FMaterial::FallbackCompile(
 		}
 		// Compile the shaders for the material.
 		bSuccess = OutShaderMap->Compile(this,StaticParameters,*MaterialShaderCode,Platform,CompileErrors,bSilent);
+		if( bSuccess && GIsGame && !GIsEditor )
+		{
+			GMaterialsCompiledToReport.AddUniqueItem(GetReportName());
+		}
 	}
 
 	if(bSuccess)
