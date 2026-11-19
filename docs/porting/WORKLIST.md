@@ -89,6 +89,28 @@ then 6 and E2 (SimpleGL, back from being set aside), and last 15. Row 10, the we
 Where that order stands (19 Nov): 1 and 11 are certified, 18, 19 and 22 are done; next are 20's rest and the
 items of `BLOCKERS.md`.
 
+**Owner, 19 Nov, what is done here and in which order** (the rest needs the owner: play in a real browser
+window, the 780M numbers, crash and pair logs, a map with a movie texture, a phone, other desktops and drivers,
+real Windows, the SpeedTree and FaceFX licences):
+1. Materials a map compiles at its first load: that is what the shader cache is for. What a player had to
+   compile goes to telemetry so it can be added to the cache; one pass over the known maps and mods to find
+   them, not exhaustive ("compilation is not too bad, users can survive that while we build the cache").
+2. A first visit's hitches, and regular ones: find them. The owner has seen convex hulls cooked again by the
+   physics as one cause.
+3. Texture streaming on a slow connection: an indicator of its own while textures stream, so a player on a
+   slow line knows why a texture is blurry.
+4. Occlusion queries at a tenth of a frame: expected and unavoidable, or ours?
+5. Memory: measure; reduce only what is obvious (a more modern game), otherwise report ideas.
+6. Movies read whole: no fuss; only a loading movie would matter, and once cached nothing does.
+7. Texture levels for cards without S3TC: encoded on another thread while streaming, so nothing hitches, and
+   kept; built now, tested on a phone in the Android phase. Answer whether it can be part of the precache.
+8. Multisampling: compared with retail's exe; it has to work.
+9. SimpleGL: decals, height fog, materials without a base texture, dynamic lights with care; not post-process.
+10. All of: the Linux editor's remaining editors walked, Cascade and COLLADA in the Windows editor under wine,
+    Unreal Console against ours, the launcher's dialog templates.
+11. Android: stop before it and report; the owner hands the page over to the front end port first, for the
+    testing release.
+
 ### Textures that arrive during play (row 15, the owner's idea of 18 Nov)
 
 What happens today: a page has no IO thread (the front end's file layer serves one reader, the engine's thread),
