@@ -71,6 +71,9 @@ sed -i 's/    virtual WXWidget GetHandle() const wxOVERRIDE { return NULL; }/   
 # EndModal)
 grep -q 'ut3 modal loop' "$SRC/src/univ/dialog.cpp" || perl -0pi -e 's|    m_isShowingModal = true;\n\n    //int result = startModal\(\);\n\n    return wxID_CANCEL;|    m_isShowingModal = true;\n\n    // ut3 modal loop: on a worker the program can wait for EndModal\n    {\n        wxWindowDisabler disabler(this);\n        while ( m_isShowingModal )\n        {\n            emscripten_current_thread_process_queued_calls();\n            wxTheApp->ProcessPendingEvents();\n            static_cast<wxApp*>(wxTheApp)->Paint();\n            wxTheApp->ProcessIdle();\n            if ( m_isShowingModal )\n                emscripten_thread_sleep(10);\n        }\n    }\n    return GetReturnCode();|' "$SRC/src/univ/dialog.cpp"
 grep -q 'emscripten/threading.h' "$SRC/src/univ/dialog.cpp" || sed -i '0,/^int wxDialog::ShowModal()$/s//#include <emscripten\/threading.h>\n\nint wxDialog::ShowModal()/' "$SRC/src/univ/dialog.cpp"
+# (the port asks the page's main thread for every drawing call: those that return nothing are queued without waiting,
+# a top-level window that only moves keeps its pixels and leaves its owner alone, a text's width is measured once)
+grep -q 'ut3 async drawing' "$SRC/src/wasm/dc.cpp" || patch -d "$SRC" -p1 < "$REPO/Thirdparty/wxWidgets3/wasm-async-drawing.patch"
 # (the bundled expat's configure does not know Emscripten's host name; the fork's own config.sub does)
 cp "$SRC/config.sub" "$SRC/config.guess" "$SRC/src/expat/expat/conftools/"
 mkdir -p "$BUILD"; cd "$BUILD"

@@ -132,6 +132,12 @@ set by the launcher in editor mode).
     into the page, a floating frame (the browsers' container, without a title bar there) along its right side.
   - Modal dialogs: the port's `ShowModal` returned at once (a browser's main thread cannot wait); on the worker the
     toolkit script makes it a loop that takes the page's input, paints and idles until `EndModal`.
+  - Drawing: the port asks the page's main thread for each drawing call. Calls that return nothing are queued
+    without waiting (the queue keeps their order, and a call that waits runs after everything queued before it; text
+    and point lists go as copies the page frees), a window context's number is chosen by the program so that making
+    one does not wait, and a text's width is measured once per font. A top-level window that only moves keeps its
+    canvas and its pixels, and its owner is not drawn again: a dialog dragged by its title bar costs no drawing
+    (LOG.md, "The web editor: a dragged dialog").
   - The page's input reaches the toolkit as calls queued to the engine's thread, and a thread does not take its
     queued calls inside one of them: a dialog opened from a click (the tool bar's Play, whose command runs inside
     the click) never had its input. The toolkit script makes each input callback hand its event to the

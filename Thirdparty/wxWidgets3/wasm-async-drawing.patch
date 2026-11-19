@@ -1,0 +1,403 @@
+diff -ruN a/build/wasm/wx.js b/build/wasm/wx.js
+--- a/build/wasm/wx.js	2026-11-19 19:35:01.727002877 +0000
++++ b/build/wasm/wx.js	2026-11-19 21:03:32.383658708 +0000
+@@ -171,10 +171,10 @@
+     window.style.height = height + 'px';
+ 
+     var canvas = windowData.canvas;
++    var scaleFactor = getDisplayScaleFactor();
+ 
+-    if (canvas) {
+-      var scaleFactor = getDisplayScaleFactor();
+-
++    // ut3 async drawing: a window that only moves keeps its canvas and its pixels (a canvas given a size is cleared)
++    if (canvas && (canvas.width !== width * scaleFactor || canvas.height !== height * scaleFactor || !windowData.context)) {
+       canvas.width = width * scaleFactor;
+       canvas.height = height * scaleFactor;
+       canvas.style.width = width + 'px';
+@@ -418,7 +418,11 @@
+   };
+ 
+   var createWindowContext = function (windowId, x, y, width, height, scaleFactor) {
+-    var id = nextContextId++;
++    return createWindowContextWithId(nextContextId++, windowId, x, y, width, height, scaleFactor);
++  };
++
++  // ut3 async drawing: the program numbers its window contexts itself, so that making one need not wait
++  var createWindowContextWithId = function (id, windowId, x, y, width, height, scaleFactor) {
+     //console.log('createWindowContext: ' + windowId + ' ' + x + ' ' + y + ' ' + width + ' ' + height);
+ 
+     var windowData = windowMap.get(windowId);
+diff -ruN a/src/wasm/dcclient.cpp b/src/wasm/dcclient.cpp
+--- a/src/wasm/dcclient.cpp	2026-11-19 19:35:01.691171582 +0000
++++ b/src/wasm/dcclient.cpp	2026-11-19 19:35:01.693496966 +0000
+@@ -100,7 +100,7 @@
+ 
+ wxWindowDCImpl::~wxWindowDCImpl(void)
+ {
+-    MAIN_THREAD_EM_ASM({
++    MAIN_THREAD_ASYNC_EM_ASM({
+         destroyWindowContext($0);
+     }, GetJavascriptId());
+ }
+@@ -109,9 +109,13 @@
+ {
+     int windowId = m_window->GetTopLevelWindow()->GetCSSId();
+ 
+-    int jsId = MAIN_THREAD_EM_ASM_INT({
+-        return createWindowContext($0, $1, $2, $3, $4, $5);
+-    }, windowId, rect.x, rect.y, rect.width, rect.height, m_contentScaleFactor);
++    // ut3 async drawing: the context's number is chosen here (the page's own numbers stay below these)
++    static int s_nextJsId = 0x40000000;
++    const int jsId = s_nextJsId;
++    s_nextJsId = s_nextJsId == 0x7fffffff ? 0x40000000 : s_nextJsId + 1;
++    MAIN_THREAD_ASYNC_EM_ASM({
++        createWindowContextWithId($0, $1, $2, $3, $4, $5, $6);
++    }, jsId, windowId, rect.x, rect.y, rect.width, rect.height, m_contentScaleFactor);
+ 
+     SetJavascriptId(jsId);
+ }
+diff -ruN a/src/wasm/dc.cpp b/src/wasm/dc.cpp
+--- a/src/wasm/dc.cpp	2026-11-19 19:35:01.674155272 +0000
++++ b/src/wasm/dc.cpp	2026-11-19 19:35:01.676231084 +0000
+@@ -15,6 +15,25 @@
+ #include "wx/wasm/private/display.h"
+ 
+ #include <emscripten.h>
++#include <string.h>
++
++// ut3 async drawing: a call that draws and returns nothing is queued to the page's main thread and not waited for.
++// The queue keeps the order, and a call that waits runs after everything queued before it. Text and point lists
++// go with the call as copies, which the page frees.
++static char *wxCopyForPage(const char *text)
++{
++    const size_t size = strlen(text) + 1;
++    char *copy = static_cast<char *>(malloc(size));
++    memcpy(copy, text, size);
++    return copy;
++}
++
++static void *wxCopyForPage(const void *data, size_t size)
++{
++    void *copy = malloc(size ? size : 1);
++    memcpy(copy, data, size);
++    return copy;
++}
+ 
+ // ----------------------------------------------------------------------------
+ // wxWasmDCImpl
+@@ -41,7 +60,7 @@
+ 
+     wxSize size = GetSize();
+ 
+-    MAIN_THREAD_EM_ASM({
++    MAIN_THREAD_ASYNC_EM_ASM({
+         clearRect($0, $1, $2, $3);
+     }, GetJavascriptId(),
+        LogicalToDeviceXRel(size.x),
+@@ -126,15 +145,16 @@
+             bitmapId = stippleBitmap->GetJavascriptId();
+         }
+ 
+-        MAIN_THREAD_EM_ASM({
++        MAIN_THREAD_ASYNC_EM_ASM({
+             setPen($0, $1, $2, $3, $4, $5, $6, $7);
++            _free($6);
+         }, GetJavascriptId(),
+            m_pen.GetColour().GetRGBA(),
+            m_pen.GetWidth(),
+            wxPenJoinToHTML5LineJoin(m_pen.GetJoin()),
+            wxPenCapToHTML5LineCap(m_pen.GetCap()),
+            m_pen.GetDashCount(),
+-           m_pen.GetDash(),
++           wxCopyForPage(m_pen.GetDash(), m_pen.GetDash() ? m_pen.GetDashCount() * sizeof(wxDash) : 0),
+            bitmapId);
+     }
+ }
+@@ -154,7 +174,7 @@
+         bitmapId = stippleBitmap->GetJavascriptId();
+     }
+ 
+-    MAIN_THREAD_EM_ASM({
++    MAIN_THREAD_ASYNC_EM_ASM({
+         setBrush($0, $1, $2);
+     }, GetJavascriptId(), m_brush.GetColour().GetRGBA(), bitmapId);
+ }
+@@ -251,7 +271,7 @@
+     // TODO: implement for non-rectangular regions
+     wxRect rect = region.GetBox();
+ 
+-    MAIN_THREAD_EM_ASM({
++    MAIN_THREAD_ASYNC_EM_ASM({
+         clipRect($0, $1, $2, $3, $4);
+     }, GetJavascriptId(), rect.x, rect.y, rect.width, rect.height);
+ }
+@@ -261,7 +281,7 @@
+ {
+     wxDCImpl::DoSetClippingRegion(x, y, width, height);
+ 
+-    MAIN_THREAD_EM_ASM({
++    MAIN_THREAD_ASYNC_EM_ASM({
+         clipRect($0, $1, $2, $3, $4);
+     }, GetJavascriptId(),
+        LogicalToDeviceDoubleX(m_clipX1),
+@@ -274,7 +294,7 @@
+ {
+     m_clipping = false;
+ 
+-    MAIN_THREAD_EM_ASM({
++    MAIN_THREAD_ASYNC_EM_ASM({
+         destroyClip($0);
+     }, GetJavascriptId());
+ }
+@@ -294,7 +314,7 @@
+ 
+     if (m_pen.IsNonTransparent())
+     {
+-        MAIN_THREAD_EM_ASM({
++        MAIN_THREAD_ASYNC_EM_ASM({
+             drawPoint($0, $1, $2);
+         }, GetJavascriptId(), LogicalToDeviceDoubleX(x), LogicalToDeviceDoubleY(y));
+     }
+@@ -306,7 +326,7 @@
+ 
+     if (m_pen.IsNonTransparent())
+     {
+-        MAIN_THREAD_EM_ASM({
++        MAIN_THREAD_ASYNC_EM_ASM({
+             drawLine($0, $1, $2, $3, $4);
+         }, GetJavascriptId(),
+            LogicalToDeviceDoubleX(x1),
+@@ -331,9 +351,10 @@
+             coords[j++] = LogicalToDeviceDoubleY(points[i].y + yoffset);
+         }
+ 
+-        MAIN_THREAD_EM_ASM({
++        MAIN_THREAD_ASYNC_EM_ASM({
+             drawLines($0, $1, $2);
+-        }, GetJavascriptId(), n, coords);
++            _free($2);
++        }, GetJavascriptId(), n, wxCopyForPage(coords, sizeof(coords)));
+     }
+ }
+ 
+@@ -353,11 +374,12 @@
+             coords[j++] = LogicalToDeviceDoubleY(points[i].y + yoffset);
+         }
+ 
+-        MAIN_THREAD_EM_ASM({
++        MAIN_THREAD_ASYNC_EM_ASM({
+             drawPolygon($0, $1, $2, $3, $4, $5);
++            _free($2);
+         }, GetJavascriptId(),
+         n,
+-        coords,
++        wxCopyForPage(coords, sizeof(coords)),
+         fillMode == wxODDEVEN_RULE,
+         m_brush.IsNonTransparent(),
+         m_pen.IsNonTransparent());
+@@ -369,7 +391,7 @@
+ {
+     wxCHECK_RET(IsOk(), wxT("invalid dc"));
+ 
+-    MAIN_THREAD_EM_ASM({
++    MAIN_THREAD_ASYNC_EM_ASM({
+         drawRect($0, $1, $2, $3, $4, $5, $6);
+     }, GetJavascriptId(),
+        LogicalToDeviceDoubleX(x),
+@@ -386,7 +408,7 @@
+ {
+     wxCHECK_RET(IsOk(), wxT("invalid dc"));
+ 
+-    MAIN_THREAD_EM_ASM({
++    MAIN_THREAD_ASYNC_EM_ASM({
+         drawRoundedRect($0, $1, $2, $3, $4, $5, $6, $7);
+     }, GetJavascriptId(),
+        LogicalToDeviceDoubleX(x),
+@@ -403,7 +425,7 @@
+ {
+     wxCHECK_RET(IsOk(), wxT("invalid dc"));
+ 
+-    MAIN_THREAD_EM_ASM({
++    MAIN_THREAD_ASYNC_EM_ASM({
+         drawEllipse($0, $1, $2, $3, $4, $5, $6);
+     }, GetJavascriptId(),
+        LogicalToDeviceDoubleX(x),
+@@ -426,7 +448,7 @@
+     double startAngle = atan2(dy1, dx1);
+     double endAngle = atan2(y2 - yc, x2 - xc);
+ 
+-    MAIN_THREAD_EM_ASM({
++    MAIN_THREAD_ASYNC_EM_ASM({
+         drawArc($0, $1, $2, $3, $4, $5, $6, $7);
+     }, GetJavascriptId(),
+        LogicalToDeviceDoubleX(xc),
+@@ -443,7 +465,7 @@
+ {
+     wxCHECK_RET(IsOk(), wxT("invalid dc"));
+ 
+-    MAIN_THREAD_EM_ASM({
++    MAIN_THREAD_ASYNC_EM_ASM({
+         drawEllipticArc($0, $1, $2, $3, $4, $5, $6, $7, $8);
+     }, GetJavascriptId(),
+        LogicalToDeviceDoubleX(x),
+@@ -470,7 +492,7 @@
+ 
+     bitmap.SyncToJs();
+ 
+-    MAIN_THREAD_EM_ASM({
++    MAIN_THREAD_ASYNC_EM_ASM({
+         drawBitmap($0, $1, $2, $3);
+     }, GetJavascriptId(),
+     bitmap.GetJavascriptId(),
+@@ -490,7 +512,7 @@
+ 
+     wxWasmDCImpl *srcImpl = static_cast<wxWasmDCImpl*>(source->GetImpl());
+ 
+-    MAIN_THREAD_EM_ASM({
++    MAIN_THREAD_ASYNC_EM_ASM({
+         blit($0, $1, $2, $3, $4, $5, $6, $7);
+     }, srcImpl->GetJavascriptId(),
+     GetJavascriptId(),
+@@ -517,9 +539,10 @@
+         const char *fontString = fontInfoDesc.utf8_str();
+ 
+         // TODO: set underline and strikethrough when context supports textDecoration attribute
+-        MAIN_THREAD_EM_ASM({
++        MAIN_THREAD_ASYNC_EM_ASM({
+             setFont($0, UTF8ToString($1));
+-        }, GetJavascriptId(), fontString);
++            _free($1);
++        }, GetJavascriptId(), wxCopyForPage(fontString));
+ 
+         m_fontDirty = false;
+     }
+@@ -539,7 +562,7 @@
+         wxBrush saveBrush = m_brush;
+         SetBrush(m_textBackgroundColour);
+ 
+-        MAIN_THREAD_EM_ASM({
++        MAIN_THREAD_ASYNC_EM_ASM({
+             drawRect($0, $1, $2, $3, $4, $5, $6);
+         }, GetJavascriptId(),
+            devX,
+@@ -554,9 +577,10 @@
+ 
+     wxCoord textY = devY + textHeight * (5.0 / 6.0);
+ 
+-    MAIN_THREAD_EM_ASM({
++    MAIN_THREAD_ASYNC_EM_ASM({
+         drawText($0, UTF8ToString($1), $2, $3, $4);
+-    }, GetJavascriptId(), s, devX, textY, m_textForegroundColour.GetRGBA());
++        _free($1);
++    }, GetJavascriptId(), wxCopyForPage(s), devX, textY, m_textForegroundColour.GetRGBA());
+ }
+ 
+ void wxWasmDCImpl::DoDrawRotatedText(const wxString& text,
+@@ -568,13 +592,13 @@
+     wxCoord devX = LogicalToDeviceDoubleX(x);
+     wxCoord devY = LogicalToDeviceDoubleY(y);
+ 
+-    MAIN_THREAD_EM_ASM({
++    MAIN_THREAD_ASYNC_EM_ASM({
+         rotateAtPoint($0, $1, $2, $3);
+     }, GetJavascriptId(), devX, devY, angle);
+ 
+     DoDrawText(text, 0, 0);
+ 
+-    MAIN_THREAD_EM_ASM({
++    MAIN_THREAD_ASYNC_EM_ASM({
+         clearRotation($0);
+     }, GetJavascriptId(), devX, devY, angle);
+ }
+diff -ruN a/src/wasm/font.cpp b/src/wasm/font.cpp
+--- a/src/wasm/font.cpp	2026-11-19 19:35:01.708635465 +0000
++++ b/src/wasm/font.cpp	2026-11-19 19:35:01.710699497 +0000
+@@ -15,6 +15,8 @@
+ #endif // WX_PRECOMP
+ 
+ #include <emscripten.h>
++#include <string>
++#include <unordered_map>
+ 
+ static const float DEFAULT_POINT_SIZE = 10;
+ 
+@@ -245,9 +247,27 @@
+ 
+     if (x != NULL)
+     {
+-        *x = MAIN_THREAD_EM_ASM_INT({
+-            return measureText(UTF8ToString($0), UTF8ToString($1));
+-        }, s, fontString);
++        // ut3 async drawing: the page measures a text in a font once (each measure waits for the main thread)
++        static std::unordered_map<std::string, int> s_widths;
++        std::string key(fontString);
++        key += '\n';
++        key += s;
++        std::unordered_map<std::string, int>::const_iterator found = s_widths.find(key);
++        if (found != s_widths.end())
++        {
++            *x = found->second;
++        }
++        else
++        {
++            *x = MAIN_THREAD_EM_ASM_INT({
++                return measureText(UTF8ToString($0), UTF8ToString($1));
++            }, s, fontString);
++            if (s_widths.size() >= 65536)
++            {
++                s_widths.clear();
++            }
++            s_widths[key] = *x;
++        }
+     }
+ 
+     if (y != NULL)
+diff -ruN a/src/wasm/window.cpp b/src/wasm/window.cpp
+--- a/src/wasm/window.cpp	2026-11-19 19:35:01.657019410 +0000
++++ b/src/wasm/window.cpp	2026-11-19 20:52:29.529144767 +0000
+@@ -572,15 +572,29 @@
+ 
+     if (x != currentX || y != currentY || width != currentW || height != currentH)
+     {
+-        Invalidate(true);
++        // ut3 async drawing: a top-level window that only moves keeps its pixels (the page moves its canvas)
++        const bool resized = width != currentW || height != currentH;
++        if (resized || !IsTopLevel())
++        {
++            Invalidate(true);
++        }
+ 
+         AdjustForParentClientOrigin(x, y, sizeFlags);
+         DoMoveWindow(x, y, width, height);
+ 
+-        wxSize newSize(width, height);
+-        wxSizeEvent event(newSize, GetId());
+-        event.SetEventObject(this);
+-        HandleWindowEvent(event);
++        if (resized || !IsTopLevel())
++        {
++            wxSize newSize(width, height);
++            wxSizeEvent event(newSize, GetId());
++            event.SetEventObject(this);
++            HandleWindowEvent(event);
++        }
++        else
++        {
++            wxMoveEvent event(wxPoint(x, y), GetId());
++            event.SetEventObject(this);
++            HandleWindowEvent(event);
++        }
+     }
+ }
+ 
+@@ -617,7 +631,8 @@
+ 
+         wxWindow *parent = GetParent();
+ 
+-        if (parent != NULL)
++        // ut3 async drawing: a top-level window has a canvas of its own, and its owner is not drawn under it
++        if (parent != NULL && !IsTopLevel())
+         {
+             parent->RefreshRect(oldPos);
+             parent->RefreshRect(newPos);
