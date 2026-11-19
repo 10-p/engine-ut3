@@ -56,6 +56,10 @@ Read `README.md`, `BUILD.md` and `docs/porting/PLAN.md` first.
   exclusive mode.
 - In a page the viewport is the canvas: its size comes from the page (SDL2Viewport.cpp's watch), never from the
   inis or a resolution command, and it is followed at once. Do not add a delay or a poll there.
+- C++ leaves the order of a call's arguments open, and Visual C++ evaluated them last to first, Clang on Unix
+  first to last. Where two arguments of one call each draw a random number (`FVector(appFrand(), appFrand(),
+  appFrand())`) or have other side effects whose order matters, draw them into locals first, last to first, so
+  every platform gets what the retail game got.
 - `appSleep(0)` is for loops that ask again and again; it must stay short on every platform (it was 10 ms on
   Unix once, and everything that waits that way crawled).
 - UnrealEd's sources serve two toolkits: wxWidgets 2.8.9 on Windows (`Thirdparty/wxWidgets`) and 3.1.5 on Linux

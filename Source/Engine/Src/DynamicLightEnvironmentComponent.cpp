@@ -138,11 +138,13 @@ FDynamicLightEnvironmentState::FDynamicLightEnvironmentState(UDynamicLightEnviro
 	LightVisibilitySamplePoints.Empty(NumLightVisibilitySamplePoints);
 	for(INT PointIndex = 1;PointIndex < NumLightVisibilitySamplePoints;PointIndex++)
 	{
+		// (drawn last to first, as Visual C++ evaluates a call's arguments: the same points on every platform)
+		const FLOAT RandZ = appSRand(), RandY = appSRand(), RandX = appSRand();
 		LightVisibilitySamplePoints.AddItem(
 			FVector(
-				-1.0f + 2.0f * appSRand(),
-				-1.0f + 2.0f * appSRand(),
-				-1.0f + 2.0f * appSRand()
+				-1.0f + 2.0f * RandX,
+				-1.0f + 2.0f * RandY,
+				-1.0f + 2.0f * RandZ
 				)
 			);
 	}

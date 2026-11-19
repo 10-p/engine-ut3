@@ -1732,10 +1732,12 @@ FVector UDistributionVectorUniformCurve::GetValue(FLOAT F, UObject* Data, INT Ex
 	}
 	else
 	{
+		// (drawn last to first, as Visual C++ evaluates a call's arguments: the same values on every platform)
+		const FLOAT RandZ = appSRand(), RandY = appSRand(), RandX = appSRand();
 		return FVector(
-			Val.v1.X + (Val.v2.X - Val.v1.X) * appSRand(),
-			Val.v1.Y + (Val.v2.Y - Val.v1.Y) * appSRand(),
-			Val.v1.Z + (Val.v2.Z - Val.v1.Z) * appSRand());
+			Val.v1.X + (Val.v2.X - Val.v1.X) * RandX,
+			Val.v1.Y + (Val.v2.Y - Val.v1.Y) * RandY,
+			Val.v1.Z + (Val.v2.Z - Val.v1.Z) * RandZ);
 	}
 }
 

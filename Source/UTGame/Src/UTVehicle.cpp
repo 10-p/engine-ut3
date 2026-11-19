@@ -1935,7 +1935,9 @@ void AUTAirVehicle::TickSpecial(FLOAT DeltaTime)
 		if ( (Role == ROLE_Authority) && (Velocity.SizeSquared() < 4900.f) && !Cast<AAIController>(Controller) )
 		{
 			// random jostling if hovering
-			FVector Jostle(appFrand()*2.f - 1.f,appFrand()*2.f - 1.f,appFrand()*2.f - 1.f);
+			// (drawn last to first, as Visual C++ evaluates a call's arguments: the same jostle on every platform)
+			const FLOAT JostleZ = appFrand()*2.f - 1.f, JostleY = appFrand()*2.f - 1.f, JostleX = appFrand()*2.f - 1.f;
+			FVector Jostle(JostleX,JostleY,JostleZ);
 			Jostle = 200.f * Jostle.SafeNormal();
 			Mesh->AddImpulse(Jostle, Location);
 		}
