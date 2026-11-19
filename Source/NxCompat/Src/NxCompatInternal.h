@@ -506,8 +506,6 @@ public:
 	std::vector<NpWheelShape*> Wheels;
 	/** the bodies that have wheels, each once, for the step being made */
 	std::vector<NpActor*> WheelActors;
-	/** for each wheel, whether it is the first made of its body */
-	std::vector<bool>	WheelFirst;
 	/** the tire patches' velocities between the solver's passes and the trial pass of a step */
 	std::vector<PxVec3>	WheelKept;
 	std::vector<NpActor*>	ForceActors;

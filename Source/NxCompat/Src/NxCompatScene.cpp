@@ -403,7 +403,8 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 		if( bCapsule && bPlane )
 		{
 			// (a capsule's axis is PhysX 3.4's x: on a plane the end it points to first, and the contact on the
-			// plane, not at the bottom of the capsule's sphere: the normal points from the capsule)
+			// plane, not at the bottom of the capsule's sphere: the normal points from the capsule. 2.7's capsule
+			// and plane generator; the game makes no planes, the single calls stand on them)
 			C.Key[0] = -C.Key[0];
 			if( C.Separation < 0.0f )
 			{
@@ -1244,12 +1245,10 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	}
 	// (the bodies that have wheels, each once, with what their hulls touched in the last step)
 	WheelActors.clear();
-	WheelFirst.resize( Wheels.size() );
 	for( size_t i=0; i<Wheels.size(); i++ )
 	{
 		NpActor* Actor = Wheels[i]->Actor;
-		WheelFirst[i] = std::find( WheelActors.begin(), WheelActors.end(), Actor ) == WheelActors.end();
-		if( WheelFirst[i] )
+		if( std::find( WheelActors.begin(), WheelActors.end(), Actor ) == WheelActors.end() )
 		{
 			WheelActors.push_back( Actor );
 			NpHullRowsSetup( Actor, Dt );
@@ -1271,12 +1270,11 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 			Wheels[i]->StopPass();
 		}
 		// What the hull rubs with is seen in the last pass alone, and there by the tires that end a velocity
-		// outright (the clamped model) and by the tire of the body's first wheel; the other tires have had their
-		// pass by then (physcall skid: a body whose hull rubs pulls away as on PhysX 2.7 with clamped tires, and
-		// one on soft tires is held as there).
+		// outright (the clamped model); the other tires have had their pass by then (physcall skid: a body whose
+		// hull rubs pulls away as on PhysX 2.7 with clamped tires, and one on soft tires is held as there).
 		for( size_t i=Wheels.size(); i-- > 0; )
 		{
-			if( Pass != Wheels[i]->Actor->HullRubPass || !(Wheels[i]->bTireClamped || WheelFirst[i]) )
+			if( Pass != Wheels[i]->Actor->HullRubPass || !Wheels[i]->bTireClamped )
 			{
 				Wheels[i]->TirePass( Pass, false );
 			}
@@ -1290,7 +1288,7 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 		}
 		for( size_t i=Wheels.size(); i-- > 0; )
 		{
-			if( Pass == Wheels[i]->Actor->HullRubPass && (Wheels[i]->bTireClamped || WheelFirst[i]) )
+			if( Pass == Wheels[i]->Actor->HullRubPass && Wheels[i]->bTireClamped )
 			{
 				Wheels[i]->TirePass( Pass, false );
 			}

@@ -338,9 +338,8 @@ give nothing (what they would give, PhysX 3.4 gives in its step):
   pair carries more follows it (132 and 155 on the library).
 - A patch rubs at two of its points, each within the friction times all the patch is held with (below).
 - What holds the hull is seen in every pass, after the tires. What rubs is seen in the body's last pass alone,
-  before the clamped tires and before the tire of the body's first wheel. That is a fit: clamped tires behave
-  as if they saw the friction throughout, soft tires as if one wheel saw it once, and a body on four soft tires
-  and its belly stays where it is on the library.
+  before the clamped tires: clamped tires behave as if they saw the friction throughout, and a body on four soft
+  tires and its belly stays where it is on the library.
 The pull away of every case is within 0.4 of the library's speed (1.9 to 3.4 without the rows); the loads
 reported at rest within 1.5 to 4 %.
 

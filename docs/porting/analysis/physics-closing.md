@@ -242,6 +242,57 @@ Where the work stands; updated in the commit that moves it. The next item is the
     hover (C2) and the ragdoll's hips (15.4 units, the reference from itself 16.4) now pass and are struck; the
     other bounds are set to the new measurements, the platform scripts' much lower than before (the Manta 3,099
     to 1,971).
+  - F1 **passes**: the single calls built for the page (`UT3_BUILD=build-wasm tools/dev/physcall/run.sh`, run
+    under node) pass as the native build's: 62,222 of 62,983 lines bit-equal, the rest last digits of tumbling
+    and slipping cases within the spread.
+  - E8, the census of all 66 maps (bot matches of six, a minute) on both builds: no body leaves the world on
+    either (vCTF-Necropolis 3 and 3). Three differences, each followed to its cause:
+    - Brush volumes: the layer's cooked-data version is not 2.7's, so the engine took the brushes' cached data
+      as out of date and made their hulls anew from the brush (with the plain cooking), where the reference and
+      retail cook the hulls the package holds; two volumes of vCTF-Containment came out with no hull at all, and
+      the volumes' own line checks use those hulls too. The engine now keeps the package's hulls and only cooks
+      them again (`UBrushComponent::InitComponentRBPhys`); vCTF-Containment's static shapes are then equal in
+      kind, one by one, but for a sliver (7,000 by 8,000 units, 5 thick) 2.7 refuses to cook.
+    - Boxes or hulls: the engine makes a box of a cooked hull with eight corners and three pairs of faces square
+      to a thousandth of a radian (`RepresentConvexAsBox`). Near-boxes whose corners are off by a ten-thousandth
+      pass that or not by chance: 2.7.3 for Windows and for Linux differ on them too (vCTF-Suspense: 20 pillars
+      of one such hull). The same geometry either way.
+    - Bodies that never sleep: a vehicle's own gravity is a force given each frame without waking it
+      (`AddForceNoWake`); when the body fell asleep in the frame's first step, PhysX 3.4 woke it again in the
+      second for the force (it wakes a sleeping body for any force, autowake or not). The factories' Mantas of
+      vCTF-Containment stayed awake and reported their hull's contact every frame (6,525 reports to 77). The
+      layer now gives a body that fell asleep in the frame none of the frame's forces (2.7 steps no sleeping
+      body); the Mantas sleep from the same frame as the reference's, and the census of that map with one
+      player is equal (34 awake on both, 77 and 77 reports).
+    The rest is the bot matches themselves: bots that get stuck against a wall in one run and not the other make
+    thousands of reports (vCTF-Suspense: a Hellbender on the level's own geometry 1,042 to 43, a Manta on terrain
+    19 to 515 the other way). `census-detail.txt` counts the reports by the pair's classes and lists every body
+    that does not move with its shapes.
+- Stage 8 **done**: every behaviour the layer and the engine-ut3 changes in Thirdparty/PhysX34 add was read again;
+  each condition was switched off on its own and judged by the certificate. The certificate is CERTIFIED with 39
+  recorded exceptions.
+  - Kept, as laws of PhysX 2.7 over every shape, ground and case: friction along two directions fixed by the
+    normal; patch friction solved at the end of the position passes; the sleep test's strict comparison and its
+    damping; interactions counted per pair of actors, joints by 2.7's rule; the hull grower's start box, bevels
+    and 35 planes; the order contacts come out of the ground (x, z, then y); a wheel's reach as a volume; a hover
+    tire's axle tied to the ground only where the tire grips along.
+  - Kept, as conditions on a kind of shape or ground, each the generator 2.7 has for it and each needed (switched
+    off, single calls fail): a capsule's contacts on a plane and on a box in 2.7's order (on a plane 27 cases
+    fail without it; the game makes no planes, the single calls stand on them); a plane near a shape from 0.125
+    (31 cases); on a height field, a shape lying with a face on it (three corners or more) touches at its corners
+    (with one corner or two, stacks and rubbing on terrain fail); each contact of a height field its own patch;
+    a box-box offset of exactly 0 taken as negative; points without volume along an axis made a box. The plain
+    cooking's retry with moved and quantized points is the 3.4 cooker's own need, not a 2.7 behaviour.
+  - Replaced: the hull's rubbing was seen by the clamped tires and by the tire of each body's first wheel (a
+    fit); now by the clamped tires alone. The single calls are as they were; of the courses the Manta onto the
+    platforms comes from 1,971 to 243 units (both now ride onto it), the Stealthbender from 46.6 to 21.9, the
+    Raptor 31 to 19, the Cicada's flight 773 to 723; the Scorpion and Hellbender grow by under a unit, the
+    Nightshade onto the platforms 409 to 513, the hoverboard 213 to 224, a ragdoll's limb 63 to 66: bounds set to
+    those.
+  - Removed: the plain cooking widened points thinner than two skins to two skins; 2.7 cooks them as thick as
+    they are (physcall `flat`, slabs of 0.002 to 0.08), and so does 3.4's cooker without it.
+  - Added on the way (E8 above): brush volumes keep the package's hulls; a body that fell asleep in a frame takes
+    none of the frame's forces.
 - For stage 6: at the ragdoll's first frame the reference's bodies move every way (the legs up at 71 and 49, the
   hips sideways at 26), the layer's all fall together at 35 to 40: the joints' first step on the animated pose,
   or the pose itself, is where to begin (`release`, a kinematic body made free, is equal).
