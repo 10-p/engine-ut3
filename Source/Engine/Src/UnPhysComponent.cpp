@@ -4244,7 +4244,12 @@ void UBrushComponent::InitComponentRBPhys(UBOOL bFixed)
 		{
 			debugf( TEXT("No Cached Brush Physics Data Found Or Out Of Date (%s) (Owner: %s) - Cooking Now."), *Brush->GetName(), *Owner->GetName() );
 
-			BuildSimpleBrushCollision();
+			// Data cooked by another physics library: the package's hulls are cooked again as they are (line checks
+			// against the volume use them too); they are made anew from the brush only where there is no cooked data.
+			if( CachedPhysBrushData.CachedConvexElements.Num() == 0 || !bUsePrecookedPhysData || BrushAggGeom.ConvexElems.Num() == 0 )
+			{
+				BuildSimpleBrushCollision();
+			}
 			BuildPhysBrushData();
 		}
 
