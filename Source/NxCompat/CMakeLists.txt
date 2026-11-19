@@ -6,7 +6,8 @@ add_library(NxCompat STATIC
   Src/NxCompatScene.cpp
   Src/NxCompatActor.cpp
   Src/NxCompatJoint.cpp
-  Src/NxCompatWheel.cpp)
+  Src/NxCompatWheel.cpp
+  Src/NxCompatCloth.cpp)
 target_include_directories(NxCompat PUBLIC Inc)
 target_compile_definitions(NxCompat INTERFACE USE_QUICKLOAD_CONVEX=0 SUPPORT_DOUBLE_BUFFERING=0)
 target_compile_options(NxCompat PRIVATE -fno-exceptions -fno-rtti -fno-strict-aliasing)

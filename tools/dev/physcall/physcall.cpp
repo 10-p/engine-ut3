@@ -4786,6 +4786,158 @@ static void CaseContacts()
 	}
 }
 
+/*-----------------------------------------------------------------------------
+	Cloth: a square sheet of 11 x 11 particles, a unit across, hung by its top row or dropped onto a box. Its
+	centre, its size and the height of its lowest row, every five steps.
+-----------------------------------------------------------------------------*/
+
+static NxClothMesh* MakeSheet()
+{
+	static NxClothMesh* Mesh = NULL;
+	if( Mesh )
+	{
+		return Mesh;
+	}
+	COOKING(NxInitCooking)( NULL, &GOutput );
+	static NxVec3 Points[11 * 11];
+	static NxU32 Tris[10 * 10 * 6];
+	for( int r=0; r<11; r++ )
+	{
+		for( int c=0; c<11; c++ )
+		{
+			// (upright, in the plane x-y: row 0 at the top)
+			Points[r * 11 + c].set( 0.1f * (NxReal)c - 0.5f, 1.0f - 0.1f * (NxReal)r, 0.0f );
+		}
+	}
+	int n = 0;
+	for( int r=0; r<10; r++ )
+	{
+		for( int c=0; c<10; c++ )
+		{
+			const NxU32 a = r * 11 + c, b = a + 1, d = a + 11, e = d + 1;
+			Tris[n++] = a; Tris[n++] = d; Tris[n++] = b;
+			Tris[n++] = b; Tris[n++] = d; Tris[n++] = e;
+		}
+	}
+	NxClothMeshDesc Desc;
+	Desc.numVertices = 11 * 11;
+	Desc.numTriangles = 10 * 10 * 2;
+	Desc.pointStrideBytes = sizeof(NxVec3);
+	Desc.triangleStrideBytes = 3 * sizeof(NxU32);
+	Desc.points = Points;
+	Desc.triangles = Tris;
+	FMemoryStream Data;
+	if( !COOKING(NxCookClothMesh)( Desc, Data ) )
+	{
+		fprintf( stderr, "the cloth mesh did not cook\n" );
+		exit( 2 );
+	}
+	Mesh = GSdk->createClothMesh( Data );
+	return Mesh;
+}
+
+static void RunCloth( const char* Name, int Kind, NxU32 Flags, NxReal Stretch, NxReal Bend, NxReal Damping, const NxVec3& Wind )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
+	if( Kind == 1 )
+	{
+		// a box under the sheet, which is laid flat above it and let fall
+		NxBoxShapeDesc Box;
+		Box.dimensions.set( 0.2f, 0.2f, 0.2f );
+		NxActorDesc BoxDesc;
+		BoxDesc.shapes.pushBack( &Box );
+		BoxDesc.globalPose.t.set( 0.0f, 0.2f, 0.0f );
+		Scene->createActor( BoxDesc );
+	}
+	static NxVec3 Pos[11 * 11], Normals[11 * 11];
+	static NxU32 Indices[10 * 10 * 6];
+	static NxU32 NumPos, NumIndices, Dirty;
+	NxClothDesc Desc;
+	Desc.clothMesh = MakeSheet();
+	Desc.flags = NX_CLF_GRAVITY | Flags;
+	Desc.thickness = 0.02f;
+	Desc.stretchingStiffness = Stretch;
+	Desc.bendingStiffness = Bend;
+	Desc.dampingCoefficient = Damping;
+	Desc.externalAcceleration = Wind;
+	if( Kind == 1 )
+	{
+		// (flat: the plane x-z, half a unit above the box's top)
+		Desc.globalPose.M.rotX( -1.5707963f );
+		Desc.globalPose.t.set( 0.0f, 0.9f, 1.0f );
+	}
+	else
+	{
+		Desc.globalPose.t.set( 0.0f, 2.0f, 0.0f );
+	}
+	Desc.meshData.verticesPosBegin = Pos;
+	Desc.meshData.verticesPosByteStride = sizeof(NxVec3);
+	Desc.meshData.verticesNormalBegin = Normals;
+	Desc.meshData.verticesNormalByteStride = sizeof(NxVec3);
+	Desc.meshData.maxVertices = 11 * 11;
+	Desc.meshData.numVerticesPtr = &NumPos;
+	Desc.meshData.indicesBegin = Indices;
+	Desc.meshData.indicesByteStride = sizeof(NxU32);
+	Desc.meshData.maxIndices = 10 * 10 * 6;
+	Desc.meshData.numIndicesPtr = &NumIndices;
+	Desc.meshData.dirtyBufferFlagsPtr = &Dirty;
+	NxCloth* Cloth = Scene->createCloth( Desc );
+	if( !Cloth )
+	{
+		printf( "cloth.%s 0 -1\n", Name );
+		GSdk->releaseScene( *Scene );
+		return;
+	}
+	if( Kind == 0 )
+	{
+		// hung by its top row where it is
+		NxVec3 At[11 * 11];
+		Cloth->getPositions( At, sizeof(NxVec3) );
+		for( int c=0; c<11; c++ )
+		{
+			Cloth->attachVertexToGlobalPosition( c, At[c] );
+		}
+	}
+	for( int s=1; s<=120; s++ )
+	{
+		Step( Scene );
+		if( s % 5 == 0 )
+		{
+			NxVec3 At[11 * 11];
+			Cloth->getPositions( At, sizeof(NxVec3) );
+			NxBounds3 B;
+			B.setEmpty();
+			NxVec3 Middle( 0.0f, 0.0f, 0.0f );
+			NxReal Low = 0.0f;
+			for( int i=0; i<11 * 11; i++ )
+			{
+				B.include( At[i] );
+				Middle += At[i] * (1.0f / 121.0f);
+			}
+			for( int c=0; c<11; c++ )
+			{
+				Low += At[110 + c].y / 11.0f;
+			}
+			printf( "cloth.%s %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f\n", Name, s, Middle.x, Middle.y, Middle.z,
+				B.max.x - B.min.x, B.max.y - B.min.y, B.max.z - B.min.z, Low );
+		}
+	}
+	Scene->releaseCloth( *Cloth );
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseCloth()
+{
+	//				name					kind	flags							stretch	bend	damping	wind
+	RunCloth( "hung",				0,		0,								1.0f,	1.0f,	0.5f,	NxVec3( 0.0f, 0.0f, 0.0f ) );
+	RunCloth( "hung.bending",		0,		NX_CLF_BENDING,					1.0f,	1.0f,	0.5f,	NxVec3( 0.0f, 0.0f, 0.0f ) );
+	RunCloth( "hung.soft",			0,		0,								0.5f,	1.0f,	0.5f,	NxVec3( 0.0f, 0.0f, 0.0f ) );
+	RunCloth( "hung.damped",		0,		NX_CLF_DAMPING,					1.0f,	1.0f,	0.5f,	NxVec3( 0.0f, 0.0f, 0.0f ) );
+	RunCloth( "hung.wind",			0,		0,								1.0f,	1.0f,	0.5f,	NxVec3( 0.0f, 0.0f, 3.0f ) );
+	RunCloth( "dropped",			1,		0,								1.0f,	1.0f,	0.5f,	NxVec3( 0.0f, 0.0f, 0.0f ) );
+	RunCloth( "dropped.bending",	1,		NX_CLF_BENDING,					1.0f,	0.5f,	0.5f,	NxVec3( 0.0f, 0.0f, 0.0f ) );
+}
+
 static void RunSleepPair( const char* Name, bool bFirstSettled, bool bSecondSleeps, bool bApart )
 {
 	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
@@ -5100,6 +5252,7 @@ static const FCase GCases[] =
 	{ "sleepground",	CaseSleepGround },
 	{ "depen",	CaseDepen },
 	{ "contacts",	CaseContacts },
+	{ "cloth",	CaseCloth },
 	{ "strike",		CaseStrike },
 	{ "hullbox",	CaseHullBox },
 	{ "mass",		CaseMass },

@@ -71,7 +71,26 @@ PxFilterFlags NpScene::pairFound( PxU32 PairID, PxFilterObjectAttributes Attribu
 	NpShape* ShapeB = S1 ? (NpShape*)S1->userData : 0;
 	if( !ShapeA || !ShapeB )
 	{
-		return PxFilterFlag::eSUPPRESS;
+		// A cloth against a shape: their groups masks decide, as two shapes' do (the cloth's mask is in its filter data).
+		const bool bCloth0 = PxGetFilterObjectType(Attributes0) == PxFilterObjectType::eCLOTH;
+		const bool bCloth1 = PxGetFilterObjectType(Attributes1) == PxFilterObjectType::eCLOTH;
+		const NpShape* Other = bCloth0 ? ShapeB : (bCloth1 ? ShapeA : 0);
+		if( !Other || !Other->Actor )
+		{
+			return PxFilterFlag::eSUPPRESS;
+		}
+		const PxFilterData& Data = bCloth0 ? FilterData0 : FilterData1;
+		NxGroupsMask ClothMask;
+		ClothMask.bits0 = Data.word0;
+		ClothMask.bits1 = Data.word1;
+		ClothMask.bits2 = Data.word2;
+		ClothMask.bits3 = Data.word3;
+		if( (Other->Flags & NX_SF_DISABLE_COLLISION) || (Other->Actor->ActorFlags & NX_AF_DISABLE_COLLISION)
+			|| !MasksCollide( bCloth0 ? ClothMask : Other->Mask, bCloth0 ? Other->Mask : ClothMask ) )
+		{
+			return PxFilterFlag::eSUPPRESS;
+		}
+		return PxFilterFlag::eDEFAULT;
 	}
 	NpActor* ActorA = ShapeA->Actor;
 	NpActor* ActorB = ShapeB->Actor;
@@ -1303,8 +1322,10 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	}
 	CheckFinite( "after the wheels" );
 	NumSteps++;
+	ClothsBeforeStep(Dt);
 	Px->simulate(Dt);
 	Px->fetchResults(true);
+	ClothsAfterStep();
 	SleepDamp(Dt);
 	CheckFinite( "after the solver" );
 	for( size_t i=0; i<Joints.size(); i++ )
@@ -1376,6 +1397,7 @@ bool NxScene::fetchResults( NxSimulationStatus Status, bool bBlock, NxU32* Error
 	}
 	if( Steps )
 	{
+		S->ClothsEndFrame();
 		for( size_t i=0; i<S->Actors.size(); i++ )
 		{
 			NpActor* Actor = Np(S->Actors[i]);

@@ -29,7 +29,7 @@
 #define NX_DISABLE_FLUIDS 1
 #endif
 #ifndef NX_DISABLE_CLOTH
-#define NX_DISABLE_CLOTH 1
+#define NX_DISABLE_CLOTH 0
 #endif
 
 typedef unsigned char	NxU8;
@@ -2511,26 +2511,234 @@ protected:
 };
 
 /*-----------------------------------------------------------------------------
-	Cloth: not in this layer. The class stands for the few places of the engine that name it outside
-	NX_DISABLE_CLOTH; no object of it is ever made.
+	Cloth: a sheet of particles PhysX 3.4's cloth solver moves (NxCompatCloth.cpp). The calls are PhysX 2.7's,
+	their defaults too; what 3.4's cloth has no counterpart for (pressure, tearing, two-way collision and
+	attachment, the response coefficients) is kept as a value and read back, and does nothing.
 -----------------------------------------------------------------------------*/
+
+enum NxClothFlag
+{
+	NX_CLF_PRESSURE				= (1<<0),
+	NX_CLF_STATIC				= (1<<1),
+	NX_CLF_DISABLE_COLLISION	= (1<<2),
+	NX_CLF_SELFCOLLISION		= (1<<3),
+	NX_CLF_VISUALIZATION		= (1<<4),
+	NX_CLF_GRAVITY				= (1<<5),
+	NX_CLF_BENDING				= (1<<6),
+	NX_CLF_BENDING_ORTHO		= (1<<7),
+	NX_CLF_DAMPING				= (1<<8),
+	NX_CLF_COLLISION_TWOWAY		= (1<<9),
+	NX_CLF_TRIANGLE_COLLISION	= (1<<11),
+	NX_CLF_TEARABLE				= (1<<12),
+	NX_CLF_HARDWARE				= (1<<13),
+	NX_CLF_COMDAMPING			= (1<<14),
+	NX_CLF_VALIDBOUNDS			= (1<<15),
+	NX_CLF_FLUID_COLLISION		= (1<<16)
+};
+
+enum NxClothAttachmentFlag
+{
+	NX_CLOTH_ATTACHMENT_TWOWAY		= (1<<0),
+	NX_CLOTH_ATTACHMENT_TEARABLE	= (1<<1)
+};
+
+enum NxClothMeshFlags
+{
+	NX_CLOTH_MESH_TEARABLE	= (1<<8)
+};
+
+enum NxClothVertexFlags
+{
+	NX_CLOTH_VERTEX_ATTACHED	= (1<<0),
+	NX_CLOTH_VERTEX_TEARABLE	= (1<<7)
+};
+
+enum NxMeshDataFlags
+{
+	NX_MDF_16_BIT_INDICES	= (1<<0)
+};
+
+enum NxMeshDataDirtyBufferFlags
+{
+	NX_MDF_VERTICES_POS_DIRTY		= (1<<0),
+	NX_MDF_VERTICES_NORMAL_DIRTY	= (1<<1),
+	NX_MDF_INDICES_DIRTY			= (1<<2),
+	NX_MDF_PARENT_INDICES_DIRTY		= (1<<3)
+};
+
+/** Where a cloth writes its vertices, normals and triangles after each step: the application's own buffers. */
+class NxMeshData
+{
+public:
+	void*		verticesPosBegin;
+	void*		verticesNormalBegin;
+	NxI32		verticesPosByteStride;
+	NxI32		verticesNormalByteStride;
+	NxU32		maxVertices;
+	NxU32*		numVerticesPtr;
+	void*		indicesBegin;
+	NxI32		indicesByteStride;
+	NxU32		maxIndices;
+	NxU32*		numIndicesPtr;
+	void*		parentIndicesBegin;
+	NxI32		parentIndicesByteStride;
+	NxU32		maxParentIndices;
+	NxU32*		numParentIndicesPtr;
+	NxU32*		dirtyBufferFlagsPtr;
+	NxU32		flags;
+	const char*	name;
+
+	NxMeshData()									{ setToDefault(); }
+	void setToDefault()
+	{
+		verticesPosBegin = verticesNormalBegin = 0; verticesPosByteStride = verticesNormalByteStride = 0; maxVertices = 0; numVerticesPtr = 0;
+		indicesBegin = 0; indicesByteStride = 0; maxIndices = 0; numIndicesPtr = 0;
+		parentIndicesBegin = 0; parentIndicesByteStride = 0; maxParentIndices = 0; numParentIndicesPtr = 0;
+		dirtyBufferFlagsPtr = 0; flags = 0; name = 0;
+	}
+	bool isValid() const							{ return true; }
+};
+
+class NxClothMeshDesc : public NxSimpleTriangleMesh
+{
+public:
+	NxU32		vertexMassStrideBytes;
+	NxU32		vertexFlagStrideBytes;
+	const void*	vertexMasses;
+	const void*	vertexFlags;
+
+	NxClothMeshDesc()								{ Defaults(); }
+	void setToDefault()								{ NxSimpleTriangleMesh::setToDefault(); Defaults(); }
+	bool isValid() const							{ return numVertices >= 3 && numTriangles >= 1 && points && triangles && NxSimpleTriangleMesh::isValid(); }
+private:
+	void Defaults()									{ vertexMassStrideBytes = vertexFlagStrideBytes = 0; vertexMasses = vertexFlags = 0; }
+};
+
+class NxClothMesh
+{
+public:
+	NxU32		getReferenceCount();
+	bool		saveToDesc( NxClothMeshDesc& Desc ) const;
+protected:
+	NxClothMesh() {}
+	~NxClothMesh() {}
+};
+
+class NxClothDesc
+{
+public:
+	NxClothMesh*	clothMesh;
+	NxMat34			globalPose;
+	NxReal			thickness;
+	NxReal			density;
+	NxReal			bendingStiffness;
+	NxReal			stretchingStiffness;
+	NxReal			dampingCoefficient;
+	NxReal			friction;
+	NxReal			pressure;
+	NxReal			tearFactor;
+	NxReal			collisionResponseCoefficient;
+	NxReal			attachmentResponseCoefficient;
+	NxReal			attachmentTearFactor;
+	NxReal			toFluidResponseCoefficient;
+	NxReal			fromFluidResponseCoefficient;
+	NxU32			solverIterations;
+	NxVec3			externalAcceleration;
+	NxReal			wakeUpCounter;
+	NxReal			sleepLinearVelocity;
+	NxMeshData		meshData;
+	NxCollisionGroup collisionGroup;
+	NxGroupsMask	groupsMask;
+	NxBounds3		validBounds;
+	NxReal			relativeGridSpacing;
+	NxU32			flags;
+	void*			userData;
+	const char*		name;
+	NxCompartment*	compartment;
+
+	NxClothDesc()									{ setToDefault(); }
+	void setToDefault()
+	{
+		clothMesh = 0; globalPose.id(); thickness = 0.01f; density = 1.0f; bendingStiffness = 1.0f; stretchingStiffness = 1.0f;
+		dampingCoefficient = 0.5f; friction = 0.5f; pressure = 1.0f; tearFactor = 1.5f; collisionResponseCoefficient = 0.2f;
+		attachmentResponseCoefficient = 0.2f; attachmentTearFactor = 1.5f; toFluidResponseCoefficient = fromFluidResponseCoefficient = 1.0f;
+		solverIterations = 5; externalAcceleration.zero(); wakeUpCounter = 0.4f; sleepLinearVelocity = -1.0f; meshData.setToDefault();
+		collisionGroup = 0; groupsMask.bits0 = groupsMask.bits1 = groupsMask.bits2 = groupsMask.bits3 = 0; validBounds.setEmpty();
+		relativeGridSpacing = 0.25f; flags = NX_CLF_GRAVITY; userData = 0; name = 0; compartment = 0;
+	}
+	bool isValid() const							{ return clothMesh != 0 && thickness >= 0.0f && density > 0.0f; }
+};
 
 class NxCloth
 {
 public:
 	void*		userData;
+
 	NxScene&	getScene() const;
-	bool		isSleeping() const								{ return true; }
-	NxU32		getNumberOfParticles()							{ return 0; }
-	void		getPositions( void* Buffer, NxU32 ByteStride = 12 )	{}
-	void		getVelocities( void* Buffer, NxU32 ByteStride = 12 )	{}
-	void		addForceAtVertex( const NxVec3& Force, NxU32 VertexId, NxForceMode Mode = NX_FORCE ) {}
-	void		getWorldBounds( NxBounds3& Bounds ) const		{ Bounds.setEmpty(); }
+	NxClothMesh* getClothMesh() const;
+	void		setGlobalPose( const NxMat34& Pose );
+	NxU32		getNumberOfParticles();
+	void		getPositions( void* Buffer, NxU32 ByteStride = sizeof(NxVec3) );
+	void		setPositions( void* Buffer, NxU32 ByteStride = sizeof(NxVec3) );
+	void		getVelocities( void* Buffer, NxU32 ByteStride = sizeof(NxVec3) );
+	void		setVelocities( void* Buffer, NxU32 ByteStride = sizeof(NxVec3) );
+	NxMeshData	getMeshData();
+	void		getWorldBounds( NxBounds3& Bounds ) const;
+
+	void		attachToShape( const NxShape* Shape, NxU32 AttachmentFlags );
+	void		attachToCollidingShapes( NxU32 AttachmentFlags );
+	void		detachFromShape( const NxShape* Shape );
+	void		attachVertexToShape( NxU32 VertexId, const NxShape* Shape, const NxVec3& LocalPos, NxU32 AttachmentFlags );
+	void		attachVertexToGlobalPosition( NxU32 VertexId, const NxVec3& Pos );
+	void		freeVertex( NxU32 VertexId );
+	void		attachToCore( NxActor* Actor, NxReal ImpulseThreshold, NxReal PenetrationDepth = 0.0f, NxReal MaxDeformationDistance = 0.0f );
+
+	void		addForceAtVertex( const NxVec3& Force, NxU32 VertexId, NxForceMode Mode = NX_FORCE );
+	void		setExternalAcceleration( NxVec3 Acceleration );
+	NxVec3		getExternalAcceleration() const;
+	bool		raycast( const NxRay& WorldRay, NxVec3& Hit, NxU32& VertexId );
+
+	void		setFlags( NxU32 Flags );
+	NxU32		getFlags() const;
+	void		setThickness( NxReal Thickness );
+	NxReal		getThickness() const;
+	NxReal		getDensity() const;
+	void		setBendingStiffness( NxReal Stiffness );
+	NxReal		getBendingStiffness() const;
+	void		setStretchingStiffness( NxReal Stiffness );
+	NxReal		getStretchingStiffness() const;
+	void		setDampingCoefficient( NxReal Damping );
+	NxReal		getDampingCoefficient() const;
+	void		setFriction( NxReal Friction );
+	NxReal		getFriction() const;
+	void		setPressure( NxReal Pressure );
+	NxReal		getPressure() const;
+	void		setTearFactor( NxReal Factor );
+	NxReal		getTearFactor() const;
+	void		setAttachmentTearFactor( NxReal Factor );
+	NxReal		getAttachmentTearFactor() const;
+	void		setCollisionResponseCoefficient( NxReal Coefficient );
+	NxReal		getCollisionResponseCoefficient() const;
+	void		setAttachmentResponseCoefficient( NxReal Coefficient );
+	NxReal		getAttachmentResponseCoefficient() const;
+	void		setSolverIterations( NxU32 Iterations );
+	NxU32		getSolverIterations() const;
+	void		setSleepLinearVelocity( NxReal Threshold );
+	NxReal		getSleepLinearVelocity() const;
+	void		setGroup( NxCollisionGroup Group );
+	NxCollisionGroup getGroup() const;
+	void		setGroupsMask( const NxGroupsMask& Mask );
+	const NxGroupsMask getGroupsMask() const;
+	void		setValidBounds( const NxBounds3& Bounds );
+	void		getValidBounds( NxBounds3& Bounds ) const;
+
+	bool		isSleeping() const;
+	void		wakeUp( NxReal WakeCounterValue = 0.4f );
+	void		putToSleep();
 protected:
-	NxCloth() {}
+	NxCloth() : userData(0) {}
 	~NxCloth() {}
 };
-
 /*-----------------------------------------------------------------------------
 	Scene.
 -----------------------------------------------------------------------------*/
@@ -2604,9 +2812,10 @@ public:
 	NxU32		getNbStaticShapes() const;
 	NxU32		getNbDynamicShapes() const;
 	NxU32		getNbJoints() const;
-	NxU32		getNbCloths() const								{ return 0; }
-	NxCloth**	getCloths()										{ return 0; }
-	void		releaseCloth( NxCloth& Cloth ) {}
+	NxCloth*	createCloth( const NxClothDesc& Desc );
+	void		releaseCloth( NxCloth& Cloth );
+	NxU32		getNbCloths() const;
+	NxCloth**	getCloths();
 	NxU32		getNbMaterials() const;
 	NxMaterial*	getMaterialFromIndex( NxMaterialIndex Index );
 	NxMaterialIndex getHighestMaterialIndex() const;
@@ -2663,6 +2872,9 @@ public:
 	NxConvexMesh* createConvexMesh( const NxStream& Stream );
 	void		releaseConvexMesh( NxConvexMesh& Mesh );
 	NxU32		getNbConvexMeshes() const;
+	NxClothMesh* createClothMesh( NxStream& Stream );
+	void		releaseClothMesh( NxClothMesh& Mesh );
+	NxU32		getNbClothMeshes() const;
 	NxU32		getInternalVersion( NxU32& ApiRev, NxU32& DescRev, NxU32& BranchId ) const;
 	NxHWVersion	getHWVersion() const;
 	NxU32		getNbPPUs() const;
@@ -2685,6 +2897,7 @@ bool NxSetCookingParams( const NxCookingParams& Params );
 const NxCookingParams& NxGetCookingParams();
 bool NxCookTriangleMesh( const NxTriangleMeshDesc& Desc, NxStream& Stream );
 bool NxCookConvexMesh( const NxConvexMeshDesc& Desc, NxStream& Stream );
+bool NxCookClothMesh( const NxClothMeshDesc& Desc, NxStream& Stream );
 
 /**
  * The engine keeps a mesh that nothing uses alive for a few frames by writing its reference count: with PhysX 2

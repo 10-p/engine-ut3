@@ -74,7 +74,7 @@ struct NpGlobals
 	NxCookingParams		CookingParams;
 	NxReal				Params[NX_PARAMS_NUM_VALUES];
 	std::vector<NpScene*> Scenes;
-	NxU32				NumConvexMeshes, NumTriangleMeshes;
+	NxU32				NumConvexMeshes, NumTriangleMeshes, NumClothMeshes;
 };
 extern NpGlobals GNp;
 
@@ -498,6 +498,11 @@ public:
 	std::vector<NxActor*>	Actors;
 	std::vector<NpJoint*>	Joints;
 	std::vector<NpEffector*> Effectors;
+	/** the scene's cloths (NxCompatCloth.cpp: put where they hang before a step, written out after it) */
+	std::vector<NxCloth*>	Cloths;
+	void ClothsBeforeStep( NxReal Dt );
+	void ClothsAfterStep();
+	void ClothsEndFrame();
 	std::vector<NpWheelShape*> Wheels;
 	/** the bodies that have wheels, each once, for the step being made */
 	std::vector<NpActor*> WheelActors;

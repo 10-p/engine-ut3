@@ -65,3 +65,8 @@ E1    courses hoverboard                213.2  the player on the hoverboard: 2 %
 # the same terrain: physics-closing.md, D1); the body then comes to lie some 20 units from the reference's.
 D1    ragdoll hips                       23.1  the hips, from standing and from a run: some 20 units from the reference's where they come to lie (the layer steady to 7 units)
 D1    ragdoll body                       60.0  any body, the cloth chain and the limbs: up to 60 units (the reference from itself 35)
+
+# Stage 6: cloth (E6), now over PhysX 3.4's cloth solver: the CTF flags wave. The solvers differ: PhysX 2.7's
+# sheet of stiffness 1 stretches 3 % and sways under its own weight, PhysX 3.4's holds; a soft one sags and
+# bounces deeper on 2.7; a sheet draped over a box slides off otherwise.
+E6    calls   cloth.*                     105  a sheet hung, softened, damped, in the wind, dropped onto a box: its middle, size and lowest row

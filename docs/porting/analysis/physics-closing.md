@@ -166,21 +166,19 @@ Where the work stands; updated in the commit that moves it. The next item is the
   - E7 closed: no retail map or package uses PhysX force fields or fluids (`tools/dev/scan-physx-features.py`
     over the 1,019 packages: RB_ForceFieldActor, NxForceField, the fluid emitter modules nowhere; the radial
     force actor of DM-CarbonFire is the engine's own push through forces, which the layer has).
-  - E6: cloth is used. The CTF flag is a cloth (UTCTFFlag: bEnableClothSimulation, wind), in every CTF and vCTF
-    map (46 packages carry its cloth bones); the layer leaves cloth out, so the port's flags hang where retail's
-    wave. To be made over PhysX 3.4's cloth (its software solver is in the library on both the native and the
-    page's builds), next. What the engine calls, found by building it with cloth on against the layer: cloth
-    meshes cooked and made from a description (welded or not, tearable flag), a cloth made from a description
-    with mesh data buffers the step fills (positions, normals, indices, counts, dirty flags), all its
-    parameters read and written (thickness, density, bending and stretching, damping, friction, pressure,
-    collision and attachment response, tearing, sleep speed, flags, groups mask, valid bounds), positions and
-    velocities in and out, external acceleration (the wind), attaching to colliding shapes and to fixed
-    points and freeing vertices, a raycast, sleep and wake. The plan: NpClothMesh keeps the cooked points and
-    triangles and makes a PxClothFabric; NpCloth is a PxCloth whose particles' inverse weights come from the
-    density and the triangles' areas, whose attached particles are kinematic and moved each step to their
-    shape or point, which collides with the scene's shapes (eSCENE_COLLISION), takes the wind as its external
-    acceleration, and after each step writes its particles and their normals into the engine's buffers. The
-    test: a flag on a CTF map, its cloth's centre and extent recorded on both builds.
+  - E6 done: cloth is used (the CTF flag, UTCTFFlag: bEnableClothSimulation and wind, in every CTF and vCTF
+    map), and the layer now has it (`NxCompatCloth.cpp`, over PhysX 3.4's cloth solver, which is in the
+    library on both the native and the page's builds; the engine is built with cloth on). A cloth mesh is the
+    cooked points and triangles, made into a fabric when the first cloth of it is; a cloth's particles stand in
+    the world, each weighing the density times a third of its triangles' area; what is attached (to a place,
+    to a shape it follows) is a particle without weight put where it belongs before every step; the wind and
+    every addForceAtVertex are the particles' accelerations; it collides with the scene's shapes by the groups
+    masks; after every step its particles and their normals go into the engine's mesh data. On
+    vCTF-Sandstorm the four flag cloths are made, the one in view waves (NXCOMPAT_LOG reports their bounds
+    each second), those out of view are frozen as the flag asks. Against PhysX 2.7 (`physcall cloth`: a sheet
+    hung, softened, damped, in the wind, dropped onto a box) the solvers differ: 2.7's stiff sheet stretches
+    3 % and sways, 3.4's holds; recorded. Left as values without effect: pressure, tearing, two-way
+    collision and attachment, valid bounds.
   - D5, E2 to E5 have no scripts yet (deaths of other kinds, props and impulses, placed joints, debris, the
     contact reports the game acts on); after E6.
 - For stage 6: at the ragdoll's first frame the reference's bodies move every way (the legs up at 71 and 49, the
