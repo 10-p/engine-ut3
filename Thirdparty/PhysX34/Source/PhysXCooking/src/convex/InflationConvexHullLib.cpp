@@ -1325,6 +1325,41 @@ bool InflationConvexHullLib::calchullplanes(const PxVec3* verts, local::HullTria
 	PxU32 i,j;
 	float maxdot_minang = cosf(Ps::degToRad(local::MIN_ADJACENT_ANGLE));
 
+	// engine-ut3: PhysX 2.7 also gives every edge whose faces meet at 60 degrees or less a plane of its own along
+	// the edge's bisector, through the hull's furthest point that way and grown by the skin as the faces are; it is
+	// kept unless a face lies within MIN_ADJACENT_ANGLE of it (tools/dev/physcall, "bevel")
+	Ps::Array<PxPlane> bevels;
+	const float maxdot_bevel = -0.5f + 1.0e-6f;
+	for(i=0;i<triangles.size();i++)
+	{
+		local::Tri* t = triangles[i];
+		if(!t)
+			continue;
+		const PxVec3 tn = t->getNormal(verts);
+		for(j=0;j<3;j++)
+		{
+			if(t->n[PxI32(j)] < t->id || !triangles[PxU32(t->n[PxI32(j)])])
+				continue;
+			const PxVec3 sn = triangles[PxU32(t->n[PxI32(j)])]->getNormal(verts);
+			if(sn.dot(tn) > maxdot_bevel)
+				continue;
+			const PxVec3 e = verts[(*t)[PxI32((j+2)%3)]] - verts[(*t)[PxI32((j+1)%3)]];
+			PxVec3 n = e.isZero() ? sn + tn : sn.cross(e) + e.cross(tn);
+			if(n.normalize() == 0.0f)
+				continue;
+			float furthest = -PX_MAX_F32;
+			for(PxU32 k=0;k<triangles.size();k++)
+			{
+				if(triangles[k])
+				{
+					for(PxI32 c=0;c<3;c++)
+						furthest = PxMax(furthest, n.dot(verts[(*triangles[k])[c]]));
+				}
+			}
+			bevels.pushBack(PxPlane(n, -furthest - mCookingParams.skinWidth));
+		}
+	}
+
 	// parse the triangles and check the angle between them, if the angle is below MIN_ADJACENT_ANGLE
 	// merge the triangles into single plane
 	for(i=0;i<triangles.size();i++)
@@ -1370,6 +1405,18 @@ bool InflationConvexHullLib::calchullplanes(const PxVec3* verts, local::HullTria
 		}
 	}
 
+	// engine-ut3: the edges' planes after the faces' (above)
+	for(i=0;i<bevels.size();i++)
+	{
+		for(j=0;j<planes.size();j++)
+		{
+			if(bevels[i].n.dot(planes[j].n) > maxdot_minang)
+				break;
+		}
+		if(j==planes.size())
+			planes.pushBack(bevels[i]);
+	}
+
 	// delete the triangles we don't need them anymore
 	for(i=0;i< triangles.size(); i++)
 	{
@@ -1394,7 +1441,9 @@ bool InflationConvexHullLib::overhull(const PxVec3* verts, PxU32 vertsCount,cons
 	if(vertsCount < 4) 
 		return false;
 
-	const PxU32 planesLimit = 256;
+	// engine-ut3: PhysX 2.7 cuts with 35 planes at most, the ones that cut the most first (it was 256 here; what is
+	// left of the box beyond them stays: tools/dev/physcall, "bevel.ball")
+	const PxU32 planesLimit = 35;
 	PxU32 maxplanes = PxMin(planesLimit,planes.size());
 
 	// get the bounds
@@ -1405,8 +1454,10 @@ bool InflationConvexHullLib::overhull(const PxVec3* verts, PxU32 vertsCount,cons
 		bounds.include(verts[i]);
 	}
 	float diameter = bounds.getDimensions().magnitude();
-	PxVec3 emin = bounds.minimum; 
-	PxVec3 emax = bounds.maximum; 
+	// engine-ut3: PhysX 2.7 starts from the points' bounds grown by two and a half skin widths, so a grown hull
+	// reaches that far past its points where no face of it cuts the box (tools/dev/physcall, "hulls")
+	PxVec3 emin = bounds.minimum - PxVec3(2.5f * mCookingParams.skinWidth);
+	PxVec3 emax = bounds.maximum + PxVec3(2.5f * mCookingParams.skinWidth);
 	float epsilon  = 0.01f; // size of object is taken into account within candidate plane function.  Used to multiply here by magnitude(emax-emin) 
 	float planetestepsilon = (emax-emin).magnitude() * local::PAPERWIDTH;
 	// todo: add bounding cube planes to force bevel. or try instead not adding the diameter expansion ??? must think.

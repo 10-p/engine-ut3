@@ -355,10 +355,9 @@ they are solved: the layer asks that for every pair.
 **A hull that is a box** (physcall `hullbox`). The engine reads a cooked hull back and makes a box shape of one
 with eight corners and twelve triangles on three axes (`RepresentConvexAsBox`); box against box is parted gently
 where a hull is thrown (`overlap`, `sunk`). The 2.7 cooker grows a box by its skin into a box however it is
-turned; PhysX 3.4's growing cooker cuts a turned box's edges off (twenty corners). The layer moves the corners
-of a turned box out itself. Past some 25 across the 2.7 cooker's result is a little out of true and stays a
-hull; where that line runs was not found (it is not one size), the layer's is at 25.25 (2 of 96 turned boxes on
-the other side of it).
+turned, and past some 25 across its result is a little out of true and stays a hull. Both come from its hull
+grower's rules, which PhysX 3.4's copy of that grower now has ("Changes inside the library"): a turned box comes
+out of the layer as it does out of 2.7, in all 124 lines of the search over sizes and turns.
 
 **A car that stands** (physcall `rock`: a body with a Scorpion's mass, inertia and wheels, dropped and left for
 six seconds, braked or not, level and on slopes). On level ground both come to rest alike. With the clamped
@@ -552,11 +551,24 @@ The whole list, item by item, and the plan that closes it: `physics-closing.md`.
   (`sunk`). Turned box brushes are boxes on both sides now, which was most of it in the place it was seen.
 - Not compared at all: cloth, fluids, vehicle debris, rigid props in a level, a ragdoll on a death.
 
-## The one change inside the library
+## Changes inside the library
 
-`Thirdparty/PhysX34` is NVIDIA's source with one change (marked `engine-ut3` in
-`GeomUtils/src/pcm/GuPCMContactConvexCommon.h`): contact generation of a convex, a sphere or a capsule against a
-mesh leaves out a triangle that has no area. Levels have triangles whose three corners lie on one line to within
+`Thirdparty/PhysX34` is NVIDIA's source with changes, each marked `engine-ut3` (`grep -rn engine-ut3
+Thirdparty/PhysX34/Source`); the solver's are told with the items they close in `physics-closing.md`.
+
+**The hull grower** (`PhysXCooking/src/convex/InflationConvexHullLib.cpp`). The engine asks for every hull grown
+by its skin width (NX_CF_INFLATE_CONVEX), and PhysX 3.4 keeps PhysX 2.7's grower for that beside its newer
+cooker, without three of 2.7's rules, measured on single calls (physcall `bevel`, and `hulls` for the hulls a
+map asks for, written out by the layer with `NXCOMPAT_HULLS=<file>`; `tools/dev/physcall/hulls.py` compares
+them). The box the grower cuts from is the points' bounds grown by two and a half skins. Every edge whose faces
+meet at 60 degrees or less gets a plane of its own along its bisector, grown by the skin, kept unless a face lies
+within 3 degrees of it; without it a sharp edge grown by the skin reaches out by skin / sin(half its angle).
+And the box is cut by 35 planes at most, those that cut most first. With them 2,243 of vCTF-Sandstorm's 2,259
+hulls come out within a tenth of a unit of 2.7's and none further than 9 units: faces that meet near the
+grower's 3-degree merge angle, merged on one library and not on the other.
+
+**A triangle without area** (`GeomUtils/src/pcm/GuPCMContactConvexCommon.h`): contact generation of a convex, a
+sphere or a capsule against a mesh leaves out a triangle that has no area. Levels have triangles whose three corners lie on one line to within
 a rounding step (DM-Morbias: corners 5.12 and 7.36 along one edge, the third 3e-7 off it). Cooking keeps them:
 its cleaner drops a triangle only when its area is exactly zero. Turned into a hull's frame such a triangle can
 come out exactly flat, its normal is then not a number, and a hull of more than 32 corners looks its support

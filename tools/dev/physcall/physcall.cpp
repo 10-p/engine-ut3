@@ -5226,6 +5226,229 @@ static void CaseSleep()
 	}
 }
 
+/*-----------------------------------------------------------------------------
+	The hulls a map asks for, cooked again as the engine cooks them: PHYSCALL_HULLS=<file> as the layer writes it
+	(NXCOMPAT_HULLS=<file> on a game run: one line per hull, its flags, skin width and points). Per hull, in the
+	file's order: how many vertices and triangles the hull has, and how far it reaches along 168 directions (the
+	six axes and 162 spread over the sphere), which hulls.py compares between two libraries and with the points
+	themselves. Without the variable the case prints nothing.
+-----------------------------------------------------------------------------*/
+
+static void CaseHulls()
+{
+	const char* Path = getenv( "PHYSCALL_HULLS" );
+	FILE* File = Path ? fopen( Path, "r" ) : NULL;
+	if( !File )
+	{
+		return;
+	}
+	COOKING(NxInitCooking)( NULL, &GOutput );
+	static const int NumDirs = 168;
+	static NxVec3 Dirs[NumDirs];
+	static const NxVec3 Axes[6] = { NxVec3( 1, 0, 0 ), NxVec3( -1, 0, 0 ), NxVec3( 0, 1, 0 ), NxVec3( 0, -1, 0 ), NxVec3( 0, 0, 1 ), NxVec3( 0, 0, -1 ) };
+	for( int a=0; a<6; a++ )
+	{
+		Dirs[a] = Axes[a];
+	}
+	for( int i=0; i<NumDirs - 6; i++ )
+	{
+		const NxReal Z = 1.0f - ( 2.0f * i + 1.0f ) / ( NumDirs - 6 ), R = NxMath::sqrt( 1.0f - Z * Z ), Phi = 2.39996323f * i;
+		Dirs[6 + i].set( R * NxMath::cos( Phi ), R * NxMath::sin( Phi ), Z );
+	}
+	unsigned Flags, NumPoints;
+	float Skin;
+	NxVec3* Points = NULL;
+	for( int h=0; fscanf( File, "%u %f %u", &Flags, &Skin, &NumPoints ) == 3; h++ )
+	{
+		Points = (NxVec3*)realloc( Points, ( NumPoints + 1 ) * sizeof(NxVec3) );
+		for( unsigned i=0; i<NumPoints; i++ )
+		{
+			if( fscanf( File, "%f %f %f", &Points[i].x, &Points[i].y, &Points[i].z ) != 3 )
+			{
+				NumPoints = 0;
+			}
+		}
+		NxCookingParams Params = COOKING(NxGetCookingParams)();
+		Params.skinWidth = Skin;
+		COOKING(NxSetCookingParams)( Params );
+		NxConvexMeshDesc Desc;
+		Desc.numVertices = NumPoints;
+		Desc.pointStrideBytes = sizeof(NxVec3);
+		Desc.points = Points;
+		Desc.flags = Flags;
+		FMemoryStream Data;
+		NxConvexMesh* Mesh = ( NumPoints && COOKING(NxCookConvexMesh)( Desc, Data ) ) ? GSdk->createConvexMesh( Data ) : NULL;
+		if( !Mesh )
+		{
+			printf( "hulls.%d 0 -1 -1\n", h );
+			continue;
+		}
+		const NxU32 NumVerts = Mesh->getCount( 0, NX_ARRAY_VERTICES ), NumTris = Mesh->getCount( 0, NX_ARRAY_TRIANGLES );
+		const NxU8* Verts = (const NxU8*)Mesh->getBase( 0, NX_ARRAY_VERTICES );
+		const NxU32 Stride = Mesh->getStride( 0, NX_ARRAY_VERTICES );
+		printf( "hulls.%d 0 %u %u\n", h, (unsigned)NumVerts, (unsigned)NumTris );
+		printf( "hulls.%d.reach 0", h );
+		for( int d=0; d<NumDirs; d++ )
+		{
+			NxReal Reach = -NX_MAX_REAL;
+			for( NxU32 v=0; v<NumVerts; v++ )
+			{
+				Reach = NxMath::max( Reach, Dirs[d].dot( *(const NxVec3*)( Verts + v * Stride ) ) );
+			}
+			printf( " %.4f", Reach );
+		}
+		printf( "\n" );
+		for( NxU32 v=0; getenv( "PHYSCALL_VERTS" ) && v<NumVerts; v++ )
+		{
+			const NxVec3& P = *(const NxVec3*)( Verts + v * Stride );
+			printf( "hulls.%d.v%u 0 %.4f %.4f %.4f\n", h, (unsigned)v, P.x, P.y, P.z );
+		}
+		GSdk->releaseConvexMesh( *Mesh );
+	}
+	free( Points );
+	fclose( File );
+}
+
+/*-----------------------------------------------------------------------------
+	A hull grown by the skin at a sharp edge: upright wedges ten long, two high, whose edge is ever sharper (its
+	angle in tenths of a degree in the name), cooked as the engine cooks every hull. Printed: how many vertices the
+	grown hull has, and how far it reaches past the edge along the wedge.
+-----------------------------------------------------------------------------*/
+
+static void CaseBevel()
+{
+	COOKING(NxInitCooking)( NULL, &GOutput );
+	NxCookingParams Params = COOKING(NxGetCookingParams)();
+	Params.skinWidth = 0.025f;
+	COOKING(NxSetCookingParams)( Params );
+	const NxReal Angles[] = { 0.5f, 1.0f, 2.0f, 3.0f, 5.0f, 8.0f, 10.0f, 15.0f, 20.0f, 25.0f, 30.0f, 35.0f, 40.0f, 45.0f, 50.0f, 55.0f, 60.0f, 70.0f, 80.0f, 90.0f, 120.0f };
+	for( size_t a=0; a<sizeof(Angles)/sizeof(Angles[0]); a++ )
+	{
+		const NxReal L = 10.0f, W = L * NxMath::tan( Angles[a] * 0.5f * NxPi / 180.0f );
+		const NxVec3 Points[6] = { NxVec3( L, 0.0f, -1.0f ), NxVec3( L, 0.0f, 1.0f ), NxVec3( 0.0f, W, -1.0f ), NxVec3( 0.0f, W, 1.0f ),
+			NxVec3( 0.0f, -W, -1.0f ), NxVec3( 0.0f, -W, 1.0f ) };
+		NxConvexMeshDesc Desc;
+		Desc.numVertices = 6;
+		Desc.pointStrideBytes = sizeof(NxVec3);
+		Desc.points = Points;
+		Desc.flags = NX_CF_COMPUTE_CONVEX | NX_CF_USE_UNCOMPRESSED_NORMALS | NX_CF_INFLATE_CONVEX;
+		FMemoryStream Data;
+		NxConvexMesh* Mesh = COOKING(NxCookConvexMesh)( Desc, Data ) ? GSdk->createConvexMesh( Data ) : NULL;
+		const NxU32 NumVerts = Mesh ? Mesh->getCount( 0, NX_ARRAY_VERTICES ) : 0;
+		NxReal Reach = -1.0f;
+		for( NxU32 v=0; v<NumVerts; v++ )
+		{
+			Reach = NxMath::max( Reach, ( (const NxVec3*)( (const NxU8*)Mesh->getBase( 0, NX_ARRAY_VERTICES ) + v * Mesh->getStride( 0, NX_ARRAY_VERTICES ) ) )->x - L );
+		}
+		printf( "bevel.a%d 0 %u %.4f\n", (int)( Angles[a] * 10.0f + 0.5f ), (unsigned)NumVerts, Reach );
+		if( Mesh )
+		{
+			GSdk->releaseConvexMesh( *Mesh );
+		}
+	}
+	// (square pyramids ten long pointing along x, their sides at so many tenths of a degree from it: a point whose
+	// edges are blunt, reaching past the box the grower starts from unless a side of that box is moved out)
+	const NxReal Sides[] = { 1.0f, 2.0f, 2.5f, 3.0f, 3.5f, 4.0f, 5.0f, 6.0f, 8.0f, 10.0f, 12.0f, 15.0f, 20.0f };
+	for( size_t a=0; a<sizeof(Sides)/sizeof(Sides[0]); a++ )
+	{
+		const NxReal L = 10.0f, W = L * NxMath::tan( Sides[a] * NxPi / 180.0f );
+		const NxVec3 Points[5] = { NxVec3( L, 0.0f, 0.0f ), NxVec3( 0.0f, W, W ), NxVec3( 0.0f, -W, W ), NxVec3( 0.0f, W, -W ), NxVec3( 0.0f, -W, -W ) };
+		NxConvexMeshDesc Desc;
+		Desc.numVertices = 5;
+		Desc.pointStrideBytes = sizeof(NxVec3);
+		Desc.points = Points;
+		Desc.flags = NX_CF_COMPUTE_CONVEX | NX_CF_USE_UNCOMPRESSED_NORMALS | NX_CF_INFLATE_CONVEX;
+		FMemoryStream Data;
+		NxConvexMesh* Mesh = COOKING(NxCookConvexMesh)( Desc, Data ) ? GSdk->createConvexMesh( Data ) : NULL;
+		const NxU32 NumVerts = Mesh ? Mesh->getCount( 0, NX_ARRAY_VERTICES ) : 0;
+		NxReal Reach = -1.0f;
+		for( NxU32 v=0; v<NumVerts; v++ )
+		{
+			Reach = NxMath::max( Reach, ( (const NxVec3*)( (const NxU8*)Mesh->getBase( 0, NX_ARRAY_VERTICES ) + v * Mesh->getStride( 0, NX_ARRAY_VERTICES ) ) )->x - L );
+		}
+		printf( "bevel.p%d 0 %u %.4f\n", (int)( Sides[a] * 10.0f + 0.5f ), (unsigned)NumVerts, Reach );
+		if( Mesh )
+		{
+			GSdk->releaseConvexMesh( *Mesh );
+		}
+	}
+	// (wedges of other sizes and edges, and a wedge of 30 degrees turned about its edge by so many degrees: where the
+	// bevel of an edge is made and used, and how near an axis it moves that side of the box out)
+	struct FWedge { const char* Kind; NxReal Angle, Length, Turn; };
+	const FWedge Wedges[] =
+	{
+		{ "s", 30, 0.2f, 0 }, { "s", 45, 0.2f, 0 }, { "s", 60, 0.2f, 0 }, { "s", 75, 0.2f, 0 }, { "s", 90, 0.2f, 0 }, { "s", 105, 0.2f, 0 },
+		{ "s", 120, 0.2f, 0 }, { "s", 135, 0.2f, 0 }, { "s", 150, 0.2f, 0 },
+		{ "e", 59.9f, 0.2f, 0 }, { "e", 59.99f, 0.2f, 0 }, { "e", 60.01f, 0.2f, 0 }, { "e", 60.1f, 0.2f, 0 }, { "e", 60.5f, 0.2f, 0 }, { "e", 61.0f, 0.2f, 0 },
+		{ "m", 21, 10, 0 }, { "m", 22, 10, 0 }, { "m", 23, 10, 0 }, { "m", 24, 10, 0 }, { "m", 30, 5, 0 }, { "m", 35, 5, 0 }, { "m", 40, 5, 0 },
+		{ "m", 30, 2, 0 }, { "m", 45, 2, 0 }, { "m", 60, 2, 0 },
+		{ "r", 30, 10, 2 }, { "r", 30, 10, 4 }, { "r", 30, 10, 6 }, { "r", 30, 10, 8 }, { "r", 30, 10, 10 }, { "r", 30, 10, 12 },
+		{ "r", 30, 10, 15 }, { "r", 30, 10, 20 }, { "r", 30, 10, 25 }, { "r", 30, 10, 30 }, { "r", 30, 10, 40 },
+	};
+	for( size_t w=0; w<sizeof(Wedges)/sizeof(Wedges[0]); w++ )
+	{
+		const FWedge& E = Wedges[w];
+		const NxReal L = E.Length, W = L * NxMath::tan( E.Angle * 0.5f * NxPi / 180.0f ), H = 0.1f * L, C = NxMath::cos( E.Turn * NxPi / 180.0f ), S = NxMath::sin( E.Turn * NxPi / 180.0f );
+		const NxVec3 Flat[3] = { NxVec3( L, 0.0f, 0.0f ), NxVec3( 0.0f, W, 0.0f ), NxVec3( 0.0f, -W, 0.0f ) };
+		NxVec3 Points[6];
+		for( int p=0; p<6; p++ )
+		{
+			const NxVec3& F = Flat[p % 3];
+			Points[p].set( C * F.x - S * F.y, S * F.x + C * F.y, p < 3 ? -H : H );
+		}
+		NxConvexMeshDesc Desc;
+		Desc.numVertices = 6;
+		Desc.pointStrideBytes = sizeof(NxVec3);
+		Desc.points = Points;
+		Desc.flags = NX_CF_COMPUTE_CONVEX | NX_CF_USE_UNCOMPRESSED_NORMALS | NX_CF_INFLATE_CONVEX;
+		FMemoryStream Data;
+		NxConvexMesh* Mesh = COOKING(NxCookConvexMesh)( Desc, Data ) ? GSdk->createConvexMesh( Data ) : NULL;
+		const NxU32 NumVerts = Mesh ? Mesh->getCount( 0, NX_ARRAY_VERTICES ) : 0;
+		NxReal Reach = -1.0f;
+		for( NxU32 v=0; v<NumVerts; v++ )
+		{
+			Reach = NxMath::max( Reach, ( (const NxVec3*)( (const NxU8*)Mesh->getBase( 0, NX_ARRAY_VERTICES ) + v * Mesh->getStride( 0, NX_ARRAY_VERTICES ) ) )->x - C * L );
+		}
+		printf( "bevel.%s%d.%d.%d 0 %u %.4f\n", E.Kind, (int)( E.Kind[0] == 'e' ? E.Angle * 100.0f + 0.5f : E.Angle ), (int)( E.Length * 10.0f + 0.5f ), (int)E.Turn, (unsigned)NumVerts, Reach );
+		if( Mesh )
+		{
+			GSdk->releaseConvexMesh( *Mesh );
+		}
+	}
+	// (balls of ever more points, five across: how many vertices the grown hull keeps, and how far it reaches past the
+	// ball along a diagonal, where the box the grower starts from is left if it stops cutting early)
+	const int Counts[] = { 12, 16, 20, 24, 28, 32, 36, 40, 48, 64, 96, 128 };
+	for( size_t c=0; c<sizeof(Counts)/sizeof(Counts[0]); c++ )
+	{
+		const int N = Counts[c];
+		NxVec3 Points[128];
+		for( int i=0; i<N; i++ )
+		{
+			const NxReal Z = 1.0f - ( 2.0f * i + 1.0f ) / N, R = NxMath::sqrt( 1.0f - Z * Z ), Phi = 2.39996323f * i;
+			Points[i].set( 2.5f * R * NxMath::cos( Phi ), 2.5f * R * NxMath::sin( Phi ), 2.5f * Z );
+		}
+		NxConvexMeshDesc Desc;
+		Desc.numVertices = N;
+		Desc.pointStrideBytes = sizeof(NxVec3);
+		Desc.points = Points;
+		Desc.flags = NX_CF_COMPUTE_CONVEX | NX_CF_USE_UNCOMPRESSED_NORMALS | NX_CF_INFLATE_CONVEX;
+		FMemoryStream Data;
+		NxConvexMesh* Mesh = COOKING(NxCookConvexMesh)( Desc, Data ) ? GSdk->createConvexMesh( Data ) : NULL;
+		const NxU32 NumVerts = Mesh ? Mesh->getCount( 0, NX_ARRAY_VERTICES ) : 0;
+		NxReal Reach = -1.0f;
+		for( NxU32 v=0; v<NumVerts; v++ )
+		{
+			const NxVec3& P = *(const NxVec3*)( (const NxU8*)Mesh->getBase( 0, NX_ARRAY_VERTICES ) + v * Mesh->getStride( 0, NX_ARRAY_VERTICES ) );
+			Reach = NxMath::max( Reach, P.magnitude() - 2.5f );
+		}
+		printf( "bevel.ball%d 0 %u %.4f\n", N, (unsigned)NumVerts, Reach );
+		if( Mesh )
+		{
+			GSdk->releaseConvexMesh( *Mesh );
+		}
+	}
+}
+
 struct FCase
 {
 	const char* Name;
@@ -5275,6 +5498,8 @@ static const FCase GCases[] =
 	{ "overlap",	CaseOverlap },
 	{ "sunk",		CaseSunk },
 	{ "hover",		CaseHover },
+	{ "hulls",		CaseHulls },
+	{ "bevel",		CaseBevel },
 };
 
 int main( int argc, char** argv )
