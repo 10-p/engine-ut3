@@ -24,6 +24,7 @@ struct FOpenGLSimpleProgram
 	GLint	TextureBase, TextureLightmap, TextureMask, TextureEmissive, ConstantEmissiveColor;
 	GLint	BoneMatrices, UniformMultiplyColor;
 	GLint	FogDistanceScale, FogExtinctionDistance, FogStartDistance, FogMinHeight, FogMaxHeight, FogInScattering, FogCameraPosition;
+	GLint	DecalMatrix, DecalLocation, DecalOffset;
 	/** What the program's uniforms hold, so that a draw sets only what differs: the binding its per-binding ones are of, and the values of the others. */
 	DWORD	UniformsOfBinding;
 	FLOAT	HeldViewProjection[16], HeldPosFix[4], HeldLightMapScaleBias[4], HeldLightMapScale[4], HeldUpperSky[4], HeldLowerSky[4];
@@ -48,6 +49,8 @@ struct FOpenGLSimpleBinding
 	SWORD	ColorVector;
 	/** The vertex shader's CameraPosition register, for height fog (-1: no fog). */
 	SWORD	CameraPosition;
+	/** A decal's: its vertex shader's BoneToDecal, DecalLocation and DecalOffset registers. */
+	SWORD	BoneToDecal, DecalLocation, DecalOffset;
 	/** Names the binding among all that were ever made (never 0). */
 	DWORD	Serial;
 };

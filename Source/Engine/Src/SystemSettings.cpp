@@ -1067,7 +1067,8 @@ void FSystemSettings::SetResolution(INT InSizeX, INT InSizeY, UBOOL InFullscreen
  * The simple renderer (-SIMPLEGLRENDERER, SimpleGLDrv) draws a material with one small shader and one light map
  * texture. The passes around that (one per dynamic light, projected shadows, the post-process chain, several
  * samples per pixel) are the translated shaders' and cost more than the simple shaders save, so a run with it
- * takes the world detail of the lowest quality bucket and one sample per pixel, whatever its bucket. Texture
+ * takes the world detail of the lowest quality bucket and one sample per pixel, whatever its bucket, but for
+ * the trees' leaves and fronds and decals. Texture
  * detail and the picture's size stay as asked. What the settings asked for is kept, and is what gets saved.
  */
 static FSystemSettingsDataWorldDetail GWorldDetailAsked;
@@ -1086,9 +1087,11 @@ void FSystemSettings::ApplySimpleTier()
 		GWorldDetailAsked = (const FSystemSettingsDataWorldDetail&)(*this);
 		GMaxMultiSamplesAsked = MaxMultiSamples;
 		(FSystemSettingsDataWorldDetail&)(*this) = (const FSystemSettingsDataWorldDetail&)GetDefaultSettings(FSL_Level1);
-		// (the trees' leaves and fronds are textured meshes like any other: they stay as asked)
+		// (the trees' leaves and fronds, and decals, are textured meshes like any other: they stay as asked)
 		bAllowSpeedTreeLeaves		= GWorldDetailAsked.bAllowSpeedTreeLeaves;
 		bAllowSpeedTreeFronds		= GWorldDetailAsked.bAllowSpeedTreeFronds;
+		bAllowStaticDecals			= GWorldDetailAsked.bAllowStaticDecals;
+		bAllowDynamicDecals			= GWorldDetailAsked.bAllowDynamicDecals;
 		MaxMultiSamples = 1;
 		GSimpleTierInEffect = TRUE;
 	}

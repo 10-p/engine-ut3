@@ -210,7 +210,11 @@ frame through them beside 1,300 through the mobile ones). Frame rates were not m
 
 **Not drawn there**, by `-simplecensus` (which lists them by the types of their shaders):
 
-- decals and lens flares (vertex factories with no program yet);
+- lens flares (a vertex factory with no program yet). Decals draw: the simple tier keeps decals as the settings ask
+  (the lowest bucket has them off), a decal on BSP comes with its coordinates in its vertex stream and draws as any
+  mesh (a rocket's scorch on DM-Deck's walls), and one projected onto a static mesh takes the mobile pair's
+  `IS_DECAL`, its projection from the vertex shader's `BoneToDecal`, `DecalLocation` and `DecalOffset` (not seen
+  in a scene yet);
 - the height fog pass itself (a pass over the screen that reads scene depth). The base pass is fogged instead, per
   pixel by the mobile pair's height fog, with the parameters the engine gives that pass (kept when its draw is left
   out; while it is seen, the bindings take the fog). The mobile fog works in mediump, which on most phones is a

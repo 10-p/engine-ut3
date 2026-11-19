@@ -82,6 +82,7 @@ enum ESimpleFeatures
 	SF_Skinned			= 0x80,		// a skeletal mesh: four bones a vertex
 	SF_UniformColor		= 0x100,	// a colour that is no texture's: a white base texture times a uniform colour
 	SF_HeightFog		= 0x200,	// the level's height fog, per pixel from the fog pass's parameters
+	SF_Decal			= 0x400,	// a decal on a static mesh or BSP: its coordinates from its projection
 };
 
 struct FMobileDefine
@@ -172,6 +173,7 @@ static void AppendMobileDefines(TArray<ANSICHAR>& Text,DWORD Features)
 		else if( !strcmp(Name,"USE_GPU_SKINNING") )			{ Value = (Features & SF_Skinned) ? "1" : "0"; }
 		else if( !strcmp(Name,"USE_UNIFORM_COLOR_MULTIPLY") )	{ Value = (Features & SF_UniformColor) ? "1" : "0"; }
 		else if( !strcmp(Name,"USE_HEIGHT_FOG") )			{ Value = (Features & SF_HeightFog) ? "1" : "0"; }
+		else if( !strcmp(Name,"IS_DECAL") )					{ Value = (Features & SF_Decal) ? "1" : "0"; }
 		AppendText(Text,"#define ");
 		AppendText(Text,Name);
 		AppendText(Text," ");
@@ -360,6 +362,9 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 			Program->FogMaxHeight = GL.GetUniformLocation(Object,"FogMaxHeight");
 			Program->FogInScattering = GL.GetUniformLocation(Object,"FogInScattering");
 			Program->FogCameraPosition = GL.GetUniformLocation(Object,"FogCameraPosition");
+			Program->DecalMatrix = GL.GetUniformLocation(Object,"DecalMatrix");
+			Program->DecalLocation = GL.GetUniformLocation(Object,"DecalLocation");
+			Program->DecalOffset = GL.GetUniformLocation(Object,"DecalOffset");
 			NumSimplePrograms++;
 			debugf(NAME_Init,TEXT("Simple shader tier: the mobile program for features %02x (%i programs)"),Features,NumSimplePrograms);
 		}
@@ -383,8 +388,8 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 -----------------------------------------------------------------------------*/
 
 /**
- * What the simple programs can stand in for: a vertex shader of the local vertex factory's base pass (1) or of the
- * skeletal mesh's (3), which use nothing but these; anything else is 2.
+ * What the simple programs can stand in for: a vertex shader of the local vertex factory's base pass (1), of the
+ * skeletal mesh's (3) or of a decal's on a static mesh or BSP (4), which use nothing but these; anything else is 2.
  */
 static BYTE SimpleVertexShaderKind(const FOpenGLShaderBase* Shader)
 {
@@ -392,9 +397,9 @@ static BYTE SimpleVertexShaderKind(const FOpenGLShaderBase* Shader)
 	{
 		"LocalToWorld", "WorldToLocal", "ViewProjectionMatrix", "CameraPosition", "LightMapCoordinateScaleBias",
 		"ShadowCoordinateScaleBias", "FogDistanceScale", "FogExtinctionDistance", "FogInScattering", "FogMaxHeight",
-		"FogMinHeight", "FogStartDistance", "LightMapScale", "BoneMatrices"
+		"FogMinHeight", "FogStartDistance", "LightMapScale", "BoneMatrices", "BoneToDecal", "DecalLocation", "DecalOffset"
 	};
-	UBOOL bLocalToWorld = FALSE, bBones = FALSE;
+	UBOOL bLocalToWorld = FALSE, bBones = FALSE, bDecal = FALSE;
 	for( INT Index=0; Index<Shader->NamedConstants.Num(); Index++ )
 	{
 		const ANSICHAR* Name = Shader->NamedConstants(Index).Name;
@@ -409,8 +414,9 @@ static BYTE SimpleVertexShaderKind(const FOpenGLShaderBase* Shader)
 		}
 		bLocalToWorld |= !strcmp(Name,"LocalToWorld");
 		bBones |= !strcmp(Name,"BoneMatrices");
+		bDecal |= !strcmp(Name,"BoneToDecal");
 	}
-	return !bLocalToWorld ? 2 : bBones ? 3 : 1;
+	return !bLocalToWorld || (bBones && bDecal) ? 2 : bBones ? 3 : bDecal ? 4 : 1;
 }
 
 /** Why a draw is left to the translated shaders (-simplecensus counts them). */
@@ -454,6 +460,7 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	Binding.NumBoneRegisters = 0;
 	Binding.ColorVector = -1;
 	Binding.CameraPosition = -1;
+	Binding.BoneToDecal = Binding.DecalLocation = Binding.DecalOffset = -1;
 
 	// (with nothing else to draw them, an OpenGL ES 2 session takes blended materials too, in the blend state the
 	// engine set: the base texture and its alpha, without what the material reads of the scene)
@@ -506,6 +513,21 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	const FOpenGLNamedConstant* LocalToWorld = VertexShader->FindConstant("LocalToWorld");
 	INT BaseUnit = BaseSampler ? BaseSampler->Index : -1;
 	DWORD Features = 0;
+	if( VertexShader->SimpleKind == 4 )
+	{
+		const FOpenGLNamedConstant* BoneToDecal = VertexShader->FindConstant("BoneToDecal");
+		const FOpenGLNamedConstant* DecalLocation = VertexShader->FindConstant("DecalLocation");
+		const FOpenGLNamedConstant* DecalOffset = VertexShader->FindConstant("DecalOffset");
+		if( !BoneToDecal || !DecalLocation || !DecalOffset || BoneToDecal->Index + 4 > MAX_VERTEX_CONSTANTS )
+		{
+			SIMPLE_MISSING(TEXT("a decal's projection"));
+			return;
+		}
+		Binding.BoneToDecal = BoneToDecal->Index;
+		Binding.DecalLocation = DecalLocation->Index;
+		Binding.DecalOffset = DecalOffset->Index;
+		Features |= SF_Decal;
+	}
 	if( bUniformColor )
 	{
 		// The white texture goes on a unit no sampler of the pixel shader uses (one of the first eight, which every
@@ -848,6 +870,14 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 		{
 			GL.Uniform4fv(Program->UniformMultiplyColor,1,Binding->ColorVector >= 0 ? PixelConstants[Binding->ColorVector] : Material.ConstantColor);
 		}
+	}
+
+	// A decal's projection: HLSL's mul(M,v) with M's registers as the matrix's columns.
+	if( Features & SF_Decal )
+	{
+		if( Program->DecalMatrix >= 0 )		{ GL.UniformMatrix4fv(Program->DecalMatrix,1,GL_FALSE,VertexConstants[Binding->BoneToDecal]); }
+		if( Program->DecalLocation >= 0 )	{ GL.Uniform3fv(Program->DecalLocation,1,VertexConstants[Binding->DecalLocation]); }
+		if( Program->DecalOffset >= 0 )		{ GL.Uniform2fv(Program->DecalOffset,1,VertexConstants[Binding->DecalOffset]); }
 	}
 
 	// The level's height fog, its heights from the camera.
