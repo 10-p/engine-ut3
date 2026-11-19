@@ -1,0 +1,10 @@
+# map DM-CarbonFire
+# The props this level places (E2, E3 of docs/porting/analysis/physics-closing.md; tools/dev/scan-physics-actors.py
+# finds them on two maps only): three KAssets, each hung on a ball-and-socket joint actor, beside the level's
+# radial force actor; the player alone on the level (PHYSTEST_CLIENT=1, no bots: what bots shoot at differs from
+# run to run), the props as the level's force moves them, followed for a minute (K0 to K2).
+1.0 player A
+1.0 tag K0 KAsset 0
+1.0 tag K1 KAsset 1
+1.0 tag K2 KAsset 2
+61.0 quit

@@ -1,0 +1,21 @@
+# What a destroyed vehicle leaves (PHYSTEST_CLIENT=1), on the open terrain of drive-scorpion.txt: the player in a
+# Scorpion that is destroyed where it stands (UT3's SuicideBy, a rocket's damage type), the burning hull (V) followed
+# as it settles; then, 500 units away from what the Scorpion left and made well clear of the player, a Goliath
+# (W), whose turret is thrown off (T).
+1.0 player A
+1.5 console God
+2.0 console TELEPORT -7300 -5815 60 0
+2.6 look 49152 0
+3.0 ride UTGameContent.UTVehicle_Scorpion_Content 150 200
+3.1 tag V UTVehicle_Scorpion -1
+6.0 console SuicideBy UTDmgType_Rocket -100
+11.5 console Suicide
+12.0 hold LeftMouseButton
+12.2 release LeftMouseButton
+13.5 console TELEPORT -7300 -5315 60 0
+14.1 look 49152 0
+14.5 ride UTGameContent.UTVehicle_Goliath_Content 400 150
+14.6 tag W UTVehicle_Goliath -1
+18.0 console SuicideBy UTDmgType_Rocket -100
+18.2 tag T UTVehicleDeathPiece 0
+26.0 quit

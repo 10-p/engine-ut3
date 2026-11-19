@@ -1,0 +1,33 @@
+# Deaths that are not feign death (PHYSTEST_CLIENT=1), on flat ground beside a vehicle factory; each ragdoll is
+# followed until the player is made again (fire restarts it at a player start, then it is put back): a death
+# standing (suicide), a death at the top of a jump, a death by the player's own rockets fired at its feet (an
+# explosion's push on every body), a death that gibs (UT3's SuicideBy, a rocket's damage type far below zero
+# health: the gibs are tagged G0 to G3). The record has a line for every body of the ragdoll (compare-bodies.py)
+# and one for each gib.
+1.0 player A
+2.0 console TELEPORT -7526 -5815 60 0
+3.0 console Suicide
+8.0 hold LeftMouseButton
+8.2 release LeftMouseButton
+9.5 console TELEPORT -7526 -5815 60 0
+11.0 hold SpaceBar
+11.2 release SpaceBar
+11.45 console Suicide
+16.0 hold LeftMouseButton
+16.2 release LeftMouseButton
+17.5 console TELEPORT -7526 -5815 60 0
+18.0 console AllWeapons
+18.1 console AllAmmo
+18.2 console SwitchWeapon 8
+19.5 look 0 -16000
+20.0 hold LeftMouseButton
+23.0 release LeftMouseButton
+28.0 hold LeftMouseButton
+28.2 release LeftMouseButton
+29.5 console TELEPORT -7526 -5815 60 0
+31.0 console SuicideBy UTDmgType_Rocket -200
+31.1 tag G0 UTGib 0
+31.1 tag G1 UTGib 1
+31.1 tag G2 UTGib 2
+31.1 tag G3 UTGib 3
+37.0 quit

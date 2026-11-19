@@ -1610,6 +1610,114 @@ static void CaseStrike()
 }
 
 /*-----------------------------------------------------------------------------
+	A kick: a light body (a life ring of vCTF-Stranded, 0.53 by its mass and inertia: a box, or a disc of sixteen
+	sides) stands on edge on the ground with its face against a wall, falls asleep there, and is given an impulse
+	into the wall, upwards and sideways, as an explosion's radial push gives it (stranded.txt). Printed each step
+	for ten: where it is and how fast it goes and turns, and whether it sleeps.
+-----------------------------------------------------------------------------*/
+
+#ifdef PHYSCALL_REAL
+#define COOKING(Call)	NxGetCookingLib(NX_PHYSICS_SDK_VERSION)->Call
+#else
+#define COOKING(Call)	Call
+#endif
+
+static NxConvexMesh* CookHull( const NxVec3* Points, int NumPoints );
+
+static void RunKick( const char* Name, bool bDisc, NxReal Restitution, NxReal Speed )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ) );
+	NxMaterial* Default = Scene->getMaterialFromIndex( 0 );
+	Default->setDynamicFriction( 0.7f );
+	Default->setStaticFriction( 0.7f );
+	Default->setRestitution( Restitution );
+	MakeGround( Scene );
+	{
+		NxBoxShapeDesc Wall;
+		Wall.dimensions.set( 8.0f, 3.0f, 0.5f );
+		NxActorDesc Desc;
+		Desc.shapes.pushBack( &Wall );
+		Desc.globalPose.t.set( 0.0f, 3.0f, 0.5f );
+		Scene->createActor( Desc );
+	}
+	// (the face against the wall's side at z = 0, the rim on the ground; the disc's axis along z)
+	const NxReal Radius = 0.66f, Half = 0.16f, Skin = 0.025f;
+	NxBodyDesc Body;
+	Body.mass = 0.53f;
+	Body.massSpaceInertia.set( 0.0619f, 0.0619f, 0.115f );
+	Body.angularDamping = 0.0f;
+	NxActorDesc Desc;
+	NxBoxShapeDesc Box;
+	NxConvexShapeDesc Disc;
+	if( bDisc )
+	{
+		NxVec3 Points[32];
+		for( int i=0; i<16; i++ )
+		{
+			const NxReal A = 2.0f * NxPi * i / 16.0f;
+			Points[i].set( Radius * NxMath::cos( A ), Radius * NxMath::sin( A ), -Half );
+			Points[16 + i].set( Radius * NxMath::cos( A ), Radius * NxMath::sin( A ), Half );
+		}
+		Disc.meshData = CookHull( Points, 32 );
+		Desc.shapes.pushBack( &Disc );
+	}
+	else
+	{
+		Box.dimensions.set( Radius, Radius, Half );
+		Desc.shapes.pushBack( &Box );
+	}
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, Radius + Skin, -Half - Skin );
+	NxActor* Actor = Scene->createActor( Desc );
+	if( !Actor )
+	{
+		fprintf( stderr, "no actor\n" );
+		exit( 2 );
+	}
+	// (leaning a little into the wall, it comes to rest against it)
+	Actor->setAngularVelocity( NxVec3( 0.3f, 0.0f, 0.0f ) );
+	int Settle = 0;
+	for( ; Settle<600 && !Actor->isSleeping(); Settle++ )
+	{
+		Step( Scene );
+	}
+	printf( "kick.%s 0 %d", Name, Settle );
+	PrintVec( Actor->getGlobalPosition() );
+	printf( "\n" );
+	const NxVec3 Push = NxVec3( 0.62f, 0.34f, 0.68f ) * (Speed * Body.mass);
+	Actor->addForce( Push, NX_IMPULSE );
+	Actor->wakeUp();
+	for( int s=1; s<=10; s++ )
+	{
+		Step( Scene );
+		printf( "kick.%s %d %d", Name, s, Actor->isSleeping() ? 1 : 0 );
+		PrintVec( Actor->getGlobalPosition() );
+		PrintVec( Actor->getLinearVelocity() );
+		PrintVec( Actor->getAngularVelocity() );
+		printf( "\n" );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseKick()
+{
+	COOKING(NxInitCooking)( NULL, &GOutput );
+	static const NxReal Restitutions[] = { 0.0f, 0.3f, 0.7f, 1.0f };
+	static const char* Names[] = { "e0", "e3", "e7", "e10" };
+	for( int r=0; r<4; r++ )
+	{
+		char Name[64];
+		snprintf( Name, sizeof(Name), "box.%s", Names[r] );
+		RunKick( Name, false, Restitutions[r], 4.8f );
+		snprintf( Name, sizeof(Name), "disc.%s", Names[r] );
+		RunKick( Name, true, Restitutions[r], 4.8f );
+		snprintf( Name, sizeof(Name), "disc.%s.hard", Names[r] );
+		RunKick( Name, true, Restitutions[r], 26.0f );
+	}
+}
+
+/*-----------------------------------------------------------------------------
 	Mass: what the library works out from shapes when it is given a density or a total mass.
 -----------------------------------------------------------------------------*/
 
@@ -5546,6 +5654,7 @@ static const FCase GCases[] =
 	{ "contacts",	CaseContacts },
 	{ "cloth",	CaseCloth },
 	{ "strike",		CaseStrike },
+	{ "kick",		CaseKick },
 	{ "hullbox",	CaseHullBox },
 	{ "mass",		CaseMass },
 	{ "sliver",		CaseSliver },

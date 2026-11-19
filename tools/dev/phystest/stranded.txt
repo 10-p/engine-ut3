@@ -1,0 +1,23 @@
+# map VCTF-Stranded
+# The props this level places (E2, E3 of docs/porting/analysis/physics-closing.md; tools/dev/scan-physics-actors.py
+# finds them on two maps only): six KActors, one of them on a hinge actor, followed (K0 to K5) while the player
+# (PHYSTEST_CLIENT=1) stands beside two of them (K3, K4) and fires a rocket at each: K3 struck, the ground beside K4
+# (an explosion's push, woken from rest).
+1.0 player A
+1.0 tag K0 KActor 0
+1.0 tag K1 KActor 1
+1.0 tag K2 KActor 2
+1.0 tag K3 KActor 3
+1.0 tag K4 KActor 4
+1.0 tag K5 KActor 5
+2.0 console TELEPORT -568 -6144 -250 0
+3.0 console AllWeapons
+3.1 console AllAmmo
+3.2 console SwitchWeapon 8
+4.5 look 39806 -560
+5.0 hold LeftMouseButton
+5.1 release LeftMouseButton
+9.0 look 25722 -2400
+9.5 hold LeftMouseButton
+9.6 release LeftMouseButton
+16.0 quit

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""certify-physics.py [-keep] [calls] [courses] [ragdoll]: is the physics of the PhysX 3.4 build that of the game?
+"""certify-physics.py [-keep] [calls] [courses] [ragdoll] [world]: is the physics of the PhysX 3.4 build that of the game?
 
-Three parts, each against the reference (PhysX 2.7), each with its tolerance stated, one verdict at the end:
+Four parts, each against the reference (PhysX 2.7), each with its tolerance stated, one verdict at the end:
 
   calls     tools/dev/physcall: every case of single calls on the retail game's PhysX 2.7.3 (Windows, under wine)
             and on the layer. A case passes when no value differs by more than 1 % of the range its column has in
@@ -18,7 +18,10 @@ Three parts, each against the reference (PhysX 2.7), each with its tolerance sta
             never more than 10 units apart and no body more than 30, or than the reference from itself started a
             tenth of a unit away.
 
-Without a part named, all three. -keep judges the records of the last run instead of running again (the courses
+  world     tools/dev/phystest/deaths.txt, debris.txt, carbonfire.txt and stranded.txt: ragdolls and gibs, what
+            destroyed vehicles leave, the props two levels place. Every body a script follows is judged as a course,
+            every ragdoll as the ragdoll.
+Without a part named, all four. -keep judges the records of the last run instead of running again (the courses
 take twenty minutes on both builds). The exit status is 0 only when every part passes.
 
 What PhysX 3.4 cannot be made to do as 2.7 did by a general rule is recorded in tools/dev/physics-recorded.txt
@@ -44,6 +47,10 @@ COURSE_SETS = ['drive', 'torlan']   # drive-<vehicle>.txt (vCTF-Sandstorm, short
 OLDER_COURSES = ['leviathan-viper', 'cicada', 'manta', 'nightshade', 'darkwalker', 'hoverboard']
 COURSE_APART, COURSE_SHARE, COURSE_HEADING = 25.0, 0.02, 2.0
 HIPS_APART, BODY_APART = 10.0, 30.0
+# The rest of the world (E2 to E5 of physics-closing.md): deaths (ragdolls, gibs), what destroyed vehicles leave, the
+# props two levels place; each with what its run needs.
+WORLD = [('deaths', {'PHYSTEST_CLIENT': '1'}), ('debris', {'PHYSTEST_CLIENT': '1'}),
+         ('carbonfire', {'PHYSTEST_CLIENT': '1'}), ('stranded', {'PHYSTEST_CLIENT': '1'})]
 RECORDED = os.path.join(REPO, 'tools', 'dev', 'physics-recorded.txt')
 
 class Exception_:
@@ -236,11 +243,68 @@ def ragdoll(keep):
     print('  %s' % ('PASS' if ok else 'FAIL'))
     return ok
 
+def world(keep):
+    print('world (deaths, debris, props: each body the script follows, as a course: %g units, %g %% of its way or the reference'
+          % (COURSE_APART, 100 * COURSE_SHARE))
+    print('  from itself; each ragdoll as the ragdoll: the first body %g units, any body %g, or the reference from itself)' % (HIPS_APART, BODY_APART))
+    print('  %-16s %7s %9s %9s   %s' % ('body', 'way', 'furthest', 'own', ''))
+    def load(name, side):
+        tagged, ragdoll = collections.defaultdict(dict), collections.defaultdict(dict)
+        path = os.path.join(RECORDS, '%s-%s.log' % (name, side))
+        if os.path.exists(path):
+            for line in open(path, errors='replace'):
+                t = line.split()
+                if len(t) >= 7 and t[0] == 'B' and t[3] != 'A':
+                    tagged[t[3]][int(t[1])] = [float(x) for x in t[4:7]]
+                elif len(t) >= 8 and t[0] == 'R':
+                    ragdoll[t[4]][int(t[1])] = [float(x) for x in t[5:8]]
+        return tagged, ragdoll
+    def apart(a, b):
+        common = sorted(set(a) & set(b))
+        return max([math.dist(a[f], b[f]) for f in common] or [0.0]), common
+    passed = True
+    for name, env in WORLD:
+        if not keep:
+            for side in ('px', 'ref', 'refn'):
+                run(['tools/dev/phystest/run.sh', side, name], env)
+        (rt, rr), (pt, pr), (nt, nr) = load(name, 'ref'), load(name, 'px'), load(name, 'refn')
+        if not rt and not rr:
+            print('  %-16s no record of the reference' % name)
+            passed = False
+            continue
+        for tag in sorted(rt):
+            far, common = apart(rt[tag], pt.get(tag, {}))
+            own, _ = apart(rt[tag], nt.get(tag, {}))
+            if len(common) < 0.9 * len(rt[tag]):
+                print('  %-16s no record of both builds (%d and %d frames)' % (name + '.' + tag, len(rt[tag]), len(pt.get(tag, {}))))
+                passed = False
+                continue
+            way = sum(math.dist(rt[tag][a], rt[tag][b]) for a, b in zip(common, common[1:]))
+            ok = far <= max(COURSE_APART, COURSE_SHARE * way, own)
+            verdict = 'pass' if ok else 'FAIL'
+            if not ok and recorded_for('world', name + '.' + tag, far):
+                ok, verdict = True, 'recorded'
+            passed = passed and ok
+            print('  %-16s %7.0f %9.1f %9.1f   %s' % (name + '.' + tag, way, far, own, verdict))
+        if rr:
+            first = next(iter(rr))
+            for label, bodies_, limit in (('hips', [first], HIPS_APART), ('body', list(rr), BODY_APART)):
+                far = max(apart(rr[k], pr.get(k, {}))[0] for k in bodies_)
+                own = max(apart(rr[k], nr.get(k, {}))[0] for k in bodies_)
+                ok = far <= max(limit, own)
+                verdict = 'pass' if ok else 'FAIL'
+                if not ok and recorded_for('world', name + '.' + label, far):
+                    ok, verdict = True, 'recorded'
+                passed = passed and ok
+                print('  %-16s %7s %9.1f %9.1f   %s' % (name + '.' + label, '', far, own, verdict))
+    print('  %s' % ('PASS' if passed else 'FAIL'))
+    return passed
+
 def main():
     args = sys.argv[1:]
     keep = '-keep' in args
-    parts = [a for a in args if a != '-keep'] or ['calls', 'courses', 'ragdoll']
-    known = {'calls': calls, 'courses': courses, 'ragdoll': ragdoll}
+    parts = [a for a in args if a != '-keep'] or ['calls', 'courses', 'ragdoll', 'world']
+    known = {'calls': calls, 'courses': courses, 'ragdoll': ragdoll, 'world': world}
     results = []
     for part in parts:
         if part not in known:

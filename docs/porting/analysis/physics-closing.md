@@ -179,8 +179,20 @@ Where the work stands; updated in the commit that moves it. The next item is the
     hung, softened, damped, in the wind, dropped onto a box) the solvers differ: 2.7's stiff sheet stretches
     3 % and sways, 3.4's holds; recorded. Left as values without effect: pressure, tearing, two-way
     collision and attachment, valid bounds.
-  - D5, E2 to E5 have no scripts yet (deaths of other kinds, props and impulses, placed joints, debris, the
-    contact reports the game acts on); after E6.
+  - D5, E2 to E5 **recorded**, the certificate's fourth part (`world`): `deaths.txt` (a death standing, at a
+    jump's top, by the player's own rocket, one that gibs), `debris.txt` (a Scorpion destroyed where it stands,
+    then a Goliath whose turret is thrown off), `carbonfire.txt` and `stranded.txt` (the props of the only two
+    levels that place any, `tools/dev/scan-physics-actors.py`: three hung on joints beside a force actor, six
+    life rings, one on a hinge). The game gives both builds the same pushes (the record's `I` lines). Equal: the
+    burning Scorpion (1.9 units), the Goliath's wreck (4.4), the hung prop the others leave alone (4.4 over 7,700
+    units of swinging), the props nothing touches. Recorded: the turret is equal in flight to its first landing
+    (1.3) and rolls 200 units further on the reference; life rings blown off a wall rebound otherwise (B2; the
+    single call `kick` has the rebound within a few per cent, the spin after not); the two hung props knock
+    into each other otherwise after 15 s; gibs and ragdolls of explosions (the hips 58, the reference from
+    itself 32). On the way: the harness read a destroyed actor through a stale pointer (a crash once the memory
+    was used again; it now lets go of actors that left the world), the debris script made the Goliath into the
+    player and onto the Scorpion's remains (both builds pushed it out, B4), and bots made the props' level
+    another match on each run.
   - E8, the census (`tools/dev/phystest/census.sh`; the harness's `census` writes the scene's bodies, joints,
     cloths and shapes by kind) found the reference at fault, not the layer: the retail packages' cached convex
     hulls are cooked for NxQuickLoad, the reference build makes convex meshes without it, and every cached hull
@@ -268,6 +280,11 @@ Where the work stands; updated in the commit that moves it. The next item is the
     thousands of reports (vCTF-Suspense: a Hellbender on the level's own geometry 1,042 to 43, a Manta on terrain
     19 to 515 the other way). `census-detail.txt` counts the reports by the pair's classes and lists every body
     that does not move with its shapes.
+    With both fixes, the census again on the layer (the reference build unchanged): static shapes equal in kind on
+    51 of 65 maps, 11 more differ only as near-boxes made boxes or hulls, three have one blocking volume with one
+    hull more (a hull 2.7 refuses to cook, as vCTF-Containment's sliver); contact reports over all maps 101,600
+    (156,900 before, the reference 118,700), bodies awake after a minute 843 (925, the reference 689). E8 is
+    explained.
 - Stage 8 **done**: every behaviour the layer and the engine-ut3 changes in Thirdparty/PhysX34 add was read again;
   each condition was switched off on its own and judged by the certificate. The certificate is CERTIFIED with 39
   recorded exceptions.
