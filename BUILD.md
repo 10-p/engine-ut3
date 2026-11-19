@@ -108,7 +108,9 @@ way. `tools/web/page-boot.sh` (variables in `page-boot.cjs`) boots the assembled
 Chromium, runs steps and keeps the log. For performance: the engine logs its frame rate every N seconds with
 `-ini:Engine:[Engine.GameEngine]:FpsLogSeconds=5` or the console command `FPSLOG 5`; the step `profile <seconds>
 <name>` records the browser's sampling profile of every thread, which `tools/web/profile-summary.py` reads (by
-function; `-f WebFrame 30` the frames longer than 30 ms only; `-g <pattern>`); `UT3_BOOT_INJECT=<script>` runs a
+function; `-f WebFrame 30` the frames longer than 30 ms only; `-g <pattern>`); for memory, `tools/web/page-memory.sh <file>`
+beside a run samples each browser process (the step `memdump <name>` has the browser's own accounting, which the
+page's process does not give while its workers wait); `UT3_BOOT_INJECT=<script>` runs a
 script on the engine's thread (the front end's `packages/e2e/tools/gl-census-inject.js` counts WebGL calls);
 `UT3_BOOT_BROWSER=headed-gl` uses a window on the display with ANGLE's OpenGL backend, which has what the
 headless Vulkan one lacks (`KHR_parallel_shader_compile`, ASTC, ETC2); `UT3_BOOT_ENGINE=<folder>` runs another

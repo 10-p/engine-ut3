@@ -22,6 +22,8 @@
 //                     | type <text> (typed at the keyboard's focus)
 //                     | tabwait <seconds> (until another tab of the page, the editor's play tab, brings its world up)
 //                     | tabshot <name> (that tab's picture) | tabreload (that tab reloaded, as a player refreshes it)
+//                     | memdump <name> (the browser's memory accounting per process and allocator, as
+//                       boot-<stamp>-<name>.trace.json; the page's own process does not answer, see the step)
 //                     | profile <seconds> <name> (the browser's CPU profile of every thread, as
 //                       boot-<stamp>-<name>.trace.json; tools/web/profile-summary.py reads it)
 //                     | drag <w0>x<h0> <w1>x<h1> <steps> <ms> (the viewport sized from one to the other in steps, as
@@ -387,6 +389,42 @@ async function waitForServer(url, ms) {
                         await cdp.detach().catch(() => {});
                         fs.writeFileSync(file, JSON.stringify(events));
                         say(`profile: ${secs} s, ${events.length} trace events in ${file}`);
+                        continue;
+                    } else if (verb === 'memdump') {
+                        // the browser's own account of its memory (memory-infra), every process, as a trace file and
+                        // one line per process: its allocators' sizes, the largest first. The page's own process does
+                        // not answer while its workers wait in Atomics.wait (tools/web/page-memory.sh measures it)
+                        const file = path.join(OUT, `boot-${stamp}-${arg || 'memdump'}.trace.json`);
+                        const cdp = await context.newCDPSession(page);
+                        const events = [];
+                        cdp.on('Tracing.dataCollected', (e) => events.push(...e.value));
+                        const done = new Promise((r) => cdp.once('Tracing.tracingComplete', r));
+                        await cdp.send('Tracing.start', {
+                            transferMode: 'ReportEvents',
+                            traceConfig: {
+                                includedCategories: ['disabled-by-default-memory-infra', '__metadata'],
+                                excludedCategories: ['*'],
+                                memoryDumpConfig: { triggers: [] },
+                            },
+                        });
+                        const dumped = await cdp.send('Tracing.requestMemoryDump', { deterministic: false, levelOfDetail: 'detailed' }).catch((e) => ({ success: false, error: String(e) }));
+                        await cdp.send('Tracing.end');
+                        await done;
+                        await cdp.detach().catch(() => {});
+                        fs.writeFileSync(file, JSON.stringify(events));
+                        const names = {};
+                        for (const e of events) if (e.ph === 'M' && e.name === 'process_name') names[e.pid] = e.args.name;
+                        for (const e of events) {
+                            const all = e.ph === 'v' && e.args && e.args.dumps && e.args.dumps.allocators;
+                            if (!all) continue;
+                            const top = Object.entries(all)
+                                .filter(([k]) => !k.includes('/'))
+                                .map(([k, v]) => [k, parseInt(((v.attrs || {}).size || {}).value || '0', 16)])
+                                .filter(([, n]) => n >= 1048576)
+                                .sort((a, b) => b[1] - a[1]);
+                            say(`memdump ${names[e.pid] || e.pid}: ${top.map(([k, n]) => `${k} ${MiB(n)}`).join(', ')}`);
+                        }
+                        say(`memdump: ${dumped.success === false ? 'failed ' + (dumped.error || '') : 'taken'}, ${events.length} trace events in ${file}`);
                         continue;
                     } else if (verb === 'type') {
                         await page.keyboard.type(arg, { delay: 60 });

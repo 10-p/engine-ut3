@@ -61,6 +61,37 @@ under "Leads".
 Still to do for phones: the encoded levels kept between visits (a store for them in the page; hundreds of
 megabytes a map), and a look at a real phone.
 
+## Memory in the page
+
+The browser's processes during a bot match, headless Chromium on the GPU (`tools/web/page-memory.sh` beside
+`tools/web/page-boot.sh`; proportional set sizes, the peak over the run and the steady figure):
+
+| | DM-Deck, 8 bots, first visit | DM-Deck, returning | vCTF-Sandstorm, 12 bots |
+|---|---|---|---|
+| the page (renderer process) | 1,290 MB peak, 920 steady | 1,480 peak, 720 steady | 1,280 peak, 1,070 steady |
+| graphics process | 660 | 580 | 650 |
+| browser, network, storage, zygote | 200 | 200 | 200 |
+| all together, at the highest | 2,080 | 2,200 | 2,070 |
+
+The cgroup figure the boot tool prints (3 to 4.7 GB) also counts the file cache of what the page stores and reads,
+a first visit's gigabyte of packages among it: not the page's memory.
+
+- The page's process: the engine's heap stays at its first 512 MiB on both maps (it may grow to 4 GB); the files
+  kept resident for the engine are some 130 MB (the reference shader cache 48, the map 29, UTGame.u 23, the
+  localisation 15). The rest is the page's 34 threads, each worker a script heap of its own, and the module's
+  compiled code. While a level loads the process stands 300 to 750 MB above its steady figure (downloads joined
+  and copied, packages decompressed) and comes back.
+- The graphics process: 255 MB of its 580 are the shader programs linked ahead (`-noglcache`: 320 MB), the price
+  of not linking at a first draw. Its allocations are the driver's (`memdump`: malloc 407 MB, the GPU's own 27).
+
+Nothing obvious to take away without giving something up. Ideas, none done:
+- Pairs linked ahead by map: the list knows which pairs were drawn, not where; a level links every known pair of
+  the shaders it makes, those of other maps among them. A list per map links fewer (part of the 255 MB) at the cost
+  of a hitch where a pair of another map's list is first drawn here.
+- A download written to the store in its pieces instead of joined first: no second full-size copy of a large
+  package while it arrives (part of a first visit's load peak).
+- Fewer threads where memory is short (the texture encoders, the shader compilers): each is a script heap.
+
 ## Tried, not kept
 
 | What | Measured | Why it gave nothing |
