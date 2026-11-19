@@ -152,6 +152,10 @@ bone spring: they run undamped; (b) PhysX 2.7's dominance groups act on joints a
 of a vehicle" is its documented use), PhysX 3.4's on contacts only, and the layer does nothing for joints: the
 rider's ragdoll pulls the board around. The harness says which reading 2.7.3 takes before anything is changed.
 Item 11 asked nothing: the tank's turn (2.25 times too fast) is work for the same harness.
+Since then (19 Nov) it is done that way and closed: the single-call program is `tools/dev/physcall`, both faults
+were 2.7.3's behaviour and the layer now has it (its `drive` and `dominance` cases are equal), the Goliath's
+course stays within 3.4 units of the reference, and `tools/dev/certify-physics.py` passes as a whole
+(`analysis/physx-layer.md`, "The certificate").
 
 **13. The double-buffered scene.** PhysX 2.7 had an optional wrapper (`Nxd`) that queues changes made to a scene
 while it is simulating on another thread and applies them afterwards. Retail's exe has it linked, and uses it
