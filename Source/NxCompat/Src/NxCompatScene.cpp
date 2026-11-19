@@ -1192,8 +1192,10 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	}
 	for( size_t i=0; i<ForceActors.size(); i++ )
 	{
+		// (a body that fell asleep in an earlier step of the frame takes none of the frame's forces in the steps
+		// left: PhysX 2.7 steps no sleeping body, and PhysX 3.4 would wake it for any force given)
 		NpActor* Actor = ForceActors[i];
-		if( Actor->CanMove() )
+		if( Actor->CanMove() && !Actor->Dyn->isSleeping() )
 		{
 			if( !Actor->FrameForce.isZero() )
 			{
