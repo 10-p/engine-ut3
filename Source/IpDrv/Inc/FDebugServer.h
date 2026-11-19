@@ -361,6 +361,8 @@ protected:
 		 * it wasn't added it should be added.
 		 */
 		static UBOOL OutputDeviceAdded;
+		// (the remote console adds it too)
+		friend class FDebugServer;
 
 		/**
 		 * Hidden on purpose
@@ -559,6 +561,29 @@ protected:
 	INT					NumCommands;
 	/// Command buffer synchronization
 	FCriticalSection*	CommandSync;
+
+	/**
+	 * The remote console of a PC game, the protocol Epic's Unreal Console speaks to one: a UE3PING datagram is
+	 * answered with UE3PONG, the game's details and the TCP port; a console that connects there gets the log as
+	 * text, and each line it sends is a console command.
+	 */
+	struct FRemoteConsole
+	{
+		FSocket*	Socket;
+		ANSICHAR	Line[MAX_COMMANDLENGTH * 4];
+		INT			LineLength;
+		UBOOL		bFailed;
+	};
+	FSocket*				RemoteConsoleListenSocket;
+	FSocket*				RemoteConsolePingSocket;
+	INT						RemoteConsolePort;
+	TArray<FRemoteConsole*>	RemoteConsoles;
+	FCriticalSection*		RemoteConsoleSync;
+
+	void InitRemoteConsole();
+	void TickRemoteConsole();
+	void DestroyRemoteConsole();
+	void SendToRemoteConsoles(const ANSICHAR* Text, INT Length);
 
 public:
 	/** List of channels. */

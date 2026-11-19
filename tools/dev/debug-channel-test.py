@@ -15,6 +15,12 @@ The steps, as the tool makes them:
   5. send "CT" with a console command; its output arrives the same way;
   6. send "CD" (client disconnect).
 Prints what it got at each step and ends with 0 when a log line arrived after the command.
+
+    debug-channel-test.py --remote-console [host] [console command]
+
+speaks the remote console of a PC game instead, as Epic's Unreal Console of May 2011 does (WindowsTools'
+NetworkManager.cpp and WindowsTarget.cpp): "UE3PING" to UDP 13650 is answered with "UE3PONG" and lines naming the
+game and its TCP port (DEBUGPORT); a connection there gets the log as text, and each line sent is a command.
 """
 import socket, struct, sys, time
 
@@ -80,5 +86,49 @@ def main():
     for _ in range(3): udp.sendto(b'CD', (host, RECEIVE))
     return 0 if sent is not None and after > 0 else 1
 
+REMOTE_CONSOLE = 13650
+
+def remote_console():
+    host = sys.argv[2] if len(sys.argv) > 2 else '127.0.0.1'
+    command = sys.argv[3] if len(sys.argv) > 3 else 'getall WorldInfo TimeSeconds'
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    udp.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    udp.bind(('', 0)); udp.settimeout(1)
+    pong = None
+    for _ in range(5):
+        udp.sendto(b'UE3PING', (host, REMOTE_CONSOLE))
+        try:
+            data, sender = udp.recvfrom(1600)
+        except socket.timeout:
+            continue
+        if data.startswith(b'UE3PONG'):
+            pong = dict(line.split('=', 1) for line in data.decode('utf-8').splitlines()[1:] if '=' in line); break
+    if not pong:
+        print('no answer to UE3PING'); return 2
+    print(f'pong from {sender[0]}: {pong}')
+    if pong.get('PLATFORM') not in ('PC', 'PCServer', 'PCConsole'):
+        print('Unreal Console would not list this platform'); return 1
+    tcp = socket.create_connection((sender[0], int(pong['DEBUGPORT'])), timeout=3)
+    tcp.settimeout(1)
+    text = b''; at_command = None
+    end = time.time() + 10
+    while time.time() < end:
+        if at_command is None and time.time() > end - 7:
+            tcp.sendall(command.encode('utf-8') + b'\r\n'); at_command = len(text)
+            print(f'sent the command "{command}"')
+        try:
+            chunk = tcp.recv(65536)
+        except socket.timeout:
+            continue
+        if not chunk: break
+        text += chunk
+    tcp.close()
+    lines = text.decode('utf-8', 'replace').splitlines()
+    after = text[at_command or 0:].decode('utf-8', 'replace').splitlines() if at_command is not None else []
+    for line in (lines if len(lines) <= 12 else lines[:4] + ['...'] + lines[-8:]):
+        print('   ' + line[:160])
+    print(f'{len(lines)} lines, {len(after)} after the command')
+    return 0 if after else 1
+
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(remote_console() if len(sys.argv) > 1 and sys.argv[1] == '--remote-console' else main())

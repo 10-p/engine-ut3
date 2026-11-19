@@ -476,7 +476,11 @@ FDebugServer::FDebugServer() :
 	SenderRunnable(NULL),
 	LogBuffer(NULL),
 	NumCommands(0),
-	CommandSync(NULL)
+	CommandSync(NULL),
+	RemoteConsoleListenSocket(NULL),
+	RemoteConsolePingSocket(NULL),
+	RemoteConsolePort(0),
+	RemoteConsoleSync(NULL)
 {
 }
 
@@ -558,6 +562,7 @@ UBOOL FDebugServer::Init(INT ListenPort, INT TrafficPort, INT BufferSize, INT In
 	{
 		debugf(NAME_Error,TEXT("Failed to create FDebugServer listener thread"));
 	}
+	InitRemoteConsole();
 	return ListenerThread != NULL && SenderThread != NULL;
 }
 
@@ -566,6 +571,7 @@ UBOOL FDebugServer::Init(INT ListenPort, INT TrafficPort, INT BufferSize, INT In
  */
 void FDebugServer::Destroy(void)
 {
+	DestroyRemoteConsole();
 	// Tell the threads to stop running
 	if (ListenerRunnable != NULL)
 	{
@@ -597,6 +603,8 @@ void FDebugServer::Destroy(void)
 
 void FDebugServer::Tick()
 {
+	TickRemoteConsole();
+
 	// Execute all received commands
 	FScopeLock ScopeLock(CommandSync);
 	for ( INT Index=0; Index < NumCommands; ++Index )
@@ -624,6 +632,10 @@ FDebugServer::FListenerRunnable* FDebugServer::CreateListenerRunnable(INT InPort
 
 void FDebugServer::SendText(TextChannel Channel, const ANSICHAR* Text)
 {
+	if (RemoteConsoles.Num() > 0)
+	{
+		SendToRemoteConsoles(Text, strlen(Text));
+	}
 	// Do not send text if there's no client connected
 	if (!ClientList || ClientList->GetConnectionCount() == 0)
 	{
@@ -699,6 +711,207 @@ void FDebugServer::SendText(TextChannel Channel, const ANSICHAR* Text, const INT
 		SenderRunnable->WakeUp();
 	}
 	bRescursiveGuard = FALSE;
+}
+
+/*------------------------------ FDebugServer's remote console ----------------------------------*/
+
+/** Listens for remote consoles on TCP and answers their UE3PING datagrams, on DefaultRemoteConsolePort. */
+void FDebugServer::InitRemoteConsole()
+{
+	RemoteConsolePort = DefaultRemoteConsolePort;
+	Parse(appCmdLine(), TEXT("debugconsoleport="), RemoteConsolePort);
+	if (RemoteConsolePort <= 0 || GSocketSubsystem == NULL)
+	{
+		return;
+	}
+	RemoteConsoleSync = GSynchronizeFactory->CreateCriticalSection();
+
+	FInternetIpAddr Addr;
+	Addr.SetAnyAddress();
+	Addr.SetPort(RemoteConsolePort);
+	RemoteConsoleListenSocket = GSocketSubsystem->CreateStreamSocket();
+	if (RemoteConsoleListenSocket != NULL)
+	{
+		RemoteConsoleListenSocket->SetReuseAddr();
+		RemoteConsoleListenSocket->SetNonBlocking();
+		if (!RemoteConsoleListenSocket->Bind(Addr) || !RemoteConsoleListenSocket->Listen(16))
+		{
+			debugf(NAME_Warning, TEXT("The remote console cannot listen on TCP port %i"), RemoteConsolePort);
+			RemoteConsoleListenSocket->Close();
+			GSocketSubsystem->DestroySocket(RemoteConsoleListenSocket);
+			RemoteConsoleListenSocket = NULL;
+			return;
+		}
+	}
+	RemoteConsolePingSocket = GSocketSubsystem->CreateDGramSocket(TRUE);
+	if (RemoteConsolePingSocket != NULL)
+	{
+		RemoteConsolePingSocket->SetReuseAddr();
+		RemoteConsolePingSocket->SetNonBlocking();
+		if (!RemoteConsolePingSocket->Bind(Addr))
+		{
+			debugf(NAME_Warning, TEXT("The remote console cannot hear pings on UDP port %i"), RemoteConsolePort);
+			RemoteConsolePingSocket->Close();
+			GSocketSubsystem->DestroySocket(RemoteConsolePingSocket);
+			RemoteConsolePingSocket = NULL;
+		}
+	}
+	debugf(NAME_Init, TEXT("Remote console on port %i"), RemoteConsolePort);
+}
+
+/** Takes new remote consoles, runs the lines they sent as commands, drops the ones that went away, answers pings. */
+void FDebugServer::TickRemoteConsole()
+{
+	if (RemoteConsoleListenSocket == NULL)
+	{
+		return;
+	}
+	UBOOL bPending = FALSE;
+	while (RemoteConsoleListenSocket->HasPendingConnection(bPending) && bPending)
+	{
+		FInternetIpAddr Peer;
+		FSocket* Socket = RemoteConsoleListenSocket->Accept(Peer);
+		if (Socket == NULL)
+		{
+			break;
+		}
+		Socket->SetNonBlocking();
+		// (the log reaches the channel through the debug output device, as for the channel's own clients)
+		if (!FListenerRunnable::OutputDeviceAdded)
+		{
+			FListenerRunnable::OutputDeviceAdded = CONSOLE || appIsDebuggerPresent();
+			if (!FListenerRunnable::OutputDeviceAdded)
+			{
+				GLog->AddOutputDevice(new FOutputDeviceDebug());
+				FListenerRunnable::OutputDeviceAdded = TRUE;
+			}
+		}
+		FRemoteConsole* Console = new FRemoteConsole;
+		Console->Socket = Socket;
+		Console->LineLength = 0;
+		Console->bFailed = FALSE;
+		{
+			FScopeLock Lock(RemoteConsoleSync);
+			RemoteConsoles.AddItem(Console);
+		}
+		debugf(TEXT("Remote console connected from %s"), *Peer.ToString(TRUE));
+	}
+
+	for (INT Index = 0; Index < RemoteConsoles.Num(); Index++)
+	{
+		FRemoteConsole* Console = RemoteConsoles(Index);
+		BYTE Data[512];
+		INT Read = 0;
+		// (nothing waiting reads as a failure; a connection the console closed reads nothing)
+		while (!Console->bFailed && Console->Socket->Recv(Data, sizeof(Data), Read))
+		{
+			if (Read <= 0)
+			{
+				Console->bFailed = TRUE;
+				break;
+			}
+			for (INT Byte = 0; Byte < Read; Byte++)
+			{
+				const ANSICHAR Char = (ANSICHAR)Data[Byte];
+				if (Char == '\n' || Char == '\r' || Char == '\0')
+				{
+					if (Console->LineLength > 0)
+					{
+						Console->Line[Console->LineLength] = 0;
+						new(GEngine->DeferredCommands) FString(UTF8_TO_TCHAR(Console->Line));
+						Console->LineLength = 0;
+					}
+				}
+				else if (Console->LineLength < (INT)sizeof(Console->Line) - 1)
+				{
+					Console->Line[Console->LineLength++] = Char;
+				}
+			}
+		}
+		if (Console->bFailed)
+		{
+			{
+				FScopeLock Lock(RemoteConsoleSync);
+				RemoteConsoles.Remove(Index);
+			}
+			Console->Socket->Close();
+			GSocketSubsystem->DestroySocket(Console->Socket);
+			delete Console;
+			Index--;
+		}
+	}
+
+	if (RemoteConsolePingSocket != NULL)
+	{
+		BYTE Ping[1600];
+		INT Read = 0;
+		FInternetIpAddr Source;
+		while (RemoteConsolePingSocket->RecvFrom(Ping, sizeof(Ping) - 1, Read, Source) && Read > 0)
+		{
+			Ping[Read] = 0;
+			// (pongs, its own and other games', arrive here too)
+			if (strcmp((const ANSICHAR*)Ping, "UE3PING") == 0)
+			{
+				// (Unreal Console lists a game whose platform is PC, PCServer or PCConsole)
+				const EGameType GameType = appGetGameType();
+				const FString Pong = FString::Printf(TEXT("UE3PONG\nDEBUGPORT=%i\nCNAME=%s\nGAME=%s\nGAMETYPE=%s\nPLATFORM=%s\n"),
+					RemoteConsolePort, appComputerName(), GGameName, ANSI_TO_TCHAR(ToString(GameType)),
+					GameType == EGameType_Server ? TEXT("PCServer") : TEXT("PC"));
+				FTCHARToUTF8 PongText(*Pong);
+				INT Sent = 0;
+				RemoteConsolePingSocket->SendTo((const BYTE*)(ANSICHAR*)PongText, strlen((ANSICHAR*)PongText), Sent, Source);
+			}
+		}
+	}
+}
+
+void FDebugServer::DestroyRemoteConsole()
+{
+	if (RemoteConsoleSync != NULL)
+	{
+		FScopeLock Lock(RemoteConsoleSync);
+		for (INT Index = 0; Index < RemoteConsoles.Num(); Index++)
+		{
+			RemoteConsoles(Index)->Socket->Close();
+			GSocketSubsystem->DestroySocket(RemoteConsoles(Index)->Socket);
+			delete RemoteConsoles(Index);
+		}
+		RemoteConsoles.Empty();
+	}
+	FSocket** Sockets[] = { &RemoteConsolePingSocket, &RemoteConsoleListenSocket };
+	for (INT Index = 0; Index < ARRAY_COUNT(Sockets); Index++)
+	{
+		if (*Sockets[Index] != NULL)
+		{
+			(*Sockets[Index])->Close();
+			GSocketSubsystem->DestroySocket(*Sockets[Index]);
+			*Sockets[Index] = NULL;
+		}
+	}
+	if (RemoteConsoleSync != NULL)
+	{
+		GSynchronizeFactory->Destroy(RemoteConsoleSync);
+		RemoteConsoleSync = NULL;
+	}
+}
+
+/** Sends log text to every remote console (from any thread). */
+void FDebugServer::SendToRemoteConsoles(const ANSICHAR* Text, INT Length)
+{
+	if (RemoteConsoleSync == NULL || Length <= 0)
+	{
+		return;
+	}
+	FScopeLock Lock(RemoteConsoleSync);
+	for (INT Index = 0; Index < RemoteConsoles.Num(); Index++)
+	{
+		FRemoteConsole* Console = RemoteConsoles(Index);
+		INT Sent = 0;
+		if (!Console->bFailed && (!Console->Socket->Send((const BYTE*)Text, Length, Sent) || Sent != Length))
+		{
+			Console->bFailed = TRUE;
+		}
+	}
 }
 
 #endif // !SHIPPING_PC_GAME

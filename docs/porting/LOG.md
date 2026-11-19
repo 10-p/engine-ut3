@@ -2247,3 +2247,24 @@ menus with no title bar.
   16 MB or 4096 pixels). It went away when every WebGL call was slowed by a recorder. With the drawing queued, 17
   boots of 17 kept the context; the cause in the browser is not known, the change that removed it is this one.
 
+## Unreal Console against a PC game: the remote console
+
+Epic's Unreal Console finds PC games with a later protocol than the debug channel this engine has (the 2009 one:
+"SA" to UDP 13500, "SR", "CC", the traffic in "ST" packets). The tool of the May 2011 drop (and of 2013, the same
+protocol) sends "UE3PING" to UDP 13650; a game answers "UE3PONG" with lines naming the TCP port (DEBUGPORT), the
+computer, the game, the game type and the platform, and the tool lists it when the platform is PC, PCServer or
+PCConsole; over TCP the game's log goes out as text and each line that comes in is a console command (WindowsTools'
+NetworkManager.cpp and WindowsTarget.cpp; the game's side, IpDrv's FDebugServer.cpp, in the same drop). The drop of
+January 2008 has the tool without any PC platform, so no tool ever spoke the 2009 channel to a PC.
+
+The debug server now also has this remote console, beside the 2009 channel (`-debugconsoleport=N` moves it, 0 turns
+it off). `tools/dev/debug-channel-test.py --remote-console` speaks the tool's side: a Linux dedicated server and the
+Windows build's dedicated server under wine both answer the ping as PCServer, take the connection, run the command
+and send its output.
+
+Running the tool itself: it is .NET with a mixed-mode C++/CLI interface (ConsoleInterface.dll), which wine's Mono
+cannot run, so it needs Microsoft's .NET Framework. The 2011 tool asks for 2.0 (Microsoft no longer offers its
+installer; 3.5 SP1 carries it), and 2.0 and 3.5 install only in a 32-bit wine prefix, which this machine's wine 10
+(wow64 mode) cannot make: in a 64-bit prefix the 3.5 installer leaves type libraries and no runtime. The 2013 tool
+asks for 4.0, which installs in a 64-bit prefix.
+
