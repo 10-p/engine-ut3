@@ -12,8 +12,9 @@
 	                                               (from 0) whose class name contains <name>, turned as that
 	                                               actor is. Beside a vehicle factory there is open ground; on
 	                                               it the factory's own vehicle stands
-	  tag <tag> <name> <n>                         records the n-th actor (from 0) of the map whose class name contains
-	                                               <name>: one the test did not make (a factory's own vehicle)
+	  tag <tag> <name> <n>                         records the n-th actor (from 0, or from the end below 0) of the map
+	                                               whose class name contains <name>: one the test did not make (a
+	                                               factory's own vehicle, a gib, a ride's vehicle: -1)
 	  drive <tag> <throttle> <steering> [<rise>]   a vehicle's inputs from then on; the vehicle is its own driver
 	  leave <tag>                                  the vehicle has no driver any more
 	  probe <tag> <half> <step> [above]            the static world under the actor, asked of the physics library:
@@ -29,12 +30,21 @@
 	                                               N <tag> <name> <x> <y> <z> <distance> <collides with actors> <physics>
 	  impulse <tag> <x> <y> <z>                    an impulse on the actor's body
 	  player <tag>                                 records what the first local player controls from then on: the
-	                                               pawn, or the vehicle it sits in or rides (needs a client run).
+	                                               pawn, or the vehicle it sits in or rides (needs a client run);
+	                                               a pawn that dies is followed until the player has another.
 	                                               The script waits here until the player has a pawn, and the
 	                                               later lines' times count as if it had one at this line's time
 	  console <command...>                         a console command through the first local player, once
 	  hold <key>                                   the first local player presses a key (W, A, SpaceBar ...) and
 	  release <key>                                lets it go: through the player's input, as a keyboard's keys go
+	  rand                                         one number of the engine's random stream (appRand), as a record
+	                                               line X <frame> rand <n>: whether two builds draw the same numbers
+	  census                                       what the scene holds, two record lines:
+	                                               C <frame> actors <n> moving <n> kinematic <n> awake <n> out <n>
+	                                                 joints <n> cloths <n> reports <n> force <sum>   (out: moving
+	                                                 bodies under KillZ; reports: contact reports the game was given
+	                                                 since the start, and the sum of their normal forces)
+	                                               K <frame> static|kinematic|moving <shapes by NxShapeType 0-7>
 	  quit                                         end the run
 	'#' starts a comment.
 
@@ -180,15 +190,17 @@ static void PhysTestRun( FPhysTestCommand& Command )
 	}
 	else if( T(0) == TEXT("tag") && T.Num() >= 4 )
 	{
-		AActor* Found = NULL;
-		INT Skip = appAtoi(*T(3));
-		for( FActorIterator It; It && !Found; ++It )
+		// (n from 0, or below 0 from the end: -1 is the last one made, as the vehicle of a "ride")
+		TArray<AActor*> Matches;
+		for( FActorIterator It; It; ++It )
 		{
-			if( It->GetClass()->GetName().InStr( *T(2), FALSE, TRUE ) != INDEX_NONE && Skip-- == 0 )
+			if( It->GetClass()->GetName().InStr( *T(2), FALSE, TRUE ) != INDEX_NONE )
 			{
-				Found = *It;
+				Matches.AddItem( *It );
 			}
 		}
+		const INT Index = appAtoi(*T(3)) < 0 ? Matches.Num() + appAtoi(*T(3)) : appAtoi(*T(3));
+		AActor* Found = Matches.IsValidIndex( Index ) ? Matches(Index) : NULL;
 		debugf( TEXT("PhysTest: tag %s is %s"), *T(1), Found ? *Found->GetName() : TEXT("NOTHING") );
 		if( Found )
 		{
@@ -455,6 +467,11 @@ static void PhysTestRun( FPhysTestCommand& Command )
 			Player->Actor->SetRotation( FRotator( appAtoi(*T(2)), appAtoi(*T(1)), 0 ) );
 		}
 	}
+	else if( T(0) == TEXT("rand") )
+	{
+		// one number of the engine's random stream, so that two builds can be seen to draw the same ones
+		PhysTestWrite( FString::Printf( TEXT("X %i rand %i"), GPhysTestFrame, appRand() ) );
+	}
 #if WITH_NOVODEX
 	else if( T(0) == TEXT("census") )
 	{
@@ -490,11 +507,13 @@ static void PhysTestRun( FPhysTestCommand& Command )
 				Awake += nActor->isSleeping() ? 0 : 1;
 				Out += nActor->getGlobalPosition().z * P2UScale < KillZ ? 1 : 0;
 			}
-			PhysTestWrite( FString::Printf( TEXT("C %i actors %u moving %i kinematic %i awake %i out %i joints %u cloths %u"), GPhysTestFrame,
-				nScene->getNbActors(), Moving, Kinematic, Awake, Out, nScene->getNbJoints(), nScene->getNbCloths() ) );
+			extern INT GPhysContactReports;
+			extern DOUBLE GPhysContactForce;
+			PhysTestWrite( FString::Printf( TEXT("C %i actors %u moving %i kinematic %i awake %i out %i joints %u cloths %u reports %i force %.0f"), GPhysTestFrame,
+				nScene->getNbActors(), Moving, Kinematic, Awake, Out, nScene->getNbJoints(), nScene->getNbCloths(), GPhysContactReports, GPhysContactForce ) );
 			for( INT Kind=0; Kind<3; Kind++ )
 			{
-				FString Line = FString::Printf( TEXT("S %i %s"), GPhysTestFrame, Kind == 0 ? TEXT("static") : Kind == 1 ? TEXT("kinematic") : TEXT("moving") );
+				FString Line = FString::Printf( TEXT("K %i %s"), GPhysTestFrame, Kind == 0 ? TEXT("static") : Kind == 1 ? TEXT("kinematic") : TEXT("moving") );
 				for( INT Type=0; Type<8; Type++ )
 				{
 					Line += FString::Printf( TEXT(" %i"), Shapes[Kind][Type] );
@@ -562,6 +581,20 @@ void UT3PhysTestTick()
 		GPhysTestLog = GFileManager->CreateFileWriter( *LogName );
 		debugf( TEXT("PhysTest: %i commands from %s, the record goes to %s"), GPhysTestCommands.Num(), *ScriptName, *LogName );
 	}
+	// What loads in the background (packages, and the textures a player's character waits for before it is made)
+	// is finished here, every frame: it then ends on a frame the game decides, not the disk, and two builds or two
+	// runs draw the game's random numbers alike.
+	if( GPhysTestCommands.Num() )
+	{
+		if( UObject::IsAsyncLoading() )
+		{
+			UObject::FlushAsyncLoading();
+		}
+		if( GStreamingManager )
+		{
+			GStreamingManager->BlockTillAllRequestsFinished();
+		}
+	}
 	if( !GPhysTestCommands.Num() || !GWorld || !GWorld->HasBegunPlay() )
 	{
 		return;
@@ -604,7 +637,9 @@ void UT3PhysTestTick()
 		{
 			ULocalPlayer* Player = (GEngine && GEngine->GamePlayers.Num()) ? GEngine->GamePlayers(0) : NULL;
 			AActor* Controlled = (Player && Player->Actor) ? Player->Actor->Pawn : NULL;
-			if( Controlled != Entry.Actor )
+			// (a pawn that died is followed, as the ragdoll it becomes, until the player has another)
+			const UBOOL bDeadPawn = !Controlled && Entry.Actor && !Entry.Actor->bDeleteMe && Entry.Actor->IsA( APawn::StaticClass() );
+			if( Controlled != Entry.Actor && !bDeadPawn )
 			{
 				Entry.Actor = Controlled;
 				Entry.bMassLogged = FALSE;

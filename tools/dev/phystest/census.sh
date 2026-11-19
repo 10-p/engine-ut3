@@ -16,7 +16,7 @@ for f in $(find -L "$W/run/ut3-px/UTGame/CookedPC" -name "$PAT.ut3" | sort); do
     cp "$W/.cache/px/census-$side.log" "$OUT/$map-$side.log" 2>/dev/null || : > "$OUT/$map-$side.log"
   done
   for side in px ref; do
-    printf '%s\t%s\t%s\n' "$map" "$side" "$(grep -a '^C ' "$OUT/$map-$side.log" | tr -d '\r' | tr '\n' ';')"
+    printf '%s\t%s\t%s\n' "$map" "$side" "$(grep -a '^[CK] ' "$OUT/$map-$side.log" | tr -d '\r' | tr '\n' ';')"
   done | tee -a "$OUT/summary.tsv"
 done
 echo done >> "$OUT/summary.tsv"

@@ -1,0 +1,51 @@
+# Whether the two builds draw the same random numbers (PHYSTEST_CLIENT=1): "rand" writes one number of the engine's
+# stream every tenth of a second, around a Cicada made as in drive-cicada.txt (its hover adds random forces). Both
+# sides draw the same count, so the lines agree as long as the streams run in step; where they part, something
+# drew on one side only (a timer on the game's clock, a background load finishing on another frame).
+1.0 player A
+1.05 rand
+1.15 rand
+1.25 rand
+1.35 rand
+1.45 rand
+1.5 console God
+1.55 rand
+1.65 rand
+1.75 rand
+1.85 rand
+1.95 rand
+2.0 console TELEPORT -7300 -5815 60 0
+2.05 rand
+2.15 rand
+2.25 rand
+2.35 rand
+2.45 rand
+2.55 rand
+2.6 look 49152 0
+2.65 rand
+2.75 rand
+2.85 rand
+2.95 rand
+3.0 ride UTGameContent.UTVehicle_Cicada_Content 200 220
+3.05 rand
+3.15 rand
+3.25 rand
+3.35 rand
+3.45 rand
+3.55 rand
+3.65 rand
+3.75 rand
+3.85 rand
+3.95 rand
+4.05 rand
+4.15 rand
+4.25 rand
+4.35 rand
+4.45 rand
+4.55 rand
+4.65 rand
+4.75 rand
+4.85 rand
+4.95 rand
+5.05 rand
+5.5 quit

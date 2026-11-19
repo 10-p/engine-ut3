@@ -12,6 +12,9 @@
 # length: -benchmarkfps=30, since a server ignores -benchmark and would step by the clock, each run a little
 # differently; PHYSTEST_FPS=60 gives another length). NXCOMPAT_LOG=1 sends the messages of PhysX 3.4 and of the
 # layer to the px run's output.
+# Both sides run at compatibility level 5 (-CompatScale=5: the top settings, whatever a run before left in the
+# tree's ini): the detail level decides which actors a level makes and what the game does with them (shadows
+# turned off when driving at low detail draw random numbers), so the two must be the same.
 # PHYSTEST_CLIENT=1 runs a client with one player and the null renderer instead of a server: for scripts that act
 # as the player ("player", "console", "hold": hoverboard.txt). PHYSTEST_NUMPLAY=<n> makes it a match of n players,
 # bots filling (census.txt).
@@ -33,10 +36,10 @@ cd "$W"
 if [ "${PHYSTEST_CLIENT:-0}" = 1 ]; then MODE=; URL="$MAP?NumPlay=${PHYSTEST_NUMPLAY:-1}?QuickStart=1"; else MODE=server; URL="$MAP?NumPlay=0"; fi
 if [ "$SIDE" = px ] || [ "$SIDE" = pxn ]; then
   bin/capped 6G 160 -- bin/native-run.sh run/ut3-px 140 "$OUT/$N-$SIDE.out" UT3 $MODE "$URL" -seekfreeloading -unattended \
-    -nullrhi -nosound -log -stdout -benchmark -benchmarkfps=${PHYSTEST_FPS:-30} -fixedseed ${PHYSTEST_ARGS:-} "-phystest=$S" "-physlog=$OUT/$N-$SIDE.log"
+    -nullrhi -nosound -log -stdout -CompatScale=5 -benchmark -benchmarkfps=${PHYSTEST_FPS:-30} -fixedseed ${PHYSTEST_ARGS:-} "-phystest=$S" "-physlog=$OUT/$N-$SIDE.log"
 else
   bin/capped 6G 240 -- bin/wine-run.sh run/ut3-retail-ref 210 "$OUT/$N-$SIDE.out" UT3.com $MODE "$URL" -seekfreeloading \
-    -unattended -nullrhi -nosound -log -benchmark -benchmarkfps=${PHYSTEST_FPS:-30} -fixedseed ${PHYSTEST_ARGS:-} "-phystest=Z:${S//\//\\}" "-physlog=Z:${OUT//\//\\}\\$N-$SIDE.log"
+    -unattended -nullrhi -nosound -log -CompatScale=5 -benchmark -benchmarkfps=${PHYSTEST_FPS:-30} -fixedseed ${PHYSTEST_ARGS:-} "-phystest=Z:${S//\//\\}" "-physlog=Z:${OUT//\//\\}\\$N-$SIDE.log"
 fi
 echo "$SIDE rc=$?"
 grep -a "PhysTest: spawn\|Critical\|Assert" "$OUT/$N-$SIDE.out" | cut -c1-200 | head -5

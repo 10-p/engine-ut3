@@ -165,6 +165,10 @@ static void CreateCollisionInfo(NxActor* nActor, FRigidBodyCollisionInfo& OutInf
 /** 
  *	Called after Novodex contact generation and allows us to iterate over contact and extract useful information.
  */
+/** Contact reports the game is given, and the sum of their normal forces (the scripted physics test's census). */
+INT GPhysContactReports = 0;
+DOUBLE GPhysContactForce = 0.0;
+
 void FNxContactReport::onContactNotify(NxContactPair& pair, NxU32 events)
 {
 	NxActor* nActor0 = pair.actors[0];
@@ -243,6 +247,8 @@ void FNxContactReport::onContactNotify(NxContactPair& pair, NxU32 events)
 
 		// Now we allocate an entry in the list of pending notify calls.
 		NotifyInfo = new(RBPhysScene->PendingCollisionNotifies) FCollisionNotifyInfo();
+		GPhysContactReports++;
+		GPhysContactForce += pair.sumNormalForce.magnitude();
 
 		// Fill in the NotifyInfo struct.
 		NotifyInfo->bCallEvent0 = (nActor0->getGroup() == UNX_GROUP_NOTIFYCOLLIDE);
