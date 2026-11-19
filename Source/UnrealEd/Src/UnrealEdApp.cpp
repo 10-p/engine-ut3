@@ -384,8 +384,13 @@ void WxUnrealEdApp::StatusUpdateProgress(const TCHAR* StatusText, INT ProgressNu
 	// Update build progress dialog if it is visible.
 	const UBOOL bBuildProgressDialogVisible = DlgBuildProgress->IsShown();
 
-	if( bBuildProgressDialogVisible )
+	// (at most ten times a second, and at the end: a map check reports every actor, and on GTK one update with its
+	// yield, which disables and enables every window, takes a tenth of a second)
+	static DOUBLE LastBuildProgressUpdateTime = 0;
+	const DOUBLE Now = appSeconds();
+	if( bBuildProgressDialogVisible && (Now - LastBuildProgressUpdateTime >= 0.1 || ProgressNumerator >= ProgressDenominator) )
 	{
+		LastBuildProgressUpdateTime = Now;
 		DlgBuildProgress->SetBuildStatusText( StatusText );
 		DlgBuildProgress->SetBuildProgressPercent( ProgressNumerator, ProgressDenominator );
 		::wxSafeYield(DlgBuildProgress);
