@@ -26,6 +26,7 @@
 #   focus away|back           give the keyboard to another window (an xmessage), or back to the game's window
 #   focus switcher            Alt+Tab: the window manager's switcher takes the keyboard for a moment
 #   size <w> <h>              ask the window manager to give the game's window this size
+#   resize <title> <w> <h>    give the window with that title this size (the Windows editor's browsers under wine)
 #   xfocus [title]            give the game's window (or the window with that title) the X server's keyboard focus:
 #                             a GTK window, the Linux editor, takes no keys on the private X server otherwise
 #                             (there is no window manager)
@@ -160,6 +161,7 @@ while IFS= read -r line || [ -n "$line" ]; do
             [ -n "$id" ] && xdotool windowfocus "$id" 2>/dev/null ;;
     windows) xwininfo -root -tree 2>/dev/null | grep -E '^ +0x[0-9a-f]+ "' | grep -v 'has no name' > "$OUT/$2.txt" ;;
     raise) id=$(xdotool search --onlyvisible --name "$2" 2>/dev/null | tail -1); [ -n "$id" ] && { xdotool windowraise "$id"; xdotool windowmove "$id" "${3:-0}" "${4:-0}"; xdotool windowfocus "$id"; } 2>/dev/null ;;
+    resize) id=$(xdotool search --onlyvisible --name "$2" 2>/dev/null | tail -1); [ -n "$id" ] && xdotool windowsize "$id" "$3" "$4" 2>/dev/null ;;
     exec) xdotool key --delay 80 Tab; sleep 0.4; xdotool type --delay 40 "${line#exec }"; sleep 0.2; xdotool key --delay 80 Return ;;
     *) echo "unknown step: $line" | tee -a "$OUT/run.log" ;;
   esac

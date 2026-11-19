@@ -52,7 +52,7 @@ Kinds: **Q** a question the owner asked that needs an answer, **W** work, **P** 
 | 42 | Compilers | How does WebAssembly build? Can GCC build it, for parity with the other engines? | P | Second answer: GCC dropped. One compiler family, enough for Windows, Linux, web and Android. | done |
 | 43 | `-ResX/-ResY` under wine | Is it a problem? An easy fix? | Q | Answer below. | dropped |
 | 44 | Fault after a critical error | Fix it. | W | On Linux and the web an error ends the run once, with its report. Windows (under wine): the second fault came after the report, from statics destroyed at exit that log through a device already gone; the process ends after the report now (`debug assert`, `debug gpf`: one report, exit status 1). | done |
-| 45 | Unreal Console | Fix it. Also: the console and the say line cannot be opened in the Linux game. | W | Second answer: console keys as UT2004 and UC2 have them (tilde opens the console). Say line fixed (the local subsystem allows chat); keys named by position. Done: say line, tilde for the console, keys by position. Open: Unreal Console's constants. Epic's debug channel header is back (untested against the tool). Our `FDebugServer.cpp` is nearly 2009's; `tools/dev/debug-channel-test.py [host] [command]` speaks the tool's side (written after WindowsTools' `NetworkManager.cpp`) and was run against a native dedicated server: the announce is answered (platform 16, traffic port 13502: the 13501 default collides with the listen port plus one and is moved, as Epic's code does). Only Windows gets the TCP stream; other platforms get datagrams sent to the client's address on the traffic port. Done: a Linux game and a dedicated server send their log and run a command sent over the channel (the Unix debug output now feeds the channel, the server loop ticks it and runs queued commands as Epic's 2011 loop does, and the computer name in the announce is the host's; LOG.md, "The debug channel (Unreal Console) on Linux"). Epic's tool itself (Windows, .NET) has not been run against it. | done |
+| 45 | Unreal Console | Fix it. Also: the console and the say line cannot be opened in the Linux game. | W | Second answer: console keys as UT2004 and UC2 have them (tilde opens the console). Say line fixed (the local subsystem allows chat); keys named by position. Done: say line, tilde for the console, keys by position. Open: Unreal Console's constants. Epic's debug channel header is back (untested against the tool). Our `FDebugServer.cpp` is nearly 2009's; `tools/dev/debug-channel-test.py [host] [command]` speaks the tool's side (written after WindowsTools' `NetworkManager.cpp`) and was run against a native dedicated server: the announce is answered (platform 16, traffic port 13502: the 13501 default collides with the listen port plus one and is moved, as Epic's code does). Only Windows gets the TCP stream; other platforms get datagrams sent to the client's address on the traffic port. Done: a Linux game and a dedicated server send their log and run a command sent over the channel (the Unix debug output now feeds the channel, the server loop ticks it and runs queued commands as Epic's 2011 loop does, and the computer name in the announce is the host's; LOG.md, "The debug channel (Unreal Console) on Linux"). Epic's tools of 2011 and 2013 find a PC game by another protocol, the remote console (UE3PING on 13650, the log and commands over TCP), which the game now has too (LOG.md, "Unreal Console against a PC game"); the 2013 tool starts on .NET 4 under wine and ends before showing a window. | done |
 | 46 | Splash and icons | Do we have them? Then use them. | Q+W | Answer below. Done: the Windows exes carry Epic's game and editor icons (`tools/dev/mkres.py` writes the resource file: there is no resource compiler in the toolchain); on Linux the window has the icon and the retail splash bitmap shows while the game loads (`SDL2Splash.cpp`). A run tree needs `UTGame/Splash` for it (`mkrun.sh` copies it). | done |
 | 47 | Shader types missing in the null build | Why is this an issue? | Q | Answer below. | dropped |
 | 48 | ExampleGame content | Retire it. | W | With 26. | done |
@@ -110,6 +110,32 @@ real Windows, the SpeedTree and FaceFX licences):
     Unreal Console against ours, the launcher's dialog templates.
 11. Android: stop before it and report; the owner hands the page over to the front end port first, for the
     testing release.
+
+Where that order stands (19 Nov, evening; LOG.md has each):
+1. Done: a shipped shader cache for the known mods' materials, and the materials a run compiled at load go to
+   telemetry (`Shaders: materials compiled at load`).
+2. Done: a first visit's and the regular hitches are texture streaming's reads through the front end's cache worker
+   and config saves; a hull set is cooked once a run.
+3. Done (front end, `feat/ut3-target`): "Streaming textures" shows while files arrive during play.
+4. Answered: about 900 occlusion queries a frame at four WebGL calls each, about 1.5 ms, spread over the calls:
+   expected.
+5. Measured (`tools/web/page-memory.sh`): about 1.5 GB steady, 2.2 GB at peak, all browser processes; ideas
+   reported, nothing obvious to cut.
+6. Done: only a loading movie would matter (BLOCKERS' movie row).
+7. Done: texture levels for cards without S3TC are encoded on other threads and kept between runs; they cannot be
+   made ahead in the precache (each card's format is its own). Phones test it in the Android phase.
+8. Done: multisampling works on OpenGL; retail's D3D9 has none, its D3D10 path shows nothing under wine.
+9. Done: SimpleGL draws materials without a base texture, height fog and decals; dynamic lights behind
+   `-SIMPLEDYNAMICLIGHTS`; no post-process.
+10. The Linux editor's AnimSet editor, PhAT, static mesh editor and Matinee open and draw (`analysis/editor.md`);
+    the sound cue editor is opened from its context menu (a double click plays the cue, as in Epic's editor). The
+    Windows editor runs under wine (its tree needed retail's PhysX 2.7.3 DLLs); Cascade and COLLADA there are not
+    walked yet. Unreal Console: the game now has the remote console Epic's tool finds a PC game by, checked with
+    `debug-channel-test.py --remote-console` on a Linux and a Windows server; Epic's 2013 tool starts on .NET 4 in
+    its own wine prefix and ends before showing a window (the 2011 one needs .NET 2.0, which this wine cannot
+    install). The launcher's dialog templates are done.
+Also done on the owner's reports: the web editor's dragged windows draw nothing again and its floating frames have
+title bars; lighting builds make texture light-maps again (rgbcx, where nvDXT was missing).
 
 ### Textures that arrive during play (row 15, the owner's idea of 18 Nov)
 
