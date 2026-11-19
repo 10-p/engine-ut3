@@ -56,6 +56,9 @@
 	  quit                                         end the run
 	'#' starts a comment.
 
+	An impulse the engine gives a recorded actor's body, as it is given:
+	  I <frame> <tag> impulse|velchange <x> <y> <z> at <x> <y> <z> then <vx> <vy> <vz> <wx> <wy> <wz>
+	  I <frame> <tag> radial|radialvel <radius> <strength> <falloff> at <origin x> <y> <z> then ...
 	The record, one line per frame and recorded actor, in Unreal units:
 	  B <frame> <time> <tag> <x> <y> <z> <pitch> <yaw> <roll> <vx> <vy> <vz> <wx> <wy> <wz> <awake>
 	and per wheel of a vehicle:
@@ -112,6 +115,43 @@ static void PhysTestWrite( const FString& Line )
 		const FTCHARToUTF8 Utf8( *Line );
 		GPhysTestLog->Serialize( (void*)(const ANSICHAR*)Utf8, strlen( (const ANSICHAR*)Utf8 ) );
 		GPhysTestLog->Serialize( (void*)"\n", 1 );
+	}
+}
+
+#if WITH_NOVODEX
+/** An impulse the engine gave a recorded actor's body (UPrimitiveComponent::AddImpulse, AddRadialImpulse): the
+	record's I line, with the body's speed and spin right after it. */
+void UT3PhysTestImpulse( AActor* Owner, const TCHAR* Kind, const FVector& Impulse, const FVector& Position, NxActor* nActor )
+{
+	for( INT i=0; GPhysTestLog && Owner && i<GPhysTestActors.Num(); i++ )
+	{
+		if( GPhysTestActors(i).Actor == Owner )
+		{
+			const NxVec3 V = nActor->getLinearVelocity() * P2UScale, W = nActor->getAngularVelocity();
+			PhysTestWrite( FString::Printf( TEXT("I %i %s %s %.3f %.3f %.3f at %.3f %.3f %.3f then %.3f %.3f %.3f %.4f %.4f %.4f"), GPhysTestFrame,
+				*GPhysTestActors(i).Tag, Kind, Impulse.X, Impulse.Y, Impulse.Z, Position.X, Position.Y, Position.Z, V.x, V.y, V.z, W.x, W.y, W.z ) );
+		}
+	}
+}
+#endif
+
+/** Actors the game has destroyed: they are out of the world's lists at once, and the garbage collector frees them
+	later; the entries let them go before anything reads them. */
+static void PhysTestForget()
+{
+	for( INT i=0; i<GPhysTestActors.Num(); i++ )
+	{
+		FPhysTestActor& Entry = GPhysTestActors(i);
+		UBOOL bInWorld = FALSE;
+		for( FActorIterator It; Entry.Actor && It && !bInWorld; ++It )
+		{
+			bInWorld = *It == Entry.Actor;
+		}
+		if( Entry.Actor && !bInWorld )
+		{
+			debugf( TEXT("PhysTest: %s is gone"), *Entry.Tag );
+			Entry.Actor = NULL;
+		}
 	}
 }
 
@@ -589,6 +629,7 @@ static void PhysTestRun( FPhysTestCommand& Command )
 /** Called once per frame before the world ticks: records the state the last tick left, then gives the inputs. */
 void UT3PhysTestTick()
 {
+	PhysTestForget();
 	if( !GPhysTestRead )
 	{
 		GPhysTestRead = TRUE;

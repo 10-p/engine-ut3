@@ -27,6 +27,11 @@ extern DOUBLE TotalInitBodyTime;
 #endif
 
 #if WITH_NOVODEX
+#if WITH_NOVODEX
+/** The scripted physics test's record of an impulse given a recorded actor (UT3PhysTest.cpp). */
+extern void UT3PhysTestImpulse( AActor* Owner, const TCHAR* Kind, const FVector& Impulse, const FVector& Position, NxActor* nActor );
+#endif
+
 static void AddRadialImpulseToBody(NxActor* Actor, const FVector& Origin, FLOAT Radius, FLOAT Strength, BYTE Falloff, UBOOL bVelChange)
 {
 	if (!Actor)
@@ -583,6 +588,7 @@ void UPrimitiveComponent::AddImpulse(FVector Impulse, FVector Position, FName Bo
 		}
 
 		nActor->wakeUp();
+		UT3PhysTestImpulse( Owner, bVelChange ? TEXT("velchange") : TEXT("impulse"), Impulse, Position, nActor );
 	}
 #endif // WITH_NOVODEX
 }
@@ -621,6 +627,7 @@ void UPrimitiveComponent::AddRadialImpulse(const FVector& Origin, FLOAT Radius, 
 		}
 #endif
 		AddRadialImpulseToBody(nActor, Origin, Radius, Strength, Falloff, bVelChange);
+		UT3PhysTestImpulse( Owner, bVelChange ? TEXT("radialvel") : TEXT("radial"), FVector(Radius, Strength, Falloff), Origin, nActor );
 	}
 #endif // WITH_NOVODEX
 }
