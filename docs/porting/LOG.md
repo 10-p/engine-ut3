@@ -2367,3 +2367,27 @@ name, so `SaveData/Player1.ue3profile` holds the settings and the campaign's pro
 At 1440x540 foxMod's controller has 113.8 degrees, its Hor+ value for the profile's 75 at 4:3. The campaign's
 missions were never black: the menus start them under the nick. The engine's AutoFOV, off in the served folder,
 widens foxMod's value a second time when it is on (`AutoFOV=2`: 113.8 drawn at 143.9).
+
+## AutoFOV and a player controller that widens its own field of view
+
+foxMod's split-screen mutator replaces the player controller: `UTPlayerController` by `foxMod.foxPlayerController`,
+`UTMissionPlayerController` (the campaign's lobby) by `foxMod.foxMissionPlayerController`, and in its CBP variant the
+MultiTeam `UTMT_PlayerController` by `foxMod_CBP.foxMTPlayerController`. The first and the third set FOVAngle to the
+Hor+ value of the profile's field of view at 4:3 for the viewport client's resolution (`UpdateSplitscreenTweaks`:
+`EFOV(GetHorPlusFOV(ProfileFOV, 4/3))`). AutoFOV works on the value the controller gives
+(`ULocalPlayer::CalcSceneView`: `Actor->eventGetFOVAngle()`, then `ufrontEffectiveFov`), so with both on the view was
+widened twice. The value cannot tell a widened field of view from a player's wide choice; the controller's class
+can, and `Actor` there is the local player's controller whatever the view target is (a vehicle, a spectated player,
+the death camera). `[ufront.AutoFOV] OwnFovControllers` names such classes and CalcSceneView passes
+`Actor->GetClass()`; the names are looked up among the loaded classes once per controller class (`IsChildOf`), so
+the engine knows nothing of the mod and nothing is added to the name table.
+
+The lobby's controller is compiled with foxMod's `MissionPlayerControllerClass` define, which leaves out the Hor+
+block, the `FixFOV` tick and `SetFOVClamps` (the log's "Failed to find function SetFOVClamps for timer"): it keeps
+the stock 90, so it is not one to name. foxMod's other classes are not loaded with the viewport client, so a boot
+logs each name once as not loaded yet.
+
+In the page with `AutoFOV=2` and `foxMod.foxPlayerController,foxMod_CBP.foxMTPlayerController`: DM-Deck under the
+mutator at 1440x540 draws foxMod's 113.8 (the frame is the one `AUTOFOV 0` draws), without the mutator the stock 90
+is drawn at 126.9; in the campaign at 1280x720 the front end map's 60 is drawn at 75.2, the lobby's 90 at 106.3, and
+DM-RisingSun's 91.3 (foxMod's) as it is. The CBP variant was read in foxMod's source, not run.

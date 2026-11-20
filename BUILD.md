@@ -271,7 +271,12 @@ The window can be sized by its frame. `-inputtrace` logs every window, key and m
   purpose: a file in `Binaries` holding `debug gpf` (or `debug assert`, `debug crash`), run with `-exec=<file>`.
 - The field of view follows the window's aspect (AutoFOV, `Engine/Inc/AutoFov.h`):
   `-ini:Engine:[ufront.AutoFOV]:AutoFOV=0` gives the stock one, for a comparison with retail's frame on a wide
-  window.
+  window. A mod whose player controller widens its own field of view is named in `[ufront.AutoFOV]
+  OwnFovControllers`, comma-separated `Package.Class` names (foxMod:
+  `foxMod.foxPlayerController,foxMod_CBP.foxMTPlayerController`; its campaign lobby's
+  `foxMissionPlayerController` keeps the stock field of view, so AutoFOV widens that one); views of those
+  controllers and their subclasses are left as the mod draws them. With `-UFRONTLOG` the `[AutoFOV]` line of such a
+  view says so.
 - The player plays under the name the game starts with: `UTGame.ini [DefaultPlayer] Name`, or the `Name` option of
   the command line's URL. The local online subsystem (`OnlineSubsystemPC`, in GameSpy's place) gives that name as
   the player's nick, as retail's menus start a game under the login's nick, so the profile's settings keep it

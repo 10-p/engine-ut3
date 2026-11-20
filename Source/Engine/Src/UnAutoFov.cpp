@@ -16,10 +16,66 @@ static FLOAT	GAutoFovLastX		= -1.0f;
 static FLOAT	GAutoFovLastY		= -1.0f;
 static FLOAT	GAutoFovLastBase	= -1.0f;
 static INT		GAutoFovLastMode	= -1;
+static INT		GAutoFovLastOwn		= INDEX_NONE;
+
+// OwnFovControllers: the player controller classes, by name, whose views AutoFOV leaves as they are (with their
+// subclasses). bReported: "not loaded" was said once.
+struct FAutoFovOwnFovClass
+{
+	FString	Package;
+	FString	Class;
+	UBOOL	bReported;
+};
+static TArray<FAutoFovOwnFovClass> GAutoFovOwnFov;
+
+// The last controller class looked up and the entry it falls under (INDEX_NONE: none); its names guard against
+// another class allocated where a collected one was.
+static UClass*	GAutoFovSeenClass	= NULL;
+static FName	GAutoFovSeenName	= NAME_None;
+static FName	GAutoFovSeenOuter	= NAME_None;
+static INT		GAutoFovSeenOwn		= INDEX_NONE;
 
 static const TCHAR* AutoFovModeName( INT Mode )
 {
 	return Mode==AUTOFOV_Off ? TEXT("Off") : Mode==AUTOFOV_HorPlus ? TEXT("HorPlus") : TEXT("Adaptive");
+}
+
+/** OwnFovControllers' comma-separated Package.Class names; an entry of another form is said and dropped. */
+static void ufrontParseOwnFov( const FString& List )
+{
+	GAutoFovOwnFov.Empty();
+	TArray<FString> Names;
+	List.ParseIntoArray( &Names, TEXT(","), TRUE );
+	for( INT i = 0; i < Names.Num(); i++ )
+	{
+		FString Name = Names(i);
+		Name.Trim();
+		Name.TrimTrailing();
+		if( !Name.Len() )
+		{
+			continue;
+		}
+		const INT Dot = Name.InStr( TEXT(".") );
+		if( Dot <= 0 || Dot == Name.Len() - 1 || Name.InStr( TEXT("."), TRUE ) != Dot )
+		{
+			warnf( NAME_Warning, TEXT("[AutoFOV] OwnFovControllers: '%s' is not Package.Class; ignored"), *Name );
+			continue;
+		}
+		FAutoFovOwnFovClass* Entry = new(GAutoFovOwnFov) FAutoFovOwnFovClass;
+		Entry->Package   = Name.Left( Dot );
+		Entry->Class     = Name.Mid( Dot + 1 );
+		Entry->bReported = FALSE;
+	}
+}
+
+static FString AutoFovOwnFovList()
+{
+	FString List;
+	for( INT i = 0; i < GAutoFovOwnFov.Num(); i++ )
+	{
+		List += FString::Printf( TEXT("%s%s.%s"), i ? TEXT(",") : TEXT(""), *GAutoFovOwnFov(i).Package, *GAutoFovOwnFov(i).Class );
+	}
+	return List.Len() ? List : FString( TEXT("(none)") );
 }
 
 static void ufrontParseAutoFov()
@@ -27,16 +83,72 @@ static void ufrontParseAutoFov()
 	GAutoFovParsed = TRUE;
 	INT   Mode = GAutoFovMode;
 	FLOAT Ref  = GAutoFovRef;
+	FString OwnFov;
 	if( GConfig )
 	{
-		GConfig->GetInt  ( TEXT("ufront.AutoFOV"), TEXT("AutoFOV"),                Mode, GEngineIni );
-		GConfig->GetFloat( TEXT("ufront.AutoFOV"), TEXT("ReferenceAspect"),        Ref,  GEngineIni );
-		GConfig->GetBool ( TEXT("ufront.AutoFOV"), TEXT("SplitClampToFullScreen"), GAutoFovSplitClamp, GEngineIni );
+		GConfig->GetInt   ( TEXT("ufront.AutoFOV"), TEXT("AutoFOV"),                Mode, GEngineIni );
+		GConfig->GetFloat ( TEXT("ufront.AutoFOV"), TEXT("ReferenceAspect"),        Ref,  GEngineIni );
+		GConfig->GetBool  ( TEXT("ufront.AutoFOV"), TEXT("SplitClampToFullScreen"), GAutoFovSplitClamp, GEngineIni );
+		GConfig->GetString( TEXT("ufront.AutoFOV"), TEXT("OwnFovControllers"),      OwnFov, GEngineIni );
 	}
 	GAutoFovMode = Clamp( Mode, (INT)AUTOFOV_Off, (INT)AUTOFOV_Adaptive );
 	GAutoFovRef  = (Ref > 0.01f) ? Ref : (4.0f / 3.0f);
 	GAutoFovLog  = ParseParam( appCmdLine(), TEXT("UFRONTLOG") );
-	debugf( NAME_Init, TEXT("[AutoFOV] mode=%i (%s) referenceAspect=%f splitClampToFullScreen=%i"), GAutoFovMode, AutoFovModeName(GAutoFovMode), GAutoFovRef, GAutoFovSplitClamp );
+	ufrontParseOwnFov( OwnFov );
+	debugf( NAME_Init, TEXT("[AutoFOV] mode=%i (%s) referenceAspect=%f splitClampToFullScreen=%i ownFovControllers=%s"), GAutoFovMode, AutoFovModeName(GAutoFovMode), GAutoFovRef, GAutoFovSplitClamp, *AutoFovOwnFovList() );
+}
+
+/** The loaded class an OwnFovControllers entry names, or NULL; looked up without adding to the name table. */
+static UClass* AutoFovFindOwnFovClass( const FAutoFovOwnFovClass& Entry )
+{
+	const FName PackageName( *Entry.Package, FNAME_Find );
+	const FName ClassName( *Entry.Class, FNAME_Find );
+	if( PackageName == NAME_None || ClassName == NAME_None )
+	{
+		return NULL;
+	}
+	UObject* Package = UObject::StaticFindObjectFast( UPackage::StaticClass(), NULL, PackageName );
+	return Package ? (UClass*)UObject::StaticFindObjectFast( UClass::StaticClass(), Package, ClassName ) : NULL;
+}
+
+/**
+ * The OwnFovControllers entry a player controller's class is or derives from, INDEX_NONE for none. Looked up once
+ * per class: a class that derives from a listed one has it loaded, so the answer for a class does not change.
+ */
+static INT AutoFovOwnFovIndex( UClass* ControllerClass )
+{
+	if( !ControllerClass || !GAutoFovOwnFov.Num() )
+	{
+		return INDEX_NONE;
+	}
+	const FName OuterName = ControllerClass->GetOuter() ? ControllerClass->GetOuter()->GetFName() : NAME_None;
+	if( ControllerClass == GAutoFovSeenClass && ControllerClass->GetFName() == GAutoFovSeenName && OuterName == GAutoFovSeenOuter )
+	{
+		return GAutoFovSeenOwn;
+	}
+	GAutoFovSeenClass = ControllerClass;
+	GAutoFovSeenName  = ControllerClass->GetFName();
+	GAutoFovSeenOuter = OuterName;
+	GAutoFovSeenOwn   = INDEX_NONE;
+	for( INT i = 0; i < GAutoFovOwnFov.Num(); i++ )
+	{
+		FAutoFovOwnFovClass& Entry = GAutoFovOwnFov(i);
+		UClass* Listed = AutoFovFindOwnFovClass( Entry );
+		if( !Listed )
+		{
+			if( !Entry.bReported )
+			{
+				Entry.bReported = TRUE;
+				debugf( TEXT("[AutoFOV] OwnFovControllers: %s.%s is not a loaded class yet; it counts once it is"), *Entry.Package, *Entry.Class );
+			}
+			continue;
+		}
+		if( GAutoFovSeenOwn == INDEX_NONE && ControllerClass->IsChildOf( Listed ) )
+		{
+			GAutoFovSeenOwn = i;
+		}
+	}
+	return GAutoFovSeenOwn;
 }
 
 /** How much wider than the reference the view is, in the tangent of the half angle; 1 for "leave it". */
@@ -64,28 +176,40 @@ static DOUBLE AutoFovWiden( FLOAT SizeX, FLOAT SizeY )
 	return K;
 }
 
-FLOAT ufrontEffectiveFov( FLOAT BaseFov, FLOAT SizeX, FLOAT SizeY, UBOOL bLog )
+FLOAT ufrontEffectiveFov( FLOAT BaseFov, FLOAT SizeX, FLOAT SizeY, UBOOL bLog, UClass* ControllerClass )
 {
 	const DOUBLE K = AutoFovWiden( SizeX, SizeY );
+	// A controller that widens its own field of view keeps it: widened again, it would be a fish-eye.
+	const INT Own = GAutoFovMode != AUTOFOV_Off ? AutoFovOwnFovIndex( ControllerClass ) : INDEX_NONE;
 	FLOAT Effective = BaseFov;
-	if( K != 1.0 )
+	if( K != 1.0 && Own == INDEX_NONE )
 	{
 		const DOUBLE Base = Clamp( BaseFov, 1.0f, 170.0f );
 		Effective = (FLOAT)( appAtan( appTan( Base * PI / 360.0 ) * K ) * 360.0 / PI );
 		Effective = Clamp( Effective, 1.0f, 170.0f );
 	}
 	// One line whenever the inputs change (the view's size, the base field of view by more than half a degree, the
-	// mode): the sibling engines' format, which the front end's AutoFOV test reads. A zoom costs a line per frame
-	// of its interpolation, once.
-	if( bLog && GAutoFovLog && ( SizeX != GAutoFovLastX || SizeY != GAutoFovLastY || Abs(BaseFov - GAutoFovLastBase) > 0.5f || GAutoFovMode != GAutoFovLastMode ) )
+	// mode, whether the controller keeps its own): the sibling engines' format, which the front end's AutoFOV test
+	// reads, and why when the view is left alone. A zoom costs a line per frame of its interpolation, once.
+	if( bLog && GAutoFovLog && ( SizeX != GAutoFovLastX || SizeY != GAutoFovLastY || Abs(BaseFov - GAutoFovLastBase) > 0.5f || GAutoFovMode != GAutoFovLastMode || Own != GAutoFovLastOwn ) )
 	{
 		GAutoFovLastX    = SizeX;
 		GAutoFovLastY    = SizeY;
 		GAutoFovLastBase = BaseFov;
 		GAutoFovLastMode = GAutoFovMode;
+		GAutoFovLastOwn  = Own;
 		if( GAutoFovMode != AUTOFOV_Off )
 		{
-			debugf( TEXT("[AutoFOV] viewport=%ix%i aspect=%f base=%f effective=%f"), appRound(SizeX), appRound(SizeY), SizeX / SizeY, BaseFov, Effective );
+			FString Why;
+			if( Own != INDEX_NONE )
+			{
+				const FString Listed = GAutoFovOwnFov(Own).Package + TEXT(".") + GAutoFovOwnFov(Own).Class;
+				const FString Controller = ControllerClass->GetPathName();
+				Why = Controller == Listed
+					? FString::Printf( TEXT(" (left alone: the player controller %s is in OwnFovControllers)"), *Controller )
+					: FString::Printf( TEXT(" (left alone: the player controller %s is a %s, which is in OwnFovControllers)"), *Controller, *Listed );
+			}
+			debugf( TEXT("[AutoFOV] viewport=%ix%i aspect=%f base=%f effective=%f%s"), appRound(SizeX), appRound(SizeY), SizeX / SizeY, BaseFov, Effective, *Why );
 		}
 	}
 	return Effective;

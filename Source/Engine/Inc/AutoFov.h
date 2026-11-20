@@ -19,12 +19,17 @@
 // It is applied where a player's view gets its projection (ULocalPlayer::CalcSceneView) and nowhere else: the
 // world, the first-person weapon (drawn in the same view here) and the HUD's projections follow, while script,
 // the mouse's scale and the cull distances keep the player's own FOVAngle. A view whose aspect the camera
-// constrains (a cinematic with black bars) is left as its author framed it.
+// constrains (a cinematic with black bars) is left as its author framed it, and so is the view of a player
+// controller that widens its own field of view (OwnFovControllers, below).
 //
 // Config, as in the sibling engines: [ufront.AutoFOV] of the engine ini, AutoFOV (0, 1 or 2), ReferenceAspect
 // (1.333333) and SplitClampToFullScreen (a split-screen view wider than the window gets the window's field of
 // view, not a wider one); -ini:Engine:[ufront.AutoFOV]:AutoFOV=0 for one run. Console: AUTOFOV [Off|HorPlus|
 // Adaptive|0|1|2], for the session. At the reference aspect nothing changes, bit for bit.
+// OwnFovControllers (this engine's own key, empty by default): comma-separated player controller classes,
+// Package.Class, whose views AutoFOV leaves as they are, and their subclasses' (a mod whose controller does its own
+// Hor+). The names are matched against the loaded classes, so the engine knows nothing of the mod; a name with no
+// loaded class is said once in the log and counts once its class is loaded.
 //
 enum EAutoFovMode
 {
@@ -35,10 +40,11 @@ enum EAutoFovMode
 
 /**
  * The horizontal field of view to draw a view of SizeX by SizeY with. BaseFov unchanged when AutoFOV is off, at
- * the reference aspect or for a size without area. bLog: with -UFRONTLOG, the one-line report whenever the inputs
+ * the reference aspect, for a size without area or when ControllerClass (the view's player controller's class)
+ * is or derives from an OwnFovControllers class. bLog: with -UFRONTLOG, the one-line report whenever the inputs
  * change (the first player's view only).
  */
-FLOAT ufrontEffectiveFov( FLOAT BaseFov, FLOAT SizeX, FLOAT SizeY, UBOOL bLog = FALSE );
+FLOAT ufrontEffectiveFov( FLOAT BaseFov, FLOAT SizeX, FLOAT SizeY, UBOOL bLog = FALSE, UClass* ControllerClass = NULL );
 
 /** [ufront.AutoFOV] SplitClampToFullScreen. */
 UBOOL ufrontAutoFovSplitClamp();
