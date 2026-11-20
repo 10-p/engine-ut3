@@ -1,10 +1,18 @@
 # Window, keyboard and mouse on SDL 2: the client of every build that has it (on Windows too, where WinDrv stays as
 # the legacy client behind -windrv).
 if(WIN32)
-  # the vendored headers, import library and DLL (Thirdparty/SDL2/README.md); the DLL goes beside the exes
-  set(UT3_SDL2_INCLUDE_DIR ${CMAKE_SOURCE_DIR}/Thirdparty/SDL2/include/SDL2)
-  set(UT3_SDL2_LIBRARY ${CMAKE_SOURCE_DIR}/Thirdparty/SDL2/lib/Win32/SDL2.lib)
-  file(COPY ${CMAKE_SOURCE_DIR}/Thirdparty/SDL2/lib/Win32/SDL2.dll DESTINATION ${CMAKE_BINARY_DIR}/Binaries)
+  # SDL 2 from its source, the release the sibling engines build, linked in statically: no DLL beside the exe.
+  include(FetchContent)
+  set(UT3_SDL2_GIT "https://github.com/libsdl-org/SDL.git" CACHE STRING "SDL's repository, for the Windows builds")
+  set(UT3_SDL2_TAG "release-2.32.10" CACHE STRING "SDL's release tag")
+  FetchContent_Declare(SDL2 GIT_REPOSITORY ${UT3_SDL2_GIT} GIT_TAG ${UT3_SDL2_TAG} GIT_SHALLOW TRUE)
+  foreach(_opt SDL_SHARED SDL_TEST SDL2_DISABLE_SDL2MAIN SDL_INSTALL_TESTS)
+    set(${_opt} OFF CACHE BOOL "" FORCE)
+  endforeach()
+  set(SDL_STATIC ON CACHE BOOL "" FORCE)
+  FetchContent_MakeAvailable(SDL2)
+  set(UT3_SDL2_INCLUDE_DIR "")
+  set(UT3_SDL2_LIBRARY SDL2::SDL2-static)
 elseif(EMSCRIPTEN)
   # Emscripten's own port of SDL 2 (built into the Emscripten cache on first use), with threads
   set(UT3_SDL2_INCLUDE_DIR "")

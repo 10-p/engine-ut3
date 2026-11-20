@@ -12,14 +12,20 @@
       }
     },
     {
-      "name": "windows-min",
-      "displayName": "Windows i686, no binary middleware: null renderer, no physics",
+      "name": "windows",
+      "displayName": "Windows x86: the game and UnrealEd; SDL 2 and OpenGL, Direct3D 9 for the editor's views and -d3d9; PhysX 3.4",
       "inherits": "windows-base",
-      "binaryDir": "${sourceDir}/build-windows-min"
+      "binaryDir": "${sourceDir}/build-windows",
+      "cacheVariables": {
+        "UT3_WITH_D3D9": "ON",
+        "UT3_WITH_SDL2": "ON",
+        "UT3_WITH_GL": "ON",
+        "UT3_WITH_UNREALED": "ON"
+      }
     },
     {
       "name": "windows-ref",
-      "displayName": "Windows i686: the game and UnrealEd, SDL 2 and OpenGL, Direct3D 9 and PhysX 2.7 for A/B",
+      "displayName": "Windows x86, the A/B arm: the windows build on PhysX 2.7 (binary SDK) in place of PhysX 3.4",
       "inherits": "windows-base",
       "binaryDir": "${sourceDir}/build-windows-ref",
       "cacheVariables": {
@@ -33,7 +39,7 @@
     },
     {
       "name": "native",
-      "displayName": "Linux i686: SDL 2 window and input, OpenGL renderer, no physics",
+      "displayName": "Linux x86: the game on SDL 2, OpenGL and PhysX 3.4",
       "generator": "Ninja",
       "toolchainFile": "${sourceDir}/cmake/toolchain-clang-linux32.cmake",
       "binaryDir": "${sourceDir}/build-native",
@@ -46,7 +52,7 @@
     },
     {
       "name": "native-ed",
-      "displayName": "Linux i686 with UnrealEd (wxWidgets 3.1 on GTK 3, built outside the repository)",
+      "displayName": "Linux x86 with UnrealEd (wxWidgets 3.1 on GTK 3)",
       "generator": "Ninja",
       "toolchainFile": "${sourceDir}/cmake/toolchain-clang-linux32.cmake",
       "binaryDir": "${sourceDir}/build-native-ed",
@@ -72,6 +78,16 @@
       }
     },
     {
+      "name": "wasm-debug",
+      "displayName": "WebAssembly at -O0, with Emscripten's checks: the last resort for a fault the other web builds hide",
+      "inherits": "wasm",
+      "binaryDir": "${sourceDir}/build-wasm-debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "UT3_WEB_OPT": "-O0;-g"
+      }
+    },
+    {
       "name": "wasm-perf",
       "displayName": "WebAssembly, shipping: the engine for the browser at the highest optimization, without Emscripten's runtime checks",
       "inherits": "wasm",
@@ -83,7 +99,7 @@
     },
     {
       "name": "wasm-ed",
-      "displayName": "WebAssembly with UnrealEd: an experiment of its own (the WebAssembly port of wxWidgets 3.1.5, built outside the repository)",
+      "displayName": "WebAssembly with UnrealEd: an experiment of its own (the WebAssembly port of wxWidgets 3.1.5)",
       "generator": "Ninja",
       "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
       "binaryDir": "${sourceDir}/build-wasm-ed",
@@ -92,15 +108,14 @@
         "UT3_WITH_SDL2": "ON",
         "UT3_WITH_GL": "ON",
         "UT3_WITH_VKD3D": "ON",
-        "UT3_WITH_UNREALED": "ON",
-        "UT3_WX_CONFIG": "${sourceDir}/../toolchains/wx315-wasm32/bin/wx-config"
+        "UT3_WITH_UNREALED": "ON"
       }
     }
   ],
   "buildPresets": [
     {
-      "name": "windows-min",
-      "configurePreset": "windows-min"
+      "name": "windows",
+      "configurePreset": "windows"
     },
     {
       "name": "windows-ref",
@@ -119,8 +134,122 @@
       "configurePreset": "wasm"
     },
     {
+      "name": "wasm-debug",
+      "configurePreset": "wasm-debug"
+    },
+    {
+      "name": "wasm-perf",
+      "configurePreset": "wasm-perf"
+    },
+    {
       "name": "wasm-ed",
       "configurePreset": "wasm-ed"
+    }
+  ],
+  "workflowPresets": [
+    {
+      "name": "windows",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "windows"
+        },
+        {
+          "type": "build",
+          "name": "windows"
+        }
+      ]
+    },
+    {
+      "name": "windows-ref",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "windows-ref"
+        },
+        {
+          "type": "build",
+          "name": "windows-ref"
+        }
+      ]
+    },
+    {
+      "name": "native",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "native"
+        },
+        {
+          "type": "build",
+          "name": "native"
+        }
+      ]
+    },
+    {
+      "name": "native-ed",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "native-ed"
+        },
+        {
+          "type": "build",
+          "name": "native-ed"
+        }
+      ]
+    },
+    {
+      "name": "wasm",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "wasm"
+        },
+        {
+          "type": "build",
+          "name": "wasm"
+        }
+      ]
+    },
+    {
+      "name": "wasm-debug",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "wasm-debug"
+        },
+        {
+          "type": "build",
+          "name": "wasm-debug"
+        }
+      ]
+    },
+    {
+      "name": "wasm-perf",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "wasm-perf"
+        },
+        {
+          "type": "build",
+          "name": "wasm-perf"
+        }
+      ]
+    },
+    {
+      "name": "wasm-ed",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "wasm-ed"
+        },
+        {
+          "type": "build",
+          "name": "wasm-ed"
+        }
+      ]
     }
   ]
 }

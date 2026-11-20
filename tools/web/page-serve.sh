@@ -1,5 +1,5 @@
 #!/bin/bash
-# Serves the assembled UT3 page (tools/web/page-assemble.sh; tools/dev/build-all.sh ends by assembling it) over
+# Serves the assembled UT3 page (tools/web/page-assemble.sh, run after the web builds) over
 # HTTPS on every interface, for trying a build from another machine: https://<this machine's address>:8095/
 #
 #   tools/web/page-serve.sh [port]       stays in the foreground; stop it with Ctrl-C

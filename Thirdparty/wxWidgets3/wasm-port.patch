@@ -1,0 +1,1031 @@
+diff --git a/configure b/configure
+index 0251ca6..ca00690 100755
+--- a/configure
++++ b/configure
+@@ -26461,8 +26461,8 @@ rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext
+     if test "$wxUSE_WASM" = 1; then
+         TOOLKIT=WASM
+         TOOLKIT_INCLUDE=""
+-        GUI_TK_LIBRARY="-lpng"
+-        LIBS="$LIBS -lz"
++        GUI_TK_LIBRARY=""
++        :
+     fi
+ 
+     if test "$wxUSE_QT" = 1; then
+diff --git a/include/wx/defs.h b/include/wx/defs.h
+index 52fac37..5e463b0 100644
+--- a/include/wx/defs.h
++++ b/include/wx/defs.h
+@@ -57,7 +57,7 @@
+          !defined(__WXDFB__)   && \
+          !defined(__WXX11__)   && \
+          !defined(__WXQT__)    && \
+-         !defined(__WXWASM__)
++         !defined(__WXWASM__)  && \
+           wxUSE_GUI
+ #       ifdef __UNIX__
+ #           error "No Target! You should use wx-config program for compilation flags!"
+diff --git a/include/wx/univ/menu.h b/include/wx/univ/menu.h
+index 27ba99a..9e15570 100644
+--- a/include/wx/univ/menu.h
++++ b/include/wx/univ/menu.h
+@@ -84,8 +84,10 @@ protected:
+     // called by wxPopupMenuWindow when the window is hidden
+     void OnDismiss(bool dismissParent);
+ 
+-    // return true if the menu is currently shown on screen
++public:
++    // return true if the menu is currently shown on screen (ut3 popup loop: the window waits on it)
+     bool IsShown() const;
++protected:
+ 
+     // get the menu geometry info
+     const wxMenuGeometryInfo& GetGeometryInfo() const;
+diff --git a/include/wx/wasm/font.h b/include/wx/wasm/font.h
+index 92287c1..6299f3c 100644
+--- a/include/wx/wasm/font.h
++++ b/include/wx/wasm/font.h
+@@ -59,6 +59,7 @@ public:
+     virtual void SetFamily(wxFontFamily family);
+     virtual void SetStyle(wxFontStyle style);
+     virtual void SetWeight(wxFontWeight weight);
++    using wxFontBase::SetWeight;
+     virtual void SetNumericWeight(int weight);
+     virtual void SetUnderlined(bool underlined);
+     virtual void SetStrikethrough(bool strikethrough);
+diff --git a/include/wx/wasm/window.h b/include/wx/wasm/window.h
+index 7f7b9fc..eb7f653 100644
+--- a/include/wx/wasm/window.h
++++ b/include/wx/wasm/window.h
+@@ -64,7 +64,7 @@ public:
+ 
+     virtual bool IsDoubleBuffered() const wxOVERRIDE { return true; }
+ 
+-    virtual WXWidget GetHandle() const wxOVERRIDE { return NULL; }
++    virtual WXWidget GetHandle() const wxOVERRIDE { return (WXWidget)const_cast<wxWindowWasm*>(this); }
+ 
+     virtual bool HasTransparentBackground() wxOVERRIDE;
+ 
+diff --git a/src/common/intl.cpp b/src/common/intl.cpp
+index fdafdeb..02e7129 100644
+--- a/src/common/intl.cpp
++++ b/src/common/intl.cpp
+@@ -658,7 +658,7 @@ inline bool wxGetNonEmptyEnvVar(const wxString& name, wxString* value)
+     const int langBufferSize = 16;
+     char langBuffer[langBufferSize];
+ 
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         stringToUTF8(navigator.language, $0, $1);
+     }, langBuffer, langBufferSize);
+ 
+diff --git a/src/univ/dialog.cpp b/src/univ/dialog.cpp
+index da54b68..cdab464 100644
+--- a/src/univ/dialog.cpp
++++ b/src/univ/dialog.cpp
+@@ -183,6 +183,8 @@ EM_JS(int, startModal, (), {
+   });
+ });
+ 
++#include <emscripten/threading.h>
++
+ int wxDialog::ShowModal()
+ {
+     WX_HOOK_MODAL_DIALOG();
+@@ -205,9 +207,20 @@ int wxDialog::ShowModal()
+ 
+     m_isShowingModal = true;
+ 
+-    //int result = startModal();
+-
+-    return wxID_CANCEL;
++    // ut3 modal loop: on a worker the program can wait for EndModal
++    {
++        wxWindowDisabler disabler(this);
++        while ( m_isShowingModal )
++        {
++            emscripten_current_thread_process_queued_calls();
++            wxTheApp->ProcessPendingEvents();
++            static_cast<wxApp*>(wxTheApp)->Paint();
++            wxTheApp->ProcessIdle();
++            if ( m_isShowingModal )
++                emscripten_thread_sleep(10);
++        }
++    }
++    return GetReturnCode();
+ /*
+     wxASSERT_MSG( !m_windowDisabler, wxT("disabling windows twice?") );
+ 
+@@ -249,7 +262,7 @@ void wxDialog::EndModal(int retCode)
+     //m_eventLoop->Exit();
+ 
+ /*
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         clearTimeout(modalTimer);
+         endModal($0);
+     }, retCode);
+diff --git a/src/univ/menu.cpp b/src/univ/menu.cpp
+index 362086e..9f02ef6 100644
+--- a/src/univ/menu.cpp
++++ b/src/univ/menu.cpp
+@@ -22,6 +22,10 @@
+ #if wxUSE_MENUS
+ 
+ #include "wx/menu.h"
++#ifdef __WXWASM__
++#include "wx/app.h"
++#include <emscripten/threading.h>
++#endif
+ #include "wx/stockitem.h"
+ 
+ #ifndef WX_PRECOMP
+@@ -745,10 +749,10 @@ void wxPopupMenuWindow::ClickItem(wxMenuItem *item)
+     wxASSERT_MSG( !item->IsSeparator() && !item->IsSubMenu(),
+                   wxT("can't click this item") );
+ 
+-    m_menu->ClickItem(item);
+-
+-    // close all menus
++    // ut3 menu closes first: a command may open a dialog
++    wxMenu *menu = m_menu;
+     DismissAndNotify();
++    menu->ClickItem(item);
+ }
+ 
+ void wxPopupMenuWindow::OpenSubmenu(wxMenuItem *item, InputMethod how)
+@@ -2887,6 +2891,18 @@ bool wxWindow::DoPopupMenu(wxMenu *menu, int x, int y)
+ 
+ #endif // __WXWASM__
+ 
++#ifdef __WXWASM__
++    // ut3 popup loop: the menu takes the page's input until it closes
++    while ( menu->IsShown() )
++    {
++        emscripten_current_thread_process_queued_calls();
++        wxTheApp->ProcessPendingEvents();
++        static_cast<wxApp*>(wxTheApp)->Paint();
++        wxTheApp->ProcessIdle();
++        if ( menu->IsShown() )
++            emscripten_thread_sleep(10);
++    }
++#endif
+     return true;
+ }
+ 
+diff --git a/src/univ/winuniv.cpp b/src/univ/winuniv.cpp
+index ba1783e..4c5a650 100644
+--- a/src/univ/winuniv.cpp
++++ b/src/univ/winuniv.cpp
+@@ -1170,6 +1170,10 @@ wxRect wxWindow::ScrollNoRefresh(int dx, int dy, const wxRect *rectTotal)
+     wxSize size;
+     size.x = sizeTotal.x - abs(dx);
+     size.y = sizeTotal.y - abs(dy);
++#ifdef __WXWASM__
++    // ut3 scroll redraws: the whole window, with no pixels copied
++    size.x = 0;
++#endif
+     if ( size.x <= 0 || size.y <= 0 )
+     {
+         // just redraw everything as nothing of the displayed image will stay
+diff --git a/src/wasm/app.cpp b/src/wasm/app.cpp
+index c61fccf..b04589f 100644
+--- a/src/wasm/app.cpp
++++ b/src/wasm/app.cpp
+@@ -451,7 +451,7 @@ const char *GetEventName(int eventType)
+     return "(Unknown)";
+ }
+ 
+-EM_BOOL KeyCallback(int eventType,
++EM_BOOL KeyCallbackNow(int eventType,
+                     const EmscriptenKeyboardEvent *emscriptenEvent,
+                     void *userData)
+ {
+@@ -507,7 +507,7 @@ EM_BOOL KeyCallback(int eventType,
+     return preventDefault;
+ }
+ 
+-EM_BOOL MouseCallback(int eventType,
++EM_BOOL MouseCallbackNow(int eventType,
+                       const EmscriptenMouseEvent *emscriptenEvent,
+                       void *userData)
+ {
+@@ -525,7 +525,7 @@ EM_BOOL MouseCallback(int eventType,
+     return true;
+ }
+ 
+-EM_BOOL TouchCallback(int eventType,
++EM_BOOL TouchCallbackNow(int eventType,
+                       const EmscriptenTouchEvent *emscriptenEvent,
+                       void *userData)
+ {
+@@ -555,7 +555,7 @@ EM_BOOL TouchCallback(int eventType,
+     }
+ }
+ 
+-EM_BOOL WheelCallback(int WXUNUSED(eventType),
++EM_BOOL WheelCallbackNow(int WXUNUSED(eventType),
+                       const EmscriptenWheelEvent *emscriptenEvent,
+                       void *userData)
+ {
+@@ -582,8 +582,8 @@ EM_BOOL ResizeCallback(int WXUNUSED(eventType),
+ {
+     //printf("ResizeCallback: %d %d\n", event->windowInnerWidth, event->windowInnerHeight);
+     wxApp* app = static_cast<wxApp*>(userData);
+-    int offset = EM_ASM_INT({
+-        return mainWindow.offsetTop;
++    int offset = MAIN_THREAD_EM_ASM_INT({
++        return document.getElementById('wx-main-window').offsetTop;
+     });
+     wxSize size(emscriptenEvent->windowInnerWidth, emscriptenEvent->windowInnerHeight - offset);
+     wxSizeEvent event(size);
+@@ -606,6 +606,19 @@ EM_BOOL FocusCallback(int eventType,
+     return true;
+ }
+ 
++// ut3 deferred input: the event, copied, is handled from the pending events
++#define UT3_DEFERRED_CALLBACK(Name, EventType) \
++EM_BOOL Name##Callback(int eventType, const EventType* emscriptenEvent, void* userData) \
++{ \
++    const EventType copy = *emscriptenEvent; \
++    static_cast<wxApp*>(userData)->CallAfter([=]() { Name##CallbackNow(eventType, &copy, userData); }); \
++    return true; \
++}
++UT3_DEFERRED_CALLBACK(Key, EmscriptenKeyboardEvent)
++UT3_DEFERRED_CALLBACK(Mouse, EmscriptenMouseEvent)
++UT3_DEFERRED_CALLBACK(Touch, EmscriptenTouchEvent)
++UT3_DEFERRED_CALLBACK(Wheel, EmscriptenWheelEvent)
++
+ const char *UnloadCallback(int WXUNUSED(eventType),
+                            const void *WXUNUSED(emscriptenEvent),
+                            void *userData)
+@@ -635,40 +648,40 @@ void RegisterEmscriptenCallbacks(wxApp* app)
+     result = emscripten_set_keypress_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, app, false, KeyCallback);
+     wxASSERT(result == EMSCRIPTEN_RESULT_SUCCESS);
+ 
+-    result = emscripten_set_mousedown_callback("#canvas", app, false, MouseCallback);
++    result = emscripten_set_mousedown_callback("#wx-canvas", app, false, MouseCallback);
+     wxASSERT(result == EMSCRIPTEN_RESULT_SUCCESS);
+ 
+-    result = emscripten_set_mouseup_callback("#canvas", app, false, MouseCallback);
++    result = emscripten_set_mouseup_callback("#wx-canvas", app, false, MouseCallback);
+     wxASSERT(result == EMSCRIPTEN_RESULT_SUCCESS);
+ 
+-    //result = emscripten_set_click_callback("#canvas", app, false, MouseCallback);
++    //result = emscripten_set_click_callback("#wx-canvas", app, false, MouseCallback);
+     //wxASSERT(result == EMSCRIPTEN_RESULT_SUCCESS);
+ 
+-    //result = emscripten_set_dblclick_callback("#canvas", app, false, MouseCallback);
++    //result = emscripten_set_dblclick_callback("#wx-canvas", app, false, MouseCallback);
+     //wxASSERT(result == EMSCRIPTEN_RESULT_SUCCESS);
+ 
+-    result = emscripten_set_mouseenter_callback("#canvas", app, false, MouseCallback);
++    result = emscripten_set_mouseenter_callback("#wx-canvas", app, false, MouseCallback);
+     wxASSERT(result == EMSCRIPTEN_RESULT_SUCCESS);
+ 
+-    result = emscripten_set_mouseleave_callback("#canvas", app, false, MouseCallback);
++    result = emscripten_set_mouseleave_callback("#wx-canvas", app, false, MouseCallback);
+     wxASSERT(result == EMSCRIPTEN_RESULT_SUCCESS);
+ 
+-    result = emscripten_set_mousemove_callback("#canvas", app, false, MouseCallback);
++    result = emscripten_set_mousemove_callback("#wx-canvas", app, false, MouseCallback);
+     wxASSERT(result == EMSCRIPTEN_RESULT_SUCCESS);
+ 
+-    result = emscripten_set_wheel_callback("#canvas", app, false, WheelCallback);
++    result = emscripten_set_wheel_callback("#wx-canvas", app, false, WheelCallback);
+     wxASSERT(result == EMSCRIPTEN_RESULT_SUCCESS);
+ 
+-    result = emscripten_set_touchstart_callback("#canvas", app, false, TouchCallback);
++    result = emscripten_set_touchstart_callback("#wx-canvas", app, false, TouchCallback);
+     wxASSERT(result == EMSCRIPTEN_RESULT_SUCCESS);
+ 
+-    result = emscripten_set_touchend_callback("#canvas", app, false, TouchCallback);
++    result = emscripten_set_touchend_callback("#wx-canvas", app, false, TouchCallback);
+     wxASSERT(result == EMSCRIPTEN_RESULT_SUCCESS);
+ 
+-    result = emscripten_set_touchmove_callback("#canvas", app, false, TouchCallback);
++    result = emscripten_set_touchmove_callback("#wx-canvas", app, false, TouchCallback);
+     wxASSERT(result == EMSCRIPTEN_RESULT_SUCCESS);
+ 
+-    result = emscripten_set_touchcancel_callback("#canvas", app, false, TouchCallback);
++    result = emscripten_set_touchcancel_callback("#wx-canvas", app, false, TouchCallback);
+     wxASSERT(result == EMSCRIPTEN_RESULT_SUCCESS);
+ 
+     result = emscripten_set_resize_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, app, false, ResizeCallback);
+diff --git a/src/wasm/bitmap.cpp b/src/wasm/bitmap.cpp
+index ef062b3..899bb40 100644
+--- a/src/wasm/bitmap.cpp
++++ b/src/wasm/bitmap.cpp
+@@ -99,7 +99,7 @@ wxBitmapRefData::~wxBitmapRefData()
+ {
+     if (m_jsId != -1)
+     {
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             destroyBitmap($0);
+         }, m_jsId);
+     }
+@@ -164,7 +164,7 @@ void wxBitmapRefData::SyncToCpp()
+ 
+             if (m_jsId != -1)
+             {
+-                EM_ASM({
++                MAIN_THREAD_EM_ASM({
+                     getBitmapData($0, $1);
+                 }, m_jsId, m_bitmap);
+             }
+@@ -200,13 +200,13 @@ void wxBitmapRefData::SyncToJs()
+ 
+             if (m_jsId == -1)
+             {
+-                m_jsId = EM_ASM_INT({
++                m_jsId = MAIN_THREAD_EM_ASM_INT({
+                     return createBitmap($0, $1, $2, $3);
+                 }, m_dataWidth, m_dataHeight, data, m_scaleFactor);
+             }
+             else
+             {
+-                EM_ASM({
++                MAIN_THREAD_EM_ASM({
+                     setBitmapData($0, $1, $2, $3, $4);
+                 }, m_jsId, m_dataWidth, m_dataHeight, data, m_scaleFactor);
+             }
+@@ -695,11 +695,13 @@ bool wxBitmap::SaveFile(const wxString &WXUNUSED(name),
+     return true;
+ }
+ 
+-bool wxBitmap::LoadFile(const wxString &WXUNUSED(filename), wxBitmapType WXUNUSED(type))
++bool wxBitmap::LoadFile(const wxString &filename, wxBitmapType type)
+ {
+-    // TODO: implement
+-    wxFAIL_MSG(wxT("LoadFile is not implemented"));
+-    return false;
++    wxImage image;
++    if ( !image.LoadFile(filename, type) || !image.IsOk() )
++        return false;
++    *this = wxBitmap(image);
++    return IsOk();
+ }
+ 
+ void *wxBitmap::GetRawData(wxPixelDataBase& data, int bpp)
+diff --git a/src/wasm/brush.cpp b/src/wasm/brush.cpp
+index 04acf66..be2ec05 100644
+--- a/src/wasm/brush.cpp
++++ b/src/wasm/brush.cpp
+@@ -173,3 +173,8 @@ void wxBrush::SetStipple(const wxBitmap& stipple)
+ 
+     M_BRUSHDATA->SetStipple(stipple);
+ }
++
++wxBrush::wxBrush(const wxColour& col, int style)
++{
++    m_refData = new wxBrushRefData(col, (wxBrushStyle)style);
++}
+diff --git a/src/wasm/config.cpp b/src/wasm/config.cpp
+index 780978a..0e34926 100644
+--- a/src/wasm/config.cpp
++++ b/src/wasm/config.cpp
+@@ -140,7 +140,7 @@ bool wxLocalStorageConfig::GetNextGroup(wxString& str, long& lIndex) const
+     const wxString prefix = MakeGroupKey("");
+     const char *prefixCStr = static_cast<const char*>((prefix).mb_str(wxConvUTF8));
+ 
+-    int keyIndex = EM_ASM_INT({
++    int keyIndex = MAIN_THREAD_EM_ASM_INT({
+         return getConfigGroupIndex(UTF8ToString($0), $1);
+     }, prefixCStr, lIndex);
+ 
+@@ -151,7 +151,7 @@ bool wxLocalStorageConfig::GetNextGroup(wxString& str, long& lIndex) const
+ 
+     lIndex++;
+ 
+-    int length = EM_ASM_INT({
++    int length = MAIN_THREAD_EM_ASM_INT({
+         return getConfigKeyLength($0);
+     }, keyIndex);
+ 
+@@ -162,7 +162,7 @@ bool wxLocalStorageConfig::GetNextGroup(wxString& str, long& lIndex) const
+     else
+     {
+         char *keyCStr = new char[length + 1];
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             getConfigKey($0, $1, $2);
+         }, keyIndex, keyCStr, length + 1);
+ 
+@@ -190,7 +190,7 @@ bool wxLocalStorageConfig::GetNextEntry(wxString& str, long& lIndex) const
+     const wxString prefix = MakeGroupKey("");
+     const char *prefixCStr = static_cast<const char*>((prefix).mb_str(wxConvUTF8));
+ 
+-    int keyIndex = EM_ASM_INT({
++    int keyIndex = MAIN_THREAD_EM_ASM_INT({
+         return getConfigEntryIndex(UTF8ToString($0), $1);
+     }, prefixCStr, lIndex);
+ 
+@@ -201,7 +201,7 @@ bool wxLocalStorageConfig::GetNextEntry(wxString& str, long& lIndex) const
+ 
+     lIndex++;
+ 
+-    int length = EM_ASM_INT({
++    int length = MAIN_THREAD_EM_ASM_INT({
+         return getConfigKeyLength($0);
+     }, keyIndex);
+ 
+@@ -212,7 +212,7 @@ bool wxLocalStorageConfig::GetNextEntry(wxString& str, long& lIndex) const
+     else
+     {
+         char *keyCStr = new char[length + 1];
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             getConfigKey($0, $1, $2);
+         }, keyIndex, keyCStr, length + 1);
+ 
+@@ -228,7 +228,7 @@ size_t wxLocalStorageConfig::GetNumberOfEntries(bool bRecursive) const
+     const wxString prefix = MakeGroupKey("");
+     const char *prefixCStr = static_cast<const char*>((prefix).mb_str(wxConvUTF8));
+ 
+-    int numEntries = EM_ASM_INT({
++    int numEntries = MAIN_THREAD_EM_ASM_INT({
+         return getConfigEntryCount(UTF8ToString($0), $1);
+     }, prefixCStr, bRecursive);
+ 
+@@ -240,7 +240,7 @@ size_t wxLocalStorageConfig::GetNumberOfGroups(bool bRecursive) const
+     const wxString prefix = MakeGroupKey("");
+     const char *prefixCStr = static_cast<const char*>((prefix).mb_str(wxConvUTF8));
+ 
+-    int numGroups = EM_ASM_INT({
++    int numGroups = MAIN_THREAD_EM_ASM_INT({
+         return getConfigGroupCount(UTF8ToString($0));
+     }, prefixCStr, bRecursive);
+ 
+@@ -256,7 +256,7 @@ bool wxLocalStorageConfig::HasGroup(const wxString& key) const
+     const wxString groupKey = MakeGroupKey(key);
+     const char *keyCStr = static_cast<const char*>((groupKey).mb_str(wxConvUTF8));
+ 
+-    bool hasGroup = EM_ASM_INT({
++    bool hasGroup = MAIN_THREAD_EM_ASM_INT({
+         return hasConfigGroup(UTF8ToString($0));
+     }, keyCStr);
+ 
+@@ -268,7 +268,7 @@ bool wxLocalStorageConfig::HasEntry(const wxString& key) const
+     const wxString entryKey = MakeEntryKey(key);
+     const char *keyCStr = static_cast<const char*>((entryKey).mb_str(wxConvUTF8));
+ 
+-    bool hasEntry = EM_ASM_INT({
++    bool hasEntry = MAIN_THREAD_EM_ASM_INT({
+         return hasConfigEntry(UTF8ToString($0));
+     }, keyCStr);
+ 
+@@ -288,7 +288,7 @@ bool wxLocalStorageConfig::DoReadString(const wxString& key, wxString *pstr) con
+ 
+     //printf("GetItem: %s\n", keyCStr);
+ 
+-    int length = EM_ASM_INT({
++    int length = MAIN_THREAD_EM_ASM_INT({
+         return getConfigEntryLength(UTF8ToString($0));
+     }, keyCStr);
+ 
+@@ -306,7 +306,7 @@ bool wxLocalStorageConfig::DoReadString(const wxString& key, wxString *pstr) con
+         char *valueCStr = new char[length + 1];
+         valueCStr[0] = '\0';
+ 
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             getConfigEntry(UTF8ToString($0), $1, $2);
+         }, keyCStr, valueCStr, length + 1);
+ 
+@@ -383,7 +383,7 @@ bool wxLocalStorageConfig::DoWriteString(const wxString& key, const wxString& st
+ 
+     //printf("SetItem: %s=%s\n", keyCStr, valueCStr);
+ 
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         setConfigEntry(UTF8ToString($0), UTF8ToString($1));
+     }, keyCStr, valueCStr);
+ 
+@@ -442,7 +442,7 @@ bool wxLocalStorageConfig::RenameGroup(const wxString& oldName, const wxString&
+     const wxString newGroupKey = MakeGroupKey(newName);
+     const char *newGroupKeyCStr = static_cast<const char*>((newGroupKey).mb_str(wxConvUTF8));
+ 
+-    bool retval = EM_ASM_INT({
++    bool retval = MAIN_THREAD_EM_ASM_INT({
+         renameConfigGroup(UTF8ToString($0), UTF8ToString($1));
+     }, oldGroupKeyCStr, newGroupKeyCStr);
+ 
+@@ -460,7 +460,7 @@ bool wxLocalStorageConfig::DeleteEntry(const wxString& key, bool WXUNUSED(bGroup
+         const wxString entryKey = MakeEntryKey(key);
+         const char *keyCStr = static_cast<const char*>((entryKey).mb_str(wxConvUTF8));
+ 
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             removeConfigEntry(UTF8ToString($0));
+         }, keyCStr);
+ 
+@@ -477,7 +477,7 @@ bool wxLocalStorageConfig::DeleteGroup(const wxString& key)
+     const wxString groupKey = MakeGroupKey(key);
+     const char *keyCStr = static_cast<const char*>((groupKey).mb_str(wxConvUTF8));
+ 
+-    bool groupDeleted = EM_ASM_INT({
++    bool groupDeleted = MAIN_THREAD_EM_ASM_INT({
+         return removeConfigGroup(UTF8ToString($0));
+     }, keyCStr);
+ 
+@@ -493,7 +493,7 @@ bool wxLocalStorageConfig::DeleteGroup(const wxString& key)
+ 
+ bool wxLocalStorageConfig::DeleteAll()
+ {
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         clearConfig();
+     });
+     return true;
+diff --git a/src/wasm/cursor.cpp b/src/wasm/cursor.cpp
+index c4bb988..18fcac7 100644
+--- a/src/wasm/cursor.cpp
++++ b/src/wasm/cursor.cpp
+@@ -259,7 +259,7 @@ void wxCursor::Install() const
+ 
+     if (cursorType != HTML5_CURSOR_TYPE_CUSTOM)
+     {
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             setCursor($0);
+         }, cursorType);
+     }
+@@ -267,7 +267,7 @@ void wxCursor::Install() const
+     {
+         M_CURSORDATA->GetBitmap().SyncToJs();
+ 
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             setCursor($0, $1, $2, $3);
+         }, cursorType,
+            M_CURSORDATA->GetBitmap().GetJavascriptId(),
+diff --git a/src/wasm/dc.cpp b/src/wasm/dc.cpp
+index d9249f4..579f596 100644
+--- a/src/wasm/dc.cpp
++++ b/src/wasm/dc.cpp
+@@ -41,7 +41,7 @@ void wxWasmDCImpl::Clear()
+ 
+     wxSize size = GetSize();
+ 
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         clearRect($0, $1, $2, $3);
+     }, GetJavascriptId(),
+        LogicalToDeviceXRel(size.x),
+@@ -126,7 +126,7 @@ void wxWasmDCImpl::SetPen(const wxPen& pen)
+             bitmapId = stippleBitmap->GetJavascriptId();
+         }
+ 
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             setPen($0, $1, $2, $3, $4, $5, $6, $7);
+         }, GetJavascriptId(),
+            m_pen.GetColour().GetRGBA(),
+@@ -154,7 +154,7 @@ void wxWasmDCImpl::SetBrush(const wxBrush& brush)
+         bitmapId = stippleBitmap->GetJavascriptId();
+     }
+ 
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         setBrush($0, $1, $2);
+     }, GetJavascriptId(), m_brush.GetColour().GetRGBA(), bitmapId);
+ }
+@@ -251,7 +251,7 @@ void wxWasmDCImpl::DoSetDeviceClippingRegion(const wxRegion& region)
+     // TODO: implement for non-rectangular regions
+     wxRect rect = region.GetBox();
+ 
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         clipRect($0, $1, $2, $3, $4);
+     }, GetJavascriptId(), rect.x, rect.y, rect.width, rect.height);
+ }
+@@ -261,7 +261,7 @@ void wxWasmDCImpl::DoSetClippingRegion(wxCoord x, wxCoord y,
+ {
+     wxDCImpl::DoSetClippingRegion(x, y, width, height);
+ 
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         clipRect($0, $1, $2, $3, $4);
+     }, GetJavascriptId(),
+        LogicalToDeviceDoubleX(m_clipX1),
+@@ -274,7 +274,7 @@ void wxWasmDCImpl::DestroyClippingRegion()
+ {
+     m_clipping = false;
+ 
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         destroyClip($0);
+     }, GetJavascriptId());
+ }
+@@ -294,7 +294,7 @@ void wxWasmDCImpl::DoDrawPoint(wxCoord x, wxCoord y)
+ 
+     if (m_pen.IsNonTransparent())
+     {
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             drawPoint($0, $1, $2);
+         }, GetJavascriptId(), LogicalToDeviceDoubleX(x), LogicalToDeviceDoubleY(y));
+     }
+@@ -306,7 +306,7 @@ void wxWasmDCImpl::DoDrawLine(wxCoord x1, wxCoord y1, wxCoord x2, wxCoord y2)
+ 
+     if (m_pen.IsNonTransparent())
+     {
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             drawLine($0, $1, $2, $3, $4);
+         }, GetJavascriptId(),
+            LogicalToDeviceDoubleX(x1),
+@@ -331,7 +331,7 @@ void wxWasmDCImpl::DoDrawLines(int n, const wxPoint points[],
+             coords[j++] = LogicalToDeviceDoubleY(points[i].y + yoffset);
+         }
+ 
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             drawLines($0, $1, $2);
+         }, GetJavascriptId(), n, coords);
+     }
+@@ -353,7 +353,7 @@ void wxWasmDCImpl::DoDrawPolygon(int n, const wxPoint points[],
+             coords[j++] = LogicalToDeviceDoubleY(points[i].y + yoffset);
+         }
+ 
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             drawPolygon($0, $1, $2, $3, $4, $5);
+         }, GetJavascriptId(),
+         n,
+@@ -369,7 +369,7 @@ void wxWasmDCImpl::DoDrawRectangle(wxCoord x, wxCoord y,
+ {
+     wxCHECK_RET(IsOk(), wxT("invalid dc"));
+ 
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         drawRect($0, $1, $2, $3, $4, $5, $6);
+     }, GetJavascriptId(),
+        LogicalToDeviceDoubleX(x),
+@@ -386,7 +386,7 @@ void wxWasmDCImpl::DoDrawRoundedRectangle(wxCoord x, wxCoord y,
+ {
+     wxCHECK_RET(IsOk(), wxT("invalid dc"));
+ 
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         drawRoundedRect($0, $1, $2, $3, $4, $5, $6, $7);
+     }, GetJavascriptId(),
+        LogicalToDeviceDoubleX(x),
+@@ -403,7 +403,7 @@ void wxWasmDCImpl::DoDrawEllipse(wxCoord x, wxCoord y,
+ {
+     wxCHECK_RET(IsOk(), wxT("invalid dc"));
+ 
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         drawEllipse($0, $1, $2, $3, $4, $5, $6);
+     }, GetJavascriptId(),
+        LogicalToDeviceDoubleX(x),
+@@ -426,7 +426,7 @@ void wxWasmDCImpl::DoDrawArc(wxCoord x1, wxCoord y1,
+     double startAngle = atan2(dy1, dx1);
+     double endAngle = atan2(y2 - yc, x2 - xc);
+ 
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         drawArc($0, $1, $2, $3, $4, $5, $6, $7);
+     }, GetJavascriptId(),
+        LogicalToDeviceDoubleX(xc),
+@@ -443,7 +443,7 @@ void wxWasmDCImpl::DoDrawEllipticArc(wxCoord x, wxCoord y, wxCoord w, wxCoord h,
+ {
+     wxCHECK_RET(IsOk(), wxT("invalid dc"));
+ 
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         drawEllipticArc($0, $1, $2, $3, $4, $5, $6, $7, $8);
+     }, GetJavascriptId(),
+        LogicalToDeviceDoubleX(x),
+@@ -470,7 +470,7 @@ void wxWasmDCImpl::DoDrawBitmap(const wxBitmap &bitmap, wxCoord x, wxCoord y,
+ 
+     bitmap.SyncToJs();
+ 
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         drawBitmap($0, $1, $2, $3);
+     }, GetJavascriptId(),
+     bitmap.GetJavascriptId(),
+@@ -490,7 +490,7 @@ bool wxWasmDCImpl::DoBlit(wxCoord xdest, wxCoord ydest,
+ 
+     wxWasmDCImpl *srcImpl = static_cast<wxWasmDCImpl*>(source->GetImpl());
+ 
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         blit($0, $1, $2, $3, $4, $5, $6, $7);
+     }, srcImpl->GetJavascriptId(),
+     GetJavascriptId(),
+@@ -517,7 +517,7 @@ void wxWasmDCImpl::DoDrawText(const wxString& text, wxCoord x, wxCoord y)
+         const char *fontString = fontInfoDesc.utf8_str();
+ 
+         // TODO: set underline and strikethrough when context supports textDecoration attribute
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             setFont($0, UTF8ToString($1));
+         }, GetJavascriptId(), fontString);
+ 
+@@ -539,7 +539,7 @@ void wxWasmDCImpl::DoDrawText(const wxString& text, wxCoord x, wxCoord y)
+         wxBrush saveBrush = m_brush;
+         SetBrush(m_textBackgroundColour);
+ 
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             drawRect($0, $1, $2, $3, $4, $5, $6);
+         }, GetJavascriptId(),
+            devX,
+@@ -554,7 +554,7 @@ void wxWasmDCImpl::DoDrawText(const wxString& text, wxCoord x, wxCoord y)
+ 
+     wxCoord textY = devY + textHeight * (5.0 / 6.0);
+ 
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         drawText($0, UTF8ToString($1), $2, $3, $4);
+     }, GetJavascriptId(), s, devX, textY, m_textForegroundColour.GetRGBA());
+ }
+@@ -568,13 +568,13 @@ void wxWasmDCImpl::DoDrawRotatedText(const wxString& text,
+     wxCoord devX = LogicalToDeviceDoubleX(x);
+     wxCoord devY = LogicalToDeviceDoubleY(y);
+ 
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         rotateAtPoint($0, $1, $2, $3);
+     }, GetJavascriptId(), devX, devY, angle);
+ 
+     DoDrawText(text, 0, 0);
+ 
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         clearRotation($0);
+     }, GetJavascriptId(), devX, devY, angle);
+ }
+diff --git a/src/wasm/dcclient.cpp b/src/wasm/dcclient.cpp
+index 38d578c..368a9a8 100644
+--- a/src/wasm/dcclient.cpp
++++ b/src/wasm/dcclient.cpp
+@@ -100,7 +100,7 @@ wxWindowDCImpl::wxWindowDCImpl(wxDC *owner, wxWindow *win, bool isClient)
+ 
+ wxWindowDCImpl::~wxWindowDCImpl(void)
+ {
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         destroyWindowContext($0);
+     }, GetJavascriptId());
+ }
+@@ -109,7 +109,7 @@ void wxWindowDCImpl::Create(const wxRect& rect)
+ {
+     int windowId = m_window->GetTopLevelWindow()->GetCSSId();
+ 
+-    int jsId = EM_ASM_INT({
++    int jsId = MAIN_THREAD_EM_ASM_INT({
+         return createWindowContext($0, $1, $2, $3, $4, $5);
+     }, windowId, rect.x, rect.y, rect.width, rect.height, m_contentScaleFactor);
+ 
+diff --git a/src/wasm/dcmemory.cpp b/src/wasm/dcmemory.cpp
+index cfea46a..2d72337 100644
+--- a/src/wasm/dcmemory.cpp
++++ b/src/wasm/dcmemory.cpp
+@@ -73,7 +73,7 @@ void wxMemoryDCImpl::DoSelect(const wxBitmap& bitmap)
+     {
+         m_bitmap.SyncToJs();
+ 
+-        int jsId = EM_ASM_INT({
++        int jsId = MAIN_THREAD_EM_ASM_INT({
+             return createMemoryContext($0, $1);
+         }, m_bitmap.GetJavascriptId(), GetContentScaleFactor());
+ 
+@@ -86,7 +86,7 @@ void wxMemoryDCImpl::Deselect()
+ {
+     if (m_bitmap.IsOk())
+     {
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             destroyMemoryContext($0);
+         }, GetJavascriptId());
+ 
+diff --git a/src/wasm/dcscreen.cpp b/src/wasm/dcscreen.cpp
+index c09ea08..01bc101 100644
+--- a/src/wasm/dcscreen.cpp
++++ b/src/wasm/dcscreen.cpp
+@@ -32,7 +32,7 @@ wxScreenDCImpl::wxScreenDCImpl(wxScreenDC *owner)
+ 
+     int windowId = topWindow->GetCSSId();
+ 
+-    int jsId = EM_ASM_INT({
++    int jsId = MAIN_THREAD_EM_ASM_INT({
+         return createWindowContext($0, $1, $2, $3, $4, $5);
+     }, windowId, 0, 0, size.x, size.y, m_contentScaleFactor);
+ 
+@@ -41,7 +41,7 @@ wxScreenDCImpl::wxScreenDCImpl(wxScreenDC *owner)
+ 
+ wxScreenDCImpl::~wxScreenDCImpl(void)
+ {
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         destroyWindowContext($0);
+     }, GetJavascriptId());
+ }
+diff --git a/src/wasm/display.cpp b/src/wasm/display.cpp
+index 7e5eda4..6b0dcc6 100644
+--- a/src/wasm/display.cpp
++++ b/src/wasm/display.cpp
+@@ -26,15 +26,15 @@ double GetDevicePixelRatio()
+ 
+ int GetScreenWidth()
+ {
+-    return EM_ASM_INT({
+-        return mainWindow.offsetWidth;
++    return MAIN_THREAD_EM_ASM_INT({
++        return document.getElementById('wx-main-window').offsetWidth;
+     });
+ }
+ 
+ int GetScreenHeight()
+ {
+-    return EM_ASM_INT({
+-        return mainWindow.offsetHeight;
++    return MAIN_THREAD_EM_ASM_INT({
++        return document.getElementById('wx-main-window').offsetHeight;
+     });
+ }
+ 
+diff --git a/src/wasm/evtloop.cpp b/src/wasm/evtloop.cpp
+index 777db1d..f6e57a4 100644
+--- a/src/wasm/evtloop.cpp
++++ b/src/wasm/evtloop.cpp
+@@ -90,11 +90,11 @@ int wxGUIEventLoop::DoRun()
+     {
+         wxWindow *topWindow = wxTopLevelWindows.front();
+ 
+-        int width = EM_ASM_INT({
++        int width = MAIN_THREAD_EM_ASM_INT({
+             return window.innerWidth;
+         });
+-        int height = EM_ASM_INT({
+-            return window.innerHeight - mainWindow.offsetTop;
++        int height = MAIN_THREAD_EM_ASM_INT({
++            return window.innerHeight - document.getElementById('wx-main-window').offsetTop;
+         });
+         topWindow->SetSize(0, 0, width, height);
+         topWindow->Refresh();
+diff --git a/src/wasm/font.cpp b/src/wasm/font.cpp
+index 31d2d97..0112029 100644
+--- a/src/wasm/font.cpp
++++ b/src/wasm/font.cpp
+@@ -245,7 +245,7 @@ void wxFontRefData::GetTextExtent(const wxString &string,
+ 
+     if (x != NULL)
+     {
+-        *x = EM_ASM_INT({
++        *x = MAIN_THREAD_EM_ASM_INT({
+             return measureText(UTF8ToString($0), UTF8ToString($1));
+         }, s, fontString);
+     }
+diff --git a/src/wasm/nonownedwnd.cpp b/src/wasm/nonownedwnd.cpp
+index b4bf41e..9cb3acd 100644
+--- a/src/wasm/nonownedwnd.cpp
++++ b/src/wasm/nonownedwnd.cpp
+@@ -24,7 +24,7 @@ wxNonOwnedWindow::~wxNonOwnedWindow()
+ {
+     if (m_cssId != wxID_NONE)
+     {
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             destroyWindow($0);
+         }, m_cssId);
+     }
+@@ -39,7 +39,7 @@ bool wxNonOwnedWindow::Create(wxWindow *parent,
+ {
+     wxString classList = GetCSSClassList();
+ 
+-    m_cssId = EM_ASM_INT({
++    m_cssId = MAIN_THREAD_EM_ASM_INT({
+         return createWindow(-1, true, $0, UTF8ToString($1));
+     }, m_isShown, static_cast<const char*>(classList.utf8_str()));
+ 
+@@ -89,7 +89,7 @@ void wxNonOwnedWindow::DoSetSize(int x, int y,
+ 
+     if (newRect != oldRect)
+     {
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             return setWindowRect($0, $1, $2, $3, $4);
+         }, GetCSSId(), newRect.x, newRect.y, newRect.width, newRect.height);
+     }
+@@ -100,7 +100,7 @@ bool wxNonOwnedWindow::Show(bool show)
+     bool ret = wxNonOwnedWindowBase::Show(show);
+     if (ret && !IsMainFrame())
+     {
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             setWindowVisibility($0, $1);
+         }, GetCSSId(), show);
+     }
+@@ -110,7 +110,7 @@ bool wxNonOwnedWindow::Show(bool show)
+ 
+ void wxNonOwnedWindow::Raise()
+ {
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         raiseWindow($0);
+     }, GetCSSId());
+ 
+@@ -141,7 +141,7 @@ void wxNonOwnedWindow::Lower()
+         }
+     }
+ 
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         lowerWindow($0);
+     }, GetCSSId());
+ }
+diff --git a/src/wasm/pen.cpp b/src/wasm/pen.cpp
+index 8e86b77..600248d 100644
+--- a/src/wasm/pen.cpp
++++ b/src/wasm/pen.cpp
+@@ -304,3 +304,11 @@ wxDash *wxPen::GetDash() const
+     return const_cast<wxDash*>(M_PENDATA->GetDash());
+ }
+ 
++
++wxPen::wxPen(const wxColour& col, int width, int style)
++{
++    m_refData = new wxPenRefData();
++    SetColour(col);
++    SetWidth(width);
++    SetStyle((wxPenStyle)style);
++}
+diff --git a/src/wasm/toplevel.cpp b/src/wasm/toplevel.cpp
+index ce006aa..594e527 100644
+--- a/src/wasm/toplevel.cpp
++++ b/src/wasm/toplevel.cpp
+@@ -126,7 +126,7 @@ void wxTopLevelWindowWasm::SetIcons(const wxIconBundle& icons)
+     {
+         icon.SyncToJs();
+ 
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             setIcon($0);
+         }, icon.GetJavascriptId());
+     }
+@@ -141,7 +141,7 @@ bool wxTopLevelWindowWasm::ShowFullScreen(bool show, long WXUNUSED(style))
+ {
+     if (show != IsFullScreen())
+     {
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             showFullscreen($0);
+         }, show);
+     }
+@@ -162,7 +162,7 @@ void wxTopLevelWindowWasm::SetTitle(const wxString &title)
+ 
+     if (IsMainFrame())
+     {
+-        EM_ASM({
++        MAIN_THREAD_EM_ASM({
+             document.title = UTF8ToString($0);
+         }, static_cast<const char *>(title.utf8_str()));
+     }
+diff --git a/src/wasm/utils.cpp b/src/wasm/utils.cpp
+index 7d1df3f..4f7bc26 100644
+--- a/src/wasm/utils.cpp
++++ b/src/wasm/utils.cpp
+@@ -20,11 +20,11 @@
+ 
+ #define GET_JAVASCRIPT_STRING(varName, string) \
+   { \
+-    int length = EM_ASM_INT({ \
++    int length = MAIN_THREAD_EM_ASM_INT({ \
+       return lengthBytesUTF8(varName); \
+     }); \
+     char* buffer = new char[length + 1]; \
+-    EM_ASM({ \
++    MAIN_THREAD_EM_ASM({ \
+       stringToUTF8(varName, $0, $1); \
+     }, buffer, length + 1); \
+     string = buffer; \
+@@ -136,7 +136,7 @@ wxBrowserInfo wxGetBrowserInfo()
+ 
+ void EmscriptenDoLaunchBrowser(const wxString& url)
+ {
+-    EM_ASM({
++    MAIN_THREAD_EM_ASM({
+         openUrl(UTF8ToString($0))
+     }, static_cast<const char *>(url.utf8_str()));
+ }
+diff --git a/src/wasm/window.cpp b/src/wasm/window.cpp
+index d6d0286..1e10d3f 100644
+--- a/src/wasm/window.cpp
++++ b/src/wasm/window.cpp
+@@ -704,3 +704,9 @@ wxWindow* wxFindWindowAtPoint(const wxPoint& pt)
+     return wxGenericFindWindowAtPoint(pt);
+ }
+ 
++
++wxWindow* wxFindWindowAtPointer(wxPoint& pt)
++{
++    pt = wxGetMousePosition();
++    return wxFindWindowAtPoint(pt);
++}

@@ -23,8 +23,8 @@ Counted in `Source/UnrealEd` (167 files, 218,000 lines):
 **The toolkit is wxWidgets 3.1.5 (GTK 3), not 2.8.** The drops carry wxWidgets 2.8's sources for Windows only;
 upstream 2.8's GTK port needs GTK 2 and its X11 port needs Pango's X backend, neither of which a current system
 has. 3.1.5 is also the version the WebAssembly port of wxWidgets is made from (below), so the work of moving
-UnrealEd's code to the 3.x API is done once for both. It is built outside the repository by
-`tools/dev/build-wx3.sh`: static, 32-bit, without RTTI (as the engine is compiled: wx lays out its event classes
+UnrealEd's code to the 3.x API is done once for both. The build tree builds it at its first configure
+(`cmake/UT3Wx.cmake`, `cmake/deps/wx`): static, 32-bit, without RTTI (as the engine is compiled: wx lays out its event classes
 differently with and without), with its own prefixed copies of libpng and zlib (the engine has its own
 libpng 1.2: the two must not meet), and with the patch `Thirdparty/wxWidgets3/char16-text.patch`.
 
@@ -97,8 +97,8 @@ set by the launcher in editor mode).
   4. Memory: the editor keeps editor-only objects and loads more than a match does; the page build is at 4 to
      5 GB for a match already (wasm32's limit is 4 GB).
 - Step 1 is done: `wasm-ed` compiles UnrealEd against the port and links (`build-wasm-ed/web`, a 40 MB module
-  beside the game's 28 MB). The toolkit is a dependency of its own (`tools/dev/build-wx3-wasm.sh` into
-  `../toolchains/wx315-wasm32`), built as the engine's web build is: threads, WebAssembly exceptions (for its
+  beside the game's 28 MB). The toolkit is a dependency of its own (built by the tree's first configure, `cmake/deps/wx`,
+  with `Thirdparty/wxWidgets3/wasm-port.patch`), built as the engine's web build is: threads, WebAssembly exceptions (for its
   bundled C libraries too: libpng's setjmp and longjmp must be WebAssembly's), no RTTI, the same text patch. What
   the port needed: wxUniversal switched on explicitly and its own `--with-wasm` left out, the system libpng and zlib
   taken out of its configure, a newer `config.sub` for the bundled expat, the rich text library off; its install

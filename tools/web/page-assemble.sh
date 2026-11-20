@@ -8,7 +8,7 @@
 #   page-assemble.sh assemble   only re-assemble (a new engine artifact, nothing else changed)
 #   page-assemble.sh manifest   the manifests, bundles and app again, then assemble (the staged files changed)
 #   page-assemble.sh auto       what a build needs: cook (only what changed), then the manifests when a file changed,
-#                               else re-assemble (tools/dev/build-all.sh ends so)
+#                               else re-assemble (run it after the web builds)
 # UT3_STAGE=<folder> and UT3_BOOT_ROOT=<folder> name another staging tree and another assembled root (a test page
 # beside the served one); UT3_STAGE_MAPS=<folder> adds that folder's files to the stage as custom maps
 # (UTGame/CookedPC/CustomMaps), for a page that has a mod map from its first load. Demos in <work>/bench-demos

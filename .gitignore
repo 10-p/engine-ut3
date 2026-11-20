@@ -24,3 +24,6 @@ __pycache__/
 
 # The cooked game folder tools/cook.py makes by default (cook.py --ask).
 /UT3/
+
+# Source archives the build fetches (cmake/UT3Libav.cmake, UT3_DOWNLOAD_DIR).
+/.downloads/

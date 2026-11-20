@@ -2293,3 +2293,49 @@ After a build the editor checks the map and updated its progress window once an 
 `wxSafeYield`, which on GTK disables and enables every window and repaints them: minutes on DM-Deck on the private X
 server, where the views draw with software OpenGL. The window is now brought up to date at most ten times a second.
 
+
+## One cook for every build's game folder
+
+The owner asked for a cooking tool that runs on any system, converts the movies and stores the packages with
+Zstandard, one script, its jobs in parallel and each job on one processor, after UC2's cooker. `tools/cook.py` does
+what the page's staging and two scripts did (recompress-packages.py, transcode-movies.sh) and what the run trees and
+the hand-over folder copied from Epic's drop, for every build.
+
+- LZO without a C library: Python has none, so the cook carries an LZO1X decoder of its own (the format as
+  `lzo1x_decompress_safe` reads it). Against liblzo2 on every block of every retail package (7 GB once
+  uncompressed) it gives the same bytes; it reads 22 MB/s to liblzo2's 560, which does not matter beside Zstandard
+  at level 19 (5 to 10 MB/s a job). python-lzo or liblzo2 are used when present.
+- Zstandard: Python 3.14 has it (`compression.zstd`); its frames are those of the zstandard module (the same
+  libzstd 1.5.7, the same bytes at level 19).
+- One job per file, `--jobs` at once in worker processes, never more than that many started; the longest first
+  (movies by size times forty, then packages by size). ffmpeg with `-threads 1` encodes VP9 on one thread (98% of a
+  processor); ffmpeg 8 still runs a thread per stream, which adds about a fifth of a processor for the ten Opus
+  tracks of a cinematic. The campaign's intro alone takes 31 minutes on one processor; the whole cook 35 minutes
+  with seven jobs.
+- The first test run left 409 packages unwritten: the Zstandard writer opened its file before its folder existed
+  (the plain copies made theirs). The record of finished files let the second run redo exactly those 409.
+- The cooked tree equals the page's asset tree of the old scripts in all 2,136 files the two share, the 455
+  recompressed packages among them; the movies, encoded on one thread instead of seven, have the same streams and
+  sizes within 0.5%.
+
+## Builds without our scripts; PhysX 3.4 on Windows
+
+The owner, 20 Nov: builds are bare CMake, PhysX 3.4 is every build's physics (2.7.3 stays as a fallback and a
+check), and the presets are those of UT2004 and UC2 but Android.
+
+- FFmpeg and dav1d (`cmake/UT3Libav.cmake`): ExternalProjects of every tree with movies, dav1d by our CMake
+  description put into its release archive, FFmpeg by its configure with the tree's compilers; `.downloads` keeps
+  the archives for all trees.
+- wxWidgets 3.1.5 off Windows (`cmake/UT3Wx.cmake`, `cmake/deps/wx`): a project the first configure of an editor
+  tree builds, since the editor's CMake reads `wx-config` while it configures. The web port's edits, a sed and perl
+  list in the old script, are `Thirdparty/wxWidgets3/wasm-port.patch`, taken from the tree the script made: the
+  patched fork equals it but for the bundled libraries, which now come with the fork's own submodules. GTK 3's
+  32-bit files are unpacked by `cmake/deps/wx/gtk3-i386-sysroot.cmake`, which gives the old script's sysroot.
+- Windows: SDL 2.32.10 from source, linked in (it was a vendored DLL), and OpenAL Soft's own Windows release as
+  `OpenAL32.dll` (the install's Creative router before), as the sibling engines take it.
+- PhysX 3.4 for Windows (clang-cl): the foundation's Windows files in place of the Unix ones, and where Visual
+  C++'s code would be taken the code the Linux and web builds run: PhysX's Windows vector code reads `__m128` as
+  Visual C++'s union (Clang's is a vector type), cloth's `Simd4f` takes operators only as a struct there, and its
+  hand-written assembly solver is Visual C++'s; the Unix code's constants are weak symbols, which the Windows linker
+  does not merge, so the Windows header's (`selectany`, the same values) go with it; a static library exports nothing; the current SDK has no
+  `typeinfo.h` and spells `winsock2.h` in lower case. None of the changes reaches the Linux or web builds.

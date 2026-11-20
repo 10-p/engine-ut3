@@ -10,7 +10,7 @@ Read `README.md`, `BUILD.md` and `docs/porting/PLAN.md` first.
   file; a tree never holds a link to a whole folder of theirs, and files a game writes beside (Engine/Shaders,
   localization, inis) are copies. A write through a link lands in the original: that is how retail's exe once
   overwrote temporary files in the install and a mod install put links there.
-- Nothing is pushed. Commits are local.
+- Commits are local until the user asks for a push (`origin`: the private GitHub repository).
 
 ## Commits and documents
 
@@ -63,13 +63,16 @@ Read `README.md`, `BUILD.md` and `docs/porting/PLAN.md` first.
 - `appSleep(0)` is for loops that ask again and again; it must stay short on every platform (it was 10 ms on
   Unix once, and everything that waits that way crawled).
 - UnrealEd's sources serve two toolkits: wxWidgets 2.8.9 on Windows (`Thirdparty/wxWidgets`) and 3.1.5 on Linux
-  (built outside the repository, `tools/dev/build-wx3.sh`). A change there compiles for both: 2.8's names that 3
+  (built by the build tree itself, `cmake/UT3Wx.cmake`). A change there compiles for both: 2.8's names that 3
   dropped and the Win32 calls UnrealEd makes are in `UnrealEd/Inc/WxPortable.h`; engine text goes to wx as it is
   (`TEXT("...")`, `*FString`), and comes back with `FString(X.c_str())`. What a toolkit sends while a window is
   made or destroyed differs: a handler checks that what it uses exists.
 - A Unix build with UnrealEd has one program-wide `operator new` (`Core/Src/UnOperatorNew.cpp`) and leaves
   `SIGCHLD` to the toolkit in editor mode; the toolkit is built without RTTI and with its own libpng and zlib.
   Do not undo any of the four: each was a crash (`docs/porting/LOG.md`, "UnrealEd on Linux").
+- A build is `cmake --preset <p>` and `cmake --build --preset <p>`, nothing else: a library a preset needs is built by
+  CMake from its source (`cmake/UT3Libav.cmake`, `cmake/UT3Wx.cmake`, FetchContent), never by a script of ours.
+  PhysX 3.4 is every build's physics; PhysX 2.7 and Direct3D 9 live in the `windows-ref` A/B arm only.
 - Game content, binaries and build trees are never committed. Vendored libraries go in `Thirdparty/`. The one
   exception is `Content/`, the files every cooked game folder adds to the install (`Content/README.md`).
 

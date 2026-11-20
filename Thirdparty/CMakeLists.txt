@@ -233,15 +233,15 @@ if(UT3_WITH_PHYSX3)
   target_link_libraries(physx34 PRIVATE ut3_thirdparty_settings)
 endif()
 
-# wxWidgets, the editor's window toolkit: on Windows 2.8.9 from the sources here; elsewhere a wxWidgets 3.1 built
-# outside the repository (GTK 3 on Linux), found through its wx-config (UT3_WX_CONFIG).
+# wxWidgets, the editor's window toolkit: on Windows 2.8.9 from the sources here; elsewhere 3.1.5, which the build tree
+# builds for itself (cmake/UT3Wx.cmake: GTK 3 on Linux, the WebAssembly port for a page), found through its wx-config.
 if(WIN32 AND UT3_WITH_UNREALED)
   add_subdirectory(wxWidgets)
 elseif(UT3_WITH_UNREALED)
-  set(UT3_WX_CONFIG "${CMAKE_SOURCE_DIR}/../toolchains/wx315-gtk3-i386/bin/wx-config" CACHE FILEPATH "wx-config of the wxWidgets the editor is built on")
+  include(${CMAKE_SOURCE_DIR}/cmake/UT3Wx.cmake)
   execute_process(COMMAND ${UT3_WX_CONFIG} --cxxflags OUTPUT_VARIABLE _WX_CXXFLAGS OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE _WX_RESULT)
   if(NOT _WX_RESULT EQUAL 0)
-    message(FATAL_ERROR "UT3_WITH_UNREALED: no wxWidgets at ${UT3_WX_CONFIG} (docs/porting/analysis/editor.md says how it is built)")
+    message(FATAL_ERROR "UT3_WITH_UNREALED: no wxWidgets at ${UT3_WX_CONFIG} (cmake/UT3Wx.cmake)")
   endif()
   execute_process(COMMAND ${UT3_WX_CONFIG} --libs std,aui OUTPUT_VARIABLE _WX_LIBS OUTPUT_STRIP_TRAILING_WHITESPACE)
   separate_arguments(_WX_CXXFLAGS)

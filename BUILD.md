@@ -15,24 +15,40 @@ source ../env.sh          # puts the tools on PATH, points every tool's state in
   [xwin](https://github.com/Jake-Shadle/xwin) (`xwin --accept-license --arch x86 --arch x86_64 splat --output ../toolchains/xwin`).
 - **Linux build**: the same Clang, 32-bit (`-m32`): the multilib C and C++ runtime (`libc6-dev-i386`,
   `lib32stdc++`) and the i386 SDL2 and OpenAL development packages.
-- CMake 3.24 or later and Ninja.
+- CMake 3.26 or later and Ninja; and for the libraries a build makes for itself (below): git, make, patch, pkg-config
+  and a POSIX shell (FFmpeg's and wxWidgets' own configure scripts), and for the Linux editor apt and dpkg-deb.
 
 ## Presets
 
 | Preset | Target | Contents |
 |---|---|---|
-| `windows-min` | Windows i686 | No binary middleware: null renderer, no physics. ALAudio is built (it loads OpenAL at run time). |
-| `windows-ref` | Windows i686 | The game and the editor in one `UT3.exe`, and the reference for A/B comparison: Direct3D 9 (`d3dx9_35`) and PhysX 2.7.2, both binary-only (`Thirdparty/DirectX9`, `Thirdparty/PhysX2`; each has a README), beside the SDL 2 client and the OpenGL renderer, which are its default (`Thirdparty/SDL2`: headers, import library and `SDL2.dll`). UnrealEd (`UT3_WITH_UNREALED`, wxWidgets 2.8.9 built from source, `Thirdparty/wxWidgets`): `UT3.exe editor` draws with Direct3D 9 in the Windows client's child windows. |
-| `native` | Linux i686 | Window and input on SDL 2 (`SDL2Drv`), the OpenGL renderer (`UT3GLDrv`), physics on PhysX 3.4 (`UT3_WITH_PHYSX3`), and vkd3d's HLSL compiler (`UT3_WITH_VKD3D`, `Thirdparty/vkd3d`) for materials no shader cache holds. ALAudio is built. |
-| `native-ed` | Linux i686 | `native` with UnrealEd: the editor, `UT3 editor [map]`, on wxWidgets 3.1.5 for GTK 3, which is built outside the repository first (`tools/dev/build-wx3.sh`, see "The editor"). |
-| `wasm-ed` | WebAssembly | the page build with UnrealEd, on the WebAssembly port of wxWidgets 3.1.5 (wxUniversal drawn on canvases), built outside the repository first (`tools/dev/build-wx3-wasm.sh`, see "The editor"). It runs in a page: menus, dialogs, a map in the perspective view; one view at a time. Nothing of it is in the Windows or the Linux build. |
+| `native` | Linux x86 | The game: window and input on SDL 2 (`SDL2Drv`), the OpenGL renderer (`UT3GLDrv`), physics on PhysX 3.4 from source (`Source/NxCompat`), vkd3d's HLSL compiler (`Thirdparty/vkd3d`) for materials no shader cache holds, movies on FFmpeg's decoders, sound on the system's OpenAL Soft (ALAudio). |
+| `native-ed` | Linux x86 | `native` with UnrealEd: the editor, `UT3 editor [map]`, on wxWidgets 3.1.5 for GTK 3 (see "The editor"). |
+| `wasm` | WebAssembly | The engine for a page (`build-wasm/web`) and for Node (`UT3.js`), at `-O2` with Emscripten's checks: what a page loads with `?debug=1`. |
+| `wasm-debug` | WebAssembly | `wasm` at `-O0` with full debug information: the last resort for a fault the others hide. |
+| `wasm-perf` | WebAssembly | `wasm` as it ships: `-O3`, no runtime checks. |
+| `wasm-ed` | WebAssembly | The page build with UnrealEd, on the WebAssembly port of wxWidgets 3.1.5 (see "The editor"). Nothing of it is in the Windows or the Linux build. |
+| `windows` | Windows x86 | The game and the editor in one `UT3.exe`: SDL 2 (built from source, linked in) and the OpenGL renderer by default, PhysX 3.4, movies on FFmpeg, `OpenAL32.dll` beside it OpenAL Soft's. Direct3D 9 (`d3dx9_35`, `Thirdparty/DirectX9`) and the Windows client are in it too: the editor (UnrealEd on wxWidgets 2.8.9, `Thirdparty/wxWidgets`) draws its views with them, `-d3d9` draws the game with Direct3D 9, `-windrv` runs the legacy stack the comparisons with retail's own `UT3.exe` use. |
+| `windows-ref` | Windows x86 | The A/B arm: `windows` on PhysX 2.7, binary-only (`Thirdparty/PhysX2`, README there), in place of PhysX 3.4: the fallback and the check of the physics. |
+
+All builds are 32-bit: the sibling engines' 64-bit presets (`native64`, `windows64`) are left out for now.
 
 ```
-cmake --preset windows-min
-cmake --build build-windows-min -j 7           # -> build-windows-min/Binaries/UT3.exe
-cmake --preset native
-cmake --build build-native -j 7                # -> build-native/Binaries/UT3
+cmake --preset native && cmake --build --preset native        # -> build-native/Binaries/UT3
+cmake --workflow --preset windows                             # the same in one command -> build-windows/Binaries/UT3.exe
 ```
+
+**What a build makes for itself.** Every library a preset needs is built by CMake from its source, in the build tree,
+the first time it is needed; nothing is installed outside the tree. The archives are kept in `.downloads`
+(`UT3_DOWNLOAD_DIR`), shared by the trees.
+- FFmpeg 8.0.1 and dav1d 1.5.1 (`cmake/UT3Libav.cmake`), for the movies, every preset; FFmpeg by its own configure.
+  `UT3_LIBAV_DIR` names libraries built elsewhere instead.
+- wxWidgets 3.1.5 for the editor presets off Windows (`cmake/UT3Wx.cmake`, `cmake/deps/wx`): at the tree's first
+  configure, about ten minutes. `UT3_WX_CONFIG` names a toolkit built elsewhere, `UT3_WX_SOURCE_DIR` a source tree
+  to build from instead of fetching one, `UT3_GTK3_SYSROOT` GTK 3's 32-bit files unpacked before.
+- Windows: SDL 2.32.10 from source, and OpenAL Soft 1.25.2's own Windows release (`cmake/UT3OpenALWindows.cmake`).
+  `FETCHCONTENT_SOURCE_DIR_SDL2` and `FETCHCONTENT_SOURCE_DIR_OPENALWINDOWS` name local copies.
+- The web: OpenAL Soft with a Web Audio backend (github.com/10-p/openal-soft-web), Emscripten's SDL 2.
 
 Options (`-DUT3_WITH_...=ON`): `D3D9`, `D3D10`, `PHYSX2`, `PHYSX3`, `VKD3D`, `NVDXT`, `SDL2`, `GL`, `EDITOR_COMMANDLETS` (on by default).
 `UT3_USE_PCH=OFF` builds without precompiled headers.
@@ -48,10 +64,9 @@ there), Microsoft's meaning of `%s` and `%S` in the engine's printf, and the nat
 (checked at every start). `-fms-extensions` and `-fdelayed-template-parsing` let Clang take the same 2005-era
 templates.
 
-**Everything at once, and the page.** `tools/dev/build-all.sh` builds every preset's tree in turn (or the trees
-named), and when the web trees built it assembles the page again (`tools/web/page-assemble.sh auto`).
-`tools/web/page-serve.sh` serves that page over HTTPS on every interface (port 8095): the way to try a build in
-a browser on another machine.
+**The page.** After the web builds, `tools/web/page-assemble.sh auto` assembles the page with the front end (its
+game files are a cooked game folder: "Cooking the game folder"), and `tools/web/page-serve.sh` serves it over HTTPS
+on every interface (port 8095): the way to try a build in a browser on another machine.
 
 **What the page's asset tree is.** `tools/web/page-assemble.sh stage` cooks `<work>/web-assets/ut3` from the
 install with `tools/cook.py --link`: the packages the install has as LZO chunks (maps, script and startup packages,
@@ -144,9 +159,9 @@ and with what, `MANIFEST.sha256` lists every file.
 A run tree is our binaries plus links to the game. Two kinds:
 
 ```
-tools/dev/mkrun.sh --retail ut3-retail build-windows-min          # the retail game as installed -> ../run/ut3-retail
-tools/dev/mkrun.sh ut3-min build-windows-min                      # development: compiles its own scripts -> ../run/ut3-min
-tools/dev/mkrun.sh --retail ut3-ed build-windows-ref              # the editor on retail's packages (wxRC, wxRes, EditorRes from the drop)
+tools/dev/mkrun.sh --retail ut3-retail build-windows              # the retail game as installed -> ../run/ut3-retail
+tools/dev/mkrun.sh ut3-min build-windows                          # development: compiles its own scripts -> ../run/ut3-min
+tools/dev/mkrun.sh --retail ut3-ed build-windows                  # the editor on retail's packages (wxRC, wxRes, EditorRes from Content/)
 ```
 
 - **Retail mode** takes retail's script packages, inis and cooked content as they are. A game folder with cooked
@@ -276,16 +291,12 @@ tools/dev/ui-walk.sh ut3-ed ../.cache/ed/walk tools/dev/walks/editor-map.walk ed
   browser window aside, no tip of the day).
 ### On Linux
 
-`native-ed` builds UnrealEd into `UT3` for Linux. Its toolkit, wxWidgets 3.1.5 on GTK 3, is not in the
-repository: it is built once into `../toolchains/wx315-gtk3-i386` (32-bit, static, without RTTI, with
-`Thirdparty/wxWidgets3/char16-text.patch`), and CMake finds it through its `wx-config` (`UT3_WX_CONFIG`).
+`native-ed` builds UnrealEd into `UT3` for Linux. Its toolkit, wxWidgets 3.1.5 on GTK 3 (32-bit, static, without
+RTTI, with `Thirdparty/wxWidgets3/char16-text.patch`), is built by the tree's first configure (`cmake/deps/wx`), on
+GTK 3's 32-bit development files, which apt downloads and the build unpacks into the tree (nothing is installed).
 
 ```
-tools/dev/mk-gtk3-sysroot.sh     # GTK 3's 32-bit development files, unpacked from the distribution's packages
-                                 # into ../toolchains/gtk3-i386 (nothing is installed)
-# wxWidgets-3.1.5.tar.bz2 (the project's release v3.1.5) unpacked as ../external/wxwidgets-3.1.5/wxWidgets-3.1.5
-tools/dev/build-wx3.sh           # about ten minutes
-cmake --preset native-ed && cmake --build build-native-ed -j 7
+cmake --workflow --preset native-ed           # the first configure builds the toolkit: about ten minutes more
 tools/dev/mkrun.sh --retail ut3-ed-linux build-native-ed
 UT3_DISPLAY=:0 ../bin/capped 6G 3600 -- ../bin/native-run.sh $PWD/../run/ut3-ed-linux 3600 /dev/stdout UT3 editor DM-Deck.ut3 -seekfreeloading -nohomedir
 tools/dev/ui-walk.sh ut3-ed-linux ../.cache/ed-linux/map <walk> editor DM-Deck.ut3 -seekfreeloading -nohomedir
@@ -300,18 +311,17 @@ tools/dev/ui-walk.sh ut3-ed-linux ../.cache/ed-linux/map <walk> editor DM-Deck.u
 
 ### In a browser
 
-`wasm-ed` is the editor for a page. Its toolkit is the WebAssembly port of wxWidgets 3.1.5 (ahilss/wxWidgets-wasm, a
-clone in `../external/wxwidgets-wasm`, with the 3.1.5 release's sources for its bundled libraries), built once into
-`../toolchains/wx315-wasm32`:
+`wasm-ed` is the editor for a page. Its toolkit is the WebAssembly port of wxWidgets 3.1.5 (ahilss/wxWidgets-wasm at
+the commit the patches are made for), built by the tree's first configure (`cmake/deps/wx`) with
+`Thirdparty/wxWidgets3`'s patches: what the port lacks for a program on a worker (`wasm-port.patch`), drawing that
+does not wait on the page (`wasm-async-drawing.patch`), title bars (`wasm-title-bars.patch`):
 
 ```
-tools/dev/build-wx3-wasm.sh      # about ten minutes; the script says what it patches in the port
-cmake --preset wasm-ed && cmake --build build-wasm-ed -j 7     # -> build-wasm-ed/web/SDLLaunch.{js,wasm}
+cmake --workflow --preset wasm-ed             # -> build-wasm-ed/web/SDLLaunch.{js,wasm}
 ```
 
 The game's page ships it beside the game's binary: `tools/web/page-assemble.sh` passes `build-wasm-ed/web` to the
-front end's build (`SDLLaunch-editor.*`) and stages Epic's layouts and pictures under `Binaries` (`tools/dev/build-all.sh`
-builds `wasm-ed` with the others). The launcher's "launch the editor" link (`?editor=1`) starts it; its toolbar's Play
+front end's build (`SDLLaunch-editor.*`); the cooked game folder has Epic's layouts and pictures under `Binaries`. The launcher's "launch the editor" link (`?editor=1`) starts it; its toolbar's Play
 saves the map in `UTGame/CookedPC/CustomMaps`, which the page keeps, and opens the game in a tab of its own on it:
 
 ```
@@ -418,20 +428,11 @@ AB_EXEC=pin.txt tools/dev/ab-frames.sh 5 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -
 ## Movies
 
 The movie player (`Source/LibavMovie`, CMake switch `UT3_WITH_LIBAV`) decodes with FFmpeg's libraries and dav1d,
-built as static libraries for each target outside the repository, from the release tarballs:
-
-```
-# ffmpeg-8.0.1.tar.xz (ffmpeg.org/releases) unpacked as ../external/ffmpeg-8.0.1/ffmpeg-8.0.1
-# dav1d-1.5.1.tar.xz (downloads.videolan.org/pub/videolan/dav1d/1.5.1) unpacked as ../external/dav1d-1.5.1/dav1d-1.5.1
-tools/dev/build-ffmpeg.sh native     # and windows, wasm: a few minutes each, into ../toolchains/ffmpeg-<target>
-```
-
-dav1d is built by a CMake description of ours (`tools/dev/ffmpeg/dav1d`, its meson lists without assembly); FFmpeg
-by its own configure, decoders only (Bink, Theora, VP8, VP9, AV1 through dav1d, Vorbis, Opus, FLAC, PCM; Bink, Ogg,
-Matroska and WebM, WAV), LGPL (no `--enable-gpl`, nothing non-free; dav1d is BSD). A preset whose libraries are
-missing is configured without the switch and skips every movie, as before. The page plays the movies as VP9 and Opus
-in WebM, which the cook makes from retail's Bink files (see "Cooking the game folder"); the native builds play
-either.
+which every build makes for its target (`cmake/UT3Libav.cmake`): dav1d by a CMake description of ours
+(`cmake/deps/dav1d`, its meson lists without assembly), FFmpeg by its own configure, decoders only (Bink, Theora,
+VP8, VP9, AV1 through dav1d, Vorbis, Opus, FLAC, PCM; Bink, Ogg, Matroska and WebM, WAV), LGPL (no `--enable-gpl`,
+nothing non-free; dav1d is BSD). The page plays the movies as VP9 and Opus in WebM, which the cook makes from
+retail's Bink files (see "Cooking the game folder"); the native builds play either.
 
 ## Third-party sources
 
@@ -441,7 +442,6 @@ for Zstandard 1.5.7, `tools/dev/vendor-texencoders.sh` for the two texture encod
 for the editor builds, is the March 2007 drop's `External/FCollada-1.14` without its tests and samples, with the
 changes `docs/porting/LOG.md` lists ("COLLADA import and export"). The FaceFX SDK 1.74 (`Thirdparty/FaceFX`, every
 preset) and SpeedTreeRT 4.1 (`Thirdparty/SpeedTree`) are proprietary sources; each folder's README says where it
-came from. Binary-only and used by `windows-ref` alone:
-`Thirdparty/DirectX9` (D3DX headers, import library made from a `.def`), `Thirdparty/PhysX2` (headers and
-libraries) and `Thirdparty/SDL2` (SDL 2.30.2's headers, Win32 import library and DLL; the Linux build uses the
-system's SDL 2).
+came from. Binary-only and used by the `windows-ref` A/B arm alone: `Thirdparty/DirectX9` (D3DX headers, import
+library made from a `.def`) and `Thirdparty/PhysX2` (headers and libraries). FFmpeg, dav1d, wxWidgets 3.1.5 and the
+Windows builds' SDL 2 are not vendored: CMake fetches and builds them (see "Presets").
