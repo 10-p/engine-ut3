@@ -4,6 +4,7 @@
 
 #include "EnginePrivate.h"
 #include "AutoFov.h"
+#include "UT3PostFX.h"
 #include "EngineMaterialClasses.h"
 #include "UnTerrain.h"
 #include "EngineAIClasses.h"
@@ -820,6 +821,9 @@ UBOOL UEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 	if(	GObjectPropagator->Exec						(Cmd,Ar) ) return TRUE;
 	if( GSystemSettings.Exec						(Cmd,Ar) ) return TRUE;
 	if( ufrontAutoFovExec							(Cmd,Ar) ) return TRUE;
+#if UT3_WITH_POSTFX
+	if( PostFXExec									(Cmd,Ar) ) return TRUE;
+#endif
 #if USING_REMOTECONTROL
 	if( RemoteControlExec	&&	RemoteControlExec->Exec	(Cmd,Ar) ) return TRUE;
 #endif

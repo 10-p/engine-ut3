@@ -1,0 +1,60 @@
+/*=============================================================================
+	PostFXBlendPixelShader.usf: the uber pass of the port's post-processing (Source/Engine/Src/UT3PostFXBlend.cpp):
+	retail's depth of field blend, the soft bloom's levels added, the tone mapper POSTFX_TONEMAPPER names, and
+	retail's gamma.
+=============================================================================*/
+
+#include "Common.usf"
+#include "DepthOfFieldCommon.usf"
+#include "PostFXToneMapCommon.usf"
+
+#if POSTFX_TONEMAPPER == 1
+#include "PostFXToneMap_Natural.usf"
+#else
+#include "PostFXToneMap_Legacy.usf"
+#endif
+
+sampler2D BlurredImage;
+
+/** The soft bloom's five blurred levels, the smallest blur first. */
+sampler2D PostFXBloomLevel0;
+sampler2D PostFXBloomLevel1;
+sampler2D PostFXBloomLevel2;
+sampler2D PostFXBloomLevel3;
+sampler2D PostFXBloomLevel4;
+/** rgb: what a level adds to the scene colour */
+float4 PostFXBloomWeights[5];
+/** xy: a level's texture coordinate is the scene colour's times this */
+float4 PostFXBloomUVScale[5];
+
+/** rgb: the view's colour scale; a: 1 / the display's gamma */
+float4 GammaColorScaleAndInverse;
+/** rgb: the view's overlay colour, divided by the colour scale */
+float4 GammaOverlayColor;
+
+void Main(
+	in float2 UV : TEXCOORD0,
+	in float2 SceneUV : TEXCOORD1,
+	out float4 OutColor : COLOR0
+	)
+{
+	// Depth of field, as retail's uber pass blends it: the focused scene and the blurred one by their weights.
+	half4 FocusedSceneColorAndDepth = CalcSceneColorAndDepth(SceneUV);
+	half  FocusedWeight = saturate(1 - CalcUnfocusedPercent(FocusedSceneColorAndDepth.a));
+	half4 UnfocusedSceneColorAndWeight = MAX_SCENE_COLOR * tex2D(BlurredImage,UV);
+	half  WeightSum = FocusedWeight + UnfocusedSceneColorAndWeight.a;
+	half3 SceneColor = (FocusedSceneColorAndDepth.rgb * FocusedWeight + UnfocusedSceneColorAndWeight.rgb) / WeightSum;
+
+	// The soft bloom.
+	SceneColor += tex2D(PostFXBloomLevel0, SceneUV * PostFXBloomUVScale[0].xy).rgb * PostFXBloomWeights[0].rgb;
+	SceneColor += tex2D(PostFXBloomLevel1, SceneUV * PostFXBloomUVScale[1].xy).rgb * PostFXBloomWeights[1].rgb;
+	SceneColor += tex2D(PostFXBloomLevel2, SceneUV * PostFXBloomUVScale[2].xy).rgb * PostFXBloomWeights[2].rgb;
+	SceneColor += tex2D(PostFXBloomLevel3, SceneUV * PostFXBloomUVScale[3].xy).rgb * PostFXBloomWeights[3].rgb;
+	SceneColor += tex2D(PostFXBloomLevel4, SceneUV * PostFXBloomUVScale[4].xy).rgb * PostFXBloomWeights[4].rgb;
+
+	half3 ToneMapped = PostFXToneMap(SceneColor);
+
+	// The view's overlay and colour scale, and the display's gamma.
+	half3 LinearColor = (GammaOverlayColor.rgb + ToneMapped) * GammaColorScaleAndInverse.rgb;
+	OutColor = float4(pow(saturate(LinearColor), GammaColorScaleAndInverse.a), 0.f);
+}

@@ -11,6 +11,7 @@
 #include "EngineUserInterfaceClasses.h"
 #include "EngineUIPrivateClasses.h"
 #include "UnUIMarkupResolver.h"
+#include "UT3PostFX.h"
 
 IMPLEMENT_CLASS(UDataStoreClient);
 IMPLEMENT_CLASS(UUIDataProvider);
@@ -2030,6 +2031,10 @@ void UUIDataStore_Registry::GetSupportedDataFields( TArray<FUIDataProviderField>
    {
       RegistryDataProvider->GetSupportedDataFields(out_Fields);
    }
+#if UT3_WITH_POSTFX
+   // the port's post-processing settings are fields of the registry (UT3PostFX.h)
+   PostFXAddRegistryFields(out_Fields);
+#endif
 
 
    // allow script-only child classes to add to the list of fields
@@ -2058,6 +2063,13 @@ UBOOL UUIDataStore_Registry::GetFieldValue( const FString& FieldName, FUIProvide
 {
 	UBOOL bResult = FALSE;
 
+#if UT3_WITH_POSTFX
+	if ( PostFXGetRegistryField(FieldName, out_FieldValue) )
+	{
+		return TRUE;
+	}
+#endif
+
 	if ( RegistryDataProvider != NULL )
 	{
 		bResult = RegistryDataProvider->GetFieldValue(FieldName, out_FieldValue, ArrayIndex);
@@ -2077,6 +2089,13 @@ UBOOL UUIDataStore_Registry::GetFieldValue( const FString& FieldName, FUIProvide
 UBOOL UUIDataStore_Registry::SetFieldValue( const FString& FieldName, const FUIProviderScriptFieldValue& FieldValue, INT ArrayIndex/*=INDEX_NONE*/ )
 {
 	UBOOL bResult = FALSE;
+
+#if UT3_WITH_POSTFX
+	if ( PostFXSetRegistryField(FieldName, FieldValue) )
+	{
+		return TRUE;
+	}
+#endif
 
 	if ( RegistryDataProvider != NULL)
 	{

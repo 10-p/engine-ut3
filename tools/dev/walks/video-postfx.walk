@@ -1,0 +1,21 @@
+# From the game's start: Settings, the Video page, and down its list to the entries of the port's post-processing
+# (Engine/Config/BaseGame.ini, [PostFX... UTUIDataProvider_MenuOption]); the Bloom Strength slider is moved three
+# steps up, which the engine ini's [PostFX] BloomStrength shows after the walk. Run the game at 1024x768.
+wait 60
+key Down 4
+key Return
+wait 5
+shot 40-video
+key Down
+key Right 3
+wait 2
+shot 40-video-strength
+key Down 5
+wait 2
+shot 41-video-5
+key Down 3
+wait 2
+shot 42-video-8
+key Down 3
+wait 2
+shot 43-video-11

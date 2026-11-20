@@ -1,0 +1,8 @@
+/*=============================================================================
+	PostFXToneMap_Legacy.usf: retail's look (PostFXToneMapCommon.usf).
+=============================================================================*/
+
+half3 PostFXToneMap(half3 SceneColor)
+{
+	return PostFXRetailGrade(SceneColor);
+}

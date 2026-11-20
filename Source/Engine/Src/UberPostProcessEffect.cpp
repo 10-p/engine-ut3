@@ -8,6 +8,7 @@ Copyright 1998-2008 Epic Games, Inc. All Rights Reserved.
 #include "ScenePrivate.h"
 #include "SceneFilterRendering.h"
 #include "DOFAndBloomEffect.h"
+#include "UT3PostFX.h"
 
 IMPLEMENT_CLASS(UUberPostProcessEffect);
 
@@ -501,6 +502,13 @@ FGlobalBoundShaderState FUberPostProcessSceneProxy::UberBlendBoundShaderState;
  */
 FPostProcessSceneProxy* UUberPostProcessEffect::CreateSceneProxy(const FPostProcessSettings* WorldSettings)
 {
+#if UT3_WITH_POSTFX
+	// the port's soft bloom and tone mappers draw this pass with a proxy of their own (UT3PostFX.h)
+	if( FPostProcessSceneProxy* PostFXProxy = PostFXCreateUberProxy(this,WorldSettings) )
+	{
+		return PostFXProxy;
+	}
+#endif
     return new FUberPostProcessSceneProxy(this,WorldSettings);
 }
 

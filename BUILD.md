@@ -436,6 +436,12 @@ VP8, VP9, AV1 through dav1d, Vorbis, Opus, FLAC, PCM; Bink, Ogg, Matroska and We
 nothing non-free; dav1d is BSD). The page plays the movies as VP9 and Opus in WebM, which the cook makes from
 retail's Bink files (see "Cooking the game folder"); the native builds play either.
 
+## Experimental post-processing
+
+`UT3_WITH_POSTFX` (ON by default) builds the port's soft bloom, motion blur strength and samples and tone mappers
+(`docs/porting/analysis/postfx.md`: what they are, every `[PostFX]` setting, the `postfx` console command). OFF
+builds retail's post-processing only; at run time `[PostFX] Enabled=False` does the same.
+
 ## Third-party sources
 
 `Thirdparty/` is built from source: zlib, libpng, lzopro, libogg, libvorbis, nvTriStrip, Zstandard's decoder, and

@@ -1,0 +1,37 @@
+/*=============================================================================
+	PostFXToneMapCommon.usf: what every tone mapper of the port's post-processing is given
+	(Source/Engine/Inc/UT3PostFX.h).
+
+	A tone mapper is a file PostFXToneMap_<Name>.usf with one function,
+
+		half3 PostFXToneMap(half3 SceneColor)
+
+	which takes the scene's linear colour after depth of field and bloom, unclamped, and returns the linear colour
+	to show, 0 to 1 (the display's gamma is applied after it). It may read the frame's grading values below, which
+	follow the map's post-process volumes as they blend, and its own numbers, PostFXToneMapValues, in the order of
+	its row in GPostFXToneMappers (UT3PostFXBlend.cpp).
+=============================================================================*/
+
+/** rgb: the frame's SceneShadows; a: its SceneDesaturation (0 to 1) */
+float4 PostFXGradeShadows;
+/** rgb: 1 / the frame's SceneHighLights */
+float4 PostFXGradeInvHighLights;
+/** rgb: the frame's SceneMidTones */
+float4 PostFXGradeMidTones;
+/** the tone mapper's own numbers: value n is PostFXToneMapValues[n / 4][n % 4] */
+float4 PostFXToneMapValues[4];
+
+#define PostFXLuminanceWeights half3(0.3, 0.59, 0.11)
+
+half PostFXLuminance(half3 Color)
+{
+	return dot(Color, PostFXLuminanceWeights);
+}
+
+/** Retail's grading: the colour clamped at 1, then shadows, highlights, midtones and desaturation. */
+half3 PostFXRetailGrade(half3 SceneColor)
+{
+	half3 Color = pow(saturate(SceneColor - PostFXGradeShadows.rgb) * PostFXGradeInvHighLights.rgb, PostFXGradeMidTones.rgb);
+	half Desaturation = PostFXGradeShadows.a;
+	return Color * (1 - Desaturation) + PostFXLuminance(Color) * Desaturation;
+}

@@ -1,0 +1,29 @@
+/*=============================================================================
+	PostFXBloomBrightPixelShader.usf: the soft bloom's first pass (Source/Engine/Src/UT3PostFXBloom.cpp): the scene
+	at half size, kept where it is brighter than a threshold. Drawn with the four-sample filter vertex shader.
+=============================================================================*/
+
+#include "Common.usf"
+
+/** x: the brightness above which a pixel blooms; y: the width of the soft knee below it; z: 1 / the range the bloom levels hold */
+float4 PostFXBloomThreshold;
+
+void Main(
+	float4 InOffsetUVs[2] : TEXCOORD0,
+	out float4 OutColor : COLOR0
+	)
+{
+	half3 Color = CalcSceneColor(InOffsetUVs[0].xy) + CalcSceneColor(InOffsetUVs[0].wz)
+		+ CalcSceneColor(InOffsetUVs[1].xy) + CalcSceneColor(InOffsetUVs[1].wz);
+	Color = max(Color * 0.25, 0);
+
+	// What a pixel gives to the bloom is its brightness above the threshold, in its own colour; the knee lets
+	// brightnesses just under the threshold give a little, so that nothing switches on as a light moves.
+	half Brightness = dot(Color, half3(0.3, 0.59, 0.11));
+	half Knee = PostFXBloomThreshold.y;
+	half Soft = clamp(Brightness - PostFXBloomThreshold.x + Knee, 0, 2 * Knee);
+	Soft = Soft * Soft / (4 * Knee + 0.0001);
+	half Amount = max(Soft, Brightness - PostFXBloomThreshold.x) / max(Brightness, 0.0001);
+
+	OutColor = float4(saturate(Color * Amount * PostFXBloomThreshold.z), 0);
+}

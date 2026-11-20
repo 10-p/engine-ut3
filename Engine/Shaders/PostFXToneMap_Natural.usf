@@ -1,0 +1,57 @@
+/*=============================================================================
+	PostFXToneMap_Natural.usf: a gentler look than retail's (PostFXToneMapCommon.usf).
+
+	Retail clips every colour at 1 and then applies the map's grading in full. Here the colour stays as the map
+	lit it up to a knee and rolls off above it, so bright surfaces keep their shape and colour where retail
+	whitens them; the map's grading (shadows, highlights, midtones, desaturation) is applied in part; the darkest
+	tones are lifted a little, and colours that are nearly grey are given some of their colour back.
+=============================================================================*/
+
+#define NaturalExposure				PostFXToneMapValues[0].x
+#define NaturalWhitePoint			PostFXToneMapValues[0].y
+#define NaturalShoulderStart		PostFXToneMapValues[0].z
+#define NaturalToe					PostFXToneMapValues[0].w
+#define NaturalGradeAmount			PostFXToneMapValues[1].x
+#define NaturalDesaturationAmount	PostFXToneMapValues[1].y
+#define NaturalVibrance				PostFXToneMapValues[1].z
+#define NaturalHueKeep				PostFXToneMapValues[1].w
+
+/** As it is below the knee, rolling off above it; the white point is shown as 1. */
+half3 NaturalShoulder(half3 X)
+{
+	half Knee = NaturalShoulderStart;
+	half White = max((NaturalWhitePoint - Knee) / (1 - Knee), 1);
+	half3 T = max(X - Knee, 0) / (1 - Knee);
+	half3 Rolled = T * (1 + T / (White * White)) / (1 + T);
+	return min(X, Knee) + (1 - Knee) * Rolled;
+}
+
+half3 PostFXToneMap(half3 SceneColor)
+{
+	half3 Color = max(SceneColor, 0) * NaturalExposure;
+
+	// The map's shadows and highlights, in part, on the unclamped colour.
+	Color = max(Color - PostFXGradeShadows.rgb * NaturalGradeAmount, 0);
+	Color *= lerp(1, PostFXGradeInvHighLights.rgb, NaturalGradeAmount);
+
+	// The roll-off: by brightness, which keeps a bright colour's hue, mixed with by channel, which lets the very
+	// brightest go towards white as film does.
+	half Brightness = PostFXLuminance(Color);
+	half3 ByBrightness = Color * (NaturalShoulder(Brightness).r / max(Brightness, 0.0001));
+	half3 ByChannel = NaturalShoulder(Color);
+	Color = saturate(lerp(ByChannel, ByBrightness, NaturalHueKeep));
+
+	// The map's midtones, in part.
+	Color = pow(Color, lerp(1, PostFXGradeMidTones.rgb, NaturalGradeAmount));
+
+	// The darkest tones lifted.
+	Color += NaturalToe * Color * pow(1 - Color, 4);
+
+	// Some colour back where there is little, and the map's desaturation in part.
+	Brightness = PostFXLuminance(Color);
+	half Saturation = max(Color.r, max(Color.g, Color.b)) - min(Color.r, min(Color.g, Color.b));
+	Color = lerp(Brightness, Color, 1 + NaturalVibrance * (1 - Saturation));
+	Color = lerp(Color, Brightness, PostFXGradeShadows.a * NaturalDesaturationAmount);
+
+	return saturate(Color);
+}

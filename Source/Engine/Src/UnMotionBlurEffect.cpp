@@ -6,6 +6,7 @@
 #include "EnginePrivate.h"
 #include "ScenePrivate.h"
 #include "SceneFilterRendering.h"
+#include "UT3PostFX.h"
 
 IMPLEMENT_CLASS(UMotionBlurEffect);
 
@@ -195,6 +196,10 @@ public:
 	{
 		extern INT GMotionBlurFullMotionBlur;
 		bFullMotionBlur = GMotionBlurFullMotionBlur < 0 ? bFullMotionBlur : (GMotionBlurFullMotionBlur > 0);
+#if UT3_WITH_POSTFX
+		// the port's strength setting scales the blur, and its sample count picks the shader (UT3PostFX.h)
+		PostFXSamples = PostFXAdjustMotionBlur( MotionBlurAmount, MaxVelocity );
+#endif
 	}
 
 	/**
@@ -294,6 +299,13 @@ public:
 		TShaderMapRef<FMotionBlurPixelShaderDynamicVelocitiesOnly> PixelShaderDynamicVelocitiesOnly( GetGlobalShaderMap() );
 		static FGlobalBoundShaderState BoundShaderState, BoundShaderStateDynamicVelocitiesOnly;
 
+#if UT3_WITH_POSTFX
+		if ( PostFXSamples > 0 )
+		{
+			PostFXSetMotionBlurShaders( View, *VertexShader, PostFXSamples, bFullMotionBlur, MotionBlurAmount, MaxVelocity );
+		}
+		else
+#endif
 		if ( bFullMotionBlur )
 		{
 			SetGlobalBoundShaderState( BoundShaderState, GFilterVertexDeclaration.VertexDeclarationRHI, *VertexShader, *PixelShader, sizeof(FFilterVertex));
@@ -370,6 +382,10 @@ private:
 	UBOOL bFullMotionBlur;
 	FLOAT CameraRotationThreshold;
 	FLOAT CameraTranslationThreshold;
+#if UT3_WITH_POSTFX
+	/** how many samples the port's shader blurs with; 0: retail's shader draws */
+	INT PostFXSamples;
+#endif
 };
 
 /**

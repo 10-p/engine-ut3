@@ -146,6 +146,11 @@ ut3_package(Engine PCH Inc/EnginePrivate.h
     Src/TileRendering.cpp
     Src/TranslucentRendering.cpp
     Src/UberPostProcessEffect.cpp
+    Src/UT3PostFX.cpp
+    Src/UT3PostFXBlend.cpp
+    Src/UT3PostFXBloom.cpp
+    Src/UT3PostFXDataStore.cpp
+    Src/UT3PostFXMotionBlur.cpp
     Src/UnActor.cpp
     Src/UnActorComponent.cpp
     Src/UnActorFactory.cpp
