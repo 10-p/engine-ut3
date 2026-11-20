@@ -71,7 +71,8 @@ def compile_tree(tree, scripts, out, log):
     env = dict(os.environ, SDL_VIDEODRIVER='dummy')
     env.pop('DISPLAY', None); env.pop('WAYLAND_DISPLAY', None)
     with open(log, 'w') as f:
-        rc = subprocess.run(['./UT3', 'make', '-full', '-unattended', '-nopause', '-nohomedir'],
+        # (-auto: a native class's header that the script no longer matches is written again, into the tree's copy)
+        rc = subprocess.run(['./UT3', 'make', '-full', '-auto', '-unattended', '-nopause', '-nohomedir'],
                             cwd=os.path.join(tree, 'Binaries'), stdout=f, stderr=subprocess.STDOUT, env=env, timeout=3600).returncode
     tail = open(log, errors='replace').read()
     if rc != 0 or 'Success - 0 error(s)' not in tail:
@@ -106,6 +107,19 @@ def main():
     for kind in ('base', 'patched'):
         print(f'scriptbuild: compiling the {kind} script tree', flush=True)
         compile_tree(tree, os.path.join(work, 'tree-' + kind), os.path.join(work, kind), os.path.join(work, f'make-{kind}.log'))
+
+    # A set that changes what a native class declares (an enum, a struct, a variable) changes the header the
+    # compiler writes for the C++ side, and the engine was built from the header as it is.
+    changed = []
+    for folder, _, files in os.walk(os.path.join(work, 'tree-patched')):
+        if os.path.basename(folder) == 'Inc':
+            for f in files:
+                other = os.path.join(work, 'tree-base', os.path.relpath(os.path.join(folder, f), os.path.join(work, 'tree-patched')))
+                if not os.path.exists(other) or open(other, 'rb').read() != open(os.path.join(folder, f), 'rb').read():
+                    changed.append(os.path.relpath(os.path.join(folder, f), os.path.join(work, 'tree-patched')))
+    if changed:
+        print('scriptbuild: WARNING: the sets change the declarations of native classes; the engine\'s C++ is built '
+              'from the unchanged headers and does not know of it: ' + ', '.join(sorted(changed)), flush=True)
 
     # The packages the sets' diffs name.
     packages = sorted({f[:-5] for n in names.split(',') for f in os.listdir(os.path.join(REPO, 'patches', n)) if f.endswith('.diff')})

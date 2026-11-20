@@ -79,6 +79,12 @@ Before a patch is written:
 3. A function a set changes must read the same in the base compile and in the game's package, or the change
    could not be told from a difference that was already there.
 
+The build also says when the sets change what a **native class** declares (an enum, a struct, a variable of a class
+with C++ behind it): the script compiler then writes another C++ header, into the build's copy of the tree, and the
+engine was built from the header as it is. A new value at an enum's end that only script uses is harmless (tried:
+`PPP_Natural` added to `EPostProcessPreset`, which the patch then carries as the enum's names); anything the C++
+reads by position or size is not.
+
 ## At run time
 
 `Source/Core/Inc/UT3ScriptPatches.h`. The engine reads `UTGame/ScriptPatches/*.bin` once, when the first package
