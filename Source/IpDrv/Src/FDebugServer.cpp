@@ -715,10 +715,14 @@ void FDebugServer::SendText(TextChannel Channel, const ANSICHAR* Text, const INT
 
 /*------------------------------ FDebugServer's remote console ----------------------------------*/
 
-/** Listens for remote consoles on TCP and answers their UE3PING datagrams, on DefaultRemoteConsolePort. */
+/**
+ * Listens for remote consoles on TCP and answers their UE3PING datagrams, on DefaultRemoteConsolePort, when the
+ * command line asks for it (-remoteconsole, or -debugconsoleport=N): it runs the commands anyone who reaches the port
+ * sends, so a game opens it only on purpose.
+ */
 void FDebugServer::InitRemoteConsole()
 {
-	RemoteConsolePort = DefaultRemoteConsolePort;
+	RemoteConsolePort = ParseParam(appCmdLine(), TEXT("remoteconsole")) ? DefaultRemoteConsolePort : 0;
 	Parse(appCmdLine(), TEXT("debugconsoleport="), RemoteConsolePort);
 	if (RemoteConsolePort <= 0 || GSocketSubsystem == NULL)
 	{

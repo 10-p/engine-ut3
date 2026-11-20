@@ -16,7 +16,7 @@
 /// The port the debug channel listens for client connections on.
 #define DefaultDebugChannelListenPort 13503
 /// The port of the remote console of a PC game (UE3PING on UDP, the console's connection on TCP), as Unreal Console
-/// finds one (-debugconsoleport=N moves it, 0 turns it off)
+/// finds one; opened only with -remoteconsole (or -debugconsoleport=N, on another port)
 #define DefaultRemoteConsolePort 13650
 
 /// Available types of debug server messages

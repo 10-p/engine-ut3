@@ -2257,8 +2257,9 @@ PCConsole; over TCP the game's log goes out as text and each line that comes in 
 NetworkManager.cpp and WindowsTarget.cpp; the game's side, IpDrv's FDebugServer.cpp, in the same drop). The drop of
 January 2008 has the tool without any PC platform, so no tool ever spoke the 2009 channel to a PC.
 
-The debug server now also has this remote console, beside the 2009 channel (`-debugconsoleport=N` moves it, 0 turns
-it off). `tools/dev/debug-channel-test.py --remote-console` speaks the tool's side: a Linux dedicated server and the
+The debug server now also has this remote console, beside the 2009 channel, opened only when the command line asks
+for it (`-remoteconsole`, or `-debugconsoleport=N` on another port): it runs whatever commands reach the port, so a
+desktop game does not open it by itself. `tools/dev/debug-channel-test.py --remote-console` speaks the tool's side: a Linux dedicated server and the
 Windows build's dedicated server under wine both answer the ping as PCServer, take the connection, run the command
 and send its output.
 

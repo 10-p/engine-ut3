@@ -18,7 +18,8 @@ Prints what it got at each step and ends with 0 when a log line arrived after th
 
     debug-channel-test.py --remote-console [host] [console command]
 
-speaks the remote console of a PC game instead, as Epic's Unreal Console of May 2011 does (WindowsTools'
+speaks the remote console of a PC game instead (a game started with -remoteconsole), as Epic's Unreal Console of
+May 2011 does (WindowsTools'
 NetworkManager.cpp and WindowsTarget.cpp): "UE3PING" to UDP 13650 is answered with "UE3PONG" and lines naming the
 game and its TCP port (DEBUGPORT); a connection there gets the log as text, and each line sent is a command.
 """
