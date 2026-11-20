@@ -118,6 +118,12 @@ The tone mapper has no menu entry of its own: it is to join the Post Processing 
 
 ## Checks
 
+- The page: DM-Deck in headless Chromium with the feature on, off (`postfx enable 0`) and on Natural draws each;
+  the new shaders compile at the page's first start (vkd3d) and stay in the player's shader cache. Their shader
+  pairs are in the pair list the page is assembled with (`run/ut3-retail-linux2/UTGame/GLCache/ProgramPairs.bin`,
+  `tools/dev/glpairs.py add`), so they are linked while a map loads.
+- Windows (`windows`, under wine): D3DX compiles the new shaders and WAR-Torlan draws with the soft bloom.
+
 `tools/dev/walks/video-postfx.walk` walks the menu to the entries and moves a slider. With the feature off, and
 with `AlwaysBlend` on at retail's settings, the pinned view of DM-Deck differs from a build without the feature by
 no more than two frames of one run do (an animated pickup).
