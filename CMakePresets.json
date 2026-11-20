@@ -38,6 +38,17 @@
       }
     },
     {
+      "name": "windows64",
+      "displayName": "Windows x86_64: the game on SDL 2, OpenGL and PhysX 3.4 (the 64-bit build)",
+      "inherits": "windows-base",
+      "binaryDir": "${sourceDir}/build-windows64",
+      "cacheVariables": {
+        "UT3_MSVC_ARCH": "x86_64",
+        "UT3_WITH_SDL2": "ON",
+        "UT3_WITH_GL": "ON"
+      }
+    },
+    {
       "name": "native",
       "displayName": "Linux x86: the game on SDL 2, OpenGL and PhysX 3.4",
       "generator": "Ninja",
@@ -62,6 +73,19 @@
         "UT3_WITH_GL": "ON",
         "UT3_WITH_VKD3D": "ON",
         "UT3_WITH_UNREALED": "ON"
+      }
+    },
+    {
+      "name": "native64",
+      "displayName": "Linux x86_64: the game on SDL 2, OpenGL and PhysX 3.4 (the 64-bit build)",
+      "generator": "Ninja",
+      "toolchainFile": "${sourceDir}/cmake/toolchain-clang-linux64.cmake",
+      "binaryDir": "${sourceDir}/build-native64",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "UT3_WITH_SDL2": "ON",
+        "UT3_WITH_GL": "ON",
+        "UT3_WITH_VKD3D": "ON"
       }
     },
     {
@@ -122,12 +146,20 @@
       "configurePreset": "windows-ref"
     },
     {
+      "name": "windows64",
+      "configurePreset": "windows64"
+    },
+    {
       "name": "native",
       "configurePreset": "native"
     },
     {
       "name": "native-ed",
       "configurePreset": "native-ed"
+    },
+    {
+      "name": "native64",
+      "configurePreset": "native64"
     },
     {
       "name": "wasm",
@@ -174,6 +206,19 @@
       ]
     },
     {
+      "name": "windows64",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "windows64"
+        },
+        {
+          "type": "build",
+          "name": "windows64"
+        }
+      ]
+    },
+    {
       "name": "native",
       "steps": [
         {
@@ -196,6 +241,19 @@
         {
           "type": "build",
           "name": "native-ed"
+        }
+      ]
+    },
+    {
+      "name": "native64",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "native64"
+        },
+        {
+          "type": "build",
+          "name": "native64"
         }
       ]
     },
