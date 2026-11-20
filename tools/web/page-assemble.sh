@@ -1,15 +1,14 @@
 #!/bin/bash
 # Assembles the UT3 page from the engine's page artifacts (build-wasm-perf/web, build-wasm/web for debugging and
 # build-wasm-ed/web, the editor, which the page loads with ?editor=1) and the front end working copy
-# (<work>/frontend, branch feat/ut3-target; target data in targets/ut3), without yarn. The game's files are staged
-# under <work>/web-assets/ut3: hard links to the install, copies of this repo's Engine folder and the compressed
-# packages stored again with Zstandard (tools/web/recompress-packages.py).
+# (<work>/frontend, branch feat/ut3-target; target data in targets/ut3), without yarn. The game's files are the game
+# folder tools/cook.py cooks from the install into <work>/web-assets/ut3 (hard links to what it does not change).
 #   page-assemble.sh            file and dependency manifests + glue bundles + Vite app + assemble serve-web-ut3
-#   page-assemble.sh stage      first remake the staging asset tree (web-assets/ut3) from the engine repo and the install
+#   page-assemble.sh stage      first cook the staging asset tree (web-assets/ut3) again
 #   page-assemble.sh assemble   only re-assemble (a new engine artifact, nothing else changed)
 #   page-assemble.sh manifest   the manifests, bundles and app again, then assemble (the staged files changed)
-#   page-assemble.sh auto       what a build needs: stage when the repo's Engine folder or the shader pair list
-#                               changed since the last staging, else re-assemble (tools/dev/build-all.sh ends so)
+#   page-assemble.sh auto       what a build needs: cook (only what changed), then the manifests when a file changed,
+#                               else re-assemble (tools/dev/build-all.sh ends so)
 # UT3_STAGE=<folder> and UT3_BOOT_ROOT=<folder> name another staging tree and another assembled root (a test page
 # beside the served one); UT3_STAGE_MAPS=<folder> adds that folder's files to the stage as custom maps
 # (UTGame/CookedPC/CustomMaps), for a page that has a mod map from its first load. Demos in <work>/bench-demos
@@ -25,14 +24,6 @@ ARTIFACT=${UT3_ARTIFACT:-$W/engine-ut3/build-wasm-perf/web}
 DEBUG_ARTIFACT=${UT3_DEBUG_ARTIFACT:-$W/engine-ut3/build-wasm/web}
 # The editor (preset wasm-ed) goes beside them too: the page's "launch the editor" link loads it.
 EDITOR_ARTIFACT=${UT3_EDITOR_ARTIFACT:-$W/engine-ut3/build-wasm-ed/web}
-# The editor's window layouts and pictures (wxRC, wxRes, EditorRes of the January 2008 drop, which this repo's
-# UnrealEd matches), staged under Binaries, where the editor reads them.
-DROP=${UT3_EPIC_DROP:-$W/epic-sources/ue3-2008-01-main-3717-utgame/UnrealEngine3}
-editor_files() {
-  rm -rf "$STAGE/Binaries"; mkdir -p "$STAGE/Binaries"
-  for d in wxRC wxRes EditorRes; do cp -r "$DROP/Binaries/$d" "$STAGE/Binaries/$d"; done
-  chmod -R u+w "$STAGE/Binaries"
-}
 OUT=${UT3_BOOT_ROOT:-$FE/serve-web-ut3}
 source "$W/env.sh"
 export HOME="$W/.native-home"; mkdir -p "$HOME"
@@ -43,60 +34,27 @@ PAIRS=${UT3_PAIRS:-$W/run/ut3-retail-linux2/UTGame/GLCache/ProgramPairs.bin}
 SHIPPED_SHADERS=${UT3_SHIPPED_SHADERS:-$W/web-shaders/ShippedShaderCache-PC-D3D-SM3.upk}
 DEMOS=${UT3_DEMOS:-$W/bench-demos}
 MODE=${1:-}
+# The game's files are a cooked game folder (tools/cook.py, BUILD.md "Cooking the game folder"): links to the
+# install's files it does not change, the packages stored with Zstandard, the movies as WebM, this repository's Engine
+# and Content folders, and the page's extras. A re-cook redoes only what changed, so "auto" always cooks, and makes
+# the manifests again only when a file changed (MANIFEST.sha256). A stage of before the cook (no .cook-files) is
+# made again from nothing.
+stage() {
+  [ ! -d "$STAGE" ] || [ -e "$STAGE/.cook-files" ] || rm -rf "$STAGE"
+  OPTS=(--in "$W/ut3-assets" --out "$STAGE" --link)
+  [ ! -e "$PAIRS" ] || OPTS+=(--program-pairs "$PAIRS")
+  [ ! -e "$SHIPPED_SHADERS" ] || OPTS+=(--shader-cache "$SHIPPED_SHADERS")
+  [ ! -d "$DEMOS" ] || OPTS+=(--demos "$DEMOS")
+  [ -z "${UT3_STAGE_MAPS:-}" ] || OPTS+=(--custom-maps "$UT3_STAGE_MAPS")
+  python3 "$W/engine-ut3/tools/cook.py" "${OPTS[@]}"
+}
 if [ "$MODE" = auto ]; then
-  MODE=assemble
-  [ -d "$STAGE/Engine" ] || MODE=stage
-  for d in Config Shaders Localization; do diff -rq "$W/engine-ut3/Engine/$d" "$STAGE/Engine/$d" > /dev/null 2>&1 || MODE=stage; done
-  [ ! -e "$PAIRS" ] || cmp -s "$PAIRS" "$STAGE/UTGame/GLCache/ShippedPairs.bin" || MODE=stage
-  [ ! -e "$SHIPPED_SHADERS" ] || cmp -s "$SHIPPED_SHADERS" "$STAGE/UTGame/CookedPC/ShippedShaderCache-PC-D3D-SM3.upk" || MODE=stage
-  # (a stage of before textures were read from their packages again: the files per texture go, the manifests follow)
-  [ ! -d "$STAGE/UTGame/SplitMips" ] || { rm -rf "$STAGE/UTGame/SplitMips"; [ "$MODE" = stage ] || MODE=manifest; }
-  for f in "$DEMOS"/*.demo; do [ ! -f "$f" ] || cmp -s "$f" "$STAGE/UTGame/Demos/$(basename "$f")" || MODE=stage; done
-  [ "$MODE" = stage ] || [ -d "$STAGE/Binaries/wxRC" ] || { editor_files; MODE=manifest; }
+  BEFORE=$(cat "$STAGE/MANIFEST.sha256" 2>/dev/null | sha256sum)
+  stage
+  if [ "$BEFORE" = "$(sha256sum < "$STAGE/MANIFEST.sha256")" ]; then MODE=assemble; else MODE=manifest; fi
   echo "page-assemble: $MODE"
-fi
-
-if [ "$MODE" = stage ]; then
-  A=$W/ut3-assets; E=$W/engine-ut3
-  # What follows from the install alone and takes minutes to make is kept across a restaging: the packages stored
-  # with Zstandard (below).
-  KEPT=$STAGE.kept; rm -rf "$KEPT"; mkdir -p "$KEPT"
-  [ ! -d "$STAGE/UTGame/CookedPC" ] || mv "$STAGE/UTGame/CookedPC" "$KEPT/CookedPC"
-  rm -rf "$STAGE"; mkdir -p "$STAGE/Engine" "$STAGE/UTGame/Config"
-  # Engine/: ours, real copies (small files the engine may write beside).
-  for d in Config Shaders Localization; do cp -r "$E/Engine/$d" "$STAGE/Engine/$d"; done
-  editor_files
-  # UTGame/Config and Localization: copies of the install's.
-  cp "$A"/UTGame/Config/*.ini "$STAGE/UTGame/Config/"; chmod 644 "$STAGE"/UTGame/Config/*.ini
-  cp -r "$A/UTGame/Localization" "$STAGE/UTGame/Localization"; chmod -R u+w "$STAGE/UTGame/Localization"
-  # UTGame/Movies: the movies as VP9 and Opus in WebM, with their subtitle timings (tools/web/transcode-movies.sh
-  # makes them once in <work>/web-movies; hard links). Without them the page plays no movie.
-  if [ -d "$W/web-movies" ]; then
-    mkdir -p "$STAGE/UTGame/Movies"
-    for f in "$W"/web-movies/*.webm; do [ -f "$f" ] && ln "$f" "$STAGE/UTGame/Movies/"; done
-    for f in "$W"/web-movies/*.txt; do [ -f "$f" ] && cp "$f" "$STAGE/UTGame/Movies/"; done
-  fi
-  # UTGame/CookedPC: one hard link per file of the install (never written through), without the Direct3D 10 cache.
-  cp -al "$A/UTGame/CookedPC" "$STAGE/UTGame/CookedPC"
-  rm -f "$STAGE/UTGame/CookedPC/RefShaderCache-PC-D3D-SM4.upk"
-  # The shader pairs play is known to draw with (tools/dev/pairs-census.sh grows the list): the renderer links
-  # them while a level loads instead of at their first draw. Under two names: the list a visitor's own play
-  # grows and the page keeps for them, and the list that only ever comes from here (a returning visitor's kept
-  # list is older than a newer build's).
-  [ -e "$PAIRS" ] && { mkdir -p "$STAGE/UTGame/GLCache"; cp "$PAIRS" "$STAGE/UTGame/GLCache/ProgramPairs.bin"; cp "$PAIRS" "$STAGE/UTGame/GLCache/ShippedPairs.bin"; }
-  [ -e "$SHIPPED_SHADERS" ] && cp "$SHIPPED_SHADERS" "$STAGE/UTGame/CookedPC/ShippedShaderCache-PC-D3D-SM3.upk"
-  if [ -n "${UT3_STAGE_MAPS:-}" ]; then
-    mkdir -p "$STAGE/UTGame/CookedPC/CustomMaps"
-    for f in "$UT3_STAGE_MAPS"/*; do [ -f "$f" ] && cp "$(readlink -f "$f")" "$STAGE/UTGame/CookedPC/CustomMaps/"; done
-  fi
-  for f in "$DEMOS"/*.demo; do [ -f "$f" ] && { mkdir -p "$STAGE/UTGame/Demos"; cp "$f" "$STAGE/UTGame/Demos/"; }; done
-  # The one package the install lacks: a real copy.
-  cp "$(readlink -f "$W/run/ut3-retail-linux/UTGame/CookedPC/OnlineSubsystemPC.u")" "$STAGE/UTGame/CookedPC/OnlineSubsystemPC.u"
-  # The packages stored as compressed chunks (maps, script and startup packages, characters) get Zstandard where
-  # the install has LZO: a quarter smaller, in the transfer and in what a page keeps. The files become the
-  # stage's own; the install's stay as they are.
-  python3 "$E/tools/web/recompress-packages.py" "$STAGE/UTGame" --reuse "$KEPT/CookedPC"
-  rm -rf "$KEPT"
+elif [ "$MODE" = stage ]; then
+  stage
 fi
 
 cd "$FE"

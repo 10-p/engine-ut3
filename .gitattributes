@@ -1,2 +1,9 @@
 # The engine keys compiled shaders on a CRC of the shader source bytes: never normalise them.
 *.usf -text
+
+# The files tools/cook.py adds to every game folder (the editors' layouts and pictures, our script package, the shader
+# pair list) keep their bytes.
+Content/** -text
+# Windows batch files keep their CRLF line ends.
+*.cmd -text
+*.bat -text

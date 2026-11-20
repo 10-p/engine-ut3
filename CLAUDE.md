@@ -70,7 +70,8 @@ Read `README.md`, `BUILD.md` and `docs/porting/PLAN.md` first.
 - A Unix build with UnrealEd has one program-wide `operator new` (`Core/Src/UnOperatorNew.cpp`) and leaves
   `SIGCHLD` to the toolkit in editor mode; the toolkit is built without RTTI and with its own libpng and zlib.
   Do not undo any of the four: each was a crash (`docs/porting/LOG.md`, "UnrealEd on Linux").
-- Game content, binaries and build trees are never committed. Vendored libraries go in `Thirdparty/`.
+- Game content, binaries and build trees are never committed. Vendored libraries go in `Thirdparty/`. The one
+  exception is `Content/`, the files every cooked game folder adds to the install (`Content/README.md`).
 
 ## Running
 

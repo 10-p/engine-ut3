@@ -1,0 +1,876 @@
+#!/usr/bin/env python3
+"""cook.py: cook the game folder the engine runs from (every build: Windows, Linux and the page), out of an installed
+Unreal Tournament 3 patched to 2.1.
+
+  cook.py --in <UT3 folder> --out <dir> [--jobs N] [--skip packages,movies] [--link]
+  cook.py --check [--in <UT3 folder>]   a dry run of the tools (and the input's checks), nothing written
+  cook.py --ask [--in <UT3 folder>]     checks the tools, then asks for the folders not given
+  cook.cmd [<options> | <UT3 folder>]   Windows: runs cook.py with Python 3.8+ from PATH, with the options, or with
+                                        --ask (and the folder dropped on it)
+
+Input: the game's folder as installed (Steam, the DVD, the Black edition) and patched to 2.1, with or without the Titan
+Pack: Engine/ and UTGame/ (CookedPC, Config, Localization, Movies, Splash). It is only read.
+
+Standalone: Python 3.8 or newer with Zstandard (Python 3.14 and newer have it; older ones: pip install zstandard), the
+scripts beside this one, the repository they are in (its Engine/ and Content/ folders), and ffmpeg with
+ffprobe, with Bink decoding and the libvpx-vp9 and libopus encoders, for the movies. LZO is read by python-lzo or
+the system's liblzo2 when there is one, else by the cook's own decoder.
+
+Steps
+  1. tools: Python, Zstandard, the LZO decoder, the scripts beside this one and the repository's folders, ffmpeg and
+     ffprobe (each encoder tried on a generated picture and sound). What is missing is listed with how to get it.
+  2. input: recognised and its version checked (2.1: engine version 3809); ffmpeg tried on its smallest movie; the
+     space the output needs.
+  3. files: Engine/Config, Shaders and Localization from the repository (the engine's own, not the install's),
+     Engine/Stats, UTGame/Config/*.ini, UTGame/Localization and UTGame/Splash from the install, and the repository's
+     Content/ folder, which holds what every game folder adds to the install, at the place it goes
+     (Content/README.md): the editors' window layouts and pictures (Binaries/wxRC, wxRes, EditorRes), our script
+     package UTGame/CookedPC/OnlineSubsystemPC.u (every game folder must carry the same one) and the OpenGL
+     renderer's shader pair list (UTGame/GLCache/ProgramPairs.bin, also as ShippedPairs.bin).
+  4. packages and movies, --jobs at once, each on one processor (cookjobs.py), the longest first:
+     - UTGame/CookedPC: every package; one stored as LZO chunks (maps, script, startup and character packages) is
+       stored again with Zstandard, level 19, the package once loaded unchanged byte for byte and read back before it
+       is kept (cookpackages.py); the others are copied. The Direct3D 10 shader cache is left out (no build has that
+       renderer).
+     - UTGame/Movies: each Bink movie as VP9 and Opus in WebM, every sound track kept (the native builds play Bink
+       too; the page plays only WebM), with the subtitle timings (*.txt).
+  5. COOK.txt (what was cooked from what, with which tools) and MANIFEST.sha256.
+
+The output folder is created, or must be one cook.py made: it keeps what it wrote in .cook-files, with the size and
+time of each file's source. A re-cook does again only what changed (its source, or how it is made) and removes the
+files it no longer writes; it leaves everything else (the engine's own inis, logs, saves) alone. An interrupted cook
+keeps what it finished: running it again goes on from there. Each step's full log is in <out>/.cook-logs/.
+
+  --jobs N              how many packages and movies are converted at once, each on one processor (default: the
+                        processors less one)
+  --skip packages,movies  leave those steps out (an earlier cook's files stay)
+  --link                hard links instead of copies for the files the cook does not change (the install's then
+                        are the output's: editing one edits the other; the cook itself replaces, never writes into)
+  --level N             the Zstandard level (default 19)
+  --shader-cache FILE   a shader cache of mods' materials (ShippedShaderCache-PC-D3D-SM3.upk, made under Windows by
+                        tools/dev/shader-pass.sh), put into UTGame/CookedPC: the engine reads it for a map or mod
+                        whose materials retail's cache lacks
+  --program-pairs FILE  another shader pair list than the repository's (Content/UTGame/GLCache/ProgramPairs.bin)
+  --custom-maps DIR     maps of one's own, cooked like the game's packages into UTGame/CookedPC/CustomMaps
+  --demos DIR           recorded demos (*.demo) into UTGame/Demos
+"""
+
+import argparse
+import concurrent.futures
+import datetime
+import errno
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+
+try:
+    import cookprogress
+    import cookjobs
+    import cookpackages
+except ImportError as ex:
+    sys.exit('cook.py: %s: the scripts beside it (cookjobs.py, cookpackages.py, cookprogress.py) are missing' % ex)
+
+RECORD_VERSION = 1
+# Retail 2.1's packages carry engine version 3809 (2.0: 3601; the DVD's 1.0: 3487, which some 2.1 maps still carry).
+RETAIL_ENGINE = 3809
+SCRIPT_PACKAGES = ('Core.u', 'Engine.u', 'GameFramework.u', 'UTGame.u', 'UTGameContent.u', 'IpDrv.u')
+# What no build of this engine reads.
+LEFT_OUT = ('RefShaderCache-PC-D3D-SM4.upk',)
+PACKAGE_EXT = ('.u', '.upk', '.ut3', '.umap')
+# The repository's folders the cook takes: Engine/'s, and Content/, which mirrors the game folder.
+REPO_ENGINE = ('Config', 'Shaders', 'Localization')
+CONTENT = os.path.join(REPO, 'Content')
+CONTENT_NEEDS = ('Binaries/wxRC', 'Binaries/wxRes', 'Binaries/EditorRes', 'UTGame/CookedPC/OnlineSubsystemPC.u',
+                 'UTGame/GLCache/ProgramPairs.bin')
+PAIRS = 'UTGame/GLCache/ProgramPairs.bin'
+
+FFMPEG_NEEDS = [('decoder', 'binkvideo', 'the Bink movies\' pictures'),
+                ('decoder', 'binkaudio_dct', 'the Bink movies\' sound'),
+                ('demuxer', 'bink', 'the Bink movies'),
+                ('encoder', 'libvpx-vp9', 'VP9 pictures'),
+                ('encoder', 'libopus', 'Opus sound'),
+                ('muxer', 'webm', 'the WebM files')]
+
+
+class CookError(Exception):
+    pass
+
+
+class Tee:
+    """The console and the cook's log, written together."""
+
+    def __init__(self, stream):
+        self.stream, self.log = stream, None
+
+    def write(self, text):
+        self.stream.write(text)
+        if self.log:
+            self.log.write(text)
+
+    def flush(self):
+        self.stream.flush()
+        if self.log:
+            self.log.flush()
+
+    def reconfigure(self, **kw):
+        if hasattr(self.stream, 'reconfigure'):
+            self.stream.reconfigure(**kw)
+
+
+def say(msg=''):
+    print(msg, flush=True)
+
+
+class Stages:
+    TITLES = ('tools', 'input', 'files', 'packages and movies', 'COOK.txt, MANIFEST.sha256')
+
+    def __init__(self):
+        self.n, self.since, self.t0 = 0, None, time.time()
+
+    def start(self, n, note=''):
+        self.end()
+        self.n, self.since = n, time.time()
+        say('stage %d of %d: %s%s' % (n, len(self.TITLES), self.TITLES[n - 1], note))
+
+    def end(self):
+        if self.since is not None:
+            say('  stage %d of %d done in %s' % (self.n, len(self.TITLES),
+                                                  cookprogress.duration(time.time() - self.since)))
+            self.since = None
+
+    def total(self):
+        return cookprogress.duration(time.time() - self.t0)
+
+
+STAGES = Stages()
+# The progress lines are the console's own here: indented, without the prefix the step tools of other cooks use.
+cookprogress.PREFIX = '  '
+
+
+# ------------------------------------------------------------------------------------------------------------
+# Help with the system
+# ------------------------------------------------------------------------------------------------------------
+
+def distro():
+    """'debian', 'fedora', 'arch', 'suse', 'macos', 'windows' or ''."""
+    if sys.platform == 'darwin':
+        return 'macos'
+    if sys.platform.startswith(('win', 'cygwin', 'msys')):
+        return 'windows'
+    try:
+        text = open('/etc/os-release').read().lower()
+    except OSError:
+        return ''
+    ids = ' '.join(l.split('=', 1)[1].strip('"') for l in text.splitlines() if l.startswith(('id=', 'id_like=')))
+    for name, keys in (('debian', ('debian', 'ubuntu')), ('fedora', ('fedora', 'rhel')), ('arch', ('arch',)),
+                       ('suse', ('suse',))):
+        if any(k in ids.split() for k in keys):
+            return name
+    return ''
+
+
+def install_hint(debian=(), fedora=(), arch=(), suse=(), macos=(), windows=''):
+    d = distro()
+    if d == 'windows':
+        return windows or 'see the tool\'s website'
+    cmd = {'debian': ('sudo apt install', debian), 'fedora': ('sudo dnf install', fedora),
+           'arch': ('sudo pacman -S', arch), 'suse': ('sudo zypper install', suse),
+           'macos': ('brew install', macos)}.get(d)
+    if cmd and cmd[1]:
+        return '%s %s' % (cmd[0], ' '.join(cmd[1]))
+    return 'Debian/Ubuntu: sudo apt install %s; Fedora: sudo dnf install %s; Arch: sudo pacman -S %s' % (
+        ' '.join(debian), ' '.join(fedora), ' '.join(arch))
+
+
+def ffmpeg_hint():
+    return install_hint(['ffmpeg'], ['ffmpeg (RPM Fusion)'], ['ffmpeg'], ['ffmpeg-7 (Packman)'], ['ffmpeg'],
+                        'winget install Gyan.FFmpeg, or a full ffmpeg build from https://ffmpeg.org/download.html with '
+                        'ffmpeg.exe and ffprobe.exe on PATH; then open a new window')
+
+
+def pip_hint(module):
+    py = 'py -3' if distro() == 'windows' else sys.executable or 'python3'
+    return '%s -m pip install %s' % (py, module)
+
+
+def os_error_help(ex):
+    msg = str(ex.strerror or ex)
+    if ex.filename2:
+        msg += ': %s -> %s' % (ex.filename, ex.filename2)
+    elif ex.filename:
+        msg += ': %s' % ex.filename
+    win = getattr(ex, 'winerror', None)
+    tips = []
+    if win in (32, 33):
+        tips = ['another program has the file open: close the game, the editor and any Explorer window showing the '
+                'folder, then run the cook again']
+    elif isinstance(ex, PermissionError):
+        tips = ['the output folder has to be one you can write to (not under C:\\Program Files)',
+                'an antivirus can hold a file it is scanning: run the cook again']
+    elif ex.errno == errno.ENOSPC or win in (39, 112):
+        tips = ['the disk is full: the cooked folder takes about 7 GB']
+    elif ex.errno == errno.ENAMETOOLONG or win == 206:
+        tips = ['the path is too long for Windows: use a short folder such as C:\\UT3']
+    return msg + ''.join('\n  - ' + t for t in tips)
+
+
+# ------------------------------------------------------------------------------------------------------------
+# Tools
+# ------------------------------------------------------------------------------------------------------------
+
+def ffmpeg_features(kind):
+    flag = {'encoder': '-encoders', 'decoder': '-decoders', 'demuxer': '-demuxers', 'muxer': '-muxers'}[kind]
+    r = subprocess.run(['ffmpeg', '-hide_banner', flag], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    names = set()
+    for line in r.stdout.decode('latin-1').splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] != '--' and not parts[0].endswith('='):
+            names.update(parts[1].split(','))
+    return names
+
+
+def ffmpeg_try(tmp):
+    """Encodes a generated picture and sound as the movies are encoded and reads it back: None, or what failed."""
+    out = os.path.join(tmp, 'try.webm')
+    r = subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-f', 'lavfi', '-i',
+                        'testsrc=size=64x64:rate=10', '-f', 'lavfi', '-i', 'sine=r=48000', '-t', '0.5', '-map', '0:v',
+                        '-map', '1:a'] + cookjobs.MOVIE_VIDEO + cookjobs.MOVIE_AUDIO + ['-f', 'webm', out],
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if r.returncode or not os.path.isfile(out):
+        err = (r.stdout.decode('latin-1').strip().splitlines() or ['?'])[-1]
+        return None if 'lavfi' in err else 'ffmpeg could not encode a WebM: %s' % err
+    try:
+        got = [c for _, c in cookjobs.probe_streams('ffprobe', out)]
+    except RuntimeError as ex:
+        return str(ex)
+    return None if got == ['vp9', 'opus'] else 'ffprobe read %s back, not vp9 and opus' % (' '.join(got) or 'nothing')
+
+
+def check_tools(args):
+    """A dry run of what the cook uses. Returns the problems: (what is missing, what for, how to get it)."""
+    problems = []
+    if sys.version_info < (3, 8):
+        problems.append(('Python 3.8 or newer (this is %s)' % platform.python_version(), 'every step',
+                         install_hint(['python3'], ['python3'], ['python'], ['python3'], ['python'],
+                                      'https://www.python.org/downloads/ (tick "Add python.exe to PATH")')))
+    if 'packages' not in args.skip and cookpackages.zstd_binding() is None:
+        problems.append(('Zstandard for Python', 'the packages', '%s (or Python 3.14 or newer, which has it)'
+                         % pip_hint('zstandard')))
+    for d in ('Engine/' + e for e in REPO_ENGINE):
+        if not os.path.isdir(os.path.join(REPO, *d.split('/'))):
+            problems.append(('the repository\'s %s' % d, 'the engine\'s inis, shaders and text',
+                             'cook.py run from its place in the engine-ut3 repository (tools/)'))
+    for d in CONTENT_NEEDS:
+        if not os.path.exists(os.path.join(CONTENT, *d.split('/'))):
+            problems.append(('the repository\'s Content/%s' % d, 'the game folder', 'the whole repository checked out'))
+    for opt, path in (('--shader-cache', args.shader_cache), ('--program-pairs', args.program_pairs)):
+        if path and not os.path.isfile(path):
+            problems.append(('%s %s' % (opt, path), 'what was asked', 'the right file'))
+    for opt, path in (('--custom-maps', args.custom_maps), ('--demos', args.demos)):
+        if path and not os.path.isdir(path):
+            problems.append(('%s %s' % (opt, path), 'what was asked', 'the right folder'))
+    if 'movies' not in args.skip:
+        if not shutil.which('ffmpeg') or not shutil.which('ffprobe'):
+            problems.append(('ffmpeg and ffprobe', 'the movies (or --skip movies)', ffmpeg_hint()))
+        else:
+            have = {k: ffmpeg_features(k) for k in ('encoder', 'decoder', 'demuxer', 'muxer')}
+            for kind, name, why in FFMPEG_NEEDS:
+                if name not in have[kind]:
+                    problems.append(('ffmpeg\'s %s %s' % (kind, name), why, 'an ffmpeg build with it: ' +
+                                     ffmpeg_hint()))
+            if not problems:
+                tmp = tempfile.mkdtemp(prefix='ut3-cook-')
+                try:
+                    err = ffmpeg_try(tmp)
+                finally:
+                    shutil.rmtree(tmp, ignore_errors=True)
+                if err:
+                    problems.append(('an ffmpeg that encodes VP9 and Opus into WebM (%s)' % err, 'the movies',
+                                     ffmpeg_hint()))
+    return problems
+
+
+def tools_line(args):
+    z = cookpackages.zstd_binding()
+    parts = ['Python %s' % platform.python_version(),
+             'Zstandard: %s' % (z[0] if z else 'none'),
+             'LZO: %s' % cookpackages.lzo_decoders()[0][0]]
+    if 'movies' not in args.skip and shutil.which('ffmpeg'):
+        v = subprocess.run(['ffmpeg', '-version'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        parts.append((v.stdout.decode('latin-1').splitlines() or ['ffmpeg'])[0].split(' Copyright')[0])
+    return ', '.join(parts)
+
+
+# ------------------------------------------------------------------------------------------------------------
+# Input
+# ------------------------------------------------------------------------------------------------------------
+
+def find_ci(root, rel):
+    """The path of rel below root, matched case-insensitively, or None."""
+    cur = root
+    for part in rel.split('/'):
+        if os.path.exists(os.path.join(cur, part)):
+            cur = os.path.join(cur, part)
+            continue
+        try:
+            match = [e for e in os.listdir(cur) if e.lower() == part.lower()]
+        except OSError:
+            return None
+        if not match:
+            return None
+        cur = os.path.join(cur, match[0])
+    return cur
+
+
+def walk_files(top):
+    """(path, path below top with '/') of every file below top, sorted."""
+    out = []
+    for dirpath, dirs, files in os.walk(top):
+        dirs.sort()
+        for f in sorted(files):
+            p = os.path.join(dirpath, f)
+            out.append((p, os.path.relpath(p, top).replace(os.sep, '/')))
+    return out
+
+
+def check_input(args):
+    """The input's problems, and what the cook notes of it."""
+    src = os.path.abspath(args.input)
+    problems, notes = [], []
+    cooked = find_ci(src, 'UTGame/CookedPC')
+    if not cooked:
+        return ['%s has no UTGame/CookedPC: give the folder UT3 is installed in (the one holding Binaries, Engine and '
+                'UTGame)' % src], notes
+    missing = [p for p in SCRIPT_PACKAGES if not find_ci(cooked, p)]
+    if missing:
+        problems.append('UTGame/CookedPC lacks %s: the install is not complete' % ', '.join(missing))
+        return problems, notes
+    v = cookpackages.package_engine_version(find_ci(cooked, 'UTGame.u'))
+    if not v:
+        problems.append('UTGame/CookedPC/UTGame.u is not a package this cook reads')
+    elif v[1] < RETAIL_ENGINE:
+        problems.append('the install is not patched to 2.1 (its UTGame.u is of engine version %d, 2.1\'s is %d): '
+                        'install patch 2.1 (Steam installs have it), then cook again' % (v[1], RETAIL_ENGINE))
+    elif v[1] > RETAIL_ENGINE:
+        notes.append('UTGame.u is of engine version %d, newer than 2.1\'s %d: cooked as it is' % (v[1], RETAIL_ENGINE))
+    else:
+        notes.append('version: 2.1 (engine version %d)' % v[1])
+    titan = find_ci(cooked, 'UT3Gold.u') and find_ci(cooked, 'UT3G')
+    notes.append('Titan Pack: %s' % ('yes' if titan else 'no (the game runs without it)'))
+    for rel in ('UTGame/Config', 'UTGame/Localization/INT'):
+        if not find_ci(src, rel):
+            problems.append('%s has no %s' % (src, rel))
+    movies = find_ci(src, 'UTGame/Movies')
+    biks = [p for p, r in walk_files(movies) if r.lower().endswith('.bik')] if movies else []
+    if not biks and 'movies' not in args.skip:
+        notes.append('no movies (UTGame/Movies/*.bik): the game plays none')
+    out = os.path.abspath(args.out) if args.out else None
+    if out and (out == src or out.startswith(src + os.sep)):
+        problems.append('the output folder is inside the install: give another one')
+    return problems, notes
+
+
+def try_movie(args):
+    """ffmpeg reads the smallest movie: None, or why not."""
+    movies = find_ci(os.path.abspath(args.input), 'UTGame/Movies')
+    biks = sorted((os.path.getsize(p), p) for p, r in walk_files(movies) if r.lower().endswith('.bik')) \
+        if movies else []
+    if not biks:
+        return None
+    r = subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-nostdin', '-threads', '1', '-i', biks[0][1],
+                        '-t', '1', '-map', '0', '-f', 'null', '-'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if r.returncode:
+        return (r.stdout.decode('latin-1').strip().splitlines() or ['?'])[-1]
+    return None
+
+
+# ------------------------------------------------------------------------------------------------------------
+# Output
+# ------------------------------------------------------------------------------------------------------------
+
+def output_problem(path):
+    p = os.path.abspath(path)
+    if os.path.isdir(p) and os.listdir(p) and not os.path.isfile(os.path.join(p, '.cook-files')):
+        return '%s holds other files: give a new or empty folder, or one the cook made before' % p
+    try:
+        os.makedirs(p, exist_ok=True)
+        test = os.path.join(p, '.cook-write-test')
+        with open(test, 'w') as f:
+            f.write('cook')
+        os.remove(test)
+    except OSError as ex:
+        return os_error_help(ex)
+    return None
+
+
+class Output:
+    """The output folder, what the previous cook wrote in it (.cook-files) and what this one writes."""
+
+    def __init__(self, path):
+        self.path = path
+        self.list_path = os.path.join(path, '.cook-files')
+        self.logs = os.path.join(path, '.cook-logs')
+        self.old = {}
+        self.new = {}
+
+    def open(self):
+        err = output_problem(self.path)
+        if err:
+            raise CookError(err)
+        if os.path.isfile(self.list_path):
+            try:
+                with open(self.list_path) as f:
+                    data = json.load(f)
+                if data.get('version') == RECORD_VERSION:
+                    self.old = data.get('files', {})
+            except (ValueError, OSError):
+                self.old = {}
+        shutil.rmtree(self.logs, ignore_errors=True)
+        os.makedirs(self.logs)
+        # What an interrupted cook left half written.
+        for p, _ in walk_files(self.path):
+            if p.endswith('.cook-part'):
+                os.remove(p)
+
+    def abs(self, rel):
+        return os.path.join(self.path, *rel.split('/'))
+
+    def log(self, step):
+        return open(os.path.join(self.logs, step + '.log'), 'a', encoding='utf-8', newline='\n')
+
+    def current(self, rel, source, recipe):
+        """The previous cook's record of rel when it was made from this source in this way and is still there."""
+        old = self.old.get(rel)
+        if not old or old.get('source') != source or old.get('recipe') != recipe:
+            return None
+        try:
+            st = os.stat(self.abs(rel))
+        except OSError:
+            return None
+        if st.st_size != old.get('size') or int(st.st_mtime) != old.get('mtime'):
+            return None
+        return old
+
+    def keep(self, prefixes):
+        """Keeps the previous cook's files below these folders (a skipped step)."""
+        for rel, rec in self.old.items():
+            if rel.startswith(prefixes) and rel not in self.new and os.path.isfile(self.abs(rel)):
+                self.new[rel] = rec
+
+    def save(self, finished):
+        """Writes .cook-files: this cook's files, and with finished=False (an interrupted or failed cook) the previous
+        cook's too, which a next run may still use; finished removes the files the cook no longer writes."""
+        files = dict(self.new)
+        if finished:
+            for rel in sorted(set(self.old) - set(self.new)):
+                p = self.abs(rel)
+                if os.path.isfile(p):
+                    os.remove(p)
+            self.prune()
+        else:
+            for rel, rec in self.old.items():
+                files.setdefault(rel, rec)
+        part = self.list_path + '.cook-part'
+        with open(part, 'w', newline='\n') as f:
+            json.dump({'version': RECORD_VERSION, 'files': files}, f, indent=0, sort_keys=True)
+        os.replace(part, self.list_path)
+
+    def prune(self):
+        """Removes the folders left empty by removed files."""
+        for dirpath, dirs, files in sorted(os.walk(self.path), key=lambda e: -len(e[0])):
+            if dirpath != self.path and not os.listdir(dirpath) and not dirpath.startswith(self.logs):
+                try:
+                    os.rmdir(dirpath)
+                except OSError:
+                    pass
+
+
+# ------------------------------------------------------------------------------------------------------------
+# The cook's work
+# ------------------------------------------------------------------------------------------------------------
+
+class Job:
+    def __init__(self, kind, src, rel, source, recipe, opts, cost):
+        self.kind, self.src, self.rel, self.source, self.recipe, self.opts, self.cost = \
+            kind, src, rel, source, recipe, opts, cost
+
+
+def plan(args, out):
+    """Every file of the game folder as a job, by stage: (files, converted)."""
+    src = os.path.abspath(args.input)
+    files, conv = [], []
+    link = bool(args.link)
+    copy_recipe = 'link' if link else 'copy'
+
+    def add(lst, kind, path, rel, recipe, cost, opts=None, origin='in'):
+        if origin == 'in':
+            source = 'in:' + os.path.relpath(path, src).replace(os.sep, '/')
+        elif origin == 'repo':
+            source = 'repo:' + os.path.relpath(path, REPO).replace(os.sep, '/')
+        else:
+            source = 'file:' + os.path.abspath(path)
+        st = os.stat(path)
+        source += ':%d:%d' % (st.st_size, int(st.st_mtime))
+        o = {'link': link and origin != 'repo'}
+        o.update(opts or {})
+        lst.append(Job(kind, path, rel, source, recipe, o, cost))
+
+    # Stage 3: the small files.
+    for d in REPO_ENGINE:
+        for p, r in walk_files(os.path.join(REPO, 'Engine', d)):
+            add(files, 'copy', p, 'Engine/%s/%s' % (d, r), 'copy', 0, origin='repo')
+    for p, r in walk_files(CONTENT):
+        if r == 'README.md':
+            continue
+        if r == PAIRS and args.program_pairs:
+            p = args.program_pairs
+        add(files, 'copy', p, r, 'copy', 0, origin='file' if p == args.program_pairs else 'repo')
+        if r == PAIRS:
+            # (the list a player's own play grows and the page keeps for them, and the list that only ever comes
+            # from the cook: a returning visitor's kept list is older than a newer build's)
+            add(files, 'copy', p, 'UTGame/GLCache/ShippedPairs.bin', 'copy', 0,
+                origin='file' if p == args.program_pairs else 'repo')
+    stats = find_ci(src, 'Engine/Stats')
+    if stats:
+        for p, r in walk_files(stats):
+            add(files, 'copy', p, 'Engine/Stats/' + r, 'copy', 0, {'link': False})
+    config = find_ci(src, 'UTGame/Config')
+    for f in sorted(os.listdir(config)):
+        if f.lower().endswith('.ini'):
+            add(files, 'copy', os.path.join(config, f), 'UTGame/Config/' + f, 'copy', 0, {'link': False})
+    for sub in ('Localization', 'Splash'):
+        d = find_ci(src, 'UTGame/' + sub)
+        if d:
+            for p, r in walk_files(d):
+                add(files, 'copy', p, 'UTGame/%s/%s' % (sub, r), 'copy', 0, {'link': False})
+    if args.demos:
+        for p, r in walk_files(args.demos):
+            if r.lower().endswith('.demo') and '/' not in r:
+                add(files, 'copy', p, 'UTGame/Demos/' + r, 'copy', 0, origin='file')
+
+    # Stage 4: the packages and the movies.
+    if 'packages' not in args.skip:
+        recipe = 'zstd-%d' % args.level
+        opts = {'level': args.level}
+        cooked = find_ci(src, 'UTGame/CookedPC')
+        for p, r in walk_files(cooked):
+            if r.split('/')[-1] in LEFT_OUT or os.path.exists(os.path.join(CONTENT, 'UTGame', 'CookedPC', *r.split('/'))):
+                continue        # (what no build reads, and what Content/ replaces)
+            size = os.path.getsize(p)
+            if r.lower().endswith(PACKAGE_EXT):
+                add(conv, 'package', p, 'UTGame/CookedPC/' + r, recipe, size, opts)
+            else:
+                add(conv, 'copy', p, 'UTGame/CookedPC/' + r, copy_recipe, size // 20)
+        if args.shader_cache:
+            add(conv, 'copy', args.shader_cache, 'UTGame/CookedPC/ShippedShaderCache-PC-D3D-SM3.upk', 'copy', 0,
+                origin='file')
+        if args.custom_maps:
+            for p, r in walk_files(args.custom_maps):
+                if '/' not in r:
+                    add(conv, 'package', p, 'UTGame/CookedPC/CustomMaps/' + r, recipe, os.path.getsize(p), opts,
+                        origin='file')
+    if 'movies' not in args.skip:
+        movies = find_ci(src, 'UTGame/Movies')
+        for p, r in walk_files(movies) if movies else []:
+            low = r.lower()
+            if low.endswith('.bik'):
+                # (VP9 at this quality takes far longer per byte than Zstandard: the movies start first)
+                add(conv, 'movie', p, 'UTGame/Movies/' + r[:-4] + '.webm', cookjobs.MOVIE_RECIPE,
+                    os.path.getsize(p) * 40, {'ffmpeg': shutil.which('ffmpeg'), 'ffprobe': shutil.which('ffprobe')})
+            elif low.endswith('.txt'):
+                add(files, 'copy', p, 'UTGame/Movies/' + r, 'copy', 0, {'link': False})
+    return files, conv
+
+
+def space_problem(args, out, conv):
+    """Whether the disk has room for what this cook writes anew."""
+    need = 0
+    for j in conv:
+        if out.current(j.rel, j.source, j.recipe):
+            continue
+        size = os.path.getsize(j.src)
+        if j.kind == 'movie':
+            need += size // 3
+        elif not j.opts.get('link') or j.kind == 'package':
+            need += size
+    need += 64 << 20
+    free = shutil.disk_usage(out.path).free
+    if free < need:
+        return 'the output\'s disk has %.1f GB free, the cook needs about %.1f GB' % (free / 1e9, need / 1e9)
+    return None
+
+
+def run_files(out, jobs, log):
+    """Stage 3, in this process: small copies."""
+    done = 0
+    for j in jobs:
+        rec = out.current(j.rel, j.source, j.recipe)
+        if rec is None:
+            _, res, _ = cookjobs.work((j.kind, j.src, out.abs(j.rel), j.opts))
+            rec = {'source': j.source, 'recipe': j.recipe, 'size': res['size'], 'mtime': res['mtime'],
+                   'sha256': res['sha256']}
+            done += 1
+        out.new[j.rel] = rec
+    say('  %d files, %d of them new or changed' % (len(jobs), done))
+    log.write('files: %d, %d new or changed\n' % (len(jobs), done))
+
+
+def size_text(n):
+    """'512 KB', '3.4 MB'."""
+    return '%d KB' % max(1, round(n / 1024)) if n < 1048576 else '%.1f MB' % (n / 1048576)
+
+
+def run_conversions(args, out, jobs, log):
+    """Stage 4: the packages and movies, --jobs at once in worker processes, the costliest first. Returns the
+    failures."""
+    todo, kept = [], 0
+    for j in jobs:
+        rec = out.current(j.rel, j.source, j.recipe)
+        if rec is None:
+            todo.append(j)
+        else:
+            out.new[j.rel] = rec
+            kept += 1
+    if kept:
+        say('  %d of %d files are as an earlier cook made them' % (kept, len(jobs)))
+    todo.sort(key=lambda j: -j.cost)
+    counts = {k: cookprogress.Count(k, sum(1 for j in todo if j.kind == k)) for k in ('package', 'movie', 'copy')}
+    names = {'package': 'package', 'movie': 'movie', 'copy': 'file'}
+    for k, c in counts.items():
+        c.what = names[k]
+    failures = []
+    stats = {'package': [0, 0, 0], 'movie': [0, 0, 0], 'copy': [0, 0, 0]}   # count, bytes before, bytes after
+    packages_log = out.log('packages')
+    logs = {'package': packages_log, 'movie': out.log('movies'), 'copy': packages_log}
+    pool = concurrent.futures.ProcessPoolExecutor(max_workers=args.jobs)
+    running = {}
+    pending = list(todo)
+    try:
+        while pending or running:
+            while pending and len(running) < args.jobs:
+                j = pending.pop(0)
+                counts[j.kind].start(j.rel)
+                running[pool.submit(cookjobs.work, (j.kind, j.src, out.abs(j.rel), j.opts))] = j
+            done, _ = concurrent.futures.wait(running, return_when=concurrent.futures.FIRST_COMPLETED)
+            for fut in done:
+                j = running.pop(fut)
+                try:
+                    _, res, secs = fut.result()
+                except Exception as ex:
+                    failures.append((j.rel, str(ex)))
+                    logs[j.kind].write('%s: FAILED: %s\n' % (j.rel, ex))
+                    cookprogress.line('FAILED %s: %s' % (j.rel, ex))
+                    continue
+                out.new[j.rel] = {'source': j.source, 'recipe': j.recipe, 'size': res['size'], 'mtime': res['mtime'],
+                                  'sha256': res['sha256']}
+                before = os.path.getsize(j.src)
+                s = stats[j.kind]
+                s[0] += 1
+                s[1] += before
+                s[2] += res['size']
+                note = res['note'] or ''
+                if res['kind'] == 'zstd':
+                    note = '%s -> %s' % (size_text(before), size_text(res['size']))
+                elif j.kind == 'movie':
+                    note = '%s -> %s, %s' % (size_text(before), size_text(res['size']), note)
+                logs[j.kind].write('%s: %s (%s), %.1f s\n' % (j.rel, res['kind'], note, secs))
+                counts[j.kind].end(j.rel, secs, note)
+    except BaseException:
+        for fut in running:
+            fut.cancel()
+        pool.shutdown(wait=True, cancel_futures=True)
+        raise
+    pool.shutdown(wait=True)
+    for f in set(logs.values()):
+        f.close()
+    for k, (n, before, after) in stats.items():
+        if n:
+            line = '%s: %d, %.0f MB -> %.0f MB' % ({'package': 'packages', 'movie': 'movies', 'copy': 'other files'}[k],
+                                                    n, before / 1048576, after / 1048576)
+            say('  ' + line)
+            log.write(line + '\n')
+    return failures
+
+
+def tool_version():
+    if os.path.isdir(os.path.join(REPO, '.git')) and shutil.which('git'):
+        r = subprocess.run(['git', '-C', REPO, 'describe', '--tags', '--always', '--dirty'], stdout=subprocess.PIPE,
+                           stderr=subprocess.DEVNULL)
+        if r.returncode == 0:
+            return 'engine-ut3 ' + r.stdout.decode().strip()
+    return 'engine-ut3 (no git)'
+
+
+def write_record(args, out, notes, tools):
+    lines = ['cook.py %s' % ' '.join('"%s"' % a if ' ' in a else a for a in args.rest),
+             'input: %s' % os.path.abspath(args.input),
+             'date: %s' % datetime.datetime.now().isoformat(timespec='seconds'),
+             'tools: %s, %s' % (tool_version(), tools)] + notes
+    with open(out.abs('COOK.txt'), 'w', newline='\n') as f:
+        f.write('\n'.join(lines) + '\n')
+    rels = sorted(r for r in out.new if r not in ('MANIFEST.sha256', 'COOK.txt'))
+    with open(out.abs('MANIFEST.sha256'), 'w', newline='\n') as f:
+        for rel in rels:
+            f.write('%s  ./%s\n' % (out.new[rel]['sha256'], rel))
+    for rel in ('COOK.txt', 'MANIFEST.sha256'):
+        st = os.stat(out.abs(rel))
+        out.new[rel] = {'source': 'cook', 'recipe': 'record', 'size': st.st_size, 'mtime': int(st.st_mtime),
+                        'sha256': cookjobs.sha256(out.abs(rel))}
+
+
+def report(problems):
+    for what, why, how in problems:
+        say('  missing: %s\n    for: %s\n    get it: %s' % (what, why, how))
+
+
+def check_tools_step(args):
+    STAGES.start(1)
+    problems = check_tools(args)
+    report(problems)
+    if problems:
+        raise CookError('%d tool(s) missing: install them and run again' % len(problems))
+    say('  %s: ok' % tools_line(args))
+
+
+def ask(args):
+    while not args.input:
+        say()
+        p = input('Drag the folder UT3 is installed in into this window and press Enter (Enter alone quits): ') \
+            .strip().strip('"')
+        if not p:
+            return False
+        if os.path.isdir(p):
+            args.input = p
+        else:
+            say('  there is no folder %s' % p)
+    default = os.path.join(REPO, 'UT3')
+    while not args.out and not args.check:
+        say()
+        p = input('The game folder to make (Enter: %s): ' % default).strip().strip('"') or default
+        err = output_problem(p)
+        if err:
+            say('  ' + err)
+        else:
+            args.out = p
+    say()
+    return True
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--in', dest='input', help='the folder UT3 is installed in')
+    ap.add_argument('--out', help='the game folder to write')
+    ap.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 2) - 1))
+    ap.add_argument('--skip', default='', help='comma list of steps to leave out: packages, movies')
+    ap.add_argument('--link', action='store_true', help='hard links for the files the cook does not change')
+    ap.add_argument('--level', type=int, default=19, help='the Zstandard level')
+    ap.add_argument('--shader-cache', default='', help='ShippedShaderCache-PC-D3D-SM3.upk to put into CookedPC')
+    ap.add_argument('--program-pairs', default='', help='another shader pair list than Content/\'s')
+    ap.add_argument('--custom-maps', default='', help='a folder of maps for UTGame/CookedPC/CustomMaps')
+    ap.add_argument('--demos', default='', help='a folder of demos for UTGame/Demos')
+    ap.add_argument('--check', action='store_true', help='a dry run of the tools and the input\'s checks')
+    ap.add_argument('--ask', action='store_true', help='ask for the folders not given (cook.cmd does this)')
+    args = ap.parse_args()
+    args.skip = {s for s in args.skip.split(',') if s}
+    if args.skip - {'packages', 'movies'}:
+        ap.error('--skip takes packages and movies')
+    if args.jobs < 1:
+        ap.error('--jobs is at least 1')
+    if not 1 <= args.level <= 22:
+        ap.error('--level is 1 to 22')
+    if not args.check and not args.ask and not (args.out and args.input):
+        ap.error('--in and --out are needed (or --check, or --ask)')
+    args.rest = [a for a in sys.argv[1:]]
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(errors='replace')
+    tee = Tee(sys.stdout)
+    sys.stdout = tee
+    try:
+        if args.ask:
+            check_tools_step(args)
+            if not ask(args):
+                return 0
+        else:
+            check_tools_step(args)
+        if not args.input:
+            say('check: ok (--in <UT3 folder> checks the input too)')
+            return 0
+        STAGES.start(2)
+        problems, notes = check_input(args)
+        if not problems and 'movies' not in args.skip:
+            err = try_movie(args)
+            if err:
+                problems.append('ffmpeg could not read the movies: %s (%s)' % (err, ffmpeg_hint()))
+        for n in notes:
+            say('  ' + n)
+        for p in problems:
+            say('  problem: ' + p)
+        if problems:
+            raise CookError('the input does not fit')
+        say('  input: %s' % os.path.abspath(args.input))
+        if args.check:
+            say('check: ok')
+            return 0
+
+        out = Output(os.path.abspath(args.out))
+        out.open()
+        tee.log = out.log('cook')
+        tee.log.write('cook.py %s\n' % ' '.join(args.rest))
+        files, conv = plan(args, out)
+        err = space_problem(args, out, conv)
+        if err:
+            raise CookError(err)
+        finished = False
+        try:
+            STAGES.start(3)
+            with out.log('files') as log:
+                run_files(out, files, log)
+            STAGES.start(4, ' (%d at once)' % args.jobs if not args.skip >= {'packages', 'movies'} else
+                         ' (skipped: an earlier cook\'s files stay)')
+            if 'packages' in args.skip:
+                out.keep(('UTGame/CookedPC/',))
+            if 'movies' in args.skip:
+                out.keep(('UTGame/Movies/',))
+            with out.log('summary') as log:
+                failures = run_conversions(args, out, conv, log)
+            if failures:
+                for rel, why in failures:
+                    say('  failed: %s: %s' % (rel, why))
+                raise CookError('%d file(s) failed (logs: %s); the rest is kept: run the cook again' % (
+                    len(failures), out.logs))
+            STAGES.start(5)
+            write_record(args, out, notes + ['jobs: %d at once' % args.jobs], tools_line(args))
+            finished = True
+            STAGES.end()
+        finally:
+            out.save(finished)
+        say('done in %s: %s (%d files)' % (STAGES.total(), out.path, len(out.new)))
+        return 0
+    except CookError as ex:
+        say('cook.py: %s' % ex)
+        return 1
+    except OSError as ex:
+        say('cook.py: ' + os_error_help(ex))
+        return 1
+    except (KeyboardInterrupt, EOFError):
+        say()
+        say('cook.py: stopped; what was finished is kept, and the next run goes on from there')
+        return 1
+    finally:
+        sys.stdout = tee.stream
+        if tee.log:
+            tee.log.close()
+
+
+if __name__ == '__main__':
+    sys.exit(main())

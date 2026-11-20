@@ -19,3 +19,8 @@ __pycache__/
 /UTGame/
 /ExampleGame/
 /Binaries/
+# ...except the one script package of ours every game folder carries (Content/README.md).
+!/Content/UTGame/CookedPC/OnlineSubsystemPC.u
+
+# The cooked game folder tools/cook.py makes by default (cook.py --ask).
+/UT3/

@@ -53,14 +53,12 @@ named), and when the web trees built it assembles the page again (`tools/web/pag
 `tools/web/page-serve.sh` serves that page over HTTPS on every interface (port 8095): the way to try a build in
 a browser on another machine.
 
-**What the page's asset tree changes and adds.** `tools/web/page-assemble.sh stage` links the install's files into
-`<work>/web-assets/ut3` and then makes one thing of its own (kept across a restaging; it needs Python's
-`zstandard` module):
-- `tools/web/recompress-packages.py` stores the packages the install has as LZO chunks (maps, script and startup
-  packages, characters: 455 files) with Zstandard at level 19: 2,987 MB where there were 3,993. The package once
-  loaded is the same byte for byte; the summary names compression 16 (`COMPRESS_ZSTD`), which every build of the
-  engine reads (`appUncompressMemory`, the decoder in `Thirdparty/zstd`). Level 22 gives the same sizes and the same
-  decoding speed for more time spent compressing.
+**What the page's asset tree is.** `tools/web/page-assemble.sh stage` cooks `<work>/web-assets/ut3` from the
+install with `tools/cook.py --link`: the packages the install has as LZO chunks (maps, script and startup packages,
+characters: 455 files) are stored with Zstandard at level 19, 2,987 MB where there were 3,993. The package once
+loaded is the same byte for byte; the summary names compression 16 (`COMPRESS_ZSTD`), which every build of the
+engine reads (`appUncompressMemory`, the decoder in `Thirdparty/zstd`). Level 22 gives the same sizes and the same
+decoding speed for more time spent compressing.
 
 **Textures arrive while the game runs.** A cooked package carries its textures up to 64x64 and reads the larger
 levels from the package each texture came from, some fifty packages a map. In a page a level starts without them:
@@ -119,6 +117,27 @@ view and a bot match with the display's pacing off; a repeatable load is a demo:
 <name>` records one (the page carries those in `<work>/bench-demos`), and the console command `demoplay
 <name>?timedemo` plays it as fast as frames come and logs "Demo ... ended: N frames in S seconds". A line "Engine
 built <time>" in a page's log, where the engine has started, says which engine a browser really ran.
+
+## Cooking the game folder
+
+Every build runs from one game folder, cooked from an installed UT3 patched to 2.1 (Steam, the DVD, the Black edition;
+with or without the Titan Pack) by `tools/cook.py`, on any system with Python 3.8 or newer:
+
+```
+python3 tools/cook.py --check --in <UT3 folder>       # the tools and the install, nothing written
+python3 tools/cook.py --in <UT3 folder> --out <game folder>
+tools\cook.cmd                                         # Windows: asks for both folders
+```
+
+It needs Zstandard for Python (Python 3.14 and newer have it, else `pip install zstandard`) and, for the movies,
+ffmpeg and ffprobe with Bink decoding and the libvpx-vp9 and libopus encoders; `--check` says what is missing and how
+to get it. The packages stored as LZO chunks are stored again with Zstandard (level 19; the package once loaded is
+the same byte for byte), the Bink movies become VP9 and Opus in WebM, every other file is copied (`--link`: hard
+links), and the repository's `Engine/` folders and `Content/` (`Content/README.md`) are added. The work runs
+`--jobs` at a time (default: the processors less one), each job on one processor, the longest first: with seven
+jobs about 35 minutes (the campaign's intro alone is half an hour of encoding) and 6.7 GB. A re-cook redoes only what changed; an interrupted one goes on where it stopped.
+`--skip movies` or `--skip packages` leaves a step out. `COOK.txt` in the game folder says what it was cooked from
+and with what, `MANIFEST.sha256` lists every file.
 
 ## Running
 
@@ -411,13 +430,8 @@ dav1d is built by a CMake description of ours (`tools/dev/ffmpeg/dav1d`, its mes
 by its own configure, decoders only (Bink, Theora, VP8, VP9, AV1 through dav1d, Vorbis, Opus, FLAC, PCM; Bink, Ogg,
 Matroska and WebM, WAV), LGPL (no `--enable-gpl`, nothing non-free; dav1d is BSD). A preset whose libraries are
 missing is configured without the switch and skips every movie, as before. The page plays the movies as VP9 and Opus
-in WebM, made once from retail's Bink files with the host's ffmpeg (libvpx-vp9 and libopus) and staged with the
-page's files:
-
-```
-tools/web/transcode-movies.sh        # into ../web-movies, kept; then
-tools/web/page-assemble.sh stage
-```
+in WebM, which the cook makes from retail's Bink files (see "Cooking the game folder"); the native builds play
+either.
 
 ## Third-party sources
 

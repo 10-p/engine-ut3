@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """UE3 package reader for the UT3 era (file versions ~491-530): summary, compressed chunks (LZO/zlib, and the
-Zstandard of tools/web/recompress-packages.py), name, import
+Zstandard of the cook, tools/cookpackages.py), name, import
 and export tables.  Library + CLI.
 
   upk.py info  FILE...           one line per package

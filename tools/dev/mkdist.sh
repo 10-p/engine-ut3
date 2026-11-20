@@ -14,8 +14,8 @@
 # for comparison) with its .pdb, Epic's console launcher UT3.com, SDL2.dll, d3dx9_35.dll, the PhysX 2.7.2 DLLs the build was made
 # against, and the install's OpenAL; UT3, the Linux binary (left out when the Linux build folder has none).
 # Engine: this repository's Config, Shaders and Localization. UTGame: the install's inis, cooked content,
-# localization, movies and splash, our OnlineSubsystemPC.u (from a development tree whose scripts are compiled:
-# UT3_SCRIPT_TREE, default run/ut3-min-linux), and the OpenGL renderer's list of shader pairs (UT3_PAIRS, default the
+# localization, movies and splash, our OnlineSubsystemPC.u (Content/UTGame/CookedPC, the one every game folder
+# carries), and the OpenGL renderer's list of shader pairs (UT3_PAIRS, default the
 # one the rendering census grew in run/ut3-retail-linux2).
 # Everything is a copy or a hard link (9 GB): the folder is independent of the install and of the other folders and
 # can be moved, changed or deleted (the game writes nothing into the linked content: what it writes there, a local
@@ -39,7 +39,6 @@ PAIRS=${UT3_PAIRS:-$W/run/ut3-retail-linux2/UTGame/GLCache/ProgramPairs.bin}
 ASSETS=${UT3_ASSETS:-$W/ut3-assets}
 DROP=${UT3_EPIC_DROP:-$W/epic-sources/ue3-2008-01-main-3717-utgame/UnrealEngine3}
 DROP2007=${UT3_EPIC_DROP_2007:-$W/epic-sources/ue3-2007-03-main-3127/UnrealEngine3}
-SCRIPTS=${UT3_SCRIPT_TREE:-$W/run/ut3-min-linux}
 
 rm -rf "$OUT"; mkdir -p "$OUT/Binaries" "$OUT/Engine" "$OUT/UTGame/Config" "$OUT/UTGame/Published/CookedPC"
 if [ $WIN = 1 ]; then
@@ -67,7 +66,7 @@ else
 fi
 chmod -R u+w "$OUT/UTGame"
 # (removed first: copied onto a hard link it would be written into the other folders' file)
-rm -f "$OUT/UTGame/CookedPC/OnlineSubsystemPC.u"; cp "$SCRIPTS/UTGame/Script/OnlineSubsystemPC.u" "$OUT/UTGame/CookedPC/"
+rm -f "$OUT/UTGame/CookedPC/OnlineSubsystemPC.u"; cp "$REPO/Content/UTGame/CookedPC/OnlineSubsystemPC.u" "$OUT/UTGame/CookedPC/"
 [ -e "$PAIRS" ] && { mkdir -p "$OUT/UTGame/GLCache"; cp "$PAIRS" "$OUT/UTGame/GLCache/ProgramPairs.bin"; cp "$PAIRS" "$OUT/UTGame/GLCache/ShippedPairs.bin"; }
 cp -rL "$ASSETS/UTGame/Localization" "$OUT/UTGame/Localization"
 [ -d "$ASSETS/UTGame/Splash" ] && cp -r "$ASSETS/UTGame/Splash" "$OUT/UTGame/Splash"
@@ -84,7 +83,7 @@ esac
 # The Windows editor, when the Windows build has UnrealEd in it (UT3.exe editor): Epic's window layouts and pictures,
 # UnrealEd.bat and PlayMap.bat, and (with the Linux build) the scripts that start it under wine and play a saved map.
 if [ $WIN = 1 ] && grep -q '^UT3_WITH_UNREALED:BOOL=ON' "$BUILD/CMakeCache.txt"; then
-  for d in wxRC wxRes EditorRes; do cp -r "$DROP/Binaries/$d" "$OUT/Binaries/$d"; done
+  for d in wxRC wxRes EditorRes; do cp -r "$REPO/Content/Binaries/$d" "$OUT/Binaries/$d"; done
   chmod -R u+w "$OUT/Binaries/wxRC" "$OUT/Binaries/wxRes" "$OUT/Binaries/EditorRes"
   sed 's/$/\r/' "$REPO/tools/dev/dist-editor-windows.bat" > "$OUT/UnrealEd.bat"
   sed 's/$/\r/' "$REPO/tools/dev/dist-playmap-windows.bat" > "$OUT/PlayMap.bat"
@@ -100,7 +99,7 @@ EDL=$REPO/${UT3_ED_LINUX_BUILD:-build-native-ed}
 if [ $LIN = 1 ] && [ -x "$EDL/Binaries/UT3" ]; then
   cp "$EDL/Binaries/UT3" "$OUT/Binaries/UT3Ed"
   for d in wxRC wxRes EditorRes; do
-    [ -d "$OUT/Binaries/$d" ] || { cp -r "$DROP/Binaries/$d" "$OUT/Binaries/$d"; chmod -R u+w "$OUT/Binaries/$d"; }
+    [ -d "$OUT/Binaries/$d" ] || { cp -r "$REPO/Content/Binaries/$d" "$OUT/Binaries/$d"; chmod -R u+w "$OUT/Binaries/$d"; }
   done
   mkdir -p "$OUT/Binaries/gtk-helpers"; cp "$REPO/tools/dev/dist-bwrap-absent.sh" "$OUT/Binaries/gtk-helpers/bwrap"
   cp "$REPO/tools/dev/dist-editor-linux.sh" "$OUT/UnrealEd.sh"; cp "$REPO/tools/dev/dist-playmap.sh" "$OUT/play-map.sh"

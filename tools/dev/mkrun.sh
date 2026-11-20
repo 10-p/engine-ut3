@@ -5,16 +5,16 @@
 # stays in the tree. Small folders the game or a mod writes beside (localization, inis) are copies.
 #
 #   tools/dev/mkrun.sh <name> <build-dir>        -> <work>/run/<name>
-#   tools/dev/mkrun.sh ut3-min build-windows-min
+#   tools/dev/mkrun.sh ut3-min build-windows
 #   tools/dev/mkrun.sh --retail ut3-retail-linux build-native    a Linux build's tree: run Binaries/UT3 directly
 #   tools/dev/mkrun.sh --retail-exe <name>       the retail install itself as a link tree with its own UT3.exe: the
 #                                                reference side of A/B runs against retail (run it -nohomedir so
 #                                                its inis and logs stay in the tree)
 #   tools/dev/mkrun.sh --retail <name> <build-dir>   the retail game as installed: retail's own script packages,
 #                                                inis and cooked content, run with -seekfreeloading. Only
-#                                                OnlineSubsystemPC.u is ours (retail has no such package): it is
-#                                                taken from a tree whose scripts are compiled (UT3_SCRIPT_TREE,
-#                                                default <work>/run/ut3-min-linux).
+#                                                OnlineSubsystemPC.u is ours (retail has no such package): the
+#                                                one every tree carries, Content/UTGame/CookedPC's (UT3_SCRIPT_TREE
+#                                                names another folder holding one).
 #
 # UTGame/ takes the retail game's inis and cooked packages (UT3_ASSETS, default <work>/ut3-assets) without its
 # script packages: the tree runs the scripts it compiles itself into UTGame/Script (UT3.com make).
@@ -53,7 +53,7 @@ rm -rf "$RUN"; mkdir -p "$RUN/Binaries" "$RUN/Engine" "$RUN/Development" "$RUN/U
 # a Windows build's exes with their debug files, or a Linux build's executables
 if ls "$BUILD"/Binaries/*.exe >/dev/null 2>&1; then
   cp "$BUILD"/Binaries/*.exe "$BUILD"/Binaries/*.pdb "$RUN/Binaries/"
-  # (SDL2.dll, in the builds that have the SDL 2 client)
+  # (OpenAL32.dll, OpenAL Soft's, which the build puts there)
   ls "$BUILD"/Binaries/*.dll >/dev/null 2>&1 && cp "$BUILD"/Binaries/*.dll "$RUN/Binaries/"
 else
   cp "$BUILD"/Binaries/* "$RUN/Binaries/"
@@ -77,9 +77,9 @@ if grep -q '^UT3_WITH_PHYSX2:BOOL=ON' "$BUILD/CMakeCache.txt"; then
   fi
   chmod 644 "$RUN"/Binaries/*.dll "$RUN"/Binaries/PhysXLocal/*.dll
 fi
-# A build with UnrealEd reads its window layouts and pictures beside the exe: Epic's, from the source drop.
+# A build with UnrealEd reads its window layouts and pictures beside the exe: Epic's, kept in Content/.
 if grep -q '^UT3_WITH_UNREALED:BOOL=ON' "$BUILD/CMakeCache.txt"; then
-  for d in wxRC wxRes EditorRes; do cp -r "$DROP/Binaries/$d" "$RUN/Binaries/$d"; done
+  for d in wxRC wxRes EditorRes; do cp -r "$REPO/Content/Binaries/$d" "$RUN/Binaries/$d"; done
   chmod -R u+w "$RUN/Binaries/wxRC" "$RUN/Binaries/wxRes" "$RUN/Binaries/EditorRes"
 fi
 # Epic's console launchers: <game>.com starts <game>.exe and relays its output to the terminal.
@@ -94,7 +94,7 @@ if [ $RETAIL = 1 ]; then
   # every ini of the install: the defaults, and the Titan Pack's (TitanPack.ini, DLC_MapInfo.ini: its game modes and maps)
   cp "$ASSETS"/UTGame/Config/*.ini "$RUN/UTGame/Config/"; chmod 644 "$RUN"/UTGame/Config/*.ini
   cp -rs "$ASSETS/UTGame/CookedPC" "$RUN/UTGame/CookedPC"
-  cp "${UT3_SCRIPT_TREE:-$W/run/ut3-min-linux}/UTGame/Script/OnlineSubsystemPC.u" "$RUN/UTGame/CookedPC/"
+  cp "${UT3_SCRIPT_TREE:-$REPO/Content/UTGame/CookedPC}/OnlineSubsystemPC.u" "$RUN/UTGame/CookedPC/"
   cp -r "$ASSETS/UTGame/Localization" "$RUN/UTGame/Localization"; chmod -R u+w "$RUN/UTGame/Localization"
   [ -d "$ASSETS/UTGame/Movies" ] && cp -rs "$ASSETS/UTGame/Movies" "$RUN/UTGame/Movies"
   echo "$RUN"; exit 0
