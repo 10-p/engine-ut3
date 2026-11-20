@@ -24,6 +24,7 @@ source ../env.sh          # puts the tools on PATH, points every tool's state in
 |---|---|---|
 | `native` | Linux x86 | The game: window and input on SDL 2 (`SDL2Drv`), the OpenGL renderer (`UT3GLDrv`), physics on PhysX 3.4 from source (`Source/NxCompat`), vkd3d's HLSL compiler (`Thirdparty/vkd3d`) for materials no shader cache holds, movies on FFmpeg's decoders, sound on the system's OpenAL Soft (ALAudio). |
 | `native-ed` | Linux x86 | `native` with UnrealEd: the editor, `UT3 editor [map]`, on wxWidgets 3.1.5 for GTK 3 (see "The editor"). |
+| `native-patchtool` | Linux x86 | The commandlets with Epic's script patch creation compiled in (`SUPPORTS_SCRIPTPATCH_CREATION`, option `UT3_SCRIPT_PATCH_TOOL`): the build the `PatchScript` commandlet runs in. Groundwork for script patches applied at load; no patch is made with it yet (`docs/porting/BLOCKERS.md`). |
 | `wasm` | WebAssembly | The engine for a page (`build-wasm/web`) and for Node (`UT3.js`), at `-O2` with Emscripten's checks: what a page loads with `?debug=1`. |
 | `wasm-debug` | WebAssembly | `wasm` at `-O0` with full debug information: the last resort for a fault the others hide. |
 | `wasm-perf` | WebAssembly | `wasm` as it ships: `-O3`, no runtime checks. |
