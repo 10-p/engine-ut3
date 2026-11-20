@@ -1633,15 +1633,15 @@ void LoadShippedShaderCache()
 	}
 	bTried[Platform] = TRUE;
 
-	// the caches the game has come first (local, reference), so that the CRC maps and the global shaders are theirs
-	GetLocalShaderCache(Platform);
-
 	const FFilename PackageName = GetShaderCacheFilename(TEXT("Shipped"), Platform);
 	FString Filename;
 	if( !GPackageFileCache->FindPackageFile(*PackageName, NULL, Filename) )
 	{
 		return;
 	}
+
+	// the caches the game has come first (local, reference), so that the CRC maps and the global shaders are theirs
+	GetLocalShaderCache(Platform);
 	UShaderCache* ShaderCache = NULL;
 #if !CONSOLE
 	if (GUseSeekFreeLoading)
