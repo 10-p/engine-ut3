@@ -1,7 +1,7 @@
 #!/bin/bash
 # Assembles the UT3 page from the engine's page artifacts (build-wasm-perf/web, build-wasm/web for debugging and
 # build-wasm-ed/web, the editor, which the page loads with ?editor=1) and the front end working copy
-# (<work>/frontend, branch feat/ut3-target; target data in targets/ut3), without yarn. The game's files are staged in
+# (<work>/frontend, branch main; target data in targets/ut3), without yarn. The game's files are staged in
 # <work>/web-assets/ut3 as links to the cooked game folder (tools/cook.py's output, <work>/ut3-assets).
 #   page-assemble.sh            file and dependency manifests + glue bundles + Vite app + assemble serve-web-ut3
 #   page-assemble.sh stage      first stage the asset tree (web-assets/ut3) again
@@ -10,10 +10,11 @@
 #   page-assemble.sh auto       what a build needs: restage, then the manifests when a file changed,
 #                               else re-assemble (run it after the web builds)
 # UT3_STAGE=<folder> and UT3_BOOT_ROOT=<folder> name another staging tree and another assembled root (a test page
-# beside the served one); UT3_STAGE_MAPS=<folder> adds that folder's files to the stage as custom maps
-# (UTGame/CookedPC/CustomMaps), for a page that has a mod map from its first load. Demos in <work>/bench-demos
-# (UT3_DEMOS; tools/dev/demo-record.sh makes them) go to UTGame/Demos: a page plays one with the console command
-# "demoplay <name>?timedemo", which ends with the frame rate it ran at.
+# beside the served one); UT3_ALLOW_UNRESOLVED=1 writes the dependency manifest even when a package imports one the
+# tree lacks (that package gets no entry, and the manifest says it is degraded); UT3_STAGE_MAPS=<folder> adds that
+# folder's files to the stage as custom maps (UTGame/CookedPC/CustomMaps), for a page that has a mod map from its
+# first load. Demos in <work>/bench-demos (UT3_DEMOS; tools/dev/demo-record.sh makes them) go to UTGame/Demos: a
+# page plays one with the console command "demoplay <name>?timedemo", which ends with the frame rate it ran at.
 set -eu
 W=/home/ion/WorkUT3
 FE=$W/frontend
@@ -76,7 +77,8 @@ if [ "$MODE" != assemble ]; then
   # What each cooked package reads from other files beside it (a map's localized companion): the page fetches
   # those with the package. The packages a map's textures stream from are not among them: the engine asks for
   # each while the game runs (the target's bulk rule).
-  node packages/glue/bin/generate-deps.cjs "$STAGE" targets/ut3/file-manifest.json targets/ut3/dependency-manifest.json --rules-from targets/ut3/target.json --quiet
+  node packages/glue/bin/generate-deps.cjs "$STAGE" targets/ut3/file-manifest.json targets/ut3/dependency-manifest.json --rules-from targets/ut3/target.json --quiet \
+    ${UT3_ALLOW_UNRESOLVED:+--allow-unresolved}
   ( cd packages/glue
     E=../../node_modules/esbuild/bin/esbuild
     node $E src/index.js --bundle --format=iife --global-name=ufrontGlue --outfile=dist/ufront-glue.js
