@@ -70,7 +70,8 @@ public:
 #endif
 
 // GCC supports #pragma pack, but it overrides the crucial GCC_ALIGN(), so don't add it to this #if!
-#if _MSC_VER || __ICC
+// (a 64-bit build lays the classes out naturally, as the script links them at 64 bits: no 4-byte packing)
+#if (_MSC_VER || __ICC) && !defined(_WIN64)
 	#define SUPPORTS_PRAGMA_PACK 1
 #else
 	#define SUPPORTS_PRAGMA_PACK 0

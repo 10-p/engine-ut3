@@ -758,7 +758,7 @@ extern "C" void* __cdecl _alloca(size_t);
  */
 FORCEINLINE void appMemoryBarrier()
 {
-#if defined _M_IX86
+#if defined _M_IX86 || _WIN64
 	// Do nothing on x86; the spec requires load/store ordering even in the absence of a memory barrier.
 #else
 	#error Unknown platform for appMemoryBarrier implementation.
@@ -859,8 +859,8 @@ UBOOL appSetCompatibilityLevel(FCompatibilityLevelInfo Level, UBOOL bWriteToIni)
 #define SERIAL_POINTER_INDEX 1
 #define MAX_SERIALIZED_POINTERS (1024 * 128)
 extern void *GSerializedPointers[MAX_SERIALIZED_POINTERS];
-extern INT GTotalSerializedPointers;
-INT SerialPointerIndex(void *ptr);
+extern DWORD GTotalSerializedPointers;
+DWORD SerialPointerIndex(void *ptr);
 
 #endif
 

@@ -345,6 +345,22 @@ int HardwareID::cpuid ()
         return 0;
     }
 
+#ifdef _WIN64
+    // (the same queries through the compiler's intrinsic: 64-bit code has no 32-bit pushes)
+    {
+        int Regs[4];
+        __cpuid( Regs, 0 );
+        dwMax = Regs[0]; Ident.s.dw0 = Regs[1]; Ident.s.dw1 = Regs[3]; Ident.s.dw2 = Regs[2];
+        __cpuid( Regs, 1 );
+        dwStandard = Regs[0]; dwFeature = Regs[3]; AmdModel = Regs[1];
+        __cpuid( Regs, 0x80000000 );
+        if( (DWORD)Regs[0] >= 0x80000000 )
+        {
+            __cpuid( Regs, 0x80000001 );
+            AmdBID = Regs[1]; dwExt = Regs[3];
+        }
+    }
+#else
     _asm {
         push ebx
         push ecx
@@ -380,6 +396,7 @@ notamd:
         pop ebx
         pop edx
     }
+#endif
 
     cpuStandardInfo = dwStandard;
 
@@ -590,8 +607,8 @@ int HardwareID::LogicalProcessorsPerPackage(void)
 	if (Logical_Per_Package > 1)
 		{
 			HANDLE hCurrentProcessHandle;
-			DWORD dwProcessAffinity;
-			DWORD dwSystemAffinity;
+			DWORD_PTR dwProcessAffinity;
+			DWORD_PTR dwSystemAffinity;
 			DWORD dwAffinityMask;
 
 			// Physical processor ID and Logical processor IDs are derived

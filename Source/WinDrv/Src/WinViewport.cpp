@@ -1061,7 +1061,7 @@ void UWindowsClient::ProcessDeferredMessages()
 //
 //	FWindowsViewport::ViewportWndProc - Main viewport window function.
 //
-LONG FWindowsViewport::ViewportWndProc( UINT Message, WPARAM wParam, LPARAM lParam )
+LRESULT FWindowsViewport::ViewportWndProc( UINT Message, WPARAM wParam, LPARAM lParam )
 {
 	// Process any enqueued UpdateModifierState requests.
 	if ( bUpdateModifierStateEnqueued )

@@ -201,8 +201,9 @@ LinkStart:
 			Ar.Preload( InheritanceSuper );
 			PropertiesSize	= InheritanceSuper->GetPropertiesSize();
 			MinAlignment	= InheritanceSuper->GetMinAlignment();
-#if XBOX
+#if XBOX || (defined(_MSC_VER) && PLATFORM_64BITS)
 			// The Xenon compiler doesn't crack open the padding of base classes.
+			// (Nor does any compiler with Microsoft's layout; at 32 bits the 4-byte packing leaves no such padding.)
 			PropertiesSize	= Align( PropertiesSize, MinAlignment );
 #endif
 		}

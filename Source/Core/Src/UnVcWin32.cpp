@@ -92,7 +92,7 @@ int MessageBoxExt( EAppMsgType MsgType, HWND HandleWnd, const TCHAR* Text, const
  * Callback for MessageBoxExt dialog (allowing for Yes to all / No to all and Cancel )
  * @return		One of ART_Yes, ART_Yesall, ART_No, ART_NoAll, ART_Cancel.
  */
-BOOL CALLBACK MessageBoxDlgProc( HWND HandleWnd, UINT Message, WPARAM WParam, LPARAM LParam );
+INT_PTR CALLBACK MessageBoxDlgProc( HWND HandleWnd, UINT Message, WPARAM WParam, LPARAM LParam );
 
 /*-----------------------------------------------------------------------------
 	FOutputDeviceWindowsError.
@@ -1321,7 +1321,7 @@ void appShowGameWindow()
 		appWinPumpMessages();
 
 		SetWindowLongX(GGameWindow, GWL_STYLE, GGameWindowStyle);
-		SetWindowLongX(GGameWindow, GWL_WNDPROC, (LONG) UWindowsClient::StaticWndProc);
+		SetWindowLongPtr(GGameWindow, GWLP_WNDPROC, (LONG_PTR) UWindowsClient::StaticWndProc);
 //		SetClassLongX(GGameWindow, GWL_WNDPROC, (LONG) UWindowsClient::StaticWndProc);
 		GGameWindowUsingStartupWindowProc	= FALSE;
 
@@ -1372,6 +1372,13 @@ static TFGetModuleInformation	FGetModuleInformation;
  * @param	Context				Thread context information
  * @return	EXCEPTION_EXECUTE_HANDLER
  */
+// The machine the stack walk reads the context of.
+#ifdef _WIN64
+#define UT3_STACKWALK_MACHINE IMAGE_FILE_MACHINE_AMD64
+#else
+#define UT3_STACKWALK_MACHINE IMAGE_FILE_MACHINE_I386
+#endif
+
 #if PROFILER_TRACK_USCRIPT_STACKS
 static INT CaptureStackTraceHelper( FCallStackElement *BackTrace, DWORD MaxDepth, CONTEXT* Context )
 #else	//#if PROFILER_TRACK_USCRIPT_STACKS
@@ -1396,11 +1403,17 @@ static INT CaptureStackTraceHelper( QWORD *BackTrace, DWORD MaxDepth, CONTEXT* C
 		memset( &StackFrame64, 0, sizeof(StackFrame64) );
 
 		// Initialize the STACKFRAME structure.
+#ifdef _WIN64
+		StackFrame64.AddrPC.Offset       = Context->Rip;
+		StackFrame64.AddrStack.Offset    = Context->Rsp;
+		StackFrame64.AddrFrame.Offset    = Context->Rbp;
+#else
 		StackFrame64.AddrPC.Offset       = Context->Eip;
-		StackFrame64.AddrPC.Mode         = AddrModeFlat;
 		StackFrame64.AddrStack.Offset    = Context->Esp;
-		StackFrame64.AddrStack.Mode      = AddrModeFlat;
 		StackFrame64.AddrFrame.Offset    = Context->Ebp;
+#endif
+		StackFrame64.AddrPC.Mode         = AddrModeFlat;
+		StackFrame64.AddrStack.Mode      = AddrModeFlat;
 		StackFrame64.AddrFrame.Mode      = AddrModeFlat;
 
 		// Find the innermost scoped debug info for this thread.
@@ -1410,7 +1423,7 @@ static INT CaptureStackTraceHelper( QWORD *BackTrace, DWORD MaxDepth, CONTEXT* C
 		INT NumReplacedCallsRemaining = 0;
 		while(1)
 		{
-			if(!StackWalk64(	IMAGE_FILE_MACHINE_I386, 
+			if(!StackWalk64(	UT3_STACKWALK_MACHINE, 
 								ProcessHandle, 
 								ThreadHandle, 
 								&StackFrame64,
@@ -1496,17 +1509,23 @@ static INT CaptureStackTraceHelper( QWORD *BackTrace, DWORD MaxDepth, CONTEXT* C
 		memset( &StackFrame64, 0, sizeof(StackFrame64) );
 
 		// Initialize the STACKFRAME structure.
+#ifdef _WIN64
+		StackFrame64.AddrPC.Offset       = Context->Rip;
+		StackFrame64.AddrStack.Offset    = Context->Rsp;
+		StackFrame64.AddrFrame.Offset    = Context->Rbp;
+#else
 		StackFrame64.AddrPC.Offset       = Context->Eip;
-		StackFrame64.AddrPC.Mode         = AddrModeFlat;
 		StackFrame64.AddrStack.Offset    = Context->Esp;
-		StackFrame64.AddrStack.Mode      = AddrModeFlat;
 		StackFrame64.AddrFrame.Offset    = Context->Ebp;
+#endif
+		StackFrame64.AddrPC.Mode         = AddrModeFlat;
+		StackFrame64.AddrStack.Mode      = AddrModeFlat;
 		StackFrame64.AddrFrame.Mode      = AddrModeFlat;
 
 		// Walk the stack one frame at a time.
 		while( bStackWalkSucceeded && (CurrentDepth < MaxDepth) )
 		{
-			bStackWalkSucceeded = StackWalk64(  IMAGE_FILE_MACHINE_I386, 
+			bStackWalkSucceeded = StackWalk64(  UT3_STACKWALK_MACHINE, 
 												ProcessHandle, 
 												ThreadHandle, 
 												&StackFrame64,
@@ -2335,7 +2354,7 @@ static UBOOL SetDlgItem( HWND HandleWnd, const TCHAR* Text, INT DlgItemId, INT* 
  * Callback for MessageBoxExt dialog (allowing for Yes to all / No to all )
  * @return		One of ART_Yes, ART_Yesall, ART_No, ART_NoAll, ART_Cancel.
  */
-BOOL CALLBACK MessageBoxDlgProc( HWND HandleWnd, UINT Message, WPARAM WParam, LPARAM LParam )
+INT_PTR CALLBACK MessageBoxDlgProc( HWND HandleWnd, UINT Message, WPARAM WParam, LPARAM LParam )
 {
     switch(Message)
     {

@@ -63,7 +63,11 @@ if(MSVC)
   # #pragma (Clang's /Zp4 cannot be raised again by #pragma pack). Floating point is precise, not Epic's fast: the
   # same results as the Linux and web builds, so that a timer or a random draw of the game falls on the same frame
   # in each (the physics comparisons run the two in step).
-  target_compile_options(ut3_settings INTERFACE /FI${CMAKE_SOURCE_DIR}/Source/Core/Inc/UT3DefaultPack.h
+  # A 64-bit build takes the natural layout, as on 64-bit Linux: the script lays 8-byte members out on 8 there.
+  if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+    target_compile_options(ut3_settings INTERFACE /FI${CMAKE_SOURCE_DIR}/Source/Core/Inc/UT3DefaultPack.h)
+  endif()
+  target_compile_options(ut3_settings INTERFACE
     /GR- /fp:precise /arch:SSE2 /EHsc /Zc:wchar_t /GF- /Gy /Oy-
     # The engine replaces operator delete(void*); C++14 sized deallocation would bypass it.
     /Zc:sizedDealloc-)

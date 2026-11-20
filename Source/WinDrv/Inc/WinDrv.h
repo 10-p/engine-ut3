@@ -208,7 +208,7 @@ class UWindowsClient : public UClient
 	virtual FName GetVirtualKeyName( INT KeyCode ) const;
 
 	// Window message handling.
-	static LONG APIENTRY StaticWndProc( HWND hWnd, UINT Message, UINT wParam, LONG lParam );
+	static LRESULT APIENTRY StaticWndProc( HWND hWnd, UINT Message, WPARAM wParam, LPARAM lParam );
 
 	/**
 	 *	Reads input from shared resources, such as buffered D3D mouse input.
@@ -279,7 +279,7 @@ public:
 	// FWindowsViewport interface.
 	void			Destroy();
 	void			ShutdownAfterError();	
-	LONG			ViewportWndProc(UINT Message,UINT wParam,LONG lParam);
+	LRESULT			ViewportWndProc(UINT Message,WPARAM wParam,LPARAM lParam);
 	void			ProcessDeferredMessage(const FDeferredMessage& Message);
 	void			Tick(FLOAT DeltaTime);
 

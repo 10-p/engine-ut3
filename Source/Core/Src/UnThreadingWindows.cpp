@@ -20,6 +20,8 @@ FThreadFactory*			GThreadFactory		= NULL;
 FQueuedThreadPool*		GThreadPool			= NULL;
 
 
+// (laid out as the debugger reads it, in pointer-sized words: the build's 4-byte packing would misplace szName on 64-bit)
+#pragma pack(push,8)
 typedef struct tagTHREADNAME_INFO
 {
 	DWORD dwType;		// must be 0x1000
@@ -27,6 +29,7 @@ typedef struct tagTHREADNAME_INFO
 	DWORD dwThreadID;	// thread ID (-1=caller thread)
 	DWORD dwFlags;		// reserved for future use, must be zero
 } THREADNAME_INFO;
+#pragma pack(pop)
 
 /**
  * Helper function to set thread names, visible by the debugger.
@@ -44,7 +47,7 @@ void SetThreadName( DWORD dwThreadID, LPCSTR szThreadName )
 
 	__try
 	{
-		RaiseException( 0x406D1388, 0, sizeof(info)/sizeof(DWORD), (DWORD*)&info );
+		RaiseException( 0x406D1388, 0, sizeof(info)/sizeof(ULONG_PTR), (ULONG_PTR*)&info );
 	}
 	__except(EXCEPTION_CONTINUE_EXECUTION)
 	{

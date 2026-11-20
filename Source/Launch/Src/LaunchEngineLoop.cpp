@@ -150,7 +150,8 @@ void GCreateMalloc()
 
 #elif _DEBUG && !USE_MALLOC_PROFILER
 	GMalloc = new FMallocDebug();
-#elif PLATFORM_UNIX
+#elif PLATFORM_UNIX || _WIN64
+	// (FMallocWindows finds a block's pool from the low 32 bits of its address)
 	GMalloc = new FMallocAnsi();
 #elif _WINDOWS
 	GMalloc = new FMallocWindows();

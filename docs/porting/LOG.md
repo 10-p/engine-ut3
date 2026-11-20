@@ -2361,3 +2361,23 @@ check), and the presets are those of UT2004 and UC2 but Android.
 
 Checks: a `make -full` at 64 bits writes the thirteen packages of a 32-bit one byte for byte (the GUID apart), both
 from scratch, and exits cleanly; `-checkclasssizes` reports nothing on either; a DM-Deck match runs.
+
+`windows64` (Visual C++'s 64-bit layout, through clang-cl), on top of that:
+
+- Epic's Windows code of 2008 knew 32-bit x86 only: window and dialog procedures took 32-bit parameter types, the
+  crash handler walked the stack from x86 registers (now `Rip`/`Rsp`/`Rbp` and the AMD64 machine type: a 64-bit
+  crash prints its whole stack), the CPU probe pushed 32-bit registers (the intrinsic instead), the thread-name
+  record handed to debuggers had the 4-byte packing.
+- `FMallocWindows` finds a block's pool from the low 32 bits of its address: a 64-bit build takes `FMallocAnsi`, as
+  every Unix build does (Epic's 2011 tree took Intel's TBB allocator, a binary).
+- The 4-byte packing of Epic's Windows projects is a 32-bit setting: at 64 bits the script links 8-byte members on 8.
+  The force-included `#pragma pack(4)` and the generated class headers' `pack(push,4)` (`SUPPORTS_PRAGMA_PACK`)
+  apply to 32-bit builds only.
+- Visual C++ never lays a derived class's members into its base's tail padding (Itanium's layout does, and so does
+  `UStruct::Link`): Epic's rule for the Xbox 360's compiler, rounding a base's size to its alignment, applies to
+  64-bit builds with Microsoft's layout.
+- A commandlet started from `UT3.exe` with no console of its own waits for its window to be closed after it ends
+  (Epic's design): runs pass `-nopause` or go through `UT3.com`.
+
+Checks: under wine, `make -full` writes the thirteen packages of a 32-bit build byte for byte; `-checkclasssizes`
+reports nothing with the editor's classes loaded; DM-Deck, VCTF-Suspense and WAR-Torlan start a bot match.

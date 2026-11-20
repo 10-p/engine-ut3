@@ -899,7 +899,7 @@ FName UWindowsClient::GetVirtualKeyName( INT KeyCode ) const
 //
 //	UWindowsClient::StaticWndProc
 //
-LONG APIENTRY UWindowsClient::StaticWndProc( HWND hWnd, UINT Message, UINT wParam, LONG lParam )
+LRESULT APIENTRY UWindowsClient::StaticWndProc( HWND hWnd, UINT Message, WPARAM wParam, LPARAM lParam )
 {
 	// Prevent power management
 	if (Message == WM_POWERBROADCAST)
