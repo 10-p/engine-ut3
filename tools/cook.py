@@ -83,8 +83,12 @@ RECORD_VERSION = 1
 # Retail 2.1's packages carry engine version 3809 (2.0: 3601; the DVD's 1.0: 3487, which some 2.1 maps still carry).
 RETAIL_ENGINE = 3809
 SCRIPT_PACKAGES = ('Core.u', 'Engine.u', 'GameFramework.u', 'UTGame.u', 'UTGameContent.u', 'IpDrv.u')
-# What no build of this engine reads.
+# What no build of this engine reads, and what a player's own runs made (a local shader cache of their GPU's driver).
 LEFT_OUT = ('RefShaderCache-PC-D3D-SM4.upk',)
+LEFT_OUT_PREFIX = ('LocalShaderCache-',)
+# The inis the engine writes at its first start from the Default*.ini: per-install state, never cooked.
+GENERATED_INIS = {'utengine.ini', 'utgame.ini', 'utinput.ini', 'utui.ini', 'utcompat.ini', 'utcustomchar.ini',
+                  'utmaplists.ini', 'utvote.ini', 'utweapon.ini', 'utweb.ini', 'uteditor.ini', 'uteditorusersettings.ini'}
 PACKAGE_EXT = ('.u', '.upk', '.ut3', '.umap')
 # The repository's folders the cook takes: Engine/'s, and Content/, which mirrors the game folder.
 REPO_ENGINE = ('Config', 'Shaders', 'Localization')
@@ -370,7 +374,7 @@ def check_input(args):
         if not find_ci(src, rel):
             problems.append('%s has no %s' % (src, rel))
     movies = find_ci(src, 'UTGame/Movies')
-    biks = [p for p, r in walk_files(movies) if r.lower().endswith('.bik')] if movies else []
+    biks = [p for p, r in walk_files(movies) if r.lower().endswith(('.bik', '.webm'))] if movies else []
     if not biks and 'movies' not in args.skip:
         notes.append('no movies (UTGame/Movies/*.bik): the game plays none')
     out = os.path.abspath(args.out) if args.out else None
@@ -545,7 +549,7 @@ def plan(args, out):
             add(files, 'copy', p, 'Engine/Stats/' + r, 'copy', 0, {'link': False})
     config = find_ci(src, 'UTGame/Config')
     for f in sorted(os.listdir(config)):
-        if f.lower().endswith('.ini'):
+        if f.lower().endswith('.ini') and f.lower() not in GENERATED_INIS:
             add(files, 'copy', os.path.join(config, f), 'UTGame/Config/' + f, 'copy', 0, {'link': False})
     for sub in ('Localization', 'Splash'):
         d = find_ci(src, 'UTGame/' + sub)
@@ -563,7 +567,9 @@ def plan(args, out):
         opts = {'level': args.level}
         cooked = find_ci(src, 'UTGame/CookedPC')
         for p, r in walk_files(cooked):
-            if r.split('/')[-1] in LEFT_OUT or os.path.exists(os.path.join(CONTENT, 'UTGame', 'CookedPC', *r.split('/'))):
+            name = r.split('/')[-1]
+            if name in LEFT_OUT or name.startswith(LEFT_OUT_PREFIX) or \
+                    os.path.exists(os.path.join(CONTENT, 'UTGame', 'CookedPC', *r.split('/'))):
                 continue        # (what no build reads, and what Content/ replaces)
             size = os.path.getsize(p)
             if r.lower().endswith(PACKAGE_EXT):
@@ -580,9 +586,13 @@ def plan(args, out):
                         origin='file')
     if 'movies' not in args.skip:
         movies = find_ci(src, 'UTGame/Movies')
+        names = {r.lower() for _, r in walk_files(movies)} if movies else set()
         for p, r in walk_files(movies) if movies else []:
             low = r.lower()
-            if low.endswith('.bik'):
+            if low.endswith('.webm') and low[:-5] + '.bik' not in names:
+                # (a folder cooked before: its movies are WebM already)
+                add(conv, 'copy', p, 'UTGame/Movies/' + r, copy_recipe, 0)
+            elif low.endswith('.bik'):
                 # (VP9 at this quality takes far longer per byte than Zstandard: the movies start first)
                 add(conv, 'movie', p, 'UTGame/Movies/' + r[:-4] + '.webm', cookjobs.MOVIE_RECIPE,
                     os.path.getsize(p) * 40, {'ffmpeg': shutil.which('ffmpeg'), 'ffprobe': shutil.which('ffprobe')})

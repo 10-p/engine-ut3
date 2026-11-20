@@ -16,13 +16,25 @@
 #                                                one every tree carries, Content/UTGame/CookedPC's (UT3_SCRIPT_TREE
 #                                                names another folder holding one).
 #
-# UTGame/ takes the retail game's inis and cooked packages (UT3_ASSETS, default <work>/ut3-assets) without its
-# script packages: the tree runs the scripts it compiles itself into UTGame/Script (UT3.com make).
+# UTGame/ takes the cooked game folder's inis and packages (UT3_ASSETS, default <work>/ut3-assets: tools/cook.py's
+# output, read-only) without its script packages: the tree runs the scripts it compiles itself into UTGame/Script
+# (UT3.com make). What the cooked folder has not, the retail game's programs (Epic's console launcher, the DirectX
+# redistributable's d3dx9_35, AGEIA's PhysX 2.7.3 DLLs), comes from UT3_RETAIL_BIN (default
+# <work>/ut3-retail-binaries: the install's Binaries, directx9c, PhysX and OpenAL folders, read-only).
 set -eu
 REPO=$(cd "$(dirname "$0")/../.." && pwd); W=$(dirname "$REPO")
+RETAILBIN=${UT3_RETAIL_BIN:-$W/ut3-retail-binaries}
+# The inis the engine writes at its first start from the Default*.ini: per-install state, never taken from a folder.
+GENERATED_INIS=" UTEngine.ini UTGame.ini UTInput.ini UTUI.ini UTCompat.ini UTCustomChar.ini UTMapLists.ini UTVote.ini UTWeapon.ini UTWeb.ini UTEditor.ini UTEditorUserSettings.ini "
+copy_inis() {   # <from Config folder> <to Config folder>
+  for f in "$1"/*.ini; do case "$GENERATED_INIS" in *" $(basename "$f") "*) ;; *) cp "$f" "$2/" ;; esac; done
+  chmod 644 "$2"/*.ini
+}
 RETAIL=0; [ "$1" = --retail ] && { RETAIL=1; shift; }
 if [ "$1" = --retail-exe ]; then
-  ASSETS=${UT3_ASSETS:-$W/ut3-assets}; RUN=$W/run/$2
+  # (retail's exe reads LZO packages and Bink movies only: this tree needs the game as installed, not the cooked folder)
+  ASSETS=${UT3_RETAIL_INSTALL:-}; RUN=$W/run/$2
+  [ -f "$ASSETS/Binaries/UT3.exe" ] || { echo "--retail-exe needs UT3_RETAIL_INSTALL=<the game as installed, with Binaries/UT3.exe>"; exit 2; }
   rm -rf "$RUN"; mkdir -p "$RUN"
   # Only the cooked content and the movies are links (9 GB the game never writes to). Everything else is a copy:
   # the game writes beside its files (inis, temporary shader sources in Engine/Shaders), and a write through a
@@ -33,7 +45,7 @@ if [ "$1" = --retail-exe ]; then
   [ -d "$ASSETS/UTGame/Movies" ] && cp -rs "$ASSETS/UTGame/Movies" "$RUN/UTGame/Movies"
   cp -r "$ASSETS/UTGame/Localization" "$RUN/UTGame/Localization"; chmod -R u+w "$RUN/UTGame/Localization"
   [ -d "$ASSETS/UTGame/Splash" ] && cp -r "$ASSETS/UTGame/Splash" "$RUN/UTGame/Splash"
-  cp "$ASSETS"/UTGame/Config/*.ini "$RUN/UTGame/Config/"; chmod 644 "$RUN"/UTGame/Config/*.ini
+  copy_inis "$ASSETS/UTGame/Config" "$RUN/UTGame/Config"
   # Valve's own Steam library, where the install keeps it aside as steam_api.dll.bak: without a Steam client it
   # reports failure and the game goes on offline.
   if [ -e "$ASSETS/Binaries/steam_api.dll.bak" ]; then
@@ -60,7 +72,7 @@ else
 fi
 # A Direct3D build loads d3dx9_35.dll: take it from the retail game's DirectX redistributable.
 if grep -q '^UT3_WITH_D3D9:BOOL=ON' "$BUILD/CMakeCache.txt"; then
-  7z e -y -o"$RUN/Binaries" "$ASSETS/directx9c/AUG2007_d3dx9_35_x86.cab" d3dx9_35.dll >/dev/null
+  7z e -y -o"$RUN/Binaries" "$RETAILBIN/directx9c/AUG2007_d3dx9_35_x86.cab" d3dx9_35.dll >/dev/null
 fi
 # A PhysX build loads AGEIA's DLLs. Built with the 2.7.3 headers (UT3_PHYSX2_VERSION, Thirdparty/CMakeLists.txt):
 # the retail game's own core, cooker, character library and stand-alone loader. Otherwise the 2.7.2 core, cooker
@@ -69,8 +81,8 @@ fi
 if grep -q '^UT3_WITH_PHYSX2:BOOL=ON' "$BUILD/CMakeCache.txt"; then
   mkdir -p "$RUN/Binaries/PhysXLocal"
   if grep -q '^UT3_PHYSX2_VERSION:INTERNAL=2.7.3' "$BUILD/CMakeCache.txt"; then
-    for f in PhysXCore.dll NxCooking.dll NxCharacter.dll; do cp "$ASSETS/Binaries/$f" "$RUN/Binaries/"; done
-    cp "$ASSETS/Binaries/PhysXLocal/PhysXLoader.dll" "$RUN/Binaries/PhysXLocal/"
+    for f in PhysXCore.dll NxCooking.dll NxCharacter.dll; do cp "$RETAILBIN/Binaries/$f" "$RUN/Binaries/"; done
+    cp "$RETAILBIN/Binaries/PhysXLocal/PhysXLoader.dll" "$RUN/Binaries/PhysXLocal/"
   else
     for f in PhysXCore.dll NxCooking.dll NxCharacter.dll; do cp "$DROP2007/Binaries/$f" "$RUN/Binaries/"; done
     cp "$DROP/Binaries/PhysXLocal/PhysXLoader.dll" "$RUN/Binaries/PhysXLocal/"
@@ -83,7 +95,7 @@ if grep -q '^UT3_WITH_UNREALED:BOOL=ON' "$BUILD/CMakeCache.txt"; then
   chmod -R u+w "$RUN/Binaries/wxRC" "$RUN/Binaries/wxRes" "$RUN/Binaries/EditorRes"
 fi
 # Epic's console launchers: <game>.com starts <game>.exe and relays its output to the terminal.
-cp "$ASSETS/Binaries/UT3.com" "$RUN/Binaries/UT3.com"
+cp "$RETAILBIN/Binaries/UT3.com" "$RUN/Binaries/UT3.com"
 for d in Config Shaders Localization; do ln -s "$REPO/Engine/$d" "$RUN/Engine/$d"; done
 cp -rs "$DROP/engine/Content" "$RUN/Engine/Content"
 ln -s "$REPO/Source" "$RUN/Development/Src"
@@ -91,9 +103,12 @@ ln -s "$REPO/Source" "$RUN/Development/Src"
 if [ $RETAIL = 1 ]; then
   # UTGame as retail has it; the engine falls back to OnlineSubsystemPC when GameSpy is not in the build.
   rm -rf "$RUN/Development" "$RUN/Engine/Content"
-  # every ini of the install: the defaults, and the Titan Pack's (TitanPack.ini, DLC_MapInfo.ini: its game modes and maps)
-  cp "$ASSETS"/UTGame/Config/*.ini "$RUN/UTGame/Config/"; chmod 644 "$RUN"/UTGame/Config/*.ini
+  # every ini of the folder but the generated ones: the defaults, the Titan Pack's (TitanPack.ini, DLC_MapInfo.ini: its
+  # game modes and maps), the installed mods'
+  copy_inis "$ASSETS/UTGame/Config" "$RUN/UTGame/Config"
   cp -rs "$ASSETS/UTGame/CookedPC" "$RUN/UTGame/CookedPC"
+  # (a shader cache a player's own runs made is theirs: the tree makes its own)
+  rm -f "$RUN"/UTGame/CookedPC/LocalShaderCache-*
   cp "${UT3_SCRIPT_TREE:-$REPO/Content/UTGame/CookedPC}/OnlineSubsystemPC.u" "$RUN/UTGame/CookedPC/"
   cp -r "$ASSETS/UTGame/Localization" "$RUN/UTGame/Localization"; chmod -R u+w "$RUN/UTGame/Localization"
   [ -d "$ASSETS/UTGame/Movies" ] && cp -rs "$ASSETS/UTGame/Movies" "$RUN/UTGame/Movies"
@@ -110,6 +125,7 @@ sed -i \
 cp "$RUN/UTGame/Config/DefaultEngine.ini" "$RUN/UTGame/Config/DefaultEngineGameSpy.ini"
 cp -rs "$ASSETS/UTGame/CookedPC" "$RUN/UTGame/CookedPC"
 find "$RUN/UTGame/CookedPC" -name '*.u' -delete
+rm -f "$RUN"/UTGame/CookedPC/LocalShaderCache-*
 cp -r "$ASSETS/UTGame/Localization" "$RUN/UTGame/Localization"; chmod -R u+w "$RUN/UTGame/Localization"
 
 echo "$RUN"

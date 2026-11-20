@@ -68,8 +68,9 @@ templates.
 game files are a cooked game folder: "Cooking the game folder"), and `tools/web/page-serve.sh` serves it over HTTPS
 on every interface (port 8095): the way to try a build in a browser on another machine.
 
-**What the page's asset tree is.** `tools/web/page-assemble.sh stage` cooks `<work>/web-assets/ut3` from the
-install with `tools/cook.py --link`: the packages the install has as LZO chunks (maps, script and startup packages,
+**What the page's asset tree is.** `tools/web/page-assemble.sh stage` makes `<work>/web-assets/ut3` a tree of links
+to the cooked game folder (`<work>/ut3-assets`, `UT3_ASSETS`), with this repository's Engine and Content folders, the
+inis and the page's extras as copies. In the cooked folder the packages the install has as LZO chunks (maps, script and startup packages,
 characters: 455 files) are stored with Zstandard at level 19, 2,987 MB where there were 3,993. The package once
 loaded is the same byte for byte; the summary names compression 16 (`COMPRESS_ZSTD`), which every build of the
 engine reads (`appUncompressMemory`, the decoder in `Thirdparty/zstd`). Level 22 gives the same sizes and the same
@@ -359,7 +360,7 @@ and which switches help when checking. The game writes only inside that folder (
 ## A/B against retail
 
 ```
-tools/dev/mkrun.sh --retail-exe retail-exe                        # the retail install around its own UT3.exe
+UT3_RETAIL_INSTALL=<the game as installed> tools/dev/mkrun.sh --retail-exe retail-exe   # retail's own UT3.exe on its own LZO packages
 tools/dev/mkrun.sh --retail ut3-retail-ref build-windows-ref
 # start each tree once (the first start writes UTEngine.ini), then:
 AB_EXEC=pin.txt tools/dev/ab-frames.sh 1 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -exec=pin.txt

@@ -1,13 +1,13 @@
 #!/bin/bash
 # Assembles the UT3 page from the engine's page artifacts (build-wasm-perf/web, build-wasm/web for debugging and
 # build-wasm-ed/web, the editor, which the page loads with ?editor=1) and the front end working copy
-# (<work>/frontend, branch feat/ut3-target; target data in targets/ut3), without yarn. The game's files are the game
-# folder tools/cook.py cooks from the install into <work>/web-assets/ut3 (hard links to what it does not change).
+# (<work>/frontend, branch feat/ut3-target; target data in targets/ut3), without yarn. The game's files are staged in
+# <work>/web-assets/ut3 as links to the cooked game folder (tools/cook.py's output, <work>/ut3-assets).
 #   page-assemble.sh            file and dependency manifests + glue bundles + Vite app + assemble serve-web-ut3
-#   page-assemble.sh stage      first cook the staging asset tree (web-assets/ut3) again
+#   page-assemble.sh stage      first stage the asset tree (web-assets/ut3) again
 #   page-assemble.sh assemble   only re-assemble (a new engine artifact, nothing else changed)
 #   page-assemble.sh manifest   the manifests, bundles and app again, then assemble (the staged files changed)
-#   page-assemble.sh auto       what a build needs: cook (only what changed), then the manifests when a file changed,
+#   page-assemble.sh auto       what a build needs: restage, then the manifests when a file changed,
 #                               else re-assemble (run it after the web builds)
 # UT3_STAGE=<folder> and UT3_BOOT_ROOT=<folder> name another staging tree and another assembled root (a test page
 # beside the served one); UT3_STAGE_MAPS=<folder> adds that folder's files to the stage as custom maps
@@ -34,24 +34,37 @@ PAIRS=${UT3_PAIRS:-$W/run/ut3-retail-linux2/UTGame/GLCache/ProgramPairs.bin}
 SHIPPED_SHADERS=${UT3_SHIPPED_SHADERS:-$W/web-shaders/ShippedShaderCache-PC-D3D-SM3.upk}
 DEMOS=${UT3_DEMOS:-$W/bench-demos}
 MODE=${1:-}
-# The game's files are a cooked game folder (tools/cook.py, BUILD.md "Cooking the game folder"): links to the
-# install's files it does not change, the packages stored with Zstandard, the movies as WebM, this repository's Engine
-# and Content folders, and the page's extras. A re-cook redoes only what changed, so "auto" always cooks, and makes
-# the manifests again only when a file changed (MANIFEST.sha256). A stage of before the cook (no .cook-files) is
-# made again from nothing.
+# The game's files are the cooked game folder (UT3_ASSETS, default <work>/ut3-assets: tools/cook.py's output,
+# read-only): the stage is a tree of links to its files, with this repository's Engine and Content folders, the inis
+# and the page's extras as copies. Restaging is links only, so "auto" always restages, and makes the manifests again
+# only when a file changed.
+GENERATED_INIS=" UTEngine.ini UTGame.ini UTInput.ini UTUI.ini UTCompat.ini UTCustomChar.ini UTMapLists.ini UTVote.ini UTWeapon.ini UTWeb.ini UTEditor.ini UTEditorUserSettings.ini "
 stage() {
-  [ ! -d "$STAGE" ] || [ -e "$STAGE/.cook-files" ] || rm -rf "$STAGE"
-  OPTS=(--in "$W/ut3-assets" --out "$STAGE" --link)
-  [ ! -e "$PAIRS" ] || OPTS+=(--program-pairs "$PAIRS")
-  [ ! -e "$SHIPPED_SHADERS" ] || OPTS+=(--shader-cache "$SHIPPED_SHADERS")
-  [ ! -d "$DEMOS" ] || OPTS+=(--demos "$DEMOS")
-  [ -z "${UT3_STAGE_MAPS:-}" ] || OPTS+=(--custom-maps "$UT3_STAGE_MAPS")
-  python3 "$W/engine-ut3/tools/cook.py" "${OPTS[@]}"
+  A=${UT3_ASSETS:-$W/ut3-assets}
+  rm -rf "$STAGE"; mkdir -p "$STAGE/Engine" "$STAGE/UTGame/Config"
+  for d in Binaries UTGame/CookedPC UTGame/Movies UTGame/Localization; do
+    [ ! -d "$A/$d" ] || cp -rs "$A/$d" "$STAGE/$d"
+  done
+  # (a shader cache a player's own runs made is theirs)
+  rm -f "$STAGE"/UTGame/CookedPC/LocalShaderCache-*
+  for f in "$A"/UTGame/Config/*.ini; do case "$GENERATED_INIS" in *" $(basename "$f") "*) ;; *) cp "$f" "$STAGE/UTGame/Config/" ;; esac; done
+  for d in Config Shaders Localization; do cp -r "$W/engine-ut3/Engine/$d" "$STAGE/Engine/$d"; done
+  # (the repository's Content, which the folder had when it was cooked, as it is now)
+  ( cd "$W/engine-ut3/Content" && find . -type f ! -name README.md | while read -r f; do
+      mkdir -p "$STAGE/$(dirname "$f")"; cp --remove-destination "$f" "$STAGE/$f"; done )
+  [ ! -e "$PAIRS" ] || { cp --remove-destination "$PAIRS" "$STAGE/UTGame/GLCache/ProgramPairs.bin"; cp "$PAIRS" "$STAGE/UTGame/GLCache/ShippedPairs.bin"; }
+  [ ! -e "$SHIPPED_SHADERS" ] || cp "$SHIPPED_SHADERS" "$STAGE/UTGame/CookedPC/ShippedShaderCache-PC-D3D-SM3.upk"
+  for f in "$DEMOS"/*.demo; do [ ! -f "$f" ] || { mkdir -p "$STAGE/UTGame/Demos"; cp "$f" "$STAGE/UTGame/Demos/"; }; done
+  if [ -n "${UT3_STAGE_MAPS:-}" ]; then
+    mkdir -p "$STAGE/UTGame/CookedPC/CustomMaps"
+    for f in "$UT3_STAGE_MAPS"/*; do [ ! -f "$f" ] || cp "$(readlink -f "$f")" "$STAGE/UTGame/CookedPC/CustomMaps/"; done
+  fi
 }
+listing() { [ -d "$STAGE" ] && ( cd "$STAGE" && find -L . -type f -printf '%P %s %T@\n' | sort | sha256sum ); }
 if [ "$MODE" = auto ]; then
-  BEFORE=$(cat "$STAGE/MANIFEST.sha256" 2>/dev/null | sha256sum)
+  BEFORE=$(listing)
   stage
-  if [ "$BEFORE" = "$(sha256sum < "$STAGE/MANIFEST.sha256")" ]; then MODE=assemble; else MODE=manifest; fi
+  if [ "$BEFORE" = "$(listing)" ]; then MODE=assemble; else MODE=manifest; fi
   echo "page-assemble: $MODE"
 elif [ "$MODE" = stage ]; then
   stage

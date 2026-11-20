@@ -1,7 +1,7 @@
 # physcall (tools/dev/physcall/physcall.cpp) for Windows against PhysX 2.7.3, the version the retail game ships:
 # the 2.7.3 SDK's headers and import libraries made from the retail game's own DLLs
 # (Thirdparty/PhysX2/def273). Built and run under wine by tools/dev/physcall/run.sh; the DLLs it loads are the
-# retail game's, from ut3-assets/Binaries.
+# retail game's, from ut3-retail-binaries/Binaries.
 #
 #   cmake -S tools/dev/physcall/windows -B <dir> -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-clang-msvc.cmake \
 #         -DPHYSX273_SDK=<the SDK's SDKs folder>

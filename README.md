@@ -5,7 +5,8 @@ the web. The goal is the retail game (patch 2.1 with the Titan Pack) running fro
 mods loading as they are.
 
 The repository holds source only. The game's content, Epic's source drops and the toolchain live beside it in the
-work folder (`../ut3-assets`, `../ut3-mods`, `../epic-sources`, `../toolchains`).
+work folder: `../ut3-assets` (the cooked game folder, `tools/cook.py`'s output), `../ut3-retail-binaries` (the retail
+install's programs), `../ut3-mods`, `../epic-sources`, `../toolchains`.
 
 - `BUILD.md`: how to build and run. `docs/CHEAT-COMMANDS.md`: test switches and position commands.
 - `docs/SOURCE-LAYOUT.md`: what was imported from Epic's drop and what was added.

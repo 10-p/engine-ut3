@@ -37,26 +37,30 @@ SHARE=${UT3_DIST_SHARE:-}
 [ -z "$SHARE" ] || [ -d "$SHARE/UTGame/CookedPC" ] || { echo "UT3_DIST_SHARE: no hand-over folder at $SHARE"; exit 2; }
 PAIRS=${UT3_PAIRS:-$W/run/ut3-retail-linux2/UTGame/GLCache/ProgramPairs.bin}
 ASSETS=${UT3_ASSETS:-$W/ut3-assets}
+RETAILBIN=${UT3_RETAIL_BIN:-$W/ut3-retail-binaries}
 DROP=${UT3_EPIC_DROP:-$W/epic-sources/ue3-2008-01-main-3717-utgame/UnrealEngine3}
 DROP2007=${UT3_EPIC_DROP_2007:-$W/epic-sources/ue3-2007-03-main-3127/UnrealEngine3}
 
 rm -rf "$OUT"; mkdir -p "$OUT/Binaries" "$OUT/Engine" "$OUT/UTGame/Config" "$OUT/UTGame/Published/CookedPC"
 if [ $WIN = 1 ]; then
   mkdir -p "$OUT/Binaries/PhysXLocal"
-  cp "$BUILD/Binaries/UT3.exe" "$BUILD/Binaries/UT3.pdb" "$ASSETS/Binaries/UT3.com" "$OUT/Binaries/"
-  7z e -y -o"$OUT/Binaries" "$ASSETS/directx9c/AUG2007_d3dx9_35_x86.cab" d3dx9_35.dll >/dev/null
+  cp "$BUILD/Binaries/UT3.exe" "$BUILD/Binaries/UT3.pdb" "$RETAILBIN/Binaries/UT3.com" "$OUT/Binaries/"
+  7z e -y -o"$OUT/Binaries" "$RETAILBIN/directx9c/AUG2007_d3dx9_35_x86.cab" d3dx9_35.dll >/dev/null
   if grep -q '^UT3_WITH_PHYSX2:BOOL=ON' "$BUILD/CMakeCache.txt"; then
     for f in PhysXCore.dll NxCooking.dll NxCharacter.dll; do cp "$DROP2007/Binaries/$f" "$OUT/Binaries/"; done
     cp "$DROP/Binaries/PhysXLocal/PhysXLoader.dll" "$OUT/Binaries/PhysXLocal/"
   fi
-  for f in OpenAL32.dll wrap_oal.dll; do [ -e "$ASSETS/Binaries/$f" ] && cp "$ASSETS/Binaries/$f" "$OUT/Binaries/"; done
+  # (OpenAL Soft, which the build puts beside the exe; else the install's)
+  if [ -e "$BUILD/Binaries/OpenAL32.dll" ]; then cp "$BUILD/Binaries/OpenAL32.dll" "$OUT/Binaries/"
+  else for f in OpenAL32.dll wrap_oal.dll; do [ -e "$RETAILBIN/Binaries/$f" ] && cp "$RETAILBIN/Binaries/$f" "$OUT/Binaries/"; done; fi
   [ -e "$BUILD/Binaries/SDL2.dll" ] && cp "$BUILD/Binaries/SDL2.dll" "$OUT/Binaries/"
   chmod 644 "$OUT"/Binaries/*.dll "$OUT"/Binaries/PhysXLocal/*.dll 2>/dev/null || true
 fi
 [ $LIN = 1 ] && [ -x "$LINUX/Binaries/UT3" ] && cp "$LINUX/Binaries/UT3" "$OUT/Binaries/UT3"
 
 for d in Config Shaders Localization; do cp -r "$REPO/Engine/$d" "$OUT/Engine/$d"; done
-cp "$ASSETS"/UTGame/Config/*.ini "$OUT/UTGame/Config/"; chmod 644 "$OUT"/UTGame/Config/*.ini
+# (the inis the engine writes from the Default*.ini at its first start are left out)
+for f in "$ASSETS"/UTGame/Config/*.ini; do case " UTEngine.ini UTGame.ini UTInput.ini UTUI.ini UTCompat.ini UTCustomChar.ini UTMapLists.ini UTVote.ini UTWeapon.ini UTWeb.ini UTEditor.ini UTEditorUserSettings.ini " in *" $(basename "$f") "*) ;; *) cp "$f" "$OUT/UTGame/Config/" ;; esac; done; chmod 644 "$OUT"/UTGame/Config/*.ini
 if [ -n "$SHARE" ]; then
   cp -al "$SHARE/UTGame/CookedPC" "$OUT/UTGame/CookedPC"
   [ -d "$SHARE/UTGame/Movies" ] && cp -al "$SHARE/UTGame/Movies" "$OUT/UTGame/Movies"

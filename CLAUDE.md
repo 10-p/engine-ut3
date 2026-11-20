@@ -6,8 +6,12 @@ Read `README.md`, `BUILD.md` and `docs/porting/PLAN.md` first.
 
 - Nothing is written outside `/home/ion/WorkUT3`: not builds, not scratch files, not wine prefixes
   (`../bin/wine-run.sh` keeps wine's prefix and HOME inside). Scratch files go in `../.cache/scratch`.
-- `../ut3-assets`, `../ut3-mods` and `../epic-sources` are read-only. Run trees link to their big files, one link per
-  file; a tree never holds a link to a whole folder of theirs, and files a game writes beside (Engine/Shaders,
+- `../ut3-assets`, `../ut3-retail-binaries`, `../ut3-mods` and `../epic-sources` are read-only. `../ut3-assets` is a link
+  to the cooked game folder (`/home/ion/WorkUnreal/assets/ut3-assets`, `tools/cook.py`'s output: an overlay on a
+  read-only image, so links into it are symbolic); `../ut3-retail-binaries` holds what the cooked folder has not, the
+  retail install's programs and redistributables (Epic's `UT3.com`, the DirectX cab, AGEIA's PhysX 2.7.3 DLLs). Retail's
+  own `UT3.exe` reads LZO packages and Bink movies only: A/B runs of it need the game as installed
+  (`UT3_RETAIL_INSTALL`). Run trees link to their big files, one link per file; a tree never holds a link to a whole folder of theirs, and files a game writes beside (Engine/Shaders,
   localization, inis) are copies. A write through a link lands in the original: that is how retail's exe once
   overwrote temporary files in the install and a mod install put links there.
 - Commits are local until the user asks for a push (`origin`: the private GitHub repository).

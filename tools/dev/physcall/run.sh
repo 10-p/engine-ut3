@@ -40,7 +40,7 @@ if [ "${PHYSCALL_REF:-windows}" = windows ]; then
   [ -f "$WB/build/build.ninja" ] || cmake -S "$REPO/tools/dev/physcall/windows" -B "$WB/build" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$REPO/cmake/toolchain-clang-msvc.cmake" -DCMAKE_BUILD_TYPE=Release -DPHYSX273_SDK="$INC" > "$OUT/build-win.log" 2>&1
   cmake --build "$WB/build" -j 7 >> "$OUT/build-win.log" 2>&1 || { tail -20 "$OUT/build-win.log"; exit 1; }
-  for f in PhysXCore.dll NxCooking.dll PhysXLocal/PhysXLoader.dll; do [ -f "$WT/$(basename $f)" ] || cp "$W/ut3-assets/Binaries/$f" "$WT/"; done
+  for f in PhysXCore.dll NxCooking.dll PhysXLocal/PhysXLoader.dll; do [ -f "$WT/$(basename $f)" ] || cp "${UT3_RETAIL_BIN:-$W/ut3-retail-binaries}/Binaries/$f" "$WT/"; done
   cp "$WB/build/physcall273w.exe" "$WT/"
   # (a wine prefix of its own: a game under wine may be running beside it, and each run stops its prefix's server)
   UT3_WINEPREFIX=$W/.wine-physcall "$W/bin/wine-run.sh" "$WB/tree" 1200 "$OUT/273w.raw" physcall273w.exe "$@" || true
