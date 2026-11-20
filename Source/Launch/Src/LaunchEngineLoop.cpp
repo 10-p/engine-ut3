@@ -2085,6 +2085,26 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 			// makes it at every start. For a platform that has no window to start the game in.
 			if( ParseParam(appCmdLine(),TEXT("CHECKCLASSSIZES")) )
 			{
+				// The editor's script packages too: a commandlet loads them only when it uses them. Not before make,
+				// which may have to delete and write them again.
+				TArray<FString> EditorPackageNames;
+				if( !GIsUCCMake )
+				{
+#if UT3_WITH_EDITOR_COMMANDLETS
+					EditorPackageNames.AddItem(TEXT("Editor"));
+#endif
+#if UT3_WITH_UNREALED
+					EditorPackageNames.AddItem(TEXT("UnrealEd"));
+#endif
+				}
+				for( INT PackageIndex=0; PackageIndex<EditorPackageNames.Num(); PackageIndex++ )
+				{
+					FString PackageFileName;
+					if( GPackageFileCache->FindPackageFile( *EditorPackageNames(PackageIndex), NULL, PackageFileName ) )
+					{
+						UObject::LoadPackage( NULL, *EditorPackageNames(PackageIndex), LOAD_None );
+					}
+				}
 				extern void CheckNativeClassSizes();
 				CheckNativeClassSizes();
 			}
