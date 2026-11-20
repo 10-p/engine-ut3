@@ -39,3 +39,8 @@ Not there yet: the online service (GameSpy is gone; the local subsystem stands i
 without Direct3D's D3DX, the editor in a browser, the rest of the simple renderer for weak GPUs (`-SIMPLEGLRENDERER`
 draws meshes, particles and the HUD in an OpenGL ES 2 / WebGL 1 session; terrain, fog and decals are missing there). `docs/porting/BLOCKERS.md` has
 the list.
+
+## Trademarks
+
+Unreal Engine, Unreal Tournament 3 and related trademarks or copyrights are owned by Epic Games. This repository is
+not affiliated with or endorsed by Epic Games. Do not use for commercial purposes.
