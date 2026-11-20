@@ -496,6 +496,13 @@ void UObject::execInterfaceContext( FFrame& Stack, RESULT_DECL)
 }
 IMPLEMENT_FUNCTION( UObject, EX_InterfaceContext, execInterfaceContext );
 
+#if PLATFORM_64BITS
+// Where the last None context's zero-fill went and how many bytes it cleared: the size bytecode records is a 32-bit
+// build's, short of a 64-bit value that holds pointers. An assignment that got exactly that fill clears the rest.
+static BYTE* GNoneContextFillAddr = NULL;
+static INT GNoneContextFillSize = 0;
+#endif
+
 void UObject::execClassContext( FFrame& Stack, RESULT_DECL )
 {
 	// Get class expression.
@@ -536,6 +543,10 @@ void UObject::execClassContext( FFrame& Stack, RESULT_DECL )
 		if( Result )
 		{
 			appMemzero( Result, bSize );
+#if PLATFORM_64BITS
+			GNoneContextFillAddr = (BYTE*)Result;
+			GNoneContextFillSize = bSize;
+#endif
 		}
 	}
 }
@@ -1079,7 +1090,7 @@ void UObject::execBoolVariable( FFrame& Stack, RESULT_DECL )
 	TempCode = *(DWORD*)Stack.Code;
 #endif
 	// turn that DWORD into a UBoolProperty pointer
-	UBoolProperty* Property = (UBoolProperty*)appDWORDToPointer(TempCode);
+	UBoolProperty* Property = (UBoolProperty*)appScriptCodeToObject(TempCode);
 
 	(this->*GNatives[B])( Stack, NULL );
 	GProperty = Property;
@@ -1277,6 +1288,13 @@ void UObject::execSwitch( FFrame& Stack, RESULT_DECL )
 {
 	// Get switch size.
 	VariableSizeType bSize = Stack.ReadVariableSize();
+#if PLATFORM_64BITS
+	// (the size is a 32-bit build's: an object reference is compared whole; both buffers are zero beyond a value)
+	if( bSize && bSize < sizeof(UObject*) )
+	{
+		bSize = sizeof(UObject*);
+	}
+#endif
 
 	// Get switch expression.
 	MS_ALIGN(4) BYTE SwitchBuffer[1024] GCC_ALIGN(4);
@@ -1471,7 +1489,22 @@ void UObject::execLet( FFrame& Stack, RESULT_DECL )
 			Array->Remove(NewSize, Array->Num()-NewSize, ArrayProp->Inner->ElementSize, DEFAULT_ALIGNMENT );
 		}
 	} else
+	{
+#if PLATFORM_64BITS
+		BYTE* LetAddr = GPropAddr;
+		UProperty* LetProperty = GProperty;
+		GNoneContextFillAddr = NULL;
+#endif
 		Stack.Step( Stack.Object, GPropAddr ); // Evaluate expression into variable.
+#if PLATFORM_64BITS
+		// (X = None.Y: the fill cleared the 32-bit size of the value, the rest of the variable keeps old bytes)
+		if( GNoneContextFillAddr == LetAddr && LetProperty && GNoneContextFillSize < LetProperty->ElementSize )
+		{
+			appMemzero( LetAddr + GNoneContextFillSize, LetProperty->ElementSize - GNoneContextFillSize );
+		}
+		GNoneContextFillAddr = NULL;
+#endif
+	}
 }
 IMPLEMENT_FUNCTION( UObject, EX_Let, execLet );
 
@@ -1578,7 +1611,13 @@ void UObject::execContext( FFrame& Stack, RESULT_DECL )
 		GProperty = NULL;
 		GPropObject = NULL;
 		if( Result )
+		{
 			appMemzero( Result, bSize );
+#if PLATFORM_64BITS
+			GNoneContextFillAddr = (BYTE*)Result;
+			GNoneContextFillSize = bSize;
+#endif
+		}
 	}
 }
 IMPLEMENT_FUNCTION( UObject, EX_Context, execContext );

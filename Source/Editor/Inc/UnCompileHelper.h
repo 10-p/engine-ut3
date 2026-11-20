@@ -129,7 +129,8 @@ public:
 	//@{
 	FPropertyBase( EPropertyType InType, EPropertyReferenceType InRefType = CPRT_None )
 	:	Type(InType), ArrayDim(1), PropertyFlags(0), PropertyExportFlags(PROPEXPORT_Public)
-	, BitMask(0), MetaClass(NULL), ArrayIndexEnum(NULL), ReferenceType(InRefType), DelegateName(NAME_None)
+	// (cleared through a pointer, the union's widest member: through BitMask a 64-bit build kept half a pointer)
+	, Enum(NULL), MetaClass(NULL), ArrayIndexEnum(NULL), ReferenceType(InRefType), DelegateName(NAME_None)
 	{}
 	FPropertyBase( UEnum* InEnum, EPropertyReferenceType InRefType = CPRT_None )
 	:	Type(CPT_Byte), ArrayDim(1), PropertyFlags(0), PropertyExportFlags(PROPEXPORT_Public)
@@ -153,6 +154,10 @@ public:
 	: PropertyExportFlags(PROPEXPORT_Public), DelegateName(NAME_None)
 	{
 		checkSlow(Property);
+#if PLATFORM_64BITS
+		// (the union whole: what is set below may be its 4-byte BitMask, or nothing)
+		Enum = NULL;
+#endif
 
 		UBOOL DynArray=0;
 		QWORD PropagateFlags = 0;
@@ -242,6 +247,11 @@ public:
 	//@{
 	INT GetSize() const //hardcoded sizes!!
 	{
+#if PLATFORM_64BITS
+		// (bytecode records value sizes, and a package is the same whatever build compiled it: a 64-bit build
+		// records the sizes of a 32-bit one, UnScrCom.cpp)
+		return GetSize32() * ArrayDim;
+#endif
 		static const INT ElementSizes[CPT_MAX] =
 		{
 			0,							sizeof(BYTE),		sizeof(INT),			sizeof(DWORD),
@@ -269,6 +279,11 @@ public:
 
 		return ElementSize * ArrayDim;
 	}
+
+#if PLATFORM_64BITS
+	/** The size of one element of this type in a 32-bit build. */
+	INT GetSize32() const;
+#endif
 
 	/**
 	 * Returns whether this token represents a vector

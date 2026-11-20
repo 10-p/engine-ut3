@@ -135,7 +135,13 @@ enum {DEFAULT_ALIGNMENT = 8 }; // Default boundary to align memory allocations o
 typedef uint8_t					BYTE;		// 8-bit  unsigned.
 typedef uint16_t				WORD;		// 16-bit unsigned.
 typedef uint32_t				UINT;		// 32-bit unsigned.
+#if PLATFORM_64BITS
+// (long is 64 bits on 64-bit Unix: DWORD is UINT's type there, and the overloads that keep the two apart are left out)
+typedef uint32_t				DWORD;		// 32-bit unsigned.
+#define PLATFORM_DWORD_IS_UINT 1
+#else
 typedef unsigned long			DWORD;		// 32-bit unsigned.
+#endif
 // wasm32 aligns 8-byte scalars to 8 where i386 and Visual C++ under /Zp4 align them to 4. The classes and structs
 // the script lays out, and data that is read into structs as it is, have the 4-byte layout: on the web the
 // engine's own 8-byte types are declared with that alignment, so every struct built from them comes out as on the
@@ -151,7 +157,11 @@ typedef uint64_t				DWORD64;		// 64-bit unsigned.
 typedef int8_t					SBYTE;		// 8-bit  signed.
 typedef int16_t					SWORD;		// 16-bit signed.
 typedef int32_t					INT;		// 32-bit signed.
+#if PLATFORM_64BITS
+typedef int32_t					LONG;		// 32-bit signed.
+#else
 typedef long					LONG;		// 32-bit signed.
+#endif
 #if PLATFORM_WEB
 typedef int64_t SQWORD __attribute__((aligned(4)));
 #else

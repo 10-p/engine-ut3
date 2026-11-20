@@ -215,6 +215,12 @@ typedef void (*POLY_CALLBACK)( UModel* Model, INT iSurf );
 	FConstraints.
 -----------------------------------------------------------------------------*/
 
+// EditorEngine's script declares FEditorConstraints' members flat, with no padding after them: a 64-bit compiler
+// would align the vtable pointer's class to 8 and pad it.
+#if PLATFORM_64BITS
+#pragma pack(push,4)
+#endif
+
 //
 // General purpose movement/rotation constraints.
 //
@@ -260,6 +266,10 @@ public:
 	virtual void Snap( FRotator& Rotation );
 	virtual UBOOL Snap( FVector& Location, FVector GridBase, FRotator& Rotation );
 };
+
+#if PLATFORM_64BITS
+#pragma pack(pop)
+#endif
 
 /*-----------------------------------------------------------------------------
 	UEditorEngine definition.

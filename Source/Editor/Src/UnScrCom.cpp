@@ -14,6 +14,122 @@
 -----------------------------------------------------------------------------*/
 
 enum {MAX_ARRAY_SIZE=2048};
+#if PLATFORM_64BITS
+/*-----------------------------------------------------------------------------
+	The sizes of script values in a 32-bit build.
+	Bytecode records value sizes (a context expression's result, a switch's), and a package must be the same
+	whatever build compiled it and whatever build runs it: a 64-bit build records what a 32-bit build would, the
+	layouts as UStruct::Link makes them there (every member 4-aligned but bytes, bools sharing a 32-bit word).
+-----------------------------------------------------------------------------*/
+
+static INT ScriptValueSize32( UProperty* Property, INT& OutAlignment );
+
+/** A struct's properties size (not rounded to its alignment, as PropertiesSize) and its alignment, 32-bit. */
+static void ScriptStructLayout32( UStruct* Struct, INT& OutSize, INT& OutAlignment )
+{
+	INT Size = 0;
+	INT MinAlignment = 1;
+	UStruct* Super = Struct->GetInheritanceSuper();
+	if( Super )
+	{
+		ScriptStructLayout32( Super, Size, MinAlignment );
+	}
+	UBOOL bPrevBool = FALSE;
+	INT BoolsInWord = 0;
+	for( UField* Field = Struct->Children; Field && Field->GetOuter() == Struct; Field = Field->Next )
+	{
+		UProperty* Property = Cast<UProperty>( Field, CLASS_IsAUProperty );
+		if( !Property )
+		{
+			continue;
+		}
+		const UBOOL bBool = Property->IsA( UBoolProperty::StaticClass() );
+		INT Alignment;
+		const INT ElementSize = ScriptValueSize32( Property, Alignment );
+		if( bBool && bPrevBool && Struct->MergeBools() && BoolsInWord < 32 )
+		{
+			BoolsInWord++;
+		}
+		else
+		{
+			Size = Align( Size, Alignment ) + ElementSize * Property->ArrayDim;
+			BoolsInWord = bBool ? 1 : 0;
+		}
+		bPrevBool = bBool;
+		MinAlignment = Max( MinAlignment, Alignment );
+	}
+	if( Struct->GetFName() == NAME_Matrix )
+	{
+		MinAlignment = 16;
+	}
+	else if( Struct->GetFName() == NAME_Color )
+	{
+		MinAlignment = 4;
+	}
+	else
+	{
+		MinAlignment = Max( MinAlignment, 4 );
+	}
+	OutSize = Size;
+	OutAlignment = MinAlignment;
+}
+
+/** A property's element size and alignment, 32-bit. */
+static INT ScriptValueSize32( UProperty* Property, INT& OutAlignment )
+{
+	OutAlignment = 4;
+	if( UStructProperty* StructProperty = Cast<UStructProperty>( Property, CLASS_IsAUStructProperty ) )
+	{
+		INT Size;
+		ScriptStructLayout32( StructProperty->Struct, Size, OutAlignment );
+		return Align( Size, OutAlignment );
+	}
+	if( Property->IsA( UByteProperty::StaticClass() ) )
+	{
+		OutAlignment = 1;
+		return 1;
+	}
+	if( Property->IsA( UNameProperty::StaticClass() ) || Property->IsA( UInterfaceProperty::StaticClass() ) )
+	{
+		return 8;
+	}
+	if( Property->IsA( UStrProperty::StaticClass() ) || Property->IsA( UArrayProperty::StaticClass() ) ||
+		Property->IsA( UDelegateProperty::StaticClass() ) )
+	{
+		return 12;
+	}
+	if( Property->IsA( UMapProperty::StaticClass() ) )
+	{
+		return 20;
+	}
+	// INT, FLOAT, UBOOL and object references
+	return 4;
+}
+
+INT FPropertyBase::GetSize32() const
+{
+	switch( Type )
+	{
+		case CPT_Byte:				return 1;
+		case CPT_Int:
+		case CPT_Bool:
+		case CPT_Float:
+		case CPT_ObjectReference:	return 4;
+		case CPT_Name:
+		case CPT_Interface:			return 8;
+		case CPT_Delegate:			return 12;
+		case CPT_Map:				return 20;
+		case CPT_Struct:
+		{
+			INT Size, Alignment;
+			ScriptStructLayout32( Struct, Size, Alignment );
+			return Size;
+		}
+		default:					return 0;
+	}
+}
+#endif
+
 static UBOOL GCheckNatives=1;
 
 /**

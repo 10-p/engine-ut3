@@ -261,7 +261,8 @@ public:
 	FArchive& operator<<( class UObject*& Res )
 	{
 		// We can't call Serialize directly as we need to store the data endian clean.
-		DWORD D = (DWORD)Res; 
+		// (the object's 4-byte code slot: on a 64-bit build its index, not its address)
+		DWORD D = appScriptObjectToCode(Res); 
 		FArchive& Ar = *this;
 		Ar << D;
 		return Ar;

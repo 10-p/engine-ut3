@@ -2339,3 +2339,25 @@ check), and the presets are those of UT2004 and UC2 but Android.
   hand-written assembly solver is Visual C++'s; the Unix code's constants are weak symbols, which the Windows linker
   does not merge, so the Windows header's (`selectany`, the same values) go with it; a static library exports nothing; the current SDK has no
   `typeinfo.h` and spells `winsock2.h` in lower case. None of the changes reaches the Linux or web builds.
+
+## The 64-bit builds
+
+`native64` (and `windows64`) run the same packages as the 32-bit builds. What 64 bits broke, and how each holds now:
+
+- Linux's `unsigned long` is 8 bytes there: `DWORD` and `LONG` are 32-bit types on a 64-bit Unix build, so every
+  serialized `DWORD` keeps its 4 bytes (the overloads that were distinct only because `DWORD` was not `UINT` go).
+- Bytecode stores an object in 4 bytes. On a 64-bit build that slot holds the object's index in the object table
+  plus one (`appScriptObjectToCode`), not Epic's 64-bit table of serialized pointers, which a full compile overran.
+  The VM, the loader's `SerializeExpr` and the compiler all go through the pair.
+- Sizes in bytecode (`VariableSizeType`, one byte) are a 32-bit build's: the compiler computes them with 32-bit
+  layouts (`FPropertyBase::GetSize32`), so a 64-bit compile writes the 32-bit one's bytes; at run time `switch`
+  compares an object reference whole, and `X = None.Y` clears the rest of a value wider than the recorded size.
+- The compiler's property type kept half a pointer: `FPropertyBase` cleared its union through the 4-byte `BitMask`.
+- PhysX 3.4 calls NVIDIA's GPU module on 64-bit Linux unless built without CUDA, as the 32-bit builds are.
+- After a full compile the 64-bit program crashed at exit, destroying `EditPackages` at the wrong place: the C++
+  `FEditorConstraints` (it has a vtable) is padded to 88 bytes at 64 bits, the script's flat copy of its members in
+  EditorEngine to 84. The class is packed to 4 bytes there. The class size check had passed because a commandlet
+  never loads the editor's script; `-checkclasssizes` now loads `Editor` (and `UnrealEd` where built) first.
+
+Checks: a `make -full` at 64 bits writes the thirteen packages of a 32-bit one byte for byte (the GUID apart), both
+from scratch, and exits cleanly; `-checkclasssizes` reports nothing on either; a DM-Deck match runs.

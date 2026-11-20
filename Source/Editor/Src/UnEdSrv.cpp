@@ -2994,13 +2994,14 @@ UBOOL UEditorEngine::Exec_Poly( const TCHAR* Str, FOutputDevice& Ar )
 			FOR_EACH_UMODEL;
 				Model->ModifySelectedSurfs( 1 );
 			END_FOR_EACH_UMODEL;
-			DWORD Ptr;
+			// (an address of 64 bits on a 64-bit build)
+			QWORD Ptr;
 			if( !Parse(Str,TEXT("TEXTURE="),Ptr) )
 			{
 				Ptr = 0;
 			}
 
-			UMaterialInterface*	Material = (UMaterialInterface*)Ptr;
+			UMaterialInterface*	Material = (UMaterialInterface*)(PTRINT)Ptr;
 			if( Material )
 			{
 				for ( TSelectedSurfaceIterator<> It ; It ; ++It )

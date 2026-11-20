@@ -14,7 +14,7 @@ source ../env.sh          # puts the tools on PATH, points every tool's state in
 - **Microsoft CRT and Windows SDK** headers and import libraries: `../toolchains/xwin`, unpacked by
   [xwin](https://github.com/Jake-Shadle/xwin) (`xwin --accept-license --arch x86 --arch x86_64 splat --output ../toolchains/xwin`).
 - **Linux build**: the same Clang, 32-bit (`-m32`): the multilib C and C++ runtime (`libc6-dev-i386`,
-  `lib32stdc++`) and the i386 SDL2 and OpenAL development packages.
+  `lib32stdc++`) and the i386 SDL2 and OpenAL development packages; `native64` takes the x86-64 ones.
 - CMake 3.26 or later and Ninja; and for the libraries a build makes for itself (below): git, make, patch, pkg-config
   and a POSIX shell (FFmpeg's and wxWidgets' own configure scripts), and for the Linux editor apt and dpkg-deb.
 
@@ -30,8 +30,9 @@ source ../env.sh          # puts the tools on PATH, points every tool's state in
 | `wasm-ed` | WebAssembly | The page build with UnrealEd, on the WebAssembly port of wxWidgets 3.1.5 (see "The editor"). Nothing of it is in the Windows or the Linux build. |
 | `windows` | Windows x86 | The game and the editor in one `UT3.exe`: SDL 2 (built from source, linked in) and the OpenGL renderer by default, PhysX 3.4, movies on FFmpeg, `OpenAL32.dll` beside it OpenAL Soft's. Direct3D 9 (`d3dx9_35`, `Thirdparty/DirectX9`) and the Windows client are in it too: the editor (UnrealEd on wxWidgets 2.8.9, `Thirdparty/wxWidgets`) draws its views with them, `-d3d9` draws the game with Direct3D 9, `-windrv` runs the legacy stack the comparisons with retail's own `UT3.exe` use. |
 | `windows-ref` | Windows x86 | The A/B arm: `windows` on PhysX 2.7, binary-only (`Thirdparty/PhysX2`, README there), in place of PhysX 3.4: the fallback and the check of the physics. |
+| `native64` | Linux x86-64 | `native` as a 64-bit program (`cmake/toolchain-clang-linux64.cmake`). It reads the same packages: bytecode keeps 4-byte object slots (an object's index in the object table, `SERIAL_POINTER_INDEX`) and a 32-bit build's value sizes, and the script compiler writes exactly what the 32-bit one writes. |
+| `windows64` | Windows x86-64 | `windows` as a 64-bit program: SDL 2, the OpenGL renderer, PhysX 3.4; without Direct3D 9, whose `d3dx9_35` is 32-bit only here, and so without the editor. |
 
-All builds are 32-bit: the sibling engines' 64-bit presets (`native64`, `windows64`) are left out for now.
 
 ```
 cmake --preset native && cmake --build --preset native        # -> build-native/Binaries/UT3

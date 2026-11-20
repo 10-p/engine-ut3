@@ -57,6 +57,28 @@ inline INT FFrame::ReadInt()
 	Code += sizeof(INT);
 	return Result;
 }
+#if SERIAL_POINTER_INDEX
+// A 4-byte slot of bytecode on a 64-bit build: the object's index in the object table plus one, 0 for none. Script
+// keeps what its code names alive, so the index stays the object's while the code is loaded.
+inline DWORD appScriptObjectToCode( UObject* Object )
+{
+	return Object ? Object->GetIndex() + 1 : 0;
+}
+inline UObject* appScriptCodeToObject( DWORD Code )
+{
+	return Code ? UObject::GetIndexedObject( Code - 1 ) : NULL;
+}
+#else
+inline DWORD appScriptObjectToCode( UObject* Object )
+{
+	return appPointerToDWORD( Object );
+}
+inline UObject* appScriptCodeToObject( DWORD Code )
+{
+	return (UObject*)appDWORDToPointer( Code );
+}
+#endif
+
 inline UObject* FFrame::ReadObject()
 {
 	// we pull 32-bits of data out, which is really a UObject* in some representation (depending on platform)
@@ -67,7 +89,7 @@ inline UObject* FFrame::ReadObject()
 	TempCode = *(DWORD*)Code;
 #endif
 	// turn that DWORD into a UObject pointer
-	UObject* Result = (UObject*)appDWORDToPointer(TempCode);
+	UObject* Result = appScriptCodeToObject(TempCode);
 	Code += sizeof(DWORD);
 	return Result;
 }

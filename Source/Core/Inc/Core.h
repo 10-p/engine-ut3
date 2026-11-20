@@ -1860,7 +1860,9 @@ public:
 #if _WINDOWS || PLATFORM_UNIX
 static inline TCHAR GetFormatType(UINT)			{ return TEXT('u'); }
 #endif
+#if !PLATFORM_DWORD_IS_UINT
 static inline TCHAR	GetFormatType(DWORD)		{ return TEXT('u'); }
+#endif
 static inline TCHAR	GetFormatType(BYTE)			{ return TEXT('X'); }
 static inline TCHAR	GetFormatType(INT)			{ return TEXT('i'); }
 static inline TCHAR	GetFormatType(DOUBLE)		{ return TEXT('f'); }

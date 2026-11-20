@@ -363,11 +363,13 @@ public:
 		Ar.ByteOrderSerialize( &D, sizeof(D) );
 		return Ar;
 	}
+#if !PLATFORM_DWORD_IS_UINT
 	FORCEINLINE friend FArchive& operator<<( FArchive& Ar, UINT& D )
 	{
 		Ar.ByteOrderSerialize( &D, sizeof(D) );
 		return Ar;
 	}
+#endif
 	FORCEINLINE friend FArchive& operator<<( FArchive& Ar, INT& I )
 	{
 		Ar.ByteOrderSerialize( &I, sizeof(I) );

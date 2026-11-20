@@ -1067,12 +1067,12 @@ EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
         if (!Ar.IsLoading()) \
 		{ \
 			appMemcpy( &TempCode, &Script(iCode), sizeof(T) ); \
-			AlignedPtr = (T)appDWORDToPointer(TempCode); \
+			AlignedPtr = (T)appScriptCodeToObject(TempCode); \
 		} \
 		Ar << AlignedPtr; \
 		if (!Ar.IsSaving()) \
 		{ \
-			TempCode = appPointerToDWORD(AlignedPtr); \
+			TempCode = appScriptObjectToCode(AlignedPtr); \
 			appMemcpy( &Script(iCode), &TempCode, sizeof(T) ); \
 		} \
 		iCode += sizeof(DWORD); \
@@ -1089,12 +1089,12 @@ EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
         if (!Ar.IsLoading()) \
 		{ \
 			appMemcpy( &TempCode, &Script(iCode), sizeof(T) ); \
-			AlignedPtr = (T)appDWORDToPointer(TempCode); \
+			AlignedPtr = (T)appScriptCodeToObject(TempCode); \
 		} \
 		Ar << AlignedPtr; \
 		if (!Ar.IsSaving()) \
 		{ \
-			TempCode = appPointerToDWORD(AlignedPtr); \
+			TempCode = appScriptObjectToCode(AlignedPtr); \
 			appMemcpy( &Script(iCode), &TempCode, sizeof(T) ); \
 		} \
 		iCode += sizeof(DWORD); \
