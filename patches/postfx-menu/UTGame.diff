@@ -1,0 +1,32 @@
+--- UTGame/Classes/UTPlayerController.uc
++++ UTGame/Classes/UTPlayerController.uc
+@@ -4898,6 +4898,18 @@
+ 				Player.PP_HighlightsMultiplier = PostProcessPresets[OutIntValue].Highlights;
+ 				Player.PP_MidTonesMultiplier = PostProcessPresets[OutIntValue].MidTones;
+ 				Player.PP_ShadowsMultiplier = PostProcessPresets[OutIntValue].Shadows;
++				// one of the game's own looks: its grading, drawn by the game's own tone curve
++				ConsoleCommand("postfx set ToneMapper Legacy");
++			}
++			else
++			{
++				// The entries after the game's own are tone mappers of the engine's post-processing (the POSTFX
++				// console command): the map's grading as it is, drawn by that tone mapper.
++				Player.PP_DesaturationMultiplier = 1.0;
++				Player.PP_HighlightsMultiplier = 1.0;
++				Player.PP_MidTonesMultiplier = 1.0;
++				Player.PP_ShadowsMultiplier = 1.0;
++				ConsoleCommand("postfx set ToneMapper Natural");
+ 			}
+ 		}
+ 
+--- UTGame/Classes/UTProfileSettings.uc
++++ UTGame/Classes/UTProfileSettings.uc
+@@ -1919,7 +1919,7 @@
+ 
+ 	// Video
+ 	ProfileMappings[15]=(Id=UTPID_Gamma,Name="Gamma",MappingType=PVMT_RawValue)
+-	ProfileMappings[16]=(Id=UTPID_PostProcessPreset,Name="PostProcessPreset",MappingType=PVMT_IdMapped,ValueMappings=((Id=PPP_Muted),(Id=PPP_Default),(Id=PPP_Vivid),(Id=PPP_Intense)))
++	ProfileMappings[16]=(Id=UTPID_PostProcessPreset,Name="PostProcessPreset",MappingType=PVMT_IdMapped,ValueMappings=((Id=PPP_Muted),(Id=PPP_Default),(Id=PPP_Vivid),(Id=PPP_Intense),(Id=4,Name="Natural")))
+ 	ProfileMappings[17]=(Id=UTPID_ScreenResolutionX,Name="ScreenResolutionX",MappingType=PVMT_RawValue)
+ 	ProfileMappings[18]=(Id=UTPID_ScreenResolutionY,Name="ScreenResolutionY",MappingType=PVMT_RawValue)
+ 	ProfileMappings[19]=(Id=UTPID_DefaultFOV,Name="DefaultFOV",MappingType=PVMT_RawValue)

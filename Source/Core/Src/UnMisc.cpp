@@ -8,6 +8,7 @@
 
 /** For FConfigFile in appInit							*/
 #include "FConfigCacheIni.h"
+#include "UT3ScriptPatches.h"
 #include "../../Engine/Inc/Localization.h"  // !!! FIXME: Core referencing Engine.
 
 #include "StackTracker.h"
@@ -2491,6 +2492,13 @@ FString Localize( const TCHAR* Section, const TCHAR* Key, const TCHAR* Package, 
 
 	FString Result;
 	UBOOL	bFoundMatch = FALSE;
+
+	// (a script patch's own localized text comes first: UT3ScriptPatches.h)
+	if ( UT3ScriptPatchLocalizedText( Package, Section, Key, LangExt, Result ) )
+	{
+		Result.Split( TEXT("###"), &Result, NULL );
+		return Result;
+	}
 
 	// We allow various .inis to contribute multiple paths for localization files.
 	for( INT PathIndex=0; PathIndex<GSys->LocalizationPaths.Num(); PathIndex++ )

@@ -24,7 +24,6 @@ source ../env.sh          # puts the tools on PATH, points every tool's state in
 |---|---|---|
 | `native` | Linux x86 | The game: window and input on SDL 2 (`SDL2Drv`), the OpenGL renderer (`UT3GLDrv`), physics on PhysX 3.4 from source (`Source/NxCompat`), vkd3d's HLSL compiler (`Thirdparty/vkd3d`) for materials no shader cache holds, movies on FFmpeg's decoders, sound on the system's OpenAL Soft (ALAudio). |
 | `native-ed` | Linux x86 | `native` with UnrealEd: the editor, `UT3 editor [map]`, on wxWidgets 3.1.5 for GTK 3 (see "The editor"). |
-| `native-patchtool` | Linux x86 | The commandlets with Epic's script patch creation compiled in (`SUPPORTS_SCRIPTPATCH_CREATION`, option `UT3_SCRIPT_PATCH_TOOL`): the build the `PatchScript` commandlet runs in. Groundwork for script patches applied at load; no patch is made with it yet (`docs/porting/BLOCKERS.md`). |
 | `wasm` | WebAssembly | The engine for a page (`build-wasm/web`) and for Node (`UT3.js`), at `-O2` with Emscripten's checks: what a page loads with `?debug=1`. |
 | `wasm-debug` | WebAssembly | `wasm` at `-O0` with full debug information: the last resort for a fault the others hide. |
 | `wasm-perf` | WebAssembly | `wasm` as it ships: `-O3`, no runtime checks. |
@@ -436,6 +435,16 @@ which every build makes for its target (`cmake/UT3Libav.cmake`): dav1d by a CMak
 VP8, VP9, AV1 through dav1d, Vorbis, Opus, FLAC, PCM; Bink, Ogg, Matroska and WebM, WAV), LGPL (no `--enable-gpl`,
 nothing non-free; dav1d is BSD). The page plays the movies as VP9 and Opus in WebM, which the cook makes from
 retail's Bink files (see "Cooking the game folder"); the native builds play either.
+
+## Script patches
+
+The engine runs the game folder's script packages as they are. A script change is a patch set in `patches/`
+(`patches/README.md`): diffs of the script tree, from which a Linux host preset builds
+`<build>/ScriptPatches/out/<Package>.bin` (and the sets' localized text) when it knows the game folder
+(`UT3_GAME_DIR`; options `UT3_SCRIPT_PATCHES`, `UT3_SCRIPT_PATCH_SETS`). A game folder takes them as
+`UTGame/ScriptPatches/`, and the engine applies a patch to the package in memory as it loads it; the file on disk and
+its GUID stay the game's. `tools/dev/mkrun.sh --retail` and `tools/web/page-assemble.sh` copy `build-native`'s into
+the trees they make. `-NOSCRIPTPATCH` or `[ScriptPatches] Enabled=False` runs the game's script unchanged.
 
 ## Experimental post-processing
 

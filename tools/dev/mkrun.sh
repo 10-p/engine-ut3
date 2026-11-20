@@ -112,6 +112,10 @@ if [ $RETAIL = 1 ]; then
   cp "${UT3_SCRIPT_TREE:-$REPO/Content/UTGame/CookedPC}/OnlineSubsystemPC.u" "$RUN/UTGame/CookedPC/"
   cp -r "$ASSETS/UTGame/Localization" "$RUN/UTGame/Localization"; chmod -R u+w "$RUN/UTGame/Localization"
   [ -d "$ASSETS/UTGame/Movies" ] && cp -rs "$ASSETS/UTGame/Movies" "$RUN/UTGame/Movies"
+  # the script patches the Linux host build made (cmake/UT3Scripts.cmake); UT3_SCRIPT_PATCHES=0: a tree without them
+  if [ "${UT3_SCRIPT_PATCHES:-1}" != 0 ] && [ -d "$REPO/build-native/ScriptPatches/out" ]; then
+    cp -r "$REPO/build-native/ScriptPatches/out" "$RUN/UTGame/ScriptPatches"
+  fi
   echo "$RUN"; exit 0
 fi
 

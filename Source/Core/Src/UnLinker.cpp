@@ -8,6 +8,7 @@
 
 //@script patcher
 #include "UnScriptPatcher.h"
+#include "UT3ScriptPatches.h"
 
 #define TIME_PACKAGE_LOADING 0
 
@@ -1277,7 +1278,8 @@ UBOOL ULinkerLoad::IntegrateScriptPatches()
 		check(LinkerRoot);
 
 		FLinkerPatchData* LinkerPatch = NULL;
-		if ( GetScriptPatcher()->GetLinkerPatch(LinkerRoot->GetFName(), LinkerPatch) )
+		// (a patch from a file names the build of the package it was made for: UT3ScriptPatches.h)
+		if ( GetScriptPatcher()->GetLinkerPatch(LinkerRoot->GetFName(), LinkerPatch) && UT3ScriptPatchFits(LinkerPatch, Summary.Guid) )
 		{
 			checkSlow(LinkerPatch);
 			if ( !bHasIntegratedNamePatches )

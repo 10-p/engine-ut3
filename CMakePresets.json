@@ -63,18 +63,6 @@
       }
     },
     {
-      "name": "native-patchtool",
-      "displayName": "Linux x86: the commandlets with Epic's script patch creation, for making script patches (patches/README.md)",
-      "generator": "Ninja",
-      "toolchainFile": "${sourceDir}/cmake/toolchain-clang-linux32.cmake",
-      "binaryDir": "${sourceDir}/build-native-patchtool",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-        "UT3_WITH_VKD3D": "ON",
-        "UT3_SCRIPT_PATCH_TOOL": "ON"
-      }
-    },
-    {
       "name": "native-ed",
       "displayName": "Linux x86 with UnrealEd (wxWidgets 3.1 on GTK 3)",
       "generator": "Ninja",
@@ -165,10 +153,6 @@
     {
       "name": "native",
       "configurePreset": "native"
-    },
-    {
-      "name": "native-patchtool",
-      "configurePreset": "native-patchtool"
     },
     {
       "name": "native-ed",

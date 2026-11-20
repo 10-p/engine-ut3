@@ -12,8 +12,9 @@ taken out without touching the rest (`Source/Engine/Inc/UT3PostFX.h`, `Source/En
   shaders.
 - **No script is changed.** Everything is an ini value. The menu entries are ini sections bound to a data source
   in C++.
-- A build without a shader compiler whose shader cache lacks the new shaders (windows64 today) draws retail's
-  post-processing: `postfx` on the console says "shaders missing".
+- Every preset compiles the new shaders itself (D3DX on `windows`, vkd3d elsewhere, `windows64` included). A build
+  without a shader compiler whose shader cache lacks them would draw retail's post-processing: `postfx` on the
+  console says "shaders missing".
 
 ## What is drawn
 
@@ -113,8 +114,10 @@ store answers those from the settings (`UT3PostFXDataStore.cpp`), so a value app
 They are on the Video page because that page publishes a widget's value when it changes; the Advanced page reads
 only the entries its script knows.
 
-The tone mapper has no menu entry of its own: it is to join the Post Processing list, whose entries are script
-(`docs/porting/BLOCKERS.md`).
+The tone mapper is in the Post Processing list, after the game's four looks: the entry **Natural**, which the
+script patch set `postfx-menu` adds (`patches/README.md`). Choosing it sets `ToneMapper=Natural` and takes the
+preset multipliers off; choosing one of the game's four sets `Legacy`. Without the patch file the list has the
+game's four entries and the tone mapper is chosen with the ini or the console.
 
 ## Checks
 
@@ -123,6 +126,10 @@ The tone mapper has no menu entry of its own: it is to join the Post Processing 
   pairs are in the pair list the page is assembled with (`run/ut3-retail-linux2/UTGame/GLCache/ProgramPairs.bin`,
   `tools/dev/glpairs.py add`), so they are linked while a map loads.
 - Windows (`windows`, under wine): D3DX compiles the new shaders and WAR-Torlan draws with the soft bloom.
+- Windows 64-bit (`windows64`, under wine): vkd3d compiles the new shaders ("PostFX: shaders available") and DM-Deck
+  draws off, with the soft bloom and on Natural.
+- The list: `postfx-menu`'s patch in a retail tree shows Natural as the fifth entry; choosing it and leaving the
+  page logs `PostFX: ToneMapper = Natural` and writes it to the engine ini.
 
 `tools/dev/walks/video-postfx.walk` walks the menu to the entries and moves a slider. With the feature off, and
 with `AlwaysBlend` on at retail's settings, the pinned view of DM-Deck differs from a build without the feature by

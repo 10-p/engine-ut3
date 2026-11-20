@@ -2386,3 +2386,33 @@ from scratch, and exits cleanly; `-checkclasssizes` reports nothing on either; a
 
 Checks: under wine, `make -full` writes the thirteen packages of a 32-bit build byte for byte; `-checkclasssizes`
 reports nothing with the editor's classes loaded; DM-Deck, VCTF-Suspense and WAR-Torlan start a bot match.
+
+## Script patches
+
+The first script change the port wanted (an entry in the Settings menu's Post Processing list) could not be a
+change to the script the game runs: the engine runs the game folder's packages. What was found on the way to
+`patches/` (`patches/README.md`):
+
+- **Epic's script patcher is in the engine**, unused on the PC: `ULinkerLoad::IntegrateScriptPatches` replaces a
+  function's bytecode, a class default object's properties and an enum's names as a package is loaded, and can
+  append names, imports and exports. Epic compiled its patches into the program (`ScriptPatches.h`); here they are
+  files (`UT3ScriptPatches.cpp`), checked against the package's GUID.
+- **Epic's patch maker does not fit.** `PatchScript` (compiled with `SUPPORTS_SCRIPTPATCH_CREATION`, which builds
+  here) loads an original and a current set of packages side by side and compares them whole. The game's packages
+  are cooked and a compile is not: UTGame alone shows thousands of "added imports", the content cooked into the
+  game's package. It also wants every native package in both folders (a lone UTGame fails on
+  `Engine_OriginalVer`), and takes no absolute Unix path (a leading `/` is a switch).
+- **A compile of the script tree reads as the game's package does.** All 8,819 functions, states and classes of
+  UTGame have the same script, names and objects by name, in our compile and in the game's cooked package; with the
+  compile's indices translated by name and path to the game's, every reference comes out as the game's own index.
+  Only an assert's source line differs (three functions): the tree's files have other line numbers.
+- **The tree's defaults were not all the game's**: fifteen gamepad value lists named `DBA_TriggerHero`, which the
+  game's package does not. Corrected in the tree.
+- **A cooked class default object holds the cooking language's localized text** (this game folder's is Polish),
+  and, in an array of structs, the elements the localization file names. The game reads the text again at load.
+- **Localization sets the length of a nested array**: `UArrayProperty::ImportText` with `PPF_LocalizedOnly` removes
+  the elements after the last one the localization names. A fifth default entry of a list the localization names
+  four of is gone after load; hence a set's own localized text (`ScriptPatches/Localization`).
+- **A byte of an enum is saved as the value's name**, a bool in an array as one byte, a tagged bool in its tag.
+- The patch of `postfx-menu` is 163 KB, nearly all of it `UTProfileSettings`' default object, which a defaults
+  patch replaces whole.
