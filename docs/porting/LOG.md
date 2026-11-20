@@ -2339,3 +2339,31 @@ check), and the presets are those of UT2004 and UC2 but Android.
   hand-written assembly solver is Visual C++'s; the Unix code's constants are weak symbols, which the Windows linker
   does not merge, so the Windows header's (`selectany`, the same values) go with it; a static library exports nothing; the current SDK has no
   `typeinfo.h` and spells `winsock2.h` in lower case. None of the changes reaches the Linux or web builds.
+
+## A black world under foxMod's split-screen mutator: the player's name
+
+A page match on DM-Deck with `?Mutator=foxMod.UTMutator_foxSplitScreen` drew a black world: foxMod's controller
+held FOVAngle, DesiredFOV and DefaultFOV at 0. It was not the script VM. foxMod sets its field of view through
+`EFOV(float F, optional bool bClamp = bClampAspectRatioFOV)`, compiled as an `EX_EmptyParmValue` at the call and an
+`EX_DefaultParmValue` at the head of the function, which `UObject::CallFunction` runs as retail's does; after the
+match had started, the console's `RetrieveSettingsFromProfile` ran the same code and gave foxMod's value. On its own
+the code never got there, and the player's name was why:
+
+- The page starts the game under the launcher's name (`?Name=` and `[DefaultPlayer] Name`). The local online
+  subsystem logged the player in as `Player1` (its class default) whatever that name was, where retail's menus start
+  a game under the login's nick (`UTUIScene.GetPlayerName`).
+- Loading the profile's settings renames the player to the nick (`SetName(OnlinePlayerData.PlayerNick)`, retail's
+  `UTPlayerController` and foxMod's controller alike): every page player played as Player1, and the name went back
+  to the ini.
+- foxMod's `UpdateSplitscreenTweaks` sees the alias change, asks for the profile on the next tick and returns before
+  its field of view; `UTPlayerController.PlayerTick` clears that request right after the call that set it (retail's
+  bytecode: `RetrieveSettingsFromProfile`, then the flag to False). FOVAngle stays `OnFootDefaultFOV`, a globalconfig
+  float without a default (0), which retail's `FixFOV` raises to 90 and foxMod's does not, every tick.
+
+With the launcher's name set to Player1 the same build drew the world. The subsystem now logs the player in under
+the name the game starts with (`[DefaultPlayer] Name`, or the `Name` of the command line's URL), so the rename
+changes nothing and the launcher's name is the player's name in the game; the profile file keeps the class's login
+name, so `SaveData/Player1.ue3profile` holds the settings and the campaign's progress whatever name is played under.
+At 1440x540 foxMod's controller has 113.8 degrees, its Hor+ value for the profile's 75 at 4:3. The campaign's
+missions were never black: the menus start them under the nick. The engine's AutoFOV, off in the served folder,
+widens foxMod's value a second time when it is on (`AutoFOV=2`: 113.8 drawn at 143.9).

@@ -98,7 +98,8 @@ second.
 **What a page starts with.** The game's highest quality level, as on Linux and Windows (every machine is taken for
 the best: `-CompatScale=N` picks another), motion blur off, with one sample per pixel: the front end's Antialiasing switch is off by default and sets
 `[SystemSettings] MaxMultisamples` through `-ini:`, which holds on a first start too (the level's values are
-written, then the command line's are put back). The player's name is `UTGame.ini [DefaultPlayer] Name`. Game pads are on (`[SDL2Drv.SDL2Client] UseJoystick`), headphone audio is off
+written, then the command line's are put back). The player's name is `UTGame.ini [DefaultPlayer] Name`, and the game
+keeps it ("Running"). Game pads are on (`[SDL2Drv.SDL2Client] UseJoystick`), headphone audio is off
 (`[ALAudio.ALAudioDevice] UseHRTF`). A run with
 SimpleGL takes the world detail of the lowest level and one sample per pixel whatever its level; its settings are
 saved as they were asked.
@@ -271,6 +272,10 @@ The window can be sized by its frame. `-inputtrace` logs every window, key and m
 - The field of view follows the window's aspect (AutoFOV, `Engine/Inc/AutoFov.h`):
   `-ini:Engine:[ufront.AutoFOV]:AutoFOV=0` gives the stock one, for a comparison with retail's frame on a wide
   window.
+- The player plays under the name the game starts with: `UTGame.ini [DefaultPlayer] Name`, or the `Name` option of
+  the command line's URL. The local online subsystem (`OnlineSubsystemPC`, in GameSpy's place) gives that name as
+  the player's nick, as retail's menus start a game under the login's nick, so the profile's settings keep it
+  (they rename the player to the nick). The profile is `UTGame/SaveData/Player1.ue3profile` whatever the name.
 - Copy the `.pdb` beside the exe to get function names in the engine's crash report.
 
 ## The editor

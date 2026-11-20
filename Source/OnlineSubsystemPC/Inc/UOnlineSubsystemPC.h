@@ -28,8 +28,9 @@ protected:
 	 */
 	inline FString CreateProfileName(void)
 	{
-		// Use the player nick name to generate a profile name
-		return ProfileDataDirectory * LoggedInPlayerName + ProfileDataExtension;
+		// The class's login name names the file, not the nick (the name the game starts with, Init): one profile
+		// holds the player's settings and progress whatever name they play under
+		return ProfileDataDirectory * GetClass()->GetDefaultObject<UOnlineSubsystemPC>()->LoggedInPlayerName + ProfileDataExtension;
 	}
 
 public:
