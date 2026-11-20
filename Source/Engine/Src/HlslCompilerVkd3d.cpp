@@ -8,8 +8,16 @@
 
 #if UT3_WITH_VKD3D
 
+#if _WINDOWS
+// (the library is linked statically: without this its header declares the functions as a DLL's)
+#define LIBVKD3D_SHADER_SOURCE
+#endif
 #include "vkd3d_shader.h"
+#if _WINDOWS
+#define strcasecmp _stricmp
+#else
 #include <strings.h>
+#endif
 
 IMPLEMENT_COMPARE_CONSTREF( FString, HlslCompilerVkd3d, { return appStricmp(*A,*B); } )
 

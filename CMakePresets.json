@@ -45,7 +45,8 @@
       "cacheVariables": {
         "UT3_MSVC_ARCH": "x86_64",
         "UT3_WITH_SDL2": "ON",
-        "UT3_WITH_GL": "ON"
+        "UT3_WITH_GL": "ON",
+        "UT3_WITH_VKD3D": "ON"
       }
     },
     {

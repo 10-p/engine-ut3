@@ -359,7 +359,13 @@ INT appGetVarArgsAnsi( ANSICHAR* Dest, SIZE_T DestSize, INT Count, const ANSICHA
 #define appIsPathSeparator( Ch )	((Ch) == PATH_SEPARATOR[0])
 
 // Alignment.
+// The 64-bit build has no #pragma pack (Core.h): the structs of file formats are packed there as the Unix builds
+// pack them, with the attribute, which the compiler takes in its Visual C++ mode too.
+#ifdef _WIN64
+#define GCC_PACK(n) __attribute__((packed,aligned(n)))
+#else
 #define GCC_PACK(n)
+#endif
 #define GCC_ALIGN(n)
 #define GCC_BITFIELD_MAGIC
 #define MS_ALIGN(n) __declspec(align(n))

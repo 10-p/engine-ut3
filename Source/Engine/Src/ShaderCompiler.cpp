@@ -84,6 +84,14 @@ DECLARE_DWORD_ACCUMULATOR_STAT(TEXT("Num Opaque Material Shaders"),STAT_ShaderCo
 DECLARE_DWORD_ACCUMULATOR_STAT(TEXT("Num Masked Material Shaders"),STAT_ShaderCompiling_NumMaskedMaterialShaders,STATGROUP_ShaderCompiling);
 DECLARE_DWORD_ACCUMULATOR_STAT(TEXT("Num Shaders w/ Resources Initialized"),STAT_ShaderCompiling_NumShadersInitialized,STATGROUP_ShaderCompiling);
 
+// vkd3d's HLSL compiler compiles the shader model 3 shaders of every build that has it and no D3DX: all but a
+// Windows build with Direct3D 9.
+#if UT3_WITH_VKD3D && !(_WINDOWS && UT3_WITH_D3D9)
+	#define UT3_VKD3D_COMPILES 1
+#else
+	#define UT3_VKD3D_COMPILES 0
+#endif
+
 /**
  * Whether this build can compile shaders for a platform. Without a compiler the engine runs on the shaders
  * its shader caches hold.
@@ -97,7 +105,7 @@ UBOOL ShaderCompilerAvailable(EShaderPlatform Platform)
 	}
 	if(Platform == SP_PCD3D_SM3 || Platform == SP_PCD3D_SM2)
 	{
-		return UT3_WITH_D3D9;
+		return UT3_WITH_D3D9 || (UT3_VKD3D_COMPILES && Platform == SP_PCD3D_SM3);
 	}
 	return GConsoleShaderPrecompilers[Platform] != NULL;
 #elif UT3_WITH_VKD3D
@@ -154,7 +162,7 @@ UBOOL GShaderCompileGathering = FALSE;
 
 UBOOL ShaderCompilerGathers(EShaderPlatform Platform)
 {
-#if UT3_WITH_VKD3D && !_WINDOWS
+#if UT3_VKD3D_COMPILES
 	return Platform == SP_PCD3D_SM3 && ShaderCompilerAvailable(Platform) && !ParseParam(appCmdLine(),TEXT("NOSHADERTHREADS"));
 #else
 	return FALSE;
@@ -163,7 +171,7 @@ UBOOL ShaderCompilerGathers(EShaderPlatform Platform)
 
 void CompileGatheredShaders()
 {
-#if UT3_WITH_VKD3D && !_WINDOWS
+#if UT3_VKD3D_COMPILES
 	Vkd3dCompileGathered();
 #endif
 }
@@ -225,6 +233,17 @@ UBOOL CompileShader(
 		else if(Target.Platform == SP_PCD3D_SM3 || Target.Platform == SP_PCD3D_SM2)
 		{
 			bResult = D3D9CompileShader(SourceFilename,FunctionName,Target,Environment,Output,bSilent);
+		}
+#elif UT3_VKD3D_COMPILES
+		else if(GShaderCompileGathering)
+		{
+			// (noted for the threads; the caller takes FALSE as "not yet")
+			Vkd3dGatherShader(SourceFilename,FunctionName,Target,Environment);
+			return FALSE;
+		}
+		else if(Target.Platform == SP_PCD3D_SM3)
+		{
+			bResult = Vkd3dCompileShader(SourceFilename,FunctionName,Target,Environment,Output,bSilent);
 		}
 #endif
 		else

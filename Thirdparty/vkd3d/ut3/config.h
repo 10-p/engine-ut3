@@ -9,7 +9,7 @@
 #define HAVE_SYNC_ADD_AND_FETCH 1
 #define HAVE_SYNC_BOOL_COMPARE_AND_SWAP 1
 #define HAVE_SYNC_SUB_AND_FETCH 1
-#ifndef __EMSCRIPTEN__
+#if !defined(__EMSCRIPTEN__) && !defined(_WIN32)
 #define HAVE_STRTOF_L 1
 #endif
 /* Temporary registers of a shader model 3 shader: the compiler holds more values at once than D3DX does, and large

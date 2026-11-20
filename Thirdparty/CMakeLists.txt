@@ -98,6 +98,12 @@ if(UT3_WITH_VKD3D)
   target_include_directories(vkd3d_shader PUBLIC vkd3d/include)
   target_compile_definitions(vkd3d_shader PRIVATE _GNU_SOURCE HAVE_CONFIG_H LIBVKD3D_SHADER_SOURCE LIBVKD3D_COMMON_SOURCE)
   target_compile_options(vkd3d_shader PRIVATE -w)
+  if(MSVC)
+    # (Microsoft's C library has no <unistd.h>: ut3/win has what the sources take from it)
+    target_include_directories(vkd3d_shader PRIVATE vkd3d/ut3/win)
+    # (M_PI and its like from Microsoft's <math.h>)
+    target_compile_definitions(vkd3d_shader PRIVATE _USE_MATH_DEFINES)
+  endif()
 endif()
 
 # OpenAL 1.1 headers only: the engine loads the OpenAL library at run time.
