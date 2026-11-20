@@ -2339,6 +2339,11 @@ check), and the presets are those of UT2004 and UC2 but Android.
   hand-written assembly solver is Visual C++'s; the Unix code's constants are weak symbols, which the Windows linker
   does not merge, so the Windows header's (`selectany`, the same values) go with it; a static library exports nothing; the current SDK has no
   `typeinfo.h` and spells `winsock2.h` in lower case. None of the changes reaches the Linux or web builds.
+- The working build trees moved onto what CMake builds. The 32-bit GTK toolkit and FFmpeg for Linux, Windows and
+  the web have the same machine code as the old scripts' builds, object for object; only text naming their own
+  folders differs (source file names in the toolkit's assertions, the configure line FFmpeg records in each
+  library's `version.o`). The Linux editor's walk over DM-Deck (a Zstandard package) gives the same screenshots,
+  pixel for pixel, on either toolkit.
 
 ## The 64-bit builds
 
