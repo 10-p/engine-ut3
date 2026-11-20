@@ -33,8 +33,8 @@
 
 #include "foundation/Px.h"
 
-// define API function declaration
-#if PX_WINDOWS
+// define API function declaration (a static library on Windows, as the engine links it, exports nothing)
+#if PX_WINDOWS && !defined PX_PHYSX_STATIC_LIB
     #if defined PX_PHYSX_COOKING_EXPORTS
 	    #define PX_PHYSX_COOKING_API __declspec(dllexport)
 	#else

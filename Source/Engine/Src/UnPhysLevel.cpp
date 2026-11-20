@@ -1547,7 +1547,8 @@ void InitGameRBPhys()
 {
 #if WITH_NOVODEX
 
-#if _MSC_VER && !XBOX // Windows only hack to bypass PhysX installation req
+// (PhysX 3.4 from source, NxCompat, is linked in: there is no loader DLL to find)
+#if _MSC_VER && !XBOX && !UT3_WITH_PHYSX3 // Windows only hack to bypass PhysX installation req
 	// Bypass the PhysX installation requirement
 	DoPhysXRegistryHack();
 	UBOOL bDisablePhysXHardware;

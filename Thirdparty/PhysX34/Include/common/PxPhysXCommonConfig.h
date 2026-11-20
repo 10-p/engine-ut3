@@ -79,7 +79,10 @@ https://developercommunity.visualstudio.com/content/problem/66047/possible-compi
 #define PX_PHYSX_GPU_API
 #endif // PX_SUPPORT_GPU_PHYSX
 
-#if PX_WINDOWS && !defined(__CUDACC__)
+// (a static library on Windows, as the engine links it, exports nothing)
+#if PX_WINDOWS && defined PX_PHYSX_STATIC_LIB
+	#define PX_PHYSX_COMMON_API
+#elif PX_WINDOWS && !defined(__CUDACC__)
 	#if defined PX_PHYSX_COMMON_EXPORTS
 		#define PX_PHYSX_COMMON_API __declspec(dllexport)
 	#else

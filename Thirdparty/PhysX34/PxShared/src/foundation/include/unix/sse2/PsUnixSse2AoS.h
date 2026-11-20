@@ -43,7 +43,8 @@ namespace shdfnd
 namespace aos
 {
 
-#if PX_EMSCRIPTEN
+// (Emscripten's and Windows' C libraries have the standard names only)
+#if PX_EMSCRIPTEN || PX_WINDOWS
 typedef int8_t   __int8_t;
 typedef int16_t  __int16_t;
 typedef int32_t  __int32_t;

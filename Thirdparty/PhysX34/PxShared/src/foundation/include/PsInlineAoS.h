@@ -32,9 +32,13 @@
 
 #include "foundation/PxPreprocessor.h"
 
-#if PX_WINDOWS
+#if PX_WINDOWS && !defined(__clang__)
 #include "windows/PsWindowsTrigConstants.h"
 #include "windows/PsWindowsInlineAoS.h"
+#elif PX_WINDOWS
+// (Clang on Windows takes the Unix SSE2 code, PsAoS.h, with Windows' constants, which the linker merges)
+#include "windows/PsWindowsTrigConstants.h"
+#include "unix/PsUnixInlineAoS.h"
 #elif(PX_UNIX_FAMILY || PX_PS4 || PX_SWITCH)
 #include "unix/PsUnixTrigConstants.h"
 #include "unix/PsUnixInlineAoS.h"

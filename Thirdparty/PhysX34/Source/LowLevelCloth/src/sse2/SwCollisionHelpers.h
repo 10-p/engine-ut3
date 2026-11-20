@@ -49,7 +49,7 @@ namespace cloth
 
 uint32_t findBitSet(uint32_t mask)
 {
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) && !defined(__clang__)
 	unsigned long result;
 	_BitScanForward(&result, unsigned long(mask));
 	return result;

@@ -42,7 +42,8 @@
 	#endif
 #endif
 
-#elif _WINDOWS // Win32
+// (PhysX 3.4 from source, NxCompat, is linked by CMake and has no loader DLL)
+#elif _WINDOWS && !UT3_WITH_PHYSX3 // Win32
 
 #if (defined _DEBUG) && (defined USE_DEBUG_NOVODEX)
 	#pragma message("Linking Win32 DEBUG Novodex Libs")

@@ -37,7 +37,12 @@
 
 #if(PX_WINDOWS_FAMILY || PX_XBOXONE)
 #include <exception>
+// (a current Windows SDK has no typeinfo.h, only the standard header)
+#if defined(__clang__)
+#include <typeinfo>
+#else
 #include <typeinfo.h>
+#endif
 #endif
 #if(PX_APPLE_FAMILY)
 #include <typeinfo>

@@ -32,9 +32,11 @@
 
 #include "foundation/Px.h"
 
-#if PX_WINDOWS && !PX_NEON
+// (Clang on Windows takes the Unix SSE2 code: its __m128 is a vector type, not Visual C++'s union, and the vector math
+// is then the same as the Linux and web builds')
+#if PX_WINDOWS && !PX_NEON && !defined(__clang__)
 #include "windows/PsWindowsAoS.h"
-#elif(PX_UNIX_FAMILY || PX_PS4 || PX_SWITCH)
+#elif(PX_UNIX_FAMILY || PX_PS4 || PX_SWITCH || defined(__clang__))
 #include "unix/PsUnixAoS.h"
 #elif PX_XBOXONE
 #include "XboxOne/PsXboxOneAoS.h"

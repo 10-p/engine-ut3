@@ -1,8 +1,13 @@
 # physcall: single PhysX 2 calls and the numbers they give, built over the layer (Source/NxCompat on PhysX 3.4).
 # The same source against the PhysX 2.7.3 SDK is built by tools/dev/physcall/run.sh. Not part of a normal build:
-#   cmake --build build-native --target physcall       (build-wasm: a program for node)
+#   cmake --build build-native --target physcall       (build-wasm: a program for node; build-windows: an exe for wine)
 add_executable(physcall EXCLUDE_FROM_ALL physcall.cpp)
-target_compile_options(physcall PRIVATE -fno-exceptions -fno-rtti)
+if(MSVC)
+  # (the Windows build's: compared with the Linux build's numbers, the same code)
+  target_compile_options(physcall PRIVATE /GR- /EHs-c-)
+else()
+  target_compile_options(physcall PRIVATE -fno-exceptions -fno-rtti)
+endif()
 target_link_libraries(physcall PRIVATE NxCompat physx34)
 set_target_properties(physcall PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
 if(EMSCRIPTEN)

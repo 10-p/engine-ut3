@@ -36,7 +36,12 @@
 #include "PointInterpolator.h"
 #include "BoundingBox.h"
 
+// (Clang on Windows takes the code the other platforms run: the AVX solver is a file of Visual C++'s builds only)
+#if defined(__clang__)
+#define PX_AVX 0
+#else
 #define PX_AVX (NV_SIMD_SIMD&&(PX_WIN32 || PX_WIN64) && PX_VC >= 10)
+#endif
 
 #if PX_AVX
 namespace avx
@@ -333,7 +338,8 @@ void solveConstraints(float* __restrict posIt, const float* __restrict rIt, cons
 	}
 }
 
-#if PX_WINDOWS
+// (Visual C++'s hand-written assembly; Clang on Windows takes the code the other platforms run)
+#if PX_WINDOWS && !defined(__clang__)
 #include "sse2/SwSolveConstraints.h"
 #endif
 
