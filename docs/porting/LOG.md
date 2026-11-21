@@ -2490,3 +2490,44 @@ Three things, one cause each, on a page (`GBackgroundFileHook`):
 The two `ScriptWarning`s of the menu are retail's own: `UTUIFrontEnd.PostInitialize` calls `SetupButtonBar` before
 the subclass has found its `LoadingPanel` (every opening), and `RestoreWorldSettings` reads `CurrentCameraActor`,
 which is set when a character has loaded (a Cancel before that).
+
+## Quick screenshots for custom maps' previews
+
+The map tab of Instant Action and Host Game (`UTUITabPage_MapSelection`, `UTUIPanel_SingleMap`) draws the highlighted
+map's `PreviewImageMarkup` through the images data store, `UUIDataStore_Images::GetFieldValue`, which loads the
+`<Images:...>` path with `LoadObject<USurface>`. Retail's records and the Titan Pack's name the shared UI packages
+(`UI_FrontEnd_Art`, `UI_FrontEnd_Art3`, `DLC1Frontend`), which the front end has loaded already. A custom map's record
+often names a texture or a material inside the map, and loading it loads the whole map package; in the page that
+is a download of the map and of its `_LOC_int` companion (the dependency manifest's rule). The served folder has
+fourteen such maps, Domination's (`DLC_DomMapInfo.ini`). Highlighting the Domination game mode is enough: the map
+tab behind it selects its first map, CDOM-Contrast, and loads its preview. A changed game mode keeps the map list's
+index, so scrolling the game modes past Double Domination loads another map.
+
+The redirect sits where the path is read: `QuickScreenshotPathName` turns `<Package>.Group.Object` into
+`<Package>-Screenshot.Group.Object` when `GPackageFileCache` finds a package of that name in a folder named
+QuickScreenshots, and leaves the path alone otherwise. The lookup is the package cache's map (filled at start from
+the search path, recursively), so a highlight costs no listing. The quick package holds the preview's objects
+under the same group and object names, so the rest of the path stays as it is; its name is not the map's, so the
+map is never found as it, and a Play loads the real one. A copied material keeps its `FMaterial` Id, so it finds
+the same shader map as the map's own (or compiles the one the map's would have compiled, with the same key).
+
+In the page (headless Chromium on the GPU, a fresh profile; the published build, then this branch's with the
+packages): highlighting the Domination game mode downloaded CDOM-Contrast.ut3 (18.2 MB) and its `_LOC_int`
+(0.3 MB); DOM-AKI 39.3 + 0.4 MB, DOM-Apodos 31.3 + 0.3 MB, DOM-Beesting 53.7 + 0.6 MB, DOM-CarnageCathedral
+40.9 + 0.5 MB (the last on the way past Double Domination). With the packages each highlight downloads its quick
+package and nothing else: 35 KB (DOM-CarnageCathedral) to 2.6 MB (DOM-AKI, whose preview is a material panning a
+4096x2048 atlas), 4.9 MB for the fourteen against 414 MB of maps and companions. Retail's maps download nothing in
+either build. The three previews that are materials compile their shaders at load as before (no shader cache holds
+them), under the quick package's path. Start Game on DOM-AKI after its preview came from the quick package
+downloads the real map and brings up `DOM-AKI.TheWorld`.
+
+An installed mod's custom maps take the same path. `FPCPlatformDownloadableContent::FindDownloadableContent` makes a
+bundle of each folder of `UTGame/Published/CookedPC` (files directly in it belong to none); a bundle's packages go into
+the package cache's downloaded lookup, which `FindPackageFile` reads before the search path's, and its inis, a custom
+map's `<Map>.ini` beside it among them, are merged into the configuration (on a PC every section is taken), where
+`GetAllResourceDataProviders` finds their map records. A bundle map without an ini gets one naming the DeathMatch
+game type's picture. A quick package in `UTGame/CookedPC/QuickScreenshots` therefore serves a mod's map as well as the
+game's: the redirect asks the package cache, which has both. With 83 mod maps cooked onto the web's folder (CBP3,
+Jailbreak, the WAR maps, Snowreal, The Crucible, DM-Legacy02) 70 records name a picture inside their map; in the
+page DM-CBP3-Alpu's highlight downloaded its map (28.4 MB) and companion (0.05 MB) and DM-CBP3-August's its map
+(26.8 MB), and with their quick packages 194 KB and 54 KB.
