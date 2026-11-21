@@ -11,6 +11,9 @@
 #include "SDL2Icon.h"
 #endif
 #include "EngineUserInterfaceClasses.h"
+#if PLATFORM_WEB
+#include "EngineUIPrivateClasses.h"
+#endif
 
 #if PLATFORM_WEB
 /**
@@ -209,6 +212,9 @@ FSDL2Viewport::FSDL2Viewport(USDL2Client* InClient,FViewportClient* InViewportCl
 	,	MouseY(0)
 	,	MouseDeltaX(0)
 	,	MouseDeltaY(0)
+#if PLATFORM_WEB
+	,	WebPointerState(-1)
+#endif
 {
 	appMemzero( Cursors, sizeof(Cursors) );
 
@@ -1031,6 +1037,13 @@ void FSDL2Viewport::UpdateMouseCursor()
 	{
 		NewCursor = ViewportClient->GetCursor(this,MouseX,MouseY);
 	}
+#if PLATFORM_WEB
+	// (the game's viewport in a page: the page's own arrow is the menus' cursor, and none shows while it is locked)
+	if( ShowsSystemCursorForUI() )
+	{
+		NewCursor = WebPointerLocked() ? MC_None : MC_Arrow;
+	}
+#endif
 
 	// MC_NoChange: somebody else sets the cursor.
 	if( NewCursor == MC_NoChange || NewCursor == SystemMouseCursor )
@@ -1085,7 +1098,24 @@ void FSDL2Viewport::UpdateMouseLock()
 	const UBOOL bIsAnyCursorVisible		= bIsSystemCursorVisible || bIsGameCursorVisible;
 	// Without a cursor the mouse is relative, which keeps the pointer in by itself. With one, the pointer is
 	// kept in the window when the game asks for it and in exclusive fullscreen; a borderless window lets it go.
-	const UBOOL bShouldBeRelative		= HasFocus() && !bIsAnyCursorVisible;
+	UBOOL bShouldBeRelative				= HasFocus() && !bIsAnyCursorVisible;
+#if PLATFORM_WEB
+	// (the game's viewport in a page: relative, and the page's pointer locked, in play only)
+	if( ShowsSystemCursorForUI() )
+	{
+		const TCHAR* Why = TEXT("");
+		bShouldBeRelative = WebPointerLocked( &Why );
+		static const UBOOL bUfrontLog = ParseParam( appCmdLine(), TEXT("UFRONTLOG") );
+		if( bShouldBeRelative != WebPointerState )
+		{
+			WebPointerState = bShouldBeRelative;
+			if( bUfrontLog )
+			{
+				debugf( NAME_Log, TEXT("[webmouse] relative=%i (%s)"), (INT)bShouldBeRelative, Why );
+			}
+		}
+	}
+#endif
 	const UBOOL bShouldMouseLock		= HasFocus() && !bShouldBeRelative && ((IsFullscreen() && !bWindowBorderless && !PLATFORM_WEB) || bMouseLockRequested);
 
 	if( bShouldMouseLock != (SDL_GetWindowGrab(Window) == SDL_TRUE) )
@@ -1104,6 +1134,57 @@ void FSDL2Viewport::UpdateMouseLock()
 		}
 	}
 }
+
+#if PLATFORM_WEB
+/**
+ * In a page the game's menus take the page's own pointer, as the menus of the UE1 and UE2 games there do: the browser
+ * shows it, the menus follow it and draw no cursor of their own, and it is never locked. It is locked (relative
+ * movement, SDL asks the page for the pointer lock) only in play: a level other than the front end's, with the
+ * viewport focused and no scene on top that shows a cursor. The scoreboard and the console keep it locked; Esc's menu,
+ * its message boxes and the map vote free it.
+ */
+UBOOL FSDL2Viewport::ShowsSystemCursorForUI() const
+{
+	return GIsGame && !bPageChild && GEngine && GEngine->GameViewport && ViewportClient == GEngine->GameViewport;
+}
+
+UBOOL FSDL2Viewport::WebPointerLocked( const TCHAR** OutWhy ) const
+{
+	UGameViewportClient* GameViewport = GEngine ? GEngine->GameViewport : NULL;
+	// (the top scene decides, as it decides the scene client's own cursor: UGameUISceneClient::UpdateCursorRenderStatus)
+	UGameUISceneClient* SceneClient = (GameViewport && GameViewport->UIController) ? GameViewport->UIController->SceneClient : NULL;
+	UUIScene* TopScene = (SceneClient && SceneClient->ActiveScenes.Num() > 0) ? SceneClient->ActiveScenes.Last() : NULL;
+	UBOOL bLocked = FALSE;
+	const TCHAR* Why = NULL;
+	if( !HasFocus() )
+	{
+		Why = TEXT("no focus");
+	}
+	else if( UUIInteraction::IsMenuLevel() )
+	{
+		Why = TEXT("the front end");
+	}
+	else if( TopScene && TopScene->bDisplayCursor && TopScene->IsVisible() )
+	{
+		Why = TEXT("a menu");
+	}
+	else
+	{
+		Why = TEXT("play");
+		bLocked = TRUE;
+	}
+	if( OutWhy )
+	{
+		*OutWhy = Why;
+	}
+	return bLocked;
+}
+#else
+UBOOL FSDL2Viewport::ShowsSystemCursorForUI() const
+{
+	return FALSE;
+}
+#endif
 
 //
 //	FSDL2Viewport::CaptureJoystickInput

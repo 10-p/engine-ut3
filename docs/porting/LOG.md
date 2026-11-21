@@ -2409,3 +2409,30 @@ controller's exec, which in UT3 quits through `QuitToMainMenu` (ending and destr
 there is one), then `NativeDisconnect`. A server that quits tells its clients `FAILURE
 Engine.Errors.ConnectionFailed`, retail's text, which a client localizes and shows as "Connection failed"
 (`FAILURE FORCED` showed the word FORCED).
+
+## The pointer in a page: the menus take the page's own, play locks it
+
+In a page the game hid the page's pointer over the canvas wherever the UI drew its own cursor
+(`UGameViewportClient::GetCursor` answers `MC_None` then), and made the mouse relative, which locks the page's
+pointer, wherever no cursor was drawn. Whether one was drawn was read from the frame before (`bDisplayingUIMouseCursor`,
+set while the UI draws, and only while the viewport has the focus), so a frame that drew no cursor (a focus that came
+back, a scene being replaced) asked the page for the lock and the next frame gave it back. The UE1 and UE2 games in the
+page use the page's pointer in their menus: UT2004's GUI takes the system's pointer on a windowed viewport
+(`bShowWindowsMouse`) and draws none of its own, UT99's UWindow follows it. Their pointer moves with no frame of delay
+and leaves the canvas freely; only play locks it.
+
+The game's viewport in a page does the same now. `FSDL2Viewport::WebPointerLocked` decides, at the viewport's tick:
+locked only in play, that is with the canvas focused, in a level other than the front end's
+(`UUIInteraction::IsMenuLevel`), and with no scene on top that shows a cursor (the test the scene client makes for its
+own cursor, `UpdateCursorRenderStatus`). Anywhere else SDL shows the page's arrow, and the UI draws no cursor of its
+own (`FViewport::ShowsSystemCursorForUI`, which `UGameUISceneClient::Render` asks; it still tells the viewport client
+that a UI cursor is up, so the UI keeps taking the mouse's axes). The scoreboard is a HUD scene without a cursor and
+the console no scene of its own on top, so both keep the pointer locked; Esc's menu, its message boxes and the map
+vote free it. With `-UFRONTLOG` each change is logged: `[webmouse] relative=1 (play)`, `relative=0 (a menu)`,
+`(the front end)`, `(no focus)`. Native builds keep retail's behaviour.
+
+Headless Chromium grants the lock to a page brought to the front (`page.bringToFront()`), keeps it on Esc and gives
+the key to the page, so there Esc in play opens the menu and the menu ends the lock. Chrome with a window handles Esc
+itself while a page holds the lock (its exclusive-access handling ends the lock and does not pass the key on): the
+first Esc in play frees the pointer and the next one opens the menu, as in UT2004, whose page goes through the same
+SDL calls.

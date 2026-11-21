@@ -151,6 +151,12 @@ public:
 	 **/
 	virtual UBOOL IsMouseAvailable( INT ControllerID ) const { return TRUE; }
 
+	/**
+	 * @return whether the system's own pointer is the UI's cursor over this viewport (the game's menus in a page):
+	 * the UI then draws no cursor of its own
+	 */
+	virtual UBOOL ShowsSystemCursorForUI() const { return FALSE; }
+
 
 	/** 
 	* @return aspect ratio that this viewport should be rendered at
