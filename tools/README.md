@@ -47,9 +47,39 @@ processor; fewer processors take longer.
 | `UTGame/Config`, `Localization`, `Splash`, `Engine/Stats` | the install | copied |
 | `Engine/Config`, `Shaders`, `Localization` | this repository | copied: the engine's own, not the install's |
 | `Binaries/wxRC`, `wxRes`, `EditorRes`, `UTGame/CookedPC/OnlineSubsystemPC.u`, `UTGame/GLCache/` | this repository's `Content/` | copied (`Content/README.md`) |
+| `UTGame/Published/**` | the install's mods and maps, and each `--published` one's | where each archive installs them: packages cooked as the game's are, the mods' inis, text and readmes copied |
 | `COOK.txt`, `MANIFEST.sha256` | the cook | what it was cooked from and with which tools; every file's SHA-256 |
 
 The engine's binaries are not part of the cook: put a build's into `Binaries/` (`BUILD.md`).
+
+## Mods and custom maps
+
+A mod or a map pack installs into the player's user folder (`My Games\Unreal Tournament 3`): its packages under
+`UTGame\Published\CookedPC\<folder>`, its inis in `UTGame\Config`, its text in `UTGame\Localization`, and for a few
+mods some files into the game's own `UTGame\CookedPC`. Every build keeps its user files in the game folder (as
+retail does with `-nohomedir`), so the cook puts each file at the same place in the game folder. The install's own
+`UTGame/Published` is cooked with the rest; a mod that is not installed is given with `--published <folder>`, the
+folder holding the mod as its archive installs it (its `UTGame` folder, and the readmes beside it), once for each
+mod in the order they are installed:
+
+```bash
+python3 tools/cook.py --in "/path/to/Unreal Tournament 3" --out ~/UT3 --published ~/mods/warfareplus --published ~/mods/cbp3-vol1
+python3 tools/cook.py --published ~/mods/warfareplus --onto ~/UT3 --out ~/UT3-mods      # the mods alone, for ~/UT3
+```
+
+- A later mod's file replaces an earlier one's, as on a player's disk; names are compared regardless of case, and a
+  folder keeps the first spelling met.
+- A file at the root of `UTGame/Published/CookedPC` goes into its `CustomMaps` folder: a game that keeps its user
+  files in its own folder reads that folder by its sub-folders only, each one a mod (`DownloadableContent.cpp`).
+- The game folder's inis, text and `UTGame/CookedPC` packages are kept: a mod's copy of one is compared (a package
+  by its content once loaded, however it is stored) and left out.
+- Programs and Windows' shell files (`.exe`, `.dll`, `.bat`, `.lnk`, `Thumbs.db`, ...) are left out.
+
+Every replacement, comparison, move and package name met in two places is written to `COOK.txt` (and
+`.cook-logs/published.log`). Without `--in` the output holds only what the mods add to the game folder `--onto`
+names: its `UTGame` folder goes into that game folder, and its record (`COOK.txt`, `MANIFEST.sha256`, `.cook-files`)
+stays beside it. The engine reads the shader cache of `--shader-cache` for the materials of mods that retail's cache
+lacks.
 
 ## Cooking again
 
@@ -69,6 +99,8 @@ disk) keeps what it finished: run the same command again and it goes on. Logs of
 | `--shader-cache FILE` | a shader cache of mods' materials (`ShippedShaderCache-PC-D3D-SM3.upk`, `tools/dev/shader-pass.sh`) into `UTGame/CookedPC` |
 | `--program-pairs FILE` | another shader pair list than the repository's |
 | `--custom-maps DIR` | maps of your own, cooked like the game's packages, into `UTGame/CookedPC/CustomMaps` |
+| `--published DIR` | a mod as its archive installs it into a user folder, cooked into the same place of the game folder; again for each mod, in install order ([Mods and custom maps](#mods-and-custom-maps)) |
+| `--onto DIR` | without `--in`: the cooked game folder the mods go into; the output holds only what they add |
 | `--demos DIR` | recorded demos (`*.demo`) into `UTGame/Demos` |
 | `--check` | the tools (and, with `--in`, the install) only; nothing is written |
 | `--ask` | asks for the folders not given (what `cook.cmd` does without options) |
