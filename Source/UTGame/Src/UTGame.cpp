@@ -2621,7 +2621,7 @@ void UUTProfileSettings::ApplyUnlockAll()
 			Set++;
 		}
 	}
-	debugf( TEXT("Unlock all: every character and every chapter of the campaign is offered (UTGame.UTProfileSettings bUnlockAll=True, %i of %i chapter checks)"),
+	debugf( TEXT("Unlock all: the characters and the chapters the campaign unlocks are offered (UTGame.UTProfileSettings bUnlockAll=True, %i of %i chapter checks)"),
 		Set, (INT)ARRAY_COUNT(ChapterChecks) );
 }
 

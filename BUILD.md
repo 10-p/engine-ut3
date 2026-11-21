@@ -83,8 +83,10 @@ background, two at a time, what was just drawn first, and the streaming manager 
 levels only once its package is on the device (`UnContentStreaming.cpp`). A level read then takes its bytes out of
 the stored package, not the whole package into memory. Stream-in work runs on the engine's thread there, so it
 has a share of each frame (`[TextureStreaming] StreamInBudgetMs`, 4 by default, 0 for no limit), and the log says
-every five seconds how much there was ("Texture streaming: ..."). A character family whose packages are still arriving gives its
-players the default character for that match (the game would hold the match behind "Precaching..." for them).
+every five seconds how much there was ("Texture streaming: ..."). A character family whose packages are still arriving
+when a match makes its first characters gives its players the default character for that match (the game would
+hold the match behind "Precaching..." for them); a local player's own family is waited for, body and arms, and the
+character menu's model waits for its family's packages as they arrive.
 `-nobackgroundfiles` gives the earlier way,
 which is also what a browser that keeps no files for the site gets: every package is fetched when its first
 texture is made, behind the loading screen. The front end's dependency manifest (`generate-deps`, run by

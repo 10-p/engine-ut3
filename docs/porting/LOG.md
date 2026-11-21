@@ -2449,3 +2449,44 @@ the key to the page, so there Esc in play opens the menu and the menu ends the l
 itself while a page holds the lock (its exclusive-access handling ends the lock and does not pass the key on): the
 first Esc in play frees the pointer and the next one opens the menu, as in UT2004, whose page goes through the same
 SDL calls.
+
+## Unlock all content offers the campaign's characters
+
+With the key on, the Liandri faction listed fourteen characters, among them Evolution, OSC and Mihr, which retail
+never offers. `[UTGame.UTCustomChar_Data] Characters` (`DefaultCustomChar.ini`, byte-identical to retail's) has 76
+characters: 17 open from the start and 59 with `bLocked="true"`. Of the locked ones only the ten of
+`UTCustomChar_Data.UnlockableChars` (Lauren, Ariel, Scythe, Akasha, Alanna, Loque, Damian, Kragoth, Malakai, Matrix)
+have a bit in the profile's `UnlockedCharacters`, set by the campaign, the two codes of the faction menu and Epic's
+`UnlockAllChars` cheat ("unlocks all possible characters": it walks `UnlockableChars`); the other 49 are the bots'
+(campaign and instant action), and `CharIsUnlocked` answers FALSE for a name not on that list whatever the mask. So
+a retail player who has unlocked everything sees 27 characters (Iron Guard 6, Ronin 6, Krall 4, Necris 6, Liandri 5).
+`UTUIDataProvider_Character::IsFiltered` now reads the mask with every bit set while the key is on, which offers
+exactly those 27; the profile is not written.
+
+## A character family's packages: the menu's model, the local player and the first answer
+
+Three things, one cause each, on a page (`GBackgroundFileHook`):
+
+- **The character menu stayed on "Loading...".** `LoadFamilyAssets` answered NULL for a family whose packages were
+  still arriving (the rule that lets a match start without them), and the menu's script
+  (`UTUIFrontEnd_CharacterCustomization.StartLoadingPackage`) waits for the store it was given and never asks again.
+  The packages (`CH_Corrupt_Male_SF`, `CH_Corrupt_Male2_SF` for Liandri) arrived 50 ms later; the menu stayed on
+  "Loading..." until Cancel, and a second visit loaded them. Every family's packages are in the game folder (the
+  Liandri family is the Corrupt robots: `CH_Corrupt_Male`, and the Titan Pack's `UT3G/Characters/CH_Corrupt_Male2`).
+  The rule now holds only while the game makes a match's first characters (`UTGameReplicationInfo`, initial
+  characters not processed yet and some in progress); elsewhere the family is loaded as retail loads it, and the
+  async loader waits for each file in its time slices.
+- **A Krall player's arms with the default body.** The rule waited for the local player's arms (`bArms`) but not
+  for the local player's body: when the family was still arriving, the script took the failure ("Error loading parts
+  for: KRAM - Aborting"), loaded the family's arms and left `CharacterMesh` None, the default Iron Guard. A family a
+  local player plays is now waited for, body and arms; other players of that family share the store, so the player's
+  team, which a team game gives the player's faction (`ServerSetCharacterData`: `Team.Faction`), gets it too.
+- **Every family was "still arriving" on a page's first match, cached or not.** The page answered a file's first
+  question "fetching" until the cache worker had said it was stored, and `LoadFamilyAssets` asks once. A Krall
+  loaded in the menu on one visit was "still arriving" at the next visit's first match, for the player and all three
+  bots. The front end's bgfile record now asks the cache worker at start which files it holds (front end
+  `packages/glue/src/fetchfs/background-files.js`), and those answer "stored" from the first question.
+
+The two `ScriptWarning`s of the menu are retail's own: `UTUIFrontEnd.PostInitialize` calls `SetupButtonBar` before
+the subclass has found its `LoadingPanel` (every opening), and `RestoreWorldSettings` reads `CurrentCameraActor`,
+which is set when a character has loaded (a Cancel before that).

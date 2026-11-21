@@ -3526,8 +3526,13 @@ UBOOL UUTUIDataProvider_Character::IsFiltered()
 		{
 			if(PlayerDatastore->ProfileProvider->Profile->GetProfileSettingValueInt(UCONST_UTPID_UnlockedCharacters, UnlockMask))
 			{	
-				// ("Unlock all content" offers the locked characters too; the profile's record is not changed)
-				if(CustomData.bLocked && DataDefault->CharIsUnlocked(CustomData.CharName, UnlockMask)==FALSE && !UUTProfileSettings::UnlockAll())
+				// "Unlock all content" reads every unlock bit as set, so it offers what the campaign unlocks (UnlockableChars,
+				// as the UnlockAllChars cheat); the other locked characters are the bots'. The profile's record is not changed.
+				if(UUTProfileSettings::UnlockAll())
+				{
+					UnlockMask = ~0;
+				}
+				if(CustomData.bLocked && DataDefault->CharIsUnlocked(CustomData.CharName, UnlockMask)==FALSE)
 				{
 					bResult=TRUE;
 				}

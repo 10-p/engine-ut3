@@ -792,6 +792,26 @@ static void AsyncLoadFamilyAssetsCompletionCallback(UObject* Package, void* InAs
 #endif
 }
 
+/** Whether the world's game is making a match's first characters (UTGameReplicationInfo) and no local player plays this family. */
+static UBOOL IsMakingFirstCharactersWithout( const FString& InFamilyID )
+{
+	AUTGameReplicationInfo* GRI = GWorld ? Cast<AUTGameReplicationInfo>(GWorld->GetWorldInfo()->GRI) : NULL;
+	if( GRI == NULL || GRI->bProcessedInitialCharacters || GRI->CharStatus.Num() == 0 )
+	{
+		return FALSE;
+	}
+	for( INT PlayerIndex=0; GEngine && PlayerIndex<GEngine->GamePlayers.Num(); PlayerIndex++ )
+	{
+		ULocalPlayer* LocalPlayer = GEngine->GamePlayers(PlayerIndex);
+		AUTPlayerReplicationInfo* PRI = (LocalPlayer && LocalPlayer->Actor) ? Cast<AUTPlayerReplicationInfo>(LocalPlayer->Actor->PlayerReplicationInfo) : NULL;
+		if( PRI && PRI->CharacterData.FamilyID == InFamilyID )
+		{
+			return FALSE;
+		}
+	}
+	return TRUE;
+}
+
 /** 
  *	This function initiates async loading of all the assets for a particular custom character family. 
  *	When UUTCharFamilyAssetStore.NumPendingPackages hits zero, all assets are in place and you can begin creating merged characters.
@@ -849,12 +869,13 @@ UUTCharFamilyAssetStore* UUTCustomChar_Data::LoadFamilyAssets(const FString& InF
 		return NULL;
 	}
 
-	// Where files arrive while the game runs (a page), a family whose packages are not here yet is not waited for:
-	// the game holds the match behind its "Precaching" screen until the first players' characters are made, which
-	// would be a wait for downloads. Its players get the default character this match, as the script answers parts
-	// that cannot be loaded, and the packages, asked for here ahead of every texture's, serve the next match. The
-	// local player's arms are waited for: they are in view all the time.
-	if( GBackgroundFileHook && !bArms && !bBlocking )
+	// Where files arrive while the game runs (a page), a family whose packages are not here yet is not waited for
+	// while the game makes a match's first characters: it holds the match behind its "Precaching" screen until they
+	// are made, which would be a wait for downloads. Its players get the default character this match, as the script
+	// answers parts that cannot be loaded, and the packages, asked for here ahead of every texture's, serve the next
+	// match. A local player's family is waited for, body and arms alike, and so is a family loaded anywhere else (the
+	// character menu's model): its packages load in time slices as they arrive.
+	if( GBackgroundFileHook && !bArms && !bBlocking && IsMakingFirstCharactersWithout(InFamilyID) )
 	{
 		UBOOL bAllHere = TRUE;
 		for( INT PackageIndex=0; PackageIndex<FamilyPackageNames.Num(); PackageIndex++ )
