@@ -2573,3 +2573,31 @@ No file was downloaded twice, and outside the second of the AllWeapons cheat no 
 either. The cheat is the one thing in these matches that read a file over the network after the level was up: a
 weapon the map has no pickup for (the bio rifle) is a class whose content packages (`WP_BioRifle.upk`,
 `A_Weapon_BioRifle.upk`, `Camera_FX.upk`) the game loads at once, as retail does from its disk.
+
+## Mod character families on a page: nothing waits for their downloads
+
+With the community mods in the game folder (CBP3's KaT, War Machine, Rankin and Hyora, The Crucible's six RuneStorm
+families), a page match on `DM-CBP3-Radiant` read 17 files over the network once the level was up, between 2.5 and
+3 s of frames. All came from the first `FindFamilyInfo`, which on a desktop adds every `ModFamilies` class
+(`StaticLoadClass`), as retail's script describes. Loading a family class loads what its default properties name: its
+mesh, sound and physics packages (`CH_Cx_Savior.upk`, 69 MB; `CH_Cx_Skeleton.upk`, 35 MB; ...), and through
+Gargoyle's mesh package the stock `Engine_MI_Shaders.upk`. The first lookup was the local player's merge
+(`StartCustomCharMerge`), whatever family the player had; bots of the mod families came after and got the default
+character as their packages were still arriving. The play-reads check missed it: it counted reads from `START MATCH`,
+and these all fall in the match's "Precaching" wait.
+
+On a page now:
+
+- `FindFamilyInfo` adds a mod family once its class is loaded, and loads none.
+- `LoadFamilyAssets` loads a mod family's class package with the family's packages. The installed mods' inis say
+  which: each `UTCustomChar.ini` names its family class (`ModFamilies`) beside the family IDs of its parts, noted as
+  `FUTDownloadableContent::InstallDLCBundles` installs the mods.
+- A family loads once every file its packages read is on the device. That is their own files and, for each object
+  they import that is not in memory and not in the file itself (a seekfree file's forced exports), the package that
+  object is in, the same way (`IsPackageClosureHere`, after the linkers' import maps; a load looks in memory first,
+  so the packages a seekfree character file names are not counted when their objects are loaded). Counting every
+  package an import map names is far too much: `CH_IronGuard_Male_SF`'s names environments, vehicles and effects,
+  and a match waited for its local player past 15 minutes. Until a family's files are here they are fetched in the
+  background; a family a match leaves for the next one is fetched that way. A family that is waited for (the local
+  player's, the character menu's model) gets its store at once, and its loads start from a tickable object when its
+  files are here, so the "Precaching" wait and the menu's "Loading..." go on drawing frames.

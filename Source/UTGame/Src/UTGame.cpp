@@ -337,6 +337,9 @@ void FUTDownloadableContent::GenerateMissingCustomMapINIsForBundle(const FDLCBun
 #endif
 }
 
+/** Notes the family classes a mod's UTCustomChar.ini names for its family IDs (UTCustomChar.cpp). */
+extern void UTNoteModFamilies( const FConfigFile& File );
+
 void FUTDownloadableContent::InstallDLCBundles(TArray<FDLCBundle>& Bundles)
 {
 	// The global parts list
@@ -413,6 +416,18 @@ void FUTDownloadableContent::InstallDLCBundles(TArray<FDLCBundle>& Bundles)
 		if ( BundleContainsMpas( Bundle ) )
 		{
 			GenerateMissingCustomMapINIsForBundle( Bundle );
+		}
+
+		// The family classes the bundle's character inis name for their family IDs (UTCustomChar.cpp)
+		for ( INT FileIndex = 0 ; FileIndex < Bundle.NonPackageFiles.Num() ; ++FileIndex )
+		{
+			const FFilename Filename = Bundle.NonPackageFiles(FileIndex);
+			if ( Filename.GetCleanFilename() == TEXT("UTCustomChar.ini") )
+			{
+				FConfigFile ModCharFile;
+				ModCharFile.Read( *Filename );
+				UTNoteModFamilies( ModCharFile );
+			}
 		}
 
 		// Install the bundle.

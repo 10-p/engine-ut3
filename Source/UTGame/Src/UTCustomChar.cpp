@@ -7,6 +7,7 @@
 #include "EngineMaterialClasses.h"
 #include "EngineAnimClasses.h"
 #include "UnNet.h"
+#include "FConfigCacheIni.h"
 
 IMPLEMENT_CLASS(AUTCustomChar_Preview);
 IMPLEMENT_CLASS(UUTCustomChar_Data);
@@ -691,7 +692,27 @@ FCharacterInfo UUTCustomChar_Data::FindCharacter(const FString& InFaction, const
 UClass* UUTCustomChar_Data::FindFamilyInfo(const FString& InFamilyID)
 {
 	// Families of mods are named in the ini (ModFamilies): they join the list on the first lookup.
-	if( !bAddedModFamilies )
+	if( !bAddedModFamilies && GBackgroundFileHook )
+	{
+		// Where files arrive while the game runs (a page), a mod family joins once its class is loaded, which
+		// LoadFamilyAssets does with the family's packages: loading them all here would wait for their downloads.
+		UBOOL bAllJoined = TRUE;
+		for(INT i=0; i<ModFamilies.Num(); i++)
+		{
+			UClass* ModFamily = FindObject<UClass>(NULL, *ModFamilies(i));
+			UPackage* ModPackage = ModFamily ? ModFamily->GetOutermost() : NULL;
+			if( ModFamily && ModPackage && ModPackage->IsFullyLoaded() && ModFamily->IsChildOf(UUTFamilyInfo::StaticClass()) )
+			{
+				Families.AddUniqueItem(ModFamily);
+			}
+			else
+			{
+				bAllJoined = FALSE;
+			}
+		}
+		bAddedModFamilies = bAllJoined;
+	}
+	else if( !bAddedModFamilies )
 	{
 		bAddedModFamilies = TRUE;
 		for(INT i=0; i<ModFamilies.Num(); i++)
@@ -812,6 +833,211 @@ static UBOOL IsMakingFirstCharactersWithout( const FString& InFamilyID )
 	return TRUE;
 }
 
+/** For each family ID of an installed mod, the family classes (ModFamilies) the mod's UTCustomChar.ini names with it. */
+static TMap<FString, TArray<FString> > GModFamilyClassesByID;
+
+/** Notes the family classes an installed mod's UTCustomChar.ini names, under the family IDs of its characters and parts. */
+void UTNoteModFamilies( const FConfigFile& File )
+{
+	const FConfigSection* Section = File.Find( TEXT("UTGame.UTCustomChar_Data") );
+	if( Section == NULL )
+	{
+		return;
+	}
+	TArray<FString> Classes;
+	TArray<FString> FamilyIDs;
+	for( FConfigSection::TConstIterator It(*Section); It; ++It )
+	{
+		FString Key = It.Key();
+		if( Key.Len() && Key[0] == '-' )
+		{
+			continue;
+		}
+		while( Key.Len() && (Key[0] == '+' || Key[0] == '.' || Key[0] == '!') )
+		{
+			Key = Key.Mid(1);
+		}
+		const FString& Value = It.Value();
+		if( Key == TEXT("ModFamilies") )
+		{
+			Classes.AddUniqueItem( Value );
+		}
+		else if( Key == TEXT("Parts") || Key == TEXT("Characters") )
+		{
+			const INT IDAt = Value.InStr( TEXT("FamilyID=\"") );
+			const FString Rest = IDAt != INDEX_NONE ? Value.Mid( IDAt + 10 ) : FString();
+			const INT IDEnd = Rest.InStr( TEXT("\"") );
+			if( IDEnd > 0 )
+			{
+				FamilyIDs.AddUniqueItem( Rest.Left(IDEnd).ToUpper() );
+			}
+		}
+	}
+	for( INT IDIndex=0; IDIndex<FamilyIDs.Num(); IDIndex++ )
+	{
+		const TArray<FString>* Known = GModFamilyClassesByID.Find( FamilyIDs(IDIndex) );
+		TArray<FString> Named = Known ? *Known : TArray<FString>();
+		for( INT ClassIndex=0; ClassIndex<Classes.Num(); ClassIndex++ )
+		{
+			Named.AddUniqueItem( Classes(ClassIndex) );
+		}
+		GModFamilyClassesByID.Set( *FamilyIDs(IDIndex), Named );
+	}
+}
+
+/** A package's imports that a load of it may read from another package: each object's path and that package's name. */
+struct FPackageImportReads
+{
+	TArray<FString>	ObjectPaths;
+	TArray<FString>	PackageNames;
+};
+/** The imports of the packages whose files were on the device, read from their linkers once. */
+static TMap<FString, FPackageImportReads> GPackageImportReads;
+
+/**
+ * Whether loading a package reads only what is on the device: its file and, for each object it imports that is not in
+ * memory (a load looks there first), the package that object is in, the same way. An import whose outer is an export
+ * of the file (a seekfree file's forced exports) is read from the file itself. A file that is not here is asked for in
+ * the background (a page).
+ */
+static UBOOL IsPackageClosureHere( const FString& PackageName, TArray<FString>& Seen )
+{
+	if( Seen.ContainsItem(PackageName) )
+	{
+		return TRUE;
+	}
+	Seen.AddItem( PackageName );
+	UPackage* Package = FindObject<UPackage>( NULL, *PackageName );
+	if( Package && Package->IsFullyLoaded() )
+	{
+		return TRUE;
+	}
+	FString Filename;
+	if( !GPackageFileCache->FindPackageFile( *PackageName, NULL, Filename ) )
+	{
+		return TRUE;
+	}
+	const INT State = appBackgroundFileState( Filename, 1000 );
+	if( State != BGFILE_Local && State != BGFILE_Unknown )
+	{
+		return FALSE;
+	}
+	if( GPackageImportReads.Find(PackageName) == NULL )
+	{
+		// The file is here: its linker (made as the async loader makes one) names what a load of it imports
+		if( Package == NULL )
+		{
+			Package = UObject::CreatePackage( NULL, *PackageName );
+		}
+		ULinkerLoad* Linker = ULinkerLoad::CreateLinker( Package, *Filename, (GIsGame && !GIsEditor) ? (LOAD_SeekFree | LOAD_NoVerify) : LOAD_None );
+		FPackageImportReads Reads;
+		for( INT ImportIndex=0; ImportIndex<Linker->ImportMap.Num(); ImportIndex++ )
+		{
+			if( Linker->ImportMap(ImportIndex).ClassName == NAME_Package )
+			{
+				continue;
+			}
+			// The outermost import of this object is the package it is read from, unless an outer is an export
+			INT OuterIndex = -ImportIndex - 1;
+			FName FromPackage = NAME_None;
+			while( IS_IMPORT_INDEX(OuterIndex) )
+			{
+				const FObjectImport& Outer = Linker->ImportMap( -OuterIndex - 1 );
+				if( Outer.OuterIndex == ROOTPACKAGE_INDEX )
+				{
+					FromPackage = Outer.ObjectName;
+					break;
+				}
+				OuterIndex = Outer.OuterIndex;
+			}
+			if( FromPackage != NAME_None )
+			{
+				Reads.ObjectPaths.AddItem( Linker->GetImportPathName(ImportIndex) );
+				Reads.PackageNames.AddItem( FromPackage.ToString() );
+			}
+		}
+		GPackageImportReads.Set( *PackageName, Reads );
+	}
+	const FPackageImportReads Reads = *GPackageImportReads.Find( PackageName );
+	UBOOL bHere = TRUE;
+	for( INT ReadIndex=0; ReadIndex<Reads.ObjectPaths.Num(); ReadIndex++ )
+	{
+		if( !Seen.ContainsItem(Reads.PackageNames(ReadIndex)) && UObject::StaticFindObject( UObject::StaticClass(), NULL, *Reads.ObjectPaths(ReadIndex) ) == NULL )
+		{
+			bHere = IsPackageClosureHere( Reads.PackageNames(ReadIndex), Seen ) && bHere;
+		}
+	}
+	return bHere;
+}
+
+/** Whether loading these packages reads only what is on the device; what is not is asked for in the background. */
+static UBOOL AreFamilyPackagesHere( const TArray<FString>& PackageNames )
+{
+	TArray<FString> Seen;
+	UBOOL bHere = TRUE;
+	for( INT PackageIndex=0; PackageIndex<PackageNames.Num(); PackageIndex++ )
+	{
+		bHere = IsPackageClosureHere( PackageNames(PackageIndex), Seen ) && bHere;
+	}
+	return bHere;
+}
+
+/** Starts the async loads of a family's packages into its store. */
+static void StartFamilyLoads( UUTCharFamilyAssetStore* Store, const TArray<FString>& PackageNames )
+{
+	for( INT PackageIndex=0; PackageIndex<PackageNames.Num(); PackageIndex++ )
+	{
+		UObject::LoadPackageAsync( PackageNames(PackageIndex), AsyncLoadFamilyAssetsCompletionCallback, Store );
+	}
+}
+
+/** The family loads that wait on a page until every file they read is on the device, and then start. */
+class FFamilyLoadsWaitingForFiles : public FTickableObject
+{
+public:
+	struct FWaitingLoad
+	{
+		UUTCharFamilyAssetStore*	Store;
+		TArray<FString>				PackageNames;
+	};
+	TArray<FWaitingLoad> Loads;
+	DOUBLE NextCheckTime;
+
+	FFamilyLoadsWaitingForFiles() : NextCheckTime(0.0) {}
+
+	void Add( UUTCharFamilyAssetStore* Store, const TArray<FString>& PackageNames )
+	{
+		Store->AddToRoot();
+		const INT LoadIndex = Loads.AddZeroed();
+		Loads(LoadIndex).Store = Store;
+		Loads(LoadIndex).PackageNames = PackageNames;
+	}
+
+	virtual UBOOL IsTickable() const { return Loads.Num() > 0; }
+	virtual UBOOL IsTickableWhenPaused() const { return TRUE; }
+	virtual void Tick( FLOAT DeltaTime )
+	{
+		const DOUBLE Now = appSeconds();
+		if( Now < NextCheckTime )
+		{
+			return;
+		}
+		NextCheckTime = Now + 0.25;
+		for( INT LoadIndex=Loads.Num()-1; LoadIndex>=0; LoadIndex-- )
+		{
+			if( AreFamilyPackagesHere( Loads(LoadIndex).PackageNames ) )
+			{
+				const FWaitingLoad Load = Loads(LoadIndex);
+				Loads.Remove( LoadIndex );
+				Load.Store->RemoveFromRoot();
+				debugf( TEXT("LoadFamilyAssets : the files of family '%s' are here; its packages load"), *Load.Store->FamilyID );
+				StartFamilyLoads( Load.Store, Load.PackageNames );
+			}
+		}
+	}
+};
+static FFamilyLoadsWaitingForFiles* GFamilyLoadsWaitingForFiles = NULL;
+
 /** 
  *	This function initiates async loading of all the assets for a particular custom character family. 
  *	When UUTCharFamilyAssetStore.NumPendingPackages hits zero, all assets are in place and you can begin creating merged characters.
@@ -860,6 +1086,17 @@ UUTCharFamilyAssetStore* UUTCustomChar_Data::LoadFamilyAssets(const FString& InF
 				}
 			}
 		}
+
+		// On a page a mod family's class loads with the family's packages (FindFamilyInfo takes it once it is loaded)
+		const TArray<FString>* ModClasses = GBackgroundFileHook && FamilyPackageNames.Num() && FindFamilyInfo(InFamilyID) == NULL ? GModFamilyClassesByID.Find(InFamilyID.ToUpper()) : NULL;
+		for( INT ClassIndex=0; ModClasses && ClassIndex<ModClasses->Num(); ClassIndex++ )
+		{
+			const INT ClassDotPos = (*ModClasses)(ClassIndex).InStr(TEXT("."));
+			if( ClassDotPos > 0 )
+			{
+				FamilyPackageNames.AddUniqueItem( (*ModClasses)(ClassIndex).Left(ClassDotPos) );
+			}
+		}
 	}
 
 	// Check there are some packages to load.
@@ -869,54 +1106,57 @@ UUTCharFamilyAssetStore* UUTCustomChar_Data::LoadFamilyAssets(const FString& InF
 		return NULL;
 	}
 
-	// Where files arrive while the game runs (a page), a family whose packages are not here yet is not waited for
-	// while the game makes a match's first characters: it holds the match behind its "Precaching" screen until they
-	// are made, which would be a wait for downloads. Its players get the default character this match, as the script
-	// answers parts that cannot be loaded, and the packages, asked for here ahead of every texture's, serve the next
-	// match. A local player's family is waited for, body and arms alike, and so is a family loaded anywhere else (the
-	// character menu's model): its packages load in time slices as they arrive.
-	if( GBackgroundFileHook && !bArms && !bBlocking && IsMakingFirstCharactersWithout(InFamilyID) )
+	// The packages as they load: a part's package's seekfree companion where there is one.
+	TArray<FString> LoadNames;
+	for( INT PackageIndex=0; PackageIndex<FamilyPackageNames.Num(); PackageIndex++ )
 	{
-		UBOOL bAllHere = TRUE;
-		for( INT PackageIndex=0; PackageIndex<FamilyPackageNames.Num(); PackageIndex++ )
-		{
-			FString Filename;
-			if( GPackageFileCache->FindPackageFile( *(FamilyPackageNames(PackageIndex) + STANDALONE_SEEKFREE_SUFFIX), NULL, Filename )
-			||	GPackageFileCache->FindPackageFile( *FamilyPackageNames(PackageIndex), NULL, Filename ) )
-			{
-				const INT State = appBackgroundFileState( Filename, 1000 );
-				bAllHere = bAllHere && (State == BGFILE_Local || State == BGFILE_Unknown);
-			}
-		}
-		if( !bAllHere )
+		FString Filename;
+		const FString SFPackageName = FamilyPackageNames(PackageIndex) + STANDALONE_SEEKFREE_SUFFIX;
+		LoadNames.AddItem( GPackageFileCache->FindPackageFile(*SFPackageName, NULL, Filename) ? SFPackageName : FamilyPackageNames(PackageIndex) );
+	}
+
+	// Where files arrive while the game runs (a page), a load never waits for a download: a family is loaded once
+	// every file its packages read is on the device (their own and those of the packages they import), and what is
+	// not here is asked for in the background, ahead of every texture's. While the game makes a match's first
+	// characters, a family that is not here is not waited for: the game holds the match behind its "Precaching"
+	// screen until they are made. Its players get the default character this match, as the script answers parts that
+	// cannot be loaded, and the files serve the next match. A local player's family is waited for, body and arms
+	// alike, and so is a family loaded anywhere else (the character menu's model): its loads start once its files are here.
+	UBOOL bWaitsForFiles = FALSE;
+	if( GBackgroundFileHook && !bBlocking && !AreFamilyPackagesHere(LoadNames) )
+	{
+		if( !bArms && IsMakingFirstCharactersWithout(InFamilyID) )
 		{
 			debugf(TEXT("LoadFamilyAssets : the packages of family '%s' are still arriving; its players have the default character this match"), *InFamilyID);
 			return NULL;
 		}
+		bWaitsForFiles = TRUE;
 	}
 
 	// Create asset store object
 	UUTCharFamilyAssetStore* NewStore = ConstructObject<UUTCharFamilyAssetStore>(UUTCharFamilyAssetStore::StaticClass());
 	NewStore->FamilyID = InFamilyID;
-	NewStore->NumPendingPackages = FamilyPackageNames.Num();
+	NewStore->NumPendingPackages = LoadNames.Num();
 	NewStore->StartLoadTime = appSeconds();
 
 	//
 	debugf(TEXT("Begin Async loading packages for Family '%s':"), *InFamilyID);
-	for(INT i=0; i<FamilyPackageNames.Num(); i++)
+	for(INT i=0; i<LoadNames.Num(); i++)
 	{
-		debugf(TEXT("- %s"), *(FamilyPackageNames(i)));
-		FString Filename;
-		FString SFPackageName = FamilyPackageNames(i) + STANDALONE_SEEKFREE_SUFFIX;
-		if (GPackageFileCache->FindPackageFile(*SFPackageName, NULL, Filename))
+		debugf(TEXT("- %s"), *(LoadNames(i)));
+	}
+	if( bWaitsForFiles )
+	{
+		debugf(TEXT("LoadFamilyAssets : family '%s' waits for its files"), *InFamilyID);
+		if( GFamilyLoadsWaitingForFiles == NULL )
 		{
-			UObject::LoadPackageAsync(SFPackageName, AsyncLoadFamilyAssetsCompletionCallback, NewStore);
+			GFamilyLoadsWaitingForFiles = new FFamilyLoadsWaitingForFiles;
 		}
-		else
-		{
-			//@todo: might need to check if file exists? I think LoadPackageAsync() asserts if it doesn't
-			UObject::LoadPackageAsync( FamilyPackageNames(i), AsyncLoadFamilyAssetsCompletionCallback, NewStore);
-		}
+		GFamilyLoadsWaitingForFiles->Add( NewStore, LoadNames );
+	}
+	else
+	{
+		StartFamilyLoads( NewStore, LoadNames );
 	}
 
 	// If desired, block now until package is loaded.
