@@ -87,10 +87,13 @@ the files in the background, two at a time, what was just drawn first, and the s
 larger levels only once its file is on the device (`UnContentStreaming.cpp`). A level read then
 takes its bytes out of the stored file, not the whole file into memory. Stream-in work runs on the engine's thread there, so it
 has a share of each frame (`[TextureStreaming] StreamInBudgetMs`, 4 by default, 0 for no limit), and the log says
-every five seconds how much there was ("Texture streaming: ..."). A character family whose packages are still arriving
-when a match makes its first characters gives its players the default character for that match (the game would
-hold the match behind "Precaching..." for them); a local player's own family is waited for, body and arms, and the
-character menu's model waits for its family's packages as they arrive.
+every five seconds how much there was ("Texture streaming: ..."). A character family is loaded once every file its
+packages read is on the device (the packages of the objects they import that are not in memory, and a mod family's
+class package, included); until then those files are fetched in the background. A family that is not here when a match makes its first characters gives its
+players the default character for that match (the game would hold the match behind "Precaching..." for them); a
+local player's own family is waited for, body and arms, and the character menu's model waits for its family, both
+without a frame waiting for a download. A mod's family class (`ModFamilies`) joins the families once it is loaded with
+its family's packages, never all at the first lookup as on a desktop.
 `-nobackgroundfiles` gives the earlier way,
 which is also what a browser that keeps no files for the site gets: every package is fetched when its first
 texture is made, behind the loading screen. The front end's dependency manifest (`generate-deps`, run by
