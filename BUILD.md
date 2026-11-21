@@ -281,6 +281,11 @@ The window can be sized by its frame. `-inputtrace` logs every window, key and m
   the command line's URL. The local online subsystem (`OnlineSubsystemPC`, in GameSpy's place) gives that name as
   the player's nick, as retail's menus start a game under the login's nick, so the profile's settings keep it
   (they rename the player to the nick). The profile is `UTGame/SaveData/Player1.ue3profile` whatever the name.
+- A map list's preview (`<Images:Package.Group.Object>`, `UUIDataStore_Images`) is read from
+  `<Package>-Screenshot.Group.Object` when the package search path finds `<Package>-Screenshot` in a folder named
+  QuickScreenshots: a custom map whose record names a picture inside the map then shows it without loading the map.
+  The web's game folder has such packages in `UTGame/CookedPC/QuickScreenshots`, made by the frontend's
+  `packages/glue/bin/generate-quickshots.cjs`; a folder without them reads every preview where its record says.
 - Copy the `.pdb` beside the exe to get function names in the engine's crash report.
 
 ## The editor

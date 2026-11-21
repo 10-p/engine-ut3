@@ -2391,3 +2391,23 @@ In the page with `AutoFOV=2` and `foxMod.foxPlayerController,foxMod_CBP.foxMTPla
 mutator at 1440x540 draws foxMod's 113.8 (the frame is the one `AUTOFOV 0` draws), without the mutator the stock 90
 is drawn at 126.9; in the campaign at 1280x720 the front end map's 60 is drawn at 75.2, the lobby's 90 at 106.3, and
 DM-RisingSun's 91.3 (foxMod's) as it is. The CBP variant was read in foxMod's source, not run.
+
+## Quick screenshots for custom maps' previews
+
+The map tab of Instant Action and Host Game (`UTUITabPage_MapSelection`, `UTUIPanel_SingleMap`) draws the highlighted
+map's `PreviewImageMarkup` through the images data store, `UUIDataStore_Images::GetFieldValue`, which loads the
+`<Images:...>` path with `LoadObject<USurface>`. Retail's records and the Titan Pack's name the shared UI packages
+(`UI_FrontEnd_Art`, `UI_FrontEnd_Art3`, `DLC1Frontend`), which the front end has loaded already. A custom map's record
+often names a texture or a material inside the map, and loading it loads the whole map package; in the page that
+is a download of the map and of its `_LOC_int` companion (the dependency manifest's rule). The served folder has
+fourteen such maps, Domination's (`DLC_DomMapInfo.ini`). Highlighting the Domination game mode is enough: the map
+tab behind it selects its first map, CDOM-Contrast, and loads its preview. A changed game mode keeps the map list's
+index, so scrolling the game modes past Double Domination loads another map.
+
+The redirect sits where the path is read: `QuickScreenshotPathName` turns `<Package>.Group.Object` into
+`<Package>-Screenshot.Group.Object` when `GPackageFileCache` finds a package of that name in a folder named
+QuickScreenshots, and leaves the path alone otherwise. The lookup is the package cache's map (filled at start from
+the search path, recursively), so a highlight costs no listing. The quick package holds the preview's objects
+under the same group and object names, so the rest of the path stays as it is; its name is not the map's, so the
+map is never found as it, and a Play loads the real one. A copied material keeps its `FMaterial` Id, so it finds
+the same shader map as the map's own (or compiles the one the map's would have compiled, with the same key).
