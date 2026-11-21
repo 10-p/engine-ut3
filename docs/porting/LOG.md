@@ -2391,3 +2391,17 @@ In the page with `AutoFOV=2` and `foxMod.foxPlayerController,foxMod_CBP.foxMTPla
 mutator at 1440x540 draws foxMod's 113.8 (the frame is the one `AUTOFOV 0` draws), without the mutator the stock 90
 is drawn at 126.9; in the campaign at 1280x720 the front end map's 60 is drawn at 75.2, the lobby's 90 at 106.3, and
 DM-RisingSun's 91.3 (foxMod's) as it is. The CBP variant was read in foxMod's source, not run.
+
+## Unlock all content offers the campaign's characters
+
+With the key on, the Liandri faction listed fourteen characters, among them Evolution, OSC and Mihr, which retail
+never offers. `[UTGame.UTCustomChar_Data] Characters` (`DefaultCustomChar.ini`, byte-identical to retail's) has 76
+characters: 17 open from the start and 59 with `bLocked="true"`. Of the locked ones only the ten of
+`UTCustomChar_Data.UnlockableChars` (Lauren, Ariel, Scythe, Akasha, Alanna, Loque, Damian, Kragoth, Malakai, Matrix)
+have a bit in the profile's `UnlockedCharacters`, set by the campaign, the two codes of the faction menu and Epic's
+`UnlockAllChars` cheat ("unlocks all possible characters": it walks `UnlockableChars`); the other 49 are the bots'
+(campaign and instant action), and `CharIsUnlocked` answers FALSE for a name not on that list whatever the mask. So
+a retail player who has unlocked everything sees 27 characters (Iron Guard 6, Ronin 6, Krall 4, Necris 6, Liandri 5).
+`UTUIDataProvider_Character::IsFiltered` now reads the mask with every bit set while the key is on, which offers
+exactly those 27; the profile is not written.
+
