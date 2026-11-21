@@ -139,6 +139,10 @@ static FBoxSphereBounds GetOcclusionBounds(const FBoxSphereBounds& Bounds)
 		);
 }
 
+// The frames an occlusion query is asked again while its result has not arrived (a page's renderer cannot wait for one:
+// it comes once the frame is back in the browser's event loop and the card has done it); after that it has failed.
+static const INT MaxFramesToWaitForOcclusionQuery = 8;
+
 FGlobalBoundShaderState FSceneRenderer::OcclusionTestBoundShaderState;
 
 UBOOL FSceneViewState::WasPrimitivePreviouslyOccluded(const UPrimitiveComponent* Primitive,FLOAT MinTime) const
@@ -162,6 +166,7 @@ void FSceneViewState::TrimOcclusionHistory(FLOAT MinHistoryTime,FLOAT MinQueryTi
 		if(PrimitiveIt->LastConsideredTime < MinQueryTime)
 		{
 			OcclusionQueryPool.ReleaseQuery( PrimitiveIt->PendingOcclusionQuery );
+			PrimitiveIt->NumFramesQueryWaited = 0;
 		}
 
 		// If the primitive hasn't been considered for visibility recently, remove its history from the set.
@@ -184,6 +189,7 @@ UBOOL FSceneViewState::UpdatePrimitiveOcclusion(const FPrimitiveSceneInfoCompact
 	FPrimitiveOcclusionHistory* PrimitiveOcclusionHistory = PrimitiveOcclusionHistorySet.Find(CompactPrimitiveSceneInfo.Component);
 	UBOOL bIsOccluded = FALSE;
 	UBOOL bOcclusionStateIsDefinite = FALSE;
+	UBOOL bKeepPendingOcclusionQuery = FALSE;
 	if(!PrimitiveOcclusionHistory)
 	{
 		// If the primitive doesn't have an occlusion history yet, create it.
@@ -223,6 +229,15 @@ UBOOL FSceneViewState::UpdatePrimitiveOcclusion(const FPrimitiveSceneInfoCompact
 					// Flag the primitive's occlusion state as definite, since we have query results for it.
 					bOcclusionStateIsDefinite = TRUE;
 				}
+				else if( PrimitiveOcclusionHistory->NumFramesQueryWaited < MaxFramesToWaitForOcclusionQuery )
+				{
+					// The result has not arrived yet: the query is asked again next frame. Until then the primitive is
+					// drawn, and the game sees it as it saw it the last frame it was considered.
+					PrimitiveOcclusionHistory->NumFramesQueryWaited++;
+					bKeepPendingOcclusionQuery = TRUE;
+					bIsOccluded = FALSE;
+					bOcclusionStateIsDefinite = PrimitiveOcclusionHistory->LastVisibleTime == PrimitiveOcclusionHistory->LastConsideredTime;
+				}
 				else
 				{
 					// If the occlusion query failed, treat the primitive as visible.  
@@ -251,7 +266,11 @@ UBOOL FSceneViewState::UpdatePrimitiveOcclusion(const FPrimitiveSceneInfoCompact
 		}
 
 		// Clear the primitive's pending occlusion query.
-		OcclusionQueryPool.ReleaseQuery( PrimitiveOcclusionHistory->PendingOcclusionQuery );
+		if( !bKeepPendingOcclusionQuery )
+		{
+			OcclusionQueryPool.ReleaseQuery( PrimitiveOcclusionHistory->PendingOcclusionQuery );
+			PrimitiveOcclusionHistory->NumFramesQueryWaited = 0;
+		}
 	}
 
 	// Set the primitive's considered time to keep its occlusion history from being trimmed.
@@ -294,6 +313,13 @@ UBOOL FSceneViewState::UpdatePrimitiveOcclusion(const FPrimitiveSceneInfoCompact
 			{
 				// Primitives that need precise occlusion results use individual queries.
 				bIndividualOcclusionQuery = TRUE;
+			}
+
+			// A query still waiting for its result stays the primitive's query.
+			if(bKeepPendingOcclusionQuery)
+			{
+				bIndividualOcclusionQuery = FALSE;
+				bGroupedOcclusionQuery = FALSE;
 			}
 
 			// Create the primitive's occlusion query in the appropriate batch.

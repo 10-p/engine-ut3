@@ -55,12 +55,16 @@ public:
 	 */
 	FLOAT LastPixelsPercentage;
 
+	/** The frames in a row PendingOcclusionQuery's result was asked for and had not arrived (UpdatePrimitiveOcclusion). */
+	INT NumFramesQueryWaited;
+
 	/** Initialization constructor. */
 	FPrimitiveOcclusionHistory(const UPrimitiveComponent* InPrimitive = NULL):
 		Primitive(InPrimitive),
 		LastVisibleTime(0.0f),
 		LastConsideredTime(0.0f),
-		LastPixelsPercentage(0.0f)
+		LastPixelsPercentage(0.0f),
+		NumFramesQueryWaited(0)
 	{}
 
 	/** Destructor. Note that the query should have been released already. */
