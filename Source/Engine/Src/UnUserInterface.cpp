@@ -1837,7 +1837,8 @@ void UGameUISceneClient::RenderScenes( FCanvas* Canvas )
 		GameViewportClient->OnShowUIMouseCursor( bShouldRenderGameCursor );
 
 		// Don't render the game cursor if the mouse is over the title bar (MousePosition.Y is less than zero)
-		if ( bShouldRenderGameCursor && MousePosition.Y >= 0 )
+		// (nor where the system's pointer is the cursor)
+		if ( bShouldRenderGameCursor && MousePosition.Y >= 0 && !(RenderViewport != NULL && RenderViewport->ShowsSystemCursorForUI()) )
 		{
 			// @todo: scaling support
 			// @todo: material adjustment support

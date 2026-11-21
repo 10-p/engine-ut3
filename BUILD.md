@@ -104,6 +104,13 @@ keeps it ("Running"). Game pads are on (`[SDL2Drv.SDL2Client] UseJoystick`), hea
 SimpleGL takes the world detail of the lowest level and one sample per pixel whatever its level; its settings are
 saved as they were asked.
 
+**The pointer in a page.** The menus take the page's own pointer, as the UE1 and UE2 games' menus do there: the
+browser shows its arrow, the menus follow it and draw no cursor of their own, and nothing is locked. Play locks it
+(relative movement; SDL asks the page for the pointer lock, which the browser gives at the next click or key): a
+level other than the front end's, the canvas focused, and no scene on top that shows a cursor. The scoreboard and
+the console keep it locked; Esc's menu, its message boxes and the map vote free it. With `-UFRONTLOG` each change is
+logged as `[webmouse] relative=<0|1> (<why>)`. Native builds keep retail's cursor, which the game draws.
+
 **Multiplayer in a page.** The page's network driver is `WebRTCDrv` (the page build only: its `ue_net_*` imports
 are the front end's, `vendor/glue/net-shim.js`); the engine takes it whatever `[Engine.Engine] NetworkDevice` says.
 A listen game registers with the front end's broker as `ut3-<room>_<server name slug>-srv` (the server name is

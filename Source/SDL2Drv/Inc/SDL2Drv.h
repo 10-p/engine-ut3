@@ -168,6 +168,7 @@ public:
 	virtual INT		GetMouseY();
 	virtual void	GetMousePos( FIntPoint& MousePosition );
 	virtual void	SetMouse(INT x, INT y);
+	virtual UBOOL	ShowsSystemCursorForUI() const;
 	virtual void	ProcessInput( FLOAT DeltaTime );
 	virtual void	InvalidateDisplay();
 
@@ -295,6 +296,12 @@ private:
 	void	SetKeyDown( INT KeyCode, UBOOL bDown );
 	void	ButtonEvent( FName Key, UBOOL bDown, UBOOL bDoubleClick = FALSE );
 	void	ReleaseButtons();
+#if PLATFORM_WEB
+	/** In a page, the game's viewport: whether the pointer is locked for play rather than free for the menus, and why. */
+	UBOOL	WebPointerLocked( const TCHAR** OutWhy = NULL ) const;
+	/** What WebPointerLocked last gave (-1: nothing yet), for the -UFRONTLOG line on each change. */
+	INT						WebPointerState;
+#endif
 };
 
 #endif //_INC_SDL2DRV
