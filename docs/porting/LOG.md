@@ -81,7 +81,7 @@ engine and walks their bytecode. With one-byte variable sizes every script decod
 |---|---|---|
 | A variable size in bytecode is one byte (main: two) | retail scripts only decode that way | `VariableSizeType` is `BYTE` |
 | Properties are grouped as in early 2007: transient and non-transient apart, arrays of bytes and bools placed with the bytes and bools, nothing moved past a noexport property (a native interface's table pointer included) | 18 retail classes whose property order no other rule gives | `GroupProperty` follows build 3127 |
-| Function specifier `demorecording` (flag `0x02000000`): replicated into demo recordings only | six retail functions | parsed; recorded and played back by the demo driver |
+| Function specifier `demorecording` (flag `0x02000000`): replicated into demo recordings only | six retail functions | parsed; recorded and played back by the demo driver, not run by the game that calls one |
 | The macro character inside a string is text (`"`k"`, `Asc("`")`) | retail script | as the later main line does |
 | A number literal is an int; 255 in a byte context stays an int that is cast | retail bytecode | as build 3127 |
 
@@ -2391,3 +2391,16 @@ In the page with `AutoFOV=2` and `foxMod.foxPlayerController,foxMod_CBP.foxMTPla
 mutator at 1440x540 draws foxMod's 113.8 (the frame is the one `AUTOFOV 0` draws), without the mutator the stock 90
 is drawn at 126.9; in the campaign at 1280x720 the front end map's 60 is drawn at 75.2, the lobby's 90 at 106.3, and
 DM-RisingSun's 91.3 (foxMod's) as it is. The CBP variant was read in foxMod's source, not run.
+
+## Demorecording functions ran in the game that called them
+
+The Scavenger's ball mode and the hoverboard's tow cable did nothing. One press of alt fire put the Scavenger into
+ball mode and straight out again (its legs folded and came back out), and the tow cable linked the board to the
+vehicle and let go of it in the same moment (both sounds at once). Both act on the weapon's `BeginFire`, and every
+press ran it twice: `Weapon.StartFire` calls `BeginFire` and then `DemoBeginFire`, a `demorecording` function whose
+body is `BeginFire` again. Such a function is written into the demo being recorded and runs when a demo plays it
+back. `AActor::ProcessRemoteFunction` gave it to the demo recorder and then let the caller run it too, in every net
+mode: `EndFire` ran twice through `DemoEndFire`, a weapon switch twice through `DemoSetCurrentWeapon`, and at the
+start of a recording `DemoPlaybackNotify` told the recording game that it was a playback. The functions came with
+retail's 1.4 scripts; the 2008 main line has none. `ProcessRemoteFunction` now absorbs a demorecording call once the
+recorder has had it; a demo being played back runs it as before.
