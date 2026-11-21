@@ -2391,3 +2391,21 @@ In the page with `AutoFOV=2` and `foxMod.foxPlayerController,foxMod_CBP.foxMTPla
 mutator at 1440x540 draws foxMod's 113.8 (the frame is the one `AUTOFOV 0` draws), without the mutator the stock 90
 is drawn at 126.9; in the campaign at 1280x720 the front end map's 60 is drawn at 75.2, the lobby's 90 at 106.3, and
 DM-RisingSun's 91.3 (foxMod's) as it is. The CBP variant was read in foxMod's source, not run.
+
+## Main Menu and OK in a match went back into the match: retail's NativeDisconnect
+
+In a page match, Esc's menu, Main Menu (the button retail's menu calls Forfeit or Leave Game) and OK in its box
+closed the box and the match went on; the log ended with retail's lines and no travel:
+`UTPlayerController::QuitToMainMenu() - Online cleanup failed, finishing quit.` (alone, with no online game to end,
+as retail logs it) and `------ QUIT TO MAIN MENU --------`. Retail's script ends the quit with
+`ConsoleCommand("NativeDisconnect")` (`UTPlayerController.FinishQuitToMainMenu`), and PlayerController's exec
+`Disconnect` says the same. Build 3717's engine has the command as `DISCONNECT`; retail's exe has it as
+`NATIVEDISCONNECT` (among its UTF-16 strings, between `SAY` and `Listen`, the only command of that form), so no one
+answered the script's command. A typed `disconnect` worked: the engine's `DISCONNECT` took it before the player
+controller's exec.
+
+`UGameEngine::Exec` now takes `NATIVEDISCONNECT`, as retail's does. A typed `disconnect` reaches the player
+controller's exec, which in UT3 quits through `QuitToMainMenu` (ending and destroying the online game first when
+there is one), then `NativeDisconnect`. A server that quits tells its clients `FAILURE
+Engine.Errors.ConnectionFailed`, retail's text, which a client localizes and shows as "Connection failed"
+(`FAILURE FORCED` showed the word FORCED).
