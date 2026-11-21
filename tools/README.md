@@ -73,8 +73,28 @@ disk) keeps what it finished: run the same command again and it goes on. Logs of
 | `--check` | the tools (and, with `--in`, the install) only; nothing is written |
 | `--ask` | asks for the folders not given (what `cook.cmd` does without options) |
 
+## The textures' own files, for the page
+
+A cooked package keeps its textures up to 64x64 and reads their larger levels from the packages they came from. A
+page keeps whole files, so the page's game folder also holds those levels as one file per texture, which
+`cooksplitmips.py` makes from cook outputs, after `cook.py`:
+
+```
+python3 tools/cooksplitmips.py --in ~/UT3 [--in <a mods' cook>]... --out <folder> [--jobs N] [--dry-run]
+```
+
+It reads every cooked package of the inputs' `UTGame/CookedPC` and `UTGame/Published/CookedPC` (a later `--in` over an
+earlier one at the same place) and writes `<folder>/UTGame/SplitMips/<package>/<identity><offset>.mip`: the bytes of
+the package a texture came from, from its first level stored there to the end of its last, with that package's
+modification time; `SplitMips/SplitMips.txt`, which tells the page's engine the folder is there; and `COOK.txt` and
+`MANIFEST.sha256` as `cook.py` writes them. The package is found by name, the one with the identity the reader
+recorded first; a reader whose package has other bytes at the recorded offsets (cooked against another build of it)
+is left to read the package, and `COOK.txt` lists those. The same inputs give the same files: a second run writes only
+what differs and removes what no reader names. The folder goes beside `UTGame/CookedPC` in the page's game folder;
+only the page reads it (`UTexture2D::CreateResource`, `FindSplitMipFile`), and only once the page has the file.
+
 ## The files
 
 `cook.py` (the stages), `cookjobs.py` (one job: a copy, a package, a movie), `cookpackages.py` (the package format:
 the chunk table, LZO, Zstandard; `cookpackages.py --selftest <packages>` compares the LZO decoders),
-`cookprogress.py` (the progress lines), `cook.cmd` (Windows).
+`cookprogress.py` (the progress lines), `cook.cmd` (Windows), `cooksplitmips.py` (the textures' own files).
