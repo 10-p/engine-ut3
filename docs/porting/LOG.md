@@ -2391,3 +2391,45 @@ In the page with `AutoFOV=2` and `foxMod.foxPlayerController,foxMod_CBP.foxMTPla
 mutator at 1440x540 draws foxMod's 113.8 (the frame is the one `AUTOFOV 0` draws), without the mutator the stock 90
 is drawn at 126.9; in the campaign at 1280x720 the front end map's 60 is drawn at 75.2, the lobby's 90 at 106.3, and
 DM-RisingSun's 91.3 (foxMod's) as it is. The CBP variant was read in foxMod's source, not run.
+
+## The textures' own files, fetched when the streaming wants them
+
+A page stores whole files, and a cooked package's textures read their larger levels from the packages they came
+from: a map's some sixty packages (668 MB at the median of 80 maps) hold 134 MB of the levels its textures read, and
+the front end's map with the script and startup packages reads at most 224 MB out of 102 packages of 1,010 MB, of
+which the meshes, sounds and the textures' other levels are the rest. With the packages fetched in the background
+nothing waits for them, but a first visit downloads all of it before the textures in view are sharp.
+
+- **The files.** `tools/cooksplitmips.py` (run on the cook's output) writes for every texture a cooked package reads
+  from another package the bytes of that package from the texture's first level stored there to the end of its last:
+  4,491 files of 1,472 MB from the game folder with its 22 mods; 41 readers are left to their packages (the
+  Domination mod's readers, cooked against another build of `DOM_Content.upk`: its file has other bytes at their
+  offsets). The levels keep their LZO; the front end's publish compresses the files as any other (about 14 % less).
+  A run on the same input writes nothing.
+- **The engine.** In a page, `FindSplitMipFile` (`Texture2D.cpp`) gives a texture its own file when the page lists it,
+  and the texture reads its levels there at the offsets it recorded less the file's first. The page's `bgfile` module
+  answers `BGFILE_Unknown` for a file it does not list or when it can keep nothing; the texture then reads its package
+  as before. Other platforms read the packages.
+- **Fetched when wanted.** With every texture's file asked for when the texture was made, the front end map came up
+  24 s after Start against 13 s: 871 files asked for and stored at once during the load, and the map's reads waited
+  behind the page's cache thread storing them. `appBackgroundFileState` now takes `bFetch`: a texture being made only
+  asks whether the page has its file, and the streaming manager fetches it the first time it wants a larger level
+  (`appTextureFileIsHere`). The map is up 14 s after Start, and the files of textures nothing draws near are not
+  fetched.
+
+A cold page at 50 Mbit/s (the publish's tree, the front end's fixed `bgfile` module; 180 s at the menu, 240 s in a
+match with the player given every weapon):
+
+| | Downloaded from Start | Up after Start | Textures waiting for their file |
+|---|---|---|---|
+| Menu, packages | 1,001 MB | 13 s | none 131 s after it was up |
+| Menu, own files | 129 MB (360 files) | 14 s | none 41 s after |
+| WAR-Torlan_Necris, packages | 1,064 MB | 47 s | |
+| WAR-Torlan_Necris, own files | 244 MB (561 files, 167 MB) | 24 s | |
+| VCTF-Suspense with 8 players, packages | 1,088 MB | 30 s | |
+| VCTF-Suspense, own files | 273 MB (627 files, 212 MB) | 17 s | |
+
+No file was downloaded twice, and outside the second of the AllWeapons cheat no frame took more than 200 ms in
+either. The cheat is the one thing in these matches that read a file over the network after the level was up: a
+weapon the map has no pickup for (the bio rifle) is a class whose content packages (`WP_BioRifle.upk`,
+`A_Weapon_BioRifle.upk`, `Camera_FX.upk`) the game loads at once, as retail does from its disk.
