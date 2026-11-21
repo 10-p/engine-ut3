@@ -1169,9 +1169,11 @@ struct FBackgroundFile
 	INT		Priority;
 	/** When the platform is asked about it again. */
 	DOUBLE	NextAskTime;
+	/** Whether the platform was asked to fetch it (a question only asks nothing more until something wants it). */
+	UBOOL	bFetching;
 };
 
-INT appBackgroundFileState( const FString& FileName, INT Priority )
+INT appBackgroundFileState( const FString& FileName, INT Priority, UBOOL bFetch )
 {
 	if( !GBackgroundFileHook || !FileName.Len() )
 	{
@@ -1187,16 +1189,17 @@ INT appBackgroundFileState( const FString& FileName, INT Priority )
 	{
 		FBackgroundFile NewFile;
 		NewFile.Priority	= Priority;
-		NewFile.State		= GBackgroundFileHook( *FileName, Priority, TRUE );
+		NewFile.bFetching	= bFetch;
+		NewFile.State		= GBackgroundFileHook( *FileName, Priority, bFetch );
 		NewFile.NextAskTime	= Now + (NewFile.State == BGFILE_Local ? 2.0 : 0.5);
 		Files.Set( *FileName, NewFile );
-		if( NewFile.State == BGFILE_Arriving || NewFile.State == BGFILE_Absent )
+		if( bFetch && (NewFile.State == BGFILE_Arriving || NewFile.State == BGFILE_Absent) )
 		{
 			debugf( NAME_DevStreaming, TEXT("Background file: %s is fetched while the game runs"), *FileName );
 		}
 		return NewFile.State;
 	}
-	if( File->State == BGFILE_Unknown )
+	if( File->State == BGFILE_Unknown || (!bFetch && !File->bFetching) )
 	{
 		return File->State;
 	}
@@ -1216,16 +1219,23 @@ INT appBackgroundFileState( const FString& FileName, INT Priority )
 		}
 		return File->State;
 	}
-	const UBOOL bWantedMore = Priority > File->Priority;
-	File->Priority = Max( File->Priority, Priority );
+	// A file only asked about so far is fetched at the first want, at once.
+	const UBOOL bWantedMore = (bFetch && !File->bFetching) || Priority > File->Priority;
+	File->Priority = File->bFetching ? Max( File->Priority, Priority ) : Priority;
 	if( (Now >= File->NextAskTime || bWantedMore) && Now >= NextAnyAskTime )
 	{
+		const UBOOL bFirstFetch = !File->bFetching;
+		File->bFetching		= TRUE;
 		File->State			= GBackgroundFileHook( *FileName, File->Priority, TRUE );
 		File->NextAskTime	= Now + (File->State == BGFILE_Local ? 2.0 : 0.5);
 		NextAnyAskTime		= Now + 0.01;
 		if( File->State == BGFILE_Local )
 		{
 			debugf( NAME_DevStreaming, TEXT("Background file: %s is here"), *FileName );
+		}
+		else if( bFirstFetch )
+		{
+			debugf( NAME_DevStreaming, TEXT("Background file: %s is fetched while the game runs"), *FileName );
 		}
 	}
 	return File->State;

@@ -76,12 +76,16 @@ engine reads (`appUncompressMemory`, the decoder in `Thirdparty/zstd`). Level 22
 decoding speed for more time spent compressing.
 
 **Textures arrive while the game runs.** A cooked package carries its textures up to 64x64 and reads the larger
-levels from the package each texture came from, some fifty packages a map. In a page a level starts without them:
-when a streamed texture is made the engine asks the page for its package (`appBackgroundFileState`, Core; the
-page's answer is the front end's `bgfile` module, vendored in `vendor/glue`), the page fetches the packages in the
-background, two at a time, what was just drawn first, and the streaming manager asks for a texture's larger
-levels only once its package is on the device (`UnContentStreaming.cpp`). A level read then takes its bytes out of
-the stored package, not the whole package into memory. Stream-in work runs on the engine's thread there, so it
+levels from the package each texture came from, some fifty packages a map, of which those levels are about a fifth.
+The page's game folder also holds them as one file per texture (`UTGame/SplitMips`, `tools/cooksplitmips.py`): in a
+page, a texture the folder has a file for reads its levels from that file at their recorded offsets less the file's
+first (`FindSplitMipFile`, `Texture2D.cpp`), any other from its package; other platforms read the packages. In a
+page a level starts without them: when the streaming manager first wants a larger level of a texture the engine
+asks the page for its file (`appBackgroundFileState`, Core; the page's answer is the front end's `bgfile` module,
+vendored in `vendor/glue`; a texture being made only asks whether the page has the file at all), the page fetches
+the files in the background, two at a time, what was just drawn first, and the streaming manager reads a texture's
+larger levels only once its file is on the device (`UnContentStreaming.cpp`). A level read then
+takes its bytes out of the stored file, not the whole file into memory. Stream-in work runs on the engine's thread there, so it
 has a share of each frame (`[TextureStreaming] StreamInBudgetMs`, 4 by default, 0 for no limit), and the log says
 every five seconds how much there was ("Texture streaming: ..."). A character family whose packages are still arriving
 when a match makes its first characters gives its players the default character for that match (the game would

@@ -237,14 +237,16 @@ enum EBackgroundFileState
 extern INT (*GBackgroundFileHook)( const TCHAR* FileName, INT Priority, UBOOL bFetch );
 
 /**
- * The state of a file that is read during play; a file that is not here is asked for. What streams data in reads
- * a file only when this says BGFILE_Local or BGFILE_Unknown. Cheap enough to call for every texture every frame:
- * answered from memory, and the platform is asked about a file on its way only now and then. Game thread.
+ * The state of a file that is read during play; with bFetch a file that is not here is asked for. What streams data
+ * in reads a file only when this says BGFILE_Local or BGFILE_Unknown. Cheap enough to call for every texture every
+ * frame: answered from memory, and the platform is asked about a file on its way only now and then. Game thread.
  *
  * @param	FileName	the file
  * @param	Priority	how much it is wanted, of the files asked for (the largest a file was asked with counts)
+ * @param	bFetch		FALSE: a question only, which asks the platform about a file once and fetches nothing (a
+ *						texture made, whose file is fetched when the streaming wants a larger level of it)
  */
-extern INT appBackgroundFileState( const FString& FileName, INT Priority );
+extern INT appBackgroundFileState( const FString& FileName, INT Priority, UBOOL bFetch = TRUE );
 
 /**
  * Whether a package queued for async loading waits for its file to arrive (see above). Such a load goes on by
