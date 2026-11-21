@@ -2405,3 +2405,30 @@ a retail player who has unlocked everything sees 27 characters (Iron Guard 6, Ro
 `UTUIDataProvider_Character::IsFiltered` now reads the mask with every bit set while the key is on, which offers
 exactly those 27; the profile is not written.
 
+## A character family's packages: the menu's model, the local player and the first answer
+
+Three things, one cause each, on a page (`GBackgroundFileHook`):
+
+- **The character menu stayed on "Loading...".** `LoadFamilyAssets` answered NULL for a family whose packages were
+  still arriving (the rule that lets a match start without them), and the menu's script
+  (`UTUIFrontEnd_CharacterCustomization.StartLoadingPackage`) waits for the store it was given and never asks again.
+  The packages (`CH_Corrupt_Male_SF`, `CH_Corrupt_Male2_SF` for Liandri) arrived 50 ms later; the menu stayed on
+  "Loading..." until Cancel, and a second visit loaded them. Every family's packages are in the game folder (the
+  Liandri family is the Corrupt robots: `CH_Corrupt_Male`, and the Titan Pack's `UT3G/Characters/CH_Corrupt_Male2`).
+  The rule now holds only while the game makes a match's first characters (`UTGameReplicationInfo`, initial
+  characters not processed yet and some in progress); elsewhere the family is loaded as retail loads it, and the
+  async loader waits for each file in its time slices.
+- **A Krall player's arms with the default body.** The rule waited for the local player's arms (`bArms`) but not
+  for the local player's body: when the family was still arriving, the script took the failure ("Error loading parts
+  for: KRAM - Aborting"), loaded the family's arms and left `CharacterMesh` None, the default Iron Guard. A family a
+  local player plays is now waited for, body and arms; other players of that family share the store, so the player's
+  team, which a team game gives the player's faction (`ServerSetCharacterData`: `Team.Faction`), gets it too.
+- **Every family was "still arriving" on a page's first match, cached or not.** The page answered a file's first
+  question "fetching" until the cache worker had said it was stored, and `LoadFamilyAssets` asks once. A Krall
+  loaded in the menu on one visit was "still arriving" at the next visit's first match, for the player and all three
+  bots. The front end's bgfile record now asks the cache worker at start which files it holds (front end
+  `packages/glue/src/fetchfs/background-files.js`), and those answer "stored" from the first question.
+
+The two `ScriptWarning`s of the menu are retail's own: `UTUIFrontEnd.PostInitialize` calls `SetupButtonBar` before
+the subclass has found its `LoadingPanel` (every opening), and `RestoreWorldSettings` reads `CurrentCameraActor`,
+which is set when a character has loaded (a Cancel before that).
