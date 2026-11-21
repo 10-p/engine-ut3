@@ -2,14 +2,33 @@
 """cook.py: cook the game folder the engine runs from (every build: Windows, Linux and the page), out of an installed
 Unreal Tournament 3 patched to 2.1.
 
-  cook.py --in <UT3 folder> --out <dir> [--jobs N] [--skip packages,movies] [--link]
+  cook.py --in <UT3 folder> --out <dir> [--jobs N] [--skip packages,movies] [--link] [--published <dir>]...
+  cook.py --published <dir>... --out <dir> [--onto <game folder>]   mods only: what they add to a cooked game folder
   cook.py --check [--in <UT3 folder>]   a dry run of the tools (and the input's checks), nothing written
   cook.py --ask [--in <UT3 folder>]     checks the tools, then asks for the folders not given
   cook.cmd [<options> | <UT3 folder>]   Windows: runs cook.py with Python 3.8+ from PATH, with the options, or with
                                         --ask (and the folder dropped on it)
 
 Input: the game's folder as installed (Steam, the DVD, the Black edition) and patched to 2.1, with or without the Titan
-Pack: Engine/ and UTGame/ (CookedPC, Config, Localization, Movies, Splash). It is only read.
+Pack: Engine/ and UTGame/ (CookedPC, Config, Localization, Movies, Splash, and the mods and maps installed in it,
+Published). It is only read.
+
+Mods and maps (--published, as many as there are, in the order they were installed): each is a folder holding a mod
+as its archive installs it into a user folder (My Games\\Unreal Tournament 3): UTGame/Published/CookedPC/<folder>/...
+(packages, the mod's inis and text), UTGame/Config/*.ini, UTGame/Localization/<LANG>/..., the readmes beside them,
+and for the few mods that install into the game's own folder, UTGame/CookedPC/.... The game folder is the user folder
+of every build (the game keeps its user files in its own folder, as retail does with -nohomedir), so each file goes
+to the same place in it:
+  - a later input's file replaces an earlier one's (names compared as Windows compares them, regardless of case;
+    folder names take the first spelling met);
+  - a file at the root of UTGame/Published/CookedPC goes into its CustomMaps folder: such a game reads that folder only
+    by its sub-folders, one mod each (DownloadableContent.cpp);
+  - the game folder's own inis, text and UTGame/CookedPC packages stay: a mod's copy of one is compared and left out
+    (the install's with --in, the cooked folder's with --onto);
+  - programs and Windows' shell files (.exe, .dll, .lnk, Thumbs.db, ...) are left out.
+Every replacement, comparison, move and package name met twice is written to COOK.txt.
+Without --in the output holds only what the mods add (--onto names the cooked game folder it goes into); it gets its
+own COOK.txt, MANIFEST.sha256 and record, and its UTGame/ folder is what goes into the game folder.
 
 Standalone: Python 3.8 or newer with Zstandard (Python 3.14 and newer have it; older ones: pip install zstandard), the
 scripts beside this one, the repository they are in (its Engine/ and Content/ folders), and ffmpeg with
@@ -34,6 +53,8 @@ Steps
        renderer).
      - UTGame/Movies: each Bink movie as VP9 and Opus in WebM, every sound track kept (the native builds play Bink
        too; the page plays only WebM), with the subtitle timings (*.txt).
+     - UTGame/Published: the install's mods and maps, then each --published one's, their packages cooked as the
+       game's are, their other files copied (the mods' inis, text and readmes, which stage 3 copies outside it).
   5. COOK.txt (what was cooked from what, with which tools) and MANIFEST.sha256.
 
 The output folder is created, or must be one cook.py made: it keeps what it wrote in .cook-files, with the size and
@@ -53,6 +74,10 @@ keeps what it finished: running it again goes on from there. Each step's full lo
   --program-pairs FILE  another shader pair list than the repository's (Content/UTGame/GLCache/ProgramPairs.bin)
   --custom-maps DIR     maps of one's own, cooked like the game's packages into UTGame/CookedPC/CustomMaps
   --demos DIR           recorded demos (*.demo) into UTGame/Demos
+  --published DIR       a mod as its archive installs it into a user folder (DIR holds its UTGame folder), cooked
+                        like the game's packages into the same place of the game folder; again for each mod, in the
+                        order they are installed
+  --onto DIR            without --in: the cooked game folder the mods go into, whose files they leave as they are
 """
 
 import argparse
@@ -92,6 +117,16 @@ CONTENT = os.path.join(REPO, 'Content')
 CONTENT_NEEDS = ('Binaries/wxRC', 'Binaries/wxRes', 'Binaries/EditorRes', 'UTGame/CookedPC/OnlineSubsystemPC.u',
                  'UTGame/GLCache/ProgramPairs.bin')
 PAIRS = 'UTGame/GLCache/ProgramPairs.bin'
+# The folders of a user folder the engine reads, spelled as retail spells them (archives spell them every way).
+SPELLING = {'': {'utgame': 'UTGame'},
+            'utgame': {'published': 'Published', 'cookedpc': 'CookedPC', 'config': 'Config',
+                       'localization': 'Localization'},
+            'utgame/published': {'cookedpc': 'CookedPC'},
+            'utgame/published/cookedpc': {'custommaps': 'CustomMaps'}}
+PUBLISHED = 'UTGame/Published/CookedPC/'
+# What a mod's archive carries that no build reads: programs and Windows' shell files.
+NEVER_EXT = ('.exe', '.dll', '.com', '.bat', '.cmd', '.lnk', '.url', '.msi', '.scr', '.pif')
+NEVER_NAMES = ('thumbs.db', 'desktop.ini', '.ds_store')
 
 FFMPEG_NEEDS = [('decoder', 'binkvideo', 'the Bink movies\' pictures'),
                 ('decoder', 'binkaudio_dct', 'the Bink movies\' sound'),
@@ -343,7 +378,31 @@ def walk_files(top):
 
 
 def check_input(args):
-    """The input's problems, and what the cook notes of it."""
+    """The inputs' problems, and what the cook notes of them."""
+    problems, notes = [], []
+    if args.input:
+        problems, notes = check_install(args)
+    out = os.path.abspath(args.out) if args.out else None
+    for d in args.published:
+        p = os.path.abspath(d)
+        if not os.path.isdir(p):
+            problems.append('--published %s: there is no such folder' % p)
+        elif not find_ci(p, 'UTGame'):
+            problems.append('--published %s holds no UTGame folder: give the folder the mod\'s archive puts its UTGame '
+                            'folder in (laid out as it installs into My Games\\Unreal Tournament 3)' % p)
+        elif out and (out == p or out.startswith(p + os.sep)):
+            problems.append('the output folder is inside --published %s: give another one' % p)
+    if args.onto:
+        p = os.path.abspath(args.onto)
+        if not find_ci(p, 'UTGame/CookedPC'):
+            problems.append('--onto %s has no UTGame/CookedPC: give a cooked game folder' % p)
+        elif out and (out == p or out.startswith(p + os.sep)):
+            problems.append('the output folder is inside --onto %s: give another one' % p)
+    return problems, notes
+
+
+def check_install(args):
+    """The install's problems, and what the cook notes of it."""
     src = os.path.abspath(args.input)
     problems, notes = [], []
     cooked = find_ci(src, 'UTGame/CookedPC')
@@ -498,6 +557,135 @@ class Output:
 # The cook's work
 # ------------------------------------------------------------------------------------------------------------
 
+def same_content(a, b):
+    """Whether two files hold the same: the same package once loaded (cookpackages.content_digest: LZO, zlib or
+    Zstandard chunks alike), or the same bytes."""
+    if a.lower().endswith(PACKAGE_EXT) and b.lower().endswith(PACKAGE_EXT):
+        return cookpackages.content_digest(a) == cookpackages.content_digest(b)
+    return os.path.getsize(a) == os.path.getsize(b) and cookjobs.sha256(a) == cookjobs.sha256(b)
+
+
+class Entry:
+    def __init__(self, place, src, n):
+        self.place, self.src, self.n = place, src, n
+
+    @property
+    def area(self):
+        """'published', 'config', 'localization', 'game' (the game's own UTGame/CookedPC) or 'other' (readmes)."""
+        low = self.place.lower()
+        for prefix, area in (('utgame/published/', 'published'), ('utgame/config/', 'config'),
+                             ('utgame/localization/', 'localization'), ('utgame/cookedpc/', 'game')):
+            if low.startswith(prefix):
+                return area
+        return 'other'
+
+
+class Installed:
+    """The mods and maps installed one after the other into one user folder (the game folder): the place of each
+    file, the source it came from, and the cook's notes on the way (COOK.txt)."""
+
+    def __init__(self):
+        self.files = {}         # place, lower case -> Entry
+        self.spelling = {}      # folder, lower case -> its spelling
+        self.inputs = []        # what each input is called in the notes
+        self.notes = []
+
+    def place(self, rel):
+        parts = rel.split('/')
+        out = []
+        for i, part in enumerate(parts[:-1]):
+            key = '/'.join(p.lower() for p in parts[:i + 1])
+            if key not in self.spelling:
+                parent = '/'.join(p.lower() for p in parts[:i])
+                name = SPELLING.get(parent, {}).get(part.lower(), part)
+                if parent == 'utgame/localization':
+                    name = part.upper()          # (INT, DEU: the language folders)
+                self.spelling[key] = name
+            out.append(self.spelling[key])
+        return '/'.join(out + parts[-1:])
+
+    def add(self, label, files):
+        """Installs one input: files is [(path, its place below the user folder)]."""
+        n = len(self.inputs)
+        self.inputs.append(label)
+        for path, rel in files:
+            low = rel.split('/')[-1].lower()
+            if low in NEVER_NAMES or os.path.splitext(low)[1] in NEVER_EXT:
+                self.notes.append('left out: %s of %s (no build reads it)' % (rel, label))
+                continue
+            place = self.place(rel)
+            if place.lower().startswith(PUBLISHED.lower()) and '/' not in place[len(PUBLISHED):]:
+                moved = self.place(PUBLISHED + 'CustomMaps/' + place[len(PUBLISHED):])
+                self.notes.append('moved: %s of %s to %s (a game folder reads Published/CookedPC by its '
+                                  'sub-folders only)' % (place, label, moved))
+                place = moved
+            old = self.files.get(place.lower())
+            if old:
+                self.notes.append('replaced: %s of %s by %s\'s (%s)' % (
+                    old.place, self.inputs[old.n], label, 'the same' if same_content(old.src, path) else 'different'))
+                place = old.place
+            self.files[place.lower()] = Entry(place, path, n)
+
+    def against(self, game, cooked, first):
+        """Leaves out the files of input first and later that the game folder (game) has: a mod's copy of one of its
+        inis, texts or packages. cooked: game is a cooked game folder, whose every file stays; else an install,
+        whose Config, Localization and CookedPC stay (its Published is input 0)."""
+        for key in sorted(self.files):
+            e = self.files[key]
+            if e.n < first or (not cooked and e.area not in ('config', 'localization', 'game')):
+                continue
+            there = find_ci(game, e.place)
+            if not there or not os.path.isfile(there):
+                continue
+            del self.files[key]
+            self.notes.append('in the game folder: %s of %s: %s' % (
+                e.place, self.inputs[e.n], 'the same file is there' if same_content(e.src, there) else
+                'the game folder\'s is kept, the mod\'s differs'))
+
+    def package_names(self, game_packages):
+        """Notes the package names met in more than one place, the game folder's packages (game_packages: their
+        places) among them: the engine finds a package by its name."""
+        names = {}
+        for e in self.files.values():
+            if e.place.lower().endswith(PACKAGE_EXT):
+                names.setdefault(os.path.splitext(e.place.split('/')[-1])[0].lower(), []).append(e.place)
+        mods = set(names)
+        for rel in game_packages:
+            stem = os.path.splitext(rel.split('/')[-1])[0].lower()
+            if stem in mods:
+                names[stem].append(rel)
+        for stem in sorted(names):
+            places = sorted(set(names[stem]))
+            if len(places) > 1:
+                game = [p for p in places if p.lower().startswith('utgame/cookedpc/')]
+                self.notes.append('package name %s in %s: %s' % (stem, ', '.join(places), (
+                    'the engine loads %s (UTGame/CookedPC comes before the mods\' folders)' % game[0]) if len(game) == 1
+                    else 'which one the engine loads depends on the order it finds them'))
+
+    def entries(self):
+        return [self.files[k] for k in sorted(self.files)]
+
+
+def install_mods(args):
+    """The install's own mods and maps (UTGame/Published), then each --published input's, as installing them in that
+    order into the game folder leaves them."""
+    inst = Installed()
+    src = os.path.abspath(args.input) if args.input else None
+    if src:
+        published = find_ci(src, 'UTGame/Published')
+        inst.add('the install', [(p, 'UTGame/Published/' + r) for p, r in walk_files(published)] if published else [])
+    for k, d in enumerate(args.published):
+        inst.add('published %d' % (k + 1), walk_files(os.path.abspath(d)))
+    game = src or (os.path.abspath(args.onto) if args.onto else None)
+    if game and args.published:
+        inst.against(game, cooked=not src, first=1 if src else 0)
+    if inst.files:
+        cooked = find_ci(game, 'UTGame/CookedPC') if game else None
+        inst.package_names(['UTGame/CookedPC/' + r for _, r in walk_files(cooked) if r.lower().endswith(PACKAGE_EXT)]
+                           if cooked else [])
+    return inst
+
+
 class Job:
     def __init__(self, kind, src, rel, source, recipe, opts, cost):
         self.kind, self.src, self.rel, self.source, self.recipe, self.opts, self.cost = \
@@ -505,8 +693,9 @@ class Job:
 
 
 def plan(args, out):
-    """Every file of the game folder as a job, by stage: (files, converted)."""
-    src = os.path.abspath(args.input)
+    """Every file of the game folder as a job, by stage, and the notes on the mods' files: (files, converted, notes).
+    Without --in, only the mods' files."""
+    src = os.path.abspath(args.input) if args.input else None
     files, conv = [], []
     link = bool(args.link)
     copy_recipe = 'link' if link else 'copy'
@@ -525,51 +714,65 @@ def plan(args, out):
         lst.append(Job(kind, path, rel, source, recipe, o, cost))
 
     # Stage 3: the small files.
-    for d in REPO_ENGINE:
-        for p, r in walk_files(os.path.join(REPO, 'Engine', d)):
-            add(files, 'copy', p, 'Engine/%s/%s' % (d, r), 'copy', 0, origin='repo')
-    for p, r in walk_files(CONTENT):
-        if r == 'README.md':
-            continue
-        if r == PAIRS and args.program_pairs:
-            p = args.program_pairs
-        add(files, 'copy', p, r, 'copy', 0, origin='file' if p == args.program_pairs else 'repo')
-        if r == PAIRS:
-            # (the list a player's own play grows and the page keeps for them, and the list that only ever comes
-            # from the cook: a returning visitor's kept list is older than a newer build's)
-            add(files, 'copy', p, 'UTGame/GLCache/ShippedPairs.bin', 'copy', 0,
-                origin='file' if p == args.program_pairs else 'repo')
-    stats = find_ci(src, 'Engine/Stats')
-    if stats:
-        for p, r in walk_files(stats):
-            add(files, 'copy', p, 'Engine/Stats/' + r, 'copy', 0, {'link': False})
-    config = find_ci(src, 'UTGame/Config')
-    for f in sorted(os.listdir(config)):
-        if f.lower().endswith('.ini'):
-            add(files, 'copy', os.path.join(config, f), 'UTGame/Config/' + f, 'copy', 0, {'link': False})
-    for sub in ('Localization', 'Splash'):
-        d = find_ci(src, 'UTGame/' + sub)
-        if d:
-            for p, r in walk_files(d):
-                add(files, 'copy', p, 'UTGame/%s/%s' % (sub, r), 'copy', 0, {'link': False})
+    if src:
+        for d in REPO_ENGINE:
+            for p, r in walk_files(os.path.join(REPO, 'Engine', d)):
+                add(files, 'copy', p, 'Engine/%s/%s' % (d, r), 'copy', 0, origin='repo')
+        for p, r in walk_files(CONTENT):
+            if r == 'README.md':
+                continue
+            if r == PAIRS and args.program_pairs:
+                p = args.program_pairs
+            add(files, 'copy', p, r, 'copy', 0, origin='file' if p == args.program_pairs else 'repo')
+            if r == PAIRS:
+                # (the list a player's own play grows and the page keeps for them, and the list that only ever comes
+                # from the cook: a returning visitor's kept list is older than a newer build's)
+                add(files, 'copy', p, 'UTGame/GLCache/ShippedPairs.bin', 'copy', 0,
+                    origin='file' if p == args.program_pairs else 'repo')
+        stats = find_ci(src, 'Engine/Stats')
+        if stats:
+            for p, r in walk_files(stats):
+                add(files, 'copy', p, 'Engine/Stats/' + r, 'copy', 0, {'link': False})
+        config = find_ci(src, 'UTGame/Config')
+        for f in sorted(os.listdir(config)):
+            if f.lower().endswith('.ini'):
+                add(files, 'copy', os.path.join(config, f), 'UTGame/Config/' + f, 'copy', 0, {'link': False})
+        for sub in ('Localization', 'Splash'):
+            d = find_ci(src, 'UTGame/' + sub)
+            if d:
+                for p, r in walk_files(d):
+                    add(files, 'copy', p, 'UTGame/%s/%s' % (sub, r), 'copy', 0, {'link': False})
     if args.demos:
         for p, r in walk_files(args.demos):
             if r.lower().endswith('.demo') and '/' not in r:
                 add(files, 'copy', p, 'UTGame/Demos/' + r, 'copy', 0, origin='file')
 
-    # Stage 4: the packages and the movies.
+    # Stage 4: the packages and the movies; the mods' inis, text and readmes outside Published are stage 3's.
+    recipe = 'zstd-%d' % args.level
+    opts = {'level': args.level}
+    mods = install_mods(args)
+    for e in mods.entries():
+        origin = 'in' if e.n == 0 and src else 'file'
+        if e.area not in ('published', 'game'):
+            add(files, 'copy', e.src, e.place, 'copy', 0, {'link': False}, origin=origin)
+        elif 'packages' in args.skip:
+            continue
+        elif e.place.lower().endswith(PACKAGE_EXT):
+            add(conv, 'package', e.src, e.place, recipe, os.path.getsize(e.src), opts, origin=origin)
+        else:
+            add(conv, 'copy', e.src, e.place, copy_recipe, os.path.getsize(e.src) // 20, origin=origin)
     if 'packages' not in args.skip:
-        recipe = 'zstd-%d' % args.level
-        opts = {'level': args.level}
-        cooked = find_ci(src, 'UTGame/CookedPC')
-        for p, r in walk_files(cooked):
-            if r.split('/')[-1] in LEFT_OUT or os.path.exists(os.path.join(CONTENT, 'UTGame', 'CookedPC', *r.split('/'))):
-                continue        # (what no build reads, and what Content/ replaces)
-            size = os.path.getsize(p)
-            if r.lower().endswith(PACKAGE_EXT):
-                add(conv, 'package', p, 'UTGame/CookedPC/' + r, recipe, size, opts)
-            else:
-                add(conv, 'copy', p, 'UTGame/CookedPC/' + r, copy_recipe, size // 20)
+        if src:
+            cooked = find_ci(src, 'UTGame/CookedPC')
+            for p, r in walk_files(cooked):
+                if r.split('/')[-1] in LEFT_OUT or os.path.exists(os.path.join(CONTENT, 'UTGame', 'CookedPC',
+                                                                               *r.split('/'))):
+                    continue        # (what no build reads, and what Content/ replaces)
+                size = os.path.getsize(p)
+                if r.lower().endswith(PACKAGE_EXT):
+                    add(conv, 'package', p, 'UTGame/CookedPC/' + r, recipe, size, opts)
+                else:
+                    add(conv, 'copy', p, 'UTGame/CookedPC/' + r, copy_recipe, size // 20)
         if args.shader_cache:
             add(conv, 'copy', args.shader_cache, 'UTGame/CookedPC/ShippedShaderCache-PC-D3D-SM3.upk', 'copy', 0,
                 origin='file')
@@ -578,7 +781,7 @@ def plan(args, out):
                 if '/' not in r:
                     add(conv, 'package', p, 'UTGame/CookedPC/CustomMaps/' + r, recipe, os.path.getsize(p), opts,
                         origin='file')
-    if 'movies' not in args.skip:
+    if 'movies' not in args.skip and src:
         movies = find_ci(src, 'UTGame/Movies')
         for p, r in walk_files(movies) if movies else []:
             low = r.lower()
@@ -588,7 +791,8 @@ def plan(args, out):
                     os.path.getsize(p) * 40, {'ffmpeg': shutil.which('ffmpeg'), 'ffprobe': shutil.which('ffprobe')})
             elif low.endswith('.txt'):
                 add(files, 'copy', p, 'UTGame/Movies/' + r, 'copy', 0, {'link': False})
-    return files, conv
+    notes = ['%s: %s' % (label, os.path.abspath(d)) for label, d in zip(mods.inputs[1 if src else 0:], args.published)]
+    return files, conv, notes + mods.notes
 
 
 def space_problem(args, out, conv):
@@ -702,7 +906,7 @@ def run_conversions(args, out, jobs, log):
 
 
 def tool_version():
-    if os.path.isdir(os.path.join(REPO, '.git')) and shutil.which('git'):
+    if os.path.exists(os.path.join(REPO, '.git')) and shutil.which('git'):     # (a file in a worktree)
         r = subprocess.run(['git', '-C', REPO, 'describe', '--tags', '--always', '--dirty'], stdout=subprocess.PIPE,
                            stderr=subprocess.DEVNULL)
         if r.returncode == 0:
@@ -712,7 +916,8 @@ def tool_version():
 
 def write_record(args, out, notes, tools):
     lines = ['cook.py %s' % ' '.join('"%s"' % a if ' ' in a else a for a in args.rest),
-             'input: %s' % os.path.abspath(args.input),
+             'input: %s' % (os.path.abspath(args.input) if args.input else 'none: the mods below, for the cooked game '
+                            'folder %s' % (os.path.abspath(args.onto) if args.onto else '(not named)')),
              'date: %s' % datetime.datetime.now().isoformat(timespec='seconds'),
              'tools: %s, %s' % (tool_version(), tools)] + notes
     with open(out.abs('COOK.txt'), 'w', newline='\n') as f:
@@ -777,6 +982,9 @@ def main():
     ap.add_argument('--program-pairs', default='', help='another shader pair list than Content/\'s')
     ap.add_argument('--custom-maps', default='', help='a folder of maps for UTGame/CookedPC/CustomMaps')
     ap.add_argument('--demos', default='', help='a folder of demos for UTGame/Demos')
+    ap.add_argument('--published', action='append', default=[],
+                    help='a mod as its archive installs it into a user folder (again for each, in install order)')
+    ap.add_argument('--onto', default='', help='without --in: the cooked game folder the mods go into')
     ap.add_argument('--check', action='store_true', help='a dry run of the tools and the input\'s checks')
     ap.add_argument('--ask', action='store_true', help='ask for the folders not given (cook.cmd does this)')
     args = ap.parse_args()
@@ -787,8 +995,14 @@ def main():
         ap.error('--jobs is at least 1')
     if not 1 <= args.level <= 22:
         ap.error('--level is 1 to 22')
-    if not args.check and not args.ask and not (args.out and args.input):
-        ap.error('--in and --out are needed (or --check, or --ask)')
+    if args.onto and args.input:
+        ap.error('--onto is for a cook of mods alone, without --in')
+    if not args.input and not args.ask and (args.program_pairs or args.onto and not args.published):
+        ap.error('--program-pairs needs --in; --onto needs --published')
+    if not args.check and not args.ask and not (args.out and (args.input or args.published)):
+        ap.error('--in and --out are needed (or --published and --out, or --check, or --ask)')
+    if not args.input and not args.ask:
+        args.skip.add('movies')         # (only an install has movies)
     args.rest = [a for a in sys.argv[1:]]
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, 'reconfigure'):
@@ -802,7 +1016,7 @@ def main():
                 return 0
         else:
             check_tools_step(args)
-        if not args.input:
+        if not args.input and not args.published:
             say('check: ok (--in <UT3 folder> checks the input too)')
             return 0
         STAGES.start(2)
@@ -817,7 +1031,10 @@ def main():
             say('  problem: ' + p)
         if problems:
             raise CookError('the input does not fit')
-        say('  input: %s' % os.path.abspath(args.input))
+        if args.input:
+            say('  input: %s' % os.path.abspath(args.input))
+        for k, d in enumerate(args.published):
+            say('  published %d: %s' % (k + 1, os.path.abspath(d)))
         if args.check:
             say('check: ok')
             return 0
@@ -826,7 +1043,15 @@ def main():
         out.open()
         tee.log = out.log('cook')
         tee.log.write('cook.py %s\n' % ' '.join(args.rest))
-        files, conv = plan(args, out)
+        files, conv, mod_notes = plan(args, out)
+        if mod_notes:
+            with out.log('published') as log:
+                log.write(''.join(n + '\n' for n in mod_notes))
+            counts = ['%s %d' % (k, sum(1 for n in mod_notes if n.startswith(k))) for k in
+                      ('replaced', 'in the game folder', 'moved', 'left out', 'package name')]
+            say('  mods: %s (%s)' % (', '.join(c for c in counts if not c.endswith(' 0')),
+                                     os.path.join(out.logs, 'published.log')))
+        notes += mod_notes
         err = space_problem(args, out, conv)
         if err:
             raise CookError(err)
@@ -838,7 +1063,7 @@ def main():
             STAGES.start(4, ' (%d at once)' % args.jobs if not args.skip >= {'packages', 'movies'} else
                          ' (skipped: an earlier cook\'s files stay)')
             if 'packages' in args.skip:
-                out.keep(('UTGame/CookedPC/',))
+                out.keep(('UTGame/CookedPC/', 'UTGame/Published/'))
             if 'movies' in args.skip:
                 out.keep(('UTGame/Movies/',))
             with out.log('summary') as log:
