@@ -2411,3 +2411,13 @@ the search path, recursively), so a highlight costs no listing. The quick packag
 under the same group and object names, so the rest of the path stays as it is; its name is not the map's, so the
 map is never found as it, and a Play loads the real one. A copied material keeps its `FMaterial` Id, so it finds
 the same shader map as the map's own (or compiles the one the map's would have compiled, with the same key).
+
+In the page (headless Chromium on the GPU, a fresh profile; the published build, then this branch's with the
+packages): highlighting the Domination game mode downloaded CDOM-Contrast.ut3 (18.2 MB) and its `_LOC_int`
+(0.3 MB); DOM-AKI 39.3 + 0.4 MB, DOM-Apodos 31.3 + 0.3 MB, DOM-Beesting 53.7 + 0.6 MB, DOM-CarnageCathedral
+40.9 + 0.5 MB (the last on the way past Double Domination). With the packages each highlight downloads its quick
+package and nothing else: 35 KB (DOM-CarnageCathedral) to 2.6 MB (DOM-AKI, whose preview is a material panning a
+4096x2048 atlas), 4.9 MB for the fourteen against 414 MB of maps and companions. Retail's maps download nothing in
+either build. The three previews that are materials compile their shaders at load as before (no shader cache holds
+them), under the quick package's path. Start Game on DOM-AKI after its preview came from the quick package
+downloads the real map and brings up `DOM-AKI.TheWorld`.
