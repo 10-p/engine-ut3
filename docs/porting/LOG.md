@@ -2421,3 +2421,14 @@ package and nothing else: 35 KB (DOM-CarnageCathedral) to 2.6 MB (DOM-AKI, whose
 either build. The three previews that are materials compile their shaders at load as before (no shader cache holds
 them), under the quick package's path. Start Game on DOM-AKI after its preview came from the quick package
 downloads the real map and brings up `DOM-AKI.TheWorld`.
+
+An installed mod's custom maps take the same path. `FPCPlatformDownloadableContent::FindDownloadableContent` makes a
+bundle of each folder of `UTGame/Published/CookedPC` (files directly in it belong to none); a bundle's packages go into
+the package cache's downloaded lookup, which `FindPackageFile` reads before the search path's, and its inis, a custom
+map's `<Map>.ini` beside it among them, are merged into the configuration (on a PC every section is taken), where
+`GetAllResourceDataProviders` finds their map records. A bundle map without an ini gets one naming the DeathMatch
+game type's picture. A quick package in `UTGame/CookedPC/QuickScreenshots` therefore serves a mod's map as well as the
+game's: the redirect asks the package cache, which has both. With 83 mod maps cooked onto the web's folder (CBP3,
+Jailbreak, the WAR maps, Snowreal, The Crucible, DM-Legacy02) 70 records name a picture inside their map; in the
+page DM-CBP3-Alpu's highlight downloaded its map (28.4 MB) and companion (0.05 MB) and DM-CBP3-August's its map
+(26.8 MB), and with their quick packages 194 KB and 54 KB.
