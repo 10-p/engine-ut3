@@ -199,6 +199,8 @@ public:
 	static FSDL2Viewport* PageCanvasHolder( TArray<FSDL2Viewport*>& Viewports );
 	/** In a page: where the view with this window handle is shown in the canvas (GRHIPageViewRect). */
 	static UBOOL PageViewRect( void* WindowHandle, INT& OutX, INT& OutY, INT& OutSizeX, INT& OutSizeY );
+	/** In a page, before a viewport is drawn: the game's frame takes the shape of what is drawn, a menu's or play's (GWebViewportBeforeDraw). */
+	static void WebBeforeDraw( FViewport* InViewport );
 #endif
 	/** A child viewport takes the keyboard, wherever the pointer goes, until a window of the toolkit is clicked. */
 	void TakeKeyboard();
