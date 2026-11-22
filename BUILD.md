@@ -120,6 +120,17 @@ level other than the front end's, the canvas focused, and no scene on top that s
 the console keep it locked; Esc's menu, its message boxes and the map vote free it. With `-UFRONTLOG` each change is
 logged as `[webmouse] relative=<0|1> (<why>)`. Native builds keep retail's cursor, which the game draws.
 
+**The picture in a page.** The frame is the canvas in device pixels, followed at once as the canvas changes size, up
+to 32:9 (a wider canvas shows a 32:9 frame with black at the sides). Play fills a canvas of any shape, a phone held
+upright included. While a menu is shown (the front end, or in a level a scene on top that shows a cursor: Esc's menu,
+its message boxes, the map vote, the menu at the end of a match) a canvas narrower than 5:4 shows a 5:4 frame as wide
+as the canvas, in the middle, with black above and below: the menus are laid out for 5:4 and wider and are cut off in
+a narrower picture. A menu that opens or closes changes the shape with one resize at the start of `FViewport::Draw`
+(`GWebViewportBeforeDraw`, `FSDL2Viewport::WebBeforeDraw`), and the scenes are laid out again for the new size before
+anything is drawn, so no frame shows a menu in play's shape or play in the menus'. With `-UFRONTLOG` each change is
+logged as `[webshape] menu=<0|1> frame=<W>x<H> canvas=<W>x<H>, <n> scene(s) laid out for it (<ms> ms)`. Native builds
+draw at the window's size whatever is shown.
+
 **Multiplayer in a page.** The page's network driver is `WebRTCDrv` (the page build only: its `ue_net_*` imports
 are the front end's, `vendor/glue/net-shim.js`); the engine takes it whatever `[Engine.Engine] NetworkDevice` says.
 A listen game registers with the front end's broker as `ut3-<room>_<server name slug>-srv` (the server name is

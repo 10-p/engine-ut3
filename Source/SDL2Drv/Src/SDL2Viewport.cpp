@@ -29,11 +29,12 @@ static volatile INT GWebCanvasBox[4] = { 0, 0, 0, 0 };	// width, height, count o
 static const INT GWebMinSizeX = 320, GWebMinSizeY = 240;
 
 /**
- * The shapes the game is drawn in: its menus are laid out for a screen at least 5:4 wide and are cut off in a
- * narrower one, and its view is not made for more than a 32:9 screen. A canvas of another shape (a tall, narrow
- * window, a phone held upright) shows the frame as large as fits, with black beside it.
+ * The shapes the game is drawn in. Play fills a canvas of any shape up to 32:9: its view is not made for a wider
+ * screen. The menus are laid out for a screen at least 5:4 wide and are cut off in a narrower one, so while one is
+ * open a narrower canvas (a tall window, a phone held upright) shows a 5:4 frame. A frame of another shape than the
+ * canvas's is shown as large as fits, with black beside it.
  */
-static const FLOAT GWebMinAspect = 1.25f, GWebMaxAspect = 32.0f / 9.0f;
+static const FLOAT GWebMenuMinAspect = 1.25f, GWebMaxAspect = 32.0f / 9.0f;
 
 /** The size of the canvas the viewport was last made for. */
 static UINT GWebBoxSizeX = 0, GWebBoxSizeY = 0;
@@ -119,13 +120,36 @@ static UBOOL WebCanvasSize( UINT& OutSizeX, UINT& OutSizeY )
 	return TRUE;
 }
 
-/** The size the game is drawn at in a canvas of a size: the canvas's own, within the shapes and sizes above. */
-static void WebViewportSize( UINT CanvasSizeX, UINT CanvasSizeY, UINT& OutSizeX, UINT& OutSizeY )
+/**
+ * Whether the game shows a menu in a viewport: the front end, or in a level a scene on top that shows a cursor (Esc's
+ * menu, a message box, the map vote, the menu at the end of a match), as for the pointer (WebPointerLocked). The
+ * HUD's scenes, the scoreboard among them, show none. Until the game's UI is there, no menu is shown.
+ */
+static UBOOL WebMenuOpen( const FViewport* Viewport )
+{
+	UGameUISceneClient* SceneClient = UUIRoot::GetSceneClient();
+	if( SceneClient == NULL || SceneClient->RenderViewport != Viewport )
+	{
+		return FALSE;
+	}
+	if( UUIInteraction::IsMenuLevel() )
+	{
+		return TRUE;
+	}
+	UUIScene* TopScene = SceneClient->ActiveScenes.Num() > 0 ? SceneClient->ActiveScenes.Last() : NULL;
+	return TopScene != NULL && TopScene->bDisplayCursor && TopScene->IsVisible();
+}
+
+/**
+ * The size the game is drawn at in a canvas of a size, with a menu open or in play: the canvas's own, within the
+ * shapes and sizes above.
+ */
+static void WebViewportSize( UINT CanvasSizeX, UINT CanvasSizeY, UBOOL bMenu, UINT& OutSizeX, UINT& OutSizeY )
 {
 	FLOAT SizeX = Max<UINT>( CanvasSizeX, 1 ), SizeY = Max<UINT>( CanvasSizeY, 1 );
-	if( SizeX < SizeY * GWebMinAspect )
+	if( bMenu && SizeX < SizeY * GWebMenuMinAspect )
 	{
-		SizeY = SizeX / GWebMinAspect;
+		SizeY = SizeX / GWebMenuMinAspect;
 	}
 	else if( SizeX > SizeY * GWebMaxAspect )
 	{
@@ -219,6 +243,9 @@ FSDL2Viewport::FSDL2Viewport(USDL2Client* InClient,FViewportClient* InViewportCl
 	appMemzero( Cursors, sizeof(Cursors) );
 
 	Client->Viewports.AddItem(this);
+#if PLATFORM_WEB
+	GWebViewportBeforeDraw = &FSDL2Viewport::WebBeforeDraw;
+#endif
 
 	// Creates the viewport window.
 	if( ParentWindow )
@@ -233,6 +260,56 @@ FSDL2Viewport::FSDL2Viewport(USDL2Client* InClient,FViewportClient* InViewportCl
 
 #if PLATFORM_WEB
 UBOOL (*GSDL2PageWindowOrigin)( void* ParentWindow, INT& OutX, INT& OutY, INT& OutLayer ) = NULL;
+
+void FSDL2Viewport::WebBeforeDraw( FViewport* InViewport )
+{
+	FSDL2Viewport* View = NULL;
+	for( INT ViewportIndex = 0; ViewportIndex < USDL2Client::Viewports.Num() && !View; ViewportIndex++ )
+	{
+		if( (FViewport*)USDL2Client::Viewports(ViewportIndex) == InViewport )
+		{
+			View = USDL2Client::Viewports(ViewportIndex);
+		}
+	}
+	// (the game's view, the page canvas's own window, made for the canvas it has now: a canvas that changes is
+	// followed by Tick, a few resize-times apart while it goes on changing)
+	if( !View || !View->Window || View->bPageChild || View->bPerformingSize || !GWebBoxSizeX || !GWebBoxSizeY )
+	{
+		return;
+	}
+	// A menu opened or closed since the last frame (by a key, the game's script, a match that ends): one resize
+	// now, before anything of this frame is laid out or drawn, so that no frame shows a menu in play's shape or
+	// play in the menus'.
+	const UBOOL bMenu = WebMenuOpen(View);
+	UINT SizeX = 0, SizeY = 0;
+	WebViewportSize( GWebBoxSizeX, GWebBoxSizeY, bMenu, SizeX, SizeY );
+	if( SizeX == View->GetSizeX() && SizeY == View->GetSizeY() )
+	{
+		return;
+	}
+	const DOUBLE StartTime = appSeconds();
+	GWebFollowingCanvas = TRUE;
+	View->Resize( GWebBoxSizeX, GWebBoxSizeY, FALSE );
+	GWebFollowingCanvas = FALSE;
+	// The scenes were laid out in this frame's tick for the size before (a scene lays itself out at the start of its
+	// tick): they take the new size now, as UIScene's ForceImmediateSceneUpdate does, so this frame draws them right.
+	UGameUISceneClient* SceneClient = UUIRoot::GetSceneClient();
+	INT NumLaidOut = 0;
+	for( INT SceneIndex = 0; SceneClient && SceneIndex < SceneClient->ActiveScenes.Num(); SceneIndex++ )
+	{
+		UUIScene* Scene = SceneClient->ActiveScenes(SceneIndex);
+		if( Scene )
+		{
+			NumLaidOut += Scene->bUpdateScenePositions ? 1 : 0;
+			Scene->UpdateScene();
+		}
+	}
+	static const UBOOL bLog = ParseParam( appCmdLine(), TEXT("UFRONTLOG") );
+	if( bLog )
+	{
+		debugf( TEXT("[webshape] menu=%i frame=%ux%u canvas=%ux%u, %i scene(s) laid out for it (%.1f ms)"), bMenu ? 1 : 0, View->GetSizeX(), View->GetSizeY(), GWebBoxSizeX, GWebBoxSizeY, NumLaidOut, (appSeconds() - StartTime) * 1000.0 );
+	}
+}
 
 FSDL2Viewport* FSDL2Viewport::PageCanvasHolder( TArray<FSDL2Viewport*>& Viewports )
 {
@@ -705,7 +782,7 @@ void FSDL2Viewport::Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT I
 	if( bCanvasSize )
 	{
 		const UINT AskedSizeX = NewSizeX, AskedSizeY = NewSizeY;
-		WebViewportSize(CanvasSizeX,CanvasSizeY,NewSizeX,NewSizeY);
+		WebViewportSize(CanvasSizeX,CanvasSizeY,WebMenuOpen(this),NewSizeX,NewSizeY);
 		if( !Window )
 		{
 			debugf(NAME_Init,TEXT("The canvas is %ux%u device pixels: drawing at %ux%u, not at %ux%u"),CanvasSizeX,CanvasSizeY,NewSizeX,NewSizeY,AskedSizeX,AskedSizeY);

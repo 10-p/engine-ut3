@@ -491,9 +491,10 @@ for the first one of a new shape), a window dragged by its corner in 30 steps ov
 resizes, and at every rest the engine drew exactly the canvas's device pixels, at ratios 1, 1.5 and 2 and at
 sizes from 700x500 to 3840x1620.
 
-The game is drawn in shapes between 5:4 and 32:9 and not below 320x240: its menus are cut off in a narrower
-picture. A canvas of another shape or a smaller one shows the frame as large as fits with black beside it (the
-renderer's own fit, the one a desktop window being sized uses), and the mouse is mapped through the same fit: a
+The game is drawn in shapes up to 32:9 and not below 320x240, and while a menu is shown not narrower than 5:4: the
+menus are cut off in a narrower picture (play fills a narrower canvas: "Play fills a canvas of any shape; the menus
+keep 5:4" below). A canvas of another shape or a smaller one shows the frame as large as fits with black beside it
+(the renderer's own fit, the one a desktop window being sized uses), and the mouse is mapped through the same fit: a
 click on a menu entry lands in a 600x1000 window as in a 1280x720 one.
 
 Open: with a render scale below 1 the mouse turns the view more slowly (SDL scales movement by the canvas's
@@ -2687,3 +2688,32 @@ are read by `UTPlayerController.LoadSettingsFromProfile` and set nothing (Epic's
 first for its quick-pick peek and the second as the pad's pitch scale. `TurningAccelerationFactor` scales the turn of
 `UTConsolePlayerInput` (the consoles' input class; a PC match has `UTPlayerInput`), and foxMod uses it as the pad's
 quick turn at full tilt. `MouseSmoothingStrength` is the crosshair's size in both.
+
+## Play fills a canvas of any shape; the menus keep 5:4
+
+The frame had a floor of 5:4 whatever was shown, so a phone held upright played in a band: in a canvas of 1082x2402
+device pixels (412x915 at a ratio of 2.625) the game drew 1082x866 in the middle, a little over a third of the screen.
+The frontend's other games fill such a canvas, in play and in their menus. The floor is there for UE3's menus: most of
+their widgets take their width from their height (`UIASPECTRATIO_AdjustWidth`), and in a narrower picture they run off
+the right edge. Without it, at 9:8 the main menu's logo is cut at the right edge, at 1:1 the list loses its last entry
+(Exit), held upright the list shows three entries, cut off, and Esc's menu's lines overlap.
+
+So the floor holds only while a menu is shown: the front end, or in a level a scene on top that shows a cursor, the test
+the pointer's lock makes (`WebPointerLocked`): Esc's menu, its message boxes, the map vote, the menu at the end of a
+match. The HUD's scenes (the scoreboard among them) show no cursor, so play keeps the whole canvas with them up.
+
+When the shape changes matters. A key that opens Esc's menu is handled in the client's tick, and the new scene lays
+itself out at the start of its own tick, in the UI's tick, for the viewport's size then. A resize there or later in the
+frame would draw that frame's menu laid out for play's size. The change is made at the start of `FViewport::Draw`
+(`GWebViewportBeforeDraw`, web only), the one point every frame passes after everything that can open or close a scene
+and before anything is drawn, and the active scenes are then laid out again for the new size, as
+`ForceImmediateSceneUpdate` does. A change of the canvas's own size is followed in the client's tick, so the
+scenes lay themselves out in the same frame.
+
+Held upright, play keeps the 90 degrees of horizontal field of view below 4:3 (AutoFOV's adaptive mode), so the view is
+131.5 degrees tall, as in the frontend's other games; the HUD scales with the height (`UTHUD`'s `ResolutionScale` is
+`ClipY / 768`) and is larger against the width than at 4:3.
+
+Tried and dropped: a full-size viewport with the scenes in a 5:4 region of it (the split-screen path of
+`UGameUISceneClient::GetViewportOrigin` and `GetViewportSize`). Widgets docked to the scene and the scene's own
+position took the region differently, and the main menu came apart.
