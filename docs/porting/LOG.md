@@ -2643,3 +2643,15 @@ encoded on another thread, so every level is encoded where it is uploaded, as `-
 With S3TC hidden from the page (SwiftShader, both formats offered) the simple renderer reaches the main menu and
 draws it as with S3TC, as ASTC and with `-gltranscode=etc2` as ETC2, and no upload gives a WebGL error. A card that
 reads S3TC is not touched.
+
+## A texture's last level is not handed over
+
+With the encoder fixed, the UT3GL page with S3TC hidden (headless Chromium on SwiftShader) reached the main menu as
+an opaque magenta screen with ASTC, and without its logo, text and portrait with ETC2. A texture without mips (the
+menus' are such) had its one level handed to the encode thread, and the base level cannot fall back below the last
+level: the texture was drawn from its storage, which holds nothing a card can show (an ASTC block of zeros is the
+format's error colour, magenta; an ETC2 block with EAC alpha of zeros is transparent). Encoded levels are uploaded at
+a frame's end within 3 ms, one at the least, and on SwiftShader frames take seconds, so two minutes later most of
+them were still waiting. A phone's frames are short, but the menu would show those colours until its levels came.
+A texture's last level is now encoded where it is uploaded, as small levels are: the texture always has a level to
+be drawn from. The same page then draws the menu as with S3TC, with ASTC and with ETC2.
