@@ -2601,3 +2601,57 @@ On a page now:
   background; a family a match leaves for the next one is fetched that way. A family that is waited for (the local
   player's, the character menu's model) gets its store at once, and its loads start from a tickable object when its
   files are here, so the "Precaching" wait and the menu's "Loading..." go on drawing frames.
+
+## ASTC from two threads at once: a context for each
+
+A phone without S3TC (Chrome on Android, a Mali-G710) stopped at the menu's first textures, every time: the page's
+debug build in astc-encoder's own check (`quant_level[i] >= QUANT_6 && quant_level[i] <= QUANT_256`, in
+`compute_ideal_endpoint_formats`), the shipping build with "memory access out of bounds". Both came right after "texture
+levels of 128x128 and up are encoded on 1 other thread(s)", and the stack was the renderer's thread encoding a small
+level where it was uploaded. The encode thread was meanwhile encoding a large level through the same astc-encoder
+context, and a context encodes one image at a time (`astcenc.h`): the image's block counter and the working buffers
+are the context's. The second image took block numbers from the first one's counter, wrote those blocks past the
+end of its own output, and both threads shared one set of working buffers.
+
+Reproduced off the phone with the game's DXT levels (807 levels of `EngineResources`, `EngineFonts`, `Startup_int`,
+`UI_FrontEnd_Art` and `UI_Fonts`, decoded as `UT3GLTranscode.cpp` decodes them) and the engine's encoder sources and
+flags: one thread encoding the levels of 128x128 and up while another encodes the smaller ones, as a page does. Built
+for the page with the checks on, it stops in the same check at the same line; built as the shipping page is, and
+natively, levels come out different from the one-thread encoding, blocks are written past a level's output, and
+within seconds both threads wait on each other for good. One thread alone encodes all 807 without a fault, and the
+page's build gives the same bytes as the native one.
+
+Each thread that encodes ASTC now has a context of its own (`Thirdparty/texencoders`), made at its first level: a
+child of one root context that holds the configuration and the read-only tables (about 14 MB), so a thread costs
+its working buffers only (about 230 KB for each of the encoder's threads). astc-encoder 5.7.0 turned a child's
+error limit into a per-texel error a second time (its parent's was turned already), which made it 0: a child
+encoded differently, and slower. Our copy keeps the parent's (`tools/dev/vendor-texencoders.sh` lists the change).
+With both, the two-thread run gives the one-thread bytes for every level, natively and in the page's builds, and
+each level is the same as before the change.
+
+## The simple renderer on a card without S3TC
+
+On the same phone `-SIMPLEGLRENDERER` refused to start: "The OpenGL driver reads no S3TC (DXT) textures, ... (ASTC
+yes, ETC2 yes)". The transcoding UT3GL does was never offered to an OpenGL ES 2 session, though WebGL 1 has both
+formats by extension (`WEBGL_compressed_texture_astc`, `WEBGL_compressed_texture_etc`) with their sRGB formats, and
+takes them through `compressedTexImage2D` and `compressedTexSubImage2D` as WebGL 2 does: headless Chromium on
+SwiftShader, which offers both, takes all six formats at every level size down to 1x1.
+
+The OpenGL ES 2 session now encodes DXT levels again as UT3GL does (ASTC 4x4, else ETC2; `-gltranscode=` picks
+one), with one difference: it has no base level to draw a texture's smaller levels from while a larger one is
+encoded on another thread, so every level is encoded where it is uploaded, as `-gltranscodeinline` does in UT3GL.
+With S3TC hidden from the page (SwiftShader, both formats offered) the simple renderer reaches the main menu and
+draws it as with S3TC, as ASTC and with `-gltranscode=etc2` as ETC2, and no upload gives a WebGL error. A card that
+reads S3TC is not touched.
+
+## A texture's last level is not handed over
+
+With the encoder fixed, the UT3GL page with S3TC hidden (headless Chromium on SwiftShader) reached the main menu as
+an opaque magenta screen with ASTC, and without its logo, text and portrait with ETC2. A texture without mips (the
+menus' are such) had its one level handed to the encode thread, and the base level cannot fall back below the last
+level: the texture was drawn from its storage, which holds nothing a card can show (an ASTC block of zeros is the
+format's error colour, magenta; an ETC2 block with EAC alpha of zeros is transparent). Encoded levels are uploaded at
+a frame's end within 3 ms, one at the least, and on SwiftShader frames take seconds, so two minutes later most of
+them were still waiting. A phone's frames are short, but the menu would show those colours until its levels came.
+A texture's last level is now encoded where it is uploaded, as small levels are: the texture always has a level to
+be drawn from. The same page then draws the menu as with S3TC, with ASTC and with ETC2.

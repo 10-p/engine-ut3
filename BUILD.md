@@ -228,7 +228,8 @@ The renderer is chosen as in the sibling engines: `-UT3GLRENDERER` (`UT3GLDrv`, 
 shaders translated to GLSL), `-SIMPLEGLRENDERER` (`SimpleGLDrv`, a driver of its own built on the first, for weak graphics
 hardware: an OpenGL ES 2 / WebGL 1 session in which meshes are drawn with Epic's hand-built mobile shaders,
 `Engine/Shaders/Mobile`, and particles, the HUD and the frame's last copy with programs written for it; no
-translated shader runs there, and `-gles3` gives it UT3GL's session, where translated shaders draw what the
+translated shader runs there, a card without S3TC gets its DXT textures encoded again as UT3GL encodes them, each
+level where it is uploaded, and `-gles3` gives it UT3GL's session, where translated shaders draw what the
 mobile ones do not cover) and `-NULLRENDERER` (Epic's `-nullrhi`); a choice made by a switch is kept for the next start
 (`[Engine.Engine] ufrontUserRenderDevice`), except in an `-unattended` run. `-simplelog` logs what each material
 became for the simple renderer and `-simplecensus` what it left to translated shaders
