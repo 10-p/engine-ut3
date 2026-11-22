@@ -2655,3 +2655,35 @@ a frame's end within 3 ms, one at the least, and on SwiftShader frames take seco
 them were still waiting. A phone's frames are short, but the menu would show those colours until its levels came.
 A texture's last level is now encoded where it is uploaded, as small levels are: the texture always has a level to
 be drawn from. The same page then draws the menu as with S3TC, with ASTC and with ETC2.
+
+## Mouse smoothing in a new profile: the profile's defaults from the game ini
+
+A new player played with the game's mouse smoothing on, though the web's game folder says `[Engine.PlayerInput]
+bEnableMouseSmoothing=false`. The profile decides it: `UTPlayerController.LoadSettingsFromProfile` sets the switch
+from the profile's "Mouse Smoothing" at login, over the ini's value, and the profile class's default is Yes
+(`UTProfileSettings`' defaultproperties, foxMod's `foxProfileSettings` likewise). With it on, `PlayerInput.SmoothMouse`
+spreads a move over the mouse's sampling interval as the game estimates it, and `UPlayerInput::InputAxis` adds a
+frame's length to that estimate whenever input arrives while the last sample is still smoothed: after a hitch with the
+mouse moving, slow or sparse moves turned up to 1.9 times as far.
+
+A profile's defaults are `OnlineProfileSettings.DefaultSettings`, script and no config variable, and the engine copies
+them in three places: `SetToDefaults` (the local subsystem's read when there is no profile file, an unreadable one or
+one of another version, and `UTPlayerController.ResetProfileToDefault`), `ReconcileProfileSettings` (a setting a saved
+profile lacks) and `UTProfileSettings.ResetToDefault` (the menus' "reset to defaults", one setting at a time). A saved
+profile is read as it is, so the value it holds stays. Each of the three now first gives the defaults list the values
+`[ufront.ProfileDefaults]` of the game ini names (`ProfileDefaults.h`): a key is a setting's name as the class's
+mappings have it, its value is read in the default's own type (`FSettingsData::FromString`), and the engine's
+`BaseGame.ini` sets `MouseSmoothing=0`. No setting id is written into the engine; another default is one more line.
+
+In the page (the frontend's `ut3 input` tests, the Null renderer, `DM-Deck` alone): a new profile logs `ufront: profile
+defaults of foxProfileSettings from [ufront.ProfileDefaults]: MouseSmoothing=0` and `getall PlayerInput
+bEnableMouseSmoothing` says False once the match has started; with `-ini:Game:[ufront.ProfileDefaults]:MouseSmoothing=1`
+the line says 1 and the switch is True, so by then the profile has set the player's input from that default. The
+render scale test's mouse turn, which set the switch off by a console command before, plays with the defaults now and
+turns as far at a third of the canvas's pixels as at all of them (1.000), half the movement 0.499 as far.
+
+Of the profile's other mouse settings none smooths or accelerates the mouse. `ReduceMouseLag` and `MouseAccelTreshold`
+are read by `UTPlayerController.LoadSettingsFromProfile` and set nothing (Epic's "@todo: Hookup"); foxMod uses the
+first for its quick-pick peek and the second as the pad's pitch scale. `TurningAccelerationFactor` scales the turn of
+`UTConsolePlayerInput` (the consoles' input class; a PC match has `UTPlayerInput`), and foxMod uses it as the pad's
+quick turn at full tilt. `MouseSmoothingStrength` is the crosshair's size in both.
