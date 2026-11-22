@@ -2628,3 +2628,18 @@ error limit into a per-texel error a second time (its parent's was turned alread
 encoded differently, and slower. Our copy keeps the parent's (`tools/dev/vendor-texencoders.sh` lists the change).
 With both, the two-thread run gives the one-thread bytes for every level, natively and in the page's builds, and
 each level is the same as before the change.
+
+## The simple renderer on a card without S3TC
+
+On the same phone `-SIMPLEGLRENDERER` refused to start: "The OpenGL driver reads no S3TC (DXT) textures, ... (ASTC
+yes, ETC2 yes)". The transcoding UT3GL does was never offered to an OpenGL ES 2 session, though WebGL 1 has both
+formats by extension (`WEBGL_compressed_texture_astc`, `WEBGL_compressed_texture_etc`) with their sRGB formats, and
+takes them through `compressedTexImage2D` and `compressedTexSubImage2D` as WebGL 2 does: headless Chromium on
+SwiftShader, which offers both, takes all six formats at every level size down to 1x1.
+
+The OpenGL ES 2 session now encodes DXT levels again as UT3GL does (ASTC 4x4, else ETC2; `-gltranscode=` picks
+one), with one difference: it has no base level to draw a texture's smaller levels from while a larger one is
+encoded on another thread, so every level is encoded where it is uploaded, as `-gltranscodeinline` does in UT3GL.
+With S3TC hidden from the page (SwiftShader, both formats offered) the simple renderer reaches the main menu and
+draws it as with S3TC, as ASTC and with `-gltranscode=etc2` as ETC2, and no upload gives a WebGL error. A card that
+reads S3TC is not touched.

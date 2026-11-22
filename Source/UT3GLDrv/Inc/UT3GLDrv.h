@@ -192,7 +192,8 @@ extern UBOOL GOpenGLES;
  * - no sampler objects (filtering and addressing are set on each texture as it is bound), no texture storage
  *   call, no vertex array objects, no instanced draws, no occlusion queries, no program binaries;
  * - one framebuffer binding point and no blit: copies are a quad drawn with a small program;
- * - formats without sized names; float colour targets by extension.
+ * - formats without sized names; float colour targets by extension;
+ * - no base level: a DXT level encoded again for a card without S3TC is encoded where it is uploaded.
  */
 extern UBOOL GOpenGLES2;
 

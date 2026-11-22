@@ -199,7 +199,7 @@ UBOOL OpenGLTranscodeLevel(EPixelFormat Format,GLenum UploadFormat,UINT SizeX,UI
 	the texture is drawn from its smaller levels meanwhile (its base level), and the encoded level is uploaded at
 	a frame's end, within a share of the frame. ETC2's encoder is called from several threads; ASTC's has threads of
 	its own, so one thread feeds it (while the smaller levels are encoded on the renderer's thread, each thread with
-	an encoder context of its own: texencoders.cpp).
+	an encoder context of its own: texencoders.cpp). An OpenGL ES 2 context hands nothing over.
 
 	What the threads encode is kept on disk (GLCache/Encoded, a file per level named by a hash of its DXT data,
 	its size and both formats) and read back the next time the level is uploaded, here or in a later run: encoding
@@ -351,8 +351,9 @@ public:
 
 UBOOL OpenGLTranscodeLevelLater(FOpenGLTextureBase* Texture,GLenum FaceTarget,UINT MipIndex,EPixelFormat Format,GLenum UploadFormat,UINT SizeX,UINT SizeY,const TArray<BYTE>& Data)
 {
-	// (a cube's faces and small levels are not worth a hand-over; a level beyond the mask's bits does not exist)
-	if( Texture->Target != GL_TEXTURE_2D || SizeX * SizeY < 128 * 128 || MipIndex >= 32 )
+	// (a cube's faces and small levels are not worth a hand-over; a level beyond the mask's bits does not exist; an
+	// OpenGL ES 2 context has no base level to draw the smaller levels from meanwhile)
+	if( GOpenGLES2 || Texture->Target != GL_TEXTURE_2D || SizeX * SizeY < 128 * 128 || MipIndex >= 32 )
 	{
 		return FALSE;
 	}

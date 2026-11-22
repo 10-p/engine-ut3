@@ -704,7 +704,8 @@ void FOpenGLDynamicRHI::InitContext()
 		}
 	}
 	// S3TC textures where the card reads none (a phone's): encoded again as ASTC, else as ETC2, when uploaded.
-	// -gltranscode=astc|etc2 does that where the card reads S3TC too.
+	// -gltranscode=astc|etc2 does that where the card reads S3TC too. An OpenGL ES 2 context (WebGL 1) has both by
+	// extension, sRGB included.
 	{
 		FString Wanted;
 		Parse(appCmdLine(),TEXT("gltranscode="),Wanted);
@@ -713,10 +714,10 @@ void FOpenGLDynamicRHI::InitContext()
 			const UBOOL bASTC = OpenGLHasExtension("GL_KHR_texture_compression_astc_ldr") || OpenGLHasExtension("GL_WEBGL_compressed_texture_astc");
 			const UBOOL bETC2 = OpenGLHasExtension("GL_WEBGL_compressed_texture_etc") || OpenGLHasExtension("GL_ARB_ES3_compatibility")
 				|| (GOpenGLES && !GOpenGLES2 && !PLATFORM_WEB);
-			if( !GOpenGLES2 && bASTC && Wanted != TEXT("etc2") && OpenGLInitTranscode(OPENGL_TRANSCODE_ASTC) )
+			if( bASTC && Wanted != TEXT("etc2") && OpenGLInitTranscode(OPENGL_TRANSCODE_ASTC) )
 			{
 			}
-			else if( !GOpenGLES2 && bETC2 && Wanted != TEXT("astc") && OpenGLInitTranscode(OPENGL_TRANSCODE_ETC2) )
+			else if( bETC2 && Wanted != TEXT("astc") && OpenGLInitTranscode(OPENGL_TRANSCODE_ETC2) )
 			{
 			}
 			else if( !bS3TC )
