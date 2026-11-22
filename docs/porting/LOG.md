@@ -2601,3 +2601,30 @@ On a page now:
   background; a family a match leaves for the next one is fetched that way. A family that is waited for (the local
   player's, the character menu's model) gets its store at once, and its loads start from a tickable object when its
   files are here, so the "Precaching" wait and the menu's "Loading..." go on drawing frames.
+
+## ASTC from two threads at once: a context for each
+
+A phone without S3TC (Chrome on Android, a Mali-G710) stopped at the menu's first textures, every time: the page's
+debug build in astc-encoder's own check (`quant_level[i] >= QUANT_6 && quant_level[i] <= QUANT_256`, in
+`compute_ideal_endpoint_formats`), the shipping build with "memory access out of bounds". Both came right after "texture
+levels of 128x128 and up are encoded on 1 other thread(s)", and the stack was the renderer's thread encoding a small
+level where it was uploaded. The encode thread was meanwhile encoding a large level through the same astc-encoder
+context, and a context encodes one image at a time (`astcenc.h`): the image's block counter and the working buffers
+are the context's. The second image took block numbers from the first one's counter, wrote those blocks past the
+end of its own output, and both threads shared one set of working buffers.
+
+Reproduced off the phone with the game's DXT levels (807 levels of `EngineResources`, `EngineFonts`, `Startup_int`,
+`UI_FrontEnd_Art` and `UI_Fonts`, decoded as `UT3GLTranscode.cpp` decodes them) and the engine's encoder sources and
+flags: one thread encoding the levels of 128x128 and up while another encodes the smaller ones, as a page does. Built
+for the page with the checks on, it stops in the same check at the same line; built as the shipping page is, and
+natively, levels come out different from the one-thread encoding, blocks are written past a level's output, and
+within seconds both threads wait on each other for good. One thread alone encodes all 807 without a fault, and the
+page's build gives the same bytes as the native one.
+
+Each thread that encodes ASTC now has a context of its own (`Thirdparty/texencoders`), made at its first level: a
+child of one root context that holds the configuration and the read-only tables (about 14 MB), so a thread costs
+its working buffers only (about 230 KB for each of the encoder's threads). astc-encoder 5.7.0 turned a child's
+error limit into a per-texel error a second time (its parent's was turned already), which made it 0: a child
+encoded differently, and slower. Our copy keeps the parent's (`tools/dev/vendor-texencoders.sh` lists the change).
+With both, the two-thread run gives the one-thread bytes for every level, natively and in the page's builds, and
+each level is the same as before the change.

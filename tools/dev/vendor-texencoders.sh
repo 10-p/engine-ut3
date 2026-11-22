@@ -10,6 +10,10 @@
 #
 # The trees are checkouts of https://github.com/wolfpld/etcpak and https://github.com/ARM-software/astc-encoder
 # at those commits (a sibling engine's web build has both under build-wasm-perf/_deps). Refuses to overwrite.
+#
+# Ours since, to carry over to a newer astc-encoder unless it has its own: astcenc_entry.cpp, a context made with a
+# parent keeps the parent's error limit, which is turned into a per-texel error already (turned twice it was 0, and
+# a child encoded differently from its parent; Thirdparty/texencoders makes a child per thread).
 set -eu
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 ETCPAK=$1; ASTCENC=$2

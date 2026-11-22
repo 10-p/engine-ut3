@@ -20,23 +20,37 @@ static unsigned int astc_threads(void) {
 #endif
 }
 
-// One context for the process, for astc_threads() threads: textures are uploaded from one thread, and the
-// context's tables cost more to build than an image.
+// The configuration and the read-only tables (about 14 MB, which cost more to build than an image), made once for
+// the process; it encodes nothing itself.
+static astcenc_context *astc_root(void) {
+    static astcenc_context *const root = []() -> astcenc_context* {
+        astcenc_config config;
+        astcenc_context *context = NULL;
+        if(astcenc_config_init(ASTCENC_PRF_LDR, 4, 4, 1, ASTCENC_PRE_FASTEST, 0, &config)!=ASTCENC_SUCCESS
+            || astcenc_context_alloc(&config, 1, &context, NULL)!=ASTCENC_SUCCESS)
+            return NULL;
+        return context;
+    }();
+    return root;
+}
+
+// A context encodes one image at a time: the image's block counter and the working buffers are the context's. Each
+// thread that encodes (the renderer's, the renderer's encode thread) has a context of its own, for astc_threads()
+// threads, which shares the root's tables.
 static astcenc_context *astc_context(void) {
-    static astcenc_context *context = NULL;
-    static int tried = 0;
+    static thread_local astcenc_context *context = NULL;
+    static thread_local int tried = 0;
     if(!tried) {
         tried = 1;
-        astcenc_config config;
-        if(astcenc_config_init(ASTCENC_PRF_LDR, 4, 4, 1, ASTCENC_PRE_FASTEST, 0, &config)!=ASTCENC_SUCCESS
-            || astcenc_context_alloc(&config, astc_threads(), &context, NULL)!=ASTCENC_SUCCESS)
+        astcenc_context *root = astc_root();
+        if(!root || astcenc_context_alloc(NULL, astc_threads(), &context, root)!=ASTCENC_SUCCESS)
             context = NULL;
     }
     return context;
 }
 
 extern "C" int ut3_astc_encoder_ready(void) {
-    return astc_context()!=NULL;
+    return astc_root()!=NULL;
 }
 
 extern "C" int ut3_encode_astc4x4(const unsigned char *rgba, int width, int height, unsigned char *out, size_t size) {

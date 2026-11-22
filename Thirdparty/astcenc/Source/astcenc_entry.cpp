@@ -810,8 +810,12 @@ astcenc_error astcenc_context_alloc(
 	// Do setup only needed by compression
 	if (!(ctx->config.flags & ASTCENC_FLG_DECOMPRESS_ONLY))
 	{
-		// Turn a dB limit into a per-texel error for faster use later
-		if ((ctx->config.profile == ASTCENC_PRF_LDR) || (ctx->config.profile == ASTCENC_PRF_LDR_SRGB))
+		// Turn a dB limit into a per-texel error for faster use later (a child's config is its parent's, which
+		// has it turned already)
+		if (has_parent)
+		{
+		}
+		else if ((ctx->config.profile == ASTCENC_PRF_LDR) || (ctx->config.profile == ASTCENC_PRF_LDR_SRGB))
 		{
 			ctx->config.tune_db_limit = astc::pow(0.1f, ctx->config.tune_db_limit * 0.1f) * 65535.0f * 65535.0f;
 		}

@@ -150,7 +150,7 @@ static void DecodeDXT(EPixelFormat Format,UINT SizeX,UINT SizeY,const BYTE* Data
 	}
 }
 
-/** Decodes a DXT level and encodes it as the upload format; from any thread (ASTC: one at a time). */
+/** Decodes a DXT level and encodes it as the upload format; from any thread, several at once. */
 static UBOOL TranscodeLevelCore(EPixelFormat Format,GLenum UploadFormat,UINT SizeX,UINT SizeY,const BYTE* Data,TArray<BYTE>& Out)
 {
 	// (whole blocks: a level smaller than a block is one block of data either way)
@@ -197,8 +197,9 @@ UBOOL OpenGLTranscodeLevel(EPixelFormat Format,GLenum UploadFormat,UINT SizeX,UI
 	Encoding a level takes its texels times the encoder's cost: a 1024x1024 level is tens of milliseconds, and
 	levels arrive during play as textures stream in. A level of 128x128 and up is handed to an encoder thread;
 	the texture is drawn from its smaller levels meanwhile (its base level), and the encoded level is uploaded at
-	a frame's end, within a share of the frame. ETC2's encoder is called from several threads; ASTC's has its own
-	threads and one context, so one thread feeds it.
+	a frame's end, within a share of the frame. ETC2's encoder is called from several threads; ASTC's has threads of
+	its own, so one thread feeds it (while the smaller levels are encoded on the renderer's thread, each thread with
+	an encoder context of its own: texencoders.cpp).
 
 	What the threads encode is kept on disk (GLCache/Encoded, a file per level named by a hash of its DXT data,
 	its size and both formats) and read back the next time the level is uploaded, here or in a later run: encoding
