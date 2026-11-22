@@ -8,6 +8,7 @@
 #include "UnNet.h"
 #include "EngineUserInterfaceClasses.h"
 #include "EngineUIPrivateClasses.h"
+#include "ProfileDefaults.h"
 
 /*-----------------------------------------------------------------------------
 	Canvas.
@@ -358,6 +359,8 @@ UBOOL USettings::SetDataBindingValue(FName Property,const FString& Value)
 /** Gives every setting the defaults list has an entry in the profile; entries the profile already has keep their values. */
 void UOnlineProfileSettings::ReconcileProfileSettings()
 {
+	// the game ini's [ufront.ProfileDefaults] first (ProfileDefaults.h)
+	ufrontApplyProfileDefaults(this);
 	for ( INT DefaultIndex = 0; DefaultIndex < DefaultSettings.Num(); DefaultIndex++ )
 	{
 		const FOnlineProfileSetting& DefaultSetting = DefaultSettings(DefaultIndex);

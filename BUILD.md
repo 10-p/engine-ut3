@@ -298,6 +298,15 @@ The window can be sized by its frame. `-inputtrace` logs every window, key and m
   the command line's URL. The local online subsystem (`OnlineSubsystemPC`, in GameSpy's place) gives that name as
   the player's nick, as retail's menus start a game under the login's nick, so the profile's settings keep it
   (they rename the player to the nick). The profile is `UTGame/SaveData/Player1.ue3profile` whatever the name.
+- A profile's defaults are its class's script (`DefaultSettings`), with the values `[ufront.ProfileDefaults]` of the
+  game ini names on top (`Engine/Inc/ProfileDefaults.h`): a key per setting, as the class's mappings and the menus'
+  markup name it, and its value (an id-mapped switch takes its value's id, 0 No and 1 Yes). `BaseGame.ini` sets
+  `MouseSmoothing=0`, so a new profile plays without the game's mouse smoothing, which a profile applies at login over
+  `[Engine.PlayerInput] bEnableMouseSmoothing`; `-ini:Game:[ufront.ProfileDefaults]:MouseSmoothing=1` gives retail's
+  Yes. They count wherever a profile takes its defaults (a new, unreadable or other-version profile, a setting a saved
+  profile lacks, the menus' reset to defaults); what a saved profile holds stays. The first profile to take them logs
+  `ufront: profile defaults of <class> from [ufront.ProfileDefaults]: ...`, a key its class has no default for
+  marked ignored.
 - A map list's preview (`<Images:Package.Group.Object>`, `UUIDataStore_Images`) is read from
   `<Package>-Screenshot.Group.Object` when the package search path finds `<Package>-Screenshot` in a folder named
   QuickScreenshots: a custom map whose record names a picture inside the map then shows it without loading the map.

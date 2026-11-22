@@ -3,8 +3,46 @@
  */
 
 #include "EnginePrivate.h"
+#include "ProfileDefaults.h"
 
 IMPLEMENT_CLASS(UOnlineProfileSettings);
+
+/** ProfileDefaults.h: the defaults list takes the values [ufront.ProfileDefaults] of the game ini names. */
+void ufrontApplyProfileDefaults( UOnlineProfileSettings* Profile )
+{
+	static UBOOL bSaid = FALSE;
+	TMultiMap<FString,FString>* Section = GConfig ? GConfig->GetSectionPrivate( TEXT("ufront.ProfileDefaults"), FALSE, TRUE, GGameIni ) : NULL;
+	if( Profile == NULL || Section == NULL )
+	{
+		return;
+	}
+	FString Applied;
+	for( TMultiMap<FString,FString>::TIterator It(*Section); It; ++It )
+	{
+		INT SettingId = INDEX_NONE;
+		UBOOL bFound = FALSE;
+		if( Profile->GetProfileSettingId( FName(*It.Key()), SettingId ) )
+		{
+			for( INT Index = 0; Index < Profile->DefaultSettings.Num(); Index++ )
+			{
+				FSettingsData& Data = Profile->DefaultSettings(Index).ProfileSetting.Data;
+				if( Profile->DefaultSettings(Index).ProfileSetting.PropertyId == SettingId && Data.FromString( It.Value() ) )
+				{
+					bFound = TRUE;
+				}
+			}
+		}
+		if( !bSaid )
+		{
+			Applied += FString::Printf( TEXT(" %s=%s%s"), *It.Key(), *It.Value(), bFound ? TEXT("") : TEXT(" (no such default, ignored)") );
+		}
+	}
+	if( !bSaid )
+	{
+		bSaid = TRUE;
+		debugf( TEXT("ufront: profile defaults of %s from [ufront.ProfileDefaults]:%s"), *Profile->GetClass()->GetName(), *Applied );
+	}
+}
 
 /**
  * Searches the profile setting array for the matching string setting name and returns the id
@@ -528,6 +566,8 @@ UBOOL UOnlineProfileSettings::SetProfileSettingValueFloat(INT ProfileSettingId,F
  */
 void UOnlineProfileSettings::SetToDefaults(void)
 {
+	// the game ini's [ufront.ProfileDefaults] first (ProfileDefaults.h)
+	ufrontApplyProfileDefaults(this);
 	ProfileSettings.Empty();
 	// Add all of the defaults for this user
 	for (INT Index = 0; Index < DefaultSettings.Num(); Index++)

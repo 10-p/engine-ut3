@@ -9,6 +9,7 @@
 #include "UnPath.h"
 
 #include "FConfigCacheIni.h"
+#include "ProfileDefaults.h"
 
 // These are not included in UTGame.h, so included here.
 #include "UTGameAnimationClasses.h"
@@ -2523,6 +2524,8 @@ void UUTProfileSettings::ResetKeysToDefault(ULocalPlayer* InPlayerOwner)
  */
 void UUTProfileSettings::ResetToDefault(int ProfileId)
 {
+	// the game ini's [ufront.ProfileDefaults] first (ProfileDefaults.h)
+	ufrontApplyProfileDefaults(this);
 	for(INT ProfileIdx=0; ProfileIdx<ProfileSettings.Num(); ProfileIdx++)
 	{
 		if(ProfileSettings(ProfileIdx).ProfileSetting.PropertyId==ProfileId)
