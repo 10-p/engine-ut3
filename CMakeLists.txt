@@ -20,6 +20,8 @@ option(UT3_WITH_SDL2   "Window and input on SDL 2 (every preset's client; on Win
 option(UT3_WITH_EDITOR_COMMANDLETS "Editor package without its UI: script compiler, cooker and the other commandlets" ON)
 option(UT3_WITH_UNREALED "UnrealEd, the editor with its windows (wxWidgets 2.8.9 from Thirdparty/wxWidgets on Windows, 3.1.5 built by cmake/UT3Wx.cmake elsewhere)" OFF)
 option(UT3_WITH_POSTFX "The port's experimental post-processing: a soft bloom, motion blur strength and samples, tone mappers (Source/Engine/Inc/UT3PostFX.h); OFF builds retail's post-processing only" ON)
+option(UT3_WITH_HDR "HDR display output, off until [HDR] Enabled (Source/Engine/Inc/UT3HDR.h); needs UT3_WITH_POSTFX" ON)
+option(UT3_WITH_VULKAN_PRESENT "The HDR frame is shown through a Vulkan swap chain (Source/UT3GLDrv/Src/UT3GLPresentVulkan.cpp): Linux and Windows; the library is loaded only when HDR is on" ON)
 option(UT3_WITH_LIBAV "Movies on FFmpeg's decoders: Bink, Theora, VP8, VP9, AV1 (Source/LibavMovie; FFmpeg and dav1d built by cmake/UT3Libav.cmake)" ON)
 option(UT3_USE_PCH "Precompiled headers" ON)
 set(UT3_DOWNLOAD_DIR "${CMAKE_SOURCE_DIR}/.downloads" CACHE PATH
@@ -53,7 +55,8 @@ target_compile_definitions(ut3_settings INTERFACE
   UT3_WITH_SDL2=$<BOOL:${UT3_WITH_SDL2}>
   UT3_WITH_GL=$<BOOL:${UT3_WITH_GL}>
   UT3_WITH_UNREALED=$<BOOL:${UT3_WITH_UNREALED}>
-  UT3_WITH_POSTFX=$<BOOL:${UT3_WITH_POSTFX}>)
+  UT3_WITH_POSTFX=$<BOOL:${UT3_WITH_POSTFX}>
+  UT3_WITH_HDR=$<AND:$<BOOL:${UT3_WITH_HDR}>,$<BOOL:${UT3_WITH_POSTFX}>>)
 
 if(WIN32)
   target_compile_definitions(ut3_settings INTERFACE _WINDOWS WIN32 _WIN32_WINNT=0x0600 WINVER=0x0600

@@ -280,6 +280,10 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,0);
 	GSDL2WindowFlags |= SDL_WINDOW_OPENGL;
 #endif
+#if UT3_WITH_HDR
+	// HDR output (UT3HDR.h): how the frame leaves is settled before the first window is made.
+	InitHDROutput();
+#endif
 
 	GRHIAcquireThreadOwnership = OpenGLAcquireThreadOwnership;
 	GRHIReleaseThreadOwnership = OpenGLReleaseThreadOwnership;
@@ -871,12 +875,23 @@ void FOpenGLDynamicRHI::UpdateDeviceFromViewports()
 		CurrentDepthTarget = NULL;
 
 		// The frame is drawn into a texture and shown from there.
-		FOpenGLTexture2D* BackBufferTexture = new FOpenGLTexture2D(GL_TEXTURE_2D,DeviceSizeX,DeviceSizeY,PF_A8R8G8B8,1,TexCreate_ResolveTargetable);
-		BackBuffer = new FOpenGLSurface(DeviceSizeX,DeviceSizeY,PF_A8R8G8B8);
+		EPixelFormat BackBufferFormat = PF_A8R8G8B8;
+#if UT3_WITH_HDR
+		// (an HDR frame's highlights are above 1: UT3HDR.h)
+		if( HDRIsActive() )
+		{
+			BackBufferFormat = PF_FloatRGBA;
+		}
+#endif
+		FOpenGLTexture2D* BackBufferTexture = new FOpenGLTexture2D(GL_TEXTURE_2D,DeviceSizeX,DeviceSizeY,BackBufferFormat,1,TexCreate_ResolveTargetable);
+		BackBuffer = new FOpenGLSurface(DeviceSizeX,DeviceSizeY,BackBufferFormat);
 		BackBuffer->Texture2D = BackBufferTexture;
 		BackBuffer->AttachTexture = BackBufferTexture->Texture;
 		BackBuffer->AttachTarget = GL_TEXTURE_2D;
 		BackBuffer->bBackBuffer = TRUE;
+#if UT3_WITH_HDR
+		HDRSetBackBuffer( HDRIsActive() ? (const void*)(FSurfaceRHIParamRef)BackBuffer.GetReference() : NULL );
+#endif
 
 		if( bHadBackBuffer )
 		{
@@ -1013,7 +1028,7 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 		GL.BindTexture(GL_TEXTURE_CUBE_MAP,0);
 	}
 
-	if( bPresent && BackBuffer && OPENGL_TRACING && BackBuffer->NumSamples <= 1 )
+	if( bPresent && BackBuffer && OPENGL_TRACING && BackBuffer->NumSamples <= 1 && !(GOpenGLES && BackBuffer->Format != PF_A8R8G8B8) )
 	{
 		// the finished frame at the traced pixel, as it is shown
 		BYTE Bytes[4] = { 0, 0, 0, 0 };
@@ -1033,6 +1048,12 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 
 	SaveProgramCache(FALSE);
 
+#if UT3_WITH_HDR
+	if( bPresent && BackBuffer )
+	{
+		DumpHDRFrame();
+	}
+#endif
 	if( bPresent && BackBuffer )
 	{
 		// The frame was drawn top row first; the window shows it turned over, which is the right way up.

@@ -544,7 +544,23 @@ void FOpenGLDynamicRHI::ReadSurfaceData(FSurfaceRHIParamRef SurfaceRHI,UINT MinX
 	}
 
 	const GLenum InternalFormat = GOpenGLFormats[Surface->Format].InternalFormat;
-	if( InternalFormat == GL_RGBA16F || InternalFormat == GL_RGBA32F )
+	if( Surface->bBackBuffer && InternalFormat == GL_RGBA16F )
+	{
+		// An HDR frame (UT3HDR.h): its colours as they are, what is brighter than paper white cut off there.
+		TArray<FLOAT> FloatData;
+		FloatData.Add(SizeX * SizeY * 4);
+		GL.ReadPixels(MinX,MinY,SizeX,SizeY,GL_RGBA,GL_FLOAT,&FloatData(0));
+		BYTE* Pixel = &OutData(0);
+		for( UINT PixelIndex=0; PixelIndex<SizeX*SizeY; PixelIndex++, Pixel += 4 )
+		{
+			const FLOAT* SrcPtr = &FloatData(PixelIndex * 4);
+			Pixel[0] = (BYTE)Clamp<INT>(appTrunc(SrcPtr[2] * 255.0f + 0.5f),0,255);
+			Pixel[1] = (BYTE)Clamp<INT>(appTrunc(SrcPtr[1] * 255.0f + 0.5f),0,255);
+			Pixel[2] = (BYTE)Clamp<INT>(appTrunc(SrcPtr[0] * 255.0f + 0.5f),0,255);
+			Pixel[3] = (BYTE)Clamp<INT>(appTrunc(SrcPtr[3] * 255.0f + 0.5f),0,255);
+		}
+	}
+	else if( InternalFormat == GL_RGBA16F || InternalFormat == GL_RGBA32F )
 	{
 		// A floating point target: scaled into the range it covers, as D3D9Drv does.
 		TArray<FLOAT> FloatData;

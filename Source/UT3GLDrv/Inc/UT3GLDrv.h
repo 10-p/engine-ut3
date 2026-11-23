@@ -795,6 +795,13 @@ public:
 	 * bound, with nothing but the copy enabled, and puts the states it changed back.
 	 */
 	void DrawCopyQuad(FOpenGLTextureBase* Source,FLOAT U0,FLOAT V0,FLOAT U1,FLOAT V1,INT X,INT Y,INT SizeX,INT SizeY,UBOOL bLinear);
+
+#if UT3_WITH_HDR
+	/** HDR output (UT3GLPresent.cpp): settles how the frame leaves, before the first window. */
+	void InitHDROutput();
+	/** Writes the frame's floating point pictures when HDR DUMP asked for them. */
+	void DumpHDRFrame();
+#endif
 	/** GOpenGLES2: filtering and addressing of a sampler state set on the texture bound to the active unit. */
 	void ApplySamplerToTexture(FOpenGLTextureBase* Texture,const FOpenGLSamplerState* State);
 

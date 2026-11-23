@@ -6,6 +6,7 @@ ut3_package(UT3GLDrv
     Src/UT3GLCommands.cpp
     Src/UT3GLDevice.cpp
     Src/UT3GLDrv.cpp
+    Src/UT3GLPresent.cpp
     Src/UT3GLRenderTarget.cpp
     Src/UT3GLShaders.cpp
     Src/UT3GLState.cpp

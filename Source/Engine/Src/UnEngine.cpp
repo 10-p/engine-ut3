@@ -5,6 +5,7 @@
 #include "EnginePrivate.h"
 #include "AutoFov.h"
 #include "UT3PostFX.h"
+#include "UT3HDR.h"
 #include "EngineMaterialClasses.h"
 #include "UnTerrain.h"
 #include "EngineAIClasses.h"
@@ -823,6 +824,9 @@ UBOOL UEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 	if( ufrontAutoFovExec							(Cmd,Ar) ) return TRUE;
 #if UT3_WITH_POSTFX
 	if( PostFXExec									(Cmd,Ar) ) return TRUE;
+#endif
+#if UT3_WITH_HDR
+	if( HDRExec										(Cmd,Ar) ) return TRUE;
 #endif
 #if USING_REMOTECONTROL
 	if( RemoteControlExec	&&	RemoteControlExec->Exec	(Cmd,Ar) ) return TRUE;

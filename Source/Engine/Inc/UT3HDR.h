@@ -1,0 +1,122 @@
+/*=============================================================================
+	UT3HDR.h: HDR display output (docs/porting/analysis/hdr.md), behind UT3_WITH_HDR and [HDR] Enabled, which is
+	off unless a player turns it on.
+
+	While it is on, a game viewport's back buffer is a floating point one. It holds what it holds otherwise, colour
+	encoded with the display's gamma, with 1.0 the paper white: the white of the menus, of the HUD and of a white
+	wall. Retail's passes draw on it as they always did; only the port's post-processing (UT3PostFX.h) writes above
+	1.0, the scene's highlights, rolled off to the display's peak. The renderer shows the buffer through an encode
+	pass: paper white becomes PaperWhite nits, and the frame leaves as HDR10, scRGB or a page's extended sRGB.
+
+	Every value lives in the engine ini ([HDR]) and changes on the console (HDR).
+=============================================================================*/
+
+#ifndef _INC_UT3HDR
+#define _INC_UT3HDR
+
+#if UT3_WITH_HDR
+
+/** How the frame leaves the renderer. */
+enum EHDROutput
+{
+	/** Not HDR: the frame as ever. */
+	HDRO_None,
+	/** The HDR frame on an SDR window, clamped at paper white: for looking at the pipeline without an HDR display. */
+	HDRO_Preview,
+	/** BT.2020 primaries, SMPTE ST 2084 (PQ), ten bits. */
+	HDRO_HDR10,
+	/** BT.709 primaries, linear, 1.0 = 80 nits, floating point. */
+	HDRO_scRGB,
+	/** A page's canvas: sRGB encoded, 1.0 = the browser's SDR white, values above it brighter. */
+	HDRO_ExtendedSRGB,
+	HDRO_Num
+};
+
+/** [HDR] Output: what a player asks for. Auto takes what the display's surface offers, HDR10 first. */
+enum EHDRWantedOutput
+{
+	HDRW_Auto,
+	HDRW_HDR10,
+	HDRW_scRGB,
+	HDRW_Preview,
+	HDRW_Num
+};
+
+struct FHDRSettings
+{
+	/** Applies at the next start: the kind of window and of back buffer depend on it. */
+	UBOOL	bEnabled;
+	/** The display's peak in nits: highlights are rolled off to it and nothing leaves brighter. */
+	FLOAT	MaxBrightness;
+	/** Nits of the buffer's 1.0: white in the menus and the HUD, a white wall in the scene. */
+	FLOAT	PaperWhite;
+	/** EHDRWantedOutput */
+	INT		Output;
+	/** A calibration picture in place of the frame: a box at the peak on a paper white field. Not saved. */
+	UBOOL	bPattern;
+};
+
+/** The settings as they stand. Read from the ini at first use. */
+const FHDRSettings& HDRGetSettings();
+
+/** Whether this run asks for HDR output: enabled, and a game (not the editor, not a commandlet). */
+UBOOL HDRWanted();
+
+/**
+ * The renderer says, once, before its first window, how the frame leaves: an HDR output when HDRWanted() and the
+ * display takes one, else HDRO_None with the reason (shown by the HDR command).
+ */
+void HDRSetOutput( EHDROutput Output, const TCHAR* Reason );
+EHDROutput HDRGetOutput();
+const TCHAR* HDRGetOutputName( EHDROutput Output );
+
+/** Whether frames are drawn for an HDR output. */
+inline UBOOL HDRIsActive()
+{
+	return HDRGetOutput() != HDRO_None;
+}
+
+/** The renderer names the surface that holds the HDR frame (its floating point back buffer), NULL for none. */
+void HDRSetBackBuffer( const void* Surface );
+
+/**
+ * Whether what is drawn to this target is the HDR frame: only a game viewport's back buffer is. Scene captures,
+ * render-to-texture targets and movies are drawn as ever.
+ */
+UBOOL HDRIsOutputTarget( const class FRenderTarget* Target );
+
+/**
+ * The peak as a multiple of paper white, in the linear values a tone mapper writes before the display's gamma is
+ * applied. The encode pass decodes with the gamma of an SDR display, so a player's gamma setting changes the
+ * picture as it does there; the peak is corrected for it and stays at MaxBrightness.
+ */
+FLOAT HDRGetMaxOutput( FLOAT DisplayGamma );
+
+/** The gamma the encode pass decodes the buffer with: an SDR display's. */
+#define HDR_DISPLAY_GAMMA 2.2f
+
+/** The renderer asks, each frame it shows, whether a dump of it was asked for (HDR DUMP); the name to write it under. */
+UBOOL HDRTakeDumpRequest( FString& OutBaseFilename );
+
+/**
+ * Writes floating point pixels as a Portable FloatMap (.pfm, three channels, rows as given: top row first).
+ * @param Pixels - SizeX * SizeY * 4 values, red first
+ */
+void HDRWriteFloatMap( const TCHAR* Filename, const FLOAT* Pixels, INT SizeX, INT SizeY );
+
+/**
+ * Reads or writes one setting by its [HDR] key (Enabled, MaxBrightness, PaperWhite, Output as its number). A write
+ * is clamped, applied and saved.
+ */
+UBOOL HDRGetValue( const TCHAR* Name, FLOAT& OutValue );
+UBOOL HDRSetValue( const TCHAR* Name, FLOAT Value );
+
+/**
+ * Console: HDR [<on 0|1> [<max nits> [<paper white nits>]]] | HDR PATTERN 0|1 | HDR OUTPUT Auto|HDR10|scRGB|Preview
+ * | HDR DUMP [<frames from now>]. Alone it says what is set, how the frame leaves and, when that is not HDR, why.
+ */
+UBOOL HDRExec( const TCHAR* Cmd, FOutputDevice& Ar );
+
+#endif // UT3_WITH_HDR
+
+#endif
