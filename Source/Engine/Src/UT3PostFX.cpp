@@ -499,6 +499,15 @@ static void LineCommand( const TCHAR* Command, const FPostFXLineValue* Values, I
 			{
 				continue;
 			}
+			if( appStricmp( *Token, TEXT("DEFAULT") ) == 0 )
+			{
+				// ("MOTIONBLUR 1 DEFAULT": this value and the ones after it at their defaults, the switch as given)
+				for( INT Rest = Max( Index, 1 ); Rest < NumValues; Rest++ )
+				{
+					LineSet( Values[Rest], LineDefault( Values[Rest] ) );
+				}
+				break;
+			}
 			if( !IsNumber( Token ) )
 			{
 				Ar.Logf( TEXT("%s: '%s' is not a number; the values after it are not set"), Command, *Token );
@@ -520,7 +529,7 @@ static void LineCommand( const TCHAR* Command, const FPostFXLineValue* Values, I
 		{
 			Ar.Logf( Index ? TEXT("  %i. %s (default %s)") : TEXT("  %i. %s"), Index + 1, Values[Index].What, *FormatNumber( LineDefault( Values[Index] ) ) );
 		}
-		Ar.Logf( TEXT("  '-' keeps a value; %s DEFAULT puts the values after the first back"), Command );
+		Ar.Logf( TEXT("  '-' keeps a value; DEFAULT puts that value and the ones after it back (%s DEFAULT: all but the first)"), Command );
 	}
 	if( !GPostFX.bEnabled )
 	{

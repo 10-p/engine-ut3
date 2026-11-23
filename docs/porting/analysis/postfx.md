@@ -102,7 +102,8 @@ Console: `postfx` lists every setting; `postfx set <name> <value>` changes one (
 **One line per feature**, for comparing by eye in a match. Each command takes its feature's values in order; `-`
 keeps a value and values left out are kept; the values are saved as `postfx set` saves them. Each prints the line
 that gives what is now set (copy it to come back to it); alone, a command also lists what each value is and its
-default; `<command> DEFAULT` puts the values after the first back to their defaults.
+default; `<command> DEFAULT` puts the values after the first back to their defaults (`MOTIONBLUR 1 DEFAULT`: on,
+the rest at their defaults).
 
 | Command | Values |
 |---|---|
