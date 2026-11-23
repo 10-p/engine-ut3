@@ -1,0 +1,109 @@
+# HDR display output
+
+Optional, and off unless a player turns it on (`[HDR] Enabled`, the Video page's HDR Output, or `-HDR` for one run).
+`Source/Engine/Inc/UT3HDR.h`, `Source/Engine/Src/UT3HDR.cpp`, `UT3PostFXHDR.cpp`; in the OpenGL renderer
+`Source/UT3GLDrv/Src/UT3GLPresent.cpp` and `UT3GLPresentVulkan.cpp`.
+
+- **Off switches.** `-DUT3_WITH_HDR=OFF` builds none of it (it needs `UT3_WITH_POSTFX`);
+  `-DUT3_WITH_VULKAN_PRESENT=OFF` builds it without the Vulkan presenter, for a platform that has no Vulkan. With
+  `[HDR] Enabled=False`, the default, a frame takes the path it always took: an 8-bit back buffer, OpenGL's own
+  window, no Vulkan library loaded, SDL's video driver as ever.
+- **No retail shader is changed**, and no script. The values are ini values; the menu entries are ini sections.
+
+## Settings
+
+`[HDR]` in the engine ini:
+
+| Key | Default | |
+|---|---|---|
+| `Enabled` | False | HDR output; takes effect at the next start (the kind of window depends on it) |
+| `MaxBrightness` | 1000 | the display's peak in nits: highlights are rolled off to it and nothing leaves brighter |
+| `PaperWhite` | 203 | nits of white in the menus and the HUD, and of a white wall in the scene |
+| `Output` | Auto | `HDR10`, `scRGB`, or `Preview` (the HDR frame on an SDR window, cut off at paper white); Auto takes what the display's surface offers, HDR10 first |
+| `RollOffStart`, `HighlightHue` | 1, 0.5 | tuning: where highlights begin to roll off to the peak, in multiples of paper white; how far a rolled off highlight keeps its hue (1) or goes towards white as a clipped one does (0) |
+
+There is no separate brightness for the HUD (it shares the frame's buffer, below), no black level and no wider
+gamut: the game's colours are BT.709's, carried in the HDR container.
+
+Console: `HDR <on> <max nits> <paper white nits>` (`-` keeps a value); alone it prints the line, how the frame
+leaves and, when that is not HDR, why. `HDR PATTERN 0|1` shows a calibration picture: on a dim field a box at the
+most a signal can say, which a display shows at its own peak, and in it a box at `MaxBrightness`; the setting is
+right when the inner box is just lost in the outer one. `HDR TUNE <roll-off start> <highlight hue>`;
+`HDR OUTPUT <name>`; `HDR DUMP [<frames from now>]` writes a frame's floating point pictures (below). `-HDR`,
+`-NOHDR` and `-HDROUTPUT=<name>` set a run without saving.
+
+Menu (Video page, `Engine/Config/BaseGame.ini`, Registry fields `HDR_Enabled`, `HDR_MaxBrightness`,
+`HDR_PaperWhite`): HDR Output, HDR Max Brightness (300 to 2000), HDR Paper White (80 to 400).
+
+## The frame while HDR is on
+
+1. **The back buffer is a floating point one** (`GL_RGBA16F`) and holds what it holds otherwise: colours encoded
+   with the display's gamma, 1.0 the paper white. Retail's passes after the post-processing (the HUD, the menus,
+   subtitles, movies) draw on it with their own shaders, unchanged, and look as they do in SDR.
+2. **Only the port's post-processing writes above 1.0.** Each tone mapper has an HDR function
+   (`PostFXToneMapHDR`, `Engine/Shaders/PostFXToneMap*.usf`): the same picture up to paper white, what is brighter
+   going on above it, rolled off to the peak. Legacy is retail's grading without its clamp; Natural's shoulder
+   ends at the peak. The uber pass (`UT3PostFXBlend.cpp`) draws with it whenever the frame is an HDR one, whatever
+   else `[PostFX]` says.
+3. **HDR is per render target**: only a game viewport's back buffer (`HDRIsOutputTarget`). Scene captures,
+   render-to-texture targets and the editor are drawn as ever.
+4. **When another effect or an upscale follows the uber pass** (motion blur, a screen percentage below 100), the
+   tone mapped frame stays in the floating point scene colour, linear; the copy to the view's target has a shader
+   of its own (`PostFXHDRCopyPixelShader.usf`, `PostFXFinishHDRViewTarget`) in place of retail's, which cuts off
+   at 1. That shader also rolls off a scene no uber pass drew (bloom and depth of field both off).
+5. **The Gamma setting** changes the picture as it does on an SDR display (the buffer is decoded with 2.2,
+   `HDR_DISPLAY_GAMMA`); the peak is corrected for it and stays at `MaxBrightness`.
+6. **The encode pass** (`DrawHDREncodeQuad`, plain GLSL in the renderer) shows the buffer: decoded, paper white at
+   its nits, nothing above the peak, then HDR10 (BT.2020 primaries, PQ, ten bits), scRGB (linear, 1.0 = 80 nits)
+   or a page's extended sRGB (the colours as they were up to the page's white, sRGB's curve carried on above). It
+   also fits the frame in the window and turns it over, once.
+7. Screen shots and `-dumpmovie` frames of an HDR frame are cut off at paper white.
+
+Known and not designed away: the HUD's additive elements no longer stop at 1.0 where they overlap, so two whites
+on top of each other are brighter than paper white.
+
+## How the frame reaches the display
+
+| Where | How | Needs |
+|---|---|---|
+| Linux, Wayland | a Vulkan swap chain with the HDR10 or scRGB colour space (`UT3GLPresentVulkan.cpp`) | a compositor with `wp_color_management_v1` and HDR on (KDE Plasma 6, GNOME 50, Sway 1.12); Mesa 25.1 or newer, or NVIDIA 595 or newer (610 advised) |
+| Linux, X11 | none, except where a Vulkan layer gives an X surface HDR (gamescope) | |
+| Windows | the same swap chain | HDR switched on in Windows |
+| a page | WebGL's `drawingBufferStorage(RGBA16F)` and `drawingBufferToneMapping({mode: "extended"})` | Chrome with "Experimental Web Platform features" on (156 has it so; no browser has it by default), and a display the browser calls HDR |
+| Android | not built: an EGL colour space presenter would go beside the Vulkan one (`FOpenGLHDRPresenter`) | |
+
+**The presenter.** OpenGL has no HDR window surface on Linux or Windows. The renderer stays OpenGL; with HDR output
+on, a probe before the first window (a hidden Vulkan window) looks for a device that shows the output on this
+display. When there is one, the game's window is made a Vulkan window, the OpenGL context stays with the renderer's
+hidden window, the encode pass draws into a texture, and the presenter copies its pixels to the swap chain's image
+(a read-back a frame). When there is none (no library, no device, no HDR colour space) the reason is logged and
+shown by `HDR`, and the run is on OpenGL's window and the video driver it would have had. The library is loaded
+through SDL (`SDL_Vulkan_LoadLibrary`); nothing of Vulkan is linked, and the headers are vendored
+(`Thirdparty/Vulkan-Headers`, `tools/dev/vendor-vulkan-headers.sh`).
+
+- On a Wayland desktop the presenter needs SDL's Wayland driver: it is asked for first when HDR output is on,
+  unless `SDL_VIDEODRIVER` names one.
+- A software Vulkan device (lavapipe) is taken only by name: `-VKDEVICE=<part of its name>`.
+- `-HDROUTPUT=Preview -VKPRESENT` runs the presenter on an SDR surface: everything but the HDR colour space, on
+  any display.
+- The swap chain follows the window's size and the vertical sync setting; with HDR10 it tells the display the
+  peak and the frame's light levels (`VK_EXT_hdr_metadata`).
+
+**A page.** The engine asks the page's main thread whether `WebGL2RenderingContext` has the two calls and whether
+`(dynamic-range: high)` matches (`-HDRFORCE` skips the display's answer), makes its context with an alpha channel
+(a browser gives a floating point drawing buffer to no other), and sets the drawing buffer when the context is made
+and again when a resize took it away. A page cannot learn the display's nits: 1.0 is the browser's SDR white, and
+`MaxBrightness / PaperWhite` is the headroom used. Presenting through a WebGPU canvas, which Chrome ships with HDR,
+is not possible from WebGL: `copyExternalImageToTexture` refuses a floating point WebGL canvas (measured in
+Chromium 148 and 156).
+
+## Checks
+
+- `HDR DUMP` writes `ScreenShots/HDRDump<n>-back.pfm` (the back buffer) and `-preview`, `-hdr10`, `-scrgb`,
+  `-extsrgb.pfm` (what the encode pass makes of it for each output). `tools/dev/hdrcheck.py <base>` checks every
+  encoding against the formulas, and with `--pattern` the calibration picture's nits.
+- With HDR off the pinned frame is the frame of a build without the feature; no Vulkan library is loaded.
+- `Output=Preview` shows the HDR pipeline on any display: below paper white the frame is the SDR frame.
+- On a desktop without an HDR display, `-HDR -VKDEVICE=llvmpipe` on a Wayland session with Mesa's software Vulkan
+  driver gives an HDR10 swap chain that the compositor maps to the display: with the peak and paper white at the
+  compositor's reference white the screen shows the SDR picture.

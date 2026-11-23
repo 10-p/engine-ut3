@@ -2794,3 +2794,25 @@ Held upright, play keeps the 90 degrees of horizontal field of view below 4:3 (A
 Tried and dropped: a full-size viewport with the scenes in a 5:4 region of it (the split-screen path of
 `UGameUISceneClient::GetViewportOrigin` and `GetViewportSize`). Widgets docked to the scene and the scene's own
 position took the region differently, and the main menu came apart.
+
+## HDR display output: what the platforms give an OpenGL renderer
+
+`docs/porting/analysis/hdr.md` describes what was built. What was found on the way:
+
+- OpenGL has no HDR window surface on Linux or Windows. Mesa's EGL on Wayland lists no BT.2020 or scRGB colour
+  space, NVIDIA's lists none either; Vulkan's window system integration has them (Mesa from 25.1; NVIDIA from the
+  595 drivers on Wayland, not in the 580 this machine runs). X11 has none. Hence a presenter beside the renderer.
+- The frame after the uber pass is drawn on by retail shaders that cannot change (the HUD, the menus, movies), so
+  the HDR back buffer keeps their convention, gamma encoded with 1.0 the paper white, and only the port's own
+  passes write above it. The 8-bit "LDR scene colour" is avoided altogether: an HDR frame that another effect
+  follows stays in the floating point scene colour, whose draw surface is a dedicated one.
+- Without an HDR display the chain was still checked end to end: Mesa's software Vulkan driver offers HDR10 on
+  KDE's Wayland session, KDE maps it to the SDR display, and with the peak and paper white at KDE's reference
+  white (200 nits) the composited screen is the SDR picture (the centre pixel the same, under 1% of the pixels
+  apart: the clipped highlights and one animated effect).
+- SDL 2.32 starts on X11 here unless asked; SDL's splash picture starts its video before the inis are read, so
+  with HDR output on the splash goes and video starts again on the Wayland driver.
+- A page: Chromium 156 has `drawingBufferToneMapping` behind its experimental features switch, 148 has not.
+  A WebGPU canvas, whose HDR Chrome ships, cannot be fed from WebGL: `copyExternalImageToTexture` throws for a
+  canvas, an OffscreenCanvas or an ImageBitmap of a floating point drawing buffer, on the main thread and in a
+  worker (148 and 156), and a `VideoFrame` of it copies right once and wrong after.

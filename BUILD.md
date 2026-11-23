@@ -505,11 +505,21 @@ the trees they make. `-NOSCRIPTPATCH` or `[ScriptPatches] Enabled=False` runs th
 one-line `HQBLOOM`, `MOTIONBLUR` and `TONEMAP` commands). OFF
 builds retail's post-processing only; at run time `[PostFX] Enabled=False` does the same.
 
+## HDR display output
+
+`UT3_WITH_HDR` (ON by default, needs `UT3_WITH_POSTFX`) builds HDR output, which is off until `[HDR] Enabled` is
+set: a floating point back buffer, tone mappers that draw to the display's peak, and an encode pass for HDR10,
+scRGB and a page's extended sRGB (`docs/porting/analysis/hdr.md`: the settings, the `HDR` console command, what
+each platform needs). `UT3_WITH_VULKAN_PRESENT` (ON; Linux and Windows) builds the presenter that shows the frame
+through a Vulkan swap chain, the only HDR window surface there: OFF for a platform without Vulkan. Nothing of
+Vulkan is linked; its library is loaded only when HDR output is on.
+
 ## Third-party sources
 
 `Thirdparty/` is built from source: zlib, libpng, lzopro, libogg, libvorbis, nvTriStrip, Zstandard's decoder, and
 the OpenAL 1.1 headers. `tools/dev/vendor-thirdparty.py` records where each came from (`tools/dev/vendor-zstd.sh`
-for Zstandard 1.5.7, `tools/dev/vendor-texencoders.sh` for the two texture encoders). FCollada 1.14 with its libxml2,
+for Zstandard 1.5.7, `tools/dev/vendor-texencoders.sh` for the two texture encoders). Khronos' Vulkan headers
+(`Thirdparty/Vulkan-Headers`, `tools/dev/vendor-vulkan-headers.sh`) are headers only, for the HDR presenter. FCollada 1.14 with its libxml2,
 for the editor builds, is the March 2007 drop's `External/FCollada-1.14` without its tests and samples, with the
 changes `docs/porting/LOG.md` lists ("COLLADA import and export"). The FaceFX SDK 1.74 (`Thirdparty/FaceFX`, every
 preset) and SpeedTreeRT 4.1 (`Thirdparty/SpeedTree`) are proprietary sources; each folder's README says where it
