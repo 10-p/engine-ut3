@@ -52,6 +52,12 @@ struct FHDRSettings
 	FLOAT	PaperWhite;
 	/** EHDRWantedOutput */
 	INT		Output;
+	/**
+	 * Tuning, ini and console only. Where the roll-off to the peak begins, in multiples of paper white; and how far
+	 * a rolled off highlight keeps its hue (1) or goes towards white as a clipped one does (0).
+	 */
+	FLOAT	RollOffStart;
+	FLOAT	HighlightHue;
 	/** A calibration picture in place of the frame: a box at the peak on a paper white field. Not saved. */
 	UBOOL	bPattern;
 };
@@ -92,6 +98,9 @@ UBOOL HDRIsOutputTarget( const class FRenderTarget* Target );
  */
 FLOAT HDRGetMaxOutput( FLOAT DisplayGamma );
 
+/** What a tone mapper's shader is given (PostFXHDRValues): the peak as above, the roll-off's start and the highlight hue. */
+FVector4 HDRGetShaderValues( FLOAT DisplayGamma );
+
 /** The gamma the encode pass decodes the buffer with: an SDR display's. */
 #define HDR_DISPLAY_GAMMA 2.2f
 
@@ -105,15 +114,15 @@ UBOOL HDRTakeDumpRequest( FString& OutBaseFilename );
 void HDRWriteFloatMap( const TCHAR* Filename, const FLOAT* Pixels, INT SizeX, INT SizeY );
 
 /**
- * Reads or writes one setting by its [HDR] key (Enabled, MaxBrightness, PaperWhite, Output as its number). A write
- * is clamped, applied and saved.
+ * Reads or writes one setting by its [HDR] key (Enabled, MaxBrightness, PaperWhite, Output as its number,
+ * RollOffStart, HighlightHue). A write is clamped, applied and saved.
  */
 UBOOL HDRGetValue( const TCHAR* Name, FLOAT& OutValue );
 UBOOL HDRSetValue( const TCHAR* Name, FLOAT Value );
 
 /**
  * Console: HDR [<on 0|1> [<max nits> [<paper white nits>]]] | HDR PATTERN 0|1 | HDR OUTPUT Auto|HDR10|scRGB|Preview
- * | HDR DUMP [<frames from now>]. Alone it says what is set, how the frame leaves and, when that is not HDR, why.
+ * | HDR TUNE [<roll-off start> [<highlight hue>]] | HDR DUMP [<frames from now>]. Alone it says what is set, how the frame leaves and, when that is not HDR, why.
  */
 UBOOL HDRExec( const TCHAR* Cmd, FOutputDevice& Ar );
 

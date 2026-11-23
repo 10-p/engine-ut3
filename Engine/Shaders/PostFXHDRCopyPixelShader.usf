@@ -1,0 +1,25 @@
+/*=============================================================================
+	PostFXHDRCopyPixelShader.usf: the scene colour to the view's render target for an HDR frame
+	(Source/Engine/Inc/UT3HDR.h, Source/Engine/Src/UT3PostFXHDR.cpp), where retail's GammaCorrectionPixelShader.usf
+	cuts off at 1: the view's colour scale and overlay, nothing above the display's peak, the display's gamma.
+=============================================================================*/
+
+#include "Common.usf"
+#include "PostFXToneMapCommon.usf"
+
+half3 ColorScale;
+half4 OverlayColor;
+half InverseGamma;
+/** x: 1: the colour is the scene as it was lit and is rolled off to the peak here; 0: a tone mapper has done it */
+float4 PostFXHDRCopyValues;
+
+void Main(
+	in float2 UV : TEXCOORD0,
+	out float4 OutColor : COLOR0
+	)
+{
+	half3 SceneColor = max(tex2D(SceneColorTexture,UV).rgb, 0);
+	SceneColor = lerp(SceneColor, PostFXRollOffToPeak(SceneColor), PostFXHDRCopyValues.x);
+	half3 LinearColor = lerp(SceneColor * ColorScale, OverlayColor.rgb, OverlayColor.a);
+	OutColor = float4(pow(clamp(LinearColor, 0, PostFXMaxOutput), InverseGamma), 1);
+}

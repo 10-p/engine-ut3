@@ -16,17 +16,21 @@
 #define NaturalVibrance				PostFXToneMapValues[1].z
 #define NaturalHueKeep				PostFXToneMapValues[1].w
 
-/** As it is below the knee, rolling off above it; the white point is shown as 1. */
-half3 NaturalShoulder(half3 X)
+/**
+ * As it is below the knee, rolling off above it; the white point is shown as Top: 1, or an HDR display's peak,
+ * for which the white point is as many times farther out.
+ */
+half3 NaturalShoulder(half3 X, half Top)
 {
 	half Knee = NaturalShoulderStart;
-	half White = max((NaturalWhitePoint - Knee) / (1 - Knee), 1);
-	half3 T = max(X - Knee, 0) / (1 - Knee);
+	half White = max((NaturalWhitePoint * Top - Knee) / (Top - Knee), 1);
+	half3 T = max(X - Knee, 0) / (Top - Knee);
 	half3 Rolled = T * (1 + T / (White * White)) / (1 + T);
-	return min(X, Knee) + (1 - Knee) * Rolled;
+	return min(X, Knee) + (Top - Knee) * Rolled;
 }
 
-half3 PostFXToneMap(half3 SceneColor)
+/** The look with its brightest value shown as Top. */
+half3 NaturalToneMap(half3 SceneColor, half Top)
 {
 	half3 Color = max(SceneColor, 0) * NaturalExposure;
 
@@ -37,9 +41,14 @@ half3 PostFXToneMap(half3 SceneColor)
 	// The roll-off: by brightness, which keeps a bright colour's hue, mixed with by channel, which lets the very
 	// brightest go towards white as film does.
 	half Brightness = PostFXLuminance(Color);
-	half3 ByBrightness = Color * (NaturalShoulder(Brightness).r / max(Brightness, 0.0001));
-	half3 ByChannel = NaturalShoulder(Color);
-	Color = saturate(lerp(ByChannel, ByBrightness, NaturalHueKeep));
+	half3 ByBrightness = Color * (NaturalShoulder(Brightness, Top).r / max(Brightness, 0.0001));
+	half3 ByChannel = NaturalShoulder(Color, Top);
+	Color = clamp(lerp(ByChannel, ByBrightness, NaturalHueKeep), 0, Top);
+
+	// What follows shapes the picture up to 1; a colour brighter than that (HDR) is shaped as its like at 1 and
+	// keeps its brightness.
+	half Above = max(max(Color.r, max(Color.g, Color.b)), 1);
+	Color /= Above;
 
 	// The map's midtones, in part.
 	Color = pow(Color, lerp(1, PostFXGradeMidTones.rgb, NaturalGradeAmount));
@@ -53,5 +62,15 @@ half3 PostFXToneMap(half3 SceneColor)
 	Color = lerp(Brightness, Color, 1 + NaturalVibrance * (1 - Saturation));
 	Color = lerp(Color, Brightness, PostFXGradeShadows.a * NaturalDesaturationAmount);
 
-	return saturate(Color);
+	return min(saturate(Color) * Above, Top);
+}
+
+half3 PostFXToneMap(half3 SceneColor)
+{
+	return NaturalToneMap(SceneColor, 1);
+}
+
+half3 PostFXToneMapHDR(half3 SceneColor)
+{
+	return NaturalToneMap(SceneColor, PostFXMaxOutput);
 }

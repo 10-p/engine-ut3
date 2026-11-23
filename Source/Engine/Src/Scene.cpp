@@ -150,7 +150,8 @@ FSceneView::FSceneView(
 	ColorScale(InColorScale),
 	HiddenPrimitives(InHiddenPrimitives),
 	LODDistanceFactor(InLODDistanceFactor),
-	bUseLDRSceneColor( FALSE )
+	bUseLDRSceneColor( FALSE ),
+	bPostFXToneMapped( FALSE )
 {
 	check(SizeX > 0.0f);
 	check(SizeY > 0.0f);

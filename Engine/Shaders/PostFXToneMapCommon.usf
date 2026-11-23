@@ -10,6 +10,13 @@
 	to show, 0 to 1 (the display's gamma is applied after it). It may read the frame's grading values below, which
 	follow the map's post-process volumes as they blend, and its own numbers, PostFXToneMapValues, in the order of
 	its row in GPostFXToneMappers (UT3PostFXBlend.cpp).
+
+	For an HDR display (Source/Engine/Inc/UT3HDR.h) it has a second function,
+
+		half3 PostFXToneMapHDR(half3 SceneColor)
+
+	which returns the same picture up to 1, the paper white, and lets what is brighter go on above it, up to
+	PostFXMaxOutput: the display's peak as a multiple of paper white.
 =============================================================================*/
 
 /** rgb: the frame's SceneShadows; a: its SceneDesaturation (0 to 1) */
@@ -20,6 +27,13 @@ float4 PostFXGradeInvHighLights;
 float4 PostFXGradeMidTones;
 /** the tone mapper's own numbers: value n is PostFXToneMapValues[n / 4][n % 4] */
 float4 PostFXToneMapValues[4];
+
+/**
+ * HDR output: x: the most a colour's channel may be (1: the frame is not HDR); y: where the roll-off to it begins;
+ * z: how far a rolled off colour keeps its hue (1) or goes towards white as a clipped one does (0)
+ */
+float4 PostFXHDRValues;
+#define PostFXMaxOutput PostFXHDRValues.x
 
 #define PostFXLuminanceWeights half3(0.3, 0.59, 0.11)
 
@@ -34,4 +48,27 @@ half3 PostFXRetailGrade(half3 SceneColor)
 	half3 Color = pow(saturate(SceneColor - PostFXGradeShadows.rgb) * PostFXGradeInvHighLights.rgb, PostFXGradeMidTones.rgb);
 	half Desaturation = PostFXGradeShadows.a;
 	return Color * (1 - Desaturation) + PostFXLuminance(Color) * Desaturation;
+}
+
+/** X as it is up to Start, then ever closer to Peak. */
+half PostFXRollOff(half X, half Start, half Peak)
+{
+	half Range = max(Peak - Start, 0.0001);
+	half T = max(X - Start, 0) / Range;
+	return min(X, Start) + Range * T / (1 + T);
+}
+
+/**
+ * A colour rolled off to the HDR peak: by its brightest channel, which keeps its hue, mixed with channel by
+ * channel, which lets the brightest colours go towards white.
+ */
+half3 PostFXRollOffToPeak(half3 Color)
+{
+	half Brightest = max(Color.r, max(Color.g, Color.b));
+	half3 ByBrightest = Color * (PostFXRollOff(Brightest, PostFXHDRValues.y, PostFXMaxOutput) / max(Brightest, 0.0001));
+	half3 ByChannel = half3(
+		PostFXRollOff(Color.r, PostFXHDRValues.y, PostFXMaxOutput),
+		PostFXRollOff(Color.g, PostFXHDRValues.y, PostFXMaxOutput),
+		PostFXRollOff(Color.b, PostFXHDRValues.y, PostFXMaxOutput));
+	return lerp(ByChannel, ByBrightest, PostFXHDRValues.z);
 }

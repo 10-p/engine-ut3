@@ -112,6 +112,15 @@ INT PostFXAdjustMotionBlur( FLOAT& MotionBlurAmount, FLOAT& MaxVelocity );
 /** Sets the motion blur pass's shaders for a sample count PostFXAdjustMotionBlur gave (rendering thread). */
 void PostFXSetMotionBlurShaders( const class FViewInfo& View, class FShader* VertexShader, INT NumSamples, UBOOL bFullMotionBlur, FLOAT MotionBlurAmount, FLOAT MaxVelocity );
 
+#if UT3_WITH_HDR
+/**
+ * For an HDR frame (UT3HDR.h): sets the shaders and draws FSceneRenderer::FinishRenderViewTarget's copy of the
+ * floating point scene colour to the view's render target without retail's cut at 1 (rendering thread).
+ * @return FALSE when the target's frame is not an HDR one: retail's copy draws
+ */
+UBOOL PostFXFinishHDRViewTarget( const class FViewInfo* View, const class FSceneViewFamily& ViewFamily, class FShader* VertexShader );
+#endif
+
 #endif // UT3_WITH_POSTFX
 
 #endif

@@ -4,7 +4,8 @@
 	Retail's uber pass blends the depth of field, adds its bloom, grades the picture and applies the gamma in one
 	pixel shader. This is that pass with a pixel shader of our own: the same depth of field, the soft bloom's five
 	levels added to the unclamped colour, then the tone mapper (which is given the frame's grading values, so a
-	map's volumes and fades keep their say), then the same gamma. One pixel shader is compiled per tone mapper.
+	map's volumes and fades keep their say), then the same gamma. One pixel shader is compiled per tone mapper,
+	and one more each for an HDR frame (UT3HDR.h), which the tone mapper's HDR function draws to the display's peak.
 =============================================================================*/
 
 #include "EnginePrivate.h"
@@ -12,6 +13,7 @@
 #include "SceneFilterRendering.h"
 #include "DOFAndBloomEffect.h"
 #include "UT3PostFXPrivate.h"
+#include "UT3HDR.h"
 
 #if UT3_WITH_POSTFX
 
@@ -68,6 +70,7 @@ public:
 		ToneMapValuesParameter.Bind(Initializer.ParameterMap,TEXT("PostFXToneMapValues"),TRUE);
 		GammaColorScaleAndInverseParameter.Bind(Initializer.ParameterMap,TEXT("GammaColorScaleAndInverse"),TRUE);
 		GammaOverlayColorParameter.Bind(Initializer.ParameterMap,TEXT("GammaOverlayColor"),TRUE);
+		HDRValuesParameter.Bind(Initializer.ParameterMap,TEXT("PostFXHDRValues"),TRUE);
 	}
 
 	virtual UBOOL Serialize(FArchive& Ar)
@@ -80,7 +83,7 @@ public:
 		}
 		Ar << BloomWeightsParameter << BloomUVScaleParameter;
 		Ar << GradeShadowsParameter << GradeInvHighLightsParameter << GradeMidTonesParameter << ToneMapValuesParameter;
-		Ar << GammaColorScaleAndInverseParameter << GammaOverlayColorParameter;
+		Ar << GammaColorScaleAndInverseParameter << GammaOverlayColorParameter << HDRValuesParameter;
 		return bShaderHasOutdatedParameters;
 	}
 
@@ -96,6 +99,7 @@ public:
 	FShaderParameter				ToneMapValuesParameter;
 	FShaderParameter				GammaColorScaleAndInverseParameter;
 	FShaderParameter				GammaOverlayColorParameter;
+	FShaderParameter				HDRValuesParameter;
 };
 
 /** The blend pixel shader with tone mapper number ToneMapper of GPostFXToneMappers. */
@@ -132,6 +136,58 @@ static FGlobalShaderType* GPostFXBlendShaderTypes[] =
 	&TPostFXBlendPixelShader<0>::StaticType,
 	&TPostFXBlendPixelShader<1>::StaticType,
 };
+
+#if UT3_WITH_HDR
+/** The blend pixel shader of an HDR frame with tone mapper number ToneMapper. */
+template<UINT ToneMapper>
+class TPostFXBlendHDRPixelShader : public FPostFXBlendPixelShaderBase
+{
+	DECLARE_SHADER_TYPE(TPostFXBlendHDRPixelShader,Global);
+public:
+
+	static UBOOL ShouldCache(EShaderPlatform Platform)
+	{
+		return Platform != SP_PCD3D_SM2;
+	}
+
+	static void ModifyCompilationEnvironment(EShaderPlatform Platform, FShaderCompilerEnvironment& OutEnvironment)
+	{
+		OutEnvironment.Definitions.Set(TEXT("POSTFX_TONEMAPPER"),*FString::Printf(TEXT("%u"),ToneMapper));
+		OutEnvironment.Definitions.Set(TEXT("POSTFX_HDR"),TEXT("1"));
+	}
+
+	TPostFXBlendHDRPixelShader() {}
+
+	TPostFXBlendHDRPixelShader(const ShaderMetaType::CompiledShaderInitializerType& Initializer)
+		:	FPostFXBlendPixelShaderBase(Initializer)
+	{
+	}
+};
+
+IMPLEMENT_SHADER_TYPE(template<>,TPostFXBlendHDRPixelShader<0>,TEXT("PostFXBlendPixelShader"),TEXT("Main"),SF_Pixel,0,0);
+IMPLEMENT_SHADER_TYPE(template<>,TPostFXBlendHDRPixelShader<1>,TEXT("PostFXBlendPixelShader"),TEXT("Main"),SF_Pixel,0,0);
+
+static FGlobalShaderType* GPostFXBlendHDRShaderTypes[] =
+{
+	&TPostFXBlendHDRPixelShader<0>::StaticType,
+	&TPostFXBlendHDRPixelShader<1>::StaticType,
+};
+
+/** Whether the HDR frame's blend shaders are in the global shader map. */
+static UBOOL PostFXBlendHDRShadersAvailable()
+{
+	static UBOOL bAvailable = FALSE;
+	if( !bAvailable && GRHIShaderPlatform != SP_PCD3D_SM2 )
+	{
+		bAvailable = TRUE;
+		for( INT Index = 0; Index < ARRAY_COUNT(GPostFXBlendHDRShaderTypes) && bAvailable; Index++ )
+		{
+			bAvailable = GetGlobalShaderMap()->HasShader( GPostFXBlendHDRShaderTypes[Index] );
+		}
+	}
+	return bAvailable;
+}
+#endif
 
 UBOOL PostFXShadersAvailable()
 {
@@ -227,8 +283,23 @@ public:
 
 		FLOAT DisplayGamma = View.Family->RenderTarget->GetDisplayGamma();
 
+		UBOOL bHDR = FALSE;
+		FVector4 HDRShaderValues( 1.0f, 1.0f, 0.0f, 0.0f );
+#if UT3_WITH_HDR
+		// An HDR frame (UT3HDR.h): the tone mapper's HDR function, to the display's peak.
+		if( View.Family->bResolveScene && HDRIsOutputTarget(View.Family->RenderTarget) && PostFXBlendHDRShadersAvailable() )
+		{
+			bHDR = TRUE;
+			HDRShaderValues = HDRGetShaderValues( DisplayGamma );
+		}
+#endif
+		// An HDR frame that another effect or an upscale follows stays in the scene colour, tone mapped and linear
+		// (the 8-bit LDR scene colour would cut it off at 1): the copy to the view's target gives it the gamma and
+		// the view's colour scale (PostFXFinishHDRViewTarget).
+		const UBOOL bHDRInSceneColor = bHDR && !(FinalEffectInGroup && !GSystemSettings.NeedsUpscale());
+
 		// if the scene wasn't meant to be resolved to LDR then continue rendering to HDR
-		if( !View.Family->bResolveScene )
+		if( !View.Family->bResolveScene || bHDRInSceneColor )
 		{
 			GSceneRenderTargets.BeginRenderingSceneColor();
 			DisplayGamma = 1.0f;
@@ -247,8 +318,17 @@ public:
 		}
 
 		TShaderMapRef<FDOFAndBloomBlendVertexShader> BlendVertexShader(GetGlobalShaderMap());
-		FPostFXBlendPixelShaderBase* BlendPixelShader = (FPostFXBlendPixelShaderBase*)GetGlobalShaderMap()->GetShader( GPostFXBlendShaderTypes[Settings.ToneMapper] );
+		FGlobalShaderType* BlendShaderType = GPostFXBlendShaderTypes[Settings.ToneMapper];
+#if UT3_WITH_HDR
+		if( bHDR )
+		{
+			BlendShaderType = GPostFXBlendHDRShaderTypes[Settings.ToneMapper];
+		}
+#endif
+		FPostFXBlendPixelShaderBase* BlendPixelShader = (FPostFXBlendPixelShaderBase*)GetGlobalShaderMap()->GetShader( BlendShaderType );
 		check(BlendPixelShader);
+
+		SetPixelShaderValue( BlendPixelShader->GetPixelShader(), BlendPixelShader->HDRValuesParameter, HDRShaderValues );
 
 		BlendPixelShader->DOFParameters.Set(
 			BlendPixelShader,
@@ -279,18 +359,21 @@ public:
 		// The gamma, as retail's shader takes it.
 		{
 			const FLOAT InvDisplayGamma = 1.f / Max<FLOAT>(DisplayGamma,KINDA_SMALL_NUMBER);
-			const FLOAT OneMinusOverlayBlend = 1.f - View.OverlayColor.A;
+			// (an HDR frame that stays in the scene colour gets its colour scale and overlay with the gamma, later)
+			const FLinearColor ColorScale = bHDRInSceneColor ? FLinearColor(1.f,1.f,1.f,1.f) : View.ColorScale;
+			const FLinearColor OverlayColor = bHDRInSceneColor ? FLinearColor(0.f,0.f,0.f,0.f) : View.OverlayColor;
+			const FLOAT OneMinusOverlayBlend = 1.f - OverlayColor.A;
 			FVector4 ColorScaleAndInverse;
-			ColorScaleAndInverse.X = Max<FLOAT>(View.ColorScale.R * OneMinusOverlayBlend, KINDA_SMALL_NUMBER);
-			ColorScaleAndInverse.Y = Max<FLOAT>(View.ColorScale.G * OneMinusOverlayBlend, KINDA_SMALL_NUMBER);
-			ColorScaleAndInverse.Z = Max<FLOAT>(View.ColorScale.B * OneMinusOverlayBlend, KINDA_SMALL_NUMBER);
+			ColorScaleAndInverse.X = Max<FLOAT>(ColorScale.R * OneMinusOverlayBlend, KINDA_SMALL_NUMBER);
+			ColorScaleAndInverse.Y = Max<FLOAT>(ColorScale.G * OneMinusOverlayBlend, KINDA_SMALL_NUMBER);
+			ColorScaleAndInverse.Z = Max<FLOAT>(ColorScale.B * OneMinusOverlayBlend, KINDA_SMALL_NUMBER);
 			ColorScaleAndInverse.W = InvDisplayGamma;
 			SetPixelShaderValue( BlendPixelShader->GetPixelShader(), BlendPixelShader->GammaColorScaleAndInverseParameter, ColorScaleAndInverse );
 			SetPixelShaderValue( BlendPixelShader->GetPixelShader(), BlendPixelShader->GammaOverlayColorParameter,
 				FVector4(
-					View.OverlayColor.R * View.OverlayColor.A / ColorScaleAndInverse.X,
-					View.OverlayColor.G * View.OverlayColor.A / ColorScaleAndInverse.Y,
-					View.OverlayColor.B * View.OverlayColor.A / ColorScaleAndInverse.Z,
+					OverlayColor.R * OverlayColor.A / ColorScaleAndInverse.X,
+					OverlayColor.G * OverlayColor.A / ColorScaleAndInverse.Y,
+					OverlayColor.B * OverlayColor.A / ColorScaleAndInverse.Z,
 					0.f ) );
 		}
 
@@ -323,7 +406,7 @@ public:
 		SetPixelShaderValues( BlendPixelShader->GetPixelShader(), BlendPixelShader->BloomWeightsParameter, BloomWeights, POSTFX_BLOOM_LEVELS );
 		SetPixelShaderValues( BlendPixelShader->GetPixelShader(), BlendPixelShader->BloomUVScaleParameter, BloomUVScale, POSTFX_BLOOM_LEVELS );
 
-		SetGlobalBoundShaderState( BlendBoundShaderStates[Settings.ToneMapper], GFilterVertexDeclaration.VertexDeclarationRHI, *BlendVertexShader, BlendPixelShader, sizeof(FFilterVertex));
+		SetGlobalBoundShaderState( BlendBoundShaderStates[bHDR ? 1 : 0][Settings.ToneMapper], GFilterVertexDeclaration.VertexDeclarationRHI, *BlendVertexShader, BlendPixelShader, sizeof(FFilterVertex));
 
 		if( FinalEffectInGroup
 			&& View.Family->bResolveScene
@@ -376,11 +459,22 @@ public:
 					)
 				);
 
+			if( bHDRInSceneColor )
+			{
+				// (the scene colour's alpha is the scene's depth, which the effects after this one read)
+				RHISetColorWriteMask( CW_RED|CW_GREEN|CW_BLUE );
+			}
+
 			DrawDenormalizedQuad(
 				View.RenderTargetX,View.RenderTargetY, View.RenderTargetSizeX,View.RenderTargetSizeY,
 				1,1, DownsampledSizeX,DownsampledSizeY,
 				BufferSizeX, BufferSizeY,
 				FilterBufferSizeX, FilterBufferSizeY);
+
+			if( bHDRInSceneColor )
+			{
+				RHISetColorWriteMask( CW_RED|CW_GREEN|CW_BLUE|CW_ALPHA );
+			}
 
 			FResolveParams ResolveParams;
 			ResolveParams.X1 = View.RenderTargetX;
@@ -388,7 +482,7 @@ public:
 			ResolveParams.X2 = View.RenderTargetX + View.RenderTargetSizeX;
 			ResolveParams.Y2 = View.RenderTargetY + View.RenderTargetSizeY;
 
-			if( View.Family->bResolveScene )
+			if( View.Family->bResolveScene && !bHDRInSceneColor )
 			{
 				GSceneRenderTargets.FinishRenderingSceneColorLDR(TRUE,ResolveParams);
 			}
@@ -398,8 +492,18 @@ public:
 			}
 		}
 
-		// From here on the scene colour is in an LDR surface.
-		View.bUseLDRSceneColor = TRUE;
+#if UT3_WITH_HDR
+		if( bHDRInSceneColor )
+		{
+			// The scene colour is still the floating point one, tone mapped.
+			View.bPostFXToneMapped = TRUE;
+		}
+		else
+#endif
+		{
+			// From here on the scene colour is in an LDR surface.
+			View.bUseLDRSceneColor = TRUE;
+		}
 
 		return TRUE;
 	}
@@ -416,15 +520,28 @@ protected:
 	/** the soft bloom's strength for this frame; 0: none is drawn */
 	FLOAT			SoftBloomScale;
 
-	static FGlobalBoundShaderState BlendBoundShaderStates[POSTFX_MAX_TONEMAPPERS];
+	/** [1]: of an HDR frame's shaders */
+	static FGlobalBoundShaderState BlendBoundShaderStates[2][POSTFX_MAX_TONEMAPPERS];
 };
 
-FGlobalBoundShaderState FPostFXUberSceneProxy::BlendBoundShaderStates[POSTFX_MAX_TONEMAPPERS];
+FGlobalBoundShaderState FPostFXUberSceneProxy::BlendBoundShaderStates[2][POSTFX_MAX_TONEMAPPERS];
 
 FPostProcessSceneProxy* PostFXCreateUberProxy( const UUberPostProcessEffect* Effect, const FPostProcessSettings* WorldSettings )
 {
-	const FPostFXSettings& Settings = PostFXGetSettings();
-	const UBOOL bWanted = Settings.bEnabled && (Settings.bSoftBloom || Settings.ToneMapper != 0 || Settings.bAlwaysBlend) && PostFXShadersAvailable();
+	FPostFXSettings Settings = PostFXGetSettings();
+	UBOOL bWanted = Settings.bEnabled && (Settings.bSoftBloom || Settings.ToneMapper != 0 || Settings.bAlwaysBlend) && PostFXShadersAvailable();
+#if UT3_WITH_HDR
+	// An HDR frame (UT3HDR.h) is drawn by this pass whatever else is set: retail's cuts every colour off at 1.
+	if( !bWanted && HDRIsActive() && PostFXShadersAvailable() )
+	{
+		if( !Settings.bEnabled )
+		{
+			Settings.bSoftBloom = FALSE;
+			Settings.ToneMapper = 0;
+		}
+		bWanted = TRUE;
+	}
+#endif
 
 	// The soft bloom's render targets are held only while it may draw.
 	static UBOOL bHoldsBloomTargets = FALSE;

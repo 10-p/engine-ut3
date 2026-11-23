@@ -1203,6 +1203,9 @@ public:
 	/** Whether the scene color is contained in the LDR surface */
 	UBOOL bUseLDRSceneColor;
 
+	/** HDR output (UT3HDR.h): the floating point scene colour holds the tone mapped frame, to be shown as it is. */
+	UBOOL bPostFXToneMapped;
+
 
 	/** Initialization constructor. */
 	FSceneView(

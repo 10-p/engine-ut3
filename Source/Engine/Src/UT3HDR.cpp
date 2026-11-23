@@ -47,6 +47,8 @@ static void LoadSettings()
 	GHDR.MaxBrightness = 1000.0f;
 	GHDR.PaperWhite = 203.0f;
 	GHDR.Output = HDRW_Auto;
+	GHDR.RollOffStart = 1.0f;
+	GHDR.HighlightHue = 0.5f;
 	GHDR.bPattern = FALSE;
 	if( GConfig )
 	{
@@ -54,6 +56,8 @@ static void LoadSettings()
 		GConfig->GetBool( GHDRSection, TEXT("Enabled"), GHDR.bEnabled, GEngineIni );
 		GConfig->GetFloat( GHDRSection, TEXT("MaxBrightness"), GHDR.MaxBrightness, GEngineIni );
 		GConfig->GetFloat( GHDRSection, TEXT("PaperWhite"), GHDR.PaperWhite, GEngineIni );
+		GConfig->GetFloat( GHDRSection, TEXT("RollOffStart"), GHDR.RollOffStart, GEngineIni );
+		GConfig->GetFloat( GHDRSection, TEXT("HighlightHue"), GHDR.HighlightHue, GEngineIni );
 		if( GConfig->GetString( GHDRSection, TEXT("Output"), OutputName, GEngineIni ) && FindWantedOutput( *OutputName ) != INDEX_NONE )
 		{
 			GHDR.Output = FindWantedOutput( *OutputName );
@@ -75,6 +79,8 @@ static void LoadSettings()
 	}
 	GHDR.MaxBrightness = Clamp( GHDR.MaxBrightness, GHDRMinBrightness, GHDRMaxBrightness );
 	GHDR.PaperWhite = Clamp( GHDR.PaperWhite, GHDRMinPaperWhite, GHDRMaxPaperWhite );
+	GHDR.RollOffStart = Clamp( GHDR.RollOffStart, 0.5f, 4.0f );
+	GHDR.HighlightHue = Clamp( GHDR.HighlightHue, 0.0f, 1.0f );
 	GHDRLoaded = TRUE;
 }
 
@@ -142,6 +148,13 @@ FLOAT HDRGetMaxOutput( FLOAT DisplayGamma )
 	return appPow( Peak, Max( DisplayGamma, 0.5f ) / HDR_DISPLAY_GAMMA );
 }
 
+FVector4 HDRGetShaderValues( FLOAT DisplayGamma )
+{
+	const FLOAT MaxOutput = HDRGetMaxOutput( DisplayGamma );
+	// (the roll-off begins below the peak, at paper white when the peak is no higher)
+	return FVector4( MaxOutput, Min( GHDR.RollOffStart, MaxOutput ), GHDR.HighlightHue, 0.0f );
+}
+
 UBOOL HDRTakeDumpRequest( FString& OutBaseFilename )
 {
 	if( !GHDRDumpRequest || GFrameCounter < GHDRDumpFrame )
@@ -201,6 +214,14 @@ UBOOL HDRGetValue( const TCHAR* Name, FLOAT& OutValue )
 	{
 		OutValue = Settings.Output;
 	}
+	else if( appStricmp( Name, TEXT("RollOffStart") ) == 0 )
+	{
+		OutValue = Settings.RollOffStart;
+	}
+	else if( appStricmp( Name, TEXT("HighlightHue") ) == 0 )
+	{
+		OutValue = Settings.HighlightHue;
+	}
 	else
 	{
 		return FALSE;
@@ -233,6 +254,22 @@ UBOOL HDRSetValue( const TCHAR* Name, FLOAT Value )
 		if( GConfig )
 		{
 			GConfig->SetFloat( GHDRSection, TEXT("PaperWhite"), GHDR.PaperWhite, GEngineIni );
+		}
+	}
+	else if( appStricmp( Name, TEXT("RollOffStart") ) == 0 )
+	{
+		GHDR.RollOffStart = Clamp( Value, 0.5f, 4.0f );
+		if( GConfig )
+		{
+			GConfig->SetFloat( GHDRSection, TEXT("RollOffStart"), GHDR.RollOffStart, GEngineIni );
+		}
+	}
+	else if( appStricmp( Name, TEXT("HighlightHue") ) == 0 )
+	{
+		GHDR.HighlightHue = Clamp( Value, 0.0f, 1.0f );
+		if( GConfig )
+		{
+			GConfig->SetFloat( GHDRSection, TEXT("HighlightHue"), GHDR.HighlightHue, GEngineIni );
 		}
 	}
 	else if( appStricmp( Name, TEXT("Output") ) == 0 )
@@ -294,6 +331,23 @@ UBOOL HDRExec( const TCHAR* Cmd, FOutputDevice& Ar )
 			HDRSetValue( TEXT("Output"), Output );
 			Ar.Logf( TEXT("HDR: output %s from the next start"), GHDRWantedNames[GHDR.Output] );
 		}
+		return TRUE;
+	}
+
+	if( ParseCommand( &Cmd, TEXT("TUNE") ) )
+	{
+		static const TCHAR* TuneNames[2] = { TEXT("RollOffStart"), TEXT("HighlightHue") };
+		FString TuneToken;
+		for( INT Index = 0; Index < ARRAY_COUNT(TuneNames) && ParseToken( Cmd, TuneToken, FALSE ); Index++ )
+		{
+			if( TuneToken != TEXT("-") && IsNumber( TuneToken ) )
+			{
+				HDRSetValue( TuneNames[Index], appAtof( *TuneToken ) );
+			}
+		}
+		Ar.Logf( TEXT("HDR TUNE %g %g"), GHDR.RollOffStart, GHDR.HighlightHue );
+		Ar.Logf( TEXT("  1. where highlights begin to roll off to the peak, in multiples of paper white (1)") );
+		Ar.Logf( TEXT("  2. how far a rolled off highlight keeps its hue: 1 all of it, 0 it goes towards white (0.5)") );
 		return TRUE;
 	}
 

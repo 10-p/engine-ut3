@@ -1,7 +1,8 @@
 /*=============================================================================
 	PostFXBlendPixelShader.usf: the uber pass of the port's post-processing (Source/Engine/Src/UT3PostFXBlend.cpp):
 	retail's depth of field blend, the soft bloom's levels added, the tone mapper POSTFX_TONEMAPPER names, and
-	retail's gamma.
+	retail's gamma. With POSTFX_HDR the frame is an HDR one (Source/Engine/Inc/UT3HDR.h): the tone mapper's HDR
+	function, and nothing cut off at 1.
 =============================================================================*/
 
 #include "Common.usf"
@@ -52,9 +53,17 @@ void Main(
 	SceneColor += tex2D(PostFXBloomLevel3, SceneUV * PostFXBloomUVScale[3].xy).rgb * PostFXBloomWeights[3].rgb;
 	SceneColor += tex2D(PostFXBloomLevel4, SceneUV * PostFXBloomUVScale[4].xy).rgb * PostFXBloomWeights[4].rgb;
 
+#if POSTFX_HDR
+	half3 ToneMapped = PostFXToneMapHDR(SceneColor);
+
+	// The view's overlay and colour scale, nothing above the display's peak, and the display's gamma.
+	half3 LinearColor = clamp((GammaOverlayColor.rgb + ToneMapped) * GammaColorScaleAndInverse.rgb, 0, PostFXMaxOutput);
+	OutColor = float4(pow(LinearColor, GammaColorScaleAndInverse.a), 0.f);
+#else
 	half3 ToneMapped = PostFXToneMap(SceneColor);
 
 	// The view's overlay and colour scale, and the display's gamma.
 	half3 LinearColor = (GammaOverlayColor.rgb + ToneMapped) * GammaColorScaleAndInverse.rgb;
 	OutColor = float4(pow(saturate(LinearColor), GammaColorScaleAndInverse.a), 0.f);
+#endif
 }

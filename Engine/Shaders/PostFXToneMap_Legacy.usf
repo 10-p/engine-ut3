@@ -6,3 +6,12 @@ half3 PostFXToneMap(half3 SceneColor)
 {
 	return PostFXRetailGrade(SceneColor);
 }
+
+/** Retail's grading without its clamp: what it cut off at 1 keeps its colour and goes on above paper white. */
+half3 PostFXToneMapHDR(half3 SceneColor)
+{
+	half3 Color = pow(max(SceneColor - PostFXGradeShadows.rgb, 0) * PostFXGradeInvHighLights.rgb, PostFXGradeMidTones.rgb);
+	half Desaturation = PostFXGradeShadows.a;
+	Color = Color * (1 - Desaturation) + PostFXLuminance(Color) * Desaturation;
+	return PostFXRollOffToPeak(Color);
+}

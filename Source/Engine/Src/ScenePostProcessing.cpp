@@ -6,6 +6,7 @@
 #include "EnginePrivate.h"
 #include "ScenePrivate.h"
 #include "SceneFilterRendering.h"
+#include "UT3PostFX.h"
 
 /** Encapsulates the gamma correction pixel shader. */
 class FGammaCorrectionPixelShader : public FGlobalShader
@@ -126,6 +127,13 @@ void FSceneRenderer::FinishRenderViewTarget(const FViewInfo* View)
 	RHISetDepthState(TStaticDepthState<FALSE,CF_Always>::GetRHI());
 
 	TShaderMapRef<FGammaCorrectionVertexShader> VertexShader(GetGlobalShaderMap());
+#if UT3_WITH_HDR
+	// an HDR frame's scene colour is copied without the cut at 1 (UT3HDR.h)
+	if( !View->bUseLDRSceneColor && PostFXFinishHDRViewTarget( View, ViewFamily, *VertexShader ) )
+	{
+		return;
+	}
+#endif
 	TShaderMapRef<FGammaCorrectionPixelShader> PixelShader(GetGlobalShaderMap());
 
 	SetGlobalBoundShaderState( PostProcessBoundShaderState, GFilterVertexDeclaration.VertexDeclarationRHI, *VertexShader, *PixelShader, sizeof(FFilterVertex));
