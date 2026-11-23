@@ -501,7 +501,8 @@ the trees they make. `-NOSCRIPTPATCH` or `[ScriptPatches] Enabled=False` runs th
 ## Experimental post-processing
 
 `UT3_WITH_POSTFX` (ON by default) builds the port's soft bloom, motion blur strength and samples and tone mappers
-(`docs/porting/analysis/postfx.md`: what they are, every `[PostFX]` setting, the `postfx` console command). OFF
+(`docs/porting/analysis/postfx.md`: what they are, every `[PostFX]` setting, the `postfx` console command and the
+one-line `HQBLOOM`, `MOTIONBLUR` and `TONEMAP` commands). OFF
 builds retail's post-processing only; at run time `[PostFX] Enabled=False` does the same.
 
 ## Third-party sources

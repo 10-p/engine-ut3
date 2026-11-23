@@ -389,8 +389,248 @@ void PostFXGetValueNames( TArray<FString>& OutNames )
 	}
 }
 
+/*-----------------------------------------------------------------------------
+	One-line commands, one per feature: HQBLOOM, MOTIONBLUR, TONEMAP. Each takes its feature's values in order ("-"
+	keeps a value, values left out are kept), saves them as POSTFX SET does and prints the line that gives what is
+	now set. Alone, a command also says what each value is; "<command> DEFAULT" puts the values (not the switch)
+	back to their defaults.
+-----------------------------------------------------------------------------*/
+
+/** GSystemSettings' MotionBlur switch (the Settings menu's Motion Blur), which the MOTIONBLUR line starts with. */
+static const TCHAR* GPostFXSystemMotionBlur = TEXT("MotionBlur");
+
+/** One value of a line: the [PostFX] key and the factor from the key's value to the command's number (100: percent). */
+struct FPostFXLineValue
+{
+	const TCHAR*	Name;
+	FLOAT			Scale;
+	const TCHAR*	What;
+};
+
+static const FPostFXLineValue GPostFXBloomLine[] =
+{
+	{ TEXT("SoftBloom"),				1.0f,	TEXT("1 the soft bloom, 0 the game's own bloom") },
+	{ TEXT("BloomStrength"),			1.0f,	TEXT("strength, a factor: 1 is the default, 0 no glow") },
+	{ TEXT("BloomThreshold"),			100.0f,	TEXT("threshold in percent of white: how bright a pixel must be to glow") },
+	{ TEXT("BloomRadius"),				100.0f,	TEXT("radius in percent: 0 a tight glow, 100 a wide haze") },
+	{ TEXT("BloomKnee"),				100.0f,	TEXT("knee in percent of white: how far above the threshold the glow fades in") },
+	{ TEXT("BloomMapScaleInfluence"),	100.0f,	TEXT("map influence in percent: how much a map's own bloom amount scales the glow") },
+};
+
+static const FPostFXLineValue GPostFXMotionBlurLine[] =
+{
+	{ GPostFXSystemMotionBlur,			1.0f,	TEXT("1 motion blur on, 0 off (the Settings menu's Motion Blur)") },
+	{ TEXT("MotionBlurStrength"),		1.0f,	TEXT("strength 0-10: 5 the game's own, higher blurs slower movement, 0 none") },
+	{ TEXT("MotionBlurSamples"),		1.0f,	TEXT("samples 4, 8, 12 or 16: more is smoother and costs more") },
+};
+
+/** The tone mapper TONEMAP chose: POSTFX SET ToneMapper (the Post Processing list's script) leaves it until TONEMAP MENU. */
+static INT GPostFXToneMapperHeld = INDEX_NONE;
+
+static FLOAT LineGet( const FPostFXLineValue& Value )
+{
+	FLOAT Result = 0.0f;
+	if( Value.Name == GPostFXSystemMotionBlur )
+	{
+		Result = GSystemSettings.bAllowMotionBlur ? 1.0f : 0.0f;
+	}
+	else
+	{
+		PostFXGetValue( Value.Name, Result );
+	}
+	return Result * Value.Scale;
+}
+
+static void LineSet( const FPostFXLineValue& Value, FLOAT Number )
+{
+	if( Value.Name == GPostFXSystemMotionBlur )
+	{
+		// as the Settings menu applies it: the scene's velocity buffer comes and goes with it
+		FSystemSettingsData NewSettings = (const FSystemSettingsData&)GSystemSettings;
+		NewSettings.bAllowMotionBlur = Number >= 0.5f;
+		if( NewSettings.bAllowMotionBlur != GSystemSettings.bAllowMotionBlur )
+		{
+			GSystemSettings.ApplyNewSettings( NewSettings, TRUE );
+		}
+	}
+	else
+	{
+		PostFXSetValue( Value.Name, Number / Value.Scale );
+	}
+}
+
+static FLOAT LineDefault( const FPostFXLineValue& Value )
+{
+	const FPostFXValueDesc* Desc = FindValue( Value.Name );
+	return Desc ? Desc->Default * Value.Scale : 0.0f;
+}
+
+static UBOOL IsNumber( const FString& Token )
+{
+	return Token.Len() && ( appIsDigit( Token[0] ) || ( Token.Len() > 1 && ( Token[0] == '-' || Token[0] == '+' || Token[0] == '.' ) ) );
+}
+
+static FString FormatNumber( FLOAT Number )
+{
+	// (rounded to what a slider or a person would type: 0.8 * 100 prints 80, not 80.0000038)
+	return FString::Printf( TEXT("%g"), appRound( Number * 1000.0f ) / 1000.0f );
+}
+
+static void LineCommand( const TCHAR* Command, const FPostFXLineValue* Values, INT NumValues, const TCHAR* Cmd, FOutputDevice& Ar )
+{
+	while( *Cmd == ' ' || *Cmd == '\t' )
+	{
+		Cmd++;
+	}
+	const UBOOL bAlone = *Cmd == 0;
+	if( ParseCommand( &Cmd, TEXT("DEFAULT") ) )
+	{
+		for( INT Index = 1; Index < NumValues; Index++ )
+		{
+			LineSet( Values[Index], LineDefault( Values[Index] ) );
+		}
+	}
+	else
+	{
+		FString Token;
+		for( INT Index = 0; Index < NumValues && ParseToken( Cmd, Token, FALSE ); Index++ )
+		{
+			if( Token == TEXT("-") )
+			{
+				continue;
+			}
+			if( !IsNumber( Token ) )
+			{
+				Ar.Logf( TEXT("%s: '%s' is not a number; the values after it are not set"), Command, *Token );
+				break;
+			}
+			LineSet( Values[Index], appAtof( *Token ) );
+		}
+	}
+	FString Line = Command;
+	for( INT Index = 0; Index < NumValues; Index++ )
+	{
+		Line += TEXT(" ");
+		Line += FormatNumber( LineGet( Values[Index] ) );
+	}
+	Ar.Logf( TEXT("%s"), *Line );
+	if( bAlone )
+	{
+		for( INT Index = 0; Index < NumValues; Index++ )
+		{
+			Ar.Logf( Index ? TEXT("  %i. %s (default %s)") : TEXT("  %i. %s"), Index + 1, Values[Index].What, *FormatNumber( LineDefault( Values[Index] ) ) );
+		}
+		Ar.Logf( TEXT("  '-' keeps a value; %s DEFAULT puts the values after the first back"), Command );
+	}
+	if( !GPostFX.bEnabled )
+	{
+		Ar.Logf( TEXT("  (the post-processing is off: POSTFX ENABLE 1)") );
+	}
+}
+
+static FString ToneMapLine()
+{
+	const FPostFXToneMapper& Mapper = GPostFXToneMappers[GPostFX.ToneMapper];
+	FString Line = FString::Printf( TEXT("TONEMAP %s"), Mapper.Name );
+	for( INT Index = 0; Index < Mapper.NumValues; Index++ )
+	{
+		Line += TEXT(" ");
+		Line += FormatNumber( GPostFX.ToneMapValues[GPostFX.ToneMapper][Index] );
+	}
+	return Line;
+}
+
+static void ToneMapCommand( const TCHAR* Cmd, FOutputDevice& Ar )
+{
+	if( ParseCommand( &Cmd, TEXT("MENU") ) )
+	{
+		GPostFXToneMapperHeld = INDEX_NONE;
+		Ar.Logf( TEXT("TONEMAP: the Post Processing list chooses the tone mapper again, from the next map or when the Settings are applied") );
+		return;
+	}
+	FString Name;
+	const UBOOL bAlone = !ParseToken( Cmd, Name, FALSE );
+	if( !bAlone )
+	{
+		const INT ToneMapper = appIsDigit( Name[0] ) ? appAtoi( *Name ) : FindToneMapper( *Name );
+		if( ToneMapper < 0 || ToneMapper >= GPostFXNumToneMappers )
+		{
+			Ar.Logf( TEXT("TONEMAP: no tone mapper '%s'"), *Name );
+		}
+		else
+		{
+			PostFXSetValue( TEXT("ToneMapper"), ToneMapper );
+			GPostFXToneMapperHeld = ToneMapper;
+			const FPostFXToneMapper& Mapper = GPostFXToneMappers[ToneMapper];
+			const UBOOL bDefault = ParseCommand( &Cmd, TEXT("DEFAULT") );
+			FString Token;
+			for( INT Index = 0; Index < Mapper.NumValues && ( bDefault || ParseToken( Cmd, Token, FALSE ) ); Index++ )
+			{
+				const FString Key = FString::Printf( TEXT("%s.%s"), Mapper.Name, Mapper.Values[Index].Name );
+				if( bDefault )
+				{
+					PostFXSetValue( *Key, Mapper.Values[Index].Default );
+				}
+				else if( Token != TEXT("-") )
+				{
+					if( !IsNumber( Token ) )
+					{
+						Ar.Logf( TEXT("TONEMAP: '%s' is not a number; the values after it are not set"), *Token );
+						break;
+					}
+					PostFXSetValue( *Key, appAtof( *Token ) );
+				}
+			}
+		}
+	}
+	Ar.Logf( TEXT("%s"), *ToneMapLine() );
+	if( bAlone )
+	{
+		for( INT ToneMapper = 0; ToneMapper < GPostFXNumToneMappers; ToneMapper++ )
+		{
+			const FPostFXToneMapper& Mapper = GPostFXToneMappers[ToneMapper];
+			FString Names, Defaults;
+			for( INT Index = 0; Index < Mapper.NumValues; Index++ )
+			{
+				Names += FString::Printf( TEXT(" %s"), Mapper.Values[Index].Name );
+				Defaults += TEXT(" ");
+				Defaults += FormatNumber( Mapper.Values[Index].Default );
+			}
+			Ar.Logf( TEXT("  %i. %s%s%s%s"), ToneMapper, Mapper.Name, *Names, Mapper.NumValues ? TEXT(", defaults") : TEXT(" (the game's own tone curve, no values)"), *Defaults );
+		}
+		Ar.Logf( TEXT("  TONEMAP <name or number> [values in that order, '-' keeps one | DEFAULT]; TONEMAP MENU hands the choice back to the Post Processing list") );
+		Ar.Logf( TEXT("  POSTFX DUMP shows each value's range") );
+	}
+	if( GPostFXToneMapperHeld != INDEX_NONE )
+	{
+		Ar.Logf( TEXT("  (held by TONEMAP: the Post Processing list does not change it until TONEMAP MENU)") );
+	}
+	if( !GPostFX.bEnabled )
+	{
+		Ar.Logf( TEXT("  (the post-processing is off: POSTFX ENABLE 1)") );
+	}
+}
+
 UBOOL PostFXExec( const TCHAR* Cmd, FOutputDevice& Ar )
 {
+	if( ParseCommand( &Cmd, TEXT("HQBLOOM") ) )
+	{
+		EnsureLoaded();
+		LineCommand( TEXT("HQBLOOM"), GPostFXBloomLine, ARRAY_COUNT(GPostFXBloomLine), Cmd, Ar );
+		return TRUE;
+	}
+	if( ParseCommand( &Cmd, TEXT("MOTIONBLUR") ) )
+	{
+		EnsureLoaded();
+		LineCommand( TEXT("MOTIONBLUR"), GPostFXMotionBlurLine, ARRAY_COUNT(GPostFXMotionBlurLine), Cmd, Ar );
+		return TRUE;
+	}
+	if( ParseCommand( &Cmd, TEXT("TONEMAP") ) )
+	{
+		EnsureLoaded();
+		ToneMapCommand( Cmd, Ar );
+		return TRUE;
+	}
 	if( !ParseCommand( &Cmd, TEXT("POSTFX") ) )
 	{
 		return FALSE;
@@ -401,7 +641,11 @@ UBOOL PostFXExec( const TCHAR* Cmd, FOutputDevice& Ar )
 		const FString Name = ParseToken( Cmd, FALSE );
 		const FString Value = ParseToken( Cmd, FALSE );
 		FString NewValue;
-		if( Name.Len() && Value.Len() && PostFXSetValueString( *Name, *Value ) && PostFXGetValueString( *Name, NewValue ) )
+		if( GPostFXToneMapperHeld != INDEX_NONE && appStricmp( *Name, TEXT("ToneMapper") ) == 0 )
+		{
+			Ar.Logf( TEXT("PostFX: ToneMapper stays %s, held by TONEMAP (TONEMAP MENU hands it back)"), GPostFXToneMappers[GPostFX.ToneMapper].Name );
+		}
+		else if( Name.Len() && Value.Len() && PostFXSetValueString( *Name, *Value ) && PostFXGetValueString( *Name, NewValue ) )
 		{
 			Ar.Logf( TEXT("PostFX: %s = %s"), *Name, *NewValue );
 		}

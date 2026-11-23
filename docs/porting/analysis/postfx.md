@@ -99,6 +99,20 @@ is absent has its default. `-ini:Engine:[PostFX]:<Key>=<Value>` sets one for a r
 Console: `postfx` lists every setting; `postfx set <name> <value>` changes one (a tone mapper's own:
 `postfx set Natural.Exposure 1.2`), applied to the next frame and saved; `postfx reset`; `postfx enable 0|1`.
 
+**One line per feature**, for comparing by eye in a match. Each command takes its feature's values in order; `-`
+keeps a value and values left out are kept; the values are saved as `postfx set` saves them. Each prints the line
+that gives what is now set (copy it to come back to it); alone, a command also lists what each value is and its
+default; `<command> DEFAULT` puts the values after the first back to their defaults.
+
+| Command | Values |
+|---|---|
+| `HQBLOOM <on> <strength> <threshold> <radius> <knee> <map influence>` | 1 the soft bloom, 0 the game's own; strength a factor (1); threshold, radius, knee and map influence in percent (80, 40, 40, 100). `HQBLOOM 1 0.5 200 50`: half the glow, from twice white, a little wider |
+| `MOTIONBLUR <on> <strength> <samples>` | 1/0 is the Settings menu's Motion Blur (applied as the menu applies it); strength 0-10 (5); samples 4, 8, 12 or 16 (8) |
+| `TONEMAP <name or number> <values>` | the tone mapper and its own values in the table's order, in their own units: `TONEMAP Natural 1.2 - 0.7`. `TONEMAP` alone lists the tone mappers and their values |
+
+`TONEMAP` holds its choice: the Post Processing list's script (`postfx set ToneMapper`, at every map and when the
+Settings are applied) leaves it until `TONEMAP MENU`. The hold lasts until the game ends; the choice itself is saved.
+
 **Tuning aid:** `postfx play <file> [<frames>]` shows each line of a text file (`<name>=<value> <name>=<value> ...`,
 an empty line changes nothing) for `<frames>` frames (30) and takes a screen shot of each line's last frame
 (`ScreenShots/PostFXPlay<line>-*.bmp`); nothing a line sets is saved. With `-benchmark` a line lasts a game second,
