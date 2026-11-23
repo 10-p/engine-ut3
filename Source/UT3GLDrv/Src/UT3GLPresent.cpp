@@ -7,6 +7,9 @@
 	browser's SDR white) or, for looking at an HDR frame on an SDR window, the colours cut off at paper white.
 =============================================================================*/
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>			// (before the engine's headers: they define clock() as a macro)
+#endif
 #include "UT3GLDrvPrivate.h"
 
 #if UT3_WITH_HDR
@@ -87,11 +90,65 @@ void FOpenGLDynamicRHI::InitHDROutput()
 		{
 			HDRSetOutput( HDRO_None, *Reason );
 		}
+#elif PLATFORM_WEB
+		// A page (experimental): WebGL's own HDR drawing buffer, where the browser has it and the display is an
+		// HDR one. Asked of the page's main thread: a worker has no media queries. (-HDRFORCE: whatever the
+		// display says.)
+		const INT Support = MAIN_THREAD_EM_ASM_INT({
+			if( typeof WebGL2RenderingContext === 'undefined'
+				|| !('drawingBufferStorage' in WebGL2RenderingContext.prototype)
+				|| !('drawingBufferToneMapping' in WebGL2RenderingContext.prototype) )
+			{
+				return 0;
+			}
+			return (typeof matchMedia === 'function' && matchMedia('(dynamic-range: high)').matches) ? 2 : 1;
+		});
+		if( Support == 0 )
+		{
+			HDRSetOutput( HDRO_None, TEXT("this browser's WebGL has no HDR drawing buffer (Chrome has it with its experimental web platform features on)") );
+		}
+		else if( Support == 1 && !ParseParam(appCmdLine(),TEXT("HDRFORCE")) )
+		{
+			HDRSetOutput( HDRO_None, TEXT("the browser says the display is not an HDR one, or has HDR off") );
+		}
+		else
+		{
+			HDRSetOutput( HDRO_ExtendedSRGB, TEXT("the page's canvas, WebGL's HDR drawing buffer") );
+		}
 #else
 		HDRSetOutput( HDRO_None, TEXT("this build has no way to show an HDR frame") );
 #endif
 	}
 }
+
+#if PLATFORM_WEB
+UBOOL FOpenGLDynamicRHI::SetPageHDRDrawingBuffer()
+{
+	return EM_ASM_INT({
+		var gl = GL.currentContext && GL.currentContext.GLctx;
+		if( !gl || !gl.drawingBufferStorage || !gl.drawingBufferToneMapping )
+		{
+			return 0;
+		}
+		if( gl.drawingBufferFormat !== gl.RGBA16F )
+		{
+			try
+			{
+				gl.getExtension('EXT_color_buffer_float');
+				gl.drawingBufferStorage(gl.RGBA16F, gl.drawingBufferWidth, gl.drawingBufferHeight);
+				gl.drawingBufferToneMapping({ mode: 'extended' });
+			}
+			catch( e )
+			{
+				return 0;
+			}
+			// (a call the context refuses leaves an error behind, which is the answer and not the engine's to find)
+			while( gl.getError() !== gl.NO_ERROR ) {}
+		}
+		return gl.drawingBufferFormat === gl.RGBA16F ? 1 : 0;
+	}) != 0;
+}
+#endif
 
 void FOpenGLDynamicRHI::PresentHDRFrame(FOpenGLViewport* Viewport,UINT SourceSizeX,UINT SourceSizeY)
 {

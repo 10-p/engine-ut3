@@ -30,6 +30,7 @@
 //                       a window dragged by its corner) | canvas (the canvas's box and what the engine draws at)
 //   UT3_BOOT_BROWSER   headed-gl: a window on display :0 (UT3_BOOT_DISPLAY) with ANGLE's OpenGL backend, not the
 //                      headless Vulkan one
+//   UT3_BOOT_EXECUTABLE   another Chromium's program in place of Playwright's own (the system's newer one)
 //   UT3_BOOT_CHROME_ARGS  more browser switches, divided by spaces
 //   UT3_BOOT_ENGINE    a folder holding SDLLaunch.js and SDLLaunch.wasm (or the editor's SDLLaunch-editor.*) to run
 //                      in place of the root's (another build tree's web folder: for comparing builds)
@@ -181,6 +182,7 @@ async function waitForServer(url, ms) {
     launchArgs = launchArgs.concat((process.env.UT3_BOOT_CHROME_ARGS || '').split(' ').filter(Boolean));
     const context = await chromium.launchPersistentContext(profileDir, {
         headless: false, // the GPU args carry --headless=new
+        ...(process.env.UT3_BOOT_EXECUTABLE ? { executablePath: process.env.UT3_BOOT_EXECUTABLE } : {}),
         args: [...launchArgs, '--mute-audio'], // muting is on the output stream only: the audio graph runs
         viewport: { width: VIEW_W, height: VIEW_H },
         deviceScaleFactor: DPR,

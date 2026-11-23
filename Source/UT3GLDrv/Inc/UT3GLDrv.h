@@ -846,6 +846,14 @@ public:
 	void DumpHDRFrame(UINT SourceSizeX,UINT SourceSizeY);
 	/** Draws the viewport's frame encoded and gives it to the presenter. */
 	void PresentHDRFrame(FOpenGLViewport* Viewport,UINT SourceSizeX,UINT SourceSizeY);
+#if PLATFORM_WEB
+	/**
+	 * A page: gives the canvas WebGL's HDR drawing buffer (floating point, values above 1 shown brighter than the
+	 * page's white) when it has not got it already.
+	 * @return whether the canvas has it
+	 */
+	UBOOL SetPageHDRDrawingBuffer();
+#endif
 
 	/** What shows the frame when OpenGL's own window cannot; NULL: OpenGL's window does. */
 	FOpenGLHDRPresenter* HDRPresenter;

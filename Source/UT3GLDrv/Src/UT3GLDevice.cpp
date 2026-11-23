@@ -561,6 +561,13 @@ void FOpenGLDynamicRHI::InitContext()
 	FString FirstToken;
 	const UBOOL bViewsShareCanvas = ParseToken(CommandLine,FirstToken,FALSE) && appStricmp(*FirstToken,TEXT("editor")) == 0;
 	Attributes.alpha = bViewsShareCanvas ? 1 : 0;
+#if UT3_WITH_HDR
+	// (a browser gives a floating point drawing buffer, an HDR frame's, only to a canvas with an alpha channel)
+	if( HDRGetOutput() == HDRO_ExtendedSRGB )
+	{
+		Attributes.alpha = 1;
+	}
+#endif
 	Attributes.depth = 0;
 	Attributes.stencil = 0;
 	Attributes.antialias = 0;
@@ -573,6 +580,20 @@ void FOpenGLDynamicRHI::InitContext()
 	}
 	emscripten_webgl_make_context_current(GWebGLContext);
 	Context = (SDL_GLContext)(PTRINT)GWebGLContext;
+#if UT3_WITH_HDR
+	if( HDRGetOutput() == HDRO_ExtendedSRGB )
+	{
+		if( SetPageHDRDrawingBuffer() )
+		{
+			debugf(NAME_Init,TEXT("HDR: the page's canvas has a floating point drawing buffer, shown beyond the page's white"));
+		}
+		else
+		{
+			// (the frame stays an HDR one, shown cut off at the page's white: the canvas has its alpha channel now)
+			HDRSetOutput( HDRO_Preview, TEXT("the browser gave the canvas no HDR drawing buffer") );
+		}
+	}
+#endif
 #else
 	DeviceWindow = SDL_CreateWindow("",0,0,16,16,SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
 	Context = DeviceWindow ? SDL_GL_CreateContext(DeviceWindow) : NULL;
@@ -1089,6 +1110,13 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 			OpenGLCheckError(TEXT("PresentHDRFrame"));
 			bPresent = FALSE;
 		}
+	}
+#endif
+#if UT3_WITH_HDR && PLATFORM_WEB
+	if( bPresent && BackBuffer && HDRGetOutput() == HDRO_ExtendedSRGB )
+	{
+		// (a canvas that was sized again may have its plain drawing buffer back)
+		SetPageHDRDrawingBuffer();
 	}
 #endif
 	if( bPresent && BackBuffer )
