@@ -265,13 +265,18 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 		SDL_setenv("SDL_VIDEODRIVER","x11",1);
 	}
 #endif
+	GOpenGLES2 = bES2Session;
+	GOpenGLES = PLATFORM_WEB || GOpenGLES2 || ParseParam(appCmdLine(),TEXT("gles"));
+#if UT3_WITH_HDR
+	// HDR output (UT3HDR.h): how the frame leaves is settled before the first window is made, and with it which of
+	// SDL's video drivers this run is on.
+	InitHDROutput();
+#endif
 	// The windows of this run are OpenGL windows; the context is made with the first of them.
 	if( SDL_InitSubSystem(SDL_INIT_VIDEO) != 0 )
 	{
 		appErrorf(TEXT("SDL cannot open a display for the OpenGL renderer (%s). -nullrhi runs without one."),UTF8_TO_TCHAR(SDL_GetError()));
 	}
-	GOpenGLES2 = bES2Session;
-	GOpenGLES = PLATFORM_WEB || GOpenGLES2 || ParseParam(appCmdLine(),TEXT("gles"));
 #if !PLATFORM_WEB
 	if( GOpenGLES )
 	{
@@ -290,10 +295,13 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,0);
 	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,0);
 	GSDL2WindowFlags |= SDL_WINDOW_OPENGL;
-#endif
 #if UT3_WITH_HDR
-	// HDR output (UT3HDR.h): how the frame leaves is settled before the first window is made.
-	InitHDROutput();
+	if( HDRPresenter )
+	{
+		// (a window the presenter shows in is its kind of window: the context stays with the device's own window)
+		GSDL2WindowFlags = (GSDL2WindowFlags & ~SDL_WINDOW_OPENGL) | HDRPresenter->GetWindowFlags();
+	}
+#endif
 #endif
 
 	GRHIAcquireThreadOwnership = OpenGLAcquireThreadOwnership;

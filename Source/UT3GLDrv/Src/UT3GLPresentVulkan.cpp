@@ -111,6 +111,7 @@ public:
 	// FOpenGLHDRPresenter
 	virtual EHDROutput GetOutput() const { return Output; }
 	virtual const TCHAR* GetDescription() const { return *Description; }
+	virtual DWORD GetWindowFlags() const { return SDL_WINDOW_VULKAN; }
 	virtual void GetImageFormat(GLenum& OutInternalFormat,GLenum& OutFormat,GLenum& OutType,INT& OutBytesPerPixel) const;
 	virtual UBOOL BeginFrame(SDL_Window* Window,UBOOL bVSync,INT& OutSizeX,INT& OutSizeY);
 	virtual void* GetPixelBuffer(SDL_Window* Window);
@@ -345,8 +346,9 @@ UBOOL FVulkanHDRPresenter::Init(INT WantedOutput,FString& OutReason)
 		VkSurfaceFormatKHR Format;
 		EHDROutput FormatOutput = HDRO_None;
 		const UBOOL bOffers = PickFormat(Formats,WantedOutput,Format,FormatOutput);
-		DevicesSeen += FString::Printf(TEXT("%s%s: %s"),DevicesSeen.Len() ? TEXT("; ") : TEXT(""),*Name,
-			Family == INDEX_NONE ? TEXT("does not show on this display") : bOffers ? HDRGetOutputName(FormatOutput) : TEXT("no such surface"));
+		DevicesSeen += FString::Printf(TEXT("%s%s: %s%s"),DevicesSeen.Len() ? TEXT("; ") : TEXT(""),*Name,
+			Family == INDEX_NONE ? TEXT("does not show on this display") : bOffers ? HDRGetOutputName(FormatOutput) : TEXT("no such surface"),
+			bOffers && Properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU ? TEXT(", but it is a software device, taken only with -VKDEVICE=") : TEXT(""));
 
 		INT Score =
 			Properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU	? 4 :

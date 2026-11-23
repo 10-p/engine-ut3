@@ -11,8 +11,10 @@
 
 #if UT3_WITH_HDR
 
-/** The flags SDL2Drv makes a viewport's window with (SDL2Viewport.cpp). */
-extern Uint32 GSDL2WindowFlags;
+#if PLATFORM_UNIX && !PLATFORM_WEB
+/** A splash picture SDL shows goes (SDL2Splash.cpp). */
+extern void appHideSplash();
+#endif
 
 void FOpenGLDynamicRHI::InitHDROutput()
 {
@@ -38,16 +40,52 @@ void FOpenGLDynamicRHI::InitHDROutput()
 #if UT3_WITH_VULKAN_PRESENT && !PLATFORM_WEB
 		// A Vulkan swap chain shows what an OpenGL window cannot. (Preview with -VKPRESENT: an SDR one, for trying
 		// the presenter where no display takes HDR.)
+		UBOOL bAskedForWayland = FALSE;
+#if PLATFORM_UNIX
+		// On a Wayland desktop an HDR surface is the compositor's own, which only SDL's Wayland driver reaches: it
+		// is asked for first, unless the run names a driver. A splash picture shown through another driver goes.
+		if( Settings.Output != HDRW_Preview && SDL_getenv("WAYLAND_DISPLAY") && !SDL_getenv("SDL_VIDEODRIVER") )
+		{
+			if( SDL_WasInit(SDL_INIT_VIDEO) && strcmp(SDL_GetCurrentVideoDriver(),"wayland") != 0 )
+			{
+				appHideSplash();
+			}
+			if( !SDL_WasInit(SDL_INIT_VIDEO) )
+			{
+				SDL_SetHint(SDL_HINT_VIDEODRIVER,"wayland,x11");
+				bAskedForWayland = TRUE;
+			}
+		}
+#endif
 		FString Reason;
-		HDRPresenter = GOpenGLES ? NULL : OpenGLCreateVulkanHDRPresenter( Settings.Output, Reason );
+		if( GOpenGLES )
+		{
+			Reason = TEXT("an OpenGL ES session has no presenter");
+		}
+		else if( SDL_InitSubSystem(SDL_INIT_VIDEO) != 0 )
+		{
+			Reason = FString::Printf(TEXT("SDL opens no display (%s)"),UTF8_TO_TCHAR(SDL_GetError()));
+		}
+		else
+		{
+			HDRPresenter = OpenGLCreateVulkanHDRPresenter( Settings.Output, Reason );
+			if( !HDRPresenter )
+			{
+				// (the renderer starts SDL's video itself, on the driver it would have had without HDR)
+				SDL_QuitSubSystem(SDL_INIT_VIDEO);
+			}
+		}
+		if( bAskedForWayland && !HDRPresenter )
+		{
+			SDL_SetHint(SDL_HINT_VIDEODRIVER,"");
+		}
 		if( HDRPresenter )
 		{
-			GSDL2WindowFlags = (GSDL2WindowFlags & ~SDL_WINDOW_OPENGL) | SDL_WINDOW_VULKAN;
 			HDRSetOutput( HDRPresenter->GetOutput(), HDRPresenter->GetDescription() );
 		}
 		else
 		{
-			HDRSetOutput( HDRO_None, GOpenGLES ? TEXT("an OpenGL ES session has no presenter") : *Reason );
+			HDRSetOutput( HDRO_None, *Reason );
 		}
 #else
 		HDRSetOutput( HDRO_None, TEXT("this build has no way to show an HDR frame") );

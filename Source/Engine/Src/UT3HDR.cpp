@@ -81,7 +81,8 @@ static void LoadSettings()
 	GHDR.PaperWhite = Clamp( GHDR.PaperWhite, GHDRMinPaperWhite, GHDRMaxPaperWhite );
 	GHDR.RollOffStart = Clamp( GHDR.RollOffStart, 0.5f, 4.0f );
 	GHDR.HighlightHue = Clamp( GHDR.HighlightHue, 0.0f, 1.0f );
-	GHDRLoaded = TRUE;
+	// (asked before the inis are read, the answer is the default's, and is asked again)
+	GHDRLoaded = GConfig != NULL;
 }
 
 const FHDRSettings& HDRGetSettings()

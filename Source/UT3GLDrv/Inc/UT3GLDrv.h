@@ -33,6 +33,8 @@ public:
 	virtual EHDROutput GetOutput() const = 0;
 	/** What it shows through, for the log. */
 	virtual const TCHAR* GetDescription() const = 0;
+	/** The SDL window flag of a window it shows in. */
+	virtual DWORD GetWindowFlags() const = 0;
 	/** The encoded image's OpenGL format, and the format and type its pixels are read back with. */
 	virtual void GetImageFormat(GLenum& OutInternalFormat,GLenum& OutFormat,GLenum& OutType,INT& OutBytesPerPixel) const = 0;
 	/**
