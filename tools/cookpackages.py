@@ -294,8 +294,9 @@ def package_engine_version(path):
 # One package
 # ------------------------------------------------------------------------------------------------------------
 
-def read_chunk(f, offset, stored, flags, lzo):
-    """The uncompressed bytes of one compressed chunk (its header, then its blocks)."""
+def read_chunk(f, offset, stored, flags, lzo, zstd=None):
+    """The uncompressed bytes of one compressed chunk (its header, then its blocks). zstd: a Zstandard decompress
+    function, for a package this cook wrote."""
     f.seek(offset)
     data = f.read(stored)
     if len(data) != stored:
@@ -318,9 +319,43 @@ def read_chunk(f, offset, stored, flags, lzo):
             if len(out) != us:
                 raise ValueError('chunk at %d: zlib gave %d bytes of %d' % (offset, len(out), us))
             parts.append(out)
+        elif flags & COMPRESS_ZSTD and zstd:
+            out = zstd(raw)
+            if len(out) != us:
+                raise ValueError('chunk at %d: Zstandard gave %d bytes of %d' % (offset, len(out), us))
+            parts.append(out)
         else:
             raise ValueError('compression %d' % flags)
     return b''.join(parts)
+
+
+def content_digest(path, lzo_name=None):
+    """SHA-256 of a package as the engine has it once loaded: its summary without the chunk table and the compression
+    flag, then each chunk's place and uncompressed bytes. Two files with the same digest are the same package whether
+    stored as LZO, zlib or Zstandard chunks. A file that is not a package, or not stored compressed: of its bytes."""
+    h = hashlib.sha256()
+    try:
+        summary = read_summary(path)
+    except (ValueError, struct.error):
+        summary = None
+    flags = summary.compression if summary else 0
+    if not summary or not summary.chunks or not flags & (COMPRESS_LZO | COMPRESS_ZLIB | COMPRESS_ZSTD):
+        with open(path, 'rb') as f:
+            for block in iter(lambda: f.read(1 << 22), b''):
+                h.update(block)
+        return h.hexdigest()
+    binding = zstd_binding() if flags & COMPRESS_ZSTD else None
+    if flags & COMPRESS_ZSTD and binding is None:
+        raise RuntimeError('no Zstandard for Python: Python 3.14 or newer, or pip install zstandard')
+    lzo = lzo_decoder(lzo_name)
+    with open(path, 'rb') as f:
+        head = f.read(summary.chunks[0][2])
+        h.update(head[:summary.flags_at])
+        h.update(head[summary.end:])
+        for uoffset, length, offset, stored in summary.chunks:
+            h.update(struct.pack('<ii', uoffset, length))
+            h.update(read_chunk(f, offset, stored, flags, lzo, binding[2] if binding else None))
+    return h.hexdigest()
 
 
 def cook_package(src, dst, level=19, lzo_name=None):

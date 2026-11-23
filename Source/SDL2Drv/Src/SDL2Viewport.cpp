@@ -11,6 +11,9 @@
 #include "SDL2Icon.h"
 #endif
 #include "EngineUserInterfaceClasses.h"
+#if PLATFORM_WEB
+#include "EngineUIPrivateClasses.h"
+#endif
 
 #if PLATFORM_WEB
 /**
@@ -26,11 +29,12 @@ static volatile INT GWebCanvasBox[4] = { 0, 0, 0, 0 };	// width, height, count o
 static const INT GWebMinSizeX = 320, GWebMinSizeY = 240;
 
 /**
- * The shapes the game is drawn in: its menus are laid out for a screen at least 5:4 wide and are cut off in a
- * narrower one, and its view is not made for more than a 32:9 screen. A canvas of another shape (a tall, narrow
- * window, a phone held upright) shows the frame as large as fits, with black beside it.
+ * The shapes the game is drawn in. Play fills a canvas of any shape up to 32:9: its view is not made for a wider
+ * screen. The menus are laid out for a screen at least 5:4 wide and are cut off in a narrower one, so while one is
+ * open a narrower canvas (a tall window, a phone held upright) shows a 5:4 frame. A frame of another shape than the
+ * canvas's is shown as large as fits, with black beside it.
  */
-static const FLOAT GWebMinAspect = 1.25f, GWebMaxAspect = 32.0f / 9.0f;
+static const FLOAT GWebMenuMinAspect = 1.25f, GWebMaxAspect = 32.0f / 9.0f;
 
 /** The size of the canvas the viewport was last made for. */
 static UINT GWebBoxSizeX = 0, GWebBoxSizeY = 0;
@@ -116,13 +120,36 @@ static UBOOL WebCanvasSize( UINT& OutSizeX, UINT& OutSizeY )
 	return TRUE;
 }
 
-/** The size the game is drawn at in a canvas of a size: the canvas's own, within the shapes and sizes above. */
-static void WebViewportSize( UINT CanvasSizeX, UINT CanvasSizeY, UINT& OutSizeX, UINT& OutSizeY )
+/**
+ * Whether the game shows a menu in a viewport: the front end, or in a level a scene on top that shows a cursor (Esc's
+ * menu, a message box, the map vote, the menu at the end of a match), as for the pointer (WebPointerLocked). The
+ * HUD's scenes, the scoreboard among them, show none. Until the game's UI is there, no menu is shown.
+ */
+static UBOOL WebMenuOpen( const FViewport* Viewport )
+{
+	UGameUISceneClient* SceneClient = UUIRoot::GetSceneClient();
+	if( SceneClient == NULL || SceneClient->RenderViewport != Viewport )
+	{
+		return FALSE;
+	}
+	if( UUIInteraction::IsMenuLevel() )
+	{
+		return TRUE;
+	}
+	UUIScene* TopScene = SceneClient->ActiveScenes.Num() > 0 ? SceneClient->ActiveScenes.Last() : NULL;
+	return TopScene != NULL && TopScene->bDisplayCursor && TopScene->IsVisible();
+}
+
+/**
+ * The size the game is drawn at in a canvas of a size, with a menu open or in play: the canvas's own, within the
+ * shapes and sizes above.
+ */
+static void WebViewportSize( UINT CanvasSizeX, UINT CanvasSizeY, UBOOL bMenu, UINT& OutSizeX, UINT& OutSizeY )
 {
 	FLOAT SizeX = Max<UINT>( CanvasSizeX, 1 ), SizeY = Max<UINT>( CanvasSizeY, 1 );
-	if( SizeX < SizeY * GWebMinAspect )
+	if( bMenu && SizeX < SizeY * GWebMenuMinAspect )
 	{
-		SizeY = SizeX / GWebMinAspect;
+		SizeY = SizeX / GWebMenuMinAspect;
 	}
 	else if( SizeX > SizeY * GWebMaxAspect )
 	{
@@ -209,10 +236,16 @@ FSDL2Viewport::FSDL2Viewport(USDL2Client* InClient,FViewportClient* InViewportCl
 	,	MouseY(0)
 	,	MouseDeltaX(0)
 	,	MouseDeltaY(0)
+#if PLATFORM_WEB
+	,	WebPointerState(-1)
+#endif
 {
 	appMemzero( Cursors, sizeof(Cursors) );
 
 	Client->Viewports.AddItem(this);
+#if PLATFORM_WEB
+	GWebViewportBeforeDraw = &FSDL2Viewport::WebBeforeDraw;
+#endif
 
 	// Creates the viewport window.
 	if( ParentWindow )
@@ -227,6 +260,56 @@ FSDL2Viewport::FSDL2Viewport(USDL2Client* InClient,FViewportClient* InViewportCl
 
 #if PLATFORM_WEB
 UBOOL (*GSDL2PageWindowOrigin)( void* ParentWindow, INT& OutX, INT& OutY, INT& OutLayer ) = NULL;
+
+void FSDL2Viewport::WebBeforeDraw( FViewport* InViewport )
+{
+	FSDL2Viewport* View = NULL;
+	for( INT ViewportIndex = 0; ViewportIndex < USDL2Client::Viewports.Num() && !View; ViewportIndex++ )
+	{
+		if( (FViewport*)USDL2Client::Viewports(ViewportIndex) == InViewport )
+		{
+			View = USDL2Client::Viewports(ViewportIndex);
+		}
+	}
+	// (the game's view, the page canvas's own window, made for the canvas it has now: a canvas that changes is
+	// followed by Tick, a few resize-times apart while it goes on changing)
+	if( !View || !View->Window || View->bPageChild || View->bPerformingSize || !GWebBoxSizeX || !GWebBoxSizeY )
+	{
+		return;
+	}
+	// A menu opened or closed since the last frame (by a key, the game's script, a match that ends): one resize
+	// now, before anything of this frame is laid out or drawn, so that no frame shows a menu in play's shape or
+	// play in the menus'.
+	const UBOOL bMenu = WebMenuOpen(View);
+	UINT SizeX = 0, SizeY = 0;
+	WebViewportSize( GWebBoxSizeX, GWebBoxSizeY, bMenu, SizeX, SizeY );
+	if( SizeX == View->GetSizeX() && SizeY == View->GetSizeY() )
+	{
+		return;
+	}
+	const DOUBLE StartTime = appSeconds();
+	GWebFollowingCanvas = TRUE;
+	View->Resize( GWebBoxSizeX, GWebBoxSizeY, FALSE );
+	GWebFollowingCanvas = FALSE;
+	// The scenes were laid out in this frame's tick for the size before (a scene lays itself out at the start of its
+	// tick): they take the new size now, as UIScene's ForceImmediateSceneUpdate does, so this frame draws them right.
+	UGameUISceneClient* SceneClient = UUIRoot::GetSceneClient();
+	INT NumLaidOut = 0;
+	for( INT SceneIndex = 0; SceneClient && SceneIndex < SceneClient->ActiveScenes.Num(); SceneIndex++ )
+	{
+		UUIScene* Scene = SceneClient->ActiveScenes(SceneIndex);
+		if( Scene )
+		{
+			NumLaidOut += Scene->bUpdateScenePositions ? 1 : 0;
+			Scene->UpdateScene();
+		}
+	}
+	static const UBOOL bLog = ParseParam( appCmdLine(), TEXT("UFRONTLOG") );
+	if( bLog )
+	{
+		debugf( TEXT("[webshape] menu=%i frame=%ux%u canvas=%ux%u, %i scene(s) laid out for it (%.1f ms)"), bMenu ? 1 : 0, View->GetSizeX(), View->GetSizeY(), GWebBoxSizeX, GWebBoxSizeY, NumLaidOut, (appSeconds() - StartTime) * 1000.0 );
+	}
+}
 
 FSDL2Viewport* FSDL2Viewport::PageCanvasHolder( TArray<FSDL2Viewport*>& Viewports )
 {
@@ -699,7 +782,7 @@ void FSDL2Viewport::Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT I
 	if( bCanvasSize )
 	{
 		const UINT AskedSizeX = NewSizeX, AskedSizeY = NewSizeY;
-		WebViewportSize(CanvasSizeX,CanvasSizeY,NewSizeX,NewSizeY);
+		WebViewportSize(CanvasSizeX,CanvasSizeY,WebMenuOpen(this),NewSizeX,NewSizeY);
 		if( !Window )
 		{
 			debugf(NAME_Init,TEXT("The canvas is %ux%u device pixels: drawing at %ux%u, not at %ux%u"),CanvasSizeX,CanvasSizeY,NewSizeX,NewSizeY,AskedSizeX,AskedSizeY);
@@ -1031,6 +1114,13 @@ void FSDL2Viewport::UpdateMouseCursor()
 	{
 		NewCursor = ViewportClient->GetCursor(this,MouseX,MouseY);
 	}
+#if PLATFORM_WEB
+	// (the game's viewport in a page: the page's own arrow is the menus' cursor, and none shows while it is locked)
+	if( ShowsSystemCursorForUI() )
+	{
+		NewCursor = WebPointerLocked() ? MC_None : MC_Arrow;
+	}
+#endif
 
 	// MC_NoChange: somebody else sets the cursor.
 	if( NewCursor == MC_NoChange || NewCursor == SystemMouseCursor )
@@ -1085,7 +1175,24 @@ void FSDL2Viewport::UpdateMouseLock()
 	const UBOOL bIsAnyCursorVisible		= bIsSystemCursorVisible || bIsGameCursorVisible;
 	// Without a cursor the mouse is relative, which keeps the pointer in by itself. With one, the pointer is
 	// kept in the window when the game asks for it and in exclusive fullscreen; a borderless window lets it go.
-	const UBOOL bShouldBeRelative		= HasFocus() && !bIsAnyCursorVisible;
+	UBOOL bShouldBeRelative				= HasFocus() && !bIsAnyCursorVisible;
+#if PLATFORM_WEB
+	// (the game's viewport in a page: relative, and the page's pointer locked, in play only)
+	if( ShowsSystemCursorForUI() )
+	{
+		const TCHAR* Why = TEXT("");
+		bShouldBeRelative = WebPointerLocked( &Why );
+		static const UBOOL bUfrontLog = ParseParam( appCmdLine(), TEXT("UFRONTLOG") );
+		if( bShouldBeRelative != WebPointerState )
+		{
+			WebPointerState = bShouldBeRelative;
+			if( bUfrontLog )
+			{
+				debugf( NAME_Log, TEXT("[webmouse] relative=%i (%s)"), (INT)bShouldBeRelative, Why );
+			}
+		}
+	}
+#endif
 	const UBOOL bShouldMouseLock		= HasFocus() && !bShouldBeRelative && ((IsFullscreen() && !bWindowBorderless && !PLATFORM_WEB) || bMouseLockRequested);
 
 	if( bShouldMouseLock != (SDL_GetWindowGrab(Window) == SDL_TRUE) )
@@ -1104,6 +1211,57 @@ void FSDL2Viewport::UpdateMouseLock()
 		}
 	}
 }
+
+#if PLATFORM_WEB
+/**
+ * In a page the game's menus take the page's own pointer, as the menus of the UE1 and UE2 games there do: the browser
+ * shows it, the menus follow it and draw no cursor of their own, and it is never locked. It is locked (relative
+ * movement, SDL asks the page for the pointer lock) only in play: a level other than the front end's, with the
+ * viewport focused and no scene on top that shows a cursor. The scoreboard and the console keep it locked; Esc's menu,
+ * its message boxes and the map vote free it.
+ */
+UBOOL FSDL2Viewport::ShowsSystemCursorForUI() const
+{
+	return GIsGame && !bPageChild && GEngine && GEngine->GameViewport && ViewportClient == GEngine->GameViewport;
+}
+
+UBOOL FSDL2Viewport::WebPointerLocked( const TCHAR** OutWhy ) const
+{
+	UGameViewportClient* GameViewport = GEngine ? GEngine->GameViewport : NULL;
+	// (the top scene decides, as it decides the scene client's own cursor: UGameUISceneClient::UpdateCursorRenderStatus)
+	UGameUISceneClient* SceneClient = (GameViewport && GameViewport->UIController) ? GameViewport->UIController->SceneClient : NULL;
+	UUIScene* TopScene = (SceneClient && SceneClient->ActiveScenes.Num() > 0) ? SceneClient->ActiveScenes.Last() : NULL;
+	UBOOL bLocked = FALSE;
+	const TCHAR* Why = NULL;
+	if( !HasFocus() )
+	{
+		Why = TEXT("no focus");
+	}
+	else if( UUIInteraction::IsMenuLevel() )
+	{
+		Why = TEXT("the front end");
+	}
+	else if( TopScene && TopScene->bDisplayCursor && TopScene->IsVisible() )
+	{
+		Why = TEXT("a menu");
+	}
+	else
+	{
+		Why = TEXT("play");
+		bLocked = TRUE;
+	}
+	if( OutWhy )
+	{
+		*OutWhy = Why;
+	}
+	return bLocked;
+}
+#else
+UBOOL FSDL2Viewport::ShowsSystemCursorForUI() const
+{
+	return FALSE;
+}
+#endif
 
 //
 //	FSDL2Viewport::CaptureJoystickInput

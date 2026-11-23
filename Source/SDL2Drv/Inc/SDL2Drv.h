@@ -168,6 +168,7 @@ public:
 	virtual INT		GetMouseY();
 	virtual void	GetMousePos( FIntPoint& MousePosition );
 	virtual void	SetMouse(INT x, INT y);
+	virtual UBOOL	ShowsSystemCursorForUI() const;
 	virtual void	ProcessInput( FLOAT DeltaTime );
 	virtual void	InvalidateDisplay();
 
@@ -198,6 +199,8 @@ public:
 	static FSDL2Viewport* PageCanvasHolder( TArray<FSDL2Viewport*>& Viewports );
 	/** In a page: where the view with this window handle is shown in the canvas (GRHIPageViewRect). */
 	static UBOOL PageViewRect( void* WindowHandle, INT& OutX, INT& OutY, INT& OutSizeX, INT& OutSizeY );
+	/** In a page, before a viewport is drawn: the game's frame takes the shape of what is drawn, a menu's or play's (GWebViewportBeforeDraw). */
+	static void WebBeforeDraw( FViewport* InViewport );
 #endif
 	/** A child viewport takes the keyboard, wherever the pointer goes, until a window of the toolkit is clicked. */
 	void TakeKeyboard();
@@ -295,6 +298,12 @@ private:
 	void	SetKeyDown( INT KeyCode, UBOOL bDown );
 	void	ButtonEvent( FName Key, UBOOL bDown, UBOOL bDoubleClick = FALSE );
 	void	ReleaseButtons();
+#if PLATFORM_WEB
+	/** In a page, the game's viewport: whether the pointer is locked for play rather than free for the menus, and why. */
+	UBOOL	WebPointerLocked( const TCHAR** OutWhy = NULL ) const;
+	/** What WebPointerLocked last gave (-1: nothing yet), for the -UFRONTLOG line on each change. */
+	INT						WebPointerState;
+#endif
 };
 
 #endif //_INC_SDL2DRV

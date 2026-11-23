@@ -559,7 +559,9 @@ UBOOL UGameEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 		GWorld->GetWorldInfo()->Game->eventBroadcast(NULL, Str, NAME_None);
 		return TRUE;
 	}
-	else if( ParseCommand(&Str, TEXT("DISCONNECT")) )
+	// Retail's name: the game's script ends a quit to the menus with "NativeDisconnect" (UTPlayerController's
+	// FinishQuitToMainMenu), and a typed "Disconnect" is PlayerController's exec, which quits that way
+	else if( ParseCommand(&Str, TEXT("NATIVEDISCONNECT")) )
 	{
 		// Remove ?Listen parameter, if it exists
 		LastURL.RemoveOption( TEXT("Listen") );
@@ -582,7 +584,8 @@ UBOOL UGameEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 		{
 			for ( INT ClientIndex = 0; ClientIndex < GWorld->NetDriver->ClientConnections.Num(); ClientIndex++ )
 			{
-				GWorld->NetDriver->ClientConnections(ClientIndex)->Logf(TEXT("FAILURE FORCED"));
+				// (a localization key the client shows as its "connection failed" message, as retail sends)
+				GWorld->NetDriver->ClientConnections(ClientIndex)->Logf(TEXT("FAILURE Engine.Errors.ConnectionFailed"));
 				GWorld->NetDriver->ClientConnections(ClientIndex)->FlushNet();
 			}
 		}

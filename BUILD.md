@@ -78,15 +78,24 @@ engine reads (`appUncompressMemory`, the decoder in `Thirdparty/zstd`). Level 22
 decoding speed for more time spent compressing.
 
 **Textures arrive while the game runs.** A cooked package carries its textures up to 64x64 and reads the larger
-levels from the package each texture came from, some fifty packages a map. In a page a level starts without them:
-when a streamed texture is made the engine asks the page for its package (`appBackgroundFileState`, Core; the
-page's answer is the front end's `bgfile` module, vendored in `vendor/glue`), the page fetches the packages in the
-background, two at a time, what was just drawn first, and the streaming manager asks for a texture's larger
-levels only once its package is on the device (`UnContentStreaming.cpp`). A level read then takes its bytes out of
-the stored package, not the whole package into memory. Stream-in work runs on the engine's thread there, so it
+levels from the package each texture came from, some fifty packages a map, of which those levels are about a fifth.
+The page's game folder also holds them as one file per texture (`UTGame/SplitMips`, `tools/cooksplitmips.py`): in a
+page, a texture the folder has a file for reads its levels from that file at their recorded offsets less the file's
+first (`FindSplitMipFile`, `Texture2D.cpp`), any other from its package; other platforms read the packages. In a
+page a level starts without them: when the streaming manager first wants a larger level of a texture the engine
+asks the page for its file (`appBackgroundFileState`, Core; the page's answer is the front end's `bgfile` module,
+vendored in `vendor/glue`; a texture being made only asks whether the page has the file at all), the page fetches
+the files in the background, two at a time, what was just drawn first, and the streaming manager reads a texture's
+larger levels only once its file is on the device (`UnContentStreaming.cpp`). A level read then
+takes its bytes out of the stored file, not the whole file into memory. Stream-in work runs on the engine's thread there, so it
 has a share of each frame (`[TextureStreaming] StreamInBudgetMs`, 4 by default, 0 for no limit), and the log says
-every five seconds how much there was ("Texture streaming: ..."). A character family whose packages are still arriving gives its
-players the default character for that match (the game would hold the match behind "Precaching..." for them).
+every five seconds how much there was ("Texture streaming: ..."). A character family is loaded once every file its
+packages read is on the device (the packages of the objects they import that are not in memory, and a mod family's
+class package, included); until then those files are fetched in the background. A family that is not here when a match makes its first characters gives its
+players the default character for that match (the game would hold the match behind "Precaching..." for them); a
+local player's own family is waited for, body and arms, and the character menu's model waits for its family, both
+without a frame waiting for a download. A mod's family class (`ModFamilies`) joins the families once it is loaded with
+its family's packages, never all at the first lookup as on a desktop.
 `-nobackgroundfiles` gives the earlier way,
 which is also what a browser that keeps no files for the site gets: every package is fetched when its first
 texture is made, behind the loading screen. The front end's dependency manifest (`generate-deps`, run by
@@ -100,10 +109,29 @@ second.
 **What a page starts with.** The game's highest quality level, as on Linux and Windows (every machine is taken for
 the best: `-CompatScale=N` picks another), motion blur off, with one sample per pixel: the front end's Antialiasing switch is off by default and sets
 `[SystemSettings] MaxMultisamples` through `-ini:`, which holds on a first start too (the level's values are
-written, then the command line's are put back). The player's name is `UTGame.ini [DefaultPlayer] Name`. Game pads are on (`[SDL2Drv.SDL2Client] UseJoystick`), headphone audio is off
+written, then the command line's are put back). The player's name is `UTGame.ini [DefaultPlayer] Name`, and the game
+keeps it ("Running"). Game pads are on (`[SDL2Drv.SDL2Client] UseJoystick`), headphone audio is off
 (`[ALAudio.ALAudioDevice] UseHRTF`). A run with
 SimpleGL takes the world detail of the lowest level and one sample per pixel whatever its level; its settings are
 saved as they were asked.
+
+**The pointer in a page.** The menus take the page's own pointer, as the UE1 and UE2 games' menus do there: the
+browser shows its arrow, the menus follow it and draw no cursor of their own, and nothing is locked. Play locks it
+(relative movement; SDL asks the page for the pointer lock, which the browser gives at the next click or key): a
+level other than the front end's, the canvas focused, and no scene on top that shows a cursor. The scoreboard and
+the console keep it locked; Esc's menu, its message boxes and the map vote free it. With `-UFRONTLOG` each change is
+logged as `[webmouse] relative=<0|1> (<why>)`. Native builds keep retail's cursor, which the game draws.
+
+**The picture in a page.** The frame is the canvas in device pixels, followed at once as the canvas changes size, up
+to 32:9 (a wider canvas shows a 32:9 frame with black at the sides). Play fills a canvas of any shape, a phone held
+upright included. While a menu is shown (the front end, or in a level a scene on top that shows a cursor: Esc's menu,
+its message boxes, the map vote, the menu at the end of a match) a canvas narrower than 5:4 shows a 5:4 frame as wide
+as the canvas, in the middle, with black above and below: the menus are laid out for 5:4 and wider and are cut off in
+a narrower picture. A menu that opens or closes changes the shape with one resize at the start of `FViewport::Draw`
+(`GWebViewportBeforeDraw`, `FSDL2Viewport::WebBeforeDraw`), and the scenes are laid out again for the new size before
+anything is drawn, so no frame shows a menu in play's shape or play in the menus'. With `-UFRONTLOG` each change is
+logged as `[webshape] menu=<0|1> frame=<W>x<H> canvas=<W>x<H>, <n> scene(s) laid out for it (<ms> ms)`. Native builds
+draw at the window's size whatever is shown.
 
 **Multiplayer in a page.** The page's network driver is `WebRTCDrv` (the page build only: its `ue_net_*` imports
 are the front end's, `vendor/glue/net-shim.js`); the engine takes it whatever `[Engine.Engine] NetworkDevice` says.
@@ -213,7 +241,8 @@ The renderer is chosen as in the sibling engines: `-UT3GLRENDERER` (`UT3GLDrv`, 
 shaders translated to GLSL), `-SIMPLEGLRENDERER` (`SimpleGLDrv`, a driver of its own built on the first, for weak graphics
 hardware: an OpenGL ES 2 / WebGL 1 session in which meshes are drawn with Epic's hand-built mobile shaders,
 `Engine/Shaders/Mobile`, and particles, the HUD and the frame's last copy with programs written for it; no
-translated shader runs there, and `-gles3` gives it UT3GL's session, where translated shaders draw what the
+translated shader runs there, a card without S3TC gets its DXT textures encoded again as UT3GL encodes them, each
+level where it is uploaded, and `-gles3` gives it UT3GL's session, where translated shaders draw what the
 mobile ones do not cover) and `-NULLRENDERER` (Epic's `-nullrhi`); a choice made by a switch is kept for the next start
 (`[Engine.Engine] ufrontUserRenderDevice`), except in an `-unattended` run. `-simplelog` logs what each material
 became for the simple renderer and `-simplecensus` what it left to translated shaders
@@ -272,7 +301,30 @@ The window can be sized by its frame. `-inputtrace` logs every window, key and m
   purpose: a file in `Binaries` holding `debug gpf` (or `debug assert`, `debug crash`), run with `-exec=<file>`.
 - The field of view follows the window's aspect (AutoFOV, `Engine/Inc/AutoFov.h`):
   `-ini:Engine:[ufront.AutoFOV]:AutoFOV=0` gives the stock one, for a comparison with retail's frame on a wide
-  window.
+  window. A mod whose player controller widens its own field of view is named in `[ufront.AutoFOV]
+  OwnFovControllers`, comma-separated `Package.Class` names (foxMod:
+  `foxMod.foxPlayerController,foxMod_CBP.foxMTPlayerController`; its campaign lobby's
+  `foxMissionPlayerController` keeps the stock field of view, so AutoFOV widens that one); views of those
+  controllers and their subclasses are left as the mod draws them. With `-UFRONTLOG` the `[AutoFOV]` line of such a
+  view says so.
+- The player plays under the name the game starts with: `UTGame.ini [DefaultPlayer] Name`, or the `Name` option of
+  the command line's URL. The local online subsystem (`OnlineSubsystemPC`, in GameSpy's place) gives that name as
+  the player's nick, as retail's menus start a game under the login's nick, so the profile's settings keep it
+  (they rename the player to the nick). The profile is `UTGame/SaveData/Player1.ue3profile` whatever the name.
+- A profile's defaults are its class's script (`DefaultSettings`), with the values `[ufront.ProfileDefaults]` of the
+  game ini names on top (`Engine/Inc/ProfileDefaults.h`): a key per setting, as the class's mappings and the menus'
+  markup name it, and its value (an id-mapped switch takes its value's id, 0 No and 1 Yes). `BaseGame.ini` sets
+  `MouseSmoothing=0`, so a new profile plays without the game's mouse smoothing, which a profile applies at login over
+  `[Engine.PlayerInput] bEnableMouseSmoothing`; `-ini:Game:[ufront.ProfileDefaults]:MouseSmoothing=1` gives retail's
+  Yes. They count wherever a profile takes its defaults (a new, unreadable or other-version profile, a setting a saved
+  profile lacks, the menus' reset to defaults); what a saved profile holds stays. The first profile to take them logs
+  `ufront: profile defaults of <class> from [ufront.ProfileDefaults]: ...`, a key its class has no default for
+  marked ignored.
+- A map list's preview (`<Images:Package.Group.Object>`, `UUIDataStore_Images`) is read from
+  `<Package>-Screenshot.Group.Object` when the package search path finds `<Package>-Screenshot` in a folder named
+  QuickScreenshots: a custom map whose record names a picture inside the map then shows it without loading the map.
+  The web's game folder has such packages in `UTGame/CookedPC/QuickScreenshots`, made by the frontend's
+  `packages/glue/bin/generate-quickshots.cjs`; a folder without them reads every preview where its record says.
 - Copy the `.pdb` beside the exe to get function names in the engine's crash report.
 
 ## The editor

@@ -8,6 +8,36 @@
 IMPLEMENT_CLASS(UOnlineSubsystemPC);
 
 /**
+ * The name the game starts with: the default URL's Name (the game ini's [DefaultPlayer]), or the Name option of the
+ * URL that starts the command line, read as UGameEngine::Init reads it.
+ */
+static FString GetStartupPlayerName()
+{
+	FURL DefaultURL;
+	DefaultURL.LoadURLConfig(TEXT("DefaultPlayer"), GGameIni);
+	FString Name = DefaultURL.GetOption(TEXT("Name="), TEXT(""));
+	TCHAR Parm[4096] = TEXT("");
+	const TCHAR* Tmp = appCmdLine();
+	if (ParseToken(Tmp, Parm, ARRAY_COUNT(Parm), 0) && Parm[0] != '-')
+	{
+		// Options without a map ("Name=Player") go to the default map
+		FString Text = Parm;
+		const TCHAR* Equals = appStrchr(Parm, '=');
+		const TCHAR* Question = appStrchr(Parm, '?');
+		if (Equals && Equals != Parm && (!Question || Equals < Question))
+		{
+			Text = FURL::DefaultLocalMap + TEXT("?") + Text;
+		}
+		FURL URL(&DefaultURL, *Text, TRAVEL_Partial);
+		if (URL.Valid)
+		{
+			Name = URL.GetOption(TEXT("Name="), *Name);
+		}
+	}
+	return Name;
+}
+
+/**
  * PC specific implementation. Sets the supported interface pointers and
  * initilizes the voice engine
  *
@@ -46,6 +76,13 @@ UBOOL UOnlineSubsystemPC::Init(void)
 	if (ProfileDataDirectory.Len() == 0)
 	{
 		ProfileDataDirectory = TEXT(".\\");
+	}
+	// The player's nick is the name the game starts with, as a retail player's login name is the name the menus
+	// start a game with: the profile's settings rename the player to the nick (LoadSettingsFromProfile's SetName)
+	const FString StartupName = GetStartupPlayerName();
+	if (StartupName.Len() > 0)
+	{
+		LoggedInPlayerName = StartupName;
 	}
 	return GameInterfaceImpl != NULL;
 }

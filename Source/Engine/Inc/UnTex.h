@@ -48,8 +48,9 @@ public:
 	 * @param InOwner			UTexture2D which this FTexture2DResource represents.
 	 * @param InitialMipCount	Initial number of miplevels to upload to card
 	 * @param InFilename		Filename to read data from
+	 * @param InFileOffsetBias	What the levels' recorded offsets are too large by in that file (a texture's own file)
  	 */
-	FTexture2DResource( UTexture2D* InOwner, INT InitialMipCount, const FString& InFilename );
+	FTexture2DResource( UTexture2D* InOwner, INT InitialMipCount, const FString& InFilename, INT InFileOffsetBias = 0 );
 
 	/**
 	 * Destructor, freeing MipData in the case of resource being destroyed without ever 
@@ -118,6 +119,9 @@ private:
 	INT					FirstMip;
 	/** Cached filename.																					*/
 	FString				Filename;
+	/** What a level's recorded offset is too large by in Filename: 0 for the package's file, the first level's
+	 *  offset for a texture's own file (FindSplitMipFile). */
+	INT					FileOffsetBias;
 
 	/** Local copy/ cache of mip data between creation and first call to InitRHI.							*/
 	void*				MipData[MAX_TEXTURE_MIP_COUNT];

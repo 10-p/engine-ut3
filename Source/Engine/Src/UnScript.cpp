@@ -2414,6 +2414,14 @@ UBOOL AActor::ProcessRemoteFunction( UFunction* Function, void* Parms, FFrame* S
 		}
 	}
 
+	// A demorecording function only goes into the demo being recorded (above) and runs when a demo plays it back:
+	// its caller has done the work itself (Weapon.StartFire calls BeginFire, then DemoBeginFire for the demo).
+	// An override carries the net flags of the function it overrides.
+	if( Function->FunctionFlags & FUNC_NetDemoRecording )
+	{
+		return TRUE;
+	}
+
 	// Quick reject 2.
 	if( WorldInfo->NetMode == NM_Standalone )
 	{

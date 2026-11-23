@@ -9,6 +9,7 @@
 #include "UnPath.h"
 
 #include "FConfigCacheIni.h"
+#include "ProfileDefaults.h"
 
 // These are not included in UTGame.h, so included here.
 #include "UTGameAnimationClasses.h"
@@ -337,6 +338,9 @@ void FUTDownloadableContent::GenerateMissingCustomMapINIsForBundle(const FDLCBun
 #endif
 }
 
+/** Notes the family classes a mod's UTCustomChar.ini names for its family IDs (UTCustomChar.cpp). */
+extern void UTNoteModFamilies( const FConfigFile& File );
+
 void FUTDownloadableContent::InstallDLCBundles(TArray<FDLCBundle>& Bundles)
 {
 	// The global parts list
@@ -413,6 +417,18 @@ void FUTDownloadableContent::InstallDLCBundles(TArray<FDLCBundle>& Bundles)
 		if ( BundleContainsMpas( Bundle ) )
 		{
 			GenerateMissingCustomMapINIsForBundle( Bundle );
+		}
+
+		// The family classes the bundle's character inis name for their family IDs (UTCustomChar.cpp)
+		for ( INT FileIndex = 0 ; FileIndex < Bundle.NonPackageFiles.Num() ; ++FileIndex )
+		{
+			const FFilename Filename = Bundle.NonPackageFiles(FileIndex);
+			if ( Filename.GetCleanFilename() == TEXT("UTCustomChar.ini") )
+			{
+				FConfigFile ModCharFile;
+				ModCharFile.Read( *Filename );
+				UTNoteModFamilies( ModCharFile );
+			}
 		}
 
 		// Install the bundle.
@@ -2508,6 +2524,8 @@ void UUTProfileSettings::ResetKeysToDefault(ULocalPlayer* InPlayerOwner)
  */
 void UUTProfileSettings::ResetToDefault(int ProfileId)
 {
+	// the game ini's [ufront.ProfileDefaults] first (ProfileDefaults.h)
+	ufrontApplyProfileDefaults(this);
 	for(INT ProfileIdx=0; ProfileIdx<ProfileSettings.Num(); ProfileIdx++)
 	{
 		if(ProfileSettings(ProfileIdx).ProfileSetting.PropertyId==ProfileId)
@@ -2621,7 +2639,7 @@ void UUTProfileSettings::ApplyUnlockAll()
 			Set++;
 		}
 	}
-	debugf( TEXT("Unlock all: every character and every chapter of the campaign is offered (UTGame.UTProfileSettings bUnlockAll=True, %i of %i chapter checks)"),
+	debugf( TEXT("Unlock all: the characters and the chapters the campaign unlocks are offered (UTGame.UTProfileSettings bUnlockAll=True, %i of %i chapter checks)"),
 		Set, (INT)ARRAY_COUNT(ChapterChecks) );
 }
 

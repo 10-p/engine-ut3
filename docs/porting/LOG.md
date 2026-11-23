@@ -81,7 +81,7 @@ engine and walks their bytecode. With one-byte variable sizes every script decod
 |---|---|---|
 | A variable size in bytecode is one byte (main: two) | retail scripts only decode that way | `VariableSizeType` is `BYTE` |
 | Properties are grouped as in early 2007: transient and non-transient apart, arrays of bytes and bools placed with the bytes and bools, nothing moved past a noexport property (a native interface's table pointer included) | 18 retail classes whose property order no other rule gives | `GroupProperty` follows build 3127 |
-| Function specifier `demorecording` (flag `0x02000000`): replicated into demo recordings only | six retail functions | parsed; recorded and played back by the demo driver |
+| Function specifier `demorecording` (flag `0x02000000`): replicated into demo recordings only | six retail functions | parsed; recorded and played back by the demo driver, not run by the game that calls one |
 | The macro character inside a string is text (`"`k"`, `Asc("`")`) | retail script | as the later main line does |
 | A number literal is an int; 255 in a byte context stays an int that is cast | retail bytecode | as build 3127 |
 
@@ -491,9 +491,10 @@ for the first one of a new shape), a window dragged by its corner in 30 steps ov
 resizes, and at every rest the engine drew exactly the canvas's device pixels, at ratios 1, 1.5 and 2 and at
 sizes from 700x500 to 3840x1620.
 
-The game is drawn in shapes between 5:4 and 32:9 and not below 320x240: its menus are cut off in a narrower
-picture. A canvas of another shape or a smaller one shows the frame as large as fits with black beside it (the
-renderer's own fit, the one a desktop window being sized uses), and the mouse is mapped through the same fit: a
+The game is drawn in shapes up to 32:9 and not below 320x240, and while a menu is shown not narrower than 5:4: the
+menus are cut off in a narrower picture (play fills a narrower canvas: "Play fills a canvas of any shape; the menus
+keep 5:4" below). A canvas of another shape or a smaller one shows the frame as large as fits with black beside it
+(the renderer's own fit, the one a desktop window being sized uses), and the mouse is mapped through the same fit: a
 click on a menu entry lands in a 600x1000 window as in a 1280x720 one.
 
 Open: with a render scale below 1 the mouse turns the view more slowly (SDL scales movement by the canvas's
@@ -2416,3 +2417,380 @@ change to the script the game runs: the engine runs the game folder's packages. 
 - **A byte of an enum is saved as the value's name**, a bool in an array as one byte, a tagged bool in its tag.
 - The patch of `postfx-menu` is 163 KB, nearly all of it `UTProfileSettings`' default object, which a defaults
   patch replaces whole.
+
+## A black world under foxMod's split-screen mutator: the player's name
+
+A page match on DM-Deck with `?Mutator=foxMod.UTMutator_foxSplitScreen` drew a black world: foxMod's controller
+held FOVAngle, DesiredFOV and DefaultFOV at 0. It was not the script VM. foxMod sets its field of view through
+`EFOV(float F, optional bool bClamp = bClampAspectRatioFOV)`, compiled as an `EX_EmptyParmValue` at the call and an
+`EX_DefaultParmValue` at the head of the function, which `UObject::CallFunction` runs as retail's does; after the
+match had started, the console's `RetrieveSettingsFromProfile` ran the same code and gave foxMod's value. On its own
+the code never got there, and the player's name was why:
+
+- The page starts the game under the launcher's name (`?Name=` and `[DefaultPlayer] Name`). The local online
+  subsystem logged the player in as `Player1` (its class default) whatever that name was, where retail's menus start
+  a game under the login's nick (`UTUIScene.GetPlayerName`).
+- Loading the profile's settings renames the player to the nick (`SetName(OnlinePlayerData.PlayerNick)`, retail's
+  `UTPlayerController` and foxMod's controller alike): every page player played as Player1, and the name went back
+  to the ini.
+- foxMod's `UpdateSplitscreenTweaks` sees the alias change, asks for the profile on the next tick and returns before
+  its field of view; `UTPlayerController.PlayerTick` clears that request right after the call that set it (retail's
+  bytecode: `RetrieveSettingsFromProfile`, then the flag to False). FOVAngle stays `OnFootDefaultFOV`, a globalconfig
+  float without a default (0), which retail's `FixFOV` raises to 90 and foxMod's does not, every tick.
+
+With the launcher's name set to Player1 the same build drew the world. The subsystem now logs the player in under
+the name the game starts with (`[DefaultPlayer] Name`, or the `Name` of the command line's URL), so the rename
+changes nothing and the launcher's name is the player's name in the game; the profile file keeps the class's login
+name, so `SaveData/Player1.ue3profile` holds the settings and the campaign's progress whatever name is played under.
+At 1440x540 foxMod's controller has 113.8 degrees, its Hor+ value for the profile's 75 at 4:3. The campaign's
+missions were never black: the menus start them under the nick. The engine's AutoFOV, off in the served folder,
+widens foxMod's value a second time when it is on (`AutoFOV=2`: 113.8 drawn at 143.9).
+
+## AutoFOV and a player controller that widens its own field of view
+
+foxMod's split-screen mutator replaces the player controller: `UTPlayerController` by `foxMod.foxPlayerController`,
+`UTMissionPlayerController` (the campaign's lobby) by `foxMod.foxMissionPlayerController`, and in its CBP variant the
+MultiTeam `UTMT_PlayerController` by `foxMod_CBP.foxMTPlayerController`. The first and the third set FOVAngle to the
+Hor+ value of the profile's field of view at 4:3 for the viewport client's resolution (`UpdateSplitscreenTweaks`:
+`EFOV(GetHorPlusFOV(ProfileFOV, 4/3))`). AutoFOV works on the value the controller gives
+(`ULocalPlayer::CalcSceneView`: `Actor->eventGetFOVAngle()`, then `ufrontEffectiveFov`), so with both on the view was
+widened twice. The value cannot tell a widened field of view from a player's wide choice; the controller's class
+can, and `Actor` there is the local player's controller whatever the view target is (a vehicle, a spectated player,
+the death camera). `[ufront.AutoFOV] OwnFovControllers` names such classes and CalcSceneView passes
+`Actor->GetClass()`; the names are looked up among the loaded classes once per controller class (`IsChildOf`), so
+the engine knows nothing of the mod and nothing is added to the name table.
+
+The lobby's controller is compiled with foxMod's `MissionPlayerControllerClass` define, which leaves out the Hor+
+block, the `FixFOV` tick and `SetFOVClamps` (the log's "Failed to find function SetFOVClamps for timer"): it keeps
+the stock 90, so it is not one to name. foxMod's other classes are not loaded with the viewport client, so a boot
+logs each name once as not loaded yet.
+
+In the page with `AutoFOV=2` and `foxMod.foxPlayerController,foxMod_CBP.foxMTPlayerController`: DM-Deck under the
+mutator at 1440x540 draws foxMod's 113.8 (the frame is the one `AUTOFOV 0` draws), without the mutator the stock 90
+is drawn at 126.9; in the campaign at 1280x720 the front end map's 60 is drawn at 75.2, the lobby's 90 at 106.3, and
+DM-RisingSun's 91.3 (foxMod's) as it is. The CBP variant was read in foxMod's source, not run.
+
+## Demorecording functions ran in the game that called them
+
+The Scavenger's ball mode and the hoverboard's tow cable did nothing. One press of alt fire put the Scavenger into
+ball mode and straight out again (its legs folded and came back out), and the tow cable linked the board to the
+vehicle and let go of it in the same moment (both sounds at once). Both act on the weapon's `BeginFire`, and every
+press ran it twice: `Weapon.StartFire` calls `BeginFire` and then `DemoBeginFire`, a `demorecording` function whose
+body is `BeginFire` again. Such a function is written into the demo being recorded and runs when a demo plays it
+back. `AActor::ProcessRemoteFunction` gave it to the demo recorder and then let the caller run it too, in every net
+mode: `EndFire` ran twice through `DemoEndFire`, a weapon switch twice through `DemoSetCurrentWeapon`, and at the
+start of a recording `DemoPlaybackNotify` told the recording game that it was a playback. The functions came with
+retail's 1.4 scripts; the 2008 main line has none. `ProcessRemoteFunction` now absorbs a demorecording call once the
+recorder has had it; a demo being played back runs it as before.
+
+## Main Menu and OK in a match went back into the match: retail's NativeDisconnect
+
+In a page match, Esc's menu, Main Menu (the button retail's menu calls Forfeit or Leave Game) and OK in its box
+closed the box and the match went on; the log ended with retail's lines and no travel:
+`UTPlayerController::QuitToMainMenu() - Online cleanup failed, finishing quit.` (alone, with no online game to end,
+as retail logs it) and `------ QUIT TO MAIN MENU --------`. Retail's script ends the quit with
+`ConsoleCommand("NativeDisconnect")` (`UTPlayerController.FinishQuitToMainMenu`), and PlayerController's exec
+`Disconnect` says the same. Build 3717's engine has the command as `DISCONNECT`; retail's exe has it as
+`NATIVEDISCONNECT` (among its UTF-16 strings, between `SAY` and `Listen`, the only command of that form), so no one
+answered the script's command. A typed `disconnect` worked: the engine's `DISCONNECT` took it before the player
+controller's exec.
+
+`UGameEngine::Exec` now takes `NATIVEDISCONNECT`, as retail's does. A typed `disconnect` reaches the player
+controller's exec, which in UT3 quits through `QuitToMainMenu` (ending and destroying the online game first when
+there is one), then `NativeDisconnect`. A server that quits tells its clients `FAILURE
+Engine.Errors.ConnectionFailed`, retail's text, which a client localizes and shows as "Connection failed"
+(`FAILURE FORCED` showed the word FORCED).
+
+## The pointer in a page: the menus take the page's own, play locks it
+
+In a page the game hid the page's pointer over the canvas wherever the UI drew its own cursor
+(`UGameViewportClient::GetCursor` answers `MC_None` then), and made the mouse relative, which locks the page's
+pointer, wherever no cursor was drawn. Whether one was drawn was read from the frame before (`bDisplayingUIMouseCursor`,
+set while the UI draws, and only while the viewport has the focus), so a frame that drew no cursor (a focus that came
+back, a scene being replaced) asked the page for the lock and the next frame gave it back. The UE1 and UE2 games in the
+page use the page's pointer in their menus: UT2004's GUI takes the system's pointer on a windowed viewport
+(`bShowWindowsMouse`) and draws none of its own, UT99's UWindow follows it. Their pointer moves with no frame of delay
+and leaves the canvas freely; only play locks it.
+
+The game's viewport in a page does the same now. `FSDL2Viewport::WebPointerLocked` decides, at the viewport's tick:
+locked only in play, that is with the canvas focused, in a level other than the front end's
+(`UUIInteraction::IsMenuLevel`), and with no scene on top that shows a cursor (the test the scene client makes for its
+own cursor, `UpdateCursorRenderStatus`). Anywhere else SDL shows the page's arrow, and the UI draws no cursor of its
+own (`FViewport::ShowsSystemCursorForUI`, which `UGameUISceneClient::Render` asks; it still tells the viewport client
+that a UI cursor is up, so the UI keeps taking the mouse's axes). The scoreboard is a HUD scene without a cursor and
+the console no scene of its own on top, so both keep the pointer locked; Esc's menu, its message boxes and the map
+vote free it. With `-UFRONTLOG` each change is logged: `[webmouse] relative=1 (play)`, `relative=0 (a menu)`,
+`(the front end)`, `(no focus)`. Native builds keep retail's behaviour.
+
+Headless Chromium grants the lock to a page brought to the front (`page.bringToFront()`), keeps it on Esc and gives
+the key to the page, so there Esc in play opens the menu and the menu ends the lock. Chrome with a window handles Esc
+itself while a page holds the lock (its exclusive-access handling ends the lock and does not pass the key on): the
+first Esc in play frees the pointer and the next one opens the menu, as in UT2004, whose page goes through the same
+SDL calls.
+
+## Unlock all content offers the campaign's characters
+
+With the key on, the Liandri faction listed fourteen characters, among them Evolution, OSC and Mihr, which retail
+never offers. `[UTGame.UTCustomChar_Data] Characters` (`DefaultCustomChar.ini`, byte-identical to retail's) has 76
+characters: 17 open from the start and 59 with `bLocked="true"`. Of the locked ones only the ten of
+`UTCustomChar_Data.UnlockableChars` (Lauren, Ariel, Scythe, Akasha, Alanna, Loque, Damian, Kragoth, Malakai, Matrix)
+have a bit in the profile's `UnlockedCharacters`, set by the campaign, the two codes of the faction menu and Epic's
+`UnlockAllChars` cheat ("unlocks all possible characters": it walks `UnlockableChars`); the other 49 are the bots'
+(campaign and instant action), and `CharIsUnlocked` answers FALSE for a name not on that list whatever the mask. So
+a retail player who has unlocked everything sees 27 characters (Iron Guard 6, Ronin 6, Krall 4, Necris 6, Liandri 5).
+`UTUIDataProvider_Character::IsFiltered` now reads the mask with every bit set while the key is on, which offers
+exactly those 27; the profile is not written.
+
+## A character family's packages: the menu's model, the local player and the first answer
+
+Three things, one cause each, on a page (`GBackgroundFileHook`):
+
+- **The character menu stayed on "Loading...".** `LoadFamilyAssets` answered NULL for a family whose packages were
+  still arriving (the rule that lets a match start without them), and the menu's script
+  (`UTUIFrontEnd_CharacterCustomization.StartLoadingPackage`) waits for the store it was given and never asks again.
+  The packages (`CH_Corrupt_Male_SF`, `CH_Corrupt_Male2_SF` for Liandri) arrived 50 ms later; the menu stayed on
+  "Loading..." until Cancel, and a second visit loaded them. Every family's packages are in the game folder (the
+  Liandri family is the Corrupt robots: `CH_Corrupt_Male`, and the Titan Pack's `UT3G/Characters/CH_Corrupt_Male2`).
+  The rule now holds only while the game makes a match's first characters (`UTGameReplicationInfo`, initial
+  characters not processed yet and some in progress); elsewhere the family is loaded as retail loads it, and the
+  async loader waits for each file in its time slices.
+- **A Krall player's arms with the default body.** The rule waited for the local player's arms (`bArms`) but not
+  for the local player's body: when the family was still arriving, the script took the failure ("Error loading parts
+  for: KRAM - Aborting"), loaded the family's arms and left `CharacterMesh` None, the default Iron Guard. A family a
+  local player plays is now waited for, body and arms; other players of that family share the store, so the player's
+  team, which a team game gives the player's faction (`ServerSetCharacterData`: `Team.Faction`), gets it too.
+- **Every family was "still arriving" on a page's first match, cached or not.** The page answered a file's first
+  question "fetching" until the cache worker had said it was stored, and `LoadFamilyAssets` asks once. A Krall
+  loaded in the menu on one visit was "still arriving" at the next visit's first match, for the player and all three
+  bots. The front end's bgfile record now asks the cache worker at start which files it holds (front end
+  `packages/glue/src/fetchfs/background-files.js`), and those answer "stored" from the first question.
+
+The two `ScriptWarning`s of the menu are retail's own: `UTUIFrontEnd.PostInitialize` calls `SetupButtonBar` before
+the subclass has found its `LoadingPanel` (every opening), and `RestoreWorldSettings` reads `CurrentCameraActor`,
+which is set when a character has loaded (a Cancel before that).
+
+## Quick screenshots for custom maps' previews
+
+The map tab of Instant Action and Host Game (`UTUITabPage_MapSelection`, `UTUIPanel_SingleMap`) draws the highlighted
+map's `PreviewImageMarkup` through the images data store, `UUIDataStore_Images::GetFieldValue`, which loads the
+`<Images:...>` path with `LoadObject<USurface>`. Retail's records and the Titan Pack's name the shared UI packages
+(`UI_FrontEnd_Art`, `UI_FrontEnd_Art3`, `DLC1Frontend`), which the front end has loaded already. A custom map's record
+often names a texture or a material inside the map, and loading it loads the whole map package; in the page that
+is a download of the map and of its `_LOC_int` companion (the dependency manifest's rule). The served folder has
+fourteen such maps, Domination's (`DLC_DomMapInfo.ini`). Highlighting the Domination game mode is enough: the map
+tab behind it selects its first map, CDOM-Contrast, and loads its preview. A changed game mode keeps the map list's
+index, so scrolling the game modes past Double Domination loads another map.
+
+The redirect sits where the path is read: `QuickScreenshotPathName` turns `<Package>.Group.Object` into
+`<Package>-Screenshot.Group.Object` when `GPackageFileCache` finds a package of that name in a folder named
+QuickScreenshots, and leaves the path alone otherwise. The lookup is the package cache's map (filled at start from
+the search path, recursively), so a highlight costs no listing. The quick package holds the preview's objects
+under the same group and object names, so the rest of the path stays as it is; its name is not the map's, so the
+map is never found as it, and a Play loads the real one. A copied material keeps its `FMaterial` Id, so it finds
+the same shader map as the map's own (or compiles the one the map's would have compiled, with the same key).
+
+In the page (headless Chromium on the GPU, a fresh profile; the published build, then this branch's with the
+packages): highlighting the Domination game mode downloaded CDOM-Contrast.ut3 (18.2 MB) and its `_LOC_int`
+(0.3 MB); DOM-AKI 39.3 + 0.4 MB, DOM-Apodos 31.3 + 0.3 MB, DOM-Beesting 53.7 + 0.6 MB, DOM-CarnageCathedral
+40.9 + 0.5 MB (the last on the way past Double Domination). With the packages each highlight downloads its quick
+package and nothing else: 35 KB (DOM-CarnageCathedral) to 2.6 MB (DOM-AKI, whose preview is a material panning a
+4096x2048 atlas), 4.9 MB for the fourteen against 414 MB of maps and companions. Retail's maps download nothing in
+either build. The three previews that are materials compile their shaders at load as before (no shader cache holds
+them), under the quick package's path. Start Game on DOM-AKI after its preview came from the quick package
+downloads the real map and brings up `DOM-AKI.TheWorld`.
+
+An installed mod's custom maps take the same path. `FPCPlatformDownloadableContent::FindDownloadableContent` makes a
+bundle of each folder of `UTGame/Published/CookedPC` (files directly in it belong to none); a bundle's packages go into
+the package cache's downloaded lookup, which `FindPackageFile` reads before the search path's, and its inis, a custom
+map's `<Map>.ini` beside it among them, are merged into the configuration (on a PC every section is taken), where
+`GetAllResourceDataProviders` finds their map records. A bundle map without an ini gets one naming the DeathMatch
+game type's picture. A quick package in `UTGame/CookedPC/QuickScreenshots` therefore serves a mod's map as well as the
+game's: the redirect asks the package cache, which has both. With 83 mod maps cooked onto the web's folder (CBP3,
+Jailbreak, the WAR maps, Snowreal, The Crucible, DM-Legacy02) 70 records name a picture inside their map; in the
+page DM-CBP3-Alpu's highlight downloaded its map (28.4 MB) and companion (0.05 MB) and DM-CBP3-August's its map
+(26.8 MB), and with their quick packages 194 KB and 54 KB.
+
+## The textures' own files, fetched when the streaming wants them
+
+A page stores whole files, and a cooked package's textures read their larger levels from the packages they came
+from: a map's some sixty packages (668 MB at the median of 80 maps) hold 134 MB of the levels its textures read, and
+the front end's map with the script and startup packages reads at most 224 MB out of 102 packages of 1,010 MB, of
+which the meshes, sounds and the textures' other levels are the rest. With the packages fetched in the background
+nothing waits for them, but a first visit downloads all of it before the textures in view are sharp.
+
+- **The files.** `tools/cooksplitmips.py` (run on the cook's output) writes for every texture a cooked package reads
+  from another package the bytes of that package from the texture's first level stored there to the end of its last:
+  4,491 files of 1,472 MB from the game folder with its 22 mods; 41 readers are left to their packages (the
+  Domination mod's readers, cooked against another build of `DOM_Content.upk`: its file has other bytes at their
+  offsets). The levels keep their LZO; the front end's publish compresses the files as any other (about 14 % less).
+  A run on the same input writes nothing.
+- **The engine.** In a page, `FindSplitMipFile` (`Texture2D.cpp`) gives a texture its own file when the page lists it,
+  and the texture reads its levels there at the offsets it recorded less the file's first. The page's `bgfile` module
+  answers `BGFILE_Unknown` for a file it does not list or when it can keep nothing; the texture then reads its package
+  as before. Other platforms read the packages.
+- **Fetched when wanted.** With every texture's file asked for when the texture was made, the front end map came up
+  24 s after Start against 13 s: 871 files asked for and stored at once during the load, and the map's reads waited
+  behind the page's cache thread storing them. `appBackgroundFileState` now takes `bFetch`: a texture being made only
+  asks whether the page has its file, and the streaming manager fetches it the first time it wants a larger level
+  (`appTextureFileIsHere`). The map is up 14 s after Start, and the files of textures nothing draws near are not
+  fetched.
+
+A cold page at 50 Mbit/s (the publish's tree, the front end's fixed `bgfile` module; 180 s at the menu, 240 s in a
+match with the player given every weapon):
+
+| | Downloaded from Start | Up after Start | Textures waiting for their file |
+|---|---|---|---|
+| Menu, packages | 1,001 MB | 13 s | none 131 s after it was up |
+| Menu, own files | 129 MB (360 files) | 14 s | none 41 s after |
+| WAR-Torlan_Necris, packages | 1,064 MB | 47 s | |
+| WAR-Torlan_Necris, own files | 244 MB (561 files, 167 MB) | 24 s | |
+| VCTF-Suspense with 8 players, packages | 1,088 MB | 30 s | |
+| VCTF-Suspense, own files | 273 MB (627 files, 212 MB) | 17 s | |
+
+No file was downloaded twice, and outside the second of the AllWeapons cheat no frame took more than 200 ms in
+either. The cheat is the one thing in these matches that read a file over the network after the level was up: a
+weapon the map has no pickup for (the bio rifle) is a class whose content packages (`WP_BioRifle.upk`,
+`A_Weapon_BioRifle.upk`, `Camera_FX.upk`) the game loads at once, as retail does from its disk.
+
+## Mod character families on a page: nothing waits for their downloads
+
+With the community mods in the game folder (CBP3's KaT, War Machine, Rankin and Hyora, The Crucible's six RuneStorm
+families), a page match on `DM-CBP3-Radiant` read 17 files over the network once the level was up, between 2.5 and
+3 s of frames. All came from the first `FindFamilyInfo`, which on a desktop adds every `ModFamilies` class
+(`StaticLoadClass`), as retail's script describes. Loading a family class loads what its default properties name: its
+mesh, sound and physics packages (`CH_Cx_Savior.upk`, 69 MB; `CH_Cx_Skeleton.upk`, 35 MB; ...), and through
+Gargoyle's mesh package the stock `Engine_MI_Shaders.upk`. The first lookup was the local player's merge
+(`StartCustomCharMerge`), whatever family the player had; bots of the mod families came after and got the default
+character as their packages were still arriving. The play-reads check missed it: it counted reads from `START MATCH`,
+and these all fall in the match's "Precaching" wait.
+
+On a page now:
+
+- `FindFamilyInfo` adds a mod family once its class is loaded, and loads none.
+- `LoadFamilyAssets` loads a mod family's class package with the family's packages. The installed mods' inis say
+  which: each `UTCustomChar.ini` names its family class (`ModFamilies`) beside the family IDs of its parts, noted as
+  `FUTDownloadableContent::InstallDLCBundles` installs the mods.
+- A family loads once every file its packages read is on the device. That is their own files and, for each object
+  they import that is not in memory and not in the file itself (a seekfree file's forced exports), the package that
+  object is in, the same way (`IsPackageClosureHere`, after the linkers' import maps; a load looks in memory first,
+  so the packages a seekfree character file names are not counted when their objects are loaded). Counting every
+  package an import map names is far too much: `CH_IronGuard_Male_SF`'s names environments, vehicles and effects,
+  and a match waited for its local player past 15 minutes. Until a family's files are here they are fetched in the
+  background; a family a match leaves for the next one is fetched that way. A family that is waited for (the local
+  player's, the character menu's model) gets its store at once, and its loads start from a tickable object when its
+  files are here, so the "Precaching" wait and the menu's "Loading..." go on drawing frames.
+
+## ASTC from two threads at once: a context for each
+
+A phone without S3TC (Chrome on Android, a Mali-G710) stopped at the menu's first textures, every time: the page's
+debug build in astc-encoder's own check (`quant_level[i] >= QUANT_6 && quant_level[i] <= QUANT_256`, in
+`compute_ideal_endpoint_formats`), the shipping build with "memory access out of bounds". Both came right after "texture
+levels of 128x128 and up are encoded on 1 other thread(s)", and the stack was the renderer's thread encoding a small
+level where it was uploaded. The encode thread was meanwhile encoding a large level through the same astc-encoder
+context, and a context encodes one image at a time (`astcenc.h`): the image's block counter and the working buffers
+are the context's. The second image took block numbers from the first one's counter, wrote those blocks past the
+end of its own output, and both threads shared one set of working buffers.
+
+Reproduced off the phone with the game's DXT levels (807 levels of `EngineResources`, `EngineFonts`, `Startup_int`,
+`UI_FrontEnd_Art` and `UI_Fonts`, decoded as `UT3GLTranscode.cpp` decodes them) and the engine's encoder sources and
+flags: one thread encoding the levels of 128x128 and up while another encodes the smaller ones, as a page does. Built
+for the page with the checks on, it stops in the same check at the same line; built as the shipping page is, and
+natively, levels come out different from the one-thread encoding, blocks are written past a level's output, and
+within seconds both threads wait on each other for good. One thread alone encodes all 807 without a fault, and the
+page's build gives the same bytes as the native one.
+
+Each thread that encodes ASTC now has a context of its own (`Thirdparty/texencoders`), made at its first level: a
+child of one root context that holds the configuration and the read-only tables (about 14 MB), so a thread costs
+its working buffers only (about 230 KB for each of the encoder's threads). astc-encoder 5.7.0 turned a child's
+error limit into a per-texel error a second time (its parent's was turned already), which made it 0: a child
+encoded differently, and slower. Our copy keeps the parent's (`tools/dev/vendor-texencoders.sh` lists the change).
+With both, the two-thread run gives the one-thread bytes for every level, natively and in the page's builds, and
+each level is the same as before the change.
+
+## The simple renderer on a card without S3TC
+
+On the same phone `-SIMPLEGLRENDERER` refused to start: "The OpenGL driver reads no S3TC (DXT) textures, ... (ASTC
+yes, ETC2 yes)". The transcoding UT3GL does was never offered to an OpenGL ES 2 session, though WebGL 1 has both
+formats by extension (`WEBGL_compressed_texture_astc`, `WEBGL_compressed_texture_etc`) with their sRGB formats, and
+takes them through `compressedTexImage2D` and `compressedTexSubImage2D` as WebGL 2 does: headless Chromium on
+SwiftShader, which offers both, takes all six formats at every level size down to 1x1.
+
+The OpenGL ES 2 session now encodes DXT levels again as UT3GL does (ASTC 4x4, else ETC2; `-gltranscode=` picks
+one), with one difference: it has no base level to draw a texture's smaller levels from while a larger one is
+encoded on another thread, so every level is encoded where it is uploaded, as `-gltranscodeinline` does in UT3GL.
+With S3TC hidden from the page (SwiftShader, both formats offered) the simple renderer reaches the main menu and
+draws it as with S3TC, as ASTC and with `-gltranscode=etc2` as ETC2, and no upload gives a WebGL error. A card that
+reads S3TC is not touched.
+
+## A texture's last level is not handed over
+
+With the encoder fixed, the UT3GL page with S3TC hidden (headless Chromium on SwiftShader) reached the main menu as
+an opaque magenta screen with ASTC, and without its logo, text and portrait with ETC2. A texture without mips (the
+menus' are such) had its one level handed to the encode thread, and the base level cannot fall back below the last
+level: the texture was drawn from its storage, which holds nothing a card can show (an ASTC block of zeros is the
+format's error colour, magenta; an ETC2 block with EAC alpha of zeros is transparent). Encoded levels are uploaded at
+a frame's end within 3 ms, one at the least, and on SwiftShader frames take seconds, so two minutes later most of
+them were still waiting. A phone's frames are short, but the menu would show those colours until its levels came.
+A texture's last level is now encoded where it is uploaded, as small levels are: the texture always has a level to
+be drawn from. The same page then draws the menu as with S3TC, with ASTC and with ETC2.
+
+## Mouse smoothing in a new profile: the profile's defaults from the game ini
+
+A new player played with the game's mouse smoothing on, though the web's game folder says `[Engine.PlayerInput]
+bEnableMouseSmoothing=false`. The profile decides it: `UTPlayerController.LoadSettingsFromProfile` sets the switch
+from the profile's "Mouse Smoothing" at login, over the ini's value, and the profile class's default is Yes
+(`UTProfileSettings`' defaultproperties, foxMod's `foxProfileSettings` likewise). With it on, `PlayerInput.SmoothMouse`
+spreads a move over the mouse's sampling interval as the game estimates it, and `UPlayerInput::InputAxis` adds a
+frame's length to that estimate whenever input arrives while the last sample is still smoothed: after a hitch with the
+mouse moving, slow or sparse moves turned up to 1.9 times as far.
+
+A profile's defaults are `OnlineProfileSettings.DefaultSettings`, script and no config variable, and the engine copies
+them in three places: `SetToDefaults` (the local subsystem's read when there is no profile file, an unreadable one or
+one of another version, and `UTPlayerController.ResetProfileToDefault`), `ReconcileProfileSettings` (a setting a saved
+profile lacks) and `UTProfileSettings.ResetToDefault` (the menus' "reset to defaults", one setting at a time). A saved
+profile is read as it is, so the value it holds stays. Each of the three now first gives the defaults list the values
+`[ufront.ProfileDefaults]` of the game ini names (`ProfileDefaults.h`): a key is a setting's name as the class's
+mappings have it, its value is read in the default's own type (`FSettingsData::FromString`), and the engine's
+`BaseGame.ini` sets `MouseSmoothing=0`. No setting id is written into the engine; another default is one more line.
+
+In the page (the frontend's `ut3 input` tests, the Null renderer, `DM-Deck` alone): a new profile logs `ufront: profile
+defaults of foxProfileSettings from [ufront.ProfileDefaults]: MouseSmoothing=0` and `getall PlayerInput
+bEnableMouseSmoothing` says False once the match has started; with `-ini:Game:[ufront.ProfileDefaults]:MouseSmoothing=1`
+the line says 1 and the switch is True, so by then the profile has set the player's input from that default. The
+render scale test's mouse turn, which set the switch off by a console command before, plays with the defaults now and
+turns as far at a third of the canvas's pixels as at all of them (1.000), half the movement 0.499 as far.
+
+Of the profile's other mouse settings none smooths or accelerates the mouse. `ReduceMouseLag` and `MouseAccelTreshold`
+are read by `UTPlayerController.LoadSettingsFromProfile` and set nothing (Epic's "@todo: Hookup"); foxMod uses the
+first for its quick-pick peek and the second as the pad's pitch scale. `TurningAccelerationFactor` scales the turn of
+`UTConsolePlayerInput` (the consoles' input class; a PC match has `UTPlayerInput`), and foxMod uses it as the pad's
+quick turn at full tilt. `MouseSmoothingStrength` is the crosshair's size in both.
+
+## Play fills a canvas of any shape; the menus keep 5:4
+
+The frame had a floor of 5:4 whatever was shown, so a phone held upright played in a band: in a canvas of 1082x2402
+device pixels (412x915 at a ratio of 2.625) the game drew 1082x866 in the middle, a little over a third of the screen.
+The frontend's other games fill such a canvas, in play and in their menus. The floor is there for UE3's menus: most of
+their widgets take their width from their height (`UIASPECTRATIO_AdjustWidth`), and in a narrower picture they run off
+the right edge. Without it, at 9:8 the main menu's logo is cut at the right edge, at 1:1 the list loses its last entry
+(Exit), held upright the list shows three entries, cut off, and Esc's menu's lines overlap.
+
+So the floor holds only while a menu is shown: the front end, or in a level a scene on top that shows a cursor, the test
+the pointer's lock makes (`WebPointerLocked`): Esc's menu, its message boxes, the map vote, the menu at the end of a
+match. The HUD's scenes (the scoreboard among them) show no cursor, so play keeps the whole canvas with them up.
+
+When the shape changes matters. A key that opens Esc's menu is handled in the client's tick, and the new scene lays
+itself out at the start of its own tick, in the UI's tick, for the viewport's size then. A resize there or later in the
+frame would draw that frame's menu laid out for play's size. The change is made at the start of `FViewport::Draw`
+(`GWebViewportBeforeDraw`, web only), the one point every frame passes after everything that can open or close a scene
+and before anything is drawn, and the active scenes are then laid out again for the new size, as
+`ForceImmediateSceneUpdate` does. A change of the canvas's own size is followed in the client's tick, so the
+scenes lay themselves out in the same frame.
+
+Held upright, play keeps the 90 degrees of horizontal field of view below 4:3 (AutoFOV's adaptive mode), so the view is
+131.5 degrees tall, as in the frontend's other games; the HUD scales with the height (`UTHUD`'s `ResolutionScale` is
+`ClipY / 768`) and is larger against the width than at 4:3.
+
+Tried and dropped: a full-size viewport with the scenes in a 5:4 region of it (the split-screen path of
+`UGameUISceneClient::GetViewportOrigin` and `GetViewportSize`). Widgets docked to the scene and the scene's own
+position took the region differently, and the main menu came apart.

@@ -467,12 +467,23 @@ void FViewport::TiledScreenshot( INT ResolutionMultiplier )
 	}
 }
 
+#if PLATFORM_WEB
+void (*GWebViewportBeforeDraw)(FViewport* Viewport) = NULL;
+#endif
+
 void FViewport::Draw()
 {
 	// Ignore reentrant draw calls, since we can only redraw one viewport at a time.
 	static UBOOL bReentrant = FALSE;
 	if(!bReentrant)
 	{
+#if PLATFORM_WEB
+		// (a menu opened or closed since the last frame: the frame takes its shape before it is drawn)
+		if( GWebViewportBeforeDraw )
+		{
+			GWebViewportBeforeDraw(this);
+		}
+#endif
 	    // if this is a game viewport, and game rendering is disabled, then we don't want to actually draw anything
 	    if (GIsGame && !bIsGameRenderingEnabled)
 	    {

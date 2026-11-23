@@ -12,10 +12,11 @@
 extern "C" {
 #endif
 
-/** Nonzero when the ASTC encoder's context could be made (made once, kept for the process). */
+/** Nonzero when the ASTC encoder's tables could be made (made once, kept for the process). */
 int ut3_astc_encoder_ready(void);
 
-/** RGBA (red in the low byte) of whole 4x4 blocks to ASTC 4x4, 16 bytes a block; 0 on success. */
+/** RGBA (red in the low byte) of whole 4x4 blocks to ASTC 4x4, 16 bytes a block; 0 on success. Any number of threads
+ *  may call it at once: each has an encoder context of its own, made at its first call and kept. */
 int ut3_encode_astc4x4(const unsigned char* rgba, int width, int height, unsigned char* out, size_t size);
 
 /** RGBA of whole 4x4 blocks to ETC2: RGB8 (8 bytes a block), or RGBA8 with EAC alpha (16) when alpha is nonzero. */

@@ -151,6 +151,12 @@ public:
 	 **/
 	virtual UBOOL IsMouseAvailable( INT ControllerID ) const { return TRUE; }
 
+	/**
+	 * @return whether the system's own pointer is the UI's cursor over this viewport (the game's menus in a page):
+	 * the UI then draws no cursor of its own
+	 */
+	virtual UBOOL ShowsSystemCursorForUI() const { return FALSE; }
+
 
 	/** 
 	* @return aspect ratio that this viewport should be rendered at
@@ -335,6 +341,11 @@ private:
 	virtual void InitDynamicRHI();
 	virtual void ReleaseDynamicRHI();
 };
+
+#if PLATFORM_WEB
+/** Called by FViewport::Draw before anything is drawn: the page's client gives the frame the shape of what is drawn now, a menu's or play's (SDL2Viewport.cpp). */
+extern void (*GWebViewportBeforeDraw)(FViewport* Viewport);
+#endif
 
 // Shortcuts for checking the state of both left&right variations of control keys.
 extern UBOOL IsCtrlDown(FViewport* Viewport);

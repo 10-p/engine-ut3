@@ -1505,6 +1505,26 @@ void UUIDataStore_Strings::GetSupportedDataFields( TArray<FUIDataProviderField>&
 /* ==========================================================================================================
 	UUIDataStore_Images
 ========================================================================================================== */
+/** The path with its package swapped for <Package>-Screenshot when the search path has that package in a folder named
+	QuickScreenshots (the image's objects under the same names and nothing else to load); else the path as it is. */
+static FString QuickScreenshotPathName( const FString& ImagePathName )
+{
+	const INT Dot = ImagePathName.InStr(TEXT("."));
+	if ( Dot <= 0 || GPackageFileCache == NULL )
+	{
+		return ImagePathName;
+	}
+
+	const FString QuickPackageName = ImagePathName.Left(Dot) + TEXT("-Screenshot");
+	FString QuickPackageFile;
+	if ( !GPackageFileCache->FindPackageFile(*QuickPackageName, NULL, QuickPackageFile)
+	||	appStricmp(*FFilename(FFilename(QuickPackageFile).GetPath()).GetCleanFilename(), TEXT("QuickScreenshots")) != 0 )
+	{
+		return ImagePathName;
+	}
+	return QuickPackageName + ImagePathName.Mid(Dot);
+}
+
 /**
  * Generates a UIStringNode_Image containing the image referenced by ImagePathName
  *
@@ -1544,7 +1564,7 @@ UBOOL UUIDataStore_Images::GetFieldValue( const FString& ImageParameterText, FUI
 
 
 		UUITexture* ResolvedImage = NULL;
-		USurface* ImageResource = LoadObject<USurface>(NULL, *ImagePathName, NULL, LOAD_None, NULL);
+		USurface* ImageResource = LoadObject<USurface>(NULL, *QuickScreenshotPathName(ImagePathName), NULL, LOAD_None, NULL);
 		if ( ImageResource == NULL )
 		{
 			ResolvedImage = FindObject<UUITexture>(ANY_PACKAGE, *ImagePathName);
