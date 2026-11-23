@@ -11,6 +11,9 @@
 
 #if UT3_WITH_HDR
 
+/** The flags SDL2Drv makes a viewport's window with (SDL2Viewport.cpp). */
+extern Uint32 GSDL2WindowFlags;
+
 void FOpenGLDynamicRHI::InitHDROutput()
 {
 	const FHDRSettings& Settings = HDRGetSettings();
@@ -26,14 +29,85 @@ void FOpenGLDynamicRHI::InitHDROutput()
 	{
 		HDRSetOutput( HDRO_None, TEXT("the simple renderer has no floating point frame") );
 	}
-	else if( Settings.Output == HDRW_Preview )
+	else if( Settings.Output == HDRW_Preview && !ParseParam(appCmdLine(),TEXT("VKPRESENT")) )
 	{
 		HDRSetOutput( HDRO_Preview, TEXT("on an SDR window, cut off at paper white") );
 	}
 	else
 	{
+#if UT3_WITH_VULKAN_PRESENT && !PLATFORM_WEB
+		// A Vulkan swap chain shows what an OpenGL window cannot. (Preview with -VKPRESENT: an SDR one, for trying
+		// the presenter where no display takes HDR.)
+		FString Reason;
+		HDRPresenter = GOpenGLES ? NULL : OpenGLCreateVulkanHDRPresenter( Settings.Output, Reason );
+		if( HDRPresenter )
+		{
+			GSDL2WindowFlags = (GSDL2WindowFlags & ~SDL_WINDOW_OPENGL) | SDL_WINDOW_VULKAN;
+			HDRSetOutput( HDRPresenter->GetOutput(), HDRPresenter->GetDescription() );
+		}
+		else
+		{
+			HDRSetOutput( HDRO_None, GOpenGLES ? TEXT("an OpenGL ES session has no presenter") : *Reason );
+		}
+#else
 		HDRSetOutput( HDRO_None, TEXT("this build has no way to show an HDR frame") );
+#endif
 	}
+}
+
+void FOpenGLDynamicRHI::PresentHDRFrame(FOpenGLViewport* Viewport,UINT SourceSizeX,UINT SourceSizeY)
+{
+	SDL_Window* Window = Viewport->GetWindow();
+	INT SizeX = 0, SizeY = 0;
+	if( !HDRPresenter->BeginFrame(Window,GSystemSettings.bUseVSync,SizeX,SizeY) )
+	{
+		return;
+	}
+	GLenum InternalFormat = GL_RGBA8, Format = GL_RGBA, Type = GL_UNSIGNED_BYTE;
+	INT BytesPerPixel = 4;
+	HDRPresenter->GetImageFormat(InternalFormat,Format,Type,BytesPerPixel);
+
+	// The encoded image, as large as what the presenter shows.
+	if( !HDRImageTexture || HDRImageSizeX != SizeX || HDRImageSizeY != SizeY )
+	{
+		if( HDRImageTexture )
+		{
+			GL.DeleteFramebuffers(1,&HDRImageFramebuffer);
+			GL.DeleteTextures(1,&HDRImageTexture);
+		}
+		GL.GenTextures(1,&HDRImageTexture);
+		GL.ActiveTexture(GL_TEXTURE0);
+		GL.BindTexture(GL_TEXTURE_2D,HDRImageTexture);
+		GL.TexImage2D(GL_TEXTURE_2D,0,InternalFormat,SizeX,SizeY,0,Format,Type,NULL);
+		GL.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+		GL.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+		GL.BindTexture(GL_TEXTURE_2D,0);
+		GL.GenFramebuffers(1,&HDRImageFramebuffer);
+		GL.BindFramebuffer(GL_FRAMEBUFFER,HDRImageFramebuffer);
+		GL.FramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,HDRImageTexture,0);
+		HDRImageSizeX = SizeX;
+		HDRImageSizeY = SizeY;
+	}
+
+	// The frame as large as fits, black beside it; its top row is the image's first, as the presenter takes it.
+	INT FitX, FitY, FitSizeX, FitSizeY;
+	RHIFitFrameInWindow(SourceSizeX,SourceSizeY,SizeX,SizeY,FitX,FitY,FitSizeX,FitSizeY);
+	GL.BindFramebuffer(GL_FRAMEBUFFER,HDRImageFramebuffer);
+	GL.Disable(GL_SCISSOR_TEST);
+	if( FitSizeX != SizeX || FitSizeY != SizeY )
+	{
+		GL.ColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+		GL.ClearColor(0.0f,0.0f,0.0f,1.0f);
+		GL.Clear(GL_COLOR_BUFFER_BIT);
+	}
+	FOpenGLTextureBase* Frame = BackBuffer->Texture2D;
+	const UBOOL bSameSize = FitSizeX == (INT)SourceSizeX && FitSizeY == (INT)SourceSizeY;
+	DrawHDREncodeQuad(Frame,0.0f,0.0f,(FLOAT)SourceSizeX / Frame->SizeX,(FLOAT)SourceSizeY / Frame->SizeY,FitX,FitY,FitSizeX,FitSizeY,!bSameSize,HDRPresenter->GetOutput());
+
+	GL.BindFramebuffer(GL_READ_FRAMEBUFFER,HDRImageFramebuffer);
+	GL.ReadPixels(0,0,SizeX,SizeY,Format,Type,HDRPresenter->GetPixelBuffer(Window));
+	GL.BindFramebuffer(GL_FRAMEBUFFER,0);
+	HDRPresenter->EndFrame(Window);
 }
 
 /*-----------------------------------------------------------------------------

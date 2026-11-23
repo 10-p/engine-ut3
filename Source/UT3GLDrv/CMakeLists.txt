@@ -14,6 +14,12 @@ ut3_package(UT3GLDrv
     Src/UT3GLTranscode.cpp
   DEPENDS Engine SDL2Drv
 )
+# (the HDR frame through a Vulkan swap chain: headers only, the library is loaded through SDL when HDR is on)
+if(UT3_WITH_HDR AND UT3_WITH_POSTFX AND UT3_WITH_VULKAN_PRESENT AND NOT EMSCRIPTEN)
+  target_sources(UT3GLDrv PRIVATE Src/UT3GLPresentVulkan.cpp)
+  target_include_directories(UT3GLDrv PRIVATE ${CMAKE_SOURCE_DIR}/Thirdparty/Vulkan-Headers)
+  target_compile_definitions(UT3GLDrv PRIVATE UT3_WITH_VULKAN_PRESENT=1)
+endif()
 # (S3TC textures for a graphics card that reads none: see Src/UT3GLTranscode.cpp)
 if(TARGET texencoders)
   target_link_libraries(UT3GLDrv PRIVATE texencoders)

@@ -177,6 +177,11 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	HDRProgramUV(-1),
 	HDRProgramValues(-1),
 	HDRProgramPattern(-1),
+	HDRPresenter(NULL),
+	HDRImageTexture(0),
+	HDRImageFramebuffer(0),
+	HDRImageSizeX(0),
+	HDRImageSizeY(0),
 #endif
 	UnusedClearFramebuffer(0),
 	UnusedClearFlags(0),
@@ -410,6 +415,11 @@ FOpenGLDynamicRHI::~FOpenGLDynamicRHI()
 		Streams[StreamIndex].NumInstances = 1;
 	}
 	BackBuffer = NULL;
+#if UT3_WITH_HDR
+	HDRSetBackBuffer( NULL );
+	delete HDRPresenter;
+	HDRPresenter = NULL;
+#endif
 
 	GRHIAcquireThreadOwnership = NULL;
 	GRHIReleaseThreadOwnership = NULL;
@@ -462,6 +472,12 @@ void FOpenGLDynamicRHI::ReleaseThreadOwnership()
 void FOpenGLDynamicRHI::OnWindowClosing(SDL_Window* Window)
 {
 	// (called on the game thread, with the rendering thread stopped: the context is this thread's)
+#if UT3_WITH_HDR
+	if( HDRPresenter )
+	{
+		HDRPresenter->OnWindowClosing(Window);
+	}
+#endif
 #if !PLATFORM_WEB
 	if( Context && DrawWindow == Window )
 	{
@@ -1058,6 +1074,13 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 	if( bPresent && BackBuffer )
 	{
 		DumpHDRFrame( Min(Viewport->GetSizeX(),DeviceSizeX), Min(Viewport->GetSizeY(),DeviceSizeY) );
+		if( HDRPresenter )
+		{
+			// (shown through the presenter, not through an OpenGL window: UT3GLPresent.cpp)
+			PresentHDRFrame( Viewport, Min(Viewport->GetSizeX(),DeviceSizeX), Min(Viewport->GetSizeY(),DeviceSizeY) );
+			OpenGLCheckError(TEXT("PresentHDRFrame"));
+			bPresent = FALSE;
+		}
 	}
 #endif
 	if( bPresent && BackBuffer )

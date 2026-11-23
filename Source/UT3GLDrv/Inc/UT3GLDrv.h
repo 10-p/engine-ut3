@@ -19,6 +19,41 @@
 #include "D3D9ToGLSL.h"
 #include "UT3HDR.h"
 
+#if UT3_WITH_HDR
+/**
+ * Shows an encoded HDR frame in a window by a way OpenGL has not (UT3GLPresent.cpp): the renderer draws the frame's
+ * encoded image and hands its pixels over. A window it shows in is made with GetWindowFlags in place of
+ * SDL_WINDOW_OPENGL.
+ */
+class FOpenGLHDRPresenter
+{
+public:
+	virtual ~FOpenGLHDRPresenter() {}
+	/** How the frame is to be encoded. */
+	virtual EHDROutput GetOutput() const = 0;
+	/** What it shows through, for the log. */
+	virtual const TCHAR* GetDescription() const = 0;
+	/** The encoded image's OpenGL format, and the format and type its pixels are read back with. */
+	virtual void GetImageFormat(GLenum& OutInternalFormat,GLenum& OutFormat,GLenum& OutType,INT& OutBytesPerPixel) const = 0;
+	/**
+	 * Before a frame is drawn for a window (rendering thread).
+	 * @return FALSE when nothing can be shown now (a minimised window): the frame is dropped
+	 */
+	virtual UBOOL BeginFrame(SDL_Window* Window,UBOOL bVSync,INT& OutSizeX,INT& OutSizeY) = 0;
+	/** Where the frame's pixels go: BeginFrame's size, the frame's top row first. */
+	virtual void* GetPixelBuffer(SDL_Window* Window) = 0;
+	/** Shows the pixels. */
+	virtual void EndFrame(SDL_Window* Window) = 0;
+	/** The window is about to go (game thread, the rendering thread stopped). */
+	virtual void OnWindowClosing(SDL_Window* Window) = 0;
+};
+
+#if UT3_WITH_VULKAN_PRESENT && !PLATFORM_WEB
+/** A Vulkan swap chain (UT3GLPresentVulkan.cpp), or NULL with the reason there is none for the output that is asked for. */
+FOpenGLHDRPresenter* OpenGLCreateVulkanHDRPresenter(INT WantedOutput,FString& OutReason);
+#endif
+#endif
+
 /*-----------------------------------------------------------------------------
 	OpenGL functions, looked up when the context exists.
 -----------------------------------------------------------------------------*/
@@ -807,6 +842,15 @@ public:
 	void DrawHDREncodeQuad(FOpenGLTextureBase* Source,FLOAT U0,FLOAT V0,FLOAT U1,FLOAT V1,INT X,INT Y,INT SizeX,INT SizeY,UBOOL bLinear,EHDROutput Output);
 	/** Writes the frame's floating point pictures when HDR DUMP asked for them: as it is, and encoded. */
 	void DumpHDRFrame(UINT SourceSizeX,UINT SourceSizeY);
+	/** Draws the viewport's frame encoded and gives it to the presenter. */
+	void PresentHDRFrame(FOpenGLViewport* Viewport,UINT SourceSizeX,UINT SourceSizeY);
+
+	/** What shows the frame when OpenGL's own window cannot; NULL: OpenGL's window does. */
+	FOpenGLHDRPresenter* HDRPresenter;
+	/** The encoded image drawn for the presenter. */
+	GLuint HDRImageTexture;
+	GLuint HDRImageFramebuffer;
+	INT HDRImageSizeX, HDRImageSizeY;
 
 	/** The encode pass's program and its uniforms. */
 	GLuint HDRProgram;
