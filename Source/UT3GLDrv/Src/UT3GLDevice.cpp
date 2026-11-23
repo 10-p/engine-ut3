@@ -172,6 +172,12 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	CopyProgram(0),
 	CopyProgramUV(-1),
 	CopyVertexBuffer(0),
+#if UT3_WITH_HDR
+	HDRProgram(0),
+	HDRProgramUV(-1),
+	HDRProgramValues(-1),
+	HDRProgramPattern(-1),
+#endif
 	UnusedClearFramebuffer(0),
 	UnusedClearFlags(0),
 	UnusedClearDepth(1.0f),
@@ -1051,7 +1057,7 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 #if UT3_WITH_HDR
 	if( bPresent && BackBuffer )
 	{
-		DumpHDRFrame();
+		DumpHDRFrame( Min(Viewport->GetSizeX(),DeviceSizeX), Min(Viewport->GetSizeY(),DeviceSizeY) );
 	}
 #endif
 	if( bPresent && BackBuffer )
@@ -1123,6 +1129,15 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 					(ColorWriteMask & CW_ALPHA) ? GL_TRUE : GL_FALSE);
 			}
 			const UBOOL bSameSize = FitSizeX == (INT)SourceSizeX && FitSizeY == (INT)SourceSizeY;
+#if UT3_WITH_HDR
+			if( HDRIsActive() )
+			{
+				// (an HDR frame goes through its encode pass, turned over as it is shown)
+				FOpenGLTextureBase* Frame = BackBuffer->Texture2D;
+				DrawHDREncodeQuad(Frame,0.0f,(FLOAT)SourceSizeY / Frame->SizeY,(FLOAT)SourceSizeX / Frame->SizeX,0.0f,FitX,FitY,FitSizeX,FitSizeY,!bSameSize,HDRGetOutput());
+			}
+			else
+#endif
 			if( GOpenGLES2 )
 			{
 				// (the frame's row 0 is its top row: turned over as it is shown)

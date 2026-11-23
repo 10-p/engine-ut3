@@ -8,7 +8,6 @@
 // Dependencies
 #include "Engine.h"
 #include "UT3GLDrv.h"
-#include "UT3HDR.h"
 
 /** The OpenGL renderer that exists, for resources that free themselves. */
 extern FOpenGLDynamicRHI* GOpenGLRHI;
