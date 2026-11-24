@@ -2816,3 +2816,22 @@ position took the region differently, and the main menu came apart.
   A WebGPU canvas, whose HDR Chrome ships, cannot be fed from WebGL: `copyExternalImageToTexture` throws for a
   canvas, an OffscreenCanvas or an ImageBitmap of a floating point drawing buffer, on the main thread and in a
   worker (148 and 156), and a `VideoFrame` of it copies right once and wrong after.
+
+## A character's shadow fanned out as from a lamp a step away, in sunlight too
+
+A light environment (`DynamicLightEnvironmentComponent.cpp`) sums the lights around its owner into spherical
+harmonics, takes the brightest direction and casts the owner's shadow from a point light it puts there, at
+`LightDistance` (1.5) bounds radii, whatever the lights were: the summary keeps the lights' directions and drops
+their distances. Now it keeps them: beside the shadow environment a second set of harmonics sums each light's
+brightness in its direction times one over its distance (nothing for a directional or a sky light), and the two
+divided in the brightest direction give the mean closeness of the lights that make it up. The shadow light is put
+that far, never closer than retail's distance and at most `MaxShadowLightDistance` (32) radii, which stands for
+infinity. `[LightEnvironment] ShadowLightFollowsLights=False`, or `SHADOWLIGHT 0` on the console, is retail's.
+
+A modulated shadow fades with the distance from its light as a part of the light's radius (`ModShadowCommon.usf`),
+so from a far light it would be nearly gone where it begins. The light's fade exponent and shadow colour are set so
+that the shadow is as dark at the owner's far side as retail's; it then ends as far past the owner as before, with a
+shorter fade. On VCTF-Sandstorm and WAR-Torlan the player's shadow light is at 32 radii, on VCTF-Suspense's indoor
+start near the lamps (`SHADOWLIGHT LOG <frames>` says where each is put). The light that lights the owner is where
+it was.
+

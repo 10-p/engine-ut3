@@ -53,8 +53,11 @@ public:
 	/** Updates the light environment's state. */
 	void Tick(FLOAT DeltaTime);
 
-	/** Creates a light to represent a light environment. */
-	void CreateRepresentativeLight(FSHVectorRGB& RemainingLightEnvironment,UBOOL bCastLight,UBOOL bCastShadows) const;
+	/**
+	 * Creates a light to represent a light environment.
+	 * @param Closeness - for the shadow light: the environment's lights by how close they are (below), or NULL
+	 */
+	void CreateRepresentativeLight(FSHVectorRGB& RemainingLightEnvironment,UBOOL bCastLight,UBOOL bCastShadows,const FSHVector* Closeness = NULL) const;
 
 	/** Detaches the light environment's representative lights. */
 	void DetachRepresentativeLights() const;
@@ -109,6 +112,16 @@ private:
 	/** New static shadow environment to interpolate to. */
 	FSHVectorRGB NewStaticShadowEnvironment;
 
+	/**
+	 * How close the shadow environments' lights are: each light's brightness in its direction, as the shadow
+	 * environment holds it, times one over its distance (nothing for a light at infinity, a directional or a sky
+	 * light). Divided by the shadow environment's brightness in a direction it gives the lights' mean closeness
+	 * there, so the environment's summary keeps how far its lights are and not only where they are.
+	 */
+	FSHVector StaticShadowCloseness;
+	FSHVector DynamicShadowCloseness;
+	FSHVector NewStaticShadowCloseness;
+
 	/** Whether light environment has been fully updated at least once. */
 	UBOOL bFirstFullUpdate;
 
@@ -143,5 +156,5 @@ private:
 	 * @param	ShadowEnvironment	The shadow environment to add the light's shadowing to.
 	 * @param	OwnerPosition		The position of the owner to compute the light's effect for.
 	 */
-	void AddLightToEnvironment( const ULightComponent* Light, FSHVectorRGB& LightEnvironment, FSHVectorRGB& ShadowEnvironment, const FVector& OwnerPosition );
+	void AddLightToEnvironment( const ULightComponent* Light, FSHVectorRGB& LightEnvironment, FSHVectorRGB& ShadowEnvironment, FSHVector& ShadowCloseness, const FVector& OwnerPosition );
 };

@@ -7,6 +7,67 @@
 
 IMPLEMENT_CLASS(UDynamicLightEnvironmentComponent);
 
+/*-----------------------------------------------------------------------------
+	The shadow light's distance. Retail puts the point light that casts a light environment's shadow LightDistance
+	bounds radii from its owner, whatever lit it: a character's shadow fans out as from a lamp a step away, in
+	sunlight too. With [LightEnvironment] ShadowLightFollowsLights (the engine ini; console SHADOWLIGHT) the light
+	is as far as the lights it stands for are: the environment's summary keeps their closeness. A lamp by the
+	owner still gives the fanned shadow, the sun one with parallel edges.
+-----------------------------------------------------------------------------*/
+
+static UBOOL GShadowLightFollowsLights = TRUE;
+/** The farthest the shadow light is put, in bounds radii: what stands for infinity. */
+static FLOAT GShadowLightMaxDistance = 32.0f;
+static UBOOL GShadowLightSettingsLoaded = FALSE;
+/** SHADOWLIGHT LOG <frames>: until this frame every shadow light that is made is logged. */
+static QWORD GShadowLightLogUntilFrame = 0;
+
+static void LoadShadowLightSettings()
+{
+	if( !GShadowLightSettingsLoaded && GConfig )
+	{
+		GConfig->GetBool( TEXT("LightEnvironment"), TEXT("ShadowLightFollowsLights"), GShadowLightFollowsLights, GEngineIni );
+		GConfig->GetFloat( TEXT("LightEnvironment"), TEXT("MaxShadowLightDistance"), GShadowLightMaxDistance, GEngineIni );
+		GShadowLightMaxDistance = Clamp( GShadowLightMaxDistance, 2.0f, 256.0f );
+		GShadowLightSettingsLoaded = TRUE;
+	}
+}
+
+/** Console: SHADOWLIGHT [<0|1> [<farthest distance in bounds radii>]]: retail's fixed distance, or the lights' own. */
+UBOOL LightEnvironmentExec( const TCHAR* Cmd, FOutputDevice& Ar )
+{
+	if( !ParseCommand( &Cmd, TEXT("SHADOWLIGHT") ) )
+	{
+		return FALSE;
+	}
+	LoadShadowLightSettings();
+	if( ParseCommand( &Cmd, TEXT("LOG") ) )
+	{
+		GShadowLightLogUntilFrame = GFrameCounter + Max( appAtoi( Cmd ), 1 );
+		return TRUE;
+	}
+	FString Token;
+	if( ParseToken( Cmd, Token, FALSE ) )
+	{
+		GShadowLightFollowsLights = appAtoi( *Token ) != 0;
+		if( ParseToken( Cmd, Token, FALSE ) && appAtof( *Token ) > 0.0f )
+		{
+			GShadowLightMaxDistance = Clamp( appAtof( *Token ), 2.0f, 256.0f );
+		}
+		if( GConfig )
+		{
+			GConfig->SetBool( TEXT("LightEnvironment"), TEXT("ShadowLightFollowsLights"), GShadowLightFollowsLights, GEngineIni );
+			GConfig->SetFloat( TEXT("LightEnvironment"), TEXT("MaxShadowLightDistance"), GShadowLightMaxDistance, GEngineIni );
+			GConfig->Flush( FALSE, GEngineIni );
+		}
+	}
+	Ar.Logf( TEXT("SHADOWLIGHT %i %g"), GShadowLightFollowsLights ? 1 : 0, GShadowLightMaxDistance );
+	Ar.Logf( TEXT("  1. 1 a character's shadow light is as far as the lights it stands for, 0 always a step away (the game's own)") );
+	Ar.Logf( TEXT("  2. the farthest it is put, in the character's bounds radii: what a sun is shown as (32)") );
+	Ar.Logf( TEXT("  SHADOWLIGHT LOG <frames> logs each shadow light made in the next frames: whose, and how far") );
+	return TRUE;
+}
+
 /** Compute the direction which the spherical harmonic is highest at. */
 static FVector SHGetMaximumDirection(const FSHVector& SH,UBOOL bLowerHemisphere,UBOOL bUpperHemisphere)
 {
@@ -203,6 +264,7 @@ void FDynamicLightEnvironmentState::UpdateStaticEnvironment()
 	// Reset as the below code is going to accumulate from scratch.
 	NewStaticLightEnvironment = FSHVectorRGB();
 	NewStaticShadowEnvironment	= FSHVectorRGB();
+	NewStaticShadowCloseness = FSHVector();
 
 	// Iterate over static lights and update the static light environment.
 	const INT MaxStaticLightIndex = GWorld->StaticLightList.GetMaxIndex();
@@ -211,7 +273,7 @@ void FDynamicLightEnvironmentState::UpdateStaticEnvironment()
 		const ULightComponent* Light = *LightIt;
 
 		// Add static light to static light environment
-		AddLightToEnvironment( Light, NewStaticLightEnvironment, NewStaticShadowEnvironment, PredictedOwnerPosition );
+		AddLightToEnvironment( Light, NewStaticLightEnvironment, NewStaticShadowEnvironment, NewStaticShadowCloseness, PredictedOwnerPosition );
 	}
 
 	// Add the ambient glow.
@@ -232,6 +294,7 @@ void FDynamicLightEnvironmentState::UpdateDynamicEnvironment()
 		
 		DynamicLightEnvironment = FSHVectorRGB();
 		DynamicShadowEnvironment = FSHVectorRGB();
+		DynamicShadowCloseness = FSHVector();
 
 		// Iterate over dynamic lights and update the dynamic light environment.
 		const INT MaxDynamicLightIndex = GWorld->DynamicLightList.GetMaxIndex();
@@ -240,7 +303,7 @@ void FDynamicLightEnvironmentState::UpdateDynamicEnvironment()
 			ULightComponent* Light = *LightIt;
 
 			// Add the dynamic light to the light environment.
-			AddLightToEnvironment(Light,DynamicLightEnvironment,DynamicShadowEnvironment,OwnerBounds.Origin);
+			AddLightToEnvironment(Light,DynamicLightEnvironment,DynamicShadowEnvironment,DynamicShadowCloseness,OwnerBounds.Origin);
 		}
 	}
 }
@@ -254,6 +317,7 @@ void FDynamicLightEnvironmentState::UpdateEnvironmentInterpolation(FLOAT DeltaTi
 	const FLOAT TransitionAlpha = Clamp(DeltaTime / RemainingTransitionTime,0.0f,1.0f);
 	StaticLightEnvironment = StaticLightEnvironment * (1.0f - TransitionAlpha) + NewStaticLightEnvironment * TransitionAlpha;
 	StaticShadowEnvironment = StaticShadowEnvironment * (1.0f - TransitionAlpha) + NewStaticShadowEnvironment * TransitionAlpha;
+	StaticShadowCloseness = StaticShadowCloseness * (1.0f - TransitionAlpha) + NewStaticShadowCloseness * TransitionAlpha;
 }
 
 void FDynamicLightEnvironmentState::Update()
@@ -269,6 +333,7 @@ void FDynamicLightEnvironmentState::Update()
 	// Immediately transition to the newly computed light environment.
 	StaticLightEnvironment = NewStaticLightEnvironment;
 	StaticShadowEnvironment = NewStaticShadowEnvironment;
+	StaticShadowCloseness = NewStaticShadowCloseness;
 
 	// Update the lights from the environment.
 	CreateEnvironmentLightList();
@@ -352,7 +417,7 @@ void FDynamicLightEnvironmentState::Tick(FLOAT DeltaTime)
 	}
 }
 
-void FDynamicLightEnvironmentState::CreateRepresentativeLight(FSHVectorRGB& RemainingLightEnvironment,UBOOL bCastLight,UBOOL bCastShadows) const
+void FDynamicLightEnvironmentState::CreateRepresentativeLight(FSHVectorRGB& RemainingLightEnvironment,UBOOL bCastLight,UBOOL bCastShadows,const FSHVector* Closeness) const
 {
 	// Find the direction in the light environment with the highest luminance.
 	FSHVector RemainingLuminance = RemainingLightEnvironment.GetLuminance();
@@ -366,15 +431,33 @@ void FDynamicLightEnvironmentState::CreateRepresentativeLight(FSHVectorRGB& Rema
 
 		if(Intensity.R > 0.0f || Intensity.G > 0.0f || Intensity.B > 0.0f)
 		{
+			// The shadow light as far as the lights of this direction are: their mean closeness, each light weighing
+			// what it adds to the environment there. Never closer than retail puts it, and no farther than stands
+			// for infinity.
+			const FLOAT RetailLightDistance = OwnerBounds.SphereRadius * Component->LightDistance;
+			FLOAT LightDistance = RetailLightDistance;
+			LoadShadowLightSettings();
+			if( Closeness && GShadowLightFollowsLights )
+			{
+				const FLOAT DirectionWeight = Dot(RemainingLuminance,UnitLightSH);
+				const FLOAT DirectionCloseness = Max(Dot(*Closeness,UnitLightSH),0.0f);
+				const FLOAT MaxLightDistance = OwnerBounds.SphereRadius * Max(GShadowLightMaxDistance,Component->LightDistance);
+				LightDistance = (DirectionWeight > DELTA && DirectionCloseness * MaxLightDistance > DirectionWeight)
+					? Max(DirectionWeight / DirectionCloseness,RetailLightDistance)
+					: MaxLightDistance;
+			}
+
 			// Remove this light from the environment.
 			RemainingLightEnvironment -= UnitLightSH * Intensity;
 
 			// Construct a directional light to represent the brightest direction of the remaining light environment.
 			UPointLightComponent* Light = AllocateLight<UPointLightComponent>();
 			const FVector LightDirection = MaxDirection.SafeNormal();
-			const FVector LightPosition = OwnerBounds.Origin + LightDirection * OwnerBounds.SphereRadius * Component->LightDistance;
+			const FVector LightPosition = OwnerBounds.Origin + LightDirection * LightDistance;
 			Light->LightingChannels = OwnerLightingChannels;
-			Light->Radius = OwnerBounds.SphereRadius * (Component->LightDistance + Component->ShadowDistance + 2);
+			// (the shadow ends as far past the owner as it does with the light at retail's distance)
+			const FLOAT ShadowReach = OwnerBounds.SphereRadius * (Component->ShadowDistance + 2);
+			Light->Radius = LightDistance + ShadowReach;
 			Light->LightEnvironment = Component;
 
 			if( bCastLight )
@@ -402,6 +485,34 @@ void FDynamicLightEnvironmentState::CreateRepresentativeLight(FSHVectorRGB& Rema
 				Light->ModShadowColor.R = Min(1.0f,RemainingIntensity.R / Max(RemainingIntensity.R + Intensity.R,DELTA));
 				Light->ModShadowColor.G = Min(1.0f,RemainingIntensity.G / Max(RemainingIntensity.G + Intensity.G,DELTA));
 				Light->ModShadowColor.B = Min(1.0f,RemainingIntensity.B / Max(RemainingIntensity.B + Intensity.B,DELTA));
+
+				if( LightDistance > RetailLightDistance )
+				{
+					// A modulated shadow fades with the distance from its light as a part of the light's radius
+					// (ModShadowCommon.usf: (1 - (d / Radius)^2) ^ exponent between white and the shadow's colour), so
+					// from a far light it would be all but faded where it begins. The exponent and the colour are set
+					// so that the shadow is as dark at the owner's far side as with the light at retail's distance:
+					// the exponent retail's or as near it as a black shadow colour allows (a lower one fades later
+					// and faster), then the colour for what is left.
+					const FLOAT OwnerFarSide = OwnerBounds.SphereRadius;
+					const FLOAT RetailFade = appPow( 1.0f - Square( (RetailLightDistance + OwnerFarSide) / (RetailLightDistance + ShadowReach) ), Light->ShadowFalloffExponent );
+					const FLOAT FarFadeBase = Clamp( 1.0f - Square( (LightDistance + OwnerFarSide) / Light->Radius ), 0.0001f, 0.9999f );
+					const FLOAT DarkestWanted = RetailFade * (1.0f - Min(Light->ModShadowColor.R,Min(Light->ModShadowColor.G,Light->ModShadowColor.B)));
+					if( DarkestWanted > DELTA )
+					{
+						Light->ShadowFalloffExponent = Min( Light->ShadowFalloffExponent, appLoge(Min(DarkestWanted,0.9999f)) / appLoge(FarFadeBase) );
+						const FLOAT FarFade = appPow( FarFadeBase, Light->ShadowFalloffExponent );
+						Light->ModShadowColor.R = Clamp( 1.0f - (1.0f - Light->ModShadowColor.R) * RetailFade / FarFade, 0.0f, 1.0f );
+						Light->ModShadowColor.G = Clamp( 1.0f - (1.0f - Light->ModShadowColor.G) * RetailFade / FarFade, 0.0f, 1.0f );
+						Light->ModShadowColor.B = Clamp( 1.0f - (1.0f - Light->ModShadowColor.B) * RetailFade / FarFade, 0.0f, 1.0f );
+					}
+				}
+				if( GFrameCounter < GShadowLightLogUntilFrame )
+				{
+					debugf( TEXT("ShadowLight: %s: %.1f bounds radii away (retail %.1f), from %.2f %.2f %.2f, fade exponent %.3f, colour %.2f %.2f %.2f"),
+						Component->GetOwner() ? *Component->GetOwner()->GetName() : TEXT("?"), LightDistance / Max(OwnerBounds.SphereRadius,DELTA), Component->LightDistance,
+						LightDirection.X, LightDirection.Y, LightDirection.Z, Light->ShadowFalloffExponent, Light->ModShadowColor.R, Light->ModShadowColor.G, Light->ModShadowColor.B );
+				}
 			}
 			
 			// Attach the light after it is associated with the light environment to ensure it is only attached once.
@@ -439,7 +550,8 @@ void FDynamicLightEnvironmentState::CreateEnvironmentLightList() const
 	if( Component->bCastShadows && GSystemSettings.bAllowLightEnvironmentShadows && !GRHINoLightPasses )
 	{
 		FSHVectorRGB RemainingShadowLightEnvironment = StaticShadowEnvironment + DynamicShadowEnvironment;
-		CreateRepresentativeLight(RemainingShadowLightEnvironment,FALSE,TRUE);
+		const FSHVector ShadowCloseness = StaticShadowCloseness + DynamicShadowCloseness;
+		CreateRepresentativeLight(RemainingShadowLightEnvironment,FALSE,TRUE,&ShadowCloseness);
 	}
 
 	// Move as much light as possible into the sky light.
@@ -585,7 +697,7 @@ UBOOL FDynamicLightEnvironmentState::DoesLightAffectOwner(const ULightComponent*
 	return TRUE;
 }
 
-void FDynamicLightEnvironmentState::AddLightToEnvironment(const ULightComponent* Light, FSHVectorRGB& LightEnvironment, FSHVectorRGB& ShadowEnvironment,const FVector& OwnerPosition)
+void FDynamicLightEnvironmentState::AddLightToEnvironment(const ULightComponent* Light, FSHVectorRGB& LightEnvironment, FSHVectorRGB& ShadowEnvironment, FSHVector& ShadowCloseness,const FVector& OwnerPosition)
 {
 	// Determine whether the light affects the owner, and its visibility factor.
 	FLOAT VisibilityFactor;
@@ -621,6 +733,13 @@ void FDynamicLightEnvironmentState::AddLightToEnvironment(const ULightComponent*
 			{
 				// Add the light to the shadow casting environment SH.
 				ShadowEnvironment += IndividualLightEnvironment;
+
+				// And how close it is: nothing for a light at infinity (a directional light's position has w 0).
+				const FLOAT Distance = LightVector.Size();
+				if( LightPosition.W > 0.0f && Distance > DELTA )
+				{
+					ShadowCloseness += IndividualLightEnvironment.GetLuminance() * (1.0f / Distance);
+				}
 			}
 		}
 	}

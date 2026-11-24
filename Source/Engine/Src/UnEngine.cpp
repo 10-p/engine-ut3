@@ -828,6 +828,9 @@ UBOOL UEngine::Exec( const TCHAR* Cmd, FOutputDevice& Ar )
 #if UT3_WITH_HDR
 	if( HDRExec										(Cmd,Ar) ) return TRUE;
 #endif
+	// (the distance of a light environment's shadow light: DynamicLightEnvironmentComponent.cpp)
+	extern UBOOL LightEnvironmentExec( const TCHAR* Cmd, FOutputDevice& Ar );
+	if( LightEnvironmentExec						(Cmd,Ar) ) return TRUE;
 #if USING_REMOTECONTROL
 	if( RemoteControlExec	&&	RemoteControlExec->Exec	(Cmd,Ar) ) return TRUE;
 #endif
