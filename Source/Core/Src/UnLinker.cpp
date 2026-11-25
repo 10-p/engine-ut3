@@ -524,7 +524,8 @@ FName ULinker::IndexToName( NAME_INDEX Index, INT Number ) const
 		appErrorf( TEXT( "BOOM" ) );// LocalizeError(TEXT("NameIndex"),TEXT("Core")), Index, ExportMap.Num() );
 	}
 
-	return NameMap( Index );
+	// (with its number, as ULinkerLoad's own reading of a name has it: a script patch's KeyAction_1 is not KeyAction)
+	return FName( (EName)NameMap( Index ).GetIndex(), Number );
 }
 
 
