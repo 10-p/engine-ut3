@@ -2876,6 +2876,11 @@ the x86_64 emulator (`analysis/android.md`). On the way:
   floats now) and refuses to resolve a multisampled buffer into a texture of the same format and size
   (`GL_INVALID_OPERATION`: through a renderbuffer now). Its picture was the HUD over a flat colour until both.
 - **SDL's activity** wants one window: the renderer's context is made on the game's.
+- **C++ library containers in engine code.** The folder listings were first kept in `std::unordered_map` and
+  `std::string`: the desktop Linux builds then stopped at their first log line with "free(): invalid pointer",
+  because `UnFile.h` puts `operator new` and `delete` on the engine's allocator inline while libstdc++'s prebuilt
+  string code allocates with `malloc`. Android's libc++ did not show it. The listings are `TArray`s and `FString`s
+  (`CLAUDE.md` has the rule).
 - **A 64-bit Unix build's GUIDs were written 4 bytes long.** The OSF UUID code behind `appCreateGuid` off Windows
   took `unsigned long` for its 32-bit type: on 64-bit Linux and Android its struct was 24 bytes, and 20 of them
   went into the 16-byte `FGuid`. The arm64 build's stack protector stopped on it while a level's lights checked their

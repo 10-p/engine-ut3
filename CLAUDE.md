@@ -74,6 +74,10 @@ Read `README.md`, `BUILD.md` and `docs/porting/PLAN.md` first.
 - A Unix build with UnrealEd has one program-wide `operator new` (`Core/Src/UnOperatorNew.cpp`) and leaves
   `SIGCHLD` to the toolkit in editor mode; the toolkit is built without RTTI and with its own libpng and zlib.
   Do not undo any of the four: each was a crash (`docs/porting/LOG.md`, "UnrealEd on Linux").
+- No C++ library containers or strings (`std::string`, `std::vector`, `std::unordered_map`) in code that includes
+  the engine's headers: `UnFile.h` puts `operator new` and `delete` on the engine's allocator inline, while the
+  library's prebuilt string code allocates with its own, and one frees the other's memory ("free(): invalid
+  pointer"). `TArray`, `FString` and `TMap` do it. (NxCompat, which includes no engine header, may.)
 - A build is `cmake --preset <p>` and `cmake --build --preset <p>`, nothing else: a library a preset needs is built by
   CMake from its source (`cmake/UT3Libav.cmake`, `cmake/UT3Wx.cmake`, FetchContent), never by a script of ours.
   PhysX 3.4 is every build's physics; PhysX 2.7 and Direct3D 9 live in the `windows-ref` A/B arm only.
