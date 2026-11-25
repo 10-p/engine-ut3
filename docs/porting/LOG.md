@@ -2852,3 +2852,36 @@ The demo's folder (changelist 198460, 11 Oct 2007; packages 511 / engine 3464) w
 - **Characters:** the engine's script then asked the asynchronous loader for character packages the demo has not,
   which stops the game; a family with no file now gives the default character.
 
+
+## Android: the emulator, its gaps, and a 64-bit overrun it found
+
+The app (`Android/`, after engine-uc2's) builds with the NDK for the three ABIs and plays the demo's DM-HeatRay on
+the x86_64 emulator (`analysis/android.md`). On the way:
+- **A 64-bit build overran two buffers in every script load.** `UStruct::SerializeExpr`'s `XFERPTR` copied
+  `sizeof(T)` bytes, a pointer's 8, into and out of a 4-byte object slot (`DWORD TempCode`, the bytecode's slot):
+  4 bytes past the stack variable when reading, 4 bytes past the slot into the next token when writing, which the
+  next token then wrote over. Android's `_FORTIFY_SOURCE` stopped the game on it ("memcpy: prevented 8-byte write
+  into 4-byte buffer"); the desktop 64-bit builds ran on it unnoticed. It copies a `DWORD` now.
+- **Shared storage is slow to ask.** From `/sdcard/UT3` the demo took minutes to reach its first frame: the game
+  thread was in `ConvertToUnixPath`'s `access()` calls, a FUSE round trip each, for localization files that are not
+  there. Copied to the app's internal storage, it brought the level up for play 51 s after its start (with the
+  machine building at the same time).
+- **A folder that gains a file at a time.** The front end stayed black: the texture encoders save each encoded
+  level as a new file in `GLCache/Encoded`, and making a file whose exact name is not there yet listed the whole
+  folder to look for another case of it, once per file. The Unix file manager now keeps folder listings while the
+  folder's modification time stays the same, and adds the files it makes itself. On `/sdcard` that took the start
+  from 2:40 to 2:00 to the same point; the rest is the config cache asking again for localization files that are not
+  there (`analysis/android.md`, "Shared storage").
+- **The emulator's OpenGL ES** lacks `EXT_texture_norm16` (the scene's `A16B16G16R16` targets were incomplete: half
+  floats now) and refuses to resolve a multisampled buffer into a texture of the same format and size
+  (`GL_INVALID_OPERATION`: through a renderbuffer now). Its picture was the HUD over a flat colour until both.
+- **SDL's activity** wants one window: the renderer's context is made on the game's.
+- **A 64-bit Unix build's GUIDs were written 4 bytes long.** The OSF UUID code behind `appCreateGuid` off Windows
+  took `unsigned long` for its 32-bit type: on 64-bit Linux and Android its struct was 24 bytes, and 20 of them
+  went into the 16-byte `FGuid`. The arm64 build's stack protector stopped on it while a level's lights checked their
+  GUIDs; x86_64 (desktop and Android) ran on it unnoticed. It is `uint32_t` now, and the struct's size is asserted.
+- **Crash reports under the ARM translation.** A stack protector's abort there reaches the system's crash dumper,
+  which shows the translator's own frames, and not the engine's handler: the engine's library has its own
+  `__stack_chk_fail` (hidden, so the engine's code calls it), which reports as a crash does, with the ARM stack.
+- **32-bit ARM** needed `__arm__` among the 32-bit platforms, its 8-byte types aligned to 4 as wasm32 has them (the
+  script's layout), and a lane index in PhysX's NEON code that clang checks in the branch it does not take.

@@ -522,6 +522,15 @@ each platform needs). `UT3_WITH_VULKAN_PRESENT` (ON; Linux and Windows) builds t
 through a Vulkan swap chain, the only HDR window surface there: OFF for a platform without Vulkan. Nothing of
 Vulkan is linked; its library is loaded only when HDR output is on.
 
+## Android
+
+`Android/` is a Gradle project (after engine-uc2's) whose native build is the root `CMakeLists.txt` with the NDK:
+`./gradlew --offline assembleRelease -Pabis=x86_64` in `Android/`, with `GRADLE_USER_HOME` and `ANDROID_USER_HOME`
+inside the work folder (`Android/README.md`). It makes one APK for `x86_64`, `armeabi-v7a` and `arm64-v8a`, or the
+ABIs `-Pabis` names; `-PnoAdvSimd` builds `arm64-v8a` for the emulator's ARM translation. The game folder stays on
+the device. `tools/dev/android-emu.sh` runs it on the emulator with the demo's folder (`docs/porting/analysis/android.md`:
+what Android needed, the emulator's gaps, the checks).
+
 ## Third-party sources
 
 `Thirdparty/` is built from source: zlib, libpng, lzopro, libogg, libvorbis, nvTriStrip, Zstandard's decoder, and
