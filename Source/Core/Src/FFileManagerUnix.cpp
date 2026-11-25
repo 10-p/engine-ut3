@@ -8,6 +8,9 @@
 #if PLATFORM_UNIX
 
 #include "FFileManagerUnix.h"
+#include <pthread.h>
+
+static void NoteUnixFileMade( const char* Path );
 
 /*-----------------------------------------------------------------------------
 	FArchiveFileReaderUnix implementation
@@ -772,6 +775,10 @@ FArchive* FFileManagerUnix::InternalCreateFileWriter( const TCHAR* Filename, DWO
 #endif
 
 	int Handle = ::open(TCHAR_TO_UTF8(Filename), UnixFlags, 0600);
+	if (Handle != -1)
+	{
+		NoteUnixFileMade(TCHAR_TO_UTF8(Filename));
+	}
 	if ( (Handle == -1) && (errno == EACCES) && (errno == (Flags & FILEWRITE_EvenIfReadOnly)) )
 	{
 		struct stat StatBuf;
@@ -1125,6 +1132,181 @@ UBOOL FFileManagerUnix::InternalTouchFile(const TCHAR* Filename)
 }
 
 
+// A folder's names as readdir() gave them, kept while the folder's modification time is the one they were read at:
+// a name that is not on disk as it is spelled then costs a stat() and not a listing. A listing is slow on Android's
+// shared storage (a FUSE file system), and long in a folder that gains a file at a time (the OpenGL renderer's
+// encoded textures, GLCache/Encoded).
+struct FUnixFolderListing
+{
+	FString					Folder;		// (as the path names it, compared exactly)
+	struct timespec			ModifiedTime;
+	TArray<FString>			Names;
+};
+static pthread_mutex_t GUnixFolderListingsLock = PTHREAD_MUTEX_INITIALIZER;
+// (the engine's containers: its headers put operator new and delete on its allocator, which the C++ library's
+// containers do not all go through. Never freed: file names are looked up until the program ends.)
+static TArray<FUnixFolderListing>* GUnixFolderListings = NULL;
+
+/** Whether two modification times are one. */
+static UBOOL SameModifiedTime( const struct timespec& A, const struct timespec& B )
+{
+	return A.tv_sec == B.tv_sec && A.tv_nsec == B.tv_nsec;
+}
+
+/** A folder's kept listing, or NULL. (With the lock held.) */
+static FUnixFolderListing* FindUnixFolderListing( const FString& Folder )
+{
+	if( !GUnixFolderListings )
+	{
+		GUnixFolderListings = new TArray<FUnixFolderListing>;
+	}
+	for( INT Index = 0; Index < GUnixFolderListings->Num(); Index++ )
+	{
+		if( appStrcmp(*(*GUnixFolderListings)(Index).Folder,*Folder) == 0 )
+		{
+			return &(*GUnixFolderListings)(Index);
+		}
+	}
+	return NULL;
+}
+
+/** Reads a folder's names into a listing. */
+static UBOOL ReadUnixFolder( const char* Folder, TArray<FString>& Names )
+{
+	DIR* Dir = ::opendir(Folder);
+	if( !Dir )
+	{
+		return FALSE;
+	}
+	struct dirent* Entry;
+	while( (Entry = ::readdir(Dir)) != NULL )
+	{
+		new(Names) FString(UTF8_TO_TCHAR(Entry->d_name));
+	}
+	::closedir(Dir);
+	return TRUE;
+}
+
+/** Keeps a folder's listing, in place of the one it had. (With the lock held.) */
+static void KeepUnixFolderListing( const FString& Folder, const struct timespec& ModifiedTime, TArray<FString>& Names )
+{
+	FUnixFolderListing* Listing = FindUnixFolderListing(Folder);
+	if( !Listing )
+	{
+		const INT Index = GUnixFolderListings->AddZeroed();
+		Listing = &(*GUnixFolderListings)(Index);
+		Listing->Folder = Folder;
+	}
+	Listing->ModifiedTime = ModifiedTime;
+	Exchange( Listing->Names, Names );
+}
+
+/**
+ * Looks a name up in a folder as the engine compares names (appStricmp), the first in the folder's order as readdir()
+ * gives it. Found gets the folder's spelling.
+ */
+static UBOOL FindInUnixFolder( const char* Folder, const char* Name, FString& Found )
+{
+	struct stat FolderStat;
+	if( ::stat(Folder,&FolderStat) != 0 )
+	{
+		return FALSE;
+	}
+	// (a folder changed within the last two seconds could change again within the same time: times are whole seconds
+	// where a folder was unpacked, milliseconds in a page. Such a listing is not kept; any later change gives an older
+	// folder a new time.)
+	struct timespec Now;
+	clock_gettime( CLOCK_REALTIME, &Now );
+	const UBOOL bKeep = FolderStat.st_mtim.tv_sec + 2 <= Now.tv_sec;
+	const FString FolderName = UTF8_TO_TCHAR(Folder);
+	const FString Wanted = UTF8_TO_TCHAR(Name);
+	UBOOL bFound = FALSE;
+
+	pthread_mutex_lock(&GUnixFolderListingsLock);
+	TArray<FString> Fresh;
+	const TArray<FString>* Names = NULL;
+	FUnixFolderListing* Kept = FindUnixFolderListing(FolderName);
+	if( Kept && SameModifiedTime(Kept->ModifiedTime,FolderStat.st_mtim) )
+	{
+		Names = &Kept->Names;
+	}
+	else if( ReadUnixFolder(Folder,Fresh) && bKeep )
+	{
+		KeepUnixFolderListing(FolderName,FolderStat.st_mtim,Fresh);
+		Names = &FindUnixFolderListing(FolderName)->Names;
+	}
+	else
+	{
+		Names = &Fresh;
+	}
+	for( INT Index = 0; Index < Names->Num(); Index++ )
+	{
+		if( appStricmp(*(*Names)(Index),*Wanted) == 0 )
+		{
+			Found = (*Names)(Index);
+			bFound = TRUE;
+			break;
+		}
+	}
+	pthread_mutex_unlock(&GUnixFolderListingsLock);
+	return bFound;
+}
+
+/**
+ * A file the file manager has just made: its folder's listing has it, and the folder's new time, so a folder that
+ * gains a file at a time keeps its listing (the change is the file manager's own: a file another program makes there
+ * in the same instant is missed until the folder changes again).
+ */
+static void NoteUnixFileMade( const char* Path )
+{
+	const char* Slash = ::strrchr(Path,'/');
+	if( !Slash || Slash == Path )
+	{
+		return;
+	}
+	const FString PathName = UTF8_TO_TCHAR(Path);
+	const INT SlashIndex = PathName.InStr(TEXT("/"),TRUE);
+	if( SlashIndex <= 0 )
+	{
+		return;
+	}
+	const FString FolderName = PathName.Left(SlashIndex);
+	const FString Name = PathName.Mid(SlashIndex + 1);
+	struct stat FolderStat;
+	const UBOOL bStat = ::stat(TCHAR_TO_UTF8(*FolderName),&FolderStat) == 0;
+	pthread_mutex_lock(&GUnixFolderListingsLock);
+	FUnixFolderListing* Kept = FindUnixFolderListing(FolderName);
+	if( !bStat )
+	{
+		if( Kept )
+		{
+			GUnixFolderListings->Remove(Kept - GUnixFolderListings->GetTypedData());
+		}
+	}
+	else if( Kept )
+	{
+		UBOOL bListed = FALSE;
+		for( INT Index = 0; Index < Kept->Names.Num() && !bListed; Index++ )
+		{
+			bListed = appStrcmp(*Kept->Names(Index),*Name) == 0;
+		}
+		if( !bListed )
+		{
+			new(Kept->Names) FString(Name);
+		}
+		Kept->ModifiedTime = FolderStat.st_mtim;
+	}
+	else
+	{
+		TArray<FString> Names;
+		if( ReadUnixFolder(TCHAR_TO_UTF8(*FolderName),Names) )
+		{
+			KeepUnixFolderListing(FolderName,FolderStat.st_mtim,Names);
+		}
+	}
+	pthread_mutex_unlock(&GUnixFolderListingsLock);
+}
+
 // See if file specified by (Path) exists with a different case. This
 //  assumes that the directories specified exist with the given case, and
 //  only looks at the file part of the path. The first file found via
@@ -1154,19 +1336,11 @@ UBOOL FFileManagerUnix::FindAlternateFileCase(char *Path)
 	// fast rejection: only check this if there's no wildcard in filename.
 	if (::strchr(filename, '*') == NULL)
 	{
-		DIR *dir = ::opendir(basedir);
-		if (dir != NULL)
+		FString Found;
+		if (FindInUnixFolder(basedir, filename, Found))
 		{
-			struct dirent *ent;
-			while (((ent = ::readdir(dir)) != NULL) && (!retval))
-			{
-				if (appStricmp(UTF8_TO_TCHAR(ent->d_name), UTF8_TO_TCHAR(filename)) == 0)  // a match?
-				{
-					::strcpy(filename, ent->d_name);  // overwrite with new case.
-					retval = TRUE;
-				}
-			}
-			::closedir(dir);
+			::strcpy(filename, TCHAR_TO_UTF8(*Found));  // overwrite with new case.
+			retval = TRUE;
 		}
 	}
 
@@ -1188,8 +1362,23 @@ FString FFileManagerUnix::ConvertToUnixPath(const TCHAR *WinPath)
 	strcpy(Scratch, TCHAR_TO_UTF8(*RetVal));
 
 	// fast rejection: only check this if the current path doesn't exist...
-	if (::access(Scratch, F_OK) != 0)
+	char *LastSlash = ::strrchr(Scratch, '/');
+	if (::access(Scratch, F_OK) == 0)
 	{
+	}
+	else if (LastSlash != NULL && LastSlash != Scratch && (*LastSlash = '\0', ::access(Scratch, F_OK) == 0))
+	{
+		// (the folder is there as it is spelled, as it mostly is: only the file's name is looked for)
+		*LastSlash = '/';
+		FindAlternateFileCase(Scratch);
+		RetVal = UTF8_TO_TCHAR(Scratch);
+	}
+	else
+	{
+		if (LastSlash != NULL)
+		{
+			*LastSlash = '/';
+		}
 		char *Cur = Scratch;
 		if (*Cur == '/')
 		{
