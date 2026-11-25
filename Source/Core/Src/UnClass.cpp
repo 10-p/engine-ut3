@@ -1059,6 +1059,7 @@ EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
 #endif
 
 //@script patcher
+// (an object's slot in bytecode is a DWORD on every build, a 64-bit one's too: appScriptObjectToCode)
 #if SUPPORTS_SCRIPTPATCH_CREATION
 	#define XFERPTR(T) \
 	if( !GIsScriptPatcherActive ) \
@@ -1067,14 +1068,14 @@ EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
 		DWORD TempCode; \
         if (!Ar.IsLoading()) \
 		{ \
-			appMemcpy( &TempCode, &Script(iCode), sizeof(T) ); \
+			appMemcpy( &TempCode, &Script(iCode), sizeof(DWORD) ); \
 			AlignedPtr = (T)appScriptCodeToObject(TempCode); \
 		} \
 		Ar << AlignedPtr; \
 		if (!Ar.IsSaving()) \
 		{ \
 			TempCode = appScriptObjectToCode(AlignedPtr); \
-			appMemcpy( &Script(iCode), &TempCode, sizeof(T) ); \
+			appMemcpy( &Script(iCode), &TempCode, sizeof(DWORD) ); \
 		} \
 		iCode += sizeof(DWORD); \
 	} \
@@ -1089,14 +1090,14 @@ EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
 		DWORD TempCode; \
         if (!Ar.IsLoading()) \
 		{ \
-			appMemcpy( &TempCode, &Script(iCode), sizeof(T) ); \
+			appMemcpy( &TempCode, &Script(iCode), sizeof(DWORD) ); \
 			AlignedPtr = (T)appScriptCodeToObject(TempCode); \
 		} \
 		Ar << AlignedPtr; \
 		if (!Ar.IsSaving()) \
 		{ \
 			TempCode = appScriptObjectToCode(AlignedPtr); \
-			appMemcpy( &Script(iCode), &TempCode, sizeof(T) ); \
+			appMemcpy( &Script(iCode), &TempCode, sizeof(DWORD) ); \
 		} \
 		iCode += sizeof(DWORD); \
 	}
