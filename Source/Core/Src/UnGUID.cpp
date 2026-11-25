@@ -46,6 +46,7 @@ typedef unsigned char   byte;
 #if PLATFORM_UNIX
 #include <sys/socket.h>
 #include <netdb.h>
+#include <netinet/in.h>
 static unsigned32 appGetLocalIP(void)
 {
 	static bool lookedUp = false;

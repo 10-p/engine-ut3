@@ -142,11 +142,16 @@ typedef uint32_t				DWORD;		// 32-bit unsigned.
 #else
 typedef unsigned long			DWORD;		// 32-bit unsigned.
 #endif
-// wasm32 aligns 8-byte scalars to 8 where i386 and Visual C++ under /Zp4 align them to 4. The classes and structs
-// the script lays out, and data that is read into structs as it is, have the 4-byte layout: on the web the
+// wasm32 and 32-bit ARM align 8-byte scalars to 8 where i386 and Visual C++ under /Zp4 align them to 4. The classes
+// and structs the script lays out, and data that is read into structs as it is, have the 4-byte layout: there the
 // engine's own 8-byte types are declared with that alignment, so every struct built from them comes out as on the
 // other 32-bit builds. (The C library's types are not touched.)
-#if PLATFORM_WEB
+#if PLATFORM_WEB || defined(__arm__)
+#define UT3_8BYTE_TYPES_ALIGN_4 1
+#else
+#define UT3_8BYTE_TYPES_ALIGN_4 0
+#endif
+#if UT3_8BYTE_TYPES_ALIGN_4
 typedef uint64_t QWORD __attribute__((aligned(4)));
 #else
 typedef uint64_t				QWORD;		// 64-bit unsigned.
@@ -162,7 +167,7 @@ typedef int32_t					LONG;		// 32-bit signed.
 #else
 typedef long					LONG;		// 32-bit signed.
 #endif
-#if PLATFORM_WEB
+#if UT3_8BYTE_TYPES_ALIGN_4
 typedef int64_t SQWORD __attribute__((aligned(4)));
 #else
 typedef int64_t					SQWORD;		// 64-bit unsigned.
@@ -177,7 +182,7 @@ typedef char16_t				WCHAR;		// A unicode character.
 typedef UINT					UBOOL;		// Boolean 0 (false) or 1 (true).
 typedef INT						BOOL;		// Must be sint32 to match windows.h
 typedef float					FLOAT;		// 32-bit IEEE floating point.
-#if PLATFORM_WEB
+#if UT3_8BYTE_TYPES_ALIGN_4
 typedef double DOUBLE __attribute__((aligned(4)));
 #else
 typedef double					DOUBLE;		// 64-bit IEEE double.
@@ -224,6 +229,9 @@ typedef int64_t					__int64;	// 64-bit signed.
 	#endif
 #elif defined(__wasm__)
 	// (little-endian like x86, without its instruction set)
+	#define __INTEL_BYTE_ORDER__ 1
+#elif defined(__aarch64__) || (defined(__arm__) && defined(__ARMEL__))
+	// (ARM as Android runs it: little-endian, without x86's instruction set)
 	#define __INTEL_BYTE_ORDER__ 1
 #elif defined(__POWERPC__) || defined(__POWERPC64__)
 	#define __INTEL_BYTE_ORDER__ 0
@@ -762,6 +770,10 @@ FORCEINLINE void appMemoryBarrier()
 	//@todo ps3 gcc: do we need to implement this? x86 doesn't.
 	//__lwsync();
     // !!! FIXME: do something here?
+#if defined(__aarch64__) || defined(__arm__)
+	// (ARM orders loads and stores less than x86 does: the rendering thread's command buffer needs a real fence)
+	__atomic_thread_fence( __ATOMIC_SEQ_CST );
+#endif
 }
 
 // This is a hack, but MUST be defined for 64-bit platforms right now! --ryan.

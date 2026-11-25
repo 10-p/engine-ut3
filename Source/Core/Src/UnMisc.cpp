@@ -12,6 +12,9 @@
 #include "../../Engine/Inc/Localization.h"  // !!! FIXME: Core referencing Engine.
 
 #include "StackTracker.h"
+#if PLATFORM_ANDROID
+#include <android/log.h>
+#endif
 
 /*-----------------------------------------------------------------------------
 	Misc.
@@ -4199,6 +4202,37 @@ void appInit( const TCHAR* InCmdLine, FOutputDevice* InLog, FOutputDeviceConsole
 			}
 		};
 		GLog->AddOutputDevice( new FOutputDeviceStdout );
+	}
+#endif
+#if PLATFORM_ANDROID
+	// The log on logcat (tag UT3), an entry per line: an app's standard output goes nowhere. A line longer than an
+	// entry continues in the next ones.
+	{
+		class FOutputDeviceLogcat : public FOutputDevice
+		{
+		public:
+			virtual void Serialize( const TCHAR* Data, enum EName Event )
+			{
+				if( Event != NAME_Title && Event != NAME_Color && !FName::SafeSuppressed(Event) )
+				{
+					FTCHARToUTF8 Text( *FString::Printf( TEXT("%s: %s"), *FName::SafeString(Event), Data ) );
+					const ANSICHAR* Line = (const ANSICHAR*)Text;
+					size_t Length = strlen( Line );
+					do
+					{
+						ANSICHAR Entry[1000];
+						const size_t Part = Min<size_t>( Length, sizeof(Entry) - 1 );
+						memcpy( Entry, Line, Part );
+						Entry[Part] = 0;
+						__android_log_write( Event == NAME_Error || Event == NAME_Critical ? ANDROID_LOG_ERROR : Event == NAME_Warning ? ANDROID_LOG_WARN : ANDROID_LOG_INFO, "UT3", Entry );
+						Line += Part;
+						Length -= Part;
+					}
+					while( Length > 0 );
+				}
+			}
+		};
+		GLog->AddOutputDevice( new FOutputDeviceLogcat );
 	}
 #endif
 

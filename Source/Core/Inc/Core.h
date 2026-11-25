@@ -98,6 +98,12 @@ public:
 #ifndef PLATFORM_WEB
 #define PLATFORM_WEB 0
 #endif
+#if defined(__ANDROID__)
+// Android: a Linux (PLATFORM_LINUX) without its desktop; the game is a library that SDL's activity starts.
+#define PLATFORM_ANDROID 1
+#else
+#define PLATFORM_ANDROID 0
+#endif
 
 
 /**
@@ -144,7 +150,7 @@ public:
 #if defined(__x86_64__) || defined(_M_X64) || defined(__LP64__) || defined(__POWERPC64__)
 	#define PLATFORM_64BITS 1
 	checkAtCompileTime(sizeof (void *) == 8, 64BitPlatformsShouldHave8BytePointers);
-#elif defined(__i386__) || defined(_M_IX86) || defined(_M_PPC) || defined(__LP32__) || defined(__POWERPC__) || defined(__wasm32__)
+#elif defined(__i386__) || defined(_M_IX86) || defined(_M_PPC) || defined(__LP32__) || defined(__POWERPC__) || defined(__wasm32__) || defined(__arm__)
 	#define PLATFORM_32BITS 1
 	checkAtCompileTime(sizeof (void *) == 4, 32BitPlatformsShouldHave4BytePointers);
 #else

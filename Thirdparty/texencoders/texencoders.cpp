@@ -80,9 +80,10 @@ extern "C" int ut3_encode_astc4x4(const unsigned char *rgba, int width, int heig
 extern "C" int ut3_encode_etc2(const unsigned char *rgba, int width, int height, int alpha, unsigned char *out) {
     // etcpak's ETC encoders read blue in the low byte.
     const size_t count = (size_t)width*height;
-    // (aligned for the encoder's vector loads; the C library's own alignment is 8 bytes on 32-bit x86)
-    uint32_t *bgra = (uint32_t*)aligned_alloc(32, (count*4+31)&~(size_t)31);
-    if(!bgra)
+    // (aligned for the encoder's vector loads; the C library's own alignment is 8 bytes on 32-bit x86. POSIX's call:
+    // Android's C library has aligned_alloc from Android 9 only)
+    uint32_t *bgra = NULL;
+    if(posix_memalign((void**)&bgra, 32, (count*4+31)&~(size_t)31) != 0 || !bgra)
         return 1;
     const uint32_t *src = (const uint32_t*)rgba;
     for(size_t i=0; i<count; i++)

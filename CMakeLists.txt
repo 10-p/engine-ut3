@@ -58,6 +58,22 @@ target_compile_definitions(ut3_settings INTERFACE
   UT3_WITH_POSTFX=$<BOOL:${UT3_WITH_POSTFX}>
   UT3_WITH_HDR=$<AND:$<BOOL:${UT3_WITH_HDR}>,$<BOOL:${UT3_WITH_POSTFX}>>)
 
+# Whether the build is for an x86 processor: the SSE2 math the game's results were measured with is x86's. Another
+# processor (ARM: Android) builds the same code without it.
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^([iI][3-6]86|x86|x86_64|[aA][mM][dD]64)$")
+  set(UT3_TARGET_X86 TRUE)
+else()
+  set(UT3_TARGET_X86 FALSE)
+endif()
+
+# 64-bit ARM code without Advanced SIMD (NEON), for the Android emulator's ARM translation, which lacks some of its
+# instructions (fcvtzs into a vector register). Floating point stays; the libraries take their plain C paths.
+option(UT3_ARM_NO_ADVSIMD "64-bit ARM code without Advanced SIMD, for the Android emulator's ARM translation" OFF)
+if(UT3_ARM_NO_ADVSIMD AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+  string(APPEND CMAKE_C_FLAGS " -march=armv8-a+nosimd")
+  string(APPEND CMAKE_CXX_FLAGS " -march=armv8-a+nosimd")
+endif()
+
 if(WIN32)
   target_compile_definitions(ut3_settings INTERFACE _WINDOWS WIN32 _WIN32_WINNT=0x0600 WINVER=0x0600
     _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS _CRT_SECURE_NO_DEPRECATE)
@@ -91,12 +107,20 @@ endif()
 if(UNIX)
   # The same language rules as the Windows build (code written for Visual C++ 2005), in GNU spelling.
   # i386 lays structs out with 4-byte alignment for 8-byte members, which is the 4-byte packing Epic's projects ask
-  # of Visual C++, so no packing is forced here (wasm32 does not: see the 8-byte types in Core/Inc/UnUnix.h).
+  # of Visual C++, so no packing is forced here (wasm32 and 32-bit ARM do not: see the 8-byte types in
+  # Core/Inc/UnUnix.h).
   target_compile_options(ut3_settings INTERFACE
     -fno-rtti
     -fms-extensions -fdelayed-template-parsing
-    -fno-delete-null-pointer-checks -fno-strict-aliasing -fno-lifetime-dse
+    -fno-delete-null-pointer-checks -fno-strict-aliasing
     -fno-sized-deallocation -fwrapv -Wno-everything)
+  # (the stores a destructor makes must survive it, as above; a compiler without the switch, the NDK's clang 19,
+  # does not drop them)
+  include(CheckCXXCompilerFlag)
+  check_cxx_compiler_flag(-fno-lifetime-dse UT3_HAVE_NO_LIFETIME_DSE)
+  if(UT3_HAVE_NO_LIFETIME_DSE)
+    target_compile_options(ut3_settings INTERFACE -fno-lifetime-dse)
+  endif()
   if(EMSCRIPTEN)
     # Threads are pthreads on workers; C++ exceptions are WebAssembly's own (no Asyncify in this build to clash
     # with them). The flags go to every object, third-party ones included.
@@ -114,9 +138,23 @@ if(UNIX)
       add_compile_options(-msimd128)
     endif()
   else()
-    # SSE2 math like the Windows build.
-    target_compile_options(ut3_settings INTERFACE -msse2 -mfpmath=sse -fexceptions)
-    target_link_libraries(ut3_settings INTERFACE pthread dl m)
+    if(UT3_TARGET_X86)
+      # SSE2 math like the Windows build.
+      target_compile_options(ut3_settings INTERFACE -msse2 -mfpmath=sse)
+    else()
+      # (ARM: a char is signed, as on x86, which the code expects; no multiply and add fused into one rounding,
+      # which x86's SSE2 math does not do either)
+      target_compile_options(ut3_settings INTERFACE -fsigned-char -ffp-contract=off)
+    endif()
+    target_compile_options(ut3_settings INTERFACE -fexceptions)
+    if(ANDROID)
+      # (bionic has threads in its C library; logcat and the native activity's libraries)
+      target_link_libraries(ut3_settings INTERFACE dl m log android)
+      # (the NDK's linker, lld, would link the libraries Epic's "#pragma comment(lib)" lines name for Visual C++)
+      target_link_options(ut3_settings INTERFACE -Wl,--no-dependent-libraries)
+    else()
+      target_link_libraries(ut3_settings INTERFACE pthread dl m)
+    endif()
   endif()
 endif()
 
@@ -161,13 +199,52 @@ if(EMSCRIPTEN)
   endif()
 endif()
 
+# Android's sound: the same OpenAL Soft fork as a shared library with the OpenSL ES backend (the NDK's own audio),
+# which ALAudio loads with dlopen as it loads the system's on Linux, built as engine-uc2 builds it: its source is
+# the one the app's build names (FETCHCONTENT_SOURCE_DIR_OPENALSOFT, Android/README.md); C++20 without the engine's
+# flags; no C++ modules (the NDK's clang rejects libc++'s range adaptors across a module) and no RTKit (no D-Bus).
+if(ANDROID)
+  include(FetchContent)
+  FetchContent_Declare(OpenALSoft GIT_REPOSITORY "https://github.com/10-p/openal-soft-web.git" GIT_TAG "ufront/web" GIT_SHALLOW TRUE)
+  set(_UT3_SAVED_CXX_STANDARD "${CMAKE_CXX_STANDARD}")
+  set(CMAKE_CXX_STANDARD 20)
+  set(LIBTYPE SHARED CACHE STRING "" FORCE)
+  foreach(opt ALSOFT_UTILS ALSOFT_EXAMPLES ALSOFT_TESTS ALSOFT_INSTALL ALSOFT_INSTALL_CONFIG
+              ALSOFT_INSTALL_HRTF_DATA ALSOFT_INSTALL_AMBDEC_PRESETS ALSOFT_UPDATE_BUILD_VERSION
+              ALSOFT_EAX ALSOFT_ENABLE_MODULES ALSOFT_RTKIT
+              ALSOFT_BACKEND_PIPEWIRE ALSOFT_BACKEND_PULSEAUDIO ALSOFT_BACKEND_ALSA ALSOFT_BACKEND_OSS
+              ALSOFT_BACKEND_JACK ALSOFT_BACKEND_SNDIO)
+    set(${opt} OFF CACHE BOOL "" FORCE)
+  endforeach()
+  foreach(opt ALSOFT_BACKEND_OPENSL ALSOFT_REQUIRE_OPENSL ALSOFT_BACKEND_NULL ALSOFT_BACKEND_WAVE)
+    set(${opt} ON CACHE BOOL "" FORCE)
+  endforeach()
+  set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
+  get_directory_property(_UT3_SAVED_DEFS COMPILE_DEFINITIONS)
+  get_directory_property(_UT3_SAVED_OPTS COMPILE_OPTIONS)
+  set_directory_properties(PROPERTIES COMPILE_DEFINITIONS "" COMPILE_OPTIONS "")
+  FetchContent_MakeAvailable(OpenALSoft)
+  set_directory_properties(PROPERTIES COMPILE_DEFINITIONS "${_UT3_SAVED_DEFS}" COMPILE_OPTIONS "${_UT3_SAVED_OPTS}")
+  unset(CMAKE_POLICY_VERSION_MINIMUM)
+  set(CMAKE_CXX_STANDARD "${_UT3_SAVED_CXX_STANDARD}")
+  if(NOT TARGET OpenAL)
+    message(FATAL_ERROR "openal-soft: expected target 'OpenAL' was not created")
+  endif()
+  if(UT3_ARM_NO_ADVSIMD AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$" AND TARGET alsoft.common)
+    # (its FFT takes NEON on any 64-bit ARM, whether the compiler may use it or not)
+    target_compile_definitions(alsoft.common PRIVATE PFFFT_SIMD_DISABLE)
+  endif()
+endif()
+
 include(cmake/UT3Package.cmake)
 
 add_subdirectory(Thirdparty)
 
 if(UT3_WITH_PHYSX3)
   add_subdirectory(Source/NxCompat)
-  add_subdirectory(tools/dev/physcall)
+  if(NOT ANDROID)
+    add_subdirectory(tools/dev/physcall)
+  endif()
 endif()
 add_subdirectory(Source/Core)
 add_subdirectory(Source/Engine)
@@ -214,3 +291,11 @@ add_subdirectory(Source/Launch)
 
 # The script patches of patches/ (cmake/UT3Scripts.cmake).
 include(cmake/UT3Scripts.cmake)
+
+# The Android app's process set-up (Android/app/src/main/cpp/android_bridge.cpp): a small JNI library its
+# GameActivity calls before SDL starts, to give the engine its game folder (UT3_ANDROID_BASEDIR, the working
+# directory, $HOME).
+if(ANDROID)
+  add_library(ut3_android_bridge SHARED ${CMAKE_SOURCE_DIR}/Android/app/src/main/cpp/android_bridge.cpp)
+  target_link_libraries(ut3_android_bridge PRIVATE android log)
+endif()

@@ -3466,7 +3466,8 @@ PX_FORCE_INLINE BoolV BSplatElement(BoolV a)
 {
 	if(index < 2)
 	{
-		return vdupq_lane_u32(vget_low_u32(a), index);
+		// engine-ut3: clang checks the lane of the branches an index does not take too (32-bit ARM)
+		return vdupq_lane_u32(vget_low_u32(a), index & 1);
 	}
 	else if(index == 2)
 	{
@@ -3483,7 +3484,8 @@ PX_FORCE_INLINE VecU32V V4U32SplatElement(VecU32V a)
 {
 	if(index < 2)
 	{
-		return vdupq_lane_u32(vget_low_u32(a), index);
+		// engine-ut3: clang checks the lane of the branches an index does not take too (32-bit ARM)
+		return vdupq_lane_u32(vget_low_u32(a), index & 1);
 	}
 	else if(index == 2)
 	{
@@ -3500,7 +3502,8 @@ PX_FORCE_INLINE Vec4V V4SplatElement(Vec4V a)
 {
 	if(index < 2)
 	{
-		return vdupq_lane_f32(vget_low_f32(a), index);
+		// engine-ut3: clang checks the lane of the branches an index does not take too (32-bit ARM)
+		return vdupq_lane_f32(vget_low_f32(a), index & 1);
 	}
 	else if(index == 2)
 	{

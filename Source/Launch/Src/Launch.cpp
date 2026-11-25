@@ -10,6 +10,11 @@
 #if PLATFORM_UNIX
 #include <signal.h>
 #endif
+#if PLATFORM_ANDROID
+#include <android/log.h>
+#include <pthread.h>
+#include <unistd.h>
+#endif
 
 #if UT3_WITH_UNREALED
 #define HAVE_WXWIDGETS 1
@@ -594,15 +599,21 @@ static INT PageBackgroundFile( const TCHAR* FileName, INT Priority, UBOOL bFetch
 }
 #endif
 
+#if PLATFORM_ANDROID
+static int UT3Main(int argc, char **argv)
+#else
 int main(int argc, char **argv)
+#endif
 {
 	GArgc = argc;
 	GArgv = argv;
 
-#if PLATFORM_WEB
+#if PLATFORM_WEB || PLATFORM_ANDROID
 	// Static constructors ran on the program's first thread; main() and the engine are on another one there, and
 	// that is the thread the log calls its master.
 	GLog->SetCurrentThreadAsMasterThread();
+#endif
+#if PLATFORM_WEB
 #if UT3_WEB_PAGE
 	// The page build: the host's file system has the game's folders at its root and no Binaries beside them.
 	GIsWebPage = TRUE;
@@ -710,6 +721,86 @@ int main(int argc, char **argv)
 #endif
 	return ErrorLevel;
 }
+
+#if PLATFORM_ANDROID
+/** Standard output and error (printf, crash reports, the libraries' messages) to logcat, tag UT3-stdio: an app's
+ *  stdio goes nowhere. A pipe takes them and a thread writes each line as an entry. */
+static int GStdioPipe[2] = { -1, -1 };
+static void* StdioToLogcat( void* )
+{
+	char Line[1000];
+	size_t Length = 0;
+	char Buffer[512];
+	ssize_t Count;
+	while( (Count = read( GStdioPipe[0], Buffer, sizeof(Buffer) )) > 0 )
+	{
+		for( ssize_t Index = 0; Index < Count; Index++ )
+		{
+			if( Buffer[Index] == '\n' || Length == sizeof(Line) - 1 )
+			{
+				Line[Length] = 0;
+				if( Length )
+				{
+					__android_log_write( ANDROID_LOG_INFO, "UT3-stdio", Line );
+				}
+				Length = 0;
+				if( Buffer[Index] == '\n' )
+				{
+					continue;
+				}
+			}
+			if( Buffer[Index] != '\r' )
+			{
+				Line[Length++] = Buffer[Index];
+			}
+		}
+	}
+	return NULL;
+}
+
+struct FUT3MainArguments { int argc; char** argv; int Result; };
+static void* UT3MainThread( void* Arg )
+{
+	FUT3MainArguments* Arguments = (FUT3MainArguments*)Arg;
+	Arguments->Result = UT3Main( Arguments->argc, Arguments->argv );
+	return NULL;
+}
+
+/** Android: SDLActivity loads libUT3.so and calls SDL_main on its SDL thread, whose stack is Android's default 1 MB.
+ *  The engine runs on a thread with the 8 MB a Linux main thread has (the script VM and the level code recurse
+ *  deeply), and SDL_main waits for it. SDL's Android calls attach whichever thread makes them. */
+extern "C" __attribute__((visibility("default"))) int SDL_main( int argc, char** argv )
+{
+	setvbuf( stdout, NULL, _IOLBF, 0 );
+	setvbuf( stderr, NULL, _IONBF, 0 );
+	if( pipe( GStdioPipe ) == 0 )
+	{
+		dup2( GStdioPipe[1], STDOUT_FILENO );
+		dup2( GStdioPipe[1], STDERR_FILENO );
+		pthread_t Reader;
+		if( pthread_create( &Reader, NULL, StdioToLogcat, NULL ) == 0 )
+		{
+			pthread_detach( Reader );
+		}
+	}
+	FUT3MainArguments Arguments = { argc, argv, 1 };
+	pthread_attr_t Attributes;
+	pthread_attr_init( &Attributes );
+	pthread_attr_setstacksize( &Attributes, 8 * 1024 * 1024 );
+	pthread_t Thread;
+	if( pthread_create( &Thread, &Attributes, UT3MainThread, &Arguments ) != 0 )
+	{
+		__android_log_print( ANDROID_LOG_ERROR, "UT3", "could not start the engine's thread: running it on SDL's" );
+		Arguments.Result = UT3Main( argc, argv );
+	}
+	else
+	{
+		pthread_join( Thread, NULL );
+	}
+	pthread_attr_destroy( &Attributes );
+	return Arguments.Result;
+}
+#endif
 #endif
 
 

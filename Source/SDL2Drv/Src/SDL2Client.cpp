@@ -268,6 +268,12 @@ void USDL2Client::Init( UEngine* InEngine )
 		SDL_SetHint( SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1" );
 	}
 #endif
+#if PLATFORM_ANDROID
+	// Landscape only, either way up: SDLActivity sets the orientation from this hint and the window's shape when the
+	// window is made (engine-uc2's SDL2Client). The system's Back is a key, the game's Escape.
+	SDL_SetHint( SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight" );
+	SDL_SetHint( SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1" );
+#endif
 	if( SDL_InitSubSystem(SDL_INIT_VIDEO) != 0 )
 	{
 		// Without a display the game still runs on the null renderer: SDL's dummy video driver has windows nobody sees.

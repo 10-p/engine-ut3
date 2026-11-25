@@ -28,8 +28,13 @@ class UALAudioDevice;
 #if __WIN32__
 #define AL_DLL TEXT("OpenAL32.dll")
 #else
-// the name the library is installed under (libopenal.so alone comes with the development package)
+// the name the library is installed under (libopenal.so alone comes with the development package; an Android app
+// packages its own as libopenal.so)
+#if PLATFORM_ANDROID
+#define AL_DLL TEXT("libopenal.so")
+#else
 #define AL_DLL TEXT("libopenal.so.1")
+#endif
 #endif
 
 extern FLOAT GALGlobalVolumeMultiplier;

@@ -266,7 +266,7 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	}
 #endif
 	GOpenGLES2 = bES2Session;
-	GOpenGLES = PLATFORM_WEB || GOpenGLES2 || ParseParam(appCmdLine(),TEXT("gles"));
+	GOpenGLES = PLATFORM_WEB || PLATFORM_ANDROID || GOpenGLES2 || ParseParam(appCmdLine(),TEXT("gles"));
 #if UT3_WITH_HDR
 	// HDR output (UT3HDR.h): how the frame leaves is settled before the first window is made, and with it which of
 	// SDL's video drivers this run is on.
@@ -449,11 +449,11 @@ FOpenGLDynamicRHI::~FOpenGLDynamicRHI()
 #endif
 		Context = NULL;
 	}
-	if( DeviceWindow )
+	if( DeviceWindow && !PLATFORM_ANDROID )
 	{
 		SDL_DestroyWindow(DeviceWindow);
-		DeviceWindow = NULL;
 	}
+	DeviceWindow = NULL;
 	GOpenGLRHI = NULL;
 }
 
@@ -491,6 +491,12 @@ void FOpenGLDynamicRHI::OnWindowClosing(SDL_Window* Window)
 	{
 		DrawWindow = NULL;
 		SDL_GL_MakeCurrent(DeviceWindow,Context);
+	}
+	if( Context && DeviceWindow == Window )
+	{
+		// (Android: the context's window is the game's, which is going)
+		SDL_GL_MakeCurrent(Window,NULL);
+		DeviceWindow = NULL;
 	}
 #endif
 	// (the last moment of a run at which the renderer is told anything)
@@ -594,6 +600,10 @@ void FOpenGLDynamicRHI::InitContext()
 		}
 	}
 #endif
+#elif PLATFORM_ANDROID
+	// (Android has one window, the game's: the context is made on the first viewport's)
+	DeviceWindow = Viewports.Num() ? Viewports(0)->GetWindow() : NULL;
+	Context = DeviceWindow ? SDL_GL_CreateContext(DeviceWindow) : NULL;
 #else
 	DeviceWindow = SDL_CreateWindow("",0,0,16,16,SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
 	Context = DeviceWindow ? SDL_GL_CreateContext(DeviceWindow) : NULL;

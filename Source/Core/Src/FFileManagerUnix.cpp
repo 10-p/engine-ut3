@@ -377,6 +377,11 @@ UBOOL FFileManagerUnix::GetBasePrefPath(FString &RetVal)
 		uid_t Uid = getuid();
 		struct passwd *pwd;
     
+#if PLATFORM_ANDROID
+		// (bionic has no getpwent before Android 8; the app sets HOME)
+		pwd = getpwuid( Uid );
+		Path = pwd ? pwd->pw_dir : NULL;
+#else
 		setpwent();
 		while( (Path != NULL) && (pwd = getpwent()) != NULL )
 		{
@@ -386,6 +391,7 @@ UBOOL FFileManagerUnix::GetBasePrefPath(FString &RetVal)
 			}
 		}
 		endpwent();
+#endif
 	}
 
 	const UBOOL Found = (Path != NULL);

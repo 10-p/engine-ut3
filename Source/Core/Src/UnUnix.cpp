@@ -33,7 +33,11 @@
 
 #if PLATFORM_LINUX
 #define HAVE_EXECINFO_H 1
+#if PLATFORM_ANDROID
+#include "UnUnixBacktraceAndroid.h"
+#else
 #include <execinfo.h>
+#endif
 #include <ucontext.h>
 #include <limits.h>
 #endif
@@ -549,6 +553,15 @@ const TCHAR* appBaseDir()
 		return Result;
 	}
 #endif
+#if PLATFORM_ANDROID
+	// The program is Android's app_process: the app names the game folder's Binaries (Android/app/src/main/cpp/android_bridge.cpp).
+	const char* AndroidBaseDir = getenv("UT3_ANDROID_BASEDIR");
+	Result = MakeRealDir(AndroidBaseDir ? AndroidBaseDir : ".");
+	if (Result != NULL)
+	{
+		return Result;
+	}
+#endif
 
 	// fast path: we have a path on argv[0]?
 	char *AnsiBuf = NULL;
@@ -852,6 +865,13 @@ static void UnixDescribeAddresses( void** Addresses, INT Count, INT FaultIndex, 
 	dladdr( (void*)&UnixDescribeAddresses, &ExeInfo );
 	const ssize_t ExePathLength = readlink( "/proc/self/exe", ExePath, sizeof(ExePath) - 1 );
 	ExePath[Max<ssize_t>(ExePathLength,0)] = 0;
+#if PLATFORM_ANDROID
+	// (the program is Android's app_process: the engine is the library this code is in)
+	if( ExeInfo.dli_fname )
+	{
+		snprintf( ExePath, sizeof(ExePath), "%s", ExeInfo.dli_fname );
+	}
+#endif
 
 	// addr2line on the frames that are the executable's.
 	static ANSICHAR Offsets[MAX_FRAMES][20];
@@ -1211,8 +1231,30 @@ static void HandleSignalWithInfo( int Signal, siginfo_t* Info, void* Context )
 	GSignalProgramCounter = Context ? (void*)((ucontext_t*)Context)->uc_mcontext.gregs[REG_EIP] : NULL;
 #elif defined(__x86_64__)
 	GSignalProgramCounter = Context ? (void*)((ucontext_t*)Context)->uc_mcontext.gregs[REG_RIP] : NULL;
+#elif defined(__aarch64__)
+	GSignalProgramCounter = Context ? (void*)((ucontext_t*)Context)->uc_mcontext.pc : NULL;
+#elif defined(__arm__)
+	GSignalProgramCounter = Context ? (void*)((ucontext_t*)Context)->uc_mcontext.arm_pc : NULL;
 #endif
 	HandleSignal( Signal );
+}
+#endif
+
+#if PLATFORM_ANDROID
+/**
+ * A function whose stack protector finds its frame overwritten calls this. The C library's own one aborts, which
+ * under the emulator's ARM translation goes to the system's crash dumper (it shows the translator's frames) and not to
+ * HandleSignal: this one, hidden in the engine's library so that the engine's code calls it, reports as a crash does,
+ * with the stack of the function that found it.
+ */
+extern "C" __attribute__((visibility("hidden"), noreturn)) void __stack_chk_fail()
+{
+	static const char Message[] = "Stack corruption detected: a function's stack protector found its frame overwritten\n";
+	if( write( STDERR_FILENO, Message, sizeof(Message) - 1 ) < 0 )
+	{
+	}
+	HandleSignal( SIGABRT );
+	_exit(1);
 }
 #endif
 
