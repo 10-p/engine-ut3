@@ -34,7 +34,9 @@
 	Private definitions.
 ----------------------------------------------------------------------------*/
 
-typedef unsigned long   unsigned32;
+// (32 bits, as the code was written for: a long is 64 bits on 64-bit Unix, and UUID_t is then wider than the
+// 16-byte FGuid it is written into)
+typedef uint32_t        unsigned32;
 typedef unsigned short  unsigned16;
 typedef unsigned char   unsigned8;
 typedef unsigned char   byte;
@@ -90,6 +92,7 @@ typedef struct _UUID_t {
   unsigned8           clock_seq_low;
   byte                node[6];
 } UUID_t;
+static_assert( sizeof(UUID_t) == 16, "a UUID is written into a 16-byte FGuid" );
 
 typedef struct _unsigned64_t {
   unsigned32          lo;
