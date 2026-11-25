@@ -1,0 +1,127 @@
+plugins { id 'com.android.application' }
+
+// SDL2: one source tree for both halves of SDL, the C library the root CMakeLists builds (handed to it as
+// FETCHCONTENT_SOURCE_DIR_SDL2) and the Java classes of SDLActivity (its android-project sources), so the two always
+// match. -Psdl2Dir=<dir> (or SDL2_SOURCE_DIR) names the tree; without one it is the SDL 2.32.10 release the web build
+// unpacked (../.cache/emscripten/ports/sdl2 beside the repository), used read-only.
+def sdl2Given = project.findProperty('sdl2Dir') ?: System.getenv('SDL2_SOURCE_DIR')
+def sdl2Dir = file(sdl2Given ?: "${rootDir}/../../.cache/emscripten/ports/sdl2/SDL-release-2.32.10")
+def sdl2Java = new File(sdl2Dir, 'android-project/app/src/main/java')
+if (!new File(sdl2Java, 'org/libsdl/app/SDLActivity.java').isFile() || !new File(sdl2Dir, 'CMakeLists.txt').isFile())
+    throw new GradleException("sdl2Dir=${sdl2Dir} is not an SDL2 source tree (no CMakeLists.txt and "
+            + "android-project/app/src/main/java/org/libsdl/app/SDLActivity.java): pass -Psdl2Dir=<dir> or set SDL2_SOURCE_DIR")
+
+// OpenAL Soft: the source tree of the openal-soft fork the root CMakeLists builds (FETCHCONTENT_SOURCE_DIR_OPENALSOFT).
+// -PopenalDir=<dir> (or OPENALSOFT_SOURCE_DIR) names it; without one it is the checkout of the build-wasm tree.
+def openalGiven = project.findProperty('openalDir') ?: System.getenv('OPENALSOFT_SOURCE_DIR')
+def openalDir = file(openalGiven ?: "${rootDir}/../build-wasm/_deps/openalsoft-src")
+if (!new File(openalDir, 'CMakeLists.txt').isFile())
+    throw new GradleException("openalDir=${openalDir} is not an OpenAL Soft source tree (no CMakeLists.txt): "
+            + "pass -PopenalDir=<dir> or set OPENALSOFT_SOURCE_DIR")
+
+// The ABIs of every APK: x86_64 (x86 Chromebooks, the emulator), 32-bit and 64-bit ARM devices. -Pabis=<list>
+// (comma-separated, e.g. -Pabis=x86_64) builds only those.
+def ut3AbisGiven = project.findProperty('abis')
+def ut3Abis = ut3AbisGiven ? ut3AbisGiven.toString().split(',').collect { it.trim() }.findAll { it } : ['x86_64', 'armeabi-v7a', 'arm64-v8a']
+
+// Signing: ueAndroidSigning (a Gradle property, e.g. in $GRADLE_USER_HOME/gradle.properties) or UE_ANDROID_SIGNING names
+// a properties file kept outside the repository with storeFile, storePassword, keyAlias and keyPassword. With it every
+// variant is signed with that key, so each new APK installs over the last; without it, with the debug key.
+def ueSigningPath = project.findProperty('ueAndroidSigning') ?: System.getenv('UE_ANDROID_SIGNING')
+def ueSigning = null
+if (ueSigningPath) {
+    def signingFile = file(ueSigningPath)
+    if (!signingFile.isFile())
+        throw new GradleException("ueAndroidSigning=${ueSigningPath} is not a file")
+    ueSigning = new Properties()
+    signingFile.withInputStream { ueSigning.load(it) }
+}
+
+android {
+    namespace = 'com.ut3.android'
+    // Android 16, what the phones run; the app keeps Android 14's behaviour (targetSdk).
+    compileSdk = 36
+    // Ubuntu's google-android-ndk-r28c-installer, also AGP's default.
+    ndkVersion = '28.2.13676358'
+
+    defaultConfig {
+        applicationId = 'com.ut3.android'
+        // Android 7: All files access is asked for from Android 11, the storage permission before.
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 1
+        versionName = '0.1'
+        ndk { abiFilters.addAll(ut3Abis) }
+        externalNativeBuild {
+            cmake {
+                abiFilters.addAll(ut3Abis)
+                def cmakeArgs = [
+                    '-DANDROID_STL=c++_shared',
+                    "-DFETCHCONTENT_SOURCE_DIR_SDL2=${sdl2Dir}".toString(),
+                    "-DFETCHCONTENT_SOURCE_DIR_OPENALSOFT=${openalDir}".toString(),
+                    // The game alone: the GL renderers on SDL 2, PhysX 3.4, no movies, no editor, no Vulkan
+                    // presentation. The game runs the game folder's script packages as they are.
+                    '-DUT3_WITH_GL=ON',
+                    '-DUT3_WITH_SDL2=ON',
+                    '-DUT3_WITH_PHYSX3=ON',
+                    '-DUT3_WITH_LIBAV=OFF',
+                    '-DUT3_WITH_EDITOR_COMMANDLETS=OFF',
+                    '-DUT3_WITH_UNREALED=OFF',
+                    '-DUT3_SCRIPT_PATCHES=OFF',
+                    '-DUT3_WITH_VULKAN_PRESENT=OFF',
+                    // Compiles and links at once (-PnativeJobs, 7 by default): Gradle runs ninja without -j, and
+                    // ninja would take every core; a job pool holds it.
+                    "-DCMAKE_JOB_POOLS=ut3jobs=${project.findProperty('nativeJobs') ?: 7}".toString(),
+                    '-DCMAKE_JOB_POOL_COMPILE=ut3jobs',
+                    '-DCMAKE_JOB_POOL_LINK=ut3jobs',
+                ]
+                // The engine optimised in every variant (the Gradle debug variant would build it at -O0);
+                // -PnativeDebug keeps the variant's own CMAKE_BUILD_TYPE.
+                if (!project.hasProperty('nativeDebug'))
+                    cmakeArgs += '-DCMAKE_BUILD_TYPE=RelWithDebInfo'
+                // -PnoAdvSimd: arm64-v8a without Advanced SIMD, for the emulator's ARM translation (UT3_ARM_NO_ADVSIMD).
+                if (project.hasProperty('noAdvSimd'))
+                    cmakeArgs += '-DUT3_ARM_NO_ADVSIMD=ON'
+                arguments.addAll(cmakeArgs)
+                // libUT3.so (launch-UT3) with libSDL2.so, the process set-up bridge, and libopenal.so, which is
+                // packaged but not linked: the engine dlopens it when its audio device starts.
+                targets.addAll(['launch-UT3', 'ut3_android_bridge', 'OpenAL'])
+            }
+        }
+    }
+
+    signingConfigs {
+        if (ueSigning) {
+            release {
+                storeFile = file(ueSigning.getProperty('storeFile'))
+                storePassword = ueSigning.getProperty('storePassword')
+                keyAlias = ueSigning.getProperty('keyAlias')
+                keyPassword = ueSigning.getProperty('keyPassword')
+            }
+        }
+    }
+    buildTypes {
+        release { signingConfig = ueSigning ? signingConfigs.release : signingConfigs.debug }
+        debug { if (ueSigning) signingConfig = signingConfigs.release }
+    }
+
+    // The engine's own root CMakeLists: its ANDROID branches build the game as libUT3.so.
+    externalNativeBuild {
+        cmake {
+            path = file('../../CMakeLists.txt')
+        }
+    }
+
+    sourceSets {
+        main { java.srcDir(sdl2Java) }
+    }
+
+    // The libraries extracted to the file system at install, as dlopen of libopenal.so by name expects.
+    packaging { jniLibs { useLegacyPackaging = true } }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    // targetSdk 34 is below what the Play store asks for; the APK is for testing on a device.
+    lint { disable.add('ExpiredTargetSdkVersion') }
+}
