@@ -2890,3 +2890,21 @@ the x86_64 emulator (`analysis/android.md`). On the way:
   `__stack_chk_fail` (hidden, so the engine's code calls it), which reports as a crash does, with the ARM stack.
 - **32-bit ARM** needed `__arm__` among the 32-bit platforms, its 8-byte types aligned to 4 as wasm32 has them (the
   script's layout), and a lane index in PhysX's NEON code that clang checks in the branch it does not take.
+
+## The 64-bit builds checked against the 32-bit ones
+
+With the two overruns Android found fixed (`XFERPTR`'s copies, the 20-byte GUIDs; "Android" above):
+- **Frames:** the pinned DM-Deck view (`pin-deck2.txt`) at the lowest and highest quality: native64 equals native
+  pixel for pixel, and both equal their frames from before the fixes.
+- **Script:** UnrealScriptTest's commandlets give native64 the 32-bit build's lines, windows64 the lines it gave
+  before (both differ from retail's exe only in its FaceFX and log lines); the natives commandlet
+  (`UT3NativesTest`, 1,896 lines) gives native64 exactly the 32-bit build's lines.
+- **Physics:** the whole certificate (`tools/dev/certify-physics.py` with `UT3_BUILD=build-native64`): CERTIFIED,
+  with the 46 recorded exceptions.
+- **Census** of 81 maps with bots, 45 s each: no crash on native64 or windows64; native64's script warnings and
+  warnings as on 20 Nov (562 and 8 against 561 and 8), and every map whose match started in the window had started
+  on 20 Nov too (45 against 63: the machine was loaded by other work; under wine 2 of 81 start in 45 s). The one
+  map with more script warnings, UTM-MissionSelection, reached its game's end in the window: retail script's
+  `ClientGameEnded` reads the player's missing pawn.
+- **Network and demos:** a listen server either way, a win64 client on a linux64 server, a client demo (checked
+  before the two fixes).
