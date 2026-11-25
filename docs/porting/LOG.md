@@ -2835,3 +2835,20 @@ shorter fade. On VCTF-Sandstorm and WAR-Torlan the player's shadow light is at 3
 start near the lamps (`SHADOWLIGHT LOG <frames>` says where each is put). The light that lights the owner is where
 it was.
 
+## The UT3 demo: its script is another engine's, its content is not
+
+The demo's folder (changelist 198460, 11 Oct 2007; packages 511 / engine 3464) was tried with this engine.
+- **As installed:** the launcher's native package list asks for `UWeb`, which the demo has not. With that out of
+  the way, the demo's `UTGame.u` binds to native classes this engine has not ("Can't bind to native class
+  UTDataStore_GameSearchDM"). `tools/dev/ucode.py layout` on both builds puts the gap in numbers: 20 native Engine
+  classes and 50 native UTGame classes are laid out otherwise (`Actor`, `Pawn`, `WorldInfo`, `UTPawn`...).
+- **With retail's cooked script:** a check in `UTexture2D::CreateResource` stops the game on a retail-only texture
+  whose package the demo has not.
+- **With the engine's own compiled script:** the front end came up; maps needed seek-free loading. Every sound and
+  much of the interface art the script refers to was missing: the demo has no file for those packages, and keeps
+  them as forced exports in its own cooked `UTGame.u` (103 packages, 41,121 exports). Hence content donors. The
+  first version hooked the import's exception, which the game never throws for a missing package
+  (`GetPackageLinker` warns and returns none in the game), and so took effect only once it looked for the file first.
+- **Characters:** the engine's script then asked the asynchronous loader for character packages the demo has not,
+  which stops the game; a family with no file now gives the default character.
+

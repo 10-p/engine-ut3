@@ -1113,6 +1113,13 @@ UUTCharFamilyAssetStore* UUTCustomChar_Data::LoadFamilyAssets(const FString& InF
 		FString Filename;
 		const FString SFPackageName = FamilyPackageNames(PackageIndex) + STANDALONE_SEEKFREE_SUFFIX;
 		LoadNames.AddItem( GPackageFileCache->FindPackageFile(*SFPackageName, NULL, Filename) ? SFPackageName : FamilyPackageNames(PackageIndex) );
+		// A family whose package the game has no file of (a game with fewer characters than its script knows, the
+		// UT3 demo's): its players have the default character, as for a family whose parts cannot be loaded.
+		if( !GPackageFileCache->FindPackageFile(*LoadNames.Last(), NULL, Filename) )
+		{
+			debugf(TEXT("LoadFamilyAssets : the game has no package %s of family '%s'; its players have the default character"), *LoadNames.Last(), *InFamilyID);
+			return NULL;
+		}
 	}
 
 	// Where files arrive while the game runs (a page), a load never waits for a download: a family is loaded once

@@ -9,6 +9,7 @@
 //@script patcher
 #include "UnScriptPatcher.h"
 #include "UT3ScriptPatches.h"
+#include "UT3ContentDonors.h"
 
 #define TIME_PACKAGE_LOADING 0
 
@@ -2129,6 +2130,18 @@ UBOOL ULinkerLoad::VerifyImportInner(INT ImportIndex, FString& WarningSuffix)
 				InternalLoadFlags |= LOAD_NoVerify;
 			}
 
+			// A package with no file of its own that a content donor holds (UT3ContentDonors.h; only in a game
+			// whose engine ini names one): its forced exports in the donor.
+			INT DonorExportIndex = INDEX_NONE;
+			ULinkerLoad* Donor = (!GIsEditor && !GIsUCC) ? UT3FindContentDonor( Import.ObjectName, DonorExportIndex ) : NULL;
+			FString PackageFilename;
+			if( Donor && !GPackageFileCache->FindPackageFile( *Import.ObjectName.ToString(), NULL, PackageFilename ) )
+			{
+				Import.SourceLinker = Donor;
+				Import.SourceIndex = DonorExportIndex;
+				return FALSE;
+			}
+
 			Import.SourceLinker = GetPackageLinker( TmpPkg, NULL, InternalLoadFlags, NULL, NULL );
 		}
 #if !EXCEPTIONS_DISABLED
@@ -2695,6 +2708,12 @@ UObject* ULinkerLoad::CreateExport( INT Index )
 {
 	// Map the object into our table.
 	FObjectExport& Export = ExportMap( Index );
+
+	// A content donor's own objects are those of the script package it stands for (UT3ContentDonors.h).
+	if( GUT3NumContentDonors > 0 && !Export.HasAnyFlags(EF_ForcedExport) && UT3IsContentDonor( this ) )
+	{
+		return UT3ContentDonorStandIn( this, Index );
+	}
 
 	// Check whether we already loaded the object and if not whether the context flags allow loading it.
 	if( !Export._Object && (Export.ObjectFlags & _ContextFlags) )

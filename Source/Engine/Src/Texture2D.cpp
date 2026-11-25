@@ -750,10 +750,11 @@ FTextureResource* UTexture2D::CreateResource()
 			{
 				bIsStreamable = TRUE;
 			}
-			else
+			else if( !GIsEditor )
 			{
-				// This should only ever happen in the Editor as the game shouldn't be creating texture at run-time.
-				checkf(GIsEditor, TEXT("Cannot create textures at run-time in the game [unable to find %s]"), *GetOutermost()->GetName());
+				// (a texture whose package has no file of its own, which no cooked retail game has: the levels it
+				// holds are all it shows)
+				debugf( NAME_Warning, TEXT("%s: no file for its package %s, its larger levels are not streamed"), *GetPathName(), *GetOutermost()->GetName() );
 			}
 		}
 	}

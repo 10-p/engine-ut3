@@ -505,6 +505,14 @@ the trees they make. `-NOSCRIPTPATCH` or `[ScriptPatches] Enabled=False` runs th
 one-line `HQBLOOM`, `MOTIONBLUR` and `TONEMAP` commands). OFF
 builds retail's post-processing only; at run time `[PostFX] Enabled=False` does the same.
 
+## The UT3 demo
+
+The demo of October 2007 runs with the engine's own script beside the demo's maps, content, menus, inis and text
+(`docs/porting/analysis/demo.md`): `tools/dev/mkrun.sh --demo <name> build-native` makes the tree, from the demo
+folder (`UT3_DEMO_ASSETS`) and the native build's compiled script. The content the demo keeps inside its own cooked
+`UTGame.u` is taken from it as a content donor (`[ContentDonors]` in the engine ini; `Core/Inc/UT3ContentDonors.h`),
+which a game without that line never uses.
+
 ## HDR display output
 
 `UT3_WITH_HDR` (ON by default, needs `UT3_WITH_POSTFX`) builds HDR output, which is off until `[HDR] Enabled` is
