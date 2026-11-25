@@ -575,7 +575,8 @@ public:
 	UINT	NumSamples;
 	/**
 	 * A multisampled depth buffer's copy with one sample per pixel, for drawing to a colour target that is not
-	 * multisampled (the frame's user interface): made, and brought up to date, when such a pair is set.
+	 * multisampled (the frame's user interface): made, and brought up to date, when such a pair is set. A colour
+	 * buffer's, where the driver resolves into a renderbuffer only (CopyToResolveTarget).
 	 */
 	GLuint	SingleSampleRenderbuffer;
 

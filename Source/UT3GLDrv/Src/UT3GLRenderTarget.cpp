@@ -24,6 +24,10 @@ FOpenGLSurface::~FOpenGLSurface()
 	}
 }
 
+/** Whether a multisampled buffer is resolved through a renderbuffer of one sample per pixel before it is copied into
+ *  its texture: -1 until the first resolve tells (CopyToResolveTarget). */
+static INT GResolveThroughRenderbuffer = -1;
+
 UINT FOpenGLDynamicRHI::GetNumSamples(DWORD Flags,BYTE Format)
 {
 	if( !(Flags & TargetSurfCreate_Multisample) )
@@ -469,20 +473,61 @@ void FOpenGLDynamicRHI::CopyToResolveTarget(FSurfaceRHIParamRef SourceSurfaceRHI
 	}
 
 	// Both textures hold their rows in the same order: a plain copy.
-	GL.BindFramebuffer(GL_READ_FRAMEBUFFER,ScratchReadFramebuffer);
-	if( SourceSurface->NumSamples > 1 )
-	{
-		// (the copy of a multisampled buffer is its resolve: each pixel the mean of its samples)
-		AttachRenderbufferToScratch(GL_READ_FRAMEBUFFER,SourceSurface->Renderbuffer,SourceSurface->Format);
-	}
-	else
-	{
-		AttachToScratch(GL_READ_FRAMEBUFFER,SourceSurface->Texture2D,GL_TEXTURE_2D);
-	}
-	GL.BindFramebuffer(GL_DRAW_FRAMEBUFFER,ScratchDrawFramebuffer);
-	AttachToScratch(GL_DRAW_FRAMEBUFFER,Destination,DestinationTarget);
+	const GLbitfield Mask = IsDepthFormat(SourceSurface->Format) ? GL_DEPTH_BUFFER_BIT : GL_COLOR_BUFFER_BIT;
 	GL.Disable(GL_SCISSOR_TEST);
-	GL.BlitFramebuffer(X1,Y1,X2,Y2,X1,Y1,X2,Y2,IsDepthFormat(SourceSurface->Format) ? GL_DEPTH_BUFFER_BIT : GL_COLOR_BUFFER_BIT,GL_NEAREST);
+	UBOOL bCopied = FALSE;
+	if( SourceSurface->NumSamples <= 1 || GResolveThroughRenderbuffer != 1 )
+	{
+		const UBOOL bFirstResolve = SourceSurface->NumSamples > 1 && GResolveThroughRenderbuffer < 0;
+		if( bFirstResolve )
+		{
+			while( GL.GetError() != GL_NO_ERROR )
+			{
+			}
+		}
+		GL.BindFramebuffer(GL_READ_FRAMEBUFFER,ScratchReadFramebuffer);
+		if( SourceSurface->NumSamples > 1 )
+		{
+			// (the copy of a multisampled buffer is its resolve: each pixel the mean of its samples)
+			AttachRenderbufferToScratch(GL_READ_FRAMEBUFFER,SourceSurface->Renderbuffer,SourceSurface->Format);
+		}
+		else
+		{
+			AttachToScratch(GL_READ_FRAMEBUFFER,SourceSurface->Texture2D,GL_TEXTURE_2D);
+		}
+		GL.BindFramebuffer(GL_DRAW_FRAMEBUFFER,ScratchDrawFramebuffer);
+		AttachToScratch(GL_DRAW_FRAMEBUFFER,Destination,DestinationTarget);
+		GL.BlitFramebuffer(X1,Y1,X2,Y2,X1,Y1,X2,Y2,Mask,GL_NEAREST);
+		bCopied = TRUE;
+		if( bFirstResolve )
+		{
+			// (the Android emulator's OpenGL ES translator refuses it, for a texture of the same format and size)
+			GResolveThroughRenderbuffer = GL.GetError() == GL_INVALID_OPERATION ? 1 : 0;
+			bCopied = !GResolveThroughRenderbuffer;
+			if( GResolveThroughRenderbuffer )
+			{
+				debugf(NAME_Init,TEXT("OpenGL renderer: the driver resolves no multisampled buffer into a texture; the resolve goes through a renderbuffer"));
+			}
+		}
+	}
+	if( !bCopied )
+	{
+		// The resolve into a renderbuffer of one sample per pixel and the source's format, then a plain copy.
+		if( !SourceSurface->SingleSampleRenderbuffer )
+		{
+			GL.GenRenderbuffers(1,&SourceSurface->SingleSampleRenderbuffer);
+			GL.BindRenderbuffer(GL_RENDERBUFFER,SourceSurface->SingleSampleRenderbuffer);
+			GL.RenderbufferStorage(GL_RENDERBUFFER,GOpenGLFormats[SourceSurface->Format].InternalFormat,SourceSurface->SizeX,SourceSurface->SizeY);
+		}
+		GL.BindFramebuffer(GL_READ_FRAMEBUFFER,ScratchReadFramebuffer);
+		AttachRenderbufferToScratch(GL_READ_FRAMEBUFFER,SourceSurface->Renderbuffer,SourceSurface->Format);
+		GL.BindFramebuffer(GL_DRAW_FRAMEBUFFER,ScratchDrawFramebuffer);
+		AttachRenderbufferToScratch(GL_DRAW_FRAMEBUFFER,SourceSurface->SingleSampleRenderbuffer,SourceSurface->Format);
+		GL.BlitFramebuffer(X1,Y1,X2,Y2,X1,Y1,X2,Y2,Mask,GL_NEAREST);
+		AttachRenderbufferToScratch(GL_READ_FRAMEBUFFER,SourceSurface->SingleSampleRenderbuffer,SourceSurface->Format);
+		AttachToScratch(GL_DRAW_FRAMEBUFFER,Destination,DestinationTarget);
+		GL.BlitFramebuffer(X1,Y1,X2,Y2,X1,Y1,X2,Y2,Mask,GL_NEAREST);
+	}
 	if( bScissorEnabled )
 	{
 		GL.Enable(GL_SCISSOR_TEST);

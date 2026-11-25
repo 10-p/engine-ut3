@@ -754,9 +754,11 @@ void FOpenGLDynamicRHI::InitContext()
 		}
 		if( !OpenGLHasExtension("GL_EXT_texture_norm16") )
 		{
-			// (the velocities of motion blur: half floats hold them nearly as well)
+			// (the velocities of motion blur, and the four-channel targets the scene's effects draw to: half floats
+			// hold them nearly as well, and a context without the extension cannot draw to 16-bit normalized ones)
 			GOpenGLFormats[PF_G16R16] = GOpenGLFormats[PF_G16R16F];
-			debugf(NAME_Init,TEXT("OpenGL ES 3: no 16-bit normalized textures (EXT_texture_norm16); two-channel ones are half floats."));
+			GOpenGLFormats[PF_A16B16G16R16] = GOpenGLFormats[PF_FloatRGBA];
+			debugf(NAME_Init,TEXT("OpenGL ES 3: no 16-bit normalized textures (EXT_texture_norm16); two- and four-channel ones are half floats."));
 		}
 		// (a desktop driver's OpenGL ES context names its sRGB S3TC formats in other extensions)
 		if( bS3TC && !OpenGLHasExtension("GL_EXT_texture_compression_s3tc_srgb") && !OpenGLHasExtension("GL_WEBGL_compressed_texture_s3tc_srgb")
