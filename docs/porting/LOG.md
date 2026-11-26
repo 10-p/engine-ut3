@@ -2937,3 +2937,53 @@ The app plays the movies (`UT3_WITH_LIBAV` on): `cmake/UT3Libav.cmake` builds FF
 - **Found on the way:** after Home and back, the screen stays black while the engine runs on (`analysis/android.md`,
   "Open"): the rendering thread keeps the GL context bound to the surface Android destroyed; with `-ONETHREAD` the
   front end comes back.
+
+## Android: playing on a phone, the background, shared storage, network and HDR
+
+- **The black screen after Home and back.** Android takes the window's surface away in the background. SDL's event
+  pump then holds the engine's thread, and on the way back makes the OpenGL context current on that thread with the
+  new surface (`android_egl_context_backup`, `_restore`), which suits a game that draws on one thread; the rendering
+  thread kept the context on the dead surface. The client now stops the rendering thread at
+  `SDL_APP_WILLENTERBACKGROUND` (the context comes to the engine's thread, as `-ONETHREAD` had it) and starts it at
+  `SDL_APP_DIDENTERFOREGROUND`. The startup movies go on meanwhile: their wait loop ticks the client and draws the
+  movie itself when there is no rendering thread.
+- **The icon over a running game** showed the launcher's countdown: the app had been opened by `am start` (adb, or
+  an installer's Open), so the icon's intent did not match the task's first one, and Android started a second
+  launcher over the game. Such a launcher now closes at once (`isTaskRoot`), Android's usual remedy.
+- **The emulator's keyboard is a pad to SDL.** SDL lists every Android input device with a D-pad as a joystick; the
+  emulator's `qwerty2` took port 0 and the on-screen pad had none. A device with neither a stick nor a hat is
+  no pad now.
+- **A tap in the menus did nothing.** SDL's touch-to-mouse events move the pointer, press and let go in one frame,
+  and the UI finds the control under the pointer once a frame: the press went to whatever was under the pointer
+  before. A touch's press now reaches the game a client tick after its move, its release a tick after the press.
+  (Counted in client ticks: the movie wait loop ticks the client with the engine's frames stopped, and a tap skips a
+  movie.)
+- **The screen keyboard and hardware keyboards.** On Android SDL keeps text input off until asked (it shows the
+  keyboard); turned off again, SDL drops typed text, a hardware keyboard's too. The keyboard comes for the console
+  and for an edit box that is tapped, and SDL's text events stay on throughout.
+- **Shared storage: 22,456 lookups of 31 missing files.** A trace of the demo's first four minutes from
+  `/sdcard/UT3` (`strace -f -T`) had 66 s of `faccessat` and `newfstatat`, nearly all for localization files of
+  packages that have none (`a_character_footsteps.int` 4,608 times): every localized property asks the config
+  cache for its package's file in each localization folder, and a missing one was asked of the disk each time. A
+  game now remembers them (`FConfigCacheIni::Find`); the front end comes up in 47 s instead of over four minutes
+  (23 s from internal storage). The rest is FUSE's reading on Android 11.
+- **Network play through the emulator.** The phone joins a server on this machine at `10.0.2.2`. The other way, the
+  emulator's UDP forward (`adb emu redir`) answers from another port than the one it forwards (a test with a small
+  UDP echo built with the NDK: sent to 127.0.0.1:7777, answered from 127.0.0.1:39109), and the joining game's
+  connection drops answers from a stranger's port: "Pending connect ... failed". With a relay on the host that sends
+  the answers back from the forwarded port, the Linux build joins the phone's listen server.
+- **HDR on Android** goes through the window's own surface and its dataspace (`analysis/android.md`, "HDR output"):
+  SDL 2 can give an EGL surface no colour space, but the window's buffers can be told theirs. The emulator has no ten
+  bit or half float config, and Android refuses `ADATASPACE_BT2020_PQ` on a window whose display does not show HDR
+  (`ANativeWindow_setBuffersDataSpace` checks it): there the frame falls back to the SDR encoding.
+- **A load and the background.** Home during a map load: the load kept SDL's pump from running for longer than
+  the half second Android waits, and Android took the surface away regardless. The engine's thread, taking the
+  context over from the rendering thread, then had none at all (SDL makes no context current without a surface where
+  EGL lacks `EGL_KHR_surfaceless_context`, as here; libEGL: "call to OpenGL ES API with no current context") for the
+  rest of that frame, whose textures would have been lost. The client now pumps SDL's events right after
+  `SDL_APP_DIDENTERBACKGROUND`, so SDL holds the thread there before anything more is drawn.
+- **Retail's folder on Android** plays (`analysis/android.md`, "Checks"), once the window was made always
+  fullscreen: its inis, from a windowed desktop run, had given a 4:3 window between the system bars.
+- **Growing the AVD's data partition** (`disk.dataPartition.size` 8G to 20G) gave it a fresh one: the app and its
+  game folders went with it. A 4 GB tar stream through `adb exec-in` stalled twice; `adb push` file by file moved
+  the rest at about 30 MB/s, and `android-emu.sh push` now uses it.

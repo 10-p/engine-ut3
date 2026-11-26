@@ -70,7 +70,7 @@ on top of each other are brighter than paper white.
 | Linux, X11 | none, except where a Vulkan layer gives an X surface HDR (gamescope) | |
 | Windows | the same swap chain | HDR switched on in Windows |
 | a page | WebGL's `drawingBufferStorage(RGBA16F)` and `drawingBufferToneMapping({mode: "extended"})` | Chrome with "Experimental Web Platform features" on (156 has it so; no browser has it by default), and a display the browser calls HDR |
-| Android | not built: an EGL colour space presenter would go beside the Vulkan one (`FOpenGLHDRPresenter`) | |
+| Android | the window's own surface, ten bits (HDR10) or half floats (scRGB), told its dataspace and light levels (`ANativeWindow`; `android.md`, "HDR output") | a display Android calls HDR10, and EGL's `EGL_EXT_gl_colorspace_bt2020_pq` (or `_scrgb_linear` with `EGL_EXT_pixel_format_float`); Android 9 for the dataspace, 10 for the light levels |
 
 **The presenter.** OpenGL has no HDR window surface on Linux or Windows. The renderer stays OpenGL; with HDR output
 on, a probe before the first window (a hidden Vulkan window) looks for a device that shows the output on this

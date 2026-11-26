@@ -74,9 +74,10 @@ exists. The engine reads it by path, so the launcher (`MainActivity`) offers:
 
 It also clears the internal copy, copies the inis the game derived (`UTGame/Config`, all but `Default*.ini`) and
 `UTGame/SaveData` back to the chosen folder, and offers the renderer: the game's choice, `-UT3GLRENDERER`,
-`-SIMPLEGLRENDERER` or `-NULLRENDERER`, added after any command line the launcher was started with. Start game (or
-the end of a ten-second countdown that the first touch or key stops) opens `GameActivity`, SDL's activity, in a
-process of its own.
+`-SIMPLEGLRENDERER` or `-NULLRENDERER`, added after any command line the launcher was started with, and gyro aiming
+(on or off, and its two sensitivities, `GyroAim`). Start game (or the end of a ten-second countdown that the first
+touch or key stops) opens `GameActivity`, SDL's activity, in a process of its own, with the on-screen pad
+(`PadOverlayView`) over SDL's surface. The app's icon while the game runs brings the game back.
 
 Before SDL starts the engine, the bridge (`nativePrepareProcess`) sets `HOME` to the app's private `files/home`,
 `UT3_ANDROID_DATA` to the game folder and `UT3_ANDROID_BASEDIR` to its `Binaries` (created if missing), and changes

@@ -69,11 +69,14 @@ push)
     comm -13 "$scratch.have" "$scratch.want" | cut -d' ' -f3- > "$scratch.todo"
     echo "$(wc -l < "$scratch.todo") of $(wc -l < "$scratch.want") files to send"
     head -n 5 "$scratch.todo"
-    # (one stream, links followed: the run trees link to the read-only content)
-    if [ -s "$scratch.todo" ]; then
-        tar -C "$tree" -chf - -T "$scratch.todo" \
-            | "${adb[@]}" exec-in sh -c "tar -xf - -C $device_root" || { rm -f "$scratch".*; die "push failed"; }
-    fi
+    # (each with adb push, the run trees' links followed here: one tar stream through adb exec-in stalled on the
+    # retail folder, twice, and adb's own file transfer is faster)
+    failed=0
+    while IFS= read -r rel; do
+        timeout 600 "${adb[@]}" push "$(readlink -f "$tree/$rel")" "$device_root/$rel" >/dev/null 2>&1 \
+            || { echo "not sent: $rel"; failed=1; }
+    done < "$scratch.todo"
+    [ "$failed" = 0 ] || { rm -f "$scratch".*; die "push failed"; }
     rm -f "$scratch".*
     "${adb[@]}" shell "du -sh $device_root" | tr -d '\r'
     ;;

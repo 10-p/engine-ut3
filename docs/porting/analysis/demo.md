@@ -100,10 +100,12 @@ pinned views) is used on it as it is.
 
 ## Open
 
-- **Menus not walked:** the menus (Instant Action, Settings) are the engine script's behaviour on the demo's
-  interface packages; they have not been walked.
+- **Menus walked in part:** the menus are the engine script's behaviour on the demo's interface packages. Settings
+  (its Video and Player pages) opened and worked on Android; Instant Action has not been walked.
 - **Not served on the web:** `tools/cook.py` expects retail's engine version and makes no demo folder; a demo
   page needs a cook option for it (the donor line, the engine's script, `UTGameDemo.u`).
 - **Network:** a demo tree's script packages are this build's own compile, so it plays only with servers that carry
   the same packages.
 - **The 23 packages** the demo never had leave some sounds and the hero effects empty.
+- **Strings the demo's text has not:** the 2.1 script asks for some the demo's localization lacks; the Settings
+  pages' button bar shows `?int?UTGameUI.ButtonCallouts.ModSettings?` where retail shows "MOD SETTINGS".
