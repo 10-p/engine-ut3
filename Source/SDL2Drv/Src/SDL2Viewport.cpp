@@ -801,6 +801,11 @@ void FSDL2Viewport::Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT I
 	}
 	NewFullscreen = FALSE;
 #endif
+#if PLATFORM_ANDROID
+	// Android's window is the screen, with the system bars hidden (SDL's immersive mode, which goes with fullscreen):
+	// borderless fullscreen at the display's size, whatever the inis or a resolution command ask for.
+	NewFullscreen = TRUE;
+#endif
 
 	bPerformingSize				= TRUE;
 #if PLATFORM_WEB
@@ -809,7 +814,7 @@ void FSDL2Viewport::Resize(UINT NewSizeX,UINT NewSizeY,UBOOL NewFullscreen,INT I
 	const UBOOL bWasFullscreen	= IsFullscreen();
 #endif
 	const UBOOL bWasBorderless	= bWasFullscreen && bWindowBorderless;
-	const UBOOL bBorderless		= NewFullscreen && USDL2Client::bBorderlessFullscreen;
+	const UBOOL bBorderless		= NewFullscreen && (USDL2Client::bBorderlessFullscreen || PLATFORM_ANDROID);
 	static const UBOOL bTraceInput = ParseParam(appCmdLine(),TEXT("inputtrace"));
 	if( bTraceInput )
 	{
