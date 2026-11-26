@@ -1175,6 +1175,23 @@ bool D3D9ToGLSL_Translate( const unsigned int* Tokens, int NumTokens, FD3D9ToGLS
 	return !Translator.Failed();
 }
 
+const char D3D9ToGLSL_AttribText[] =
+	"float ut3_kind(float bit)\n{\n\treturn mod(floor(u_posfix.z * bit), 2.0) + 2.0 * mod(floor(u_posfix.w * bit), 2.0);\n}\n"
+	"vec4 ut3_ints(vec4 v, float bit)\n{\n\tfloat k = ut3_kind(bit);\n"
+	"\tif (k > 0.5 && k < 1.5) return floor(v * 255.0 + 0.5);\n"
+	"\tif (k > 1.5 && k < 2.5) { vec2 s = floor(v.xy * 65535.0 + 0.5); return vec4(s - step(32767.5, s) * 65536.0, v.zw); }\n"
+	"\treturn v;\n}\n"
+	"vec3 ut3_ints(vec3 v, float bit) { return ut3_ints(vec4(v, 1.0), bit).xyz; }\n"
+	"vec2 ut3_ints(vec2 v, float bit) { return ut3_ints(vec4(v, 0.0, 1.0), bit).xy; }\n"
+	"float ut3_ints(float v, float bit) { return ut3_ints(vec4(v, 0.0, 0.0, 1.0), bit).x; }\n"
+	"vec4 ut3_attrib(vec4 v, float bit) { return ut3_kind(bit) > 2.5 ? v.zyxw : ut3_ints(v, bit); }\n";
+
+void D3D9ToGLSL_AttribBit( int Location, char* Buffer, int Size )
+{
+	// (every power of two down to 2^-15 has an exact decimal of 15 places)
+	snprintf( Buffer, Size, "%.15f", 1.0 / (double)(1 << Location) );
+}
+
 void D3D9ToGLSL_Assemble( const FD3D9ToGLSLShader& Shader, unsigned int LinkedVaryingMask, bool bES, FGLSLText& OutSource )
 {
 	OutSource.Empty();
@@ -1207,21 +1224,17 @@ void D3D9ToGLSL_Assemble( const FD3D9ToGLSLShader& Shader, unsigned int LinkedVa
 	if( Shader.bVertexShader )
 	{
 		OutSource.Append( "uniform vec4 u_posfix;\n" );
+		// Each attribute is read as Direct3D's vertex fetch gives it, from how the renderer says it is stored.
 		for( int Index=0; Index<GLSL_NUM_ATTRIBS; Index++ )
 		{
 			if( Shader.AttribMask & (1u << Index) )
 			{
-				if( bES )
-				{
-					// OpenGL ES has no GL_BGRA for attributes: an attribute stored blue first is swapped here
-					// when the renderer says so (u_posfix.z holds one bit per attribute location).
-					OutSource.Appendf( "layout(location = %d) in vec4 raw_%d;\nvec4 in_%d;\n", Index, Index, Index );
-				}
-				else
-				{
-					OutSource.Appendf( "layout(location = %d) in vec4 in_%d;\n", Index, Index );
-				}
+				OutSource.Appendf( "layout(location = %d) in vec4 raw_%d;\nvec4 in_%d;\n", Index, Index, Index );
 			}
+		}
+		if( Shader.AttribMask )
+		{
+			OutSource.Append( D3D9ToGLSL_AttribText );
 		}
 		const unsigned int Varyings = Shader.VaryingMask | LinkedVaryingMask;
 		for( int Index=0; Index<GLSL_NUM_VARYINGS; Index++ )
@@ -1247,14 +1260,15 @@ void D3D9ToGLSL_Assemble( const FD3D9ToGLSLShader& Shader, unsigned int LinkedVa
 
 	OutSource.Append( *Shader.Globals );
 	OutSource.Append( "void main()\n{\n" );
-	if( Shader.bVertexShader && bES )
+	if( Shader.bVertexShader )
 	{
-		OutSource.Append( "\tint bgra = int(u_posfix.z + 0.5);\n" );
 		for( int Index=0; Index<GLSL_NUM_ATTRIBS; Index++ )
 		{
 			if( Shader.AttribMask & (1u << Index) )
 			{
-				OutSource.Appendf( "\tin_%d = ((bgra >> %d) & 1) != 0 ? raw_%d.zyxw : raw_%d;\n", Index, Index, Index, Index );
+				char Bit[32];
+				D3D9ToGLSL_AttribBit( Index, Bit, sizeof(Bit) );
+				OutSource.Appendf( "\tin_%d = ut3_attrib(raw_%d, %s);\n", Index, Index, Bit );
 			}
 		}
 	}

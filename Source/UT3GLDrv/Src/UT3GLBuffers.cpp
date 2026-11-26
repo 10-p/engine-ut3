@@ -25,6 +25,7 @@ FVertexDeclarationRHIRef FOpenGLDynamicRHI::CreateVertexDeclaration(const FVerte
 {
 	FOpenGLVertexDeclaration* VertexDeclaration = new FOpenGLVertexDeclaration;
 	VertexDeclaration->SwapRedBlueMask = 0;
+	VertexDeclaration->StoredBits[0] = VertexDeclaration->StoredBits[1] = 0;
 	VertexDeclaration->NumUsedStreams = 0;
 	for(UINT ElementIndex = 0;ElementIndex < Elements.Num();ElementIndex++)
 	{
@@ -40,6 +41,9 @@ FVertexDeclarationRHIRef FOpenGLDynamicRHI::CreateVertexDeclaration(const FVerte
 		}
 		GLElement.Location = Location;
 		GLElement.bSwapRedBlue = FALSE;
+		// Every format is one that graphics APIs read as it is (float, half float, normalized integers): integers the
+		// shaders take as Direct3D's UBYTE4 and SHORT2 give them arrive normalized, and the vertex shader scales them back.
+		DWORD Stored = GLSL_ATTRIB_STORED_AsRead;
 		switch(Element.Type)
 		{
 		case VET_Float1:		GLElement.Type = GL_FLOAT;			GLElement.Size = 1;	GLElement.bNormalized = GL_FALSE; break;
@@ -47,16 +51,23 @@ FVertexDeclarationRHIRef FOpenGLDynamicRHI::CreateVertexDeclaration(const FVerte
 		case VET_Float3:		GLElement.Type = GL_FLOAT;			GLElement.Size = 3;	GLElement.bNormalized = GL_FALSE; break;
 		case VET_Float4:		GLElement.Type = GL_FLOAT;			GLElement.Size = 4;	GLElement.bNormalized = GL_FALSE; break;
 		// (a packed normal reaches the shader as bytes, as with Direct3D's UBYTE4: the shader scales it)
-		case VET_PackedNormal:	GLElement.Type = GL_UNSIGNED_BYTE;	GLElement.Size = 4;	GLElement.bNormalized = GL_FALSE; break;
-		case VET_UByte4:		GLElement.Type = GL_UNSIGNED_BYTE;	GLElement.Size = 4;	GLElement.bNormalized = GL_FALSE; break;
+		case VET_PackedNormal:	GLElement.Type = GL_UNSIGNED_BYTE;	GLElement.Size = 4;	GLElement.bNormalized = GL_TRUE; Stored = GLSL_ATTRIB_STORED_Bytes; break;
+		case VET_UByte4:		GLElement.Type = GL_UNSIGNED_BYTE;	GLElement.Size = 4;	GLElement.bNormalized = GL_TRUE; Stored = GLSL_ATTRIB_STORED_Bytes; break;
 		case VET_UByte4N:		GLElement.Type = GL_UNSIGNED_BYTE;	GLElement.Size = 4;	GLElement.bNormalized = GL_TRUE; break;
 		// a colour is stored blue first
 		case VET_Color:			GLElement.Type = GL_UNSIGNED_BYTE;	GLElement.Size = GOpenGLES ? 4 : GL_BGRA; GLElement.bNormalized = GL_TRUE; GLElement.bSwapRedBlue = GOpenGLES; break;
-		case VET_Short2:		GLElement.Type = GL_SHORT;			GLElement.Size = 2;	GLElement.bNormalized = GL_FALSE; break;
+		// (signed 16-bit integers as unsigned ones: the same bits, and one conversion rule in every OpenGL)
+		case VET_Short2:		GLElement.Type = GL_UNSIGNED_SHORT;	GLElement.Size = 2;	GLElement.bNormalized = GL_TRUE; Stored = GLSL_ATTRIB_STORED_Shorts; break;
 		case VET_Short2N:		GLElement.Type = GL_SHORT;			GLElement.Size = 2;	GLElement.bNormalized = GL_TRUE; break;
 		case VET_Half2:			GLElement.Type = GL_HALF_FLOAT;		GLElement.Size = 2;	GLElement.bNormalized = GL_FALSE; break;
 		default: appErrorf(TEXT("Unknown RHI vertex element type %u"),Element.Type);
 		};
+		if( GLElement.bSwapRedBlue )
+		{
+			Stored = GLSL_ATTRIB_STORED_BlueFirst;
+		}
+		VertexDeclaration->StoredBits[0] |= (Stored & 1) << Location;
+		VertexDeclaration->StoredBits[1] |= (Stored >> 1) << Location;
 		VertexDeclaration->Elements.AddItem(GLElement);
 		INT UsedIndex = 0;
 		while( UsedIndex < VertexDeclaration->NumUsedStreams && VertexDeclaration->UsedStreams[UsedIndex] != GLElement.StreamIndex )

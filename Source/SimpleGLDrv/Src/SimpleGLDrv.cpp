@@ -156,6 +156,100 @@ static void ReplaceInText(TArray<ANSICHAR>& Text,const ANSICHAR* From,const ANSI
 	}
 }
 
+/** The attributes of the mobile vertex shader that are fed, by location (GLSL_ATTRIB_*). */
+static const ANSICHAR* GMobileAttributeNames[GLSL_NUM_ATTRIBS] =
+{
+	"Position", "BlendWeight", "BlendIndices", "TangentZ", "LightMapCoordinate", "VertexColor", "TangentX", NULL,
+	"TexCoords0", "TexCoords1", "TexCoords2", "TexCoords3", NULL, "LightMapA", NULL, NULL
+};
+
+/** The attributes of the programs written for this renderer, by location. */
+static const ANSICHAR* GNamedAttributeNames[GLSL_NUM_ATTRIBS] =
+{
+	"in_Position", "in_BlendWeight", "in_BlendIndices", "in_Normal", "in_Color0", "in_Color1", "in_Tangent", "in_Binormal",
+	"in_TexCoord0", "in_TexCoord1", "in_TexCoord2", "in_TexCoord3", "in_TexCoord4", "in_TexCoord5", "in_TexCoord6", "in_TexCoord7"
+};
+
+/** Binds the attributes of Names to their locations, under the names AppendReadingIntegers declares them by. */
+static void BindRawAttributes(GLuint Program,const ANSICHAR* const* Names)
+{
+	for( INT Location=0; Location<GLSL_NUM_ATTRIBS; Location++ )
+	{
+		if( Names[Location] )
+		{
+			ANSICHAR Raw[64];
+			appSprintfANSI(Raw,"ut3raw_%s",Names[Location]);
+			GL.BindAttribLocation(Program,Location,Raw);
+		}
+	}
+}
+
+/**
+ * Text, with each of Names that a line declares ("attribute <type> <name>;", or Epic's "ATTRIBUTE(<type>, <name>,
+ * <semantic>);") declared as ut3raw_<name> and read from then on through ut3_ints (D3D9ToGLSL_AttribText).
+ */
+static void AppendReadingIntegers(TArray<ANSICHAR>& Out,const ANSICHAR* Text,const ANSICHAR* const* Names)
+{
+	for( const ANSICHAR* Line = Text; *Line; )
+	{
+		const ANSICHAR* LineEnd = strchr(Line,'\n');
+		LineEnd = LineEnd ? LineEnd + 1 : Line + strlen(Line);
+		const ANSICHAR* Start = Line;
+		while( *Start == ' ' || *Start == '\t' )
+		{
+			Start++;
+		}
+		const ANSICHAR* Name = NULL;
+		if( !strncmp(Start,"attribute ",10) )
+		{
+			Name = strchr(Start + 10,' ');
+		}
+		else if( !strncmp(Start,"ATTRIBUTE(",10) )
+		{
+			Name = strchr(Start,',');
+		}
+		INT NameLength = 0;
+		INT Location = -1;
+		if( Name && Name < LineEnd )
+		{
+			Name++;
+			while( *Name == ' ' )
+			{
+				Name++;
+			}
+			while( appIsAlnum(Name[NameLength]) || Name[NameLength] == '_' )
+			{
+				NameLength++;
+			}
+			for( INT Index=0; Index<GLSL_NUM_ATTRIBS; Index++ )
+			{
+				if( Names[Index] && (INT)strlen(Names[Index]) == NameLength && !strncmp(Names[Index],Name,NameLength) )
+				{
+					Location = Index;
+				}
+			}
+		}
+		if( Location < 0 )
+		{
+			const INT At = Out.Add(LineEnd - Line);
+			appMemcpy(&Out(At),Line,LineEnd - Line);
+			Line = LineEnd;
+			continue;
+		}
+		ANSICHAR Bit[32];
+		D3D9ToGLSL_AttribBit(Location,Bit,sizeof(Bit));
+		ANSICHAR Define[160];
+		appSprintfANSI(Define,"%s#define %s ut3_ints(ut3raw_%s, %s)\n",LineEnd[-1] == '\n' ? "" : "\n",Names[Location],Names[Location],Bit);
+		INT At = Out.Add(Name - Line);
+		appMemcpy(&Out(At),Line,Name - Line);
+		AppendText(Out,"ut3raw_");
+		At = Out.Add(LineEnd - Name);
+		appMemcpy(&Out(At),Name,LineEnd - Name);
+		AppendText(Out,Define);
+		Line = LineEnd;
+	}
+}
+
 /** The #define block Epic's generator writes, with the features' defines on. */
 static void AppendMobileDefines(TArray<ANSICHAR>& Text,DWORD Features)
 {
@@ -240,6 +334,11 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 			{
 				appMemcpy(Use,"LIGHTMAPA_RGB",13);
 			}
+			// The streams' integers are read as the engine's own shaders read them.
+			TArray<ANSICHAR> Reading;
+			AppendReadingIntegers(Reading,&MobileVertexBody(0),GMobileAttributeNames);
+			Reading.AddItem(0);
+			MobileVertexBody = Reading;
 			// The mobile height fog takes positions and heights from the camera; this engine's world positions are
 			// the world's, so the fog is given the camera's (the fog's heights are made relative when they are set).
 			// It works in the default precision, and a world position or a distance past 256 units does not fit a
@@ -283,13 +382,15 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 	AppendText(VertexText,&MobileCommon(0));
 	AppendText(VertexText,"\n#line 2000\n");
 	AppendText(VertexText,&MobileVertexPrefix(0));
+	AppendText(VertexText,"\nuniform vec4 u_posfix;\n");
+	AppendText(VertexText,D3D9ToGLSL_AttribText);
 	// (a vertex light map is a colour in gamma space, as the game's own shader reads it; without BGRA vertex
 	// attributes it arrives blue first)
 	AppendText(VertexText,GOpenGLES ? "#define LIGHTMAPA_RGB pow(LightMapA.zyx, vec3(2.2))\n" : "#define LIGHTMAPA_RGB pow(LightMapA.xyz, vec3(2.2))\n");
 	AppendText(VertexText,"#line 10000\n");
 	AppendText(VertexText,&MobileVertexBody(0));
 	// Direct3D's clip space and pixel centres, as every translated vertex shader ends.
-	AppendText(VertexText,"\nuniform vec4 u_posfix;\nvoid main()\n{\n\tMain();\n\tgl_Position.y = -gl_Position.y;\n\tgl_Position.xy += u_posfix.xy * gl_Position.w;\n\tgl_Position.z = gl_Position.z * 2.0 - gl_Position.w;\n}\n");
+	AppendText(VertexText,"\nvoid main()\n{\n\tMain();\n\tgl_Position.y = -gl_Position.y;\n\tgl_Position.xy += u_posfix.xy * gl_Position.w;\n\tgl_Position.z = gl_Position.z * 2.0 - gl_Position.w;\n}\n");
 	VertexText.AddItem(0);
 
 	AppendText(PixelText,Version);
@@ -319,18 +420,7 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 		GL.AttachShader(Object,VertexObject);
 		GL.AttachShader(Object,PixelObject);
 		// The mobile shader's attributes are the local vertex factory's streams, by the same usages.
-		GL.BindAttribLocation(Object,GLSL_ATTRIB_Position,"Position");
-		GL.BindAttribLocation(Object,GLSL_ATTRIB_BlendWeight,"BlendWeight");
-		GL.BindAttribLocation(Object,GLSL_ATTRIB_BlendIndices,"BlendIndices");
-		GL.BindAttribLocation(Object,GLSL_ATTRIB_Normal,"TangentZ");
-		GL.BindAttribLocation(Object,GLSL_ATTRIB_Tangent,"TangentX");
-		GL.BindAttribLocation(Object,GLSL_ATTRIB_Color0,"LightMapCoordinate");
-		GL.BindAttribLocation(Object,GLSL_ATTRIB_Color1,"VertexColor");
-		GL.BindAttribLocation(Object,GLSL_ATTRIB_TexCoord0,"TexCoords0");
-		GL.BindAttribLocation(Object,GLSL_ATTRIB_TexCoord0 + 1,"TexCoords1");
-		GL.BindAttribLocation(Object,GLSL_ATTRIB_TexCoord0 + 2,"TexCoords2");
-		GL.BindAttribLocation(Object,GLSL_ATTRIB_TexCoord0 + 3,"TexCoords3");
-		GL.BindAttribLocation(Object,GLSL_ATTRIB_TexCoord0 + 5,"LightMapA");
+		BindRawAttributes(Object,GMobileAttributeNames);
 		GL.LinkProgram(Object);
 		GLint bLinked = 0;
 		GL.GetProgramiv(Object,GL_LINK_STATUS,&bLinked);
@@ -1174,8 +1264,10 @@ static GLuint CompileNamedShader(GLenum Kind,const ANSICHAR* Body,const FSimpleN
 	AppendText(Text,"#version 100\n");
 	if( Kind == GL_VERTEX_SHADER )
 	{
-		AppendText(Text,"precision highp float;\nuniform vec4 u_posfix;\nuniform vec4 u_bgra;\n#line 1\n");
-		AppendText(Text,Body);
+		AppendText(Text,"precision highp float;\nuniform vec4 u_posfix;\nuniform vec4 u_bgra;\n");
+		AppendText(Text,D3D9ToGLSL_AttribText);
+		AppendText(Text,"#line 1\n");
+		AppendReadingIntegers(Text,Body,GNamedAttributeNames);
 		// Direct3D's clip space and pixel centres, as every translated vertex shader ends.
 		AppendText(Text,"\nvoid main()\n{\n\tMain();\n\tgl_Position.y = -gl_Position.y;\n\tgl_Position.xy += u_posfix.xy * gl_Position.w;\n\tgl_Position.z = gl_Position.z * 2.0 - gl_Position.w;\n}\n");
 	}
@@ -1226,15 +1318,7 @@ FSimpleNamedProgram* FSimpleGLDynamicRHI::FindOrBuildNamedProgram(INT SourceInde
 		const GLuint Object = GL.CreateProgram();
 		GL.AttachShader(Object,VertexObject);
 		GL.AttachShader(Object,PixelObject);
-		static const ANSICHAR* AttributeNames[16] =
-		{
-			"in_Position", "in_BlendWeight", "in_BlendIndices", "in_Normal", "in_Color0", "in_Color1", "in_Tangent", "in_Binormal",
-			"in_TexCoord0", "in_TexCoord1", "in_TexCoord2", "in_TexCoord3", "in_TexCoord4", "in_TexCoord5", "in_TexCoord6", "in_TexCoord7"
-		};
-		for( INT Location=0; Location<16; Location++ )
-		{
-			GL.BindAttribLocation(Object,Location,AttributeNames[Location]);
-		}
+		BindRawAttributes(Object,GNamedAttributeNames);
 		GL.LinkProgram(Object);
 		GLint bLinked = 0;
 		GL.GetProgramiv(Object,GL_LINK_STATUS,&bLinked);
