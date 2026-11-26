@@ -26,6 +26,9 @@ void appSDL2GiveCanvasTo( void* Window );
 /** Extra SDL_WindowFlags for the windows viewports create; a renderer that needs its own kind of window sets them. */
 extern Uint32 GSDL2WindowFlags;
 
+/** The client's ticks so far (USDL2Client::Tick; it also ticks while a movie is waited for, when the engine's frames stop). */
+extern QWORD GSDL2ClientTicks;
+
 //
 //	USDL2Client - SDL-specific client code.
 //
@@ -101,7 +104,34 @@ class USDL2Client : public UClient
 	void ReadPads( FSDL2Viewport* Viewport, FLOAT DeltaTime );
 	/** a pad's two motors, 0 to 65535 each, for as long as the levels hold */
 	void SetPadRumble( INT PadIndex, WORD Left, WORD Right, FLOAT HoldSeconds );
+	/** The port of the pad with this SDL instance id, or INDEX_NONE. */
+	INT PadPort( INT InstanceID ) const;
+
+	/** Android's on-screen pad, a virtual SDL controller (SDL2Android.cpp; nothing elsewhere). */
+	void InitTouchPad();
+	void ExitTouchPad();
+	void FeedTouchPad();
+	UBOOL IsTouchPad( INT InstanceID ) const;
+	/** The on-screen pad's SDL device index, or INDEX_NONE. */
+	INT TouchPadDeviceIndex() const;
+	void PublishTouchPadState();
+	/** Android: gyro aiming turns player one's view in play. */
+	void ApplyGyro( FLOAT DeltaTime );
+	/** Android's Back: whether it has nothing left to go back to (the front end's main menu), and the activity's question whether to exit. */
+	UBOOL BackLeavesGame();
+	void AskToExit();
+	/** Android: the app goes into the background and comes back (the window's surface goes and comes). */
+	void EnterBackground();
+	void EnterForeground();
+	/** Where the system has a screen keyboard: text input, and with it the keyboard, while something takes typing. */
+	void UpdateTextInput();
 };
+
+/** Whether the menus are up (the front end, or a scene that shows the cursor on top), and which; else "play". */
+UBOOL SDL2MenusUp( const TCHAR** OutWhy );
+
+/** A mouse press the viewport passed on, where in the viewport (for the screen keyboard: SDL2Android.cpp). */
+void SDL2NotePointerPress( INT X, INT Y );
 
 /**
  * The force feedback manager of the SDL client's pads: Epic's waveforms worked out as the Xbox 360 manager of the
@@ -205,6 +235,8 @@ public:
 	/** A child viewport takes the keyboard, wherever the pointer goes, until a window of the toolkit is clicked. */
 	void TakeKeyboard();
 	FViewportClient* GetClient() const { return ViewportClient; }
+	/** Lets go of every key and mouse button that is held. */
+	void	ReleaseButtons();
 
 private:
 
@@ -290,6 +322,20 @@ private:
 	INT						MouseDeltaX;
 	INT						MouseDeltaY;
 
+	/**
+	 * A touch's mouse events (SDL's touch-to-mouse) held back, and the client tick each came in: a touch moves the
+	 * pointer, presses and lets go within one tick, and the UI finds the control under the pointer once a tick. Its
+	 * press goes in the tick after the pointer moved there, its release in the tick after the press.
+	 */
+	struct FDeferredTouchEvent
+	{
+		SDL_Event	Event;
+		QWORD		Tick;
+	};
+	TArray<FDeferredTouchEvent>	DeferredTouchEvents;
+	UBOOL					bReplayingTouch;
+	void	ReplayTouchEvents();
+
 	void	CreateChildWindow( INT X, INT Y, UINT NewSizeX, UINT NewSizeY );
 	void	WindowToViewport( INT& X, INT& Y ) const;
 	void	ViewportToWindow( INT& X, INT& Y ) const;
@@ -297,7 +343,6 @@ private:
 	void	UpdateMouseLock();
 	void	SetKeyDown( INT KeyCode, UBOOL bDown );
 	void	ButtonEvent( FName Key, UBOOL bDown, UBOOL bDoubleClick = FALSE );
-	void	ReleaseButtons();
 #if PLATFORM_WEB
 	/** In a page, the game's viewport: whether the pointer is locked for play rather than free for the menus, and why. */
 	UBOOL	WebPointerLocked( const TCHAR** OutWhy = NULL ) const;

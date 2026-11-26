@@ -236,6 +236,7 @@ FSDL2Viewport::FSDL2Viewport(USDL2Client* InClient,FViewportClient* InViewportCl
 	,	MouseY(0)
 	,	MouseDeltaX(0)
 	,	MouseDeltaY(0)
+	,	bReplayingTouch(FALSE)
 #if PLATFORM_WEB
 	,	WebPointerState(-1)
 #endif
@@ -1227,28 +1228,15 @@ UBOOL FSDL2Viewport::ShowsSystemCursorForUI() const
 
 UBOOL FSDL2Viewport::WebPointerLocked( const TCHAR** OutWhy ) const
 {
-	UGameViewportClient* GameViewport = GEngine ? GEngine->GameViewport : NULL;
-	// (the top scene decides, as it decides the scene client's own cursor: UGameUISceneClient::UpdateCursorRenderStatus)
-	UGameUISceneClient* SceneClient = (GameViewport && GameViewport->UIController) ? GameViewport->UIController->SceneClient : NULL;
-	UUIScene* TopScene = (SceneClient && SceneClient->ActiveScenes.Num() > 0) ? SceneClient->ActiveScenes.Last() : NULL;
 	UBOOL bLocked = FALSE;
 	const TCHAR* Why = NULL;
 	if( !HasFocus() )
 	{
 		Why = TEXT("no focus");
 	}
-	else if( UUIInteraction::IsMenuLevel() )
-	{
-		Why = TEXT("the front end");
-	}
-	else if( TopScene && TopScene->bDisplayCursor && TopScene->IsVisible() )
-	{
-		Why = TEXT("a menu");
-	}
 	else
 	{
-		Why = TEXT("play");
-		bLocked = TRUE;
+		bLocked = !SDL2MenusUp( &Why );
 	}
 	if( OutWhy )
 	{
@@ -1413,6 +1401,8 @@ void FSDL2Viewport::Tick( FLOAT DeltaTime )
 			ViewportClient->RedrawRequested(this);
 		}
 	}
+
+	ReplayTouchEvents();
 
 	// The window the user is sizing: the viewport takes its size once it has rested for a moment (every step
 	// of a drag would make the renderer's targets again); until then the frame is fitted into the window.
@@ -1657,6 +1647,33 @@ static INT SDL2PositionalKeyCode( const SDL_Keysym& Sym )
 	}
 }
 
+#if PLATFORM_ANDROID
+/** Back asked whether to exit: its release is swallowed too. */
+static UBOOL GBackAskedExit = FALSE;
+#endif
+
+/** The touch's mouse events held back from earlier ticks, up to and with the first press or release among them. */
+void FSDL2Viewport::ReplayTouchEvents()
+{
+	bReplayingTouch = TRUE;
+	while( DeferredTouchEvents.Num() > 0 && DeferredTouchEvents(0).Tick < GSDL2ClientTicks && Window )
+	{
+		const SDL_Event Event = DeferredTouchEvents(0).Event;
+		DeferredTouchEvents.Remove( 0 );
+		HandleEvent( Event );
+		if( Event.type != SDL_MOUSEMOTION )
+		{
+			// (the rest in the ticks after: the UI sees this one first)
+			for( INT EventIndex=0; EventIndex<DeferredTouchEvents.Num(); EventIndex++ )
+			{
+				DeferredTouchEvents(EventIndex).Tick = GSDL2ClientTicks;
+			}
+			break;
+		}
+	}
+	bReplayingTouch = FALSE;
+}
+
 //
 //	FSDL2Viewport::HandleEvent - one event of the window of this viewport.
 //
@@ -1664,6 +1681,17 @@ void FSDL2Viewport::HandleEvent( const SDL_Event& Event )
 {
 	if( !Window )
 	{
+		return;
+	}
+
+	// A touch's press, and everything of the touch's mouse after it until it is replayed, waits (ReplayTouchEvents).
+	if( !bReplayingTouch &&
+		( ((Event.type == SDL_MOUSEBUTTONDOWN || Event.type == SDL_MOUSEBUTTONUP) && Event.button.which == SDL_TOUCH_MOUSEID)
+		|| (Event.type == SDL_MOUSEMOTION && Event.motion.which == SDL_TOUCH_MOUSEID && DeferredTouchEvents.Num() > 0) ) )
+	{
+		FDeferredTouchEvent& Deferred = DeferredTouchEvents(DeferredTouchEvents.Add());
+		Deferred.Event = Event;
+		Deferred.Tick = GSDL2ClientTicks;
 		return;
 	}
 
@@ -1838,6 +1866,12 @@ void FSDL2Viewport::HandleEvent( const SDL_Event& Event )
 				TakeKeyboard();
 			}
 			FSDL2CallbackHelper CallbackHelper(this, Event.type);
+			if( Event.type == SDL_MOUSEBUTTONDOWN && Event.button.button == SDL_BUTTON_LEFT )
+			{
+				INT PressX = Event.button.x, PressY = Event.button.y;
+				WindowToViewport( PressX, PressY );
+				SDL2NotePointerPress( PressX, PressY );
+			}
 			const UBOOL bDoubleClick = Event.type == SDL_MOUSEBUTTONDOWN && IsDoubleClick( Event.button );
 			ButtonEvent( MapMouseButtonToName(Event.button.button), Event.type == SDL_MOUSEBUTTONDOWN, bDoubleClick );
 			break;
@@ -1860,6 +1894,15 @@ void FSDL2Viewport::HandleEvent( const SDL_Event& Event )
 		{
 			FSDL2CallbackHelper CallbackHelper(this, Event.type);
 
+#if PLATFORM_ANDROID
+			// Back with nothing left to go back to (the front end's main menu) asks whether to exit the game.
+			if( Event.key.keysym.scancode == SDL_SCANCODE_AC_BACK && !Event.key.repeat && Client->BackLeavesGame() )
+			{
+				GBackAskedExit = TRUE;
+				Client->AskToExit();
+				break;
+			}
+#endif
 			const INT KeyCode = SDL2PositionalKeyCode(Event.key.keysym);
 			const FName* Key = Client->KeyMapVirtualToName.Find(KeyCode);
 			if( Key )
@@ -1895,6 +1938,14 @@ void FSDL2Viewport::HandleEvent( const SDL_Event& Event )
 		{
 			FSDL2CallbackHelper CallbackHelper(this, Event.type);
 
+#if PLATFORM_ANDROID
+			// (the release of a Back that asked to exit is not Escape's either)
+			if( Event.key.keysym.scancode == SDL_SCANCODE_AC_BACK && GBackAskedExit )
+			{
+				GBackAskedExit = FALSE;
+				break;
+			}
+#endif
 			const INT KeyCode = SDL2PositionalKeyCode(Event.key.keysym);
 			const FName* Key = Client->KeyMapVirtualToName.Find(KeyCode);
 			if( Key )

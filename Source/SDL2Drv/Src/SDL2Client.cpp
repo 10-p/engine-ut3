@@ -88,6 +88,7 @@ IMPLEMENT_CLASS(USDL2Client);
 TArray<FSDL2Viewport*>		USDL2Client::Viewports;
 UBOOL						USDL2Client::bNoDisplay = FALSE;
 UBOOL						USDL2Client::bBorderlessFullscreen = TRUE;
+QWORD						GSDL2ClientTicks = 0;
 
 /*-----------------------------------------------------------------------------
 	USDL2Client implementation.
@@ -210,6 +211,10 @@ USDL2Client::USDL2Client()
 	KeyMapVirtualToName.Set(SDLK_BACKSLASH,KEY_Backslash);
 	KeyMapVirtualToName.Set(SDLK_RIGHTBRACKET,KEY_RightBracket);
 	KeyMapVirtualToName.Set(SDLK_QUOTE,KEY_Quote);
+#if PLATFORM_ANDROID
+	// The system's Back (trapped: SDL_HINT_ANDROID_TRAP_BACK_BUTTON) is Escape, back in the menus (engine-uc2's).
+	KeyMapVirtualToName.Set(SDLK_AC_BACK,KEY_Escape);
+#endif
 
 	for( TMap<INT,FName>::TConstIterator It(KeyMapVirtualToName); It; ++It )
 	{
@@ -310,6 +315,8 @@ void USDL2Client::Init( UEngine* InEngine )
 	debugf( NAME_Init, TEXT("Fullscreen is %s"), bBorderlessFullscreen ? TEXT("borderless, at the display's resolution") : TEXT("exclusive, in a display mode of its own") );
 
 	InitPads();
+	// The on-screen pad, a virtual SDL controller (Android).
+	InitTouchPad();
 
 #if !_WINDOWS
 	GUnixClipboardCopy = SDL2ClipboardCopy;
@@ -389,6 +396,7 @@ void USDL2Client::FinishDestroy()
 		}
 		Viewports.Empty();
 
+		ExitTouchPad();
 		ExitPads();
 		SDL_QuitSubSystem(SDL_INIT_VIDEO);
 
@@ -436,8 +444,12 @@ FSDL2Viewport* USDL2Client::FindViewport( Uint32 WindowID ) const
 //
 void USDL2Client::Tick( FLOAT DeltaTime )
 {
+	GSDL2ClientTicks++;
 	{
 		SCOPE_CYCLE_COUNTER(STAT_InputTime);
+
+		// The on-screen pad's state, which SDL reads when it updates its joysticks in the poll below (Android).
+		FeedTouchPad();
 
 		// Hand the queued events to the viewports they belong to.
 		SDL_Event Event;
@@ -468,6 +480,9 @@ void USDL2Client::Tick( FLOAT DeltaTime )
 				case SDL_QUIT:				Viewport = Viewports.Num() ? Viewports(0) : NULL; break;
 				case SDL_CONTROLLERDEVICEADDED:		PadAdded( Event.cdevice.which ); break;
 				case SDL_CONTROLLERDEVICEREMOVED:	PadRemoved( Event.cdevice.which ); break;
+				// (Android: SDL sends these from the poll itself, on this thread)
+				case SDL_APP_WILLENTERBACKGROUND:	EnterBackground(); break;
+				case SDL_APP_DIDENTERFOREGROUND:	EnterForeground(); break;
 #if SDL2_CHILD_WINDOWS
 				case SDL_SYSWMEVENT:
 				{
@@ -512,6 +527,11 @@ void USDL2Client::Tick( FLOAT DeltaTime )
 		}
 		GWebPastes.Empty();
 #endif
+
+		// What the on-screen pad shows (Android), the screen keyboard, and gyro aiming before the world's tick.
+		PublishTouchPadState();
+		UpdateTextInput();
+		ApplyGyro( DeltaTime );
 
 		// Update the viewports and process their input.
 		for(INT ViewportIndex = 0;ViewportIndex < Viewports.Num();ViewportIndex++)

@@ -43,6 +43,7 @@
             android:exported="false"
             android:process=":game"
             android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustPan"
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation|smallestScreenSize|screenLayout|uiMode" />

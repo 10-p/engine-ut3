@@ -194,7 +194,24 @@ void USDL2Client::ExitPads()
 	GPadsInitialized = FALSE;
 }
 
-/** A pad was connected: it takes the first free port, as the console's four. */
+INT USDL2Client::PadPort( INT InstanceID ) const
+{
+	for( INT PadIndex=0; PadIndex<SDL2_MAX_PADS; PadIndex++ )
+	{
+		if( GPads[PadIndex].Controller && GPads[PadIndex].InstanceID == InstanceID )
+		{
+			return PadIndex;
+		}
+	}
+	return INDEX_NONE;
+}
+
+/**
+ * A pad was connected: it takes the first free port, as the console's four. Android's on-screen pad is player
+ * one's while no real pad is: with a real pad on port 0 it takes no port (its overlay hides), and a real pad that
+ * comes takes port 0 from it, which it gets back when that pad goes (engine-uc2 keeps it off port 1 likewise: Start
+ * there would be a second player's).
+ */
 void USDL2Client::PadAdded( INT DeviceIndex )
 {
 	if( !GPadsInitialized || !GPadsOn || !SDL_IsGameController(DeviceIndex) )
@@ -202,6 +219,40 @@ void USDL2Client::PadAdded( INT DeviceIndex )
 		return;
 	}
 	const SDL_JoystickID InstanceID = SDL_JoystickGetDeviceInstanceID( DeviceIndex );
+	if( PadPort( InstanceID ) != INDEX_NONE )
+	{
+		return;
+	}
+#if PLATFORM_ANDROID
+	// SDL lists every Android input device with a D-pad as a joystick, keyboards and remote controls among them; a
+	// pad has sticks or at least a hat, those have neither.
+	if( !IsTouchPad( InstanceID ) )
+	{
+		SDL_Joystick* Joystick = SDL_JoystickOpen( DeviceIndex );
+		const INT NumAxes = Joystick ? SDL_JoystickNumAxes( Joystick ) : 0;
+		const INT NumHats = Joystick ? SDL_JoystickNumHats( Joystick ) : 0;
+		if( Joystick )
+		{
+			SDL_JoystickClose( Joystick );
+		}
+		if( NumAxes <= 0 && NumHats <= 0 )
+		{
+			debugf( NAME_Log, TEXT("SDL2 pads: %s is no pad (no stick, no hat: a keyboard's or a remote's keys)"), UTF8_TO_TCHAR(SDL_JoystickNameForIndex(DeviceIndex)) );
+			return;
+		}
+	}
+#endif
+	const UBOOL bPort0IsTouchPad = GPads[0].Controller && IsTouchPad( GPads[0].InstanceID );
+	if( IsTouchPad( InstanceID ) && GPads[0].Controller )
+	{
+		debugf( NAME_Log, TEXT("SDL2 pads: the on-screen pad takes no port: port 0 is %s"), UTF8_TO_TCHAR(SDL_GameControllerName(GPads[0].Controller)) );
+		return;
+	}
+	if( !IsTouchPad( InstanceID ) && bPort0IsTouchPad )
+	{
+		debugf( NAME_Log, TEXT("SDL2 pads: the on-screen pad gives port 0 to %s"), UTF8_TO_TCHAR(SDL_GameControllerNameForIndex(DeviceIndex)) );
+		PadRemoved( GPads[0].InstanceID );
+	}
 	INT FreePort = INDEX_NONE;
 	for( INT PadIndex=SDL2_MAX_PADS-1; PadIndex>=0; PadIndex-- )
 	{
@@ -287,6 +338,11 @@ void USDL2Client::PadRemoved( INT InstanceID )
 			Pad.InstanceID = -1;
 			debugf( NAME_Log, TEXT("SDL2 pads: port %i removed"), PadIndex );
 		}
+	}
+	// (port 0 back to the on-screen pad: PadAdded)
+	if( !IsTouchPad( InstanceID ) && !GPads[0].Controller && TouchPadDeviceIndex() != INDEX_NONE )
+	{
+		PadAdded( TouchPadDeviceIndex() );
 	}
 }
 

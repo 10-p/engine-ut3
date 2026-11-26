@@ -16,6 +16,9 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.DocumentsContract;
 import android.provider.Settings;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -24,13 +27,16 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.CompoundButton;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -38,9 +44,10 @@ import android.widget.Toast;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
- * The launcher: which game folder the game runs from, getting the game into it, and the renderer.
+ * The launcher: which game folder the game runs from, getting the game into it, the renderer and gyro aiming.
  *
  * The engine reads its game folder by path. Internal storage (the app's own, fast, deleted with the app)
  * needs no permission: "Choose the UT3 folder" opens Android's folder picker, which gives the app that
@@ -64,6 +71,9 @@ public class MainActivity extends Activity {
     private static final String PREFS = "launcher";
     private static final String PREF_EXTERNAL = "runFromExternal";
     private static final String PREF_FOLDER = "folderUri";
+    private static final String PREF_GYRO_AIM = "gyroAim";
+    private static final String PREF_GYRO_YAW = "gyroYawScale";
+    private static final String PREF_GYRO_PITCH = "gyroPitchScale";
 
     private boolean launcherShown = false;
     private boolean opRunning = false;
@@ -94,6 +104,19 @@ public class MainActivity extends Activity {
     };
 
     private SharedPreferences prefs() { return getSharedPreferences(PREFS, MODE_PRIVATE); }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        // A launcher put over a task that has one already: the app was first opened another way (adb, an installer's
+        // Open) and then from its icon, whose intent does not match that task's first one, so Android starts a second
+        // launcher over the running game. It goes at once, and the task shows what it was showing.
+        Intent in = getIntent();
+        if (!isTaskRoot() && in != null && Intent.ACTION_MAIN.equals(in.getAction()) && in.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            Log.i(TAG, "the icon over a running task: back to what it shows");
+            finish();
+        }
+    }
 
     @Override
     protected void onResume() {
@@ -204,6 +227,7 @@ public class MainActivity extends Activity {
             @Override public void onClick(View v) { doExportSettings(); }
         });
 
+        buildGyroRows(col);
         buildRendererRow(col);
 
         label(col, "Choose the UT3 folder (on the device or an SD card) and copy it to internal storage for the fastest "
@@ -244,6 +268,130 @@ public class MainActivity extends Activity {
 
     private void applyStorageSwitchText() {
         storageSwitch.setText(storageSwitch.isChecked() ? "UT3 folder (slower)" : "Internal storage (fast)");
+    }
+
+    // ---- gyro aiming ----------------------------------------------------------------------------
+
+    private Switch gyroSwitch;
+
+    private void buildGyroRows(LinearLayout col) {
+        label(col, "Gyro aiming", 14f, 0xFFB8BCC2, 20);
+        gyroSwitch = new Switch(this);
+        gyroSwitch.setTextColor(0xFFECEFF3);
+        gyroSwitch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
+        gyroSwitch.setChecked(prefs().getBoolean(PREF_GYRO_AIM, false));
+        gyroSwitch.setText(gyroSwitch.isChecked() ? "On" : "Off");
+        gyroSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton b, boolean checked) {
+                gyroSwitch.setText(checked ? "On" : "Off");
+                prefs().edit().putBoolean(PREF_GYRO_AIM, checked).apply();
+            }
+        });
+        col.addView(gyroSwitch);
+        label(col, "In play, turning or twisting the device turns the view, and tilting it looks up and down.", 12f, 0xFF9AA0A8, 2);
+        new NumberRow(col, "Horizontal sensitivity", PREF_GYRO_YAW, GyroAim.SCALE_MIN, GyroAim.SCALE_MAX, 0.05f, GyroAim.SCALE_DEFAULT) {
+            @Override String describe(float v) {
+                return String.format(Locale.US, "The view turns %.2f degrees for each degree the device turns", v);
+            }
+        };
+        new NumberRow(col, "Vertical sensitivity", PREF_GYRO_PITCH, GyroAim.SCALE_MIN, GyroAim.SCALE_MAX, 0.05f, GyroAim.SCALE_DEFAULT) {
+            @Override String describe(float v) {
+                return String.format(Locale.US, "The view tilts %.2f degrees for each degree the device tilts", v);
+            }
+        };
+    }
+
+    /**
+     * A number setting: a slider over its steps, a field for the exact value and a line on what it does, saved as it
+     * changes. limit() keeps a value inside bounds another setting sets; changed() tells the settings that depend on it.
+     */
+    private abstract class NumberRow {
+        private final String pref;
+        private final float min, max, step, def;
+        private final SeekBar bar;
+        private final EditText field;
+        private final TextView note;
+        private boolean updating = false;
+
+        NumberRow(LinearLayout col, String title, String pref, float min, float max, float step, float def) {
+            this.pref = pref;
+            this.min = min;
+            this.max = max;
+            this.step = step;
+            this.def = def;
+            label(col, title, 13f, 0xFFB8BCC2, 10);
+            LinearLayout row = new LinearLayout(MainActivity.this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            col.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            bar = new SeekBar(MainActivity.this);
+            bar.setMax(Math.round((max - min) / step));
+            row.addView(bar, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            field = new EditText(MainActivity.this);
+            field.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            field.setImeOptions(EditorInfo.IME_ACTION_DONE);
+            field.setSingleLine(true);
+            field.setTextColor(0xFFECEFF3);
+            field.setGravity(Gravity.CENTER);
+            row.addView(field, new LinearLayout.LayoutParams(dp(88), ViewGroup.LayoutParams.WRAP_CONTENT));
+            note = label(col, "", 12f, 0xFF9AA0A8, 2);
+            show(value(), true, true);
+
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar b, int progress, boolean fromUser) {
+                    if (fromUser && !updating) set(NumberRow.this.min + progress * NumberRow.this.step, false, true);
+                }
+                @Override public void onStartTrackingTouch(SeekBar b) { cancelCountdown(true); }
+                @Override public void onStopTrackingTouch(SeekBar b) {}
+            });
+            field.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+                @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+                @Override public void afterTextChanged(Editable s) {
+                    if (updating) return;
+                    float v;
+                    try { v = Float.parseFloat(s.toString().trim()); } catch (NumberFormatException e) { v = -1f; }
+                    if (v >= NumberRow.this.min && v <= NumberRow.this.max) set(v, true, false);
+                    else note.setText(String.format(Locale.US, "Enter a value from %s to %s.",
+                            format(NumberRow.this.min), format(NumberRow.this.max)));
+                }
+            });
+        }
+
+        float limit(float v) { return v; }
+        abstract String describe(float v);
+        void changed(float v) {}
+
+        /** The saved value, in its range and its limit. */
+        float value() { return limit(Math.max(min, Math.min(max, prefs().getFloat(pref, def)))); }
+
+        /** Takes the saved value through limit() again: a setting it depends on moved. */
+        void refit() {
+            float v = value();
+            prefs().edit().putFloat(pref, v).apply();
+            show(v, true, true);
+        }
+
+        private void set(float v, boolean moveBar, boolean writeField) {
+            float kept = limit(v);
+            prefs().edit().putFloat(pref, kept).apply();
+            show(kept, moveBar || kept != v, writeField || kept != v);
+            changed(kept);
+        }
+
+        private void show(float v, boolean moveBar, boolean writeField) {
+            updating = true;
+            if (moveBar) bar.setProgress(Math.round((v - min) / step));
+            if (writeField) field.setText(format(v));
+            updating = false;
+            note.setText(describe(v));
+        }
+    }
+
+    /** Up to two decimals, without trailing zeros. */
+    private static String format(float v) {
+        String s = String.format(Locale.US, "%.2f", v);
+        return s.replaceAll("0+$", "").replaceAll("\\.$", "");
     }
 
     // ---- start and the countdown ----------------------------------------------------------------
@@ -306,6 +454,9 @@ public class MainActivity extends Activity {
         // The renderer chosen below goes after them (an adb command line's own -*RENDERER switch comes first).
         String args = ((extraArgs != null ? extraArgs.trim() : "") + " " + prefs().getString(PREF_RENDERER, "")).trim();
         if (!args.isEmpty()) i.putExtra(GameActivity.EXTRA_ARGS, args);
+        i.putExtra(GyroAim.EXTRA_GYRO_AIM, prefs().getBoolean(PREF_GYRO_AIM, false));
+        i.putExtra(GyroAim.EXTRA_GYRO_YAW_SCALE, GyroAim.scale(prefs().getFloat(PREF_GYRO_YAW, GyroAim.SCALE_DEFAULT)));
+        i.putExtra(GyroAim.EXTRA_GYRO_PITCH_SCALE, GyroAim.scale(prefs().getFloat(PREF_GYRO_PITCH, GyroAim.SCALE_DEFAULT)));
         startActivity(i);
         // This activity stays: Back from the game comes here.
     }

@@ -5,7 +5,11 @@ import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -17,7 +21,8 @@ import org.libsdl.app.SDLActivity;
  * The game: SDL's activity, in the ":game" process (the engine starts once per process, so the process
  * ends with the game, {@link #onDestroy}). Before SDL starts SDL_main, the game folder chosen in the
  * launcher becomes the engine's base directory (the JNI bridge sets the environment and the working
- * directory to the folder's Binaries).
+ * directory to the folder's Binaries). Over SDL's surface lies the on-screen pad ({@link PadOverlayView}), which
+ * drives a virtual SDL controller in the engine (SDL2Drv/Src/SDL2Android.cpp).
  */
 public class GameActivity extends SDLActivity {
     private static final String TAG = "UT3";
@@ -54,6 +59,16 @@ public class GameActivity extends SDLActivity {
     // android_bridge.cpp.
     private static native boolean nativePrepareProcess(String dataRoot, String homeDir);
 
+    // The on-screen pad (SDL2Drv/Src/SDL2Android.cpp, in libUT3.so).
+    static native void nativeTouchPadButton(int button, boolean down);
+    static native void nativeTouchPadAxis(int axis, float value);
+    static native int nativeTouchPadState();
+    // Gyro aiming (GyroAim): the view's turn in degrees, to the right and up, which the engine adds up and applies in play.
+    static native void nativeGyroLook(float yawDegrees, float pitchDegrees);
+
+    private PadOverlayView pad;
+    private GyroAim gyro;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // Before super.onCreate, which starts the SDL thread and with it SDL_main.
@@ -78,6 +93,28 @@ public class GameActivity extends SDLActivity {
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) getWindow().setNavigationBarContrastEnforced(false);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) getWindow().setDecorFitsSystemWindows(false);
+
+        try {
+            pad = new PadOverlayView(this);
+            addContentView(pad, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        } catch (Throwable t) {
+            Log.e(TAG, "could not add the on-screen pad", t);
+        }
+        gyro = GyroAim.fromIntent(this);
+    }
+
+    // The gyro is read while the game is in front.
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (gyro != null) gyro.start();
+    }
+
+    @Override
+    protected void onPause() {
+        if (gyro != null) gyro.stop();
+        super.onPause();
     }
 
     /**
@@ -107,6 +144,39 @@ public class GameActivity extends SDLActivity {
         if (extra != null && !extra.trim().isEmpty()) args.addAll(Arrays.asList(extra.trim().split("\\s+")));
         Log.i(TAG, "engine arguments: " + args);
         return args.toArray(new String[0]);
+    }
+
+    // A real pad's input hides the on-screen pad (PadOverlayView.onRealPadInput); SDL still gets every event.
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (pad != null && isPadPress(event)) pad.onRealPadInput();
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (pad != null && isPadPush(event)) pad.onRealPadInput();
+        return super.dispatchGenericMotionEvent(event);
+    }
+
+    /** A game pad's button going down (a pad's own source, or a gamepad key code from any source). */
+    static boolean isPadPress(KeyEvent e) {
+        if (e.getAction() != KeyEvent.ACTION_DOWN || e.getRepeatCount() != 0) return false;
+        return e.isFromSource(InputDevice.SOURCE_GAMEPAD) || e.isFromSource(InputDevice.SOURCE_JOYSTICK)
+                || KeyEvent.isGamepadButton(e.getKeyCode());
+    }
+
+    private static final int[] PAD_AXES = {
+        MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RX, MotionEvent.AXIS_RY,
+        MotionEvent.AXIS_RZ, MotionEvent.AXIS_HAT_X, MotionEvent.AXIS_HAT_Y, MotionEvent.AXIS_LTRIGGER,
+        MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS, MotionEvent.AXIS_BRAKE,
+    };
+
+    /** A pad's stick, trigger or hat pushed at least half way (a resting stick's drift stays below). */
+    static boolean isPadPush(MotionEvent e) {
+        if (!e.isFromSource(InputDevice.SOURCE_JOYSTICK) || e.getActionMasked() != MotionEvent.ACTION_MOVE) return false;
+        for (int axis : PAD_AXES) if (Math.abs(e.getAxisValue(axis)) >= 0.5f) return true;
+        return false;
     }
 
     /**

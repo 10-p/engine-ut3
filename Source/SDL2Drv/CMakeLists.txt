@@ -37,6 +37,7 @@ endif()
 
 ut3_package(SDL2Drv
   SOURCES
+    Src/SDL2Android.cpp
     Src/SDL2Client.cpp
     Src/SDL2Drv.cpp
     Src/SDL2Pads.cpp
