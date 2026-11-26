@@ -53,9 +53,9 @@ The properties of a build:
 - `-PueAndroidSigning=<file>`: a properties file kept outside the repository (`storeFile`, `storePassword`, `keyAlias`,
   `keyPassword`) whose key signs every variant, so each APK installs over the last. Without it the debug key signs.
 
-CMake gets `-DANDROID_STL=c++_shared`, the two source trees, the job pool and `-DUT3_WITH_GL=ON -DUT3_WITH_SDL2=ON
--DUT3_WITH_PHYSX3=ON -DUT3_WITH_LIBAV=OFF -DUT3_WITH_EDITOR_COMMANDLETS=OFF -DUT3_WITH_UNREALED=OFF
--DUT3_SCRIPT_PATCHES=OFF -DUT3_WITH_VULKAN_PRESENT=OFF`, and builds the targets `launch-UT3`, `ut3_android_bridge` and
+CMake gets `-DANDROID_STL=c++_shared`, the two source trees, the job pool (also FFmpeg's make, `UT3_DEPS_JOBS`) and
+`-DUT3_WITH_GL=ON -DUT3_WITH_SDL2=ON -DUT3_WITH_PHYSX3=ON -DUT3_WITH_LIBAV=ON -DUT3_WITH_EDITOR_COMMANDLETS=OFF
+-DUT3_WITH_UNREALED=OFF -DUT3_SCRIPT_PATCHES=OFF -DUT3_WITH_VULKAN_PRESENT=OFF`, and builds the targets `launch-UT3`, `ut3_android_bridge` and
 `OpenAL`. The SDK parts are `compileSdk` 36, build-tools 36.0.0 and NDK 28.2.13676358; `targetSdk` is 34 and `minSdk`
 24 (Android 7). The Gradle daemon runs on an installed JDK 17 (`gradle/gradle-daemon-jvm.properties`).
 

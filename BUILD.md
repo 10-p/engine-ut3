@@ -486,7 +486,9 @@ which every build makes for its target (`cmake/UT3Libav.cmake`): dav1d by a CMak
 (`cmake/deps/dav1d`, its meson lists without assembly), FFmpeg by its own configure, decoders only (Bink, Theora,
 VP8, VP9, AV1 through dav1d, Vorbis, Opus, FLAC, PCM; Bink, Ogg, Matroska and WebM, WAV), LGPL (no `--enable-gpl`,
 nothing non-free; dav1d is BSD). The page plays the movies as VP9 and Opus in WebM, which the cook makes from
-retail's Bink files (see "Cooking the game folder"); the native builds play either.
+retail's Bink files (see "Cooking the game folder"); the native builds play either. FFmpeg's x86 assembly files are left
+out (they need nasm), its x86 inline assembly is kept on Linux and Android; on ARM (Android) FFmpeg keeps its
+assembly (NEON, chosen at run time) except in the emulator's `-PnoAdvSimd` build. dav1d is its C code everywhere.
 
 ## Script patches
 

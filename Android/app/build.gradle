@@ -59,21 +59,22 @@ android {
                     '-DANDROID_STL=c++_shared',
                     "-DFETCHCONTENT_SOURCE_DIR_SDL2=${sdl2Dir}".toString(),
                     "-DFETCHCONTENT_SOURCE_DIR_OPENALSOFT=${openalDir}".toString(),
-                    // The game alone: the GL renderers on SDL 2, PhysX 3.4, no movies, no editor, no Vulkan
-                    // presentation. The game runs the game folder's script packages as they are.
+                    // The game alone: the GL renderers on SDL 2, PhysX 3.4, the movies on FFmpeg, no editor, no
+                    // Vulkan presentation. The game runs the game folder's script packages as they are.
                     '-DUT3_WITH_GL=ON',
                     '-DUT3_WITH_SDL2=ON',
                     '-DUT3_WITH_PHYSX3=ON',
-                    '-DUT3_WITH_LIBAV=OFF',
+                    '-DUT3_WITH_LIBAV=ON',
                     '-DUT3_WITH_EDITOR_COMMANDLETS=OFF',
                     '-DUT3_WITH_UNREALED=OFF',
                     '-DUT3_SCRIPT_PATCHES=OFF',
                     '-DUT3_WITH_VULKAN_PRESENT=OFF',
                     // Compiles and links at once (-PnativeJobs, 7 by default): Gradle runs ninja without -j, and
-                    // ninja would take every core; a job pool holds it.
+                    // ninja would take every core; a job pool holds it. FFmpeg's make takes as many.
                     "-DCMAKE_JOB_POOLS=ut3jobs=${project.findProperty('nativeJobs') ?: 7}".toString(),
                     '-DCMAKE_JOB_POOL_COMPILE=ut3jobs',
                     '-DCMAKE_JOB_POOL_LINK=ut3jobs',
+                    "-DUT3_DEPS_JOBS=${project.findProperty('nativeJobs') ?: 7}".toString(),
                 ]
                 // The engine optimised in every variant (the Gradle debug variant would build it at -O0);
                 // -PnativeDebug keeps the variant's own CMAKE_BUILD_TYPE.

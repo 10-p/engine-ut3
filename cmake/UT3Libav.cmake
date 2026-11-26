@@ -2,8 +2,10 @@
 # release archives for its target: static, LGPL (no --enable-gpl, nothing non-free; dav1d is BSD). dav1d by a CMake
 # description of ours (cmake/deps/dav1d), FFmpeg by its own configure and make, which need a POSIX shell, make and
 # pkg-config on the build machine. Decoders: Bink video and audio, Theora, VP8, VP9, AV1 (dav1d), Vorbis, Opus, FLAC,
-# PCM; containers: Bink, Ogg, Matroska and WebM, WAV; libswscale and libswresample. No assembly files; inline assembly
-# on Linux only (with clang-cl it runs out of 32-bit registers).
+# PCM; containers: Bink, Ogg, Matroska and WebM, WAV; libswscale and libswresample. No x86 assembly files (they need
+# nasm); x86 inline assembly on Linux and Android only (with clang-cl it runs out of 32-bit registers). On ARM FFmpeg
+# keeps its assembly, which the compiler assembles, NEON chosen at run time; none with UT3_ARM_NO_ADVSIMD. dav1d is
+# its C code everywhere.
 #
 # Defines the target ut3_libav (include folders and libraries). UT3_LIBAV_DIR names FFmpeg and dav1d built elsewhere
 # (its include/ and lib/) instead.
@@ -32,6 +34,12 @@ else()
 endif()
 set(_libs "${_L}/libavformat.a" "${_L}/libavcodec.a" "${_L}/libswscale.a" "${_L}/libswresample.a" "${_L}/libavutil.a")
 
+# (64-bit ARM without Advanced SIMD, as the engine: UT3_ARM_NO_ADVSIMD)
+set(_nosimd "")
+if(UT3_ARM_NO_ADVSIMD AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+  set(_nosimd " -march=armv8-a+nosimd")
+endif()
+
 if(NOT UT3_LIBAV_DIR)
   find_program(UT3_MAKE NAMES gmake make REQUIRED)
   find_program(UT3_PKG_CONFIG NAMES pkg-config pkgconf REQUIRED)
@@ -59,6 +67,10 @@ if(NOT UT3_LIBAV_DIR)
   # (CMAKE_C_FLAGS given here replaces the toolchain's own: -m32 for 32-bit Linux)
   if(EMSCRIPTEN)
     list(APPEND _dav1d_args "-DCMAKE_C_FLAGS=-pthread")
+  elseif(ANDROID)
+    # (the NDK's toolchain file makes the compiler's target from the ABI and the platform)
+    list(APPEND _dav1d_args -DANDROID_ABI=${ANDROID_ABI} -DANDROID_PLATFORM=${ANDROID_PLATFORM}
+      -DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM} "-DCMAKE_C_FLAGS=-fPIC${_nosimd}")
   elseif(UNIX AND CMAKE_SIZEOF_VOID_P EQUAL 4)
     list(APPEND _dav1d_args "-DCMAKE_C_FLAGS=-m32 -fPIC")
   elseif(UNIX)
@@ -101,6 +113,24 @@ if(NOT UT3_LIBAV_DIR)
       --ld=${CMAKE_LINKER} --enable-w32threads --disable-inline-asm
       "--extra-cflags=-imsvc ${_X}/crt/include -imsvc ${_X}/sdk/include/ucrt -imsvc ${_X}/sdk/include/um -imsvc ${_X}/sdk/include/shared -MT"
       "--extra-ldflags=-libpath:${_X}/crt/lib/${UT3_MSVC_ARCH} -libpath:${_X}/sdk/lib/ucrt/${UT3_MSVC_ARCH} -libpath:${_X}/sdk/lib/um/${UT3_MSVC_ARCH}")
+  elseif(ANDROID)
+    # (the NDK's clang for the ABI)
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+      set(_arch aarch64)
+    elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^arm")
+      set(_arch arm)
+    else()
+      set(_arch ${CMAKE_SYSTEM_PROCESSOR})
+    endif()
+    set(_target "--sysroot=${CMAKE_SYSROOT}")
+    list(APPEND _ff --arch=${_arch} --target-os=android --enable-cross-compile --enable-pic --enable-pthreads
+      "--cc=${CMAKE_C_COMPILER} --target=${CMAKE_C_COMPILER_TARGET} ${_target}"
+      "--cxx=${CMAKE_CXX_COMPILER} --target=${CMAKE_CXX_COMPILER_TARGET} ${_target}")
+    # (hidden: the game is a shared library, and FFmpeg's ARM assembly reaches its tables PC-relative)
+    list(APPEND _ff "--extra-cflags=-fvisibility=hidden${_nosimd}")
+    if(_nosimd)
+      list(APPEND _ff --disable-asm)
+    endif()
   else()
     if(CMAKE_SIZEOF_VOID_P EQUAL 4)
       list(APPEND _ff --arch=x86_32 "--cc=${CMAKE_C_COMPILER} -m32" "--cxx=${CMAKE_CXX_COMPILER} -m32")
@@ -132,6 +162,9 @@ if(WIN32)
   target_link_libraries(ut3_libav INTERFACE ${_libs} ${_dav1d_lib} bcrypt ole32 user32)
 elseif(EMSCRIPTEN)
   target_link_libraries(ut3_libav INTERFACE ${_libs} ${_dav1d_lib})
+elseif(ANDROID)
+  # (threads are in Android's C library)
+  target_link_libraries(ut3_libav INTERFACE ${_libs} ${_dav1d_lib} m atomic)
 else()
   target_link_libraries(ut3_libav INTERFACE ${_libs} ${_dav1d_lib} m atomic pthread)
 endif()
