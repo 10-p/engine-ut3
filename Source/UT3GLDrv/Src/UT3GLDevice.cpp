@@ -198,6 +198,8 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	PosFixSerial(1),
 	AlphaTestSerial(1),
 	bParallelShaderCompile(FALSE),
+	NextWantedProgram(0),
+	WantedProgramsAskedFrame(~0u),
 	NumFrameFences(0),
 	MaxFramesWaiting(0),
 	FramesHeldSince(0.0),
@@ -412,6 +414,7 @@ FOpenGLDynamicRHI::~FOpenGLDynamicRHI()
 			delete It.Value();
 		}
 		Programs.Empty();
+		WantedPrograms.Empty();
 #if PLATFORM_WEB
 		emscripten_webgl_destroy_context(GWebGLContext);
 		GWebGLContext = 0;

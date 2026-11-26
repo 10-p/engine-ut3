@@ -607,10 +607,15 @@ struct FOpenGLProgram
 	/** A program whose compiling and linking were asked for ahead of use and not looked at since, and the vertex shader object it was made from. */
 	GLuint	PendingProgram;
 	GLuint	PendingVertexObject;
-	/** The pending program was asked for by a draw (not ahead of use), then; and the frame it was last asked about. */
+	/** The pending program was asked for by a draw (not ahead of use), then. */
 	UBOOL	bPendingFromDraw;
 	DOUBLE	PendingStartTime;
-	QWORD	PendingAskedFrame;
+	/** A draw wants the pending program (it is in WantedPrograms), since then; the driver said it is complete. */
+	UBOOL	bPendingWanted;
+	DOUBLE	PendingWantedTime;
+	UBOOL	bPendingComplete;
+	/** How long the questions about the pending program waited for the driver. */
+	DOUBLE	PendingWaitSeconds;
 	GLint	VertexConstantsLocation;
 	GLint	PixelConstantsLocation;
 	GLint	PosFixLocation;
@@ -912,6 +917,14 @@ protected:
 	/** The driver compiles and links on threads of its own and says without waiting whether a program is ready. */
 	UBOOL bParallelShaderCompile;
 	/**
+	 * The pending programs draws want, asked about in turn, one question a frame in all: in a page each question waits
+	 * for the browser's GPU process, which may be busy compiling.
+	 */
+	TArray<FOpenGLProgram*> WantedPrograms;
+	INT NextWantedProgram;
+	UINT WantedProgramsAskedFrame;
+	void AskAboutWantedPrograms();
+	/**
 	 * In a page: a fence behind each of the last frames handed over, oldest first, and how many of them the card may
 	 * still be working on when the next frame starts (0: frames are not held back).
 	 */
@@ -938,7 +951,7 @@ protected:
 	INT NumProgramsCompiled;
 	INT NumProgramsFromBinaries;
 	INT NumProgramsLinkedAhead;
-	/** Frames ended (EndDrawingViewport): a program still being linked is asked about once each. Not the game's
+	/** Frames ended (EndDrawingViewport): one program still being linked is asked about in each. Not the game's
 	    frame count, which stands still while the game thread waits (a movie plays meanwhile). */
 	UINT NumEndedFrames;
 	DOUBLE ProgramCompileSeconds;
