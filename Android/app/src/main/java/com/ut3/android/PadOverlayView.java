@@ -17,10 +17,11 @@ import java.util.ArrayList;
  *
  * In a match: a move stick on the left half and a look stick on the right half (each one appears where the finger
  * lands), the triggers (RT fires, LT is the alternate fire), A B X Y, the shoulders (RB the next weapon, LB the
- * weapon picker), the stick clicks, a small D-pad, Start (the menu) and Back (the scores). In the menus nothing is
- * drawn and every touch goes on to the game, where it is the mouse: the PC game's menus are made for one. Nothing is
- * drawn either while the engine's pad has no port (not started yet, or a real pad took player one's). The "pad" key
- * at the bottom hides and shows it.
+ * weapon picker), the stick clicks, a small D-pad, Start (the menu) and Back (the scores). In the menus and while a
+ * movie plays nothing is drawn and every touch goes on to the game, where it is the mouse: the PC game's menus are
+ * made for one. Nothing is drawn either while the engine loads (it has not ticked for a quarter of a second) or while
+ * its pad has no port (not started yet, or a real pad took player one's). The "pad" key at the bottom hides and
+ * shows it.
  *
  * A real pad's input hides the whole overlay; a touch on the screen shows it again, and does nothing else.
  */
@@ -31,7 +32,7 @@ final class PadOverlayView extends View {
     // SDL_GameControllerAxis values.
     private static final int AX_LEFTX = 0, AX_LEFTY = 1, AX_RIGHTX = 2, AX_RIGHTY = 3, AX_LT = 4, AX_RT = 5;
     // nativeTouchPadState bits.
-    private static final int ST_ATTACHED = 1, ST_IN_USE = 2, ST_MENU = 4;
+    private static final int ST_ATTACHED = 1, ST_IN_USE = 2, ST_MENU = 4, ST_BUSY = 8;
     // The stick bindings' DeadZone (UTInput.ini, the GBA_*_Gamepad axes): a stick's first movement starts past it.
     private static final float BINDING_DEAD_ZONE = 0.3f;
     private static final long POLL_MS = 100L;
@@ -105,9 +106,9 @@ final class PadOverlayView extends View {
         }
     };
 
-    /** In play, with the engine's pad on a port. */
+    /** In play, with the engine's pad on a port: not in the menus or a movie, nor while the engine loads. */
     private boolean active() {
-        return (state & ST_ATTACHED) != 0 && (state & ST_IN_USE) != 0 && (state & ST_MENU) == 0;
+        return (state & ST_ATTACHED) != 0 && (state & ST_IN_USE) != 0 && (state & (ST_MENU | ST_BUSY)) == 0;
     }
 
     /** A real pad's button or stick (GameActivity): the overlay hides until the screen is touched. */

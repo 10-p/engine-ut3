@@ -186,9 +186,11 @@ enum
 {
 	TOUCHPAD_Attached	= 1,	// the virtual controller exists
 	TOUCHPAD_InUse		= 2,	// it has a pad port (no real pad has port 0)
-	TOUCHPAD_Menu		= 4,	// the menus are up
+	TOUCHPAD_Menu		= 4,	// the menus are up, or a movie plays
+	TOUCHPAD_Busy		= 8,	// the engine has not ticked for a quarter of a second (a load)
 };
 static std::atomic<INT>		GTouchState( 0 );
+static std::atomic<DOUBLE>	GTouchStateTime( 0.0 );
 
 // Gyro aiming's turn in view degrees, to the right and up: the UI thread adds, the engine's thread takes it.
 static std::atomic<FLOAT>	GGyroYaw( 0.f );
@@ -235,7 +237,12 @@ JNIEXPORT void JNICALL Java_com_ut3_android_GameActivity_nativeTouchPadAxis( JNI
 
 JNIEXPORT jint JNICALL Java_com_ut3_android_GameActivity_nativeTouchPadState( JNIEnv*, jclass )
 {
-	return GTouchState.load();
+	INT State = GTouchState.load();
+	if( appSeconds() - GTouchStateTime.load() > 0.25 )
+	{
+		State |= TOUCHPAD_Busy;
+	}
+	return State;
 }
 
 JNIEXPORT void JNICALL Java_com_ut3_android_GameActivity_nativeGyroLook( JNIEnv*, jclass, jfloat YawDegrees, jfloat PitchDegrees )
@@ -385,11 +392,13 @@ void USDL2Client::PublishTouchPadState()
 			State |= TOUCHPAD_InUse;
 		}
 	}
-	if( SDL2MenusUp( NULL ) )
+	// (a movie is skipped with a touch, as with the mouse)
+	if( SDL2MenusUp( NULL ) || (GFullScreenMovie && GFullScreenMovie->GameThreadIsMoviePlaying( TEXT("") )) )
 	{
 		State |= TOUCHPAD_Menu;
 	}
 	GTouchState.store( State );
+	GTouchStateTime.store( appSeconds() );
 }
 
 /*-----------------------------------------------------------------------------
