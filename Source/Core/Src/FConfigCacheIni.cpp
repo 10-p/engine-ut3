@@ -743,12 +743,25 @@ FConfigFile* FConfigCacheIni::Find( const TCHAR* InFilename, UBOOL CreateIfNotFo
 
 	// Get file.
 	FConfigFile* Result = TMap<FFilename,FConfigFile>::Find( *Filename );
+	// A game's localization files do not appear while it runs (inis do: the engine writes them; a page's files
+	// arrive while it runs; the editor and the commandlets make localization files).
+	const UBOOL bRememberMissing = !CreateIfNotFound && GIsGame && !GIsEditor && !GIsUCC && !PLATFORM_WEB
+		&& Filename.GetExtension() != TEXT("ini");
+	if( !Result && bRememberMissing && MissingLocalizationFiles.Find( Filename ) )
+	{
+		return NULL;
+	}
 	// this is || filesize so we load up .int files if file IO is allowed
 	if( !Result && !bAreFileOperationsDisabled && (CreateIfNotFound || ( GFileManager->FileSize(*Filename) >= 0 ) ) )
 	{
 		Result = &Set( *Filename, FConfigFile() );
 		Result->Read( *Filename );
 		debugf( TEXT( "GConfig::Find has loaded file:  %s" ), InFilename );
+		MissingLocalizationFiles.Remove( Filename );
+	}
+	else if( !Result && bRememberMissing && !bAreFileOperationsDisabled )
+	{
+		MissingLocalizationFiles.Set( Filename, 1 );
 	}
 	return Result;
 }

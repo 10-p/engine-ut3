@@ -338,6 +338,9 @@ public:
 private:
 	/** TRUE if file operations should not be performed */
 	UBOOL bAreFileOperationsDisabled;
+	/** Localization files a game looked for and found missing: not asked for on disk again (a missing one is asked for
+	    at each localized property, and on a slow file system each ask is several lookups). */
+	TMap<FString,BYTE> MissingLocalizationFiles;
 };
 
 #endif
