@@ -4,7 +4,7 @@
 #
 #   tools/dev/android-emu.sh start [seconds]          boot the emulator, headless, host GPU (default: 4 hours)
 #   tools/dev/android-emu.sh push <run tree>          the game folder to /sdcard/UT3 (Engine, UTGame's Config,
-#                                                     CookedPC and Localization; no movies, logs or caches)
+#                                                     CookedPC, Localization and Movies; no logs or caches)
 #   tools/dev/android-emu.sh install <apk> [opts]     install (replacing) the app; --abi <abi> picks one of its ABIs
 #   tools/dev/android-emu.sh internal                 /sdcard/UT3 copied into the app's internal storage, which the
 #                                                     launcher then prefers (shared storage is slow to look files up in)
@@ -57,9 +57,24 @@ push)
     tree=${2:?run tree}
     [ -f "$tree/UTGame/CookedPC/Engine.u" ] || [ -L "$tree/UTGame/CookedPC/Engine.u" ] || die "$tree is no game folder"
     "${adb[@]}" shell "mkdir -p $device_root/Binaries" || exit 1
+    parts=(Engine UTGame/Config UTGame/CookedPC UTGame/Localization)
+    [ -d "$tree/UTGame/Movies" ] && parts+=(UTGame/Movies)
+    # Only the files missing there or with another size or time: overwriting through shared storage's FUSE layer
+    # runs at tens of kilobytes a second, new files at megabytes.
+    scratch=$work/.cache/scratch/android-push.$$
+    export LC_ALL=C
+    "${adb[@]}" shell "cd $device_root && find ${parts[*]} -type f -exec stat -c '%s %Y %n' {} + 2>/dev/null" \
+        | tr -d '\r' | sort > "$scratch.have"
+    (cd "$tree" && find -L "${parts[@]}" -type f -exec stat -L -c '%s %Y %n' {} +) | sort > "$scratch.want"
+    comm -13 "$scratch.have" "$scratch.want" | cut -d' ' -f3- > "$scratch.todo"
+    echo "$(wc -l < "$scratch.todo") of $(wc -l < "$scratch.want") files to send"
+    head -n 5 "$scratch.todo"
     # (one stream, links followed: the run trees link to the read-only content)
-    tar -C "$tree" -chf - Engine UTGame/Config UTGame/CookedPC UTGame/Localization \
-        | "${adb[@]}" exec-in sh -c "tar -xf - -C $device_root" || die "push failed"
+    if [ -s "$scratch.todo" ]; then
+        tar -C "$tree" -chf - -T "$scratch.todo" \
+            | "${adb[@]}" exec-in sh -c "tar -xf - -C $device_root" || { rm -f "$scratch".*; die "push failed"; }
+    fi
+    rm -f "$scratch".*
     "${adb[@]}" shell "du -sh $device_root" | tr -d '\r'
     ;;
 internal)
