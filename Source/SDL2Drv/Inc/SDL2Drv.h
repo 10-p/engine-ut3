@@ -122,6 +122,7 @@ class USDL2Client : public UClient
 	void AskToExit();
 	/** Android: the app goes into the background and comes back (the window's surface goes and comes). */
 	void EnterBackground();
+	void WaitInBackground();
 	void EnterForeground();
 	/** Where the system has a screen keyboard: text input, and with it the keyboard, while something takes typing. */
 	void UpdateTextInput();

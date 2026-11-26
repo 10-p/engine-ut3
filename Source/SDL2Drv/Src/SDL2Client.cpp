@@ -482,6 +482,7 @@ void USDL2Client::Tick( FLOAT DeltaTime )
 				case SDL_CONTROLLERDEVICEREMOVED:	PadRemoved( Event.cdevice.which ); break;
 				// (Android: SDL sends these from the poll itself, on this thread)
 				case SDL_APP_WILLENTERBACKGROUND:	EnterBackground(); break;
+				case SDL_APP_DIDENTERBACKGROUND:	WaitInBackground(); break;
 				case SDL_APP_DIDENTERFOREGROUND:	EnterForeground(); break;
 #if SDL2_CHILD_WINDOWS
 				case SDL_SYSWMEVENT:

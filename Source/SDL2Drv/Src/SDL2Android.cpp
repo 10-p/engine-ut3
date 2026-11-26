@@ -562,6 +562,21 @@ void USDL2Client::EnterBackground()
 	}
 }
 
+/**
+ * SDL holds this thread in its event pump while the app is in the background, from the second pump after
+ * SDL_APP_DIDENTERBACKGROUND was taken from the queue. Pumping here, before the rest of the frame is drawn, makes the
+ * thread wait at once: a load that kept the pump from running for half a second has let Android take the window's
+ * surface away already, and the frame's OpenGL calls would have no context (SDL makes none current without a surface
+ * where EGL cannot do without one). The events of the return come after.
+ */
+void USDL2Client::WaitInBackground()
+{
+	for( INT Pump=0; Pump<3; Pump++ )
+	{
+		SDL_PumpEvents();
+	}
+}
+
 void USDL2Client::EnterForeground()
 {
 	// (SDL has made the context current on this thread with the window's new surface)
@@ -585,6 +600,7 @@ void USDL2Client::ApplyGyro( FLOAT DeltaTime ) {}
 UBOOL USDL2Client::BackLeavesGame() { return FALSE; }
 void USDL2Client::AskToExit() {}
 void USDL2Client::EnterBackground() {}
+void USDL2Client::WaitInBackground() {}
 void USDL2Client::EnterForeground() {}
 
 #endif
