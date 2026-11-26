@@ -47,6 +47,57 @@ extern void* UT3ALFindLinkedFunction( const char* Name );
 /** Global variable to allow or disallow sound (used when app is in the background, it will not play sound) */
 FLOAT GALGlobalVolumeMultiplier = 1.0f;
 
+#if PLATFORM_ANDROID
+#include "SDL.h"
+/**
+ * The app in the background: SDL's event pump holds the game thread until the app is back, and the output device is
+ * paused (OpenAL Soft's ALC_SOFT_pause_device), so nothing plays on and its mixer thread rests (engine-uc2's
+ * UC2ALAudio). SDL sends both events from that pump on the game thread, the first just before it holds the thread,
+ * the second right after it lets it go.
+ */
+typedef void ( CDECL *FALCDevicePauseSoft )( ALCdevice* Device );
+static FALCDevicePauseSoft GALCDevicePause = NULL;
+static FALCDevicePauseSoft GALCDeviceResume = NULL;
+
+static int SDLCALL ALPauseInBackground( void* Device, SDL_Event* Event )
+{
+	if( Event->type == SDL_APP_DIDENTERBACKGROUND )
+	{
+		GALCDevicePause( (ALCdevice*)Device );
+		debugf( NAME_Log, TEXT( "ALAudio: output paused (the app is in the background)" ) );
+	}
+	else if( Event->type == SDL_APP_WILLENTERFOREGROUND )
+	{
+		GALCDeviceResume( (ALCdevice*)Device );
+		debugf( NAME_Log, TEXT( "ALAudio: output resumed" ) );
+	}
+	return 1;
+}
+
+static void ALWatchAppBackground( ALCdevice* Device, UBOOL bOn )
+{
+	if( !bOn )
+	{
+		if( GALCDevicePause )
+		{
+			SDL_DelEventWatch( ALPauseInBackground, Device );
+		}
+		return;
+	}
+	GALCDevicePause = alcIsExtensionPresent( Device, "ALC_SOFT_pause_device" ) ? (FALCDevicePauseSoft)alcGetProcAddress( Device, "alcDevicePauseSOFT" ) : NULL;
+	GALCDeviceResume = GALCDevicePause ? (FALCDevicePauseSoft)alcGetProcAddress( Device, "alcDeviceResumeSOFT" ) : NULL;
+	if( GALCDevicePause && GALCDeviceResume )
+	{
+		SDL_AddEventWatch( ALPauseInBackground, Device );
+	}
+	else
+	{
+		GALCDevicePause = NULL;
+		debugf( NAME_Warning, TEXT( "ALAudio: this OpenAL cannot pause its device (no ALC_SOFT_pause_device): sound plays on in the background" ) );
+	}
+}
+#endif
+
 /*------------------------------------------------------------------------------------
 	UALAudioDevice constructor and UObject interface.
 ------------------------------------------------------------------------------------*/
@@ -83,6 +134,12 @@ void UALAudioDevice::Teardown( void )
 	{	
 		alcProcessContext( SoundContext );
 	}
+#if PLATFORM_ANDROID
+	if( HardwareDevice )
+	{
+		ALWatchAppBackground( HardwareDevice, FALSE );
+	}
+#endif
 
 	// Destroy all sound sources
 	for( INT i = 0; i < Sources.Num(); i++ )
@@ -339,6 +396,9 @@ UBOOL UALAudioDevice::Init( void )
 
 	// Initialized.
 	NextResourceID = 1;
+#if PLATFORM_ANDROID
+	ALWatchAppBackground( HardwareDevice, TRUE );
+#endif
 
 	// Initialize base class last as it's going to precache already loaded audio.
 	Super::Init();

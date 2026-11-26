@@ -19,3 +19,8 @@ if(EMSCRIPTEN)
   target_link_libraries(ALAudioWeb PUBLIC OpenAL)
   target_link_libraries(ALAudio PUBLIC ALAudioWeb)
 endif()
+
+if(ANDROID)
+  # (SDL's app events pause the output in the background: ALAudioDevice.cpp)
+  target_link_libraries(ALAudio PRIVATE SDL2::SDL2)
+endif()
