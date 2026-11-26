@@ -350,8 +350,8 @@ void FOpenGLDynamicRHI::LoadProgramCache()
 
 void FOpenGLDynamicRHI::SaveProgramCache(UBOOL bEvenIfRecent)
 {
-	// (the summary of first-draw pairs: when a line is full, fifteen seconds after the first of them, and at the end)
-	if( FirstDrawPairsToReport.Num() >= 24 || (FirstDrawPairsToReport.Num() && (bEvenIfRecent || appSeconds() - FirstDrawPairsSince >= 15.0)) )
+	// (the summary of first-draw pairs: when a line is full, five seconds after the first of them, and at the end)
+	if( FirstDrawPairsToReport.Num() >= 24 || (FirstDrawPairsToReport.Num() && (bEvenIfRecent || appSeconds() - FirstDrawPairsSince >= 5.0)) )
 	{
 		ReportFirstDrawPairs();
 	}
