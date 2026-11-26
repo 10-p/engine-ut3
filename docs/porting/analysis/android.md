@@ -6,7 +6,8 @@ its desktop: `PLATFORM_ANDROID` marks what differs.
 
 ## The app
 
-- **Libraries.** `libUT3.so` is the game (CMake target `launch-UT3`), `libSDL2.so` SDL 2.32.10 with its
+- **Libraries.** `libUT3.so` is the game (CMake target `launch-UT3`, FFmpeg's decoders and dav1d linked in for the
+  movies), `libSDL2.so` SDL 2.32.10 with its
   `SDLActivity` classes from the same source tree, `libopenal.so` OpenAL Soft (the web build's fork) with its OpenSL
   ES backend, which ALAudio loads by name as it loads the system's on Linux, and `libut3_android_bridge.so`.
 - **Start.** `MainActivity` is the launcher (game folder, renderer, a ten-second countdown); `GameActivity`, SDL's
@@ -48,12 +49,14 @@ make the libraries above. What the NDK needed of the build:
 | `getpwent`, `aligned_alloc` | not in Android's C library before Android 8 and 9: `getpwuid`, `posix_memalign` |
 | 32-bit ARM | `__arm__` is a 32-bit platform; its 8-byte types are aligned to 4, as on wasm32 and i386, so the classes the script lays out match; PhysX's NEON lane splats keep an index clang can check |
 | Texture encoders, SpeedTree, PhysX | their SSE options for x86 only; on ARM each takes its NEON or plain C code by itself |
+| FFmpeg, dav1d (the movies) | FFmpeg's configure for Android with the NDK's clang (`cmake/UT3Libav.cmake`), its ARM assembly kept (NEON chosen at run time; the compiler assembles it) and its symbols hidden: the game is a shared library, which may not reach exported tables PC-relative as that assembly does (lld: "relocation R_AARCH64_ADR_PREL_PG_HI21 cannot be used against symbol"); dav1d's C code; threads are in the C library (no `-lpthread`) |
 
 ## The emulator
 
 `tools/dev/android-emu.sh` drives the AVD `ut3-emu` (Android 11, x86_64 with Google's ARM translation), with
 everything inside the work folder: `start` (headless, the host's GPU), `push <run tree>` (the game folder to
-`/sdcard/UT3`), `internal` (copied into the app's own storage), `install <apk>`, `run <seconds> <out> <command
+`/sdcard/UT3`, only the files missing there or with another size or time: overwriting a file on shared storage runs
+at tens of kilobytes a second, a new one at megabytes), `internal` (copied into the app's own storage), `install <apk>`, `run <seconds> <out> <command
 line>` (logcat, the game's log and a screenshot), `stop`. The demo's run tree (`tools/dev/mkrun.sh --demo`) is the
 game folder: 0.9 GB against retail's 20.
 
@@ -68,7 +71,11 @@ What the emulator lacks, and what the game does about it:
 - **Some of 64-bit ARM's Advanced SIMD** in its ARM translator (`fcvtzs` into a vector register: engine-ut2004,
   engine-uc2 and engine-ut99 stop on it). `-PnoAdvSimd` (`UT3_ARM_NO_ADVSIMD`) builds `arm64-v8a` without Advanced
   SIMD (`-march=armv8-a+nosimd`): floating point stays, the libraries take their plain C paths (astc-encoder, which
-  takes NEON on any 64-bit ARM, is told so). A phone's build leaves it off.
+  takes NEON on any 64-bit ARM, is told so; FFmpeg is built without its assembly). It is the emulator's exception
+  only: a phone's build leaves it off and keeps NEON everywhere. `armeabi-v7a` needs nothing of the kind (the
+  translation runs 32-bit ARM's NEON).
+
+The other two gaps are found at run time, so a phone's build carries nothing for them.
 
 ## Shared storage
 
@@ -105,11 +112,24 @@ On the emulator, from the app's internal storage:
 - **`arm64-v8a`** (`-PnoAdvSimd`, through the ARM translation): the same, nine minutes without a fault, once the
   64-bit GUID overrun (`LOG.md`) was fixed: before, the stack protector stopped it as the level's lights checked their
   GUIDs.
+- **Movies**, on all three: the six startup movies (Bink, 1280x720 and 1920x1200) play in turn at their own pace,
+  16:9 in the middle of the 2340x1080 screen with black bars at the sides, then the front end comes up. Translated,
+  `armeabi-v7a` (FFmpeg with NEON) and `arm64-v8a` (without) keep up too. The emulator runs without sound
+  (`-no-audio`): that their sound tracks are mixed is only in the log ("1 sound tracks, 1 mixed").
 
 ## Open
 
 - **A device.** The emulator's GPU is the host's through a translator; a phone's GPU, its storage and its memory
   are untested.
 - **Touch controls.** A tap fires; there is no on-screen pad (engine-uc2 has one) and no aiming by touch.
-- **Movies.** `UT3_WITH_LIBAV` is off in the app (FFmpeg for the NDK is not built yet): no movies.
+- **The on-screen keyboard.** SDL starts text input without it, and nothing asks for it: the menus' text fields
+  (the player's name, an address, chat) need a hardware keyboard.
+- **Leaving the app and coming back.** After Home and the app's icon (`x86_64`) the engine runs on but the screen
+  stays black: Android destroys the window's surface and makes a new one, SDL makes the context current again on
+  the thread that polls events, the game's, while the rendering thread holds it, and the rendering thread goes on
+  drawing to the old surface. With `-ONETHREAD` the front end comes back. The rendering thread has to give the
+  context up when the app goes to the background and take it with the new surface when it returns. The sound is not
+  paused either (engine-uc2 pauses its OpenAL device on `SDL_APP_DIDENTERBACKGROUND`), and the icon brings the
+  launcher's countdown up before the game.
+- **Back on the main menu** is Escape; engine-uc2 asks there whether to leave the game.
 - **The retail game.** Only the demo's folder has been played; retail's 20 GB folder would run the same way.

@@ -2908,3 +2908,32 @@ With the two overruns Android found fixed (`XFERPTR`'s copies, the 20-byte GUIDs
   `ClientGameEnded` reads the player's missing pawn.
 - **Network and demos:** a listen server either way, a win64 client on a linux64 server, a client demo (checked
   before the two fixes).
+
+## Android: the movies, and what the emulator's build leaves out
+
+The app plays the movies (`UT3_WITH_LIBAV` on): `cmake/UT3Libav.cmake` builds FFmpeg and dav1d for the NDK.
+- **FFmpeg's configure for Android:** `--target-os=android` with the NDK's clang for the ABI (its target triple and
+  sysroot), dav1d through the NDK's toolchain file. Android's C library has the threads, and the NDK has no
+  `libpthread` to link.
+- **ARM keeps FFmpeg's assembly.** It is in the compiler's own syntax (no nasm, which is why the x86 builds leave
+  theirs out) and picks NEON at run time. The first device build did not link: that assembly reaches FFmpeg's FFT
+  tables PC-relative, which a shared library may not do for a symbol it exports (lld: "relocation
+  R_AARCH64_ADR_PREL_PG_HI21 cannot be used against symbol 'ff_tx_tab_32_float'; recompile with -fPIC"). FFmpeg is
+  built with hidden symbols for Android, so `libUT3.so` no longer exports its names either.
+- **The emulator's build is the only one that leaves anything out.** `-PnoAdvSimd` builds `arm64-v8a` without
+  Advanced SIMD for the emulator's ARM translation, FFmpeg without its assembly; the default build, the phones', keeps
+  NEON in the engine and every library. `armeabi-v7a` needs no exception: the translation runs 32-bit NEON, which the
+  NDK's clang uses by default (99,000 NEON instructions in the engine's library, played on the emulator since the
+  first ARM run).
+- **A reconfigured FFmpeg tree keeps stale objects.** Its make rebuilds the files that include `config.h`; one that
+  does not keeps the options it was compiled with (after the visibility change, the arm64 library still exported
+  576 FFmpeg names). After a change to FFmpeg's configure options, remove the tree's `deps/ffmpeg`.
+- **Checked** with the final APKs on the emulator: `x86_64` and `armeabi-v7a` from the device APK, `arm64-v8a` from
+  the emulator's: the six startup movies play in turn at their own pace, 16:9 in the middle of the 2340x1080 screen,
+  then the front end. Translated `arm64-v8a` without SIMD reaches them after four minutes and still keeps up.
+- **Overwriting shared storage crawls.** Pushing the demo's folder again to `/sdcard` ran at about 70 KB/s
+  (2.5 hours in, it was still in `CookedPC`), while new files arrive at megabytes a second: `android-emu.sh push`
+  sends only the files missing there or with another size or time.
+- **Found on the way:** after Home and back, the screen stays black while the engine runs on (`analysis/android.md`,
+  "Open"): the rendering thread keeps the GL context bound to the surface Android destroyed; with `-ONETHREAD` the
+  front end comes back.
