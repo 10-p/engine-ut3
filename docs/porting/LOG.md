@@ -2717,3 +2717,41 @@ Held upright, play keeps the 90 degrees of horizontal field of view below 4:3 (A
 Tried and dropped: a full-size viewport with the scenes in a 5:4 region of it (the split-screen path of
 `UGameUISceneClient::GetViewportOrigin` and `GetViewportSize`). Widgets docked to the scene and the scene's own
 position took the region differently, and the main menu came apart.
+
+## A program's first draw on Direct3D 11: integers in vertex streams; one completion query a frame
+
+A trace of a match on a Surface laptop (Edge, ANGLE on Direct3D 11) showed the browser's GPU process busy for 160 to
+700 ms within milliseconds of a program's first draw, not at its link, and the engine waiting for it in program
+queries (`getProgramParameter`) or behind a full command buffer (`uniform4fv`).
+
+- ANGLE's Direct3D 11 backend has no vertex format for integers read as floats (`formatutils11.cpp`:
+  `R8G8B8A8_USCALED` and `R16G16_SSCALED` are `VERTEX_CONVERT_GPU`, fetched as `_UINT` and `_SINT`). A program
+  drawn with such an attribute gets a vertex shader of its own for that input layout, compiled at that draw
+  (`ProgramExecutableD3D::getVertexExecutableForCachedInputLayout`, called from
+  `Context11::triggerDrawCallProgramRecompilation`); the link compiles the all-float layout only. Packed normals,
+  UBYTE4 (bone indices, the terrain's positions and heights) and SHORT2 (the terrain's gradients) went to OpenGL
+  that way. Normalized formats are read as they are there (`VERTEX_CONVERT_NONE`), and on Vulkan and Metal.
+- They now go normalized: bytes as `GL_UNSIGNED_BYTE`, SHORT2 as `GL_UNSIGNED_SHORT` (the same bits; every OpenGL
+  converts unsigned values by one rule, signed ones by two). The declaration says per attribute location how its
+  data is stored (`u_posfix.zw`, two bits a location), and every vertex shader, translated or the simple
+  renderer's, reads the integers back rounded: exact for every value even four units in the last place off, so
+  bone indices and terrain heights are what Direct3D 9 gives. Still one program per shader pair, whatever the
+  declaration. The GLSL changed, so stored program binaries are linked again.
+- Checked: every shader of retail's and the shipped shader cache (49,662) translates, compiles and links in OpenGL
+  3.3 core and OpenGL ES 3.0 on Mesa, as before. In the page, the same paused frame drawn with the old formats and
+  with the new ones (a switch of a diagnostic build) is equal to the pixel: the front end with its Krall, DM-Deck,
+  a player seen from behind, a Scorpion, WAR-Torlan's terrain, the simple renderer. Against the build before, a
+  paused view of DM-Deck is equal to the pixel (the simple renderer: one edge pixel, the compiled shaders round
+  differently), with 1,507 programs in both.
+- A pending program was asked about once a frame each, and every question waits for the browser's GPU process: one
+  frame of the trace held 43 of them, 3.6 s. Now one question a frame in all, in turn over the pending programs
+  that draws want; a complete one is finished (its link status, its uniforms' locations) at its next draw. The
+  first-draw lines count the questions' waits. The cost is latency: with parallel compiling in this machine's
+  browser (ANGLE's `enableParallelCompileAndLink`), 118 programs linked ahead and first drawn together were drawn
+  one a frame, the last 3.7 s later, their draws left out until then.
+- The summary line of the first-draw pairs, which a page reports home, comes five seconds after the first of them
+  (fifteen before), so fewer are lost when a tab closes.
+
+Not settled: what the Surface does now (this machine's Vulkan has the scaled formats, so the stall never showed
+here). ANGLE also compiles a pixel shader per output layout (`getPixelExecutableForCachedOutputLayout`), and the
+renderer's depth-only framebuffers (`DrawBuffers(GL_NONE)`) are not the layout a program is linked for.
