@@ -192,6 +192,10 @@ enum
 static std::atomic<INT>		GTouchState( 0 );
 static std::atomic<DOUBLE>	GTouchStateTime( 0.0 );
 
+// Commands the overlay's own keys ask for (TOUCHCMD_*), run on the engine's thread.
+enum { TOUCHCMD_Talk = 1 };
+static std::atomic<DWORD>	GTouchCommands( 0 );
+
 // Gyro aiming's turn in view degrees, to the right and up: the UI thread adds, the engine's thread takes it.
 static std::atomic<FLOAT>	GGyroYaw( 0.f );
 static std::atomic<FLOAT>	GGyroPitch( 0.f );
@@ -243,6 +247,11 @@ JNIEXPORT jint JNICALL Java_com_ut3_android_GameActivity_nativeTouchPadState( JN
 		State |= TOUCHPAD_Busy;
 	}
 	return State;
+}
+
+JNIEXPORT void JNICALL Java_com_ut3_android_GameActivity_nativeTouchPadCommand( JNIEnv*, jclass, jint Command )
+{
+	GTouchCommands.fetch_or( (DWORD)Command );
 }
 
 JNIEXPORT void JNICALL Java_com_ut3_android_GameActivity_nativeGyroLook( JNIEnv*, jclass, jfloat YawDegrees, jfloat PitchDegrees )
@@ -332,6 +341,15 @@ void USDL2Client::ExitTouchPad()
  */
 void USDL2Client::FeedTouchPad()
 {
+	// (TALK: chat, which has a key on a keyboard only; the console's line then brings the screen keyboard)
+	if( GTouchCommands.exchange( 0 ) & TOUCHCMD_Talk )
+	{
+		ULocalPlayer* Player = (GEngine && GEngine->GamePlayers.Num() > 0) ? GEngine->GamePlayers(0) : NULL;
+		if( Player )
+		{
+			Player->Exec( TEXT("Talk"), *GLog );
+		}
+	}
 	if( !GTouchPadJoystick )
 	{
 		return;

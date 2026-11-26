@@ -41,7 +41,9 @@ After engine-uc2's (`Source/SDL2Drv/Src/SDL2Android.cpp`, `Android/app/src/main/
 
 - **The on-screen pad** (`PadOverlayView`): an Xbox pad over the game in play, a virtual SDL controller in the engine
   (`SDL_JoystickAttachVirtualEx`), read as any pad: the PC game's pad bindings (RT fires, LT the alternate fire, A
-  jumps, RB the next weapon, LB the weapon picker, Start the menu, Back the scores). The move stick (left half) and
+  jumps, RB the next weapon, LB the weapon picker, Start the menu, Back the scores), and a TALK key of its own for
+  chat, which the game binds to a keyboard's key only (it runs `Talk`; the screen keyboard comes for the line). The
+  move stick (left half) and
   the look stick (right half) appear where the finger lands. A press is held for a frame at least, however short the
   tap. It is player one's (port 0) while no real pad is: a real pad takes port 0 from it, gives it back when it goes,
   and its input hides the overlay until the screen is touched. SDL lists every Android device with a D-pad as a
@@ -184,6 +186,8 @@ On the emulator, from the app's internal storage:
 - **The screen keyboard:** the console's line (the window pans it above the keyboard; `WHEREAMI` typed on it ran),
   and the Clan Tag field: no keyboard when the page opens, a tap brings it, "AbC" typed lands in the field, Back hides
   it, another tap brings it back.
+- **TALK** in a match opens the chat line with the screen keyboard; "hello from Android" typed on it shows in the
+  HUD.
 - **Back on the main menu** asks "Exit game?"; Exit shuts the engine down in order and ends the game's process.
 - **Home during a map load:** the load finishes, the engine waits in the background (after
   `SDL_APP_DIDENTERBACKGROUND` it pumps SDL's events itself, so nothing more of the frame is drawn without a

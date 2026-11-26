@@ -17,7 +17,8 @@ import java.util.ArrayList;
  *
  * In a match: a move stick on the left half and a look stick on the right half (each one appears where the finger
  * lands), the triggers (RT fires, LT is the alternate fire), A B X Y, the shoulders (RB the next weapon, LB the
- * weapon picker), the stick clicks, a small D-pad, Start (the menu) and Back (the scores). In the menus and while a
+ * weapon picker), the stick clicks, a small D-pad, Start (the menu), Back (the scores) and TALK (chat, which the
+ * game binds to a keyboard's key only; the screen keyboard comes for its line). In the menus and while a
  * movie plays nothing is drawn and every touch goes on to the game, where it is the mouse: the PC game's menus are
  * made for one. Nothing is drawn either while the engine loads (it has not ticked for a quarter of a second) or while
  * its pad has no port (not started yet, or a real pad took player one's). The "pad" key at the bottom hides and
@@ -31,16 +32,19 @@ final class PadOverlayView extends View {
             LSHOULDER = 9, RSHOULDER = 10, DUP = 11, DDOWN = 12, DLEFT = 13, DRIGHT = 14;
     // SDL_GameControllerAxis values.
     private static final int AX_LEFTX = 0, AX_LEFTY = 1, AX_RIGHTX = 2, AX_RIGHTY = 3, AX_LT = 4, AX_RT = 5;
+    // nativeTouchPadCommand values: TALK runs the game's Talk (chat has a key on a keyboard only).
+    private static final int CMD_TALK = 1;
     // nativeTouchPadState bits.
     private static final int ST_ATTACHED = 1, ST_IN_USE = 2, ST_MENU = 4, ST_BUSY = 8;
     // The stick bindings' DeadZone (UTInput.ini, the GBA_*_Gamepad axes): a stick's first movement starts past it.
     private static final float BINDING_DEAD_ZONE = 0.3f;
     private static final long POLL_MS = 100L;
 
-    /** A round key: a pad button, or a trigger (axis >= 0). */
+    /** A round key: a pad button, a trigger (axis >= 0), or a command of the overlay's own (command > 0). */
     private static final class Key {
         final int button, axis, color;
         final String label;
+        int command;
         float cx, cy, r;
         boolean down;
         Key(int button, int axis, String label, int color) { this.button = button; this.axis = axis; this.label = label; this.color = color; }
@@ -148,6 +152,8 @@ final class PadOverlayView extends View {
         key(LSTICK, -1, "L3", gray, w * 0.38f, h - pad - r, r * 0.85f);
         key(BACK, -1, "BACK", gray, w * 0.5f - 1.8f * r, pad + 0.9f * r, r * 0.8f);
         key(START, -1, "START", gray, w * 0.5f + 1.8f * r, pad + 0.9f * r, r * 0.8f);
+        key(-1, -1, "TALK", gray, w * 0.5f, pad + 0.9f * r, r * 0.7f);
+        keys.get(keys.size() - 1).command = CMD_TALK;
         float dx = pad + 2.3f * r, dy = pad + 2.3f * r, dd = 1.5f * r, dr = r * 0.7f;
         key(DUP, -1, "▲", gray, dx, dy - dd, dr);
         key(DDOWN, -1, "▼", gray, dx, dy + dd, dr);
@@ -320,7 +326,8 @@ final class PadOverlayView extends View {
 
     private void setKey(Key k, boolean down) {
         k.down = down;
-        if (k.axis >= 0) GameActivity.nativeTouchPadAxis(k.axis, down ? 1f : 0f);
+        if (k.command > 0) { if (down) GameActivity.nativeTouchPadCommand(k.command); }
+        else if (k.axis >= 0) GameActivity.nativeTouchPadAxis(k.axis, down ? 1f : 0f);
         else if (k.button >= 0) GameActivity.nativeTouchPadButton(k.button, down);
     }
 

@@ -63,6 +63,8 @@ public class GameActivity extends SDLActivity {
     static native void nativeTouchPadButton(int button, boolean down);
     static native void nativeTouchPadAxis(int axis, float value);
     static native int nativeTouchPadState();
+    // The overlay's own keys: 1 is TALK (the game's Talk, chat).
+    static native void nativeTouchPadCommand(int command);
     // Gyro aiming (GyroAim): the view's turn in degrees, to the right and up, which the engine adds up and applies in play.
     static native void nativeGyroLook(float yawDegrees, float pitchDegrees);
 
