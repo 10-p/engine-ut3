@@ -855,6 +855,18 @@ public:
 	 */
 	UBOOL SetPageHDRDrawingBuffer();
 #endif
+#if PLATFORM_ANDROID
+	/**
+	 * Android: the window's dataspace (BT.2020 with PQ, or scRGB) and the light levels it is told, set again when
+	 * Android gives the window a new surface or the peak changes; before a frame is shown (rendering thread).
+	 */
+	void UpdateAndroidHDRWindow(SDL_Window* Window);
+	/** The surface (ANativeWindow) and the peak they were last set for. */
+	void* HDRAndroidSurface;
+	FLOAT HDRAndroidPeak;
+	/** Bits of each colour of the window's surface for the HDR output: 10, 16 (half floats), or 8 (-HDRFORCE only). */
+	INT HDRAndroidSurfaceBits;
+#endif
 
 	/** What shows the frame when OpenGL's own window cannot; NULL: OpenGL's window does. */
 	FOpenGLHDRPresenter* HDRPresenter;

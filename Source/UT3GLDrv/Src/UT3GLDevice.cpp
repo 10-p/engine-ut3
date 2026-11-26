@@ -182,6 +182,11 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	HDRImageFramebuffer(0),
 	HDRImageSizeX(0),
 	HDRImageSizeY(0),
+#if PLATFORM_ANDROID
+	HDRAndroidSurface(NULL),
+	HDRAndroidPeak(0.0f),
+	HDRAndroidSurfaceBits(8),
+#endif
 #endif
 	UnusedClearFramebuffer(0),
 	UnusedClearFlags(0),
@@ -294,6 +299,18 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	// the window's own buffer only takes the finished frame
 	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,0);
 	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,0);
+#if UT3_WITH_HDR && PLATFORM_ANDROID
+	// (the window's surface for an HDR output: ten bits for HDR10, half floats for scRGB; InitHDROutput found one)
+	if( (HDRGetOutput() == HDRO_HDR10 || HDRGetOutput() == HDRO_scRGB) && HDRAndroidSurfaceBits > 8 )
+	{
+		const UBOOL bFloat = HDRGetOutput() == HDRO_scRGB;
+		SDL_GL_SetAttribute(SDL_GL_RED_SIZE,bFloat ? 16 : 10);
+		SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE,bFloat ? 16 : 10);
+		SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE,bFloat ? 16 : 10);
+		SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE,bFloat ? 16 : 2);
+		SDL_GL_SetAttribute(SDL_GL_FLOATBUFFERS,bFloat ? 1 : 0);
+	}
+#endif
 	GSDL2WindowFlags |= SDL_WINDOW_OPENGL;
 #if UT3_WITH_HDR
 	if( HDRPresenter )
@@ -1133,6 +1150,13 @@ void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOO
 #endif
 	if( bPresent && BackBuffer )
 	{
+#if UT3_WITH_HDR && PLATFORM_ANDROID
+		// (the window's surface told its dataspace before the frame is encoded for it)
+		if( HDRGetOutput() == HDRO_HDR10 || HDRGetOutput() == HDRO_scRGB )
+		{
+			UpdateAndroidHDRWindow((SDL_Window*)Viewport->GetWindow());
+		}
+#endif
 		// The frame was drawn top row first; the window shows it turned over, which is the right way up.
 		INT WindowSizeX = Viewport->GetSizeX();
 		INT WindowSizeY = Viewport->GetSizeY();

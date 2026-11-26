@@ -5,6 +5,9 @@
 	turns them into what the output takes: it decodes them as an SDR display would, gives paper white its nits,
 	and writes HDR10 (BT.2020 primaries, PQ), scRGB (linear, 1.0 = 80 nits), a page's extended sRGB (1.0 = the
 	browser's SDR white) or, for looking at an HDR frame on an SDR window, the colours cut off at paper white.
+
+	On Android the encode pass draws into the window's own surface: a ten bit one for HDR10, a half float one for
+	scRGB, whose dataspace and light levels the window is told (ANativeWindow), as Android composes HDR video.
 =============================================================================*/
 
 #ifdef __EMSCRIPTEN__
@@ -17,6 +20,214 @@
 #if PLATFORM_UNIX && !PLATFORM_WEB
 /** A splash picture SDL shows goes (SDL2Splash.cpp). */
 extern void appHideSplash();
+#endif
+
+#if PLATFORM_ANDROID
+#include <dlfcn.h>
+#include <jni.h>
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#include <android/native_window.h>
+#include <android/data_space.h>
+#include <android/hdr_metadata.h>
+#include "SDL_syswm.h"
+
+/**
+ * Whether Android calls the display an HDR10 one (Display.getHdrCapabilities), and the peak it gives in nits (0 when
+ * it gives none). Asked of the activity through JNI.
+ */
+static UBOOL AndroidDisplayTakesHDR10( FLOAT& OutPeakNits )
+{
+	OutPeakNits = 0.0f;
+	JNIEnv* Env = (JNIEnv*)SDL_AndroidGetJNIEnv();
+	jobject Activity = (jobject)SDL_AndroidGetActivity();
+	if( !Env || !Activity )
+	{
+		return FALSE;
+	}
+	UBOOL bHDR10 = FALSE;
+	jclass ActivityClass = Env->GetObjectClass( Activity );
+	jmethodID GetWindowManager = Env->GetMethodID( ActivityClass, "getWindowManager", "()Landroid/view/WindowManager;" );
+	jobject WindowManager = GetWindowManager ? Env->CallObjectMethod( Activity, GetWindowManager ) : NULL;
+	jclass WindowManagerClass = WindowManager ? Env->GetObjectClass( WindowManager ) : NULL;
+	jmethodID GetDisplay = WindowManagerClass ? Env->GetMethodID( WindowManagerClass, "getDefaultDisplay", "()Landroid/view/Display;" ) : NULL;
+	jobject Display = GetDisplay ? Env->CallObjectMethod( WindowManager, GetDisplay ) : NULL;
+	jclass DisplayClass = Display ? Env->GetObjectClass( Display ) : NULL;
+	jmethodID GetCapabilities = DisplayClass ? Env->GetMethodID( DisplayClass, "getHdrCapabilities", "()Landroid/view/Display$HdrCapabilities;" ) : NULL;
+	jobject Capabilities = GetCapabilities ? Env->CallObjectMethod( Display, GetCapabilities ) : NULL;
+	if( Capabilities && !Env->ExceptionCheck() )
+	{
+		jclass CapabilitiesClass = Env->GetObjectClass( Capabilities );
+		jmethodID GetTypes = Env->GetMethodID( CapabilitiesClass, "getSupportedHdrTypes", "()[I" );
+		jmethodID GetPeak = Env->GetMethodID( CapabilitiesClass, "getDesiredMaxLuminance", "()F" );
+		jintArray Types = GetTypes ? (jintArray)Env->CallObjectMethod( Capabilities, GetTypes ) : NULL;
+		if( Types )
+		{
+			const jsize NumTypes = Env->GetArrayLength( Types );
+			jint* Values = Env->GetIntArrayElements( Types, NULL );
+			for( jsize Index=0; Index<NumTypes && Values; Index++ )
+			{
+				// (Display.HdrCapabilities.HDR_TYPE_HDR10)
+				bHDR10 = bHDR10 || Values[Index] == 2;
+			}
+			if( Values )
+			{
+				Env->ReleaseIntArrayElements( Types, Values, JNI_ABORT );
+			}
+			Env->DeleteLocalRef( Types );
+		}
+		OutPeakNits = GetPeak ? Env->CallFloatMethod( Capabilities, GetPeak ) : 0.0f;
+		Env->DeleteLocalRef( CapabilitiesClass );
+	}
+	if( Env->ExceptionCheck() )
+	{
+		Env->ExceptionClear();
+		bHDR10 = FALSE;
+	}
+	jobject Locals[] = { Capabilities, DisplayClass, Display, WindowManagerClass, WindowManager, ActivityClass, Activity };
+	for( INT Index=0; Index<ARRAY_COUNT(Locals); Index++ )
+	{
+		if( Locals[Index] )
+		{
+			Env->DeleteLocalRef( Locals[Index] );
+		}
+	}
+	return bHDR10;
+}
+
+/**
+ * Whether EGL can make the window's surface for an output: the platform composes that colour space
+ * (EGL_EXT_gl_colorspace_bt2020_pq, EGL_EXT_gl_colorspace_scrgb_linear) and has an OpenGL ES 3 window config of
+ * ten bits (HDR10) or half floats (scRGB). EGL is the library SDL loads; the engine links none of it.
+ */
+static UBOOL AndroidEGLTakes( EHDROutput Output, UBOOL bForce, FString& OutWhy )
+{
+	void* Library = dlopen( "libEGL.so", RTLD_NOW | RTLD_LOCAL );
+	typedef EGLDisplay (*FGetDisplay)( EGLNativeDisplayType );
+	typedef EGLBoolean (*FInitialize)( EGLDisplay, EGLint*, EGLint* );
+	typedef const char* (*FQueryString)( EGLDisplay, EGLint );
+	typedef EGLBoolean (*FChooseConfig)( EGLDisplay, const EGLint*, EGLConfig*, EGLint, EGLint* );
+	FGetDisplay GetDisplay = Library ? (FGetDisplay)dlsym( Library, "eglGetDisplay" ) : NULL;
+	FInitialize Initialize = Library ? (FInitialize)dlsym( Library, "eglInitialize" ) : NULL;
+	FQueryString QueryString = Library ? (FQueryString)dlsym( Library, "eglQueryString" ) : NULL;
+	FChooseConfig ChooseConfig = Library ? (FChooseConfig)dlsym( Library, "eglChooseConfig" ) : NULL;
+	EGLDisplay Display = GetDisplay ? GetDisplay( EGL_DEFAULT_DISPLAY ) : EGL_NO_DISPLAY;
+	EGLint Major = 0, Minor = 0;
+	if( !QueryString || !ChooseConfig || Display == EGL_NO_DISPLAY || !Initialize( Display, &Major, &Minor ) )
+	{
+		OutWhy = TEXT("no EGL display");
+		return FALSE;
+	}
+	const char* Extensions = QueryString( Display, EGL_EXTENSIONS );
+	const UBOOL bFloat = Output == HDRO_scRGB;
+	const char* ColorSpace = bFloat ? "EGL_EXT_gl_colorspace_scrgb_linear" : "EGL_EXT_gl_colorspace_bt2020_pq";
+	if( !bForce && (!Extensions || !strstr( Extensions, ColorSpace )) )
+	{
+		OutWhy = FString::Printf( TEXT("EGL has no %s"), ANSI_TO_TCHAR(ColorSpace) );
+		return FALSE;
+	}
+	if( bFloat && (!Extensions || !strstr( Extensions, "EGL_EXT_pixel_format_float" )) )
+	{
+		OutWhy = TEXT("EGL has no EGL_EXT_pixel_format_float");
+		return FALSE;
+	}
+	EGLint Attributes[] =
+	{
+		EGL_RED_SIZE, bFloat ? 16 : 10, EGL_GREEN_SIZE, bFloat ? 16 : 10, EGL_BLUE_SIZE, bFloat ? 16 : 10,
+		EGL_ALPHA_SIZE, bFloat ? 16 : 2,
+		EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT_KHR, EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+		bFloat ? EGL_COLOR_COMPONENT_TYPE_EXT : EGL_NONE, EGL_COLOR_COMPONENT_TYPE_FLOAT_EXT,
+		EGL_NONE
+	};
+	EGLConfig Config = NULL;
+	EGLint NumConfigs = 0;
+	if( !ChooseConfig( Display, Attributes, &Config, 1, &NumConfigs ) || NumConfigs < 1 )
+	{
+		OutWhy = bFloat ? TEXT("EGL has no half float window config") : TEXT("EGL has no ten bit window config");
+		return FALSE;
+	}
+	return TRUE;
+}
+
+typedef int32_t (*FSetBuffersDataSpace)( ANativeWindow*, int32_t );
+typedef int (*FSetBuffersSmpte2086)( ANativeWindow*, const AHdrMetadata_smpte2086* );
+typedef int (*FSetBuffersCta8613)( ANativeWindow*, const AHdrMetadata_cta861_3* );
+
+/** A function of Android's window library, looked up: the app runs on Android versions that lack some. */
+static void* AndroidWindowFunction( const char* Name )
+{
+	static void* Library = NULL;
+	if( !Library )
+	{
+		Library = dlopen( "libnativewindow.so", RTLD_NOW | RTLD_LOCAL );
+		if( !Library )
+		{
+			Library = dlopen( "libandroid.so", RTLD_NOW | RTLD_LOCAL );
+		}
+	}
+	return Library ? dlsym( Library, Name ) : NULL;
+}
+
+void FOpenGLDynamicRHI::UpdateAndroidHDRWindow(SDL_Window* Window)
+{
+	SDL_SysWMinfo Info;
+	SDL_VERSION(&Info.version);
+	if( !Window || !SDL_GetWindowWMInfo(Window,&Info) || !Info.info.android.window )
+	{
+		return;
+	}
+	const FHDRSettings& Settings = HDRGetSettings();
+	if( Info.info.android.window == HDRAndroidSurface && Settings.MaxBrightness == HDRAndroidPeak )
+	{
+		return;
+	}
+	ANativeWindow* Surface = Info.info.android.window;
+	const UBOOL bNewSurface = Surface != HDRAndroidSurface;
+	HDRAndroidSurface = Surface;
+	HDRAndroidPeak = Settings.MaxBrightness;
+	static FSetBuffersDataSpace SetDataSpace = (FSetBuffersDataSpace)AndroidWindowFunction( "ANativeWindow_setBuffersDataSpace" );
+	static FSetBuffersSmpte2086 SetSmpte2086 = (FSetBuffersSmpte2086)AndroidWindowFunction( "ANativeWindow_setBuffersSmpte2086Metadata" );
+	static FSetBuffersCta8613 SetCta8613 = (FSetBuffersCta8613)AndroidWindowFunction( "ANativeWindow_setBuffersCta8613Metadata" );
+	const EHDROutput Output = HDRGetOutput();
+	const int32_t DataSpace = Output == HDRO_scRGB ? ADATASPACE_SCRGB_LINEAR : ADATASPACE_BT2020_PQ;
+	const INT DataSpaceResult = SetDataSpace ? SetDataSpace( Surface, DataSpace ) : -1;
+	// The frame's colours are BT.709's inside the container, white D65; nothing in it is brighter than the peak
+	// (the Vulkan presenter tells a display the same).
+	INT MetadataResult = -1;
+	if( Output == HDRO_HDR10 && DataSpaceResult == 0 && SetSmpte2086 && SetCta8613 )
+	{
+		AHdrMetadata_smpte2086 Mastering;
+		Mastering.displayPrimaryRed.x = 0.708f;		Mastering.displayPrimaryRed.y = 0.292f;
+		Mastering.displayPrimaryGreen.x = 0.170f;	Mastering.displayPrimaryGreen.y = 0.797f;
+		Mastering.displayPrimaryBlue.x = 0.131f;	Mastering.displayPrimaryBlue.y = 0.046f;
+		Mastering.whitePoint.x = 0.3127f;			Mastering.whitePoint.y = 0.3290f;
+		Mastering.maxLuminance = Max(Settings.MaxBrightness,Settings.PaperWhite);
+		Mastering.minLuminance = 0.001f;
+		AHdrMetadata_cta861_3 Content;
+		Content.maxContentLightLevel = Mastering.maxLuminance;
+		Content.maxFrameAverageLightLevel = Min(Settings.PaperWhite,Mastering.maxLuminance);
+		MetadataResult = SetSmpte2086( Surface, &Mastering );
+		if( MetadataResult == 0 )
+		{
+			MetadataResult = SetCta8613( Surface, &Content );
+		}
+	}
+	if( bNewSurface )
+	{
+		const FString DataSpaceText = DataSpaceResult == 0 ? FString(TEXT("set"))
+			: SetDataSpace ? FString::Printf(TEXT("refused (%i)"),DataSpaceResult) : FString(TEXT("this Android has no ANativeWindow_setBuffersDataSpace (before Android 9)"));
+		const FString MetadataText = Output != HDRO_HDR10 ? FString(TEXT("none for scRGB")) : DataSpaceResult != 0 ? FString(TEXT("not told"))
+			: (!SetSmpte2086 || !SetCta8613) ? FString(TEXT("not told (before Android 10)")) : MetadataResult == 0 ? FString(TEXT("told")) : FString::Printf(TEXT("refused (%i)"),MetadataResult);
+		debugf(NAME_Init,TEXT("HDR: the window's surface takes %s (dataspace %i: %s; light levels: %s)"),
+			Output == HDRO_scRGB ? TEXT("scRGB") : TEXT("BT.2020 PQ"), (INT)DataSpace, *DataSpaceText, *MetadataText);
+	}
+	if( DataSpaceResult != 0 )
+	{
+		// (an HDR frame shown as the colours it holds up to paper white, rather than its codes read as SDR colours)
+		HDRSetOutput( HDRO_Preview, TEXT("Android refused the window's HDR dataspace: the display takes none") );
+		debugf(NAME_Init,TEXT("HDR: Android refused the window's HDR dataspace: the frame is shown cut off at paper white"));
+	}
+}
 #endif
 
 void FOpenGLDynamicRHI::InitHDROutput()
@@ -114,6 +325,56 @@ void FOpenGLDynamicRHI::InitHDROutput()
 		else
 		{
 			HDRSetOutput( HDRO_ExtendedSRGB, TEXT("the page's canvas, WebGL's HDR drawing buffer") );
+		}
+#elif PLATFORM_ANDROID
+		// The window's own surface, as Android composes HDR video: HDR10 where the display is an HDR10 one, else
+		// scRGB if asked for. (-HDRFORCE: whatever the display and EGL say of the colour spaces.)
+		const UBOOL bForce = ParseParam(appCmdLine(),TEXT("HDRFORCE"));
+		FLOAT PeakNits = 0.0f;
+		const UBOOL bDisplayHDR10 = AndroidDisplayTakesHDR10( PeakNits );
+		FString WhyNotHDR10, WhyNotScRGB;
+		UBOOL bHDR10 = FALSE, bScRGB = FALSE;
+		if( Settings.Output != HDRW_scRGB )
+		{
+			if( !bDisplayHDR10 && !bForce )
+			{
+				WhyNotHDR10 = TEXT("Android calls the display no HDR10 one");
+			}
+			else
+			{
+				bHDR10 = AndroidEGLTakes( HDRO_HDR10, bForce, WhyNotHDR10 );
+			}
+		}
+		if( !bHDR10 && Settings.Output != HDRW_HDR10 )
+		{
+			bScRGB = (bDisplayHDR10 || bForce) && AndroidEGLTakes( HDRO_scRGB, bForce, WhyNotScRGB );
+			if( !bDisplayHDR10 && !bForce )
+			{
+				WhyNotScRGB = TEXT("Android calls the display no HDR one");
+			}
+		}
+		debugf(NAME_Init,TEXT("HDR: the display %s HDR10 (peak %.0f nits, as Android gives it)"),bDisplayHDR10 ? TEXT("takes") : TEXT("does not take"),PeakNits);
+		if( bHDR10 )
+		{
+			HDRAndroidSurfaceBits = 10;
+			HDRSetOutput( HDRO_HDR10, TEXT("the window's ten bit surface, dataspace BT.2020 PQ") );
+		}
+		else if( bScRGB )
+		{
+			HDRAndroidSurfaceBits = 16;
+			HDRSetOutput( HDRO_scRGB, TEXT("the window's half float surface, dataspace scRGB") );
+		}
+		else if( bForce && Settings.Output != HDRW_scRGB )
+		{
+			// (for trying the path where EGL has no ten bit config, an emulator's: PQ in eight bits bands)
+			HDRAndroidSurfaceBits = 8;
+			HDRSetOutput( HDRO_HDR10, *FString::Printf(TEXT("the window's eight bit surface, dataspace BT.2020 PQ (-HDRFORCE; %s)"),*WhyNotHDR10) );
+		}
+		else
+		{
+			const FString Why = WhyNotHDR10.Len() && WhyNotScRGB.Len() ? FString::Printf(TEXT("HDR10: %s; scRGB: %s"),*WhyNotHDR10,*WhyNotScRGB)
+				: WhyNotHDR10.Len() ? WhyNotHDR10 : WhyNotScRGB;
+			HDRSetOutput( HDRO_None, *Why );
 		}
 #else
 		HDRSetOutput( HDRO_None, TEXT("this build has no way to show an HDR frame") );
