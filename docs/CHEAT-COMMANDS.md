@@ -1,7 +1,7 @@
 # Test switches and position commands
 
 Names and formats are the same as in the other engines of the frontend (engine-uc2 and its siblings), so one
-harness drives them all.
+harness drives them all. `AFTER` is this engine's own.
 
 ## `-ini:<File>:[<Section>]:<Key>=<Value>`
 
@@ -49,6 +49,23 @@ Console commands (the console, a key binding, an exec file given with `-exec=`).
   refuse unless `[Engine.GameEngine] AllowNetCheats=True` (a harness sets it with `-ini:`; never in a shipped ini).
 - Retail's exe has neither. Its equivalent is the script cheat `BugItGo <x> <y> <z> <pitch> <yaw> <roll>` (note the
   order), which this engine runs too: an A/B against retail pins the view with `BugItGo`.
+
+## `AFTER <seconds> <command>`
+
+Runs the command as the first local player once the world's game time has gone on that many seconds. An exec file
+runs before the player's pawn exists, so commands that need it are given this way:
+
+```
+God
+AFTER 0.5 TELEPORT 1408 1536 -752.8 37052 0
+AFTER 0.8 AllWeapons
+AFTER 1.0 SwitchWeapon 5
+AFTER 2.2 StartAltFire
+```
+
+Each command is checked when it runs, as if typed then. Game time stops while the game is paused; with
+`-benchmark` it advances 1/30 s a frame, so the commands land on the same frames every run. The log has
+`Cheat: AFTER <time>: <command>` when one is given and `Cheat: AFTER runs <command>` when it runs.
 
 ## Bots
 

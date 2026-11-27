@@ -1,7 +1,7 @@
 /*=============================================================================
-	UT3Cheats.cpp: the position commands TELEPORT and WHEREAMI.
-	docs/CHEAT-COMMANDS.md is the reference; names and format are those of the
-	other engines of the frontend.
+	UT3Cheats.cpp: the position commands TELEPORT and WHEREAMI, and AFTER.
+	docs/CHEAT-COMMANDS.md is the reference; names and format of the position
+	commands are those of the other engines of the frontend.
 
 	  WHEREAMI                         the local player's position and view:
 	                                   "<x> <y> <z> <yaw> <pitch>" (x y z: world units, one
@@ -18,6 +18,12 @@
 	Allowed for the local player of a standalone game and of a listen server. A network
 	client and a dedicated server refuse, unless [Engine.GameEngine] AllowNetCheats=True
 	(test harnesses set it with -ini:; it is never in a shipped ini).
+
+	  AFTER <seconds> <command>        runs the command as the first local player once the
+	                                   world's game time has gone on that many seconds: an
+	                                   exec file's commands that need the player's pawn, which
+	                                   spawns after the file has run. Each command is checked
+	                                   as if typed then.
 =============================================================================*/
 
 #include "EnginePrivate.h"
@@ -50,6 +56,40 @@ static UBOOL CheatsAllowed( const TCHAR* Command, FOutputDevice& Ar )
 	return FALSE;
 }
 
+/** A command given with AFTER and the world time it runs at, in the order given. */
+struct FAfterCommand
+{
+	FLOAT	Time;
+	FString	Command;
+};
+static TArray<FAfterCommand> GAfterCommands;
+
+/** Runs the AFTER commands whose time has come; called once a frame, after the world's tick. */
+void UT3CheatTick()
+{
+	if( GAfterCommands.Num() == 0 || !GWorld )
+	{
+		return;
+	}
+	const FLOAT Now = GWorld->GetTimeSeconds();
+	UGameEngine* Engine = Cast<UGameEngine>(GEngine);
+	for( INT Index = 0; Index < GAfterCommands.Num(); )
+	{
+		if( GAfterCommands(Index).Time > Now )
+		{
+			Index++;
+			continue;
+		}
+		const FString Command = GAfterCommands(Index).Command;
+		GAfterCommands.Remove( Index );
+		if( Engine && Engine->GamePlayers.Num() && Engine->GamePlayers(0) )
+		{
+			debugf( NAME_Log, TEXT("Cheat: AFTER runs %s"), *Command );
+			Engine->GamePlayers(0)->Exec( *Command, *GLog );
+		}
+	}
+}
+
 static FString DescribePosition( APlayerController* PC )
 {
 	const AActor* Body = PC->Pawn ? (AActor*)PC->Pawn : (AActor*)PC;
@@ -70,6 +110,28 @@ static FString DescribePosition( APlayerController* PC )
 UBOOL UT3CheatExec( APlayerController* PC, const TCHAR* Cmd, FOutputDevice& Ar )
 {
 	const TCHAR* Str = Cmd;
+	if( ParseCommand( &Str, TEXT("AFTER") ) )
+	{
+		FString Seconds;
+		if( !ParseToken( Str, Seconds, FALSE ) )
+		{
+			Seconds = TEXT("");
+		}
+		while( *Str == ' ' || *Str == '\t' )
+		{
+			Str++;
+		}
+		if( Seconds.Len() == 0 || *Str == 0 || !GWorld )
+		{
+			CheatLog( Ar, TEXT("AFTER failed: usage AFTER <seconds> <command>, in a game") );
+			return TRUE;
+		}
+		FAfterCommand* Entry = new(GAfterCommands) FAfterCommand;
+		Entry->Time = GWorld->GetTimeSeconds() + appAtof( *Seconds );
+		Entry->Command = Str;
+		CheatLog( Ar, *FString::Printf( TEXT("AFTER %.2f: %s"), Entry->Time, Str ) );
+		return TRUE;
+	}
 	if( ParseCommand( &Str, TEXT("WHEREAMI") ) )
 	{
 		if( !CheatsAllowed( TEXT("WHEREAMI"), Ar ) )

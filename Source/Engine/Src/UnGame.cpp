@@ -380,6 +380,9 @@ IMPLEMENT_COMPARE_POINTER( UStaticMesh, UnGame, { return B->GetResourceSize() - 
 //
 extern void UT3PhysTestTick();
 
+// Commands given with AFTER whose time has come (UT3Cheats.cpp).
+extern void UT3CheatTick();
+
 // The frame rate in the log (UnFpsLog.cpp).
 extern void FpsLogTick();
 extern UBOOL FpsLogExec( const TCHAR* Cmd, FOutputDevice& Ar );
@@ -2933,6 +2936,7 @@ void UGameEngine::Tick( FLOAT DeltaSeconds )
 
 	GWorld->Tick( LEVELTICK_All, DeltaSeconds );
 	UNCLOCK_CYCLES(GameCycles);
+	UT3CheatTick();
 
 	// Issue cause event after first tick to provide a chance for the game to spawn the player and such.
 	if( bInitialTick )
