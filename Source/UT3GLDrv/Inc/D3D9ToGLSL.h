@@ -114,9 +114,10 @@ bool D3D9ToGLSL_Translate( const unsigned int* Tokens, int NumTokens, FD3D9ToGLS
  * Names shared by the two stages of a program: uniform arrays "vc" and "pc" (the float constant registers of the
  * vertex and the pixel shader), samplers "ps0" to "ps15", varyings "vTC0" to "vTC7", "vCol0", "vCol1", vertex
  * attributes "in_<location>", the vertex shader's "u_posfix" (xy: half a pixel of the viewport in clip units,
- * which puts pixel centres where Direct3D 9 has them), and the pixel shader's "u_alphatest" (x: reference alpha,
- * y: 0 for no alpha test, else 1 less, 2 less or equal, 3 greater, 4 greater or equal, 5 equal, 6 not equal,
- * 7 never: the pixel is dropped unless its alpha compares so with the reference).
+ * which puts pixel centres where Direct3D 9 has them; zw: how each attribute is stored, D3D9ToGLSL_AttribText),
+ * and the pixel shader's "u_alphatest" (x: reference alpha, y: 0 for no alpha test, else 1 less, 2 less or equal,
+ * 3 greater, 4 greater or equal, 5 equal, 6 not equal, 7 never: the pixel is dropped unless its alpha compares so
+ * with the reference).
  *
  * @param	Shader				the translated shader
  * @param	LinkedVaryingMask	a vertex shader declares these varying slots too (the ones its pixel shader reads)
@@ -124,5 +125,26 @@ bool D3D9ToGLSL_Translate( const unsigned int* Tokens, int NumTokens, FD3D9ToGLS
  * @param	OutSource			the source
  */
 void D3D9ToGLSL_Assemble( const FD3D9ToGLSLShader& Shader, unsigned int LinkedVaryingMask, bool bES, FGLSLText& OutSource );
+
+/**
+ * How a vertex attribute is stored, two bits per attribute location: bit 0 in u_posfix.z, bit 1 in u_posfix.w (bit n
+ * of each for location n). Integer data reaches the shader normalized, a format every graphics API reads as it is,
+ * and the shader turns it back into the integers Direct3D 9 gives.
+ */
+enum
+{
+	GLSL_ATTRIB_STORED_AsRead		= 0,
+	GLSL_ATTRIB_STORED_Bytes		= 1,	// four 8-bit integers, normalized
+	GLSL_ATTRIB_STORED_Shorts		= 2,	// two signed 16-bit integers, normalized as unsigned
+	GLSL_ATTRIB_STORED_BlueFirst	= 3,	// a colour stored blue first (OpenGL ES)
+};
+
+/**
+ * GLSL (every dialect) that reads an attribute as Direct3D 9 gives it, after u_posfix is declared: ut3_attrib(raw,
+ * bit) for every kind, ut3_ints(raw, bit) for the integers alone (float, vec2, vec3 and vec4); bit is 2^-location,
+ * written by D3D9ToGLSL_AttribBit.
+ */
+extern const char D3D9ToGLSL_AttribText[];
+void D3D9ToGLSL_AttribBit( int Location, char* Buffer, int Size );
 
 #endif

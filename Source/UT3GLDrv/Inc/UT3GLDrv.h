@@ -180,7 +180,7 @@ extern void OpenGLTranscodeFinishSome(DOUBLE BudgetSeconds);
  * web's renderer on a desktop). What that takes away, and what stands in:
  * - no reading of textures back: every level that is filled is also kept in memory, for read locks;
  * - no BGRA: 8-bit colour textures are uploaded with red and blue swapped, vertex colours are swapped by the vertex
- *   shader (u_posfix.z says which attributes), read-back swaps after reading;
+ *   shader (u_posfix.zw says which attributes), read-back swaps after reading;
  * - no polygon mode (wireframe), no sample counts from occlusion queries (any sample, or none);
  * - glDepthRangef and glClearDepthf.
  */
@@ -310,6 +310,8 @@ public:
 	TArray<FOpenGLVertexElement> Elements;
 	/** GOpenGLES: the attribute locations whose data is stored blue first, one bit each, for the vertex shader to swap. */
 	DWORD SwapRedBlueMask;
+	/** How each attribute location's data is stored (GLSL_ATTRIB_STORED_*): its bit 0 in [0], its bit 1 in [1], for u_posfix.zw. */
+	DWORD StoredBits[2];
 	/** The streams the elements read, in the order they first appear (more than MAX_USED_STREAMS: NumUsedStreams is -1). */
 	INT NumUsedStreams;
 	BYTE UsedStreams[MAX_USED_STREAMS];
@@ -605,10 +607,15 @@ struct FOpenGLProgram
 	/** A program whose compiling and linking were asked for ahead of use and not looked at since, and the vertex shader object it was made from. */
 	GLuint	PendingProgram;
 	GLuint	PendingVertexObject;
-	/** The pending program was asked for by a draw (not ahead of use), then; and the frame it was last asked about. */
+	/** The pending program was asked for by a draw (not ahead of use), then. */
 	UBOOL	bPendingFromDraw;
 	DOUBLE	PendingStartTime;
-	QWORD	PendingAskedFrame;
+	/** A draw wants the pending program (it is in WantedPrograms), since then; the driver said it is complete. */
+	UBOOL	bPendingWanted;
+	DOUBLE	PendingWantedTime;
+	UBOOL	bPendingComplete;
+	/** How long the questions about the pending program waited for the driver. */
+	DOUBLE	PendingWaitSeconds;
 	GLint	VertexConstantsLocation;
 	GLint	PixelConstantsLocation;
 	GLint	PosFixLocation;
@@ -910,6 +917,14 @@ protected:
 	/** The driver compiles and links on threads of its own and says without waiting whether a program is ready. */
 	UBOOL bParallelShaderCompile;
 	/**
+	 * The pending programs draws want, asked about in turn, one question a frame in all: in a page each question waits
+	 * for the browser's GPU process, which may be busy compiling.
+	 */
+	TArray<FOpenGLProgram*> WantedPrograms;
+	INT NextWantedProgram;
+	UINT WantedProgramsAskedFrame;
+	void AskAboutWantedPrograms();
+	/**
 	 * In a page: a fence behind each of the last frames handed over, oldest first, and how many of them the card may
 	 * still be working on when the next frame starts (0: frames are not held back).
 	 */
@@ -936,7 +951,7 @@ protected:
 	INT NumProgramsCompiled;
 	INT NumProgramsFromBinaries;
 	INT NumProgramsLinkedAhead;
-	/** Frames ended (EndDrawingViewport): a program still being linked is asked about once each. Not the game's
+	/** Frames ended (EndDrawingViewport): one program still being linked is asked about in each. Not the game's
 	    frame count, which stands still while the game thread waits (a movie plays meanwhile). */
 	UINT NumEndedFrames;
 	DOUBLE ProgramCompileSeconds;
