@@ -898,7 +898,8 @@ static TMap<FString, FPackageImportReads> GPackageImportReads;
  * Whether loading a package reads only what is on the device: its file and, for each object it imports that is not in
  * memory (a load looks there first), the package that object is in, the same way. An import whose outer is an export
  * of the file (a seekfree file's forced exports) is read from the file itself. A file that is not here is asked for in
- * the background (a page).
+ * the background (a page). A package the async loader is still making, whose imports were not read before, is not
+ * here until that load is done.
  */
 static UBOOL IsPackageClosureHere( const FString& PackageName, TArray<FString>& Seen )
 {
@@ -927,6 +928,11 @@ static UBOOL IsPackageClosureHere( const FString& PackageName, TArray<FString>& 
 		// The file is here: its linker (made as the async loader makes one) names what a load of it imports
 		if( Package == NULL )
 		{
+			// FindObject does not see a package the async loader is making, and making it here would replace it
+			if( UObject::IsBeingAsyncLoaded( UPackage::StaticClass(), NULL, FName(*PackageName) ) )
+			{
+				return FALSE;
+			}
 			Package = UObject::CreatePackage( NULL, *PackageName );
 		}
 		ULinkerLoad* Linker = ULinkerLoad::CreateLinker( Package, *Filename, (GIsGame && !GIsEditor) ? (LOAD_SeekFree | LOAD_NoVerify) : LOAD_None );

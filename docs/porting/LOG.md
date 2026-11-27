@@ -2755,3 +2755,23 @@ queries (`getProgramParameter`) or behind a full command buffer (`uniform4fv`).
 Not settled: what the Surface does now (this machine's Vulkan has the scaled formats, so the stall never showed
 here). ANGLE also compiles a pixel shader per output layout (`getPixelExecutableForCachedOutputLayout`), and the
 renderer's depth-only framebuffers (`DrawBuffers(GL_NONE)`) are not the layout a program is linked for.
+
+## A family check met a package the async loader was making
+
+A net guest on a page stopped at `check(!Obj->HasAnyFlags(RF_Unreachable|RF_AsyncLoading))` in
+`StaticAllocateObject`, from `CreatePackage` in `IsPackageClosureHere` (`ut3 net`, `two-instances`, now and then).
+
+- The server sends a guest the packages it loads that are not `ServerSideOnly` (`USES`). Retail's characters are
+  flagged; the mods' are not (the completion callback says so for each). The guest's `VerifyPackageInfo` loads such
+  a package async once its own loader rests, which is when its game starts the next character family as well.
+- The async loader marks what it makes `RF_AsyncLoading` until that package is done, and `FindObject` does not see
+  such objects. A family check that came after the loader had made the package object found nothing and made the
+  package again, and the allocator refused to replace an object being loaded. A diagnostic build logged the object:
+  the package itself, `RF_AsyncLoading` and not unreachable. Garbage collection takes no part: `CollectGarbage`
+  takes every unreachable object out of the hash as it marks it.
+- The check now counts such a package, whose imports it has not read, as not here (`UObject::IsBeingAsyncLoaded`):
+  the family waits as for a file still arriving, and the waiter asks again until that load is done, which clears
+  the flag. During a match's first characters that family's players get the default character, as for a file
+  still arriving.
+- Only a page runs the check (`GBackgroundFileHook`). In a single-player game every family check comes before its
+  packages' own loads and reads their imports first, so it never meets one of them being made.

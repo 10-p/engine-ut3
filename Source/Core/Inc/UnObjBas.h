@@ -1460,6 +1460,8 @@ public:
 
 	/** Whether a package queued for async loading waits for its file to arrive (appAsyncLoadingWaitsForFiles). */
 	static UBOOL IsAsyncLoadingWaitingForFiles();
+	/** Whether the async loader is making this object, which FindObject does not see until its load is done. */
+	static UBOOL IsBeingAsyncLoaded( UClass* Class, UObject* InOuter, FName InName );
 	/**
 	 * Serializes a bit of data each frame with a soft time limit. The function is designed to be able
 	 * to fully load a package in a single pass given sufficient time.

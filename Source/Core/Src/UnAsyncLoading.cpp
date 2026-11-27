@@ -280,6 +280,13 @@ UBOOL UObject::IsAsyncLoadingWaitingForFiles()
 	return FALSE;
 }
 
+UBOOL UObject::IsBeingAsyncLoaded( UClass* Class, UObject* InOuter, FName InName )
+{
+	// The objects the loader makes keep RF_AsyncLoading until the package that made them is done (FinishObjects)
+	const UObject* Object = StaticFindObjectFastInternal( Class, InOuter, InName, FALSE, FALSE, RF_Unreachable );
+	return Object != NULL && Object->HasAnyFlags(RF_AsyncLoading);
+}
+
 UBOOL FAsyncPackage::CreateLinker()
 {
 	// A package whose file is still on its way is not opened in a time slice: the game goes on and the load with
