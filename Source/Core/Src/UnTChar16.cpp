@@ -265,26 +265,29 @@ double tc16tod( const char16_t* String, char16_t** End )
 	Formatted output.
 -----------------------------------------------------------------------------*/
 
-/** Collects formatted characters; counts all of them and stores those that fit. */
+/** Collects formatted characters into Dest until Count of them are there. */
 struct FTChar16Output
 {
 	char16_t*	Dest;
 	size_t		Count;
 	size_t		Written;
 
+	bool IsFull() const
+	{
+		return Written >= Count;
+	}
 	void Put( char16_t Ch )
 	{
 		if( Written < Count )
 		{
-			Dest[Written] = Ch;
+			Dest[Written++] = Ch;
 		}
-		Written++;
 	}
 	void Pad( int Num, char16_t Ch )
 	{
-		for( ; Num > 0; Num-- )
+		for( ; Num > 0 && Written < Count; Num-- )
 		{
-			Put( Ch );
+			Dest[Written++] = Ch;
 		}
 	}
 };
@@ -293,7 +296,8 @@ int tc16vsnprintf( char16_t* Dest, size_t Count, const char16_t* Format, va_list
 {
 	FTChar16Output Out = { Dest, Count, 0 };
 
-	for( const char16_t* Fmt = Format; *Fmt; Fmt++ )
+	// (a full Dest means -1 whatever follows, so the formatting stops there)
+	for( const char16_t* Fmt = Format; *Fmt && !Out.IsFull(); Fmt++ )
 	{
 		if( *Fmt != '%' )
 		{
@@ -433,12 +437,16 @@ int tc16vsnprintf( char16_t* Dest, size_t Count, const char16_t* Format, va_list
 		{
 			// %s and %ls are TCHAR strings; %S and %hs are char strings
 			const bool bNarrow = (Conversion == 'S' && !bLong) || (Conversion == 's' && bShort);
+			// (read no further than fills Dest or the width: past that the length changes nothing written)
+			size_t Limit = Out.Count - Out.Written;
+			if( Width > 0 && (size_t)Width > Limit ) { Limit = Width; }
+			if( Precision >= 0 && (size_t)Precision < Limit ) { Limit = Precision; }
 			int Len = 0;
 			if( bNarrow )
 			{
 				const char* String = va_arg( Args, const char* );
 				if( !String ) { String = "(null)"; }
-				for( ; String[Len] && (Precision < 0 || Len < Precision); Len++ ) {}
+				for( ; String[Len] && (size_t)Len < Limit; Len++ ) {}
 				if( !bLeft ) { Out.Pad( Width - Len, ' ' ); }
 				for( int Index = 0; Index < Len; Index++ ) { Out.Put( (unsigned char)String[Index] ); }
 			}
@@ -446,7 +454,7 @@ int tc16vsnprintf( char16_t* Dest, size_t Count, const char16_t* Format, va_list
 			{
 				const char16_t* String = va_arg( Args, const char16_t* );
 				if( !String ) { String = u"(null)"; }
-				for( ; String[Len] && (Precision < 0 || Len < Precision); Len++ ) {}
+				for( ; String[Len] && (size_t)Len < Limit; Len++ ) {}
 				if( !bLeft ) { Out.Pad( Width - Len, ' ' ); }
 				for( int Index = 0; Index < Len; Index++ ) { Out.Put( String[Index] ); }
 			}
