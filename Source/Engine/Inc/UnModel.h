@@ -442,6 +442,12 @@ class UModel : public UObject
 	 */
 	UBOOL IsNodeBBIntersectingBox( const FBspNode& Node, const FBox& Box ) const;
 
+	/**
+	 * A world box outside which a zero-extent PointCheck with OwnerLocalToWorld finds nothing inside, for points
+	 * within HALF_WORLD_MAX on every axis; IsValid 0 when there is none.
+	 */
+	FBox GetPointCheckInsideBox( const FMatrix& OwnerLocalToWorld ) const;
+
 	friend class UWorld;
 	friend class UBrushComponent;
 	friend class UStaticMeshComponent;

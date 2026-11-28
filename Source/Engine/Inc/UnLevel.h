@@ -683,3 +683,7 @@ class ULevel : public ULevelBase
 	void ResetNavList();
 };
 
+/** While ULevel::RouteBeginPlay sets volumes: its list of volumes and a world box for each (IsValid 0: none). */
+extern const TArray<class AVolume*>*	GRouteBeginPlayVolumes;
+extern const FBox*						GRouteBeginPlayVolumeBoxes;
+
