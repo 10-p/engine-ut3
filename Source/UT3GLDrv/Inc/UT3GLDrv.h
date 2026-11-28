@@ -372,6 +372,21 @@ struct FOpenGLVertexArrayKeyFuncs : BaseKeyFuncs<FOpenGLVertexArray*,FOpenGLVert
 	}
 };
 
+/** What a vertex declaration is made from: each element's fields, three words an element. */
+struct FOpenGLVertexDeclarationKey
+{
+	TArray<DWORD> Fields;
+	DWORD Hash;
+
+	FOpenGLVertexDeclarationKey() : Hash(0) {}
+	explicit FOpenGLVertexDeclarationKey(const FVertexDeclarationElementList& Elements);
+	UBOOL operator==(const FOpenGLVertexDeclarationKey& Other) const;
+	friend DWORD GetTypeHash(const FOpenGLVertexDeclarationKey& Key)
+	{
+		return Key.Hash;
+	}
+};
+
 /** A vertex or index buffer. */
 class FOpenGLBufferBase : public FRefCountedObject
 {
@@ -840,6 +855,8 @@ protected:
 	 */
 	GLuint VertexArray;
 	TSet<FOpenGLVertexArray*,FOpenGLVertexArrayKeyFuncs> VertexArrays;
+	/** The vertex declarations made, by their elements: one asked for again is the same, as in D3D9Drv's cache. */
+	TMap<FOpenGLVertexDeclarationKey,TRefCountPtr<FOpenGLVertexDeclaration> > VertexDeclarations;
 	/** The object of VertexArrays that is bound (NULL: VertexArray is). */
 	FOpenGLVertexArray* CurrentVertexArray;
 	/** Changes when an index buffer is deleted: what an object remembers as bound may be another buffer by then. */
