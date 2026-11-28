@@ -2775,3 +2775,84 @@ A net guest on a page stopped at `check(!Obj->HasAnyFlags(RF_Unreachable|RF_Asyn
   still arriving.
 - Only a page runs the check (`GBackgroundFileHook`). In a single-player game every family check comes before its
   packages' own loads and reads their imports first, so it never meets one of them being made.
+
+## Material compiles in a page: the UTF-16 printf's retries
+
+A trace of a match on a Surface laptop put most of the time of the material compiles in play (the RuneStorm mod's
+gore and its characters' material instances, `UMaterial::CompileStaticPermutation`) in `tc16vsnprintf`, under the
+material translator's `AddCodeChunk` and `FString::Printf`.
+
+- `AddCodeChunk`, `FString::Printf`, `appSprintf` and the log format into a buffer and, while the result is -1, try
+  again with one twice the size (from 256 or 1024 characters). Our UTF-16 printf counted every character of the
+  result, past `Count` too, before it returned -1, so every attempt formatted the whole string. The translator writes
+  the code of the chunks a chunk uses into it, so a large material's chunks run to tens of thousands of characters.
+- It now stops once `Dest` is full (-1, the first `Count` characters, no terminator, as Visual C++'s `_vsnwprintf`)
+  and reads a `%s` argument no further than fills `Dest` or the width. Bytes and results are the same: 26,848
+  formats (every conversion, flag, width, precision and length the engine uses, `*` arguments, null strings, wide and
+  narrow strings up to 20,000 characters, 4,000 random mixtures) at every `Count` from 0 to the length + 3, 2.8
+  million calls, built for x86-64 and for wasm32, differ in no result and no character of the buffer or of a guard
+  band behind it. The one difference: a `%n` after the point where the buffer is full is no longer stored; no format
+  string of the engine has one.
+- A retry loop like `AddCodeChunk`'s, on an argument of 3,000 / 30,000 / 300,000 characters: 2.1 / 4.0 / 4.5 times
+  faster (wasm32 under Node). Stopping alone gives 1.4 to 1.7 times; reading `%s` only as far as needed the rest.
+- In the page (this machine; `CH_Cx_Gore`, `CH_DHGargoyle_Male` and `CH_Cx_Zombie` loaded from the front end by a
+  diagnostic command): the same 74 material compiles of 26 sources, each source with the same length and CRC, either
+  way. The characters formatted fell from 265 to 77 million (35,749 calls, 11,240 of them retried), the translation
+  of the materials the shader cache has from 473 to 232 ms, of the Zombie's main material (a source of 203,000
+  characters, 22 compiles) from 17 to 7 ms a compile.
+- The gore materials are small (sources of 11,000 to 13,000 characters): their translation is under a millisecond
+  either way, and their compiles (0.2 to 3.2 s each here) are vkd3d's HLSL compiler on four threads. A third of the
+  engine thread's time in them is waiting for those threads, most of it for the allocator's one lock
+  (`emscripten_builtin_malloc` and `free` under vkd3d's arrays, copy propagation and instruction lists).
+- In play (RR-Cx-CypressCoast, RoadRage with 8 bots, three runs each way, the families differing from run to run):
+  every material compiled both ways had the same sources (31 materials, 47 sources). A compile of a character's
+  material instance (`CompileStaticPermutation`) translated in 3.7 instead of 8.3 ms (`M_CH_Cx_Savior_MainBase`, 168
+  and 87 compiles), 6.2 instead of 11.3 ms (`M_CH_Gargoyle_Global`); in the runs with the same families (230
+  compiles) translation took 419 ms against 797 and 858, with 106 against 311 million characters formatted. The gore
+  materials took what they took before (`M_Cx_Gore_VisceraBase` 2.6 to 3.0 s in one frame, four others about 0.5 s
+  each): that is vkd3d.
+- Not settled: Epic's doubling from 256 still formats a chunk two to three times over (2.3 million characters for
+  the Zombie material's compile); formatting each chunk once would take about a third off a translation here.
+
+## Programs linked ahead: asked about and finished at a frame's start
+
+The Surface trace that followed the first-draw fixes still had frames of 0.9 to 1 s in which 18 or 19 programs linked
+ahead were finished together; each finishing waits twice for the browser's GPU process (the completion question, and
+the link status, which fetches the program's whole info), about 20 ms each while that process is busy, 1 ms idle.
+
+- The one question a frame came at a draw, and a program it found complete was finished at its next draw: programs
+  found complete while no draw wanted them (a menu's, an object out of view) were all finished in the frame that
+  drew them again, and every wait came mid-frame, behind the commands the frame had issued so far.
+- Now the question comes at the start of the frame's drawing (`BeginDrawingViewport`, `FinishWantedPrograms`), and a
+  program it finds complete is finished there at once: at most one question and one finishing a frame, both before
+  the frame's draws. A draw that wants a pending program only puts it on the list. The uniform locations come from
+  the info the link status fetched; no wait is left to drop.
+- One diagnostic build, four ways (a switch): A the code before (one question a frame at a draw, finished at the
+  next draw), B one question per wanted program per frame at its draw, finished there (A without the one question a
+  frame), C this, D C with questions and finishings at the frame's start until 3 ms are spent. RR-Cx-CypressCoast,
+  RoadRage with 8 bots, headless Chromium on ANGLE's Vulkan with parallel linking (Quadro P620), a fresh browser
+  profile and no driver shader cache each run, runs interleaved; the first 30 s of play (lateness over 65 s);
+  median of the runs (range):
+
+  | | A (3 runs) | B (3) | C (6) | D (3) |
+  |---|---|---|---|---|
+  | frames >= 100 ms / of them by finishing | 5 / 1 (3-5 / 0-2) | 5 / 2 (4-6 / 2-3) | 3.5 / 0 (3-10 / 0) | 3 / 0 (3-4 / 0) |
+  | worst frame / worst by finishing, ms | 659 / 265 | 992 / 286 | 633 / none | 640 / none |
+  | questions + finishings, ms in all | 427 (272-448) | 310 (265-378) | 255 (174-598) | 248 (205-269) |
+  | the most waited in one frame, ms | 106 (33-123) | 137 (104-178) | 20 (4-36) | 38 (7-42) |
+  | the most finishings in one frame | 41 (21-44) | 43 (27-50) | 1 | 6 (5-6) |
+  | lateness p50 / p90 / max, s | 2.9 / 10.0 / 11.3 | 0.3 / 8.7 / 8.7 | 1.8 / 3.5 / 3.8 | 0.9 / 1.5 / 1.6 |
+
+- Here every program linked while the level loaded was complete by the first frame (a probe asking all 2,517 of
+  them every two seconds found none pending at the first frame, 9 s after the level was up), so every program drawn
+  late was drawn after compiling had ended, in every arm: the lateness is the finishing queue's own. The worst
+  frames that are not finishing (0.4 to 5 s) are a gore material compiled in play or the match's start, in every
+  arm.
+- C is kept: no frame of it waited more than one question and one finishing (the most finishings in a frame: 1,
+  against 41 and 43), no frame of 100 ms or more came from finishing, less wait in all (255 ms against 427 and 310)
+  and the latest program 3.8 s late against 11.3 and 8.7. B finishes the programs drawn every frame sooner (median 0.3 s) by
+  asking each of them every frame: up to 50 questions and 50 finishings in a frame, which at the Surface's 20 ms is
+  a second.
+- Not settled: D, which needs more than one question a frame, halves C's lateness (0.9 / 1.5 s) for a frame cost of
+  the 3 ms budget plus one question and finishing over it; the most waited in a frame here was 42 ms. A choice for
+  the owner, who keeps one question a frame.
