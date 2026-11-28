@@ -1876,7 +1876,11 @@ void FArchiveAsync::Serialize( void* Data, INT Count )
 #if PS3 
 			PS3_SHUTDOWN_IF_EXIT_REQUESTED;
 #endif
-			appSleep(0);
+			// An inline read is done before Precache returns: the next call finds the data.
+			if( !GAsyncIOInline )
+			{
+				appSleep(0);
+			}
 		}
 
 		// There shouldn't be any outstanding read requests for the main buffer at this point.

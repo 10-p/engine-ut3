@@ -2806,3 +2806,16 @@ with its matrix and every plane made in world space again.
   loading level" 9.90 s becomes 7.32 s (each pair 2.37 to 2.64 s shorter), bringing the level up 4.03 s 1.58 s, the
   engine's thread 8.29 s of CPU 5.78. DM-Deck, two pairs: 3.00 s becomes 2.93 s. Smoothing was off in both
   (`bSmoothFrameRate` False).
+
+## No sleep between two asks of an inline read
+
+`FArchiveAsync::Serialize` asks `Precache` for the bytes it needs and sleeps between asks (`appSleep(0)`). In a page
+reads are inline (`GAsyncIOInline`): the read is done inside the first ask, which still answers FALSE, so each miss
+cost a sleep with the data already there: 707 in a load of RR-Cx-CypressCoast, none on the stock maps (their
+packages are compressed and read whole).
+
+- With inline reads the loop asks again at once; with an IO thread (the native builds) it sleeps as before.
+- A diagnostic build: 707 sleeps a CypressCoast load in main's, none with this. A sleep is about 0.13 ms on this
+  machine (0.09 s a load, within the loads of the section before); on Windows the browser's shortest wait is a
+  millisecond (`SleepConditionVariableSRW` under absl's waiter), about 0.8 s a load (inferred from the Surface's
+  trace: 0.82 s for 707).
