@@ -1203,6 +1203,9 @@ public:
 	/** AutoFOV (AutoFov.h): tan(drawn FOV / 2) over tan(the player's FOV / 2), 1 where nothing was widened. */
 	FLOAT AutoFovScale;
 
+	/** AutoFOV: the view whose fields of view go to the log with -UFRONTLOG (the first player's). */
+	UBOOL bAutoFovLog;
+
 	/** Whether the scene color is contained in the LDR surface */
 	UBOOL bUseLDRSceneColor;
 

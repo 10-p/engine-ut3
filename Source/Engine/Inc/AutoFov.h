@@ -21,9 +21,11 @@
 // own FOVAngle. A first-person weapon is drawn at a field of view of its own (UTSkeletalMeshComponent's FOV), and
 // its beams and socket effects at the world's: the view carries the factor its tangent was widened by
 // (FSceneView::AutoFovScale) and the weapon's is widened by the same, so the two stay as they are at the reference
-// aspect. A view whose aspect the camera
-// constrains (a cinematic with black bars) is left as its author framed it, and so is the view of a player
-// controller that widens its own field of view (OwnFovControllers, below).
+// aspect. The weapon's placement is the game's script's, wide-screen offset included, as in the sibling engines.
+// There is no WeaponScale (engine-ut2004's and engine-uc2's blend between the stock and the widened weapon): a
+// weapon widened less than the world leaves its beams and muzzle effects behind, as engine-u2 found. A view whose
+// aspect the camera constrains (a cinematic with black bars) is left as its author framed it, and so is the view of
+// a player controller that widens its own field of view (OwnFovControllers, below).
 //
 // Config, as in the sibling engines: [ufront.AutoFOV] of the engine ini, AutoFOV (0, 1 or 2), ReferenceAspect
 // (1.333333) and SplitClampToFullScreen (a split-screen view wider than the window gets the window's field of
@@ -48,6 +50,12 @@ enum EAutoFovMode
  * change (the first player's view only).
  */
 FLOAT ufrontEffectiveFov( FLOAT BaseFov, FLOAT SizeX, FLOAT SizeY, UBOOL bLog = FALSE, UClass* ControllerClass = NULL );
+
+/**
+ * With -UFRONTLOG, engine-uc2's "[AutoFOV] weapon viewport=WxH base=B drawFov=D" line whenever its inputs change:
+ * the field of view a first-person weapon asks for and the one it is drawn at. Any thread.
+ */
+void ufrontLogWeaponFov( INT SizeX, INT SizeY, FLOAT BaseFov, FLOAT DrawFov );
 
 /** [ufront.AutoFOV] SplitClampToFullScreen. */
 UBOOL ufrontAutoFovSplitClamp();

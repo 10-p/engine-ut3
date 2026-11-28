@@ -215,6 +215,28 @@ FLOAT ufrontEffectiveFov( FLOAT BaseFov, FLOAT SizeX, FLOAT SizeY, UBOOL bLog, U
 	return Effective;
 }
 
+void ufrontLogWeaponFov( INT SizeX, INT SizeY, FLOAT BaseFov, FLOAT DrawFov )
+{
+	// Called from the weapon's draw, on the rendering thread where there is one: the ini was read by then (the
+	// view's own field of view is worked out first), and lines from that thread are buffered by the log.
+	static INT		LastX		= -1;
+	static INT		LastY		= -1;
+	static FLOAT	LastBase	= -1.0f;
+	static FLOAT	LastDraw	= -1.0f;
+	if( !GAutoFovLog || !GAutoFovParsed || GAutoFovMode == AUTOFOV_Off )
+	{
+		return;
+	}
+	if( SizeX != LastX || SizeY != LastY || Abs(BaseFov - LastBase) > 0.5f || Abs(DrawFov - LastDraw) > 0.01f )
+	{
+		LastX    = SizeX;
+		LastY    = SizeY;
+		LastBase = BaseFov;
+		LastDraw = DrawFov;
+		debugf( TEXT("[AutoFOV] weapon viewport=%ix%i base=%f drawFov=%f"), SizeX, SizeY, BaseFov, DrawFov );
+	}
+}
+
 UBOOL ufrontAutoFovSplitClamp()
 {
 	if( !GAutoFovParsed )

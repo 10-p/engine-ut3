@@ -308,7 +308,9 @@ The window can be sized by its frame. `-inputtrace` logs every window, key and m
   controllers and their subclasses are left as the mod draws them. With `-UFRONTLOG` the `[AutoFOV]` line of such a
   view says so. A first-person weapon, drawn at a field of view of its own, is widened by the same factor as the
   world, so its beams and muzzle effects stay on it and it looks as at 4:3 (above 1.7:1 UT3's script moves and
-  tilts it for a wide screen, as retail does).
+  tilts it for a wide screen, as retail does); with `-UFRONTLOG` its line is `[AutoFOV] weapon viewport=WxH
+  base=B drawFov=D`, engine-uc2's. As in engine-u2 there is no `WeaponScale`: a gun widened less than the world
+  would leave its effects behind.
 - The player plays under the name the game starts with: `UTGame.ini [DefaultPlayer] Name`, or the `Name` option of
   the command line's URL. The local online subsystem (`OnlineSubsystemPC`, in GameSpy's place) gives that name as
   the player's nick, as retail's menus start a game under the login's nick, so the profile's settings keep it

@@ -3008,3 +3008,9 @@ quality: at 1000x600 the middle 800 columns equal the 800x600 frame (mean differ
 included). At 1600x600 the world matches as well, and the gun differs only by UT3's own wide-screen placement:
 above 1.7:1 `UTWeapon.SetPosition` moves and tilts the gun (`WideScreenOffsetScaling`, `WidescreenRotationOffset`),
 as retail does at 16:9. Beam and flashes stay on the barrel there too.
+
+The sibling engines agree with this. engine-ut2004 and engine-uc2 widen the gun with the world by default
+(`WeaponScale=1`) and leave its placement to the script. engine-u2, whose weapon effects are drawn with the world's
+field of view as UT3's are, keeps no `WeaponScale` at all: the blend left the muzzle flash where it was while the
+gun grew. So this engine has no `WeaponScale` either, and the wide-screen placement stays the script's. With
+`-UFRONTLOG` the first player's weapon has engine-uc2's line, `[AutoFOV] weapon viewport=WxH base=B drawFov=D`.

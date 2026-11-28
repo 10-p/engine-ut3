@@ -9,6 +9,7 @@
 #include "UTGameOnslaughtClasses.h"
 #include "UTGameAIClasses.h"
 #include "UnPath.h"
+#include "AutoFov.h"
 
 IMPLEMENT_CLASS(AUTWeapon);
 IMPLEMENT_CLASS(AUTWeaponShield);
@@ -225,6 +226,10 @@ public:
 			// Widened as AutoFOV widened the view, so that the mesh stays with the effects drawn at the world's
 			// field of view (beams, effects on its sockets) and with the effects of UTParticleSystemComponent.
 			const FLOAT HalfFOV = (View->AutoFovScale != 1.0f) ? appAtan(appTan(FOV * PI / 360.0f) * View->AutoFovScale) : FOV * PI / 360.0f;
+			if( View->bAutoFovLog )
+			{
+				ufrontLogWeaponFov( appTrunc(View->SizeX), appTrunc(View->SizeY), FOV, HalfFOV * 360.0f / PI );
+			}
 			const FMatrix LocalToView = LocalToWorld * View->ViewMatrix;
 			const FMatrix ViewToWarpedView =
 				FPerspectiveMatrix(HalfFOV, View->SizeX, View->SizeY, View->NearClippingDistance) *
