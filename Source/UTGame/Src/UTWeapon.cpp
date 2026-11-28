@@ -222,9 +222,12 @@ public:
 	{
 		if (FOV != 0.0f)
 		{
+			// Widened as AutoFOV widened the view, so that the mesh stays with the effects drawn at the world's
+			// field of view (beams, effects on its sockets) and with the effects of UTParticleSystemComponent.
+			const FLOAT HalfFOV = (View->AutoFovScale != 1.0f) ? appAtan(appTan(FOV * PI / 360.0f) * View->AutoFovScale) : FOV * PI / 360.0f;
 			const FMatrix LocalToView = LocalToWorld * View->ViewMatrix;
 			const FMatrix ViewToWarpedView =
-				FPerspectiveMatrix(FOV * PI / 360.0f, View->SizeX, View->SizeY, View->NearClippingDistance) *
+				FPerspectiveMatrix(HalfFOV, View->SizeX, View->SizeY, View->NearClippingDistance) *
 				View->ProjectionMatrix.Inverse();
 
 			OutLocalToWorld = LocalToView * ViewToWarpedView * View->ViewMatrix.Inverse();

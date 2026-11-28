@@ -17,8 +17,11 @@
 //                  Hor+ would cut both axes).
 //
 // It is applied where a player's view gets its projection (ULocalPlayer::CalcSceneView) and nowhere else: the
-// world, the first-person weapon (drawn in the same view here) and the HUD's projections follow, while script,
-// the mouse's scale and the cull distances keep the player's own FOVAngle. A view whose aspect the camera
+// world and the HUD's projections follow, while script, the mouse's scale and the cull distances keep the player's
+// own FOVAngle. A first-person weapon is drawn at a field of view of its own (UTSkeletalMeshComponent's FOV), and
+// its beams and socket effects at the world's: the view carries the factor its tangent was widened by
+// (FSceneView::AutoFovScale) and the weapon's is widened by the same, so the two stay as they are at the reference
+// aspect. A view whose aspect the camera
 // constrains (a cinematic with black bars) is left as its author framed it, and so is the view of a player
 // controller that widens its own field of view (OwnFovControllers, below).
 //

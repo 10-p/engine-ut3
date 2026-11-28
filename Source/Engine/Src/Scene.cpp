@@ -150,6 +150,7 @@ FSceneView::FSceneView(
 	ColorScale(InColorScale),
 	HiddenPrimitives(InHiddenPrimitives),
 	LODDistanceFactor(InLODDistanceFactor),
+	AutoFovScale( 1.0f ),
 	bUseLDRSceneColor( FALSE ),
 	bPostFXToneMapped( FALSE )
 {

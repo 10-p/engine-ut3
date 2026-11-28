@@ -2322,6 +2322,7 @@ FSceneView* ULocalPlayer::CalcSceneView( FSceneViewFamily* ViewFamily, FVector& 
 	UGameUISceneClient* SceneClient = UUIRoot::GetSceneClient();
 
 	FMatrix ProjectionMatrix;
+	FLOAT AutoFovScale = 1.0f;
 	if( Actor && Actor->PlayerCamera != NULL && Actor->PlayerCamera->bConstrainAspectRatio && !SceneClient->IsUIActive() )
 	{
 		ProjectionMatrix = FPerspectiveMatrix(
@@ -2351,6 +2352,11 @@ FSceneView* ULocalPlayer::CalcSceneView( FSceneViewFamily* ViewFamily, FVector& 
 			FovSizeX = Min<FLOAT>( FovSizeX, SizeY * Viewport->GetDesiredAspectRatio() );
 		}
 		const FLOAT DrawFOV = ufrontEffectiveFov( fFOV, FovSizeX, SizeY, GEngine && GEngine->GamePlayers.Num() && GEngine->GamePlayers(0) == this, Actor->GetClass() );
+		// What is drawn at a field of view of its own (a first-person weapon) is widened by the same factor.
+		if( DrawFOV != fFOV )
+		{
+			AutoFovScale = appTan( DrawFOV * (FLOAT)PI / 360.0f ) / appTan( fFOV * (FLOAT)PI / 360.0f );
+		}
 		ProjectionMatrix = FPerspectiveMatrix(
 			DrawFOV * (FLOAT)PI / 360.0f,
 			AspectSizeX,
@@ -2432,6 +2438,7 @@ FSceneView* ULocalPlayer::CalcSceneView( FSceneViewFamily* ViewFamily, FVector& 
 		HiddenPrimitives,
 		Actor->LODDistanceFactor
 		);
+	View->AutoFovScale = AutoFovScale;
 	ViewFamily->Views.AddItem(View);
 
 	return View;

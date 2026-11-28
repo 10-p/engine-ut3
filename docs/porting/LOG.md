@@ -2987,3 +2987,24 @@ The app plays the movies (`UT3_WITH_LIBAV` on): `cmake/UT3Libav.cmake` builds FF
 - **Growing the AVD's data partition** (`disk.dataPartition.size` 8G to 20G) gave it a fresh one: the app and its
   game folders went with it. A 4 GB tar stream through `adb exec-in` stalled twice; `adb push` file by file moved
   the rest at about 30 MB/s, and `android-emu.sh push` now uses it.
+
+## AutoFOV and the first-person weapon
+
+The earlier AutoFOV note was wrong on one point: UT3 does not draw the first-person weapon with the world's field
+of view. `UTSkeletalMeshComponent` has a `FOV` of its own (60 for the link gun, 55 to 75 for the others) and its
+scene proxy re-projects the mesh from the view's projection to that field of view, absolutely. AutoFOV widens the
+view's projection, so on a wide window the gun stayed at 60 degrees across the whole width: drawn far too big, with
+its beam and its socket effects off the barrel (the link gun's alt fire started in mid-air beside it). Those effects
+take one of two paths, and both hold the stock picture only while every field of view is widened by one factor:
+
+- drawn at the world's field of view, on the socket's real place (the link beam, `UTBeamWeapon`'s emitter);
+- warped on the game thread by the ratio of the player's field of view to the weapon's
+  (`UTParticleSystemComponent::SetTransformedToWorld`, muzzle flashes), a ratio Hor+ does not change.
+
+The view now carries the factor AutoFOV widened its tangent by (`FSceneView::AutoFovScale`, 1 for every other
+view) and the proxy widens the weapon's field of view by the same. Pinned DM-Deck view (`AFTER`, a new test
+command, gives the pawn its weapons once it exists), link gun's beam held and Stinger firing, lowest and highest
+quality: at 1000x600 the middle 800 columns equal the 800x600 frame (mean difference 0.01 of 255; the beam's noise
+included). At 1600x600 the world matches as well, and the gun differs only by UT3's own wide-screen placement:
+above 1.7:1 `UTWeapon.SetPosition` moves and tilts the gun (`WideScreenOffsetScaling`, `WidescreenRotationOffset`),
+as retail does at 16:9. Beam and flashes stay on the barrel there too.
