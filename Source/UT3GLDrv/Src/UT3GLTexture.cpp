@@ -28,7 +28,7 @@ FOpenGLTextureBase::FOpenGLTextureBase(GLenum InTarget,UINT InSizeX,UINT InSizeY
 ,	bDynamic((Flags & TexCreate_Dynamic) != 0)
 ,	PendingLevels(0)
 ,	AppliedBaseLevel(0)
-,	bKeepsLevels((Flags & (TexCreate_LevelsCopiedLater | TexCreate_Dynamic)) != 0)
+,	FirstKeptLevel((Flags & (TexCreate_LevelsCopiedLater | TexCreate_Dynamic)) ? 0 : (Flags & TexCreate_SmallerLevelsCopiedLater) ? 1 : NumMips)
 {
 	const FOpenGLFormat& GLFormat = GOpenGLFormats[Format];
 	if( !GLFormat.InternalFormat )
@@ -185,10 +185,10 @@ void* FOpenGLTextureBase::Lock(GLenum FaceTarget,UINT MipIndex,UBOOL bIsDataBein
 		{
 			// (said always, a few times: what is copied from here is black)
 			static INT NumSaid = 0;
-			if( !bKeepsLevels && NumSaid < 8 )
+			if( MipIndex < FirstKeptLevel && NumSaid < 8 )
 			{
 				NumSaid++;
-				debugf(NAME_Warning,TEXT("OpenGL: level %u of a %ux%u %s texture is read, and the texture was not made to be read: black is given"),MipIndex,SizeX,SizeY,GPixelFormats[Format].Name);
+				debugf(NAME_Warning,TEXT("OpenGL: level %u of a %ux%u %s texture is read, and the texture was not made to keep it: black is given"),MipIndex,SizeX,SizeY,GPixelFormats[Format].Name);
 			}
 			appMemzero(&NewLock->Data(0),MipBytes);
 		}
@@ -248,7 +248,7 @@ void FOpenGLTextureBase::Unlock(GLenum FaceTarget,UINT MipIndex)
 				const UINT MipSizeX = Max<UINT>(SizeX >> MipIndex,1);
 				const UINT MipSizeY = Max<UINT>(SizeY >> MipIndex,1);
 				GOpenGLRHI->BindScratchTexture(Target,Texture);
-				if( (GOpenGLES || GOpenGLTranscode) && bKeepsLevels )
+				if( (GOpenGLES || GOpenGLTranscode) && MipIndex >= FirstKeptLevel )
 				{
 					// kept for read locks: the driver gives nothing back
 					const DWORD LevelKey = (FaceTarget << 8) | MipIndex;
