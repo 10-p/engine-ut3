@@ -2775,3 +2775,34 @@ A net guest on a page stopped at `check(!Obj->HasAnyFlags(RF_Unreachable|RF_Asyn
   still arriving.
 - Only a page runs the check (`GBackgroundFileHook`). In a single-player game every family check comes before its
   packages' own loads and reads their imports first, so it never meets one of them being made.
+
+## Volumes set by boxes when a level begins play
+
+A page's load of RR-Cx-CypressCoast spent 3.5 s of the engine's thread (5.6 s on a first visit) in
+`AActor::SetVolumes`, which `ULevel::RouteBeginPlay` calls for each of 11,553 actors: it asks each of the level's
+2,154 volumes whether it holds the actor's location (`AVolume::Encompasses`), and each answer walks the volume's BSP
+with its matrix and every plane made in world space again.
+
+- `RouteBeginPlay` makes a world box for each static volume, once a call (`UModel::GetPointCheckInsideBox`): the
+  brush's BSP is walked down both children of every node, as a zero-extent `PointCheck` walks down one, and every
+  cell `PointCheck` calls inside is cut, in double precision, from a square on each of its planes. Each plane is
+  moved out first by 2.1 units, more than the float error of `PointCheck`'s plane test for a point within
+  `HALF_WORLD_MAX` (0.6 at most), and the box gets one unit more. A volume with a cell that reaches that range, or
+  with a plane its matrix does not make whole, gets no box.
+- `SetVolumes` leaves out a volume whose box the actor's location is outside of (within `HALF_WORLD_MAX`); the rest,
+  and every volume without a box, take Epic's test as before, in the same order. The boxes belong to that one call:
+  a level streamed in later makes its own for its own volumes.
+- Static volumes only: once play has begun `MoveActor`, `FarMoveActor` and `DestroyActor` refuse a static actor, and
+  before that no script runs. Those that are not static keep Epic's test: the default physics volume, post-process
+  volumes, `ForcedDirVolume`. `Encompasses` is not virtual, and no class has its own.
+- A diagnostic build tested each pair it left out Epic's way too: `Encompasses` held for none (20.2 million on
+  CypressCoast, 1.1 million on DM-Deck, 1.3 million on WAR-Torlan and as many on WAR-Torlan streamed into DM-Deck
+  with `streammap`). What `SetVolumes` left on each actor (its physics volume and the volumes it touches, one CRC a
+  level) is main's on all four.
+- `SetVolumes` in all: CypressCoast 3.50 s becomes 0.13 s, with 13 ms for its 2,153 boxes; DM-Deck 92 ms becomes 17
+  (2.4 for the boxes), WAR-Torlan 120 ms 37 (2.7).
+- Loads in the page (headless Chromium, ANGLE on Vulkan, Quadro P620), main and this in turns, each from a copy of
+  one warm profile, with the next section's change too: CypressCoast (RoadRage, eight bots), four pairs: "Finished
+  loading level" 9.90 s becomes 7.32 s (each pair 2.37 to 2.64 s shorter), bringing the level up 4.03 s 1.58 s, the
+  engine's thread 8.29 s of CPU 5.78. DM-Deck, two pairs: 3.00 s becomes 2.93 s. Smoothing was off in both
+  (`bSmoothFrameRate` False).

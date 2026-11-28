@@ -39,6 +39,7 @@ under "Leads".
 | A match's character packages wait for their files without stopping the game | the page, both renderers | `LOG.md`, "The first seconds of a first visit" |
 | The page's cache thread forces a written package to disk in a moment without reads, writes in turns of 16 ms and joins a download in turns (it flushed after every write, 30 to 195 ms with the thread held) | the page, a first visit | with the next row: the frames over 60 ms in a first visit's first eight seconds from 13 (2.08 s in all) to 8 (1.22 s), in a browser window with ANGLE's OpenGL backend |
 | `UObject::SaveConfig` that changes nothing in the ini writes nothing and loads nothing back (it wrote the file and reloaded the class's and every child class's defaults each time; the game saves its settings at every match's start) | every platform; a returning visit | measured with the row above; on a first visit the ini is new, the save does change it, and the reload stays (0.25 s) |
+| `AActor::SetVolumes`, when a level begins play, leaves out a static volume whose box the actor is outside of (made once a call from the volume's BSP, `UModel::GetPointCheckInsideBox`); the rest take Epic's BSP point check, which made the brush's matrix and planes in world space at each call | every platform; maps with many volumes | RR-Cx-CypressCoast: `SetVolumes` 3.50 to 0.13 s; the page's "Finished loading level" 9.90 to 7.32 s, four pairs of loads in turns, with the next row (`LOG.md`, "Volumes set by boxes when a level begins play") |
 
 ## Leads
 

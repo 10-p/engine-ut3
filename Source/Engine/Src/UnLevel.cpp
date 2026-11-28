@@ -968,6 +968,9 @@ void ULevel::InitializeActors(UBOOL bForDynamicActorsOnly)
 	}
 }
 
+const TArray<AVolume*>*	GRouteBeginPlayVolumes		= NULL;
+const FBox*				GRouteBeginPlayVolumeBoxes	= NULL;
+
 /**
  * Routes pre and post begin play to actors and also sets volumes.
  *
@@ -1002,6 +1005,22 @@ void ULevel::RouteBeginPlay(UBOOL bForDynamicActorsOnly)
 			}
 		}
 	}
+
+	// A world box for each volume that play cannot move or destroy, for SetVolumes below.
+	TArray<FBox> VolumeBoxes;
+	VolumeBoxes.AddZeroed( LevelVolumes.Num() );
+	for( INT VolumeIndex=0; VolumeIndex<LevelVolumes.Num(); VolumeIndex++ )
+	{
+		AVolume* Volume = LevelVolumes(VolumeIndex);
+		if( Volume->bStatic && Volume->Brush && Volume->CollisionComponent )
+		{
+			VolumeBoxes(VolumeIndex) = Volume->Brush->GetPointCheckInsideBox( Volume->LocalToWorld() );
+		}
+	}
+	const TArray<AVolume*>* OuterVolumes = GRouteBeginPlayVolumes;
+	const FBox* OuterVolumeBoxes = GRouteBeginPlayVolumeBoxes;
+	GRouteBeginPlayVolumes = &LevelVolumes;
+	GRouteBeginPlayVolumeBoxes = VolumeBoxes.GetTypedData();
 
 	// Send set volumes, beginplay on components, and postbeginplay.
 	for( INT ActorIndex=0; ActorIndex<Actors.Num(); ActorIndex++ )
@@ -1054,6 +1073,9 @@ void ULevel::RouteBeginPlay(UBOOL bForDynamicActorsOnly)
 			}
 		}
 	}
+
+	GRouteBeginPlayVolumes = OuterVolumes;
+	GRouteBeginPlayVolumeBoxes = OuterVolumeBoxes;
 }
 
 UBOOL ULevel::HasAnyActorsOfType(UClass *SearchType)
