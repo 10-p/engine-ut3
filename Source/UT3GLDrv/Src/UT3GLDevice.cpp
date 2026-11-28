@@ -951,6 +951,8 @@ void FOpenGLDynamicRHI::BeginDrawingViewport(FViewportRHIParamRef ViewportRHI)
 	check(!DrawingViewport);
 	DrawingViewport = Viewport;
 
+	FinishWantedPrograms();
+
 	// update any resources that needed a deferred update of their RHI resources
 	FDeferredUpdateResource::UpdateResources();
 

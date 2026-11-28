@@ -490,8 +490,10 @@ static GLuint CompileShader(FOpenGLShaderBase* Shader,DWORD LinkedVaryingMask,UB
 	return Object;
 }
 
-void FOpenGLDynamicRHI::AskAboutWantedPrograms()
+void FOpenGLDynamicRHI::FinishWantedPrograms()
 {
+	// (before the frame's draws, the browser's GPU process has the fewest of the page's commands still to run, and
+	// each question and each finishing waits for all of them)
 	if( !WantedPrograms.Num() || WantedProgramsAskedFrame == NumEndedFrames )
 	{
 		return;
@@ -508,10 +510,11 @@ void FOpenGLDynamicRHI::AskAboutWantedPrograms()
 	Program->PendingWaitSeconds += appSeconds() - StartTime;
 	if( bComplete )
 	{
-		// (finished at its next draw; the next program is now at this index)
+		// (the next program is now at this index)
 		Program->bPendingComplete = TRUE;
 		Program->bPendingWanted = FALSE;
 		WantedPrograms.Remove(NextWantedProgram);
+		FindOrLinkProgram(Program->PendingVertexShader,Program->PendingPixelShader,FALSE);
 	}
 	else
 	{
@@ -525,7 +528,7 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 	Key.VertexShader = VertexShader;
 	Key.PixelShader = PixelShader;
 	// A pair linked ahead of use (while a level loads) is only asked for: the driver, or the browser, compiles it
-	// on threads of its own meanwhile, and what came of it is looked at when the pair is first drawn with.
+	// on threads of its own meanwhile, and what came of it is looked at once a draw wants the pair.
 	FOpenGLProgram* Program = Programs.FindRef(Key);
 	GLuint Object = 0;
 	GLuint VertexObject = 0;
@@ -543,22 +546,20 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 		}
 		if( bParallelShaderCompile && !Program->bPendingComplete )
 		{
-			// The draws that want the pair are left out until the driver says it is complete.
+			// The draws that want the pair are left out until the driver says it is complete; that is asked, and the
+			// program finished, at the start of a frame (FinishWantedPrograms).
 			if( !Program->bPendingWanted )
 			{
 				Program->bPendingWanted = TRUE;
 				Program->PendingWantedTime = appSeconds();
 				WantedPrograms.AddItem(Program);
 			}
-			AskAboutWantedPrograms();
-			if( !Program->bPendingComplete )
-			{
-				return Program;
-			}
+			return Program;
 		}
 		Object = Program->PendingProgram;
 		VertexObject = Program->PendingVertexObject;
 		Program->PendingProgram = Program->PendingVertexObject = 0;
+		Program->PendingVertexShader = Program->PendingPixelShader = NULL;
 		bLinked = TRUE;
 		bWasLinkedAhead = !Program->bPendingFromDraw;
 		bWasAskedByDraw = Program->bPendingFromDraw;
@@ -639,6 +640,8 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 			{
 				Program->PendingProgram = Object;
 				Program->PendingVertexObject = VertexObject;
+				Program->PendingVertexShader = VertexShader;
+				Program->PendingPixelShader = PixelShader;
 				Program->bPendingFromDraw = !bAhead;
 				Program->PendingStartTime = StartTime;
 				if( bAhead )

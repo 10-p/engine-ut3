@@ -607,6 +607,9 @@ struct FOpenGLProgram
 	/** A program whose compiling and linking were asked for ahead of use and not looked at since, and the vertex shader object it was made from. */
 	GLuint	PendingProgram;
 	GLuint	PendingVertexObject;
+	/** The shaders the pending program is linked from (the program goes when either of them does). */
+	FOpenGLShaderBase*	PendingVertexShader;
+	FOpenGLShaderBase*	PendingPixelShader;
 	/** The pending program was asked for by a draw (not ahead of use), then. */
 	UBOOL	bPendingFromDraw;
 	DOUBLE	PendingStartTime;
@@ -923,7 +926,8 @@ protected:
 	TArray<FOpenGLProgram*> WantedPrograms;
 	INT NextWantedProgram;
 	UINT WantedProgramsAskedFrame;
-	void AskAboutWantedPrograms();
+	/** At the start of a frame's drawing: one question about a wanted program, which is finished there if complete. */
+	void FinishWantedPrograms();
 	/**
 	 * In a page: a fence behind each of the last frames handed over, oldest first, and how many of them the card may
 	 * still be working on when the next frame starts (0: frames are not held back).
