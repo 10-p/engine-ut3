@@ -391,6 +391,8 @@ FOpenGLDynamicRHI::~FOpenGLDynamicRHI()
 		}
 		GIsRHIInitialized = FALSE;
 	}
+	// (their vertex array objects go while the context is there)
+	VertexDeclarations.Empty();
 
 	CurrentBoundShaderState = NULL;
 	CurrentRenderTarget = NULL;

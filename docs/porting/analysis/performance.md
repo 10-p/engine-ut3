@@ -39,6 +39,7 @@ under "Leads".
 | A match's character packages wait for their files without stopping the game | the page, both renderers | `LOG.md`, "The first seconds of a first visit" |
 | The page's cache thread forces a written package to disk in a moment without reads, writes in turns of 16 ms and joins a download in turns (it flushed after every write, 30 to 195 ms with the thread held) | the page, a first visit | with the next row: the frames over 60 ms in a first visit's first eight seconds from 13 (2.08 s in all) to 8 (1.22 s), in a browser window with ANGLE's OpenGL backend |
 | `UObject::SaveConfig` that changes nothing in the ini writes nothing and loads nothing back (it wrote the file and reloaded the class's and every child class's defaults each time; the game saves its settings at every match's start) | every platform; a returning visit | measured with the row above; on a first visit the ini is new, the save does change it, and the reload stays (0.25 s) |
+| Vertex declarations kept by their elements, as D3D9Drv's cache: the terrain's declaration made again at each change of tessellation no longer takes its vertex array objects along, each time a walk over all of them | UT3GL, maps with terrain | RR-Cx-CypressCoast, main against this, sessions in turn: a pinned view -11.4% +-1.7% of the frame, 12 bots -10.4% +-3.7% (`LOG.md`, "Vertex declarations kept by their elements") |
 
 ## Leads
 
@@ -52,7 +53,6 @@ under "Leads".
 | Emscripten checks its views of the heap on every call that passes a pointer (`growMemViews`, 1.9%), because the memory can grow and is shared | both, and every call with a pointer | a fixed memory size, or fewer such calls |
 | `FSceneRenderer::InitViews` 5 to 6% by itself (visibility of every primitive) | both | not looked into |
 | A simple renderer's written programs (particles, terrain, trees) set every uniform on every draw, and each call looks its location up (`webglGetUniformLocation`, 1%) | SimpleGL | the comparison the mobile programs now make, per uniform |
-| UT3GL sends the whole register array of a stage whenever one register changed (`uniform4fv`, 1.5%) | UT3GL | only the range that changed; small |
 | Reads of streamed textures and packages are on the engine's thread (`callSync`, 2.5 to 3.4% during the demo; more in a level's first seconds) | the page, both | an IO thread, which needs the page's file layer to serve a second reader |
 | Reads still wait for the page's cache thread while it takes downloads in (13% of a first visit's slow frames now) | the page, a first visit | reads served by another thread than the one that writes |
 | The first save of a game class's config on a fresh profile reloads every child class's defaults: 0.25 s in `UObject::LoadConfig` | every platform, first start | reload only the properties that were saved |
@@ -98,5 +98,7 @@ Nothing obvious to take away without giving something up. Ideas, none done:
 |---|---|---|
 | Every primitive tested with approximate occlusion in a page (hidden ones in groups, seen ones only now and then), as static meshes already are | the demo with UT3GL: 69.5 fps with, 70.0 without (two runs each) | it takes 200 of some 800 queries a frame away, and the frame does not notice |
 | Larger groups of hidden primitives per query (24 and 64 for the engine's 8) | 70.3 fps with groups of 24, 70.0 with 8; 71.2 and 70.9 against 69.4 in the first pair of runs | 400 group queries a frame become 100 and the rate stays within the runs' spread of one in a hundred. The query calls' share of the profile (12.7%) is not paid per query |
+| Only the changed range of a stage's register array sent (a diagnostic build's switch; 47 to 54% fewer uniform bytes) | RR-Cx-CypressCoast, a pinned view, adjacent 3-s windows with and without: -0.6% +-4.8% and -2.5% +-4.0% of the frame | the bytes are cheap: the graphics process pays per command and per draw |
+| Calls that change nothing left out by a shadow of the context (a diagnostic build): uniform uploads equal to what the program holds, texture and sampler binds, fixed-function state, buffer and framebuffer binds | the same pairs, each kind alone: uniforms -2.0% +-3.4%, texture and sampler binds +0.3% +-4.1%, state -2.2% +-2.8%; all of them together -2.6 to -5.4% over five sessions, the graphics process's thread -2 to -6% | none measurable alone; together a few percent, for a layer over every call |
 
 (Earlier rounds' are in `LOG.md`: search for "not kept".)

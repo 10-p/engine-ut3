@@ -2775,3 +2775,24 @@ A net guest on a page stopped at `check(!Obj->HasAnyFlags(RF_Unreachable|RF_Asyn
   still arriving.
 - Only a page runs the check (`GBackgroundFileHook`). In a single-player game every family check comes before its
   packages' own loads and reads their imports first, so it never meets one of them being made.
+
+## Vertex declarations kept by their elements
+
+A page's frame on RR-Cx-CypressCoast spent a tenth of the engine's thread in `~FOpenGLVertexDeclaration`, and the
+Surface's traces of the same map had it among their largest leaves (2.6 and 4.0 s of 80 s of play).
+
+- The terrain makes its vertex factory's resources again whenever a component's tessellation changes
+  (`FTerrainObject::UpdateResources_RenderingThread`, called from its `DrawDynamicElements` in the depth and the
+  base pass): the factory's declaration goes and a new one is made. 8 to 26 went a frame there, 0.6 on DM-Deck.
+- A declaration that goes takes its vertex array objects along, and finding them walked every such object, about
+  8,500 in that match: 68,000 to 228,000 steps a frame.
+- `CreateVertexDeclaration` now keeps what it makes by the elements' fields, as D3D9Drv's
+  `FD3D9VertexDeclarationCache` does: a declaration asked for again is the same object, so the terrain's vertex
+  array objects stay, and no declaration goes before the renderer does.
+- Measured in the page (headless Chromium, ANGLE on Vulkan, Quadro P620, 1280x720, frames as fast as they come),
+  main against this, four pairs of sessions in turn, eight 4-s windows each, the machine's other load as a
+  covariate: a pinned heavy view 26.7 ms a frame becomes 3.0 ms shorter (-11.4% +-1.7%), the engine's thread the
+  same, the graphics process unchanged; a match with 12 bots -10.4% +-3.7% (-4.3 ms). Smoothing was off in both
+  (`bSmoothFrameRate` False, no frame cap, standalone).
+- A paused frame drawn after the terrain was tessellated anew (the view moved away and back) equals the one before
+  it to the pixel, in both builds, outside the first-person weapon and the messages the move prints.

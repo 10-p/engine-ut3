@@ -21,8 +21,45 @@ static UINT TranslateUsage(BYTE Usage)
 	};
 }
 
+FOpenGLVertexDeclarationKey::FOpenGLVertexDeclarationKey(const FVertexDeclarationElementList& Elements)
+{
+	Fields.Empty(Elements.Num() * 3);
+	for(UINT ElementIndex = 0;ElementIndex < Elements.Num();ElementIndex++)
+	{
+		const FVertexElement& Element = Elements(ElementIndex);
+		Fields.AddItem(Element.StreamIndex | (Element.Offset << 8) | (Element.Type << 16) | (Element.Usage << 24));
+		Fields.AddItem(Element.UsageIndex | (Element.bUseInstanceIndex ? 0x100 : 0));
+		Fields.AddItem(Element.NumVerticesPerInstance);
+	}
+	Hash = Fields.Num() ? appMemCrc(&Fields(0),Fields.Num() * sizeof(DWORD)) : 0;
+}
+
+UBOOL FOpenGLVertexDeclarationKey::operator==(const FOpenGLVertexDeclarationKey& Other) const
+{
+	if( Hash != Other.Hash || Fields.Num() != Other.Fields.Num() )
+	{
+		return FALSE;
+	}
+	for( INT Index=0; Index<Fields.Num(); Index++ )
+	{
+		if( Fields(Index) != Other.Fields(Index) )
+		{
+			return FALSE;
+		}
+	}
+	return TRUE;
+}
+
 FVertexDeclarationRHIRef FOpenGLDynamicRHI::CreateVertexDeclaration(const FVertexDeclarationElementList& Elements)
 {
+	// (a declaration made again, as the terrain's is at each change of tessellation, keeps its vertex array objects)
+	const FOpenGLVertexDeclarationKey Key(Elements);
+	TRefCountPtr<FOpenGLVertexDeclaration>* Found = VertexDeclarations.Find(Key);
+	if( Found )
+	{
+		return Found->GetReference();
+	}
+
 	FOpenGLVertexDeclaration* VertexDeclaration = new FOpenGLVertexDeclaration;
 	VertexDeclaration->SwapRedBlueMask = 0;
 	VertexDeclaration->StoredBits[0] = VertexDeclaration->StoredBits[1] = 0;
@@ -90,6 +127,7 @@ FVertexDeclarationRHIRef FOpenGLDynamicRHI::CreateVertexDeclaration(const FVerte
 			VertexDeclaration->SwapRedBlueMask |= 1 << Location;
 		}
 	}
+	VertexDeclarations.Set(Key,VertexDeclaration);
 	return VertexDeclaration;
 }
 
