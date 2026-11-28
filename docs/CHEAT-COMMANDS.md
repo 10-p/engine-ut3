@@ -57,14 +57,17 @@ runs before the player's pawn exists, so commands that need it are given this wa
 
 ```
 God
-AFTER 0.5 TELEPORT 1408 1536 -752.8 37052 0
-AFTER 0.8 AllWeapons
-AFTER 1.0 SwitchWeapon 5
-AFTER 2.2 StartAltFire
+AFTER 1.5 TELEPORT 1408 1536 -752.8 37052 0
+AFTER 1.8 AllWeapons
+AFTER 2.0 SwitchWeapon 5
+AFTER 3.2 StartAltFire
 ```
 
 Each command is checked when it runs, as if typed then. Game time stops while the game is paused; with
-`-benchmark` it advances 1/30 s a frame, so the commands land on the same frames every run. The log has
+`-benchmark` it advances 1/30 s a frame, so the commands land on the same frames every run. The match itself
+starts once the player's character is built, which waits for its textures in real time (0.3 to 0.4 s of game time
+in `DM-Deck?NumPlay=1?QuickStart=1` on Mesa's software renderer): a `TELEPORT` before the log's `START MATCH` puts
+the pawn down on another frame, and it may rest a fraction of a unit higher or lower. The log has
 `Cheat: AFTER <time>: <command>` when one is given and `Cheat: AFTER runs <command>` when it runs.
 
 ## Bots
