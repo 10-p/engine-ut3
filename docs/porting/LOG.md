@@ -2921,3 +2921,43 @@ packages are compressed and read whole).
   machine (0.09 s a load, within the loads of the section before); on Windows the browser's shortest wait is a
   millisecond (`SleepConditionVariableSRW` under absl's waiter), about 0.8 s a load (inferred from the Surface's
   trace: 0.82 s for 707).
+
+## Textures streamed out in a page came back black
+
+The page's log said, eight times a visit (its cap), `level N of a 256x256 DXT1 texture is read, and the texture was
+not made to be read: black is given`. Every such read was the streaming's: a texture that has all its levels and
+keeps none of them (above, "Texture levels a page kept twice") is still lowered, and the smaller texture that
+replaces it copies its levels from it (`RHICopyMipToMipAsync`). Every level came back black, and so did the levels
+later copied from those.
+
+- Three things lower such a texture in a page. The `OnlyStreamInTextures` rule holds a texture at all its levels
+  for five minutes after it was last drawn; then the distance handlers have it again and lower it where the view
+  is far. A texture the distance handler streamed in while it was not drawn is lowered once the view moves away. A
+  lower texture detail (the video page's Texture Detail, `SCALE LEVEL`) lowers every such texture at once. A
+  seamless travel hands the textures the next map shares (pickups, effects) back the same way.
+- A diagnostic build named the caller and the texture of every read. In twelve minutes of DM-Deck (six player
+  starts looked at both ways, five minutes far away, the same views, Texture Detail 3), 2,618 levels came back black
+  from 564 lowerings: 2 of textures never drawn, 355 five minutes after their last draw, 207 for the lower detail;
+  1,401 more levels were copied from the black ones. RR-Cx-CypressCoast with eight bots, seven minutes: 154 levels
+  of 22 textures, five minutes after their last draw (the first-person arms, explosion, smoke and fire effects, a
+  vehicle's damage texture, two of the map's own). The composite textures' copies (the characters) read only kept
+  levels: 300 regions on CypressCoast, 105 on DM-Deck with four bots, none black.
+- Seen in the page: a texture drawn again after five minutes away is black where its smaller levels are sampled (a
+  floor or a wall some way off), and after a lower texture detail whole floors and walls are black. The twelve
+  views, shipped against a build that keeps every level: the same before any lowering (at most 0.7% of pixels
+  differ by more than 8 of 255; two runs of one build 1.1%); after the five minutes up to 24.7% (in one view the
+  near-black pixels 31.8% become 41.5%); after Texture Detail 3 up to 46.5% (18% near-black become 55%).
+- A texture that streams in only and has all its levels now keeps every level but its largest
+  (`TexCreate_SmallerLevelsCopiedLater`): a lower texture never takes the largest level, and a texture with all its
+  levels is never raised. Others keep what they kept.
+- With it: no such warning on either map; the twelve views equal the build that keeps every level (at most 0.75%)
+  before and after the five minutes and after `SCALE LEVEL 3`, where the shipped build differs by up to 46.6%.
+- Memory, the same twelve minutes of DM-Deck with the diagnostic build's counters: the peak of kept levels 82 to 86 MB
+  in three runs of the shipped rule, 104 MB with this (about 20 MB more; keeping every level of every streamed
+  texture would be 148 MB, of every texture 175 to 180 MB). The wasm heap stayed at its 512 MB start in every run;
+  CypressCoast with eight bots 739.5 MB with the shipped rule, 739.4 MB with this. What reaches the graphics card is
+  the same (texture levels peak 205 to 214 MB in runs of any build, as the player's random character varies).
+- Frame time at one DM-Deck view (1920x1080, frames from timers, no frame cap, `bSmoothFrameRate` False at the start
+  and the end), main and this in two alternating pairs: both held 60 frames a second (16.67 and 16.68 ms, then 17.02
+  and 16.95 under the machine's other load); the page's cap at that view hides anything smaller. What this adds is a
+  copy of a full texture's smaller levels as they are uploaded.

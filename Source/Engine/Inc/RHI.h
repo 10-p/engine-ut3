@@ -491,6 +491,9 @@ enum ETextureCreateFlags
 	// Texture whose levels may be copied into a texture that replaces it (streaming: RHICopyMipToMipAsync). A
 	// renderer that cannot read a texture back keeps what such a texture was filled with, and nothing of others.
 	TexCreate_LevelsCopiedLater		= 1<<8,
+	// The same for every level but the largest: a texture that has all its levels is only ever replaced by a
+	// smaller one (streaming out), which takes its smaller levels.
+	TexCreate_SmallerLevelsCopiedLater	= 1<<9,
 };
 
 /** Flags used for targetable surface creation */

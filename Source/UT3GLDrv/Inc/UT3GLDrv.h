@@ -494,8 +494,11 @@ public:
 	GLint	AppliedBaseLevel;
 	/** Draws the texture from its largest level whose every smaller level is there; the texture is bound. */
 	void ApplyBaseLevel();
-	/** Its levels may be read again (TexCreate_LevelsCopiedLater, a dynamic texture): only then are they kept. */
-	UBOOL	bKeepsLevels;
+	/**
+	 * The first of its levels that may be read again, and so are kept: 0 (TexCreate_LevelsCopiedLater, a dynamic
+	 * texture), 1 (TexCreate_SmallerLevelsCopiedLater), else NumMips.
+	 */
+	UINT	FirstKeptLevel;
 	/** GOpenGLES: what each level was last filled with, by (face target << 8) | level; read locks are served from it. */
 	TMap<DWORD,TArray<BYTE>*> FilledLevels;
 
