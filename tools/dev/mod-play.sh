@@ -2,7 +2,8 @@
 # Mods at play: every map of the mod corpus as a dedicated server with eight bots for a set time, with the mutator
 # UT3NativesTest.PlayCensus logging the play (kills, suicides, objectives, pawns, vehicles, team scores every 10 s),
 # on retail's exe (under wine, -nohomedir) or on ours. Jailbreak, Domination, Snowreal and Road Rage maps get their
-# game classes, The Crucible's DM-Cx maps its weapons mutator; three
+# game classes (the DOM maps Domination installs into the game's own CookedPC too), The Crucible's DM-Cx maps its
+# weapons mutator; three
 # more runs play the game-mode and mutator mods on stock maps: WarfarePlus on WAR-Torlan, Excessive Overkill on
 # DM-Deck, MultiTeam on DM-CBP3-Rothem. When the mods add characters (the Characters entries of their
 # UTCustomChar.ini), Mod-Characters puts one character of each family in DM-Deck as a bot (AddNamedBot, from an exec
@@ -32,10 +33,11 @@ chars() { find -L "$TREE/UTGame/Published" -iname UTCustomChar.ini -exec grep -a
   2>/dev/null | sed 's/^CharName="\([^"]*\)".*FamilyID="\([^"]*\)"$/\2\t\1/' | sort -t "$(printf '\t')" -k1,1 -u | cut -f2; }
 
 runs() {
-  find -L "$TREE/UTGame/Published" -name '*.ut3' -printf '%f\n' | sed 's/\.ut3$//' | sort -u | while read -r map; do
+  { find -L "$TREE/UTGame/Published" -name '*.ut3' -printf '%f\n'
+    find -L "$TREE/UTGame/CookedPC" -regex '.*/V?[CD]?DOM-[^/]*\.ut3' -printf '%f\n'; } | sed 's/\.ut3$//' | sort -u | while read -r map; do
     case "$map" in
       JB-*) echo "$map|$map?Game=Jailbreak.Jailbreak?$BOTS?Mutator=$C" ;;
-      CDOM-*) echo "$map|$map?Game=UTDom.Domination?$BOTS?Mutator=$C" ;;
+      DOM-*|CDOM-*|DDOM-*|VDOM-*|VDDOM-*) echo "$map|$map?Game=UTDom.Domination?$BOTS?Mutator=$C" ;;
       SR-*) echo "$map|$map?Game=Snowreal.UTSnowreal?$BOTS?Mutator=$C" ;;
       RR-*) echo "$map|$map?Game=CxGame.CXRoadRage?$BOTS?Mutator=$C" ;;
       *-Cx-*) echo "$map|$map?$BOTS?Mutator=CxGame.UTMutator_CrucibleWeaps,$C" ;;
