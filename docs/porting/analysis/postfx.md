@@ -111,9 +111,6 @@ the rest at their defaults).
 | `MOTIONBLUR <on> <strength> <samples>` | 1/0 is the Settings menu's Motion Blur (applied as the menu applies it); strength 0-10 (7); samples 4, 8, 12 or 16 (16) |
 | `TONEMAP <name or number> <values>` | the tone mapper and its own values in the table's order, in their own units: `TONEMAP Natural 1.2 - 0.7`. `TONEMAP` alone lists the tone mappers and their values |
 
-`TONEMAP` holds its choice: the Post Processing list's script (`postfx set ToneMapper`, at every map and when the
-Settings are applied) leaves it until `TONEMAP MENU`. The hold lasts until the game ends; the choice itself is saved.
-
 **Tuning aid:** `postfx play <file> [<frames>]` shows each line of a text file (`<name>=<value> <name>=<value> ...`,
 an empty line changes nothing) for `<frames>` frames (30) and takes a screen shot of each line's last frame
 (`ScreenShots/PostFXPlay<line>-*.bmp`); nothing a line sets is saved. With `-benchmark` a line lasts a game second,
@@ -129,10 +126,8 @@ store answers those from the settings (`UT3PostFXDataStore.cpp`), so a value app
 They are on the Video page because that page publishes a widget's value when it changes; the Advanced page reads
 only the entries its script knows.
 
-The tone mapper is in the Post Processing list, after the game's four looks: the entry **Natural**, which the
-script patch set `postfx-menu` adds (`patches/README.md`). Choosing it sets `ToneMapper=Natural` and takes the
-preset multipliers off; choosing one of the game's four sets `Legacy`. Without the patch file the list has the
-game's four entries and the tone mapper is chosen with the ini or the console.
+The tone mapper is chosen with `TONEMAP` or `[PostFX] ToneMapper`, not in the menu: the Post Processing list is the
+game's own script, which this engine runs unchanged, and its four looks grade whatever tone mapper is chosen.
 
 ## Checks
 
@@ -143,8 +138,6 @@ game's four entries and the tone mapper is chosen with the ini or the console.
 - Windows (`windows`, under wine): D3DX compiles the new shaders and WAR-Torlan draws with the soft bloom.
 - Windows 64-bit (`windows64`, under wine): vkd3d compiles the new shaders ("PostFX: shaders available") and DM-Deck
   draws off, with the soft bloom and on Natural.
-- The list: `postfx-menu`'s patch in a retail tree shows Natural as the fifth entry; choosing it and leaving the
-  page logs `PostFX: ToneMapper = Natural` and writes it to the engine ini.
 
 `tools/dev/walks/video-postfx.walk` walks the menu to the entries and moves a slider. With the feature off, and
 with `AlwaysBlend` on at retail's settings, the pinned view of DM-Deck differs from a build without the feature by

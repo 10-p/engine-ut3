@@ -5,7 +5,6 @@
 
 #include "CorePrivate.h"
 #include "FConfigCacheIni.h"
-#include "UT3ScriptPatches.h"
 
 #if PS3
 #include "../../PS3/Inc/FMallocPS3.h"
@@ -2346,13 +2345,6 @@ void UObject::LoadLocalizedDynamicArray(UArrayProperty *Prop, const TCHAR* IntNa
 
 				// Try to find value of key
 				FoundKey  = Sec->Find( IndexedKey );
-
-				// (a script patch's own localized text replaces the key's, or adds it: UT3ScriptPatches.h)
-				FString PatchText;
-				if( UT3ScriptPatchLocalizedText( IntName, SectionName, IndexedKey, LangExt, PatchText ) )
-				{
-					FoundKey = &PatchText;
-				}
 
 				// If found
 				if( FoundKey )

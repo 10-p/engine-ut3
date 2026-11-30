@@ -12,8 +12,8 @@
 #                                                its inis and logs stay in the tree)
 #   tools/dev/mkrun.sh --demo <name> <build-dir>     the UT3 demo as installed (UT3_DEMO_ASSETS, default
 #                                                <work>/../WorkUnreal/assets/ut3-demo-assets, read-only) with the
-#                                                engine's own script, which the native build compiles
-#                                                (build-native/ScriptPatches/work/base): the demo's script cannot
+#                                                engine's own script, as a development tree compiles it
+#                                                (UT3_DEMO_SCRIPT, default <work>/run/ut3-min-linux/UTGame/Script): the demo's script cannot
 #                                                run on this engine. The demo's UTGame.u is in the tree as
 #                                                UTGameDemo.u, a content donor (Core/Inc/UT3ContentDonors.h), and
 #                                                its inis and text are the demo's. Run it with -seekfreeloading.
@@ -123,8 +123,8 @@ if [ $RETAIL = 1 ]; then
   if [ $DEMO = 1 ]; then
     # The engine's own script in place of the demo's, the demo's UTGame.u kept as the donor of the content that
     # only it holds, the demo's inis with the donor named.
-    SCRIPT=${UT3_DEMO_SCRIPT:-$REPO/build-native/ScriptPatches/work/base}
-    [ -f "$SCRIPT/UTGame.u" ] || { echo "--demo needs the engine's compiled script in $SCRIPT (build the native preset)"; exit 2; }
+    SCRIPT=${UT3_DEMO_SCRIPT:-$W/run/ut3-min-linux/UTGame/Script}
+    [ -f "$SCRIPT/UTGame.u" ] || { echo "--demo needs the engine's compiled script in $SCRIPT (a development tree: mkrun.sh ut3-min-linux build-native, then UT3 make there)"; exit 2; }
     find "$RUN/UTGame/CookedPC" -maxdepth 1 -name '*.u' -delete
     ln -s "$(readlink -f "$ASSETS/UTGame/CookedPC/UTGame.u")" "$RUN/UTGame/CookedPC/UTGameDemo.u"
     # (OnlineSubsystemPC.u is the one every tree carries)
@@ -132,10 +132,6 @@ if [ $RETAIL = 1 ]; then
     cp "${UT3_SCRIPT_TREE:-$REPO/Content/UTGame/CookedPC}/OnlineSubsystemPC.u" "$RUN/UTGame/CookedPC/"
     printf '\r\n; the content of the demo that only its own UTGame.u holds (Core/Inc/UT3ContentDonors.h)\r\n[ContentDonors]\r\n+Donor=(File=UTGameDemo,Package=UTGame)\r\n' >> "$RUN/UTGame/Config/DefaultEngine.ini"
     echo "$RUN"; exit 0
-  fi
-  # the script patches the Linux host build made (cmake/UT3Scripts.cmake); UT3_SCRIPT_PATCHES=0: a tree without them
-  if [ "${UT3_SCRIPT_PATCHES:-1}" != 0 ] && [ -d "$REPO/build-native/ScriptPatches/out" ]; then
-    cp -r "$REPO/build-native/ScriptPatches/out" "$RUN/UTGame/ScriptPatches"
   fi
   echo "$RUN"; exit 0
 fi

@@ -424,9 +424,6 @@ static const FPostFXLineValue GPostFXMotionBlurLine[] =
 	{ TEXT("MotionBlurSamples"),		1.0f,	TEXT("samples 4, 8, 12 or 16: more is smoother and costs more") },
 };
 
-/** The tone mapper TONEMAP chose: POSTFX SET ToneMapper (the Post Processing list's script) leaves it until TONEMAP MENU. */
-static INT GPostFXToneMapperHeld = INDEX_NONE;
-
 static FLOAT LineGet( const FPostFXLineValue& Value )
 {
 	FLOAT Result = 0.0f;
@@ -551,12 +548,6 @@ static FString ToneMapLine()
 
 static void ToneMapCommand( const TCHAR* Cmd, FOutputDevice& Ar )
 {
-	if( ParseCommand( &Cmd, TEXT("MENU") ) )
-	{
-		GPostFXToneMapperHeld = INDEX_NONE;
-		Ar.Logf( TEXT("TONEMAP: the Post Processing list chooses the tone mapper again, from the next map or when the Settings are applied") );
-		return;
-	}
 	FString Name;
 	const UBOOL bAlone = !ParseToken( Cmd, Name, FALSE );
 	if( !bAlone )
@@ -569,7 +560,6 @@ static void ToneMapCommand( const TCHAR* Cmd, FOutputDevice& Ar )
 		else
 		{
 			PostFXSetValue( TEXT("ToneMapper"), ToneMapper );
-			GPostFXToneMapperHeld = ToneMapper;
 			const FPostFXToneMapper& Mapper = GPostFXToneMappers[ToneMapper];
 			const UBOOL bDefault = ParseCommand( &Cmd, TEXT("DEFAULT") );
 			FString Token;
@@ -607,12 +597,8 @@ static void ToneMapCommand( const TCHAR* Cmd, FOutputDevice& Ar )
 			}
 			Ar.Logf( TEXT("  %i. %s%s%s%s"), ToneMapper, Mapper.Name, *Names, Mapper.NumValues ? TEXT(", defaults") : TEXT(" (the game's own tone curve, no values)"), *Defaults );
 		}
-		Ar.Logf( TEXT("  TONEMAP <name or number> [values in that order, '-' keeps one | DEFAULT]; TONEMAP MENU hands the choice back to the Post Processing list") );
+		Ar.Logf( TEXT("  TONEMAP <name or number> [values in that order, '-' keeps one | DEFAULT]") );
 		Ar.Logf( TEXT("  POSTFX DUMP shows each value's range") );
-	}
-	if( GPostFXToneMapperHeld != INDEX_NONE )
-	{
-		Ar.Logf( TEXT("  (held by TONEMAP: the Post Processing list does not change it until TONEMAP MENU)") );
 	}
 	if( !GPostFX.bEnabled )
 	{
@@ -650,11 +636,7 @@ UBOOL PostFXExec( const TCHAR* Cmd, FOutputDevice& Ar )
 		const FString Name = ParseToken( Cmd, FALSE );
 		const FString Value = ParseToken( Cmd, FALSE );
 		FString NewValue;
-		if( GPostFXToneMapperHeld != INDEX_NONE && appStricmp( *Name, TEXT("ToneMapper") ) == 0 )
-		{
-			Ar.Logf( TEXT("PostFX: ToneMapper stays %s, held by TONEMAP (TONEMAP MENU hands it back)"), GPostFXToneMappers[GPostFX.ToneMapper].Name );
-		}
-		else if( Name.Len() && Value.Len() && PostFXSetValueString( *Name, *Value ) && PostFXGetValueString( *Name, NewValue ) )
+		if( Name.Len() && Value.Len() && PostFXSetValueString( *Name, *Value ) && PostFXGetValueString( *Name, NewValue ) )
 		{
 			Ar.Logf( TEXT("PostFX: %s = %s"), *Name, *NewValue );
 		}

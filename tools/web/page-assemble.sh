@@ -34,7 +34,6 @@ PAIRS=${UT3_PAIRS:-$W/run/ut3-retail-linux2/UTGame/GLCache/ProgramPairs.bin}
 # names another to put in its place.
 SHIPPED_SHADERS=${UT3_SHIPPED_SHADERS:-}
 DEMOS=${UT3_DEMOS:-$W/bench-demos}
-SCRIPT_PATCHES=${UT3_SCRIPT_PATCHES_DIR:-$W/engine-ut3/build-native/ScriptPatches/out}
 MODE=${1:-}
 # The game's files are the cooked game folder (UT3_ASSETS, default <work>/ut3-assets: tools/cook.py's output,
 # read-only), all of it as the front end's target takes it (its mods, quick screenshots and split mips among them;
@@ -58,8 +57,6 @@ stage() {
       mkdir -p "$STAGE/$(dirname "$f")"; cp --remove-destination "$f" "$STAGE/$f"; done )
   [ ! -e "$PAIRS" ] || { cp --remove-destination "$PAIRS" "$STAGE/UTGame/GLCache/ProgramPairs.bin"; cp --remove-destination "$PAIRS" "$STAGE/UTGame/GLCache/ShippedPairs.bin"; }
   [ -z "$SHIPPED_SHADERS" ] || cp --remove-destination "$SHIPPED_SHADERS" "$STAGE/UTGame/CookedPC/ShippedShaderCache-PC-D3D-SM3.upk"
-  # the script patches the Linux host build made (cmake/UT3Scripts.cmake)
-  [ ! -d "$SCRIPT_PATCHES" ] || { rm -rf "$STAGE/UTGame/ScriptPatches"; cp -r "$SCRIPT_PATCHES" "$STAGE/UTGame/ScriptPatches"; }
   for f in "$DEMOS"/*.demo; do [ ! -f "$f" ] || { mkdir -p "$STAGE/UTGame/Demos"; cp --remove-destination "$f" "$STAGE/UTGame/Demos/"; }; done
   if [ -n "${UT3_STAGE_MAPS:-}" ]; then
     mkdir -p "$STAGE/UTGame/CookedPC/CustomMaps"

@@ -494,16 +494,6 @@ retail's Bink files (see "Cooking the game folder"); the native builds play eith
 out (they need nasm), its x86 inline assembly is kept on Linux and Android; on ARM (Android) FFmpeg keeps its
 assembly (NEON, chosen at run time) except in the emulator's `-PnoAdvSimd` build. dav1d is its C code everywhere.
 
-## Script patches
-
-The engine runs the game folder's script packages as they are. A script change is a patch set in `patches/`
-(`patches/README.md`): diffs of the script tree, from which a Linux host preset builds
-`<build>/ScriptPatches/out/<Package>.bin` (and the sets' localized text) when it knows the game folder
-(`UT3_GAME_DIR`; options `UT3_SCRIPT_PATCHES`, `UT3_SCRIPT_PATCH_SETS`). A game folder takes them as
-`UTGame/ScriptPatches/`, and the engine applies a patch to the package in memory as it loads it; the file on disk and
-its GUID stay the game's. `tools/dev/mkrun.sh --retail` and `tools/web/page-assemble.sh` copy `build-native`'s into
-the trees they make. `-NOSCRIPTPATCH` or `[ScriptPatches] Enabled=False` runs the game's script unchanged.
-
 ## Experimental post-processing
 
 `UT3_WITH_POSTFX` (ON by default) builds the port's soft bloom, motion blur strength and samples and tone mappers
@@ -515,7 +505,8 @@ builds retail's post-processing only; at run time `[PostFX] Enabled=False` does 
 
 The demo of October 2007 runs with the engine's own script beside the demo's maps, content, menus, inis and text
 (`docs/porting/analysis/demo.md`): `tools/dev/mkrun.sh --demo <name> build-native` makes the tree, from the demo
-folder (`UT3_DEMO_ASSETS`) and the native build's compiled script. The content the demo keeps inside its own cooked
+folder (`UT3_DEMO_ASSETS`) and the script a development tree compiles (`UT3_DEMO_SCRIPT`, default
+`<work>/run/ut3-min-linux/UTGame/Script`). The content the demo keeps inside its own cooked
 `UTGame.u` is taken from it as a content donor (`[ContentDonors]` in the engine ini; `Core/Inc/UT3ContentDonors.h`),
 which a game without that line never uses.
 

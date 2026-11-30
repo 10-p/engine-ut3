@@ -1,4 +1,0 @@
-; The Post Processing list's names: the game's four and the one this set adds. The game's localization gives the
-; list as many entries as it names, so the added entry needs its name here.
-[UTProfileSettings]
-ProfileMappings[16]=(ValueMappings=((Name="Muted"),(Name="Default"),(Name="Vivid"),(Name="Intense"),(Name="Natural")))

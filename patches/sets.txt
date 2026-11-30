@@ -1,6 +1,0 @@
-# The script patch sets, in the order they are applied (patches/README.md; tools/scripts/scriptsets.py).
-#
-# name          needs   default
-#   needs:   the sets a set is applied on top of, comma separated, or -
-#   default: on = in the patch a default build makes; off = only when asked for
-postfx-menu     -       on

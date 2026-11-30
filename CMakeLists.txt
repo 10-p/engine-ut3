@@ -289,9 +289,6 @@ if(UT3_WITH_UNREALED)
 endif()
 add_subdirectory(Source/Launch)
 
-# The script patches of patches/ (cmake/UT3Scripts.cmake).
-include(cmake/UT3Scripts.cmake)
-
 # The Android app's process set-up (Android/app/src/main/cpp/android_bridge.cpp): a small JNI library its
 # GameActivity calls before SDL starts, to give the engine its game folder (UT3_ANDROID_BASEDIR, the working
 # directory, $HOME).

@@ -63,7 +63,6 @@ ut3_package(Core PCH Inc/CorePrivate.h
     Src/UnProp.cpp
     Src/UnScriptPatcher.cpp
     Src/UT3ContentDonors.cpp
-    Src/UT3ScriptPatches.cpp
     Src/UnStats.cpp
     Src/UnStatsNotifyProviders.cpp
     Src/UnStatsNotifyProvidersBase.cpp

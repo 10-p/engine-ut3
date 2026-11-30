@@ -8,7 +8,6 @@
 
 //@script patcher
 #include "UnScriptPatcher.h"
-#include "UT3ScriptPatches.h"
 #include "UT3ContentDonors.h"
 
 #define TIME_PACKAGE_LOADING 0
@@ -524,8 +523,7 @@ FName ULinker::IndexToName( NAME_INDEX Index, INT Number ) const
 		appErrorf( TEXT( "BOOM" ) );// LocalizeError(TEXT("NameIndex"),TEXT("Core")), Index, ExportMap.Num() );
 	}
 
-	// (with its number, as ULinkerLoad's own reading of a name has it: a script patch's KeyAction_1 is not KeyAction)
-	return FName( (EName)NameMap( Index ).GetIndex(), Number );
+	return NameMap( Index );
 }
 
 
@@ -1280,8 +1278,7 @@ UBOOL ULinkerLoad::IntegrateScriptPatches()
 		check(LinkerRoot);
 
 		FLinkerPatchData* LinkerPatch = NULL;
-		// (a patch from a file names the build of the package it was made for: UT3ScriptPatches.h)
-		if ( GetScriptPatcher()->GetLinkerPatch(LinkerRoot->GetFName(), LinkerPatch) && UT3ScriptPatchFits(LinkerPatch, Summary.Guid) )
+		if ( GetScriptPatcher()->GetLinkerPatch(LinkerRoot->GetFName(), LinkerPatch) )
 		{
 			checkSlow(LinkerPatch);
 			if ( !bHasIntegratedNamePatches )

@@ -23,8 +23,8 @@ the Titan Pack run.
 
 ## How it runs
 
-The game runs the engine's own script: the packages the native build compiles from `Source/*/Classes`
-(`build-native/ScriptPatches/work/base`, unpatched), as `OnlineSubsystemPC.u` already is. The demo keeps its maps,
+The game runs the engine's own script: the packages a development tree compiles from `Source/*/Classes`
+(`run/ut3-min-linux/UTGame/Script`, `UT3_DEMO_SCRIPT` for another), as `OnlineSubsystemPC.u` already is. The demo keeps its maps,
 content packages, menus' packages, inis and localization. Its play is therefore this engine's (retail 2.1's
 script), on the demo's maps and content; the demo's own pre-release play is not reproduced.
 

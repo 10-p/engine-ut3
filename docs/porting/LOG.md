@@ -3014,3 +3014,17 @@ The sibling engines agree with this. engine-ut2004 and engine-uc2 widen the gun 
 field of view as UT3's are, keeps no `WeaponScale` at all: the blend left the muzzle flash where it was while the
 gun grew. So this engine has no `WeaponScale` either, and the wide-screen placement stays the script's. With
 `-UFRONTLOG` the first player's weapon has engine-uc2's line, `[AutoFOV] weapon viewport=WxH base=B drawFov=D`.
+
+## The script patches taken out
+
+The owner decided that nothing with UnrealScript in it is merged into this engine (only engine-uc2 changes script):
+the port's features are set through the console and the inis, and the game's script runs as it is. Taken out with
+that: the patch sets (`patches/`, whose one set put Natural into the Post Processing list), the patch build
+(`cmake/UT3Scripts.cmake`, `tools/scripts`), the engine's reader of patch files (`UT3ScriptPatches.cpp`, with its
+calls in the linker and in `Localize`), the name-number fix only that reader needed, and the edit of
+`UTProfileSettings.uc`'s gamepad lists. Epic's own script patcher is left as Epic had it.
+
+What changes for a player: the tone mapper is chosen with `TONEMAP` (or `[PostFX] ToneMapper`); `TONEMAP` no longer
+holds its choice against the list's script, since nothing in the game's script sets it. The demo takes its script
+from a development tree (`run/ut3-min-linux/UTGame/Script`, compiled from `Source/*/Classes` as before) instead of
+the patch build's unpatched compile.

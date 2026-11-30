@@ -37,7 +37,6 @@ The log is the browser's console (F12). "Engine built <time>" there says which b
 | `HQBLOOM <on> <strength> <threshold%> <radius%> <knee%> <map%>` | 1 the port's soft bloom, 0 the game's own. Off by default: `HQBLOOM 0 0.3 70 90 40 100`, so `HQBLOOM 1` turns it on at those values |
 | `MOTIONBLUR <on> <strength> <samples>` | off by default; `MOTIONBLUR 1` turns it on at strength 7 with 16 samples. Strength 0-10 (5 is the game's: higher blurs slower movement); samples 4, 8, 12 or 16 |
 | `TONEMAP <name> <values>` | `Legacy` (the game's grading, the default) or `Natural` (no clipping, softer contrast). `TONEMAP` alone lists Natural's eight values |
-| `TONEMAP MENU` | gives the choice back to the menu's Post Processing list |
 | `postfx` | lists every setting; `postfx set <name> <value>`, `postfx reset`, `postfx enable 0` (retail's post-processing only) |
 
 Examples:
@@ -51,8 +50,9 @@ TONEMAP Natural 1.2 - 0.7   Natural with exposure 1.2 and the shoulder starting 
 TONEMAP Legacy
 ```
 
-Menu: Settings, Video has Soft Bloom, Bloom Strength, Threshold and Radius, Motion Blur Strength and Samples; the
-Post Processing list has the entry Natural; Motion Blur itself is the Advanced page's check box.
+Menu: Settings, Video has Soft Bloom, Bloom Strength, Threshold and Radius, Motion Blur Strength and Samples; Motion
+Blur itself is the Advanced page's check box. The tone mapper is chosen only with `TONEMAP` (the engine runs the
+game's script unchanged, so the Post Processing list keeps its own four looks).
 
 ## Character shadows (`docs/porting/LOG.md`, "A character's shadow fanned out...")
 
@@ -120,7 +120,6 @@ AFTER 1.5 TELEPORT ...                runs a command after that many seconds of 
 
 | Switch | Effect |
 |---|---|
-| `-NOSCRIPTPATCH` | the game's script unchanged (the Post Processing list loses its Natural entry) |
 | `-nobackgroundfiles` | the page waits for a map's textures instead of streaming them in while playing |
 | `-UFRONTLOG` | the port's extra log lines |
 | `-ini:Engine:[PostFX]:Enabled=False` | retail's post-processing only |
