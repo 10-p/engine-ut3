@@ -330,7 +330,9 @@ on PhysX 2.7, at any speed or car mass; one in the car's group shares the push w
 against such a contact only where the pair's dominance lets the contact move the car, and then with both bodies'
 response, the other body moving away by what the row gave it. Without that the rows took every body touched as
 a wall: the clamped tires saw the car pushed and stopped it with a real push the other way, so a board sent a
-parked car back 8 to 9 units (and threw a parked Leviathan off the map).
+parked car back 8 to 9 units (and threw a parked Leviathan off the map). A wheel's own rows take dominance the
+same way (physcall `ride`: a light body on driven wheels on a car's roof): the body the wheel stands on is pushed
+back only where the pair lets the wheel's body move it, so a hoverboard's wheels on a vehicle move the board alone.
 
 **Friction** (physcall `rub`: a body sliding with materials as the engine makes them, on a face, two feet, an
 edge, one ball, two and three balls). In both libraries a patch of two or more points rubs at two of them, each
