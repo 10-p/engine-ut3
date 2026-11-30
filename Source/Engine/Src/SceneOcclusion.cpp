@@ -143,6 +143,236 @@ static FBoxSphereBounds GetOcclusionBounds(const FBoxSphereBounds& Bounds)
 // it comes once the frame is back in the browser's event loop and the card has done it); after that it has failed.
 static const INT MaxFramesToWaitForOcclusionQuery = 8;
 
+// The tiles a primitive's visible pixels are counted in where a query only says whether any passed: the coarse grid
+// over its box at most this many a side and no narrower than this many pixels, the fine grid at most this many a side.
+static const INT MaxCoarseTilesPerSide = 4;
+static const INT MinPixelTileSize = 2;
+static const INT MaxFineTilesPerSide = 8;
+
+/** The part of a convex polygon on one side of an axis-aligned line (Value on Axis 0: x, 1: y); returns its corners. */
+static INT ClipPolygon(const FVector2D* In,INT NumIn,FVector2D* Out,INT Axis,FLOAT Value,UBOOL bKeepAbove)
+{
+	INT NumOut = 0;
+	for(INT Index = 0;Index < NumIn;Index++)
+	{
+		const FVector2D& A = In[Index];
+		const FVector2D& B = In[(Index + 1) % NumIn];
+		const FLOAT DA = ((Axis == 0) ? A.X : A.Y) - Value;
+		const FLOAT DB = ((Axis == 0) ? B.X : B.Y) - Value;
+		const UBOOL bInA = bKeepAbove ? DA >= 0.0f : DA <= 0.0f;
+		const UBOOL bInB = bKeepAbove ? DB >= 0.0f : DB <= 0.0f;
+		if(bInA)
+		{
+			Out[NumOut++] = A;
+		}
+		if(bInA != bInB)
+		{
+			Out[NumOut++] = A + (B - A) * (DA / (DA - DB));
+		}
+	}
+	return NumOut;
+}
+
+/** The corners of a convex polygon inside a rectangle; returns their count. Corners holds room for NumCorners + 4. */
+static INT ClipPolygonToRect(FVector2D* Corners,INT NumCorners,FLOAT X0,FLOAT Y0,FLOAT X1,FLOAT Y1)
+{
+	FVector2D Temp[16];
+	NumCorners = ClipPolygon(Corners,NumCorners,Temp,0,X0,TRUE);
+	NumCorners = ClipPolygon(Temp,NumCorners,Corners,0,X1,FALSE);
+	NumCorners = ClipPolygon(Corners,NumCorners,Temp,1,Y0,TRUE);
+	return ClipPolygon(Temp,NumCorners,Corners,1,Y1,FALSE);
+}
+
+static FLOAT PolygonArea(const FVector2D* Corners,INT NumCorners)
+{
+	FLOAT Area = 0.0f;
+	for(INT Index = 0;Index < NumCorners;Index++)
+	{
+		const FVector2D& A = Corners[Index];
+		const FVector2D& B = Corners[(Index + 1) % NumCorners];
+		Area += A.X * B.Y - B.X * A.Y;
+	}
+	return Abs(Area) * 0.5f;
+}
+
+/**
+ * The pixels the box covers in the tiles whose query passed any sample, and the rectangle around those tiles
+ * (LastPassedTileRect). FALSE while a result has not arrived.
+ */
+static UBOOL GetTilePixels(FPrimitiveOcclusionHistory& History,FLOAT& OutPixels)
+{
+	UBOOL bArrived = TRUE;
+	FIntRect Passed(MAXINT,MAXINT,0,0);
+	OutPixels = 0.0f;
+	for(INT TileIndex = 0;TileIndex < History.PendingTileQueries.Num();TileIndex++)
+	{
+		DWORD NumPixels = 0;
+		if(!RHIGetOcclusionQueryResult(History.PendingTileQueries(TileIndex),NumPixels,TRUE))
+		{
+			bArrived = FALSE;
+		}
+		else if(NumPixels > 0)
+		{
+			const FIntRect& Tile = History.PendingTileRects(TileIndex);
+			OutPixels += History.PendingTilePixels(TileIndex);
+			Passed = FIntRect(Min(Passed.Min.X,Tile.Min.X),Min(Passed.Min.Y,Tile.Min.Y),Max(Passed.Max.X,Tile.Max.X),Max(Passed.Max.Y,Tile.Max.Y));
+		}
+	}
+	if(bArrived)
+	{
+		History.LastPassedTileRect = Passed.Max.X > 0 ? Passed : FIntRect(0,0,0,0);
+	}
+	return bArrived;
+}
+
+/** Gives the tiles' queries back to the pool. */
+static void ReleaseTileQueries(FOcclusionQueryPool& Pool,FPrimitiveOcclusionHistory& History)
+{
+	for(INT TileIndex = 0;TileIndex < History.PendingTileQueries.Num();TileIndex++)
+	{
+		Pool.ReleaseQuery(History.PendingTileQueries(TileIndex));
+	}
+	History.PendingTileQueries.Empty();
+	History.PendingTileRects.Empty();
+	History.PendingTilePixels.Empty();
+}
+
+/** A tile's query, when the box's outline (Hull) covers any of it. */
+static void AddPixelTile(FPrimitiveOcclusionHistory& History,const FBoxSphereBounds& Bounds,FViewInfo& View,const FVector2D* Hull,INT NumHull,const FIntRect& Tile)
+{
+	FVector2D Corners[20];
+	appMemcpy(Corners,Hull,NumHull * sizeof(FVector2D));
+	const INT NumCorners = ClipPolygonToRect(Corners,NumHull,Tile.Min.X,Tile.Min.Y,Tile.Max.X,Tile.Max.Y);
+	const FLOAT Pixels = NumCorners >= 3 ? PolygonArea(Corners,NumCorners) : 0.0f;
+	if(Pixels > 0.0f)
+	{
+		History.PendingTileQueries.AddItem(View.IndividualOcclusionQueries.BatchScissoredPrimitive(Bounds,Tile));
+		History.PendingTileRects.AddItem(Tile);
+		History.PendingTilePixels.AddItem(Pixels);
+	}
+}
+
+/**
+ * The box's occlusion query as tiles of the screen rectangle it covers, each a query of its own drawn inside its tile,
+ * with the pixels the box's outline covers there. None when the box is not on the screen.
+ */
+static void BatchPixelTiles(FPrimitiveOcclusionHistory& History,const FBoxSphereBounds& Bounds,FViewInfo& View)
+{
+	// The box's corners in render target pixels (the query does not run for a box that reaches the near plane).
+	FVector2D Points[8];
+	for(INT Corner = 0;Corner < 8;Corner++)
+	{
+		const FVector Position = Bounds.Origin + Bounds.BoxExtent * FVector((Corner & 1) ? 1 : -1,(Corner & 2) ? 1 : -1,(Corner & 4) ? 1 : -1);
+		const FVector4 Clip = View.ViewProjectionMatrix.TransformFVector4(FVector4(Position,1.0f));
+		if(Clip.W <= 0.0f)
+		{
+			return;
+		}
+		Points[Corner] = FVector2D(
+			View.RenderTargetX + (Clip.X / Clip.W * 0.5f + 0.5f) * View.RenderTargetSizeX,
+			View.RenderTargetY + (0.5f - Clip.Y / Clip.W * 0.5f) * View.RenderTargetSizeY
+			);
+	}
+
+	// Their convex hull, the box's outline (Andrew's monotone chain).
+	for(INT I = 1;I < 8;I++)
+	{
+		for(INT J = I;J > 0 && (Points[J].X < Points[J - 1].X || (Points[J].X == Points[J - 1].X && Points[J].Y < Points[J - 1].Y));J--)
+		{
+			Exchange(Points[J],Points[J - 1]);
+		}
+	}
+	FVector2D Hull[20];
+	INT NumHull = 0;
+	for(INT Pass = 0;Pass < 2;Pass++)
+	{
+		const INT Start = NumHull;
+		for(INT Index = 0;Index < 8;Index++)
+		{
+			const FVector2D& P = Points[Pass == 0 ? Index : 7 - Index];
+			while(NumHull >= Start + 2 &&
+				(Hull[NumHull - 1].X - Hull[NumHull - 2].X) * (P.Y - Hull[NumHull - 2].Y) - (Hull[NumHull - 1].Y - Hull[NumHull - 2].Y) * (P.X - Hull[NumHull - 2].X) <= 0.0f)
+			{
+				NumHull--;
+			}
+			Hull[NumHull++] = P;
+		}
+		NumHull--;
+	}
+
+	// The part on the screen, and the whole pixels around it.
+	NumHull = ClipPolygonToRect(Hull,NumHull,View.RenderTargetX,View.RenderTargetY,View.RenderTargetX + View.RenderTargetSizeX,View.RenderTargetY + View.RenderTargetSizeY);
+	if(NumHull < 3)
+	{
+		return;
+	}
+	FLOAT MinX = Hull[0].X, MinY = Hull[0].Y, MaxX = Hull[0].X, MaxY = Hull[0].Y;
+	for(INT Index = 1;Index < NumHull;Index++)
+	{
+		MinX = Min(MinX,Hull[Index].X);
+		MinY = Min(MinY,Hull[Index].Y);
+		MaxX = Max(MaxX,Hull[Index].X);
+		MaxY = Max(MaxY,Hull[Index].Y);
+	}
+	const INT X0 = appFloor(MinX), Y0 = appFloor(MinY), X1 = appCeil(MaxX), Y1 = appCeil(MaxY);
+	const INT NumX = Clamp((X1 - X0) / MinPixelTileSize,1,MaxCoarseTilesPerSide);
+	const INT NumY = Clamp((Y1 - Y0) / MinPixelTileSize,1,MaxCoarseTilesPerSide);
+	#define COARSE_X(Index) (X0 + (X1 - X0) * (Index) / NumX)
+	#define COARSE_Y(Index) (Y0 + (Y1 - Y0) * (Index) / NumY)
+
+	// When the tiles that passed last time lay in a quarter of the box's rectangle or less, the coarse tiles that touch
+	// them get a grid of their own, as fine as a pixel: a box that shows a few pixels is counted in pixels from the
+	// next frame on.
+	const FIntRect& Passed = History.LastPassedTileRect;
+	const UBOOL bRefine = (Passed.Max.X - Passed.Min.X) * (Passed.Max.Y - Passed.Min.Y) * 4 <= (X1 - X0) * (Y1 - Y0);
+	INT FineX0 = NumX, FineX1 = -1, FineY0 = NumY, FineY1 = -1;
+	for(INT TileX = 0;TileX < NumX && bRefine;TileX++)
+	{
+		if(COARSE_X(TileX + 1) > Passed.Min.X && COARSE_X(TileX) < Passed.Max.X)
+		{
+			FineX0 = Min(FineX0,TileX);
+			FineX1 = Max(FineX1,TileX);
+		}
+	}
+	for(INT TileY = 0;TileY < NumY && bRefine;TileY++)
+	{
+		if(COARSE_Y(TileY + 1) > Passed.Min.Y && COARSE_Y(TileY) < Passed.Max.Y)
+		{
+			FineY0 = Min(FineY0,TileY);
+			FineY1 = Max(FineY1,TileY);
+		}
+	}
+
+	for(INT TileY = 0;TileY < NumY;TileY++)
+	{
+		for(INT TileX = 0;TileX < NumX;TileX++)
+		{
+			if(TileX < FineX0 || TileX > FineX1 || TileY < FineY0 || TileY > FineY1)
+			{
+				AddPixelTile(History,Bounds,View,Hull,NumHull,FIntRect(COARSE_X(TileX),COARSE_Y(TileY),COARSE_X(TileX + 1),COARSE_Y(TileY + 1)));
+			}
+		}
+	}
+	if(FineX0 <= FineX1 && FineY0 <= FineY1)
+	{
+		const INT FX0 = COARSE_X(FineX0), FY0 = COARSE_Y(FineY0), FX1 = COARSE_X(FineX1 + 1), FY1 = COARSE_Y(FineY1 + 1);
+		const INT NumFineX = Clamp(FX1 - FX0,1,MaxFineTilesPerSide);
+		const INT NumFineY = Clamp(FY1 - FY0,1,MaxFineTilesPerSide);
+		for(INT TileY = 0;TileY < NumFineY;TileY++)
+		{
+			for(INT TileX = 0;TileX < NumFineX;TileX++)
+			{
+				AddPixelTile(History,Bounds,View,Hull,NumHull,FIntRect(
+					FX0 + (FX1 - FX0) * TileX / NumFineX,FY0 + (FY1 - FY0) * TileY / NumFineY,
+					FX0 + (FX1 - FX0) * (TileX + 1) / NumFineX,FY0 + (FY1 - FY0) * (TileY + 1) / NumFineY
+					));
+			}
+		}
+	}
+	#undef COARSE_X
+	#undef COARSE_Y
+}
+
 FGlobalBoundShaderState FSceneRenderer::OcclusionTestBoundShaderState;
 
 UBOOL FSceneViewState::WasPrimitivePreviouslyOccluded(const UPrimitiveComponent* Primitive,FLOAT MinTime) const
@@ -166,6 +396,7 @@ void FSceneViewState::TrimOcclusionHistory(FLOAT MinHistoryTime,FLOAT MinQueryTi
 		if(PrimitiveIt->LastConsideredTime < MinQueryTime)
 		{
 			OcclusionQueryPool.ReleaseQuery( PrimitiveIt->PendingOcclusionQuery );
+			ReleaseTileQueries( OcclusionQueryPool, *PrimitiveIt );
 			PrimitiveIt->NumFramesQueryWaited = 0;
 		}
 
@@ -214,15 +445,19 @@ UBOOL FSceneViewState::UpdatePrimitiveOcclusion(const FPrimitiveSceneInfoCompact
 		{
 			// Read the occlusion query results.
 			DWORD NumPixels = 0;
-			if(	IsValidRef(PrimitiveOcclusionHistory->PendingOcclusionQuery) )
+			const UBOOL bHasTileQueries = PrimitiveOcclusionHistory->PendingTileQueries.Num() > 0;
+			if(	IsValidRef(PrimitiveOcclusionHistory->PendingOcclusionQuery) || bHasTileQueries )
 			{
 				// NOTE: RHIGetOcclusionQueryResult should never fail when using a blocking call, rendering artifacts may show up.
-				if ( RHIGetOcclusionQueryResult(PrimitiveOcclusionHistory->PendingOcclusionQuery,NumPixels,TRUE) )
+				FLOAT TilePixels = 0.0f;
+				if ( bHasTileQueries ? GetTilePixels(*PrimitiveOcclusionHistory,TilePixels) : RHIGetOcclusionQueryResult(PrimitiveOcclusionHistory->PendingOcclusionQuery,NumPixels,TRUE) )
 				{
-					// The primitive is occluded if non of its bounding box's pixels were visible in the previous frame's occlusion query.
-					bIsOccluded = (NumPixels == 0);
+					const FLOAT Pixels = bHasTileQueries ? TilePixels : (FLOAT)NumPixels;
 
-					PrimitiveOcclusionHistory->LastPixelsPercentage = NumPixels / (View.SizeX * View.SizeY);
+					// The primitive is occluded if non of its bounding box's pixels were visible in the previous frame's occlusion query.
+					bIsOccluded = (Pixels == 0.0f);
+
+					PrimitiveOcclusionHistory->LastPixelsPercentage = Pixels / (View.SizeX * View.SizeY);
 
 					// Flag the primitive's occlusion state as definite, since we have query results for it.
 					bOcclusionStateIsDefinite = TRUE;
@@ -267,6 +502,7 @@ UBOOL FSceneViewState::UpdatePrimitiveOcclusion(const FPrimitiveSceneInfoCompact
 		if( !bKeepPendingOcclusionQuery )
 		{
 			OcclusionQueryPool.ReleaseQuery( PrimitiveOcclusionHistory->PendingOcclusionQuery );
+			ReleaseTileQueries( OcclusionQueryPool, *PrimitiveOcclusionHistory );
 			PrimitiveOcclusionHistory->NumFramesQueryWaited = 0;
 		}
 	}
@@ -323,7 +559,14 @@ UBOOL FSceneViewState::UpdatePrimitiveOcclusion(const FPrimitiveSceneInfoCompact
 			// Create the primitive's occlusion query in the appropriate batch.
 			if(bIndividualOcclusionQuery)
 			{
-				PrimitiveOcclusionHistory->PendingOcclusionQuery = View.IndividualOcclusionQueries.BatchPrimitive(OcclusionBounds);	
+				if( PrimitiveOcclusionHistory->bPixelsAreRead && !GRHIOcclusionQueriesCountPixels )
+				{
+					BatchPixelTiles(*PrimitiveOcclusionHistory,OcclusionBounds,View);
+				}
+				if( !PrimitiveOcclusionHistory->PendingTileQueries.Num() )
+				{
+					PrimitiveOcclusionHistory->PendingOcclusionQuery = View.IndividualOcclusionQueries.BatchPrimitive(OcclusionBounds);
+				}
 			}
 			else if(bGroupedOcclusionQuery)
 			{
@@ -385,6 +628,7 @@ UBOOL FSceneViewState::GetPrimitiveCoveragePercentage(const UPrimitiveComponent*
 	if (PrimitiveOcclusionHistory)
 	{
 		OutCoveragePercentage = PrimitiveOcclusionHistory->LastPixelsPercentage;
+		PrimitiveOcclusionHistory->bPixelsAreRead = TRUE;
 		return TRUE;
 	}
 
@@ -506,6 +750,11 @@ void FOcclusionQueryBatcher::Flush()
 				const INT FirstPrimitiveInBatch = BatchIndex * MaxBatchedPrimitives;
 				const INT NumPrimitivesInBatch = Clamp<INT>( NumPrimitives - FirstPrimitiveInBatch, 0, MaxBatchedPrimitives );
 
+				const FIntRect& Scissor = BatchScissorRects(FirstBatchIndex + BatchIndex);
+				if( Scissor.Max.X > 0 )
+				{
+					RHISetScissorRect(TRUE,Scissor.Min.X,Scissor.Min.Y,Scissor.Max.X,Scissor.Max.Y);
+				}
 				RHIBeginOcclusionQuery(BatchOcclusionQuery);
 				if( NumPrimitivesInBatch > 0 )
 				{
@@ -513,6 +762,10 @@ void FOcclusionQueryBatcher::Flush()
 						FirstPrimitiveInBatch * 8,NumPrimitivesInBatch * 8,FirstPrimitiveInBatch * 12 * 3,NumPrimitivesInBatch * 12);
 				}
 				RHIEndOcclusionQuery(BatchOcclusionQuery);
+				if( Scissor.Max.X > 0 )
+				{
+					RHISetScissorRect(FALSE,0,0,0,0);
+				}
 			}
 		}
 
@@ -520,6 +773,7 @@ void FOcclusionQueryBatcher::Flush()
 
 		// Reset the batch state.
 		BatchOcclusionQueries.Empty();
+		BatchScissorRects.Empty();
 		Primitives.Empty();
 		CurrentBatchOcclusionQuery = FOcclusionQueryRHIRef();
 	}
@@ -532,6 +786,7 @@ FOcclusionQueryRHIParamRef FOcclusionQueryBatcher::BatchPrimitive(const FBoxSphe
 	{
 		check(OcclusionQueryPool);
 		INT Index = BatchOcclusionQueries.AddItem( OcclusionQueryPool->AllocateQuery() );
+		BatchScissorRects.AddItem( FIntRect(0,0,0,0) );
 		CurrentBatchOcclusionQuery = BatchOcclusionQueries( Index );
 		NumBatchedPrimitives = 0;
 	}
@@ -543,6 +798,30 @@ FOcclusionQueryRHIParamRef FOcclusionQueryBatcher::BatchPrimitive(const FBoxSphe
 	NumBatchedPrimitives++;
 
 	return CurrentBatchOcclusionQuery;
+}
+
+FOcclusionQueryRHIParamRef FOcclusionQueryBatcher::BatchScissoredPrimitive(const FBoxSphereBounds& Bounds,const FIntRect& Scissor)
+{
+	// A batch of its own. A batch's boxes are its share of the vertex buffer and only the last batch may be short, so
+	// the batch before it and this one are filled up with empty boxes.
+	for( INT Pass = 0;Pass < 2;Pass++ )
+	{
+		if( IsValidRef(FOcclusionQueryRHIRef(CurrentBatchOcclusionQuery)) )
+		{
+			for( ;NumBatchedPrimitives < MaxBatchedPrimitives;NumBatchedPrimitives++ )
+			{
+				FPrimitive* const Filler = new(Primitives) FPrimitive;
+				Filler->Origin = Bounds.Origin;
+				Filler->Extent = FVector(0,0,0);
+			}
+		}
+		if( Pass == 0 )
+		{
+			BatchPrimitive(Bounds);
+			BatchScissorRects.Last() = Scissor;
+		}
+	}
+	return BatchOcclusionQueries.Last();
 }
 
 void FSceneRenderer::BeginOcclusionTests(FViewInfo& View)
