@@ -1,0 +1,126 @@
+# The port's features and how to try them
+
+A short guide to what this engine adds to Unreal Tournament 3 and the commands that drive it. Every feature is in
+every build (Linux, Windows, the page, Android); nothing here needs a special build. The longer documents are named
+at each heading.
+
+## The page
+
+`tools/web/page-assemble.sh auto` after the web builds, then `tools/web/page-serve.sh` (HTTPS, every interface,
+port 8095): `https://<this machine's address>:8095/`. The certificate is a development one, so a browser asks once.
+The page carries this guide as `https://<address>:8095/FEATURES.txt`.
+
+In the launcher:
+
+| Field | Use |
+|---|---|
+| Map | a map name (`DM-Deck`); empty is the game's own menu |
+| Travel options | the URL's options, no spaces: `NumPlay=1?QuickStart=1` (alone, the match starts at once) |
+| Advanced, Engine launch options | command-line switches: `-UFRONTLOG -ini:Engine:[PostFX]:SoftBloom=False` |
+| Advanced, Video renderer | UT3GL (the full renderer), SimpleGL (weak graphics), Null |
+
+The log is the browser's console (F12). "Engine built <time>" there says which build the browser really ran.
+
+## The console
+
+`~` opens the console, `Tab` a one-line prompt. Every command below is typed there.
+
+- A command alone prints its current line and what each value means.
+- `-` keeps a value; values left out are kept.
+- `<command> DEFAULT` puts the values back.
+- **The values are saved** (in the page: in the browser's storage), so a setting stays until it is changed back.
+
+## Bloom, motion blur, tone mappers (`docs/porting/analysis/postfx.md`)
+
+| Command | What it sets |
+|---|---|
+| `HQBLOOM <on> <strength> <threshold%> <radius%> <knee%> <map%>` | 1 the port's soft bloom, 0 the game's own. Defaults `HQBLOOM 1 1 80 40 40 100` |
+| `MOTIONBLUR <on> <strength> <samples>` | off by default. Strength 0-10 (5 is the game's: higher blurs slower movement); samples 4, 8, 12 or 16 |
+| `TONEMAP <name> <values>` | `Legacy` (the game's grading, the default) or `Natural` (no clipping, softer contrast). `TONEMAP` alone lists Natural's eight values |
+| `TONEMAP MENU` | gives the choice back to the menu's Post Processing list |
+| `postfx` | lists every setting; `postfx set <name> <value>`, `postfx reset`, `postfx enable 0` (retail's post-processing only) |
+
+Examples:
+
+```
+HQBLOOM 1 0.5 200 50        half the glow, only from twice white, a little wider
+HQBLOOM 1 2.5 40 90         a strong, wide glow
+HQBLOOM 0                   the game's own bloom, to compare
+MOTIONBLUR 1 7 12           on, stronger than the game's, 12 samples
+TONEMAP Natural 1.2 - 0.7   Natural with exposure 1.2 and the shoulder starting at 0.7
+TONEMAP Legacy
+```
+
+Menu: Settings, Video has Soft Bloom, Bloom Strength, Threshold and Radius, Motion Blur Strength and Samples; the
+Post Processing list has the entry Natural; Motion Blur itself is the Advanced page's check box.
+
+## Character shadows (`docs/porting/LOG.md`, "A character's shadow fanned out...")
+
+The game casts a character's shadow from a light one step away, so a sun's shadow fans out. Here the shadow light
+is as far as the lights it stands for.
+
+```
+SHADOWLIGHT 0               the game's own
+SHADOWLIGHT 1 32            the lights' own distance, at most 32 radii away (the default)
+SHADOWLIGHT LOG 60          logs every shadow light made in the next 60 frames
+```
+
+Best seen outdoors (VCTF-Sandstorm, WAR-Torlan) with the shadow on the ground, switching between 0 and 1.
+
+## Field of view on wide windows (`Source/Engine/Inc/AutoFov.h`)
+
+A window wider than 4:3 keeps the height a 4:3 view shows and gains width; the gun is widened with the world, so
+its beams and flashes stay on it. Resize the window or the browser to see it follow.
+
+```
+AUTOFOV 0                   the game's own (zoomed in on a wide window)
+AUTOFOV 2                   Adaptive, the default (1 is Hor+ on narrow windows too)
+```
+
+`AUTOFOV` is for the session; `-ini:Engine:[ufront.AutoFOV]:AutoFOV=0` sets it for a run. With `-UFRONTLOG` the log
+has `[AutoFOV] viewport=...` and `[AutoFOV] weapon ...` lines with the angles drawn.
+
+## HDR output (`docs/porting/analysis/hdr.md`)
+
+Off by default. It needs an HDR display; in a browser also Chrome with "Experimental Web Platform features" on
+(`chrome://flags`).
+
+```
+HDR 1 1000 203              on from the next start, display peak 1000 nits, paper white 203 nits
+HDR                         prints the state and, when the frame is not HDR, why
+HDR PATTERN 1               calibration picture: raise the peak (HDR - <nits>) until the inner box stops getting
+                            brighter than the ring around it; shown only while the frame is HDR
+HDR 0
+```
+
+`-HDR` and `-NOHDR` in the launch options set one run without saving. No HDR display has shown it yet.
+
+## Performance
+
+```
+FPSLOG 5                    a frame-rate line in the log every 5 seconds (0 stops it)
+demoplay benchdeck?timedemo plays the recorded DM-Deck demo as fast as frames come and logs the result
+stat fps                    the game's own counter
+```
+
+Quality: the launch option `-CompatScale=<1..5>` picks one of the game's five levels (5, the best, is the default).
+
+## Test commands (`docs/CHEAT-COMMANDS.md`)
+
+```
+WHEREAMI                              prints position and view
+TELEPORT 1408 1536 -752.8 37052 0     puts the player exactly there
+AFTER 1.5 TELEPORT ...                runs a command after that many seconds of game time (for -exec files)
+```
+
+`-ini:<File>:[<Section>]:<Key>=<Value>` sets any ini value for a run. `Map?NumPlay=1` is a match without bots,
+`Map?SpectatorOnly=1?NumPlay=0` a free camera.
+
+## Other switches
+
+| Switch | Effect |
+|---|---|
+| `-NOSCRIPTPATCH` | the game's script unchanged (the Post Processing list loses its Natural entry) |
+| `-nobackgroundfiles` | the page waits for a map's textures instead of streaming them in while playing |
+| `-UFRONTLOG` | the port's extra log lines |
+| `-ini:Engine:[PostFX]:Enabled=False` | retail's post-processing only |

@@ -94,3 +94,5 @@ if [ "$MODE" != assemble ]; then
   ( cd packages/frontend && UFRONT_TARGET=ut3 node ../../node_modules/vite/bin/vite.js build && printf ut3 > .ufront-dist-target )
 fi
 node packages/build/bin/ufront-build.mjs --target ut3 --assets "$STAGE" --engine-artifact "$ARTIFACT" --debug-engine-artifact "$DEBUG_ARTIFACT" --editor-engine-artifact "$EDITOR_ARTIFACT" --skip-build --out "$OUT"
+# The guide to the port's features and their commands, readable at <page>/FEATURES.txt.
+cp "$W/engine-ut3/docs/FEATURES.md" "$OUT/FEATURES.txt"

@@ -9,6 +9,8 @@ work folder: `../ut3-assets` (the cooked game folder, `tools/cook.py`'s output),
 install's programs), `../ut3-mods`, `../epic-sources`, `../toolchains`.
 
 - `BUILD.md`: how to build and run. `docs/CHEAT-COMMANDS.md`: test switches and position commands.
+- `docs/FEATURES.md`: what the port adds (bloom, motion blur, tone mappers, shadows, field of view, HDR) and the
+  console commands that drive it; the page serves it as `FEATURES.txt`.
 - `docs/SOURCE-LAYOUT.md`: what was imported from Epic's drop and what was added.
 - `docs/porting/PLAN.md`: the plan (steps 4 to 8). `docs/porting/LOG.md`: what each step found.
   `docs/porting/BLOCKERS.md`: what is open. `docs/porting/analysis/`: surveys for the web build, physics and the
