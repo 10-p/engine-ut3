@@ -239,7 +239,7 @@ static void AppendReadingIntegers(TArray<ANSICHAR>& Out,const ANSICHAR* Text,con
 		ANSICHAR Bit[32];
 		D3D9ToGLSL_AttribBit(Location,Bit,sizeof(Bit));
 		ANSICHAR Define[160];
-		appSprintfANSI(Define,"%s#define %s ut3_ints(ut3raw_%s, %s)\n",LineEnd[-1] == '\n' ? "" : "\n",Names[Location],Names[Location],Bit);
+		appSprintfANSI(Define,"%s#define %s ut3_ints(ut3raw_%s, %s)\n",LineEnd[-1] == '\n' ? "" : "\n",Names[Location],Names[Location],(const ANSICHAR*)Bit);
 		INT At = Out.Add(Name - Line);
 		appMemcpy(&Out(At),Line,Name - Line);
 		AppendText(Out,"ut3raw_");
