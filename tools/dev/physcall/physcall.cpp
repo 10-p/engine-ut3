@@ -4053,6 +4053,124 @@ static void RunRock( const char* Name, NxReal Brake, NxReal Drop, NxU32 Flags, N
 	GSdk->releaseScene( *Scene );
 }
 
+/*-----------------------------------------------------------------------------
+	A parked car bumped from behind: the car of "rock" (clamped tires, braked) left to stand, then a box driven into
+	its back at a steady speed for a second (its velocity set every step, without gravity, as a hoverboard or a
+	vehicle is driven), then let go. The box in a higher dominance group than the car, as the game puts a hoverboard
+	(16) against a vehicle (15), or in the same group, as two vehicles. Where the car goes along its length.
+-----------------------------------------------------------------------------*/
+
+static void RunBump( const char* Name, NxReal PusherMass, NxReal Speed, NxDominanceGroup CarGroup, NxDominanceGroup PusherGroup, NxReal CarMass = 26.0777f )
+{
+	const NxReal StepLength = 0.018333f;
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 2 );
+	{
+		NxPlaneShapeDesc Plane;
+		Plane.normal.set( 0.0f, 1.0f, 0.0f );
+		Plane.d = 0.0f;
+		NxActorDesc GroundDesc;
+		GroundDesc.shapes.pushBack( &Plane );
+		Scene->createActor( GroundDesc );
+	}
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.4f, 0.3f, 1.7f );
+	Box.localPose.t.set( 0.0f, 1.2f, -0.9f );
+	NxWheelShapeDesc Wheels[4];
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	for( int w=0; w<4; w++ )
+	{
+		const bool bFront = ( w & 2 ) != 0;
+		Wheels[w].radius = 0.54f;
+		Wheels[w].suspensionTravel = 0.8f;
+		Wheels[w].suspension.spring = 100.0f;
+		Wheels[w].suspension.damper = 3.0f;
+		Wheels[w].suspension.targetValue = 0.1f;
+		Wheels[w].inverseWheelMass = 5.0f;
+		Wheels[w].wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR | NX_WF_CLAMPED_FRICTION;
+		Wheels[w].lateralTireForceFunction.extremumSlip = 0.35f;
+		Wheels[w].lateralTireForceFunction.extremumValue = bFront ? 8.1f : 6.8062f;
+		Wheels[w].lateralTireForceFunction.asymptoteSlip = 1.4f;
+		Wheels[w].lateralTireForceFunction.asymptoteValue = bFront ? 8.1f : 6.8062f;
+		Wheels[w].lateralTireForceFunction.stiffnessFactor = 1000000.0f;
+		Wheels[w].longitudalTireForceFunction.extremumSlip = 0.1f;
+		Wheels[w].longitudalTireForceFunction.extremumValue = 2.0f;
+		Wheels[w].longitudalTireForceFunction.asymptoteSlip = 2.0f;
+		Wheels[w].longitudalTireForceFunction.asymptoteValue = 1.2f;
+		Wheels[w].longitudalTireForceFunction.stiffnessFactor = 1000000.0f;
+		Wheels[w].localPose.t.set( ( w & 1 ) ? -1.4386f : 1.4386f, -0.22f, bFront ? 0.437f : -2.2954f );
+		Desc.shapes.pushBack( &Wheels[w] );
+	}
+	NxBodyDesc Body;
+	Body.mass = CarMass;
+	Body.massSpaceInertia.set( 49.3326f * CarMass / 26.0777f, 76.5189f * CarMass / 26.0777f, 36.8273f * CarMass / 26.0777f );
+	Body.massLocalPose.t.set( 0.0f, -0.864f, -0.96f );
+	Body.linearDamping = 0.01f;
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = 8;
+	Body.sleepLinearVelocity = 0.0f;
+	Body.sleepAngularVelocity = 0.0f;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.dominanceGroup = CarGroup;
+	Desc.globalPose.t.set( 0.0f, 1.3f, 0.0f );
+	NxActor* Car = Scene->createActor( Desc );
+	NxWheelShape* All[4];
+	int Count = 0;
+	for( NxU32 i=0; i<Car->getNbShapes() && Count<4; i++ )
+	{
+		NxShape* Shape = Car->getShapes()[i];
+		if( Shape->getType() == NX_SHAPE_WHEEL )
+		{
+			All[Count++] = (NxWheelShape*)Shape;
+		}
+	}
+	NxActor* Pusher = NULL;
+	NxReal CarStart = 0.0f;
+	for( int s=1; s<=330; s++ )
+	{
+		for( int w=0; w<Count; w++ )
+		{
+			All[w]->setBrakeTorque( 5.0f );
+		}
+		Car->wakeUp();
+		if( s == 120 )
+		{
+			// (the box at the height of the car's hull, its front a fifth of a unit behind the car's back)
+			const NxVec3 Back = Car->getGlobalPose() * NxVec3( 0.0f, 1.2f, -2.6f );
+			CarStart = Car->getGlobalPosition().z;
+			NxBodyDesc PusherBody;
+			PusherBody.angularDamping = 0.0f;
+			PusherBody.flags |= NX_BF_DISABLE_GRAVITY;
+			Pusher = MakeBody( Scene, Back - NxVec3( 0.0f, 0.0f, 0.7f ), PusherMass, NxVec3( 0.2f, 0.2f, 0.2f ) * PusherMass, &PusherBody,
+				NxVec3( 0.5f, 0.25f, 0.5f ), PusherGroup );
+		}
+		if( Pusher && s < 175 )
+		{
+			Pusher->setLinearVelocity( NxVec3( 0.0f, 0.0f, Speed ) );
+			Pusher->setAngularVelocity( NxVec3( 0.0f, 0.0f, 0.0f ) );
+		}
+		Step( Scene, StepLength );
+		if( Pusher && s % 5 == 0 )
+		{
+			printf( "bump.%s %d %.3f %.3f %.3f\n", Name, s, Car->getGlobalPosition().z - CarStart, Car->getLinearVelocity().z, Pusher->getGlobalPosition().z - CarStart );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseBump()
+{
+	//			name					pusher mass	speed	car group	pusher group
+	RunBump( "board",					2.0f,		10.0f,	15,			16 );
+	RunBump( "board.slow",				2.0f,		3.0f,	15,			16 );
+	RunBump( "board.equal",				2.0f,		10.0f,	15,			15 );
+	RunBump( "vehicle",					26.0f,		6.0f,	15,			15 );
+	RunBump( "vehicle.slow",			26.0f,		2.0f,	15,			15 );
+	// (a car of the mass of a Leviathan, by a hoverboard)
+	RunBump( "board.heavy",				2.0f,		10.0f,	15,			16,			400.0f );
+}
+
 static void CaseRock()
 {
 	//		name				brake	dropped	flags						damper
@@ -5735,6 +5853,7 @@ static const FCase GCases[] =
 	{ "mass",		CaseMass },
 	{ "sliver",		CaseSliver },
 	{ "needle",		CaseNeedle },
+	{ "bump",		CaseBump },
 	{ "flat",		CaseFlat },
 	{ "inside",		CaseInside },
 	{ "surface",	CaseSurface },
