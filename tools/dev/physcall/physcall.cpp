@@ -4193,6 +4193,88 @@ static void RunBump( const char* Name, NxReal PusherMass, NxReal Speed, NxDomina
 	GSdk->releaseScene( *Scene );
 }
 
+/*-----------------------------------------------------------------------------
+	A small body on wheels (a hoverboard's mass, in a higher dominance group) standing on a parked car's roof,
+	its wheels driven for a second: whether the car takes the push of the small body's wheels.
+-----------------------------------------------------------------------------*/
+
+static void RunRide( const char* Name, NxDominanceGroup CarGroup, NxDominanceGroup RiderGroup, NxReal Torque )
+{
+	const NxReal StepLength = 0.018333f;
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 2 );
+	{
+		NxPlaneShapeDesc Plane;
+		Plane.normal.set( 0.0f, 1.0f, 0.0f );
+		Plane.d = 0.0f;
+		NxActorDesc GroundDesc;
+		GroundDesc.shapes.pushBack( &Plane );
+		Scene->createActor( GroundDesc );
+	}
+	// the car: a box resting on the ground (no wheels of its own: what moves it here is the rider alone)
+	NxBodyDesc CarBody;
+	CarBody.angularDamping = 0.0f;
+	NxActor* Car = MakeBody( Scene, NxVec3( 0.0f, 0.6f, 0.0f ), 26.0f, NxVec3( 49.0f, 76.0f, 37.0f ), &CarBody, NxVec3( 1.4f, 0.6f, 1.7f ), CarGroup );
+	// the rider: a small box on four driven wheels, on the car's roof
+	NxBoxShapeDesc Deck;
+	Deck.dimensions.set( 0.3f, 0.05f, 0.6f );
+	NxWheelShapeDesc Wheels[4];
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Deck );
+	for( int w=0; w<4; w++ )
+	{
+		Wheels[w].radius = 0.15f;
+		Wheels[w].suspensionTravel = 0.2f;
+		Wheels[w].suspension.spring = 20.0f;
+		Wheels[w].suspension.damper = 1.0f;
+		Wheels[w].inverseWheelMass = 5.0f;
+		Wheels[w].wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR;
+		Wheels[w].longitudalTireForceFunction.extremumValue = Wheels[w].longitudalTireForceFunction.asymptoteValue = 2.0f;
+		Wheels[w].lateralTireForceFunction.extremumValue = Wheels[w].lateralTireForceFunction.asymptoteValue = 2.0f;
+		Wheels[w].localPose.t.set( ( w & 1 ) ? -0.25f : 0.25f, 0.0f, ( w & 2 ) ? 0.5f : -0.5f );
+		Desc.shapes.pushBack( &Wheels[w] );
+	}
+	NxBodyDesc Body;
+	Body.mass = 2.0f;
+	Body.massSpaceInertia.set( 0.3f, 0.3f, 0.1f );
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = 8;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.dominanceGroup = RiderGroup;
+	Desc.globalPose.t.set( 0.0f, 1.2f + 0.35f, 0.0f );
+	NxActor* Rider = Scene->createActor( Desc );
+	NxWheelShape* All[4];
+	int Count = 0;
+	for( NxU32 i=0; i<Rider->getNbShapes() && Count<4; i++ )
+	{
+		if( Rider->getShapes()[i]->getType() == NX_SHAPE_WHEEL )
+		{
+			All[Count++] = (NxWheelShape*)Rider->getShapes()[i];
+		}
+	}
+	for( int s=1; s<=150; s++ )
+	{
+		for( int w=0; w<Count; w++ )
+		{
+			All[w]->setMotorTorque( s > 60 && s <= 110 ? Torque : 0.0f );
+		}
+		Rider->wakeUp();
+		Car->wakeUp();
+		Step( Scene, StepLength );
+		if( s % 5 == 0 )
+		{
+			printf( "ride.%s %d %.3f %.3f %.3f %.3f %.3f\n", Name, s, Car->getGlobalPosition().z, Car->getLinearVelocity().z, Car->getGlobalPosition().y, Rider->getGlobalPosition().z, Rider->getGlobalPosition().y );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseRide()
+{
+	RunRide( "dominated",	15,	16,	20.0f );
+	RunRide( "equal",		15,	15,	20.0f );
+}
+
 static void CaseBump()
 {
 	//			name					pusher mass	speed	car group	pusher group
@@ -5894,6 +5976,7 @@ static const FCase GCases[] =
 	{ "sliver",		CaseSliver },
 	{ "needle",		CaseNeedle },
 	{ "bump",		CaseBump },
+	{ "ride",		CaseRide },
 	{ "flat",		CaseFlat },
 	{ "inside",		CaseInside },
 	{ "surface",	CaseSurface },

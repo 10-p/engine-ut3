@@ -434,7 +434,14 @@ void NpWheelShape::Step( NxReal Dt )
 	// weighted h*spring/s; the row only pushes. So the force grows with the body's iteration count, and what it
 	// is at rest is the body's weight whatever the numbers. It acts along the suspension when the wheel's flag
 	// asks for its axis, else along the ground's normal.
-	RowOther = (HitActor && HitActor->CanMove()) ? HitActor->Dyn : 0;
+	// (a body the wheel stands on takes the wheel's push only where the pair's dominance lets this body move it: a
+	// hoverboard's wheels on a vehicle push the board and never the vehicle, physcall ride)
+	bool bOtherYields = HitActor && HitActor->CanMove();
+	if( bOtherYields )
+	{
+		bOtherYields = Actor->Scene->Px->getDominanceGroupPair( Actor->Px->getDominanceGroup(), HitActor->Px->getDominanceGroup() ).dominance1 != 0;
+	}
+	RowOther = bOtherYields ? HitActor->Dyn : 0;
 	RowOtherVel = (HitActor && HitActor->Dyn) ? PxRigidBodyExt::getVelocityAtPos( *HitActor->Dyn, Point ) : PxVec3(0.0f);
 	RowShape = HitShape;
 	RowPoint = Point;
