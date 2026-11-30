@@ -34,8 +34,8 @@ The log is the browser's console (F12). "Engine built <time>" there says which b
 
 | Command | What it sets |
 |---|---|
-| `HQBLOOM <on> <strength> <threshold%> <radius%> <knee%> <map%>` | 1 the port's soft bloom, 0 the game's own. Defaults `HQBLOOM 1 1 80 40 40 100` |
-| `MOTIONBLUR <on> <strength> <samples>` | off by default. Strength 0-10 (5 is the game's: higher blurs slower movement); samples 4, 8, 12 or 16 |
+| `HQBLOOM <on> <strength> <threshold%> <radius%> <knee%> <map%>` | 1 the port's soft bloom, 0 the game's own. Off by default: `HQBLOOM 0 0.3 70 90 40 100`, so `HQBLOOM 1` turns it on at those values |
+| `MOTIONBLUR <on> <strength> <samples>` | off by default; `MOTIONBLUR 1` turns it on at strength 7 with 16 samples. Strength 0-10 (5 is the game's: higher blurs slower movement); samples 4, 8, 12 or 16 |
 | `TONEMAP <name> <values>` | `Legacy` (the game's grading, the default) or `Natural` (no clipping, softer contrast). `TONEMAP` alone lists Natural's eight values |
 | `TONEMAP MENU` | gives the choice back to the menu's Post Processing list |
 | `postfx` | lists every setting; `postfx set <name> <value>`, `postfx reset`, `postfx enable 0` (retail's post-processing only) |

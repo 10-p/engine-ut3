@@ -82,16 +82,16 @@ is absent has its default. `-ini:Engine:[PostFX]:<Key>=<Value>` sets one for a r
 | Key | Default | Range |
 |---|---|---|
 | `Enabled` | True | |
-| `SoftBloom` | True | |
-| `BloomStrength` | 1.0 | 0 to 4 |
-| `BloomThreshold` | 0.8 | 0 to 4 |
+| `SoftBloom` | False | the game's own bloom until it is turned on |
+| `BloomStrength` | 0.3 | 0 to 4 |
+| `BloomThreshold` | 0.7 | 0 to 4 |
 | `BloomKnee` | 0.4 | 0.01 to 4 |
-| `BloomRadius` | 0.4 | 0 to 1 |
+| `BloomRadius` | 0.9 | 0 to 1 |
 | `BloomMapScaleInfluence` | 1.0 | 0 to 1 |
 | `BloomKernelScale` | 1.0 | 0.25 to 1.36 |
 | `BloomFactor0` .. `BloomFactor4` | 1, 0.8, 0.6, 0.4, 0.2 | 0 to 2 |
-| `MotionBlurStrength` | 5 | 0 to 10 |
-| `MotionBlurSamples` | 8 | 4 to 16 |
+| `MotionBlurStrength` | 7 | 0 to 10 |
+| `MotionBlurSamples` | 16 | 4 to 16 |
 | `ToneMapper` | Legacy | a name of the table above |
 | `AlwaysBlend` | False | draws the uber pass with our shader even at retail's settings (to compare the two) |
 | `[PostFX.ToneMap.Natural]` `Exposure`, `WhitePoint`, `ShoulderStart`, `Toe`, `GradeAmount`, `DesaturationAmount`, `Vibrance`, `HueKeep` | 1.05, 2.5, 0.75, 0.1, 0.8, 0.5, 0.25, 0.5 | see `GPostFXToneMappers` |
@@ -107,8 +107,8 @@ the rest at their defaults).
 
 | Command | Values |
 |---|---|
-| `HQBLOOM <on> <strength> <threshold> <radius> <knee> <map influence>` | 1 the soft bloom, 0 the game's own; strength a factor (1); threshold, radius, knee and map influence in percent (80, 40, 40, 100). `HQBLOOM 1 0.5 200 50`: half the glow, from twice white, a little wider |
-| `MOTIONBLUR <on> <strength> <samples>` | 1/0 is the Settings menu's Motion Blur (applied as the menu applies it); strength 0-10 (5); samples 4, 8, 12 or 16 (8) |
+| `HQBLOOM <on> <strength> <threshold> <radius> <knee> <map influence>` | 1 the soft bloom, 0 the game's own; strength a factor (0.3); threshold, radius, knee and map influence in percent (70, 90, 40, 100). The soft bloom is off by default; `HQBLOOM 1` turns it on with these. `HQBLOOM 1 0.5 200 50`: half the glow, from twice white, a little wider |
+| `MOTIONBLUR <on> <strength> <samples>` | 1/0 is the Settings menu's Motion Blur (applied as the menu applies it); strength 0-10 (7); samples 4, 8, 12 or 16 (16) |
 | `TONEMAP <name or number> <values>` | the tone mapper and its own values in the table's order, in their own units: `TONEMAP Natural 1.2 - 0.7`. `TONEMAP` alone lists the tone mappers and their values |
 
 `TONEMAP` holds its choice: the Post Processing list's script (`postfx set ToneMapper`, at every map and when the

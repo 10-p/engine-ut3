@@ -27,11 +27,11 @@ static const FPostFXValueDesc GPostFXValues[] =
 {
 	{ TEXT("Enabled"),					PFV_Bool,	POSTFX_FIELD(bEnabled),					1.0f,	0.0f,	1.0f },
 	{ TEXT("AlwaysBlend"),				PFV_Bool,	POSTFX_FIELD(bAlwaysBlend),				0.0f,	0.0f,	1.0f },
-	{ TEXT("SoftBloom"),				PFV_Bool,	POSTFX_FIELD(bSoftBloom),				1.0f,	0.0f,	1.0f },
-	{ TEXT("BloomStrength"),			PFV_Float,	POSTFX_FIELD(BloomStrength),			1.0f,	0.0f,	4.0f },
-	{ TEXT("BloomThreshold"),			PFV_Float,	POSTFX_FIELD(BloomThreshold),			0.8f,	0.0f,	4.0f },
+	{ TEXT("SoftBloom"),				PFV_Bool,	POSTFX_FIELD(bSoftBloom),				0.0f,	0.0f,	1.0f },
+	{ TEXT("BloomStrength"),			PFV_Float,	POSTFX_FIELD(BloomStrength),			0.3f,	0.0f,	4.0f },
+	{ TEXT("BloomThreshold"),			PFV_Float,	POSTFX_FIELD(BloomThreshold),			0.7f,	0.0f,	4.0f },
 	{ TEXT("BloomKnee"),				PFV_Float,	POSTFX_FIELD(BloomKnee),				0.4f,	0.01f,	4.0f },
-	{ TEXT("BloomRadius"),				PFV_Float,	POSTFX_FIELD(BloomRadius),				0.4f,	0.0f,	1.0f },
+	{ TEXT("BloomRadius"),				PFV_Float,	POSTFX_FIELD(BloomRadius),				0.9f,	0.0f,	1.0f },
 	{ TEXT("BloomMapScaleInfluence"),	PFV_Float,	POSTFX_FIELD(BloomMapScaleInfluence),	1.0f,	0.0f,	1.0f },
 	{ TEXT("BloomKernelScale"),			PFV_Float,	POSTFX_FIELD(BloomKernelScale),			1.0f,	0.25f,	1.36f },
 	{ TEXT("BloomFactor0"),				PFV_Float,	POSTFX_FACTOR(0),						1.0f,	0.0f,	2.0f },
@@ -39,8 +39,8 @@ static const FPostFXValueDesc GPostFXValues[] =
 	{ TEXT("BloomFactor2"),				PFV_Float,	POSTFX_FACTOR(2),						0.6f,	0.0f,	2.0f },
 	{ TEXT("BloomFactor3"),				PFV_Float,	POSTFX_FACTOR(3),						0.4f,	0.0f,	2.0f },
 	{ TEXT("BloomFactor4"),				PFV_Float,	POSTFX_FACTOR(4),						0.2f,	0.0f,	2.0f },
-	{ TEXT("MotionBlurStrength"),		PFV_Float,	POSTFX_FIELD(MotionBlurStrength),		5.0f,	0.0f,	10.0f },
-	{ TEXT("MotionBlurSamples"),		PFV_Int,	POSTFX_FIELD(MotionBlurSamples),		8.0f,	4.0f,	16.0f },
+	{ TEXT("MotionBlurStrength"),		PFV_Float,	POSTFX_FIELD(MotionBlurStrength),		7.0f,	0.0f,	10.0f },
+	{ TEXT("MotionBlurSamples"),		PFV_Int,	POSTFX_FIELD(MotionBlurSamples),		16.0f,	4.0f,	16.0f },
 };
 
 static FPostFXSettings	GPostFX;
@@ -410,7 +410,7 @@ struct FPostFXLineValue
 static const FPostFXLineValue GPostFXBloomLine[] =
 {
 	{ TEXT("SoftBloom"),				1.0f,	TEXT("1 the soft bloom, 0 the game's own bloom") },
-	{ TEXT("BloomStrength"),			1.0f,	TEXT("strength, a factor: 1 is the default, 0 no glow") },
+	{ TEXT("BloomStrength"),			1.0f,	TEXT("strength, a factor: 0 no glow") },
 	{ TEXT("BloomThreshold"),			100.0f,	TEXT("threshold in percent of white: how bright a pixel must be to glow") },
 	{ TEXT("BloomRadius"),				100.0f,	TEXT("radius in percent: 0 a tight glow, 100 a wide haze") },
 	{ TEXT("BloomKnee"),				100.0f,	TEXT("knee in percent of white: how far above the threshold the glow fades in") },
