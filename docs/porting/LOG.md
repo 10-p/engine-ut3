@@ -3037,3 +3037,25 @@ rises 750 units, comes down 3,500 units away, 313 higher than it stood; the ride
 - Two and a half minutes of WAR-Serenity with twelve bots (Scorpions, Hellbenders, Goliaths, Mantas, boards, a
   Leviathan), every vehicle's velocity each half second: no ground vehicle's changed by more than 2,500 units a
   second between two samples, nor rose faster than 1,200, before or after the change.
+- More in the page, main against the change. A Scorpion driven at the parked Leviathan at the owner's spot: on main
+  it touches the Leviathan after a second and is thrown 7,200 units across the map, 430 up; with the change it
+  stops against the Leviathan's wheels. A board towed by a Scorpion its bot holds still (WAR-Serenity, ten bots)
+  and driven into it: on main the Scorpion leaves at 1,560 along and 1,545 up and flies 3,000 units, the board
+  ending 72 units from its middle.
+- With the rows' change alone, one tow in four still threw its Scorpion (1,077 a second up) when the board, at
+  2,000, met it. A hoverboard pressed against a vehicle stands on it with its hover wheels, and a wheel's rows
+  pushed the body under the wheel back whatever the dominance; on 2.7.3 they move the board and never the vehicle
+  (physcall `ride`: a light body on driven wheels on a car's roof; the car stays in a lower group, goes back 0.85
+  in the same group; the layer gave 0.90 back in both). A wheel now pushes back what it stands on only where the
+  pair lets it. With both, three tows (two Scorpions, one with the board at 1,990 a second into it, and a
+  Goliath): none is thrown; the towing vehicles rise at up to 370 a second as their bots drive over Serenity's
+  ground (not told apart from the board's part); the owner's spot as above.
+- physcall `bump`'s `tow` cases (the box on the tow cable the game makes, driven into the car): on 2.7.3 and with
+  the change the car stays and the box rests two skins inside it; on main the car went back 9 units and the box
+  ended 4.3 to 4.7 inside the car (the board "embedded in the tank"). In the page a board pressed into a Goliath by
+  W sits at the tow's socket against the tread, as in the owner's picture, on main and with the change alike: the
+  board's place there is the tow's (its length is the distance at the link), not compared with retail.
+- Driving, unchanged: the same Scorpion from one place on vCTF-Sandstorm, three seconds of throttle, a turn, a second
+  of reverse: two runs of main differ by up to 490 units at the end (3 to 220 before the reverse); two runs with
+  both changes stay within 75 units of one of main's throughout and end 14 and 59 units from it. Contacts with the world and with bodies that
+  cannot move are untouched by both changes: every physcall case but the new ones prints what it printed.
