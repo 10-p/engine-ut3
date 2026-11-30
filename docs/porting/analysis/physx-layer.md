@@ -324,6 +324,16 @@ give nothing (what they would give, PhysX 3.4 gives in its step):
 The pull away of every case is within 0.4 of the library's speed (1.9 to 3.4 without the rows); the loads
 reported at rest within 1.5 to 4 %.
 
+What the hull touches may move (physcall `bump`: a parked car of `rock` with a box driven into its back). A
+body in a higher dominance group than the car (the game's hoverboard, 16, against a vehicle's 15) does not move it
+on PhysX 2.7, at any speed or car mass; one in the car's group shares the push with it. The rows hold the car
+against such a contact only where the pair's dominance lets the contact move the car, and then with both bodies'
+response, the other body moving away by what the row gave it. Without that the rows took every body touched as
+a wall: the clamped tires saw the car pushed and stopped it with a real push the other way, so a board sent a
+parked car back 8 to 9 units (and threw a parked Leviathan off the map). A wheel's own rows take dominance the
+same way (physcall `ride`: a light body on driven wheels on a car's roof): the body the wheel stands on is pushed
+back only where the pair lets the wheel's body move it, so a hoverboard's wheels on a vehicle move the board alone.
+
 **Friction** (physcall `rub`: a body sliding with materials as the engine makes them, on a face, two feet, an
 edge, one ball, two and three balls). In both libraries a patch of two or more points rubs at two of them, each
 within the friction times all the patch is held with: a box on its face or on an edge slows twice as fast as a
