@@ -413,13 +413,22 @@ bool NxCookConvexMesh( const NxConvexMeshDesc& Desc, NxStream& Stream )
 		PxConvexMeshDesc GrownDesc = PxDesc;
 		GrownDesc.flags |= PxConvexFlag::eINFLATE_CONVEX;
 		PxDefaultMemoryOutputStream Grown;
-		PxConvexMeshCookingResult::Enum GrownResult;
+		PxConvexMeshCookingResult::Enum GrownResult = PxConvexMeshCookingResult::eFAILURE;
 		const bool bGrown = GNp.Cooking->cookConvexMesh( GrownDesc, Grown, &GrownResult );
 		GNp.Cooking->setParams( MakeCookingParams() );
 		if( bGrown )
 		{
 			StoreCooked( Stream, NP_COOKED_CONVEX, 0, Grown );
 			return true;
+		}
+		// The grower cut all of the hull away (points far thinner across than they are long): PhysX 2.7 cooks no
+		// hull of them and the engine leaves the element out (tools/dev/physcall, "needle")
+		if( GrownResult == PxConvexMeshCookingResult::eZERO_AREA_TEST_FAILED )
+		{
+			char Message[160];
+			snprintf( Message, sizeof(Message), "no grown convex hull of %u points, %g x %g x %g", Desc.numVertices, Size.x, Size.y, Size.z );
+			NpReport( NXE_DB_WARNING, Message, __FILE__, __LINE__ );
+			return false;
 		}
 	}
 

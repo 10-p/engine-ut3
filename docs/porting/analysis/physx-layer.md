@@ -612,7 +612,11 @@ meet at 60 degrees or less gets a plane of its own along its bisector, grown by 
 within 3 degrees of it; without it a sharp edge grown by the skin reaches out by skin / sin(half its angle).
 And the box is cut by 35 planes at most, those that cut most first. With them 2,243 of vCTF-Sandstorm's 2,259
 hulls come out within a tenth of a unit of 2.7's and none further than 9 units: faces that meet near the
-grower's 3-degree merge angle, merged on one library and not on the other.
+grower's 3-degree merge angle, merged on one library and not on the other. Last, a plane with corners of the box
+over it and none under it cuts all of it away, and 2.7 then cooks no hull. Such a plane comes of points far
+thinner across than they are long, whose faces lie within the grower's paper width (a thousandth of the box's
+diagonal) of every corner; PhysX 3.4's cut gives nothing for it and the grower kept the uncut box, grown by half
+the points' length on its sides (physcall `needle`). The layer then makes no hull either, as 2.7.
 
 **A triangle without area** (`GeomUtils/src/pcm/GuPCMContactConvexCommon.h`): contact generation of a convex, a
 sphere or a capsule against a mesh leaves out a triangle that has no area. Levels have triangles whose three corners lie on one line to within
