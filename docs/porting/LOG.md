@@ -3002,3 +3002,38 @@ death threw gibs 6,226 units. DM-Deck, CTF-Strident and DM-CBP3-Cydian: the bodi
   units; gibs land within 450 units; no `PhysRigidBodyOutOfWorldCheck` line, and the diagnostic build reports three
   contacts deeper than a fifth of a scene unit (a landing, 0.24 deep), where it reported its cap of 400 before. DM-Deck,
   CTF-Strident and DM-CBP3-Cydian as before.
+
+## Parked vehicles thrown by a hoverboard: a hull's rows and what they touch
+
+On WAR-OnyxCoast a hoverboard ridden into the parked Leviathan made it spasm, threw the rider off, often killed
+him and flung the Leviathan away; a Scorpion or a Hellbender bumped from behind jumped ahead or, more often, two
+to four metres back; a vehicle that towed a board went wild when the board was pushed into it. Not so on the
+retail game. Reproduced in the page (headless Chromium, the shipped build): at the owner's spot the board reaches
+the parked Leviathan at about 630 units a second, and the Leviathan leaves at 2,840 (2,570 along, 1,060 up),
+rises 750 units, comes down 3,500 units away, 313 higher than it stood; the rider dies.
+
+- PhysX 2.7 solves a vehicle's wheels with its hull's contacts; PhysX 3.4 knows nothing of the wheels, so the
+  layer gives the wheels' rows what the hull touched in the step before, as rows that hold and rub but give
+  nothing ("A body's hull and its wheels", `analysis/physx-layer.md`). Those rows took every body the hull touched
+  as a wall, and paid no heed to dominance. The game puts a hoverboard in dominance group 16 and a vehicle in 15:
+  a contact between them moves the board and never the vehicle. Yet the vehicle's rows held it to the board's
+  speed, its clamped tires saw that motion and stopped it with a real push the other way, and PhysX 3.4's
+  contact, one way by dominance, gave nothing back: the vehicle went backwards, by as much as the board came on.
+- physcall `bump` (new: the parked car of `rock`, a box driven into its back at a steady speed for a second, then
+  let go). PhysX 2.7.3: a box in a higher group than the car does not move it, at 3 or 10 units a second, nor a car
+  of a Leviathan's mass; one in the car's group pushes it 1.47 ahead; a car of the same mass at 6, 1.14 ahead. The
+  layer: the car went back 7.9 to 9.0 (400 to 450 game units) in the three dominated cases and 0.34 back where
+  2.7.3 has 1.47 ahead.
+- The rows now hold a body against a contact only where the pair's dominance lets the contact move it (between
+  two moving bodies, as PhysX 3.4's contacts and the layer's joints take dominance), and where the other body
+  yields too, with both bodies' response, the other moving away by what the row gave it.
+- physcall with it: `bump`'s dominated cases equal 2.7.3's (0.000), the car in its own group goes 1.50 ahead
+  (1.47), the car pushed by a car 1.12 (1.14); every other case prints what it printed before (533 of those 1,856 cases
+  differ from the Linux 2.7.3 library, before and after).
+- In the page with it, the owner's spot: the board meets the Leviathan's side at the same speed and slides along
+  it; the Leviathan does not move (one sample shows 12 units a second down, nothing else), the rider stays on.
+- Ragdolls have no wheels and keep their physics: a standing death on DM-Deck lies within 34 units, on
+  CTF-CBP3-SacredArt within 45, with no `PhysRigidBodyOutOfWorldCheck` line.
+- Two and a half minutes of WAR-Serenity with twelve bots (Scorpions, Hellbenders, Goliaths, Mantas, boards, a
+  Leviathan), every vehicle's velocity each half second: no ground vehicle's changed by more than 2,500 units a
+  second between two samples, nor rose faster than 1,200, before or after the change.
