@@ -2961,3 +2961,44 @@ later copied from those.
   and the end), main and this in two alternating pairs: both held 60 frames a second (16.67 and 16.68 ms, then 17.02
   and 16.95 under the machine's other load); the page's cap at that view hides anything smaller. What this adds is a
   copy of a full texture's smaller levels as they are uploaded.
+
+## Ragdolls that flew apart on CTF-CBP3-SacredArt: brush volumes a world high
+
+On the Community Bonus Pack 3's CTF-CBP3-SacredArt every ragdoll's mesh burst into stretched triangles across the
+level until the body went, and the player's death camera flew about the map. Reproduced in the page (headless
+Chromium, the shipped build): at three player starts a standing suicide, and a death 300 units up in the air, threw
+the dead pawn 700 to 1,800 units within the first half second, and it kept jumping; `PhysRigidBodyOutOfWorldCheck`
+fired every frame (119 to 428 lines in eight seconds); the death camera (`UTPlayerController.CalcViewLocation`)
+went up to 1,569 units from where the player died and ended under the floor; a feign death threw the body 2,654 units; a gibbing
+death threw gibs 6,226 units. DM-Deck, CTF-Strident and DM-CBP3-Cydian: the bodies lie within 50 units.
+
+- A diagnostic build reported every contact more than a fifth of a scene unit deep: from the ragdoll's first step
+  each of its bodies lay 6.4 to 7.3 scene units (some 350 units) inside a box shape of one of the map's blocking
+  volumes, the box's middle 127,000 units off on each axis.
+- 34 of the map's blocking volumes are wedges whose planes do not close them: their hull (`BrushAggGeom`, made again
+  from the brush at load by `BuildSimpleBrushCollision`, as retail does, since the package holds no cooked data for
+  them) has three corners at the world's bottom (`-HALF_WORLD_MAX`) and one at its top, 32 by 36 units across.
+- PhysX 2.7.3 (physcall's `hulls` case on the map's 315 brush hulls) cooks no hull of exactly those 34
+  (`ConvexMesh::loadFromDesc: desc.isValid() failed`): in retail they block no rigid body. The layer's grower made an
+  eight-cornered box of each, 262,000 units across and 786,000 high, and the engine a box shape of it
+  (`RepresentConvexAsBox`): 34 boxes over the whole map, with every ragdoll, gib and rigid body inside them.
+- Why: the grower grows its start box by half the points' length on each side a face of theirs looks along, and
+  counts a corner within a thousandth of the box's diagonal (10 scene units here) as on a plane. The needle is 0.64
+  scene units across, so its first plane has every corner on or over it. PhysX 3.4's crop gives nothing for such a plane and the
+  grower kept the uncut box; 2.7's is left with no hull, and the cook fails.
+- The grower now ends there with no hull and the layer cooks none (`InflationConvexHullLib`, `NxCookConvexMesh`);
+  the engine leaves the element out, as with 2.7. A failed grown cook for any other reason still falls back to the
+  plain cook (PhysX 3.4 rejects some grown hulls that 2.7 keeps; the plain hull is 2.7's there).
+- The 107,454 different hulls the retail maps ask for (the census's `NXCOMPAT_HULLS` files), cooked by 2.7.3 and by
+  the layer: 2.7.3 makes none of 3; the layer now makes none of 2 of those (a brush of VCTF-Containment and one of
+  WAR-Serenity, whose boxes reached 5,400 and 3,600 units past their points) and every other hull exactly as before
+  (corners, triangles and reach along the axes). The third, a hull cooked without growth that 2.7.3 calls
+  non-manifold, the layer still makes, within its points. SacredArt's 315: the same 34 refused by both, the rest
+  alike. physcall's other cases print what they printed; `needle` holds the map's hull and seven more needles, equal
+  to 2.7.3 (two needles near the line where 2.7.3 starts to fail are not in it: there 2.7.3 makes a hull of four or
+  five corners that lies along one plane, the layer none).
+- In the page with the fix, on SacredArt: a standing death leaves the body within 52 units of where it died and the
+  camera still after 1.8 s; a death in the air falls 280 units and lies still; a feign death moves the body 23
+  units; gibs land within 450 units; no `PhysRigidBodyOutOfWorldCheck` line, and the diagnostic build reports three
+  contacts deeper than a fifth of a scene unit (a landing, 0.24 deep), where it reported its cap of 400 before. DM-Deck,
+  CTF-Strident and DM-CBP3-Cydian as before.
