@@ -58,13 +58,26 @@ public:
 	/** The frames in a row PendingOcclusionQuery's result was asked for and had not arrived (UpdatePrimitiveOcclusion). */
 	INT NumFramesQueryWaited;
 
+	/** Set once LastPixelsPercentage is read (a lens flare): where a query cannot count pixels, they are counted in tiles. */
+	UBOOL bPixelsAreRead;
+
+	/** The pending queries of the tiles, each drawing the box in one rectangle of the screen, and the box's pixels there. */
+	TArray<FOcclusionQueryRHIRef> PendingTileQueries;
+	TArray<FIntRect> PendingTileRects;
+	TArray<FLOAT> PendingTilePixels;
+
+	/** The rectangle around the tiles whose queries passed last time; empty when none did. */
+	FIntRect LastPassedTileRect;
+
 	/** Initialization constructor. */
 	FPrimitiveOcclusionHistory(const UPrimitiveComponent* InPrimitive = NULL):
 		Primitive(InPrimitive),
 		LastVisibleTime(0.0f),
 		LastConsideredTime(0.0f),
 		LastPixelsPercentage(0.0f),
-		NumFramesQueryWaited(0)
+		NumFramesQueryWaited(0),
+		bPixelsAreRead(FALSE),
+		LastPassedTileRect(0,0,0,0)
 	{}
 
 	/** Destructor. Note that the query should have been released already. */
@@ -105,6 +118,7 @@ public:
 
 	/** Releases all the occlusion queries in the pool. */
 	void Release();
+
 
 	/** Allocates an occlusion query from the pool. */
 	FOcclusionQueryRHIRef AllocateQuery();

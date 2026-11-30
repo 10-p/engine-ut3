@@ -80,6 +80,12 @@ extern const TCHAR* GRHIShaderTypeBeingCreated;
 /** The renderer draws no pass per light: what lights a primitive has to be in its base pass (a light environment's sky light). */
 extern UBOOL GRHINoLightPasses;
 
+/**
+ * FALSE where an occlusion query only says whether any sample passed (OpenGL ES, WebGL). The visible pixels of a
+ * primitive whose count is read (a lens flare's) are then counted in screen tiles of a query each (SceneOcclusion.cpp).
+ */
+extern UBOOL GRHIOcclusionQueriesCountPixels;
+
 /** TRUE if D24 textures can be created and sampled, retrieving 4 neighboring texels in a single lookup. */
 extern UBOOL GSupportsFetch4;
 

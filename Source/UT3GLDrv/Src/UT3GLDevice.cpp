@@ -298,6 +298,8 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	GSupportsDepthTextures = FALSE;
 	GSupportsHardwarePCF = !GOpenGLES2 && !ParseParam(appCmdLine(),TEXT("NOHWPCF"));
 	GSupportsFetch4 = FALSE;
+	// OpenGL ES's occlusion queries say whether any sample passed, and count none.
+	GRHIOcclusionQueriesCountPixels = !GOpenGLES;
 	GSupportsFPFiltering = TRUE;
 	// (instanced draws and per-instance attributes are in OpenGL 3.3 and in OpenGL ES 3.0)
 	GSupportsVertexInstancing = !GOpenGLES2;

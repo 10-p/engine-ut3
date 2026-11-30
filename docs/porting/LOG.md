@@ -3002,3 +3002,41 @@ death threw gibs 6,226 units. DM-Deck, CTF-Strident and DM-CBP3-Cydian: the bodi
   units; gibs land within 450 units; no `PhysRigidBodyOutOfWorldCheck` line, and the diagnostic build reports three
   contacts deeper than a fifth of a scene unit (a landing, 0.24 deep), where it reported its cap of 400 before. DM-Deck,
   CTF-Strident and DM-CBP3-Cydian as before.
+
+## Lens flares: every depth group is occlusion-tested, and a page counts their pixels in tiles
+
+DM-Sanctuary's lens flares (`LF_Anamorphic_Neutral_Wide_01`, the orange streak at the tower's lit window) were
+never drawn, and WAR-OnyxCoast's sun flare (`LF_SunFlare_Torlan_01`) was drawn through the rock and through the walls
+of a bunker. The retail game draws the first, fading it as a column covers it, and hides the second behind the peaks.
+
+- A flare's brightness is its template's `ScreenPercentageMap` of the share of the view's pixels its box's occlusion
+  query passed (`LastPixelsPercentage`, read by `FLensFlareSceneProxy::UpdateAndRenderOcclusionData`). Sanctuary's
+  map rises from 0 at none to 1.2 at 0.006% of the view (77 pixels at 1440x886); Onyx Coast's is 1 everywhere.
+- The component takes its template's reflections depth group, the foreground group for every flare of the retail
+  maps, and the 3717 source occlusion-tests the world group only (`UpdatePrimitiveOcclusion`): no query ran, the
+  share stayed at its first 0, and Sanctuary's flare got 0, Onyx Coast's 1, on every platform.
+- Retail's `UpdatePrimitiveOcclusion` (UT3.exe 2.1 at 0x117aec0, called at 0xf026d9 after the frustum test) has no
+  group test: it reads and queues the query of a primitive in any group and divides its pixels by the view's
+  (`SizeX * SizeY`); its `UpdateAndRenderOcclusionData` (0x116f170) and `GetPrimitiveCoveragePercentage`
+  (0x1179710) are the source's. Every group is now occlusion-tested, as there; an occluded flare is not drawn.
+- OpenGL ES and WebGL 2 queries only say whether any sample passed: with its query running, Sanctuary's flare got 1
+  pixel, 0.016 of its brightness. Where the renderer says so (`GRHIOcclusionQueriesCountPixels`, cleared by the
+  OpenGL renderer on ES), a primitive whose share is read gets a query per tile of the screen rectangle its box
+  covers, each drawn inside its tile with a scissor, and its pixels are what the box's outline covers in the tiles
+  that passed. The tiles are a coarse grid (up to 4 a side, at least 2 pixels wide) and, when the tiles that passed
+  the frame before lay in a quarter of the box's rectangle or less, a grid of up to 8 a side as fine as a pixel over
+  the coarse tiles around them. A coarse grid of 8 a side alone counted a 5-pixel peek past a column as 41 (0.66 of
+  the flare where retail gives 0.08). The renderers that count keep the one query.
+- In the page, against a reference of tiles one pixel wide: at the reported view the flare is drawn whole (1,511
+  pixels counted, 1,478 in the reference). Around the source at the reported view's distance and height, every 2 degrees, the
+  count is over the reference where the box shows hundreds of pixels (up to 1.8 times, the flare whole either way)
+  and close to it at the column's edge (6.4 against 5.0 pixels, 0.10 of the flare against 0.08); behind the column
+  the flare is not drawn; degree by degree past the column: whole, dimmer, none for four degrees, faint, brighter,
+  whole. On Onyx Coast the bunker no longer shows the sun's ring; from a hangar start, stepping sideways 40 units at
+  a time, the flare is drawn while the sun's box (6 pixels) shows past the door's frame and not past either edge.
+- DM-Deck's two fixed views of the frame-comparison spec, the HUD and the weapon shown: the world is the same frame
+  as before (what differs is the weapon's idle sway and one animated light). The weapon, in the foreground group,
+  is drawn as before.
+- Frame times at the reported view, the page at the display's 60 fps, main and the fix alternately on a shared
+  machine, six intervals of 10 s each: main 16.67 to 16.81 ms a frame, p99 16.8 to 23.0 ms, the slowest frame 30.5
+  ms; the fix 16.67 to 16.69 ms, p99 16.8 to 17.5 ms, the slowest 29.6 ms.
