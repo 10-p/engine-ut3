@@ -721,8 +721,9 @@ ConvexHullLibResult::ErrorCode InflationConvexHullLib::calchull(const PxVec3* ve
 		if(!calchullplanes(verts,triangles,planes))
 			return ConvexHullLibResult::eFAILURE;
 
-		if(!overhull(verts, verts_count, planes,hullOut))
-			return ConvexHullLibResult::eFAILURE;
+		const ConvexHullLibResult::ErrorCode over = overhull(verts, verts_count, planes,hullOut);
+		if(over != ConvexHullLibResult::eSUCCESS)
+			return over;
 
 		return ConvexHullLibResult::ePOLYGON_LIMIT_REACHED;
 	}
@@ -744,10 +745,7 @@ ConvexHullLibResult::ErrorCode InflationConvexHullLib::calchull(const PxVec3* ve
 	if(!calchullplanes(verts,triangles,planes))
 		return ConvexHullLibResult::eFAILURE;
 
-	if(!overhull(verts, verts_count, planes,hullOut))
-		return ConvexHullLibResult::eFAILURE;
-
-	return ConvexHullLibResult::eSUCCESS;
+	return overhull(verts, verts_count, planes,hullOut);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1435,11 +1433,11 @@ bool InflationConvexHullLib::calchullplanes(const PxVec3* verts, local::HullTria
 // 2. slice the AABB with the planes
 // 3. if sliced hull is still valid use it, otherwise step back, try different plane
 // 4. exit if limit reached or all planes added
-bool InflationConvexHullLib::overhull(const PxVec3* verts, PxU32 vertsCount,const Ps::Array<PxPlane>& planes, ConvexHull*& hullOut)
+ConvexHullLibResult::ErrorCode InflationConvexHullLib::overhull(const PxVec3* verts, PxU32 vertsCount,const Ps::Array<PxPlane>& planes, ConvexHull*& hullOut)
 {
 	PxU32 i,j;
 	if(vertsCount < 4) 
-		return false;
+		return ConvexHullLibResult::eFAILURE;
 
 	// engine-ut3: PhysX 2.7 cuts with 35 planes at most, the ones that cut the most first (it was 256 here; what is
 	// left of the box beyond them stays: tools/dev/physcall, "bevel.ball")
@@ -1484,6 +1482,22 @@ bool InflationConvexHullLib::overhull(const PxVec3* verts, PxU32 vertsCount,cons
 	// find the candidate plane and crop the hull 
 	while(maxplanes-- && (k= c->findCandidatePlane(planetestepsilon, epsilon))>=0)
 	{
+		// engine-ut3: a plane with corners of the hull over it and none under it cuts all of the hull away, and PhysX
+		// 2.7 then cooks no hull: points far thinner across than they are long, their faces within the paper width
+		// of every corner (tools/dev/physcall, "needle"). The crop below gives nothing for it, and the start box,
+		// grown by half the points' length on its sides, would be kept as the hull.
+		bool under = false, over = false;
+		for(j=0;j<c->getVertices().size();j++)
+		{
+			const float side = planes[PxU32(k)].distance(c->getVertices()[j]);
+			under = under || side < -planetestepsilon;
+			over = over || side > planetestepsilon;
+		}
+		if(over && !under)
+		{
+			PX_DELETE(c);
+			return ConvexHullLibResult::eZERO_AREA_TEST_FAILED;
+		}
 		ConvexHull* tmp = c;
 		c = convexHullCrop(*tmp,planes[PxU32(k)], planetestepsilon);
 		if(c==NULL) 
@@ -1528,7 +1542,7 @@ bool InflationConvexHullLib::overhull(const PxVec3* verts, PxU32 vertsCount,cons
 	PX_ASSERT(c->assertIntact(planetestepsilon));
 	hullOut = c;
 
-	return true;
+	return ConvexHullLibResult::eSUCCESS;
 }
 
 

@@ -2077,6 +2077,82 @@ static void CookFlat( const char* Name, const NxVec3* Points, int NumPoints, boo
 	printf( "flat.%s.corners 0 %u\n", Name, (unsigned)NumVerts );
 }
 
+/*-----------------------------------------------------------------------------
+	Needles: points far thinner across than they are long, cooked with the engine's flags for a hull. A brush
+	volume whose planes do not close it gives its hull two corners at the world's top and bottom: CTF-CBP3-SacredArt
+	has 34 such blocking volumes, 32 units across and the world high. PhysX 2.7 cooks no hull of them; a grower that
+	keeps its start box makes one as large as the points are long in every direction.
+-----------------------------------------------------------------------------*/
+
+static void CookNeedle( const char* Name, const NxVec3* Points, int NumPoints )
+{
+	NxConvexMeshDesc Desc;
+	Desc.numVertices = NumPoints;
+	Desc.pointStrideBytes = sizeof(NxVec3);
+	Desc.points = Points;
+	Desc.flags = NX_CF_COMPUTE_CONVEX | NX_CF_USE_UNCOMPRESSED_NORMALS | NX_CF_INFLATE_CONVEX;
+	FMemoryStream Data;
+	NxConvexMesh* Mesh = COOKING(NxCookConvexMesh)( Desc, Data ) ? GSdk->createConvexMesh( Data ) : NULL;
+	printf( "needle.%s.cooked 0 %d\n", Name, Mesh ? 1 : 0 );
+	if( !Mesh )
+	{
+		return;
+	}
+	const NxU32 NumVerts = Mesh->getCount( 0, NX_ARRAY_VERTICES );
+	const NxU32 Stride = Mesh->getStride( 0, NX_ARRAY_VERTICES );
+	const NxU8* Base = (const NxU8*)Mesh->getBase( 0, NX_ARRAY_VERTICES );
+	NxVec3 Min( 1.0e9f, 1.0e9f, 1.0e9f ), Max( -1.0e9f, -1.0e9f, -1.0e9f );
+	for( NxU32 v=0; v<NumVerts; v++ )
+	{
+		const NxVec3& P = *(const NxVec3*)(Base + v * Stride);
+		Min.min( P );
+		Max.max( P );
+	}
+	printf( "needle.%s.size 0 %.3f %.3f %.3f\n", Name, Max.x - Min.x, Max.y - Min.y, Max.z - Min.z );
+	printf( "needle.%s.corners 0 %u\n", Name, (unsigned)NumVerts );
+	GSdk->releaseConvexMesh( *Mesh );
+}
+
+static void CaseNeedle()
+{
+	COOKING(NxInitCooking)( NULL, &GOutput );
+	NxCookingParams Params = COOKING(NxGetCookingParams)();
+	Params.skinWidth = 0.025f;
+	COOKING(NxSetCookingParams)( Params );
+	// CTF-CBP3-SacredArt's BlockingVolume_100: three corners at the world's bottom, one at its top
+	static const NxVec3 SacredArt[] =
+	{
+		NxVec3( -1.92031229f, 17.2803116f, 5242.87988f ), NxVec3( -1.91999996f, 17.2799988f, -5242.87988f ),
+		NxVec3( -2.55999994f, 18.0f, -5242.87988f ), NxVec3( -2.55998945f, 17.2799625f, -5242.87988f ),
+	};
+	CookNeedle( "sacredart", SacredArt, 4 );
+	// the same wedge shortened: a hull at a thirtieth of its length, none from a tenth
+	static const NxReal Lengths[] = { 0.03f, 0.1f };
+	static const char* LengthNames[] = { "wedge.30th", "wedge.10th" };
+	for( int l=0; l<2; l++ )
+	{
+		NxVec3 Short[4];
+		for( int i=0; i<4; i++ )
+		{
+			Short[i].set( SacredArt[i].x, SacredArt[i].y, SacredArt[i].z * Lengths[l] );
+		}
+		CookNeedle( LengthNames[l], Short, 4 );
+	}
+	// boxes of 0.64 x 0.72 across, 105 and 1049 long; rods of 1 x 1, 1000 and 3000 long; a plate 0.5 thick, 1000 wide
+	const NxVec3 Sizes[] = { NxVec3( 0.64f, 0.72f, 104.8576f ), NxVec3( 0.64f, 0.72f, 1048.576f ), NxVec3( 1.0f, 1.0f, 1000.0f ),
+		NxVec3( 1.0f, 1.0f, 3000.0f ), NxVec3( 0.5f, 1000.0f, 1000.0f ) };
+	static const char* SizeNames[] = { "box.105", "box.1049", "rod.1000", "rod.3000", "plate.1000" };
+	for( int b=0; b<5; b++ )
+	{
+		NxVec3 Box[8];
+		for( int c=0; c<8; c++ )
+		{
+			Box[c].set( (c & 1) ? Sizes[b].x : 0.0f, (c & 2) ? Sizes[b].y : 0.0f, (c & 4) ? Sizes[b].z : 0.0f );
+		}
+		CookNeedle( SizeNames[b], Box, 8 );
+	}
+}
+
 static void CaseFlat()
 {
 	COOKING(NxInitCooking)( NULL, &GOutput );
@@ -5658,6 +5734,7 @@ static const FCase GCases[] =
 	{ "hullbox",	CaseHullBox },
 	{ "mass",		CaseMass },
 	{ "sliver",		CaseSliver },
+	{ "needle",		CaseNeedle },
 	{ "flat",		CaseFlat },
 	{ "inside",		CaseInside },
 	{ "surface",	CaseSurface },
