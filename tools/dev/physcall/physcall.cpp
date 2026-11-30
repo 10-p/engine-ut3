@@ -4060,7 +4060,7 @@ static void RunRock( const char* Name, NxReal Brake, NxReal Drop, NxU32 Flags, N
 	(16) against a vehicle (15), or in the same group, as two vehicles. Where the car goes along its length.
 -----------------------------------------------------------------------------*/
 
-static void RunBump( const char* Name, NxReal PusherMass, NxReal Speed, NxDominanceGroup CarGroup, NxDominanceGroup PusherGroup, NxReal CarMass = 26.0777f )
+static void RunBump( const char* Name, NxReal PusherMass, NxReal Speed, NxDominanceGroup CarGroup, NxDominanceGroup PusherGroup, NxReal CarMass = 26.0777f, bool bTow = false )
 {
 	const NxReal StepLength = 0.018333f;
 	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 2 );
@@ -4144,6 +4144,28 @@ static void RunBump( const char* Name, NxReal PusherMass, NxReal Speed, NxDomina
 			PusherBody.flags |= NX_BF_DISABLE_GRAVITY;
 			Pusher = MakeBody( Scene, Back - NxVec3( 0.0f, 0.0f, 0.7f ), PusherMass, NxVec3( 0.2f, 0.2f, 0.2f ) * PusherMass, &PusherBody,
 				NxVec3( 0.5f, 0.25f, 0.5f ), PusherGroup );
+			if( bTow )
+			{
+				// (the hoverboard's tow cable as the game makes it, AUTVehicle_Hoverboard::AttachTowCable: a joint from
+				// the car's back to the box's front, its three linear motions limited, softly, to their distance when
+				// made, collision between the two kept)
+				NxD6JointDesc Tow;
+				Tow.actor[0] = Car;
+				Tow.actor[1] = Pusher;
+				Tow.localAnchor[0].set( 0.0f, 1.2f, -2.6f );
+				Tow.localAnchor[1].set( 0.0f, 0.0f, 0.5f );
+				Tow.localAxis[0].set( 1.0f, 0.0f, 0.0f );
+				Tow.localNormal[0].set( 0.0f, 1.0f, 0.0f );
+				Tow.localAxis[1].set( 1.0f, 0.0f, 0.0f );
+				Tow.localNormal[1].set( 0.0f, 1.0f, 0.0f );
+				Tow.xMotion = Tow.yMotion = Tow.zMotion = NX_D6JOINT_MOTION_LIMITED;
+				Tow.twistMotion = Tow.swing1Motion = Tow.swing2Motion = NX_D6JOINT_MOTION_FREE;
+				Tow.linearLimit.value = 0.2f;
+				Tow.linearLimit.spring = 30.0f;
+				Tow.linearLimit.damping = 6.0f;
+				Tow.jointFlags = NX_JF_COLLISION_ENABLED;
+				Scene->createJoint( Tow );
+			}
 		}
 		if( Pusher && s < 175 )
 		{
@@ -4154,6 +4176,12 @@ static void RunBump( const char* Name, NxReal PusherMass, NxReal Speed, NxDomina
 		if( Pusher && s % 5 == 0 )
 		{
 			printf( "bump.%s %d %.3f %.3f %.3f\n", Name, s, Car->getGlobalPosition().z - CarStart, Car->getLinearVelocity().z, Pusher->getGlobalPosition().z - CarStart );
+			if( bTow )
+			{
+				// (how far the box's front is inside the car's back, and the car's rise speed)
+				const NxVec3 BackNow = Car->getGlobalPose() * NxVec3( 0.0f, 1.2f, -2.6f );
+				printf( "bump.%s.inside %d %.3f %.3f\n", Name, s, Pusher->getGlobalPosition().z + 0.5f - BackNow.z, Car->getLinearVelocity().y );
+			}
 		}
 	}
 	GSdk->releaseScene( *Scene );
@@ -4169,6 +4197,9 @@ static void CaseBump()
 	RunBump( "vehicle.slow",			26.0f,		2.0f,	15,			15 );
 	// (a car of the mass of a Leviathan, by a hoverboard)
 	RunBump( "board.heavy",				2.0f,		10.0f,	15,			16,			400.0f );
+	// (the box on a tow cable from the car's back, driven into it: the game's towed hoverboard)
+	RunBump( "tow.board",				2.0f,		10.0f,	15,			16,			26.0777f,	true );
+	RunBump( "tow.board.heavy",			2.0f,		10.0f,	15,			16,			400.0f,		true );
 }
 
 static void CaseRock()
