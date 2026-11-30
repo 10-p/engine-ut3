@@ -94,6 +94,8 @@ if [ $RETAIL = 1 ]; then
   # every ini of the install: the defaults, and the Titan Pack's (TitanPack.ini, DLC_MapInfo.ini: its game modes and maps)
   cp "$ASSETS"/UTGame/Config/*.ini "$RUN/UTGame/Config/"; chmod 644 "$RUN"/UTGame/Config/*.ini
   cp -rs "$ASSETS/UTGame/CookedPC" "$RUN/UTGame/CookedPC"
+  # (a cooked game folder has its own copy: its link goes first, or cp writes through it into the assets)
+  rm -f "$RUN/UTGame/CookedPC/OnlineSubsystemPC.u"
   cp "${UT3_SCRIPT_TREE:-$REPO/Content/UTGame/CookedPC}/OnlineSubsystemPC.u" "$RUN/UTGame/CookedPC/"
   cp -r "$ASSETS/UTGame/Localization" "$RUN/UTGame/Localization"; chmod -R u+w "$RUN/UTGame/Localization"
   [ -d "$ASSETS/UTGame/Movies" ] && cp -rs "$ASSETS/UTGame/Movies" "$RUN/UTGame/Movies"
