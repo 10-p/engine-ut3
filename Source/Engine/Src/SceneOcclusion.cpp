@@ -179,11 +179,9 @@ void FSceneViewState::TrimOcclusionHistory(FLOAT MinHistoryTime,FLOAT MinQueryTi
 
 UBOOL FSceneViewState::UpdatePrimitiveOcclusion(const FPrimitiveSceneInfoCompact& CompactPrimitiveSceneInfo,FViewInfo& View,FLOAT CurrentRealTime)
 {
-	// Only allow primitives that are in the world DPG to be occluded.
-	const UINT DepthPriorityGroup = CompactPrimitiveSceneInfo.bHasViewDependentDPG ?
-		CompactPrimitiveSceneInfo.Proxy->GetDepthPriorityGroup(&View) :
-		CompactPrimitiveSceneInfo.StaticDepthPriorityGroup;
-	const UBOOL bIsOccludable = DepthPriorityGroup == SDPG_World;
+	// Every depth priority group is occluded, as in the retail game's build: a lens flare is drawn in the foreground
+	// group and fades by its query (LensFlareRendering.cpp).
+	const UBOOL bIsOccludable = TRUE;
 
 	// Find the primitive's occlusion history.
 	FPrimitiveOcclusionHistory* PrimitiveOcclusionHistory = PrimitiveOcclusionHistorySet.Find(CompactPrimitiveSceneInfo.Component);
