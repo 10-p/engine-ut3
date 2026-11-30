@@ -4060,7 +4060,7 @@ static void RunRock( const char* Name, NxReal Brake, NxReal Drop, NxU32 Flags, N
 	(16) against a vehicle (15), or in the same group, as two vehicles. Where the car goes along its length.
 -----------------------------------------------------------------------------*/
 
-static void RunBump( const char* Name, NxReal PusherMass, NxReal Speed, NxDominanceGroup CarGroup, NxDominanceGroup PusherGroup, NxReal CarMass = 26.0777f, bool bTow = false )
+static void RunBump( const char* Name, NxReal PusherMass, NxReal Speed, NxDominanceGroup CarGroup, NxDominanceGroup PusherGroup, NxReal CarMass = 26.0777f, bool bTow = false, bool bLow = false )
 {
 	const NxReal StepLength = 0.018333f;
 	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 2 );
@@ -4137,13 +4137,14 @@ static void RunBump( const char* Name, NxReal PusherMass, NxReal Speed, NxDomina
 		if( s == 120 )
 		{
 			// (the box at the height of the car's hull, its front a fifth of a unit behind the car's back)
-			const NxVec3 Back = Car->getGlobalPose() * NxVec3( 0.0f, 1.2f, -2.6f );
+			// (a low box goes under the car's back wheels: ground level, as thin as a hoverboard)
+			const NxVec3 Back = bLow ? NxVec3( Car->getGlobalPosition().x + 1.4386f, 0.15f, Car->getGlobalPosition().z - 2.6f ) : Car->getGlobalPose() * NxVec3( 0.0f, 1.2f, -2.6f );
 			CarStart = Car->getGlobalPosition().z;
 			NxBodyDesc PusherBody;
 			PusherBody.angularDamping = 0.0f;
 			PusherBody.flags |= NX_BF_DISABLE_GRAVITY;
 			Pusher = MakeBody( Scene, Back - NxVec3( 0.0f, 0.0f, 0.7f ), PusherMass, NxVec3( 0.2f, 0.2f, 0.2f ) * PusherMass, &PusherBody,
-				NxVec3( 0.5f, 0.25f, 0.5f ), PusherGroup );
+				bLow ? NxVec3( 0.5f, 0.15f, 0.5f ) : NxVec3( 0.5f, 0.25f, 0.5f ), PusherGroup );
 			if( bTow )
 			{
 				// (the hoverboard's tow cable as the game makes it, AUTVehicle_Hoverboard::AttachTowCable: a joint from
@@ -4176,6 +4177,11 @@ static void RunBump( const char* Name, NxReal PusherMass, NxReal Speed, NxDomina
 		if( Pusher && s % 5 == 0 )
 		{
 			printf( "bump.%s %d %.3f %.3f %.3f\n", Name, s, Car->getGlobalPosition().z - CarStart, Car->getLinearVelocity().z, Pusher->getGlobalPosition().z - CarStart );
+			if( bLow )
+			{
+				// (the car's height and its rise speed while the box passes under a wheel)
+				printf( "bump.%s.rise %d %.3f %.3f\n", Name, s, Car->getGlobalPosition().y, Car->getLinearVelocity().y );
+			}
 			if( bTow )
 			{
 				// (how far the box's front is inside the car's back, and the car's rise speed)
@@ -4200,6 +4206,9 @@ static void CaseBump()
 	// (the box on a tow cable from the car's back, driven into it: the game's towed hoverboard)
 	RunBump( "tow.board",				2.0f,		10.0f,	15,			16,			26.0777f,	true );
 	RunBump( "tow.board.heavy",			2.0f,		10.0f,	15,			16,			400.0f,		true );
+	// (the box low, under a back wheel, at a towed board's speeds)
+	RunBump( "under",					2.0f,		10.0f,	15,			16,			26.0777f,	false,	true );
+	RunBump( "under.fast",				2.0f,		30.0f,	15,			16,			26.0777f,	false,	true );
 }
 
 static void CaseRock()
