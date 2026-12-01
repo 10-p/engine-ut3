@@ -66,10 +66,24 @@ UBOOL PostFXGetRegistryField( const FString& FieldName, FUIProviderFieldValue& O
 	return FALSE;
 }
 
+/** A field's value as a number: a check box's True and False are 1 and 0. */
+static FLOAT FieldNumber( const FString& Value )
+{
+	return Value == TEXT("True") || Value == TEXT("true") ? 1.0f : Value == TEXT("False") || Value == TEXT("false") ? 0.0f : appAtof( *Value );
+}
+
 UBOOL PostFXSetRegistryField( const FString& FieldName, const FUIProviderScriptFieldValue& Value )
 {
 	FString Setting;
 	UBOOL bPercent = FALSE;
+	// A page writes every entry it shows as it opens: a value that is already so is not written again, so that a
+	// setting nobody changed keeps following its default.
+	FUIProviderFieldValue Current(EC_EventParm);
+	if( PostFXGetRegistryField( FieldName, Current ) && FieldName != TEXT("PostFX_ToneMapper")
+	&&	Abs( FieldNumber( Current.StringValue ) - FieldNumber( Value.StringValue ) ) < 0.001f )
+	{
+		return TRUE;
+	}
 #if UT3_WITH_HDR
 	if( FieldName.StartsWith( GHDRFieldPrefix ) )
 	{
@@ -81,6 +95,64 @@ UBOOL PostFXSetRegistryField( const FString& FieldName, const FUIProviderScriptF
 		return bPercent ? PostFXSetValue( *Setting, appAtof( *Value.StringValue ) / 100.0f ) : PostFXSetValueString( *Setting, *Value.StringValue );
 	}
 	return FALSE;
+}
+
+/** The field a markup names when it is one of these, <Registry:Field>. */
+static UBOOL PortRegistryField( const FString& Markup, FString& OutField )
+{
+	static const TCHAR* Prefix = TEXT("<Registry:");
+	if( !Markup.StartsWith( Prefix ) || Markup.Right( 1 ) != TEXT(">") )
+	{
+		return FALSE;
+	}
+	OutField = Markup.Mid( appStrlen( Prefix ), Markup.Len() - appStrlen( Prefix ) - 1 );
+	FString Setting;
+	UBOOL bPercent = FALSE;
+#if UT3_WITH_HDR
+	if( OutField.StartsWith( GHDRFieldPrefix ) )
+	{
+		return TRUE;
+	}
+#endif
+	return FieldSetting( OutField, Setting, bPercent );
+}
+
+UBOOL PostFXMenuOptionEnabled( const FString& Markup )
+{
+#if UT3_WITH_HDR
+	FString Field;
+	FLOAT bEnabled = 0.0f;
+	if( PortRegistryField( Markup, Field ) && Field.StartsWith( GHDRFieldPrefix ) && HDRGetValue( TEXT("Enabled"), bEnabled ) && bEnabled == 0.0f )
+	{
+		return HDRDisplaySupport() != HDRD_No;
+	}
+#endif
+	return TRUE;
+}
+
+void PostFXPublishWidgetValue( UUIObject* Widget )
+{
+	// (writing the value refreshes the widgets bound to it, which may tell of a change again)
+	static UBOOL bPublishing = FALSE;
+	FString Markup, Field;
+	IUIDataStorePublisher* Publisher = NULL;
+	if( UUICheckbox* Checkbox = Cast<UUICheckbox>( Widget ) )
+	{
+		Markup = Checkbox->ValueDataSource.MarkupString;
+		Publisher = Checkbox;
+	}
+	else if( UUISlider* Slider = Cast<UUISlider>( Widget ) )
+	{
+		Markup = Slider->DataSource.MarkupString;
+		Publisher = Slider;
+	}
+	if( Publisher && !bPublishing && PortRegistryField( Markup, Field ) )
+	{
+		bPublishing = TRUE;
+		TArray<UUIDataStore*> DataStores;
+		Publisher->SaveSubscriberValue( DataStores );
+		bPublishing = FALSE;
+	}
 }
 
 void PostFXAddRegistryFields( TArray<FUIDataProviderField>& OutFields )

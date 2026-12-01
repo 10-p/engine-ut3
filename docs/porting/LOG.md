@@ -3028,3 +3028,23 @@ What changes for a player: the tone mapper is chosen with `TONEMAP` (or `[PostFX
 holds its choice against the list's script, since nothing in the game's script sets it. The demo takes its script
 from a development tree (`run/ut3-min-linux/UTGame/Script`, compiled from `Source/*/Classes` as before) instead of
 the patch build's unpatched compile.
+
+## The menu: HDR detection and where the entries are
+
+- **Detection.** The HDR entries of the Video page are greyed out when the display says it shows no HDR, unless HDR
+  is on (`analysis/hdr.md`, "Whether the display shows HDR"): DXGI on Windows, the Wayland compositor's colour
+  management on Linux, the browser on a page, `Display.getHdrCapabilities` on Android; no answer leaves them usable.
+  KDE describes an SDR output with its brightness turned down as gamma 2.2 with a reference white below the peak
+  (63 and 200 nits here), so headroom is no sign of HDR: only the PQ and HLG transfer functions count.
+- **Placement.** The options pages list their entries in the order of the game ini's sections, with no way to put
+  an entry after another; `PlaceAfter=<entry>` in a section of `BaseGame.ini` does it (`FindOptionProviders`). HDR's
+  entries follow Brightness on the Video page; the post-processing's moved to the Advanced page, after Motion Blur
+  and after "Enable High Quality Bloom".
+- **Saving on the Advanced page.** Its script reads back only the entries it knows, so the port's check boxes and
+  sliders write their value themselves as it changes (`PostFXPublishWidgetValue`, from
+  `UUIObject::NotifyValueChanged`). Pages write every entry as they open; a write of an unchanged value is skipped, or
+  opening the page would have pinned every default in the player's ini.
+- **Greyed entries** are disabled widgets (Epic's own way, `UTUIOptionList.EnableItemAtIndex`), and the keyboard's
+  focus chain passes them by: on the private X server, Down from Brightness goes to Post Processing.
+- **`HDR PATTERN`** shows on the page (Chromium 156, `-HDR -HDRFORCE`): a grey field, white bars and the bright box.
+  It now toggles when given no value.

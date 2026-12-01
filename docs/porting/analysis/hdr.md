@@ -26,14 +26,29 @@ There is no separate brightness for the HUD (it shares the frame's buffer, below
 gamut: the game's colours are BT.709's, carried in the HDR container.
 
 Console: `HDR <on> <max nits> <paper white nits>` (`-` keeps a value); alone it prints the line, how the frame
-leaves and, when that is not HDR, why. `HDR PATTERN 0|1` shows a calibration picture: on a dim field a box at the
+leaves and, when that is not HDR, why. `HDR PATTERN [0|1]` (alone: on or off) shows a calibration picture: on a dim field a box at the
 most a signal can say, which a display shows at its own peak, and in it a box at `MaxBrightness`; the setting is
 right when the inner box is just lost in the outer one. `HDR TUNE <roll-off start> <highlight hue>`;
 `HDR OUTPUT <name>`; `HDR DUMP [<frames from now>]` writes a frame's floating point pictures (below). `-HDR`,
 `-NOHDR` and `-HDROUTPUT=<name>` set a run without saving.
 
-Menu (Video page, `Engine/Config/BaseGame.ini`, Registry fields `HDR_Enabled`, `HDR_MaxBrightness`,
-`HDR_PaperWhite`): HDR Output, HDR Max Brightness (300 to 2000), HDR Paper White (80 to 400).
+Menu (Video page, after Brightness, `Engine/Config/BaseGame.ini`, Registry fields `HDR_Enabled`,
+`HDR_MaxBrightness`, `HDR_PaperWhite`): HDR Output, HDR Max Brightness (300 to 2000), HDR Paper White (80 to 400).
+
+**Whether the display shows HDR.** The menu greys the three entries out when the display says it shows no HDR, unless
+HDR is on (so that it can be turned off); `HDR` prints the answer as "the display: ...". The renderer asks
+(`GHDRDisplayQuery`, `UT3GLPresent.cpp`), anew each time a page is built:
+
+| Where | Asked of | HDR when |
+|---|---|---|
+| Windows | DXGI (`UT3GLHDRDisplayDXGI.cpp`): the output of the game window's monitor | `IDXGIOutput6::GetDesc1` gives the BT.2020 PQ colour space, which it does while Windows' "Use HDR" is on; the peak is DXGI's `MaxLuminance` |
+| Linux | the Wayland compositor that `WAYLAND_DISPLAY` names (`UT3GLHDRDisplayWayland.cpp`), through libwayland-client opened at run time: `wp_color_manager_v1`, each output's image description | an output is described with the PQ or HLG transfer function, and the compositor takes parametric PQ or linear windows. Not a peak above the reference white: KDE gives an SDR display turned down that headroom too. An X11 session: never |
+| a page | the browser | WebGL has `drawingBufferStorage` and `drawingBufferToneMapping`, and `(dynamic-range: high)` matches |
+| Android | `Display.getHdrCapabilities` | HDR10 is among its types |
+| elsewhere, or no answer | | the entries stay usable |
+
+On this machine the KDE desktop answers "gamma 2.2, white 63, peak 200 nits": not HDR. No HDR output was available
+to see a yes (KDE's virtual output is HDR-incapable).
 
 ## The frame while HDR is on
 

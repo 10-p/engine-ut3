@@ -3693,6 +3693,73 @@ UBOOL UUTUIDataProvider_Character::GetFieldValue( const FString& FieldName, FUIP
 //////////////////////////////////////////////////////////////////////////
 IMPLEMENT_CLASS(UUTUIDataStore_Options);
 
+/** The PlaceAfter key of a menu option's ini section, or nothing (FindOptionProviders). */
+static FString OptionPlaceAfter( UUTUIResourceDataProvider* Provider )
+{
+	FString Anchor;
+	if( Provider && GConfig )
+	{
+		GConfig->GetString( *FString::Printf( TEXT("%s %s"), *Provider->GetName(), *Provider->GetClass()->GetName() ), TEXT("PlaceAfter"), Anchor, GGameIni );
+	}
+	return Anchor;
+}
+
+/**
+ * An option set's providers in the order the menu shows them. An entry whose ini section names another of the set
+ * with PlaceAfter=<name> (the port's entries, Engine/Config/BaseGame.ini) follows that one, after the entries placed
+ * there before it; the game's own entries keep their order.
+ */
+static void FindOptionProviders( const TMultiMap<FName, UUTUIResourceDataProvider*>& OptionProviders, FName SetName, TArray<UUTUIResourceDataProvider*>& OutProviders )
+{
+	OptionProviders.MultiFind( SetName, OutProviders );
+	TArray<UUTUIResourceDataProvider*> Placed;
+	TArray<FString> Anchors;
+	for( INT Index = 0; Index < OutProviders.Num(); )
+	{
+		const FString Anchor = OptionPlaceAfter( OutProviders(Index) );
+		UBOOL bAnchorInSet = FALSE;
+		for( INT Other = 0; Anchor.Len() && Other < OutProviders.Num() && !bAnchorInSet; Other++ )
+		{
+			bAnchorInSet = OutProviders(Other) && OutProviders(Other)->GetName() == Anchor;
+		}
+		if( bAnchorInSet )
+		{
+			Placed.AddItem( OutProviders(Index) );
+			Anchors.AddItem( Anchor );
+			OutProviders.Remove( Index );
+		}
+		else
+		{
+			Index++;
+		}
+	}
+	for( INT PlacedIndex = 0; PlacedIndex < Placed.Num(); PlacedIndex++ )
+	{
+		INT Insert = OutProviders.Num();
+		for( INT Index = 0; Index < OutProviders.Num(); Index++ )
+		{
+			if( OutProviders(Index) && OutProviders(Index)->GetName() == Anchors(PlacedIndex) )
+			{
+				Insert = Index + 1;
+				// (an anchor that was placed itself may come later in the list than where it started)
+				while( Insert < OutProviders.Num() && OptionPlaceAfter( OutProviders(Insert) ) == Anchors(PlacedIndex) )
+				{
+					Insert++;
+				}
+				break;
+			}
+		}
+		if( Insert == OutProviders.Num() )
+		{
+			OutProviders.AddItem( Placed(PlacedIndex) );
+		}
+		else
+		{
+			OutProviders.InsertItem( Placed(PlacedIndex), Insert );
+		}
+	}
+}
+
 /**
  * Initializes the dataproviders for all of the various character parts.
  */
@@ -3729,7 +3796,7 @@ void UUTUIDataStore_Options::GetFilteredElementProviders(FName FieldName, TArray
 	OutElementProviders.Empty();
 
 	TArray<UUTUIResourceDataProvider*> Providers;
-	OptionProviders.MultiFind(FieldName, Providers);
+	FindOptionProviders(OptionProviders, FieldName, Providers);
 
 	for ( INT ProviderIndex = 0; ProviderIndex < Providers.Num(); ProviderIndex++ )
 	{
@@ -3792,7 +3859,7 @@ UBOOL UUTUIDataStore_Options::GetListElements( FName FieldName, TArray<INT>& out
 	UBOOL bResult = FALSE;
 
 	TArray<UUTUIResourceDataProvider*> Providers;
-	OptionProviders.MultiFind(FieldName, Providers);
+	FindOptionProviders(OptionProviders, FieldName, Providers);
 
 	if ( Providers.Num() > 0 )
 	{
@@ -3895,7 +3962,7 @@ TScriptInterface<class IUIListElementCellProvider> UUTUIDataStore_Options::GetEl
 	
 	// search for the provider that has the matching tag
 	TArray<UUTUIResourceDataProvider*> Providers;
-	OptionProviders.MultiFind(FieldName, Providers);
+	FindOptionProviders(OptionProviders, FieldName, Providers);
 
 	if(Providers.IsValidIndex(ListIndex))
 	{
@@ -3978,7 +4045,7 @@ void UUTUIDataStore_Options::AppendToSet(FName SetName, INT NumOptions)
 void UUTUIDataStore_Options::GetSet(FName SetName, TArray<UUTUIResourceDataProvider*> &Providers)
 {
 	Providers.Empty();
-	OptionProviders.MultiFind(SetName, Providers);
+	FindOptionProviders(OptionProviders, SetName, Providers);
 }
 
 

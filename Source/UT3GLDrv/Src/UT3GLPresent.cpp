@@ -14,6 +14,7 @@
 #include <emscripten.h>			// (before the engine's headers: they define clock() as a macro)
 #endif
 #include "UT3GLDrvPrivate.h"
+#include "UT3GLHDRDisplay.h"
 
 #if UT3_WITH_HDR
 
@@ -230,6 +231,60 @@ void FOpenGLDynamicRHI::UpdateAndroidHDRWindow(SDL_Window* Window)
 }
 #endif
 
+#if PLATFORM_WEB
+/**
+ * What the page's browser has for an HDR frame: 0 no HDR drawing buffer for WebGL, 1 one but the browser calls the
+ * display no HDR one (or HDR is off), 2 both. Asked of the page's main thread: a worker has no media queries.
+ */
+static INT PageHDRSupport()
+{
+	return MAIN_THREAD_EM_ASM_INT({
+		if( typeof WebGL2RenderingContext === 'undefined'
+			|| !('drawingBufferStorage' in WebGL2RenderingContext.prototype)
+			|| !('drawingBufferToneMapping' in WebGL2RenderingContext.prototype) )
+		{
+			return 0;
+		}
+		return (typeof matchMedia === 'function' && matchMedia('(dynamic-range: high)').matches) ? 2 : 1;
+	});
+}
+#endif
+
+/** Whether the display shows HDR, as each platform can tell (UT3HDR.h, HDRDisplaySupport: the menu's HDR entries). */
+static EHDRDisplay QueryHDRDisplay( FString& OutWhat )
+{
+#if PLATFORM_WEB
+	const INT Support = PageHDRSupport();
+	OutWhat = Support == 0 ? TEXT("not HDR: this browser's WebGL has no HDR drawing buffer (Chrome has it with its experimental web platform features on)")
+		: Support == 1 ? TEXT("not HDR: the browser says the display is not an HDR one, or has HDR off")
+		: TEXT("HDR: the browser says the display is an HDR one");
+	return Support == 2 ? HDRD_Yes : HDRD_No;
+#elif PLATFORM_ANDROID
+	FLOAT PeakNits = 0.0f;
+	const UBOOL bHDR10 = AndroidDisplayTakesHDR10( PeakNits );
+	OutWhat = !bHDR10 ? FString( TEXT("not HDR: Android calls the display no HDR10 one") )
+		: PeakNits > 0.0f ? FString::Printf( TEXT("HDR: Android calls the display an HDR10 one, peak %g nits"), PeakNits )
+		: FString( TEXT("HDR: Android calls the display an HDR10 one") );
+	return bHDR10 ? HDRD_Yes : HDRD_No;
+#elif _MSC_VER
+	return UT3GLDXGIHDRDisplay( OutWhat );
+#elif PLATFORM_LINUX
+	return UT3GLWaylandHDRDisplay( OutWhat );
+#else
+	OutWhat = TEXT("cannot tell: this platform has no way to ask");
+	return HDRD_Unknown;
+#endif
+}
+
+/** (set before any menu can ask) */
+static struct FHDRDisplayQueryRegistration
+{
+	FHDRDisplayQueryRegistration()
+	{
+		GHDRDisplayQuery = &QueryHDRDisplay;
+	}
+} GHDRDisplayQueryRegistration;
+
 void FOpenGLDynamicRHI::InitHDROutput()
 {
 	const FHDRSettings& Settings = HDRGetSettings();
@@ -305,15 +360,7 @@ void FOpenGLDynamicRHI::InitHDROutput()
 		// A page (experimental): WebGL's own HDR drawing buffer, where the browser has it and the display is an
 		// HDR one. Asked of the page's main thread: a worker has no media queries. (-HDRFORCE: whatever the
 		// display says.)
-		const INT Support = MAIN_THREAD_EM_ASM_INT({
-			if( typeof WebGL2RenderingContext === 'undefined'
-				|| !('drawingBufferStorage' in WebGL2RenderingContext.prototype)
-				|| !('drawingBufferToneMapping' in WebGL2RenderingContext.prototype) )
-			{
-				return 0;
-			}
-			return (typeof matchMedia === 'function' && matchMedia('(dynamic-range: high)').matches) ? 2 : 1;
-		});
+		const INT Support = PageHDRSupport();
 		if( Support == 0 )
 		{
 			HDRSetOutput( HDRO_None, TEXT("this browser's WebGL has no HDR drawing buffer (Chrome has it with its experimental web platform features on)") );

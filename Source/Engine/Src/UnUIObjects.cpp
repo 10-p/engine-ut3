@@ -15,6 +15,7 @@
 #include "ScopedObjectStateChange.h"
 
 #include "UnUIKeys.h"
+#include "UT3PostFX.h"
 
 // Registration
 IMPLEMENT_CLASS(UUIScreenObject);
@@ -6861,6 +6862,10 @@ void UUIObject::NotifyActiveSkinChanged()
  */
 void UUIObject::NotifyValueChanged( INT PlayerIndex/*=INDEX_NONE*/, INT NotifyFlags/*=0*/ )
 {
+#if UT3_WITH_POSTFX
+	// (a widget bound to one of the port's settings writes it at once, on any page: UT3PostFX.h)
+	PostFXPublishWidgetValue( this );
+#endif
 	if ( DELEGATE_IS_SET(OnValueChanged) )
 	{
 		if ( PlayerIndex == INDEX_NONE )

@@ -29,6 +29,19 @@ static INT			GHDRDumpNumber = 0;
 static const FLOAT GHDRMinBrightness = 100.0f, GHDRMaxBrightness = 10000.0f;
 static const FLOAT GHDRMinPaperWhite = 50.0f, GHDRMaxPaperWhite = 1000.0f;
 
+EHDRDisplay (*GHDRDisplayQuery)( FString& OutWhat ) = NULL;
+
+EHDRDisplay HDRDisplaySupport( FString* OutWhat )
+{
+	FString What = TEXT("the platform cannot tell whether the display shows HDR");
+	const EHDRDisplay Answer = GHDRDisplayQuery ? GHDRDisplayQuery( What ) : HDRD_Unknown;
+	if( OutWhat )
+	{
+		*OutWhat = What;
+	}
+	return Answer;
+}
+
 static INT FindWantedOutput( const TCHAR* Name )
 {
 	for( INT Index = 0; Index < HDRW_Num; Index++ )
@@ -306,7 +319,9 @@ UBOOL HDRExec( const TCHAR* Cmd, FOutputDevice& Ar )
 	HDRGetSettings();
 	if( ParseCommand( &Cmd, TEXT("PATTERN") ) )
 	{
-		GHDR.bPattern = appAtoi( Cmd ) != 0;
+		// (alone it turns the picture on and off)
+		FString PatternToken;
+		GHDR.bPattern = ParseToken( Cmd, PatternToken, FALSE ) ? appAtoi( *PatternToken ) != 0 : !GHDR.bPattern;
 		Ar.Logf( TEXT("HDR: calibration picture %s%s"), GHDR.bPattern ? TEXT("on: raise the maximum brightness (HDR - <nits>) until the inner box stops getting brighter than the ring around it") : TEXT("off"),
 			HDRIsActive() ? TEXT("") : TEXT(" (shown only while the frame is HDR)") );
 		return TRUE;
@@ -377,8 +392,11 @@ UBOOL HDRExec( const TCHAR* Cmd, FOutputDevice& Ar )
 		Ar.Logf( TEXT("  1. 1 HDR output, 0 off: from the next start") );
 		Ar.Logf( TEXT("  2. the display's maximum brightness in nits: highlights are rolled off to it") );
 		Ar.Logf( TEXT("  3. paper white in nits: white in the menus and the HUD, a white wall in the scene") );
-		Ar.Logf( TEXT("  '-' keeps a value; HDR PATTERN 0|1 shows a calibration picture; HDR OUTPUT Auto|HDR10|scRGB|Preview") );
+		Ar.Logf( TEXT("  '-' keeps a value; HDR PATTERN shows and hides a calibration picture; HDR OUTPUT Auto|HDR10|scRGB|Preview") );
 	}
+	FString DisplayWhat;
+	HDRDisplaySupport( &DisplayWhat );
+	Ar.Logf( TEXT("  the display: %s"), *DisplayWhat );
 	if( HDRIsActive() )
 	{
 		Ar.Logf( TEXT("  the frame is HDR: %s%s%s"), GHDROutputNames[GHDROutput], GHDRReason.Len() ? TEXT(", ") : TEXT(""), *GHDRReason );

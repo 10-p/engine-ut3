@@ -91,6 +91,18 @@ UBOOL PostFXGetRegistryField( const FString& FieldName, struct FUIProviderFieldV
 UBOOL PostFXSetRegistryField( const FString& FieldName, const struct FUIProviderScriptFieldValue& Value );
 void PostFXAddRegistryFields( TArray<struct FUIDataProviderField>& OutFields );
 
+/**
+ * Whether an options page offers the entry bound to this markup: HDR's are greyed out when the display says it
+ * shows no HDR (UT3HDR.h, HDRDisplaySupport), unless HDR is on, so that it can be turned off.
+ */
+UBOOL PostFXMenuOptionEnabled( const FString& Markup );
+
+/**
+ * A check box or slider bound to one of these fields writes its value as it changes (UUIObject::NotifyValueChanged),
+ * on any page: an options page's script saves only the entries it knows.
+ */
+void PostFXPublishWidgetValue( class UUIObject* Widget );
+
 /** Console: POSTFX [DUMP | SET <name> <value> | RESET | ENABLE 0|1 | PLAY <file> [<frames a line>]]. */
 UBOOL PostFXExec( const TCHAR* Cmd, FOutputDevice& Ar );
 

@@ -120,8 +120,26 @@ void HDRWriteFloatMap( const TCHAR* Filename, const FLOAT* Pixels, INT SizeX, IN
 UBOOL HDRGetValue( const TCHAR* Name, FLOAT& OutValue );
 UBOOL HDRSetValue( const TCHAR* Name, FLOAT Value );
 
+/** What the display says of HDR: whether it shows HDR now (Windows' HDR switch, the compositor's output, ...). */
+enum EHDRDisplay
+{
+	/** The platform cannot tell: the menu offers HDR. */
+	HDRD_Unknown,
+	HDRD_No,
+	HDRD_Yes
+};
+
 /**
- * Console: HDR [<on 0|1> [<max nits> [<paper white nits>]]] | HDR PATTERN 0|1 | HDR OUTPUT Auto|HDR10|scRGB|Preview
+ * Set by the renderer: asks the platform (DXGI, Wayland's colour management, Android's Display, the browser).
+ * OutWhat: a line for the console, with the display's peak where the platform gives one.
+ */
+extern EHDRDisplay (*GHDRDisplayQuery)( FString& OutWhat );
+
+/** The display's answer, asked anew on each call (the menu asks as it builds its page); Unknown without a renderer's query. */
+EHDRDisplay HDRDisplaySupport( FString* OutWhat = NULL );
+
+/**
+ * Console: HDR [<on 0|1> [<max nits> [<paper white nits>]]] | HDR PATTERN [0|1] | HDR OUTPUT Auto|HDR10|scRGB|Preview
  * | HDR TUNE [<roll-off start> [<highlight hue>]] | HDR DUMP [<frames from now>]. Alone it says what is set, how the frame leaves and, when that is not HDR, why.
  */
 UBOOL HDRExec( const TCHAR* Cmd, FOutputDevice& Ar );

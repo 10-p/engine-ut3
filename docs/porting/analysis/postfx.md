@@ -118,13 +118,18 @@ so one run gives a picture of every variant.
 
 ## The menu
 
-Settings, Video page: Soft Bloom, Bloom Strength, Bloom Threshold, Bloom Radius (in percent), Motion Blur
-Strength, Motion Blur Samples. The entries are sections of `Engine/Config/BaseGame.ini`
-(`[PostFX... UTUIDataProvider_MenuOption]`, which a mod's own `DefaultGame.ini` does not replace) bound to
-`<Registry:PostFX_<Setting>>` (`<Registry:PostFX_<Setting>_Pct>` for the setting in hundredths); the Registry data
-store answers those from the settings (`UT3PostFXDataStore.cpp`), so a value applies and is saved as it is moved.
-They are on the Video page because that page publishes a widget's value when it changes; the Advanced page reads
-only the entries its script knows.
+Settings, Video, Advanced: Motion Blur Strength and Motion Blur Samples after the game's Motion Blur; Soft Bloom,
+Bloom Strength, Bloom Threshold and Bloom Radius (in percent) after the game's "Enable High Quality Bloom". The
+entries are sections of `Engine/Config/BaseGame.ini` (`[PostFX... UTUIDataProvider_MenuOption]`, which a mod's own
+`DefaultGame.ini` does not replace) bound to `<Registry:PostFX_<Setting>>` (`<Registry:PostFX_<Setting>_Pct>` for the
+setting in hundredths); the Registry data store answers those from the settings (`UT3PostFXDataStore.cpp`).
+
+- **Placement.** A section's `PlaceAfter=<entry>` puts it after the game's entry of that name; the options data store
+  reads the key (`UTUI_DataStores.cpp`, `FindOptionProviders`), so no script or game ini is changed.
+- **Saving.** The Advanced page's script saves only the entries it knows, so a check box or slider bound to one of
+  these fields writes its value itself as it changes (`UUIObject::NotifyValueChanged`, `PostFXPublishWidgetValue`):
+  applied at once and saved, whatever the page's Accept or Back. A page writes every entry as it opens; a value that
+  is already so is not written again, so a setting nobody changed keeps following its default.
 
 The tone mapper is chosen with `TONEMAP` or `[PostFX] ToneMapper`, not in the menu: the Post Processing list is the
 game's own script, which this engine runs unchanged, and its four looks grade whatever tone mapper is chosen.

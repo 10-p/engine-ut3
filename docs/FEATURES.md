@@ -50,9 +50,11 @@ TONEMAP Natural 1.2 - 0.7   Natural with exposure 1.2 and the shoulder starting 
 TONEMAP Legacy
 ```
 
-Menu: Settings, Video has Soft Bloom, Bloom Strength, Threshold and Radius, Motion Blur Strength and Samples; Motion
-Blur itself is the Advanced page's check box. The tone mapper is chosen only with `TONEMAP` (the engine runs the
-game's script unchanged, so the Post Processing list keeps its own four looks).
+Menu: Settings, Video, Advanced. Motion Blur Strength and Samples follow the game's Motion Blur check box; Soft Bloom
+and its Strength, Threshold and Radius follow "Enable High Quality Bloom" (the game's own option of that name, not
+this one). They apply as they are moved; the page's Accept and Back do not change them. The tone mapper is chosen
+only with `TONEMAP`: the default is `Legacy`, the game's own grading, and the Post Processing list keeps the game's
+four looks.
 
 ## Character shadows (`docs/porting/LOG.md`, "A character's shadow fanned out...")
 
@@ -82,18 +84,33 @@ has `[AutoFOV] viewport=...` and `[AutoFOV] weapon ...` lines with the angles dr
 
 ## HDR output (`docs/porting/analysis/hdr.md`)
 
-Off by default. It needs an HDR display; in a browser also Chrome with "Experimental Web Platform features" on
-(`chrome://flags`).
+Off by default. It needs an HDR display with HDR switched on; in a browser also Chrome with "Experimental Web
+Platform features" on (`chrome://flags`).
+
+Menu: Settings, Video: HDR Output, HDR Max Brightness and HDR Paper White, after Brightness. They are greyed out
+when the display says it shows no HDR (unless HDR is already on, so that it can be turned off). The game asks:
+
+| Where | What it asks |
+|---|---|
+| Windows | DXGI: whether Windows has "Use HDR" on for the monitor of the game's window |
+| Linux | the Wayland compositor's colour management: whether an output is in HDR mode (PQ or HLG). An X11 session has none |
+| a page | the browser: WebGL's HDR drawing buffer, and `dynamic-range: high` for the display |
+| Android | the display's HDR capabilities (HDR10) |
+| elsewhere, or when it cannot tell | nothing: the entries stay usable |
+
+HDR Output applies at the next start: close the game (in a browser, reload the page) and start it again.
 
 ```
 HDR 1 1000 203              on from the next start, display peak 1000 nits, paper white 203 nits
-HDR                         prints the state and, when the frame is not HDR, why
-HDR PATTERN 1               calibration picture: raise the peak (HDR - <nits>) until the inner box stops getting
-                            brighter than the ring around it; shown only while the frame is HDR
+HDR                         prints the state, why the frame is not HDR, and what the display says ("the display: ...",
+                            with its peak where the platform gives one)
+HDR PATTERN                 shows or hides a calibration picture (only while the frame is HDR): a grey field,
+                            white bars, a bright box. Raise the peak (HDR - <nits>) until the inner box stops getting
+                            brighter than the ring around it
 HDR 0
 ```
 
-`-HDR` and `-NOHDR` in the launch options set one run without saving. No HDR display has shown it yet.
+`-HDR` and `-NOHDR` in the launch options set one run without saving.
 
 ## Performance
 

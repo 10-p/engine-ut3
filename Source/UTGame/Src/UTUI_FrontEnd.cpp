@@ -9,6 +9,7 @@
 #include "FConfigCacheIni.h"
 #include "CanvasScene.h"
 #include "DownloadableContent.h"
+#include "UT3PostFX.h"
 
 #if PS3
 	#include "FFileManagerPS3.h"
@@ -1218,13 +1219,36 @@ void UUTUIOptionList::RegenerateOptions()
 					}
 				}
 
-				// Manually setup focus chain
+#if UT3_WITH_POSTFX
+				// An entry the platform cannot use now is greyed out, and the focus chain passes it by (UT3PostFX.h)
+				TArray<UUIObject*> ChainWidgets;
 				for(INT OptionIdx=0; OptionIdx<GeneratedObjects.Num(); OptionIdx++)
+				{
+					UUTUIDataProvider_MenuOption* OptionProvider = Cast<UUTUIDataProvider_MenuOption>(GeneratedObjects(OptionIdx).OptionProvider);
+					if(OptionProvider && !PostFXMenuOptionEnabled(OptionProvider->DataStoreMarkup))
+					{
+						GeneratedObjects(OptionIdx).OptionObj->SetEnabled(FALSE);
+					}
+					else
+					{
+						ChainWidgets.AddItem(GeneratedObjects(OptionIdx).OptionObj);
+					}
+				}
+#else
+				TArray<UUIObject*> ChainWidgets;
+				for(INT OptionIdx=0; OptionIdx<GeneratedObjects.Num(); OptionIdx++)
+				{
+					ChainWidgets.AddItem(GeneratedObjects(OptionIdx).OptionObj);
+				}
+#endif
+
+				// Manually setup focus chain
+				for(INT OptionIdx=0; OptionIdx<ChainWidgets.Num(); OptionIdx++)
 				{
 					if(OptionIdx > 0)
 					{
-						UUIObject* CurrentWidget = GeneratedObjects(OptionIdx).OptionObj;
-						UUIObject* PrevWidget = GeneratedObjects(OptionIdx-1).OptionObj;
+						UUIObject* CurrentWidget = ChainWidgets(OptionIdx);
+						UUIObject* PrevWidget = ChainWidgets(OptionIdx-1);
 
 						CurrentWidget->SetForcedNavigationTarget(UIFACE_Top, PrevWidget);
 						PrevWidget->SetForcedNavigationTarget(UIFACE_Bottom, CurrentWidget);
@@ -1232,10 +1256,10 @@ void UUTUIOptionList::RegenerateOptions()
 				}
 
 				// Make focus for the first and last objects wrap around.
-				if(GeneratedObjects.Num())
+				if(ChainWidgets.Num())
 				{
-					UUIObject* FirstWidget = GeneratedObjects(0).OptionObj;
-					UUIObject* LastWidget = GeneratedObjects(GeneratedObjects.Num()-1).OptionObj;
+					UUIObject* FirstWidget = ChainWidgets(0);
+					UUIObject* LastWidget = ChainWidgets(ChainWidgets.Num()-1);
 
 					if(FirstWidget && LastWidget)
 					{
