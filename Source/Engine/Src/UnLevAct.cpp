@@ -2071,10 +2071,22 @@ void AVolume::SetVolumes(const TArray<AVolume*>& Volumes)
 void AWorldInfo::SetVolumes(const TArray<AVolume*>& Volumes)
 {
 }
+/** Whether Point is outside a valid box GetPointCheckInsideBox made, within the range it was made for. */
+static FORCEINLINE UBOOL IsOutsideVolumeBox( const FBox& Box, const FVector& Point )
+{
+	return Box.IsValid && Abs(Point.X) < HALF_WORLD_MAX && Abs(Point.Y) < HALF_WORLD_MAX && Abs(Point.Z) < HALF_WORLD_MAX && !Box.IsInside(Point);
+}
+
 void AActor::SetVolumes(const TArray<AVolume*>& Volumes)
 {
+	// The boxes RouteBeginPlay made for this list: outside a volume's box, Encompasses is FALSE.
+	const FBox* Boxes = (&Volumes == GRouteBeginPlayVolumes) ? GRouteBeginPlayVolumeBoxes : NULL;
 	for( INT i=0; i<Volumes.Num(); i++ )
 	{
+		if( Boxes && IsOutsideVolumeBox( Boxes[i], Location ) )
+		{
+			continue;
+		}
 		AVolume*		V = Volumes(i);
 		APhysicsVolume*	P = Cast<APhysicsVolume>(V);
 

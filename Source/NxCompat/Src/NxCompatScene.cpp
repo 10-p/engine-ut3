@@ -470,6 +470,31 @@ void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 			{
 				continue;
 			}
+			// Between two moving bodies the pair's dominance decides whom a contact moves: a lower group pushes a higher
+			// one and is not pushed back (a hoverboard is 16 to a vehicle's 15). A body the contact does not move has no
+			// row of it, and where the other yields a push is shared by the two (physcall bump: a board driven into a
+			// parked car does not move it on PhysX 2.7; as an immovable wall it sent the car back through its tires).
+			bool bOtherYields = false;
+			if( Other->CanMove() )
+			{
+				const PxDominanceGroupPair Dominance = Px->getDominanceGroupPair( Actor->Px->getDominanceGroup(), Other->Px->getDominanceGroup() );
+				if( Dominance.dominance0 == 0 )
+				{
+					continue;
+				}
+				bOtherYields = Dominance.dominance1 != 0;
+			}
+			PxReal OtherInvMass = 0.0f;
+			PxMat33 OtherInvInertia( PxZero );
+			PxVec3 OtherCom( 0.0f );
+			if( bOtherYields )
+			{
+				const PxTransform OtherComPose = Other->Dyn->getGlobalPose() * Other->Dyn->getCMassLocalPose();
+				const PxMat33 Turn( OtherComPose.q );
+				OtherInvMass = Other->Dyn->getInvMass();
+				OtherInvInertia = Turn * PxMat33::createDiagonal( Other->Dyn->getMassSpaceInvInertiaTensor() ) * Turn.getTranspose();
+				OtherCom = OtherComPose.p;
+			}
 			const PxTransform Pose = Actor->Px->getGlobalPose();
 			for( PxU32 c=0; c<Pair.contacts.size(); c++ )
 			{
@@ -491,6 +516,9 @@ void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 				Contact.Point = Point;
 				Contact.Response = Contact.Allowed = Contact.Gravity = Contact.Impulse = 0.0f;
 				Contact.Friction = Pair.contacts.getDynamicFriction(c);
+				Contact.OtherInvMass = OtherInvMass;
+				Contact.OtherInvInertia = OtherInvInertia;
+				Contact.OtherArm = Point - OtherCom;
 				Actor->HullContacts.push_back( Contact );
 			}
 		}

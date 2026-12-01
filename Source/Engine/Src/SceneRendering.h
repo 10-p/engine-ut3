@@ -233,6 +233,9 @@ public:
 	 */
 	FOcclusionQueryRHIParamRef BatchPrimitive(const FBoxSphereBounds& Bounds);
 
+	/** A query of its own for the primitive's box, drawn only inside Scissor (render target pixels). */
+	FOcclusionQueryRHIParamRef BatchScissoredPrimitive(const FBoxSphereBounds& Bounds,const FIntRect& Scissor);
+
 private:
 
 	/** A batched primitive. */
@@ -244,6 +247,9 @@ private:
 
 	/** The pending batches. */
 	TArray<FOcclusionQueryRHIRef> BatchOcclusionQueries;
+
+	/** The scissor rectangle of each pending batch; Max.X is 0 for a batch drawn without one. */
+	TArray<FIntRect> BatchScissorRects;
 
 	/** The pending primitives. */
 	TArray<FPrimitive> Primitives;

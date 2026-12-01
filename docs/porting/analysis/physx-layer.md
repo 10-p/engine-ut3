@@ -324,6 +324,16 @@ give nothing (what they would give, PhysX 3.4 gives in its step):
 The pull away of every case is within 0.4 of the library's speed (1.9 to 3.4 without the rows); the loads
 reported at rest within 1.5 to 4 %.
 
+What the hull touches may move (physcall `bump`: a parked car of `rock` with a box driven into its back). A
+body in a higher dominance group than the car (the game's hoverboard, 16, against a vehicle's 15) does not move it
+on PhysX 2.7, at any speed or car mass; one in the car's group shares the push with it. The rows hold the car
+against such a contact only where the pair's dominance lets the contact move the car, and then with both bodies'
+response, the other body moving away by what the row gave it. Without that the rows took every body touched as
+a wall: the clamped tires saw the car pushed and stopped it with a real push the other way, so a board sent a
+parked car back 8 to 9 units (and threw a parked Leviathan off the map). A wheel's own rows take dominance the
+same way (physcall `ride`: a light body on driven wheels on a car's roof): the body the wheel stands on is pushed
+back only where the pair lets the wheel's body move it, so a hoverboard's wheels on a vehicle move the board alone.
+
 **Friction** (physcall `rub`: a body sliding with materials as the engine makes them, on a face, two feet, an
 edge, one ball, two and three balls). In both libraries a patch of two or more points rubs at two of them, each
 within the friction times all the patch is held with: a box on its face or on an edge slows twice as fast as a
@@ -613,7 +623,11 @@ meet at 60 degrees or less gets a plane of its own along its bisector, grown by 
 within 3 degrees of it; without it a sharp edge grown by the skin reaches out by skin / sin(half its angle).
 And the box is cut by 35 planes at most, those that cut most first. With them 2,243 of vCTF-Sandstorm's 2,259
 hulls come out within a tenth of a unit of 2.7's and none further than 9 units: faces that meet near the
-grower's 3-degree merge angle, merged on one library and not on the other.
+grower's 3-degree merge angle, merged on one library and not on the other. Last, a plane with corners of the box
+over it and none under it cuts all of it away, and 2.7 then cooks no hull. Such a plane comes of points far
+thinner across than they are long, whose faces lie within the grower's paper width (a thousandth of the box's
+diagonal) of every corner; PhysX 3.4's cut gives nothing for it and the grower kept the uncut box, grown by half
+the points' length on its sides (physcall `needle`). The layer then makes no hull either, as 2.7.
 
 **A triangle without area** (`GeomUtils/src/pcm/GuPCMContactConvexCommon.h`): contact generation of a convex, a
 sphere or a capsule against a mesh leaves out a triangle that has no area. Levels have triangles whose three corners lie on one line to within

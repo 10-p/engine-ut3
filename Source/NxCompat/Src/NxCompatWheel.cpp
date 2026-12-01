@@ -162,6 +162,13 @@ static PxReal NpEffectiveMass( PxRigidDynamic* Body, const PxVec3& Point, const 
 	return Denominator > 1.0e-12f ? 1.0f / Denominator : 0.0f;
 }
 
+/** What a push along Dir at a hull contact changes of the other body's velocity there (0 where the contact does not move it). */
+static PxReal NpOtherResponse( const NpActor::FHullContact& Row, const PxVec3& Dir )
+{
+	const PxVec3 rxd = Row.OtherArm.cross(Dir);
+	return Row.OtherInvMass > 0.0f ? Row.OtherInvMass + rxd.dot( Row.OtherInvInertia * rxd ) : 0.0f;
+}
+
 /** A push on the body that only its wheels' rows see: PhysX 3.4 gives the push itself in its step. */
 static void NpSeenImpulse( NpActor* Actor, const PxVec3& Impulse, const PxVec3& Point )
 {
@@ -220,7 +227,9 @@ void NpHullRowsSetup( NpActor* Actor, NxReal Dt )
 		{
 			continue;
 		}
-		Row.Response = 1.0f / Mass;
+		// (a push here moves both bodies where the other yields: PhysX 2.7 solves the two in the same rows)
+		Row.OtherResponse = NpOtherResponse( Row, Row.Normal );
+		Row.Response = 1.0f / Mass + Row.OtherResponse;
 		// (held from where the shapes touch: 0.8 of the rest of the way to the resting depth a step)
 		Row.Allowed = Row.Gap > 0.0f ? -0.8f * Row.Gap / Dt : 0.0f;
 		const PxVec3 Gain = NpStepGain( Actor, Row.Point, Dt );
@@ -233,7 +242,8 @@ void NpHullRowsSetup( NpActor* Actor, NxReal Dt )
 		for( int t=0; t<2; t++ )
 		{
 			const PxReal AlongMass = NpEffectiveMass( Body, Row.Point, Row.Along[t] );
-			Row.AlongResponse[t] = AlongMass > 0.0f ? 1.0f / AlongMass : 0.0f;
+			Row.OtherAlongResponse[t] = NpOtherResponse( Row, Row.Along[t] );
+			Row.AlongResponse[t] = AlongMass > 0.0f ? 1.0f / AlongMass + Row.OtherAlongResponse[t] : 0.0f;
 			Row.AlongGravity[t] = Gain.dot( Row.Along[t] );
 			Row.AlongImpulse[t] = 0.0f;
 		}
@@ -289,7 +299,8 @@ void NpHullRowsPass( NpActor* Actor, bool bHold, bool bRub )
 				Held += Row.Impulse;
 				continue;
 			}
-			const PxReal Speed = (NpVelocityAt( Actor, Row.Point ) - Row.OtherVel).dot( Row.Normal ) + Row.Gravity;
+			// (the other body moves away by what the row gave it so far)
+			const PxReal Speed = (NpVelocityAt( Actor, Row.Point ) - Row.OtherVel).dot( Row.Normal ) + Row.Gravity + Row.Impulse * Row.OtherResponse;
 			PxReal Impulse = (Row.Allowed - Speed) / Row.Response;
 			if( Row.Impulse + Impulse < 0.0f )
 			{
@@ -311,7 +322,7 @@ void NpHullRowsPass( NpActor* Actor, bool bHold, bool bRub )
 				{
 					continue;
 				}
-				const PxReal Slide = (NpVelocityAt( Actor, Row.Point ) - Row.OtherVel).dot( Row.Along[t] ) + Row.AlongGravity[t];
+				const PxReal Slide = (NpVelocityAt( Actor, Row.Point ) - Row.OtherVel).dot( Row.Along[t] ) + Row.AlongGravity[t] + Row.AlongImpulse[t] * Row.OtherAlongResponse[t];
 				const PxReal Most = Row.Friction * Held;
 				const PxReal Wanted = PxClamp( Row.AlongImpulse[t] - Slide / Row.AlongResponse[t], -Most, Most );
 				const PxReal Rub = Wanted - Row.AlongImpulse[t];
@@ -423,7 +434,14 @@ void NpWheelShape::Step( NxReal Dt )
 	// weighted h*spring/s; the row only pushes. So the force grows with the body's iteration count, and what it
 	// is at rest is the body's weight whatever the numbers. It acts along the suspension when the wheel's flag
 	// asks for its axis, else along the ground's normal.
-	RowOther = (HitActor && HitActor->CanMove()) ? HitActor->Dyn : 0;
+	// (a body the wheel stands on takes the wheel's push only where the pair's dominance lets this body move it: a
+	// hoverboard's wheels on a vehicle push the board and never the vehicle, physcall ride)
+	bool bOtherYields = HitActor && HitActor->CanMove();
+	if( bOtherYields )
+	{
+		bOtherYields = Actor->Scene->Px->getDominanceGroupPair( Actor->Px->getDominanceGroup(), HitActor->Px->getDominanceGroup() ).dominance1 != 0;
+	}
+	RowOther = bOtherYields ? HitActor->Dyn : 0;
 	RowOtherVel = (HitActor && HitActor->Dyn) ? PxRigidBodyExt::getVelocityAtPos( *HitActor->Dyn, Point ) : PxVec3(0.0f);
 	RowShape = HitShape;
 	RowPoint = Point;

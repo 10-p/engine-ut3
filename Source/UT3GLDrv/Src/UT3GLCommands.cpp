@@ -453,6 +453,18 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 	{
 		return FALSE;
 	}
+	if( CurrentBoundShaderState->VertexDeclaration )
+	{
+		// how the attributes are stored, for whichever program draws
+		const FLOAT StoredLow = (FLOAT)CurrentBoundShaderState->VertexDeclaration->StoredBits[0];
+		const FLOAT StoredHigh = (FLOAT)CurrentBoundShaderState->VertexDeclaration->StoredBits[1];
+		if( PosFix[2] != StoredLow || PosFix[3] != StoredHigh )
+		{
+			PosFix[2] = StoredLow;
+			PosFix[3] = StoredHigh;
+			PosFixSerial++;
+		}
+	}
 	// A driver built on this one draws what it covers with a program of its own; the rest follows.
 	const UBOOL bSimple = PrepareSubstituteProgram();
 	if( !bSimple && GOpenGLES2 )
@@ -527,16 +539,6 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 		{
 			GL.Uniform4fv(Program->PixelConstantsLocation,Program->NumPixelConstants,PixelConstants[0]);
 			Program->PixelConstantsSerial = PixelConstantsSerial;
-		}
-		if( GOpenGLES && CurrentBoundShaderState && CurrentBoundShaderState->VertexDeclaration )
-		{
-			// which attributes the vertex shader has to swap (colours stored blue first)
-			const FLOAT SwapMask = (FLOAT)CurrentBoundShaderState->VertexDeclaration->SwapRedBlueMask;
-			if( PosFix[2] != SwapMask )
-			{
-				PosFix[2] = SwapMask;
-				PosFixSerial++;
-			}
 		}
 		if( Program->PosFixLocation >= 0 && Program->PosFixSerial != PosFixSerial )
 		{

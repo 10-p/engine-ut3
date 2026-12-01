@@ -920,4 +920,199 @@ UBOOL UModel::IsNodeBBIntersectingBox( const FBspNode& Node, const FBox& Box ) c
 	return Box.Intersect( NodeBB );
 }
 
+/*---------------------------------------------------------------------------------------
+   The box of what a zero-extent PointCheck calls inside.
+---------------------------------------------------------------------------------------*/
+
+/** A vector in double precision. */
+struct FInsideBoxVector
+{
+	DOUBLE X, Y, Z;
+
+	FInsideBoxVector() {}
+	FInsideBoxVector( DOUBLE InX, DOUBLE InY, DOUBLE InZ ) : X(InX), Y(InY), Z(InZ) {}
+	FInsideBoxVector operator+( const FInsideBoxVector& V ) const { return FInsideBoxVector( X + V.X, Y + V.Y, Z + V.Z ); }
+	FInsideBoxVector operator-( const FInsideBoxVector& V ) const { return FInsideBoxVector( X - V.X, Y - V.Y, Z - V.Z ); }
+	FInsideBoxVector operator*( DOUBLE Scale ) const { return FInsideBoxVector( X * Scale, Y * Scale, Z * Scale ); }
+	DOUBLE operator|( const FInsideBoxVector& V ) const { return X * V.X + Y * V.Y + Z * V.Z; }
+	FInsideBoxVector operator^( const FInsideBoxVector& V ) const { return FInsideBoxVector( Y * V.Z - Z * V.Y, Z * V.X - X * V.Z, X * V.Y - Y * V.X ); }
+};
+
+/** The points P with (Normal | P) >= Offset. */
+struct FInsideBoxSide
+{
+	FInsideBoxVector	Normal;
+	DOUBLE				Offset;
+};
+
+/** GetPointCheckInsideBox's walk: the cube of Range and the sides on the way down, and the box of the cells so far. */
+struct FInsideBoxWalk
+{
+	enum { MAX_SIDES = 6 + 64, MAX_CORNERS = 2 * MAX_SIDES };
+
+	const UModel&		Model;
+	const FPlane*		WorldPlanes;
+	const DOUBLE		Range;
+	/** Wider than the error of PointCheck's float plane test for a point within Range. */
+	const DOUBLE		Slack;
+	FInsideBoxSide		Sides[MAX_SIDES];
+	INT					NumSides;
+	INT					NumVisited;
+	FInsideBoxVector	BoxMin, BoxMax;
+	UBOOL				bAnyCorner;
+
+	FInsideBoxWalk( const UModel& InModel, const FPlane* InWorldPlanes )
+	:	Model( InModel ), WorldPlanes( InWorldPlanes ), Range( HALF_WORLD_MAX ), Slack( 8.e-6 * HALF_WORLD_MAX )
+	,	NumSides( 0 ), NumVisited( 0 ), BoxMin( Range, Range, Range ), BoxMax( -Range, -Range, -Range ), bAnyCorner( FALSE )
+	{
+		for( INT Axis=0; Axis<3; Axis++ )
+		{
+			for( INT Sign=-1; Sign<=1; Sign+=2 )
+			{
+				FInsideBoxSide& Side = Sides[NumSides++];
+				Side.Normal = FInsideBoxVector( Axis == 0 ? Sign : 0, Axis == 1 ? Sign : 0, Axis == 2 ? Sign : 0 );
+				Side.Offset = -Range;
+			}
+		}
+	}
+
+	/** Adds the corners of the cell where all sides hold; FALSE if the cell reaches the cube's faces. */
+	UBOOL AddCell()
+	{
+		FInsideBoxVector Polygon[MAX_CORNERS], Clipped[MAX_CORNERS];
+		const DOUBLE Limit = Range - 1.0;
+		for( INT FaceIndex=0; FaceIndex<NumSides; FaceIndex++ )
+		{
+			// A square on the face's plane holding the plane's part of the cube, cut by every other side.
+			const FInsideBoxSide& Face = Sides[FaceIndex];
+			const DOUBLE Length = sqrt( Face.Normal | Face.Normal );
+			const FInsideBoxVector Normal = Face.Normal * (1.0 / Length);
+			const FInsideBoxVector Center = Normal * (Face.Offset / Length);
+			FInsideBoxVector U = Normal ^ (Abs(Normal.X) < 0.5 ? FInsideBoxVector( 1, 0, 0 ) : FInsideBoxVector( 0, 1, 0 ));
+			U = U * (2.0 * Range / sqrt( U | U ));
+			const FInsideBoxVector V = Normal ^ U;
+			INT NumCorners = 4;
+			Polygon[0] = Center + U + V;
+			Polygon[1] = Center - U + V;
+			Polygon[2] = Center - U - V;
+			Polygon[3] = Center + U - V;
+			for( INT SideIndex=0; SideIndex<NumSides && NumCorners; SideIndex++ )
+			{
+				if( SideIndex == FaceIndex )
+				{
+					continue;
+				}
+				const FInsideBoxSide& Side = Sides[SideIndex];
+				INT NumClipped = 0;
+				for( INT CornerIndex=0; CornerIndex<NumCorners; CornerIndex++ )
+				{
+					const FInsideBoxVector& A = Polygon[CornerIndex];
+					const FInsideBoxVector& B = Polygon[(CornerIndex + 1) % NumCorners];
+					const DOUBLE DistA = (Side.Normal | A) - Side.Offset;
+					const DOUBLE DistB = (Side.Normal | B) - Side.Offset;
+					if( NumClipped + 2 > MAX_CORNERS )
+					{
+						return FALSE;
+					}
+					if( DistA >= 0.0 )
+					{
+						Clipped[NumClipped++] = A;
+					}
+					if( (DistA >= 0.0) != (DistB >= 0.0) )
+					{
+						Clipped[NumClipped++] = A + (B - A) * (DistA / (DistA - DistB));
+					}
+				}
+				appMemcpy( Polygon, Clipped, NumClipped * sizeof(FInsideBoxVector) );
+				NumCorners = NumClipped;
+			}
+			for( INT CornerIndex=0; CornerIndex<NumCorners; CornerIndex++ )
+			{
+				const FInsideBoxVector& P = Polygon[CornerIndex];
+				if( !(Abs(P.X) < Limit && Abs(P.Y) < Limit && Abs(P.Z) < Limit) )
+				{
+					return FALSE;
+				}
+				BoxMin = FInsideBoxVector( Min( BoxMin.X, P.X ), Min( BoxMin.Y, P.Y ), Min( BoxMin.Z, P.Z ) );
+				BoxMax = FInsideBoxVector( Max( BoxMax.X, P.X ), Max( BoxMax.Y, P.Y ), Max( BoxMax.Z, P.Z ) );
+				bAnyCorner = TRUE;
+			}
+		}
+		return TRUE;
+	}
+
+	/** Goes down both children of every node as PointCheck goes down one; FALSE when there is no box. */
+	UBOOL Walk( INT iNode, UBOOL Outside )
+	{
+		if( NumSides >= MAX_SIDES || ++NumVisited > Model.Nodes.Num() )
+		{
+			return FALSE;
+		}
+		const FBspNode& Node = Model.Nodes( iNode );
+		const FPlane& Plane = WorldPlanes[iNode];
+		for( INT IsFront=0; IsFront<2; IsFront++ )
+		{
+			// PointCheck's front is PlaneDot > 0, its back the rest: each side widened by Slack.
+			const DOUBLE Sign = IsFront ? 1.0 : -1.0;
+			FInsideBoxSide& Side = Sides[NumSides++];
+			Side.Normal = FInsideBoxVector( Plane.X, Plane.Y, Plane.Z ) * Sign;
+			Side.Offset = Plane.W * Sign - Slack;
+			const UBOOL ChildOutside = Node.ChildOutside( IsFront, Outside );
+			const INT iChild = IsFront ? Node.iFront : Node.iBack;
+			UBOOL bResult;
+			if( iChild == INDEX_NONE )
+			{
+				bResult = ChildOutside || AddCell();
+			}
+			else
+			{
+				bResult = iChild >= 0 && iChild < Model.Nodes.Num() && Walk( iChild, ChildOutside );
+			}
+			NumSides--;
+			if( !bResult )
+			{
+				return FALSE;
+			}
+		}
+		return TRUE;
+	}
+};
+
+FBox UModel::GetPointCheckInsideBox( const FMatrix& OwnerLocalToWorld ) const
+{
+	if( !Nodes.Num() )
+	{
+		return FBox(0);
+	}
+
+	// The node planes in world space, made as PointCheck makes them.
+	const FMatrix MatrixTA = OwnerLocalToWorld.TransposeAdjoint();
+	const FLOAT DetM = OwnerLocalToWorld.Determinant();
+	TArray<FPlane> WorldPlanes;
+	WorldPlanes.Add( Nodes.Num() );
+	for( INT iNode=0; iNode<Nodes.Num(); iNode++ )
+	{
+		const FPlane& Plane = Nodes(iNode).Plane;
+		const FPlane World = Plane.TransformByUsingAdjointT( OwnerLocalToWorld, DetM, MatrixTA );
+		const FVector Base = OwnerLocalToWorld.TransformFVector( FVector(Plane) * Plane.W );
+		// Slack holds for a unit normal and a plane made from a point within the world.
+		if( !(Abs(World.SizeSquared() - 1.f) < 1.e-3f && Abs(World.W) <= HALF_WORLD_MAX
+		&&	Abs(Base.X) <= HALF_WORLD_MAX && Abs(Base.Y) <= HALF_WORLD_MAX && Abs(Base.Z) <= HALF_WORLD_MAX) )
+		{
+			return FBox(0);
+		}
+		WorldPlanes(iNode) = World;
+	}
+
+	FInsideBoxWalk InsideWalk( *this, WorldPlanes.GetTypedData() );
+	if( !InsideWalk.Walk( 0, RootOutside ) || !InsideWalk.bAnyCorner )
+	{
+		return FBox(0);
+	}
+	// One unit more for the rounding of the corners.
+	const FInsideBoxVector& BoxMin = InsideWalk.BoxMin;
+	const FInsideBoxVector& BoxMax = InsideWalk.BoxMax;
+	return FBox( FVector( BoxMin.X - 1.0, BoxMin.Y - 1.0, BoxMin.Z - 1.0 ), FVector( BoxMax.X + 1.0, BoxMax.Y + 1.0, BoxMax.Z + 1.0 ) );
+}
+
 

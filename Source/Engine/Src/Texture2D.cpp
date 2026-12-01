@@ -1006,8 +1006,8 @@ void FTexture2DResource::InitRHI()
 	}
 
 	// (a streamed texture that can still change its levels is copied from when it does; one that streams in only
-	// and has them all stays as it is. A texture held resident is being made ready for something that reads it:
-	// the parts a composite texture is put together from, UTexture2DComposite)
+	// and is made with all of them is too small for the streaming to change. A texture held resident is being made
+	// ready for something that reads it: the parts a composite texture is put together from, UTexture2DComposite)
 	if( (Owner->bIsStreamable && !(GRHITextureStreamingOnlyStreamsIn && Owner->RequestedMips >= Owner->Mips.Num())) || Owner->bForceMiplevelsToBeResident )
 	{
 		TexCreateFlags |= TexCreate_LevelsCopiedLater;
@@ -1246,9 +1246,15 @@ void FTexture2DResource::UpdateMipCount()
 	{
 		TexCreateFlags |= TexCreate_NoMipTail;
 	}
+	// (one that only streams in and now has all its levels is still streamed out, when it goes undrawn or for a lower
+	// texture detail: the smaller texture takes all but its largest level)
 	if( !(GRHITextureStreamingOnlyStreamsIn && Owner->RequestedMips >= Owner->Mips.Num()) || Owner->bForceMiplevelsToBeResident )
 	{
 		TexCreateFlags |= TexCreate_LevelsCopiedLater;
+	}
+	else
+	{
+		TexCreateFlags |= TexCreate_SmallerLevelsCopiedLater;
 	}
 	IntermediateTextureRHI = RHICreateTexture2D( SizeX, SizeY, Owner->Format, Owner->RequestedMips, TexCreateFlags, NULL );
 

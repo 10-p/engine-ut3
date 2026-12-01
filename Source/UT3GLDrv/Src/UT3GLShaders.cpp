@@ -209,6 +209,7 @@ void FOpenGLDynamicRHI::OnShaderDeleted(FOpenGLShaderBase* Shader)
 			{
 				GL.DeleteProgram(It.Value()->PendingProgram);
 				GL.DeleteShader(It.Value()->PendingVertexObject);
+				WantedPrograms.RemoveItem(It.Value());
 			}
 			delete It.Value();
 			It.RemoveCurrent();
@@ -231,7 +232,7 @@ void FOpenGLDynamicRHI::OnShaderDeleted(FOpenGLShaderBase* Shader)
 -----------------------------------------------------------------------------*/
 
 /** Bumped when the GLSL written for a shader changes, so that stored programs are linked again. */
-#define OPENGL_PROGRAM_CACHE_VERSION 4
+#define OPENGL_PROGRAM_CACHE_VERSION 5
 
 #ifndef GL_PROGRAM_BINARY_RETRIEVABLE_HINT
 #define GL_PROGRAM_BINARY_RETRIEVABLE_HINT	0x8257
@@ -349,8 +350,8 @@ void FOpenGLDynamicRHI::LoadProgramCache()
 
 void FOpenGLDynamicRHI::SaveProgramCache(UBOOL bEvenIfRecent)
 {
-	// (the summary of first-draw pairs: when a line is full, fifteen seconds after the first of them, and at the end)
-	if( FirstDrawPairsToReport.Num() >= 24 || (FirstDrawPairsToReport.Num() && (bEvenIfRecent || appSeconds() - FirstDrawPairsSince >= 15.0)) )
+	// (the summary of first-draw pairs: when a line is full, five seconds after the first of them, and at the end)
+	if( FirstDrawPairsToReport.Num() >= 24 || (FirstDrawPairsToReport.Num() && (bEvenIfRecent || appSeconds() - FirstDrawPairsSince >= 5.0)) )
 	{
 		ReportFirstDrawPairs();
 	}
@@ -489,13 +490,45 @@ static GLuint CompileShader(FOpenGLShaderBase* Shader,DWORD LinkedVaryingMask,UB
 	return Object;
 }
 
+void FOpenGLDynamicRHI::FinishWantedPrograms()
+{
+	// (before the frame's draws, the browser's GPU process has the fewest of the page's commands still to run, and
+	// each question and each finishing waits for all of them)
+	if( !WantedPrograms.Num() || WantedProgramsAskedFrame == NumEndedFrames )
+	{
+		return;
+	}
+	WantedProgramsAskedFrame = NumEndedFrames;
+	if( NextWantedProgram >= WantedPrograms.Num() )
+	{
+		NextWantedProgram = 0;
+	}
+	FOpenGLProgram* Program = WantedPrograms(NextWantedProgram);
+	const DOUBLE StartTime = appSeconds();
+	GLint bComplete = 0;
+	GL.GetProgramiv(Program->PendingProgram,0x91B1 /*GL_COMPLETION_STATUS_KHR*/,&bComplete);
+	Program->PendingWaitSeconds += appSeconds() - StartTime;
+	if( bComplete )
+	{
+		// (the next program is now at this index)
+		Program->bPendingComplete = TRUE;
+		Program->bPendingWanted = FALSE;
+		WantedPrograms.Remove(NextWantedProgram);
+		FindOrLinkProgram(Program->PendingVertexShader,Program->PendingPixelShader,FALSE);
+	}
+	else
+	{
+		NextWantedProgram++;
+	}
+}
+
 FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexShader,FOpenGLShaderBase* PixelShader,UBOOL bAhead)
 {
 	FOpenGLProgramKey Key;
 	Key.VertexShader = VertexShader;
 	Key.PixelShader = PixelShader;
 	// A pair linked ahead of use (while a level loads) is only asked for: the driver, or the browser, compiles it
-	// on threads of its own meanwhile, and what came of it is looked at when the pair is first drawn with.
+	// on threads of its own meanwhile, and what came of it is looked at once a draw wants the pair.
 	FOpenGLProgram* Program = Programs.FindRef(Key);
 	GLuint Object = 0;
 	GLuint VertexObject = 0;
@@ -503,35 +536,41 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 	UBOOL bLinked = FALSE;
 	UBOOL bWasLinkedAhead = FALSE;
 	UBOOL bWasAskedByDraw = FALSE;
-	DOUBLE AskedByDrawTime = 0.0;
+	DOUBLE WantedTime = 0.0;
+	DOUBLE QuestionSeconds = 0.0;
 	if( Program )
 	{
 		if( !Program->PendingProgram || bAhead )
 		{
 			return Program;
 		}
-		if( bParallelShaderCompile )
+		if( bParallelShaderCompile && !Program->bPendingComplete )
 		{
-			// Asked once a frame, without waiting: the draws that want the pair are left out until it is there.
-			if( Program->PendingAskedFrame == NumEndedFrames )
+			// The draws that want the pair are left out until the driver says it is complete; that is asked, and the
+			// program finished, at the start of a frame (FinishWantedPrograms).
+			if( !Program->bPendingWanted )
 			{
-				return Program;
+				Program->bPendingWanted = TRUE;
+				Program->PendingWantedTime = appSeconds();
+				WantedPrograms.AddItem(Program);
 			}
-			Program->PendingAskedFrame = NumEndedFrames;
-			GLint bComplete = 0;
-			GL.GetProgramiv(Program->PendingProgram,0x91B1 /*GL_COMPLETION_STATUS_KHR*/,&bComplete);
-			if( !bComplete )
-			{
-				return Program;
-			}
+			return Program;
 		}
 		Object = Program->PendingProgram;
 		VertexObject = Program->PendingVertexObject;
 		Program->PendingProgram = Program->PendingVertexObject = 0;
+		Program->PendingVertexShader = Program->PendingPixelShader = NULL;
 		bLinked = TRUE;
 		bWasLinkedAhead = !Program->bPendingFromDraw;
 		bWasAskedByDraw = Program->bPendingFromDraw;
-		AskedByDrawTime = Program->PendingStartTime;
+		WantedTime = Program->PendingWantedTime;
+		QuestionSeconds = Program->PendingWaitSeconds;
+		if( Program->bPendingWanted )
+		{
+			WantedPrograms.RemoveItem(Program);
+		}
+		Program->bPendingWanted = Program->bPendingComplete = FALSE;
+		Program->PendingWantedTime = Program->PendingWaitSeconds = 0.0;
 	}
 	else
 	{
@@ -601,12 +640,19 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 			{
 				Program->PendingProgram = Object;
 				Program->PendingVertexObject = VertexObject;
+				Program->PendingVertexShader = VertexShader;
+				Program->PendingPixelShader = PixelShader;
 				Program->bPendingFromDraw = !bAhead;
 				Program->PendingStartTime = StartTime;
-				Program->PendingAskedFrame = NumEndedFrames;
 				if( bAhead )
 				{
 					NumProgramsLinkedAhead++;
+				}
+				else
+				{
+					Program->bPendingWanted = TRUE;
+					Program->PendingWantedTime = StartTime;
+					WantedPrograms.AddItem(Program);
 				}
 				ProgramCompileSeconds += appSeconds() - StartTime;
 				return Program;
@@ -706,7 +752,8 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 		}
 	}
 
-	const DOUBLE Seconds = appSeconds() - StartTime;
+	// (what the engine waited: the questions about a pending program, and finishing it here)
+	const DOUBLE Seconds = appSeconds() - StartTime + QuestionSeconds;
 	if( bFromBinary )
 	{
 		NumProgramsFromBinaries++;
@@ -723,10 +770,9 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 	}
 	else
 	{
-		if( !bWasAskedByDraw )
-		{
-			LongestProgramSeconds = Max(LongestProgramSeconds,Seconds);
-		}
+		LongestProgramSeconds = Max(LongestProgramSeconds,Seconds);
+		// (how long the draws that wanted it went without it)
+		const DOUBLE LateMs = WantedTime > 0.0 ? (appSeconds() - WantedTime) * 1000.0 : 0.0;
 		// Said for each pair that held a frame up: one nobody knew would be drawn with (its line names it, for
 		// tools/dev/glpairs.py to add to the list that ships), and one linked ahead that the draw had to wait for.
 		if( bWasAskedByDraw || (!bWasLinkedAhead && !bFromBinary) )
@@ -740,8 +786,8 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 		if( bWasAskedByDraw )
 		{
 			// (the same words as below up to the bracket, for the tools that read these lines)
-			debugf(TEXT("OpenGL: shader pair %08X%08X %08X%08X was compiled at its first draw (drawn %.1f ms late, no frame held up)"),
-				(DWORD)(HashKey.VertexShader >> 32),(DWORD)HashKey.VertexShader,(DWORD)(HashKey.PixelShader >> 32),(DWORD)HashKey.PixelShader,(appSeconds() - AskedByDrawTime) * 1000.0);
+			debugf(TEXT("OpenGL: shader pair %08X%08X %08X%08X was compiled at its first draw (drawn %.1f ms late; frames waited %.1f ms for the driver)"),
+				(DWORD)(HashKey.VertexShader >> 32),(DWORD)HashKey.VertexShader,(DWORD)(HashKey.PixelShader >> 32),(DWORD)HashKey.PixelShader,LateMs,Seconds * 1000.0);
 		}
 		else if( !bWasLinkedAhead && !bFromBinary )
 		{
@@ -750,8 +796,8 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 		}
 		else if( Seconds > 0.004 )
 		{
-			debugf(TEXT("OpenGL: shader pair %08X%08X %08X%08X, linked ahead, was waited for at its first draw (%.1f ms)"),
-				(DWORD)(HashKey.VertexShader >> 32),(DWORD)HashKey.VertexShader,(DWORD)(HashKey.PixelShader >> 32),(DWORD)HashKey.PixelShader,Seconds * 1000.0);
+			debugf(TEXT("OpenGL: shader pair %08X%08X %08X%08X, linked ahead, was waited for at its first draw (%.1f ms; drawn %.1f ms late)"),
+				(DWORD)(HashKey.VertexShader >> 32),(DWORD)HashKey.VertexShader,(DWORD)(HashKey.PixelShader >> 32),(DWORD)HashKey.PixelShader,Seconds * 1000.0,LateMs);
 		}
 	}
 	OpenGLCheckError(TEXT("program link"));

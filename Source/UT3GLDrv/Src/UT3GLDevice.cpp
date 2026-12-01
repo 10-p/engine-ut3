@@ -214,6 +214,8 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	PosFixSerial(1),
 	AlphaTestSerial(1),
 	bParallelShaderCompile(FALSE),
+	NextWantedProgram(0),
+	WantedProgramsAskedFrame(~0u),
 	NumFrameFences(0),
 	MaxFramesWaiting(0),
 	FramesHeldSince(0.0),
@@ -336,6 +338,8 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	GSupportsDepthTextures = FALSE;
 	GSupportsHardwarePCF = !GOpenGLES2 && !ParseParam(appCmdLine(),TEXT("NOHWPCF"));
 	GSupportsFetch4 = FALSE;
+	// OpenGL ES's occlusion queries say whether any sample passed, and count none.
+	GRHIOcclusionQueriesCountPixels = !GOpenGLES;
 	GSupportsFPFiltering = TRUE;
 	// (instanced draws and per-instance attributes are in OpenGL 3.3 and in OpenGL ES 3.0)
 	GSupportsVertexInstancing = !GOpenGLES2;
@@ -429,6 +433,8 @@ FOpenGLDynamicRHI::~FOpenGLDynamicRHI()
 		}
 		GIsRHIInitialized = FALSE;
 	}
+	// (their vertex array objects go while the context is there)
+	VertexDeclarations.Empty();
 
 	CurrentBoundShaderState = NULL;
 	CurrentRenderTarget = NULL;
@@ -457,6 +463,7 @@ FOpenGLDynamicRHI::~FOpenGLDynamicRHI()
 			delete It.Value();
 		}
 		Programs.Empty();
+		WantedPrograms.Empty();
 #if PLATFORM_WEB
 		emscripten_webgl_destroy_context(GWebGLContext);
 		GWebGLContext = 0;
@@ -1042,6 +1049,8 @@ void FOpenGLDynamicRHI::BeginDrawingViewport(FViewportRHIParamRef ViewportRHI)
 
 	check(!DrawingViewport);
 	DrawingViewport = Viewport;
+
+	FinishWantedPrograms();
 
 	// update any resources that needed a deferred update of their RHI resources
 	FDeferredUpdateResource::UpdateResources();

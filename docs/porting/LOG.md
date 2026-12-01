@@ -3048,3 +3048,383 @@ the patch build's unpatched compile.
   focus chain passes them by: on the private X server, Down from Brightness goes to Post Processing.
 - **`HDR PATTERN`** shows on the page (Chromium 156, `-HDR -HDRFORCE`): a grey field, white bars and the bright box.
   It now toggles when given no value.
+
+## A program's first draw on Direct3D 11: integers in vertex streams; one completion query a frame
+
+A trace of a match on a Surface laptop (Edge, ANGLE on Direct3D 11) showed the browser's GPU process busy for 160 to
+700 ms within milliseconds of a program's first draw, not at its link, and the engine waiting for it in program
+queries (`getProgramParameter`) or behind a full command buffer (`uniform4fv`).
+
+- ANGLE's Direct3D 11 backend has no vertex format for integers read as floats (`formatutils11.cpp`:
+  `R8G8B8A8_USCALED` and `R16G16_SSCALED` are `VERTEX_CONVERT_GPU`, fetched as `_UINT` and `_SINT`). A program
+  drawn with such an attribute gets a vertex shader of its own for that input layout, compiled at that draw
+  (`ProgramExecutableD3D::getVertexExecutableForCachedInputLayout`, called from
+  `Context11::triggerDrawCallProgramRecompilation`); the link compiles the all-float layout only. Packed normals,
+  UBYTE4 (bone indices, the terrain's positions and heights) and SHORT2 (the terrain's gradients) went to OpenGL
+  that way. Normalized formats are read as they are there (`VERTEX_CONVERT_NONE`), and on Vulkan and Metal.
+- They now go normalized: bytes as `GL_UNSIGNED_BYTE`, SHORT2 as `GL_UNSIGNED_SHORT` (the same bits; every OpenGL
+  converts unsigned values by one rule, signed ones by two). The declaration says per attribute location how its
+  data is stored (`u_posfix.zw`, two bits a location), and every vertex shader, translated or the simple
+  renderer's, reads the integers back rounded: exact for every value even four units in the last place off, so
+  bone indices and terrain heights are what Direct3D 9 gives. Still one program per shader pair, whatever the
+  declaration. The GLSL changed, so stored program binaries are linked again.
+- Checked: every shader of retail's and the shipped shader cache (49,662) translates, compiles and links in OpenGL
+  3.3 core and OpenGL ES 3.0 on Mesa, as before. In the page, the same paused frame drawn with the old formats and
+  with the new ones (a switch of a diagnostic build) is equal to the pixel: the front end with its Krall, DM-Deck,
+  a player seen from behind, a Scorpion, WAR-Torlan's terrain, the simple renderer. Against the build before, a
+  paused view of DM-Deck is equal to the pixel (the simple renderer: one edge pixel, the compiled shaders round
+  differently), with 1,507 programs in both.
+- A pending program was asked about once a frame each, and every question waits for the browser's GPU process: one
+  frame of the trace held 43 of them, 3.6 s. Now one question a frame in all, in turn over the pending programs
+  that draws want; a complete one is finished (its link status, its uniforms' locations) at its next draw. The
+  first-draw lines count the questions' waits. The cost is latency: with parallel compiling in this machine's
+  browser (ANGLE's `enableParallelCompileAndLink`), 118 programs linked ahead and first drawn together were drawn
+  one a frame, the last 3.7 s later, their draws left out until then.
+- The summary line of the first-draw pairs, which a page reports home, comes five seconds after the first of them
+  (fifteen before), so fewer are lost when a tab closes.
+
+Not settled: what the Surface does now (this machine's Vulkan has the scaled formats, so the stall never showed
+here). ANGLE also compiles a pixel shader per output layout (`getPixelExecutableForCachedOutputLayout`), and the
+renderer's depth-only framebuffers (`DrawBuffers(GL_NONE)`) are not the layout a program is linked for.
+
+## A family check met a package the async loader was making
+
+A net guest on a page stopped at `check(!Obj->HasAnyFlags(RF_Unreachable|RF_AsyncLoading))` in
+`StaticAllocateObject`, from `CreatePackage` in `IsPackageClosureHere` (`ut3 net`, `two-instances`, now and then).
+
+- The server sends a guest the packages it loads that are not `ServerSideOnly` (`USES`). Retail's characters are
+  flagged; the mods' are not (the completion callback says so for each). The guest's `VerifyPackageInfo` loads such
+  a package async once its own loader rests, which is when its game starts the next character family as well.
+- The async loader marks what it makes `RF_AsyncLoading` until that package is done, and `FindObject` does not see
+  such objects. A family check that came after the loader had made the package object found nothing and made the
+  package again, and the allocator refused to replace an object being loaded. A diagnostic build logged the object:
+  the package itself, `RF_AsyncLoading` and not unreachable. Garbage collection takes no part: `CollectGarbage`
+  takes every unreachable object out of the hash as it marks it.
+- The check now counts such a package, whose imports it has not read, as not here (`UObject::IsBeingAsyncLoaded`):
+  the family waits as for a file still arriving, and the waiter asks again until that load is done, which clears
+  the flag. During a match's first characters that family's players get the default character, as for a file
+  still arriving.
+- Only a page runs the check (`GBackgroundFileHook`). In a single-player game every family check comes before its
+  packages' own loads and reads their imports first, so it never meets one of them being made.
+
+## Material compiles in a page: the UTF-16 printf's retries
+
+A trace of a match on a Surface laptop put most of the time of the material compiles in play (the RuneStorm mod's
+gore and its characters' material instances, `UMaterial::CompileStaticPermutation`) in `tc16vsnprintf`, under the
+material translator's `AddCodeChunk` and `FString::Printf`.
+
+- `AddCodeChunk`, `FString::Printf`, `appSprintf` and the log format into a buffer and, while the result is -1, try
+  again with one twice the size (from 256 or 1024 characters). Our UTF-16 printf counted every character of the
+  result, past `Count` too, before it returned -1, so every attempt formatted the whole string. The translator writes
+  the code of the chunks a chunk uses into it, so a large material's chunks run to tens of thousands of characters.
+- It now stops once `Dest` is full (-1, the first `Count` characters, no terminator, as Visual C++'s `_vsnwprintf`)
+  and reads a `%s` argument no further than fills `Dest` or the width. Bytes and results are the same: 26,848
+  formats (every conversion, flag, width, precision and length the engine uses, `*` arguments, null strings, wide and
+  narrow strings up to 20,000 characters, 4,000 random mixtures) at every `Count` from 0 to the length + 3, 2.8
+  million calls, built for x86-64 and for wasm32, differ in no result and no character of the buffer or of a guard
+  band behind it. The one difference: a `%n` after the point where the buffer is full is no longer stored; no format
+  string of the engine has one.
+- A retry loop like `AddCodeChunk`'s, on an argument of 3,000 / 30,000 / 300,000 characters: 2.1 / 4.0 / 4.5 times
+  faster (wasm32 under Node). Stopping alone gives 1.4 to 1.7 times; reading `%s` only as far as needed the rest.
+- In the page (this machine; `CH_Cx_Gore`, `CH_DHGargoyle_Male` and `CH_Cx_Zombie` loaded from the front end by a
+  diagnostic command): the same 74 material compiles of 26 sources, each source with the same length and CRC, either
+  way. The characters formatted fell from 265 to 77 million (35,749 calls, 11,240 of them retried), the translation
+  of the materials the shader cache has from 473 to 232 ms, of the Zombie's main material (a source of 203,000
+  characters, 22 compiles) from 17 to 7 ms a compile.
+- The gore materials are small (sources of 11,000 to 13,000 characters): their translation is under a millisecond
+  either way, and their compiles (0.2 to 3.2 s each here) are vkd3d's HLSL compiler on four threads. A third of the
+  engine thread's time in them is waiting for those threads, most of it for the allocator's one lock
+  (`emscripten_builtin_malloc` and `free` under vkd3d's arrays, copy propagation and instruction lists).
+- In play (RR-Cx-CypressCoast, RoadRage with 8 bots, three runs each way, the families differing from run to run):
+  every material compiled both ways had the same sources (31 materials, 47 sources). A compile of a character's
+  material instance (`CompileStaticPermutation`) translated in 3.7 instead of 8.3 ms (`M_CH_Cx_Savior_MainBase`, 168
+  and 87 compiles), 6.2 instead of 11.3 ms (`M_CH_Gargoyle_Global`); in the runs with the same families (230
+  compiles) translation took 419 ms against 797 and 858, with 106 against 311 million characters formatted. The gore
+  materials took what they took before (`M_Cx_Gore_VisceraBase` 2.6 to 3.0 s in one frame, four others about 0.5 s
+  each): that is vkd3d.
+- Not settled: Epic's doubling from 256 still formats a chunk two to three times over (2.3 million characters for
+  the Zombie material's compile); formatting each chunk once would take about a third off a translation here.
+
+## Programs linked ahead: asked about and finished at a frame's start
+
+The Surface trace that followed the first-draw fixes still had frames of 0.9 to 1 s in which 18 or 19 programs linked
+ahead were finished together; each finishing waits twice for the browser's GPU process (the completion question, and
+the link status, which fetches the program's whole info), about 20 ms each while that process is busy, 1 ms idle.
+
+- The one question a frame came at a draw, and a program it found complete was finished at its next draw: programs
+  found complete while no draw wanted them (a menu's, an object out of view) were all finished in the frame that
+  drew them again, and every wait came mid-frame, behind the commands the frame had issued so far.
+- Now the question comes at the start of the frame's drawing (`BeginDrawingViewport`, `FinishWantedPrograms`), and a
+  program it finds complete is finished there at once: at most one question and one finishing a frame, both before
+  the frame's draws. A draw that wants a pending program only puts it on the list. The uniform locations come from
+  the info the link status fetched; no wait is left to drop.
+- One diagnostic build, four ways (a switch): A the code before (one question a frame at a draw, finished at the
+  next draw), B one question per wanted program per frame at its draw, finished there (A without the one question a
+  frame), C this, D C with questions and finishings at the frame's start until 3 ms are spent. RR-Cx-CypressCoast,
+  RoadRage with 8 bots, headless Chromium on ANGLE's Vulkan with parallel linking (Quadro P620), a fresh browser
+  profile and no driver shader cache each run, runs interleaved; the first 30 s of play (lateness over 65 s);
+  median of the runs (range):
+
+  | | A (3 runs) | B (3) | C (6) | D (3) |
+  |---|---|---|---|---|
+  | frames >= 100 ms / of them by finishing | 5 / 1 (3-5 / 0-2) | 5 / 2 (4-6 / 2-3) | 3.5 / 0 (3-10 / 0) | 3 / 0 (3-4 / 0) |
+  | worst frame / worst by finishing, ms | 659 / 265 | 992 / 286 | 633 / none | 640 / none |
+  | questions + finishings, ms in all | 427 (272-448) | 310 (265-378) | 255 (174-598) | 248 (205-269) |
+  | the most waited in one frame, ms | 106 (33-123) | 137 (104-178) | 20 (4-36) | 38 (7-42) |
+  | the most finishings in one frame | 41 (21-44) | 43 (27-50) | 1 | 6 (5-6) |
+  | lateness p50 / p90 / max, s | 2.9 / 10.0 / 11.3 | 0.3 / 8.7 / 8.7 | 1.8 / 3.5 / 3.8 | 0.9 / 1.5 / 1.6 |
+
+- Here every program linked while the level loaded was complete by the first frame (a probe asking all 2,517 of
+  them every two seconds found none pending at the first frame, 9 s after the level was up), so every program drawn
+  late was drawn after compiling had ended, in every arm: the lateness is the finishing queue's own. The worst
+  frames that are not finishing (0.4 to 5 s) are a gore material compiled in play or the match's start, in every
+  arm.
+- C is kept: no frame of it waited more than one question and one finishing (the most finishings in a frame: 1,
+  against 41 and 43), no frame of 100 ms or more came from finishing, less wait in all (255 ms against 427 and 310)
+  and the latest program 3.8 s late against 11.3 and 8.7. B finishes the programs drawn every frame sooner (median 0.3 s) by
+  asking each of them every frame: up to 50 questions and 50 finishings in a frame, which at the Surface's 20 ms is
+  a second.
+- Not settled: D, which needs more than one question a frame, halves C's lateness (0.9 / 1.5 s) for a frame cost of
+  the 3 ms budget plus one question and finishing over it; the most waited in a frame here was 42 ms. A choice for
+  the owner, who keeps one question a frame.
+
+## Vertex declarations kept by their elements
+
+A page's frame on RR-Cx-CypressCoast spent a tenth of the engine's thread in `~FOpenGLVertexDeclaration`, and the
+Surface's traces of the same map had it among their largest leaves (2.6 and 4.0 s of 80 s of play).
+
+- The terrain makes its vertex factory's resources again whenever a component's tessellation changes
+  (`FTerrainObject::UpdateResources_RenderingThread`, called from its `DrawDynamicElements` in the depth and the
+  base pass): the factory's declaration goes and a new one is made. 8 to 26 went a frame there, 0.6 on DM-Deck.
+- A declaration that goes takes its vertex array objects along, and finding them walked every such object, about
+  8,500 in that match: 68,000 to 228,000 steps a frame.
+- `CreateVertexDeclaration` now keeps what it makes by the elements' fields, as D3D9Drv's
+  `FD3D9VertexDeclarationCache` does: a declaration asked for again is the same object, so the terrain's vertex
+  array objects stay, and no declaration goes before the renderer does.
+- Measured in the page (headless Chromium, ANGLE on Vulkan, Quadro P620, 1280x720, frames as fast as they come),
+  main against this, four pairs of sessions in turn, eight 4-s windows each, the machine's other load as a
+  covariate: a pinned heavy view 26.7 ms a frame becomes 3.0 ms shorter (-11.4% +-1.7%), the engine's thread the
+  same, the graphics process unchanged; a match with 12 bots -10.4% +-3.7% (-4.3 ms). Smoothing was off in both
+  (`bSmoothFrameRate` False, no frame cap, standalone).
+- A paused frame drawn after the terrain was tessellated anew (the view moved away and back) equals the one before
+  it to the pixel, in both builds, outside the first-person weapon and the messages the move prints.
+
+## Volumes set by boxes when a level begins play
+
+A page's load of RR-Cx-CypressCoast spent 3.5 s of the engine's thread (5.6 s on a first visit) in
+`AActor::SetVolumes`, which `ULevel::RouteBeginPlay` calls for each of 11,553 actors: it asks each of the level's
+2,154 volumes whether it holds the actor's location (`AVolume::Encompasses`), and each answer walks the volume's BSP
+with its matrix and every plane made in world space again.
+
+- `RouteBeginPlay` makes a world box for each static volume, once a call (`UModel::GetPointCheckInsideBox`): the
+  brush's BSP is walked down both children of every node, as a zero-extent `PointCheck` walks down one, and every
+  cell `PointCheck` calls inside is cut, in double precision, from a square on each of its planes. Each plane is
+  moved out first by 2.1 units, more than the float error of `PointCheck`'s plane test for a point within
+  `HALF_WORLD_MAX` (0.6 at most), and the box gets one unit more. A volume with a cell that reaches that range, or
+  with a plane its matrix does not make whole, gets no box.
+- `SetVolumes` leaves out a volume whose box the actor's location is outside of (within `HALF_WORLD_MAX`); the rest,
+  and every volume without a box, take Epic's test as before, in the same order. The boxes belong to that one call:
+  a level streamed in later makes its own for its own volumes.
+- Static volumes only: once play has begun `MoveActor`, `FarMoveActor` and `DestroyActor` refuse a static actor, and
+  before that no script runs. Those that are not static keep Epic's test: the default physics volume, post-process
+  volumes, `ForcedDirVolume`. `Encompasses` is not virtual, and no class has its own.
+- A diagnostic build tested each pair it left out Epic's way too: `Encompasses` held for none (20.2 million on
+  CypressCoast, 1.1 million on DM-Deck, 1.3 million on WAR-Torlan and as many on WAR-Torlan streamed into DM-Deck
+  with `streammap`). What `SetVolumes` left on each actor (its physics volume and the volumes it touches, one CRC a
+  level) is main's on all four.
+- `SetVolumes` in all: CypressCoast 3.50 s becomes 0.13 s, with 13 ms for its 2,153 boxes; DM-Deck 92 ms becomes 17
+  (2.4 for the boxes), WAR-Torlan 120 ms 37 (2.7).
+- Loads in the page (headless Chromium, ANGLE on Vulkan, Quadro P620), main and this in turns, each from a copy of
+  one warm profile, with the next section's change too: CypressCoast (RoadRage, eight bots), four pairs: "Finished
+  loading level" 9.90 s becomes 7.32 s (each pair 2.37 to 2.64 s shorter), bringing the level up 4.03 s 1.58 s, the
+  engine's thread 8.29 s of CPU 5.78. DM-Deck, two pairs: 3.00 s becomes 2.93 s. Smoothing was off in both
+  (`bSmoothFrameRate` False).
+
+## No sleep between two asks of an inline read
+
+`FArchiveAsync::Serialize` asks `Precache` for the bytes it needs and sleeps between asks (`appSleep(0)`). In a page
+reads are inline (`GAsyncIOInline`): the read is done inside the first ask, which still answers FALSE, so each miss
+cost a sleep with the data already there: 707 in a load of RR-Cx-CypressCoast, none on the stock maps (their
+packages are compressed and read whole).
+
+- With inline reads the loop asks again at once; with an IO thread (the native builds) it sleeps as before.
+- A diagnostic build: 707 sleeps a CypressCoast load in main's, none with this. A sleep is about 0.13 ms on this
+  machine (0.09 s a load, within the loads of the section before); on Windows the browser's shortest wait is a
+  millisecond (`SleepConditionVariableSRW` under absl's waiter), about 0.8 s a load (inferred from the Surface's
+  trace: 0.82 s for 707).
+
+## Textures streamed out in a page came back black
+
+The page's log said, eight times a visit (its cap), `level N of a 256x256 DXT1 texture is read, and the texture was
+not made to be read: black is given`. Every such read was the streaming's: a texture that has all its levels and
+keeps none of them (above, "Texture levels a page kept twice") is still lowered, and the smaller texture that
+replaces it copies its levels from it (`RHICopyMipToMipAsync`). Every level came back black, and so did the levels
+later copied from those.
+
+- Three things lower such a texture in a page. The `OnlyStreamInTextures` rule holds a texture at all its levels
+  for five minutes after it was last drawn; then the distance handlers have it again and lower it where the view
+  is far. A texture the distance handler streamed in while it was not drawn is lowered once the view moves away. A
+  lower texture detail (the video page's Texture Detail, `SCALE LEVEL`) lowers every such texture at once. A
+  seamless travel hands the textures the next map shares (pickups, effects) back the same way.
+- A diagnostic build named the caller and the texture of every read. In twelve minutes of DM-Deck (six player
+  starts looked at both ways, five minutes far away, the same views, Texture Detail 3), 2,618 levels came back black
+  from 564 lowerings: 2 of textures never drawn, 355 five minutes after their last draw, 207 for the lower detail;
+  1,401 more levels were copied from the black ones. RR-Cx-CypressCoast with eight bots, seven minutes: 154 levels
+  of 22 textures, five minutes after their last draw (the first-person arms, explosion, smoke and fire effects, a
+  vehicle's damage texture, two of the map's own). The composite textures' copies (the characters) read only kept
+  levels: 300 regions on CypressCoast, 105 on DM-Deck with four bots, none black.
+- Seen in the page: a texture drawn again after five minutes away is black where its smaller levels are sampled (a
+  floor or a wall some way off), and after a lower texture detail whole floors and walls are black. The twelve
+  views, shipped against a build that keeps every level: the same before any lowering (at most 0.7% of pixels
+  differ by more than 8 of 255; two runs of one build 1.1%); after the five minutes up to 24.7% (in one view the
+  near-black pixels 31.8% become 41.5%); after Texture Detail 3 up to 46.5% (18% near-black become 55%).
+- A texture that streams in only and has all its levels now keeps every level but its largest
+  (`TexCreate_SmallerLevelsCopiedLater`): a lower texture never takes the largest level, and a texture with all its
+  levels is never raised. Others keep what they kept.
+- With it: no such warning on either map; the twelve views equal the build that keeps every level (at most 0.75%)
+  before and after the five minutes and after `SCALE LEVEL 3`, where the shipped build differs by up to 46.6%.
+- Memory, the same twelve minutes of DM-Deck with the diagnostic build's counters: the peak of kept levels 82 to 86 MB
+  in three runs of the shipped rule, 104 MB with this (about 20 MB more; keeping every level of every streamed
+  texture would be 148 MB, of every texture 175 to 180 MB). The wasm heap stayed at its 512 MB start in every run;
+  CypressCoast with eight bots 739.5 MB with the shipped rule, 739.4 MB with this. What reaches the graphics card is
+  the same (texture levels peak 205 to 214 MB in runs of any build, as the player's random character varies).
+- Frame time at one DM-Deck view (1920x1080, frames from timers, no frame cap, `bSmoothFrameRate` False at the start
+  and the end), main and this in two alternating pairs: both held 60 frames a second (16.67 and 16.68 ms, then 17.02
+  and 16.95 under the machine's other load); the page's cap at that view hides anything smaller. What this adds is a
+  copy of a full texture's smaller levels as they are uploaded.
+
+## Ragdolls that flew apart on CTF-CBP3-SacredArt: brush volumes a world high
+
+On the Community Bonus Pack 3's CTF-CBP3-SacredArt every ragdoll's mesh burst into stretched triangles across the
+level until the body went, and the player's death camera flew about the map. Reproduced in the page (headless
+Chromium, the shipped build): at three player starts a standing suicide, and a death 300 units up in the air, threw
+the dead pawn 700 to 1,800 units within the first half second, and it kept jumping; `PhysRigidBodyOutOfWorldCheck`
+fired every frame (119 to 428 lines in eight seconds); the death camera (`UTPlayerController.CalcViewLocation`)
+went up to 1,569 units from where the player died and ended under the floor; a feign death threw the body 2,654 units; a gibbing
+death threw gibs 6,226 units. DM-Deck, CTF-Strident and DM-CBP3-Cydian: the bodies lie within 50 units.
+
+- A diagnostic build reported every contact more than a fifth of a scene unit deep: from the ragdoll's first step
+  each of its bodies lay 6.4 to 7.3 scene units (some 350 units) inside a box shape of one of the map's blocking
+  volumes, the box's middle 127,000 units off on each axis.
+- 34 of the map's blocking volumes are wedges whose planes do not close them: their hull (`BrushAggGeom`, made again
+  from the brush at load by `BuildSimpleBrushCollision`, as retail does, since the package holds no cooked data for
+  them) has three corners at the world's bottom (`-HALF_WORLD_MAX`) and one at its top, 32 by 36 units across.
+- PhysX 2.7.3 (physcall's `hulls` case on the map's 315 brush hulls) cooks no hull of exactly those 34
+  (`ConvexMesh::loadFromDesc: desc.isValid() failed`): in retail they block no rigid body. The layer's grower made an
+  eight-cornered box of each, 262,000 units across and 786,000 high, and the engine a box shape of it
+  (`RepresentConvexAsBox`): 34 boxes over the whole map, with every ragdoll, gib and rigid body inside them.
+- Why: the grower grows its start box by half the points' length on each side a face of theirs looks along, and
+  counts a corner within a thousandth of the box's diagonal (10 scene units here) as on a plane. The needle is 0.64
+  scene units across, so its first plane has every corner on or over it. PhysX 3.4's crop gives nothing for such a plane and the
+  grower kept the uncut box; 2.7's is left with no hull, and the cook fails.
+- The grower now ends there with no hull and the layer cooks none (`InflationConvexHullLib`, `NxCookConvexMesh`);
+  the engine leaves the element out, as with 2.7. A failed grown cook for any other reason still falls back to the
+  plain cook (PhysX 3.4 rejects some grown hulls that 2.7 keeps; the plain hull is 2.7's there).
+- The 107,454 different hulls the retail maps ask for (the census's `NXCOMPAT_HULLS` files), cooked by 2.7.3 and by
+  the layer: 2.7.3 makes none of 3; the layer now makes none of 2 of those (a brush of VCTF-Containment and one of
+  WAR-Serenity, whose boxes reached 5,400 and 3,600 units past their points) and every other hull exactly as before
+  (corners, triangles and reach along the axes). The third, a hull cooked without growth that 2.7.3 calls
+  non-manifold, the layer still makes, within its points. SacredArt's 315: the same 34 refused by both, the rest
+  alike. physcall's other cases print what they printed; `needle` holds the map's hull and seven more needles, equal
+  to 2.7.3 (two needles near the line where 2.7.3 starts to fail are not in it: there 2.7.3 makes a hull of four or
+  five corners that lies along one plane, the layer none).
+- In the page with the fix, on SacredArt: a standing death leaves the body within 52 units of where it died and the
+  camera still after 1.8 s; a death in the air falls 280 units and lies still; a feign death moves the body 23
+  units; gibs land within 450 units; no `PhysRigidBodyOutOfWorldCheck` line, and the diagnostic build reports three
+  contacts deeper than a fifth of a scene unit (a landing, 0.24 deep), where it reported its cap of 400 before. DM-Deck,
+  CTF-Strident and DM-CBP3-Cydian as before.
+
+## Lens flares: every depth group is occlusion-tested, and a page counts their pixels in tiles
+
+DM-Sanctuary's lens flares (`LF_Anamorphic_Neutral_Wide_01`, the orange streak at the tower's lit window) were
+never drawn, and WAR-OnyxCoast's sun flare (`LF_SunFlare_Torlan_01`) was drawn through the rock and through the walls
+of a bunker. The retail game draws the first, fading it as a column covers it, and hides the second behind the peaks.
+
+- A flare's brightness is its template's `ScreenPercentageMap` of the share of the view's pixels its box's occlusion
+  query passed (`LastPixelsPercentage`, read by `FLensFlareSceneProxy::UpdateAndRenderOcclusionData`). Sanctuary's
+  map rises from 0 at none to 1.2 at 0.006% of the view (77 pixels at 1440x886); Onyx Coast's is 1 everywhere.
+- The component takes its template's reflections depth group, the foreground group for every flare of the retail
+  maps, and the 3717 source occlusion-tests the world group only (`UpdatePrimitiveOcclusion`): no query ran, the
+  share stayed at its first 0, and Sanctuary's flare got 0, Onyx Coast's 1, on every platform.
+- Retail's `UpdatePrimitiveOcclusion` (UT3.exe 2.1 at 0x117aec0, called at 0xf026d9 after the frustum test) has no
+  group test: it reads and queues the query of a primitive in any group and divides its pixels by the view's
+  (`SizeX * SizeY`); its `UpdateAndRenderOcclusionData` (0x116f170) and `GetPrimitiveCoveragePercentage`
+  (0x1179710) are the source's. Every group is now occlusion-tested, as there; an occluded flare is not drawn.
+- OpenGL ES and WebGL 2 queries only say whether any sample passed: with its query running, Sanctuary's flare got 1
+  pixel, 0.016 of its brightness. Where the renderer says so (`GRHIOcclusionQueriesCountPixels`, cleared by the
+  OpenGL renderer on ES), a primitive whose share is read gets a query per tile of the screen rectangle its box
+  covers, each drawn inside its tile with a scissor, and its pixels are what the box's outline covers in the tiles
+  that passed. The tiles are a coarse grid (up to 4 a side, at least 2 pixels wide) and, when the tiles that passed
+  the frame before lay in a quarter of the box's rectangle or less, a grid of up to 8 a side as fine as a pixel over
+  the coarse tiles around them. A coarse grid of 8 a side alone counted a 5-pixel peek past a column as 41 (0.66 of
+  the flare where retail gives 0.08). The renderers that count keep the one query.
+- In the page, against a reference of tiles one pixel wide: at the reported view the flare is drawn whole (1,511
+  pixels counted, 1,478 in the reference). Around the source at the reported view's distance and height, every 2 degrees, the
+  count is over the reference where the box shows hundreds of pixels (up to 1.8 times, the flare whole either way)
+  and close to it at the column's edge (6.4 against 5.0 pixels, 0.10 of the flare against 0.08); behind the column
+  the flare is not drawn; degree by degree past the column: whole, dimmer, none for four degrees, faint, brighter,
+  whole. On Onyx Coast the bunker no longer shows the sun's ring; from a hangar start, stepping sideways 40 units at
+  a time, the flare is drawn while the sun's box (6 pixels) shows past the door's frame and not past either edge.
+- DM-Deck's two fixed views of the frame-comparison spec, the HUD and the weapon shown: the world is the same frame
+  as before (what differs is the weapon's idle sway and one animated light). The weapon, in the foreground group,
+  is drawn as before.
+- Frame times at the reported view, the page at the display's 60 fps, main and the fix alternately on a shared
+  machine, six intervals of 10 s each: main 16.67 to 16.81 ms a frame, p99 16.8 to 23.0 ms, the slowest frame 30.5
+  ms; the fix 16.67 to 16.69 ms, p99 16.8 to 17.5 ms, the slowest 29.6 ms.
+
+## Parked vehicles thrown by a hoverboard: a hull's rows and what they touch
+
+On WAR-OnyxCoast a hoverboard ridden into the parked Leviathan made it spasm, threw the rider off, often killed
+him and flung the Leviathan away; a Scorpion or a Hellbender bumped from behind jumped ahead or, more often, two
+to four metres back; a vehicle that towed a board went wild when the board was pushed into it. Not so on the
+retail game. Reproduced in the page (headless Chromium, the shipped build): at the owner's spot the board reaches
+the parked Leviathan at about 630 units a second, and the Leviathan leaves at 2,840 (2,570 along, 1,060 up),
+rises 750 units, comes down 3,500 units away, 313 higher than it stood; the rider dies.
+
+- PhysX 2.7 solves a vehicle's wheels with its hull's contacts; PhysX 3.4 knows nothing of the wheels, so the
+  layer gives the wheels' rows what the hull touched in the step before, as rows that hold and rub but give
+  nothing ("A body's hull and its wheels", `analysis/physx-layer.md`). Those rows took every body the hull touched
+  as a wall, and paid no heed to dominance. The game puts a hoverboard in dominance group 16 and a vehicle in 15:
+  a contact between them moves the board and never the vehicle. Yet the vehicle's rows held it to the board's
+  speed, its clamped tires saw that motion and stopped it with a real push the other way, and PhysX 3.4's
+  contact, one way by dominance, gave nothing back: the vehicle went backwards, by as much as the board came on.
+- physcall `bump` (new: the parked car of `rock`, a box driven into its back at a steady speed for a second, then
+  let go). PhysX 2.7.3: a box in a higher group than the car does not move it, at 3 or 10 units a second, nor a car
+  of a Leviathan's mass; one in the car's group pushes it 1.47 ahead; a car of the same mass at 6, 1.14 ahead. The
+  layer: the car went back 7.9 to 9.0 (400 to 450 game units) in the three dominated cases and 0.34 back where
+  2.7.3 has 1.47 ahead.
+- The rows now hold a body against a contact only where the pair's dominance lets the contact move it (between
+  two moving bodies, as PhysX 3.4's contacts and the layer's joints take dominance), and where the other body
+  yields too, with both bodies' response, the other moving away by what the row gave it.
+- physcall with it: `bump`'s dominated cases equal 2.7.3's (0.000), the car in its own group goes 1.50 ahead
+  (1.47), the car pushed by a car 1.12 (1.14); every other case prints what it printed before (533 of those 1,856 cases
+  differ from the Linux 2.7.3 library, before and after).
+- In the page with it, the owner's spot: the board meets the Leviathan's side at the same speed and slides along
+  it; the Leviathan does not move (one sample shows 12 units a second down, nothing else), the rider stays on.
+- Ragdolls have no wheels and keep their physics: a standing death on DM-Deck lies within 34 units, on
+  CTF-CBP3-SacredArt within 45, with no `PhysRigidBodyOutOfWorldCheck` line.
+- Two and a half minutes of WAR-Serenity with twelve bots (Scorpions, Hellbenders, Goliaths, Mantas, boards, a
+  Leviathan), every vehicle's velocity each half second: no ground vehicle's changed by more than 2,500 units a
+  second between two samples, nor rose faster than 1,200, before or after the change.
+- More in the page, main against the change. A Scorpion driven at the parked Leviathan at the owner's spot: on main
+  it touches the Leviathan after a second and is thrown 7,200 units across the map, 430 up; with the change it
+  stops against the Leviathan's wheels. A board towed by a Scorpion its bot holds still (WAR-Serenity, ten bots)
+  and driven into it: on main the Scorpion leaves at 1,560 along and 1,545 up and flies 3,000 units, the board
+  ending 72 units from its middle.
+- With the rows' change alone, one tow in four still threw its Scorpion (1,077 a second up) when the board, at
+  2,000, met it. A hoverboard pressed against a vehicle stands on it with its hover wheels, and a wheel's rows
+  pushed the body under the wheel back whatever the dominance; on 2.7.3 they move the board and never the vehicle
+  (physcall `ride`: a light body on driven wheels on a car's roof; the car stays in a lower group, goes back 0.85
+  in the same group; the layer gave 0.90 back in both). A wheel now pushes back what it stands on only where the
+  pair lets it. With both, three tows (two Scorpions, one with the board at 1,990 a second into it, and a
+  Goliath): none is thrown; the towing vehicles rise at up to 370 a second as their bots drive over Serenity's
+  ground (not told apart from the board's part); the owner's spot as above.
+- physcall `bump`'s `tow` cases (the box on the tow cable the game makes, driven into the car): on 2.7.3 and with
+  the change the car stays and the box rests two skins inside it; on main the car went back 9 units and the box
+  ended 4.3 to 4.7 inside the car (the board "embedded in the tank"). In the page a board pressed into a Goliath by
+  W sits at the tow's socket against the tread, as in the owner's picture, on main and with the change alike: the
+  board's place there is the tow's (its length is the distance at the link), not compared with retail.
+- Driving, unchanged: the same Scorpion from one place on vCTF-Sandstorm, three seconds of throttle, a turn, a second
+  of reverse: two runs of main differ by up to 490 units at the end (3 to 220 before the reverse); two runs with
+  both changes stay within 75 units of one of main's throughout and end 14 and 59 units from it. Contacts with the world and with bodies that
+  cannot move are untouched by both changes: every physcall case but the new ones prints what it printed.

@@ -2077,6 +2077,82 @@ static void CookFlat( const char* Name, const NxVec3* Points, int NumPoints, boo
 	printf( "flat.%s.corners 0 %u\n", Name, (unsigned)NumVerts );
 }
 
+/*-----------------------------------------------------------------------------
+	Needles: points far thinner across than they are long, cooked with the engine's flags for a hull. A brush
+	volume whose planes do not close it gives its hull two corners at the world's top and bottom: CTF-CBP3-SacredArt
+	has 34 such blocking volumes, 32 units across and the world high. PhysX 2.7 cooks no hull of them; a grower that
+	keeps its start box makes one as large as the points are long in every direction.
+-----------------------------------------------------------------------------*/
+
+static void CookNeedle( const char* Name, const NxVec3* Points, int NumPoints )
+{
+	NxConvexMeshDesc Desc;
+	Desc.numVertices = NumPoints;
+	Desc.pointStrideBytes = sizeof(NxVec3);
+	Desc.points = Points;
+	Desc.flags = NX_CF_COMPUTE_CONVEX | NX_CF_USE_UNCOMPRESSED_NORMALS | NX_CF_INFLATE_CONVEX;
+	FMemoryStream Data;
+	NxConvexMesh* Mesh = COOKING(NxCookConvexMesh)( Desc, Data ) ? GSdk->createConvexMesh( Data ) : NULL;
+	printf( "needle.%s.cooked 0 %d\n", Name, Mesh ? 1 : 0 );
+	if( !Mesh )
+	{
+		return;
+	}
+	const NxU32 NumVerts = Mesh->getCount( 0, NX_ARRAY_VERTICES );
+	const NxU32 Stride = Mesh->getStride( 0, NX_ARRAY_VERTICES );
+	const NxU8* Base = (const NxU8*)Mesh->getBase( 0, NX_ARRAY_VERTICES );
+	NxVec3 Min( 1.0e9f, 1.0e9f, 1.0e9f ), Max( -1.0e9f, -1.0e9f, -1.0e9f );
+	for( NxU32 v=0; v<NumVerts; v++ )
+	{
+		const NxVec3& P = *(const NxVec3*)(Base + v * Stride);
+		Min.min( P );
+		Max.max( P );
+	}
+	printf( "needle.%s.size 0 %.3f %.3f %.3f\n", Name, Max.x - Min.x, Max.y - Min.y, Max.z - Min.z );
+	printf( "needle.%s.corners 0 %u\n", Name, (unsigned)NumVerts );
+	GSdk->releaseConvexMesh( *Mesh );
+}
+
+static void CaseNeedle()
+{
+	COOKING(NxInitCooking)( NULL, &GOutput );
+	NxCookingParams Params = COOKING(NxGetCookingParams)();
+	Params.skinWidth = 0.025f;
+	COOKING(NxSetCookingParams)( Params );
+	// CTF-CBP3-SacredArt's BlockingVolume_100: three corners at the world's bottom, one at its top
+	static const NxVec3 SacredArt[] =
+	{
+		NxVec3( -1.92031229f, 17.2803116f, 5242.87988f ), NxVec3( -1.91999996f, 17.2799988f, -5242.87988f ),
+		NxVec3( -2.55999994f, 18.0f, -5242.87988f ), NxVec3( -2.55998945f, 17.2799625f, -5242.87988f ),
+	};
+	CookNeedle( "sacredart", SacredArt, 4 );
+	// the same wedge shortened: a hull at a thirtieth of its length, none from a tenth
+	static const NxReal Lengths[] = { 0.03f, 0.1f };
+	static const char* LengthNames[] = { "wedge.30th", "wedge.10th" };
+	for( int l=0; l<2; l++ )
+	{
+		NxVec3 Short[4];
+		for( int i=0; i<4; i++ )
+		{
+			Short[i].set( SacredArt[i].x, SacredArt[i].y, SacredArt[i].z * Lengths[l] );
+		}
+		CookNeedle( LengthNames[l], Short, 4 );
+	}
+	// boxes of 0.64 x 0.72 across, 105 and 1049 long; rods of 1 x 1, 1000 and 3000 long; a plate 0.5 thick, 1000 wide
+	const NxVec3 Sizes[] = { NxVec3( 0.64f, 0.72f, 104.8576f ), NxVec3( 0.64f, 0.72f, 1048.576f ), NxVec3( 1.0f, 1.0f, 1000.0f ),
+		NxVec3( 1.0f, 1.0f, 3000.0f ), NxVec3( 0.5f, 1000.0f, 1000.0f ) };
+	static const char* SizeNames[] = { "box.105", "box.1049", "rod.1000", "rod.3000", "plate.1000" };
+	for( int b=0; b<5; b++ )
+	{
+		NxVec3 Box[8];
+		for( int c=0; c<8; c++ )
+		{
+			Box[c].set( (c & 1) ? Sizes[b].x : 0.0f, (c & 2) ? Sizes[b].y : 0.0f, (c & 4) ? Sizes[b].z : 0.0f );
+		}
+		CookNeedle( SizeNames[b], Box, 8 );
+	}
+}
+
 static void CaseFlat()
 {
 	COOKING(NxInitCooking)( NULL, &GOutput );
@@ -3977,6 +4053,246 @@ static void RunRock( const char* Name, NxReal Brake, NxReal Drop, NxU32 Flags, N
 	GSdk->releaseScene( *Scene );
 }
 
+/*-----------------------------------------------------------------------------
+	A parked car bumped from behind: the car of "rock" (clamped tires, braked) left to stand, then a box driven into
+	its back at a steady speed for a second (its velocity set every step, without gravity, as a hoverboard or a
+	vehicle is driven), then let go. The box in a higher dominance group than the car, as the game puts a hoverboard
+	(16) against a vehicle (15), or in the same group, as two vehicles. Where the car goes along its length.
+-----------------------------------------------------------------------------*/
+
+static void RunBump( const char* Name, NxReal PusherMass, NxReal Speed, NxDominanceGroup CarGroup, NxDominanceGroup PusherGroup, NxReal CarMass = 26.0777f, bool bTow = false, bool bLow = false )
+{
+	const NxReal StepLength = 0.018333f;
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 2 );
+	{
+		NxPlaneShapeDesc Plane;
+		Plane.normal.set( 0.0f, 1.0f, 0.0f );
+		Plane.d = 0.0f;
+		NxActorDesc GroundDesc;
+		GroundDesc.shapes.pushBack( &Plane );
+		Scene->createActor( GroundDesc );
+	}
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.4f, 0.3f, 1.7f );
+	Box.localPose.t.set( 0.0f, 1.2f, -0.9f );
+	NxWheelShapeDesc Wheels[4];
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	for( int w=0; w<4; w++ )
+	{
+		const bool bFront = ( w & 2 ) != 0;
+		Wheels[w].radius = 0.54f;
+		Wheels[w].suspensionTravel = 0.8f;
+		Wheels[w].suspension.spring = 100.0f;
+		Wheels[w].suspension.damper = 3.0f;
+		Wheels[w].suspension.targetValue = 0.1f;
+		Wheels[w].inverseWheelMass = 5.0f;
+		Wheels[w].wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR | NX_WF_CLAMPED_FRICTION;
+		Wheels[w].lateralTireForceFunction.extremumSlip = 0.35f;
+		Wheels[w].lateralTireForceFunction.extremumValue = bFront ? 8.1f : 6.8062f;
+		Wheels[w].lateralTireForceFunction.asymptoteSlip = 1.4f;
+		Wheels[w].lateralTireForceFunction.asymptoteValue = bFront ? 8.1f : 6.8062f;
+		Wheels[w].lateralTireForceFunction.stiffnessFactor = 1000000.0f;
+		Wheels[w].longitudalTireForceFunction.extremumSlip = 0.1f;
+		Wheels[w].longitudalTireForceFunction.extremumValue = 2.0f;
+		Wheels[w].longitudalTireForceFunction.asymptoteSlip = 2.0f;
+		Wheels[w].longitudalTireForceFunction.asymptoteValue = 1.2f;
+		Wheels[w].longitudalTireForceFunction.stiffnessFactor = 1000000.0f;
+		Wheels[w].localPose.t.set( ( w & 1 ) ? -1.4386f : 1.4386f, -0.22f, bFront ? 0.437f : -2.2954f );
+		Desc.shapes.pushBack( &Wheels[w] );
+	}
+	NxBodyDesc Body;
+	Body.mass = CarMass;
+	Body.massSpaceInertia.set( 49.3326f * CarMass / 26.0777f, 76.5189f * CarMass / 26.0777f, 36.8273f * CarMass / 26.0777f );
+	Body.massLocalPose.t.set( 0.0f, -0.864f, -0.96f );
+	Body.linearDamping = 0.01f;
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = 8;
+	Body.sleepLinearVelocity = 0.0f;
+	Body.sleepAngularVelocity = 0.0f;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.dominanceGroup = CarGroup;
+	Desc.globalPose.t.set( 0.0f, 1.3f, 0.0f );
+	NxActor* Car = Scene->createActor( Desc );
+	NxWheelShape* All[4];
+	int Count = 0;
+	for( NxU32 i=0; i<Car->getNbShapes() && Count<4; i++ )
+	{
+		NxShape* Shape = Car->getShapes()[i];
+		if( Shape->getType() == NX_SHAPE_WHEEL )
+		{
+			All[Count++] = (NxWheelShape*)Shape;
+		}
+	}
+	NxActor* Pusher = NULL;
+	NxReal CarStart = 0.0f;
+	for( int s=1; s<=330; s++ )
+	{
+		for( int w=0; w<Count; w++ )
+		{
+			All[w]->setBrakeTorque( 5.0f );
+		}
+		Car->wakeUp();
+		if( s == 120 )
+		{
+			// (the box at the height of the car's hull, its front a fifth of a unit behind the car's back)
+			// (a low box goes under the car's back wheels: ground level, as thin as a hoverboard)
+			const NxVec3 Back = bLow ? NxVec3( Car->getGlobalPosition().x + 1.4386f, 0.15f, Car->getGlobalPosition().z - 2.6f ) : Car->getGlobalPose() * NxVec3( 0.0f, 1.2f, -2.6f );
+			CarStart = Car->getGlobalPosition().z;
+			NxBodyDesc PusherBody;
+			PusherBody.angularDamping = 0.0f;
+			PusherBody.flags |= NX_BF_DISABLE_GRAVITY;
+			Pusher = MakeBody( Scene, Back - NxVec3( 0.0f, 0.0f, 0.7f ), PusherMass, NxVec3( 0.2f, 0.2f, 0.2f ) * PusherMass, &PusherBody,
+				bLow ? NxVec3( 0.5f, 0.15f, 0.5f ) : NxVec3( 0.5f, 0.25f, 0.5f ), PusherGroup );
+			if( bTow )
+			{
+				// (the hoverboard's tow cable as the game makes it, AUTVehicle_Hoverboard::AttachTowCable: a joint from
+				// the car's back to the box's front, its three linear motions limited, softly, to their distance when
+				// made, collision between the two kept)
+				NxD6JointDesc Tow;
+				Tow.actor[0] = Car;
+				Tow.actor[1] = Pusher;
+				Tow.localAnchor[0].set( 0.0f, 1.2f, -2.6f );
+				Tow.localAnchor[1].set( 0.0f, 0.0f, 0.5f );
+				Tow.localAxis[0].set( 1.0f, 0.0f, 0.0f );
+				Tow.localNormal[0].set( 0.0f, 1.0f, 0.0f );
+				Tow.localAxis[1].set( 1.0f, 0.0f, 0.0f );
+				Tow.localNormal[1].set( 0.0f, 1.0f, 0.0f );
+				Tow.xMotion = Tow.yMotion = Tow.zMotion = NX_D6JOINT_MOTION_LIMITED;
+				Tow.twistMotion = Tow.swing1Motion = Tow.swing2Motion = NX_D6JOINT_MOTION_FREE;
+				Tow.linearLimit.value = 0.2f;
+				Tow.linearLimit.spring = 30.0f;
+				Tow.linearLimit.damping = 6.0f;
+				Tow.jointFlags = NX_JF_COLLISION_ENABLED;
+				Scene->createJoint( Tow );
+			}
+		}
+		if( Pusher && s < 175 )
+		{
+			Pusher->setLinearVelocity( NxVec3( 0.0f, 0.0f, Speed ) );
+			Pusher->setAngularVelocity( NxVec3( 0.0f, 0.0f, 0.0f ) );
+		}
+		Step( Scene, StepLength );
+		if( Pusher && s % 5 == 0 )
+		{
+			printf( "bump.%s %d %.3f %.3f %.3f\n", Name, s, Car->getGlobalPosition().z - CarStart, Car->getLinearVelocity().z, Pusher->getGlobalPosition().z - CarStart );
+			if( bLow )
+			{
+				// (the car's height and its rise speed while the box passes under a wheel)
+				printf( "bump.%s.rise %d %.3f %.3f\n", Name, s, Car->getGlobalPosition().y, Car->getLinearVelocity().y );
+			}
+			if( bTow )
+			{
+				// (how far the box's front is inside the car's back, and the car's rise speed)
+				const NxVec3 BackNow = Car->getGlobalPose() * NxVec3( 0.0f, 1.2f, -2.6f );
+				printf( "bump.%s.inside %d %.3f %.3f\n", Name, s, Pusher->getGlobalPosition().z + 0.5f - BackNow.z, Car->getLinearVelocity().y );
+			}
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+/*-----------------------------------------------------------------------------
+	A small body on wheels (a hoverboard's mass, in a higher dominance group) standing on a parked car's roof,
+	its wheels driven for a second: whether the car takes the push of the small body's wheels.
+-----------------------------------------------------------------------------*/
+
+static void RunRide( const char* Name, NxDominanceGroup CarGroup, NxDominanceGroup RiderGroup, NxReal Torque )
+{
+	const NxReal StepLength = 0.018333f;
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 2 );
+	{
+		NxPlaneShapeDesc Plane;
+		Plane.normal.set( 0.0f, 1.0f, 0.0f );
+		Plane.d = 0.0f;
+		NxActorDesc GroundDesc;
+		GroundDesc.shapes.pushBack( &Plane );
+		Scene->createActor( GroundDesc );
+	}
+	// the car: a box resting on the ground (no wheels of its own: what moves it here is the rider alone)
+	NxBodyDesc CarBody;
+	CarBody.angularDamping = 0.0f;
+	NxActor* Car = MakeBody( Scene, NxVec3( 0.0f, 0.6f, 0.0f ), 26.0f, NxVec3( 49.0f, 76.0f, 37.0f ), &CarBody, NxVec3( 1.4f, 0.6f, 1.7f ), CarGroup );
+	// the rider: a small box on four driven wheels, on the car's roof
+	NxBoxShapeDesc Deck;
+	Deck.dimensions.set( 0.3f, 0.05f, 0.6f );
+	NxWheelShapeDesc Wheels[4];
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Deck );
+	for( int w=0; w<4; w++ )
+	{
+		Wheels[w].radius = 0.15f;
+		Wheels[w].suspensionTravel = 0.2f;
+		Wheels[w].suspension.spring = 20.0f;
+		Wheels[w].suspension.damper = 1.0f;
+		Wheels[w].inverseWheelMass = 5.0f;
+		Wheels[w].wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR;
+		Wheels[w].longitudalTireForceFunction.extremumValue = Wheels[w].longitudalTireForceFunction.asymptoteValue = 2.0f;
+		Wheels[w].lateralTireForceFunction.extremumValue = Wheels[w].lateralTireForceFunction.asymptoteValue = 2.0f;
+		Wheels[w].localPose.t.set( ( w & 1 ) ? -0.25f : 0.25f, 0.0f, ( w & 2 ) ? 0.5f : -0.5f );
+		Desc.shapes.pushBack( &Wheels[w] );
+	}
+	NxBodyDesc Body;
+	Body.mass = 2.0f;
+	Body.massSpaceInertia.set( 0.3f, 0.3f, 0.1f );
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = 8;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.dominanceGroup = RiderGroup;
+	Desc.globalPose.t.set( 0.0f, 1.2f + 0.35f, 0.0f );
+	NxActor* Rider = Scene->createActor( Desc );
+	NxWheelShape* All[4];
+	int Count = 0;
+	for( NxU32 i=0; i<Rider->getNbShapes() && Count<4; i++ )
+	{
+		if( Rider->getShapes()[i]->getType() == NX_SHAPE_WHEEL )
+		{
+			All[Count++] = (NxWheelShape*)Rider->getShapes()[i];
+		}
+	}
+	for( int s=1; s<=150; s++ )
+	{
+		for( int w=0; w<Count; w++ )
+		{
+			All[w]->setMotorTorque( s > 60 && s <= 110 ? Torque : 0.0f );
+		}
+		Rider->wakeUp();
+		Car->wakeUp();
+		Step( Scene, StepLength );
+		if( s % 5 == 0 )
+		{
+			printf( "ride.%s %d %.3f %.3f %.3f %.3f %.3f\n", Name, s, Car->getGlobalPosition().z, Car->getLinearVelocity().z, Car->getGlobalPosition().y, Rider->getGlobalPosition().z, Rider->getGlobalPosition().y );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseRide()
+{
+	RunRide( "dominated",	15,	16,	20.0f );
+	RunRide( "equal",		15,	15,	20.0f );
+}
+
+static void CaseBump()
+{
+	//			name					pusher mass	speed	car group	pusher group
+	RunBump( "board",					2.0f,		10.0f,	15,			16 );
+	RunBump( "board.slow",				2.0f,		3.0f,	15,			16 );
+	RunBump( "board.equal",				2.0f,		10.0f,	15,			15 );
+	RunBump( "vehicle",					26.0f,		6.0f,	15,			15 );
+	RunBump( "vehicle.slow",			26.0f,		2.0f,	15,			15 );
+	// (a car of the mass of a Leviathan, by a hoverboard)
+	RunBump( "board.heavy",				2.0f,		10.0f,	15,			16,			400.0f );
+	// (the box on a tow cable from the car's back, driven into it: the game's towed hoverboard)
+	RunBump( "tow.board",				2.0f,		10.0f,	15,			16,			26.0777f,	true );
+	RunBump( "tow.board.heavy",			2.0f,		10.0f,	15,			16,			400.0f,		true );
+	// (the box low, under a back wheel, at a towed board's speeds)
+	RunBump( "under",					2.0f,		10.0f,	15,			16,			26.0777f,	false,	true );
+	RunBump( "under.fast",				2.0f,		30.0f,	15,			16,			26.0777f,	false,	true );
+}
+
 static void CaseRock()
 {
 	//		name				brake	dropped	flags						damper
@@ -5658,6 +5974,9 @@ static const FCase GCases[] =
 	{ "hullbox",	CaseHullBox },
 	{ "mass",		CaseMass },
 	{ "sliver",		CaseSliver },
+	{ "needle",		CaseNeedle },
+	{ "bump",		CaseBump },
+	{ "ride",		CaseRide },
 	{ "flat",		CaseFlat },
 	{ "inside",		CaseInside },
 	{ "surface",	CaseSurface },

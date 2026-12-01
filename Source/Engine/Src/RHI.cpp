@@ -19,6 +19,7 @@ UBOOL (*GRHIPageViewRect)(void* WindowHandle,INT& OutX,INT& OutY,INT& OutSizeX,I
 UBOOL GSupportsHardwarePCF = FALSE;
 const TCHAR* GRHIShaderTypeBeingCreated = NULL;
 UBOOL GRHINoLightPasses = FALSE;
+UBOOL GRHIOcclusionQueriesCountPixels = TRUE;
 UBOOL GSupportsFetch4 = FALSE;
 UBOOL GSupportsFPFiltering = TRUE;
 UBOOL GSupportsQuads = FALSE;
