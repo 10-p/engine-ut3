@@ -825,7 +825,7 @@ UBOOL ULinkerLoad::CreateLoader()
 #if PS3
 				PS3_SHUTDOWN_IF_EXIT_REQUESTED;
 #endif
-				appSleep(0);
+				appAsyncIOWaitForRequest();
 			}
 #if TIME_PACKAGE_LOADING
 			debugf(TEXT(">>>>>>>>>>>>> Waited %.3f seconds for %s"), appSeconds() - Start, *Filename);
