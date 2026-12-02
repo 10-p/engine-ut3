@@ -923,7 +923,7 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	}
 	PxU32 Pos, Vel;
 	Body->getSolverIterationCounts( Pos, Vel );
-	TirePasses = PxMax<PxU32>( Pos, 1 ) + 1;
+	TirePasses = PxMax<PxU32>( Pos, 1 );
 	bTire = true;
 	bTireClamped = bClamped;
 	const PxReal Values[2] = { ValueAcross, ValueAlong };
@@ -940,8 +940,8 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	// Without the clamped model a pass gives a row the impulse -(v + b) / (K + g), with
 	// g = h / (6.5545e-8 x stiffness factor x V x load) the tire's give and V a value of the tire function.
 	// The patch holds to a place on the ground until it is more than the skin width from it. While it holds,
-	// V is the function's extremum value and every pass but the first asks 0.7 of the offset back in the step
-	// (b = 0.7 offset / h). Once it is further the tire lets go for the step: the place is the patch again, V is
+	// V is the function's extremum value and every pass before the positions move asks 0.7 of the offset back in
+	// the step (b = 0.7 offset / h). Once it is further the tire lets go for the step: the place is the patch again, V is
 	// the function at the slip and nothing is asked back. Along a wheel that turns there is no holding: the row
 	// pulls to the rim's speed with the function at the slip.
 	TireOffset -= Normal * TireOffset.dot(Normal);
@@ -957,7 +957,6 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 		const PxReal Grip = NpTireGive * Functions[i]->stiffnessFactor * TireLoad;
 		const PxReal Value = bHolds ? Functions[i]->extremumValue : Values[i];
 		TireGive[i] = Grip * Value > 0.0f ? Dt / (Grip * Value) : 0.0f;
-		TireHoldGive[i] = (i == 0 || bTireLocked) ? (Grip * Functions[i]->extremumValue > 0.0f ? Dt / (Grip * Functions[i]->extremumValue) : 0.0f) : TireGive[i];
 		TireBias[i] = bHolds ? NpTireBias * TireOffset.dot( TireDir[i] ) / Dt : 0.0f;
 	}
 }
@@ -973,13 +972,9 @@ PxVec3 NpWheelShape::TireVelocity() const
 		: Own - RowSide.Gain - RowSide.Seen->WheelLinVel - RowSide.Seen->WheelAngVel.cross( RowSide.Arm );
 }
 
-void NpWheelShape::TirePass( PxU32 Pass, bool bTrial )
+void NpWheelShape::TirePass( PxU32 Pass )
 {
-	if( !bTire || (!bTrial && Pass >= TirePasses) )
-	{
-		return;
-	}
-	if( bTireClamped && bTrial )
+	if( !bTire || Pass >= TirePasses )
 	{
 		return;
 	}
@@ -1001,12 +996,11 @@ void NpWheelShape::TirePass( PxU32 Pass, bool bTrial )
 		}
 		else
 		{
-			const PxReal Give = bTrial ? TireHoldGive[i] : TireGive[i];
-			if( Give <= 0.0f )
+			if( TireGive[i] <= 0.0f )
 			{
 				continue;
 			}
-			Impulse = -(Velocity + ((bTrial || Pass == 0) ? 0.0f : TireBias[i])) / (TireResponse[i] + Give);
+			Impulse = -(Velocity + TireBias[i]) / (TireResponse[i] + TireGive[i]);
 		}
 		Actor->WheelLinVel += TireLin[i] * Impulse;
 		Actor->WheelAngVel += TireAng[i] * Impulse;
@@ -1014,14 +1008,11 @@ void NpWheelShape::TirePass( PxU32 Pass, bool bTrial )
 		{
 			NpSeenImpulse( RowSide.PushActor, RowSide.ToOther(TireDir[i]) * -Impulse, RowSide.Point );
 		}
-		if( !bTrial )
-		{
-			TireImpulse[i] += Impulse;
-		}
+		TireImpulse[i] += Impulse;
 	}
 }
 
-void NpWheelShape::TireFinish( NxReal Dt, const PxVec3& Kept )
+void NpWheelShape::TireFinish( NxReal Dt )
 {
 	if( !bTire )
 	{
@@ -1039,20 +1030,66 @@ void NpWheelShape::TireFinish( NxReal Dt, const PxVec3& Kept )
 			PxRigidBodyExt::addForceAtPos( *RowSide.Push, RowSide.ToOther(-Impulse), RowSide.Point, PxForceMode::eIMPULSE, true );
 		}
 	}
-	// Where the patch is against its place after the step. A tire that holds has moved with the body. One that
-	// let go starts again from what one more pass as a holding tire would leave of the motion (Kept is the
-	// velocity before that pass, the wheel's velocities now are after it); along a turning wheel it is the motion.
+	// Where the patch is against its place after the step: it has moved with the velocity the positions move with,
+	// the one the passes before the integration leave; one that let go started again from where it stood.
 	if( bTireClamped )
 	{
 		return;
 	}
-	PxVec3 Moved = Kept;
-	if( bTireSlides )
+	const PxVec3 Kept = TireVelocity();
+	TireOffset += (Kept - RowNormal * Kept.dot(RowNormal)) * Dt;
+}
+
+void NpWheelShape::TirePostStep( NxReal Dt )
+{
+	// The tire's pass after the positions have moved, as the suspension's: without the share of the patch's
+	// offset, at the point as far from each centre of mass as before the step (physcall wheelrow, tire.drop: what
+	// the passes before give is what the positions move with, this pass changes the velocities alone).
+	if( !bTire || !Actor->CanMove() || Actor->Dyn->isSleeping() )
 	{
-		const PxVec3 Tried = TireVelocity();
-		Moved = TireDir[0] * Tried.dot( TireDir[0] ) + TireDir[1] * (bTireLocked ? Tried : Kept).dot( TireDir[1] );
+		return;
 	}
-	TireOffset += (Moved - RowNormal * Moved.dot(RowNormal)) * Dt;
+	PxRigidDynamic* Body = Actor->Dyn;
+	const PxVec3 Point = (Body->getGlobalPose() * Body->getCMassLocalPose()).p + TireArm;
+	const PxVec3 OtherPoint = RowSide.Push ? (RowSide.Push->getGlobalPose() * RowSide.Push->getCMassLocalPose()).p + RowSide.Arm : RowSide.Point;
+	for( int i=0; i<2; i++ )
+	{
+		const PxVec3 Other = RowSide.Push ? RowSide.FromOther( PxRigidBodyExt::getVelocityAtPos( *RowSide.Push, OtherPoint ) ) : RowSide.Vel;
+		PxReal Velocity = (PxRigidBodyExt::getVelocityAtPos( *Body, Point ) - Other).dot( TireDir[i] );
+		if( i == 1 && !bTireLocked )
+		{
+			Velocity -= TireRim;
+		}
+		PxReal Impulse;
+		if( bTireClamped )
+		{
+			if( TireLimit[i] <= 0.0f || TireResponse[i] <= 0.0f )
+			{
+				continue;
+			}
+			Impulse = PxClamp( TireImpulse[i] - Velocity / TireResponse[i], -TireLimit[i], TireLimit[i] ) - TireImpulse[i];
+		}
+		else
+		{
+			if( TireGive[i] <= 0.0f )
+			{
+				continue;
+			}
+			Impulse = -Velocity / (TireResponse[i] + TireGive[i]);
+		}
+		if( Impulse != 0.0f )
+		{
+			if( RowSide.bWheelYields )
+			{
+				NpPostImpulse( Body, TireDir[i] * Impulse, Point, false );
+			}
+			if( RowSide.Push )
+			{
+				NpPostImpulse( RowSide.Push, RowSide.ToOther(TireDir[i]) * -Impulse, OtherPoint, true );
+			}
+			TireImpulse[i] += Impulse;
+		}
+	}
 }
 
 static inline NpWheelShape* NpWheel( NxWheelShape* Shape )

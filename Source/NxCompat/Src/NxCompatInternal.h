@@ -464,7 +464,7 @@ public:
 	bool				bTireClamped;
 	PxReal				TireLimit[2];
 	PxVec3				TireDir[2], TireLin[2], TireAng[2];
-	PxReal				TireResponse[2], TireGive[2], TireHoldGive[2], TireBias[2], TireImpulse[2];
+	PxReal				TireResponse[2], TireGive[2], TireBias[2], TireImpulse[2];
 	/** the patch against the body's centre of mass, the body's velocity there before the wheels, what the forces of the step add */
 	PxVec3				TireArm, TireBaseVel, TireGravity;
 	/** the rim's speed the row along the wheel pulls to, and how many passes the rows get */
@@ -484,14 +484,16 @@ public:
 	void StopPostStep( NxReal Dt );
 	/** after the passes: the load the suspension and its stop gave */
 	void Finish( NxReal Dt );
+	/** the tire's pass after the scene's step */
+	void TirePostStep( NxReal Dt );
 	/** the tire's rows for a load, and the report */
 	void TireSetup( NxReal Dt, PxReal Load );
-	/** one pass of the solver over the tire's rows; a trial pass is one as a holding tire that pulls nothing back */
-	void TirePass( PxU32 Pass, bool bTrial );
+	/** one pass of the solver over the tire's rows, before the positions move */
+	void TirePass( PxU32 Pass );
 	/** the patch's velocity over the ground as the passes so far leave it */
 	PxVec3 TireVelocity() const;
 	/** the tire's impulses to the bodies, and where the patch is against the place the tire holds to */
-	void TireFinish( NxReal Dt, const PxVec3& Kept );
+	void TireFinish( NxReal Dt );
 	/** the pass after the positions have moved */
 	void PostStep( NxReal Dt );
 };
@@ -567,8 +569,6 @@ public:
 	std::vector<NpActor*> WheelActors;
 	/** the bodies wheels' rows move in this step and those near a body with wheels (NpActor::bWheelNear) */
 	std::vector<NpActor*> WheelNear;
-	/** the tire patches' velocities between the solver's passes and the trial pass of a step */
-	std::vector<PxVec3>	WheelKept;
 	std::vector<NpActor*>	ForceActors;
 	std::vector<NpActor*>	KinActors;
 	std::vector<NpSceneQuery*> Queries;

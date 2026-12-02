@@ -1289,9 +1289,9 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 		LastNear[i]->bWheelNear = false;
 	}
 	// The wheels: the rows of every suspension, stop and tire first, then the solver's passes over all of them in
-	// turn (a wheel's push changes what the next wheel of the same body sees; the tires get one pass more).
+	// turn (a wheel's push changes what the next wheel of the same body sees); each has one pass more after the
+	// positions have moved.
 	PxU32 WheelPasses = 0;
-	bool bTires = false;
 	for( size_t i=0; i<Wheels.size(); i++ )
 	{
 		Wheels[i]->Step(Dt);
@@ -1299,7 +1299,6 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 		{
 			WheelPasses = Wheels[i]->RowPasses;
 		}
-		bTires = bTires || Wheels[i]->bTire;
 	}
 	// (the bodies that have wheels, each once, with what their hulls touched in the last step)
 	WheelActors.clear();
@@ -1361,7 +1360,7 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 		{
 			if( Pass != Wheels[i]->Actor->HullRubPass || !Wheels[i]->bTireClamped )
 			{
-				Wheels[i]->TirePass( Pass, false );
+				Wheels[i]->TirePass( Pass );
 			}
 		}
 		for( size_t i=0; i<WheelActors.size(); i++ )
@@ -1375,7 +1374,7 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 		{
 			if( Pass == Wheels[i]->Actor->HullRubPass && Wheels[i]->bTireClamped )
 			{
-				Wheels[i]->TirePass( Pass, false );
+				Wheels[i]->TirePass( Pass );
 			}
 		}
 		// (what holds the hull up, after the tires in every pass)
@@ -1388,22 +1387,9 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	{
 		Wheels[i]->Finish(Dt);
 	}
-	if( bTires )
+	for( size_t i=0; i<Wheels.size(); i++ )
 	{
-		// One more pass, as holding tires and tried only: where a tire that let go has its patch after the step.
-		WheelKept.resize( Wheels.size() );
-		for( size_t i=0; i<Wheels.size(); i++ )
-		{
-			WheelKept[i] = Wheels[i]->bTire ? Wheels[i]->TireVelocity() : PxVec3(0.0f);
-		}
-		for( size_t i=Wheels.size(); i-- > 0; )
-		{
-			Wheels[i]->TirePass( 0, true );
-		}
-		for( size_t i=0; i<Wheels.size(); i++ )
-		{
-			Wheels[i]->TireFinish( Dt, WheelKept[i] );
-		}
+		Wheels[i]->TireFinish(Dt);
 	}
 	CheckFinite( "after the wheels" );
 	if( GNpTimingOn ) { const double Now = NpNow(); GNpTiming.Wheels += Now - Mark; Mark = Now; }
@@ -1427,6 +1413,11 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	{
 		Wheels[i]->PostStep(Dt);
 		Wheels[i]->StopPostStep(Dt);
+	}
+	// (then every tire's, as in the passes before)
+	for( size_t i=Wheels.size(); i-- > 0; )
+	{
+		Wheels[i]->TirePostStep(Dt);
 	}
 	CheckFinite( "after the wheels' last part" );
 	if( GNpTimingOn )

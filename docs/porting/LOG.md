@@ -3719,3 +3719,13 @@ these laws; each is in the layer now.
   0.8253, 0.5403, the cosines, to four digits; it gives that much less too). On a ball's side the normal leans far
   (`wheelrow.*.ball.*.roll`: 0.3115 where the normal's cosine to the turned body's axis is 0.311). The force the
   wheel reports is the whole of it.
+- The tire's rows have as many passes as the body's iterations before the positions move, each asking back its
+  share of the patch's offset, and one pass after, which does not; the patch's offset grows by the velocity the
+  positions move with. The layer had all its passes before the positions moved, the first without the share, and
+  one more pass tried as a holding tire for the offset after a slide. `probes/wheel-land` (a body on one wheel
+  coming down sideways at 0.3 and at 1 onto a box; a flat tire function): the tire held in the step after its
+  first load and pulled the body back past nothing, to -0.0696 and -0.2320 on 2.7.3, the layer to +0.0628 and
+  +0.2092 before (and -0.0951 and -0.3169 with the place of the patch set where the wheel first touched, below);
+  the share of the overshoot is 0.838, the passes' own decay 0.839 per pass is that order. Now -0.0696 and -0.2320.
+  physcall `wheelrow.over.box.*`: the light box under the wheel was moved by the whole step's tire before; on
+  2.7.3 nine tenths of its speed moves it in the step.
