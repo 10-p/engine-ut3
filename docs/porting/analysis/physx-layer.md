@@ -44,6 +44,8 @@ own, single calls fail; `physics-closing.md`, Stage 8):
   PhysX 3.4's height field contacts (triangles seen from above) find nothing for it, its older ones are taken; so
   for one wholly under the surface when the two touched (within a ten-thousandth) at the start of the step. A
   field holds a shape only where they overlap (PhysX 3.4's field contacts reach out to the contact offset).
+  When a box's or a hull's contacts with a field fill PhysX 3.4's buffer (64 points; a large shape on fine cells),
+  its older contacts, the shape's corners, are taken instead.
 - A capsule on a plane or a height field has its contacts on the ground, from the end its axis points to (2.7's
   capsule and plane generator, which its field's follows), and a plane counts as near a shape from 0.125 above it.
   The game makes no planes; the single calls stand on them.

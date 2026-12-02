@@ -345,6 +345,8 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   - The box's order against a capsule out again: physcall's ragdoll 3,273 with it, 3,023 without (main 3,141).
   - A field holds a shape under it that touched it at the start of the step: `reach.terrain.box.out0` 98 to 5,
     `stack.terrain.pressed` 103 to 5; B4's `reach.*` bound 5.
+  - A box or hull whose field contacts fill PhysX 3.4's buffer takes the older ones (its corners): a flat strike as
+    on 2.7.3 (`probes/hull-slope`); physcall unchanged; the courses to be judged after the determinism merge.
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

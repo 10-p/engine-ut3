@@ -3952,3 +3952,17 @@ takes more (at 0.7 the speed along it 0.6475 against 2.7.3's 0.6650, the normal 
 normal impulse parts too (the speed into the wall 2.7482 against 2.7398). Not found: friction in every position
 pass, friction kept out of the velocity pass, a friction bound of the normal impulse without its bounce (all three
 tried, none equal).
+
+## A large shape on a fine height field: the older contacts when PhysX 3.4's are cut off
+
+`probes/hull-slope` (a box or a hull of eight corners, the Hellbender's size and mass, let fall at 9 a second onto
+a field of one-unit cells): on 2.7.3 a flat strike touches at the shape's four lower corners. PhysX 3.4 clips the
+face against every triangle, fills its buffer of 64 points with one side's and loses the rest, the far corners among
+them; the shape takes the blow on one edge and spins (6.2 a second about its length where 2.7.3's lands flat). When
+a box's or a hull's field contacts fill the buffer, the layer now takes PhysX 3.4's older ones, which are its
+corners: the box on the flat field equal to four digits; the hull equal but for the sign of a small spin (0.46 a
+second, the corners' order). physcall unchanged (no case fills the buffer). On a slope (0.2 and 0.5 a unit) the
+strike still parts: one corner meets the field first there, 2.7.3 lets the hull drop on (-6.87 a second down after
+the first touch) where the layer stops it (-1.53). Older contacts for every box and hull on a field: the stacks on
+terrain equal, but four cases further (`depen.box.0.2.field` 127 to 258; the touch rule's out0 and pressed back), not
+kept.
