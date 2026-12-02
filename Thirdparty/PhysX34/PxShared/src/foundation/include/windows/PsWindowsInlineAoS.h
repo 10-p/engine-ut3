@@ -36,6 +36,12 @@
 
 #include "../PsVecMathSSE.h"
 
+// engine-ut3: the reciprocal and its square root exact, as WebAssembly computes them (its SSE intrinsics divide):
+// a native build computes what the page does, not the processor's estimates
+static PX_FORCE_INLINE __m128 PsExactRcp(const __m128 a) { return _mm_div_ps(_mm_set1_ps(1.0f), a); }
+static PX_FORCE_INLINE __m128 PsExactRsqrt(const __m128 a) { return _mm_div_ps(_mm_set1_ps(1.0f), _mm_sqrt_ps(a)); }
+static PX_FORCE_INLINE __m128 PsExactRcpSs(const __m128 a) { return _mm_move_ss(a, PsExactRcp(a)); }
+
 namespace physx
 {
 namespace shdfnd
@@ -599,7 +605,7 @@ PX_FORCE_INLINE FloatV FDivFast(const FloatV a, const FloatV b)
 {
 	ASSERT_ISVALIDFLOATV(a);
 	ASSERT_ISVALIDFLOATV(b);
-	return _mm_mul_ps(a, _mm_rcp_ps(b));
+	return _mm_mul_ps(a, PsExactRcp(b));
 }
 
 PX_FORCE_INLINE FloatV FRecip(const FloatV a)
@@ -610,7 +616,7 @@ PX_FORCE_INLINE FloatV FRecip(const FloatV a)
 
 PX_FORCE_INLINE FloatV FRecipFast(const FloatV a)
 {
-	return _mm_rcp_ps(a);
+	return PsExactRcp(a);
 }
 
 PX_FORCE_INLINE FloatV FRsqrt(const FloatV a)
@@ -628,7 +634,7 @@ PX_FORCE_INLINE FloatV FSqrt(const FloatV a)
 PX_FORCE_INLINE FloatV FRsqrtFast(const FloatV a)
 {
 	ASSERT_ISVALIDFLOATV(a);
-	return _mm_rsqrt_ps(a);
+	return PsExactRsqrt(a);
 }
 
 PX_FORCE_INLINE FloatV FScaleAdd(const FloatV a, const FloatV b, const FloatV c)
@@ -1061,14 +1067,14 @@ PX_FORCE_INLINE Vec3V V3ScaleInvFast(const Vec3V a, const FloatV b)
 {
 	ASSERT_ISVALIDVEC3V(a);
 	ASSERT_ISVALIDFLOATV(b);
-	return _mm_mul_ps(a, _mm_rcp_ps(b));
+	return _mm_mul_ps(a, PsExactRcp(b));
 }
 
 PX_FORCE_INLINE Vec3V V3DivFast(const Vec3V a, const Vec3V b)
 {
 	ASSERT_ISVALIDVEC3V(a);
 	ASSERT_ISVALIDVEC3V(b);
-	return V4ClearW(_mm_mul_ps(a, _mm_rcp_ps(b)));
+	return V4ClearW(_mm_mul_ps(a, PsExactRcp(b)));
 }
 
 PX_FORCE_INLINE Vec3V V3Recip(const Vec3V a)
@@ -1085,7 +1091,7 @@ PX_FORCE_INLINE Vec3V V3RecipFast(const Vec3V a)
 	ASSERT_ISVALIDVEC3V(a);
 	const __m128 zero = V3Zero();
 	const __m128 tttf = BTTTF();
-	const __m128 recipA = _mm_rcp_ps(a);
+	const __m128 recipA = PsExactRcp(a);
 	return V4Sel(tttf, recipA, zero);
 }
 
@@ -1103,7 +1109,7 @@ PX_FORCE_INLINE Vec3V V3RsqrtFast(const Vec3V a)
 	ASSERT_ISVALIDVEC3V(a);
 	const __m128 zero = V3Zero();
 	const __m128 tttf = BTTTF();
-	const __m128 recipA = _mm_rsqrt_ps(a);
+	const __m128 recipA = PsExactRsqrt(a);
 	return V4Sel(tttf, recipA, zero);
 }
 
@@ -1224,7 +1230,7 @@ PX_FORCE_INLINE Vec3V V3NormalizeFast(const Vec3V a)
 {
 	ASSERT_ISVALIDVEC3V(a);
 	ASSERT_ISFINITELENGTH(a);
-	return V3Scale(a, _mm_rsqrt_ps(V3Dot(a, a)));
+	return V3Scale(a, PsExactRsqrt(V3Dot(a, a)));
 }
 
 PX_FORCE_INLINE Vec3V V3NormalizeSafe(const Vec3V a, const Vec3V unsafeReturnValue)
@@ -1826,12 +1832,12 @@ PX_FORCE_INLINE Vec4V V4Div(const Vec4V a, const Vec4V b)
 PX_FORCE_INLINE Vec4V V4ScaleInvFast(const Vec4V a, const FloatV b)
 {
 	ASSERT_ISVALIDFLOATV(b);
-	return _mm_mul_ps(a, _mm_rcp_ps(b));
+	return _mm_mul_ps(a, PsExactRcp(b));
 }
 
 PX_FORCE_INLINE Vec4V V4DivFast(const Vec4V a, const Vec4V b)
 {
-	return _mm_mul_ps(a, _mm_rcp_ps(b));
+	return _mm_mul_ps(a, PsExactRcp(b));
 }
 
 PX_FORCE_INLINE Vec4V V4Recip(const Vec4V a)
@@ -1841,7 +1847,7 @@ PX_FORCE_INLINE Vec4V V4Recip(const Vec4V a)
 
 PX_FORCE_INLINE Vec4V V4RecipFast(const Vec4V a)
 {
-	return _mm_rcp_ps(a);
+	return PsExactRcp(a);
 }
 
 PX_FORCE_INLINE Vec4V V4Rsqrt(const Vec4V a)
@@ -1851,7 +1857,7 @@ PX_FORCE_INLINE Vec4V V4Rsqrt(const Vec4V a)
 
 PX_FORCE_INLINE Vec4V V4RsqrtFast(const Vec4V a)
 {
-	return _mm_rsqrt_ps(a);
+	return PsExactRsqrt(a);
 }
 
 PX_FORCE_INLINE Vec4V V4Sqrt(const Vec4V a)
@@ -2540,7 +2546,7 @@ PX_FORCE_INLINE Mat33V M33Inverse(const Mat33V& a)
 	const Vec3V cross12 = V3Cross(a.col1, a.col2);
 	const Vec3V cross20 = V3Cross(a.col2, a.col0);
 	const FloatV dot = V3Dot(cross01, a.col2);
-	const FloatV invDet = _mm_rcp_ps(dot);
+	const FloatV invDet = PsExactRcp(dot);
 	const Vec3V mergeh = _mm_unpacklo_ps(cross12, cross01);
 	const Vec3V mergel = _mm_unpackhi_ps(cross12, cross01);
 	Vec3V colInv0 = _mm_unpacklo_ps(mergeh, cross20);
@@ -2643,7 +2649,7 @@ PX_FORCE_INLINE Mat34V M34Inverse(const Mat34V& a)
 	const Vec3V cross12 = V3Cross(a.col1, a.col2);
 	const Vec3V cross20 = V3Cross(a.col2, a.col0);
 	const FloatV dot = V3Dot(cross01, a.col2);
-	const FloatV invDet = _mm_rcp_ps(dot);
+	const FloatV invDet = PsExactRcp(dot);
 	const Vec3V mergeh = _mm_unpacklo_ps(cross12, cross01);
 	const Vec3V mergel = _mm_unpackhi_ps(cross12, cross01);
 	Vec3V colInv0 = _mm_unpacklo_ps(mergeh, cross20);
@@ -2785,7 +2791,7 @@ PX_FORCE_INLINE Mat44V M44Inverse(const Mat44V& a)
 	det = _mm_mul_ps(row0, minor0);
 	det = _mm_add_ps(_mm_shuffle_ps(det, det, 0x4E), det);
 	det = _mm_add_ss(_mm_shuffle_ps(det, det, 0xB1), det);
-	tmp1 = _mm_rcp_ss(det);
+	tmp1 = PsExactRcpSs(det);
 #if 0
 	det = _mm_sub_ss(_mm_add_ss(tmp1, tmp1), _mm_mul_ss(det, _mm_mul_ss(tmp1, tmp1)));
 	det = _mm_shuffle_ps(det, det, 0x00);

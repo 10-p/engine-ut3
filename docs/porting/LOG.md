@@ -3868,3 +3868,28 @@ then the velocity passes `unbiasedConstant`; a row's applied impulse accumulates
 `[minImpulse, maxImpulse]` as a whole (`appliedForce`); the setup folds the row's starting speed into its constant
 (`velBias`), so the solver's speeds are the bodies' with the step's gravity and forces already in. Four constraints of
 one kind in one partition are solved four wide, the same arithmetic lane by lane.
+
+## Islands, one stream, one arithmetic: the judging ground
+
+Three things made a body's motion depend on what it never touched, and a native build differ from the page.
+
+- Islands. On the 2.7.3 library a chain of jointed boxes tumbling onto the ground moves to the last bit the same alone,
+  with a box falling far away and with a stack resting far away (`probes/islands.cpp`); over the layer the stack moved
+  the chain, and in the game a Scorpion made 20,000 units above the map, falling alone, moved the player's ragdoll by
+  16 units. PhysX 3.4 solves islands together in batches of up to 128 bodies: it balanced the partitions over the
+  batch, moving an island's constraints between partitions for what its other islands held, and took an island's
+  bodies in the order its island manager gathered them, which follows what the scene did before. The partitions are no
+  longer balanced and an island's bodies are taken in the order they were made (counted as made, `creationSerial`):
+  the chain is the same in all four, and the ragdoll the same with and without the Scorpion. The batches stay: one
+  island to a batch also makes them independent, but cost 10 to 14 % of the physics step in the deaths and debris
+  scenes and a fifth to a third with 32 islands (a many-island case run natively and in node); unbalanced batches cost
+  1 to 2 % natively and 4 % in node.
+- The game's random numbers. On Windows the trees' SpeedTree runtime draws from and seeds the C library's stream,
+  which is the game's (`appRand`); the port had given it its own (above, "The trees and the game's random numbers").
+- Arithmetic. glibc's float functions (`tanf`, `atan2f` ...) and the page's differ in their last bit for some
+  arguments, and x86's `_mm_rcp_ps` and `_mm_rsqrt_ps` are 12-bit estimates where WebAssembly divides: about 190
+  physcall cases printed differently natively and on the page, 58 of them beyond physcall's tolerance on b9a65ccf
+  (the joints' swing measure, the cloth solver, a tire's slip angle, physcall's own scenes). PhysX's float functions compute in double and round once, the reciprocals
+  divide exactly, the tire's slip angle goes through `PxAtan2`, and physcall builds its scenes' angles in double: all
+  2,390 cases print the same natively and on the page. The exact divides cost the native cloth solver about 13 %
+  (the cloth cases 23.4 against 26.4 ms); the page divided already.

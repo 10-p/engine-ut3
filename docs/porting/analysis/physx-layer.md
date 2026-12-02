@@ -32,8 +32,8 @@ by call, next section):
   on joints too. A joint's rows are made and ordered as the library's and solved as they are (a locked point along
   its error, each body about its own anchor, the angular rows before the linear ones, none made independent of
   the others); the joints of an island are solved in the library's order.
-- Islands: each is solved by itself, its bodies in the order they were made: what a body does does not depend on
-  islands it never touches.
+- Islands: each is solved as if it were alone, its bodies in the order they were made: what a body does does not
+  depend on islands it never touches.
 - Cooking: PhysX 2.7's hull grower (`InflationConvexHullLib`, below); points without volume along an axis make a
   box as 2.7's cleaner does; thin points are cooked as they are.
 - The order contacts come out of a pair: the ground's along x, z, then y; a capsule's from the end its axis
@@ -336,18 +336,6 @@ first) and gives each the partition after the last either body has used, so that
 the library"). Made means counted as made (`creationSerial` of a body and of a joint): PhysX 3.4 gives a new body or
 joint the place of one released before, and its own numbers follow what the scene made and released before.
 
-**Islands** (`probes/islands.cpp`: a chain of six boxes on limited joints tumbling onto the ground, alone, with a box
-falling far away, with a stack of five resting far away, with both). The library gives the chain the same motion to
-the last bit in all four. PhysX 3.4 solves islands together in batches of 128 bodies, their joints and contacts
-sharing its partitions, and takes an island's bodies in the order its island manager gathered them, which follows
-what the scene did before; the stack far away moved the chain, and in the game a Scorpion falling 20,000 units
-above the map moved the player's ragdoll by 16 units. The layer solves each island by itself (a batch of one,
-`solverBatchSize`) and its bodies in the order they were made; the chain is the same in all four and the ragdoll the
-same with and without the Scorpion (a batch of one alone still left it 9 units apart).
-How an island's bodies are ordered changes how its contacts are solved: 69 physcall ragdoll cases moved, after
-they first part from 2.7.3 at their contacts (36 nearer, 33 further), which 2.7.3's own order there is is not
-measured.
-
 This is the joint that keeps a vehicle upright (`RB_StayUprightSetup`: both swings limited to 5 degrees with a
 spring of 450 and a damper of 20 on the Manta): before, a vehicle tilted freely to the limit and met a weak
 spring there. The Manta's pitch under full thrust is now the reference's (-951 against -940 units; -1290 before).
@@ -498,6 +486,19 @@ step later, and the car crept down at a step's fall). On a slope across its leng
 or a capsule does not meet it on PhysX 2.7, and one that starts exactly in a surface does. A ray that ends on a
 face that looks sideways (the side of another vehicle, of a ledge the body comes to tilted) pushes along that
 face's normal on both libraries, and a body sliding into such a face is slowed alike (physcall `steep`).
+
+**Islands** (`probes/islands.cpp`: a chain of six boxes on limited joints tumbling onto the ground, alone, with a box
+falling far away, with a stack of five resting far away, with both). The library gives the chain the same motion to
+the last bit in all four. PhysX 3.4 solves islands together in batches of 128 bodies; it balanced the partitions
+over the whole batch, moving an island's joints and contacts between partitions for what its other islands held, and
+it took an island's bodies in the order its island manager gathered them, which follows what the scene did before.
+The stack far away moved the chain, and in the game a Scorpion falling 20,000 units above the map moved the player's
+ragdoll by 16 units. The layer's PhysX 3.4 leaves the partitions unbalanced and takes an island's bodies in the order
+they were made (counted as made, `creationSerial`): the chain is the same in all four and the ragdoll the same with
+and without the Scorpion, and the batches of 128 stay (one island to a batch cost a fifth more of the step). How an
+island's bodies are ordered changes how its contacts are solved: physcall's ragdoll cases moved, after they first
+part from 2.7.3 at their contacts, in both directions; which order 2.7.3 solves an island's contacts in is not
+measured.
 
 ## The certificate
 
@@ -754,9 +755,12 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | A locked point's rows along its error and its plane space, each body turned about its own anchor (a hard linear limit's row too), a joint's linear rows after its limits | `ExtConstraintHelper`, `ExtD6JointSolverPrep` |
 | A soft limit as 2.7's soft row: each pass takes a share of the way to its target, whatever it applied before, and it sits out the velocity passes (`Px1DConstraintFlag::eRELAXED`, `DY_SC_FLAG_RELAXED`); a soft linear limit acts from 0.01 short | `PxConstraintDesc`, `DySolverConstraint1D`, `DyConstraintSetup`, `DyConstraintSetupBlock`, `DySolverConstraints`, `DySolverConstraintsBlock`, `ExtConstraintHelper` |
 | An island's joints in 2.7's order (its bodies in the order made, each body's joints the newest first), kept by the partitions | `DyDynamics`, `DyConstraintPartition` |
-| Bodies and joints counted as made (`creationSerial`); an island's bodies in that order | `PxcRigidBody`, `DyConstraint`, `ScConstraintSim`, `DyDynamics` |
+| Joints counted as made too (`creationSerial`), their order by it | `DyConstraint`, `ScConstraintSim`, `DyDynamics` |
 | A triangle without area left out (below) | `GuPCMContactConvexCommon` |
 | PhysX 2.7's hull grower (below) | `InflationConvexHullLib` |
+| Bodies counted as made (`creationSerial`) and an island's bodies taken in that order; the partitions not balanced over a batch of islands | `PxcRigidBody`, `DyDynamics`, `DyConstraintPartition` |
+| The float functions (`PxTan`, `PxAtan2`, `PxSin` ...) computed in double and rounded once: the same in every C library, natively as on the page | `PxMath`, `PxUnixIntrinsics`, `PxWindowsIntrinsics` |
+| The SSE reciprocal and square-root estimates (`_mm_rcp_ps`, `_mm_rsqrt_ps`) replaced by exact divides, as WebAssembly computes them: the cloth solver's and the vector library's | `PsUnixSse2InlineAoS`, `PsWindowsInlineAoS`, `LowLevelCloth/sse2` |
 
 **The hull grower** (`PhysXCooking/src/convex/InflationConvexHullLib.cpp`). The engine asks for every hull grown
 by its skin width (NX_CF_INFLATE_CONVEX), and PhysX 3.4 keeps PhysX 2.7's grower for that beside its newer
