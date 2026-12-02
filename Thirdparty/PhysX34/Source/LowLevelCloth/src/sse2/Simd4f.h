@@ -287,7 +287,8 @@ Simd4f min(const Simd4f& v0, const Simd4f& v1)
 
 Simd4f recip(const Simd4f& v)
 {
-	return _mm_rcp_ps(v);
+	// engine-ut3: exact, as WebAssembly computes it (a native build the same as the page)
+	return _mm_div_ps(_mm_set1_ps(1.0f), v);
 }
 
 template <int n>
@@ -307,7 +308,8 @@ Simd4f sqrt(const Simd4f& v)
 
 Simd4f rsqrt(const Simd4f& v)
 {
-	return _mm_rsqrt_ps(v);
+	// engine-ut3: exact, as WebAssembly computes it (a native build the same as the page)
+	return _mm_div_ps(_mm_set1_ps(1.0f), _mm_sqrt_ps(v));
 }
 
 template <int n>
