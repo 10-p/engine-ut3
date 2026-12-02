@@ -487,8 +487,11 @@ public:
 	NpShape*			LastShape;
 	PxVec3				LastPoint, LastNormal;
 	PxReal				LastDistance, LastLoad, LastValues[2], LastAxleSpeed;
+	/** the poses of the wheel's body, the owner and what the ray met in the step of that contact, and the owner's turn then */
+	PxTransform			LastBodyPose, LastOwnerPose, LastHitPose, LastTurn;
 	/** the rows of the step from what the ray met */
-	void Rows( NxReal Dt, PxReal Load, const PxVec3& Point, const PxVec3& Normal, PxReal Distance, NpShape* HitShape, NpActor* HitActor );
+	void Rows( NxReal Dt, PxReal Load, const PxVec3& Point, const PxVec3& Normal, PxReal Distance, NpShape* HitShape, NpActor* HitActor,
+		const PxTransform* OwnerTurn, const PxTransform* HitTurn );
 	/** one pass of the solver over the suspension's row */
 	void SuspensionPass( PxU32 Pass );
 	/** one pass of the solver over the stop at the suspension's end */

@@ -3749,3 +3749,7 @@ these laws; each is in the layer now.
   ball equal now. `hover.land.heavy` (a heavy hover body rolling over onto its side) parts more after its hull
   strikes the ground in the 21st step (0.25 to 0.49 a second in its turn), where the bodies' poses are still equal to
   four digits: the strike is PhysX 3.4's contact.
+- In that step the other body takes its side of the contact where it was on that body, moved and turned with it, as
+  the wheel's body takes its own (the pair's contact is kept in each actor's frame): a wheel run off a free ball
+  pushes the ball at the point of the ball it last stood on. `wheelrow` 70 differing cases to 54, `ride.equal.light`
+  0.34 to 0.22; 628 differing cases to 612 against the Linux library.

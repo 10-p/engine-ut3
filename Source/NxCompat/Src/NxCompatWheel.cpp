@@ -564,7 +564,16 @@ void NpWheelShape::Step( NxReal Dt )
 			const PxTransform Now = Body->getGlobalPose();
 			bLingering = true;
 			TireOffset = Offset;
-			Rows( Dt, LastLoad, Now.transform( LastPoint ), Now.rotate( LastNormal ), LastDistance, LastShape, LastShape->Actor );
+			NpActor* LastActor = LastShape->Actor;
+			if( !Owner )
+			{
+				Owner = LastActor;
+			}
+			// (the other body takes its side of the contact where it was on that body: it has moved and turned with it)
+			const PxTransform WheelMoved = Now * LastBodyPose.getInverse();
+			const PxTransform OwnerTurn = (Owner->Px->getGlobalPose() * LastOwnerPose.getInverse()) * LastTurn * WheelMoved.getInverse();
+			const PxTransform HitTurn = (LastActor->Px->getGlobalPose() * LastHitPose.getInverse()) * WheelMoved.getInverse();
+			Rows( Dt, LastLoad, Now.transform( LastPoint ), Now.rotate( LastNormal ), LastDistance, LastShape, LastActor, &OwnerTurn, &HitTurn );
 			bLingering = false;
 			Owner = 0;
 			return;
@@ -577,6 +586,7 @@ void NpWheelShape::Step( NxReal Dt )
 	PxVec3 Normal = Buffer.block.normal;
 	{
 		const PxTransform Frame = Body->getGlobalPose();
+		LastBodyPose = Frame;
 		bLastHit = true;
 		LastShape = HitShape;
 		LastPoint = Frame.transformInv( Point );
@@ -601,10 +611,11 @@ void NpWheelShape::Step( NxReal Dt )
 		Owner = HitActor;
 		bOwnerMet = true;
 	}
-	Rows( Dt, Load, Point, Normal, Buffer.block.distance, HitShape, HitActor );
+	Rows( Dt, Load, Point, Normal, Buffer.block.distance, HitShape, HitActor, 0, 0 );
 }
 
-void NpWheelShape::Rows( NxReal Dt, PxReal Load, const PxVec3& Point, const PxVec3& Normal, PxReal Distance, NpShape* HitShape, NpActor* HitActor )
+void NpWheelShape::Rows( NxReal Dt, PxReal Load, const PxVec3& Point, const PxVec3& Normal, PxReal Distance, NpShape* HitShape, NpActor* HitActor,
+	const PxTransform* OwnerTurn, const PxTransform* HitTurn )
 {
 	PxRigidDynamic* Body = Actor->Dyn;
 	const PxTransform Pose = Body->getGlobalPose() * N2P(LocalPose);
@@ -621,10 +632,17 @@ void NpWheelShape::Rows( NxReal Dt, PxReal Load, const PxVec3& Point, const PxVe
 	// weighted h*spring/s; the row only pushes. So the force grows with the body's iteration count, and what it
 	// is at rest is the body's weight whatever the numbers. It acts along the suspension when the wheel's flag
 	// asks for its axis, else along the ground's normal.
-	if( HitActor == Owner )
+	if( OwnerTurn )
+	{
+		MakeSide( RowSide, Owner, Point, OwnerTurn, Dt );
+		MakeSide( StopSide, HitActor, Point, HitTurn, Dt );
+		LastTurn = PxTransform(PxIdentity);
+	}
+	else if( HitActor == Owner )
 	{
 		MakeSide( RowSide, Owner, Point, 0, Dt );
 		StopSide = RowSide;
+		LastTurn = PxTransform(PxIdentity);
 	}
 	else
 	{
@@ -632,7 +650,10 @@ void NpWheelShape::Rows( NxReal Dt, PxReal Load, const PxVec3& Point, const PxVe
 		const PxTransform Turn = Owner->Px->getGlobalPose() * HitActor->Px->getGlobalPose().getInverse();
 		MakeSide( RowSide, Owner, Point, &Turn, Dt );
 		MakeSide( StopSide, HitActor, Point, 0, Dt );
+		LastTurn = Turn;
 	}
+	LastOwnerPose = Owner->Px->getGlobalPose();
+	LastHitPose = HitActor->Px->getGlobalPose();
 	RowShape = HitShape;
 	RowPoint = Point;
 	RowArm = Point - (Body->getGlobalPose() * Body->getCMassLocalPose()).p;
