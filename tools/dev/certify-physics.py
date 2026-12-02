@@ -4,9 +4,11 @@
 Four parts, each against the reference (PhysX 2.7), each with its tolerance stated, one verdict at the end:
 
   calls     tools/dev/physcall: every case of single calls on the retail game's PhysX 2.7.3 (Windows, under wine)
-            and on the layer. A case passes when no value differs by more than 1 % of the range its column has in
-            the reference's case, or by more than the library itself strays from it when built for Linux or given
-            gravity a hundred-thousandth off (compare.py --spread). Listed by group, what bodies do apart from what
+            and on the layer, every group of them (bodies meeting, wheels on bodies, joints and the ragdoll among
+            them). A case passes when no value differs by more than 1 % of the range its column has in the
+            reference's case, or by more than the library itself strays from it when built for Linux, given gravity
+            a hundred-thousandth off, or with the ragdoll made a tenth of a game unit away (as the ragdoll part
+            allows the reference from itself; compare.py --spread). Listed by group, what bodies do apart from what
             wheels and contacts report (both count), with how many of the differing cases are off by five times
             what is allowed or more.
   courses   tools/dev/phystest/drive-<vehicle>.txt and torlan-<vehicle>.txt: each vehicle driven by the player in

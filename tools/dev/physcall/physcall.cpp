@@ -47,6 +47,13 @@ static FOutput GOutput;
  */
 static const NxReal GNudge = getenv( "PHYSCALL_NUDGE" ) ? (NxReal)atof( getenv( "PHYSCALL_NUDGE" ) ) : 0.0f;
 
+/**
+ * PHYSCALL_SHIFT=<n>: a ragdoll's bodies are made n further along x. Run on the library, it is the reference started
+ * a tenth of a unit away, as the game's scripts are for the certificate's ragdoll (0.002 here, a tenth of a game unit):
+ * how far a ragdoll's fall strays on the library itself, which compare.py then allows the ragdoll's cases.
+ */
+static const NxReal GShift = getenv( "PHYSCALL_SHIFT" ) ? (NxReal)atof( getenv( "PHYSCALL_SHIFT" ) ) : 0.0f;
+
 /** A scene that steps in the calling thread, with the fixed sub-step the engine asks for. */
 static NxScene* MakeScene( const NxVec3& Gravity, NxReal MaxTimestep = 1.0f / 60.0f, NxU32 MaxIter = 8 )
 {
@@ -4819,6 +4826,7 @@ static void RunRagdoll( const char* Name, const NxVec3& Push, int Ground = 0, bo
 		Desc.density = 0.0f;
 		Desc.dominanceGroup = 20;
 		Desc.globalPose = RagPose( R.Pose );
+		Desc.globalPose.t.x += GShift;
 		Bodies[b] = Scene->createActor( Desc );
 		if( !Bodies[b] )
 		{
