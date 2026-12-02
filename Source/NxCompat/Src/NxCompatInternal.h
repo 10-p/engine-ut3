@@ -308,9 +308,9 @@ public:
 	PxU32		NumRows;
 
 	/**
-	 * An angular limit's row, as the 2.7.3 library runs one (docs/porting/analysis/physx-layer.md): from a
-	 * distance before the limit the speed towards it is held to what closes a share of the gap, softly when the
-	 * limit has a spring; the row only ever slows the approach, counted over the whole step.
+	 * A limit's row with a spring, as the 2.7.3 library runs one (docs/porting/analysis/physx-layer.md): from a
+	 * distance before the limit the speed towards it is held softly to what closes a share of the gap; the row
+	 * only ever slows the approach, counted over the whole step. A hard limit is PhysX's own row.
 	 */
 	struct FLimitRow
 	{

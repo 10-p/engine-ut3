@@ -450,7 +450,8 @@ PxReal dt, PxReal invdt)
 	preprocessRows(sorted, prepDesc.rows, angSqrtInvInertia0, angSqrtInvInertia1, prepDesc.numRows, *prepDesc.data0, *prepDesc.data1, prepDesc.mInvMassScales,
 		isExtended || prepDesc.disablePreprocessing, prepDesc.improvedSlerp);
 
-	const PxReal erp = 1.0f;
+	// engine-ut3: PhysX 2.7 takes back 0.7 of a joint's error in a step, PhysX 3.4 all of it
+	const PxReal erp = 0.7f;
 	for (PxU32 i = 0; i<prepDesc.numRows; i++)
 	{
 		Ps::prefetchLine(constraints, 128);

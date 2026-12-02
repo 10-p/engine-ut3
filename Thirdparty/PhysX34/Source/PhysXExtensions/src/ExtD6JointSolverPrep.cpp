@@ -137,50 +137,55 @@ namespace Ext
 
 		if (limited & ANGULAR_MASK)
 		{
-			PxQuat swing, twist;
-			Ps::separateSwingTwist(cB2cA.q,swing,twist);
-
-			// swing limits: if just one is limited: if the other is free, we support 
-			// (-pi/2, +pi/2) limit, using tan of the half-angle as the error measure parameter. 
-			// If the other is locked, we support (-pi, +pi) limits using the tan of the quarter-angle
-			// Notation: th == Ps::tanHalf, tq = tanQuarter
+			// engine-ut3: PhysX 2.7's angular limits (docs/porting/analysis/physx-layer.md, "Angular limits of a D6
+			// joint"): each a row measured in the tangent of a quarter of the angle, acting from 0.025 of it before the
+			// limit. Both swings limited are a cone about the line the axis is tilted around, its limit in that
+			// direction 1 / (cos^2 / first + sin^2 / second) in that measure; one swing limited alone (the other
+			// locked or free) is the angle about its own axis, to either side; the twist a pair about the axis.
+			const PxReal pad = 0.025f;
+			const PxVec3 aX = cA2w_m[0];
+			const PxVec3 across = aX.cross(bX);
+			const PxReal sine = across.magnitude();
+			const PxReal cosine = aX.dot(bX);
 
 			if(limited & SWING1_FLAG && limited & SWING2_FLAG)
 			{
-				const PxReal pad = data.swingLimit.isSoft() ? 0.0f : data.tqSwingPad;
-				Cm::ConeLimitHelper coneHelper(data.tqSwingZ, data.tqSwingY, pad);
-
-				PxVec3 axis;
-				PxReal error;
-				if(coneHelper.getLimit(swing, axis, error))
-					g.angularLimit(cA2w.rotate(axis),error,data.swingLimit);
+				if(sine > 1.0e-5f)
+				{
+					const PxVec3 axis = across * (1.0f / sine);
+					const PxReal c1 = axis.dot(aY), s2 = axis.dot(aZ);
+					const PxReal limit1 = PxTan(0.25f * PxMax(data.swingLimit.yAngle, 1.0e-4f));
+					const PxReal limit2 = PxTan(0.25f * PxMax(data.swingLimit.zAngle, 1.0e-4f));
+					const PxReal limit = 1.0f / (c1 * c1 / limit1 + s2 * s2 / limit2);
+					const PxReal tq = PxTan(0.25f * PxAtan2(sine, cosine));
+					if(tq > limit - pad)
+						g.angularLimit(axis, limit - tq, data.swingLimit);
+				}
 			}
 			else
 			{
-				const PxJointLimitCone &limit = data.swingLimit;
-
-				PxReal tqPad = data.tqSwingPad, thPad = data.thSwingPad;
-
-				if(limited & SWING1_FLAG)
+				for(PxU32 i = 0; i < 2; i++)
 				{
-					if(locked & SWING2_FLAG)
-						g.quarterAnglePair(Ps::tanHalf(swing.y, swing.w), -data.tqSwingY, data.tqSwingY, tqPad, aY, limit);
-					else
-						g.halfAnglePair(tanHalfFromSin(-aZ.dot(bX)), -data.thSwingY, data.thSwingY, thPad, aZ.cross(bX), limit);
-				}
-				if(limited & SWING2_FLAG)
-				{
-					if(locked & SWING1_FLAG)
-						g.quarterAnglePair(Ps::tanHalf(swing.z, swing.w), -data.tqSwingZ, data.tqSwingZ, tqPad, aZ, limit);
-					else
-						g.halfAnglePair(tanHalfFromSin(aY.dot(bX)), -data.thSwingZ, data.thSwingZ, thPad, -aY.cross(bX), limit);
+					if(!(limited & (i ? SWING2_FLAG : SWING1_FLAG)))
+						continue;
+					const PxVec3& axis = i ? aZ : aY;
+					const PxReal along = across.dot(axis);
+					const PxReal limit = PxTan(0.25f * (i ? data.swingLimit.zAngle : data.swingLimit.yAngle));
+					const PxReal tq = PxTan(0.25f * PxAtan2(PxAbs(along), cosine));
+					if(tq > limit - pad)
+						g.angularLimit(along >= 0.0f ? axis : -axis, limit - tq, data.swingLimit);
 				}
 			}
 
 			if(limited & TWIST_FLAG)
 			{
-				g.quarterAnglePair(Ps::tanHalf(twist.x, twist.w), data.tqTwistLow, data.tqTwistHigh, data.tqTwistPad,
-					cB2w_m[0], data.twistLimit);
+				PxQuat swing, twist;
+				Ps::separateSwingTwist(cB2cA.q,swing,twist);
+				const PxReal tq = Ps::tanHalf(twist.x, twist.w);
+				if(tq < data.tqTwistLow + pad)
+					g.angularLimit(-cB2w_m[0], tq - data.tqTwistLow, data.twistLimit);
+				if(tq > data.tqTwistHigh - pad)
+					g.angularLimit(cB2w_m[0], data.tqTwistHigh - tq, data.twistLimit);
 			}
 		}
 

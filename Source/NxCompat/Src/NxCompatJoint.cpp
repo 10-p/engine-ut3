@@ -352,16 +352,10 @@ void NpD6Joint::AddLimitRow( NpRowBody& Body0, NpRowBody& Body1, const PxVec3& P
 	{
 		return;
 	}
-	// One pass moves the speed towards the limit a share of the way to a target: all the way for a hard limit;
-	// for one with a spring, as a drive's row does (NpDrive).
-	PxReal Relax = 1.0f;
-	PxReal Target = 0.7f * Error / Dt;
-	if( Spring > 0.0f )
-	{
-		const PxReal Soft = Dt * Spring + PxMax( Damping, 0.0f );
-		Relax = 1.0f - 1.0f / (1.0f + Dt * K * Soft);
-		Target *= Dt * Spring / Soft;
-	}
+	// One pass moves the speed towards the limit a share of the way to a target, as a drive's row does (NpDrive).
+	const PxReal Soft = Dt * Spring + PxMax( Damping, 0.0f );
+	const PxReal Relax = 1.0f - 1.0f / (1.0f + Dt * K * Soft);
+	const PxReal Target = 0.7f * Error / Dt * (Dt * Spring / Soft);
 	// The passes before the bodies move, as one change; they only ever slow the approach. The speed they see has
 	// the step's forces in it (Pending: the library adds those to the velocities before its rows run).
 	const PxReal Velocity = (Body1.AngVel - Body0.AngVel + Pending).dot( Axis );
@@ -493,9 +487,11 @@ void NpD6Joint::AddLinearLimitRow( NpRowBody& Body0, NpRowBody& Body1, PxReal Dt
 
 void NpD6Joint::StepLimits( NxReal Dt )
 {
-	const bool bTwist = Desc.twistMotion == NX_D6JOINT_MOTION_LIMITED;
-	const bool bSwing1 = Desc.swing1Motion == NX_D6JOINT_MOTION_LIMITED;
-	const bool bSwing2 = Desc.swing2Motion == NX_D6JOINT_MOTION_LIMITED;
+	// (a hard limit is PhysX's own row: Apply)
+	const bool bTwist = Desc.twistMotion == NX_D6JOINT_MOTION_LIMITED && PxMax( Desc.twistLimit.low.spring, Desc.twistLimit.high.spring ) > 0.0f;
+	const bool bSoftSwing = PxMax( Desc.swing1Limit.spring, Desc.swing2Limit.spring ) > 0.0f;
+	const bool bSwing1 = Desc.swing1Motion == NX_D6JOINT_MOTION_LIMITED && bSoftSwing;
+	const bool bSwing2 = Desc.swing2Motion == NX_D6JOINT_MOTION_LIMITED && bSoftSwing;
 	const bool bSoftLinear = HasSoftLinearLimit();
 	if( !bTwist && !bSwing1 && !bSwing2 && !bSoftLinear )
 	{
@@ -757,8 +753,8 @@ void NpD6Joint::Apply()
 		D6->setTwistLimit(Limit);
 	}
 	// A limit with a spring is the layer's own row alone (StepLimits): the 2.7.3 library holds a body back before
-	// such a limit and lets it be pushed past, which PhysX 3.4's sprung limit does not do. A hard limit has the
-	// layer's row before it and PhysX's limit at it.
+	// such a limit and lets it be pushed past, which PhysX 3.4's sprung limit does not do. A hard limit is PhysX's
+	// own row, made as the library's (engine-ut3 in ExtD6JointSolverPrep.cpp), solved with every other.
 	const bool bSoftTwist = Desc.twistMotion == NX_D6JOINT_MOTION_LIMITED && PxMax( Desc.twistLimit.low.spring, Desc.twistLimit.high.spring ) > 0.0f;
 	D6->setMotion( PxD6Axis::eTWIST, bSoftTwist ? PxD6Motion::eFREE : NpMotion( Desc.twistMotion ) );
 
@@ -767,10 +763,7 @@ void NpD6Joint::Apply()
 		// (a swing that is not limited has the widest angle a cone can have)
 		const PxReal Y = Desc.swing1Motion == NX_D6JOINT_MOTION_LIMITED ? NpClampAngle( Desc.swing1Limit.value, 0.01f, MaxAngle ) : MaxAngle;
 		const PxReal Z = Desc.swing2Motion == NX_D6JOINT_MOTION_LIMITED ? NpClampAngle( Desc.swing2Limit.value, 0.01f, MaxAngle ) : MaxAngle;
-		// (with both swings limited the 2.7.3 library's cone is not PhysX 3.4's ellipse: the layer's row keeps the
-		// limit, StepLimits, and PhysX's cone stands half as wide again behind it, where it holds all of the other)
-		const bool bCone = Desc.swing1Motion == NX_D6JOINT_MOTION_LIMITED && Desc.swing2Motion == NX_D6JOINT_MOTION_LIMITED;
-		PxJointLimitCone Limit( bCone ? PxMin( Y * 1.5f, MaxAngle ) : Y, bCone ? PxMin( Z * 1.5f, MaxAngle ) : Z );
+		PxJointLimitCone Limit( Y, Z );
 		Limit.restitution = NpClampAngle( Desc.swing1Limit.restitution, 0.0f, 1.0f );
 		D6->setSwingLimit(Limit);
 	}

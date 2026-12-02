@@ -157,7 +157,9 @@ PX_FORCE_INLINE void setSolverConstants(PxReal& constant,
 {
 	PX_ASSERT(PxIsFinite(unitResponse));
 	PxReal recipResponse = unitResponse <= minRowResponse ? 0 : 1.0f/unitResponse;
-	PxReal geomError = c.geometricError * erp;
+	// engine-ut3: the share of the error a step takes back is the hard rows' alone (a spring row takes all of its
+	// error into its spring), and the speed a hard limit lets a body approach it at is that share of its gap too
+	PxReal geomError = c.geometricError * ((c.flags & Px1DConstraintFlag::eSPRING) ? 1.0f : erp);
 
 	if(c.flags & Px1DConstraintFlag::eSPRING)
 	{
@@ -192,7 +194,7 @@ PX_FORCE_INLINE void setSolverConstants(PxReal& constant,
 		{
 			// see usage of 'for internal use' in preprocessRows()
 			constant = recipResponse * (c.velocityTarget - geomError*recipdt);
-			unbiasedConstant = recipResponse * (c.velocityTarget - c.forInternalUse*recipdt);
+			unbiasedConstant = recipResponse * (c.velocityTarget - c.forInternalUse*erp*recipdt);
 		}
 	}
 }

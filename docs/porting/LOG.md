@@ -3454,3 +3454,40 @@ units a second to nothing (`UTHoverBoard.cpp`). A Goliath's tow points are at it
   the library over 240 steps, the board 0.0500 inside the box where 2.7.3 has 0.0499 to 0.0502 (the sideways
   drift along the face differs by 0.01 to 0.02 a second, the contacts' solver); all 14 soft `linlimit` cases
   equal to five digits. The 1,872 cases that were there before print byte for byte what they printed.
+
+## Ragdolls that fell stiff: a joint's error, and hard limits inside the solver
+
+The owner: ragdolls "have springiness, but they fall as if they had immediate rigor mortis". Against the
+reference build (PhysX 2.7.3) on the same script (`phystest/ragdoll.txt`, a feign death standing on
+vCTF-Sandstorm): at rest the layer's right forearm stood 20.6 units off the ground and its hand 22.6, the arm
+folded at the elbow (15 units from the hips), where 2.7.3 has the arm lying straight (1.0 and 0.8 high, 40 and 52
+from the hips).
+
+- The ragdoll as the game makes it (35 bodies, 34 joints, the pairs that do not collide), read out of the layer,
+  is physcall's `ragdoll` case; over the layer it follows the game's own frames. Its joints have hard limits only
+  (cones, hinges with one swing limited and the other and the twist locked, twist ranges), and the animated pose
+  the bodies start from leaves several outside their bounds: a wrist 109 degrees about its locked twist, an elbow
+  at 56 degrees on a limit of 50, a shoulder pad's anchor 0.03 off.
+- physcall `lock` (new: an elbow and a cone of the game's masses started out of bounds): 2.7.3 takes back 0.7 of
+  a joint's error a step, PhysX 3.4 all of it, and 2.7.3's hard angular limit is a row in the tangent of a quarter
+  of the angle, which the layer ran from outside PhysX's solver with PhysX's own limit behind it. Outside the
+  solver the row gave way in a chain (a knee, the body falling onto it, went 30 degrees past its limit where 2.7.3
+  goes 11); PhysX's limit behind it stopped the knee at the limit and threw it back 18 degrees: the stiff fall and
+  the spring.
+- PhysX 3.4 now takes 0.7 of a joint's error for its hard rows and the approach to a hard limit, and a D6 joint's
+  hard angular limits are made as 2.7.3's (`analysis/physx-layer.md`, "A joint's error" and "Changes inside the
+  library"); soft limits stay the layer's rows. physcall: `limit.*.hard`, `upright.cone.hard.*` and the one-axis
+  `lock` cases equal the library to four or five digits; `linlimit.hard.beyond`, `.zero`, `.inside.*` now equal
+  too. What still differs is listed under "Measured and not yet followed" (a body taken back from beyond a hard
+  limit keeps a speed on 2.7.3).
+- Every other physcall case prints what it printed but `stack.jointed.ten`, `.fifty` and `stack.terrain.jointed`
+  (a heavy ball on a ball joint over a foot box): nearer the library while jointed (the ball's speed at the
+  fifth step -0.4250 for 2.7.3's -0.4308, -0.3399 before), the moment the ball rolls off later on as before free.
+- Against the reference build, how far each body is from the hips (the ragdoll's shape) averaged over a window,
+  then over the bodies (`ragdoll.txt`; the reference from itself 0.0 and 1.4): the fall 1.6 and 5.5 units off
+  before, 0.8 and 2.4 now; the fall from a run 0.8 and 1.7 before, 0.8 and 1.2 now. `deaths.txt` (a suicide
+  standing, at a jump's top, a rocket death): 1.5, 2.9, 1.9, 2.4, 1.8, 3.4 before, 0.6, 2.6, 1.1, 1.2, 0.6, 1.2 now.
+  At rest the right forearm and hand lie on the ground (4.6 and 0.4 high, 32 and 40 from the hips).
+- Not changed here: a body sunk into a height field is pushed out with a speed on 2.7.3 and without one on the
+  layer (`depen.*.field`, recorded B4): a ragdoll that falls standing on terrain has its feet popped up on 2.7.3
+  and kept in the ground on the layer for the first frames.

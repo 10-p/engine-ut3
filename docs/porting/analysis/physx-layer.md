@@ -284,10 +284,24 @@ engine asks for them.
   direction is `1 / (cos^2 / first + sin^2 / second)` in the same measure (15 degrees halfway between limits of
   10 and 30, where an ellipse has 13.4). An axis that is not tilted has no direction and no row.
 
-The layer runs these rows itself (`NpD6Joint::StepLimits`, the last pass in `PostStep`), as changes of the
-bodies' turning before and after PhysX 3.4's step. A limit with a spring is that row alone (the axis is free in
-PhysX 3.4's joint); a hard limit keeps PhysX 3.4's own limit at it (half as wide again for a cone, whose shape
-differs) for what the row cannot hold within a step, a contact pushing through it.
+A limit with a spring is the layer's own row (`NpD6Joint::StepLimits`, the last pass in `PostStep`), as changes
+of the bodies' turning before and after PhysX 3.4's step, the axis free in PhysX's joint. A hard limit is PhysX
+3.4's own row, made as the library's ("Changes inside the library": the measure, the 0.025 before the limit, the
+cone and the single swing; the share of the gap from "A joint's error" below), so that it is solved with every
+other row of the step. Run from outside the solver, as it was, a hard limit held a single joint but gave way in a
+chain: a ragdoll's knee, the body falling onto it, went 30 degrees past its limit where 2.7.3 goes 11, and with
+PhysX's limit at the limit behind the row the knee stopped there and sprang back 18 degrees.
+
+**A joint's error** (physcall `lock`: an elbow and a cone of the game's masses, started turned about a locked axis,
+past a limit or off the anchor, as the game's animated pose leaves a ragdoll's joints when its bodies begin to
+move). The library takes back 0.7 of a joint's error in a step, PhysX 3.4 all of it: a forearm turned 20 degrees
+about its locked twist is at 5.86, 1.75, 0.53 after the first three steps on 2.7.3, at once at 0 on PhysX 3.4;
+the same for the linear lock (the anchor 0.02 off: 0.0060, 0.0018) and the hard linear limit (a body 1 beyond a
+limit of 6: 0.3, then 0.09). A hard limit lets a body approach it at 0.7 of its gap a step, and takes one beyond
+it back at that share. The layer's PhysX 3.4 takes that share for the hard rows of a joint and for the speed of
+an approach ("Changes inside the library"); the springs of the drives take all of their error, as before. With it
+every one-axis `lock` case equals the library to four digits (a twist of 20 to 160 degrees, the anchor, the
+elbow taken back from 70 degrees for its first four steps).
 
 This is the joint that keeps a vehicle upright (`RB_StayUprightSetup`: both swings limited to 5 degrees with a
 spring of 450 and a damper of 20 on the Manta): before, a vehicle tilted freely to the limit and met a weak
@@ -325,8 +339,13 @@ rest two skins in, as on 2.7.3.
 - A hull pushed out of a triangle mesh it was made in keeps a tenth of the speed the library leaves it
   (`sleep.in.mesh.hull.awake`; the places agree).
 - A body that has been put to sleep in the same frame takes a waking force on the library without waking.
-- A hard linear limit (physcall `linlimit.hard.*`): 2.7.3 takes a body beyond it back by 0.7 of the way a step and
-  holds one limited on a single axis, PhysX 3.4 takes it back at once and lets the single axis go.
+- A hard linear limit on a single axis, the others free (physcall `linlimit.hard.x`): 2.7.3 holds it, PhysX 3.4
+  lets it go.
+- A body taken back from beyond a hard angular limit (physcall `lock.elbow.beyond`, `lock.cone.beyond`): on 2.7.3
+  it keeps a speed from the fifth step on and turns on through the limit (from 70 degrees past a limit of 50 to
+  2.6 after 40 steps); on the layer it comes to rest at the limit. A turn about several locked axes at once of
+  far over 60 degrees is taken back about other axes (`lock.fixed.mixed.110`), and a single locked swing a
+  little faster (5.86 for 5.99 after the first step from 20 degrees).
 
 **The probe must be set up as the engine sets the library up.** The engine turns the library's "adaptive force"
 off (`NX_ADAPTIVE_FORCE`, `UnPhysLevel.cpp`); physcall did not, and with the library's default a body that
@@ -637,6 +656,8 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | Interactions counted per pair of actors, joints by 2.7's rule | `ScShapeInteraction`, `ScScene`, `ScBodySim`, `ScConstraintInteraction`, `ScNPhaseCore` |
 | A plane near a shape from 0.125 | `GuBounds` |
 | A box-box offset of exactly 0 taken as negative | `GuContactBoxBox` |
+| A joint's hard rows take back 0.7 of their error in a step, and a hard limit lets a body approach it at that share of its gap; a spring row all of its error | `DyConstraintSetup`, `DyConstraintSetupBlock`, `DySolverConstraint1D` |
+| A D6 joint's hard angular limits as 2.7's: measured in the tangent of a quarter of the angle from 0.025 before the limit; both swings a cone of `1 / (cos^2 / first + sin^2 / second)`; one swing alone the angle about its axis | `ExtD6JointSolverPrep` |
 | A triangle without area left out (below) | `GuPCMContactConvexCommon` |
 | PhysX 2.7's hull grower (below) | `InflationConvexHullLib` |
 
