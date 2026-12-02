@@ -3836,3 +3836,17 @@ field contacts for every pair (the stacks on terrain equal, `contacts.ball.field
 3,171); friction in every position pass, or in the last three (45 and 47 more cases differ); the friction's bias
 kept in the velocity pass (two more differ, 27 further, 19 nearer); a box on a plane cut to 2.7.3's six points
 (19 nearer, 5 further).
+
+## A box made after a capsule: its contacts in the box's order
+
+physcall's ragdoll with its bodies colliding parts from the library in its first step, where the joints alone
+agree (found in the joints part): the cloth box `b_reaper_cloth_front_01` is made 0.137 deep in the left thigh's
+capsule. `probes/rag-pair` (the two bodies alone, no gravity, no joint): both libraries make the same two points,
+normal and depths; 2.7.3 gives them in the order they stand on the box (by x), the deeper first, PhysX 3.4 the other
+way round, and 2.7.3 pushes the box out at 0.196 a second along the normal where the layer did 0.094. Moved along
+the normal from 0.137 to 0.077 deep the ratio stays 2.07 (both push nothing from 0.05, the two skins); with the
+thigh kinematic, or another restitution, the same. With the points in the box's order, x, then z, then y, as on a
+plane (`NpOrderContacts`): 0.2233 against 2.7.3's 0.2231. In every pair of primitive shapes so ordered, 23 more
+single calls differ; in every pair at all, 58: the order is the box's only against a capsule made before it.
+physcall against 2.7.3: 729 differ, as before; nothing moves but the ragdoll's cases (the sum of their sizes 3,171
+times the allowance before, 2,360 after; the largest 500 before, 119 after).

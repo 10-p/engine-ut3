@@ -51,6 +51,8 @@ own, single calls fail; `physics-closing.md`, Stage 8):
 - A capsule on a plane or a height field has its contacts on the ground, from the end its axis points to (2.7's
   capsule and plane generator, which its field's follows), and a plane counts as near a shape from 0.125 above it.
   The game makes no planes; the single calls stand on them.
+- A box made after a capsule has its contacts in the order they stand on the box, as on a plane (a ragdoll's cloth
+  box made in its thigh is pushed out twice as fast as in PhysX 3.4's order).
 - A box against a box: an offset of exactly 0 is taken as negative.
 - A hover tire's axle is tied to the ground only where the tire grips along it.
 

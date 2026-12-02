@@ -382,8 +382,10 @@ static void NpFieldOverlapOnly( PxContactModifyPair& Pair )
  * shape (the shape of the actor made later), by x, then z, then y (physcall rubtip: a box let down tipped or sunk
  * turns as on the library only so). A capsule's contacts start at the end its axis points to on a plane or a
  * height field, where they lie on the ground, and at the other end on a box (physcall depen: a capsule pushed out
- * of a plane, a field or a box spins as on the library only so, whichever way it lies). PhysX 3.4's order is its generator's: the contacts are
- * put in that one.
+ * of a plane, a field or a box spins as on the library only so, whichever way it lies). A box made after a capsule
+ * has its contacts in the order they stand on the box, as on a plane (probes/rag-pair: the ragdoll's cloth box made
+ * in its thigh is pushed out as fast as on the library only so). PhysX 3.4's order is its generator's: the contacts
+ * are put in that one.
  */
 static void NpOrderContacts( PxContactModifyPair& Pair )
 {
@@ -399,7 +401,8 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 	const int Side = S0->Actor->Serial <= S1->Actor->Serial ? 1 : 0;
 	const bool bCapsule = Pair.shape[Side]->getGeometryType() == PxGeometryType::eCAPSULE;
 	const bool bOnBox = bCapsule && Pair.shape[1 - Side]->getGeometryType() == PxGeometryType::eBOX;
-	if( !bGround && !bOnBox )
+	const bool bBoxOnCapsule = Pair.shape[Side]->getGeometryType() == PxGeometryType::eBOX && Pair.shape[1 - Side]->getGeometryType() == PxGeometryType::eCAPSULE;
+	if( !bGround && !bOnBox && !bBoxOnCapsule )
 	{
 		return;
 	}
