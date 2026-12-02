@@ -3782,3 +3782,38 @@ half sunk into the field already did with the unified contacts (`depen.capsule.b
 allowance): on a field 2.7.3 solves a capsule's points as on a plane, from the end its axis points to, on the
 ground. With the plane's order and points for the field too: `depen.capsule.*.0.2.field` 4,408 to 83,
 `depen.capsule.back.0.1.field` 1,469 to 11.
+
+## The contacts part: what was measured and not made
+
+- `ride.over`, `wheelon.dominating` (`probes/squeeze`, and `ride.over` printed every step with every column): the
+  case prints the car's speed along z alone, and that is 2.5 on 2.7.3 and 20.7 on the layer; the whole speed is
+  32 on both (2.7.3 32.2 along x, 2.5 along z; the layer 25.6, 20.7 and 6.3 up), the deck having gone through the
+  car in both. Where they part is step 9, before the deck touches the car: the rider's wheels reach their stops on
+  the car's roof and the stops push the car (2.7.3 0.34 along x, 0.13 up and a spin of 0.24, 0.02, 0.20; the
+  layer 0.19 along x and no spin), the wheels' part. `wheelon.dominating` parts the same way: the layer's rider
+  stands on its wheel's stop on the ground under the slab, 2.7.3's goes through to the ground and its deck throws
+  the slab off at 11.3.
+- A body pressed between the ground and something it cannot move (`probes/squeeze`: a ball or box on the ground,
+  a kinematic or dominating ball or box driven into it from above): on 2.7.3 the contact with a static actor is
+  solved after every other (the body stays on the ground, the pusher passes into it), and of two contacts with
+  movers the one with the actor made later; PhysX 3.4 solves contacts with movers first and then those with static
+  and kinematic actors alike, in the order the pairs were found, so a kinematic pusher wins there. Equal for a
+  dominating free body. Not made: kinematic bodies pressing a body into static ground are rare in the game.
+- The capsule pushed out of the ground, in its second step (`depen.capsule.*`, 4 to 29 times the allowance): 2.7.3
+  rubs while the capsule leaves the ground, its normal impulse over the step none, as far as a fixed limit
+  (with friction 1 or more the points held still, with 0.5 a share); PhysX 3.4's velocity pass takes the friction
+  back with the normal impulse. Not found which impulse 2.7.3 limits it by.
+- A box past its own height in a plane (`depen.box.0.2`, `0.4`): 2.7.3 reports six points (the four below and the
+  two upper corners of the side at -x, in the order x, y, z), PhysX 3.4 eight; from a depth of 0.2 2.7.3's box
+  turns the other way round about its length, and from 0.24 it leaves faster (2.72 against 2.37 at 0.25). Not
+  found.
+- A box on a triangle mesh (`contacts.box.mesh`): 2.7.3 makes, for each triangle under it, the box's corners over
+  that triangle (six for a box over two); PhysX 3.4 two. Not made: a generator of the layer's own.
+- A box landing on an edge while it turns (`probes/land-rub`, the landing of `kick`): equal without friction and
+  without the turn; with both the first step of the landing parts (the speed down 0.753 against 0.728), whatever
+  the friction (the points stick).
+- Bodies of the game meeting (`pair.*`): the blow between two vehicles on wheels already parts in its first step
+  (`pair.car.car`: the first car keeps 0.99 a second on 2.7.3, 1.30 on the layer). `probes/pair-nowheels`, the same
+  bodies with their wheels taken off: the Manta into the parked car and the two cars head on are equal to four
+  digits through the blow and after; with the wheels on, the Manta keeps 15.02 on 2.7.3 and 15.30 on the layer in
+  the step after the blow. The part beyond PhysX 3.4's contacts there is the wheels' and the hull's rows.

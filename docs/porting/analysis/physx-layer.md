@@ -354,11 +354,27 @@ rest two skins in, as on 2.7.3.
   Leviathan's mass, a Manta's on hover wheels, in the engine's default group 15 with the Goliath's turret thrown
   off, a gib and a KActor; the hoverboard in group 16, a ragdoll's body in 20; one sent at the other). Bodies
   without wheels meet as on 2.7.3, and the board passes a ragdoll's body as there. Where vehicles on wheels meet
-  the blow is equal and what follows parts by 0.5 to 3 units in four seconds (a heavy vehicle into a parked car
-  3.1, a car into a heavy one 0.6, two cars 0.5, aside 1.4); a Manta driven into a parked car wedges under it on
-  both, and the two part half a second after the blow (25.5).
+  the blow parts within its first step (two cars head on: the first keeps 0.99 a second on 2.7.3, 1.30 on the
+  layer) and what follows parts by 0.5 to 3 units in four seconds (a heavy vehicle into a parked car 3.1, a car
+  into a heavy one 0.6, aside 1.4); a Manta driven into a parked car wedges under it on both, and the two part half
+  a second after the blow (25.5). The same bodies with their wheels taken off (`probes/pair-nowheels`) meet as on
+  2.7.3 to four digits: the wheels' and the hull's rows.
 - A body in a lower group sinking into one of a higher (`ride.over`, `wheelon.dominating`): the lower one falls
-  through as on 2.7.3; PhysX 3.4 pushes the higher one out of the overlap faster (the car at 20 where 2.7.3 sends it at 2.5).
+  through as on 2.7.3, and both throw the higher one out at 32 a second (the case prints the speed along z alone:
+  2.5 and 20.7); the direction differs, the two having parted at step 9, when the rider's wheel stops met the
+  car's roof (the stops gave the car 0.34 along and a spin on 2.7.3, 0.19 and none on the layer).
+- A body pressed between the ground and something that cannot be moved by it (`probes/squeeze`): 2.7.3 solves its
+  contact with a static actor after every other, and of two with movers the one with the actor made later; PhysX
+  3.4 solves contacts with movers first and those with static and kinematic actors after, in the order the pairs
+  were found, so that a kinematic body pressing a body into the ground drives it in on the layer and not on 2.7.3.
+- A capsule pushed out of the ground, in its second step (`depen.capsule.*`): 2.7.3 rubs while the capsule leaves
+  the ground, to a limit; PhysX 3.4 takes the friction back with the normal impulse.
+- A box sunk past its own height in a plane (`depen.box.0.2`, `.0.4`): 2.7.3 has six of its corners (the four
+  below and the upper two at -x, in the order x, y, z), PhysX 3.4 all eight.
+- A box on a triangle mesh (`contacts.box.mesh`): 2.7.3 makes, for each triangle under it, the box's corners over
+  that triangle; PhysX 3.4 two points.
+- A box landing on an edge while it turns (`probes/land-rub`, the landing of `kick`): equal without friction or
+  without the turn, apart in the landing's first step with both.
 - A wheel rolling over a ball, a fixed one too (`wheelrow.*.ball.*.roll`): the ray on a sphere's side and the
   tire's directions there part by up to 2.9 in a step. A wheel crossing from one free box onto another it touches
   while the first sinks away (`probes/wheel-switch`) has steps without rows on 2.7.3; the layer's stands on the
