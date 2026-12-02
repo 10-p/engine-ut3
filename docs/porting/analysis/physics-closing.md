@@ -324,6 +324,27 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     they are (physcall `flat`, slabs of 0.002 to 0.08), and so does 3.4's cooker without it.
   - Added on the way (E8 above): brush volumes keep the package's hulls; a body that fell asleep in a frame takes
     none of the frame's forces.
+- The wheels again, to close what stage 3 and 4 recorded (B6 to B11) and what the wheel rule left: laws read
+  from the 2.7.3 library by probes that vary one thing (`probes/wheel-switch`, `wheel-slope`, `wheel-land`,
+  `wheel-ball`, `wheel-edge`), each in the layer now (`docs/porting/LOG.md`, "A wheel's rows against PhysX 2.7.3
+  again"): the pair keeps its contact in each actor's frame; a tire's load is the force times the normal's cosine to
+  the wheel's axis; a tire's last pass comes after the positions move, without the share of the offset; its patch
+  has its place from the wheel's first step on the ground, a point of what it stands on, and the offset is where the
+  ray meets less that point, in the ground's plane; the step after the ray last met something, the rows are made
+  once more from that contact as it was; a hull's rubbing has a pass after the tires' once the positions have
+  moved. physcall against the Windows library: 759 of 2,388 cases differed, 562 now (`wheelrow` 120 to 30, `tire`
+  65 to 16, `hover` 59 to 10, `heavy` 18 to 13, `steep` 6 to 4, `ride` 6 to 3); 205 cases became equal, 8 that were
+  equal differ by a little (skids standing, a wheel aside of a box's middle, a strong tire's slip at rest), and the
+  belly on driven soft tires (`skid.belly.soft.rough`) is past B8's bound (456 and 468 times what is allowed for
+  427).
+  The courses against references made again with the reference build (WorkUT3's records of the fliers, the
+  Darkwalker and the short Manta course were stale: the new ones lie 80 to 1,640 units from them, the others are
+  equal to them), on `b9a65ccf` and on these laws: the Manta's short course and the hoverboard pass on both (their
+  records, B11 and E1, are struck); nearer on the laws: the Scorpion 50.4 to 39.6, the Leviathan's short course 64.0
+  to 29.7 (it fails on both), the Darkwalker onto the platforms 143 to 80, the hoverboard 67 to 63, the Paladin on
+  the plain 17 to 9.6; past their records on the laws: the Stealthbender 21.9 to 22.9 and 64.2 to 71.0 (C1), the
+  Manta onto a platform 323 to 531 and the Nightshade 512 to 521 (C8). The Fury on the plain fails on both (82.3),
+  unrecorded. The ragdoll and the world parts are unchanged by the wheels (no wheel in them).
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

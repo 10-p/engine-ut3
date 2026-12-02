@@ -9,7 +9,7 @@ everything is compared with.
 The layer is certified: `tools/dev/certify-physics.py` judges single calls, the vehicles driven by the player,
 a ragdoll, and deaths, debris and the levels' props against the reference with stated tolerances, and passes.
 What PhysX 3.4 does otherwise and no general rule makes equal is recorded with its measured size as a bound the
-certificate enforces (`tools/dev/physics-recorded.txt`, 46 exceptions; "What is recorded" below). How it was
+certificate enforces (`tools/dev/physics-recorded.txt`, 43 exceptions; "What is recorded" below). How it was
 closed, item by item: `physics-closing.md`.
 
 ## What the layer adds to PhysX 3.4
