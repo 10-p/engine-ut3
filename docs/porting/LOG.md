@@ -4016,3 +4016,40 @@ Three things made a body's motion depend on what it never touched, and a native 
   divide exactly, the tire's slip angle goes through `PxAtan2`, and physcall builds its scenes' angles in double: all
   2,390 cases print the same natively and on the page. The exact divides cost the native cloth solver about 13 %
   (the cloth cases 23.4 against 26.4 ms); the page divided already.
+
+## A box and a hull on a height field: the points 2.7.3 touches at, measured
+
+On the determinism merge (`b9a65ccf` with the determinism branch as the baseline): physcall against 2.7.3, 759 of
+2,388 cases differ there, 757 on the contacts laws; the page's build prints the same lines as the native one.
+
+`probes/field-box` (a box or a hull of its eight corners made sunk into a field, no gravity; the contacts of each
+step, the speed and spin after it; over a field vertex, mid-cell, on a ridge, on a slope, tilted):
+- A box: 2.7.3 touches at each corner under the surface (the field's normal there, the depth along it) and at each
+  peak of the field inside the box (a ridge under it: that one point), never where its edges cross the field's.
+  Without friction it leaves the field as a plane (0.1 deep: 0.59259 a second up on both grounds). PhysX 3.4's
+  unified contacts over a field vertex hold two corners and fourteen points between them, the middle among them
+  (the corners rule then keeps all: the push-out's speed is 0, 2.7.3's 0.604); a flat box on a slope gets normals
+  pointing down. PhysX 3.4's older contacts without their edge test are 2.7.3's points: every probe is then equal
+  without friction, and a hull's or box's strike on a slope of 0.2 or 0.5 (`probes/hull-slope`) is equal through
+  its first touch (the hull keeps falling, -6.87 a second) and, for the box, its landing.
+- physcall with them for a box: `contacts.box.field.*` equal, `stack.terrain.dropped` and `.fifty` equal,
+  `stack.terrain.jointed` 221 to 72 times the allowance, `depen.box.0.06.field` 181 to 17, `0.1` 365 to 86; but
+  `depen.box.0.2.field` 127 to 258 (its spin about y in the second step: 0.176 on 2.7.3, -0.078 before, -0.339
+  with them) and the ragdoll's single calls 3,852 to 3,950 in sum (eleven limbs further, seven nearer). Not made.
+  What is left there is a field point's friction while a box is pushed out, on both libraries' same corners
+  (friction 0.5, mid-cell: 2.7.3's speed -0.108, 0.604, -0.040, the layer's -0.105, 0.612, -0.075). Tried, none
+  equal: friction at the end of the position passes, all of the slip, the second direction first, friction in every
+  pass, a point's two rows solved together and limited as a disc, the points' friction after all their normal rows.
+- A box exactly on the field is let in on 2.7.3 where a ball is held; the older contacts make one at a separation of
+  exactly 0, so with them a box's field contact must overlap.
+- A hull: 2.7.3 touches at its corners under the surface, in the order its cooker numbers the hull's vertices
+  (`probes/hull-order`, the cooked hull read back: a face's vertices in a ring, the larger faces first), and where
+  its edges cross a ridge of the field (two points under a flat hull on a ridge), not where they cross flat edges,
+  never at the field's peaks. PhysX 3.4's cooker numbers them otherwise and the layer orders them by x, then z:
+  without friction a hull 0.1 deep leaves at 1.0449 a second, 2.7.3's at 1.0559 (plane and field alike). The older
+  contacts without their edge test change no physcall case; with it, flat crossings take the push-out (0.086).
+  Not made: 2.7.3's order needs its cooker's numbering, and the ridge crossings an edge test of convex edges only.
+
+A struck corner with friction 0.7 and restitution 0.3 (`probes/kick-strike`): friction bound by the normal impulse
+before the pass's normal rows, friction rows before the normal rows, and friction rows aiming at the tangential
+speed times the restitution leave the speed along the second row at 0.6475 or take it further (2.7.3 0.6650). Open.
