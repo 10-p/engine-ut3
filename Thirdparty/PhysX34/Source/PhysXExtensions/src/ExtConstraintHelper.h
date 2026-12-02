@@ -186,7 +186,8 @@ namespace Ext
 			// toOwnAnchor goes from the second body's anchor to the first's
 			PX_FORCE_INLINE void linearLimit(const PxVec3& axis, PxReal ordinate, PxReal limitValue, const PxJointLimitParameters& limit, const PxVec3& toOwnAnchor)
 			{
-				PxReal pad = limit.isSoft() ? 0 : limit.contactDistance;
+				// engine-ut3: PhysX 2.7's soft linear limit acts from 0.01 short of the limit
+				PxReal pad = limit.isSoft() ? 0.01f : limit.contactDistance;
 
 				if(ordinate + pad > limitValue)
 					addLimit(linear(axis,limitValue - ordinate, PxConstraintSolveHint::eNONE, mCurrent++, toOwnAnchor),limit);
@@ -378,9 +379,11 @@ namespace Ext
 
 				if(limit.isSoft())
 				{
-					flags |= Px1DConstraintFlag::eSPRING;
+					// engine-ut3: a soft limit is PhysX 2.7's soft row (Px1DConstraintFlag::eRELAXED)
+					flags |= Px1DConstraintFlag::eRELAXED;
 					c->mods.spring.stiffness = limit.stiffness;
 					c->mods.spring.damping = limit.damping;
+					c->solveHint = PxConstraintSolveHint::eINEQUALITY;
 				}
 				else
 				{

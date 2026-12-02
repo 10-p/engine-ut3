@@ -59,7 +59,9 @@ enum SolverConstraintType
 
 enum SolverConstraintFlags
 {
-	DY_SC_FLAG_OUTPUT_FORCE		= (1<<1)
+	DY_SC_FLAG_OUTPUT_FORCE		= (1<<1),
+	// engine-ut3: PhysX 2.7's soft row (Px1DConstraintFlag::eRELAXED): it takes part in the position passes only
+	DY_SC_FLAG_RELAXED			= (1<<2)
 };
 
 }

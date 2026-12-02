@@ -289,9 +289,9 @@ engine asks for them.
   direction is `1 / (cos^2 / first + sin^2 / second)` in the same measure (15 degrees halfway between limits of
   10 and 30, where an ellipse has 13.4). An axis that is not tilted has no direction and no row.
 
-A limit with a spring is the layer's own row (`NpD6Joint::StepLimits`, the last pass in `PostStep`), as changes
-of the bodies' turning before and after PhysX 3.4's step, the axis free in PhysX's joint. A hard limit is PhysX
-3.4's own row, made as the library's ("Changes inside the library": the measure, the 0.025 before the limit, the
+A limit with a spring is PhysX 3.4's own row made as the library's, solved as the library's soft row (below, the
+linear limit with a spring), its last pass the layer's (`PostStep`). A hard limit is PhysX 3.4's own row, made as
+the library's ("Changes inside the library": the measure, the 0.025 before the limit, the
 cone and the single swing; the share of the gap from "A joint's error" below), so that it is solved with every
 other row of the step. Run from outside the solver, as it was, a hard limit held a single joint but gave way in a
 chain: a ragdoll's knee, the body falling onto it, went 30 degrees past its limit where 2.7.3 goes 11, and with
@@ -325,8 +325,7 @@ in two axes: a third of the error taken back in the step, the anchors still clos
 A joint with all six axes locked is still solved otherwise than 2.7.3 (`probes/joint-rows.cpp`, `gen.lockang`;
 physcall `lock.fixed.mixed.pair`, at the tolerance). Measured, not followed: 2.7.3 makes the rows' pass after the step
 with the bodies' arms and turning as they were before the bodies moved (`upright.wide.inertia` equal with it); made
-so for the layer's own rows (drives, soft limits) it moved `tow.wall.inside` and the Manta's course away, because
-those rows are solved before the step's contacts and not with them (below, the linear limit with a spring).
+so for the layer's own rows (drives, soft limits) it moved `tow.wall.inside` and the Manta's course away.
 
 **The order of the joints** (`probes/joint-order.cpp`, physcall `jointorder`: a chain of four bodies on three point
 joints, the bodies and the joints made in different orders). The library takes an island's bodies in the order
@@ -363,8 +362,15 @@ first body's joint frame (all three: a sphere; two: a circle; one: a slab), its 
 - a limit of no size is such a row too, not a lock;
 - the row sees gravity and the step's forces, a kinematic body's velocity towards where it was moved to.
 PhysX 3.4's sprung linear limit is a spring of force: on a body of the hoverboard's mass the library's row pulls
-about five times as hard and damps eight times as much. The layer runs the row itself (`AddLinearLimitRow`, the
-pass after in `PostStep`), PhysX's linear axes free. All 14 soft `linlimit` cases equal the library to five digits.
+about five times as hard and damps eight times as much. The layer's PhysX 3.4 solves the row as the library's soft
+row (`Px1DConstraintFlag::eRELAXED`: each pass takes the share `1 - q` of the way to the target, whatever the row
+applied before; it has no part in PhysX's velocity passes) in every pass with the step's contacts, as the library
+does; the pass after the step is the layer's (`PostStep`), bounded by what the passes alone would have taken. The
+angular soft limits (twist, swing, the stay-upright cone) are such rows too. All 14 soft `linlimit` cases equal the
+library to five digits. Solved before the step instead, as the layer did, the row was another wherever a contact
+acted in the same step: the tow cable's board striking the box it is pulled into lost 0.002 of its speed where 2.7.3's
+loses 0.009, and a body spinning on an off-centre soft limit (`probes/limit-linear-arm.cpp`) left the first step
+with twice 2.7.3's speed (0.287 for 0.141; now 0.142).
 A hard linear limit is PhysX 3.4's row with the first body turned about its own anchor, as the library turns it
 ("A joint's rows"): PhysX 3.4 took the second body's anchor for its arm, so that a body limited along one axis, the
 others free, turned about the far anchor instead of moving back (`linlimit.hard.x`: 0.05 of the way back in the
@@ -746,6 +752,7 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | A joint's hard rows take back 0.7 of their error in a step, and a hard limit lets a body approach it at that share of its gap; a spring row all of its error | `DyConstraintSetup`, `DyConstraintSetupBlock`, `DySolverConstraint1D` |
 | A D6 joint's hard angular limits as 2.7's: measured in the tangent of a quarter of the angle from 0.025 before the limit; both swings a cone of `1 / (cos^2 / first + sin^2 / second)`; one swing alone the angle about its axis | `ExtD6JointSolverPrep` |
 | A locked point's rows along its error and its plane space, each body turned about its own anchor (a hard linear limit's row too), a joint's linear rows after its limits | `ExtConstraintHelper`, `ExtD6JointSolverPrep` |
+| A soft limit as 2.7's soft row: each pass takes a share of the way to its target, whatever it applied before, and it sits out the velocity passes (`Px1DConstraintFlag::eRELAXED`, `DY_SC_FLAG_RELAXED`); a soft linear limit acts from 0.01 short | `PxConstraintDesc`, `DySolverConstraint1D`, `DyConstraintSetup`, `DyConstraintSetupBlock`, `DySolverConstraints`, `DySolverConstraintsBlock`, `ExtConstraintHelper` |
 | An island's joints in 2.7's order (its bodies in the order made, each body's joints the newest first), kept by the partitions | `DyDynamics`, `DyConstraintPartition` |
 | Bodies and joints counted as made (`creationSerial`); an island's bodies in that order | `PxcRigidBody`, `DyConstraint`, `ScConstraintSim`, `DyDynamics` |
 | A triangle without area left out (below) | `GuPCMContactConvexCommon` |

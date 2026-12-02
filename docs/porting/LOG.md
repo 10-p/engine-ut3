@@ -3839,3 +3839,32 @@ With each island by itself alone on b9a65ccf the gib reached 851.1 and the prop 
 islands did to them. The ragdoll and the gibs part from the reference before the joints' laws act (the ragdoll at
 its feet on the height field in its first frame, the gibs at their spawn); the floating ragdoll without its contacts
 is 2.7.3's to 1e-4 over 120 steps with the laws (0.18 off without).
+
+## Soft limits solved with the step's contacts
+
+The layer had solved a joint's soft limits (the tow cable's linear limit, the stay-upright cone, soft twists and
+swings) before PhysX 3.4's step, all their passes at once, and 2.7.3 solves them in each pass with the contacts. They
+are PhysX's rows now, made by the D6 joint as the library's (the same measure as the hard limits, a soft linear limit
+from 0.01 short), solved as the library's soft row: `Px1DConstraintFlag::eRELAXED`, each pass `delta = (1 - q) / K *
+(target - v)`, `q = 1 / (1 + h K s)`, `s = h k + c`, the target `-0.7 x error x k / s`, the impulse never pulling
+(`minImpulse` 0), and no part in PhysX's velocity passes (`DY_SC_FLAG_RELAXED`: `conclude1D` sets its multiplier and
+constant to 0 there, as 2.7.3 makes no such pass). The pass after the step stays the layer's (`PostStep`).
+- The tow cable's board striking the box it is pulled into: 2.7.3 leaves 0.1014 of its speed, 0.4110 and 0.2186 of
+  its spin; the layer left 0.1088, 0.428 and 0.196, now 0.1034, 0.4165 and 0.2157. Its sideways swing along the box
+  later: 0.0631 on 2.7.3, 0.0524 before, 0.0605 now. `tow.wall` and `tow.wall.dyn` are equal, `tow.wall.dyn.inside`
+  7 to 1 times what is allowed. `tow.wall.inside` is 29 again: the board falls asleep at step 169 where 2.7.3's does at
+  215, the energy summed over its last steps under the threshold a few steps earlier with the remaining spin.
+- A body spinning on an off-centre soft limit (`probes/limit-linear-arm.cpp`): after the first step 2.7.3's speed is
+  0.1408, the layer's was 0.2874 and is 0.1420; slower spin 0.2581, 0.2676 and 0.2594.
+- `rock.upright.at` 2 to 5, `.past.tire` 36 to 38, `.twisted.tire` 130 to 132, `.askew.tire` 77 to 76: the stay-upright
+  cone is solved with PhysX's contacts now, a vehicle's wheel rows are still the layer's own, made outside the solver.
+
+What PhysX 3.4 does with rows, for any row put into its solver: each constraint's rows are sorted by their solve hint
+(`eEQUALITY` 1024 before `eINEQUALITY` 1025 and after; the joint gives its angular locks 1024, its limits 1025 and its
+linear rows 1026) and solved in that order in every pass; an island's constraints are solved partition by partition,
+joints first (each in the partition after the last its bodies used, in 2.7's order) then contacts (each in the first
+partition both bodies leave free); a pass is all partitions, the position passes take the error terms (`constant`),
+then the velocity passes `unbiasedConstant`; a row's applied impulse accumulates over the step and is clamped to
+`[minImpulse, maxImpulse]` as a whole (`appliedForce`); the setup folds the row's starting speed into its constant
+(`velBias`), so the solver's speeds are the bodies' with the step's gravity and forces already in. Four constraints of
+one kind in one partition are solved four wide, the same arithmetic lane by lane.

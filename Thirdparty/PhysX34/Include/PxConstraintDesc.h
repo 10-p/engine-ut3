@@ -77,7 +77,10 @@ struct Px1DConstraintFlag
 		eRESTITUTION				= 1<<2,		//!< whether the restitution model should be applied to generate the target velocity. Mutually exclusive with eSPRING. If restitution causes a bounces, eKEEPBIAS is ignored
 		eKEEPBIAS					= 1<<3,		//!< whether to keep the error term when solving for velocity. Ignored if restitution generates bounce, or eSPRING is set.
 		eOUTPUT_FORCE				= 1<<4,		//!< whether to accumulate the force value from this constraint in the force total that is reported for the constraint and tested for breakage
-		eHAS_DRIVE_LIMIT			= 1<<5		//!< whether the constraint has a drive force limit (which will be scaled by dt unless PxConstraintFlag::eLIMITS_ARE_FORCES is set)
+		eHAS_DRIVE_LIMIT			= 1<<5,		//!< whether the constraint has a drive force limit (which will be scaled by dt unless PxConstraintFlag::eLIMITS_ARE_FORCES is set)
+		// engine-ut3: a soft row as PhysX 2.7 solves it: each pass moves the row's speed a share of the way to its
+		// target (DySolverConstraint1D.h, setSolverConstants), the spring and damper in mods.spring
+		eRELAXED					= 1<<6
 	};
 };
 
