@@ -298,6 +298,9 @@ INT			GEditorIcon	= IDICON_DemoEditor;
 #if UT3_WITH_LIBAVMOVIE
 #include "LibavMovie.h"
 #endif
+#if UT3_WEB_PAGE
+#include "ue_fsreader_abi.h"
+#endif
 
 /** global for full screen movie player */
 FFullScreenMovieSupport* GFullScreenMovie = NULL;
@@ -1665,10 +1668,15 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 	#error implement async io manager for platform
 #endif
 	// This will auto- register itself with GIOMananger and be cleaned up when the manager is destroyed.
-	if( GIsWebPage )
+	// A page that serves the engine's thread alone, keeps no files or fetches none in the background (-nobackgroundfiles):
+	// the IO system gets no thread and fulfills each request as it is made.
+	UBOOL bPageReadsOnOneThread = FALSE;
+#if UT3_WEB_PAGE
+	bPageReadsOnOneThread = GIsWebPage && (GBackgroundFileHook == NULL || ue_fsreader_threads() < 1);
+	debugf( NAME_Init, TEXT("Async IO: %s"), bPageReadsOnOneThread ? TEXT("on the thread that asks") : TEXT("a thread of its own, which the page serves on channels of its own") );
+#endif
+	if( bPageReadsOnOneThread )
 	{
-		// In a page one thread reads files (the host's file layer serves one reader): the IO system gets no
-		// thread and fulfills each request as it is made.
 		GAsyncIOInline = TRUE;
 		AsyncIOSystem->Init();
 		AsyncIOThread = NULL;
