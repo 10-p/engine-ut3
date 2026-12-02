@@ -3943,6 +3943,283 @@ layer let it fall at once. A wheel switched off now makes its rows once more fro
 before, as a wheel whose ray meets nothing does. The Manta's frames 57 to 70 are the reference's to the hundredth of
 a unit (28.48 units up at frame 70 on both, 20.25 before), the Nightshade's 57 to 60 too. No physcall case changes.
 
+## Friction rows as PhysX 2.7's: all of the slip, the second direction first, anchors by the patch's shape
+
+The closing round, contacts part: every physcall case against the Windows 2.7.3 library on `b9a65ccf`, 759 of 2,388
+differ.
+
+- A capsule made sunk into a plane, with friction (`probes/depen-point`: depths 0.03 to 0.4, friction 0 and 0.5,
+  1 to 16 iterations): without friction the two libraries are equal to five digits; with it, 2.7.3's capsule comes
+  out of the first step with its points on the plane held still (its speed along its length is exactly its spin
+  times its height over the plane), the layer's slips a little. PhysX 3.4 gives a friction row 0.8 of the response
+  that would stop the slip (`DyContactPrep`); with the whole of it the first step is equal at every depth and
+  iteration count.
+- A box sliding on its face (`probes/rub-mu`: 0.3 to 1.0 friction, 1 to 8 iterations, fresh or after resting,
+  every direction, every size, turned): with the whole slip and the row along the normal's cross with the first
+  direction solved before the one along it, a box longer along its way than across follows 2.7.3 to four or five
+  digits for twelve steps, its sideways drift and turn included (it drifted the other way and turned at a sixth of
+  the rate). A box longer across than along needed the other diagonal of corners as its two anchors: brute force
+  over the six pairs, then a grid of sizes and turns, gives the rule. The second anchor is the next point at least
+  as far from the first as the patch is across (half its squared diagonal, measured on the body, not in the world:
+  a turned box keeps its pair); PhysX 3.4's own rule then goes on as before. For a square 2.7.3's choice changes
+  with a degree of turn (its rounding); the layer takes it as longer along z, which the unturned squares of
+  physcall have.
+- Two feet on one body (`probes/rub-feet`): each foot is a box longer across than along, and with the rule both
+  feet's drift and turn come within a few ten-thousandths of 2.7.3's.
+- On a height field each point is a patch of its own (the layer's earlier law), and 2.7.3 rubs otherwise there
+  again (a box sliding at 30 degrees to the rows is slowed four times as much along one axis as along the other,
+  where PhysX 3.4's two rows each go to their limit). The whole slip and the order made the terrain cases worse
+  (`rubtip.terrain.hull.tipped.rough` 101 to 120, past its recorded bound), so the field's rows stay PhysX 3.4's.
+
+physcall against 2.7.3 with the law: 732 of 2,388 differ (759); 43 cases became equal, 164 came nearer, 85 went
+further. Equal now: `rubpoint` whole (its recorded line struck), `rublaw` 28 differing to 9 (worst 85 to 29), `rub`
+26 to 14 (87 to 12), `strike` 7 to 5 (73 to 8), `report` worst 146 to 73, the depen boxes of 0.06 and 0.1 (13 to
+0 or 3), the capsules of 0.2 and 0.4 (28 and 102 to 13 or 20). Further: the capsules of 0.06 (just over the allowance
+where they were just within it: their first step is now equal, their second as far off as before), `kick` (a light box landing on its edge at a
+wall comes to rest 0.003 further from it, and the kick follows; the light boxes 58 to 147, the worst 433 to 382:
+the landing's first step differs with friction only, frictionless it is equal; not found), the jointed and terrain ragdoll calls
+(a few times the allowance either way), `skid.belly.soft.rough` (418 to 425).
+
+## Contacts made anew every step
+
+PhysX 3.4 keeps a pair's contacts from one step to the next while the two shapes have moved little relative to each
+other, and hands the solver the kept points moved along, at the depths they had. PhysX 2.7 makes them anew:
+`probes/slide-points` (a box sliding and turning on a plane, every point its report gives, in the box's frame) has
+2.7.3's corners at the box's corners and its depths step by step; the layer's were 0.004 off the corners in the
+first step and their depths those of the step before. With the cache off (`PxSceneFlag::eDISABLE_CONTACT_CACHE`,
+`NxCompatScene.cpp`) every point and depth equals the library's.
+
+physcall against 2.7.3: 731 of 2,388 differ (732). Nearer: `stack.set.ten` equal, `stack.jointed.ten` 77 to 21 times
+the allowance, `stack.terrain.jointed` 221 to 144, `report.stack.first` 73 to 10, the hard kicks of the disc 382
+to 354. Further: `report.wall` (a cube sliding into a turned wall leaves it at step 37 where 2.7.3 stays, 0 to 100),
+`tow.wall.inside` (the board pressed along a box by the cable stops swaying and sleeps on 2.7.3 at step 215, the
+layer's sways on: 8 to 24), `kick.disc.e0.hard` (258 to 323), `ragdoll.pushed.mesh` (the ragdoll at rest on a
+mesh falls asleep at step 195, 2.7.3's goes on stirring by a ten-thousandth and never sleeps; with the cache's
+rounding the layer's stirred too).
+
+## A shape sunk into a height field: held while any of it reaches the surface
+
+The ragdoll's feet (boxes of 0.05 mass) start 0.14 into the terrain in the game's pose. On 2.7.3 they are pushed out
+at once and stand on the ground; on the layer they fell through it (physcall `ragdoll.fall`: the left ankle 0.127 high
+after five steps on 2.7.3, -0.058 on the layer). The pair's contacts, step by step (a probe with the ragdoll and a
+contact report on the foot): 2.7.3 reports the foot's four lower corners at 0.141 deep; PhysX 3.4's height field
+contacts report nothing, its generator taking the field as triangles seen from above and a shape whose middle is
+under them as behind them.
+
+`probes/depen-point` with a field under a box, a capsule and a ball made sunk by 0.03 to 0.4: 2.7.3 pushes each out
+while its top is at or above the surface (the box of 0.2 height at a depth of 0.2, not at 0.205; the ball the same),
+the middle under the surface or not; one wholly under it is left there (and physcall `reach`: a box or ball driven
+through in one step passes on). PhysX 3.4's older height field contacts (`PxRegisterLegacyHeightFields`, of the line
+of PhysX 2's) hold such a shape; taken for every pair they changed the cars on terrain (`physics-closing.md`, D1). So
+they are taken for one pair in one step only where the unified contacts found nothing, the shape's middle is under
+the surface and its top at or above it (`PxcContact`, `Gu::sunkReachingHeightfieldSurface`): a car's hull on the
+ground never meets that.
+
+physcall against 2.7.3: 730 of 2,388 differ (731). `depen.ball.0.2.field` equal, `depen.box.0.2.field` 763 to 127
+times the allowance, the capsules pushed out with the library's speed (the spin then mirrored: the next law); the
+ragdoll on terrain stands on its feet (`ragdoll.fall.LeftAnkle` 93 to 51, `.RightAnkle` 111 to 40, `ragdoll.pushed`
+ankles 125 and 98 to 50 and 34; the ragdoll calls as a whole 11 nearer, 10 further, the falls after the first steps
+being the joints').
+
+The capsules pushed out of the field then spun the other way round (+4.41 where 2.7.3 has -4.41), and a capsule
+half sunk into the field already did with the unified contacts (`depen.capsule.back.0.1.field`, 1,469 times the
+allowance): on a field 2.7.3 solves a capsule's points as on a plane, from the end its axis points to, on the
+ground. With the plane's order and points for the field too: `depen.capsule.*.0.2.field` 4,408 to 83,
+`depen.capsule.back.0.1.field` 1,469 to 11.
+
+## The contacts part: what was measured and not made
+
+- `ride.over`, `wheelon.dominating` (`probes/squeeze`, and `ride.over` printed every step with every column): the
+  case prints the car's speed along z alone, and that is 2.5 on 2.7.3 and 20.7 on the layer; the whole speed is
+  32 on both (2.7.3 32.2 along x, 2.5 along z; the layer 25.6, 20.7 and 6.3 up), the deck having gone through the
+  car in both. Where they part is step 9, before the deck touches the car: the rider's wheels reach their stops on
+  the car's roof and the stops push the car (2.7.3 0.34 along x, 0.13 up and a spin of 0.24, 0.02, 0.20; the
+  layer 0.19 along x and no spin), the wheels' part. `wheelon.dominating` parts the same way: the layer's rider
+  stands on its wheel's stop on the ground under the slab, 2.7.3's goes through to the ground and its deck throws
+  the slab off at 11.3.
+- A body pressed between the ground and something it cannot move (`probes/squeeze`: a ball or box on the ground,
+  a kinematic or dominating ball or box driven into it from above): on 2.7.3 the contact with a static actor is
+  solved after every other (the body stays on the ground, the pusher passes into it), and of two contacts with
+  movers the one with the actor made later; PhysX 3.4 solves contacts with movers first and then those with static
+  and kinematic actors alike, in the order the pairs were found, so a kinematic pusher wins there. Equal for a
+  dominating free body. Not made: kinematic bodies pressing a body into static ground are rare in the game.
+- The capsule pushed out of the ground, in its second step (`depen.capsule.*`, 4 to 29 times the allowance): 2.7.3
+  rubs while the capsule leaves the ground, its normal impulse over the step none, as far as a fixed limit
+  (with friction 1 or more the points held still, with 0.5 a share); PhysX 3.4's velocity pass takes the friction
+  back with the normal impulse. Not found which impulse 2.7.3 limits it by.
+- A box past its own height in a plane (`depen.box.0.2`, `0.4`): 2.7.3 reports six points (the four below and the
+  two upper corners of the side at -x, in the order x, y, z), PhysX 3.4 eight; from a depth of 0.2 2.7.3's box
+  turns the other way round about its length, and from 0.24 it leaves faster (2.72 against 2.37 at 0.25). Not
+  found.
+- A box on a triangle mesh (`contacts.box.mesh`): 2.7.3 makes, for each triangle under it, the box's corners over
+  that triangle (six for a box over two); PhysX 3.4 two. Not made: a generator of the layer's own.
+- A box landing on an edge while it turns (`probes/land-rub`, the landing of `kick`): equal without friction and
+  without the turn; with both the first step of the landing parts (the speed down 0.753 against 0.728), whatever
+  the friction (the points stick).
+- Bodies of the game meeting (`pair.*`): the blow between two vehicles on wheels already parts in its first step
+  (`pair.car.car`: the first car keeps 0.99 a second on 2.7.3, 1.30 on the layer). `probes/pair-nowheels`, the same
+  bodies with their wheels taken off: the Manta into the parked car and the two cars head on are equal to four
+  digits through the blow and after; with the wheels on, the Manta keeps 15.02 on 2.7.3 and 15.30 on the layer in
+  the step after the blow. The part beyond PhysX 3.4's contacts there is the wheels' and the hull's rows.
+
+## A height field touches only where it overlaps
+
+physcall `reach.terrain.box.out2` (9,524 times the allowance, recorded under B4): a light box 0.002 above the field,
+driven into it in one step, goes through on 2.7.3; the layer caught it in that step. PhysX 3.4's height field contacts
+are made up to the contact offset (0.001 a shape here), so the box had a contact 0.002 away; 2.7.3's field makes none
+until the shapes overlap. On a plane the two agree (`reach.plane.*`). The layer leaves out the contacts of a pair with a
+field that are further apart than a ten-thousandth (`NpFieldOverlapOnly`, `NxCompatScene.cpp`). physcall against 2.7.3:
+`reach.terrain.box.out2` equal, 729 cases differ; nothing else moves but the ragdoll's single calls, by their chance
+(the sum of their sizes 3,444 times the allowance before, 3,524 after; on the page's build 2,965 and 2,952).
+`reach.terrain.box.out0` (the box exactly on the field) stays apart: 2.7.3 lets it in in the first step and pushes it
+out in the second, wholly under the surface; not found.
+
+Tried and not kept here (physcall against 2.7.3 on the page's build, each against the laws above): PhysX 3.4's older
+field contacts for every pair (the stacks on terrain equal, `contacts.ball.field` equal, but a capsule on the field
+480 times the allowance where it was 11, a ball driven under the surface held, the ragdoll's calls further: 2,965 to
+3,171); friction in every position pass, or in the last three (45 and 47 more cases differ); the friction's bias
+kept in the velocity pass (two more differ, 27 further, 19 nearer); a box on a plane cut to 2.7.3's six points
+(19 nearer, 5 further).
+
+## A box made after a capsule: its contacts in the box's order
+
+physcall's ragdoll with its bodies colliding parts from the library in its first step, where the joints alone
+agree (found in the joints part): the cloth box `b_reaper_cloth_front_01` is made 0.137 deep in the left thigh's
+capsule. `probes/rag-pair` (the two bodies alone, no gravity, no joint): both libraries make the same two points,
+normal and depths; 2.7.3 gives them in the order they stand on the box (by x), the deeper first, PhysX 3.4 the other
+way round, and 2.7.3 pushes the box out at 0.196 a second along the normal where the layer did 0.094. Moved along
+the normal from 0.137 to 0.077 deep the ratio stays 2.07 (both push nothing from 0.05, the two skins); with the
+thigh kinematic, or another restitution, the same. With the points in the box's order, x, then z, then y, as on a
+plane (`NpOrderContacts`): 0.2233 against 2.7.3's 0.2231. In every pair of primitive shapes so ordered, 23 more
+single calls differ; in every pair at all, 58: the order is the box's only against a capsule made before it.
+physcall against 2.7.3: 729 differ, as before; nothing moves but the ragdoll's cases (the sum of their sizes 3,524
+times the allowance before, 3,128 after; the largest 500 on both).
+
+## Contacts under a wheel: the ground's alone are equal
+
+Two gaps of the wheels part looked like the ground's contact (both found there on the main line):
+- `wheelon.equal.light`: the light slab under the wheel is pressed into the plane to 0.1374 on 2.7.3 and 0.1484 on
+  the layer in step 5. `probes/load-plane`: the same slab on the plane pushed down by a force at its middle or 1.5
+  off it, or with a box dropped on it, is equal to five digits on both libraries every step. What presses the slab
+  in harder on 2.7.3 is the wheel's row, not the plane's contacts.
+- `hover.land.heavy`, the hull's strike: `probes/hover-strike` takes 2.7.3's state the step before (the case run
+  with its wheels on the Linux library) and makes the hull alone in it on both: the strike, its two points, their
+  depths and the speed and spin after are equal to four digits for three steps. With the wheels on, from the same
+  state, the libraries part in the strike's first step (speed up 0.237 and 0.248) and in the next by 0.26 along x.
+  The part beyond the contacts is the wheels' rows solved with them.
+
+## The contacts part's certificate, and what it moved away
+
+`certify-physics.py -keep` on the records of both builds (`b9a65ccf` and the contacts laws, each from its own tree):
+- calls: 250 cases of motion and 4 of reports differ outside the recorded exceptions on both (all in `bump`, `ride`,
+  `tow`, `linlimit`, `ragdoll`, `lock`, `pair`, `wheelon`, `wheelrow`); within them 505 before, 475 after.
+- courses: `drive-leviathan` fails on both (64.0, 59.1). Past 2 % or a bound now: `drive-raptor` 46.2 (2.1 %),
+  `torlan-cicada` 110.8 (2.0 %), `torlan-stealthbender` 84.0 (64.2 before; its first landing on Torlan's terrain,
+  frame 103, is 2.95 units from the reference where it was 9.12, what follows parts further), `leviathan-viper`
+  27.9 (26.1), the Cicada's factory script 1277 (723). On vCTF-Sandstorm the Hellbender's landing in frame 103 is
+  as before, 9.8 units from the reference.
+- ragdoll: the hips 24.4 before, 29.9 after (the reference from itself 16.4); any body 72.9, past D1's 66.3, before,
+  41.6 after.
+- world: `stranded.K4` 95.7, past E2's 86 (85.9 before; `stranded.K3` 74.1 to 47.2); `deaths.G0` 198.7 to 241.0,
+  `deaths.G1` and `G3` within the tolerance now; `debris.T` 205.2 to 199.5.
+
+What the single calls moved away, by law: the friction rows took `kick.*` further in 8 of 12 cases (the light box
+kicked into its wall 58 to 147 times the allowance; the worst, 433, to 323), 15 `depen.capsule.*.0.06.*` from equal
+to once the allowance, `rublaw.short` and `rublaw.hull.base.onplane` 4 to 12, nine `skid.*` by 1 to 11; contacts made
+anew took `tow.wall.inside` 8 to 24 (the board no longer sleeps by step 240; 2.7.3's at 215) and the end of
+`report.wall`'s touch a step early (the cached contact had held it; the box meets the wall 0.0021 deep where 2.7.3's
+is 0.0114, from the slide before). `stranded.K4` and the kicks are one family (B2).
+
+## The friction rows taken out again
+
+The friction rows of "Friction rows as PhysX 2.7's" brought 48 single calls to equal and 145 nearer, but took 44
+further (18 from equal), among them `kick.*` (8 of 12: the light box kicked into its wall 58 to 147 times the
+allowance), 15 `depen.capsule.*.0.06.*` (equal to once), `rublaw.hull.base.onplane` 4 to 12, nine `skid.*`, and in
+the game `stranded.K4` 85.9 to 95.7 units, past E2 (the same life ring with the rows out of the build again: 86.2).
+Each of the three parts alone, against none of them (the other laws in): the second direction first 35 further and
+71 nearer, all of the slip 82 and 77, the anchors 8 and 16. None moves nothing away; all three are out, as on main.
+
+What a struck body does on 2.7.3 (`probes/kick-strike`, the kick's box made touching the wall in the air and given
+the kick's speed): with one corner striking, both libraries are equal to four digits without friction, without
+restitution, and with friction up to 0.5 at a restitution of 0.3; from 0.6 they part, 2.7.3's normal impulse being
+the frictionless one up to 0.7 (its speed into the wall after 2.7484 at every friction from 0 to 0.7), the layer's
+smaller (2.7619 at 0.7). Friction solved only in the velocity pass, after the normal, makes that corner equal to
+three digits at 0.7, not at 1.0, and the face's four corners and the single calls much further (777 differ): not
+2.7.3's order. The face's four points are the same, in the same order, on both.
+
+## Contacts made anew every step taken out again
+
+Without the friction rows, PhysX 3.4's contact cache off ("Contacts made anew every step") still takes 14 single
+calls further from 2.7.3 than main: `tow.wall.inside` 8 to 24 (the board pressed into its wall no longer falls
+asleep by step 240, where 2.7.3's does at 215; its sideways wobble is a little ahead in phase and does not pass
+through rest), the discs of `kick.*` (`kick.disc.e0.hard` 433 to 500), `rublaw.terrain.hull.short` 0 to 2, five
+`skid.*` by one. In the game it brings the Cicada's factory script apart from the reference at frame 58 (6.6 units)
+where main stays within 5 until frame 139 (the same build with the cache on again: frame 139, 715 at most where it
+was 1277). With the cache on and without the friction rows, nothing is further from 2.7.3 than on main (two cases
+equal, 49 nearer, the ragdoll's single calls by their chance). It is out again; `report.wall` is as on main (its
+touch ends before 2.7.3's there too: the box meets the wall 0.0204 deep where 2.7.3's is 0.0114, from the slide).
+
+## A box made after a capsule: the order taken out again
+
+With the friction rows and the uncached contacts out, the box's order against a capsule made before it ("A box made
+after a capsule") still makes `probes/rag-pair` equal to 2.7.3, but takes physcall's ragdoll further: the sum of its
+88 cases 3,023 times the allowance without it, 3,273 with it (main 3,141), the largest 121 and 500
+(`ragdoll.fall.mesh`: the ragdoll on the mesh falls asleep at step 230, where none of the library's three runs
+sleeps by step 330). Nothing else moves. It is out until the ragdoll's own laws are in and it can be judged again.
+
+## A height field holds a shape under it that touched it at the start of the step
+
+`probes/reach-gap` (physcall reach at any gap, a light box pressed down hard for one step): from 0.0001 to 0.002
+above the field the box falls through on 2.7.3 for good, from 0.0001 to 0.001 inside it is held, as on the layer;
+from exactly on the surface 2.7.3 lets it in (0.2495 under after the first step, wholly under the surface) and
+pushes it out again in the next steps. The two end the first step 0.0002 apart: what 2.7.3 tells them by is whether
+the box touched the field at the start of the step. The layer now (`PxcContact.cpp`) keeps in each field pair's
+cache whether it had a contact within a ten-thousandth, and takes PhysX 3.4's older field contacts for a shape whose
+middle is under the surface, however deep, when it had; a field's contact that does not overlap, exactly on the
+surface too, no longer holds (`NpFieldOverlapOnly`). physcall against 2.7.3: `reach.terrain.box.out0` 98 to 5,
+`stack.terrain.pressed` 103 to 5, `.off` 103 to 3, the heights equal for three steps; nothing else moves (757
+differ). What is left is the speed 2.7.3 leaves the box (1.512 a second, the layer 0.554): B4's push-out law, and
+B4's `reach.*` bound is 5. Tried and not kept: older field contacts for any shape under the surface, without the
+touch (`out2` 0 to 9,894: caught where 2.7.3 lets it through); the threshold alone (the box falls through).
+
+Sleep (`probes/sleep-law`, `probes/tow-sleep`), measured on both libraries: a body drifting at any speed never
+sleeps; one slowed by damping, a pendulum at any length and swing, two pendulums joined into one island, with the
+energy test and without, fall asleep at the same step on both. The tow board's energy stays under 0.0025 from step
+150 on both and it sleeps at 215 on 2.7.3, 217 on the layer: what differs is the board's motion, not the law.
+
+## A struck corner with friction and restitution, on PhysX 3.4's rows
+
+`probes/kick-strike` with one corner striking the wall, now that the friction rows are PhysX 3.4's again: equal to
+four digits on both libraries at every solver iteration count from 1 to 16, without restitution at any friction,
+and with a restitution of 0.3 up to a friction of 0.5. From 0.6, with restitution, the layer's second friction row
+takes more (at 0.7 the speed along it 0.6475 against 2.7.3's 0.6650, the normal impulse still equal); at 1.0 the
+normal impulse parts too (the speed into the wall 2.7482 against 2.7398). Not found: friction in every position
+pass, friction kept out of the velocity pass, a friction bound of the normal impulse without its bounce (all three
+tried, none equal).
+
+## A large shape on a fine height field: the older contacts when PhysX 3.4's are cut off
+
+`probes/hull-slope` (a box or a hull of eight corners, the Hellbender's size and mass, let fall at 9 a second onto
+a field of one-unit cells): on 2.7.3 a flat strike touches at the shape's four lower corners. PhysX 3.4 clips the
+face against every triangle, fills its buffer of 64 points with one side's and loses the rest, the far corners among
+them; the shape takes the blow on one edge and spins (6.2 a second about its length where 2.7.3's lands flat). When
+a box's or a hull's field contacts fill the buffer, the layer now takes PhysX 3.4's older ones, which are its
+corners: the box on the flat field equal to four digits; the hull equal but for the sign of a small spin (0.46 a
+second, the corners' order). physcall unchanged (no case fills the buffer). On a slope (0.2 and 0.5 a unit) the
+strike still parts: one corner meets the field first there, 2.7.3 lets the hull drop on (-6.87 a second down after
+the first touch) where the layer stops it (-1.53). Older contacts for every box and hull on a field: the stacks on
+terrain equal, but four cases further (`depen.box.0.2.field` 127 to 258; the touch rule's out0 and pressed back), not
+kept.
+
+## B4 on a height field: the speed a pushed-out box is left, measured
+
+physcall's speed up after the first step, 2.7.3 against the layer: a box made 0.06 deep in the field 0.121 against
+0 (on a box for ground 0.119 on both), 0.1 deep 0.604 against 0, 0.2 deep 1.813 against 1.837 (on a box 1.778 on
+both); the box let in from exactly on the field (`reach.terrain.box.out0`) 1.512 against 0.554. The contacts are the
+same four corners at the same depths on both (`contacts.box.field.*`). Not the field's points each a patch: one
+patch for them, as for a box, leaves the shallow cases as they were and takes 24 others further (the stacks and
+slides on terrain). Not found yet.
+
 ## The trees and the game's random numbers
 
 On WAR-Torlan the Fury's hover jostle (three draws of `appFrand`, `AUTAirVehicle::TickSpecial`) was another on the

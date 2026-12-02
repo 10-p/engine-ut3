@@ -18,7 +18,7 @@ B13   calls   report.*                    146  what a contact reports while the 
 B2    calls   strike.*                     73  a box sliding into a wall or striking one askew: where it ends, by millimetres, and its spin after
 B2    calls   kick.*                      433  a light body resting against a wall kicked into it, up and sideways (a life ring blown off it): the rebound within a few per cent, its spin after
 B3    calls   stack.*                     339  ten and fifty boxes set down, dropped, jointed, on terrain: how far they sink and how they settle
-B4    calls   reach.*                    9524  a box driven a third of a unit into the ground in one step: on a plane it leaves with half the speed, a height field holds it where 2.7 lets it through
+B4    calls   reach.*                       5  a box driven a third of a unit into the ground in one step: on a plane it leaves with half the speed; let in from exactly on a height field and pushed out, the speed it is left (B4's depen)
 B4    calls   depen.*                    3086  a body made sunk: the speed and spin left after it is pushed out on a height field and a mesh, past its own height, as the spin fades
 B5    calls   sleep.pair.fresh.awake        4  a box made into one that is about to sleep: how fast the lower one is let go
 B5    calls   sleep.in.*.hull.awake        54  a hull made inside a plane or a mesh: how fast it is pushed out
@@ -55,9 +55,9 @@ C8    courses manta                     322.8  a Manta driven fast onto a platfo
 C8    courses nightshade                512.5  the Nightshade onto the platforms
 C8    courses darkwalker                151.8  the Darkwalker onto the platforms
 
-# Stage 6: ragdolls. Their masses and shapes are equal on both builds (the S lines). PhysX 3.4's unified height
-# field contacts press the light feet into terrain in the first step (the legacy ones do not, but cost the cars on
-# the same terrain: physics-closing.md, D1); the hips come to lie within the reference's own spread, a limb not.
+# Stage 6: ragdolls. Their masses and shapes are equal on both builds (the S lines). The feet, made sunk into the
+# terrain, stand on it from the first step as on 2.7.3 (a shape sunk into a height field is held while any of it
+# reaches the surface); the hips come to lie within the reference's own spread, a limb not.
 D1    ragdoll body                       66.3  any body, the cloth chain and the limbs: up to 66 units (the reference from itself 30)
 
 # Stage 6: cloth (E6), now over PhysX 3.4's cloth solver: the CTF flags wave. The solvers differ: PhysX 2.7's

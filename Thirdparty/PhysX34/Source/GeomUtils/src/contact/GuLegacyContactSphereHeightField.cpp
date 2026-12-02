@@ -32,6 +32,7 @@
 #include "GuHeightFieldUtil.h"
 #include "GuContactMethodImpl.h"
 #include "GuContactBuffer.h"
+#include "GuBounds.h"
 
 #define DEBUG_RENDER_HFCONTACTS 0
 #if DEBUG_RENDER_HFCONTACTS
@@ -288,3 +289,31 @@ bool legacyContactSphereHeightfield(GU_CONTACT_METHOD_ARGS)
 
 }//Gu
 }//physx
+
+// engine-ut3: PhysX 2.7 holds a shape on a height field while any of it reaches the surface, its middle sunk below
+// it too (tools/dev/physcall/probes/depen-point: a box, a capsule or a ball made sunk into the field is pushed out
+// until its top is under the surface); one wholly under the surface passes through (physcall reach)
+bool Gu::sunkReachingHeightfieldSurface(const GeometryUnion& shape0, const GeometryUnion& shape1, const PxTransform& transform0, const PxTransform& transform1)
+{
+	const PxHeightFieldGeometryLL& hfGeom = shape1.get<const PxHeightFieldGeometryLL>();
+	const Gu::HeightFieldUtil hfUtil(hfGeom);
+	const PxTransform inField = transform1.transformInv(transform0);
+	if(!hfUtil.isShapePointOnHeightField(inField.p.x, inField.p.z))
+		return false;
+	const PxReal surface = hfUtil.getHeightAtShapePoint(inField.p.x, inField.p.z);
+	const PxBounds3 bounds = Gu::computeBounds(shape0.getGeometry(), inField, false);
+	return inField.p.y < surface && bounds.maximum.y >= surface;
+}
+
+// engine-ut3: a shape whose middle is under a height field's surface, however deep (see PxcContact.cpp)
+bool Gu::sunkUnderHeightfieldSurface(const GeometryUnion& shape0, const GeometryUnion& shape1, const PxTransform& transform0, const PxTransform& transform1)
+{
+	const PxHeightFieldGeometryLL& hfGeom = shape1.get<const PxHeightFieldGeometryLL>();
+	const Gu::HeightFieldUtil hfUtil(hfGeom);
+	const PxTransform inField = transform1.transformInv(transform0);
+	if(!hfUtil.isShapePointOnHeightField(inField.p.x, inField.p.z))
+		return false;
+	const PxReal surface = hfUtil.getHeightAtShapePoint(inField.p.x, inField.p.z);
+	PX_UNUSED(shape0);
+	return inField.p.y < surface;
+}

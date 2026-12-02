@@ -394,6 +394,29 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   they wake, first part from the reference at frames 73 and 205 where they parted at 58 and 60 (the older scripts:
   the Manta 49.8 to 55.6 units at worst, the Nightshade 400 to 376).
 
+- The closing round (the owner: "close all of the physics gaps"; closed means equal, no exception added or
+  raised), contacts part, on `b9a65ccf`: physcall 759 of 2,388 cases differ.
+  - Friction rows as 2.7.3's (`LOG.md`, "Friction rows as PhysX 2.7's"): a row takes all of the slip, the row
+    along the normal's cross with the first direction first, the second anchor only as far from the first as the
+    patch is across; a height field's points keep PhysX 3.4's rows. 732 differ; `rubpoint` equal and struck, the
+    rest of B1, B2, B13 and the depen boxes nearer.
+  - Contacts made anew every step, as 2.7.3's (PhysX 3.4's contact cache off): 731 differ; the stacks nearer.
+  - D1's terrain part: a shape sunk into a height field is held while any of it reaches the surface (PhysX 3.4's
+    older field contacts where the unified find none); the ragdoll's feet stand on the terrain from the first step
+    as on 2.7.3. 730 differ. A capsule's points on a field in a plane's order. A field touches only where it
+    overlaps: `reach.terrain.box.out2` (B4's 9,524) equal, `reach.*` bound 98; 729 differ. A box made after a
+    capsule in the box's order: the ragdoll's single calls 3,524 to 3,128 times the allowance in sum. The whole
+    certificate on these laws: calls 475 recorded (505), three courses and `stranded.K4` past their bounds, the
+    ragdoll's limbs within D1 (LOG.md, "The contacts part's certificate").
+  - The friction rows out again (each part moves cases away: LOG.md, "The friction rows taken out again").
+  - The contact cache on again (LOG.md, "Contacts made anew every step taken out again"): no single call further
+    from 2.7.3 than on main.
+  - The box's order against a capsule out again: physcall's ragdoll 3,273 with it, 3,023 without (main 3,141).
+  - A field holds a shape under it that touched it at the start of the step: `reach.terrain.box.out0` 98 to 5,
+    `stack.terrain.pressed` 103 to 5; B4's `reach.*` bound 5.
+  - A box or hull whose field contacts fill PhysX 3.4's buffer takes the older ones (its corners): a flat strike as
+    on 2.7.3 (`probes/hull-slope`); physcall unchanged; the courses to be judged after the determinism merge.
+
 ## A. The instruments (wrong here, everything after is in doubt)
 
 | | Item | What is known |

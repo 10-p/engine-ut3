@@ -357,11 +357,32 @@ static void NpCornersOnly( PxContactModifyPair& Pair )
 }
 
 /**
+ * PhysX 2.7's height field holds a shape only where the two overlap (physcall reach.terrain: a box let down from
+ * 0.002 above the field, or exactly onto it, and driven into it in one step is not held; on a plane it is); PhysX
+ * 3.4's height field contacts reach out to the contact offset. Those of a pair with a field that do not overlap are
+ * left out. (One exactly on the surface still counts as a touch for the next step: PxcContact.cpp.)
+ */
+static void NpFieldOverlapOnly( PxContactModifyPair& Pair )
+{
+	if( Pair.shape[0]->getGeometryType() != PxGeometryType::eHEIGHTFIELD && Pair.shape[1]->getGeometryType() != PxGeometryType::eHEIGHTFIELD )
+	{
+		return;
+	}
+	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+	{
+		if( Pair.contacts.getSeparation(c) > 0.0f )
+		{
+			Pair.contacts.ignore(c);
+		}
+	}
+}
+
+/**
  * PhysX 2.7 solves the contacts of a body with a plane or a height field in the order they stand on the body's
  * shape (the shape of the actor made later), by x, then z, then y (physcall rubtip: a box let down tipped or sunk
- * turns as on the library only so). A capsule's contacts start at the end its axis points to on a plane, where
- * they lie on the plane, and at the other end on a box (physcall depen: a capsule pushed out of a plane or a box
- * spins as on the library only so, whichever way it lies). PhysX 3.4's order is its generator's: the contacts are
+ * turns as on the library only so). A capsule's contacts start at the end its axis points to on a plane or a
+ * height field, where they lie on the ground, and at the other end on a box (physcall depen: a capsule pushed out
+ * of a plane, a field or a box spins as on the library only so, whichever way it lies). PhysX 3.4's order is its generator's: the contacts are
  * put in that one.
  */
 static void NpOrderContacts( PxContactModifyPair& Pair )
@@ -401,11 +422,11 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 			// (rounded to a hundredth: points of one edge are one in that axis)
 			C.Key[k] = ::floorf( Local[Axes[k]] * 100.0f + 0.5f );
 		}
-		if( bCapsule && bPlane )
+		if( bCapsule && bGround )
 		{
-			// (a capsule's axis is PhysX 3.4's x: on a plane the end it points to first, and the contact on the
-			// plane, not at the bottom of the capsule's sphere: the normal points from the capsule. 2.7's capsule
-			// and plane generator; the game makes no planes, the single calls stand on them)
+			// (a capsule's axis is PhysX 3.4's x: on a plane or a height field the end it points to first, and the
+			// contact on the ground, not at the bottom of the capsule's sphere: the normal points from the capsule.
+			// 2.7's capsule and plane generator, which its height field's follows (physcall depen.capsule.*.field))
 			C.Key[0] = -C.Key[0];
 			if( C.Separation < 0.0f )
 			{
@@ -449,6 +470,7 @@ void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 	struct FDone { double Start; PxU32 Count; ~FDone() { if( GNpTimingOn ) { GNpTiming.Contacts += NpNow() - Start; GNpTiming.Pairs += Count; } } } Done = { Start, Count };
 	for( PxU32 i=0; i<Count; i++ )
 	{
+		NpFieldOverlapOnly( Pairs[i] );
 		NpCornersOnly( Pairs[i] );
 		NpOrderContacts( Pairs[i] );
 	}

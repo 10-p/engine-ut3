@@ -46,9 +46,16 @@ Conditions on a kind of shape or ground, each the generator PhysX 2.7 has for it
 own, single calls fail; `physics-closing.md`, Stage 8):
 
 - On a height field each contact is its own patch with friction every pass (2.7's separate field path), and a
-  shape lying with a face on the field (three corners or more) touches at its corners.
-- A capsule on a plane has its contact on the plane (2.7's capsule and plane generator), and a plane counts as
-  near a shape from 0.125 above it. The game makes no planes; the single calls stand on them.
+  shape lying with a face on the field (three corners or more) touches at its corners. A shape whose middle has
+  sunk under the field's surface while some of it still reaches the surface is held as by solid ground: where
+  PhysX 3.4's height field contacts (triangles seen from above) find nothing for it, its older ones are taken; so
+  for one wholly under the surface when the two touched (within a ten-thousandth) at the start of the step. A
+  field holds a shape only where they overlap (PhysX 3.4's field contacts reach out to the contact offset).
+  When a box's or a hull's contacts with a field fill PhysX 3.4's buffer (64 points; a large shape on fine cells),
+  its older contacts, the shape's corners, are taken instead.
+- A capsule on a plane or a height field has its contacts on the ground, from the end its axis points to (2.7's
+  capsule and plane generator, which its field's follows), and a plane counts as near a shape from 0.125 above it.
+  The game makes no planes; the single calls stand on them.
 - A box against a box: an offset of exactly 0 is taken as negative.
 - A hover tire's axle is tied to the ground only where the tire grips along it.
 
@@ -394,11 +401,27 @@ rest two skins in, as on 2.7.3.
   Leviathan's mass, a Manta's on hover wheels, in the engine's default group 15 with the Goliath's turret thrown
   off, a gib and a KActor; the hoverboard in group 16, a ragdoll's body in 20; one sent at the other). Bodies
   without wheels meet as on 2.7.3, and the board passes a ragdoll's body as there. Where vehicles on wheels meet
-  the blow is equal and what follows parts by 0.5 to 3 units in four seconds (a heavy vehicle into a parked car
-  3.1, a car into a heavy one 0.6, two cars 0.5, aside 1.4); a Manta driven into a parked car wedges under it on
-  both, and the two part half a second after the blow (25.5).
+  the blow parts within its first step (two cars head on: the first keeps 0.99 a second on 2.7.3, 1.30 on the
+  layer) and what follows parts by 0.5 to 3 units in four seconds (a heavy vehicle into a parked car 3.1, a car
+  into a heavy one 0.6, aside 1.4); a Manta driven into a parked car wedges under it on both, and the two part half
+  a second after the blow (25.5). The same bodies with their wheels taken off (`probes/pair-nowheels`) meet as on
+  2.7.3 to four digits: the wheels' and the hull's rows.
 - A body in a lower group sinking into one of a higher (`ride.over`, `wheelon.dominating`): the lower one falls
-  through as on 2.7.3; PhysX 3.4 pushes the higher one out of the overlap faster (the car at 20 where 2.7.3 sends it at 2.5).
+  through as on 2.7.3, and both throw the higher one out at 32 a second (the case prints the speed along z alone:
+  2.5 and 20.7); the direction differs, the two having parted at step 9, when the rider's wheel stops met the
+  car's roof (the stops gave the car 0.34 along and a spin on 2.7.3, 0.19 and none on the layer).
+- A body pressed between the ground and something that cannot be moved by it (`probes/squeeze`): 2.7.3 solves its
+  contact with a static actor after every other, and of two with movers the one with the actor made later; PhysX
+  3.4 solves contacts with movers first and those with static and kinematic actors after, in the order the pairs
+  were found, so that a kinematic body pressing a body into the ground drives it in on the layer and not on 2.7.3.
+- A capsule pushed out of the ground, in its second step (`depen.capsule.*`): 2.7.3 rubs while the capsule leaves
+  the ground, to a limit; PhysX 3.4 takes the friction back with the normal impulse.
+- A box sunk past its own height in a plane (`depen.box.0.2`, `.0.4`): 2.7.3 has six of its corners (the four
+  below and the upper two at -x, in the order x, y, z), PhysX 3.4 all eight.
+- A box on a triangle mesh (`contacts.box.mesh`): 2.7.3 makes, for each triangle under it, the box's corners over
+  that triangle; PhysX 3.4 two points.
+- A box landing on an edge while it turns (`probes/land-rub`, the landing of `kick`): equal without friction or
+  without the turn, apart in the landing's first step with both.
 - A wheel run aside of a ball's middle or along a box's edge at speed (`wheelrow.*.roll.aside`): the third step
   within a few hundredths of the light body's spin. Wheels whose body has no other shape that collides
   (`wheelon.ghost.*`): the rider tips off its one wheel a few steps earlier on 2.7.3 and the slab under it drifts
@@ -763,6 +786,7 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | An island's joints in 2.7's order (its bodies in the order made, each body's joints the newest first), kept by the partitions | `DyDynamics`, `DyConstraintPartition` |
 | Joints counted as made too (`creationSerial`), their order by it | `DyConstraint`, `ScConstraintSim`, `DyDynamics` |
 | A wheel's rows as rows of the solver (`PxConstraintFlag::eROW_FORCES`): PhysX 2.7's soft row and tire row with give (`Px1DConstraintFlag::eNX27_SOFT`, `eNX27_GIVE`), up to 64 rows solved in the order given and never batched, each row's impulse written back; such a constraint is no joint where interactions are counted | `PxConstraint`, `PxConstraintDesc`, `DyConstraintPrep`, `DyConstraintSetup`, `DyConstraintSetupBlock`, `DyConstraintWriteBack`, `DySolverConstraint1D`, `DySolverConstraints`, `ScConstraintInteraction`, `ScShapeInteraction` |
+| A shape sunk into a height field held while any of it reaches the surface: the older field contacts where the unified find none | `PxcContact`, `GuLegacyContactSphereHeightField` |
 | A triangle without area left out (below) | `GuPCMContactConvexCommon` |
 | PhysX 2.7's hull grower (below) | `InflationConvexHullLib` |
 | Bodies counted as made (`creationSerial`) and an island's bodies taken in that order; the partitions not balanced over a batch of islands; a four-wide block of rows from one island | `PxcRigidBody`, `DyDynamics`, `DyConstraintPartition` |

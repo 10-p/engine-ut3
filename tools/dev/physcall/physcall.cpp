@@ -47,6 +47,12 @@ static FOutput GOutput;
  */
 static const NxReal GNudge = getenv( "PHYSCALL_NUDGE" ) ? (NxReal)atof( getenv( "PHYSCALL_NUDGE" ) ) : 0.0f;
 
+/**
+ * PHYSCALL_SHIFT=<n>: a ragdoll's bodies are made n further along x (0.002: a tenth of a game unit), to see how far a
+ * ragdoll's fall strays on the library itself. A probe: no comparison allows it.
+ */
+static const NxReal GShift = getenv( "PHYSCALL_SHIFT" ) ? (NxReal)atof( getenv( "PHYSCALL_SHIFT" ) ) : 0.0f;
+
 /** A scene that steps in the calling thread, with the fixed sub-step the engine asks for. */
 // The scenes' own angles, computed in double and rounded once: the same in every build (the C libraries' float
 // functions differ in their last bit, the page's from glibc's and Visual C++'s)
@@ -4826,6 +4832,7 @@ static void RunRagdoll( const char* Name, const NxVec3& Push, int Ground = 0, bo
 		Desc.density = 0.0f;
 		Desc.dominanceGroup = 20;
 		Desc.globalPose = RagPose( R.Pose );
+		Desc.globalPose.t.x += GShift;
 		Bodies[b] = Scene->createActor( Desc );
 		if( !Bodies[b] )
 		{
