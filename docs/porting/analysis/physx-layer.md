@@ -26,7 +26,8 @@ by call, next section):
 - Interactions are counted per pair of actors (joints by 2.7's rule), which sets each body's sleep threshold.
 - Wheels: the suspension, the stop and the tire are rows of the solver, solved in passes with the body's
   (`NpWheelShape`); a wheel on the ground spins with the ground plus what the motor and brake change; a wheel's
-  reach is a volume; the hull beside the wheels has its own rows, what it rubs with seen by the clamped tires.
+  reach is a volume; the hull beside the wheels has its own rows, what it rubs with seen by the clamped tires; the
+  rows act against the body the wheel first stood on, each body moved as the pair's dominance lets it.
 - Joints: drives, soft limits (angular and linear) and the slerp drive are rows as the library's; dominance acts
   on joints too.
 - Cooking: PhysX 2.7's hull grower (`InflationConvexHullLib`, below); points without volume along an axis make a
@@ -342,20 +343,21 @@ rest two skins in, as on 2.7.3.
 - A hard linear limit on a single axis, the others free (physcall `linlimit.hard.x`): 2.7.3 holds it, PhysX 3.4
   lets it go.
 - Bodies of the game's kinds meeting (physcall `pair`: a Scorpion's mass on clamped tires, a heavy vehicle of a
-  Leviathan's mass, a Manta's on hover wheels, the hoverboard in group 16, the Goliath's turret thrown off, a gib,
-  a KActor and a ragdoll's body in group 20, the game's masses and inertias, one sent at the other). Bodies without
-  wheels meet as on 2.7.3 (to 0.001: debris, gibs, KActors, a ragdoll's body, each with each); a vehicle whose hull
-  clears a small body leaves it as 2.7.3 does. Where a vehicle on wheels meets another the blow is equal (a heavy
-  vehicle into a parked car: the car's speed after it 6.99 for 7.02) and what follows parts by 2 to 9 units in four
-  seconds: the hull's rows between two moving bodies are a part of it (without them the parked car's end speed is
-  2.5 nearer, the hover vehicles' farther). A car's corner striking the turret's corner throws it at 9.1 where
-  2.7.3 leaves it 1.5 (`pair.car.debris.aside`).
-- A wheel on a body that can move (physcall `wheelon`, `ride`): 2.7.3 holds a wheel's body up on a body of its own
-  group or of a lower one; on a body its own body dominates it falls freely from the first step and the body
-  under it is pushed into the ground and thrown (`wheelon.dominating`, `ride.over`), where the layer holds it up.
-  Yet a car's wheel run over by a box of the board's group (`bump.under`) lifts the car on 2.7.3 as on the layer:
-  no one rule covers both, and the layer keeps its own. Its tire rows throw a light body under a board's wheel
-  (`pair.board.ragbody`: a ragdoll's body 240 units in four seconds, untouched on 2.7.3).
+  Leviathan's mass, a Manta's on hover wheels, in the engine's default group 15 with the Goliath's turret thrown
+  off, a gib and a KActor; the hoverboard in group 16, a ragdoll's body in 20; one sent at the other). Bodies
+  without wheels meet as on 2.7.3, and the board passes a ragdoll's body as there. Where vehicles on wheels meet
+  the blow is equal and what follows parts by 0.7 to 3 units in four seconds (a heavy vehicle into a parked car
+  2.7, a car into a heavy one 1.8, two cars 0.7, aside 2.8); a Manta driven into a parked car wedges under it on
+  both, and the two part half a second after the blow (27.6).
+- A body in a lower group sinking into one of a higher (`ride.over`, `wheelon.dominating`): the lower one falls
+  through as on 2.7.3; PhysX 3.4 pushes the higher one out of the overlap faster (the car at 20 where 2.7.3 sends it at 2.5).
+- A wheel rolling over a ball, a fixed one too (`wheelrow.*.ball.*.roll`): the ray on a sphere's side and the
+  tire's directions there part by up to 2.9 in a step. A wheel crossing from one free box onto another it touches
+  while the first sinks away (`probes/wheel-switch`) has steps without rows on 2.7.3; the layer's stands on the
+  second at once. Wheels whose body has no other shape that collides (`wheelon.ghost.*`) stand on nothing fixed on
+  2.7.3; the game's vehicles all have a hull.
+- A light body jointed under a heavy one (physcall `stack.jointed.*`): the heavy one topples off as on 2.7.3 and
+  lands a step later; the light one is then thrown up harder (2.0 where the library gives 0.8).
 - A body taken back from beyond a hard angular limit (physcall `lock.elbow.beyond`, `lock.cone.beyond`): on 2.7.3
   it keeps a speed from the fifth step on and turns on through the limit (from 70 degrees past a limit of 50 to
   2.6 after 40 steps); on the layer it comes to rest at the limit. A turn about several locked axes at once of
@@ -390,9 +392,30 @@ on PhysX 2.7, at any speed or car mass; one in the car's group shares the push w
 against such a contact only where the pair's dominance lets the contact move the car, and then with both bodies'
 response, the other body moving away by what the row gave it. Without that the rows took every body touched as
 a wall: the clamped tires saw the car pushed and stopped it with a real push the other way, so a board sent a
-parked car back 8 to 9 units (and threw a parked Leviathan off the map). A wheel's own rows take dominance the
-same way (physcall `ride`: a light body on driven wheels on a car's roof): the body the wheel stands on is pushed
-back only where the pair lets the wheel's body move it, so a hoverboard's wheels on a vehicle move the board alone.
+parked car back 8 to 9 units (and threw a parked Leviathan off the map).
+
+**What a wheel's rows act against** (physcall `wheelrow`: a body on one wheel pressed into a box or a ball, free
+with three masses, kinematic or fixed, in each pairing of groups, still or sliding, under the wheel or aside of it,
+either made first; `probes/wheel-pairs`, `wheel-gap`, `wheel-plane`, `wheel-bounds`, `wheel-static`,
+`wheel-board-ball`, `wheel-pair-cases`). On PhysX 2.7 a wheel's rows belong to the pair of its body with the body
+it first stood on, and stay with that body while the two bodies' bounds meet (and for the step after) and the wheel
+stands on something in every step; what the ray meets meanwhile gives only the place and the normal. A body's
+bounds are those of all its shapes, a wheel's being the segment of its ray. A step with nothing under the wheel
+ends the hold; which body was made first, and an older pair the ray never met, do not matter. So a wheel run from
+the ground onto a body lying there takes it as ground: the board is pushed back by a ragdoll's body and the body
+does not move (`pair.board.ragbody`), a car's wheel over the board's box is lifted and the box not pushed
+(`bump.under`). The stop at the suspension's end acts on what the ray meets (a car's wheel come down on the
+Goliath's turret pushes it down, `pair.car.debris`). Each row moves the two bodies as the pair's dominance lets
+it, as a contact: a wheel's body over the other's group is not held up by it and pushes it away with the whole row
+(`wheelrow.over`), one under it is held and moves nothing (physcall `ride`: a hoverboard's wheels on a vehicle move
+the board alone); a kinematic body above the wheel's group neither holds nor is pushed. A fixed actor in any group
+but 0 holds no wheel (the engine leaves fixed actors in 0). The layer keeps the owner (`NpWheelShape::Owner`) and
+two sides (`FSide`: the spring and the tire against the owner, the stop against what the ray meets). The other
+body's motion is seen in the passes as the wheel's body's is where it has rows there (wheels, or a wheel moves it),
+and what holds it is solved beside them: the contacts of every body whose bounds meet a body with wheels are
+gathered for the next step, so a body a wheel pushes into the ground is held by the ground in the same passes.
+The pass after the integration takes the point as far from each centre of mass as before the step, and its stop
+moves the wheel's body alone.
 
 **Friction** (physcall `rub`: a body sliding with materials as the engine makes them, on a face, two feet, an
 edge, one ball, two and three balls). In both libraries a patch of two or more points rubs at two of them, each

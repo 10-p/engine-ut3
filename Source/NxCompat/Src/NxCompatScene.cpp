@@ -452,7 +452,7 @@ void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 		NpCornersOnly( Pairs[i] );
 		NpOrderContacts( Pairs[i] );
 	}
-	// What the hull of a body with wheels touches, for its wheels' rows in the next step.
+	// What the hull of a body with wheels touches, or of a body wheels' rows move, for those rows in the next step.
 	for( PxU32 i=0; i<Count; i++ )
 	{
 		PxContactModifyPair& Pair = Pairs[i];
@@ -466,7 +466,7 @@ void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 		{
 			NpActor* Actor = Shapes[Side]->Actor;
 			NpActor* Other = Shapes[1 - Side]->Actor;
-			if( !Actor->Wheels.size() || !Actor->CanMove() || Actor->HullContacts.size() >= 64 )
+			if( (!Actor->Wheels.size() && !Actor->bWheelNear) || !Actor->CanMove() || Actor->HullContacts.size() >= 64 )
 			{
 				continue;
 			}
@@ -1280,6 +1280,13 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	{
 		Wheels[i]->Actor->WheelLinVel = Wheels[i]->Actor->WheelAngVel = PxVec3(0.0f);
 	}
+	// (the bodies wheels' rows moved or that were near wheels in the last step: the wheels' steps below name this step's)
+	std::vector<NpActor*> LastNear;
+	LastNear.swap( WheelNear );
+	for( size_t i=0; i<LastNear.size(); i++ )
+	{
+		LastNear[i]->bWheelNear = false;
+	}
 	// The wheels: the rows of every suspension, stop and tire first, then the solver's passes over all of them in
 	// turn (a wheel's push changes what the next wheel of the same body sees; the tires get one pass more).
 	PxU32 WheelPasses = 0;
@@ -1308,6 +1315,33 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 		if( Wheels[i]->bTire && Wheels[i]->TirePasses > Actor->HullRubPass + 1 )
 		{
 			Actor->HullRubPass = Wheels[i]->TirePasses - 1;
+		}
+	}
+	// (and the bodies the wheels' rows move, with what they touched in the last step: a body no wheel moves any
+	// more drops it; one moved rubs in the last pass)
+	for( size_t i=0; i<LastNear.size(); i++ )
+	{
+		if( !LastNear[i]->bWheelNear && !LastNear[i]->Wheels.size() )
+		{
+			LastNear[i]->HullContacts.clear();
+		}
+	}
+	for( size_t i=0; i<WheelNear.size(); i++ )
+	{
+		NpActor* Actor = WheelNear[i];
+		if( std::find( WheelActors.begin(), WheelActors.end(), Actor ) == WheelActors.end() )
+		{
+			WheelActors.push_back( Actor );
+			NpHullRowsSetup( Actor, Dt );
+			Actor->HullRubPass = WheelPasses;
+		}
+	}
+	// (what the bodies near a body with wheels touch in this step is gathered, for the rows that may move them in the next)
+	for( size_t i=0; i<WheelActors.size(); i++ )
+	{
+		if( WheelActors[i]->Wheels.size() )
+		{
+			NpMarkNearWheels( WheelActors[i] );
 		}
 	}
 	for( PxU32 Pass=0; Pass<WheelPasses+1; Pass++ )

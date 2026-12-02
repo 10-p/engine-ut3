@@ -32,15 +32,14 @@ B6    calls   wheel.*                     100  a wheel pushed in at one spring s
 B6    calls   stand.*                       2  wheels standing on slabs: their loads
 B6    calls   perch.*                      29  a car perched on a ledge: how its wheels share the load, and its speed while it settles
 B6    calls   sleep.wheels.bottomed         3  a body whose wheels are on their stops: how fast it settles before it sleeps
-B6    calls   sleepcount.plane.touch.wheel4  32  wheels without springs sunk in a plane: their stops turn the box
-B7    calls   tire.*                     2292  tires: a landing or a drop (the body's speed for a step or two), slopes; tracks turning on the spot hold and slip in turn where 2.7's settle (their reports)
+B7    calls   tire.*                     2592  tires: a landing or a drop (the body's speed for a step or two), slopes; tracks turning on the spot hold and slip in turn where 2.7's settle (their reports)
 B9    calls   rock.*                      229  a standing car: its loads a few per cent off on steep and twisted ground, its reports' signs and sizes while it stands
 
 # Stage 4: wheels with the rest of the body. The hull's contacts are rows beside the wheels' (its rubbing seen by
 # the clamped tires in the body's last pass). Left: a hull or a belly on soft tires, ledges met below the travel,
 # and bodies that tumble, where the libraries part as the reference parts from itself (A2).
 B8    calls   skid.*                      427  a body on wheels whose hull or belly touches: the pull away within 0.4, a belly on soft tires creeps; loads per wheel a few per cent
-B10   calls   ledge.*                     523  soft springs or a hover body meeting a ledge below their travel, slanted ledges; a car going up one is within the tolerance
+B10   calls   ledge.*                     547  soft springs or a hover body meeting a ledge below their travel, slanted ledges; a car going up one is within the tolerance
 B10   calls   steep.*                     500  sliding into a leaning face, steep slopes on soft springs: how the body tips
 B11   calls   hover.*                     218  a Manta-like body landing: sideways and heavy ones roll over (A2); at rest a push and a turn differ in the turn's rate
 

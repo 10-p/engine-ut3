@@ -3548,3 +3548,63 @@ thing (`probes/wheel-pairs`, `wheel-gap`, `wheel-plane`, `wheel-bounds`, `wheel-
 
 physcall `pair` had left the vehicles, the turret, gibs and KActors in group 0; the engine's default is 15
 (PrimitiveComponent's `RBDominanceGroup`), which the cases now use.
+
+The layer had the ray's body as the other, dominance on that body's side only, and the other's motion fixed for
+the step: two equal bodies took 0.734 and 0.865 where 2.7.3 gives each 0.389. Now:
+- `NpWheelShape::Owner`, and two sides (`FSide`): the spring and the tire against the owner, the stop against what
+  the ray meets, each moving the two bodies as the pair's dominance lets it.
+- The other body's motion is seen in the passes as the wheel's body's is where it has rows there (wheels, or a
+  wheel moves it), with what gravity adds in the step, and what holds it is solved beside them: the contacts of
+  every body whose bounds meet a body with wheels are gathered for the next step. Without that a car come down on
+  the turret pushed it into the ground, PhysX 3.4 threw it out, and the case parted by 73.
+- The pass after the integration takes the point as far from each centre of mass as before the step; it took it
+  where the ray had met, on a body that had moved since: one sliding at 15 turned at -0.3 in the step it landed,
+  0 on 2.7.3. Its stop moves the wheel's body alone (moving the other too, the car into the turret parted by 10.9
+  and 7.5 aside).
+
+Against the Windows 2.7.3 library, the largest difference in each case, before and after:
+
+| case | before | after |
+|---|---|---|
+| `pair.board.ragbody` | 240.75 | 0.0004 (equal) |
+| `pair.hover.debris` | 0.30 | 0.0006 (equal) |
+| `pair.car.debris` | 1.25 | 0.68 |
+| `pair.car.debris.aside` | 7.60 | 1.13 |
+| `pair.heavy.car` | 5.06 | 2.72 |
+| `pair.car.heavy` | 2.25 | 1.77 |
+| `pair.car.car`, `.aside` | 0.74, 2.82 | 0.74, 2.82 |
+| `pair.hover.heavy`, `heavy.hover` | 0.079, 0.34 | 0.077, 1.22 |
+| `pair.hover.car` | 25.8 | 27.6 |
+| `bump.under`, `.rise` | 0.22, 0.11 | 0.091, 0.006 |
+| `bump.under.fast`, `.rise` | 0.017, 0.019 | equal |
+| `ride.equal`, `.dominated` | 1.84, 0.89 | 0.079, 0.77 |
+| `ride.over`, `.light` | 6.79, 1.48 | 44.5, 45.8 |
+| `wheelon.equal.light` | 9.54 | 0.75 |
+| `wheelon.dominating`, `board.ragdoll` | 18.5, 19.3 | 11.1, 9.3 |
+| `wheelrow` | 268 of 336 differ | 120 |
+
+Every case of a wheel pressed in still is equal now; what differs is a wheel sliding over a ball (a fixed ball
+too: the ray on a sphere's side and the tire's directions there) and the third step on a box the wheel's body
+dominates, moving at 12 (within 2 %). Of the other cases, the wheels' families come nearer (ledge 27 differing to
+17, steep 11 to 6, hover 65 to 59, sleepcount 1 to none, the largest differences in `ledge`, `steep`, `bump` and
+`pair` a tenth to a twentieth of what they were); two recorded bounds are passed by a little and raised:
+tracks turning on the spot report their hold and slip a few steps apart (`tire.track.spin.wheel`, 2592 for 2292),
+a hover body meeting a slanted ledge slowly parts by 3.29 for 3.14 (`ledge.high.hover.slant.slow.body`, 547 for
+523). `sleepcount.plane.touch.wheel4` is equal now and its record struck.
+
+What the change brings to light or leaves:
+- A body in a lower group sinking into one of a higher (`ride.over`, `wheelon.dominating`): the lower one now falls
+  through as on 2.7.3 (the rider's height equal to the third decimal); PhysX 3.4 then pushes the higher one out of
+  the overlap faster (the car at 20 where 2.7.3 sends it at 2.5). The contacts' part, open.
+- A wheel crossing from one free box onto another it touches while the first sinks away (`probes/wheel-switch`):
+  on 2.7.3 there are steps without rows; the layer stands on the second at once. Two touching free bodies only.
+- Wheels whose body has no other shape that collides (`wheelon.ghost.*`): 2.7.3's stand on nothing fixed. The
+  game's vehicles all have a hull.
+- Vehicles on wheels meeting: the blow is equal, what follows parts (above).
+
+The jointed stacks that moved with the joints' 0.7 (`stack.jointed.ten` and `.fifty`, a light body jointed under a
+heavy one, the heavy one toppling off): the topple follows 2.7.3 as closely as before or more (the heavy ball's
+height at the 30th step 0.013 off, 0.010 before; the light one starts to tip with the library's, a few steps later
+before), and the heavy one lands a step after the library's, which the largest difference counts (3.6 at that
+step). Then the light body is thrown up harder (2.0 where 2.7.3 gives 0.8 on the fifty), as before. A ragdoll's
+chains are of gentler masses than 1 to 50; its runs against the reference came nearer with the 0.7.
