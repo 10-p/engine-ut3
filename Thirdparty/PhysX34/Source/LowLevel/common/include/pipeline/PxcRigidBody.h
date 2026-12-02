@@ -45,6 +45,13 @@ struct PxsCCDBody;
 
 #define PX_INTERNAL_LOCK_FLAG_START 7
 
+// engine-ut3: a count of the bodies made, in the order they were made (PhysX 2.7 orders by it)
+inline PxU32 PxcNextCreationSerial()
+{
+	static PxU32 next = 0;
+	return ++next;
+}
+
 PX_ALIGN_PREFIX(16)
 class PxcRigidBody
 {
@@ -74,7 +81,8 @@ public:
 	PX_FORCE_INLINE PxcRigidBody(PxsBodyCore* core)  
 	: mLastTransform(core->body2World),
 	  mCCD(NULL),
-	  mCore(core)
+	  mCore(core),
+	  creationSerial(PxcNextCreationSerial())
 	{
 	}
 
@@ -106,6 +114,9 @@ public:
 	   
 	PxVec3						sleepAngVelAcc;				//76 (76)
 	PxReal						accelScale;					//80 (80)
+
+	// engine-ut3: the order the bodies were made in (PxcNextCreationSerial), which PhysX 2.7 solves an island's bodies in
+	PxU32						creationSerial;
 	
 
 }

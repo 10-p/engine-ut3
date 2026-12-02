@@ -81,13 +81,14 @@ void solveConstraints(float* __restrict posIt, const float* __restrict rIt, cons
 		__m128 e2ij = _mm_add_ps(gSimd4fEpsilon, _mm_add_ps(_mm_mul_ps(hxij, hxij),
 		                                                    _mm_add_ps(_mm_mul_ps(hyij, hyij), _mm_mul_ps(hzij, hzij))));
 		__m128 mask = _mm_cmpnle_ps(rij, gSimd4fEpsilon);
-		__m128 erij = _mm_and_ps(_mm_sub_ps(sOne, _mm_mul_ps(rij, _mm_rsqrt_ps(e2ij))), mask);
+		// engine-ut3: the reciprocals exact, as WebAssembly computes them (a native build the same as the page)
+		__m128 erij = _mm_and_ps(_mm_sub_ps(sOne, _mm_mul_ps(rij, _mm_div_ps(_mm_set1_ps(1.0f), _mm_sqrt_ps(e2ij)))), mask);
 
 		if(useMultiplier)
 		{
 			erij = _mm_sub_ps(erij, _mm_mul_ps(multiplier, _mm_max_ps(compressionLimit, _mm_min_ps(erij, stretchLimit))));
 		}
-		__m128 exij = _mm_mul_ps(erij, _mm_mul_ps(stiffness, _mm_rcp_ps(_mm_add_ps(gSimd4fEpsilon, vwij))));
+		__m128 exij = _mm_mul_ps(erij, _mm_mul_ps(stiffness, _mm_div_ps(_mm_set1_ps(1.0f), _mm_add_ps(gSimd4fEpsilon, vwij))));
 
 		__m128 exlo = _mm_and_ps(sMaskXY, exij);
 		__m128 exhi = _mm_andnot_ps(sMaskXY, exij);
