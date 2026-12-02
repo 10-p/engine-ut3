@@ -418,7 +418,8 @@ put in the owner's (`probes/wheel-switch`). The step after the ray last met some
 rows are made once more from that contact as it was: each body takes its side where it was on that body (moved and
 turned with it), with the spring's error, the tire's load, values, rim speed, offset and whether it slid as they
 were; nothing is reported (`probes/wheel-ball`, `wheel-edge`; physcall `ride`: a board driven off a car's roof is
-not pushed on by its motor in that step).
+not pushed on by its motor in that step). A wheel whose collision is switched off does the same in that step
+(`probes/wheel-disable`; the game switches a parked hover vehicle's wheels off as it wakes).
 
 **Friction** (physcall `rub`: a body sliding with materials as the engine makes them, on a face, two feet, an
 edge, one ball, two and three balls). In both libraries a patch of two or more points rubs at two of them, each

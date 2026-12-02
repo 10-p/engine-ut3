@@ -358,6 +358,11 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   went from 15,500 to 3 times what is allowed, `skid.*` from 350 to 41, `perch.*` from 29 to 5, `hover.*` from 100
   to 5; 17 lines part more (a standing car's tire reports on twisted ground, the rubbing skid's rest share).
 
+- A wheel whose collision is switched off makes its rows once more from what it stood on, in that step
+  (`probes/wheel-disable`): the Manta and the Nightshade over a factory, whose hover wheels the game switches off as
+  they wake, first part from the reference at frames 73 and 205 where they parted at 58 and 60 (the older scripts:
+  the Manta 49.8 to 55.6 units at worst, the Nightshade 400 to 376).
+
 ## A. The instruments (wrong here, everything after is in doubt)
 
 | | Item | What is known |

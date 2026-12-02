@@ -235,7 +235,11 @@ void NpWheelShape::Step( NxReal Dt )
 		}
 	}
 
-	if( (Flags & NX_SF_DISABLE_COLLISION) || Body->isSleeping() )
+	// (a wheel whose collision is switched off makes its rows once more from what it stood on in the step before, as
+	// a wheel whose ray meets nothing does, and does nothing after: probes/wheel-disable; the game switches a parked
+	// hover vehicle's wheels off as it wakes)
+	const bool bOff = (Flags & NX_SF_DISABLE_COLLISION) != 0;
+	if( Body->isSleeping() || (bOff && !(bLastHit && LastShape)) )
 	{
 		// (a body that wakes has a step without a load on its tires, as in PhysX 2.7)
 		if( !Body->isSleeping() )
@@ -260,7 +264,7 @@ void NpWheelShape::Step( NxReal Dt )
 	// PhysX 2.7, and is not counted as inside the thing; physcall ledge.high.soft, where the body's resting height
 	// puts the wheels' tops at the ledge's height to the last digit and one front wheel was in and one out)
 	const PxReal Hair = 0.001f;
-	const bool bHit = Actor->Scene->Px->raycast( Pose.p + Up * Hair, -Up, Travel + Radius + Hair, Buffer, PxHitFlag::ePOSITION | PxHitFlag::eNORMAL | PxHitFlag::eDISTANCE, FilterData, &Filter ) && Buffer.hasBlock;
+	const bool bHit = !bOff && Actor->Scene->Px->raycast( Pose.p + Up * Hair, -Up, Travel + Radius + Hair, Buffer, PxHitFlag::ePOSITION | PxHitFlag::eNORMAL | PxHitFlag::eDISTANCE, FilterData, &Filter ) && Buffer.hasBlock;
 	NpShape* HitShape = bHit ? (NpShape*)Buffer.block.shape->userData : 0;
 	NpActor* HitActor = HitShape ? HitShape->Actor : 0;
 	// (the wheel under or inside the thing has nothing to stand on)

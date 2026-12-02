@@ -3841,3 +3841,15 @@ pair of front wheels when the skid rubs), `skid.soft.rough.few` (11 to 18), `pai
 the wreck is equal now, 0.677 apart before, and what follows parts by 1.86), `bump.board.equal` (7 to 12) and
 `steep.slope84.high.body` (equal to 2). A wheel's rows are no joint where a body's interactions are counted for sleep
 (with them counted a parked body slept 14 steps early).
+
+## A wheel switched off keeps its rows for a step
+
+The Manta and the Nightshade made over a factory lose their wheels' contact in frame 57, where 2.7.3 pushed the
+Manta up by 23 units a second and the layer gave it gravity alone. What the game does there is switch the hover
+wheels' collision off (`NX_SF_DISABLE_COLLISION`, the flags a trace of the layer's wheels shows from that frame;
+their travel stays 2.9), not set their travel. On 2.7.3 (`probes/wheel-disable`: the hover body of `wheel-lift`
+settled on three wheels, their collision switched off at one step) the body is held in the step of the switch, as by
+a wheel whose ray meets nothing, reports no contact, and falls from the next step (speed 0.00001, then -0.381); the
+layer let it fall at once. A wheel switched off now makes its rows once more from what it stood on in the step
+before, as a wheel whose ray meets nothing does. The Manta's frames 57 to 70 are the reference's to the hundredth of
+a unit (28.48 units up at frame 70 on both, 20.25 before), the Nightshade's 57 to 60 too. No physcall case changes.
