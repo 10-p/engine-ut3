@@ -3787,3 +3787,15 @@ ragdoll still did, by 9 units, until the island's bodies were also taken in the 
 the same to the last digit. physcall is the same but for the six `ride` cases (a body carried on another: nearer
 2.7.3) and 69 ragdoll cases, which the order of the bodies moves after they first part from 2.7.3 at their
 contacts, 36 nearer and 33 further: in what order 2.7.3 solves an island's contacts is not measured.
+
+## The trees and the game's random numbers
+
+On WAR-Torlan the Fury's hover jostle (three draws of `appFrand`, `AUTAirVehicle::TickSpecial`) was another on the
+reference build than on ours from its first frame (frame 86: -121.2, -69.9, -142.9 there, +184.7, -76.6, +1.6
+here). Both are Microsoft's `rand()`: ours had drawn 1,020 numbers from the seed by then; the reference's state
+lies 2,056,178,518 draws from seed 0, and its next jostle 12 draws on (ours 11). On Windows the trees' SpeedTree
+runtime calls the same `rand` and `srand` as the game, one stream for each thread: it seeds it again for every tree
+it grows (`srand(m_nFlareSeed)`, `TreeEngine.cpp`) and draws from it. The port had given SpeedTree a generator of its
+own (`msvcrand.c`); it now draws from the game's stream (`UT3SpeedTreeRand` in `UnUnix.cpp`). The Fury's jostles are
+then the reference's, and the course stays within a unit of it until 10.2 s (it parted at the first frame). The
+deaths and debris scenes of VCTF-Sandstorm do not change.
