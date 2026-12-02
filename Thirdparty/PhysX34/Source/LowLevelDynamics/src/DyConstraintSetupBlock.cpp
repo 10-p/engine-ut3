@@ -216,7 +216,8 @@ PxConstraintAllocator& allocator, PxU32 maxRows)
 		desc.desc->writeBack = desc.writeback;
 	}
 
-	const PxReal erp[4] = { 1.0f, 1.0f, 1.0f, 1.0f};
+	// engine-ut3: see DyConstraintSetup.cpp
+	const PxReal erp[4] = { 0.7f, 0.7f, 0.7f, 0.7f };
 	//OK, now we build all 4 constraints into a single set of rows
 
 	{

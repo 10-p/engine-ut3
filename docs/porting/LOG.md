@@ -3500,3 +3500,201 @@ rather than a spectator); the IO thread is one more, in a pool of eight.
 Not looked at: the waits of `FArchiveAsync::Serialize` and of the IO thread for the pool's decompression are
 `appSleep(0)`, a millisecond in a Windows browser ("No sleep between two asks of an inline read", above): level
 loads there may take longer than here; a phone that encodes textures on three more threads.
+
+## The tow cable: a soft linear limit, and a limit of no size
+
+The owner, on the Goliath: a board that touches it "magnets into the tank and spazzes into it", sometimes dies of
+crushing; at the tow the board "teleports to the attach position" and sits almost inside the tank. The tow is a
+D6 joint from the board's front to a kinematic stand-in for the towing vehicle (moved to the vehicle every tick),
+its three linear motions limited softly (spring 30, damper 6) to their length; holding forward shortens it by 300
+units a second to nothing (`UTHoverBoard.cpp`). A Goliath's tow points are at its treads, inside its hull.
+
+- The layer gave a linear limit with a spring to PhysX 3.4 as its own sprung limit, a force; and a limit of no
+  size it locked. On the 2.7.3 library (`probes/limit-linear.cpp`) the soft linear limit is the angular limits'
+  row (`analysis/physx-layer.md`, "The linear limit of a D6 joint with a spring"), from 0.01 short of the limit,
+  and a limit of no size is no different: the first step of a body 2 beyond a limit of 6 (mass 12.8, 8
+  iterations) leaves it 0.461534 a second towards the limit before the pass after and 0.457245 after, the law's
+  numbers to six digits.
+- physcall `tow` (new: the game's joint, kinematic stand-in, the board's mass and inertia in group 16) before, the
+  Windows library against the layer: the cable shortened to nothing took the board the last 4.46 units within
+  five steps and held it there (2.7.3 still 2.73 away, arriving with its speed, swinging past and settling over
+  three seconds); pulled behind a moving stand-in the board trailed by 6.66 (0.47); against a box of a vehicle's
+  group that holds the stand-in's point half a unit inside its face, the board ended 0.86 to 0.90 inside the box
+  (0.050); against a fixed box it slid along it at 2.4 to 4.1 a second (below 0.07).
+- The layer now runs the soft linear limit as that row (`AddLinearLimitRow`, the pass after in `PostStep`),
+  PhysX's linear axes free; a hard limit stays PhysX 3.4's. physcall after: the free `tow` cases within 0.004 of
+  the library over 240 steps, the board 0.0500 inside the box where 2.7.3 has 0.0499 to 0.0502 (the sideways
+  drift along the face differs by 0.01 to 0.02 a second, the contacts' solver); all 14 soft `linlimit` cases
+  equal to five digits. The 1,872 cases that were there before print byte for byte what they printed.
+- In the game, against the reference build (a phystest script: a Goliath standing as its own driver on the
+  player's team at vCTF-Sandstorm's factory, the player on the board 700 units behind it, the cable fired, forward
+  held for five seconds): on 2.7.3 the board meets the Goliath's side and slides along it to rest at -7869.4
+  -5687.5 71.9, still from 12 s on. Before, the board was taken 31 units further in to -7838.5 -5719.4 78.0, turned
+  37 degrees, and from 11.5 s shook there at 16 to 35 units a second, the sign changing every sample. With the
+  change it rests at -7870.5 -5688.1 72.0, 1.2 units from the reference, still.
+
+## Ragdolls that fell stiff: a joint's error, and hard limits inside the solver
+
+The owner: ragdolls "have springiness, but they fall as if they had immediate rigor mortis". Against the
+reference build (PhysX 2.7.3) on the same script (`phystest/ragdoll.txt`, a feign death standing on
+vCTF-Sandstorm): at rest the layer's right forearm stood 20.6 units off the ground and its hand 22.6, the arm
+folded at the elbow (15 units from the hips), where 2.7.3 has the arm lying straight (1.0 and 0.8 high, 40 and 52
+from the hips).
+
+- The ragdoll as the game makes it (35 bodies, 34 joints, the pairs that do not collide), read out of the layer,
+  is physcall's `ragdoll` case; over the layer it follows the game's own frames. Its joints have hard limits only
+  (cones, hinges with one swing limited and the other and the twist locked, twist ranges), and the animated pose
+  the bodies start from leaves several outside their bounds: a wrist 109 degrees about its locked twist, an elbow
+  at 56 degrees on a limit of 50, a shoulder pad's anchor 0.03 off.
+- physcall `lock` (new: an elbow and a cone of the game's masses started out of bounds): 2.7.3 takes back 0.7 of
+  a joint's error a step, PhysX 3.4 all of it, and 2.7.3's hard angular limit is a row in the tangent of a quarter
+  of the angle, which the layer ran from outside PhysX's solver with PhysX's own limit behind it. Outside the
+  solver the row gave way in a chain (a knee, the body falling onto it, went 30 degrees past its limit where 2.7.3
+  goes 11); PhysX's limit behind it stopped the knee at the limit and threw it back 18 degrees: the stiff fall and
+  the spring.
+- PhysX 3.4 now takes 0.7 of a joint's error for its hard rows and the approach to a hard limit, and a D6 joint's
+  hard angular limits are made as 2.7.3's (`analysis/physx-layer.md`, "A joint's error" and "Changes inside the
+  library"); soft limits stay the layer's rows. physcall: `limit.*.hard`, `upright.cone.hard.*` and the one-axis
+  `lock` cases equal the library to four or five digits; `linlimit.hard.beyond`, `.zero`, `.inside.*` now equal
+  too. What still differs is listed under "Measured and not yet followed" (a body taken back from beyond a hard
+  limit keeps a speed on 2.7.3).
+- Every other physcall case prints what it printed but `stack.jointed.ten`, `.fifty` and `stack.terrain.jointed`
+  (a heavy ball on a ball joint over a foot box): nearer the library while jointed (the ball's speed at the
+  fifth step -0.4250 for 2.7.3's -0.4308, -0.3399 before), the moment the ball rolls off later on as before free.
+- Against the reference build, how far each body is from the hips (the ragdoll's shape) averaged over a window,
+  then over the bodies (`ragdoll.txt`; the reference from itself 0.0 and 1.4): the fall 1.6 and 5.5 units off
+  before, 0.8 and 2.4 now; the fall from a run 0.8 and 1.7 before, 0.8 and 1.2 now. `deaths.txt` (a suicide
+  standing, at a jump's top, a rocket death): 1.5, 2.9, 1.9, 2.4, 1.8, 3.4 before, 0.6, 2.6, 1.1, 1.2, 0.6, 1.2 now.
+  At rest the right forearm and hand lie on the ground (4.6 and 0.4 high, 32 and 40 from the hips).
+- Not changed here: a body sunk into a height field is pushed out with a speed on 2.7.3 and without one on the
+  layer (`depen.*.field`, recorded B4): a ragdoll that falls standing on terrain has its feet popped up on 2.7.3
+  and kept in the ground on the layer for the first frames.
+
+## Bodies of the game's kinds meeting: a first pass against 2.7.3
+
+Asked after the tow: do collisions between things follow the same rules as on retail, a tank against wreck
+debris, a Manta against a Leviathan? physcall `pair` (new: 23 pairs of the game's kinds with the game's masses,
+inertias and dominance groups), `wheelon` (new: a wheel on a body that can move, in each pairing of groups) and
+`ride` (four more pairings), against the Windows 2.7.3 library:
+- Equal: every pair of bodies without wheels (the Goliath's turret, gibs, KActors, a ragdoll's body), and a
+  vehicle passing over a small body its hull clears.
+- The blow between two vehicles is equal; what follows parts (2 to 9 units in four seconds). The hull's rows
+  between two moving bodies are a part of it: switched off for a trial, the parked car's end speed comes 2.5
+  nearer and the hover vehicles' goes farther, so that is not the rule either.
+- A car's corner striking the turret's corner (`pair.car.debris.aside`) throws the turret at 9.1, 1.5 on 2.7.3.
+- A wheel on a body its body dominates does not hold its body up on 2.7.3 (`wheelon.dominating`: free fall from
+  the first step), the layer holds it. Made so for a trial (the wheel ignoring such a body), the board passed a
+  ragdoll's body untouched as on 2.7.3, but `bump.under` (a car's wheel over a box of the board's group, which
+  lifts the car on 2.7.3) went four times farther from the library: no one rule covers both, and the trial was
+  not kept. The layer's tire rows throw a light body under a board's wheel (`pair.board.ragbody`: 240 units in
+  four seconds; 0 on 2.7.3).
+Nothing of this pass is changed in the layer: the cases record where it stands (`analysis/physx-layer.md`,
+"Measured and not yet followed").
+
+## A wheel and the body under it: whose rows they are
+
+The pass on bodies meeting left the wheels' part open: a board's wheel threw a ragdoll's body 240 units where 2.7.3
+leaves it, and where one vehicle met another what followed parted. physcall `wheelrow` (new: a body on one wheel
+pressed into a box or a ball, free with 0.13, 2 or 26 of mass, kinematic or fixed, in each pairing of groups,
+still or sliding at 15, under the wheel or aside of it, either made first; 336 cases) and probes that each vary one
+thing (`probes/wheel-pairs`, `wheel-gap`, `wheel-plane`, `wheel-bounds`, `wheel-static`, `wheel-switch`,
+`wheel-board-ball`, `wheel-pair-cases`) read 2.7.3's rule:
+- A wheel's rows belong to the pair of its body with the body it first stood on. They stay with that body while
+  the two bodies' bounds meet (and for the step after) and the wheel stands on something in every step; what the
+  ray meets meanwhile gives only the place and the normal. A body's bounds are those of all its shapes, a
+  wheel's being the segment of its ray (the library's `getWorldBounds` of a wheel is that segment): with a hull
+  0.1, 0.3 or 0.6 across far above the wheel, the rows left a fixed box for the next one once the wheel was that
+  far past the box's end, plus a step's travel. A step with nothing under the wheel ends the hold; which body was
+  made first, and an older pair the ray never met, change nothing.
+- So a wheel run from the ground onto a body lying there takes that body as ground: the board over a ragdoll's
+  body is pushed back by its round top and the body does not move, whatever their groups; a car's wheel over the
+  board's box is lifted and the box is not pushed (`pair.board.ragbody`, `bump.under`).
+- The stop at the suspension's end acts on what the ray meets: a car's wheel come down on the Goliath's turret
+  pushes it down (`pair.car.debris`).
+- Each row moves the two bodies as the pair's dominance lets it, as a contact does: a wheel's body over the other's
+  group is not held up by it and pushes it away with the whole row (`wheelrow.over`: the box takes 0.770, what the
+  wheel's body takes from a fixed box); one under it is held and moves nothing; a kinematic body above the wheel's
+  group neither holds nor is pushed.
+- A fixed actor in any group but 0 holds no wheel at all (`probes/wheel-static`; the engine leaves fixed actors in
+  0, and `wheelrow` makes its fixed ones so).
+
+physcall `pair` had left the vehicles, the turret, gibs and KActors in group 0; the engine's default is 15
+(PrimitiveComponent's `RBDominanceGroup`), which the cases now use.
+
+The layer had the ray's body as the other, dominance on that body's side only, and the other's motion fixed for
+the step: two equal bodies took 0.734 and 0.865 where 2.7.3 gives each 0.389. Now:
+- `NpWheelShape::Owner`, and two sides (`FSide`): the spring and the tire against the owner, the stop against what
+  the ray meets, each moving the two bodies as the pair's dominance lets it.
+- The other body's motion is seen in the passes as the wheel's body's is where it has rows there (wheels, or a
+  wheel moves it), with what gravity adds in the step, and what holds it is solved beside them: the contacts of
+  every body whose bounds meet a body with wheels are gathered for the next step. Without that a car come down on
+  the turret pushed it into the ground, PhysX 3.4 threw it out, and the case parted by 73.
+- The pass after the integration takes the point as far from each centre of mass as before the step; it took it
+  where the ray had met, on a body that had moved since: one sliding at 15 turned at -0.3 in the step it landed,
+  0 on 2.7.3. Its stop moves the wheel's body alone (moving the other too, the car into the turret parted by 10.9
+  and 7.5 aside).
+
+Against the Windows 2.7.3 library, the largest difference in each case, before and after:
+
+| case | before | after |
+|---|---|---|
+| `pair.board.ragbody` | 240.75 | 0.0004 (equal) |
+| `pair.hover.debris` | 0.30 | 0.0006 (equal) |
+| `pair.car.debris` | 1.25 | 0.68 |
+| `pair.car.debris.aside` | 7.60 | 1.13 |
+| `pair.heavy.car` | 5.06 | 2.72 |
+| `pair.car.heavy` | 2.25 | 1.77 |
+| `pair.car.car`, `.aside` | 0.74, 2.82 | 0.74, 2.82 |
+| `pair.hover.heavy`, `heavy.hover` | 0.079, 0.34 | 0.077, 1.22 |
+| `pair.hover.car` | 25.8 | 27.6 |
+| `bump.under`, `.rise` | 0.22, 0.11 | 0.091, 0.006 |
+| `bump.under.fast`, `.rise` | 0.017, 0.019 | equal |
+| `ride.equal`, `.dominated` | 1.84, 0.89 | 0.079, 0.77 |
+| `ride.over`, `.light` | 6.79, 1.48 | 44.5, 45.8 |
+| `wheelon.equal.light` | 9.54 | 0.75 |
+| `wheelon.dominating`, `board.ragdoll` | 18.5, 19.3 | 11.1, 9.3 |
+| `wheelrow` | 268 of 336 differ | 120 |
+
+Every case of a wheel pressed in still is equal now; what differs is a wheel sliding over a ball (a fixed ball
+too: the ray on a sphere's side and the tire's directions there) and the third step on a box the wheel's body
+dominates, moving at 12 (within 2 %). Of the other cases, the wheels' families come nearer (ledge 27 differing to
+17, steep 11 to 6, hover 65 to 59, sleepcount 1 to none, the largest differences in `ledge`, `steep`, `bump` and
+`pair` a tenth to a twentieth of what they were); two recorded bounds are passed by a little and raised:
+tracks turning on the spot report their hold and slip a few steps apart (`tire.track.spin.wheel`, 2592 for 2292),
+a hover body meeting a slanted ledge slowly parts by 3.29 for 3.14 (`ledge.high.hover.slant.slow.body`, 547 for
+523). `sleepcount.plane.touch.wheel4` is equal now and its record struck.
+
+What the change brings to light or leaves:
+- A body in a lower group sinking into one of a higher (`ride.over`, `wheelon.dominating`): the lower one now falls
+  through as on 2.7.3 (the rider's height equal to the third decimal); PhysX 3.4 then pushes the higher one out of
+  the overlap faster (the car at 20 where 2.7.3 sends it at 2.5). The contacts' part, open.
+- A wheel crossing from one free box onto another it touches while the first sinks away (`probes/wheel-switch`):
+  on 2.7.3 there are steps without rows; the layer stands on the second at once. Two touching free bodies only.
+- Wheels whose body has no other shape that collides (`wheelon.ghost.*`): 2.7.3's stand on nothing fixed. The
+  game's vehicles all have a hull.
+- Vehicles on wheels meeting: the blow is equal, what follows parts (above).
+
+The jointed stacks that moved with the joints' 0.7 (`stack.jointed.ten` and `.fifty`, a light body jointed under a
+heavy one, the heavy one toppling off): the topple follows 2.7.3 as closely as before or more (the heavy ball's
+height at the 30th step 0.013 off, 0.010 before; the light one starts to tip with the library's, a few steps later
+before), and the heavy one lands a step after the library's, which the largest difference counts (3.6 at that
+step). Then the light body is thrown up harder (2.0 where 2.7.3 gives 0.8 on the fifty), as before. A ragdoll's
+chains are of gentler masses than 1 to 50; its runs against the reference came nearer with the 0.7.
+
+Where two vehicles meet, each one's hull rows had the contact as a row of its own, taking the other body as fixed
+at its velocity of the step before. A contact between two bodies whose rows are both in the passes is now one
+row, solved by the body with wheels (of two alike the one made first) for both, each seeing what it gives the
+other: `pair.car.car` 0.74 to 0.54, `.aside` 2.82 to 1.37, `pair.car.heavy` 1.77 to 0.62, `pair.hover.car` 27.6
+to 25.5; `pair.heavy.car` goes from 2.7 to 3.1 (equal within 0.03 for the first 1.8 seconds after the blow, then
+a second knock between the two lands otherwise).
+
+The certificate's courses and world scripts, run on the binary before the rule and on the one with it, judged
+against the reference records of WorkUT3's cache (those of the flying vehicles, the Darkwalker and the Leviathan's
+and Manta's short courses no longer match either binary there, both alike): every course and body is where it was
+but for the Leviathan (81 to 64 units on the short course, 15.8 to 12.6 on WAR-Torlan), the hoverboard (68.9 to
+67.4), and two recorded ones the pass after the step's arm moves: the Manta driven fast onto a platform parts from
+the reference as before, nearer at first, and comes to rest 242 units from it where it was 208 (its record 322.8),
+the Leviathan made into a Viper 26.1 for 25.8 (26.2). The world's debris, stranded props, deaths and swinging
+props are as they were; the carbonfire record was set a hair under its measured 787.33 and is 787.4 now. The tow
+onto a Goliath ends where it did. The ut3 E2E specs that move bodies (bots' deaths, the Scavenger's ball, a pawn's
+fall and walk) pass on the web build.

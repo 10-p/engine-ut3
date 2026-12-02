@@ -222,11 +222,15 @@ public:
 		PxVec3	Local, Normal, OtherVel, Point;
 		PxReal	Gap, Response, Allowed, Gravity, Impulse;
 		/** the other body where the contact moves it too (its inverse mass, its inverse inertia in the world, the point from its centre of mass); 0 where it does not move */
+		NpActor* Other;
 		PxReal	OtherInvMass;
 		PxMat33	OtherInvInertia;
 		PxVec3	OtherArm;
 		/** what a push along the normal and along the surface changes of the other body's velocity there */
 		PxReal	OtherResponse, OtherAlongResponse[2];
+		/** the other body where its rows are in the passes too: both bodies' rows see the contact move it; what the step's forces add to it there */
+		NpActor* OtherSeen;
+		PxVec3	OtherGain;
 		/** where it is on the body's own shape, which patch of contacts it is of (one pair of shapes, one normal), whether the patch rubs here */
 		PxVec3	ShapeLocal;
 		PxU32	Patch;
@@ -244,6 +248,12 @@ public:
 	PxU32				HullRubPass;
 	/** what the wheels stepped so far in this step have changed of the body's velocities: the next wheel counts it in */
 	PxVec3				WheelLinVel, WheelAngVel;
+	/**
+	 * A wheel's rows move the body in this step, or a body with wheels is near it: what it touches is gathered for
+	 * the next step, where the rows that move it are solved beside what holds it, as for a body with wheels (a body
+	 * on the ground is held by the ground while a wheel pushes it, as in PhysX 2.7's one solver).
+	 */
+	bool				bWheelNear;
 
 	NpActor( NpScene* InScene );
 	~NpActor();
@@ -308,24 +318,29 @@ public:
 	PxU32		NumRows;
 
 	/**
-	 * An angular limit's row, as the 2.7.3 library runs one (docs/porting/analysis/physx-layer.md): from a
-	 * distance before the limit the speed towards it is held to what closes a share of the gap, softly when the
-	 * limit has a spring; the row only ever slows the approach, counted over the whole step.
+	 * A limit's row with a spring, as the 2.7.3 library runs one (docs/porting/analysis/physx-layer.md): from a
+	 * distance before the limit the speed towards it is held softly to what closes a share of the gap; the row
+	 * only ever slows the approach, counted over the whole step. A hard limit is PhysX's own row.
 	 */
 	struct FLimitRow
 	{
-		PxVec3	Axis;		// the second body turns about it towards the limit, in the world
+		PxVec3	Axis;		// the second body turns about it towards the limit, in the world; for the linear limit, the second anchor moves along it away from the first
 		PxReal	Relax;		// the share of the way to the target one pass takes
 		PxReal	Target;		// the speed towards the limit the passes aim at
 		PxReal	Applied;	// what the row has changed of that speed in this step: never positive
+		bool	bLinear;	// the linear limit's row: at the two anchors
 	};
-	FLimitRow	LimitRows[3];
+	FLimitRow	LimitRows[4];
 	PxU32		NumLimitRows;
 	/** a slerp drive's rows before a step */
 	void StepSlerp( NxReal Dt );
 	/** the limits' rows before a step: the passes the library makes before it moves the bodies */
 	void StepLimits( NxReal Dt );
 	void AddLimitRow( struct NpRowBody& Body0, struct NpRowBody& Body1, const PxVec3& Pending, const PxVec3& Axis, PxReal Error, PxReal Spring, PxReal Damping, PxU32 Iterations, PxReal Dt );
+	/** the soft linear limit's row: the anchors' distance in the limited axes against the limit */
+	void AddLinearLimitRow( struct NpRowBody& Body0, struct NpRowBody& Body1, PxReal Dt );
+	/** a linear limit with a spring: the layer's row alone holds it (StepLimits) */
+	bool HasSoftLinearLimit() const;
 	/** each body's share in the joint: 0 for the body of the lower dominance group */
 	PxReal		Scale[2];
 };
@@ -384,16 +399,45 @@ public:
 	bool				bStop;
 	PxReal				StopWanted, StopMass, StopImpulse;
 	PxVec3				RowPoint, RowDir, RowNormal, RowAlong, RowAcross;
-	/** the other thing's velocity at the point, and the other thing if it can be pushed */
-	PxVec3				RowOtherVel;
-	PxRigidDynamic*		RowOther;
+	/** the point against the wheel's body's centre of mass: the pass after the step keeps it */
+	PxVec3				RowArm;
+	/**
+	 * The actor the wheel's rows act against: the one it first stood on, kept while the two bodies' bounds meet and
+	 * the wheel stands on something in every step, whatever its ray then meets (PhysX 2.7's pair of the two bodies;
+	 * physcall wheelrow). A wheel run from the ground onto a body lying there treats that body as ground.
+	 */
+	NpActor*			Owner;
+	/** the two bodies' bounds met at the start of the step before: their pair lives a step longer */
+	bool				bOwnerMet;
+	/**
+	 * What a row of the wheel acts against: the actor; whether the row moves the wheel's own body (not where that
+	 * dominates the actor); the actor where the row moves it; the actor where its motion in the passes is seen (it
+	 * has rows of its own there: wheels, or what holds it while it is moved); its velocity at the point; the point
+	 * against its centre of mass; what the step's gravity and forces add to it there.
+	 */
+	struct FSide
+	{
+		NpActor*		Actor;
+		bool			bWheelYields;
+		PxRigidDynamic*	Push;
+		NpActor*		PushActor;
+		NpActor*		Seen;
+		PxVec3			Vel, Arm, Gain;
+	};
+	/**
+	 * The spring's and the tire's rows act against the owner; the stop at the suspension's end against what the
+	 * ray meets (PhysX 2.7: a body run onto from the ground takes no spring, but takes a wheel come down to its
+	 * stop on it; physcall wheelrow, pair).
+	 */
+	FSide				RowSide, StopSide;
+	void MakeSide( FSide& Out, NpActor* Other, const PxVec3& Point, NxReal Dt );
 	NpShape*			RowShape;
 	PxReal				RowDistance;
 	/** the skin widths of the wheel and of what it stands on */
 	PxReal				RowSkins;
 	/** what a unit impulse changes of the row's velocity, the share of the way to the target a pass takes, the target */
 	PxReal				RowResponse, RowRelax, RowTarget;
-	/** what gravity and the frame's forces add to the row's velocity in the step, and the impulse given so far */
+	/** what gravity and the frame's forces add to the row's velocity in the step (to the wheel's body less to the owner), and the impulse given so far */
 	PxReal				RowGravity, RowImpulse;
 	/** the force the suspension gave in the last step it worked: the load of the tire in the next */
 	PxReal				RowLoad;
@@ -510,8 +554,10 @@ public:
 	void ClothsAfterStep();
 	void ClothsEndFrame();
 	std::vector<NpWheelShape*> Wheels;
-	/** the bodies that have wheels, each once, for the step being made */
+	/** the bodies that have wheels and the bodies wheels' rows move, each once, for the step being made */
 	std::vector<NpActor*> WheelActors;
+	/** the bodies wheels' rows move in this step and those near a body with wheels (NpActor::bWheelNear) */
+	std::vector<NpActor*> WheelNear;
 	/** the tire patches' velocities between the solver's passes and the trial pass of a step */
 	std::vector<PxVec3>	WheelKept;
 	std::vector<NpActor*>	ForceActors;
@@ -591,5 +637,7 @@ inline const NpHeightField* Np( const NxHeightField* m )	{ return static_cast<co
 /** The rows of what a wheeled body's hull touched, beside its wheels' rows (NxCompatWheel.cpp). */
 void NpHullRowsSetup( NpActor* Actor, NxReal Dt );
 void NpHullRowsPass( NpActor* Actor, bool bHold, bool bRub );
+/** Marks the bodies whose bounds meet a body's with wheels (NpActor::bWheelNear). */
+void NpMarkNearWheels( NpActor* Wheeled );
 
 #endif

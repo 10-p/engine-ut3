@@ -4198,7 +4198,7 @@ static void RunBump( const char* Name, NxReal PusherMass, NxReal Speed, NxDomina
 	its wheels driven for a second: whether the car takes the push of the small body's wheels.
 -----------------------------------------------------------------------------*/
 
-static void RunRide( const char* Name, NxDominanceGroup CarGroup, NxDominanceGroup RiderGroup, NxReal Torque )
+static void RunRide( const char* Name, NxDominanceGroup CarGroup, NxDominanceGroup RiderGroup, NxReal Torque, NxReal CarMass = 26.0f )
 {
 	const NxReal StepLength = 0.018333f;
 	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 2 );
@@ -4213,7 +4213,7 @@ static void RunRide( const char* Name, NxDominanceGroup CarGroup, NxDominanceGro
 	// the car: a box resting on the ground (no wheels of its own: what moves it here is the rider alone)
 	NxBodyDesc CarBody;
 	CarBody.angularDamping = 0.0f;
-	NxActor* Car = MakeBody( Scene, NxVec3( 0.0f, 0.6f, 0.0f ), 26.0f, NxVec3( 49.0f, 76.0f, 37.0f ), &CarBody, NxVec3( 1.4f, 0.6f, 1.7f ), CarGroup );
+	NxActor* Car = MakeBody( Scene, NxVec3( 0.0f, 0.6f, 0.0f ), CarMass, NxVec3( 49.0f, 76.0f, 37.0f ) * ( CarMass / 26.0f ), &CarBody, NxVec3( 1.4f, 0.6f, 1.7f ), CarGroup );
 	// the rider: a small box on four driven wheels, on the car's roof
 	NxBoxShapeDesc Deck;
 	Deck.dimensions.set( 0.3f, 0.05f, 0.6f );
@@ -4273,6 +4273,11 @@ static void CaseRide()
 {
 	RunRide( "dominated",	15,	16,	20.0f );
 	RunRide( "equal",		15,	15,	20.0f );
+	// (the body under the wheels in a higher group than the rider's, as a ragdoll's (20) under a hoverboard (16); light)
+	RunRide( "over",		20,	16,	20.0f );
+	RunRide( "over.light",	20,	16,	20.0f,	0.5f );
+	RunRide( "equal.light",	15,	15,	20.0f,	0.5f );
+	RunRide( "dominated.light",	15,	16,	20.0f,	0.5f );
 }
 
 static void CaseBump()
@@ -4291,6 +4296,1172 @@ static void CaseBump()
 	// (the box low, under a back wheel, at a towed board's speeds)
 	RunBump( "under",					2.0f,		10.0f,	15,			16,			26.0777f,	false,	true );
 	RunBump( "under.fast",				2.0f,		30.0f,	15,			16,			26.0777f,	false,	true );
+}
+
+/*-----------------------------------------------------------------------------
+	The hoverboard's tow cable as the game makes it (AUTVehicle_Hoverboard::AttachTowCable, InitConstraint with a
+	kinematic stand-in for the towing vehicle, moved to it every tick): a joint from the board's front to a point of
+	the stand-in, its three linear motions limited, softly (spring 30, damper 6), to their distance when made. The
+	board has the game's mass and inertia, in dominance group 16. Holding forward shortens the cable by 6 units a
+	second (300 game units) to nothing.
+	  shrink:	the cable shortened from 6 to nothing, nothing in the way
+	  pull:		the stand-in driven away at 10 a second, the cable kept at 6
+	  slack:	the board let go 2 beyond the cable's length
+	  wall:		the stand-in's point half a unit inside a box (the towing vehicle's hull, as a Goliath's tow points are
+				at its treads), the cable shortened to nothing: where the board comes to rest against the box, and how
+				still. "dyn" makes the box a heavy body of group 15 that the stand-in follows, as the game's vehicle
+-----------------------------------------------------------------------------*/
+
+static void RunTow( const char* Name, int Mode, bool bDynamicWall = false, NxU32 Iterations = 8, NxReal StepLength = 0.018333f )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ), StepLength, 2 );
+	const NxReal Speed = 6.0f;
+	// the towing vehicle's hull, the cable's far end half a unit inside its face (x = 0)
+	NxActor* Wall = NULL;
+	if( Mode == 3 )
+	{
+		NxBoxShapeDesc Box;
+		Box.dimensions.set( 2.0f, 1.0f, 2.0f );
+		NxActorDesc Desc;
+		Desc.shapes.pushBack( &Box );
+		Desc.globalPose.t.set( 2.0f, 0.0f, 0.0f );
+		NxBodyDesc Body;
+		if( bDynamicWall )
+		{
+			Body.mass = 400.0f;
+			Body.massSpaceInertia.set( 500.0f, 700.0f, 500.0f );
+			Body.angularDamping = 0.0f;
+			Body.solverIterationCount = 8;
+			Desc.body = &Body;
+			Desc.density = 0.0f;
+			Desc.dominanceGroup = 15;
+		}
+		Wall = Scene->createActor( Desc );
+	}
+	// the stand-in: a kinematic body without collision at the towing vehicle's place
+	NxActor* Truck;
+	{
+		NxSphereShapeDesc Sphere;
+		Sphere.radius = 1.0f;
+		NxActorDesc Desc;
+		Desc.shapes.pushBack( &Sphere );
+		Desc.flags |= NX_AF_DISABLE_COLLISION;
+		NxBodyDesc Body;
+		Body.flags |= NX_BF_KINEMATIC;
+		Desc.body = &Body;
+		Desc.density = 1.0f;
+		Desc.globalPose.t.set( Mode == 3 ? 2.0f : 0.0f, 0.0f, 0.0f );
+		Truck = Scene->createActor( Desc );
+	}
+	const NxVec3 TruckAnchor = Mode == 3 ? NxVec3( -1.5f, 0.0f, 0.0f ) : NxVec3( 0.0f, 0.0f, 0.0f );
+	// the board: the game's mass and inertia, the cable at its front
+	NxBodyDesc BoardBody;
+	BoardBody.angularDamping = 0.0f;
+	BoardBody.linearDamping = 0.01f;
+	BoardBody.solverIterationCount = Iterations;
+	const NxVec3 BoardAnchor( 0.6f, 0.0f, 0.0f );
+	const NxReal Length = Mode == 2 ? 8.0f : 6.0f;
+	NxActor* Board = MakeBody( Scene, NxVec3( ( Mode == 3 ? 0.5f : 0.0f ) - Length - BoardAnchor.x, 0.0f, 0.0f ), 12.8156f, NxVec3( 6.9861f, 12.3972f, 9.8470f ), &BoardBody,
+		NxVec3( 0.6f, 0.1f, 0.3f ), 16 );
+	NxD6JointDesc Tow;
+	Tow.actor[0] = Board;
+	Tow.actor[1] = Truck;
+	Tow.localAnchor[0] = BoardAnchor;
+	Tow.localAnchor[1] = TruckAnchor;
+	Tow.localAxis[0].set( 1.0f, 0.0f, 0.0f );
+	Tow.localNormal[0].set( 0.0f, 1.0f, 0.0f );
+	Tow.localAxis[1].set( 1.0f, 0.0f, 0.0f );
+	Tow.localNormal[1].set( 0.0f, 1.0f, 0.0f );
+	Tow.xMotion = Tow.yMotion = Tow.zMotion = NX_D6JOINT_MOTION_LIMITED;
+	Tow.twistMotion = Tow.swing1Motion = Tow.swing2Motion = NX_D6JOINT_MOTION_FREE;
+	Tow.linearLimit.value = 6.0f;
+	Tow.linearLimit.spring = 30.0f;
+	Tow.linearLimit.damping = 6.0f;
+	Tow.jointFlags = NX_JF_COLLISION_ENABLED;
+	NxD6Joint* Joint = (NxD6Joint*)Scene->createJoint( Tow );
+	NxReal Limit = 6.0f;
+	NxReal TruckX = Truck->getGlobalPosition().x;
+	for( int s=1; s<=240; s++ )
+	{
+		if( ( Mode == 0 || Mode == 3 ) && s > 10 && Limit > 0.0f )
+		{
+			// (the engine: CurrentTowDistance less the change speed times the frame, SetLinearLimitSize)
+			Limit = NxMath::max( Limit - Speed * StepLength, 0.0f );
+			NxD6JointDesc Desc;
+			Joint->saveToDesc( Desc );
+			Desc.linearLimit.value = Limit;
+			Joint->loadFromDesc( Desc );
+		}
+		if( Mode == 1 && s > 10 )
+		{
+			TruckX += 10.0f * StepLength;
+			NxMat34 Pose = Truck->getGlobalPose();
+			Pose.t.x = TruckX;
+			Truck->moveGlobalPose( Pose );
+		}
+		if( Mode == 3 && bDynamicWall )
+		{
+			// (the stand-in follows the vehicle, as MoveKinActorTransform puts it at the vehicle's place each tick)
+			Truck->moveGlobalPose( Wall->getGlobalPose() );
+		}
+		Step( Scene, StepLength );
+		if( s % 5 == 0 )
+		{
+			const NxVec3 A = Board->getGlobalPose() * BoardAnchor;
+			const NxVec3 B = Truck->getGlobalPose() * TruckAnchor;
+			printf( "tow.%s %d %.4f %.4f %.4f %.4f\n", Name, s, ( A - B ).magnitude(), Board->getLinearVelocity().x, Board->getGlobalPosition().x, Limit );
+			if( Mode == 3 )
+			{
+				// (how far the board's front is inside the box's face, and the box's own place)
+				printf( "tow.%s.inside %d %.4f %.4f %.4f\n", Name, s, Board->getGlobalPosition().x + 0.6f - ( Wall->getGlobalPosition().x - 2.0f ), Wall->getGlobalPosition().x, Board->getLinearVelocity().y );
+			}
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+/*-----------------------------------------------------------------------------
+	A D6 joint's linear limit (probes/limit-linear.cpp): a body held by a joint to the world at the distance its limit
+	allows, hard and soft, started beyond it, moving out from inside it, on a limit of no size, pressed out by a
+	force or hanging under gravity, on one or two limited axes (the others free or locked).
+-----------------------------------------------------------------------------*/
+
+struct FLinLimitCase { const char* Name; NxU32 Iter; NxReal Mass, Spring, Damping, Restitution, Limit, Start, V0, Force; int Axes; NxReal Side; bool bGravity; };
+
+static void RunLinLimit( const FLinLimitCase& C )
+{
+	const NxReal StepLength = 0.018333f;
+	NxScene* Scene = MakeScene( C.bGravity ? NxVec3( 0.0f, -20.8f, 0.0f ) : NxVec3( 0.0f, 0.0f, 0.0f ), StepLength, 2 );
+	NxBodyDesc Body;
+	Body.angularDamping = 0.0f;
+	Body.linearDamping = 0.0f;
+	Body.solverIterationCount = C.Iter;
+	NxActor* Actor = MakeBody( Scene, NxVec3( -C.Start, C.Side, 0.0f ), C.Mass, NxVec3( 1.0f, 1.0f, 1.0f ), &Body, NxVec3( 0.1f, 0.1f, 0.1f ) );
+	NxD6JointDesc D;
+	D.actor[0] = Actor;
+	D.actor[1] = NULL;
+	D.localAxis[0].set( 1.0f, 0.0f, 0.0f );
+	D.localNormal[0].set( 0.0f, 1.0f, 0.0f );
+	D.localAxis[1].set( 1.0f, 0.0f, 0.0f );
+	D.localNormal[1].set( 0.0f, 1.0f, 0.0f );
+	// (Axes: 3 all three limited, 1 x alone with the others free, 2 x and y with z free, 4 x with the others locked)
+	D.xMotion = NX_D6JOINT_MOTION_LIMITED;
+	D.yMotion = C.Axes == 1 ? NX_D6JOINT_MOTION_FREE : C.Axes == 4 ? NX_D6JOINT_MOTION_LOCKED : NX_D6JOINT_MOTION_LIMITED;
+	D.zMotion = ( C.Axes == 1 || C.Axes == 2 ) ? NX_D6JOINT_MOTION_FREE : C.Axes == 4 ? NX_D6JOINT_MOTION_LOCKED : NX_D6JOINT_MOTION_LIMITED;
+	D.swing1Motion = D.swing2Motion = D.twistMotion = NX_D6JOINT_MOTION_FREE;
+	D.linearLimit.value = C.Limit;
+	D.linearLimit.spring = C.Spring;
+	D.linearLimit.damping = C.Damping;
+	D.linearLimit.restitution = C.Restitution;
+	Scene->createJoint( D );
+	Actor->setLinearVelocity( NxVec3( -C.V0, 0.0f, 0.0f ) );
+	for( int s=1; s<=60; s++ )
+	{
+		if( C.Force != 0.0f )
+		{
+			Actor->addForce( NxVec3( -C.Force, 0.0f, 0.0f ) );
+		}
+		Step( Scene, StepLength );
+		if( s <= 20 || s % 5 == 0 )
+		{
+			const NxVec3 P = Actor->getGlobalPosition(), V = Actor->getLinearVelocity();
+			printf( "linlimit.%s %d %.5f %.5f %.5f %.5f %.5f\n", C.Name, s, P.magnitude(), P.x, P.y, V.x, V.y );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseLinLimit()
+{
+	static const FLinLimitCase Cases[] =
+	{
+		//  name				iter	m		k		c		e		limit	start	v0		force	axes	side	gravity
+		{ "soft.beyond",		8,		12.8f,	30,		6,		0,		6,		8,		0,		0,		3,		0,		false },
+		{ "soft.beyond.it1",	1,		12.8f,	30,		6,		0,		6,		8,		0,		0,		3,		0,		false },
+		{ "soft.beyond.light",	8,		1,		30,		6,		0,		6,		8,		0,		0,		3,		0,		false },
+		{ "soft.beyond.stiff",	8,		12.8f,	300,	60,		0,		6,		8,		0,		0,		3,		0,		false },
+		{ "soft.beyond.nodamp",	8,		12.8f,	30,		0,		0,		6,		8,		0,		0,		3,		0,		false },
+		{ "soft.inside.fast",	8,		12.8f,	30,		6,		0,		6,		5,		5,		0,		3,		0,		false },
+		{ "soft.inside.slow",	8,		12.8f,	30,		6,		0,		6,		5.99f,	0.3f,	0,		3,		0,		false },
+		{ "soft.zero",			8,		12.8f,	30,		6,		0,		0,		2,		0,		0,		3,		0,		false },
+		{ "soft.zero.out",		8,		12.8f,	30,		6,		0,		0,		0.0001f, 3,		0,		3,		0,		false },
+		{ "soft.force",			8,		12.8f,	30,		6,		0,		6,		6,		0,		100,	3,		0,		false },
+		{ "soft.hang",			8,		12.8f,	30,		6,		0,		1,		0,		0,		0,		3,		-1,		true },
+		{ "soft.x",				8,		12.8f,	30,		6,		0,		6,		8,		0,		0,		1,		1,		false },
+		{ "soft.xy",			8,		12.8f,	30,		6,		0,		6,		8,		0,		0,		2,		1,		false },
+		{ "soft.xlocked",		8,		12.8f,	30,		6,		0,		6,		8,		0,		0,		4,		0,		false },
+		{ "hard.beyond",		8,		12.8f,	0,		0,		0,		6,		7,		0,		0,		3,		0,		false },
+		{ "hard.inside.fast",	8,		12.8f,	0,		0,		0,		6,		5,		5,		0,		3,		0,		false },
+		{ "hard.inside.slow",	8,		12.8f,	0,		0,		0,		6,		5.99f,	0.3f,	0,		3,		0,		false },
+		{ "hard.bounce",		8,		12.8f,	0,		0,		0.5f,	6,		5,		5,		0,		3,		0,		false },
+		{ "hard.zero",			8,		12.8f,	0,		0,		0,		0,		2,		0,		0,		3,		0,		false },
+		{ "hard.force",			8,		12.8f,	0,		0,		0,		6,		6,		0,		100,	3,		0,		false },
+		{ "hard.hang",			8,		12.8f,	0,		0,		0,		1,		0,		0,		0,		3,		-1,		true },
+		{ "hard.x",				8,		12.8f,	0,		0,		0,		6,		7,		0,		0,		1,		1,		false },
+	};
+	for( unsigned i=0; i<sizeof(Cases)/sizeof(Cases[0]); i++ )
+	{
+		RunLinLimit( Cases[i] );
+	}
+}
+
+static void CaseTow()
+{
+	//		name			mode
+	RunTow( "shrink",		0 );
+	RunTow( "pull",			1 );
+	RunTow( "slack",		2 );
+	RunTow( "wall",			3 );
+	RunTow( "wall.dyn",		3,	true );
+	RunTow( "shrink.it4",	0,	false,	4 );
+	RunTow( "pull.60",		1,	false,	8,	1.0f / 60.0f );
+}
+
+/*-----------------------------------------------------------------------------
+	A ragdoll as the game makes it: the bodies, shapes, joints and pairs that do not collide of the player's
+	character (the Necris Reaper, vCTF-Sandstorm) as the layer was given them when a feign death made the bodies
+	move, read out with the layer's switch for it. Hard angular limits only: cones, hinges (one swing limited, the
+	other and the twist locked) and twist ranges; no drive, no projection. The ground is a flat height field, as the
+	level's terrain under the place. Each named body's height and distance from the hips, as it falls from standing
+	and as it falls pushed (every body given 3 units a second sideways and 1 up, as a shot gives a death).
+-----------------------------------------------------------------------------*/
+
+struct FRagBody { const char* Name; NxReal Pose[7]; NxReal Mass; NxReal Inertia[3]; NxReal CMass[7]; NxReal LinDamp, AngDamp, MaxAng; NxU32 Iterations; NxReal SleepDamp; };
+struct FRagShape { int Body; NxShapeType Type; NxReal Local[7]; NxReal Dims[3]; NxReal Material[3]; int FrictionCombine, RestitutionCombine; };
+struct FRagJoint { int Actor0, Actor1; NxReal Anchor0[3], Axis0[3], Normal0[3], Anchor1[3], Axis1[3], Normal1[3]; int Motion[6]; NxReal Linear[4], Swing1[4], Swing2[4], TwistLow[4], TwistHigh[4]; };
+
+static const FRagBody GRagBodies[] =
+{
+	{ "b_Hips", { 0.0f, 0.0f, 0.8764873f, 0.6959293f, -0.134296f, 0.6759499f, 0.2018382f }, 0.1321058f, { 0.003363979f, 0.003363979f, 0.003363979f }, { 0.01112748f, -0.008662017f, -0.001236248f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+	{ "b_LeftLegUpper", { 0.1011f, -0.0528f, 0.8759503f, 0.7748193f, -0.1186167f, -0.4814296f, -0.3921872f }, 0.08934381f, { 0.0009295295f, 0.003244249f, 0.003244249f }, { 0.18275f, -0.016125f, -0.01075f, 0.3826834f, 0.0f, 0.0f, 0.9238796f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+	{ "b_RightLegUpper", { -0.1012f, 0.0528f, 0.8770244f, -0.5895079f, 0.03480732f, 0.7633038f, 0.2619854f }, 0.08934381f, { 0.0009295295f, 0.003244249f, 0.003244249f }, { 0.18275f, -0.016125f, 0.005375f, 0.3826834f, 0.0f, 0.0f, 0.9238796f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+	{ "b_Spine", { 0.0029f, 0.0046f, 0.9775092f, 0.7059962f, -0.1331688f, 0.6477311f, 0.253535f }, 0.1273467f, { 0.00267599f, 0.003836924f, 0.003836925f }, { 0.03408103f, -0.01985925f, -3.444707e-06f, 0.0f, 0.0f, 0.0004742144f, 0.9999999f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+	{ "b_reaper_cloth_front_01", { 0.1879f, 0.1472f, 0.7987917f, 0.6686077f, -0.209952f, 0.6564015f, 0.2793225f }, 0.00395937f, { 2.27234e-05f, 3.671651e-05f, 2.235713e-05f }, { -0.1328003f, -0.01035483f, 0.01830189f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.02f, 0.01f, 7.0f, 8, 0.2f },
+	{ "b_reaper_cloth_front_05", { 0.0125f, 0.2387f, 0.7997233f, 0.7143041f, -0.05691262f, 0.6868079f, 0.12176f }, 0.003567381f, { 1.888815e-05f, 3.226352e-05f, 1.937609e-05f }, { -0.1328003f, -0.02110483f, -0.008573115f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.02f, 0.01f, 7.0f, 8, 0.2f },
+	{ "b_reaper_cloth_back_01", { -0.0058f, -0.192f, 0.8363425f, 0.7159243f, -0.0224712f, 0.6790756f, 0.1606354f }, 0.003555872f, { 1.799353e-05f, 3.087511e-05f, 1.932574e-05f }, { -0.1134972f, 0.00140195f, 0.01104589f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.02f, 0.01f, 7.0f, 8, 0.2f },
+	{ "b_reaper_cloth_back_04", { -0.1545f, -0.1145f, 0.8371319f, 0.6797391f, -0.1717464f, 0.6419457f, 0.310425f }, 0.003195233f, { 1.271751e-05f, 2.422604e-05f, 1.74323e-05f }, { -0.1134972f, 0.00140195f, -0.01045411f, 0.0f, 2.041066e-07f, 0.0f, 1.0f }, 0.02f, 0.01f, 7.0f, 8, 0.2f },
+	{ "b_LeftLeg", { 0.3384f, 0.0377f, 0.484266f, 0.727878f, -0.2908753f, -0.5576898f, -0.2730701f }, 0.07764323f, { 0.0007619793f, 0.002248055f, 0.002248055f }, { 0.2424776f, 0.007266483f, -0.01673901f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+	{ "b_RightLeg", { -0.1795f, 0.2203f, 0.4484144f, -0.5508438f, 0.2128431f, 0.8068365f, 0.01684934f }, 0.07764323f, { 0.0007619793f, 0.002248055f, 0.002248055f }, { 0.2424776f, 0.007266483f, -0.01673901f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+	{ "b_Spine1", { 0.0178f, 0.0213f, 1.094543f, 0.7211076f, -0.1200577f, 0.6132023f, 0.2992875f }, 0.1393512f, { 0.003219466f, 0.00448615f, 0.00448615f }, { 0.02992712f, -0.002819454f, -3.42449e-06f, 0.0f, 0.0f, 0.0004968939f, 0.9999999f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+	{ "b_reaper_cloth_front_02", { 0.1764f, 0.1274f, 0.5694981f, 0.663868f, -0.2244889f, 0.6623384f, 0.2649379f }, 0.004075098f, { 2.195259e-05f, 3.771084e-05f, 2.516017e-05f }, { -0.1059253f, 0.0003951672f, 0.007551895f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.02f, 0.01f, 7.0f, 8, 0.2f },
+	{ "b_reaper_cloth_front_06", { 0.0009f, 0.2189f, 0.5704297f, 0.7128924f, -0.07248295f, 0.6893005f, 0.1067493f }, 0.004171017f, { 2.40818e-05f, 4.036972e-05f, 2.559361e-05f }, { -0.1059253f, -0.004979833f, -0.008573105f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.02f, 0.01f, 7.0f, 8, 0.2f },
+	{ "b_reaper_cloth_back_02", { -0.0232f, -0.2342f, 0.6142457f, 0.7255363f, -0.01550006f, 0.6618885f, 0.1877774f }, 0.00404443f, { 1.846221e-05f, 4.393357e-05f, 3.285203e-05f }, { -0.1349972f, 0.00140195f, 0.0110459f, 0.0f, 1.83031e-07f, 0.0f, 1.0f }, 0.02f, 0.01f, 7.0f, 8, 0.2f },
+	{ "b_reaper_cloth_back_05", { -0.181f, -0.1519f, 0.615084f, 0.6770986f, -0.1397005f, 0.6473249f, 0.3209232f }, 0.003919971f, { 1.701753e-05f, 4.180145e-05f, 3.174468e-05f }, { -0.1349972f, 0.00140195f, 0.0002958958f, 0.0f, 1.811314e-07f, 0.0f, 1.0f }, 0.02f, 0.01f, 7.0f, 8, 0.2f },
+	{ "b_LeftAnkle", { 0.4379f, -0.019f, 0.02160108f, -0.6243028f, 0.3319788f, 0.6243364f, 0.3320245f }, 0.05250329f, { 0.0008343664f, 0.0004546733f, 0.0008985329f }, { 0.08062501f, -0.0645f, 5.124557e-16f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+	{ "b_RightAnkle", { -0.3666f, 0.1215f, 0.02133632f, 0.6977816f, -0.1144737f, -0.6977777f, -0.1144671f }, 0.05250329f, { 0.0008343664f, 0.0004546733f, 0.0008985329f }, { 0.08062501f, -0.0645f, 5.124557e-16f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+	{ "b_Spine2", { 0.0489f, 0.0488f, 1.230819f, 0.7442249f, -0.1230159f, 0.5698426f, 0.3259996f }, 0.1710529f, { 0.00548028f, 0.00548028f, 0.00548028f }, { 0.102125f, 0.0f, -1.451284e-15f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+	{ "b_reaper_cloth_front_03", { 0.1718f, 0.1162f, 0.3587866f, 0.6608726f, -0.2331595f, 0.6657495f, 0.2562454f }, 0.003648613f, { 1.978747e-05f, 3.52454e-05f, 2.11781e-05f }, { -0.1059253f, 0.0003951652f, 0.01292689f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.02f, 0.01f, 7.0f, 8, 0.2f },
+	{ "b_reaper_cloth_front_07", { -0.0073f, 0.2097f, 0.3597381f, 0.7118826f, -0.08180851f, 0.6906387f, 0.09771755f }, 0.003924793f, { 2.193094e-05f, 3.789419e-05f, 2.344594e-05f }, { -0.1059252f, -0.004979833f, -0.008573106f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.02f, 0.01f, 7.0f, 8, 0.2f },
+	{ "b_reaper_cloth_back_03", { -0.0558f, -0.294f, 0.3588525f, 0.7246486f, 0.009816485f, 0.6383656f, 0.259379f }, 0.004493207f, { 2.313951e-05f, 5.065925e-05f, 3.72753e-05f }, { -0.1349972f, 0.00140195f, 0.0164209f, 0.0f, 1.883052e-07f, 0.0f, 1.0f }, 0.02f, 0.01f, 7.0f, 8, 0.2f },
+	{ "b_reaper_cloth_back_06", { -0.2135f, -0.2117f, 0.3596904f, 0.6893534f, -0.06521921f, 0.6349398f, 0.342622f }, 0.004424586f, { 2.149697e-05f, 4.836318e-05f, 3.693927e-05f }, { -0.1349972f, 0.00140195f, 0.0002958958f, 0.0f, 1.846564e-07f, 0.0f, 1.0f }, 0.02f, 0.01f, 7.0f, 8, 0.2f },
+	{ "b_LeftClav", { 0.1633f, 0.0256f, 1.386784f, -0.1426554f, 0.07134574f, -0.2008569f, 0.9665484f }, 0.04536694f, { 0.0004467497f, 0.0004467497f, 0.0004467497f }, { 0.1292533f, -0.01927949f, -0.03161221f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+	{ "b_Head", { 0.1916f, 0.1445f, 1.55724f, 0.557025f, -0.3627837f, 0.5377758f, 0.5185639f }, 0.04252628f, { 0.0003148331f, 0.0005182916f, 0.0005182916f }, { 0.03996474f, -0.01675441f, -2.382082e-09f, 0.0f, 0.0f, 0.06104859f, 0.9981348f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+	{ "b_RightClav", { 0.0391f, 0.1267f, 1.4091f, 0.3105431f, 0.93f, -0.1361773f, -0.1418407f }, 0.04536694f, { 0.0004467497f, 0.0004467497f, 0.0004467497f }, { 0.1292533f, -0.01927949f, 0.03288779f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+	{ "b_reaper_cloth_front_04", { 0.1708f, 0.1094f, 0.151791f, 0.6442078f, -0.2758835f, 0.6810837f, 0.2121548f }, 0.003896946f, { 2.09999e-05f, 3.906015e-05f, 2.48809e-05f }, { -0.1381753f, 0.01114517f, -0.003198116f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.02f, 0.01f, 7.0f, 8, 0.2f },
+	{ "b_reaper_cloth_front_08", { -0.0141f, 0.2058f, 0.1527731f, 0.7050076f, -0.1281928f, 0.6955513f, 0.05233838f }, 0.003893259f, { 2.051911e-05f, 3.68965e-05f, 2.3972e-05f }, { -0.1328003f, 0.01114517f, 0.007551885f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.02f, 0.01f, 7.0f, 8, 0.2f },
+	{ "b_LeftArm", { 0.3095f, -0.0401f, 1.373826f, 0.3190461f, 0.4409538f, -0.03201075f, 0.8382986f }, 0.03944213f, { 0.0002231474f, 0.0005804417f, 0.0005804417f }, { 0.1988751f, -6.883057e-10f, -6.471574e-08f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+	{ "b_LeftShoulderPad", { 0.3316f, -0.0715f, 1.411457f, 0.137834f, 0.2194057f, -0.1622871f, 0.9521165f }, 0.04822978f, { 0.0006175119f, 0.0004391781f, 0.0008261169f }, { 0.1219435f, -0.01073813f, -0.008666753f, 0.03708913f, 0.1222376f, 0.04144494f, 0.9909413f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+	{ "b_RightArm", { -0.0842f, 0.2258f, 1.437915f, 0.4797151f, 0.76894f, -0.3487417f, 0.2387136f }, 0.03400427f, { 0.0001923823f, 0.0003683477f, 0.0003683477f }, { 0.215f, -8.009376e-10f, -7.048249e-08f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+	{ "b_RightShoulderPad", { -0.0924f, 0.2287f, 1.489791f, 0.861811f, -0.4878509f, 0.05399311f, 0.1279379f }, 0.02422682f, { 0.0001189995f, 0.0001841963f, 0.0002453901f }, { -0.11825f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+	{ "b_LeftForeArm", { 0.4898f, 0.0273f, 1.148899f, 0.5007115f, 0.2133515f, 0.4047561f, 0.7348073f }, 0.04516921f, { 0.0002931858f, 0.0007322101f, 0.0007322101f }, { 0.166625f, -3.484078e-09f, 1.297519e-08f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+	{ "b_RightForeArm", { -0.2102f, 0.3949f, 1.230166f, 0.906306f, -0.002112255f, 0.01892464f, 0.4221928f }, 0.04516921f, { 0.0002931858f, 0.0007322101f, 0.0007322101f }, { 0.166625f, -3.484078e-09f, 1.297519e-08f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+	{ "b_LeftHand", { 0.663f, 0.2682f, 1.17624f, -0.5793309f, -0.4391245f, 0.3370972f, 0.5982565f }, 0.02016456f, { 9.658079e-05f, 9.658079e-05f, 9.658079e-05f }, { 0.07907286f, -0.004024566f, -2.695763e-05f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+	{ "b_RightHand", { 0.0875f, 0.3986f, 1.240915f, 0.007823023f, -0.0001397365f, 0.01344725f, 0.9998789f }, 0.02016455f, { 9.658074e-05f, 9.658074e-05f, 9.658074e-05f }, { 0.07907289f, -0.004017923f, 2.518916e-05f, 0.0f, 0.0f, 0.0f, 1.0f }, 0.01f, 2.0f, 7.0f, 8, 0.2f },
+};
+static const FRagShape GRagShapes[] =
+{
+	{ 0, NX_SHAPE_SPHERE, { 0.01112748f, -0.008662017f, -0.001236248f, 0.0f, 0.0f, 0.0f, 1.0f }, { 0.2523107f, 0.0f, 0.0f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 1, NX_SHAPE_CAPSULE, { 0.18275f, -0.016125f, -0.01075f, -0.5f, 0.5f, 0.5f, 0.5f }, { 0.1442495f, 0.3225f, 0.0f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 2, NX_SHAPE_CAPSULE, { 0.18275f, -0.016125f, 0.005375f, -0.5f, 0.5f, 0.5f, 0.5f }, { 0.1442495f, 0.3225f, 0.0f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 3, NX_SHAPE_CAPSULE, { 0.03408103f, -0.01985925f, -3.444707e-06f, -3.660469e-10f, 3.656999e-10f, -0.7067714f, 0.707442f }, { 0.2050045f, 0.07525007f, 0.0f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 4, NX_SHAPE_BOX, { -0.1328003f, -0.01035483f, 0.01830189f, -0.5000001f, 0.5000001f, 0.4999999f, -0.4999999f }, { 0.05629113f, 0.1185274f, 0.1173508f }, { 0.1f, 0.1f, 0.3f }, 2, 3 },
+	{ 5, NX_SHAPE_BOX, { -0.1328003f, -0.02110483f, -0.008573115f, -0.5000001f, 0.5000001f, 0.4999999f, -0.4999999f }, { 0.05023102f, 0.1155893f, 0.1173509f }, { 0.1f, 0.1f, 0.3f }, 2, 3 },
+	{ 6, NX_SHAPE_BOX, { -0.1134972f, 0.00140195f, 0.01104589f, 0.4999999f, -0.4999999f, -0.5000001f, 0.5000001f }, { 0.05213817f, 0.1116347f, 0.1165601f }, { 0.1f, 0.1f, 0.3f }, 2, 3 },
+	{ 7, NX_SHAPE_BOX, { -0.1134972f, 0.00140195f, -0.01045411f, 0.4999999f, -0.4999999f, -0.5000001f, 0.5000001f }, { 0.05273432f, 0.09570549f, 0.1165601f }, { 0.1f, 0.1f, 0.3f }, 2, 3 },
+	{ 8, NX_SHAPE_CAPSULE, { 0.2424776f, 0.007266483f, -0.01673901f, 9.200203e-09f, -9.200205e-09f, -0.7071068f, 0.7071067f }, { 0.1400989f, 0.2569807f, 0.0f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 9, NX_SHAPE_CAPSULE, { 0.2424776f, 0.007266483f, -0.01673901f, 9.200203e-09f, -9.200205e-09f, -0.7071068f, 0.7071067f }, { 0.1400989f, 0.2569807f, 0.0f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 10, NX_SHAPE_CAPSULE, { 0.02992711f, -0.002819454f, -3.42449e-06f, -3.807715e-09f, 3.803933e-09f, -0.7067553f, 0.707458f }, { 0.214957f, 0.06777859f, 0.0f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 11, NX_SHAPE_BOX, { -0.1059253f, 0.0003951672f, 0.007551895f, -0.5000001f, 0.5000001f, 0.4999999f, -0.4999999f }, { 0.05882808f, 0.1126956f, 0.1227258f }, { 0.1f, 0.1f, 0.3f }, 2, 3 },
+	{ 12, NX_SHAPE_BOX, { -0.1059253f, -0.004979833f, -0.008573105f, -0.5000001f, 0.5000001f, 0.4999999f, -0.4999999f }, { 0.05784941f, 0.1182127f, 0.1227258f }, { 0.1f, 0.1f, 0.3f }, 2, 3 },
+	{ 13, NX_SHAPE_BOX, { -0.1349972f, 0.00140195f, 0.0110459f, 0.4999999f, -0.4999999f, -0.5000001f, 0.5000001f }, { 0.05231967f, 0.1046766f, 0.1470748f }, { 0.1f, 0.1f, 0.3f }, 2, 3 },
+	{ 14, NX_SHAPE_BOX, { -0.1349972f, 0.00140195f, 0.0002958958f, 0.4999999f, -0.4999999f, -0.5000001f, 0.5000001f }, { 0.05160984f, 0.1017848f, 0.1470748f }, { 0.1f, 0.1f, 0.3f }, 2, 3 },
+	{ 15, NX_SHAPE_BOX, { 0.08062501f, -0.0645f, 5.124557e-16f, 0.0f, 0.0f, 0.0f, 1.0f }, { 0.12175f, 0.191098f, 0.105625f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 16, NX_SHAPE_BOX, { 0.08062501f, -0.0645f, 5.124557e-16f, 0.0f, 0.0f, 0.0f, 1.0f }, { 0.12175f, 0.191098f, 0.105625f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 17, NX_SHAPE_SPHERE, { 0.102125f, 0.0f, -1.451284e-15f, 0.0f, 0.0f, 0.0f, 1.0f }, { 0.2830129f, 0.0f, 0.0f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 18, NX_SHAPE_BOX, { -0.1059253f, 0.0003951652f, 0.01292689f, -0.5000001f, 0.5000001f, 0.4999999f, -0.4999999f }, { 0.04849378f, 0.1179755f, 0.1227258f }, { 0.1f, 0.1f, 0.3f }, 2, 3 },
+	{ 19, NX_SHAPE_BOX, { -0.1059252f, -0.004979833f, -0.008573106f, -0.5000001f, 0.5000001f, 0.4999999f, -0.4999999f }, { 0.05347687f, 0.1179136f, 0.1227258f }, { 0.1f, 0.1f, 0.3f }, 2, 3 },
+	{ 20, NX_SHAPE_BOX, { -0.1349972f, 0.00140195f, 0.0164209f, 0.4999999f, -0.4999999f, -0.5000001f, 0.5000001f }, { 0.05706811f, 0.1104214f, 0.1470748f }, { 0.1f, 0.1f, 0.3f }, 2, 3 },
+	{ 21, NX_SHAPE_BOX, { -0.1349972f, 0.00140195f, 0.0002958958f, 0.4999999f, -0.4999999f, -0.5000001f, 0.5000001f }, { 0.0584373f, 0.105644f, 0.1470748f }, { 0.1f, 0.1f, 0.3f }, 2, 3 },
+	{ 22, NX_SHAPE_SPHERE, { 0.1292533f, -0.01927949f, -0.03161221f, 0.0f, 0.0f, 0.0f, 1.0f }, { 0.1569034f, 0.0f, 0.0f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 23, NX_SHAPE_CAPSULE, { 0.03996474f, -0.01675441f, -2.382082e-09f, -0.5295916f, 0.4685431f, 0.5295917f, 0.4685431f }, { 0.121682f, 0.07574587f, 0.0f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 24, NX_SHAPE_SPHERE, { 0.1292533f, -0.01927949f, 0.03288779f, 0.0f, 0.0f, 0.0f, 1.0f }, { 0.1569034f, 0.0f, 0.0f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 25, NX_SHAPE_BOX, { -0.1381753f, 0.01114517f, -0.003198116f, -0.5000001f, 0.5000001f, 0.4999999f, -0.4999999f }, { 0.05123847f, 0.116366f, 0.1285643f }, { 0.1f, 0.1f, 0.3f }, 2, 3 },
+	{ 26, NX_SHAPE_BOX, { -0.1328003f, 0.01114517f, 0.007551885f, -0.5000001f, 0.5000001f, 0.4999999f, -0.4999999f }, { 0.05409303f, 0.113513f, 0.1246831f }, { 0.1f, 0.1f, 0.3f }, 2, 3 },
+	{ 27, NX_SHAPE_CAPSULE, { 0.1988751f, -6.883057e-10f, -6.471574e-08f, -0.5000001f, -0.5f, -0.5f, 0.5000001f }, { 0.1063728f, 0.1649445f, 0.0f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 28, NX_SHAPE_BOX, { 0.1159076f, 0.07013477f, -0.002592716f, -0.2321665f, 0.1030949f, -0.01725218f, 0.9670432f }, { 0.1386721f, 0.1269631f, 0.06050064f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 28, NX_SHAPE_BOX, { 0.1276368f, -0.08702078f, -0.01439604f, 0.3309511f, 0.1168124f, 0.05824053f, 0.934577f }, { 0.1455678f, 0.1247913f, 0.06216619f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 29, NX_SHAPE_CAPSULE, { 0.215f, -8.009376e-10f, -7.048249e-08f, -0.5000001f, -0.5f, -0.5f, 0.5000001f }, { 0.1063728f, 0.09716265f, 0.0f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 30, NX_SHAPE_BOX, { -0.11825f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f }, { 0.1386721f, 0.105625f, 0.05982502f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 31, NX_SHAPE_CAPSULE, { 0.166625f, -3.484078e-09f, 1.297519e-08f, 0.5f, 0.5f, 0.5f, -0.5f }, { 0.1139371f, 0.1665616f, 0.0f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 32, NX_SHAPE_CAPSULE, { 0.166625f, -3.484078e-09f, 1.297519e-08f, 0.5f, 0.5f, 0.5f, -0.5f }, { 0.1139371f, 0.1665616f, 0.0f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 33, NX_SHAPE_SPHERE, { 0.07907286f, -0.004024566f, -2.695763e-05f, 0.0f, 0.0f, 0.0f, 1.0f }, { 0.1094261f, 0.0f, 0.0f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+	{ 34, NX_SHAPE_SPHERE, { 0.07907289f, -0.004017923f, 2.518916e-05f, 0.0f, 0.0f, 0.0f, 1.0f }, { 0.1094261f, 0.0f, 0.0f }, { 1.2f, 1.2f, 0.3f }, 2, 3 },
+};
+static const FRagJoint GRagJoints[] =
+{
+	{ 0, 1, { 7.256418e-14f, -2.154236e-07f, 0.1141059f }, { -0.9161018f, -0.3789953f, 0.1308438f }, { -0.3844367f, 0.9229719f, -0.01819854f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.3490658f, 0.0f, 0.0f, 0.0f }, { 1.047198f, 0.0f, 0.0f, 0.0f }, { -0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f } },
+	{ 1, 8, { 0.4668008f, 1.461774e-07f, -1.042855e-07f }, { 0.4718892f, 0.8816579f, -2.79055e-07f }, { -0.8816579f, 0.4718892f, 1.60875e-07f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 0, 1, 0 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.8726646f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f } },
+	{ 8, 15, { 0.4766209f, -8.21474e-08f, 1.240268e-08f }, { 0.9781666f, -0.1738506f, 0.1138682f }, { 0.1685965f, 0.9841869f, 0.05432649f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { -0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f } },
+	{ 0, 2, { 5.056578e-14f, 1.182903e-07f, -0.1141059f }, { -0.8947266f, -0.42678f, -0.1316185f }, { -0.4318548f, 0.901872f, 0.01132818f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.3490658f, 0.0f, 0.0f, 0.0f }, { 1.047198f, 0.0f, 0.0f, 0.0f }, { -0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f } },
+	{ 2, 9, { 0.4668007f, 8.895423e-08f, 8.778992e-09f }, { 0.4564307f, 0.8897589f, -6.198076e-09f }, { -0.8897589f, 0.4564307f, 1.163004e-08f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 0, 1, 0 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.8726646f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f } },
+	{ 9, 16, { 0.476621f, 7.561341e-08f, 1.99007e-08f }, { 0.9781667f, -0.1738503f, -0.1138685f }, { 0.1685961f, 0.9841869f, -0.05432636f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { -0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f } },
+	{ 0, 3, { 0.101067f, 0.004593578f, 1.274057e-08f }, { 0.9999997f, -0.0007950504f, -2.81129e-09f }, { 0.0007950504f, 0.9999997f, 4.291542e-06f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.2617994f, 0.0f, 0.0f, 0.0f }, { 0.2617994f, 0.0f, 0.0f, 0.0f }, { -0.2617994f, 0.0f, 0.0f, 0.0f }, { 0.2617994f, 0.0f, 0.0f, 0.0f } },
+	{ 3, 10, { 0.1191429f, 0.0001130015f, -1.232947e-10f }, { 0.9961947f, 0.08715572f, -2.369902e-07f }, { -0.08715572f, 0.9961947f, -4.447204e-08f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.2617994f, 0.0f, 0.0f, 0.0f }, { 0.2617994f, 0.0f, 0.0f, 0.0f }, { -0.2617994f, 0.0f, 0.0f, 0.0f }, { 0.2617994f, 0.0f, 0.0f, 0.0f } },
+	{ 10, 17, { 0.1424716f, 0.000141589f, -1.533636e-09f }, { 0.9961947f, -0.08715571f, -2.064286e-08f }, { 0.08715571f, 0.9961947f, 2.1535e-12f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.2617994f, 0.0f, 0.0f, 0.0f }, { 0.2617994f, 0.0f, 0.0f, 0.0f }, { -0.2617994f, 0.0f, 0.0f, 0.0f }, { 0.2617994f, 0.0f, 0.0f, 0.0f } },
+	{ 17, 22, { 0.1770714f, 0.007917784f, 0.08085251f }, { 0.0f, -1.744396e-06f, 1.0f }, { 0.0007962305f, -0.9999996f, -1.744396e-06f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 0 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.1745329f, 0.0f, 0.0f, 0.0f }, { 0.1745329f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f } },
+	{ 22, 27, { 0.1607553f, -7.244686e-07f, -5.777537e-08f }, { 0.7278731f, -0.01952505f, -0.6854339f }, { -0.01707906f, 0.9987682f, -0.04658711f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.6981317f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { -0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f } },
+	{ 27, 31, { 0.2960623f, 1.84331e-09f, 2.649217e-08f }, { 0.4798966f, 0.877325f, -2.575326e-08f }, { -0.877325f, 0.4798966f, 3.915914e-08f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 0, 1, 0 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.8726646f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f } },
+	{ 31, 33, { 0.2978754f, -2.533e-08f, -1.189829e-07f }, { 0.9230132f, -0.1200046f, -0.3655758f }, { 0.3626983f, -0.0457952f, 0.9307807f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 0 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.3490658f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f } },
+	{ 22, 28, { 0.1694159f, -0.01737273f, 0.04874565f }, { 0.8683472f, -0.01653152f, -0.4956811f }, { -0.02410927f, 0.9968557f, -0.07548151f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { -0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f } },
+	{ 17, 23, { 0.3695676f, -0.03397848f, -2.217945e-07f }, { 0.9913405f, 0.131317f, -7.345764e-07f }, { -0.131317f, 0.9913405f, 3.794633e-07f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { -1.22173f, 0.0f, 0.0f, 0.0f }, { 1.22173f, 0.0f, 0.0f, 0.0f } },
+	{ 17, 24, { 0.1770713f, 0.007917336f, -0.08085245f }, { 0.0f, -2.817338e-06f, -1.0f }, { 0.0007959921f, -0.9999996f, 2.817338e-06f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 0 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.1745329f, 0.0f, 0.0f, 0.0f }, { 0.1745329f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f } },
+	{ 24, 29, { 0.1607553f, -8.57004e-09f, -2.123735e-07f }, { 0.7513536f, -0.01791775f, 0.6596565f }, { -0.01708332f, 0.9987682f, 0.04658681f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.6981317f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { -0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f } },
+	{ 29, 32, { 0.2960624f, -5.473216e-09f, -1.111219e-07f }, { 0.4951349f, 0.8688161f, -1.468642e-07f }, { -0.8688161f, 0.4951349f, 5.836586e-08f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 0, 1, 0 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.8726646f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f } },
+	{ 32, 34, { 0.2978754f, -5.43757e-08f, 9.871575e-08f }, { 0.923013f, -0.1200048f, 0.3655759f }, { 0.3626984f, -0.04579496f, -0.9307806f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 0 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.3490658f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f } },
+	{ 24, 30, { 0.1694077f, -0.0173723f, -0.04874494f }, { -0.8683459f, 0.01652704f, -0.4956834f }, { 0.02411296f, -0.9968557f, -0.07547855f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { -0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f } },
+	{ 0, 4, { -0.05523679f, -0.22407f, 0.09893794f }, { 0.9999999f, -1.403656e-06f, 1.541523e-06f }, { 1.714448e-06f, 0.9743701f, -0.2249508f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 1.570796f, 0.0f, 0.0f, 0.0f }, { -0.7853982f, 0.0f, 0.0f, 0.0f }, { 0.7853982f, 0.0f, 0.0f, 0.0f } },
+	{ 4, 11, { -0.2304371f, 0.0f, -7.688999e-08f }, { 0.9990483f, 0.0436196f, -9.493954e-08f }, { -0.04361961f, 0.9990482f, -3.400332e-06f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 1.570796f, 0.0f, 0.0f, 0.0f }, { -0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f } },
+	{ 11, 18, { -0.2110571f, 4.1008e-08f, -8.201599e-08f }, { 0.9996574f, 0.02617728f, -1.259423e-09f }, { -0.02617729f, 0.9996573f, -4.211229e-07f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 1.570796f, 0.0f, 0.0f, 0.0f }, { -0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f } },
+	{ 18, 25, { -0.2071108f, -6.1512e-08f, 1.5378e-08f }, { 0.9914449f, 0.1305264f, -9.048324e-07f }, { -0.1305264f, 0.9914448f, -1.593398e-08f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 1.570796f, 0.0f, 0.0f, 0.0f }, { -0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f } },
+	{ 0, 5, { -0.05523662f, -0.2240695f, -0.09894367f }, { 0.9999999f, -1.130863e-06f, -1.450841e-06f }, { 1.428246e-06f, 0.9743701f, 0.2249507f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 1.570796f, 0.0f, 0.0f, 0.0f }, { -0.7853982f, 0.0f, 0.0f, 0.0f }, { 0.7853982f, 0.0f, 0.0f, 0.0f } },
+	{ 5, 12, { -0.2304371f, -1.0252e-07f, -5.946159e-07f }, { 0.9990482f, 0.04362012f, 5.903786e-08f }, { -0.04362012f, 0.9990482f, -3.358553e-06f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 1.570796f, 0.0f, 0.0f, 0.0f }, { -0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f } },
+	{ 12, 19, { -0.211057f, 2.0504e-08f, -5.126e-08f }, { 0.9996572f, 0.02617723f, -8.62363e-08f }, { -0.02617723f, 0.9996574f, -5.49191e-07f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 1.570796f, 0.0f, 0.0f, 0.0f }, { -0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f } },
+	{ 19, 26, { -0.2071109f, -2.0504e-08f, -2.563e-08f }, { 0.991445f, 0.1305264f, -8.970433e-07f }, { -0.1305264f, 0.9914448f, -1.206261e-08f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 1.570796f, 0.0f, 0.0f, 0.0f }, { -0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f } },
+	{ 0, 6, { -0.05673834f, 0.1681148f, 0.08385066f }, { 0.9945217f, -0.1020521f, -0.02262262f }, { 0.1045295f, 0.9709476f, 0.2152542f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 1.570796f, 0.0f, 0.0f, 0.0f }, { -0.7853982f, 0.0f, 0.0f, 0.0f }, { 0.7853982f, 0.0f, 0.0f, 0.0f } },
+	{ 6, 13, { -0.2267329f, 0.0f, 8.201599e-08f }, { 0.9980211f, -0.05230415f, 0.03489927f }, { 0.0532304f, 0.9982394f, -0.02616099f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 1.570796f, 0.0f, 0.0f, 0.0f }, { -0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f } },
+	{ 13, 20, { -0.2643083f, 0.0f, -6.407499e-09f }, { 0.9899288f, -0.1391253f, 0.02617682f }, { 0.1406422f, 0.9876018f, -0.06973254f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 1.570796f, 0.0f, 0.0f, 0.0f }, { -0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f } },
+	{ 0, 7, { -0.05673801f, 0.1681152f, -0.08384954f }, { 0.9945217f, -0.1020521f, 0.02262259f }, { 0.1045295f, 0.9709476f, -0.2152542f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 1.570796f, 0.0f, 0.0f, 0.0f }, { -0.7853982f, 0.0f, 0.0f, 0.0f }, { 0.7853982f, 0.0f, 0.0f, 0.0f } },
+	{ 7, 14, { -0.2267328f, 2.173424e-06f, -9.334445e-06f }, { 0.9980212f, -0.05230357f, -0.03489945f }, { 0.05322982f, 0.9982394f, 0.02616084f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 1.570796f, 0.0f, 0.0f, 0.0f }, { -0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f } },
+	{ 14, 21, { -0.2643084f, -2.0504e-07f, 1.949161e-06f }, { 0.9899287f, -0.139126f, -0.02617687f }, { 0.1406428f, 0.9876018f, 0.06973264f }, { 0.0f, 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { 0, 0, 0, 1, 1, 1 }, { 0.0f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f }, { 1.570796f, 0.0f, 0.0f, 0.0f }, { -0.5235988f, 0.0f, 0.0f, 0.0f }, { 0.5235988f, 0.0f, 0.0f, 0.0f } },
+};
+// the pairs of bodies that do not collide
+static const unsigned char GRagApart[][2] =
+{
+	{ 0, 1 }, { 0, 2 }, { 0, 3 }, { 0, 4 }, { 0, 5 }, { 0, 6 }, { 0, 7 }, { 0, 10 }, { 0, 17 }, { 0, 28 }, { 0, 30 }, { 1, 2 },
+	{ 1, 3 }, { 1, 8 }, { 1, 10 }, { 1, 28 }, { 1, 30 }, { 2, 3 }, { 2, 9 }, { 2, 10 }, { 2, 28 }, { 2, 30 }, { 3, 10 }, { 3, 17 },
+	{ 3, 28 }, { 3, 30 }, { 4, 11 }, { 4, 28 }, { 4, 30 }, { 5, 12 }, { 5, 28 }, { 5, 30 }, { 6, 13 }, { 6, 28 }, { 6, 30 }, { 7, 14 },
+	{ 7, 28 }, { 7, 30 }, { 8, 15 }, { 8, 28 }, { 8, 30 }, { 9, 16 }, { 9, 28 }, { 9, 30 }, { 10, 17 }, { 10, 22 }, { 10, 24 }, { 10, 28 },
+	{ 10, 30 }, { 11, 18 }, { 11, 28 }, { 11, 30 }, { 12, 19 }, { 12, 28 }, { 12, 30 }, { 13, 20 }, { 13, 28 }, { 13, 30 }, { 14, 21 }, { 14, 28 },
+	{ 14, 30 }, { 15, 28 }, { 15, 30 }, { 16, 28 }, { 16, 30 }, { 17, 22 }, { 17, 23 }, { 17, 24 }, { 17, 27 }, { 17, 28 }, { 17, 29 }, { 17, 30 },
+	{ 18, 25 }, { 18, 28 }, { 18, 30 }, { 19, 26 }, { 19, 28 }, { 19, 30 }, { 20, 28 }, { 20, 30 }, { 21, 28 }, { 21, 30 }, { 22, 27 }, { 22, 28 },
+	{ 22, 30 }, { 23, 28 }, { 23, 30 }, { 24, 28 }, { 24, 29 }, { 24, 30 }, { 25, 28 }, { 25, 30 }, { 26, 28 }, { 26, 30 }, { 27, 28 }, { 27, 30 },
+	{ 27, 31 }, { 28, 29 }, { 28, 30 }, { 28, 31 }, { 28, 32 }, { 28, 33 }, { 28, 34 }, { 29, 30 }, { 29, 32 }, { 30, 31 }, { 30, 32 }, { 30, 33 },
+	{ 30, 34 }, { 31, 33 }, { 32, 34 },
+};
+
+static NxMat34 RagPose( const NxReal* P )
+{
+	NxQuat Q;
+	Q.setXYZW( P[3], P[4], P[5], P[6] );
+	Q.normalize();
+	return NxMat34( NxMat33( Q ), NxVec3( P[0], P[1], P[2] ) );
+}
+
+static void RagLimit( NxJointLimitSoftDesc& Out, const NxReal* L )
+{
+	Out.value = L[0];
+	Out.restitution = L[1];
+	Out.spring = L[2];
+	Out.damping = L[3];
+}
+
+static void RunRagdoll( const char* Name, const NxVec3& Push, int Ground = 0, bool bHipsOnly = false )
+{
+	const NxReal StepLength = 0.01833333f;
+	NxScene* Scene = MakeScene( Ground == 3 ? NxVec3( 0.0f, 0.0f, 0.0f ) : NxVec3( 0.0f, 0.0f, -20.8f ), StepLength, 2 );
+	NxMaterial* Default = Scene->getMaterialFromIndex( 0 );
+	Default->setStaticFriction( 0.7f );
+	Default->setDynamicFriction( 0.7f );
+	Default->setRestitution( 0.3f );
+	if( Ground == 1 )
+	{
+		// (a plane)
+		NxPlaneShapeDesc Plane;
+		Plane.normal.set( 0.0f, 0.0f, 1.0f );
+		Plane.d = -0.04f;
+		NxActorDesc Desc;
+		Desc.shapes.pushBack( &Plane );
+		Scene->createActor( Desc );
+	}
+	else if( Ground == 2 )
+	{
+		// (a triangle mesh, as a level's own geometry: two triangles)
+		static NxTriangleMesh* Mesh = NULL;
+		if( !Mesh )
+		{
+			COOKING(NxInitCooking)( NULL, &GOutput );
+			static const NxVec3 Points[] = { NxVec3( -4.0f, -4.0f, -0.04f ), NxVec3( 4.0f, -4.0f, -0.04f ), NxVec3( 4.0f, 4.0f, -0.04f ), NxVec3( -4.0f, 4.0f, -0.04f ) };
+			static const NxU32 Tris[] = { 0, 1, 2,  0, 2, 3 };
+			NxTriangleMeshDesc MeshDesc;
+			MeshDesc.numVertices = 4;
+			MeshDesc.numTriangles = 2;
+			MeshDesc.pointStrideBytes = sizeof(NxVec3);
+			MeshDesc.triangleStrideBytes = 3 * sizeof(NxU32);
+			MeshDesc.points = Points;
+			MeshDesc.triangles = Tris;
+			FMemoryStream MeshData;
+			if( !COOKING(NxCookTriangleMesh)( MeshDesc, MeshData ) )
+			{
+				fprintf( stderr, "the ground did not cook\n" );
+				exit( 2 );
+			}
+			Mesh = GSdk->createTriangleMesh( MeshData );
+		}
+		NxTriangleMeshShapeDesc Shape;
+		Shape.meshData = Mesh;
+		NxActorDesc Desc;
+		Desc.shapes.pushBack( &Shape );
+		Scene->createActor( Desc );
+	}
+	else if( Ground == 0 )
+	{
+		// (the level's terrain: a flat height field under the place, its height axis turned to the world's z)
+		static NxHeightField* Field = NULL;
+		if( !Field )
+		{
+			static NxHeightFieldSample Samples[17 * 17];
+			memset( Samples, 0, sizeof(Samples) );
+			for( int i=0; i<17*17; i++ )
+			{
+				Samples[i].tessFlag = NX_HF_0TH_VERTEX_SHARED;
+			}
+			NxHeightFieldDesc Desc;
+			Desc.nbColumns = 17;
+			Desc.nbRows = 17;
+			Desc.samples = Samples;
+			Desc.sampleStride = sizeof(NxU32);
+			Desc.flags = NX_HF_NO_BOUNDARY_EDGES;
+			Field = GSdk->createHeightField( Desc );
+		}
+		NxHeightFieldShapeDesc Shape;
+		Shape.heightField = Field;
+		Shape.shapeFlags = NX_SF_FEATURE_INDICES | NX_SF_VISUALIZATION;
+		Shape.heightScale = 0.01f;
+		Shape.rowScale = 0.32f;
+		Shape.columnScale = -0.32f;
+		Shape.holeMaterial = 2;
+		NxActorDesc Desc;
+		Desc.shapes.pushBack( &Shape );
+		NxMat33 Up;
+		Up.setColumn( 0, NxVec3( 1.0f, 0.0f, 0.0f ) );
+		Up.setColumn( 1, NxVec3( 0.0f, 0.0f, 1.0f ) );
+		Up.setColumn( 2, NxVec3( 0.0f, -1.0f, 0.0f ) );
+		Desc.globalPose = NxMat34( Up, NxVec3( -8.0f * 0.32f, -8.0f * 0.32f, -0.04f ) );
+		Scene->createActor( Desc );
+	}
+	const int NumBodies = sizeof(GRagBodies) / sizeof(GRagBodies[0]);
+	NxActor* Bodies[NumBodies];
+	for( int b=0; b<NumBodies; b++ )
+	{
+		const FRagBody& R = GRagBodies[b];
+		NxActorDesc Desc;
+		NxBoxShapeDesc Boxes[2];
+		NxSphereShapeDesc Spheres[2];
+		NxCapsuleShapeDesc Capsules[2];
+		int NumBoxes = 0, NumSpheres = 0, NumCapsules = 0;
+		for( unsigned s=0; s<sizeof(GRagShapes)/sizeof(GRagShapes[0]); s++ )
+		{
+			const FRagShape& S = GRagShapes[s];
+			if( S.Body != b )
+			{
+				continue;
+			}
+			NxMaterialDesc Mat;
+			Mat.staticFriction = S.Material[0];
+			Mat.dynamicFriction = S.Material[1];
+			Mat.restitution = S.Material[2];
+			Mat.frictionCombineMode = (NxCombineMode)S.FrictionCombine;
+			Mat.restitutionCombineMode = (NxCombineMode)S.RestitutionCombine;
+			const NxMaterialIndex Index = Scene->createMaterial( Mat )->getMaterialIndex();
+			NxShapeDesc* Shape;
+			if( S.Type == NX_SHAPE_BOX )
+			{
+				Boxes[NumBoxes].dimensions.set( S.Dims[0], S.Dims[1], S.Dims[2] );
+				Shape = &Boxes[NumBoxes++];
+			}
+			else if( S.Type == NX_SHAPE_SPHERE )
+			{
+				Spheres[NumSpheres].radius = S.Dims[0];
+				Shape = &Spheres[NumSpheres++];
+			}
+			else
+			{
+				Capsules[NumCapsules].radius = S.Dims[0];
+				Capsules[NumCapsules].height = S.Dims[1];
+				Shape = &Capsules[NumCapsules++];
+			}
+			Shape->localPose = RagPose( S.Local );
+			Shape->materialIndex = Index;
+			Desc.shapes.pushBack( Shape );
+		}
+		NxBodyDesc Body;
+		Body.mass = R.Mass;
+		Body.massSpaceInertia.set( R.Inertia[0], R.Inertia[1], R.Inertia[2] );
+		Body.massLocalPose = RagPose( R.CMass );
+		Body.linearDamping = R.LinDamp;
+		Body.angularDamping = R.AngDamp;
+		Body.maxAngularVelocity = R.MaxAng;
+		Body.solverIterationCount = R.Iterations;
+		Body.sleepDamping = R.SleepDamp;
+		Body.flags |= NX_BF_ENERGY_SLEEP_TEST;
+		Body.linearVelocity = ( b == 0 || !bHipsOnly ) ? Push : NxVec3( 0.0f, 0.0f, 0.0f );
+		Desc.body = &Body;
+		Desc.density = 0.0f;
+		Desc.dominanceGroup = 20;
+		Desc.globalPose = RagPose( R.Pose );
+		Bodies[b] = Scene->createActor( Desc );
+		if( !Bodies[b] )
+		{
+			fprintf( stderr, "ragdoll: no body %s\n", R.Name );
+			exit( 2 );
+		}
+	}
+	for( unsigned p=0; p<sizeof(GRagApart)/sizeof(GRagApart[0]); p++ )
+	{
+		Scene->setActorPairFlags( *Bodies[GRagApart[p][0]], *Bodies[GRagApart[p][1]], NX_IGNORE_PAIR );
+	}
+	for( unsigned j=0; j<sizeof(GRagJoints)/sizeof(GRagJoints[0]); j++ )
+	{
+		const FRagJoint& R = GRagJoints[j];
+		NxD6JointDesc D;
+		D.actor[0] = Bodies[R.Actor0];
+		D.actor[1] = Bodies[R.Actor1];
+		D.localAnchor[0].set( R.Anchor0[0], R.Anchor0[1], R.Anchor0[2] );
+		D.localAxis[0].set( R.Axis0[0], R.Axis0[1], R.Axis0[2] );
+		D.localNormal[0].set( R.Normal0[0], R.Normal0[1], R.Normal0[2] );
+		D.localAnchor[1].set( R.Anchor1[0], R.Anchor1[1], R.Anchor1[2] );
+		D.localAxis[1].set( R.Axis1[0], R.Axis1[1], R.Axis1[2] );
+		D.localNormal[1].set( R.Normal1[0], R.Normal1[1], R.Normal1[2] );
+		D.xMotion = (NxD6JointMotion)R.Motion[0];
+		D.yMotion = (NxD6JointMotion)R.Motion[1];
+		D.zMotion = (NxD6JointMotion)R.Motion[2];
+		D.swing1Motion = (NxD6JointMotion)R.Motion[3];
+		D.swing2Motion = (NxD6JointMotion)R.Motion[4];
+		D.twistMotion = (NxD6JointMotion)R.Motion[5];
+		RagLimit( D.linearLimit, R.Linear );
+		RagLimit( D.swing1Limit, R.Swing1 );
+		RagLimit( D.swing2Limit, R.Swing2 );
+		RagLimit( D.twistLimit.low, R.TwistLow );
+		RagLimit( D.twistLimit.high, R.TwistHigh );
+		D.jointFlags = NX_JF_COLLISION_ENABLED | NX_JF_VISUALIZATION;
+		D.projectionDistance = 0.1f;
+		D.projectionAngle = 0.0872f;
+		if( !Scene->createJoint( D ) )
+		{
+			fprintf( stderr, "ragdoll: no joint %u\n", j );
+			exit( 2 );
+		}
+	}
+	static const char* Followed[] = { "b_Head", "b_Spine2", "b_LeftForeArm", "b_LeftHand", "b_RightForeArm", "b_RightHand", "b_LeftLeg", "b_LeftAnkle", "b_RightLeg", "b_RightAnkle" };
+	for( int s=1; s<=330; s++ )
+	{
+		Step( Scene, StepLength );
+		if( s % 5 == 0 )
+		{
+			const NxVec3 Hips = Bodies[0]->getGlobalPosition();
+			printf( "ragdoll.%s %d %.4f %d\n", Name, s, Hips.z, Bodies[0]->isSleeping() ? 1 : 0 );
+			for( unsigned f=0; f<sizeof(Followed)/sizeof(Followed[0]); f++ )
+			{
+				for( int b=0; b<NumBodies; b++ )
+				{
+					if( !strcmp( GRagBodies[b].Name, Followed[f] ) )
+					{
+						const NxVec3 P = Bodies[b]->getGlobalPosition();
+						printf( "ragdoll.%s.%s %d %.4f %.4f\n", Name, Followed[f] + 2, s, P.z, ( P - Hips ).magnitude() );
+					}
+				}
+			}
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+/*-----------------------------------------------------------------------------
+	A ragdoll's joint started out of its bounds, as the game's animated pose often leaves one when the bodies begin
+	to move: an upper arm (in the world, or a body of its own) and a forearm of the game's masses joined as an elbow
+	(the linear motions and two angular axes locked, one swing limited, as the character's physics asset has it) or
+	by a cone, the forearm turned about a locked axis, past a limit, or moved off the anchor; no gravity. The
+	forearm's turn against the upper arm each step: twist, and the swing about the joint's normal and third axis.
+-----------------------------------------------------------------------------*/
+
+static void RunLock( const char* Name, int Kind, const NxVec3& TurnAxis, NxReal TurnDeg, const NxVec3& Offset, bool bParentMoves, NxU32 Iterations = 8 )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ), 0.01833333f, 2 );
+	NxBodyDesc Body;
+	Body.angularDamping = 2.0f;
+	Body.linearDamping = 0.01f;
+	Body.solverIterationCount = Iterations;
+	Body.maxAngularVelocity = 7.0f;
+	// the upper arm along x from the origin, the forearm along x from the elbow at x = 0.3
+	NxActor* Upper = bParentMoves ? MakeBody( Scene, NxVec3( 0.15f, 0.0f, 0.0f ), 0.034f, NxVec3( 0.00019f, 0.00037f, 0.00037f ), &Body, NxVec3( 0.15f, 0.05f, 0.05f ) ) : NULL;
+	NxActor* Fore = MakeBody( Scene, NxVec3( 0.45f, 0.0f, 0.0f ), 0.045f, NxVec3( 0.00029f, 0.00073f, 0.00073f ), &Body, NxVec3( 0.15f, 0.05f, 0.05f ) );
+	if( Upper )
+	{
+		Scene->setActorPairFlags( *Upper, *Fore, NX_IGNORE_PAIR );
+	}
+	// the forearm turned about the elbow and moved, as the animation left it
+	NxQuat Turn;
+	Turn.fromAngleAxis( TurnDeg, TurnAxis );
+	NxMat34 Pose = Fore->getGlobalPose();
+	const NxVec3 Elbow( 0.3f, 0.0f, 0.0f );
+	Pose.M.fromQuat( Turn );
+	Pose.t = Elbow + Turn.rot( NxVec3( 0.15f, 0.0f, 0.0f ) ) + Offset;
+	Fore->setGlobalPose( Pose );
+	NxD6JointDesc D;
+	D.actor[0] = Upper;
+	D.actor[1] = Fore;
+	D.localAnchor[0] = Upper ? NxVec3( 0.15f, 0.0f, 0.0f ) : Elbow;
+	D.localAnchor[1].set( -0.15f, 0.0f, 0.0f );
+	D.localAxis[0].set( 1.0f, 0.0f, 0.0f );
+	D.localNormal[0].set( 0.0f, 1.0f, 0.0f );
+	D.localAxis[1].set( 1.0f, 0.0f, 0.0f );
+	D.localNormal[1].set( 0.0f, 1.0f, 0.0f );
+	D.xMotion = D.yMotion = D.zMotion = NX_D6JOINT_MOTION_LOCKED;
+	if( Kind == 0 )
+	{
+		// (an elbow: swing 2 within 50 degrees, swing 1 and twist locked)
+		D.swing1Motion = D.twistMotion = NX_D6JOINT_MOTION_LOCKED;
+		D.swing2Motion = NX_D6JOINT_MOTION_LIMITED;
+		D.swing2Limit.value = 0.8726646f;
+	}
+	else if( Kind == 1 )
+	{
+		// (a cone of 30 and 90 degrees, the twist within 30)
+		D.swing1Motion = D.swing2Motion = D.twistMotion = NX_D6JOINT_MOTION_LIMITED;
+		D.swing1Limit.value = 0.5235988f;
+		D.swing2Limit.value = 1.570796f;
+		D.twistLimit.low.value = -0.5235988f;
+		D.twistLimit.high.value = 0.5235988f;
+	}
+	else
+	{
+		// (every angular axis locked)
+		D.swing1Motion = D.swing2Motion = D.twistMotion = NX_D6JOINT_MOTION_LOCKED;
+	}
+	D.jointFlags = NX_JF_COLLISION_ENABLED;
+	Scene->createJoint( D );
+	for( int s=1; s<=40; s++ )
+	{
+		Step( Scene, 0.01833333f );
+		if( s <= 10 || s % 5 == 0 )
+		{
+			// the forearm's frame against the upper arm's: its axis's tilt about y and z, and the twist about x
+			const NxMat33 Parent = Upper ? Upper->getGlobalPose().M : NxMat33( NX_IDENTITY_MATRIX );
+			NxMat33 ParentT, Rel;
+			ParentT.setTransposed( Parent );
+			Rel.multiply( ParentT, Fore->getGlobalPose().M );
+			NxVec3 X, Y;
+			Rel.getColumn( 0, X );
+			Rel.getColumn( 1, Y );
+			const NxReal Twist = NxMath::atan2( Y.z - X.z * Y.x / ( 1.0f + X.x ), Y.y - X.y * Y.x / ( 1.0f + X.x ) ) * 180.0f / NxPi;
+			const NxVec3 Gap = Fore->getGlobalPose() * NxVec3( -0.15f, 0.0f, 0.0f ) - ( Upper ? Upper->getGlobalPose() * NxVec3( 0.15f, 0.0f, 0.0f ) : Elbow );
+			printf( "lock.%s %d %.4f %.4f %.4f %.5f\n", Name, s, NxMath::atan2( -X.z, X.x ) * 180.0f / NxPi, NxMath::atan2( X.y, X.x ) * 180.0f / NxPi, Twist, Gap.magnitude() );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseLock()
+{
+	//		name						kind	turned about				degrees	moved off the anchor				upper arm moves
+	RunLock( "elbow.twist",				0,		NxVec3( 1.0f, 0.0f, 0.0f ),	20.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		false );
+	RunLock( "elbow.swing1",			0,		NxVec3( 0.0f, 1.0f, 0.0f ),	20.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		false );
+	RunLock( "elbow.beyond",			0,		NxVec3( 0.0f, 0.0f, 1.0f ),	70.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		false );
+	RunLock( "elbow.inside",			0,		NxVec3( 0.0f, 0.0f, 1.0f ),	30.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		false );
+	RunLock( "elbow.anchor",			0,		NxVec3( 0.0f, 0.0f, 1.0f ),	0.0f,	NxVec3( 0.0f, 0.02f, 0.0f ),	false );
+	RunLock( "elbow.mixed",				0,		NxVec3( 0.6f, 0.3f, 0.74f ),	40.0f,	NxVec3( 0.01f, 0.01f, 0.0f ),	false );
+	RunLock( "elbow.twist.pair",		0,		NxVec3( 1.0f, 0.0f, 0.0f ),	20.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		true );
+	RunLock( "elbow.swing1.pair",		0,		NxVec3( 0.0f, 1.0f, 0.0f ),	20.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		true );
+	RunLock( "elbow.beyond.pair",		0,		NxVec3( 0.0f, 0.0f, 1.0f ),	70.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		true );
+	RunLock( "elbow.mixed.pair",		0,		NxVec3( 0.6f, 0.3f, 0.74f ),	40.0f,	NxVec3( 0.01f, 0.01f, 0.0f ),	true );
+	RunLock( "cone.beyond",				1,		NxVec3( 0.0f, 1.0f, 0.0f ),	45.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		false );
+	RunLock( "cone.twist.beyond",		1,		NxVec3( 1.0f, 0.0f, 0.0f ),	45.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		false );
+	RunLock( "cone.mixed.pair",			1,		NxVec3( 0.6f, 0.6f, 0.53f ),	60.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		true );
+	RunLock( "fixed.twist",				2,		NxVec3( 1.0f, 0.0f, 0.0f ),	20.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		false );
+	RunLock( "fixed.swing",				2,		NxVec3( 0.0f, 0.0f, 1.0f ),	20.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		false );
+	RunLock( "fixed.mixed.pair",		2,		NxVec3( 0.6f, 0.3f, 0.74f ),	30.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		true );
+	RunLock( "elbow.twist.it4",			0,		NxVec3( 1.0f, 0.0f, 0.0f ),	20.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		false,	4 );
+	// (far from where it is held: the wrist of the game's pose, turned 109 degrees about its locked twist)
+	RunLock( "elbow.twist.60",			0,		NxVec3( 1.0f, 0.0f, 0.0f ),	60.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		false );
+	RunLock( "elbow.twist.110",			0,		NxVec3( 1.0f, 0.0f, 0.0f ),	110.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		false );
+	RunLock( "elbow.twist.160",			0,		NxVec3( 1.0f, 0.0f, 0.0f ),	160.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		false );
+	RunLock( "elbow.twist.110.pair",	0,		NxVec3( 1.0f, 0.0f, 0.0f ),	110.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		true );
+	RunLock( "elbow.swing1.60",			0,		NxVec3( 0.0f, 1.0f, 0.0f ),	60.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		false );
+	RunLock( "fixed.mixed.110",			2,		NxVec3( 0.6f, 0.3f, 0.74f ),	110.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		false );
+}
+
+static void CaseRagdoll()
+{
+	//			name				every body's velocity			ground: 0 height field, 1 plane, 2 mesh
+	RunRagdoll( "fall",				NxVec3( 0.0f, 0.0f, 0.0f ) );
+	RunRagdoll( "pushed",			NxVec3( 3.0f, 0.0f, 1.0f ) );
+	RunRagdoll( "fall.plane",		NxVec3( 0.0f, 0.0f, 0.0f ),		1 );
+	RunRagdoll( "pushed.plane",		NxVec3( 3.0f, 0.0f, 1.0f ),		1 );
+	RunRagdoll( "fall.mesh",		NxVec3( 0.0f, 0.0f, 0.0f ),		2 );
+	RunRagdoll( "pushed.mesh",		NxVec3( 3.0f, 0.0f, 1.0f ),		2 );
+	// (no gravity and no ground, 3: the joints alone, from the pose the game gave the bodies, and with the hips pushed)
+	RunRagdoll( "float",			NxVec3( 0.0f, 0.0f, 0.0f ),		3 );
+	RunRagdoll( "float.pushed",		NxVec3( 3.0f, 0.0f, 1.0f ),		3,	true );
+}
+
+/*-----------------------------------------------------------------------------
+	Two things of the game's kinds meeting: a vehicle (a Scorpion's mass on four clamped tires, parked braked; a
+	heavy one of a Leviathan's mass on six, its springs soft, as a Goliath or a Leviathan; a hover vehicle of a
+	Manta's mass on three hover wheels), a hoverboard (group 16 on two hover wheels), a vehicle's wreck debris (the
+	Goliath's turret thrown off), a gib, a level's KActor and a ragdoll's body (group 20); each in the game's
+	dominance group (15 unless said). The first is sent at the second along z after both have settled; the second
+	stands. Where each is along z, its speed along z and up, its spin, and the gap between their boxes.
+-----------------------------------------------------------------------------*/
+
+enum EPairKind { PK_CAR, PK_HEAVY, PK_HOVER, PK_BOARD, PK_DEBRIS, PK_GIB, PK_KACTOR, PK_RAGBODY };
+
+static NxActor* MakePairBody( NxScene* Scene, EPairKind Kind, NxReal Z, NxReal& OutHalfZ, NxReal& OutFront, NxReal& OutBack )
+{
+	NxActorDesc Desc;
+	// (the engine's default group, PrimitiveComponent's RBDominanceGroup)
+	Desc.dominanceGroup = 15;
+	NxBodyDesc Body;
+	Body.angularDamping = 0.0f;
+	Body.linearDamping = 0.01f;
+	Body.solverIterationCount = 8;
+	Body.maxAngularVelocity = 7.1906f;
+	NxBoxShapeDesc Box;
+	NxSphereShapeDesc Ball;
+	NxWheelShapeDesc Wheels[6];
+	int NumWheels = 0;
+	NxReal Height = 0.0f;
+	if( Kind == PK_CAR || Kind == PK_HEAVY )
+	{
+		const bool bHeavy = Kind == PK_HEAVY;
+		Box.dimensions = bHeavy ? NxVec3( 2.0f, 0.5f, 4.0f ) : NxVec3( 1.4f, 0.3f, 1.7f );
+		Box.localPose.t.set( 0.0f, bHeavy ? 1.6f : 1.2f, 0.0f );
+		NumWheels = bHeavy ? 6 : 4;
+		for( int w=0; w<NumWheels; w++ )
+		{
+			NxWheelShapeDesc& W = Wheels[w];
+			W.radius = bHeavy ? 1.0f : 0.54f;
+			W.suspensionTravel = 0.8f;
+			W.suspension.spring = bHeavy ? 200.0f : 100.0f;
+			W.suspension.damper = bHeavy ? 20.0f : 3.0f;
+			W.suspension.targetValue = 0.1f;
+			W.inverseWheelMass = bHeavy ? 1.0f : 5.0f;
+			W.wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR | ( bHeavy ? 0 : NX_WF_CLAMPED_FRICTION );
+			W.lateralTireForceFunction.extremumSlip = 0.35f;
+			W.lateralTireForceFunction.extremumValue = bHeavy ? 0.85f : 6.8062f;
+			W.lateralTireForceFunction.asymptoteSlip = 1.4f;
+			W.lateralTireForceFunction.asymptoteValue = bHeavy ? 0.7f : 6.8062f;
+			W.lateralTireForceFunction.stiffnessFactor = bHeavy ? 20000.0f : 1000000.0f;
+			W.longitudalTireForceFunction.extremumSlip = 0.1f;
+			W.longitudalTireForceFunction.extremumValue = bHeavy ? 1.0f : 2.0f;
+			W.longitudalTireForceFunction.asymptoteSlip = 2.0f;
+			W.longitudalTireForceFunction.asymptoteValue = bHeavy ? 0.6f : 1.2f;
+			W.longitudalTireForceFunction.stiffnessFactor = bHeavy ? 250.0f : 1000000.0f;
+			const int Row = bHeavy ? w / 2 : ( w & 2 ) / 2;
+			W.localPose.t.set( ( w & 1 ) ? ( bHeavy ? -2.5f : -1.4386f ) : ( bHeavy ? 2.5f : 1.4386f ), bHeavy ? 0.2f : -0.22f, bHeavy ? -3.0f + 3.0f * (NxReal)Row : ( Row ? 1.2f : -1.2f ) );
+		}
+		Body.mass = bHeavy ? 208.77f : 26.0777f;
+		Body.massSpaceInertia = bHeavy ? NxVec3( 1949.0f, 6557.0f, 5468.0f ) : NxVec3( 49.3326f, 76.5189f, 36.8273f );
+		Body.massLocalPose.t.set( 0.0f, bHeavy ? 0.6f : 0.4f, 0.0f );
+		Height = bHeavy ? 1.0f : 1.3f;
+		OutHalfZ = Box.dimensions.z;
+	}
+	else if( Kind == PK_HOVER || Kind == PK_BOARD )
+	{
+		const bool bBoard = Kind == PK_BOARD;
+		Box.dimensions = bBoard ? NxVec3( 0.3f, 0.1f, 0.9f ) : NxVec3( 1.0f, 0.2f, 1.5f );
+		Box.localPose.t.set( 0.0f, 0.5f, 0.0f );
+		NumWheels = bBoard ? 2 : 3;
+		const NxVec3 Places[3] = { NxVec3( 1.0f, 0.0f, -0.9f ), NxVec3( -1.0f, 0.0f, -0.9f ), NxVec3( 0.0f, 0.0f, 1.2f ) };
+		for( int w=0; w<NumWheels; w++ )
+		{
+			NxWheelShapeDesc& W = Wheels[w];
+			W.radius = 0.2f;
+			W.suspensionTravel = bBoard ? 1.0f : 2.9f;
+			W.suspension.spring = bBoard ? 200.0f : 20.0f;
+			W.suspension.damper = bBoard ? 20.0f : 1.0f;
+			W.inverseWheelMass = 1.0f;
+			W.wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR;
+			W.lateralTireForceFunction.extremumValue = W.lateralTireForceFunction.asymptoteValue = 0.7f;
+			W.lateralTireForceFunction.stiffnessFactor = 2000.0f;
+			W.longitudalTireForceFunction.extremumValue = W.longitudalTireForceFunction.asymptoteValue = 0.1f;
+			W.longitudalTireForceFunction.stiffnessFactor = 200.0f;
+			W.localPose.t = bBoard ? NxVec3( 0.0f, 0.3f, w ? -0.5f : 0.5f ) : Places[w];
+		}
+		Body.mass = bBoard ? 12.8156f : 7.8019f;
+		Body.massSpaceInertia = bBoard ? NxVec3( 6.9861f, 12.3972f, 9.8470f ) : NxVec3( 12.5796f, 25.7483f, 17.0408f );
+		Height = bBoard ? 0.6f : 1.6f;
+		OutHalfZ = Box.dimensions.z;
+		Desc.dominanceGroup = bBoard ? 16 : 15;
+	}
+	else if( Kind == PK_RAGBODY )
+	{
+		Ball.radius = 0.25f;
+		Body.mass = 0.1321f;
+		Body.massSpaceInertia.set( 0.0034f, 0.0034f, 0.0034f );
+		Body.angularDamping = 2.0f;
+		Height = 0.25f;
+		OutHalfZ = 0.25f;
+		Desc.dominanceGroup = 20;
+	}
+	else
+	{
+		// (the Goliath's turret; a gib; a level's KActor)
+		Box.dimensions = Kind == PK_DEBRIS ? NxVec3( 1.5f, 0.6f, 1.2f ) : Kind == PK_GIB ? NxVec3( 0.15f, 0.1f, 0.15f ) : NxVec3( 0.3f, 0.3f, 0.3f );
+		Body.mass = Kind == PK_DEBRIS ? 13.599f : Kind == PK_GIB ? 0.0956f : 0.344f;
+		Body.massSpaceInertia = Kind == PK_DEBRIS ? NxVec3( 65.5666f, 12.5441f, 73.3302f ) : Kind == PK_GIB ? NxVec3( 0.0024f, 0.002f, 0.0016f ) : NxVec3( 0.029f, 0.0318f, 0.0159f );
+		Body.linearDamping = Kind == PK_GIB ? 0.03f : 0.01f;
+		Height = Box.dimensions.y;
+		OutHalfZ = Box.dimensions.z;
+	}
+	if( Kind == PK_RAGBODY )
+	{
+		Desc.shapes.pushBack( &Ball );
+	}
+	else
+	{
+		Desc.shapes.pushBack( &Box );
+	}
+	for( int w=0; w<NumWheels; w++ )
+	{
+		Desc.shapes.pushBack( &Wheels[w] );
+	}
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, Height, Z );
+	NxActor* Actor = Scene->createActor( Desc );
+	OutFront = Z + OutHalfZ;
+	OutBack = Z - OutHalfZ;
+	return Actor;
+}
+
+static void SetPairWheels( NxActor* Actor, NxReal Brake )
+{
+	for( NxU32 i=0; i<Actor->getNbShapes(); i++ )
+	{
+		if( Actor->getShapes()[i]->getType() == NX_SHAPE_WHEEL )
+		{
+			((NxWheelShape*)Actor->getShapes()[i])->setBrakeTorque( Brake );
+		}
+	}
+}
+
+static void RunPair( const char* Name, EPairKind KindA, EPairKind KindB, NxReal SpeedA, NxReal SpeedB = 0.0f, NxReal Offset = 0.0f )
+{
+	const NxReal StepLength = 0.018333f;
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 2 );
+	MakeGround( Scene );
+	NxReal HalfA, HalfB, FrontA, BackA, FrontB, BackB;
+	NxActor* B = MakePairBody( Scene, KindB, 0.0f, HalfB, FrontB, BackB );
+	NxActor* A = MakePairBody( Scene, KindA, 0.0f, HalfA, FrontA, BackA );
+	// (A behind B with two units between their boxes, B moved aside by Offset)
+	A->setGlobalPosition( A->getGlobalPosition() - NxVec3( 0.0f, 0.0f, HalfA + HalfB + 2.0f ) );
+	B->setGlobalPosition( B->getGlobalPosition() + NxVec3( Offset, 0.0f, 0.0f ) );
+	const bool bParked = KindB == PK_CAR || KindB == PK_HEAVY;
+	for( int s=1; s<=300; s++ )
+	{
+		A->wakeUp();
+		B->wakeUp();
+		SetPairWheels( B, bParked ? 5.0f : 0.0f );
+		if( s == 60 )
+		{
+			A->setLinearVelocity( A->getLinearVelocity() + NxVec3( 0.0f, 0.0f, SpeedA ) );
+			B->setLinearVelocity( B->getLinearVelocity() + NxVec3( 0.0f, 0.0f, SpeedB ) );
+		}
+		Step( Scene, StepLength );
+		if( s >= 60 && s % 5 == 0 )
+		{
+			const NxVec3 PA = A->getGlobalPosition(), PB = B->getGlobalPosition();
+			printf( "pair.%s %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f\n", Name, s, PA.z, A->getLinearVelocity().z, PB.z, B->getLinearVelocity().z,
+				B->getLinearVelocity().y, B->getAngularVelocity().magnitude(), ( PB.z - HalfB ) - ( PA.z + HalfA ) );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CasePair()
+{
+	//		name						first		second		its speed	the second's	aside
+	RunPair( "heavy.car",				PK_HEAVY,	PK_CAR,		10.0f );
+	RunPair( "car.heavy",				PK_CAR,		PK_HEAVY,	15.0f );
+	RunPair( "car.car",					PK_CAR,		PK_CAR,		10.0f,		-10.0f );
+	RunPair( "car.car.aside",			PK_CAR,		PK_CAR,		15.0f,		0.0f,		1.5f );
+	RunPair( "hover.heavy",				PK_HOVER,	PK_HEAVY,	20.0f );
+	RunPair( "heavy.hover",				PK_HEAVY,	PK_HOVER,	10.0f );
+	RunPair( "hover.car",				PK_HOVER,	PK_CAR,		20.0f );
+	RunPair( "heavy.debris",			PK_HEAVY,	PK_DEBRIS,	8.0f );
+	RunPair( "car.debris",				PK_CAR,		PK_DEBRIS,	15.0f );
+	RunPair( "car.debris.aside",		PK_CAR,		PK_DEBRIS,	15.0f,		0.0f,		1.2f );
+	RunPair( "hover.debris",			PK_HOVER,	PK_DEBRIS,	20.0f );
+	RunPair( "car.gib",					PK_CAR,		PK_GIB,		15.0f );
+	RunPair( "heavy.gib",				PK_HEAVY,	PK_GIB,		8.0f );
+	RunPair( "car.kactor",				PK_CAR,		PK_KACTOR,	15.0f );
+	RunPair( "car.ragbody",				PK_CAR,		PK_RAGBODY,	15.0f );
+	RunPair( "board.car",				PK_BOARD,	PK_CAR,		15.0f );
+	RunPair( "board.debris",			PK_BOARD,	PK_DEBRIS,	15.0f );
+	RunPair( "board.ragbody",			PK_BOARD,	PK_RAGBODY,	15.0f );
+	RunPair( "debris.debris",			PK_DEBRIS,	PK_DEBRIS,	8.0f );
+	RunPair( "debris.ragbody",			PK_DEBRIS,	PK_RAGBODY,	8.0f );
+	RunPair( "ragbody.debris",			PK_RAGBODY,	PK_DEBRIS,	10.0f );
+	RunPair( "gib.gib",					PK_GIB,		PK_GIB,		8.0f );
+	RunPair( "kactor.kactor",			PK_KACTOR,	PK_KACTOR,	8.0f );
+}
+
+/*-----------------------------------------------------------------------------
+	A wheel standing on a body that can move, in the dominance groups the game gives its bodies: a light body on one
+	hover wheel, its deck clear of a slab of the second body's mass that rests on the ground; let down onto the slab,
+	then sent across it. Whether the wheel holds its own body up (its height), slows it across (its speed), and moves
+	the slab (its speed down and across).
+-----------------------------------------------------------------------------*/
+
+static void RunWheelOn( const char* Name, NxDominanceGroup WheelGroup, NxDominanceGroup SlabGroup, NxReal SlabMass, bool bGhostDeck = false )
+{
+	const NxReal StepLength = 0.018333f;
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 2 );
+	MakeGround( Scene );
+	NxBodyDesc SlabBody;
+	SlabBody.angularDamping = 0.0f;
+	SlabBody.solverIterationCount = 8;
+	NxActor* Slab = MakeBody( Scene, NxVec3( 0.0f, 0.2f, 0.0f ), SlabMass, NxVec3( 1.0f, 1.0f, 1.0f ) * SlabMass, &SlabBody, NxVec3( 3.0f, 0.2f, 3.0f ), SlabGroup );
+	NxBoxShapeDesc Deck;
+	Deck.dimensions.set( 0.3f, 0.05f, 0.3f );
+	Deck.localPose.t.set( 0.0f, 0.3f, 0.0f );
+	if( bGhostDeck )
+	{
+		// (a deck that touches nothing: what the wheel alone does)
+		Deck.shapeFlags |= NX_SF_DISABLE_COLLISION;
+	}
+	NxWheelShapeDesc Wheel;
+	Wheel.radius = 0.2f;
+	Wheel.suspensionTravel = 0.5f;
+	Wheel.suspension.spring = 200.0f;
+	Wheel.suspension.damper = 20.0f;
+	Wheel.inverseWheelMass = 1.0f;
+	Wheel.wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR;
+	Wheel.lateralTireForceFunction.extremumValue = Wheel.lateralTireForceFunction.asymptoteValue = 0.7f;
+	Wheel.lateralTireForceFunction.stiffnessFactor = 2000.0f;
+	Wheel.longitudalTireForceFunction.extremumValue = Wheel.longitudalTireForceFunction.asymptoteValue = 0.7f;
+	Wheel.longitudalTireForceFunction.stiffnessFactor = 2000.0f;
+	Wheel.localPose.M.rotY( 1.5707963f );
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Deck );
+	Desc.shapes.pushBack( &Wheel );
+	NxBodyDesc Body;
+	Body.mass = 2.0f;
+	Body.massSpaceInertia.set( 0.3f, 0.3f, 0.3f );
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = 8;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.dominanceGroup = WheelGroup;
+	Desc.globalPose.t.set( 0.0f, 0.4f + 0.2f + 0.4f, 0.0f );
+	NxActor* Rider = Scene->createActor( Desc );
+	for( int s=1; s<=150; s++ )
+	{
+		Rider->wakeUp();
+		Slab->wakeUp();
+		if( s == 60 )
+		{
+			Rider->setLinearVelocity( Rider->getLinearVelocity() + NxVec3( 4.0f, 0.0f, 0.0f ) );
+		}
+		Step( Scene, StepLength );
+		if( s % 5 == 0 )
+		{
+			printf( "wheelon.%s %d %.4f %.4f %.4f %.4f %.4f %.4f\n", Name, s, Rider->getGlobalPosition().y, Rider->getLinearVelocity().y, Rider->getLinearVelocity().x,
+				Slab->getGlobalPosition().y, Slab->getLinearVelocity().y, Slab->getLinearVelocity().x );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseWheelOn()
+{
+	//			name				wheel's group	slab's group	slab's mass
+	RunWheelOn( "equal",			15,				15,				26.0f );
+	RunWheelOn( "equal.light",		15,				15,				0.5f );
+	RunWheelOn( "dominated",		16,				15,				26.0f );
+	RunWheelOn( "dominated.light",	16,				15,				0.5f );
+	RunWheelOn( "dominating",		15,				16,				26.0f );
+	RunWheelOn( "dominating.light",	15,				16,				0.5f );
+	RunWheelOn( "board.ragdoll",	16,				20,				0.5f );
+	// (the deck touching nothing)
+	RunWheelOn( "ghost.equal.light",		15,		15,		0.5f,	true );
+	RunWheelOn( "ghost.dominated.light",	16,		15,		0.5f,	true );
+	RunWheelOn( "ghost.dominating.light",	15,		16,		0.5f,	true );
+	RunWheelOn( "ghost.dominating",			15,		16,		26.0f,	true );
+}
+
+/*-----------------------------------------------------------------------------
+	A wheel's rows with another body, without gravity: a body on one wheel (its hull far above), the wheel pressed
+	into the top of another body (a box or a ball; fixed, kinematic or free with a given mass; in a given dominance
+	group; met under the wheel or aside of its middle), the wheel's body still or sliding along z, the one or the
+	other made first. Each body's velocity and spin after each of six steps: what the wheel gives its own body, and
+	what the other takes and at what arm.
+-----------------------------------------------------------------------------*/
+
+enum EWheelRowShape { WR_BOX, WR_BALL };
+enum EWheelRowMotion { WR_FIXED, WR_KINEMATIC, WR_FREE };
+
+static void RunWheelRow( const char* Name, NxDominanceGroup WheelGroup, NxDominanceGroup OtherGroup, int Shape, int Motion, NxReal OtherMass,
+	NxReal Speed, NxReal Aside, bool bOtherFirst )
+{
+	const NxReal StepLength = 0.018333f;
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ), StepLength, 2 );
+	NxActor* Wheeled = NULL;
+	NxActor* Other = NULL;
+	// (a ball's top under the wheel aside of its middle is lower: the wheel's body is put as far above it)
+	const NxReal Radius = 0.25f;
+	const NxReal Top = Shape == WR_BALL ? ::sqrtf( NxMath::max( Radius * Radius - Aside * Aside, 0.0f ) ) - Radius : 0.0f;
+	for( int Made=0; Made<2; Made++ )
+	{
+		if( ( Made == 0 ) == bOtherFirst )
+		{
+			NxActorDesc Desc;
+			NxBoxShapeDesc Box;
+			Box.dimensions.set( 1.0f, Radius, 1.0f );
+			NxSphereShapeDesc Ball;
+			Ball.radius = Radius;
+			if( Shape == WR_BALL )
+			{
+				Desc.shapes.pushBack( &Ball );
+			}
+			else
+			{
+				Desc.shapes.pushBack( &Box );
+			}
+			NxBodyDesc Body;
+			Body.angularDamping = 0.0f;
+			Body.linearDamping = 0.0f;
+			Body.solverIterationCount = 8;
+			Body.maxAngularVelocity = 100.0f;
+			Body.mass = OtherMass;
+			Body.massSpaceInertia = Shape == WR_BALL ? NxVec3( 0.4f, 0.4f, 0.4f ) * ( OtherMass * Radius * Radius )
+				: NxVec3( 1.0625f / 3.0f, 2.0f / 3.0f, 1.0625f / 3.0f ) * OtherMass;
+			if( Motion == WR_KINEMATIC )
+			{
+				Body.flags |= NX_BF_KINEMATIC;
+			}
+			if( Motion != WR_FIXED )
+			{
+				Desc.body = &Body;
+				Desc.density = 0.0f;
+			}
+			// (a fixed actor in group 0, as the engine leaves every one: the library's wheels stand on no fixed
+			// actor of another group)
+			Desc.dominanceGroup = Motion == WR_FIXED ? 0 : OtherGroup;
+			Desc.globalPose.t.set( -Aside, -Radius, 0.0f );
+			Other = Scene->createActor( Desc );
+		}
+		else
+		{
+			NxBoxShapeDesc Hull;
+			Hull.dimensions.set( 0.3f, 0.05f, 0.3f );
+			Hull.localPose.t.set( 0.0f, 2.0f, 0.0f );
+			NxWheelShapeDesc Wheel;
+			Wheel.radius = 0.2f;
+			Wheel.suspensionTravel = 0.5f;
+			Wheel.suspension.spring = 200.0f;
+			Wheel.suspension.damper = 20.0f;
+			Wheel.inverseWheelMass = 1.0f;
+			Wheel.wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR;
+			Wheel.lateralTireForceFunction.extremumValue = Wheel.lateralTireForceFunction.asymptoteValue = 0.7f;
+			Wheel.lateralTireForceFunction.stiffnessFactor = 2000.0f;
+			Wheel.longitudalTireForceFunction.extremumValue = Wheel.longitudalTireForceFunction.asymptoteValue = 0.7f;
+			Wheel.longitudalTireForceFunction.stiffnessFactor = 2000.0f;
+			Wheel.localPose.M.rotY( 1.5707963f );
+			NxActorDesc Desc;
+			Desc.shapes.pushBack( &Hull );
+			Desc.shapes.pushBack( &Wheel );
+			NxBodyDesc Body;
+			Body.mass = 2.0f;
+			Body.massSpaceInertia.set( 0.3f, 0.3f, 0.3f );
+			Body.angularDamping = 0.0f;
+			Body.linearDamping = 0.0f;
+			Body.solverIterationCount = 8;
+			// (no spin limit to meet: where the two libraries apply it differs, that is not what is asked here)
+			Body.maxAngularVelocity = 100.0f;
+			Desc.body = &Body;
+			Desc.density = 0.0f;
+			Desc.dominanceGroup = WheelGroup;
+			// (the ray, 0.7 long, meets the other 0.45 down: the spring pushed in by a quarter of its travel)
+			Desc.globalPose.t.set( 0.0f, Top + 0.45f, Speed > 0.0f ? -0.3f : 0.0f );
+			Wheeled = Scene->createActor( Desc );
+			Wheeled->setLinearVelocity( NxVec3( 0.0f, 0.0f, Speed ) );
+		}
+	}
+	for( int s=1; s<=6; s++ )
+	{
+		Step( Scene, StepLength );
+		printf( "wheelrow.%s %d", Name, s );
+		PrintVec( Wheeled->getLinearVelocity() );
+		PrintVec( Wheeled->getAngularVelocity() );
+		if( Motion == WR_FREE )
+		{
+			PrintVec( Other->getLinearVelocity() );
+			PrintVec( Other->getAngularVelocity() );
+		}
+		printf( "\n" );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseWheelRow()
+{
+	struct FGroups { const char* Name; NxDominanceGroup Wheel, Other; };
+	// (the wheel's body against the other: equal, under it, over it; the board on a ragdoll; group 0 over and under)
+	static const FGroups Groups[] = { { "eq", 15, 15 }, { "under", 16, 15 }, { "over", 15, 16 }, { "rag", 16, 20 }, { "zero", 0, 15 }, { "onzero", 15, 0 } };
+	static const NxReal Masses[] = { 0.13f, 2.0f, 26.0f };
+	static const char* MassNames[] = { "m013", "m2", "m26" };
+	char Name[128];
+	for( int g=0; g<6; g++ )
+	{
+		for( int Shape=WR_BOX; Shape<=WR_BALL; Shape++ )
+		{
+			for( int m=0; m<3; m++ )
+			{
+				for( int Rolling=0; Rolling<2; Rolling++ )
+				{
+					for( int Off=0; Off<2; Off++ )
+					{
+						for( int First=0; First<2; First++ )
+						{
+							sprintf( Name, "%s.%s.%s.%s.%s.%s", Groups[g].Name, Shape == WR_BALL ? "ball" : "box", MassNames[m],
+								Rolling ? "roll" : "still", Off ? "aside" : "mid", First ? "otherfirst" : "wheelfirst" );
+							RunWheelRow( Name, Groups[g].Wheel, Groups[g].Other, Shape, WR_FREE, Masses[m], Rolling ? 15.0f : 0.0f,
+								Off ? ( Shape == WR_BALL ? 0.1f : 0.5f ) : 0.0f, First != 0 );
+						}
+					}
+				}
+			}
+		}
+	}
+	for( int g=0; g<3; g++ )
+	{
+		for( int Shape=WR_BOX; Shape<=WR_BALL; Shape++ )
+		{
+			for( int Motion=WR_FIXED; Motion<=WR_KINEMATIC; Motion++ )
+			{
+				for( int Rolling=0; Rolling<2; Rolling++ )
+				{
+					for( int First=0; First<2; First++ )
+					{
+						sprintf( Name, "%s.%s.%s.%s.%s", Groups[g].Name, Shape == WR_BALL ? "ball" : "box", Motion == WR_FIXED ? "fixed" : "kinematic",
+							Rolling ? "roll" : "still", First ? "otherfirst" : "wheelfirst" );
+						RunWheelRow( Name, Groups[g].Wheel, Groups[g].Other, Shape, Motion, 2.0f, Rolling ? 15.0f : 0.0f, 0.0f, First != 0 );
+					}
+				}
+			}
+		}
+	}
 }
 
 static void CaseRock()
@@ -5977,6 +7148,13 @@ static const FCase GCases[] =
 	{ "needle",		CaseNeedle },
 	{ "bump",		CaseBump },
 	{ "ride",		CaseRide },
+	{ "tow",		CaseTow },
+	{ "linlimit",	CaseLinLimit },
+	{ "ragdoll",	CaseRagdoll },
+	{ "lock",		CaseLock },
+	{ "pair",		CasePair },
+	{ "wheelon",	CaseWheelOn },
+	{ "wheelrow",	CaseWheelRow },
 	{ "flat",		CaseFlat },
 	{ "inside",		CaseInside },
 	{ "surface",	CaseSurface },

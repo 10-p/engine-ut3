@@ -12,6 +12,6 @@ OUT=$W/.cache/physcall/probe; mkdir -p "$OUT"
 export HOME=$W/.native-home
 printf '<?xml version="1.0" ?>\n<PhysXConfig>\n<PhysXCorePath>%s/lib/PhysX</PhysXCorePath>\n<PhysXIncludePath>%s/include/PhysX</PhysXIncludePath>\n</PhysXConfig>\n' "$SDK" "$SDK" > "$HOME/.PhysX.conf"
 clang++ -m32 -O1 -w -DPHYSCALL_REAL -DLINUX -DNX32 -DCORELIB -DNX_DISABLE_FLUIDS -DNX_DISABLE_HARDWARE \
-  -I"$INC/Physics/include" -I"$INC/Foundation/include" -I"$INC/PhysXLoader/include" \
+  -I"$INC/Physics/include" -I"$INC/Foundation/include" -I"$INC/PhysXLoader/include" -I"$INC/Cooking/Include" \
   "$HERE/$1.cpp" -o "$OUT/$1" "$SDK/lib/libPhysXLoader.so.1" -ldl -lpthread
 LD_LIBRARY_PATH=$SDK/lib:$SDK/lib/PhysX/v2.7.3 "$OUT/$1" "${@:2}"

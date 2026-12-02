@@ -1,0 +1,16 @@
+# The player on the hoverboard towed by a Goliath and pulled in to it (PHYSTEST_CLIENT=1): the Goliath made at
+# the place of goliath.txt (facing +x) and standing driverless as its own driver on the player's team, the player
+# put 700 units behind it facing it, on the board, the cable fired, then forward held (the cable shortened to
+# nothing), then let go.
+1.0 player A
+1.0 spawnat UTGameContent.UTVehicle_Goliath_Content B VehicleFactory 2 80 150 300
+1.5 console God
+2.0 console set UTVehicle_Goliath_Content Team 0
+2.1 drive B 0 0
+3.0 console TELEPORT -8226 -5815 80 0
+3.5 console ToggleTranslocator
+6.0 hold LeftMouseButton
+6.2 release LeftMouseButton
+7.0 hold W
+12.0 release W
+16.0 quit

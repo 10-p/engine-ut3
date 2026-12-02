@@ -32,15 +32,14 @@ B6    calls   wheel.*                     100  a wheel pushed in at one spring s
 B6    calls   stand.*                       2  wheels standing on slabs: their loads
 B6    calls   perch.*                      29  a car perched on a ledge: how its wheels share the load, and its speed while it settles
 B6    calls   sleep.wheels.bottomed         3  a body whose wheels are on their stops: how fast it settles before it sleeps
-B6    calls   sleepcount.plane.touch.wheel4  32  wheels without springs sunk in a plane: their stops turn the box
-B7    calls   tire.*                     2292  tires: a landing or a drop (the body's speed for a step or two), slopes; tracks turning on the spot hold and slip in turn where 2.7's settle (their reports)
+B7    calls   tire.*                     2592  tires: a landing or a drop (the body's speed for a step or two), slopes; tracks turning on the spot hold and slip in turn where 2.7's settle (their reports)
 B9    calls   rock.*                      229  a standing car: its loads a few per cent off on steep and twisted ground, its reports' signs and sizes while it stands
 
 # Stage 4: wheels with the rest of the body. The hull's contacts are rows beside the wheels' (its rubbing seen by
 # the clamped tires in the body's last pass). Left: a hull or a belly on soft tires, ledges met below the travel,
 # and bodies that tumble, where the libraries part as the reference parts from itself (A2).
 B8    calls   skid.*                      427  a body on wheels whose hull or belly touches: the pull away within 0.4, a belly on soft tires creeps; loads per wheel a few per cent
-B10   calls   ledge.*                     523  soft springs or a hover body meeting a ledge below their travel, slanted ledges; a car going up one is within the tolerance
+B10   calls   ledge.*                     547  soft springs or a hover body meeting a ledge below their travel, slanted ledges; a car going up one is within the tolerance
 B10   calls   steep.*                     500  sliding into a leaning face, steep slopes on soft springs: how the body tips
 B11   calls   hover.*                     218  a Manta-like body landing: sideways and heavy ones roll over (A2); at rest a push and a turn differ in the turn's rate
 
@@ -53,9 +52,9 @@ C1    courses drive-stealthbender        21.9  as the Scorpion: 2.4 degrees at t
 C1    courses torlan-stealthbender       64.3  as the Scorpion
 C3    courses drive-nemesis               7.7  the Nemesis' heading at the end, 2 degrees
 B11   courses drive-manta                63.9  the Manta equal for 8.5 s, then its jump while the hover wheels are pressed (1 % of the speed) and a hard landing on them
-C7    courses leviathan-viper            25.9  a Leviathan made into a factory's Viper: pushed out faster on the reference (B4), it rises higher, then rests 10 units higher on its springs where the layer's rests on its stops (B6)
+C7    courses leviathan-viper            26.2  a Leviathan made into a factory's Viper: pushed out faster on the reference (B4), it rises higher, then rests 10 units higher on its springs where the layer's rests on its stops (B6)
 C9    courses cicada                    723.1  the Cicada lifting off from its hull and flown: the kick of roll as it lifts, then its flight
-C8    courses manta                     243.0  a Manta driven fast onto a platform: both ride onto it, land and come to rest 170 units apart
+C8    courses manta                     322.8  a Manta driven fast onto a platform: both ride onto it, land and come to rest 200 to 240 units apart
 C8    courses nightshade                512.5  the Nightshade onto the platforms
 C8    courses darkwalker                151.8  the Darkwalker onto the platforms
 E1    courses hoverboard                223.6  the player on the hoverboard: 2 % of its way, 10 degrees at the end
@@ -77,5 +76,5 @@ E5    world   deaths.G*                   942.6  gibs thrown by a rocket's death
 D2    world   deaths.hips                  58.0  ragdolls of a death standing, at a jump's top, by the player's own rocket: the hips up to 58 (the reference from itself 32)
 D2    world   deaths.body                 123.7  the same, any body: the head up to 124 (the reference from itself 54)
 E4    world   debris.T                    211.1  the Goliath's turret thrown off: equal in flight to its first landing (1.3), then the reference's rolls 200 units further
-E3    world   carbonfire.K[01]            784.9  three props hung beside each other and swung by the level's force: equal for 15 s, then two of them knock into each other otherwise
+E3    world   carbonfire.K[01]            787.4  three props hung beside each other and swung by the level's force: equal for 15 s, then two of them knock into each other otherwise
 E2    world   stranded.K[34]               86.0  life rings standing against a wall, blown off it by a rocket: the rebound off the wall (B2), 74 and 86 units

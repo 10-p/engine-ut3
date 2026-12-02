@@ -487,7 +487,7 @@ NpActor::NpActor( NpScene* InScene )
 ,	SleepLinVel(-1.0f), SleepAngVel(-1.0f), SleepDamping(0.0f), bSleepWanted(false), bSeenAsleep(false)
 ,	FrameForce(0.0f), FrameTorque(0.0f), FrameAccel(0.0f), FrameAngAccel(0.0f), bHasFrameForces(false)
 ,	KinTarget(PxIdentity), bHasKinTarget(false)
-,	WheelLinVel(0.0f), WheelAngVel(0.0f), NumHullPatches(0), HullRubPass(0)
+,	WheelLinVel(0.0f), WheelAngVel(0.0f), bWheelNear(false), NumHullPatches(0), HullRubPass(0)
 ,	Serial(InScene ? InScene->NumActorsMade : 0)
 {
 }
@@ -771,6 +771,50 @@ void NpScene::RemoveActorRefs( NpActor* Actor )
 		{
 			Wheels[i]->ContactShape = 0;
 			Wheels[i]->bContact = false;
+		}
+		if( Wheels[i]->Owner == Actor )
+		{
+			Wheels[i]->Owner = 0;
+		}
+		// (a row against it ends: the scene steps no wheel's row between a release and the wheel's next step)
+		if( Wheels[i]->RowSide.Actor == Actor || Wheels[i]->StopSide.Actor == Actor )
+		{
+			Wheels[i]->bRow = false;
+			Wheels[i]->bTire = false;
+			memset( &Wheels[i]->RowSide, 0, sizeof(Wheels[i]->RowSide) );
+			memset( &Wheels[i]->StopSide, 0, sizeof(Wheels[i]->StopSide) );
+		}
+	}
+	for( size_t i=0; i<WheelNear.size(); i++ )
+	{
+		if( WheelNear[i] == Actor )
+		{
+			WheelNear.erase( WheelNear.begin() + i );
+			break;
+		}
+	}
+	// (the contacts other bodies keep for the wheels' rows name it no more)
+	for( size_t i=0; i<Actors.size(); i++ )
+	{
+		NpActor* Other = Np(Actors[i]);
+		if( Other == Actor || (!Other->Wheels.size() && !Other->bWheelNear && Other->HullContacts.empty() && Other->HullRows.empty()) )
+		{
+			continue;
+		}
+		for( int List=0; List<2; List++ )
+		{
+			std::vector<NpActor::FHullContact>& Contacts = List ? Other->HullRows : Other->HullContacts;
+			for( size_t c=0; c<Contacts.size(); c++ )
+			{
+				if( Contacts[c].Other == Actor )
+				{
+					Contacts[c].Other = 0;
+				}
+				if( Contacts[c].OtherSeen == Actor )
+				{
+					Contacts[c].OtherSeen = 0;
+				}
+			}
 		}
 	}
 	for( std::map<std::pair<NpActor*,NpActor*>,NxU32>::iterator It = ActorPairFlags.begin(); It != ActorPairFlags.end(); )

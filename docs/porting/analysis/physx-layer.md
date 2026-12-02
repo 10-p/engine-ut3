@@ -26,8 +26,10 @@ by call, next section):
 - Interactions are counted per pair of actors (joints by 2.7's rule), which sets each body's sleep threshold.
 - Wheels: the suspension, the stop and the tire are rows of the solver, solved in passes with the body's
   (`NpWheelShape`); a wheel on the ground spins with the ground plus what the motor and brake change; a wheel's
-  reach is a volume; the hull beside the wheels has its own rows, what it rubs with seen by the clamped tires.
-- Joints: drives, soft limits and the slerp drive are rows as the library's; dominance acts on joints too.
+  reach is a volume; the hull beside the wheels has its own rows, what it rubs with seen by the clamped tires; the
+  rows act against the body the wheel first stood on, each body moved as the pair's dominance lets it.
+- Joints: drives, soft limits (angular and linear) and the slerp drive are rows as the library's; dominance acts
+  on joints too.
 - Cooking: PhysX 2.7's hull grower (`InflationConvexHullLib`, below); points without volume along an axis make a
   box as 2.7's cleaner does; thin points are cooked as they are.
 - The order contacts come out of a pair: the ground's along x, z, then y; a capsule's from the end its axis
@@ -283,14 +285,51 @@ engine asks for them.
   direction is `1 / (cos^2 / first + sin^2 / second)` in the same measure (15 degrees halfway between limits of
   10 and 30, where an ellipse has 13.4). An axis that is not tilted has no direction and no row.
 
-The layer runs these rows itself (`NpD6Joint::StepLimits`, the last pass in `PostStep`), as changes of the
-bodies' turning before and after PhysX 3.4's step. A limit with a spring is that row alone (the axis is free in
-PhysX 3.4's joint); a hard limit keeps PhysX 3.4's own limit at it (half as wide again for a cone, whose shape
-differs) for what the row cannot hold within a step, a contact pushing through it.
+A limit with a spring is the layer's own row (`NpD6Joint::StepLimits`, the last pass in `PostStep`), as changes
+of the bodies' turning before and after PhysX 3.4's step, the axis free in PhysX's joint. A hard limit is PhysX
+3.4's own row, made as the library's ("Changes inside the library": the measure, the 0.025 before the limit, the
+cone and the single swing; the share of the gap from "A joint's error" below), so that it is solved with every
+other row of the step. Run from outside the solver, as it was, a hard limit held a single joint but gave way in a
+chain: a ragdoll's knee, the body falling onto it, went 30 degrees past its limit where 2.7.3 goes 11, and with
+PhysX's limit at the limit behind the row the knee stopped there and sprang back 18 degrees.
+
+**A joint's error** (physcall `lock`: an elbow and a cone of the game's masses, started turned about a locked axis,
+past a limit or off the anchor, as the game's animated pose leaves a ragdoll's joints when its bodies begin to
+move). The library takes back 0.7 of a joint's error in a step, PhysX 3.4 all of it: a forearm turned 20 degrees
+about its locked twist is at 5.86, 1.75, 0.53 after the first three steps on 2.7.3, at once at 0 on PhysX 3.4;
+the same for the linear lock (the anchor 0.02 off: 0.0060, 0.0018) and the hard linear limit (a body 1 beyond a
+limit of 6: 0.3, then 0.09). A hard limit lets a body approach it at 0.7 of its gap a step, and takes one beyond
+it back at that share. The layer's PhysX 3.4 takes that share for the hard rows of a joint and for the speed of
+an approach ("Changes inside the library"); the springs of the drives take all of their error, as before. With it
+every one-axis `lock` case equals the library to four digits (a twist of 20 to 160 degrees, the anchor, the
+elbow taken back from 70 degrees for its first four steps).
 
 This is the joint that keeps a vehicle upright (`RB_StayUprightSetup`: both swings limited to 5 degrees with a
 spring of 450 and a damper of 20 on the Manta): before, a vehicle tilted freely to the limit and met a weak
 spring there. The Manta's pitch under full thrust is now the reference's (-951 against -940 units; -1290 before).
+
+**The linear limit of a D6 joint with a spring** (`probes/limit-linear.cpp`; physcall's `linlimit` and `tow`
+cases). The angular limits' row, along the line from the first anchor to the second in the limited axes of the
+first body's joint frame (all three: a sphere; two: a circle; one: a slab), its gap the limit less that distance:
+- it acts from 0.01 short of the limit (in length, whatever the limit), and beyond it;
+- soft as a drive is (`s = h k + c`, one pass `q = 1 / (1 + h K s)`, the target `0.7 x gap / h` times `h k / s`),
+  the passes before the bodies move and the pass after, which aims at the same speed when the body was short of
+  the limit and at no speed when beyond; it only ever slows the parting, counted over the step;
+- a limit of no size is such a row too, not a lock;
+- the row sees gravity and the step's forces, a kinematic body's velocity towards where it was moved to.
+PhysX 3.4's sprung linear limit is a spring of force: on a body of the hoverboard's mass the library's row pulls
+about five times as hard and damps eight times as much. The layer runs the row itself (`AddLinearLimitRow`, the
+pass after in `PostStep`), PhysX's linear axes free. All 14 soft `linlimit` cases equal the library to five digits;
+a hard linear limit stays PhysX 3.4's ("Measured and not yet followed").
+
+This is the hoverboard's tow cable (`AUTVehicle_Hoverboard::AttachTowCable`: a kinematic stand-in for the towing
+vehicle, the board's front on a soft limit of spring 30 and damper 6, the limit its length; holding forward
+shortens it by 300 units a second to nothing). With PhysX 3.4's spring the board trailed, and at the length of
+nothing the layer locked the joint: the board was taken to the tow point at once, inside the vehicle when the
+point is in its hull (the Goliath's are at its treads), and held there against the contacts (physcall
+`tow.wall.dyn`: 0.86 to 0.90 inside a box of a vehicle's dominance group, 2.7.3 0.050; `tow.wall`: slid along a
+fixed box at 2.4 to 4.1 a second, 2.7.3 below 0.07). Now every `tow` case follows the library: the board comes to
+rest two skins in, as on 2.7.3.
 
 **Measured and not yet followed by the layer:**
 - How wheels that all stand on their stops share a load (physcall `heavy.*.loads`), and the turn a body comes
@@ -301,6 +340,29 @@ spring there. The Manta's pitch under full thrust is now the reference's (-951 a
 - A hull pushed out of a triangle mesh it was made in keeps a tenth of the speed the library leaves it
   (`sleep.in.mesh.hull.awake`; the places agree).
 - A body that has been put to sleep in the same frame takes a waking force on the library without waking.
+- A hard linear limit on a single axis, the others free (physcall `linlimit.hard.x`): 2.7.3 holds it, PhysX 3.4
+  lets it go.
+- Bodies of the game's kinds meeting (physcall `pair`: a Scorpion's mass on clamped tires, a heavy vehicle of a
+  Leviathan's mass, a Manta's on hover wheels, in the engine's default group 15 with the Goliath's turret thrown
+  off, a gib and a KActor; the hoverboard in group 16, a ragdoll's body in 20; one sent at the other). Bodies
+  without wheels meet as on 2.7.3, and the board passes a ragdoll's body as there. Where vehicles on wheels meet
+  the blow is equal and what follows parts by 0.5 to 3 units in four seconds (a heavy vehicle into a parked car
+  3.1, a car into a heavy one 0.6, two cars 0.5, aside 1.4); a Manta driven into a parked car wedges under it on
+  both, and the two part half a second after the blow (25.5).
+- A body in a lower group sinking into one of a higher (`ride.over`, `wheelon.dominating`): the lower one falls
+  through as on 2.7.3; PhysX 3.4 pushes the higher one out of the overlap faster (the car at 20 where 2.7.3 sends it at 2.5).
+- A wheel rolling over a ball, a fixed one too (`wheelrow.*.ball.*.roll`): the ray on a sphere's side and the
+  tire's directions there part by up to 2.9 in a step. A wheel crossing from one free box onto another it touches
+  while the first sinks away (`probes/wheel-switch`) has steps without rows on 2.7.3; the layer's stands on the
+  second at once. Wheels whose body has no other shape that collides (`wheelon.ghost.*`) stand on nothing fixed on
+  2.7.3; the game's vehicles all have a hull.
+- A light body jointed under a heavy one (physcall `stack.jointed.*`): the heavy one topples off as on 2.7.3 and
+  lands a step later; the light one is then thrown up harder (2.0 where the library gives 0.8).
+- A body taken back from beyond a hard angular limit (physcall `lock.elbow.beyond`, `lock.cone.beyond`): on 2.7.3
+  it keeps a speed from the fifth step on and turns on through the limit (from 70 degrees past a limit of 50 to
+  2.6 after 40 steps); on the layer it comes to rest at the limit. A turn about several locked axes at once of
+  far over 60 degrees is taken back about other axes (`lock.fixed.mixed.110`), and a single locked swing a
+  little faster (5.86 for 5.99 after the first step from 20 degrees).
 
 **The probe must be set up as the engine sets the library up.** The engine turns the library's "adaptive force"
 off (`NX_ADAPTIVE_FORCE`, `UnPhysLevel.cpp`); physcall did not, and with the library's default a body that
@@ -330,9 +392,32 @@ on PhysX 2.7, at any speed or car mass; one in the car's group shares the push w
 against such a contact only where the pair's dominance lets the contact move the car, and then with both bodies'
 response, the other body moving away by what the row gave it. Without that the rows took every body touched as
 a wall: the clamped tires saw the car pushed and stopped it with a real push the other way, so a board sent a
-parked car back 8 to 9 units (and threw a parked Leviathan off the map). A wheel's own rows take dominance the
-same way (physcall `ride`: a light body on driven wheels on a car's roof): the body the wheel stands on is pushed
-back only where the pair lets the wheel's body move it, so a hoverboard's wheels on a vehicle move the board alone.
+parked car back 8 to 9 units (and threw a parked Leviathan off the map). A contact between two bodies whose rows
+are both in the passes is one row, solved by the body with wheels (of two alike the one made first), each body
+seeing what it gives the other; as two rows, each taking the other body as fixed, two vehicles that met parted.
+
+**What a wheel's rows act against** (physcall `wheelrow`: a body on one wheel pressed into a box or a ball, free
+with three masses, kinematic or fixed, in each pairing of groups, still or sliding, under the wheel or aside of it,
+either made first; `probes/wheel-pairs`, `wheel-gap`, `wheel-plane`, `wheel-bounds`, `wheel-static`,
+`wheel-board-ball`, `wheel-pair-cases`). On PhysX 2.7 a wheel's rows belong to the pair of its body with the body
+it first stood on, and stay with that body while the two bodies' bounds meet (and for the step after) and the wheel
+stands on something in every step; what the ray meets meanwhile gives only the place and the normal. A body's
+bounds are those of all its shapes, a wheel's being the segment of its ray. A step with nothing under the wheel
+ends the hold; which body was made first, and an older pair the ray never met, do not matter. So a wheel run from
+the ground onto a body lying there takes it as ground: the board is pushed back by a ragdoll's body and the body
+does not move (`pair.board.ragbody`), a car's wheel over the board's box is lifted and the box not pushed
+(`bump.under`). The stop at the suspension's end acts on what the ray meets (a car's wheel come down on the
+Goliath's turret pushes it down, `pair.car.debris`). Each row moves the two bodies as the pair's dominance lets
+it, as a contact: a wheel's body over the other's group is not held up by it and pushes it away with the whole row
+(`wheelrow.over`), one under it is held and moves nothing (physcall `ride`: a hoverboard's wheels on a vehicle move
+the board alone); a kinematic body above the wheel's group neither holds nor is pushed. A fixed actor in any group
+but 0 holds no wheel (the engine leaves fixed actors in 0). The layer keeps the owner (`NpWheelShape::Owner`) and
+two sides (`FSide`: the spring and the tire against the owner, the stop against what the ray meets). The other
+body's motion is seen in the passes as the wheel's body's is where it has rows there (wheels, or a wheel moves it),
+and what holds it is solved beside them: the contacts of every body whose bounds meet a body with wheels are
+gathered for the next step, so a body a wheel pushes into the ground is held by the ground in the same passes.
+The pass after the integration takes the point as far from each centre of mass as before the step, and its stop
+moves the wheel's body alone.
 
 **Friction** (physcall `rub`: a body sliding with materials as the engine makes them, on a face, two feet, an
 edge, one ball, two and three balls). In both libraries a patch of two or more points rubs at two of them, each
@@ -611,6 +696,8 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | Interactions counted per pair of actors, joints by 2.7's rule | `ScShapeInteraction`, `ScScene`, `ScBodySim`, `ScConstraintInteraction`, `ScNPhaseCore` |
 | A plane near a shape from 0.125 | `GuBounds` |
 | A box-box offset of exactly 0 taken as negative | `GuContactBoxBox` |
+| A joint's hard rows take back 0.7 of their error in a step, and a hard limit lets a body approach it at that share of its gap; a spring row all of its error | `DyConstraintSetup`, `DyConstraintSetupBlock`, `DySolverConstraint1D` |
+| A D6 joint's hard angular limits as 2.7's: measured in the tangent of a quarter of the angle from 0.025 before the limit; both swings a cone of `1 / (cos^2 / first + sin^2 / second)`; one swing alone the angle about its axis | `ExtD6JointSolverPrep` |
 | A triangle without area left out (below) | `GuPCMContactConvexCommon` |
 | PhysX 2.7's hull grower (below) | `InflationConvexHullLib` |
 
