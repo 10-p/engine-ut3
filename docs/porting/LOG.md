@@ -3826,7 +3826,7 @@ are made up to the contact offset (0.001 a shape here), so the box had a contact
 until the shapes overlap. On a plane the two agree (`reach.plane.*`). The layer leaves out the contacts of a pair with a
 field that are further apart than a ten-thousandth (`NpFieldOverlapOnly`, `NxCompatScene.cpp`). physcall against 2.7.3:
 `reach.terrain.box.out2` equal, 729 cases differ; nothing else moves but the ragdoll's single calls, by their chance
-(the sum of their sizes 3,444 times the allowance before, 3,171 after; on the page's build 2,965 and 2,952).
+(the sum of their sizes 3,444 times the allowance before, 3,524 after; on the page's build 2,965 and 2,952).
 `reach.terrain.box.out0` (the box exactly on the field) stays apart: 2.7.3 lets it in in the first step and pushes it
 out in the second, wholly under the surface; not found.
 
@@ -3848,8 +3848,8 @@ the normal from 0.137 to 0.077 deep the ratio stays 2.07 (both push nothing from
 thigh kinematic, or another restitution, the same. With the points in the box's order, x, then z, then y, as on a
 plane (`NpOrderContacts`): 0.2233 against 2.7.3's 0.2231. In every pair of primitive shapes so ordered, 23 more
 single calls differ; in every pair at all, 58: the order is the box's only against a capsule made before it.
-physcall against 2.7.3: 729 differ, as before; nothing moves but the ragdoll's cases (the sum of their sizes 3,171
-times the allowance before, 2,360 after; the largest 500 before, 119 after).
+physcall against 2.7.3: 729 differ, as before; nothing moves but the ragdoll's cases (the sum of their sizes 3,524
+times the allowance before, 3,128 after; the largest 500 on both).
 
 ## Contacts under a wheel: the ground's alone are equal
 
