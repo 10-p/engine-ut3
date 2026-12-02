@@ -335,9 +335,9 @@ joints, the bodies and the joints made in different orders). The library takes a
 they were made and, for each, its joints the newest first, solving a joint where it is first met; PhysX 3.4 sorted
 them newest first over the island and put them into partitions by the first one both bodies leave free, which
 reorders a chain. The layer's PhysX 3.4 sorts them so (the first made of a joint's moving bodies, then the newest
-first: the island manager's node of a body, the constraint's index) and gives each the partition after the last
-either body has used, so that the order holds ("Changes inside the library"). Not measured: the order after bodies
-or joints have been released (PhysX 3.4 reuses their slots, the last released first).
+first) and gives each the partition after the last either body has used, so that the order holds ("Changes inside
+the library"). Made means counted as made (`creationSerial` of a body and of a joint): PhysX 3.4 gives a new body or
+joint the place of one released before, and its own numbers follow what the scene made and released before.
 
 **Islands** (`probes/islands.cpp`: a chain of six boxes on limited joints tumbling onto the ground, alone, with a box
 falling far away, with a stack of five resting far away, with both). The library gives the chain the same motion to
@@ -749,7 +749,7 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | A D6 joint's hard angular limits as 2.7's: measured in the tangent of a quarter of the angle from 0.025 before the limit; both swings a cone of `1 / (cos^2 / first + sin^2 / second)`; one swing alone the angle about its axis | `ExtD6JointSolverPrep` |
 | A locked point's rows along its error and its plane space, each body turned about its own anchor (a hard linear limit's row too), a joint's linear rows after its limits | `ExtConstraintHelper`, `ExtD6JointSolverPrep` |
 | An island's joints in 2.7's order (its bodies in the order made, each body's joints the newest first), kept by the partitions | `DyDynamics`, `DyConstraintPartition` |
-| Bodies counted as made (`creationSerial`); an island's bodies in that order | `PxcRigidBody`, `DyDynamics` |
+| Bodies and joints counted as made (`creationSerial`); an island's bodies in that order | `PxcRigidBody`, `DyConstraint`, `ScConstraintSim`, `DyDynamics` |
 | A triangle without area left out (below) | `GuPCMContactConvexCommon` |
 | PhysX 2.7's hull grower (below) | `InflationConvexHullLib` |
 

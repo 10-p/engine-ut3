@@ -1098,7 +1098,8 @@ public:
 
 		// engine-ut3: PhysX 2.7 solves the joints of an island one after another, taking its bodies in the order they were
 		// made and each body's joints the newest first, a joint where it is first met: they are sorted by the first made
-		// of their moving bodies, then the newest first (the partitions keep that order, DyConstraintPartition.cpp).
+		// of their moving bodies, then the newest first (the partitions keep that order, DyConstraintPartition.cpp). The
+		// order is that of their making (creationSerial), not of the places PhysX 3.4 reuses for bodies and joints.
 		Ps::Array<PxU64> jointOrder;
 		for(PxU32 i = 0; i < nbIslands; ++i)
 		{
@@ -1115,9 +1116,9 @@ public:
 				mContext.setDescFromIndices(desc, edgeId, mIslandManager, mBodyRemapTable, mSolverBodyOffset);
 				desc.constraint = reinterpret_cast<PxU8*>(constraint);
 				desc.constraintLengthOver16 = DY_SC_TYPE_RB_1D;
-				const IG::NodeIndex node1 = islandSim.getNodeIndex1(edgeId), node2 = islandSim.getNodeIndex2(edgeId);
-				const PxU32 rank1 = node1.isStaticBody() ? 0xffffffff : node1.index(), rank2 = node2.isStaticBody() ? 0xffffffff : node2.index();
-				jointOrder.pushBack((PxU64(PxMin(rank1, rank2)) << 32) | PxU64(0xffffffff - constraint->index));
+				const PxU32 rank1 = constraint->body0 ? constraint->body0->creationSerial : 0xffffffff;
+				const PxU32 rank2 = constraint->body1 ? constraint->body1->creationSerial : 0xffffffff;
+				jointOrder.pushBack((PxU64(PxMin(rank1, rank2)) << 32) | PxU64(0xffffffff - constraint->creationSerial));
 				contactDescPtr++;
 				edgeId = edge.mNextIslandEdge;
 			}

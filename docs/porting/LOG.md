@@ -3765,10 +3765,10 @@ what differs comes after the run has already parted from 2.7.3. Carbonfire's pro
 for 47.7, any body 113.4 for 112.4) and the other gibs (173, 48 and 99 units for 199, 148 and 151) move by as much
 either way.
 
-Not followed: a joint with all six axes locked (its rows are neither PhysX 3.4's nor the ones above), a linear
-limit with a spring whose anchor is off a spinning body's centre (1.6e-4 in the first step), and the order of
-joints after bodies were released (PhysX 3.4 hands out their slots again, the last released first; 2.7.3's not
-measured).
+Not followed: a joint with all six axes locked (its rows are neither PhysX 3.4's nor the ones above) and a linear
+limit with a spring whose anchor is off a spinning body's centre (1.6e-4 in the first step). The order of the
+joints is by when their bodies and they were made, counted as made: PhysX 3.4's node and constraint numbers are
+places it hands out again, the last released first, so they followed what the scene released before.
 
 ## Islands: what a body far away did to a ragdoll
 
