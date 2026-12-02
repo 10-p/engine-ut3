@@ -32,6 +32,11 @@
 namespace physx
 {
 
+// engine-ut3, a shape sunk into a height field: PhysX 3.4's height field contacts drop a shape whose middle has
+// sunk under the surface, the field being triangles seen from above; PhysX 2.7's field is solid under its surface,
+// and holds such a shape while any of it reaches the surface (Gu::sunkReachingHeightfieldSurface). Where the
+// unified contacts find nothing for such a shape, PhysX 3.4's older ones, of the line of PhysX 2's, are taken.
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////////
 //non-pcm sphere function
 bool PxcContactSphereSphere(GU_CONTACT_METHOD_ARGS)
@@ -61,7 +66,12 @@ bool PxcContactSphereConvex(GU_CONTACT_METHOD_ARGS)
 
 bool PxcContactSphereHeightField(GU_CONTACT_METHOD_ARGS)
 {
-	return contactSphereHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	// engine-ut3: see "a shape sunk into a height field" above
+	const PxU32 before = contactBuffer.count;
+	const bool hit = contactSphereHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	if(contactBuffer.count != before || !sunkReachingHeightfieldSurface(shape0, shape1, transform0, transform1))
+		return hit;
+	return legacyContactSphereHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
 }
 
 bool PxcContactSphereMesh(GU_CONTACT_METHOD_ARGS)
@@ -103,7 +113,12 @@ bool PxcContactCapsuleConvex(GU_CONTACT_METHOD_ARGS)
 
 bool PxcContactCapsuleHeightField(GU_CONTACT_METHOD_ARGS)
 {
-	return contactCapsuleHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	// engine-ut3: see "a shape sunk into a height field" above
+	const PxU32 before = contactBuffer.count;
+	const bool hit = contactCapsuleHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	if(contactBuffer.count != before || !sunkReachingHeightfieldSurface(shape0, shape1, transform0, transform1))
+		return hit;
+	return legacyContactCapsuleHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
 }
 
 bool PxcContactCapsuleMesh(GU_CONTACT_METHOD_ARGS)
@@ -124,7 +139,12 @@ bool PxcContactBoxConvex(GU_CONTACT_METHOD_ARGS)
 
 bool PxcContactBoxHeightField(GU_CONTACT_METHOD_ARGS)
 {
-	return contactBoxHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	// engine-ut3: see "a shape sunk into a height field" above
+	const PxU32 before = contactBuffer.count;
+	const bool hit = contactBoxHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	if(contactBuffer.count != before || !sunkReachingHeightfieldSurface(shape0, shape1, transform0, transform1))
+		return hit;
+	return legacyContactBoxHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
 }
 
 bool PxcContactBoxMesh(GU_CONTACT_METHOD_ARGS)
@@ -140,7 +160,12 @@ bool PxcContactConvexConvex(GU_CONTACT_METHOD_ARGS)
 
 bool PxcContactConvexHeightField(GU_CONTACT_METHOD_ARGS)
 {
-	return contactConvexHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	// engine-ut3: see "a shape sunk into a height field" above
+	const PxU32 before = contactBuffer.count;
+	const bool hit = contactConvexHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	if(contactBuffer.count != before || !sunkReachingHeightfieldSurface(shape0, shape1, transform0, transform1))
+		return hit;
+	return legacyContactConvexHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
 }
 
 bool PxcContactConvexMesh(GU_CONTACT_METHOD_ARGS)

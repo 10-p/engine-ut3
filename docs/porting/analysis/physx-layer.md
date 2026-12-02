@@ -44,7 +44,9 @@ Conditions on a kind of shape or ground, each the generator PhysX 2.7 has for it
 own, single calls fail; `physics-closing.md`, Stage 8):
 
 - On a height field each contact is its own patch with friction every pass (2.7's separate field path), and a
-  shape lying with a face on the field (three corners or more) touches at its corners.
+  shape lying with a face on the field (three corners or more) touches at its corners. A shape whose middle has
+  sunk under the field's surface while some of it still reaches the surface is held as by solid ground: where
+  PhysX 3.4's height field contacts (triangles seen from above) find nothing for it, its older ones are taken.
 - A capsule on a plane has its contact on the plane (2.7's capsule and plane generator), and a plane counts as
   near a shape from 0.125 above it. The game makes no planes; the single calls stand on them.
 - A box against a box: an offset of exactly 0 is taken as negative.
@@ -716,6 +718,7 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | A box-box offset of exactly 0 taken as negative | `GuContactBoxBox` |
 | A joint's hard rows take back 0.7 of their error in a step, and a hard limit lets a body approach it at that share of its gap; a spring row all of its error | `DyConstraintSetup`, `DyConstraintSetupBlock`, `DySolverConstraint1D` |
 | A D6 joint's hard angular limits as 2.7's: measured in the tangent of a quarter of the angle from 0.025 before the limit; both swings a cone of `1 / (cos^2 / first + sin^2 / second)`; one swing alone the angle about its axis | `ExtD6JointSolverPrep` |
+| A shape sunk into a height field held while any of it reaches the surface: the older field contacts where the unified find none | `PxcContact`, `GuLegacyContactSphereHeightField` |
 | A triangle without area left out (below) | `GuPCMContactConvexCommon` |
 | PhysX 2.7's hull grower (below) | `InflationConvexHullLib` |
 

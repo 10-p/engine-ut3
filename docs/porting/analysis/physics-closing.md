@@ -332,6 +332,9 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     patch is across; a height field's points keep PhysX 3.4's rows. 732 differ; `rubpoint` equal and struck, the
     rest of B1, B2, B13 and the depen boxes nearer.
   - Contacts made anew every step, as 2.7.3's (PhysX 3.4's contact cache off): 731 differ; the stacks nearer.
+  - D1's terrain part: a shape sunk into a height field is held while any of it reaches the surface (PhysX 3.4's
+    older field contacts where the unified find none); the ragdoll's feet stand on the terrain from the first step
+    as on 2.7.3. 730 differ.
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

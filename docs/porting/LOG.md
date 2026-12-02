@@ -3752,3 +3752,27 @@ to 354. Further: `report.wall` (a cube sliding into a turned wall leaves it at s
 layer's sways on: 8 to 24), `kick.disc.e0.hard` (258 to 323), `ragdoll.pushed.mesh` (the ragdoll at rest on a
 mesh falls asleep at step 195, 2.7.3's goes on stirring by a ten-thousandth and never sleeps; with the cache's
 rounding the layer's stirred too).
+
+## A shape sunk into a height field: held while any of it reaches the surface
+
+The ragdoll's feet (boxes of 0.05 mass) start 0.14 into the terrain in the game's pose. On 2.7.3 they are pushed out
+at once and stand on the ground; on the layer they fell through it (physcall `ragdoll.fall`: the left ankle 0.127 high
+after five steps on 2.7.3, -0.058 on the layer). The pair's contacts, step by step (a probe with the ragdoll and a
+contact report on the foot): 2.7.3 reports the foot's four lower corners at 0.141 deep; PhysX 3.4's height field
+contacts report nothing, its generator taking the field as triangles seen from above and a shape whose middle is
+under them as behind them.
+
+`probes/depen-point` with a field under a box, a capsule and a ball made sunk by 0.03 to 0.4: 2.7.3 pushes each out
+while its top is at or above the surface (the box of 0.2 height at a depth of 0.2, not at 0.205; the ball the same),
+the middle under the surface or not; one wholly under it is left there (and physcall `reach`: a box or ball driven
+through in one step passes on). PhysX 3.4's older height field contacts (`PxRegisterLegacyHeightFields`, of the line
+of PhysX 2's) hold such a shape; taken for every pair they changed the cars on terrain (`physics-closing.md`, D1). So
+they are taken for one pair in one step only where the unified contacts found nothing, the shape's middle is under
+the surface and its top at or above it (`PxcContact`, `Gu::sunkReachingHeightfieldSurface`): a car's hull on the
+ground never meets that.
+
+physcall against 2.7.3: 730 of 2,388 differ (731). `depen.ball.0.2.field` equal, `depen.box.0.2.field` 763 to 127
+times the allowance, the capsules pushed out with the library's speed (the spin then mirrored: the next law); the
+ragdoll on terrain stands on its feet (`ragdoll.fall.LeftAnkle` 93 to 51, `.RightAnkle` 111 to 40, `ragdoll.pushed`
+ankles 125 and 98 to 50 and 34; the ragdoll calls as a whole 11 nearer, 10 further, the falls after the first steps
+being the joints').
