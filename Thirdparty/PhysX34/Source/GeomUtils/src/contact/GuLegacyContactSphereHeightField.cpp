@@ -304,3 +304,16 @@ bool Gu::sunkReachingHeightfieldSurface(const GeometryUnion& shape0, const Geome
 	const PxBounds3 bounds = Gu::computeBounds(shape0.getGeometry(), inField, false);
 	return inField.p.y < surface && bounds.maximum.y >= surface;
 }
+
+// engine-ut3: a shape whose middle is under a height field's surface, however deep (see PxcContact.cpp)
+bool Gu::sunkUnderHeightfieldSurface(const GeometryUnion& shape0, const GeometryUnion& shape1, const PxTransform& transform0, const PxTransform& transform1)
+{
+	const PxHeightFieldGeometryLL& hfGeom = shape1.get<const PxHeightFieldGeometryLL>();
+	const Gu::HeightFieldUtil hfUtil(hfGeom);
+	const PxTransform inField = transform1.transformInv(transform0);
+	if(!hfUtil.isShapePointOnHeightField(inField.p.x, inField.p.z))
+		return false;
+	const PxReal surface = hfUtil.getHeightAtShapePoint(inField.p.x, inField.p.z);
+	PX_UNUSED(shape0);
+	return inField.p.y < surface;
+}

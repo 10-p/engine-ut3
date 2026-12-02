@@ -41,8 +41,9 @@ own, single calls fail; `physics-closing.md`, Stage 8):
 - On a height field each contact is its own patch with friction every pass (2.7's separate field path), and a
   shape lying with a face on the field (three corners or more) touches at its corners. A shape whose middle has
   sunk under the field's surface while some of it still reaches the surface is held as by solid ground: where
-  PhysX 3.4's height field contacts (triangles seen from above) find nothing for it, its older ones are taken. A
-  field touches a shape only where they overlap (PhysX 3.4's field contacts reach out to the contact offset).
+  PhysX 3.4's height field contacts (triangles seen from above) find nothing for it, its older ones are taken; so
+  for one wholly under the surface when the two touched (within a ten-thousandth) at the start of the step. A
+  field holds a shape only where they overlap (PhysX 3.4's field contacts reach out to the contact offset).
 - A capsule on a plane or a height field has its contacts on the ground, from the end its axis points to (2.7's
   capsule and plane generator, which its field's follows), and a plane counts as near a shape from 0.125 above it.
   The game makes no planes; the single calls stand on them.

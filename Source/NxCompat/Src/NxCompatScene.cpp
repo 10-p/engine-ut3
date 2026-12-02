@@ -357,10 +357,10 @@ static void NpCornersOnly( PxContactModifyPair& Pair )
 }
 
 /**
- * PhysX 2.7's height field touches a shape only where the two overlap (physcall reach.terrain: a box let down from
- * 0.002 above the field and driven into it in one step is not held; on a plane it is); PhysX 3.4's height field
- * contacts reach out to the contact offset. Those of a pair with a field that do not overlap (within a ten-thousandth,
- * for a shape exactly on the surface) are left out.
+ * PhysX 2.7's height field holds a shape only where the two overlap (physcall reach.terrain: a box let down from
+ * 0.002 above the field, or exactly onto it, and driven into it in one step is not held; on a plane it is); PhysX
+ * 3.4's height field contacts reach out to the contact offset. Those of a pair with a field that do not overlap are
+ * left out. (One exactly on the surface still counts as a touch for the next step: PxcContact.cpp.)
  */
 static void NpFieldOverlapOnly( PxContactModifyPair& Pair )
 {
@@ -370,7 +370,7 @@ static void NpFieldOverlapOnly( PxContactModifyPair& Pair )
 	}
 	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
 	{
-		if( Pair.contacts.getSeparation(c) > 1.0e-4f )
+		if( Pair.contacts.getSeparation(c) > 0.0f )
 		{
 			Pair.contacts.ignore(c);
 		}

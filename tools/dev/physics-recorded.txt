@@ -18,7 +18,7 @@ B13   calls   report.*                    146  what a contact reports while the 
 B2    calls   strike.*                     73  a box sliding into a wall or striking one askew: where it ends, by millimetres, and its spin after
 B2    calls   kick.*                      433  a light body resting against a wall kicked into it, up and sideways (a life ring blown off it): the rebound within a few per cent, its spin after
 B3    calls   stack.*                     339  ten and fifty boxes set down, dropped, jointed, on terrain: how far they sink and how they settle
-B4    calls   reach.*                      98  a box driven a third of a unit into the ground in one step: on a plane it leaves with half the speed; set exactly on a height field, 2.7 lets it in and pushes it out a step later
+B4    calls   reach.*                       5  a box driven a third of a unit into the ground in one step: on a plane it leaves with half the speed; let in from exactly on a height field and pushed out, the speed it is left (B4's depen)
 B4    calls   depen.*                    3086  a body made sunk: the speed and spin left after it is pushed out on a height field and a mesh, past its own height, as the spin fades
 B5    calls   sleep.pair.fresh.awake        4  a box made into one that is about to sleep: how fast the lower one is let go
 B5    calls   sleep.in.*.hull.awake        54  a hull made inside a plane or a mesh: how fast it is pushed out

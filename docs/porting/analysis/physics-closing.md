@@ -343,6 +343,8 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   - The contact cache on again (LOG.md, "Contacts made anew every step taken out again"): no single call further
     from 2.7.3 than on main.
   - The box's order against a capsule out again: physcall's ragdoll 3,273 with it, 3,023 without (main 3,141).
+  - A field holds a shape under it that touched it at the start of the step: `reach.terrain.box.out0` 98 to 5,
+    `stack.terrain.pressed` 103 to 5; B4's `reach.*` bound 5.
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

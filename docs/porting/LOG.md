@@ -3922,3 +3922,23 @@ after a capsule") still makes `probes/rag-pair` equal to 2.7.3, but takes physca
 88 cases 3,023 times the allowance without it, 3,273 with it (main 3,141), the largest 121 and 500
 (`ragdoll.fall.mesh`: the ragdoll on the mesh falls asleep at step 230, where none of the library's three runs
 sleeps by step 330). Nothing else moves. It is out until the ragdoll's own laws are in and it can be judged again.
+
+## A height field holds a shape under it that touched it at the start of the step
+
+`probes/reach-gap` (physcall reach at any gap, a light box pressed down hard for one step): from 0.0001 to 0.002
+above the field the box falls through on 2.7.3 for good, from 0.0001 to 0.001 inside it is held, as on the layer;
+from exactly on the surface 2.7.3 lets it in (0.2495 under after the first step, wholly under the surface) and
+pushes it out again in the next steps. The two end the first step 0.0002 apart: what 2.7.3 tells them by is whether
+the box touched the field at the start of the step. The layer now (`PxcContact.cpp`) keeps in each field pair's
+cache whether it had a contact within a ten-thousandth, and takes PhysX 3.4's older field contacts for a shape whose
+middle is under the surface, however deep, when it had; a field's contact that does not overlap, exactly on the
+surface too, no longer holds (`NpFieldOverlapOnly`). physcall against 2.7.3: `reach.terrain.box.out0` 98 to 5,
+`stack.terrain.pressed` 103 to 5, `.off` 103 to 3, the heights equal for three steps; nothing else moves (757
+differ). What is left is the speed 2.7.3 leaves the box (1.512 a second, the layer 0.554): B4's push-out law, and
+B4's `reach.*` bound is 5. Tried and not kept: older field contacts for any shape under the surface, without the
+touch (`out2` 0 to 9,894: caught where 2.7.3 lets it through); the threshold alone (the box falls through).
+
+Sleep (`probes/sleep-law`, `probes/tow-sleep`), measured on both libraries: a body drifting at any speed never
+sleeps; one slowed by damping, a pendulum at any length and swing, two pendulums joined into one island, with the
+energy test and without, fall asleep at the same step on both. The tow board's energy stays under 0.0025 from step
+150 on both and it sleeps at 215 on 2.7.3, 217 on the layer: what differs is the board's motion, not the law.

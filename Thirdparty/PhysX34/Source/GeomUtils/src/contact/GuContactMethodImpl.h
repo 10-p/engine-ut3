@@ -149,6 +149,7 @@ namespace Gu
 	// engine-ut3: whether a shape's middle is under a height field's surface and its highest point at or above it
 	// (shape0 the shape, shape1 the field)
 	PX_PHYSX_COMMON_API bool sunkReachingHeightfieldSurface(const GeometryUnion& shape0, const GeometryUnion& shape1, const PxTransform& transform0, const PxTransform& transform1);
+	PX_PHYSX_COMMON_API bool sunkUnderHeightfieldSurface(const GeometryUnion& shape0, const GeometryUnion& shape1, const PxTransform& transform0, const PxTransform& transform1);
 
 	PX_PHYSX_COMMON_API bool pcmContactSphereMesh(GU_CONTACT_METHOD_ARGS);
 	PX_PHYSX_COMMON_API bool pcmContactCapsuleMesh(GU_CONTACT_METHOD_ARGS);
