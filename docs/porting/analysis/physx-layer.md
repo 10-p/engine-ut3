@@ -389,13 +389,14 @@ rest two skins in, as on 2.7.3.
   while the first sinks away (`probes/wheel-switch`) has steps without rows on 2.7.3; the layer's stands on the
   second at once. Wheels whose body has no other shape that collides (`wheelon.ghost.*`) stand on nothing fixed on
   2.7.3; the game's vehicles all have a hull.
-- A light body jointed under a heavy one (physcall `stack.jointed.*`): the heavy one topples off as on 2.7.3 and
-  lands a step later; the light one is then thrown up harder (2.0 where the library gives 0.8).
-- A body taken back from beyond a hard angular limit (physcall `lock.elbow.beyond`, `lock.cone.beyond`): on 2.7.3
-  it keeps a speed from the fifth step on and turns on through the limit (from 70 degrees past a limit of 50 to
-  2.6 after 40 steps); on the layer it comes to rest at the limit. A turn about several locked axes at once of
-  far over 60 degrees is taken back about other axes (`lock.fixed.mixed.110`), and a single locked swing a
-  little faster (5.86 for 5.99 after the first step from 20 degrees).
+- A light body jointed under a heavy one (physcall `stack.jointed.*`): the joint's rows are the library's (with
+  the ground taken away after the first step the two agree to the fifth digit); the foot's four corner contacts
+  with the ground, one solver iteration, part from 2.7.3 by 8e-5 a second in the step after a turn, which the
+  tumbling stack carries on (`stack.jointed.fifty` 0.55 apart at the 56th step).
+- A joint with all six axes locked, two bodies moved off and turned about several axes (`probes/joint-rows.cpp`,
+  `gen.lockang`): the library's rows are neither PhysX 3.4's nor those of the joints above.
+- A linear limit with a spring whose anchor is off a spinning body's centre (`probes/limit-linear-arm.cpp`): its
+  first step differs by 1.6e-4.
 
 **The probe must be set up as the engine sets the library up.** The engine turns the library's "adaptive force"
 off (`NX_ADAPTIVE_FORCE`, `UnPhysLevel.cpp`); physcall did not, and with the library's default a body that

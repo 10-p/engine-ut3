@@ -324,6 +324,24 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     they are (physcall `flat`, slabs of 0.002 to 0.08), and so does 3.4's cooker without it.
   - Added on the way (E8 above): brush volumes keep the package's hulls; a body that fell asleep in a frame takes
     none of the frame's forces.
+- Closing the gaps, joints, ragdolls and cloth (`docs/porting/LOG.md`, "A joint's rows, their order, and the order
+  of the joints"): a joint's rows as 2.7.3 makes them (a locked point along its error and its plane space, each
+  body about its own anchor, the angular rows first, solved as they are), the joints of an island in 2.7.3's order,
+  and the layer's rows' pass after the step as each row was made. B12 **closed (equal)**: `upright.wide.inertia`.
+  The `lock` cases taken back from beyond a limit and turned about several axes now equal too. B3's jointed stacks
+  come to 2 and 21 times what is allowed (77 and 65): what is left is the foot's corner contacts (B1). D1, D2 and E3
+  stay recorded: the ragdoll parts from the reference in its first frame at the feet on the height field and at
+  its cloth chain against the limbs (contacts); the hung props of DM-CarbonFire keep to the reference 4 to 7 times
+  longer and still part after 57 s. E6 stays recorded: 2.7.3's cloth is read (below) but not yet made.
+  - 2.7.3's cloth, read on single triangles, squares and strips (`probes/cloth.cpp`, to 1e-7): every particle gets
+    gravity and the external acceleration, moves by its velocity, then the edges, and with NX_CLF_BENDING the
+    vertices opposite each shared edge, are made their rest length one after another, sorted by their vertices,
+    each pair moved by its inverse masses (a third of its triangles' area times the density; a held particle
+    none), by the stiffness `1 - (1 - k)^(1 / iterations)`; after each iteration the held particles go back to
+    where they are held; the velocity is the step's move; NX_CLF_DAMPING pulls each free particle's velocity
+    towards the free particles' mean by the coefficient (on a triangle not told from their rigid motion). The
+    cooker numbers the vertices in the order the triangles first use them. A grid of 3 by 3 is not yet reproduced
+    (3e-4 off after a step, in no order of its edges), nor collisions.
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

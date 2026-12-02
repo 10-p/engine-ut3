@@ -3698,3 +3698,59 @@ the Leviathan made into a Viper 26.1 for 25.8 (26.2). The world's debris, strand
 props are as they were; the carbonfire record was set a hair under its measured 787.33 and is 787.4 now. The tow
 onto a Goliath ends where it did. The ut3 E2E specs that move bodies (bots' deaths, the Scavenger's ball, a pawn's
 fall and walk) pass on the web build.
+
+## A joint's rows, their order, and the order of the joints
+
+The jointed stacks (physcall `stack.jointed.*`: a light foot on the ground under a heavy ball on a ball joint, 1 to
+50) had come apart after the joint's error was made 2.7.3's 0.7 (1.2 to 3.6 and 0.6 to 3.05 times past the
+tolerance), and the ragdoll still lay otherwise. Probes that vary one thing, each run on the 2.7.3 library and over
+the layer (`tools/dev/physcall/probes/joint-rows.cpp`, `joint-order.cpp`):
+- The stack taken apart: with a ball for a foot (one contact) the two libraries agree to the last digit; with the
+  ground released after the first step (the joint alone, the foot moved off its anchor and turned) they part in
+  the next step. So the joint.
+- A light box and a heavy one on a joint, the box moved off the anchor and both turned, one solver iteration: a
+  locked point is three rows, the first along the step from the first anchor to the second (it takes back 0.7 of
+  that step), the other two square to it, the plane space of its direction; under a step whose square is within
+  the float epsilon (1.19e-7: the switch lies between 1.19e-7 and 1.195e-7) the first body's frame's axes. Each
+  body turns about its own anchor. A joint's angular rows come first, its locks and then its limits, its linear
+  ones last. The rows are solved as they are: PhysX 3.4 makes its hard rows independent of each other first, so a
+  body moved off two locked axes at once came to rest, where on 2.7.3 a third of the error goes in the step and
+  the bodies keep closing. A model of these rows reproduces every variant of the probe to 1e-6 over four steps
+  (`gen`, `zdir`, `eps*`, `sweep*`, `angonly.*`, `lim.*`, `gen.free.*`); the layer now does too.
+- A chain of four bodies on three point joints, the bodies and the joints made in every order: the library takes
+  the bodies in the order they were made and, for each, its joints the newest first, solving a joint where it is
+  first met (all 21 orders tried agree with that to 1e-6; not a traversal from the first body). PhysX 3.4 sorted
+  the joints newest first and partitioned them by the first partition both bodies leave free, which reorders a
+  chain: the layer's PhysX 3.4 sorts them in 2.7.3's order and gives each joint the partition after every one its
+  bodies used.
+- The layer's own rows (drives, soft limits): their pass after the step is made with each row as it was before
+  the bodies moved, as the library makes it (`upright.wide.inertia`, a body of very uneven inertia on the
+  stay-upright joint, was 2 parts in 1,000 off from the second step).
+
+physcall against the retail game's 2.7.3 (Windows), before and after: 759 of 2,388 cases differed, 748 of 2,427 now
+(the 39 new `jointrow` and `jointorder` cases all equal). Newly equal: `lock.cone.beyond`, `.cone.mixed.pair`,
+`.elbow.beyond`, `.elbow.beyond.pair`, `.elbow.mixed`, `.elbow.mixed.pair`, `.elbow.swing1`, `.elbow.swing1.60`,
+`.fixed.mixed.110`, `.fixed.swing` (a body taken back from beyond a limit now keeps 2.7.3's speed and turns on
+through it), `upright.wide.inertia`. `stack.jointed.ten` 3.60 to 0.106 (77 to 2 times what is allowed),
+`stack.jointed.fifty` 3.05 to 0.55 (65 to 21); the heavy ball lands on the library's step. What they keep is the
+foot's four corners on the ground: at one iteration the box alone, turning, parts by 8e-5 a second in the step
+after the first, which the toppling stack carries on (the contacts' solver). `tow.wall.inside` falls asleep 40
+steps earlier than before and 2.7.3 (its sideways swing along the box was 0.012 off before and is the same).
+
+The ragdoll as physcall makes it (`ragdoll.float`: no ground) now agrees with 2.7.3 to 0.003 over 60 steps with
+the pairs of its bodies kept from colliding; with them its cloth chain parts in the first step
+(`b_reaper_cloth_front_01`, a box of 0.004, against the left thigh's capsule: before either library reports a
+contact between the two; in the second step both report the same two points, in the other order). In the game (`ragdoll.txt`
+against the cached reference) the first frame already lies 6 units off at the ankles and legs, before and after,
+from the feet on the height field (D1); with PhysX 3.4's legacy height fields (an experiment, not kept) the first
+frame is 2.4 units off at the same cloth body. So what keeps the ragdoll apart from the reference is the contacts:
+the height field under the feet, and the self-collision of the cloth chain and the limbs. The props of
+DM-CarbonFire (`carbonfire.txt`: a KAsset each on a ball-and-socket joint, swung by the level's force and sliding
+on the floor) now stay within 0.1 unit of the reference until 6.9, 9.6 and 14.2 s (1.5, 4.6 and 7.6 before), within
+1 unit until 21.4, 14.8 and 31.9 s (3.1, 6.1, 10.1); two still part at 57 and 60 s (757 and 691 units at the most,
+787 and 702 before).
+
+Not followed: a joint with all six axes locked (its rows are neither PhysX 3.4's nor the ones above), a linear
+limit with a spring whose anchor is off a spinning body's centre (1.6e-4 in the first step), and the order of
+joints after bodies were released (PhysX 3.4 hands out their slots again, the last released first; 2.7.3's not
+measured).
