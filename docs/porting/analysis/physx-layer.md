@@ -27,7 +27,11 @@ by call, next section):
 - Wheels: the suspension, the stop and the tire are rows of the solver, solved in passes with the body's
   (`NpWheelShape`); a wheel on the ground spins with the ground plus what the motor and brake change; a wheel's
   reach is a volume; the hull beside the wheels has its own rows, what it rubs with seen by the clamped tires; the
-  rows act against the body the wheel first stood on, each body moved as the pair's dominance lets it.
+  rows act against the body the wheel first stood on, each body moved as the pair's dominance lets it, at the
+  point the ray found taken in the frame of what it met; a tire's load is the force times the normal's cosine to
+  the wheel's axis, its patch has its place from the wheel's first step on the ground, and its last pass comes
+  after the positions move; the step after the ray last met something, the rows are made once more from that
+  contact as it was.
 - Joints: drives, soft limits (angular and linear) and the slerp drive are rows as the library's; dominance acts
   on joints too.
 - Cooking: PhysX 2.7's hull grower (`InflationConvexHullLib`, below); points without volume along an axis make a
@@ -183,7 +187,9 @@ starts plus `motor torque x inverse wheel mass x h`, less the brake's `brake tor
 A tire function's value V at a slip x is `ev (t + t^2 - t^3)`, `t = x / extremum slip`, up to the extremum, the
 smooth step from `ev` down to the asymptote's value between the two slips, and the asymptote's value beyond.
 What the wheel reports as its impulses is `V x load x h` each way, against the slip, whatever the rows give.
-The load is the force the suspension gave in the step before, its pass after the integration included: a
+The load is the force the suspension gave in the step before, its pass after the integration included, times the
+cosine of the ground's normal to the wheel's axis (`probes/wheel-slope`: on a slope turned by 0.3, 0.6 and 1.0 the
+tire reports and gives 0.9553, 0.8253, 0.5403 of value x force x step); the force reported is the whole of it: a
 wheel's first step on the ground has no tire, and a body that wakes has one step without.
 
 *Without the clamped model* (tanks, hover vehicles) each direction is a soft row. One pass gives it the impulse
@@ -191,17 +197,18 @@ wheel's first step on the ground has no tire, and a body that wakes has one step
     -(v + b) / (K + g)        g = h / (6.5545e-8 x stiffness factor x V x load)
 
 with v the row's velocity (the forces of the step already in it) and K what a unit impulse changes of it. The
-solver makes one pass more than the body's iteration count, over the wheels last made first; in a pass every
-wheel's suspension (and stop) comes before any wheel's tire. With each wheel's tire straight after its own
+solver makes as many passes as the body's iterations before the positions move and one after, over the wheels last
+made first (`probes/wheel-land`); in a pass every wheel's suspension (and stop) comes before any wheel's tire. With each wheel's tire straight after its own
 suspension, as the layer had it, a tire's row saw the body half way through the suspensions of the pass, turning
 under the first wheel's push, and a small motor torque moved a body 13 to 25 % less than on the library
 (`tire.big.motor`, `tire.small.motor.weak`: equal now, with twenty other cases).
-- The patch holds to a place on the ground while it is within the skin width (`NX_SKIN_WIDTH`) of it. Then V is
-  the function's extremum value, whatever the slip, and every pass but the first asks 0.7 of the offset back
-  within the step (`b = 0.7 offset / h`). The offset grows by the patch's velocity after the passes times h.
-- Further away the tire lets go for one step: the place becomes the patch, V is the function at the slip, b is 0.
-  After such a step the offset is h times the velocity that one more pass, made as holding tires and without b,
-  would leave (a pass that is tried only).
+- The patch holds to a place on what the wheel stands on, a point of it moved and turned with it, set where the
+  ray meets in the wheel's first step on the ground (which has no load and no tire). While where the ray meets is
+  within the skin width (`NX_SKIN_WIDTH`) of the place in the ground's plane, V is the function's extremum value,
+  whatever the slip, and every pass before the positions move asks 0.7 of that offset back within the step
+  (`b = 0.7 offset / h`); the pass after does not.
+- Further away the tire lets go for one step: the place becomes where the ray meets, V is the function at the
+  slip, b is 0. On a ball's side the ray's point leaps where the patch hardly moves (`probes/wheel-ball`).
 - Across, this is all. Along, a wheel whose rim turns never holds: its row pulls the body's speed towards the
   rim's with V at the slip. A wheel that does not turn (braked to a stop, or an axle speed of 0 given) holds
   along as it does across.

@@ -776,6 +776,10 @@ void NpScene::RemoveActorRefs( NpActor* Actor )
 		{
 			Wheels[i]->LastShape = 0;
 		}
+		if( Wheels[i]->TirePlaceShape && Wheels[i]->TirePlaceShape->Actor == Actor )
+		{
+			Wheels[i]->TirePlaceShape = 0;
+		}
 		if( Wheels[i]->Owner == Actor )
 		{
 			Wheels[i]->Owner = 0;
@@ -1135,6 +1139,10 @@ void NxActor::releaseShape( NxShape& InShape )
 		if( A->Scene->Wheels[i]->LastShape == Shape )
 		{
 			A->Scene->Wheels[i]->LastShape = 0;
+		}
+		if( A->Scene->Wheels[i]->TirePlaceShape == Shape )
+		{
+			A->Scene->Wheels[i]->TirePlaceShape = 0;
 		}
 	}
 	if( Shape->Px )

@@ -460,8 +460,6 @@ public:
 	 * back, and the impulse given so far.
 	 */
 	bool				bTire, bTireSlides, bTireLocked;
-	/** the wheel stands on the ground without a load yet: no rows, but the patch has its place from here on */
-	bool				bTireAnchor;
 	/** the clamped friction model instead: rows without give, each within TireLimit in the step */
 	bool				bTireClamped;
 	PxReal				TireLimit[2];
@@ -472,8 +470,14 @@ public:
 	/** the rim's speed the row along the wheel pulls to, and how many passes the rows get */
 	PxReal				TireRim;
 	PxU32				TirePasses;
-	/** how far the patch has moved over the ground since the tire last let go */
+	/** where the ray meets against the patch's place, in the ground's plane */
 	PxVec3				TireOffset;
+	/** the patch's place: a point of what the wheel stood on when the place was set, in that actor's frame */
+	NpShape*			TirePlaceShape;
+	PxVec3				TirePlace;
+	/** the offset and whether the tire let go in the last step, for a contact made once more */
+	PxVec3				LastOffset;
+	bool				bLastSlides;
 
 	NpWheelShape( NpActor* InActor, const NxWheelShapeDesc& InDesc );
 	/** before a step of the scene: the ray, and the suspension's row from what it hits */

@@ -3753,3 +3753,12 @@ these laws; each is in the layer now.
   the wheel's body takes its own (the pair's contact is kept in each actor's frame): a wheel run off a free ball
   pushes the ball at the point of the ball it last stood on. `wheelrow` 70 differing cases to 54, `ride.equal.light`
   0.34 to 0.22; 628 differing cases to 612 against the Linux library.
+- The patch's place is a point of what the wheel stands on, moved and turned with it, and its offset is where the
+  ray meets now less that point, in the ground's plane; the layer added up the patch's velocity in the ground's
+  plane instead. On a ball's side the ray's point leaps a quarter of a unit in a step while the material under the
+  wheel moves little, and 2.7.3 lets the tire go (`wheelrow.*.ball.*.roll.mid` against a free ball, 30 cases, equal
+  now). A contact made once more keeps the offset and whether the tire let go in the step before. physcall against
+  the Linux library: 612 of 2,388 cases differ before, 565 after: `pair.heavy.hover` 1.25 to 0.32 (0.34 before the
+  rows took their owner), the hover body landing sideways (`hover.land.side`, `.side.slow`), pushed at rest
+  (`hover.rest.push`, `.push.hard`) and the tires dropped sideways and on slopes (`tire.drop.sideways`,
+  `tire.slope.drop.weak`) equal.

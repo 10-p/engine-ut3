@@ -19,7 +19,7 @@
 static PxVec3 NpStepGain( NpActor* Actor, const PxVec3& Point, PxReal Dt );
 
 NpWheelShape::NpWheelShape( NpActor* InActor, const NxWheelShapeDesc& InDesc )
-:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), Reach(0), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), bAtStop(false), bTireAnchor(false), bLastHit(false), bLingering(false), LastShape(0), LastDistance(0.0f), LastLoad(0.0f), LastAxleSpeed(0.0f), bStop(false), StopWanted(0.0f), StopMass(0.0f), StopImpulse(0.0f), Owner(0), bOwnerMet(false), RowShape(0), RowImpulse(0.0f), RowLoad(0.0f), RowPasses(0), bTire(false), bTireSlides(false), bTireLocked(false), bTireClamped(false), TireOffset(0.0f)
+:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), Reach(0), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), bAtStop(false), bLastHit(false), bLingering(false), LastShape(0), LastDistance(0.0f), LastLoad(0.0f), LastAxleSpeed(0.0f), bStop(false), StopWanted(0.0f), StopMass(0.0f), StopImpulse(0.0f), Owner(0), bOwnerMet(false), RowShape(0), RowImpulse(0.0f), RowLoad(0.0f), RowPasses(0), bTire(false), bTireSlides(false), bTireLocked(false), bTireClamped(false), TireOffset(0.0f), TirePlaceShape(0), LastOffset(0.0f), bLastSlides(false)
 {
 	userData = InDesc.userData;
 	Group = InDesc.group;
@@ -489,7 +489,6 @@ void NpWheelShape::Step( NxReal Dt )
 	}
 	bRow = false;
 	bTire = false;
-	bTireAnchor = false;
 	bTireClamped = false;
 	RowImpulse = 0.0f;
 	// (the tire works with the load the suspension gave in the step before, and so does the report)
@@ -525,7 +524,7 @@ void NpWheelShape::Step( NxReal Dt )
 		// (a body that wakes has a step without a load on its tires, as in PhysX 2.7)
 		if( !Body->isSleeping() )
 		{
-			TireOffset = PxVec3(0.0f);
+			TirePlaceShape = 0;
 			Owner = 0;
 		}
 		return;
@@ -541,8 +540,6 @@ void NpWheelShape::Step( NxReal Dt )
 	PxQueryFilterData FilterData;
 	FilterData.flags = PxQueryFlag::eSTATIC | PxQueryFlag::eDYNAMIC | PxQueryFlag::ePREFILTER | PxQueryFlag::ePOSTFILTER;
 	PxRaycastBuffer Buffer;
-	const PxVec3 Offset = TireOffset;
-	TireOffset = PxVec3(0.0f);
 	// (the ray starts a hair above the wheel's top: a wheel whose top lies exactly in a surface stands on it, as on
 	// PhysX 2.7, and is not counted as inside the thing; physcall ledge.high.soft, where the body's resting height
 	// puts the wheels' tops at the ledge's height to the last digit and one front wheel was in and one out)
@@ -563,7 +560,6 @@ void NpWheelShape::Step( NxReal Dt )
 			// physcall wheelrow.*.ball.*.roll, ride, steep.slope30.come)
 			const PxTransform Now = Body->getGlobalPose();
 			bLingering = true;
-			TireOffset = Offset;
 			NpActor* LastActor = LastShape->Actor;
 			if( !Owner )
 			{
@@ -578,6 +574,7 @@ void NpWheelShape::Step( NxReal Dt )
 			Owner = 0;
 			return;
 		}
+		TirePlaceShape = 0;
 		Owner = 0;
 		return;
 	}
@@ -594,7 +591,6 @@ void NpWheelShape::Step( NxReal Dt )
 		LastDistance = Buffer.block.distance;
 		LastLoad = Load;
 	}
-	TireOffset = Offset;
 	// The owner (see its declaration): another actor's shape under the wheel acts as the owner's while the two
 	// bodies' bounds meet, or met at the start of the step before; a step without anything under the wheel ends it.
 	if( Owner && Owner != HitActor )
@@ -943,7 +939,7 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	// (a wheel pushed in to its end reports the ground at its rim, wherever the ground is)
 	const PxVec3 WheelUp = (Body->getGlobalPose() * N2P(LocalPose)).q.getBasisVector1();
 	// The tire's load is the suspension's force times the cosine of the ground's normal to the wheel's axis: on a
-	// slope, a ball's side or a turned body the tire grips with less (physcall wheelrow.*.ball.*.roll).
+	// slope, a ball's side or a body turned over the tire grips with less (probes/wheel-slope).
 	const PxReal TireLoad = Load * PxMax( Normal.dot(WheelUp), 0.0f );
 	Contact.contactPoint = P2N( RowDistance < Radius ? Point - WheelUp * (Radius - RowDistance) : Point );
 	Contact.contactNormal = P2N(Normal);
@@ -964,14 +960,10 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	TireBaseVel = Body->getLinearVelocity() + Body->getAngularVelocity().cross( TireArm ) - RowSide.Vel;
 	if( Load <= 0.0f )
 	{
-		// (a tire without a load yet does nothing, but its patch has its place where the wheel first stands: it
-		// moves with the body in the step, and a body that came down sliding finds its tire let go in the next;
-		// physcall wheelrow.*.roll)
-		bTireAnchor = !bClamped;
-		if( bClamped )
-		{
-			TireOffset = PxVec3(0.0f);
-		}
+		// (a tire without a load yet does nothing, but its patch has its place where the wheel first stands: a body
+		// that came down sliding finds its tire let go in the next step; probes/wheel-land)
+		TirePlaceShape = bClamped ? 0 : HitShape;
+		TirePlace = HitShape->Actor->Px->getGlobalPose().transformInv( Point );
 		return;
 	}
 	// The tire is two rows of PhysX 2.7's solver, across the wheel and along it (measured on the 2.7.3 library).
@@ -1003,19 +995,34 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 		// and the row's sum stays within the function's value times the load times the step. Nothing is held.
 		TireLimit[0] = ValueAcross * TireLoad * Dt;
 		TireLimit[1] = ValueAlong * TireLoad * Dt;
-		TireOffset = PxVec3(0.0f);
+		TirePlaceShape = 0;
 		return;
 	}
 
 	// Without the clamped model a pass gives a row the impulse -(v + b) / (K + g), with
 	// g = h / (6.5545e-8 x stiffness factor x V x load) the tire's give and V a value of the tire function.
-	// The patch holds to a place on the ground until it is more than the skin width from it. While it holds,
-	// V is the function's extremum value and every pass but the first asks 0.7 of the offset back in the step
-	// (b = 0.7 offset / h). Once it is further the tire lets go for the step: the place is the patch again, V is
-	// the function at the slip and nothing is asked back. Along a wheel that turns there is no holding: the row
-	// pulls to the rim's speed with the function at the slip.
+	// The patch holds to a place on what the wheel stands on (a point of it, moved and turned with it) until where
+	// the ray meets is more than the skin width from it in the ground's plane. While it holds, V is the function's
+	// extremum value and every pass before the positions move asks 0.7 of that offset back in the step
+	// (b = 0.7 offset / h). Once it is further the tire lets go for the step: the place is where the ray meets, V
+	// is the function at the slip and nothing is asked back (probes/wheel-ball: on a ball's side the ray's point
+	// leaps, where the patch's own motion is small). Along a wheel that turns there is no holding: the row pulls to
+	// the rim's speed with the function at the slip. A contact made once more keeps its offset and whether it slid.
+	TireOffset = TirePlaceShape ? Point - TirePlaceShape->Actor->Px->getGlobalPose().transform( TirePlace ) : PxVec3(0.0f);
 	TireOffset -= Normal * TireOffset.dot(Normal);
 	bTireSlides = TireOffset.magnitude() > GNp.Params[NX_SKIN_WIDTH];
+	if( bLingering )
+	{
+		TireOffset = LastOffset;
+		bTireSlides = bLastSlides;
+	}
+	LastOffset = TireOffset;
+	bLastSlides = bTireSlides;
+	if( !bLingering && (bTireSlides || !TirePlaceShape) )
+	{
+		TirePlaceShape = HitShape;
+		TirePlace = HitShape->Actor->Px->getGlobalPose().transformInv( Point );
+	}
 	if( bTireSlides )
 	{
 		TireOffset = PxVec3(0.0f);
@@ -1084,12 +1091,6 @@ void NpWheelShape::TirePass( PxU32 Pass )
 
 void NpWheelShape::TireFinish( NxReal Dt )
 {
-	if( bTireAnchor )
-	{
-		const PxVec3 Kept = TireVelocity();
-		TireOffset += (Kept - RowNormal * Kept.dot(RowNormal)) * Dt;
-		return;
-	}
 	if( !bTire )
 	{
 		return;
@@ -1106,14 +1107,6 @@ void NpWheelShape::TireFinish( NxReal Dt )
 			PxRigidBodyExt::addForceAtPos( *RowSide.Push, RowSide.ToOther(-Impulse), RowSide.Point, PxForceMode::eIMPULSE, true );
 		}
 	}
-	// Where the patch is against its place after the step: it has moved with the velocity the positions move with,
-	// the one the passes before the integration leave (Kept); one that let go started again from where it stood.
-	if( bTireClamped )
-	{
-		return;
-	}
-	const PxVec3 Kept = TireVelocity();
-	TireOffset += (Kept - RowNormal * Kept.dot(RowNormal)) * Dt;
 }
 
 void NpWheelShape::TirePostStep( NxReal Dt )
