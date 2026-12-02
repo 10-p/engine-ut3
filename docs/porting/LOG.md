@@ -3863,3 +3863,25 @@ Two gaps of the wheels part looked like the ground's contact (both found there o
   depths and the speed and spin after are equal to four digits for three steps. With the wheels on, from the same
   state, the libraries part in the strike's first step (speed up 0.237 and 0.248) and in the next by 0.26 along x.
   The part beyond the contacts is the wheels' rows solved with them.
+
+## The contacts part's certificate, and what it moved away
+
+`certify-physics.py -keep` on the records of both builds (`b9a65ccf` and the contacts laws, each from its own tree):
+- calls: 250 cases of motion and 4 of reports differ outside the recorded exceptions on both (all in `bump`, `ride`,
+  `tow`, `linlimit`, `ragdoll`, `lock`, `pair`, `wheelon`, `wheelrow`); within them 505 before, 475 after.
+- courses: `drive-leviathan` fails on both (64.0, 59.1). Past 2 % or a bound now: `drive-raptor` 46.2 (2.1 %),
+  `torlan-cicada` 110.8 (2.0 %), `torlan-stealthbender` 84.0 (64.2 before; its first landing on Torlan's terrain,
+  frame 103, is 2.95 units from the reference where it was 9.12, what follows parts further), `leviathan-viper`
+  27.9 (26.1), the Cicada's factory script 1277 (723). On vCTF-Sandstorm the Hellbender's landing in frame 103 is
+  as before, 9.8 units from the reference.
+- ragdoll: the hips 24.4 before, 29.9 after (the reference from itself 16.4); any body 72.9, past D1's 66.3, before,
+  41.6 after.
+- world: `stranded.K4` 95.7, past E2's 86 (85.9 before; `stranded.K3` 74.1 to 47.2); `deaths.G0` 198.7 to 241.0,
+  `deaths.G1` and `G3` within the tolerance now; `debris.T` 205.2 to 199.5.
+
+What the single calls moved away, by law: the friction rows took `kick.*` further in 8 of 12 cases (the light box
+kicked into its wall 58 to 147 times the allowance; the worst, 433, to 323), 15 `depen.capsule.*.0.06.*` from equal
+to once the allowance, `rublaw.short` and `rublaw.hull.base.onplane` 4 to 12, nine `skid.*` by 1 to 11; contacts made
+anew took `tow.wall.inside` 8 to 24 (the board no longer sleeps by step 240; 2.7.3's at 215) and the end of
+`report.wall`'s touch a step early (the cached contact had held it; the box meets the wall 0.0021 deep where 2.7.3's
+is 0.0114, from the slide before). `stranded.K4` and the kicks are one family (B2).
