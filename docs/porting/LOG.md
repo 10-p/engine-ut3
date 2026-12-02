@@ -3914,3 +3914,11 @@ where main stays within 5 until frame 139 (the same build with the cache on agai
 was 1277). With the cache on and without the friction rows, nothing is further from 2.7.3 than on main (two cases
 equal, 49 nearer, the ragdoll's single calls by their chance). It is out again; `report.wall` is as on main (its
 touch ends before 2.7.3's there too: the box meets the wall 0.0204 deep where 2.7.3's is 0.0114, from the slide).
+
+## A box made after a capsule: the order taken out again
+
+With the friction rows and the uncached contacts out, the box's order against a capsule made before it ("A box made
+after a capsule") still makes `probes/rag-pair` equal to 2.7.3, but takes physcall's ragdoll further: the sum of its
+88 cases 3,023 times the allowance without it, 3,273 with it (main 3,141), the largest 121 and 500
+(`ragdoll.fall.mesh`: the ragdoll on the mesh falls asleep at step 230, where none of the library's three runs
+sleeps by step 330). Nothing else moves. It is out until the ragdoll's own laws are in and it can be judged again.

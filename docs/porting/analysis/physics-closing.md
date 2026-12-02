@@ -342,6 +342,7 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   - The friction rows out again (each part moves cases away: LOG.md, "The friction rows taken out again").
   - The contact cache on again (LOG.md, "Contacts made anew every step taken out again"): no single call further
     from 2.7.3 than on main.
+  - The box's order against a capsule out again: physcall's ragdoll 3,273 with it, 3,023 without (main 3,141).
 
 ## A. The instruments (wrong here, everything after is in doubt)
 
