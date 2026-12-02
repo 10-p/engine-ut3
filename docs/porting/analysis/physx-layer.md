@@ -358,11 +358,10 @@ rest two skins in, as on 2.7.3.
   both, and the two part half a second after the blow (25.5).
 - A body in a lower group sinking into one of a higher (`ride.over`, `wheelon.dominating`): the lower one falls
   through as on 2.7.3; PhysX 3.4 pushes the higher one out of the overlap faster (the car at 20 where 2.7.3 sends it at 2.5).
-- A wheel rolling over a ball, a fixed one too (`wheelrow.*.ball.*.roll`): the ray on a sphere's side and the
-  tire's directions there part by up to 2.9 in a step. A wheel crossing from one free box onto another it touches
-  while the first sinks away (`probes/wheel-switch`) has steps without rows on 2.7.3; the layer's stands on the
-  second at once. Wheels whose body has no other shape that collides (`wheelon.ghost.*`) stand on nothing fixed on
-  2.7.3; the game's vehicles all have a hull.
+- A wheel run aside of a ball's middle or along a box's edge at speed (`wheelrow.*.roll.aside`): the third step
+  within a few hundredths of the light body's spin. Wheels whose body has no other shape that collides
+  (`wheelon.ghost.*`): the rider tips off its one wheel a few steps earlier on 2.7.3 and the slab under it drifts
+  five times faster; the game's vehicles all have a hull.
 - A light body jointed under a heavy one (physcall `stack.jointed.*`): the heavy one topples off as on 2.7.3 and
   lands a step later; the light one is then thrown up harder (2.0 where the library gives 0.8).
 - A body taken back from beyond a hard angular limit (physcall `lock.elbow.beyond`, `lock.cone.beyond`): on 2.7.3
@@ -389,7 +388,10 @@ give nothing (what they would give, PhysX 3.4 gives in its step):
 - A patch rubs at two of its points, each within the friction times all the patch is held with (below).
 - What holds the hull is seen in every pass, after the tires. What rubs is seen in the body's last pass alone,
   before the clamped tires: clamped tires behave as if they saw the friction throughout, and a body on four soft
-  tires and its belly stays where it is on the library.
+  tires and its belly stays where it is on the library. After the positions move the rubbing has a pass of its own,
+  after the tires' (every row of 2.7's solver has one there): it holds what the tires' last pass drives, within
+  what is left of each patch's limit. The belly on soft tires still creeps (`skid.belly.soft.rough`, 0.7 a second
+  after 40 steps).
 The pull away of every case is within 0.4 of the library's speed (1.9 to 3.4 without the rows); the loads
 reported at rest within 1.5 to 4 %.
 
@@ -424,7 +426,13 @@ body's motion is seen in the passes as the wheel's body's is where it has rows t
 and what holds it is solved beside them: the contacts of every body whose bounds meet a body with wheels are
 gathered for the next step, so a body a wheel pushes into the ground is held by the ground in the same passes.
 The pass after the integration takes the point as far from each centre of mass as before the step, and its stop
-moves the wheel's body alone.
+moves the wheel's body alone. The pair keeps its contact in each actor's frame: where the ray meets another body
+than the owner, the owner is pushed at that point and along that normal taken in the frame of what the ray met and
+put in the owner's (`probes/wheel-switch`). The step after the ray last met something, the ray meeting nothing, the
+rows are made once more from that contact as it was: each body takes its side where it was on that body (moved and
+turned with it), with the spring's error, the tire's load, values, rim speed, offset and whether it slid as they
+were; nothing is reported (`probes/wheel-ball`, `wheel-edge`; physcall `ride`: a board driven off a car's roof is
+not pushed on by its motor in that step).
 
 **Friction** (physcall `rub`: a body sliding with materials as the engine makes them, on a face, two feet, an
 edge, one ball, two and three balls). In both libraries a patch of two or more points rubs at two of them, each

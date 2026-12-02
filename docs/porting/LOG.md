@@ -3762,3 +3762,11 @@ these laws; each is in the layer now.
   rows took their owner), the hover body landing sideways (`hover.land.side`, `.side.slow`), pushed at rest
   (`hover.rest.push`, `.push.hard`) and the tires dropped sideways and on slopes (`tire.drop.sideways`,
   `tire.slope.drop.weak`) equal.
+- With the tires' pass after the positions move, a body on four driven soft tires and its belly crept forward
+  (physcall `skid.belly.soft.rough`: 1.88 a second at the 40th step, 2.7.3 0.005): the tires' last pass drove it
+  and nothing held it, PhysX 3.4 having solved the belly's contact in its step. Every row of 2.7.3's solver has its
+  pass after the positions move, the contacts' friction too: the hull's rubbing rows now have theirs after the
+  tires' (0.70; the held force of the clamped cases 28.8 to 10.8 apart, 29.4 to 14.8). The belly case is not equal:
+  its wheel's report and the belly's held force are 456 and 468 times what is allowed where the record allows 427
+  (`physics-recorded.txt`, B8), and a car's skid without belly on few iterations (`skid.clamped.rough.few.pair`)
+  parts by 1.56 where it was equal.

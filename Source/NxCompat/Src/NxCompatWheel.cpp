@@ -479,6 +479,64 @@ void NpHullRowsPass( NpActor* Actor, bool bHold, bool bRub )
 	}
 }
 
+/** A push straight into a body's velocities, after the scene's step. */
+static void NpPostImpulse( PxRigidDynamic* Body, const PxVec3& Impulse, const PxVec3& Point, bool bWake );
+
+/**
+ * The rubbing of the hull's patches once more after the positions have moved, as every row of PhysX 2.7's solver
+ * has a pass then: what the tires' pass after the step drives is held by the patches' friction, within what is left
+ * of each one's limit (physcall skid: a body on soft tires and its belly crept on the tires' pass alone).
+ */
+void NpHullRowsPostRub( NpActor* Actor )
+{
+	std::vector<NpActor::FHullContact>& Rows = Actor->HullRows;
+	if( Rows.empty() || !Actor->CanMove() || Actor->Dyn->isSleeping() )
+	{
+		return;
+	}
+	PxRigidDynamic* Body = Actor->Dyn;
+	const PxTransform Pose = Body->getGlobalPose();
+	for( size_t First=0; First<Rows.size(); )
+	{
+		size_t End = First + 1;
+		while( End < Rows.size() && Rows[End].Patch == Rows[First].Patch )
+		{
+			End++;
+		}
+		PxReal Held = 0.0f;
+		for( size_t i=First; i<End; i++ )
+		{
+			Held += Rows[i].Impulse;
+		}
+		for( size_t i=First; i<End; i++ )
+		{
+			NpActor::FHullContact& Row = Rows[i];
+			if( !Row.bAnchor || Row.Friction <= 0.0f || Row.OtherSeen )
+			{
+				continue;
+			}
+			const PxVec3 Point = Pose.transform( Row.Local );
+			for( int t=0; t<2; t++ )
+			{
+				if( Row.AlongResponse[t] <= 0.0f )
+				{
+					continue;
+				}
+				const PxReal Slide = (PxRigidBodyExt::getVelocityAtPos( *Body, Point ) - Row.OtherVel).dot( Row.Along[t] );
+				const PxReal Most = Row.Friction * Held;
+				const PxReal Wanted = PxClamp( Row.AlongImpulse[t] - Slide / Row.AlongResponse[t], -Most, Most );
+				const PxReal Rub = Wanted - Row.AlongImpulse[t];
+				if( Rub != 0.0f )
+				{
+					Row.AlongImpulse[t] = Wanted;
+					NpPostImpulse( Body, Row.Along[t] * Rub, Point, false );
+				}
+			}
+		}
+		First = End;
+	}
+}
+
 void NpWheelShape::Step( NxReal Dt )
 {
 	// (a sleeping body's wheel reports what it stood on when it fell asleep, as PhysX 2.7 does)
@@ -556,14 +614,17 @@ void NpWheelShape::Step( NxReal Dt )
 		{
 			// The step after the ray last met something its rows are made again from that contact as it was, on
 			// PhysX 2.7.3: the point and the normal where they were on the wheel's body (it has moved and turned with
-			// it since), the spring's error, the tire's load, values and rim; nothing is reported (probes/wheel-edge,
-			// physcall wheelrow.*.ball.*.roll, ride, steep.slope30.come)
+			// it since), the spring's error, the tire's load, values, rim, offset and whether it slid; nothing is
+			// reported (probes/wheel-edge, wheel-ball; physcall ride, steep.slope30.come)
 			const PxTransform Now = Body->getGlobalPose();
 			bLingering = true;
 			NpActor* LastActor = LastShape->Actor;
 			if( !Owner )
 			{
+				// (the actor the rows belonged to was released: the contact is the met actor's alone)
 				Owner = LastActor;
+				LastOwnerPose = LastHitPose;
+				LastTurn = PxTransform(PxIdentity);
 			}
 			// (the other body takes its side of the contact where it was on that body: it has moved and turned with it)
 			const PxTransform WheelMoved = Now * LastBodyPose.getInverse();

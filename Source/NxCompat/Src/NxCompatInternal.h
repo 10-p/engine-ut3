@@ -668,5 +668,6 @@ void NpHullRowsSetup( NpActor* Actor, NxReal Dt );
 void NpHullRowsPass( NpActor* Actor, bool bHold, bool bRub );
 /** Marks the bodies whose bounds meet a body's with wheels (NpActor::bWheelNear). */
 void NpMarkNearWheels( NpActor* Wheeled );
+void NpHullRowsPostRub( NpActor* Actor );
 
 #endif

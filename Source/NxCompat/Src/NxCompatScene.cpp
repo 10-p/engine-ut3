@@ -1414,10 +1414,14 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 		Wheels[i]->PostStep(Dt);
 		Wheels[i]->StopPostStep(Dt);
 	}
-	// (then every tire's, as in the passes before)
+	// (then every tire's, as in the passes before, and the hull's rubbing, which holds what the tires' pass drives)
 	for( size_t i=Wheels.size(); i-- > 0; )
 	{
 		Wheels[i]->TirePostStep(Dt);
+	}
+	for( size_t i=0; i<WheelActors.size(); i++ )
+	{
+		NpHullRowsPostRub( WheelActors[i] );
 	}
 	CheckFinite( "after the wheels' last part" );
 	if( GNpTimingOn )
