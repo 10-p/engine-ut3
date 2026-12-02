@@ -3966,3 +3966,12 @@ strike still parts: one corner meets the field first there, 2.7.3 lets the hull 
 the first touch) where the layer stops it (-1.53). Older contacts for every box and hull on a field: the stacks on
 terrain equal, but four cases further (`depen.box.0.2.field` 127 to 258; the touch rule's out0 and pressed back), not
 kept.
+
+## B4 on a height field: the speed a pushed-out box is left, measured
+
+physcall's speed up after the first step, 2.7.3 against the layer: a box made 0.06 deep in the field 0.121 against
+0 (on a box for ground 0.119 on both), 0.1 deep 0.604 against 0, 0.2 deep 1.813 against 1.837 (on a box 1.778 on
+both); the box let in from exactly on the field (`reach.terrain.box.out0`) 1.512 against 0.554. The contacts are the
+same four corners at the same depths on both (`contacts.box.field.*`). Not the field's points each a patch: one
+patch for them, as for a box, leaves the shallow cases as they were and takes 24 others further (the stacks and
+slides on terrain). Not found yet.
