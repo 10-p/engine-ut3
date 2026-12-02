@@ -318,18 +318,9 @@ void FStreamingManagerTexture::UpdateResourceStreaming( FLOAT DeltaTime )
 	DWORD ThisFrameTotalStreamingTexturesMaxSize			= 0;
 	DWORD ThisFrameTotalRequestSize							= 0; 
 	DWORD ThisFrameTotalMipCountIncreaseRequestsInFlight	= 0;
-	// Seconds this frame's stream-in work took where it runs on this thread, and the textures whose file is on its way.
-	DOUBLE ThisFrameStreamInSeconds							= 0.0;
+	// The changes this frame started, and the textures whose file is on its way (a page's report, below).
 	DWORD ThisFrameNumTexturesWaitingForFile				= 0;
 	DWORD ThisFrameNumChangesStarted						= 0;
-	static FLOAT StreamInBudgetSeconds						= -1.0f;
-	if( StreamInBudgetSeconds < 0.0f )
-	{
-		// [TextureStreaming] StreamInBudgetMs: how much of a frame stream-in work may take there (0: no limit).
-		FLOAT BudgetMs = 4.0f;
-		GConfig->GetFloat( TEXT("TextureStreaming"), TEXT("StreamInBudgetMs"), BudgetMs, GEngineIni );
-		StreamInBudgetSeconds = Max( BudgetMs, 0.0f ) / 1000.0f;
-	}
 
 	// Keep track of time a full iteration takes.
 	CurrentFullIterationTime += DeltaTime;
@@ -488,23 +479,9 @@ void FStreamingManagerTexture::UpdateResourceStreaming( FLOAT DeltaTime )
 				}
 				UBOOL	bAllowRequests			= RemainingTicksToSuspendActivity == 0;
 
-				// Where the thread that asks for a level also reads and decompresses it (GAsyncIOInline), that work
-				// is inside this frame: once it has taken the frame's share, the textures that are in the middle of
-				// a change wait for their next turn and no new change starts.
-				const UBOOL bOverStreamInBudget = GAsyncIOInline && StreamInBudgetSeconds > 0.0f && ThisFrameStreamInSeconds > StreamInBudgetSeconds;
-				if( bOverStreamInBudget && Texture->PendingMipChangeRequestStatus.GetValue() != TEXTURE_READY_FOR_REQUESTS )
-				{
-					continue;
-				}
-				const DOUBLE StatusStartTime = GAsyncIOInline ? appSeconds() : 0.0;
-
 				// Update streaming status. A return value of FALSE means that we're done streaming this texture
 				// so we can potentially request another change.
 				UBOOL	bSafeToRequest			= (Texture->UpdateStreamingStatus() == FALSE);
-				if( GAsyncIOInline )
-				{
-					ThisFrameStreamInSeconds += appSeconds() - StatusStartTime;
-				}
 				INT		RequestStatus			= Texture->PendingMipChangeRequestStatus.GetValue();
 				UBOOL	bHasCancelationPending	= Texture->bHasCancelationPending;
 			
@@ -549,7 +526,7 @@ void FStreamingManagerTexture::UpdateResourceStreaming( FLOAT DeltaTime )
 				}
 
 				// Request a change if it's safe and requested mip count differs from resident.
-				if( bSafeToRequest && bAllowRequests && !bOverStreamInBudget && RequestedMips != Texture->ResidentMips )
+				if( bSafeToRequest && bAllowRequests && RequestedMips != Texture->ResidentMips )
 				{
 					UBOOL bCanRequestTextureIncrease = TRUE;
 
@@ -596,13 +573,8 @@ void FStreamingManagerTexture::UpdateResourceStreaming( FLOAT DeltaTime )
 						Texture->RequestedMips = RequestedMips;
 						// Enqueue command to update mip count.
 						FTexture2DResource* Texture2DResource = (FTexture2DResource*) Texture->Resource;
-						const DOUBLE RequestStartTime = GAsyncIOInline ? appSeconds() : 0.0;
 						Texture2DResource->BeginUpdateMipCount();
-						if( GAsyncIOInline )
-						{
-							ThisFrameStreamInSeconds += appSeconds() - RequestStartTime;
-							ThisFrameNumChangesStarted++;
-						}
+						ThisFrameNumChangesStarted++;
 					}
 				}
 			}
@@ -643,13 +615,12 @@ void FStreamingManagerTexture::UpdateResourceStreaming( FLOAT DeltaTime )
 	TotalStreamingTexturesMaxSize			+= ThisFrameTotalStreamingTexturesMaxSize;
 	TotalMipCountIncreaseRequestsInFlight	+= ThisFrameTotalMipCountIncreaseRequestsInFlight;
 
-	// Where stream-in work is inside the frame, the log says every five seconds how much there was of it.
-	if( GAsyncIOInline )
+	// In a page, where textures sharpen as their files arrive, the log says every five seconds that had any how many
+	// changes started and how many textures waited for their file: a quiet five seconds is a view whose textures settled.
+	if( GIsWebPage )
 	{
-		static DOUBLE	ReportTime = 0.0, LongestSeconds = 0.0, SumSeconds = 0.0;
+		static DOUBLE	ReportTime = 0.0;
 		static DWORD	NumChanges = 0, MostWaiting = 0;
-		LongestSeconds	= Max( LongestSeconds, ThisFrameStreamInSeconds );
-		SumSeconds		+= ThisFrameStreamInSeconds;
 		NumChanges		+= ThisFrameNumChangesStarted;
 		MostWaiting		= Max( MostWaiting, ThisFrameNumTexturesWaitingForFile );
 		const DOUBLE Now = appSeconds();
@@ -657,11 +628,10 @@ void FStreamingManagerTexture::UpdateResourceStreaming( FLOAT DeltaTime )
 		{
 			if( NumChanges || MostWaiting )
 			{
-				debugf( TEXT("Texture streaming: %u textures changed in %.0f s, %.0f ms of work in all, %.1f ms in the longest frame; %u wait for their file"),
-					NumChanges, ReportTime > 0.0 ? Now - ReportTime : 5.0, SumSeconds * 1000.0, LongestSeconds * 1000.0, MostWaiting );
+				debugf( TEXT("Texture streaming: %u textures changed in %.0f s; %u wait for their file"),
+					NumChanges, ReportTime > 0.0 ? Now - ReportTime : 5.0, MostWaiting );
 			}
 			ReportTime = Now;
-			LongestSeconds = SumSeconds = 0.0;
 			NumChanges = MostWaiting = 0;
 		}
 	}

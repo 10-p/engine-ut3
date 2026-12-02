@@ -87,9 +87,11 @@ asks the page for its file (`appBackgroundFileState`, Core; the page's answer is
 vendored in `vendor/glue`; a texture being made only asks whether the page has the file at all), the page fetches
 the files in the background, two at a time, what was just drawn first, and the streaming manager reads a texture's
 larger levels only once its file is on the device (`UnContentStreaming.cpp`). A level read then
-takes its bytes out of the stored file, not the whole file into memory. Stream-in work runs on the engine's thread there, so it
-has a share of each frame (`[TextureStreaming] StreamInBudgetMs`, 4 by default, 0 for no limit), and the log says
-every five seconds how much there was ("Texture streaming: ..."). A character family is loaded once every file its
+takes its bytes out of the stored file, not the whole file into memory. The reads and their decompression run on the
+async IO system's own thread, as natively: the page serves that thread on channels of its own (the front end's
+`fsreader` module, vendored in `vendor/glue`, says it does), so the engine's thread only starts a change and finishes
+it. The log says every five seconds that had any how many changes started and how many textures waited for their
+file ("Texture streaming: ..."). A character family is loaded once every file its
 packages read is on the device (the packages of the objects they import that are not in memory, and a mod family's
 class package, included); until then those files are fetched in the background. A family that is not here when a match makes its first characters gives its
 players the default character for that match (the game would hold the match behind "Precaching..." for them); a
@@ -98,7 +100,8 @@ without a frame waiting for a download. A mod's family class (`ModFamilies`) joi
 its family's packages, never all at the first lookup as on a desktop.
 `-nobackgroundfiles` gives the earlier way,
 which is also what a browser that keeps no files for the site gets: every package is fetched when its first
-texture is made, behind the loading screen. The front end's dependency manifest (`generate-deps`, run by
+texture is made, behind the loading screen, and the IO system has no thread: each request is read and decompressed
+on the thread that makes it, as in a page whose front end serves no second reader. The front end's dependency manifest (`generate-deps`, run by
 `page-assemble.sh`) leaves those packages out (the target's `bulk` rule says `"prefetch": false`);
 `targets/ut3/precache.json` lists what every start reads. Boot and a first match on DM-Deck with an empty cache
 fetch 1,096 MB in 225 files of the tree as it is served for tests (uncompressed), and the level waits for none of

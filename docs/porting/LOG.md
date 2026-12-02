@@ -3445,3 +3445,58 @@ rises 750 units, comes down 3,500 units away, 313 higher than it stood; the ride
   of reverse: two runs of main differ by up to 490 units at the end (3 to 220 before the reverse); two runs with
   both changes stay within 75 units of one of main's throughout and end 14 and 59 units from it. Contacts with the world and with bodies that
   cannot move are untouched by both changes: every physcall case but the new ones prints what it printed.
+
+## Texture reads on an IO thread
+
+In a page the async IO system had no thread: the page's file layer served one reader, so every request was read and
+decompressed on the thread that made it, inside the engine's frames, and `[TextureStreaming] StreamInBudgetMs` (4 ms)
+held the stream-in work to a share of each frame. A texture's level cost 3 to 6 ms from a stored file, so about one
+texture a frame changed, on top of Epic's own pace (each streamable texture is looked at every tenth frame).
+
+- **Front end.** A thread besides the engine's that performs a file operation reads on a pair of channels of its own,
+  one to main for a file's path and URL, one to the cache worker for its bytes; the cache worker serves both pairs at
+  once, and the supervisor holds and asks again every channel when it restarts the worker. A reader thread keeps no
+  file: a large read goes from the cache worker straight into the engine's buffer, small reads go through a read-ahead
+  of one file's next megabyte (a compressed chunk's header, its table and its blocks are one call). A read it cannot
+  serve stops that thread with the report, as on the engine thread. The optional `fsreader` module says how many such
+  threads the page serves: one, none in a browser that keeps no files for the site.
+- **Engine.** `PreInit` starts the IO thread as natively where the page serves one and files arrive in the background
+  (`GBackgroundFileHook`); otherwise the IO system stays inline (`-nobackgroundfiles`, a browser that keeps nothing, an
+  older front end). The log says which: `Async IO: a thread of its own, ...`. Decompression goes to the thread pool as
+  natively. The stream-in budget and its timing are gone, Epic's lines back; the five-second report keeps the changes
+  started and the textures waiting for their file (the front end's render-consistency test waits for five quiet
+  seconds of it).
+
+Measured on DM-Deck with four bots and the player a spectator (`SpectatorOnly=1?NumPlay=4?QuickStart=1`: the view
+stays where it starts), the launcher's engine options (`-log -nostartupmovies`), 1024x768, headless Chromium on
+ANGLE's Vulkan backend on the Quadro P620, the page served from this machine, frames not paced to the display
+(`--disable-gpu-vsync --disable-frame-rate-limit`). Each arm on a browser profile of its own: a first visit, one
+returning visit not counted, then five returning visits per arm, the arms in turn. A log line once a second, for the
+measurement only, gave the changes started, the textures wanting a larger level or in the middle of a change, and the
+bytes of streamed levels resident. "Settled": the first of three seconds with no change started, none wanted and none
+in flight.
+
+Returning visits, mean of five (each run's value in brackets), the second series with all three arms:
+
+| | inline, budget 4 ms | IO thread | IO thread and read-ahead |
+|---|---|---|---|
+| 90% of the view's levels in, after level-up | 13.9 s [14.7 14.4 13.7 15.6 11.3] | 9.3 s [9.8 10.4 9.4 8.2 8.7] | 6.9 s [6.0 5.2 6.5 9.2 7.6] |
+| Settled | 18.4 s [20.8 16.4 16.7 17.6 20.4] | 11.3 s [14.8 10.4 9.4 10.4 11.7] | 9.5 s [6.0 11.2 10.6 9.2 10.6] |
+| Levels resident 10 s after level-up (of 131 to 148 MB) | 76 MB | 133 MB | 138 MB |
+| Frames 5 to 20 s after level-up | 72.6 fps | 93.6 fps | 106.7 fps |
+| Median of the seconds' 99th percentile frame | 32.1 ms | 18.5 ms | 17.6 ms |
+| Seconds with a frame over 50 ms (of 15) | 3.8 | 2.0 | 1.6 |
+| Level up after Start | 12.2 s | 12.1 s | 12.1 s |
+| "Finished loading level" | 3.9 s | 4.1 s | 4.0 s |
+
+The first series, inline against the IO thread without the read-ahead, five returning visits each: 90% in 13.6 s
+against 8.4 s, settled 19.7 s against 11.6 s, 76 MB against 142 MB resident at 10 s, 67.9 against 91.8 fps from 5 to
+20 s, the map's load 3.6 s against 3.9 s. Every arm has frames of 0.6 to 1 s in the match's first seconds, when the
+game builds the players' characters ("Precaching...") and links programs at their first draw: they are not the
+streaming's. A first visit is bound by the background downloads (two files at a time): settled 29 to 38 s in every
+arm, one visit per arm and series. Without the IO thread a page runs four pool threads here (six with a player
+rather than a spectator); the IO thread is one more, in a pool of eight.
+
+Not looked at: the waits of `FArchiveAsync::Serialize` and of the IO thread for the pool's decompression are
+`appSleep(0)`, a millisecond in a Windows browser ("No sleep between two asks of an inline read", above): level
+loads there may take longer than here; a phone that encodes textures on three more threads.
