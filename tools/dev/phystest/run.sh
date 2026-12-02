@@ -19,7 +19,7 @@
 # as the player ("player", "console", "hold": hoverboard.txt). PHYSTEST_NUMPLAY=<n> makes it a match of n players,
 # bots filling (census.txt).
 set -u
-W=/home/ion/WorkUT3
+W=$(dirname "$(cd "$(dirname "$(readlink -f "$0")")/../../.." && pwd)")
 SIDE=$1; N=$2
 S=$(dirname "$(readlink -f "$0")")/$N.txt
 if [ "$SIDE" = refn ] || [ "$SIDE" = pxn ]; then
