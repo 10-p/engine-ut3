@@ -5000,6 +5000,97 @@ static void CaseLock()
 	RunLock( "fixed.mixed.110",			2,		NxVec3( 0.6f, 0.3f, 0.74f ),	110.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		false );
 }
 
+/*-----------------------------------------------------------------------------
+	A joint's rows (probes/joint-rows.cpp): a light box and a heavy one on a D6 joint, the box moved off the anchor and
+	both turned after the joint is made, no gravity, one solver iteration so that the order and the directions of the
+	rows show: the linear axes locked (all three, or some), the angular ones free, locked or limited. Both bodies'
+	place, speed and spin each step.
+-----------------------------------------------------------------------------*/
+
+struct FJointRowCase { const char* Name; NxReal Light, Heavy; NxVec3 Move, FootTurn; NxReal FootDeg; NxVec3 BallTurn; NxReal BallDeg, Spin; int LinFree, AngLock, AngLimit; };
+
+static void RunJointRow( const FJointRowCase& C )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ), 0.018333f, 2 );
+	NxBodyDesc Body;
+	Body.linearDamping = 0.0f;
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = 1;
+	NxActor* Foot = MakeBody( Scene, NxVec3( 0.0f, 0.05f, 0.0f ), C.Light, NxVec3( C.Light * 0.02f, C.Light * 0.02f, C.Light * 0.01f ), &Body, NxVec3( 0.12f, 0.1f, 0.19f ) );
+	NxActor* Ball = MakeBody( Scene, NxVec3( 0.0f, 0.85f, 0.0f ), C.Heavy, NxVec3( C.Heavy * 0.03f, C.Heavy * 0.03f, C.Heavy * 0.03f ), &Body, NxVec3( 0.2f, 0.2f, 0.2f ) );
+	Scene->setActorPairFlags( *Foot, *Ball, NX_IGNORE_PAIR );
+	NxD6JointDesc D;
+	D.actor[0] = Ball;
+	D.actor[1] = Foot;
+	D.setGlobalAnchor( NxVec3( 0.0f, 0.25f, 0.0f ) );
+	D.localAxis[0] = D.localAxis[1] = NxVec3( 0.0f, 1.0f, 0.0f );
+	D.localNormal[0] = D.localNormal[1] = NxVec3( 1.0f, 0.0f, 0.0f );
+	const NxD6JointMotion Free = NX_D6JOINT_MOTION_FREE, Locked = NX_D6JOINT_MOTION_LOCKED, Limited = NX_D6JOINT_MOTION_LIMITED;
+	D.xMotion = (C.LinFree & 1) ? Free : Locked;
+	D.yMotion = (C.LinFree & 2) ? Free : Locked;
+	D.zMotion = (C.LinFree & 4) ? Free : Locked;
+	D.twistMotion = (C.AngLock & 1) ? Locked : (C.AngLimit & 1) ? Limited : Free;
+	D.swing1Motion = (C.AngLock & 2) ? Locked : (C.AngLimit & 2) ? Limited : Free;
+	D.swing2Motion = (C.AngLock & 4) ? Locked : (C.AngLimit & 4) ? Limited : Free;
+	D.twistLimit.low.value = -0.3f;
+	D.twistLimit.high.value = 0.3f;
+	D.swing1Limit.value = 0.3f;
+	D.swing2Limit.value = 0.4f;
+	Scene->createJoint( D );
+	NxQuat Q;
+	NxMat34 Pose = Foot->getGlobalPose();
+	Q.fromAngleAxis( C.FootDeg, C.FootTurn );
+	Pose.M.fromQuat( Q );
+	Pose.t += C.Move;
+	Foot->setGlobalPose( Pose );
+	Pose = Ball->getGlobalPose();
+	Q.fromAngleAxis( C.BallDeg, C.BallTurn );
+	Pose.M.fromQuat( Q );
+	Ball->setGlobalPose( Pose );
+	Foot->setAngularVelocity( NxVec3( 4.0f, 3.0f, 2.0f ) * C.Spin );
+	for( int s=1; s<=4; s++ )
+	{
+		Step( Scene, 0.018333f );
+		printf( "jointrow.%s %d", C.Name, s );
+		PrintVec( Foot->getGlobalPosition() );
+		PrintVec( Foot->getLinearVelocity() );
+		PrintVec( Foot->getAngularVelocity() );
+		PrintVec( Ball->getGlobalPosition() );
+		PrintVec( Ball->getLinearVelocity() );
+		PrintVec( Ball->getAngularVelocity() );
+		printf( "\n" );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseJointRow()
+{
+	static const NxVec3 Off( 0.012f, -0.017f, 0.008f ), Axis1( 0.2673f, 0.5345f, 0.8018f ), Axis2( 0.8018f, -0.2673f, 0.5345f ), Up( 0.0f, 0.0f, 1.0f );
+	static const FJointRowCase Cases[] =
+	{
+		//	name					light	heavy	moved							foot turned			ball turned		spin	linear free	locked	limited
+		{ "point",					0.05f,	2.5f,	NxVec3(0.01f,-0.02f,0.005f),	Up, 0,				Up, 0,			0,		0,			0,		0 },
+		{ "point.equal",			1.0f,	1.0f,	NxVec3(0.01f,-0.02f,0.005f),	Up, 0,				Up, 0,			0,		0,			0,		0 },
+		{ "point.turned",			0.05f,	2.5f,	Off,							Axis1, 20,			Axis2, 15,		0,		0,			0,		0 },
+		{ "point.up",				1.0f,	1.0f,	NxVec3(0.003f,-0.002f,0.01f),	Up, 0,				Up, 0,			1,		0,			0,		0 },
+		{ "point.spin",				0.05f,	2.5f,	NxVec3(0,0,0),					Axis1, 20,			Axis2, 15,		0.1f,	0,			0,		0 },
+		{ "point.near",				1.0f,	1.0f,	NxVec3(0.000243f,-0.000243f,0),	Up, 0,				Up, 0,			1,		0,			0,		0 },
+		{ "point.beyond",			1.0f,	1.0f,	NxVec3(0.000246f,-0.000246f,0),	Up, 0,				Up, 0,			1,		0,			0,		0 },
+		{ "line",					1.0f,	1.0f,	Off,							Axis1, 20,			Axis2, 15,		0,		1,			0,		0 },
+		{ "plane",					1.0f,	1.0f,	Off,							Axis1, 20,			Axis2, 15,		0,		6,			0,		0 },
+		{ "turn",					1.0f,	1.0f,	NxVec3(0,0,0),					Axis1, 40,			Up, 0,			0,		7,			7,		0 },
+		{ "turn.two",				1.0f,	1.0f,	NxVec3(0,0,0),					Axis1, 20,			Axis2, 15,		0,		0,			6,		0 },
+		{ "cone",					1.0f,	1.0f,	NxVec3(0,0,0),					Axis1, 30,			Up, 0,			0,		0,			0,		7 },
+		{ "cone.moved",				1.0f,	1.0f,	Off,							Axis1, 30,			Up, 0,			0,		0,			0,		7 },
+		{ "cone.twistlocked",		1.0f,	1.0f,	NxVec3(0,0,0),					Axis1, 30,			Up, 0,			0,		0,			1,		6 },
+		{ "elbow",					1.0f,	1.0f,	Off,							Axis1, 30,			Up, 0,			0,		0,			3,		4 },
+	};
+	for( unsigned i=0; i<sizeof(Cases)/sizeof(Cases[0]); i++ )
+	{
+		RunJointRow( Cases[i] );
+	}
+}
+
 static void CaseRagdoll()
 {
 	//			name				every body's velocity			ground: 0 height field, 1 plane, 2 mesh
@@ -7152,6 +7243,7 @@ static const FCase GCases[] =
 	{ "linlimit",	CaseLinLimit },
 	{ "ragdoll",	CaseRagdoll },
 	{ "lock",		CaseLock },
+	{ "jointrow",	CaseJointRow },
 	{ "pair",		CasePair },
 	{ "wheelon",	CaseWheelOn },
 	{ "wheelrow",	CaseWheelRow },

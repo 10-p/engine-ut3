@@ -255,15 +255,42 @@ namespace Ext
 				{
 					PxMat33 axes(qA);
 
-					PxVec3 error(0.f);
-
-					if(lin&1) error -= axes[0]*cB2cAp[0];
-					if(lin&2) error -= axes[1]*cB2cAp[1];
-					if(lin&4) error -= axes[2]*cB2cAp[2];
-
-					if(lin&1) linear(axes[0], -cB2cAp[0], PxConstraintSolveHint::eEQUALITY, current++, error);
-					if(lin&2) linear(axes[1], -cB2cAp[1], PxConstraintSolveHint::eEQUALITY, current++, error);
-					if(lin&4) linear(axes[2], -cB2cAp[2], PxConstraintSolveHint::eEQUALITY, current++, error);
+					// engine-ut3: PhysX 2.7 turns each body about its own anchor (the error is all of the step from the first
+					// anchor to the second, not its locked part), and holds a point locked in all three axes by a row along
+					// that step, which takes the error back, and two square to it (the plane space of the step's direction),
+					// unless the step's square is within the float epsilon: then along the frame's axes.
+					const PxVec3 error = -qA.rotate(cB2cAp);
+					const PxReal distanceSq = error.magnitudeSquared();
+					// engine-ut3: PhysX 2.7 solves a joint's angular rows, its locks and then its limits, before its linear
+					// ones: these sort after the hard limits (PxConstraintSolveHint::eINEQUALITY)
+					const PxConstraintSolveHint::Enum hint = PxConstraintSolveHint::Enum(PxConstraintSolveHint::eINEQUALITY + 1);
+					if(lin == 7 && distanceSq > PX_EPS_F32)
+					{
+						const PxReal distance = PxSqrt(distanceSq);
+						const PxVec3 n = error * (-1.0f / distance);
+						PxVec3 t1, t2;
+						if(PxAbs(n.z) > 0.70710678f)
+						{
+							const PxReal a = n.y*n.y + n.z*n.z, k = 1.0f / PxSqrt(a);
+							t1 = PxVec3(0.0f, -n.z*k, n.y*k);
+							t2 = PxVec3(a*k, -n.x*t1.z, n.x*t1.y);
+						}
+						else
+						{
+							const PxReal a = n.x*n.x + n.y*n.y, k = 1.0f / PxSqrt(a);
+							t1 = PxVec3(-n.y*k, n.x*k, 0.0f);
+							t2 = PxVec3(-n.z*t1.y, n.z*t1.x, a*k);
+						}
+						linear(n, -distance, hint, current++, error);
+						linear(t1, 0.0f, hint, current++, error);
+						linear(t2, 0.0f, hint, current++, error);
+					}
+					else
+					{
+						if(lin&1) linear(axes[0], -cB2cAp[0], hint, current++, error);
+						if(lin&2) linear(axes[1], -cB2cAp[1], hint, current++, error);
+						if(lin&4) linear(axes[2], -cB2cAp[2], hint, current++, error);
+					}
 				}
 
 				for(Px1DConstraint* front = mCurrent; front < current; front++)

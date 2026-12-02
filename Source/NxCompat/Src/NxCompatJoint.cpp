@@ -777,6 +777,9 @@ void NpD6Joint::Apply()
 	D6->setDrivePosition( PxTransform( N2P( Desc.drivePosition ), N2P(q) ) );
 
 	D6->setConstraintFlag( PxConstraintFlag::eCOLLISION_ENABLED, (Desc.jointFlags & NX_JF_COLLISION_ENABLED) != 0 );
+	// PhysX 2.7 solves a joint's rows as they are, one after the other; PhysX 3.4 makes its hard rows independent of
+	// each other first (probes/joint-rows.cpp: a body turned or moved off about several axes keeps a speed on 2.7.3)
+	D6->setConstraintFlag( PxConstraintFlag::eDISABLE_PREPROCESSING, true );
 	if( Desc.projectionMode != NX_JPM_NONE )
 	{
 		D6->setProjectionLinearTolerance( PxMax( Desc.projectionDistance, 1.0e-3f ) );

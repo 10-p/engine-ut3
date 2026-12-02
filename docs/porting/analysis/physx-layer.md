@@ -29,7 +29,9 @@ by call, next section):
   reach is a volume; the hull beside the wheels has its own rows, what it rubs with seen by the clamped tires; the
   rows act against the body the wheel first stood on, each body moved as the pair's dominance lets it.
 - Joints: drives, soft limits (angular and linear) and the slerp drive are rows as the library's; dominance acts
-  on joints too.
+  on joints too. A joint's rows are made and ordered as the library's and solved as they are (a locked point along
+  its error, each body about its own anchor, the angular rows before the linear ones, none made independent of
+  the others).
 - Cooking: PhysX 2.7's hull grower (`InflationConvexHullLib`, below); points without volume along an axis make a
   box as 2.7's cleaner does; thin points are cooked as they are.
 - The order contacts come out of a pair: the ground's along x, z, then y; a capsule's from the end its axis
@@ -303,6 +305,23 @@ it back at that share. The layer's PhysX 3.4 takes that share for the hard rows 
 an approach ("Changes inside the library"); the springs of the drives take all of their error, as before. With it
 every one-axis `lock` case equals the library to four digits (a twist of 20 to 160 degrees, the anchor, the
 elbow taken back from 70 degrees for its first four steps).
+
+**A joint's rows** (`probes/joint-rows.cpp`, physcall `jointrow`: a light box and a heavy one on a joint, moved off
+its anchor and turned, one solver iteration, so that each row's direction and place in the order shows). The
+library solves a joint's rows as they are, one after another; PhysX 3.4 first makes its hard rows independent of
+each other (the layer turns that off, `eDISABLE_PREPROCESSING`). With every row made independent a body moved off
+several locked axes at once was taken back to rest; on 2.7.3 it keeps a speed (two equal bodies' anchors 0.022 apart
+in two axes: a third of the error taken back in the step, the anchors still closing at 0.21 a second after it).
+- A point locked in all three axes is three rows: one along the step from the first anchor to the second, which
+  takes the error back, then two square to it, the plane space of its direction (`t1 = (-n.y, n.x, 0) / |...|`,
+  `t2 = n x t1`, or the same from y and z when `|n.z|` is over the square root of a half). When the step's square
+  is within the float epsilon (1.19e-7, a step of 0.000345) the rows are the first body's frame's axes.
+- Each body turns about its own anchor (PhysX 3.4 took the second body's anchor for the first body's arm), with
+  some linear axes free too.
+- A joint's angular rows come first, its locks before its limits, then its linear ones; PhysX 3.4 sorted the hard
+  limits last.
+A joint with all six axes locked is still solved otherwise than 2.7.3 (`probes/joint-rows.cpp`, `gen.lockang`;
+physcall `lock.fixed.mixed.pair`, at the tolerance).
 
 This is the joint that keeps a vehicle upright (`RB_StayUprightSetup`: both swings limited to 5 degrees with a
 spring of 450 and a damper of 20 on the Manta): before, a vehicle tilted freely to the limit and met a weak
@@ -698,6 +717,7 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | A box-box offset of exactly 0 taken as negative | `GuContactBoxBox` |
 | A joint's hard rows take back 0.7 of their error in a step, and a hard limit lets a body approach it at that share of its gap; a spring row all of its error | `DyConstraintSetup`, `DyConstraintSetupBlock`, `DySolverConstraint1D` |
 | A D6 joint's hard angular limits as 2.7's: measured in the tangent of a quarter of the angle from 0.025 before the limit; both swings a cone of `1 / (cos^2 / first + sin^2 / second)`; one swing alone the angle about its axis | `ExtD6JointSolverPrep` |
+| A locked point's rows along its error and its plane space, each body turned about its own anchor, a joint's linear rows after its limits | `ExtConstraintHelper` |
 | A triangle without area left out (below) | `GuPCMContactConvexCommon` |
 | PhysX 2.7's hull grower (below) | `InflationConvexHullLib` |
 
