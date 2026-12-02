@@ -478,6 +478,17 @@ public:
 	NpWheelShape( NpActor* InActor, const NxWheelShapeDesc& InDesc );
 	/** before a step of the scene: the ray, and the suspension's row from what it hits */
 	void Step( NxReal Dt );
+	/**
+	 * What the ray met in the last step, the point and the normal in the wheel's body's frame, and what the tire had
+	 * (load, values, spin): the step after, if the ray meets nothing, the rows are made from it once more
+	 * (bLingering while they are; nothing is reported).
+	 */
+	bool				bLastHit, bLingering;
+	NpShape*			LastShape;
+	PxVec3				LastPoint, LastNormal;
+	PxReal				LastDistance, LastLoad, LastValues[2], LastAxleSpeed;
+	/** the rows of the step from what the ray met */
+	void Rows( NxReal Dt, PxReal Load, const PxVec3& Point, const PxVec3& Normal, PxReal Distance, NpShape* HitShape, NpActor* HitActor );
 	/** one pass of the solver over the suspension's row */
 	void SuspensionPass( PxU32 Pass );
 	/** one pass of the solver over the stop at the suspension's end */

@@ -3737,3 +3737,15 @@ these laws; each is in the layer now.
   leans against the wheel (a ball's side, a body tilted on soft springs) the layer shrank the offset and held a
   tire that slides on 2.7.3 (physcall `hover.rest.push.hard.speed` 0.226 to 0.047 apart, `hover.land.heavy.wheel2`
   3.09 to 1.00; 671 differing cases to 668 against the Linux library).
+- The step after a wheel's ray last met something, the ray meeting nothing, 2.7.3 makes the wheel's rows once more
+  from that contact as it was: the point and the normal where they were on the wheel's body (moved and turned with
+  it), the spring's error, the tire's load, values and rim speed; `getContact` reports nothing. A wheel run off a
+  ball's side at 15 (`probes/wheel-ball` in the physcall case `wheelrow`): the body rose by 0.3056 more in that step
+  on 2.7.3 and not at all on the layer; a wheel come down onto a box and run off its edge at once, a spring pushed in
+  by 0.2: 0.1316 more on 2.7.3, 0.1313 with the rule (the same error, a pass more). Kept for that step, the tire's
+  rim speed: a board driven off a car's roof is not pushed on by its motor in it (`ride.equal`, `.dominated` 0.08 and
+  0.07 apart to 0.009; with the rim taken from the ground they parted by 0.84). physcall against the Linux library:
+  668 of 2,388 cases differ before, 628 after; `steep.slope30.come`, `tire.big.motor.strong` and the wheels run over a
+  ball equal now. `hover.land.heavy` (a heavy hover body rolling over onto its side) parts more after its hull
+  strikes the ground in the 21st step (0.25 to 0.49 a second in its turn), where the bodies' poses are still equal to
+  four digits: the strike is PhysX 3.4's contact.
