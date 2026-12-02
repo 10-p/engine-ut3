@@ -567,6 +567,11 @@ void writeBack1D(const PxSolverConstraintDesc& desc, SolverContext&, PxSolverBod
 		for(PxU32 i=0; i<header->count; i++)
 		{
 			const SolverConstraint1D* c = reinterpret_cast<SolverConstraint1D*>(base);
+			// engine-ut3: each row's impulse (PxConstraintFlag::eROW_FORCES)
+			if(writeback->rowForces)
+			{
+				writeback->rowForces[i] = c->appliedForce;
+			}
 			if(c->flags & DY_SC_FLAG_OUTPUT_FORCE)
 			{
 				lin += c->lin0 * c->appliedForce;

@@ -9,7 +9,7 @@ everything is compared with.
 The layer is certified: `tools/dev/certify-physics.py` judges single calls, the vehicles driven by the player,
 a ragdoll, and deaths, debris and the levels' props against the reference with stated tolerances, and passes.
 What PhysX 3.4 does otherwise and no general rule makes equal is recorded with its measured size as a bound the
-certificate enforces (`tools/dev/physics-recorded.txt`, 46 exceptions; "What is recorded" below). How it was
+certificate enforces (`tools/dev/physics-recorded.txt`, 43 exceptions; "What is recorded" below). How it was
 closed, item by item: `physics-closing.md`.
 
 ## What the layer adds to PhysX 3.4
@@ -24,10 +24,13 @@ by call, next section):
   that is not to wake a sleeping body is dropped; a body that fell asleep in a frame takes none of the frame's
   forces in its later steps.
 - Interactions are counted per pair of actors (joints by 2.7's rule), which sets each body's sleep threshold.
-- Wheels: the suspension, the stop and the tire are rows of the solver, solved in passes with the body's
-  (`NpWheelShape`); a wheel on the ground spins with the ground plus what the motor and brake change; a wheel's
-  reach is a volume; the hull beside the wheels has its own rows, what it rubs with seen by the clamped tires; the
-  rows act against the body the wheel first stood on, each body moved as the pair's dominance lets it.
+- Wheels: the stop, the suspension and the tire are rows of PhysX 3.4's solver, solved in its iterations before the
+  contacts, the stops newest first, then the springs, then the tires (`NpWheelRows`); a wheel on the ground spins
+  with the ground plus what the motor and brake change; a wheel's reach is a volume; the rows act against the body the wheel first stood on, each body moved as the pair's dominance lets it, at the
+  point the ray found taken in the frame of what it met; a tire's load is the force times the normal's cosine to
+  the wheel's axis, its patch has its place from the wheel's first step on the ground, and its last pass comes
+  after the positions move; the step after the ray last met something, the rows are made once more from that
+  contact as it was.
 - Joints: drives, soft limits (angular and linear) and the slerp drive are rows as the library's; dominance acts
   on joints too. A joint's rows are made and ordered as the library's and solved as they are (a locked point along
   its error, each body about its own anchor, the angular rows before the linear ones, none made independent of
@@ -133,18 +136,20 @@ library's (`NX_SKIN_WIDTH`). The force does not depend on `NX_WF_UNSCALED_SPRING
 kinematic body does nothing. The wheels of a body are passed over in turn, pass by pass. The pass after the integration takes back
 of a body that is parting what the passes before it gave (the row's sum over the step never pulls): without that a
 hover vehicle whose suspension lengthens step by step rose a fifth too fast (physcall `wheel.raise`). A
-suspension pushed in to its end is a stop: a row of its own in the passes, after the wheel's spring, that only
+suspension pushed in to its end is a stop: a row of its own in the passes, before every wheel's spring, that only
 pushes. Once the ground is nearer than the wheel's radius the approach is taken up within the step but for a share
-of what is left to the radius less the two skin widths, where the body comes to rest: 0.7 of it in the step that
-meets the stop and 0.3 in each one after. The stop has a pass after the integration as the spring has: it ends
+of what is left to the radius less the two skin widths, where the body comes to rest: 0.7 of it in every step. The
+stops come before the springs (a body down on its stop rests the spring's last push higher, h^2 x spring x error /
+mass), and the newest first (the stop met in the latest step; `probes/wheel-share`). The stop has a pass after the
+integration as the spring has: it ends
 what approach is left and takes back of a parting what it gave (physcall `wheel.bottom`: with the stop made once,
 after the passes, the load a landing wheel reports was 44,000 off the library's 121,000 in the step of the
 landing; as a row with its pass after, 800). A wheel at its stop reports the ground at its rim (the engine draws
 the wheel from that). A body whose wheels all stand on their stops (a Leviathan: springs of 50 under 200 of mass)
 is held level by them while its tires pull: with the stop made after the passes the tires' rows saw a body free
 to pitch and gave it a quarter less speed, and the wheels reported a third more load than the library's
-(physcall `heavy`: the body's speed is within 1.5 % now; how the six stops share the load still differs, 520 to
-1,120 where the library has 620 to 860, the sum equal). Driven, rolling, braked and sliding on its stops a body
+(physcall `heavy`: the body's speed is within 1.5 %; the six stops share the load as the library's, which follows
+the steps they were met in). Driven, rolling, braked and sliding on its stops a body
 moves as the library's to 1.5 to 2.5 % (`tire.bottom.*`).
 
 **A ledge** (physcall `ledge`: a body on four wheels, a hover vehicle's or a car's, runs onto a step in the
@@ -187,7 +192,9 @@ starts plus `motor torque x inverse wheel mass x h`, less the brake's `brake tor
 A tire function's value V at a slip x is `ev (t + t^2 - t^3)`, `t = x / extremum slip`, up to the extremum, the
 smooth step from `ev` down to the asymptote's value between the two slips, and the asymptote's value beyond.
 What the wheel reports as its impulses is `V x load x h` each way, against the slip, whatever the rows give.
-The load is the force the suspension gave in the step before, its pass after the integration included: a
+The load is the force the suspension gave in the step before, its pass after the integration included, times the
+cosine of the ground's normal to the wheel's axis (`probes/wheel-slope`: on a slope turned by 0.3, 0.6 and 1.0 the
+tire reports and gives 0.9553, 0.8253, 0.5403 of value x force x step); the force reported is the whole of it: a
 wheel's first step on the ground has no tire, and a body that wakes has one step without.
 
 *Without the clamped model* (tanks, hover vehicles) each direction is a soft row. One pass gives it the impulse
@@ -195,17 +202,18 @@ wheel's first step on the ground has no tire, and a body that wakes has one step
     -(v + b) / (K + g)        g = h / (6.5545e-8 x stiffness factor x V x load)
 
 with v the row's velocity (the forces of the step already in it) and K what a unit impulse changes of it. The
-solver makes one pass more than the body's iteration count, over the wheels last made first; in a pass every
-wheel's suspension (and stop) comes before any wheel's tire. With each wheel's tire straight after its own
+solver makes as many passes as the body's iterations before the positions move and one after, over the wheels last
+made first (`probes/wheel-land`); in a pass every wheel's stop and suspension come before any wheel's tire. With each wheel's tire straight after its own
 suspension, as the layer had it, a tire's row saw the body half way through the suspensions of the pass, turning
 under the first wheel's push, and a small motor torque moved a body 13 to 25 % less than on the library
 (`tire.big.motor`, `tire.small.motor.weak`: equal now, with twenty other cases).
-- The patch holds to a place on the ground while it is within the skin width (`NX_SKIN_WIDTH`) of it. Then V is
-  the function's extremum value, whatever the slip, and every pass but the first asks 0.7 of the offset back
-  within the step (`b = 0.7 offset / h`). The offset grows by the patch's velocity after the passes times h.
-- Further away the tire lets go for one step: the place becomes the patch, V is the function at the slip, b is 0.
-  After such a step the offset is h times the velocity that one more pass, made as holding tires and without b,
-  would leave (a pass that is tried only).
+- The patch holds to a place on what the wheel stands on, a point of it moved and turned with it, set where the
+  ray meets in the wheel's first step on the ground (which has no load and no tire). While where the ray meets is
+  within the skin width (`NX_SKIN_WIDTH`) of the place in the ground's plane, V is the function's extremum value,
+  whatever the slip, and every pass before the positions move asks 0.7 of that offset back within the step
+  (`b = 0.7 offset / h`); the pass after does not.
+- Further away the tire lets go for one step: the place becomes where the ray meets, V is the function at the
+  slip, b is 0. On a ball's side the ray's point leaps where the patch hardly moves (`probes/wheel-ball`).
 - Across, this is all. Along, a wheel whose rim turns never holds: its row pulls the body's speed towards the
   rim's with V at the slip. A wheel that does not turn (braked to a stop, or an axle speed of 0 given) holds
   along as it does across.
@@ -391,11 +399,10 @@ rest two skins in, as on 2.7.3.
   both, and the two part half a second after the blow (25.5).
 - A body in a lower group sinking into one of a higher (`ride.over`, `wheelon.dominating`): the lower one falls
   through as on 2.7.3; PhysX 3.4 pushes the higher one out of the overlap faster (the car at 20 where 2.7.3 sends it at 2.5).
-- A wheel rolling over a ball, a fixed one too (`wheelrow.*.ball.*.roll`): the ray on a sphere's side and the
-  tire's directions there part by up to 2.9 in a step. A wheel crossing from one free box onto another it touches
-  while the first sinks away (`probes/wheel-switch`) has steps without rows on 2.7.3; the layer's stands on the
-  second at once. Wheels whose body has no other shape that collides (`wheelon.ghost.*`) stand on nothing fixed on
-  2.7.3; the game's vehicles all have a hull.
+- A wheel run aside of a ball's middle or along a box's edge at speed (`wheelrow.*.roll.aside`): the third step
+  within a few hundredths of the light body's spin. Wheels whose body has no other shape that collides
+  (`wheelon.ghost.*`): the rider tips off its one wheel a few steps earlier on 2.7.3 and the slab under it drifts
+  five times faster; the game's vehicles all have a hull.
 - A light body jointed under a heavy one (physcall `stack.jointed.*`): the joint's rows are the library's (with
   the ground taken away after the first step the two agree to the fifth digit); the foot's four corner contacts
   with the ground, one solver iteration, part from 2.7.3 by 8e-5 a second in the step after a turn, which the
@@ -415,27 +422,17 @@ parameter: the low and middle ledges, 0.08 from the layer before, are 0.004 from
 
 **A body's hull and its wheels** (physcall `skid`: a body on driven wheels with a skid under its nose, or on four
 wheels and its belly; smooth and rubbing, clamped tires and soft, 4, 8 and 16 solver iterations). PhysX 2.7 solves
-a body's contacts and its wheels in one pass; PhysX 3.4 knows nothing of the wheels. The layer runs the wheels'
-rows before PhysX 3.4's step, and with them the hull's contacts of the step before as rows that hold and rub but
-give nothing (what they would give, PhysX 3.4 gives in its step):
-- The points of a patch are taken in the order they stand on the shape (x, then y, then z): which wheel of a
-  pair carries more follows it (132 and 155 on the library).
-- A patch rubs at two of its points, each within the friction times all the patch is held with (below).
-- What holds the hull is seen in every pass, after the tires. What rubs is seen in the body's last pass alone,
-  before the clamped tires: clamped tires behave as if they saw the friction throughout, and a body on four soft
-  tires and its belly stays where it is on the library.
-The pull away of every case is within 0.4 of the library's speed (1.9 to 3.4 without the rows); the loads
-reported at rest within 1.5 to 4 %.
+a body's contacts and its wheels in one pass, the wheels' rows first (`probes/wheel-contact`: a damped spring beside
+a box's contacts carries what the library's does at every iteration count only so). The wheels' rows are a
+constraint of PhysX 3.4's solved with the contacts in every iteration, before them (`NpWheelRows`); the hull's
+contacts and their rubbing are PhysX 3.4's. The pull away of every case is within 0.4 of the library's speed; a body
+on four soft tires and its belly stays where it is (`skid.belly.soft.rough`, 41 times what is allowed at most); with
+a skid that rubs, the front pair shares its load 2 to 4 times what is allowed apart from the library's.
 
 What the hull touches may move (physcall `bump`: a parked car of `rock` with a box driven into its back). A
 body in a higher dominance group than the car (the game's hoverboard, 16, against a vehicle's 15) does not move it
-on PhysX 2.7, at any speed or car mass; one in the car's group shares the push with it. The rows hold the car
-against such a contact only where the pair's dominance lets the contact move the car, and then with both bodies'
-response, the other body moving away by what the row gave it. Without that the rows took every body touched as
-a wall: the clamped tires saw the car pushed and stopped it with a real push the other way, so a board sent a
-parked car back 8 to 9 units (and threw a parked Leviathan off the map). A contact between two bodies whose rows
-are both in the passes is one row, solved by the body with wheels (of two alike the one made first), each body
-seeing what it gives the other; as two rows, each taking the other body as fixed, two vehicles that met parted.
+on PhysX 2.7, at any speed or car mass; one in the car's group shares the push with it. The car's tires and the
+contact are rows of one solver, each moving the bodies as the pair's dominance lets it.
 
 **What a wheel's rows act against** (physcall `wheelrow`: a body on one wheel pressed into a box or a ball, free
 with three masses, kinematic or fixed, in each pairing of groups, still or sliding, under the wheel or aside of it,
@@ -453,12 +450,17 @@ it, as a contact: a wheel's body over the other's group is not held up by it and
 (`wheelrow.over`), one under it is held and moves nothing (physcall `ride`: a hoverboard's wheels on a vehicle move
 the board alone); a kinematic body above the wheel's group neither holds nor is pushed. A fixed actor in any group
 but 0 holds no wheel (the engine leaves fixed actors in 0). The layer keeps the owner (`NpWheelShape::Owner`) and
-two sides (`FSide`: the spring and the tire against the owner, the stop against what the ray meets). The other
-body's motion is seen in the passes as the wheel's body's is where it has rows there (wheels, or a wheel moves it),
-and what holds it is solved beside them: the contacts of every body whose bounds meet a body with wheels are
-gathered for the next step, so a body a wheel pushes into the ground is held by the ground in the same passes.
-The pass after the integration takes the point as far from each centre of mass as before the step, and its stop
-moves the wheel's body alone.
+two sides (`FSide`: the spring and the tire against the owner, the stop against what the ray meets), each a
+constraint of the wheel's body with that actor, its dominance as the constraint's scales of the two bodies' masses;
+a body a wheel pushes into the ground is held by the ground in the same iterations. The iteration after the
+positions move takes the rows as they stood before the step. The pair keeps its contact in each actor's frame: where the ray meets another body
+than the owner, the owner is pushed at that point and along that normal taken in the frame of what the ray met and
+put in the owner's (`probes/wheel-switch`). The step after the ray last met something, the ray meeting nothing, the
+rows are made once more from that contact as it was: each body takes its side where it was on that body (moved and
+turned with it), with the spring's error, the tire's load, values, rim speed, offset and whether it slid as they
+were; nothing is reported (`probes/wheel-ball`, `wheel-edge`; physcall `ride`: a board driven off a car's roof is
+not pushed on by its motor in that step). A wheel whose collision is switched off does the same in that step
+(`probes/wheel-disable`; the game switches a parked hover vehicle's wheels off as it wakes).
 
 **Friction** (physcall `rub`: a body sliding with materials as the engine makes them, on a face, two feet, an
 edge, one ball, two and three balls). In both libraries a patch of two or more points rubs at two of them, each
@@ -760,6 +762,7 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | A soft limit as 2.7's soft row: each pass takes a share of the way to its target, whatever it applied before, and it sits out the velocity passes (`Px1DConstraintFlag::eRELAXED`, `DY_SC_FLAG_RELAXED`); a soft linear limit acts from 0.01 short | `PxConstraintDesc`, `DySolverConstraint1D`, `DyConstraintSetup`, `DyConstraintSetupBlock`, `DySolverConstraints`, `DySolverConstraintsBlock`, `ExtConstraintHelper` |
 | An island's joints in 2.7's order (its bodies in the order made, each body's joints the newest first), kept by the partitions | `DyDynamics`, `DyConstraintPartition` |
 | Joints counted as made too (`creationSerial`), their order by it | `DyConstraint`, `ScConstraintSim`, `DyDynamics` |
+| A wheel's rows as rows of the solver (`PxConstraintFlag::eROW_FORCES`): PhysX 2.7's soft row and tire row with give (`Px1DConstraintFlag::eNX27_SOFT`, `eNX27_GIVE`), up to 64 rows solved in the order given and never batched, each row's impulse written back; such a constraint is no joint where interactions are counted | `PxConstraint`, `PxConstraintDesc`, `DyConstraintPrep`, `DyConstraintSetup`, `DyConstraintSetupBlock`, `DyConstraintWriteBack`, `DySolverConstraint1D`, `DySolverConstraints`, `ScConstraintInteraction`, `ScShapeInteraction` |
 | A triangle without area left out (below) | `GuPCMContactConvexCommon` |
 | PhysX 2.7's hull grower (below) | `InflationConvexHullLib` |
 | Bodies counted as made (`creationSerial`) and an island's bodies taken in that order; the partitions not balanced over a batch of islands; a four-wide block of rows from one island | `PxcRigidBody`, `DyDynamics`, `DyConstraintPartition` |

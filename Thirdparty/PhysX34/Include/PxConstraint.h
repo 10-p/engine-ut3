@@ -73,7 +73,10 @@ struct PxConstraintFlag
 		eDRIVE_LIMITS_ARE_FORCES	= 1<<5,			//!< limits for drive strength are forces rather than impulses
 		eIMPROVED_SLERP				= 1<<7,			//!< perform preprocessing for improved accuracy on D6 Slerp Drive (this flag will be removed in a future release when preprocessing is no longer required)
 		eDISABLE_PREPROCESSING		= 1<<8,			//!< suppress constraint preprocessing, intended for use with rowResponseThreshold. May result in worse solver accuracy for ill-conditioned constraints.
-		eGPU_COMPATIBLE				= 1<<9			//!< the constraint type is supported by gpu dynamic
+		eGPU_COMPATIBLE				= 1<<9,			//!< the constraint type is supported by gpu dynamic
+		// engine-ut3: up to Dy::MAX_ROW_FORCES_ROWS rows, solved in the order given and never batched; the impulse of
+		// each is written after the step to the PxReal array whose address the constant block starts with
+		eROW_FORCES					= 1<<10
 	};
 };
 

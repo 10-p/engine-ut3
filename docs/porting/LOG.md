@@ -3788,6 +3788,161 @@ the same to the last digit. physcall is the same but for the six `ride` cases (a
 2.7.3) and 69 ragdoll cases, which the order of the bodies moves after they first part from 2.7.3 at their
 contacts, 36 nearer and 33 further: in what order 2.7.3 solves an island's contacts is not measured.
 
+## A wheel's rows against PhysX 2.7.3 again: where they act, the tire's load, its last pass, the step after
+
+The owner asked that the physics gaps be closed rather than recorded. Probes that each vary one thing
+(`tools/dev/physcall/probes`, each built against the 2.7.3 library and, where it says so, over the layer too) gave
+these laws; each is in the layer now.
+
+- Where the ray meets another body than the one the wheel's rows belong to (the owner, "A wheel and the body under
+  it" above), 2.7.3 pushes the owner at the point and along the normal the ray found, taken in the frame of what it
+  met and put in the owner's frame: the pair keeps its contact in its second actor's frame. `probes/wheel-switch`
+  (a wheel crossing from one free box A onto another B while A's pair still holds, A and B kept apart): in the step
+  the wheel first stands on B, A was turned the other way on 2.7.3 than the push would turn it where the ray met B
+  (its spin from 0.1767 to 0.1275, the layer to 0.2061), and the wheel's body rose at 0.6714 against the layer's
+  0.4209. With the law 0.6637, A's spin 0.1266. The steps "with no rows" of that probe are the layer's too: the
+  spring has nothing left to push against while A sinks away.
+- A tire's load is the suspension's force times the cosine of the ground's normal to the wheel's axis
+  (`probes/wheel-slope`: a wheel held over a slope turned by 0.3, 0.6 and 1.0 about either axis, a flat tire
+  function so that its value is the same at any slip: what the tire reports is value x load x step times 0.9553,
+  0.8253, 0.5403, the cosines, to four digits; it gives that much less too). On a ball's side the normal leans far
+  (`wheelrow.*.ball.*.roll`: 0.3115 where the normal's cosine to the turned body's axis is 0.311). The force the
+  wheel reports is the whole of it.
+- The tire's rows have as many passes as the body's iterations before the positions move, each asking back its
+  share of the patch's offset, and one pass after, which does not; the patch's offset grows by the velocity the
+  positions move with. The layer had all its passes before the positions moved, the first without the share, and
+  one more pass tried as a holding tire for the offset after a slide. `probes/wheel-land` (a body on one wheel
+  coming down sideways at 0.3 and at 1 onto a box; a flat tire function): the tire held in the step after its
+  first load and pulled the body back past nothing, to -0.0696 and -0.2320 on 2.7.3, the layer to +0.0628 and
+  +0.2092 (-0.0951 and -0.3169 with the place of the patch set where the wheel first touched, below): the
+  share of the overshoot is 0.838, and the passes' own decay, 0.839 a pass, is that order.
+  physcall `wheelrow.over.box.*`: the light box under the wheel was moved by the whole step's tire before; on
+  2.7.3 nine tenths of its speed moves it in the step.
+- A tire's patch has its place from the wheel's first step on the ground, the step without a load and so without a
+  tire; the layer gave it its place in the step after. With it the body come down sideways is pulled back to
+  -0.06961 and -0.23202 (2.7.3: -0.06959, -0.23197), and a wheel run onto a ball's side at 15 (physcall
+  `wheelrow.*.ball.*.roll`) has its tire let go in its first step with a load, as there.
+- The patch's offset lies in the ground's plane and is not also taken off along the wheel's axis: where the ground
+  leans against the wheel (a ball's side, a body tilted on soft springs) the layer shrank the offset and held a
+  tire that slides on 2.7.3 (physcall `hover.rest.push.hard.speed` 0.226 to 0.047 apart, `hover.land.heavy.wheel2`
+  3.09 to 1.00; 671 differing cases to 668 against the Linux library).
+- The step after a wheel's ray last met something, the ray meeting nothing, 2.7.3 makes the wheel's rows once more
+  from that contact as it was: the point and the normal where they were on the wheel's body (moved and turned with
+  it), the spring's error, the tire's load, values and rim speed; `getContact` reports nothing. A wheel run off a
+  ball's side at 15 (`probes/wheel-ball` in the physcall case `wheelrow`): the body rose by 0.3056 more in that step
+  on 2.7.3 and not at all on the layer; a wheel come down onto a box and run off its edge at once, a spring pushed in
+  by 0.2: 0.1316 more on 2.7.3, 0.1313 with the rule (the same error, a pass more). Kept for that step, the tire's
+  rim speed: a board driven off a car's roof is not pushed on by its motor in it (`ride.equal`, `.dominated` 0.08 and
+  0.07 apart to 0.009; with the rim taken from the ground they parted by 0.84). physcall against the Linux library:
+  668 of 2,388 cases differ before, 628 after; `steep.slope30.come`, `tire.big.motor.strong` and the wheels run over a
+  ball equal now. `hover.land.heavy` (a heavy hover body rolling over onto its side) parts more after its hull
+  strikes the ground in the 21st step (0.25 to 0.49 a second in its turn), where the bodies' poses are still equal to
+  four digits: the strike is PhysX 3.4's contact.
+- In that step the other body takes its side of the contact where it was on that body, moved and turned with it, as
+  the wheel's body takes its own (the pair's contact is kept in each actor's frame): a wheel run off a free ball
+  pushes the ball at the point of the ball it last stood on. `wheelrow` 70 differing cases to 54, `ride.equal.light`
+  0.34 to 0.22; 628 differing cases to 612 against the Linux library.
+- The patch's place is a point of what the wheel stands on, moved and turned with it, and its offset is where the
+  ray meets now less that point, in the ground's plane; the layer added up the patch's velocity in the ground's
+  plane instead. On a ball's side the ray's point leaps a quarter of a unit in a step while the material under the
+  wheel moves little, and 2.7.3 lets the tire go (`wheelrow.*.ball.*.roll.mid` against a free ball, 30 cases, equal
+  now). A contact made once more keeps the offset and whether the tire let go in the step before. physcall against
+  the Linux library: 612 of 2,388 cases differ before, 565 after: `pair.heavy.hover` 1.25 to 0.32 (0.34 before the
+  rows took their owner), the hover body landing sideways (`hover.land.side`, `.side.slow`), pushed at rest
+  (`hover.rest.push`, `.push.hard`) and the tires dropped sideways and on slopes (`tire.drop.sideways`,
+  `tire.slope.drop.weak`) equal.
+- With the tires' pass after the positions move, a body on four driven soft tires and its belly crept forward
+  (physcall `skid.belly.soft.rough`: 1.88 a second at the 40th step, 2.7.3 0.005): the tires' last pass drove it
+  and nothing held it, PhysX 3.4 having solved the belly's contact in its step. Every row of 2.7.3's solver has its
+  pass after the positions move, the contacts' friction too: the hull's rubbing rows now have theirs after the
+  tires' (0.70; the held force of the clamped cases 28.8 to 10.8 apart, 29.4 to 14.8). The belly case is not equal:
+  its wheel's report and the belly's held force are 456 and 468 times what is allowed where the record allows 427
+  (`physics-recorded.txt`, B8), and a car's skid without belly on few iterations (`skid.clamped.rough.few.pair`)
+  parts by 1.56 where it was equal.
+- The passes after the positions move (the spring's, the stop's, the tire's, the hull's rubbing) push along the rows
+  as they stood before the step: their directions and the bodies' responses are those the passes before used, not
+  turned with the bodies in the step. A light box pushed by a tire aside of its middle spins about z at -0.7522 after
+  the step where 2.7.3 gives -0.7516 (it was -0.7301 with the response of the box as it stands after the step).
+  physcall against the Windows library: 562 differing cases to 532; `wheelrow` 30 to 8, `hover.land.gently.wheel0`
+  102 times what is allowed to equal. Two cases part a little more than before it and less than on `b9a65ccf`:
+  `hover.land.side.slow.turn` (0.1 to 5.7 times, 15.6 on `b9a65ccf`), `pair.heavy.car` (62 to 68 times, 78).
+- Where the courses first part from the reference, the same frame and size on `b9a65ccf` and on the laws:
+  - The Hellbender and the Stealthbender, made 220 units up, land at frame 103 at -445 units a second: the reference
+    ends the frame 9.4 units lower at +61, the layer at +128 to +135. The wheels' rays are 1.74 to 1.96 long there
+    (radius 0.76: no stop); the springs alone change the speed by about 2.4 m/s a frame (`probes/wheel-drop`, equal on
+    both libraries on a plane and a flat height field, a box hull struck too), the frame changes it by 10: the hull
+    strikes the terrain, and 2.7.3 lets it in deeper (B4, the contacts' part).
+  - The Manta and the Nightshade made over a factory lose their wheels' contact in frame 57; in that frame 2.7.3
+    pushes the body up by 31 and 8 units a second more than the layer (gravity alone on the layer's Nightshade).
+  - The Fury on the plain: the game's own impulses on it (the jostle, `I` lines) differ from the first one recorded
+    (frame 86): the random stream, not the physics.
+- A body on four soft tires resting on its belly without a motor (`probes/wheel-belly`, physcall's skid made step by
+  step): 2.7.3 does not move; on the layer the velocity after each step is 0.00042 a second backwards of what the
+  positions moved with, the same with every pass of the layer's after the step switched off: PhysX 3.4's own step.
+- A contact made once more keeps the suspension it had: its travel and its spring, not what they were set to since.
+  `probes/wheel-lift` (a hover body settled on three wheels, their travel cut so that the rays no longer reach the
+  ground): in the step of the cut 2.7.3 holds the body as before (speed 0.00001) and reports no contact, and it falls
+  from the next step; the layer took the new travel into the spring's error and let it fall at once (−0.378). The
+  Manta and the Nightshade lose their wheels' contact this way when the game sets their travel on waking over the
+  factory (frame 57 of `manta.txt`, `nightshade.txt`). No physcall case changes.
+
+## A wheel's rows in PhysX 3.4's solver, with the contacts
+
+The wheels' rows were passes of the layer's own before PhysX 3.4's step and one after it, with the hull's contacts
+of the step before as rows that held and rubbed but gave nothing; PhysX 3.4 then solved the contacts with the
+wheels' impulses fixed. On 2.7.3 they are rows of one solver (`probes/wheel-contact`: a box lying on the ground with
+a wheel at its middle, spring 500 and damper 200, the damper's row seeing what the contacts do in the same
+iterations): the wheel carries 191.141, 325.785, 567.440 and 1040.744 at 1, 2, 4 and 8 iterations; the layer had
+193.2, 327.4, 562.2 and 1030.3, 1340 at 8 without the hull's rows, 961 with the contacts before the wheel in each
+pass. With a spring and no damper both were equal at every count, and a stop at the contacts' resting height takes
+the whole weight on both, at every count. Now each body's wheels are a constraint of PhysX 3.4's
+(`NpWheelRows`, `PxConstraintFlag::eROW_FORCES` in `Thirdparty/PhysX34`): its rows are solved in PhysX 3.4's
+position iterations with the contacts, before them, and once more in its velocity iteration, which is the pass after
+the positions move that the layer made itself (the rows' directions and arms as before the step). The wheel and the
+box give 191.140, 325.784, 567.440 and 1040.744, and the box rests where 2.7.3's does, 0.200141 high and moving at
+-0.006714 a second after each step.
+
+What the solver's rows are, read on 2.7.3:
+- A stop takes 0.7 of what is left to its resting point in every step, the steps after the one it met too
+  (`probes/wheel-stop`: a body on one wheel let down onto its stop comes to rest by 0.3 of the gap a step; the layer
+  had 0.3 in the steps after the first, read from `wheel.bottom`, where the body was coming down slower than the
+  stop allows and the stop did nothing).
+- The springs come after the stops: a body down on its stop rests h^2 x spring x error / mass above the stop's point,
+  the last spring push after the stop (5.21e-5 at spring 50, error 0.75, mass 200; twice at twice the spring, the
+  error or half the mass; the same with any damper and any number of iterations).
+- The stops are solved newest first: the one that met its stop in the latest step first, of two met in one step the
+  wheel made last (`probes/wheel-share`, physcall's heavy body on six stops let down from 0.2, 0.5, 0.9 and 1.5 above
+  them: 2.7.3 shares the weight 634.5/664.8/902.3/840.7/634.0/665.4, 645.7/827.1/753.0/643.2/772.2/700.6,
+  694.8/691.4/712.2/857.0/763.8/622.4 and 678.1/562.2/903.7/957.3/589.0/651.3; the layer now gives each within 0.1,
+  where it gave the first for all four). The pass after the positions move takes them in the same order
+  (`probes/wheel-perch`, physcall `perch.high.soft`: in the step a rear wheel meets its stop 2.7.3 leaves that wheel
+  coming down at 0.74 a second; taken in the order the wheels were made, the layer stopped it).
+
+physcall against the Windows library: 532 of 2,388 cases differed, 467 now. By group, lines that differ before and
+after: `skid` 59 to 36, `ledge` 17 to 0, `heavy` 13 to 7, `wheelon` 11 to 9 (every one nearer: `dominating` 11.1 to
+0.93), `hover` 10 to 3, `pair` 9 to 7 (`hover.car` 25.2 to 1.79, `heavy.car` 1.57 to 0.22), `perch` 10 to 6, `steep`
+4 to 3, `ride` 3 to 2, `sleep` 4 to 3, `wheel` 2 to 1; 70 lines became equal. The belly on soft tires no longer creeps
+(`skid.belly.soft.rough` 457 and 468 times what is allowed to 41 and 24), six stops share the heavy body's weight
+as on 2.7.3 (`heavy.small.loads` 20,620 times to 2), and `ledge` and `sleep.wheels.bottomed` are equal. Seventeen
+lines part more than before: a standing car's tire reports on twisted ground (`rock.upright.*`, 29 to 31 up to 119
+to 123 times), the skid's rest on rough ground (`skid.*.rough.rest`, `.pair`: equal to 2 to 4 times; the share of a
+pair of front wheels when the skid rubs), `skid.soft.rough.few` (11 to 18), `pair.car.debris` (the blow of the car on
+the wreck is equal now, 0.677 apart before, and what follows parts by 1.86), `bump.board.equal` (7 to 12) and
+`steep.slope84.high.body` (equal to 2). A wheel's rows are no joint where a body's interactions are counted for sleep
+(with them counted a parked body slept 14 steps early).
+
+## A wheel switched off keeps its rows for a step
+
+The Manta and the Nightshade made over a factory lose their wheels' contact in frame 57, where 2.7.3 pushed the
+Manta up by 23 units a second and the layer gave it gravity alone. What the game does there is switch the hover
+wheels' collision off (`NX_SF_DISABLE_COLLISION`, the flags a trace of the layer's wheels shows from that frame;
+their travel stays 2.9), not set their travel. On 2.7.3 (`probes/wheel-disable`: the hover body of `wheel-lift`
+settled on three wheels, their collision switched off at one step) the body is held in the step of the switch, as by
+a wheel whose ray meets nothing, reports no contact, and falls from the next step (speed 0.00001, then -0.381); the
+layer let it fall at once. A wheel switched off now makes its rows once more from what it stood on in the step
+before, as a wheel whose ray meets nothing does. The Manta's frames 57 to 70 are the reference's to the hundredth of
+a unit (28.48 units up at frame 70 on both, 20.25 before), the Nightshade's 57 to 60 too. No physcall case changes.
+
 ## The trees and the game's random numbers
 
 On WAR-Torlan the Fury's hover jostle (three draws of `appFrand`, `AUTAirVehicle::TickSpecial`) was another on the

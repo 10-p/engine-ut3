@@ -4,20 +4,22 @@
 
 	The shape's place is the top of the suspension. A ray goes down its y axis for the suspension travel plus the
 	radius. Where it hits, the suspension spring pushes the body up, and the tire gives a force along the wheel
-	(its z axis turned by the steer angle about y) and one across it (x). The suspension and the tire are rows of
-	a solver run here as PhysX 2.7 runs it, pass by pass over all the wheels (measured on the 2.7.3 library,
-	tools/dev/physcall and its probes; docs/porting/analysis/physx-layer.md has the laws).
+	(its z axis turned by the steer angle about y) and one across it (x). The stop at the suspension's end, the
+	spring and the tire are rows of PhysX 3.4's solver, solved in its iterations with the contacts as PhysX 2.7
+	solves them (NpWheelRows; measured on the 2.7.3 library, tools/dev/physcall and its probes;
+	docs/porting/analysis/physx-layer.md has the laws).
 	The wheel's spin is the ground's speed plus what the motor adds and less what the brake takes in the step.
 	The rows act against the body the wheel first stood on for as long as the two bodies' bounds meet (the stop
-	against what the ray meets), each body moved as the pair's dominance lets it (NpWheelShape::Owner).
+	against what the ray meets), each body moved as the pair's dominance lets it (NpWheelShape::Owner), at the
+	point the ray found taken in the frame of what it met. The step after the ray last met something, its rows are
+	made once more from that contact as it was.
 =============================================================================*/
 
 #include "NxCompatInternal.h"
 
 static PxVec3 NpStepGain( NpActor* Actor, const PxVec3& Point, PxReal Dt );
-
 NpWheelShape::NpWheelShape( NpActor* InActor, const NxWheelShapeDesc& InDesc )
-:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), Reach(0), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), bAtStop(false), bStop(false), StopWanted(0.0f), StopMass(0.0f), StopImpulse(0.0f), Owner(0), bOwnerMet(false), RowShape(0), RowImpulse(0.0f), RowLoad(0.0f), RowPasses(0), bTire(false), bTireSlides(false), bTireLocked(false), bTireClamped(false), TireOffset(0.0f)
+:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), Reach(0), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), bLastHit(false), bLingering(false), LastShape(0), LastDistance(0.0f), LastLoad(0.0f), LastAxleSpeed(0.0f), LastTravel(0.0f), bStop(false), bStopResponds(false), StopPast(0.0f), StopImpulse(0.0f), bAtStop(false), StopSince(0), Owner(0), bOwnerMet(false), RowShape(0), RowImpulse(0.0f), RowLoad(0.0f), bTire(false), bTireSlides(false), bTireLocked(false), bTireClamped(false), TireOffset(0.0f), TirePlaceShape(0), LastOffset(0.0f), bLastSlides(false)
 {
 	userData = InDesc.userData;
 	Group = InDesc.group;
@@ -27,12 +29,15 @@ NpWheelShape::NpWheelShape( NpActor* InActor, const NxWheelShapeDesc& InDesc )
 	Name = InDesc.name;
 	LocalPose = InDesc.localPose;
 	memset( &Contact, 0, sizeof(Contact) );
-	memset( &RowSide, 0, sizeof(RowSide) );
-	memset( &StopSide, 0, sizeof(StopSide) );
+	RowSide = StopSide = FSide();
 }
 
-void NpWheelShape::MakeSide( FSide& Out, NpActor* Other, const PxVec3& Point, NxReal Dt )
+void NpWheelShape::MakeSide( FSide& Out, NpActor* Other, const PxVec3& InPoint, const PxTransform* Turn, NxReal Dt )
 {
+	Out.bTurned = Turn != 0;
+	Out.Turn = Turn ? Turn->q : PxQuat(PxIdentity);
+	Out.Point = Turn ? Turn->transform( InPoint ) : InPoint;
+	const PxVec3 Point = Out.Point;
 	// The two bodies' dominance decides which of them a row moves, as for a contact: a hoverboard's wheels on a
 	// vehicle push the board and never the vehicle, and a wheel's body over the other's group is not held up by it
 	// while it pushes the other away (physcall ride, wheelrow).
@@ -46,24 +51,9 @@ void NpWheelShape::MakeSide( FSide& Out, NpActor* Other, const PxVec3& Point, Nx
 		bOtherYields = bOtherYields && Dominance.dominance1 != 0;
 	}
 	Out.Push = bOtherYields ? Other->Dyn : 0;
-	Out.PushActor = bOtherYields ? Other : 0;
-	Out.Vel = Other->Dyn ? PxRigidBodyExt::getVelocityAtPos( *Other->Dyn, Point ) : PxVec3(0.0f);
-	Out.Arm = Other->Dyn ? Point - (Other->Dyn->getGlobalPose() * Other->Dyn->getCMassLocalPose()).p : PxVec3(0.0f);
-	if( Out.PushActor )
-	{
-		// (the rows of the passes see what they gave it so far, as they see it of the wheel's body; what it touches is
-		// solved beside them from the next step on)
-		Out.PushActor->WheelLinVel = Out.PushActor->WheelAngVel = PxVec3(0.0f);
-		if( !Out.PushActor->bWheelNear )
-		{
-			Out.PushActor->bWheelNear = true;
-			Actor->Scene->WheelNear.push_back( Out.PushActor );
-		}
-	}
-	// (one with rows of its own in the passes is seen as they move it, and with what gravity adds in the step; one
-	// without is taken as it moves now)
-	Out.Seen = (Other->CanMove() && (Out.PushActor || Other->Wheels.size())) ? Other : 0;
-	Out.Gain = Out.Seen ? NpStepGain( Out.Seen, Point, Dt ) : PxVec3(0.0f);
+	Out.Vel = Other->Dyn ? Out.FromOther( PxRigidBodyExt::getVelocityAtPos( *Other->Dyn, Point ) ) : PxVec3(0.0f);
+	// (what the step's gravity and forces add to a body the rows move, or one with wheels of its own)
+	Out.Gain = (Other->CanMove() && (Out.Push || Other->Wheels.size())) ? Out.FromOther( NpStepGain( Other, Point, Dt ) ) : PxVec3(0.0f);
 }
 
 void NpWheelShape::UpdateReach()
@@ -136,14 +126,6 @@ static const PxReal NpTireGive = 6.5545e-8f;
 /** The share of a holding tire's offset a pass asks back, as for every row of PhysX 2.7's solver. */
 static const PxReal NpTireBias = 0.7f;
 
-/** The body's velocity at a point, with what the wheels stepped before this one have already changed of it. */
-static PxVec3 NpVelocityAt( NpActor* Actor, const PxVec3& Point )
-{
-	PxRigidDynamic* Body = Actor->Dyn;
-	const PxVec3 Com = Body->getGlobalPose().transform( Body->getCMassLocalPose().p );
-	return Body->getLinearVelocity() + Actor->WheelLinVel + (Body->getAngularVelocity() + Actor->WheelAngVel).cross( Point - Com );
-}
-
 /**
  * What gravity and the forces given for the frame add to the body's velocity at a point in a step: the solver of
  * PhysX 2.7 sees its rows with that already in the velocities.
@@ -162,19 +144,6 @@ static PxVec3 NpStepGain( NpActor* Actor, const PxVec3& Point, PxReal Dt )
 	const PxVec3 Local = ComPose.q.rotateInv( Actor->FrameTorque );
 	const PxVec3 Ang = Actor->FrameAngAccel + ComPose.q.rotate( PxVec3( Local.x * InvI.x, Local.y * InvI.y, Local.z * InvI.z ) );
 	return (Lin + Ang.cross( Point - ComPose.p )) * Dt;
-}
-
-/** An impulse on the body at a point: given to PhysX for the coming step, and counted for the wheels still to step. */
-static void NpWheelImpulse( NpActor* Actor, const PxVec3& Impulse, const PxVec3& Point )
-{
-	PxRigidDynamic* Body = Actor->Dyn;
-	// (not a reason to stay awake: a body at rest on its wheels falls asleep, as on PhysX 2.7)
-	PxRigidBodyExt::addForceAtPos( *Body, Impulse, Point, PxForceMode::eIMPULSE, false );
-	const PxTransform ComPose = Body->getGlobalPose() * Body->getCMassLocalPose();
-	const PxVec3 InvI = Body->getMassSpaceInvInertiaTensor();
-	const PxVec3 Local = ComPose.q.rotateInv( (Point - ComPose.p).cross(Impulse) );
-	Actor->WheelLinVel += Impulse * Body->getInvMass();
-	Actor->WheelAngVel += ComPose.q.rotate( PxVec3( Local.x * InvI.x, Local.y * InvI.y, Local.z * InvI.z ) );
 }
 
 /**
@@ -203,31 +172,6 @@ static PxReal NpEffectiveMass( PxRigidDynamic* Body, const PxVec3& Point, const 
 	return Denominator > 1.0e-12f ? 1.0f / Denominator : 0.0f;
 }
 
-/** What a push along Dir at a hull contact changes of the other body's velocity there (0 where the contact does not move it). */
-static PxReal NpOtherResponse( const NpActor::FHullContact& Row, const PxVec3& Dir )
-{
-	const PxVec3 rxd = Row.OtherArm.cross(Dir);
-	return Row.OtherInvMass > 0.0f ? Row.OtherInvMass + rxd.dot( Row.OtherInvInertia * rxd ) : 0.0f;
-}
-
-/** A push on the body that only its wheels' rows see: PhysX 3.4 gives the push itself in its step. */
-static void NpSeenImpulse( NpActor* Actor, const PxVec3& Impulse, const PxVec3& Point )
-{
-	PxRigidDynamic* Body = Actor->Dyn;
-	const PxTransform ComPose = Body->getGlobalPose() * Body->getCMassLocalPose();
-	const PxVec3 InvI = Body->getMassSpaceInvInertiaTensor();
-	const PxVec3 Local = ComPose.q.rotateInv( (Point - ComPose.p).cross(Impulse) );
-	Actor->WheelLinVel += Impulse * Body->getInvMass();
-	Actor->WheelAngVel += ComPose.q.rotate( PxVec3( Local.x * InvI.x, Local.y * InvI.y, Local.z * InvI.z ) );
-}
-
-/** A push on a body the wheel's rows move as the owner: given to PhysX for the coming step, and seen by the rows still to come. */
-static void NpOtherImpulse( NpActor* Other, const PxVec3& Impulse, const PxVec3& Point )
-{
-	PxRigidBodyExt::addForceAtPos( *Other->Dyn, Impulse, Point, PxForceMode::eIMPULSE, true );
-	NpSeenImpulse( Other, Impulse, Point );
-}
-
 /** A body's bounds as PhysX 2.7's pairs of bodies have them: its shapes' bounds, a wheel's being its ray down the travel and the radius. */
 static PxBounds3 NpPairBounds( NpActor* Actor )
 {
@@ -249,229 +193,6 @@ static PxBounds3 NpPairBounds( NpActor* Actor )
 		}
 	}
 	return Bounds;
-}
-
-/** Every movable body whose shapes' bounds meet a box, marked near a wheel: the bounds alone decide, as for PhysX 2.7's pairs. */
-class FNpNearFilter : public PxQueryFilterCallback
-{
-public:
-	NpActor* Wheeled;
-	virtual PxQueryHitType::Enum preFilter( const PxFilterData& FilterData, const PxShape* Shape, const PxRigidActor* PxActor, PxHitFlags& QueryFlags )
-	{
-		const NpShape* S = (const NpShape*)Shape->userData;
-		NpActor* Other = S ? S->Actor : 0;
-		if( Other && Other != Wheeled && Other->CanMove() && !Other->bWheelNear )
-		{
-			Other->bWheelNear = true;
-			Wheeled->Scene->WheelNear.push_back( Other );
-		}
-		return PxQueryHitType::eNONE;
-	}
-	virtual PxQueryHitType::Enum postFilter( const PxFilterData& FilterData, const PxQueryHit& Hit )
-	{
-		return PxQueryHitType::eNONE;
-	}
-};
-
-void NpMarkNearWheels( NpActor* Wheeled )
-{
-	const PxBounds3 Bounds = NpPairBounds( Wheeled );
-	if( Bounds.isEmpty() )
-	{
-		return;
-	}
-	FNpNearFilter Filter;
-	Filter.Wheeled = Wheeled;
-	PxQueryFilterData Data;
-	Data.flags = PxQueryFlag::eDYNAMIC | PxQueryFlag::ePREFILTER;
-	PxOverlapBuffer Buffer;
-	Wheeled->Scene->Px->overlap( PxBoxGeometry( Bounds.getExtents() + PxVec3( 1.0e-3f ) ), PxTransform( Bounds.getCenter() ), Buffer, Data, &Filter );
-}
-
-/** Whether a contact of the hull comes before another: patch by patch, and in a patch by where it is on the shape (x, then y, then z). */
-static bool NpHullBefore( const NpActor::FHullContact& A, const NpActor::FHullContact& B )
-{
-	if( A.Patch != B.Patch )
-	{
-		return A.Patch < B.Patch;
-	}
-	for( int Axis=0; Axis<3; Axis++ )
-	{
-		const int a = (int)::floorf( A.ShapeLocal[Axis] * 100.0f + 0.5f ), b = (int)::floorf( B.ShapeLocal[Axis] * 100.0f + 0.5f );
-		if( a != b )
-		{
-			return a < b;
-		}
-	}
-	return false;
-}
-
-/**
- * The rows of what the body's hull touched in the last step, for this step's passes. PhysX 2.7 solves a body's
- * contacts and its wheels together; PhysX 3.4 knows nothing of the wheels, so their rows are run here with the
- * hull's contacts beside them, as rows that hold and rub but give nothing: what they would give, PhysX 3.4 gives.
- * Both libraries take a patch's points in the order they stand on the shape (physcall skid: which wheel of a pair
- * carries more depends on it), and rub at no more than two points of a patch, at each with the friction times
- * all that the patch is held with (physcall rub: a face slows twice as fast as a ball).
- */
-void NpHullRowsSetup( NpActor* Actor, NxReal Dt )
-{
-	Actor->HullRows.clear();
-	Actor->NumHullPatches = 0;
-	if( !Actor->CanMove() || Dt <= 0.0f || Actor->Dyn->isSleeping() )
-	{
-		Actor->HullContacts.clear();
-		return;
-	}
-	PxRigidDynamic* Body = Actor->Dyn;
-	const PxTransform Pose = Body->getGlobalPose();
-	std::stable_sort( Actor->HullContacts.begin(), Actor->HullContacts.end(), NpHullBefore );
-	for( size_t i=0; i<Actor->HullContacts.size(); i++ )
-	{
-		NpActor::FHullContact Row = Actor->HullContacts[i];
-		// (a contact between two bodies that both have rows in the passes is one row, as in PhysX 2.7's solver: the
-		// body with wheels solves it for both, of two alike the one made first, and each sees what it gives the other)
-		Row.OtherSeen = (Row.Other && (Row.Other->Wheels.size() || Row.Other->bWheelNear)) ? Row.Other : 0;
-		if( Row.OtherSeen )
-		{
-			const bool bWheels = Actor->Wheels.size() != 0, bOtherWheels = Row.OtherSeen->Wheels.size() != 0;
-			if( (bOtherWheels && !bWheels) || (bOtherWheels == bWheels && Row.OtherSeen->Serial < Actor->Serial) )
-			{
-				continue;
-			}
-		}
-		Row.Point = Pose.transform( Row.Local );
-		Row.OtherGain = Row.OtherSeen ? NpStepGain( Row.OtherSeen, Row.Point, Dt ) : PxVec3(0.0f);
-		if( Row.OtherSeen )
-		{
-			// (the other body's velocity now, not as it was when the contact was made)
-			Row.OtherVel = PxRigidBodyExt::getVelocityAtPos( *Row.OtherSeen->Dyn, Row.Point );
-			Row.OtherArm = Row.Point - (Row.OtherSeen->Dyn->getGlobalPose() * Row.OtherSeen->Dyn->getCMassLocalPose()).p;
-		}
-		const PxReal Mass = NpEffectiveMass( Body, Row.Point, Row.Normal );
-		if( Mass <= 0.0f )
-		{
-			continue;
-		}
-		// (a push here moves both bodies where the other yields: PhysX 2.7 solves the two in the same rows)
-		Row.OtherResponse = NpOtherResponse( Row, Row.Normal );
-		Row.Response = 1.0f / Mass + Row.OtherResponse;
-		// (held from where the shapes touch: 0.8 of the rest of the way to the resting depth a step)
-		Row.Allowed = Row.Gap > 0.0f ? -0.8f * Row.Gap / Dt : 0.0f;
-		const PxVec3 Gain = NpStepGain( Actor, Row.Point, Dt ) - Row.OtherGain;
-		Row.Gravity = Gain.dot( Row.Normal );
-		Row.Impulse = 0.0f;
-		// (two directions along the surface, for the rubbing)
-		const PxVec3 Any = ::fabsf(Row.Normal.x) < 0.7f ? PxVec3( 1.0f, 0.0f, 0.0f ) : PxVec3( 0.0f, 1.0f, 0.0f );
-		Row.Along[0] = Row.Normal.cross(Any).getNormalized();
-		Row.Along[1] = Row.Normal.cross(Row.Along[0]);
-		for( int t=0; t<2; t++ )
-		{
-			const PxReal AlongMass = NpEffectiveMass( Body, Row.Point, Row.Along[t] );
-			Row.OtherAlongResponse[t] = NpOtherResponse( Row, Row.Along[t] );
-			Row.AlongResponse[t] = AlongMass > 0.0f ? 1.0f / AlongMass + Row.OtherAlongResponse[t] : 0.0f;
-			Row.AlongGravity[t] = Gain.dot( Row.Along[t] );
-			Row.AlongImpulse[t] = 0.0f;
-		}
-		Actor->HullRows.push_back( Row );
-	}
-	Actor->HullContacts.clear();
-	// (where each patch rubs: at its two points furthest apart)
-	std::vector<NpActor::FHullContact>& Rows = Actor->HullRows;
-	for( size_t First=0; First<Rows.size(); )
-	{
-		size_t End = First + 1;
-		while( End < Rows.size() && Rows[End].Patch == Rows[First].Patch )
-		{
-			End++;
-		}
-		size_t A = First, B = First;
-		PxReal Furthest = -1.0f;
-		for( size_t i=First; i<End; i++ )
-		{
-			for( size_t j=i+1; j<End; j++ )
-			{
-				const PxReal Apart = (Rows[i].Point - Rows[j].Point).magnitudeSquared();
-				if( Apart > Furthest )
-				{
-					Furthest = Apart;
-					A = i;
-					B = j;
-				}
-			}
-		}
-		Rows[A].bAnchor = Rows[B].bAnchor = true;
-		First = End;
-	}
-}
-
-/** One pass over them, patch by patch: what holds the two apart at each point, then the rubbing. */
-void NpHullRowsPass( NpActor* Actor, bool bHold, bool bRub )
-{
-	std::vector<NpActor::FHullContact>& Rows = Actor->HullRows;
-	for( size_t First=0; First<Rows.size(); )
-	{
-		size_t End = First + 1;
-		while( End < Rows.size() && Rows[End].Patch == Rows[First].Patch )
-		{
-			End++;
-		}
-		PxReal Held = 0.0f;
-		for( size_t i=First; i<End; i++ )
-		{
-			NpActor::FHullContact& Row = Rows[i];
-			if( !bHold )
-			{
-				Held += Row.Impulse;
-				continue;
-			}
-			// (the other body moves away by what the row gave it so far: seen as it moves where its rows are in the
-			// passes too, else counted here)
-			const PxReal Speed = Row.OtherSeen ? (NpVelocityAt( Actor, Row.Point ) - NpVelocityAt( Row.OtherSeen, Row.Point )).dot( Row.Normal ) + Row.Gravity
-				: (NpVelocityAt( Actor, Row.Point ) - Row.OtherVel).dot( Row.Normal ) + Row.Gravity + Row.Impulse * Row.OtherResponse;
-			PxReal Impulse = (Row.Allowed - Speed) / Row.Response;
-			if( Row.Impulse + Impulse < 0.0f )
-			{
-				Impulse = -Row.Impulse;
-			}
-			if( Impulse != 0.0f )
-			{
-				Row.Impulse += Impulse;
-				NpSeenImpulse( Actor, Row.Normal * Impulse, Row.Point );
-				if( Row.OtherSeen )
-				{
-					NpSeenImpulse( Row.OtherSeen, Row.Normal * -Impulse, Row.Point );
-				}
-			}
-			Held += Row.Impulse;
-		}
-		for( size_t i=First; i<End; i++ )
-		{
-			NpActor::FHullContact& Row = Rows[i];
-			for( int t=0; t<2 && bRub && Row.bAnchor && Row.Friction > 0.0f; t++ )
-			{
-				if( Row.AlongResponse[t] <= 0.0f )
-				{
-					continue;
-				}
-				const PxReal Slide = Row.OtherSeen ? (NpVelocityAt( Actor, Row.Point ) - NpVelocityAt( Row.OtherSeen, Row.Point )).dot( Row.Along[t] ) + Row.AlongGravity[t]
-					: (NpVelocityAt( Actor, Row.Point ) - Row.OtherVel).dot( Row.Along[t] ) + Row.AlongGravity[t] + Row.AlongImpulse[t] * Row.OtherAlongResponse[t];
-				const PxReal Most = Row.Friction * Held;
-				const PxReal Wanted = PxClamp( Row.AlongImpulse[t] - Slide / Row.AlongResponse[t], -Most, Most );
-				const PxReal Rub = Wanted - Row.AlongImpulse[t];
-				if( Rub != 0.0f )
-				{
-					Row.AlongImpulse[t] = Wanted;
-					NpSeenImpulse( Actor, Row.Along[t] * Rub, Row.Point );
-					if( Row.OtherSeen )
-					{
-						NpSeenImpulse( Row.OtherSeen, Row.Along[t] * -Rub, Row.Point );
-					}
-				}
-			}
-		}
-		First = End;
-	}
 }
 
 void NpWheelShape::Step( NxReal Dt )
@@ -514,12 +235,16 @@ void NpWheelShape::Step( NxReal Dt )
 		}
 	}
 
-	if( (Flags & NX_SF_DISABLE_COLLISION) || Body->isSleeping() )
+	// (a wheel whose collision is switched off makes its rows once more from what it stood on in the step before, as
+	// a wheel whose ray meets nothing does, and does nothing after: probes/wheel-disable; the game switches a parked
+	// hover vehicle's wheels off as it wakes)
+	const bool bOff = (Flags & NX_SF_DISABLE_COLLISION) != 0;
+	if( Body->isSleeping() || (bOff && !(bLastHit && LastShape)) )
 	{
 		// (a body that wakes has a step without a load on its tires, as in PhysX 2.7)
 		if( !Body->isSleeping() )
 		{
-			TireOffset = PxVec3(0.0f);
+			TirePlaceShape = 0;
 			Owner = 0;
 		}
 		return;
@@ -527,9 +252,6 @@ void NpWheelShape::Step( NxReal Dt )
 
 	const PxTransform Pose = Body->getGlobalPose() * N2P(LocalPose);
 	const PxVec3 Up = Pose.q.getBasisVector1();
-	const PxQuat Steer( Desc.steerAngle, PxVec3( 0.0f, 1.0f, 0.0f ) );
-	const PxVec3 Across = Pose.q.rotate( Steer.rotate( PxVec3( 1.0f, 0.0f, 0.0f ) ) );
-	const PxVec3 Along = Pose.q.rotate( Steer.rotate( PxVec3( 0.0f, 0.0f, 1.0f ) ) );
 	const PxReal Radius = Desc.radius;
 	const PxReal Travel = Desc.suspensionTravel;
 
@@ -538,36 +260,62 @@ void NpWheelShape::Step( NxReal Dt )
 	PxQueryFilterData FilterData;
 	FilterData.flags = PxQueryFlag::eSTATIC | PxQueryFlag::eDYNAMIC | PxQueryFlag::ePREFILTER | PxQueryFlag::ePOSTFILTER;
 	PxRaycastBuffer Buffer;
-	// (a wheel in the air: the tire holds to nothing)
-	TireOffset -= Up * TireOffset.dot(Up);
-	const PxVec3 Offset = TireOffset;
-	TireOffset = PxVec3(0.0f);
 	// (the ray starts a hair above the wheel's top: a wheel whose top lies exactly in a surface stands on it, as on
 	// PhysX 2.7, and is not counted as inside the thing; physcall ledge.high.soft, where the body's resting height
 	// puts the wheels' tops at the ledge's height to the last digit and one front wheel was in and one out)
 	const PxReal Hair = 0.001f;
-	if( !Actor->Scene->Px->raycast( Pose.p + Up * Hair, -Up, Travel + Radius + Hair, Buffer, PxHitFlag::ePOSITION | PxHitFlag::eNORMAL | PxHitFlag::eDISTANCE, FilterData, &Filter ) || !Buffer.hasBlock )
+	const bool bHit = !bOff && Actor->Scene->Px->raycast( Pose.p + Up * Hair, -Up, Travel + Radius + Hair, Buffer, PxHitFlag::ePOSITION | PxHitFlag::eNORMAL | PxHitFlag::eDISTANCE, FilterData, &Filter ) && Buffer.hasBlock;
+	NpShape* HitShape = bHit ? (NpShape*)Buffer.block.shape->userData : 0;
+	NpActor* HitActor = HitShape ? HitShape->Actor : 0;
+	// (the wheel under or inside the thing has nothing to stand on)
+	if( !HitShape || Buffer.block.normal.dot(Up) <= 0.0f )
 	{
+		const bool bLinger = bLastHit && LastShape;
+		bLastHit = false;
+		if( bLinger )
+		{
+			// The step after the ray last met something its rows are made again from that contact as it was, on
+			// PhysX 2.7.3: the point and the normal where they were on the wheel's body (it has moved and turned with
+			// it since), the spring's error, the tire's load, values, rim, offset and whether it slid; nothing is
+			// reported (probes/wheel-edge, wheel-ball; physcall ride, steep.slope30.come)
+			const PxTransform Now = Body->getGlobalPose();
+			bLingering = true;
+			NpActor* LastActor = LastShape->Actor;
+			if( !Owner )
+			{
+				// (the actor the rows belonged to was released: the contact is the met actor's alone)
+				Owner = LastActor;
+				LastOwnerPose = LastHitPose;
+				LastTurn = PxTransform(PxIdentity);
+			}
+			// (the other body takes its side of the contact where it was on that body: it has moved and turned with it)
+			const PxTransform WheelMoved = Now * LastBodyPose.getInverse();
+			const PxTransform OwnerTurn = (Owner->Px->getGlobalPose() * LastOwnerPose.getInverse()) * LastTurn * WheelMoved.getInverse();
+			const PxTransform HitTurn = (LastActor->Px->getGlobalPose() * LastHitPose.getInverse()) * WheelMoved.getInverse();
+			Rows( Dt, LastLoad, Now.transform( LastPoint ), Now.rotate( LastNormal ), LastDistance, LastShape, LastActor, &OwnerTurn, &HitTurn );
+			bLingering = false;
+			Owner = 0;
+			return;
+		}
+		TirePlaceShape = 0;
 		Owner = 0;
 		return;
 	}
 	Buffer.block.distance = PxMax( Buffer.block.distance - Hair, 0.0f );
-	NpShape* HitShape = (NpShape*)Buffer.block.shape->userData;
-	NpActor* HitActor = HitShape ? HitShape->Actor : 0;
-	if( !HitShape )
-	{
-		Owner = 0;
-		return;
-	}
 	const PxVec3 Point = Buffer.block.position;
 	PxVec3 Normal = Buffer.block.normal;
-	if( Normal.dot(Up) <= 0.0f )
 	{
-		// (the wheel is under or inside the thing: nothing to stand on)
-		Owner = 0;
-		return;
+		const PxTransform Frame = Body->getGlobalPose();
+		LastBodyPose = Frame;
+		bLastHit = true;
+		LastShape = HitShape;
+		LastPoint = Frame.transformInv( Point );
+		LastNormal = Frame.rotateInv( Normal );
+		LastDistance = Buffer.block.distance;
+		LastLoad = Load;
+		LastTravel = Desc.suspensionTravel;
+		LastSuspension = Desc.suspension;
 	}
-	TireOffset = Offset;
 	// The owner (see its declaration): another actor's shape under the wheel acts as the owner's while the two
 	// bodies' bounds meet, or met at the start of the step before; a step without anything under the wheel ends it.
 	if( Owner && Owner != HitActor )
@@ -584,216 +332,88 @@ void NpWheelShape::Step( NxReal Dt )
 		Owner = HitActor;
 		bOwnerMet = true;
 	}
+	Rows( Dt, Load, Point, Normal, Buffer.block.distance, HitShape, HitActor, 0, 0 );
+}
+
+void NpWheelShape::Rows( NxReal Dt, PxReal Load, const PxVec3& Point, const PxVec3& Normal, PxReal Distance, NpShape* HitShape, NpActor* HitActor,
+	const PxTransform* OwnerTurn, const PxTransform* HitTurn )
+{
+	PxRigidDynamic* Body = Actor->Dyn;
+	const PxTransform Pose = Body->getGlobalPose() * N2P(LocalPose);
+	const PxVec3 Up = Pose.q.getBasisVector1();
+	const PxQuat Steer( Desc.steerAngle, PxVec3( 0.0f, 1.0f, 0.0f ) );
+	const PxVec3 Across = Pose.q.rotate( Steer.rotate( PxVec3( 1.0f, 0.0f, 0.0f ) ) );
+	const PxVec3 Along = Pose.q.rotate( Steer.rotate( PxVec3( 0.0f, 0.0f, 1.0f ) ) );
+	const PxReal Radius = Desc.radius;
+	// (a contact made once more keeps the suspension it had: a travel shortened since does not end its push)
+	const PxReal Travel = bLingering ? LastTravel : Desc.suspensionTravel;
+	const NxSpringDesc& Suspension = bLingering ? LastSuspension : Desc.suspension;
 	// Suspension: a row of the solver as PhysX 2.7 runs it (measured on the 2.7.3 library, tools/dev/physcall).
 	// The spring's error is how far the ground is inside the ray's length less the skin widths of the wheel and of
 	// what it stands on, plus the target value as a length. With s = h*spring + damper, a = h*K*s and q = 1/(1+a),
 	// each solver iteration takes the row's velocity the share (1-q) of the way to 0.7 of the error per step,
-	// weighted h*spring/s; the row only pushes. So the force grows with the body's iteration count, and what it
-	// is at rest is the body's weight whatever the numbers. It acts along the suspension when the wheel's flag
-	// asks for its axis, else along the ground's normal.
-	MakeSide( RowSide, Owner, Point, Dt );
-	if( HitActor == Owner )
+	// weighted h*spring/s, and the iteration after the positions move the share (1-q) of the way to 0; the row only
+	// pushes. So the force grows with the body's iteration count, and what it is at rest is the body's weight
+	// whatever the numbers. It acts along the suspension when the wheel's flag asks for its axis, else along the
+	// ground's normal (NpWheelRows: Px1DConstraintFlag::eNX27_SOFT).
+	if( OwnerTurn )
 	{
+		MakeSide( RowSide, Owner, Point, OwnerTurn, Dt );
+		MakeSide( StopSide, HitActor, Point, HitTurn, Dt );
+		LastTurn = PxTransform(PxIdentity);
+	}
+	else if( HitActor == Owner )
+	{
+		MakeSide( RowSide, Owner, Point, 0, Dt );
 		StopSide = RowSide;
+		LastTurn = PxTransform(PxIdentity);
 	}
 	else
 	{
-		MakeSide( StopSide, HitActor, Point, Dt );
+		// (the point and the normal as the ray found them on what it met, put in the owner's frame)
+		const PxTransform Turn = Owner->Px->getGlobalPose() * HitActor->Px->getGlobalPose().getInverse();
+		MakeSide( RowSide, Owner, Point, &Turn, Dt );
+		MakeSide( StopSide, HitActor, Point, 0, Dt );
+		LastTurn = Turn;
 	}
+	LastOwnerPose = Owner->Px->getGlobalPose();
+	LastHitPose = HitActor->Px->getGlobalPose();
 	RowShape = HitShape;
 	RowPoint = Point;
-	RowArm = Point - (Body->getGlobalPose() * Body->getCMassLocalPose()).p;
 	RowNormal = Normal;
 	RowAlong = Along;
 	RowAcross = Across;
-	RowDistance = Buffer.block.distance;
+	RowDistance = Distance;
 	RowDir = (Desc.wheelFlags & NX_WF_WHEEL_AXIS_CONTACT_NORMAL) ? Up : Normal;
 	const PxReal Mass = NpEffectiveMass( Body, Point, RowDir );
-	RowResponse = (RowSide.bWheelYields && Mass > 0.0f ? 1.0f / Mass : 0.0f) + (RowSide.Push ? 1.0f / PxMax( NpEffectiveMass( RowSide.Push, Point, RowDir ), 1.0e-6f ) : 0.0f);
+	RowResponse = (RowSide.bWheelYields && Mass > 0.0f ? 1.0f / Mass : 0.0f) + (RowSide.Push ? 1.0f / PxMax( NpEffectiveMass( RowSide.Push, RowSide.Point, RowSide.ToOther(RowDir) ), 1.0e-6f ) : 0.0f);
 	const PxReal StopResponse = (StopSide.bWheelYields && Mass > 0.0f ? 1.0f / Mass : 0.0f) + (StopSide.Push ? 1.0f / PxMax( NpEffectiveMass( StopSide.Push, Point, RowDir ), 1.0e-6f ) : 0.0f);
 	const PxReal DefaultSkin = GNp.Params[NX_SKIN_WIDTH];
 	const PxReal Skins = (SkinWidth >= 0.0f ? SkinWidth : DefaultSkin) + (HitShape->SkinWidth >= 0.0f ? HitShape->SkinWidth : DefaultSkin);
 	RowSkins = Skins;
-	// (a spring is pushed in no further than its travel: past that the stop works, in Finish)
-	const PxReal Error = Travel + Radius - Skins + Desc.suspension.targetValue - PxMax( Buffer.block.distance, Radius );
-	const PxReal Spring = PxMax( Desc.suspension.spring, 0.0f );
-	const PxReal S = Dt * Spring + PxMax( Desc.suspension.damper, 0.0f );
-	RowRelax = 0.0f;
-	RowTarget = 0.0f;
-	if( S > 0.0f && RowResponse > 0.0f )
-	{
-		RowRelax = 1.0f - 1.0f / (1.0f + Dt * RowResponse * S);
-		RowTarget = 0.7f * (Dt * Spring / S) * Error / Dt;
-	}
-	PxU32 Pos, Vel;
-	Body->getSolverIterationCounts( Pos, Vel );
-	RowPasses = PxMax<PxU32>( Pos, 1 );
-	// (the solver sees the step's gravity and forces in the velocities it starts from)
+	// (a spring is pushed in no further than its travel: past that the stop works)
+	const PxReal Error = Travel + Radius - Skins + Suspension.targetValue - PxMax( Distance, Radius );
+	const PxReal Spring = PxMax( Suspension.spring, 0.0f );
+	const PxReal S = Dt * Spring + PxMax( Suspension.damper, 0.0f );
+	RowSoft = S;
+	RowTarget = S > 0.0f ? 0.7f * (Dt * Spring / S) * Error / Dt : 0.0f;
+	// (the slips see the step's gravity and forces in the velocities, as the solver starts from them)
 	TireGravity = NpStepGain( Actor, Point, Dt );
-	RowGravity = (TireGravity - RowSide.Gain).dot( RowDir );
 	bRow = true;
-	// A suspension pushed in to its end is a stop, as PhysX 2.7 has it: a row of the passes like the others, after
-	// the wheel's spring, that only pushes. Once the ground is nearer than the wheel's radius the approach is taken
-	// up within the step, but for a share of what is left to the radius less the skin widths, where the body comes
-	// to rest: 0.7 of it in the step that meets the stop, 0.3 in those after (physcall wheel.bottom). A wheel that
-	// is past that point (the ground rose under it: a ledge) is sent back 0.7 of the way in the step: the row asks
-	// for that speed, the other rows of the body see it, the body moves with it, and the pass after the positions
-	// have moved takes it back (StopPostStep). A body down on its stops does not pitch under its tires' pull, and
-	// the stops together carry what the springs do not (physcall heavy, ledge.high).
-	{
-		const PxReal Past = Desc.radius - RowSkins - RowDistance;
-		bStop = RowDistance < Desc.radius;
-		StopWanted = Past > 0.0f ? 0.7f * Past / Dt : Past / Dt * (bAtStop ? 0.3f : 0.7f);
-		StopMass = StopResponse > 0.0f ? 1.0f / StopResponse : 0.0f;
-		StopImpulse = 0.0f;
-	}
+	RowImpulse = 0.0f;
+	// A suspension pushed in to its end is a stop, as PhysX 2.7 has it: a hard row that only pushes, solved before
+	// every wheel's spring (NpWheelRows). Once the ground is nearer than the wheel's radius the approach is taken up
+	// within the step but for 0.7 of what is left to the radius less the skin widths, where the body comes to rest;
+	// a wheel past that point (the ground rose under it: a ledge) is sent back 0.7 of the way in the step. The
+	// spring's push after the stops leaves a body down on them that much higher: h^2 x spring x error / mass for a
+	// body on one wheel (probes/wheel-stop). The iteration after the positions move ends the approach that is left.
+	// A body down on its stops does not pitch under its tires' pull, and the stops together carry what the springs
+	// do not (physcall heavy, ledge.high).
+	bStop = RowDistance < Desc.radius;
+	StopPast = Desc.radius - RowSkins - RowDistance;
+	bStopResponds = StopResponse > 0.0f;
+	StopImpulse = 0.0f;
 	TireSetup( Dt, Load );
-}
-
-void NpWheelShape::SuspensionPass( PxU32 Pass )
-{
-	if( !bRow || Pass >= RowPasses || RowRelax <= 0.0f )
-	{
-		return;
-	}
-	const PxVec3 OtherVel = RowSide.Seen ? NpVelocityAt( RowSide.Seen, RowPoint ) : RowSide.Vel;
-	const PxReal Velocity = (NpVelocityAt( Actor, RowPoint ) - OtherVel).dot( RowDir ) + RowGravity;
-	PxReal Impulse = RowRelax * (RowTarget - Velocity) / RowResponse;
-	if( RowImpulse + Impulse < 0.0f )
-	{
-		Impulse = -RowImpulse;
-	}
-	if( Impulse != 0.0f )
-	{
-		RowImpulse += Impulse;
-		if( RowSide.bWheelYields )
-		{
-			NpWheelImpulse( Actor, RowDir * Impulse, RowPoint );
-		}
-		if( RowSide.PushActor )
-		{
-			NpOtherImpulse( RowSide.PushActor, RowDir * -Impulse, RowPoint );
-		}
-	}
-}
-
-void NpWheelShape::StopPass()
-{
-	if( !bRow || !bStop )
-	{
-		return;
-	}
-	const PxVec3 OtherVel = StopSide.Seen ? NpVelocityAt( StopSide.Seen, RowPoint ) : StopSide.Vel;
-	const PxReal Speed = (NpVelocityAt( Actor, RowPoint ) - OtherVel).dot( RowDir ) + (TireGravity - StopSide.Gain).dot( RowDir );
-	PxReal Impulse = (StopWanted - Speed) * StopMass;
-	if( StopImpulse + Impulse < 0.0f )
-	{
-		Impulse = -StopImpulse;
-	}
-	if( Impulse != 0.0f )
-	{
-		StopImpulse += Impulse;
-		if( StopSide.bWheelYields )
-		{
-			NpWheelImpulse( Actor, RowDir * Impulse, RowPoint );
-		}
-		if( StopSide.PushActor )
-		{
-			NpOtherImpulse( StopSide.PushActor, RowDir * -Impulse, RowPoint );
-		}
-	}
-}
-
-/** A push straight into a body's velocities, after the scene's step. */
-static void NpPostImpulse( PxRigidDynamic* Body, const PxVec3& Impulse, const PxVec3& Point, bool bWake )
-{
-	const PxTransform ComPose = Body->getGlobalPose() * Body->getCMassLocalPose();
-	const PxVec3 InvI = Body->getMassSpaceInvInertiaTensor();
-	const PxVec3 Local = ComPose.q.rotateInv( (Point - ComPose.p).cross( Impulse ) );
-	Body->setLinearVelocity( Body->getLinearVelocity() + Impulse * Body->getInvMass(), bWake );
-	Body->setAngularVelocity( Body->getAngularVelocity() + ComPose.q.rotate( PxVec3( Local.x * InvI.x, Local.y * InvI.y, Local.z * InvI.z ) ), bWake );
-}
-
-void NpWheelShape::StopPostStep( NxReal Dt )
-{
-	// The stop's pass after the positions have moved: it ends the approach that is left and takes back of a parting
-	// what its passes before gave, the speed it sent a wheel past its stop back with first of all (the row's sum
-	// over the step never pulls). It moves the wheel's body alone: a body the stop came down on keeps what it was
-	// given (physcall pair.car.debris: a car run onto a wreck's turret).
-	if( !bRow || !bStop || !Actor->CanMove() || Actor->Dyn->isSleeping() )
-	{
-		return;
-	}
-	PxRigidDynamic* Body = Actor->Dyn;
-	// (the point as far from each body's centre of mass as before the step: the bodies have moved in it)
-	const PxVec3 Point = (Body->getGlobalPose() * Body->getCMassLocalPose()).p + RowArm;
-	const PxVec3 OtherPoint = StopSide.Push ? (StopSide.Push->getGlobalPose() * StopSide.Push->getCMassLocalPose()).p + StopSide.Arm : RowPoint;
-	const PxVec3 OtherVel = StopSide.Push ? PxRigidBodyExt::getVelocityAtPos( *StopSide.Push, OtherPoint ) : StopSide.Vel;
-	const PxReal Velocity = (PxRigidBodyExt::getVelocityAtPos( *Body, Point ) - OtherVel).dot( RowDir );
-	PxReal Impulse = -Velocity * StopMass;
-	if( StopImpulse + Impulse < 0.0f )
-	{
-		Impulse = -StopImpulse;
-	}
-	if( Impulse != 0.0f )
-	{
-		if( StopSide.bWheelYields )
-		{
-			NpPostImpulse( Body, RowDir * Impulse, Point, false );
-		}
-		StopImpulse += Impulse;
-		RowLoad += Impulse / Dt;
-	}
-}
-
-void NpWheelShape::PostStep( NxReal Dt )
-{
-	// The pass after the positions have moved has no share of the error in it: it damps the approach, and takes
-	// back of a parting what the passes before it gave (the row's sum over the step never pulls).
-	if( !bRow || RowRelax <= 0.0f || !Actor->CanMove() || Actor->Dyn->isSleeping() )
-	{
-		return;
-	}
-	PxRigidDynamic* Body = Actor->Dyn;
-	// (the point as far from each body's centre of mass as before the step: the bodies have moved in it)
-	const PxVec3 Point = (Body->getGlobalPose() * Body->getCMassLocalPose()).p + RowArm;
-	const PxVec3 OtherPoint = RowSide.Push ? (RowSide.Push->getGlobalPose() * RowSide.Push->getCMassLocalPose()).p + RowSide.Arm : RowPoint;
-	const PxVec3 OtherVel = RowSide.Push ? PxRigidBodyExt::getVelocityAtPos( *RowSide.Push, OtherPoint ) : RowSide.Vel;
-	const PxReal Velocity = (PxRigidBodyExt::getVelocityAtPos( *Body, Point ) - OtherVel).dot( RowDir );
-	PxReal Impulse = -RowRelax * Velocity / RowResponse;
-	if( RowImpulse + Impulse < 0.0f )
-	{
-		Impulse = -RowImpulse;
-	}
-	if( Impulse != 0.0f )
-	{
-		if( RowSide.bWheelYields )
-		{
-			NpPostImpulse( Body, RowDir * Impulse, Point, false );
-		}
-		if( RowSide.Push )
-		{
-			NpPostImpulse( RowSide.Push, RowDir * -Impulse, OtherPoint, true );
-		}
-		// (the load of the step is all the suspension gave in it, this pass too)
-		RowImpulse += Impulse;
-		RowLoad += Impulse / Dt;
-	}
-}
-
-void NpWheelShape::Finish( NxReal Dt )
-{
-	if( !bRow )
-	{
-		return;
-	}
-	RowLoad = RowImpulse / Dt;
-	// (what the stop gave is part of what the wheel carries: its tire works with it)
-	if( bStop )
-	{
-		RowLoad += StopImpulse / Dt;
-	}
-	bAtStop = bStop;
 }
 
 void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
@@ -843,6 +463,12 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 		}
 		AxleSpeed = Spin;
 	}
+	// (a contact made once more keeps the rim's speed it had: a driven wheel run off an edge does not push again)
+	if( bLingering )
+	{
+		AxleSpeed = LastAxleSpeed;
+	}
+	LastAxleSpeed = AxleSpeed;
 	const PxReal Rim = AxleSpeed * Radius;
 
 	// Slip: along, how much faster the ground runs than the rim as a share of the rim's speed (of 1 when the rim
@@ -857,6 +483,12 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	const PxReal SlipAcross = (::fabsf(SlipVelAcross) < 1.0e-5f && SpeedRest < 1.0e-5f) ? (bClamped ? 0.0f : PxHalfPi) : PxAtan2( SlipVelAcross, SpeedRest );
 	PxReal ValueAlong = NpTireValue( Desc.longitudalTireForceFunction, (Desc.wheelFlags & NX_WF_INPUT_LNG_SLIPVELOCITY) ? SlipSpeed : SlipAlong );
 	PxReal ValueAcross = NpTireValue( Desc.lateralTireForceFunction, (Desc.wheelFlags & NX_WF_INPUT_LAT_SLIPVELOCITY) ? SpeedAcross : SlipAcross );
+	// (and the values it had)
+	if( bLingering )
+	{
+		ValueAcross = LastValues[0];
+		ValueAlong = LastValues[1];
+	}
 	// Without the clamped model a tire that slips both ways at once gives less each way: the two values, each as
 	// a share of its function's extremum, stay inside the unit circle.
 	if( !bClamped && Desc.lateralTireForceFunction.extremumValue > 0.0f && Desc.longitudalTireForceFunction.extremumValue > 0.0f )
@@ -869,10 +501,16 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 		}
 	}
 
-	bContact = true;
-	ContactShape = HitShape;
+	if( !bLingering )
+	{
+		bContact = true;
+		ContactShape = HitShape;
+	}
 	// (a wheel pushed in to its end reports the ground at its rim, wherever the ground is)
 	const PxVec3 WheelUp = (Body->getGlobalPose() * N2P(LocalPose)).q.getBasisVector1();
+	// The tire's load is the suspension's force times the cosine of the ground's normal to the wheel's axis: on a
+	// slope, a ball's side or a body turned over the tire grips with less (probes/wheel-slope).
+	const PxReal TireLoad = Load * PxMax( Normal.dot(WheelUp), 0.0f );
 	Contact.contactPoint = P2N( RowDistance < Radius ? Point - WheelUp * (Radius - RowDistance) : Point );
 	Contact.contactNormal = P2N(Normal);
 	Contact.longitudalDirection = P2N(AlongGround);
@@ -881,61 +519,66 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	Contact.longitudalSlip = SlipAlong;
 	Contact.lateralSlip = SlipAcross;
 	// (what the wheel reports is the function's value times the load, whatever the rows then give)
-	Contact.longitudalImpulse = (SlipSpeed > 0.0f ? -1.0f : 1.0f) * ValueAlong * Load * Dt;
-	Contact.lateralImpulse = (SlipVelAcross > 0.0f ? -1.0f : 1.0f) * ValueAcross * Load * Dt;
+	Contact.longitudalImpulse = (SlipSpeed > 0.0f ? -1.0f : 1.0f) * ValueAlong * TireLoad * Dt;
+	Contact.lateralImpulse = (SlipVelAcross > 0.0f ? -1.0f : 1.0f) * ValueAcross * TireLoad * Dt;
 	Contact.otherShapeMaterialIndex = HitShape->Material;
 	Contact.contactPosition = PxMax( RowDistance, Radius );
 
 	if( Load <= 0.0f )
 	{
-		// (a tire without a load yet does nothing, and holds to where it first has one)
-		TireOffset = PxVec3(0.0f);
+		// (a tire without a load yet does nothing, but its patch has its place where the wheel first stands: a body
+		// that came down sliding finds its tire let go in the next step; probes/wheel-land)
+		TirePlaceShape = bClamped ? 0 : HitShape;
+		TirePlace = HitShape->Actor->Px->getGlobalPose().transformInv( Point );
 		return;
 	}
-	// The tire is two rows of PhysX 2.7's solver, across the wheel and along it (measured on the 2.7.3 library).
-	// K is what a unit impulse changes of a row's velocity v.
-	const PxTransform ComPose = Body->getGlobalPose() * Body->getCMassLocalPose();
-	const PxVec3 InvI = Body->getMassSpaceInvInertiaTensor();
-	TireArm = Point - ComPose.p;
-	TireBaseVel = Body->getLinearVelocity() + Body->getAngularVelocity().cross( TireArm ) - RowSide.Vel;
+	// The tire is two rows of PhysX 2.7's solver, across the wheel and along it (measured on the 2.7.3 library),
+	// solved after every wheel's stop and spring (NpWheelRows). K is what a unit impulse changes of a row's velocity v.
 	TireDir[0] = AcrossGround;
 	TireDir[1] = AlongGround;
 	TireRim = Rim;
 	bTireLocked = AxleSpeed == 0.0f;
-	for( int i=0; i<2; i++ )
-	{
-		const PxVec3 Local = ComPose.q.rotateInv( TireArm.cross( TireDir[i] ) );
-		// (a body that dominates the owner is not moved by its tire)
-		TireLin[i] = RowSide.bWheelYields ? TireDir[i] * Body->getInvMass() : PxVec3(0.0f);
-		TireAng[i] = RowSide.bWheelYields ? ComPose.q.rotate( PxVec3( Local.x * InvI.x, Local.y * InvI.y, Local.z * InvI.z ) ) : PxVec3(0.0f);
-		TireResponse[i] = TireDir[i].dot( TireLin[i] + TireAng[i].cross( TireArm ) ) + (Other ? 1.0f / PxMax( NpEffectiveMass( Other, Point, TireDir[i] ), 1.0e-6f ) : 0.0f);
-		TireImpulse[i] = 0.0f;
-	}
-	PxU32 Pos, Vel;
-	Body->getSolverIterationCounts( Pos, Vel );
-	TirePasses = PxMax<PxU32>( Pos, 1 ) + 1;
+	TireImpulse[0] = TireImpulse[1] = 0.0f;
 	bTire = true;
 	bTireClamped = bClamped;
 	const PxReal Values[2] = { ValueAcross, ValueAlong };
+	LastValues[0] = ValueAcross;
+	LastValues[1] = ValueAlong;
 	if( bClamped )
 	{
-		// The clamped model: a pass gives a row what ends its velocity (along: its difference to the rim's speed),
-		// and the row's sum stays within the function's value times the load times the step. Nothing is held.
-		TireLimit[0] = ValueAcross * Load * Dt;
-		TireLimit[1] = ValueAlong * Load * Dt;
-		TireOffset = PxVec3(0.0f);
+		// The clamped model: an iteration gives a row what ends its velocity (along: its difference to the rim's
+		// speed), and the row's sum stays within the function's value times the load times the step. Nothing is held.
+		TireLimit[0] = ValueAcross * TireLoad * Dt;
+		TireLimit[1] = ValueAlong * TireLoad * Dt;
+		TirePlaceShape = 0;
 		return;
 	}
 
-	// Without the clamped model a pass gives a row the impulse -(v + b) / (K + g), with
-	// g = h / (6.5545e-8 x stiffness factor x V x load) the tire's give and V a value of the tire function.
-	// The patch holds to a place on the ground until it is more than the skin width from it. While it holds,
-	// V is the function's extremum value and every pass but the first asks 0.7 of the offset back in the step
-	// (b = 0.7 offset / h). Once it is further the tire lets go for the step: the place is the patch again, V is
-	// the function at the slip and nothing is asked back. Along a wheel that turns there is no holding: the row
-	// pulls to the rim's speed with the function at the slip.
+	// Without the clamped model an iteration gives a row the impulse -(v + b) / (K + g), with
+	// g = h / (6.5545e-8 x stiffness factor x V x load) the tire's give and V a value of the tire function
+	// (Px1DConstraintFlag::eNX27_GIVE).
+	// The patch holds to a place on what the wheel stands on (a point of it, moved and turned with it) until where
+	// the ray meets is more than the skin width from it in the ground's plane. While it holds, V is the function's
+	// extremum value and every iteration before the positions move asks 0.7 of that offset back in the step
+	// (b = 0.7 offset / h); the one after asks nothing. Once it is further the tire lets go for the step: the place is where the ray meets, V
+	// is the function at the slip and nothing is asked back (probes/wheel-ball: on a ball's side the ray's point
+	// leaps, where the patch's own motion is small). Along a wheel that turns there is no holding: the row pulls to
+	// the rim's speed with the function at the slip. A contact made once more keeps its offset and whether it slid.
+	TireOffset = TirePlaceShape ? Point - TirePlaceShape->Actor->Px->getGlobalPose().transform( TirePlace ) : PxVec3(0.0f);
 	TireOffset -= Normal * TireOffset.dot(Normal);
 	bTireSlides = TireOffset.magnitude() > GNp.Params[NX_SKIN_WIDTH];
+	if( bLingering )
+	{
+		TireOffset = LastOffset;
+		bTireSlides = bLastSlides;
+	}
+	LastOffset = TireOffset;
+	bLastSlides = bTireSlides;
+	if( !bLingering && (bTireSlides || !TirePlaceShape) )
+	{
+		TirePlaceShape = HitShape;
+		TirePlace = HitShape->Actor->Px->getGlobalPose().transformInv( Point );
+	}
 	if( bTireSlides )
 	{
 		TireOffset = PxVec3(0.0f);
@@ -944,100 +587,11 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	for( int i=0; i<2; i++ )
 	{
 		const bool bHolds = !bTireSlides && (i == 0 || bTireLocked);
-		const PxReal Grip = NpTireGive * Functions[i]->stiffnessFactor * Load;
+		const PxReal Grip = NpTireGive * Functions[i]->stiffnessFactor * TireLoad;
 		const PxReal Value = bHolds ? Functions[i]->extremumValue : Values[i];
 		TireGive[i] = Grip * Value > 0.0f ? Dt / (Grip * Value) : 0.0f;
-		TireHoldGive[i] = (i == 0 || bTireLocked) ? (Grip * Functions[i]->extremumValue > 0.0f ? Dt / (Grip * Functions[i]->extremumValue) : 0.0f) : TireGive[i];
 		TireBias[i] = bHolds ? NpTireBias * TireOffset.dot( TireDir[i] ) / Dt : 0.0f;
 	}
-}
-
-PxVec3 NpWheelShape::TireVelocity() const
-{
-	const PxVec3 Own = TireBaseVel + TireGravity + Actor->WheelLinVel + Actor->WheelAngVel.cross( TireArm );
-	return RowSide.Seen ? Own - RowSide.Gain - RowSide.Seen->WheelLinVel - RowSide.Seen->WheelAngVel.cross( RowSide.Arm ) : Own;
-}
-
-void NpWheelShape::TirePass( PxU32 Pass, bool bTrial )
-{
-	if( !bTire || (!bTrial && Pass >= TirePasses) )
-	{
-		return;
-	}
-	if( bTireClamped && bTrial )
-	{
-		return;
-	}
-	for( int i=0; i<2; i++ )
-	{
-		PxReal Velocity = TireVelocity().dot( TireDir[i] );
-		if( i == 1 && !bTireLocked )
-		{
-			Velocity -= TireRim;
-		}
-		PxReal Impulse;
-		if( bTireClamped )
-		{
-			if( TireLimit[i] <= 0.0f || TireResponse[i] <= 0.0f )
-			{
-				continue;
-			}
-			Impulse = PxClamp( TireImpulse[i] - Velocity / TireResponse[i], -TireLimit[i], TireLimit[i] ) - TireImpulse[i];
-		}
-		else
-		{
-			const PxReal Give = bTrial ? TireHoldGive[i] : TireGive[i];
-			if( Give <= 0.0f )
-			{
-				continue;
-			}
-			Impulse = -(Velocity + ((bTrial || Pass == 0) ? 0.0f : TireBias[i])) / (TireResponse[i] + Give);
-		}
-		Actor->WheelLinVel += TireLin[i] * Impulse;
-		Actor->WheelAngVel += TireAng[i] * Impulse;
-		if( RowSide.PushActor )
-		{
-			NpSeenImpulse( RowSide.PushActor, TireDir[i] * -Impulse, RowPoint );
-		}
-		if( !bTrial )
-		{
-			TireImpulse[i] += Impulse;
-		}
-	}
-}
-
-void NpWheelShape::TireFinish( NxReal Dt, const PxVec3& Kept )
-{
-	if( !bTire )
-	{
-		return;
-	}
-	const PxVec3 Impulse = TireDir[0] * TireImpulse[0] + TireDir[1] * TireImpulse[1];
-	if( !Impulse.isZero() )
-	{
-		if( RowSide.bWheelYields )
-		{
-			PxRigidBodyExt::addForceAtPos( *Actor->Dyn, Impulse, RowPoint, PxForceMode::eIMPULSE, false );
-		}
-		if( RowSide.Push )
-		{
-			PxRigidBodyExt::addForceAtPos( *RowSide.Push, -Impulse, RowPoint, PxForceMode::eIMPULSE, true );
-		}
-	}
-	// Where the patch is against its place after the step. A tire that holds has moved with the body. One that
-	// let go starts again from what one more pass as a holding tire would leave of the motion (Kept is the
-	// velocity before that pass, the wheel's velocities now are after it); along a turning wheel it is the motion.
-	if( bTireClamped )
-	{
-		return;
-	}
-	PxVec3 Moved = Kept;
-	if( bTireSlides )
-	{
-		const PxVec3 Tried = TireVelocity();
-		Moved = TireDir[0] * Tried.dot( TireDir[0] ) + TireDir[1] * (bTireLocked ? Tried : Kept).dot( TireDir[1] );
-	}
-	TireOffset += (Moved - RowNormal * Moved.dot(RowNormal)) * Dt;
 }
 
 static inline NpWheelShape* NpWheel( NxWheelShape* Shape )
@@ -1093,4 +647,331 @@ NxShape* NxWheelShape::getContact( NxWheelContactData& Dest ) const
 	}
 	Dest = W->Contact;
 	return W->ContactShape;
+}
+
+/*-----------------------------------------------------------------------------
+	The wheels' rows in PhysX 3.4's solver.
+-----------------------------------------------------------------------------*/
+
+static PxU32 NpWheelRowsPrep( Px1DConstraint* Out, PxVec3& Body0WorldOffset, PxU32 MaxRows, PxConstraintInvMassScale& Scale, const void* Block,
+	const PxTransform& Pose0, const PxTransform& Pose1 )
+{
+	const NpWheelRows* Set = ((const NpWheelRows::FBlock*)Block)->Set;
+	Scale = Set->Scale;
+	Body0WorldOffset = PxVec3(0.0f);
+	const PxU32 Count = PxMin<PxU32>( (PxU32)Set->Rows.size(), MaxRows );
+	for( PxU32 i=0; i<Count; i++ )
+	{
+		const NpWheelRows::FRow& R = Set->Rows[i];
+		Px1DConstraint& c = Out[i];
+		c.linear0 = R.Lin0;
+		c.angular0 = R.Ang0;
+		c.linear1 = R.Lin1;
+		c.angular1 = R.Ang1;
+		c.geometricError = R.Error;
+		c.velocityTarget = R.Target;
+		c.minImpulse = R.Min;
+		c.maxImpulse = R.Max;
+		c.mods.spring.stiffness = R.Soft;
+		c.mods.spring.damping = R.Bias;
+		c.flags = R.Flags;
+		c.solveHint = 0;
+	}
+	return Count;
+}
+
+static void NpWheelRowsProject( const void*, PxTransform&, PxTransform&, bool )
+{
+}
+
+static void NpWheelRowsVisualize( PxConstraintVisualizer&, const void*, const PxTransform&, const PxTransform&, PxU32 )
+{
+}
+
+PxConstraintSolverPrep NpWheelRows::getPrep() const
+{
+	return NpWheelRowsPrep;
+}
+
+NpWheelRows::NpWheelRows( NpActor* InBody, NpActor* InOther )
+:	Body(InBody), Other(InOther), Px(0), Scale( 1.0f, 1.0f, 1.0f, 1.0f )
+{
+	Block.Forces = Forces;
+	Block.Set = this;
+	memset( Forces, 0, sizeof(Forces) );
+	// (the two bodies' shapes touch as before: the rows are the wheels' alone)
+	static const PxConstraintShaderTable Shaders = { NpWheelRowsPrep, NpWheelRowsProject, NpWheelRowsVisualize,
+		PxConstraintFlag::Enum( (int)PxConstraintFlag::eROW_FORCES | (int)PxConstraintFlag::eCOLLISION_ENABLED ) };
+	Px = GNp.Physics->createConstraint( Body->Px, Other ? Other->Px : 0, *this, Shaders, sizeof(FBlock) );
+}
+
+void NpWheelRows::Release()
+{
+	if( Px )
+	{
+		PxConstraint* Constraint = Px;
+		Px = 0;
+		Constraint->release();
+	}
+}
+
+/** The set of a body's rows against an actor, made the first time it is asked for. */
+static NpWheelRows* NpRowSet( NpScene* Scene, NpActor* Body, NpActor* Other )
+{
+	for( size_t i=0; i<Scene->WheelRowSets.size(); i++ )
+	{
+		NpWheelRows* Set = Scene->WheelRowSets[i];
+		if( Set->Body == Body && Set->Other == Other )
+		{
+			return Set;
+		}
+	}
+	NpWheelRows* Set = new NpWheelRows( Body, Other );
+	Scene->WheelRowSets.push_back( Set );
+	return Set;
+}
+
+/** A row along Dir of the wheel's body at Point against a side's actor at its point along its direction. */
+static void NpAddRow( NpScene* Scene, NpWheelShape* Wheel, const NpWheelShape::FSide& Side, const PxVec3& Point, const PxVec3& Dir,
+	const PxVec3& OtherPoint, const PxVec3& OtherDir, NpWheelRows::FRow Row )
+{
+	NpActor* Other = (Side.Actor && Side.Actor->Dyn) ? Side.Actor : 0;
+	NpWheelRows* Set = NpRowSet( Scene, Wheel->Actor, Other );
+	if( Set->Rows.size() >= NpWheelRows::MaxRows )
+	{
+		return;
+	}
+	PxRigidDynamic* Body = Wheel->Actor->Dyn;
+	Row.Lin0 = Dir;
+	Row.Ang0 = (Point - (Body->getGlobalPose() * Body->getCMassLocalPose()).p).cross( Dir );
+	Row.Lin1 = Row.Ang1 = PxVec3(0.0f);
+	if( Other )
+	{
+		Row.Lin1 = OtherDir;
+		Row.Ang1 = (OtherPoint - (Other->Dyn->getGlobalPose() * Other->Dyn->getCMassLocalPose()).p).cross( OtherDir );
+	}
+	Row.Wheel = Wheel;
+	// (each body moved as the pair's dominance lets it)
+	Set->Scale.linear0 = Set->Scale.angular0 = Side.bWheelYields ? 1.0f : 0.0f;
+	Set->Scale.linear1 = Set->Scale.angular1 = Side.Push ? 1.0f : 0.0f;
+	Set->Rows.push_back( Row );
+}
+
+void NpWheelRowsBuild( NpScene* Scene, NxReal Dt )
+{
+	for( size_t i=0; i<Scene->WheelRowSets.size(); i++ )
+	{
+		Scene->WheelRowSets[i]->Rows.clear();
+	}
+	const std::vector<NpWheelShape*>& Wheels = Scene->Wheels;
+	NpWheelRows::FRow Row;
+	memset( (void*)&Row, 0, sizeof(Row) );
+	// The stops of every wheel first, the one that met its stop last first (of two met in one step the wheel made
+	// last); then the springs and then the tires, each the wheel made last first. A body down on its stops shares its
+	// weight among them as they came down (physcall heavy: the share on six stops follows the steps the wheels met
+	// them in, on 2.7.3 as here; probes/wheel-share).
+	std::vector<NpWheelShape*> Stops;
+	for( size_t i=Wheels.size(); i-- > 0; )
+	{
+		NpWheelShape* W = Wheels[i];
+		if( W->bRow && W->bStop && !W->bAtStop )
+		{
+			W->StopSince = Scene->NumSteps;
+		}
+		if( W->bRow && W->bStop && W->bStopResponds )
+		{
+			Stops.push_back( W );
+		}
+	}
+	std::stable_sort( Stops.begin(), Stops.end(), []( const NpWheelShape* A, const NpWheelShape* B ) { return A->StopSince > B->StopSince; } );
+	for( size_t i=0; i<Stops.size(); i++ )
+	{
+		NpWheelShape* W = Stops[i];
+		NpWheelRows::FRow R = Row;
+		R.Kind = 0;
+		// (a hard row: PhysX 3.4's solver takes back 0.7 of its error in the step, or lets it approach at that share of its gap)
+		R.Error = -W->StopPast;
+		R.Min = 0.0f;
+		R.Max = PX_MAX_F32;
+		NpAddRow( Scene, W, W->StopSide, W->RowPoint, W->RowDir, W->RowPoint, W->RowDir, R );
+	}
+	for( size_t i=Wheels.size(); i-- > 0; )
+	{
+		NpWheelShape* W = Wheels[i];
+		if( !W->bRow || W->RowSoft <= 0.0f || W->RowResponse <= 0.0f )
+		{
+			continue;
+		}
+		NpWheelRows::FRow R = Row;
+		R.Kind = 1;
+		R.Flags = Px1DConstraintFlag::eNX27_SOFT;
+		R.Soft = W->RowSoft;
+		R.Target = W->RowTarget;
+		R.Min = 0.0f;
+		R.Max = PX_MAX_F32;
+		NpAddRow( Scene, W, W->RowSide, W->RowPoint, W->RowDir, W->RowSide.Point, W->RowSide.ToOther( W->RowDir ), R );
+	}
+	for( size_t i=Wheels.size(); i-- > 0; )
+	{
+		NpWheelShape* W = Wheels[i];
+		if( !W->bTire )
+		{
+			continue;
+		}
+		for( int t=0; t<2; t++ )
+		{
+			NpWheelRows::FRow R = Row;
+			R.Kind = 2 + t;
+			R.Target = (t == 1 && !W->bTireLocked) ? W->TireRim : 0.0f;
+			if( W->bTireClamped )
+			{
+				if( W->TireLimit[t] <= 0.0f )
+				{
+					continue;
+				}
+				R.Min = -W->TireLimit[t];
+				R.Max = W->TireLimit[t];
+			}
+			else
+			{
+				if( W->TireGive[t] <= 0.0f )
+				{
+					continue;
+				}
+				R.Flags = Px1DConstraintFlag::eNX27_GIVE;
+				R.Soft = W->TireGive[t];
+				R.Bias = W->TireBias[t];
+				R.Min = -PX_MAX_F32;
+				R.Max = PX_MAX_F32;
+			}
+			NpAddRow( Scene, W, W->RowSide, W->RowPoint, W->TireDir[t], W->RowSide.Point, W->RowSide.ToOther( W->TireDir[t] ), R );
+		}
+	}
+	// (a set with no rows against a body ends, so that the two bodies are not tied in the solver's islands)
+	for( size_t i=0; i<Scene->WheelRowSets.size(); )
+	{
+		NpWheelRows* Set = Scene->WheelRowSets[i];
+		memset( Set->Forces, 0, sizeof(Set->Forces) );
+		if( Set->Rows.empty() && Set->Other )
+		{
+			Set->Release();
+			delete Set;
+			Scene->WheelRowSets.erase( Scene->WheelRowSets.begin() + i );
+			continue;
+		}
+		if( Set->Px )
+		{
+			Set->Px->markDirty();
+		}
+		i++;
+	}
+}
+
+void NpWheelRowsRead( NpScene* Scene, NxReal Dt )
+{
+	for( size_t s=0; s<Scene->WheelRowSets.size(); s++ )
+	{
+		NpWheelRows* Set = Scene->WheelRowSets[s];
+		for( size_t i=0; i<Set->Rows.size(); i++ )
+		{
+			NpWheelShape* W = Set->Rows[i].Wheel;
+			switch( Set->Rows[i].Kind )
+			{
+			case 0: W->StopImpulse = Set->Forces[i]; break;
+			case 1: W->RowImpulse = Set->Forces[i]; break;
+			default: W->TireImpulse[Set->Rows[i].Kind - 2] = Set->Forces[i]; break;
+			}
+		}
+	}
+	for( size_t i=0; i<Scene->Wheels.size(); i++ )
+	{
+		NpWheelShape* W = Scene->Wheels[i];
+		W->bAtStop = W->bRow && W->bStop;
+		if( !W->bRow )
+		{
+			continue;
+		}
+		W->RowLoad = (W->RowImpulse + (W->bStop ? W->StopImpulse : 0.0f)) / Dt;
+	}
+}
+
+void NpWheelRowsForget( NpScene* Scene, NpActor* Actor )
+{
+	for( size_t i=0; i<Scene->WheelRowSets.size(); )
+	{
+		NpWheelRows* Set = Scene->WheelRowSets[i];
+		if( Set->Body == Actor || Set->Other == Actor )
+		{
+			Set->Release();
+			delete Set;
+			Scene->WheelRowSets.erase( Scene->WheelRowSets.begin() + i );
+			continue;
+		}
+		for( size_t r=0; r<Set->Rows.size(); r++ )
+		{
+			if( Set->Rows[r].Wheel->Actor == Actor )
+			{
+				Set->Rows.clear();
+				break;
+			}
+		}
+		i++;
+	}
+}
+
+void NpScene::WheelsBeforeStep( NxReal Dt )
+{
+	for( size_t i=0; i<Wheels.size(); i++ )
+	{
+		Wheels[i]->Step(Dt);
+	}
+	NpWheelRowsBuild( this, Dt );
+}
+
+void NpScene::WheelsAfterStep( NxReal Dt )
+{
+	NpWheelRowsRead( this, Dt );
+}
+
+void NpScene::WheelsForget( NpActor* Actor )
+{
+	NpWheelRowsForget( this, Actor );
+	for( size_t w=0; w<Actor->Wheels.size(); w++ )
+	{
+		for( size_t i=0; i<Wheels.size(); i++ )
+		{
+			if( Wheels[i] == Actor->Wheels[w] )
+			{
+				Wheels.erase( Wheels.begin() + i );
+				break;
+			}
+		}
+	}
+	for( size_t i=0; i<Wheels.size(); i++ )
+	{
+		if( Wheels[i]->ContactShape && Wheels[i]->ContactShape->Actor == Actor )
+		{
+			Wheels[i]->ContactShape = 0;
+			Wheels[i]->bContact = false;
+		}
+		if( Wheels[i]->LastShape && Wheels[i]->LastShape->Actor == Actor )
+		{
+			Wheels[i]->LastShape = 0;
+		}
+		if( Wheels[i]->TirePlaceShape && Wheels[i]->TirePlaceShape->Actor == Actor )
+		{
+			Wheels[i]->TirePlaceShape = 0;
+		}
+		if( Wheels[i]->Owner == Actor )
+		{
+			Wheels[i]->Owner = 0;
+		}
+		// (a row against it ends: the scene steps no wheel's row between a release and the wheel's next step)
+		if( Wheels[i]->RowSide.Actor == Actor || Wheels[i]->StopSide.Actor == Actor )
+		{
+			Wheels[i]->bRow = false;
+			Wheels[i]->bTire = false;
+			Wheels[i]->RowSide = Wheels[i]->StopSide = NpWheelShape::FSide();
+		}
+	}
 }

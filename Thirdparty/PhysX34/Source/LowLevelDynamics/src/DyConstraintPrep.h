@@ -49,6 +49,8 @@ namespace Dy
 {
 
 	static const PxU32 MAX_CONSTRAINT_ROWS = 12;
+	// engine-ut3: the rows a constraint of PxConstraintFlag::eROW_FORCES may have (a body's wheels against one thing)
+	static const PxU32 MAX_ROW_FORCES_ROWS = 64;
 
 struct SolverConstraintShaderPrepDesc
 {

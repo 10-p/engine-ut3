@@ -355,6 +355,44 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     a plane, a box or a sphere a particle is kept half the thickness and 0.0001 off the shape (the layer keeps it
     the whole thickness off), and the speed along the shape of a particle that touched it is multiplied by one less
     the friction in each step (the layer's slows by the friction times what holds it).
+- The wheels again, to close what stage 3 and 4 recorded (B6 to B11) and what the wheel rule left: laws read
+  from the 2.7.3 library by probes that vary one thing (`probes/wheel-switch`, `wheel-slope`, `wheel-land`,
+  `wheel-ball`, `wheel-edge`), each in the layer now (`docs/porting/LOG.md`, "A wheel's rows against PhysX 2.7.3
+  again"): the pair keeps its contact in each actor's frame; a tire's load is the force times the normal's cosine to
+  the wheel's axis; a tire's last pass comes after the positions move, without the share of the offset; its patch
+  has its place from the wheel's first step on the ground, a point of what it stands on, and the offset is where the
+  ray meets less that point, in the ground's plane; the step after the ray last met something, the rows are made
+  once more from that contact as it was; a hull's rubbing has a pass after the tires' once the positions have
+  moved; the passes after the positions move push along the rows as they stood before the step. physcall against
+  the Windows library: 759 of 2,388 cases differed, 532 now (`wheelrow` 120 to 8, `tire` 65 to 13, `hover` 59 to
+  10, `heavy` 18 to 13, `steep` 6 to 4, `ride` 6 to 3); 229 cases became equal, 2 that were equal differ by a
+  little (`bump.under.fast`, `skid.clamped.rough.few.rest`), and the belly on driven soft tires
+  (`skid.belly.soft.rough`) is past B8's bound (457 and 468 times what is allowed for 427).
+  The courses against references made again with the reference build (WorkUT3's records of the fliers, the
+  Darkwalker and the short Manta course were stale: the new ones lie 80 to 1,640 units from them, the others are
+  equal to them), on `b9a65ccf` and on these laws: the Manta's short course and the hoverboard pass on both (their
+  records, B11 and E1, are struck); the Leviathan's short course passes on the laws (64.0 to 4.7). The Hellbender
+  and the Stealthbender part from the reference by 9.7 units in the 103rd frame on both binaries alike, and what
+  follows from that parts otherwise on every commit of the laws, nearer and further by turns (the Stealthbender's
+  short course 21.9 on `b9a65ccf`, 22.9, 22.9, 43.6, 22.9, 43.6 on the commits; the Manta onto a platform 323, 243,
+  235, 240, 531, 310): past their records now are the Hellbender's (95.8 for 46.6) and the Stealthbender's short
+  courses (43.6 for 21.9), the Stealthbender on the plain (71.0 for 64.3) and the Nightshade onto the platforms
+  (521 for 512.5). The Fury on the plain fails on both (82.3), unrecorded: it parts at the 88th frame by 1.05 on both.
+  The ragdoll and the world parts move between binaries though no wheel is in them (not counted here).
+
+- The wheels' rows in PhysX 3.4's solver (`docs/porting/LOG.md`, "A wheel's rows in PhysX 3.4's solver, with the
+  contacts"): on 2.7.3 a wheel's rows and the contacts are rows of one solver, the wheels' first
+  (`probes/wheel-contact`, equal to six digits now); its stops take 0.7 of the gap in every step, come before the
+  springs, and are solved newest first, which is how six stops share a heavy body's weight (`probes/wheel-share`:
+  the share follows the steps the wheels met their stops in, on 2.7.3 as here). physcall against the Windows library:
+  532 differing cases to 467; the records of `ledge.*` and `sleep.wheels.bottomed` are struck (equal), `heavy.*`
+  went from 15,500 to 3 times what is allowed, `skid.*` from 350 to 41, `perch.*` from 29 to 5, `hover.*` from 100
+  to 5; 17 lines part more (a standing car's tire reports on twisted ground, the rubbing skid's rest share).
+
+- A wheel whose collision is switched off makes its rows once more from what it stood on, in that step
+  (`probes/wheel-disable`): the Manta and the Nightshade over a factory, whose hover wheels the game switches off as
+  they wake, first part from the reference at frames 73 and 205 where they parted at 58 and 60 (the older scripts:
+  the Manta 49.8 to 55.6 units at worst, the Nightshade 400 to 376).
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

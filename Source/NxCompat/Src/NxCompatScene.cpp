@@ -452,78 +452,6 @@ void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 		NpCornersOnly( Pairs[i] );
 		NpOrderContacts( Pairs[i] );
 	}
-	// What the hull of a body with wheels touches, or of a body wheels' rows move, for those rows in the next step.
-	for( PxU32 i=0; i<Count; i++ )
-	{
-		PxContactModifyPair& Pair = Pairs[i];
-		const NpShape* Shapes[2] = { (const NpShape*)Pair.shape[0]->userData, (const NpShape*)Pair.shape[1]->userData };
-		if( !Shapes[0] || !Shapes[1] )
-		{
-			continue;
-		}
-		const PxReal Rest = Pair.shape[0]->getRestOffset() + Pair.shape[1]->getRestOffset();
-		for( int Side=0; Side<2; Side++ )
-		{
-			NpActor* Actor = Shapes[Side]->Actor;
-			NpActor* Other = Shapes[1 - Side]->Actor;
-			if( (!Actor->Wheels.size() && !Actor->bWheelNear) || !Actor->CanMove() || Actor->HullContacts.size() >= 64 )
-			{
-				continue;
-			}
-			// Between two moving bodies the pair's dominance decides whom a contact moves: a lower group pushes a higher
-			// one and is not pushed back (a hoverboard is 16 to a vehicle's 15). A body the contact does not move has no
-			// row of it, and where the other yields a push is shared by the two (physcall bump: a board driven into a
-			// parked car does not move it on PhysX 2.7; as an immovable wall it sent the car back through its tires).
-			bool bOtherYields = false;
-			if( Other->CanMove() )
-			{
-				const PxDominanceGroupPair Dominance = Px->getDominanceGroupPair( Actor->Px->getDominanceGroup(), Other->Px->getDominanceGroup() );
-				if( Dominance.dominance0 == 0 )
-				{
-					continue;
-				}
-				bOtherYields = Dominance.dominance1 != 0;
-			}
-			PxReal OtherInvMass = 0.0f;
-			PxMat33 OtherInvInertia( PxZero );
-			PxVec3 OtherCom( 0.0f );
-			if( bOtherYields )
-			{
-				const PxTransform OtherComPose = Other->Dyn->getGlobalPose() * Other->Dyn->getCMassLocalPose();
-				const PxMat33 Turn( OtherComPose.q );
-				OtherInvMass = Other->Dyn->getInvMass();
-				OtherInvInertia = Turn * PxMat33::createDiagonal( Other->Dyn->getMassSpaceInvInertiaTensor() ) * Turn.getTranspose();
-				OtherCom = OtherComPose.p;
-			}
-			const PxTransform Pose = Actor->Px->getGlobalPose();
-			for( PxU32 c=0; c<Pair.contacts.size(); c++ )
-			{
-				NpActor::FHullContact Contact;
-				const PxVec3 Point = Pair.contacts.getPoint(c);
-				Contact.Local = Pose.transformInv( Point );
-				Contact.ShapeLocal = Pair.transform[Side].transformInv( Point );
-				// (PhysX 3.4's normal points from the second shape to the first)
-				Contact.Normal = Side == 0 ? Pair.contacts.getNormal(c) : -Pair.contacts.getNormal(c);
-				// (a patch: the points of one pair of shapes that share a normal)
-				if( c == 0 || Contact.Normal.dot( Actor->HullContacts.back().Normal ) < 0.999f )
-				{
-					Actor->NumHullPatches++;
-				}
-				Contact.Patch = Actor->NumHullPatches;
-				Contact.bAnchor = false;
-				Contact.Gap = Pair.contacts.getSeparation(c) - Rest;
-				Contact.OtherVel = Other->Dyn ? PxRigidBodyExt::getVelocityAtPos( *Other->Dyn, Point ) : PxVec3(0.0f);
-				Contact.Point = Point;
-				Contact.Response = Contact.Allowed = Contact.Gravity = Contact.Impulse = 0.0f;
-				Contact.Friction = Pair.contacts.getDynamicFriction(c);
-				Contact.Other = bOtherYields ? Other : 0;
-				Contact.OtherInvMass = OtherInvMass;
-				Contact.OtherInvInertia = OtherInvInertia;
-				Contact.OtherArm = Point - OtherCom;
-				Actor->HullContacts.push_back( Contact );
-			}
-		}
-	}
 	// NXCOMPAT_NANCHECK: the deep contacts of bodies with wheels, with what they touch (the first few dozen)
 	static const bool bWatchContacts = getenv("NXCOMPAT_NANCHECK") != 0;
 	static int NumDeepReported = 0;
@@ -1084,7 +1012,7 @@ static bool NpFinite( const PxVec3& V )
 struct NpTrail
 {
 	enum { NUM = 96 };
-	struct FEntry { const char* Stage; PxU32 Step; PxVec3 Pos, Lin, Ang, Force, Wheel; };
+	struct FEntry { const char* Stage; PxU32 Step; PxVec3 Pos, Lin, Ang, Force; };
 	FEntry Entries[NUM];
 	PxU32 Count;
 	NpTrail() : Count(0) {}
@@ -1164,7 +1092,6 @@ void NpScene::CheckFinite( const char* Stage )
 			Entry.Lin = Lin;
 			Entry.Ang = Ang;
 			Entry.Force = Actor->FrameForce;
-			Entry.Wheel = Actor->WheelLinVel;
 		}
 		const char* What =
 			!NpFinite(Pose.p) ? "its place" :
@@ -1175,7 +1102,6 @@ void NpScene::CheckFinite( const char* Stage )
 			!NpFinite(Actor->FrameTorque) ? "the frame's torque" :
 			!NpFinite(Actor->FrameAccel) ? "the frame's acceleration" :
 			!NpFinite(Actor->FrameAngAccel) ? "the frame's angular acceleration" :
-			!NpFinite(Actor->WheelLinVel) || !NpFinite(Actor->WheelAngVel) ? "its wheels' push" :
 			(Actor->bHasKinTarget && !NpFinite(Actor->KinTarget.p)) ? "its kinematic target" :
 			(!Actor->IsKinematic() && Lin.magnitude() > MaxSpeed) ? "its speed (over the limit asked for)" : 0;
 		if( What && Reported.find(Actor) == Reported.end() )
@@ -1202,9 +1128,9 @@ void NpScene::CheckFinite( const char* Stage )
 				for( PxU32 Index=First; Index<Trail.Count; Index++ )
 				{
 					const NpTrail::FEntry& E = Trail.Entries[Index % NpTrail::NUM];
-					fprintf( stderr, "NxCompat trail: step %u %-28s place %.2f %.2f %.2f  vel %.3f %.3f %.3f  ang %.3f %.3f %.3f  force %.1f %.1f %.1f  wheels %.3f %.3f %.3f\n",
+					fprintf( stderr, "NxCompat trail: step %u %-28s place %.2f %.2f %.2f  vel %.3f %.3f %.3f  ang %.3f %.3f %.3f  force %.1f %.1f %.1f\n",
 						(unsigned)E.Step, E.Stage, E.Pos.x, E.Pos.y, E.Pos.z, E.Lin.x, E.Lin.y, E.Lin.z, E.Ang.x, E.Ang.y, E.Ang.z,
-						E.Force.x, E.Force.y, E.Force.z, E.Wheel.x, E.Wheel.y, E.Wheel.z );
+						E.Force.x, E.Force.y, E.Force.z );
 				}
 			}
 		}
@@ -1277,134 +1203,7 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	}
 	CheckFinite( "after the joints' step" );
 	if( GNpTimingOn ) { const double Now = NpNow(); GNpTiming.Joints += Now - Mark; Mark = Now; }
-	for( size_t i=0; i<Wheels.size(); i++ )
-	{
-		Wheels[i]->Actor->WheelLinVel = Wheels[i]->Actor->WheelAngVel = PxVec3(0.0f);
-	}
-	// (the bodies wheels' rows moved or that were near wheels in the last step: the wheels' steps below name this step's)
-	std::vector<NpActor*> LastNear;
-	LastNear.swap( WheelNear );
-	for( size_t i=0; i<LastNear.size(); i++ )
-	{
-		LastNear[i]->bWheelNear = false;
-	}
-	// The wheels: the rows of every suspension, stop and tire first, then the solver's passes over all of them in
-	// turn (a wheel's push changes what the next wheel of the same body sees; the tires get one pass more).
-	PxU32 WheelPasses = 0;
-	bool bTires = false;
-	for( size_t i=0; i<Wheels.size(); i++ )
-	{
-		Wheels[i]->Step(Dt);
-		if( Wheels[i]->bRow && Wheels[i]->RowPasses > WheelPasses )
-		{
-			WheelPasses = Wheels[i]->RowPasses;
-		}
-		bTires = bTires || Wheels[i]->bTire;
-	}
-	// (the bodies that have wheels, each once, with what their hulls touched in the last step)
-	WheelActors.clear();
-	for( size_t i=0; i<Wheels.size(); i++ )
-	{
-		NpActor* Actor = Wheels[i]->Actor;
-		if( std::find( WheelActors.begin(), WheelActors.end(), Actor ) == WheelActors.end() )
-		{
-			WheelActors.push_back( Actor );
-			NpHullRowsSetup( Actor, Dt );
-			Actor->HullRubPass = 0;
-		}
-		// (a body's last pass: the last its tires have)
-		if( Wheels[i]->bTire && Wheels[i]->TirePasses > Actor->HullRubPass + 1 )
-		{
-			Actor->HullRubPass = Wheels[i]->TirePasses - 1;
-		}
-	}
-	// (and the bodies the wheels' rows move, with what they touched in the last step: a body no wheel moves any
-	// more drops it; one moved rubs in the last pass)
-	for( size_t i=0; i<LastNear.size(); i++ )
-	{
-		if( !LastNear[i]->bWheelNear && !LastNear[i]->Wheels.size() )
-		{
-			LastNear[i]->HullContacts.clear();
-		}
-	}
-	for( size_t i=0; i<WheelNear.size(); i++ )
-	{
-		NpActor* Actor = WheelNear[i];
-		if( std::find( WheelActors.begin(), WheelActors.end(), Actor ) == WheelActors.end() )
-		{
-			WheelActors.push_back( Actor );
-			NpHullRowsSetup( Actor, Dt );
-			Actor->HullRubPass = WheelPasses;
-		}
-	}
-	// (what the bodies near a body with wheels touch in this step is gathered, for the rows that may move them in the next)
-	for( size_t i=0; i<WheelActors.size(); i++ )
-	{
-		if( WheelActors[i]->Wheels.size() )
-		{
-			NpMarkNearWheels( WheelActors[i] );
-		}
-	}
-	for( PxU32 Pass=0; Pass<WheelPasses+1; Pass++ )
-	{
-		// (PhysX 2.7 takes the wheels last made first, and in a pass every suspension, with the stop at its end,
-		// before any tire: a tire's row sees the body as the suspensions of the pass leave it, not half way)
-		for( size_t i=Wheels.size(); i-- > 0; )
-		{
-			Wheels[i]->SuspensionPass( Pass );
-			Wheels[i]->StopPass();
-		}
-		// What the hull rubs with is seen in the last pass alone, and there by the tires that end a velocity
-		// outright (the clamped model); the other tires have had their pass by then (physcall skid: a body whose
-		// hull rubs pulls away as on PhysX 2.7 with clamped tires, and one on soft tires is held as there).
-		for( size_t i=Wheels.size(); i-- > 0; )
-		{
-			if( Pass != Wheels[i]->Actor->HullRubPass || !Wheels[i]->bTireClamped )
-			{
-				Wheels[i]->TirePass( Pass, false );
-			}
-		}
-		for( size_t i=0; i<WheelActors.size(); i++ )
-		{
-			if( Pass == WheelActors[i]->HullRubPass )
-			{
-				NpHullRowsPass( WheelActors[i], false, true );
-			}
-		}
-		for( size_t i=Wheels.size(); i-- > 0; )
-		{
-			if( Pass == Wheels[i]->Actor->HullRubPass && Wheels[i]->bTireClamped )
-			{
-				Wheels[i]->TirePass( Pass, false );
-			}
-		}
-		// (what holds the hull up, after the tires in every pass)
-		for( size_t i=0; i<WheelActors.size(); i++ )
-		{
-			NpHullRowsPass( WheelActors[i], true, false );
-		}
-	}
-	for( size_t i=0; i<Wheels.size(); i++ )
-	{
-		Wheels[i]->Finish(Dt);
-	}
-	if( bTires )
-	{
-		// One more pass, as holding tires and tried only: where a tire that let go has its patch after the step.
-		WheelKept.resize( Wheels.size() );
-		for( size_t i=0; i<Wheels.size(); i++ )
-		{
-			WheelKept[i] = Wheels[i]->bTire ? Wheels[i]->TireVelocity() : PxVec3(0.0f);
-		}
-		for( size_t i=Wheels.size(); i-- > 0; )
-		{
-			Wheels[i]->TirePass( 0, true );
-		}
-		for( size_t i=0; i<Wheels.size(); i++ )
-		{
-			Wheels[i]->TireFinish( Dt, WheelKept[i] );
-		}
-	}
+	WheelsBeforeStep( Dt );
 	CheckFinite( "after the wheels" );
 	if( GNpTimingOn ) { const double Now = NpNow(); GNpTiming.Wheels += Now - Mark; Mark = Now; }
 	NumSteps++;
@@ -1422,12 +1221,7 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	}
 	CheckFinite( "after the joints' own rows" );
 	if( GNpTimingOn ) { const double Now = NpNow(); GNpTiming.Joints += Now - Mark; Mark = Now; }
-	// (one pass over the wheels, the last made first as before the step: a wheel's spring, then its stop)
-	for( size_t i=Wheels.size(); i-- > 0; )
-	{
-		Wheels[i]->PostStep(Dt);
-		Wheels[i]->StopPostStep(Dt);
-	}
+	WheelsAfterStep( Dt );
 	CheckFinite( "after the wheels' last part" );
 	if( GNpTimingOn )
 	{

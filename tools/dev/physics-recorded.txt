@@ -31,15 +31,13 @@ B6    calls   heavy.*                   20617  a heavy body down on the stops of
 B6    calls   wheel.*                     100  a wheel pushed in at one spring setting, a soft one on its stop: how it leaves and meets its stop
 B6    calls   stand.*                       2  wheels standing on slabs: their loads
 B6    calls   perch.*                      29  a car perched on a ledge: how its wheels share the load, and its speed while it settles
-B6    calls   sleep.wheels.bottomed         3  a body whose wheels are on their stops: how fast it settles before it sleeps
 B7    calls   tire.*                     2592  tires: a landing or a drop (the body's speed for a step or two), slopes; tracks turning on the spot hold and slip in turn where 2.7's settle (their reports)
 B9    calls   rock.*                      229  a standing car: its loads a few per cent off on steep and twisted ground, its reports' signs and sizes while it stands
 
-# Stage 4: wheels with the rest of the body. The hull's contacts are rows beside the wheels' (its rubbing seen by
-# the clamped tires in the body's last pass). Left: a hull or a belly on soft tires, ledges met below the travel,
-# and bodies that tumble, where the libraries part as the reference parts from itself (A2).
+# Stage 4: wheels with the rest of the body. The wheels' rows are solved with the contacts in PhysX 3.4's solver.
+# Left: a hull or a belly on soft tires, and bodies that tumble, where the libraries part as the reference parts
+# from itself (A2).
 B8    calls   skid.*                      427  a body on wheels whose hull or belly touches: the pull away within 0.4, a belly on soft tires creeps; loads per wheel a few per cent
-B10   calls   ledge.*                     547  soft springs or a hover body meeting a ledge below their travel, slanted ledges; a car going up one is within the tolerance
 B10   calls   steep.*                     500  sliding into a leaning face, steep slopes on soft springs: how the body tips
 B11   calls   hover.*                     218  a Manta-like body landing: sideways and heavy ones roll over (A2); at rest a push and a turn differ in the turn's rate
 
@@ -51,13 +49,11 @@ C1    courses drive-hellbender           46.6  as the Scorpion
 C1    courses drive-stealthbender        21.9  as the Scorpion: 2.4 degrees at the end
 C1    courses torlan-stealthbender       64.3  as the Scorpion
 C3    courses drive-nemesis               7.7  the Nemesis' heading at the end, 2 degrees
-B11   courses drive-manta                63.9  the Manta equal for 8.5 s, then its jump while the hover wheels are pressed (1 % of the speed) and a hard landing on them
 C7    courses leviathan-viper            26.2  a Leviathan made into a factory's Viper: pushed out faster on the reference (B4), it rises higher, then rests 10 units higher on its springs where the layer's rests on its stops (B6)
 C9    courses cicada                    723.1  the Cicada lifting off from its hull and flown: the kick of roll as it lifts, then its flight
 C8    courses manta                     322.8  a Manta driven fast onto a platform: both ride onto it, land and come to rest 200 to 240 units apart
 C8    courses nightshade                512.5  the Nightshade onto the platforms
 C8    courses darkwalker                151.8  the Darkwalker onto the platforms
-E1    courses hoverboard                223.6  the player on the hoverboard: 2 % of its way, 10 degrees at the end
 
 # Stage 6: ragdolls. Their masses and shapes are equal on both builds (the S lines). PhysX 3.4's unified height
 # field contacts press the light feet into terrain in the first step (the legacy ones do not, but cost the cars on

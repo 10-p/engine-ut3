@@ -31,6 +31,7 @@
 #include "ScConstraintInteraction.h"
 #include "ScShapeInteraction.h"
 #include "ScConstraintSim.h"
+#include "ScConstraintCore.h"
 #include "ScBodySim.h"
 #include "ScScene.h"
 #include "PxsRigidBody.h"
@@ -45,6 +46,9 @@ using namespace physx;
 // of actors, whatever else joins them (physcall sleepcount)
 static bool countsAsJoint(const Sc::Interaction* self, Sc::RigidSim& r0, Sc::RigidSim& r1, Sc::Scene& scene)
 {
+	// (a wheel's rows, PxConstraintFlag::eROW_FORCES, are no joint: what the wheel meets counts, by its reach)
+	if (const_cast<Sc::ConstraintInteraction*>(static_cast<const Sc::ConstraintInteraction*>(self))->getConstraint()->getCore().getFlags() & PxConstraintFlag::eROW_FORCES)
+		return false;
 	const bool static0 = r0.getActorType() == PxActorType::eRIGID_STATIC, static1 = r1.getActorType() == PxActorType::eRIGID_STATIC;
 	if (static0 || static1)
 	{

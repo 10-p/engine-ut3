@@ -161,6 +161,27 @@ PX_FORCE_INLINE void setSolverConstants(PxReal& constant,
 	// error into its spring), and the speed a hard limit lets a body approach it at is that share of its gap too
 	PxReal geomError = c.geometricError * ((c.flags & Px1DConstraintFlag::eSPRING) ? 1.0f : erp);
 
+	// engine-ut3: PhysX 2.7's rows of a wheel (Px1DConstraintFlag::eNX27_SOFT, eNX27_GIVE)
+	if(c.flags & Px1DConstraintFlag::eNX27_SOFT)
+	{
+		const PxReal share = unitResponse <= minRowResponse ? 0.0f : 1.0f - 1.0f/(1.0f + dt * unitResponse * c.mods.spring.stiffness);
+		velMultiplier = -share * recipResponse;
+		constant = share * recipResponse * c.velocityTarget;
+		unbiasedConstant = 0.0f;
+		impulseMultiplier = 1.0f;
+		return;
+	}
+	if(c.flags & Px1DConstraintFlag::eNX27_GIVE)
+	{
+		const PxReal response = unitResponse + c.mods.spring.stiffness;
+		const PxReal recip = response <= minRowResponse ? 0.0f : 1.0f/response;
+		velMultiplier = -recip;
+		constant = recip * (c.velocityTarget - c.mods.spring.damping);
+		unbiasedConstant = recip * c.velocityTarget;
+		impulseMultiplier = 1.0f;
+		return;
+	}
+
 	if(c.flags & Px1DConstraintFlag::eRELAXED)
 	{
 		// engine-ut3: PhysX 2.7's soft row: with s = h*spring + damping, each pass takes the share 1 - 1/(1 + h*K*s) of
