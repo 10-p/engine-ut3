@@ -880,6 +880,9 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	ContactShape = HitShape;
 	// (a wheel pushed in to its end reports the ground at its rim, wherever the ground is)
 	const PxVec3 WheelUp = (Body->getGlobalPose() * N2P(LocalPose)).q.getBasisVector1();
+	// The tire's load is the suspension's force times the cosine of the ground's normal to the wheel's axis: on a
+	// slope, a ball's side or a body turned over the tire grips with less (probes/wheel-slope).
+	const PxReal TireLoad = Load * PxMax( Normal.dot(WheelUp), 0.0f );
 	Contact.contactPoint = P2N( RowDistance < Radius ? Point - WheelUp * (Radius - RowDistance) : Point );
 	Contact.contactNormal = P2N(Normal);
 	Contact.longitudalDirection = P2N(AlongGround);
@@ -888,8 +891,8 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	Contact.longitudalSlip = SlipAlong;
 	Contact.lateralSlip = SlipAcross;
 	// (what the wheel reports is the function's value times the load, whatever the rows then give)
-	Contact.longitudalImpulse = (SlipSpeed > 0.0f ? -1.0f : 1.0f) * ValueAlong * Load * Dt;
-	Contact.lateralImpulse = (SlipVelAcross > 0.0f ? -1.0f : 1.0f) * ValueAcross * Load * Dt;
+	Contact.longitudalImpulse = (SlipSpeed > 0.0f ? -1.0f : 1.0f) * ValueAlong * TireLoad * Dt;
+	Contact.lateralImpulse = (SlipVelAcross > 0.0f ? -1.0f : 1.0f) * ValueAcross * TireLoad * Dt;
 	Contact.otherShapeMaterialIndex = HitShape->Material;
 	Contact.contactPosition = PxMax( RowDistance, Radius );
 
@@ -928,8 +931,8 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	{
 		// The clamped model: a pass gives a row what ends its velocity (along: its difference to the rim's speed),
 		// and the row's sum stays within the function's value times the load times the step. Nothing is held.
-		TireLimit[0] = ValueAcross * Load * Dt;
-		TireLimit[1] = ValueAlong * Load * Dt;
+		TireLimit[0] = ValueAcross * TireLoad * Dt;
+		TireLimit[1] = ValueAlong * TireLoad * Dt;
 		TireOffset = PxVec3(0.0f);
 		return;
 	}
@@ -951,7 +954,7 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	for( int i=0; i<2; i++ )
 	{
 		const bool bHolds = !bTireSlides && (i == 0 || bTireLocked);
-		const PxReal Grip = NpTireGive * Functions[i]->stiffnessFactor * Load;
+		const PxReal Grip = NpTireGive * Functions[i]->stiffnessFactor * TireLoad;
 		const PxReal Value = bHolds ? Functions[i]->extremumValue : Values[i];
 		TireGive[i] = Grip * Value > 0.0f ? Dt / (Grip * Value) : 0.0f;
 		TireHoldGive[i] = (i == 0 || bTireLocked) ? (Grip * Functions[i]->extremumValue > 0.0f ? Dt / (Grip * Functions[i]->extremumValue) : 0.0f) : TireGive[i];

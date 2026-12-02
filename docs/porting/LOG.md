@@ -3713,3 +3713,9 @@ these laws; each is in the layer now.
   (its spin from 0.1767 to 0.1275, the layer to 0.2061), and the wheel's body rose at 0.6714 against the layer's
   0.4209. With the law 0.6637, A's spin 0.1266. The steps "with no rows" of that probe are the layer's too: the
   spring has nothing left to push against while A sinks away.
+- A tire's load is the suspension's force times the cosine of the ground's normal to the wheel's axis
+  (`probes/wheel-slope`: a wheel held over a slope turned by 0.3, 0.6 and 1.0 about either axis, a flat tire
+  function so that its value is the same at any slip: what the tire reports is value x load x step times 0.9553,
+  0.8253, 0.5403, the cosines, to four digits; it gives that much less too). On a ball's side the normal leans far
+  (`wheelrow.*.ball.*.roll`: 0.3115 where the normal's cosine to the turned body's axis is 0.311). The force the
+  wheel reports is the whole of it.
