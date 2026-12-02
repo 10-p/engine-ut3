@@ -494,7 +494,8 @@ public:
 	bool				bLastHit, bLingering;
 	NpShape*			LastShape;
 	PxVec3				LastPoint, LastNormal;
-	PxReal				LastDistance, LastLoad, LastValues[2], LastAxleSpeed;
+	PxReal				LastDistance, LastLoad, LastValues[2], LastAxleSpeed, LastTravel;
+	NxSpringDesc		LastSuspension;
 	/** the poses of the wheel's body, the owner and what the ray met in the step of that contact, and the owner's turn then */
 	PxTransform			LastBodyPose, LastOwnerPose, LastHitPose, LastTurn;
 	/** the rows of the step from what the ray met */

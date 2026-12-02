@@ -20,7 +20,7 @@ static PxVec3 NpStepGain( NpActor* Actor, const PxVec3& Point, PxReal Dt );
 static void NpResponseVectors( PxRigidDynamic* Body, const PxVec3& Point, const PxVec3& Dir, PxVec3& OutLin, PxVec3& OutAng );
 
 NpWheelShape::NpWheelShape( NpActor* InActor, const NxWheelShapeDesc& InDesc )
-:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), Reach(0), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), bAtStop(false), bLastHit(false), bLingering(false), LastShape(0), LastDistance(0.0f), LastLoad(0.0f), LastAxleSpeed(0.0f), bStop(false), StopWanted(0.0f), StopMass(0.0f), StopImpulse(0.0f), Owner(0), bOwnerMet(false), RowShape(0), RowImpulse(0.0f), RowLoad(0.0f), RowPasses(0), bTire(false), bTireSlides(false), bTireLocked(false), bTireClamped(false), TireOffset(0.0f), TirePlaceShape(0), LastOffset(0.0f), bLastSlides(false)
+:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), Reach(0), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), bAtStop(false), bLastHit(false), bLingering(false), LastShape(0), LastDistance(0.0f), LastLoad(0.0f), LastAxleSpeed(0.0f), LastTravel(0.0f), bStop(false), StopWanted(0.0f), StopMass(0.0f), StopImpulse(0.0f), Owner(0), bOwnerMet(false), RowShape(0), RowImpulse(0.0f), RowLoad(0.0f), RowPasses(0), bTire(false), bTireSlides(false), bTireLocked(false), bTireClamped(false), TireOffset(0.0f), TirePlaceShape(0), LastOffset(0.0f), bLastSlides(false)
 {
 	userData = InDesc.userData;
 	Group = InDesc.group;
@@ -671,6 +671,8 @@ void NpWheelShape::Step( NxReal Dt )
 		LastNormal = Frame.rotateInv( Normal );
 		LastDistance = Buffer.block.distance;
 		LastLoad = Load;
+		LastTravel = Desc.suspensionTravel;
+		LastSuspension = Desc.suspension;
 	}
 	// The owner (see its declaration): another actor's shape under the wheel acts as the owner's while the two
 	// bodies' bounds meet, or met at the start of the step before; a step without anything under the wheel ends it.
@@ -701,7 +703,9 @@ void NpWheelShape::Rows( NxReal Dt, PxReal Load, const PxVec3& Point, const PxVe
 	const PxVec3 Across = Pose.q.rotate( Steer.rotate( PxVec3( 1.0f, 0.0f, 0.0f ) ) );
 	const PxVec3 Along = Pose.q.rotate( Steer.rotate( PxVec3( 0.0f, 0.0f, 1.0f ) ) );
 	const PxReal Radius = Desc.radius;
-	const PxReal Travel = Desc.suspensionTravel;
+	// (a contact made once more keeps the suspension it had: a travel shortened since does not end its push)
+	const PxReal Travel = bLingering ? LastTravel : Desc.suspensionTravel;
+	const NxSpringDesc& Suspension = bLingering ? LastSuspension : Desc.suspension;
 	// Suspension: a row of the solver as PhysX 2.7 runs it (measured on the 2.7.3 library, tools/dev/physcall).
 	// The spring's error is how far the ground is inside the ray's length less the skin widths of the wheel and of
 	// what it stands on, plus the target value as a length. With s = h*spring + damper, a = h*K*s and q = 1/(1+a),
@@ -752,9 +756,9 @@ void NpWheelShape::Rows( NxReal Dt, PxReal Load, const PxVec3& Point, const PxVe
 	const PxReal Skins = (SkinWidth >= 0.0f ? SkinWidth : DefaultSkin) + (HitShape->SkinWidth >= 0.0f ? HitShape->SkinWidth : DefaultSkin);
 	RowSkins = Skins;
 	// (a spring is pushed in no further than its travel: past that the stop works, in Finish)
-	const PxReal Error = Travel + Radius - Skins + Desc.suspension.targetValue - PxMax( Distance, Radius );
-	const PxReal Spring = PxMax( Desc.suspension.spring, 0.0f );
-	const PxReal S = Dt * Spring + PxMax( Desc.suspension.damper, 0.0f );
+	const PxReal Error = Travel + Radius - Skins + Suspension.targetValue - PxMax( Distance, Radius );
+	const PxReal Spring = PxMax( Suspension.spring, 0.0f );
+	const PxReal S = Dt * Spring + PxMax( Suspension.damper, 0.0f );
 	RowRelax = 0.0f;
 	RowTarget = 0.0f;
 	if( S > 0.0f && RowResponse > 0.0f )

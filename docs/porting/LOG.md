@@ -3790,3 +3790,9 @@ these laws; each is in the layer now.
 - A body on four soft tires resting on its belly without a motor (`probes/wheel-belly`, physcall's skid made step by
   step): 2.7.3 does not move; on the layer the velocity after each step is 0.00042 a second backwards of what the
   positions moved with, the same with every pass of the layer's after the step switched off: PhysX 3.4's own step.
+- A contact made once more keeps the suspension it had: its travel and its spring, not what they were set to since.
+  `probes/wheel-lift` (a hover body settled on three wheels, their travel cut so that the rays no longer reach the
+  ground): in the step of the cut 2.7.3 holds the body as before (speed 0.00001) and reports no contact, and it falls
+  from the next step; the layer took the new travel into the spring's error and let it fall at once (−0.378). The
+  Manta and the Nightshade lose their wheels' contact this way when the game sets their travel on waking over the
+  factory (frame 57 of `manta.txt`, `nightshade.txt`). No physcall case changes.
