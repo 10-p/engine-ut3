@@ -61,6 +61,11 @@ public:
 	UBOOL IsDone(void);
 
 	/**
+	 * Blocks until the work is done: on the event off consoles, which wakes the caller when the work ends.
+	 */
+	void WaitUntilDone(void);
+
+	/**
 	 * Called if entry is removed from queue before it has started which might happen at exit.
 	 */
 	virtual void Abandon(void)

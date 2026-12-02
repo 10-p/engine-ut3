@@ -938,10 +938,7 @@ void FAsyncIOSystemBase::FulfillCompressedRead( const FAsyncIORequest& IORequest
 		{
 			SCOPE_SECONDS_COUNTER(UncompressorWaitTime);
 			// Sync with decompressor.
-			while( !Uncompressor->IsDone() )
-			{
-				appSleep( 0 );
-			}
+			Uncompressor->WaitUntilDone();
 		}
 		INC_FLOAT_STAT_BY(STAT_AsyncIO_UncompressorWaitTime,(FLOAT)UncompressorWaitTime);
 		delete Uncompressor;
