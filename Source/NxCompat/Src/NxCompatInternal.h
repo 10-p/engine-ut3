@@ -239,6 +239,8 @@ public:
 		PxReal	Friction;
 		PxVec3	Along[2];
 		PxReal	AlongResponse[2], AlongGravity[2], AlongImpulse[2];
+		/** the point against the body's centre of mass, and what a unit push along the surface changes of the body's velocities, before the step */
+		PxVec3	Arm, AlongLin[2], AlongAng[2];
 	};
 	std::vector<FHullContact> HullContacts, HullRows;
 	PxU32				NumHullPatches;
@@ -399,6 +401,8 @@ public:
 	bool				bStop;
 	PxReal				StopWanted, StopMass, StopImpulse;
 	PxVec3				RowPoint, RowDir, RowNormal, RowAlong, RowAcross;
+	/** what a unit push along the suspension changes of each body's velocities, as they stand before the step */
+	PxVec3				RowLin, RowAng, RowOtherLin, RowOtherAng;
 	/** the point against the wheel's body's centre of mass: the pass after the step keeps it */
 	PxVec3				RowArm;
 	/**
@@ -463,7 +467,7 @@ public:
 	/** the clamped friction model instead: rows without give, each within TireLimit in the step */
 	bool				bTireClamped;
 	PxReal				TireLimit[2];
-	PxVec3				TireDir[2], TireLin[2], TireAng[2];
+	PxVec3				TireDir[2], TireLin[2], TireAng[2], TireOtherLin[2], TireOtherAng[2];
 	PxReal				TireResponse[2], TireGive[2], TireBias[2], TireImpulse[2];
 	/** the patch against the body's centre of mass, the body's velocity there before the wheels, what the forces of the step add */
 	PxVec3				TireArm, TireBaseVel, TireGravity;

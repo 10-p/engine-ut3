@@ -3770,3 +3770,10 @@ these laws; each is in the layer now.
   its wheel's report and the belly's held force are 456 and 468 times what is allowed where the record allows 427
   (`physics-recorded.txt`, B8), and a car's skid without belly on few iterations (`skid.clamped.rough.few.pair`)
   parts by 1.56 where it was equal.
+- The passes after the positions move (the spring's, the stop's, the tire's, the hull's rubbing) push along the rows
+  as they stood before the step: their directions and the bodies' responses are those the passes before used, not
+  turned with the bodies in the step. A light box pushed by a tire aside of its middle spins about z at -0.7522 after
+  the step where 2.7.3 gives -0.7516 (it was -0.7301 with the response of the box as it stands after the step).
+  physcall against the Windows library: 562 differing cases to 532; `wheelrow` 30 to 8, `hover.land.gently.wheel0`
+  102 times what is allowed to equal. Two cases part a little more than before it and less than on `b9a65ccf`:
+  `hover.land.side.slow.turn` (0.1 to 5.7 times, 15.6 on `b9a65ccf`), `pair.heavy.car` (62 to 68 times, 78).
