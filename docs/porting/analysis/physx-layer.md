@@ -451,7 +451,10 @@ step later, and the car crept down at a step's fall). On a slope across its leng
 0.002 a second sideways; the layer's stands.
 
 **A wheel's ray** starts a hair (0.001) above the wheel's top: a ray that starts inside a box, a hull, a sphere
-or a capsule does not meet it on PhysX 2.7, and one that starts exactly in a surface does. A ray that ends on a
+or a capsule does not meet it on PhysX 2.7, nor one that starts on its face; one that starts outside it by the least
+amount (6e-8) does (`probes/wheel-inside`). The hair lets PhysX 3.4 meet what the wheel's top lies just above; a
+shape met within two hairs counts only when the top is outside it (physcall `steep.slope84.come.low`: a wheel whose
+top was 0.0004 inside a leaning slab's top met it with the hair alone, and the body was thrown up a step early). A ray that ends on a
 face that looks sideways (the side of another vehicle, of a ledge the body comes to tilted) pushes along that
 face's normal on both libraries, and a body sliding into such a face is slowed alike (physcall `steep`).
 

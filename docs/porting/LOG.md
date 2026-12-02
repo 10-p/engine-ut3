@@ -3908,3 +3908,17 @@ clamped model nothing. Without the clamped model a tire without a load is now a 
 467 differing cases to 459, nothing else moves. Open: in steps of 1/60 and 1/120, where the ball is also struck in
 that step, the probe's push is 0.4 and 4 % off and 2.7.3 turns the ball a little about the vertical (5e-8) where the
 layer does not; at 1/30 it is equal.
+
+## A wheel's top on a face
+
+In physcall `steep.slope84.come.low` a body sliding sideways into a leaning slab was thrown up a step before the
+reference's (step 41: rising at 0.99 against falling at 0.11; at step 43 the reference's left wheel carries 19,420,
+the layer's nothing). Its front right wheel's top lay 0.0004 inside the slab's top: the ray started a hair (0.001)
+above the top, met the slab's face and put the wheel on its stop, where on 2.7.3 the ray went through the slab to
+the ground. `probes/wheel-inside` puts a wheel's top at a depth under a box's face: on 2.7.3 the ray meets the box
+from 0.0001 and 6e-8 above the face, and not from on it or from 1e-7 to 0.01 inside; with the hair the layer met it
+down to 0.0004 inside. What the ray meets within two hairs of its start now counts only when the wheel's top is
+outside the shape (a box, a hull, a sphere or a capsule; `NpStartsOutside`), and the probe gives 2.7.3's answer at
+every depth. Without the hair the case is equal too, but six tire and heavy cases move by the last digit (the
+distances are taken from another start). `steep.slope84.come.low` is equal; physcall against the Windows library 459
+differing cases to 457, nothing else moves.

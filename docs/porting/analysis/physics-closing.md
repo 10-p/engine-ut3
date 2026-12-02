@@ -367,6 +367,10 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   (`probes/wheel-loadless`): the eight `wheelrow.*.ball.m013.roll.aside` lines, a light ball pushed by a wheel sliding
   across it, are equal (2 times what is allowed before); physcall 467 differing cases to 459, nothing else moves.
 
+- A wheel's ray meets a box, a hull, a sphere or a capsule only when the wheel's top is outside it, not on its face
+  (`probes/wheel-inside`): `steep.slope84.come.low`, a body sliding into a leaning slab, is equal (56 and 100 times
+  what is allowed before); physcall 459 differing cases to 457, nothing else moves.
+
 ## A. The instruments (wrong here, everything after is in doubt)
 
 | | Item | What is known |

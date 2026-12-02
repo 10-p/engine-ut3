@@ -84,11 +84,63 @@ void NpWheelShape::UpdateReach()
 	Reach->setLocalPose( N2P(LocalPose) * PxTransform( PxVec3( 0.0f, -Half, 0.0f ), CapsuleTurn() ) );
 }
 
+/** Whether a point lies outside a box, a hull, a sphere or a capsule, not in it nor on its face; any other shape has no inside. */
+static bool NpStartsOutside( const PxShape* Shape, const PxRigidActor* Actor, const PxVec3& Point )
+{
+	const PxVec3 P = PxShapeExt::getGlobalPose( *Shape, *Actor ).transformInv( Point );
+	switch( Shape->getGeometryType() )
+	{
+	case PxGeometryType::eBOX:
+	{
+		PxBoxGeometry Box;
+		Shape->getBoxGeometry( Box );
+		return PxAbs(P.x) > Box.halfExtents.x || PxAbs(P.y) > Box.halfExtents.y || PxAbs(P.z) > Box.halfExtents.z;
+	}
+	case PxGeometryType::eSPHERE:
+	{
+		PxSphereGeometry Sphere;
+		Shape->getSphereGeometry( Sphere );
+		return P.magnitudeSquared() > Sphere.radius * Sphere.radius;
+	}
+	case PxGeometryType::eCAPSULE:
+	{
+		PxCapsuleGeometry Capsule;
+		Shape->getCapsuleGeometry( Capsule );
+		const PxReal X = PxClamp( P.x, -Capsule.halfHeight, Capsule.halfHeight );
+		return (P - PxVec3( X, 0.0f, 0.0f )).magnitudeSquared() > Capsule.radius * Capsule.radius;
+	}
+	case PxGeometryType::eCONVEXMESH:
+	{
+		PxConvexMeshGeometry Hull;
+		Shape->getConvexMeshGeometry( Hull );
+		if( !Hull.scale.isIdentity() )
+		{
+			return true;
+		}
+		for( PxU32 i=0; i<Hull.convexMesh->getNbPolygons(); i++ )
+		{
+			PxHullPolygon Face;
+			Hull.convexMesh->getPolygonData( i, Face );
+			if( Face.mPlane[0] * P.x + Face.mPlane[1] * P.y + Face.mPlane[2] * P.z + Face.mPlane[3] > 0.0f )
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+	default:
+		return true;
+	}
+}
+
 /** The wheel's ray: what the wheel's own filter settings let it stand on, never its own actor. */
 class FNpWheelRayFilter : public PxQueryFilterCallback
 {
 public:
 	const NpWheelShape* Wheel;
+	/** the wheel's top, and how far above it the ray starts */
+	PxVec3 Top;
+	PxReal Hair;
 
 	virtual PxQueryHitType::Enum preFilter( const PxFilterData& FilterData, const PxShape* Shape, const PxRigidActor* Actor, PxHitFlags& QueryFlags )
 	{
@@ -114,9 +166,16 @@ public:
 	}
 	virtual PxQueryHitType::Enum postFilter( const PxFilterData& FilterData, const PxQueryHit& Hit )
 	{
-		// A ray that starts inside a box, a hull, a sphere or a capsule does not meet it on PhysX 2.7 and goes on
-		// to what lies below; PhysX 3.4 answers with that shape at no distance.
-		return static_cast<const PxRaycastHit&>(Hit).distance > 0.0f ? PxQueryHitType::eBLOCK : PxQueryHitType::eNONE;
+		// A ray that starts inside a box, a hull, a sphere or a capsule, or on its face, does not meet it on PhysX
+		// 2.7 and goes on to what lies below; one that starts outside it by the least amount meets it
+		// (probes/wheel-inside). PhysX 3.4 answers a ray from inside with that shape at no distance; what the ray
+		// meets within two hairs of its start is taken only when the wheel's top is outside it.
+		const PxReal Distance = static_cast<const PxRaycastHit&>(Hit).distance;
+		if( Distance <= 0.0f || (Distance <= 2.0f * Hair && !NpStartsOutside( Hit.shape, Hit.actor, Top )) )
+		{
+			return PxQueryHitType::eNONE;
+		}
+		return PxQueryHitType::eBLOCK;
 	}
 };
 
@@ -263,10 +322,12 @@ void NpWheelShape::Step( NxReal Dt )
 	PxQueryFilterData FilterData;
 	FilterData.flags = PxQueryFlag::eSTATIC | PxQueryFlag::eDYNAMIC | PxQueryFlag::ePREFILTER | PxQueryFlag::ePOSTFILTER;
 	PxRaycastBuffer Buffer;
-	// (the ray starts a hair above the wheel's top: a wheel whose top lies exactly in a surface stands on it, as on
-	// PhysX 2.7, and is not counted as inside the thing; physcall ledge.high.soft, where the body's resting height
-	// puts the wheels' tops at the ledge's height to the last digit and one front wheel was in and one out)
+	// (the ray starts a hair above the wheel's top, so that PhysX 3.4 meets what the top lies just above; whether
+	// the top is outside it the filter decides. physcall ledge.high.soft: the body's resting height puts the wheels'
+	// tops at the ledge's height to the last digit printed)
 	const PxReal Hair = 0.001f;
+	Filter.Top = Pose.p;
+	Filter.Hair = Hair;
 	const bool bHit = !bOff && Actor->Scene->Px->raycast( Pose.p + Up * Hair, -Up, Travel + Radius + Hair, Buffer, PxHitFlag::ePOSITION | PxHitFlag::eNORMAL | PxHitFlag::eDISTANCE, FilterData, &Filter ) && Buffer.hasBlock;
 	NpShape* HitShape = bHit ? (NpShape*)Buffer.block.shape->userData : 0;
 	NpActor* HitActor = HitShape ? HitShape->Actor : 0;
