@@ -3454,6 +3454,12 @@ units a second to nothing (`UTHoverBoard.cpp`). A Goliath's tow points are at it
   the library over 240 steps, the board 0.0500 inside the box where 2.7.3 has 0.0499 to 0.0502 (the sideways
   drift along the face differs by 0.01 to 0.02 a second, the contacts' solver); all 14 soft `linlimit` cases
   equal to five digits. The 1,872 cases that were there before print byte for byte what they printed.
+- In the game, against the reference build (a phystest script: a Goliath standing as its own driver on the
+  player's team at vCTF-Sandstorm's factory, the player on the board 700 units behind it, the cable fired, forward
+  held for five seconds): on 2.7.3 the board meets the Goliath's side and slides along it to rest at -7869.4
+  -5687.5 71.9, still from 12 s on. Before, the board was taken 31 units further in to -7838.5 -5719.4 78.0, turned
+  37 degrees, and from 11.5 s shook there at 16 to 35 units a second, the sign changing every sample. With the
+  change it rests at -7870.5 -5688.1 72.0, 1.2 units from the reference, still.
 
 ## Ragdolls that fell stiff: a joint's error, and hard limits inside the solver
 
