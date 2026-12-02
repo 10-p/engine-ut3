@@ -921,9 +921,19 @@ public:
 
 			//Bodies can come in a slightly jumbled order from islandGen. It's deterministic if the scene is 
 			//identical but can vary if there are additional bodies in the scene in a different island.
-			if (mEnhancedDeterminism)
+			// engine-ut3: PhysX 2.7 solves an island with its bodies in the order they were made, whatever else the scene
+			// holds or held: here too, rather than in the order the island was gathered in.
 			{
-				Ps::sort(nodeIndexArray, bodyIndex);
+				struct CreationLess
+				{
+					const IG::IslandSim& sim;
+					CreationLess(const IG::IslandSim& s) : sim(s) {}
+					bool operator()(const PxU32 left, const PxU32 right) const
+					{
+						return sim.getNode(IG::NodeIndex(left)).getRigidBody()->creationSerial < sim.getNode(IG::NodeIndex(right)).getRigidBody()->creationSerial;
+					}
+				};
+				Ps::sort(nodeIndexArray, bodyIndex, CreationLess(islandSim));
 			}
 
 			for (PxU32 a = 0; a < bodyIndex; ++a)
@@ -2858,6 +2868,16 @@ public:
 	PxU32 mEndIndex;
 };
 
+// engine-ut3: the island of a rigid-body constraint, from the body that is in one (the world and kinematics are not)
+static PX_FORCE_INLINE PxU32 constraintIsland(const PxSolverConstraintDesc& desc, const PxSolverBodyData* bodyData, const PxU32* islandIds)
+{
+	const PxU32 nodeA = bodyData[desc.bodyADataIndex].nodeIndex;
+	if(nodeA != IG_INVALID_NODE && islandIds[nodeA] != IG_INVALID_ISLAND)
+		return islandIds[nodeA];
+	const PxU32 nodeB = bodyData[desc.bodyBDataIndex].nodeIndex;
+	return nodeB != IG_INVALID_NODE ? islandIds[nodeB] : IG_INVALID_ISLAND;
+}
+
 void PxsSolverCreateFinalizeConstraintsTask::runInternal()
 {
 	ThreadContext& mThreadContext = *mIslandContext.mThreadContext;
@@ -2877,6 +2897,10 @@ void PxsSolverCreateFinalizeConstraintsTask::runInternal()
 
 	const PxU32 maxBatchSize = mEnhancedDeterminism ? 1u : 4u;
 
+	// engine-ut3: a four-wide block holds one island's rows, so an island is batched as it would be alone
+	const PxU32* islandIds = mContext.mAccurateIslandSim->getIslandIds();
+	const PxSolverBodyData* bodyData = mContext.mSolverBodyDataPool.begin();
+
 	PxU32 headersPerPartition = 0;
 	for(PxU32 a = 0; a < descCount;)
 	{
@@ -2893,8 +2917,10 @@ void PxsSolverCreateFinalizeConstraintsTask::runInternal()
 			if(!isArticulationConstraint(desc) && (desc.constraintLengthOver16 == DY_SC_TYPE_RB_CONTACT || 
 				desc.constraintLengthOver16 == DY_SC_TYPE_RB_1D) && currentPartition < maxBatchPartition)
 			{
+				const PxU32 island = constraintIsland(desc, bodyData, islandIds);
 				for(; j < loopMax && desc.constraintLengthOver16 == mThreadContext.orderedContactConstraints[a+j].constraintLengthOver16 && 
-					!isArticulationConstraint(mThreadContext.orderedContactConstraints[a+j]); ++j);
+					!isArticulationConstraint(mThreadContext.orderedContactConstraints[a+j]) &&
+					constraintIsland(mThreadContext.orderedContactConstraints[a+j], bodyData, islandIds) == island; ++j);
 			}
 			header.mStartIndex = a;
 			header.mStride = j;

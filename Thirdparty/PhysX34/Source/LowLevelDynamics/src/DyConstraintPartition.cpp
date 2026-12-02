@@ -30,6 +30,11 @@
 
 #define INTERLEAVE_SELF_CONSTRAINTS 1
 
+// engine-ut3: the partitions are not balanced over a batch of islands: that moves an island's joints and contacts
+// between partitions for what the batch's other islands hold, and PhysX 2.7 solves each island as if it were alone
+// (probes/islands.cpp)
+#define UT3_BALANCE_PARTITIONS 0
+
 
 namespace physx
 {
@@ -617,7 +622,7 @@ PxU32 partitionContactConstraints(ConstraintPartitionArgs& args)
 
 		numOrderedConstraints = numConstraintDescriptors;
 
-		if(!args.enhancedDeterminism)
+		if(UT3_BALANCE_PARTITIONS && !args.enhancedDeterminism)
 			maxPartition = normalizePartitions(constraintsPerPartition, eaOrderedConstraintDescriptors, numConstraintDescriptors, *args.mBitField,
 				classification, numBodies, 0);
 
@@ -672,7 +677,7 @@ PxU32 partitionContactConstraints(ConstraintPartitionArgs& args)
 
 		numOrderedConstraints = numConstraintDescriptors;
 
-		if (!args.enhancedDeterminism)
+		if (UT3_BALANCE_PARTITIONS && !args.enhancedDeterminism)
 			maxPartition = normalizePartitions(constraintsPerPartition, eaOrderedConstraintDescriptors,  
 				numConstraintDescriptors, *args.mBitField, classification, numBodies, numArticulations);
 
@@ -692,7 +697,8 @@ PxU32 partitionContactConstraints(ConstraintPartitionArgs& args)
 	args.mNumDifferentBodyConstraints=numConstraintsDifferentBodies;
 	args.mNumSelfConstraints=totalConstraintCount-numConstraintsDifferentBodies;
 
-	if (args.enhancedDeterminism)
+	// engine-ut3: (unbalanced partitions counted as the enhanced determinism's are)
+	if (!UT3_BALANCE_PARTITIONS || args.enhancedDeterminism)
 	{
 		PxU32 prevPartitionSize = 0;
 		maxPartition = 0;

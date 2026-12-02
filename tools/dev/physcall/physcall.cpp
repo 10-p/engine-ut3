@@ -48,6 +48,13 @@ static FOutput GOutput;
 static const NxReal GNudge = getenv( "PHYSCALL_NUDGE" ) ? (NxReal)atof( getenv( "PHYSCALL_NUDGE" ) ) : 0.0f;
 
 /** A scene that steps in the calling thread, with the fixed sub-step the engine asks for. */
+// The scenes' own angles, computed in double and rounded once: the same in every build (the C libraries' float
+// functions differ in their last bit, the page's from glibc's and Visual C++'s)
+static NxReal SetupSin( NxReal A ) { return (NxReal)sin( (double)A ); }
+static NxReal SetupCos( NxReal A ) { return (NxReal)cos( (double)A ); }
+static NxReal SetupTan( NxReal A ) { return (NxReal)tan( (double)A ); }
+static NxReal SetupAtan2( NxReal Y, NxReal X ) { return (NxReal)atan2( (double)Y, (double)X ); }
+
 static NxScene* MakeScene( const NxVec3& Gravity, NxReal MaxTimestep = 1.0f / 60.0f, NxU32 MaxIter = 8 )
 {
 	NxSceneDesc Desc;
@@ -1655,8 +1662,8 @@ static void RunKick( const char* Name, bool bDisc, NxReal Restitution, NxReal Sp
 		for( int i=0; i<16; i++ )
 		{
 			const NxReal A = 2.0f * NxPi * i / 16.0f;
-			Points[i].set( Radius * NxMath::cos( A ), Radius * NxMath::sin( A ), -Half );
-			Points[16 + i].set( Radius * NxMath::cos( A ), Radius * NxMath::sin( A ), Half );
+			Points[i].set( Radius * SetupCos( A ), Radius * SetupSin( A ), -Half );
+			Points[16 + i].set( Radius * SetupCos( A ), Radius * SetupSin( A ), Half );
 		}
 		Disc.meshData = CookHull( Points, 32 );
 		Desc.shapes.pushBack( &Disc );
@@ -1964,7 +1971,7 @@ static void CaseSliver()
 	for( int i=0; i<64; i++ )
 	{
 		const NxReal Y = 1.0f - 2.0f * ((NxReal)i + 0.5f) / 64.0f, R = sqrtf( 1.0f - Y * Y ), A = 2.39996323f * (NxReal)i;
-		HullVerts[i].set( 0.30f * R * cosf(A), 0.22f * Y, 0.16f * R * sinf(A) );
+		HullVerts[i].set( 0.30f * R * SetupCos(A), 0.22f * Y, 0.16f * R * SetupSin(A) );
 	}
 	NxConvexMeshDesc HullDesc;
 	HullDesc.numVertices = 64;
@@ -2646,7 +2653,7 @@ static void RunLedge( const char* Name, NxReal Height, NxReal Speed, NxReal Long
 		Ledge.dimensions.set( 30.0f, Height, 20.0f );
 		NxActorDesc LedgeDesc;
 		LedgeDesc.shapes.pushBack( &Ledge );
-		LedgeDesc.globalPose.t.set( 0.0f, 0.0f, Slant == 0.0f ? 23.0f : 3.0f + 0.8f * NxMath::tan( NxMath::abs( Slant ) ) + 20.0f / NxMath::cos( Slant ) );
+		LedgeDesc.globalPose.t.set( 0.0f, 0.0f, Slant == 0.0f ? 23.0f : 3.0f + 0.8f * SetupTan( NxMath::abs( Slant ) ) + 20.0f / SetupCos( Slant ) );
 		LedgeDesc.globalPose.M.rotY( Slant );
 		Scene->createActor( LedgeDesc );
 	}
@@ -2720,7 +2727,7 @@ static void RunSteep( const char* Name, NxReal Degrees, NxReal Spring, NxReal Da
 		// the slab's upper face goes through the place Above over the ground under the right wheels, and leans
 		// Degrees from level, looking towards the body's middle
 		const NxReal Angle = Degrees * NxPi / 180.0f;
-		const NxVec3 Normal( -NxMath::sin( Angle ), NxMath::cos( Angle ), 0.0f );
+		const NxVec3 Normal( -SetupSin( Angle ), SetupCos( Angle ), 0.0f );
 		NxBoxShapeDesc Slab;
 		Slab.dimensions.set( 0.6f, 0.5f, 5.0f );
 		NxActorDesc SlabDesc;
@@ -4963,9 +4970,9 @@ static void RunLock( const char* Name, int Kind, const NxVec3& TurnAxis, NxReal 
 			NxVec3 X, Y;
 			Rel.getColumn( 0, X );
 			Rel.getColumn( 1, Y );
-			const NxReal Twist = NxMath::atan2( Y.z - X.z * Y.x / ( 1.0f + X.x ), Y.y - X.y * Y.x / ( 1.0f + X.x ) ) * 180.0f / NxPi;
+			const NxReal Twist = SetupAtan2( Y.z - X.z * Y.x / ( 1.0f + X.x ), Y.y - X.y * Y.x / ( 1.0f + X.x ) ) * 180.0f / NxPi;
 			const NxVec3 Gap = Fore->getGlobalPose() * NxVec3( -0.15f, 0.0f, 0.0f ) - ( Upper ? Upper->getGlobalPose() * NxVec3( 0.15f, 0.0f, 0.0f ) : Elbow );
-			printf( "lock.%s %d %.4f %.4f %.4f %.5f\n", Name, s, NxMath::atan2( -X.z, X.x ) * 180.0f / NxPi, NxMath::atan2( X.y, X.x ) * 180.0f / NxPi, Twist, Gap.magnitude() );
+			printf( "lock.%s %d %.4f %.4f %.4f %.5f\n", Name, s, SetupAtan2( -X.z, X.x ) * 180.0f / NxPi, SetupAtan2( X.y, X.x ) * 180.0f / NxPi, Twist, Gap.magnitude() );
 		}
 	}
 	GSdk->releaseScene( *Scene );
@@ -6916,7 +6923,7 @@ static void CaseHulls()
 	for( int i=0; i<NumDirs - 6; i++ )
 	{
 		const NxReal Z = 1.0f - ( 2.0f * i + 1.0f ) / ( NumDirs - 6 ), R = NxMath::sqrt( 1.0f - Z * Z ), Phi = 2.39996323f * i;
-		Dirs[6 + i].set( R * NxMath::cos( Phi ), R * NxMath::sin( Phi ), Z );
+		Dirs[6 + i].set( R * SetupCos( Phi ), R * SetupSin( Phi ), Z );
 	}
 	unsigned Flags, NumPoints;
 	float Skin;
@@ -6988,7 +6995,7 @@ static void CaseBevel()
 	const NxReal Angles[] = { 0.5f, 1.0f, 2.0f, 3.0f, 5.0f, 8.0f, 10.0f, 15.0f, 20.0f, 25.0f, 30.0f, 35.0f, 40.0f, 45.0f, 50.0f, 55.0f, 60.0f, 70.0f, 80.0f, 90.0f, 120.0f };
 	for( size_t a=0; a<sizeof(Angles)/sizeof(Angles[0]); a++ )
 	{
-		const NxReal L = 10.0f, W = L * NxMath::tan( Angles[a] * 0.5f * NxPi / 180.0f );
+		const NxReal L = 10.0f, W = L * SetupTan( Angles[a] * 0.5f * NxPi / 180.0f );
 		const NxVec3 Points[6] = { NxVec3( L, 0.0f, -1.0f ), NxVec3( L, 0.0f, 1.0f ), NxVec3( 0.0f, W, -1.0f ), NxVec3( 0.0f, W, 1.0f ),
 			NxVec3( 0.0f, -W, -1.0f ), NxVec3( 0.0f, -W, 1.0f ) };
 		NxConvexMeshDesc Desc;
@@ -7015,7 +7022,7 @@ static void CaseBevel()
 	const NxReal Sides[] = { 1.0f, 2.0f, 2.5f, 3.0f, 3.5f, 4.0f, 5.0f, 6.0f, 8.0f, 10.0f, 12.0f, 15.0f, 20.0f };
 	for( size_t a=0; a<sizeof(Sides)/sizeof(Sides[0]); a++ )
 	{
-		const NxReal L = 10.0f, W = L * NxMath::tan( Sides[a] * NxPi / 180.0f );
+		const NxReal L = 10.0f, W = L * SetupTan( Sides[a] * NxPi / 180.0f );
 		const NxVec3 Points[5] = { NxVec3( L, 0.0f, 0.0f ), NxVec3( 0.0f, W, W ), NxVec3( 0.0f, -W, W ), NxVec3( 0.0f, W, -W ), NxVec3( 0.0f, -W, -W ) };
 		NxConvexMeshDesc Desc;
 		Desc.numVertices = 5;
@@ -7052,7 +7059,7 @@ static void CaseBevel()
 	for( size_t w=0; w<sizeof(Wedges)/sizeof(Wedges[0]); w++ )
 	{
 		const FWedge& E = Wedges[w];
-		const NxReal L = E.Length, W = L * NxMath::tan( E.Angle * 0.5f * NxPi / 180.0f ), H = 0.1f * L, C = NxMath::cos( E.Turn * NxPi / 180.0f ), S = NxMath::sin( E.Turn * NxPi / 180.0f );
+		const NxReal L = E.Length, W = L * SetupTan( E.Angle * 0.5f * NxPi / 180.0f ), H = 0.1f * L, C = SetupCos( E.Turn * NxPi / 180.0f ), S = SetupSin( E.Turn * NxPi / 180.0f );
 		const NxVec3 Flat[3] = { NxVec3( L, 0.0f, 0.0f ), NxVec3( 0.0f, W, 0.0f ), NxVec3( 0.0f, -W, 0.0f ) };
 		NxVec3 Points[6];
 		for( int p=0; p<6; p++ )
@@ -7089,7 +7096,7 @@ static void CaseBevel()
 		for( int i=0; i<N; i++ )
 		{
 			const NxReal Z = 1.0f - ( 2.0f * i + 1.0f ) / N, R = NxMath::sqrt( 1.0f - Z * Z ), Phi = 2.39996323f * i;
-			Points[i].set( 2.5f * R * NxMath::cos( Phi ), 2.5f * R * NxMath::sin( Phi ), 2.5f * Z );
+			Points[i].set( 2.5f * R * SetupCos( Phi ), 2.5f * R * SetupSin( Phi ), 2.5f * Z );
 		}
 		NxConvexMeshDesc Desc;
 		Desc.numVertices = N;

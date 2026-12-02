@@ -1,13 +1,14 @@
-// Visual C++'s rand(): a linear congruential generator of which the upper 15 bits are handed out. See msvcrand.h.
-static unsigned int State = 1;
+// Visual C++'s rand() and srand(): the game's own stream (Core's appRand, UT3SpeedTreeRand), as on Windows, where the
+// trees and the game draw from the C library's one stream of the thread. See port.h.
+int UT3SpeedTreeRand(void);
+void UT3SpeedTreeSrand(unsigned int Seed);
 
 void SpeedTreeMsvcSrand(unsigned int Seed)
 {
-	State = Seed;
+	UT3SpeedTreeSrand(Seed);
 }
 
 int SpeedTreeMsvcRand(void)
 {
-	State = State * 214013u + 2531011u;
-	return (int)((State >> 16) & 0x7fff);
+	return UT3SpeedTreeRand();
 }
