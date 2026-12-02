@@ -854,7 +854,7 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	// wheel that stands has gravity's part and no angle.)
 	const PxReal SlipVelAcross = SlipVel.dot(AcrossGround);
 	const PxReal SpeedRest = (SlipVel - AcrossGround * SlipVelAcross).magnitude();
-	const PxReal SlipAcross = (::fabsf(SlipVelAcross) < 1.0e-5f && SpeedRest < 1.0e-5f) ? (bClamped ? 0.0f : PxHalfPi) : ::atan2f( SlipVelAcross, SpeedRest );
+	const PxReal SlipAcross = (::fabsf(SlipVelAcross) < 1.0e-5f && SpeedRest < 1.0e-5f) ? (bClamped ? 0.0f : PxHalfPi) : PxAtan2( SlipVelAcross, SpeedRest );
 	PxReal ValueAlong = NpTireValue( Desc.longitudalTireForceFunction, (Desc.wheelFlags & NX_WF_INPUT_LNG_SLIPVELOCITY) ? SlipSpeed : SlipAlong );
 	PxReal ValueAcross = NpTireValue( Desc.lateralTireForceFunction, (Desc.wheelFlags & NX_WF_INPUT_LAT_SLIPVELOCITY) ? SpeedAcross : SlipAcross );
 	// Without the clamped model a tire that slips both ways at once gives less each way: the two values, each as
