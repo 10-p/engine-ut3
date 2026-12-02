@@ -3777,3 +3777,16 @@ these laws; each is in the layer now.
   physcall against the Windows library: 562 differing cases to 532; `wheelrow` 30 to 8, `hover.land.gently.wheel0`
   102 times what is allowed to equal. Two cases part a little more than before it and less than on `b9a65ccf`:
   `hover.land.side.slow.turn` (0.1 to 5.7 times, 15.6 on `b9a65ccf`), `pair.heavy.car` (62 to 68 times, 78).
+- Where the courses first part from the reference, the same frame and size on `b9a65ccf` and on the laws:
+  - The Hellbender and the Stealthbender, made 220 units up, land at frame 103 at -445 units a second: the reference
+    ends the frame 9.4 units lower at +61, the layer at +128 to +135. The wheels' rays are 1.74 to 1.96 long there
+    (radius 0.76: no stop); the springs alone change the speed by about 2.4 m/s a frame (`probes/wheel-drop`, equal on
+    both libraries on a plane and a flat height field, a box hull struck too), the frame changes it by 10: the hull
+    strikes the terrain, and 2.7.3 lets it in deeper (B4, the contacts' part).
+  - The Manta and the Nightshade made over a factory lose their wheels' contact in frame 57; in that frame 2.7.3
+    pushes the body up by 31 and 8 units a second more than the layer (gravity alone on the layer's Nightshade).
+  - The Fury on the plain: the game's own impulses on it (the jostle, `I` lines) differ from the first one recorded
+    (frame 86): the random stream, not the physics.
+- A body on four soft tires resting on its belly without a motor (`probes/wheel-belly`, physcall's skid made step by
+  step): 2.7.3 does not move; on the layer the velocity after each step is 0.00042 a second backwards of what the
+  positions moved with, the same with every pass of the layer's after the step switched off: PhysX 3.4's own step.
