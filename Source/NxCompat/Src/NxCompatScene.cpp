@@ -696,6 +696,10 @@ NpScene::NpScene( const NxSceneDesc& InDesc )
 	{
 		PxDesc.flags &= ~PxSceneFlag::eENABLE_PCM;
 	}
+	// PhysX 2.7 makes a pair's contacts anew every step; PhysX 3.4 carries the last step's along while the shapes have
+	// moved little, at the places and depths they had (tools/dev/physcall/probes/slide-points: a sliding box's corners
+	// 0.004 off, its depths rounded to the step before)
+	PxDesc.flags |= PxSceneFlag::eDISABLE_CONTACT_CACHE;
 	if( GNp.Params[NX_BOUNCE_THRESHOLD] != 0.0f )
 	{
 		PxDesc.bounceThresholdVelocity = ::fabsf( GNp.Params[NX_BOUNCE_THRESHOLD] );

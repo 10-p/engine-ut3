@@ -331,6 +331,7 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     along the normal's cross with the first direction first, the second anchor only as far from the first as the
     patch is across; a height field's points keep PhysX 3.4's rows. 732 differ; `rubpoint` equal and struck, the
     rest of B1, B2, B13 and the depen boxes nearer.
+  - Contacts made anew every step, as 2.7.3's (PhysX 3.4's contact cache off): 731 differ; the stacks nearer.
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

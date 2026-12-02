@@ -3735,3 +3735,20 @@ where they were just within it: their first step is now equal, their second as f
 wall comes to rest 0.003 further from it, and the kick follows; the light boxes 58 to 147, the worst 433 to 382:
 the landing's first step differs with friction only, frictionless it is equal; not found), the jointed and terrain ragdoll calls
 (a few times the allowance either way), `skid.belly.soft.rough` (418 to 425).
+
+## Contacts made anew every step
+
+PhysX 3.4 keeps a pair's contacts from one step to the next while the two shapes have moved little relative to each
+other, and hands the solver the kept points moved along, at the depths they had. PhysX 2.7 makes them anew:
+`probes/slide-points` (a box sliding and turning on a plane, every point its report gives, in the box's frame) has
+2.7.3's corners at the box's corners and its depths step by step; the layer's were 0.004 off the corners in the
+first step and their depths those of the step before. With the cache off (`PxSceneFlag::eDISABLE_CONTACT_CACHE`,
+`NxCompatScene.cpp`) every point and depth equals the library's.
+
+physcall against 2.7.3: 731 of 2,388 differ (732). Nearer: `stack.set.ten` equal, `stack.jointed.ten` 77 to 21 times
+the allowance, `stack.terrain.jointed` 221 to 144, `report.stack.first` 73 to 10, the hard kicks of the disc 382
+to 354. Further: `report.wall` (a cube sliding into a turned wall leaves it at step 37 where 2.7.3 stays, 0 to 100),
+`tow.wall.inside` (the board pressed along a box by the cable stops swaying and sleeps on 2.7.3 at step 215, the
+layer's sways on: 8 to 24), `kick.disc.e0.hard` (258 to 323), `ragdoll.pushed.mesh` (the ragdoll at rest on a
+mesh falls asleep at step 195, 2.7.3's goes on stirring by a ten-thousandth and never sleeps; with the cache's
+rounding the layer's stirred too).
