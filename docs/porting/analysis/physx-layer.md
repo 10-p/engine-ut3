@@ -34,8 +34,6 @@ by call, next section):
   box as 2.7's cleaner does; thin points are cooked as they are.
 - The order contacts come out of a pair: the ground's along x, z, then y; a capsule's from the end its axis
   points to, on a box as on a plane.
-- A pair's contacts are made anew every step (PhysX 3.4's contact cache is off: it carried the last step's points
-  and depths along while the shapes moved little).
 
 Conditions on a kind of shape or ground, each the generator PhysX 2.7 has for it, each needed (switched off on its
 own, single calls fail; `physics-closing.md`, Stage 8):

@@ -340,6 +340,8 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     certificate on these laws: calls 475 recorded (505), three courses and `stranded.K4` past their bounds, the
     ragdoll's limbs within D1 (LOG.md, "The contacts part's certificate").
   - The friction rows out again (each part moves cases away: LOG.md, "The friction rows taken out again").
+  - The contact cache on again (LOG.md, "Contacts made anew every step taken out again"): no single call further
+    from 2.7.3 than on main.
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

@@ -3902,3 +3902,15 @@ the frictionless one up to 0.7 (its speed into the wall after 2.7484 at every fr
 smaller (2.7619 at 0.7). Friction solved only in the velocity pass, after the normal, makes that corner equal to
 three digits at 0.7, not at 1.0, and the face's four corners and the single calls much further (777 differ): not
 2.7.3's order. The face's four points are the same, in the same order, on both.
+
+## Contacts made anew every step taken out again
+
+Without the friction rows, PhysX 3.4's contact cache off ("Contacts made anew every step") still takes 14 single
+calls further from 2.7.3 than main: `tow.wall.inside` 8 to 24 (the board pressed into its wall no longer falls
+asleep by step 240, where 2.7.3's does at 215; its sideways wobble is a little ahead in phase and does not pass
+through rest), the discs of `kick.*` (`kick.disc.e0.hard` 433 to 500), `rublaw.terrain.hull.short` 0 to 2, five
+`skid.*` by one. In the game it brings the Cicada's factory script apart from the reference at frame 58 (6.6 units)
+where main stays within 5 until frame 139 (the same build with the cache on again: frame 139, 715 at most where it
+was 1277). With the cache on and without the friction rows, nothing is further from 2.7.3 than on main (two cases
+equal, 49 nearer, the ragdoll's single calls by their chance). It is out again; `report.wall` is as on main (its
+touch ends before 2.7.3's there too: the box meets the wall 0.0204 deep where 2.7.3's is 0.0114, from the slide).
