@@ -102,13 +102,15 @@ PX_CUDA_CALLABLE PX_FORCE_INLINE float recipSqrtFast(float a)
 //! \brief platform-specific sine
 PX_CUDA_CALLABLE PX_FORCE_INLINE float sin(float a)
 {
-	return ::sinf(a);
+	// engine-ut3: in double (PxTan in PxMath.h)
+	return float(::sin(double(a)));
 }
 
 //! \brief platform-specific cosine
 PX_CUDA_CALLABLE PX_FORCE_INLINE float cos(float a)
 {
-	return ::cosf(a);
+	// engine-ut3: in double (PxTan in PxMath.h)
+	return float(::cos(double(a)));
 }
 
 //! \brief platform-specific minimum

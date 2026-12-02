@@ -196,7 +196,9 @@ PX_CUDA_CALLABLE PX_FORCE_INLINE double PxCos(double a)
 */
 PX_CUDA_CALLABLE PX_FORCE_INLINE float PxTan(float a)
 {
-	return ::tanf(a);
+	// engine-ut3: in double, rounded once: the same in every C library (glibc's float functions and the page's
+	// differ in their last bit, and the joints' swing measure parted a native build from the page)
+	return float(::tan(double(a)));
 }
 
 /**
@@ -215,7 +217,8 @@ Returns angle between -PI/2 and PI/2 in radians
 */
 PX_CUDA_CALLABLE PX_FORCE_INLINE float PxAsin(float f)
 {
-	return ::asinf(PxClamp(f, -1.0f, 1.0f));
+	// engine-ut3: in double (PxTan)
+	return float(::asin(double(PxClamp(f, -1.0f, 1.0f))));
 }
 
 /**
@@ -235,7 +238,8 @@ Returns angle between 0 and PI in radians
 */
 PX_CUDA_CALLABLE PX_FORCE_INLINE float PxAcos(float f)
 {
-	return ::acosf(PxClamp(f, -1.0f, 1.0f));
+	// engine-ut3: in double (PxTan)
+	return float(::acos(double(PxClamp(f, -1.0f, 1.0f))));
 }
 
 /**
@@ -255,7 +259,8 @@ Returns angle between -PI/2 and PI/2 in radians
 */
 PX_CUDA_CALLABLE PX_FORCE_INLINE float PxAtan(float a)
 {
-	return ::atanf(a);
+	// engine-ut3: in double (PxTan)
+	return float(::atan(double(a)));
 }
 
 /**
@@ -275,7 +280,8 @@ Returns angle between -PI and PI in radians
 */
 PX_CUDA_CALLABLE PX_FORCE_INLINE float PxAtan2(float x, float y)
 {
-	return ::atan2f(x, y);
+	// engine-ut3: in double (PxTan)
+	return float(::atan2(double(x), double(y)));
 }
 
 /**
@@ -307,7 +313,8 @@ PX_CUDA_CALLABLE PX_FORCE_INLINE float PxFloor(float a)
 
 PX_CUDA_CALLABLE PX_FORCE_INLINE float PxExp(float a)
 {
-	return ::expf(a);
+	// engine-ut3: in double (PxTan)
+	return float(::exp(double(a)));
 }
 
 PX_CUDA_CALLABLE PX_FORCE_INLINE float PxCeil(float a)
@@ -322,12 +329,14 @@ PX_CUDA_CALLABLE PX_FORCE_INLINE float PxSign(float a)
 
 PX_CUDA_CALLABLE PX_FORCE_INLINE float PxPow(float x, float y)
 {
-	return ::powf(x, y);
+	// engine-ut3: in double (PxTan)
+	return float(::pow(double(x), double(y)));
 }
 
 PX_CUDA_CALLABLE PX_FORCE_INLINE float PxLog(float x)
 {
-	return ::logf(x);
+	// engine-ut3: in double (PxTan)
+	return float(::log(double(x)));
 }
 
 #if !PX_DOXYGEN
