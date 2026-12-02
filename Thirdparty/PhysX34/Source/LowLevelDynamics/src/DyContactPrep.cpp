@@ -280,14 +280,6 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 			PX_UNUSED(p1);
 			t0 = t0Fallback;
 			t0 = V3Normalize(t0);
-			// engine-ut3: and of an anchor's two rows the one along normal x t0 first, the one along t0 after it
-			// (tools/dev/physcall/probes/rub-mu: a box sliding along t0 drifts sideways and turns as on 2.7.3 only so);
-			// a height field's points keep PhysX 3.4's rows (frictionAtEnd: see PxSolverContactDesc::frictionPerPoint)
-			if(frictionAtEnd)
-				t0 = V3Cross(normal, t0);
-			// engine-ut3: such a row takes all of the slip, not 0.8 of it, as PhysX 2.7's does (tools/dev/physcall/
-			// probes/depen-point: a capsule pushed out of the ground turns with its point on the ground held still)
-			const FloatV slipShare = frictionAtEnd ? FOne() : p8;
 
 			const VecCrossV t0Cross = V3PrepareCross(t0);
 
@@ -352,7 +344,7 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 					const FloatV resp1 = FSub(FMul(angD1, V3Dot(rbXnSqrtInertia, rbXnSqrtInertia)), invMass1_dom1fV);
 					const FloatV resp = FAdd(resp0, resp1);
 
-					const FloatV velMultiplier = FSel(FIsGrtr(resp, zero), FDiv(slipShare, resp), zero);
+					const FloatV velMultiplier = FSel(FIsGrtr(resp, zero), FDiv(p8, resp), zero);
 
 					FloatV targetVel = V3Dot(tvel, t0);
 
@@ -383,7 +375,7 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 					const FloatV resp1 = FSub(FMul(angD1, V3Dot(rbXnSqrtInertia, rbXnSqrtInertia)), invMass1_dom1fV);
 					const FloatV resp = FAdd(resp0, resp1);
 
-					const FloatV velMultiplier = FSel(FIsGrtr(resp, zero), FDiv(slipShare, resp), zero);
+					const FloatV velMultiplier = FSel(FIsGrtr(resp, zero), FDiv(p8, resp), zero);
 
 					FloatV targetVel = V3Dot(tvel, t1);
 

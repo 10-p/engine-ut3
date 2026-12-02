@@ -739,20 +739,6 @@ static void setupFinalizeSolverConstraints4(PxSolverContactDesc* PX_RESTRICT des
 				t0Y = V4Mul(t0Y, recipLen);
 				t0Z = V4Mul(t0Z, recipLen);
 
-				// engine-ut3: the row along normal x t0 first, and a row taking all of the slip, as in DyContactPrep.cpp;
-				// a height field's points keep PhysX 3.4's rows
-				const BoolV patchLanes = V4IsGrtr(V4LoadXYZW(descs[0].frictionPerPoint ? 0.0f : 1.0f, descs[1].frictionPerPoint ? 0.0f : 1.0f,
-					descs[2].frictionPerPoint ? 0.0f : 1.0f, descs[3].frictionPerPoint ? 0.0f : 1.0f), zero);
-				{
-					const Vec4V nXtX = V4NegMulSub(normalZ, t0Y, V4Mul(normalY, t0Z));
-					const Vec4V nXtY = V4NegMulSub(normalX, t0Z, V4Mul(normalZ, t0X));
-					const Vec4V nXtZ = V4NegMulSub(normalY, t0X, V4Mul(normalX, t0Y));
-					t0X = V4Sel(patchLanes, nXtX, t0X);
-					t0Y = V4Sel(patchLanes, nXtY, t0Y);
-					t0Z = V4Sel(patchLanes, nXtZ, t0Z);
-				}
-				const Vec4V slipShare = V4Sel(patchLanes, V4One(), p84);
-
 				Vec4V t1X = V4NegMulSub(normalZ, t0Y, V4Mul(normalY, t0Z));
 				Vec4V t1Y = V4NegMulSub(normalX, t0Z, V4Mul(normalZ, t0X));
 				Vec4V t1Z = V4NegMulSub(normalY, t0X, V4Mul(normalX, t0Y));
@@ -966,7 +952,7 @@ static void setupFinalizeSolverConstraints4(PxSolverContactDesc* PX_RESTRICT des
 						}
 
 
-						const Vec4V velMultiplier = V4Mul(maxImpulseScale, V4Sel(V4IsGrtr(resp, zero), V4Div(slipShare, resp), zero));
+						const Vec4V velMultiplier = V4Mul(maxImpulseScale, V4Sel(V4IsGrtr(resp, zero), V4Div(p84, resp), zero));
 
 						Vec4V bias = V4Scale(V4MulAdd(t0Z, errorZ, V4MulAdd(t0Y, errorY, V4Mul(t0X, errorX))), invDt);
 
@@ -1063,7 +1049,7 @@ static void setupFinalizeSolverConstraints4(PxSolverContactDesc* PX_RESTRICT des
 						}
 
 
-						const Vec4V velMultiplier = V4Mul(maxImpulseScale, V4Sel(V4IsGrtr(resp, zero), V4Div(slipShare, resp), zero));
+						const Vec4V velMultiplier = V4Mul(maxImpulseScale, V4Sel(V4IsGrtr(resp, zero), V4Div(p84, resp), zero));
 
 						Vec4V bias = V4Scale(V4MulAdd(t1Z, errorZ, V4MulAdd(t1Y, errorY, V4Mul(t1X, errorX))), invDt);
 

@@ -339,6 +339,7 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     capsule in the box's order: the ragdoll's single calls 3,524 to 3,128 times the allowance in sum. The whole
     certificate on these laws: calls 475 recorded (505), three courses and `stranded.K4` past their bounds, the
     ragdoll's limbs within D1 (LOG.md, "The contacts part's certificate").
+  - The friction rows out again (each part moves cases away: LOG.md, "The friction rows taken out again").
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

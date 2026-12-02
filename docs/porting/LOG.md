@@ -3885,3 +3885,20 @@ to once the allowance, `rublaw.short` and `rublaw.hull.base.onplane` 4 to 12, ni
 anew took `tow.wall.inside` 8 to 24 (the board no longer sleeps by step 240; 2.7.3's at 215) and the end of
 `report.wall`'s touch a step early (the cached contact had held it; the box meets the wall 0.0021 deep where 2.7.3's
 is 0.0114, from the slide before). `stranded.K4` and the kicks are one family (B2).
+
+## The friction rows taken out again
+
+The friction rows of "Friction rows as PhysX 2.7's" brought 48 single calls to equal and 145 nearer, but took 44
+further (18 from equal), among them `kick.*` (8 of 12: the light box kicked into its wall 58 to 147 times the
+allowance), 15 `depen.capsule.*.0.06.*` (equal to once), `rublaw.hull.base.onplane` 4 to 12, nine `skid.*`, and in
+the game `stranded.K4` 85.9 to 95.7 units, past E2 (the same life ring with the rows out of the build again: 86.2).
+Each of the three parts alone, against none of them (the other laws in): the second direction first 35 further and
+71 nearer, all of the slip 82 and 77, the anchors 8 and 16. None moves nothing away; all three are out, as on main.
+
+What a struck body does on 2.7.3 (`probes/kick-strike`, the kick's box made touching the wall in the air and given
+the kick's speed): with one corner striking, both libraries are equal to four digits without friction, without
+restitution, and with friction up to 0.5 at a restitution of 0.3; from 0.6 they part, 2.7.3's normal impulse being
+the frictionless one up to 0.7 (its speed into the wall after 2.7484 at every friction from 0 to 0.7), the layer's
+smaller (2.7619 at 0.7). Friction solved only in the velocity pass, after the normal, makes that corner equal to
+three digits at 0.7, not at 1.0, and the face's four corners and the single calls much further (777 differ): not
+2.7.3's order. The face's four points are the same, in the same order, on both.
