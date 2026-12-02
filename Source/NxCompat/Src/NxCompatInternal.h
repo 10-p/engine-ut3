@@ -222,11 +222,15 @@ public:
 		PxVec3	Local, Normal, OtherVel, Point;
 		PxReal	Gap, Response, Allowed, Gravity, Impulse;
 		/** the other body where the contact moves it too (its inverse mass, its inverse inertia in the world, the point from its centre of mass); 0 where it does not move */
+		NpActor* Other;
 		PxReal	OtherInvMass;
 		PxMat33	OtherInvInertia;
 		PxVec3	OtherArm;
 		/** what a push along the normal and along the surface changes of the other body's velocity there */
 		PxReal	OtherResponse, OtherAlongResponse[2];
+		/** the other body where its rows are in the passes too: both bodies' rows see the contact move it; what the step's forces add to it there */
+		NpActor* OtherSeen;
+		PxVec3	OtherGain;
 		/** where it is on the body's own shape, which patch of contacts it is of (one pair of shapes, one normal), whether the patch rubs here */
 		PxVec3	ShapeLocal;
 		PxU32	Patch;

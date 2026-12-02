@@ -346,9 +346,9 @@ rest two skins in, as on 2.7.3.
   Leviathan's mass, a Manta's on hover wheels, in the engine's default group 15 with the Goliath's turret thrown
   off, a gib and a KActor; the hoverboard in group 16, a ragdoll's body in 20; one sent at the other). Bodies
   without wheels meet as on 2.7.3, and the board passes a ragdoll's body as there. Where vehicles on wheels meet
-  the blow is equal and what follows parts by 0.7 to 3 units in four seconds (a heavy vehicle into a parked car
-  2.7, a car into a heavy one 1.8, two cars 0.7, aside 2.8); a Manta driven into a parked car wedges under it on
-  both, and the two part half a second after the blow (27.6).
+  the blow is equal and what follows parts by 0.5 to 3 units in four seconds (a heavy vehicle into a parked car
+  3.1, a car into a heavy one 0.6, two cars 0.5, aside 1.4); a Manta driven into a parked car wedges under it on
+  both, and the two part half a second after the blow (25.5).
 - A body in a lower group sinking into one of a higher (`ride.over`, `wheelon.dominating`): the lower one falls
   through as on 2.7.3; PhysX 3.4 pushes the higher one out of the overlap faster (the car at 20 where 2.7.3 sends it at 2.5).
 - A wheel rolling over a ball, a fixed one too (`wheelrow.*.ball.*.roll`): the ray on a sphere's side and the
@@ -392,7 +392,9 @@ on PhysX 2.7, at any speed or car mass; one in the car's group shares the push w
 against such a contact only where the pair's dominance lets the contact move the car, and then with both bodies'
 response, the other body moving away by what the row gave it. Without that the rows took every body touched as
 a wall: the clamped tires saw the car pushed and stopped it with a real push the other way, so a board sent a
-parked car back 8 to 9 units (and threw a parked Leviathan off the map).
+parked car back 8 to 9 units (and threw a parked Leviathan off the map). A contact between two bodies whose rows
+are both in the passes is one row, solved by the body with wheels (of two alike the one made first), each body
+seeing what it gives the other; as two rows, each taking the other body as fixed, two vehicles that met parted.
 
 **What a wheel's rows act against** (physcall `wheelrow`: a body on one wheel pressed into a box or a ball, free
 with three masses, kinematic or fixed, in each pairing of groups, still or sliding, under the wheel or aside of it,

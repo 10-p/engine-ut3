@@ -516,6 +516,7 @@ void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 				Contact.Point = Point;
 				Contact.Response = Contact.Allowed = Contact.Gravity = Contact.Impulse = 0.0f;
 				Contact.Friction = Pair.contacts.getDynamicFriction(c);
+				Contact.Other = bOtherYields ? Other : 0;
 				Contact.OtherInvMass = OtherInvMass;
 				Contact.OtherInvInertia = OtherInvInertia;
 				Contact.OtherArm = Point - OtherCom;

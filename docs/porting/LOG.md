@@ -3608,3 +3608,10 @@ height at the 30th step 0.013 off, 0.010 before; the light one starts to tip wit
 before), and the heavy one lands a step after the library's, which the largest difference counts (3.6 at that
 step). Then the light body is thrown up harder (2.0 where 2.7.3 gives 0.8 on the fifty), as before. A ragdoll's
 chains are of gentler masses than 1 to 50; its runs against the reference came nearer with the 0.7.
+
+Where two vehicles meet, each one's hull rows had the contact as a row of its own, taking the other body as fixed
+at its velocity of the step before. A contact between two bodies whose rows are both in the passes is now one
+row, solved by the body with wheels (of two alike the one made first) for both, each seeing what it gives the
+other: `pair.car.car` 0.74 to 0.54, `.aside` 2.82 to 1.37, `pair.car.heavy` 1.77 to 0.62, `pair.hover.car` 27.6
+to 25.5; `pair.heavy.car` goes from 2.7 to 3.1 (equal within 0.03 for the first 1.8 seconds after the blow, then
+a second knock between the two lands otherwise).

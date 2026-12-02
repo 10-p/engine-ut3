@@ -329,7 +329,25 @@ void NpHullRowsSetup( NpActor* Actor, NxReal Dt )
 	for( size_t i=0; i<Actor->HullContacts.size(); i++ )
 	{
 		NpActor::FHullContact Row = Actor->HullContacts[i];
+		// (a contact between two bodies that both have rows in the passes is one row, as in PhysX 2.7's solver: the
+		// body with wheels solves it for both, of two alike the one made first, and each sees what it gives the other)
+		Row.OtherSeen = (Row.Other && (Row.Other->Wheels.size() || Row.Other->bWheelNear)) ? Row.Other : 0;
+		if( Row.OtherSeen )
+		{
+			const bool bWheels = Actor->Wheels.size() != 0, bOtherWheels = Row.OtherSeen->Wheels.size() != 0;
+			if( (bOtherWheels && !bWheels) || (bOtherWheels == bWheels && Row.OtherSeen->Serial < Actor->Serial) )
+			{
+				continue;
+			}
+		}
 		Row.Point = Pose.transform( Row.Local );
+		Row.OtherGain = Row.OtherSeen ? NpStepGain( Row.OtherSeen, Row.Point, Dt ) : PxVec3(0.0f);
+		if( Row.OtherSeen )
+		{
+			// (the other body's velocity now, not as it was when the contact was made)
+			Row.OtherVel = PxRigidBodyExt::getVelocityAtPos( *Row.OtherSeen->Dyn, Row.Point );
+			Row.OtherArm = Row.Point - (Row.OtherSeen->Dyn->getGlobalPose() * Row.OtherSeen->Dyn->getCMassLocalPose()).p;
+		}
 		const PxReal Mass = NpEffectiveMass( Body, Row.Point, Row.Normal );
 		if( Mass <= 0.0f )
 		{
@@ -340,7 +358,7 @@ void NpHullRowsSetup( NpActor* Actor, NxReal Dt )
 		Row.Response = 1.0f / Mass + Row.OtherResponse;
 		// (held from where the shapes touch: 0.8 of the rest of the way to the resting depth a step)
 		Row.Allowed = Row.Gap > 0.0f ? -0.8f * Row.Gap / Dt : 0.0f;
-		const PxVec3 Gain = NpStepGain( Actor, Row.Point, Dt );
+		const PxVec3 Gain = NpStepGain( Actor, Row.Point, Dt ) - Row.OtherGain;
 		Row.Gravity = Gain.dot( Row.Normal );
 		Row.Impulse = 0.0f;
 		// (two directions along the surface, for the rubbing)
@@ -407,8 +425,10 @@ void NpHullRowsPass( NpActor* Actor, bool bHold, bool bRub )
 				Held += Row.Impulse;
 				continue;
 			}
-			// (the other body moves away by what the row gave it so far)
-			const PxReal Speed = (NpVelocityAt( Actor, Row.Point ) - Row.OtherVel).dot( Row.Normal ) + Row.Gravity + Row.Impulse * Row.OtherResponse;
+			// (the other body moves away by what the row gave it so far: seen as it moves where its rows are in the
+			// passes too, else counted here)
+			const PxReal Speed = Row.OtherSeen ? (NpVelocityAt( Actor, Row.Point ) - NpVelocityAt( Row.OtherSeen, Row.Point )).dot( Row.Normal ) + Row.Gravity
+				: (NpVelocityAt( Actor, Row.Point ) - Row.OtherVel).dot( Row.Normal ) + Row.Gravity + Row.Impulse * Row.OtherResponse;
 			PxReal Impulse = (Row.Allowed - Speed) / Row.Response;
 			if( Row.Impulse + Impulse < 0.0f )
 			{
@@ -418,6 +438,10 @@ void NpHullRowsPass( NpActor* Actor, bool bHold, bool bRub )
 			{
 				Row.Impulse += Impulse;
 				NpSeenImpulse( Actor, Row.Normal * Impulse, Row.Point );
+				if( Row.OtherSeen )
+				{
+					NpSeenImpulse( Row.OtherSeen, Row.Normal * -Impulse, Row.Point );
+				}
 			}
 			Held += Row.Impulse;
 		}
@@ -430,7 +454,8 @@ void NpHullRowsPass( NpActor* Actor, bool bHold, bool bRub )
 				{
 					continue;
 				}
-				const PxReal Slide = (NpVelocityAt( Actor, Row.Point ) - Row.OtherVel).dot( Row.Along[t] ) + Row.AlongGravity[t] + Row.AlongImpulse[t] * Row.OtherAlongResponse[t];
+				const PxReal Slide = Row.OtherSeen ? (NpVelocityAt( Actor, Row.Point ) - NpVelocityAt( Row.OtherSeen, Row.Point )).dot( Row.Along[t] ) + Row.AlongGravity[t]
+					: (NpVelocityAt( Actor, Row.Point ) - Row.OtherVel).dot( Row.Along[t] ) + Row.AlongGravity[t] + Row.AlongImpulse[t] * Row.OtherAlongResponse[t];
 				const PxReal Most = Row.Friction * Held;
 				const PxReal Wanted = PxClamp( Row.AlongImpulse[t] - Slide / Row.AlongResponse[t], -Most, Most );
 				const PxReal Rub = Wanted - Row.AlongImpulse[t];
@@ -438,6 +463,10 @@ void NpHullRowsPass( NpActor* Actor, bool bHold, bool bRub )
 				{
 					Row.AlongImpulse[t] = Wanted;
 					NpSeenImpulse( Actor, Row.Along[t] * Rub, Row.Point );
+					if( Row.OtherSeen )
+					{
+						NpSeenImpulse( Row.OtherSeen, Row.Along[t] * -Rub, Row.Point );
+					}
 				}
 			}
 		}
