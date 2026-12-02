@@ -713,6 +713,7 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | A box-box offset of exactly 0 taken as negative | `GuContactBoxBox` |
 | A joint's hard rows take back 0.7 of their error in a step, and a hard limit lets a body approach it at that share of its gap; a spring row all of its error | `DyConstraintSetup`, `DyConstraintSetupBlock`, `DySolverConstraint1D` |
 | A D6 joint's hard angular limits as 2.7's: measured in the tangent of a quarter of the angle from 0.025 before the limit; both swings a cone of `1 / (cos^2 / first + sin^2 / second)`; one swing alone the angle about its axis | `ExtD6JointSolverPrep` |
+| A wheel's rows as rows of the solver (`PxConstraintFlag::eROW_FORCES`): PhysX 2.7's soft row and tire row with give (`Px1DConstraintFlag::eNX27_SOFT`, `eNX27_GIVE`), up to 64 rows solved in the order given and never batched, each row's impulse written back; such a constraint is no joint where interactions are counted | `PxConstraint`, `PxConstraintDesc`, `DyConstraintPrep`, `DyConstraintSetup`, `DyConstraintSetupBlock`, `DyConstraintWriteBack`, `DySolverConstraint1D`, `DySolverConstraints`, `ScConstraintInteraction`, `ScShapeInteraction` |
 | A triangle without area left out (below) | `GuPCMContactConvexCommon` |
 | PhysX 2.7's hull grower (below) | `InflationConvexHullLib` |
 

@@ -28,6 +28,9 @@
 // Copyright (c) 2001-2004 NovodeX AG. All rights reserved.  
            
 #include "ScShapeInteraction.h"
+#include "ScConstraintInteraction.h"
+#include "ScConstraintSim.h"
+#include "ScConstraintCore.h"
 #include "ScPhysics.h"
 #include "PxsContext.h"
 #include "PxsMaterialCombiner.h"
@@ -126,8 +129,10 @@ bool Sc::hasCountedTwin(const Interaction* self, ActorSim& a0, ActorSim& a1)
 			continue;
 		if (other->getType() == InteractionType::eOVERLAP)
 			return true;
-		// (a joint to a static actor or to the world is not a pair of actors that counts once: see ConstraintInteraction)
-		if (other->getType() == InteractionType::eCONSTRAINTSHADER && a0.getActorType() != PxActorType::eRIGID_STATIC && a1.getActorType() != PxActorType::eRIGID_STATIC)
+		// (a joint to a static actor or to the world is not a pair of actors that counts once: see ConstraintInteraction;
+		// nor are a wheel's rows, PxConstraintFlag::eROW_FORCES)
+		if (other->getType() == InteractionType::eCONSTRAINTSHADER && a0.getActorType() != PxActorType::eRIGID_STATIC && a1.getActorType() != PxActorType::eRIGID_STATIC
+			&& !(const_cast<ConstraintInteraction*>(static_cast<const ConstraintInteraction*>(other))->getConstraint()->getCore().getFlags() & PxConstraintFlag::eROW_FORCES))
 			return true;
 	}
 	return false;

@@ -50,12 +50,15 @@ namespace physx
 				linearImpulse = PxVec3(0);
 				angularImpulse = PxVec3(0);
 				broken = false;
+				rowForces = NULL;
 			}
 
 			PxVec3	linearImpulse;
 			PxU32	broken;
 			PxVec3  angularImpulse;
 			PxU32	pad;
+			// engine-ut3: where each row's impulse goes (PxConstraintFlag::eROW_FORCES), or NULL
+			PxReal*	rowForces;
 		}
 		PX_ALIGN_SUFFIX(16);
 
