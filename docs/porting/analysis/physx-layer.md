@@ -31,7 +31,8 @@ by call, next section):
 - Joints: drives, soft limits (angular and linear) and the slerp drive are rows as the library's; dominance acts
   on joints too. A joint's rows are made and ordered as the library's and solved as they are (a locked point along
   its error, each body about its own anchor, the angular rows before the linear ones, none made independent of
-  the others); the joints of an island are solved in the library's order.
+  the others); the joints of an island are solved in the library's order; a row's pass after the step is made with
+  the row as it was before the bodies moved.
 - Cooking: PhysX 2.7's hull grower (`InflationConvexHullLib`, below); points without volume along an axis make a
   box as 2.7's cleaner does; thin points are cooked as they are.
 - The order contacts come out of a pair: the ground's along x, z, then y; a capsule's from the end its axis
@@ -320,6 +321,10 @@ in two axes: a third of the error taken back in the step, the anchors still clos
   some linear axes free too.
 - A joint's angular rows come first, its locks before its limits, then its linear ones; PhysX 3.4 sorted the hard
   limits last.
+- The rows' pass after the step is made with the bodies' arms and turning as they were before the bodies moved:
+  for PhysX 3.4's own rows that is its velocity pass, for the layer's rows (drives, soft limits) `NpD6Joint::PostStep`
+  keeps each row as made (a body of very uneven inertia on the stay-upright joint, `upright.wide.inertia`, turned
+  2 parts in 1,000 otherwise).
 A joint with all six axes locked is still solved otherwise than 2.7.3 (`probes/joint-rows.cpp`, `gen.lockang`;
 physcall `lock.fixed.mixed.pair`, at the tolerance).
 
