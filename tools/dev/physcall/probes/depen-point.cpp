@@ -3,6 +3,7 @@
 //   argv[1]: 0 a capsule lying along z (radius 0.1, height 1), 1 a box 1 x 0.2 x 1, 2 a ball of 0.1
 //   argv[2]: the ground as physcall's MakeRubGround: 0 a plane, 1 a height field, 2 a triangle mesh, 3 a box
 //   argv[3]: iterations (default 8); argv[4]: steps (default 1); argv[5...]: depths instead of the seven given
+//   DEPEN_MU in the environment: the friction of the second set (default 0.5)
 // Built with physcall's own helpers (its main renamed).
 #define main physcall_main
 #include "../physcall.cpp"
@@ -25,7 +26,7 @@ int main( int argc, char** argv )
 			Depths[NumDepths] = (float)atof( argv[5 + NumDepths] );
 		}
 	}
-	const float Frictions[] = { 0.0f, 0.5f };
+	const float Frictions[] = { 0.0f, getenv( "DEPEN_MU" ) ? (float)atof( getenv( "DEPEN_MU" ) ) : 0.5f };
 	for( int f=0; f<2; f++ )
 	for( int d=0; d<NumDepths; d++ )
 	{
