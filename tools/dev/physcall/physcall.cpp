@@ -4198,7 +4198,7 @@ static void RunBump( const char* Name, NxReal PusherMass, NxReal Speed, NxDomina
 	its wheels driven for a second: whether the car takes the push of the small body's wheels.
 -----------------------------------------------------------------------------*/
 
-static void RunRide( const char* Name, NxDominanceGroup CarGroup, NxDominanceGroup RiderGroup, NxReal Torque )
+static void RunRide( const char* Name, NxDominanceGroup CarGroup, NxDominanceGroup RiderGroup, NxReal Torque, NxReal CarMass = 26.0f )
 {
 	const NxReal StepLength = 0.018333f;
 	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 2 );
@@ -4213,7 +4213,7 @@ static void RunRide( const char* Name, NxDominanceGroup CarGroup, NxDominanceGro
 	// the car: a box resting on the ground (no wheels of its own: what moves it here is the rider alone)
 	NxBodyDesc CarBody;
 	CarBody.angularDamping = 0.0f;
-	NxActor* Car = MakeBody( Scene, NxVec3( 0.0f, 0.6f, 0.0f ), 26.0f, NxVec3( 49.0f, 76.0f, 37.0f ), &CarBody, NxVec3( 1.4f, 0.6f, 1.7f ), CarGroup );
+	NxActor* Car = MakeBody( Scene, NxVec3( 0.0f, 0.6f, 0.0f ), CarMass, NxVec3( 49.0f, 76.0f, 37.0f ) * ( CarMass / 26.0f ), &CarBody, NxVec3( 1.4f, 0.6f, 1.7f ), CarGroup );
 	// the rider: a small box on four driven wheels, on the car's roof
 	NxBoxShapeDesc Deck;
 	Deck.dimensions.set( 0.3f, 0.05f, 0.6f );
@@ -4273,6 +4273,11 @@ static void CaseRide()
 {
 	RunRide( "dominated",	15,	16,	20.0f );
 	RunRide( "equal",		15,	15,	20.0f );
+	// (the body under the wheels in a higher group than the rider's, as a ragdoll's (20) under a hoverboard (16); light)
+	RunRide( "over",		20,	16,	20.0f );
+	RunRide( "over.light",	20,	16,	20.0f,	0.5f );
+	RunRide( "equal.light",	15,	15,	20.0f,	0.5f );
+	RunRide( "dominated.light",	15,	16,	20.0f,	0.5f );
 }
 
 static void CaseBump()
@@ -5007,6 +5012,290 @@ static void CaseRagdoll()
 	// (no gravity and no ground, 3: the joints alone, from the pose the game gave the bodies, and with the hips pushed)
 	RunRagdoll( "float",			NxVec3( 0.0f, 0.0f, 0.0f ),		3 );
 	RunRagdoll( "float.pushed",		NxVec3( 3.0f, 0.0f, 1.0f ),		3,	true );
+}
+
+/*-----------------------------------------------------------------------------
+	Two things of the game's kinds meeting: a vehicle (a Scorpion's mass on four clamped tires, parked braked; a
+	heavy one of a Leviathan's mass on six, its springs soft, as a Goliath or a Leviathan; a hover vehicle of a
+	Manta's mass on three hover wheels), a hoverboard (group 16 on two hover wheels), a vehicle's wreck debris (the
+	Goliath's turret thrown off), a gib, a level's KActor and a ragdoll's body (group 20); each in the game's
+	dominance group (15 unless said). The first is sent at the second along z after both have settled; the second
+	stands. Where each is along z, its speed along z and up, its spin, and the gap between their boxes.
+-----------------------------------------------------------------------------*/
+
+enum EPairKind { PK_CAR, PK_HEAVY, PK_HOVER, PK_BOARD, PK_DEBRIS, PK_GIB, PK_KACTOR, PK_RAGBODY };
+
+static NxActor* MakePairBody( NxScene* Scene, EPairKind Kind, NxReal Z, NxReal& OutHalfZ, NxReal& OutFront, NxReal& OutBack )
+{
+	NxActorDesc Desc;
+	NxBodyDesc Body;
+	Body.angularDamping = 0.0f;
+	Body.linearDamping = 0.01f;
+	Body.solverIterationCount = 8;
+	Body.maxAngularVelocity = 7.1906f;
+	NxBoxShapeDesc Box;
+	NxSphereShapeDesc Ball;
+	NxWheelShapeDesc Wheels[6];
+	int NumWheels = 0;
+	NxReal Height = 0.0f;
+	if( Kind == PK_CAR || Kind == PK_HEAVY )
+	{
+		const bool bHeavy = Kind == PK_HEAVY;
+		Box.dimensions = bHeavy ? NxVec3( 2.0f, 0.5f, 4.0f ) : NxVec3( 1.4f, 0.3f, 1.7f );
+		Box.localPose.t.set( 0.0f, bHeavy ? 1.6f : 1.2f, 0.0f );
+		NumWheels = bHeavy ? 6 : 4;
+		for( int w=0; w<NumWheels; w++ )
+		{
+			NxWheelShapeDesc& W = Wheels[w];
+			W.radius = bHeavy ? 1.0f : 0.54f;
+			W.suspensionTravel = 0.8f;
+			W.suspension.spring = bHeavy ? 200.0f : 100.0f;
+			W.suspension.damper = bHeavy ? 20.0f : 3.0f;
+			W.suspension.targetValue = 0.1f;
+			W.inverseWheelMass = bHeavy ? 1.0f : 5.0f;
+			W.wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR | ( bHeavy ? 0 : NX_WF_CLAMPED_FRICTION );
+			W.lateralTireForceFunction.extremumSlip = 0.35f;
+			W.lateralTireForceFunction.extremumValue = bHeavy ? 0.85f : 6.8062f;
+			W.lateralTireForceFunction.asymptoteSlip = 1.4f;
+			W.lateralTireForceFunction.asymptoteValue = bHeavy ? 0.7f : 6.8062f;
+			W.lateralTireForceFunction.stiffnessFactor = bHeavy ? 20000.0f : 1000000.0f;
+			W.longitudalTireForceFunction.extremumSlip = 0.1f;
+			W.longitudalTireForceFunction.extremumValue = bHeavy ? 1.0f : 2.0f;
+			W.longitudalTireForceFunction.asymptoteSlip = 2.0f;
+			W.longitudalTireForceFunction.asymptoteValue = bHeavy ? 0.6f : 1.2f;
+			W.longitudalTireForceFunction.stiffnessFactor = bHeavy ? 250.0f : 1000000.0f;
+			const int Row = bHeavy ? w / 2 : ( w & 2 ) / 2;
+			W.localPose.t.set( ( w & 1 ) ? ( bHeavy ? -2.5f : -1.4386f ) : ( bHeavy ? 2.5f : 1.4386f ), bHeavy ? 0.2f : -0.22f, bHeavy ? -3.0f + 3.0f * (NxReal)Row : ( Row ? 1.2f : -1.2f ) );
+		}
+		Body.mass = bHeavy ? 208.77f : 26.0777f;
+		Body.massSpaceInertia = bHeavy ? NxVec3( 1949.0f, 6557.0f, 5468.0f ) : NxVec3( 49.3326f, 76.5189f, 36.8273f );
+		Body.massLocalPose.t.set( 0.0f, bHeavy ? 0.6f : 0.4f, 0.0f );
+		Height = bHeavy ? 1.0f : 1.3f;
+		OutHalfZ = Box.dimensions.z;
+	}
+	else if( Kind == PK_HOVER || Kind == PK_BOARD )
+	{
+		const bool bBoard = Kind == PK_BOARD;
+		Box.dimensions = bBoard ? NxVec3( 0.3f, 0.1f, 0.9f ) : NxVec3( 1.0f, 0.2f, 1.5f );
+		Box.localPose.t.set( 0.0f, 0.5f, 0.0f );
+		NumWheels = bBoard ? 2 : 3;
+		const NxVec3 Places[3] = { NxVec3( 1.0f, 0.0f, -0.9f ), NxVec3( -1.0f, 0.0f, -0.9f ), NxVec3( 0.0f, 0.0f, 1.2f ) };
+		for( int w=0; w<NumWheels; w++ )
+		{
+			NxWheelShapeDesc& W = Wheels[w];
+			W.radius = 0.2f;
+			W.suspensionTravel = bBoard ? 1.0f : 2.9f;
+			W.suspension.spring = bBoard ? 200.0f : 20.0f;
+			W.suspension.damper = bBoard ? 20.0f : 1.0f;
+			W.inverseWheelMass = 1.0f;
+			W.wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR;
+			W.lateralTireForceFunction.extremumValue = W.lateralTireForceFunction.asymptoteValue = 0.7f;
+			W.lateralTireForceFunction.stiffnessFactor = 2000.0f;
+			W.longitudalTireForceFunction.extremumValue = W.longitudalTireForceFunction.asymptoteValue = 0.1f;
+			W.longitudalTireForceFunction.stiffnessFactor = 200.0f;
+			W.localPose.t = bBoard ? NxVec3( 0.0f, 0.3f, w ? -0.5f : 0.5f ) : Places[w];
+		}
+		Body.mass = bBoard ? 12.8156f : 7.8019f;
+		Body.massSpaceInertia = bBoard ? NxVec3( 6.9861f, 12.3972f, 9.8470f ) : NxVec3( 12.5796f, 25.7483f, 17.0408f );
+		Height = bBoard ? 0.6f : 1.6f;
+		OutHalfZ = Box.dimensions.z;
+		Desc.dominanceGroup = bBoard ? 16 : 15;
+	}
+	else if( Kind == PK_RAGBODY )
+	{
+		Ball.radius = 0.25f;
+		Body.mass = 0.1321f;
+		Body.massSpaceInertia.set( 0.0034f, 0.0034f, 0.0034f );
+		Body.angularDamping = 2.0f;
+		Height = 0.25f;
+		OutHalfZ = 0.25f;
+		Desc.dominanceGroup = 20;
+	}
+	else
+	{
+		// (the Goliath's turret; a gib; a level's KActor)
+		Box.dimensions = Kind == PK_DEBRIS ? NxVec3( 1.5f, 0.6f, 1.2f ) : Kind == PK_GIB ? NxVec3( 0.15f, 0.1f, 0.15f ) : NxVec3( 0.3f, 0.3f, 0.3f );
+		Body.mass = Kind == PK_DEBRIS ? 13.599f : Kind == PK_GIB ? 0.0956f : 0.344f;
+		Body.massSpaceInertia = Kind == PK_DEBRIS ? NxVec3( 65.5666f, 12.5441f, 73.3302f ) : Kind == PK_GIB ? NxVec3( 0.0024f, 0.002f, 0.0016f ) : NxVec3( 0.029f, 0.0318f, 0.0159f );
+		Body.linearDamping = Kind == PK_GIB ? 0.03f : 0.01f;
+		Height = Box.dimensions.y;
+		OutHalfZ = Box.dimensions.z;
+	}
+	if( Kind == PK_RAGBODY )
+	{
+		Desc.shapes.pushBack( &Ball );
+	}
+	else
+	{
+		Desc.shapes.pushBack( &Box );
+	}
+	for( int w=0; w<NumWheels; w++ )
+	{
+		Desc.shapes.pushBack( &Wheels[w] );
+	}
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.globalPose.t.set( 0.0f, Height, Z );
+	NxActor* Actor = Scene->createActor( Desc );
+	OutFront = Z + OutHalfZ;
+	OutBack = Z - OutHalfZ;
+	return Actor;
+}
+
+static void SetPairWheels( NxActor* Actor, NxReal Brake )
+{
+	for( NxU32 i=0; i<Actor->getNbShapes(); i++ )
+	{
+		if( Actor->getShapes()[i]->getType() == NX_SHAPE_WHEEL )
+		{
+			((NxWheelShape*)Actor->getShapes()[i])->setBrakeTorque( Brake );
+		}
+	}
+}
+
+static void RunPair( const char* Name, EPairKind KindA, EPairKind KindB, NxReal SpeedA, NxReal SpeedB = 0.0f, NxReal Offset = 0.0f )
+{
+	const NxReal StepLength = 0.018333f;
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 2 );
+	MakeGround( Scene );
+	NxReal HalfA, HalfB, FrontA, BackA, FrontB, BackB;
+	NxActor* B = MakePairBody( Scene, KindB, 0.0f, HalfB, FrontB, BackB );
+	NxActor* A = MakePairBody( Scene, KindA, 0.0f, HalfA, FrontA, BackA );
+	// (A behind B with two units between their boxes, B moved aside by Offset)
+	A->setGlobalPosition( A->getGlobalPosition() - NxVec3( 0.0f, 0.0f, HalfA + HalfB + 2.0f ) );
+	B->setGlobalPosition( B->getGlobalPosition() + NxVec3( Offset, 0.0f, 0.0f ) );
+	const bool bParked = KindB == PK_CAR || KindB == PK_HEAVY;
+	for( int s=1; s<=300; s++ )
+	{
+		A->wakeUp();
+		B->wakeUp();
+		SetPairWheels( B, bParked ? 5.0f : 0.0f );
+		if( s == 60 )
+		{
+			A->setLinearVelocity( A->getLinearVelocity() + NxVec3( 0.0f, 0.0f, SpeedA ) );
+			B->setLinearVelocity( B->getLinearVelocity() + NxVec3( 0.0f, 0.0f, SpeedB ) );
+		}
+		Step( Scene, StepLength );
+		if( s >= 60 && s % 5 == 0 )
+		{
+			const NxVec3 PA = A->getGlobalPosition(), PB = B->getGlobalPosition();
+			printf( "pair.%s %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f\n", Name, s, PA.z, A->getLinearVelocity().z, PB.z, B->getLinearVelocity().z,
+				B->getLinearVelocity().y, B->getAngularVelocity().magnitude(), ( PB.z - HalfB ) - ( PA.z + HalfA ) );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CasePair()
+{
+	//		name						first		second		its speed	the second's	aside
+	RunPair( "heavy.car",				PK_HEAVY,	PK_CAR,		10.0f );
+	RunPair( "car.heavy",				PK_CAR,		PK_HEAVY,	15.0f );
+	RunPair( "car.car",					PK_CAR,		PK_CAR,		10.0f,		-10.0f );
+	RunPair( "car.car.aside",			PK_CAR,		PK_CAR,		15.0f,		0.0f,		1.5f );
+	RunPair( "hover.heavy",				PK_HOVER,	PK_HEAVY,	20.0f );
+	RunPair( "heavy.hover",				PK_HEAVY,	PK_HOVER,	10.0f );
+	RunPair( "hover.car",				PK_HOVER,	PK_CAR,		20.0f );
+	RunPair( "heavy.debris",			PK_HEAVY,	PK_DEBRIS,	8.0f );
+	RunPair( "car.debris",				PK_CAR,		PK_DEBRIS,	15.0f );
+	RunPair( "car.debris.aside",		PK_CAR,		PK_DEBRIS,	15.0f,		0.0f,		1.2f );
+	RunPair( "hover.debris",			PK_HOVER,	PK_DEBRIS,	20.0f );
+	RunPair( "car.gib",					PK_CAR,		PK_GIB,		15.0f );
+	RunPair( "heavy.gib",				PK_HEAVY,	PK_GIB,		8.0f );
+	RunPair( "car.kactor",				PK_CAR,		PK_KACTOR,	15.0f );
+	RunPair( "car.ragbody",				PK_CAR,		PK_RAGBODY,	15.0f );
+	RunPair( "board.car",				PK_BOARD,	PK_CAR,		15.0f );
+	RunPair( "board.debris",			PK_BOARD,	PK_DEBRIS,	15.0f );
+	RunPair( "board.ragbody",			PK_BOARD,	PK_RAGBODY,	15.0f );
+	RunPair( "debris.debris",			PK_DEBRIS,	PK_DEBRIS,	8.0f );
+	RunPair( "debris.ragbody",			PK_DEBRIS,	PK_RAGBODY,	8.0f );
+	RunPair( "ragbody.debris",			PK_RAGBODY,	PK_DEBRIS,	10.0f );
+	RunPair( "gib.gib",					PK_GIB,		PK_GIB,		8.0f );
+	RunPair( "kactor.kactor",			PK_KACTOR,	PK_KACTOR,	8.0f );
+}
+
+/*-----------------------------------------------------------------------------
+	A wheel standing on a body that can move, in the dominance groups the game gives its bodies: a light body on one
+	hover wheel, its deck clear of a slab of the second body's mass that rests on the ground; let down onto the slab,
+	then sent across it. Whether the wheel holds its own body up (its height), slows it across (its speed), and moves
+	the slab (its speed down and across).
+-----------------------------------------------------------------------------*/
+
+static void RunWheelOn( const char* Name, NxDominanceGroup WheelGroup, NxDominanceGroup SlabGroup, NxReal SlabMass, bool bGhostDeck = false )
+{
+	const NxReal StepLength = 0.018333f;
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -20.8f, 0.0f ), StepLength, 2 );
+	MakeGround( Scene );
+	NxBodyDesc SlabBody;
+	SlabBody.angularDamping = 0.0f;
+	SlabBody.solverIterationCount = 8;
+	NxActor* Slab = MakeBody( Scene, NxVec3( 0.0f, 0.2f, 0.0f ), SlabMass, NxVec3( 1.0f, 1.0f, 1.0f ) * SlabMass, &SlabBody, NxVec3( 3.0f, 0.2f, 3.0f ), SlabGroup );
+	NxBoxShapeDesc Deck;
+	Deck.dimensions.set( 0.3f, 0.05f, 0.3f );
+	Deck.localPose.t.set( 0.0f, 0.3f, 0.0f );
+	if( bGhostDeck )
+	{
+		// (a deck that touches nothing: what the wheel alone does)
+		Deck.shapeFlags |= NX_SF_DISABLE_COLLISION;
+	}
+	NxWheelShapeDesc Wheel;
+	Wheel.radius = 0.2f;
+	Wheel.suspensionTravel = 0.5f;
+	Wheel.suspension.spring = 200.0f;
+	Wheel.suspension.damper = 20.0f;
+	Wheel.inverseWheelMass = 1.0f;
+	Wheel.wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR;
+	Wheel.lateralTireForceFunction.extremumValue = Wheel.lateralTireForceFunction.asymptoteValue = 0.7f;
+	Wheel.lateralTireForceFunction.stiffnessFactor = 2000.0f;
+	Wheel.longitudalTireForceFunction.extremumValue = Wheel.longitudalTireForceFunction.asymptoteValue = 0.7f;
+	Wheel.longitudalTireForceFunction.stiffnessFactor = 2000.0f;
+	Wheel.localPose.M.rotY( 1.5707963f );
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Deck );
+	Desc.shapes.pushBack( &Wheel );
+	NxBodyDesc Body;
+	Body.mass = 2.0f;
+	Body.massSpaceInertia.set( 0.3f, 0.3f, 0.3f );
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = 8;
+	Desc.body = &Body;
+	Desc.density = 0.0f;
+	Desc.dominanceGroup = WheelGroup;
+	Desc.globalPose.t.set( 0.0f, 0.4f + 0.2f + 0.4f, 0.0f );
+	NxActor* Rider = Scene->createActor( Desc );
+	for( int s=1; s<=150; s++ )
+	{
+		Rider->wakeUp();
+		Slab->wakeUp();
+		if( s == 60 )
+		{
+			Rider->setLinearVelocity( Rider->getLinearVelocity() + NxVec3( 4.0f, 0.0f, 0.0f ) );
+		}
+		Step( Scene, StepLength );
+		if( s % 5 == 0 )
+		{
+			printf( "wheelon.%s %d %.4f %.4f %.4f %.4f %.4f %.4f\n", Name, s, Rider->getGlobalPosition().y, Rider->getLinearVelocity().y, Rider->getLinearVelocity().x,
+				Slab->getGlobalPosition().y, Slab->getLinearVelocity().y, Slab->getLinearVelocity().x );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseWheelOn()
+{
+	//			name				wheel's group	slab's group	slab's mass
+	RunWheelOn( "equal",			15,				15,				26.0f );
+	RunWheelOn( "equal.light",		15,				15,				0.5f );
+	RunWheelOn( "dominated",		16,				15,				26.0f );
+	RunWheelOn( "dominated.light",	16,				15,				0.5f );
+	RunWheelOn( "dominating",		15,				16,				26.0f );
+	RunWheelOn( "dominating.light",	15,				16,				0.5f );
+	RunWheelOn( "board.ragdoll",	16,				20,				0.5f );
+	// (the deck touching nothing)
+	RunWheelOn( "ghost.equal.light",		15,		15,		0.5f,	true );
+	RunWheelOn( "ghost.dominated.light",	16,		15,		0.5f,	true );
+	RunWheelOn( "ghost.dominating.light",	15,		16,		0.5f,	true );
+	RunWheelOn( "ghost.dominating",			15,		16,		26.0f,	true );
 }
 
 static void CaseRock()
@@ -6697,6 +6986,8 @@ static const FCase GCases[] =
 	{ "linlimit",	CaseLinLimit },
 	{ "ragdoll",	CaseRagdoll },
 	{ "lock",		CaseLock },
+	{ "pair",		CasePair },
+	{ "wheelon",	CaseWheelOn },
 	{ "flat",		CaseFlat },
 	{ "inside",		CaseInside },
 	{ "surface",	CaseSurface },

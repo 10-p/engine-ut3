@@ -3497,3 +3497,24 @@ from the hips).
 - Not changed here: a body sunk into a height field is pushed out with a speed on 2.7.3 and without one on the
   layer (`depen.*.field`, recorded B4): a ragdoll that falls standing on terrain has its feet popped up on 2.7.3
   and kept in the ground on the layer for the first frames.
+
+## Bodies of the game's kinds meeting: a first pass against 2.7.3
+
+Asked after the tow: do collisions between things follow the same rules as on retail, a tank against wreck
+debris, a Manta against a Leviathan? physcall `pair` (new: 23 pairs of the game's kinds with the game's masses,
+inertias and dominance groups), `wheelon` (new: a wheel on a body that can move, in each pairing of groups) and
+`ride` (four more pairings), against the Windows 2.7.3 library:
+- Equal: every pair of bodies without wheels (the Goliath's turret, gibs, KActors, a ragdoll's body), and a
+  vehicle passing over a small body its hull clears.
+- The blow between two vehicles is equal; what follows parts (2 to 9 units in four seconds). The hull's rows
+  between two moving bodies are a part of it: switched off for a trial, the parked car's end speed comes 2.5
+  nearer and the hover vehicles' goes farther, so that is not the rule either.
+- A car's corner striking the turret's corner (`pair.car.debris.aside`) throws the turret at 9.1, 1.5 on 2.7.3.
+- A wheel on a body its body dominates does not hold its body up on 2.7.3 (`wheelon.dominating`: free fall from
+  the first step), the layer holds it. Made so for a trial (the wheel ignoring such a body), the board passed a
+  ragdoll's body untouched as on 2.7.3, but `bump.under` (a car's wheel over a box of the board's group, which
+  lifts the car on 2.7.3) went four times farther from the library: no one rule covers both, and the trial was
+  not kept. The layer's tire rows throw a light body under a board's wheel (`pair.board.ragbody`: 240 units in
+  four seconds; 0 on 2.7.3).
+Nothing of this pass is changed in the layer: the cases record where it stands (`analysis/physx-layer.md`,
+"Measured and not yet followed").

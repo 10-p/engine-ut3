@@ -341,6 +341,21 @@ rest two skins in, as on 2.7.3.
 - A body that has been put to sleep in the same frame takes a waking force on the library without waking.
 - A hard linear limit on a single axis, the others free (physcall `linlimit.hard.x`): 2.7.3 holds it, PhysX 3.4
   lets it go.
+- Bodies of the game's kinds meeting (physcall `pair`: a Scorpion's mass on clamped tires, a heavy vehicle of a
+  Leviathan's mass, a Manta's on hover wheels, the hoverboard in group 16, the Goliath's turret thrown off, a gib,
+  a KActor and a ragdoll's body in group 20, the game's masses and inertias, one sent at the other). Bodies without
+  wheels meet as on 2.7.3 (to 0.001: debris, gibs, KActors, a ragdoll's body, each with each); a vehicle whose hull
+  clears a small body leaves it as 2.7.3 does. Where a vehicle on wheels meets another the blow is equal (a heavy
+  vehicle into a parked car: the car's speed after it 6.99 for 7.02) and what follows parts by 2 to 9 units in four
+  seconds: the hull's rows between two moving bodies are a part of it (without them the parked car's end speed is
+  2.5 nearer, the hover vehicles' farther). A car's corner striking the turret's corner throws it at 9.1 where
+  2.7.3 leaves it 1.5 (`pair.car.debris.aside`).
+- A wheel on a body that can move (physcall `wheelon`, `ride`): 2.7.3 holds a wheel's body up on a body of its own
+  group or of a lower one; on a body its own body dominates it falls freely from the first step and the body
+  under it is pushed into the ground and thrown (`wheelon.dominating`, `ride.over`), where the layer holds it up.
+  Yet a car's wheel run over by a box of the board's group (`bump.under`) lifts the car on 2.7.3 as on the layer:
+  no one rule covers both, and the layer keeps its own. Its tire rows throw a light body under a board's wheel
+  (`pair.board.ragbody`: a ragdoll's body 240 units in four seconds, untouched on 2.7.3).
 - A body taken back from beyond a hard angular limit (physcall `lock.elbow.beyond`, `lock.cone.beyond`): on 2.7.3
   it keeps a speed from the fifth step on and turns on through the limit (from 70 degrees past a limit of 50 to
   2.6 after 40 steps); on the layer it comes to rest at the limit. A turn about several locked axes at once of
