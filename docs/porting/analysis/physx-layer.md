@@ -27,7 +27,8 @@ by call, next section):
 - Wheels: the suspension, the stop and the tire are rows of the solver, solved in passes with the body's
   (`NpWheelShape`); a wheel on the ground spins with the ground plus what the motor and brake change; a wheel's
   reach is a volume; the hull beside the wheels has its own rows, what it rubs with seen by the clamped tires.
-- Joints: drives, soft limits and the slerp drive are rows as the library's; dominance acts on joints too.
+- Joints: drives, soft limits (angular and linear) and the slerp drive are rows as the library's; dominance acts
+  on joints too.
 - Cooking: PhysX 2.7's hull grower (`InflationConvexHullLib`, below); points without volume along an axis make a
   box as 2.7's cleaner does; thin points are cooked as they are.
 - The order contacts come out of a pair: the ground's along x, z, then y; a capsule's from the end its axis
@@ -292,6 +293,29 @@ This is the joint that keeps a vehicle upright (`RB_StayUprightSetup`: both swin
 spring of 450 and a damper of 20 on the Manta): before, a vehicle tilted freely to the limit and met a weak
 spring there. The Manta's pitch under full thrust is now the reference's (-951 against -940 units; -1290 before).
 
+**The linear limit of a D6 joint with a spring** (`probes/limit-linear.cpp`; physcall's `linlimit` and `tow`
+cases). The angular limits' row, along the line from the first anchor to the second in the limited axes of the
+first body's joint frame (all three: a sphere; two: a circle; one: a slab), its gap the limit less that distance:
+- it acts from 0.01 short of the limit (in length, whatever the limit), and beyond it;
+- soft as a drive is (`s = h k + c`, one pass `q = 1 / (1 + h K s)`, the target `0.7 x gap / h` times `h k / s`),
+  the passes before the bodies move and the pass after, which aims at the same speed when the body was short of
+  the limit and at no speed when beyond; it only ever slows the parting, counted over the step;
+- a limit of no size is such a row too, not a lock;
+- the row sees gravity and the step's forces, a kinematic body's velocity towards where it was moved to.
+PhysX 3.4's sprung linear limit is a spring of force: on a body of the hoverboard's mass the library's row pulls
+about five times as hard and damps eight times as much. The layer runs the row itself (`AddLinearLimitRow`, the
+pass after in `PostStep`), PhysX's linear axes free. All 14 soft `linlimit` cases equal the library to five digits;
+a hard linear limit stays PhysX 3.4's ("Measured and not yet followed").
+
+This is the hoverboard's tow cable (`AUTVehicle_Hoverboard::AttachTowCable`: a kinematic stand-in for the towing
+vehicle, the board's front on a soft limit of spring 30 and damper 6, the limit its length; holding forward
+shortens it by 300 units a second to nothing). With PhysX 3.4's spring the board trailed, and at the length of
+nothing the layer locked the joint: the board was taken to the tow point at once, inside the vehicle when the
+point is in its hull (the Goliath's are at its treads), and held there against the contacts (physcall
+`tow.wall.dyn`: 0.86 to 0.90 inside a box of a vehicle's dominance group, 2.7.3 0.050; `tow.wall`: slid along a
+fixed box at 2.4 to 4.1 a second, 2.7.3 below 0.07). Now every `tow` case follows the library: the board comes to
+rest two skins in, as on 2.7.3.
+
 **Measured and not yet followed by the layer:**
 - How wheels that all stand on their stops share a load (physcall `heavy.*.loads`), and the turn a body comes
   out of its first step on a high ledge with about its width (0.04 against the library's 0.16).
@@ -301,6 +325,8 @@ spring there. The Manta's pitch under full thrust is now the reference's (-951 a
 - A hull pushed out of a triangle mesh it was made in keeps a tenth of the speed the library leaves it
   (`sleep.in.mesh.hull.awake`; the places agree).
 - A body that has been put to sleep in the same frame takes a waking force on the library without waking.
+- A hard linear limit (physcall `linlimit.hard.*`): 2.7.3 takes a body beyond it back by 0.7 of the way a step and
+  holds one limited on a single axis, PhysX 3.4 takes it back at once and lets the single axis go.
 
 **The probe must be set up as the engine sets the library up.** The engine turns the library's "adaptive force"
 off (`NX_ADAPTIVE_FORCE`, `UnPhysLevel.cpp`); physcall did not, and with the library's default a body that

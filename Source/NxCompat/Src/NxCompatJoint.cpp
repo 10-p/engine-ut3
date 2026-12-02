@@ -343,7 +343,7 @@ static inline PxReal NpQuarterTan( PxReal Angle )
 void NpD6Joint::AddLimitRow( NpRowBody& Body0, NpRowBody& Body1, const PxVec3& Pending, const PxVec3& Axis, PxReal Error, PxReal Spring, PxReal Damping, PxU32 Iterations, PxReal Dt )
 {
 	// A limit acts from this far before it (in the measure of NpQuarterTan), and beyond it.
-	if( Error >= 0.025f || NumLimitRows >= 3 )
+	if( Error >= 0.025f || NumLimitRows >= 4 )
 	{
 		return;
 	}
@@ -378,6 +378,117 @@ void NpD6Joint::AddLimitRow( NpRowBody& Body0, NpRowBody& Body1, const PxVec3& P
 	Row.Relax = Relax;
 	Row.Target = Target;
 	Row.Applied = Change;
+	Row.bLinear = false;
+}
+
+bool NpD6Joint::HasSoftLinearLimit() const
+{
+	const bool bLimited = Desc.xMotion == NX_D6JOINT_MOTION_LIMITED || Desc.yMotion == NX_D6JOINT_MOTION_LIMITED || Desc.zMotion == NX_D6JOINT_MOTION_LIMITED;
+	return bLimited && Desc.linearLimit.spring > 0.0f;
+}
+
+/** A point's velocity on a kinematic body in the step being made: towards the target it was moved to, none without one. */
+static PxVec3 NpKinematicPointVelocity( NpActor* Actor, const PxVec3& Point, PxReal Dt )
+{
+	PxTransform Target;
+	if( !Actor->Dyn->getKinematicTarget( Target ) || Dt <= 0.0f )
+	{
+		return PxVec3( 0.0f );
+	}
+	const PxTransform Now = Actor->Dyn->getGlobalPose();
+	PxQuat Turn = Target.q * Now.q.getConjugate();
+	if( Turn.w < 0.0f )
+	{
+		Turn = -Turn;
+	}
+	PxReal Angle;
+	PxVec3 Axis;
+	Turn.toRadiansAndUnitAxis( Angle, Axis );
+	const PxVec3 Spin = Axis * (Angle / Dt);
+	return (Target.p - Now.p) * (1.0f / Dt) + Spin.cross( Point - Now.p );
+}
+
+/** What gravity and the frame's forces add to a point's velocity in the step: the library adds them before its rows run. */
+static PxVec3 NpPendingPointVelocity( NpActor* Actor, const PxVec3& Point, PxReal Dt )
+{
+	if( !Actor || !Actor->CanMove() )
+	{
+		return PxVec3( 0.0f );
+	}
+	PxRigidDynamic* Body = Actor->Dyn;
+	PxVec3 Lin = (Actor->BodyFlags & NX_BF_DISABLE_GRAVITY) ? PxVec3( 0.0f ) : Actor->Scene->Px->getGravity();
+	if( !Actor->bHasFrameForces )
+	{
+		return Lin * Dt;
+	}
+	Lin += Actor->FrameAccel + Actor->FrameForce * Body->getInvMass();
+	const PxTransform ComPose = Body->getGlobalPose() * Body->getCMassLocalPose();
+	const PxVec3 InvI = Body->getMassSpaceInvInertiaTensor();
+	const PxVec3 Local = ComPose.q.rotateInv( Actor->FrameTorque );
+	const PxVec3 Ang = Actor->FrameAngAccel + ComPose.q.rotate( PxVec3( Local.x * InvI.x, Local.y * InvI.y, Local.z * InvI.z ) );
+	return (Lin + Ang.cross( Point - ComPose.p )) * Dt;
+}
+
+/**
+ * The linear limit with a spring as the 2.7.3 library runs it (tools/dev/physcall/probes/limit-linear.cpp): the angular
+ * limits' row, along the line from the first anchor to the second in the limited axes of the first body's joint frame,
+ * its gap the limit less that distance, acting from 0.01 short of the limit. A limit of no size is such a row too.
+ */
+void NpD6Joint::AddLinearLimitRow( NpRowBody& Body0, NpRowBody& Body1, PxReal Dt )
+{
+	if( NumLimitRows >= 4 || Dt <= 0.0f )
+	{
+		return;
+	}
+	const PxTransform Frame0 = (Actors[0] ? Actors[0]->Px->getGlobalPose() : PxTransform( PxIdentity )) * D6->getLocalPose( PxJointActorIndex::eACTOR0 );
+	const PxVec3 Anchor1 = ((Actors[1] ? Actors[1]->Px->getGlobalPose() : PxTransform( PxIdentity )) * D6->getLocalPose( PxJointActorIndex::eACTOR1 )).p;
+	const PxMat33 Axes( Frame0.q );
+	const NxD6JointMotion Motion[3] = { Desc.xMotion, Desc.yMotion, Desc.zMotion };
+	const PxVec3 Delta = Anchor1 - Frame0.p;
+	PxVec3 Offset( 0.0f );
+	for( int i=0; i<3; i++ )
+	{
+		if( Motion[i] == NX_D6JOINT_MOTION_LIMITED )
+		{
+			Offset += Axes[i] * Axes[i].dot( Delta );
+		}
+	}
+	const PxReal Distance = Offset.magnitude();
+	const PxReal Error = Desc.linearLimit.value - Distance;
+	if( Error >= 0.01f || Distance < 1.0e-6f )
+	{
+		return;
+	}
+	const PxVec3 Axis = Offset * (1.0f / Distance);
+	const PxReal K = Body0.LinearResponse( Axis, Frame0.p ) + Body1.LinearResponse( Axis, Anchor1 );
+	if( K <= 0.0f )
+	{
+		return;
+	}
+	const PxReal Spring = Desc.linearLimit.spring;
+	const PxReal Soft = Dt * Spring + PxMax( Desc.linearLimit.damping, 0.0f );
+	const PxReal Relax = 1.0f - 1.0f / (1.0f + Dt * K * Soft);
+	const PxReal Target = 0.7f * Error / Dt * (Dt * Spring / Soft);
+	// the anchors' speed apart, a kinematic body's towards where it was moved to, with the step's forces in it
+	const PxVec3 Vel0 = (Actors[0] && Actors[0]->IsKinematic()) ? NpKinematicPointVelocity( Actors[0], Frame0.p, Dt ) : Body0.PointVelocity( Frame0.p );
+	const PxVec3 Vel1 = (Actors[1] && Actors[1]->IsKinematic()) ? NpKinematicPointVelocity( Actors[1], Anchor1, Dt ) : Body1.PointVelocity( Anchor1 );
+	const PxVec3 Pending = NpPendingPointVelocity( Actors[1], Anchor1, Dt ) - NpPendingPointVelocity( Actors[0], Frame0.p, Dt );
+	const PxReal Velocity = (Vel1 - Vel0 + Pending).dot( Axis );
+	const PxU32 Iterations = PxMax( Body0.Iterations, Body1.Iterations );
+	PxReal Change = 0.0f;
+	if( Velocity > Target )
+	{
+		Change = (1.0f - PxPow( 1.0f - Relax, (PxReal)PxMax<PxU32>( Iterations, 1 ) )) * (Target - Velocity);
+		const PxVec3 Impulse = Axis * (Change / K);
+		Body1.ApplyLinear( Impulse, Anchor1 );
+		Body0.ApplyLinear( -Impulse, Frame0.p );
+	}
+	FLimitRow& Row = LimitRows[NumLimitRows++];
+	Row.Axis = Axis;
+	Row.Relax = Relax;
+	Row.Target = Target;
+	Row.Applied = Change;
+	Row.bLinear = true;
 }
 
 void NpD6Joint::StepLimits( NxReal Dt )
@@ -385,12 +496,19 @@ void NpD6Joint::StepLimits( NxReal Dt )
 	const bool bTwist = Desc.twistMotion == NX_D6JOINT_MOTION_LIMITED;
 	const bool bSwing1 = Desc.swing1Motion == NX_D6JOINT_MOTION_LIMITED;
 	const bool bSwing2 = Desc.swing2Motion == NX_D6JOINT_MOTION_LIMITED;
-	if( !bTwist && !bSwing1 && !bSwing2 )
+	const bool bSoftLinear = HasSoftLinearLimit();
+	if( !bTwist && !bSwing1 && !bSwing2 && !bSoftLinear )
 	{
 		return;
 	}
 	NpRowBody Body0( Actors[0], Scale[0] );
 	NpRowBody Body1( Actors[1], Scale[1] );
+	const PxVec3 Before = Body1.AngVel, Before0 = Body0.AngVel;
+	const PxVec3 BeforeLin = Body1.LinVel, BeforeLin0 = Body0.LinVel;
+	if( bSoftLinear )
+	{
+		AddLinearLimitRow( Body0, Body1, Dt );
+	}
 	const PxU32 Iterations = PxMax( Body0.Iterations, Body1.Iterations );
 	const PxQuat Frame0 = ((Actors[0] ? Actors[0]->Px->getGlobalPose() : PxTransform( PxIdentity )) * D6->getLocalPose( PxJointActorIndex::eACTOR0 )).q;
 	const PxQuat Frame1 = ((Actors[1] ? Actors[1]->Px->getGlobalPose() : PxTransform( PxIdentity )) * D6->getLocalPose( PxJointActorIndex::eACTOR1 )).q;
@@ -402,7 +520,6 @@ void NpD6Joint::StepLimits( NxReal Dt )
 	{
 		Relative = -Relative;
 	}
-	const PxVec3 Before = Body1.AngVel, Before0 = Body0.AngVel;
 	// what the torques of this step will add to the second body's turning against the first's
 	PxVec3 Pending( 0.0f );
 	for( int i=0; i<2; i++ )
@@ -467,6 +584,14 @@ void NpD6Joint::StepLimits( NxReal Dt )
 		{
 			Body1.Dyn->setAngularVelocity( Body1.AngVel, false );
 		}
+		if( Body0.bMoves && Body0.LinVel != BeforeLin0 )
+		{
+			Body0.Dyn->setLinearVelocity( Body0.LinVel, false );
+		}
+		if( Body1.bMoves && Body1.LinVel != BeforeLin )
+		{
+			Body1.Dyn->setLinearVelocity( Body1.LinVel, false );
+		}
 	}
 }
 
@@ -528,16 +653,28 @@ void NpD6Joint::PostStep( NxReal Dt )
 	for( PxU32 i=0; i<NumLimitRows; i++ )
 	{
 		FLimitRow& Row = LimitRows[i];
-		const PxReal K = Body0.AngularResponse( Row.Axis ) + Body1.AngularResponse( Row.Axis );
+		const PxReal K = Row.bLinear
+			? Body0.LinearResponse( Row.Axis, Anchor0 ) + Body1.LinearResponse( Row.Axis, Anchor1 )
+			: Body0.AngularResponse( Row.Axis ) + Body1.AngularResponse( Row.Axis );
 		if( K <= 0.0f )
 		{
 			continue;
 		}
-		const PxReal Velocity = (Body1.AngVel - Body0.AngVel).dot( Row.Axis );
+		const PxReal Velocity = Row.bLinear
+			? (Body1.PointVelocity( Anchor1 ) - Body0.PointVelocity( Anchor0 )).dot( Row.Axis )
+			: (Body1.AngVel - Body0.AngVel).dot( Row.Axis );
 		const PxReal Change = PxMin( Row.Relax * (PxMax( Row.Target, 0.0f ) - Velocity), -Row.Applied );
 		const PxVec3 Impulse = Row.Axis * (Change / K);
-		Body1.ApplyAngular( Impulse );
-		Body0.ApplyAngular( -Impulse );
+		if( Row.bLinear )
+		{
+			Body1.ApplyLinear( Impulse, Anchor1 );
+			Body0.ApplyLinear( -Impulse, Anchor0 );
+		}
+		else
+		{
+			Body1.ApplyAngular( Impulse );
+			Body0.ApplyAngular( -Impulse );
+		}
 		bChanged = true;
 	}
 	if( bChanged )
@@ -584,29 +721,21 @@ void NpD6Joint::Apply()
 
 	NxD6JointMotion Linear[3] = { Desc.xMotion, Desc.yMotion, Desc.zMotion };
 	const bool bLinearLimited = Desc.xMotion == NX_D6JOINT_MOTION_LIMITED || Desc.yMotion == NX_D6JOINT_MOTION_LIMITED || Desc.zMotion == NX_D6JOINT_MOTION_LIMITED;
-	if( bLinearLimited && Desc.linearLimit.value < 1.0e-4f )
+	// A limit with a spring is the layer's own row alone (StepLimits), of any size: the 2.7.3 library pulls a body
+	// towards such a limit softly, a limit of no size too. A hard limit of no size is a lock.
+	const bool bSoftLinear = HasSoftLinearLimit();
+	for( int i=0; i<3; i++ )
 	{
-		// a limit of no size is a lock
-		for( int i=0; i<3; i++ )
+		if( Linear[i] == NX_D6JOINT_MOTION_LIMITED && (bSoftLinear || Desc.linearLimit.value < 1.0e-4f) )
 		{
-			if( Linear[i] == NX_D6JOINT_MOTION_LIMITED )
-			{
-				Linear[i] = NX_D6JOINT_MOTION_LOCKED;
-			}
+			Linear[i] = bSoftLinear ? NX_D6JOINT_MOTION_FREE : NX_D6JOINT_MOTION_LOCKED;
 		}
 	}
-	else if( bLinearLimited )
+	if( bLinearLimited && !bSoftLinear && Desc.linearLimit.value >= 1.0e-4f )
 	{
-		if( Desc.linearLimit.spring > 0.0f )
-		{
-			D6->setLinearLimit( PxJointLinearLimit( Desc.linearLimit.value, PxSpring( Desc.linearLimit.spring, PxMax( Desc.linearLimit.damping, 0.0f ) ) ) );
-		}
-		else
-		{
-			PxJointLinearLimit Limit( GNp.Physics->getTolerancesScale(), Desc.linearLimit.value );
-			Limit.restitution = NpClampAngle( Desc.linearLimit.restitution, 0.0f, 1.0f );
-			D6->setLinearLimit(Limit);
-		}
+		PxJointLinearLimit Limit( GNp.Physics->getTolerancesScale(), Desc.linearLimit.value );
+		Limit.restitution = NpClampAngle( Desc.linearLimit.restitution, 0.0f, 1.0f );
+		D6->setLinearLimit(Limit);
 	}
 	D6->setMotion( PxD6Axis::eX, NpMotion( Linear[0] ) );
 	D6->setMotion( PxD6Axis::eY, NpMotion( Linear[1] ) );

@@ -4293,6 +4293,225 @@ static void CaseBump()
 	RunBump( "under.fast",				2.0f,		30.0f,	15,			16,			26.0777f,	false,	true );
 }
 
+/*-----------------------------------------------------------------------------
+	The hoverboard's tow cable as the game makes it (AUTVehicle_Hoverboard::AttachTowCable, InitConstraint with a
+	kinematic stand-in for the towing vehicle, moved to it every tick): a joint from the board's front to a point of
+	the stand-in, its three linear motions limited, softly (spring 30, damper 6), to their distance when made. The
+	board has the game's mass and inertia, in dominance group 16. Holding forward shortens the cable by 6 units a
+	second (300 game units) to nothing.
+	  shrink:	the cable shortened from 6 to nothing, nothing in the way
+	  pull:		the stand-in driven away at 10 a second, the cable kept at 6
+	  slack:	the board let go 2 beyond the cable's length
+	  wall:		the stand-in's point half a unit inside a box (the towing vehicle's hull, as a Goliath's tow points are
+				at its treads), the cable shortened to nothing: where the board comes to rest against the box, and how
+				still. "dyn" makes the box a heavy body of group 15 that the stand-in follows, as the game's vehicle
+-----------------------------------------------------------------------------*/
+
+static void RunTow( const char* Name, int Mode, bool bDynamicWall = false, NxU32 Iterations = 8, NxReal StepLength = 0.018333f )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ), StepLength, 2 );
+	const NxReal Speed = 6.0f;
+	// the towing vehicle's hull, the cable's far end half a unit inside its face (x = 0)
+	NxActor* Wall = NULL;
+	if( Mode == 3 )
+	{
+		NxBoxShapeDesc Box;
+		Box.dimensions.set( 2.0f, 1.0f, 2.0f );
+		NxActorDesc Desc;
+		Desc.shapes.pushBack( &Box );
+		Desc.globalPose.t.set( 2.0f, 0.0f, 0.0f );
+		NxBodyDesc Body;
+		if( bDynamicWall )
+		{
+			Body.mass = 400.0f;
+			Body.massSpaceInertia.set( 500.0f, 700.0f, 500.0f );
+			Body.angularDamping = 0.0f;
+			Body.solverIterationCount = 8;
+			Desc.body = &Body;
+			Desc.density = 0.0f;
+			Desc.dominanceGroup = 15;
+		}
+		Wall = Scene->createActor( Desc );
+	}
+	// the stand-in: a kinematic body without collision at the towing vehicle's place
+	NxActor* Truck;
+	{
+		NxSphereShapeDesc Sphere;
+		Sphere.radius = 1.0f;
+		NxActorDesc Desc;
+		Desc.shapes.pushBack( &Sphere );
+		Desc.flags |= NX_AF_DISABLE_COLLISION;
+		NxBodyDesc Body;
+		Body.flags |= NX_BF_KINEMATIC;
+		Desc.body = &Body;
+		Desc.density = 1.0f;
+		Desc.globalPose.t.set( Mode == 3 ? 2.0f : 0.0f, 0.0f, 0.0f );
+		Truck = Scene->createActor( Desc );
+	}
+	const NxVec3 TruckAnchor = Mode == 3 ? NxVec3( -1.5f, 0.0f, 0.0f ) : NxVec3( 0.0f, 0.0f, 0.0f );
+	// the board: the game's mass and inertia, the cable at its front
+	NxBodyDesc BoardBody;
+	BoardBody.angularDamping = 0.0f;
+	BoardBody.linearDamping = 0.01f;
+	BoardBody.solverIterationCount = Iterations;
+	const NxVec3 BoardAnchor( 0.6f, 0.0f, 0.0f );
+	const NxReal Length = Mode == 2 ? 8.0f : 6.0f;
+	NxActor* Board = MakeBody( Scene, NxVec3( ( Mode == 3 ? 0.5f : 0.0f ) - Length - BoardAnchor.x, 0.0f, 0.0f ), 12.8156f, NxVec3( 6.9861f, 12.3972f, 9.8470f ), &BoardBody,
+		NxVec3( 0.6f, 0.1f, 0.3f ), 16 );
+	NxD6JointDesc Tow;
+	Tow.actor[0] = Board;
+	Tow.actor[1] = Truck;
+	Tow.localAnchor[0] = BoardAnchor;
+	Tow.localAnchor[1] = TruckAnchor;
+	Tow.localAxis[0].set( 1.0f, 0.0f, 0.0f );
+	Tow.localNormal[0].set( 0.0f, 1.0f, 0.0f );
+	Tow.localAxis[1].set( 1.0f, 0.0f, 0.0f );
+	Tow.localNormal[1].set( 0.0f, 1.0f, 0.0f );
+	Tow.xMotion = Tow.yMotion = Tow.zMotion = NX_D6JOINT_MOTION_LIMITED;
+	Tow.twistMotion = Tow.swing1Motion = Tow.swing2Motion = NX_D6JOINT_MOTION_FREE;
+	Tow.linearLimit.value = 6.0f;
+	Tow.linearLimit.spring = 30.0f;
+	Tow.linearLimit.damping = 6.0f;
+	Tow.jointFlags = NX_JF_COLLISION_ENABLED;
+	NxD6Joint* Joint = (NxD6Joint*)Scene->createJoint( Tow );
+	NxReal Limit = 6.0f;
+	NxReal TruckX = Truck->getGlobalPosition().x;
+	for( int s=1; s<=240; s++ )
+	{
+		if( ( Mode == 0 || Mode == 3 ) && s > 10 && Limit > 0.0f )
+		{
+			// (the engine: CurrentTowDistance less the change speed times the frame, SetLinearLimitSize)
+			Limit = NxMath::max( Limit - Speed * StepLength, 0.0f );
+			NxD6JointDesc Desc;
+			Joint->saveToDesc( Desc );
+			Desc.linearLimit.value = Limit;
+			Joint->loadFromDesc( Desc );
+		}
+		if( Mode == 1 && s > 10 )
+		{
+			TruckX += 10.0f * StepLength;
+			NxMat34 Pose = Truck->getGlobalPose();
+			Pose.t.x = TruckX;
+			Truck->moveGlobalPose( Pose );
+		}
+		if( Mode == 3 && bDynamicWall )
+		{
+			// (the stand-in follows the vehicle, as MoveKinActorTransform puts it at the vehicle's place each tick)
+			Truck->moveGlobalPose( Wall->getGlobalPose() );
+		}
+		Step( Scene, StepLength );
+		if( s % 5 == 0 )
+		{
+			const NxVec3 A = Board->getGlobalPose() * BoardAnchor;
+			const NxVec3 B = Truck->getGlobalPose() * TruckAnchor;
+			printf( "tow.%s %d %.4f %.4f %.4f %.4f\n", Name, s, ( A - B ).magnitude(), Board->getLinearVelocity().x, Board->getGlobalPosition().x, Limit );
+			if( Mode == 3 )
+			{
+				// (how far the board's front is inside the box's face, and the box's own place)
+				printf( "tow.%s.inside %d %.4f %.4f %.4f\n", Name, s, Board->getGlobalPosition().x + 0.6f - ( Wall->getGlobalPosition().x - 2.0f ), Wall->getGlobalPosition().x, Board->getLinearVelocity().y );
+			}
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+/*-----------------------------------------------------------------------------
+	A D6 joint's linear limit (probes/limit-linear.cpp): a body held by a joint to the world at the distance its limit
+	allows, hard and soft, started beyond it, moving out from inside it, on a limit of no size, pressed out by a
+	force or hanging under gravity, on one or two limited axes (the others free or locked).
+-----------------------------------------------------------------------------*/
+
+struct FLinLimitCase { const char* Name; NxU32 Iter; NxReal Mass, Spring, Damping, Restitution, Limit, Start, V0, Force; int Axes; NxReal Side; bool bGravity; };
+
+static void RunLinLimit( const FLinLimitCase& C )
+{
+	const NxReal StepLength = 0.018333f;
+	NxScene* Scene = MakeScene( C.bGravity ? NxVec3( 0.0f, -20.8f, 0.0f ) : NxVec3( 0.0f, 0.0f, 0.0f ), StepLength, 2 );
+	NxBodyDesc Body;
+	Body.angularDamping = 0.0f;
+	Body.linearDamping = 0.0f;
+	Body.solverIterationCount = C.Iter;
+	NxActor* Actor = MakeBody( Scene, NxVec3( -C.Start, C.Side, 0.0f ), C.Mass, NxVec3( 1.0f, 1.0f, 1.0f ), &Body, NxVec3( 0.1f, 0.1f, 0.1f ) );
+	NxD6JointDesc D;
+	D.actor[0] = Actor;
+	D.actor[1] = NULL;
+	D.localAxis[0].set( 1.0f, 0.0f, 0.0f );
+	D.localNormal[0].set( 0.0f, 1.0f, 0.0f );
+	D.localAxis[1].set( 1.0f, 0.0f, 0.0f );
+	D.localNormal[1].set( 0.0f, 1.0f, 0.0f );
+	// (Axes: 3 all three limited, 1 x alone with the others free, 2 x and y with z free, 4 x with the others locked)
+	D.xMotion = NX_D6JOINT_MOTION_LIMITED;
+	D.yMotion = C.Axes == 1 ? NX_D6JOINT_MOTION_FREE : C.Axes == 4 ? NX_D6JOINT_MOTION_LOCKED : NX_D6JOINT_MOTION_LIMITED;
+	D.zMotion = ( C.Axes == 1 || C.Axes == 2 ) ? NX_D6JOINT_MOTION_FREE : C.Axes == 4 ? NX_D6JOINT_MOTION_LOCKED : NX_D6JOINT_MOTION_LIMITED;
+	D.swing1Motion = D.swing2Motion = D.twistMotion = NX_D6JOINT_MOTION_FREE;
+	D.linearLimit.value = C.Limit;
+	D.linearLimit.spring = C.Spring;
+	D.linearLimit.damping = C.Damping;
+	D.linearLimit.restitution = C.Restitution;
+	Scene->createJoint( D );
+	Actor->setLinearVelocity( NxVec3( -C.V0, 0.0f, 0.0f ) );
+	for( int s=1; s<=60; s++ )
+	{
+		if( C.Force != 0.0f )
+		{
+			Actor->addForce( NxVec3( -C.Force, 0.0f, 0.0f ) );
+		}
+		Step( Scene, StepLength );
+		if( s <= 20 || s % 5 == 0 )
+		{
+			const NxVec3 P = Actor->getGlobalPosition(), V = Actor->getLinearVelocity();
+			printf( "linlimit.%s %d %.5f %.5f %.5f %.5f %.5f\n", C.Name, s, P.magnitude(), P.x, P.y, V.x, V.y );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseLinLimit()
+{
+	static const FLinLimitCase Cases[] =
+	{
+		//  name				iter	m		k		c		e		limit	start	v0		force	axes	side	gravity
+		{ "soft.beyond",		8,		12.8f,	30,		6,		0,		6,		8,		0,		0,		3,		0,		false },
+		{ "soft.beyond.it1",	1,		12.8f,	30,		6,		0,		6,		8,		0,		0,		3,		0,		false },
+		{ "soft.beyond.light",	8,		1,		30,		6,		0,		6,		8,		0,		0,		3,		0,		false },
+		{ "soft.beyond.stiff",	8,		12.8f,	300,	60,		0,		6,		8,		0,		0,		3,		0,		false },
+		{ "soft.beyond.nodamp",	8,		12.8f,	30,		0,		0,		6,		8,		0,		0,		3,		0,		false },
+		{ "soft.inside.fast",	8,		12.8f,	30,		6,		0,		6,		5,		5,		0,		3,		0,		false },
+		{ "soft.inside.slow",	8,		12.8f,	30,		6,		0,		6,		5.99f,	0.3f,	0,		3,		0,		false },
+		{ "soft.zero",			8,		12.8f,	30,		6,		0,		0,		2,		0,		0,		3,		0,		false },
+		{ "soft.zero.out",		8,		12.8f,	30,		6,		0,		0,		0.0001f, 3,		0,		3,		0,		false },
+		{ "soft.force",			8,		12.8f,	30,		6,		0,		6,		6,		0,		100,	3,		0,		false },
+		{ "soft.hang",			8,		12.8f,	30,		6,		0,		1,		0,		0,		0,		3,		-1,		true },
+		{ "soft.x",				8,		12.8f,	30,		6,		0,		6,		8,		0,		0,		1,		1,		false },
+		{ "soft.xy",			8,		12.8f,	30,		6,		0,		6,		8,		0,		0,		2,		1,		false },
+		{ "soft.xlocked",		8,		12.8f,	30,		6,		0,		6,		8,		0,		0,		4,		0,		false },
+		{ "hard.beyond",		8,		12.8f,	0,		0,		0,		6,		7,		0,		0,		3,		0,		false },
+		{ "hard.inside.fast",	8,		12.8f,	0,		0,		0,		6,		5,		5,		0,		3,		0,		false },
+		{ "hard.inside.slow",	8,		12.8f,	0,		0,		0,		6,		5.99f,	0.3f,	0,		3,		0,		false },
+		{ "hard.bounce",		8,		12.8f,	0,		0,		0.5f,	6,		5,		5,		0,		3,		0,		false },
+		{ "hard.zero",			8,		12.8f,	0,		0,		0,		0,		2,		0,		0,		3,		0,		false },
+		{ "hard.force",			8,		12.8f,	0,		0,		0,		6,		6,		0,		100,	3,		0,		false },
+		{ "hard.hang",			8,		12.8f,	0,		0,		0,		1,		0,		0,		0,		3,		-1,		true },
+		{ "hard.x",				8,		12.8f,	0,		0,		0,		6,		7,		0,		0,		1,		1,		false },
+	};
+	for( unsigned i=0; i<sizeof(Cases)/sizeof(Cases[0]); i++ )
+	{
+		RunLinLimit( Cases[i] );
+	}
+}
+
+static void CaseTow()
+{
+	//		name			mode
+	RunTow( "shrink",		0 );
+	RunTow( "pull",			1 );
+	RunTow( "slack",		2 );
+	RunTow( "wall",			3 );
+	RunTow( "wall.dyn",		3,	true );
+	RunTow( "shrink.it4",	0,	false,	4 );
+	RunTow( "pull.60",		1,	false,	8,	1.0f / 60.0f );
+}
+
 static void CaseRock()
 {
 	//		name				brake	dropped	flags						damper
@@ -5977,6 +6196,8 @@ static const FCase GCases[] =
 	{ "needle",		CaseNeedle },
 	{ "bump",		CaseBump },
 	{ "ride",		CaseRide },
+	{ "tow",		CaseTow },
+	{ "linlimit",	CaseLinLimit },
 	{ "flat",		CaseFlat },
 	{ "inside",		CaseInside },
 	{ "surface",	CaseSurface },

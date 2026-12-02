@@ -3428,3 +3428,29 @@ rises 750 units, comes down 3,500 units away, 313 higher than it stood; the ride
   of reverse: two runs of main differ by up to 490 units at the end (3 to 220 before the reverse); two runs with
   both changes stay within 75 units of one of main's throughout and end 14 and 59 units from it. Contacts with the world and with bodies that
   cannot move are untouched by both changes: every physcall case but the new ones prints what it printed.
+
+## The tow cable: a soft linear limit, and a limit of no size
+
+The owner, on the Goliath: a board that touches it "magnets into the tank and spazzes into it", sometimes dies of
+crushing; at the tow the board "teleports to the attach position" and sits almost inside the tank. The tow is a
+D6 joint from the board's front to a kinematic stand-in for the towing vehicle (moved to the vehicle every tick),
+its three linear motions limited softly (spring 30, damper 6) to their length; holding forward shortens it by 300
+units a second to nothing (`UTHoverBoard.cpp`). A Goliath's tow points are at its treads, inside its hull.
+
+- The layer gave a linear limit with a spring to PhysX 3.4 as its own sprung limit, a force; and a limit of no
+  size it locked. On the 2.7.3 library (`probes/limit-linear.cpp`) the soft linear limit is the angular limits'
+  row (`analysis/physx-layer.md`, "The linear limit of a D6 joint with a spring"), from 0.01 short of the limit,
+  and a limit of no size is no different: the first step of a body 2 beyond a limit of 6 (mass 12.8, 8
+  iterations) leaves it 0.461534 a second towards the limit before the pass after and 0.457245 after, the law's
+  numbers to six digits.
+- physcall `tow` (new: the game's joint, kinematic stand-in, the board's mass and inertia in group 16) before, the
+  Windows library against the layer: the cable shortened to nothing took the board the last 4.46 units within
+  five steps and held it there (2.7.3 still 2.73 away, arriving with its speed, swinging past and settling over
+  three seconds); pulled behind a moving stand-in the board trailed by 6.66 (0.47); against a box of a vehicle's
+  group that holds the stand-in's point half a unit inside its face, the board ended 0.86 to 0.90 inside the box
+  (0.050); against a fixed box it slid along it at 2.4 to 4.1 a second (below 0.07).
+- The layer now runs the soft linear limit as that row (`AddLinearLimitRow`, the pass after in `PostStep`),
+  PhysX's linear axes free; a hard limit stays PhysX 3.4's. physcall after: the free `tow` cases within 0.004 of
+  the library over 240 steps, the board 0.0500 inside the box where 2.7.3 has 0.0499 to 0.0502 (the sideways
+  drift along the face differs by 0.01 to 0.02 a second, the contacts' solver); all 14 soft `linlimit` cases
+  equal to five digits. The 1,872 cases that were there before print byte for byte what they printed.
