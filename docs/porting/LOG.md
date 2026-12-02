@@ -3878,12 +3878,16 @@ Three things made a body's motion depend on what it never touched, and a native 
   the chain, and in the game a Scorpion made 20,000 units above the map, falling alone, moved the player's ragdoll by
   16 units. PhysX 3.4 solves islands together in batches of up to 128 bodies: it balanced the partitions over the
   batch, moving an island's constraints between partitions for what its other islands held, and took an island's
-  bodies in the order its island manager gathered them, which follows what the scene did before. The partitions are no
-  longer balanced and an island's bodies are taken in the order they were made (counted as made, `creationSerial`):
-  the chain is the same in all four, and the ragdoll the same with and without the Scorpion. The batches stay: one
-  island to a batch also makes them independent, but cost 10 to 14 % of the physics step in the deaths and debris
-  scenes and a fifth to a third with 32 islands (a many-island case run natively and in node); unbalanced batches cost
-  1 to 2 % natively and 4 % in node.
+  bodies in the order its island manager gathered them, which follows what the scene did before; and it solved four
+  rows of a partition at once wherever four of one kind stood together, from whichever islands, a row solved four-wide
+  rounding otherwise than one solved alone. The partitions are no longer balanced, an island's bodies are taken in the
+  order they were made (counted as made, `creationSerial`) and a four-wide block holds one island's rows: the chain is
+  the same to the last bit in all four, every step, and the ragdoll the same with and without the Scorpion. The
+  batches stay: one island to a batch also makes them independent, but cost 10 to 14 % of the physics step in the
+  deaths and debris scenes and a fifth to a third with 32 islands (a many-island case run natively and in node);
+  unbalanced batches cost 1 to 2 % natively and 4 % in node; one island to a block costs 8 % natively and 10 % in node
+  with the 32 islands (no four-wide blocks at all: 20 %), and 1 % at most, within the noise, in the deaths, debris
+  and Fury scenes.
 - The game's random numbers. On Windows the trees' SpeedTree runtime draws from and seeds the C library's stream,
   which is the game's (`appRand`); the port had given it its own (above, "The trees and the game's random numbers").
 - Arithmetic. glibc's float functions (`tanf`, `atan2f` ...) and the page's differ in their last bit for some

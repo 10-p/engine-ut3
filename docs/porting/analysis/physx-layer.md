@@ -492,12 +492,16 @@ falling far away, with a stack of five resting far away, with both). The library
 the last bit in all four. PhysX 3.4 solves islands together in batches of 128 bodies; it balanced the partitions
 over the whole batch, moving an island's joints and contacts between partitions for what its other islands held, and
 it took an island's bodies in the order its island manager gathered them, which follows what the scene did before.
-The stack far away moved the chain, and in the game a Scorpion falling 20,000 units above the map moved the player's
-ragdoll by 16 units. The layer's PhysX 3.4 leaves the partitions unbalanced and takes an island's bodies in the order
-they were made (counted as made, `creationSerial`): the chain is the same in all four and the ragdoll the same with
-and without the Scorpion, and the batches of 128 stay (one island to a batch cost a fifth more of the step). How an
-island's bodies are ordered changes how its contacts are solved: physcall's ragdoll cases moved, after they first
-part from 2.7.3 at their contacts, in both directions; which order 2.7.3 solves an island's contacts in is not
+It also solved four rows of a partition at once wherever four of one kind stood together, whichever islands they
+came from, and a row solved four-wide rounds otherwise than one solved alone. The stack far away moved the chain, and
+in the game a Scorpion falling 20,000 units above the map moved the player's ragdoll by 16 units. The layer's PhysX
+3.4 leaves the partitions unbalanced, takes an island's bodies in the order they were made (counted as made,
+`creationSerial`) and fills a four-wide block from one island: the chain is the same to the last bit in all four and
+the ragdoll the same with and without the Scorpion. The batches of 128 stay (one island to a batch cost a fifth more
+of the step); with 32 small islands the shorter blocks cost 8 % of the step natively and 10 % on the page, against
+20 % for no four-wide blocks at all, and 1 % at most, within the noise, in the game's deaths, debris and Fury scenes.
+How an island's bodies are ordered changes how its contacts are solved: physcall's ragdoll cases moved, after they
+first part from 2.7.3 at their contacts, in both directions; which order 2.7.3 solves an island's contacts in is not
 measured.
 
 ## The certificate
@@ -758,7 +762,7 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | Joints counted as made too (`creationSerial`), their order by it | `DyConstraint`, `ScConstraintSim`, `DyDynamics` |
 | A triangle without area left out (below) | `GuPCMContactConvexCommon` |
 | PhysX 2.7's hull grower (below) | `InflationConvexHullLib` |
-| Bodies counted as made (`creationSerial`) and an island's bodies taken in that order; the partitions not balanced over a batch of islands | `PxcRigidBody`, `DyDynamics`, `DyConstraintPartition` |
+| Bodies counted as made (`creationSerial`) and an island's bodies taken in that order; the partitions not balanced over a batch of islands; a four-wide block of rows from one island | `PxcRigidBody`, `DyDynamics`, `DyConstraintPartition` |
 | The float functions (`PxTan`, `PxAtan2`, `PxSin` ...) computed in double and rounded once: the same in every C library, natively as on the page | `PxMath`, `PxUnixIntrinsics`, `PxWindowsIntrinsics` |
 | The SSE reciprocal and square-root estimates (`_mm_rcp_ps`, `_mm_rsqrt_ps`) replaced by exact divides, as WebAssembly computes them: the cloth solver's and the vector library's | `PsUnixSse2InlineAoS`, `PsWindowsInlineAoS`, `LowLevelCloth/sse2` |
 
