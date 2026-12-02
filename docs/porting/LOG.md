@@ -3942,3 +3942,13 @@ Sleep (`probes/sleep-law`, `probes/tow-sleep`), measured on both libraries: a bo
 sleeps; one slowed by damping, a pendulum at any length and swing, two pendulums joined into one island, with the
 energy test and without, fall asleep at the same step on both. The tow board's energy stays under 0.0025 from step
 150 on both and it sleeps at 215 on 2.7.3, 217 on the layer: what differs is the board's motion, not the law.
+
+## A struck corner with friction and restitution, on PhysX 3.4's rows
+
+`probes/kick-strike` with one corner striking the wall, now that the friction rows are PhysX 3.4's again: equal to
+four digits on both libraries at every solver iteration count from 1 to 16, without restitution at any friction,
+and with a restitution of 0.3 up to a friction of 0.5. From 0.6, with restitution, the layer's second friction row
+takes more (at 0.7 the speed along it 0.6475 against 2.7.3's 0.6650, the normal impulse still equal); at 1.0 the
+normal impulse parts too (the speed into the wall 2.7482 against 2.7398). Not found: friction in every position
+pass, friction kept out of the velocity pass, a friction bound of the normal impulse without its bounce (all three
+tried, none equal).

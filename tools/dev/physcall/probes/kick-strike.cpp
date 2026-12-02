@@ -1,7 +1,8 @@
 // physcall kick's box without its settling: made touching the wall (face at z = 0), on the ground or in the air, and
 // given the kick's speed at once; its speed and spin after each of three steps.
 //   argv[1]: friction (0.7); argv[2]: restitution (0.3); argv[3]: 1 on the ground (1); argv[4]: gap to the wall (0)
-//   argv[5], argv[6], argv[7]: the speed (2.976 1.285 3.264); argv[8], argv[9]: the box turned about x, then y (degrees)
+//   argv[5], argv[6], argv[7]: the speed (2.976 1.285 3.264); argv[8], argv[9]: the box turned about x, then y (degrees);
+//   argv[10]: the box's solver iterations
 #define main physcall_main
 #include "../physcall.cpp"
 #undef main
@@ -60,6 +61,10 @@ int main( int argc, char** argv )
 	Body.mass = 0.53f;
 	Body.massSpaceInertia.set( 0.0619f, 0.0619f, 0.115f );
 	Body.angularDamping = 0.0f;
+	if( argc > 10 )
+	{
+		Body.solverIterationCount = atoi( argv[10] );
+	}
 	NxBoxShapeDesc Box;
 	Box.dimensions.set( Radius, Radius, Half );
 	NxActorDesc Desc;
