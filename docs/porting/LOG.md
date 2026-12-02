@@ -3823,3 +3823,19 @@ the cooker's: the input's triangle order does not change it, the way the cells a
 On a plane, a box and a sphere (`probes/clothhit.cpp`) a particle rests half the thickness and 0.0001 off the shape
 (the layer: the whole thickness), and the speed along the shape of a particle that touched it in the step before is
 multiplied by one less the friction (the layer's slows less, by the friction times the push that holds it).
+
+## The certificate after the island laws, the trees' stream and the pass taken out
+
+Against the cached reference records, b9a65ccf and this branch (each island by itself, the joints' and bodies'
+order by when they were made, the trees on the game's stream, the rows' pass after the step out): calls 251 motion
+cases, 4 reports, 215 five times off, on 2,388 cases; now 242, 1, 202 on 2,427, none newly differing
+(`tow.wall.inside` 8 again, `upright.wide.inertia` 1 again). Courses: the Fury on WAR-Torlan 1,327.8 to 1,291.1, the
+Manta there 19.0 to 13.8, the Viper 1.4 to 0.0, the Cicada 1,653.6 to 1,640.7, the Raptor 1,092.2 to 1,104.3; the
+Scorpion's brake on Sandstorm 50.4 to 51.3 (its bound 50.7, no joint in it); the older Manta onto the platforms 321.5
+(322.7), the Darkwalker 151.7 (143.2). Ragdoll: hips 31.9, any body 104.4 (24.4 and 72.9; the layer from itself 14.4
+and 63.6). World: the gibs 99.1, 120.5, 128.2 and 1,029.9 (198.7, 148.4, 150.6, 365.4), the deaths' hips 50.8 and
+any body 113.2 (47.7, 112.4), the Goliath's turret 229.1 (205.2), Carbonfire's props 802.6 and 693.6 (787.3, 702.4).
+With each island by itself alone on b9a65ccf the gib reached 851.1 and the prop 824.5: those numbers were what other
+islands did to them. The ragdoll and the gibs part from the reference before the joints' laws act (the ragdoll at
+its feet on the height field in its first frame, the gibs at their spawn); the floating ragdoll without its contacts
+is 2.7.3's to 1e-4 over 120 steps with the laws (0.18 off without).
