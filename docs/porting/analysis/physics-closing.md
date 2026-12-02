@@ -285,8 +285,9 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     explained.
 - Stage 7 **done** (F1, F2):
   - F1 **passes**: the single calls built for the page (`UT3_BUILD=build-wasm tools/dev/physcall/run.sh`, run
-    under node) pass as the native build's: 62,222 of 62,983 lines bit-equal, the rest last digits of tumbling
-    and slipping cases within the spread.
+    under node) print what the native build prints, every line of the 2,427 cases: PhysX's float functions are
+    computed in double, its reciprocal estimates are exact divides, and physcall's scenes take their angles in
+    double (`docs/porting/LOG.md`, "Islands, one stream, one arithmetic").
   - F2 **measured** (`NXCOMPAT_TIMING=1`: where a step's time goes, every 600 steps). A vehicle match (WAR-Torlan,
     eleven bots): the physics takes 0.29 to 0.58 ms a step (1.05 at its busiest) of the program's 3.6 to 5.9;
     of it PhysX 3.4's solver 0.16 to 0.33 (0.67), the contacts the layer is shown within it 0.001 to 0.005 ms
@@ -327,7 +328,9 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
 - Closing the gaps, joints, ragdolls and cloth (`docs/porting/LOG.md`, "A joint's rows, their order, and the order
   of the joints"): a joint's rows as 2.7.3 makes them (a locked point along its error and its plane space, each
   body about its own anchor, the angular rows first, solved as they are), the joints of an island in 2.7.3's order
-  by when their bodies and they were made, each island solved by itself with its bodies in that order. The `lock`
+  by when their bodies and they were made, each island solved as if alone (the partitions not balanced over a batch,
+  its bodies in the order they were made, a four-wide block from one island), a joint's soft limits PhysX's rows
+  solved with the step's contacts as 2.7.3's soft rows (`Px1DConstraintFlag::eRELAXED`). The `lock`
   cases taken back from beyond a limit and turned about several axes now equal too. B12 stays recorded: the layer's
   rows' pass after the step made with each row as it was made equals `upright.wide.inertia`, but it moved
   `tow.wall.inside` (8 to 29 times what is allowed, its sleep 40 steps early) and the Manta onto the platforms past
@@ -346,10 +349,12 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     edges are made in the order the cooked mesh lists them (`probes/clothcook.cpp` dumps it): with that order the
     law reproduces grids of 2 by 2 to 3 by 3, both ways cut, to 2e-7 over 12 steps, on 2.7.3 for Linux and on the
     retail game's DLLs alike, which cook the same stream. The cooker's order does not follow the input's triangle
-    order and is not yet derived (`NxCookClothMesh`, 0x6a42a in libNxCooking.so). Against a plane, a box or a
-    sphere a particle is kept half the thickness and 0.0001 off the shape (the layer keeps it the whole thickness
-    off), and the speed along the shape of a particle that touched it is multiplied by one less the friction in
-    each step (the layer's slows by the friction times what holds it).
+    order; it follows the vertices' order (the same grid with its vertices given shuffled lists the same edges in
+    another order) and the cut, and is not yet derived (`NxCookClothMesh`, 0x6a42a in libNxCooking.so). No cooked
+    cloth comes with the game: it cooks a flag's cloth from the mesh when it loads (`UnSkeletalTools.cpp`). Against
+    a plane, a box or a sphere a particle is kept half the thickness and 0.0001 off the shape (the layer keeps it
+    the whole thickness off), and the speed along the shape of a particle that touched it is multiplied by one less
+    the friction in each step (the layer's slows by the friction times what holds it).
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

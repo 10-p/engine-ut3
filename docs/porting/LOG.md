@@ -3893,7 +3893,34 @@ Three things made a body's motion depend on what it never touched, and a native 
 - Arithmetic. glibc's float functions (`tanf`, `atan2f` ...) and the page's differ in their last bit for some
   arguments, and x86's `_mm_rcp_ps` and `_mm_rsqrt_ps` are 12-bit estimates where WebAssembly divides: about 190
   physcall cases printed differently natively and on the page, 58 of them beyond physcall's tolerance on b9a65ccf
-  (the joints' swing measure, the cloth solver, a tire's slip angle, physcall's own scenes). PhysX's float functions compute in double and round once, the reciprocals
-  divide exactly, the tire's slip angle goes through `PxAtan2`, and physcall builds its scenes' angles in double: all
-  2,390 cases print the same natively and on the page. The exact divides cost the native cloth solver about 13 %
-  (the cloth cases 23.4 against 26.4 ms); the page divided already.
+  (the joints' swing measure, the cloth solver, a tire's slip angle, physcall's own scenes). PhysX's float functions
+  compute in double and round once, the reciprocals divide exactly, the tire's slip angle goes through `PxAtan2`, and
+  physcall builds its scenes' angles in double: all 2,390 cases print the same natively and on the page. The exact
+  divides cost the native cloth solver about 13 % (the cloth cases 23.4 against 26.4 ms); the page divided already.
+
+## The certificate on the merged tree
+
+Against the cached reference records, b9a65ccf and this branch with the soft limits in the solver and the judging
+ground merged (each island batched as if alone, the trees on the game's stream, one arithmetic): calls 251 motion
+cases, 4 reports, 215 five times off, on 2,388 cases; now 241, 1, 204 on 2,427, none newly differing, and the page's
+physcall prints the native build's every line. Courses: the older Manta onto the platforms 245.4 (322.7), the Cicada
+697.7 (723.1), the Darkwalker 151.7 (143.2), the Nightshade 537.2 (512.0; its bound 512.5), the Scorpion's brake on
+Sandstorm 51.25 (50.43; its bound 50.7). Ragdoll: hips 25.3, any body 82.8 (24.4 and 72.9); nudged 9.4 and 50.4 (7.9
+and 36.6). World: the gibs 252.7, 54.0, 98.9 and 1,077.5 (198.7, 148.4, 150.6, 365.4), the deaths' hips 52.8 and any
+body 116.8 (47.7, 112.4), the Goliath's turret 229.1 (205.2), Carbonfire's props 774.7 and 693.6 (787.3, 702.4).
+
+Where each parts from the reference, on every build: the Scorpion at 3.74 s by 0.01 and 3.81 s by a unit, when its
+driver gets in (the wheels); the Nightshade at 2.09 and 2.20 s; the ragdoll in its first frame (4.11 s), at its feet
+and its cloth chain; the gibs at their spawn (31.20 s); the turret at its spawn (18.33 s) by 1.1 units, from the
+Goliath's landing, which parts at 15.07 s and 15.25 s; Carbonfire's K0 at 3.12 s and 21.41 s (b9a65ccf: 1.54 s and
+3.12 s), its props then meeting each other. What the merged laws move comes after that. The Scorpion, its island in
+blocks of its own (one island to a batch, or to a four-wide block), stops 51.25 from the reference's stop; the 50.43
+came of another island's rows in its blocks, from 6.16 s.
+
+Two things stay open. 2.7.3's cloth: no cooked cloth comes with the game, which cooks a flag's cloth from its mesh
+when it loads (`UnSkeletalTools.cpp`), so the cooker's edge order has to be made. The same grid with its vertices
+given shuffled lists the same edges in another order; the triangles' order, sorts by the vertices' numbers (given or
+cooked), insertion and hash orders, walks of the triangles and of each vertex's fan do not give it, and the cooked
+numbers are not the order the vertices are first met (10 grids of 48 fit). The cloth law waits for it.
+`lock.fixed.mixed.pair` stays once what is allowed in its first step: the linear rows in the joint's frame and the
+linear rows first change nothing.
