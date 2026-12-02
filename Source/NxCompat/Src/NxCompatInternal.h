@@ -413,7 +413,10 @@ public:
 	 * What a row of the wheel acts against: the actor; whether the row moves the wheel's own body (not where that
 	 * dominates the actor); the actor where the row moves it; the actor where its motion in the passes is seen (it
 	 * has rows of its own there: wheels, or what holds it while it is moved); its velocity at the point; the point
-	 * against its centre of mass; what the step's gravity and forces add to it there.
+	 * against its centre of mass; what the step's gravity and forces add to it there. Where the ray met another
+	 * actor than this one, the row acts on this one at the point and along the directions the ray found, taken in
+	 * the frame of what it met and put in this actor's frame (Turn, bTurned; Point): PhysX 2.7 keeps the pair's
+	 * contact in its second actor's frame (probes/wheel-switch). Vel and Gain are in the wheel's frame of things.
 	 */
 	struct FSide
 	{
@@ -423,6 +426,12 @@ public:
 		NpActor*		PushActor;
 		NpActor*		Seen;
 		PxVec3			Vel, Arm, Gain;
+		bool			bTurned;
+		PxQuat			Turn;
+		PxVec3			Point;
+		/** a direction of the wheel's rows as this actor takes it, and a velocity of this actor's as the wheel's rows see it */
+		PxVec3 ToOther( const PxVec3& V ) const { return bTurned ? Turn.rotate(V) : V; }
+		PxVec3 FromOther( const PxVec3& V ) const { return bTurned ? Turn.rotateInv(V) : V; }
 	};
 	/**
 	 * The spring's and the tire's rows act against the owner; the stop at the suspension's end against what the
@@ -430,7 +439,7 @@ public:
 	 * stop on it; physcall wheelrow, pair).
 	 */
 	FSide				RowSide, StopSide;
-	void MakeSide( FSide& Out, NpActor* Other, const PxVec3& Point, NxReal Dt );
+	void MakeSide( FSide& Out, NpActor* Other, const PxVec3& Point, const PxTransform* Turn, NxReal Dt );
 	NpShape*			RowShape;
 	PxReal				RowDistance;
 	/** the skin widths of the wheel and of what it stands on */

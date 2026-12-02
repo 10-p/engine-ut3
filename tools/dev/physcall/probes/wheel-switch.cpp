@@ -3,13 +3,16 @@
 // step: the wheel's body's speed up and along, A's and B's speeds, which shape the wheel stands on.
 //   argv[1] bits: 1 A fixed (no body); 2 B fixed; 4 B made before A; 8 the wheel's body made first; 16 B in group 20
 //   (the wheel's body 15), A 15; 32 the wheel's body slower (1 instead of 3); 64 the wheel's body put back at its
-//   height every step; 128 gravity (the boxes' off, the wheel's body held); 256 both boxes held still every step
+//   height every step; 128 gravity (the boxes' off, the wheel's body held); 256 both boxes held still every step;
+//   512 A and B do not collide; 1024 a third box behind A; 2048 also A's spin and the wheel's contact point
 #include <cstdio>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include "NxPhysics.h"
+#ifdef PHYSCALL_REAL
 #include "PhysXLoader.h"
+#endif
 static NxPhysicsSDK* GSdk;
 
 static NxActor* MakeBox( NxScene* S, float Z0, float Z1, float Top, bool bFixed, float Mass, int Group )
@@ -57,6 +60,8 @@ int main( int argc, char** argv )
 			W = S->createActor( D );
 		}
 	}
+	if( V & 512 ) S->setActorPairFlags( *A, *B, NX_IGNORE_PAIR );
+	if( V & 1024 ) { NxActor* C = MakeBox( S, -4.0f, -2.0f, 0.0f, false, 2.0f, 15 ); (void)C; }
 	const float Speed = ( V & 32 ) ? 1.0f : 3.0f;
 	for( int s=1; s<=24; s++ )
 	{
@@ -78,6 +83,7 @@ int main( int argc, char** argv )
 			if( B->getShapes()[0]->raycast( Ray, 0.7f, NX_RAYCAST_DISTANCE, RH, false ) ) DistB = RH.distance;
 		}
 		NxBounds3 BW, BA; W->getShapes()[1]->getWorldBounds( BW ); A->getShapes()[0]->getWorldBounds( BA );
+		if( V & 2048 ) { const NxVec3 Wa = A->getAngularVelocity(); printf( "   [wA %.4f %.4f %.4f pos %.4f pt %.4f %.4f %.4f]", Wa.x, Wa.y, Wa.z, Hit ? C.contactPosition : 0.0f, C.contactPoint.x, C.contactPoint.y, C.contactPoint.z ); }
 		printf( "%2d z=%.3f wheel vy=%.4f vz=%.4f | A vy=%.4f vz=%.4f | B vy=%.4f vz=%.4f | on %s f=%.2f | ray A %.3f B %.3f | A top %.3f front %.3f wheel low %.3f\n", s, W->getGlobalPosition().z, W->getLinearVelocity().y, W->getLinearVelocity().z,
 			Va.y, Va.z, Vb.y, Vb.z, !Hit ? "-" : &Hit->getActor() == A ? "A" : &Hit->getActor() == B ? "B" : "?", Hit ? C.contactForce : 0.0f, DistA, DistB, BA.max.y, BA.max.z, BW.min.y );
 	}

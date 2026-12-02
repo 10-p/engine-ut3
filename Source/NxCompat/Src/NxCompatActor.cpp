@@ -781,8 +781,7 @@ void NpScene::RemoveActorRefs( NpActor* Actor )
 		{
 			Wheels[i]->bRow = false;
 			Wheels[i]->bTire = false;
-			memset( &Wheels[i]->RowSide, 0, sizeof(Wheels[i]->RowSide) );
-			memset( &Wheels[i]->StopSide, 0, sizeof(Wheels[i]->StopSide) );
+			Wheels[i]->RowSide = Wheels[i]->StopSide = NpWheelShape::FSide();
 		}
 	}
 	for( size_t i=0; i<WheelNear.size(); i++ )

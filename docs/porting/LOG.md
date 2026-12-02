@@ -3698,3 +3698,18 @@ the Leviathan made into a Viper 26.1 for 25.8 (26.2). The world's debris, strand
 props are as they were; the carbonfire record was set a hair under its measured 787.33 and is 787.4 now. The tow
 onto a Goliath ends where it did. The ut3 E2E specs that move bodies (bots' deaths, the Scavenger's ball, a pawn's
 fall and walk) pass on the web build.
+
+## A wheel's rows against PhysX 2.7.3 again: where they act, the tire's load, its last pass, the step after
+
+The owner asked that the physics gaps be closed rather than recorded. Probes that each vary one thing
+(`tools/dev/physcall/probes`, each built against the 2.7.3 library and, where it says so, over the layer too) gave
+these laws; each is in the layer now.
+
+- Where the ray meets another body than the one the wheel's rows belong to (the owner, "A wheel and the body under
+  it" above), 2.7.3 pushes the owner at the point and along the normal the ray found, taken in the frame of what it
+  met and put in the owner's frame: the pair keeps its contact in its second actor's frame. `probes/wheel-switch`
+  (a wheel crossing from one free box A onto another B while A's pair still holds, A and B kept apart): in the step
+  the wheel first stands on B, A was turned the other way on 2.7.3 than the push would turn it where the ray met B
+  (its spin from 0.1767 to 0.1275, the layer to 0.2061), and the wheel's body rose at 0.6714 against the layer's
+  0.4209. With the law 0.6637, A's spin 0.1266. The steps "with no rows" of that probe are the layer's too: the
+  spring has nothing left to push against while A sinks away.
