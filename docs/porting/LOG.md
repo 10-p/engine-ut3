@@ -3015,6 +3015,23 @@ field of view as UT3's are, keeps no `WeaponScale` at all: the blend left the mu
 gun grew. So this engine has no `WeaponScale` either, and the wide-screen placement stays the script's. With
 `-UFRONTLOG` the first player's weapon has engine-uc2's line, `[AutoFOV] weapon viewport=WxH base=B drawFov=D`.
 
+## The link beam off the gun "with foxMod on"
+
+The report: with foxMod the link gun's beam started beside the gun again, although AutoFOV leaves foxMod alone.
+foxMod in the served folder is its viewport client, profile and menus; its Hor+ comes with its mutator only
+(`foxMod.UTMutator_foxSplitScreen`, "Splitscreen / Controller / FOV" in the game's mutator list), which puts
+`foxMod.foxPlayerController` in the match. A match without it (every launcher match: the launcher does not list
+foxMod's mutators; the game's own menus when it is not ticked) has `UTGame.UTPlayerController`, and AutoFOV widens
+that view, as `OwnFovControllers` intends. Before the weapon was widened with the world (above) such a match drew
+the gun at its 60 degrees across the widened view: DM-Deck at the `AFTER` spot (`TELEPORT 1408 1536 -752.8 37052
+0`), link gun's alt fire held, at 1280x720 (106.3 degrees) and 1680x720 (120.5) the beam starts in mid-air beside
+the barrel. With the weapon widened (60 drawn at 75.2 and 90.6) it starts at the muzzle, as at 960x720.
+
+Under the mutator nothing of AutoFOV's is in the picture, with or without the weapon's widening: the view is
+foxMod's (91.3 and 106.6 degrees, its Hor+ of a new profile's 75), and foxMod widens the gun itself
+(`FixWeaponFOV`, on every weapon change: the mesh's `FOV` 60 becomes 75.2 and 90.6, the factor of the world), so
+the beam is on the muzzle and the `[AutoFOV] weapon` line has `drawFov` equal to `base`.
+
 ## The script patches taken out
 
 The owner decided that nothing with UnrealScript in it is merged into this engine (only engine-uc2 changes script):
