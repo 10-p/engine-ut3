@@ -3850,3 +3850,16 @@ plane (`NpOrderContacts`): 0.2233 against 2.7.3's 0.2231. In every pair of primi
 single calls differ; in every pair at all, 58: the order is the box's only against a capsule made before it.
 physcall against 2.7.3: 729 differ, as before; nothing moves but the ragdoll's cases (the sum of their sizes 3,171
 times the allowance before, 2,360 after; the largest 500 before, 119 after).
+
+## Contacts under a wheel: the ground's alone are equal
+
+Two gaps of the wheels part looked like the ground's contact (both found there on the main line):
+- `wheelon.equal.light`: the light slab under the wheel is pressed into the plane to 0.1374 on 2.7.3 and 0.1484 on
+  the layer in step 5. `probes/load-plane`: the same slab on the plane pushed down by a force at its middle or 1.5
+  off it, or with a box dropped on it, is equal to five digits on both libraries every step. What presses the slab
+  in harder on 2.7.3 is the wheel's row, not the plane's contacts.
+- `hover.land.heavy`, the hull's strike: `probes/hover-strike` takes 2.7.3's state the step before (the case run
+  with its wheels on the Linux library) and makes the hull alone in it on both: the strike, its two points, their
+  depths and the speed and spin after are equal to four digits for three steps. With the wheels on, from the same
+  state, the libraries part in the strike's first step (speed up 0.237 and 0.248) and in the next by 0.26 along x.
+  The part beyond the contacts is the wheels' rows solved with them.
