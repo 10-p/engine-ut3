@@ -359,9 +359,9 @@ static void NpCornersOnly( PxContactModifyPair& Pair )
 /**
  * PhysX 2.7 solves the contacts of a body with a plane or a height field in the order they stand on the body's
  * shape (the shape of the actor made later), by x, then z, then y (physcall rubtip: a box let down tipped or sunk
- * turns as on the library only so). A capsule's contacts start at the end its axis points to on a plane, where
- * they lie on the plane, and at the other end on a box (physcall depen: a capsule pushed out of a plane or a box
- * spins as on the library only so, whichever way it lies). PhysX 3.4's order is its generator's: the contacts are
+ * turns as on the library only so). A capsule's contacts start at the end its axis points to on a plane or a
+ * height field, where they lie on the ground, and at the other end on a box (physcall depen: a capsule pushed out
+ * of a plane, a field or a box spins as on the library only so, whichever way it lies). PhysX 3.4's order is its generator's: the contacts are
  * put in that one.
  */
 static void NpOrderContacts( PxContactModifyPair& Pair )
@@ -401,11 +401,11 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 			// (rounded to a hundredth: points of one edge are one in that axis)
 			C.Key[k] = ::floorf( Local[Axes[k]] * 100.0f + 0.5f );
 		}
-		if( bCapsule && bPlane )
+		if( bCapsule && bGround )
 		{
-			// (a capsule's axis is PhysX 3.4's x: on a plane the end it points to first, and the contact on the
-			// plane, not at the bottom of the capsule's sphere: the normal points from the capsule. 2.7's capsule
-			// and plane generator; the game makes no planes, the single calls stand on them)
+			// (a capsule's axis is PhysX 3.4's x: on a plane or a height field the end it points to first, and the
+			// contact on the ground, not at the bottom of the capsule's sphere: the normal points from the capsule.
+			// 2.7's capsule and plane generator, which its height field's follows (physcall depen.capsule.*.field))
 			C.Key[0] = -C.Key[0];
 			if( C.Separation < 0.0f )
 			{

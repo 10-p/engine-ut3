@@ -3776,3 +3776,9 @@ times the allowance, the capsules pushed out with the library's speed (the spin 
 ragdoll on terrain stands on its feet (`ragdoll.fall.LeftAnkle` 93 to 51, `.RightAnkle` 111 to 40, `ragdoll.pushed`
 ankles 125 and 98 to 50 and 34; the ragdoll calls as a whole 11 nearer, 10 further, the falls after the first steps
 being the joints').
+
+The capsules pushed out of the field then spun the other way round (+4.41 where 2.7.3 has -4.41), and a capsule
+half sunk into the field already did with the unified contacts (`depen.capsule.back.0.1.field`, 1,469 times the
+allowance): on a field 2.7.3 solves a capsule's points as on a plane, from the end its axis points to, on the
+ground. With the plane's order and points for the field too: `depen.capsule.*.0.2.field` 4,408 to 83,
+`depen.capsule.back.0.1.field` 1,469 to 11.
