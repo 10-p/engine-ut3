@@ -220,6 +220,12 @@ extern UBOOL GAsyncIOInline;
  */
 extern void appAsyncIOWillRead( const FString& FileName );
 
+/**
+ * Waits for the IO system to fulfil a request, whichever it is: a caller that waits for one of its own asks again
+ * after it. Where the IO system has a thread (not GAsyncIOInline) it is woken as the thread finishes a request.
+ */
+extern void appAsyncIOWaitForRequest();
+
 /** Where a file read during play is, on a platform whose files arrive over a network while the game runs (a page). */
 enum EBackgroundFileState
 {

@@ -1144,6 +1144,27 @@ void FAsyncIOSystemBase::ConstrainBandwidth( INT BytesRead, FLOAT ReadTime )
 /** TRUE when the IO system has no thread: requests are fulfilled by the thread that makes them, as they are made. */
 UBOOL GAsyncIOInline = FALSE;
 
+#if !CONSOLE
+/** Triggered by the IO thread whenever it has fulfilled a request: what a read that waits for one waits on. */
+static FEvent* GAsyncIORequestDone = NULL;
+#endif
+
+/**
+ * Waits for the IO system to fulfil a request, whichever it is (the caller asks again for its own): off consoles on the
+ * event the IO thread triggers, a millisecond at most (another waiter may have taken the trigger), else by sleeping.
+ */
+void appAsyncIOWaitForRequest()
+{
+#if !CONSOLE
+	if( GAsyncIORequestDone )
+	{
+		GAsyncIORequestDone->Wait( 1 );
+		return;
+	}
+#endif
+	appSleep( 0 );
+}
+
 void appAsyncIOWillRead( const FString& FileName )
 {
 	static TArray<FString> FilesSeen;
@@ -1249,6 +1270,9 @@ UBOOL FAsyncIOSystemBase::Init()
 {
 	CriticalSection				= GSynchronizeFactory->CreateCriticalSection();
 	OutstandingRequestsEvent	= GSynchronizeFactory->CreateSynchEvent();
+#if !CONSOLE
+	GAsyncIORequestDone			= GSynchronizeFactory->CreateSynchEvent();
+#endif
 	RequestIndex				= 1;
 	MinPriority					= AIOP_MIN;
 	IsRunning.Increment();
@@ -1318,6 +1342,14 @@ void FAsyncIOSystemBase::Exit()
 	FlushHandles();
 	GSynchronizeFactory->Destroy( CriticalSection );
 	GSynchronizeFactory->Destroy( OutstandingRequestsEvent );
+#if !CONSOLE
+	if( GAsyncIORequestDone )
+	{
+		FEvent* RequestDone = GAsyncIORequestDone;
+		GAsyncIORequestDone = NULL;
+		GSynchronizeFactory->Destroy( RequestDone );
+	}
+#endif
 }
 
 /**
@@ -1415,6 +1447,12 @@ UBOOL FAsyncIOSystemBase::FulfillNextRequest()
 		}
 		// We're done reading for now.
 		BusyReading.Decrement();	
+#if !CONSOLE
+		if( GAsyncIORequestDone )
+		{
+			GAsyncIORequestDone->Trigger();
+		}
+#endif
 	}
 	return bIsReadRequestPending;
 }
@@ -1568,7 +1606,7 @@ void FArchiveAsync::FlushCache()
 #if PS3
 		PS3_SHUTDOWN_IF_EXIT_REQUESTED;
 #endif
-		appSleep(0);
+		appAsyncIOWaitForRequest();
 	}
 
 	// Invalidate any precached data and free memory for current buffer.
@@ -1876,7 +1914,7 @@ void FArchiveAsync::Serialize( void* Data, INT Count )
 			// An inline read is done before Precache returns: the next call finds the data.
 			if( !GAsyncIOInline )
 			{
-				appSleep(0);
+				appAsyncIOWaitForRequest();
 			}
 		}
 
@@ -1898,7 +1936,7 @@ void FArchiveAsync::Serialize( void* Data, INT Count )
 			StartTime	= appSeconds();
 			bIOBlocked	= TRUE;
 		}
-		appSleep(0);
+		appAsyncIOWaitForRequest();
 	}
 
 	// Update stats if we were blocked.
