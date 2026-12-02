@@ -2868,6 +2868,16 @@ public:
 	PxU32 mEndIndex;
 };
 
+// engine-ut3: the island of a rigid-body constraint, from the body that is in one (the world and kinematics are not)
+static PX_FORCE_INLINE PxU32 constraintIsland(const PxSolverConstraintDesc& desc, const PxSolverBodyData* bodyData, const PxU32* islandIds)
+{
+	const PxU32 nodeA = bodyData[desc.bodyADataIndex].nodeIndex;
+	if(nodeA != IG_INVALID_NODE && islandIds[nodeA] != IG_INVALID_ISLAND)
+		return islandIds[nodeA];
+	const PxU32 nodeB = bodyData[desc.bodyBDataIndex].nodeIndex;
+	return nodeB != IG_INVALID_NODE ? islandIds[nodeB] : IG_INVALID_ISLAND;
+}
+
 void PxsSolverCreateFinalizeConstraintsTask::runInternal()
 {
 	ThreadContext& mThreadContext = *mIslandContext.mThreadContext;
@@ -2887,6 +2897,10 @@ void PxsSolverCreateFinalizeConstraintsTask::runInternal()
 
 	const PxU32 maxBatchSize = mEnhancedDeterminism ? 1u : 4u;
 
+	// engine-ut3: a four-wide block holds one island's rows, so an island is batched as it would be alone
+	const PxU32* islandIds = mContext.mAccurateIslandSim->getIslandIds();
+	const PxSolverBodyData* bodyData = mContext.mSolverBodyDataPool.begin();
+
 	PxU32 headersPerPartition = 0;
 	for(PxU32 a = 0; a < descCount;)
 	{
@@ -2903,8 +2917,10 @@ void PxsSolverCreateFinalizeConstraintsTask::runInternal()
 			if(!isArticulationConstraint(desc) && (desc.constraintLengthOver16 == DY_SC_TYPE_RB_CONTACT || 
 				desc.constraintLengthOver16 == DY_SC_TYPE_RB_1D) && currentPartition < maxBatchPartition)
 			{
+				const PxU32 island = constraintIsland(desc, bodyData, islandIds);
 				for(; j < loopMax && desc.constraintLengthOver16 == mThreadContext.orderedContactConstraints[a+j].constraintLengthOver16 && 
-					!isArticulationConstraint(mThreadContext.orderedContactConstraints[a+j]); ++j);
+					!isArticulationConstraint(mThreadContext.orderedContactConstraints[a+j]) &&
+					constraintIsland(mThreadContext.orderedContactConstraints[a+j], bodyData, islandIds) == island; ++j);
 			}
 			header.mStartIndex = a;
 			header.mStride = j;
