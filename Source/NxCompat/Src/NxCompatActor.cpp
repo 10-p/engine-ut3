@@ -487,7 +487,6 @@ NpActor::NpActor( NpScene* InScene )
 ,	SleepLinVel(-1.0f), SleepAngVel(-1.0f), SleepDamping(0.0f), bSleepWanted(false), bSeenAsleep(false)
 ,	FrameForce(0.0f), FrameTorque(0.0f), FrameAccel(0.0f), FrameAngAccel(0.0f), bHasFrameForces(false)
 ,	KinTarget(PxIdentity), bHasKinTarget(false)
-,	WheelLinVel(0.0f), WheelAngVel(0.0f), bWheelNear(false), NumHullPatches(0), HullRubPass(0)
 ,	Serial(InScene ? InScene->NumActorsMade : 0)
 {
 }

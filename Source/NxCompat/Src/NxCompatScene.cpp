@@ -452,78 +452,6 @@ void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 		NpCornersOnly( Pairs[i] );
 		NpOrderContacts( Pairs[i] );
 	}
-	// What the hull of a body with wheels touches, or of a body wheels' rows move, for those rows in the next step.
-	for( PxU32 i=0; i<Count; i++ )
-	{
-		PxContactModifyPair& Pair = Pairs[i];
-		const NpShape* Shapes[2] = { (const NpShape*)Pair.shape[0]->userData, (const NpShape*)Pair.shape[1]->userData };
-		if( !Shapes[0] || !Shapes[1] )
-		{
-			continue;
-		}
-		const PxReal Rest = Pair.shape[0]->getRestOffset() + Pair.shape[1]->getRestOffset();
-		for( int Side=0; Side<2; Side++ )
-		{
-			NpActor* Actor = Shapes[Side]->Actor;
-			NpActor* Other = Shapes[1 - Side]->Actor;
-			if( (!Actor->Wheels.size() && !Actor->bWheelNear) || !Actor->CanMove() || Actor->HullContacts.size() >= 64 )
-			{
-				continue;
-			}
-			// Between two moving bodies the pair's dominance decides whom a contact moves: a lower group pushes a higher
-			// one and is not pushed back (a hoverboard is 16 to a vehicle's 15). A body the contact does not move has no
-			// row of it, and where the other yields a push is shared by the two (physcall bump: a board driven into a
-			// parked car does not move it on PhysX 2.7; as an immovable wall it sent the car back through its tires).
-			bool bOtherYields = false;
-			if( Other->CanMove() )
-			{
-				const PxDominanceGroupPair Dominance = Px->getDominanceGroupPair( Actor->Px->getDominanceGroup(), Other->Px->getDominanceGroup() );
-				if( Dominance.dominance0 == 0 )
-				{
-					continue;
-				}
-				bOtherYields = Dominance.dominance1 != 0;
-			}
-			PxReal OtherInvMass = 0.0f;
-			PxMat33 OtherInvInertia( PxZero );
-			PxVec3 OtherCom( 0.0f );
-			if( bOtherYields )
-			{
-				const PxTransform OtherComPose = Other->Dyn->getGlobalPose() * Other->Dyn->getCMassLocalPose();
-				const PxMat33 Turn( OtherComPose.q );
-				OtherInvMass = Other->Dyn->getInvMass();
-				OtherInvInertia = Turn * PxMat33::createDiagonal( Other->Dyn->getMassSpaceInvInertiaTensor() ) * Turn.getTranspose();
-				OtherCom = OtherComPose.p;
-			}
-			const PxTransform Pose = Actor->Px->getGlobalPose();
-			for( PxU32 c=0; c<Pair.contacts.size(); c++ )
-			{
-				NpActor::FHullContact Contact;
-				const PxVec3 Point = Pair.contacts.getPoint(c);
-				Contact.Local = Pose.transformInv( Point );
-				Contact.ShapeLocal = Pair.transform[Side].transformInv( Point );
-				// (PhysX 3.4's normal points from the second shape to the first)
-				Contact.Normal = Side == 0 ? Pair.contacts.getNormal(c) : -Pair.contacts.getNormal(c);
-				// (a patch: the points of one pair of shapes that share a normal)
-				if( c == 0 || Contact.Normal.dot( Actor->HullContacts.back().Normal ) < 0.999f )
-				{
-					Actor->NumHullPatches++;
-				}
-				Contact.Patch = Actor->NumHullPatches;
-				Contact.bAnchor = false;
-				Contact.Gap = Pair.contacts.getSeparation(c) - Rest;
-				Contact.OtherVel = Other->Dyn ? PxRigidBodyExt::getVelocityAtPos( *Other->Dyn, Point ) : PxVec3(0.0f);
-				Contact.Point = Point;
-				Contact.Response = Contact.Allowed = Contact.Gravity = Contact.Impulse = 0.0f;
-				Contact.Friction = Pair.contacts.getDynamicFriction(c);
-				Contact.Other = bOtherYields ? Other : 0;
-				Contact.OtherInvMass = OtherInvMass;
-				Contact.OtherInvInertia = OtherInvInertia;
-				Contact.OtherArm = Point - OtherCom;
-				Actor->HullContacts.push_back( Contact );
-			}
-		}
-	}
 	// NXCOMPAT_NANCHECK: the deep contacts of bodies with wheels, with what they touch (the first few dozen)
 	static const bool bWatchContacts = getenv("NXCOMPAT_NANCHECK") != 0;
 	static int NumDeepReported = 0;
@@ -1084,7 +1012,7 @@ static bool NpFinite( const PxVec3& V )
 struct NpTrail
 {
 	enum { NUM = 96 };
-	struct FEntry { const char* Stage; PxU32 Step; PxVec3 Pos, Lin, Ang, Force, Wheel; };
+	struct FEntry { const char* Stage; PxU32 Step; PxVec3 Pos, Lin, Ang, Force; };
 	FEntry Entries[NUM];
 	PxU32 Count;
 	NpTrail() : Count(0) {}
@@ -1164,7 +1092,6 @@ void NpScene::CheckFinite( const char* Stage )
 			Entry.Lin = Lin;
 			Entry.Ang = Ang;
 			Entry.Force = Actor->FrameForce;
-			Entry.Wheel = Actor->WheelLinVel;
 		}
 		const char* What =
 			!NpFinite(Pose.p) ? "its place" :
@@ -1175,7 +1102,6 @@ void NpScene::CheckFinite( const char* Stage )
 			!NpFinite(Actor->FrameTorque) ? "the frame's torque" :
 			!NpFinite(Actor->FrameAccel) ? "the frame's acceleration" :
 			!NpFinite(Actor->FrameAngAccel) ? "the frame's angular acceleration" :
-			!NpFinite(Actor->WheelLinVel) || !NpFinite(Actor->WheelAngVel) ? "its wheels' push" :
 			(Actor->bHasKinTarget && !NpFinite(Actor->KinTarget.p)) ? "its kinematic target" :
 			(!Actor->IsKinematic() && Lin.magnitude() > MaxSpeed) ? "its speed (over the limit asked for)" : 0;
 		if( What && Reported.find(Actor) == Reported.end() )
@@ -1202,9 +1128,9 @@ void NpScene::CheckFinite( const char* Stage )
 				for( PxU32 Index=First; Index<Trail.Count; Index++ )
 				{
 					const NpTrail::FEntry& E = Trail.Entries[Index % NpTrail::NUM];
-					fprintf( stderr, "NxCompat trail: step %u %-28s place %.2f %.2f %.2f  vel %.3f %.3f %.3f  ang %.3f %.3f %.3f  force %.1f %.1f %.1f  wheels %.3f %.3f %.3f\n",
+					fprintf( stderr, "NxCompat trail: step %u %-28s place %.2f %.2f %.2f  vel %.3f %.3f %.3f  ang %.3f %.3f %.3f  force %.1f %.1f %.1f\n",
 						(unsigned)E.Step, E.Stage, E.Pos.x, E.Pos.y, E.Pos.z, E.Lin.x, E.Lin.y, E.Lin.z, E.Ang.x, E.Ang.y, E.Ang.z,
-						E.Force.x, E.Force.y, E.Force.z, E.Wheel.x, E.Wheel.y, E.Wheel.z );
+						E.Force.x, E.Force.y, E.Force.z );
 				}
 			}
 		}

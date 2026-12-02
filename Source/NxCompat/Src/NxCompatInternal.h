@@ -212,50 +212,8 @@ public:
 	PxTransform			KinTarget;
 	bool				bHasKinTarget;
 	std::vector<NpWheelShape*> Wheels;
-	/**
-	 * What the body's own shapes touched in the scene's last step (a body with wheels only): where on the body,
-	 * the push's direction, how far from resting depth, the other thing's speed there. The wheels' rows of the
-	 * next step are solved with these as rows beside them, as PhysX 2.7 solves a body's contacts and wheels in one.
-	 */
-	struct FHullContact
-	{
-		PxVec3	Local, Normal, OtherVel, Point;
-		PxReal	Gap, Response, Allowed, Gravity, Impulse;
-		/** the other body where the contact moves it too (its inverse mass, its inverse inertia in the world, the point from its centre of mass); 0 where it does not move */
-		NpActor* Other;
-		PxReal	OtherInvMass;
-		PxMat33	OtherInvInertia;
-		PxVec3	OtherArm;
-		/** what a push along the normal and along the surface changes of the other body's velocity there */
-		PxReal	OtherResponse, OtherAlongResponse[2];
-		/** the other body where its rows are in the passes too: both bodies' rows see the contact move it; what the step's forces add to it there */
-		NpActor* OtherSeen;
-		PxVec3	OtherGain;
-		/** where it is on the body's own shape, which patch of contacts it is of (one pair of shapes, one normal), whether the patch rubs here */
-		PxVec3	ShapeLocal;
-		PxU32	Patch;
-		bool	bAnchor;
-		/** how it rubs: the friction, two directions along the surface, and for each what a push changes, what the step's forces add and what was given */
-		PxReal	Friction;
-		PxVec3	Along[2];
-		PxReal	AlongResponse[2], AlongGravity[2], AlongImpulse[2];
-		/** the point against the body's centre of mass, and what a unit push along the surface changes of the body's velocities, before the step */
-		PxVec3	Arm, AlongLin[2], AlongAng[2];
-	};
-	std::vector<FHullContact> HullContacts, HullRows;
-	PxU32				NumHullPatches;
 	/** the order the scene made its actors in: PhysX 2.7 names the one made first as a contact pair's first actor */
 	NxU32				Serial;
-	/** the pass of the wheels' rows in which the hull's rubbing is seen: the body's last */
-	PxU32				HullRubPass;
-	/** what the wheels stepped so far in this step have changed of the body's velocities: the next wheel counts it in */
-	PxVec3				WheelLinVel, WheelAngVel;
-	/**
-	 * A wheel's rows move the body in this step, or a body with wheels is near it: what it touches is gathered for
-	 * the next step, where the rows that move it are solved beside what holds it, as for a body with wheels (a body
-	 * on the ground is held by the ground while a wheel pushes it, as in PhysX 2.7's one solver).
-	 */
-	bool				bWheelNear;
 
 	NpActor( NpScene* InScene );
 	~NpActor();
@@ -614,10 +572,6 @@ public:
 	void ClothsAfterStep();
 	void ClothsEndFrame();
 	std::vector<NpWheelShape*> Wheels;
-	/** the bodies that have wheels and the bodies wheels' rows move, each once, for the step being made */
-	std::vector<NpActor*> WheelActors;
-	/** the bodies wheels' rows move in this step and those near a body with wheels (NpActor::bWheelNear) */
-	std::vector<NpActor*> WheelNear;
 	/** the wheels' rows of the bodies with wheels, for PhysX 3.4's solver */
 	std::vector<NpWheelRows*> WheelRowSets;
 	std::vector<NpActor*>	ForceActors;

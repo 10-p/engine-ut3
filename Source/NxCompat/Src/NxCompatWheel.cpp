@@ -970,36 +970,4 @@ void NpScene::WheelsForget( NpActor* Actor )
 			Wheels[i]->RowSide = Wheels[i]->StopSide = NpWheelShape::FSide();
 		}
 	}
-	for( size_t i=0; i<WheelNear.size(); i++ )
-	{
-		if( WheelNear[i] == Actor )
-		{
-			WheelNear.erase( WheelNear.begin() + i );
-			break;
-		}
-	}
-	// (the contacts other bodies keep for the wheels' rows name it no more)
-	for( size_t i=0; i<Actors.size(); i++ )
-	{
-		NpActor* Other = Np(Actors[i]);
-		if( Other == Actor || (!Other->Wheels.size() && !Other->bWheelNear && Other->HullContacts.empty() && Other->HullRows.empty()) )
-		{
-			continue;
-		}
-		for( int List=0; List<2; List++ )
-		{
-			std::vector<NpActor::FHullContact>& Contacts = List ? Other->HullRows : Other->HullContacts;
-			for( size_t c=0; c<Contacts.size(); c++ )
-			{
-				if( Contacts[c].Other == Actor )
-				{
-					Contacts[c].Other = 0;
-				}
-				if( Contacts[c].OtherSeen == Actor )
-				{
-					Contacts[c].OtherSeen = 0;
-				}
-			}
-		}
-	}
 }
