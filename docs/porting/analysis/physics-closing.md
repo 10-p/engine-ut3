@@ -332,19 +332,22 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   has its place from the wheel's first step on the ground, a point of what it stands on, and the offset is where the
   ray meets less that point, in the ground's plane; the step after the ray last met something, the rows are made
   once more from that contact as it was; a hull's rubbing has a pass after the tires' once the positions have
-  moved. physcall against the Windows library: 759 of 2,388 cases differed, 562 now (`wheelrow` 120 to 30, `tire`
-  65 to 16, `hover` 59 to 10, `heavy` 18 to 13, `steep` 6 to 4, `ride` 6 to 3); 205 cases became equal, 8 that were
-  equal differ by a little (skids standing, a wheel aside of a box's middle, a strong tire's slip at rest), and the
-  belly on driven soft tires (`skid.belly.soft.rough`) is past B8's bound (456 and 468 times what is allowed for
-  427).
+  moved; the passes after the positions move push along the rows as they stood before the step. physcall against
+  the Windows library: 759 of 2,388 cases differed, 532 now (`wheelrow` 120 to 8, `tire` 65 to 13, `hover` 59 to
+  10, `heavy` 18 to 13, `steep` 6 to 4, `ride` 6 to 3); 229 cases became equal, 2 that were equal differ by a
+  little (`bump.under.fast`, `skid.clamped.rough.few.rest`), and the belly on driven soft tires
+  (`skid.belly.soft.rough`) is past B8's bound (457 and 468 times what is allowed for 427).
   The courses against references made again with the reference build (WorkUT3's records of the fliers, the
   Darkwalker and the short Manta course were stale: the new ones lie 80 to 1,640 units from them, the others are
   equal to them), on `b9a65ccf` and on these laws: the Manta's short course and the hoverboard pass on both (their
-  records, B11 and E1, are struck); nearer on the laws: the Scorpion 50.4 to 39.6, the Leviathan's short course 64.0
-  to 29.7 (it fails on both), the Darkwalker onto the platforms 143 to 80, the hoverboard 67 to 63, the Paladin on
-  the plain 17 to 9.6; past their records on the laws: the Stealthbender 21.9 to 22.9 and 64.2 to 71.0 (C1), the
-  Manta onto a platform 323 to 531 and the Nightshade 512 to 521 (C8). The Fury on the plain fails on both (82.3),
-  unrecorded. The ragdoll and the world parts are unchanged by the wheels (no wheel in them).
+  records, B11 and E1, are struck); the Leviathan's short course passes on the laws (64.0 to 4.7). The Hellbender
+  and the Stealthbender part from the reference by 9.7 units in the 103rd frame on both binaries alike, and what
+  follows from that parts otherwise on every commit of the laws, nearer and further by turns (the Stealthbender's
+  short course 21.9 on `b9a65ccf`, 22.9, 22.9, 43.6, 22.9, 43.6 on the commits; the Manta onto a platform 323, 243,
+  235, 240, 531, 310): past their records now are the Hellbender's (95.8 for 46.6) and the Stealthbender's short
+  courses (43.6 for 21.9), the Stealthbender on the plain (71.0 for 64.3) and the Nightshade onto the platforms
+  (521 for 512.5). The Fury on the plain fails on both (82.3), unrecorded: it parts at the 88th frame by 1.05 on both.
+  The ragdoll and the world parts move between binaries though no wheel is in them (not counted here).
 
 ## A. The instruments (wrong here, everything after is in doubt)
 
