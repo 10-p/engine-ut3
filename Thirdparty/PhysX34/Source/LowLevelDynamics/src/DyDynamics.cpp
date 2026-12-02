@@ -1086,6 +1086,10 @@ public:
 
 		const IG::IslandSim& islandSim = mIslandManager.getAccurateIslandSim();
 
+		// engine-ut3: PhysX 2.7 solves the joints of an island one after another, taking its bodies in the order they were
+		// made and each body's joints the newest first, a joint where it is first met: they are sorted by the first made
+		// of their moving bodies, then the newest first (the partitions keep that order, DyConstraintPartition.cpp).
+		Ps::Array<PxU64> jointOrder;
 		for(PxU32 i = 0; i < nbIslands; ++i)
 		{
 			const IG::Island& island = islandSim.getIsland(islandIds[i]);
@@ -1101,6 +1105,9 @@ public:
 				mContext.setDescFromIndices(desc, edgeId, mIslandManager, mBodyRemapTable, mSolverBodyOffset);
 				desc.constraint = reinterpret_cast<PxU8*>(constraint);
 				desc.constraintLengthOver16 = DY_SC_TYPE_RB_1D;
+				const IG::NodeIndex node1 = islandSim.getNodeIndex1(edgeId), node2 = islandSim.getNodeIndex2(edgeId);
+				const PxU32 rank1 = node1.isStaticBody() ? 0xffffffff : node1.index(), rank2 = node2.isStaticBody() ? 0xffffffff : node2.index();
+				jointOrder.pushBack((PxU64(PxMin(rank1, rank2)) << 32) | PxU64(0xffffffff - constraint->index));
 				contactDescPtr++;
 				edgeId = edge.mNextIslandEdge;
 			}
@@ -1108,7 +1115,25 @@ public:
 		}
 
 #if 1
-		Ps::sort(mThreadContext.mContactDescPtr, PxU32(contactDescPtr - mThreadContext.mContactDescPtr), ConstraintLess());
+		{
+			const PxU32 numJoints = PxU32(contactDescPtr - mThreadContext.mContactDescPtr);
+			Ps::Array<PxU32> sortedJoints(numJoints);
+			for(PxU32 j = 0; j < numJoints; j++)
+				sortedJoints[j] = j;
+			struct JointOrderLess
+			{
+				const PxU64* keys;
+				JointOrderLess(const PxU64* k) : keys(k) {}
+				bool operator()(const PxU32 left, const PxU32 right) const { return keys[left] < keys[right]; }
+			};
+			if(numJoints > 1)
+				Ps::sort(sortedJoints.begin(), numJoints, JointOrderLess(jointOrder.begin()));
+			Ps::Array<PxSolverConstraintDesc> joints(numJoints);
+			for(PxU32 j = 0; j < numJoints; j++)
+				joints[j] = mThreadContext.mContactDescPtr[sortedJoints[j]];
+			for(PxU32 j = 0; j < numJoints; j++)
+				mThreadContext.mContactDescPtr[j] = joints[j];
+		}
 #endif
 
 

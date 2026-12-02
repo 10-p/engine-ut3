@@ -27,6 +27,7 @@
 
 #include "DyConstraintPartition.h"
 #include "DyArticulationUtils.h"
+#include "DySolverConstraintTypes.h"
 
 #define INTERLEAVE_SELF_CONSTRAINTS 1
 
@@ -204,6 +205,19 @@ public:
 
 };
 
+// engine-ut3: a joint goes after every partition either of its bodies has used, so that the joints are solved in the order
+// they are given (PhysX 2.7's, DyDynamics.cpp); anything else goes to the first partition both bodies leave free.
+PX_FORCE_INLINE PxU32 partitionFor(const PxSolverConstraintDesc& desc, const PxU32 partitionsA, const PxU32 partitionsB)
+{
+	if(desc.constraintLengthOver16 == DY_SC_TYPE_RB_1D)
+	{
+		const PxU32 used = partitionsA | partitionsB;
+		return used == 0 ? 0 : (used & 0x80000000) ? MAX_NUM_PARTITIONS : Ps::highestSetBit(used) + 1;
+	}
+	const PxU32 combinedMask = (~partitionsA & ~partitionsB);
+	return combinedMask == 0 ? MAX_NUM_PARTITIONS : Ps::lowestSetBit(combinedMask);
+}
+
 template <typename Classification>
 void classifyConstraintDesc(const PxSolverConstraintDesc* PX_RESTRICT descs, const PxU32 numConstraints, Classification& classification, 
 							Ps::Array<PxU32>& numConstraintsPerPartition, PxSolverConstraintDesc* PX_RESTRICT eaTempConstraintDescriptors)
@@ -237,8 +251,7 @@ void classifyConstraintDesc(const PxSolverConstraintDesc* PX_RESTRICT descs, con
 			
 			PxU32 availablePartition;
 			{
-				const PxU32 combinedMask = (~partitionsA & ~partitionsB);
-				availablePartition = combinedMask == 0 ? MAX_NUM_PARTITIONS : Ps::lowestSetBit(combinedMask);
+				availablePartition = partitionFor(*_desc, partitionsA, partitionsB);
 				if(availablePartition == MAX_NUM_PARTITIONS)
 				{
 					eaTempConstraintDescriptors[numUnpartitionedConstraints++] = *_desc;
@@ -351,8 +364,7 @@ void writeConstraintDesc(const PxSolverConstraintDesc* PX_RESTRICT descs, const 
 			
 			PxU32 availablePartition;
 			{
-				const PxU32 combinedMask = (~partitionsA & ~partitionsB);
-				availablePartition = combinedMask == 0 ? MAX_NUM_PARTITIONS : Ps::lowestSetBit(combinedMask);
+				availablePartition = partitionFor(*_desc, partitionsA, partitionsB);
 				if(availablePartition == MAX_NUM_PARTITIONS)
 				{
 					eaTempConstraintDescriptors[numUnpartitionedConstraints++] = *_desc;
@@ -496,7 +508,8 @@ PxU32 normalizePartitions(Ps::Array<PxU32>& accumulatedConstraintsPerPartition, 
 
 				classification.classifyConstraint(desc, indexA, indexB, activeA, activeB);
 
-				bool canAdd = true;
+				// engine-ut3: a joint stays where its order put it (partitionFor)
+				bool canAdd = desc.constraintLengthOver16 != DY_SC_TYPE_RB_1D;
 
 				if(activeA && (bitField[PxU32(indexA)/32] & (getBit(indexA & 31))))
 					canAdd = false;

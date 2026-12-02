@@ -31,7 +31,7 @@ by call, next section):
 - Joints: drives, soft limits (angular and linear) and the slerp drive are rows as the library's; dominance acts
   on joints too. A joint's rows are made and ordered as the library's and solved as they are (a locked point along
   its error, each body about its own anchor, the angular rows before the linear ones, none made independent of
-  the others).
+  the others); the joints of an island are solved in the library's order.
 - Cooking: PhysX 2.7's hull grower (`InflationConvexHullLib`, below); points without volume along an axis make a
   box as 2.7's cleaner does; thin points are cooked as they are.
 - The order contacts come out of a pair: the ground's along x, z, then y; a capsule's from the end its axis
@@ -322,6 +322,15 @@ in two axes: a third of the error taken back in the step, the anchors still clos
   limits last.
 A joint with all six axes locked is still solved otherwise than 2.7.3 (`probes/joint-rows.cpp`, `gen.lockang`;
 physcall `lock.fixed.mixed.pair`, at the tolerance).
+
+**The order of the joints** (`probes/joint-order.cpp`, physcall `jointorder`: a chain of four bodies on three point
+joints, the bodies and the joints made in different orders). The library takes an island's bodies in the order
+they were made and, for each, its joints the newest first, solving a joint where it is first met; PhysX 3.4 sorted
+them newest first over the island and put them into partitions by the first one both bodies leave free, which
+reorders a chain. The layer's PhysX 3.4 sorts them so (the first made of a joint's moving bodies, then the newest
+first: the island manager's node of a body, the constraint's index) and gives each the partition after the last
+either body has used, so that the order holds ("Changes inside the library"). Not measured: the order after bodies
+or joints have been released (PhysX 3.4 reuses their slots, the last released first).
 
 This is the joint that keeps a vehicle upright (`RB_StayUprightSetup`: both swings limited to 5 degrees with a
 spring of 450 and a damper of 20 on the Manta): before, a vehicle tilted freely to the limit and met a weak
@@ -718,6 +727,7 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | A joint's hard rows take back 0.7 of their error in a step, and a hard limit lets a body approach it at that share of its gap; a spring row all of its error | `DyConstraintSetup`, `DyConstraintSetupBlock`, `DySolverConstraint1D` |
 | A D6 joint's hard angular limits as 2.7's: measured in the tangent of a quarter of the angle from 0.025 before the limit; both swings a cone of `1 / (cos^2 / first + sin^2 / second)`; one swing alone the angle about its axis | `ExtD6JointSolverPrep` |
 | A locked point's rows along its error and its plane space, each body turned about its own anchor, a joint's linear rows after its limits | `ExtConstraintHelper` |
+| An island's joints in 2.7's order (its bodies in the order made, each body's joints the newest first), kept by the partitions | `DyDynamics`, `DyConstraintPartition` |
 | A triangle without area left out (below) | `GuPCMContactConvexCommon` |
 | PhysX 2.7's hull grower (below) | `InflationConvexHullLib` |
 

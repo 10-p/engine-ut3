@@ -5091,6 +5091,71 @@ static void CaseJointRow()
 	}
 }
 
+/*-----------------------------------------------------------------------------
+	The order a library solves the joints of an island in (probes/joint-order.cpp): four bodies on a chain of three
+	point joints, each moved off its joints, no gravity, one solver iteration; the bodies made in one order, the joints
+	in another. Each body's place, speed and spin each step.
+-----------------------------------------------------------------------------*/
+
+static void RunJointOrder( const char* Name, const char* Bodies, const char* Joints )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ), 0.018333f, 2 );
+	NxBodyDesc Body;
+	Body.solverIterationCount = 1;
+	Body.angularDamping = 0.0f;
+	Body.linearDamping = 0.0f;
+	// a chain S-P-R-Q along y; Bodies names the order they are made in (0 P, 1 Q, 2 R, 3 S), Joints the order the joints
+	// S-P (0), P-R (1) and R-Q (2) are
+	static const NxReal Y[4] = { 0.5f, 1.5f, 1.0f, 0.0f }, Mass[4] = { 1.0f, 0.5f, 0.2f, 0.3f };
+	static const NxVec3 Inertia[4] = { NxVec3( 0.02f, 0.03f, 0.04f ), NxVec3( 0.01f, 0.02f, 0.015f ), NxVec3( 0.005f, 0.004f, 0.006f ), NxVec3( 0.006f, 0.005f, 0.004f ) };
+	NxActor* Made[4];
+	for( int k=0; k<4; k++ )
+	{
+		const int b = Bodies[k] - '0';
+		Made[b] = MakeBody( Scene, NxVec3( 0.0f, Y[b], 0.0f ), Mass[b], Inertia[b], &Body, NxVec3( 0.1f, 0.1f, 0.1f ) );
+	}
+	static const int Ends[3][2] = { { 3, 0 }, { 0, 2 }, { 2, 1 } };
+	for( int k=0; k<3; k++ )
+	{
+		const int j = Joints[k] - '0';
+		NxD6JointDesc D;
+		D.actor[0] = Made[Ends[j][0]];
+		D.actor[1] = Made[Ends[j][1]];
+		D.setGlobalAnchor( NxVec3( 0.0f, 0.25f + 0.5f * (NxReal)j, 0.0f ) );
+		D.setGlobalAxis( NxVec3( 0.0f, 1.0f, 0.0f ) );
+		D.xMotion = D.yMotion = D.zMotion = NX_D6JOINT_MOTION_LOCKED;
+		D.swing1Motion = D.swing2Motion = D.twistMotion = NX_D6JOINT_MOTION_FREE;
+		Scene->createJoint( D );
+	}
+	Made[3]->setGlobalPosition( NxVec3( 0.01f, -0.02f, 0.005f ) );
+	Made[2]->setGlobalPosition( NxVec3( -0.012f, 1.015f, 0.007f ) );
+	Made[1]->setGlobalPosition( NxVec3( 0.008f, 1.49f, -0.006f ) );
+	for( int s=1; s<=3; s++ )
+	{
+		Step( Scene, 0.018333f );
+		for( int b=0; b<4; b++ )
+		{
+			printf( "jointorder.%s.%c %d", Name, "PQRS"[b], s );
+			PrintVec( Made[b]->getGlobalPosition() );
+			PrintVec( Made[b]->getLinearVelocity() );
+			PrintVec( Made[b]->getAngularVelocity() );
+			printf( "\n" );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseJointOrder()
+{
+	//				name				bodies made		joints made
+	RunJointOrder( "made",				"0123",			"012" );
+	RunJointOrder( "joints.reversed",	"0123",			"210" );
+	RunJointOrder( "middle.first",		"0123",			"102" );
+	RunJointOrder( "ends.first",		"3102",			"012" );
+	RunJointOrder( "bodies.mixed",		"2031",			"012" );
+	RunJointOrder( "bodies.other",		"1302",			"210" );
+}
+
 static void CaseRagdoll()
 {
 	//			name				every body's velocity			ground: 0 height field, 1 plane, 2 mesh
@@ -7244,6 +7309,7 @@ static const FCase GCases[] =
 	{ "ragdoll",	CaseRagdoll },
 	{ "lock",		CaseLock },
 	{ "jointrow",	CaseJointRow },
+	{ "jointorder",	CaseJointOrder },
 	{ "pair",		CasePair },
 	{ "wheelon",	CaseWheelOn },
 	{ "wheelrow",	CaseWheelRow },
