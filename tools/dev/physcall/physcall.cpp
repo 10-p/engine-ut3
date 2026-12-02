@@ -48,9 +48,8 @@ static FOutput GOutput;
 static const NxReal GNudge = getenv( "PHYSCALL_NUDGE" ) ? (NxReal)atof( getenv( "PHYSCALL_NUDGE" ) ) : 0.0f;
 
 /**
- * PHYSCALL_SHIFT=<n>: a ragdoll's bodies are made n further along x. Run on the library, it is the reference started
- * a tenth of a unit away, as the game's scripts are for the certificate's ragdoll (0.002 here, a tenth of a game unit):
- * how far a ragdoll's fall strays on the library itself, which compare.py then allows the ragdoll's cases.
+ * PHYSCALL_SHIFT=<n>: a ragdoll's bodies are made n further along x (0.002: a tenth of a game unit), to see how far a
+ * ragdoll's fall strays on the library itself. A probe: no comparison allows it.
  */
 static const NxReal GShift = getenv( "PHYSCALL_SHIFT" ) ? (NxReal)atof( getenv( "PHYSCALL_SHIFT" ) ) : 0.0f;
 

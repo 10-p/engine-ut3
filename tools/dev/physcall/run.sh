@@ -1,11 +1,10 @@
 #!/bin/bash
 # Builds physcall (tools/dev/physcall/physcall.cpp) three ways and compares them case by case:
 #   - for Windows against PhysX 2.7.3, run under wine on the retail game's own DLLs: the reference (273w.txt);
-#   - against the PhysX 2.7.3 SDK for Linux, run once as it is (273.txt), once with gravity nudged by a
-#     hundred-thousandth (273n.txt) and once with the ragdoll made a tenth of a game unit away (273s.txt, as the
-#     certificate's ragdoll is judged against the reference started so): the same library built by another
-#     compiler, and the same library given a change below anything a game would notice. How far these stray from
-#     the reference is what the library itself leaves undetermined, and compare.py allows the layer that much;
+#   - against the PhysX 2.7.3 SDK for Linux, run once as it is (273.txt) and once with gravity nudged by a
+#     hundred-thousandth (273n.txt): the same library built by another compiler, and the same library given a
+#     change below anything a game would notice. How far these two stray from the reference is what the library
+#     itself leaves undetermined, and compare.py allows the layer that much;
 #   - over the layer (Source/NxCompat, the native build's physcall target): layer.txt.
 #
 #   tools/dev/physcall/run.sh [-v] [case-prefix...]        e.g.  run.sh drive dominance
@@ -32,11 +31,10 @@ clang++ -m32 -O1 -w -DPHYSCALL_REAL -DLINUX -DNX32 -DCORELIB -DNX_DISABLE_FLUIDS
 cmake --build "$REPO/${UT3_BUILD:-build-native}" --target physcall -j 7 > "$OUT/build.log" 2>&1 || { tail -20 "$OUT/build.log"; exit 1; }
 LD_LIBRARY_PATH=$SDK/lib:$SDK/lib/PhysX/v2.7.3 timeout 300 "$OUT/physcall-273" "$@" > "$OUT/273.txt" 2> "$OUT/273-err.txt"
 PHYSCALL_NUDGE=0.00001 LD_LIBRARY_PATH=$SDK/lib:$SDK/lib/PhysX/v2.7.3 timeout 300 "$OUT/physcall-273" "$@" > "$OUT/273n.txt" 2> "$OUT/273n-err.txt"
-PHYSCALL_SHIFT=0.002 LD_LIBRARY_PATH=$SDK/lib:$SDK/lib/PhysX/v2.7.3 timeout 300 "$OUT/physcall-273" "$@" > "$OUT/273s.txt" 2> "$OUT/273s-err.txt"
 # (the page's build is a program for node: UT3_BUILD=build-wasm)
 LAYER=("$REPO/${UT3_BUILD:-build-native}/tools/physcall"); [ -f "${LAYER[0]}.js" ] && LAYER=(node "${LAYER[0]}.js")
 timeout 300 "${LAYER[@]}" "$@" > "$OUT/layer.txt" 2> "$OUT/layer-err.txt"
-REF=$OUT/273w.txt; SPREAD="$OUT/273.txt $OUT/273n.txt $OUT/273s.txt"
+REF=$OUT/273w.txt; SPREAD="$OUT/273.txt $OUT/273n.txt"
 if [ "${PHYSCALL_REF:-windows}" = windows ]; then
   WB=$W/.cache/physcall-win273; WT=$WB/tree/Binaries; mkdir -p "$WT"
   [ -f "$WB/build/build.ninja" ] || cmake -S "$REPO/tools/dev/physcall/windows" -B "$WB/build" -G Ninja \
@@ -48,6 +46,6 @@ if [ "${PHYSCALL_REF:-windows}" = windows ]; then
   UT3_WINEPREFIX=$W/.wine-physcall "$W/bin/wine-run.sh" "$WB/tree" 1200 "$OUT/273w.raw" physcall273w.exe "$@" || true
   grep -a '^[a-z][A-Za-z0-9.-]* [0-9-]' "$OUT/273w.raw" | tr -d '\r' > "$REF"
 else
-  REF=$OUT/273.txt; SPREAD="$OUT/273n.txt $OUT/273s.txt"
+  REF=$OUT/273.txt; SPREAD="$OUT/273n.txt"
 fi
 python3 "$REPO/tools/dev/physcall/compare.py" "$REF" "$OUT/layer.txt" $VERBOSE $(for s in $SPREAD; do echo "--spread $s"; done)
