@@ -193,8 +193,8 @@ What the wheel reports as its impulses is `V x load x h` each way, against the s
 The load is the force the suspension gave in the step before, its pass after the integration included, times the
 cosine of the ground's normal to the wheel's axis (`probes/wheel-slope`: on a slope turned by 0.3, 0.6 and 1.0 the
 tire reports and gives 0.9553, 0.8253, 0.5403 of value x force x step); the force reported is the whole of it: a
-wheel's first step on the ground has no load (without the clamped model a row across remains, below), and a body
-that wakes has one step without.
+wheel's first step on the ground has no load, and a body that wakes has one step without. (Without a load 2.7.3
+still pushes a little across, which the layer does not: physics-closing.md, open.)
 
 *Without the clamped model* (tanks, hover vehicles) each direction is a soft row. One pass gives it the impulse
 
@@ -218,10 +218,6 @@ under the first wheel's push, and a small motor torque moved a body 13 to 25 % l
   along as it does across.
 - Slipping both ways at once, the two values are scaled down together until
   `(V across / ev across)^2 + (V along / ev along)^2 = 1`; the holding rows are not.
-- Without a load (a wheel's first step on the ground, or a contact made once more from such a step) the row across
-  remains, with `g = 1 / (1e-5 h)`: each pass takes 1e-5 h of the speed across, whatever the tire's function and
-  the masses (`probes/wheel-loadless`: a ball under a wheel sliding across it is pushed 2, 3, 5, 9 and 17 times that
-  at 1, 2, 4, 8 and 16 iterations). With the clamped model there is none.
 
 So the stiffness factors the game gives (20,000 across, 250 along a Goliath's wheel, 20,000 both ways parked)
 set how much of a slip a step removes: with 20,000 nearly all of it at rest, a share that grows with the slip

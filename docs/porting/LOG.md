@@ -3895,19 +3895,21 @@ Three things made a body's motion depend on what it never touched, and a native 
   2,390 cases print the same natively and on the page. The exact divides cost the native cloth solver about 13 %
   (the cloth cases 23.4 against 26.4 ms); the page divided already.
 
-## A tire without a load
+## A tire without a load (measured, not taken)
 
 In physcall `wheelrow` a wheel on a body of 2 slides across a free ball of 0.13 at 15 a second; in the step its ray
 first meets the ball the wheel has no load, and on 2.7.3 the ball still turns (column 10, 0.00347 at step 3 where
-the layer had nothing). `probes/wheel-loadless` reads what pushes it: 1e-5 h of the speed across the wheel in every
+the layer has nothing). `probes/wheel-loadless` reads what pushes it: 1e-5 h of the speed across the wheel in every
 pass of the solver, 2, 3, 5, 9 and 17 times that at 1, 2, 4, 8 and 16 iterations (the passes before the positions
-move and the one after), taken per second of the step (steps of 1/30 and 1/60), whatever the tire's stiffness (0.001 to 1e7, but not
-0), its function's value, the masses, the inertias, the wheel's radius, travel and spring, and gravity; with the
-clamped model nothing. Without the clamped model a tire without a load is now a row across of give `1 / (1e-5 h)`
-(`NpTireLoadless`). The eight `wheelrow.*.ball.m013.roll.aside` lines are equal; physcall against the Windows library
-467 differing cases to 459, nothing else moves. Open: in steps of 1/60 and 1/120, where the ball is also struck in
-that step, the probe's push is 0.4 and 4 % off and 2.7.3 turns the ball a little about the vertical (5e-8) where the
-layer does not; at 1/30 it is equal.
+move and the one after), taken per second of the step (steps of 1/30 and 1/60), whatever the tire's stiffness (0.001
+to 1e7, but not 0), its function's value, the masses, the inertias, the wheel's radius, travel and spring, and
+gravity; with the clamped model nothing. A row across of give `1 / (1e-5 h)` made the eight
+`wheelrow.*.ball.m013.roll.aside` lines equal and moved no other physcall case, but two courses parted: the Paladin's
+on vCTF-Sandstorm from frame 200 (21.8 units from the reference at worst, 1.5 without the row) and the Manta's older
+script past its record (403.5 units, 55.6 without). A wheel resting on a static plane with no spring, sliding across
+at 15 a second, shows the row is not all of it: 2.7.3 slows the body by 2.57e-5 a step and turns it by 6.75e-5, the
+row 2.29e-5 and the same turn (`probes/wheel-loadless-plane`: spring and damper 0; with a stiffness of 0 the body
+neither slows nor turns). The row is not in the layer; the eight lines stay open.
 
 ## A wheel's top on a face
 
@@ -3920,5 +3922,5 @@ from 0.0001 and 6e-8 above the face, and not from on it or from 1e-7 to 0.01 ins
 down to 0.0004 inside. What the ray meets within two hairs of its start now counts only when the wheel's top is
 outside the shape (a box, a hull, a sphere or a capsule; `NpStartsOutside`), and the probe gives 2.7.3's answer at
 every depth. Without the hair the case is equal too, but six tire and heavy cases move by the last digit (the
-distances are taken from another start). `steep.slope84.come.low` is equal; physcall against the Windows library 459
-differing cases to 457, nothing else moves.
+distances are taken from another start). `steep.slope84.come.low` is equal; physcall against the Windows library 467
+differing cases to 465, nothing else moves.

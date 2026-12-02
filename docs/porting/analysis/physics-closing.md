@@ -363,14 +363,16 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   they wake, first part from the reference at frames 73 and 205 where they parted at 58 and 60 (the older scripts:
   the Manta 49.8 to 55.6 units at worst, the Nightshade 400 to 376).
 
-- A tire without a load, without the clamped model, is still a row across of give `1 / (1e-5 h)`
-  (`probes/wheel-loadless`): the eight `wheelrow.*.ball.m013.roll.aside` lines, a light ball pushed by a wheel sliding
-  across it, are equal (2 times what is allowed before); physcall 467 differing cases to 459, nothing else moves.
-
 - A wheel's ray meets a box, a hull, a sphere or a capsule only when the wheel's top is outside it, not on its face
   (`probes/wheel-inside`): `steep.slope84.come.low`, a body sliding into a leaning slab, is equal (56 and 100 times
-  what is allowed before); physcall 459 differing cases to 457, nothing else moves.
+  what is allowed before); physcall 467 differing cases to 465, nothing else moves.
 
+- Open: on 2.7.3 a tire without a load, without the clamped model, is still a row (`probes/wheel-loadless`: a light
+  ball under a wheel sliding across it is pushed by 1e-5 h of the speed across in every pass of the solver; on a
+  static plane a body on such a wheel slows by 2.57e-5 a step at 15 a second, where a row across of give
+  `1 / (1e-5 h)` gives 2.29e-5 and the same turn). Taken as that row, the eight `wheelrow.*.ball.m013.roll.aside`
+  lines were equal, but the Paladin's course parted from frame 200 (21.8 units at worst, 1.5 without) and the
+  Manta's older script went past its record (403.5, 55.6 without): the row is not in the layer.
 ## A. The instruments (wrong here, everything after is in doubt)
 
 | | Item | What is known |
