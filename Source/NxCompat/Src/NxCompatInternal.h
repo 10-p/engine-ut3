@@ -302,24 +302,17 @@ public:
 	/** the drives' last pass over the velocities, after the positions have moved */
 	virtual void PostStep( NxReal Dt );
 
-	/**
-	 * A row as it was made before the step, for its pass after it: the library makes that pass with the bodies' arms
-	 * and turning as they were when the step began (probes/joint-rows.cpp).
-	 */
-	struct FRowJacobian
-	{
-		PxVec3	Lin[2], Ang[2];		// what each body's velocity and spin count for along the row (the second body's against the first's)
-		PxVec3	DLin[2], DAng[2];	// what a unit impulse along the row changes of each body's velocity and spin
-		PxReal	Response;			// what a unit impulse changes of the row's velocity
-	};
-	/** A soft drive's row for PostStep: the share of the way to the target one pass takes, the target, the row as made. */
+	/** A soft drive's row for PostStep: its axis in the world, the share of the way to the target one pass takes, the target. */
 	struct FDriveRow
 	{
 		PxVec3	Axis;
 		PxReal	Relax;
 		PxReal	Target;
 		bool	bAngular;
-		FRowJacobian Jac;
+		/** a slerp drive's row keeps what it was made with for its last pass: its response, and what a unit impulse turns each body by */
+		bool	bKept;
+		PxReal	Response;
+		PxVec3	Turn[2];
 	};
 	FDriveRow	Rows[6];
 	PxU32		NumRows;
@@ -336,7 +329,6 @@ public:
 		PxReal	Target;		// the speed towards the limit the passes aim at
 		PxReal	Applied;	// what the row has changed of that speed in this step: never positive
 		bool	bLinear;	// the linear limit's row: at the two anchors
-		FRowJacobian Jac;
 	};
 	FLimitRow	LimitRows[4];
 	PxU32		NumLimitRows;

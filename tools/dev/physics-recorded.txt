@@ -22,6 +22,7 @@ B4    calls   reach.*                    9524  a box driven a third of a unit in
 B4    calls   depen.*                    3086  a body made sunk: the speed and spin left after it is pushed out on a height field and a mesh, past its own height, as the spin fades
 B5    calls   sleep.pair.fresh.awake        4  a box made into one that is about to sleep: how fast the lower one is let go
 B5    calls   sleep.in.*.hull.awake        54  a hull made inside a plane or a mesh: how fast it is pushed out
+B12   calls   upright.wide.inertia          1  a joint's hold on a body of very uneven inertia: at the tolerance
 
 # Stage 3: wheels on their own. The wheel's rows (suspension, stop, tire) are PhysX 2.7's as measured; a tire
 # without grip along itself keeps its own spin. Left: how a load is shared where the share is not determined,

@@ -3799,3 +3799,15 @@ it grows (`srand(m_nFlareSeed)`, `TreeEngine.cpp`) and draws from it. The port h
 own (`msvcrand.c`); it now draws from the game's stream (`UT3SpeedTreeRand` in `UnUnix.cpp`). The Fury's jostles are
 then the reference's, and the course stays within a unit of it until 10.2 s (it parted at the first frame). The
 deaths and debris scenes of VCTF-Sandstorm do not change.
+
+## The rows' pass after the step, taken out again
+
+With each island solved by itself, the commits were measured one by one against b9a65ccf. The layer's rows' pass
+after the step made with each row as it was before the bodies moved (2.7.3's, `upright.wide.inertia` equal) moved two
+numbers away: `tow.wall.inside` from 8 to 29 times what is allowed, and the Manta onto the platforms from 321.5 to
+326.8 units, past its bound (322.8). Both come from rows the layer solves before the step instead of with the step's
+contacts: the board's soft cable limit against the box it is pulled into, the Manta's stay-upright limit on landing.
+At the board's impact (step 81) 2.7.3's cable changes the outcome by -0.009 in speed and 0.022 in spin, the layer's by
+-0.002 and 0.005 (without the cable the impact is equal to the last digit); the board's sideways swing is then 17 %
+smaller from the start, and where its summed energy crosses the sleep threshold moves with any change of 1e-3 in its
+spin. The pass is out; `upright.wide.inertia` is recorded again (B12).

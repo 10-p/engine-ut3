@@ -137,40 +137,6 @@ struct NpRowBody
 	}
 };
 
-/** A row between two bodies as they are now: along Axis at the two points, or about Axis. */
-static NpD6Joint::FRowJacobian NpMakeRow( const NpRowBody& Body0, const NpRowBody& Body1, const PxVec3& Axis, bool bAngular, const PxVec3& Point0 = PxVec3( 0.0f ), const PxVec3& Point1 = PxVec3( 0.0f ) )
-{
-	NpD6Joint::FRowJacobian J;
-	const NpRowBody* Bodies[2] = { &Body0, &Body1 };
-	const PxVec3 Points[2] = { Point0, Point1 };
-	J.Response = 0.0f;
-	for( int i=0; i<2; i++ )
-	{
-		const NpRowBody& B = *Bodies[i];
-		J.Lin[i] = bAngular ? PxVec3( 0.0f ) : Axis;
-		J.Ang[i] = bAngular ? Axis : (Points[i] - B.Com).cross( Axis );
-		J.DLin[i] = J.Lin[i] * B.InvMass;
-		J.DAng[i] = B.InvInertia * J.Ang[i];
-		J.Response += J.Lin[i].dot( J.DLin[i] ) + J.Ang[i].dot( J.DAng[i] );
-	}
-	return J;
-}
-
-/** The second body's velocity against the first's along a row. */
-static inline PxReal NpRowVelocity( const NpD6Joint::FRowJacobian& J, const NpRowBody& Body0, const NpRowBody& Body1 )
-{
-	return Body1.LinVel.dot( J.Lin[1] ) + Body1.AngVel.dot( J.Ang[1] ) - Body0.LinVel.dot( J.Lin[0] ) - Body0.AngVel.dot( J.Ang[0] );
-}
-
-/** An impulse along a row: the second body pushed, the first pushed back. */
-static inline void NpRowApply( const NpD6Joint::FRowJacobian& J, NpRowBody& Body0, NpRowBody& Body1, PxReal Impulse )
-{
-	Body1.LinVel += J.DLin[1] * Impulse;
-	Body1.AngVel += J.DAng[1] * Impulse;
-	Body0.LinVel -= J.DLin[0] * Impulse;
-	Body0.AngVel -= J.DAng[0] * Impulse;
-}
-
 void NpD6Joint::Step( NxReal Dt )
 {
 	NumRows = 0;
@@ -241,7 +207,7 @@ void NpD6Joint::Step( NxReal Dt )
 			Row.Relax = Relax;
 			Row.Target = (LinearDrives[i]->driveType & NX_D6JOINT_DRIVE_VELOCITY) ? LinearTarget[i] : 0.0f;
 			Row.bAngular = false;
-			Row.Jac = NpMakeRow( Body0, Body1, Axes[i], false, Frame0.p, Frame1.p );
+			Row.bKept = false;
 		}
 		Angular[i] = Body0.AngularResponse( Axes[i] ) + Body1.AngularResponse( Axes[i] );
 	}
@@ -274,7 +240,7 @@ void NpD6Joint::Step( NxReal Dt )
 			Row.Relax = Relax;
 			Row.Target = (AngularDrives[i]->driveType & NX_D6JOINT_DRIVE_VELOCITY) ? AngularTarget[i] : 0.0f;
 			Row.bAngular = true;
-			Row.Jac = NpMakeRow( Body0, Body1, Axes[i], true );
+			Row.bKept = false;
 		}
 	}
 	D6->setDriveVelocity( LinearTarget, AngularTarget );
@@ -341,7 +307,10 @@ void NpD6Joint::StepSlerp( NxReal Dt )
 		Row.Relax = 1.0f - 1.0f / (1.0f + Dt * K * Soft);
 		Row.Target = 0.0f;
 		Row.bAngular = true;
-		Row.Jac = NpMakeRow( Body0, Body1, Axis, true );
+		Row.bKept = true;
+		Row.Response = K;
+		Row.Turn[0] = Body0.InvInertia * Axis;
+		Row.Turn[1] = Body1.InvInertia * Axis;
 	}
 	const PxVec3 Before0 = Body0.AngVel, Before1 = Body1.AngVel;
 	for( PxU32 Pass=0; Pass<Iterations; Pass++ )
@@ -404,7 +373,6 @@ void NpD6Joint::AddLimitRow( NpRowBody& Body0, NpRowBody& Body1, const PxVec3& P
 	Row.Target = Target;
 	Row.Applied = Change;
 	Row.bLinear = false;
-	Row.Jac = NpMakeRow( Body0, Body1, Axis, true );
 }
 
 bool NpD6Joint::HasSoftLinearLimit() const
@@ -515,7 +483,6 @@ void NpD6Joint::AddLinearLimitRow( NpRowBody& Body0, NpRowBody& Body1, PxReal Dt
 	Row.Target = Target;
 	Row.Applied = Change;
 	Row.bLinear = true;
-	Row.Jac = NpMakeRow( Body0, Body1, Axis, false, Frame0.p, Anchor1 );
 }
 
 void NpD6Joint::StepLimits( NxReal Dt )
@@ -638,29 +605,72 @@ void NpD6Joint::PostStep( NxReal Dt )
 	{
 		return;
 	}
-	// (each row as it was made before the bodies moved: the library makes its last pass so)
+	const PxVec3 Anchor0 = ((Actors[0] ? Actors[0]->Px->getGlobalPose() : PxTransform( PxIdentity )) * D6->getLocalPose( PxJointActorIndex::eACTOR0 )).p;
+	const PxVec3 Anchor1 = ((Actors[1] ? Actors[1]->Px->getGlobalPose() : PxTransform( PxIdentity )) * D6->getLocalPose( PxJointActorIndex::eACTOR1 )).p;
 	bool bChanged = false;
 	for( PxU32 i=0; i<NumRows; i++ )
 	{
 		const FDriveRow& Row = Rows[i];
-		if( Row.Jac.Response <= 0.0f )
+		if( Row.bKept )
+		{
+			// (the library makes this row's last pass with the row as it was before the bodies moved)
+			const PxReal Change = Row.Relax * (Row.Target - (Body1.AngVel - Body0.AngVel).dot( Row.Axis )) / Row.Response;
+			Body1.AngVel += Row.Turn[1] * Change;
+			Body0.AngVel -= Row.Turn[0] * Change;
+			bChanged = true;
+			continue;
+		}
+		const PxReal K = Row.bAngular
+			? Body0.AngularResponse( Row.Axis ) + Body1.AngularResponse( Row.Axis )
+			: Body0.LinearResponse( Row.Axis, Anchor0 ) + Body1.LinearResponse( Row.Axis, Anchor1 );
+		if( K <= 0.0f )
 		{
 			continue;
 		}
-		NpRowApply( Row.Jac, Body0, Body1, Row.Relax * (Row.Target - NpRowVelocity( Row.Jac, Body0, Body1 )) / Row.Jac.Response );
+		// the second body's velocity against the first's along the row
+		const PxReal Velocity = Row.bAngular
+			? (Body1.AngVel - Body0.AngVel).dot( Row.Axis )
+			: (Body1.PointVelocity( Anchor1 ) - Body0.PointVelocity( Anchor0 )).dot( Row.Axis );
+		const PxVec3 Impulse = Row.Axis * (Row.Relax * (Row.Target - Velocity) / K);
+		if( Row.bAngular )
+		{
+			Body1.ApplyAngular( Impulse );
+			Body0.ApplyAngular( -Impulse );
+		}
+		else
+		{
+			Body1.ApplyLinear( Impulse, Anchor1 );
+			Body0.ApplyLinear( -Impulse, Anchor0 );
+		}
 		bChanged = true;
 	}
 	// The limits' last pass: towards the same speed, without the part that pushes a body back inside its limit,
 	// and never so far that the row would have sped the approach up over the step.
 	for( PxU32 i=0; i<NumLimitRows; i++ )
 	{
-		const FLimitRow& Row = LimitRows[i];
-		if( Row.Jac.Response <= 0.0f )
+		FLimitRow& Row = LimitRows[i];
+		const PxReal K = Row.bLinear
+			? Body0.LinearResponse( Row.Axis, Anchor0 ) + Body1.LinearResponse( Row.Axis, Anchor1 )
+			: Body0.AngularResponse( Row.Axis ) + Body1.AngularResponse( Row.Axis );
+		if( K <= 0.0f )
 		{
 			continue;
 		}
-		const PxReal Change = PxMin( Row.Relax * (PxMax( Row.Target, 0.0f ) - NpRowVelocity( Row.Jac, Body0, Body1 )), -Row.Applied );
-		NpRowApply( Row.Jac, Body0, Body1, Change / Row.Jac.Response );
+		const PxReal Velocity = Row.bLinear
+			? (Body1.PointVelocity( Anchor1 ) - Body0.PointVelocity( Anchor0 )).dot( Row.Axis )
+			: (Body1.AngVel - Body0.AngVel).dot( Row.Axis );
+		const PxReal Change = PxMin( Row.Relax * (PxMax( Row.Target, 0.0f ) - Velocity), -Row.Applied );
+		const PxVec3 Impulse = Row.Axis * (Change / K);
+		if( Row.bLinear )
+		{
+			Body1.ApplyLinear( Impulse, Anchor1 );
+			Body0.ApplyLinear( -Impulse, Anchor0 );
+		}
+		else
+		{
+			Body1.ApplyAngular( Impulse );
+			Body0.ApplyAngular( -Impulse );
+		}
 		bChanged = true;
 	}
 	if( bChanged )
