@@ -3805,9 +3805,21 @@ deaths and debris scenes of VCTF-Sandstorm do not change.
 With each island solved by itself, the commits were measured one by one against b9a65ccf. The layer's rows' pass
 after the step made with each row as it was before the bodies moved (2.7.3's, `upright.wide.inertia` equal) moved two
 numbers away: `tow.wall.inside` from 8 to 29 times what is allowed, and the Manta onto the platforms from 321.5 to
-326.8 units, past its bound (322.8). Both come from rows the layer solves before the step instead of with the step's
-contacts: the board's soft cable limit against the box it is pulled into, the Manta's stay-upright limit on landing.
+326.8 units, past its bound (322.8). The board's comes from a row the layer solves before the step instead of with
+the step's contacts: its soft cable limit against the box it is pulled into (the Manta's stay-upright limit is such
+a row too; how it moves the Manta is not traced).
 At the board's impact (step 81) 2.7.3's cable changes the outcome by -0.009 in speed and 0.022 in spin, the layer's by
 -0.002 and 0.005 (without the cable the impact is equal to the last digit); the board's sideways swing is then 17 %
 smaller from the start, and where its summed energy crosses the sleep threshold moves with any change of 1e-3 in its
 spin. The pass is out; `upright.wide.inertia` is recorded again (B12).
+
+## Cloth: the cooked order and the collisions
+
+The grids 2.7.3's cloth law did not reproduce (3 by 2, 3 by 3) are reproduced once the edges are taken in the order
+the cooked mesh lists them (`probes/clothcook.cpp` dumps the stream: vertices, triangles, the vertices' new numbers,
+then each edge with its opposite vertices and rest lengths): all eight grids of 2 by 2 to 3 by 3, both ways cut, to
+2e-7 over 12 steps, the retail game's DLLs under wine cooking the same stream and stepping the same. The order is
+the cooker's: the input's triangle order does not change it, the way the cells are cut does; it is not derived yet.
+On a plane, a box and a sphere (`probes/clothhit.cpp`) a particle rests half the thickness and 0.0001 off the shape
+(the layer: the whole thickness), and the speed along the shape of a particle that touched it in the step before is
+multiplied by one less the friction (the layer's slows less, by the friction times the push that holds it).

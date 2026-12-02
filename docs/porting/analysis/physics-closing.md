@@ -326,9 +326,12 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     none of the frame's forces.
 - Closing the gaps, joints, ragdolls and cloth (`docs/porting/LOG.md`, "A joint's rows, their order, and the order
   of the joints"): a joint's rows as 2.7.3 makes them (a locked point along its error and its plane space, each
-  body about its own anchor, the angular rows first, solved as they are), the joints of an island in 2.7.3's order,
-  and the layer's rows' pass after the step as each row was made. B12 **closed (equal)**: `upright.wide.inertia`.
-  The `lock` cases taken back from beyond a limit and turned about several axes now equal too. B3's jointed stacks
+  body about its own anchor, the angular rows first, solved as they are), the joints of an island in 2.7.3's order
+  by when their bodies and they were made, each island solved by itself with its bodies in that order. The `lock`
+  cases taken back from beyond a limit and turned about several axes now equal too. B12 stays recorded: the layer's
+  rows' pass after the step made with each row as it was made equals `upright.wide.inertia`, but it moved
+  `tow.wall.inside` (8 to 29 times what is allowed, its sleep 40 steps early) and the Manta onto the platforms past
+  its bound (321.5 to 326.8), and is not in. B3's jointed stacks
   come to 2 and 21 times what is allowed (77 and 65): what is left is the foot's corner contacts (B1). D1, D2 and E3
   stay recorded: the ragdoll parts from the reference in its first frame at the feet on the height field and at
   its cloth chain against the limbs (contacts); the hung props of DM-CarbonFire keep to the reference 4 to 7 times
@@ -340,8 +343,13 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     none), by the stiffness `1 - (1 - k)^(1 / iterations)`; after each iteration the held particles go back to
     where they are held; the velocity is the step's move; NX_CLF_DAMPING pulls each free particle's velocity
     towards the free particles' mean by the coefficient (on a triangle not told from their rigid motion). The
-    cooker numbers the vertices in the order the triangles first use them. A grid of 3 by 3 is not yet reproduced
-    (3e-4 off after a step, in no order of its edges), nor collisions.
+    edges are made in the order the cooked mesh lists them (`probes/clothcook.cpp` dumps it): with that order the
+    law reproduces grids of 2 by 2 to 3 by 3, both ways cut, to 2e-7 over 12 steps, on 2.7.3 for Linux and on the
+    retail game's DLLs alike, which cook the same stream. The cooker's order does not follow the input's triangle
+    order and is not yet derived (`NxCookClothMesh`, 0x6a42a in libNxCooking.so). Against a plane, a box or a
+    sphere a particle is kept half the thickness and 0.0001 off the shape (the layer keeps it the whole thickness
+    off), and the speed along the shape of a particle that touched it is multiplied by one less the friction in
+    each step (the layer's slows by the friction times what holds it).
 
 ## A. The instruments (wrong here, everything after is in doubt)
 
