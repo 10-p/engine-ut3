@@ -3796,3 +3796,48 @@ these laws; each is in the layer now.
   from the next step; the layer took the new travel into the spring's error and let it fall at once (−0.378). The
   Manta and the Nightshade lose their wheels' contact this way when the game sets their travel on waking over the
   factory (frame 57 of `manta.txt`, `nightshade.txt`). No physcall case changes.
+
+## A wheel's rows in PhysX 3.4's solver, with the contacts
+
+The wheels' rows were passes of the layer's own before PhysX 3.4's step and one after it, with the hull's contacts
+of the step before as rows that held and rubbed but gave nothing; PhysX 3.4 then solved the contacts with the
+wheels' impulses fixed. On 2.7.3 they are rows of one solver (`probes/wheel-contact`: a box lying on the ground with
+a wheel at its middle, spring 500 and damper 200, the damper's row seeing what the contacts do in the same
+iterations): the wheel carries 191.141, 325.785, 567.440 and 1040.744 at 1, 2, 4 and 8 iterations; the layer had
+193.2, 327.4, 562.2 and 1030.3, 1340 at 8 without the hull's rows, 961 with the contacts before the wheel in each
+pass. With a spring and no damper both were equal at every count, and a stop at the contacts' resting height takes
+the whole weight on both, at every count. Now each body's wheels are a constraint of PhysX 3.4's
+(`NpWheelRows`, `PxConstraintFlag::eROW_FORCES` in `Thirdparty/PhysX34`): its rows are solved in PhysX 3.4's
+position iterations with the contacts, before them, and once more in its velocity iteration, which is the pass after
+the positions move that the layer made itself (the rows' directions and arms as before the step). The wheel and the
+box give 191.140, 325.784, 567.440 and 1040.744, and the box rests where 2.7.3's does, 0.200141 high and moving at
+-0.006714 a second after each step.
+
+What the solver's rows are, read on 2.7.3:
+- A stop takes 0.7 of what is left to its resting point in every step, the steps after the one it met too
+  (`probes/wheel-stop`: a body on one wheel let down onto its stop comes to rest by 0.3 of the gap a step; the layer
+  had 0.3 in the steps after the first, read from `wheel.bottom`, where the body was coming down slower than the
+  stop allows and the stop did nothing).
+- The springs come after the stops: a body down on its stop rests h^2 x spring x error / mass above the stop's point,
+  the last spring push after the stop (5.21e-5 at spring 50, error 0.75, mass 200; twice at twice the spring, the
+  error or half the mass; the same with any damper and any number of iterations).
+- The stops are solved newest first: the one that met its stop in the latest step first, of two met in one step the
+  wheel made last (`probes/wheel-share`, physcall's heavy body on six stops let down from 0.2, 0.5, 0.9 and 1.5 above
+  them: 2.7.3 shares the weight 634.5/664.8/902.3/840.7/634.0/665.4, 645.7/827.1/753.0/643.2/772.2/700.6,
+  694.8/691.4/712.2/857.0/763.8/622.4 and 678.1/562.2/903.7/957.3/589.0/651.3; the layer now gives each within 0.1,
+  where it gave the first for all four). The pass after the positions move takes them in the same order
+  (`probes/wheel-perch`, physcall `perch.high.soft`: in the step a rear wheel meets its stop 2.7.3 leaves that wheel
+  coming down at 0.74 a second; taken in the order the wheels were made, the layer stopped it).
+
+physcall against the Windows library: 532 of 2,388 cases differed, 467 now. By group, lines that differ before and
+after: `skid` 59 to 36, `ledge` 17 to 0, `heavy` 13 to 7, `wheelon` 11 to 9 (every one nearer: `dominating` 11.1 to
+0.93), `hover` 10 to 3, `pair` 9 to 7 (`hover.car` 25.2 to 1.79, `heavy.car` 1.57 to 0.22), `perch` 10 to 6, `steep`
+4 to 3, `ride` 3 to 2, `sleep` 4 to 3, `wheel` 2 to 1; 70 lines became equal. The belly on soft tires no longer creeps
+(`skid.belly.soft.rough` 457 and 468 times what is allowed to 41 and 24), six stops share the heavy body's weight
+as on 2.7.3 (`heavy.small.loads` 20,620 times to 2), and `ledge` and `sleep.wheels.bottomed` are equal. Seventeen
+lines part more than before: a standing car's tire reports on twisted ground (`rock.upright.*`, 29 to 31 up to 119
+to 123 times), the skid's rest on rough ground (`skid.*.rough.rest`, `.pair`: equal to 2 to 4 times; the share of a
+pair of front wheels when the skid rubs), `skid.soft.rough.few` (11 to 18), `pair.car.debris` (the blow of the car on
+the wreck is equal now, 0.677 apart before, and what follows parts by 1.86), `bump.board.equal` (7 to 12) and
+`steep.slope84.high.body` (equal to 2). A wheel's rows are no joint where a body's interactions are counted for sleep
+(with them counted a parked body slept 14 steps early).

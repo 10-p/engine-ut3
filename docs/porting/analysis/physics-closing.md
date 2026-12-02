@@ -349,6 +349,15 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   (521 for 512.5). The Fury on the plain fails on both (82.3), unrecorded: it parts at the 88th frame by 1.05 on both.
   The ragdoll and the world parts move between binaries though no wheel is in them (not counted here).
 
+- The wheels' rows in PhysX 3.4's solver (`docs/porting/LOG.md`, "A wheel's rows in PhysX 3.4's solver, with the
+  contacts"): on 2.7.3 a wheel's rows and the contacts are rows of one solver, the wheels' first
+  (`probes/wheel-contact`, equal to six digits now); its stops take 0.7 of the gap in every step, come before the
+  springs, and are solved newest first, which is how six stops share a heavy body's weight (`probes/wheel-share`:
+  the share follows the steps the wheels met their stops in, on 2.7.3 as here). physcall against the Windows library:
+  532 differing cases to 467; the records of `ledge.*` and `sleep.wheels.bottomed` are struck (equal), `heavy.*`
+  went from 15,500 to 3 times what is allowed, `skid.*` from 350 to 41, `perch.*` from 29 to 5, `hover.*` from 100
+  to 5; 17 lines part more (a standing car's tire reports on twisted ground, the rubbing skid's rest share).
+
 ## A. The instruments (wrong here, everything after is in doubt)
 
 | | Item | What is known |
