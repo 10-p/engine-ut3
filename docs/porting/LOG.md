@@ -3725,7 +3725,11 @@ these laws; each is in the layer now.
   one more pass tried as a holding tire for the offset after a slide. `probes/wheel-land` (a body on one wheel
   coming down sideways at 0.3 and at 1 onto a box; a flat tire function): the tire held in the step after its
   first load and pulled the body back past nothing, to -0.0696 and -0.2320 on 2.7.3, the layer to +0.0628 and
-  +0.2092 before (and -0.0951 and -0.3169 with the place of the patch set where the wheel first touched, below);
-  the share of the overshoot is 0.838, the passes' own decay 0.839 per pass is that order. Now -0.0696 and -0.2320.
+  +0.2092 (-0.0951 and -0.3169 with the place of the patch set where the wheel first touched, below): the
+  share of the overshoot is 0.838, and the passes' own decay, 0.839 a pass, is that order.
   physcall `wheelrow.over.box.*`: the light box under the wheel was moved by the whole step's tire before; on
   2.7.3 nine tenths of its speed moves it in the step.
+- A tire's patch has its place from the wheel's first step on the ground, the step without a load and so without a
+  tire; the layer gave it its place in the step after. With it the body come down sideways is pulled back to
+  -0.06961 and -0.23202 (2.7.3: -0.06959, -0.23197), and a wheel run onto a ball's side at 15 (physcall
+  `wheelrow.*.ball.*.roll`) has its tire let go in its first step with a load, as there.

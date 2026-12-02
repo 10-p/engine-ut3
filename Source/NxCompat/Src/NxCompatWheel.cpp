@@ -18,7 +18,7 @@
 static PxVec3 NpStepGain( NpActor* Actor, const PxVec3& Point, PxReal Dt );
 
 NpWheelShape::NpWheelShape( NpActor* InActor, const NxWheelShapeDesc& InDesc )
-:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), Reach(0), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), bAtStop(false), bStop(false), StopWanted(0.0f), StopMass(0.0f), StopImpulse(0.0f), Owner(0), bOwnerMet(false), RowShape(0), RowImpulse(0.0f), RowLoad(0.0f), RowPasses(0), bTire(false), bTireSlides(false), bTireLocked(false), bTireClamped(false), TireOffset(0.0f)
+:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), Reach(0), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), bAtStop(false), bTireAnchor(false), bStop(false), StopWanted(0.0f), StopMass(0.0f), StopImpulse(0.0f), Owner(0), bOwnerMet(false), RowShape(0), RowImpulse(0.0f), RowLoad(0.0f), RowPasses(0), bTire(false), bTireSlides(false), bTireLocked(false), bTireClamped(false), TireOffset(0.0f)
 {
 	userData = InDesc.userData;
 	Group = InDesc.group;
@@ -488,6 +488,7 @@ void NpWheelShape::Step( NxReal Dt )
 	}
 	bRow = false;
 	bTire = false;
+	bTireAnchor = false;
 	bTireClamped = false;
 	RowImpulse = 0.0f;
 	// (the tire works with the load the suspension gave in the step before, and so does the report)
@@ -896,18 +897,24 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	Contact.otherShapeMaterialIndex = HitShape->Material;
 	Contact.contactPosition = PxMax( RowDistance, Radius );
 
-	if( Load <= 0.0f )
-	{
-		// (a tire without a load yet does nothing, and holds to where it first has one)
-		TireOffset = PxVec3(0.0f);
-		return;
-	}
-	// The tire is two rows of PhysX 2.7's solver, across the wheel and along it (measured on the 2.7.3 library).
-	// K is what a unit impulse changes of a row's velocity v.
 	const PxTransform ComPose = Body->getGlobalPose() * Body->getCMassLocalPose();
 	const PxVec3 InvI = Body->getMassSpaceInvInertiaTensor();
 	TireArm = Point - ComPose.p;
 	TireBaseVel = Body->getLinearVelocity() + Body->getAngularVelocity().cross( TireArm ) - RowSide.Vel;
+	if( Load <= 0.0f )
+	{
+		// (a tire without a load yet does nothing, but its patch has its place where the wheel first stands: it
+		// moves with the body in the step, and a body that came down sliding finds its tire let go in the next;
+		// probes/wheel-land, physcall wheelrow.*.roll)
+		bTireAnchor = !bClamped;
+		if( bClamped )
+		{
+			TireOffset = PxVec3(0.0f);
+		}
+		return;
+	}
+	// The tire is two rows of PhysX 2.7's solver, across the wheel and along it (measured on the 2.7.3 library).
+	// K is what a unit impulse changes of a row's velocity v.
 	TireDir[0] = AcrossGround;
 	TireDir[1] = AlongGround;
 	TireRim = Rim;
@@ -1014,6 +1021,12 @@ void NpWheelShape::TirePass( PxU32 Pass )
 
 void NpWheelShape::TireFinish( NxReal Dt )
 {
+	if( bTireAnchor )
+	{
+		const PxVec3 Kept = TireVelocity();
+		TireOffset += (Kept - RowNormal * Kept.dot(RowNormal)) * Dt;
+		return;
+	}
 	if( !bTire )
 	{
 		return;

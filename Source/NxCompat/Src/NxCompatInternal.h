@@ -460,6 +460,8 @@ public:
 	 * back, and the impulse given so far.
 	 */
 	bool				bTire, bTireSlides, bTireLocked;
+	/** the wheel stands on the ground without a load yet: no rows, but the patch has its place from here on */
+	bool				bTireAnchor;
 	/** the clamped friction model instead: rows without give, each within TireLimit in the step */
 	bool				bTireClamped;
 	PxReal				TireLimit[2];
