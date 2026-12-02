@@ -3817,3 +3817,22 @@ ground. With the plane's order and points for the field too: `depen.capsule.*.0.
   bodies with their wheels taken off: the Manta into the parked car and the two cars head on are equal to four
   digits through the blow and after; with the wheels on, the Manta keeps 15.02 on 2.7.3 and 15.30 on the layer in
   the step after the blow. The part beyond PhysX 3.4's contacts there is the wheels' and the hull's rows.
+
+## A height field touches only where it overlaps
+
+physcall `reach.terrain.box.out2` (9,524 times the allowance, recorded under B4): a light box 0.002 above the field,
+driven into it in one step, goes through on 2.7.3; the layer caught it in that step. PhysX 3.4's height field contacts
+are made up to the contact offset (0.001 a shape here), so the box had a contact 0.002 away; 2.7.3's field makes none
+until the shapes overlap. On a plane the two agree (`reach.plane.*`). The layer leaves out the contacts of a pair with a
+field that are further apart than a ten-thousandth (`NpFieldOverlapOnly`, `NxCompatScene.cpp`). physcall against 2.7.3:
+`reach.terrain.box.out2` equal, 729 cases differ; nothing else moves but the ragdoll's single calls, by their chance
+(the sum of their sizes 3,444 times the allowance before, 3,171 after; on the page's build 2,965 and 2,952).
+`reach.terrain.box.out0` (the box exactly on the field) stays apart: 2.7.3 lets it in in the first step and pushes it
+out in the second, wholly under the surface; not found.
+
+Tried and not kept here (physcall against 2.7.3 on the page's build, each against the laws above): PhysX 3.4's older
+field contacts for every pair (the stacks on terrain equal, `contacts.ball.field` equal, but a capsule on the field
+480 times the allowance where it was 11, a ball driven under the surface held, the ragdoll's calls further: 2,965 to
+3,171); friction in every position pass, or in the last three (45 and 47 more cases differ); the friction's bias
+kept in the velocity pass (two more differ, 27 further, 19 nearer); a box on a plane cut to 2.7.3's six points
+(19 nearer, 5 further).

@@ -334,7 +334,8 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   - Contacts made anew every step, as 2.7.3's (PhysX 3.4's contact cache off): 731 differ; the stacks nearer.
   - D1's terrain part: a shape sunk into a height field is held while any of it reaches the surface (PhysX 3.4's
     older field contacts where the unified find none); the ragdoll's feet stand on the terrain from the first step
-    as on 2.7.3. 730 differ.
+    as on 2.7.3. 730 differ. A capsule's points on a field in a plane's order. A field touches only where it
+    overlaps: `reach.terrain.box.out2` (B4's 9,524) equal, `reach.*` bound 98; 729 differ.
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

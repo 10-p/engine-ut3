@@ -357,6 +357,27 @@ static void NpCornersOnly( PxContactModifyPair& Pair )
 }
 
 /**
+ * PhysX 2.7's height field touches a shape only where the two overlap (physcall reach.terrain: a box let down from
+ * 0.002 above the field and driven into it in one step is not held; on a plane it is); PhysX 3.4's height field
+ * contacts reach out to the contact offset. Those of a pair with a field that do not overlap (within a ten-thousandth,
+ * for a shape exactly on the surface) are left out.
+ */
+static void NpFieldOverlapOnly( PxContactModifyPair& Pair )
+{
+	if( Pair.shape[0]->getGeometryType() != PxGeometryType::eHEIGHTFIELD && Pair.shape[1]->getGeometryType() != PxGeometryType::eHEIGHTFIELD )
+	{
+		return;
+	}
+	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+	{
+		if( Pair.contacts.getSeparation(c) > 1.0e-4f )
+		{
+			Pair.contacts.ignore(c);
+		}
+	}
+}
+
+/**
  * PhysX 2.7 solves the contacts of a body with a plane or a height field in the order they stand on the body's
  * shape (the shape of the actor made later), by x, then z, then y (physcall rubtip: a box let down tipped or sunk
  * turns as on the library only so). A capsule's contacts start at the end its axis points to on a plane or a
@@ -449,6 +470,7 @@ void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 	struct FDone { double Start; PxU32 Count; ~FDone() { if( GNpTimingOn ) { GNpTiming.Contacts += NpNow() - Start; GNpTiming.Pairs += Count; } } } Done = { Start, Count };
 	for( PxU32 i=0; i<Count; i++ )
 	{
+		NpFieldOverlapOnly( Pairs[i] );
 		NpCornersOnly( Pairs[i] );
 		NpOrderContacts( Pairs[i] );
 	}
