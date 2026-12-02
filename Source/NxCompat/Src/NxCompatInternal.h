@@ -587,6 +587,10 @@ public:
 	/** the scene's cloths (NxCompatCloth.cpp: put where they hang before a step, written out after it) */
 	std::vector<NxCloth*>	Cloths;
 	void ClothsBeforeStep( NxReal Dt );
+	/** the wheels' part of a step: before PhysX 3.4's step and after it; and of an actor's release (NxCompatWheel.cpp) */
+	void WheelsBeforeStep( NxReal Dt );
+	void WheelsAfterStep( NxReal Dt );
+	void WheelsForget( NpActor* Actor );
 	void ClothsAfterStep();
 	void ClothsEndFrame();
 	std::vector<NpWheelShape*> Wheels;

@@ -1277,120 +1277,7 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	}
 	CheckFinite( "after the joints' step" );
 	if( GNpTimingOn ) { const double Now = NpNow(); GNpTiming.Joints += Now - Mark; Mark = Now; }
-	for( size_t i=0; i<Wheels.size(); i++ )
-	{
-		Wheels[i]->Actor->WheelLinVel = Wheels[i]->Actor->WheelAngVel = PxVec3(0.0f);
-	}
-	// (the bodies wheels' rows moved or that were near wheels in the last step: the wheels' steps below name this step's)
-	std::vector<NpActor*> LastNear;
-	LastNear.swap( WheelNear );
-	for( size_t i=0; i<LastNear.size(); i++ )
-	{
-		LastNear[i]->bWheelNear = false;
-	}
-	// The wheels: the rows of every suspension, stop and tire first, then the solver's passes over all of them in
-	// turn (a wheel's push changes what the next wheel of the same body sees); each has one pass more after the
-	// positions have moved.
-	PxU32 WheelPasses = 0;
-	for( size_t i=0; i<Wheels.size(); i++ )
-	{
-		Wheels[i]->Step(Dt);
-		if( Wheels[i]->bRow && Wheels[i]->RowPasses > WheelPasses )
-		{
-			WheelPasses = Wheels[i]->RowPasses;
-		}
-	}
-	// (the bodies that have wheels, each once, with what their hulls touched in the last step)
-	WheelActors.clear();
-	for( size_t i=0; i<Wheels.size(); i++ )
-	{
-		NpActor* Actor = Wheels[i]->Actor;
-		if( std::find( WheelActors.begin(), WheelActors.end(), Actor ) == WheelActors.end() )
-		{
-			WheelActors.push_back( Actor );
-			NpHullRowsSetup( Actor, Dt );
-			Actor->HullRubPass = 0;
-		}
-		// (a body's last pass: the last its tires have)
-		if( Wheels[i]->bTire && Wheels[i]->TirePasses > Actor->HullRubPass + 1 )
-		{
-			Actor->HullRubPass = Wheels[i]->TirePasses - 1;
-		}
-	}
-	// (and the bodies the wheels' rows move, with what they touched in the last step: a body no wheel moves any
-	// more drops it; one moved rubs in the last pass)
-	for( size_t i=0; i<LastNear.size(); i++ )
-	{
-		if( !LastNear[i]->bWheelNear && !LastNear[i]->Wheels.size() )
-		{
-			LastNear[i]->HullContacts.clear();
-		}
-	}
-	for( size_t i=0; i<WheelNear.size(); i++ )
-	{
-		NpActor* Actor = WheelNear[i];
-		if( std::find( WheelActors.begin(), WheelActors.end(), Actor ) == WheelActors.end() )
-		{
-			WheelActors.push_back( Actor );
-			NpHullRowsSetup( Actor, Dt );
-			Actor->HullRubPass = WheelPasses;
-		}
-	}
-	// (what the bodies near a body with wheels touch in this step is gathered, for the rows that may move them in the next)
-	for( size_t i=0; i<WheelActors.size(); i++ )
-	{
-		if( WheelActors[i]->Wheels.size() )
-		{
-			NpMarkNearWheels( WheelActors[i] );
-		}
-	}
-	for( PxU32 Pass=0; Pass<WheelPasses+1; Pass++ )
-	{
-		// (PhysX 2.7 takes the wheels last made first, and in a pass every suspension, with the stop at its end,
-		// before any tire: a tire's row sees the body as the suspensions of the pass leave it, not half way)
-		for( size_t i=Wheels.size(); i-- > 0; )
-		{
-			Wheels[i]->SuspensionPass( Pass );
-			Wheels[i]->StopPass();
-		}
-		// What the hull rubs with is seen in the last pass alone, and there by the tires that end a velocity
-		// outright (the clamped model); the other tires have had their pass by then (physcall skid: a body whose
-		// hull rubs pulls away as on PhysX 2.7 with clamped tires, and one on soft tires is held as there).
-		for( size_t i=Wheels.size(); i-- > 0; )
-		{
-			if( Pass != Wheels[i]->Actor->HullRubPass || !Wheels[i]->bTireClamped )
-			{
-				Wheels[i]->TirePass( Pass );
-			}
-		}
-		for( size_t i=0; i<WheelActors.size(); i++ )
-		{
-			if( Pass == WheelActors[i]->HullRubPass )
-			{
-				NpHullRowsPass( WheelActors[i], false, true );
-			}
-		}
-		for( size_t i=Wheels.size(); i-- > 0; )
-		{
-			if( Pass == Wheels[i]->Actor->HullRubPass && Wheels[i]->bTireClamped )
-			{
-				Wheels[i]->TirePass( Pass );
-			}
-		}
-		// (what holds the hull up, after the tires in every pass)
-		for( size_t i=0; i<WheelActors.size(); i++ )
-		{
-			NpHullRowsPass( WheelActors[i], true, false );
-		}
-	}
-	for( size_t i=0; i<Wheels.size(); i++ )
-	{
-		Wheels[i]->Finish(Dt);
-	}
-	for( size_t i=0; i<Wheels.size(); i++ )
-	{
-		Wheels[i]->TireFinish(Dt);
-	}
+	WheelsBeforeStep( Dt );
 	CheckFinite( "after the wheels" );
 	if( GNpTimingOn ) { const double Now = NpNow(); GNpTiming.Wheels += Now - Mark; Mark = Now; }
 	NumSteps++;
@@ -1408,21 +1295,7 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	}
 	CheckFinite( "after the joints' own rows" );
 	if( GNpTimingOn ) { const double Now = NpNow(); GNpTiming.Joints += Now - Mark; Mark = Now; }
-	// (one pass over the wheels, the last made first as before the step: a wheel's spring, then its stop)
-	for( size_t i=Wheels.size(); i-- > 0; )
-	{
-		Wheels[i]->PostStep(Dt);
-		Wheels[i]->StopPostStep(Dt);
-	}
-	// (then every tire's, as in the passes before, and the hull's rubbing, which holds what the tires' pass drives)
-	for( size_t i=Wheels.size(); i-- > 0; )
-	{
-		Wheels[i]->TirePostStep(Dt);
-	}
-	for( size_t i=0; i<WheelActors.size(); i++ )
-	{
-		NpHullRowsPostRub( WheelActors[i] );
-	}
+	WheelsAfterStep( Dt );
 	CheckFinite( "after the wheels' last part" );
 	if( GNpTimingOn )
 	{

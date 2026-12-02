@@ -1318,3 +1318,214 @@ NxShape* NxWheelShape::getContact( NxWheelContactData& Dest ) const
 	Dest = W->Contact;
 	return W->ContactShape;
 }
+
+void NpScene::WheelsBeforeStep( NxReal Dt )
+{
+	for( size_t i=0; i<Wheels.size(); i++ )
+	{
+		Wheels[i]->Actor->WheelLinVel = Wheels[i]->Actor->WheelAngVel = PxVec3(0.0f);
+	}
+	// (the bodies wheels' rows moved or that were near wheels in the last step: the wheels' steps below name this step's)
+	std::vector<NpActor*> LastNear;
+	LastNear.swap( WheelNear );
+	for( size_t i=0; i<LastNear.size(); i++ )
+	{
+		LastNear[i]->bWheelNear = false;
+	}
+	// The wheels: the rows of every suspension, stop and tire first, then the solver's passes over all of them in
+	// turn (a wheel's push changes what the next wheel of the same body sees); each has one pass more after the
+	// positions have moved.
+	PxU32 WheelPasses = 0;
+	for( size_t i=0; i<Wheels.size(); i++ )
+	{
+		Wheels[i]->Step(Dt);
+		if( Wheels[i]->bRow && Wheels[i]->RowPasses > WheelPasses )
+		{
+			WheelPasses = Wheels[i]->RowPasses;
+		}
+	}
+	// (the bodies that have wheels, each once, with what their hulls touched in the last step)
+	WheelActors.clear();
+	for( size_t i=0; i<Wheels.size(); i++ )
+	{
+		NpActor* Actor = Wheels[i]->Actor;
+		if( std::find( WheelActors.begin(), WheelActors.end(), Actor ) == WheelActors.end() )
+		{
+			WheelActors.push_back( Actor );
+			NpHullRowsSetup( Actor, Dt );
+			Actor->HullRubPass = 0;
+		}
+		// (a body's last pass: the last its tires have)
+		if( Wheels[i]->bTire && Wheels[i]->TirePasses > Actor->HullRubPass + 1 )
+		{
+			Actor->HullRubPass = Wheels[i]->TirePasses - 1;
+		}
+	}
+	// (and the bodies the wheels' rows move, with what they touched in the last step: a body no wheel moves any
+	// more drops it; one moved rubs in the last pass)
+	for( size_t i=0; i<LastNear.size(); i++ )
+	{
+		if( !LastNear[i]->bWheelNear && !LastNear[i]->Wheels.size() )
+		{
+			LastNear[i]->HullContacts.clear();
+		}
+	}
+	for( size_t i=0; i<WheelNear.size(); i++ )
+	{
+		NpActor* Actor = WheelNear[i];
+		if( std::find( WheelActors.begin(), WheelActors.end(), Actor ) == WheelActors.end() )
+		{
+			WheelActors.push_back( Actor );
+			NpHullRowsSetup( Actor, Dt );
+			Actor->HullRubPass = WheelPasses;
+		}
+	}
+	// (what the bodies near a body with wheels touch in this step is gathered, for the rows that may move them in the next)
+	for( size_t i=0; i<WheelActors.size(); i++ )
+	{
+		if( WheelActors[i]->Wheels.size() )
+		{
+			NpMarkNearWheels( WheelActors[i] );
+		}
+	}
+	for( PxU32 Pass=0; Pass<WheelPasses+1; Pass++ )
+	{
+		// (PhysX 2.7 takes the wheels last made first, and in a pass every suspension, with the stop at its end,
+		// before any tire: a tire's row sees the body as the suspensions of the pass leave it, not half way)
+		for( size_t i=Wheels.size(); i-- > 0; )
+		{
+			Wheels[i]->SuspensionPass( Pass );
+			Wheels[i]->StopPass();
+		}
+		// What the hull rubs with is seen in the last pass alone, and there by the tires that end a velocity
+		// outright (the clamped model); the other tires have had their pass by then (physcall skid: a body whose
+		// hull rubs pulls away as on PhysX 2.7 with clamped tires, and one on soft tires is held as there).
+		for( size_t i=Wheels.size(); i-- > 0; )
+		{
+			if( Pass != Wheels[i]->Actor->HullRubPass || !Wheels[i]->bTireClamped )
+			{
+				Wheels[i]->TirePass( Pass );
+			}
+		}
+		for( size_t i=0; i<WheelActors.size(); i++ )
+		{
+			if( Pass == WheelActors[i]->HullRubPass )
+			{
+				NpHullRowsPass( WheelActors[i], false, true );
+			}
+		}
+		for( size_t i=Wheels.size(); i-- > 0; )
+		{
+			if( Pass == Wheels[i]->Actor->HullRubPass && Wheels[i]->bTireClamped )
+			{
+				Wheels[i]->TirePass( Pass );
+			}
+		}
+		// (what holds the hull up, after the tires in every pass)
+		for( size_t i=0; i<WheelActors.size(); i++ )
+		{
+			NpHullRowsPass( WheelActors[i], true, false );
+		}
+	}
+	for( size_t i=0; i<Wheels.size(); i++ )
+	{
+		Wheels[i]->Finish(Dt);
+	}
+	for( size_t i=0; i<Wheels.size(); i++ )
+	{
+		Wheels[i]->TireFinish(Dt);
+	}
+}
+
+void NpScene::WheelsAfterStep( NxReal Dt )
+{
+	// (one pass over the wheels, the last made first as before the step: a wheel's spring, then its stop)
+	for( size_t i=Wheels.size(); i-- > 0; )
+	{
+		Wheels[i]->PostStep(Dt);
+		Wheels[i]->StopPostStep(Dt);
+	}
+	// (then every tire's, as in the passes before, and the hull's rubbing, which holds what the tires' pass drives)
+	for( size_t i=Wheels.size(); i-- > 0; )
+	{
+		Wheels[i]->TirePostStep(Dt);
+	}
+	for( size_t i=0; i<WheelActors.size(); i++ )
+	{
+		NpHullRowsPostRub( WheelActors[i] );
+	}
+}
+
+void NpScene::WheelsForget( NpActor* Actor )
+{
+	for( size_t w=0; w<Actor->Wheels.size(); w++ )
+	{
+		for( size_t i=0; i<Wheels.size(); i++ )
+		{
+			if( Wheels[i] == Actor->Wheels[w] )
+			{
+				Wheels.erase( Wheels.begin() + i );
+				break;
+			}
+		}
+	}
+	for( size_t i=0; i<Wheels.size(); i++ )
+	{
+		if( Wheels[i]->ContactShape && Wheels[i]->ContactShape->Actor == Actor )
+		{
+			Wheels[i]->ContactShape = 0;
+			Wheels[i]->bContact = false;
+		}
+		if( Wheels[i]->LastShape && Wheels[i]->LastShape->Actor == Actor )
+		{
+			Wheels[i]->LastShape = 0;
+		}
+		if( Wheels[i]->TirePlaceShape && Wheels[i]->TirePlaceShape->Actor == Actor )
+		{
+			Wheels[i]->TirePlaceShape = 0;
+		}
+		if( Wheels[i]->Owner == Actor )
+		{
+			Wheels[i]->Owner = 0;
+		}
+		// (a row against it ends: the scene steps no wheel's row between a release and the wheel's next step)
+		if( Wheels[i]->RowSide.Actor == Actor || Wheels[i]->StopSide.Actor == Actor )
+		{
+			Wheels[i]->bRow = false;
+			Wheels[i]->bTire = false;
+			Wheels[i]->RowSide = Wheels[i]->StopSide = NpWheelShape::FSide();
+		}
+	}
+	for( size_t i=0; i<WheelNear.size(); i++ )
+	{
+		if( WheelNear[i] == Actor )
+		{
+			WheelNear.erase( WheelNear.begin() + i );
+			break;
+		}
+	}
+	// (the contacts other bodies keep for the wheels' rows name it no more)
+	for( size_t i=0; i<Actors.size(); i++ )
+	{
+		NpActor* Other = Np(Actors[i]);
+		if( Other == Actor || (!Other->Wheels.size() && !Other->bWheelNear && Other->HullContacts.empty() && Other->HullRows.empty()) )
+		{
+			continue;
+		}
+		for( int List=0; List<2; List++ )
+		{
+			std::vector<NpActor::FHullContact>& Contacts = List ? Other->HullRows : Other->HullContacts;
+			for( size_t c=0; c<Contacts.size(); c++ )
+			{
+				if( Contacts[c].Other == Actor )
+				{
+					Contacts[c].Other = 0;
+				}
+				if( Contacts[c].OtherSeen == Actor )
+				{
+					Contacts[c].OtherSeen = 0;
+				}
+			}
+		}
+	}
+}

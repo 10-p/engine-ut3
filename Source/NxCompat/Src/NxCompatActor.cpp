@@ -754,76 +754,7 @@ void NpScene::RemoveActorRefs( NpActor* Actor )
 			break;
 		}
 	}
-	for( size_t w=0; w<Actor->Wheels.size(); w++ )
-	{
-		for( size_t i=0; i<Wheels.size(); i++ )
-		{
-			if( Wheels[i] == Actor->Wheels[w] )
-			{
-				Wheels.erase( Wheels.begin() + i );
-				break;
-			}
-		}
-	}
-	for( size_t i=0; i<Wheels.size(); i++ )
-	{
-		if( Wheels[i]->ContactShape && Wheels[i]->ContactShape->Actor == Actor )
-		{
-			Wheels[i]->ContactShape = 0;
-			Wheels[i]->bContact = false;
-		}
-		if( Wheels[i]->LastShape && Wheels[i]->LastShape->Actor == Actor )
-		{
-			Wheels[i]->LastShape = 0;
-		}
-		if( Wheels[i]->TirePlaceShape && Wheels[i]->TirePlaceShape->Actor == Actor )
-		{
-			Wheels[i]->TirePlaceShape = 0;
-		}
-		if( Wheels[i]->Owner == Actor )
-		{
-			Wheels[i]->Owner = 0;
-		}
-		// (a row against it ends: the scene steps no wheel's row between a release and the wheel's next step)
-		if( Wheels[i]->RowSide.Actor == Actor || Wheels[i]->StopSide.Actor == Actor )
-		{
-			Wheels[i]->bRow = false;
-			Wheels[i]->bTire = false;
-			Wheels[i]->RowSide = Wheels[i]->StopSide = NpWheelShape::FSide();
-		}
-	}
-	for( size_t i=0; i<WheelNear.size(); i++ )
-	{
-		if( WheelNear[i] == Actor )
-		{
-			WheelNear.erase( WheelNear.begin() + i );
-			break;
-		}
-	}
-	// (the contacts other bodies keep for the wheels' rows name it no more)
-	for( size_t i=0; i<Actors.size(); i++ )
-	{
-		NpActor* Other = Np(Actors[i]);
-		if( Other == Actor || (!Other->Wheels.size() && !Other->bWheelNear && Other->HullContacts.empty() && Other->HullRows.empty()) )
-		{
-			continue;
-		}
-		for( int List=0; List<2; List++ )
-		{
-			std::vector<NpActor::FHullContact>& Contacts = List ? Other->HullRows : Other->HullContacts;
-			for( size_t c=0; c<Contacts.size(); c++ )
-			{
-				if( Contacts[c].Other == Actor )
-				{
-					Contacts[c].Other = 0;
-				}
-				if( Contacts[c].OtherSeen == Actor )
-				{
-					Contacts[c].OtherSeen = 0;
-				}
-			}
-		}
-	}
+	WheelsForget( Actor );
 	for( std::map<std::pair<NpActor*,NpActor*>,NxU32>::iterator It = ActorPairFlags.begin(); It != ActorPairFlags.end(); )
 	{
 		if( It->first.first == Actor || It->first.second == Actor )
