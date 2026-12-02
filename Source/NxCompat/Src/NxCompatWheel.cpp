@@ -544,7 +544,6 @@ void NpWheelShape::Step( NxReal Dt )
 	FilterData.flags = PxQueryFlag::eSTATIC | PxQueryFlag::eDYNAMIC | PxQueryFlag::ePREFILTER | PxQueryFlag::ePOSTFILTER;
 	PxRaycastBuffer Buffer;
 	// (a wheel in the air: the tire holds to nothing)
-	TireOffset -= Up * TireOffset.dot(Up);
 	const PxVec3 Offset = TireOffset;
 	TireOffset = PxVec3(0.0f);
 	// (the ray starts a hair above the wheel's top: a wheel whose top lies exactly in a surface stands on it, as on

@@ -3733,3 +3733,7 @@ these laws; each is in the layer now.
   tire; the layer gave it its place in the step after. With it the body come down sideways is pulled back to
   -0.06961 and -0.23202 (2.7.3: -0.06959, -0.23197), and a wheel run onto a ball's side at 15 (physcall
   `wheelrow.*.ball.*.roll`) has its tire let go in its first step with a load, as there.
+- The patch's offset lies in the ground's plane and is not also taken off along the wheel's axis: where the ground
+  leans against the wheel (a ball's side, a body tilted on soft springs) the layer shrank the offset and held a
+  tire that slides on 2.7.3 (physcall `hover.rest.push.hard.speed` 0.226 to 0.047 apart, `hover.land.heavy.wheel2`
+  3.09 to 1.00; 671 differing cases to 668 against the Linux library).
