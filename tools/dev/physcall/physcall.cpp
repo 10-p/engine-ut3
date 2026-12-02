@@ -5028,6 +5028,8 @@ enum EPairKind { PK_CAR, PK_HEAVY, PK_HOVER, PK_BOARD, PK_DEBRIS, PK_GIB, PK_KAC
 static NxActor* MakePairBody( NxScene* Scene, EPairKind Kind, NxReal Z, NxReal& OutHalfZ, NxReal& OutFront, NxReal& OutBack )
 {
 	NxActorDesc Desc;
+	// (the engine's default group, PrimitiveComponent's RBDominanceGroup)
+	Desc.dominanceGroup = 15;
 	NxBodyDesc Body;
 	Body.angularDamping = 0.0f;
 	Body.linearDamping = 0.01f;
@@ -5296,6 +5298,170 @@ static void CaseWheelOn()
 	RunWheelOn( "ghost.dominated.light",	16,		15,		0.5f,	true );
 	RunWheelOn( "ghost.dominating.light",	15,		16,		0.5f,	true );
 	RunWheelOn( "ghost.dominating",			15,		16,		26.0f,	true );
+}
+
+/*-----------------------------------------------------------------------------
+	A wheel's rows with another body, without gravity: a body on one wheel (its hull far above), the wheel pressed
+	into the top of another body (a box or a ball; fixed, kinematic or free with a given mass; in a given dominance
+	group; met under the wheel or aside of its middle), the wheel's body still or sliding along z, the one or the
+	other made first. Each body's velocity and spin after each of six steps: what the wheel gives its own body, and
+	what the other takes and at what arm.
+-----------------------------------------------------------------------------*/
+
+enum EWheelRowShape { WR_BOX, WR_BALL };
+enum EWheelRowMotion { WR_FIXED, WR_KINEMATIC, WR_FREE };
+
+static void RunWheelRow( const char* Name, NxDominanceGroup WheelGroup, NxDominanceGroup OtherGroup, int Shape, int Motion, NxReal OtherMass,
+	NxReal Speed, NxReal Aside, bool bOtherFirst )
+{
+	const NxReal StepLength = 0.018333f;
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ), StepLength, 2 );
+	NxActor* Wheeled = NULL;
+	NxActor* Other = NULL;
+	// (a ball's top under the wheel aside of its middle is lower: the wheel's body is put as far above it)
+	const NxReal Radius = 0.25f;
+	const NxReal Top = Shape == WR_BALL ? ::sqrtf( NxMath::max( Radius * Radius - Aside * Aside, 0.0f ) ) - Radius : 0.0f;
+	for( int Made=0; Made<2; Made++ )
+	{
+		if( ( Made == 0 ) == bOtherFirst )
+		{
+			NxActorDesc Desc;
+			NxBoxShapeDesc Box;
+			Box.dimensions.set( 1.0f, Radius, 1.0f );
+			NxSphereShapeDesc Ball;
+			Ball.radius = Radius;
+			if( Shape == WR_BALL )
+			{
+				Desc.shapes.pushBack( &Ball );
+			}
+			else
+			{
+				Desc.shapes.pushBack( &Box );
+			}
+			NxBodyDesc Body;
+			Body.angularDamping = 0.0f;
+			Body.linearDamping = 0.0f;
+			Body.solverIterationCount = 8;
+			Body.maxAngularVelocity = 100.0f;
+			Body.mass = OtherMass;
+			Body.massSpaceInertia = Shape == WR_BALL ? NxVec3( 0.4f, 0.4f, 0.4f ) * ( OtherMass * Radius * Radius )
+				: NxVec3( 1.0625f / 3.0f, 2.0f / 3.0f, 1.0625f / 3.0f ) * OtherMass;
+			if( Motion == WR_KINEMATIC )
+			{
+				Body.flags |= NX_BF_KINEMATIC;
+			}
+			if( Motion != WR_FIXED )
+			{
+				Desc.body = &Body;
+				Desc.density = 0.0f;
+			}
+			// (a fixed actor in group 0, as the engine leaves every one: the library's wheels stand on no fixed
+			// actor of another group)
+			Desc.dominanceGroup = Motion == WR_FIXED ? 0 : OtherGroup;
+			Desc.globalPose.t.set( -Aside, -Radius, 0.0f );
+			Other = Scene->createActor( Desc );
+		}
+		else
+		{
+			NxBoxShapeDesc Hull;
+			Hull.dimensions.set( 0.3f, 0.05f, 0.3f );
+			Hull.localPose.t.set( 0.0f, 2.0f, 0.0f );
+			NxWheelShapeDesc Wheel;
+			Wheel.radius = 0.2f;
+			Wheel.suspensionTravel = 0.5f;
+			Wheel.suspension.spring = 200.0f;
+			Wheel.suspension.damper = 20.0f;
+			Wheel.inverseWheelMass = 1.0f;
+			Wheel.wheelFlags = NX_WF_UNSCALED_SPRING_BEHAVIOR;
+			Wheel.lateralTireForceFunction.extremumValue = Wheel.lateralTireForceFunction.asymptoteValue = 0.7f;
+			Wheel.lateralTireForceFunction.stiffnessFactor = 2000.0f;
+			Wheel.longitudalTireForceFunction.extremumValue = Wheel.longitudalTireForceFunction.asymptoteValue = 0.7f;
+			Wheel.longitudalTireForceFunction.stiffnessFactor = 2000.0f;
+			Wheel.localPose.M.rotY( 1.5707963f );
+			NxActorDesc Desc;
+			Desc.shapes.pushBack( &Hull );
+			Desc.shapes.pushBack( &Wheel );
+			NxBodyDesc Body;
+			Body.mass = 2.0f;
+			Body.massSpaceInertia.set( 0.3f, 0.3f, 0.3f );
+			Body.angularDamping = 0.0f;
+			Body.linearDamping = 0.0f;
+			Body.solverIterationCount = 8;
+			// (no spin limit to meet: where the two libraries apply it differs, that is not what is asked here)
+			Body.maxAngularVelocity = 100.0f;
+			Desc.body = &Body;
+			Desc.density = 0.0f;
+			Desc.dominanceGroup = WheelGroup;
+			// (the ray, 0.7 long, meets the other 0.45 down: the spring pushed in by a quarter of its travel)
+			Desc.globalPose.t.set( 0.0f, Top + 0.45f, Speed > 0.0f ? -0.3f : 0.0f );
+			Wheeled = Scene->createActor( Desc );
+			Wheeled->setLinearVelocity( NxVec3( 0.0f, 0.0f, Speed ) );
+		}
+	}
+	for( int s=1; s<=6; s++ )
+	{
+		Step( Scene, StepLength );
+		printf( "wheelrow.%s %d", Name, s );
+		PrintVec( Wheeled->getLinearVelocity() );
+		PrintVec( Wheeled->getAngularVelocity() );
+		if( Motion == WR_FREE )
+		{
+			PrintVec( Other->getLinearVelocity() );
+			PrintVec( Other->getAngularVelocity() );
+		}
+		printf( "\n" );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseWheelRow()
+{
+	struct FGroups { const char* Name; NxDominanceGroup Wheel, Other; };
+	// (the wheel's body against the other: equal, under it, over it; the board on a ragdoll; group 0 over and under)
+	static const FGroups Groups[] = { { "eq", 15, 15 }, { "under", 16, 15 }, { "over", 15, 16 }, { "rag", 16, 20 }, { "zero", 0, 15 }, { "onzero", 15, 0 } };
+	static const NxReal Masses[] = { 0.13f, 2.0f, 26.0f };
+	static const char* MassNames[] = { "m013", "m2", "m26" };
+	char Name[128];
+	for( int g=0; g<6; g++ )
+	{
+		for( int Shape=WR_BOX; Shape<=WR_BALL; Shape++ )
+		{
+			for( int m=0; m<3; m++ )
+			{
+				for( int Rolling=0; Rolling<2; Rolling++ )
+				{
+					for( int Off=0; Off<2; Off++ )
+					{
+						for( int First=0; First<2; First++ )
+						{
+							sprintf( Name, "%s.%s.%s.%s.%s.%s", Groups[g].Name, Shape == WR_BALL ? "ball" : "box", MassNames[m],
+								Rolling ? "roll" : "still", Off ? "aside" : "mid", First ? "otherfirst" : "wheelfirst" );
+							RunWheelRow( Name, Groups[g].Wheel, Groups[g].Other, Shape, WR_FREE, Masses[m], Rolling ? 15.0f : 0.0f,
+								Off ? ( Shape == WR_BALL ? 0.1f : 0.5f ) : 0.0f, First != 0 );
+						}
+					}
+				}
+			}
+		}
+	}
+	for( int g=0; g<3; g++ )
+	{
+		for( int Shape=WR_BOX; Shape<=WR_BALL; Shape++ )
+		{
+			for( int Motion=WR_FIXED; Motion<=WR_KINEMATIC; Motion++ )
+			{
+				for( int Rolling=0; Rolling<2; Rolling++ )
+				{
+					for( int First=0; First<2; First++ )
+					{
+						sprintf( Name, "%s.%s.%s.%s.%s", Groups[g].Name, Shape == WR_BALL ? "ball" : "box", Motion == WR_FIXED ? "fixed" : "kinematic",
+							Rolling ? "roll" : "still", First ? "otherfirst" : "wheelfirst" );
+						RunWheelRow( Name, Groups[g].Wheel, Groups[g].Other, Shape, Motion, 2.0f, Rolling ? 15.0f : 0.0f, 0.0f, First != 0 );
+					}
+				}
+			}
+		}
+	}
 }
 
 static void CaseRock()
@@ -6988,6 +7154,7 @@ static const FCase GCases[] =
 	{ "lock",		CaseLock },
 	{ "pair",		CasePair },
 	{ "wheelon",	CaseWheelOn },
+	{ "wheelrow",	CaseWheelRow },
 	{ "flat",		CaseFlat },
 	{ "inside",		CaseInside },
 	{ "surface",	CaseSurface },

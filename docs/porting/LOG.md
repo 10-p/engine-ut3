@@ -3518,3 +3518,33 @@ inertias and dominance groups), `wheelon` (new: a wheel on a body that can move,
   four seconds; 0 on 2.7.3).
 Nothing of this pass is changed in the layer: the cases record where it stands (`analysis/physx-layer.md`,
 "Measured and not yet followed").
+
+## A wheel and the body under it: whose rows they are
+
+The pass on bodies meeting left the wheels' part open: a board's wheel threw a ragdoll's body 240 units where 2.7.3
+leaves it, and where one vehicle met another what followed parted. physcall `wheelrow` (new: a body on one wheel
+pressed into a box or a ball, free with 0.13, 2 or 26 of mass, kinematic or fixed, in each pairing of groups,
+still or sliding at 15, under the wheel or aside of it, either made first; 336 cases) and probes that each vary one
+thing (`probes/wheel-pairs`, `wheel-gap`, `wheel-plane`, `wheel-bounds`, `wheel-static`, `wheel-switch`,
+`wheel-board-ball`, `wheel-pair-cases`) read 2.7.3's rule:
+- A wheel's rows belong to the pair of its body with the body it first stood on. They stay with that body while
+  the two bodies' bounds meet (and for the step after) and the wheel stands on something in every step; what the
+  ray meets meanwhile gives only the place and the normal. A body's bounds are those of all its shapes, a
+  wheel's being the segment of its ray (the library's `getWorldBounds` of a wheel is that segment): with a hull
+  0.1, 0.3 or 0.6 across far above the wheel, the rows left a fixed box for the next one once the wheel was that
+  far past the box's end, plus a step's travel. A step with nothing under the wheel ends the hold; which body was
+  made first, and an older pair the ray never met, change nothing.
+- So a wheel run from the ground onto a body lying there takes that body as ground: the board over a ragdoll's
+  body is pushed back by its round top and the body does not move, whatever their groups; a car's wheel over the
+  board's box is lifted and the box is not pushed (`pair.board.ragbody`, `bump.under`).
+- The stop at the suspension's end acts on what the ray meets: a car's wheel come down on the Goliath's turret
+  pushes it down (`pair.car.debris`).
+- Each row moves the two bodies as the pair's dominance lets it, as a contact does: a wheel's body over the other's
+  group is not held up by it and pushes it away with the whole row (`wheelrow.over`: the box takes 0.770, what the
+  wheel's body takes from a fixed box); one under it is held and moves nothing; a kinematic body above the wheel's
+  group neither holds nor is pushed.
+- A fixed actor in any group but 0 holds no wheel at all (`probes/wheel-static`; the engine leaves fixed actors in
+  0, and `wheelrow` makes its fixed ones so).
+
+physcall `pair` had left the vehicles, the turret, gibs and KActors in group 0; the engine's default is 15
+(PrimitiveComponent's `RBDominanceGroup`), which the cases now use.
