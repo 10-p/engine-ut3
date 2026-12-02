@@ -3894,3 +3894,17 @@ Three things made a body's motion depend on what it never touched, and a native 
   divide exactly, the tire's slip angle goes through `PxAtan2`, and physcall builds its scenes' angles in double: all
   2,390 cases print the same natively and on the page. The exact divides cost the native cloth solver about 13 %
   (the cloth cases 23.4 against 26.4 ms); the page divided already.
+
+## A tire without a load
+
+In physcall `wheelrow` a wheel on a body of 2 slides across a free ball of 0.13 at 15 a second; in the step its ray
+first meets the ball the wheel has no load, and on 2.7.3 the ball still turns (column 10, 0.00347 at step 3 where
+the layer had nothing). `probes/wheel-loadless` reads what pushes it: 1e-5 h of the speed across the wheel in every
+pass of the solver, 2, 3, 5, 9 and 17 times that at 1, 2, 4, 8 and 16 iterations (the passes before the positions
+move and the one after), taken per second of the step (steps of 1/30 and 1/60), whatever the tire's stiffness (0.001 to 1e7, but not
+0), its function's value, the masses, the inertias, the wheel's radius, travel and spring, and gravity; with the
+clamped model nothing. Without the clamped model a tire without a load is now a row across of give `1 / (1e-5 h)`
+(`NpTireLoadless`). The eight `wheelrow.*.ball.m013.roll.aside` lines are equal; physcall against the Windows library
+467 differing cases to 459, nothing else moves. Open: in steps of 1/60 and 1/120, where the ball is also struck in
+that step, the probe's push is 0.4 and 4 % off and 2.7.3 turns the ball a little about the vertical (5e-8) where the
+layer does not; at 1/30 it is equal.

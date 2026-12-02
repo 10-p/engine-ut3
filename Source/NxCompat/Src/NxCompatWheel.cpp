@@ -126,6 +126,9 @@ static const PxReal NpTireGive = 6.5545e-8f;
 /** The share of a holding tire's offset a pass asks back, as for every row of PhysX 2.7's solver. */
 static const PxReal NpTireBias = 0.7f;
 
+/** What a tire without a load takes of its speed across in a pass, per second of the step: PhysX 2.7's number. */
+static const PxReal NpTireLoadless = 1.0e-5f;
+
 /**
  * What gravity and the forces given for the frame add to the body's velocity at a point in a step: the solver of
  * PhysX 2.7 sees its rows with that already in the velocities.
@@ -526,10 +529,27 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 
 	if( Load <= 0.0f )
 	{
-		// (a tire without a load yet does nothing, but its patch has its place where the wheel first stands: a body
+		// (a tire without a load yet has no grip, but its patch has its place where the wheel first stands: a body
 		// that came down sliding finds its tire let go in the next step; probes/wheel-land)
 		TirePlaceShape = bClamped ? 0 : HitShape;
 		TirePlace = HitShape->Actor->Px->getGlobalPose().transformInv( Point );
+		// Without the clamped model it is still a row across the wheel, of give 1 / (1e-5 h): every pass takes
+		// 1e-5 h of the speed across, whatever the tire's function and the masses (probes/wheel-loadless: on 2.7.3
+		// a ball under a wheel sliding across it is pushed 2, 3, 5, 9 and 17 times that at 1, 2, 4, 8 and 16
+		// iterations; with the clamped model, not at all).
+		if( !bClamped && Desc.lateralTireForceFunction.stiffnessFactor > 0.0f )
+		{
+			TireDir[0] = AcrossGround;
+			TireDir[1] = AlongGround;
+			TireRim = Rim;
+			bTireLocked = AxleSpeed == 0.0f;
+			TireImpulse[0] = TireImpulse[1] = 0.0f;
+			TireGive[0] = 1.0f / (NpTireLoadless * Dt);
+			TireGive[1] = 0.0f;
+			TireBias[0] = TireBias[1] = 0.0f;
+			bTireClamped = false;
+			bTire = true;
+		}
 		return;
 	}
 	// The tire is two rows of PhysX 2.7's solver, across the wheel and along it (measured on the 2.7.3 library),

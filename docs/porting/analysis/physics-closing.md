@@ -363,6 +363,10 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   they wake, first part from the reference at frames 73 and 205 where they parted at 58 and 60 (the older scripts:
   the Manta 49.8 to 55.6 units at worst, the Nightshade 400 to 376).
 
+- A tire without a load, without the clamped model, is still a row across of give `1 / (1e-5 h)`
+  (`probes/wheel-loadless`): the eight `wheelrow.*.ball.m013.roll.aside` lines, a light ball pushed by a wheel sliding
+  across it, are equal (2 times what is allowed before); physcall 467 differing cases to 459, nothing else moves.
+
 ## A. The instruments (wrong here, everything after is in doubt)
 
 | | Item | What is known |
