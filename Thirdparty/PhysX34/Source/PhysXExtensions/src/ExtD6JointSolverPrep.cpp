@@ -201,7 +201,7 @@ namespace Ext
 
 			PxReal distance = limitDir.magnitude();
 			if(distance > data.linearMinDist)
-				g.linearLimit(limitDir * (1.0f/distance), distance, data.linearLimit.value, data.linearLimit);
+				g.linearLimit(limitDir * (1.0f/distance), distance, data.linearLimit.value, data.linearLimit, cA2w.p - cB2w.p);
 		}
 
 		// we handle specially the case of just one swing dof locked

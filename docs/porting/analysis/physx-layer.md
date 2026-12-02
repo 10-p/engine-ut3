@@ -352,8 +352,11 @@ first body's joint frame (all three: a sphere; two: a circle; one: a slab), its 
 - the row sees gravity and the step's forces, a kinematic body's velocity towards where it was moved to.
 PhysX 3.4's sprung linear limit is a spring of force: on a body of the hoverboard's mass the library's row pulls
 about five times as hard and damps eight times as much. The layer runs the row itself (`AddLinearLimitRow`, the
-pass after in `PostStep`), PhysX's linear axes free. All 14 soft `linlimit` cases equal the library to five digits;
-a hard linear limit stays PhysX 3.4's ("Measured and not yet followed").
+pass after in `PostStep`), PhysX's linear axes free. All 14 soft `linlimit` cases equal the library to five digits.
+A hard linear limit is PhysX 3.4's row with the first body turned about its own anchor, as the library turns it
+("A joint's rows"): PhysX 3.4 took the second body's anchor for its arm, so that a body limited along one axis, the
+others free, turned about the far anchor instead of moving back (`linlimit.hard.x`: 0.05 of the way back in the
+first step and no more, where 2.7.3 takes 0.7 of it a step).
 
 This is the hoverboard's tow cable (`AUTVehicle_Hoverboard::AttachTowCable`: a kinematic stand-in for the towing
 vehicle, the board's front on a soft limit of spring 30 and damper 6, the limit its length; holding forward
@@ -373,8 +376,6 @@ rest two skins in, as on 2.7.3.
 - A hull pushed out of a triangle mesh it was made in keeps a tenth of the speed the library leaves it
   (`sleep.in.mesh.hull.awake`; the places agree).
 - A body that has been put to sleep in the same frame takes a waking force on the library without waking.
-- A hard linear limit on a single axis, the others free (physcall `linlimit.hard.x`): 2.7.3 holds it, PhysX 3.4
-  lets it go.
 - Bodies of the game's kinds meeting (physcall `pair`: a Scorpion's mass on clamped tires, a heavy vehicle of a
   Leviathan's mass, a Manta's on hover wheels, in the engine's default group 15 with the Goliath's turret thrown
   off, a gib and a KActor; the hoverboard in group 16, a ragdoll's body in 20; one sent at the other). Bodies
@@ -732,7 +733,7 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | A box-box offset of exactly 0 taken as negative | `GuContactBoxBox` |
 | A joint's hard rows take back 0.7 of their error in a step, and a hard limit lets a body approach it at that share of its gap; a spring row all of its error | `DyConstraintSetup`, `DyConstraintSetupBlock`, `DySolverConstraint1D` |
 | A D6 joint's hard angular limits as 2.7's: measured in the tangent of a quarter of the angle from 0.025 before the limit; both swings a cone of `1 / (cos^2 / first + sin^2 / second)`; one swing alone the angle about its axis | `ExtD6JointSolverPrep` |
-| A locked point's rows along its error and its plane space, each body turned about its own anchor, a joint's linear rows after its limits | `ExtConstraintHelper` |
+| A locked point's rows along its error and its plane space, each body turned about its own anchor (a hard linear limit's row too), a joint's linear rows after its limits | `ExtConstraintHelper`, `ExtD6JointSolverPrep` |
 | An island's joints in 2.7's order (its bodies in the order made, each body's joints the newest first), kept by the partitions | `DyDynamics`, `DyConstraintPartition` |
 | A triangle without area left out (below) | `GuPCMContactConvexCommon` |
 | PhysX 2.7's hull grower (below) | `InflationConvexHullLib` |

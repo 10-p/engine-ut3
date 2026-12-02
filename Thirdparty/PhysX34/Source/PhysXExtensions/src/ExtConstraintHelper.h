@@ -182,6 +182,16 @@ namespace Ext
 					addLimit(linear(axis,limitValue - ordinate, PxConstraintSolveHint::eNONE),limit);
 			}
 
+			// engine-ut3: the same with the first body turned about its own anchor, as PhysX 2.7 turns it (prepareLockedAxes):
+			// toOwnAnchor goes from the second body's anchor to the first's
+			PX_FORCE_INLINE void linearLimit(const PxVec3& axis, PxReal ordinate, PxReal limitValue, const PxJointLimitParameters& limit, const PxVec3& toOwnAnchor)
+			{
+				PxReal pad = limit.isSoft() ? 0 : limit.contactDistance;
+
+				if(ordinate + pad > limitValue)
+					addLimit(linear(axis,limitValue - ordinate, PxConstraintSolveHint::eNONE, mCurrent++, toOwnAnchor),limit);
+			}
+
 			PX_FORCE_INLINE void angularLimit(const PxVec3& axis, PxReal ordinate, PxReal limitValue, PxReal pad, const PxJointLimitParameters& limit)
 			{
 				if(limit.isSoft())
