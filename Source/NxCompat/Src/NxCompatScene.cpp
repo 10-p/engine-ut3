@@ -696,6 +696,10 @@ NpScene::NpScene( const NxSceneDesc& InDesc )
 	{
 		PxDesc.flags &= ~PxSceneFlag::eENABLE_PCM;
 	}
+	// PhysX 2.7 solves each island by itself: what one body does is not changed by others it never touches
+	// (probes/islands.cpp). PhysX 3.4 solves islands together in batches, their joints and contacts sharing its
+	// partitions and its four-wide rows, and a body far away moved what a ragdoll did.
+	PxDesc.solverBatchSize = 1;
 	if( GNp.Params[NX_BOUNCE_THRESHOLD] != 0.0f )
 	{
 		PxDesc.bounceThresholdVelocity = ::fabsf( GNp.Params[NX_BOUNCE_THRESHOLD] );

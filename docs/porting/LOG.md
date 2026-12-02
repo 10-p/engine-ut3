@@ -3769,3 +3769,21 @@ Not followed: a joint with all six axes locked (its rows are neither PhysX 3.4's
 limit with a spring whose anchor is off a spinning body's centre (1.6e-4 in the first step), and the order of
 joints after bodies were released (PhysX 3.4 hands out their slots again, the last released first; 2.7.3's not
 measured).
+
+## Islands: what a body far away did to a ragdoll
+
+A branch that changed only wheels moved the certificate's ragdoll (any body 72.9 to 50.4 units from the
+reference), the Goliath's turret (205 to 114) and the gibs, in scenes where no wheel touches them; the joints'
+laws moved the same numbers. The game's random stream was not it: its state, written every frame, was the same on
+both builds over the whole debris run. PhysX 3.4 was: it solves islands together, up to 128 bodies to a batch,
+their joints and contacts sharing its partitions and its four-wide rows, and takes an island's bodies in the order
+its island manager gathered them, which follows what the scene made and did before.
+
+On the 2.7.3 library a chain of jointed boxes tumbling onto the ground moves to the last bit the same alone, with a
+box falling far away and with a stack resting far away (`probes/islands.cpp`); over the layer the stack moved the
+chain. In the game a Scorpion made 20,000 units above the map, falling alone, moved the player's ragdoll by 16
+units at its second fall. With each island solved by itself (`solverBatchSize` 1) the chain no longer moves; the
+ragdoll still did, by 9 units, until the island's bodies were also taken in the order they were made; then both are
+the same to the last digit. physcall is the same but for the six `ride` cases (a body carried on another: nearer
+2.7.3) and 69 ragdoll cases, which the order of the bodies moves after they first part from 2.7.3 at their
+contacts, 36 nearer and 33 further: in what order 2.7.3 solves an island's contacts is not measured.

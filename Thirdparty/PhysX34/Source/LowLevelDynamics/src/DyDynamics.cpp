@@ -921,9 +921,19 @@ public:
 
 			//Bodies can come in a slightly jumbled order from islandGen. It's deterministic if the scene is 
 			//identical but can vary if there are additional bodies in the scene in a different island.
-			if (mEnhancedDeterminism)
+			// engine-ut3: PhysX 2.7 solves an island with its bodies in the order they were made, whatever else the scene
+			// holds or held: here too, rather than in the order the island was gathered in.
 			{
-				Ps::sort(nodeIndexArray, bodyIndex);
+				struct CreationLess
+				{
+					const IG::IslandSim& sim;
+					CreationLess(const IG::IslandSim& s) : sim(s) {}
+					bool operator()(const PxU32 left, const PxU32 right) const
+					{
+						return sim.getNode(IG::NodeIndex(left)).getRigidBody()->creationSerial < sim.getNode(IG::NodeIndex(right)).getRigidBody()->creationSerial;
+					}
+				};
+				Ps::sort(nodeIndexArray, bodyIndex, CreationLess(islandSim));
 			}
 
 			for (PxU32 a = 0; a < bodyIndex; ++a)
