@@ -9,7 +9,7 @@ everything is compared with.
 The layer is certified: `tools/dev/certify-physics.py` judges single calls, the vehicles driven by the player,
 a ragdoll, and deaths, debris and the levels' props against the reference with stated tolerances, and passes.
 What PhysX 3.4 does otherwise and no general rule makes equal is recorded with its measured size as a bound the
-certificate enforces (`tools/dev/physics-recorded.txt`, 46 exceptions; "What is recorded" below). How it was
+certificate enforces (`tools/dev/physics-recorded.txt`, 44 exceptions; "What is recorded" below). How it was
 closed, item by item: `physics-closing.md`.
 
 ## What the layer adds to PhysX 3.4
@@ -18,7 +18,10 @@ General laws of PhysX 2.7, each one rule over every shape, ground and case (meas
 by call, next section):
 
 - Friction: a contact patch rubs at two of its points along two directions fixed by the normal, each within the
-  friction times what holds the patch; patch friction is solved at the end of the position passes.
+  friction times what holds the patch; patch friction is solved at the end of the position passes. A row takes
+  all of the slip in a pass (PhysX 3.4 takes 0.8 of it), the row along the normal's cross with the first direction
+  before the one along it, and the second point is taken only as far from the first as the patch is across (half
+  the square of its diagonal, on the first body).
 - Sleep: a body sleeps when its energy stays below its threshold (2.7's strict comparison) for 0.4 s, damped as
   its counter runs out; a velocity given below the sleep speed neither wakes a body nor keeps it awake; a push
   that is not to wake a sleeping body is dropped; a body that fell asleep in a frame takes none of the frame's
@@ -425,7 +428,19 @@ within the friction times all the patch is held with: a box on its face or on an
 ball. A body at rest holds against more than that; a moving one does not. PhysX 2.7 counts a patch per pair of
 shapes: a body on two or three balls slows as on one. PhysX 3.4 joins every pair of shapes between two bodies
 into one patch for its solver (twice the friction) unless the pair's contacts are shown to the program before
-they are solved: the layer asks that for every pair.
+they are solved: the layer asks that for every pair. Which two points, and how a row that does not slip is solved
+(`probes/rub-mu`: a box sliding on its face, fresh or after resting, by friction, iterations, size, direction and
+turn; `probes/depen-point`: a capsule pushed out of the ground): a row takes all of the slip in a pass, where
+PhysX 3.4 takes 0.8 of it, so that a capsule pushed out of a plane turns about its points on the plane held still,
+as 2.7.3's (equal to five digits at every depth and iteration count); of a point's two rows the one along the
+normal's cross with the first direction is solved first. The first anchor is the first point; the second is the
+next point at least as far from it as the patch is across (half the squared diagonal of the patch's points on the
+first body), and PhysX 3.4's own rule then replaces them. So a box's face whose corners stand along x and then z
+rubs at the corners -x +z and +x -z when it is longer along z, and at -x -z and +x +z when it is longer along x
+(a box sliding along either way drifts sideways and turns as on 2.7.3 to four digits; for a square 2.7.3's own
+rounding decides, by its turn). A height field's points, each a patch of its own, keep PhysX 3.4's rows: there
+2.7.3 rubs otherwise again (a box sliding at 30 degrees to the field's rows is slowed four times as much along
+one axis as along the other, PhysX 3.4's two rows each to its limit), not followed yet.
 
 **A hull that is a box** (physcall `hullbox`). The engine reads a cooked hull back and makes a box shape of one
 with eight corners and twelve triangles on three axes (`RepresentConvexAsBox`); box against box is parted gently
@@ -688,7 +703,8 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 
 | Change | Files |
 |---|---|
-| Friction along two directions fixed by the normal | `DyContactPrep`, `DyContactPrep4` |
+| Friction along two directions fixed by the normal, each row taking all of the slip, the second direction first | `DyContactPrep`, `DyContactPrep4` |
+| A patch's second friction anchor only as far from the first as the patch is across | `DyFrictionCorrelation` |
 | Patch friction solved at the end of the position passes | `DySolverControl`, `DySolverConstraints`, `DySolverContact`, `DySolverContext` |
 | A height field's contacts each their own patch, with friction every pass (PhysX 3.4's own per-point friction, chosen for height fields) | `DyDynamics`, `DyContactPrep` |
 | The sleep test's strict comparison | `DyBodyCoreIntegrator` |

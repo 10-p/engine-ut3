@@ -3698,3 +3698,40 @@ the Leviathan made into a Viper 26.1 for 25.8 (26.2). The world's debris, strand
 props are as they were; the carbonfire record was set a hair under its measured 787.33 and is 787.4 now. The tow
 onto a Goliath ends where it did. The ut3 E2E specs that move bodies (bots' deaths, the Scavenger's ball, a pawn's
 fall and walk) pass on the web build.
+
+## Friction rows as PhysX 2.7's: all of the slip, the second direction first, anchors by the patch's shape
+
+The closing round, contacts part: every physcall case against the Windows 2.7.3 library on `b9a65ccf`, 759 of 2,388
+differ.
+
+- A capsule made sunk into a plane, with friction (`probes/depen-point`: depths 0.03 to 0.4, friction 0 and 0.5,
+  1 to 16 iterations): without friction the two libraries are equal to five digits; with it, 2.7.3's capsule comes
+  out of the first step with its points on the plane held still (its speed along its length is exactly its spin
+  times its height over the plane), the layer's slips a little. PhysX 3.4 gives a friction row 0.8 of the response
+  that would stop the slip (`DyContactPrep`); with the whole of it the first step is equal at every depth and
+  iteration count.
+- A box sliding on its face (`probes/rub-mu`: 0.3 to 1.0 friction, 1 to 8 iterations, fresh or after resting,
+  every direction, every size, turned): with the whole slip and the row along the normal's cross with the first
+  direction solved before the one along it, a box longer along its way than across follows 2.7.3 to four or five
+  digits for twelve steps, its sideways drift and turn included (it drifted the other way and turned at a sixth of
+  the rate). A box longer across than along needed the other diagonal of corners as its two anchors: brute force
+  over the six pairs, then a grid of sizes and turns, gives the rule. The second anchor is the next point at least
+  as far from the first as the patch is across (half its squared diagonal, measured on the body, not in the world:
+  a turned box keeps its pair); PhysX 3.4's own rule then goes on as before. For a square 2.7.3's choice changes
+  with a degree of turn (its rounding); the layer takes it as longer along z, which the unturned squares of
+  physcall have.
+- Two feet on one body (`probes/rub-feet`): each foot is a box longer across than along, and with the rule both
+  feet's drift and turn come within a few ten-thousandths of 2.7.3's.
+- On a height field each point is a patch of its own (the layer's earlier law), and 2.7.3 rubs otherwise there
+  again (a box sliding at 30 degrees to the rows is slowed four times as much along one axis as along the other,
+  where PhysX 3.4's two rows each go to their limit). The whole slip and the order made the terrain cases worse
+  (`rubtip.terrain.hull.tipped.rough` 101 to 120, past its recorded bound), so the field's rows stay PhysX 3.4's.
+
+physcall against 2.7.3 with the law: 732 of 2,388 differ (759); 43 cases became equal, 164 came nearer, 85 went
+further. Equal now: `rubpoint` whole (its recorded line struck), `rublaw` 28 differing to 9 (worst 85 to 29), `rub`
+26 to 14 (87 to 12), `strike` 7 to 5 (73 to 8), `report` worst 146 to 73, the depen boxes of 0.06 and 0.1 (13 to
+0 or 3), the capsules of 0.2 and 0.4 (28 and 102 to 13 or 20). Further: the capsules of 0.06 (just over the allowance
+where they were just within it: their first step is now equal, their second as far off as before), `kick` (a light box landing on its edge at a
+wall comes to rest 0.003 further from it, and the kick follows; the light boxes 58 to 147, the worst 433 to 382:
+the landing's first step differs with friction only, frictionless it is equal; not found), the jointed and terrain ragdoll calls
+(a few times the allowance either way), `skid.belly.soft.rough` (418 to 425).

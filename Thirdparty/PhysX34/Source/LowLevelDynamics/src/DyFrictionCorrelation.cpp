@@ -215,6 +215,24 @@ void growPatches(CorrelationBuffer& fb,
 		PxU16 anchorCount = 0;
 		PxReal pointDistSq = 0.0f, dist0, dist1;
 
+		// engine-ut3: PhysX 2.7 takes a second anchor only as far from the first as the patch is across: its
+		// squared distance at least half the square of the diagonal of the patch's points, measured on the first
+		// body. A box's face of corners ordered along x and then z keeps the diagonal from the corner at -x +z when
+		// the face is longer along z, and the one from the first corner when it is longer along x (tools/dev/
+		// physcall/probes/rub-mu: a box sliding on its face drifts and turns as on 2.7.3 only so; for a square the
+		// library's own rounding decides, and a square face is taken as longer along z)
+		PxBounds3 onBody = PxBounds3::empty();
+		for(PxU32 patch = fb.correlationListHeads[i]; patch!=CorrelationBuffer::LIST_END; patch = fb.contactPatches[patch].next)
+		{
+			const CorrelationBuffer::ContactPatchData& cp = fb.contactPatches[patch];
+			for(PxU16 j=0;j<cp.count;j++)
+			{
+				if(cb[cp.start+j].separation < frictionOffsetThreshold)
+					onBody.include(bodyFrame0.transformInv(cb[cp.start+j].point));
+			}
+		}
+		const PxReal halfDiagonalSq = onBody.isEmpty() ? 0.0f : 0.5f * onBody.getDimensions().magnitudeSquared() * 0.999f;
+
 		// if we have an anchor already, keep it
 		if(fp.anchorCount == 1)
 		{
@@ -242,7 +260,7 @@ void growPatches(CorrelationBuffer& fb,
 						break;
 					case 1:
 						pointDistSq = (worldPoint-worldAnchors[0]).magnitudeSquared(); 
-						if (pointDistSq > (correlationDistance * correlationDistance))
+						if (pointDistSq > (correlationDistance * correlationDistance) && pointDistSq >= halfDiagonalSq)
 						{
 							fb.contactID[i][1] = PxU16(cp.start+j);
 							worldAnchors[1] = worldPoint;

@@ -325,6 +325,13 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   - Added on the way (E8 above): brush volumes keep the package's hulls; a body that fell asleep in a frame takes
     none of the frame's forces.
 
+- The closing round (the owner: "close all of the physics gaps"; closed means equal, no exception added or
+  raised), contacts part, on `b9a65ccf`: physcall 759 of 2,388 cases differ.
+  - Friction rows as 2.7.3's (`LOG.md`, "Friction rows as PhysX 2.7's"): a row takes all of the slip, the row
+    along the normal's cross with the first direction first, the second anchor only as far from the first as the
+    patch is across; a height field's points keep PhysX 3.4's rows. 732 differ; `rubpoint` equal and struck, the
+    rest of B1, B2, B13 and the depen boxes nearer.
+
 ## A. The instruments (wrong here, everything after is in doubt)
 
 | | Item | What is known |

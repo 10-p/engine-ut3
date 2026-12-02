@@ -12,7 +12,6 @@
 B1    calls   rub.*                        87  a sliding body: the speed it loses is equal, how it pitches and sinks while it slides and turns differs (solver)
 B1    calls   rublaw.*                     85  as rub, by height, length, friction and iterations; on a mesh and a hull its contacts are PhysX 3.4's
 B1    calls   rubtip.*                    111  a box or hull let down tipped or sunk: how it turns as it settles, most on a height field and a mesh
-B1    calls   rubpoint.*                   14  a ball sliding slowly: where it stops, by a few millimetres
 B1    calls   contacts.*                  any  the contact points PhysX 3.4's generators make on height fields, meshes and hulls: other points, other numbers of them
 B13   calls   report.*                    146  what a contact reports while the bodies of B1 to B3 move otherwise
 B2    calls   strike.*                     73  a box sliding into a wall or striking one askew: where it ends, by millimetres, and its spin after
