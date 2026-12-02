@@ -3615,3 +3615,14 @@ row, solved by the body with wheels (of two alike the one made first) for both, 
 other: `pair.car.car` 0.74 to 0.54, `.aside` 2.82 to 1.37, `pair.car.heavy` 1.77 to 0.62, `pair.hover.car` 27.6
 to 25.5; `pair.heavy.car` goes from 2.7 to 3.1 (equal within 0.03 for the first 1.8 seconds after the blow, then
 a second knock between the two lands otherwise).
+
+The certificate's courses and world scripts, run on the binary before the rule and on the one with it, judged
+against the reference records of WorkUT3's cache (those of the flying vehicles, the Darkwalker and the Leviathan's
+and Manta's short courses no longer match either binary there, both alike): every course and body is where it was
+but for the Leviathan (81 to 64 units on the short course, 15.8 to 12.6 on WAR-Torlan), the hoverboard (68.9 to
+67.4), and two recorded ones the pass after the step's arm moves: the Manta driven fast onto a platform parts from
+the reference as before, nearer at first, and comes to rest 242 units from it where it was 208 (its record 322.8),
+the Leviathan made into a Viper 26.1 for 25.8 (26.2). The world's debris, stranded props, deaths and swinging
+props are as they were; the carbonfire record was set a hair under its measured 787.33 and is 787.4 now. The tow
+onto a Goliath ends where it did. The ut3 E2E specs that move bodies (bots' deaths, the Scavenger's ball, a pawn's
+fall and walk) pass on the web build.
