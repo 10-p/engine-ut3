@@ -3715,8 +3715,9 @@ the layer (`tools/dev/physcall/probes/joint-rows.cpp`, `joint-order.cpp`):
   body turns about its own anchor. A joint's angular rows come first, its locks and then its limits, its linear
   ones last. The rows are solved as they are: PhysX 3.4 makes its hard rows independent of each other first, so a
   body moved off two locked axes at once came to rest, where on 2.7.3 a third of the error goes in the step and
-  the bodies keep closing. A model of these rows reproduces every variant of the probe to 1e-6 over four steps
-  (`gen`, `zdir`, `eps*`, `sweep*`, `angonly.*`, `lim.*`, `gen.free.*`); the layer now does too.
+  the bodies keep closing. A model of these rows reproduces the probe's variants (`gen`, `zdir`, `eps*`, `sweep*`,
+  `angonly.*`, `lim.*`, `gen.free.*`) to a few millionths in a step; the layer now equals the library on all of
+  them to 1e-5 over four steps, but for a joint with all six axes locked.
 - A chain of four bodies on three point joints, the bodies and the joints made in every order: the library takes
   the bodies in the order they were made and, for each, its joints the newest first, solving a joint where it is
   first met (all 21 orders tried agree with that to 1e-6; not a traversal from the first body). PhysX 3.4 sorted
@@ -3727,8 +3728,12 @@ the layer (`tools/dev/physcall/probes/joint-rows.cpp`, `joint-order.cpp`):
   the bodies moved, as the library makes it (`upright.wide.inertia`, a body of very uneven inertia on the
   stay-upright joint, was 2 parts in 1,000 off from the second step).
 
-physcall against the retail game's 2.7.3 (Windows), before and after: 759 of 2,388 cases differed, 748 of 2,427 now
-(the 39 new `jointrow` and `jointorder` cases all equal). Newly equal: `lock.cone.beyond`, `.cone.mixed.pair`,
+- A hard linear limit (PhysX 3.4's own row) turns the first body about its own anchor too: a body limited along one
+  axis, the others free, turned about the far anchor instead of moving back (`linlimit.hard.x`, 317 times what is
+  allowed, now equal).
+
+physcall against the retail game's 2.7.3 (Windows), before and after: 759 of 2,388 cases differed, 747 of 2,427 now
+(the 39 new `jointrow` and `jointorder` cases all equal), none newly differing. Newly equal: `lock.cone.beyond`, `.cone.mixed.pair`,
 `.elbow.beyond`, `.elbow.beyond.pair`, `.elbow.mixed`, `.elbow.mixed.pair`, `.elbow.swing1`, `.elbow.swing1.60`,
 `.fixed.mixed.110`, `.fixed.swing` (a body taken back from beyond a limit now keeps 2.7.3's speed and turns on
 through it), `upright.wide.inertia`. `stack.jointed.ten` 3.60 to 0.106 (77 to 2 times what is allowed),
@@ -3749,6 +3754,16 @@ DM-CarbonFire (`carbonfire.txt`: a KAsset each on a ball-and-socket joint, swung
 on the floor) now stay within 0.1 unit of the reference until 6.9, 9.6 and 14.2 s (1.5, 4.6 and 7.6 before), within
 1 unit until 21.4, 14.8 and 31.9 s (3.1, 6.1, 10.1); two still part at 57 and 60 s (757 and 691 units at the most,
 787 and 702 before).
+
+The certificate's courses, ragdoll and world, on b9a65ccf and on these laws, both against the cached reference
+records: the same nine courses fail on both (their references are stale), the ragdoll fails on both (hips 24.4
+and 27.0, any body 72.9 and 82.5); the world passes on b9a65ccf and not here: a gib of the rocket death bounces to
+1,147 units where its bound is 943 (365 before) and the Goliath's turret rolls to 229 where its bound is 211 (205
+before), the Manta onto the platforms to 326.8 for its 322.8 (322.7). Each of these leaves the reference at the same
+frame before and after (the gibs and the turret where they are thrown, 18 units off on both; the Manta at 2.1 s):
+what differs comes after the run has already parted from 2.7.3. Carbonfire's props, the deaths' ragdolls (hips 48.4
+for 47.7, any body 113.4 for 112.4) and the other gibs (173, 48 and 99 units for 199, 148 and 151) move by as much
+either way.
 
 Not followed: a joint with all six axes locked (its rows are neither PhysX 3.4's nor the ones above), a linear
 limit with a spring whose anchor is off a spinning body's centre (1.6e-4 in the first step), and the order of
