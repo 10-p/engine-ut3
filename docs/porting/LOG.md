@@ -3698,3 +3698,15 @@ the Leviathan made into a Viper 26.1 for 25.8 (26.2). The world's debris, strand
 props are as they were; the carbonfire record was set a hair under its measured 787.33 and is 787.4 now. The tow
 onto a Goliath ends where it did. The ut3 E2E specs that move bodies (bots' deaths, the Scavenger's ball, a pawn's
 fall and walk) pass on the web build.
+
+## The trees and the game's random numbers
+
+On WAR-Torlan the Fury's hover jostle (three draws of `appFrand`, `AUTAirVehicle::TickSpecial`) was another on the
+reference build than on ours from its first frame (frame 86: -121.2, -69.9, -142.9 there, +184.7, -76.6, +1.6
+here). Both are Microsoft's `rand()`: ours had drawn 1,020 numbers from the seed by then; the reference's state
+lies 2,056,178,518 draws from seed 0, and its next jostle 12 draws on (ours 11). On Windows the trees' SpeedTree
+runtime calls the same `rand` and `srand` as the game, one stream for each thread: it seeds it again for every tree
+it grows (`srand(m_nFlareSeed)`, `TreeEngine.cpp`) and draws from it. The port had given SpeedTree a generator of its
+own (`msvcrand.c`); it now draws from the game's stream (`UT3SpeedTreeRand` in `UnUnix.cpp`). The Fury's jostles are
+then the reference's, and the course stays within a unit of it until 10.2 s (it parted at the first frame). The
+deaths and debris scenes of VCTF-Sandstorm do not change.

@@ -1754,6 +1754,11 @@ UBOOL appDecryptBuffer(const BYTE* SrcBuffer,const DWORD SrcLen,BYTE* DestBuffer
 // (appRand's state: Microsoft's library starts every thread's at 1)
 thread_local DWORD GAppRandState = 1;
 
+// SpeedTree's rand and srand (Thirdparty/SpeedTree/msvcrand.c): on Windows they are the same library's as appRand,
+// one stream for each thread, so a tree's seed and draws move the game's stream there, and here too.
+extern "C" int UT3SpeedTreeRand() { return appRand(); }
+extern "C" void UT3SpeedTreeSrand( unsigned int Seed ) { appRandInit( (INT)Seed ); }
+
 // Detecting a debugger under Mac OS X is compliments of Technical Q&A QA1361:
 //   http://developer.apple.com/qa/qa2004/qa1361.html
 
