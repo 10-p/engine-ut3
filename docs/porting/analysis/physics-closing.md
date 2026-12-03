@@ -77,6 +77,13 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     (27), `strike.ground.*`, `stack.terrain.pressed`, `reach.terrain.box.out0` equal; against `cdfd17e1` only the
     nine `skid.*` lines are further, and with the wheels branch merged (its head `5d440d0b`) they are equal or
     within one time what is allowed, nothing further than on that branch alone.
+    Then (LOG "A box on a plane, made afresh at its corners on or under it", "A ragdoll's thigh made into its
+    cloth's box"): a box's plane contacts only at its corners on or under the plane, made every step; a capsule
+    made before its box takes its points from its axis' end: physcall 599 to 590 differ, `kick.box.e0`, `rub.face.*`
+    (six), `report.wall.*`, `stack.set.ten` equal; the game's ragdoll any body 61.5 to 46.6 units at worst. The
+    certificate's calls part: 250 in motion, 4 in reports, 216 by five times, 336 recorded (345 before), no recorded
+    bound passed; `rubtip.*` and `sleep.in.*.hull.awake` cover nothing and are struck; the page's physcall is the
+    native one line for line.
   - B5, under way. Laws measured and made: PhysX 2.7's sleep is PhysX 3.4's own counter (0.4 s; below 0.2 s the
     step's velocities are summed and their energy per mass tested against the threshold, times one and the
     body's interactions; a test passed resets the counter by the energy's share) with these differences, now in

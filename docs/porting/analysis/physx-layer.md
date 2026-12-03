@@ -31,6 +31,8 @@ by call, next section):
   bodies 0.4 s to sleep again, waking a sleeping one.
 - An island's pairs are solved newest first (pairs made in the same step: the shape made last first), those of one
   pair of actors together where its newest stands.
+- A box touches a plane at its corners on or under it, made again every step (no contact cache for the pair); a
+  capsule made before the box it touches takes its points from the end its axis points to.
 - Wheels: the suspension, the stop and the tire are rows of the solver, solved in passes with the body's
   (`NpWheelShape`); a wheel on the ground spins with the ground plus what the motor and brake change; a wheel's
   reach is a volume; the hull beside the wheels has its own rows, what it rubs with seen by the clamped tires; the
@@ -744,6 +746,7 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | A box on a height field at 2.7.3's points; a hull's plane points in its cooker's order | `PxcContact`, `GuLegacyContactBoxHeightField`, `GuContactPlaneConvex` |
 | An island's pairs newest first, each pair of actors' together (each pair's making step, each shape's serial) | `DyDynamics`, `PxsContactManager`, `ScShapeCore`, `ScShapeInteraction` |
 | A hull's polygon contacts all kept, in the polygon's order | `GuContactPolygonPolygon` |
+| A box's plane contacts at its corners on or under the plane, made every step | `GuContactPlaneBox`, `PxcContactCache` |
 | The sleep test's strict comparison | `DyBodyCoreIntegrator` |
 | A NEON lane splat's index kept in range in the branches it does not take, which clang checks (32-bit ARM) | `PxShared/.../neon/PsUnixNeonInlineAoS.h` |
 | Interactions counted per pair of actors, joints by 2.7's rule | `ScShapeInteraction`, `ScScene`, `ScBodySim`, `ScConstraintInteraction`, `ScNPhaseCore` |

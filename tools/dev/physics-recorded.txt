@@ -11,7 +11,6 @@
 # contact generators.
 B1    calls   rub.*                        87  a sliding body: the speed it loses is equal, how it pitches and sinks while it slides and turns differs (solver)
 B1    calls   rublaw.*                     85  as rub, by height, length, friction and iterations; on a mesh and a hull its contacts are PhysX 3.4's
-B1    calls   rubtip.*                    111  a box or hull let down tipped or sunk: how it turns as it settles, most on a height field and a mesh
 B1    calls   contacts.*                  any  the contact points PhysX 3.4's generators make on height fields, meshes and hulls: other points, other numbers of them
 B13   calls   report.*                    146  what a contact reports while the bodies of B1 to B3 move otherwise
 B2    calls   kick.*                      433  a light body resting against a wall kicked into it, up and sideways (a life ring blown off it): the rebound within a few per cent, its spin after
@@ -19,7 +18,6 @@ B3    calls   stack.*                     339  ten and fifty boxes set down, dro
 B4    calls   reach.*                       5  a box driven a third of a unit into the ground in one step: on a plane it leaves with half the speed; let in from exactly on a height field and pushed out, the speed it is left (B4's depen)
 B4    calls   depen.*                    3086  a body made sunk: the speed and spin left after it is pushed out on a height field and a mesh, past its own height, as the spin fades
 B5    calls   sleep.pair.fresh.awake        4  a box made into one that is about to sleep: how fast the lower one is let go
-B5    calls   sleep.in.*.hull.awake        54  a hull made inside a plane or a mesh: how fast it is pushed out
 B12   calls   upright.wide.inertia          1  a joint's hold on a body of very uneven inertia: at the tolerance
 
 # Stage 3: wheels on their own. The wheel's rows (suspension, stop, tire) are PhysX 2.7's as measured; a tire

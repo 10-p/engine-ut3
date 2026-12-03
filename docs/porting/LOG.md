@@ -4365,3 +4365,16 @@ no recorded bound passed; `strike.*` and `rubpoint.*` cover nothing now and are 
 - The other pair, an ankle's box made 0.18 into the height field: its corners in the box's table order (z fastest,
   then y, then x) are this branch's since "One body's pairs in 2.7.3's order" (a box on a field by x, then y, then
   z); the ankle alone is equal in its first step (spin 2.074 -4.869 -4.593 against 2.088 -4.856 -4.599).
+
+## What the contact laws of 2.7.3 cost a step
+
+The game built at `347f97fb` (before the friction, field-record, pair-order, waking and hull-point laws) and at
+`25dfa185` (with them), each scene run three times on each, the two taking turns (`NXCOMPAT_TIMING=1`: the physics'
+own time a step, the mean of each run's 600-step lines; head against base):
+the Stealthbender's course on WAR-Torlan 0.159 against 0.170 ms (0.93); `debris.txt` 0.764 against 0.799 (0.96);
+`deaths.txt` 0.809 against 0.841 (0.96); sixteen ragdolls (`speed-ragdolls.txt`) 1.096 against 1.127 (0.97); a
+twelve-player bot match on WAR-Torlan (`census.txt`) 0.468 against 0.460 (1.02, the two matches going their own
+ways). The contacts shown to the layer cost less than before in every scene (0.018 against 0.030 ms in `deaths`).
+The page's build, physcall's 2,388 cases under node: 0.1151 against 0.1118 ms a step (1.03; three runs each, 0.0014
+apart at most), the solver's part 0.1006 against 0.0973, not traced to one law. Nothing was made cheaper: no scene
+of the game is slower by more than its own spread; the game itself on the page was not measured.
