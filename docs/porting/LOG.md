@@ -5032,3 +5032,13 @@ moves nowhere else but `deaths.G1`, 184.2 to 181.5 units.
   later is 61.2 against 100.4 units a second upwards.
 - The Darkwalker's course, equal through its wake now: it parts at 8.25 s, landing on a platform (vertical speed after
   the landing -54.373 on 2.7.3, -54.541 on the layer, everything else within 0.003).
+
+## An impulse given to a sleeping body without waking it waits too
+
+`tools/dev/physcall/probes/force-keep.cpp` with impulses and changes of speed (variants 3 and 7), on 2.7.3: given to a
+body asleep since an earlier frame without waking it, an impulse or a change of speed is kept and acts once, in the
+body's first step awake, also when the body is put to sleep again before it wakes; one given before `putToSleep` in the
+same frame is lost, the body's speed being zeroed (as the layer had it). The layer dropped the first kind. It now keeps
+the change of speed such a push makes (the linear one and the turn's, through the body's inverse inertia) and gives it
+in the body's first step awake. physcall's `keep.impulse.again`, `keep.change.again` and `keep.impulse.again.slept`
+equal 2.7.3; nothing else in physcall moves.

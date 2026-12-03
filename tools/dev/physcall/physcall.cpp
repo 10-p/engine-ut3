@@ -6106,7 +6106,7 @@ static void CaseWake()
  * tools/dev/physcall/probes/force-keep.cpp): a box in the air, awake; in step 2 the push and the variant's calls; it
  * sleeps until step 6, is woken there and steps on. Variant 0: pushed, then put to sleep; 1: put to sleep, then pushed
  * without waking; 2: pushed, put to sleep and woken in the same step; 3: as 0, pushed again in step 4 while asleep,
- * without waking.
+ * without waking; 4: as 3, put to sleep again in step 5.
  */
 static void RunKeep( const char* Name, int Kind, int Variant )
 {
@@ -6114,7 +6114,7 @@ static void RunKeep( const char* Name, int Kind, int Variant )
 	NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 5.0f, 0.0f ), 100.0f, NxVec3( 140.0f, 170.0f, 35.0f ), 0, NxVec3( 1.0f, 0.25f, 2.0f ) );
 	for( int i=1; i<=9; i++ )
 	{
-		const bool bPush = i == 2 || (i == 4 && Variant == 3);
+		const bool bPush = i == 2 || (i == 4 && Variant >= 3);
 		if( i == 2 && Variant == 1 )
 		{
 			Actor->putToSleep();
@@ -6134,6 +6134,10 @@ static void RunKeep( const char* Name, int Kind, int Variant )
 			}
 		}
 		if( i == 2 && Variant != 1 )
+		{
+			Actor->putToSleep();
+		}
+		if( i == 5 && Variant == 4 )
 		{
 			Actor->putToSleep();
 		}
@@ -6164,6 +6168,9 @@ static void CaseKeep()
 	RunKeep( "force.rewoken",		0, 2 );
 	RunKeep( "force.again",			0, 3 );
 	RunKeep( "torque.again",		2, 3 );
+	RunKeep( "impulse.again",		4, 3 );
+	RunKeep( "change.again",		5, 3 );
+	RunKeep( "impulse.again.slept",	4, 4 );
 }
 
 /**

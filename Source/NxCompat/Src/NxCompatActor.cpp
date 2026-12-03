@@ -485,7 +485,7 @@ bool NxHeightFieldShape::getTriangle( NxTriangle& WorldTri, NxTriangle* EdgeTri,
 NpActor::NpActor( NpScene* InScene )
 :	Scene(InScene), Px(0), Dyn(0), Group(0), ActorFlags(0), BodyFlags(0), Name(0), Compartment(0)
 ,	SleepLinVel(-1.0f), SleepAngVel(-1.0f), SleepDamping(0.0f), bSleepWanted(false), bSeenAsleep(false)
-,	FrameForce(0.0f), FrameTorque(0.0f), FrameAccel(0.0f), FrameAngAccel(0.0f), bHasFrameForces(false), bForcesTaken(false)
+,	FrameForce(0.0f), FrameTorque(0.0f), FrameAccel(0.0f), FrameAngAccel(0.0f), bHasFrameForces(false), bForcesTaken(false), KeptLinVel(0.0f), KeptAngVel(0.0f)
 ,	KinTarget(PxIdentity), bHasKinTarget(false)
 ,	Serial(InScene ? InScene->NumActorsMade : 0)
 {
@@ -1307,13 +1307,38 @@ NxVec3 NxActor::getLocalPointVelocity( const NxVec3& Point ) const
 // Forces. A force acts through the frame's steps; an impulse or a change of velocity acts once.
 
 /**
- * PhysX 2.7 drops an impulse or a change of speed that is not to wake a sleeping body (PhysX 3.4 would wake it for a
- * step); a force or an acceleration it keeps for the body's next frame awake, as it keeps one the body had when it
- * was put to sleep.
+ * What is given to a sleeping body without waking it PhysX 2.7 keeps for the body's next frame awake (PhysX 3.4 would
+ * wake it for a step): a force or an acceleration with the frame's forces, an impulse or a change of speed as the change
+ * of speed it makes (NpActor::KeepImpulse).
  */
 static bool NpDropsPush( const NpActor* A, NxForceMode Mode, bool bWakeUp )
 {
-	return !A->CanMove() || (Mode != NX_FORCE && Mode != NX_ACCELERATION && !bWakeUp && A->Px->getScene() && A->Dyn->isSleeping());
+	return !A->CanMove();
+}
+
+static bool NpKeepsImpulse( const NpActor* A, bool bWakeUp )
+{
+	return !bWakeUp && A->Px->getScene() && A->Dyn->isSleeping();
+}
+
+/** The world inverse inertia of a body times a turn. */
+static PxVec3 NpInvInertiaTimes( const PxRigidDynamic* Dyn, const PxVec3& Torque )
+{
+	const PxQuat Q = Dyn->getGlobalPose().q * Dyn->getCMassLocalPose().q;
+	const PxVec3 InvI = Dyn->getMassSpaceInvInertiaTensor();
+	const PxVec3 L = Q.rotateInv( Torque );
+	return Q.rotate( PxVec3( L.x * InvI.x, L.y * InvI.y, L.z * InvI.z ) );
+}
+
+void NpActor::KeepImpulse( const PxVec3& LinVel, const PxVec3& AngVel )
+{
+	KeptLinVel += LinVel;
+	KeptAngVel += AngVel;
+	if( !bHasFrameForces )
+	{
+		bHasFrameForces = true;
+		Scene->ForceActors.push_back(this);
+	}
 }
 
 static void NpAddForce( NpActor* A, const PxVec3& Force, const PxVec3* WorldPos, NxForceMode Mode, bool bWakeUp )
@@ -1346,7 +1371,11 @@ static void NpAddForce( NpActor* A, const PxVec3& Force, const PxVec3* WorldPos,
 			break;
 		case NX_IMPULSE:
 		case NX_SMOOTH_IMPULSE:
-			if( WorldPos )
+			if( NpKeepsImpulse( A, bWakeUp ) )
+			{
+				A->KeepImpulse( Force * A->Dyn->getInvMass(), NpInvInertiaTimes( A->Dyn, Torque ) );
+			}
+			else if( WorldPos )
 			{
 				PxRigidBodyExt::addForceAtPos( *A->Dyn, Force, *WorldPos, PxForceMode::eIMPULSE, bWakeUp );
 			}
@@ -1356,7 +1385,11 @@ static void NpAddForce( NpActor* A, const PxVec3& Force, const PxVec3* WorldPos,
 			}
 			break;
 		default:
-			if( WorldPos )
+			if( NpKeepsImpulse( A, bWakeUp ) )
+			{
+				A->KeepImpulse( Force, NpInvInertiaTimes( A->Dyn, Torque * A->Dyn->getMass() ) );
+			}
+			else if( WorldPos )
 			{
 				PxRigidBodyExt::addForceAtPos( *A->Dyn, Force * A->Dyn->getMass(), *WorldPos, PxForceMode::eIMPULSE, bWakeUp );
 			}
@@ -1423,10 +1456,24 @@ static void NpAddTorque( NpActor* A, const PxVec3& Torque, NxForceMode Mode, boo
 			break;
 		case NX_IMPULSE:
 		case NX_SMOOTH_IMPULSE:
-			A->Dyn->addTorque( Torque, PxForceMode::eIMPULSE, bWakeUp );
+			if( NpKeepsImpulse( A, bWakeUp ) )
+			{
+				A->KeepImpulse( PxVec3(0.0f), NpInvInertiaTimes( A->Dyn, Torque ) );
+			}
+			else
+			{
+				A->Dyn->addTorque( Torque, PxForceMode::eIMPULSE, bWakeUp );
+			}
 			break;
 		default:
-			A->Dyn->addTorque( Torque, PxForceMode::eVELOCITY_CHANGE, bWakeUp );
+			if( NpKeepsImpulse( A, bWakeUp ) )
+			{
+				A->KeepImpulse( PxVec3(0.0f), Torque );
+			}
+			else
+			{
+				A->Dyn->addTorque( Torque, PxForceMode::eVELOCITY_CHANGE, bWakeUp );
+			}
 			break;
 	}
 }

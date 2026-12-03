@@ -1214,6 +1214,13 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 		if( Actor->CanMove() && !Actor->Dyn->isSleeping() )
 		{
 			Actor->bForcesTaken = true;
+			if( !Actor->KeptLinVel.isZero() || !Actor->KeptAngVel.isZero() )
+			{
+				// (the impulses given while it slept, once, in its first step awake)
+				Actor->Dyn->addForce( Actor->KeptLinVel, PxForceMode::eVELOCITY_CHANGE, false );
+				Actor->Dyn->addTorque( Actor->KeptAngVel, PxForceMode::eVELOCITY_CHANGE, false );
+				Actor->KeptLinVel = Actor->KeptAngVel = PxVec3(0.0f);
+			}
 			if( !Actor->FrameForce.isZero() )
 			{
 				Actor->Dyn->addForce( Actor->FrameForce, PxForceMode::eFORCE, false );
@@ -1353,6 +1360,7 @@ bool NxScene::fetchResults( NxSimulationStatus Status, bool bBlock, NxU32* Error
 				Actor->FrameForce = Actor->FrameTorque = Actor->FrameAccel = Actor->FrameAngAccel = PxVec3(0.0f);
 				Actor->bHasFrameForces = false;
 				Actor->bForcesTaken = false;
+				Actor->KeptLinVel = Actor->KeptAngVel = PxVec3(0.0f);
 			}
 			else
 			{

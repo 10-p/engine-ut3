@@ -210,6 +210,9 @@ public:
 	PxVec3				FrameForce, FrameTorque, FrameAccel, FrameAngAccel;
 	bool				bHasFrameForces;
 	bool				bForcesTaken;
+	/** the change of speed of impulses given to the body while it slept, without waking it: PhysX 2.7 keeps it for
+		the body's next frame awake, through putToSleep too */
+	PxVec3				KeptLinVel, KeptAngVel;
 	/** a kinematic actor's place at the end of the frame, and whether one was asked for */
 	PxTransform			KinTarget;
 	bool				bHasKinTarget;
@@ -225,6 +228,8 @@ public:
 	/** filtering is decided again for every shape of the actor */
 	void ResetFiltering();
 	void AddFrameForce( const PxVec3& Force, const PxVec3& Torque, NxForceMode Mode, bool bWakeUp );
+	/** keeps an impulse given to the sleeping body without waking it (linear and angular change of speed) */
+	void KeepImpulse( const PxVec3& LinVel, const PxVec3& AngVel );
 };
 
 /*-----------------------------------------------------------------------------

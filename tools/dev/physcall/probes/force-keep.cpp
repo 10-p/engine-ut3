@@ -8,7 +8,8 @@
 //   variant: 0 push, put to sleep (the game's walker); 1 put to sleep, then push without waking; 2 push, put to
 //            sleep, woken in the same frame; 3 push, put to sleep, pushed again without waking in frame 4;
 //            4 push, put to sleep, pushed again waking in frame 4 (it is stepped then); 5 push, put to sleep, and in
-//            frame 6 put to sleep again after the wake; 6 push without putting to sleep (the push acts in frame 2)
+//            frame 6 put to sleep again after the wake; 6 push without putting to sleep (the push acts in frame 2);
+//            7 as 3, put to sleep again in frame 5
 #include <cstdio>
 #include <cstdlib>
 #include "NxPhysics.h"
@@ -31,12 +32,12 @@ int main( int argc, char** argv )
 	const NxVec3 Up( 0, 0, 0.1f * 20.8f * 100.0f );
 	for( int f=1; f<=9; f++ )
 	{
-		const bool Push = f == 2 || (f == 4 && (Variant == 3 || Variant == 4));
+		const bool Push = f == 2 || (f == 4 && (Variant == 3 || Variant == 4 || Variant == 7));
 		const bool Wake = f == 6 || (f == 2 && Variant == 2) || (f == 4 && Variant == 4);
 		if( f == 2 && Variant == 1 ) A->putToSleep();
 		if( Push )
 		{
-			const bool WakeUp = !(Variant == 1 || (f == 4 && Variant == 3));
+			const bool WakeUp = !(Variant == 1 || (f == 4 && (Variant == 3 || Variant == 7)));
 			switch( Kind )
 			{
 			case 0: A->addForce( Up, NX_FORCE, WakeUp ); break;
@@ -50,6 +51,7 @@ int main( int argc, char** argv )
 		if( f == 2 && Variant != 1 && Variant != 6 ) A->putToSleep();
 		if( Wake ) A->wakeUp();
 		if( f == 6 && Variant == 5 ) A->putToSleep();
+		if( f == 5 && Variant == 7 ) A->putToSleep();
 		S->simulate( Dt * 2 ); S->flushStream(); S->fetchResults( NX_RIGID_BODY_FINISHED, true );
 		printf( "%d asleep %d z %.5f vz %.5f wy %.5f wz %.5f\n", f, A->isSleeping() ? 1 : 0, A->getGlobalPosition().z, A->getLinearVelocity().z,
 			A->getAngularVelocity().y, A->getAngularVelocity().z );
