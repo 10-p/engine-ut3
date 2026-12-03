@@ -4667,3 +4667,20 @@ of the game is slower by more than its own spread; the game itself on the page w
   (1, 2, 6, 7, 9, 10, 0, 3, 8, 4, 5, 11 for the slab), the layer in its polygons' order: only the order of two
   contacts made at once differs.
 - physcall: 576 to 575 differ; `contacts.capsule.hull.0.03` (250 times what is allowed) equal; nothing else moves.
+
+## A ball on a height field: PhysX 2.7's own generator, a capsule's end with the edges
+
+- 2.7.3's generator for a ball and a height field (its contact table's sphere row, field column, read from the core
+  library in the capsule's round) is its capsule generator's end, with the cells' edges and vertices tested too: the
+  ball's middle over the field and under the surface, or within a tenth of the radius above it, gives one contact at
+  the middle along the field's up; else every cell within the radius gives its nearest points to the middle, on a
+  triangle strictly inside it, on an edge or at a vertex, each strictly within the radius a contact on the ball along
+  the way from the field. PhysX 3.4's own ball contacts (and its older ones for a sunk ball) are taken out; a ball
+  whose middle has sunk under the surface is held as before.
+- physcall: 575 to 573 differ; `contacts.ball.field.0.03` (one point per triangle under it, 2.7.3's four where the
+  layer had two) and `.0.1` equal. Moves away, traced: `stack.terrain.jointed` 71 to 84 times what is allowed. The
+  case parts at its step 7 (the ball's speed -1.0949 against -1.0374) with and without this change, its lines
+  identical through step 30; the ball first touches the field at step 31, on a run already apart (the step-7 parting
+  is the case's open difference, LOG "A box on a height field: its points at its corners themselves"). The ragdolls
+  on the field: 5 lines nearer, 6 further (summed times allowed 3104 to 3087), every first parting at the step it
+  was.

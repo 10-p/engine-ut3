@@ -61,7 +61,8 @@ own, single calls fail; `physics-closing.md`, Stage 8):
   under the surface (a sunk box's top ones too, in x, y, z order) and the field's peaks inside it. A capsule touches a
   field by PhysX 2.7's own generator (`Gu::contactCapsuleHeightfield27`: touching only, each end as a ball over the
   triangles, then the edges and turning vertices of the cells the ends reach, in 2.7's numbering of the field, the
-  values 2.7.3 keeps in the x87's registers kept as doubles). A hull touches a field at 2.7's
+  values 2.7.3 keeps in the x87's registers kept as doubles), a ball by the same generator's end with the cells' edges
+  and vertices too (`Gu::contactSphereHeightfield27`). A hull touches a field at 2.7's
   own points: its corners under the surface and where its edges cross a ridge of the field, on the ridge
   (`Gu::contactConvexHeightfield27`: PhysX 3.4's older field contacts without the field's vertices and with ridge
   crossings only). A shape whose middle has

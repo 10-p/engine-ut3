@@ -820,6 +820,17 @@ PX_FORCE_INLINE PxVec3 onShape27(const PxVec3& start, const PxVec3& dir, PxReal 
 	return PxVec3(PxReal(W(s)*dir.x + start.x - W(radius)*n.x), PxReal(W(s)*dir.y + start.y - W(radius)*n.y), PxReal(W(s)*dir.z + start.z - W(radius)*n.z));
 }
 
+// A point in the field's frame, wide, kept as a float
+PxVec3 inFieldFrame27(const PxTransform& fieldPose, const PxVec3& world)
+{
+	const W v[3] = { W(world.x) - fieldPose.p.x, W(world.y) - fieldPose.p.y, W(world.z) - fieldPose.p.z };
+	const PxQuat& q = fieldPose.q;
+	const W w2 = 2.0*W(q.w)*q.w - 1.0;
+	const W cx = W(q.y)*v[2] - W(q.z)*v[1], cy = W(q.z)*v[0] - W(q.x)*v[2], cz = W(q.x)*v[1] - W(q.y)*v[0];
+	const W dq = W(q.x)*v[0] + W(q.y)*v[1] + W(q.z)*v[2];
+	return PxVec3(PxReal(v[0]*w2 - 2.0*q.w*cx + 2.0*dq*q.x), PxReal(v[1]*w2 - 2.0*q.w*cy + 2.0*dq*q.y), PxReal(v[2]*w2 - 2.0*q.w*cz + 2.0*dq*q.z));
+}
+
 // A ball on the field (a capsule's end), touching only: its middle over the field and under the surface, or within a
 // tenth of the radius above it, at its middle with the field's up (none over a hole). Else the nearest points of the
 // cells within the radius around it (testEdges: edges and vertices too, else the triangles only), within the radius.
@@ -902,17 +913,7 @@ bool contactCapsuleHeightfield27(GU_CONTACT_METHOD_ARGS)
 	const PxVec3 axis = transform0.q.getBasisVector0() * shapeCapsule.halfHeight;
 	const PxVec3 worldEnds[2] = { transform0.p + axis, transform0.p - axis };
 	const PxVec3 worldDir = worldEnds[1] - worldEnds[0];
-	PxVec3 ends[2];
-	for(PxU32 i=0;i<2;i++)
-	{
-		// (the end in the field's frame, wide, kept as a float)
-		const W v[3] = { W(worldEnds[i].x) - fieldPose.p.x, W(worldEnds[i].y) - fieldPose.p.y, W(worldEnds[i].z) - fieldPose.p.z };
-		const PxQuat& q = fieldPose.q;
-		const W w2 = 2.0*W(q.w)*q.w - 1.0;
-		const W cx = W(q.y)*v[2] - W(q.z)*v[1], cy = W(q.z)*v[0] - W(q.x)*v[2], cz = W(q.x)*v[1] - W(q.y)*v[0];
-		const W dq = W(q.x)*v[0] + W(q.y)*v[1] + W(q.z)*v[2];
-		ends[i] = PxVec3(PxReal(v[0]*w2 - 2.0*q.w*cx + 2.0*dq*q.x), PxReal(v[1]*w2 - 2.0*q.w*cy + 2.0*dq*q.y), PxReal(v[2]*w2 - 2.0*q.w*cz + 2.0*dq*q.z));
-	}
+	const PxVec3 ends[2] = { inFieldFrame27(fieldPose, worldEnds[0]), inFieldFrame27(fieldPose, worldEnds[1]) };
 	const PxVec3 dir = ends[1] - ends[0];
 	const Gu::HeightFieldUtil hfUtil(hfGeom);
 	PxU32 minRowAll = 0xffffffff, maxRowAll = 0, minColAll = 0xffffffff, maxColAll = 0;
@@ -966,6 +967,28 @@ bool contactCapsuleHeightfield27(GU_CONTACT_METHOD_ARGS)
 			contactBuffer.contact(onShape27(worldEnds[0], worldDir, s, n, radius), n, PxReal(l - radius), field.vertexFace(r, c, hfUtil));
 		}
 	}
+	return contactBuffer.count > 0;
+}
+
+
+// Touching only, a ball as one of the capsule's ends (ball27), its cells' edges and vertices tested too (2.7.3's own
+// ball generator)
+bool contactSphereHeightfield27(GU_CONTACT_METHOD_ARGS)
+{
+	PX_UNUSED(cache);
+	PX_UNUSED(params);
+	PX_UNUSED(renderOutput);
+
+	const PxSphereGeometry& shapeSphere = shape0.get<const PxSphereGeometry>();
+	const PxHeightFieldGeometryLL& hfGeom = shape1.get<const PxHeightFieldGeometryLL>();
+	const Field27 field(hfGeom);
+	if(field.rows < 2 || field.cols < 2)
+		return false;
+	const PxTransform fieldPose = transform1 * PxTransform(field.offset);
+	const Gu::HeightFieldUtil hfUtil(hfGeom);
+	PxU32 minRow, maxRow, minCol, maxCol;
+	ball27(field, hfUtil, fieldPose, inFieldFrame27(fieldPose, transform0.p), transform0.p, shapeSphere.radius, true, contactBuffer,
+		minRow, maxRow, minCol, maxCol);
 	return contactBuffer.count > 0;
 }
 
