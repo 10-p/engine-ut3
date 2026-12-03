@@ -4969,3 +4969,13 @@ particle was held.
 
 Now every hold and every free wakes the cloth. The flags: blue 34.2 to 33.0 units, red 23.1 to 21.6; physcall as it
 was.
+
+## Cloth: the mesh data written when 2.7.3 writes it, again
+
+The law of "Cloth: what is written into the mesh data, and when" (nothing when the cloth is made, positions, normals,
+indices and counts at its first step, positions and normals after each step it moves in), taken out with the box
+faces and the first collision pass because each moved a flag, is back in the layer now that the flag wakes as on
+2.7.3. In frame 1 the engine's wind reads the flag's normals: zero on 2.7.3, so the wind adds nothing yet; the layer
+had written them when the flag was made. The flags' first recorded frame is now 0.03 units from the reference's on
+average (it was 1.2) and they first part in frame 2: blue 33.0 to 32.2 units, red 21.6 to 19.6 (on `b9a65ccf`'s merge
+32.5 and 20.1); physcall as it was.
