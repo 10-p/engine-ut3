@@ -6815,3 +6815,61 @@ All three open courses (darkwalker, drive-hellbender, leviathan-viper) run on VC
   cooker writes the same three dwords before `NxCookConvexMesh`'s stream. So a package's QuickLoad hull is a cooked
   hull behind a 12-byte header. On VCTF-Sandstorm all 1,721 are byte for byte what `NxCooking.dll` cooks from the
   engine's points: the reference build's hulls are retail's.
+
+## The older Darkwalker on the platforms: the order comes from the broad phase's pair store (measured, open)
+
+- Where 2.7.3 gets the order of the pairs it finds in one step, read in its code (Linux `libPhysXCore.so`, Windows
+  retail `PhysXCore.dll`): the scene's dispatcher of the broad phase's events (Linux 0x230b0) asks the low-level broad
+  phase for its new pairs (Linux 0x1c333a, kind 5 -> the object's method +8: Linux 0x1df108; Windows 0x101e4ba0, vtable
+  0x1027895c) and makes the pairs of actors in the order it is given. That method does not sort: it walks a bit set
+  of new pairs in bit order. Each bit is a slot of the broad phase's pair store.
+- The pair store (Linux add 0x1e9812, Windows 0x10213bc0): pairs are kept in records of four, each record owned by
+  one box of the broad phase (the owner, the next record of the owner's chain, and up to four other boxes); a pair's bit
+  is its record's number times four plus its slot. A pair being added goes, in this order: into the last record of
+  the first box's chain that has a free slot; else into the last such record of the second box's chain; else into a
+  new record, owned by whichever box owns fewer records (the first on a tie), put at the head of that box's chain.
+  New records come from the head of a list of free records, else from the end of the array. Records left empty are
+  freed at the start of the next update, in rising record number, each to the head of the free list (Linux 0x1e951c,
+  Windows 0x10213830); a box let go frees its whole chain the same way (Linux 0x1e92ee, Windows 0x102139e0). Pairs of
+  two statics are not kept; a static and a kinematic actor's are.
+- So the pairs of one step come out in the order of the records holding them, not in the order they were found. When
+  a level is first stepped, its boxes go in at once and each box's pairs are added going down the boxes' tops (z),
+  the box already met first.
+- In the game (reference build, retail `PhysXCore.dll`; scratch `dw/r3/dwbp-patch.py` turns the new-pairs method's
+  vtable entry to ours and reads the store; records `dw/r3/dwbp-dw2.txt`): `PostProcessVolume_0` is a kinematic actor
+  over the whole level (its box spans every endpoint on all three axes). At the first step it gets a pair with each of
+  the level's 2,366 statics; its own record fills with the four highest, and every other static gets a record of its
+  own, numbered going down the statics' tops (all 2,366 in that order). `StaticMeshActor_568`'s top is 12.0250044,
+  `_569`'s 12.0249996 (the engine's points: 1.28000247 and 1.28 times 4), so 568 holds record 1722 and 569 record 1769.
+- The walker's box (2434) holds one record, full: the level's BSP mesh, a terrain component, the volume and
+  `BlockingVolume_807` (the BSP's and the terrain component's own records were full already, with other moving
+  objects). At step 450 its new pairs with 568 and 569 go to slot 1 of the statics' own records (bits 6889 and 7077),
+  so 568's pair of actors is made first, whatever order the sweep found them in. At 451/452 both are let go (the
+  statics' records keep the volume), and at 455 they go back into the same slots: 568 first again. This is the
+  [569, rear on 568, front on 568, front on 568] at step 467 that gives 2.7.3's frame 234 on the layer.
+- On 2.7.3 for Linux (scratch `dw/probes/bp-order8.cpp`): a body rising into two static slabs in one step lists the
+  lower one first; with a kinematic box over both slabs' upper parts (its own record filled first by four higher
+  statics) it lists the slab with the higher top first, even one float step higher (1.8050001 against 1.805), in
+  either making order. The rebuilt Darkwalker scene (`dw/probes/dwrep.cpp`, game poses) lists 569 first as before;
+  with the volume (`DW_KIN`), the body joining after the level's first step (`DW_LATE`) and three small kinematic boxes
+  filling the terrain component's and BSP's records (`DW_FILL=3`) it lists 568 first at frame 225 and again at 227,
+  as the game does. The volume or the late body alone does not.
+- The scene's description is not it. The game's `NxSceneDesc` (`UnPhysLevel.cpp`) is the SDK default but for its
+  gravity, timing and callbacks (flags `SIMULATE_SEPARATE_THREAD | DISABLE_SCENE_MUTEX`, no max bounds, no bounds
+  planes, default pruning structures), plus a rigid-body compartment on Windows (CPU, cell 20, table power 8, settings
+  inherited); physcall's `MakeScene` leaves out the separate thread and the compartment. The rebuilt scene with the
+  game's flags and the compartment asked for (2.7.3 for Linux makes none) keeps 569 first.
+- Not put in: the layer would have to keep 2.7.3's whole broad phase beside PhysX 3.4's, for every actor of the level
+  from its first step: the sweep's order of adding and letting go (with which box comes first), the store's records,
+  their chain and free list, and pairs PhysX 3.4 does not report (a kinematic volume with each static). Here it decides
+  on a 4.8e-6 difference of two hulls' tops in 2.7.3's bounds, and on six other moving objects having filled two
+  statics' records before the walker came.
+- The Hellbender's landing (drive-hellbender) has the same source. In the game (`dw/r3/dwbp-hb2.txt`, `-hb3.txt`, a
+  client as the certificate runs it) its hull box touches `TerrainComponent_615`, `_616`, `_620` and `_621` (scene
+  actors 118, 119, 123, 124) in step 207, and its body's list there is, head first, 620 (made at step 183), 615, 616,
+  621 (made when it joined: pairs of actors at step 170, contact pairs by 171). When its box joined, its six pairs went to two records of its own from the free
+  list: the first popped (2716) took the BSP, 616, the volume and 615, the next (2647) took 621 and 620; listed by
+  record number, the pairs of actors were made 621, 620, BSP, 616, 615, and the fields' contact pairs joined the
+  head in that order. The layer (a temporary print of its solve order, `dw/r3/layord-patch.py`, `layer-order.txt`) makes the
+  same pairs (at its steps 183 and 169) and solves 620, 621, 616, 615: of pairs made in one step, the field made
+  last first, the reverse of 2.7.3's here.
