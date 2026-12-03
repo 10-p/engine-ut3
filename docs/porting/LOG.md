@@ -4483,3 +4483,17 @@ of the game is slower by more than its own spread; the game itself on the page w
   (a corner apart beyond the two skins keeps its target) and the friction targets to nothing. With four equal rows
   both keep 0.247 of the push-out speed; with six rows of two depths 2.7.3 keeps 0.283, the layer 0.247: the main
   passes leave the impulses otherwise among rows of unequal targets. Open; the spin of `depen.box.0.4.*` follows it.
+
+## A box deep under a plane: the generator's order is enough (the kept speed closed)
+
+- Handed to the layer in 2.7.3's generator order (x, then y, then z) and not regrouped, the six corners give 2.7.3's
+  first step exactly at both depths (the box sunk wholly: upward 4.75309, spin -0.79535, -0.53989, 8.41813 against
+  8.41814; sunk to its top: 1.77778, -1.60090, -0.41087, 4.81041): the layer's runs of four (one patch for the first
+  four, one for the other two) then solve as 2.7.3's record does. A sequential model of the normal rows alone
+  (scratch `simdepen.py`: eight main passes with the push-out, one with it set to nothing, from the impulses left)
+  gives 4.7531 in that order and 4.1481 with the two top corners solved first, the layer's value before.
+- physcall: 590 to 582 differ; `depen.box.0.4.iter2`, `.iter8`, `.iter16`, `depen.box.0.2.iter8`, `.iter16` and
+  `reach.plane.box.out2`, `.out10`, `.out30` equal; `depen.box.0.4.iter1` 906 to 6, `.iter4` 302 to 1,
+  `depen.box.0.2.iter4` 2. `depen.box.0.2.iter1` 1 to 7 and `.iter2` 1 to 14 (4 and 10 before this round): equal to
+  2.7.3 for Windows in the first step, apart in the second, where the box stands tipped on four corners and rubs at
+  the anchors its first step left: 2.7.3 keeps one patch of six with two anchors, the layer two patches.
