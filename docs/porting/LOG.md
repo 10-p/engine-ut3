@@ -4556,3 +4556,26 @@ library does (`NpPatchPlace`, `NpPatchOffset`).
 physcall against the Windows library: 417 differing cases to 418. Nearer: `rock.downhill.tire` 2 to 1 times what is
 allowed, `tire.slope.stand.wheel` 1 to 0. Further, both equal after the soft rows' mass (next): `rock.twisted.more.tire`
 0 to 2 and `hover.rest.slide.turn.wheel2` 0 to 5.
+
+## A wheel's soft rows: their mass as 2.7.3 makes it
+
+Read in the 2.7.3 library for Linux (0x1edd1a, the 1-D row's preparation, and 0x1d1660, where a row with a spring or
+a damper is made soft): the row's mass is first 1 / K, stored as a float, and its bias 0.7 / K. With h k the spring
+times the step and d the damper (no less than 1e-5), the share h k / (d + h k) and the give 1 / (h (d + h k)) are
+handed on as floats; then q = 1 / (1 + give x mass), unrounded, multiplies the bias (after the share) and the mass,
+each stored once. The layer made a suspension's mass as (1 - 1 / (1 + h K s)) / K, which is the same number, but the
+difference of two numbers near 1 leaves three digits in floats: `ride.over`'s springs had 0.0250258 where the library
+has 0.0250266, and its tires' loads were 3e-5 apart after a step. Both of a wheel's soft rows, the suspension and the
+tire, now take their mass as the library makes it (`Thirdparty/PhysX34`, `DySolverConstraint1D.h`).
+
+physcall against the Windows library: 418 differing cases to 416. Equal or nearer: `pair.car.car.aside` 53 to 4 times
+what is allowed, `rock.aslant.more.tire` 34 to 0, `hover.rest.slide.turn.wheel2` 5 to 0, `rock.aslant.more` 2 to 0,
+`rock.twisted.more.tire` 2 to 0, `heavy.small.*` 6 to 5, `rock.aslant.tire` 2 to 1, `tire.drop.free.wheel` 2 to 1.
+Further by one, each traced: at the precision floor (cases the library itself moves with one part at float precision;
+the first difference where it was and at rounding) `rock.braked.tire` and `rock.upright.tire` 1 to 2 (step 2,
+0.00136449246 against 0.00136449165), `rock.braked.damped.tire` 1 to 2 (step 2, 0.00192086783 against 0.00192087307),
+`rock.downhill.tire` 1 to 2 (step 2, -0.0275282897 against -0.0275283083), `rock.twisted.tire` 41 to 42 (step 2,
+0.0197709017 against 0.0197708812), `tire.slope.stand.wheel` 0 to 1 (step 1, 11.3890886 against 11.3891449),
+`tire.side.fast.wheel` 2 to 3 (step 1, a sideways speed of 8.7e-8 against -4.3e-8 on a column 1e5 larger); open,
+their first parting where it was: `heavy.no.target.loads` and `.wheel` 2 to 3 (the loads after the 300 settling steps,
+644.5975 against 644.4328, 644.4325 before) and `tire.drop.forward.wheel` 0 to 1 (step 18, as `tire.drop.tracks`).

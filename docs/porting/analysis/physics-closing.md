@@ -430,6 +430,10 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
 - The tire's patch is kept in its body's mass frame and its offset measured in extended precision, as the 2.7.3 library
   does (`docs/porting/LOG.md`, "The tire's patch: its place in the body's mass frame, its offset in extended
   precision"): physcall 417 differing cases to 418, two nearer, two further until the next law.
+- A wheel's soft rows (suspension, tire) take their mass as the 2.7.3 library makes it, 1/K then times 1 / (1 + give /
+  K) (`docs/porting/LOG.md`, "A wheel's soft rows: their mass as 2.7.3 makes it"): physcall 418 differing cases to 416
+  (`pair.car.car.aside` 53 to 4, `rock.aslant.more.tire` 34 to 0); ten lines further by one, at the floor or after
+  first partings left in place.
 - Measured, not changed (`docs/porting/LOG.md`, "PhysX 2.7.3's arithmetic: float, double and extended"): the 2.7.3
   library computes in the x87's precision and stores floats; at double precision it prints what it prints at extended,
   at float precision 150 physcall cases leave the reference (all 88 ragdoll lines, `heavy.small.*`,
