@@ -6589,8 +6589,10 @@ static NxClothMesh* MakeSheet()
 	{
 		for( int c=0; c<11; c++ )
 		{
-			// (upright, in the plane x-y: row 0 at the top)
-			Points[r * 11 + c].set( 0.1f * (NxReal)c - 0.5f, 1.0f - 0.1f * (NxReal)r, 0.0f );
+			// (upright, in the plane x-y: row 0 at the top; each product rounded to a float before the sum, so that every
+			// build, x87 or SSE, folded or not, gives the cooker the same points: its order turns on their last bits)
+			volatile NxReal X = 0.1f * (NxReal)c, Y = 0.1f * (NxReal)r;
+			Points[r * 11 + c].set( X - 0.5f, 1.0f - Y, 0.0f );
 		}
 	}
 	int n = 0;

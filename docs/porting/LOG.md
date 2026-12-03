@@ -4914,3 +4914,14 @@ library still missing that each is traced to).
   the layer's its -z ring).
 All six together: 755 to 616 differ, 140 cases equal, 180 nearer, 21 further (each traced above; `kick.disc.e0.hard`
 474 is past its recorded bound, 433, and fails until it is closed).
+
+## Cloth: physcall's sheet made of the same points on every build
+
+physcall's 11 by 11 sheet put its points at 0.1 c - 0.5: compiled for x87, or folded and contracted, one of them came
+out 7.45e-9 from zero where SSE gives zero, and the cooker's edge order turns on such last bits ("Cloth: the cooker's
+order read from its code"), so the Windows reference, the Linux spread and the layer each cooked a sheet solved in a
+slightly different order (the 6e-4 of the spun sheet). Each product is now rounded to a float before the sum. With the
+references made again, the hung, bent, softened, damped and windy sheets equal 2.7.3 (`cloth.hung.damped` was 1 times
+what is allowed); the dropped sheets are 90 and 92 times what is allowed, where they were 63 and 76: the layer's
+numbers are the same, the spread that allowed them is gone (the two Linux runs no longer differ in the order).
+physcall against the Windows library: 273 of 2,427 cases differ before, 272 after.
