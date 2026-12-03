@@ -5436,3 +5436,24 @@ depth and the pair's summed force; on the layer each wheel's rows and the body a
   taken out) follows 2.7.3 in that step to 1e-6, with the same contacts (four corners, the same places and depths on
   both libraries): the integrator's part, in a box landing 0.04 to 0.06 deep; what in it turns 2e-6 into 0.1 is not
   found yet.
+
+## The ragdoll's first step, report.wall's step 7 and the locked pair: where they part (measured)
+
+- physcall's ragdoll (`probes/rag.cpp` in the scratch, every body after step 1): with no two bodies colliding, the
+  merged tree follows 2.7.3 in the first step to 1e-4 rad/s floating and 5e-3 falling onto the field; the contacts'
+  head alone has the left forearm 13.6 rad/s apart there (made outside its elbow's limits, no contact on it), which the
+  joints' laws close. With the bodies colliding, the first step parts by up to 5.8 rad/s on the cloth chain (the
+  contacts' head 13.6): of the 30 pairs made overlapping, 19 get other points on the layer, nearly all two boxes of
+  the cloth chain or a leg's capsule and a box. The deepest two points of each pair agree; the shallower ones differ,
+  and the layer adds points apart (0.0002 to 0.002), which 2.7.3 never makes (the box-box generator's part).
+- `report.wall`, step 7 (the box's second step on the plane): the integrator is 2.7.3's for a box too (0x1cda1a
+  never normalises the turn; its other square root clamps a step's turn to 1.5705 rad when a flag of the body is set,
+  1e18 rad/s otherwise). With the solver's rows traced in the merged tree, with and without the wheels' integrator,
+  the first three passes of the box's contacts with the plane agree to 2e-7; the fourth, the patch friction at the
+  end of the position passes, leaves the body's speed across -0.069 with it and +0.078 without (2.7.3 follows the
+  latter): the friction pass turns the step before's 2e-7 into 0.15.
+- `lock.fixed.mixed.pair` (two free bodies held by a joint with every axis locked, the forearm made turned 30
+  degrees): on 2.7.3 (`gdb`, the solver bodies watched) the three angular rows come first, each moving the upper arm
+  and then the forearm, then the three linear rows; after the first pass the upper arm's speed is (-0.2247, -0.1184,
+  0.0454) on 2.7.3 and (-0.1692, -0.1823, 0.0765) on the layer, momentum kept on both. The layer's rows are not yet
+  traced one by one (its trace prints after a joint's whole set of rows).
