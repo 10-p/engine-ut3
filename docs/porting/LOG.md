@@ -4641,3 +4641,29 @@ of the game is slower by more than its own spread; the game itself on the page w
   contact, the box left where it is). PhysX 3.4's own generator keeps that test as a comment and skips only a
   centre strictly behind the plane; the layer now takes 2.7's.
 - physcall: 577 to 576 differ; `depen.box.0.1.mesh` (666 times what is allowed) equal; nothing else moves.
+
+## A capsule on a hull: PhysX 2.7's own generator, read from its core library
+
+- PhysX 2.7.3's generator for a capsule and a hull (its contact table's capsule row, hull column), read from the core
+  library and traced under gdb (`gdb17/caphull.gdb` in the scratch, `contacts.capsule.hull.*` alone): the cooked hull
+  carries its polygons as triangles, each polygon a fan from its first vertex (the slab's twelve, two per face), and
+  the capsule's segment, from the end its axis points to, is measured against every triangle by 2.7's
+  segment-triangle distance (the one PhysX 3.4 kept as `Gu::distanceSegmentTriangleSquared`, a segment lying
+  parallel to the triangle met first on its edges, then at its two ends). A triangle strictly nearer than the radius
+  gives one contact, touching only: with the segment's nearest point in front of the triangle's plane, along the way
+  from the triangle's nearest point, as deep as the distance less the radius; with it behind, only if the segment
+  passes through the triangle, along the triangle's outward normal, as deep as the radius; each on the capsule, at
+  the segment's point less the radius along the normal. A capsule lying across a face is so met by both of the
+  face's triangles at the point over their shared diagonal (2.7.3 reports two contacts at the capsule's middle where
+  PhysX 3.4's generator puts them at its ends); one whose axis is sunk under the face gets none (2.7.3 makes no
+  contact for `contacts.capsule.hull.0.1`).
+- Where a segment lies parallel to a triangle, its meeting with an edge is a cancelling sum (the slab's diagonal is
+  28 long: 2.7.3's squared distance 0.0020224 where it is 0.0020250), and whether the edge or an end wins is decided
+  by that rounding. The segments' distance inside it is 2.7's own (`segmentSegment27`, 2.7.3's to the bit, from the
+  capsule on a field), through `Gu::distanceSegmentTriangleSquared27`: in floats an end won and the second contact
+  sat at the capsule's end.
+- The layer now makes a capsule's contacts with a hull this way (`Gu::contactCapsuleConvex27`; a hull with a scale,
+  which PhysX 2.7 never has, keeps PhysX 3.4's). Not taken: 2.7.3 visits the triangles in its cooked tree's order
+  (1, 2, 6, 7, 9, 10, 0, 3, 8, 4, 5, 11 for the slab), the layer in its polygons' order: only the order of two
+  contacts made at once differs.
+- physcall: 576 to 575 differ; `contacts.capsule.hull.0.03` (250 times what is allowed) equal; nothing else moves.

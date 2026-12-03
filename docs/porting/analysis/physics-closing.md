@@ -113,6 +113,7 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     physcall 580 to 578 (`depen.capsule.0.2.field` and `.across.0.2.field`, 59 times what is allowed, equal).
     Then (LOG "A point on a height field: its normal row along its frame's first axis"): physcall 578 to 577.
     Then (LOG "A box or a hull on a mesh: a triangle through the hull's centre gives no contact"): 577 to 576.
+    Then (LOG "A capsule on a hull: PhysX 2.7's own generator"): 576 to 575 (`contacts.capsule.hull.0.03` equal).
   - B5, under way. Laws measured and made: PhysX 2.7's sleep is PhysX 3.4's own counter (0.4 s; below 0.2 s the
     step's velocities are summed and their energy per mass tested against the threshold, times one and the
     body's interactions; a test passed resets the counter by the energy's share) with these differences, now in

@@ -130,7 +130,8 @@ bool PxcContactCapsuleBox(GU_CONTACT_METHOD_ARGS)
 
 bool PxcContactCapsuleConvex(GU_CONTACT_METHOD_ARGS)
 {
-	return contactCapsuleConvex(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	// engine-ut3: PhysX 2.7's own capsule on a hull (Gu::contactCapsuleConvex27)
+	return Gu::contactCapsuleConvex27(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
 }
 
 bool PxcContactCapsuleHeightField(GU_CONTACT_METHOD_ARGS)

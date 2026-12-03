@@ -36,6 +36,7 @@
 #include "GuContactBuffer.h"
 #include "GuContactMethodImpl.h"
 #include "GuInternal.h"
+#include "GuDistanceSegmentTriangle.h"
 #include <math.h>
 
 #define DO_EDGE_EDGE 1
@@ -966,6 +967,18 @@ bool contactCapsuleHeightfield27(GU_CONTACT_METHOD_ARGS)
 		}
 	}
 	return contactBuffer.count > 0;
+}
+
+// PhysX 2.7's distance of two segments (segmentSegment27), for its segment-triangle distance (GuDistanceSegmentTriangle.cpp)
+PxReal distanceSegmentSegmentSquared27(const PxVec3& origin0, const PxVec3& dir0, const PxVec3& origin1, const PxVec3& dir1, PxReal* s, PxReal* t)
+{
+	PxReal sOut, tOut;
+	const W d = segmentSegment27(origin0, dir0, origin1, dir1, sOut, tOut);
+	if(s)
+		*s = sOut;
+	if(t)
+		*t = tOut;
+	return PxReal(d);
 }
 }//Gu
 }//physx
