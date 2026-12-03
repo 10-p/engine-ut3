@@ -676,7 +676,7 @@ static PxI32 doBoxBoxContactGeneration(ContactBuffer& contactBuffer,
 		
 		}
 //		return generateContacts(ctcPts, depths, extents1.y, extents1.z, extents0, trs, transform0, contactDistance);
-		return generateContacts(contactBuffer, ctcNrm, extents1.y, extents1.z, extents0, trs, transform0, contactDistance);
+		return generateContacts(contactBuffer, ctcNrm, extents1.y, extents1.z, extents0, trs, transform0, 0.0f);
 
 	case AXIS_B1:
 //		*ctcNrm = axis11;
@@ -699,7 +699,7 @@ static PxI32 doBoxBoxContactGeneration(ContactBuffer& contactBuffer,
 			trs.p = transform1.p - extents1.y*axis11;
 		}
 //		return generateContacts(ctcPts, depths, extents1.z, extents1.x, extents0, trs, transform0, contactDistance);
-		return generateContacts(contactBuffer, ctcNrm, extents1.z, extents1.x, extents0, trs, transform0, contactDistance);
+		return generateContacts(contactBuffer, ctcNrm, extents1.z, extents1.x, extents0, trs, transform0, 0.0f);
 
 	case AXIS_B2:
 //		*ctcNrm = axis12;
@@ -723,6 +723,6 @@ static PxI32 doBoxBoxContactGeneration(ContactBuffer& contactBuffer,
 		}
 
 //		return generateContacts(ctcPts, depths, extents1.x, extents1.y, extents0, trs, transform0, contactDistance);
-		return generateContacts(contactBuffer, ctcNrm, extents1.x, extents1.y, extents0, trs, transform0, contactDistance);
+		return generateContacts(contactBuffer, ctcNrm, extents1.x, extents1.y, extents0, trs, transform0, 0.0f);
 	}
 }

@@ -4497,3 +4497,20 @@ of the game is slower by more than its own spread; the game itself on the page w
   `depen.box.0.2.iter4` 2. `depen.box.0.2.iter1` 1 to 7 and `.iter2` 1 to 14 (4 and 10 before this round): equal to
   2.7.3 for Windows in the first step, apart in the second, where the box stands tipped on four corners and rubs at
   the anchors its first step left: 2.7.3 keeps one patch of six with two anchors, the layer two patches.
+
+## Two boxes: the second box's faces clipped without the contact distance too
+
+- The box-box generator clips one box against the face of least depth. The layer gave no contact distance only when
+  that face was the first box's; on the second box's three faces it still widened the face and its plane, keeping
+  corners just outside as contacts and making an edge's crossing of a side twice, a hair apart and at no depth.
+  Under gdb at 2.7.3's choice of axis (scratch `gdb15/bbsel.gdb`), every one of the floating ragdoll's seventeen
+  pairs of boxes comes in the other order there, so where the layer clipped against the second box's face 2.7.3
+  clipped against its first, exactly. All six faces are clipped without it now.
+- The floating ragdoll's first step (scratch `probes/ragfloat`, both libraries' reports): every pair of boxes has
+  2.7.3's points, as many and in its order (the cloth's 13-14 eight on both, 20-21 five, 11-12 five, 18-19 five).
+  In 13-14 four edge crossings stand 6e-5 to 8e-4 from 2.7.3's: the clipped box's corners in the face's frame differ
+  by 2 to 10 units in the last place (2.7.3 turns them in the x87's long arithmetic, PhysX 3.4 in floats), and the
+  crossing of an edge 9e-6 from parallel to the face's side magnifies that. Not put in.
+- physcall: 582 differ as before; nearer `pair.hover.car` 298 to 284 times what is allowed, `kick.box.e3`, `.e7`,
+  `.e10` (0.0027 to 1e-5) and `overlap.wall.deep.*` (to nothing), nothing else outside the ragdolls further. The
+  ragdolls: 31 lines nearer, 46 further, their summed times allowed 3328 to 3068; first partings 4 later, 2 earlier.
