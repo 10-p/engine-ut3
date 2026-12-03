@@ -19,8 +19,9 @@
 
 static PxVec3 NpStepGain( NpActor* Actor, const PxVec3& Point, PxReal Dt );
 NpWheelShape::NpWheelShape( NpActor* InActor, const NxWheelShapeDesc& InDesc )
-:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), Reach(0), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), bLastHit(false), bLingering(false), LastShape(0), LastDistance(0.0f), LastLoad(0.0f), LastAxleSpeed(0.0f), LastTravel(0.0f), bStop(false), bStopResponds(false), StopPast(0.0f), StopImpulse(0.0f), bAtStop(false), StopSince(0), Owner(0), bOwnerMet(false), RowShape(0), RowImpulse(0.0f), RowLoad(0.0f), bTire(false), bTireSlides(false), bTireLocked(false), bTireClamped(false), TireOffset(0.0f), TirePlaceShape(0), LastOffset(0.0f), bLastSlides(false)
+:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), Reach(0), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), bLastHit(false), bLingering(false), LastShape(0), LastDistance(0.0f), LastLoad(0.0f), LastAxleSpeed(0.0f), LastTravel(0.0f), bStop(false), bStopResponds(false), StopPast(0.0f), StopImpulse(0.0f), bHitNow(false), Owner(0), bOwnerMet(false), RowShape(0), RowImpulse(0.0f), RowLoad(0.0f), bTire(false), bTireSlides(false), bTireLocked(false), bTireClamped(false), TireOffset(0.0f), TirePlaceShape(0), LastOffset(0.0f), bLastSlides(false)
 {
+	RowMade[0] = RowMade[1] = RowMade[2] = RowMade[3] = 0;
 	userData = InDesc.userData;
 	Group = InDesc.group;
 	Flags = InDesc.shapeFlags;
@@ -298,6 +299,12 @@ void NpWheelShape::Step( NxReal Dt )
 	// a wheel whose ray meets nothing does, and does nothing after: probes/wheel-disable; the game switches a parked
 	// hover vehicle's wheels off as it wakes)
 	const bool bOff = (Flags & NX_SF_DISABLE_COLLISION) != 0;
+	// (the rows of a wheel whose ray met nothing in the step before are gone: NpWheelRowsBuild)
+	bHitNow = false;
+	if( !Body->isSleeping() && !bLastHit )
+	{
+		RowMade[0] = RowMade[1] = RowMade[2] = RowMade[3] = 0;
+	}
 	if( Body->isSleeping() || (bOff && !(bLastHit && LastShape)) )
 	{
 		// (a body that wakes has a step without a load on its tires, as in PhysX 2.7)
@@ -369,6 +376,7 @@ void NpWheelShape::Step( NxReal Dt )
 		const PxTransform Frame = Body->getGlobalPose();
 		LastBodyPose = Frame;
 		bLastHit = true;
+		bHitNow = true;
 		LastShape = HitShape;
 		LastPoint = Frame.transformInv( Point );
 		LastNormal = Frame.rotateInv( Normal );
@@ -827,78 +835,110 @@ void NpWheelRowsBuild( NpScene* Scene, NxReal Dt )
 	const std::vector<NpWheelShape*>& Wheels = Scene->Wheels;
 	NpWheelRows::FRow Row;
 	memset( (void*)&Row, 0, sizeof(Row) );
-	// The stops of every wheel first, the one that met its stop last first (of two met in one step the wheel made
-	// last); then the springs and then the tires, each the wheel made last first. A body down on its stops shares its
-	// weight among them as they came down (physcall heavy: the share on six stops follows the steps the wheels met
-	// them in, on 2.7.3 as here; probes/wheel-share).
-	std::vector<NpWheelShape*> Stops;
-	for( size_t i=Wheels.size(); i-- > 0; )
+	// PhysX 2.7 keeps a wheel's rows from step to step (dropped at the start of a step after one in which its ray met
+	// nothing) and solves a body's rows newest first (libPhysXCore 2.7.3). Over the wheels whose ray met something:
+	// one without a spring row drops the spring and stop rows of every wheel of its body, then makes its tire's rows
+	// if it has none (along, then across; without the clamped model only where the function has a stiffness); then
+	// each makes its spring's row if it has none (none without travel), and its stop's while the ground is within its
+	// radius (dropped once it is not). So a body's stops come before its springs as they came down, and a wheel that
+	// stands anew puts every wheel's spring and stop before the tires again, each wheel's stop before its spring, the
+	// wheel made last first (physcall steep, perch).
+	for( size_t i=0; i<Wheels.size(); i++ )
 	{
 		NpWheelShape* W = Wheels[i];
-		if( W->bRow && W->bStop && !W->bAtStop )
-		{
-			W->StopSince = Scene->NumSteps;
-		}
-		if( W->bRow && W->bStop && W->bStopResponds )
-		{
-			Stops.push_back( W );
-		}
-	}
-	std::stable_sort( Stops.begin(), Stops.end(), []( const NpWheelShape* A, const NpWheelShape* B ) { return A->StopSince > B->StopSince; } );
-	for( size_t i=0; i<Stops.size(); i++ )
-	{
-		NpWheelShape* W = Stops[i];
-		NpWheelRows::FRow R = Row;
-		R.Kind = 0;
-		// (a hard row: PhysX 3.4's solver takes back 0.7 of its error in the step, or lets it approach at that share of its gap)
-		R.Error = -W->StopPast;
-		R.Min = 0.0f;
-		R.Max = PX_MAX_F32;
-		NpAddRow( Scene, W, W->StopSide, W->RowPoint, W->RowDir, W->RowPoint, W->RowDir, R );
-	}
-	for( size_t i=Wheels.size(); i-- > 0; )
-	{
-		NpWheelShape* W = Wheels[i];
-		if( !W->bRow || W->RowSoft <= 0.0f || W->RowResponse <= 0.0f )
+		if( !W->bHitNow )
 		{
 			continue;
 		}
-		NpWheelRows::FRow R = Row;
-		R.Kind = 1;
-		R.Flags = Px1DConstraintFlag::eNX27_SOFT;
-		R.Soft = W->RowSoft;
-		R.Target = W->RowTarget;
-		R.Min = 0.0f;
-		R.Max = PX_MAX_F32;
-		NpAddRow( Scene, W, W->RowSide, W->RowPoint, W->RowDir, W->RowSide.Point, W->RowSide.ToOther( W->RowDir ), R );
+		if( !W->RowMade[0] )
+		{
+			for( size_t j=0; j<W->Actor->Wheels.size(); j++ )
+			{
+				W->Actor->Wheels[j]->RowMade[0] = W->Actor->Wheels[j]->RowMade[1] = 0;
+			}
+		}
+		const bool bClamped = (W->Desc.wheelFlags & NX_WF_CLAMPED_FRICTION) != 0;
+		const PxReal Stiffness[2] = { W->Desc.lateralTireForceFunction.stiffnessFactor, W->Desc.longitudalTireForceFunction.stiffnessFactor };
+		for( int t=1; t>=0; t-- )
+		{
+			PxU32& Made = W->RowMade[2 + t];
+			Made = (bClamped || Stiffness[t] != 0.0f) ? (Made ? Made : ++Scene->WheelRowsMade) : 0;
+		}
 	}
-	for( size_t i=Wheels.size(); i-- > 0; )
+	for( size_t i=0; i<Wheels.size(); i++ )
 	{
 		NpWheelShape* W = Wheels[i];
-		if( !W->bTire )
+		if( !W->bHitNow )
 		{
 			continue;
 		}
-		for( int t=0; t<2; t++ )
+		W->RowMade[0] = W->Desc.suspensionTravel > 0.0f ? (W->RowMade[0] ? W->RowMade[0] : ++Scene->WheelRowsMade) : 0;
+		W->RowMade[1] = W->bStop ? (W->RowMade[1] ? W->RowMade[1] : ++Scene->WheelRowsMade) : 0;
+	}
+	struct FMade
+	{
+		PxU32			Made;
+		NpWheelShape*	Wheel;
+		PxU32			Kind;
+	};
+	std::vector<FMade> Order;
+	for( size_t i=0; i<Wheels.size(); i++ )
+	{
+		NpWheelShape* W = Wheels[i];
+		if( !W->bRow )
 		{
-			NpWheelRows::FRow R = Row;
-			R.Kind = 2 + t;
+			continue;
+		}
+		if( W->RowMade[1] && W->bStop && W->bStopResponds )
+		{
+			Order.push_back( FMade{ W->RowMade[1], W, 0 } );
+		}
+		if( W->RowMade[0] && W->RowSoft > 0.0f && W->RowResponse > 0.0f )
+		{
+			Order.push_back( FMade{ W->RowMade[0], W, 1 } );
+		}
+		for( PxU32 t=0; t<2 && W->bTire; t++ )
+		{
+			if( W->RowMade[2 + t] && (W->bTireClamped ? W->TireLimit[t] : W->TireGive[t]) > 0.0f )
+			{
+				Order.push_back( FMade{ W->RowMade[2 + t], W, 2 + t } );
+			}
+		}
+	}
+	std::stable_sort( Order.begin(), Order.end(), []( const FMade& A, const FMade& B ) { return A.Made > B.Made; } );
+	for( size_t i=0; i<Order.size(); i++ )
+	{
+		NpWheelShape* W = Order[i].Wheel;
+		NpWheelRows::FRow R = Row;
+		R.Kind = Order[i].Kind;
+		if( R.Kind == 0 )
+		{
+			// (a hard row: PhysX 3.4's solver takes back 0.7 of its error in the step, or lets it approach at that share of its gap)
+			R.Error = -W->StopPast;
+			R.Min = 0.0f;
+			R.Max = PX_MAX_F32;
+			NpAddRow( Scene, W, W->StopSide, W->RowPoint, W->RowDir, W->RowPoint, W->RowDir, R );
+		}
+		else if( R.Kind == 1 )
+		{
+			R.Flags = Px1DConstraintFlag::eNX27_SOFT;
+			R.Soft = W->RowSoft;
+			R.Target = W->RowTarget;
+			R.Min = 0.0f;
+			R.Max = PX_MAX_F32;
+			NpAddRow( Scene, W, W->RowSide, W->RowPoint, W->RowDir, W->RowSide.Point, W->RowSide.ToOther( W->RowDir ), R );
+		}
+		else
+		{
+			const int t = R.Kind - 2;
 			R.Target = (t == 1 && !W->bTireLocked) ? W->TireRim : 0.0f;
 			if( W->bTireClamped )
 			{
-				if( W->TireLimit[t] <= 0.0f )
-				{
-					continue;
-				}
 				R.Min = -W->TireLimit[t];
 				R.Max = W->TireLimit[t];
 			}
 			else
 			{
-				if( W->TireGive[t] <= 0.0f )
-				{
-					continue;
-				}
 				R.Flags = Px1DConstraintFlag::eNX27_GIVE;
 				R.Soft = W->TireGive[t];
 				R.Bias = W->TireBias[t];
@@ -947,7 +987,6 @@ void NpWheelRowsRead( NpScene* Scene, NxReal Dt )
 	for( size_t i=0; i<Scene->Wheels.size(); i++ )
 	{
 		NpWheelShape* W = Scene->Wheels[i];
-		W->bAtStop = W->bRow && W->bStop;
 		if( !W->bRow )
 		{
 			continue;

@@ -3985,3 +3985,34 @@ side by side, eight dampers, values and speeds): each pass's increment clamped r
 suspension's soft row giving way within the pass (its impulse fed back as a constraint force mixing, only pushing
 per pass, or its damper as a row of its own before, between or after the others), each with every order of the rows:
 none comes within a factor of two of 2.7.3's numbers; the layer is unchanged.
+
+## A body's wheel rows, newest first
+
+Read in the 2.7.3 core library for Linux (`libPhysXCore.so.1`, stripped; objdump, gdb on probes). A wheel's rows are
+1-D rows of the library's own (a point and a direction on each body, an error, bounds on the row's summed impulse, a
+spring and a damper), objects that live from step to step in a list of the body's: each is made at the list's end,
+and the solver takes the list from its end, the row made last first. When they are made and dropped (the rows made
+and dropped logged under gdb, step by step, for four wheels landing with one of short travel, and for the steps a
+wheel lifts and lands again):
+- at the start of a step, the rows of a wheel whose ray met nothing in the step before are dropped (the step after
+  the ray last met something, the rows stand as they were: the contact made once more of "A wheel's rows against
+  PhysX 2.7.3 again");
+- the library goes over the wheels whose ray meets something, in the order the wheels were made. A wheel without a
+  spring row (it stands anew) drops the spring and stop rows of every wheel of its body; then it makes its tire's
+  rows if it has none, the one along the wheel before the one across (without the clamped model only a function
+  with a stiffness has its row);
+- then over them again: each makes its spring's row if it has none (a wheel without travel has none), and its
+  stop's while the ground is within its radius, which is dropped once it is not.
+So the stops come first as the wheels came down onto them, the springs after them in the reverse of the wheels'
+order, the tires last; a wheel that lands while the others stand makes every spring and stop of its body again,
+after its own tire rows, so that each wheel's stop is then solved just before its spring, the wheel made last
+first. The layer had the stops newest first, then the springs and then the tires; it now keeps when each of a
+wheel's rows was made and solves a body's rows newest first (`NpWheelRowsBuild`).
+
+`probes/wheel-order` (four wheels, one of short travel landing after the others, the body rocking so that wheels
+lift and land again): without the clamped model the body is equal to 2.7.3's through the 60 steps where it parted at
+step 16 (the step the short wheel lands). physcall against the Windows library: 465 differing cases to 460;
+`steep.slope84.high.body` and the tracks dropped onto a slope (`tire.slope.drop.tracks.body`, `.wheel`,
+`.across.wheel`, `.along.wheel`) are equal. Four lines part a little more: `pair.car.debris` (275 to 291 times what
+is allowed; the wreck tipping over its edge, the contacts' part), `rock.aslant.more.tire` (81 to 83),
+`rock.twisted.askew.tire` (199 to 200), `rock.upright.at` (2 to 3).

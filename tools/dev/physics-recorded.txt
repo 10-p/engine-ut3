@@ -38,7 +38,6 @@ B9    calls   rock.*                      229  a standing car: its loads a few p
 # Left: a hull or a belly on soft tires, and bodies that tumble, where the libraries part as the reference parts
 # from itself (A2).
 B8    calls   skid.*                      427  a body on wheels whose hull or belly touches: the pull away within 0.4, a belly on soft tires creeps; loads per wheel a few per cent
-B10   calls   steep.*                     500  sliding into a leaning face, steep slopes on soft springs: how the body tips
 B11   calls   hover.*                     218  a Manta-like body landing: sideways and heavy ones roll over (A2); at rest a push and a turn differ in the turn's rate
 
 # Stage 5: the vehicles in the game. The random numbers are now drawn as on Windows (appRand, appFrand); a car

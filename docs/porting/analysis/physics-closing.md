@@ -378,6 +378,10 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   side by side on their stops, slid across, reach their bound on 2.7.3 within the step and not on the layer (B9's
   rock lines, `skid.clamped.rough.rest`); no order of the rows reproduces it. The order of the stops and springs
   stays (each wheel's stop and spring together: 465 differing cases to 488).
+- A body's wheel rows are solved newest first, as PhysX 2.7 makes them (`docs/porting/LOG.md`, "A body's wheel rows,
+  newest first", read in the 2.7.3 library): a wheel that stands anew makes every spring and stop of its body again,
+  after its own tire rows. physcall 465 differing cases to 460; `steep` is equal (B10 struck), the tracks dropped onto
+  a slope too; `probes/wheel-order` without the clamped model equal through its 60 steps.
 ## A. The instruments (wrong here, everything after is in doubt)
 
 | | Item | What is known |
