@@ -92,6 +92,10 @@ bool correlatePatches(CorrelationBuffer& fb,
 					  PxU32 startContactPatchIndex,
 					  PxU32 startFrictionPatchIndex);
 
+// engine-ut3: a patch's anchors as PhysX 2.7 takes them (DyFrictionCorrelation.cpp)
+void growPatches27(CorrelationBuffer& fb, const Gu::ContactPoint* cb, const PxTransform& bodyFrame0, const PxTransform& bodyFrame1,
+	PxU32 frictionPatchStartIndex);
+
 void growPatches(CorrelationBuffer& fb,
 				 const Gu::ContactPoint* buffer,
 				 const PxTransform& bodyFrame0,

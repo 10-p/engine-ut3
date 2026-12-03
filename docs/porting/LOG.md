@@ -4219,3 +4219,14 @@ library still missing that each is traced to).
   (2 equal), 14 further, all of a friction patch that now keeps its anchors while its rows are still PhysX 3.4's
   (the next part): `strike.ground.rough`/`.bouncy` 6 to 9, `rubtip.tipped.rough` 3 to 6, `rub.feet.pushed.pose`
   1 to 2, `kick.box.e0`/`.e7` and `kick.disc.e7.hard` by one, eight `skid.*` by one to 29.
+- 2.7.3's friction for a patch (every pair but one with a height field; `DyContactPrep`, `DyContactPrep4`,
+  `DyFrictionCorrelation`, `DySolverConstraints`, `DySolverConstraintsBlock`): the first direction by the normal's z,
+  rows with their whole response, contacts taken in runs of at most four, anchors taken as 2.7.3 takes them
+  (`growPatches27`), a patch kept while its anchors are closer than the two skins along its normal and kept for new
+  anchors when it slipped, slipping counted from both passes its friction is solved in, its friction left alone in a
+  pass while the patch holds with nothing: 628 differ, 161 nearer (126 equal), 15 further, traced: `rub.balls` 9 to 12
+  and `.pose` 8 to 9 (the order of one body's pairs, below), `rublaw.hull.base.onplane` 3 to 15 (a hull's points on a
+  plane in PhysX 3.4's order, below), `kick.disc.*` (e0 57 to 65, e0.hard 433 to 569, e3.hard 74 to 160, e7.hard 105
+  to 160, e10.hard 49 to 167: the disc's cooked numbering, 2.7.3's cooker numbering its +z ring first), `kick.box.e0`
+  125 to 169 and `.e3` 58 to 68 (step 2, against the wall: the box-on-box patch, not yet read), five `skid.*` by one
+  to eleven (the wheels' loads at steps 0 and 1).

@@ -272,7 +272,11 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 			
 			Vec3V t0Fallback1 = V3Merge(zero, FNeg(normalZ), normalY);
 			Vec3V t0Fallback2 = V3Merge(FNeg(normalY), normalX, zero) ;
-			Vec3V t0Fallback = V3Sel(FIsGrtr(orthoThreshold, FAbs(normalX)), t0Fallback1, t0Fallback2);
+			// engine-ut3: a patch's first direction as PhysX 2.7 takes it, by the normal's z (PhysX 3.4 asks the same of x)
+			Vec3V t0Fallback = frictionAtEnd ? V3Sel(FIsGrtr(FAbs(normalZ), orthoThreshold), t0Fallback1, t0Fallback2)
+				: V3Sel(FIsGrtr(orthoThreshold, FAbs(normalX)), t0Fallback1, t0Fallback2);
+			// engine-ut3: a patch's friction row takes its whole response (PhysX 3.4 takes 0.8 of it)
+			const FloatV frictionShare = frictionAtEnd ? FOne() : p8;
 
 			Vec3V t0 = V3Sub(linVrel, V3Scale(normal, V3Dot(normal, linVrel)));
 			// engine-ut3: PhysX 2.7 rubs along two directions fixed by the normal, each limited on its own, not along
@@ -344,7 +348,7 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 					const FloatV resp1 = FSub(FMul(angD1, V3Dot(rbXnSqrtInertia, rbXnSqrtInertia)), invMass1_dom1fV);
 					const FloatV resp = FAdd(resp0, resp1);
 
-					const FloatV velMultiplier = FSel(FIsGrtr(resp, zero), FDiv(p8, resp), zero);
+					const FloatV velMultiplier = FSel(FIsGrtr(resp, zero), FDiv(frictionShare, resp), zero);
 
 					FloatV targetVel = V3Dot(tvel, t0);
 
@@ -375,7 +379,7 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 					const FloatV resp1 = FSub(FMul(angD1, V3Dot(rbXnSqrtInertia, rbXnSqrtInertia)), invMass1_dom1fV);
 					const FloatV resp = FAdd(resp0, resp1);
 
-					const FloatV velMultiplier = FSel(FIsGrtr(resp, zero), FDiv(p8, resp), zero);
+					const FloatV velMultiplier = FSel(FIsGrtr(resp, zero), FDiv(frictionShare, resp), zero);
 
 					FloatV targetVel = V3Dot(tvel, t1);
 
@@ -580,9 +584,12 @@ bool createFinalizeSolverContacts(
 		return true;
 	}
 
+	// engine-ut3: a patch is kept into the next step while its anchors are closer than the two skins along its normal,
+	// slipped or not (PhysX 2.7; DyContactPrepShared.h)
 	if (!disableStrongFriction)
 	{
-		getFrictionPatches(c, contactDesc.frictionPtr, contactDesc.frictionCount, contactDesc.bodyFrame0, contactDesc.bodyFrame1, correlationDistance);
+		getFrictionPatches(c, contactDesc.frictionPtr, contactDesc.frictionCount, contactDesc.bodyFrame0, contactDesc.bodyFrame1,
+			contactDesc.frictionPerPoint ? correlationDistance : -contactDesc.restDistance, !contactDesc.frictionPerPoint);
 	}
 
 	// engine-ut3: no two contacts of a pair with a height field share a patch (PxSolverContactDesc::frictionPerPoint)
@@ -599,7 +606,11 @@ bool createFinalizeSolverContacts(
 	}
 #endif
 
-	growPatches(c, contactDesc.contacts, contactDesc.bodyFrame0, contactDesc.bodyFrame1, correlationDistance, 0, frictionOffsetThreshold + contactDesc.restDistance);
+	// engine-ut3: a patch's anchors as PhysX 2.7 takes them (Dy::growPatches27)
+	if(!contactDesc.frictionPerPoint)
+		growPatches27(c, contactDesc.contacts, contactDesc.bodyFrame0, contactDesc.bodyFrame1, 0);
+	else
+		growPatches(c, contactDesc.contacts, contactDesc.bodyFrame0, contactDesc.bodyFrame1, correlationDistance, 0, frictionOffsetThreshold + contactDesc.restDistance);
 
 	//PX_ASSERT(patchCount == c.frictionPatchCount);
 
