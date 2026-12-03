@@ -59,8 +59,11 @@ public:
 	std::vector<PxVec3>	X, V, Touch;
 	PxReal			WakeCounter;
 	PxReal			LastDt;
+	/** whether it moved in the step just made, and whether its mesh data was written yet */
+	bool			bStepped;
+	bool			bWritten;
 
-	NpCloth() : Scene(0), Mesh(0), bAnyAttached(false), bAnyPushed(false), WakeCounter(0.4f), LastDt(0.0f) {}
+	NpCloth() : Scene(0), Mesh(0), bAnyAttached(false), bAnyPushed(false), WakeCounter(0.4f), LastDt(0.0f), bStepped(false), bWritten(false) {}
 
 	void ApplyParameters() {}
 	void ApplyFilter() {}
@@ -491,7 +494,6 @@ NxCloth* NxScene::createCloth( const NxClothDesc& InDesc )
 	Cloth->WakeCounter = PxMax( InDesc.wakeUpCounter, 0.0f );
 	Mesh->Uses++;
 	S->Cloths.push_back( Cloth );
-	Cloth->AfterStep();
 	char Message[128];
 	snprintf( Message, sizeof(Message), "cloth made: %u particles, %u triangles, %u edges", NumParticles, (unsigned)Mesh->Triangles.size() / 3, (unsigned)Mesh->Edges.size() );
 	NpReport( NXE_DB_INFO, Message, __FILE__, __LINE__ );
@@ -559,6 +561,7 @@ void NpCloth::Step( NxReal Dt )
 	{
 		return;
 	}
+	bStepped = true;
 	LastDt = Dt;
 	const PxU32 Num = (PxU32)X.size();
 	std::vector<PxReal> W( Num );
@@ -740,7 +743,11 @@ void NpCloth::Collide( std::vector<PxVec3>& P, const std::vector<PxReal>& W )
 	}
 }
 
-/** After a step: the particles and their normals into the application's mesh data. */
+/**
+ * After a step the cloth moved in, and after its first step whatever it did: the particles and their normals into the
+ * application's mesh data, the indices with the first. Nothing is written when the cloth is made, nor in a step it
+ * sleeps through.
+ */
 void NpCloth::AfterStep()
 {
 	const NxMeshData& Out = Desc.meshData;
@@ -799,8 +806,9 @@ void NpCloth::AfterStep()
 	}
 	if( Out.dirtyBufferFlagsPtr )
 	{
-		*Out.dirtyBufferFlagsPtr |= NX_MDF_VERTICES_POS_DIRTY | NX_MDF_VERTICES_NORMAL_DIRTY | NX_MDF_INDICES_DIRTY;
+		*Out.dirtyBufferFlagsPtr = NX_MDF_VERTICES_POS_DIRTY | NX_MDF_VERTICES_NORMAL_DIRTY | (bWritten ? 0 : NX_MDF_INDICES_DIRTY);
 	}
+	bWritten = true;
 }
 
 /** At the end of the frame's steps: the frame's pushes are spent. */
@@ -828,7 +836,11 @@ void NpScene::ClothsAfterStep()
 	for( size_t i=0; i<Cloths.size(); i++ )
 	{
 		NpCloth* Cloth = static_cast<NpCloth*>(Cloths[i]);
-		Cloth->AfterStep();
+		if( Cloth->bStepped || !Cloth->bWritten )
+		{
+			Cloth->AfterStep();
+		}
+		Cloth->bStepped = false;
 		if( bLog && NumSteps % 60 == 0 )
 		{
 			PxBounds3 B = PxBounds3::empty();

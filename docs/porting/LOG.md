@@ -4423,3 +4423,14 @@ had left -0.4534 for -0.4445, now -0.444516). physcall against the Windows libra
 before, 448 after; `upright.wide.inertia` is equal (its record, B12, is struck), the tow cable pulled and let slack
 nearer (`tow.pull` 0.0011 to 0.0001), nothing further. `tow.wall.inside` stays apart (29 to 28 times what is
 allowed): its board no longer falls asleep at step 169 but swings on past 240, where 2.7.3's sleeps at 215.
+
+## Cloth: what is written into the mesh data, and when
+
+What the engine draws and the record reads are the buffers it gives the cloth (`NxMeshData`). On the 2.7.3 library
+(`tools/dev/physcall/probes/cloth-buffer.cpp`: a 3 by 3 sheet made with its buffers filled with a marker, put to sleep
+at once as the game does with a flag, then stepped) making the cloth writes nothing into them, neither positions nor
+counts nor flags; its first step writes positions, normals, indices and counts, asleep or not, and sets the dirty flags
+to those three; every later step in which the cloth moves writes positions and normals and sets the flags to those
+two; a step it sleeps through writes nothing. The layer wrote when the cloth was made and after every step, and added
+its flags to what the buffer held. A flag the engine has just made therefore keeps the place the engine gave it until
+the cloth's first step, as on the reference.
