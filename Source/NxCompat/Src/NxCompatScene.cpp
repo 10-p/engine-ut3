@@ -507,6 +507,26 @@ static void NpHullTouchOnly( PxContactModifyPair& Pair )
 	}
 }
 
+/**
+ * PhysX 2.7 puts a ball's contact with a hull at the ball's deepest point, its centre less its radius along the
+ * normal (physcall contacts.ball.hull); PhysX 3.4 at the hull's face.
+ */
+static void NpBallOnHull( PxContactModifyPair& Pair )
+{
+	for( int k=0; k<2; k++ )
+	{
+		if( Pair.shape[k]->getGeometryType() == PxGeometryType::eSPHERE && Pair.shape[1-k]->getGeometryType() == PxGeometryType::eCONVEXMESH )
+		{
+			// (the normal points from the second shape to the first)
+			const PxReal Reach = Pair.shape[k]->getGeometry().sphere().radius * (k == 0 ? 1.0f : -1.0f);
+			for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+			{
+				Pair.contacts.setPoint( c, Pair.transform[k].p - Pair.contacts.getNormal(c) * Reach );
+			}
+		}
+	}
+}
+
 void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 {
 	const double Start = NpNow();
@@ -517,6 +537,7 @@ void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 		NpCornersOnly( Pairs[i] );
 		NpOrderContacts( Pairs[i] );
 		NpHullTouchOnly( Pairs[i] );
+		NpBallOnHull( Pairs[i] );
 	}
 	// (PhysX 2.7 makes contacts only where two shapes touch: a pair touches by its contacts at or inside touching)
 	for( PxU32 i=0; i<Count; i++ )

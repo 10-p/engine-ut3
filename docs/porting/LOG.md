@@ -4514,3 +4514,12 @@ of the game is slower by more than its own spread; the game itself on the page w
 - physcall: 582 differ as before; nearer `pair.hover.car` 298 to 284 times what is allowed, `kick.box.e3`, `.e7`,
   `.e10` (0.0027 to 1e-5) and `overlap.wall.deep.*` (to nothing), nothing else outside the ragdolls further. The
   ragdolls: 31 lines nearer, 46 further, their summed times allowed 3328 to 3068; first partings 4 later, 2 earlier.
+
+## A ball on a hull: its contact at the ball's deepest point
+
+- PhysX 2.7.3 reports a ball's contact with a hull at the ball's own deepest point, its centre less its radius along
+  the normal, at every depth tried (`contacts.ball.hull.0.03`, `.0.1`, both steps); PhysX 3.4 puts it on the hull's
+  face, 0.055 and 0.125 from there (and 0.002 off the face in the second step). The layer moves it onto the ball
+  (`NpBallOnHull`); the normal and the depth are untouched, so a ball's push is as before and only its friction's
+  lever and the report change.
+- physcall: 582 to 580 differ (`contacts.ball.hull.0.03` and `.0.1` equal), nothing else moves.
