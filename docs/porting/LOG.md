@@ -4342,3 +4342,26 @@ no recorded bound passed; `strike.*` and `rubpoint.*` cover nothing now and are 
 - Clipping a box's face against the other box's without the contact distance (2.7.3's clipped point at the wall's
   edge, the layer's 0.002 past it) on top of this: nothing further, three nearer (`kick.box.e3`, `.e7`, `.e10` to
   0.00001), `kick.box.e0` 0.0033 to 0.0037; not put in.
+
+## A ragdoll's thigh made into its cloth's box: the order of the two points, read from 2.7.3, put in
+
+- The integration branch found the game's ragdoll parting in its first step at two pairs made overlapping (its LOG,
+  "where they part"); one of them, the left thigh's capsule and `cloth_front_01`'s box 0.137 and 0.119 deep.
+  `probes/ragpair` makes those two bodies of physcall's ragdoll alone, without joints: the box leaves at
+  (-0.100, 0.172, 0.036) on 2.7.3 and (-0.041, 0.085, -0.005) on the layer, whichever body is made first. 2.7.3's
+  record of the step (under gdb): one patch of two points, the capsule's body first, each point's push-out
+  0.8 of its depth beyond the two skins a step; the speed kept is what the final pass leaves of it, and two coupled
+  points solved one after the other leave more or less of it by their order. 2.7.3 takes the deeper point first;
+  the layer left the pair in PhysX 3.4's order, since its rule for a capsule on a box (the capsule's points from the
+  other end of its axis, physcall `depen`) held only where the capsule's body was the newer.
+- Put in (`NpOrderContacts`): a capsule whose body was made before the box's has its points along its axis from the
+  end the axis points to. The pair alone is equal (box 0.17220 against 0.17220, spin to 0.00001). physcall: 590
+  differ, nothing outside the ragdolls moves; the ragdolls 41 lines nearer, 34 further, 14 parting earlier
+  (`ragdoll.float.*` from step 10 where they parted at 20 to 50, `ragdoll.pushed.mesh` 15 to 10): the floating
+  ragdoll joins the pair to joints, and 2.7.3 makes the capsule's body (the older) the pair's first where the layer
+  has the box's, still missing. The game's ragdoll (`ragdoll.txt`, against a reference made again under wine,
+  equal to the cached one): the hips 25.2 to 20.1 units at worst, any body 61.5 to 46.6 (the reference from itself
+  16.4 and 30.1).
+- The other pair, an ankle's box made 0.18 into the height field: its corners in the box's table order (z fastest,
+  then y, then x) are this branch's since "One body's pairs in 2.7.3's order" (a box on a field by x, then y, then
+  z); the ankle alone is equal in its first step (spin 2.074 -4.869 -4.593 against 2.088 -4.856 -4.599).
