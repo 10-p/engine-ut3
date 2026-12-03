@@ -662,7 +662,7 @@ static PxConvexMesh* ReadHull27( const NxStream& Stream, std::vector<NxI32>& Tri
 	Hull.indices = &Rings[0];
 	Hull.bounds = PxBounds3( PxVec3( Figures[5], Figures[6], Figures[7] ), PxVec3( Figures[8], Figures[9], Figures[10] ) );
 	Hull.mass = Figures[11];
-	memcpy( &Hull.inertia, Inertia, sizeof(Inertia) );
+	Hull.inertia = PxMat33( Inertia );
 	Hull.centerOfMass = PxVec3( Centre[0], Centre[1], Centre[2] );
 	PxDefaultMemoryOutputStream Data;
 	if( !GNp.Cooking || !PxCookConvexHull27( *GNp.Cooking, Hull, Data ) )
