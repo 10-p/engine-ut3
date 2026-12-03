@@ -8,6 +8,7 @@
 //             [single: 1 one substep a call] [watched particle, printed after every call] [inset out place: the
 //             watched particle put inset inside the pole's face with the speed out before call number place]
 //             [game: 1 the wind and the top row's holds of the game's later frames]
+// NOWIND=1 leaves the wind out; NORMALS=1 prints the normals written for the wind too ("n i x y z").
 #define main physcall_main
 #include "physcall.cpp"
 #undef main
@@ -95,7 +96,7 @@ int main( int argc, char** argv )
 			Cloth->getVelocities( V, sizeof(NxVec3) );
 			for( int i=0; i<NumPoints; i++ )
 			{
-				const float Dot = 20.0f * Normals[i].x + 10.0f * Normals[i].y;
+				const float Dot = getenv( "NOWIND" ) ? 0.0f : 20.0f * Normals[i].x + 10.0f * Normals[i].y;
 				V[i] += Normals[i] * (Dot * 0.01f);
 			}
 			Cloth->setVelocities( V, sizeof(NxVec3) );
@@ -135,6 +136,7 @@ int main( int argc, char** argv )
 	for( int i=0; i<NumPoints; i++ )
 	{
 		printf( "p %d %.5f %.5f %.5f\n", i, P[i].x, P[i].y, P[i].z );
+		if( getenv( "NORMALS" ) ) printf( "n %d %.6f %.6f %.6f\n", i, Normals[i].x, Normals[i].y, Normals[i].z );
 	}
 	NxReleasePhysicsSDK( GSdk );
 	return 0;
