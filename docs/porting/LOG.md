@@ -6813,3 +6813,170 @@ the layer's landing (the layer on the same dump: 3.589, 2.826, 61.049), not the 
 found on other steps. So the reference build's landing differs from the library's on the dumped state by something
 the dump does not hold (the order of the library's pairs among the whole level's is the next candidate); the layer's
 landing is the library's on the same input.
+
+## The older Darkwalker on the platforms: the order of pairs made in one step (measured, open)
+
+- The course (245.9 at worst) first parts at frame 234, scene step 467 (0.01 at 234, 1 at 240, 10 at 243). The
+  walker's two boxes press up under two static meshes (`StaticMeshActor_568`, three hulls; `_569`, one hull) and lean
+  on a blocking volume; in step 467 its rear box first touches one of 568's hulls (three points). Both libraries make
+  the same points, separations and normals in every pair; the summed forces differ only in how the weight is shared:
+  568 1919 N and 569 920 N on the layer, 827 and 2009 on 2.7.3 (the sum equal).
+- What differs is the order the step's pairs are solved in. The layer (newest first; of pairs made in one step the
+  one with the later shape first) solves [rear box with 568's hull, front box with 569, front box with 568's two hulls,
+  the volume]. The walker's pairs taken in another order in steps 467 and 468 only (a scratch patch): with 569's pair
+  first and the new one second, frame 234 is 2.7.3's (v 227.853 67.525 -0.670 against 227.855 67.524 -0.663, the spin
+  equal to the printed digits), and kept to step 478 the first parting moves to frame 237; the new pair third or
+  last gives -0.745 to -0.827, the new pair and 568's first with 569's last +0.336. In steps 455 to 466 569's pair must
+  stay before 568's (taken after them the course parts at frame 229).
+- 2.7.3's order, read under gdb (scratch probes `dw/probes/step-order.cpp`, `bp-order.cpp`, `shape-join.cpp`): each
+  step the scene goes over its list of pairs of actors (in the order the broad phase found them, 0xa92f0) and, in
+  each, over the pairs of shapes whose bounds overlap and have no contact pair yet (0xa9700): each shape of the
+  moving actor in its order, with each shape of the other in its order. A new contact pair joins the head of its
+  body's list (0x1ed088), which is solved head first. A body rising into several static actors in one step finds
+  them lowest first (along the axis it closes; equal heights by the broad phase's handles), whatever its speed, the
+  threading or the size of the scene (up to 9,000 far actors).
+- The scene rebuilt from the game (frames 218 to 236 dumped on both builds: the walker, its shapes and calls, every
+  actor near it; the hulls cooked from the engine's points as the engine cooks them; the walker put at the game's pose
+  each frame): 2.7.3 for Linux and for Windows both find 569 first (its hull reaches 1.6e-5 lower, 10.694983 against
+  10.694999) and solve [new, 568, 568, 569], the order the game's own frames 229 to 234 rule out. The reports agree:
+  the rebuilt scene lists 569 before 568, the game 568 before 569. So in the game 2.7.3 had the pair with 568 before
+  the pair with 569 by something the rebuilt scene does not have; not found (not the hulls' cooking, the wheel's
+  settings, the collision calls, the scene's flags, its size or reports by group).
+- The pairs' history does not explain it. The walker's whole path replayed through 2.7.3 (the game's pose at every
+  frame from frame 30, before either pair exists; the scene's list of pairs of actors read from the library's
+  memory every frame, scratch `dw/probes/rawpairs.h`): no pair with 568 or 569 before frame 225; both are made in
+  step 450, 569 first; both are let go in frame 226 and made again in one step in frame 227, 569 first again. 2.7.3's
+  bounds in its broad phase and in its pairs of shapes are the shapes' own (a pair begins only when they overlap,
+  to 1e-5; no skin width), and the layer (contact offset 0.001) makes the same pairs in the same steps here (450,
+  455). The body's list is not rebuilt each step: a pair made later goes before the older pairs of every other
+  actor (`shape-join`: [P2, Q1, P1] with P's pair of actors the older).
+- Not the hulls either. The reference cooks every hull at run time (VCTF-Sandstorm's census: 0 hull sets from the
+  package's cache, 1,294 cooked again, the cache being NxQuickLoad's), and the game's hulls for 568 and 569 are to
+  the bit what the Windows cooker makes of the engine's points with the engine's flags (the Linux cooker and the
+  layer within 1.6e-5, the hulls' lowest points within a float step). In the game 2.7.3's own bounds put 569's hull
+  lower (10.6949835 against 10.6949997), the actors' poses are the probe's to the bit, and the walker's boxes rise
+  past both in one step (tops 10.6194 before step 449, about 10.7033 at step 450, 10.6781 before 453, 10.7087
+  before 455).
+- Not put in: no rule found that gives the game's order from what the layer knows. Seen, not traced (the wheels'
+  part, the body equal there): the hover wheel's sideways report at frames 95 to 102 (-19.7861 on 2.7.3, +19.7861),
+  its load at 111 and 166 (1541.8 against 1713.1) and 215 (0 against 2064.1).
+
+## The older Darkwalker on the platforms: the game's own list read from PhysXCore.dll (measured, open)
+
+- Read in the reference game itself (scratch `dw/dwlist-patch.py`, the windows-ref build only, never committed): the
+  call of retail `PhysXCore.dll`'s per-step pair walk is turned to a function of ours that calls the walk and then
+  reads the library's memory in its Windows layout (read by disassembly): the scene's list of pairs of actors (core
+  scene +0x514, count +0x578), each pair's shape pairs (+0x5c, 32 bytes each: the two shapes at +4 and +8, the contact
+  pair's handle at +0x18), and the body's list of contact pairs (body +0xb4, a ring through +4, a new pair joining at
+  the head). Handles become objects through the low-level context's own lookup. Steps are counted per scene as the
+  layer counts them (step 440 is frame 220).
+- At step 467 the walker's list, head first: 568's hulls with the rear box made at steps 460 and 458, then 569 with the
+  front box, 568 with the rear box, 568's three hulls with the front box (all made at 455), the volume, the terrain and
+  the level's box. Those with points in that step are 569, rear on 568, front on 568, front on 568: the order that,
+  taken on the layer, gives 2.7.3's frame 234. The rear box's pair with 568 is not new at 467 on either library: it
+  was made at 455, when the bounds first overlapped, and has its first points at 467.
+- The law of the walk: each step the library goes over its list of pairs of actors in order and, in each, over its
+  shape pairs (the moving actor's shapes outer); every contact pair made goes to the head of the body's list. Of pairs
+  made in one step, those of the pair of actors later in the list come first; within one pair of actors, the moving
+  actor's later shape first, then the other's later shape. The layer sorts pairs made in one step by the shapes'
+  creation serials alone, so the rear box (made after the front one) goes before 569: that is its
+  [rear on 568, 569, 568, 568].
+- Why 568's pair of actors is listed before 569's is not found. The game's own sweep and prune (its z endpoints read
+  from memory, encoded with the sign bit set) shows the walker's top pass 569's bottom (10.6949835) before 568's
+  (10.6949997) in step 450, as 2.7.3 does on a fresh scene. Yet the game lists the pair with 568 first, at 450 and
+  again at 455 (both appended in that step, nothing let go there). On fresh scenes (scratch probes
+  `bp-order3`..`bp-order6`: bottoms set to the bit, compound and single statics, the order they are made in, pairs made
+  and let go before, a rigid-body compartment as the game makes one, 3,000 more statics) 2.7.3 makes them lowest
+  first to one float step, equal heights by its handles. So the order comes from state the game's scene has and a
+  fresh one does not, between the sweep and the making of the pair; the layer cannot know it.
+- Not put in: the walk's grouping by pair of actors with the sweep's order (lowest first) gives the layer 568's pairs
+  first and 569's last, further from the game's frame 234 than the layer is now (as measured before: +0.336 against
+  -0.663, the layer's own -0.244).
+
+## Where the hulls on VCTF-Sandstorm come from, both builds and retail (measured)
+
+All three open courses (darkwalker, drive-hellbender, leviathan-viper) run on VCTF-Sandstorm; their hulls are the same
+1,721 (1,294 sets) in each. Every hull a build makes in `InstanceNovodexGeom` was printed (scratch `dw/dwhv-patch.py`).
+- The layer's 750 "cached" sets are the level's volumes (812 hulls of `BlockingVolume`, `ForcedDirVolume` and the
+  like). Their packages' data carry 2.7.3's version, so `UBrushComponent::InitComponentRBPhys` cooks them again from
+  the package's own brush hulls with the layer's cooker before instancing them; they count as cached because the
+  instancing is handed that data. They are what the layer's cooker makes now, to the bit. The other 544 sets (909
+  hulls, the static meshes) the layer cooks from the meshes' points. Both take the reference's points and scales.
+- Against the reference build's hulls (2.7.3's Windows cooker, same points): volumes 91 of 812 the same to the bit,
+  733 within 1e-5, 7 between 1e-4 and 1e-3, one 0.050 (`BlockingVolume_246` element 4, 10 points against 12);
+  static meshes 57 of 909 the same to the bit, 793 within 1e-5, 17 within 1e-3, 6 within 1e-2, 3 within 0.1, 6
+  within 1, 2 over 1 (`S_NEC_Walls_SM_CAWall_STRcut2` at two scales: 6.3 and 6.0, 11 points against 10).
+- Retail's own hulls: `NxCreateQLConvexMesh` (`Thirdparty/PhysX2/lib/win32/NxQuickLoad.lib`) reads three dwords (the
+  memory the mesh will take, for its allocator) and hands the rest of the stream to the SDK's `createConvexMesh`; its
+  cooker writes the same three dwords before `NxCookConvexMesh`'s stream. So a package's QuickLoad hull is a cooked
+  hull behind a 12-byte header. On VCTF-Sandstorm all 1,721 are byte for byte what `NxCooking.dll` cooks from the
+  engine's points: the reference build's hulls are retail's.
+
+## The older Darkwalker on the platforms: the order comes from the broad phase's pair store (measured, open)
+
+- Where 2.7.3 gets the order of the pairs it finds in one step, read in its code (Linux `libPhysXCore.so`, Windows
+  retail `PhysXCore.dll`): the scene's dispatcher of the broad phase's events (Linux 0x230b0) asks the low-level broad
+  phase for its new pairs (Linux 0x1c333a, kind 5 -> the object's method +8: Linux 0x1df108; Windows 0x101e4ba0, vtable
+  0x1027895c) and makes the pairs of actors in the order it is given. That method does not sort: it walks a bit set
+  of new pairs in bit order. Each bit is a slot of the broad phase's pair store.
+- The pair store (Linux add 0x1e9812, Windows 0x10213bc0): pairs are kept in records of four, each record owned by
+  one box of the broad phase (the owner, the next record of the owner's chain, and up to four other boxes); a pair's bit
+  is its record's number times four plus its slot. A pair being added goes, in this order: into the last record of
+  the first box's chain that has a free slot; else into the last such record of the second box's chain; else into a
+  new record, owned by whichever box owns fewer records (the first on a tie), put at the head of that box's chain.
+  New records come from the head of a list of free records, else from the end of the array. Records left empty are
+  freed at the start of the next update, in rising record number, each to the head of the free list (Linux 0x1e951c,
+  Windows 0x10213830); a box let go frees its whole chain the same way (Linux 0x1e92ee, Windows 0x102139e0). Pairs of
+  two statics are not kept; a static and a kinematic actor's are.
+- So the pairs of one step come out in the order of the records holding them, not in the order they were found. When
+  a level is first stepped, its boxes go in at once and each box's pairs are added going down the boxes' tops (z),
+  the box already met first.
+- In the game (reference build, retail `PhysXCore.dll`; scratch `dw/r3/dwbp-patch.py` turns the new-pairs method's
+  vtable entry to ours and reads the store; records `dw/r3/dwbp-dw2.txt`): `PostProcessVolume_0` is a kinematic actor
+  over the whole level (its box spans every endpoint on all three axes). At the first step it gets a pair with each of
+  the level's 2,366 statics; its own record fills with the four highest, and every other static gets a record of its
+  own, numbered going down the statics' tops (all 2,366 in that order). `StaticMeshActor_568`'s top is 12.0250044,
+  `_569`'s 12.0249996 (the engine's points: 1.28000247 and 1.28 times 4), so 568 holds record 1722 and 569 record 1769.
+- The walker's box (2434) holds one record, full: the level's BSP mesh, a terrain component, the volume and
+  `BlockingVolume_807` (the BSP's and the terrain component's own records were full already, with other moving
+  objects). At step 450 its new pairs with 568 and 569 go to slot 1 of the statics' own records (bits 6889 and 7077),
+  so 568's pair of actors is made first, whatever order the sweep found them in. At 451/452 both are let go (the
+  statics' records keep the volume), and at 455 they go back into the same slots: 568 first again. This is the
+  [569, rear on 568, front on 568, front on 568] at step 467 that gives 2.7.3's frame 234 on the layer.
+- On 2.7.3 for Linux (scratch `dw/probes/bp-order8.cpp`): a body rising into two static slabs in one step lists the
+  lower one first; with a kinematic box over both slabs' upper parts (its own record filled first by four higher
+  statics) it lists the slab with the higher top first, even one float step higher (1.8050001 against 1.805), in
+  either making order. The rebuilt Darkwalker scene (`dw/probes/dwrep.cpp`, game poses) lists 569 first as before;
+  with the volume (`DW_KIN`), the body joining after the level's first step (`DW_LATE`) and three small kinematic boxes
+  filling the terrain component's and BSP's records (`DW_FILL=3`) it lists 568 first at frame 225 and again at 227,
+  as the game does. The volume or the late body alone does not.
+- The scene's description is not it. The game's `NxSceneDesc` (`UnPhysLevel.cpp`) is the SDK default but for its
+  gravity, timing and callbacks (flags `SIMULATE_SEPARATE_THREAD | DISABLE_SCENE_MUTEX`, no max bounds, no bounds
+  planes, default pruning structures), plus a rigid-body compartment on Windows (CPU, cell 20, table power 8, settings
+  inherited); physcall's `MakeScene` leaves out the separate thread and the compartment. The rebuilt scene with the
+  game's flags and the compartment asked for (2.7.3 for Linux makes none) keeps 569 first.
+- Not put in: the layer would have to keep 2.7.3's whole broad phase beside PhysX 3.4's, for every actor of the level
+  from its first step: the sweep's order of adding and letting go (with which box comes first), the store's records,
+  their chain and free list, and pairs PhysX 3.4 does not report (a kinematic volume with each static). Here it decides
+  on a 4.8e-6 difference of two hulls' tops in 2.7.3's bounds, and on six other moving objects having filled two
+  statics' records before the walker came.
+- The Hellbender's landing (drive-hellbender) has the same source. In the game (`dw/r3/dwbp-hb2.txt`, `-hb3.txt`, a
+  client as the certificate runs it) its hull box touches `TerrainComponent_615`, `_616`, `_620` and `_621` (scene
+  actors 118, 119, 123, 124) in step 207, and its body's list there is, head first, 620 (made at step 183), 615, 616,
+  621 (made when it joined: pairs of actors at step 170, contact pairs by 171). When its box joined, its six pairs went to two records of its own from the free
+  list: the first popped (2716) took the BSP, 616, the volume and 615, the next (2647) took 621 and 620; listed by
+  record number, the pairs of actors were made 621, 620, BSP, 616, 615, and the fields' contact pairs joined the
+  head in that order. The layer (a temporary print of its final order, scratch `dw/r3/remap-patch.py`,
+  `layer-final-base.txt`) makes the same pairs at its steps 183 and 169 and solves 620, 621, 615, 616: the three made
+  when the body joined go lowest top first. With 2.7.3's order forced on those pairs (the same patch, a test only)
+  frame 103 comes to the reference: v 3.676 2.731 61.215 against 3.683 2.747 61.217 (the layer 3.571 2.820 61.050),
+  the spin equal to the printed digits, and the first parting over 0.01 moves from frame 104 to 119. The gas frame's
+  creep stays negative (-0.0368 against the reference's +0.0287) and the course's furthest stays 90.6.
+- What a shadow of 2.7.3's broad phase would follow (the hooked reference, `dw/r3/dwbp-{dw,hb}-ref{,n}.txt`, counts
+  per step of the primary scene; `cntsum.py`). Darkwalker (server): 2,434 boxes and 2,717 pairs (2,431 records) from
+  the first step, then 0.03 pairs made and 0.02 let go a step (peaks 6 and 2; 27 of 822 steps change anything).
+  Hellbender (client): 2,564 boxes rising to 2,604, 3,310 pairs to 3,651, 2,605 records to 2,722; 1.51 made and 1.05
+  let go a step (peaks 248 and 44). The walker's order needs six moving boxes in the BSP's and a terrain component's
+  records before it came; the Hellbender's needs its two records off the free list in that order: 2716 freed in the
+  step it joined and 2647, free since before step 161. The nudged references (the
+  followed vehicle's start 0.1 further) keep every record and both orders.
