@@ -58,7 +58,10 @@ by call, next section):
   properties go into the PhysX 3.4 mesh as they are, and the layer gives back their own triangles (`ReadHull27`,
   `PxCookConvexHull27`); edges, the polygons of each edge and vertex, a large hull's support map and the inner
   sphere and box are made from them, as PhysX 3.4 makes them (its rule gives 2.7.3's stored edges and their
-  polygons). On vCTF-Sandstorm all 1,721 hulls are 2.7.3's to the bit.
+  polygons). On vCTF-Sandstorm all 1,721 hulls are 2.7.3's to the bit. So are the packages' triangle meshes (a
+  level's BSP, the static meshes it collides with per triangle): their vertices, triangles in their order, materials
+  and each triangle's convex edges as 2.7.3 cooked them, neither cleaned nor welded again (`ReadMesh27`,
+  `PxCookTriangleMesh27`).
 - Cooking, where no package holds the hull: PhysX 2.7's hull grower (`InflationConvexHullLib`, below); points
   without volume along an axis make a box as 2.7's cleaner does; thin points are cooked as they are.
 - The order contacts come out of a pair: the ground's along x, z, then y; a hull's on a height field in the order 2.7's
@@ -91,12 +94,12 @@ own, single calls fail; `physics-closing.md`, Stage 8):
 - A hover tire's axle is tied to the ground only where the tire grips along it.
 
 The engine keeps the retail game's way to its hulls (`USE_QUICKLOAD_CONVEX`, NxQuickLoad's calls in
-`NxQuickLoad.h`), and three changes: cooked hulls of PhysX 2.7.3's version count as current beside the layer's own
-(`CachedHullDataUsable`; the layer stamps what it cooks with its own version, so a package saved here is cooked again
-by the retail game); cached hulls that cannot be read are cooked again from the elements the package holds
-(`FKAggregateGeom::InstanceNovodexGeom`); and brush volumes keep the package's hulls when only their cooked form is
-out of date (`UBrushComponent::InitComponentRBPhys`). Other cooked data of 2.7.3 (triangle meshes) the engine cooks
-again when it loads.
+`NxQuickLoad.h`), and three changes: cooked data of PhysX 2.7.3's version count as current beside the layer's own
+(`CachedPhysDataUsable`; the layer stamps what it cooks with its own version, so a package saved here is cooked again
+by the retail game); cached data that cannot be read are cooked again (a hull's elements from the package,
+`FKAggregateGeom::InstanceNovodexGeom`; the BSP, `ULevel::InitLevelBSPPhysMesh`; a static mesh per triangle,
+`UStaticMeshComponent::InitComponentRBPhys`); and brush volumes keep the package's hulls when only their cooked form
+is out of date (`UBrushComponent::InitComponentRBPhys`).
 
 Switches in the environment: `NXCOMPAT_LOG=1` (PhysX's messages, one line of counts per scene),
 `NXCOMPAT_TIMING=1` (where a step's time goes, every 600 steps), `NXCOMPAT_HULLS=<file>` (every hull asked for,
@@ -852,6 +855,7 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | A triangle without area left out (below) | `GuPCMContactConvexCommon` |
 | PhysX 2.7's hull grower (below) | `InflationConvexHullLib` |
 | A hull as PhysX 2.7's cooker left it, taken as it is: its polygons in their order, nothing validated, a vertex on fewer than three polygons kept, its bounds and mass properties (`cooking/PxConvexHull27.h`) | `ConvexMeshBuilder`, `ConvexHullBuilder`, `Cooking` |
+| A triangle mesh as PhysX 2.7's cooker left it: neither cleaned nor welded, each triangle's convex edges given (`cooking/PxTriangleMesh27.h`) | `TriangleMeshBuilder`, `Cooking` |
 | Bodies counted as made (`creationSerial`) and an island's bodies taken in that order; the partitions not balanced over a batch of islands; a four-wide block of rows from one island | `PxcRigidBody`, `DyDynamics`, `DyConstraintPartition` |
 | The float functions (`PxTan`, `PxAtan2`, `PxSin` ...) computed in double and rounded once: the same in every C library, natively as on the page | `PxMath`, `PxUnixIntrinsics`, `PxWindowsIntrinsics` |
 | The SSE reciprocal and square-root estimates (`_mm_rcp_ps`, `_mm_rsqrt_ps`) replaced by exact divides, as WebAssembly computes them: the cloth solver's and the vector library's | `PsUnixSse2InlineAoS`, `PsWindowsInlineAoS`, `LowLevelCloth/sse2` |

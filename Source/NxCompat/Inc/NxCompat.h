@@ -22,8 +22,7 @@
 #include <float.h>
 
 // The version the engine stamps on physics data the layer cooks: no package has this one. The retail game's
-// packages carry PhysX 2.7.3's, whose hulls the layer reads as they are; their other cooked data the engine cooks
-// again when it loads.
+// packages carry PhysX 2.7.3's, whose hulls and triangle meshes the layer reads as they are.
 #define NX_PHYSICS_SDK_VERSION		0x03040000
 #define NX_PHYSICS_SDK_VERSION_27	0x02070300
 

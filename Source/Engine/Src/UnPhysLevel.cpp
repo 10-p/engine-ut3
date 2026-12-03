@@ -336,7 +336,7 @@ void ULevel::InitLevelBSPPhysMesh()
 		{
 			// If we don't have any cached data, or its out of date - cook it now and warn.
 			if( CachedPhysBSPData.Num() == 0 || 
-				CachedPhysBSPDataVersion != GCurrentCachedPhysDataVersion || 
+				!CachedPhysDataUsable(CachedPhysBSPDataVersion) || 
 				!bUsePrecookedPhysData)
 			{
 				debugf( TEXT("No Cached BSP Physics Data Found Or Out Of Date - Cooking Now.") );
@@ -352,6 +352,13 @@ void ULevel::InitLevelBSPPhysMesh()
 			{
 				FNxMemoryBuffer Buffer(&CachedPhysBSPData);
 				LevelBSPPhysMesh = GNovodexSDK->createTriangleMesh(Buffer);
+				// Cached data the library cannot read: cook it again.
+				if( !LevelBSPPhysMesh && CachedPhysBSPDataVersion != GCurrentCachedPhysDataVersion )
+				{
+					BuildPhysBSPData();
+					FNxMemoryBuffer CookedBuffer(&CachedPhysBSPData);
+					LevelBSPPhysMesh = CachedPhysBSPData.Num() > 0 ? GNovodexSDK->createTriangleMesh(CookedBuffer) : NULL;
+				}
 				SetNxTriMeshRefCount(LevelBSPPhysMesh, DelayNxMeshDestruction);
 				GNumPhysXTriMeshes++;
 			}
@@ -650,7 +657,7 @@ FKCachedConvexData* ULevel::FindPhysStaticMeshCachedData(UStaticMesh* InMesh, co
 {
 	// If we are intentionally not using precooked data, or its out of date, dont use it.
 #if WITH_NOVODEX
-	if( !bUsePrecookedPhysData || !CachedHullDataUsable(CachedPhysSMDataVersion) )
+	if( !bUsePrecookedPhysData || !CachedPhysDataUsable(CachedPhysSMDataVersion) )
 #endif // WITH_NOVODEX
 	{
 		return NULL;
@@ -681,7 +688,7 @@ FKCachedPerTriData* ULevel::FindPhysPerTriStaticMeshCachedData(UStaticMesh* InMe
 {
 	// If we are intentionally not using precooked data, or its out of date, dont use it.
 #if WITH_NOVODEX
-	if( !bUsePrecookedPhysData || CachedPhysSMDataVersion != GCurrentCachedPhysDataVersion )
+	if( !bUsePrecookedPhysData || !CachedPhysDataUsable(CachedPhysSMDataVersion) )
 #endif // WITH_NOVODEX
 	{
 		return NULL;
@@ -1540,9 +1547,9 @@ static void DoPhysXRegistryHack(void);
 	// This value will auto-update as the SDK changes
 	INT	GCurrentCachedPhysDataVersion = (GCurrentPhysXVersion | GCurrentEpicPhysDataVersion);
 
-/** Whether cooked hulls of this version are used as they are: the current version's, and over PhysX 3.4 also PhysX
-	2.7.3's (the retail game's packages), which the layer reads as the retail game does. */
-UBOOL CachedHullDataUsable( INT Version )
+/** Whether cooked physics data (hulls, triangle meshes) of this version are used as they are: the current version's,
+	and over PhysX 3.4 also PhysX 2.7.3's (the retail game's packages), which the layer reads as the retail game does. */
+UBOOL CachedPhysDataUsable( INT Version )
 {
 #if UT3_WITH_PHYSX3
 	if( Version == (NX_PHYSICS_SDK_VERSION_27 | GCurrentEpicPhysDataVersion) )

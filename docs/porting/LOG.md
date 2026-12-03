@@ -6783,3 +6783,33 @@ at float precision, its first difference at rounding (step 18, -0.194261581 agai
     units off.
   - carbonfire.K0 616.5 to 630.0 (E3, within 787.4): from the level's first push at frame 42 its speed differs from
     the base's in the sixth digit (on the level's hulls); it parts at frame 664 on both.
+
+## The triangle meshes from the packages, as the retail game reads them
+
+- A level holds its BSP's triangle mesh and those of the static meshes it collides with per triangle, cooked by
+  PhysX 2.7.3, under the same version as its hulls; the retail game reads them with `createTriangleMesh`. The layer
+  cooked them again at load from the engine's description (its cooker cleans and welds within 0.001). On
+  vCTF-Sandstorm: the BSP (2,687 vertices, 4,925 triangles in the package) and one static mesh per triangle
+  (`S_UN_Rock_SM_LongRock`, 1,755 and 3,362). The layer's BSP had 2,671 vertices (14 points welded that 2.7.3
+  keeps apart), 12 of its 4,925 triangles not among 2.7.3's, and the convex edges of 180 triangles otherwise; the
+  rock was the same.
+- The 2.7.3 mesh, as libPhysXCore.so's loader reads it (cooked meshes of the library for Linux traced write by write
+  against it): after "NXS" and the byte order, a "MESH" chunk of version 1, its flags (1 materials, 2 a face remap, 4 a
+  hardware mesh, 8 and 16 the triangles' indices as bytes or words), the convex-edge tolerance, the height-field axis
+  and extent, the counts, the vertices (renumbered in the order the triangles first use them) and the triangles
+  (in the cooker's order), the materials, the face remap, the counts of convex parts and of flat parts (coplanar
+  neighbours), each triangle's part numbers where there are parts, the triangles' collision tree, the geometric
+  epsilon, a bounding sphere, the bounds, a mass with inertia and centre, and each triangle's edge flags, in PhysX
+  3.4's bits (silhouette edges 0 to 2, convex edges 3 to 5); a hardware mesh's pages ("PAGE") follow.
+- Taken as they are into the PhysX 3.4 mesh: the vertices and the triangles in their order, the materials, and each
+  triangle's convex edges, followed through PhysX 3.4's reordering of the triangles for its tree
+  (`PxCookTriangleMesh27`; the silhouette bits are 2.7's own and stay out). Measured from vCTF-Sandstorm's bytes
+  (scratch probe `meshread`): the BSP and the rock come back with the stream's vertices in order, all their
+  triangles and all their convex edges; 2.7.3 for Linux reads the same.
+- The engine takes them as current under 2.7.3's version (`CachedPhysDataUsable`, now for hulls and triangle meshes)
+  and cooks a BSP or a static mesh again when its cached data cannot be read.
+- The whole certificate against the hulls' commit: calls the same (physcall over the layer, natively and on the page,
+  the same to the byte); of every record only `stranded`'s changes, K4 from frame 286 (past its parting at 279):
+  24.9 to 24.8. Nothing moves away. Seven maps loaded (vCTF-Sandstorm, DM-CarbonFire, WAR-Torlan, DM-Morbias,
+  CTF-FacingWorlds, DM-Deck, DOM-Condemned) cook no hull, BSP or static mesh at load and read every one; vCTF-Sandstorm
+  loads in 0.70 s (1.02 s before both commits, six runs each in turn).
