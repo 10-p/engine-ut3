@@ -5548,4 +5548,7 @@ and 0.0117785595 on the layer; the error 0.0138110444 against 0.0138110407), and
 agrees within 3.7e-7 of itself through all nine passes. The box's spin is what the four nearly equal impulses (0.083
 to 0.086) leave over: a few float steps of each make the 1.5e-5. The box then tumbles, the two stay 6e-5 apart, and in
 step 39 it lands on four corners on both libraries (two before, on both), which carries it to 2e-3. No rule differs
-in these steps; the library's own float runs move the case by 1e-4 only, within what is allowed.
+in these steps; the library's own float runs move the case by 1e-4 only, within what is allowed. `.fifty` parts in
+the same landing (5.6e-6 after step 4), its rows traced the same way equal within 5.4e-7 of each impulse; it grows at
+steps 18 and 64. Both are on the floor list: a row-by-row trace showing every row equal to rounding at the first
+parting counts as the floor's evidence.
