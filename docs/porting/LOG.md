@@ -6792,3 +6792,24 @@ not defined. No reader changed the game on the layer. What did change is the gam
 read the friction scalings as 0 and passed them to 2.7.3, which then rubbed without friction; with 1 the Hellbender's
 landing rebuilt on the 2.7.3 library follows the reference build to frame 102 (next sections). physcall prints the
 same lines.
+
+## The Hellbender's landing rebuilt on both libraries (measured, open)
+
+`drive-hellbender` parts from the reference at its landing, frame 103 (the speed 3.571, 2.820, 61.050 against
+3.683, 2.747, 61.217; the reference from itself 0.005 off), and is then decided by the sign of its standing creep at
+the gas, frame 194 (UTVehicle.cpp forces the throttle where the speed ahead is not above 0): the reference +0.0287,
+and +0.0037 to +0.0338 from five starts a tenth of a unit away, all within 3.4 units of it; the layer -0.0036, and
+-0.0036 to +0.0387 from the same five starts, two of them 88 to 90 units off, three 10.7 to 11.9.
+
+At the landing the hull's box meets four terrain components at once (the four fields 118, 119, 123 and 124 meet under
+it) and the wheels meet the fields; no hull or mesh is touched. The game's state dumped from frame 98 (the body, its
+shapes and wheels, the fields and statics near it, the materials, the calls) and rebuilt on the 2.7.3 library for
+Windows (the reference build's own DLLs) follows the reference build to the bit through frame 102 (8.638, 1.621,
+-445.560 against 8.638, 1.621, -445.558) and the four wheels' loads at frame 103 to the fourth digit (482.318,
+680.728, 441.132, 511.104 against 482.321, 680.725, 441.137, 511.103), but gives 3.607, 2.823, 61.058 at frame 103,
+the layer's landing (the layer on the same dump: 3.589, 2.826, 61.049), not the reference's. Moving the body 0.01 to
+0.1 units before the drop moves the library's frame 103 by less than 0.01; rebuilding from the body's making (frame
+86) moves the first wheel's load at frame 101 (328.63 on both libraries against 331.36), the library's pairs being
+found on other steps. So the reference build's landing differs from the library's on the dumped state by something
+the dump does not hold (the order of the library's pairs among the whole level's is the next candidate); the layer's
+landing is the library's on the same input.
