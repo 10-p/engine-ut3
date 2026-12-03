@@ -135,11 +135,12 @@ bool PxcContactCapsuleConvex(GU_CONTACT_METHOD_ARGS)
 
 bool PxcContactCapsuleHeightField(GU_CONTACT_METHOD_ARGS)
 {
-	// engine-ut3: see "a shape sunk into a height field" above
+	// engine-ut3: PhysX 2.7's own capsule on a height field (Gu::contactCapsuleHeightfield27); a capsule whose middle
+	// has sunk under the surface is held as in "a shape sunk into a height field" above
 	const PxU32 before = contactBuffer.count;
-	bool hit = contactCapsuleHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
-	if(contactBuffer.count == before && fieldHolds(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput))
-		hit = legacyContactCapsuleHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	bool hit = false;
+	if(!Gu::sunkUnderHeightfieldSurface(shape0, shape1, transform0, transform1) || fieldHolds(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput))
+		hit = Gu::contactCapsuleHeightfield27(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
 	rememberFieldTouch(cache, contactBuffer, before);
 	return hit;
 }

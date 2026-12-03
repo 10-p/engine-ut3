@@ -48,14 +48,17 @@ by call, next section):
 - Cooking: PhysX 2.7's hull grower (`InflationConvexHullLib`, below); points without volume along an axis make a
   box as 2.7's cleaner does; thin points are cooked as they are.
 - The order contacts come out of a pair: the ground's along x, z, then y; a hull's on a height field in the order 2.7's
-  cooker numbers its vertices (the order its polygons first use them); a capsule's from the end its axis points to on a plane
-  or a field; on a box, its generator's.
+  cooker numbers its vertices (the order its polygons first use them); a capsule's from the end its axis points to on a plane;
+  on a box or a height field, its generator's.
 
 Conditions on a kind of shape or ground, each the generator PhysX 2.7 has for it, each needed (switched off on its
 own, single calls fail; `physics-closing.md`, Stage 8):
 
 - On a height field each contact is solved on its own as 2.7.3's field record, and a box touches at its corners
-  under the surface (a sunk box's top ones too, in x, y, z order) and the field's peaks inside it, a capsule at its own points (not on the ground). A hull touches a field at 2.7's
+  under the surface (a sunk box's top ones too, in x, y, z order) and the field's peaks inside it. A capsule touches a
+  field by PhysX 2.7's own generator (`Gu::contactCapsuleHeightfield27`: touching only, each end as a ball over the
+  triangles, then the edges and turning vertices of the cells the ends reach, in 2.7's numbering of the field, the
+  values 2.7.3 keeps in the x87's registers kept as doubles). A hull touches a field at 2.7's
   own points: its corners under the surface and where its edges cross a ridge of the field, on the ridge
   (`Gu::contactConvexHeightfield27`: PhysX 3.4's older field contacts without the field's vertices and with ridge
   crossings only). A shape whose middle has
@@ -65,8 +68,8 @@ own, single calls fail; `physics-closing.md`, Stage 8):
   field holds a shape only where they overlap (PhysX 3.4's field contacts reach out to the contact offset).
   When a box's contacts with a field fill PhysX 3.4's buffer (64 points; a large box on fine cells), its older
   contacts, the box's corners, are taken instead.
-- A capsule on a plane or a height field has its contacts on the ground, from the end its axis points to (2.7's
-  capsule and plane generator, which its field's follows), and a plane counts as near a shape from 0.125 above it.
+- A capsule on a plane has its contacts on the ground, from the end its axis points to (2.7's capsule and plane
+  generator), and a plane counts as near a shape from 0.125 above it.
   The game makes no planes; the single calls stand on them.
 - A box against a box: an offset of exactly 0 is taken as negative.
 - A hover tire's axle is tied to the ground only where the tire grips along it.

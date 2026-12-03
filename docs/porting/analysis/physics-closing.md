@@ -109,6 +109,8 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     corners: `stack.terrain.jointed` 72 to 71 (its step 5 rows now 2.7.3's masses; it parts at step 6). The calls
     part: 250, 4, 216, 326 recorded (328 before the round), no recorded bound passed; the page's physcall is the
     native one line for line.
+    Then (LOG "A capsule on a height field: PhysX 2.7's own generator"): a capsule on a field by 2.7.3's generator:
+    physcall 580 to 578 (`depen.capsule.0.2.field` and `.across.0.2.field`, 59 times what is allowed, equal).
   - B5, under way. Laws measured and made: PhysX 2.7's sleep is PhysX 3.4's own counter (0.4 s; below 0.2 s the
     step's velocities are summed and their energy per mass tested against the threshold, times one and the
     body's interactions; a test passed resets the counter by the energy's share) with these differences, now in

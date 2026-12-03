@@ -4571,3 +4571,38 @@ of the game is slower by more than its own spread; the game itself on the page w
   `stack.terrain.fifty` (within what is allowed) and `stack.terrain.jointed` 72 to 71 times what is allowed: it now
   parts a step later, at step 6, in the ball's speed above the foot (-1.2752 against -1.2638). The ragdolls: 11
   lines nearer, 8 further, their summed times allowed 3068 to 3007, first partings unchanged.
+
+## A capsule on a height field: PhysX 2.7's own generator, read from its core library
+
+- PhysX 2.7.3's generator for a capsule and a height field (its contact table's capsule row, field column), read
+  from the core library and traced under gdb (`probes/depen-cap` in the scratch): it touches only, no contact
+  distance. It takes the capsule's segment from the end its axis points to. Each end first, as a ball: if its middle
+  stands over the field and under the surface or within a tenth of the radius above it, one contact at the end's
+  middle along the field's up, as deep as its height over the surface less the radius (none over a hole), and the
+  end is done; else every cell within the radius around it gives its triangles' points under the end, strictly
+  inside a triangle (a point on a triangle's edge is no one's), each within the radius a contact on the capsule
+  along the way from the field to the end. Then the cells the two ends reach within the radius, row by row and
+  column by column: each vertex's edge along the columns (not on the last column), its cell's diagonal and its edge
+  along the rows (not on the last row) are met with the segment (2.7's own segment distance: parallel within 0.01 of
+  its determinant, the meeting taken from the first segment's start or end); a meeting strictly within the radius,
+  on the edge, and for the diagonal and the row edge not at either end, gives a contact on the capsule along the way
+  from the edge's point, reported with the edge's first triangle that is not a hole (an edge on the field's border
+  has one triangle and gives none); then the vertex itself, where the field turns there, against the segment the
+  same way. A way shorter than a tenth of the radius takes the triangle's own normal instead.
+- What 2.7.3 does not store it keeps in the x87's registers, at 64 bits through its step: which end of an edge a
+  segment meets lying over a grid line, and whether an edge's meeting falls at its end, are decided at that
+  precision. The generator keeps those values as doubles and stores floats where 2.7.3 stores them; 2.7's segment
+  distance computed so is 2.7.3's own to the bit on 400 000 segments called in its library (`h16/segseg` in the
+  scratch: at 53 and 64 bits none differ; in floats 21 % do, and run at 24 bits 2.7.3 itself makes 2 points for
+  `contacts.capsule.field.0.03` where it makes 5).
+- The field is taken in 2.7's numbering: a negative row or column scale, which the layer turns into PhysX 3.4's
+  mirrored samples, is marked on the field (`PxHeightFieldFlag::eMIRRORED_ROWS_27`, `eMIRRORED_COLUMNS_27`) and the
+  generator maps its cells, edges and triangles back. PhysX 3.4's own capsule contacts (a capsule against each
+  triangle, out to the contact distance) and the layer's order rule for a capsule on a field are taken out.
+- physcall: 580 to 578 differ. `depen.capsule.0.2.field` and `.across.0.2.field` (59 times what is allowed) are
+  equal, their points, order and depths 2.7.3's; `contacts.capsule.field.0.03` equal within the library's spread.
+  Moves away, traced: `depen.capsule.back.0.2.field` 2 to 11 and `depen.capsule.0.06.field` 0 to 2 times what is
+  allowed: at their second step the points, depths and faces are 2.7.3's to 1e-5, but a way from an edge shorter
+  than its length (the segment distance's own, which cancels: the normal 0.9997 long) turns the layer's friction
+  frame against its normal row (the field point's frame, next section); `depen.capsule.across.0.1.field` 1 to 3:
+  the floor (below).

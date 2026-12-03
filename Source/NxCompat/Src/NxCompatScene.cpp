@@ -401,10 +401,10 @@ static void NpFieldOverlapOnly( PxContactModifyPair& Pair )
  * turns as on the library only so); a box on a height field by x, then y, then z, the order 2.7.3's box takes its
  * corners in there (physcall stack.terrain.pressed: a box sunk whole); a box with more than four corners under a plane
  * by x, then y, then z, as 2.7.3's generator makes them (physcall depen.box.0.2 and 0.4: a box sunk to its top, wholly).
- * A capsule's contacts start at the end its axis points to on a plane or a
- * height field, where they lie on the ground (physcall depen: a capsule pushed out of a plane or a field spins as on the
- * library only so, whichever way it lies). PhysX 3.4's order is its generator's: the contacts are put in that one.
- * (A capsule on a box comes from PhysX 2.7's own generator, Gu::contactCapsuleBox27, in its order.)
+ * A capsule's contacts start at the end its axis points to on a plane, where they lie on the ground (physcall depen: a
+ * capsule pushed out of a plane spins as on the library only so, whichever way it lies). PhysX 3.4's order is its
+ * generator's: the contacts are put in that one. (A capsule on a box or a height field comes from PhysX 2.7's own
+ * generator, Gu::contactCapsuleBox27 and Gu::contactCapsuleHeightfield27, in its order.)
  */
 static void NpOrderContacts( PxContactModifyPair& Pair )
 {
@@ -424,8 +424,10 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 		return;
 	}
 	// (a hull's contacts come in the order PhysX 2.7's cooker numbers its vertices, on a height field
-	// (Gu::contactConvexHeightfield27) and on a plane (Gu::contactPlaneConvex))
-	if( Pair.shape[Side]->getGeometryType() == PxGeometryType::eCONVEXMESH )
+	// (Gu::contactConvexHeightfield27) and on a plane (Gu::contactPlaneConvex); a capsule's on a height field in its
+	// generator's (Gu::contactCapsuleHeightfield27))
+	const bool bCapsuleOnField = (T0 == PxGeometryType::eCAPSULE && T1 == PxGeometryType::eHEIGHTFIELD) || (T1 == PxGeometryType::eCAPSULE && T0 == PxGeometryType::eHEIGHTFIELD);
+	if( Pair.shape[Side]->getGeometryType() == PxGeometryType::eCONVEXMESH || bCapsuleOnField )
 	{
 		return;
 	}
@@ -453,22 +455,10 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 		}
 		if( bCapsule && bGround )
 		{
-			// (a capsule's axis is PhysX 3.4's x: on a plane or a height field the end it points to first. On a plane
-			// the contact is on the ground, not at the bottom of the capsule's sphere: the normal points from the
-			// capsule. On a height field it is the capsule's own, as 2.7.3's field records have it: the lowest point of
-			// its sphere about the nearest point of its axis, or that axis point where it is under the surface)
+			// (a capsule's axis is PhysX 3.4's x: the end it points to first. The contact is on the ground, not at the
+			// bottom of the capsule's sphere: the normal points from the capsule)
 			C.Key[0] = -C.Key[0];
-			if( !bPlane )
-			{
-				const PxCapsuleGeometry Capsule = Pair.shape[Side]->getGeometry().capsule();
-				const PxVec3 Axis = Pair.transform[Side].q.getBasisVector0() * Capsule.halfHeight;
-				const PxVec3 Centre = Pair.transform[Side].p;
-				const PxReal T = Capsule.halfHeight > 0.0f ? PxClamp( (C.Point - Centre).dot(Axis) / Axis.magnitudeSquared(), -1.0f, 1.0f ) : 0.0f;
-				const PxVec3 OnAxis = Centre + Axis * T;
-				const PxVec3 Up = C.Normal * (Side == 1 ? -1.0f : 1.0f);
-				C.Point = (OnAxis - C.Point).dot(Up) > 1.0e-5f ? OnAxis - Up * Capsule.radius : OnAxis;
-			}
-			else if( C.Separation < 0.0f )
+			if( C.Separation < 0.0f )
 			{
 				C.Point += C.Normal * C.Separation * (Side == 1 ? 1.0f : -1.0f);
 			}
