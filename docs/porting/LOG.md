@@ -4241,3 +4241,7 @@ library still missing that each is traced to).
 - A capsule's points on a height field on the capsule, as 2.7.3's records have them (`NpOrderContacts`): 625
   differ, 4 nearer (1 equal: `depen.capsule.back.0.1.field`; `.0.2.field` and `.across.0.2.field` 878 to 59,
   `.back.0.2.field` to 2), nothing further.
+- A box on a height field at 2.7.3's points (the law of "A box and a hull on a height field": corners under the
+  surface and the field's peaks inside, no edge crossings, a contact exactly on the surface left out): 618 differ, 8
+  nearer (7 equal: `depen.box.0.06/0.1/0.2.field`, `contacts.box.field.0.03/0.1`, `stack.terrain.dropped`, `.fifty`;
+  `stack.terrain.jointed` 221 to 72), nothing further.

@@ -355,9 +355,13 @@ static void NpFieldOverlapOnly( PxContactModifyPair& Pair )
 	{
 		return;
 	}
+	// (a box's or a hull's contact exactly on the surface is left out too: 2.7.3 touches a field at their corners under
+	// it, probes/field-box)
+	const PxGeometryType::Enum T0 = Pair.shape[0]->getGeometryType(), T1 = Pair.shape[1]->getGeometryType();
+	const bool bCorners = T0 == PxGeometryType::eBOX || T1 == PxGeometryType::eBOX || T0 == PxGeometryType::eCONVEXMESH || T1 == PxGeometryType::eCONVEXMESH;
 	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
 	{
-		if( Pair.contacts.getSeparation(c) > 0.0f )
+		if( Pair.contacts.getSeparation(c) > 0.0f || ( bCorners && Pair.contacts.getSeparation(c) >= 0.0f ) )
 		{
 			Pair.contacts.ignore(c);
 		}

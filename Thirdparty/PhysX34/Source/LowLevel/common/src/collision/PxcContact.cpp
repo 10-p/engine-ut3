@@ -163,16 +163,12 @@ bool PxcContactBoxConvex(GU_CONTACT_METHOD_ARGS)
 bool PxcContactBoxHeightField(GU_CONTACT_METHOD_ARGS)
 {
 	// engine-ut3: see "a shape sunk into a height field" above
+	// engine-ut3: PhysX 2.7's box touches a field at its corners under the surface and at the field's peaks inside it,
+	// not where its edges cross the field's (probes/field-box): PhysX 3.4's older contacts without their edge tests
+	// (GuLegacyContactBoxHeightField.cpp), for a box whose middle has sunk under the surface only while it is held
 	const PxU32 before = contactBuffer.count;
-	bool hit = contactBoxHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
-	// engine-ut3: a large shape on a fine field fills PhysX 3.4's buffer and loses the rest (a hull's far corners
-	// among them, probes/hull-slope); PhysX 2.7 touches at its corners: the older contacts are taken then
-	if(contactBuffer.count == Gu::ContactBuffer::MAX_CONTACTS)
-	{
-		contactBuffer.count = before;
-		hit = legacyContactBoxHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
-	}
-	if(contactBuffer.count == before && fieldHolds(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput))
+	bool hit = false;
+	if(!Gu::sunkUnderHeightfieldSurface(shape0, shape1, transform0, transform1) || fieldHolds(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput))
 		hit = legacyContactBoxHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
 	rememberFieldTouch(cache, contactBuffer, before);
 	return hit;
