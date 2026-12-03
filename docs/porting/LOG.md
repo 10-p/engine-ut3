@@ -4378,3 +4378,16 @@ ways). The contacts shown to the layer cost less than before in every scene (0.0
 The page's build, physcall's 2,388 cases under node: 0.1151 against 0.1118 ms a step (1.03; three runs each, 0.0014
 apart at most), the solver's part 0.1006 against 0.0973, not traced to one law. Nothing was made cheaper: no scene
 of the game is slower by more than its own spread; the game itself on the page was not measured.
+
+## A hull made inside a box, and the gib that 2.7.3 throws at its making (measured, not closed)
+
+- The spawn-tagged deaths script (a reference made under wine with the gibs tagged at their making): the head gib
+  (`UTGib_HumanHead_0`, a hull) leaves its first frame at -221 units a second with a spin of 28.6 on 2.7.3 and with
+  nothing but its own throw on the layer. In the layer's first step it touches a chunk's box at 0.051 (the two
+  skins) and a bone's hull at 0.012; its pair with the torso's box body is found and makes no contact.
+- `probes/hullinbox` (a hull, or a box, made inside a dynamic box, no gravity): both libraries make contacts and push
+  the inner body out by 0.8 of the depth beyond the two skins in a step, shared by the inverse masses (0.1167 of
+  0.14 for a body a fifth of the other's mass), the kept speed nil after the final pass. They differ only where two
+  axes are equally deep: 2.7.3 took the box's x where the layer took its z, and at the very middle +z where the layer
+  took -z. A hull deep inside a box does get its contact on the layer; what keeps the head gib from the torso's box
+  is still to be found.
