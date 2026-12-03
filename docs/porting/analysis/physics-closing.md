@@ -65,6 +65,11 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     lie on the field (a light box under a heavy one fell through with fewer). Open in B1: a body on a triangle
     mesh (its contacts differ from PhysX 3.4's: `rublaw.mesh.*`), a hull let down on terrain (the order or set
     of its points: `rubtip.terrain.hull.*`), two balls and edges.
+    2.7.3's own friction law, read from its core library, is in (LOG "The friction law of 2.7.3 put into the
+    layer"): patches as 2.7.3 rubs them, a height field's points as its own record, a box's and a capsule's field
+    points, a hull's plane points in its cooker's order; physcall 755 to 616 differ (140 equal now). Moved away
+    and traced: `rub.balls` (pair order), `kick.disc.*` (the disc's cooked numbering), `kick.box.e0/e3` (box on
+    box), `strike.ground.rough/bouncy`, nine `skid.*` (wheel loads); `kick.disc.e0.hard` 474 is past its bound.
   - B5, under way. Laws measured and made: PhysX 2.7's sleep is PhysX 3.4's own counter (0.4 s; below 0.2 s the
     step's velocities are summed and their energy per mass tested against the threshold, times one and the
     body's interactions; a test passed resets the counter by the energy's share) with these differences, now in
@@ -422,6 +427,20 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     `stack.terrain.pressed` 103 to 5; B4's `reach.*` bound 5.
   - A box or hull whose field contacts fill PhysX 3.4's buffer takes the older ones (its corners): a flat strike as
     on 2.7.3 (`probes/hull-slope`); physcall unchanged; the courses to be judged after the determinism merge.
+  - After the determinism merge (baseline `b9a65ccf` with it: 759 differ; the laws 757, the page's build the same):
+    the certificate's calls 216 cases five times off on both, 505 and 503 recorded; past bounds on the laws and not
+    on the baseline `drive-raptor` 46.2 (19.0; parts from the baseline at frame 324), `torlan-stealthbender` 84.0
+    (64.2; its first landing 2.95 units off where the baseline is 9.12), the Cicada's factory script 729.2 (723.1);
+    the ragdoll's hips 34.7 (22.8), any body 51.6 (71.4).
+  - 2.7.3's points on a height field (LOG.md, "A box and a hull on a height field"): a box's corners under the
+    surface and the field's peaks inside it, a hull's corners in its cooker's order and its crossings of ridges.
+    PhysX 3.4's older contacts without their edge test give a box's: equal without friction, the slope's strike
+    equal; not made, `depen.box.0.2.field` (127 to 258) and the ragdoll's calls going further by a field point's
+    friction while pushed out, not found.
+  - A hull on a height field touches at 2.7.3's points, in 2.7.3's cooker's order (LOG.md, "A hull on a height
+    field"): `rubtip.terrain.hull.level.deep` and `.tipped` equal, `.tipped.rough` 101 to 57; the hull's strike on
+    a slope equal through its landing. 755 differ. The courses as before; `stranded.K2` 7.7 to 0.7 units,
+    `deaths.G0` 114.6 to 117.5 (a gib apart from its first frame on).
 
 - A wheel's ray meets a box, a hull, a sphere or a capsule only when the wheel's top is outside it, not on its face
   (`probes/wheel-inside`): `steep.slope84.come.low`, a body sliding into a leaning slab, is equal (56 and 100 times

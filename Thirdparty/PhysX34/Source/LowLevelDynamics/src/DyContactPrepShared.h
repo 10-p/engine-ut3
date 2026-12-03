@@ -72,7 +72,7 @@ inline bool getFrictionPatches(CorrelationBuffer& c,
 						PxU32 frictionPatchCount,
 						const PxTransform& bodyFrame0,
 						const PxTransform& bodyFrame1,
-						PxReal correlationDistance)
+						PxReal correlationDistance, bool keepBroken = false)
 {
 	PX_UNUSED(correlationDistance);
 	if(frictionCookie == NULL || frictionPatchCount == 0)
@@ -90,7 +90,8 @@ inline bool getFrictionPatches(CorrelationBuffer& c,
 		Ps::prefetchLine(patches,128);
 		const FrictionPatch& patch = *patches++;
 		PX_ASSERT (patch.broken == 0 || patch.broken == 1);
-		if(!patch.broken)
+		// engine-ut3: (keepBroken) a patch that slipped is kept too, for its anchors to be taken anew (growPatches27)
+		if(!patch.broken || keepBroken)
 		{
 			// if the eDISABLE_STRONG_FRICTION flag is there we need to blow away the previous frame's friction correlation, so
 			// that we can associate each friction anchor with a target velocity. So we lose strong friction.

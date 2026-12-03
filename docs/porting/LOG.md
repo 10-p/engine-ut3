@@ -4679,3 +4679,238 @@ slab lying on a plane (`rock.twisted*`: the plane, then the slab, in every step)
 step and holds nothing (its offset 0 in all 329 steps on 2.7.3), and two boxes one on the other do not (probes of the
 two orders of making them). With that rule `rock.twisted.askew` is equal, but `ledge.high.car.turn` parts (10 times)
 and `rock.twisted.tire` goes from 88 to 141: it is not in the layer.
+
+## A box and a hull on a height field: the points 2.7.3 touches at, measured
+
+On the determinism merge (`b9a65ccf` with the determinism branch as the baseline): physcall against 2.7.3, 759 of
+2,388 cases differ there, 757 on the contacts laws; the page's build prints the same lines as the native one.
+
+`probes/field-box` (a box or a hull of its eight corners made sunk into a field, no gravity; the contacts of each
+step, the speed and spin after it; over a field vertex, mid-cell, on a ridge, on a slope, tilted):
+- A box: 2.7.3 touches at each corner under the surface (the field's normal there, the depth along it) and at each
+  peak of the field inside the box (a ridge under it: that one point), never where its edges cross the field's.
+  Without friction it leaves the field as a plane (0.1 deep: 0.59259 a second up on both grounds). PhysX 3.4's
+  unified contacts over a field vertex hold two corners and fourteen points between them, the middle among them
+  (the corners rule then keeps all: the push-out's speed is 0, 2.7.3's 0.604); a flat box on a slope gets normals
+  pointing down. PhysX 3.4's older contacts without their edge test are 2.7.3's points: every probe is then equal
+  without friction, and a hull's or box's strike on a slope of 0.2 or 0.5 (`probes/hull-slope`) is equal through
+  its first touch (the hull keeps falling, -6.87 a second) and, for the box, its landing.
+- physcall with them for a box: `contacts.box.field.*` equal, `stack.terrain.dropped` and `.fifty` equal,
+  `stack.terrain.jointed` 221 to 72 times the allowance, `depen.box.0.06.field` 181 to 17, `0.1` 365 to 86; but
+  `depen.box.0.2.field` 127 to 258 (its spin about y in the second step: 0.176 on 2.7.3, -0.078 before, -0.339
+  with them) and the ragdoll's single calls 3,852 to 3,950 in sum (eleven limbs further, seven nearer). Not made.
+  What is left there is a field point's friction while a box is pushed out, on both libraries' same corners
+  (friction 0.5, mid-cell: 2.7.3's speed -0.108, 0.604, -0.040, the layer's -0.105, 0.612, -0.075). Tried, none
+  equal: friction at the end of the position passes, all of the slip, the second direction first, friction in every
+  pass, a point's two rows solved together and limited as a disc, the points' friction after all their normal rows.
+- A box exactly on the field is let in on 2.7.3 where a ball is held; the older contacts make one at a separation of
+  exactly 0, so with them a box's field contact must overlap.
+- A hull: 2.7.3 touches at its corners under the surface, in the order its cooker numbers the hull's vertices
+  (`probes/hull-order`, the cooked hull read back: a face's vertices in a ring, the larger faces first), and where
+  its edges cross a ridge of the field (two points under a flat hull on a ridge), not where they cross flat edges,
+  never at the field's peaks. PhysX 3.4's cooker numbers them otherwise and the layer orders them by x, then z:
+  without friction a hull 0.1 deep leaves at 1.0449 a second, 2.7.3's at 1.0559 (plane and field alike). The older
+  contacts without their edge test change no physcall case; with it, flat crossings take the push-out (0.086).
+  Not made: 2.7.3's order needs its cooker's numbering, and the ridge crossings an edge test of convex edges only.
+
+A struck corner with friction 0.7 and restitution 0.3 (`probes/kick-strike`): friction bound by the normal impulse
+before the pass's normal rows, friction rows before the normal rows, and friction rows aiming at the tangential
+speed times the restitution leave the speed along the second row at 0.6475 or take it further (2.7.3 0.6650). Open.
+
+## A hull on a height field: 2.7.3's points, in its cooker's order
+
+`probes/hull-order` (hulls cooked from boxes of several shapes, the box's corners in another order, a wedge, an
+octagonal prism, a tilted box, the kick's disc; the cooked vertices and triangles read back from both libraries):
+2.7.3's cooker and the layer's grower make the same polygons, each the same ring of vertices from the same first
+vertex in the same direction. 2.7.3 numbers the vertices in the order its polygons first use them, polygon after
+polygon; the grower numbers them otherwise. Both take a box's polygons pair by pair, the thinnest pair first and a
+face's opposite next; which face of a pair comes first can differ (the two cut alike, the order of the candidate
+planes deciding), and the disc's sides come in another order.
+
+`probes/field-box` with a hull: 2.7.3's hull touches a height field at its corners under the surface, in the order
+of their numbers, and where its edges cross a ridge of the field (the point on the ridge, the normal between the
+ridge's two faces, as deep as the edge lies under it); not where its edges cross the field's flat or hollow edges,
+and not at the field's vertices (on a ridge under a hull: the two crossings only). PhysX 3.4's older field contacts
+with those changes, the hull's vertices taken in the order its polygons first use them
+(`Gu::contactConvexHeightfield27`), are taken for every hull on a field, the hull held as before when its middle
+has sunk under the surface; their order is kept (`NpOrderContacts`). Without friction a hull on the field leaves as
+on 2.7.3 at every turn tried, long or square, and on the ridge (0.1 deep: 1.05591 a second, the layer's was
+1.04487); `probes/hull-slope`, the Hellbender-sized hull struck onto slopes of 0.2 and 0.5, straight and turned 30
+degrees: equal to four digits through the strike and the landing (the layer stopped it at -1.53 where 2.7.3 lets it
+fall on at -6.87).
+
+physcall against 2.7.3: 755 of 2,388 differ (757); `rubtip.terrain.hull.level.deep` 111 times the allowance to
+equal, `rubtip.terrain.hull.tipped` 80 to equal, `.tipped.rough` 101 to 57; nothing further.
+
+Tried and not kept: the cooker numbering the vertices so (every pair of hulls then meets in that order): the world's
+props and gibs part from before (`carbonfire.K0` 825 to 854 units, `deaths.G3` 798.6 to 800.7). A hull's contacts
+on a plane in that order: `kick.disc.e0.hard` 433 to 507, `kick.disc.e3` 110 to 114 (the disc's polygons in
+another order than 2.7.3's), `rublaw.hull.base.onplane` 4 to 22; with the friction rows of "Friction rows as PhysX
+2.7's" that last case is equal (15 to 0): a hull's order and those rows go together.
+
+## PhysX 2.7.3's contact solver, read from its core library
+
+The owner allowed reading the retail PhysX 2.7.3 core library (`libPhysXCore.so.1` for Linux) by disassembly; the
+records it builds were read under gdb at its solver's entry and exit in probes (a box, ball, capsule and hull on a
+plane, a mesh, a box and the height field; physcall's `depen` cases one by one). What follows is the behaviour, in
+our words.
+
+The solver walks a stream of records. A pass over all of them is run the island's iteration count less one times,
+then once more marked as the last; the bodies' velocities are then kept for moving them, and a final pass follows
+with the push-out terms cut: a body moves with the velocities of the last pass and keeps those of the final one
+(PhysX 3.4's position iterations, then one velocity iteration).
+
+A pair with anything but a height field gives one record per friction patch:
+- normal rows, one per point: the target is zero, or minus the restitution times the approach speed when that is
+  faster than the bounce threshold at the step's start (then without push-out); the push-out is 0.8 of the depth
+  beyond the two skins over the step; the impulse accumulates and stays at or above zero; in the final pass only the
+  positive part of the push-out stays (a gap still lets the pair approach);
+- then two friction rows for each of the patch's anchors, solved only in the last pass and the final pass, right
+  after the record's normal rows. Their bound is the sum of the record's normal impulses at that moment; where that
+  sum is exactly zero the rows are not touched in that pass. Each row on its own: within the static friction times
+  the sum it keeps its impulse, else it is set to the dynamic friction times the sum, with its sign, and marks the
+  patch as slipped. A row takes the whole response (one over its effective mass, not PhysX 3.4's 0.8). Its target is
+  the drift of the anchor's two points along it over the step, dropped in the final pass;
+- the directions come from the patch's normal: (0, -nz, ny) when the normal's z is above 1/sqrt 2 in size, else
+  (-ny, nx, 0), normalised, then the normal crossed with it (PhysX 3.4 asks the same of x instead of z);
+- the points come in chunks of up to four of one normal; consecutive chunks of a normal join a patch, found among
+  the pair's patches by its normal (dot at least 0.999); a patch lists its chunks last first, which is the order of
+  its normal rows;
+- anchors: a patch keeps up to two points, each held on both bodies. A new patch, or one that slipped in the step
+  before, takes them from its points: the first two in the order they came, then each further point replaces the
+  second when it is further from the first than the pair is apart, else the first when it is further from the
+  second. A patch with one anchor takes new ones only when its first chunk had more than one point and two were
+  found; one with two keeps them. A patch is kept into the next step while its normal on the two bodies agrees
+  (dot above 0.999) and each anchor's two points are closer along the normal than the two skins;
+- in a pair with a static body, the static one is the record's first body.
+
+A pair with a height field gives one record per point instead: a frame whose first axis is the normal (the
+shortest turn from x), the normal impulse solved and then, in the same pass and from the velocities before it, both
+friction directions at once with their own effective masses (the whole response); the friction is kept as a
+vector bounded by the point's own normal impulse as a disc (past the static bound it is scaled to the dynamic
+one), in every pass. A point keeps its anchor on both bodies from one step to the next when the pair has as many
+points as before and each finds a kept one close on both bodies with the same normal; the anchor's drift is the
+target of its friction rows, dropped in the final pass.
+
+What PhysX 3.4's rows in the layer do otherwise, measured with each part behind a switch (physcall against the
+Windows library, 755 of 2,388 cases differing on `cdfd17e1`):
+- the directions, the whole response, the anchors and their keeping, the slip marked from both passes, the rows
+  left alone at a zero sum, and the chunks of four (not the height field's pairs): 656 differ; 102 cases equal now,
+  152 nearer, 31 further. With the box law of "A box and a hull on a height field" as well: 652.
+- The layer never kept a patch's anchors from one step to the next on a plane or a height field: reordering a pair's
+  contacts (`NpOrderContacts`) set their target speeds, and PhysX 3.4 drops the patches of a pair with target speeds
+  (`PxContactPatch::eHAS_TARGET_VELOCITY`, the strong friction off). Left alone where they are zero: 624 differ with
+  the box law; 132 equal, 171 nearer, 22 further. Equal now among others: `rublaw` all but two, `rub` all but
+  `rub.balls` and the pushed or held faces, `strike.free.*`, `strike.ground.headon` and `.slow`,
+  `stack.terrain.dropped` and `.fifty`, the depen capsules of 0.2 and 0.4, the depen boxes of 0.06 and 0.1 on the
+  plane and of every depth on a box, `sleep.in.mesh.hull.awake`; B2's struck corner (`probes/kick-strike` 0.7 0.3:
+  v_y 0.6650) from the whole response alone. Nearer: the depen box of 0.2 on the plane (518 to 2 at 8 iterations),
+  of 0.4 (608 to 302), on the field (0.06: 181 to 17, 0.1: 365 to 86).
+- Further: `rub.balls` 9 to 12 (2.7.3 solves the three balls' pairs in the reverse of the shapes' order),
+  `rublaw.hull.base.onplane` 4 to 15 (a hull's points on a plane are in PhysX 3.4's order, not its cooker's; 3.4's
+  own order is worse, 25), `depen.box.0.2.field` 127 to 258 (the height field's own law above, not in the layer),
+  `kick.*` (a box or disc kicked against a wall from the ground: 124 to 169, the disc's hard kick 433 to 569),
+  `strike.ground.rough` and `.bouncy` 6 to 9, `skid.*` by one to eleven.
+None is in the layer: no part, nor the whole, moves nothing away.
+
+## A point on a height field, a capsule's points there, and a pair's order: read from 2.7.3, measured on the layer
+
+The height field's record of "PhysX 2.7.3's contact solver" read in full from the core library (its frame, its
+pass, its final pass, the contact cache that keeps its anchors), and probed under gdb (our words):
+- The frame is the shortest turn that takes x onto the normal, the normal pointing from the moving body into the
+  field (no turn when the normal's x is above 0.9999, a half turn about y when it is below -0.9999). Its second and
+  third axes are the friction directions; each axis has its own effective mass, the whole response.
+- A pass takes the relative velocity at the point once. The normal impulse comes from it and stays at or above zero;
+  both friction impulses come from the same velocity (not the one after the normal impulse) and are added to the
+  point's friction, kept as one vector. Past the static friction times the point's own normal impulse of this pass
+  it is scaled to the dynamic friction times that impulse; while that impulse is zero the friction is left as it is.
+  Normal and friction act on the bodies together, in every pass. The final pass drops the friction's target and
+  keeps only the positive part of the normal's push-out.
+- The anchors are the cache's: per pair, each point on both bodies in their own frames, with its normal on both. A
+  step keeps them only when the pair has as many contacts as the step before and each new contact, in order, finds a
+  kept point not taken yet within 0.2 of the pair's two skins of it on both bodies (0.01 at the default skins; 0.04
+  and 0.002 with skins of 0.2 and 0.01), its normal within 0.999 on both. The kept points then keep their anchors and
+  their order and take the new point, normal and depth; the anchors' drift along the axes over the step is the
+  friction's target. Else all the points are made afresh, in the contacts' order. Slipping never lets one go.
+- A capsule's points on a field are the capsule's own (records of `depen.capsule.*.field` at depths 0.03 to 0.2):
+  the lowest point of its sphere about the nearest point of its axis, or that axis point itself where it is under
+  the surface. A ball's the same (its centre once the centre is under the surface). The layer puts a capsule's points
+  on the ground, a rule measured with PhysX 3.4's friction rows.
+- Pair order (`tools/dev/physcall/probes/pair-order` under gdb): the pairs of a body with one other actor are
+  solved newest first; pairs made in the same step, the shape made last first (on a plane and on a slab, wherever
+  the shapes stand); with two other actors, each one's pairs together. The layer gives that order on a slab, and
+  ball 2, 0, 1 on a plane (`rub.balls`, 2.7.3: 2, 1, 0). Turning each actor pair's pairs round in the island puts the
+  slab out of order: the layer would need the order the pairs and the shapes were made in.
+
+All of it built behind switches over the friction law and the box law of the section above (physcall against the
+Windows library, 755 of 2,388 cases differing on `cdfd17e1`):
+- the friction law with the target speeds left alone and the box law: 624 differ;
+- with the field's record as above (each field contact its own patch with one anchor, the two rows at the point,
+  solved together, every iteration; out of the four-wide blocks): 619. Equal now: `depen.box.0.06/0.1/0.2.field`
+  (181, 365, 127 on `cdfd17e1`), `rubtip.terrain.tipped.rough` (8) and `rubtip.terrain.hull.tipped.rough` (57).
+  Further: the capsule sunk in a field (`depen.capsule.0.2.field` 83 to 878), its points being on the ground;
+- with a capsule's field points on the capsule: those 59, 0, 2 and 59 (83, 11, 83, 83 on `cdfd17e1`), nothing further;
+- with a hull's points on a plane in its cooker's order (as on a field): `rublaw.hull.base.onplane` and
+  `sleep.in.plane.hull.awake` equal; `kick.disc.e3` 110 to 127. All together: 616 differ, 140 cases equal now, 180
+  nearer, 21 further.
+The 21 and where each first parts from 2.7.3 (step, column, 2.7.3, layer):
+- `rub.balls` 9 to 12 and `.pose` 8 to 9: step 1 (after 60 at rest), the turn about x 0.0008 against 0.0076: the
+  pair order above.
+- `strike.ground.rough` and `.bouncy` 6 to 9: step 31, the speed across 0.031 against 0.0175.
+- `kick.box.e0` 124 to 169 and `.e3` 58 to 68: step 2, the first step against the wall after the kick, x 0.0697
+  against 0.0735 (box on box, the patch's friction).
+- `kick.disc.*` (e0 57 to 61, e0.hard 433 to 474, e3 110 to 127, e3.hard 74 to 147, e7.hard 104 to 153, e10.hard
+  49 to 164): step 0, the disc falls asleep against the wall after 25 steps where 2.7.3's takes 56. 2.7.3's cooker
+  numbers the disc's +z ring first, the layer's its -z ring (the first two polygons swapped), so its points on the
+  ground come in the other order.
+- `skid.*` (nine cases by one to eleven): step 0 or 1, the wheels' loads (`skid.clamped.rough.rest` 129.3 against
+  130.7) and the body's speed (`skid.belly.soft.rough.wheel` 0.113 against 0.120).
+- `stack.terrain.pressed` (5, unchanged): the positions are equal; only the speed left at step 2, where the box is
+  pushed out, differs (1.547 against 0.566): the final pass, not the friction.
+None is in the layer.
+
+## The friction law of 2.7.3 put into the layer
+
+What "PhysX 2.7.3's contact solver, read from its core library" and "A point on a height field, a capsule's points
+there, and a pair's order" found, in the layer one part at a time (physcall against the Windows library; 755 of
+2,388 cases differing on `cdfd17e1`; "further" counts the cases that move away from 2.7.3, with the part of the
+library still missing that each is traced to).
+
+- Anchors kept from step to step on a plane or a height field (`NpOrderContacts`): putting a pair's contacts in
+  2.7.3's order set their target speeds, zero or not, and PhysX 3.4 drops the friction patches of a pair with target
+  speeds, so no anchor outlived its step. Target speeds are now set only where one is not zero: 754 differ, 9 nearer
+  (2 equal), 14 further, all of a friction patch that now keeps its anchors while its rows are still PhysX 3.4's
+  (the next part): `strike.ground.rough`/`.bouncy` 6 to 9, `rubtip.tipped.rough` 3 to 6, `rub.feet.pushed.pose`
+  1 to 2, `kick.box.e0`/`.e7` and `kick.disc.e7.hard` by one, eight `skid.*` by one to 29.
+- 2.7.3's friction for a patch (every pair but one with a height field; `DyContactPrep`, `DyContactPrep4`,
+  `DyFrictionCorrelation`, `DySolverConstraints`, `DySolverConstraintsBlock`): the first direction by the normal's z,
+  rows with their whole response, contacts taken in runs of at most four, anchors taken as 2.7.3 takes them
+  (`growPatches27`), a patch kept while its anchors are closer than the two skins along its normal and kept for new
+  anchors when it slipped, slipping counted from both passes its friction is solved in, its friction left alone in a
+  pass while the patch holds with nothing: 628 differ, 161 nearer (126 equal), 15 further, traced: `rub.balls` 9 to 12
+  and `.pose` 8 to 9 (the order of one body's pairs, below), `rublaw.hull.base.onplane` 3 to 15 (a hull's points on a
+  plane in PhysX 3.4's order, below), `kick.disc.*` (e0 57 to 65, e0.hard 433 to 569, e3.hard 74 to 160, e7.hard 105
+  to 160, e10.hard 49 to 167: the disc's cooked numbering, 2.7.3's cooker numbering its +z ring first), `kick.box.e0`
+  125 to 169 and `.e3` 58 to 68 (step 2, against the wall: the box-on-box patch, not yet read), five `skid.*` by one
+  to eleven (the wheels' loads at steps 0 and 1).
+- A height field's points as 2.7.3's record (`Dy::correlatePoints27`, `frictionAxes27`, `solvePoint27`,
+  `SolverContactHeader::ePOINT_27`; out of the four-wide blocks): each contact its own patch with one anchor, kept by
+  the cache's rule within a fifth of the two skins, two rows at the point along the turn's axes with their whole
+  response and the anchor's drift as target, normal and friction solved together in every pass: 626 differ, 3 nearer
+  (2 equal: `rubtip.terrain.tipped.rough`, `rubtip.terrain.hull.tipped.rough`), 6 further, traced:
+  `depen.box.0.06.field` 181 to 187 and `0.1.field` 365 to 381 (a box's points on a field are PhysX 3.4's, not 2.7.3's
+  corners: the box law, below), `depen.capsule.0.2.field`, `.back.0.2.field`, `.across.0.2.field` 83 to 878 and
+  `.back.0.1.field` 11 to 71 (a capsule's points on a field on the ground, not on the capsule: below).
+- A capsule's points on a height field on the capsule, as 2.7.3's records have them (`NpOrderContacts`): 625
+  differ, 4 nearer (1 equal: `depen.capsule.back.0.1.field`; `.0.2.field` and `.across.0.2.field` 878 to 59,
+  `.back.0.2.field` to 2), nothing further.
+- A box on a height field at 2.7.3's points (the law of "A box and a hull on a height field": corners under the
+  surface and the field's peaks inside, no edge crossings, a contact exactly on the surface left out): 618 differ, 8
+  nearer (7 equal: `depen.box.0.06/0.1/0.2.field`, `contacts.box.field.0.03/0.1`, `stack.terrain.dropped`, `.fifty`;
+  `stack.terrain.jointed` 221 to 72), nothing further.
+- A hull's points on a plane in its cooker's order, as on a field (`Gu::contactPlaneConvex`, not sorted in
+  `NpOrderContacts`): 616 differ, 9 nearer (2 equal: `rublaw.hull.base.onplane`, `sleep.in.plane.hull.awake`), 1
+  further, traced: `kick.disc.e3` 110 to 127 (the disc's cooked numbering: 2.7.3's cooker numbers its +z ring first,
+  the layer's its -z ring).
+All six together: 755 to 616 differ, 140 cases equal, 180 nearer, 21 further (each traced above; `kick.disc.e0.hard`
+474 is past its recorded bound, 433, and fails until it is closed).

@@ -69,7 +69,8 @@ using namespace physx;
 
 // ptchernev TODO: make sure these are ok before shipping
 static const bool gCompileBoxVertex         = true;
-static const bool gCompileEdgeEdge          = true;
+// engine-ut3: PhysX 2.7's box does not touch a field where its edges cross the field's (PxcContact.cpp)
+static const bool gCompileEdgeEdge          = false;
 static const bool gCompileHeightFieldVertex = true;
 
 static const PxReal signs[24] = 

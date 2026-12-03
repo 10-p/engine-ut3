@@ -71,6 +71,33 @@ PxcCreateFinalizeSolverContactMethod createFinalizeMethods[3] =
 
 
 
+// engine-ut3: the friction axes PhysX 2.7 takes at a point on a height field: the second and third axes of the
+// shortest turn that takes x to the normal (the normal pointing from the moving body into the field)
+static void frictionAxes27(const PxVec3& n, PxVec3& t0, PxVec3& t1)
+{
+	PxReal y = 0.0f, z = 0.0f, w = 1.0f;
+	if(n.x < -0.9999f)
+	{
+		y = 1.0f;
+		w = 0.0f;
+	}
+	else if(n.x <= 0.9999f)
+	{
+		const PxReal s = PxSqrt(n.y*n.y + n.z*n.z);
+		const PxReal sine = PxClamp(s, -1.0f, 1.0f);
+		PxReal angle = PxAtan2(sine, PxSqrt(1.0f - sine*sine));
+		if(n.x < 0.0f)
+			angle = PxPi - angle;
+		const PxReal halfSine = PxSin(angle*0.5f);
+		const PxReal invS = 1.0f/s;
+		y = -n.z*halfSine*invS;
+		z = n.y*halfSine*invS;
+		w = PxCos(angle*0.5f);
+	}
+	t0 = PxVec3(-2.0f*z*w, 1.0f - 2.0f*z*z, 2.0f*y*z);
+	t1 = PxVec3(2.0f*y*w, 2.0f*y*z, 1.0f - 2.0f*y*y);
+}
+
 static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteraction,
 						    const ContactPoint* buffer,
 							const CorrelationBuffer& c,
@@ -87,7 +114,7 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 							const PxReal restDist, PxU8* frictionDataPtr,
 							const PxReal maxCCDSeparation,
 							const PxReal solverOffsetSlopF32,
-							bool frictionAtEnd)
+							bool frictionAtEnd, bool point27)
 {
 	// NOTE II: the friction patches are sparse (some of them have no contact patches, and
 	// therefore did not get written back to the cache) but the patch addresses are dense,
@@ -97,7 +124,8 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 
 	const FloatV ccdMaxSeparation = FLoad(maxCCDSeparation);
 
-	PxU8 flags = PxU8((hasForceThreshold ? SolverContactHeader::eHAS_FORCE_THRESHOLDS : 0) | (frictionAtEnd ? SolverContactHeader::eFRICTION_AT_END : 0));
+	PxU8 flags = PxU8((hasForceThreshold ? SolverContactHeader::eHAS_FORCE_THRESHOLDS : 0) | (frictionAtEnd ? SolverContactHeader::eFRICTION_AT_END : 0) |
+		(point27 ? SolverContactHeader::ePOINT_27 : 0));
 
 	PxU8* PX_RESTRICT ptr = workspace;
 
@@ -258,7 +286,45 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 
 		header->broken = 0;
 
-		if(haveFriction)
+		// engine-ut3: PhysX 2.7's friction at a point on a height field: two rows at the point itself, along the
+		// second and third axes of the shortest turn from x to the normal into the field, each with its whole
+		// response; their target is the drift of the point's anchor on the two bodies over the step
+		if(haveFriction && point27)
+		{
+			header->frictionBrokenWritebackByte = frictionDataPtr + frictionPatchWritebackAddrIndex*sizeof(FrictionPatch);
+			const Gu::ContactPoint& contact = *contactBase0;
+			PxVec3 axes[2];
+			frictionAxes27(-contact.normal, axes[0], axes[1]);
+			const Vec3V point = V3LoadA(contact.point);
+			const Vec3V ra = V3Sub(point, bodyFrame0p);
+			const Vec3V rb = V3Sub(point, bodyFrame1p);
+			const Vec3V error = V3Sub(V3Add(QuatRotate(bodyFrame0q, V3LoadU(frictionPatch.body0Anchors[0])), bodyFrame0p),
+				V3Add(QuatRotate(bodyFrame1q, V3LoadU(frictionPatch.body1Anchors[0])), bodyFrame1p));
+			const Vec3V tvel = V3LoadA(contact.targetVel);
+			for(PxU32 k = 0; k < 2; k++)
+			{
+				SolverContactFriction* PX_RESTRICT f = reinterpret_cast<SolverContactFriction*>(ptr);
+				ptr += frictionStride;
+				const Vec3V t = V3LoadU(axes[k]);
+				const VecCrossV tCross = V3PrepareCross(t);
+				Vec3V raXn = V3Cross(ra, tCross);
+				Vec3V rbXn = V3Cross(rb, tCross);
+				raXn = V3Sel(V3IsGrtr(solverOffsetSlop, V3Abs(raXn)), v3Zero, raXn);
+				rbXn = V3Sel(V3IsGrtr(solverOffsetSlop, V3Abs(rbXn)), v3Zero, rbXn);
+				const Vec3V raXnSqrtInertia = M33MulV3(invSqrtInertia0, raXn);
+				const Vec3V rbXnSqrtInertia = M33MulV3(invSqrtInertia1, rbXn);
+				const FloatV resp0 = FAdd(invMass0_dom0fV, FMul(angD0, V3Dot(raXnSqrtInertia, raXnSqrtInertia)));
+				const FloatV resp1 = FSub(FMul(angD1, V3Dot(rbXnSqrtInertia, rbXnSqrtInertia)), invMass1_dom1fV);
+				const FloatV resp = FAdd(resp0, resp1);
+				const FloatV velMultiplier = FSel(FIsGrtr(resp, zero), FRecip(resp), zero);
+				const FloatV vrel = FSub(FAdd(V3Dot(t, linVel0), V3Dot(raXn, angVel0)), FAdd(V3Dot(t, linVel1), V3Dot(rbXn, angVel1)));
+				f->normalXYZ_appliedForceW = V4SetW(t, zero);
+				f->raXnXYZ_velMultiplierW = V4SetW(raXnSqrtInertia, velMultiplier);
+				f->rbXnXYZ_biasW = V4SetW(rbXnSqrtInertia, FMul(V3Dot(t, error), invDt));
+				FStore(FSub(V3Dot(tvel, t), vrel), &f->targetVel);
+			}
+		}
+		else if(haveFriction)
 		{
 			const Vec3V linVrel = V3Sub(linVel0, linVel1);
 			//const Vec3V normal = Vec3V_From_PxVec3_Aligned(buffer.contacts[c.contactPatches[c.correlationListHeads[i]].start].normal);
@@ -272,7 +338,11 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 			
 			Vec3V t0Fallback1 = V3Merge(zero, FNeg(normalZ), normalY);
 			Vec3V t0Fallback2 = V3Merge(FNeg(normalY), normalX, zero) ;
-			Vec3V t0Fallback = V3Sel(FIsGrtr(orthoThreshold, FAbs(normalX)), t0Fallback1, t0Fallback2);
+			// engine-ut3: a patch's first direction as PhysX 2.7 takes it, by the normal's z (PhysX 3.4 asks the same of x)
+			Vec3V t0Fallback = frictionAtEnd ? V3Sel(FIsGrtr(FAbs(normalZ), orthoThreshold), t0Fallback1, t0Fallback2)
+				: V3Sel(FIsGrtr(orthoThreshold, FAbs(normalX)), t0Fallback1, t0Fallback2);
+			// engine-ut3: a patch's friction row takes its whole response (PhysX 3.4 takes 0.8 of it)
+			const FloatV frictionShare = frictionAtEnd ? FOne() : p8;
 
 			Vec3V t0 = V3Sub(linVrel, V3Scale(normal, V3Dot(normal, linVrel)));
 			// engine-ut3: PhysX 2.7 rubs along two directions fixed by the normal, each limited on its own, not along
@@ -344,7 +414,7 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 					const FloatV resp1 = FSub(FMul(angD1, V3Dot(rbXnSqrtInertia, rbXnSqrtInertia)), invMass1_dom1fV);
 					const FloatV resp = FAdd(resp0, resp1);
 
-					const FloatV velMultiplier = FSel(FIsGrtr(resp, zero), FDiv(p8, resp), zero);
+					const FloatV velMultiplier = FSel(FIsGrtr(resp, zero), FDiv(frictionShare, resp), zero);
 
 					FloatV targetVel = V3Dot(tvel, t0);
 
@@ -375,7 +445,7 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 					const FloatV resp1 = FSub(FMul(angD1, V3Dot(rbXnSqrtInertia, rbXnSqrtInertia)), invMass1_dom1fV);
 					const FloatV resp = FAdd(resp0, resp1);
 
-					const FloatV velMultiplier = FSel(FIsGrtr(resp, zero), FDiv(p8, resp), zero);
+					const FloatV velMultiplier = FSel(FIsGrtr(resp, zero), FDiv(frictionShare, resp), zero);
 
 					FloatV targetVel = V3Dot(tvel, t1);
 
@@ -580,9 +650,21 @@ bool createFinalizeSolverContacts(
 		return true;
 	}
 
+	// engine-ut3: a pair with a height field keeps its points by PhysX 2.7's rule, within a fifth of the two skins
+	// (Dy::correlatePoints27); another pair's patch is kept into the next step while its anchors are closer than the
+	// two skins along its normal, slipped or not (PhysX 2.7; DyContactPrepShared.h)
+	const bool point27 = contactDesc.frictionPerPoint;
+	if(point27)
+	{
+		correlatePoints27(c, contactDesc.contacts, contactDesc.numContacts, contactDesc.bodyFrame0, contactDesc.bodyFrame1,
+			disableStrongFriction ? NULL : contactDesc.frictionPtr, contactDesc.frictionCount, -0.2f * contactDesc.restDistance);
+	}
+	else
+	{
 	if (!disableStrongFriction)
 	{
-		getFrictionPatches(c, contactDesc.frictionPtr, contactDesc.frictionCount, contactDesc.bodyFrame0, contactDesc.bodyFrame1, correlationDistance);
+		getFrictionPatches(c, contactDesc.frictionPtr, contactDesc.frictionCount, contactDesc.bodyFrame0, contactDesc.bodyFrame1,
+			contactDesc.frictionPerPoint ? correlationDistance : -contactDesc.restDistance, !contactDesc.frictionPerPoint);
 	}
 
 	// engine-ut3: no two contacts of a pair with a height field share a patch (PxSolverContactDesc::frictionPerPoint)
@@ -599,7 +681,12 @@ bool createFinalizeSolverContacts(
 	}
 #endif
 
-	growPatches(c, contactDesc.contacts, contactDesc.bodyFrame0, contactDesc.bodyFrame1, correlationDistance, 0, frictionOffsetThreshold + contactDesc.restDistance);
+	// engine-ut3: a patch's anchors as PhysX 2.7 takes them (Dy::growPatches27)
+	if(!contactDesc.frictionPerPoint)
+		growPatches27(c, contactDesc.contacts, contactDesc.bodyFrame0, contactDesc.bodyFrame1, 0);
+	else
+		growPatches(c, contactDesc.contacts, contactDesc.bodyFrame0, contactDesc.bodyFrame1, correlationDistance, 0, frictionOffsetThreshold + contactDesc.restDistance);
+	}
 
 	//PX_ASSERT(patchCount == c.frictionPatchCount);
 
@@ -679,7 +766,7 @@ bool createFinalizeSolverContacts(
 					data0, data1, invDtF32, bounceThresholdF32,
 					contactDesc.mInvMassScales.linear0, contactDesc.mInvMassScales.angular0, contactDesc.mInvMassScales.linear1, contactDesc.mInvMassScales.angular1, 
 					hasForceThreshold, staticOrKinematicBody, contactDesc.restDistance, frictionDataPtr, contactDesc.maxCCDSeparation, solverOffsetSlop,
-					!contactDesc.frictionPerPoint);
+					!contactDesc.frictionPerPoint, point27);
 			}
 			//KS - set to 0 so we have a counter for the number of times we solved the constraint
 			//only going to be used on SPU but might as well set on all platforms because this code is shared

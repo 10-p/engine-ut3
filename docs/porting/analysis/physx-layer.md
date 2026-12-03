@@ -17,8 +17,11 @@ closed, item by item: `physics-closing.md`.
 General laws of PhysX 2.7, each one rule over every shape, ground and case (measured on the 2.7.3 library call
 by call, next section):
 
-- Friction: a contact patch rubs at two of its points along two directions fixed by the normal, each within the
-  friction times what holds the patch; patch friction is solved at the end of the position passes.
+- Friction: a contact patch rubs at two anchors kept from step to step as 2.7.3 keeps them, along two directions
+  fixed by the normal, each row with its whole response and within the friction times what holds the patch; patch
+  friction is solved at the end of the position passes. A point on a height field is 2.7.3's record for it: its
+  normal and its friction (a disc of its own normal impulse) solved together in every pass, its anchor kept by the
+  contact cache's rule (`LOG.md`, "The friction law of 2.7.3 put into the layer").
 - Sleep: a body sleeps when its energy stays below its threshold (2.7's strict comparison) for 0.4 s, damped as
   its counter runs out; a velocity given below the sleep speed neither wakes a body nor keeps it awake; a push
   that is not to wake a sleeping body is dropped; a body that fell asleep in a frame takes none of the frame's
@@ -39,20 +42,23 @@ by call, next section):
   depend on islands it never touches.
 - Cooking: PhysX 2.7's hull grower (`InflationConvexHullLib`, below); points without volume along an axis make a
   box as 2.7's cleaner does; thin points are cooked as they are.
-- The order contacts come out of a pair: the ground's along x, z, then y; a capsule's from the end its axis
-  points to, on a box as on a plane.
+- The order contacts come out of a pair: the ground's along x, z, then y; a hull's on a height field in the order 2.7's
+  cooker numbers its vertices (the order its polygons first use them); a capsule's from the end its axis points to, on a box as on a plane.
 
 Conditions on a kind of shape or ground, each the generator PhysX 2.7 has for it, each needed (switched off on its
 own, single calls fail; `physics-closing.md`, Stage 8):
 
-- On a height field each contact is its own patch with friction every pass (2.7's separate field path), and a
-  shape lying with a face on the field (three corners or more) touches at its corners. A shape whose middle has
+- On a height field each contact is solved on its own as 2.7.3's field record, and a box touches at its corners
+  under the surface and the field's peaks inside it, a capsule at its own points (not on the ground). A hull touches a field at 2.7's
+  own points: its corners under the surface and where its edges cross a ridge of the field, on the ridge
+  (`Gu::contactConvexHeightfield27`: PhysX 3.4's older field contacts without the field's vertices and with ridge
+  crossings only). A shape whose middle has
   sunk under the field's surface while some of it still reaches the surface is held as by solid ground: where
   PhysX 3.4's height field contacts (triangles seen from above) find nothing for it, its older ones are taken; so
   for one wholly under the surface when the two touched (within a ten-thousandth) at the start of the step. A
   field holds a shape only where they overlap (PhysX 3.4's field contacts reach out to the contact offset).
-  When a box's or a hull's contacts with a field fill PhysX 3.4's buffer (64 points; a large shape on fine cells),
-  its older contacts, the shape's corners, are taken instead.
+  When a box's contacts with a field fill PhysX 3.4's buffer (64 points; a large box on fine cells), its older
+  contacts, the box's corners, are taken instead.
 - A capsule on a plane or a height field has its contacts on the ground, from the end its axis points to (2.7's
   capsule and plane generator, which its field's follows), and a plane counts as near a shape from 0.125 above it.
   The game makes no planes; the single calls stand on them.
@@ -784,7 +790,9 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 |---|---|
 | Friction along two directions fixed by the normal | `DyContactPrep`, `DyContactPrep4` |
 | Patch friction solved at the end of the position passes | `DySolverControl`, `DySolverConstraints`, `DySolverContact`, `DySolverContext` |
-| A height field's contacts each their own patch, with friction every pass (PhysX 3.4's own per-point friction, chosen for height fields) | `DyDynamics`, `DyContactPrep` |
+| Patch friction as 2.7.3's: directions, whole response, anchors and their keeping, runs of four, slip | `DyContactPrep`, `DyContactPrep4`, `DyContactPrepShared`, `DyFrictionCorrelation`, `DySolverConstraints`, `DySolverConstraintsBlock` |
+| A height field's point as 2.7.3's record: one patch per contact, normal and friction together, the contact cache's anchors | `DyDynamics`, `DyContactPrep`, `DyContactPrep4`, `DyFrictionCorrelation`, `DySolverConstraints`, `DySolverContact` |
+| A box on a height field at 2.7.3's points; a hull's plane points in its cooker's order | `PxcContact`, `GuLegacyContactBoxHeightField`, `GuContactPlaneConvex` |
 | The sleep test's strict comparison | `DyBodyCoreIntegrator` |
 | A NEON lane splat's index kept in range in the branches it does not take, which clang checks (32-bit ARM) | `PxShared/.../neon/PsUnixNeonInlineAoS.h` |
 | Interactions counted per pair of actors, joints by 2.7's rule | `ScShapeInteraction`, `ScScene`, `ScBodySim`, `ScConstraintInteraction`, `ScNPhaseCore` |

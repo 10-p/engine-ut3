@@ -142,7 +142,7 @@ namespace physx
 {
 namespace Gu
 {
-bool legacyContactConvexHeightfield(GU_CONTACT_METHOD_ARGS)
+static bool convexHeightfieldContacts(GU_CONTACT_METHOD_ARGS, bool asPhysX27)
 {
 	PX_UNUSED(cache);
 	PX_UNUSED(renderOutput);
@@ -237,8 +237,39 @@ bool legacyContactConvexHeightfield(GU_CONTACT_METHOD_ARGS)
 	// Test convex vertices
 	if (gCompileConvexVertex)
 	{
-		for(PxU32 i=0; i<hull->mNbHullVertices; i++)
+		// engine-ut3: PhysX 2.7 takes a hull's vertices in the order its cooker numbers them, the order its polygons
+		// first use them (tools/dev/physcall/probes/hull-order: the polygons and their rings are this cooker's too)
+		PxU8 order[256];
+		PxU32 numOrdered = 0;
+		if (asPhysX27)
 		{
+			bool seen[256] = { false };
+			const PxU8* vertexData = hull->getVertexData8();
+			for (PxU32 p = 0; p < hull->mNbPolygons; p++)
+			{
+				const Gu::HullPolygonData& polygon = hull->mPolygons[p];
+				for (PxU32 j = 0; j < polygon.mNbVerts; j++)
+				{
+					const PxU8 v = vertexData[polygon.mVRef8 + j];
+					if (!seen[v])
+					{
+						seen[v] = true;
+						order[numOrdered++] = v;
+					}
+				}
+			}
+			for (PxU32 v = 0; v < hull->mNbHullVertices; v++)
+				if (!seen[v])
+					order[numOrdered++] = PxU8(v);
+		}
+		else
+		{
+			for (PxU32 v = 0; v < hull->mNbHullVertices; v++)
+				order[numOrdered++] = PxU8(v);
+		}
+		for(PxU32 k=0; k<numOrdered; k++)
+		{
+			const PxU32 i = order[k];
 			const PxVec3& convexVertexInHfShape = convexVerticesInHfShape[i];
 
 			//////// SAME CODE AS IN BOX-HF
@@ -315,7 +346,7 @@ bool legacyContactConvexHeightfield(GU_CONTACT_METHOD_ARGS)
 				{
 					if ((sv0.y < hfExtreme) && (sv1.y < hfExtreme)) continue;
 				}
-				GuContactTraceSegmentCallback cb(sv1 - sv0, contactBuffer, hfShapeAbsPose, params.mContactDistance);
+				GuContactTraceSegmentCallback cb(sv1 - sv0, contactBuffer, hfShapeAbsPose, params.mContactDistance, asPhysX27);
 				traceSegmentHelper.traceSegment(sv0, sv1, &cb);
 			}
 		}
@@ -368,7 +399,7 @@ bool legacyContactConvexHeightfield(GU_CONTACT_METHOD_ARGS)
 						if ((sv0.y < hfExtreme) && (sv1.y < hfExtreme))
 							continue;
 					}
-					GuContactTraceSegmentCallback cb(sv1 - sv0, contactBuffer, hfShapeAbsPose, params.mContactDistance);
+					GuContactTraceSegmentCallback cb(sv1 - sv0, contactBuffer, hfShapeAbsPose, params.mContactDistance, asPhysX27);
 					traceSegmentHelper.traceSegment(sv0, sv1, &cb);
 				}
 			}
@@ -376,7 +407,8 @@ bool legacyContactConvexHeightfield(GU_CONTACT_METHOD_ARGS)
 	}
 
 	// Test height field vertices
-	if (gCompileHeightFieldVertex)
+	// engine-ut3: PhysX 2.7's hull does not touch at the field's vertices (see contactConvexHeightfield27)
+	if (gCompileHeightFieldVertex && !asPhysX27)
 	{
 		// Iterate over HeightField vertices inside the projected box bounds.
 		for(PxU32 row = minRow; row <= maxRow; row++)
@@ -425,6 +457,19 @@ bool legacyContactConvexHeightfield(GU_CONTACT_METHOD_ARGS)
 	}
 
 	return contactBuffer.count>0;
+}
+
+bool legacyContactConvexHeightfield(GU_CONTACT_METHOD_ARGS)
+{
+	return convexHeightfieldContacts(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput, false);
+}
+
+// engine-ut3: PhysX 2.7's hull on a height field touches at its corners under the surface, in the hull's own order,
+// and where its edges cross a ridge of the field; not at the field's vertices, not where its edges cross the field's
+// flat or hollow edges (tools/dev/physcall/probes/field-box, hull-slope)
+bool contactConvexHeightfield27(GU_CONTACT_METHOD_ARGS)
+{
+	return convexHeightfieldContacts(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput, true);
 }
 }//Gu
 }//physx

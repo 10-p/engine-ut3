@@ -143,6 +143,78 @@ void conclude1D(const PxSolverConstraintDesc& desc, SolverContext& /*cache*/)
 
 // ==============================================================
 
+// engine-ut3: PhysX 2.7 solves a point on a height field in one go (SolverContactHeader::ePOINT_27), in every pass: its
+// normal impulse and both friction impulses from the velocities before either, the friction held within a disc of the
+// point's own normal impulse (past its static bound set to the dynamic one) and left as it is while the point carries
+// no normal impulse
+static void solvePoint27(const SolverContactHeader& hdr, const SolverContactPoint& c, PxF32* PX_RESTRICT forceBuffer,
+	SolverContactFriction* PX_RESTRICT frictions, const bool dynamicB, Vec3V& linVel0V, Vec3V& angState0V, Vec3V& linVel1V, Vec3V& angState1V)
+{
+	PxVec3 linVel0, angState0, linVel1(0.0f), angState1(0.0f), n;
+	V3StoreU(linVel0V, linVel0);
+	V3StoreU(angState0V, angState0);
+	if(dynamicB)
+	{
+		V3StoreU(linVel1V, linVel1);
+		V3StoreU(angState1V, angState1);
+	}
+	V3StoreU(hdr.normal, n);
+	const PxVec3& raXn = c.getRaXnPxVec3();
+	const PxVec3& rbXn = c.getRbXnPxVec3();
+
+	const PxReal normalVel = linVel0.dot(n) + angState0.dot(raXn) - (dynamicB ? linVel1.dot(n) + angState1.dot(rbXn) : 0.0f);
+	const PxReal appliedN = forceBuffer[0];
+	const PxReal newN = PxMin(appliedN + PxMax(c.biasedErr - normalVel * c.velMultiplier, -appliedN), c.maxImpulse);
+	const PxReal deltaN = newN - appliedN;
+	forceBuffer[0] = newN;
+
+	PxReal deltaF[2] = { 0.0f, 0.0f };
+	if(hdr.numFrictionConstr == 2 && newN > 0.0f)
+	{
+		PxReal total[2];
+		for(PxU32 k = 0; k < 2; k++)
+		{
+			const SolverContactFriction& f = frictions[k];
+			const PxVec3& t = f.getNormalPxVec3();
+			const PxReal vel = linVel0.dot(t) + angState0.dot(f.getRaXnPxVec3()) - (dynamicB ? linVel1.dot(t) + angState1.dot(f.getRbXnPxVec3()) : 0.0f);
+			const PxReal velMultiplier = f.getVelMultiplierPxF32();
+			total[k] = f.getAppliedForcePxF32() - (f.getBiasPxF32() - f.targetVel) * velMultiplier - vel * velMultiplier;
+		}
+		const PxReal sumSq = total[0] * total[0] + total[1] * total[1];
+		const PxReal maxStatic = hdr.getStaticFrictionPxF32() * newN;
+		if(sumSq > maxStatic * maxStatic)
+		{
+			const PxReal scale = hdr.getDynamicFrictionPxF32() * newN / PxSqrt(sumSq);
+			total[0] *= scale;
+			total[1] *= scale;
+		}
+		for(PxU32 k = 0; k < 2; k++)
+		{
+			deltaF[k] = total[k] - frictions[k].getAppliedForcePxF32();
+			frictions[k].setAppliedForce(total[k]);
+		}
+	}
+
+	PxVec3 lin = n * deltaN, ang0 = raXn * deltaN, ang1 = rbXn * deltaN;
+	for(PxU32 k = 0; k < 2 && hdr.numFrictionConstr == 2; k++)
+	{
+		lin += frictions[k].getNormalPxVec3() * deltaF[k];
+		ang0 += frictions[k].getRaXnPxVec3() * deltaF[k];
+		ang1 += frictions[k].getRbXnPxVec3() * deltaF[k];
+	}
+	linVel0 += lin * hdr.invMass0;
+	angState0 += ang0 * hdr.angDom0;
+	linVel0V = V3LoadU(linVel0);
+	angState0V = V3LoadU(angState0);
+	if(dynamicB)
+	{
+		linVel1 -= lin * hdr.invMass1;
+		angState1 -= ang1 * hdr.angDom1;
+		linVel1V = V3LoadU(linVel1);
+		angState1V = V3LoadU(angState1);
+	}
+}
+
 void solveContact(const PxSolverConstraintDesc& desc, SolverContext& cache)
 {
 	PxSolverBody& b0 = *desc.bodyA;
@@ -176,6 +248,12 @@ void solveContact(const PxSolverConstraintDesc& desc, SolverContext& cache)
 		SolverContactFriction* PX_RESTRICT frictions = reinterpret_cast<SolverContactFriction*>(currPtr);
 		currPtr += numFrictionConstr * sizeof(SolverContactFriction);
 
+		if(hdr->flags & SolverContactHeader::ePOINT_27)
+		{
+			solvePoint27(*hdr, contacts[0], forceBuffer, frictions, true, linVel0, angState0, linVel1, angState1);
+			continue;
+		}
+
 		const FloatV invMassA = FLoad(hdr->invMass0);
 		const FloatV invMassB = FLoad(hdr->invMass1);
 
@@ -187,8 +265,10 @@ void solveContact(const PxSolverConstraintDesc& desc, SolverContext& cache)
 		const FloatV accumulatedNormalImpulse = solveDynamicContacts(contacts, numNormalConstr, contactNormal, invMassA, invMassB, 
 			angDom0, angDom1, linVel0, angState0, linVel1, angState1, forceBuffer); 
 
-		// engine-ut3: a patch's friction at the end of the position iterations (SolverContactHeader::eFRICTION_AT_END)
-		if(((hdr->flags & SolverContactHeader::eFRICTION_AT_END) ? cache.frictionAtEnd : cache.doFriction) && numFrictionConstr)
+		// engine-ut3: a patch's friction at the end of the position iterations (SolverContactHeader::eFRICTION_AT_END),
+		// left as it is while the patch holds with nothing (PhysX 2.7)
+		const bool atEnd = (hdr->flags & SolverContactHeader::eFRICTION_AT_END) != 0;
+		if((atEnd ? cache.frictionAtEnd : cache.doFriction) && numFrictionConstr && !(atEnd && FAllEq(accumulatedNormalImpulse, FZero())))
 		{
 			const FloatV staticFrictionCof = hdr->getStaticFriction();
 			const FloatV dynamicFrictionCof = hdr->getDynamicFriction();
@@ -269,6 +349,9 @@ void solveContact(const PxSolverConstraintDesc& desc, SolverContext& cache)
 
 				
 			}
+			// engine-ut3: a patch that slipped in any pass its friction is solved in counts as slipped (PhysX 2.7)
+			if((hdr->flags & SolverContactHeader::eFRICTION_AT_END) && hdr->broken)
+				broken = BTTTT();
 			Store_From_BoolV(broken, &hdr->broken);
 		}
 
@@ -326,6 +409,13 @@ void solveContact_BStatic(const PxSolverConstraintDesc& desc, SolverContext& cac
 
 		
 
+		if(hdr->flags & SolverContactHeader::ePOINT_27)
+		{
+			Vec3V linVel1 = V3Zero(), angState1 = V3Zero();
+			solvePoint27(*hdr, contacts[0], forceBuffer, frictions, false, linVel0, angState0, linVel1, angState1);
+			continue;
+		}
+
 		const FloatV invMassA = FLoad(hdr->invMass0);
 
 		const Vec3V contactNormal = hdr->normal;
@@ -336,7 +426,8 @@ void solveContact_BStatic(const PxSolverConstraintDesc& desc, SolverContext& cac
 			invMassA, angDom0, linVel0, angState0, forceBuffer);
 
 		// engine-ut3: see solveContact
-		if(((hdr->flags & SolverContactHeader::eFRICTION_AT_END) ? cache.frictionAtEnd : cache.doFriction) && numFrictionConstr)
+		const bool atEnd = (hdr->flags & SolverContactHeader::eFRICTION_AT_END) != 0;
+		if((atEnd ? cache.frictionAtEnd : cache.doFriction) && numFrictionConstr && !(atEnd && FAllEq(accumulatedNormalImpulse, FZero())))
 		{
 			const FloatV maxFrictionImpulse = FMul(hdr->getStaticFriction(), accumulatedNormalImpulse);
 			const FloatV maxDynFrictionImpulse = FMul(hdr->getDynamicFriction(), accumulatedNormalImpulse);
@@ -409,6 +500,9 @@ void solveContact_BStatic(const PxSolverConstraintDesc& desc, SolverContext& cac
 				f.setAppliedForce(newAppliedForce);
 
 			}
+			// engine-ut3: a patch that slipped in any pass its friction is solved in counts as slipped (PhysX 2.7)
+			if((hdr->flags & SolverContactHeader::eFRICTION_AT_END) && hdr->broken)
+				broken = BTTTT();
 			Store_From_BoolV(broken, &hdr->broken);
 		}
 
@@ -984,6 +1078,9 @@ void solveExtContact(const PxSolverConstraintDesc& desc, SolverContext& cache)
 
 				f.setAppliedForce(newAppliedForce);
 			}
+			// engine-ut3: a patch that slipped in any pass its friction is solved in counts as slipped (PhysX 2.7)
+			if((hdr->flags & SolverContactHeader::eFRICTION_AT_END) && hdr->broken)
+				broken = BTTTT();
 			Store_From_BoolV(broken, &hdr->broken);
 		}
 

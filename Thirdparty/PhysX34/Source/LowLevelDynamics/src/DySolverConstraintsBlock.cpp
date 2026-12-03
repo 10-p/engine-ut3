@@ -232,8 +232,13 @@ static void solveContact4_Block(const PxSolverConstraintDesc* PX_RESTRICT desc, 
 		for(PxU32 lane = 0; lane < 4; ++lane)
 			frictionNowLane[lane] = (hdr->flags[lane] & SolverContactHeader4::eFRICTION_AT_END) ? cache.frictionAtEnd : cache.doFriction;
 		const bool frictionNow = frictionNowLane[0] || frictionNowLane[1] || frictionNowLane[2] || frictionNowLane[3];
-		const BoolV frictionNowMask = V4IsGrtr(V4LoadXYZW(frictionNowLane[0] ? 1.f : 0.f, frictionNowLane[1] ? 1.f : 0.f,
-			frictionNowLane[2] ? 1.f : 0.f, frictionNowLane[3] ? 1.f : 0.f), V4Zero());
+		// engine-ut3: a patch whose friction is at the end is left as it is while it holds with nothing (solveContact)
+		const BoolV atEndMask = V4IsGrtr(V4LoadXYZW((hdr->flags[0] & SolverContactHeader4::eFRICTION_AT_END) ? 1.f : 0.f,
+			(hdr->flags[1] & SolverContactHeader4::eFRICTION_AT_END) ? 1.f : 0.f, (hdr->flags[2] & SolverContactHeader4::eFRICTION_AT_END) ? 1.f : 0.f,
+			(hdr->flags[3] & SolverContactHeader4::eFRICTION_AT_END) ? 1.f : 0.f), V4Zero());
+		const BoolV frictionNowMask = BAnd(V4IsGrtr(V4LoadXYZW(frictionNowLane[0] ? 1.f : 0.f, frictionNowLane[1] ? 1.f : 0.f,
+			frictionNowLane[2] ? 1.f : 0.f, frictionNowLane[3] ? 1.f : 0.f), V4Zero()),
+			BOr(BNot(atEndMask), BNot(V4IsEq(accumulatedNormalImpulse, V4Zero()))));
 		if(frictionNow && numFrictionConstr)
 		{
 			const Vec4V staticFric = hdr->staticFriction;
@@ -326,7 +331,7 @@ static void solveContact4_Block(const PxSolverConstraintDesc* PX_RESTRICT desc, 
 				angState0T2 = V4MulAdd(f.raXnZ, angDetaF0, angState0T2);
 				angState1T2 = V4NegMulSub(f.rbXnZ, angDetaF1, angState1T2);
 			}
-			fd->broken = broken;
+			fd->broken = BOr(broken, BAnd(atEndMask, fd->broken));
 		}
 	}
 
@@ -536,8 +541,13 @@ static void solveContact4_StaticBlock(const PxSolverConstraintDesc* PX_RESTRICT 
 		for(PxU32 lane = 0; lane < 4; ++lane)
 			frictionNowLane[lane] = (hdr->flags[lane] & SolverContactHeader4::eFRICTION_AT_END) ? cache.frictionAtEnd : cache.doFriction;
 		const bool frictionNow = frictionNowLane[0] || frictionNowLane[1] || frictionNowLane[2] || frictionNowLane[3];
-		const BoolV frictionNowMask = V4IsGrtr(V4LoadXYZW(frictionNowLane[0] ? 1.f : 0.f, frictionNowLane[1] ? 1.f : 0.f,
-			frictionNowLane[2] ? 1.f : 0.f, frictionNowLane[3] ? 1.f : 0.f), V4Zero());
+		// engine-ut3: a patch whose friction is at the end is left as it is while it holds with nothing (solveContact)
+		const BoolV atEndMask = V4IsGrtr(V4LoadXYZW((hdr->flags[0] & SolverContactHeader4::eFRICTION_AT_END) ? 1.f : 0.f,
+			(hdr->flags[1] & SolverContactHeader4::eFRICTION_AT_END) ? 1.f : 0.f, (hdr->flags[2] & SolverContactHeader4::eFRICTION_AT_END) ? 1.f : 0.f,
+			(hdr->flags[3] & SolverContactHeader4::eFRICTION_AT_END) ? 1.f : 0.f), V4Zero());
+		const BoolV frictionNowMask = BAnd(V4IsGrtr(V4LoadXYZW(frictionNowLane[0] ? 1.f : 0.f, frictionNowLane[1] ? 1.f : 0.f,
+			frictionNowLane[2] ? 1.f : 0.f, frictionNowLane[3] ? 1.f : 0.f), V4Zero()),
+			BOr(BNot(atEndMask), BNot(V4IsEq(accumulatedNormalImpulse, V4Zero()))));
 		if(frictionNow && numFrictionConstr)
 		{
 			const Vec4V staticFric = hdr->staticFriction;
@@ -616,7 +626,7 @@ static void solveContact4_StaticBlock(const PxSolverConstraintDesc* PX_RESTRICT 
 
 			}
 
-			fd->broken = broken;
+			fd->broken = BOr(broken, BAnd(atEndMask, fd->broken));
 		}
 	}
 

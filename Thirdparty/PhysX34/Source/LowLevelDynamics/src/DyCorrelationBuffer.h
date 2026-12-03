@@ -92,6 +92,14 @@ bool correlatePatches(CorrelationBuffer& fb,
 					  PxU32 startContactPatchIndex,
 					  PxU32 startFrictionPatchIndex);
 
+// engine-ut3: a patch's anchors as PhysX 2.7 takes them (DyFrictionCorrelation.cpp)
+void growPatches27(CorrelationBuffer& fb, const Gu::ContactPoint* cb, const PxTransform& bodyFrame0, const PxTransform& bodyFrame1,
+	PxU32 frictionPatchStartIndex);
+
+// engine-ut3: a height field's points as PhysX 2.7 keeps them (DyFrictionCorrelation.cpp)
+void correlatePoints27(CorrelationBuffer& fb, const Gu::ContactPoint* cb, PxU32 contactCount, const PxTransform& bodyFrame0,
+	const PxTransform& bodyFrame1, const PxU8* previousPatches, PxU32 previousCount, PxReal matchDistance);
+
 void growPatches(CorrelationBuffer& fb,
 				 const Gu::ContactPoint* buffer,
 				 const PxTransform& bodyFrame0,

@@ -267,9 +267,10 @@ static bool NpContactBefore( const FNpContactCopy& A, const FNpContactCopy& B )
 }
 
 /**
- * A box or a hull against a height field touches it at its own corners, each once, as PhysX 2.7 has it (a box on
- * flat terrain moves exactly as on a plane there: physcall rubtip.terrain). PhysX 3.4 clips the shape's face
- * against each triangle and gives thirty points for four: the others are left out.
+ * A box against a height field touches it at its own corners, each once, as PhysX 2.7 has it (a box on flat
+ * terrain moves exactly as on a plane there: physcall rubtip.terrain). PhysX 3.4 clips the box's face against each
+ * triangle and gives thirty points for four: the others are left out. (A hull has PhysX 2.7's own points:
+ * Gu::contactConvexHeightfield27.)
  */
 static void NpCornersOnly( PxContactModifyPair& Pair )
 {
@@ -277,7 +278,7 @@ static void NpCornersOnly( PxContactModifyPair& Pair )
 	for( int k=0; k<2; k++ )
 	{
 		const PxGeometryType::Enum Mine = Pair.shape[k]->getGeometryType(), Other = Pair.shape[1-k]->getGeometryType();
-		if( (Mine == PxGeometryType::eBOX || Mine == PxGeometryType::eCONVEXMESH) && Other == PxGeometryType::eHEIGHTFIELD )
+		if( Mine == PxGeometryType::eBOX && Other == PxGeometryType::eHEIGHTFIELD )
 		{
 			Side = k;
 		}
@@ -290,26 +291,12 @@ static void NpCornersOnly( PxContactModifyPair& Pair )
 	std::vector<PxVec3> Corners;
 	PxReal Smallest = PX_MAX_F32;
 	const PxGeometryHolder Geometry = Pair.shape[Side]->getGeometry();
-	if( Geometry.getType() == PxGeometryType::eBOX )
+	const PxVec3 H = Geometry.box().halfExtents;
+	for( int c=0; c<8; c++ )
 	{
-		const PxVec3 H = Geometry.box().halfExtents;
-		for( int c=0; c<8; c++ )
-		{
-			Corners.push_back( PxVec3( (c & 1) ? H.x : -H.x, (c & 2) ? H.y : -H.y, (c & 4) ? H.z : -H.z ) );
-		}
-		Smallest = PxMin( PxMin( H.x, H.y ), H.z );
+		Corners.push_back( PxVec3( (c & 1) ? H.x : -H.x, (c & 2) ? H.y : -H.y, (c & 4) ? H.z : -H.z ) );
 	}
-	else
-	{
-		const PxConvexMeshGeometry& Hull = Geometry.convexMesh();
-		const PxVec3* Verts = Hull.convexMesh->getVertices();
-		for( PxU32 c=0; c<Hull.convexMesh->getNbVertices(); c++ )
-		{
-			Corners.push_back( Hull.scale.toMat33() * Verts[c] );
-		}
-		const PxVec3 Size = Hull.convexMesh->getLocalBounds().getDimensions();
-		Smallest = 0.5f * PxMin( PxMin( Size.x, Size.y ), Size.z );
-	}
+	Smallest = PxMin( PxMin( H.x, H.y ), H.z );
 	// (the corner a contact is at, measured across its normal; none if it is at none)
 	const PxReal Near = 0.01f * Smallest;
 	std::vector<int> At( Pair.contacts.size(), -1 );
@@ -368,9 +355,13 @@ static void NpFieldOverlapOnly( PxContactModifyPair& Pair )
 	{
 		return;
 	}
+	// (a box's or a hull's contact exactly on the surface is left out too: 2.7.3 touches a field at their corners under
+	// it, probes/field-box)
+	const PxGeometryType::Enum T0 = Pair.shape[0]->getGeometryType(), T1 = Pair.shape[1]->getGeometryType();
+	const bool bCorners = T0 == PxGeometryType::eBOX || T1 == PxGeometryType::eBOX || T0 == PxGeometryType::eCONVEXMESH || T1 == PxGeometryType::eCONVEXMESH;
 	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
 	{
-		if( Pair.contacts.getSeparation(c) > 0.0f )
+		if( Pair.contacts.getSeparation(c) > 0.0f || ( bCorners && Pair.contacts.getSeparation(c) >= 0.0f ) )
 		{
 			Pair.contacts.ignore(c);
 		}
@@ -403,6 +394,12 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 	{
 		return;
 	}
+	// (a hull's contacts come in the order PhysX 2.7's cooker numbers its vertices, on a height field
+	// (Gu::contactConvexHeightfield27) and on a plane (Gu::contactPlaneConvex))
+	if( Pair.shape[Side]->getGeometryType() == PxGeometryType::eCONVEXMESH )
+	{
+		return;
+	}
 	static const int Axes[3] = { 0, 2, 1 };
 	std::vector<FNpContactCopy> All( Pair.contacts.size() );
 	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
@@ -424,23 +421,44 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 		}
 		if( bCapsule && bGround )
 		{
-			// (a capsule's axis is PhysX 3.4's x: on a plane or a height field the end it points to first, and the
-			// contact on the ground, not at the bottom of the capsule's sphere: the normal points from the capsule.
-			// 2.7's capsule and plane generator, which its height field's follows (physcall depen.capsule.*.field))
+			// (a capsule's axis is PhysX 3.4's x: on a plane or a height field the end it points to first. On a plane
+			// the contact is on the ground, not at the bottom of the capsule's sphere: the normal points from the
+			// capsule. On a height field it is the capsule's own, as 2.7.3's field records have it: the lowest point of
+			// its sphere about the nearest point of its axis, or that axis point where it is under the surface)
 			C.Key[0] = -C.Key[0];
-			if( C.Separation < 0.0f )
+			if( !bPlane )
+			{
+				const PxCapsuleGeometry Capsule = Pair.shape[Side]->getGeometry().capsule();
+				const PxVec3 Axis = Pair.transform[Side].q.getBasisVector0() * Capsule.halfHeight;
+				const PxVec3 Centre = Pair.transform[Side].p;
+				const PxReal T = Capsule.halfHeight > 0.0f ? PxClamp( (C.Point - Centre).dot(Axis) / Axis.magnitudeSquared(), -1.0f, 1.0f ) : 0.0f;
+				const PxVec3 OnAxis = Centre + Axis * T;
+				const PxVec3 Up = C.Normal * (Side == 1 ? -1.0f : 1.0f);
+				C.Point = (OnAxis - C.Point).dot(Up) > 1.0e-5f ? OnAxis - Up * Capsule.radius : OnAxis;
+			}
+			else if( C.Separation < 0.0f )
 			{
 				C.Point += C.Normal * C.Separation * (Side == 1 ? 1.0f : -1.0f);
 			}
 		}
 	}
 	std::stable_sort( All.begin(), All.end(), NpContactBefore );
+	// (target speeds are set only where one is not zero: PhysX 3.4 drops the friction patches, and with them the
+	// anchors kept from the step before, of a pair whose contacts have target speeds set)
+	bool bAnyTarget = false;
+	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+	{
+		bAnyTarget = bAnyTarget || !All[c].Target.isZero();
+	}
 	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
 	{
 		const FNpContactCopy& C = All[c];
 		Pair.contacts.setPoint( c, C.Point );
 		Pair.contacts.setNormal( c, C.Normal );
-		Pair.contacts.setTargetVelocity( c, C.Target );
+		if( bAnyTarget )
+		{
+			Pair.contacts.setTargetVelocity( c, C.Target );
+		}
 		Pair.contacts.setSeparation( c, C.Separation );
 		Pair.contacts.setMaxImpulse( c, C.MaxImpulse );
 		Pair.contacts.setStaticFriction( c, C.StaticFriction );

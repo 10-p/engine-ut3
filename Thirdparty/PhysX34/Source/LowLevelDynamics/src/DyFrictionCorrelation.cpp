@@ -101,7 +101,8 @@ bool createContactPatches(CorrelationBuffer& fb, const Gu::ContactPoint* cb, PxU
 			if(curContact.staticFriction == preContact.staticFriction
 				&& curContact.dynamicFriction == preContact.dynamicFriction
 				&& curContact.restitution == preContact.restitution
-				&& curContact.normal.dot(preContact.normal)>=normalTolerance)
+				&& curContact.normal.dot(preContact.normal)>=normalTolerance
+				&& count < 4)	// engine-ut3: PhysX 2.7 takes a patch's contacts in runs of at most four
 			{
 				bounds.include(curContact.point);
 				count++;
@@ -185,6 +186,153 @@ bool correlatePatches(CorrelationBuffer& fb,
 
 // run over the friction patches, trying to find two anchors per patch. If we already have
 // anchors that are close, we keep them, which gives us persistent spring behavior
+
+// engine-ut3: PhysX 2.7's points on a height field: each contact its own patch with one anchor; the anchors of the step
+// before kept when the pair has as many contacts as then and each, in order, finds one not taken yet that is nearer than
+// matchDistance on both bodies with the same normal on both; the patches then keep their order, else all are made afresh
+void correlatePoints27(CorrelationBuffer& fb, const ContactPoint* cb, PxU32 contactCount, const PxTransform& bodyFrame0,
+	const PxTransform& bodyFrame1, const PxU8* previousPatches, PxU32 previousCount, PxReal matchDistance)
+{
+	const PxU32 count = PxMin(contactCount, PxU32(CorrelationBuffer::MAX_FRICTION_PATCHES));
+	const FrictionPatch* previous = reinterpret_cast<const FrictionPatch*>(previousPatches);
+	PxU32 contactOf[CorrelationBuffer::MAX_FRICTION_PATCHES];
+	bool kept = previous != NULL && previousCount == contactCount && contactCount == count;
+	if(kept)
+	{
+		bool taken[CorrelationBuffer::MAX_FRICTION_PATCHES];
+		for(PxU32 j=0;j<count;j++)
+			taken[j] = false;
+		const PxReal distSq = matchDistance * matchDistance;
+		for(PxU32 i=0;i<count && kept;i++)
+		{
+			const PxVec3 local0 = bodyFrame0.transformInv(cb[i].point);
+			const PxVec3 local1 = bodyFrame1.transformInv(cb[i].point);
+			const PxVec3 normal0 = bodyFrame0.rotateInv(cb[i].normal);
+			const PxVec3 normal1 = bodyFrame1.rotateInv(cb[i].normal);
+			PxU32 j = 0;
+			for(;j<count;j++)
+			{
+				const FrictionPatch& p = previous[j];
+				if(!taken[j] && (p.body0Anchors[0] - local0).magnitudeSquared() < distSq && (p.body1Anchors[0] - local1).magnitudeSquared() < distSq
+					&& p.body0Normal.dot(normal0) > 0.999f && p.body1Normal.dot(normal1) > 0.999f)
+					break;
+			}
+			kept = j < count;
+			if(kept)
+			{
+				taken[j] = true;
+				contactOf[j] = i;
+			}
+		}
+	}
+	for(PxU32 k=0;k<count;k++)
+	{
+		const PxU32 i = kept ? contactOf[k] : k;
+		const ContactPoint& contact = cb[i];
+		CorrelationBuffer::ContactPatchData& cp = fb.contactPatches[k];
+		initContactPatch(cp, Ps::to16(i), contact.restitution, contact.staticFriction, contact.dynamicFriction, PxU8(contact.materialFlags));
+		cp.next = CorrelationBuffer::LIST_END;
+		cp.patchBounds = PxBounds3(contact.point, contact.point);
+		FrictionPatch& fp = fb.frictionPatches[k];
+		if(kept)
+		{
+			fp = previous[k];
+		}
+		else
+		{
+			initFrictionPatch(fp, contact.normal, bodyFrame0, bodyFrame1, contact.restitution, contact.staticFriction, contact.dynamicFriction,
+				PxU8(contact.materialFlags));
+			fp.body0Anchors[0] = bodyFrame0.transformInv(contact.point);
+			fp.body1Anchors[0] = bodyFrame1.transformInv(contact.point);
+			fp.anchorCount = 1;
+		}
+		fp.broken = 0;
+		fp.restitution = contact.restitution;
+		fp.staticFriction = contact.staticFriction;
+		fp.dynamicFriction = contact.dynamicFriction;
+		fp.materialFlags = PxU8(contact.materialFlags);
+		fb.frictionPatchWorldNormal[k] = contact.normal;
+		fb.frictionPatchContactCounts[k] = 1;
+		fb.correlationListHeads[k] = k;
+		fb.contactID[k][0] = Ps::to16(i);
+		fb.contactID[k][1] = 0xffff;
+		fb.patchBounds[k] = cp.patchBounds;
+	}
+	fb.contactPatchCount = count;
+	fb.frictionPatchCount = count;
+}
+
+// engine-ut3: PhysX 2.7 keeps a patch's two anchors while the patch holds; a new patch, one that slipped, or one with a
+// single anchor whose first run had more than one point takes them from its points: the first two in their order, then
+// each further point replaces the second when further from the first than the two are apart, else the first when
+// further from the second (the runs of a patch are listed last first)
+void growPatches27(CorrelationBuffer& fb, const ContactPoint* cb, const PxTransform& bodyFrame0, const PxTransform& bodyFrame1,
+	PxU32 frictionPatchStartIndex)
+{
+	for(PxU32 i=frictionPatchStartIndex;i<fb.frictionPatchCount;i++)
+	{
+		FrictionPatch& fp = fb.frictionPatches[i];
+		if(fb.correlationListHeads[i] == CorrelationBuffer::LIST_END)
+			continue;
+		PxU16 runs[Gu::ContactBuffer::MAX_CONTACTS];
+		PxU32 numRuns = 0;
+		for(PxU32 p = fb.correlationListHeads[i]; p != CorrelationBuffer::LIST_END; p = fb.contactPatches[p].next)
+			runs[numRuns++] = PxU16(p);
+		const bool none = fp.anchorCount == 0;
+		const bool broken = fp.broken != 0;
+		const bool gather = none || broken || (fp.anchorCount == 1 && fb.contactPatches[runs[numRuns-1]].count > 1);
+		fp.broken = 0;
+		if(!gather)
+			continue;
+		PxVec3 points[2];
+		PxU16 ids[2];
+		PxU32 n = 0;
+		PxReal farSq = 0.0f;
+		for(PxU32 r = numRuns; r-- > 0; )
+		{
+			const CorrelationBuffer::ContactPatchData& cp = fb.contactPatches[runs[r]];
+			for(PxU16 j=0;j<cp.count;j++)
+			{
+				const PxU16 id = PxU16(cp.start+j);
+				const PxVec3& point = cb[id].point;
+				if(n == 0)
+				{
+					points[0] = point; ids[0] = id; n = 1;
+				}
+				else if(n == 1)
+				{
+					points[1] = point; ids[1] = id; n = 2;
+					farSq = (point - points[0]).magnitudeSquared();
+				}
+				else
+				{
+					const PxReal d0 = (point - points[0]).magnitudeSquared();
+					if(d0 > farSq)
+					{
+						points[1] = point; ids[1] = id; farSq = d0;
+					}
+					else
+					{
+						const PxReal d1 = (point - points[1]).magnitudeSquared();
+						if(d1 > farSq)
+						{
+							points[0] = point; ids[0] = id; farSq = d1;
+						}
+					}
+				}
+			}
+		}
+		if(!(none || broken || n == 2))
+			continue;
+		for(PxU32 a=0;a<n;a++)
+		{
+			fp.body0Anchors[a] = bodyFrame0.transformInv(points[a]);
+			fp.body1Anchors[a] = bodyFrame1.transformInv(points[a]);
+			fb.contactID[i][a] = ids[a];
+		}
+		fp.anchorCount = PxU16(n);
+	}
+}
 
 void growPatches(CorrelationBuffer& fb,
 				 const ContactPoint* cb,
