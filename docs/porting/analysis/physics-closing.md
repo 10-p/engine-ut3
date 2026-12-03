@@ -536,6 +536,10 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   precision, through the wind). Measured and still open (LOG.md, "The jointed stack on terrain and the wall's box"):
   `stack.terrain.jointed` parts in step 5 at the box's corners sunk in the field (0.6 to 2.6 % in their first
   impulses), the contacts' part.
+- A cloth's friction as 2.7.3's (`docs/porting/LOG.md`, "Cloth: the friction of a particle that met a shape", read
+  in the core library): once a step, after the damping, a free particle with a box's plane for the step or pushed out
+  of another shape loses its speed into it and keeps 1 - friction of its speed along it. physcall `cloth.dropped` 11
+  to equal, `.dropped.bending` 19 to equal: E6 struck (the cloth group equal); the game's flags record the same.
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

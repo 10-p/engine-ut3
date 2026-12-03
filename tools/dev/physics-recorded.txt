@@ -51,11 +51,6 @@ C8    courses darkwalker                151.8  the Darkwalker onto the platforms
 # reaches the surface); the hips come to lie within the reference's own spread, a limb not.
 D1    ragdoll body                       66.3  any body, the cloth chain and the limbs: up to 66 units (the reference from itself 30)
 
-# Stage 6: cloth (E6), now over PhysX 3.4's cloth solver: the CTF flags wave. The solvers differ: PhysX 2.7's
-# sheet of stiffness 1 stretches 3 % and sways under its own weight, PhysX 3.4's holds; a soft one sags and
-# bounces deeper on 2.7; a sheet draped over a box slides off otherwise.
-E6    calls   cloth.*                     105  a sheet hung, softened, damped, in the wind, dropped onto a box: its middle, size and lowest row
-
 # Stage 6: the rest of the world (E2 to E5: deaths, what destroyed vehicles leave, the props two levels place). The
 # game gives both builds the same pushes (the record's I lines); what follows a push into the ground or a wall, a
 # landing and a tumble, is the solver's (B2: where a struck body ends and how it spins after, physcall kick).

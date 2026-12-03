@@ -568,7 +568,7 @@ static PX_FORCE_INLINE void NpClothLength( std::vector<PxVec3>& P, const std::ve
  * order is made a share of the way to its length, and with NX_CLF_BENDING its two opposite vertices to theirs, the
  * share 1 - (1 - stiffness)^(1/iterations), the held particles go where they belong, and what collides is put out of
  * the shapes; the speed is the step's move, and with NX_CLF_DAMPING each edge in the same order brings its ends'
- * speeds together.
+ * speeds together; then friction acts on the particles that met a shape.
  */
 void NpCloth::Step( NxReal Dt )
 {
@@ -596,12 +596,6 @@ void NpCloth::Step( NxReal Dt )
 	{
 		if( W[i] > 0.0f )
 		{
-			// (a particle that touched a shape in the step before slides along it the slower by the friction)
-			if( !Touch[i].isZero() )
-			{
-				const PxVec3 Normal = Touch[i] * V[i].dot( Touch[i] );
-				V[i] = Normal + (V[i] - Normal) * (1.0f - Friction);
-			}
 			V[i] += (Accel + Pushes[i]) * Dt;
 			P[i] = X[i] + V[i] * Dt;
 		}
@@ -674,6 +668,20 @@ void NpCloth::Step( NxReal Dt )
 				const PxVec3 Change = (V[E.B] - V[E.A]) * Half;
 				V[E.A] += Change;
 				V[E.B] -= Change;
+			}
+		}
+	}
+	// with friction, a free particle that met a shape in the step keeps, after the damping, none of its speed into the
+	// shape and the share 1 - friction of its speed along it; a box's plane for the step counts as met
+	if( Friction > 0.0f && !(Desc.flags & NX_CLF_DISABLE_COLLISION) )
+	{
+		for( PxU32 i=0; i<Num; i++ )
+		{
+			const PxVec3& Normal = FaceNormal[i].isZero() ? Touch[i] : FaceNormal[i];
+			if( W[i] > 0.0f && !Normal.isZero() )
+			{
+				const PxReal Into = V[i].dot( Normal );
+				V[i] = (V[i] - Normal * Into) * (1.0f - Friction) + Normal * PxMax( Into, 0.0f );
 			}
 		}
 	}

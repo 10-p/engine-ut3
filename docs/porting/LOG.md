@@ -5518,3 +5518,20 @@ anchors only. The game never asks for one: `UnPhysConstraint.cpp` locks an axis 
 
 `report.wall`'s three cases and the red flag are the first lines of `tools/dev/physics-floor.txt`, the precision
 floor, which the certificate prints in a section of its own with their numbers.
+
+## Cloth: the friction of a particle that met a shape, read in the 2.7.3 library
+
+2.7.3 reads a cloth's friction in one place of its step (gdb, a read watch on the low-level cloth's copy of it, the
+`cloth-box` probe): the routine at `libPhysXCore` 0x1278a0, which the cloth's step calls once, after the move has
+become the speed and after the damping (0x1210a6). For each particle not held and marked as having met a shape in
+the step (flag 0x4 of the particle's record, the shape kept beside it), with the shape's speed at the particle taken
+away first (static shapes: none): the speed into the shape along the contact's normal goes (what leaves it is kept),
+and the speed along the shape keeps the share 1 - friction. A box's plane for the step marks the particle whether or
+not a pass put it back onto it. The impulse it takes, times the particle's mass, is kept for the shape.
+
+The layer had slowed a particle pushed out in the step before along that push's normal at the start of the next
+step, keeping its speed into the shape; the held-back variant before acted after the push but before the damping and
+on pushed particles only. Now the step does as the library: after the damping, on every free particle with a box's
+plane for the step or a push out of another shape, along that normal. physcall `cloth.dropped` 11 times what is
+allowed to equal, `.dropped.bending` 19 to equal; nothing else moves. The shape's own speed is not taken away yet: no
+case has cloth on a moving shape.
