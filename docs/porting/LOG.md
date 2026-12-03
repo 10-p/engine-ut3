@@ -4016,3 +4016,46 @@ step 16 (the step the short wheel lands). physcall against the Windows library: 
 `.across.wheel`, `.along.wheel`) are equal. Four lines part a little more: `pair.car.debris` (275 to 291 times what
 is allowed; the wreck tipping over its edge, the contacts' part), `rock.aslant.more.tire` (81 to 83),
 `rock.twisted.askew.tire` (199 to 200), `rock.upright.at` (2 to 3).
+
+## The clamped tire holds its patch
+
+Read in the same library on the clamped probe of "Clamped tires beside their stops" (two wheels side by side on their
+stops, slid across at 0.01; `probes/wheel-clamped`):
+- The solver gives each row, in every pass before the positions move, m (target - v) - 0.7 m e / h: m the row's mass
+  (1 / K), e its error, v its velocity; the sum it has given is kept within the row's bounds. A row with a spring and
+  a damper has m / (1 + g m), g = 1 / (h (damper + h spring)), the damper no less than 1e-5, and its error's share
+  scaled by h spring / (damper + h spring). The pass after the positions move takes the error away and goes on adding
+  to the same sum within the same bounds. Fed the rows and velocities the library made in that step, this gives its
+  velocities to the seventh digit.
+- The tire's two rows take where the ray meets less the patch's place, along each row, as their error, in either
+  friction model: the library measures that offset, and lets the patch go past the skin width, before it looks at the
+  model. With the clamped model the row is then bounded by the function's value at the slip times the load times h;
+  without it the row gets its give and no bound. So a clamped tire asks 0.7 of its patch's offset back in a step,
+  within its bound, as the other tire does, and has its patch's place from the wheel's first step on the ground; the
+  layer gave the clamped tire no patch.
+
+In the probe the body has drifted 0.0028 aside of its patches while it settled; at the slide 2.7.3's rows ask that
+back (0.17 a second, seventeen times the slide), meet their bound in the first pass, and the stops and springs take
+the rest: 0.00806 kept and the turn of -0.0229. `tools/dev/physcall/wheel-model.py` with the patch gives 2.7.3's
+numbers of 36 such lines (dampers 0 to 1,000, values 0.85 to 50, speeds 0.001 to 0.1, one to four iterations, one
+wheel, two side by side and two in a line) within 3e-5, most within 3e-7 (`wheel-model.py check`). The layer now
+gives them within 1.2e-4, four wheels at the corners too; it had them up to 0.008 apart.
+
+physcall against the Windows library: 460 differing cases to 445; `rock.uphill.tire` (101 times what is allowed),
+`.uphill`, `.uphill.steep`, `.downhill`, `.aslant`, `.askew`, `.askew.free`, `.free.tire`, `.braked.damped`,
+`tire.clamp.side.body`, `.wheel`, `skid.clamped.smooth.heavy.wheel`, `.held`, `skid.clamped.rough.few.pair` and
+`skid.belly.clamped.smooth.wheel` are equal; B9's lines 35 to 25 (worst 199 to 194 times), B7's 13 to 7 (52 to 3).
+Lines that part more: the car standing on twisted ground (`rock.twisted`, `.twisted.more` 13 to 43, `.twisted.more.tire`
+63 to 164, `.twisted.askew`, `rock.upright.twisted`), the standing car's tire reports as they change sign
+(`rock.braked.tire`, `rock.upright.tire` 2 to 9), `bump.vehicle` (2 to 6), `bump.under` (29 to 39), `bump.under.rise`,
+`pair.car.car.aside` (51 to 53), `skid.clamped.rough.few.wheel` (5 to 10), `.many.held`, `skid.belly.clamped.rough.wheel`
+(20 to 26), `skid.clamped.four.wheels.wheel` (1). On twisted ground the first seven steps are now equal to the fourth
+digit where the layer parted in the first (the wheel on the slab, below), and the body rocks on otherwise after the
+eighth, where the tires' bounds turn with the slip's sign from step to step.
+
+Read on the way and not taken: the library takes a wheel's contacts shape by shape, a plane before the other shapes,
+each nearer one replacing the one before, and sets the patch's place again whenever the shape changes. A wheel on a
+slab lying on a plane (`rock.twisted*`: the plane, then the slab, in every step) so has its place set again in every
+step and holds nothing (its offset 0 in all 329 steps on 2.7.3), and two boxes one on the other do not (probes of the
+two orders of making them). With that rule `rock.twisted.askew` is equal, but `ledge.high.car.turn` parts (10 times)
+and `rock.twisted.tire` goes from 88 to 141: it is not in the layer.

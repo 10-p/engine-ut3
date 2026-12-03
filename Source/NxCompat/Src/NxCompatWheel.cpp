@@ -597,7 +597,7 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	{
 		// (a tire without a load yet does nothing, but its patch has its place where the wheel first stands: a body
 		// that came down sliding finds its tire let go in the next step; probes/wheel-land)
-		TirePlaceShape = bClamped ? 0 : HitShape;
+		TirePlaceShape = HitShape;
 		TirePlace = HitShape->Actor->Px->getGlobalPose().transformInv( Point );
 		return;
 	}
@@ -613,26 +613,15 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	const PxReal Values[2] = { ValueAcross, ValueAlong };
 	LastValues[0] = ValueAcross;
 	LastValues[1] = ValueAlong;
-	if( bClamped )
-	{
-		// The clamped model: an iteration gives a row what ends its velocity (along: its difference to the rim's
-		// speed), and the row's sum stays within the function's value times the load times the step. Nothing is held.
-		TireLimit[0] = ValueAcross * TireLoad * Dt;
-		TireLimit[1] = ValueAlong * TireLoad * Dt;
-		TirePlaceShape = 0;
-		return;
-	}
 
-	// Without the clamped model an iteration gives a row the impulse -(v + b) / (K + g), with
-	// g = h / (6.5545e-8 x stiffness factor x V x load) the tire's give and V a value of the tire function
-	// (Px1DConstraintFlag::eNX27_GIVE).
 	// The patch holds to a place on what the wheel stands on (a point of it, moved and turned with it) until where
-	// the ray meets is more than the skin width from it in the ground's plane. While it holds, V is the function's
-	// extremum value and every iteration before the positions move asks 0.7 of that offset back in the step
-	// (b = 0.7 offset / h); the one after asks nothing. Once it is further the tire lets go for the step: the place is where the ray meets, V
-	// is the function at the slip and nothing is asked back (probes/wheel-ball: on a ball's side the ray's point
-	// leaps, where the patch's own motion is small). Along a wheel that turns there is no holding: the row pulls to
-	// the rim's speed with the function at the slip. A contact made once more keeps its offset and whether it slid.
+	// the ray meets is more than the skin width from it in the ground's plane. While it holds, every iteration before
+	// the positions move asks 0.7 of that offset back in the step; the one after asks nothing. Once it is further the
+	// tire lets go for the step: the place is where the ray meets and nothing is asked back (probes/wheel-ball: on a
+	// ball's side the ray's point leaps, where the patch's own motion is small). Along a wheel that turns there is no
+	// holding. A contact made once more keeps its offset and whether it slid. The clamped model holds the same
+	// patch (libPhysXCore 2.7.3: the wheel's pass before the solver measures the offset before it looks at the
+	// model, and hands it to the row across as its error either way).
 	TireOffset = TirePlaceShape ? Point - TirePlaceShape->Actor->Px->getGlobalPose().transform( TirePlace ) : PxVec3(0.0f);
 	TireOffset -= Normal * TireOffset.dot(Normal);
 	bTireSlides = TireOffset.magnitude() > GNp.Params[NX_SKIN_WIDTH];
@@ -652,14 +641,33 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	{
 		TireOffset = PxVec3(0.0f);
 	}
+	bool bHolds[2];
+	for( int i=0; i<2; i++ )
+	{
+		bHolds[i] = !bTireSlides && (i == 0 || bTireLocked);
+		TireHold[i] = bHolds[i] ? TireOffset.dot( TireDir[i] ) : 0.0f;
+	}
+	if( bClamped )
+	{
+		// The clamped model: a hard row, an iteration giving it what ends its velocity (along: its difference to the
+		// rim's speed) less 0.7 of the held offset in the step, the row's sum within the function's value at the slip
+		// times the load times the step (NpWheelRowsBuild: the offset is the row's error).
+		TireLimit[0] = ValueAcross * TireLoad * Dt;
+		TireLimit[1] = ValueAlong * TireLoad * Dt;
+		return;
+	}
+
+	// Without the clamped model an iteration gives a row the impulse -(v + b) / (K + g), with
+	// g = h / (6.5545e-8 x stiffness factor x V x load) the tire's give, V the function's extremum value while the
+	// patch holds and the function at the slip once it let go, and b = 0.7 held offset / h in the iterations before
+	// the positions move (Px1DConstraintFlag::eNX27_GIVE). Along a wheel that turns the row pulls to the rim's speed.
 	const NxTireFunctionDesc* Functions[2] = { &Desc.lateralTireForceFunction, &Desc.longitudalTireForceFunction };
 	for( int i=0; i<2; i++ )
 	{
-		const bool bHolds = !bTireSlides && (i == 0 || bTireLocked);
 		const PxReal Grip = NpTireGive * Functions[i]->stiffnessFactor * TireLoad;
-		const PxReal Value = bHolds ? Functions[i]->extremumValue : Values[i];
+		const PxReal Value = bHolds[i] ? Functions[i]->extremumValue : Values[i];
 		TireGive[i] = Grip * Value > 0.0f ? Dt / (Grip * Value) : 0.0f;
-		TireBias[i] = bHolds ? NpTireBias * TireOffset.dot( TireDir[i] ) / Dt : 0.0f;
+		TireBias[i] = bHolds[i] ? NpTireBias * TireHold[i] / Dt : 0.0f;
 	}
 }
 
@@ -934,6 +942,8 @@ void NpWheelRowsBuild( NpScene* Scene, NxReal Dt )
 			R.Target = (t == 1 && !W->bTireLocked) ? W->TireRim : 0.0f;
 			if( W->bTireClamped )
 			{
+				// (a hard row: PhysX 3.4's solver asks 0.7 of its error back in the iterations before the positions move)
+				R.Error = W->TireHold[t];
 				R.Min = -W->TireLimit[t];
 				R.Max = W->TireLimit[t];
 			}

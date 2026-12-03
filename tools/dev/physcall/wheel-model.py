@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """A body on wheels over the plane y=0 stepped as the layer steps it (PhysX 3.4's passes: gravity first, the passes with
 bias, the positions moved with that velocity, the pass after), its rows the layer's: stops newest first, eNX27_SOFT
-springs, clamped tires. Gives physcall/probes/wheel-clamped's layer numbers to seven digits; cfg switches try other
-row orders ('order', 'postorder': a tuple of (kind, wheel)), bounds ('bound') and a give in the clamped rows ('give').
-  wheel-model.py <layout 0|2> <iterations> <damper> <value> [order]"""
+springs, clamped tires held to their patch (a place on the ground, let go past the skin width; 0.7 of the offset asked
+back in the passes with bias, as libPhysXCore 2.7.3's row solver does: docs/porting/LOG.md, "The clamped tire holds
+its patch"). Gives physcall/probes/wheel-clamped's 2.7.3 numbers within 3e-5 (most within 3e-7) on one wheel, two side
+by side and two in a line (four at the corners it does not follow: 5e-3); cfg switches try other row orders ('order', 'postorder': a tuple of (kind, wheel)), bounds ('bound'),
+a give in the clamped rows ('give') and no patch ('patch': False, the layer before).
+  wheel-model.py <layout 0|1|2|3> <iterations> <damper> <value> [order]
+  wheel-model.py check <wheel-clamped output on 2.7.3>: each line against the model, and the largest difference"""
 import math, sys
 
 def cross(a, b): return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]
@@ -36,6 +40,7 @@ class Body:
         s.cfg = cfg; s.p = [0.0, cfg['y0'], 0.0]; s.R = rotv([0, 0, 0]); s.v = [0.0, 0.0, 0.0]; s.w = [0.0, 0.0, 0.0]
         s.loads = [0.0] * len(cfg['wheels'])
         s.since = [0] * len(cfg['wheels']); s.atstop = [False] * len(cfg['wheels']); s.n = 0
+        s.place = [None] * len(cfg['wheels'])
 
     def step(s):
         cfg = s.cfg; h = 1.0 / 60.0; g = 9.81; m = cfg['mass']; I = cfg['inertia']
@@ -47,7 +52,7 @@ class Body:
             top = add(s.p, mv(s.R, [wx, 0.0, wz]))
             d = top[1] / up[1]
             if d > travel + radius or up[1] <= 0:
-                rows.append(None); continue
+                rows.append(None); s.place[i] = None; continue
             P = add(top, up, -d); r = add(P, s.p, -1.0)
             n = [0.0, 1.0, 0.0]
             def mk(dirv, kind):
@@ -73,14 +78,24 @@ class Body:
             Vg = val if gv == 'slip' else cfg['lat'][1]
             grip = 6.5545e-8 * cfg.get('latstiff', 20000.0) * load * max(dot(n, up), 0.0) * Vg
             give = (h / grip) if (cfg.get('give') and grip > 0) else 0.0
-            ta = mk(acrossg, 'tire'); ta.update(T=0.0, lo=-lim, hi=lim, give=give, rest0=rest, L=load * max(dot(n, up), 0.0) * h, r=r, ag=acrossg)
+            # the patch: its place where the wheel first stood, held while the ray's point is within the skin width of
+            # it in the ground's plane, set again where the ray meets once it is further (and nothing asked back)
+            off = [0.0, 0.0, 0.0]
+            if cfg.get('patch', True):
+                if s.place[i] is not None:
+                    off = add(P, s.place[i], -1.0); off = add(off, n, -dot(off, n))
+                    if dot(off, off) > 0.025 ** 2:
+                        off = [0.0, 0.0, 0.0]; s.place[i] = list(P)
+                else:
+                    s.place[i] = list(P)
+            ta = mk(acrossg, 'tire'); ta.update(T=-0.7 * dot(off, acrossg) / h, lo=-lim, hi=lim, give=give, rest0=rest, L=load * max(dot(n, up), 0.0) * h, r=r, ag=acrossg)
             # along: braked (locked), clamped by the long function at the slip speed
             sl = dot(sv, alongg)
             vl = tirevalue(sl, *cfg['lng'])
             liml = vl * load * max(dot(n, up), 0.0) * h
             gripl = 6.5545e-8 * cfg.get('lngstiff', 12000.0) * load * max(dot(n, up), 0.0) * vl
             givel = (h / gripl) if (cfg.get('give') and gripl > 0) else 0.0
-            tl = mk(alongg, 'tire'); tl.update(T=0.0, lo=-liml, hi=liml, give=givel)
+            tl = mk(alongg, 'tire'); tl.update(T=-0.7 * dot(off, alongg) / h, lo=-liml, hi=liml, give=givel)
             rows.append(dict(stop=st, spring=sp, tire=ta, tirel=tl if liml > 0 else None))
         vel = [add(s.v, [0.0, -g, 0.0], h), list(s.w)]
         def rowvel(R): return dot(R['lin'], vel[0]) + dot(R['ang'], vel[1])
@@ -94,7 +109,7 @@ class Body:
             elif R['kind'] == 'stop':
                 u = R['acc'] + (((min(0.0, 0.7*R['past']/h) if cfg.get('stoppost') else 0.0) if post else 0.7*R['past']/h) - vr)/R['K']
             else:
-                u = R['acc'] + (R['T'] - vr)/(R['K'] + R.get('give', 0.0))
+                u = R['acc'] + ((0.0 if post else R['T']) - vr)/(R['K'] + R.get('give', 0.0))
                 bm = cfg.get('bound', 'fixed')
                 if bm != 'fixed' and 'rest0' in R:
                     vc = add(vel[0], cross(vel[1], R['r']))
@@ -181,7 +196,26 @@ def probe(layout, iters, damper, value, va, order='layer', settle=200, steps=1, 
         b.step(); out.append((list(b.v), list(b.w), list(b.loads), b.p[1]))
     return y0, l0, out
 
+def check(path, **kw):
+    import re
+    worst = 0.0; cache = {}
+    for line in open(path):
+        m = re.search(r'(?:k(\S+) t(\S+) )?L(\d) i(\d+) c(\S+) f(\d+) va(\S+) vl\S+ V(\S+) y \S+ s(\d) v (\S+) (\S+) \S+ w \S+ \S+ (\S+) \|(.*)', line)
+        if not m or m.group(6) != '64':
+            continue
+        k, t, L, it, c, f, va, V, st, vx, vy, wz, rest = m.groups()
+        key = (int(L), int(it), float(c), float(V), float(va), float(k) if k else 2000.0, float(t) if t else 0.3)
+        if key not in cache:
+            cache[key] = probe(*key[:5], steps=3, spring=key[5], travel=key[6], **kw)[2]
+        v, w, loads, y = cache[key][int(st) - 1]
+        lib = (float(vx), float(vy), float(wz)); mod = (v[0], v[1], w[2])
+        d = max(abs(a - b) for a, b in zip(lib, mod)); worst = max(worst, d)
+        print('%s s%s | 2.7.3 %.7f %.7f %.7f | model %.7f %.7f %.7f | %.1e' % (' '.join(map(str, key)), st, *lib, *mod, d))
+    print('largest difference %.2e' % worst)
+
 if __name__ == '__main__':
+    if sys.argv[1] == 'check':
+        check(sys.argv[2]); sys.exit(0)
     L = int(sys.argv[1]); it = int(sys.argv[2]); c = float(sys.argv[3]); val = float(sys.argv[4]); order = sys.argv[5] if len(sys.argv) > 5 else 'layer'
     so = sys.argv[6] if len(sys.argv) > 6 else None
     y0, l0, out = probe(L, it, c, val, 0.01, order, settle_order=so)

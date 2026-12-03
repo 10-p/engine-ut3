@@ -424,6 +424,8 @@ public:
 	PxReal				TireLimit[2];
 	PxVec3				TireDir[2];
 	PxReal				TireGive[2], TireBias[2], TireImpulse[2];
+	/** the patch's offset along each row while it holds (0 once it let go) */
+	PxReal				TireHold[2];
 	/** what the forces of the step add to the patch's velocity */
 	PxVec3				TireGravity;
 	/** the rim's speed the row along the wheel pulls to */
