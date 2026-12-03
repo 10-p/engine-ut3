@@ -1302,6 +1302,13 @@ SolverConstraintPrepState::Enum createFinalizeSolverContacts4(
 	c.frictionPatchCount = 0;
 	c.contactPatchCount = 0;
 
+	// engine-ut3: a pair with a height field is solved point by point (SolverContactHeader::ePOINT_27)
+	for (PxU32 a = 0; a < 4; ++a)
+	{
+		if(blockDescs[a].frictionPerPoint)
+			return SolverConstraintPrepState::eUNBATCHABLE;
+	}
+
 	for (PxU32 a = 0; a < 4; ++a)
 	{
 		PxSolverContactDesc& blockDesc = blockDescs[a];

@@ -59,7 +59,9 @@ struct SolverContactHeader
 	{
 		eHAS_FORCE_THRESHOLDS = 0x1,
 		// engine-ut3: friction solved in the solver's last position iteration and its velocity iterations only
-		eFRICTION_AT_END = 0x2
+		eFRICTION_AT_END = 0x2,
+		// engine-ut3: one point on a height field, its normal and friction solved together (solveContact)
+		ePOINT_27 = 0x4
 	};
 
 	PxU8	type;					//Note: mType should be first as the solver expects a type in the first byte.

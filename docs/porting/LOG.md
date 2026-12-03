@@ -4230,3 +4230,11 @@ library still missing that each is traced to).
   to 160, e10.hard 49 to 167: the disc's cooked numbering, 2.7.3's cooker numbering its +z ring first), `kick.box.e0`
   125 to 169 and `.e3` 58 to 68 (step 2, against the wall: the box-on-box patch, not yet read), five `skid.*` by one
   to eleven (the wheels' loads at steps 0 and 1).
+- A height field's points as 2.7.3's record (`Dy::correlatePoints27`, `frictionAxes27`, `solvePoint27`,
+  `SolverContactHeader::ePOINT_27`; out of the four-wide blocks): each contact its own patch with one anchor, kept by
+  the cache's rule within a fifth of the two skins, two rows at the point along the turn's axes with their whole
+  response and the anchor's drift as target, normal and friction solved together in every pass: 626 differ, 3 nearer
+  (2 equal: `rubtip.terrain.tipped.rough`, `rubtip.terrain.hull.tipped.rough`), 6 further, traced:
+  `depen.box.0.06.field` 181 to 187 and `0.1.field` 365 to 381 (a box's points on a field are PhysX 3.4's, not 2.7.3's
+  corners: the box law, below), `depen.capsule.0.2.field`, `.back.0.2.field`, `.across.0.2.field` 83 to 878 and
+  `.back.0.1.field` 11 to 71 (a capsule's points on a field on the ground, not on the capsule: below).
