@@ -1026,18 +1026,14 @@ void NxCloth::setVelocities( void* Buffer, NxU32 ByteStride )
 	Attachments.
 -----------------------------------------------------------------------------*/
 
-/** A particle held to a place or a shape; holding one that was free wakes the cloth, moving where a held one is held does not. */
+/** A particle held to a place or a shape; every hold wakes the cloth, a particle held already as well. */
 static void NpAttach( NpCloth* C, PxU32 i, FNpClothAttachment::EKind Kind, const NpShape* To, const PxVec3& At )
 {
-	const bool bWasFree = C->Attached[i].Kind == FNpClothAttachment::None;
 	C->Attached[i].Kind = Kind;
 	C->Attached[i].To = To;
 	C->Attached[i].At = At;
 	C->bAnyAttached = true;
-	if( bWasFree )
-	{
-		C->WakeUp();
-	}
+	C->WakeUp();
 }
 
 /** Every particle inside or within the cloth's thickness of a shape is held to it where it is. */
@@ -1123,12 +1119,14 @@ void NxCloth::attachVertexToGlobalPosition( NxU32 VertexId, const NxVec3& Pos )
 	}
 }
 
+/** A particle let go; this wakes the cloth too. */
 void NxCloth::freeVertex( NxU32 VertexId )
 {
 	NpCloth* C = Np(this);
 	if( VertexId < C->Attached.size() )
 	{
 		C->Attached[VertexId] = FNpClothAttachment();
+		C->WakeUp();
 		C->ApplyParameters();
 	}
 }

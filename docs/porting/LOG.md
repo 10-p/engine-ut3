@@ -4951,3 +4951,21 @@ the rest of physcall as it was. The flags (`cloth.txt`, the particle that strays
 through it (the next section) and the layer writes the flag's normals before 2.7.3 does, so the wind starts a frame
 early ("Cloth: what is written into the mesh data, and when"); both are 2.7.3's behaviour not in the layer at this
 point.
+
+## Cloth: every hold and every free wakes a cloth
+
+The CTF flag's first recorded frame was 1.2 units from the reference's. The engine's calls on the flag traced on both
+builds (temporary K lines in the record, the cloth's own state with each call) are the same, frame for frame: the
+flag is made, its top row held and put to sleep; in frame 1 the base's change frees the top row
+(`SetAttachClothVertsToBaseBody(FALSE)`), the wind sets the speeds, the scene steps, and the top row is held again
+after the step. On 2.7.3 the flag is already awake when frame 1 begins and falls free through its step; on the layer
+it slept through it and woke only with the holds after it. `tools/dev/physcall/probes/cloth-wake.cpp` (a 3 by 3 sheet
+hung by its top row and put to sleep, then one call and a step) on the Linux and the Windows library: holding a
+particle wakes the cloth whether it was free or held already, and where it is held already as well; holding it to a
+shape the same; freeing a held particle wakes it, so does `addForceAtVertex` and `wakeUp`; setting speeds or places,
+the flags or the external acceleration does not. The engine holds the top row again after every frame's step, which
+on 2.7.3 wakes the flag before frame 1 (frame 0 is not in the record). The layer woke a cloth only when a free
+particle was held.
+
+Now every hold and every free wakes the cloth. The flags: blue 34.2 to 33.0 units, red 23.1 to 21.6; physcall as it
+was.
