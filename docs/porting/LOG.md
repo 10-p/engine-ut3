@@ -4314,3 +4314,31 @@ where 2.7.3's patches hold three points and the layer's four (a corner 0.004 to 
 The certificate's calls part: 250 in motion, 4 in reports, 216 by five times, 345 recorded (361 on `5327a458`),
 no recorded bound passed; `strike.*` and `rubpoint.*` cover nothing now and are struck from
 `tools/dev/physics-recorded.txt`.
+
+## A box on a plane, made afresh at its corners on or under it: read from 2.7.3, put in
+
+- The kick's box (`kick.box.e0`) parted at step 3, the step after it struck the wall: 2.7.3's record with the ground
+  holds three corners where the layer's held four. The fourth lay 0.0012 above the plane, inside the layer's contact
+  distance (0.002). `probes/lift` (a box lying on a plane, no gravity or friction, tipped about one bottom edge so the
+  other leaves the plane in one step, 2.7.3's records read under gdb): 2.7.3 has two contacts the next step, the
+  edge left on the plane, for a lifted edge from a ten-millionth to 0.04 above, whether the box slid 0.05 in the step
+  or not at all, and all four for a box set exactly on the plane. A box's contacts with a plane are made again every
+  step at the corners on or under it. The layer's held the lifted edge two ways: its plane-box generator reaches out
+  to the contact distance, and PhysX 3.4's contact cache handed the pair last step's four corners again when the box
+  had moved less than a hundredth (their separations brought up to date, the lifted ones above the plane). A cooked
+  hull of the same corners keeps its four on 2.7.3 up to 0.024 above: the cooker grows it by the skin (0.025), so its
+  corners are still under the plane there; touching only, as `NpHullTouchOnly` has it.
+- Put in (`Gu::contactPlaneBox`, `g_CanUseContactCache`): the corners on or under the plane, to a millionth, made
+  every step without the cache. Exactly "on or under" left the layer's corners of a box set on the plane (and of the
+  turned box of `strike.ground.*`) a few ten-millionths above in its arithmetic, and 29 cases further; a
+  ten-millionth still 7. Without the cache alone 594 differ, with the touching rule alone 622 (40 further).
+  590 of 2,388 differ (599 on `25dfa185`): `kick.box.e0`, `rub.face`, `.rough`, `.held`, `.held.pose`, `.pushed`,
+  `.pushed.hard`, `report.wall.patch`, `.force` and `stack.set.ten` equal, five nearer; `pair.debris.debris` and
+  `pair.gib.gib` unmoved. Further: `skid.clamped.smooth.rest` (0 to 1), `skid.soft.smooth.few.wheel` (14 to 15),
+  `skid.belly.clamped.rough.body` (45 to 46), `skid.belly.soft.rough.held` (426 to 427): the cars' bodies on the plane,
+  whose wheels' loads at steps 0 and 1 are the wheels branch's (equal on the merge, "One body's pairs in 2.7.3's
+  order"); the plane ragdolls move both ways and part where they did (`ragdoll.fall.plane` at step 10, its bodies at
+  5; it now sleeps at step 190 where 2.7.3 does not).
+- Clipping a box's face against the other box's without the contact distance (2.7.3's clipped point at the wall's
+  edge, the layer's 0.002 past it) on top of this: nothing further, three nearer (`kick.box.e3`, `.e7`, `.e10` to
+  0.00001), `kick.box.e0` 0.0033 to 0.0037; not put in.
