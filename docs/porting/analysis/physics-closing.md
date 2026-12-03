@@ -420,6 +420,9 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
 - A wheel on a plane takes the plane's normal as it was given (`docs/porting/LOG.md`, "A plane's normal as it was
   given"): physcall 423 differing cases to 420 (`hover.rest.slide.turn.wheel2`, `rock.aslant.more.tire`,
   `rock.aslant.more` equal); `probes/walker-slope` has no sideways speed or turn, as the library.
+- A wheel's load is rounded as the 2.7.3 library rounds it (the spring's impulse times 1 / h, then the stop's added;
+  `docs/porting/LOG.md`, "A wheel's load rounded"): physcall 420 differing cases to 422 (`rock.twisted.tire` 53 to 41;
+  three rock tire lines and two floor cases further, at the precision floor).
 - Measured, not changed (`docs/porting/LOG.md`, "PhysX 2.7.3's arithmetic: float, double and extended"): the 2.7.3
   library computes in the x87's precision and stores floats; at double precision it prints what it prints at extended,
   at float precision 150 physcall cases leave the reference (all 88 ragdoll lines, `heavy.small.*`,

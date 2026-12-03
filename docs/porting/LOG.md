@@ -4482,3 +4482,24 @@ library itself moves with one part at float precision (4 parts each), their firs
 times larger); `wheelon.ghost.dominating` and `.light` 97 and 96 to 103, from the parting at step 16 that stays where
 it was (the light body's height -0.1329 against -0.1193, as before: the wheels on a body with no other colliding shape,
 open). The game makes no plane shapes: its courses do not move.
+
+## A wheel's load rounded as PhysX 2.7 rounds it
+
+Read in the 2.7.3 library for Linux (0x1144ba, the step's end for a wheel): the load is the spring row's impulse times
+1 / h, where 1 / h is a float the step was given, rounded once to a float; a stop's impulse times 1 / h is then added
+to it and the sum rounded once more. The layer divided the sum of the two impulses by h. It now rounds as the library
+does (`NpWheelRowsRead`). It was taken once and reverted for a course it seemed to break (WAR-Torlan's Paladin, 5.6 to
+162.5: the sign of its standing creep at the gas frame); on the free velocity's, the forces', the frame's and the
+plane's laws that course does not move with it (5.7, first parting at frame 102 as before).
+
+physcall against the Windows library: 420 differing cases to 422. Nearer: `rock.twisted.tire` 53 to 41 times what is
+allowed, `heavy.no.target.loads` and `.wheel` 3 to 2. Further, each at the precision floor, their first difference at
+rounding and where it was: `rock.aslant.more.tire` 0 to 34 and `rock.aslant.more` 0 to 2 (step 1, the slip -0.0996686444
+against -0.0996686593 and the turn -0.213033333 against -0.213033378; the library with only its fetchResults' bounds
+update at float precision gives the same 34 and 2), `rock.downhill.tire` 1 to 2 (step 2, -0.0275282897 against
+-0.0275286343), `heavy.small.*` 5 to 6 and `pair.car.car.aside` 53 to 57 (20 and 51 float parts of the library move
+them; first differences unchanged).
+
+The courses it moves, each after a first parting it leaves in place (frame, units): nearer the older Manta 112.5 to
+103.6 (71), the Scorpion 22.4 to 20.4 (103, 0.11), the Hellbender 88.9 to 88.8 (103), the older Nightshade 376.8 to
+376.7 (66); further the Leviathan's short course 32.1 to 32.2 (100) and WAR-Torlan's Hellbender 71.2 to 71.5 (103).
