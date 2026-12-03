@@ -4245,3 +4245,9 @@ library still missing that each is traced to).
   surface and the field's peaks inside, no edge crossings, a contact exactly on the surface left out): 618 differ, 8
   nearer (7 equal: `depen.box.0.06/0.1/0.2.field`, `contacts.box.field.0.03/0.1`, `stack.terrain.dropped`, `.fifty`;
   `stack.terrain.jointed` 221 to 72), nothing further.
+- A hull's points on a plane in its cooker's order, as on a field (`Gu::contactPlaneConvex`, not sorted in
+  `NpOrderContacts`): 616 differ, 9 nearer (2 equal: `rublaw.hull.base.onplane`, `sleep.in.plane.hull.awake`), 1
+  further, traced: `kick.disc.e3` 110 to 127 (the disc's cooked numbering: 2.7.3's cooker numbers its +z ring first,
+  the layer's its -z ring).
+All six together: 755 to 616 differ, 140 cases equal, 180 nearer, 21 further (each traced above; `kick.disc.e0.hard`
+474 is past its recorded bound, 433, and fails until it is closed).

@@ -394,10 +394,9 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 	{
 		return;
 	}
-	// (a hull on a height field: its contacts come in the order PhysX 2.7's cooker numbers its vertices, see
-	// Gu::contactConvexHeightfield27; on a plane they are still sorted: that order is 2.7.3's only where the
-	// cooker's polygons come in 2.7.3's order, and a plane's hulls of the single calls part there)
-	if( !bPlane && Pair.shape[Side]->getGeometryType() == PxGeometryType::eCONVEXMESH )
+	// (a hull's contacts come in the order PhysX 2.7's cooker numbers its vertices, on a height field
+	// (Gu::contactConvexHeightfield27) and on a plane (Gu::contactPlaneConvex))
+	if( Pair.shape[Side]->getGeometryType() == PxGeometryType::eCONVEXMESH )
 	{
 		return;
 	}
