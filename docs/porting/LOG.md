@@ -6870,6 +6870,17 @@ All three open courses (darkwalker, drive-hellbender, leviathan-viper) run on VC
   621 (made when it joined: pairs of actors at step 170, contact pairs by 171). When its box joined, its six pairs went to two records of its own from the free
   list: the first popped (2716) took the BSP, 616, the volume and 615, the next (2647) took 621 and 620; listed by
   record number, the pairs of actors were made 621, 620, BSP, 616, 615, and the fields' contact pairs joined the
-  head in that order. The layer (a temporary print of its solve order, `dw/r3/layord-patch.py`, `layer-order.txt`) makes the
-  same pairs (at its steps 183 and 169) and solves 620, 621, 616, 615: of pairs made in one step, the field made
-  last first, the reverse of 2.7.3's here.
+  head in that order. The layer (a temporary print of its final order, scratch `dw/r3/remap-patch.py`,
+  `layer-final-base.txt`) makes the same pairs at its steps 183 and 169 and solves 620, 621, 615, 616: the three made
+  when the body joined go lowest top first. With 2.7.3's order forced on those pairs (the same patch, a test only)
+  frame 103 comes to the reference: v 3.676 2.731 61.215 against 3.683 2.747 61.217 (the layer 3.571 2.820 61.050),
+  the spin equal to the printed digits, and the first parting over 0.01 moves from frame 104 to 119. The gas frame's
+  creep stays negative (-0.0368 against the reference's +0.0287) and the course's furthest stays 90.6.
+- What a shadow of 2.7.3's broad phase would follow (the hooked reference, `dw/r3/dwbp-{dw,hb}-ref{,n}.txt`, counts
+  per step of the primary scene; `cntsum.py`). Darkwalker (server): 2,434 boxes and 2,717 pairs (2,431 records) from
+  the first step, then 0.03 pairs made and 0.02 let go a step (peaks 6 and 2; 27 of 822 steps change anything).
+  Hellbender (client): 2,564 boxes rising to 2,604, 3,310 pairs to 3,651, 2,605 records to 2,722; 1.51 made and 1.05
+  let go a step (peaks 248 and 44). The walker's order needs six moving boxes in the BSP's and a terrain component's
+  records before it came; the Hellbender's needs its two records off the free list in that order: 2716 freed in the
+  step it joined and 2647, free since before step 161. The nudged references (the
+  followed vehicle's start 0.1 further) keep every record and both orders.
