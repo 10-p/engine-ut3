@@ -13,7 +13,6 @@ B1    calls   rublaw.*                     85  as rub, by height, length, fricti
 B1    calls   contacts.*                  any  the contact points PhysX 3.4's generators make on height fields, meshes and hulls: other points, other numbers of them
 B13   calls   report.*                    146  what a contact reports while the bodies of B1 to B3 move otherwise
 B3    calls   stack.*                     339  ten and fifty boxes set down, dropped, jointed, on terrain: how far they sink and how they settle
-B4    calls   reach.*                       5  a box driven a third of a unit into the ground in one step: on a plane it leaves with half the speed; let in from exactly on a height field and pushed out, the speed it is left (B4's depen)
 B4    calls   depen.*                    3086  a body made sunk: the speed and spin left after it is pushed out on a height field and a mesh, past its own height, as the spin fades
 B5    calls   sleep.pair.fresh.awake        4  a box made into one that is about to sleep: how fast the lower one is let go
 
@@ -22,8 +21,6 @@ B5    calls   sleep.pair.fresh.awake        4  a box made into one that is about
 # and the tire's steps of landing and holding.
 B6    calls   heavy.*                   20617  a heavy body down on the stops of six wheels: how they share its weight (the total is equal, the share free as in A4) and what each reports with its share
 B6    calls   wheel.*                     100  a wheel pushed in at one spring setting, a soft one on its stop: how it leaves and meets its stop
-B6    calls   stand.*                       2  wheels standing on slabs: their loads
-B6    calls   perch.*                      29  a car perched on a ledge: how its wheels share the load, and its speed while it settles
 B7    calls   tire.*                     2592  tires: a landing or a drop (the body's speed for a step or two), slopes; tracks turning on the spot hold and slip in turn where 2.7's settle (their reports)
 B9    calls   rock.*                      229  a standing car: its loads a few per cent off on steep and twisted ground, its reports' signs and sizes while it stands
 
@@ -36,10 +33,7 @@ B11   calls   hover.*                     218  a Manta-like body landing: sidewa
 # Stage 5: the vehicles in the game. The random numbers are now drawn as on Windows (appRand, appFrand); a car
 # standing on uneven static meshes rocks on the reference and rests on the layer (C4: on these courses both take
 # the same throttle branch). What the courses still show:
-C1    courses torlan-stealthbender       64.3  a car with clamped tires braked to a stand: a few degrees apart after the brake, the turn that follows carries it on
-C3    courses drive-nemesis               7.7  the Nemesis' heading at the end, 2 degrees
 C7    courses leviathan-viper            26.2  a Leviathan made into a factory's Viper: pushed out faster on the reference (B4), it rises higher, then rests 10 units higher on its springs where the layer's rests on its stops (B6)
-C9    courses cicada                    723.1  the Cicada lifting off from its hull and flown: the kick of roll as it lifts, then its flight
 C8    courses nightshade                512.5  the Nightshade onto the platforms
 C8    courses darkwalker                151.8  the Darkwalker onto the platforms
 
@@ -48,12 +42,10 @@ C8    courses darkwalker                151.8  the Darkwalker onto the platforms
 # reaches the surface); the hips come to lie within the reference's own spread, a limb not.
 D1    ragdoll body                       66.3  any body, the cloth chain and the limbs: up to 66 units (the reference from itself 30)
 
-# Stage 6: the rest of the world (E2 to E5: deaths, what destroyed vehicles leave, the props two levels place). The
+# Stage 6: the rest of the world (E2 to E4: deaths, what destroyed vehicles leave, the props two levels place). The
 # game gives both builds the same pushes (the record's I lines); what follows a push into the ground or a wall, a
 # landing and a tumble, is the solver's.
-E5    world   deaths.G*                   942.6  gibs thrown by a rocket's death: where they bounce to (the reference from itself up to 764)
 D2    world   deaths.hips                  58.0  ragdolls of a death standing, at a jump's top, by the player's own rocket: the hips up to 58 (the reference from itself 32)
-D2    world   deaths.body                 123.7  the same, any body: the head up to 124 (the reference from itself 54)
 E4    world   debris.T                    211.1  the Goliath's turret thrown off: equal in flight to its first landing (1.3), then the reference's rolls 200 units further
 E3    world   carbonfire.K[01]            787.4  three props hung beside each other and swung by the level's force: equal for 15 s, then two of them knock into each other otherwise
 E2    world   stranded.K[34]               86.0  life rings standing against a wall, blown off it by a rocket: the rebound off the wall (B2), 74 and 86 units
