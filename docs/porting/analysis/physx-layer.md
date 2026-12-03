@@ -21,8 +21,8 @@ by call, next section):
   friction times what holds the patch; patch friction is solved at the end of the position passes.
 - Sleep: a body sleeps when its energy stays below its threshold (2.7's strict comparison) for 0.4 s, damped as
   its counter runs out; a velocity given below the sleep speed neither wakes a body nor keeps it awake; a push
-  that is not to wake a sleeping body is dropped; a body that fell asleep in a frame takes none of the frame's
-  forces in its later steps.
+  given to a sleeping body without waking it, or a force given before it was put to sleep, waits for its first step
+  awake; a body that fell asleep in a frame takes none of the frame's forces in its later steps.
 - Interactions are counted per pair of actors (joints by 2.7's rule), which sets each body's sleep threshold.
 - Wheels: the stop, the suspension and the tire are rows of PhysX 3.4's solver, solved in its iterations before the
   contacts, the stops newest first, then the springs, then the tires (`NpWheelRows`); a wheel on the ground spins

@@ -404,6 +404,9 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   the 2.7.3 library): h g, then 1 - h d, then the largest speed, each stage from extended precision stored as a float;
   `probes/free-velocity` equal to the bit (80 of 360 lines before). physcall 427 differing cases to 423
   (`rock.aslant.more.tire` 34 to 0); the 18 cases further each traced there (the joints' rows, the precision floor).
+- A body keeps the pushes it is given asleep, and the forces given before it was put to sleep, for its first step
+  awake (`docs/porting/LOG.md`, "Pushes kept while a body sleeps", measured on the 2.7.3 library): the Darkwalker's
+  older course falls and lands as the reference does (it parted at frame 84, the wake); physcall prints the same.
 - Measured, not changed (`docs/porting/LOG.md`, "PhysX 2.7.3's arithmetic: float, double and extended"): the 2.7.3
   library computes in the x87's precision and stores floats; at double precision it prints what it prints at extended,
   at float precision 150 physcall cases leave the reference (all 88 ragdoll lines, `heavy.small.*`,

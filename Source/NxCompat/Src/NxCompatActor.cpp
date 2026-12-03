@@ -485,7 +485,7 @@ bool NxHeightFieldShape::getTriangle( NxTriangle& WorldTri, NxTriangle* EdgeTri,
 NpActor::NpActor( NpScene* InScene )
 :	Scene(InScene), Px(0), Dyn(0), Group(0), ActorFlags(0), BodyFlags(0), Name(0), Compartment(0)
 ,	SleepLinVel(-1.0f), SleepAngVel(-1.0f), SleepDamping(0.0f), bSleepWanted(false), bSeenAsleep(false)
-,	FrameForce(0.0f), FrameTorque(0.0f), FrameAccel(0.0f), FrameAngAccel(0.0f), bHasFrameForces(false)
+,	FrameForce(0.0f), FrameTorque(0.0f), FrameAccel(0.0f), FrameAngAccel(0.0f), AsleepLinVel(0.0f), AsleepAngVel(0.0f), bHasFrameForces(false), bFrameForcesTaken(false)
 ,	KinTarget(PxIdentity), bHasKinTarget(false)
 ,	Serial(InScene ? InScene->NumActorsMade : 0)
 {
@@ -1307,15 +1307,34 @@ NxVec3 NxActor::getLocalPointVelocity( const NxVec3& Point ) const
 
 // Forces. A force acts through the frame's steps; an impulse or a change of velocity acts once.
 
-/** PhysX 2.7 drops a push that is not to wake a sleeping body (PhysX 3.4 would wake it for a step) */
-static bool NpDropsPush( const NpActor* A, bool bWakeUp )
+static bool NpDropsPush( const NpActor* A )
 {
-	return !A->CanMove() || (!bWakeUp && A->Px->getScene() && A->Dyn->isSleeping());
+	return !A->CanMove();
+}
+
+/** PhysX 2.7 keeps an impulse given to a sleeping body without waking it, and adds it in the body's first step awake
+	(PhysX 3.4 would drop it): the change of speed and of turning, the latter from an angular impulse or as it is */
+static bool NpKeepsImpulse( NpActor* A, const PxVec3& LinVel, const PxVec3& AngImpulse, const PxVec3& AngVel, bool bWakeUp )
+{
+	if( bWakeUp || !A->Px->getScene() || !A->Dyn->isSleeping() )
+	{
+		return false;
+	}
+	const PxQuat R = A->Dyn->getGlobalPose().q * A->Dyn->getCMassLocalPose().q;
+	const PxVec3 Local = R.rotateInv( AngImpulse ), InvI = A->Dyn->getMassSpaceInvInertiaTensor();
+	A->AsleepLinVel += LinVel;
+	A->AsleepAngVel += R.rotate( PxVec3( Local.x * InvI.x, Local.y * InvI.y, Local.z * InvI.z ) ) + AngVel;
+	if( !A->bHasFrameForces )
+	{
+		A->bHasFrameForces = true;
+		A->Scene->ForceActors.push_back(A);
+	}
+	return true;
 }
 
 static void NpAddForce( NpActor* A, const PxVec3& Force, const PxVec3* WorldPos, NxForceMode Mode, bool bWakeUp )
 {
-	if( NpDropsPush( A, bWakeUp ) )
+	if( NpDropsPush( A ) )
 	{
 		return;
 	}
@@ -1324,6 +1343,15 @@ static void NpAddForce( NpActor* A, const PxVec3& Force, const PxVec3* WorldPos,
 	{
 		const PxVec3 Com = A->Dyn->getGlobalPose().transform( A->Dyn->getCMassLocalPose().p );
 		Torque = (*WorldPos - Com).cross(Force);
+	}
+	if( Mode != NX_FORCE && Mode != NX_ACCELERATION )
+	{
+		// (a change of speed is the impulse of the body's mass)
+		const PxReal Mass = Mode == NX_IMPULSE || Mode == NX_SMOOTH_IMPULSE ? 1.0f : A->Dyn->getMass();
+		if( NpKeepsImpulse( A, Force * (A->Dyn->getInvMass() * Mass), Torque * Mass, PxVec3(0.0f), bWakeUp ) )
+		{
+			return;
+		}
 	}
 	switch( Mode )
 	{
@@ -1406,9 +1434,17 @@ void NxActor::addLocalForceAtLocalPos( const NxVec3& Force, const NxVec3& Pos, N
 
 static void NpAddTorque( NpActor* A, const PxVec3& Torque, NxForceMode Mode, bool bWakeUp )
 {
-	if( NpDropsPush( A, bWakeUp ) )
+	if( NpDropsPush( A ) )
 	{
 		return;
+	}
+	if( Mode != NX_FORCE && Mode != NX_ACCELERATION )
+	{
+		const bool bImpulse = Mode == NX_IMPULSE || Mode == NX_SMOOTH_IMPULSE;
+		if( NpKeepsImpulse( A, PxVec3(0.0f), bImpulse ? Torque : PxVec3(0.0f), bImpulse ? PxVec3(0.0f) : Torque, bWakeUp ) )
+		{
+			return;
+		}
 	}
 	switch( Mode )
 	{

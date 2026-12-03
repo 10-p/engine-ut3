@@ -1042,7 +1042,6 @@ void NpScene::SleepWanted()
 			if( Actor->CanMove() && Actor->Px->getScene() )
 			{
 				Actor->Dyn->putToSleep();
-				Actor->FrameForce = Actor->FrameTorque = Actor->FrameAccel = Actor->FrameAngAccel = PxVec3(0.0f);
 			}
 		}
 	}
@@ -1181,10 +1180,18 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	for( size_t i=0; i<ForceActors.size(); i++ )
 	{
 		// (a body that fell asleep in an earlier step of the frame takes none of the frame's forces in the steps
-		// left: PhysX 2.7 steps no sleeping body, and PhysX 3.4 would wake it for any force given)
+		// left: PhysX 2.7 steps no sleeping body, and PhysX 3.4 would wake it for any force given; a body asleep
+		// keeps them, and the impulses it was given asleep, for its first step awake)
 		NpActor* Actor = ForceActors[i];
 		if( Actor->CanMove() && !Actor->Dyn->isSleeping() )
 		{
+			Actor->bFrameForcesTaken = true;
+			if( !Actor->AsleepLinVel.isZero() || !Actor->AsleepAngVel.isZero() )
+			{
+				Actor->Dyn->setLinearVelocity( Actor->Dyn->getLinearVelocity() + Actor->AsleepLinVel, false );
+				Actor->Dyn->setAngularVelocity( Actor->Dyn->getAngularVelocity() + Actor->AsleepAngVel, false );
+				Actor->AsleepLinVel = Actor->AsleepAngVel = PxVec3(0.0f);
+			}
 			if( !Actor->FrameForce.isZero() )
 			{
 				Actor->Dyn->addForce( Actor->FrameForce, PxForceMode::eFORCE, false );
@@ -1314,13 +1321,21 @@ bool NxScene::fetchResults( NxSimulationStatus Status, bool bBlock, NxU32* Error
 			NpActor* Actor = Np(S->Actors[i]);
 			Actor->bSeenAsleep = Actor->Dyn && Actor->Dyn->isSleeping();
 		}
+		// (a body asleep through the frame keeps its pushes)
+		size_t Kept = 0;
 		for( size_t i=0; i<S->ForceActors.size(); i++ )
 		{
 			NpActor* Actor = S->ForceActors[i];
+			if( Actor->CanMove() && !Actor->bFrameForcesTaken )
+			{
+				S->ForceActors[Kept++] = Actor;
+				continue;
+			}
 			Actor->FrameForce = Actor->FrameTorque = Actor->FrameAccel = Actor->FrameAngAccel = PxVec3(0.0f);
-			Actor->bHasFrameForces = false;
+			Actor->AsleepLinVel = Actor->AsleepAngVel = PxVec3(0.0f);
+			Actor->bHasFrameForces = Actor->bFrameForcesTaken = false;
 		}
-		S->ForceActors.clear();
+		S->ForceActors.resize(Kept);
 		for( size_t i=0; i<S->KinActors.size(); i++ )
 		{
 			S->KinActors[i]->bHasKinTarget = false;

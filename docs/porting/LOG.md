@@ -4343,3 +4343,25 @@ is allowed), `rock.aslant.more`, `rock.twisted.more.tire`, `rock.downhill.tire`,
 (The values against the 2.7.3 library for Linux, printed to the bit.) Natively the whole of physcall takes
 10.64/10.82/10.67 s against 10.89/10.86/10.76, on the page 13.99/14.04/14.07 s against 14.15/14.07/14.21; the page
 prints what the native build prints.
+
+## Pushes kept while a body sleeps
+
+The Darkwalker's older course (vCTF-Sandstorm's factory) parted from the reference at frame 84, long before its
+landing: the walker, put to sleep in the air at frame 57, is woken at 84 and falls, by 0.9 of gravity on 2.7.3 and by
+all of it on the layer (the custom gravity's lift of a tenth of its weight missing for one frame), and lands 1.2 units
+lower and 3.8 units a second faster; from there its standing on the hover wheel differed. A log of the layer's calls
+for the walker (scratch only): at frame 57 the engine gives the lift (`AddForceNoWake`, the walker seen awake) and then
+puts the body to sleep; at 84 it wakes it, and the lift is not given in that frame (seen asleep).
+
+Measured on the 2.7.3 library (`tools/dev/physcall/probes/wake-pushes`): a body keeps every push it is given until its
+first step awake. A force, a torque, an acceleration or a force at a point given to a sleeping body without waking it,
+or given before the body was put to sleep, acts in the first step after the body wakes, however many frames later;
+three such forces in three sleeping frames act together. An impulse or a change of speed given to a sleeping body
+without waking it is added in that step too; one given to an awake body changes its speed at once and is gone with
+it when the body is put to sleep. The layer dropped all of these (a push not to wake a sleeping body was taken as
+lost, and `putToSleep` cleared the frame's forces).
+
+The layer now keeps them (`NpActor::AsleepLinVel`, `AsleepAngVel`; the frame's forces of a body asleep through the
+frame stay for its first frame awake). The probe is equal in all its 72 lines (13 of its 18 variants differed). physcall prints the same
+in every case. The Darkwalker's course now falls and lands as the reference does: equal to the printed digit from
+frame 84 to the landing at 93.
