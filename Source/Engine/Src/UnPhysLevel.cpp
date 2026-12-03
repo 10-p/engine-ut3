@@ -650,7 +650,7 @@ FKCachedConvexData* ULevel::FindPhysStaticMeshCachedData(UStaticMesh* InMesh, co
 {
 	// If we are intentionally not using precooked data, or its out of date, dont use it.
 #if WITH_NOVODEX
-	if( !bUsePrecookedPhysData || CachedPhysSMDataVersion != GCurrentCachedPhysDataVersion )
+	if( !bUsePrecookedPhysData || !CachedHullDataUsable(CachedPhysSMDataVersion) )
 #endif // WITH_NOVODEX
 	{
 		return NULL;
@@ -1539,6 +1539,19 @@ static void DoPhysXRegistryHack(void);
 	BYTE GCurrentEpicPhysDataVersion = 15;
 	// This value will auto-update as the SDK changes
 	INT	GCurrentCachedPhysDataVersion = (GCurrentPhysXVersion | GCurrentEpicPhysDataVersion);
+
+/** Whether cooked hulls of this version are used as they are: the current version's, and over PhysX 3.4 also PhysX
+	2.7.3's (the retail game's packages), which the layer reads as the retail game does. */
+UBOOL CachedHullDataUsable( INT Version )
+{
+#if UT3_WITH_PHYSX3
+	if( Version == (NX_PHYSICS_SDK_VERSION_27 | GCurrentEpicPhysDataVersion) )
+	{
+		return TRUE;
+	}
+#endif
+	return Version == GCurrentCachedPhysDataVersion;
+}
 #endif // WITH_NOVODEX
 
 

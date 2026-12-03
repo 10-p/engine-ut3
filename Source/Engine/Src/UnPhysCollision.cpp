@@ -822,7 +822,9 @@ NxActorDesc* FKAggregateGeom::InstanceNovodexGeom(const FVector& uScale3D, FKCac
 		NxConvexMesh* ConvexMesh = NxCreateQLConvexMesh(Buffer);
 #else
 		NxConvexMesh* ConvexMesh = GNovodexSDK->createConvexMesh(Buffer);
-		// Data cooked for NxQuickLoad (the retail game's packages) cannot be read without it: cook the elements again.
+#endif
+		// Cached data the library cannot read (the reference build has no NxQuickLoad for the retail packages'): cook
+		// the elements again.
 		if( !ConvexMesh && i == 0 && UseCacheData == InCacheData )
 		{
 			MakeCachedConvexDataForAggGeom(&TempCacheData, ConvexElems, uScale3D, debugName);
@@ -831,7 +833,6 @@ NxActorDesc* FKAggregateGeom::InstanceNovodexGeom(const FVector& uScale3D, FKCac
 			i = -1;
 			continue;
 		}
-#endif
 #if SHOW_PHYS_INIT_COSTS
 		TotalConvexGeomCount++;
 #endif

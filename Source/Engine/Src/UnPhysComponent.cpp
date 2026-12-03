@@ -3855,7 +3855,7 @@ FKCachedConvexData* UStaticMeshComponent::GetCachedPhysConvexData(const FVector&
 		URB_BodySetup* BS = StaticMesh->BodySetup;
 		if( bUsePrecookedPhysData && 
 			BS && 
-			BS->PreCachedPhysDataVersion == GCurrentCachedPhysDataVersion &&
+			CachedHullDataUsable(BS->PreCachedPhysDataVersion) &&
 			BS->PreCachedPhysScale.Num() == BS->PreCachedPhysData.Num() )
 		{
 			for(INT i=0; i<BS->PreCachedPhysScale.Num(); i++)
@@ -4246,7 +4246,7 @@ void UBrushComponent::InitComponentRBPhys(UBOOL bFixed)
 	{
 		// If we don't have cooked data, cook now and warn.
 		if( CachedPhysBrushData.CachedConvexElements.Num() == 0 || 
-			CachedPhysBrushDataVersion != GCurrentCachedPhysDataVersion ||
+			!CachedHullDataUsable(CachedPhysBrushDataVersion) ||
 			!bUsePrecookedPhysData)
 		{
 			debugf( TEXT("No Cached Brush Physics Data Found Or Out Of Date (%s) (Owner: %s) - Cooking Now."), *Brush->GetName(), *Owner->GetName() );

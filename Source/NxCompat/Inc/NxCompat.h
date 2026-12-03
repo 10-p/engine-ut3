@@ -21,9 +21,11 @@
 #include <math.h>
 #include <float.h>
 
-// The version cooked physics data in packages is stamped with: no package has this one, so the engine cooks
-// its collision data again when it loads (PhysX 2.7's cooked formats are not PhysX 3.4's).
-#define NX_PHYSICS_SDK_VERSION	0x03040000
+// The version the engine stamps on physics data the layer cooks: no package has this one. The retail game's
+// packages carry PhysX 2.7.3's, whose hulls the layer reads as they are; their other cooked data the engine cooks
+// again when it loads.
+#define NX_PHYSICS_SDK_VERSION		0x03040000
+#define NX_PHYSICS_SDK_VERSION_27	0x02070300
 
 #ifndef NX_DISABLE_FLUIDS
 #define NX_DISABLE_FLUIDS 1

@@ -686,6 +686,13 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   (`depen.box.0.1.iter4`, `.0.4.iter1`), the patch's keep test (`rublaw.box.short`), a capsule's normal on a field,
   the stack's first report and the floating ragdoll's six differing lines (its first step traced record by record)
   join it.
+- Hulls from the packages as the retail game reads them (`docs/porting/LOG.md`, "The hulls from the packages, as the
+  retail game reads them"): NxQuickLoad's calls in the layer and PhysX 2.7.3's cooked hull read as it is.
+  vCTF-Sandstorm's 1,721 hulls equal to retail's to the bit (0 before; 148 as sets). physcall the same to the byte.
+  Courses: the three open ones unchanged (their first partings are not the hulls); the older Cicada 92.2 to 112.7 and
+  the older Manta 27.1 to 50.6 now fail, deaths.G0 43.0 to 125.9 fails (each traced in LOG.md: a strike through PhysX
+  3.4's hull contacts on a hull the layer cooked, or a parting before the hulls matter); `stranded.K3` and `.K4` equal
+  (E2 struck), carbonfire.K1 785.2 to 632.3.
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

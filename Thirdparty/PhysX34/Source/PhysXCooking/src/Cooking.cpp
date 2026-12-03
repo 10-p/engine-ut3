@@ -393,6 +393,19 @@ PxConvexMesh* Cooking::createConvexMesh(const PxConvexMeshDesc& desc_, PxPhysics
 }
 
 //////////////////////////////////////////////////////////////////////////
+// engine-ut3: a hull as PhysX 2.7's cooker left it, cooked as it is (PxConvexHull27.h)
+
+bool physx::PxCookConvexHull27(const PxCooking& cooking, const PxConvexHull27& hull, PxOutputStream& stream)
+{
+	PX_FPU_GUARD;
+	const PxCookingParams& params = cooking.getParams();
+	ConvexMeshBuilder meshBuilder(params.buildGPUData);
+	if(!meshBuilder.buildAsCooked27(hull, params.gaussMapLimit))
+		return false;
+	return meshBuilder.save(stream, cooking.platformMismatch());
+}
+
+//////////////////////////////////////////////////////////////////////////
 
 bool Cooking::validateConvexMesh(const PxConvexMeshDesc& desc) const
 {

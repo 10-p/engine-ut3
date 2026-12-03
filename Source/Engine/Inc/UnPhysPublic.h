@@ -79,6 +79,7 @@ extern INT	GCurrentPhysXVersion;
 extern BYTE	CurrentEpicPhysDataVersion;
 // This value will auto-update as the SDK changes
 extern INT	GCurrentCachedPhysDataVersion;
+UBOOL CachedHullDataUsable( INT Version );
 #endif
 
 /** Enum indicating different type of objects for rigid-body collision purposes. */

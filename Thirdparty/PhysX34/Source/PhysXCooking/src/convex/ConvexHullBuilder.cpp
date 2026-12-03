@@ -66,7 +66,8 @@ ConvexHullBuilder::ConvexHullBuilder(Gu::ConvexHullData* hull, const bool buildG
 	mEdgeData16					(NULL),
 	mEdges						(NULL),
 	mHull						(hull),
-	mBuildGRBData				(buildGRBData)
+	mBuildGRBData				(buildGRBData),
+	mKeepVerticesOffThreePolygons	(false)
 {
 }
 
@@ -507,6 +508,18 @@ bool ConvexHullBuilder::calculateVertexMapTable(PxU32 nbPolygons, bool userPolyg
 	{
 		if(vertexMarker[i] != 3)
 			noPlaneShift = true;
+	}
+
+	// engine-ut3: such a vertex takes the polygons it is on, its last one again in the slots left (none: the first
+	// polygon); only the newer contact generation (PCM) reads them
+	if (noPlaneShift && mKeepVerticesOffThreePolygons)
+	{
+		for (PxU32 i = 0; i < mHull->mNbHullVertices; ++i)
+		{
+			for (PxU32 k = vertexMarker[i]; k < 3; ++k)
+				mHullDataFacesByVertices8[i * 3 + k] = k ? mHullDataFacesByVertices8[i * 3 + k - 1] : PxU8(0);
+		}
+		return true;
 	}
 
 	if (noPlaneShift)

@@ -48,4 +48,3 @@ D1    ragdoll body                       66.3  any body, the cloth chain and the
 D2    world   deaths.hips                  58.0  ragdolls of a death standing, at a jump's top, by the player's own rocket: the hips up to 58 (the reference from itself 32)
 E4    world   debris.T                    211.1  the Goliath's turret thrown off: equal in flight to its first landing (1.3), then the reference's rolls 200 units further
 E3    world   carbonfire.K[01]            787.4  three props hung beside each other and swung by the level's force: equal for 15 s, then two of them knock into each other otherwise
-E2    world   stranded.K[34]               86.0  life rings standing against a wall, blown off it by a rocket: the rebound off the wall (B2), 74 and 86 units

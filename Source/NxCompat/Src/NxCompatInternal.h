@@ -124,7 +124,8 @@ class NpConvexMesh : public NxConvexMesh
 public:
 	PxConvexMesh*		Px;
 	NxU32				RefCount;
-	/** the hull's vertices and its faces as triangles, made when first asked for */
+	/** the hull's vertices and its faces as triangles, made when first asked for (the triangles of a hull PhysX 2.7
+		cooked are its own, kept when it is read) */
 	std::vector<NxVec3>	Verts;
 	std::vector<NxI32>	Tris;
 	bool				bHaveArrays;

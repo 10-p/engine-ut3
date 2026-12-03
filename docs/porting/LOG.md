@@ -6717,3 +6717,69 @@ at float precision, its first difference at rounding (step 18, -0.194261581 agai
   normal into the field as the field's record builds it, then turned to the report's side.
 - physcall 179 to 142 of 2,450 differing cases; the floating ragdoll's first step stays equal record by record
   through its nine passes (2.1e-5 at most) with the island's one list.
+
+## The hulls from the packages, as the retail game reads them
+
+- The retail game is built with NxQuickLoad (`USE_QUICKLOAD_CONVEX`, the engine's default): a hull a package holds is
+  three dwords for NxQuickLoad's allocator and then a hull as `NxCookConvexMesh` writes it, handed to the SDK's
+  `createConvexMesh` behind the three dwords. The layer now has the same calls (`NxQuickLoad.h`; its allocator passes
+  every block on, its cooker writes the three dwords as 0) and its `createConvexMesh` reads PhysX 2.7.3's cooked hull
+  besides its own.
+- The 2.7.3 hull, as libPhysXCore.so's loader reads it (cooked hulls of the library for Linux traced write by write
+  against it): after "NXS" and the byte order, a "CVXM" chunk of version 3, a dword of flags and two chunks, "CLHL"
+  and "CVHL" (version 5). Six counts (vertices, triangles, edges, polygons, ring entries, edge-polygon entries), the
+  vertices, the triangles (each polygon a fan from its first vertex), a word that says the normals are floats, a
+  normal per vertex and the hull's centre, then the polygons, 36 bytes each: the vertex count, where its ring and its
+  edges start (as addresses, against two base addresses stored further on), its plane and its extent along the normal.
+  Then the rings, each ring step's edge, the two base addresses, the edges as vertex pairs (sorted), their normals,
+  flags, polygon counts and offsets, the two polygons of each edge, a "VALE" chunk (each vertex's neighbours over the
+  triangles), the triangles' collision tree (its size first), the geometric epsilon, a bounding sphere, the bounds,
+  the mass at unit density (or -1), then the inertia about the hull's origin and the centre of mass, and for a hull of
+  more than 32 vertices a support map ("SUPM", "GAUS"). Index lists are bytes, words or dwords by their largest index,
+  written first.
+- Taken as they are into the PhysX 3.4 mesh: the vertices, the polygons (planes and rings, in their order: PhysX 3.4's
+  own builder would move the largest polygon first), the bounds, the mass, inertia and centre (both libraries keep
+  the inertia about the origin); the layer's read-back gives 2.7.3's triangles. Made by PhysX 3.4 from those: the
+  edges and the polygons of each, each polygon's lowest vertex, the polygons of each vertex, the support map and its
+  neighbour lists of a large hull, the inner sphere and box (`ConvexMeshBuilder::buildAsCooked27`). 3.4's rule for
+  edges gives 2.7.3's stored edges and edge polygons for every hull of vCTF-Sandstorm.
+- One of vCTF-Sandstorm's hulls (`S_NEC_Lights_SM_Walllight02` at scale 5) has a vertex on no polygon and two on an
+  edge (on two polygons); PhysX 3.4's builder refused it ("does not have vertex-to-face info"), so the engine cooked
+  it again. It is kept now: such a vertex takes the polygons it is on (only the newer contact generation reads them).
+  Its first triangle is the only one of the map's 1,721 hulls that is not its polygon's fan: (0, 16, 1) where the fan
+  is (0, 1, 16), three points on one line.
+- The engine takes data of 2.7.3's version as current for hulls (`CachedHullDataUsable`: the brush volumes, the
+  level's static-mesh hulls, a body setup's), as the retail game does; data the layer cooks keep its own version, so
+  a package saved by this build's editor is cooked again by the retail game. The engine cooks an element again when
+  the library cannot read its cached data, with NxQuickLoad as without it.
+- Measured on vCTF-Sandstorm (the three open courses' map: 1,294 sets, 1,721 hulls), against the retail hulls as the
+  reference build reads them (`createConvexMesh` of 2.7.3 for Windows behind the three dwords): before, no hull equal
+  in vertex order and 148 as sets (volumes 91 of 812, static meshes 57 of 909, the largest 6.31 apart in the
+  library's units); now all
+  1,721 read from the package and equal to the bit in order. The package's bytes read by the layer and by the 2.7.3
+  library for Linux (scratch probe `hullread`): vertices, triangles, polygon rings and planes, mass, inertia and
+  centre the same for all 1,721; the bounds come back from PhysX 3.4's centre and extents (53 to the bit, the rest
+  within 6e-5). A body of density 1 of each hull: the same mass; its centre within 3e-5 and its principal moments
+  within 1e-6 relative for most, up to 1.3 % for volumes far from their origin (the layer moves the inertia to the
+  centre in float, 2.7.3 in x87 extended precision: BlockingVolume_47, its centre 261 of the library's units up,
+  9.625 against 9.75).
+- The whole certificate against 385e9ffb (the same records as the integration's, reproduced to the byte): physcall over
+  the layer the same to the byte (75,148 lines: its cases cook from points); calls 142 of 2,450 differing as before.
+  The three open courses do not move: the Darkwalker 245.9 (its record the same to 0.01 until frame 312, its first
+  parting at 240 unchanged), drive-hellbender 90.6 (the same record), leviathan-viper 41.2 (the same until frame 40,
+  after its parting at 29). Thirteen records change: the life rings of `stranded` become equal (K3 37.7 to 0.2, K4
+  50.2 to 24.9: E2 covers nothing and goes), carbonfire.K1 785.2 to 632.3, nightshade 70.8 to 70.3, debris.T 94.2 to
+  92.1, carbonfire.K2 2.9 to 2.8. Away:
+  - the older Cicada 92.2 to 112.7 (fails): its first strike on a structure at 11.18 s (z 1378) leaves it closer to
+    the reference than before (its speed off by 0.004, 0.185, 0.023 against 0.021, 0.331, 0.038); left alone it falls
+    onto the structure again at 12.88 s from 0.20 off (0.33 before) and bounces at vx 159 where the reference does 231
+    (231.7 before). The Cicada's own shapes are boxes, balls and capsules (no vehicle has a hull: a run that makes
+    all seventeen cooks none); on the structure's hull, now 2.7.3's, the layer makes their contacts with PhysX 3.4's
+    generators but for a capsule's (B1, `contacts.*`).
+  - the older Manta 27.1 to 50.6 (fails): its first parting, the landing on the platform at frames 169 to 174 (vz
+    -200.4 against -205.2), is the same on both to 0.002; the head leaves the base at frame 175, 2.08 off.
+  - deaths.G0 43.0 to 125.9 (fails), G1 94.5 to 94.9, G3 745.1 to 746.2: the gibs leave the dying body 21 units a
+    second off the reference's on both (G0: -199.7 against -220.7), the same on both until their first bounce, 11.6
+    units off.
+  - carbonfire.K0 616.5 to 630.0 (E3, within 787.4): from the level's first push at frame 42 its speed differs from
+    the base's in the sixth digit (on the level's hulls); it parts at frame 664 on both.
