@@ -492,6 +492,25 @@ void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 		NpCornersOnly( Pairs[i] );
 		NpOrderContacts( Pairs[i] );
 	}
+	// (PhysX 2.7 makes contacts only where two shapes touch: a pair touches by its contacts at or inside touching)
+	for( PxU32 i=0; i<Count; i++ )
+	{
+		const PxContactModifyPair& Pair = Pairs[i];
+		const NpShape* S0 = (const NpShape*)Pair.shape[0]->userData;
+		const NpShape* S1 = (const NpShape*)Pair.shape[1]->userData;
+		if( !S0 || !S1 || S0->Actor == S1->Actor )
+		{
+			continue;
+		}
+		for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+		{
+			if( Pair.contacts.getSeparation(c) <= 0.0f )
+			{
+				TouchNow.push_back( S0->Actor->Serial < S1->Actor->Serial ? std::make_pair( S0->Actor, S1->Actor ) : std::make_pair( S1->Actor, S0->Actor ) );
+				break;
+			}
+		}
+	}
 	// What the hull of a body with wheels touches, or of a body wheels' rows move, for those rows in the next step.
 	for( PxU32 i=0; i<Count; i++ )
 	{
@@ -1251,6 +1270,44 @@ void NpScene::CheckFinite( const char* Stage )
 	}
 }
 
+static bool NpTouchBefore( const std::pair<NpActor*,NpActor*>& A, const std::pair<NpActor*,NpActor*>& B )
+{
+	return A.first->Serial != B.first->Serial ? A.first->Serial < B.first->Serial : A.second->Serial < B.second->Serial;
+}
+
+/** A body that stops touching another is given a full time to sleep, or woken with it. */
+static void NpWakeForLostTouch( NpActor* Actor )
+{
+	if( Actor->CanMove() && ( Actor->Dyn->isSleeping() || Actor->Dyn->getWakeCounter() < 0.4f ) )
+	{
+		Actor->Dyn->setWakeCounter( 0.4f );
+	}
+}
+
+void NpScene::WakeOnLostTouch()
+{
+	std::sort( TouchNow.begin(), TouchNow.end(), NpTouchBefore );
+	TouchNow.erase( std::unique( TouchNow.begin(), TouchNow.end() ), TouchNow.end() );
+	for( size_t i=0; i<TouchBefore.size(); i++ )
+	{
+		if( std::binary_search( TouchNow.begin(), TouchNow.end(), TouchBefore[i], NpTouchBefore ) )
+		{
+			continue;
+		}
+		// (two bodies that fell asleep have no contacts made: their pair is not lost)
+		NpActor* A = TouchBefore[i].first;
+		NpActor* B = TouchBefore[i].second;
+		const bool bAwake = (A->CanMove() && !A->Dyn->isSleeping()) || (B->CanMove() && !B->Dyn->isSleeping());
+		if( bAwake )
+		{
+			NpWakeForLostTouch( A );
+			NpWakeForLostTouch( B );
+		}
+	}
+	TouchBefore.swap( TouchNow );
+	TouchNow.clear();
+}
+
 void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 {
 	const double StepStart = NpNow();
@@ -1452,6 +1509,7 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	Mark = NpNow();
 	Px->simulate(Dt);
 	Px->fetchResults(true);
+	WakeOnLostTouch();
 	if( GNpTimingOn ) { const double Now = NpNow(); GNpTiming.Solver += Now - Mark; Mark = Now; }
 	ClothsAfterStep();
 	SleepDamp(Dt);

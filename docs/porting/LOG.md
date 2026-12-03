@@ -4268,3 +4268,18 @@ counted apart, with the part of the library still missing each is traced to).
   have several shapes now solve those shapes' pairs in 2.7.3's order; their lines move both ways
   (`ragdoll.pushed.mesh` falls asleep at step 270 where no 2.7.3 run does: the waking below), and each parts from
   2.7.3 where it did (`ragdoll.fall.LeftHand` at step 5): the ragdoll's own laws.
+- A pair of actors that stops touching wakes its bodies. The kick's disc (`kick.disc.*`) sleeps after 56 steps on
+  2.7.3 and 25 on the layer, though both move alike to four digits all the while: its cooked hull numbers its
+  vertices as 2.7.3's does (the earlier note on its rings came from a disc made with other sines), and 2.7.3's sleep
+  is its energy test, as the layer's. Its body's sleep update read from the core library and traced under gdb
+  (`probes/sleep-disc`): the counter is set back to 0.4 s, never lowered, by the code that handles a pair of actors
+  losing its last touching pair (a body and a still actor: the body; two bodies: both) and again when that pair is
+  let go. The disc rocks off the wall at steps 7, 21 and 33, 2.7.3 makes no contact there and the counter starts
+  again each time; the layer makes contacts out to its contact offset, so its pair never stopped touching. 2.7.3
+  makes contacts only where shapes touch (`probes/gap-touch`: a box, hull, ball or capsule 0.0005 above a plane,
+  box, hull or height field has none on 2.7.3; the layer's within 0.002). After each step the layer now finds the
+  pairs of actors that touched (a contact at or inside touching) the step before and not in this one, and gives
+  their bodies 0.4 s again, waking a sleeping one; two bodies that fell asleep together have no lost pair. 614
+  differ: the disc settles in 56 steps, as on 2.7.3, at the same place; `kick.disc.e0.hard` 474 to 473; nothing
+  further outside the ragdolls (`ragdoll.pushed.mesh` sleeps no more, 500 to 17; the others move both ways and part
+  where they did).

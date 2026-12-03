@@ -596,6 +596,13 @@ public:
 	/** puts to sleep the bodies whose putToSleep waited for the frame's steps */
 	void SleepWanted();
 	/**
+	 * PhysX 2.7 wakes the bodies of two actors that stop touching, with a full time to sleep (0.4 s), PhysX 3.4 only
+	 * where a body loses its last contact with a still one: the pairs of actors that touch (a contact at or inside
+	 * touching) this step and the step before, and the waking after each step
+	 */
+	std::vector<std::pair<NpActor*,NpActor*> > TouchNow, TouchBefore;
+	void WakeOnLostTouch();
+	/**
 	 * NXCOMPAT_NANCHECK in the environment: after each part of a step, the first moving body with a number that is
 	 * not finite (its place, its velocities, the frame's forces on it) is reported once, with the part's name.
 	 */
