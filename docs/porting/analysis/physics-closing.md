@@ -390,6 +390,10 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   29.6 to 1.1; the Scorpion on the plain 27.2 to 82.3 (within 2 %), `stranded.K4` 85.9 to 86.1 (E2's 86.0); the
   Hellbender's short course stays 89.5 (its hull's strike at its landing, frame 103). C1's Scorpion line covers nothing:
   struck.
+- A body's wheels are gone over kind of shape by kind of shape their rays meet, then in the order they were made
+  (`docs/porting/LOG.md`, "The order PhysX 2.7 goes over a body's wheels in", read in the 2.7.3 library). physcall
+  434 differing cases to 428: the six `perch.high*` lines and `stand.left.slab.loads` equal; `perch.mid.front.load`
+  0 to 2 (a plane's pair below a ray's end, not read yet).
 - A clamped tire holds its patch as the other tire does (`docs/porting/LOG.md`, "The clamped tire holds its patch",
   read in the 2.7.3 library): its rows ask 0.7 of the patch's offset back in a step, within the bound. The clamped
   probe is equal within 1.2e-4 where it was 0.008 apart; physcall 460 differing cases to 445 (B9's lines 35 to 25,

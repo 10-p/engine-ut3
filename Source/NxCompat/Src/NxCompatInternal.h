@@ -359,6 +359,8 @@ public:
 	PxReal				StopPast, StopImpulse;
 	/** the ray met something in this step (not a contact made once more) */
 	bool				bHitNow;
+	/** the first rank of the kinds of shape the wheel's ray meets in this step (TakeContacts) */
+	PxU32				MeetKind;
 	/**
 	 * PhysX 2.7's row objects of the wheel, as the scene's count of rows made when each was made (0: none): the
 	 * spring, the stop, the tire across and along (NpWheelRowsBuild).

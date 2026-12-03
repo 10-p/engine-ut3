@@ -20,7 +20,7 @@
 
 static PxVec3 NpStepGain( NpActor* Actor, const PxVec3& Point, PxReal Dt );
 NpWheelShape::NpWheelShape( NpActor* InActor, const NxWheelShapeDesc& InDesc )
-:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), Reach(0), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), bLastHit(false), bLingering(false), LastShape(0), LastDistance(0.0f), LastLoad(0.0f), LastAxleSpeed(0.0f), LastTravel(0.0f), bStop(false), bStopResponds(false), StopPast(0.0f), StopImpulse(0.0f), bHitNow(false), Owner(0), bOwnerMet(false), RowShape(0), RowImpulse(0.0f), RowLoad(0.0f), bTire(false), bTireSlides(false), bTireLocked(false), bTireClamped(false), TireOffset(0.0f), TirePlaceShape(0), bTirePlaceNew(false), LastOffset(0.0f), bLastSlides(false)
+:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), Reach(0), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), bLastHit(false), bLingering(false), LastShape(0), LastDistance(0.0f), LastLoad(0.0f), LastAxleSpeed(0.0f), LastTravel(0.0f), bStop(false), bStopResponds(false), StopPast(0.0f), StopImpulse(0.0f), bHitNow(false), MeetKind(0), Owner(0), bOwnerMet(false), RowShape(0), RowImpulse(0.0f), RowLoad(0.0f), bTire(false), bTireSlides(false), bTireLocked(false), bTireClamped(false), TireOffset(0.0f), TirePlaceShape(0), bTirePlaceNew(false), LastOffset(0.0f), bLastSlides(false)
 {
 	RowMade[0] = RowMade[1] = RowMade[2] = RowMade[3] = 0;
 	userData = InDesc.userData;
@@ -454,6 +454,7 @@ PxU32 NpWheelShape::TakeContacts( const PxRaycastHit* Touches, PxU32 NumTouches,
 		}
 	}
 	std::sort( Takes, Takes + NumTakes, []( const FTake& A, const FTake& B ) { return A.Kind != B.Kind ? A.Kind < B.Kind : A.Begun < B.Begun; } );
+	MeetKind = NumTakes ? Takes[0].Kind : 0;
 	PxReal Best = PX_MAX_F32;
 	PxU32 Taken = Takes[0].Index;
 	bTirePlaceNew = false;
@@ -1076,13 +1077,21 @@ void NpWheelRowsBuild( NpScene* Scene, NxReal Dt )
 	// radius (dropped once it is not). So a body's stops come before its springs as they came down, and a wheel that
 	// stands anew puts every wheel's spring and stop before the tires again, each wheel's stop before its spring, the
 	// wheel made last first (physcall steep, perch).
+	// (the wheels whose ray meets something kind by kind of the shapes it meets, a wheel with the first kind it meets
+	// in the kinds' order of TakeContacts, and within a kind in the order the wheels were made: PhysX 2.7 goes over its
+	// wheels' pairs so; physcall perch, steep)
+	std::vector<NpWheelShape*> Meeting;
 	for( size_t i=0; i<Wheels.size(); i++ )
 	{
-		NpWheelShape* W = Wheels[i];
-		if( !W->bHitNow )
+		if( Wheels[i]->bHitNow )
 		{
-			continue;
+			Meeting.push_back( Wheels[i] );
 		}
+	}
+	std::stable_sort( Meeting.begin(), Meeting.end(), []( const NpWheelShape* A, const NpWheelShape* B ) { return A->MeetKind < B->MeetKind; } );
+	for( size_t i=0; i<Meeting.size(); i++ )
+	{
+		NpWheelShape* W = Meeting[i];
 		if( !W->RowMade[0] )
 		{
 			for( size_t j=0; j<W->Actor->Wheels.size(); j++ )
@@ -1098,13 +1107,9 @@ void NpWheelRowsBuild( NpScene* Scene, NxReal Dt )
 			Made = (bClamped || Stiffness[t] != 0.0f) ? (Made ? Made : ++Scene->WheelRowsMade) : 0;
 		}
 	}
-	for( size_t i=0; i<Wheels.size(); i++ )
+	for( size_t i=0; i<Meeting.size(); i++ )
 	{
-		NpWheelShape* W = Wheels[i];
-		if( !W->bHitNow )
-		{
-			continue;
-		}
+		NpWheelShape* W = Meeting[i];
 		W->RowMade[0] = W->Desc.suspensionTravel > 0.0f ? (W->RowMade[0] ? W->RowMade[0] : ++Scene->WheelRowsMade) : 0;
 		W->RowMade[1] = W->bStop ? (W->RowMade[1] ? W->RowMade[1] : ++Scene->WheelRowsMade) : 0;
 	}

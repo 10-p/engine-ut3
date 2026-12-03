@@ -4198,3 +4198,24 @@ itself at the hips (10.9). Further: the Scorpion on the plain 27.2 to 82.3 (with
 the swung props `carbonfire.K0` 825 to 900 and `K1` 931 to 715 (both past E3's 787 before). The Hellbender's short
 course stays 89.5: it parts at its landing, frame 103, where the hull strikes the ground (the wheels' loads are equal
 to four digits the frame before); the Stealthbender on the plain stays 82.9, its hull's strike at frame 103 too.
+
+## The order PhysX 2.7 goes over a body's wheels in
+
+Read in the 2.7.3 library for Linux (the order of the calls of the wheel's pass, 0x11a02a, under gdb on `perch`,
+`steep`, `rock`): the library does not go over the wheels whose ray meets something in the order they were made, but
+kind of shape by kind of shape, in the kinds' order of "A wheel's contacts, shape by shape", a wheel coming with the
+first kind its ray meets, and within a kind in the order the wheels were made. A car whose front wheels stand on a
+ledge higher than their reach to the ground below (`perch.high`, a box) and whose rear wheels then come down on the
+ground (a plane, whose first pair with a wheel began later) has its front wheels gone over first: when the rear wheels
+stand anew and make every spring of the body again ("A body's wheel rows, newest first"), the rear springs are made
+last and solved first. Wheels on two kinds where each ray meets the first kind too (`steep`: the ground under a slab;
+`rock.twisted`: the plane under the slab) and wheels that land one by one on one kind (`rock.askew`: steps 1, 2, 4
+and 7) are gone over in the order they were made.
+
+The layer goes over them so (`NpWheelRowsBuild`, the first kind of `TakeContacts`). physcall against the Windows
+library: 434 differing cases to 428; equal: `perch.high.front.load`, `.axis.front.load`, `.stiff.front.load`,
+`.axis.speed`, `.stiff.speed`, `perch.higher.front.load` (their landing step equal to the last digit printed),
+`stand.left.slab.loads`. Further: `perch.mid.front.load` 0 to 2 times what is allowed: there the ledge is 0.2 high,
+the front wheels' rays end 0.07 above the ground below it, and the library still goes over the rear wheels first,
+as if the front wheels met the ground's kind too; how far below a ray's end the library counts a wheel's pair with a
+plane is not read yet.
