@@ -691,6 +691,10 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   `probes/wake-touch`): the Leviathan the engine makes asleep onto an awake Viper loads its wheels in its first step
   as on the reference. `leviathan-viper` 41.2 to 2.5 (pass); C7 struck. physcall prints the same; `debris.W` 2.5 to
   0.9, `debris.T` 94.2 to 101.3 (within E4, from a first parting now nearer).
+- The contact modification callback only for the pairs that ask for it, as 2.7.3 calls it (`docs/porting/LOG.md`,
+  "Contact modification only for the pairs that ask for it", `probes/modify-flags`): the layer had called the game's
+  terrain callback for every pair (10,026 calls on `drive-hellbender`), which kept and changed nothing there.
+  physcall, the courses, the ragdoll and the world as they were.
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

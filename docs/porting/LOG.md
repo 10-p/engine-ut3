@@ -6752,3 +6752,23 @@ and touched by the wreck's other debris, now wakes in its first step as on the r
 frame 500 is nearer (0.06 units against 0.12; 3.3 against 3.8 at frame 556); its landing at frames 556 to 559 parts
 on both trees (9.3 and 11.5 units there) and the roll after it, E4's own difference, then carries it further. Every
 other course, the ragdoll and the world as they were.
+
+## Contact modification only for the pairs that ask for it
+
+`probes/modify-flags` (a box resting on a static box, a plane or a height field and a second box on it; one way of
+asking for contact modification at a time; the callback counting its calls by the shapes' kinds and, in the 'drop'
+variants, discarding every point): on 2.7.3, for Windows and for Linux alike, `onContactConstraint` is called for a
+pair when either actor has `NX_AF_CONTACT_MODIFICATION`, or the actor pair's flags or the flags of the actors' two
+groups (set in either order) have `NX_NOTIFY_CONTACT_MODIFICATION`, and for no other pair: a group pair with only the
+notify flags (the engine's `UNX_GROUP_NOTIFYCOLLIDE` pairs) has no call, and none comes while the bodies sleep. A
+height field's pair is called as any other, the field given first; a point the callback discards is gone (the
+dropped boxes fall through). The layer called the callback for every pair with contacts once one was set: 24 calls in
+three steps where 2.7.3 has none.
+
+The game sets one (`FNxModifyContact`: a terrain contact whose other shape's bounds lie wholly under the triangle's
+lowest corner is dropped), asked for by the terrains that let bodies under them (`bAllowRigidBodyUnderneath`, group
+`UNX_GROUP_MODIFYCONTACT`); the courses' terrains do not. On `drive-hellbender` the layer called it 10,026 times for
+pairs 2.7.3 does not call it for (a box on the field 8,910, on a mesh 692, on a hull 364, a ball on the field 60;
+frames 1 to 372) and on `leviathan-viper` 2,958 times; it kept every point and changed none. The layer now calls it
+only for the pairs that ask (`NpScene::onContactModify`). physcall prints the same lines (no case sets a callback
+without asking); the courses, the ragdoll and the world are as they were.

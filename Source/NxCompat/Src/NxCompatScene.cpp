@@ -687,7 +687,10 @@ void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 		PxContactModifyPair& Pair = Pairs[i];
 		const NpShape* ShapeA = (const NpShape*)Pair.shape[0]->userData;
 		const NpShape* ShapeB = (const NpShape*)Pair.shape[1]->userData;
-		if( !ShapeA || !ShapeB )
+		// (PhysX 2.7 calls it for a pair whose actor, actor pair or actor groups ask for it, and for no other:
+		// probes/modify-flags)
+		if( !ShapeA || !ShapeB || !(((ShapeA->Actor->ActorFlags | ShapeB->Actor->ActorFlags) & NX_AF_CONTACT_MODIFICATION)
+			|| (PairFlags( ShapeA->Actor, ShapeB->Actor ) & NX_NOTIFY_CONTACT_MODIFICATION)) )
 		{
 			continue;
 		}

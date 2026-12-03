@@ -28,6 +28,8 @@ by call, next section):
   awake; a body that fell asleep in a frame takes none of the frame's forces in its later steps; a sleeping body that
   an awake one touches is in the whole step it wakes in, its wheels and kept pushes included.
 - Interactions are counted per pair of actors (joints by 2.7's rule), which sets each body's sleep threshold.
+- The contact modification callback is called for a pair whose actor, actor pair or actor groups ask for it
+  (`NX_AF_CONTACT_MODIFICATION`, `NX_NOTIFY_CONTACT_MODIFICATION`), for no other (`probes/modify-flags`).
 - A pair of actors that stops touching (no contact at or inside touching, where it had one the step before) gives its
   bodies 0.4 s to sleep again, waking a sleeping one.
 - An island's pairs are solved newest first (pairs made in the same step: the shape made last first), those of one
