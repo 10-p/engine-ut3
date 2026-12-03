@@ -4487,3 +4487,28 @@ first recorded frame is still 1.2 apart); the box faces on top of it 34.1 and 23
 with each (`cloth.dropped` 63 to 33), the flags go one way or the other: their edges, like the 11 by 11 sheet's, are
 not solved in 2.7.3's order (above), so any change reshuffles where they swing. Each law moves a flag away, so the
 three are out of the layer until the order is read; the damping stays.
+
+## The certificate after the soft rows' pass, and what is left of three of its parts
+
+On 0de09fd0 against the reference records (the wheels part's fresh ones where it made them): calls 122 motion
+cases, 1 report, 100 five times off and 325 recorded on 2,427 cases (cc49049d: 122, 1, 100, 330; b9a65ccf: 308, 4,
+268, 486); physcall against the Windows library 448 differ (449), the page printing the native build's 74,996 lines.
+Courses: the Cicada 709.7 (724.1, back under its bound of 723.1), the older Manta 88.6 (87.9); past their bounds the
+Stealthbender's two courses (23.3 and 86.6, parting at 3.74 s by 0.01 and 3.78 s by a unit, the wheels) and the
+Darkwalker (248.9). Ragdoll: hips 17.2, any body 58.0, parting in the first frame at 4.11 s. World: the gib G3 1,255.9
+past its bound (parting at its spawn, 31.20 s), the flags 32.5 (blue, past the bound of 25) and 20.1.
+
+- `tow.wall.inside`: in the step its board's motion first parts (83, pushed out of the box it is pulled into), PhysX
+  3.4's rows traced pass by pass against 2.7.3's (read under gdb): the cable's soft row gives the same change to the
+  last digit in each pass, the box's contact 3.6e-4 more in its first; what follows is the contacts' depenetration.
+  The board's sleep is 2.7.3's law (the motion velocities summed while the counter is under 0.2, the strict test
+  against (1 + interactions) x 0.005, the counter reset to 0.2 x min(E / threshold, 2) + h x interactions; it gives
+  2.7.3's every reset on 2.7.3's own motion), so the sleep follows the motion.
+- The Darkwalker: its course parts at 3.08 s, in its first frame awake: 2.7.3 falls at 0.9 g in it, the layer at 1 g
+  (-34.311 and -38.123 units a second); after the landing it rests 0.004 off and the drive grows that from 8.25 s. The
+  game's sleep calls on the walker traced on both builds (`PhysTest` N lines: `AddForceNoWake`, `WakeRigidBody`,
+  `PutRigidBodyToSleep`, `RigidBodyIsAwake`) are the same frame for frame: the stay-light force (CustomGravityScaling,
+  a tenth of gravity up) is skipped in the frame the timer wakes it on both, and was last added in the frame after the
+  script's push, to a body put to sleep in the same frame. 2.7.3 behaves as if that force were kept until the next
+  wake; a probe that makes the same calls on the library (`sleep-walker.cpp` in the scratch, Linux and the retail
+  Windows DLLs, with and without a thread of its own, the walker's mass, a joint and a wheel) does not keep it. Open.
