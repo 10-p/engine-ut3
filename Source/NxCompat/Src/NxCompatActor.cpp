@@ -10,7 +10,7 @@
 
 NpShape::NpShape( NpActor* InActor, NxShapeType InType )
 :	Actor(InActor), Px(0), Type(InType), Group(0), Flags(0), Material(0), CCD(0), SkinWidth(-1.0f), Name(0)
-,	Convex(0), TriMesh(0), HeightField(0)
+,	Convex(0), TriMesh(0), HeightField(0), PlaneNormal(0.0f)
 {
 	LocalPose.id();
 }
@@ -214,6 +214,7 @@ static NpShape* NpCreateShape( NpActor* Actor, const NxShapeDesc& Desc )
 			const NxPlaneShapeDesc& Plane = static_cast<const NxPlaneShapeDesc&>(Desc);
 			NxVec3 n = Plane.normal;
 			n.normalize();
+			Shape->PlaneNormal = N2P(n);
 			Px = PxRigidActorExt::createExclusiveShape( *Actor->Px, PxPlaneGeometry(), &Material, 1, PxFlags );
 			Local = PxTransformFromPlaneEquation( PxPlane( N2P(n), -Plane.d ) );
 			break;

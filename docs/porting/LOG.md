@@ -4461,3 +4461,24 @@ frame 102 for 107 before, is that creep). The Scorpion 21.6 to 22.4, on WAR-Torl
 Hellbender 71.0 to 71.2 and the Paladin 5.5 to 5.7, the older Manta 109.5 to 112.5 and Nightshade 373.1 to 376.8 and
 the debris' tank 116.5 to 116.7: each from a first parting the law leaves in place (frames 103, 103, 103, 102, 71, 66,
 559).
+
+## A plane's normal as it was given
+
+PhysX 3.4 keeps a plane as a turn of its x axis onto the normal (`PxTransformFromPlaneEquation`), and what it reports
+of a plane, a ray's hit among it, is that turn's x axis again: for the walker probe's plane sloped 0.001 the hit's
+normal came out with 1.2e-7 across, where PhysX 2.7 keeps the normal it was given and reports that. With the wheel's
+axle exact (the frame above), the tire's direction across the wheel took that 1.2e-7 and the falling body's speed of
+6 a second gave the tire a sideways slip the library never has. A wheel that stands on a plane now takes the plane's
+normal as it was given, made a unit (`NpShape::PlaneNormal`). The walker probe then has no sideways speed or turn at
+all, as on the library (its x speed and its y and z turn exactly 0 in every step); it parts at step 3, open: the
+lengthwise tire pull is equal (0.041239), the body's turn about x 2.08e-5 against 1.33e-4.
+
+physcall against the Windows library: 423 differing cases to 420. Equal now: `hover.rest.slide.turn.wheel2` (5 times
+what is allowed), `rock.aslant.more.tire` (34, from the frame's law above), `rock.aslant.more`; nearer:
+`rock.twisted.tire` 145 to 53, `rock.braked.gently.tire` 3 to 1, `.damped.tire` 2 to 1, `rock.downhill.tire` 2 to 1,
+`heavy.small.*` 6 to 5. Further, each traced: `tire.drop.free.wheel` 1 to 2 and `tire.side.fast.wheel` 1 to 2, cases the
+library itself moves with one part at float precision (4 parts each), their first difference at rounding (step 18,
+-0.194261581 against -0.19426167; step 1, a sideways speed of 8.7e-8 against 4.4e-8 on a column a hundred thousand
+times larger); `wheelon.ghost.dominating` and `.light` 97 and 96 to 103, from the parting at step 16 that stays where
+it was (the light body's height -0.1329 against -0.1193, as before: the wheels on a body with no other colliding shape,
+open). The game makes no plane shapes: its courses do not move.

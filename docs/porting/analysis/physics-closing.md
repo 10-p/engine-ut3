@@ -417,6 +417,9 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   frame in the world", read in the 2.7.3 library and fitted to the bit on its records). physcall: `rock.aslant.tire`
   79 to 2, `tire.big.roll.wheel`, `tire.brake.to.stop.wheel`, `tire.drop.forward.wheel`, `tire.side.strong.wheel`,
   `rock.aslant` equal; the cars on sloped planes part more until the next law, the rest traced there.
+- A wheel on a plane takes the plane's normal as it was given (`docs/porting/LOG.md`, "A plane's normal as it was
+  given"): physcall 423 differing cases to 420 (`hover.rest.slide.turn.wheel2`, `rock.aslant.more.tire`,
+  `rock.aslant.more` equal); `probes/walker-slope` has no sideways speed or turn, as the library.
 - Measured, not changed (`docs/porting/LOG.md`, "PhysX 2.7.3's arithmetic: float, double and extended"): the 2.7.3
   library computes in the x87's precision and stores floats; at double precision it prints what it prints at extended,
   at float precision 150 physcall cases leave the reference (all 88 ragdoll lines, `heavy.small.*`,

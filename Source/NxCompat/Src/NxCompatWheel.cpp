@@ -624,7 +624,8 @@ void NpWheelShape::Step( NxReal Dt )
 	NpActor* HitActor = HitShape->Actor;
 	const PxReal HitDistance = PxMax( Hit.distance - Hair, 0.0f );
 	const PxVec3 Point = Hit.position;
-	PxVec3 Normal = Hit.normal;
+	// (a plane's normal is the one it was given, as PhysX 2.7 keeps it)
+	PxVec3 Normal = HitShape->Type == NX_SHAPE_PLANE ? HitActor->Px->getGlobalPose().rotate( HitShape->PlaneNormal ) : Hit.normal;
 	{
 		const PxTransform Frame = Body->getGlobalPose();
 		LastBodyPose = Frame;

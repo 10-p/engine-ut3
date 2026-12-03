@@ -170,6 +170,8 @@ public:
 	NpTriangleMesh*		TriMesh;
 	NpHeightField*		HeightField;
 	NxHeightFieldShapeDesc HFDesc;
+	/** a plane's normal as it was given, made a unit (PhysX 3.4 keeps a plane as a turn, whose x axis is a little off it) */
+	PxVec3				PlaneNormal;
 	/** the pose in the actor as PhysX 2 has it (for a capsule not the PhysX 3 shape's) */
 	NxMat34				LocalPose;
 
