@@ -600,6 +600,11 @@ void NpCloth::Step( NxReal Dt )
 	const PxReal Stretch = 1.0f - PxPow( 1.0f - PxClamp( Desc.stretchingStiffness, 0.0f, 1.0f ), 1.0f / Iterations );
 	const PxReal Bend = (Desc.flags & NX_CLF_BENDING) ? 1.0f - PxPow( 1.0f - PxClamp( Desc.bendingStiffness, 0.0f, 1.0f ), 1.0f / Iterations ) : 0.0f;
 	const std::vector<FNpClothEdge>& Edges = Mesh->Edges;
+	// (what collides is put out of the shapes once as the particles move, before the first iteration, and after each)
+	if( !(Desc.flags & NX_CLF_DISABLE_COLLISION) )
+	{
+		Collide( P, W );
+	}
 	for( PxU32 it=0; it<Iterations; it++ )
 	{
 		if( it > 0 && bAnyAttached )

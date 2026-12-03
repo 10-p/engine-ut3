@@ -4457,3 +4457,16 @@ the layer took, is neither (from 0.66 above a face's edge, moved 0.15 down: 2.7.
 nearer). physcall `cloth.dropped` 63 to 33 times what is allowed, `cloth.dropped.bending` 76 to 29. The same probe
 shows that a cloth finds the shapes it may touch from where it was at the end of the step before: a particle placed
 into a box is not pushed out in the next step; the layer does not have that.
+
+## Cloth: a collision pass before the first iteration
+
+Read on the library with a watch on one particle of the dropped sheet in the step it strikes the box
+(`tools/dev/physcall/probes/cloth-drop.cpp` under gdb): the particle is put out of the box right after it moves, before
+any edge, and again after each iteration's edges. The layer had no pass before the first iteration; it has one now.
+physcall `cloth.dropped` stays 33 times what is allowed, `cloth.dropped.bending` 29 to 26.
+Measured and not in the layer: with friction, a particle put out of a shape in the step keeps none of its speed into
+the shape and 1 - friction of its speed along it (`cloth-box.cpp` with friction 0.25 and 0.5, one and five iterations;
+without friction its speed is the step's move), where the layer slows the speed along the shape at the start of the
+next step. Equal on single particles, it moves `cloth.dropped` from 33 to 36 times what is allowed: the sheet still
+parts in the strike's step by a millimetre, the order in which a particle's edges and the box's pass come within an
+iteration differing (on 2.7.3 particle 29 meets the box after five of its six edges, on the layer after all six).
