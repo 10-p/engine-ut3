@@ -4822,3 +4822,51 @@ of the game is slower by more than its own spread; the game itself on the page w
   library's spread both times), its second step now made the way 2.7.3 makes it. Nothing else moved. 2.7.3 for Windows
   takes the hull's triangles in its triangle tree's order; no case needs that order now (the touched triangles' points
   coincide), so it is not emulated.
+
+## A plane's frame as 2.7.3 makes it
+
+- `rub.feet.pushed` (a body on two box feet, pushed along the ground below what its friction holds) parted at its second
+  pushed step: 2.7.3 rocks in a two-step cycle one step out of phase with the layer's. The phase is set by whether the
+  feet's patches keep the anchors they took when they first touched: 2.7.3 keeps a patch while each anchor's drift along
+  the normal stays under the two skins (0.05), and a body resting 0.05 deep sits on that edge. 2.7.3 lands the body
+  square to 1e-10 (its drift 0.0499999973 against the threshold 0.0500000007, kept for all 57 resting steps, renewed at
+  the second push); the layer landed it 2e-7 out of square, so one corner's drift reached 0.0500000790 at the eleventh
+  step and its anchors were renewed there. With the gravity nudged by a hundred- thousandth (`273n.txt`), 2.7.3 itself
+  lands out of square and gives the layer's cycle.
+- The tilt came from the plane. PhysX 3.4 turns the plane's x axis onto its normal with a quaternion of 0.70710677
+  parts, whose rows are not exact: the layer's plane leaned 6e-8 about z, so a level box's corners at x = -0.5 and x =
+  0.5 stood a few ten-millionths apart in depth and the landing's normal rows wanted a tilt.
+- 2.7.3 makes a plane's pose itself (read from its core library: the plane shape's constructor 0xb0aec, the tangents
+  0x236408, the pose 0xaf2fc; under gdb, the plane-box generator 0x1f6aa4's plane argument, `probes/plane-pose`):
+  - the frame's first axis is the normal made unit in long arithmetic; for a normal exactly along an axis (bit for bit,
+    either sign) the second and third axes are the next two axes, the normal's sign on the second (+y: z, x; -z: -x, y),
+    else the tangent rule: (0, -nz, ny) when nz is above 1/sqrt 2 in size, else (-ny, nx, 0), each over the root of its
+    two squares, the third the normal crossed with it, both then made unit;
+  - the frame (rows: normal, second, third) becomes a quaternion by 2.7's matrix conversion (the diagonal's sum with the
+    normal's x still in long arithmetic; otherwise its largest element), and the frame's turn is its conjugate;
+  - the point is d times the normal as given.
+  A plane along an axis is turned exactly: +y is (0.5, 0.5, 0.5, 0.5). The layer's rule in doubles gives 2.7.3's
+  quaternion bit for bit for all 19 normals of the probe (axes, sloped, nearly level, unnormalised).
+- physcall on this branch: 573 to 575 (`rub.feet.pushed`, `depen.box.0.2.iter8`, `.iter16`, `depen.box.0.4.iter4` equal;
+  `depen.box.0.2.iter2` 14 to 3 times what is allowed, five wheel lines nearer). On the integration tree
+  (`int/ut3-physics` with the frame, 2,441 cases): 179 to 173; equal there as well `report.wall.event`, `.patch` and
+  `.force` (100, 100 and 2 times), `depen.box.0.06.iter4`, `depen.box.0.2.iter1`, `rock.twisted`,
+  `rock.braked.damped.tire`, `heavy.parked.*`, `skid.clamped.four.wheels.wheel`; `rock.twisted.tire` 51 to 13.
+- Further, each with its first parting: on this branch `report.stack.force` 12 to 20 (step 20 to 19),
+  `report.wall.patch` and `.force` 2 to 3 (steps 25 and 26 as before), `depen.box.0.06.iter8` and `.iter16` 0 to 2 and
+  `depen.box.0.1.iter4` 0 to 8 (step 3: a square face's two sides tie and the corners' last bits pick the anchors'
+  diagonal; for `.0.1.iter4` the walk's second side squares to 0.999999950 on 2.7.3's corners and 1.000000071 on the
+  layer's, against 0.999999985 for the first; 2.7.3's patch builder at 24 bits moves it), `pair.debris.debris` 0 to 1
+  (step 230, the debris pair's impact at step 75 off by 0.004), `skid.clamped.rough.pair` 0 to 1 (step 0: the wheels'
+  loads of the wheels part, equal on the integration tree), `wheelon.ghost.dominating` 103 to 104 (step 15 as before),
+  `reach.plane.ball.out2` 0 to 104 (step 1: a ball 0.002 above the plane, now found inside the layer's contact distance,
+  where 2.7.3 makes no contact at a gap). On the integration tree: `depen.box.0.1.iter4` (as above),
+  `depen.box.0.2.iter4` 2 to 4 and `report.slide.force` 1 to 2 (steps 2 and 8 as before, both on the floor list), the
+  wheel and car lines `tire.locked.slow.wheel` 0 to 1 (step 8, 0.032 against 0.029, the Linux library 0.030),
+  `tire.drop.free.wheel` 2 to 3, `bump.vehicle` 0 to 1 (step 140), `pair.car.car` 1 to 2 (step 100 as before),
+  `pair.car.car.aside` 6 to 51 (step 115 to 70), `skid.belly.clamped.rough.held` 0 to 2 (step 15 as before),
+  `rock.braked.tire`, `.upright.tire` 1 to 2 and `.downhill.tire` 1 to 4 (steps 15 and 25 to 10 and 20),
+  `wheelon.equal.light` 3 to 50 and `wheelon.ghost.*` 96/97 to 103 (steps 105 and 15 as before), `pair.debris.debris` 0
+  to 1, `reach.plane.ball.out2` (as above). The wheel lines are each moved by 2.7.3's own runs at 24 bits (its whole
+  step, dynamics, driver or wheel code; the precision lists), but for `wheelon.*`, which miss the wheels' rule for a
+  body with no other colliding shape.

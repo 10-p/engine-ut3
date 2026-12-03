@@ -128,6 +128,8 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     Then (LOG "A ball on a mesh: PhysX 2.7's own generator"): 575 to 573 (`contacts.ball.mesh.*` equal).
     Then (LOG "A capsule on a hull: 2.7's point-triangle distance, its contacts made afresh"): 573, the capsule's
     second step on a hull made as 2.7.3 makes it (no longer from the contact cache).
+    Then (LOG "A plane's frame as 2.7.3 makes it"): 573 to 575 (`rub.feet.pushed`, `depen.box.0.2.iter8` and
+    `.iter16` equal); on the integration tree 179 to 173 (`report.wall.*` equal).
   - B5, under way. Laws measured and made: PhysX 2.7's sleep is PhysX 3.4's own counter (0.4 s; below 0.2 s the
     step's velocities are summed and their energy per mass tested against the threshold, times one and the
     body's interactions; a test passed resets the counter by the energy's share) with these differences, now in

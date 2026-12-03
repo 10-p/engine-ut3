@@ -101,6 +101,109 @@ void NpShape::ApplyFlags()
 	}
 }
 
+/** PhysX 2.7's second and third axes for a normal not along an axis, each made unit (doubles stand in for its x87). */
+static void NpPlaneTangents27( const NxVec3& N, PxVec3& T1, PxVec3& T2 )
+{
+	const double nx = N.x, ny = N.y, nz = N.z;
+	if( ::fabs( nz ) > 0.7071067811865476 )
+	{
+		const double a = ny * ny + nz * nz, k = 1.0 / ::sqrt( a ), nyk = ny * k;
+		T1 = PxVec3( 0.0f, (PxReal)( -nz * k ), (PxReal)nyk );
+		T2 = PxVec3( (PxReal)( k * (double)(PxReal)a ), (PxReal)( -nx * nyk ), (PxReal)( nx * (double)T1.y ) );
+	}
+	else
+	{
+		const double a = nx * nx + ny * ny, k = 1.0 / ::sqrt( a );
+		T1 = PxVec3( (PxReal)( -ny * k ), (PxReal)( nx * k ), 0.0f );
+		T2 = PxVec3( (PxReal)( -nz * (double)T1.y ), (PxReal)( nz * (double)T1.x ), (PxReal)( (double)(PxReal)a * k ) );
+	}
+	PxVec3* const Axes[2] = { &T1, &T2 };
+	for( int i=0; i<2; i++ )
+	{
+		PxVec3& T = *Axes[i];
+		const double Length = ::sqrt( ( (double)T.x * T.x + (double)T.y * T.y ) + (double)T.z * T.z );
+		if( Length != 0.0 )
+		{
+			const double Inv = 1.0 / Length;
+			T = PxVec3( (PxReal)( T.x * Inv ), (PxReal)( T.y * Inv ), (PxReal)( T.z * Inv ) );
+		}
+	}
+}
+
+/**
+ * A plane's pose as PhysX 2.7 makes it: the frame's first axis is the normal made unit, the second and third the next
+ * two axes for a normal along an axis (the normal's sign on the second), else its tangent rule's; the frame becomes a
+ * quaternion by 2.7's matrix conversion, and the plane's point is d times the normal as given. A plane along an axis
+ * is then turned exactly (PhysX 3.4's quarter turn is not: its normal leans by 6e-8).
+ */
+static PxTransform NpPlanePose27( const NxVec3& N, NxReal D )
+{
+	PxU32 Bits[3];
+	::memcpy( Bits, &N.x, sizeof(Bits) );
+	const PxU32 ax = Bits[0] & 0x7fffffff, ay = Bits[1] & 0x7fffffff, az = Bits[2] & 0x7fffffff;
+	PxVec3 T1, T2;
+	if( ax == 0x3f800000 && ay == 0 && az == 0 )
+	{
+		T1 = PxVec3( 0.0f, N.x < 0.0f ? -1.0f : 1.0f, 0.0f );
+		T2 = PxVec3( 0.0f, 0.0f, 1.0f );
+	}
+	else if( ax == 0 && ay == 0x3f800000 && az == 0 )
+	{
+		T1 = PxVec3( 0.0f, 0.0f, N.y < 0.0f ? -1.0f : 1.0f );
+		T2 = PxVec3( 1.0f, 0.0f, 0.0f );
+	}
+	else if( ax == 0 && ay == 0 && az == 0x3f800000 )
+	{
+		T1 = PxVec3( N.z < 0.0f ? -1.0f : 1.0f, 0.0f, 0.0f );
+		T2 = PxVec3( 0.0f, 1.0f, 0.0f );
+	}
+	else
+	{
+		NpPlaneTangents27( N, T1, T2 );
+	}
+	double Unit[3] = { N.x, N.y, N.z };
+	const double Length = ::sqrt( ( Unit[0] * Unit[0] + Unit[1] * Unit[1] ) + Unit[2] * Unit[2] );
+	if( Length != 0.0 )
+	{
+		const double Inv = 1.0 / Length;
+		Unit[0] *= Inv; Unit[1] *= Inv; Unit[2] *= Inv;
+	}
+	// (the frame's rows; the first axis's x stays in long arithmetic where 2.7 sums the diagonal)
+	const double R[3][3] = { { (PxReal)Unit[0], (PxReal)Unit[1], (PxReal)Unit[2] }, { T1.x, T1.y, T1.z }, { T2.x, T2.y, T2.z } };
+	const double Trace = ( Unit[0] + R[1][1] ) + R[2][2];
+	double q[4];
+	if( Trace >= 0.0 )
+	{
+		const double S = ::sqrt( Trace + 1.0 ), s = 0.5 / S;
+		q[3] = 0.5 * S; q[0] = ( R[2][1] - R[1][2] ) * s; q[1] = ( R[0][2] - R[2][0] ) * s; q[2] = ( R[1][0] - R[0][1] ) * s;
+	}
+	else
+	{
+		int i = R[1][1] > Unit[0] ? 1 : 0;
+		if( R[2][2] > R[i][i] )
+		{
+			i = 2;
+		}
+		if( i == 0 )
+		{
+			const double S = ::sqrt( ( Unit[0] - ( R[1][1] + R[2][2] ) ) + 1.0 ), s = 0.5 / S;
+			q[0] = 0.5 * S; q[1] = ( R[0][1] + R[1][0] ) * s; q[2] = ( R[2][0] + R[0][2] ) * s; q[3] = ( R[2][1] - R[1][2] ) * s;
+		}
+		else if( i == 1 )
+		{
+			const double S = ::sqrt( ( R[1][1] - ( Unit[0] + R[2][2] ) ) + 1.0 ), s = 0.5 / S;
+			q[1] = 0.5 * S; q[2] = ( R[1][2] + R[2][1] ) * s; q[0] = ( R[0][1] + R[1][0] ) * s; q[3] = ( R[0][2] - R[2][0] ) * s;
+		}
+		else
+		{
+			const double S = ::sqrt( ( R[2][2] - ( Unit[0] + R[1][1] ) ) + 1.0 ), s = 0.5 / S;
+			q[2] = 0.5 * S; q[0] = ( R[2][0] + R[0][2] ) * s; q[1] = ( R[1][2] + R[2][1] ) * s; q[3] = ( R[1][0] - R[0][1] ) * s;
+		}
+	}
+	// (the conversion gives the rows' turn; the frame's is its conjugate)
+	return PxTransform( PxVec3( D * N.x, D * N.y, D * N.z ), PxQuat( -(PxReal)q[0], -(PxReal)q[1], -(PxReal)q[2], (PxReal)q[3] ) );
+}
+
 static NpShape* NpCreateShape( NpActor* Actor, const NxShapeDesc& Desc )
 {
 	NpScene* S = Actor->Scene;
@@ -154,10 +257,8 @@ static NpShape* NpCreateShape( NpActor* Actor, const NxShapeDesc& Desc )
 		case NX_SHAPE_PLANE:
 		{
 			const NxPlaneShapeDesc& Plane = static_cast<const NxPlaneShapeDesc&>(Desc);
-			NxVec3 n = Plane.normal;
-			n.normalize();
 			Px = PxRigidActorExt::createExclusiveShape( *Actor->Px, PxPlaneGeometry(), &Material, 1, PxFlags );
-			Local = PxTransformFromPlaneEquation( PxPlane( N2P(n), -Plane.d ) );
+			Local = NpPlanePose27( Plane.normal, Plane.d );
 			break;
 		}
 		case NX_SHAPE_CONVEX:
