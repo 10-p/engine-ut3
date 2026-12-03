@@ -6764,3 +6764,54 @@ at float precision, its first difference at rounding (step 18, -0.194261581 agai
 - Not put in: no rule found that gives the game's order from what the layer knows. Seen, not traced (the wheels'
   part, the body equal there): the hover wheel's sideways report at frames 95 to 102 (-19.7861 on 2.7.3, +19.7861),
   its load at 111 and 166 (1541.8 against 1713.1) and 215 (0 against 2064.1).
+
+## The older Darkwalker on the platforms: the game's own list read from PhysXCore.dll (measured, open)
+
+- Read in the reference game itself (scratch `dw/dwlist-patch.py`, the windows-ref build only, never committed): the
+  call of retail `PhysXCore.dll`'s per-step pair walk is turned to a function of ours that calls the walk and then
+  reads the library's memory in its Windows layout (read by disassembly): the scene's list of pairs of actors (core
+  scene +0x514, count +0x578), each pair's shape pairs (+0x5c, 32 bytes each: the two shapes at +4 and +8, the contact
+  pair's handle at +0x18), and the body's list of contact pairs (body +0xb4, a ring through +4, a new pair joining at
+  the head). Handles become objects through the low-level context's own lookup. Steps are counted per scene as the
+  layer counts them (step 440 is frame 220).
+- At step 467 the walker's list, head first: 568's hulls with the rear box made at steps 460 and 458, then 569 with the
+  front box, 568 with the rear box, 568's three hulls with the front box (all made at 455), the volume, the terrain and
+  the level's box. Those with points in that step are 569, rear on 568, front on 568, front on 568: the order that,
+  taken on the layer, gives 2.7.3's frame 234. The rear box's pair with 568 is not new at 467 on either library: it
+  was made at 455, when the bounds first overlapped, and has its first points at 467.
+- The law of the walk: each step the library goes over its list of pairs of actors in order and, in each, over its
+  shape pairs (the moving actor's shapes outer); every contact pair made goes to the head of the body's list. Of pairs
+  made in one step, those of the pair of actors later in the list come first; within one pair of actors, the moving
+  actor's later shape first, then the other's later shape. The layer sorts pairs made in one step by the shapes'
+  creation serials alone, so the rear box (made after the front one) goes before 569: that is its
+  [rear on 568, 569, 568, 568].
+- Why 568's pair of actors is listed before 569's is not found. The game's own sweep and prune (its z endpoints read
+  from memory, encoded with the sign bit set) shows the walker's top pass 569's bottom (10.6949835) before 568's
+  (10.6949997) in step 450, as 2.7.3 does on a fresh scene. Yet the game lists the pair with 568 first, at 450 and
+  again at 455 (both appended in that step, nothing let go there). On fresh scenes (scratch probes
+  `bp-order3`..`bp-order6`: bottoms set to the bit, compound and single statics, the order they are made in, pairs made
+  and let go before, a rigid-body compartment as the game makes one, 3,000 more statics) 2.7.3 makes them lowest
+  first to one float step, equal heights by its handles. So the order comes from state the game's scene has and a
+  fresh one does not, between the sweep and the making of the pair; the layer cannot know it.
+- Not put in: the walk's grouping by pair of actors with the sweep's order (lowest first) gives the layer 568's pairs
+  first and 569's last, further from the game's frame 234 than the layer is now (as measured before: +0.336 against
+  -0.663, the layer's own -0.244).
+
+## Where the hulls on VCTF-Sandstorm come from, both builds and retail (measured)
+
+All three open courses (darkwalker, drive-hellbender, leviathan-viper) run on VCTF-Sandstorm; their hulls are the same
+1,721 (1,294 sets) in each. Every hull a build makes in `InstanceNovodexGeom` was printed (scratch `dw/dwhv-patch.py`).
+- The layer's 750 "cached" sets are the level's volumes (812 hulls of `BlockingVolume`, `ForcedDirVolume` and the
+  like). Their packages' data carry 2.7.3's version, so `UBrushComponent::InitComponentRBPhys` cooks them again from
+  the package's own brush hulls with the layer's cooker before instancing them; they count as cached because the
+  instancing is handed that data. They are what the layer's cooker makes now, to the bit. The other 544 sets (909
+  hulls, the static meshes) the layer cooks from the meshes' points. Both take the reference's points and scales.
+- Against the reference build's hulls (2.7.3's Windows cooker, same points): volumes 91 of 812 the same to the bit,
+  733 within 1e-5, 7 between 1e-4 and 1e-3, one 0.050 (`BlockingVolume_246` element 4, 10 points against 12);
+  static meshes 57 of 909 the same to the bit, 793 within 1e-5, 17 within 1e-3, 6 within 1e-2, 3 within 0.1, 6
+  within 1, 2 over 1 (`S_NEC_Walls_SM_CAWall_STRcut2` at two scales: 6.3 and 6.0, 11 points against 10).
+- Retail's own hulls: `NxCreateQLConvexMesh` (`Thirdparty/PhysX2/lib/win32/NxQuickLoad.lib`) reads three dwords (the
+  memory the mesh will take, for its allocator) and hands the rest of the stream to the SDK's `createConvexMesh`; its
+  cooker writes the same three dwords before `NxCookConvexMesh`'s stream. So a package's QuickLoad hull is a cooked
+  hull behind a 12-byte header. On VCTF-Sandstorm all 1,721 are byte for byte what `NxCooking.dll` cooks from the
+  engine's points: the reference build's hulls are retail's.
