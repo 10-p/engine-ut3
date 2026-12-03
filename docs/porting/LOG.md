@@ -4298,3 +4298,11 @@ counted apart, with the part of the library still missing each is traced to).
   newest pair stands (`Dy::DynamicsContext`, in place of keeping each pair of actors' places): 606 differ,
   `kick.box.e3`, `.e7`, `.e10`, `strike.ground.rough` and `.bouncy` equal, `kick.box.e0` 169 to 19,
   `report.wall.patch` 3 to 1 and `.force` 2 to 1; nothing further, the ragdolls unmoved.
+- A hull's points: the kicked disc, its settling now equal, still parted at the kick's first step (2.7.3 lets it
+  move freely: it rests against the wall a hair apart and has no contact there; the layer's contacts within its
+  contact offset held it) and at the strike (2.7.3's record is all sixteen corners of the disc's face pressed into
+  the wall, in the face's order, in runs of four; PhysX 3.4's polygon clipper kept four or five of them). A hull's
+  contacts apart are let go (`NpHullTouchOnly`; for pairs without a hull, letting them go took 23 to 40 cases further:
+  those generators' contacts at touching are not 2.7.3's to the last digit) and the clipper keeps every point
+  (`GuContactPolygonPolygon.cpp`, no reduction): 599 differ, `kick.disc.e0`, `.e0.hard`, `.e3.hard`, `.e7`,
+  `.e7.hard`, `.e10` and `.e10.hard` equal, `kick.disc.e3` 127 to 27; nothing further, the ragdolls unmoved.

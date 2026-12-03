@@ -484,6 +484,26 @@ static inline double NpNow()
 	return GNpTimingOn ? std::chrono::duration<double>( std::chrono::steady_clock::now().time_since_epoch() ).count() : 0.0;
 }
 
+/**
+ * PhysX 2.7 makes contacts only where two shapes touch (probes/gap-touch: none for shapes 0.0005 apart); PhysX 3.4 out
+ * to the pair's contact offset. A hull's contacts apart are let go (physcall kick: a disc resting against a wall with
+ * no contact there, kicked into it, passes the first step freely on 2.7.3).
+ */
+static void NpHullTouchOnly( PxContactModifyPair& Pair )
+{
+	if( Pair.shape[0]->getGeometryType() != PxGeometryType::eCONVEXMESH && Pair.shape[1]->getGeometryType() != PxGeometryType::eCONVEXMESH )
+	{
+		return;
+	}
+	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+	{
+		if( Pair.contacts.getSeparation(c) > 0.0f )
+		{
+			Pair.contacts.ignore(c);
+		}
+	}
+}
+
 void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 {
 	const double Start = NpNow();
@@ -493,6 +513,7 @@ void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 		NpFieldOverlapOnly( Pairs[i] );
 		NpCornersOnly( Pairs[i] );
 		NpOrderContacts( Pairs[i] );
+		NpHullTouchOnly( Pairs[i] );
 	}
 	// (PhysX 2.7 makes contacts only where two shapes touch: a pair touches by its contacts at or inside touching)
 	for( PxU32 i=0; i<Count; i++ )
