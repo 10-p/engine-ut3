@@ -5374,3 +5374,10 @@ from the normals the cloth writes), each part in the layer as its own commit.
   allowed, `.bending` 39 to 28; the flags in the game (`cloth.txt`, the particle furthest apart): blue 32.2 to 31.4
   units, red 19.6 to 19.9, further by 0.3 and still parting at frame 2 (the layer's flag keeps the pole for a substep
   2.7.3 leaves it out of, and holds its top row otherwise: the next two laws).
+- A particle held to a global position (the flag's top row): 2.7.3 moves it in the step as a free particle, by its
+  speed and the step's gravity, and the first iteration's edges see it there (`gdbjc` watch on particle 140: 3.097499
+  at the first edges, its free place; 3.135127, its hold, from the second); after the step its speed is how far it
+  moved ((hold - start) / dt: -0.266, 0, 1.381, where the layer gave 0). The layer put a held particle on its hold
+  before the first edges and gave it no speed; now as 2.7.3. The probe's flag, frames 2 and 4: mean 6.9e-4 to
+  1.4e-4 and 8.2e-4 to 1.9e-4; physcall's cloth cases as they were; the game's flags: blue 31.4 to 31.7, further by
+  0.3 (still parting at frame 2: the pole that the next law leaves out of a substep), red 19.9 to 19.8.

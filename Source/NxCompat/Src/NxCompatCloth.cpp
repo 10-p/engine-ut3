@@ -554,12 +554,12 @@ static PX_FORCE_INLINE void NpClothLength( std::vector<PxVec3>& P, const std::ve
 
 /**
  * PhysX 2.7's step of a cloth (docs/porting/LOG.md, "Cloth: the cooker's order read from its code"): every free
- * particle gets gravity, the external acceleration and what was pushed in the frame, and moves by its speed; the
- * contacts with the shapes are found; then, as many times as the iterations, the attached particles go where they
- * belong and each edge in the cooked order is made a share of the way to its length, and with NX_CLF_BENDING its two
- * opposite vertices to theirs, the share 1 - (1 - stiffness)^(1/iterations), and what collides is put out of the
- * shapes; the speed is the step's move, and with NX_CLF_DAMPING each edge in the same order brings its ends' speeds
- * together.
+ * particle, and every held one, gets gravity, the external acceleration and what was pushed in the frame, and moves by
+ * its speed; the contacts with the shapes are found; then, as many times as the iterations, each edge in the cooked
+ * order is made a share of the way to its length, and with NX_CLF_BENDING its two opposite vertices to theirs, the
+ * share 1 - (1 - stiffness)^(1/iterations), the held particles go where they belong, and what collides is put out of
+ * the shapes; the speed is the step's move, and with NX_CLF_DAMPING each edge in the same order brings its ends'
+ * speeds together.
  */
 void NpCloth::Step( NxReal Dt )
 {
@@ -596,9 +596,16 @@ void NpCloth::Step( NxReal Dt )
 			V[i] += (Accel + Pushes[i]) * Dt;
 			P[i] = X[i] + V[i] * Dt;
 		}
+		else if( Attached[i].Kind != FNpClothAttachment::None )
+		{
+			// (a held particle goes as a free one would until the first iteration's edges have seen it there; then
+			// onto its hold)
+			V[i] += (Accel + Pushes[i]) * Dt;
+			P[i] = X[i] + V[i] * Dt;
+		}
 		else
 		{
-			P[i] = Attached[i].Kind != FNpClothAttachment::None ? NpAttachedAt( Attached[i] ) : X[i];
+			P[i] = X[i];
 		}
 		Touch[i] = PxVec3(0.0f);
 	}
@@ -614,16 +621,6 @@ void NpCloth::Step( NxReal Dt )
 	}
 	for( PxU32 it=0; it<Iterations; it++ )
 	{
-		if( it > 0 && bAnyAttached )
-		{
-			for( PxU32 i=0; i<Num; i++ )
-			{
-				if( Attached[i].Kind != FNpClothAttachment::None )
-				{
-					P[i] = NpAttachedAt( Attached[i] );
-				}
-			}
-		}
 		for( size_t e=0; e<Edges.size(); e++ )
 		{
 			const FNpClothEdge& E = Edges[e];
@@ -631,6 +628,16 @@ void NpCloth::Step( NxReal Dt )
 			if( Bend > 0.0f && E.D >= 0 )
 			{
 				NpClothLength( P, W, (PxU32)E.C, (PxU32)E.D, E.BendRest, Bend );
+			}
+		}
+		if( bAnyAttached )
+		{
+			for( PxU32 i=0; i<Num; i++ )
+			{
+				if( Attached[i].Kind != FNpClothAttachment::None )
+				{
+					P[i] = NpAttachedAt( Attached[i] );
+				}
 			}
 		}
 		if( !(Desc.flags & NX_CLF_DISABLE_COLLISION) )
@@ -641,7 +648,8 @@ void NpCloth::Step( NxReal Dt )
 	const PxReal InvDt = 1.0f / Dt;
 	for( PxU32 i=0; i<Num; i++ )
 	{
-		V[i] = W[i] > 0.0f ? (P[i] - X[i]) * InvDt : PxVec3(0.0f);
+		// (a held particle's speed is how far it moved in the step)
+		V[i] = (W[i] > 0.0f || Attached[i].Kind != FNpClothAttachment::None) ? (P[i] - X[i]) * InvDt : PxVec3(0.0f);
 		X[i] = P[i];
 	}
 	if( (Desc.flags & NX_CLF_DAMPING) && Desc.dampingCoefficient > 0.0f )
