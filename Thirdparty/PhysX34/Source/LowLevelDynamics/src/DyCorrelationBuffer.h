@@ -69,6 +69,9 @@ struct CorrelationBuffer
 
 	FrictionPatch	PX_ALIGN(16, frictionPatches[MAX_FRICTION_PATCHES]);
 	PxVec3			PX_ALIGN(16, frictionPatchWorldNormal[MAX_FRICTION_PATCHES]);
+	// engine-ut3: the normal PhysX 2.7 rubs a patch along: the normal its earlier made body took it with, turned as
+	// that body turned since (a patch made this step: its first contact's normal)
+	PxVec3			PX_ALIGN(16, frictionPatchNormal27[MAX_FRICTION_PATCHES]);
 	PxBounds3		patchBounds[MAX_FRICTION_PATCHES];
 
 	PxU32				frictionPatchContactCounts[MAX_FRICTION_PATCHES];

@@ -120,6 +120,8 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     Then (LOG "A patch's anchors measured as 2.7.3 for Windows measures them"): 572 to 574 (`depen.box.0.06.iter4`
     and `.0.2.iter4` equal; four lines further at ties of a square face's edges that the two 2.7.3 builds decide
     apart, `rublaw.box.short` at a patch 2.7.3 renews and the layer keeps).
+    Then (LOG "A kept patch's friction: the older body's normal, the newer body's anchor"): 574 to 573
+    (`report.stack.first.force` equal).
   - B5, under way. Laws measured and made: PhysX 2.7's sleep is PhysX 3.4's own counter (0.4 s; below 0.2 s the
     step's velocities are summed and their energy per mass tested against the threshold, times one and the
     body's interactions; a test passed resets the counter by the energy's share) with these differences, now in

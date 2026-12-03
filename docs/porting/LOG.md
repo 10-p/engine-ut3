@@ -4729,3 +4729,19 @@ of the game is slower by more than its own spread; the game itself on the page w
     part at step 1); at step 27 both 2.7.3 builds start the ground patch afresh (2.7.3 for Linux under gdb: a new
     patch; Windows: a new walk) and the layer keeps its patch. Why 2.7.3 renews it there is not found.
   - The ragdolls: 9 lines nearer, 2 further, no first parting earlier.
+
+## A kept patch's friction: the older body's normal, the newer body's anchor
+
+- 2.7.3's records of a box-box patch it keeps (round 17's dumps of its type-7 rows under gdb: `report.stack`,
+  `report.stack.first`, `report.drop.first`): the friction directions come from the patch's normal as the body made
+  first took it, turned as that body has turned since, not from the step's contacts; and both bodies' lever arms run
+  to the anchor of the body made later. The layer: `CorrelationBuffer::frictionPatchNormal27` (the earlier body's
+  stored normal turned by its pose; a patch made this step, its contacts' normal) for the directions, both levers at
+  the later body's anchor (`DyContactPrep`, `DyContactPrep4`), the pair's making order from its shapes' serials
+  (`PxsContactManager::mShape0Earlier`, `PxSolverContactDesc::body0Earlier27`).
+- `report.stack`'s rows at step 18 are then 2.7.3's to 1e-5 (2 to 20 per cent off before), its bodies Windows' to
+  rounding through step 19 (positions to 1e-7, turns to 4e-8).
+- physcall (on the anchors law): 574 to 573 differ; `report.stack.first.force` 3 to 0. Nothing else further. The
+  ragdolls: 30 lines nearer, 34 further (summed times allowed 2777 to 2888); one first parting earlier,
+  `ragdoll.pushed.LeftAnkle` (step 10 to 5): its step-5 line was already 0.0039 off, now 0.0043, against an allowance
+  of 0.0041; `ragdoll.float.pushed` parts later (80 to 85).

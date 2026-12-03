@@ -150,6 +150,8 @@ public:
 						PxU32					mMadeStep;
 						PxU32					mMadeShapeLate;
 						PxU32					mMadeShapeEarly;
+	// engine-ut3: the pair's first shape was made before its second (PxSolverContactDesc::body0Earlier27)
+						bool					mShape0Earlier;
 
 private:
 						//KS - moving this up - we want to get at flags

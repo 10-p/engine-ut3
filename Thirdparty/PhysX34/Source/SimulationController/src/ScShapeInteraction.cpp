@@ -1056,6 +1056,7 @@ void Sc::ShapeInteraction::createManager(void* contactManager)
 		manager->mMadeStep = mMadeStep;
 		manager->mMadeShapeLate = PxMax(serial0, serial1);
 		manager->mMadeShapeEarly = PxMin(serial0, serial1);
+		manager->mShape0Earlier = serial0 < serial1;
 	}
 
 	

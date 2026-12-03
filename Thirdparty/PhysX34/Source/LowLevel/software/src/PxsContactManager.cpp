@@ -43,6 +43,7 @@ PxsContactManager::PxsContactManager(PxsContext*, PxU32 index) /*:
 	mMadeStep = 0;
 	mMadeShapeLate = 0;
 	mMadeShapeEarly = 0;
+	mShape0Earlier = true;
 
 	// PT: TODO: any reason why we don't initialize all members here, e.g. shapeCore pointers?
 	mNpUnit.index				= index;

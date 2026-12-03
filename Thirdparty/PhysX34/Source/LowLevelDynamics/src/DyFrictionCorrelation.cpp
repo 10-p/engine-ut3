@@ -163,6 +163,7 @@ bool correlatePatches(CorrelationBuffer& fb,
 
 			initFrictionPatch(fb.frictionPatches[frictionPatchCount], patchNormal, bodyFrame0, bodyFrame1, c.restitution, c.staticFriction, c.dynamicFriction, c.flags);
 			fb.frictionPatchWorldNormal[j] = patchNormal;
+			fb.frictionPatchNormal27[j] = patchNormal;
 			fb.frictionPatchContactCounts[frictionPatchCount] = c.count;
 			fb.contactID[frictionPatchCount][0] = 0xffff;
 			fb.patchBounds[frictionPatchCount] = c.patchBounds;
