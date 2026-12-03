@@ -4925,3 +4925,29 @@ references made again, the hung, bent, softened, damped and windy sheets equal 2
 what is allowed); the dropped sheets are 90 and 92 times what is allowed, where they were 63 and 76: the layer's
 numbers are the same, the spread that allowed them is gone (the two Linux runs no longer differ in the order).
 physcall against the Windows library: 273 of 2,427 cases differ before, 272 after.
+
+## Cloth: a box meets a particle at one face a step
+
+Read in `libPhysXCore.so` (2.7.3 for Linux) with gdb on `tools/dev/physcall/probes/flag-drop.cpp`, the CTF flag's
+first frame awake made in a probe (its mesh from the cloth script's record; 2.7.3 gives the game's frame 1 to 2.5e-4
+units), a watch on one particle of the flag's edge that starts inside the pole (a box). After the particles move, a
+routine (0x12fa3c) gives each free particle at most one contact for the step, from its move: where it was against
+where it went, tested against each shape the cloth may touch. With a box grown by half the thickness and 0.0001: a
+particle that was strictly inside gets the face nearest to where it was; one that was outside gets the last face its
+move crossed into the box, whether the move ends inside or passes through to the far side (a particle moved through
+the whole box in one step is put back on the face it entered by, `probes/cloth-face.cpp`); one whose move does not
+enter (it ends outside, or starts on a face and leaves) gets none. The contact is kept as that face's plane, and in
+the first pass and after each iteration's edges (0x12181a) a particle behind its plane is put onto it, along the
+plane's normal; nowhere else does the box act in the step. So a particle that the last step left on a face and that
+moves out again is not put back when the edges pull it inside: on the flag the pole's particles are put out in one
+substep and drawn 0.01 back in the next, on the Linux and the Windows library alike. The layer tested the box again in
+every pass with where the particle was then.
+
+The layer now finds the face once, in the first pass, from the particle's move, as the planes of the grown box
+(inside means strictly behind all six), and puts the particle onto that plane in every pass; the other shapes are as
+they were. physcall against the Windows library: `cloth.dropped` 90 to 27 times what is allowed, `.bending` 92 to 39;
+the rest of physcall as it was. The flags (`cloth.txt`, the particle that strays most): blue 32.5 to 34.2, red 20.1 to
+23.1 units, both further: their first frame is 1.2 units from the reference's because the layer's flag still sleeps
+through it (the next section) and the layer writes the flag's normals before 2.7.3 does, so the wind starts a frame
+early ("Cloth: what is written into the mesh data, and when"); both are 2.7.3's behaviour not in the layer at this
+point.

@@ -57,6 +57,9 @@ public:
 	bool			bAnyPushed;
 	/** the particles: where they are, their speeds, and the normal of the shape each touched in the last step */
 	std::vector<PxVec3>	X, V, Touch;
+	/** each particle's contact with a box for the step: the face's plane (normal, distance), a zero normal for none */
+	std::vector<PxVec3>	FaceNormal;
+	std::vector<PxReal>	FaceDistance;
 	PxReal			WakeCounter;
 	PxReal			LastDt;
 
@@ -65,7 +68,7 @@ public:
 	void ApplyParameters() {}
 	void ApplyFilter() {}
 	void Step( NxReal Dt );
-	void Collide( std::vector<PxVec3>& P, const std::vector<PxReal>& W );
+	void Collide( std::vector<PxVec3>& P, const std::vector<PxReal>& W, bool bFirst );
 	void AfterStep();
 	void EndFrame();
 	bool IsSleeping() const { return WakeCounter <= 0.0f; }
@@ -482,6 +485,8 @@ NxCloth* NxScene::createCloth( const NxClothDesc& InDesc )
 	Cloth->X.resize( NumParticles );
 	Cloth->V.assign( NumParticles, PxVec3(0.0f) );
 	Cloth->Touch.assign( NumParticles, PxVec3(0.0f) );
+	Cloth->FaceNormal.assign( NumParticles, PxVec3(0.0f) );
+	Cloth->FaceDistance.assign( NumParticles, 0.0f );
 	const PxTransform Pose = N2P( InDesc.globalPose );
 	for( PxU32 i=0; i<NumParticles; i++ )
 	{
@@ -597,6 +602,12 @@ void NpCloth::Step( NxReal Dt )
 	const PxReal Stretch = 1.0f - PxPow( 1.0f - PxClamp( Desc.stretchingStiffness, 0.0f, 1.0f ), 1.0f / Iterations );
 	const PxReal Bend = (Desc.flags & NX_CLF_BENDING) ? 1.0f - PxPow( 1.0f - PxClamp( Desc.bendingStiffness, 0.0f, 1.0f ), 1.0f / Iterations ) : 0.0f;
 	const std::vector<FNpClothEdge>& Edges = Mesh->Edges;
+	// (what collides is put out of the shapes once as the particles move, before the first iteration, and after each;
+	// a particle's contact with a box is found in the first)
+	if( !(Desc.flags & NX_CLF_DISABLE_COLLISION) )
+	{
+		Collide( P, W, true );
+	}
 	for( PxU32 it=0; it<Iterations; it++ )
 	{
 		if( it > 0 && bAnyAttached )
@@ -620,7 +631,7 @@ void NpCloth::Step( NxReal Dt )
 		}
 		if( !(Desc.flags & NX_CLF_DISABLE_COLLISION) )
 		{
-			Collide( P, W );
+			Collide( P, W, false );
 		}
 	}
 	const PxReal InvDt = 1.0f / Dt;
@@ -667,65 +678,163 @@ void NpCloth::Step( NxReal Dt )
 	}
 }
 
-/** Every free particle put out of the shapes it is in, half the thickness and 0.0001 off their faces. */
-void NpCloth::Collide( std::vector<PxVec3>& P, const std::vector<PxReal>& W )
+/**
+ * Every free particle put out of the shapes it is in, half the thickness and 0.0001 off their faces. A box gives a
+ * particle one face for the step, found in the first pass from its move (from where it was to where it went): the face
+ * nearest to where it was when that was inside the box, else the last face its move crossed into the box; in every
+ * pass the particle is then put back onto that face's plane when it is behind it, and a particle that got no face is
+ * left alone wherever the edges take it.
+ */
+void NpCloth::Collide( std::vector<PxVec3>& P, const std::vector<PxReal>& W, bool bFirst )
 {
 	const PxReal Radius = PxMax( Desc.thickness, 0.0f ) * 0.5f + 1.0e-4f;
+	if( bFirst )
+	{
+		std::fill( FaceNormal.begin(), FaceNormal.end(), PxVec3(0.0f) );
+	}
+	std::vector<PxReal> FaceAt;
 	PxBounds3 Bounds = PxBounds3::empty();
 	for( size_t i=0; i<P.size(); i++ )
 	{
 		Bounds.include( P[i] );
+		if( bFirst )
+		{
+			Bounds.include( X[i] );
+		}
 	}
 	Bounds.fattenFast( Radius );
 	PxOverlapHit Hits[64];
 	PxOverlapBuffer Buffer( Hits, 64 );
 	PxQueryFilterData Filter( PxQueryFlag::eSTATIC | PxQueryFlag::eDYNAMIC | PxQueryFlag::eNO_BLOCK );
-	if( !Scene->Px->overlap( PxBoxGeometry( Bounds.getExtents() ), PxTransform( Bounds.getCenter() ), Buffer, Filter ) )
+	if( Scene->Px->overlap( PxBoxGeometry( Bounds.getExtents() ), PxTransform( Bounds.getCenter() ), Buffer, Filter ) )
 	{
-		return;
-	}
-	for( PxU32 h=0; h<Buffer.getNbAnyHits(); h++ )
-	{
-		const PxOverlapHit& Hit = Buffer.getAnyHit( h );
-		const NpShape* Shape = (const NpShape*)Hit.shape->userData;
-		if( !Shape || Shape->Type == NX_SHAPE_WHEEL || !Shape->Actor || !Shape->Actor->Px || (Shape->Flags & NX_SF_DISABLE_COLLISION)
-			|| (Shape->Actor->ActorFlags & NX_AF_DISABLE_COLLISION) || !Scene->MasksCollide( Desc.groupsMask, Shape->Mask ) )
+		for( PxU32 h=0; h<Buffer.getNbAnyHits(); h++ )
 		{
-			continue;
-		}
-		const PxTransform Pose = PxShapeExt::getGlobalPose( *Hit.shape, *Hit.actor );
-		const PxGeometryHolder Geometry = Hit.shape->getGeometry();
-		for( size_t i=0; i<P.size(); i++ )
-		{
-			if( W[i] <= 0.0f )
+			const PxOverlapHit& Hit = Buffer.getAnyHit( h );
+			const NpShape* Shape = (const NpShape*)Hit.shape->userData;
+			if( !Shape || Shape->Type == NX_SHAPE_WHEEL || !Shape->Actor || !Shape->Actor->Px || (Shape->Flags & NX_SF_DISABLE_COLLISION)
+				|| (Shape->Actor->ActorFlags & NX_AF_DISABLE_COLLISION) || !Scene->MasksCollide( Desc.groupsMask, Shape->Mask ) )
 			{
 				continue;
 			}
+			const PxTransform Pose = PxShapeExt::getGlobalPose( *Hit.shape, *Hit.actor );
+			const PxGeometryHolder Geometry = Hit.shape->getGeometry();
 			if( Geometry.getType() == PxGeometryType::eBOX )
 			{
-				// (a box grown by the radius on every side, the particle put out through the nearest of its faces)
-				const PxVec3 Half = Geometry.box().halfExtents + PxVec3( Radius );
-				const PxVec3 Local = Pose.transformInv( P[i] );
-				const PxVec3 Gap( Half.x - PxAbs(Local.x), Half.y - PxAbs(Local.y), Half.z - PxAbs(Local.z) );
-				if( Gap.x <= 0.0f || Gap.y <= 0.0f || Gap.z <= 0.0f )
+				if( !bFirst )
 				{
 					continue;
 				}
-				const PxU32 Axis = Gap.x < Gap.y ? (Gap.x < Gap.z ? 0 : 2) : (Gap.y < Gap.z ? 1 : 2);
-				PxVec3 Normal( 0.0f );
-				Normal[Axis] = Local[Axis] < 0.0f ? -1.0f : 1.0f;
-				PxVec3 Out = Local;
-				Out[Axis] = Normal[Axis] * Half[Axis];
-				P[i] = Pose.transform( Out );
-				Touch[i] = Pose.rotate( Normal );
+				// (the box grown by the radius as six planes: a point is inside only strictly behind all six)
+				const PxVec3 Half = Geometry.box().halfExtents + PxVec3( Radius );
+				PxVec3 N[6];
+				PxReal D[6];
+				for( PxU32 k=0; k<3; k++ )
+				{
+					PxVec3 Axis( 0.0f );
+					Axis[k] = 1.0f;
+					N[2*k] = Pose.q.rotate( Axis );
+					N[2*k+1] = -N[2*k];
+					D[2*k] = N[2*k].dot( Pose.p ) + Half[k];
+					D[2*k+1] = N[2*k+1].dot( Pose.p ) + Half[k];
+				}
+				if( FaceAt.empty() )
+				{
+					FaceAt.assign( P.size(), PX_MAX_F32 );
+				}
+				for( size_t i=0; i<P.size(); i++ )
+				{
+					if( W[i] <= 0.0f )
+					{
+						continue;
+					}
+					PxReal Start[6], End[6];
+					bool bInside = true;
+					for( PxU32 j=0; j<6; j++ )
+					{
+						Start[j] = N[j].dot( X[i] ) - D[j];
+						End[j] = N[j].dot( P[i] ) - D[j];
+						bInside = bInside && Start[j] < 0.0f;
+					}
+					int Face = -1;
+					PxReal At = 0.0f;
+					if( bInside )
+					{
+						Face = 0;
+						for( PxU32 j=1; j<6; j++ )
+						{
+							if( Start[j] > Start[Face] )
+							{
+								Face = (int)j;
+							}
+						}
+					}
+					else
+					{
+						PxReal Leave = 1.0f;
+						bool bMiss = false;
+						for( PxU32 j=0; j<6 && !bMiss; j++ )
+						{
+							if( Start[j] >= 0.0f )
+							{
+								if( End[j] >= 0.0f )
+								{
+									bMiss = true;
+								}
+								else
+								{
+									const PxReal T = Start[j] / (Start[j] - End[j]);
+									if( Face < 0 || T > At )
+									{
+										Face = (int)j;
+										At = T;
+									}
+								}
+							}
+							else if( End[j] > 0.0f )
+							{
+								Leave = PxMin( Leave, Start[j] / (Start[j] - End[j]) );
+							}
+						}
+						if( bMiss || At > Leave )
+						{
+							Face = -1;
+						}
+					}
+					if( Face >= 0 && At < FaceAt[i] )
+					{
+						FaceAt[i] = At;
+						FaceNormal[i] = N[Face];
+						FaceDistance[i] = D[Face];
+					}
+				}
 				continue;
 			}
-			PxVec3 Direction;
-			PxF32 Depth;
-			if( PxGeometryQuery::computePenetration( Direction, Depth, PxSphereGeometry(Radius), PxTransform(P[i]), Geometry.any(), Pose ) && Depth > 0.0f )
+			for( size_t i=0; i<P.size(); i++ )
 			{
-				P[i] += Direction * Depth;
-				Touch[i] = Direction;
+				if( W[i] <= 0.0f )
+				{
+					continue;
+				}
+				PxVec3 Direction;
+				PxF32 Depth;
+				if( PxGeometryQuery::computePenetration( Direction, Depth, PxSphereGeometry(Radius), PxTransform(P[i]), Geometry.any(), Pose ) && Depth > 0.0f )
+				{
+					P[i] += Direction * Depth;
+					Touch[i] = Direction;
+				}
+			}
+		}
+	}
+	for( size_t i=0; i<P.size(); i++ )
+	{
+		if( W[i] > 0.0f && !FaceNormal[i].isZero() )
+		{
+			const PxReal Behind = FaceNormal[i].dot( P[i] ) - FaceDistance[i];
+			if( Behind < 0.0f )
+			{
+				P[i] -= FaceNormal[i] * Behind;
+				Touch[i] = FaceNormal[i];
 			}
 		}
 	}
