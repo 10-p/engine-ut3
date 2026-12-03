@@ -357,7 +357,9 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     cloth comes with the game: it cooks a flag's cloth from the mesh when it loads (`UnSkeletalTools.cpp`). Against
     a plane, a box or a sphere a particle is kept half the thickness and 0.0001 off the shape (the layer keeps it
     the whole thickness off), and the speed along the shape of a particle that touched it is multiplied by one less
-    the friction in each step (the layer's slows by the friction times what holds it).
+    the friction in each step (the layer's slows by the friction times what holds it). A particle that comes into
+    a box from outside it in the step is put out through the face its move crossed last, one already inside
+    through the face nearest to where it started (LOG.md, "Cloth: a box entered from outside").
 - The wheels again, to close what stage 3 and 4 recorded (B6 to B11) and what the wheel rule left: laws read
   from the 2.7.3 library by probes that vary one thing (`probes/wheel-switch`, `wheel-slope`, `wheel-land`,
   `wheel-ball`, `wheel-edge`), each in the layer now (`docs/porting/LOG.md`, "A wheel's rows against PhysX 2.7.3

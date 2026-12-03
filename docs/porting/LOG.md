@@ -4444,3 +4444,16 @@ velocities towards each other by half the coefficient of their difference, the s
 masses (the routine is at 0x1210a6 in `libPhysXCore.so`; a watch on a particle's velocity found it). A spin is
 damped too, unevenly by the order. The layer pulled every free particle towards the free particles' mean; the
 probe's velocities now equal 2.7.3's to 5e-6. physcall `cloth.hung.damped` 6 to 1 times what is allowed.
+
+## Cloth: a box entered from outside
+
+A sheet falling flat onto a small box (physcall `cloth.dropped`) parted from 2.7.3's in the step it struck (19): the
+particles over the box's edges were put out sideways where 2.7.3 sets them on its top. On the library
+(`tools/dev/physcall/probes/cloth-box.cpp`: a particle of a triangle without stiffness placed beside a box of half size
+1, 0.5, 1 and moved into it): a particle that was outside the box (grown by half the thickness and 0.0001) at the
+start of the step is put out through the face its move crossed last, the latest of the faces it was outside of; one
+that was inside at the start through the face nearest to where it was then; the nearest face of where it ends, which
+the layer took, is neither (from 0.66 above a face's edge, moved 0.15 down: 2.7.3 sets it on the top where the side is
+nearer). physcall `cloth.dropped` 63 to 33 times what is allowed, `cloth.dropped.bending` 76 to 29. The same probe
+shows that a cloth finds the shapes it may touch from where it was at the end of the step before: a particle placed
+into a box is not pushed out in the next step; the layer does not have that.

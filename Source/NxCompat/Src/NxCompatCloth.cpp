@@ -706,17 +706,34 @@ void NpCloth::Collide( std::vector<PxVec3>& P, const std::vector<PxReal>& W )
 			}
 			if( Geometry.getType() == PxGeometryType::eBOX )
 			{
-				// (a box grown by the radius on every side, the particle put out through the nearest of its faces)
+				// (a box grown by the radius on every side: a particle that came in from outside it in the step is put
+				// out through the face it came in by, the last its move crossed; one that was inside at the start of the
+				// step through the face nearest to where it was then)
 				const PxVec3 Half = Geometry.box().halfExtents + PxVec3( Radius );
 				const PxVec3 Local = Pose.transformInv( P[i] );
-				const PxVec3 Gap( Half.x - PxAbs(Local.x), Half.y - PxAbs(Local.y), Half.z - PxAbs(Local.z) );
-				if( Gap.x <= 0.0f || Gap.y <= 0.0f || Gap.z <= 0.0f )
+				if( PxAbs(Local.x) >= Half.x || PxAbs(Local.y) >= Half.y || PxAbs(Local.z) >= Half.z )
 				{
 					continue;
 				}
-				const PxU32 Axis = Gap.x < Gap.y ? (Gap.x < Gap.z ? 0 : 2) : (Gap.y < Gap.z ? 1 : 2);
+				const PxVec3 Start = Pose.transformInv( X[i] );
+				const PxVec3 Gap( Half.x - PxAbs(Start.x), Half.y - PxAbs(Start.y), Half.z - PxAbs(Start.z) );
+				PxU32 Axis = Gap.x < Gap.y ? (Gap.x < Gap.z ? 0 : 2) : (Gap.y < Gap.z ? 1 : 2);
+				PxReal Latest = -1.0f;
+				for( PxU32 k=0; k<3; k++ )
+				{
+					if( Gap[k] < 0.0f )
+					{
+						const PxReal Face = Start[k] < 0.0f ? -Half[k] : Half[k];
+						const PxReal At = (Start[k] - Face) / (Start[k] - Local[k]);
+						if( At > Latest )
+						{
+							Latest = At;
+							Axis = k;
+						}
+					}
+				}
 				PxVec3 Normal( 0.0f );
-				Normal[Axis] = Local[Axis] < 0.0f ? -1.0f : 1.0f;
+				Normal[Axis] = Start[Axis] < 0.0f ? -1.0f : 1.0f;
 				PxVec3 Out = Local;
 				Out[Axis] = Normal[Axis] * Half[Axis];
 				P[i] = Pose.transform( Out );
