@@ -695,6 +695,18 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   "Contact modification only for the pairs that ask for it", `probes/modify-flags`): the layer had called the game's
   terrain callback for every pair (10,026 calls on `drive-hellbender`), which kept and changed nothing there.
   physcall, the courses, the ragdoll and the world as they were.
+- Hulls from the packages as the retail game reads them (`docs/porting/LOG.md`, "The hulls from the packages, as the
+  retail game reads them"): NxQuickLoad's calls in the layer and PhysX 2.7.3's cooked hull read as it is.
+  vCTF-Sandstorm's 1,721 hulls equal to retail's to the bit (0 before; 148 as sets). physcall the same to the byte.
+  Courses: the three open ones unchanged (their first partings are not the hulls); the older Cicada 92.2 to 112.7 and
+  the older Manta 27.1 to 50.6 now fail, deaths.G0 43.0 to 125.9 fails (each traced in LOG.md: a strike through PhysX
+  3.4's hull contacts on a hull the layer cooked, or a parting before the hulls matter); `stranded.K3` and `.K4` equal
+  (E2 struck), carbonfire.K1 785.2 to 632.3.
+- Triangle meshes from the packages as the retail game reads them (`docs/porting/LOG.md`, "The triangle meshes from
+  the packages, as the retail game reads them"): a level's BSP and its static meshes met per triangle read as PhysX
+  2.7.3 cooked them, their convex edges included. vCTF-Sandstorm's BSP: 2,671 to 2,687 vertices (the stream's), 4,913
+  to 4,925 of its triangles 2.7.3's, convex edges 4,733 of 4,913 to all 4,925. The certificate: only `stranded.K4`
+  moves (24.9 to 24.8). vCTF-Sandstorm loads in 0.70 s (1.02 s before the hulls' and the meshes' reading).
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

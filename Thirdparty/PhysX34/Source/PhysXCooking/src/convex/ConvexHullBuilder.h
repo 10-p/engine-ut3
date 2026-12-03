@@ -85,6 +85,8 @@ namespace physx
 
 					Gu::ConvexHullData*			mHull;
 					bool						mBuildGRBData;
+					// engine-ut3: a vertex on fewer than three polygons is kept (PhysX 2.7's hulls have such points)
+					bool						mKeepVerticesOffThreePolygons;
 					
 		protected:										
 					bool						computeGeomCenter(PxVec3& , PxU32 numFaces, HullTriangleData* faces) const; 

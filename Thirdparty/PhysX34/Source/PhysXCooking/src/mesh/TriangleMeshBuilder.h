@@ -59,6 +59,8 @@ namespace physx
 				void						remapTopology(const PxU32* order);
 		
 				void						createSharedEdgeData(bool buildAdjacencies, bool buildActiveEdges);
+				// engine-ut3: each triangle's convex edges as PhysX 2.7's cooker left them (PxTriangleMesh27.h)
+				void						setConvexEdges27(const PxU8* edgeFlags);
 
 				void						recordTriangleIndices();
 				void						createGRBMidPhaseAndData(const PxU32 originalTriangleCount);

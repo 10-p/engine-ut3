@@ -33,6 +33,7 @@
 
 #include "GuConvexMeshData.h"
 #include "PxCooking.h"
+#include "cooking/PxConvexHull27.h"
 #include "ConvexPolygonsBuilder.h"
 
 namespace physx
@@ -45,9 +46,12 @@ namespace physx
 									ConvexMeshBuilder(const bool buildGRBData);
 									~ConvexMeshBuilder();
 
-				// loads the computed or given convex hull from descriptor. 
+				// loads the computed or given convex hull from descriptor.
 				// the descriptor does contain polygons directly, triangles are not allowed
 				bool				build(const PxConvexMeshDesc&, PxU32 gaussMapVertexLimit, bool validateOnly = false, ConvexHullLib* hullLib = NULL);
+
+				// engine-ut3: a hull as PhysX 2.7's cooker left it, taken as it is (PxConvexHull27.h)
+				bool				buildAsCooked27(const PxConvexHull27& hull, PxU32 gaussMapVertexLimit);
 
 				// save the convex mesh into stream
 				bool				save(PxOutputStream& stream, bool platformMismatch)		const;
