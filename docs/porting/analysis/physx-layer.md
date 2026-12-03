@@ -32,7 +32,8 @@ by call, next section):
 - An island's pairs are solved newest first (pairs made in the same step: the shape made last first), those of one
   pair of actors together where its newest stands.
 - A box touches a plane at its corners on or under it, made again every step (no contact cache for the pair); a
-  capsule made before the box it touches takes its points from the end its axis points to.
+  capsule touches a box by PhysX 2.7's own generator (`Gu::contactCapsuleBox27`: touching only, the box's edges in
+  its order, then the segment's ends), in its order.
 - Wheels: the suspension, the stop and the tire are rows of the solver, solved in passes with the body's
   (`NpWheelShape`); a wheel on the ground spins with the ground plus what the motor and brake change; a wheel's
   reach is a volume; the hull beside the wheels has its own rows, what it rubs with seen by the clamped tires; the
@@ -44,7 +45,8 @@ by call, next section):
 - Cooking: PhysX 2.7's hull grower (`InflationConvexHullLib`, below); points without volume along an axis make a
   box as 2.7's cleaner does; thin points are cooked as they are.
 - The order contacts come out of a pair: the ground's along x, z, then y; a hull's on a height field in the order 2.7's
-  cooker numbers its vertices (the order its polygons first use them); a capsule's from the end its axis points to, on a box as on a plane.
+  cooker numbers its vertices (the order its polygons first use them); a capsule's from the end its axis points to on a plane
+  or a field; on a box, its generator's.
 
 Conditions on a kind of shape or ground, each the generator PhysX 2.7 has for it, each needed (switched off on its
 own, single calls fail; `physics-closing.md`, Stage 8):

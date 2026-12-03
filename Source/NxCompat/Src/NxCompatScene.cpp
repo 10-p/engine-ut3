@@ -373,10 +373,9 @@ static void NpFieldOverlapOnly( PxContactModifyPair& Pair )
  * shape (the shape of the actor made later), by x, then z, then y (physcall rubtip: a box let down tipped or sunk
  * turns as on the library only so); a box on a height field by x, then y, then z, the order 2.7.3's box takes its
  * corners in there (physcall stack.terrain.pressed: a box sunk whole). A capsule's contacts start at the end its axis points to on a plane or a
- * height field, where they lie on the ground, and at the other end on a box (physcall depen: a capsule pushed out
- * of a plane, a field or a box spins as on the library only so, whichever way it lies); a capsule whose body was made
- * before the box's starts at the end its axis points to (probes/ragpair: the ragdoll's thigh made into its cloth's box
- * is pushed out as on the library only so). PhysX 3.4's order is its generator's: the contacts are put in that one.
+ * height field, where they lie on the ground (physcall depen: a capsule pushed out of a plane or a field spins as on the
+ * library only so, whichever way it lies). PhysX 3.4's order is its generator's: the contacts are put in that one.
+ * (A capsule on a box comes from PhysX 2.7's own generator, Gu::contactCapsuleBox27, in its order.)
  */
 static void NpOrderContacts( PxContactModifyPair& Pair )
 {
@@ -389,16 +388,9 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 	{
 		return;
 	}
-	int Side = S0->Actor->Serial <= S1->Actor->Serial ? 1 : 0;
-	// (a capsule whose body is the older against a box: along its own axis, from the end the axis points to)
-	const bool bOlderCapsule = Pair.shape[Side]->getGeometryType() == PxGeometryType::eBOX && Pair.shape[1 - Side]->getGeometryType() == PxGeometryType::eCAPSULE;
-	if( bOlderCapsule )
-	{
-		Side = 1 - Side;
-	}
+	const int Side = S0->Actor->Serial <= S1->Actor->Serial ? 1 : 0;
 	const bool bCapsule = Pair.shape[Side]->getGeometryType() == PxGeometryType::eCAPSULE;
-	const bool bOnBox = bCapsule && Pair.shape[1 - Side]->getGeometryType() == PxGeometryType::eBOX;
-	if( !bGround && !bOnBox )
+	if( !bGround )
 	{
 		return;
 	}
@@ -427,10 +419,6 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 		{
 			// (rounded to a hundredth: points of one edge are one in that axis)
 			C.Key[k] = ::floorf( Local[Order[k]] * 100.0f + 0.5f );
-		}
-		if( bOlderCapsule )
-		{
-			C.Key[0] = -C.Key[0];
 		}
 		if( bCapsule && bGround )
 		{

@@ -4391,3 +4391,32 @@ of the game is slower by more than its own spread; the game itself on the page w
   axes are equally deep: 2.7.3 took the box's x where the layer took its z, and at the very middle +z where the layer
   took -z. A hull deep inside a box does get its contact on the layer; what keeps the head gib from the torso's box
   is still to be found.
+
+## A capsule on a box: PhysX 2.7's own contacts, read from its core library
+
+- PhysX 2.7.3's generator for a capsule and a box (its contact table's entry, read from the core library): it touches
+  only, a contact needing the capsule's segment to come within the radius of the box (no contact distance). Apart,
+  the normal runs from the box's nearest point to the segment's; then each of the box's twelve edges in its own
+  order (the corners numbered with z changing fastest, then y, then x), each lengthened by a hundredth at both
+  ends, is met by the plane through it along the normal, and a meeting strictly inside the edge and nearer than the
+  radius gives the point on the edge, apart by its distance less the radius; then each end of the segment is cast
+  at the box against the normal and kept if nearer than the radius. Overlapping (the segment in the box), the axis
+  of least depth among the box's faces and the segment across its edges, the first kept on equal depths, turned to
+  point from the box to the segment's middle, is the normal, the edges are met as above against it, each point as
+  deep as the radius plus its distance, and the ends again. It does not stop at two points, adds no point at the
+  middle when it finds none, and repeats a point where two edges meet. Its segment starts at the end the capsule's
+  axis points away from. PhysX 3.4's casts the ends first, stops at two, takes its edges and contacts its own way
+  and reaches out to the contact distance; `Gu::contactCapsuleBox27` is 2.7's, and the layer's order rule for a
+  capsule on a box (`NpOrderContacts`) is taken out: the generator's order is 2.7.3's.
+- `probes/ragposes` (scratch: physcall's ragdoll made at 2.7.3's poses after its first step, still, each library's
+  contacts of one step): the ten capsule-box pairs equal to five digits and in order, but one where 2.7.3 has one
+  point and the layer the same point twice (an edge met at a shared corner; the x87's arithmetic).
+- physcall: 590 differ as before; nothing outside the ragdolls moves (`depen.capsule.*.box` and
+  `contacts.capsule.box.*` stay equal through the end the segment starts from). The ragdolls: 36 lines nearer, 43
+  further, first partings 5 earlier and 7 later; `ragdoll.float.LeftLeg` still parts at step 10. The game's ragdoll
+  (`ragdoll.txt` against its reference): the hips 20.1 to 22.8 units at worst, any body 46.6 to 59.6 (the reference
+  from itself 16.4 and 30.1). Traced: in the floating ragdoll's first step at 2.7.3's poses every pair but eight of
+  two boxes is now equal; its largest differences there are the left forearm's spin, 13.6 apart with no contact on
+  that body (an elbow made out of its limits: the joints), and the cloth's boxes (two boxes, next). The game's
+  ragdoll parts in its first frame before and after (the left ankle 1.69 units, its box made into the terrain; the
+  cloth's boxes 1.7): what moves follows those.

@@ -36,6 +36,7 @@
 #include "PsUtilities.h"
 #include "GuGeometryUnion.h"
 #include "GuBoxConversion.h"
+#include "GuIntersectionEdgeEdge.h"
 
 using namespace physx;
 using namespace Gu;
@@ -354,6 +355,92 @@ static void GuGenerateEEContacts2(	ContactBuffer& contactBuffer,
 	}
 }
 
+
+// engine-ut3: PhysX 2.7's capsule-box contacts, read from its core library. Its twelve edges of a box in its own order,
+// the corners numbered with z changing fastest, then y, then x.
+static const PxU8 gBoxEdges27[24] = { 0,1, 1,3, 3,2, 2,0, 4,5, 5,7, 7,6, 6,4, 0,4, 1,5, 2,6, 3,7 };
+
+// A box edge against the capsule's segment along a direction: PhysX 2.7 keeps a meeting strictly inside the edge.
+static bool edgeEdge27(const PxVec3& a, const PxVec3& b, const PxVec3& dir, const Segment& segment, PxReal& dist, PxVec3& ip)
+{
+	if(!intersectEdgeEdge(a, b, dir, segment.p0, segment.p1, dist, ip))
+		return false;
+	return (a - ip).dot(b - ip) < 0.0f;
+}
+
+// The segment's two ends cast at the box against the normal, touching only.
+static void vfContacts27(ContactBuffer& contactBuffer, const Segment& segment, PxReal radius, const Box& worldBox, const PxVec3& normal)
+{
+	const PxVec3 Max = worldBox.extents;
+	const PxVec3 Min = -worldBox.extents;
+	const PxVec3 localDir = -worldBox.rot.transformTranspose(normal);
+	const PxVec3* ends = &segment.p0;
+	for(PxU32 i=0;i<2;i++)
+	{
+		const PxVec3 local = worldBox.rot.transformTranspose(ends[i] - worldBox.center);
+		PxReal tnear, tfar;
+		const int res = intersectRayAABB(Min, Max, local, localDir, tnear, tfar);
+		if(res!=-1 && tnear < radius)
+			contactBuffer.contact(ends[i] - tnear*normal, normal, tnear - radius);
+	}
+}
+
+// Touching only. Apart: the normal from the box's nearest point to the segment's, every edge (a hundredth longer at both
+// ends) the segment passes within the radius, then the ends. Overlapping: the separating axis of least depth, every edge
+// the segment crosses, then the ends. The segment starts at the end the capsule's axis points away from.
+static bool contactCapsuleBox27(const PxCapsuleGeometry& shapeCapsule, const PxBoxGeometry& shapeBox, const PxTransform& transform0, const PxTransform& transform1, ContactBuffer& contactBuffer)
+{
+	Segment segment;
+	getCapsuleSegment(transform0, shapeCapsule, segment);
+	Ps::swap(segment.p0, segment.p1);
+	const PxReal radius = shapeCapsule.radius;
+	Box box;
+	buildFrom(box, transform1.p, shapeBox.halfExtents, transform1.q);
+	PxReal t;
+	PxVec3 onBox;
+	const PxReal squareDist = distanceSegmentBoxSquared(segment.p0, segment.p1, box.center, box.extents, box.rot, &t, &onBox);
+	if(squareDist >= radius*radius)
+		return false;
+	PxVec3 pts[8];
+	for(PxU32 i=0;i<8;i++)
+		pts[i] = box.center + box.rot.transform(PxVec3(i & 4 ? box.extents.x : -box.extents.x, i & 2 ? box.extents.y : -box.extents.y, i & 1 ? box.extents.z : -box.extents.z));
+	PxVec3 normal, edgeDir;
+	const bool bApart = squareDist != 0.0f;
+	if(bApart)
+	{
+		normal = segment.getPointAt(t) - (box.center + box.rot.transform(onBox));
+		const PxReal len = normal.magnitude();
+		if(len == 0.0f)
+			return false;
+		normal *= 1.0f/len;
+		edgeDir = normal;
+	}
+	else
+	{
+		PxReal depth;
+		if(!GuCapsuleOBBOverlap3(segment, radius, box, &depth, &normal))
+			return false;
+		edgeDir = -normal;
+	}
+	for(PxU32 e=0;e<12;e++)
+	{
+		PxVec3 a = pts[gBoxEdges27[e*2]], b = pts[gBoxEdges27[e*2+1]];
+		const PxVec3 u = (b - a).getNormalized() * 0.01f;
+		a -= u;
+		b += u;
+		PxReal dist;
+		PxVec3 ip;
+		if(!edgeEdge27(a, b, edgeDir, segment, dist, ip))
+			continue;
+		if(!bApart)
+			contactBuffer.contact(ip, normal, -(radius + dist));
+		else if(dist < radius)
+			contactBuffer.contact(ip, normal, dist - radius);
+	}
+	vfContacts27(contactBuffer, segment, radius, box, normal);
+	return contactBuffer.count > 0;
+}
+
 namespace physx
 {
 namespace Gu
@@ -366,6 +453,8 @@ bool contactCapsuleBox(GU_CONTACT_METHOD_ARGS)
 	// Get actual shape data
 	const PxCapsuleGeometry& shapeCapsule = shape0.get<const PxCapsuleGeometry>();
 	const PxBoxGeometry& shapeBox = shape1.get<const PxBoxGeometry>();
+	// engine-ut3: PhysX 2.7's contacts (contactCapsuleBox27); PhysX 3.4's below are no longer made
+	return contactCapsuleBox27(shapeCapsule, shapeBox, transform0, transform1, contactBuffer);
 
 	// PT: TODO: move computations to local space
 
