@@ -5732,3 +5732,11 @@ parting counts as the floor's evidence.
   `stack.terrain.fifty` (within what is allowed) and `stack.terrain.jointed` 72 to 71 times what is allowed: it now
   parts a step later, at step 6, in the ball's speed above the foot (-1.2752 against -1.2638). The ragdolls: 11
   lines nearer, 8 further, their summed times allowed 3068 to 3007, first partings unchanged.
+
+## The ragdoll's first step on the tree with the contacts' box laws (measured)
+
+With the contacts' head `128c524c` merged (two boxes clipped against either face, a ball on a hull at its deepest
+point, a box on a field at its corners), physcall's ragdoll (`probes/rag.cpp` in the scratch) still parts in its first
+step where bodies collide: up to 5.7 rad/s on bodies 4, 5, 11, 12, 18 and 19 floating, 7.3 falling. With collisions
+off the same step equals 2.7.3 within 1e-3: the joints' rows agree, the colliding pairs do not. Not the floor: a rule
+of the overlapping bodies' contacts is still missing.
