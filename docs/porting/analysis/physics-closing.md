@@ -105,6 +105,10 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     580 differ. Measured, not closed (LOG "A square box's anchors, a capsule level in a field, ..."): the square
     box's anchors (a tie of its two edges, the floor), the capsule level in a field (2.7.3's four points, eleven
     on the layer), `kick.disc.e3`, `tow.wall.inside` (the tow), the Darkwalker's and the Stealthbender's frames.
+    Then (LOG "A box on a height field: its points at its corners themselves"): a box's field contacts at its
+    corners: `stack.terrain.jointed` 72 to 71 (its step 5 rows now 2.7.3's masses; it parts at step 6). The calls
+    part: 250, 4, 216, 326 recorded (328 before the round), no recorded bound passed; the page's physcall is the
+    native one line for line.
   - B5, under way. Laws measured and made: PhysX 2.7's sleep is PhysX 3.4's own counter (0.4 s; below 0.2 s the
     step's velocities are summed and their energy per mass tested against the threshold, times one and the
     body's interactions; a test passed resets the counter by the energy's share) with these differences, now in
