@@ -4378,3 +4378,22 @@ precision floor (the 2.7.3 library with any one of a dozen parts at 24 bits move
 -0.0275286436; the worst a standing car's lateral report at step 200, -0.0000 against -0.0032) and
 `rock.twisted.more.tire` 0 to 2 (a unit in the last place at step 1; at step 3 the lateral report 0.0423249975 against
 0.0423262231, 2.9e-5 of it).
+
+## A step's wheel pairs, the shape they meet first
+
+`stand.front.slab` (a car with its front wheels on a slab, its rear wheels on the ground plane; the slab, a static
+actor, made before the plane) parted from the 2.7.3 library in its first step: the loads after it 1542.03, 1552.13,
+1697.29, 1708.61 against the layer's 1560.91, 1570.62, 1680.17, 1691.85, the same four numbers in the other order. The
+library's rows in that step, read where its solver starts (0x1d282c): the rear springs come first in the solve, so the
+library made them last, and went over the front wheels (on the slab, made first) before the rear ones. With four
+slabs, one under each wheel, made front left, front right, rear left, rear right, it goes over the wheels in that
+order, and with one slab for both front wheels or the slab a shape of the plane's actor (made after the plane) as the
+layer did. So pairs found in one step are ordered by the shape a wheel meets, in the order shapes were made, before
+the wheels' own order (the layer had the wheel first: "A wheel's pairs begin before its pass"), and within the kind of
+shape its ray meets first a wheel goes by its first pair of that kind, the wheels' made order deciding only between
+pairs with one shape.
+
+The layer orders them so (`FWheelPairKey`, `NpWheelShape::MeetKey`). physcall against the Windows library: 425
+differing cases to 420; equal: `stand.front.slab.loads`, `.i4.loads`, `stand.front.two.loads`,
+`stand.four.slabs.loads`, `.i4.loads` (their loads equal to the printed digit); nearer: `pair.car.car.aside` 33 to 29
+times what is allowed, `pair.car.debris` 292 to 291. Nothing further.

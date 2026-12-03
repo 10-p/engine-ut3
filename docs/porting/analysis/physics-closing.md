@@ -410,6 +410,9 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
 - A wheel's load is rounded as the 2.7.3 library rounds it (the spring's impulse times 1 / h, then the stop's added;
   `docs/porting/LOG.md`, "A wheel's load rounded"): physcall 423 differing cases to 425 (`pair.car.car` 25 to 19; two
   rock tire lines 0 to 1 and 2, at the precision floor).
+- A step's wheel pairs go by the shape met, in the order shapes were made, before the wheel (`docs/porting/LOG.md`,
+  "A step's wheel pairs, the shape they meet first", read in the 2.7.3 library's rows): physcall 425 differing cases to
+  420, the five `stand.*slab*` lines equal.
 - Measured, not changed (`docs/porting/LOG.md`, "PhysX 2.7.3's arithmetic: float, double and extended"): the 2.7.3
   library computes in the x87's precision and stores floats; at double precision it prints what it prints at extended,
   at float precision 150 physcall cases leave the reference (all 88 ragdoll lines, `heavy.small.*`,
