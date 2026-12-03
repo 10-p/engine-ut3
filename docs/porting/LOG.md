@@ -4684,3 +4684,20 @@ of the game is slower by more than its own spread; the game itself on the page w
   is the case's open difference, LOG "A box on a height field: its points at its corners themselves"). The ragdolls
   on the field: 5 lines nearer, 6 further (summed times allowed 3104 to 3087), every first parting at the step it
   was.
+
+## Two boxes: their contacts made afresh every step
+
+- 2.7.3 runs its box-box generator for a pair every step (under gdb, `gdb15/bbsel.gdb` on `report.stack` in the
+  scratch: the separating-axis choice at every step from the first touch on); PhysX 3.4 keeps a pair's contacts in
+  its contact cache while the two bodies have hardly moved against each other and hands them on, turned with the
+  bodies. In `report.stack` (a box dropped onto one resting on the ground) the third step after the touch then had
+  the second step's normal on the layer, (0.00014, 1, 0.0015), where 2.7.3's is the upper box's face as it has
+  turned since, (0.00023, 1, 0.0032) (2.7.3's normal sign the other way round), and the normal rows' masses were
+  1.5443 against 2.7.3's 1.5460. The cache is off for two boxes, as it is for a box on a plane.
+- physcall: 573 to 572 differ; `report.stack.first.patch` equal, `report.stack.first.force` 72 to 4 times what is
+  allowed, `rublaw.box.short` 2 to 1, `tow.wall.dyn.inside` 7 to 6; `report.stack.force`'s lines after its third
+  step are 2.7.3's to 0.004 (its first parting is still the second step's reported normal force across, -0.118
+  against -0.196: how 2.7.3 sums a report's normal force is not read). Moves away, traced: `tow.wall.inside` 8 to 24
+  and `pair.hover.car` 284 to 295 times what is allowed, both parting at the step they did (90 and 70), the moves
+  after it. The ragdolls: 25 lines nearer, 21 further (summed times allowed 3087 to 2884), no first parting earlier
+  (`ragdoll.float.pushed` later).

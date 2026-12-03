@@ -35,7 +35,8 @@ by call, next section):
   again every step (no contact cache for the pair); a
   capsule touches a box by PhysX 2.7's own generator (`Gu::contactCapsuleBox27`: touching only, the box's edges in
   its order, then the segment's ends), in its order. Two boxes are clipped against either box's face without the
-  contact distance, their face depths summed in double as 2.7's x87 does (equal depths stay equal: the first axis).
+  contact distance, their face depths summed in double as 2.7's x87 does (equal depths stay equal: the first axis),
+  afresh every step (no contact cache for the pair).
   A ball's contact with a hull is at the ball's deepest point; a capsule touches a hull by PhysX 2.7's own generator
   (`Gu::contactCapsuleConvex27`: touching only, one contact per triangle of the hull's polygons strictly within the
   radius, by 2.7's segment-triangle distance).
