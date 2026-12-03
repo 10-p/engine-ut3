@@ -25,7 +25,8 @@ by call, next section):
 - Sleep: a body sleeps when its energy stays below its threshold (2.7's strict comparison) for 0.4 s, damped as
   its counter runs out; a velocity given below the sleep speed neither wakes a body nor keeps it awake; a push
   given to a sleeping body without waking it, or a force given before it was put to sleep, waits for its first step
-  awake; a body that fell asleep in a frame takes none of the frame's forces in its later steps.
+  awake; a body that fell asleep in a frame takes none of the frame's forces in its later steps; a sleeping body that
+  an awake one touches is in the whole step it wakes in, its wheels and kept pushes included.
 - Interactions are counted per pair of actors (joints by 2.7's rule), which sets each body's sleep threshold.
 - A pair of actors that stops touching (no contact at or inside touching, where it had one the step before) gives its
   bodies 0.4 s to sleep again, waking a sleeping one.
@@ -294,6 +295,10 @@ and a hull (a wedge's inertia is 0.4 % off: the two cookers grow it differently)
   a new place, a joint, shape groups, flags and places, every wheel setter, a new shape, a static shape made in
   it. It also stays asleep with its box or hull inside a plane, a box, a hull or a triangle mesh, and on top of
   another sleeping body. Asked before a step has passed, 2.7 calls it awake; the layer says asleep at once.
+- A sleeping body that an awake body touches wakes where 2.7's step finds its pairs, before the wheels and the
+  forces: its wheels make their rows and the pushes it kept act in that step (`probes/wake-touch`; a vehicle made
+  onto an awake one, `leviathan-viper`). PhysX 3.4 wakes it inside its own step, after the layer's wheels; the
+  layer wakes it first, by PhysX 3.4's overlap test of the shapes the scene lets collide (`NpScene::WakeTouched`).
 - A force, a torque or a force at a point that may wake (`addForce`'s last argument, true by default) starts the
   time to sleep again, even a force of nothing, and so does `wakeUp`: a body pushed every step never falls
   asleep. A force that may not wake leaves the time running. The layer's forces are kept for the step and woke

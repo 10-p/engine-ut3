@@ -33,7 +33,6 @@ B11   calls   hover.*                     218  a Manta-like body landing: sidewa
 # Stage 5: the vehicles in the game. The random numbers are now drawn as on Windows (appRand, appFrand); a car
 # standing on uneven static meshes rocks on the reference and rests on the layer (C4: on these courses both take
 # the same throttle branch). What the courses still show:
-C7    courses leviathan-viper            26.2  a Leviathan made into a factory's Viper: pushed out faster on the reference (B4), it rises higher, then rests 10 units higher on its springs where the layer's rests on its stops (B6)
 C8    courses nightshade                512.5  the Nightshade onto the platforms
 C8    courses darkwalker                151.8  the Darkwalker onto the platforms
 

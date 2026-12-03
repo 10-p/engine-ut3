@@ -1370,12 +1370,95 @@ void NpScene::WakeOnLostTouch()
 	TouchNow.clear();
 }
 
+/** whether two shapes of two actors make contacts by the scene's filter (as pairFound decides) */
+static bool NpShapesCollide( const NpScene* Scene, const NpShape* A, const NpShape* B )
+{
+	if( !A->Px || !B->Px || A->Type == NX_SHAPE_WHEEL || B->Type == NX_SHAPE_WHEEL || ((A->Flags | B->Flags) & NX_SF_DISABLE_COLLISION)
+		|| ((A->Actor->ActorFlags | B->Actor->ActorFlags) & NX_AF_DISABLE_COLLISION)
+		|| !(A->Px->getFlags() & PxShapeFlag::eSIMULATION_SHAPE) || !(B->Px->getFlags() & PxShapeFlag::eSIMULATION_SHAPE) )
+	{
+		return false;
+	}
+	// (the first is a moving body's: a mesh, a field or a plane only meets a shape of another kind in PhysX 3.4's queries)
+	const PxGeometryType::Enum Kind = A->Px->getGeometryType();
+	if( Kind == PxGeometryType::eTRIANGLEMESH || Kind == PxGeometryType::eHEIGHTFIELD || Kind == PxGeometryType::ePLANE )
+	{
+		return false;
+	}
+	return Scene->GroupCollision[A->Group & 31][B->Group & 31] && Scene->MasksCollide( A->Mask, B->Mask ) && !(Scene->PairFlags( A->Actor, B->Actor ) & NX_IGNORE_PAIR);
+}
+
+void NpScene::WakeTouched()
+{
+	std::vector<NpActor*> Awake;
+	std::vector<PxBounds3> AwakeBounds;
+	std::vector<NpActor*> Sleeping;
+	for( size_t i=0; i<Actors.size(); i++ )
+	{
+		NpActor* Actor = Np(Actors[i]);
+		if( !Actor->Dyn || !Actor->Px->getScene() )
+		{
+			continue;
+		}
+		if( !Actor->Dyn->isSleeping() )
+		{
+			Awake.push_back( Actor );
+			AwakeBounds.push_back( Actor->Px->getWorldBounds( 1.0f ) );
+		}
+		else if( Actor->CanMove() )
+		{
+			Sleeping.push_back( Actor );
+		}
+	}
+	// (a body woken so wakes the sleeping ones it touches in turn, as an island wakes whole)
+	for( size_t Checked = 0; Checked < Awake.size() && !Sleeping.empty(); )
+	{
+		const size_t Upto = Awake.size();
+		for( size_t i=0; i<Sleeping.size(); )
+		{
+			NpActor* Actor = Sleeping[i];
+			// (the awake bodies whose bounds meet the sleeping one's, then shape by shape)
+			const PxBounds3 Bounds = Actor->Px->getWorldBounds( 1.0f );
+			bool bTouched = false;
+			for( size_t a=Checked; a<Upto && !bTouched; a++ )
+			{
+				if( !Bounds.intersects( AwakeBounds[a] ) )
+				{
+					continue;
+				}
+				for( size_t s=0; s<Actor->Shapes.size() && !bTouched; s++ )
+				{
+					const NpShape* Mine = Np(Actor->Shapes[s]);
+					for( size_t o=0; o<Awake[a]->Shapes.size() && !bTouched; o++ )
+					{
+						const NpShape* Other = Np(Awake[a]->Shapes[o]);
+						bTouched = NpShapesCollide( this, Mine, Other )
+							&& PxGeometryQuery::overlap( Mine->Px->getGeometry().any(), Mine->GlobalPose(), Other->Px->getGeometry().any(), Other->GlobalPose() );
+					}
+				}
+			}
+			if( !bTouched )
+			{
+				i++;
+				continue;
+			}
+			Actor->Dyn->wakeUp();
+			Awake.push_back( Actor );
+			AwakeBounds.push_back( Bounds );
+			Sleeping.erase( Sleeping.begin() + i );
+		}
+		Checked = Upto;
+	}
+}
+
 void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 {
 	const double StepStart = NpNow();
 	double Mark = StepStart;
 	StepDt = Dt;
 	CheckFinite( "as the application left it" );
+	// (a sleeping body that an awake one touches is in the whole step, as on PhysX 2.7: before the stages below)
+	WakeTouched();
 	// kinematic actors move towards where they are to be at the end of the frame
 	for( size_t i=0; i<KinActors.size(); i++ )
 	{

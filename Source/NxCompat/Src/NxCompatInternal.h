@@ -697,6 +697,13 @@ public:
 	std::vector<std::pair<NpActor*,NpActor*> > TouchNow, TouchBefore;
 	void WakeOnLostTouch();
 	/**
+	 * PhysX 2.7 finds a step's touching pairs first, and a sleeping body that an awake one touches wakes there: it is
+	 * in the whole step, its wheels and the pushes it kept included. PhysX 3.4 wakes it inside its own step, after the
+	 * layer's stages before it; so before them a sleeping body with a shape overlapping a shape of an awake body it
+	 * collides with is woken
+	 */
+	void WakeTouched();
+	/**
 	 * NXCOMPAT_NANCHECK in the environment: after each part of a step, the first moving body with a number that is
 	 * not finite (its place, its velocities, the frame's forces on it) is reported once, with the part's name.
 	 */

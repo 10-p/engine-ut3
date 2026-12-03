@@ -686,6 +686,11 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   (`depen.box.0.1.iter4`, `.0.4.iter1`), the patch's keep test (`rublaw.box.short`), a capsule's normal on a field,
   the stack's first report and the floating ragdoll's six differing lines (its first step traced record by record)
   join it.
+- A sleeping body that an awake one touches is in the whole step it wakes in, its wheels and the pushes it kept
+  included (`docs/porting/LOG.md`, "A body touched awake is in the whole step", measured on the 2.7.3 library,
+  `probes/wake-touch`): the Leviathan the engine makes asleep onto an awake Viper loads its wheels in its first step
+  as on the reference. `leviathan-viper` 41.2 to 2.5 (pass); C7 struck. physcall prints the same; `debris.W` 2.5 to
+  0.9, `debris.T` 94.2 to 101.3 (within E4, from a first parting now nearer).
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

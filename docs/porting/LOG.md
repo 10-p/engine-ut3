@@ -6717,3 +6717,38 @@ at float precision, its first difference at rounding (step 18, -0.194261581 agai
   normal into the field as the field's record builds it, then turned to the report's side.
 - physcall 179 to 142 of 2,450 differing cases; the floating ragdoll's first step stays equal record by record
   through its nine passes (2.1e-5 at most) with the island's one list.
+
+## A body touched awake is in the whole step
+
+The Leviathan made onto a factory's Viper (`leviathan-viper`, C7) parted from the reference in its first step, by
+8.8 units at once: the reference lifts it to 162.96 with its speed up 204 a second and throws the Viper off at
+(138, -298, 764) a second; the layer had it at 155.43, up 150 a second, and threw the Viper at (48, -490, 661). The
+engine puts every body it makes to sleep (`URB_BodyInstance::InitBody`), which takes effect at the next step, and
+then sets its mass frame, its group and its wheels; the Viper, awake (its hover forces keep it so), overlaps the
+new Leviathan. On the layer the Leviathan's seven wheels made no rows in that step (their loads all 0, where the
+reference's are 37,768.7 on one and 2,157.9 on another): the layer goes over the wheels before PhysX 3.4's step,
+the body was asleep then, and PhysX 3.4 woke it inside its own step, for its hull alone to take the push-out.
+
+The game's state at that step, dumped on the layer's build (the bodies, their boxes, hulls and wheels, the static
+actors near them, the fields, the materials, the calls) and rebuilt on both libraries, the Viper stepped once before
+the Leviathan comes in as in the game, gives the reference's step on the 2.7.3 library (the loads 37,766.8 and
+2,157.0) and the layer's game step on the layer. `probes/wake-touch` (a car asleep on a plane and a box made awake
+overlapping its roof, falling onto it, or made as the car is made and put to sleep; a box asleep with a push kept,
+touched by an awake box): on 2.7.3 a sleeping body that an awake one touches wakes where the step finds its pairs,
+before the wheels and the forces, so its wheels make rows and the push it kept acts in that step; the layer did both
+a step later (the car's speed up after the step 1.385886 on 2.7.3, -0.225992 on the layer; the kept push's 0.333333
+and 0).
+
+The layer now wakes, before the stages it runs ahead of PhysX 3.4's step, a sleeping body with a shape overlapping a
+shape of an awake body the scene lets it collide with, and in turn the sleeping bodies those touch
+(`NpScene::WakeTouched`). `probes/wake-touch` then prints 2.7.3's speeds of the woken step to six digits in every
+variant (1.385885 and 0.333333), the wheels' loads in the step after alike (3952.65). physcall prints the same lines
+as before (142 of 2,450 cases differ): no case has a sleeping body touched by an awake one.
+
+The courses (records of `w/.cache/px-cvw1` in the vehicles agent's scratch): `leviathan-viper` 41.2 to 2.5 units
+apart at the worst, past one unit first at frame 35 (29 before) and never past ten; C7, which covered it, is struck.
+Elsewhere: `debris.W` 2.5 to 0.9; `debris.T` 94.2 to 101.3 (within E4's 211.1): the Goliath's turret, made asleep
+and touched by the wreck's other debris, now wakes in its first step as on the reference, and its first parting at
+frame 500 is nearer (0.06 units against 0.12; 3.3 against 3.8 at frame 556); its landing at frames 556 to 559 parts
+on both trees (9.3 and 11.5 units there) and the roll after it, E4's own difference, then carries it further. Every
+other course, the ragdoll and the world as they were.
