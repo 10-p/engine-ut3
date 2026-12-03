@@ -4809,3 +4809,16 @@ of the game is slower by more than its own spread; the game itself on the page w
 - physcall: 575 to 573 differ; `contacts.ball.mesh.0.03` and `.0.1` equal (the middle exactly on the shared edge at
   the second's first step: one contact, as on 2.7.3). Nothing further. The ragdolls on the mesh: 6 lines nearer, 6
   further (summed times allowed 2888 to 2848), no first parting earlier or later.
+
+## A capsule on a hull: 2.7's point-triangle distance, its contacts made afresh
+
+- The capsule-hull generator's segment-triangle distance now takes 2.7's own point-triangle distance at the segment's
+  ends (`Gu::distancePointTriangleSquared27`, the routine read for the ball on a mesh), and the pair's contacts are
+  made every step: 2.7.3 runs its capsule-hull generator at each step of `contacts.capsule.hull.0.03` (under gdb,
+  0x20f5c8). Before, the second step was right only through PhysX 3.4's contact cache handing on the first step's
+  points; made afresh with PhysX 3.4's point-triangle distance, the tie between the middle of the capsule (the
+  segments' distance to the face's diagonal) and its ends went to the ends.
+- physcall: 573 differ, as before; `contacts.capsule.hull.0.03`'s largest difference 0.002 to 0.0001 (within the
+  library's spread both times), its second step now made the way 2.7.3 makes it. Nothing else moved. 2.7.3 for Windows
+  takes the hull's triangles in its triangle tree's order; no case needs that order now (the touched triangles' points
+  coincide), so it is not emulated.

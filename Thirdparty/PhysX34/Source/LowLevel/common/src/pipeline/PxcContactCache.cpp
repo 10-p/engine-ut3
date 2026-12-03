@@ -89,7 +89,7 @@ namespace physx
 			false,		//-
 			true,		//PxcContactCapsuleCapsule
 			true,		//PxcContactCapsuleBox
-			true,		//PxcContactCapsuleConvex
+			false,		//PxcContactCapsuleConvex (engine-ut3: PhysX 2.7 makes a capsule's contacts with a hull afresh every step)
 			true,		//PxcContactCapsuleMesh
 			true,		//PxcContactCapsuleHeightField
 		},
