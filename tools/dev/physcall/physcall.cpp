@@ -7362,6 +7362,106 @@ struct FCase
 	const char* Name;
 	void (*Run)();
 };
+/*-----------------------------------------------------------------------------
+	Aniso: a box whose material is anisotropic sliding on a plane or on a height field turned as UT3's terrain
+	(probes/aniso-slide): its rows across and along the direction each held on its own; a field with a hole sample
+	met as an ordinary shape, an anisotropic point on it with the field shape's own material.
+-----------------------------------------------------------------------------*/
+
+static void RunAniso( const char* Name, bool bAniso, bool bField, bool bHoles, NxReal FrictionV, const NxVec3& Dir, NxReal Angle, NxReal Yaw )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, -9.81f ) );
+	NxMaterialDesc MA, MG, MZ;
+	MA.staticFriction = MA.dynamicFriction = 0.7f;
+	MG.staticFriction = MG.dynamicFriction = 0.7f;
+	MZ.staticFriction = MZ.dynamicFriction = 0.0f;
+	MA.frictionCombineMode = MG.frictionCombineMode = MZ.frictionCombineMode = NX_CM_MULTIPLY;
+	MA.restitutionCombineMode = MG.restitutionCombineMode = MZ.restitutionCombineMode = NX_CM_MAX;
+	if( bAniso )
+	{
+		MA.flags |= NX_MF_ANISOTROPIC;
+		MA.staticFrictionV = MA.dynamicFrictionV = FrictionV;
+		MA.dirOfAnisotropy = Dir;
+	}
+	NxMaterial* BoxMat = Scene->createMaterial( MA );
+	NxMaterial* GroundMat = Scene->createMaterial( MG );
+	NxMaterial* ShapeMat = Scene->createMaterial( MZ );
+	NxActorDesc GD;
+	NxPlaneShapeDesc Plane;
+	Plane.normal.set( 0.0f, 0.0f, 1.0f );
+	Plane.materialIndex = GroundMat->getMaterialIndex();
+	static NxHeightFieldSample Samples[33 * 33];
+	NxHeightFieldShapeDesc Field;
+	if( bField )
+	{
+		memset( Samples, 0, sizeof(Samples) );
+		for( int i=0; i<33*33; i++ )
+		{
+			Samples[i].tessFlag = NX_HF_0TH_VERTEX_SHARED;
+			// (the first row's samples holes when asked; the box rests far from them)
+			Samples[i].materialIndex0 = Samples[i].materialIndex1 = ( bHoles && i < 33 ) ? 100 : GroundMat->getMaterialIndex();
+		}
+		NxHeightFieldDesc HDesc;
+		HDesc.nbColumns = 33; HDesc.nbRows = 33; HDesc.samples = Samples; HDesc.sampleStride = sizeof(NxU32);
+		HDesc.flags = NX_HF_NO_BOUNDARY_EDGES;
+		Field.heightField = GSdk->createHeightField( HDesc );
+		Field.heightScale = 0.01f; Field.rowScale = 1.0f; Field.columnScale = -1.0f; Field.holeMaterial = 100;
+		Field.materialIndex = ShapeMat->getMaterialIndex();
+		GD.shapes.pushBack( &Field );
+		NxMat33 Up;
+		Up.setColumn( 0, NxVec3( 1.0f, 0.0f, 0.0f ) ); Up.setColumn( 1, NxVec3( 0.0f, 0.0f, 1.0f ) ); Up.setColumn( 2, NxVec3( 0.0f, -1.0f, 0.0f ) );
+		GD.globalPose = NxMat34( Up, NxVec3( -16.0f, -16.0f, 0.0f ) );
+	}
+	else
+	{
+		GD.shapes.pushBack( &Plane );
+	}
+	Scene->createActor( GD );
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.0f, 0.5f, 0.25f );
+	Box.materialIndex = BoxMat->getMaterialIndex();
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	NxBodyDesc Body;
+	Body.mass = 10.0f; Body.massSpaceInertia.set( 1.0f, 3.5f, 4.0f ); Body.angularDamping = 0.0f; Body.linearDamping = 0.0f;
+	Desc.body = &Body; Desc.density = 0.0f;
+	NxMat33 R;
+	R.rotZ( Yaw * 3.14159265f / 180.0f );
+	Desc.globalPose = NxMat34( R, NxVec3( 0.0f, 0.0f, 0.25f ) );
+	NxActor* A = Scene->createActor( Desc );
+	for( int s=1; s<=30; s++ )
+	{
+		Step( Scene );
+	}
+	const NxReal Rad = Angle * 3.14159265f / 180.0f;
+	A->setLinearVelocity( NxVec3( 2.0f * SetupCos( Rad ), 2.0f * SetupSin( Rad ), 0.0f ) );
+	A->setAngularVelocity( NxVec3( 0.0f, 0.0f, 0.0f ) );
+	for( int s=1; s<=12; s++ )
+	{
+		Step( Scene );
+		printf( "aniso.%s %d", Name, s );
+		PrintVec( A->getGlobalPosition() );
+		PrintVec( A->getLinearVelocity() );
+		PrintVec( A->getAngularVelocity() );
+		printf( "\n" );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseAniso()
+{
+	const NxVec3 X( 1.0f, 0.0f, 0.0f ), Turned( 0.6f, 0.8f, 0.0f ), Up( 0.0f, 0.0f, 1.0f );
+	RunAniso( "plane.0", true, false, false, 0.0f, X, 0.0f, 0.0f );
+	RunAniso( "plane.45", true, false, false, 0.3f, Turned, 45.0f, 0.0f );
+	RunAniso( "plane.turned", true, false, false, 0.3f, Turned, 45.0f, 30.0f );
+	RunAniso( "field.45", true, true, false, 0.3f, Turned, 45.0f, 0.0f );
+	RunAniso( "field.turned", true, true, false, 0.3f, Turned, 45.0f, 30.0f );
+	RunAniso( "field.normal", true, true, false, 0.3f, Up, 45.0f, 0.0f );
+	RunAniso( "field.iso", false, true, false, 0.0f, X, 45.0f, 0.0f );
+	RunAniso( "hole.iso", false, true, true, 0.0f, X, 90.0f, 0.0f );
+	RunAniso( "hole.aniso", true, true, true, 0.3f, X, 90.0f, 0.0f );
+}
+
 static const FCase GCases[] =
 {
 	{ "damping",	CaseDamping },
@@ -7422,6 +7522,7 @@ static const FCase GCases[] =
 	{ "hover",		CaseHover },
 	{ "hulls",		CaseHulls },
 	{ "bevel",		CaseBevel },
+	{ "aniso",		CaseAniso },
 };
 
 int main( int argc, char** argv )
