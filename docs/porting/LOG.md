@@ -4149,3 +4149,59 @@ Windows library, 755 of 2,388 cases differing on `cdfd17e1`):
   `kick.*` (a box or disc kicked against a wall from the ground: 124 to 169, the disc's hard kick 433 to 569),
   `strike.ground.rough` and `.bouncy` 6 to 9, `skid.*` by one to eleven.
 None is in the layer: no part, nor the whole, moves nothing away.
+
+## A point on a height field, a capsule's points there, and a pair's order: read from 2.7.3, measured on the layer
+
+The height field's record of "PhysX 2.7.3's contact solver" read in full from the core library (its frame, its
+pass, its final pass, the contact cache that keeps its anchors), and probed under gdb (our words):
+- The frame is the shortest turn that takes x onto the normal, the normal pointing from the moving body into the
+  field (no turn when the normal's x is above 0.9999, a half turn about y when it is below -0.9999). Its second and
+  third axes are the friction directions; each axis has its own effective mass, the whole response.
+- A pass takes the relative velocity at the point once. The normal impulse comes from it and stays at or above zero;
+  both friction impulses come from the same velocity (not the one after the normal impulse) and are added to the
+  point's friction, kept as one vector. Past the static friction times the point's own normal impulse of this pass
+  it is scaled to the dynamic friction times that impulse; while that impulse is zero the friction is left as it is.
+  Normal and friction act on the bodies together, in every pass. The final pass drops the friction's target and
+  keeps only the positive part of the normal's push-out.
+- The anchors are the cache's: per pair, each point on both bodies in their own frames, with its normal on both. A
+  step keeps them only when the pair has as many contacts as the step before and each new contact, in order, finds a
+  kept point not taken yet within 0.2 of the pair's two skins of it on both bodies (0.01 at the default skins; 0.04
+  and 0.002 with skins of 0.2 and 0.01), its normal within 0.999 on both. The kept points then keep their anchors and
+  their order and take the new point, normal and depth; the anchors' drift along the axes over the step is the
+  friction's target. Else all the points are made afresh, in the contacts' order. Slipping never lets one go.
+- A capsule's points on a field are the capsule's own (records of `depen.capsule.*.field` at depths 0.03 to 0.2):
+  the lowest point of its sphere about the nearest point of its axis, or that axis point itself where it is under
+  the surface. A ball's the same (its centre once the centre is under the surface). The layer puts a capsule's points
+  on the ground, a rule measured with PhysX 3.4's friction rows.
+- Pair order (`tools/dev/physcall/probes/pair-order` under gdb): the pairs of a body with one other actor are
+  solved newest first; pairs made in the same step, the shape made last first (on a plane and on a slab, wherever
+  the shapes stand); with two other actors, each one's pairs together. The layer gives that order on a slab, and
+  ball 2, 0, 1 on a plane (`rub.balls`, 2.7.3: 2, 1, 0). Turning each actor pair's pairs round in the island puts the
+  slab out of order: the layer would need the order the pairs and the shapes were made in.
+
+All of it built behind switches over the friction law and the box law of the section above (physcall against the
+Windows library, 755 of 2,388 cases differing on `cdfd17e1`):
+- the friction law with the target speeds left alone and the box law: 624 differ;
+- with the field's record as above (each field contact its own patch with one anchor, the two rows at the point,
+  solved together, every iteration; out of the four-wide blocks): 619. Equal now: `depen.box.0.06/0.1/0.2.field`
+  (181, 365, 127 on `cdfd17e1`), `rubtip.terrain.tipped.rough` (8) and `rubtip.terrain.hull.tipped.rough` (57).
+  Further: the capsule sunk in a field (`depen.capsule.0.2.field` 83 to 878), its points being on the ground;
+- with a capsule's field points on the capsule: those 59, 0, 2 and 59 (83, 11, 83, 83 on `cdfd17e1`), nothing further;
+- with a hull's points on a plane in its cooker's order (as on a field): `rublaw.hull.base.onplane` and
+  `sleep.in.plane.hull.awake` equal; `kick.disc.e3` 110 to 127. All together: 616 differ, 140 cases equal now, 180
+  nearer, 21 further.
+The 21 and where each first parts from 2.7.3 (step, column, 2.7.3, layer):
+- `rub.balls` 9 to 12 and `.pose` 8 to 9: step 1 (after 60 at rest), the turn about x 0.0008 against 0.0076: the
+  pair order above.
+- `strike.ground.rough` and `.bouncy` 6 to 9: step 31, the speed across 0.031 against 0.0175.
+- `kick.box.e0` 124 to 169 and `.e3` 58 to 68: step 2, the first step against the wall after the kick, x 0.0697
+  against 0.0735 (box on box, the patch's friction).
+- `kick.disc.*` (e0 57 to 61, e0.hard 433 to 474, e3 110 to 127, e3.hard 74 to 147, e7.hard 104 to 153, e10.hard
+  49 to 164): step 0, the disc falls asleep against the wall after 25 steps where 2.7.3's takes 56. 2.7.3's cooker
+  numbers the disc's +z ring first, the layer's its -z ring (the first two polygons swapped), so its points on the
+  ground come in the other order.
+- `skid.*` (nine cases by one to eleven): step 0 or 1, the wheels' loads (`skid.clamped.rough.rest` 129.3 against
+  130.7) and the body's speed (`skid.belly.soft.rough.wheel` 0.113 against 0.120).
+- `stack.terrain.pressed` (5, unchanged): the positions are equal; only the speed left at step 2, where the box is
+  pushed out, differs (1.547 against 0.566): the final pass, not the friction.
+None is in the layer.
