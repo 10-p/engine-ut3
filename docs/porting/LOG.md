@@ -5936,3 +5936,17 @@ physcall's cases have no anisotropic material: none moves.
   after the step 0.0251195394 on 2.7.3 against 0.0251194444: the limit's error is 0.11 of a 6-unit distance, and one
   float step of the anchor's place (5.5) is 4.3e-6 of it, the difference seen. 2.7.3 holds the anchor in the x87's
   long arithmetic. `tow.wall.dyn.inside` parts there with the same two speeds. Both go on the floor list.
+
+## The courses after the anisotropic and hole laws (measured)
+
+- The certificate on `d453f7a9` (records `.cache/px-an3` of the integration scratch): the landings of the
+  Stealthbender, the Hellbender and the Scorpion as on 2.7.3 (`drive-stealthbender` 21.3 to 2.5, first a unit apart
+  at frame 103 before, now at its pull-away), the older Cicada 965.1 to 108.7 (apart at its wake, frame 56, before;
+  at frame 357 now), the older Manta 343.7 to 26.9 (frame 72 to 194: within what is allowed, C8's manta line struck),
+  the Nightshade 495.7 to 70.8, the ragdoll's hips 24.2 to 18.0 and any body 91.8 to 54.2, the gibs of `deaths`
+  and `debris.T` about halved. Moved within what is allowed: the SPMA 0.1 to 26.3 (its reference from itself 26.4;
+  frame 103's landing as near as before, apart from its pull-away), two Sandstorm courses by 0.1 to 0.3 units.
+- `torlan-paladin` (162.5) does not move: its landing (frame 102) rebuilt from the game's dump is 2.7.3's on the
+  layer within 0.01 (the Paladin's hull is anisotropic too, but lands on its wheels); it parts at its pull-away,
+  the gas at 6.0 s (frame 168): 2.7.3 takes 4.0 then 5.2 units a frame where the layer takes 0.1 then 11.4, twice
+  2.7.3's acceleration from there (the wheels' part: the motor and the tire from a stand).

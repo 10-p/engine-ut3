@@ -496,6 +496,17 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   - A box's or a hull's points on a hull only at or under its surface (LOG.md, "A box or a hull on a hull"):
     `kick.disc.e3` equal, so every `kick.*` case is and B2's recorded line is struck; physcall 180 to 179 differ,
     nothing further.
+  - An anisotropic material's contact as 2.7.3's point record, rubbed across and along the material's direction,
+    each row within its own bounds; a height field with a hole sample met as an ordinary shape, an anisotropic point
+    on it with the field shape's own material (LOG.md, "An anisotropic material's contacts", "A height field with
+    a hole"; UT3's vehicle hulls are anisotropic, its terrain shapes have material 0): physcall's new `aniso` group
+    equal (179 of 2,450 differ); the courses' landings as on 2.7.3: the Stealthbender 21.3 to 2.5 and on Torlan
+    21.1 to 3.7, the Hellbender on Torlan 14.4 to 2.3, the Scorpion on Torlan 33.7 to 27.1, the Nemesis 4.7 to 0.0,
+    the Leviathan 12.4 to 7.7; the older scripts' Cicada 965.1 to 108.7, Manta 343.7 to 26.9 (C8's recorded line
+    struck) and Nightshade 495.7 to 70.8; the ragdoll's hips 24.2 to 18.0 and any body 91.8 to 54.2;
+    `deaths.G0`-`G3` 204/208/193/839 to 125/123/89/747, `debris.T` 187.6 to 92.0. Further, within what is
+    allowed: the SPMA 0.1 to 26.3 (the reference from itself 26.4; its landing as near as before, apart from its
+    pull-away on), the Scorpion 21.5 to 21.8, the Hellbender 11.6 to 11.7, `deaths.hips` 21.0 to 21.9.
 
 - A wheel's ray meets a box, a hull, a sphere or a capsule only when the wheel's top is outside it, not on its face
   (`probes/wheel-inside`): `steep.slope84.come.low`, a body sliding into a leaning slab, is equal (56 and 100 times

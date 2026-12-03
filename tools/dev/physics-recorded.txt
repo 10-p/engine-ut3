@@ -41,7 +41,6 @@ C1    courses torlan-stealthbender       64.3  a car with clamped tires braked t
 C3    courses drive-nemesis               7.7  the Nemesis' heading at the end, 2 degrees
 C7    courses leviathan-viper            26.2  a Leviathan made into a factory's Viper: pushed out faster on the reference (B4), it rises higher, then rests 10 units higher on its springs where the layer's rests on its stops (B6)
 C9    courses cicada                    723.1  the Cicada lifting off from its hull and flown: the kick of roll as it lifts, then its flight
-C8    courses manta                     322.8  a Manta driven fast onto a platform: both ride onto it, land and come to rest 200 to 240 units apart
 C8    courses nightshade                512.5  the Nightshade onto the platforms
 C8    courses darkwalker                151.8  the Darkwalker onto the platforms
 
