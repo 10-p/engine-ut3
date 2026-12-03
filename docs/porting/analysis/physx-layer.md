@@ -394,7 +394,8 @@ rest two skins in, as on 2.7.3.
 - A box sunk past its own height in a plane (`depen.box.0.2`, `.0.4`): 2.7.3 has six of its corners (the four
   below and the upper two at -x, in the order x, y, z), PhysX 3.4 all eight.
 - A box on a triangle mesh (`contacts.box.mesh`): 2.7.3 makes, for each triangle under it, the box's corners over
-  that triangle; PhysX 3.4 two points.
+  that triangle; PhysX 3.4 two points. (Both skip a triangle whose plane the hull's centre is not in front of, as
+  2.7.3 does.)
 - A box landing on an edge while it turns (`probes/land-rub`, the landing of `kick`): equal without friction or
   without the turn, apart in the landing's first step with both.
 - A wheel rolling over a ball, a fixed one too (`wheelrow.*.ball.*.roll`): the ray on a sphere's side and the

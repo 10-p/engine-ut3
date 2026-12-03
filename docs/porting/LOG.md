@@ -4631,3 +4631,13 @@ of the game is slower by more than its own spread; the game itself on the page w
   capsule's sideways drift of the second (0.00018 against 2.7.3's below 0.000005, the frames' lean taken from the
   normals' lengths, rounding of the segment distance) makes its ends stand strictly inside a triangle on the layer
   and on a grid line on 2.7.3; it is moved by 2.7.3 at 24 bits throughout (`all24`).
+
+## A box or a hull on a mesh: a triangle through the hull's centre gives no contact
+
+- 2.7.3's generator for a box or a hull and a triangle mesh (its contact table's box and hull rows, mesh column:
+  one generator, the box made a hull) skips a triangle when the hull's centre is not strictly in front of its
+  plane: the hull's centre less the triangle's first corner, along the triangle's normal, at most zero (the path it
+  takes under gdb for `depen.box.0.1.mesh`, the box made with its middle on the mesh: every triangle skipped, no
+  contact, the box left where it is). PhysX 3.4's own generator keeps that test as a comment and skips only a
+  centre strictly behind the plane; the layer now takes 2.7's.
+- physcall: 577 to 576 differ; `depen.box.0.1.mesh` (666 times what is allowed) equal; nothing else moves.
