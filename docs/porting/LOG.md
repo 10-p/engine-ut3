@@ -4791,3 +4791,21 @@ of the game is slower by more than its own spread; the game itself on the page w
   time): the capsule's five points now with their own normals as on 2.7.3; the first point's normal is 1.3e-5 short
   of unit length on the layer, 1.2e-5 on 2.7.3 for Linux and about none on Windows (x 0.0051, 0.0049 and 0.0000).
   All three are among the cases 2.7.3 itself moves when run in float.
+
+## A ball on a mesh: PhysX 2.7's own generator, read from its core library
+
+- 2.7.3's ball-mesh generator (0x1fae4e for Linux; a mesh shape without its smooth-sphere flag, as the game makes them,
+  takes the per-triangle routine 0x1fa640) gives every triangle the ball reaches a contact of its own. A triangle the
+  ball's middle lies behind is passed over. The closest point (2.7's point-triangle distance, 0x1fc6f4: the
+  region-by-region solution in long arithmetic, some sums kept as floats) must be nearer than the radius. Where that
+  point is inside the triangle, or on an edge or corner whose edges the mesh's cooking marked not convex (0x2132ca:
+  the cooked triangle's bits 3 to 5, the same bits PhysX 3.4's cooking sets), the contact is where a ray from the
+  middle along the triangle's normal meets it (2.7's ray-triangle test with the back side culled, 0x1fcca8; a share
+  whose float is minus zero counts as below zero, so a ray exactly on the edge two triangles share hits one of them),
+  with that normal and the ray's length less the radius as its depth. Else it is at the closest point, along the way
+  from there to the middle (the face's normal under 1e-4), its depth the distance less the radius.
+- The layer: `Gu::contactSphereMesh27` (the mesh's triangles near the ball, in the order the mesh was made with;
+  `Gu::distancePointTriangleSquared27` for the distance). PhysX 3.4's gave one contact on the ball's surface.
+- physcall: 575 to 573 differ; `contacts.ball.mesh.0.03` and `.0.1` equal (the middle exactly on the shared edge at
+  the second's first step: one contact, as on 2.7.3). Nothing further. The ragdolls on the mesh: 6 lines nearer, 6
+  further (summed times allowed 2888 to 2848), no first parting earlier or later.

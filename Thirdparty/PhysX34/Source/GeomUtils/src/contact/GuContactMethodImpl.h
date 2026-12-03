@@ -154,6 +154,8 @@ namespace Gu
 	PX_PHYSX_COMMON_API bool contactSphereHeightfield27(GU_CONTACT_METHOD_ARGS);
 	// engine-ut3: PhysX 2.7's capsule on a hull (GuContactCapsuleConvex.cpp)
 	PX_PHYSX_COMMON_API bool contactCapsuleConvex27(GU_CONTACT_METHOD_ARGS);
+	// engine-ut3: PhysX 2.7's ball on a mesh (GuContactSphereMesh.cpp)
+	PX_PHYSX_COMMON_API bool contactSphereMesh27(GU_CONTACT_METHOD_ARGS);
 	// engine-ut3: whether a shape's middle is under a height field's surface and its highest point at or above it
 	// (shape0 the shape, shape1 the field)
 	PX_PHYSX_COMMON_API bool sunkReachingHeightfieldSurface(const GeometryUnion& shape0, const GeometryUnion& shape1, const PxTransform& transform0, const PxTransform& transform1);

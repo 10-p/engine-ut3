@@ -125,6 +125,7 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     Then (LOG "A report's normals: each point's own, through the contact's frame"): 573 to 575
     (`report.stack.force` 32 to 12 times what is allowed, its rest one float step of a normal; two cases one time
     over for the same reason).
+    Then (LOG "A ball on a mesh: PhysX 2.7's own generator"): 575 to 573 (`contacts.ball.mesh.*` equal).
   - B5, under way. Laws measured and made: PhysX 2.7's sleep is PhysX 3.4's own counter (0.4 s; below 0.2 s the
     step's velocities are summed and their energy per mass tested against the threshold, times one and the
     body's interactions; a test passed resets the counter by the energy's share) with these differences, now in

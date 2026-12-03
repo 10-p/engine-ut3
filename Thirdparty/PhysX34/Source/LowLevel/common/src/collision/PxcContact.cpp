@@ -99,7 +99,8 @@ bool PxcContactSphereHeightField(GU_CONTACT_METHOD_ARGS)
 
 bool PxcContactSphereMesh(GU_CONTACT_METHOD_ARGS)
 {
-	return contactSphereMesh(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	// engine-ut3: PhysX 2.7's own ball on a mesh (Gu::contactSphereMesh27)
+	return Gu::contactSphereMesh27(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
 }
 
 //non-pcm plane functions
