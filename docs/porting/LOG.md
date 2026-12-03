@@ -5784,3 +5784,19 @@ of the overlapping bodies' contacts is still missing.
   apart after the first step on a plane. The generator's order is kept now at any count.
 - physcall: 185 to 180 differ; `stack.jointed.ten` and `.fifty` equal (they were on the floor list: their foot box
   lies on a face of x), `wheelon.dominated`, `.dominated.light`, `.equal` equal; nothing further.
+
+## The floor's candidates on the merged tree (measured)
+
+- On the tree with one list per island (`4664d0b6`), physcall printed to the bit against 2.7.3 for Linux (the wheels
+  part's `hp` way): `pair.car.car`, `.aside` and `pair.hover.car` first differ at step 60 (a float step or two:
+  -0.181299105 against -0.181298986), where each car still stands alone on the ground and its wheel rows are its only
+  constraints on both libraries (2.7.3's records under gdb, the layer's list); with the library's own 24-bit runs
+  moving them (the wheels part's lists) they go on the floor list. `report.slide.force`: the same four points, normal
+  and depth on both through step 8, the force's first difference a float step at step 6, and at step 8 the two 2.7.3
+  builds 16 apart with the layer between them: on the list.
+- `depen.capsule.back.0.2.field` is not: in its second step 2.7.3 makes five points, two with normals 0.023 and 0.011
+  off the vertical, the layer twelve, all vertical (scratch `r11/probes/depcap.cpp`): 2.7.3's capsule-field generator
+  is still to be read.
+- The wheels part's floor cases (its `hp/class-ok2.txt`): `bump.board.equal`, `bump.vehicle`, `rock.aslant`,
+  `tire.big.roll.wheel` and `tire.side.fast.wheel` are equal on the merged tree; the other 28 first differ there by a
+  float step or two at their step (the `rock.*` cases at step 5 now, step 1 on the wheels' head) and go on the list.
