@@ -5432,5 +5432,7 @@ depth and the pair's summed force; on the layer each wheel's rows and the body a
 - `report.wall` (a box slid into a wall turned 30 degrees) parts in the merged tree only: the box sinks 0.06 into the
   plane before its first contact (both libraries), and in the step after, its first on the plane with four corners
   deep, the layer's speed across is 0.007 where 2.7.3's is 0.114; the contacts' head alone follows 2.7.3 there and
-  the step before differs by 2e-6 only (the wheels' integrator); what in that step's four deep corners turns 2e-6
-  into 0.1 is not found yet.
+  the step before differs by 2e-6 only. The merged tree without the wheels' integrator (`b6eaf5aa` and `6f3b2d0f`
+  taken out) follows 2.7.3 in that step to 1e-6, with the same contacts (four corners, the same places and depths on
+  both libraries): the integrator's part, in a box landing 0.04 to 0.06 deep; what in it turns 2e-6 into 0.1 is not
+  found yet.
