@@ -429,12 +429,22 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 		}
 	}
 	std::stable_sort( All.begin(), All.end(), NpContactBefore );
+	// (target speeds are set only where one is not zero: PhysX 3.4 drops the friction patches, and with them the
+	// anchors kept from the step before, of a pair whose contacts have target speeds set)
+	bool bAnyTarget = false;
+	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+	{
+		bAnyTarget = bAnyTarget || !All[c].Target.isZero();
+	}
 	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
 	{
 		const FNpContactCopy& C = All[c];
 		Pair.contacts.setPoint( c, C.Point );
 		Pair.contacts.setNormal( c, C.Normal );
-		Pair.contacts.setTargetVelocity( c, C.Target );
+		if( bAnyTarget )
+		{
+			Pair.contacts.setTargetVelocity( c, C.Target );
+		}
 		Pair.contacts.setSeparation( c, C.Separation );
 		Pair.contacts.setMaxImpulse( c, C.MaxImpulse );
 		Pair.contacts.setStaticFriction( c, C.StaticFriction );

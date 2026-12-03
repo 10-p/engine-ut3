@@ -4205,3 +4205,17 @@ The 21 and where each first parts from 2.7.3 (step, column, 2.7.3, layer):
 - `stack.terrain.pressed` (5, unchanged): the positions are equal; only the speed left at step 2, where the box is
   pushed out, differs (1.547 against 0.566): the final pass, not the friction.
 None is in the layer.
+
+## The friction law of 2.7.3 put into the layer
+
+What "PhysX 2.7.3's contact solver, read from its core library" and "A point on a height field, a capsule's points
+there, and a pair's order" found, in the layer one part at a time (physcall against the Windows library; 755 of
+2,388 cases differing on `cdfd17e1`; "further" counts the cases that move away from 2.7.3, with the part of the
+library still missing that each is traced to).
+
+- Anchors kept from step to step on a plane or a height field (`NpOrderContacts`): putting a pair's contacts in
+  2.7.3's order set their target speeds, zero or not, and PhysX 3.4 drops the friction patches of a pair with target
+  speeds, so no anchor outlived its step. Target speeds are now set only where one is not zero: 754 differ, 9 nearer
+  (2 equal), 14 further, all of a friction patch that now keeps its anchors while its rows are still PhysX 3.4's
+  (the next part): `strike.ground.rough`/`.bouncy` 6 to 9, `rubtip.tipped.rough` 3 to 6, `rub.feet.pushed.pose`
+  1 to 2, `kick.box.e0`/`.e7` and `kick.disc.e7.hard` by one, eight `skid.*` by one to 29.
