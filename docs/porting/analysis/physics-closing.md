@@ -383,6 +383,10 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   newest first", read in the 2.7.3 library): a wheel that stands anew makes every spring and stop of its body again,
   after its own tire rows. physcall 465 differing cases to 460; `steep` is equal (B10 struck), the tracks dropped onto
   a slope too; `probes/wheel-order` without the clamped model equal through its 60 steps.
+- The courses on these two laws (references as above): the Hellbender's and the Stealthbender's short courses pass
+  (44.3 to 18.4 units, 23.3 to 13.1; their C1 lines struck), on the plain the Paladin 28.6 to 7.0, the SPMA 46.0 to
+  5.1; the Scorpion on the plain 29.9 to 79.9 (within 2 % of its way), the Stealthbender there 72.0 to 77.3 (past its
+  record of 64.3 before and after), the Leviathan's short course 10.3 to 15.5, the Paladin's 1.5 to 1.8.
 ## A. The instruments (wrong here, everything after is in doubt)
 
 | | Item | What is known |
