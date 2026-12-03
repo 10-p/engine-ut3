@@ -396,7 +396,10 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   0 to 2 (a plane's pair below a ray's end, not read yet).
 - A wheel's pair begins in the step whose bounds pass found it, before the step's wheels, a plane's from 0.125 above
   the ray's end (`docs/porting/LOG.md`, "A wheel's pairs begin before its pass", measured on the 2.7.3 library to a
-  thousandth). physcall 428 differing cases to 427: `perch.mid.front.load` 2 to 0.
+  thousandth). physcall 428 differing cases to 427: `perch.mid.front.load` 2 to 0. The Manta's older course 86.9 to
+  103.5 (within C8), moved from frame 177, 11 units from the reference already.
+- The step and cooking keep tiny numbers (no flush-to-zero, no denormals-are-zero; LOG.md, "Tiny numbers"): every
+  physcall case prints the same natively and on the page again.
 - Measured, not changed (`docs/porting/LOG.md`, "PhysX 2.7.3's arithmetic: float, double and extended"): the 2.7.3
   library computes in the x87's precision and stores floats; at double precision it prints what it prints at extended,
   at float precision 150 physcall cases leave the reference (all 88 ragdoll lines, `heavy.small.*`,

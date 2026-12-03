@@ -4252,7 +4252,9 @@ step; a shape the ray met first was begun at once. At the first step the ledge, 
 before the ground's pairs. Now each pair has the place of the step whose bounds pass found it (a pair PhysX 3.4 found
 in the last step that step's, a shape the ray meets with no pair yet this step's), and a kind of shape has the place
 of its first pair (`FWheelPairKey`). physcall against the Windows library: 428 differing cases to 427,
-`perch.mid.front.load` equal; nothing else moves.
+`perch.mid.front.load` equal; nothing else moves. The courses: the Manta's older script 86.9 to 103.5 (C8's record
+322.8; the change first acts at frame 177, where the course is 11 units from the reference, parted since frame 73),
+the Viper's short course 1.3 to 1.4 (it passes); every other course, the ragdoll and the world as before.
 
 ## PhysX 2.7.3's arithmetic: float, double and extended
 
