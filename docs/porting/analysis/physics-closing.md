@@ -131,7 +131,7 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     Then (LOG "A plane's frame as 2.7.3 makes it"): 573 to 575 (`rub.feet.pushed`, `depen.box.0.2.iter8` and
     `.iter16` equal); on the integration tree 179 to 173 (`report.wall.*` equal).
     Then (LOG "A ball touches a plane only on or under it"): 575 to 574 (`reach.plane.ball.out2` equal again); on the
-    integration tree 173 to 172.
+    integration tree 173 to 172. Every `rub.*` case equal on both trees: its recorded line struck.
   - B5, under way. Laws measured and made: PhysX 2.7's sleep is PhysX 3.4's own counter (0.4 s; below 0.2 s the
     step's velocities are summed and their energy per mass tested against the threshold, times one and the
     body's interactions; a test passed resets the counter by the energy's share) with these differences, now in
