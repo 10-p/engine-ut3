@@ -346,8 +346,9 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     vertices opposite each shared edge, are made their rest length one after another, sorted by their vertices,
     each pair moved by its inverse masses (a third of its triangles' area times the density; a held particle
     none), by the stiffness `1 - (1 - k)^(1 / iterations)`; after each iteration the held particles go back to
-    where they are held; the velocity is the step's move; NX_CLF_DAMPING pulls each free particle's velocity
-    towards the free particles' mean by the coefficient (on a triangle not told from their rigid motion). The
+    where they are held; the velocity is the step's move; with NX_CLF_DAMPING each edge in the cooked order then
+    brings its two free ends' velocities together by half the coefficient of their difference (LOG.md, "Cloth:
+    damping along the edges"). The
     edges are made in the order the cooked mesh lists them (`probes/clothcook.cpp` dumps it): with that order the
     law reproduces grids of 2 by 2 to 3 by 3, both ways cut, to 2e-7 over 12 steps, on 2.7.3 for Linux and on the
     retail game's DLLs alike, which cook the same stream. The cooker's order does not follow the input's triangle

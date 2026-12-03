@@ -4434,3 +4434,13 @@ to those three; every later step in which the cloth moves writes positions and n
 two; a step it sleeps through writes nothing. The layer wrote when the cloth was made and after every step, and added
 its flags to what the buffer held. A flag the engine has just made therefore keeps the place the engine gave it until
 the cloth's first step, as on the reference.
+
+## Cloth: damping along the edges
+
+NX_CLF_DAMPING on the 2.7.3 library (`tools/dev/physcall/probes/cloth-damp.cpp`: a 3 by 3 sheet without gravity
+given a spin about its normal, a corner kicked, its middle pushed out of its plane): after the step's positions and
+velocities, once a step whatever the iterations, each edge in the cooked order whose ends are both free moves their
+velocities towards each other by half the coefficient of their difference, the same for both ends whatever their
+masses (the routine is at 0x1210a6 in `libPhysXCore.so`; a watch on a particle's velocity found it). A spin is
+damped too, unevenly by the order. The layer pulled every free particle towards the free particles' mean; the
+probe's velocities now equal 2.7.3's to 5e-6. physcall `cloth.hung.damped` 6 to 1 times what is allowed.

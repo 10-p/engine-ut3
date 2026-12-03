@@ -553,7 +553,7 @@ static PX_FORCE_INLINE void NpClothLength( std::vector<PxVec3>& P, const std::ve
  * then, as many times as the iterations, the attached particles go where they belong and each edge in the
  * cooked order is made a share of the way to its length, and with NX_CLF_BENDING its two opposite vertices to
  * theirs, the share 1 - (1 - stiffness)^(1/iterations), and what collides is put out of the shapes; the speed is
- * the step's move, and NX_CLF_DAMPING pulls each free particle's speed towards the free particles' mean.
+ * the step's move, and with NX_CLF_DAMPING each edge in the same order brings its ends' speeds together.
  */
 void NpCloth::Step( NxReal Dt )
 {
@@ -634,26 +634,17 @@ void NpCloth::Step( NxReal Dt )
 	}
 	if( (Desc.flags & NX_CLF_DAMPING) && Desc.dampingCoefficient > 0.0f )
 	{
-		PxReal Total = 0.0f;
-		PxVec3 Momentum( 0.0f );
-		for( PxU32 i=0; i<Num; i++ )
+		// each edge in the cooked order brings its ends' speeds together by half the coefficient of their difference,
+		// whatever their masses; an edge with a held end is left alone
+		const PxReal Half = 0.5f * PxClamp( Desc.dampingCoefficient, 0.0f, 1.0f );
+		for( size_t e=0; e<Edges.size(); e++ )
 		{
-			if( W[i] > 0.0f )
+			const FNpClothEdge& E = Edges[e];
+			if( W[E.A] > 0.0f && W[E.B] > 0.0f )
 			{
-				Total += 1.0f / W[i];
-				Momentum += V[i] / W[i];
-			}
-		}
-		if( Total > 0.0f )
-		{
-			const PxVec3 Mean = Momentum / Total;
-			const PxReal Damping = PxClamp( Desc.dampingCoefficient, 0.0f, 1.0f );
-			for( PxU32 i=0; i<Num; i++ )
-			{
-				if( W[i] > 0.0f )
-				{
-					V[i] += (Mean - V[i]) * Damping;
-				}
+				const PxVec3 Change = (V[E.B] - V[E.A]) * Half;
+				V[E.A] += Change;
+				V[E.B] -= Change;
 			}
 		}
 	}
