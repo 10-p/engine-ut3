@@ -768,9 +768,13 @@ void NpWheelShape::Rows( NxReal Dt, PxReal Load, const PxVec3& Point, const PxVe
 	RowAcross = Across;
 	RowDistance = Distance;
 	RowDir = (Desc.wheelFlags & NX_WF_WHEEL_AXIS_CONTACT_NORMAL) ? Up : Normal;
+	// (the stop pushes along the ground's normal even where the spring acts along the wheel's axis: libPhysXCore
+	// 2.7.3's rows, probes/walker-slope)
+	StopDir = Normal;
 	const PxReal Mass = NpEffectiveMass( Body, Point, RowDir );
+	const PxReal StopMass = NpEffectiveMass( Body, Point, StopDir );
 	RowResponse = (RowSide.bWheelYields && Mass > 0.0f ? 1.0f / Mass : 0.0f) + (RowSide.Push ? 1.0f / PxMax( NpEffectiveMass( RowSide.Push, RowSide.Point, RowSide.ToOther(RowDir) ), 1.0e-6f ) : 0.0f);
-	const PxReal StopResponse = (StopSide.bWheelYields && Mass > 0.0f ? 1.0f / Mass : 0.0f) + (StopSide.Push ? 1.0f / PxMax( NpEffectiveMass( StopSide.Push, StopSide.Point, StopSide.ToOther(RowDir) ), 1.0e-6f ) : 0.0f);
+	const PxReal StopResponse = (StopSide.bWheelYields && StopMass > 0.0f ? 1.0f / StopMass : 0.0f) + (StopSide.Push ? 1.0f / PxMax( NpEffectiveMass( StopSide.Push, StopSide.Point, StopSide.ToOther(StopDir) ), 1.0e-6f ) : 0.0f);
 	const PxReal DefaultSkin = GNp.Params[NX_SKIN_WIDTH];
 	const PxReal Skins = (SkinWidth >= 0.0f ? SkinWidth : DefaultSkin) + (HitShape->SkinWidth >= 0.0f ? HitShape->SkinWidth : DefaultSkin);
 	RowSkins = Skins;
@@ -1259,7 +1263,7 @@ void NpWheelRowsBuild( NpScene* Scene, NxReal Dt )
 			R.Error = -W->StopPast;
 			R.Min = 0.0f;
 			R.Max = PX_MAX_F32;
-			NpAddRow( Scene, W, W->StopSide, W->RowPoint, W->RowDir, W->StopSide.Point, W->StopSide.ToOther( W->RowDir ), R );
+			NpAddRow( Scene, W, W->StopSide, W->RowPoint, W->StopDir, W->StopSide.Point, W->StopSide.ToOther( W->StopDir ), R );
 		}
 		else if( R.Kind == 1 )
 		{

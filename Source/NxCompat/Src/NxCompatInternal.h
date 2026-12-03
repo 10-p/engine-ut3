@@ -394,6 +394,8 @@ public:
 	 */
 	PxU32				RowMade[4];
 	PxVec3				RowPoint, RowDir, RowNormal, RowAlong, RowAcross;
+	/** the stop's direction: the ground's normal, whatever the spring's */
+	PxVec3				StopDir;
 	/**
 	 * The actor the wheel's rows act against: the one it first stood on, kept while the two bodies' bounds meet and
 	 * the wheel stands on something in every step, whatever its ray then meets (PhysX 2.7's pair of the two bodies;

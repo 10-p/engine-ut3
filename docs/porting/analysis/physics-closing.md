@@ -442,6 +442,9 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   equal); five floor cases further, first differences where they were.
 - A wheel's sideways report takes its sign from the slip angle (`docs/porting/LOG.md`, "The sign of a wheel's sideways
   report"): `rock.braked.soft.tire` 194 to 3; nothing further.
+- A wheel's stop pushes along the ground's normal, the spring along the wheel's axis where its flag asks for it
+  (`docs/porting/LOG.md`, "A wheel's stop pushes along the ground's normal", read in the 2.7.3 library's rows): the
+  walker probe's step 3 from 2.08e-5 to 1.32533e-4 against 1.32552e-4; physcall as before.
 - Measured, not changed (`docs/porting/LOG.md`, "PhysX 2.7.3's arithmetic: float, double and extended"): the 2.7.3
   library computes in the x87's precision and stores floats; at double precision it prints what it prints at extended,
   at float precision 150 physcall cases leave the reference (all 88 ragdoll lines, `heavy.small.*`,

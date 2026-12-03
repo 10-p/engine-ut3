@@ -4625,3 +4625,16 @@ speed's wherever the speed is not 0.
 
 physcall against the Windows library: 413 differing cases as before; `rock.braked.soft.tire` 194 to 3 times what is
 allowed. Nothing further.
+
+## A wheel's stop pushes along the ground's normal
+
+`probes/walker-slope` (a Darkwalker-like body on one wheel whose spring acts along the wheel's axis,
+NX_WF_WHEEL_AXIS_CONTACT_NORMAL, dropped onto a plane sloped 0.001) parted at step 3, the step its stop first holds:
+the body's turn about x 2.08e-5 against the library's 1.33e-4. The library's rows in that step (read where its solver
+starts, 0x1d282c): the spring along the wheel's axis (0, 1.858e-5, 1), the stop along the plane's normal (0, 0.001,
+0.9999995), the tire's rows along the ground. The layer gave the stop the spring's direction. A wheel's stop now pushes
+along the ground's normal whatever the spring's direction (`NpWheelShape::StopDir`). The probe's step 3 is then
+1.32533e-4 against 1.32552e-4 (the tire's give, next sections), its sideways and vertical speeds equal to 3e-8.
+
+physcall against the Windows library: 413 differing cases as before, every line as it was (no physcall case has a
+stop and a spring along the wheel's axis on sloped ground).
