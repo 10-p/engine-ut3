@@ -4638,3 +4638,23 @@ along the ground's normal whatever the spring's direction (`NpWheelShape::StopDi
 
 physcall against the Windows library: 413 differing cases as before, every line as it was (no physcall case has a
 stop and a spring along the wheel's axis on sloped ground).
+
+## A tire row's spring as 2.7.3 makes it
+
+Read in the 2.7.3 library for Linux (0x11a02a, the wheel's pass, from 0x11dee3): without the clamped model a tire's
+row is given the spring k = (0.016 / h)^4 x stiffness factor x V x (cos x load x h), each factor rounded once to a
+float as it is stored ((0.016 / h)^4 made as 1 over ((h / 0.016)^2)^2), where V is the function's extremum value if
+the patch's offset along that row is not nothing and the function's value at the slip if it is; the 1-D row's
+preparation then makes the give 1 / (h (1e-5 + h k)) and the offset's share h k / (1e-5 + h k). The layer had a
+constant fitted to 6.5545e-8 where the library's is 0.016^4 = 6.5536e-8 (the tire's give 1.4e-4 off in
+`probes/walker-slope`'s step 3), and took the extremum wherever the patch held, also across a wheel whose offset is
+nothing that way (the walker's ground moves only along it: the library's row across is a tire without a load). The
+layer now makes the spring, the give and the share as the library does (`NpWheelShape::TireSetup`).
+`probes/walker-slope` then follows the library within 1e-6 of its turn to step 9 (1.32552115e-4 against
+1.32552042e-4 at step 3), where it parted at step 3.
+
+physcall against the Windows library: 413 differing cases to 409. Equal or nearer: `tire.drop.braked.wheel` and
+`.tracks.wheel` 2 to 0 times what is allowed, `tire.side.fast.wheel` 1 to 0, `tire.slope.stand.wheel` 1 to 0,
+`rock.braked.soft.tire` 3 to 2. Further: `tire.drop.free.wheel` 1 to 2, a case the library itself moves with one part
+at float precision, its first difference at rounding (step 18, -0.194261581 against -0.194261551; the sideways slip
+2.6e-9 against 0 in the same step: the library's left and right differ by its roundings, the layer's are alike).

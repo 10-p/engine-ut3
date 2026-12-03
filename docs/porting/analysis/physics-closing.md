@@ -445,6 +445,9 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
 - A wheel's stop pushes along the ground's normal, the spring along the wheel's axis where its flag asks for it
   (`docs/porting/LOG.md`, "A wheel's stop pushes along the ground's normal", read in the 2.7.3 library's rows): the
   walker probe's step 3 from 2.08e-5 to 1.32533e-4 against 1.32552e-4; physcall as before.
+- A tire row's spring is made as the 2.7.3 library makes it, (0.016 / h)^4 x stiffness x V x (cos x load x h), V the
+  extremum only where the offset along the row is not nothing (`docs/porting/LOG.md`, "A tire row's spring as 2.7.3
+  makes it"): physcall 413 differing cases to 409; the walker probe equal within 1e-6 to step 9.
 - Measured, not changed (`docs/porting/LOG.md`, "PhysX 2.7.3's arithmetic: float, double and extended"): the 2.7.3
   library computes in the x87's precision and stores floats; at double precision it prints what it prints at extended,
   at float precision 150 physcall cases leave the reference (all 88 ragdoll lines, `heavy.small.*`,

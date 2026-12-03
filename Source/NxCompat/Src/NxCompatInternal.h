@@ -469,8 +469,6 @@ public:
 	 */
 	NpShape*			TirePlaceShape;
 	PxVec3				TirePlace;
-	/** the place was set by this step's contacts */
-	bool				bTirePlaceNew;
 	/**
 	 * PhysX 2.7's pairs of the wheel and the shapes its bounds meet (PhysX 3.4's pairs of the Reach shape), each with
 	 * its place in the order pairs begin: the wheel's contacts are taken in that order, shape kind by shape kind

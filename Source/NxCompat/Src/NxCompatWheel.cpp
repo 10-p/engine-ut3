@@ -20,7 +20,7 @@
 
 static PxVec3 NpStepGain( NpActor* Actor, const PxVec3& Point, PxReal Dt );
 NpWheelShape::NpWheelShape( NpActor* InActor, const NxWheelShapeDesc& InDesc )
-:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), Reach(0), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), bLastHit(false), bLingering(false), LastShape(0), LastDistance(0.0f), LastLoad(0.0f), LastAxleSpeed(0.0f), LastTravel(0.0f), bStop(false), bStopResponds(false), StopPast(0.0f), StopImpulse(0.0f), bHitNow(false), MeetKind(0), Owner(0), bOwnerMet(false), RowShape(0), RowImpulse(0.0f), RowLoad(0.0f), bTire(false), bTireSlides(false), bTireLocked(false), bTireClamped(false), TireOffset(0.0f), TirePlaceShape(0), bTirePlaceNew(false), LastOffset(0.0f), bLastSlides(false)
+:	NpShape( InActor, NX_SHAPE_WHEEL ), Desc(InDesc), Reach(0), AxleSpeed(0.0f), bContact(false), ContactShape(0), bRow(false), bLastHit(false), bLingering(false), LastShape(0), LastDistance(0.0f), LastLoad(0.0f), LastAxleSpeed(0.0f), LastTravel(0.0f), bStop(false), bStopResponds(false), StopPast(0.0f), StopImpulse(0.0f), bHitNow(false), MeetKind(0), Owner(0), bOwnerMet(false), RowShape(0), RowImpulse(0.0f), RowLoad(0.0f), bTire(false), bTireSlides(false), bTireLocked(false), bTireClamped(false), TireOffset(0.0f), TirePlaceShape(0), LastOffset(0.0f), bLastSlides(false)
 {
 	RowMade[0] = RowMade[1] = RowMade[2] = RowMade[3] = 0;
 	userData = InDesc.userData;
@@ -180,9 +180,6 @@ public:
 		return PxQueryHitType::eTOUCH;
 	}
 };
-
-/** What a tire's stiffness factor, value and load make of the row's give: PhysX 2.7's number, in its units. */
-static const PxReal NpTireGive = 6.5545e-8f;
 
 /** The share of a holding tire's offset a pass asks back, as for every row of PhysX 2.7's solver. */
 static const PxReal NpTireBias = 0.7f;
@@ -512,7 +509,6 @@ PxU32 NpWheelShape::TakeContacts( const PxRaycastHit* Touches, PxU32 NumTouches,
 	}
 	PxReal Best = PX_MAX_F32;
 	PxU32 Taken = Takes[0].Index;
-	bTirePlaceNew = false;
 	for( PxU32 i=0; i<NumTakes; i++ )
 	{
 		const PxRaycastHit& Touch = Touches[Takes[i].Index];
@@ -527,7 +523,6 @@ PxU32 NpWheelShape::TakeContacts( const PxRaycastHit* Touches, PxU32 NumTouches,
 		{
 			TirePlaceShape = Shape;
 			TirePlace = NpPatchPlace( Shape, Touch.position );
-			bTirePlaceNew = true;
 		}
 	}
 	return Taken;
@@ -900,7 +895,8 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	const PxVec3 WheelUp = WheelAxes[1];
 	// The tire's load is the suspension's force times the cosine of the ground's normal to the wheel's axis: on a
 	// slope, a ball's side or a body turned over the tire grips with less (probes/wheel-slope).
-	const PxReal TireLoad = Load * PxMax( Normal.dot(WheelUp), 0.0f );
+	const PxReal TireCos = PxMax( Normal.dot(WheelUp), 0.0f );
+	const PxReal TireLoad = Load * TireCos;
 	Contact.contactPoint = P2N( RowDistance < Radius ? Point - WheelUp * (Radius - RowDistance) : Point );
 	Contact.contactNormal = P2N(Normal);
 	Contact.longitudalDirection = P2N(AlongGround);
@@ -981,23 +977,27 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 		return;
 	}
 
-	// Without the clamped model an iteration gives a row the impulse -(v + b) / (K + g): a soft row whose spring has
-	// h k = 6.5545e-8 x stiffness factor x V x load / h^2 and whose damper is the solver's least, 1e-5, so that
+	// Without the clamped model an iteration gives a row the impulse -(v + b) / (K + g): a soft row whose spring is
+	// k = (0.016 / h)^4 x stiffness factor x V x (cos x load x h) and whose damper is the solver's least, 1e-5, so that
 	// g = 1 / (h (1e-5 + h k)) is the tire's give, V the function's extremum value where the patch holds an offset
-	// and the function at the slip where it holds none (it let go, its place on a static shape was just set, or along
-	// a wheel that turns: PhysX 2.7 looks for an offset of nothing), and b = 0.7 held offset / h x h k / (1e-5 + h k) in the iterations before
-	// the positions move (Px1DConstraintFlag::eNX27_GIVE). Along a wheel that turns the row pulls to the rim's speed.
-	// A tire without a load is such a row too, of give 1 / (1e-5 h) (probes/wheel-loadless).
-	// (a place on a body comes back from the body's frame a rounding away, so that it holds an offset)
-	const bool bHoldsNothing = bTirePlaceNew && TirePlaceShape && !TirePlaceShape->Actor->Dyn && !bLingering;
+	// along the row and the function at the slip where the offset along it is nothing (it let go, its place on a
+	// static shape was just set, the ground moves only across it, or along a wheel that turns), and b = 0.7 held
+	// offset / h x h k / (1e-5 + h k) in the iterations before the positions move (Px1DConstraintFlag::eNX27_GIVE).
+	// Each stage is rounded as libPhysXCore 2.7.3 rounds it (the wheel's pass, 0x11dee3 and on; the 1-D row's
+	// preparation). Along a wheel that turns the row pulls to the rim's speed. A tire without a load is such a row
+	// too, of give 1 / (1e-5 h) (probes/wheel-loadless).
+	const double h = Dt;
+	const double Scale = h / double(0.016f);
+	const PxReal Factor = PxReal( 1.0 / ((Scale * Scale) * (Scale * Scale)) );
+	const PxReal LoadStep = PxReal( (double(TireCos) * double(Load)) * h );
 	const NxTireFunctionDesc* Functions[2] = { &Desc.lateralTireForceFunction, &Desc.longitudalTireForceFunction };
 	for( int i=0; i<2; i++ )
 	{
-		const PxReal Value = bHolds[i] && !bHoldsNothing ? Functions[i]->extremumValue : Values[i];
-		const PxReal Stiff = NpTireGive * Functions[i]->stiffnessFactor * TireLoad * Value / Dt;
-		const PxReal Soft = NpLeastDamper * Dt + Stiff;
-		TireGive[i] = Functions[i]->stiffnessFactor != 0.0f && Soft > 0.0f ? 1.0f / Soft : 0.0f;
-		TireBias[i] = bHolds[i] && Soft > 0.0f ? NpTireBias * TireHold[i] / Dt * (Stiff / Soft) : 0.0f;
+		const PxReal Value = TireHold[i] != 0.0f ? Functions[i]->extremumValue : Values[i];
+		const PxReal Spring = PxReal( double(Factor) * double( PxReal( (double(Functions[i]->stiffnessFactor) * double(Value)) * double(LoadStep) ) ) );
+		const double hk = double(Spring) * h;
+		TireGive[i] = Functions[i]->stiffnessFactor != 0.0f ? PxReal( 1.0 / (h * (NpLeastDamper + hk)) ) : 0.0f;
+		TireBias[i] = bHolds[i] ? NpTireBias * TireHold[i] / Dt * PxReal( hk / (NpLeastDamper + hk) ) : 0.0f;
 	}
 }
 
