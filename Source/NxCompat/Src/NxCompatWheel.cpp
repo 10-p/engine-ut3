@@ -785,9 +785,9 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 		ValueAcross = LastValues[0];
 		ValueAlong = LastValues[1];
 	}
-	// Without the clamped model a tire that slips both ways at once gives less each way: the two values, each as
-	// a share of its function's extremum, stay inside the unit circle.
-	if( !bClamped && Desc.lateralTireForceFunction.extremumValue > 0.0f && Desc.longitudalTireForceFunction.extremumValue > 0.0f )
+	// A tire that slips both ways at once gives less each way, in either model: the two values, each as a share of
+	// its function's extremum, stay inside the unit circle (libPhysXCore 2.7.3).
+	if( Desc.lateralTireForceFunction.extremumValue > 0.0f && Desc.longitudalTireForceFunction.extremumValue > 0.0f )
 	{
 		const PxReal Both = PxVec2( ValueAcross / Desc.lateralTireForceFunction.extremumValue, ValueAlong / Desc.longitudalTireForceFunction.extremumValue ).magnitude();
 		if( Both > 1.0f )

@@ -4120,5 +4120,20 @@ tires are solved in PhysX 3.4's solver, a residual of the same size as the clamp
 holds its patch"): that is where these lines part.
 
 Read and not taken: the tire row's spring is the function's value x the load x the cosine x h x (0.016 / h)^4, the
-measured 6.5545e-8 standing for 0.016^4 = 6.5536e-8; with the library's constant physcall goes 432 to 435 (tire lines
-by one to five times what is allowed), so the measured constant stays.
+measured 6.5545e-8 standing for 0.016^4 = 6.5536e-8; with the library's constant physcall goes 432 to 435 (with the
+friction circle of the next section; tire lines by one to five times what is allowed), so the measured constant stays.
+
+## The friction circle in the clamped model too
+
+The same pass of the 2.7.3 library brings the two values of a tire (along, at the slip along; across, at the angle)
+inside the unit circle, each as a share of its function's extremum, before it looks at the friction model: the
+clamped tire's bounds are the values so reduced, times the load, the cosine and h. The layer brought them inside
+the circle only without the clamped model; now in both.
+
+physcall against the Windows library: 435 differing cases to 432. Equal: `rock.twisted.more` (43 at the head before
+these three laws), `rock.twisted.askew.tire`, `rock.askew.tire`, `rock.uphill.steep.tire`; `rock.twisted.more.tire` 167
+to 2, `bump.vehicle` 6 to 5. Further: `rock.aslant.more.tire` 2 to 34 and `rock.aslant.more` 0 to 2, where a car
+standing on a side slope rocks its rear tire's slip along between nothing and 0.0045 every other step from step 35:
+with the circle the alternation runs a step later than 2.7.3's (it did before these laws too: 34 at the head);
+`skid.belly.clamped.rough.held` 23 to 24, `bump.under.rise` 3 to 4. The standing car's alternation takes its phase
+from the last digits the tires' rows are solved to (the 1e-3 of "A wheel's contacts, shape by shape").

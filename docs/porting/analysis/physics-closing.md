@@ -374,6 +374,9 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   another shape than the last puts the patch's place where it meets (`docs/porting/LOG.md`, "A wheel's contacts,
   shape by shape", read in the 2.7.3 library). physcall 437 differing cases to 435: `rock.twisted.askew` and
   `rock.aslant.more` equal, the twisted car follows 2.7.3 for fifteen steps (it parted in the third).
+- The clamped tire's values stay inside the friction circle as the other tire's do (`docs/porting/LOG.md`, "The
+  friction circle in the clamped model too", read in the 2.7.3 library). physcall 435 differing cases to 432; B9's
+  recorded lines 25 to 20.
 - A clamped tire holds its patch as the other tire does (`docs/porting/LOG.md`, "The clamped tire holds its patch",
   read in the 2.7.3 library): its rows ask 0.7 of the patch's offset back in a step, within the bound. The clamped
   probe is equal within 1.2e-4 where it was 0.008 apart; physcall 460 differing cases to 445 (B9's lines 35 to 25,
