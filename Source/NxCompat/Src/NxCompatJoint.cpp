@@ -274,15 +274,15 @@ void NpD6Joint::StepSlerp( NxReal Dt )
 		Error = -Error;
 	}
 	const PxVec3 V( Error.x, Error.y, Error.z );
-	// what the torques of this step will add to the second body's turning against the first's
+	// what the torques of this step will add to the second body's turning against the first's (the frame's angular
+	// acceleration as the step takes it: NpActor::AddFrameForce)
 	PxVec3 Pending( 0.0f );
 	for( int i=0; i<2; i++ )
 	{
 		NpActor* Actor = Actors[i];
-		if( Actor && Actor->CanMove() && !Actor->IsKinematic() && !(Actor->FrameTorque.isZero() && Actor->FrameAngAccel.isZero()) )
+		if( Actor && Actor->CanMove() && !Actor->IsKinematic() && !Actor->FrameAngAcc.isZero() )
 		{
-			const PxMat33 R( Actor->Dyn->getGlobalPose().q * Actor->Dyn->getCMassLocalPose().q );
-			const PxVec3 Change = (R * PxMat33::createDiagonal( Actor->Dyn->getMassSpaceInvInertiaTensor() ) * R.getTranspose() * Actor->FrameTorque + Actor->FrameAngAccel) * Dt;
+			const PxVec3 Change = Actor->FrameAngAcc * Dt;
 			Pending += i ? Change : -Change;
 		}
 	}
