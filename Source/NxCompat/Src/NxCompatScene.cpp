@@ -418,11 +418,22 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 		}
 		if( bCapsule && bGround )
 		{
-			// (a capsule's axis is PhysX 3.4's x: on a plane or a height field the end it points to first, and the
-			// contact on the ground, not at the bottom of the capsule's sphere: the normal points from the capsule.
-			// 2.7's capsule and plane generator, which its height field's follows (physcall depen.capsule.*.field))
+			// (a capsule's axis is PhysX 3.4's x: on a plane or a height field the end it points to first. On a plane
+			// the contact is on the ground, not at the bottom of the capsule's sphere: the normal points from the
+			// capsule. On a height field it is the capsule's own, as 2.7.3's field records have it: the lowest point of
+			// its sphere about the nearest point of its axis, or that axis point where it is under the surface)
 			C.Key[0] = -C.Key[0];
-			if( C.Separation < 0.0f )
+			if( !bPlane )
+			{
+				const PxCapsuleGeometry Capsule = Pair.shape[Side]->getGeometry().capsule();
+				const PxVec3 Axis = Pair.transform[Side].q.getBasisVector0() * Capsule.halfHeight;
+				const PxVec3 Centre = Pair.transform[Side].p;
+				const PxReal T = Capsule.halfHeight > 0.0f ? PxClamp( (C.Point - Centre).dot(Axis) / Axis.magnitudeSquared(), -1.0f, 1.0f ) : 0.0f;
+				const PxVec3 OnAxis = Centre + Axis * T;
+				const PxVec3 Up = C.Normal * (Side == 1 ? -1.0f : 1.0f);
+				C.Point = (OnAxis - C.Point).dot(Up) > 1.0e-5f ? OnAxis - Up * Capsule.radius : OnAxis;
+			}
+			else if( C.Separation < 0.0f )
 			{
 				C.Point += C.Normal * C.Separation * (Side == 1 ? 1.0f : -1.0f);
 			}

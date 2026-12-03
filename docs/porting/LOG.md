@@ -4238,3 +4238,6 @@ library still missing that each is traced to).
   `depen.box.0.06.field` 181 to 187 and `0.1.field` 365 to 381 (a box's points on a field are PhysX 3.4's, not 2.7.3's
   corners: the box law, below), `depen.capsule.0.2.field`, `.back.0.2.field`, `.across.0.2.field` 83 to 878 and
   `.back.0.1.field` 11 to 71 (a capsule's points on a field on the ground, not on the capsule: below).
+- A capsule's points on a height field on the capsule, as 2.7.3's records have them (`NpOrderContacts`): 625
+  differ, 4 nearer (1 equal: `depen.capsule.back.0.1.field`; `.0.2.field` and `.across.0.2.field` 878 to 59,
+  `.back.0.2.field` to 2), nothing further.
