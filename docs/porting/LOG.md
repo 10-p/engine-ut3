@@ -3734,10 +3734,10 @@ counted from a trace, below); no rendering thread (a page draws on the game thre
 times on the event in a boot with Instant Action (371 ms in all, at most 1.2 ms each), 569 in a load of
 VCTF-Suspense, and 14 times for a precached package (14.6 ms).
 
-Not sleeps, and left as they are: `ULinkerLoad::Tick` asks `CreateLoader` again at once while a package's first
-128 KB come (it costs a core, not a tick), and the IO thread takes requests in turn (`PlatformGetNextRequestIndex`
-is first in, first out on every PC platform, whatever their priority), so a package a menu waits for comes after
-every texture level queued before it. The owner's freeze was mostly that queue.
+Not a sleep, and left as it is: `ULinkerLoad::Tick` asks `CreateLoader` again at once while a package's first
+128 KB come (it costs a core, not a tick). The IO thread took requests in turn (`PlatformGetNextRequestIndex` was
+first in, first out on every PC platform, whatever their priority), so a package a menu waits for came after every
+texture level queued before it; the owner's freeze was mostly that queue (below, "The IO queue by priority").
 
 Measured on this machine: headless Chromium on ANGLE's Vulkan backend on the Quadro P620, the page served from this
 machine with main's front end, a fresh browser profile per run: a first visit (the store filled, Instant Action
@@ -3763,3 +3763,32 @@ run each):
 
 On Windows each of those sleeps ended at the next timer tick instead: about 1,100 decompression waits and 165 waits
 for reads a boot with Instant Action, each up to 15.6 ms late. Not measured: the owner's laptop on Windows.
+
+## The IO queue by priority
+
+`FAsyncIOSystemBase::PlatformGetNextRequestIndex` now takes the oldest request of the highest priority on every
+platform (a console's ordering by disc layout stays its own): the game's package reads (`AIOP_Normal`: a linker's
+precache, `AsyncPreloadPackage`) go before texture streaming's (`AIOP_Low`) queued earlier. A handle's destroy
+request, which had no priority set, has the lowest. `SetMinPriority` (what `FlushAsyncLoading` asks for) is still
+not honoured on the PC platforms.
+
+Measured as in the section above, both of its fixes and the front end's open-ahead in both arms, Instant Action
+pressed as the main menu comes up. A measurement build logged the queue every 250 ms (requests waiting by priority,
+the oldest texture request's age, what was served and how long it had waited) and could hold each request 15 ms
+(`-IODELAY=15`, the owner's per-request cost on Windows before the fixes: 6.5 ms reading, 8 ms sleeping); stripped.
+
+| | first in, first out | by priority |
+|---|---|---|
+| This machine's reads: key to the first frame after the freeze (12 visits each) | 316 ms mean, 316 median | 310 ms, 309 |
+| This machine's reads: the longest frame | 187 ms, 184 | 184 ms, 183 |
+| This machine's reads: VCTF-Suspense, Browse to level up (4 visits each) | 3.92 s | 3.93 s |
+| Each request held 15 ms: key to the first frame after the freeze (6 visits each) | 8,371 ms, 8,426 | 522 ms, 522 |
+| Each request held 15 ms: the longest frame | 8,247 ms | 398 ms |
+| Each request held 15 ms: the longest a package read waited after the press | 7.9 to 8.2 s | 48 to 53 ms |
+| Each request held 15 ms: texture requests left under 20, after the press | 19.7 to 19.8 s | 19.7 to 19.8 s |
+
+Here a request takes 1 to 2 ms, so at most 53 texture requests were ever queued at the press and the order hardly
+matters. Held 15 ms, 512 to 532 were queued: first in, first out, Instant Action's packages waited for all of them;
+by priority they went first, and the scene's own textures (up to 1,160 requests queued in all, 652 the other way) were
+asked for 8 s sooner and waited longer (at most 18.7 s against 11 s), while the queue emptied at the same moment: the
+same work in another order, no request left behind. A returning visit stayed 40 s after the press to watch it empty.
