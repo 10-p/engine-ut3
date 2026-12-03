@@ -1,0 +1,14 @@
+# The precision floor (the owner, 2026-12-03: "Accept the floor for good"): cases that differ from PhysX 2.7.3 only
+# because 2.7.3 computes in the x87's extended precision and the layer in floats. A case is listed only with all of:
+#   a. 2.7.3's own library moves it when the part named runs in float (the x87 at 24 bits);
+#   b. its first parting step on the layer has inputs equal to 2.7.3's to rounding and a difference of rounding size;
+#   c. no rule-level difference at that step: the rows, points, order and bounds agree.
+# tools/dev/certify-physics.py prints these cases in a section of their own with their numbers; they are counted in
+# their parts as they are, never as equal, and no bound or recorded line changes for them. One per line:
+#   <part> <case> <evidence> <date>
+# <part> and <case> as the certificate names them (calls: physcall's case; world: <script>.<body>).
+
+calls  report.wall.event       a: core 0x1cdd24 or 0x1c391a (dynamics) at 24 bits, 100x at step 38; b: step 6, the box's first on the plane, its turn q.z -0.01354245 (2.7.3) against -0.01354233, one float step of a unit quaternion; c: step 7 the same four corners, depths and order, the patch's anchors by the same rule on a square face whose two sides square to 0.99999988 against 0.99999994 on 2.7.3's corners and 1.00000000 against 0.99999994 on the layer's (one float step): the other diagonal, 0.114 against 0.007 across after it (docs/porting/LOG.md, "The jointed stack on terrain and the wall's box")  2026-12-03
+calls  report.wall.patch       a: core 0x1cdd24 or 0x1c391a (dynamics) at 24 bits, 100x at step 38; core 0x1cda1a (integrator) or 0x1ff4e4 (contact generation) 2x at steps 25-26; b, c: as report.wall.event  2026-12-03
+calls  report.wall.force       a: core 0x1cda1a (integrator) at 24 bits, 55.3 apart at step 26 (the layer 55.3 at step 26); b, c: as report.wall.event  2026-12-03
+world  cloth.UTCTFRedFlag_0    a: libNxCooking NxCookClothMesh (0x44faa) at 24 bits moves the game's flag mesh in probes/flag-drop.cpp (wind, pole, the game's holds) 7.3e-4 on average, 3.7e-3 at worst after 8 frames, ten times the layer's 7.4e-5 and 6.6e-4; b: frame 1, the worst particle 0.0011 units apart (2.2e-5 in the library's units at 128: one float step), grown through the wind's normals to 0.16 in frame 17; c: the probe without wind within 4e-5 of 2.7.3 over 8 frames; in frame 17 particle 24 ends 0.0098 from the pole's grown face on the layer and 0.0111 on 2.7.3, either side of the 0.01 a near box reaches, and the two part in frame 18 (docs/porting/LOG.md, "Cloth: the step's contacts, a held particle and the boxes near a particle")  2026-12-03

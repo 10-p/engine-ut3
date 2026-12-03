@@ -30,6 +30,9 @@ What PhysX 3.4 cannot be made to do as 2.7 did by a general rule is recorded in 
 A case within its exception's bound is counted as recorded, not as differing, and the exceptions are printed under
 the verdict; a case past its bound fails as any other, and an exception that no longer covers a differing case is
 marked so it can be struck.
+What differs only through PhysX 2.7.3's x87 extended precision, shown case by case, is listed in
+tools/dev/physics-floor.txt: those cases are printed in a section of their own with their numbers now. They are
+counted in their parts as they are, never as equal; the floor changes no bound and no recorded exception.
 The reference side needs the Windows reference build in <work>/run/ut3-retail-ref and wine (run.sh ref); the
 calls need the 2.7.3 SDK for Linux (tools/dev/physcall/run.sh says where).
 """
@@ -53,6 +56,7 @@ HIPS_APART, BODY_APART = 10.0, 30.0
 WORLD = [('deaths', {'PHYSTEST_CLIENT': '1'}), ('debris', {'PHYSTEST_CLIENT': '1'}),
          ('carbonfire', {'PHYSTEST_CLIENT': '1'}), ('stranded', {'PHYSTEST_CLIENT': '1'}), ('cloth', {})]
 RECORDED = os.path.join(REPO, 'tools', 'dev', 'physics-recorded.txt')
+FLOOR = os.path.join(REPO, 'tools', 'dev', 'physics-floor.txt')
 
 class Exception_:
     """One recorded exception: the plan's item, the part, the cases (a name pattern), the bound, what differs."""
@@ -97,6 +101,34 @@ def print_recorded(parts):
         print('  %-5s %-7s %-30s %6s %8.4g %4d   %s%s' % (e.item, e.part, e.pattern, bound, e.worst, e.covered, e.what, ('  ' + state) if state else ''))
     print()
 
+def load_floor():
+    """tools/dev/physics-floor.txt: '<part> <case> <evidence> <date>', '#' starts a comment."""
+    found = []
+    if os.path.exists(FLOOR):
+        for line in open(FLOOR):
+            if line.strip() and not line.lstrip().startswith('#'):
+                t = line.split()
+                found.append((t[0], t[1], ' '.join(t[2:-1]), t[-1]))
+    return found
+
+GFLOOR = load_floor()
+GFLOOR_NOW = {}
+
+def note_floor(part, name, now):
+    """What a floor case measures in this run, as its part judged it."""
+    if any(f[0] == part and f[1] == name for f in GFLOOR):
+        GFLOOR_NOW[(part, name)] = now
+
+def print_floor(parts):
+    judged = [f for f in GFLOOR if f[0] in parts]
+    if not judged:
+        return
+    print('the precision floor (tools/dev/physics-floor.txt: differing through 2.7.3\'s x87 precision alone; counted above as they are)')
+    for part, name, evidence, date in judged:
+        print('  %-7s %-24s %s' % (part, name, GFLOOR_NOW.get((part, name), 'not judged in this run')))
+        print('          %s (%s)' % (evidence, date))
+    print()
+
 def run(command, env=None):
     return subprocess.run(command, cwd=REPO, env=dict(os.environ, **(env or {})), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
 
@@ -119,9 +151,12 @@ def calls(keep):
             # cases, motion that differs, reports that differ, which, off by five times or more
             g = groups.setdefault(t[0].split('.')[0], [0, 0, 0, [], 0, 0])
             g[0] += 1
+            note_floor('calls', t[0], 'equal now: strike it')
             if 'DIFFERS' in line or 'missing' in line:
                 times = re.search(r'(\d+) times what is allowed', line)
+                note_floor('calls', t[0], ('%s times what is allowed' % times.group(1)) if times else 'of another length')
                 if recorded_for('calls', t[0], float(times.group(1)) if times else float('inf')):
+                    GFLOOR_NOW[('calls', t[0])] = GFLOOR_NOW.get(('calls', t[0]), '') + ', recorded'
                     g[5] += 1
                     continue
                 g[2 if is_report(t[0]) else 1] += 1
@@ -192,6 +227,7 @@ def courses(keep):
         verdict = 'pass' if ok else 'FAIL'
         if not ok and recorded_for('courses', name, apart):
             ok, verdict = True, 'recorded'
+        note_floor('courses', name, '%.1f units apart at the worst, %s' % (apart, verdict if verdict != 'pass' else 'pass: strike it'))
         passed = passed and ok
         print('  %-14s %7.0f %9.1f %6.1f%% %9.1f %9.1f %9.1f   %s' % (vehicle, way, apart, 100.0 * apart / max(way, 1.0), own, turn, own_turn,
             verdict))
@@ -236,6 +272,8 @@ def ragdoll(keep):
     ok_hips = hips <= max(HIPS_APART, own_hips) or recorded_for('ragdoll', 'hips', hips) is not None
     ok_most = most <= max(BODY_APART, own_most) or recorded_for('ragdoll', 'body', most) is not None
     ok = ok_hips and ok_most
+    note_floor('ragdoll', 'hips', '%.1f units apart at the worst, %s' % (hips, 'within' if hips <= max(HIPS_APART, own_hips) else 'past what is allowed'))
+    note_floor('ragdoll', 'body', '%.1f units apart at the worst, %s' % (most, 'within' if most <= max(BODY_APART, own_most) else 'past what is allowed'))
     print('  %d frames as a ragdoll on both; %s furthest apart %.1f (the reference from itself %.1f), any body %.1f (%.1f)'
           % (len(times), first, hips, own_hips, most, own_most))
     if pxn:
@@ -291,6 +329,7 @@ def world(keep):
             verdict = 'pass' if ok else 'FAIL'
             if not ok and recorded_for('world', name + '.' + owner, far):
                 ok, verdict = True, 'recorded'
+            note_floor('world', name + '.' + owner, '%.1f units apart at the worst, %s' % (far, verdict if verdict != 'pass' else 'pass: strike it'))
             passed = passed and ok
             print('  %-16s %7.0f %9.1f %9.1f   %s' % (name + '.' + owner, way, far, own, verdict))
         if not rt and not rr and not rc:
@@ -309,6 +348,7 @@ def world(keep):
             verdict = 'pass' if ok else 'FAIL'
             if not ok and recorded_for('world', name + '.' + tag, far):
                 ok, verdict = True, 'recorded'
+            note_floor('world', name + '.' + tag, '%.1f units apart at the worst, %s' % (far, verdict if verdict != 'pass' else 'pass: strike it'))
             passed = passed and ok
             print('  %-16s %7.0f %9.1f %9.1f   %s' % (name + '.' + tag, way, far, own, verdict))
         if rr:
@@ -320,6 +360,7 @@ def world(keep):
                 verdict = 'pass' if ok else 'FAIL'
                 if not ok and recorded_for('world', name + '.' + label, far):
                     ok, verdict = True, 'recorded'
+                note_floor('world', name + '.' + label, '%.1f units apart at the worst, %s' % (far, verdict if verdict != 'pass' else 'pass: strike it'))
                 passed = passed and ok
                 print('  %-16s %7s %9.1f %9.1f   %s' % (name + '.' + label, '', far, own, verdict))
     print('  %s' % ('PASS' if passed else 'FAIL'))
@@ -337,6 +378,7 @@ def main():
             return 2
         results.append((part, known[part](keep)))
         print()
+    print_floor(parts)
     print_recorded(parts)
     print('physics as the reference: %s (%s)' % ('CERTIFIED' if all(ok for _, ok in results) else 'NOT CERTIFIED',
         ', '.join('%s %s' % (part, 'pass' if ok else 'fail') for part, ok in results)))

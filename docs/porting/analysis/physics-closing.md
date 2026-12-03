@@ -528,6 +528,14 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
 - A joint locked in every axis between two actors is held at the second body's centre of mass (`docs/porting/LOG.md`,
   "A joint locked in every axis holds the second body's centre of mass", read in the 2.7.3 library): physcall
   `lock.fixed.mixed.pair` equal (0.0328 to 0.0065 at worst), 205 to 204 differing cases, nothing else moves.
+- The precision floor (the owner: "Accept the floor for good"): `tools/dev/physics-floor.txt` lists the cases that
+  differ only through 2.7.3's x87 precision, each with its evidence (the library moves it with a part in float; its
+  first parting has equal inputs and a rounding-size difference; no rule differs there), and the certificate prints
+  them in a section of their own with their numbers, counted as they are. First lines: `report.wall`'s three cases (a
+  square face's equal sides decide the friction anchors by the last bit) and the red flag (the cloth cooker's
+  precision, through the wind). Measured and still open (LOG.md, "The jointed stack on terrain and the wall's box"):
+  `stack.terrain.jointed` parts in step 5 at the box's corners sunk in the field (0.6 to 2.6 % in their first
+  impulses), the contacts' part.
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

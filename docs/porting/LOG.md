@@ -5484,3 +5484,37 @@ origin too (`tools/dev/physcall/probes/lock-fixed.cpp`), where the actor's origi
 The same routine makes such a zero angular limit a lock for the joint's rows too; the layer counts it so for the
 anchors only. The game never asks for one: `UnPhysConstraint.cpp` locks an axis whose limit is under
 `RB_MinAngleToLockDOF` itself, and no physcall case has one.
+
+## The jointed stack on terrain and the wall's box: where their first steps part (measured)
+
+- `stack.terrain.jointed` (a light box on the terrain's height field, a heavy ball on a limited joint above it) first
+  parts in step 5, the box's first step resting 0.05 deep in the field (2.7.3's rows dumped at the core library's row
+  loops; the layer's with a temporary print in each row). Both libraries solve, in every pass, the joint's three
+  linear rows and then the box's four corners on the field, one point at a time, x before z. The joint rows agree to
+  1e-6 (both bodies after them). The corners do not: the same points, depths (0.0495, 0.0524, 0.0455, 0.0484) and
+  order, but the first pass's normal impulses are 0.028469, 0.028243, 0.028779, 0.028352 on 2.7.3 and 0.028291,
+  0.027504, 0.029080, 0.028913 on the layer (0.6 to 2.6 %), from equal velocities: the row of a box corner sunk in a
+  height field (its response or its push-out), the contacts' part. The library run with any part in float moves the
+  case at most 2 times what is allowed at step 56; the layer is 10 times off there.
+- `report.wall` (a box slid at 6 into a wall turned 30 degrees) first parts in step 6, its first on the plane, by
+  rounding (the turn 1.2e-7 apart, the speed 3.5e-7 of itself). In step 7 the box's face on the plane has the same four
+  corners on both libraries, at the same depths and in the same order, and the patch takes two of them as its
+  friction anchors by 2.7.3's rule (the first two, then a point further from the first than the two are apart replaces
+  the second): the face is a square, so the third corner's distance from the first and the second's are equal, and
+  the rounding decides. On 2.7.3's points the squares are 0.99999988 against 0.99999994 (in floats; 0.99999992 against
+  1.00000000 in extended precision): the anchors are the second and third corners. On the layer's points, 2e-7 off,
+  they are 1.00000000 against 0.99999994: the first and the fourth, and the box's speed across after the step is 0.007
+  where 2.7.3's is 0.114. The library itself moves the case so with its integrator in float (`report.wall.force` 55.3
+  apart at step 26, as on the layer) or its dynamics in float (`.event` and `.patch` at step 38). Taken in double, the
+  anchors' distances follow 2.7.3 here (`report.wall.event` and `.patch` equal) but five other cases move away
+  (`depen.box.0.2.iter*`, `ragdoll.fall.LeftForeArm`, `report.slide.force`): not taken. The floor, amplified.
+- The red flag (28.1 units at worst, the blue 22.5 within its 25): its first frame is 0.0011 units from the
+  reference's at its worst particle (2.2e-5 in the library's units, a float step at 128), and it grows through the
+  wind's normals to 0.16 in frame 17, where particle 24 ends either side of the 0.01 a near box reaches (above,
+  "Cloth: the step's contacts"). `probes/flag-drop.cpp` (the game's flag mesh, its wind, pole and holds) is 7.4e-5
+  apart on average, 6.6e-4 at worst after 8 frames; 2.7.3 itself, run with its cloth cooker in float
+  (`NxCookClothMesh`, `libNxCooking` 0x44faa, the x87 at 24 bits; the step alone at 24 bits leaves the cloth as it
+  is), moves 7.3e-4 and 3.7e-3 from its own: the cooked mesh's numbers carry the library's precision.
+
+`report.wall`'s three cases and the red flag are the first lines of `tools/dev/physics-floor.txt`, the precision
+floor, which the certificate prints in a section of its own with their numbers.
