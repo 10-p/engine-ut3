@@ -742,7 +742,7 @@ void NpWheelShape::Rows( NxReal Dt, PxReal Load, const PxVec3& Point, const PxVe
 	RowDir = (Desc.wheelFlags & NX_WF_WHEEL_AXIS_CONTACT_NORMAL) ? Up : Normal;
 	const PxReal Mass = NpEffectiveMass( Body, Point, RowDir );
 	RowResponse = (RowSide.bWheelYields && Mass > 0.0f ? 1.0f / Mass : 0.0f) + (RowSide.Push ? 1.0f / PxMax( NpEffectiveMass( RowSide.Push, RowSide.Point, RowSide.ToOther(RowDir) ), 1.0e-6f ) : 0.0f);
-	const PxReal StopResponse = (StopSide.bWheelYields && Mass > 0.0f ? 1.0f / Mass : 0.0f) + (StopSide.Push ? 1.0f / PxMax( NpEffectiveMass( StopSide.Push, Point, RowDir ), 1.0e-6f ) : 0.0f);
+	const PxReal StopResponse = (StopSide.bWheelYields && Mass > 0.0f ? 1.0f / Mass : 0.0f) + (StopSide.Push ? 1.0f / PxMax( NpEffectiveMass( StopSide.Push, StopSide.Point, StopSide.ToOther(RowDir) ), 1.0e-6f ) : 0.0f);
 	const PxReal DefaultSkin = GNp.Params[NX_SKIN_WIDTH];
 	const PxReal Skins = (SkinWidth >= 0.0f ? SkinWidth : DefaultSkin) + (HitShape->SkinWidth >= 0.0f ? HitShape->SkinWidth : DefaultSkin);
 	RowSkins = Skins;
@@ -1223,11 +1223,13 @@ void NpWheelRowsBuild( NpScene* Scene, NxReal Dt )
 		R.Kind = Order[i].Kind;
 		if( R.Kind == 0 )
 		{
-			// (a hard row: PhysX 3.4's solver takes back 0.7 of its error in the step, or lets it approach at that share of its gap)
+			// (a hard row: PhysX 3.4's solver takes back 0.7 of its error in the step, or lets it approach at that share of its gap;
+			// on what it stands on it acts where that side has the contact and along its direction there, as the spring
+			// does: a contact made once more has them turned with that body. libPhysXCore 2.7.3's rows, physcall ride.over)
 			R.Error = -W->StopPast;
 			R.Min = 0.0f;
 			R.Max = PX_MAX_F32;
-			NpAddRow( Scene, W, W->StopSide, W->RowPoint, W->RowDir, W->RowPoint, W->RowDir, R );
+			NpAddRow( Scene, W, W->StopSide, W->RowPoint, W->RowDir, W->StopSide.Point, W->StopSide.ToOther( W->RowDir ), R );
 		}
 		else if( R.Kind == 1 )
 		{

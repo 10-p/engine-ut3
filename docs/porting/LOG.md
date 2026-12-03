@@ -4579,3 +4579,19 @@ the first difference where it was and at rounding) `rock.braked.tire` and `rock.
 `tire.side.fast.wheel` 2 to 3 (step 1, a sideways speed of 8.7e-8 against -4.3e-8 on a column 1e5 larger); open,
 their first parting where it was: `heavy.no.target.loads` and `.wheel` 2 to 3 (the loads after the 300 settling steps,
 644.5975 against 644.4328, 644.4325 before) and `tire.drop.forward.wheel` 0 to 1 (step 18, as `tire.drop.tracks`).
+
+## A wheel's stop acts where its spring does
+
+`ride.over` (a small body on four wheels on a car's roof, its group over the car's) sinks its wheels into the roof by
+its twelfth step, the rays then start inside the car and meet nothing, and each wheel's contact is made once more from
+the step before, turned with the car since (the layer's lingering contact). The 2.7.3 library's rows in that step
+(read where its solver starts, 0x1d282c): the four stops act on the car along the same turned direction and at the
+same turned point as the springs (their car side's direction and arm equal to the bit), so their mass is the springs'
+(22.0626, 1 / K with the springs' K). The layer gave the stop the wheel's direction and point on both bodies (mass
+21.894). A stop now acts on what it stands on where that side has the contact and along its direction there, as the
+spring does (`NpWheelRowsBuild`); where the contact is not made once more the two are the same as before.
+
+physcall against the Windows library: 416 differing cases, as before. Nearer `ride.over` 795 to 782 times what is
+allowed and `ride.over.light` 1000 to 984; further `pair.car.car.aside` 4 to 18, its first parting where it was (step 1
+at rounding, 1.79781296e-06 against 1.7977984e-06 on a column a million times larger; the first difference past 1e-5
+at step 19 as before), a case the library itself moves with one part at float precision.

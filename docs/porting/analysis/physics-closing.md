@@ -434,6 +434,9 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   K) (`docs/porting/LOG.md`, "A wheel's soft rows: their mass as 2.7.3 makes it"): physcall 418 differing cases to 416
   (`pair.car.car.aside` 53 to 4, `rock.aslant.more.tire` 34 to 0); ten lines further by one, at the floor or after
   first partings left in place.
+- A wheel's stop acts on what it stands on where its spring does, turned with that body when the contact is made once
+  more (`docs/porting/LOG.md`, "A wheel's stop acts where its spring does", read in the 2.7.3 library's rows): physcall
+  416 differing cases as before, `ride.over` 795 to 782, `pair.car.car.aside` 4 to 18 after its first parting.
 - Measured, not changed (`docs/porting/LOG.md`, "PhysX 2.7.3's arithmetic: float, double and extended"): the 2.7.3
   library computes in the x87's precision and stores floats; at double precision it prints what it prints at extended,
   at float precision 150 physcall cases leave the reference (all 88 ragdoll lines, `heavy.small.*`,
