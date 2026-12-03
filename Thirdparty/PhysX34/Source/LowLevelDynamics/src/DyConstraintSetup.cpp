@@ -520,8 +520,6 @@ PxReal dt, PxReal invdt)
 
 		if(c.flags & Px1DConstraintFlag::eOUTPUT_FORCE)
 			s.flags |= DY_SC_FLAG_OUTPUT_FORCE;
-		if(c.flags & Px1DConstraintFlag::eRELAXED)
-			s.flags |= DY_SC_FLAG_RELAXED;
 
 		constraints += stride;
 	}

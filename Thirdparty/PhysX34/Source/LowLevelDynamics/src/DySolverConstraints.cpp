@@ -135,12 +135,6 @@ void conclude1D(const PxSolverConstraintDesc& desc, SolverContext& /*cache*/)
 		SolverConstraint1D& c = *reinterpret_cast<SolverConstraint1D*>(base);
 
 		c.constant = c.unbiasedConstant;
-		// engine-ut3: PhysX 2.7's soft row has no part in the velocity passes (its pass after the step is the layer's)
-		if(c.flags & DY_SC_FLAG_RELAXED)
-		{
-			c.velMultiplier = 0.0f;
-			c.constant = 0.0f;
-		}
 
 		base += stride;
 	}

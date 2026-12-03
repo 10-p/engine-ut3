@@ -298,6 +298,11 @@ engine asks for them.
   several times nearer than the same spring would in PhysX 3.4.
 - It only ever slows the approach, counted over the whole step: the passes before the bodies move and the pass
   after. That last pass aims at the same speed when the body is short of the limit, and at no speed when beyond.
+- Every row of the step has its pass after the positions move, in the passes' order: a joint's rows, then the
+  contacts, along the rows as they stood before the step (`probes/joint-contact.cpp`, read in the library under
+  gdb: the solver body's speed after each row). A contact's last pass takes back what a soft row's gave, as far as
+  the contact's own impulse of the step reaches: a box on the ground pulled down by a soft limit at its corner keeps
+  the speed the positions moved with from two iterations on, and with one keeps about half the soft row's last push.
 - The row sees the step's torques: the library adds forces to the velocities before its rows run.
 - Twist has a row at each end. One swing limited alone is the same row about its axis, to either side. Both
   swings limited make a cone with one row, about the line the joint's axis is tilted around; its limit in that
@@ -305,7 +310,7 @@ engine asks for them.
   10 and 30, where an ellipse has 13.4). An axis that is not tilted has no direction and no row.
 
 A limit with a spring is PhysX 3.4's own row made as the library's, solved as the library's soft row (below, the
-linear limit with a spring), its last pass the layer's (`PostStep`). A hard limit is PhysX 3.4's own row, made as
+linear limit with a spring), its last pass PhysX 3.4's velocity pass, with the contacts'. A hard limit is PhysX 3.4's own row, made as
 the library's ("Changes inside the library": the measure, the 0.025 before the limit, the
 cone and the single swing; the share of the gap from "A joint's error" below), so that it is solved with every
 other row of the step. Run from outside the solver, as it was, a hard limit held a single joint but gave way in a
@@ -367,13 +372,13 @@ first body's joint frame (all three: a sphere; two: a circle; one: a slab), its 
 PhysX 3.4's sprung linear limit is a spring of force: on a body of the hoverboard's mass the library's row pulls
 about five times as hard and damps eight times as much. The layer's PhysX 3.4 solves the row as the library's soft
 row (`Px1DConstraintFlag::eRELAXED`: each pass takes the share `1 - q` of the way to the target, whatever the row
-applied before; it has no part in PhysX's velocity passes) in every pass with the step's contacts, as the library
-does; the pass after the step is the layer's (`PostStep`), bounded by what the passes alone would have taken. The
-angular soft limits (twist, swing, the stay-upright cone) are such rows too. All 14 soft `linlimit` cases equal the
-library to five digits. Solved before the step instead, as the layer did, the row was another wherever a contact
-acted in the same step: the tow cable's board striking the box it is pulled into lost 0.002 of its speed where 2.7.3's
-loses 0.009, and a body spinning on an off-centre soft limit (`probes/limit-linear-arm.cpp`) left the first step
-with twice 2.7.3's speed (0.287 for 0.141; now 0.142).
+applied before) in every pass with the step's contacts, as the library does, and its pass after the step is PhysX's
+velocity pass, with the contacts' after it, the row's impulse over the step never pulling. The angular soft limits
+(twist, swing, the stay-upright cone) are such rows too. All 14 soft `linlimit` cases equal the library to five
+digits. Solved before the step instead, as the layer did, the row was another wherever a contact acted in the same
+step: the tow cable's board striking the box it is pulled into lost 0.002 of its speed where 2.7.3's loses 0.009,
+and a body spinning on an off-centre soft limit (`probes/limit-linear-arm.cpp`) left the first step with twice
+2.7.3's speed (0.287 for 0.141; now 0.142).
 A hard linear limit is PhysX 3.4's row with the first body turned about its own anchor, as the library turns it
 ("A joint's rows"): PhysX 3.4 took the second body's anchor for its arm, so that a body limited along one axis, the
 others free, turned about the far anchor instead of moving back (`linlimit.hard.x`: 0.05 of the way back in the
@@ -782,7 +787,7 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | A joint's hard rows take back 0.7 of their error in a step, and a hard limit lets a body approach it at that share of its gap; a spring row all of its error | `DyConstraintSetup`, `DyConstraintSetupBlock`, `DySolverConstraint1D` |
 | A D6 joint's hard angular limits as 2.7's: measured in the tangent of a quarter of the angle from 0.025 before the limit; both swings a cone of `1 / (cos^2 / first + sin^2 / second)`; one swing alone the angle about its axis | `ExtD6JointSolverPrep` |
 | A locked point's rows along its error and its plane space, each body turned about its own anchor (a hard linear limit's row too), a joint's linear rows after its limits | `ExtConstraintHelper`, `ExtD6JointSolverPrep` |
-| A soft limit as 2.7's soft row: each pass takes a share of the way to its target, whatever it applied before, and it sits out the velocity passes (`Px1DConstraintFlag::eRELAXED`, `DY_SC_FLAG_RELAXED`); a soft linear limit acts from 0.01 short | `PxConstraintDesc`, `DySolverConstraint1D`, `DyConstraintSetup`, `DyConstraintSetupBlock`, `DySolverConstraints`, `DySolverConstraintsBlock`, `ExtConstraintHelper` |
+| A soft limit as 2.7's soft row: each pass takes a share of the way to its target, whatever it applied before; its velocity pass is 2.7's pass after the positions move, without the part that pushes back inside (`Px1DConstraintFlag::eRELAXED`); a soft linear limit acts from 0.01 short | `PxConstraintDesc`, `DySolverConstraint1D`, `ExtConstraintHelper` |
 | An island's joints in 2.7's order (its bodies in the order made, each body's joints the newest first), kept by the partitions | `DyDynamics`, `DyConstraintPartition` |
 | Joints counted as made too (`creationSerial`), their order by it | `DyConstraint`, `ScConstraintSim`, `DyDynamics` |
 | A wheel's rows as rows of the solver (`PxConstraintFlag::eROW_FORCES`): PhysX 2.7's soft row and tire row with give (`Px1DConstraintFlag::eNX27_SOFT`, `eNX27_GIVE`), up to 64 rows solved in the order given and never batched, each row's impulse written back; such a constraint is no joint where interactions are counted | `PxConstraint`, `PxConstraintDesc`, `DyConstraintPrep`, `DyConstraintSetup`, `DyConstraintSetupBlock`, `DyConstraintWriteBack`, `DySolverConstraint1D`, `DySolverConstraints`, `ScConstraintInteraction`, `ScShapeInteraction` |

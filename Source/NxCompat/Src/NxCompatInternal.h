@@ -254,7 +254,7 @@ public:
 	NxD6JointDesc	Desc;
 	PxD6Joint*		D6;
 
-	NpD6Joint( NpScene* InScene ) : NpJoint( InScene, NX_JOINT_D6 ), D6(0), NumRows(0), NumLimitRows(0) { Scale[0] = Scale[1] = 1.0f; }
+	NpD6Joint( NpScene* InScene ) : NpJoint( InScene, NX_JOINT_D6 ), D6(0), NumRows(0) { Scale[0] = Scale[1] = 1.0f; }
 	/** make the PhysX joint from Desc, or bring it up to Desc */
 	void Apply();
 	/** the drives and the bodies' shares for the step to come: both depend on the bodies as they are now */
@@ -277,29 +277,9 @@ public:
 	FDriveRow	Rows[6];
 	PxU32		NumRows;
 
-	/**
-	 * A limit's row with a spring, as the 2.7.3 library runs one (docs/porting/analysis/physx-layer.md): from a
-	 * distance before the limit the speed towards it is held softly to what closes a share of the gap; the row
-	 * only ever slows the approach, counted over the whole step. A hard limit is PhysX's own row.
-	 */
-	struct FLimitRow
-	{
-		PxVec3	Axis;		// the second body turns about it towards the limit, in the world; for the linear limit, the second anchor moves along it away from the first
-		PxReal	Relax;		// the share of the way to the target one pass takes
-		PxReal	Target;		// the speed towards the limit the passes aim at
-		PxReal	Applied;	// what the row has changed of that speed in this step: never positive
-		bool	bLinear;	// the linear limit's row: at the two anchors
-	};
-	FLimitRow	LimitRows[4];
-	PxU32		NumLimitRows;
 	/** a slerp drive's rows before a step */
 	void StepSlerp( NxReal Dt );
-	/** the limits' rows before a step: the passes the library makes before it moves the bodies */
-	void StepLimits( NxReal Dt );
-	void AddLimitRow( struct NpRowBody& Body0, struct NpRowBody& Body1, const PxVec3& Pending, const PxVec3& Axis, PxReal Error, PxReal Spring, PxReal Damping, PxU32 Iterations, PxReal Dt );
-	/** the soft linear limit's row: the anchors' distance in the limited axes against the limit */
-	void AddLinearLimitRow( struct NpRowBody& Body0, struct NpRowBody& Body1, PxReal Dt );
-	/** a linear limit with a spring: the layer's row alone holds it (StepLimits) */
+	/** a linear limit with a spring: PhysX's soft row (Px1DConstraintFlag::eRELAXED), of any size */
 	bool HasSoftLinearLimit() const;
 	/** each body's share in the joint: 0 for the body of the lower dominance group */
 	PxReal		Scale[2];

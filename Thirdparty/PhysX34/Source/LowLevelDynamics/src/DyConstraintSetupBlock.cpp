@@ -525,15 +525,6 @@ PxConstraintAllocator& allocator, PxU32 maxRows)
 				c->flags[2] |= DY_SC_FLAG_OUTPUT_FORCE;
 			if(con3->flags & Px1DConstraintFlag::eOUTPUT_FORCE)
 				c->flags[3] |= DY_SC_FLAG_OUTPUT_FORCE;
-			// engine-ut3: (DY_SC_FLAG_RELAXED)
-			if(con0->flags & Px1DConstraintFlag::eRELAXED)
-				c->flags[0] |= DY_SC_FLAG_RELAXED;
-			if(con1->flags & Px1DConstraintFlag::eRELAXED)
-				c->flags[1] |= DY_SC_FLAG_RELAXED;
-			if(con2->flags & Px1DConstraintFlag::eRELAXED)
-				c->flags[2] |= DY_SC_FLAG_RELAXED;
-			if(con3->flags & Px1DConstraintFlag::eRELAXED)
-				c->flags[3] |= DY_SC_FLAG_RELAXED;
 		}
 		*(reinterpret_cast<PxU32*>(currPtr)) = 0;
 		*(reinterpret_cast<PxU32*>(currPtr + 4)) = 0;

@@ -191,7 +191,9 @@ PX_FORCE_INLINE void setSolverConstants(PxReal& constant,
 		const PxReal target = s > 0.0f ? -0.7f * c.geometricError * c.mods.spring.stiffness / s : 0.0f;
 		velMultiplier = -relax * recipResponse;
 		impulseMultiplier = 1.0f;
-		constant = unbiasedConstant = relax * recipResponse * target;
+		constant = relax * recipResponse * target;
+		// its pass after the positions move, with the contacts' (the velocity pass): no part that pushes back inside
+		unbiasedConstant = relax * recipResponse * PxMin(target, 0.0f);
 	}
 	else if(c.flags & Px1DConstraintFlag::eSPRING)
 	{

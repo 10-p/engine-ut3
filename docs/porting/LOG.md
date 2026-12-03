@@ -4398,3 +4398,28 @@ layer (cloth.txt): the particle that strays most 32.5 and 20.1 units from the re
 reference the first recorded frame is the flag where the engine put it while the layer's is the cooked points under
 the flag's pose (1.2 units apart on average), the damped sheet's damping law, and a sheet dropped onto a box's
 edges.
+
+## A soft row's pass after the step, with the contacts'
+
+A box resting on the ground, a soft linear limit of no size (spring 500, damper 5) from its top corner to a point
+0.2 below it (`tools/dev/physcall/probes/joint-contact.cpp`), one step: the position is the same on both libraries at
+any number of iterations (0.241063); the speed left was 2.7.3's -0.419357 with one iteration and -0.536250 (the speed
+the positions moved with) with two to eight, the layer's -0.310610 at every count. The library read under gdb (the
+solver body's speed after each row it solves, a watch on it in `libPhysXCore.so`): each pass solves the joint's row,
+then the contacts; after the last the speed the positions move with is kept apart, and every row has one pass more,
+in the same order, along the rows as they stood before the step. The soft row's last pass aims at no speed towards
+the limit when the body is beyond it (at the speed of its target when short of it); the contacts' last pass then
+takes that push back as far as the contacts' impulse of the step reaches: with one iteration that is about half of it
+(+0.228571 by the row, -0.111678 by the contact, all it had pushed), with two all. The layer made the soft row's
+last pass itself after PhysX 3.4's step, with the bodies' pose after it and no contact after it.
+
+Now PhysX 3.4's velocity pass is that pass: a soft row takes part in it with its share of the way to the target
+less the part that pushes back inside (`DySolverConstraint1D`), and the contacts follow it there as they do in the
+position passes; the impulse the row applies over the step is never pulling. The box keeps -0.536249 and spin
+1.863747 from two iterations, -0.419355 and 1.279274 with one; pulled 0.3 aside of the corner, pulled up instead,
+and without the ground, both libraries leave the same speed and spin to five digits at one, two and four
+iterations (aside with two: 0.863347 / -0.356385 for 0.863350 / -0.356385; without the ground the layer's own pass
+had left -0.4534 for -0.4445, now -0.444516). physcall against the Windows library: 449 of 2,427 cases differ
+before, 448 after; `upright.wide.inertia` is equal (its record, B12, is struck), the tow cable pulled and let slack
+nearer (`tow.pull` 0.0011 to 0.0001), nothing further. `tow.wall.inside` stays apart (29 to 28 times what is
+allowed): its board no longer falls asleep at step 169 but swings on past 240, where 2.7.3's sleeps at 215.

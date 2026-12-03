@@ -975,24 +975,6 @@ static void conclude1D4_Block(const PxSolverConstraintDesc* PX_RESTRICT desc, So
 	{
 		SolverConstraint1DBase4& c = *reinterpret_cast<SolverConstraint1DBase4*>(base);
 		c.constant = c.unbiasedConstant;
-		// engine-ut3: PhysX 2.7's soft row has no part in the velocity passes (conclude1D)
-		if((c.flags[0] | c.flags[1] | c.flags[2] | c.flags[3]) & DY_SC_FLAG_RELAXED)
-		{
-			PX_ALIGN(16, PxReal vMul[4]);
-			PX_ALIGN(16, PxReal constant[4]);
-			V4StoreA(c.velMultiplier, vMul);
-			V4StoreA(c.constant, constant);
-			for(PxU32 lane = 0; lane < 4; lane++)
-			{
-				if(c.flags[lane] & DY_SC_FLAG_RELAXED)
-				{
-					vMul[lane] = 0.0f;
-					constant[lane] = 0.0f;
-				}
-			}
-			c.velMultiplier = V4LoadA(vMul);
-			c.constant = V4LoadA(constant);
-		}
 		base += stride;
 	}
 	PX_ASSERT(desc[0].constraint + getConstraintLength(desc[0]) == base);

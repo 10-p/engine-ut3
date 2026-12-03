@@ -330,11 +330,11 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   body about its own anchor, the angular rows first, solved as they are), the joints of an island in 2.7.3's order
   by when their bodies and they were made, each island solved as if alone (the partitions not balanced over a batch,
   its bodies in the order they were made, a four-wide block from one island), a joint's soft limits PhysX's rows
-  solved with the step's contacts as 2.7.3's soft rows (`Px1DConstraintFlag::eRELAXED`). The `lock`
-  cases taken back from beyond a limit and turned about several axes now equal too. B12 stays recorded: the layer's
-  rows' pass after the step made with each row as it was made equals `upright.wide.inertia`, but it moved
-  `tow.wall.inside` (8 to 29 times what is allowed, its sleep 40 steps early) and the Manta onto the platforms past
-  its bound (321.5 to 326.8), and is not in. B3's jointed stacks
+  solved with the step's contacts as 2.7.3's soft rows (`Px1DConstraintFlag::eRELAXED`), their pass after the step
+  PhysX 3.4's velocity pass with the contacts' after it (LOG.md, "A soft row's pass after the step, with the
+  contacts'"). The `lock` cases taken back from beyond a limit and turned about several axes now equal too, and
+  `upright.wide.inertia` (B12 struck); `tow.wall.inside` stays apart (28 times what is allowed: its board sleeps
+  later than 2.7.3's, at none of the 240 steps for 215). B3's jointed stacks
   come to 2 and 21 times what is allowed (77 and 65): what is left is the foot's corner contacts (B1). D1, D2 and E3
   stay recorded: the ragdoll parts from the reference in its first frame at the feet on the height field and at
   its cloth chain against the limbs (contacts); the hung props of DM-CarbonFire keep to the reference 4 to 7 times
