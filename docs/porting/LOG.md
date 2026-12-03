@@ -5800,3 +5800,37 @@ of the overlapping bodies' contacts is still missing.
 - The wheels part's floor cases (its `hp/class-ok2.txt`): `bump.board.equal`, `bump.vehicle`, `rock.aslant`,
   `tire.big.roll.wheel` and `tire.side.fast.wheel` are equal on the merged tree; the other 28 first differ there by a
   float step or two at their step (the `rock.*` cases at step 5 now, step 1 on the wheels' head) and go on the list.
+
+## A point on a height field pushes along its frame's first axis; a pose's turn from its matrix
+
+Read in the 2.7.3 core library for Linux under gdb (a watch on the reported normal of a box on a turned field led to
+the field record's builder, 0x220f2e, and its frame routine, 0x220e40; `tools/dev/physcall/probes/field-normal`,
+`field-drift`, `quat-conv`; our words):
+- A contact point on a height field is kept as a frame, four floats: the shortest turn taking x onto the normal (from
+  the moving body into the field). Its angle is the arc sine of the length of the normal's y and z (that length
+  taken no larger than 1; the float pi less it when the normal's x is negative); no turn above 0.9999 in x, a half
+  turn about y below -0.9999. The solver pushes along the frame's first axis and rubs along the other two; the
+  report gives the first axis as the patch normal. A normal a rounding short of unit length near the y-z plane so
+  comes out tilted: the first axis is (sqrt(1 - y^2 - z^2), y, z). A field whose pose turns its height axis to z
+  (the ragdoll's terrain) has the world normal (-0, -3.4e-8, -0.99999994): tilted 3.45e-4 along its rows, and a box
+  resting on it without friction drifts that way (`field-drift`: 2.7.3 and the layer to six digits).
+- An actor's pose matrix becomes its quaternion by the largest diagonal term (the trace when it is not negative) in
+  the x87's long arithmetic, rounded once to floats; createActor keeps that, setGlobalPose makes it unit in the long
+  arithmetic and rounds again (2,000 random turns bit for bit each, a shape's local pose as an actor's). PhysX 3.4
+  normalised every given pose in floats: the turned field's quaternion came out one unit in the last place larger,
+  its normal longer than one and untilted.
+
+The layer now takes a pose's turn as setGlobalPose does (`N2PRot`; PhysX 3.4 keeps a given pose as it is, the layer
+normalises the turns it composes itself, a capsule's, a plane's, a wheel's ray, as PhysX 3.4 did), and the field
+point's frame in the solver and the report (`PxFieldFrame27.h`: double arithmetic, the half angle from square roots,
+bit for bit with 2.7.3's frame over 200,000 normals in a model). createActor's own rounding (one unit in the last place
+apart in 14 of the ragdoll's 35 bodies) is not taken: with it the floating ragdoll's first step parts by 2 %, a
+difference in the layer's joints still to find.
+- The turned field's reported normal is 2.7.3's to the bit in x and z (y -6.0e-8 against -3.4e-8: the field's
+  normal is turned in floats); the frictionless box's drift 0.499734998 on both.
+- physcall 180 to 180 differ; the rag probe's first step nearer: floating 2.5e-4 to 5e-5, pushed on the field
+  0.0122 to under 1e-3 (pass 8 of fall and fallplane unchanged: the pair 2-5 edge tie). Further: six ragdoll lines
+  part earlier (`pushed`, `.LeftHand`, `pushed.plane.Head`, `.LeftAnkle`, `.LeftLeg`, `.RightForeArm`; the plane
+  ones by the bodies' starting turns alone), four later; `depen.capsule.across.0.1.field` 1 to 3 times what is
+  allowed (its largest difference 0.326 to 0.006): its points come from the capsule-field generator still to be
+  read (2.7.3 four points, the layer two pairs), its spin now from the capsule's turn by a rounding.

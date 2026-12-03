@@ -33,12 +33,46 @@ inline PxVec3 N2P( const NxVec3& v )				{ return PxVec3( v.x, v.y, v.z ); }
 inline NxVec3 P2N( const PxVec3& v )				{ return NxVec3( v.x, v.y, v.z ); }
 inline PxQuat N2P( const NxQuat& q )				{ return PxQuat( q.x, q.y, q.z, q.w ); }
 inline NxQuat P2N( const PxQuat& q )				{ NxQuat r; r.setXYZW( q.x, q.y, q.z, q.w ); return r; }
+/**
+ * A pose's turn as PhysX 2.7's setGlobalPose stores it: the quaternion of the matrix's largest diagonal term (the trace
+ * when it is not negative) worked in the x87's long arithmetic (double here) and rounded to floats, then made unit in
+ * the long arithmetic and rounded again (probes/quat-conv: 2,000 turns bit for bit). PhysX 3.4 keeps it as given
+ * (NpPhysics.cpp, NpShape.cpp). (2.7's createActor keeps the first rounding, one unit in the last place apart in 54
+ * of the 2,000; the layer's joints are not given that: rag float step 1 2 % apart with it.)
+ */
+inline PxQuat N2PRot( const NxMat33& m )
+{
+	const double tr = ((double)m(0,0) + m(1,1)) + m(2,2);
+	double q[4];
+	if( tr >= 0.0 )
+	{
+		double s = sqrt( tr + 1.0 );
+		q[3] = 0.5 * s;
+		s = 0.5 / s;
+		q[0] = ((double)m(2,1) - m(1,2)) * s;
+		q[1] = ((double)m(0,2) - m(2,0)) * s;
+		q[2] = ((double)m(1,0) - m(0,1)) * s;
+	}
+	else
+	{
+		int i = 0;
+		if( m(1,1) > m(0,0) ) i = 1;
+		if( m(2,2) > m(i,i) ) i = 2;
+		const int j = (i + 1) % 3, k = (i + 2) % 3;
+		double s = sqrt( ((double)m(i,i) - ((double)m(j,j) + m(k,k))) + 1.0 );
+		q[i] = 0.5 * s;
+		s = 0.5 / s;
+		q[j] = ((double)m(j,i) + m(i,j)) * s;
+		q[k] = ((double)m(k,i) + m(i,k)) * s;
+		q[3] = ((double)m(k,j) - m(j,k)) * s;
+	}
+	const double x = (PxReal)q[0], y = (PxReal)q[1], z = (PxReal)q[2], w = (PxReal)q[3];
+	const double l = sqrt( x*x + y*y + z*z + w*w );
+	return PxQuat( (PxReal)(x / l), (PxReal)(y / l), (PxReal)(z / l), (PxReal)(w / l) );
+}
 inline PxTransform N2P( const NxMat34& m )
 {
-	NxQuat q;
-	m.M.toQuat(q);
-	q.normalize();
-	return PxTransform( N2P(m.t), N2P(q) );
+	return PxTransform( N2P(m.t), N2PRot(m.M) );
 }
 inline NxMat34 P2N( const PxTransform& t )
 {
@@ -48,7 +82,6 @@ inline NxMat34 P2N( const PxTransform& t )
 	return m;
 }
 inline NxMat33 P2NRot( const PxQuat& q )			{ NxMat33 m; m.fromQuat( P2N(q) ); return m; }
-inline PxQuat N2PRot( const NxMat33& m )			{ NxQuat q; m.toQuat(q); q.normalize(); return N2P(q); }
 
 /** PhysX 3's capsule lies along its x axis, PhysX 2's along y: the turn from one to the other. */
 inline PxQuat CapsuleTurn()							{ return PxQuat( PxHalfPi, PxVec3( 0.0f, 0.0f, 1.0f ) ); }

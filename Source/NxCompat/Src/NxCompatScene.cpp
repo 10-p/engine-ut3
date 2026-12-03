@@ -3,6 +3,7 @@
 =============================================================================*/
 
 #include "NxCompatInternal.h"
+#include "solver/PxFieldFrame27.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <chrono>
@@ -227,8 +228,20 @@ void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair*
 		}
 		Points.resize( In.contactCount );
 		const PxU32 Count = In.contactCount ? In.extractContacts( &Points[0], In.contactCount ) : 0;
+		// a point on a height field reports the first axis of its PhysX 2.7 frame (PxFieldFrame27.h; PhysX 3.4's
+		// normal points from the second shape to the first)
+		const PxReal IntoField = In.shapes[1]->getGeometryType() == PxGeometryType::eHEIGHTFIELD ? -1.0f
+			: In.shapes[0]->getGeometryType() == PxGeometryType::eHEIGHTFIELD ? 1.0f : 0.0f;
 		for( PxU32 p=0; p<Count; p++ )
 		{
+			if( IntoField != 0.0f )
+			{
+				PxReal Frame[4];
+				PxFieldFrame27( Points[p].normal * IntoField, Frame );
+				const PxVec3 Turned = PxFieldFrameNormal27( Frame ) * IntoField;
+				Points[p].impulse = Turned * Points[p].impulse.dot( Points[p].normal );
+				Points[p].normal = Turned;
+			}
 			// a patch is a run of points with one normal
 			const NxVec3 Normal = P2N( Points[p].normal ) * Sign;
 			if( Out.Patches.empty() || Out.Patches.back().Normal.dot(Normal) < 0.999f )

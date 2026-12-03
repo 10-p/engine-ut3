@@ -148,7 +148,8 @@ static NpShape* NpCreateShape( NpActor* Actor, const NxShapeDesc& Desc )
 		{
 			const NxCapsuleShapeDesc& Capsule = static_cast<const NxCapsuleShapeDesc&>(Desc);
 			Px = PxRigidActorExt::createExclusiveShape( *Actor->Px, PxCapsuleGeometry( PxMax(Capsule.radius,1.0e-4f), PxMax(Capsule.height * 0.5f,1.0e-4f) ), &Material, 1, PxFlags );
-			Local = Local * PxTransform( CapsuleTurn() );
+			// (the layer's own turns are normalised, as PhysX 3.4 does; a pose given to PhysX is kept as it is)
+			Local = (Local * PxTransform( CapsuleTurn() )).getNormalized();
 			break;
 		}
 		case NX_SHAPE_PLANE:
@@ -157,7 +158,7 @@ static NpShape* NpCreateShape( NpActor* Actor, const NxShapeDesc& Desc )
 			NxVec3 n = Plane.normal;
 			n.normalize();
 			Px = PxRigidActorExt::createExclusiveShape( *Actor->Px, PxPlaneGeometry(), &Material, 1, PxFlags );
-			Local = PxTransformFromPlaneEquation( PxPlane( N2P(n), -Plane.d ) );
+			Local = PxTransformFromPlaneEquation( PxPlane( N2P(n), -Plane.d ) ).getNormalized();
 			break;
 		}
 		case NX_SHAPE_CONVEX:
@@ -300,7 +301,7 @@ void NxShape::setLocalPose( const NxMat34& Pose )
 		PxTransform Local = N2P(Pose);
 		if( S->Type == NX_SHAPE_CAPSULE )
 		{
-			Local = Local * PxTransform( CapsuleTurn() );
+			Local = (Local * PxTransform( CapsuleTurn() )).getNormalized();
 		}
 		else if( S->HeightField )
 		{
@@ -1157,7 +1158,7 @@ void NxActor::setCMassGlobalPose( const NxMat34& Pose )
 	NpActor* A = Np(this);
 	if( A->Dyn )
 	{
-		A->Dyn->setGlobalPose( N2P(Pose) * A->Dyn->getCMassLocalPose().getInverse() );
+		A->Dyn->setGlobalPose( (N2P(Pose) * A->Dyn->getCMassLocalPose().getInverse()).getNormalized() );
 	}
 }
 

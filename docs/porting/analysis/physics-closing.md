@@ -488,6 +488,11 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   - A box's corners on a plane in its generator's order whichever face lies on it (LOG.md, "A box's corners on a
     plane"): `stack.jointed.ten` and `.fifty` equal (off the floor list), `wheelon.dominated`, `.light` and
     `.equal` equal; physcall 185 to 180 differ, nothing further.
+  - A point on a height field pushed along its 2.7.3 frame's first axis, and a pose's turn taken from its matrix as
+    2.7.3's setGlobalPose takes it (LOG.md, "A point on a height field pushes along its frame's first axis"): the
+    turned field's normal tilted 3.45e-4 as on 2.7.3; the rag probe's first step nearer (pushed 0.0122 to under
+    1e-3); physcall 180 to 180 differ; further six ragdoll lines and `depen.capsule.across.0.1.field` (the
+    capsule-field generator, unread).
 
 - A wheel's ray meets a box, a hull, a sphere or a capsule only when the wheel's top is outside it, not on its face
   (`probes/wheel-inside`): `steep.slope84.come.low`, a body sliding into a leaning slab, is equal (56 and 100 times

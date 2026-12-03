@@ -78,7 +78,8 @@ void NpRigidDynamic::setGlobalPose(const PxTransform& pose, bool autowake)
 	if(scene)
 		updateDynamicSceneQueryShapes(mShapeManager, scene->getSceneQueryManagerFast());
 
-	const PxTransform newPose = pose.getNormalized();	//AM: added to fix 1461 where users read and write orientations for no reason.
+	// engine-ut3: a given pose is kept as it is; the layer makes its turn as PhysX 2.7 does (NxCompatInternal.h, N2PRot)
+	const PxTransform newPose = pose;	//AM: added to fix 1461 where users read and write orientations for no reason.
 	
 	Scb::Body& b = getScbBodyFast();
 	const PxTransform body2World = newPose * b.getBody2Actor();

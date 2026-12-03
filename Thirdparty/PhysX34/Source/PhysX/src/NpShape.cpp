@@ -346,7 +346,8 @@ void NpShape::setLocalPose(const PxTransform& newShape2Actor)
 	PX_CHECK_AND_RETURN(isWritable(), "PxShape::setLocalPose: shared shapes attached to actors are not writable.");
 	NP_WRITE_CHECK(getOwnerScene());
 
-	mShape.setShape2Actor(newShape2Actor.getNormalized());
+	// engine-ut3: a given pose is kept as it is; the layer makes its turn as PhysX 2.7 does (NxCompatInternal.h, N2PRot)
+	mShape.setShape2Actor(newShape2Actor);
 
 	updateSQ("PxShape::setLocalPose: Shape is a part of pruning structure, pruning structure is now invalid!");
 }

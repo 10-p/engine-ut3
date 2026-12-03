@@ -54,6 +54,7 @@ using namespace Gu;
 #include "PxsMaterialManager.h"
 #include "PxsMaterialCombiner.h"
 #include "DyContactPrepShared.h"
+#include "solver/PxFieldFrame27.h"
 
 using namespace Ps::aos;
 
@@ -70,33 +71,6 @@ PxcCreateFinalizeSolverContactMethod createFinalizeMethods[3] =
 };
 
 
-
-// engine-ut3: the friction axes PhysX 2.7 takes at a point on a height field: the second and third axes of the
-// shortest turn that takes x to the normal (the normal pointing from the moving body into the field)
-static void frictionAxes27(const PxVec3& n, PxVec3& t0, PxVec3& t1)
-{
-	PxReal y = 0.0f, z = 0.0f, w = 1.0f;
-	if(n.x < -0.9999f)
-	{
-		y = 1.0f;
-		w = 0.0f;
-	}
-	else if(n.x <= 0.9999f)
-	{
-		const PxReal s = PxSqrt(n.y*n.y + n.z*n.z);
-		const PxReal sine = PxClamp(s, -1.0f, 1.0f);
-		PxReal angle = PxAtan2(sine, PxSqrt(1.0f - sine*sine));
-		if(n.x < 0.0f)
-			angle = PxPi - angle;
-		const PxReal halfSine = PxSin(angle*0.5f);
-		const PxReal invS = 1.0f/s;
-		y = -n.z*halfSine*invS;
-		z = n.y*halfSine*invS;
-		w = PxCos(angle*0.5f);
-	}
-	t0 = PxVec3(-2.0f*z*w, 1.0f - 2.0f*z*z, 2.0f*y*z);
-	t1 = PxVec3(2.0f*y*w, 2.0f*y*z, 1.0f - 2.0f*y*y);
-}
 
 static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteraction,
 						    const ContactPoint* buffer,
@@ -225,7 +199,16 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 		PxU32 pointStride = sizeof(SolverContactPoint);
 		PxU32 frictionStride = sizeof(SolverContactFriction);
 
-		const Vec3V normal = V3LoadA(buffer[c.contactPatches[c.correlationListHeads[i]].start].normal);
+		// engine-ut3: a point on a height field is pushed along the first axis of its PhysX 2.7 frame
+		// (PxFieldFrame27.h), rubbed along the other two
+		PxReal frame27[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+		PxVec3 normal27 = buffer[c.contactPatches[c.correlationListHeads[i]].start].normal;
+		if(point27)
+		{
+			PxFieldFrame27(-normal27, frame27);
+			normal27 = -PxFieldFrameNormal27(frame27);
+		}
+		const Vec3V normal = V3LoadU(normal27);
 		const FloatV normalLenSq = V3LengthSq(normal);
 		const VecCrossV norCross = V3PrepareCross(normal);
 		const FloatV norVel = V3SumElems(V3NegMulSub(normal, linVel1, V3Mul(normal, linVel0)));
@@ -294,7 +277,7 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 			header->frictionBrokenWritebackByte = frictionDataPtr + frictionPatchWritebackAddrIndex*sizeof(FrictionPatch);
 			const Gu::ContactPoint& contact = *contactBase0;
 			PxVec3 axes[2];
-			frictionAxes27(-contact.normal, axes[0], axes[1]);
+			PxFieldFrameAxes27(frame27, axes[0], axes[1]);
 			const Vec3V point = V3LoadA(contact.point);
 			const Vec3V ra = V3Sub(point, bodyFrame0p);
 			const Vec3V rb = V3Sub(point, bodyFrame1p);

@@ -83,7 +83,7 @@ void NpWheelShape::UpdateReach()
 		Reach->setGeometry( Geometry );
 	}
 	// (from the wheel's place down its suspension by the travel: a capsule's axis is x)
-	Reach->setLocalPose( N2P(LocalPose) * PxTransform( PxVec3( 0.0f, -Half, 0.0f ), CapsuleTurn() ) );
+	Reach->setLocalPose( (N2P(LocalPose) * PxTransform( PxVec3( 0.0f, -Half, 0.0f ), CapsuleTurn() )).getNormalized() );
 }
 
 /** Whether a point lies outside a box, a hull, a sphere or a capsule, not in it nor on its face; any other shape has no inside. */

@@ -388,7 +388,8 @@ PxU32 NpPhysics::getScenes(PxScene** userBuffer, PxU32 bufferSize, PxU32 startIn
 PxRigidStatic* NpPhysics::createRigidStatic(const PxTransform& globalPose)
 {
 	PX_CHECK_AND_RETURN_NULL(globalPose.isSane(), "PxPhysics::createRigidStatic: invalid transform");
-	return NpFactory::getInstance().createRigidStatic(globalPose.getNormalized());
+	// engine-ut3: a given pose is kept as it is; the layer makes its turn as PhysX 2.7 does (NxCompatInternal.h, N2PRot)
+	return NpFactory::getInstance().createRigidStatic(globalPose);
 }
 
 PxShape* NpPhysics::createShape(const PxGeometry& geometry, PxMaterial*const * materials, PxU16 materialCount, bool isExclusive, PxShapeFlags shapeFlags)
@@ -427,7 +428,8 @@ PxU32 NpPhysics::getShapes(PxShape** userBuffer, PxU32 bufferSize, PxU32 startIn
 PxRigidDynamic* NpPhysics::createRigidDynamic(const PxTransform& globalPose)
 {
 	PX_CHECK_AND_RETURN_NULL(globalPose.isSane(), "PxPhysics::createRigidDynamic: invalid transform");
-	return NpFactory::getInstance().createRigidDynamic(globalPose.getNormalized());
+	// engine-ut3: a given pose is kept as it is; the layer makes its turn as PhysX 2.7 does (NxCompatInternal.h, N2PRot)
+	return NpFactory::getInstance().createRigidDynamic(globalPose);
 }
 
 
