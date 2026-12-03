@@ -4468,5 +4468,10 @@ Measured and not in the layer: with friction, a particle put out of a shape in t
 the shape and 1 - friction of its speed along it (`cloth-box.cpp` with friction 0.25 and 0.5, one and five iterations;
 without friction its speed is the step's move), where the layer slows the speed along the shape at the start of the
 next step. Equal on single particles, it moves `cloth.dropped` from 33 to 36 times what is allowed: the sheet still
-parts in the strike's step by a millimetre, the order in which a particle's edges and the box's pass come within an
-iteration differing (on 2.7.3 particle 29 meets the box after five of its six edges, on the layer after all six).
+parts in the strike's step by a millimetre. Why: the order the library solves the 11 by 11 sheet's edges in is not
+the order its cooked mesh lists them. `tools/dev/physcall/probes/cloth-damp-sheet.cpp` (physcall's sheet without
+gravity, spun, one iteration, no damping) parts from 2.7.3 by 6e-4 in its first step; the edge array the solver walks
+(`libPhysXCore.so` 0x126108, 68-byte records from the cloth's +0x210, the same array the damping walks) read under gdb
+and replayed in a float model gives 2.7.3's positions to 7e-7, the cooked listing 6e-4, and no order of the cooked
+groups below 4.6e-4: the cloth orders its edges again when it is made, mixing the cooked groups (the 2 by 2 to 8 by 8
+grids, one or two passes, come out in the listed order). That order is the next thing to read.
