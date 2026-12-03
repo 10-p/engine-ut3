@@ -327,6 +327,33 @@ static void NpCornersOnly( PxContactModifyPair& Pair )
 			Distinct.push_back( At[c] );
 		}
 	}
+	// (each contact at the corner nearest it, a corner once: PhysX 2.7 touches at the corner itself, as the step finds
+	// the box, where PhysX 3.4's point can stand millimetres off it; physcall stack.terrain.jointed)
+	{
+		std::vector<int> Taken;
+		for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+		{
+			const PxVec3 L = Pair.transform[Side].transformInv( Pair.contacts.getPoint(c) );
+			size_t Best = 0;
+			for( size_t v=1; v<Corners.size(); v++ )
+			{
+				if( (L - Corners[v]).magnitudeSquared() < (L - Corners[Best]).magnitudeSquared() )
+				{
+					Best = v;
+				}
+			}
+			if( (L - Corners[Best]).magnitude() < 0.25f * Smallest )
+			{
+				if( std::find( Taken.begin(), Taken.end(), (int)Best ) != Taken.end() )
+				{
+					Pair.contacts.ignore(c);
+					continue;
+				}
+				Taken.push_back( (int)Best );
+				Pair.contacts.setPoint( c, Pair.transform[Side].transform( Corners[Best] ) );
+			}
+		}
+	}
 	if( !bAnyCorner || Distinct.size() < 3 )
 	{
 		return;

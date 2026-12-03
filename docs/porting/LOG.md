@@ -4556,3 +4556,18 @@ of the game is slower by more than its own spread; the game itself on the page w
   corner 0.207 deep (scratch `probes/deepcorner`, at 0, 2 and 8.9 a second, restitution 0 and 0.3) gets the same push
   on both libraries to five digits. In the game 2.7.3 reports that corner in one pair with the two rear wheels'
   contacts; what parts it there (the wheels, the slope) is not found.
+
+## A box on a height field: its points at its corners themselves
+
+- `stack.terrain.jointed`, step 5 (the foot box 0.05 deep at four corners, its joint's rows equal to 1e-6 on both
+  libraries): 2.7.3's record for each corner holds the corner itself as the step finds the box (its lever from the
+  centre is the turned corner to 1e-7), and its row's mass comes from that lever (0.0118506 for the first corner).
+  The layer kept PhysX 3.4's four points, which stood 2 to 4 millimetres off the corners (-0.0021, 0.0038, 0.0010
+  for the first), too far for the corner test to know them: the mass 0.0117643 (0.7 % less), the first pass's
+  impulses 0.6 to 2.6 % apart. Each of a box's contacts on a field now stands at its nearest corner (within a quarter
+  of the box's least half extent; a corner once): the four masses are 2.7.3's to seven digits and the first pass's
+  impulses agree to 1e-4 (0.028472 against 0.028469).
+- physcall: 580 differ as before; nearer `rubtip.terrain.tipped` and `.rough`, `depen.box.0.06.field`,
+  `stack.terrain.fifty` (within what is allowed) and `stack.terrain.jointed` 72 to 71 times what is allowed: it now
+  parts a step later, at step 6, in the ball's speed above the foot (-1.2752 against -1.2638). The ragdolls: 11
+  lines nearer, 8 further, their summed times allowed 3068 to 3007, first partings unchanged.
