@@ -1069,8 +1069,8 @@ void NpScene::SleepWanted()
 			Actor->bSleepWanted = false;
 			if( Actor->CanMove() && Actor->Px->getScene() )
 			{
+				// (the forces given before stay for the body's next frame awake)
 				Actor->Dyn->putToSleep();
-				Actor->FrameForce = Actor->FrameTorque = Actor->FrameAccel = Actor->FrameAngAccel = PxVec3(0.0f);
 			}
 		}
 	}
@@ -1213,6 +1213,7 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 		NpActor* Actor = ForceActors[i];
 		if( Actor->CanMove() && !Actor->Dyn->isSleeping() )
 		{
+			Actor->bForcesTaken = true;
 			if( !Actor->FrameForce.isZero() )
 			{
 				Actor->Dyn->addForce( Actor->FrameForce, PxForceMode::eFORCE, false );
@@ -1342,13 +1343,23 @@ bool NxScene::fetchResults( NxSimulationStatus Status, bool bBlock, NxU32* Error
 			NpActor* Actor = Np(S->Actors[i]);
 			Actor->bSeenAsleep = Actor->Dyn && Actor->Dyn->isSleeping();
 		}
+		// (a body that slept through every step of the frame keeps its forces for its next frame awake)
+		size_t Kept = 0;
 		for( size_t i=0; i<S->ForceActors.size(); i++ )
 		{
 			NpActor* Actor = S->ForceActors[i];
-			Actor->FrameForce = Actor->FrameTorque = Actor->FrameAccel = Actor->FrameAngAccel = PxVec3(0.0f);
-			Actor->bHasFrameForces = false;
+			if( Actor->bForcesTaken || !Actor->CanMove() )
+			{
+				Actor->FrameForce = Actor->FrameTorque = Actor->FrameAccel = Actor->FrameAngAccel = PxVec3(0.0f);
+				Actor->bHasFrameForces = false;
+				Actor->bForcesTaken = false;
+			}
+			else
+			{
+				S->ForceActors[Kept++] = Actor;
+			}
 		}
-		S->ForceActors.clear();
+		S->ForceActors.resize( Kept );
 		for( size_t i=0; i<S->KinActors.size(); i++ )
 		{
 			S->KinActors[i]->bHasKinTarget = false;

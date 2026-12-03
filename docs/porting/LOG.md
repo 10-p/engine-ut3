@@ -4979,3 +4979,31 @@ faces and the first collision pass because each moved a flag, is back in the lay
 had written them when the flag was made. The flags' first recorded frame is now 0.03 units from the reference's on
 average (it was 1.2) and they first part in frame 2: blue 33.0 to 32.2 units, red 21.6 to 19.6 (on `b9a65ccf`'s merge
 32.5 and 20.1); physcall as it was.
+
+## A force given to a body put to sleep waits for its next frame awake
+
+The Darkwalker's course parted at 3.08 s, in its first frame awake after the timer wakes it: 2.7.3 falls at 0.9 g in
+it, the layer at 1 g. The game's calls on the walker, traced on both builds with the scene's simulate and fetch beside
+them (temporary N and K lines in the record), are the same and all come after the frame's step: in the frame after the
+script's push the stay-light force (a tenth of its weight up, `AddForceNoWake`) is given to the awake body and the
+body is then put to sleep; it sleeps until the timer wakes it (after frame 83's step), and in frame 84 it is stepped
+awake. `tools/dev/physcall/probes/force-keep.cpp` (a box in the air, pushed and put to sleep in one frame, woken four
+frames later) and the scratch probe that makes the walker's calls, on the Linux and the Windows library: a force, an
+acceleration or a torque given to a body stays with it through `putToSleep` and through the frames it sleeps, and
+acts in the first frame it is stepped awake (all of that frame's substeps), then is spent; given to a body already
+asleep without waking it, it is kept the same way and adds to what is kept. An impulse or a change of speed given
+before `putToSleep` in the same frame is lost (the body's speed is zeroed). A watch on the body's accumulator in
+`libPhysXCore.so` (it keeps the force times the inverse mass) shows it untouched by `putToSleep` and through the
+frames the body sleeps, and zeroed (0x156f4) only in the frame the body is stepped awake again. The layer cleared the
+frame's forces when it put a body to sleep and at the end of every frame, and dropped a force given to a sleeping body
+without waking it.
+
+Now a body that slept through every step of a frame keeps its forces for its next frame awake, `putToSleep` keeps
+them, and a force or an acceleration given to a sleeping body without waking it is kept; impulses and changes of
+speed are as before. physcall's `keep.*` cases (the probe's pushes as cases: a force, an acceleration, a torque, a
+force at a point, an impulse, a change of speed; put to sleep after the push, before it, woken in the same frame,
+pushed again while asleep) equal 2.7.3; the rest of physcall as it was. Measured, not in the layer: an impulse given to
+a body asleep since an earlier frame without waking it is kept by 2.7.3 for the next frame awake as well (the layer
+drops it). The Darkwalker's course is equal through its wake now and first parts at 8.25 s, where it lands
+on a platform (vz -54.373 against -54.541 units a second); its furthest is 248.8 as before. The whole certificate
+moves nowhere else but `deaths.G1`, 184.2 to 181.5 units.

@@ -485,7 +485,7 @@ bool NxHeightFieldShape::getTriangle( NxTriangle& WorldTri, NxTriangle* EdgeTri,
 NpActor::NpActor( NpScene* InScene )
 :	Scene(InScene), Px(0), Dyn(0), Group(0), ActorFlags(0), BodyFlags(0), Name(0), Compartment(0)
 ,	SleepLinVel(-1.0f), SleepAngVel(-1.0f), SleepDamping(0.0f), bSleepWanted(false), bSeenAsleep(false)
-,	FrameForce(0.0f), FrameTorque(0.0f), FrameAccel(0.0f), FrameAngAccel(0.0f), bHasFrameForces(false)
+,	FrameForce(0.0f), FrameTorque(0.0f), FrameAccel(0.0f), FrameAngAccel(0.0f), bHasFrameForces(false), bForcesTaken(false)
 ,	KinTarget(PxIdentity), bHasKinTarget(false)
 ,	Serial(InScene ? InScene->NumActorsMade : 0)
 {
@@ -1306,15 +1306,19 @@ NxVec3 NxActor::getLocalPointVelocity( const NxVec3& Point ) const
 
 // Forces. A force acts through the frame's steps; an impulse or a change of velocity acts once.
 
-/** PhysX 2.7 drops a push that is not to wake a sleeping body (PhysX 3.4 would wake it for a step) */
-static bool NpDropsPush( const NpActor* A, bool bWakeUp )
+/**
+ * PhysX 2.7 drops an impulse or a change of speed that is not to wake a sleeping body (PhysX 3.4 would wake it for a
+ * step); a force or an acceleration it keeps for the body's next frame awake, as it keeps one the body had when it
+ * was put to sleep.
+ */
+static bool NpDropsPush( const NpActor* A, NxForceMode Mode, bool bWakeUp )
 {
-	return !A->CanMove() || (!bWakeUp && A->Px->getScene() && A->Dyn->isSleeping());
+	return !A->CanMove() || (Mode != NX_FORCE && Mode != NX_ACCELERATION && !bWakeUp && A->Px->getScene() && A->Dyn->isSleeping());
 }
 
 static void NpAddForce( NpActor* A, const PxVec3& Force, const PxVec3* WorldPos, NxForceMode Mode, bool bWakeUp )
 {
-	if( NpDropsPush( A, bWakeUp ) )
+	if( NpDropsPush( A, Mode, bWakeUp ) )
 	{
 		return;
 	}
@@ -1405,7 +1409,7 @@ void NxActor::addLocalForceAtLocalPos( const NxVec3& Force, const NxVec3& Pos, N
 
 static void NpAddTorque( NpActor* A, const PxVec3& Torque, NxForceMode Mode, bool bWakeUp )
 {
-	if( NpDropsPush( A, bWakeUp ) )
+	if( NpDropsPush( A, Mode, bWakeUp ) )
 	{
 		return;
 	}

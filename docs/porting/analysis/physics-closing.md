@@ -476,6 +476,11 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   the pole's face in a substep where the layer's move does not enter it): blue 32.5 to 32.2 units, still past the
   bound of 25, red 20.1 to 19.6. Held back, measured: the cloth's friction after a push-out (`cloth.dropped` 27 to 29,
   `.bending` 39 to 41).
+- A force, an acceleration or a torque given to a body put to sleep in the same frame, or given to a sleeping body
+  without waking it, waits for the body's next frame awake (`docs/porting/LOG.md`, "A force given to a body put to
+  sleep waits for its next frame awake"): the Darkwalker's course is equal through its wake (it parted at 3.08 s)
+  and first parts at 8.25 s, where the walker lands on a platform (vz -54.373 against -54.541 units a second); its
+  furthest stays 248.8 (C8's bound 151.8). physcall's `keep.*` cases equal; nothing else in physcall moves.
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

@@ -6102,6 +6102,71 @@ static void CaseWake()
 }
 
 /**
+ * What a body keeps of a push given to it before or while it is put to sleep (the Darkwalker's stay-light force:
+ * tools/dev/physcall/probes/force-keep.cpp): a box in the air, awake; in step 2 the push and the variant's calls; it
+ * sleeps until step 6, is woken there and steps on. Variant 0: pushed, then put to sleep; 1: put to sleep, then pushed
+ * without waking; 2: pushed, put to sleep and woken in the same step; 3: as 0, pushed again in step 4 while asleep,
+ * without waking.
+ */
+static void RunKeep( const char* Name, int Kind, int Variant )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
+	NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 5.0f, 0.0f ), 100.0f, NxVec3( 140.0f, 170.0f, 35.0f ), 0, NxVec3( 1.0f, 0.25f, 2.0f ) );
+	for( int i=1; i<=9; i++ )
+	{
+		const bool bPush = i == 2 || (i == 4 && Variant == 3);
+		if( i == 2 && Variant == 1 )
+		{
+			Actor->putToSleep();
+		}
+		if( bPush )
+		{
+			const bool bWakeUp = !(Variant == 1 || i == 4);
+			const NxVec3 Up( 0.0f, 0.1f * 9.81f * 100.0f, 0.0f );
+			switch( Kind )
+			{
+			case 0:	Actor->addForce( Up, NX_FORCE, bWakeUp ); break;
+			case 1:	Actor->addForce( Up * 0.01f, NX_ACCELERATION, bWakeUp ); break;
+			case 2:	Actor->addTorque( NxVec3( 0.0f, 50.0f, 0.0f ), NX_FORCE, bWakeUp ); break;
+			case 3:	Actor->addForceAtPos( Up, Actor->getGlobalPosition() + NxVec3( 0.5f, 0.0f, 0.0f ), NX_FORCE, bWakeUp ); break;
+			case 4:	Actor->addForce( Up * 0.01f, NX_IMPULSE, bWakeUp ); break;
+			case 5:	Actor->addForce( Up * 0.0001f, NX_VELOCITY_CHANGE, bWakeUp ); break;
+			}
+		}
+		if( i == 2 && Variant != 1 )
+		{
+			Actor->putToSleep();
+		}
+		if( i == 6 || (i == 2 && Variant == 2) )
+		{
+			Actor->wakeUp();
+		}
+		Step( Scene );
+		printf( "keep.%s %i %i", Name, i, Actor->isSleeping() ? 1 : 0 );
+		PrintVec( Actor->getGlobalPosition() );
+		PrintVec( Actor->getLinearVelocity() );
+		PrintVec( Actor->getAngularVelocity() );
+		printf( "\n" );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseKeep()
+{
+	RunKeep( "force",				0, 0 );
+	RunKeep( "accel",				1, 0 );
+	RunKeep( "torque",				2, 0 );
+	RunKeep( "atpos",				3, 0 );
+	RunKeep( "impulse",				4, 0 );
+	RunKeep( "change",				5, 0 );
+	RunKeep( "force.slept",			0, 1 );
+	RunKeep( "torque.slept",		2, 1 );
+	RunKeep( "force.rewoken",		0, 2 );
+	RunKeep( "force.again",			0, 3 );
+	RunKeep( "torque.again",		2, 3 );
+}
+
+/**
  * What raises the energy a slow body may keep and still fall asleep (PhysX 3.4 multiplies the threshold by one and
  * the number of the body's shape pairs and joints): a free box moving slowly along z without gravity, alone or with
  * a plane far below it, static rails along its edges whose bounds overlap its own (they do not touch it), wheels of
@@ -7307,6 +7372,7 @@ static const FCase GCases[] =
 	{ "masswheels",	CaseMassWheels },
 	{ "sleepdamp",	CaseSleepDamp },
 	{ "wake",	CaseWake },
+	{ "keep",	CaseKeep },
 	{ "sleepcount",	CaseSleepCount },
 	{ "sleepground",	CaseSleepGround },
 	{ "depen",	CaseDepen },

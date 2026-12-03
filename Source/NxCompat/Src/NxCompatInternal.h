@@ -200,14 +200,16 @@ public:
 	NxReal				SleepLinVel, SleepAngVel;
 	/** PhysX 2.7's damping of a body about to sleep (NxBodyDesc::sleepDamping); NpScene::SleepDamp applies it */
 	NxReal				SleepDamping;
-	/** putToSleep was called: PhysX 2.7 puts the body to sleep when the scene next steps, dropping what was given
-		to it meanwhile; until then it is awake, and only wakeUp takes the call back (NpScene::SleepWanted) */
+	/** putToSleep was called: PhysX 2.7 puts the body to sleep when the scene next steps, dropping the speed it was
+		given meanwhile; until then it is awake, and only wakeUp takes the call back (NpScene::SleepWanted) */
 	bool				bSleepWanted;
 	/** whether the body slept after the scene's last step: PhysX 2.7's isSleeping tells that, not what a call since asked */
 	bool				bSeenAsleep;
-	/** forces and torques that act through every step of the frame being simulated */
+	/** forces and torques that act through every step of the frame being simulated; as on PhysX 2.7 they wait
+		through sleep for the first frame the body is stepped awake in (bForcesTaken: it was, in this frame) */
 	PxVec3				FrameForce, FrameTorque, FrameAccel, FrameAngAccel;
 	bool				bHasFrameForces;
+	bool				bForcesTaken;
 	/** a kinematic actor's place at the end of the frame, and whether one was asked for */
 	PxTransform			KinTarget;
 	bool				bHasKinTarget;
