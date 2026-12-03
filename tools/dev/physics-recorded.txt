@@ -43,8 +43,7 @@ B11   calls   hover.*                     218  a Manta-like body landing: sidewa
 # Stage 5: the vehicles in the game. The random numbers are now drawn as on Windows (appRand, appFrand); a car
 # standing on uneven static meshes rocks on the reference and rests on the layer (C4: on these courses both take
 # the same throttle branch). What the courses still show:
-C1    courses drive-scorpion             50.7  a car with clamped tires braked to a stand: a few degrees apart after the brake, the turn that follows carries it on
-C1    courses torlan-stealthbender       64.3  as the Scorpion
+C1    courses torlan-stealthbender       64.3  a car with clamped tires braked to a stand: a few degrees apart after the brake, the turn that follows carries it on
 C3    courses drive-nemesis               7.7  the Nemesis' heading at the end, 2 degrees
 C7    courses leviathan-viper            26.2  a Leviathan made into a factory's Viper: pushed out faster on the reference (B4), it rises higher, then rests 10 units higher on its springs where the layer's rests on its stops (B6)
 C9    courses cicada                    723.1  the Cicada lifting off from its hull and flown: the kick of roll as it lifts, then its flight

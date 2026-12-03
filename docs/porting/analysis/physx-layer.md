@@ -716,6 +716,7 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | Patch friction solved at the end of the position passes | `DySolverControl`, `DySolverConstraints`, `DySolverContact`, `DySolverContext` |
 | A height field's contacts each their own patch, with friction every pass (PhysX 3.4's own per-point friction, chosen for height fields) | `DyDynamics`, `DyContactPrep` |
 | The sleep test's strict comparison | `DyBodyCoreIntegrator` |
+| A body's step as 2.7's: h v rounded once, the closed form's turn in extended precision and not normalised | `DyBodyCoreIntegrator` |
 | A NEON lane splat's index kept in range in the branches it does not take, which clang checks (32-bit ARM) | `PxShared/.../neon/PsUnixNeonInlineAoS.h` |
 | Interactions counted per pair of actors, joints by 2.7's rule | `ScShapeInteraction`, `ScScene`, `ScBodySim`, `ScConstraintInteraction`, `ScNPhaseCore` |
 | A plane near a shape from 0.125 | `GuBounds` |

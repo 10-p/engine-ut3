@@ -381,6 +381,15 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   to 27.2; the Hellbender's short course 18.4 to 89.5, the Paladin's on the plain 7.0 to 162.5 (both from the sign of
   the standing vehicle's speed where the script gives gas, B9), the Leviathan's short course 15.5 to 32.8 (a braked
   creep, not yet traced); the Stealthbender on the plain still parts at frame 103, the hull's strike (77.3 to 82.8).
+- A body steps as PhysX 2.7 steps it: h v rounded once, the closed form's turn in extended precision, and the
+  quaternion not normalised (`docs/porting/LOG.md`, "A body's step: PhysX 2.7 does not normalise a turn", read in the
+  2.7.3 library; `DyBodyCoreIntegrator`). It was the twisted car's step-2 residual, which the tires' rows had been
+  blamed for: the car follows 2.7.3 within 1e-6 for ten steps. physcall 432 differing cases to 434 (`rock.twisted.tire`
+  141 to 51, `rock.braked.tire` 9 to 1; ragdoll lines both ways, a few lines by one in their last digits). Courses:
+  the Leviathan's short course 32.8 to 3.1 and the Paladin on the plain 162.5 to 28.3 pass, the Leviathan on the plain
+  29.6 to 1.1; the Scorpion on the plain 27.2 to 82.3 (within 2 %), `stranded.K4` 85.9 to 86.1 (E2's 86.0); the
+  Hellbender's short course stays 89.5 (its hull's strike at its landing, frame 103). C1's Scorpion line covers nothing:
+  struck.
 - A clamped tire holds its patch as the other tire does (`docs/porting/LOG.md`, "The clamped tire holds its patch",
   read in the 2.7.3 library): its rows ask 0.7 of the patch's offset back in a step, within the bound. The clamped
   probe is equal within 1.2e-4 where it was 0.008 apart; physcall 460 differing cases to 445 (B9's lines 35 to 25,
