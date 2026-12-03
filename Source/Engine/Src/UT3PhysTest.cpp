@@ -55,6 +55,15 @@
 	  census pairs                                 from here on, count the contact reports by the pair's classes
 	  census shapes                                every body that does not move: S <frame> static|kinematic
 	                                                 <actor> <component> <shapes by NxShapeType 0-7> <x> <y> <z>
+	  cloth <every>                                every cloth in the world kept awake (not frozen when out of view)
+	                                               and its particles recorded every <every> frames, once with
+	                                               what it was made of:
+	                                               Q <owner> <particles> <triangles> <flags> <thickness> <stretching>
+	                                                 <bending> <damping> <iterations> <friction> <density>
+	                                               QV <owner> <i> <x> <y> <z>   (its mesh as the library keeps it)
+	                                               QT <owner> <t> <a> <b> <c>
+	                                               L <frame> <time> <owner> <particles> <x> <y> <z> ...   (the
+	                                                 application's mesh data, in the library's units)
 	  quit                                         end the run
 	'#' starts a comment.
 
@@ -109,6 +118,8 @@ static TArray<FPhysTestCommand>	GPhysTestCommands;
 static TArray<FPhysTestActor>	GPhysTestActors;
 static FArchive*				GPhysTestLog = NULL;
 static INT						GPhysTestFrame = 0;
+/** "cloth <every>": every so many frames the cloths' particles (0: none) */
+static INT						GPhysTestClothEvery = 0;
 
 static void PhysTestWrite( const FString& Line )
 {
@@ -632,6 +643,41 @@ static void PhysTestRun( FPhysTestCommand& Command )
 		}
 	}
 #endif
+	else if( T(0) == TEXT("cloth") && T.Num() >= 2 )
+	{
+		GPhysTestClothEvery = Max( 1, appAtoi(*T(1)) );
+#if WITH_NOVODEX && !NX_DISABLE_CLOTH
+		for( TObjectIterator<USkeletalMeshComponent> It; It; ++It )
+		{
+			USkeletalMeshComponent* Comp = *It;
+			NxCloth* nCloth = (NxCloth*)Comp->ClothSim;
+			if( !nCloth || !Comp->GetOwner() )
+			{
+				continue;
+			}
+			Comp->bAutoFreezeClothWhenNotRendered = FALSE;
+			Comp->SetClothFrozen( FALSE );
+			const FString Owner = Comp->GetOwner()->GetName();
+			NxClothMeshDesc Desc;
+			nCloth->getClothMesh()->saveToDesc( Desc );
+			PhysTestWrite( FString::Printf( TEXT("Q %s %i %i %u %.5f %.5f %.5f %.5f %i %.5f %.5f"), *Owner, (INT)nCloth->getNumberOfParticles(), (INT)Desc.numTriangles,
+				(UINT)nCloth->getFlags(), nCloth->getThickness(), nCloth->getStretchingStiffness(), nCloth->getBendingStiffness(), nCloth->getDampingCoefficient(),
+				(INT)nCloth->getSolverIterations(), nCloth->getFriction(), nCloth->getDensity() ) );
+			for( NxU32 v=0; v<Desc.numVertices; v++ )
+			{
+				const NxVec3& P = *(const NxVec3*)((const BYTE*)Desc.points + v * Desc.pointStrideBytes);
+				PhysTestWrite( FString::Printf( TEXT("QV %s %u %.6f %.6f %.6f"), *Owner, v, P.x, P.y, P.z ) );
+			}
+			for( NxU32 t=0; t<Desc.numTriangles; t++ )
+			{
+				const BYTE* Tri = (const BYTE*)Desc.triangles + t * Desc.triangleStrideBytes;
+				const UBOOL b16 = (Desc.flags & NX_MF_16_BIT_INDICES) != 0;
+				const NxU32 A = b16 ? ((const NxU16*)Tri)[0] : ((const NxU32*)Tri)[0], B = b16 ? ((const NxU16*)Tri)[1] : ((const NxU32*)Tri)[1], C = b16 ? ((const NxU16*)Tri)[2] : ((const NxU32*)Tri)[2];
+				PhysTestWrite( FString::Printf( TEXT("QT %s %u %u %u %u"), *Owner, t, A, B, C ) );
+			}
+		}
+#endif
+	}
 	else if( T(0) == TEXT("quit") )
 	{
 		debugf( TEXT("PhysTest: quit") );
@@ -955,6 +1001,27 @@ void UT3PhysTestTick()
 			}
 		}
 	}
+#if WITH_NOVODEX && !NX_DISABLE_CLOTH
+	if( GPhysTestClothEvery > 0 && GPhysTestFrame % GPhysTestClothEvery == 0 )
+	{
+		for( TObjectIterator<USkeletalMeshComponent> It; It; ++It )
+		{
+			USkeletalMeshComponent* Comp = *It;
+			if( !Comp->ClothSim || !Comp->GetOwner() || Comp->GetOwner()->bDeleteMe )
+			{
+				continue;
+			}
+			const INT Num = Min( Comp->NumClothMeshVerts, Comp->ClothMeshPosData.Num() );
+			FString Line = FString::Printf( TEXT("L %i %.4f %s %i"), GPhysTestFrame, Time, *Comp->GetOwner()->GetName(), Num );
+			for( INT v=0; v<Num; v++ )
+			{
+				const FVector& P = Comp->ClothMeshPosData(v);
+				Line += FString::Printf( TEXT(" %.5f %.5f %.5f"), P.X, P.Y, P.Z );
+			}
+			PhysTestWrite( Line );
+		}
+	}
+#endif
 	GPhysTestFrame++;
 
 	for( INT i=0; i<GPhysTestCommands.Num(); i++ )

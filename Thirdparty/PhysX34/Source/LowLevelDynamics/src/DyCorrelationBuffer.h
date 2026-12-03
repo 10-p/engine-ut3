@@ -69,6 +69,9 @@ struct CorrelationBuffer
 
 	FrictionPatch	PX_ALIGN(16, frictionPatches[MAX_FRICTION_PATCHES]);
 	PxVec3			PX_ALIGN(16, frictionPatchWorldNormal[MAX_FRICTION_PATCHES]);
+	// engine-ut3: the normal PhysX 2.7 rubs a patch along: the normal its earlier made body took it with, turned as
+	// that body turned since (a patch made this step: its first contact's normal)
+	PxVec3			PX_ALIGN(16, frictionPatchNormal27[MAX_FRICTION_PATCHES]);
 	PxBounds3		patchBounds[MAX_FRICTION_PATCHES];
 
 	PxU32				frictionPatchContactCounts[MAX_FRICTION_PATCHES];
@@ -91,6 +94,14 @@ bool correlatePatches(CorrelationBuffer& fb,
 					  PxReal normalTolerance,
 					  PxU32 startContactPatchIndex,
 					  PxU32 startFrictionPatchIndex);
+
+// engine-ut3: a patch's anchors as PhysX 2.7 takes them (DyFrictionCorrelation.cpp)
+void growPatches27(CorrelationBuffer& fb, const Gu::ContactPoint* cb, const PxTransform& bodyFrame0, const PxTransform& bodyFrame1,
+	PxU32 frictionPatchStartIndex);
+
+// engine-ut3: a height field's points as PhysX 2.7 keeps them (DyFrictionCorrelation.cpp)
+void correlatePoints27(CorrelationBuffer& fb, const Gu::ContactPoint* cb, PxU32 contactCount, const PxTransform& bodyFrame0,
+	const PxTransform& bodyFrame1, const PxU8* previousPatches, PxU32 previousCount, PxReal matchDistance);
 
 void growPatches(CorrelationBuffer& fb,
 				 const Gu::ContactPoint* buffer,

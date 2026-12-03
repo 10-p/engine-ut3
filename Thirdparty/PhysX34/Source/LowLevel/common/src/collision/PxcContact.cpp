@@ -28,9 +28,47 @@
 // Copyright (c) 2001-2004 NovodeX AG. All rights reserved.  
 
 #include "PxcContactMethodImpl.h"
-
 namespace physx
 {
+
+// engine-ut3, a shape sunk into a height field: PhysX 3.4's height field contacts drop a shape whose middle has
+// sunk under the surface, the field being triangles seen from above; PhysX 2.7's field is solid under its surface,
+// and holds such a shape while any of it reaches the surface (Gu::sunkReachingHeightfieldSurface), and one wholly
+// under it when the two touched at the start of the step (tools/dev/physcall/probes/reach-gap: a box pressed down
+// from exactly on the field is let in and pushed out again, from a ten-thousandth above it falls through). Where the
+// unified contacts find nothing for such a shape, PhysX 3.4's older ones, of the line of PhysX 2's, are taken.
+namespace
+{
+	// (in Gu::Cache::mPairData, which only box against box uses: the pair had a contact within a ten-thousandth)
+	const PxU8 FIELD_TOUCHED = 0x80;
+
+	PX_FORCE_INLINE bool fieldHolds(GU_CONTACT_METHOD_ARGS)
+	{
+		PX_UNUSED(params); PX_UNUSED(contactBuffer); PX_UNUSED(renderOutput);
+		return Gu::sunkReachingHeightfieldSurface(shape0, shape1, transform0, transform1)
+			|| ((cache.mPairData & FIELD_TOUCHED) && Gu::sunkUnderHeightfieldSurface(shape0, shape1, transform0, transform1));
+	}
+
+	// engine-ut3: PhysX 2.7's points of a box or a hull on a hull are only those at or under the other's surface
+	// (probes/edge-wall: a body's edge leaning on a blocking volume, its far end a thousandth out, any skin); PhysX 3.4
+	// also keeps the ones within the contact distance
+	PX_FORCE_INLINE void dropApart27(Gu::ContactBuffer& contactBuffer, PxU32 before)
+	{
+		PxU32 kept = before;
+		for(PxU32 i=before; i<contactBuffer.count; i++)
+			if(contactBuffer.contacts[i].separation <= 0.0f)
+				contactBuffer.contacts[kept++] = contactBuffer.contacts[i];
+		contactBuffer.count = kept;
+	}
+
+	PX_FORCE_INLINE void rememberFieldTouch(Gu::Cache& cache, const Gu::ContactBuffer& contactBuffer, PxU32 before)
+	{
+		bool touched = false;
+		for(PxU32 i=before; i<contactBuffer.count; i++)
+			touched = touched || contactBuffer.contacts[i].separation <= 1.0e-4f;
+		cache.mPairData = PxU8(touched ? FIELD_TOUCHED : 0);
+	}
+}
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////
 //non-pcm sphere function
@@ -61,12 +99,20 @@ bool PxcContactSphereConvex(GU_CONTACT_METHOD_ARGS)
 
 bool PxcContactSphereHeightField(GU_CONTACT_METHOD_ARGS)
 {
-	return contactSphereHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	// engine-ut3: PhysX 2.7's own ball on a height field (Gu::contactSphereHeightfield27); a ball whose middle has sunk
+	// under the surface is held as in "a shape sunk into a height field" above
+	const PxU32 before = contactBuffer.count;
+	bool hit = false;
+	if(!Gu::sunkUnderHeightfieldSurface(shape0, shape1, transform0, transform1) || fieldHolds(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput))
+		hit = Gu::contactSphereHeightfield27(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	rememberFieldTouch(cache, contactBuffer, before);
+	return hit;
 }
 
 bool PxcContactSphereMesh(GU_CONTACT_METHOD_ARGS)
 {
-	return contactSphereMesh(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	// engine-ut3: PhysX 2.7's own ball on a mesh (Gu::contactSphereMesh27)
+	return Gu::contactSphereMesh27(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
 }
 
 //non-pcm plane functions
@@ -98,12 +144,20 @@ bool PxcContactCapsuleBox(GU_CONTACT_METHOD_ARGS)
 
 bool PxcContactCapsuleConvex(GU_CONTACT_METHOD_ARGS)
 {
-	return contactCapsuleConvex(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	// engine-ut3: PhysX 2.7's own capsule on a hull (Gu::contactCapsuleConvex27)
+	return Gu::contactCapsuleConvex27(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
 }
 
 bool PxcContactCapsuleHeightField(GU_CONTACT_METHOD_ARGS)
 {
-	return contactCapsuleHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	// engine-ut3: PhysX 2.7's own capsule on a height field (Gu::contactCapsuleHeightfield27); a capsule whose middle
+	// has sunk under the surface is held as in "a shape sunk into a height field" above
+	const PxU32 before = contactBuffer.count;
+	bool hit = false;
+	if(!Gu::sunkUnderHeightfieldSurface(shape0, shape1, transform0, transform1) || fieldHolds(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput))
+		hit = Gu::contactCapsuleHeightfield27(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	rememberFieldTouch(cache, contactBuffer, before);
+	return hit;
 }
 
 bool PxcContactCapsuleMesh(GU_CONTACT_METHOD_ARGS)
@@ -119,12 +173,25 @@ bool PxcContactBoxBox(GU_CONTACT_METHOD_ARGS)
 
 bool PxcContactBoxConvex(GU_CONTACT_METHOD_ARGS)
 {
-	return contactBoxConvex(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	// engine-ut3: see dropApart27 above
+	const PxU32 before = contactBuffer.count;
+	contactBoxConvex(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	dropApart27(contactBuffer, before);
+	return contactBuffer.count > before;
 }
 
 bool PxcContactBoxHeightField(GU_CONTACT_METHOD_ARGS)
 {
-	return contactBoxHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	// engine-ut3: see "a shape sunk into a height field" above
+	// engine-ut3: PhysX 2.7's box touches a field at its corners under the surface and at the field's peaks inside it,
+	// not where its edges cross the field's (probes/field-box): PhysX 3.4's older contacts without their edge tests
+	// (GuLegacyContactBoxHeightField.cpp), for a box whose middle has sunk under the surface only while it is held
+	const PxU32 before = contactBuffer.count;
+	bool hit = false;
+	if(!Gu::sunkUnderHeightfieldSurface(shape0, shape1, transform0, transform1) || fieldHolds(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput))
+		hit = legacyContactBoxHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	rememberFieldTouch(cache, contactBuffer, before);
+	return hit;
 }
 
 bool PxcContactBoxMesh(GU_CONTACT_METHOD_ARGS)
@@ -135,12 +202,23 @@ bool PxcContactBoxMesh(GU_CONTACT_METHOD_ARGS)
 //non-pcm convex functions
 bool PxcContactConvexConvex(GU_CONTACT_METHOD_ARGS)
 {
-	return contactConvexConvex(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	// engine-ut3: see dropApart27 above
+	const PxU32 before = contactBuffer.count;
+	contactConvexConvex(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	dropApart27(contactBuffer, before);
+	return contactBuffer.count > before;
 }
 
 bool PxcContactConvexHeightField(GU_CONTACT_METHOD_ARGS)
 {
-	return contactConvexHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	// engine-ut3: PhysX 2.7's points for a hull on a height field (Gu::contactConvexHeightfield27); a hull whose middle
+	// has sunk under the surface is held as in "a shape sunk into a height field" above
+	const PxU32 before = contactBuffer.count;
+	bool hit = false;
+	if(!Gu::sunkUnderHeightfieldSurface(shape0, shape1, transform0, transform1) || fieldHolds(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput))
+		hit = Gu::contactConvexHeightfield27(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	rememberFieldTouch(cache, contactBuffer, before);
+	return hit;
 }
 
 bool PxcContactConvexMesh(GU_CONTACT_METHOD_ARGS)

@@ -84,7 +84,10 @@ bool contactPlaneBox(GU_CONTACT_METHOD_ARGS)
 
 	// PT: the above code is shock full of LHS/FCMPs. And there's no point in limiting the number of contacts to 6 when the max possible is 8.
 
-	const PxReal limit = params.mContactDistance - boxToPlane.p.x;
+	// engine-ut3: PhysX 2.7 touches a plane at a box's corners on or under it, not out to the contact distance (probes/lift:
+	// a corner a ten-millionth above has no contact); a millionth covers this arithmetic's rounding of a corner set on it
+	const PxReal reach = 1e-6f;
+	const PxReal limit = reach - boxToPlane.p.x;
 	const PxReal dx = shapeBox.halfExtents.x;
 	const PxReal dy = shapeBox.halfExtents.y;
 	const PxReal dz = shapeBox.halfExtents.z;
@@ -105,22 +108,17 @@ bool contactPlaneBox(GU_CONTACT_METHOD_ARGS)
 	//const PxU32* binary = reinterpret_cast<const PxU32*>(depths);
 	const PxU32* binary = PxUnionCast<PxU32*, PxF32*>(depths);
 
-	if(binary[0] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(dx, dy, dz)), negPlaneNormal, depths[0] + params.mContactDistance);
-	if(binary[1] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(dx, dy, -dz)), negPlaneNormal, depths[1] + params.mContactDistance);
-	if(binary[2] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(dx, -dy, dz)), negPlaneNormal, depths[2] + params.mContactDistance);
-	if(binary[3] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(dx, -dy, -dz)), negPlaneNormal, depths[3] + params.mContactDistance);
-	if(binary[4] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(-dx, dy, dz)), negPlaneNormal, depths[4] + params.mContactDistance);
-	if(binary[5] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(-dx, dy, -dz)), negPlaneNormal, depths[5] + params.mContactDistance);
-	if(binary[6] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(-dx, -dy, dz)), negPlaneNormal, depths[6] + params.mContactDistance);
-	if(binary[7] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(-dx, -dy, -dz)), negPlaneNormal, depths[7] + params.mContactDistance);
+	// engine-ut3: PhysX 2.7 takes the corners with x, then y, then z from minus to plus and stops at six (the code
+	// above, read from its core library): a box deep under the plane has the six first (physcall depen.box.0.2)
+	for(PxI32 i=7; i>=0; i--)
+	{
+		if(binary[i] & PX_SIGN_BITMASK)
+		{
+			contactBuffer.contact(boxMatrix.transform(PxVec3(i & 4 ? -dx : dx, i & 2 ? -dy : dy, i & 1 ? -dz : dz)), negPlaneNormal, depths[i] + reach);
+			if(contactBuffer.count == 6)
+				break;
+		}
+	}
 
 	return contactBuffer.count > 0;
 }

@@ -1,0 +1,7 @@
+# The CTF flags' cloth on VCTF-Sandstorm (the game's only cloth: S_CTF_Flag_IronGuard), kept awake out of view, its
+# particles every frame.
+# map VCTF-Sandstorm
+0 cloth 1
+0 census
+6 census
+6.5 quit

@@ -3,6 +3,7 @@
 =============================================================================*/
 
 #include "NxCompatInternal.h"
+#include "solver/PxMaterial27.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <chrono>
@@ -111,8 +112,14 @@ PxFilterFlags NpScene::pairFound( PxU32 PairID, PxFilterObjectAttributes Attribu
 	if( ((ShapeA->Flags | ShapeB->Flags) & NX_SF_DISABLE_COLLISION) || ShapeA->Type == NX_SHAPE_WHEEL || ShapeB->Type == NX_SHAPE_WHEEL )
 	{
 		// A pair without contacts: PhysX 2.7 counts a shape that does not collide, and what a wheel reaches, among a
-		// body's interactions, its threshold for sleep growing with them (physcall sleepcount, sleepground).
+		// body's interactions, its threshold for sleep growing with them (physcall sleepcount, sleepground). A wheel's
+		// pair with another shape orders the wheel's contacts while it lasts (NpWheelPairFound).
 		OutPairFlags = PxPairFlags();
+		if( (ShapeA->Type == NX_SHAPE_WHEEL) != (ShapeB->Type == NX_SHAPE_WHEEL) )
+		{
+			NpWheelPairFound( this, PairID, ShapeA, ShapeB );
+			return PxFilterFlag::eNOTIFY;
+		}
 		return PxFilterFlag::eDEFAULT;
 	}
 	OutPairFlags = PxPairFlag::eDETECT_DISCRETE_CONTACT;
@@ -155,9 +162,37 @@ PxFilterFlags NpScene::pairFound( PxU32 PairID, PxFilterObjectAttributes Attribu
 	return PxFilterFlag::eDEFAULT;
 }
 
+void NpScene::pairLost( PxU32 PairID, PxFilterObjectAttributes Attributes0, PxFilterData FilterData0, PxFilterObjectAttributes Attributes1, PxFilterData FilterData1, bool bObjectRemoved )
+{
+	NpWheelPairLost( this, PairID );
+}
+
 /*-----------------------------------------------------------------------------
 	Reports.
 -----------------------------------------------------------------------------*/
+
+/**
+ * The normal PhysX 2.7 reports for a contact's normal N: the first axis of its frame, the shortest turn taking x to N
+ * with the angle from N's y and z parts alone (N's x comes back from N's length as rounded); near x or -x, that axis.
+ */
+static NxVec3 NpReportNormal27( const NxVec3& N )
+{
+	if( N.x > 0.9999f )
+	{
+		return NxVec3( 1.0f, 0.0f, 0.0f );
+	}
+	if( N.x < -0.9999f )
+	{
+		return NxVec3( -1.0f, 0.0f, 0.0f );
+	}
+	const double Y = N.y, Z = N.z;
+	const double S = sqrt( Y*Y + Z*Z );
+	const double Sine = S < 1.0 ? S : 1.0;
+	const double Cosine = sqrt( 1.0 - Sine*Sine ) * (N.x < 0.0f ? -1.0 : 1.0);
+	const double HalfSine = sqrt( (1.0 - Cosine) * 0.5 ), HalfCosine = sqrt( (1.0 + Cosine) * 0.5 );
+	const float Qy = (float)(-Z * HalfSine / S), Qz = (float)(Y * HalfSine / S), Qw = (float)HalfCosine;
+	return NxVec3( (float)(1.0 - 2.0*((double)Qy*Qy + (double)Qz*Qz)), (float)(2.0*(double)Qw*Qz), (float)(-2.0*(double)Qw*Qy) );
+}
 
 void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair* Pairs, PxU32 NbPairs )
 {
@@ -188,6 +223,7 @@ void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair*
 	NxU32 Events = 0;
 	const NxReal InvDt = StepDt > 0.0f ? 1.0f / StepDt : 0.0f;
 	std::vector<PxContactPairPoint> Points;
+	std::vector<PxVec3> Normals;
 	for( PxU32 i=0; i<NbPairs; i++ )
 	{
 		const PxContactPair& In = Pairs[i];
@@ -216,11 +252,31 @@ void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair*
 		}
 		Points.resize( In.contactCount );
 		const PxU32 Count = In.contactCount ? In.extractContacts( &Points[0], In.contactCount ) : 0;
+		// (PhysX 3.4 gives a report each patch's first normal; the contacts of a pair shown before they were solved
+		// keep their own, and PhysX 2.7 reports each point's own)
+		Normals.resize( Count );
+		PxContactStreamIterator Iter( In.contactPatches, In.contactPoints, In.getInternalFaceIndices(), In.patchCount, In.contactCount );
+		const bool bOwnNormals = Iter.mStreamFormat == PxContactStreamIterator::eMODIFIABLE_STREAM;
+		for( PxU32 n=0; n<Count && Iter.hasNextPatch(); )
+		{
+			Iter.nextPatch();
+			for( ; n<Count && Iter.hasNextContact(); n++ )
+			{
+				Iter.nextContact();
+				Normals[n] = bOwnNormals ? reinterpret_cast<const PxModifiableContact*>( Iter.contact )->normal : Iter.getContactNormal();
+			}
+		}
+		const bool bImpulses = In.flags.isSet( PxContactPairFlag::eINTERNAL_HAS_IMPULSES );
+		// (PhysX 3.4's normal points from the second shape to the first)
+		const PxReal IntoField = In.shapes[1]->getGeometryType() == PxGeometryType::eHEIGHTFIELD ? -1.0f
+			: In.shapes[0]->getGeometryType() == PxGeometryType::eHEIGHTFIELD ? 1.0f : 0.0f;
 		for( PxU32 p=0; p<Count; p++ )
 		{
-			// a patch is a run of points with one normal
-			const NxVec3 Normal = P2N( Points[p].normal ) * Sign;
-			if( Out.Patches.empty() || Out.Patches.back().Normal.dot(Normal) < 0.999f )
+			// a patch is a run of points with one normal, the normal as PhysX 2.7 reports it (to the bit); a point on a
+			// height field takes its frame from the normal into the field, as its record does (PxFieldFrame27.h)
+			const NxVec3 Normal = IntoField != 0.0f ? NpReportNormal27( P2N( Normals[p] ) * IntoField ) * (IntoField * Sign)
+				: NpReportNormal27( P2N( Normals[p] ) * Sign );
+			if( Out.Patches.empty() || Out.Patches.back().Normal.x != Normal.x || Out.Patches.back().Normal.y != Normal.y || Out.Patches.back().Normal.z != Normal.z )
 			{
 				NpContactPatch Patch;
 				Patch.Normal = Normal;
@@ -234,7 +290,8 @@ void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair*
 			Point.Feature0 = Points[p].internalFaceIndex0;
 			Point.Feature1 = Points[p].internalFaceIndex1;
 			Out.Patches.back().Points.push_back(Point);
-			Pair.sumNormalForce += P2N( Points[p].impulse ) * (InvDt * Sign);
+			// (each point's force along its reported normal)
+			Pair.sumNormalForce += Normal * ((bImpulses ? In.contactImpulses[p] : 0.0f) * InvDt);
 		}
 		Stream.Pairs.push_back(Out);
 	}
@@ -267,9 +324,10 @@ static bool NpContactBefore( const FNpContactCopy& A, const FNpContactCopy& B )
 }
 
 /**
- * A box or a hull against a height field touches it at its own corners, each once, as PhysX 2.7 has it (a box on
- * flat terrain moves exactly as on a plane there: physcall rubtip.terrain). PhysX 3.4 clips the shape's face
- * against each triangle and gives thirty points for four: the others are left out.
+ * A box against a height field touches it at its own corners, each once, as PhysX 2.7 has it (a box on flat
+ * terrain moves exactly as on a plane there: physcall rubtip.terrain). PhysX 3.4 clips the box's face against each
+ * triangle and gives thirty points for four: the others are left out. (A hull has PhysX 2.7's own points:
+ * Gu::contactConvexHeightfield27.)
  */
 static void NpCornersOnly( PxContactModifyPair& Pair )
 {
@@ -277,7 +335,7 @@ static void NpCornersOnly( PxContactModifyPair& Pair )
 	for( int k=0; k<2; k++ )
 	{
 		const PxGeometryType::Enum Mine = Pair.shape[k]->getGeometryType(), Other = Pair.shape[1-k]->getGeometryType();
-		if( (Mine == PxGeometryType::eBOX || Mine == PxGeometryType::eCONVEXMESH) && Other == PxGeometryType::eHEIGHTFIELD )
+		if( Mine == PxGeometryType::eBOX && Other == PxGeometryType::eHEIGHTFIELD )
 		{
 			Side = k;
 		}
@@ -290,26 +348,12 @@ static void NpCornersOnly( PxContactModifyPair& Pair )
 	std::vector<PxVec3> Corners;
 	PxReal Smallest = PX_MAX_F32;
 	const PxGeometryHolder Geometry = Pair.shape[Side]->getGeometry();
-	if( Geometry.getType() == PxGeometryType::eBOX )
+	const PxVec3 H = Geometry.box().halfExtents;
+	for( int c=0; c<8; c++ )
 	{
-		const PxVec3 H = Geometry.box().halfExtents;
-		for( int c=0; c<8; c++ )
-		{
-			Corners.push_back( PxVec3( (c & 1) ? H.x : -H.x, (c & 2) ? H.y : -H.y, (c & 4) ? H.z : -H.z ) );
-		}
-		Smallest = PxMin( PxMin( H.x, H.y ), H.z );
+		Corners.push_back( PxVec3( (c & 1) ? H.x : -H.x, (c & 2) ? H.y : -H.y, (c & 4) ? H.z : -H.z ) );
 	}
-	else
-	{
-		const PxConvexMeshGeometry& Hull = Geometry.convexMesh();
-		const PxVec3* Verts = Hull.convexMesh->getVertices();
-		for( PxU32 c=0; c<Hull.convexMesh->getNbVertices(); c++ )
-		{
-			Corners.push_back( Hull.scale.toMat33() * Verts[c] );
-		}
-		const PxVec3 Size = Hull.convexMesh->getLocalBounds().getDimensions();
-		Smallest = 0.5f * PxMin( PxMin( Size.x, Size.y ), Size.z );
-	}
+	Smallest = PxMin( PxMin( H.x, H.y ), H.z );
 	// (the corner a contact is at, measured across its normal; none if it is at none)
 	const PxReal Near = 0.01f * Smallest;
 	std::vector<int> At( Pair.contacts.size(), -1 );
@@ -340,6 +384,33 @@ static void NpCornersOnly( PxContactModifyPair& Pair )
 			Distinct.push_back( At[c] );
 		}
 	}
+	// (each contact at the corner nearest it, a corner once: PhysX 2.7 touches at the corner itself, as the step finds
+	// the box, where PhysX 3.4's point can stand millimetres off it; physcall stack.terrain.jointed)
+	{
+		std::vector<int> Taken;
+		for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+		{
+			const PxVec3 L = Pair.transform[Side].transformInv( Pair.contacts.getPoint(c) );
+			size_t Best = 0;
+			for( size_t v=1; v<Corners.size(); v++ )
+			{
+				if( (L - Corners[v]).magnitudeSquared() < (L - Corners[Best]).magnitudeSquared() )
+				{
+					Best = v;
+				}
+			}
+			if( (L - Corners[Best]).magnitude() < 0.25f * Smallest )
+			{
+				if( std::find( Taken.begin(), Taken.end(), (int)Best ) != Taken.end() )
+				{
+					Pair.contacts.ignore(c);
+					continue;
+				}
+				Taken.push_back( (int)Best );
+				Pair.contacts.setPoint( c, Pair.transform[Side].transform( Corners[Best] ) );
+			}
+		}
+	}
 	if( !bAnyCorner || Distinct.size() < 3 )
 	{
 		return;
@@ -357,12 +428,40 @@ static void NpCornersOnly( PxContactModifyPair& Pair )
 }
 
 /**
+ * PhysX 2.7's height field holds a shape only where the two overlap (physcall reach.terrain: a box let down from
+ * 0.002 above the field, or exactly onto it, and driven into it in one step is not held; on a plane it is); PhysX
+ * 3.4's height field contacts reach out to the contact offset. Those of a pair with a field that do not overlap are
+ * left out. (One exactly on the surface still counts as a touch for the next step: PxcContact.cpp.)
+ */
+static void NpFieldOverlapOnly( PxContactModifyPair& Pair )
+{
+	if( Pair.shape[0]->getGeometryType() != PxGeometryType::eHEIGHTFIELD && Pair.shape[1]->getGeometryType() != PxGeometryType::eHEIGHTFIELD )
+	{
+		return;
+	}
+	// (a box's or a hull's contact exactly on the surface is left out too: 2.7.3 touches a field at their corners under
+	// it, probes/field-box)
+	const PxGeometryType::Enum T0 = Pair.shape[0]->getGeometryType(), T1 = Pair.shape[1]->getGeometryType();
+	const bool bCorners = T0 == PxGeometryType::eBOX || T1 == PxGeometryType::eBOX || T0 == PxGeometryType::eCONVEXMESH || T1 == PxGeometryType::eCONVEXMESH;
+	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+	{
+		if( Pair.contacts.getSeparation(c) > 0.0f || ( bCorners && Pair.contacts.getSeparation(c) >= 0.0f ) )
+		{
+			Pair.contacts.ignore(c);
+		}
+	}
+}
+
+/**
  * PhysX 2.7 solves the contacts of a body with a plane or a height field in the order they stand on the body's
  * shape (the shape of the actor made later), by x, then z, then y (physcall rubtip: a box let down tipped or sunk
- * turns as on the library only so). A capsule's contacts start at the end its axis points to on a plane, where
- * they lie on the plane, and at the other end on a box (physcall depen: a capsule pushed out of a plane or a box
- * spins as on the library only so, whichever way it lies). PhysX 3.4's order is its generator's: the contacts are
- * put in that one.
+ * turns as on the library only so); a box on a height field by x, then y, then z, the order 2.7.3's box takes its
+ * corners in there (physcall stack.terrain.pressed: a box sunk whole); a box with more than four corners under a plane
+ * by x, then y, then z, as 2.7.3's generator makes them (physcall depen.box.0.2 and 0.4: a box sunk to its top, wholly).
+ * A capsule's contacts start at the end its axis points to on a plane, where they lie on the ground (physcall depen: a
+ * capsule pushed out of a plane spins as on the library only so, whichever way it lies). PhysX 3.4's order is its
+ * generator's: the contacts are put in that one. (A capsule on a box or a height field comes from PhysX 2.7's own
+ * generator, Gu::contactCapsuleBox27 and Gu::contactCapsuleHeightfield27, in its order.)
  */
 static void NpOrderContacts( PxContactModifyPair& Pair )
 {
@@ -377,12 +476,21 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 	}
 	const int Side = S0->Actor->Serial <= S1->Actor->Serial ? 1 : 0;
 	const bool bCapsule = Pair.shape[Side]->getGeometryType() == PxGeometryType::eCAPSULE;
-	const bool bOnBox = bCapsule && Pair.shape[1 - Side]->getGeometryType() == PxGeometryType::eBOX;
-	if( !bGround && !bOnBox )
+	if( !bGround )
 	{
 		return;
 	}
-	static const int Axes[3] = { 0, 2, 1 };
+	// (a hull's contacts come in the order PhysX 2.7's cooker numbers its vertices, on a height field
+	// (Gu::contactConvexHeightfield27) and on a plane (Gu::contactPlaneConvex); a capsule's on a height field in its
+	// generator's (Gu::contactCapsuleHeightfield27))
+	const bool bCapsuleOnField = (T0 == PxGeometryType::eCAPSULE && T1 == PxGeometryType::eHEIGHTFIELD) || (T1 == PxGeometryType::eCAPSULE && T0 == PxGeometryType::eHEIGHTFIELD);
+	if( Pair.shape[Side]->getGeometryType() == PxGeometryType::eCONVEXMESH || bCapsuleOnField )
+	{
+		return;
+	}
+	static const int Axes[3] = { 0, 2, 1 }, BoxOnFieldAxes[3] = { 0, 1, 2 };
+	// (a box's corners on a plane as 2.7.3's generator makes them, x, then y, then z, whichever face lies on it)
+	const int* Order = Pair.shape[Side]->getGeometryType() == PxGeometryType::eBOX ? BoxOnFieldAxes : Axes;
 	std::vector<FNpContactCopy> All( Pair.contacts.size() );
 	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
 	{
@@ -399,13 +507,12 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 		for( int k=0; k<3; k++ )
 		{
 			// (rounded to a hundredth: points of one edge are one in that axis)
-			C.Key[k] = ::floorf( Local[Axes[k]] * 100.0f + 0.5f );
+			C.Key[k] = ::floorf( Local[Order[k]] * 100.0f + 0.5f );
 		}
-		if( bCapsule && bPlane )
+		if( bCapsule && bGround )
 		{
-			// (a capsule's axis is PhysX 3.4's x: on a plane the end it points to first, and the contact on the
-			// plane, not at the bottom of the capsule's sphere: the normal points from the capsule. 2.7's capsule
-			// and plane generator; the game makes no planes, the single calls stand on them)
+			// (a capsule's axis is PhysX 3.4's x: the end it points to first. The contact is on the ground, not at the
+			// bottom of the capsule's sphere: the normal points from the capsule)
 			C.Key[0] = -C.Key[0];
 			if( C.Separation < 0.0f )
 			{
@@ -414,12 +521,22 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 		}
 	}
 	std::stable_sort( All.begin(), All.end(), NpContactBefore );
+	// (target speeds are set only where one is not zero: PhysX 3.4 drops the friction patches, and with them the
+	// anchors kept from the step before, of a pair whose contacts have target speeds set)
+	bool bAnyTarget = false;
+	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+	{
+		bAnyTarget = bAnyTarget || !All[c].Target.isZero();
+	}
 	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
 	{
 		const FNpContactCopy& C = All[c];
 		Pair.contacts.setPoint( c, C.Point );
 		Pair.contacts.setNormal( c, C.Normal );
-		Pair.contacts.setTargetVelocity( c, C.Target );
+		if( bAnyTarget )
+		{
+			Pair.contacts.setTargetVelocity( c, C.Target );
+		}
 		Pair.contacts.setSeparation( c, C.Separation );
 		Pair.contacts.setMaxImpulse( c, C.MaxImpulse );
 		Pair.contacts.setStaticFriction( c, C.StaticFriction );
@@ -443,84 +560,74 @@ static inline double NpNow()
 	return GNpTimingOn ? std::chrono::duration<double>( std::chrono::steady_clock::now().time_since_epoch() ).count() : 0.0;
 }
 
+/**
+ * PhysX 2.7 makes contacts only where two shapes touch (probes/gap-touch: none for shapes 0.0005 apart); PhysX 3.4 out
+ * to the pair's contact offset. A hull's contacts apart are let go (physcall kick: a disc resting against a wall with
+ * no contact there, kicked into it, passes the first step freely on 2.7.3).
+ */
+static void NpHullTouchOnly( PxContactModifyPair& Pair )
+{
+	if( Pair.shape[0]->getGeometryType() != PxGeometryType::eCONVEXMESH && Pair.shape[1]->getGeometryType() != PxGeometryType::eCONVEXMESH )
+	{
+		return;
+	}
+	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+	{
+		if( Pair.contacts.getSeparation(c) > 0.0f )
+		{
+			Pair.contacts.ignore(c);
+		}
+	}
+}
+
+/**
+ * PhysX 2.7 puts a ball's contact with a hull at the ball's deepest point, its centre less its radius along the
+ * normal (physcall contacts.ball.hull); PhysX 3.4 at the hull's face.
+ */
+static void NpBallOnHull( PxContactModifyPair& Pair )
+{
+	for( int k=0; k<2; k++ )
+	{
+		if( Pair.shape[k]->getGeometryType() == PxGeometryType::eSPHERE && Pair.shape[1-k]->getGeometryType() == PxGeometryType::eCONVEXMESH )
+		{
+			// (the normal points from the second shape to the first)
+			const PxReal Reach = Pair.shape[k]->getGeometry().sphere().radius * (k == 0 ? 1.0f : -1.0f);
+			for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+			{
+				Pair.contacts.setPoint( c, Pair.transform[k].p - Pair.contacts.getNormal(c) * Reach );
+			}
+		}
+	}
+}
+
 void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 {
 	const double Start = NpNow();
 	struct FDone { double Start; PxU32 Count; ~FDone() { if( GNpTimingOn ) { GNpTiming.Contacts += NpNow() - Start; GNpTiming.Pairs += Count; } } } Done = { Start, Count };
 	for( PxU32 i=0; i<Count; i++ )
 	{
+		NpFieldOverlapOnly( Pairs[i] );
 		NpCornersOnly( Pairs[i] );
 		NpOrderContacts( Pairs[i] );
+		NpHullTouchOnly( Pairs[i] );
+		NpBallOnHull( Pairs[i] );
 	}
-	// What the hull of a body with wheels touches, or of a body wheels' rows move, for those rows in the next step.
+	// (PhysX 2.7 makes contacts only where two shapes touch: a pair touches by its contacts at or inside touching)
 	for( PxU32 i=0; i<Count; i++ )
 	{
-		PxContactModifyPair& Pair = Pairs[i];
-		const NpShape* Shapes[2] = { (const NpShape*)Pair.shape[0]->userData, (const NpShape*)Pair.shape[1]->userData };
-		if( !Shapes[0] || !Shapes[1] )
+		const PxContactModifyPair& Pair = Pairs[i];
+		const NpShape* S0 = (const NpShape*)Pair.shape[0]->userData;
+		const NpShape* S1 = (const NpShape*)Pair.shape[1]->userData;
+		if( !S0 || !S1 || S0->Actor == S1->Actor )
 		{
 			continue;
 		}
-		const PxReal Rest = Pair.shape[0]->getRestOffset() + Pair.shape[1]->getRestOffset();
-		for( int Side=0; Side<2; Side++ )
+		for( PxU32 c=0; c<Pair.contacts.size(); c++ )
 		{
-			NpActor* Actor = Shapes[Side]->Actor;
-			NpActor* Other = Shapes[1 - Side]->Actor;
-			if( (!Actor->Wheels.size() && !Actor->bWheelNear) || !Actor->CanMove() || Actor->HullContacts.size() >= 64 )
+			if( Pair.contacts.getSeparation(c) <= 0.0f )
 			{
-				continue;
-			}
-			// Between two moving bodies the pair's dominance decides whom a contact moves: a lower group pushes a higher
-			// one and is not pushed back (a hoverboard is 16 to a vehicle's 15). A body the contact does not move has no
-			// row of it, and where the other yields a push is shared by the two (physcall bump: a board driven into a
-			// parked car does not move it on PhysX 2.7; as an immovable wall it sent the car back through its tires).
-			bool bOtherYields = false;
-			if( Other->CanMove() )
-			{
-				const PxDominanceGroupPair Dominance = Px->getDominanceGroupPair( Actor->Px->getDominanceGroup(), Other->Px->getDominanceGroup() );
-				if( Dominance.dominance0 == 0 )
-				{
-					continue;
-				}
-				bOtherYields = Dominance.dominance1 != 0;
-			}
-			PxReal OtherInvMass = 0.0f;
-			PxMat33 OtherInvInertia( PxZero );
-			PxVec3 OtherCom( 0.0f );
-			if( bOtherYields )
-			{
-				const PxTransform OtherComPose = Other->Dyn->getGlobalPose() * Other->Dyn->getCMassLocalPose();
-				const PxMat33 Turn( OtherComPose.q );
-				OtherInvMass = Other->Dyn->getInvMass();
-				OtherInvInertia = Turn * PxMat33::createDiagonal( Other->Dyn->getMassSpaceInvInertiaTensor() ) * Turn.getTranspose();
-				OtherCom = OtherComPose.p;
-			}
-			const PxTransform Pose = Actor->Px->getGlobalPose();
-			for( PxU32 c=0; c<Pair.contacts.size(); c++ )
-			{
-				NpActor::FHullContact Contact;
-				const PxVec3 Point = Pair.contacts.getPoint(c);
-				Contact.Local = Pose.transformInv( Point );
-				Contact.ShapeLocal = Pair.transform[Side].transformInv( Point );
-				// (PhysX 3.4's normal points from the second shape to the first)
-				Contact.Normal = Side == 0 ? Pair.contacts.getNormal(c) : -Pair.contacts.getNormal(c);
-				// (a patch: the points of one pair of shapes that share a normal)
-				if( c == 0 || Contact.Normal.dot( Actor->HullContacts.back().Normal ) < 0.999f )
-				{
-					Actor->NumHullPatches++;
-				}
-				Contact.Patch = Actor->NumHullPatches;
-				Contact.bAnchor = false;
-				Contact.Gap = Pair.contacts.getSeparation(c) - Rest;
-				Contact.OtherVel = Other->Dyn ? PxRigidBodyExt::getVelocityAtPos( *Other->Dyn, Point ) : PxVec3(0.0f);
-				Contact.Point = Point;
-				Contact.Response = Contact.Allowed = Contact.Gravity = Contact.Impulse = 0.0f;
-				Contact.Friction = Pair.contacts.getDynamicFriction(c);
-				Contact.Other = bOtherYields ? Other : 0;
-				Contact.OtherInvMass = OtherInvMass;
-				Contact.OtherInvInertia = OtherInvInertia;
-				Contact.OtherArm = Point - OtherCom;
-				Actor->HullContacts.push_back( Contact );
+				TouchNow.push_back( S0->Actor->Serial < S1->Actor->Serial ? std::make_pair( S0->Actor, S1->Actor ) : std::make_pair( S1->Actor, S0->Actor ) );
+				break;
 			}
 		}
 	}
@@ -580,7 +687,10 @@ void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 		PxContactModifyPair& Pair = Pairs[i];
 		const NpShape* ShapeA = (const NpShape*)Pair.shape[0]->userData;
 		const NpShape* ShapeB = (const NpShape*)Pair.shape[1]->userData;
-		if( !ShapeA || !ShapeB )
+		// (PhysX 2.7 calls it for a pair whose actor, actor pair or actor groups ask for it, and for no other:
+		// probes/modify-flags)
+		if( !ShapeA || !ShapeB || !(((ShapeA->Actor->ActorFlags | ShapeB->Actor->ActorFlags) & NX_AF_CONTACT_MODIFICATION)
+			|| (PairFlags( ShapeA->Actor, ShapeB->Actor ) & NX_NOTIFY_CONTACT_MODIFICATION)) )
 		{
 			continue;
 		}
@@ -662,9 +772,10 @@ NpScene::NpScene( const NxSceneDesc& InDesc )
 ,	FilterOp0(NX_FILTEROP_AND), FilterOp1(NX_FILTEROP_AND), FilterOp2(NX_FILTEROP_AND), bFilterBool(false)
 ,	MaxTimestep(InDesc.maxTimestep), MaxIter(InDesc.maxIter), TimeStepMethod(InDesc.timeStepMethod)
 ,	TimeAccumulator(0.0f), PendingTime(0.0f), bSimulating(false), LastSubSteps(0), StepDt(InDesc.maxTimestep)
-,	NumActorsMade(0), NumJointsMade(0), NumContactReports(0), NumJointsBroken(0), NumSteps(0), bNanFound(false)
+,	NumActorsMade(0), NumJointsMade(0), NumContactReports(0), NumJointsBroken(0), NumSteps(0), WheelRowsMade(0), bNanFound(false)
 {
 	userData = InDesc.userData;
+	memset( WheelKindFirst, 0, sizeof(WheelKindFirst) );
 	for( int i=0; i<32; i++ )
 	{
 		for( int j=0; j<32; j++ )
@@ -902,6 +1013,21 @@ void NpMaterial::Apply()
 	Px->setRestitutionCombineMode( CombineMode( Desc.restitutionCombineMode ) );
 	Px->setFlag( PxMaterialFlag::eDISABLE_FRICTION, (Desc.flags & NX_MF_DISABLE_FRICTION) != 0 );
 	Px->setFlag( PxMaterialFlag::eDISABLE_STRONG_FRICTION, (Desc.flags & NX_MF_DISABLE_STRONG_FRICTION) != 0 );
+	// (PhysX 2.7's own values, for the anisotropic friction of the solver's rows: solver/PxMaterial27.h)
+	const PxU32 Handle = PxMaterialHandle27( *Px );
+	if( Handle < PX_MATERIAL27_COUNT )
+	{
+		PxMaterial27& M = PxMaterials27()[Handle];
+		M.flags = Desc.flags;
+		M.staticFriction = Desc.staticFriction;
+		M.dynamicFriction = Desc.dynamicFriction;
+		M.staticFrictionV = Desc.staticFrictionV;
+		M.dynamicFrictionV = Desc.dynamicFrictionV;
+		M.dir = N2P( Desc.dirOfAnisotropy );
+		M.frictionCombine = (PxU32)Desc.frictionCombineMode;
+		M.restitution = Desc.restitution;
+		M.restitutionCombine = (PxU32)Desc.restitutionCombineMode;
+	}
 }
 
 NxMaterial* NxScene::createMaterial( const NxMaterialDesc& InDesc )
@@ -943,9 +1069,9 @@ void NxMaterial::setStaticFriction( NxReal v )		{ Np(this)->Desc.staticFriction 
 NxReal NxMaterial::getStaticFriction() const		{ return Np(this)->Desc.staticFriction; }
 void NxMaterial::setRestitution( NxReal v )			{ Np(this)->Desc.restitution = v; Np(this)->Apply(); }
 NxReal NxMaterial::getRestitution() const			{ return Np(this)->Desc.restitution; }
-void NxMaterial::setDynamicFrictionV( NxReal v )	{ Np(this)->Desc.dynamicFrictionV = v; }
-void NxMaterial::setStaticFrictionV( NxReal v )		{ Np(this)->Desc.staticFrictionV = v; }
-void NxMaterial::setDirOfAnisotropy( const NxVec3& v )	{ Np(this)->Desc.dirOfAnisotropy = v; }
+void NxMaterial::setDynamicFrictionV( NxReal v )	{ Np(this)->Desc.dynamicFrictionV = v; Np(this)->Apply(); }
+void NxMaterial::setStaticFrictionV( NxReal v )		{ Np(this)->Desc.staticFrictionV = v; Np(this)->Apply(); }
+void NxMaterial::setDirOfAnisotropy( const NxVec3& v )	{ Np(this)->Desc.dirOfAnisotropy = v; Np(this)->Apply(); }
 void NxMaterial::setFlags( NxU32 Flags )			{ Np(this)->Desc.flags = Flags; Np(this)->Apply(); }
 NxU32 NxMaterial::getFlags() const					{ return Np(this)->Desc.flags; }
 void NxMaterial::setFrictionCombineMode( NxCombineMode Mode )		{ Np(this)->Desc.frictionCombineMode = Mode; Np(this)->Apply(); }
@@ -1084,7 +1210,7 @@ static bool NpFinite( const PxVec3& V )
 struct NpTrail
 {
 	enum { NUM = 96 };
-	struct FEntry { const char* Stage; PxU32 Step; PxVec3 Pos, Lin, Ang, Force, Wheel; };
+	struct FEntry { const char* Stage; PxU32 Step; PxVec3 Pos, Lin, Ang, Force; };
 	FEntry Entries[NUM];
 	PxU32 Count;
 	NpTrail() : Count(0) {}
@@ -1101,8 +1227,8 @@ void NpScene::SleepWanted()
 			Actor->bSleepWanted = false;
 			if( Actor->CanMove() && Actor->Px->getScene() )
 			{
+				// (the forces given before stay for the body's next frame awake)
 				Actor->Dyn->putToSleep();
-				Actor->FrameForce = Actor->FrameTorque = Actor->FrameAccel = Actor->FrameAngAccel = PxVec3(0.0f);
 			}
 		}
 	}
@@ -1164,7 +1290,6 @@ void NpScene::CheckFinite( const char* Stage )
 			Entry.Lin = Lin;
 			Entry.Ang = Ang;
 			Entry.Force = Actor->FrameForce;
-			Entry.Wheel = Actor->WheelLinVel;
 		}
 		const char* What =
 			!NpFinite(Pose.p) ? "its place" :
@@ -1175,7 +1300,6 @@ void NpScene::CheckFinite( const char* Stage )
 			!NpFinite(Actor->FrameTorque) ? "the frame's torque" :
 			!NpFinite(Actor->FrameAccel) ? "the frame's acceleration" :
 			!NpFinite(Actor->FrameAngAccel) ? "the frame's angular acceleration" :
-			!NpFinite(Actor->WheelLinVel) || !NpFinite(Actor->WheelAngVel) ? "its wheels' push" :
 			(Actor->bHasKinTarget && !NpFinite(Actor->KinTarget.p)) ? "its kinematic target" :
 			(!Actor->IsKinematic() && Lin.magnitude() > MaxSpeed) ? "its speed (over the limit asked for)" : 0;
 		if( What && Reported.find(Actor) == Reported.end() )
@@ -1202,12 +1326,131 @@ void NpScene::CheckFinite( const char* Stage )
 				for( PxU32 Index=First; Index<Trail.Count; Index++ )
 				{
 					const NpTrail::FEntry& E = Trail.Entries[Index % NpTrail::NUM];
-					fprintf( stderr, "NxCompat trail: step %u %-28s place %.2f %.2f %.2f  vel %.3f %.3f %.3f  ang %.3f %.3f %.3f  force %.1f %.1f %.1f  wheels %.3f %.3f %.3f\n",
+					fprintf( stderr, "NxCompat trail: step %u %-28s place %.2f %.2f %.2f  vel %.3f %.3f %.3f  ang %.3f %.3f %.3f  force %.1f %.1f %.1f\n",
 						(unsigned)E.Step, E.Stage, E.Pos.x, E.Pos.y, E.Pos.z, E.Lin.x, E.Lin.y, E.Lin.z, E.Ang.x, E.Ang.y, E.Ang.z,
-						E.Force.x, E.Force.y, E.Force.z, E.Wheel.x, E.Wheel.y, E.Wheel.z );
+						E.Force.x, E.Force.y, E.Force.z );
 				}
 			}
 		}
+	}
+}
+
+static bool NpTouchBefore( const std::pair<NpActor*,NpActor*>& A, const std::pair<NpActor*,NpActor*>& B )
+{
+	return A.first->Serial != B.first->Serial ? A.first->Serial < B.first->Serial : A.second->Serial < B.second->Serial;
+}
+
+/** A body that stops touching another is given a full time to sleep, or woken with it. */
+static void NpWakeForLostTouch( NpActor* Actor )
+{
+	if( Actor->CanMove() && ( Actor->Dyn->isSleeping() || Actor->Dyn->getWakeCounter() < 0.4f ) )
+	{
+		Actor->Dyn->setWakeCounter( 0.4f );
+	}
+}
+
+void NpScene::WakeOnLostTouch()
+{
+	std::sort( TouchNow.begin(), TouchNow.end(), NpTouchBefore );
+	TouchNow.erase( std::unique( TouchNow.begin(), TouchNow.end() ), TouchNow.end() );
+	for( size_t i=0; i<TouchBefore.size(); i++ )
+	{
+		if( std::binary_search( TouchNow.begin(), TouchNow.end(), TouchBefore[i], NpTouchBefore ) )
+		{
+			continue;
+		}
+		// (two bodies that fell asleep have no contacts made: their pair is not lost)
+		NpActor* A = TouchBefore[i].first;
+		NpActor* B = TouchBefore[i].second;
+		const bool bAwake = (A->CanMove() && !A->Dyn->isSleeping()) || (B->CanMove() && !B->Dyn->isSleeping());
+		if( bAwake )
+		{
+			NpWakeForLostTouch( A );
+			NpWakeForLostTouch( B );
+		}
+	}
+	TouchBefore.swap( TouchNow );
+	TouchNow.clear();
+}
+
+/** whether two shapes of two actors make contacts by the scene's filter (as pairFound decides) */
+static bool NpShapesCollide( const NpScene* Scene, const NpShape* A, const NpShape* B )
+{
+	if( !A->Px || !B->Px || A->Type == NX_SHAPE_WHEEL || B->Type == NX_SHAPE_WHEEL || ((A->Flags | B->Flags) & NX_SF_DISABLE_COLLISION)
+		|| ((A->Actor->ActorFlags | B->Actor->ActorFlags) & NX_AF_DISABLE_COLLISION)
+		|| !(A->Px->getFlags() & PxShapeFlag::eSIMULATION_SHAPE) || !(B->Px->getFlags() & PxShapeFlag::eSIMULATION_SHAPE) )
+	{
+		return false;
+	}
+	// (the first is a moving body's: a mesh, a field or a plane only meets a shape of another kind in PhysX 3.4's queries)
+	const PxGeometryType::Enum Kind = A->Px->getGeometryType();
+	if( Kind == PxGeometryType::eTRIANGLEMESH || Kind == PxGeometryType::eHEIGHTFIELD || Kind == PxGeometryType::ePLANE )
+	{
+		return false;
+	}
+	return Scene->GroupCollision[A->Group & 31][B->Group & 31] && Scene->MasksCollide( A->Mask, B->Mask ) && !(Scene->PairFlags( A->Actor, B->Actor ) & NX_IGNORE_PAIR);
+}
+
+void NpScene::WakeTouched()
+{
+	std::vector<NpActor*> Awake;
+	std::vector<PxBounds3> AwakeBounds;
+	std::vector<NpActor*> Sleeping;
+	for( size_t i=0; i<Actors.size(); i++ )
+	{
+		NpActor* Actor = Np(Actors[i]);
+		if( !Actor->Dyn || !Actor->Px->getScene() )
+		{
+			continue;
+		}
+		if( !Actor->Dyn->isSleeping() )
+		{
+			Awake.push_back( Actor );
+			AwakeBounds.push_back( Actor->Px->getWorldBounds( 1.0f ) );
+		}
+		else if( Actor->CanMove() )
+		{
+			Sleeping.push_back( Actor );
+		}
+	}
+	// (a body woken so wakes the sleeping ones it touches in turn, as an island wakes whole)
+	for( size_t Checked = 0; Checked < Awake.size() && !Sleeping.empty(); )
+	{
+		const size_t Upto = Awake.size();
+		for( size_t i=0; i<Sleeping.size(); )
+		{
+			NpActor* Actor = Sleeping[i];
+			// (the awake bodies whose bounds meet the sleeping one's, then shape by shape)
+			const PxBounds3 Bounds = Actor->Px->getWorldBounds( 1.0f );
+			bool bTouched = false;
+			for( size_t a=Checked; a<Upto && !bTouched; a++ )
+			{
+				if( !Bounds.intersects( AwakeBounds[a] ) )
+				{
+					continue;
+				}
+				for( size_t s=0; s<Actor->Shapes.size() && !bTouched; s++ )
+				{
+					const NpShape* Mine = Np(Actor->Shapes[s]);
+					for( size_t o=0; o<Awake[a]->Shapes.size() && !bTouched; o++ )
+					{
+						const NpShape* Other = Np(Awake[a]->Shapes[o]);
+						bTouched = NpShapesCollide( this, Mine, Other )
+							&& PxGeometryQuery::overlap( Mine->Px->getGeometry().any(), Mine->GlobalPose(), Other->Px->getGeometry().any(), Other->GlobalPose() );
+					}
+				}
+			}
+			if( !bTouched )
+			{
+				i++;
+				continue;
+			}
+			Actor->Dyn->wakeUp();
+			Awake.push_back( Actor );
+			AwakeBounds.push_back( Bounds );
+			Sleeping.erase( Sleeping.begin() + i );
+		}
+		Checked = Upto;
 	}
 }
 
@@ -1217,6 +1460,8 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	double Mark = StepStart;
 	StepDt = Dt;
 	CheckFinite( "as the application left it" );
+	// (a sleeping body that an awake one touches is in the whole step, as on PhysX 2.7: before the stages below)
+	WakeTouched();
 	// kinematic actors move towards where they are to be at the end of the frame
 	for( size_t i=0; i<KinActors.size(); i++ )
 	{
@@ -1243,25 +1488,26 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	for( size_t i=0; i<ForceActors.size(); i++ )
 	{
 		// (a body that fell asleep in an earlier step of the frame takes none of the frame's forces in the steps
-		// left: PhysX 2.7 steps no sleeping body, and PhysX 3.4 would wake it for any force given)
+		// left: PhysX 2.7 steps no sleeping body, and PhysX 3.4 would wake it for any force given; a body asleep
+		// keeps them, and the impulses it was given asleep, for its first step awake)
 		NpActor* Actor = ForceActors[i];
 		if( Actor->CanMove() && !Actor->Dyn->isSleeping() )
 		{
-			if( !Actor->FrameForce.isZero() )
+			Actor->bFrameForcesTaken = true;
+			if( !Actor->AsleepLinVel.isZero() || !Actor->AsleepAngVel.isZero() )
 			{
-				Actor->Dyn->addForce( Actor->FrameForce, PxForceMode::eFORCE, false );
+				Actor->Dyn->setLinearVelocity( Actor->Dyn->getLinearVelocity() + Actor->AsleepLinVel, false );
+				Actor->Dyn->setAngularVelocity( Actor->Dyn->getAngularVelocity() + Actor->AsleepAngVel, false );
+				Actor->AsleepLinVel = Actor->AsleepAngVel = PxVec3(0.0f);
 			}
-			if( !Actor->FrameTorque.isZero() )
+			// (the sums of the accelerations go to the step as they are: PhysX 3.4's integrator adds them to gravity's)
+			if( !Actor->FrameLinAcc.isZero() )
 			{
-				Actor->Dyn->addTorque( Actor->FrameTorque, PxForceMode::eFORCE, false );
+				Actor->Dyn->addForce( Actor->FrameLinAcc, PxForceMode::eACCELERATION, false );
 			}
-			if( !Actor->FrameAccel.isZero() )
+			if( !Actor->FrameAngAcc.isZero() )
 			{
-				Actor->Dyn->addForce( Actor->FrameAccel, PxForceMode::eACCELERATION, false );
-			}
-			if( !Actor->FrameAngAccel.isZero() )
-			{
-				Actor->Dyn->addTorque( Actor->FrameAngAccel, PxForceMode::eACCELERATION, false );
+				Actor->Dyn->addTorque( Actor->FrameAngAcc, PxForceMode::eACCELERATION, false );
 			}
 		}
 	}
@@ -1277,134 +1523,7 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	}
 	CheckFinite( "after the joints' step" );
 	if( GNpTimingOn ) { const double Now = NpNow(); GNpTiming.Joints += Now - Mark; Mark = Now; }
-	for( size_t i=0; i<Wheels.size(); i++ )
-	{
-		Wheels[i]->Actor->WheelLinVel = Wheels[i]->Actor->WheelAngVel = PxVec3(0.0f);
-	}
-	// (the bodies wheels' rows moved or that were near wheels in the last step: the wheels' steps below name this step's)
-	std::vector<NpActor*> LastNear;
-	LastNear.swap( WheelNear );
-	for( size_t i=0; i<LastNear.size(); i++ )
-	{
-		LastNear[i]->bWheelNear = false;
-	}
-	// The wheels: the rows of every suspension, stop and tire first, then the solver's passes over all of them in
-	// turn (a wheel's push changes what the next wheel of the same body sees; the tires get one pass more).
-	PxU32 WheelPasses = 0;
-	bool bTires = false;
-	for( size_t i=0; i<Wheels.size(); i++ )
-	{
-		Wheels[i]->Step(Dt);
-		if( Wheels[i]->bRow && Wheels[i]->RowPasses > WheelPasses )
-		{
-			WheelPasses = Wheels[i]->RowPasses;
-		}
-		bTires = bTires || Wheels[i]->bTire;
-	}
-	// (the bodies that have wheels, each once, with what their hulls touched in the last step)
-	WheelActors.clear();
-	for( size_t i=0; i<Wheels.size(); i++ )
-	{
-		NpActor* Actor = Wheels[i]->Actor;
-		if( std::find( WheelActors.begin(), WheelActors.end(), Actor ) == WheelActors.end() )
-		{
-			WheelActors.push_back( Actor );
-			NpHullRowsSetup( Actor, Dt );
-			Actor->HullRubPass = 0;
-		}
-		// (a body's last pass: the last its tires have)
-		if( Wheels[i]->bTire && Wheels[i]->TirePasses > Actor->HullRubPass + 1 )
-		{
-			Actor->HullRubPass = Wheels[i]->TirePasses - 1;
-		}
-	}
-	// (and the bodies the wheels' rows move, with what they touched in the last step: a body no wheel moves any
-	// more drops it; one moved rubs in the last pass)
-	for( size_t i=0; i<LastNear.size(); i++ )
-	{
-		if( !LastNear[i]->bWheelNear && !LastNear[i]->Wheels.size() )
-		{
-			LastNear[i]->HullContacts.clear();
-		}
-	}
-	for( size_t i=0; i<WheelNear.size(); i++ )
-	{
-		NpActor* Actor = WheelNear[i];
-		if( std::find( WheelActors.begin(), WheelActors.end(), Actor ) == WheelActors.end() )
-		{
-			WheelActors.push_back( Actor );
-			NpHullRowsSetup( Actor, Dt );
-			Actor->HullRubPass = WheelPasses;
-		}
-	}
-	// (what the bodies near a body with wheels touch in this step is gathered, for the rows that may move them in the next)
-	for( size_t i=0; i<WheelActors.size(); i++ )
-	{
-		if( WheelActors[i]->Wheels.size() )
-		{
-			NpMarkNearWheels( WheelActors[i] );
-		}
-	}
-	for( PxU32 Pass=0; Pass<WheelPasses+1; Pass++ )
-	{
-		// (PhysX 2.7 takes the wheels last made first, and in a pass every suspension, with the stop at its end,
-		// before any tire: a tire's row sees the body as the suspensions of the pass leave it, not half way)
-		for( size_t i=Wheels.size(); i-- > 0; )
-		{
-			Wheels[i]->SuspensionPass( Pass );
-			Wheels[i]->StopPass();
-		}
-		// What the hull rubs with is seen in the last pass alone, and there by the tires that end a velocity
-		// outright (the clamped model); the other tires have had their pass by then (physcall skid: a body whose
-		// hull rubs pulls away as on PhysX 2.7 with clamped tires, and one on soft tires is held as there).
-		for( size_t i=Wheels.size(); i-- > 0; )
-		{
-			if( Pass != Wheels[i]->Actor->HullRubPass || !Wheels[i]->bTireClamped )
-			{
-				Wheels[i]->TirePass( Pass, false );
-			}
-		}
-		for( size_t i=0; i<WheelActors.size(); i++ )
-		{
-			if( Pass == WheelActors[i]->HullRubPass )
-			{
-				NpHullRowsPass( WheelActors[i], false, true );
-			}
-		}
-		for( size_t i=Wheels.size(); i-- > 0; )
-		{
-			if( Pass == Wheels[i]->Actor->HullRubPass && Wheels[i]->bTireClamped )
-			{
-				Wheels[i]->TirePass( Pass, false );
-			}
-		}
-		// (what holds the hull up, after the tires in every pass)
-		for( size_t i=0; i<WheelActors.size(); i++ )
-		{
-			NpHullRowsPass( WheelActors[i], true, false );
-		}
-	}
-	for( size_t i=0; i<Wheels.size(); i++ )
-	{
-		Wheels[i]->Finish(Dt);
-	}
-	if( bTires )
-	{
-		// One more pass, as holding tires and tried only: where a tire that let go has its patch after the step.
-		WheelKept.resize( Wheels.size() );
-		for( size_t i=0; i<Wheels.size(); i++ )
-		{
-			WheelKept[i] = Wheels[i]->bTire ? Wheels[i]->TireVelocity() : PxVec3(0.0f);
-		}
-		for( size_t i=Wheels.size(); i-- > 0; )
-		{
-			Wheels[i]->TirePass( 0, true );
-		}
-		for( size_t i=0; i<Wheels.size(); i++ )
-		{
-			Wheels[i]->TireFinish( Dt, WheelKept[i] );
-		}
-	}
+	WheelsBeforeStep( Dt );
 	CheckFinite( "after the wheels" );
 	if( GNpTimingOn ) { const double Now = NpNow(); GNpTiming.Wheels += Now - Mark; Mark = Now; }
 	NumSteps++;
@@ -1412,6 +1531,7 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	Mark = NpNow();
 	Px->simulate(Dt);
 	Px->fetchResults(true);
+	WakeOnLostTouch();
 	if( GNpTimingOn ) { const double Now = NpNow(); GNpTiming.Solver += Now - Mark; Mark = Now; }
 	ClothsAfterStep();
 	SleepDamp(Dt);
@@ -1422,12 +1542,7 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	}
 	CheckFinite( "after the joints' own rows" );
 	if( GNpTimingOn ) { const double Now = NpNow(); GNpTiming.Joints += Now - Mark; Mark = Now; }
-	// (one pass over the wheels, the last made first as before the step: a wheel's spring, then its stop)
-	for( size_t i=Wheels.size(); i-- > 0; )
-	{
-		Wheels[i]->PostStep(Dt);
-		Wheels[i]->StopPostStep(Dt);
-	}
+	WheelsAfterStep( Dt );
 	CheckFinite( "after the wheels' last part" );
 	if( GNpTimingOn )
 	{
@@ -1508,13 +1623,22 @@ bool NxScene::fetchResults( NxSimulationStatus Status, bool bBlock, NxU32* Error
 			NpActor* Actor = Np(S->Actors[i]);
 			Actor->bSeenAsleep = Actor->Dyn && Actor->Dyn->isSleeping();
 		}
+		// (a body asleep through the frame keeps its pushes)
+		size_t Kept = 0;
 		for( size_t i=0; i<S->ForceActors.size(); i++ )
 		{
 			NpActor* Actor = S->ForceActors[i];
+			if( Actor->CanMove() && !Actor->bFrameForcesTaken )
+			{
+				S->ForceActors[Kept++] = Actor;
+				continue;
+			}
 			Actor->FrameForce = Actor->FrameTorque = Actor->FrameAccel = Actor->FrameAngAccel = PxVec3(0.0f);
-			Actor->bHasFrameForces = false;
+			Actor->FrameLinAcc = Actor->FrameAngAcc = PxVec3(0.0f);
+			Actor->AsleepLinVel = Actor->AsleepAngVel = PxVec3(0.0f);
+			Actor->bHasFrameForces = Actor->bFrameForcesTaken = false;
 		}
-		S->ForceActors.clear();
+		S->ForceActors.resize(Kept);
 		for( size_t i=0; i<S->KinActors.size(); i++ )
 		{
 			S->KinActors[i]->bHasKinTarget = false;

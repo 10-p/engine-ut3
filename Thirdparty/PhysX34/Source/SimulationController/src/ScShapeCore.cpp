@@ -86,6 +86,9 @@ ShapeCore::ShapeCore(const PxGeometry& geometry,
 					 PxU16 materialCount) :
 	mRestOffset				(0.0f)
 {
+	static PxU32 nextSerial = 0;
+	mCreationSerial = ++nextSerial;
+
 	mCore.mOwnsMaterialIdxMemory	= true;
 
 	PX_ASSERT(materialCount > 0);

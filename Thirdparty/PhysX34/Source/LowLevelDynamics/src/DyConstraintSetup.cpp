@@ -442,10 +442,11 @@ PxReal dt, PxReal invdt)
 	header->invMass1D1 = prepDesc.data1->invMass * prepDesc.mInvMassScales.linear1;
 
 
-	PX_ALIGN(16, PxVec4) angSqrtInvInertia0[MAX_CONSTRAINT_ROWS];
-	PX_ALIGN(16, PxVec4) angSqrtInvInertia1[MAX_CONSTRAINT_ROWS];
+	// engine-ut3: room for the rows of PxConstraintFlag::eROW_FORCES
+	PX_ALIGN(16, PxVec4) angSqrtInvInertia0[MAX_ROW_FORCES_ROWS];
+	PX_ALIGN(16, PxVec4) angSqrtInvInertia1[MAX_ROW_FORCES_ROWS];
 	
-	Px1DConstraint* sorted[MAX_CONSTRAINT_ROWS];
+	Px1DConstraint* sorted[MAX_ROW_FORCES_ROWS];
 
 	preprocessRows(sorted, prepDesc.rows, angSqrtInvInertia0, angSqrtInvInertia1, prepDesc.numRows, *prepDesc.data0, *prepDesc.data1, prepDesc.mInvMassScales,
 		isExtended || prepDesc.disablePreprocessing, prepDesc.improvedSlerp);
@@ -546,7 +547,12 @@ PxU32 SetupSolverConstraint(SolverConstraintShaderPrepDesc& shaderDesc,
 
 	//PxU32 numAxisConstraints = 0;
 
-	Px1DConstraint rows[MAX_CONSTRAINT_ROWS];
+	// engine-ut3: a constraint of PxConstraintFlag::eROW_FORCES has more rows, and each row's impulse is written
+	// after the step where its constant block's first word points
+	const bool rowForces = shaderDesc.constraint && (shaderDesc.constraint->flags & PxConstraintFlag::eROW_FORCES);
+	const PxU32 maxRows = rowForces ? MAX_ROW_FORCES_ROWS : MAX_CONSTRAINT_ROWS;
+	reinterpret_cast<ConstraintWriteback*>(prepDesc.writeback)->rowForces = rowForces ? *reinterpret_cast<PxReal* const*>(shaderDesc.constantBlock) : NULL;
+	Px1DConstraint rows[MAX_ROW_FORCES_ROWS];
 
 	// This is necessary so that there will be sensible defaults and shaders will
 	// continue to work (albeit with a recompile) if the row format changes.
@@ -555,9 +561,9 @@ PxU32 SetupSolverConstraint(SolverConstraintShaderPrepDesc& shaderDesc,
 	// specify the maximum number of rows it needs, or it could call a subroutine to
 	// prep the row before it starts filling it it.
 
-	PxMemZero(rows, sizeof(Px1DConstraint)*MAX_CONSTRAINT_ROWS);
+	PxMemZero(rows, sizeof(Px1DConstraint)*maxRows);
 
-	for (PxU32 i = 0; i<MAX_CONSTRAINT_ROWS; i++)
+	for (PxU32 i = 0; i<maxRows; i++)
 	{
 		Px1DConstraint& c = rows[i];
 		//Px1DConstraintInit(c);
@@ -570,7 +576,7 @@ PxU32 SetupSolverConstraint(SolverConstraintShaderPrepDesc& shaderDesc,
 	PxVec3 body0WorldOffset(0.f);
 	PxU32 constraintCount = (*shaderDesc.solverPrep)(rows,
 		body0WorldOffset,
-		MAX_CONSTRAINT_ROWS,
+		maxRows,
 		prepDesc.mInvMassScales,
 		shaderDesc.constantBlock,
 		prepDesc.bodyFrame0, prepDesc.bodyFrame1);

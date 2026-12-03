@@ -38,7 +38,9 @@
 using namespace physx;
 using namespace Gu;
 
-#define CONTACT_REDUCTION
+// engine-ut3: PhysX 2.7 touches at every point of a hull's polygon inside the other, in the polygon's order (physcall
+// kick: a disc pressed into a wall at all sixteen corners of its face); PhysX 3.4 kept four or five of them
+//#define CONTACT_REDUCTION
 
 /*
 void gVisualizeLocalLine(const PxVec3& a, const PxVec3& b, const Cm::Matrix34& m, PxsContactManager& manager)	//temp debug

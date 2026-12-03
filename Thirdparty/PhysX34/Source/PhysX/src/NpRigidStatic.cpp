@@ -79,7 +79,8 @@ void NpRigidStatic::setGlobalPose(const PxTransform& pose, bool /*wake*/)
 		npScene->checkPositionSanity(*this, pose, "PxRigidStatic::setGlobalPose");
 #endif
 
-	mRigidStatic.setActor2World(pose.getNormalized());
+	// engine-ut3: a given pose is kept as it is; the layer makes its turn as PhysX 2.7 does (NxCompatInternal.h, N2PRot)
+	mRigidStatic.setActor2World(pose);
 
 	if(npScene)
 	{

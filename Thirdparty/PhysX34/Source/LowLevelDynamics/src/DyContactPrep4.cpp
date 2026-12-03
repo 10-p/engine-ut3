@@ -709,11 +709,31 @@ static void setupFinalizeSolverConstraints4(PxSolverContactDesc* PX_RESTRICT des
 				ptr += sizeof(SolverFrictionSharedData4);
 				PX_UNUSED(fd);
 
-				const BoolV cond =V4IsGrtr(orthoThreshold, V4Abs(normalX));
+				// engine-ut3: a patch's first direction and its rows' response as in DyContactPrep.cpp (not for a pair
+				// with a height field)
+				const BoolV patchLanes = V4IsGrtr(V4LoadXYZW(descs[0].frictionPerPoint ? 0.f : 1.f, descs[1].frictionPerPoint ? 0.f : 1.f,
+					descs[2].frictionPerPoint ? 0.f : 1.f, descs[3].frictionPerPoint ? 0.f : 1.f), zero);
+				const BoolV cond = BOr(BAnd(patchLanes, V4IsGrtr(V4Abs(normalZ), orthoThreshold)), BAnd(BNot(patchLanes), V4IsGrtr(orthoThreshold, V4Abs(normalX))));
+				const Vec4V frictionShare = V4Sel(patchLanes, V4One(), p84);
 
-				const Vec4V t0FallbackX = V4Sel(cond, zero, V4Neg(normalY));
-				const Vec4V t0FallbackY = V4Sel(cond, V4Neg(normalZ), normalX);
-				const Vec4V t0FallbackZ = V4Sel(cond, normalY, zero);
+				// engine-ut3: a patch's directions from CorrelationBuffer::frictionPatchNormal27, as in DyContactPrep.cpp
+				Vec4V fNormalX, fNormalY, fNormalZ;
+				{
+					Vec4V fn0 = Vec4V_From_Vec3V(V3LoadU(c.frictionPatchNormal27[frictionIndex0]));
+					Vec4V fn1 = Vec4V_From_Vec3V(V3LoadU(c.frictionPatchNormal27[frictionIndex1]));
+					Vec4V fn2 = Vec4V_From_Vec3V(V3LoadU(c.frictionPatchNormal27[frictionIndex2]));
+					Vec4V fn3 = Vec4V_From_Vec3V(V3LoadU(c.frictionPatchNormal27[frictionIndex3]));
+					PX_TRANSPOSE_44_34(fn0, fn1, fn2, fn3, fNormalX, fNormalY, fNormalZ);
+					fNormalX = V4Sel(patchLanes, fNormalX, normalX);
+					fNormalY = V4Sel(patchLanes, fNormalY, normalY);
+					fNormalZ = V4Sel(patchLanes, fNormalZ, normalZ);
+				}
+				const BoolV condF = BOr(BAnd(patchLanes, V4IsGrtr(V4Abs(fNormalZ), orthoThreshold)), BAnd(BNot(patchLanes), V4IsGrtr(orthoThreshold, V4Abs(fNormalX))));
+				PX_UNUSED(cond);
+
+				const Vec4V t0FallbackX = V4Sel(condF, zero, V4Neg(fNormalY));
+				const Vec4V t0FallbackY = V4Sel(condF, V4Neg(fNormalZ), fNormalX);
+				const Vec4V t0FallbackZ = V4Sel(condF, fNormalY, zero);
 
 				//const Vec4V dotNormalVrel = V4MulAdd(normalZ, vrelZ, V4MulAdd(normalY, vrelY, V4Mul(normalX, vrelX)));
 				const Vec4V vrelSubNorVelX = V4NegMulSub(normalX, relNorVel, vrelX);
@@ -739,9 +759,9 @@ static void setupFinalizeSolverConstraints4(PxSolverContactDesc* PX_RESTRICT des
 				t0Y = V4Mul(t0Y, recipLen);
 				t0Z = V4Mul(t0Z, recipLen);
 
-				Vec4V t1X = V4NegMulSub(normalZ, t0Y, V4Mul(normalY, t0Z));
-				Vec4V t1Y = V4NegMulSub(normalX, t0Z, V4Mul(normalZ, t0X));
-				Vec4V t1Z = V4NegMulSub(normalY, t0X, V4Mul(normalX, t0Y));
+				Vec4V t1X = V4NegMulSub(fNormalZ, t0Y, V4Mul(fNormalY, t0Z));
+				Vec4V t1Y = V4NegMulSub(fNormalX, t0Z, V4Mul(fNormalZ, t0X));
+				Vec4V t1Z = V4NegMulSub(fNormalY, t0X, V4Mul(fNormalX, t0Y));
 
 				PX_ASSERT((uintptr_t(descs[0].frictionPtr) & 0xF) == 0);
 				PX_ASSERT((uintptr_t(descs[1].frictionPtr) & 0xF) == 0);
@@ -851,6 +871,22 @@ static void setupFinalizeSolverConstraints4(PxSolverContactDesc* PX_RESTRICT des
 					errorY = V4Sel(V4IsGrtr(solverOffsetSlop, V4Abs(errorY)), zero, errorY);
 					errorZ = V4Sel(V4IsGrtr(solverOffsetSlop, V4Abs(errorZ)), zero, errorZ);
 
+					// engine-ut3: PhysX 2.7 rubs both bodies at the later made body's anchor (DyContactPrep.cpp)
+					{
+						const BoolV earlier0 = BAnd(patchLanes, V4IsGrtr(V4LoadXYZW(descs[0].body0Earlier27 ? 1.f : 0.f,
+							descs[1].body0Earlier27 ? 1.f : 0.f, descs[2].body0Earlier27 ? 1.f : 0.f, descs[3].body0Earlier27 ? 1.f : 0.f), zero));
+						const BoolV earlier1 = BAnd(patchLanes, BNot(earlier0));
+						const Vec4V raFX = V4Sel(earlier0, V4Sub(rbWorldX, bodyFrame0pX), raX);
+						const Vec4V raFY = V4Sel(earlier0, V4Sub(rbWorldY, bodyFrame0pY), raY);
+						const Vec4V raFZ = V4Sel(earlier0, V4Sub(rbWorldZ, bodyFrame0pZ), raZ);
+						rbX = V4Sel(earlier1, V4Sub(raWorldX, bodyFrame1pX), rbX);
+						rbY = V4Sel(earlier1, V4Sub(raWorldY, bodyFrame1pY), rbY);
+						rbZ = V4Sel(earlier1, V4Sub(raWorldZ, bodyFrame1pZ), rbZ);
+						raX = raFX;
+						raY = raFY;
+						raZ = raFZ;
+					}
+
 					//KS - todo - get this working with per-point friction
 					PxU32 contactIndex0 = c.contactID[frictionIndex0][index0];
 					PxU32 contactIndex1 = c.contactID[frictionIndex1][index1];
@@ -952,7 +988,7 @@ static void setupFinalizeSolverConstraints4(PxSolverContactDesc* PX_RESTRICT des
 						}
 
 
-						const Vec4V velMultiplier = V4Mul(maxImpulseScale, V4Sel(V4IsGrtr(resp, zero), V4Div(p84, resp), zero));
+						const Vec4V velMultiplier = V4Mul(maxImpulseScale, V4Sel(V4IsGrtr(resp, zero), V4Div(frictionShare, resp), zero));
 
 						Vec4V bias = V4Scale(V4MulAdd(t0Z, errorZ, V4MulAdd(t0Y, errorY, V4Mul(t0X, errorX))), invDt);
 
@@ -1049,7 +1085,7 @@ static void setupFinalizeSolverConstraints4(PxSolverContactDesc* PX_RESTRICT des
 						}
 
 
-						const Vec4V velMultiplier = V4Mul(maxImpulseScale, V4Sel(V4IsGrtr(resp, zero), V4Div(p84, resp), zero));
+						const Vec4V velMultiplier = V4Mul(maxImpulseScale, V4Sel(V4IsGrtr(resp, zero), V4Div(frictionShare, resp), zero));
 
 						Vec4V bias = V4Scale(V4MulAdd(t1Z, errorZ, V4MulAdd(t1Y, errorY, V4Mul(t1X, errorX))), invDt);
 
@@ -1297,6 +1333,13 @@ SolverConstraintPrepState::Enum createFinalizeSolverContacts4(
 	c.frictionPatchCount = 0;
 	c.contactPatchCount = 0;
 
+	// engine-ut3: a pair with a height field is solved point by point (SolverContactHeader::ePOINT_27)
+	for (PxU32 a = 0; a < 4; ++a)
+	{
+		if(blockDescs[a].frictionPerPoint)
+			return SolverConstraintPrepState::eUNBATCHABLE;
+	}
+
 	for (PxU32 a = 0; a < 4; ++a)
 	{
 		PxSolverContactDesc& blockDesc = blockDescs[a];
@@ -1310,7 +1353,8 @@ SolverConstraintPrepState::Enum createFinalizeSolverContacts4(
 		if (!(blockDesc.disableStrongFriction))
 		{
 			bool valid = getFrictionPatches(c, blockDesc.frictionPtr, blockDesc.frictionCount,
-				blockDesc.bodyFrame0, blockDesc.bodyFrame1, correlationDistance);
+				blockDesc.bodyFrame0, blockDesc.bodyFrame1, blockDesc.frictionPerPoint ? correlationDistance : -blockDesc.restDistance,
+				!blockDesc.frictionPerPoint, blockDesc.body0Earlier27);
 			if (!valid)
 				return SolverConstraintPrepState::eUNBATCHABLE;
 		}
@@ -1328,8 +1372,11 @@ SolverConstraintPrepState::Enum createFinalizeSolverContacts4(
 		if (overflow)
 			return SolverConstraintPrepState::eUNBATCHABLE;
 
-		growPatches(c, blockDesc.contacts, blockDesc.bodyFrame0, blockDesc.bodyFrame1, correlationDistance, blockDesc.startFrictionPatchIndex,
-			frictionOffsetThreshold + blockDescs[a].restDistance);
+		if(!blockDesc.frictionPerPoint)
+			growPatches27(c, blockDesc.contacts, blockDesc.bodyFrame0, blockDesc.bodyFrame1, blockDesc.startFrictionPatchIndex);
+		else
+			growPatches(c, blockDesc.contacts, blockDesc.bodyFrame0, blockDesc.bodyFrame1, correlationDistance, blockDesc.startFrictionPatchIndex,
+				frictionOffsetThreshold + blockDescs[a].restDistance);
 
 		//Remove the empty friction patches - do we actually need to do this?
 		for (PxU32 p = c.frictionPatchCount; p > blockDesc.startFrictionPatchIndex; --p)

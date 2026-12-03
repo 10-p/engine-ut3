@@ -33,12 +33,46 @@ inline PxVec3 N2P( const NxVec3& v )				{ return PxVec3( v.x, v.y, v.z ); }
 inline NxVec3 P2N( const PxVec3& v )				{ return NxVec3( v.x, v.y, v.z ); }
 inline PxQuat N2P( const NxQuat& q )				{ return PxQuat( q.x, q.y, q.z, q.w ); }
 inline NxQuat P2N( const PxQuat& q )				{ NxQuat r; r.setXYZW( q.x, q.y, q.z, q.w ); return r; }
+/**
+ * A pose's turn as PhysX 2.7's setGlobalPose stores it: the quaternion of the matrix's largest diagonal term (the trace
+ * when it is not negative) worked in the x87's long arithmetic (double here) and rounded to floats, then made unit in
+ * the long arithmetic and rounded again (probes/quat-conv: 2,000 turns bit for bit). PhysX 3.4 keeps it as given
+ * (NpPhysics.cpp, NpShape.cpp). (2.7's createActor keeps the first rounding, one unit in the last place apart in 54
+ * of the 2,000; the layer's joints are not given that: rag float step 1 2 % apart with it.)
+ */
+inline PxQuat N2PRot( const NxMat33& m )
+{
+	const double tr = ((double)m(0,0) + m(1,1)) + m(2,2);
+	double q[4];
+	if( tr >= 0.0 )
+	{
+		double s = sqrt( tr + 1.0 );
+		q[3] = 0.5 * s;
+		s = 0.5 / s;
+		q[0] = ((double)m(2,1) - m(1,2)) * s;
+		q[1] = ((double)m(0,2) - m(2,0)) * s;
+		q[2] = ((double)m(1,0) - m(0,1)) * s;
+	}
+	else
+	{
+		int i = 0;
+		if( m(1,1) > m(0,0) ) i = 1;
+		if( m(2,2) > m(i,i) ) i = 2;
+		const int j = (i + 1) % 3, k = (i + 2) % 3;
+		double s = sqrt( ((double)m(i,i) - ((double)m(j,j) + m(k,k))) + 1.0 );
+		q[i] = 0.5 * s;
+		s = 0.5 / s;
+		q[j] = ((double)m(j,i) + m(i,j)) * s;
+		q[k] = ((double)m(k,i) + m(i,k)) * s;
+		q[3] = ((double)m(k,j) - m(j,k)) * s;
+	}
+	const double x = (PxReal)q[0], y = (PxReal)q[1], z = (PxReal)q[2], w = (PxReal)q[3];
+	const double l = sqrt( x*x + y*y + z*z + w*w );
+	return PxQuat( (PxReal)(x / l), (PxReal)(y / l), (PxReal)(z / l), (PxReal)(w / l) );
+}
 inline PxTransform N2P( const NxMat34& m )
 {
-	NxQuat q;
-	m.M.toQuat(q);
-	q.normalize();
-	return PxTransform( N2P(m.t), N2P(q) );
+	return PxTransform( N2P(m.t), N2PRot(m.M) );
 }
 inline NxMat34 P2N( const PxTransform& t )
 {
@@ -48,7 +82,6 @@ inline NxMat34 P2N( const PxTransform& t )
 	return m;
 }
 inline NxMat33 P2NRot( const PxQuat& q )			{ NxMat33 m; m.fromQuat( P2N(q) ); return m; }
-inline PxQuat N2PRot( const NxMat33& m )			{ NxQuat q; m.toQuat(q); q.normalize(); return N2P(q); }
 
 /** PhysX 3's capsule lies along its x axis, PhysX 2's along y: the turn from one to the other. */
 inline PxQuat CapsuleTurn()							{ return PxQuat( PxHalfPi, PxVec3( 0.0f, 0.0f, 1.0f ) ); }
@@ -91,7 +124,8 @@ class NpConvexMesh : public NxConvexMesh
 public:
 	PxConvexMesh*		Px;
 	NxU32				RefCount;
-	/** the hull's vertices and its faces as triangles, made when first asked for */
+	/** the hull's vertices and its faces as triangles, made when first asked for (the triangles of a hull PhysX 2.7
+		cooked are its own, kept when it is read) */
 	std::vector<NxVec3>	Verts;
 	std::vector<NxI32>	Tris;
 	bool				bHaveArrays;
@@ -126,9 +160,10 @@ public:
 	NpHeightField() : Rows(0), Columns(0), Thickness(0.0f), ConvexEdgeThreshold(0.0f), Flags(0), RefCount(0) {}
 	/**
 	 * The field whose samples with this material (its low seven bits) are holes, 0x100 for none; with its rows or
-	 * columns in reverse order for a shape whose row or column scale is negative (PhysX 3 has no such scale).
+	 * columns in reverse order for a shape whose row or column scale is negative (PhysX 3 has no such scale); one for
+	 * each own material of the shapes too (solver/PxMaterial27.h keeps whether a sample is a hole, and that material).
 	 */
-	PxHeightField* Get( NxU32 HoleMaterial, bool bFlipRows, bool bFlipColumns );
+	PxHeightField* Get( NxU32 HoleMaterial, bool bFlipRows, bool bFlipColumns, PxMaterial* Own );
 	void Release();
 };
 
@@ -170,11 +205,17 @@ public:
 	NpTriangleMesh*		TriMesh;
 	NpHeightField*		HeightField;
 	NxHeightFieldShapeDesc HFDesc;
+	/** a plane's normal as it was given, made a unit (PhysX 3.4 keeps a plane as a turn, whose x axis is a little off it) */
+	PxVec3				PlaneNormal;
+	/** a plane's distance along its normal as it was given (its equation normal . x = d, in its actor's frame) */
+	PxReal				PlaneD;
 	/** the pose in the actor as PhysX 2 has it (for a capsule not the PhysX 3 shape's) */
 	NxMat34				LocalPose;
 
 	NpShape( NpActor* InActor, NxShapeType InType );
 	virtual ~NpShape();
+	/** the shape's place and axes in the world as PhysX 2.7 makes them from its actor's pose (NpShapeFrame27) */
+	void WorldFrame( PxVec3& Place, PxVec3 Axes[3] ) const;
 	/** flags and filter words of the PhysX shape from this shape's and its actor's settings */
 	void ApplyFlags();
 	void ApplyMaterial();
@@ -200,60 +241,27 @@ public:
 	NxReal				SleepLinVel, SleepAngVel;
 	/** PhysX 2.7's damping of a body about to sleep (NxBodyDesc::sleepDamping); NpScene::SleepDamp applies it */
 	NxReal				SleepDamping;
-	/** putToSleep was called: PhysX 2.7 puts the body to sleep when the scene next steps, dropping what was given
-		to it meanwhile; until then it is awake, and only wakeUp takes the call back (NpScene::SleepWanted) */
+	/** putToSleep was called: PhysX 2.7 puts the body to sleep when the scene next steps, dropping the speed it was
+		given meanwhile; until then it is awake, and only wakeUp takes the call back (NpScene::SleepWanted) */
 	bool				bSleepWanted;
 	/** whether the body slept after the scene's last step: PhysX 2.7's isSleeping tells that, not what a call since asked */
 	bool				bSeenAsleep;
-	/** forces and torques that act through every step of the frame being simulated */
+	/** forces and torques that act through every step of the frame being simulated; a body asleep through a frame
+		keeps them for its first frame awake, as it keeps what pushes it was given while asleep without being woken */
 	PxVec3				FrameForce, FrameTorque, FrameAccel, FrameAngAccel;
+	/** the same as the accelerations PhysX 2.7 sums them into, call by call: the step adds the linear one to gravity */
+	PxVec3				FrameLinAcc, FrameAngAcc;
+	/** the changes of speed of impulses given to the body while asleep without waking it: its first step awake adds them */
+	PxVec3				AsleepLinVel, AsleepAngVel;
 	bool				bHasFrameForces;
+	/** the body was awake in a step of the frame: its frame's forces are spent */
+	bool				bFrameForcesTaken;
 	/** a kinematic actor's place at the end of the frame, and whether one was asked for */
 	PxTransform			KinTarget;
 	bool				bHasKinTarget;
 	std::vector<NpWheelShape*> Wheels;
-	/**
-	 * What the body's own shapes touched in the scene's last step (a body with wheels only): where on the body,
-	 * the push's direction, how far from resting depth, the other thing's speed there. The wheels' rows of the
-	 * next step are solved with these as rows beside them, as PhysX 2.7 solves a body's contacts and wheels in one.
-	 */
-	struct FHullContact
-	{
-		PxVec3	Local, Normal, OtherVel, Point;
-		PxReal	Gap, Response, Allowed, Gravity, Impulse;
-		/** the other body where the contact moves it too (its inverse mass, its inverse inertia in the world, the point from its centre of mass); 0 where it does not move */
-		NpActor* Other;
-		PxReal	OtherInvMass;
-		PxMat33	OtherInvInertia;
-		PxVec3	OtherArm;
-		/** what a push along the normal and along the surface changes of the other body's velocity there */
-		PxReal	OtherResponse, OtherAlongResponse[2];
-		/** the other body where its rows are in the passes too: both bodies' rows see the contact move it; what the step's forces add to it there */
-		NpActor* OtherSeen;
-		PxVec3	OtherGain;
-		/** where it is on the body's own shape, which patch of contacts it is of (one pair of shapes, one normal), whether the patch rubs here */
-		PxVec3	ShapeLocal;
-		PxU32	Patch;
-		bool	bAnchor;
-		/** how it rubs: the friction, two directions along the surface, and for each what a push changes, what the step's forces add and what was given */
-		PxReal	Friction;
-		PxVec3	Along[2];
-		PxReal	AlongResponse[2], AlongGravity[2], AlongImpulse[2];
-	};
-	std::vector<FHullContact> HullContacts, HullRows;
-	PxU32				NumHullPatches;
 	/** the order the scene made its actors in: PhysX 2.7 names the one made first as a contact pair's first actor */
 	NxU32				Serial;
-	/** the pass of the wheels' rows in which the hull's rubbing is seen: the body's last */
-	PxU32				HullRubPass;
-	/** what the wheels stepped so far in this step have changed of the body's velocities: the next wheel counts it in */
-	PxVec3				WheelLinVel, WheelAngVel;
-	/**
-	 * A wheel's rows move the body in this step, or a body with wheels is near it: what it touches is gathered for
-	 * the next step, where the rows that move it are solved beside what holds it, as for a body with wheels (a body
-	 * on the ground is held by the ground while a wheel pushes it, as in PhysX 2.7's one solver).
-	 */
-	bool				bWheelNear;
 
 	NpActor( NpScene* InScene );
 	~NpActor();
@@ -294,7 +302,7 @@ public:
 	NxD6JointDesc	Desc;
 	PxD6Joint*		D6;
 
-	NpD6Joint( NpScene* InScene ) : NpJoint( InScene, NX_JOINT_D6 ), D6(0), NumRows(0), NumLimitRows(0) { Scale[0] = Scale[1] = 1.0f; }
+	NpD6Joint( NpScene* InScene ) : NpJoint( InScene, NX_JOINT_D6 ), D6(0), NumRows(0) { Scale[0] = Scale[1] = 1.0f; }
 	/** make the PhysX joint from Desc, or bring it up to Desc */
 	void Apply();
 	/** the drives and the bodies' shares for the step to come: both depend on the bodies as they are now */
@@ -317,29 +325,9 @@ public:
 	FDriveRow	Rows[6];
 	PxU32		NumRows;
 
-	/**
-	 * A limit's row with a spring, as the 2.7.3 library runs one (docs/porting/analysis/physx-layer.md): from a
-	 * distance before the limit the speed towards it is held softly to what closes a share of the gap; the row
-	 * only ever slows the approach, counted over the whole step. A hard limit is PhysX's own row.
-	 */
-	struct FLimitRow
-	{
-		PxVec3	Axis;		// the second body turns about it towards the limit, in the world; for the linear limit, the second anchor moves along it away from the first
-		PxReal	Relax;		// the share of the way to the target one pass takes
-		PxReal	Target;		// the speed towards the limit the passes aim at
-		PxReal	Applied;	// what the row has changed of that speed in this step: never positive
-		bool	bLinear;	// the linear limit's row: at the two anchors
-	};
-	FLimitRow	LimitRows[4];
-	PxU32		NumLimitRows;
 	/** a slerp drive's rows before a step */
 	void StepSlerp( NxReal Dt );
-	/** the limits' rows before a step: the passes the library makes before it moves the bodies */
-	void StepLimits( NxReal Dt );
-	void AddLimitRow( struct NpRowBody& Body0, struct NpRowBody& Body1, const PxVec3& Pending, const PxVec3& Axis, PxReal Error, PxReal Spring, PxReal Damping, PxU32 Iterations, PxReal Dt );
-	/** the soft linear limit's row: the anchors' distance in the limited axes against the limit */
-	void AddLinearLimitRow( struct NpRowBody& Body0, struct NpRowBody& Body1, PxReal Dt );
-	/** a linear limit with a spring: the layer's row alone holds it (StepLimits) */
+	/** a linear limit with a spring: PhysX's soft row (Px1DConstraintFlag::eRELAXED), of any size */
 	bool HasSoftLinearLimit() const;
 	/** each body's share in the joint: 0 for the body of the lower dominance group */
 	PxReal		Scale[2];
@@ -374,6 +362,18 @@ public:
 	Wheels.
 -----------------------------------------------------------------------------*/
 
+/**
+ * A wheel's pair's place in the order PhysX 2.7 begins pairs: by the step whose bounds pass found it (0: none), then
+ * a static shape's before a body's, then by the wheel's body and shape, then by the other's body and shape.
+ */
+struct FWheelPairKey
+{
+	PxU32	Step;
+	PxU32	bDynamic;
+	PxU32	WheelSerial, WheelIndex, OtherSerial, OtherIndex;
+	bool operator<( const FWheelPairKey& B ) const;
+};
+
 class NpWheelShape : public NpShape
 {
 public:
@@ -391,16 +391,26 @@ public:
 	NxWheelContactData	Contact;
 	NpShape*			ContactShape;
 
-	/** The suspension as a row of the step being made: where and along what it pushes, and how far it has got. */
+	/** The suspension as a row of the step being made (NpWheelRows): where and along what it pushes, and what it gave. */
 	bool				bRow;
-	/** the suspension was at its end in the step before */
-	bool				bAtStop;
-	/** the stop at the suspension's end as a row of this step: the speed it lets the wheel's point approach at, the mass it meets, what it gave */
-	bool				bStop;
-	PxReal				StopWanted, StopMass, StopImpulse;
+	/** the stop at the suspension's end as a row of this step: whether there is one and anything moves for it, how
+		far the ground is past the point the wheel rests at (less than nothing: short of it), what it gave */
+	bool				bStop, bStopResponds;
+	PxReal				StopPast, StopImpulse;
+	/** the ray met something in this step (not a contact made once more) */
+	bool				bHitNow;
+	/** the first of the kinds of shape the wheel's ray meets in this step, in the kinds' order, and the first of its
+		pairs of that kind (TakeContacts) */
+	PxU32				MeetKind;
+	FWheelPairKey		MeetKey;
+	/**
+	 * PhysX 2.7's row objects of the wheel, as the scene's count of rows made when each was made (0: none): the
+	 * spring, the stop, the tire across and along (NpWheelRowsBuild).
+	 */
+	PxU32				RowMade[4];
 	PxVec3				RowPoint, RowDir, RowNormal, RowAlong, RowAcross;
-	/** the point against the wheel's body's centre of mass: the pass after the step keeps it */
-	PxVec3				RowArm;
+	/** the stop's direction: the ground's normal, whatever the spring's */
+	PxVec3				StopDir;
 	/**
 	 * The actor the wheel's rows act against: the one it first stood on, kept while the two bodies' bounds meet and
 	 * the wheel stands on something in every step, whatever its ray then meets (PhysX 2.7's pair of the two bodies;
@@ -411,18 +421,24 @@ public:
 	bool				bOwnerMet;
 	/**
 	 * What a row of the wheel acts against: the actor; whether the row moves the wheel's own body (not where that
-	 * dominates the actor); the actor where the row moves it; the actor where its motion in the passes is seen (it
-	 * has rows of its own there: wheels, or what holds it while it is moved); its velocity at the point; the point
-	 * against its centre of mass; what the step's gravity and forces add to it there.
+	 * dominates the actor); the body where the row moves it; its velocity at the point; what the step's gravity and
+	 * forces add to it there, where it moves with the rows. Where the ray met another actor than this one, the row
+	 * acts on this one at the point and along the directions the ray found, taken in the frame of what it met and
+	 * put in this actor's frame (Turn, bTurned; Point): PhysX 2.7 keeps the pair's contact in its second actor's
+	 * frame (probes/wheel-switch). Vel and Gain are in the wheel's frame of things.
 	 */
 	struct FSide
 	{
 		NpActor*		Actor;
 		bool			bWheelYields;
 		PxRigidDynamic*	Push;
-		NpActor*		PushActor;
-		NpActor*		Seen;
-		PxVec3			Vel, Arm, Gain;
+		PxVec3			Vel, Gain;
+		bool			bTurned;
+		PxQuat			Turn;
+		PxVec3			Point;
+		/** a direction of the wheel's rows as this actor takes it, and a velocity of this actor's as the wheel's rows see it */
+		PxVec3 ToOther( const PxVec3& V ) const { return bTurned ? Turn.rotate(V) : V; }
+		PxVec3 FromOther( const PxVec3& V ) const { return bTurned ? Turn.rotateInv(V) : V; }
 	};
 	/**
 	 * The spring's and the tire's rows act against the owner; the stop at the suspension's end against what the
@@ -430,61 +446,129 @@ public:
 	 * stop on it; physcall wheelrow, pair).
 	 */
 	FSide				RowSide, StopSide;
-	void MakeSide( FSide& Out, NpActor* Other, const PxVec3& Point, NxReal Dt );
+	void MakeSide( FSide& Out, NpActor* Other, const PxVec3& Point, const PxTransform* Turn, NxReal Dt );
 	NpShape*			RowShape;
 	PxReal				RowDistance;
 	/** the skin widths of the wheel and of what it stands on */
 	PxReal				RowSkins;
-	/** what a unit impulse changes of the row's velocity, the share of the way to the target a pass takes, the target */
-	PxReal				RowResponse, RowRelax, RowTarget;
-	/** what gravity and the frame's forces add to the row's velocity in the step (to the wheel's body less to the owner), and the impulse given so far */
-	PxReal				RowGravity, RowImpulse;
+	/** what a unit impulse changes of the row's velocity (where it is 0 the row is not made), h spring + damper, the target */
+	PxReal				RowResponse, RowSoft, RowTarget;
+	/** the impulse the spring gave in the step */
+	PxReal				RowImpulse;
 	/** the force the suspension gave in the last step it worked: the load of the tire in the next */
 	PxReal				RowLoad;
-	PxU32				RowPasses;
 	NxReal				MotorGain, Braking;
 
 	/**
 	 * The tire as two rows of the step being made, across the wheel (0) and along it (1): the direction on the
-	 * ground, what a unit impulse there changes of the body's velocities and of the row's, what the tire's give
-	 * adds to that as it is in this step and as a holding tire's, the share of the patch's offset a pass takes
-	 * back, and the impulse given so far.
+	 * ground, what the tire's give adds to a row's response, the speed asked back of the patch's offset in the
+	 * iterations before the positions move, and the impulse given.
 	 */
 	bool				bTire, bTireSlides, bTireLocked;
 	/** the clamped friction model instead: rows without give, each within TireLimit in the step */
 	bool				bTireClamped;
 	PxReal				TireLimit[2];
-	PxVec3				TireDir[2], TireLin[2], TireAng[2];
-	PxReal				TireResponse[2], TireGive[2], TireHoldGive[2], TireBias[2], TireImpulse[2];
-	/** the patch against the body's centre of mass, the body's velocity there before the wheels, what the forces of the step add */
-	PxVec3				TireArm, TireBaseVel, TireGravity;
-	/** the rim's speed the row along the wheel pulls to, and how many passes the rows get */
+	PxVec3				TireDir[2];
+	PxReal				TireGive[2], TireBias[2], TireImpulse[2];
+	/** the patch's offset along each row while it holds (0 once it let go) */
+	PxReal				TireHold[2];
+	/** what the forces of the step add to the patch's velocity */
+	PxVec3				TireGravity;
+	/** the rim's speed the row along the wheel pulls to */
 	PxReal				TireRim;
-	PxU32				TirePasses;
-	/** how far the patch has moved over the ground since the tire last let go */
+	/** where the ray meets against the patch's place */
 	PxVec3				TireOffset;
+	/**
+	 * The shape of the last contact taken (kept through steps without one) and the patch's place: a point of that
+	 * shape's actor, in its frame. A contact taken on another shape puts the place where it meets.
+	 */
+	NpShape*			TirePlaceShape;
+	PxVec3				TirePlace;
+	/**
+	 * PhysX 2.7's pairs of the wheel and the shapes its bounds meet (PhysX 3.4's pairs of the Reach shape), each with
+	 * its place in the order pairs begin: the wheel's contacts are taken in that order, shape kind by shape kind
+	 * (NpWheelShape::Step).
+	 */
+	struct FPair
+	{
+		NpShape*		Shape;
+		FWheelPairKey	Key;
+	};
+	std::vector<FPair>	Pairs;
+	/** the pair's place, or none */
+	const FWheelPairKey* PairKey( NpShape* Shape ) const;
+	/** the contacts of the ray's touches taken as PhysX 2.7 takes them, the patch's place set; the one that stands */
+	PxU32 TakeContacts( const PxRaycastHit* Touches, PxU32 NumTouches, const PxVec3& Up );
+	/** the offset and whether the tire let go in the last step, for a contact made once more */
+	PxVec3				LastOffset;
+	bool				bLastSlides;
 
 	NpWheelShape( NpActor* InActor, const NxWheelShapeDesc& InDesc );
 	/** before a step of the scene: the ray, and the suspension's row from what it hits */
 	void Step( NxReal Dt );
-	/** one pass of the solver over the suspension's row */
-	void SuspensionPass( PxU32 Pass );
-	/** one pass of the solver over the stop at the suspension's end */
-	void StopPass();
-	/** the stop's pass after the scene's step */
-	void StopPostStep( NxReal Dt );
-	/** after the passes: the load the suspension and its stop gave */
-	void Finish( NxReal Dt );
+	/**
+	 * What the ray met in the last step, the point and the normal in the wheel's body's frame, and what the tire had
+	 * (load, values, spin): the step after, if the ray meets nothing, the rows are made from it once more
+	 * (bLingering while they are; nothing is reported).
+	 */
+	bool				bLastHit, bLingering;
+	NpShape*			LastShape;
+	PxVec3				LastPoint, LastNormal;
+	PxReal				LastDistance, LastLoad, LastValues[2], LastAxleSpeed, LastTravel;
+	NxSpringDesc		LastSuspension;
+	/** the poses of the wheel's body, the owner and what the ray met in the step of that contact, and the owner's turn then */
+	PxTransform			LastBodyPose, LastOwnerPose, LastHitPose, LastTurn;
+	/** the rows of the step from what the ray met */
+	void Rows( NxReal Dt, PxReal Load, const PxVec3& Point, const PxVec3& Normal, PxReal Distance, NpShape* HitShape, NpActor* HitActor,
+		const PxTransform* OwnerTurn, const PxTransform* HitTurn );
 	/** the tire's rows for a load, and the report */
 	void TireSetup( NxReal Dt, PxReal Load );
-	/** one pass of the solver over the tire's rows; a trial pass is one as a holding tire that pulls nothing back */
-	void TirePass( PxU32 Pass, bool bTrial );
-	/** the patch's velocity over the ground as the passes so far leave it */
-	PxVec3 TireVelocity() const;
-	/** the tire's impulses to the bodies, and where the patch is against the place the tire holds to */
-	void TireFinish( NxReal Dt, const PxVec3& Kept );
-	/** the pass after the positions have moved */
-	void PostStep( NxReal Dt );
+};
+
+/**
+ * The rows of a body's wheels against one other actor (or the world, Other 0), solved by PhysX 3.4 in its iterations
+ * with the contacts, as PhysX 2.7 solves a body's wheels and contacts together: a constraint of
+ * PxConstraintFlag::eROW_FORCES whose rows are the stops of every wheel, then their springs, then their tires, each
+ * in the order the wheels were made, last first. After the step each row's impulse is in Forces.
+ */
+class NpWheelRows : public PxConstraintConnector
+{
+public:
+	struct FRow
+	{
+		PxVec3			Lin0, Ang0, Lin1, Ang1;
+		PxReal			Error, Target, Min, Max, Soft, Bias;
+		PxU16			Flags;
+		/** the wheel and which of its rows: 0 the stop, 1 the spring, 2 the tire across, 3 the tire along */
+		NpWheelShape*	Wheel;
+		PxU32			Kind;
+	};
+	/** the constant block PhysX copies: first the address the rows' impulses go to (PxConstraintFlag::eROW_FORCES) */
+	struct FBlock
+	{
+		PxReal*			Forces;
+		NpWheelRows*	Set;
+	};
+	static const PxU32 MaxRows = 64;
+	NpActor*			Body;
+	NpActor*			Other;
+	PxConstraint*		Px;
+	FBlock				Block;
+	PxConstraintInvMassScale Scale;
+	std::vector<FRow>	Rows;
+	PxReal				Forces[MaxRows];
+
+	NpWheelRows( NpActor* InBody, NpActor* InOther );
+	void				Release();
+	virtual void*		prepareData()								{ return &Block; }
+	virtual bool		updatePvdProperties( physx::pvdsdk::PvdDataStream&, const PxConstraint*, PxPvdUpdateType::Enum ) const { return true; }
+	virtual void		onConstraintRelease()						{ Px = 0; }
+	virtual void		onComShift( PxU32 )							{}
+	virtual void		onOriginShift( const PxVec3& )				{}
+	virtual void*		getExternalReference( PxU32& TypeId )		{ TypeId = 0; return this; }
+	virtual PxBase*		getSerializable()							{ return 0; }
+	virtual PxConstraintSolverPrep getPrep() const;
+	virtual const void*	getConstantBlock() const					{ return &Block; }
 };
 
 /*-----------------------------------------------------------------------------
@@ -551,15 +635,15 @@ public:
 	/** the scene's cloths (NxCompatCloth.cpp: put where they hang before a step, written out after it) */
 	std::vector<NxCloth*>	Cloths;
 	void ClothsBeforeStep( NxReal Dt );
+	/** the wheels' part of a step: before PhysX 3.4's step and after it; and of an actor's release (NxCompatWheel.cpp) */
+	void WheelsBeforeStep( NxReal Dt );
+	void WheelsAfterStep( NxReal Dt );
+	void WheelsForget( NpActor* Actor );
 	void ClothsAfterStep();
 	void ClothsEndFrame();
 	std::vector<NpWheelShape*> Wheels;
-	/** the bodies that have wheels and the bodies wheels' rows move, each once, for the step being made */
-	std::vector<NpActor*> WheelActors;
-	/** the bodies wheels' rows move in this step and those near a body with wheels (NpActor::bWheelNear) */
-	std::vector<NpActor*> WheelNear;
-	/** the tire patches' velocities between the solver's passes and the trial pass of a step */
-	std::vector<PxVec3>	WheelKept;
+	/** the wheels' rows of the bodies with wheels, for PhysX 3.4's solver */
+	std::vector<NpWheelRows*> WheelRowSets;
 	std::vector<NpActor*>	ForceActors;
 	std::vector<NpActor*>	KinActors;
 	std::vector<NpSceneQuery*> Queries;
@@ -582,6 +666,17 @@ public:
 	NxReal					StepDt;
 	/** counts for the line the scene leaves when it is released (NXCOMPAT_LOG) */
 	NxU32					NumActorsMade, NumJointsMade, NumContactReports, NumJointsBroken, NumSteps;
+	/** the wheels' row objects made so far (NpWheelShape::RowMade) */
+	PxU32					WheelRowsMade;
+	/**
+	 * The wheels' pairs (NpWheelShape::Pairs): those PhysX 3.4 found in the last step, all of them by its pair id, and
+	 * each shape kind's first pair, whose place is the kind's in the order a wheel's contacts are taken.
+	 */
+	std::vector<std::pair<NpWheelShape*,NpShape*> > WheelPairsFound;
+	std::map<PxU32,std::pair<NpWheelShape*,NpShape*> > WheelPairIds;
+	FWheelPairKey			WheelKindFirst[16];
+	/** whether the first kind's first pair began before the second's (a kind none of whose pairs began: last) */
+	bool WheelKindBefore( PxU32 KindA, PxU32 KindB ) const;
 
 	NpScene( const NxSceneDesc& InDesc );
 	~NpScene();
@@ -595,6 +690,20 @@ public:
 	void SleepDamp( NxReal Dt );
 	/** puts to sleep the bodies whose putToSleep waited for the frame's steps */
 	void SleepWanted();
+	/**
+	 * PhysX 2.7 wakes the bodies of two actors that stop touching, with a full time to sleep (0.4 s), PhysX 3.4 only
+	 * where a body loses its last contact with a still one: the pairs of actors that touch (a contact at or inside
+	 * touching) this step and the step before, and the waking after each step
+	 */
+	std::vector<std::pair<NpActor*,NpActor*> > TouchNow, TouchBefore;
+	void WakeOnLostTouch();
+	/**
+	 * PhysX 2.7 finds a step's touching pairs first, and a sleeping body that an awake one touches wakes there: it is
+	 * in the whole step, its wheels and the pushes it kept included. PhysX 3.4 wakes it inside its own step, after the
+	 * layer's stages before it; so before them a sleeping body with a shape overlapping a shape of an awake body it
+	 * collides with is woken
+	 */
+	void WakeTouched();
 	/**
 	 * NXCOMPAT_NANCHECK in the environment: after each part of a step, the first moving body with a number that is
 	 * not finite (its place, its velocities, the frame's forces on it) is reported once, with the part's name.
@@ -615,7 +724,7 @@ public:
 	// PxSimulationFilterCallback
 	virtual PxFilterFlags pairFound( PxU32 PairID, PxFilterObjectAttributes Attributes0, PxFilterData FilterData0, const PxActor* A0, const PxShape* S0,
 		PxFilterObjectAttributes Attributes1, PxFilterData FilterData1, const PxActor* A1, const PxShape* S1, PxPairFlags& PairFlags );
-	virtual void pairLost( PxU32 PairID, PxFilterObjectAttributes Attributes0, PxFilterData FilterData0, PxFilterObjectAttributes Attributes1, PxFilterData FilterData1, bool bObjectRemoved ) {}
+	virtual void pairLost( PxU32 PairID, PxFilterObjectAttributes Attributes0, PxFilterData FilterData0, PxFilterObjectAttributes Attributes1, PxFilterData FilterData1, bool bObjectRemoved );
 	virtual bool statusChange( PxU32& PairID, PxPairFlags& PairFlags, PxFilterFlags& FilterFlags )	{ return false; }
 };
 
@@ -634,10 +743,14 @@ inline NpHeightField* Np( NxHeightField* m )		{ return static_cast<NpHeightField
 inline const NpHeightField* Np( const NxHeightField* m )	{ return static_cast<const NpHeightField*>(m); }
 
 
-/** The rows of what a wheeled body's hull touched, beside its wheels' rows (NxCompatWheel.cpp). */
-void NpHullRowsSetup( NpActor* Actor, NxReal Dt );
-void NpHullRowsPass( NpActor* Actor, bool bHold, bool bRub );
-/** Marks the bodies whose bounds meet a body's with wheels (NpActor::bWheelNear). */
-void NpMarkNearWheels( NpActor* Wheeled );
+/** The wheels' rows of a step for PhysX 3.4's solver (after every wheel's Step), what they gave (after the step), and
+	the rows that name an actor ending with it (NxCompatWheel.cpp). */
+void NpWheelRowsBuild( NpScene* Scene, NxReal Dt );
+void NpWheelRowsRead( NpScene* Scene, NxReal Dt );
+void NpWheelRowsForget( NpScene* Scene, NpActor* Actor );
+/** a wheel's pair with another shape found or lost by PhysX 3.4's broad phase; a shape released */
+void NpWheelPairFound( NpScene* Scene, PxU32 PairID, NpShape* A, NpShape* B );
+void NpWheelPairLost( NpScene* Scene, PxU32 PairID );
+void NpWheelPairsForget( NpScene* Scene, NpShape* Shape );
 
 #endif

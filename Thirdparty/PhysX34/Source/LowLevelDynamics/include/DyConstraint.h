@@ -72,6 +72,8 @@ public:
 	PxU32								flags;																//40
 	PxU32								index;																//44 //this is also a constraint write back index
 	PxReal								minResponseThreshold;												//48
+	// engine-ut3: the order the joints were made in (PxcNextCreationSerial), which PhysX 2.7 solves an island's joints by
+	PxU32								creationSerial;														//52
 }
 PX_ALIGN_SUFFIX(16);
 #if PX_VC 

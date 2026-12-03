@@ -47,7 +47,20 @@ static FOutput GOutput;
  */
 static const NxReal GNudge = getenv( "PHYSCALL_NUDGE" ) ? (NxReal)atof( getenv( "PHYSCALL_NUDGE" ) ) : 0.0f;
 
+/**
+ * PHYSCALL_SHIFT=<n>: a ragdoll's bodies are made n further along x (0.002: a tenth of a game unit), to see how far a
+ * ragdoll's fall strays on the library itself. A probe: no comparison allows it.
+ */
+static const NxReal GShift = getenv( "PHYSCALL_SHIFT" ) ? (NxReal)atof( getenv( "PHYSCALL_SHIFT" ) ) : 0.0f;
+
 /** A scene that steps in the calling thread, with the fixed sub-step the engine asks for. */
+// The scenes' own angles, computed in double and rounded once: the same in every build (the C libraries' float
+// functions differ in their last bit, the page's from glibc's and Visual C++'s)
+static NxReal SetupSin( NxReal A ) { return (NxReal)sin( (double)A ); }
+static NxReal SetupCos( NxReal A ) { return (NxReal)cos( (double)A ); }
+static NxReal SetupTan( NxReal A ) { return (NxReal)tan( (double)A ); }
+static NxReal SetupAtan2( NxReal Y, NxReal X ) { return (NxReal)atan2( (double)Y, (double)X ); }
+
 static NxScene* MakeScene( const NxVec3& Gravity, NxReal MaxTimestep = 1.0f / 60.0f, NxU32 MaxIter = 8 )
 {
 	NxSceneDesc Desc;
@@ -1655,8 +1668,8 @@ static void RunKick( const char* Name, bool bDisc, NxReal Restitution, NxReal Sp
 		for( int i=0; i<16; i++ )
 		{
 			const NxReal A = 2.0f * NxPi * i / 16.0f;
-			Points[i].set( Radius * NxMath::cos( A ), Radius * NxMath::sin( A ), -Half );
-			Points[16 + i].set( Radius * NxMath::cos( A ), Radius * NxMath::sin( A ), Half );
+			Points[i].set( Radius * SetupCos( A ), Radius * SetupSin( A ), -Half );
+			Points[16 + i].set( Radius * SetupCos( A ), Radius * SetupSin( A ), Half );
 		}
 		Disc.meshData = CookHull( Points, 32 );
 		Desc.shapes.pushBack( &Disc );
@@ -1964,7 +1977,7 @@ static void CaseSliver()
 	for( int i=0; i<64; i++ )
 	{
 		const NxReal Y = 1.0f - 2.0f * ((NxReal)i + 0.5f) / 64.0f, R = sqrtf( 1.0f - Y * Y ), A = 2.39996323f * (NxReal)i;
-		HullVerts[i].set( 0.30f * R * cosf(A), 0.22f * Y, 0.16f * R * sinf(A) );
+		HullVerts[i].set( 0.30f * R * SetupCos(A), 0.22f * Y, 0.16f * R * SetupSin(A) );
 	}
 	NxConvexMeshDesc HullDesc;
 	HullDesc.numVertices = 64;
@@ -2646,7 +2659,7 @@ static void RunLedge( const char* Name, NxReal Height, NxReal Speed, NxReal Long
 		Ledge.dimensions.set( 30.0f, Height, 20.0f );
 		NxActorDesc LedgeDesc;
 		LedgeDesc.shapes.pushBack( &Ledge );
-		LedgeDesc.globalPose.t.set( 0.0f, 0.0f, Slant == 0.0f ? 23.0f : 3.0f + 0.8f * NxMath::tan( NxMath::abs( Slant ) ) + 20.0f / NxMath::cos( Slant ) );
+		LedgeDesc.globalPose.t.set( 0.0f, 0.0f, Slant == 0.0f ? 23.0f : 3.0f + 0.8f * SetupTan( NxMath::abs( Slant ) ) + 20.0f / SetupCos( Slant ) );
 		LedgeDesc.globalPose.M.rotY( Slant );
 		Scene->createActor( LedgeDesc );
 	}
@@ -2720,7 +2733,7 @@ static void RunSteep( const char* Name, NxReal Degrees, NxReal Spring, NxReal Da
 		// the slab's upper face goes through the place Above over the ground under the right wheels, and leans
 		// Degrees from level, looking towards the body's middle
 		const NxReal Angle = Degrees * NxPi / 180.0f;
-		const NxVec3 Normal( -NxMath::sin( Angle ), NxMath::cos( Angle ), 0.0f );
+		const NxVec3 Normal( -SetupSin( Angle ), SetupCos( Angle ), 0.0f );
 		NxBoxShapeDesc Slab;
 		Slab.dimensions.set( 0.6f, 0.5f, 5.0f );
 		NxActorDesc SlabDesc;
@@ -4819,6 +4832,7 @@ static void RunRagdoll( const char* Name, const NxVec3& Push, int Ground = 0, bo
 		Desc.density = 0.0f;
 		Desc.dominanceGroup = 20;
 		Desc.globalPose = RagPose( R.Pose );
+		Desc.globalPose.t.x += GShift;
 		Bodies[b] = Scene->createActor( Desc );
 		if( !Bodies[b] )
 		{
@@ -4963,9 +4977,9 @@ static void RunLock( const char* Name, int Kind, const NxVec3& TurnAxis, NxReal 
 			NxVec3 X, Y;
 			Rel.getColumn( 0, X );
 			Rel.getColumn( 1, Y );
-			const NxReal Twist = NxMath::atan2( Y.z - X.z * Y.x / ( 1.0f + X.x ), Y.y - X.y * Y.x / ( 1.0f + X.x ) ) * 180.0f / NxPi;
+			const NxReal Twist = SetupAtan2( Y.z - X.z * Y.x / ( 1.0f + X.x ), Y.y - X.y * Y.x / ( 1.0f + X.x ) ) * 180.0f / NxPi;
 			const NxVec3 Gap = Fore->getGlobalPose() * NxVec3( -0.15f, 0.0f, 0.0f ) - ( Upper ? Upper->getGlobalPose() * NxVec3( 0.15f, 0.0f, 0.0f ) : Elbow );
-			printf( "lock.%s %d %.4f %.4f %.4f %.5f\n", Name, s, NxMath::atan2( -X.z, X.x ) * 180.0f / NxPi, NxMath::atan2( X.y, X.x ) * 180.0f / NxPi, Twist, Gap.magnitude() );
+			printf( "lock.%s %d %.4f %.4f %.4f %.5f\n", Name, s, SetupAtan2( -X.z, X.x ) * 180.0f / NxPi, SetupAtan2( X.y, X.x ) * 180.0f / NxPi, Twist, Gap.magnitude() );
 		}
 	}
 	GSdk->releaseScene( *Scene );
@@ -4998,6 +5012,162 @@ static void CaseLock()
 	RunLock( "elbow.twist.110.pair",	0,		NxVec3( 1.0f, 0.0f, 0.0f ),	110.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		true );
 	RunLock( "elbow.swing1.60",			0,		NxVec3( 0.0f, 1.0f, 0.0f ),	60.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		false );
 	RunLock( "fixed.mixed.110",			2,		NxVec3( 0.6f, 0.3f, 0.74f ),	110.0f,	NxVec3( 0.0f, 0.0f, 0.0f ),		false );
+}
+
+/*-----------------------------------------------------------------------------
+	A joint's rows (probes/joint-rows.cpp): a light box and a heavy one on a D6 joint, the box moved off the anchor and
+	both turned after the joint is made, no gravity, one solver iteration so that the order and the directions of the
+	rows show: the linear axes locked (all three, or some), the angular ones free, locked or limited. Both bodies'
+	place, speed and spin each step.
+-----------------------------------------------------------------------------*/
+
+struct FJointRowCase { const char* Name; NxReal Light, Heavy; NxVec3 Move, FootTurn; NxReal FootDeg; NxVec3 BallTurn; NxReal BallDeg, Spin; int LinFree, AngLock, AngLimit; };
+
+static void RunJointRow( const FJointRowCase& C )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ), 0.018333f, 2 );
+	NxBodyDesc Body;
+	Body.linearDamping = 0.0f;
+	Body.angularDamping = 0.0f;
+	Body.solverIterationCount = 1;
+	NxActor* Foot = MakeBody( Scene, NxVec3( 0.0f, 0.05f, 0.0f ), C.Light, NxVec3( C.Light * 0.02f, C.Light * 0.02f, C.Light * 0.01f ), &Body, NxVec3( 0.12f, 0.1f, 0.19f ) );
+	NxActor* Ball = MakeBody( Scene, NxVec3( 0.0f, 0.85f, 0.0f ), C.Heavy, NxVec3( C.Heavy * 0.03f, C.Heavy * 0.03f, C.Heavy * 0.03f ), &Body, NxVec3( 0.2f, 0.2f, 0.2f ) );
+	Scene->setActorPairFlags( *Foot, *Ball, NX_IGNORE_PAIR );
+	NxD6JointDesc D;
+	D.actor[0] = Ball;
+	D.actor[1] = Foot;
+	D.setGlobalAnchor( NxVec3( 0.0f, 0.25f, 0.0f ) );
+	D.localAxis[0] = D.localAxis[1] = NxVec3( 0.0f, 1.0f, 0.0f );
+	D.localNormal[0] = D.localNormal[1] = NxVec3( 1.0f, 0.0f, 0.0f );
+	const NxD6JointMotion Free = NX_D6JOINT_MOTION_FREE, Locked = NX_D6JOINT_MOTION_LOCKED, Limited = NX_D6JOINT_MOTION_LIMITED;
+	D.xMotion = (C.LinFree & 1) ? Free : Locked;
+	D.yMotion = (C.LinFree & 2) ? Free : Locked;
+	D.zMotion = (C.LinFree & 4) ? Free : Locked;
+	D.twistMotion = (C.AngLock & 1) ? Locked : (C.AngLimit & 1) ? Limited : Free;
+	D.swing1Motion = (C.AngLock & 2) ? Locked : (C.AngLimit & 2) ? Limited : Free;
+	D.swing2Motion = (C.AngLock & 4) ? Locked : (C.AngLimit & 4) ? Limited : Free;
+	D.twistLimit.low.value = -0.3f;
+	D.twistLimit.high.value = 0.3f;
+	D.swing1Limit.value = 0.3f;
+	D.swing2Limit.value = 0.4f;
+	Scene->createJoint( D );
+	NxQuat Q;
+	NxMat34 Pose = Foot->getGlobalPose();
+	Q.fromAngleAxis( C.FootDeg, C.FootTurn );
+	Pose.M.fromQuat( Q );
+	Pose.t += C.Move;
+	Foot->setGlobalPose( Pose );
+	Pose = Ball->getGlobalPose();
+	Q.fromAngleAxis( C.BallDeg, C.BallTurn );
+	Pose.M.fromQuat( Q );
+	Ball->setGlobalPose( Pose );
+	Foot->setAngularVelocity( NxVec3( 4.0f, 3.0f, 2.0f ) * C.Spin );
+	for( int s=1; s<=4; s++ )
+	{
+		Step( Scene, 0.018333f );
+		printf( "jointrow.%s %d", C.Name, s );
+		PrintVec( Foot->getGlobalPosition() );
+		PrintVec( Foot->getLinearVelocity() );
+		PrintVec( Foot->getAngularVelocity() );
+		PrintVec( Ball->getGlobalPosition() );
+		PrintVec( Ball->getLinearVelocity() );
+		PrintVec( Ball->getAngularVelocity() );
+		printf( "\n" );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseJointRow()
+{
+	static const NxVec3 Off( 0.012f, -0.017f, 0.008f ), Axis1( 0.2673f, 0.5345f, 0.8018f ), Axis2( 0.8018f, -0.2673f, 0.5345f ), Up( 0.0f, 0.0f, 1.0f );
+	static const FJointRowCase Cases[] =
+	{
+		//	name					light	heavy	moved							foot turned			ball turned		spin	linear free	locked	limited
+		{ "point",					0.05f,	2.5f,	NxVec3(0.01f,-0.02f,0.005f),	Up, 0,				Up, 0,			0,		0,			0,		0 },
+		{ "point.equal",			1.0f,	1.0f,	NxVec3(0.01f,-0.02f,0.005f),	Up, 0,				Up, 0,			0,		0,			0,		0 },
+		{ "point.turned",			0.05f,	2.5f,	Off,							Axis1, 20,			Axis2, 15,		0,		0,			0,		0 },
+		{ "point.up",				1.0f,	1.0f,	NxVec3(0.003f,-0.002f,0.01f),	Up, 0,				Up, 0,			1,		0,			0,		0 },
+		{ "point.spin",				0.05f,	2.5f,	NxVec3(0,0,0),					Axis1, 20,			Axis2, 15,		0.1f,	0,			0,		0 },
+		{ "point.near",				1.0f,	1.0f,	NxVec3(0.000243f,-0.000243f,0),	Up, 0,				Up, 0,			1,		0,			0,		0 },
+		{ "point.beyond",			1.0f,	1.0f,	NxVec3(0.000246f,-0.000246f,0),	Up, 0,				Up, 0,			1,		0,			0,		0 },
+		{ "line",					1.0f,	1.0f,	Off,							Axis1, 20,			Axis2, 15,		0,		1,			0,		0 },
+		{ "plane",					1.0f,	1.0f,	Off,							Axis1, 20,			Axis2, 15,		0,		6,			0,		0 },
+		{ "turn",					1.0f,	1.0f,	NxVec3(0,0,0),					Axis1, 40,			Up, 0,			0,		7,			7,		0 },
+		{ "turn.two",				1.0f,	1.0f,	NxVec3(0,0,0),					Axis1, 20,			Axis2, 15,		0,		0,			6,		0 },
+		{ "cone",					1.0f,	1.0f,	NxVec3(0,0,0),					Axis1, 30,			Up, 0,			0,		0,			0,		7 },
+		{ "cone.moved",				1.0f,	1.0f,	Off,							Axis1, 30,			Up, 0,			0,		0,			0,		7 },
+		{ "cone.twistlocked",		1.0f,	1.0f,	NxVec3(0,0,0),					Axis1, 30,			Up, 0,			0,		0,			1,		6 },
+		{ "elbow",					1.0f,	1.0f,	Off,							Axis1, 30,			Up, 0,			0,		0,			3,		4 },
+	};
+	for( unsigned i=0; i<sizeof(Cases)/sizeof(Cases[0]); i++ )
+	{
+		RunJointRow( Cases[i] );
+	}
+}
+
+/*-----------------------------------------------------------------------------
+	The order a library solves the joints of an island in (probes/joint-order.cpp): four bodies on a chain of three
+	point joints, each moved off its joints, no gravity, one solver iteration; the bodies made in one order, the joints
+	in another. Each body's place, speed and spin each step.
+-----------------------------------------------------------------------------*/
+
+static void RunJointOrder( const char* Name, const char* Bodies, const char* Joints )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ), 0.018333f, 2 );
+	NxBodyDesc Body;
+	Body.solverIterationCount = 1;
+	Body.angularDamping = 0.0f;
+	Body.linearDamping = 0.0f;
+	// a chain S-P-R-Q along y; Bodies names the order they are made in (0 P, 1 Q, 2 R, 3 S), Joints the order the joints
+	// S-P (0), P-R (1) and R-Q (2) are
+	static const NxReal Y[4] = { 0.5f, 1.5f, 1.0f, 0.0f }, Mass[4] = { 1.0f, 0.5f, 0.2f, 0.3f };
+	static const NxVec3 Inertia[4] = { NxVec3( 0.02f, 0.03f, 0.04f ), NxVec3( 0.01f, 0.02f, 0.015f ), NxVec3( 0.005f, 0.004f, 0.006f ), NxVec3( 0.006f, 0.005f, 0.004f ) };
+	NxActor* Made[4];
+	for( int k=0; k<4; k++ )
+	{
+		const int b = Bodies[k] - '0';
+		Made[b] = MakeBody( Scene, NxVec3( 0.0f, Y[b], 0.0f ), Mass[b], Inertia[b], &Body, NxVec3( 0.1f, 0.1f, 0.1f ) );
+	}
+	static const int Ends[3][2] = { { 3, 0 }, { 0, 2 }, { 2, 1 } };
+	for( int k=0; k<3; k++ )
+	{
+		const int j = Joints[k] - '0';
+		NxD6JointDesc D;
+		D.actor[0] = Made[Ends[j][0]];
+		D.actor[1] = Made[Ends[j][1]];
+		D.setGlobalAnchor( NxVec3( 0.0f, 0.25f + 0.5f * (NxReal)j, 0.0f ) );
+		D.setGlobalAxis( NxVec3( 0.0f, 1.0f, 0.0f ) );
+		D.xMotion = D.yMotion = D.zMotion = NX_D6JOINT_MOTION_LOCKED;
+		D.swing1Motion = D.swing2Motion = D.twistMotion = NX_D6JOINT_MOTION_FREE;
+		Scene->createJoint( D );
+	}
+	Made[3]->setGlobalPosition( NxVec3( 0.01f, -0.02f, 0.005f ) );
+	Made[2]->setGlobalPosition( NxVec3( -0.012f, 1.015f, 0.007f ) );
+	Made[1]->setGlobalPosition( NxVec3( 0.008f, 1.49f, -0.006f ) );
+	for( int s=1; s<=3; s++ )
+	{
+		Step( Scene, 0.018333f );
+		for( int b=0; b<4; b++ )
+		{
+			printf( "jointorder.%s.%c %d", Name, "PQRS"[b], s );
+			PrintVec( Made[b]->getGlobalPosition() );
+			PrintVec( Made[b]->getLinearVelocity() );
+			PrintVec( Made[b]->getAngularVelocity() );
+			printf( "\n" );
+		}
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseJointOrder()
+{
+	//				name				bodies made		joints made
+	RunJointOrder( "made",				"0123",			"012" );
+	RunJointOrder( "joints.reversed",	"0123",			"210" );
+	RunJointOrder( "middle.first",		"0123",			"102" );
+	RunJointOrder( "ends.first",		"3102",			"012" );
+	RunJointOrder( "bodies.mixed",		"2031",			"012" );
+	RunJointOrder( "bodies.other",		"1302",			"210" );
 }
 
 static void CaseRagdoll()
@@ -5932,6 +6102,78 @@ static void CaseWake()
 }
 
 /**
+ * What a body keeps of a push given to it before or while it is put to sleep (the Darkwalker's stay-light force:
+ * tools/dev/physcall/probes/force-keep.cpp): a box in the air, awake; in step 2 the push and the variant's calls; it
+ * sleeps until step 6, is woken there and steps on. Variant 0: pushed, then put to sleep; 1: put to sleep, then pushed
+ * without waking; 2: pushed, put to sleep and woken in the same step; 3: as 0, pushed again in step 4 while asleep,
+ * without waking; 4: as 3, put to sleep again in step 5.
+ */
+static void RunKeep( const char* Name, int Kind, int Variant )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, -9.81f, 0.0f ) );
+	NxActor* Actor = MakeBody( Scene, NxVec3( 0.0f, 5.0f, 0.0f ), 100.0f, NxVec3( 140.0f, 170.0f, 35.0f ), 0, NxVec3( 1.0f, 0.25f, 2.0f ) );
+	for( int i=1; i<=9; i++ )
+	{
+		const bool bPush = i == 2 || (i == 4 && Variant >= 3);
+		if( i == 2 && Variant == 1 )
+		{
+			Actor->putToSleep();
+		}
+		if( bPush )
+		{
+			const bool bWakeUp = !(Variant == 1 || i == 4);
+			const NxVec3 Up( 0.0f, 0.1f * 9.81f * 100.0f, 0.0f );
+			switch( Kind )
+			{
+			case 0:	Actor->addForce( Up, NX_FORCE, bWakeUp ); break;
+			case 1:	Actor->addForce( Up * 0.01f, NX_ACCELERATION, bWakeUp ); break;
+			case 2:	Actor->addTorque( NxVec3( 0.0f, 50.0f, 0.0f ), NX_FORCE, bWakeUp ); break;
+			case 3:	Actor->addForceAtPos( Up, Actor->getGlobalPosition() + NxVec3( 0.5f, 0.0f, 0.0f ), NX_FORCE, bWakeUp ); break;
+			case 4:	Actor->addForce( Up * 0.01f, NX_IMPULSE, bWakeUp ); break;
+			case 5:	Actor->addForce( Up * 0.0001f, NX_VELOCITY_CHANGE, bWakeUp ); break;
+			}
+		}
+		if( i == 2 && Variant != 1 )
+		{
+			Actor->putToSleep();
+		}
+		if( i == 5 && Variant == 4 )
+		{
+			Actor->putToSleep();
+		}
+		if( i == 6 || (i == 2 && Variant == 2) )
+		{
+			Actor->wakeUp();
+		}
+		Step( Scene );
+		printf( "keep.%s %i %i", Name, i, Actor->isSleeping() ? 1 : 0 );
+		PrintVec( Actor->getGlobalPosition() );
+		PrintVec( Actor->getLinearVelocity() );
+		PrintVec( Actor->getAngularVelocity() );
+		printf( "\n" );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseKeep()
+{
+	RunKeep( "force",				0, 0 );
+	RunKeep( "accel",				1, 0 );
+	RunKeep( "torque",				2, 0 );
+	RunKeep( "atpos",				3, 0 );
+	RunKeep( "impulse",				4, 0 );
+	RunKeep( "change",				5, 0 );
+	RunKeep( "force.slept",			0, 1 );
+	RunKeep( "torque.slept",		2, 1 );
+	RunKeep( "force.rewoken",		0, 2 );
+	RunKeep( "force.again",			0, 3 );
+	RunKeep( "torque.again",		2, 3 );
+	RunKeep( "impulse.again",		4, 3 );
+	RunKeep( "change.again",		5, 3 );
+	RunKeep( "impulse.again.slept",	4, 4 );
+}
+
+/**
  * What raises the energy a slow body may keep and still fall asleep (PhysX 3.4 multiplies the threshold by one and
  * the number of the body's shape pairs and joints): a free box moving slowly along z without gravity, alone or with
  * a plane far below it, static rails along its edges whose bounds overlap its own (they do not touch it), wheels of
@@ -6419,8 +6661,10 @@ static NxClothMesh* MakeSheet()
 	{
 		for( int c=0; c<11; c++ )
 		{
-			// (upright, in the plane x-y: row 0 at the top)
-			Points[r * 11 + c].set( 0.1f * (NxReal)c - 0.5f, 1.0f - 0.1f * (NxReal)r, 0.0f );
+			// (upright, in the plane x-y: row 0 at the top; each product rounded to a float before the sum, so that every
+			// build, x87 or SSE, folded or not, gives the cooker the same points: its order turns on their last bits)
+			volatile NxReal X = 0.1f * (NxReal)c, Y = 0.1f * (NxReal)r;
+			Points[r * 11 + c].set( X - 0.5f, 1.0f - Y, 0.0f );
 		}
 	}
 	int n = 0;
@@ -6916,7 +7160,7 @@ static void CaseHulls()
 	for( int i=0; i<NumDirs - 6; i++ )
 	{
 		const NxReal Z = 1.0f - ( 2.0f * i + 1.0f ) / ( NumDirs - 6 ), R = NxMath::sqrt( 1.0f - Z * Z ), Phi = 2.39996323f * i;
-		Dirs[6 + i].set( R * NxMath::cos( Phi ), R * NxMath::sin( Phi ), Z );
+		Dirs[6 + i].set( R * SetupCos( Phi ), R * SetupSin( Phi ), Z );
 	}
 	unsigned Flags, NumPoints;
 	float Skin;
@@ -6988,7 +7232,7 @@ static void CaseBevel()
 	const NxReal Angles[] = { 0.5f, 1.0f, 2.0f, 3.0f, 5.0f, 8.0f, 10.0f, 15.0f, 20.0f, 25.0f, 30.0f, 35.0f, 40.0f, 45.0f, 50.0f, 55.0f, 60.0f, 70.0f, 80.0f, 90.0f, 120.0f };
 	for( size_t a=0; a<sizeof(Angles)/sizeof(Angles[0]); a++ )
 	{
-		const NxReal L = 10.0f, W = L * NxMath::tan( Angles[a] * 0.5f * NxPi / 180.0f );
+		const NxReal L = 10.0f, W = L * SetupTan( Angles[a] * 0.5f * NxPi / 180.0f );
 		const NxVec3 Points[6] = { NxVec3( L, 0.0f, -1.0f ), NxVec3( L, 0.0f, 1.0f ), NxVec3( 0.0f, W, -1.0f ), NxVec3( 0.0f, W, 1.0f ),
 			NxVec3( 0.0f, -W, -1.0f ), NxVec3( 0.0f, -W, 1.0f ) };
 		NxConvexMeshDesc Desc;
@@ -7015,7 +7259,7 @@ static void CaseBevel()
 	const NxReal Sides[] = { 1.0f, 2.0f, 2.5f, 3.0f, 3.5f, 4.0f, 5.0f, 6.0f, 8.0f, 10.0f, 12.0f, 15.0f, 20.0f };
 	for( size_t a=0; a<sizeof(Sides)/sizeof(Sides[0]); a++ )
 	{
-		const NxReal L = 10.0f, W = L * NxMath::tan( Sides[a] * NxPi / 180.0f );
+		const NxReal L = 10.0f, W = L * SetupTan( Sides[a] * NxPi / 180.0f );
 		const NxVec3 Points[5] = { NxVec3( L, 0.0f, 0.0f ), NxVec3( 0.0f, W, W ), NxVec3( 0.0f, -W, W ), NxVec3( 0.0f, W, -W ), NxVec3( 0.0f, -W, -W ) };
 		NxConvexMeshDesc Desc;
 		Desc.numVertices = 5;
@@ -7052,7 +7296,7 @@ static void CaseBevel()
 	for( size_t w=0; w<sizeof(Wedges)/sizeof(Wedges[0]); w++ )
 	{
 		const FWedge& E = Wedges[w];
-		const NxReal L = E.Length, W = L * NxMath::tan( E.Angle * 0.5f * NxPi / 180.0f ), H = 0.1f * L, C = NxMath::cos( E.Turn * NxPi / 180.0f ), S = NxMath::sin( E.Turn * NxPi / 180.0f );
+		const NxReal L = E.Length, W = L * SetupTan( E.Angle * 0.5f * NxPi / 180.0f ), H = 0.1f * L, C = SetupCos( E.Turn * NxPi / 180.0f ), S = SetupSin( E.Turn * NxPi / 180.0f );
 		const NxVec3 Flat[3] = { NxVec3( L, 0.0f, 0.0f ), NxVec3( 0.0f, W, 0.0f ), NxVec3( 0.0f, -W, 0.0f ) };
 		NxVec3 Points[6];
 		for( int p=0; p<6; p++ )
@@ -7089,7 +7333,7 @@ static void CaseBevel()
 		for( int i=0; i<N; i++ )
 		{
 			const NxReal Z = 1.0f - ( 2.0f * i + 1.0f ) / N, R = NxMath::sqrt( 1.0f - Z * Z ), Phi = 2.39996323f * i;
-			Points[i].set( 2.5f * R * NxMath::cos( Phi ), 2.5f * R * NxMath::sin( Phi ), 2.5f * Z );
+			Points[i].set( 2.5f * R * SetupCos( Phi ), 2.5f * R * SetupSin( Phi ), 2.5f * Z );
 		}
 		NxConvexMeshDesc Desc;
 		Desc.numVertices = N;
@@ -7118,6 +7362,106 @@ struct FCase
 	const char* Name;
 	void (*Run)();
 };
+/*-----------------------------------------------------------------------------
+	Aniso: a box whose material is anisotropic sliding on a plane or on a height field turned as UT3's terrain
+	(probes/aniso-slide): its rows across and along the direction each held on its own; a field with a hole sample
+	met as an ordinary shape, an anisotropic point on it with the field shape's own material.
+-----------------------------------------------------------------------------*/
+
+static void RunAniso( const char* Name, bool bAniso, bool bField, bool bHoles, NxReal FrictionV, const NxVec3& Dir, NxReal Angle, NxReal Yaw )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, -9.81f ) );
+	NxMaterialDesc MA, MG, MZ;
+	MA.staticFriction = MA.dynamicFriction = 0.7f;
+	MG.staticFriction = MG.dynamicFriction = 0.7f;
+	MZ.staticFriction = MZ.dynamicFriction = 0.0f;
+	MA.frictionCombineMode = MG.frictionCombineMode = MZ.frictionCombineMode = NX_CM_MULTIPLY;
+	MA.restitutionCombineMode = MG.restitutionCombineMode = MZ.restitutionCombineMode = NX_CM_MAX;
+	if( bAniso )
+	{
+		MA.flags |= NX_MF_ANISOTROPIC;
+		MA.staticFrictionV = MA.dynamicFrictionV = FrictionV;
+		MA.dirOfAnisotropy = Dir;
+	}
+	NxMaterial* BoxMat = Scene->createMaterial( MA );
+	NxMaterial* GroundMat = Scene->createMaterial( MG );
+	NxMaterial* ShapeMat = Scene->createMaterial( MZ );
+	NxActorDesc GD;
+	NxPlaneShapeDesc Plane;
+	Plane.normal.set( 0.0f, 0.0f, 1.0f );
+	Plane.materialIndex = GroundMat->getMaterialIndex();
+	static NxHeightFieldSample Samples[33 * 33];
+	NxHeightFieldShapeDesc Field;
+	if( bField )
+	{
+		memset( Samples, 0, sizeof(Samples) );
+		for( int i=0; i<33*33; i++ )
+		{
+			Samples[i].tessFlag = NX_HF_0TH_VERTEX_SHARED;
+			// (the first row's samples holes when asked; the box rests far from them)
+			Samples[i].materialIndex0 = Samples[i].materialIndex1 = ( bHoles && i < 33 ) ? 100 : GroundMat->getMaterialIndex();
+		}
+		NxHeightFieldDesc HDesc;
+		HDesc.nbColumns = 33; HDesc.nbRows = 33; HDesc.samples = Samples; HDesc.sampleStride = sizeof(NxU32);
+		HDesc.flags = NX_HF_NO_BOUNDARY_EDGES;
+		Field.heightField = GSdk->createHeightField( HDesc );
+		Field.heightScale = 0.01f; Field.rowScale = 1.0f; Field.columnScale = -1.0f; Field.holeMaterial = 100;
+		Field.materialIndex = ShapeMat->getMaterialIndex();
+		GD.shapes.pushBack( &Field );
+		NxMat33 Up;
+		Up.setColumn( 0, NxVec3( 1.0f, 0.0f, 0.0f ) ); Up.setColumn( 1, NxVec3( 0.0f, 0.0f, 1.0f ) ); Up.setColumn( 2, NxVec3( 0.0f, -1.0f, 0.0f ) );
+		GD.globalPose = NxMat34( Up, NxVec3( -16.0f, -16.0f, 0.0f ) );
+	}
+	else
+	{
+		GD.shapes.pushBack( &Plane );
+	}
+	Scene->createActor( GD );
+	NxBoxShapeDesc Box;
+	Box.dimensions.set( 1.0f, 0.5f, 0.25f );
+	Box.materialIndex = BoxMat->getMaterialIndex();
+	NxActorDesc Desc;
+	Desc.shapes.pushBack( &Box );
+	NxBodyDesc Body;
+	Body.mass = 10.0f; Body.massSpaceInertia.set( 1.0f, 3.5f, 4.0f ); Body.angularDamping = 0.0f; Body.linearDamping = 0.0f;
+	Desc.body = &Body; Desc.density = 0.0f;
+	NxMat33 R;
+	R.rotZ( Yaw * 3.14159265f / 180.0f );
+	Desc.globalPose = NxMat34( R, NxVec3( 0.0f, 0.0f, 0.25f ) );
+	NxActor* A = Scene->createActor( Desc );
+	for( int s=1; s<=30; s++ )
+	{
+		Step( Scene );
+	}
+	const NxReal Rad = Angle * 3.14159265f / 180.0f;
+	A->setLinearVelocity( NxVec3( 2.0f * SetupCos( Rad ), 2.0f * SetupSin( Rad ), 0.0f ) );
+	A->setAngularVelocity( NxVec3( 0.0f, 0.0f, 0.0f ) );
+	for( int s=1; s<=12; s++ )
+	{
+		Step( Scene );
+		printf( "aniso.%s %d", Name, s );
+		PrintVec( A->getGlobalPosition() );
+		PrintVec( A->getLinearVelocity() );
+		PrintVec( A->getAngularVelocity() );
+		printf( "\n" );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseAniso()
+{
+	const NxVec3 X( 1.0f, 0.0f, 0.0f ), Turned( 0.6f, 0.8f, 0.0f ), Up( 0.0f, 0.0f, 1.0f );
+	RunAniso( "plane.0", true, false, false, 0.0f, X, 0.0f, 0.0f );
+	RunAniso( "plane.45", true, false, false, 0.3f, Turned, 45.0f, 0.0f );
+	RunAniso( "plane.turned", true, false, false, 0.3f, Turned, 45.0f, 30.0f );
+	RunAniso( "field.45", true, true, false, 0.3f, Turned, 45.0f, 0.0f );
+	RunAniso( "field.turned", true, true, false, 0.3f, Turned, 45.0f, 30.0f );
+	RunAniso( "field.normal", true, true, false, 0.3f, Up, 45.0f, 0.0f );
+	RunAniso( "field.iso", false, true, false, 0.0f, X, 45.0f, 0.0f );
+	RunAniso( "hole.iso", false, true, true, 0.0f, X, 90.0f, 0.0f );
+	RunAniso( "hole.aniso", true, true, true, 0.3f, X, 90.0f, 0.0f );
+}
+
 static const FCase GCases[] =
 {
 	{ "damping",	CaseDamping },
@@ -7135,6 +7479,7 @@ static const FCase GCases[] =
 	{ "masswheels",	CaseMassWheels },
 	{ "sleepdamp",	CaseSleepDamp },
 	{ "wake",	CaseWake },
+	{ "keep",	CaseKeep },
 	{ "sleepcount",	CaseSleepCount },
 	{ "sleepground",	CaseSleepGround },
 	{ "depen",	CaseDepen },
@@ -7152,6 +7497,8 @@ static const FCase GCases[] =
 	{ "linlimit",	CaseLinLimit },
 	{ "ragdoll",	CaseRagdoll },
 	{ "lock",		CaseLock },
+	{ "jointrow",	CaseJointRow },
+	{ "jointorder",	CaseJointOrder },
 	{ "pair",		CasePair },
 	{ "wheelon",	CaseWheelOn },
 	{ "wheelrow",	CaseWheelRow },
@@ -7175,6 +7522,7 @@ static const FCase GCases[] =
 	{ "hover",		CaseHover },
 	{ "hulls",		CaseHulls },
 	{ "bevel",		CaseBevel },
+	{ "aniso",		CaseAniso },
 };
 
 int main( int argc, char** argv )

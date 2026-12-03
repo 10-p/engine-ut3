@@ -145,6 +145,16 @@ public:
 
 						Sc::ShapeInteraction*					getShapeInteraction() const { return mShapeInteraction; }
 
+	// engine-ut3: when the pair was made (the step) and the making order of its later and earlier shape, which
+	// PhysX 2.7 solves one pair of actors' pairs by (Dy::DynamicsContext)
+						PxU32					mMadeStep;
+						PxU32					mMadeShapeLate;
+						PxU32					mMadeShapeEarly;
+						bool					mMadeEntering;			// (made as a shape entered the broad phase)
+						PxReal					mMadeHighZ0, mMadeHighZ1;	// (shape 0's and 1's highest z when the pair was made)
+	// engine-ut3: the pair's first shape was made before its second (PxSolverContactDesc::body0Earlier27)
+						bool					mShape0Earlier;
+
 private:
 						//KS - moving this up - we want to get at flags
 					

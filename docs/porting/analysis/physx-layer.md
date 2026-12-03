@@ -9,7 +9,7 @@ everything is compared with.
 The layer is certified: `tools/dev/certify-physics.py` judges single calls, the vehicles driven by the player,
 a ragdoll, and deaths, debris and the levels' props against the reference with stated tolerances, and passes.
 What PhysX 3.4 does otherwise and no general rule makes equal is recorded with its measured size as a bound the
-certificate enforces (`tools/dev/physics-recorded.txt`, 46 exceptions; "What is recorded" below). How it was
+certificate enforces (`tools/dev/physics-recorded.txt`, 43 exceptions; "What is recorded" below). How it was
 closed, item by item: `physics-closing.md`.
 
 ## What the layer adds to PhysX 3.4
@@ -17,37 +17,94 @@ closed, item by item: `physics-closing.md`.
 General laws of PhysX 2.7, each one rule over every shape, ground and case (measured on the 2.7.3 library call
 by call, next section):
 
-- Friction: a contact patch rubs at two of its points along two directions fixed by the normal, each within the
-  friction times what holds the patch; patch friction is solved at the end of the position passes.
+- Friction: a contact patch rubs at two anchors kept from step to step as 2.7.3 keeps them, along two directions
+  fixed by the normal, each row with its whole response and within the friction times what holds the patch; patch
+  friction is solved at the end of the position passes. A point on a height field is 2.7.3's record for it: its
+  normal and its friction (a disc of its own normal impulse) solved together in every pass, its anchor kept by the
+  contact cache's rule (`LOG.md`, "The friction law of 2.7.3 put into the layer").
 - Sleep: a body sleeps when its energy stays below its threshold (2.7's strict comparison) for 0.4 s, damped as
   its counter runs out; a velocity given below the sleep speed neither wakes a body nor keeps it awake; a push
-  that is not to wake a sleeping body is dropped; a body that fell asleep in a frame takes none of the frame's
-  forces in its later steps.
+  given to a sleeping body without waking it, or a force given before it was put to sleep, waits for its first step
+  awake; a body that fell asleep in a frame takes none of the frame's forces in its later steps; a sleeping body that
+  an awake one touches is in the whole step it wakes in, its wheels and kept pushes included.
 - Interactions are counted per pair of actors (joints by 2.7's rule), which sets each body's sleep threshold.
-- Wheels: the suspension, the stop and the tire are rows of the solver, solved in passes with the body's
-  (`NpWheelShape`); a wheel on the ground spins with the ground plus what the motor and brake change; a wheel's
-  reach is a volume; the hull beside the wheels has its own rows, what it rubs with seen by the clamped tires; the
-  rows act against the body the wheel first stood on, each body moved as the pair's dominance lets it.
+- The contact modification callback is called for a pair whose actor, actor pair or actor groups ask for it
+  (`NX_AF_CONTACT_MODIFICATION`, `NX_NOTIFY_CONTACT_MODIFICATION`), for no other (`probes/modify-flags`).
+- `getParameter` answers 2.7.3's value for a parameter never set (`probes/sdk-parameters`); the step reads only the
+  skin width, the bounce threshold, the largest spin and the sleep speeds.
+- A pair of actors that stops touching (no contact at or inside touching, where it had one the step before) gives its
+  bodies 0.4 s to sleep again, waking a sleeping one.
+- An island's pairs are solved newest first (pairs made in the same step: the shape made last first), those of one
+  pair of actors together where its newest stands.
+- A box touches a plane at its corners on or under it, at most six in 2.7.3's corner order (x, then y, then z), made
+  again every step (no contact cache for the pair); a
+  capsule touches a box by PhysX 2.7's own generator (`Gu::contactCapsuleBox27`: touching only, the box's edges in
+  its order, then the segment's ends), in its order. Two boxes are clipped against either box's face without the
+  contact distance, their face depths summed in double as 2.7's x87 does (equal depths stay equal: the first axis),
+  afresh every step (no contact cache for the pair).
+  A ball's contact with a hull is at the ball's deepest point; a capsule touches a hull by PhysX 2.7's own generator
+  (`Gu::contactCapsuleConvex27`: touching only, one contact per triangle of the hull's polygons strictly within the
+  radius, by 2.7's segment-triangle distance).
+- Wheels: the stop, the suspension and the tire are rows of PhysX 3.4's solver, solved in its iterations before the
+  contacts, the stops newest first, then the springs, then the tires (`NpWheelRows`); a wheel on the ground spins
+  with the ground plus what the motor and brake change; a wheel's reach is a volume; the rows act against the body the wheel first stood on, each body moved as the pair's dominance lets it, at the
+  point the ray found taken in the frame of what it met; a tire's load is the force times the normal's cosine to
+  the wheel's axis, its patch has its place from the wheel's first step on the ground, and its last pass comes
+  after the positions move; the step after the ray last met something, the rows are made once more from that
+  contact as it was.
 - Joints: drives, soft limits (angular and linear) and the slerp drive are rows as the library's; dominance acts
-  on joints too.
-- Cooking: PhysX 2.7's hull grower (`InflationConvexHullLib`, below); points without volume along an axis make a
-  box as 2.7's cleaner does; thin points are cooked as they are.
-- The order contacts come out of a pair: the ground's along x, z, then y; a capsule's from the end its axis
-  points to, on a box as on a plane.
+  on joints too. A joint's rows are made and ordered as the library's and solved as they are (a locked point along
+  its error, each body about its own anchor, the angular rows before the linear ones, none made independent of
+  the others); the joints of an island are solved in the library's order.
+- Islands: each is solved as if it were alone, its bodies in the order they were made: what a body does does not
+  depend on islands it never touches.
+- Hulls from the packages: the retail game's cooked hulls (NxQuickLoad's three dwords, then PhysX 2.7.3's cooked
+  hull) are read, not cooked again. Their vertices, polygons (rings and planes, in their order), bounds and mass
+  properties go into the PhysX 3.4 mesh as they are, and the layer gives back their own triangles (`ReadHull27`,
+  `PxCookConvexHull27`); edges, the polygons of each edge and vertex, a large hull's support map and the inner
+  sphere and box are made from them, as PhysX 3.4 makes them (its rule gives 2.7.3's stored edges and their
+  polygons). On vCTF-Sandstorm all 1,721 hulls are 2.7.3's to the bit. So are the packages' triangle meshes (a
+  level's BSP, the static meshes it collides with per triangle): their vertices, triangles in their order, materials
+  and each triangle's convex edges as 2.7.3 cooked them, neither cleaned nor welded again (`ReadMesh27`,
+  `PxCookTriangleMesh27`).
+- Cooking, where no package holds the hull: PhysX 2.7's hull grower (`InflationConvexHullLib`, below); points
+  without volume along an axis make a box as 2.7's cleaner does; thin points are cooked as they are.
+- The order contacts come out of a pair: the ground's along x, z, then y; a hull's on a height field in the order 2.7's
+  cooker numbers its vertices (the order its polygons first use them); a capsule's from the end its axis points to on a plane;
+  on a box or a height field, its generator's.
 
 Conditions on a kind of shape or ground, each the generator PhysX 2.7 has for it, each needed (switched off on its
 own, single calls fail; `physics-closing.md`, Stage 8):
 
-- On a height field each contact is its own patch with friction every pass (2.7's separate field path), and a
-  shape lying with a face on the field (three corners or more) touches at its corners.
-- A capsule on a plane has its contact on the plane (2.7's capsule and plane generator), and a plane counts as
-  near a shape from 0.125 above it. The game makes no planes; the single calls stand on them.
+- On a height field each contact is solved on its own as 2.7.3's field record (its normal and friction rows along the
+  shortest turn from x to its normal), and a box touches at its corners
+  under the surface (a sunk box's top ones too, in x, y, z order) and the field's peaks inside it. A capsule touches a
+  field by PhysX 2.7's own generator (`Gu::contactCapsuleHeightfield27`: touching only, each end as a ball over the
+  triangles, then the edges and turning vertices of the cells the ends reach, in 2.7's numbering of the field, the
+  values 2.7.3 keeps in the x87's registers kept as doubles), a ball by the same generator's end with the cells' edges
+  and vertices too (`Gu::contactSphereHeightfield27`). A hull touches a field at 2.7's
+  own points: its corners under the surface and where its edges cross a ridge of the field, on the ridge
+  (`Gu::contactConvexHeightfield27`: PhysX 3.4's older field contacts without the field's vertices and with ridge
+  crossings only). A shape whose middle has
+  sunk under the field's surface while some of it still reaches the surface is held as by solid ground: where
+  PhysX 3.4's height field contacts (triangles seen from above) find nothing for it, its older ones are taken; so
+  for one wholly under the surface when the two touched (within a ten-thousandth) at the start of the step. A
+  field holds a shape only where they overlap (PhysX 3.4's field contacts reach out to the contact offset).
+  When a box's contacts with a field fill PhysX 3.4's buffer (64 points; a large box on fine cells), its older
+  contacts, the box's corners, are taken instead.
+- A capsule on a plane has its contacts on the ground, from the end its axis points to (2.7's capsule and plane
+  generator), and a plane counts as near a shape from 0.125 above it.
+  The game makes no planes; the single calls stand on them.
 - A box against a box: an offset of exactly 0 is taken as negative.
 - A hover tire's axle is tied to the ground only where the tire grips along it.
 
-Two engine changes the port needs, both because the layer's cooked data is not 2.7's: cached hulls that cannot be
-read are cooked again from the elements the package holds (`FKAggregateGeom::InstanceNovodexGeom`), and brush
-volumes keep the package's hulls when only their cooked form is out of date (`UBrushComponent::InitComponentRBPhys`).
+The engine keeps the retail game's way to its hulls (`USE_QUICKLOAD_CONVEX`, NxQuickLoad's calls in
+`NxQuickLoad.h`), and three changes: cooked data of PhysX 2.7.3's version count as current beside the layer's own
+(`CachedPhysDataUsable`; the layer stamps what it cooks with its own version, so a package saved here is cooked again
+by the retail game); cached data that cannot be read are cooked again (a hull's elements from the package,
+`FKAggregateGeom::InstanceNovodexGeom`; the BSP, `ULevel::InitLevelBSPPhysMesh`; a static mesh per triangle,
+`UStaticMeshComponent::InitComponentRBPhys`); and brush volumes keep the package's hulls when only their cooked form
+is out of date (`UBrushComponent::InitComponentRBPhys`).
 
 Switches in the environment: `NXCOMPAT_LOG=1` (PhysX's messages, one line of counts per scene),
 `NXCOMPAT_TIMING=1` (where a step's time goes, every 600 steps), `NXCOMPAT_HULLS=<file>` (every hull asked for,
@@ -129,18 +186,20 @@ library's (`NX_SKIN_WIDTH`). The force does not depend on `NX_WF_UNSCALED_SPRING
 kinematic body does nothing. The wheels of a body are passed over in turn, pass by pass. The pass after the integration takes back
 of a body that is parting what the passes before it gave (the row's sum over the step never pulls): without that a
 hover vehicle whose suspension lengthens step by step rose a fifth too fast (physcall `wheel.raise`). A
-suspension pushed in to its end is a stop: a row of its own in the passes, after the wheel's spring, that only
+suspension pushed in to its end is a stop: a row of its own in the passes, before every wheel's spring, that only
 pushes. Once the ground is nearer than the wheel's radius the approach is taken up within the step but for a share
-of what is left to the radius less the two skin widths, where the body comes to rest: 0.7 of it in the step that
-meets the stop and 0.3 in each one after. The stop has a pass after the integration as the spring has: it ends
+of what is left to the radius less the two skin widths, where the body comes to rest: 0.7 of it in every step. The
+stops come before the springs (a body down on its stop rests the spring's last push higher, h^2 x spring x error /
+mass), and the newest first (the stop met in the latest step; `probes/wheel-share`). The stop has a pass after the
+integration as the spring has: it ends
 what approach is left and takes back of a parting what it gave (physcall `wheel.bottom`: with the stop made once,
 after the passes, the load a landing wheel reports was 44,000 off the library's 121,000 in the step of the
 landing; as a row with its pass after, 800). A wheel at its stop reports the ground at its rim (the engine draws
 the wheel from that). A body whose wheels all stand on their stops (a Leviathan: springs of 50 under 200 of mass)
 is held level by them while its tires pull: with the stop made after the passes the tires' rows saw a body free
 to pitch and gave it a quarter less speed, and the wheels reported a third more load than the library's
-(physcall `heavy`: the body's speed is within 1.5 % now; how the six stops share the load still differs, 520 to
-1,120 where the library has 620 to 860, the sum equal). Driven, rolling, braked and sliding on its stops a body
+(physcall `heavy`: the body's speed is within 1.5 %; the six stops share the load as the library's, which follows
+the steps they were met in). Driven, rolling, braked and sliding on its stops a body
 moves as the library's to 1.5 to 2.5 % (`tire.bottom.*`).
 
 **A ledge** (physcall `ledge`: a body on four wheels, a hover vehicle's or a car's, runs onto a step in the
@@ -183,25 +242,29 @@ starts plus `motor torque x inverse wheel mass x h`, less the brake's `brake tor
 A tire function's value V at a slip x is `ev (t + t^2 - t^3)`, `t = x / extremum slip`, up to the extremum, the
 smooth step from `ev` down to the asymptote's value between the two slips, and the asymptote's value beyond.
 What the wheel reports as its impulses is `V x load x h` each way, against the slip, whatever the rows give.
-The load is the force the suspension gave in the step before, its pass after the integration included: a
-wheel's first step on the ground has no tire, and a body that wakes has one step without.
+The load is the force the suspension gave in the step before, its pass after the integration included, times the
+cosine of the ground's normal to the wheel's axis (`probes/wheel-slope`: on a slope turned by 0.3, 0.6 and 1.0 the
+tire reports and gives 0.9553, 0.8253, 0.5403 of value x force x step); the force reported is the whole of it: a
+wheel's first step on the ground has no load, and a body that wakes has one step without. (Without a load 2.7.3
+still pushes a little across, which the layer does not: physics-closing.md, open.)
 
 *Without the clamped model* (tanks, hover vehicles) each direction is a soft row. One pass gives it the impulse
 
     -(v + b) / (K + g)        g = h / (6.5545e-8 x stiffness factor x V x load)
 
 with v the row's velocity (the forces of the step already in it) and K what a unit impulse changes of it. The
-solver makes one pass more than the body's iteration count, over the wheels last made first; in a pass every
-wheel's suspension (and stop) comes before any wheel's tire. With each wheel's tire straight after its own
+solver makes as many passes as the body's iterations before the positions move and one after, over the wheels last
+made first (`probes/wheel-land`); in a pass every wheel's stop and suspension come before any wheel's tire. With each wheel's tire straight after its own
 suspension, as the layer had it, a tire's row saw the body half way through the suspensions of the pass, turning
 under the first wheel's push, and a small motor torque moved a body 13 to 25 % less than on the library
 (`tire.big.motor`, `tire.small.motor.weak`: equal now, with twenty other cases).
-- The patch holds to a place on the ground while it is within the skin width (`NX_SKIN_WIDTH`) of it. Then V is
-  the function's extremum value, whatever the slip, and every pass but the first asks 0.7 of the offset back
-  within the step (`b = 0.7 offset / h`). The offset grows by the patch's velocity after the passes times h.
-- Further away the tire lets go for one step: the place becomes the patch, V is the function at the slip, b is 0.
-  After such a step the offset is h times the velocity that one more pass, made as holding tires and without b,
-  would leave (a pass that is tried only).
+- The patch holds to a place on what the wheel stands on, a point of it moved and turned with it, set where the
+  ray meets in the wheel's first step on the ground (which has no load). While where the ray meets is
+  within the skin width (`NX_SKIN_WIDTH`) of the place in the ground's plane, V is the function's extremum value,
+  whatever the slip, and every pass before the positions move asks 0.7 of that offset back within the step
+  (`b = 0.7 offset / h`); the pass after does not.
+- Further away the tire lets go for one step: the place becomes where the ray meets, V is the function at the
+  slip, b is 0. On a ball's side the ray's point leaps where the patch hardly moves (`probes/wheel-ball`).
 - Across, this is all. Along, a wheel whose rim turns never holds: its row pulls the body's speed towards the
   rim's with V at the slip. A wheel that does not turn (braked to a stop, or an axle speed of 0 given) holds
   along as it does across.
@@ -215,7 +278,9 @@ angle at speed.
 *With the clamped model* (cars) each direction is a row without give: a pass gives it `-v / K` (along: the
 difference to the rim's speed), the row's sum over the passes staying within `V x load x h`. Nothing is held,
 the stiffness factors do nothing, the two values are not scaled together, and the slip angle is taken with the
-step's forces in the velocity (a wheel that stands has gravity's part and so no angle).
+step's forces in the velocity (a wheel that stands has gravity's part and so no angle). Where the body turns under
+its stops and springs, 2.7.3 reaches that bound within the step where the layer does not (two wheels side by side
+slid across: physics-closing.md, open).
 
 **Rows see the step's forces.** The solver starts from velocities that already hold gravity and every force
 given for the step. The layer's wheel rows are made before PhysX 3.4's step, so they add both themselves
@@ -247,6 +312,10 @@ and a hull (a wedge's inertia is 0.4 % off: the two cookers grow it differently)
   a new place, a joint, shape groups, flags and places, every wheel setter, a new shape, a static shape made in
   it. It also stays asleep with its box or hull inside a plane, a box, a hull or a triangle mesh, and on top of
   another sleeping body. Asked before a step has passed, 2.7 calls it awake; the layer says asleep at once.
+- A sleeping body that an awake body touches wakes where 2.7's step finds its pairs, before the wheels and the
+  forces: its wheels make their rows and the pushes it kept act in that step (`probes/wake-touch`; a vehicle made
+  onto an awake one, `leviathan-viper`). PhysX 3.4 wakes it inside its own step, after the layer's wheels; the
+  layer wakes it first, by PhysX 3.4's overlap test of the shapes the scene lets collide (`NpScene::WakeTouched`).
 - A force, a torque or a force at a point that may wake (`addForce`'s last argument, true by default) starts the
   time to sleep again, even a force of nothing, and so does `wakeUp`: a body pushed every step never falls
   asleep. A force that may not wake leaves the time running. The layer's forces are kept for the step and woke
@@ -279,15 +348,20 @@ engine asks for them.
   several times nearer than the same spring would in PhysX 3.4.
 - It only ever slows the approach, counted over the whole step: the passes before the bodies move and the pass
   after. That last pass aims at the same speed when the body is short of the limit, and at no speed when beyond.
+- Every row of the step has its pass after the positions move, in the passes' order: a joint's rows, then the
+  contacts, along the rows as they stood before the step (`probes/joint-contact.cpp`, read in the library under
+  gdb: the solver body's speed after each row). A contact's last pass takes back what a soft row's gave, as far as
+  the contact's own impulse of the step reaches: a box on the ground pulled down by a soft limit at its corner keeps
+  the speed the positions moved with from two iterations on, and with one keeps about half the soft row's last push.
 - The row sees the step's torques: the library adds forces to the velocities before its rows run.
 - Twist has a row at each end. One swing limited alone is the same row about its axis, to either side. Both
   swings limited make a cone with one row, about the line the joint's axis is tilted around; its limit in that
   direction is `1 / (cos^2 / first + sin^2 / second)` in the same measure (15 degrees halfway between limits of
   10 and 30, where an ellipse has 13.4). An axis that is not tilted has no direction and no row.
 
-A limit with a spring is the layer's own row (`NpD6Joint::StepLimits`, the last pass in `PostStep`), as changes
-of the bodies' turning before and after PhysX 3.4's step, the axis free in PhysX's joint. A hard limit is PhysX
-3.4's own row, made as the library's ("Changes inside the library": the measure, the 0.025 before the limit, the
+A limit with a spring is PhysX 3.4's own row made as the library's, solved as the library's soft row (below, the
+linear limit with a spring), its last pass PhysX 3.4's velocity pass, with the contacts'. A hard limit is PhysX 3.4's own row, made as
+the library's ("Changes inside the library": the measure, the 0.025 before the limit, the
 cone and the single swing; the share of the gap from "A joint's error" below), so that it is solved with every
 other row of the step. Run from outside the solver, as it was, a hard limit held a single joint but gave way in a
 chain: a ragdoll's knee, the body falling onto it, went 30 degrees past its limit where 2.7.3 goes 11, and with
@@ -304,6 +378,38 @@ an approach ("Changes inside the library"); the springs of the drives take all o
 every one-axis `lock` case equals the library to four digits (a twist of 20 to 160 degrees, the anchor, the
 elbow taken back from 70 degrees for its first four steps).
 
+**A joint's rows** (`probes/joint-rows.cpp`, physcall `jointrow`: a light box and a heavy one on a joint, moved off
+its anchor and turned, one solver iteration, so that each row's direction and place in the order shows). The
+library solves a joint's rows as they are, one after another; PhysX 3.4 first makes its hard rows independent of
+each other (the layer turns that off, `eDISABLE_PREPROCESSING`). With every row made independent a body moved off
+several locked axes at once was taken back to rest; on 2.7.3 it keeps a speed (two equal bodies' anchors 0.022 apart
+in two axes: a third of the error taken back in the step, the anchors still closing at 0.21 a second after it).
+- A point locked in all three axes is three rows: one along the step from the first anchor to the second, which
+  takes the error back, then two square to it, the plane space of its direction (`t1 = (-n.y, n.x, 0) / |...|`,
+  `t2 = n x t1`, or the same from y and z when `|n.z|` is over the square root of a half). When the step's square
+  is within the float epsilon (1.19e-7, a step of 0.000345) the rows are the first body's frame's axes.
+- Each body turns about its own anchor (PhysX 3.4 took the second body's anchor for the first body's arm), with
+  some linear axes free too.
+- A joint's angular rows come first, its locks before its limits, then its linear ones; PhysX 3.4 sorted the hard
+  limits last.
+- A joint with all six axes locked between two actors (an angular axis limited to nothing without a spring counts as
+  locked) is held at the second body's centre of mass: the library moves the second anchor there and the first by
+  the same step, carried from the second's joint frame into the first's, so the linear rows turn the first body
+  alone (`probes/lock-fixed.cpp`; physcall `lock.fixed.mixed.pair`). The layer builds the joint's frames so.
+
+Measured, not followed: 2.7.3 makes the rows' pass after the step with the bodies' arms and turning as they were
+before the bodies moved (`upright.wide.inertia` equal with it); made so for the layer's own rows (drives, soft limits)
+it moved `tow.wall.inside` and the Manta's course away.
+
+**The order of the joints** (`probes/joint-order.cpp`, physcall `jointorder`: a chain of four bodies on three point
+joints, the bodies and the joints made in different orders). The library takes an island's bodies in the order
+they were made and, for each, its joints the newest first, solving a joint where it is first met; PhysX 3.4 sorted
+them newest first over the island and put them into partitions by the first one both bodies leave free, which
+reorders a chain. The layer's PhysX 3.4 sorts them so (the first made of a joint's moving bodies, then the newest
+first) and gives each the partition after the last either body has used, so that the order holds ("Changes inside
+the library"). Made means counted as made (`creationSerial` of a body and of a joint): PhysX 3.4 gives a new body or
+joint the place of one released before, and its own numbers follow what the scene made and released before.
+
 This is the joint that keeps a vehicle upright (`RB_StayUprightSetup`: both swings limited to 5 degrees with a
 spring of 450 and a damper of 20 on the Manta): before, a vehicle tilted freely to the limit and met a weak
 spring there. The Manta's pitch under full thrust is now the reference's (-951 against -940 units; -1290 before).
@@ -318,9 +424,19 @@ first body's joint frame (all three: a sphere; two: a circle; one: a slab), its 
 - a limit of no size is such a row too, not a lock;
 - the row sees gravity and the step's forces, a kinematic body's velocity towards where it was moved to.
 PhysX 3.4's sprung linear limit is a spring of force: on a body of the hoverboard's mass the library's row pulls
-about five times as hard and damps eight times as much. The layer runs the row itself (`AddLinearLimitRow`, the
-pass after in `PostStep`), PhysX's linear axes free. All 14 soft `linlimit` cases equal the library to five digits;
-a hard linear limit stays PhysX 3.4's ("Measured and not yet followed").
+about five times as hard and damps eight times as much. The layer's PhysX 3.4 solves the row as the library's soft
+row (`Px1DConstraintFlag::eRELAXED`: each pass takes the share `1 - q` of the way to the target, whatever the row
+applied before) in every pass with the step's contacts, as the library does, and its pass after the step is PhysX's
+velocity pass, with the contacts' after it, the row's impulse over the step never pulling. The angular soft limits
+(twist, swing, the stay-upright cone) are such rows too. All 14 soft `linlimit` cases equal the library to five
+digits. Solved before the step instead, as the layer did, the row was another wherever a contact acted in the same
+step: the tow cable's board striking the box it is pulled into lost 0.002 of its speed where 2.7.3's loses 0.009,
+and a body spinning on an off-centre soft limit (`probes/limit-linear-arm.cpp`) left the first step with twice
+2.7.3's speed (0.287 for 0.141; now 0.142).
+A hard linear limit is PhysX 3.4's row with the first body turned about its own anchor, as the library turns it
+("A joint's rows"): PhysX 3.4 took the second body's anchor for its arm, so that a body limited along one axis, the
+others free, turned about the far anchor instead of moving back (`linlimit.hard.x`: 0.05 of the way back in the
+first step and no more, where 2.7.3 takes 0.7 of it a step).
 
 This is the hoverboard's tow cable (`AUTVehicle_Hoverboard::AttachTowCable`: a kinematic stand-in for the towing
 vehicle, the board's front on a soft limit of spring 30 and damper 6, the limit its length; holding forward
@@ -332,6 +448,11 @@ fixed box at 2.4 to 4.1 a second, 2.7.3 below 0.07). Now every `tow` case follow
 rest two skins in, as on 2.7.3.
 
 **Measured and not yet followed by the layer:**
+- The solver's arithmetic: 2.7.3 computes each value in the x87's precision and stores it as a float, and gives what it
+  gives at extended precision at double precision too; in float precision 150 physcall cases leave the reference.
+  PhysX 3.4's solver computes in floats (LOG.md, "PhysX 2.7.3's arithmetic").
+- A D6 joint's soft limits are rows of the layer solved outside PhysX 3.4's solver; 2.7.3 solves them with the
+  contacts and the wheels' rows (`rock.upright.askew`, `.at`, `.past`, `.twisted` part at step 5; `rock.askew` equal).
 - How wheels that all stand on their stops share a load (physcall `heavy.*.loads`), and the turn a body comes
   out of its first step on a high ledge with about its width (0.04 against the library's 0.16).
 - Landings on tires: the bodies' velocities differ by a few per cent for a step or two (physcall `tire.drop.*`).
@@ -340,29 +461,44 @@ rest two skins in, as on 2.7.3.
 - A hull pushed out of a triangle mesh it was made in keeps a tenth of the speed the library leaves it
   (`sleep.in.mesh.hull.awake`; the places agree).
 - A body that has been put to sleep in the same frame takes a waking force on the library without waking.
-- A hard linear limit on a single axis, the others free (physcall `linlimit.hard.x`): 2.7.3 holds it, PhysX 3.4
-  lets it go.
 - Bodies of the game's kinds meeting (physcall `pair`: a Scorpion's mass on clamped tires, a heavy vehicle of a
   Leviathan's mass, a Manta's on hover wheels, in the engine's default group 15 with the Goliath's turret thrown
   off, a gib and a KActor; the hoverboard in group 16, a ragdoll's body in 20; one sent at the other). Bodies
   without wheels meet as on 2.7.3, and the board passes a ragdoll's body as there. Where vehicles on wheels meet
-  the blow is equal and what follows parts by 0.5 to 3 units in four seconds (a heavy vehicle into a parked car
-  3.1, a car into a heavy one 0.6, two cars 0.5, aside 1.4); a Manta driven into a parked car wedges under it on
-  both, and the two part half a second after the blow (25.5).
+  the blow parts within its first step (two cars head on: the first keeps 0.99 a second on 2.7.3, 1.30 on the
+  layer) and what follows parts by 0.5 to 3 units in four seconds (a heavy vehicle into a parked car 3.1, a car
+  into a heavy one 0.6, aside 1.4); a Manta driven into a parked car wedges under it on both, and the two part half
+  a second after the blow (25.5). The same bodies with their wheels taken off (`probes/pair-nowheels`) meet as on
+  2.7.3 to four digits: the wheels' and the hull's rows.
 - A body in a lower group sinking into one of a higher (`ride.over`, `wheelon.dominating`): the lower one falls
-  through as on 2.7.3; PhysX 3.4 pushes the higher one out of the overlap faster (the car at 20 where 2.7.3 sends it at 2.5).
-- A wheel rolling over a ball, a fixed one too (`wheelrow.*.ball.*.roll`): the ray on a sphere's side and the
-  tire's directions there part by up to 2.9 in a step. A wheel crossing from one free box onto another it touches
-  while the first sinks away (`probes/wheel-switch`) has steps without rows on 2.7.3; the layer's stands on the
-  second at once. Wheels whose body has no other shape that collides (`wheelon.ghost.*`) stand on nothing fixed on
-  2.7.3; the game's vehicles all have a hull.
-- A light body jointed under a heavy one (physcall `stack.jointed.*`): the heavy one topples off as on 2.7.3 and
-  lands a step later; the light one is then thrown up harder (2.0 where the library gives 0.8).
-- A body taken back from beyond a hard angular limit (physcall `lock.elbow.beyond`, `lock.cone.beyond`): on 2.7.3
-  it keeps a speed from the fifth step on and turns on through the limit (from 70 degrees past a limit of 50 to
-  2.6 after 40 steps); on the layer it comes to rest at the limit. A turn about several locked axes at once of
-  far over 60 degrees is taken back about other axes (`lock.fixed.mixed.110`), and a single locked swing a
-  little faster (5.86 for 5.99 after the first step from 20 degrees).
+  through as on 2.7.3, and both throw the higher one out at 32 a second (the case prints the speed along z alone:
+  2.5 and 20.7); the direction differs, the two having parted at step 9, when the rider's wheel stops met the
+  car's roof (the stops gave the car 0.34 along and a spin on 2.7.3, 0.19 and none on the layer).
+- A body pressed between the ground and something that cannot be moved by it (`probes/squeeze`): 2.7.3 solves its
+  contact with a static actor after every other, and of two with movers the one with the actor made later; PhysX
+  3.4 solves contacts with movers first and those with static and kinematic actors after, in the order the pairs
+  were found, so that a kinematic body pressing a body into the ground drives it in on the layer and not on 2.7.3.
+- A capsule pushed out of the ground, in its second step (`depen.capsule.*`): 2.7.3 rubs while the capsule leaves
+  the ground, to a limit; PhysX 3.4 takes the friction back with the normal impulse.
+- A box sunk past its own height in a plane (`depen.box.0.2`, `.0.4`): 2.7.3 has six of its corners (the four
+  below and the upper two at -x, in the order x, y, z), PhysX 3.4 all eight.
+- A box on a triangle mesh (`contacts.box.mesh`): 2.7.3 makes, for each triangle under it, the box's corners over
+  that triangle; PhysX 3.4 two points. (Both skip a triangle whose plane the hull's centre is not in front of, as
+  2.7.3 does.)
+- A box landing on an edge while it turns (`probes/land-rub`, the landing of `kick`): equal without friction or
+  without the turn, apart in the landing's first step with both.
+- A wheel run aside of a ball's middle or along a box's edge at speed (`wheelrow.*.roll.aside`): the third step
+  within a few hundredths of the light body's spin. Wheels whose body has no other shape that collides
+  (`wheelon.ghost.*`): the rider tips off its one wheel a few steps earlier on 2.7.3 and the slab under it drifts
+  five times faster; the game's vehicles all have a hull.
+- A light body jointed under a heavy one (physcall `stack.jointed.*`): the joint's rows are the library's (with
+  the ground taken away after the first step the two agree to the fifth digit); the foot's four corner contacts
+  with the ground, one solver iteration, part from 2.7.3 by 8e-5 a second in the step after a turn, which the
+  tumbling stack carries on (`stack.jointed.fifty` 0.55 apart at the 56th step).
+- A joint with all six axes locked, two bodies moved off and turned about several axes (`probes/joint-rows.cpp`,
+  `gen.lockang`): the library's rows are neither PhysX 3.4's nor those of the joints above.
+- A linear limit with a spring whose anchor is off a spinning body's centre (`probes/limit-linear-arm.cpp`): its
+  first step differs by 1.6e-4.
 
 **The probe must be set up as the engine sets the library up.** The engine turns the library's "adaptive force"
 off (`NX_ADAPTIVE_FORCE`, `UnPhysLevel.cpp`); physcall did not, and with the library's default a body that
@@ -374,27 +510,17 @@ parameter: the low and middle ledges, 0.08 from the layer before, are 0.004 from
 
 **A body's hull and its wheels** (physcall `skid`: a body on driven wheels with a skid under its nose, or on four
 wheels and its belly; smooth and rubbing, clamped tires and soft, 4, 8 and 16 solver iterations). PhysX 2.7 solves
-a body's contacts and its wheels in one pass; PhysX 3.4 knows nothing of the wheels. The layer runs the wheels'
-rows before PhysX 3.4's step, and with them the hull's contacts of the step before as rows that hold and rub but
-give nothing (what they would give, PhysX 3.4 gives in its step):
-- The points of a patch are taken in the order they stand on the shape (x, then y, then z): which wheel of a
-  pair carries more follows it (132 and 155 on the library).
-- A patch rubs at two of its points, each within the friction times all the patch is held with (below).
-- What holds the hull is seen in every pass, after the tires. What rubs is seen in the body's last pass alone,
-  before the clamped tires: clamped tires behave as if they saw the friction throughout, and a body on four soft
-  tires and its belly stays where it is on the library.
-The pull away of every case is within 0.4 of the library's speed (1.9 to 3.4 without the rows); the loads
-reported at rest within 1.5 to 4 %.
+a body's contacts and its wheels in one pass, the wheels' rows first (`probes/wheel-contact`: a damped spring beside
+a box's contacts carries what the library's does at every iteration count only so). The wheels' rows are a
+constraint of PhysX 3.4's solved with the contacts in every iteration, before them (`NpWheelRows`); the hull's
+contacts and their rubbing are PhysX 3.4's. The pull away of every case is within 0.4 of the library's speed; a body
+on four soft tires and its belly stays where it is (`skid.belly.soft.rough`, 41 times what is allowed at most); with
+a skid that rubs, the front pair shares its load 2 to 4 times what is allowed apart from the library's.
 
 What the hull touches may move (physcall `bump`: a parked car of `rock` with a box driven into its back). A
 body in a higher dominance group than the car (the game's hoverboard, 16, against a vehicle's 15) does not move it
-on PhysX 2.7, at any speed or car mass; one in the car's group shares the push with it. The rows hold the car
-against such a contact only where the pair's dominance lets the contact move the car, and then with both bodies'
-response, the other body moving away by what the row gave it. Without that the rows took every body touched as
-a wall: the clamped tires saw the car pushed and stopped it with a real push the other way, so a board sent a
-parked car back 8 to 9 units (and threw a parked Leviathan off the map). A contact between two bodies whose rows
-are both in the passes is one row, solved by the body with wheels (of two alike the one made first), each body
-seeing what it gives the other; as two rows, each taking the other body as fixed, two vehicles that met parted.
+on PhysX 2.7, at any speed or car mass; one in the car's group shares the push with it. The car's tires and the
+contact are rows of one solver, each moving the bodies as the pair's dominance lets it.
 
 **What a wheel's rows act against** (physcall `wheelrow`: a body on one wheel pressed into a box or a ball, free
 with three masses, kinematic or fixed, in each pairing of groups, still or sliding, under the wheel or aside of it,
@@ -412,12 +538,17 @@ it, as a contact: a wheel's body over the other's group is not held up by it and
 (`wheelrow.over`), one under it is held and moves nothing (physcall `ride`: a hoverboard's wheels on a vehicle move
 the board alone); a kinematic body above the wheel's group neither holds nor is pushed. A fixed actor in any group
 but 0 holds no wheel (the engine leaves fixed actors in 0). The layer keeps the owner (`NpWheelShape::Owner`) and
-two sides (`FSide`: the spring and the tire against the owner, the stop against what the ray meets). The other
-body's motion is seen in the passes as the wheel's body's is where it has rows there (wheels, or a wheel moves it),
-and what holds it is solved beside them: the contacts of every body whose bounds meet a body with wheels are
-gathered for the next step, so a body a wheel pushes into the ground is held by the ground in the same passes.
-The pass after the integration takes the point as far from each centre of mass as before the step, and its stop
-moves the wheel's body alone.
+two sides (`FSide`: the spring and the tire against the owner, the stop against what the ray meets), each a
+constraint of the wheel's body with that actor, its dominance as the constraint's scales of the two bodies' masses;
+a body a wheel pushes into the ground is held by the ground in the same iterations. The iteration after the
+positions move takes the rows as they stood before the step. The pair keeps its contact in each actor's frame: where the ray meets another body
+than the owner, the owner is pushed at that point and along that normal taken in the frame of what the ray met and
+put in the owner's (`probes/wheel-switch`). The step after the ray last met something, the ray meeting nothing, the
+rows are made once more from that contact as it was: each body takes its side where it was on that body (moved and
+turned with it), with the spring's error, the tire's load, values, rim speed, offset and whether it slid as they
+were; nothing is reported (`probes/wheel-ball`, `wheel-edge`; physcall `ride`: a board driven off a car's roof is
+not pushed on by its motor in that step). A wheel whose collision is switched off does the same in that step
+(`probes/wheel-disable`; the game switches a parked hover vehicle's wheels off as it wakes).
 
 **Friction** (physcall `rub`: a body sliding with materials as the engine makes them, on a face, two feet, an
 edge, one ball, two and three balls). In both libraries a patch of two or more points rubs at two of them, each
@@ -442,9 +573,29 @@ step later, and the car crept down at a step's fall). On a slope across its leng
 0.002 a second sideways; the layer's stands.
 
 **A wheel's ray** starts a hair (0.001) above the wheel's top: a ray that starts inside a box, a hull, a sphere
-or a capsule does not meet it on PhysX 2.7, and one that starts exactly in a surface does. A ray that ends on a
+or a capsule does not meet it on PhysX 2.7, nor one that starts on its face; one that starts outside it by the least
+amount (6e-8) does (`probes/wheel-inside`). The hair lets PhysX 3.4 meet what the wheel's top lies just above; a
+shape met within two hairs counts only when the top is outside it (physcall `steep.slope84.come.low`: a wheel whose
+top was 0.0004 inside a leaning slab's top met it with the hair alone, and the body was thrown up a step early). A ray that ends on a
 face that looks sideways (the side of another vehicle, of a ledge the body comes to tilted) pushes along that
 face's normal on both libraries, and a body sliding into such a face is slowed alike (physcall `steep`).
+
+**Islands** (`probes/islands.cpp`: a chain of six boxes on limited joints tumbling onto the ground, alone, with a box
+falling far away, with a stack of five resting far away, with both). The library gives the chain the same motion to
+the last bit in all four. PhysX 3.4 solves islands together in batches of 128 bodies; it balanced the partitions
+over the whole batch, moving an island's joints and contacts between partitions for what its other islands held, and
+it took an island's bodies in the order its island manager gathered them, which follows what the scene did before.
+It also solved four rows of a partition at once wherever four of one kind stood together, whichever islands they
+came from, and a row solved four-wide rounds otherwise than one solved alone. The stack far away moved the chain, and
+in the game a Scorpion falling 20,000 units above the map moved the player's ragdoll by 16 units. The layer's PhysX
+3.4 leaves the partitions unbalanced, takes an island's bodies in the order they were made (counted as made,
+`creationSerial`) and fills a four-wide block from one island: the chain is the same to the last bit in all four and
+the ragdoll the same with and without the Scorpion. The batches of 128 stay (one island to a batch cost a fifth more
+of the step); with 32 small islands the shorter blocks cost 8 % of the step natively and 10 % on the page, against
+20 % for no four-wide blocks at all, and 1 % at most, within the noise, in the game's deaths, debris and Fury scenes.
+How an island's bodies are ordered changes how its contacts are solved: physcall's ragdoll cases moved, after they
+first part from 2.7.3 at their contacts, in both directions; which order 2.7.3 solves an island's contacts in is not
+measured.
 
 ## The certificate
 
@@ -690,16 +841,36 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 |---|---|
 | Friction along two directions fixed by the normal | `DyContactPrep`, `DyContactPrep4` |
 | Patch friction solved at the end of the position passes | `DySolverControl`, `DySolverConstraints`, `DySolverContact`, `DySolverContext` |
-| A height field's contacts each their own patch, with friction every pass (PhysX 3.4's own per-point friction, chosen for height fields) | `DyDynamics`, `DyContactPrep` |
+| Patch friction as 2.7.3's: directions, whole response, anchors and their keeping, runs of four, slip | `DyContactPrep`, `DyContactPrep4`, `DyContactPrepShared`, `DyFrictionCorrelation`, `DySolverConstraints`, `DySolverConstraintsBlock` |
+| A height field's point as 2.7.3's record: one patch per contact, normal and friction together, the contact cache's anchors | `DyDynamics`, `DyContactPrep`, `DyContactPrep4`, `DyFrictionCorrelation`, `DySolverConstraints`, `DySolverContact` |
+| A box on a height field at 2.7.3's points; a hull's plane points in its cooker's order | `PxcContact`, `GuLegacyContactBoxHeightField`, `GuContactPlaneConvex` |
+| An island's pairs newest first, each pair of actors' together (each pair's making step, each shape's serial) | `DyDynamics`, `PxsContactManager`, `ScShapeCore`, `ScShapeInteraction` |
+| A hull's polygon contacts all kept, in the polygon's order | `GuContactPolygonPolygon` |
+| A box's plane contacts at its corners on or under the plane, made every step | `GuContactPlaneBox`, `PxcContactCache` |
 | The sleep test's strict comparison | `DyBodyCoreIntegrator` |
+| A body's step as 2.7's: h v rounded once, the closed form's turn in extended precision and not normalised | `DyBodyCoreIntegrator` |
 | A NEON lane splat's index kept in range in the branches it does not take, which clang checks (32-bit ARM) | `PxShared/.../neon/PsUnixNeonInlineAoS.h` |
 | Interactions counted per pair of actors, joints by 2.7's rule | `ScShapeInteraction`, `ScScene`, `ScBodySim`, `ScConstraintInteraction`, `ScNPhaseCore` |
 | A plane near a shape from 0.125 | `GuBounds` |
 | A box-box offset of exactly 0 taken as negative | `GuContactBoxBox` |
 | A joint's hard rows take back 0.7 of their error in a step, and a hard limit lets a body approach it at that share of its gap; a spring row all of its error | `DyConstraintSetup`, `DyConstraintSetupBlock`, `DySolverConstraint1D` |
 | A D6 joint's hard angular limits as 2.7's: measured in the tangent of a quarter of the angle from 0.025 before the limit; both swings a cone of `1 / (cos^2 / first + sin^2 / second)`; one swing alone the angle about its axis | `ExtD6JointSolverPrep` |
+| A locked point's rows along its error and its plane space, each body turned about its own anchor (a hard linear limit's row too), a joint's linear rows after its limits | `ExtConstraintHelper`, `ExtD6JointSolverPrep` |
+| A soft limit as 2.7's soft row: each pass takes a share of the way to its target, whatever it applied before; its velocity pass is 2.7's pass after the positions move, without the part that pushes back inside (`Px1DConstraintFlag::eRELAXED`); a soft linear limit acts from 0.01 short | `PxConstraintDesc`, `DySolverConstraint1D`, `ExtConstraintHelper` |
+| An island's joints in 2.7's order (its bodies in the order made, each body's joints the newest first), kept by the partitions | `DyDynamics`, `DyConstraintPartition` |
+| Joints counted as made too (`creationSerial`), their order by it | `DyConstraint`, `ScConstraintSim`, `DyDynamics` |
+| A wheel's rows as rows of the solver (`PxConstraintFlag::eROW_FORCES`): PhysX 2.7's soft row and tire row with give (`Px1DConstraintFlag::eNX27_SOFT`, `eNX27_GIVE`), up to 64 rows solved in the order given and never batched, each row's impulse written back; such a constraint is no joint where interactions are counted | `PxConstraint`, `PxConstraintDesc`, `DyConstraintPrep`, `DyConstraintSetup`, `DyConstraintSetupBlock`, `DyConstraintWriteBack`, `DySolverConstraint1D`, `DySolverConstraints`, `ScConstraintInteraction`, `ScShapeInteraction` |
+| A shape sunk into a height field held while any of it reaches the surface: the older field contacts where the unified find none | `PxcContact`, `GuLegacyContactSphereHeightField` |
 | A triangle without area left out (below) | `GuPCMContactConvexCommon` |
 | PhysX 2.7's hull grower (below) | `InflationConvexHullLib` |
+| A hull as PhysX 2.7's cooker left it, taken as it is: its polygons in their order, nothing validated, a vertex on fewer than three polygons kept, its bounds and mass properties (`cooking/PxConvexHull27.h`) | `ConvexMeshBuilder`, `ConvexHullBuilder`, `Cooking` |
+| A triangle mesh as PhysX 2.7's cooker left it: neither cleaned nor welded, each triangle's convex edges given (`cooking/PxTriangleMesh27.h`) | `TriangleMeshBuilder`, `Cooking` |
+| Bodies counted as made (`creationSerial`) and an island's bodies taken in that order; the partitions not balanced over a batch of islands; a four-wide block of rows from one island | `PxcRigidBody`, `DyDynamics`, `DyConstraintPartition` |
+| The float functions (`PxTan`, `PxAtan2`, `PxSin` ...) computed in double and rounded once: the same in every C library, natively as on the page | `PxMath`, `PxUnixIntrinsics`, `PxWindowsIntrinsics` |
+| The SSE reciprocal and square-root estimates (`_mm_rcp_ps`, `_mm_rsqrt_ps`) replaced by exact divides, as WebAssembly computes them: the cloth solver's and the vector library's | `PsUnixSse2InlineAoS`, `PsWindowsInlineAoS`, `LowLevelCloth/sse2` |
+| A cloth mesh's edges in the order PhysX 2.7's cooker gives them, and the cloth solved as PhysX 2.7 solves it, in the layer (no longer PhysX 3.4's cloth) | `NxCompatCloth` |
+| The step and cooking without flush-to-zero and denormals-are-zero: tiny numbers kept, as WebAssembly and 2.7's x87 keep them | `PsUnixFPU`, `PsWindowsFPU` |
+| An anisotropic material's contact as 2.7's point record: rubbed across and along the material's direction, each row within its own bounds; a height field with a hole sample met as an ordinary shape, its anisotropic points with the shape's own material (`solver/PxMaterial27.h`) | `DyDynamics`, `DyContactPrep`, `DyContactPrepShared`, `DySolverConstraints`, `DySolverContact`, `PxSolverDefs`, `NpMaterial` |
 
 **The hull grower** (`PhysXCooking/src/convex/InflationConvexHullLib.cpp`). The engine asks for every hull grown
 by its skin width (NX_CF_INFLATE_CONVEX), and PhysX 3.4 keeps PhysX 2.7's grower for that beside its newer

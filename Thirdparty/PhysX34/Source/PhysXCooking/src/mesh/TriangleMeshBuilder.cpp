@@ -620,6 +620,18 @@ void buildVertexConnectionNew_p2(
 
 } // namespace GrbTrimeshCookerHelper
 
+// engine-ut3: the flags are the description's triangles', followed through the midphase's reordering (the face remap)
+void TriangleMeshBuilder::setConvexEdges27(const PxU8* edgeFlags)
+{
+	const PxU32 nTrigs = mMeshData.mNbTriangles;
+	PX_DELETE_POD(mMeshData.mExtraTrigData);
+	mMeshData.mExtraTrigData = PX_NEW(PxU8)[nTrigs];
+	for(PxU32 i=0;i<nTrigs;i++)
+		mMeshData.mExtraTrigData[i] = PxU8(edgeFlags[mMeshData.mFaceRemap ? mMeshData.mFaceRemap[i] : i] & Gu::ETD_CONVEX_EDGE_ALL);
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 void TriangleMeshBuilder::recordTriangleIndices()
 {
 	if (mParams.buildGPUData)

@@ -59,7 +59,11 @@ struct SolverContactHeader
 	{
 		eHAS_FORCE_THRESHOLDS = 0x1,
 		// engine-ut3: friction solved in the solver's last position iteration and its velocity iterations only
-		eFRICTION_AT_END = 0x2
+		eFRICTION_AT_END = 0x2,
+		// engine-ut3: one point on a height field, its normal and friction solved together (solveContact)
+		ePOINT_27 = 0x4,
+		// engine-ut3: such a point of an anisotropic material: each friction row held on its own, by its own frictions
+		eANISO_27 = 0x8
 	};
 
 	PxU8	type;					//Note: mType should be first as the solver expects a type in the first byte.
@@ -171,7 +175,10 @@ struct SolverContactFriction
 	Vec4V raXnXYZ_velMultiplierW;		//32
 	Vec4V rbXnXYZ_biasW;				//48
 	PxReal targetVel;					//52
-	PxU32 mPad[3];						//64
+	// engine-ut3: the row's own static and dynamic friction (SolverContactHeader::eANISO_27)
+	PxReal staticFriction27;			//56
+	PxReal dynamicFriction27;			//60
+	PxU32 mPad;							//64
 
 	PX_FORCE_INLINE void setAppliedForce(const FloatV f)	{normalXYZ_appliedForceW=V4SetW(normalXYZ_appliedForceW,f);}
 	PX_FORCE_INLINE void setVelMultiplier(const FloatV f)	{raXnXYZ_velMultiplierW=V4SetW(raXnXYZ_velMultiplierW,f);}

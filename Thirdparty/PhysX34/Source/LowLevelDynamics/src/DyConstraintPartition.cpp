@@ -27,8 +27,14 @@
 
 #include "DyConstraintPartition.h"
 #include "DyArticulationUtils.h"
+#include "DySolverConstraintTypes.h"
 
 #define INTERLEAVE_SELF_CONSTRAINTS 1
+
+// engine-ut3: the partitions are not balanced over a batch of islands: that moves an island's joints and contacts
+// between partitions for what the batch's other islands hold, and PhysX 2.7 solves each island as if it were alone
+// (probes/islands.cpp)
+#define UT3_BALANCE_PARTITIONS 0
 
 
 namespace physx
@@ -204,6 +210,19 @@ public:
 
 };
 
+// engine-ut3: a joint goes after every partition either of its bodies has used, so that the joints are solved in the order
+// they are given (PhysX 2.7's, DyDynamics.cpp); anything else goes to the first partition both bodies leave free.
+PX_FORCE_INLINE PxU32 partitionFor(const PxSolverConstraintDesc& desc, const PxU32 partitionsA, const PxU32 partitionsB)
+{
+	if(desc.constraintLengthOver16 == DY_SC_TYPE_RB_1D)
+	{
+		const PxU32 used = partitionsA | partitionsB;
+		return used == 0 ? 0 : (used & 0x80000000) ? MAX_NUM_PARTITIONS : Ps::highestSetBit(used) + 1;
+	}
+	const PxU32 combinedMask = (~partitionsA & ~partitionsB);
+	return combinedMask == 0 ? MAX_NUM_PARTITIONS : Ps::lowestSetBit(combinedMask);
+}
+
 template <typename Classification>
 void classifyConstraintDesc(const PxSolverConstraintDesc* PX_RESTRICT descs, const PxU32 numConstraints, Classification& classification, 
 							Ps::Array<PxU32>& numConstraintsPerPartition, PxSolverConstraintDesc* PX_RESTRICT eaTempConstraintDescriptors)
@@ -237,8 +256,7 @@ void classifyConstraintDesc(const PxSolverConstraintDesc* PX_RESTRICT descs, con
 			
 			PxU32 availablePartition;
 			{
-				const PxU32 combinedMask = (~partitionsA & ~partitionsB);
-				availablePartition = combinedMask == 0 ? MAX_NUM_PARTITIONS : Ps::lowestSetBit(combinedMask);
+				availablePartition = partitionFor(*_desc, partitionsA, partitionsB);
 				if(availablePartition == MAX_NUM_PARTITIONS)
 				{
 					eaTempConstraintDescriptors[numUnpartitionedConstraints++] = *_desc;
@@ -351,8 +369,7 @@ void writeConstraintDesc(const PxSolverConstraintDesc* PX_RESTRICT descs, const 
 			
 			PxU32 availablePartition;
 			{
-				const PxU32 combinedMask = (~partitionsA & ~partitionsB);
-				availablePartition = combinedMask == 0 ? MAX_NUM_PARTITIONS : Ps::lowestSetBit(combinedMask);
+				availablePartition = partitionFor(*_desc, partitionsA, partitionsB);
 				if(availablePartition == MAX_NUM_PARTITIONS)
 				{
 					eaTempConstraintDescriptors[numUnpartitionedConstraints++] = *_desc;
@@ -496,7 +513,8 @@ PxU32 normalizePartitions(Ps::Array<PxU32>& accumulatedConstraintsPerPartition, 
 
 				classification.classifyConstraint(desc, indexA, indexB, activeA, activeB);
 
-				bool canAdd = true;
+				// engine-ut3: a joint stays where its order put it (partitionFor)
+				bool canAdd = desc.constraintLengthOver16 != DY_SC_TYPE_RB_1D;
 
 				if(activeA && (bitField[PxU32(indexA)/32] & (getBit(indexA & 31))))
 					canAdd = false;
@@ -589,38 +607,51 @@ PxU32 partitionContactConstraints(ConstraintPartitionArgs& args)
 
 	if(numArticulations == 0)
 	{
+		// engine-ut3: each constraint goes after every one of its moving bodies' constraints listed before it, however
+		// many partitions that takes: the solver goes over the list in PhysX 2.7's order (DyDynamics.cpp, orderAsOneList)
 		RigidBodyClassification classification(eaAtoms, numBodies);
-		classifyConstraintDesc(eaConstraintDescriptors, numConstraintDescriptors, classification, constraintsPerPartition,
-			eaTempConstraintDescriptors);
-		
+		Ps::Array<PxU32> partitionOf(numConstraintDescriptors);
+		PxU32 numPartitions = 0;
+		for(PxU32 i = 0; i < numConstraintDescriptors; ++i)
+		{
+			const PxSolverConstraintDesc& desc = eaConstraintDescriptors[i];
+			uintptr_t indexA, indexB;
+			bool activeA, activeB;
+			classification.classifyConstraint(desc, indexA, indexB, activeA, activeB);
+			const PxU32 partition = PxMax(activeA ? desc.bodyA->solverProgress : 0u, activeB ? desc.bodyB->solverProgress : 0u);
+			if(activeA)
+			{
+				desc.bodyA->solverProgress = partition + 1;
+				desc.bodyA->maxSolverNormalProgress = Ps::to16(partition + 1);
+			}
+			if(activeB)
+			{
+				desc.bodyB->solverProgress = partition + 1;
+				desc.bodyB->maxSolverNormalProgress = Ps::to16(partition + 1);
+			}
+			partitionOf[i] = partition;
+			numPartitions = PxMax(numPartitions, partition + 1);
+		}
+
+		constraintsPerPartition.resize(numPartitions);
+		for(PxU32 a = 0; a < numPartitions; ++a)
+			constraintsPerPartition[a] = 0;
+		for(PxU32 i = 0; i < numConstraintDescriptors; ++i)
+			constraintsPerPartition[partitionOf[i]]++;
 		PxU32 accumulation = 0;
-		for(PxU32 a = 0; a < constraintsPerPartition.size(); ++a)
+		for(PxU32 a = 0; a < numPartitions; ++a)
 		{
 			PxU32 count = constraintsPerPartition[a];
 			constraintsPerPartition[a] = accumulation;
 			accumulation += count;
 		}
+		for(PxU32 i = 0; i < numConstraintDescriptors; ++i)
+			eaOrderedConstraintDescriptors[constraintsPerPartition[partitionOf[i]]++] = eaConstraintDescriptors[i];
 
 		for(PxU32 a = 0; a < numBodies; ++a)
-		{
-			PxSolverBody& body = args.mBodies[a];
-			Ps::prefetchLine(&args.mBodies[a], 256);
-			body.solverProgress = 0;
-			//Keep the dynamic constraint count but bump the static constraint count back to 0.
-			//This allows us to place the static constraints in the appropriate place when we see them
-			//because we know the maximum index for the dynamic constraints...
-			body.maxSolverFrictionProgress = 0;
-		}
-
-		writeConstraintDesc(eaConstraintDescriptors, numConstraintDescriptors, classification, constraintsPerPartition, 
-			eaTempConstraintDescriptors, eaOrderedConstraintDescriptors);
+			args.mBodies[a].solverProgress = 0;
 
 		numOrderedConstraints = numConstraintDescriptors;
-
-		if(!args.enhancedDeterminism)
-			maxPartition = normalizePartitions(constraintsPerPartition, eaOrderedConstraintDescriptors, numConstraintDescriptors, *args.mBitField,
-				classification, numBodies, 0);
-
 	}
 	else
 	{
@@ -672,7 +703,7 @@ PxU32 partitionContactConstraints(ConstraintPartitionArgs& args)
 
 		numOrderedConstraints = numConstraintDescriptors;
 
-		if (!args.enhancedDeterminism)
+		if (UT3_BALANCE_PARTITIONS && !args.enhancedDeterminism)
 			maxPartition = normalizePartitions(constraintsPerPartition, eaOrderedConstraintDescriptors,  
 				numConstraintDescriptors, *args.mBitField, classification, numBodies, numArticulations);
 
@@ -692,7 +723,8 @@ PxU32 partitionContactConstraints(ConstraintPartitionArgs& args)
 	args.mNumDifferentBodyConstraints=numConstraintsDifferentBodies;
 	args.mNumSelfConstraints=totalConstraintCount-numConstraintsDifferentBodies;
 
-	if (args.enhancedDeterminism)
+	// engine-ut3: (unbalanced partitions counted as the enhanced determinism's are)
+	if (!UT3_BALANCE_PARTITIONS || args.enhancedDeterminism)
 	{
 		PxU32 prevPartitionSize = 0;
 		maxPartition = 0;

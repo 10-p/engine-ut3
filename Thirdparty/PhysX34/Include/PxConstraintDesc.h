@@ -77,7 +77,17 @@ struct Px1DConstraintFlag
 		eRESTITUTION				= 1<<2,		//!< whether the restitution model should be applied to generate the target velocity. Mutually exclusive with eSPRING. If restitution causes a bounces, eKEEPBIAS is ignored
 		eKEEPBIAS					= 1<<3,		//!< whether to keep the error term when solving for velocity. Ignored if restitution generates bounce, or eSPRING is set.
 		eOUTPUT_FORCE				= 1<<4,		//!< whether to accumulate the force value from this constraint in the force total that is reported for the constraint and tested for breakage
-		eHAS_DRIVE_LIMIT			= 1<<5		//!< whether the constraint has a drive force limit (which will be scaled by dt unless PxConstraintFlag::eLIMITS_ARE_FORCES is set)
+		eHAS_DRIVE_LIMIT			= 1<<5,		//!< whether the constraint has a drive force limit (which will be scaled by dt unless PxConstraintFlag::eLIMITS_ARE_FORCES is set)
+		// engine-ut3: PhysX 2.7's rows of a wheel. A soft row (a suspension) takes the share 1 - 1/(1 + dt K s) of the
+		// way to velocityTarget each position iteration, s = mods.spring.stiffness, and that share of the way to 0 in
+		// a velocity iteration; a row with give (a tire) takes v + b to 0 against K + mods.spring.stiffness, with
+		// b = mods.spring.damping in the position iterations alone (velocityTarget the speed it pulls to). K is the
+		// row's unit response; neither keeps a memory of what it gave but its sum.
+		eNX27_SOFT					= 1<<6,
+		eNX27_GIVE					= 1<<7,
+		// engine-ut3: a soft row as PhysX 2.7 solves a joint's: each position pass moves the row's speed a share of the
+		// way to its target (DySolverConstraint1D.h, setSolverConstants), the spring and damper in mods.spring
+		eRELAXED					= 1<<8
 	};
 };
 

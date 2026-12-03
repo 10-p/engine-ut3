@@ -9,7 +9,7 @@ add_library(NxCompat STATIC
   Src/NxCompatWheel.cpp
   Src/NxCompatCloth.cpp)
 target_include_directories(NxCompat PUBLIC Inc)
-target_compile_definitions(NxCompat INTERFACE USE_QUICKLOAD_CONVEX=0 SUPPORT_DOUBLE_BUFFERING=0)
+target_compile_definitions(NxCompat INTERFACE SUPPORT_DOUBLE_BUFFERING=0)
 if(MSVC)
   target_compile_options(NxCompat PRIVATE /GR- /EHs-c- /clang:-fno-strict-aliasing)
   target_compile_definitions(NxCompat PRIVATE _HAS_EXCEPTIONS=0)

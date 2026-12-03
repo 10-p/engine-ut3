@@ -67,6 +67,7 @@ Sc::ConstraintSim::ConstraintSim(ConstraintCore& core, RigidCore* r0, RigidCore*
 	mBodies[1] = (r1 && (r1->getActorCoreType() != PxActorType::eRIGID_STATIC)) ? static_cast<BodySim*>(r1->getSim()) : 0;
 	
 	mLowLevelConstraint.index = scene.getConstraintIDTracker().createID();
+	mLowLevelConstraint.creationSerial = PxcNextCreationSerial();
 	Ps::Array<Dy::ConstraintWriteback, Ps::VirtualAllocator>& writeBackPool = scene.getDynamicsContext()->getConstraintWriteBackPool();
 	if (mLowLevelConstraint.index >= writeBackPool.capacity())
 	{

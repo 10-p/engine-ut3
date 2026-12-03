@@ -36,6 +36,8 @@
 #include "GuInternal.h"
 #include "GuGJK.h"
 #include "GuGeometryUnion.h"
+#include "GuDistanceSegmentTriangle.h"
+#include "GuIntersectionRayTriangle.h"
 
 using namespace physx;
 using namespace Gu;
@@ -581,6 +583,78 @@ bool contactCapsuleConvex(GU_CONTACT_METHOD_ARGS)
 		}
 	}
 	return true;
+}
+
+
+// engine-ut3: PhysX 2.7's capsule on a hull (2.7.3's own generator, read from its core library). Its cooked hull keeps
+// the polygons as triangles, each polygon a fan from its first vertex, and the capsule's segment, from the end its
+// axis points to, is measured against every one of them by 2.7's segment-triangle distance (PhysX 3.4 kept it as
+// Gu::distanceSegmentTriangleSquared; 2.7's segments' distance in it: Gu::distanceSegmentTriangleSquared27). A triangle
+// nearer than the radius, touching only:
+// - the segment's nearest point in front of the triangle's plane: one contact along the line between the two nearest
+//   points, the depth the distance less the radius;
+// - else, if the segment passes through the triangle: one along the triangle's outward normal, as deep as the radius;
+// - else none.
+// Each at the segment's point less the radius along its normal. (A hull with a scale, which PhysX 2.7 never has: PhysX
+// 3.4's generator.)
+bool contactCapsuleConvex27(GU_CONTACT_METHOD_ARGS)
+{
+	const PxCapsuleGeometry& shapeCapsule = shape0.get<const PxCapsuleGeometry>();
+	const PxConvexMeshGeometryLL& shapeConvex = shape1.get<const PxConvexMeshGeometryLL>();
+	if(!shapeConvex.scale.isIdentity())
+		return contactCapsuleConvex(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+
+	const Gu::ConvexHullData& hull = *shapeConvex.hullData;
+	const PxVec3* verts = hull.getHullVertices();
+	const PxU8* vrefs = hull.getVertexData8();
+	const PxReal radius = shapeCapsule.radius;
+	const PxReal radiusSquared = radius * radius;
+	const PxVec3 worldAxis = transform0.q.getBasisVector0() * shapeCapsule.halfHeight;
+	const PxVec3 worldStart = transform0.p + worldAxis;
+	const PxVec3 worldDir = -2.0f * worldAxis;
+	const PxVec3 start = transform1.transformInv(worldStart);
+	const PxVec3 dir = transform1.rotateInv(worldDir);
+
+	bool hit = false;
+	for(PxU32 p=0;p<hull.mNbPolygons;p++)
+	{
+		const Gu::HullPolygonData& poly = hull.mPolygons[p];
+		const PxU8* ring = vrefs + poly.mVRef8;
+		for(PxU32 k=1;k+1<poly.mNbVerts;k++)
+		{
+			const PxVec3& v0 = verts[ring[0]];
+			const PxVec3& v1 = verts[ring[k]];
+			const PxVec3& v2 = verts[ring[k + 1]];
+			const PxVec3 e0 = v1 - v0, e1 = v2 - v0;
+			PxReal r, s, t;
+			const PxReal distanceSquared = Gu::distanceSegmentTriangleSquared27(start, dir, v0, e0, e1, &r, &s, &t);
+			if(!(distanceSquared < radiusSquared))
+				continue;
+			const PxVec3 onTriangle = v0 * (1.0f - s - t) + v1 * s + v2 * t;
+			const PxVec3 onSegment = start + dir * r;
+			PxVec3 normal = e0.cross(e1);
+			const PxReal normalLengthSquared = normal.magnitudeSquared();
+			normal = normalLengthSquared > 0.0f ? normal * (1.0f / PxSqrt(normalLengthSquared)) : PxVec3(0.0f);
+			const PxVec3 apart = onSegment - onTriangle;
+			PxReal separation;
+			if(apart.dot(normal) > 0.0f)
+			{
+				normal = apart * (1.0f / apart.magnitude());
+				separation = PxSqrt(distanceSquared) - radius;
+			}
+			else
+			{
+				PxReal u, v;
+				if(!Gu::intersectRayTriangle(start, dir, v0, v1, v2, r, u, v, false) || r < 0.0f || r > 1.0f || !(normalLengthSquared > 0.0f))
+					continue;
+				separation = -radius;
+			}
+			const PxVec3 worldNormal = transform1.rotate(normal);
+			contactBuffer.contact(worldStart + worldDir * r - worldNormal * radius, worldNormal, separation);
+			hit = true;
+		}
+	}
+	return hit;
 }
 
 }

@@ -142,7 +142,12 @@ struct PxHeightFieldFlag
 
 		@see PxHeightFieldDesc.flags
 		*/
-		eNO_BOUNDARY_EDGES = (1 << 0)
+		eNO_BOUNDARY_EDGES = (1 << 0),
+
+		// engine-ut3: the samples are PhysX 2.7's mirrored along the rows or the columns, its scale there negative
+		// (Gu::contactCapsuleHeightfield27 works in 2.7's numbering)
+		eMIRRORED_ROWS_27 = (1 << 14),
+		eMIRRORED_COLUMNS_27 = (1 << 15)
 	};
 };
 

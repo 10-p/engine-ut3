@@ -72,7 +72,7 @@ inline bool getFrictionPatches(CorrelationBuffer& c,
 						PxU32 frictionPatchCount,
 						const PxTransform& bodyFrame0,
 						const PxTransform& bodyFrame1,
-						PxReal correlationDistance)
+						PxReal correlationDistance, bool keepBroken = false, bool body0Earlier27 = true)
 {
 	PX_UNUSED(correlationDistance);
 	if(frictionCookie == NULL || frictionPatchCount == 0)
@@ -90,7 +90,8 @@ inline bool getFrictionPatches(CorrelationBuffer& c,
 		Ps::prefetchLine(patches,128);
 		const FrictionPatch& patch = *patches++;
 		PX_ASSERT (patch.broken == 0 || patch.broken == 1);
-		if(!patch.broken)
+		// engine-ut3: (keepBroken) a patch that slipped is kept too, for its anchors to be taken anew (growPatches27)
+		if(!patch.broken || keepBroken)
 		{
 			// if the eDISABLE_STRONG_FRICTION flag is there we need to blow away the previous frame's friction correlation, so
 			// that we can associate each friction anchor with a target velocity. So we lose strong friction.
@@ -117,6 +118,9 @@ inline bool getFrictionPatches(CorrelationBuffer& c,
 							c.contactID[c.frictionPatchCount][1] = 0xffff;
 							//Rotate the contact normal into world space
 							c.frictionPatchWorldNormal[c.frictionPatchCount] = bodyFrame0.rotate(patch.body0Normal);
+							// engine-ut3: see CorrelationBuffer::frictionPatchNormal27
+							c.frictionPatchNormal27[c.frictionPatchCount] = body0Earlier27 ? c.frictionPatchWorldNormal[c.frictionPatchCount] :
+								bodyFrame1.rotate(patch.body1Normal);
 							c.frictionPatchContactCounts[c.frictionPatchCount] = 0;
 							c.patchBounds[c.frictionPatchCount].setEmpty();
 							c.correlationListHeads[c.frictionPatchCount] = CorrelationBuffer::LIST_END;
@@ -168,6 +172,8 @@ PX_FORCE_INLINE PxU32 extractContacts(Gu::ContactBuffer& buffer, PxsContactManag
 					buffer.contacts[numContacts].restitution = iter.getRestitution();
 					const PxVec3& targetVel = iter.getTargetVel();
 					buffer.contacts[numContacts].targetVel = targetVel;
+					// engine-ut3: the two materials, for PhysX 2.7's anisotropic friction (solver/PxMaterial27.h)
+					buffer.contacts[numContacts].internalFaceIndex1 = PxU32(iter.getMaterialIndex0()) | (PxU32(iter.getMaterialIndex1()) << 16);
 					++numContacts;
 				}
 			}

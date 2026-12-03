@@ -28,6 +28,9 @@
 // Copyright (c) 2001-2004 NovodeX AG. All rights reserved.  
            
 #include "ScShapeInteraction.h"
+#include "ScConstraintInteraction.h"
+#include "ScConstraintSim.h"
+#include "ScConstraintCore.h"
 #include "ScPhysics.h"
 #include "PxsContext.h"
 #include "PxsMaterialCombiner.h"
@@ -48,7 +51,11 @@ Sc::ShapeInteraction::ShapeInteraction(ShapeSim& s1, ShapeSim& s2, PxPairFlags p
 	mReportPairIndex		(INVALID_REPORT_PAIR_ID),
 	mManager				(NULL),
 	mEdgeIndex				(IG_INVALID_EDGE),
-	mReportStreamIndex		(0)
+	mReportStreamIndex		(0),
+	mMadeStep				(s1.getScene().getTimeStamp()),
+	mMadeEntering			(s1.getEnteredStep() == mMadeStep || s2.getEnteredStep() == mMadeStep),
+	mMadeHighZ0				(s1.getScene().getBoundsArray().getBounds(s1.getElementID()).maximum.z),
+	mMadeHighZ1				(s2.getScene().getBoundsArray().getBounds(s2.getElementID()).maximum.z)
 {
 	// The PxPairFlags get stored in the SipFlag, make sure any changes get noticed
 	PX_COMPILE_TIME_ASSERT(PxPairFlag::eSOLVE_CONTACT == (1<<0));
@@ -126,8 +133,10 @@ bool Sc::hasCountedTwin(const Interaction* self, ActorSim& a0, ActorSim& a1)
 			continue;
 		if (other->getType() == InteractionType::eOVERLAP)
 			return true;
-		// (a joint to a static actor or to the world is not a pair of actors that counts once: see ConstraintInteraction)
-		if (other->getType() == InteractionType::eCONSTRAINTSHADER && a0.getActorType() != PxActorType::eRIGID_STATIC && a1.getActorType() != PxActorType::eRIGID_STATIC)
+		// (a joint to a static actor or to the world is not a pair of actors that counts once: see ConstraintInteraction;
+		// nor are a wheel's rows, PxConstraintFlag::eROW_FORCES)
+		if (other->getType() == InteractionType::eCONSTRAINTSHADER && a0.getActorType() != PxActorType::eRIGID_STATIC && a1.getActorType() != PxActorType::eRIGID_STATIC
+			&& !(const_cast<ConstraintInteraction*>(static_cast<const ConstraintInteraction*>(other))->getConstraint()->getCore().getFlags() & PxConstraintFlag::eROW_FORCES))
 			return true;
 	}
 	return false;
@@ -1048,6 +1057,18 @@ void Sc::ShapeInteraction::createManager(void* contactManager)
 
 	PxsContactManager* manager = scene.getLowLevelContext()->createContactManager(reinterpret_cast<PxsContactManager*>(contactManager), !disableCCDContact);
 	PxcNpWorkUnit& mNpUnit = manager->getWorkUnit();
+
+	// engine-ut3: what PhysX 2.7 orders one pair of actors' pairs by: newest first, then the shape made last first
+	{
+		const PxU32 serial0 = getShape0().getCore().getCreationSerial(), serial1 = getShape1().getCore().getCreationSerial();
+		manager->mMadeStep = mMadeStep;
+		manager->mMadeShapeLate = PxMax(serial0, serial1);
+		manager->mMadeShapeEarly = PxMin(serial0, serial1);
+		manager->mMadeEntering = mMadeEntering;
+		manager->mMadeHighZ0 = mMadeHighZ0;
+		manager->mMadeHighZ1 = mMadeHighZ1;
+		manager->mShape0Earlier = serial0 < serial1;
+	}
 
 	
 

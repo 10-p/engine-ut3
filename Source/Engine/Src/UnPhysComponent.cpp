@@ -3855,7 +3855,7 @@ FKCachedConvexData* UStaticMeshComponent::GetCachedPhysConvexData(const FVector&
 		URB_BodySetup* BS = StaticMesh->BodySetup;
 		if( bUsePrecookedPhysData && 
 			BS && 
-			BS->PreCachedPhysDataVersion == GCurrentCachedPhysDataVersion &&
+			CachedPhysDataUsable(BS->PreCachedPhysDataVersion) &&
 			BS->PreCachedPhysScale.Num() == BS->PreCachedPhysData.Num() )
 		{
 			for(INT i=0; i<BS->PreCachedPhysScale.Num(); i++)
@@ -4006,6 +4006,14 @@ void UStaticMeshComponent::InitComponentRBPhys(UBOOL bFixed)
 			// Create Novodex mesh from that info.
 			FNxMemoryBuffer Buffer(&CachedTriData->CachedPerTriData);
 			nTriMesh = GNovodexSDK->createTriangleMesh(Buffer);
+
+			// Cached data the library cannot read: cook it again.
+			if( !nTriMesh && CachedTriData != &TempTriData )
+			{
+				MakeCachedPerTriMeshDataForStaticMesh(&TempTriData, StaticMesh, TotalScale, NULL);
+				FNxMemoryBuffer CookedBuffer(&TempTriData.CachedPerTriData);
+				nTriMesh = GNovodexSDK->createTriangleMesh(CookedBuffer);
+			}
 
 			if(!nTriMesh)
 			{
@@ -4246,7 +4254,7 @@ void UBrushComponent::InitComponentRBPhys(UBOOL bFixed)
 	{
 		// If we don't have cooked data, cook now and warn.
 		if( CachedPhysBrushData.CachedConvexElements.Num() == 0 || 
-			CachedPhysBrushDataVersion != GCurrentCachedPhysDataVersion ||
+			!CachedPhysDataUsable(CachedPhysBrushDataVersion) ||
 			!bUsePrecookedPhysData)
 		{
 			debugf( TEXT("No Cached Brush Physics Data Found Or Out Of Date (%s) (Owner: %s) - Cooking Now."), *Brush->GetName(), *Owner->GetName() );

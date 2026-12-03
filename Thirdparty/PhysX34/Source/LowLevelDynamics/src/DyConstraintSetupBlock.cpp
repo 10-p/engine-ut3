@@ -108,6 +108,9 @@ PxConstraintAllocator& allocator)
 
 		if (!shaderDesc.solverPrep)
 			return SolverConstraintPrepState::eUNBATCHABLE;
+		// engine-ut3: rows of PxConstraintFlag::eROW_FORCES are solved alone, in their order
+		if (shaderDesc.constraint && (shaderDesc.constraint->flags & PxConstraintFlag::eROW_FORCES))
+			return SolverConstraintPrepState::eUNBATCHABLE;
 
 		PxMemZero(rows + preppedIndex, sizeof(Px1DConstraint)*(MAX_CONSTRAINT_ROWS));
 		for (PxU32 b = preppedIndex; b < MAX_CONSTRAINT_ROWS; ++b)

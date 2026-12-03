@@ -35,7 +35,8 @@ PX_INLINE physx::shdfnd::SIMDGuard::SIMDGuard()
 #if !PX_ARM
 	mControlWord = _mm_getcsr();
 	// set default (disable exceptions: _MM_MASK_MASK) and FTZ (_MM_FLUSH_ZERO_ON), DAZ (_MM_DENORMALS_ZERO_ON: (1<<6))
-	_mm_setcsr(_MM_MASK_MASK | _MM_FLUSH_ZERO_ON | (1 << 6));
+	// engine-ut3: without FTZ and DAZ, so that tiny numbers come out as in a page and in PhysX 2.7's x87
+	_mm_setcsr(_MM_MASK_MASK);
 #endif
 }
 

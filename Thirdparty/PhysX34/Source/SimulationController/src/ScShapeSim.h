@@ -131,11 +131,14 @@ namespace Sc
 						void							updateBPGroup();
 
 		PX_FORCE_INLINE PxsShapeSim&					getLLShapeSim() 							{ return mLLShape; }
+		// engine-ut3: the step the shape last entered the broad phase in
+		PX_FORCE_INLINE	PxU32							getEnteredStep()					const	{ return mEnteredStep; }
 	private:
 						PxsShapeSim						mLLShape;
 						const ShapeCore&				mCore;
 						PxU32							mId;
 						PxU32							mSqBoundsId;
+						PxU32							mEnteredStep;
 
 		PX_FORCE_INLINE	void							internalAddToBroadPhase();
 		PX_FORCE_INLINE	void							internalRemoveFromBroadPhase(bool wakeOnLostTouch=true);

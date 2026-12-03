@@ -351,3 +351,124 @@ Ps::aos::FloatV Gu::distancePointTriangleSquared(	const Ps::aos::Vec3VArg p,
 
 	return V3Dot(vv, vv);
 }
+
+// engine-ut3: PhysX 2.7's point-triangle distance (its core library's, region by region over the plane of the two
+// edges), in long arithmetic as there; the edges' products, the first dot product, the corner's offset across x and z
+// and the share t are kept as floats where it keeps them
+PxReal Gu::distancePointTriangleSquared27(const PxVec3& point, const PxVec3& origin, const PxVec3& edge0, const PxVec3& edge1, PxReal& sOut, PxReal& tOut)
+{
+	typedef double W;
+	const W kx = PxReal(W(origin.x) - point.x), ky = W(origin.y) - point.y, kz = PxReal(W(origin.z) - point.z);
+	const W a00 = PxReal(W(edge0.x)*edge0.x + W(edge0.y)*edge0.y + W(edge0.z)*edge0.z);
+	const W a01 = PxReal(W(edge0.x)*edge1.x + W(edge0.y)*edge1.y + W(edge0.z)*edge1.z);
+	const W a11 = PxReal(W(edge1.x)*edge1.x + W(edge1.y)*edge1.y + W(edge1.z)*edge1.z);
+	const W b0 = PxReal(kx*edge0.x + ky*edge0.y + kz*edge0.z);
+	const W b1 = kx*edge1.x + ky*edge1.y + kz*edge1.z;
+	const W c = kx*kx + ky*ky + kz*kz;
+	const W det = PxAbs(a00*a11 - a01*a01);
+	W s = a01*b1 - a11*b0, t = a01*b0 - a00*b1, d;
+	// (an end of an edge, or a point along it)
+	struct Edge
+	{
+		static W along(W a, W b, W c, W& u)
+		{
+			if(b >= 0.0)
+			{
+				u = 0.0;
+				return c;
+			}
+			if(-b >= a)
+			{
+				u = 1.0;
+				return a + 2.0*b + c;
+			}
+			u = -b/a;
+			return b*u + c;
+		}
+	};
+	if(s + t <= det)
+	{
+		if(s < 0.0)
+		{
+			if(t < 0.0 && b0 < 0.0)
+			{
+				t = 0.0;
+				d = Edge::along(a00, b0, c, s);
+			}
+			else
+			{
+				s = 0.0;
+				d = Edge::along(a11, b1, c, t);
+				t = PxReal(t);
+			}
+		}
+		else if(t < 0.0)
+		{
+			t = 0.0;
+			d = Edge::along(a00, b0, c, s);
+		}
+		else
+		{
+			const W inv = 1.0/det;
+			s *= inv;
+			t = PxReal(t*inv);
+			d = s*(a00*s + a01*t + 2.0*b0) + t*(a01*s + a11*t + 2.0*b1) + c;
+		}
+	}
+	else
+	{
+		const W denominator = a00 - 2.0*a01 + a11;
+		if(s < 0.0 || t < 0.0)
+		{
+			// (the corner's region beyond the second edge's end, s < 0, or the first's, t < 0)
+			const bool second = s < 0.0;
+			const W tmp0 = second ? a01 + b0 : a01 + b1;
+			const W tmp1 = second ? a11 + b1 : a00 + b0;
+			if(tmp1 > tmp0)
+			{
+				const W numerator = tmp1 - tmp0;
+				W u = 1.0;
+				if(numerator < denominator)
+					u = numerator/denominator;
+				if(second) { s = u; t = PxReal(1.0 - s); } else { t = PxReal(u); s = 1.0 - t; }
+				d = numerator >= denominator ? (second ? a00 + 2.0*b0 + c : a11 + 2.0*b1 + c)
+					: s*(a00*s + a01*t + 2.0*b0) + t*(a01*s + a11*t + 2.0*b1) + c;
+			}
+			else if(second)
+			{
+				s = 0.0;
+				if(tmp1 <= 0.0) { t = 1.0; d = a11 + 2.0*b1 + c; }
+				else { d = Edge::along(a11, b1, c, t); t = PxReal(t); }
+			}
+			else
+			{
+				t = 0.0;
+				if(tmp1 <= 0.0) { s = 1.0; d = a00 + 2.0*b0 + c; }
+				else d = Edge::along(a00, b0, c, s);
+			}
+		}
+		else
+		{
+			const W numerator = a11 + b1 - a01 - b0;
+			if(numerator <= 0.0)
+			{
+				s = 0.0; t = 1.0;
+				d = a11 + 2.0*b1 + c;
+			}
+			else if(numerator >= denominator)
+			{
+				s = 1.0; t = 0.0;
+				d = a00 + 2.0*b0 + c;
+			}
+			else
+			{
+				s = numerator/denominator;
+				t = PxReal(1.0 - s);
+				d = s*(a00*s + a01*t + 2.0*b0) + t*(a01*s + a11*t + 2.0*b1) + c;
+			}
+		}
+	}
+	sOut = PxReal(s);
+	tOut = PxReal(t);
+	return d > 0.0 ? PxReal(d) : 0.0f;
+}

@@ -135,7 +135,8 @@ void Sc::ShapeSim::initSubsystemsDependingOnElementID()
 Sc::ShapeSim::ShapeSim(RigidSim& owner, const ShapeCore& core) :
 	ElementSim	(owner, ElementType::eSHAPE),
 	mCore		(core),
-	mSqBoundsId	(PX_INVALID_U32)
+	mSqBoundsId	(PX_INVALID_U32),
+	mEnteredStep(0)
 {
 	// sizeof(ShapeSim) = 32 bytes
 	Sc::Scene& scScene = getScene();
@@ -167,6 +168,7 @@ PX_FORCE_INLINE void Sc::ShapeSim::internalAddToBroadPhase()
 {
 	PX_ASSERT(!isInBroadPhase());
 	addToAABBMgr(mCore.getContactOffset(), getBPGroup(), Ps::IntBool(mCore.getCore().mShapeFlags & PxShapeFlag::eTRIGGER_SHAPE));
+	mEnteredStep = getScene().getTimeStamp();
 }
 
 PX_FORCE_INLINE void Sc::ShapeSim::internalRemoveFromBroadPhase(bool wakeOnLostTouch)

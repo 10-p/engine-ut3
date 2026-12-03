@@ -73,9 +73,35 @@ bool contactPlaneConvex(GU_CONTACT_METHOD_ARGS)
 
 	const PxVec3 contactNormal = -planeToW.m.column0;
 
-	while(numHullVertices--)
+	// engine-ut3: PhysX 2.7 takes a hull's vertices in the order its cooker numbers them, the order its polygons
+	// first use them (as Gu::contactConvexHeightfield27)
+	const ConvexHullData* hull = shapeConvex.hullData;
+	PxU8 order[256];
+	PxU32 numOrdered = 0;
 	{
-		const PxVec3& vertex = *hullVertices++;
+		bool seen[256] = { false };
+		const PxU8* vertexData = hull->getVertexData8();
+		for(PxU32 p = 0; p < hull->mNbPolygons; p++)
+		{
+			const HullPolygonData& polygon = hull->mPolygons[p];
+			for(PxU32 j = 0; j < polygon.mNbVerts; j++)
+			{
+				const PxU8 v = vertexData[polygon.mVRef8 + j];
+				if(!seen[v])
+				{
+					seen[v] = true;
+					order[numOrdered++] = v;
+				}
+			}
+		}
+		for(PxU32 v = 0; v < numHullVertices; v++)
+			if(!seen[v])
+				order[numOrdered++] = PxU8(v);
+	}
+
+	for(PxU32 k = 0; k < numOrdered; k++)
+	{
+		const PxVec3& vertex = hullVertices[order[k]];
 //		if(numHullVertices)
 //			Ps::prefetch128(hullVertices);
 

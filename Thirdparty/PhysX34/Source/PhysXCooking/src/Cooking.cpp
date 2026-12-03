@@ -42,6 +42,7 @@
 #include "mesh/TriangleMeshBuilder.h"
 #include "GuConvexMesh.h"
 #include "ConvexMeshBuilder.h"
+#include "cooking/PxTriangleMesh27.h"
 #include "InflationConvexHullLib.h"
 #include "QuickHullConvexHullLib.h"
 #include "CmIO.h"
@@ -390,6 +391,45 @@ PxConvexMesh* Cooking::createConvexMesh(const PxConvexMeshDesc& desc_, PxPhysics
 	if(hullLib)
 		PX_DELETE(hullLib);
 	return convexMesh;
+}
+
+//////////////////////////////////////////////////////////////////////////
+// engine-ut3: a triangle mesh as PhysX 2.7's cooker left it, cooked as it is (PxTriangleMesh27.h): not cleaned, its
+// convex edges given
+
+bool physx::PxCookTriangleMesh27(const PxCooking& cooking, const PxTriangleMeshDesc& desc, const PxU8* edgeFlags, PxOutputStream& stream)
+{
+	PX_FPU_GUARD;
+	PxCookingParams params = cooking.getParams();
+	params.meshPreprocessParams = PxMeshPreprocessingFlags(PxMeshPreprocessingFlag::eDISABLE_CLEAN_MESH) | PxMeshPreprocessingFlag::eDISABLE_ACTIVE_EDGES_PRECOMPUTE;
+	params.suppressTriangleMeshRemapTable = false;
+	params.buildTriangleAdjacencies = false;
+	if((params.midphaseDesc.getType() == PxMeshMidPhase::eINVALID) || (params.midphaseDesc.getType() == PxMeshMidPhase::eBVH33))
+	{
+		RTreeTriangleMeshBuilder builder(params);
+		if(!builder.loadFromDesc(desc, NULL, false))
+			return false;
+		builder.setConvexEdges27(edgeFlags);
+		return builder.save(stream, cooking.platformMismatch(), params);
+	}
+	BV4TriangleMeshBuilder builder(params);
+	if(!builder.loadFromDesc(desc, NULL, false))
+		return false;
+	builder.setConvexEdges27(edgeFlags);
+	return builder.save(stream, cooking.platformMismatch(), params);
+}
+
+//////////////////////////////////////////////////////////////////////////
+// engine-ut3: a hull as PhysX 2.7's cooker left it, cooked as it is (PxConvexHull27.h)
+
+bool physx::PxCookConvexHull27(const PxCooking& cooking, const PxConvexHull27& hull, PxOutputStream& stream)
+{
+	PX_FPU_GUARD;
+	const PxCookingParams& params = cooking.getParams();
+	ConvexMeshBuilder meshBuilder(params.buildGPUData);
+	if(!meshBuilder.buildAsCooked27(hull, params.gaussMapLimit))
+		return false;
+	return meshBuilder.save(stream, cooking.platformMismatch());
 }
 
 //////////////////////////////////////////////////////////////////////////

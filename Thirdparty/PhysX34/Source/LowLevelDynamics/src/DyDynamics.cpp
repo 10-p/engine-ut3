@@ -36,6 +36,9 @@
 #include "PxsRigidBody.h"
 #include "PxsContactManager.h"
 #include "DyDynamics.h"
+#include "solver/PxMaterial27.h"
+#include "PxvGeometry.h"
+#include "GuGeometryUnion.h"
 #include "DyBodyCoreIntegrator.h"
 #include "DySolverCore.h"
 #include "DySolverControl.h"
@@ -921,9 +924,19 @@ public:
 
 			//Bodies can come in a slightly jumbled order from islandGen. It's deterministic if the scene is 
 			//identical but can vary if there are additional bodies in the scene in a different island.
-			if (mEnhancedDeterminism)
+			// engine-ut3: PhysX 2.7 solves an island with its bodies in the order they were made, whatever else the scene
+			// holds or held: here too, rather than in the order the island was gathered in.
 			{
-				Ps::sort(nodeIndexArray, bodyIndex);
+				struct CreationLess
+				{
+					const IG::IslandSim& sim;
+					CreationLess(const IG::IslandSim& s) : sim(s) {}
+					bool operator()(const PxU32 left, const PxU32 right) const
+					{
+						return sim.getNode(IG::NodeIndex(left)).getRigidBody()->creationSerial < sim.getNode(IG::NodeIndex(right)).getRigidBody()->creationSerial;
+					}
+				};
+				Ps::sort(nodeIndexArray, bodyIndex, CreationLess(islandSim));
 			}
 
 			for (PxU32 a = 0; a < bodyIndex; ++a)
@@ -940,9 +953,11 @@ public:
 			PxsIndexedContactManager* indexedManagers = mObjects.contactManagers;
 
 			PxU32 currentContactIndex = 0;
+			Ps::Array<PxU32> islandStarts;
 			for(PxU32 i = 0; i < nbIslands; ++i)
 			{
 				const IG::Island& island = islandSim.getIsland(islandIds[i]);
+				islandStarts.pushBack(currentContactIndex);
 
 				IG::EdgeIndex contactEdgeIndex = island.mFirstEdge[IG::Edge::eCONTACT_MANAGER];
 
@@ -1022,6 +1037,81 @@ public:
 				}
 			}
 
+			// engine-ut3: PhysX 2.7 solves an island's pairs newest first (of pairs made in the same step, the one with the
+			// shape made last first), those of one pair of actors together where its newest pair stands
+			// (tools/dev/physcall/probes/pair-order, physcall kick and strike)
+			if(currentContactIndex > 1)
+			{
+				struct Newest
+				{
+					static bool before(const PxsContactManager& l, const PxsContactManager& r)
+					{
+						if(l.mMadeStep != r.mMadeStep)
+							return l.mMadeStep > r.mMadeStep;
+						if(l.mMadeShapeLate != r.mMadeShapeLate)
+							return l.mMadeShapeLate > r.mMadeShapeLate;
+						return l.mMadeShapeEarly > r.mMadeShapeEarly;
+					}
+					static void actors(const PxsContactManager& m, size_t& a, size_t& b)
+					{
+						const PxcNpWorkUnit& unit = m.getWorkUnit();
+						a = PxMin(size_t(unit.rigidCore0), size_t(unit.rigidCore1));
+						b = PxMax(size_t(unit.rigidCore0), size_t(unit.rigidCore1));
+					}
+				};
+				// (each manager with the newest manager of its pair of actors: by that, then its own age)
+				struct Entry
+				{
+					PxsIndexedContactManager manager;
+					const PxsContactManager* lead;
+					Entry(const PxsIndexedContactManager& m) : manager(m), lead(NULL) {}
+				};
+				struct ByActors
+				{
+					bool operator()(const Entry& l, const Entry& r) const
+					{
+						size_t la, lb, ra, rb;
+						Newest::actors(*l.manager.contactManager, la, lb);
+						Newest::actors(*r.manager.contactManager, ra, rb);
+						if(la != ra || lb != rb)
+							return la != ra ? la < ra : lb < rb;
+						return Newest::before(*l.manager.contactManager, *r.manager.contactManager);
+					}
+				};
+				struct ByLead
+				{
+					bool operator()(const Entry& l, const Entry& r) const
+					{
+						if(l.lead != r.lead)
+							return Newest::before(*l.lead, *r.lead);
+						return Newest::before(*l.manager.contactManager, *r.manager.contactManager);
+					}
+				};
+				islandStarts.pushBack(currentContactIndex);
+				Ps::Array<Entry> entries;
+				for(PxU32 isl = 0; isl + 1 < islandStarts.size(); isl++)
+				{
+					const PxU32 begin = islandStarts[isl], end = islandStarts[isl + 1];
+					if(end - begin < 2)
+						continue;
+					entries.clear();
+					for(PxU32 k = begin; k < end; k++)
+						entries.pushBack(Entry(indexedManagers[k]));
+					Ps::sort(entries.begin(), entries.size(), ByActors());
+					for(PxU32 k = 0; k < entries.size(); k++)
+					{
+						size_t a, b, la, lb;
+						Newest::actors(*entries[k].manager.contactManager, a, b);
+						if(k > 0)
+							Newest::actors(*entries[k - 1].manager.contactManager, la, lb);
+						entries[k].lead = (k > 0 && a == la && b == lb) ? entries[k - 1].lead : entries[k].manager.contactManager;
+					}
+					Ps::sort(entries.begin(), entries.size(), ByLead());
+					for(PxU32 k = begin; k < end; k++)
+						indexedManagers[k] = entries[k - begin].manager;
+				}
+			}
+
 			if (mEnhancedDeterminism)
 			{
 				Ps::sort(indexedManagers, currentContactIndex, EnhancedSortPredicate());
@@ -1086,6 +1176,11 @@ public:
 
 		const IG::IslandSim& islandSim = mIslandManager.getAccurateIslandSim();
 
+		// engine-ut3: PhysX 2.7 solves the joints of an island one after another, taking its bodies in the order they were
+		// made and each body's joints the newest first, a joint where it is first met: they are sorted by the first made
+		// of their moving bodies, then the newest first (the partitions keep that order, DyConstraintPartition.cpp). The
+		// order is that of their making (creationSerial), not of the places PhysX 3.4 reuses for bodies and joints.
+		Ps::Array<PxU64> jointOrder;
 		for(PxU32 i = 0; i < nbIslands; ++i)
 		{
 			const IG::Island& island = islandSim.getIsland(islandIds[i]);
@@ -1101,6 +1196,9 @@ public:
 				mContext.setDescFromIndices(desc, edgeId, mIslandManager, mBodyRemapTable, mSolverBodyOffset);
 				desc.constraint = reinterpret_cast<PxU8*>(constraint);
 				desc.constraintLengthOver16 = DY_SC_TYPE_RB_1D;
+				const PxU32 rank1 = constraint->body0 ? constraint->body0->creationSerial : 0xffffffff;
+				const PxU32 rank2 = constraint->body1 ? constraint->body1->creationSerial : 0xffffffff;
+				jointOrder.pushBack((PxU64(PxMin(rank1, rank2)) << 32) | PxU64(0xffffffff - constraint->creationSerial));
 				contactDescPtr++;
 				edgeId = edge.mNextIslandEdge;
 			}
@@ -1108,7 +1206,25 @@ public:
 		}
 
 #if 1
-		Ps::sort(mThreadContext.mContactDescPtr, PxU32(contactDescPtr - mThreadContext.mContactDescPtr), ConstraintLess());
+		{
+			const PxU32 numJoints = PxU32(contactDescPtr - mThreadContext.mContactDescPtr);
+			Ps::Array<PxU32> sortedJoints(numJoints);
+			for(PxU32 j = 0; j < numJoints; j++)
+				sortedJoints[j] = j;
+			struct JointOrderLess
+			{
+				const PxU64* keys;
+				JointOrderLess(const PxU64* k) : keys(k) {}
+				bool operator()(const PxU32 left, const PxU32 right) const { return keys[left] < keys[right]; }
+			};
+			if(numJoints > 1)
+				Ps::sort(sortedJoints.begin(), numJoints, JointOrderLess(jointOrder.begin()));
+			Ps::Array<PxSolverConstraintDesc> joints(numJoints);
+			for(PxU32 j = 0; j < numJoints; j++)
+				joints[j] = mThreadContext.mContactDescPtr[sortedJoints[j]];
+			for(PxU32 j = 0; j < numJoints; j++)
+				mThreadContext.mContactDescPtr[j] = joints[j];
+		}
 #endif
 
 
@@ -1387,6 +1503,64 @@ private:
 	bool						mEnhancedDeterminism;
 };
 
+// engine-ut3: an island's joints and pairs in PhysX 2.7's one list (PxsSolverConstraintPartitionTask)
+static void orderAsOneList(PxSolverConstraintDesc* descs, const PxU32 count, const PxSolverBody* bodies, const PxU32 numBodies)
+{
+	struct Entry
+	{
+		PxU32 body, kind, made, entering, late, early, at;
+		PxReal highZ;
+	};
+	struct Less
+	{
+		bool operator()(const Entry& l, const Entry& r) const
+		{
+			if(l.body != r.body)
+				return l.body < r.body;
+			if(l.kind != r.kind)
+				return l.kind < r.kind;
+			if(l.made != r.made)
+				return l.made > r.made;
+			if(l.entering != r.entering)
+				return l.entering < r.entering;
+			if(l.entering && l.highZ != r.highZ)
+				return l.highZ < r.highZ;
+			if(l.late != r.late)
+				return l.late > r.late;
+			if(l.early != r.early)
+				return l.early > r.early;
+			return l.at < r.at;
+		}
+	};
+	Ps::Array<Entry> entries(count);
+	for(PxU32 i = 0; i < count; i++)
+	{
+		const PxSolverConstraintDesc& desc = descs[i];
+		const PxU32 a = PxU32(desc.bodyA - bodies), b = PxU32(desc.bodyB - bodies);
+		Entry& e = entries[i];
+		e.body = PxMin(a < numBodies ? a : 0xffffffff, b < numBodies ? b : 0xffffffff);
+		e.kind = desc.constraintLengthOver16 == DY_SC_TYPE_RB_1D ? 0u : 1u;
+		e.made = e.entering = e.late = e.early = 0;
+		e.highZ = 0.0f;
+		if(e.kind == 1)
+		{
+			const PxsContactManager* manager = reinterpret_cast<const PxsContactManager*>(desc.constraint);
+			e.made = manager->mMadeStep;
+			e.entering = manager->mMadeEntering ? 1u : 0u;
+			e.highZ = e.body == a ? manager->mMadeHighZ1 : manager->mMadeHighZ0;
+			e.late = manager->mMadeShapeLate;
+			e.early = manager->mMadeShapeEarly;
+		}
+		e.at = i;
+	}
+	Ps::sort(entries.begin(), count, Less());
+	Ps::Array<PxSolverConstraintDesc> sorted(count);
+	for(PxU32 i = 0; i < count; i++)
+		sorted[i] = descs[entries[i].at];
+	for(PxU32 i = 0; i < count; i++)
+		descs[i] = sorted[i];
+}
+
 class PxsSolverConstraintPartitionTask : public Cm::Task
 {
 	PxsSolverConstraintPartitionTask& operator=(const PxsSolverConstraintPartitionTask&);
@@ -1447,6 +1621,15 @@ public:
 			mThreadContext.mNumDifferentBodyFrictionConstraints = 0;
 			mThreadContext.mNumSelfConstraintFrictionBlocks = 0;
 			mThreadContext.mNumSelfFrictionConstraints = 0;
+
+			// engine-ut3: PhysX 2.7 solves an island's joints and pairs in one list, body by body in the order the bodies
+			// were made (the solver bodies' order here): each under the first made of its moving bodies, a body's joints
+			// first (the newest first, as jointOrder left them), then its pairs: the newest first; of those made in one
+			// step the ones found between shapes already in the broad phase first, the shape made last first, then those
+			// made as a shape entered it, by the other shape's highest z then, upward; the partitions keep the list's
+			// order (DyConstraintPartition.cpp)
+			if(descCount > 1 && !mIslandContext.mCounts.articulations)
+				orderAsOneList(descBegin, descCount, solverBodies, mIslandContext.mCounts.bodies);
 
 			if(descCount > 0)
 			{
@@ -2378,7 +2561,7 @@ static void preIntegrationParallel(
 		Ps::prefetchLine(&solverBodyDataPool[a],128);
 
 		PxsBodyCore& core = *bodyArray[i];
-		const PxsRigidBody& rBody = *originalBodyArray[i];
+		PxsRigidBody& rBody = *originalBodyArray[i];
 		
 		PxU16 iterWord = core.solverIterationCounts;
 		localMaxPosIter = PxMax<PxU32>(PxU32(iterWord & 0xff), localMaxPosIter);
@@ -2386,7 +2569,8 @@ static void preIntegrationParallel(
 
 		//const Cm::SpatialVector& accel = originalBodyArray[i]->getAccelerationV();
 		bodyCoreComputeUnconstrainedVelocity(gravity, dt, core.linearDamping, core.angularDamping, rBody.accelScale, core.maxLinearVelocitySq, core.maxAngularVelocitySq, 
-			core.linearVelocity, core.angularVelocity, !!(rBody.mInternalFlags & PxcRigidBody::eDISABLE_GRAVITY));
+			core.linearVelocity, core.angularVelocity, !!(rBody.mInternalFlags & PxcRigidBody::eDISABLE_GRAVITY), rBody.forceLinAcc, rBody.forceAngAcc);
+		rBody.forceLinAcc = rBody.forceAngAcc = PxVec3(0.0f);
 
 		copyToSolverBodyData(core.linearVelocity, core.angularVelocity, core.inverseMass, core.inverseInertia, core.body2World, core.maxPenBias, core.maxContactImpulse, nodeIndexArray[i], 
 			core.contactReportThreshold, solverBodyDataPool[i + 1], core.lockFlags);
@@ -2396,14 +2580,15 @@ static void preIntegrationParallel(
 	}
 	const PxU32 i = bodyCount - 1;
 	PxsBodyCore& core = *bodyArray[i];
-	const PxsRigidBody& rBody = *originalBodyArray[i];
+	PxsRigidBody& rBody = *originalBodyArray[i];
 		
 	PxU16 iterWord = core.solverIterationCounts;
 	localMaxPosIter = PxMax<PxU32>(PxU32(iterWord & 0xff), localMaxPosIter);
 	localMaxVelIter = PxMax<PxU32>(PxU32(iterWord >> 8), localMaxVelIter);
 
 	bodyCoreComputeUnconstrainedVelocity(gravity, dt, core.linearDamping, core.angularDamping, rBody.accelScale, core.maxLinearVelocitySq, core.maxAngularVelocitySq,
-		core.linearVelocity, core.angularVelocity, !!(rBody.mInternalFlags & PxcRigidBody::eDISABLE_GRAVITY));
+		core.linearVelocity, core.angularVelocity, !!(rBody.mInternalFlags & PxcRigidBody::eDISABLE_GRAVITY), rBody.forceLinAcc, rBody.forceAngAcc);
+	rBody.forceLinAcc = rBody.forceAngAcc = PxVec3(0.0f);
 
 	copyToSolverBodyData(core.linearVelocity, core.angularVelocity, core.inverseMass, core.inverseInertia, core.body2World, core.maxPenBias, core.maxContactImpulse, nodeIndexArray[i], 
 		core.contactReportThreshold, solverBodyDataPool[i + 1], core.lockFlags);
@@ -2687,7 +2872,50 @@ static PxU32 createFinalizeContacts_Parallel(PxSolverBodyData* solverBodyData, T
 				blockDesc.hasForceThresholds = !!(unit.flags & PxcNpWorkUnitFlag::eFORCE_THRESHOLD);
 				blockDesc.disableStrongFriction = !!(unit.flags & PxcNpWorkUnitFlag::eDISABLE_STRONG_FRICTION);
 				// engine-ut3: see PxSolverContactDesc::frictionPerPoint
-				blockDesc.frictionPerPoint = unit.geomType0 == PxGeometryType::eHEIGHTFIELD || unit.geomType1 == PxGeometryType::eHEIGHTFIELD;
+				// engine-ut3: a height field's points are PhysX 2.7's records unless a sample of it is a hole: its contacts
+				// are then an ordinary shape's and take the shape's own material (solver/PxMaterial27.h)
+				{
+					const PxsShapeCore* shapes[2] = { unit.shapeCore0, unit.shapeCore1 };
+					const PxU8 types[2] = { unit.geomType0, unit.geomType1 };
+					blockDesc.heightField27 = false;
+					bool records = false;
+					for(PxU32 s = 0; s < 2; s++)
+					{
+						blockDesc.ownMaterial27[s] = 0xffffffff;
+						if(types[s] != PxGeometryType::eHEIGHTFIELD || !shapes[s])
+							continue;
+						blockDesc.heightField27 = true;
+						const PxHeightField27* field = PxGetHeightField27(shapes[s]->geometry.get<const PxHeightFieldGeometryLL>().heightField);
+						if(field && field->holes)
+							blockDesc.ownMaterial27[s] = field->material;
+						else
+							records = true;
+					}
+					blockDesc.frictionPerPoint = records;
+				}
+				// engine-ut3: a pair with an anisotropic material is rubbed point by point too (solver/PxMaterial27.h)
+				{
+					const PxMaterial27* m0 = PxMaterial27Of(blockDesc.ownMaterial27[0] != 0xffffffff ? blockDesc.ownMaterial27[0] : unit.shapeCore0->materialIndex);
+					const PxMaterial27* m1 = unit.shapeCore1 ? PxMaterial27Of(blockDesc.ownMaterial27[1] != 0xffffffff ? blockDesc.ownMaterial27[1] : unit.shapeCore1->materialIndex) : NULL;
+					if((m0 && (m0->flags & 1)) || (m1 && (m1->flags & 1)))
+						blockDesc.frictionPerPoint = true;
+					const PxsRigidCore* cores[2] = { unit.rigidCore0, unit.rigidCore1 };
+					const PxsShapeCore* shapes[2] = { unit.shapeCore0, unit.shapeCore1 };
+					const bool bodies[2] = { (unit.flags & PxcNpWorkUnitFlag::eDYNAMIC_BODY0) != 0, (unit.flags & PxcNpWorkUnitFlag::eDYNAMIC_BODY1) != 0 };
+					for(PxU32 s = 0; s < 2; s++)
+					{
+						PxQuat q(PxIdentity);
+						if(cores[s] && shapes[s])
+						{
+							q = cores[s]->body2World.q;
+							if(bodies[s] && !cores[s]->mIdtBody2Actor)
+								q = q * static_cast<const PxsBodyCore*>(cores[s])->getBody2Actor().q.getConjugate();
+							q = q * shapes[s]->transform.q;
+						}
+						blockDesc.shapeRot27[s] = q;
+					}
+				}
+				blockDesc.body0Earlier27 = cm->mShape0Earlier;
 				blockDesc.bodyState0 = (unit.flags & PxcNpWorkUnitFlag::eARTICULATION_BODY0) ? PxSolverContactDesc::eARTICULATION : PxSolverContactDesc::eDYNAMIC_BODY;
 				blockDesc.bodyState1 = (unit.flags & PxcNpWorkUnitFlag::eARTICULATION_BODY1) ? PxSolverContactDesc::eARTICULATION : (unit.flags & PxcNpWorkUnitFlag::eHAS_KINEMATIC_ACTOR) ? PxSolverContactDesc::eKINEMATIC_BODY :
 					((unit.flags & PxcNpWorkUnitFlag::eDYNAMIC_BODY1) ? PxSolverContactDesc::eDYNAMIC_BODY : PxSolverContactDesc::eSTATIC_BODY);
@@ -2858,6 +3086,16 @@ public:
 	PxU32 mEndIndex;
 };
 
+// engine-ut3: the island of a rigid-body constraint, from the body that is in one (the world and kinematics are not)
+static PX_FORCE_INLINE PxU32 constraintIsland(const PxSolverConstraintDesc& desc, const PxSolverBodyData* bodyData, const PxU32* islandIds)
+{
+	const PxU32 nodeA = bodyData[desc.bodyADataIndex].nodeIndex;
+	if(nodeA != IG_INVALID_NODE && islandIds[nodeA] != IG_INVALID_ISLAND)
+		return islandIds[nodeA];
+	const PxU32 nodeB = bodyData[desc.bodyBDataIndex].nodeIndex;
+	return nodeB != IG_INVALID_NODE ? islandIds[nodeB] : IG_INVALID_ISLAND;
+}
+
 void PxsSolverCreateFinalizeConstraintsTask::runInternal()
 {
 	ThreadContext& mThreadContext = *mIslandContext.mThreadContext;
@@ -2877,6 +3115,10 @@ void PxsSolverCreateFinalizeConstraintsTask::runInternal()
 
 	const PxU32 maxBatchSize = mEnhancedDeterminism ? 1u : 4u;
 
+	// engine-ut3: a four-wide block holds one island's rows, so an island is batched as it would be alone
+	const PxU32* islandIds = mContext.mAccurateIslandSim->getIslandIds();
+	const PxSolverBodyData* bodyData = mContext.mSolverBodyDataPool.begin();
+
 	PxU32 headersPerPartition = 0;
 	for(PxU32 a = 0; a < descCount;)
 	{
@@ -2893,8 +3135,10 @@ void PxsSolverCreateFinalizeConstraintsTask::runInternal()
 			if(!isArticulationConstraint(desc) && (desc.constraintLengthOver16 == DY_SC_TYPE_RB_CONTACT || 
 				desc.constraintLengthOver16 == DY_SC_TYPE_RB_1D) && currentPartition < maxBatchPartition)
 			{
+				const PxU32 island = constraintIsland(desc, bodyData, islandIds);
 				for(; j < loopMax && desc.constraintLengthOver16 == mThreadContext.orderedContactConstraints[a+j].constraintLengthOver16 && 
-					!isArticulationConstraint(mThreadContext.orderedContactConstraints[a+j]); ++j);
+					!isArticulationConstraint(mThreadContext.orderedContactConstraints[a+j]) &&
+					constraintIsland(mThreadContext.orderedContactConstraints[a+j], bodyData, islandIds) == island; ++j);
 			}
 			header.mStartIndex = a;
 			header.mStride = j;

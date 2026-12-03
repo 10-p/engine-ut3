@@ -3,8 +3,13 @@
 =============================================================================*/
 
 #include "NxCompatInternal.h"
+#include "NxQuickLoad.h"
+#include "solver/PxMaterial27.h"
+#include "cooking/PxConvexHull27.h"
+#include "cooking/PxTriangleMesh27.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 NpGlobals GNp;
 
@@ -140,11 +145,25 @@ NxPhysicsSDK* NxCreatePhysicsSDK( NxU32 SdkVersion, NxUserAllocator* Allocator, 
 	{
 		GNp.Params[i] = 0.0f;
 	}
+	// (what a new PhysX 2.7.3 SDK answers for each parameter before it is set: probes/sdk-parameters; the layer's
+	// step reads only the skin width, the bounce threshold, the largest spin and the sleep speeds)
+	GNp.Params[NX_PENALTY_FORCE] = 0.8f;
 	GNp.Params[NX_SKIN_WIDTH] = 0.025f;
-	GNp.Params[NX_BOUNCE_THRESHOLD] = -2.0f;
-	GNp.Params[NX_MAX_ANGULAR_VELOCITY] = 7.0f;
 	GNp.Params[NX_DEFAULT_SLEEP_LIN_VEL_SQUARED] = 0.15f * 0.15f;
 	GNp.Params[NX_DEFAULT_SLEEP_ANG_VEL_SQUARED] = 0.14f * 0.14f;
+	GNp.Params[NX_BOUNCE_THRESHOLD] = -2.0f;
+	GNp.Params[NX_DYN_FRICT_SCALING] = 1.0f;
+	GNp.Params[NX_STA_FRICT_SCALING] = 1.0f;
+	GNp.Params[NX_MAX_ANGULAR_VELOCITY] = 7.0f;
+	GNp.Params[NX_ADAPTIVE_FORCE] = 1.0f;
+	GNp.Params[NX_COLL_VETO_JOINTED] = 1.0f;
+	GNp.Params[NX_TRIGGER_TRIGGER_CALLBACK] = 1.0f;
+	GNp.Params[NX_CCD_EPSILON] = 0.01f;
+	GNp.Params[NX_BBOX_NOISE_LEVEL] = 0.001f;
+	GNp.Params[NX_IMPLICIT_SWEEP_CACHE_SIZE] = 5.0f;
+	GNp.Params[NX_DEFAULT_SLEEP_ENERGY] = 0.005f;
+	GNp.Params[NX_CONSTANT_FLUID_MAX_PACKETS] = 924.0f;
+	GNp.Params[NX_CONSTANT_FLUID_MAX_PARTICLES_PER_STEP] = 4096.0f;
 	GNp.CookingParams.targetPlatform = PLATFORM_PC;
 	GNp.CookingParams.skinWidth = 0.025f;
 	GNp.CookingParams.hintCollisionSpeed = false;
@@ -290,23 +309,6 @@ static void StoreCooked( NxStream& Stream, NxU32 Tag, NxU32 Extra, const PxDefau
 	{
 		Stream.storeBuffer( Data.getData(), Data.getSize() );
 	}
-}
-
-/** The bytes of a cooked mesh from a stream; false when the stream holds something else. */
-static bool LoadCooked( const NxStream& Stream, NxU32 Tag, NxU32& Extra, std::vector<PxU8>& Data )
-{
-	if( Stream.readDword() != Tag )
-	{
-		return false;
-	}
-	Extra = Stream.readDword();
-	const NxU32 Size = Stream.readDword();
-	Data.resize(Size);
-	if( Size )
-	{
-		Stream.readBuffer( &Data[0], Size );
-	}
-	return true;
 }
 
 /** Whether a cooked hull lies where its points are: a cook of points that span no volume can give a hull of any size. */
@@ -500,22 +502,218 @@ bool NxCookTriangleMesh( const NxTriangleMeshDesc& Desc, NxStream& Stream )
 	return true;
 }
 
-NxConvexMesh* NxPhysicsSDK::createConvexMesh( const NxStream& Stream )
+/*-----------------------------------------------------------------------------
+	PhysX 2.7.3's cooked hulls (the retail game's packages), read as the library's loader reads them: "NXS" and the
+	byte order, then chunks ("ICE", the byte order, four letters, a version). Index lists are stored as bytes, words or
+	dwords by their largest index, which comes first.
+-----------------------------------------------------------------------------*/
+
+static const NxU32 NP_COOKED_27 = 0x0153584e;	// "NXS" 1: a little-endian PhysX 2 stream
+
+static bool ReadChunk27( const NxStream& Stream, const char* Name, NxU32& Version )
 {
-	std::vector<PxU8> Data;
-	NxU32 Extra = 0;
-	if( !GNp.Physics || !LoadCooked( Stream, NP_COOKED_CONVEX, Extra, Data ) || Data.empty() )
+	NxU8 Head[8];
+	Stream.readBuffer( Head, 8 );
+	if( Head[0] != 'I' || Head[1] != 'C' || Head[2] != 'E' || Head[3] != 1 || memcmp( Head + 4, Name, 4 ) != 0 )
+	{
+		return false;
+	}
+	Version = Stream.readDword();
+	return true;
+}
+
+static void ReadIndices27( const NxStream& Stream, NxU32 Count, std::vector<NxU32>* Out )
+{
+	const NxU32 Largest = Stream.readDword();
+	if( Out )
+	{
+		Out->resize( Count );
+	}
+	for( NxU32 i=0; i<Count; i++ )
+	{
+		const NxU32 Index = Largest <= 0xff ? Stream.readByte() : Largest <= 0xffff ? Stream.readWord() : Stream.readDword();
+		if( Out )
+		{
+			(*Out)[i] = Index;
+		}
+	}
+}
+
+static void SkipBytes27( const NxStream& Stream, NxU32 Count )
+{
+	NxU8 Buffer[256];
+	while( Count )
+	{
+		const NxU32 Part = Count < sizeof(Buffer) ? Count : (NxU32)sizeof(Buffer);
+		Stream.readBuffer( Buffer, Part );
+		Count -= Part;
+	}
+}
+
+/**
+ * A hull as PhysX 2.7.3's cooker wrote it (the stream after its first dword): the vertices; the triangles, the
+ * vertices' normals and the hull's centre (not kept); the polygons (36 bytes each: the vertex count, where its ring
+ * starts among the rings, where its edges start among the polygons' edges, the plane, its extent along the normal);
+ * the rings; the polygons' edges, the edges and their normals, flags, counts and offsets, the polygons of each edge;
+ * the vertices' neighbours; the triangles' collision tree; the geometric epsilon, a bounding sphere, the bounds and
+ * the mass (-1 for none), then the inertia about the hull's origin and the centre of mass; the support map of a hull
+ * of more than 32 vertices. Taken as they are: the vertices, the polygons' planes and rings in their order, the
+ * bounds and the mass properties, and the triangles (for the layer's own read-back).
+ */
+static PxConvexMesh* ReadHull27( const NxStream& Stream, std::vector<NxI32>& Tris )
+{
+	NxU8 Name[4];
+	Stream.readBuffer( Name, 4 );
+	NxU32 Version = Stream.readDword(), ChunkVersion = 0;
+	if( memcmp( Name, "CVXM", 4 ) != 0 || Version != 3 )
 	{
 		return 0;
 	}
-	PxDefaultMemoryInputData Input( &Data[0], (PxU32)Data.size() );
-	PxConvexMesh* Mesh = GNp.Physics->createConvexMesh(Input);
+	Stream.readDword();
+	if( !ReadChunk27( Stream, "CLHL", ChunkVersion ) || !ReadChunk27( Stream, "CVHL", ChunkVersion ) || ChunkVersion != 5 )
+	{
+		return 0;
+	}
+	const NxU32 NumVerts = Stream.readDword(), NumTris = Stream.readDword(), NumEdges = Stream.readDword();
+	const NxU32 NumPolygons = Stream.readDword(), NumRefs = Stream.readDword(), NumEdgeFaces = Stream.readDword();
+	if( !NumVerts || NumVerts > 255 || !NumPolygons || NumPolygons > 255 || !NumRefs || NumRefs > 0xffff || !NumEdges
+		|| NumEdges > 0xffff || NumTris > 0xffff || NumEdgeFaces > 0x1ffff )
+	{
+		return 0;
+	}
+	std::vector<PxVec3> Verts( NumVerts );
+	Stream.readBuffer( &Verts[0], NumVerts * sizeof(PxVec3) );
+	std::vector<NxU32> TriIndices;
+	ReadIndices27( Stream, 3 * NumTris, &TriIndices );
+	for( size_t i=0; i<TriIndices.size(); i++ )
+	{
+		if( TriIndices[i] >= NumVerts )
+		{
+			return 0;
+		}
+	}
+	// (the normals stored as floats, as the engine always cooks them: NX_CF_USE_UNCOMPRESSED_NORMALS)
+	if( Stream.readWord() != 1 )
+	{
+		return 0;
+	}
+	SkipBytes27( Stream, NumVerts * 12 + 12 );
+	std::vector<NxU8> PolygonData( NumPolygons * 36 );
+	Stream.readBuffer( &PolygonData[0], NumPolygons * 36 );
+	std::vector<PxU8> Rings( NumRefs );
+	Stream.readBuffer( &Rings[0], NumRefs );
+	ReadIndices27( Stream, NumRefs, 0 );
+	const NxU32 RingBase = Stream.readDword();
+	Stream.readDword();
+	SkipBytes27( Stream, 2 * NumEdges + 12 * NumEdges );
+	ReadIndices27( Stream, NumEdges, 0 );
+	ReadIndices27( Stream, NumEdges, 0 );
+	ReadIndices27( Stream, NumEdges, 0 );
+	SkipBytes27( Stream, NumEdgeFaces );
+	if( !ReadChunk27( Stream, "VALE", ChunkVersion ) )
+	{
+		return 0;
+	}
+	const NxU32 NumValencies = Stream.readDword(), NumAdjacent = Stream.readDword();
+	if( NumValencies > 0xffff || NumAdjacent > 0x1ffff )
+	{
+		return 0;
+	}
+	ReadIndices27( Stream, NumValencies, 0 );
+	SkipBytes27( Stream, NumAdjacent );
+	const NxU32 TreeSize = Stream.readDword();
+	if( TreeSize > 0x1000000 )
+	{
+		return 0;
+	}
+	SkipBytes27( Stream, TreeSize );
+	NxF32 Figures[12];
+	Stream.readBuffer( Figures, sizeof(Figures) );
+	if( Figures[11] == -1.0f )
+	{
+		return 0;
+	}
+	NxF32 Inertia[9], Centre[3];
+	Stream.readBuffer( Inertia, sizeof(Inertia) );
+	Stream.readBuffer( Centre, sizeof(Centre) );
+
+	std::vector<PxHullPolygon> Polygons( NumPolygons );
+	for( NxU32 p=0; p<NumPolygons; p++ )
+	{
+		const NxU8* Raw = &PolygonData[36 * p];
+		NxU32 Count, RingStart;
+		memcpy( &Count, Raw, 4 );
+		memcpy( &RingStart, Raw + 4, 4 );
+		RingStart -= RingBase;
+		if( Count < 3 || RingStart >= NumRefs || Count > NumRefs - RingStart )
+		{
+			return 0;
+		}
+		memcpy( Polygons[p].mPlane, Raw + 12, 16 );
+		Polygons[p].mNbVerts = (PxU16)Count;
+		Polygons[p].mIndexBase = (PxU16)RingStart;
+	}
+	PxConvexHull27 Hull;
+	Hull.nbVerts = NumVerts;
+	Hull.verts = &Verts[0];
+	Hull.nbPolygons = NumPolygons;
+	Hull.polygons = &Polygons[0];
+	Hull.nbIndices = NumRefs;
+	Hull.indices = &Rings[0];
+	Hull.bounds = PxBounds3( PxVec3( Figures[5], Figures[6], Figures[7] ), PxVec3( Figures[8], Figures[9], Figures[10] ) );
+	Hull.mass = Figures[11];
+	Hull.inertia = PxMat33( Inertia );
+	Hull.centerOfMass = PxVec3( Centre[0], Centre[1], Centre[2] );
+	PxDefaultMemoryOutputStream Data;
+	if( !GNp.Cooking || !PxCookConvexHull27( *GNp.Cooking, Hull, Data ) )
+	{
+		NP_WARN( "a PhysX 2.7 hull that PhysX 3.4 cannot hold" );
+		return 0;
+	}
+	PxDefaultMemoryInputData Input( Data.getData(), Data.getSize() );
+	PxConvexMesh* Mesh = GNp.Physics->createConvexMesh( Input );
+	if( Mesh )
+	{
+		Tris.assign( TriIndices.begin(), TriIndices.end() );
+	}
+	return Mesh;
+}
+
+NxConvexMesh* NxPhysicsSDK::createConvexMesh( const NxStream& Stream )
+{
+	if( !GNp.Physics )
+	{
+		return 0;
+	}
+	// (the layer's own cooked hull, or one PhysX 2.7.3 cooked)
+	const NxU32 Tag = Stream.readDword();
+	PxConvexMesh* Mesh = 0;
+	std::vector<NxI32> Tris27;
+	if( Tag == NP_COOKED_CONVEX )
+	{
+		Stream.readDword();
+		const NxU32 Size = Stream.readDword();
+		if( !Size )
+		{
+			return 0;
+		}
+		std::vector<PxU8> Data( Size );
+		Stream.readBuffer( &Data[0], Size );
+		PxDefaultMemoryInputData Input( &Data[0], Size );
+		Mesh = GNp.Physics->createConvexMesh(Input);
+	}
+	else if( Tag == NP_COOKED_27 )
+	{
+		Mesh = ReadHull27( Stream, Tris27 );
+	}
 	if( !Mesh )
 	{
 		return 0;
 	}
 	GNp.NumConvexMeshes++;
-	return new NpConvexMesh(Mesh);
+	NpConvexMesh* Result = new NpConvexMesh(Mesh);
+	Result->Tris.swap( Tris27 );
+	return Result;
 }
 
 void NxPhysicsSDK::releaseConvexMesh( NxConvexMesh& Mesh )
@@ -529,24 +727,178 @@ void NxPhysicsSDK::releaseConvexMesh( NxConvexMesh& Mesh )
 	delete M;
 }
 
-NxTriangleMesh* NxPhysicsSDK::createTriangleMesh( const NxStream& Stream )
+/*-----------------------------------------------------------------------------
+	NxQuickLoad (NxQuickLoad.h): its three dwords, the memory sizes its allocator takes, are written as 0 and skipped.
+-----------------------------------------------------------------------------*/
+
+bool NxQuickLoadInit( NxPhysicsSDK* Sdk )
 {
-	std::vector<PxU8> Data;
-	NxU32 Extra = 0;
-	if( !GNp.Physics || !LoadCooked( Stream, NP_COOKED_MESH, Extra, Data ) || Data.empty() )
+	return Sdk != 0;
+}
+
+bool NxCookQLConvexMesh( const NxConvexMeshDesc& Desc, NxStream& Stream )
+{
+	Stream.storeDword(0);
+	Stream.storeDword(0);
+	Stream.storeDword(0);
+	return NxCookConvexMesh( Desc, Stream );
+}
+
+NxConvexMesh* NxCreateQLConvexMesh( NxStream& Stream )
+{
+	Stream.readDword();
+	Stream.readDword();
+	Stream.readDword();
+	return GNpSdk.createConvexMesh( Stream );
+}
+
+void NxReleaseQLConvexMesh( NxConvexMesh& Mesh )
+{
+	GNpSdk.releaseConvexMesh( Mesh );
+}
+
+/**
+ * A triangle mesh as PhysX 2.7.3's cooker wrote it (the stream after its first dword): a "MESH" chunk of version 1,
+ * its flags (1 materials, 2 a face remap, 4 a hardware mesh, 8 and 16 the triangles' indices as bytes or words), the
+ * convex-edge tolerance and the height-field axis and extent, the vertices, the triangles, the materials, the face
+ * remap, the counts of the triangles' convex parts and flat parts and each triangle's part numbers where there are
+ * parts, the collision tree (its size first), the geometric epsilon, a bounding sphere, the bounds, the mass (-1 for
+ * none) with the inertia and centre after it, then each triangle's edge flags (a count first); a hardware mesh's
+ * pages follow. Taken as they are: the vertices, the triangles in their order, the materials and each triangle's
+ * convex edges.
+ */
+static PxTriangleMesh* ReadMesh27( const NxStream& Stream, NxU32& MaxMaterial, bool& bHasMaterials )
+{
+	NxU8 Name[4];
+	Stream.readBuffer( Name, 4 );
+	const NxU32 Version = Stream.readDword();
+	if( memcmp( Name, "MESH", 4 ) != 0 || Version != 1 )
 	{
 		return 0;
 	}
-	PxDefaultMemoryInputData Input( &Data[0], (PxU32)Data.size() );
-	PxTriangleMesh* Mesh = GNp.Physics->createTriangleMesh(Input);
+	const NxU32 Flags = Stream.readDword();
+	Stream.readFloat();
+	Stream.readDword();
+	Stream.readFloat();
+	const NxU32 NumVerts = Stream.readDword(), NumTris = Stream.readDword();
+	if( !NumVerts || NumVerts > 0x1000000 || !NumTris || NumTris > 0x1000000 )
+	{
+		return 0;
+	}
+	std::vector<PxVec3> Verts( NumVerts );
+	Stream.readBuffer( &Verts[0], NumVerts * sizeof(PxVec3) );
+	std::vector<PxU32> Tris( 3 * NumTris );
+	for( NxU32 i=0; i<3*NumTris; i++ )
+	{
+		Tris[i] = ( Flags & 8 ) ? Stream.readByte() : ( Flags & 16 ) ? Stream.readWord() : Stream.readDword();
+		if( Tris[i] >= NumVerts )
+		{
+			return 0;
+		}
+	}
+	std::vector<PxU16> Materials;
+	if( Flags & 1 )
+	{
+		Materials.resize( NumTris );
+		Stream.readBuffer( &Materials[0], NumTris * sizeof(PxU16) );
+	}
+	if( Flags & 2 )
+	{
+		ReadIndices27( Stream, NumTris, 0 );
+	}
+	const NxU32 NumConvex = Stream.readDword(), NumFlat = Stream.readDword();
+	if( NumConvex )
+	{
+		SkipBytes27( Stream, 2 * NumTris );
+	}
+	if( NumFlat )
+	{
+		SkipBytes27( Stream, NumFlat <= 0xff ? NumTris : 2 * NumTris );
+	}
+	const NxU32 TreeSize = Stream.readDword();
+	if( TreeSize > 0x10000000 )
+	{
+		return 0;
+	}
+	SkipBytes27( Stream, TreeSize );
+	NxF32 Figures[12];
+	Stream.readBuffer( Figures, sizeof(Figures) );
+	if( Figures[11] != -1.0f )
+	{
+		SkipBytes27( Stream, 12 * 4 );
+	}
+	if( Stream.readDword() != NumTris )
+	{
+		return 0;
+	}
+	std::vector<PxU8> EdgeFlags( NumTris );
+	Stream.readBuffer( &EdgeFlags[0], NumTris );
+
+	PxTriangleMeshDesc Desc;
+	Desc.points.count = NumVerts;
+	Desc.points.stride = sizeof(PxVec3);
+	Desc.points.data = &Verts[0];
+	Desc.triangles.count = NumTris;
+	Desc.triangles.stride = 3 * sizeof(PxU32);
+	Desc.triangles.data = &Tris[0];
+	MaxMaterial = 0;
+	bHasMaterials = !Materials.empty();
+	if( bHasMaterials )
+	{
+		Desc.materialIndices.stride = sizeof(PxU16);
+		Desc.materialIndices.data = &Materials[0];
+		for( NxU32 i=0; i<NumTris; i++ )
+		{
+			MaxMaterial = Materials[i] > MaxMaterial ? Materials[i] : MaxMaterial;
+		}
+	}
+	PxDefaultMemoryOutputStream Data;
+	if( !GNp.Cooking || !PxCookTriangleMesh27( *GNp.Cooking, Desc, &EdgeFlags[0], Data ) )
+	{
+		NP_WARN( "a PhysX 2.7 triangle mesh that PhysX 3.4 cannot hold" );
+		return 0;
+	}
+	PxDefaultMemoryInputData Input( Data.getData(), Data.getSize() );
+	return GNp.Physics->createTriangleMesh( Input );
+}
+
+NxTriangleMesh* NxPhysicsSDK::createTriangleMesh( const NxStream& Stream )
+{
+	if( !GNp.Physics )
+	{
+		return 0;
+	}
+	// (the layer's own cooked mesh, or one PhysX 2.7.3 cooked)
+	const NxU32 Tag = Stream.readDword();
+	PxTriangleMesh* Mesh = 0;
+	NxU32 MaxMaterial = 0;
+	bool bHasMaterials = false;
+	if( Tag == NP_COOKED_MESH )
+	{
+		const NxU32 Extra = Stream.readDword(), Size = Stream.readDword();
+		if( !Size )
+		{
+			return 0;
+		}
+		std::vector<PxU8> Data( Size );
+		Stream.readBuffer( &Data[0], Size );
+		PxDefaultMemoryInputData Input( &Data[0], Size );
+		Mesh = GNp.Physics->createTriangleMesh(Input);
+		bHasMaterials = (Extra & 0x80000000u) != 0;
+		MaxMaterial = Extra & 0xffff;
+	}
+	else if( Tag == NP_COOKED_27 )
+	{
+		Mesh = ReadMesh27( Stream, MaxMaterial, bHasMaterials );
+	}
 	if( !Mesh )
 	{
 		return 0;
 	}
 	GNp.NumTriangleMeshes++;
 	NpTriangleMesh* Result = new NpTriangleMesh(Mesh);
-	Result->bHasMaterials = (Extra & 0x80000000u) != 0;
-	Result->MaxMaterial = Extra & 0xffff;
+	Result->bHasMaterials = bHasMaterials;
+	Result->MaxMaterial = MaxMaterial;
 	return Result;
 }
 
@@ -601,15 +953,17 @@ void NxPhysicsSDK::releaseHeightField( NxHeightField& HeightField )
 	delete Field;
 }
 
-PxHeightField* NpHeightField::Get( NxU32 HoleMaterial, bool bFlipRows, bool bFlipColumns )
+PxHeightField* NpHeightField::Get( NxU32 HoleMaterial, bool bFlipRows, bool bFlipColumns, PxMaterial* Own )
 {
-	const NxU32 Key = (HoleMaterial & 0x1ff) | (bFlipRows ? 0x1000 : 0) | (bFlipColumns ? 0x2000 : 0);
+	const NxU32 OwnHandle = Own ? PxMaterialHandle27( *Own ) : 0;
+	const NxU32 Key = (HoleMaterial & 0x1ff) | (bFlipRows ? 0x1000 : 0) | (bFlipColumns ? 0x2000 : 0) | (OwnHandle << 16);
 	std::map<NxU32,PxHeightField*>::iterator It = ByHole.find(Key);
 	if( It != ByHole.end() )
 	{
 		return It->second;
 	}
 	std::vector<PxHeightFieldSample> Copy( Samples.size() );
+	bool bHoles = false;
 	for( NxU32 r=0; r<Rows; r++ )
 	{
 		for( NxU32 c=0; c<Columns; c++ )
@@ -631,6 +985,7 @@ PxHeightField* NpHeightField::Get( NxU32 HoleMaterial, bool bFlipRows, bool bFli
 			// a material named 127 that is not the hole material would be read as a hole: it becomes 126
 			if( HoleMaterial < 0x80 )
 			{
+				bHoles = bHoles || (Corner.materialIndex0 & 0x7f) == HoleMaterial || (Corner.materialIndex1 & 0x7f) == HoleMaterial;
 				M0 = (M0 == HoleMaterial) ? (PxU8)PxHeightFieldMaterial::eHOLE : (M0 == 127 ? 126 : M0);
 				M1 = (M1 == HoleMaterial) ? (PxU8)PxHeightFieldMaterial::eHOLE : (M1 == 127 ? 126 : M1);
 			}
@@ -665,8 +1020,21 @@ PxHeightField* NpHeightField::Get( NxU32 HoleMaterial, bool bFlipRows, bool bFli
 	{
 		PxDesc.flags |= PxHeightFieldFlag::eNO_BOUNDARY_EDGES;
 	}
+	// (the capsule's contacts are made in PhysX 2.7's numbering of the samples)
+	if( bFlipRows )
+	{
+		PxDesc.flags |= PxHeightFieldFlag::eMIRRORED_ROWS_27;
+	}
+	if( bFlipColumns )
+	{
+		PxDesc.flags |= PxHeightFieldFlag::eMIRRORED_COLUMNS_27;
+	}
 	PxHeightField* Field = GNp.Cooking ? GNp.Cooking->createHeightField( PxDesc, GNp.Physics->getPhysicsInsertionCallback() ) : 0;
 	ByHole[Key] = Field;
+	if( Field )
+	{
+		PxSetHeightField27( Field, bHoles, OwnHandle );
+	}
 	return Field;
 }
 
@@ -696,7 +1064,8 @@ void NxCompatSetReferenceCount( NxTriangleMesh* Mesh, NxU32 Count )	{ Np(Mesh)->
 void NxCompatSetReferenceCount( NxConvexMesh* Mesh, NxU32 Count )		{ Np(Mesh)->RefCount = Count; }
 
 /*-----------------------------------------------------------------------------
-	A convex mesh read back: its vertices, and its faces as fans of triangles.
+	A convex mesh read back: its vertices, and its faces as triangles: PhysX 2.7's own for a hull read from its cooked
+	data (each polygon a fan from its first vertex, where the cooker did not turn one over), else each polygon a fan.
 -----------------------------------------------------------------------------*/
 
 void NpConvexMesh::MakeArrays()
@@ -711,6 +1080,10 @@ void NpConvexMesh::MakeArrays()
 	for( size_t i=0; i<Verts.size(); i++ )
 	{
 		Verts[i] = P2N( PxVerts[i] );
+	}
+	if( !Tris.empty() )
+	{
+		return;
 	}
 	const PxU8* Indices = Px->getIndexBuffer();
 	for( PxU32 p=0; p<Px->getNbPolygons(); p++ )

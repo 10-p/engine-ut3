@@ -2047,7 +2047,6 @@ first did not reach); 36 MB in 1,060 files for that view. A precache cannot do t
 engine, and the encoder is the engine's; what the map carries is small and encoded where it is uploaded. In a
 page it is off: the file layer would keep the files in memory, and a store of its own for them is still to come.
 
-
 ## Hand-filtered shadows on OpenGL, looked at again
 
 The record said that without the hardware filter (`-NOHWPCF`: the engine's branching filter, the depth written to
@@ -2293,7 +2292,6 @@ DM-Deck's lighting build now spends 24 s of its 36 encoding light-maps. The buil
 After a build the editor checks the map and updated its progress window once an actor, each update with
 `wxSafeYield`, which on GTK disables and enables every window and repaints them: minutes on DM-Deck on the private X
 server, where the views draw with software OpenGL. The window is now brought up to date at most ten times a second.
-
 
 ## One cook for every build's game folder
 
@@ -2851,7 +2849,6 @@ The demo's folder (changelist 198460, 11 Oct 2007; packages 511 / engine 3464) w
   (`GetPackageLinker` warns and returns none in the game), and so took effect only once it looked for the file first.
 - **Characters:** the engine's script then asked the asynchronous loader for character packages the demo has not,
   which stops the game; a family with no file now gives the default character.
-
 
 ## Android: the emulator, its gaps, and a 64-bit overrun it found
 
@@ -3792,3 +3789,3384 @@ matters. Held 15 ms, 512 to 532 were queued: first in, first out, Instant Action
 by priority they went first, and the scene's own textures (up to 1,160 requests queued in all, 652 the other way) were
 asked for 8 s sooner and waited longer (at most 18.7 s against 11 s), while the queue emptied at the same moment: the
 same work in another order, no request left behind. A returning visit stayed 40 s after the press to watch it empty.
+
+## A joint's rows, their order, and the order of the joints
+
+The jointed stacks (physcall `stack.jointed.*`: a light foot on the ground under a heavy ball on a ball joint, 1 to
+50) had come apart after the joint's error was made 2.7.3's 0.7 (1.2 to 3.6 and 0.6 to 3.05 times past the
+tolerance), and the ragdoll still lay otherwise. Probes that vary one thing, each run on the 2.7.3 library and over
+the layer (`tools/dev/physcall/probes/joint-rows.cpp`, `joint-order.cpp`):
+- The stack taken apart: with a ball for a foot (one contact) the two libraries agree to the last digit; with the
+  ground released after the first step (the joint alone, the foot moved off its anchor and turned) they part in
+  the next step. So the joint.
+- A light box and a heavy one on a joint, the box moved off the anchor and both turned, one solver iteration: a
+  locked point is three rows, the first along the step from the first anchor to the second (it takes back 0.7 of
+  that step), the other two square to it, the plane space of its direction; under a step whose square is within
+  the float epsilon (1.19e-7: the switch lies between 1.19e-7 and 1.195e-7) the first body's frame's axes. Each
+  body turns about its own anchor. A joint's angular rows come first, its locks and then its limits, its linear
+  ones last. The rows are solved as they are: PhysX 3.4 makes its hard rows independent of each other first, so a
+  body moved off two locked axes at once came to rest, where on 2.7.3 a third of the error goes in the step and
+  the bodies keep closing. A model of these rows reproduces the probe's variants (`gen`, `zdir`, `eps*`, `sweep*`,
+  `angonly.*`, `lim.*`, `gen.free.*`) to a few millionths in a step; the layer now equals the library on all of
+  them to 1e-5 over four steps, but for a joint with all six axes locked.
+- A chain of four bodies on three point joints, the bodies and the joints made in every order: the library takes
+  the bodies in the order they were made and, for each, its joints the newest first, solving a joint where it is
+  first met (all 21 orders tried agree with that to 1e-6; not a traversal from the first body). PhysX 3.4 sorted
+  the joints newest first and partitioned them by the first partition both bodies leave free, which reorders a
+  chain: the layer's PhysX 3.4 sorts them in 2.7.3's order and gives each joint the partition after every one its
+  bodies used.
+- The layer's own rows (drives, soft limits): their pass after the step is made with each row as it was before
+  the bodies moved, as the library makes it (`upright.wide.inertia`, a body of very uneven inertia on the
+  stay-upright joint, was 2 parts in 1,000 off from the second step).
+
+- A hard linear limit (PhysX 3.4's own row) turns the first body about its own anchor too: a body limited along one
+  axis, the others free, turned about the far anchor instead of moving back (`linlimit.hard.x`, 317 times what is
+  allowed, now equal).
+
+physcall against the retail game's 2.7.3 (Windows), before and after: 759 of 2,388 cases differed, 747 of 2,427 now
+(the 39 new `jointrow` and `jointorder` cases all equal), none newly differing. Newly equal: `lock.cone.beyond`, `.cone.mixed.pair`,
+`.elbow.beyond`, `.elbow.beyond.pair`, `.elbow.mixed`, `.elbow.mixed.pair`, `.elbow.swing1`, `.elbow.swing1.60`,
+`.fixed.mixed.110`, `.fixed.swing` (a body taken back from beyond a limit now keeps 2.7.3's speed and turns on
+through it), `upright.wide.inertia`. `stack.jointed.ten` 3.60 to 0.106 (77 to 2 times what is allowed),
+`stack.jointed.fifty` 3.05 to 0.55 (65 to 21); the heavy ball lands on the library's step. What they keep is the
+foot's four corners on the ground: at one iteration the box alone, turning, parts by 8e-5 a second in the step
+after the first, which the toppling stack carries on (the contacts' solver). `tow.wall.inside` falls asleep 40
+steps earlier than before and 2.7.3 (its sideways swing along the box was 0.012 off before and is the same).
+
+The ragdoll as physcall makes it (`ragdoll.float`: no ground) now agrees with 2.7.3 to 0.003 over 60 steps with
+the pairs of its bodies kept from colliding; with them its cloth chain parts in the first step
+(`b_reaper_cloth_front_01`, a box of 0.004, against the left thigh's capsule: before either library reports a
+contact between the two; in the second step both report the same two points, in the other order). In the game (`ragdoll.txt`
+against the cached reference) the first frame already lies 6 units off at the ankles and legs, before and after,
+from the feet on the height field (D1); with PhysX 3.4's legacy height fields (an experiment, not kept) the first
+frame is 2.4 units off at the same cloth body. So what keeps the ragdoll apart from the reference is the contacts:
+the height field under the feet, and the self-collision of the cloth chain and the limbs. The props of
+DM-CarbonFire (`carbonfire.txt`: a KAsset each on a ball-and-socket joint, swung by the level's force and sliding
+on the floor) now stay within 0.1 unit of the reference until 6.9, 9.6 and 14.2 s (1.5, 4.6 and 7.6 before), within
+1 unit until 21.4, 14.8 and 31.9 s (3.1, 6.1, 10.1); two still part at 57 and 60 s (757 and 691 units at the most,
+787 and 702 before).
+
+The certificate's courses, ragdoll and world, on b9a65ccf and on these laws, both against the cached reference
+records: the same nine courses fail on both (their references are stale), the ragdoll fails on both (hips 24.4
+and 27.0, any body 72.9 and 82.5); the world passes on b9a65ccf and not here: a gib of the rocket death bounces to
+1,147 units where its bound is 943 (365 before) and the Goliath's turret rolls to 229 where its bound is 211 (205
+before), the Manta onto the platforms to 326.8 for its 322.8 (322.7). Each of these leaves the reference at the same
+frame before and after (the gibs and the turret where they are thrown, 18 units off on both; the Manta at 2.1 s):
+what differs comes after the run has already parted from 2.7.3. Carbonfire's props, the deaths' ragdolls (hips 48.4
+for 47.7, any body 113.4 for 112.4) and the other gibs (173, 48 and 99 units for 199, 148 and 151) move by as much
+either way.
+
+Not followed: a joint with all six axes locked (its rows are neither PhysX 3.4's nor the ones above) and a linear
+limit with a spring whose anchor is off a spinning body's centre (1.6e-4 in the first step). The order of the
+joints is by when their bodies and they were made, counted as made: PhysX 3.4's node and constraint numbers are
+places it hands out again, the last released first, so they followed what the scene released before.
+
+## Islands: what a body far away did to a ragdoll
+
+A branch that changed only wheels moved the certificate's ragdoll (any body 72.9 to 50.4 units from the
+reference), the Goliath's turret (205 to 114) and the gibs, in scenes where no wheel touches them; the joints'
+laws moved the same numbers. The game's random stream was not it: its state, written every frame, was the same on
+both builds over the whole debris run. PhysX 3.4 was: it solves islands together, up to 128 bodies to a batch,
+their joints and contacts sharing its partitions and its four-wide rows, and takes an island's bodies in the order
+its island manager gathered them, which follows what the scene made and did before.
+
+On the 2.7.3 library a chain of jointed boxes tumbling onto the ground moves to the last bit the same alone, with a
+box falling far away and with a stack resting far away (`probes/islands.cpp`); over the layer the stack moved the
+chain. In the game a Scorpion made 20,000 units above the map, falling alone, moved the player's ragdoll by 16
+units at its second fall. With each island solved by itself (`solverBatchSize` 1) the chain no longer moves; the
+ragdoll still did, by 9 units, until the island's bodies were also taken in the order they were made; then both are
+the same to the last digit. physcall is the same but for the six `ride` cases (a body carried on another: nearer
+2.7.3) and 69 ragdoll cases, which the order of the bodies moves after they first part from 2.7.3 at their
+contacts, 36 nearer and 33 further: in what order 2.7.3 solves an island's contacts is not measured.
+
+## A wheel's rows against PhysX 2.7.3 again: where they act, the tire's load, its last pass, the step after
+
+The owner asked that the physics gaps be closed rather than recorded. Probes that each vary one thing
+(`tools/dev/physcall/probes`, each built against the 2.7.3 library and, where it says so, over the layer too) gave
+these laws; each is in the layer now.
+
+- Where the ray meets another body than the one the wheel's rows belong to (the owner, "A wheel and the body under
+  it" above), 2.7.3 pushes the owner at the point and along the normal the ray found, taken in the frame of what it
+  met and put in the owner's frame: the pair keeps its contact in its second actor's frame. `probes/wheel-switch`
+  (a wheel crossing from one free box A onto another B while A's pair still holds, A and B kept apart): in the step
+  the wheel first stands on B, A was turned the other way on 2.7.3 than the push would turn it where the ray met B
+  (its spin from 0.1767 to 0.1275, the layer to 0.2061), and the wheel's body rose at 0.6714 against the layer's
+  0.4209. With the law 0.6637, A's spin 0.1266. The steps "with no rows" of that probe are the layer's too: the
+  spring has nothing left to push against while A sinks away.
+- A tire's load is the suspension's force times the cosine of the ground's normal to the wheel's axis
+  (`probes/wheel-slope`: a wheel held over a slope turned by 0.3, 0.6 and 1.0 about either axis, a flat tire
+  function so that its value is the same at any slip: what the tire reports is value x load x step times 0.9553,
+  0.8253, 0.5403, the cosines, to four digits; it gives that much less too). On a ball's side the normal leans far
+  (`wheelrow.*.ball.*.roll`: 0.3115 where the normal's cosine to the turned body's axis is 0.311). The force the
+  wheel reports is the whole of it.
+- The tire's rows have as many passes as the body's iterations before the positions move, each asking back its
+  share of the patch's offset, and one pass after, which does not; the patch's offset grows by the velocity the
+  positions move with. The layer had all its passes before the positions moved, the first without the share, and
+  one more pass tried as a holding tire for the offset after a slide. `probes/wheel-land` (a body on one wheel
+  coming down sideways at 0.3 and at 1 onto a box; a flat tire function): the tire held in the step after its
+  first load and pulled the body back past nothing, to -0.0696 and -0.2320 on 2.7.3, the layer to +0.0628 and
+  +0.2092 (-0.0951 and -0.3169 with the place of the patch set where the wheel first touched, below): the
+  share of the overshoot is 0.838, and the passes' own decay, 0.839 a pass, is that order.
+  physcall `wheelrow.over.box.*`: the light box under the wheel was moved by the whole step's tire before; on
+  2.7.3 nine tenths of its speed moves it in the step.
+- A tire's patch has its place from the wheel's first step on the ground, the step without a load and so without a
+  tire; the layer gave it its place in the step after. With it the body come down sideways is pulled back to
+  -0.06961 and -0.23202 (2.7.3: -0.06959, -0.23197), and a wheel run onto a ball's side at 15 (physcall
+  `wheelrow.*.ball.*.roll`) has its tire let go in its first step with a load, as there.
+- The patch's offset lies in the ground's plane and is not also taken off along the wheel's axis: where the ground
+  leans against the wheel (a ball's side, a body tilted on soft springs) the layer shrank the offset and held a
+  tire that slides on 2.7.3 (physcall `hover.rest.push.hard.speed` 0.226 to 0.047 apart, `hover.land.heavy.wheel2`
+  3.09 to 1.00; 671 differing cases to 668 against the Linux library).
+- The step after a wheel's ray last met something, the ray meeting nothing, 2.7.3 makes the wheel's rows once more
+  from that contact as it was: the point and the normal where they were on the wheel's body (moved and turned with
+  it), the spring's error, the tire's load, values and rim speed; `getContact` reports nothing. A wheel run off a
+  ball's side at 15 (`probes/wheel-ball` in the physcall case `wheelrow`): the body rose by 0.3056 more in that step
+  on 2.7.3 and not at all on the layer; a wheel come down onto a box and run off its edge at once, a spring pushed in
+  by 0.2: 0.1316 more on 2.7.3, 0.1313 with the rule (the same error, a pass more). Kept for that step, the tire's
+  rim speed: a board driven off a car's roof is not pushed on by its motor in it (`ride.equal`, `.dominated` 0.08 and
+  0.07 apart to 0.009; with the rim taken from the ground they parted by 0.84). physcall against the Linux library:
+  668 of 2,388 cases differ before, 628 after; `steep.slope30.come`, `tire.big.motor.strong` and the wheels run over a
+  ball equal now. `hover.land.heavy` (a heavy hover body rolling over onto its side) parts more after its hull
+  strikes the ground in the 21st step (0.25 to 0.49 a second in its turn), where the bodies' poses are still equal to
+  four digits: the strike is PhysX 3.4's contact.
+- In that step the other body takes its side of the contact where it was on that body, moved and turned with it, as
+  the wheel's body takes its own (the pair's contact is kept in each actor's frame): a wheel run off a free ball
+  pushes the ball at the point of the ball it last stood on. `wheelrow` 70 differing cases to 54, `ride.equal.light`
+  0.34 to 0.22; 628 differing cases to 612 against the Linux library.
+- The patch's place is a point of what the wheel stands on, moved and turned with it, and its offset is where the
+  ray meets now less that point, in the ground's plane; the layer added up the patch's velocity in the ground's
+  plane instead. On a ball's side the ray's point leaps a quarter of a unit in a step while the material under the
+  wheel moves little, and 2.7.3 lets the tire go (`wheelrow.*.ball.*.roll.mid` against a free ball, 30 cases, equal
+  now). A contact made once more keeps the offset and whether the tire let go in the step before. physcall against
+  the Linux library: 612 of 2,388 cases differ before, 565 after: `pair.heavy.hover` 1.25 to 0.32 (0.34 before the
+  rows took their owner), the hover body landing sideways (`hover.land.side`, `.side.slow`), pushed at rest
+  (`hover.rest.push`, `.push.hard`) and the tires dropped sideways and on slopes (`tire.drop.sideways`,
+  `tire.slope.drop.weak`) equal.
+- With the tires' pass after the positions move, a body on four driven soft tires and its belly crept forward
+  (physcall `skid.belly.soft.rough`: 1.88 a second at the 40th step, 2.7.3 0.005): the tires' last pass drove it
+  and nothing held it, PhysX 3.4 having solved the belly's contact in its step. Every row of 2.7.3's solver has its
+  pass after the positions move, the contacts' friction too: the hull's rubbing rows now have theirs after the
+  tires' (0.70; the held force of the clamped cases 28.8 to 10.8 apart, 29.4 to 14.8). The belly case is not equal:
+  its wheel's report and the belly's held force are 456 and 468 times what is allowed where the record allows 427
+  (`physics-recorded.txt`, B8), and a car's skid without belly on few iterations (`skid.clamped.rough.few.pair`)
+  parts by 1.56 where it was equal.
+- The passes after the positions move (the spring's, the stop's, the tire's, the hull's rubbing) push along the rows
+  as they stood before the step: their directions and the bodies' responses are those the passes before used, not
+  turned with the bodies in the step. A light box pushed by a tire aside of its middle spins about z at -0.7522 after
+  the step where 2.7.3 gives -0.7516 (it was -0.7301 with the response of the box as it stands after the step).
+  physcall against the Windows library: 562 differing cases to 532; `wheelrow` 30 to 8, `hover.land.gently.wheel0`
+  102 times what is allowed to equal. Two cases part a little more than before it and less than on `b9a65ccf`:
+  `hover.land.side.slow.turn` (0.1 to 5.7 times, 15.6 on `b9a65ccf`), `pair.heavy.car` (62 to 68 times, 78).
+- Where the courses first part from the reference, the same frame and size on `b9a65ccf` and on the laws:
+  - The Hellbender and the Stealthbender, made 220 units up, land at frame 103 at -445 units a second: the reference
+    ends the frame 9.4 units lower at +61, the layer at +128 to +135. The wheels' rays are 1.74 to 1.96 long there
+    (radius 0.76: no stop); the springs alone change the speed by about 2.4 m/s a frame (`probes/wheel-drop`, equal on
+    both libraries on a plane and a flat height field, a box hull struck too), the frame changes it by 10: the hull
+    strikes the terrain, and 2.7.3 lets it in deeper (B4, the contacts' part).
+  - The Manta and the Nightshade made over a factory lose their wheels' contact in frame 57; in that frame 2.7.3
+    pushes the body up by 31 and 8 units a second more than the layer (gravity alone on the layer's Nightshade).
+  - The Fury on the plain: the game's own impulses on it (the jostle, `I` lines) differ from the first one recorded
+    (frame 86): the random stream, not the physics.
+- A body on four soft tires resting on its belly without a motor (`probes/wheel-belly`, physcall's skid made step by
+  step): 2.7.3 does not move; on the layer the velocity after each step is 0.00042 a second backwards of what the
+  positions moved with, the same with every pass of the layer's after the step switched off: PhysX 3.4's own step.
+- A contact made once more keeps the suspension it had: its travel and its spring, not what they were set to since.
+  `probes/wheel-lift` (a hover body settled on three wheels, their travel cut so that the rays no longer reach the
+  ground): in the step of the cut 2.7.3 holds the body as before (speed 0.00001) and reports no contact, and it falls
+  from the next step; the layer took the new travel into the spring's error and let it fall at once (−0.378). The
+  Manta and the Nightshade lose their wheels' contact this way when the game sets their travel on waking over the
+  factory (frame 57 of `manta.txt`, `nightshade.txt`). No physcall case changes.
+
+## A wheel's rows in PhysX 3.4's solver, with the contacts
+
+The wheels' rows were passes of the layer's own before PhysX 3.4's step and one after it, with the hull's contacts
+of the step before as rows that held and rubbed but gave nothing; PhysX 3.4 then solved the contacts with the
+wheels' impulses fixed. On 2.7.3 they are rows of one solver (`probes/wheel-contact`: a box lying on the ground with
+a wheel at its middle, spring 500 and damper 200, the damper's row seeing what the contacts do in the same
+iterations): the wheel carries 191.141, 325.785, 567.440 and 1040.744 at 1, 2, 4 and 8 iterations; the layer had
+193.2, 327.4, 562.2 and 1030.3, 1340 at 8 without the hull's rows, 961 with the contacts before the wheel in each
+pass. With a spring and no damper both were equal at every count, and a stop at the contacts' resting height takes
+the whole weight on both, at every count. Now each body's wheels are a constraint of PhysX 3.4's
+(`NpWheelRows`, `PxConstraintFlag::eROW_FORCES` in `Thirdparty/PhysX34`): its rows are solved in PhysX 3.4's
+position iterations with the contacts, before them, and once more in its velocity iteration, which is the pass after
+the positions move that the layer made itself (the rows' directions and arms as before the step). The wheel and the
+box give 191.140, 325.784, 567.440 and 1040.744, and the box rests where 2.7.3's does, 0.200141 high and moving at
+-0.006714 a second after each step.
+
+What the solver's rows are, read on 2.7.3:
+- A stop takes 0.7 of what is left to its resting point in every step, the steps after the one it met too
+  (`probes/wheel-stop`: a body on one wheel let down onto its stop comes to rest by 0.3 of the gap a step; the layer
+  had 0.3 in the steps after the first, read from `wheel.bottom`, where the body was coming down slower than the
+  stop allows and the stop did nothing).
+- The springs come after the stops: a body down on its stop rests h^2 x spring x error / mass above the stop's point,
+  the last spring push after the stop (5.21e-5 at spring 50, error 0.75, mass 200; twice at twice the spring, the
+  error or half the mass; the same with any damper and any number of iterations).
+- The stops are solved newest first: the one that met its stop in the latest step first, of two met in one step the
+  wheel made last (`probes/wheel-share`, physcall's heavy body on six stops let down from 0.2, 0.5, 0.9 and 1.5 above
+  them: 2.7.3 shares the weight 634.5/664.8/902.3/840.7/634.0/665.4, 645.7/827.1/753.0/643.2/772.2/700.6,
+  694.8/691.4/712.2/857.0/763.8/622.4 and 678.1/562.2/903.7/957.3/589.0/651.3; the layer now gives each within 0.1,
+  where it gave the first for all four). The pass after the positions move takes them in the same order
+  (`probes/wheel-perch`, physcall `perch.high.soft`: in the step a rear wheel meets its stop 2.7.3 leaves that wheel
+  coming down at 0.74 a second; taken in the order the wheels were made, the layer stopped it).
+
+physcall against the Windows library: 532 of 2,388 cases differed, 467 now. By group, lines that differ before and
+after: `skid` 59 to 36, `ledge` 17 to 0, `heavy` 13 to 7, `wheelon` 11 to 9 (every one nearer: `dominating` 11.1 to
+0.93), `hover` 10 to 3, `pair` 9 to 7 (`hover.car` 25.2 to 1.79, `heavy.car` 1.57 to 0.22), `perch` 10 to 6, `steep`
+4 to 3, `ride` 3 to 2, `sleep` 4 to 3, `wheel` 2 to 1; 70 lines became equal. The belly on soft tires no longer creeps
+(`skid.belly.soft.rough` 457 and 468 times what is allowed to 41 and 24), six stops share the heavy body's weight
+as on 2.7.3 (`heavy.small.loads` 20,620 times to 2), and `ledge` and `sleep.wheels.bottomed` are equal. Seventeen
+lines part more than before: a standing car's tire reports on twisted ground (`rock.upright.*`, 29 to 31 up to 119
+to 123 times), the skid's rest on rough ground (`skid.*.rough.rest`, `.pair`: equal to 2 to 4 times; the share of a
+pair of front wheels when the skid rubs), `skid.soft.rough.few` (11 to 18), `pair.car.debris` (the blow of the car on
+the wreck is equal now, 0.677 apart before, and what follows parts by 1.86), `bump.board.equal` (7 to 12) and
+`steep.slope84.high.body` (equal to 2). A wheel's rows are no joint where a body's interactions are counted for sleep
+(with them counted a parked body slept 14 steps early).
+
+## A wheel switched off keeps its rows for a step
+
+The Manta and the Nightshade made over a factory lose their wheels' contact in frame 57, where 2.7.3 pushed the
+Manta up by 23 units a second and the layer gave it gravity alone. What the game does there is switch the hover
+wheels' collision off (`NX_SF_DISABLE_COLLISION`, the flags a trace of the layer's wheels shows from that frame;
+their travel stays 2.9), not set their travel. On 2.7.3 (`probes/wheel-disable`: the hover body of `wheel-lift`
+settled on three wheels, their collision switched off at one step) the body is held in the step of the switch, as by
+a wheel whose ray meets nothing, reports no contact, and falls from the next step (speed 0.00001, then -0.381); the
+layer let it fall at once. A wheel switched off now makes its rows once more from what it stood on in the step
+before, as a wheel whose ray meets nothing does. The Manta's frames 57 to 70 are the reference's to the hundredth of
+a unit (28.48 units up at frame 70 on both, 20.25 before), the Nightshade's 57 to 60 too. No physcall case changes.
+
+## Friction rows as PhysX 2.7's: all of the slip, the second direction first, anchors by the patch's shape
+
+The closing round, contacts part: every physcall case against the Windows 2.7.3 library on `b9a65ccf`, 759 of 2,388
+differ.
+
+- A capsule made sunk into a plane, with friction (`probes/depen-point`: depths 0.03 to 0.4, friction 0 and 0.5,
+  1 to 16 iterations): without friction the two libraries are equal to five digits; with it, 2.7.3's capsule comes
+  out of the first step with its points on the plane held still (its speed along its length is exactly its spin
+  times its height over the plane), the layer's slips a little. PhysX 3.4 gives a friction row 0.8 of the response
+  that would stop the slip (`DyContactPrep`); with the whole of it the first step is equal at every depth and
+  iteration count.
+- A box sliding on its face (`probes/rub-mu`: 0.3 to 1.0 friction, 1 to 8 iterations, fresh or after resting,
+  every direction, every size, turned): with the whole slip and the row along the normal's cross with the first
+  direction solved before the one along it, a box longer along its way than across follows 2.7.3 to four or five
+  digits for twelve steps, its sideways drift and turn included (it drifted the other way and turned at a sixth of
+  the rate). A box longer across than along needed the other diagonal of corners as its two anchors: brute force
+  over the six pairs, then a grid of sizes and turns, gives the rule. The second anchor is the next point at least
+  as far from the first as the patch is across (half its squared diagonal, measured on the body, not in the world:
+  a turned box keeps its pair); PhysX 3.4's own rule then goes on as before. For a square 2.7.3's choice changes
+  with a degree of turn (its rounding); the layer takes it as longer along z, which the unturned squares of
+  physcall have.
+- Two feet on one body (`probes/rub-feet`): each foot is a box longer across than along, and with the rule both
+  feet's drift and turn come within a few ten-thousandths of 2.7.3's.
+- On a height field each point is a patch of its own (the layer's earlier law), and 2.7.3 rubs otherwise there
+  again (a box sliding at 30 degrees to the rows is slowed four times as much along one axis as along the other,
+  where PhysX 3.4's two rows each go to their limit). The whole slip and the order made the terrain cases worse
+  (`rubtip.terrain.hull.tipped.rough` 101 to 120, past its recorded bound), so the field's rows stay PhysX 3.4's.
+
+physcall against 2.7.3 with the law: 732 of 2,388 differ (759); 43 cases became equal, 164 came nearer, 85 went
+further. Equal now: `rubpoint` whole (its recorded line struck), `rublaw` 28 differing to 9 (worst 85 to 29), `rub`
+26 to 14 (87 to 12), `strike` 7 to 5 (73 to 8), `report` worst 146 to 73, the depen boxes of 0.06 and 0.1 (13 to
+0 or 3), the capsules of 0.2 and 0.4 (28 and 102 to 13 or 20). Further: the capsules of 0.06 (just over the allowance
+where they were just within it: their first step is now equal, their second as far off as before), `kick` (a light box landing on its edge at a
+wall comes to rest 0.003 further from it, and the kick follows; the light boxes 58 to 147, the worst 433 to 382:
+the landing's first step differs with friction only, frictionless it is equal; not found), the jointed and terrain ragdoll calls
+(a few times the allowance either way), `skid.belly.soft.rough` (418 to 425).
+
+## Contacts made anew every step
+
+PhysX 3.4 keeps a pair's contacts from one step to the next while the two shapes have moved little relative to each
+other, and hands the solver the kept points moved along, at the depths they had. PhysX 2.7 makes them anew:
+`probes/slide-points` (a box sliding and turning on a plane, every point its report gives, in the box's frame) has
+2.7.3's corners at the box's corners and its depths step by step; the layer's were 0.004 off the corners in the
+first step and their depths those of the step before. With the cache off (`PxSceneFlag::eDISABLE_CONTACT_CACHE`,
+`NxCompatScene.cpp`) every point and depth equals the library's.
+
+physcall against 2.7.3: 731 of 2,388 differ (732). Nearer: `stack.set.ten` equal, `stack.jointed.ten` 77 to 21 times
+the allowance, `stack.terrain.jointed` 221 to 144, `report.stack.first` 73 to 10, the hard kicks of the disc 382
+to 354. Further: `report.wall` (a cube sliding into a turned wall leaves it at step 37 where 2.7.3 stays, 0 to 100),
+`tow.wall.inside` (the board pressed along a box by the cable stops swaying and sleeps on 2.7.3 at step 215, the
+layer's sways on: 8 to 24), `kick.disc.e0.hard` (258 to 323), `ragdoll.pushed.mesh` (the ragdoll at rest on a
+mesh falls asleep at step 195, 2.7.3's goes on stirring by a ten-thousandth and never sleeps; with the cache's
+rounding the layer's stirred too).
+
+## A shape sunk into a height field: held while any of it reaches the surface
+
+The ragdoll's feet (boxes of 0.05 mass) start 0.14 into the terrain in the game's pose. On 2.7.3 they are pushed out
+at once and stand on the ground; on the layer they fell through it (physcall `ragdoll.fall`: the left ankle 0.127 high
+after five steps on 2.7.3, -0.058 on the layer). The pair's contacts, step by step (a probe with the ragdoll and a
+contact report on the foot): 2.7.3 reports the foot's four lower corners at 0.141 deep; PhysX 3.4's height field
+contacts report nothing, its generator taking the field as triangles seen from above and a shape whose middle is
+under them as behind them.
+
+`probes/depen-point` with a field under a box, a capsule and a ball made sunk by 0.03 to 0.4: 2.7.3 pushes each out
+while its top is at or above the surface (the box of 0.2 height at a depth of 0.2, not at 0.205; the ball the same),
+the middle under the surface or not; one wholly under it is left there (and physcall `reach`: a box or ball driven
+through in one step passes on). PhysX 3.4's older height field contacts (`PxRegisterLegacyHeightFields`, of the line
+of PhysX 2's) hold such a shape; taken for every pair they changed the cars on terrain (`physics-closing.md`, D1). So
+they are taken for one pair in one step only where the unified contacts found nothing, the shape's middle is under
+the surface and its top at or above it (`PxcContact`, `Gu::sunkReachingHeightfieldSurface`): a car's hull on the
+ground never meets that.
+
+physcall against 2.7.3: 730 of 2,388 differ (731). `depen.ball.0.2.field` equal, `depen.box.0.2.field` 763 to 127
+times the allowance, the capsules pushed out with the library's speed (the spin then mirrored: the next law); the
+ragdoll on terrain stands on its feet (`ragdoll.fall.LeftAnkle` 93 to 51, `.RightAnkle` 111 to 40, `ragdoll.pushed`
+ankles 125 and 98 to 50 and 34; the ragdoll calls as a whole 11 nearer, 10 further, the falls after the first steps
+being the joints').
+
+The capsules pushed out of the field then spun the other way round (+4.41 where 2.7.3 has -4.41), and a capsule
+half sunk into the field already did with the unified contacts (`depen.capsule.back.0.1.field`, 1,469 times the
+allowance): on a field 2.7.3 solves a capsule's points as on a plane, from the end its axis points to, on the
+ground. With the plane's order and points for the field too: `depen.capsule.*.0.2.field` 4,408 to 83,
+`depen.capsule.back.0.1.field` 1,469 to 11.
+
+## The contacts part: what was measured and not made
+
+- `ride.over`, `wheelon.dominating` (`probes/squeeze`, and `ride.over` printed every step with every column): the
+  case prints the car's speed along z alone, and that is 2.5 on 2.7.3 and 20.7 on the layer; the whole speed is
+  32 on both (2.7.3 32.2 along x, 2.5 along z; the layer 25.6, 20.7 and 6.3 up), the deck having gone through the
+  car in both. Where they part is step 9, before the deck touches the car: the rider's wheels reach their stops on
+  the car's roof and the stops push the car (2.7.3 0.34 along x, 0.13 up and a spin of 0.24, 0.02, 0.20; the
+  layer 0.19 along x and no spin), the wheels' part. `wheelon.dominating` parts the same way: the layer's rider
+  stands on its wheel's stop on the ground under the slab, 2.7.3's goes through to the ground and its deck throws
+  the slab off at 11.3.
+- A body pressed between the ground and something it cannot move (`probes/squeeze`: a ball or box on the ground,
+  a kinematic or dominating ball or box driven into it from above): on 2.7.3 the contact with a static actor is
+  solved after every other (the body stays on the ground, the pusher passes into it), and of two contacts with
+  movers the one with the actor made later; PhysX 3.4 solves contacts with movers first and then those with static
+  and kinematic actors alike, in the order the pairs were found, so a kinematic pusher wins there. Equal for a
+  dominating free body. Not made: kinematic bodies pressing a body into static ground are rare in the game.
+- The capsule pushed out of the ground, in its second step (`depen.capsule.*`, 4 to 29 times the allowance): 2.7.3
+  rubs while the capsule leaves the ground, its normal impulse over the step none, as far as a fixed limit
+  (with friction 1 or more the points held still, with 0.5 a share); PhysX 3.4's velocity pass takes the friction
+  back with the normal impulse. Not found which impulse 2.7.3 limits it by.
+- A box past its own height in a plane (`depen.box.0.2`, `0.4`): 2.7.3 reports six points (the four below and the
+  two upper corners of the side at -x, in the order x, y, z), PhysX 3.4 eight; from a depth of 0.2 2.7.3's box
+  turns the other way round about its length, and from 0.24 it leaves faster (2.72 against 2.37 at 0.25). Not
+  found.
+- A box on a triangle mesh (`contacts.box.mesh`): 2.7.3 makes, for each triangle under it, the box's corners over
+  that triangle (six for a box over two); PhysX 3.4 two. Not made: a generator of the layer's own.
+- A box landing on an edge while it turns (`probes/land-rub`, the landing of `kick`): equal without friction and
+  without the turn; with both the first step of the landing parts (the speed down 0.753 against 0.728), whatever
+  the friction (the points stick).
+- Bodies of the game meeting (`pair.*`): the blow between two vehicles on wheels already parts in its first step
+  (`pair.car.car`: the first car keeps 0.99 a second on 2.7.3, 1.30 on the layer). `probes/pair-nowheels`, the same
+  bodies with their wheels taken off: the Manta into the parked car and the two cars head on are equal to four
+  digits through the blow and after; with the wheels on, the Manta keeps 15.02 on 2.7.3 and 15.30 on the layer in
+  the step after the blow. The part beyond PhysX 3.4's contacts there is the wheels' and the hull's rows.
+
+## A height field touches only where it overlaps
+
+physcall `reach.terrain.box.out2` (9,524 times the allowance, recorded under B4): a light box 0.002 above the field,
+driven into it in one step, goes through on 2.7.3; the layer caught it in that step. PhysX 3.4's height field contacts
+are made up to the contact offset (0.001 a shape here), so the box had a contact 0.002 away; 2.7.3's field makes none
+until the shapes overlap. On a plane the two agree (`reach.plane.*`). The layer leaves out the contacts of a pair with a
+field that are further apart than a ten-thousandth (`NpFieldOverlapOnly`, `NxCompatScene.cpp`). physcall against 2.7.3:
+`reach.terrain.box.out2` equal, 729 cases differ; nothing else moves but the ragdoll's single calls, by their chance
+(the sum of their sizes 3,444 times the allowance before, 3,524 after; on the page's build 2,965 and 2,952).
+`reach.terrain.box.out0` (the box exactly on the field) stays apart: 2.7.3 lets it in in the first step and pushes it
+out in the second, wholly under the surface; not found.
+
+Tried and not kept here (physcall against 2.7.3 on the page's build, each against the laws above): PhysX 3.4's older
+field contacts for every pair (the stacks on terrain equal, `contacts.ball.field` equal, but a capsule on the field
+480 times the allowance where it was 11, a ball driven under the surface held, the ragdoll's calls further: 2,965 to
+3,171); friction in every position pass, or in the last three (45 and 47 more cases differ); the friction's bias
+kept in the velocity pass (two more differ, 27 further, 19 nearer); a box on a plane cut to 2.7.3's six points
+(19 nearer, 5 further).
+
+## A box made after a capsule: its contacts in the box's order
+
+physcall's ragdoll with its bodies colliding parts from the library in its first step, where the joints alone
+agree (found in the joints part): the cloth box `b_reaper_cloth_front_01` is made 0.137 deep in the left thigh's
+capsule. `probes/rag-pair` (the two bodies alone, no gravity, no joint): both libraries make the same two points,
+normal and depths; 2.7.3 gives them in the order they stand on the box (by x), the deeper first, PhysX 3.4 the other
+way round, and 2.7.3 pushes the box out at 0.196 a second along the normal where the layer did 0.094. Moved along
+the normal from 0.137 to 0.077 deep the ratio stays 2.07 (both push nothing from 0.05, the two skins); with the
+thigh kinematic, or another restitution, the same. With the points in the box's order, x, then z, then y, as on a
+plane (`NpOrderContacts`): 0.2233 against 2.7.3's 0.2231. In every pair of primitive shapes so ordered, 23 more
+single calls differ; in every pair at all, 58: the order is the box's only against a capsule made before it.
+physcall against 2.7.3: 729 differ, as before; nothing moves but the ragdoll's cases (the sum of their sizes 3,524
+times the allowance before, 3,128 after; the largest 500 on both).
+
+## Contacts under a wheel: the ground's alone are equal
+
+Two gaps of the wheels part looked like the ground's contact (both found there on the main line):
+- `wheelon.equal.light`: the light slab under the wheel is pressed into the plane to 0.1374 on 2.7.3 and 0.1484 on
+  the layer in step 5. `probes/load-plane`: the same slab on the plane pushed down by a force at its middle or 1.5
+  off it, or with a box dropped on it, is equal to five digits on both libraries every step. What presses the slab
+  in harder on 2.7.3 is the wheel's row, not the plane's contacts.
+- `hover.land.heavy`, the hull's strike: `probes/hover-strike` takes 2.7.3's state the step before (the case run
+  with its wheels on the Linux library) and makes the hull alone in it on both: the strike, its two points, their
+  depths and the speed and spin after are equal to four digits for three steps. With the wheels on, from the same
+  state, the libraries part in the strike's first step (speed up 0.237 and 0.248) and in the next by 0.26 along x.
+  The part beyond the contacts is the wheels' rows solved with them.
+
+## The contacts part's certificate, and what it moved away
+
+`certify-physics.py -keep` on the records of both builds (`b9a65ccf` and the contacts laws, each from its own tree):
+- calls: 250 cases of motion and 4 of reports differ outside the recorded exceptions on both (all in `bump`, `ride`,
+  `tow`, `linlimit`, `ragdoll`, `lock`, `pair`, `wheelon`, `wheelrow`); within them 505 before, 475 after.
+- courses: `drive-leviathan` fails on both (64.0, 59.1). Past 2 % or a bound now: `drive-raptor` 46.2 (2.1 %),
+  `torlan-cicada` 110.8 (2.0 %), `torlan-stealthbender` 84.0 (64.2 before; its first landing on Torlan's terrain,
+  frame 103, is 2.95 units from the reference where it was 9.12, what follows parts further), `leviathan-viper`
+  27.9 (26.1), the Cicada's factory script 1277 (723). On vCTF-Sandstorm the Hellbender's landing in frame 103 is
+  as before, 9.8 units from the reference.
+- ragdoll: the hips 24.4 before, 29.9 after (the reference from itself 16.4); any body 72.9, past D1's 66.3, before,
+  41.6 after.
+- world: `stranded.K4` 95.7, past E2's 86 (85.9 before; `stranded.K3` 74.1 to 47.2); `deaths.G0` 198.7 to 241.0,
+  `deaths.G1` and `G3` within the tolerance now; `debris.T` 205.2 to 199.5.
+
+What the single calls moved away, by law: the friction rows took `kick.*` further in 8 of 12 cases (the light box
+kicked into its wall 58 to 147 times the allowance; the worst, 433, to 323), 15 `depen.capsule.*.0.06.*` from equal
+to once the allowance, `rublaw.short` and `rublaw.hull.base.onplane` 4 to 12, nine `skid.*` by 1 to 11; contacts made
+anew took `tow.wall.inside` 8 to 24 (the board no longer sleeps by step 240; 2.7.3's at 215) and the end of
+`report.wall`'s touch a step early (the cached contact had held it; the box meets the wall 0.0021 deep where 2.7.3's
+is 0.0114, from the slide before). `stranded.K4` and the kicks are one family (B2).
+
+## The friction rows taken out again
+
+The friction rows of "Friction rows as PhysX 2.7's" brought 48 single calls to equal and 145 nearer, but took 44
+further (18 from equal), among them `kick.*` (8 of 12: the light box kicked into its wall 58 to 147 times the
+allowance), 15 `depen.capsule.*.0.06.*` (equal to once), `rublaw.hull.base.onplane` 4 to 12, nine `skid.*`, and in
+the game `stranded.K4` 85.9 to 95.7 units, past E2 (the same life ring with the rows out of the build again: 86.2).
+Each of the three parts alone, against none of them (the other laws in): the second direction first 35 further and
+71 nearer, all of the slip 82 and 77, the anchors 8 and 16. None moves nothing away; all three are out, as on main.
+
+What a struck body does on 2.7.3 (`probes/kick-strike`, the kick's box made touching the wall in the air and given
+the kick's speed): with one corner striking, both libraries are equal to four digits without friction, without
+restitution, and with friction up to 0.5 at a restitution of 0.3; from 0.6 they part, 2.7.3's normal impulse being
+the frictionless one up to 0.7 (its speed into the wall after 2.7484 at every friction from 0 to 0.7), the layer's
+smaller (2.7619 at 0.7). Friction solved only in the velocity pass, after the normal, makes that corner equal to
+three digits at 0.7, not at 1.0, and the face's four corners and the single calls much further (777 differ): not
+2.7.3's order. The face's four points are the same, in the same order, on both.
+
+## Contacts made anew every step taken out again
+
+Without the friction rows, PhysX 3.4's contact cache off ("Contacts made anew every step") still takes 14 single
+calls further from 2.7.3 than main: `tow.wall.inside` 8 to 24 (the board pressed into its wall no longer falls
+asleep by step 240, where 2.7.3's does at 215; its sideways wobble is a little ahead in phase and does not pass
+through rest), the discs of `kick.*` (`kick.disc.e0.hard` 433 to 500), `rublaw.terrain.hull.short` 0 to 2, five
+`skid.*` by one. In the game it brings the Cicada's factory script apart from the reference at frame 58 (6.6 units)
+where main stays within 5 until frame 139 (the same build with the cache on again: frame 139, 715 at most where it
+was 1277). With the cache on and without the friction rows, nothing is further from 2.7.3 than on main (two cases
+equal, 49 nearer, the ragdoll's single calls by their chance). It is out again; `report.wall` is as on main (its
+touch ends before 2.7.3's there too: the box meets the wall 0.0204 deep where 2.7.3's is 0.0114, from the slide).
+
+## A box made after a capsule: the order taken out again
+
+With the friction rows and the uncached contacts out, the box's order against a capsule made before it ("A box made
+after a capsule") still makes `probes/rag-pair` equal to 2.7.3, but takes physcall's ragdoll further: the sum of its
+88 cases 3,023 times the allowance without it, 3,273 with it (main 3,141), the largest 121 and 500
+(`ragdoll.fall.mesh`: the ragdoll on the mesh falls asleep at step 230, where none of the library's three runs
+sleeps by step 330). Nothing else moves. It is out until the ragdoll's own laws are in and it can be judged again.
+
+## A height field holds a shape under it that touched it at the start of the step
+
+`probes/reach-gap` (physcall reach at any gap, a light box pressed down hard for one step): from 0.0001 to 0.002
+above the field the box falls through on 2.7.3 for good, from 0.0001 to 0.001 inside it is held, as on the layer;
+from exactly on the surface 2.7.3 lets it in (0.2495 under after the first step, wholly under the surface) and
+pushes it out again in the next steps. The two end the first step 0.0002 apart: what 2.7.3 tells them by is whether
+the box touched the field at the start of the step. The layer now (`PxcContact.cpp`) keeps in each field pair's
+cache whether it had a contact within a ten-thousandth, and takes PhysX 3.4's older field contacts for a shape whose
+middle is under the surface, however deep, when it had; a field's contact that does not overlap, exactly on the
+surface too, no longer holds (`NpFieldOverlapOnly`). physcall against 2.7.3: `reach.terrain.box.out0` 98 to 5,
+`stack.terrain.pressed` 103 to 5, `.off` 103 to 3, the heights equal for three steps; nothing else moves (757
+differ). What is left is the speed 2.7.3 leaves the box (1.512 a second, the layer 0.554): B4's push-out law, and
+B4's `reach.*` bound is 5. Tried and not kept: older field contacts for any shape under the surface, without the
+touch (`out2` 0 to 9,894: caught where 2.7.3 lets it through); the threshold alone (the box falls through).
+
+Sleep (`probes/sleep-law`, `probes/tow-sleep`), measured on both libraries: a body drifting at any speed never
+sleeps; one slowed by damping, a pendulum at any length and swing, two pendulums joined into one island, with the
+energy test and without, fall asleep at the same step on both. The tow board's energy stays under 0.0025 from step
+150 on both and it sleeps at 215 on 2.7.3, 217 on the layer: what differs is the board's motion, not the law.
+
+## A struck corner with friction and restitution, on PhysX 3.4's rows
+
+`probes/kick-strike` with one corner striking the wall, now that the friction rows are PhysX 3.4's again: equal to
+four digits on both libraries at every solver iteration count from 1 to 16, without restitution at any friction,
+and with a restitution of 0.3 up to a friction of 0.5. From 0.6, with restitution, the layer's second friction row
+takes more (at 0.7 the speed along it 0.6475 against 2.7.3's 0.6650, the normal impulse still equal); at 1.0 the
+normal impulse parts too (the speed into the wall 2.7482 against 2.7398). Not found: friction in every position
+pass, friction kept out of the velocity pass, a friction bound of the normal impulse without its bounce (all three
+tried, none equal).
+
+## A large shape on a fine height field: the older contacts when PhysX 3.4's are cut off
+
+`probes/hull-slope` (a box or a hull of eight corners, the Hellbender's size and mass, let fall at 9 a second onto
+a field of one-unit cells): on 2.7.3 a flat strike touches at the shape's four lower corners. PhysX 3.4 clips the
+face against every triangle, fills its buffer of 64 points with one side's and loses the rest, the far corners among
+them; the shape takes the blow on one edge and spins (6.2 a second about its length where 2.7.3's lands flat). When
+a box's or a hull's field contacts fill the buffer, the layer now takes PhysX 3.4's older ones, which are its
+corners: the box on the flat field equal to four digits; the hull equal but for the sign of a small spin (0.46 a
+second, the corners' order). physcall unchanged (no case fills the buffer). On a slope (0.2 and 0.5 a unit) the
+strike still parts: one corner meets the field first there, 2.7.3 lets the hull drop on (-6.87 a second down after
+the first touch) where the layer stops it (-1.53). Older contacts for every box and hull on a field: the stacks on
+terrain equal, but four cases further (`depen.box.0.2.field` 127 to 258; the touch rule's out0 and pressed back), not
+kept.
+
+## B4 on a height field: the speed a pushed-out box is left, measured
+
+physcall's speed up after the first step, 2.7.3 against the layer: a box made 0.06 deep in the field 0.121 against
+0 (on a box for ground 0.119 on both), 0.1 deep 0.604 against 0, 0.2 deep 1.813 against 1.837 (on a box 1.778 on
+both); the box let in from exactly on the field (`reach.terrain.box.out0`) 1.512 against 0.554. The contacts are the
+same four corners at the same depths on both (`contacts.box.field.*`). Not the field's points each a patch: one
+patch for them, as for a box, leaves the shallow cases as they were and takes 24 others further (the stacks and
+slides on terrain). Not found yet.
+
+## The trees and the game's random numbers
+
+On WAR-Torlan the Fury's hover jostle (three draws of `appFrand`, `AUTAirVehicle::TickSpecial`) was another on the
+reference build than on ours from its first frame (frame 86: -121.2, -69.9, -142.9 there, +184.7, -76.6, +1.6
+here). Both are Microsoft's `rand()`: ours had drawn 1,020 numbers from the seed by then; the reference's state
+lies 2,056,178,518 draws from seed 0, and its next jostle 12 draws on (ours 11). On Windows the trees' SpeedTree
+runtime calls the same `rand` and `srand` as the game, one stream for each thread: it seeds it again for every tree
+it grows (`srand(m_nFlareSeed)`, `TreeEngine.cpp`) and draws from it. The port had given SpeedTree a generator of its
+own (`msvcrand.c`); it now draws from the game's stream (`UT3SpeedTreeRand` in `UnUnix.cpp`). The Fury's jostles are
+then the reference's, and the course stays within a unit of it until 10.2 s (it parted at the first frame). The
+deaths and debris scenes of VCTF-Sandstorm do not change.
+
+## The rows' pass after the step, taken out again
+
+With each island solved by itself, the commits were measured one by one against b9a65ccf. The layer's rows' pass
+after the step made with each row as it was before the bodies moved (2.7.3's, `upright.wide.inertia` equal) moved two
+numbers away: `tow.wall.inside` from 8 to 29 times what is allowed, and the Manta onto the platforms from 321.5 to
+326.8 units, past its bound (322.8). The board's comes from a row the layer solves before the step instead of with
+the step's contacts: its soft cable limit against the box it is pulled into (the Manta's stay-upright limit is such
+a row too; how it moves the Manta is not traced).
+At the board's impact (step 81) 2.7.3's cable changes the outcome by -0.009 in speed and 0.022 in spin, the layer's by
+-0.002 and 0.005 (without the cable the impact is equal to the last digit); the board's sideways swing is then 17 %
+smaller from the start, and where its summed energy crosses the sleep threshold moves with any change of 1e-3 in its
+spin. The pass is out; `upright.wide.inertia` is recorded again (B12).
+
+## Cloth: the cooked order and the collisions
+
+The grids 2.7.3's cloth law did not reproduce (3 by 2, 3 by 3) are reproduced once the edges are taken in the order
+the cooked mesh lists them (`probes/clothcook.cpp` dumps the stream: vertices, triangles, the vertices' new numbers,
+then each edge with its opposite vertices and rest lengths): all eight grids of 2 by 2 to 3 by 3, both ways cut, to
+2e-7 over 12 steps, the retail game's DLLs under wine cooking the same stream and stepping the same. The order is
+the cooker's: the input's triangle order does not change it, the way the cells are cut does; it is not derived yet.
+On a plane, a box and a sphere (`probes/clothhit.cpp`) a particle rests half the thickness and 0.0001 off the shape
+(the layer: the whole thickness), and the speed along the shape of a particle that touched it in the step before is
+multiplied by one less the friction (the layer's slows less, by the friction times the push that holds it).
+
+## The certificate after the island laws, the trees' stream and the pass taken out
+
+Against the cached reference records, b9a65ccf and this branch (each island by itself, the joints' and bodies'
+order by when they were made, the trees on the game's stream, the rows' pass after the step out): calls 251 motion
+cases, 4 reports, 215 five times off, on 2,388 cases; now 242, 1, 202 on 2,427, none newly differing
+(`tow.wall.inside` 8 again, `upright.wide.inertia` 1 again). Courses: the Fury on WAR-Torlan 1,327.8 to 1,291.1, the
+Manta there 19.0 to 13.8, the Viper 1.4 to 0.0, the Cicada 1,653.6 to 1,640.7, the Raptor 1,092.2 to 1,104.3; the
+Scorpion's brake on Sandstorm 50.4 to 51.3 (its bound 50.7, no joint in it); the older Manta onto the platforms 321.5
+(322.7), the Darkwalker 151.7 (143.2). Ragdoll: hips 31.9, any body 104.4 (24.4 and 72.9; the layer from itself 14.4
+and 63.6). World: the gibs 99.1, 120.5, 128.2 and 1,029.9 (198.7, 148.4, 150.6, 365.4), the deaths' hips 50.8 and
+any body 113.2 (47.7, 112.4), the Goliath's turret 229.1 (205.2), Carbonfire's props 802.6 and 693.6 (787.3, 702.4).
+With each island by itself alone on b9a65ccf the gib reached 851.1 and the prop 824.5: those numbers were what other
+islands did to them. The ragdoll and the gibs part from the reference before the joints' laws act (the ragdoll at
+its feet on the height field in its first frame, the gibs at their spawn); the floating ragdoll without its contacts
+is 2.7.3's to 1e-4 over 120 steps with the laws (0.18 off without).
+
+## Soft limits solved with the step's contacts
+
+The layer had solved a joint's soft limits (the tow cable's linear limit, the stay-upright cone, soft twists and
+swings) before PhysX 3.4's step, all their passes at once, and 2.7.3 solves them in each pass with the contacts. They
+are PhysX's rows now, made by the D6 joint as the library's (the same measure as the hard limits, a soft linear limit
+from 0.01 short), solved as the library's soft row: `Px1DConstraintFlag::eRELAXED`, each pass `delta = (1 - q) / K *
+(target - v)`, `q = 1 / (1 + h K s)`, `s = h k + c`, the target `-0.7 x error x k / s`, the impulse never pulling
+(`minImpulse` 0), and no part in PhysX's velocity passes (`DY_SC_FLAG_RELAXED`: `conclude1D` sets its multiplier and
+constant to 0 there, as 2.7.3 makes no such pass). The pass after the step stays the layer's (`PostStep`).
+- The tow cable's board striking the box it is pulled into: 2.7.3 leaves 0.1014 of its speed, 0.4110 and 0.2186 of
+  its spin; the layer left 0.1088, 0.428 and 0.196, now 0.1034, 0.4165 and 0.2157. Its sideways swing along the box
+  later: 0.0631 on 2.7.3, 0.0524 before, 0.0605 now. `tow.wall` and `tow.wall.dyn` are equal, `tow.wall.dyn.inside`
+  7 to 1 times what is allowed. `tow.wall.inside` is 29 again: the board falls asleep at step 169 where 2.7.3's does at
+  215, the energy summed over its last steps under the threshold a few steps earlier with the remaining spin.
+- A body spinning on an off-centre soft limit (`probes/limit-linear-arm.cpp`): after the first step 2.7.3's speed is
+  0.1408, the layer's was 0.2874 and is 0.1420; slower spin 0.2581, 0.2676 and 0.2594.
+- `rock.upright.at` 2 to 5, `.past.tire` 36 to 38, `.twisted.tire` 130 to 132, `.askew.tire` 77 to 76: the stay-upright
+  cone is solved with PhysX's contacts now, a vehicle's wheel rows are still the layer's own, made outside the solver.
+
+What PhysX 3.4 does with rows, for any row put into its solver: each constraint's rows are sorted by their solve hint
+(`eEQUALITY` 1024 before `eINEQUALITY` 1025 and after; the joint gives its angular locks 1024, its limits 1025 and its
+linear rows 1026) and solved in that order in every pass; an island's constraints are solved partition by partition,
+joints first (each in the partition after the last its bodies used, in 2.7's order) then contacts (each in the first
+partition both bodies leave free); a pass is all partitions, the position passes take the error terms (`constant`),
+then the velocity passes `unbiasedConstant`; a row's applied impulse accumulates over the step and is clamped to
+`[minImpulse, maxImpulse]` as a whole (`appliedForce`); the setup folds the row's starting speed into its constant
+(`velBias`), so the solver's speeds are the bodies' with the step's gravity and forces already in. Four constraints of
+one kind in one partition are solved four wide, the same arithmetic lane by lane.
+
+## Islands, one stream, one arithmetic: the judging ground
+
+Three things made a body's motion depend on what it never touched, and a native build differ from the page.
+
+- Islands. On the 2.7.3 library a chain of jointed boxes tumbling onto the ground moves to the last bit the same alone,
+  with a box falling far away and with a stack resting far away (`probes/islands.cpp`); over the layer the stack moved
+  the chain, and in the game a Scorpion made 20,000 units above the map, falling alone, moved the player's ragdoll by
+  16 units. PhysX 3.4 solves islands together in batches of up to 128 bodies: it balanced the partitions over the
+  batch, moving an island's constraints between partitions for what its other islands held, and took an island's
+  bodies in the order its island manager gathered them, which follows what the scene did before; and it solved four
+  rows of a partition at once wherever four of one kind stood together, from whichever islands, a row solved four-wide
+  rounding otherwise than one solved alone. The partitions are no longer balanced, an island's bodies are taken in the
+  order they were made (counted as made, `creationSerial`) and a four-wide block holds one island's rows: the chain is
+  the same to the last bit in all four, every step, and the ragdoll the same with and without the Scorpion. The
+  batches stay: one island to a batch also makes them independent, but cost 10 to 14 % of the physics step in the
+  deaths and debris scenes and a fifth to a third with 32 islands (a many-island case run natively and in node);
+  unbalanced batches cost 1 to 2 % natively and 4 % in node; one island to a block costs 8 % natively and 10 % in node
+  with the 32 islands (no four-wide blocks at all: 20 %), and 1 % at most, within the noise, in the deaths, debris
+  and Fury scenes.
+- The game's random numbers. On Windows the trees' SpeedTree runtime draws from and seeds the C library's stream,
+  which is the game's (`appRand`); the port had given it its own (above, "The trees and the game's random numbers").
+- Arithmetic. glibc's float functions (`tanf`, `atan2f` ...) and the page's differ in their last bit for some
+  arguments, and x86's `_mm_rcp_ps` and `_mm_rsqrt_ps` are 12-bit estimates where WebAssembly divides: about 190
+  physcall cases printed differently natively and on the page, 58 of them beyond physcall's tolerance on b9a65ccf
+  (the joints' swing measure, the cloth solver, a tire's slip angle, physcall's own scenes). PhysX's float functions
+  compute in double and round once, the reciprocals divide exactly, the tire's slip angle goes through `PxAtan2`, and
+  physcall builds its scenes' angles in double: all 2,390 cases print the same natively and on the page. The exact
+  divides cost the native cloth solver about 13 % (the cloth cases 23.4 against 26.4 ms); the page divided already.
+
+## The certificate on the merged tree
+
+Against the cached reference records, b9a65ccf and this branch with the soft limits in the solver and the judging
+ground merged (each island batched as if alone, the trees on the game's stream, one arithmetic): calls 251 motion
+cases, 4 reports, 215 five times off, on 2,388 cases; now 241, 1, 204 on 2,427, none newly differing, and the page's
+physcall prints the native build's every line. Courses: the older Manta onto the platforms 245.4 (322.7), the Cicada
+697.7 (723.1), the Darkwalker 151.7 (143.2), the Nightshade 537.2 (512.0; its bound 512.5), the Scorpion's brake on
+Sandstorm 51.25 (50.43; its bound 50.7). Ragdoll: hips 25.3, any body 82.8 (24.4 and 72.9); nudged 9.4 and 50.4 (7.9
+and 36.6). World: the gibs 252.7, 54.0, 98.9 and 1,077.5 (198.7, 148.4, 150.6, 365.4), the deaths' hips 52.8 and any
+body 116.8 (47.7, 112.4), the Goliath's turret 229.1 (205.2), Carbonfire's props 774.7 and 693.6 (787.3, 702.4).
+
+Where each parts from the reference, on every build: the Scorpion at 3.74 s by 0.01 and 3.81 s by a unit, when its
+driver gets in (the wheels); the Nightshade at 2.09 and 2.20 s; the ragdoll in its first frame (4.11 s), at its feet
+and its cloth chain; the gibs at their spawn (31.20 s); the turret at its spawn (18.33 s) by 1.1 units, from the
+Goliath's landing, which parts at 15.07 s and 15.25 s; Carbonfire's K0 at 3.12 s and 21.41 s (b9a65ccf: 1.54 s and
+3.12 s), its props then meeting each other. What the merged laws move comes after that. The Scorpion, its island in
+blocks of its own (one island to a batch, or to a four-wide block), stops 51.25 from the reference's stop; the 50.43
+came of another island's rows in its blocks, from 6.16 s.
+
+Two things stay open. 2.7.3's cloth: no cooked cloth comes with the game, which cooks a flag's cloth from its mesh
+when it loads (`UnSkeletalTools.cpp`), so the cooker's edge order has to be made. The same grid with its vertices
+given shuffled lists the same edges in another order; the triangles' order, sorts by the vertices' numbers (given or
+cooked), insertion and hash orders, walks of the triangles and of each vertex's fan do not give it, and the cooked
+numbers are not the order the vertices are first met (10 grids of 48 fit). The cloth law waits for it.
+`lock.fixed.mixed.pair` stays once what is allowed in its first step: the linear rows in the joint's frame and the
+linear rows first change nothing.
+
+## Cloth: the cooker's order read from its code, and 2.7.3's law in the layer
+
+The game cooks one cloth mesh, the CTF flag (`S_CTF_Flag_IronGuard`, 148 particles, 214 triangles; the only package
+that names cloth bones), when a map with flags loads; the Reaper's skirt is a ragdoll chain (`b_reaper_cloth_*`
+bodies), not cloth. The order 2.7.3 solves a mesh's edges in was read from `libNxCooking.so` (`NxCookClothMesh`: the
+edges are made at 0x681e0, ordered at 0x6dbb8, scored at 0x6cb80, written at 0x66b40), with gdb on the probes'
+grids:
+- each triangle (a, b, c) gives three records, ab with c opposite, bc with a, ac with b, an edge's ends as its lower
+  and higher vertex; a quicksort that splits at the middle record sorts them by their ends, and an edge's records
+  become one edge, the first record's opposite vertex its first;
+- the edges are gathered into groups of at most 960 bytes (8 an edge, 16 a vertex new to the pass): the next edge
+  is, of those that touch the vertices the group took last (else of all that are left), the one with the most of
+  its four vertices in the group or absent, then the one whose growth leaves the group's box nearest a cube (the
+  box's extents A, B, C: |A-B| + |B-C| + |C-A|, the best kept as a float), the earliest on a tie; an edge that
+  touches another group's vertex in the pass is not taken, and when no group of the pass can take one, a new pass
+  begins with no vertex in any group;
+- the library solves the last pass's groups first, then the pass before; within a pass the groups, and within a
+  group the edges, in the order they were made. The cooked stream numbers the vertices by the first pass's groups.
+`NpClothOrder` (`NxCompatCloth.cpp`) does this: it gives the cooker's order on 84 grids (2 by 2 to 8 by 8, both cuts,
+the vertices shuffled), on physcall's sheet (320 edges, 8 groups, 3 passes) and on the flag (361 edges, 9 groups,
+3 passes).
+
+The layer now solves a cloth as 2.7.3 does instead of over PhysX 3.4's cloth: each step every free particle gets
+gravity, the external acceleration and what was pushed and moves by its speed; as many times as the iterations the
+held particles are put back, and each edge in the cooked order is made the share 1 - (1 - stiffness)^(1/iterations)
+of the way to its length, with NX_CLF_BENDING its opposite vertices to theirs right after (on 2.7.3 the two are
+solved together, edge by edge: 8 by 8 grids with bending to 5e-7 over 12 steps); a particle is put out of a box
+through the nearest face of the box grown by half the thickness and 0.0001, out of other shapes along their
+nearest point, within every iteration; the speed is the step's move. A cloth that sleeps does not step; holding a
+free particle wakes it,
+moving where a held one is held does not (the flag is put to sleep when it is made, its pole vertices freed and held
+again in the frames after: on 2.7.3 it does not move until then).
+
+Against 2.7.3: physcall's sheet hung, bent, softened and in the wind is equal now (16, 5, 105 and 27 times what is
+allowed before), damped 6 (15), dropped onto a box 63 (59) and with bending 76 (99): E6's calls are 3 cases, the
+worst 76, under its bound of 105. The flags of VCTF-Sandstorm recorded every frame on the reference and on the
+layer (cloth.txt): the particle that strays most 32.5 and 20.1 units from the reference's (72.1 and 70.8 over PhysX
+3.4's cloth), on average 2.8 and 2.3 (11 and 12). The blue flag is past the course bound of 25. What is left: on the
+reference the first recorded frame is the flag where the engine put it while the layer's is the cooked points under
+the flag's pose (1.2 units apart on average), the damped sheet's damping law, and a sheet dropped onto a box's
+edges.
+
+## A soft row's pass after the step, with the contacts'
+
+A box resting on the ground, a soft linear limit of no size (spring 500, damper 5) from its top corner to a point
+0.2 below it (`tools/dev/physcall/probes/joint-contact.cpp`), one step: the position is the same on both libraries at
+any number of iterations (0.241063); the speed left was 2.7.3's -0.419357 with one iteration and -0.536250 (the speed
+the positions moved with) with two to eight, the layer's -0.310610 at every count. The library read under gdb (the
+solver body's speed after each row it solves, a watch on it in `libPhysXCore.so`): each pass solves the joint's row,
+then the contacts; after the last the speed the positions move with is kept apart, and every row has one pass more,
+in the same order, along the rows as they stood before the step. The soft row's last pass aims at no speed towards
+the limit when the body is beyond it (at the speed of its target when short of it); the contacts' last pass then
+takes that push back as far as the contacts' impulse of the step reaches: with one iteration that is about half of it
+(+0.228571 by the row, -0.111678 by the contact, all it had pushed), with two all. The layer made the soft row's
+last pass itself after PhysX 3.4's step, with the bodies' pose after it and no contact after it.
+
+Now PhysX 3.4's velocity pass is that pass: a soft row takes part in it with its share of the way to the target
+less the part that pushes back inside (`DySolverConstraint1D`), and the contacts follow it there as they do in the
+position passes; the impulse the row applies over the step is never pulling. The box keeps -0.536249 and spin
+1.863747 from two iterations, -0.419355 and 1.279274 with one; pulled 0.3 aside of the corner, pulled up instead,
+and without the ground, both libraries leave the same speed and spin to five digits at one, two and four
+iterations (aside with two: 0.863347 / -0.356385 for 0.863350 / -0.356385; without the ground the layer's own pass
+had left -0.4534 for -0.4445, now -0.444516). physcall against the Windows library: 449 of 2,427 cases differ
+before, 448 after; `upright.wide.inertia` is equal (its record, B12, is struck), the tow cable pulled and let slack
+nearer (`tow.pull` 0.0011 to 0.0001), nothing further. `tow.wall.inside` stays apart (29 to 28 times what is
+allowed): its board no longer falls asleep at step 169 but swings on past 240, where 2.7.3's sleeps at 215.
+
+## Cloth: what is written into the mesh data, and when
+
+What the engine draws and the record reads are the buffers it gives the cloth (`NxMeshData`). On the 2.7.3 library
+(`tools/dev/physcall/probes/cloth-buffer.cpp`: a 3 by 3 sheet made with its buffers filled with a marker, put to sleep
+at once as the game does with a flag, then stepped) making the cloth writes nothing into them, neither positions nor
+counts nor flags; its first step writes positions, normals, indices and counts, asleep or not, and sets the dirty flags
+to those three; every later step in which the cloth moves writes positions and normals and sets the flags to those
+two; a step it sleeps through writes nothing. The layer wrote when the cloth was made and after every step, and added
+its flags to what the buffer held. A flag the engine has just made therefore keeps the place the engine gave it until
+the cloth's first step, as on the reference.
+
+## Cloth: damping along the edges
+
+NX_CLF_DAMPING on the 2.7.3 library (`tools/dev/physcall/probes/cloth-damp.cpp`: a 3 by 3 sheet without gravity
+given a spin about its normal, a corner kicked, its middle pushed out of its plane): after the step's positions and
+velocities, once a step whatever the iterations, each edge in the cooked order whose ends are both free moves their
+velocities towards each other by half the coefficient of their difference, the same for both ends whatever their
+masses (the routine is at 0x1210a6 in `libPhysXCore.so`; a watch on a particle's velocity found it). A spin is
+damped too, unevenly by the order. The layer pulled every free particle towards the free particles' mean; the
+probe's velocities now equal 2.7.3's to 5e-6. physcall `cloth.hung.damped` 6 to 1 times what is allowed.
+
+## Cloth: a box entered from outside
+
+A sheet falling flat onto a small box (physcall `cloth.dropped`) parted from 2.7.3's in the step it struck (19): the
+particles over the box's edges were put out sideways where 2.7.3 sets them on its top. On the library
+(`tools/dev/physcall/probes/cloth-box.cpp`: a particle of a triangle without stiffness placed beside a box of half size
+1, 0.5, 1 and moved into it): a particle that was outside the box (grown by half the thickness and 0.0001) at the
+start of the step is put out through the face its move crossed last, the latest of the faces it was outside of; one
+that was inside at the start through the face nearest to where it was then; the nearest face of where it ends, which
+the layer took, is neither (from 0.66 above a face's edge, moved 0.15 down: 2.7.3 sets it on the top where the side is
+nearer). physcall `cloth.dropped` 63 to 33 times what is allowed, `cloth.dropped.bending` 76 to 29. The same probe
+shows that a cloth finds the shapes it may touch from where it was at the end of the step before: a particle placed
+into a box is not pushed out in the next step; the layer does not have that.
+
+## Cloth: a collision pass before the first iteration
+
+Read on the library with a watch on one particle of the dropped sheet in the step it strikes the box
+(`tools/dev/physcall/probes/cloth-drop.cpp` under gdb): the particle is put out of the box right after it moves, before
+any edge, and again after each iteration's edges. The layer had no pass before the first iteration; it has one now.
+physcall `cloth.dropped` stays 33 times what is allowed, `cloth.dropped.bending` 29 to 26.
+Measured and not in the layer: with friction, a particle put out of a shape in the step keeps none of its speed into
+the shape and 1 - friction of its speed along it (`cloth-box.cpp` with friction 0.25 and 0.5, one and five iterations;
+without friction its speed is the step's move), where the layer slows the speed along the shape at the start of the
+next step. Equal on single particles, it moves `cloth.dropped` from 33 to 36 times what is allowed: the sheet still
+parts in the strike's step by a millimetre. Why: the order the library solves the 11 by 11 sheet's edges in is not
+the order its cooked mesh lists them. `tools/dev/physcall/probes/cloth-damp-sheet.cpp` (physcall's sheet without
+gravity, spun, one iteration, no damping) parts from 2.7.3 by 6e-4 in its first step; the edge array the solver walks
+(`libPhysXCore.so` 0x126108, 68-byte records from the cloth's +0x210, the same array the damping walks) read under gdb
+and replayed in a float model gives 2.7.3's positions to 7e-7, the cooked listing 6e-4, and no order of the cooked
+groups below 4.6e-4: the cloth orders its edges again when it is made, mixing the cooked groups (the 2 by 2 to 8 by 8
+grids, one or two passes, come out in the listed order). That order is the next thing to read.
+
+## Cloth: the mesh data, the box faces and the first collision pass taken out again
+
+The CTF flags of VCTF-Sandstorm recorded with each of the cloth laws above (the particle that strays most from the
+reference's, in units; 7229d576: blue 32.5, red 20.1, the course bound 25): the damping along the edges changes
+nothing there (the flags have no NX_CLF_DAMPING); the mesh data written as 2.7.3 writes it gives 31.1 and 28.8 (the
+engine holds the flag's pole vertices where the buffer says, its own pose until the first step, as on 2.7.3; the
+first recorded frame is still 1.2 apart); the box faces on top of it 34.1 and 23.6, the first collision pass 35.0 and
+23.8; the box faces and the pass without the mesh data 21.2 and 36.9, 18.8 and 37.6. The physcall sheets come nearer
+with each (`cloth.dropped` 63 to 33), the flags go one way or the other: their edges, like the 11 by 11 sheet's, are
+not solved in 2.7.3's order (above), so any change reshuffles where they swing. Each law moves a flag away, so the
+three are out of the layer until the order is read; the damping stays.
+
+## The certificate after the soft rows' pass, and what is left of three of its parts
+
+On 0de09fd0 against the reference records (the wheels part's fresh ones where it made them): calls 122 motion
+cases, 1 report, 100 five times off and 325 recorded on 2,427 cases (cc49049d: 122, 1, 100, 330; b9a65ccf: 308, 4,
+268, 486); physcall against the Windows library 448 differ (449), the page printing the native build's 74,996 lines.
+Courses: the Cicada 709.7 (724.1, back under its bound of 723.1), the older Manta 88.6 (87.9); past their bounds the
+Stealthbender's two courses (23.3 and 86.6, parting at 3.74 s by 0.01 and 3.78 s by a unit, the wheels) and the
+Darkwalker (248.9). Ragdoll: hips 17.2, any body 58.0, parting in the first frame at 4.11 s. World: the gib G3 1,255.9
+past its bound (parting at its spawn, 31.20 s), the flags 32.5 (blue, past the bound of 25) and 20.1.
+
+- `tow.wall.inside`: in the step its board's motion first parts (83, pushed out of the box it is pulled into), PhysX
+  3.4's rows traced pass by pass against 2.7.3's (read under gdb): the cable's soft row gives the same change to the
+  last digit in each pass, the box's contact 3.6e-4 more in its first; what follows is the contacts' depenetration.
+  The board's sleep is 2.7.3's law (the motion velocities summed while the counter is under 0.2, the strict test
+  against (1 + interactions) x 0.005, the counter reset to 0.2 x min(E / threshold, 2) + h x interactions; it gives
+  2.7.3's every reset on 2.7.3's own motion), so the sleep follows the motion.
+- The Darkwalker: its course parts at 3.08 s, in its first frame awake: 2.7.3 falls at 0.9 g in it, the layer at 1 g
+  (-34.311 and -38.123 units a second); after the landing it rests 0.004 off and the drive grows that from 8.25 s. The
+  game's sleep calls on the walker traced on both builds (`PhysTest` N lines: `AddForceNoWake`, `WakeRigidBody`,
+  `PutRigidBodyToSleep`, `RigidBodyIsAwake`) are the same frame for frame: the stay-light force (CustomGravityScaling,
+  a tenth of gravity up) is skipped in the frame the timer wakes it on both, and was last added in the frame after the
+  script's push, to a body put to sleep in the same frame. 2.7.3 behaves as if that force were kept until the next
+  wake; a probe that makes the same calls on the library (`sleep-walker.cpp` in the scratch, Linux and the retail
+  Windows DLLs, with and without a thread of its own, the walker's mass, a joint and a wheel) does not keep it. Open.
+
+  (the joints' swing measure, the cloth solver, a tire's slip angle, physcall's own scenes). PhysX's float functions compute in double and round once, the reciprocals
+  divide exactly, the tire's slip angle goes through `PxAtan2`, and physcall builds its scenes' angles in double: all
+  2,390 cases print the same natively and on the page. The exact divides cost the native cloth solver about 13 %
+  (the cloth cases 23.4 against 26.4 ms); the page divided already.
+
+## A tire without a load (measured, not taken)
+
+In physcall `wheelrow` a wheel on a body of 2 slides across a free ball of 0.13 at 15 a second; in the step its ray
+first meets the ball the wheel has no load, and on 2.7.3 the ball still turns (column 10, 0.00347 at step 3 where
+the layer has nothing). `probes/wheel-loadless` reads what pushes it: 1e-5 h of the speed across the wheel in every
+pass of the solver, 2, 3, 5, 9 and 17 times that at 1, 2, 4, 8 and 16 iterations (the passes before the positions
+move and the one after), taken per second of the step (steps of 1/30 and 1/60), whatever the tire's stiffness (0.001
+to 1e7, but not 0), its function's value, the masses, the inertias, the wheel's radius, travel and spring, and
+gravity; with the clamped model nothing. A row across of give `1 / (1e-5 h)` made the eight
+`wheelrow.*.ball.m013.roll.aside` lines equal and moved no other physcall case, but two courses parted: the Paladin's
+on vCTF-Sandstorm from frame 200 (21.8 units from the reference at worst, 1.5 without the row) and the Manta's older
+script past its record (403.5 units, 55.6 without). A wheel resting on a static plane with no spring, sliding across
+at 15 a second, shows the row is not all of it: 2.7.3 slows the body by 2.57e-5 a step and turns it by 6.75e-5, the
+row 2.29e-5 and the same turn (`probes/wheel-loadless-plane`: spring and damper 0; with a stiffness of 0 the body
+neither slows nor turns). The row is not in the layer; the eight lines stay open.
+
+## A wheel's top on a face
+
+In physcall `steep.slope84.come.low` a body sliding sideways into a leaning slab was thrown up a step before the
+reference's (step 41: rising at 0.99 against falling at 0.11; at step 43 the reference's left wheel carries 19,420,
+the layer's nothing). Its front right wheel's top lay 0.0004 inside the slab's top: the ray started a hair (0.001)
+above the top, met the slab's face and put the wheel on its stop, where on 2.7.3 the ray went through the slab to
+the ground. `probes/wheel-inside` puts a wheel's top at a depth under a box's face: on 2.7.3 the ray meets the box
+from 0.0001 and 6e-8 above the face, and not from on it or from 1e-7 to 0.01 inside; with the hair the layer met it
+down to 0.0004 inside. What the ray meets within two hairs of its start now counts only when the wheel's top is
+outside the shape (a box, a hull, a sphere or a capsule; `NpStartsOutside`), and the probe gives 2.7.3's answer at
+every depth. Without the hair the case is equal too, but six tire and heavy cases move by the last digit (the
+distances are taken from another start). `steep.slope84.come.low` is equal; physcall against the Windows library 467
+differing cases to 465, nothing else moves.
+
+## Clamped tires beside their stops, the order of the rows, a tire without a load: measured, not closed
+
+**Clamped tires.** On a body that cannot turn (inertia 1e6), one or four wheels on stiff springs slid across at 1,
+the clamped tire's bound is V x the suspension's force of the step before x h on 2.7.3 as on the layer, also when the
+body is given a speed up or down in that step and this step's force is up to 2.4 times that (`probes/wheel-clamped`,
+equal to six digits). With the body free to turn it is not: two wheels side by side
+(x = +-1.1) on their stops (spring 2000, damper 200, one iteration), slid across at 0.01, the tire's value 0.85
+(bound 1.665 a wheel): 2.7.3 keeps 0.00806 of the 0.01 and turns the body about its length at -0.0229, its stops
+and springs pushing 1.18 apart (632.8 and 562.1 the step after); the layer keeps 0.00023 and turns it at -0.00065.
+At a value of 1.5 (bound 2.94) and more the two agree to four digits, as they do without a damper; so on 2.7.3 a tire
+row's sum passes 1.665 within the step and stays under 2.94, where on the layer it never passes 1.17 (the speed the
+tires take out of the slide). The tire row ends the step at no speed on both (0.0080592 - 0.0229173 x 0.351664).
+With dampers of 20, 50, 100 and 1000 2.7.3 gives -0.0029, -0.0027, -0.0041 and -0.0039, the turn's sign
+flipping; slid at 0.001, 0.003, 0.03 and 0.1 it keeps 74, 76, 72 and 23 %.
+A model of the layer's passes (`tools/dev/physcall/wheel-model.py`: gravity first, the passes with bias, the positions moved, the pass after;
+the stops newest first, eNX27_SOFT springs, clamped tires) gives the layer's numbers to seven digits. No order of
+the six rows of the two wheels in the passes (720, with four kinds of pass after: the same, the layer's, the tires
+alone, none) reproduces 2.7.3 across those dampers and values, nor a bound taken from the slip at each pass, nor the
+unclamped tire's give in the clamped rows (that gives 2.7.3's 0.0078 of the speed but none of the turn).
+With stops alone (no spring, no damper) the two are near (2.7.3 0.00016 and -0.00047, the model 0.00019 and
+-0.00055); with a damper of 200 and no spring 2.7.3 parts as before (-0.0041 and +0.0118): it is the suspension's
+soft row beside the clamped tire. 2.7.3 crashes where one wheel's lateral function has a value of 0.
+The rock lines (B9), `rock.upright.*` and `skid.clamped.rough.rest`/`.pair` stay as they are.
+
+**The order of the stops and the springs.** physcall against the Windows library with the rows of a step in other
+orders (465 differing cases with the present one): each wheel's stop and spring together, the newest wheel first,
+then the tires, 488 (`heavy` 7 lines to 12, `ledge` 0 to 10, `perch` 6 to 10, `steep.slope84.high` equal); each
+wheel's stop, spring and tires together 661; the springs with their tires 643; the tires first 632; the wheels in
+the order they were made 692. The present order stays.
+
+**A tire without a load.** Its push is a row across the wheel, nothing more: on a static plane
+(`probes/wheel-loadless-sweep`: a body sliding across its unloaded wheel at 15, its mass 2 or 8, inertia 0.3, 3 or
+1e6, height over the plane 0.3, 0.45 or 0.6, radius 0.2 or 0.4, skin width as given or 0.1, 1 or 8 iterations,
+steps of 1/30 and 1/60) the impulse of its turn is (iterations + 1) x 1e-5 x h x 15 in every case, and the speed it
+loses is that impulse over the mass, rounded pass by pass in single precision: at 15 a velocity moves in steps of
+2^-20 x 8 (9.5e-7), so a pass taking 2.5e-6 off it takes three steps; mass 2, 8 iterations, 1/30: 9 passes of 3
+steps, 2.5749e-5 (the 12 % more than the row's 2.25e-5 of the last round is this); mass 8: 9 of 1, 8.58e-6; mass
+10,000: none. The layer, with that row, rounds the step's sum once (24 steps, 2.29e-5). The row of 1401c7ab is
+therefore the whole law; it stays out because two courses part with it (the Paladin on vCTF-Sandstorm 1.5 to 21.8
+units, the Manta's older script 55.6 to 403.5, past its record).
+
+Where the two courses part with that row (the row behind a switch, the game built once; without it the records are
+those of the head byte for byte):
+- The Paladin on vCTF-Sandstorm stands still until frame 194, when the script gives it gas. Its speed ahead while it
+  stands is noise of a few thousandths of a unit a second on both libraries, of other values and signs each frame
+  (frame 186: reference +0.0037, layer -0.0056, with the row +0.0140). The game's throttle starts otherwise by the sign
+  of that speed in frame 194 (reference -0.0017, layer -0.0044, with the row +0.0017: throttle 0.0367 then 0.0072 on
+  the first two, 0.0073 rising on the third), and the course follows: 1.5 units at worst without the row, 21.8 with
+  it. That the layer keeps to the reference here is the sign's chance; the standing vehicle's residual speed is the
+  difference (the family of B9's standing car).
+- The Manta's older script is 24 units from the reference at frame 200 and 51 at frame 224 without the row: its
+  front wheel stands on a factory's hull at 0.345 where the reference's stands on the mesh at 0.16. The row's 0.05
+  units part at frame 231 there (the body's speed down -12 against -74), after the course has already left the
+  reference's ground: the contacts' part.
+
+Two more forms of the clamped tire beside a soft spring, tried in the model against the probe's numbers (two wheels
+side by side, eight dampers, values and speeds): each pass's increment clamped rather than the row's sum, and the
+suspension's soft row giving way within the pass (its impulse fed back as a constraint force mixing, only pushing
+per pass, or its damper as a row of its own before, between or after the others), each with every order of the rows:
+none comes within a factor of two of 2.7.3's numbers; the layer is unchanged.
+
+## A body's wheel rows, newest first
+
+Read in the 2.7.3 core library for Linux (`libPhysXCore.so.1`, stripped; objdump, gdb on probes). A wheel's rows are
+1-D rows of the library's own (a point and a direction on each body, an error, bounds on the row's summed impulse, a
+spring and a damper), objects that live from step to step in a list of the body's: each is made at the list's end,
+and the solver takes the list from its end, the row made last first. When they are made and dropped (the rows made
+and dropped logged under gdb, step by step, for four wheels landing with one of short travel, and for the steps a
+wheel lifts and lands again):
+- at the start of a step, the rows of a wheel whose ray met nothing in the step before are dropped (the step after
+  the ray last met something, the rows stand as they were: the contact made once more of "A wheel's rows against
+  PhysX 2.7.3 again");
+- the library goes over the wheels whose ray meets something, in the order the wheels were made. A wheel without a
+  spring row (it stands anew) drops the spring and stop rows of every wheel of its body; then it makes its tire's
+  rows if it has none, the one along the wheel before the one across (without the clamped model only a function
+  with a stiffness has its row);
+- then over them again: each makes its spring's row if it has none (a wheel without travel has none), and its
+  stop's while the ground is within its radius, which is dropped once it is not.
+So the stops come first as the wheels came down onto them, the springs after them in the reverse of the wheels'
+order, the tires last; a wheel that lands while the others stand makes every spring and stop of its body again,
+after its own tire rows, so that each wheel's stop is then solved just before its spring, the wheel made last
+first. The layer had the stops newest first, then the springs and then the tires; it now keeps when each of a
+wheel's rows was made and solves a body's rows newest first (`NpWheelRowsBuild`).
+
+`probes/wheel-order` (four wheels, one of short travel landing after the others, the body rocking so that wheels
+lift and land again): without the clamped model the body is equal to 2.7.3's through the 60 steps where it parted at
+step 16 (the step the short wheel lands). physcall against the Windows library: 465 differing cases to 460;
+`steep.slope84.high.body` and the tracks dropped onto a slope (`tire.slope.drop.tracks.body`, `.wheel`,
+`.across.wheel`, `.along.wheel`) are equal. Four lines part a little more: `pair.car.debris` (275 to 291 times what
+is allowed; the wreck tipping over its edge, the contacts' part), `rock.aslant.more.tire` (81 to 83),
+`rock.twisted.askew.tire` (199 to 200), `rock.upright.at` (2 to 3).
+
+## The clamped tire holds its patch
+
+Read in the same library on the clamped probe of "Clamped tires beside their stops" (two wheels side by side on their
+stops, slid across at 0.01; `probes/wheel-clamped`):
+- The solver gives each row, in every pass before the positions move, m (target - v) - 0.7 m e / h: m the row's mass
+  (1 / K), e its error, v its velocity; the sum it has given is kept within the row's bounds. A row with a spring and
+  a damper has m / (1 + g m), g = 1 / (h (damper + h spring)), the damper no less than 1e-5, and its error's share
+  scaled by h spring / (damper + h spring). The pass after the positions move takes the error away and goes on adding
+  to the same sum within the same bounds. Fed the rows and velocities the library made in that step, this gives its
+  velocities to the seventh digit.
+- The tire's two rows take where the ray meets less the patch's place, along each row, as their error, in either
+  friction model: the library measures that offset, and lets the patch go past the skin width, before it looks at the
+  model. With the clamped model the row is then bounded by the function's value at the slip times the load times h;
+  without it the row gets its give and no bound. So a clamped tire asks 0.7 of its patch's offset back in a step,
+  within its bound, as the other tire does, and has its patch's place from the wheel's first step on the ground; the
+  layer gave the clamped tire no patch.
+
+In the probe the body has drifted 0.0028 aside of its patches while it settled; at the slide 2.7.3's rows ask that
+back (0.17 a second, seventeen times the slide), meet their bound in the first pass, and the stops and springs take
+the rest: 0.00806 kept and the turn of -0.0229. `tools/dev/physcall/wheel-model.py` with the patch gives 2.7.3's
+numbers of 36 such lines (dampers 0 to 1,000, values 0.85 to 50, speeds 0.001 to 0.1, one to four iterations, one
+wheel, two side by side and two in a line) within 3e-5, most within 3e-7 (`wheel-model.py check`). The layer now
+gives them within 1.2e-4, four wheels at the corners too; it had them up to 0.008 apart.
+
+physcall against the Windows library: 460 differing cases to 445; `rock.uphill.tire` (101 times what is allowed),
+`.uphill`, `.uphill.steep`, `.downhill`, `.aslant`, `.askew`, `.askew.free`, `.free.tire`, `.braked.damped`,
+`tire.clamp.side.body`, `.wheel`, `skid.clamped.smooth.heavy.wheel`, `.held`, `skid.clamped.rough.few.pair` and
+`skid.belly.clamped.smooth.wheel` are equal; B9's lines 35 to 25 (worst 199 to 194 times), B7's 13 to 7 (52 to 3).
+Lines that part more: the car standing on twisted ground (`rock.twisted`, `.twisted.more` 13 to 43, `.twisted.more.tire`
+63 to 164, `.twisted.askew`, `rock.upright.twisted`), the standing car's tire reports as they change sign
+(`rock.braked.tire`, `rock.upright.tire` 2 to 9), `bump.vehicle` (2 to 6), `bump.under` (29 to 39), `bump.under.rise`,
+`pair.car.car.aside` (51 to 53), `skid.clamped.rough.few.wheel` (5 to 10), `.many.held`, `skid.belly.clamped.rough.wheel`
+(20 to 26), `skid.clamped.four.wheels.wheel` (1). On twisted ground the first seven steps are now equal to the fourth
+digit where the layer parted in the first (the wheel on the slab, below), and the body rocks on otherwise after the
+eighth, where the tires' bounds turn with the slip's sign from step to step.
+
+Read on the way and not taken: the library takes a wheel's contacts shape by shape, a plane before the other shapes,
+each nearer one replacing the one before, and sets the patch's place again whenever the shape changes. A wheel on a
+slab lying on a plane (`rock.twisted*`: the plane, then the slab, in every step) so has its place set again in every
+step and holds nothing (its offset 0 in all 329 steps on 2.7.3), and two boxes one on the other do not (probes of the
+two orders of making them). With that rule `rock.twisted.askew` is equal, but `ledge.high.car.turn` parts (10 times)
+and `rock.twisted.tire` goes from 88 to 141: it is not in the layer.
+
+## A box and a hull on a height field: the points 2.7.3 touches at, measured
+
+On the determinism merge (`b9a65ccf` with the determinism branch as the baseline): physcall against 2.7.3, 759 of
+2,388 cases differ there, 757 on the contacts laws; the page's build prints the same lines as the native one.
+
+`probes/field-box` (a box or a hull of its eight corners made sunk into a field, no gravity; the contacts of each
+step, the speed and spin after it; over a field vertex, mid-cell, on a ridge, on a slope, tilted):
+- A box: 2.7.3 touches at each corner under the surface (the field's normal there, the depth along it) and at each
+  peak of the field inside the box (a ridge under it: that one point), never where its edges cross the field's.
+  Without friction it leaves the field as a plane (0.1 deep: 0.59259 a second up on both grounds). PhysX 3.4's
+  unified contacts over a field vertex hold two corners and fourteen points between them, the middle among them
+  (the corners rule then keeps all: the push-out's speed is 0, 2.7.3's 0.604); a flat box on a slope gets normals
+  pointing down. PhysX 3.4's older contacts without their edge test are 2.7.3's points: every probe is then equal
+  without friction, and a hull's or box's strike on a slope of 0.2 or 0.5 (`probes/hull-slope`) is equal through
+  its first touch (the hull keeps falling, -6.87 a second) and, for the box, its landing.
+- physcall with them for a box: `contacts.box.field.*` equal, `stack.terrain.dropped` and `.fifty` equal,
+  `stack.terrain.jointed` 221 to 72 times the allowance, `depen.box.0.06.field` 181 to 17, `0.1` 365 to 86; but
+  `depen.box.0.2.field` 127 to 258 (its spin about y in the second step: 0.176 on 2.7.3, -0.078 before, -0.339
+  with them) and the ragdoll's single calls 3,852 to 3,950 in sum (eleven limbs further, seven nearer). Not made.
+  What is left there is a field point's friction while a box is pushed out, on both libraries' same corners
+  (friction 0.5, mid-cell: 2.7.3's speed -0.108, 0.604, -0.040, the layer's -0.105, 0.612, -0.075). Tried, none
+  equal: friction at the end of the position passes, all of the slip, the second direction first, friction in every
+  pass, a point's two rows solved together and limited as a disc, the points' friction after all their normal rows.
+- A box exactly on the field is let in on 2.7.3 where a ball is held; the older contacts make one at a separation of
+  exactly 0, so with them a box's field contact must overlap.
+- A hull: 2.7.3 touches at its corners under the surface, in the order its cooker numbers the hull's vertices
+  (`probes/hull-order`, the cooked hull read back: a face's vertices in a ring, the larger faces first), and where
+  its edges cross a ridge of the field (two points under a flat hull on a ridge), not where they cross flat edges,
+  never at the field's peaks. PhysX 3.4's cooker numbers them otherwise and the layer orders them by x, then z:
+  without friction a hull 0.1 deep leaves at 1.0449 a second, 2.7.3's at 1.0559 (plane and field alike). The older
+  contacts without their edge test change no physcall case; with it, flat crossings take the push-out (0.086).
+  Not made: 2.7.3's order needs its cooker's numbering, and the ridge crossings an edge test of convex edges only.
+
+A struck corner with friction 0.7 and restitution 0.3 (`probes/kick-strike`): friction bound by the normal impulse
+before the pass's normal rows, friction rows before the normal rows, and friction rows aiming at the tangential
+speed times the restitution leave the speed along the second row at 0.6475 or take it further (2.7.3 0.6650). Open.
+
+## A hull on a height field: 2.7.3's points, in its cooker's order
+
+`probes/hull-order` (hulls cooked from boxes of several shapes, the box's corners in another order, a wedge, an
+octagonal prism, a tilted box, the kick's disc; the cooked vertices and triangles read back from both libraries):
+2.7.3's cooker and the layer's grower make the same polygons, each the same ring of vertices from the same first
+vertex in the same direction. 2.7.3 numbers the vertices in the order its polygons first use them, polygon after
+polygon; the grower numbers them otherwise. Both take a box's polygons pair by pair, the thinnest pair first and a
+face's opposite next; which face of a pair comes first can differ (the two cut alike, the order of the candidate
+planes deciding), and the disc's sides come in another order.
+
+`probes/field-box` with a hull: 2.7.3's hull touches a height field at its corners under the surface, in the order
+of their numbers, and where its edges cross a ridge of the field (the point on the ridge, the normal between the
+ridge's two faces, as deep as the edge lies under it); not where its edges cross the field's flat or hollow edges,
+and not at the field's vertices (on a ridge under a hull: the two crossings only). PhysX 3.4's older field contacts
+with those changes, the hull's vertices taken in the order its polygons first use them
+(`Gu::contactConvexHeightfield27`), are taken for every hull on a field, the hull held as before when its middle
+has sunk under the surface; their order is kept (`NpOrderContacts`). Without friction a hull on the field leaves as
+on 2.7.3 at every turn tried, long or square, and on the ridge (0.1 deep: 1.05591 a second, the layer's was
+1.04487); `probes/hull-slope`, the Hellbender-sized hull struck onto slopes of 0.2 and 0.5, straight and turned 30
+degrees: equal to four digits through the strike and the landing (the layer stopped it at -1.53 where 2.7.3 lets it
+fall on at -6.87).
+
+physcall against 2.7.3: 755 of 2,388 differ (757); `rubtip.terrain.hull.level.deep` 111 times the allowance to
+equal, `rubtip.terrain.hull.tipped` 80 to equal, `.tipped.rough` 101 to 57; nothing further.
+
+Tried and not kept: the cooker numbering the vertices so (every pair of hulls then meets in that order): the world's
+props and gibs part from before (`carbonfire.K0` 825 to 854 units, `deaths.G3` 798.6 to 800.7). A hull's contacts
+on a plane in that order: `kick.disc.e0.hard` 433 to 507, `kick.disc.e3` 110 to 114 (the disc's polygons in
+another order than 2.7.3's), `rublaw.hull.base.onplane` 4 to 22; with the friction rows of "Friction rows as PhysX
+2.7's" that last case is equal (15 to 0): a hull's order and those rows go together.
+
+## PhysX 2.7.3's contact solver, read from its core library
+
+The owner allowed reading the retail PhysX 2.7.3 core library (`libPhysXCore.so.1` for Linux) by disassembly; the
+records it builds were read under gdb at its solver's entry and exit in probes (a box, ball, capsule and hull on a
+plane, a mesh, a box and the height field; physcall's `depen` cases one by one). What follows is the behaviour, in
+our words.
+
+The solver walks a stream of records. A pass over all of them is run the island's iteration count less one times,
+then once more marked as the last; the bodies' velocities are then kept for moving them, and a final pass follows
+with the push-out terms cut: a body moves with the velocities of the last pass and keeps those of the final one
+(PhysX 3.4's position iterations, then one velocity iteration).
+
+A pair with anything but a height field gives one record per friction patch:
+- normal rows, one per point: the target is zero, or minus the restitution times the approach speed when that is
+  faster than the bounce threshold at the step's start (then without push-out); the push-out is 0.8 of the depth
+  beyond the two skins over the step; the impulse accumulates and stays at or above zero; in the final pass only the
+  positive part of the push-out stays (a gap still lets the pair approach);
+- then two friction rows for each of the patch's anchors, solved only in the last pass and the final pass, right
+  after the record's normal rows. Their bound is the sum of the record's normal impulses at that moment; where that
+  sum is exactly zero the rows are not touched in that pass. Each row on its own: within the static friction times
+  the sum it keeps its impulse, else it is set to the dynamic friction times the sum, with its sign, and marks the
+  patch as slipped. A row takes the whole response (one over its effective mass, not PhysX 3.4's 0.8). Its target is
+  the drift of the anchor's two points along it over the step, dropped in the final pass;
+- the directions come from the patch's normal: (0, -nz, ny) when the normal's z is above 1/sqrt 2 in size, else
+  (-ny, nx, 0), normalised, then the normal crossed with it (PhysX 3.4 asks the same of x instead of z);
+- the points come in chunks of up to four of one normal; consecutive chunks of a normal join a patch, found among
+  the pair's patches by its normal (dot at least 0.999); a patch lists its chunks last first, which is the order of
+  its normal rows;
+- anchors: a patch keeps up to two points, each held on both bodies. A new patch, or one that slipped in the step
+  before, takes them from its points: the first two in the order they came, then each further point replaces the
+  second when it is further from the first than the pair is apart, else the first when it is further from the
+  second. A patch with one anchor takes new ones only when its first chunk had more than one point and two were
+  found; one with two keeps them. A patch is kept into the next step while its normal on the two bodies agrees
+  (dot above 0.999) and each anchor's two points are closer along the normal than the two skins;
+- in a pair with a static body, the static one is the record's first body.
+
+A pair with a height field gives one record per point instead: a frame whose first axis is the normal (the
+shortest turn from x), the normal impulse solved and then, in the same pass and from the velocities before it, both
+friction directions at once with their own effective masses (the whole response); the friction is kept as a
+vector bounded by the point's own normal impulse as a disc (past the static bound it is scaled to the dynamic
+one), in every pass. A point keeps its anchor on both bodies from one step to the next when the pair has as many
+points as before and each finds a kept one close on both bodies with the same normal; the anchor's drift is the
+target of its friction rows, dropped in the final pass.
+
+What PhysX 3.4's rows in the layer do otherwise, measured with each part behind a switch (physcall against the
+Windows library, 755 of 2,388 cases differing on `cdfd17e1`):
+- the directions, the whole response, the anchors and their keeping, the slip marked from both passes, the rows
+  left alone at a zero sum, and the chunks of four (not the height field's pairs): 656 differ; 102 cases equal now,
+  152 nearer, 31 further. With the box law of "A box and a hull on a height field" as well: 652.
+- The layer never kept a patch's anchors from one step to the next on a plane or a height field: reordering a pair's
+  contacts (`NpOrderContacts`) set their target speeds, and PhysX 3.4 drops the patches of a pair with target speeds
+  (`PxContactPatch::eHAS_TARGET_VELOCITY`, the strong friction off). Left alone where they are zero: 624 differ with
+  the box law; 132 equal, 171 nearer, 22 further. Equal now among others: `rublaw` all but two, `rub` all but
+  `rub.balls` and the pushed or held faces, `strike.free.*`, `strike.ground.headon` and `.slow`,
+  `stack.terrain.dropped` and `.fifty`, the depen capsules of 0.2 and 0.4, the depen boxes of 0.06 and 0.1 on the
+  plane and of every depth on a box, `sleep.in.mesh.hull.awake`; B2's struck corner (`probes/kick-strike` 0.7 0.3:
+  v_y 0.6650) from the whole response alone. Nearer: the depen box of 0.2 on the plane (518 to 2 at 8 iterations),
+  of 0.4 (608 to 302), on the field (0.06: 181 to 17, 0.1: 365 to 86).
+- Further: `rub.balls` 9 to 12 (2.7.3 solves the three balls' pairs in the reverse of the shapes' order),
+  `rublaw.hull.base.onplane` 4 to 15 (a hull's points on a plane are in PhysX 3.4's order, not its cooker's; 3.4's
+  own order is worse, 25), `depen.box.0.2.field` 127 to 258 (the height field's own law above, not in the layer),
+  `kick.*` (a box or disc kicked against a wall from the ground: 124 to 169, the disc's hard kick 433 to 569),
+  `strike.ground.rough` and `.bouncy` 6 to 9, `skid.*` by one to eleven.
+None is in the layer: no part, nor the whole, moves nothing away.
+
+## A point on a height field, a capsule's points there, and a pair's order: read from 2.7.3, measured on the layer
+
+The height field's record of "PhysX 2.7.3's contact solver" read in full from the core library (its frame, its
+pass, its final pass, the contact cache that keeps its anchors), and probed under gdb (our words):
+- The frame is the shortest turn that takes x onto the normal, the normal pointing from the moving body into the
+  field (no turn when the normal's x is above 0.9999, a half turn about y when it is below -0.9999). Its second and
+  third axes are the friction directions; each axis has its own effective mass, the whole response.
+- A pass takes the relative velocity at the point once. The normal impulse comes from it and stays at or above zero;
+  both friction impulses come from the same velocity (not the one after the normal impulse) and are added to the
+  point's friction, kept as one vector. Past the static friction times the point's own normal impulse of this pass
+  it is scaled to the dynamic friction times that impulse; while that impulse is zero the friction is left as it is.
+  Normal and friction act on the bodies together, in every pass. The final pass drops the friction's target and
+  keeps only the positive part of the normal's push-out.
+- The anchors are the cache's: per pair, each point on both bodies in their own frames, with its normal on both. A
+  step keeps them only when the pair has as many contacts as the step before and each new contact, in order, finds a
+  kept point not taken yet within 0.2 of the pair's two skins of it on both bodies (0.01 at the default skins; 0.04
+  and 0.002 with skins of 0.2 and 0.01), its normal within 0.999 on both. The kept points then keep their anchors and
+  their order and take the new point, normal and depth; the anchors' drift along the axes over the step is the
+  friction's target. Else all the points are made afresh, in the contacts' order. Slipping never lets one go.
+- A capsule's points on a field are the capsule's own (records of `depen.capsule.*.field` at depths 0.03 to 0.2):
+  the lowest point of its sphere about the nearest point of its axis, or that axis point itself where it is under
+  the surface. A ball's the same (its centre once the centre is under the surface). The layer puts a capsule's points
+  on the ground, a rule measured with PhysX 3.4's friction rows.
+- Pair order (`tools/dev/physcall/probes/pair-order` under gdb): the pairs of a body with one other actor are
+  solved newest first; pairs made in the same step, the shape made last first (on a plane and on a slab, wherever
+  the shapes stand); with two other actors, each one's pairs together. The layer gives that order on a slab, and
+  ball 2, 0, 1 on a plane (`rub.balls`, 2.7.3: 2, 1, 0). Turning each actor pair's pairs round in the island puts the
+  slab out of order: the layer would need the order the pairs and the shapes were made in.
+
+All of it built behind switches over the friction law and the box law of the section above (physcall against the
+Windows library, 755 of 2,388 cases differing on `cdfd17e1`):
+- the friction law with the target speeds left alone and the box law: 624 differ;
+- with the field's record as above (each field contact its own patch with one anchor, the two rows at the point,
+  solved together, every iteration; out of the four-wide blocks): 619. Equal now: `depen.box.0.06/0.1/0.2.field`
+  (181, 365, 127 on `cdfd17e1`), `rubtip.terrain.tipped.rough` (8) and `rubtip.terrain.hull.tipped.rough` (57).
+  Further: the capsule sunk in a field (`depen.capsule.0.2.field` 83 to 878), its points being on the ground;
+- with a capsule's field points on the capsule: those 59, 0, 2 and 59 (83, 11, 83, 83 on `cdfd17e1`), nothing further;
+- with a hull's points on a plane in its cooker's order (as on a field): `rublaw.hull.base.onplane` and
+  `sleep.in.plane.hull.awake` equal; `kick.disc.e3` 110 to 127. All together: 616 differ, 140 cases equal now, 180
+  nearer, 21 further.
+The 21 and where each first parts from 2.7.3 (step, column, 2.7.3, layer):
+- `rub.balls` 9 to 12 and `.pose` 8 to 9: step 1 (after 60 at rest), the turn about x 0.0008 against 0.0076: the
+  pair order above.
+- `strike.ground.rough` and `.bouncy` 6 to 9: step 31, the speed across 0.031 against 0.0175.
+- `kick.box.e0` 124 to 169 and `.e3` 58 to 68: step 2, the first step against the wall after the kick, x 0.0697
+  against 0.0735 (box on box, the patch's friction).
+- `kick.disc.*` (e0 57 to 61, e0.hard 433 to 474, e3 110 to 127, e3.hard 74 to 147, e7.hard 104 to 153, e10.hard
+  49 to 164): step 0, the disc falls asleep against the wall after 25 steps where 2.7.3's takes 56. 2.7.3's cooker
+  numbers the disc's +z ring first, the layer's its -z ring (the first two polygons swapped), so its points on the
+  ground come in the other order.
+- `skid.*` (nine cases by one to eleven): step 0 or 1, the wheels' loads (`skid.clamped.rough.rest` 129.3 against
+  130.7) and the body's speed (`skid.belly.soft.rough.wheel` 0.113 against 0.120).
+- `stack.terrain.pressed` (5, unchanged): the positions are equal; only the speed left at step 2, where the box is
+  pushed out, differs (1.547 against 0.566): the final pass, not the friction.
+None is in the layer.
+
+## The friction law of 2.7.3 put into the layer
+
+What "PhysX 2.7.3's contact solver, read from its core library" and "A point on a height field, a capsule's points
+there, and a pair's order" found, in the layer one part at a time (physcall against the Windows library; 755 of
+2,388 cases differing on `cdfd17e1`; "further" counts the cases that move away from 2.7.3, with the part of the
+library still missing that each is traced to).
+
+- Anchors kept from step to step on a plane or a height field (`NpOrderContacts`): putting a pair's contacts in
+  2.7.3's order set their target speeds, zero or not, and PhysX 3.4 drops the friction patches of a pair with target
+  speeds, so no anchor outlived its step. Target speeds are now set only where one is not zero: 754 differ, 9 nearer
+  (2 equal), 14 further, all of a friction patch that now keeps its anchors while its rows are still PhysX 3.4's
+  (the next part): `strike.ground.rough`/`.bouncy` 6 to 9, `rubtip.tipped.rough` 3 to 6, `rub.feet.pushed.pose`
+  1 to 2, `kick.box.e0`/`.e7` and `kick.disc.e7.hard` by one, eight `skid.*` by one to 29.
+- 2.7.3's friction for a patch (every pair but one with a height field; `DyContactPrep`, `DyContactPrep4`,
+  `DyFrictionCorrelation`, `DySolverConstraints`, `DySolverConstraintsBlock`): the first direction by the normal's z,
+  rows with their whole response, contacts taken in runs of at most four, anchors taken as 2.7.3 takes them
+  (`growPatches27`), a patch kept while its anchors are closer than the two skins along its normal and kept for new
+  anchors when it slipped, slipping counted from both passes its friction is solved in, its friction left alone in a
+  pass while the patch holds with nothing: 628 differ, 161 nearer (126 equal), 15 further, traced: `rub.balls` 9 to 12
+  and `.pose` 8 to 9 (the order of one body's pairs, below), `rublaw.hull.base.onplane` 3 to 15 (a hull's points on a
+  plane in PhysX 3.4's order, below), `kick.disc.*` (e0 57 to 65, e0.hard 433 to 569, e3.hard 74 to 160, e7.hard 105
+  to 160, e10.hard 49 to 167: the disc's cooked numbering, 2.7.3's cooker numbering its +z ring first), `kick.box.e0`
+  125 to 169 and `.e3` 58 to 68 (step 2, against the wall: the box-on-box patch, not yet read), five `skid.*` by one
+  to eleven (the wheels' loads at steps 0 and 1).
+- A height field's points as 2.7.3's record (`Dy::correlatePoints27`, `frictionAxes27`, `solvePoint27`,
+  `SolverContactHeader::ePOINT_27`; out of the four-wide blocks): each contact its own patch with one anchor, kept by
+  the cache's rule within a fifth of the two skins, two rows at the point along the turn's axes with their whole
+  response and the anchor's drift as target, normal and friction solved together in every pass: 626 differ, 3 nearer
+  (2 equal: `rubtip.terrain.tipped.rough`, `rubtip.terrain.hull.tipped.rough`), 6 further, traced:
+  `depen.box.0.06.field` 181 to 187 and `0.1.field` 365 to 381 (a box's points on a field are PhysX 3.4's, not 2.7.3's
+  corners: the box law, below), `depen.capsule.0.2.field`, `.back.0.2.field`, `.across.0.2.field` 83 to 878 and
+  `.back.0.1.field` 11 to 71 (a capsule's points on a field on the ground, not on the capsule: below).
+- A capsule's points on a height field on the capsule, as 2.7.3's records have them (`NpOrderContacts`): 625
+  differ, 4 nearer (1 equal: `depen.capsule.back.0.1.field`; `.0.2.field` and `.across.0.2.field` 878 to 59,
+  `.back.0.2.field` to 2), nothing further.
+- A box on a height field at 2.7.3's points (the law of "A box and a hull on a height field": corners under the
+  surface and the field's peaks inside, no edge crossings, a contact exactly on the surface left out): 618 differ, 8
+  nearer (7 equal: `depen.box.0.06/0.1/0.2.field`, `contacts.box.field.0.03/0.1`, `stack.terrain.dropped`, `.fifty`;
+  `stack.terrain.jointed` 221 to 72), nothing further.
+- A hull's points on a plane in its cooker's order, as on a field (`Gu::contactPlaneConvex`, not sorted in
+  `NpOrderContacts`): 616 differ, 9 nearer (2 equal: `rublaw.hull.base.onplane`, `sleep.in.plane.hull.awake`), 1
+  further, traced: `kick.disc.e3` 110 to 127 (the disc's cooked numbering: 2.7.3's cooker numbers its +z ring first,
+  the layer's its -z ring).
+All six together: 755 to 616 differ, 140 cases equal, 180 nearer, 21 further (each traced above; `kick.disc.e0.hard`
+474 is past its recorded bound, 433, and fails until it is closed).
+
+## Cloth: physcall's sheet made of the same points on every build
+
+physcall's 11 by 11 sheet put its points at 0.1 c - 0.5: compiled for x87, or folded and contracted, one of them came
+out 7.45e-9 from zero where SSE gives zero, and the cooker's edge order turns on such last bits ("Cloth: the cooker's
+order read from its code"), so the Windows reference, the Linux spread and the layer each cooked a sheet solved in a
+slightly different order (the 6e-4 of the spun sheet). Each product is now rounded to a float before the sum. With the
+references made again, the hung, bent, softened, damped and windy sheets equal 2.7.3 (`cloth.hung.damped` was 1 times
+what is allowed); the dropped sheets are 90 and 92 times what is allowed, where they were 63 and 76: the layer's
+numbers are the same, the spread that allowed them is gone (the two Linux runs no longer differ in the order).
+physcall against the Windows library: 273 of 2,427 cases differ before, 272 after.
+
+## Cloth: a box meets a particle at one face a step
+
+Read in `libPhysXCore.so` (2.7.3 for Linux) with gdb on `tools/dev/physcall/probes/flag-drop.cpp`, the CTF flag's
+first frame awake made in a probe (its mesh from the cloth script's record; 2.7.3 gives the game's frame 1 to 2.5e-4
+units), a watch on one particle of the flag's edge that starts inside the pole (a box). After the particles move, a
+routine (0x12fa3c) gives each free particle at most one contact for the step, from its move: where it was against
+where it went, tested against each shape the cloth may touch. With a box grown by half the thickness and 0.0001: a
+particle that was strictly inside gets the face nearest to where it was; one that was outside gets the last face its
+move crossed into the box, whether the move ends inside or passes through to the far side (a particle moved through
+the whole box in one step is put back on the face it entered by, `probes/cloth-face.cpp`); one whose move does not
+enter (it ends outside, or starts on a face and leaves) gets none. The contact is kept as that face's plane, and in
+the first pass and after each iteration's edges (0x12181a) a particle behind its plane is put onto it, along the
+plane's normal; nowhere else does the box act in the step. So a particle that the last step left on a face and that
+moves out again is not put back when the edges pull it inside: on the flag the pole's particles are put out in one
+substep and drawn 0.01 back in the next, on the Linux and the Windows library alike. The layer tested the box again in
+every pass with where the particle was then.
+
+The layer now finds the face once, in the first pass, from the particle's move, as the planes of the grown box
+(inside means strictly behind all six), and puts the particle onto that plane in every pass; the other shapes are as
+they were. physcall against the Windows library: `cloth.dropped` 90 to 27 times what is allowed, `.bending` 92 to 39;
+the rest of physcall as it was. The flags (`cloth.txt`, the particle that strays most): blue 32.5 to 34.2, red 20.1 to
+23.1 units, both further: their first frame is 1.2 units from the reference's because the layer's flag still sleeps
+through it (the next section) and the layer writes the flag's normals before 2.7.3 does, so the wind starts a frame
+early ("Cloth: what is written into the mesh data, and when"); both are 2.7.3's behaviour not in the layer at this
+point.
+
+## Cloth: every hold and every free wakes a cloth
+
+The CTF flag's first recorded frame was 1.2 units from the reference's. The engine's calls on the flag traced on both
+builds (temporary K lines in the record, the cloth's own state with each call) are the same, frame for frame: the
+flag is made, its top row held and put to sleep; in frame 1 the base's change frees the top row
+(`SetAttachClothVertsToBaseBody(FALSE)`), the wind sets the speeds, the scene steps, and the top row is held again
+after the step. On 2.7.3 the flag is already awake when frame 1 begins and falls free through its step; on the layer
+it slept through it and woke only with the holds after it. `tools/dev/physcall/probes/cloth-wake.cpp` (a 3 by 3 sheet
+hung by its top row and put to sleep, then one call and a step) on the Linux and the Windows library: holding a
+particle wakes the cloth whether it was free or held already, and where it is held already as well; holding it to a
+shape the same; freeing a held particle wakes it, so does `addForceAtVertex` and `wakeUp`; setting speeds or places,
+the flags or the external acceleration does not. The engine holds the top row again after every frame's step, which
+on 2.7.3 wakes the flag before frame 1 (frame 0 is not in the record). The layer woke a cloth only when a free
+particle was held.
+
+Now every hold and every free wakes the cloth. The flags: blue 34.2 to 33.0 units, red 23.1 to 21.6; physcall as it
+was.
+
+## Cloth: the mesh data written when 2.7.3 writes it, again
+
+The law of "Cloth: what is written into the mesh data, and when" (nothing when the cloth is made, positions, normals,
+indices and counts at its first step, positions and normals after each step it moves in), taken out with the box
+faces and the first collision pass because each moved a flag, is back in the layer now that the flag wakes as on
+2.7.3. In frame 1 the engine's wind reads the flag's normals: zero on 2.7.3, so the wind adds nothing yet; the layer
+had written them when the flag was made. The flags' first recorded frame is now 0.03 units from the reference's on
+average (it was 1.2) and they first part in frame 2: blue 33.0 to 32.2 units, red 21.6 to 19.6 (on `b9a65ccf`'s merge
+32.5 and 20.1); physcall as it was.
+
+## A force given to a body put to sleep waits for its next frame awake
+
+The Darkwalker's course parted at 3.08 s, in its first frame awake after the timer wakes it: 2.7.3 falls at 0.9 g in
+it, the layer at 1 g. The game's calls on the walker, traced on both builds with the scene's simulate and fetch beside
+them (temporary N and K lines in the record), are the same and all come after the frame's step: in the frame after the
+script's push the stay-light force (a tenth of its weight up, `AddForceNoWake`) is given to the awake body and the
+body is then put to sleep; it sleeps until the timer wakes it (after frame 83's step), and in frame 84 it is stepped
+awake. `tools/dev/physcall/probes/force-keep.cpp` (a box in the air, pushed and put to sleep in one frame, woken four
+frames later) and the scratch probe that makes the walker's calls, on the Linux and the Windows library: a force, an
+acceleration or a torque given to a body stays with it through `putToSleep` and through the frames it sleeps, and
+acts in the first frame it is stepped awake (all of that frame's substeps), then is spent; given to a body already
+asleep without waking it, it is kept the same way and adds to what is kept. An impulse or a change of speed given
+before `putToSleep` in the same frame is lost (the body's speed is zeroed). A watch on the body's accumulator in
+`libPhysXCore.so` (it keeps the force times the inverse mass) shows it untouched by `putToSleep` and through the
+frames the body sleeps, and zeroed (0x156f4) only in the frame the body is stepped awake again. The layer cleared the
+frame's forces when it put a body to sleep and at the end of every frame, and dropped a force given to a sleeping body
+without waking it.
+
+Now a body that slept through every step of a frame keeps its forces for its next frame awake, `putToSleep` keeps
+them, and a force or an acceleration given to a sleeping body without waking it is kept; impulses and changes of
+speed are as before. physcall's `keep.*` cases (the probe's pushes as cases: a force, an acceleration, a torque, a
+force at a point, an impulse, a change of speed; put to sleep after the push, before it, woken in the same frame,
+pushed again while asleep) equal 2.7.3; the rest of physcall as it was. Measured, not in the layer: an impulse given to
+a body asleep since an earlier frame without waking it is kept by 2.7.3 for the next frame awake as well (the layer
+drops it). The Darkwalker's course is equal through its wake now and first parts at 8.25 s, where it lands
+on a platform (vz -54.373 against -54.541 units a second); its furthest is 248.8 as before. The whole certificate
+moves nowhere else but `deaths.G1`, 184.2 to 181.5 units.
+
+## The ragdoll's first step, the Stealthbender's landing and the Darkwalker's platform: where they part (measured)
+
+- The ragdoll (`ragdoll.txt` in the game, physcall's `ragdoll.*` with every body every step in a scratch probe) parts
+  from 2.7.3 in its first step, on the joints' branch and on the merge alike (the game's frame 1: the cloth chain's
+  `b_reaper_cloth_front_01` 3.1 units apart, the ankles 1.0 to 1.7). Made of fewer bodies, the floating ragdoll is
+  equal while no two bodies that may touch overlap; what parts are two contact pairs with no joint in them, each made
+  overlapping: the left upper leg's capsule and `cloth_front_01`'s box (12 and 14 cm deep), and an ankle's box made
+  18 cm into the height field. Their contacts are the same on both libraries, point for point (the capsule and box:
+  0.25456 0.01054 0.65377 at -0.136732 and 0.28090 0.03983 0.59630 at -0.118654, normal 0.43472 -0.89884 0.05574; the
+  ankle: its four corners under the surface at -0.1408), in another order: 2.7.3 lists the capsule's deeper point
+  first, with the capsule's body (made first) as the pair's first, the layer the other point first, with the box's
+  body first; and the ankle's corners as the box's corner table (z the fastest, then y, then x), where the layer sorts
+  them by x, z, y (`NpOrderContacts`). The push-out after them differs in the first step: the cloth box leaves with
+  -0.100 0.172 0.036 (spin 0.43 0.16 0.17) on 2.7.3, with -0.041 0.085 -0.005 (0.09 0.19 -0.05) on the layer; the ankle
+  with spin 2.09 -4.86 -4.60 on 2.7.3, -7.91 -5.13 -0.33 on the layer. Measured and not taken: the ankle's corners
+  left in the box's table order make the ankle alone equal in its first step (spin within 0.014), and physcall's
+  ragdoll cases 12 nearer and 9 further, but the game's ragdoll goes from 75.7 to 120.8 units at worst (its ankle on
+  the level's terrain 1.7 units off in frame 1 where it was 1.0).
+- The Stealthbender's short course: equal until it lands at 3.70 s; in frame 101, the first with all four wheels on
+  the ground, wheel 2's longitudinal impulse is 6.0587 on 2.7.3 and 6.0723 on the layer while its load agrees
+  (331.368 and 331.361), and the body's spin about x is -0.2272 against -0.2265; the bounce off the stops two frames
+  later is 61.2 against 100.4 units a second upwards.
+- The Darkwalker's course, equal through its wake now: it parts at 8.25 s, landing on a platform (vertical speed after
+  the landing -54.373 on 2.7.3, -54.541 on the layer, everything else within 0.003).
+
+## An impulse given to a sleeping body without waking it waits too
+
+`tools/dev/physcall/probes/force-keep.cpp` with impulses and changes of speed (variants 3 and 7), on 2.7.3: given to a
+body asleep since an earlier frame without waking it, an impulse or a change of speed is kept and acts once, in the
+body's first step awake, also when the body is put to sleep again before it wakes; one given before `putToSleep` in the
+same frame is lost, the body's speed being zeroed (as the layer had it). The layer dropped the first kind. It now keeps
+the change of speed such a push makes (the linear one and the turn's, through the body's inverse inertia) and gives it
+in the body's first step awake. physcall's `keep.impulse.again`, `keep.change.again` and `keep.impulse.again.slept`
+equal 2.7.3; nothing else in physcall moves.
+
+## A soft row's least damper: the tire without a load
+
+Read in the 2.7.3 core library for Linux: where the solver prepares a 1-D row that has a spring or a damper, it takes
+the damper as 1e-5 when it is less (the constant at 0x287c78 of `libPhysXCore.so.1`), before it makes the row's give
+1 / (h (damper + h spring)) and its error's share h spring / (damper + h spring). A tire's row without the clamped
+model is such a row, its spring made of the function's value and the load and its damper nothing: so the floor is
+the whole of its damper, and a tire without a load is a row of give 1 / (1e-5 h) and no error, the push of "A tire
+without a load". The suspension's row has the same floor (only a damper under 1e-5 sees it).
+
+In the layer a soft row's damper is now no less than 1e-5: the spring's row always, and the tire's two rows, which a
+tire now has in the step its load is nothing too (where its function has a stiffness, as before), with a give of
+1 / (1e-5 h + h^2 k) and its offset asked back at the share h k / (1e-5 + h k). physcall against the Windows library:
+445 differing cases to 437; the eight `wheelrow.*.ball.m013.roll.aside` lines are equal. Lines that part more, by the
+count of what is allowed: `heavy.small.loads` and `.wheel` 2 to 5, `tire.drop.braked.wheel` and `.tracks.wheel` 1 to
+4, `pair.heavy.car` 4 to 8. Each of the three parts of the rule alone (the floor on a loaded tire, the rows without a
+load, the rows of a function at nothing) leaves them; together they move them in their last digits, where the tires'
+rows are solved by PhysX 3.4's solver a little apart from 2.7.3's (in `rock.twisted` the inputs of step 2 are equal
+to six digits and the body's yaw after it is 1.1e-3 apart: "A wheel's contacts, shape by shape").
+
+## A wheel's contacts, shape by shape
+
+Read in the 2.7.3 core library for Linux (gdb on probes and on physcall's `rock`, `ledge` and `tire` cases):
+- A wheel's contact is taken shape by shape: for each shape its ray meets, the library measures how far down the
+  wheel's axis the point lies and takes the contact only if it is nearer than every one taken before in the step. A
+  contact taken on another shape than the last one taken puts the patch's place where the ray meets that shape: the
+  point itself on a static shape, the point in its body's frame on another. The shape last taken is kept from step to
+  step, through steps without a contact, a load or a waking body (only a new wheel has none).
+- The shapes come kind by kind (plane, box, mesh, height field...), the kinds in the order their first pair with a
+  wheel began in the scene, and within a kind in the order the wheel's pairs began, a pair beginning when the bounds
+  first meet; pairs that begin together come those with static shapes first, wheel by wheel, then in the order the
+  shapes were made. Probes of one wheel over a lower ground and a slab (both made before the body, in either order;
+  a plane, a box, a mesh or a height field under a box, a mesh, a sphere, a hull, a capsule or a body): in the order
+  they were made, a body's after the static shapes; a ground whose pair is older first though made after the slab;
+  two wheels where the second's pairs are a box made first and a plane: the plane first, its kind's first pair being
+  the first wheel's. A static capsule came after the others in either order: not followed by the layer.
+- Before the solver the wheel's pass measures the offset of where the ray meets from the place in three dimensions,
+  against the wheel's own skin width; past it the place is where the ray meets and nothing is held. A tire row's
+  function value is the extremum where the offset along that row is something, and the value at the slip where it is
+  nothing: after a slide, along a wheel that turns, and in the step a static shape's place is set (on a body the place
+  comes back from the body's frame a rounding away, and the wheel at rest on 2.7.3 jitters by 1e-7, so the layer
+  counts nothing only there).
+
+So a wheel on a slab lying on a plane (`rock.twisted`: the plane made first) takes the plane, then the slab, in every
+step, and has its place set again each time; a wheel climbing onto a ledge does so while the plane below is within
+its ray (`ledge.high.car`: the library's records step by step match the layer's). The layer's ray now meets every
+shape (PhysX 3.4's touches); PhysX 3.4's pairs of each wheel's reach (`NpScene::pairFound`, `pairLost`) give the
+order (`NpWheelShape::TakeContacts`), a pair the ray meets before PhysX 3.4 has found it beginning then.
+
+physcall against the Windows library: 437 differing cases to 435. Equal: `rock.twisted.askew`, `rock.aslant.more`;
+nearer, by the count of what is allowed: `rock.twisted.askew.tire` 125 to 2, `rock.upright.twisted.tire` 124 to 71,
+`rock.twisted.more` 43 to 8, `rock.aslant.more.tire` 34 to 2, `rock.upright.twisted` 16 to 5, `rock.twisted` 8 to 6,
+`bump.under` 39 to 37, `bump.under.rise` 5 to 3, `heavy.small.*` 5 to 4. Further: `rock.twisted.tire` 88 to 141,
+`rock.twisted.more.tire` 164 to 167, `bump.under.fast` 2 to 4. The car on twisted ground now follows 2.7.3 through its
+first fifteen steps (it parted in the third): the loads, places and offsets of steps 1 and 2 are equal to six digits,
+and after step 2's solve the body's yaw is 1.1e-3 apart (-0.0039953 against -0.0039908), its tires' bounds then 1e-3
+apart; the standing car's reports, which flip sign from step to step, part from step 16 with that. The rows of the
+tires are solved in PhysX 3.4's solver, a residual of the same size as the clamped probe's 1.2e-4 ("The clamped tire
+holds its patch"): that is where these lines part.
+
+Read and not taken: the tire row's spring is the function's value x the load x the cosine x h x (0.016 / h)^4, the
+measured 6.5545e-8 standing for 0.016^4 = 6.5536e-8; with the library's constant physcall goes 432 to 435 (with the
+friction circle of the next section; tire lines by one to five times what is allowed), so the measured constant stays.
+
+## The friction circle in the clamped model too
+
+The same pass of the 2.7.3 library brings the two values of a tire (along, at the slip along; across, at the angle)
+inside the unit circle, each as a share of its function's extremum, before it looks at the friction model: the
+clamped tire's bounds are the values so reduced, times the load, the cosine and h. The layer brought them inside
+the circle only without the clamped model; now in both.
+
+physcall against the Windows library: 435 differing cases to 432. Equal: `rock.twisted.more` (43 at the head before
+these three laws), `rock.twisted.askew.tire`, `rock.askew.tire`, `rock.uphill.steep.tire`; `rock.twisted.more.tire` 167
+to 2, `bump.vehicle` 6 to 5. Further: `rock.aslant.more.tire` 2 to 34 and `rock.aslant.more` 0 to 2, where a car
+standing on a side slope rocks its rear tire's slip along between nothing and 0.0045 every other step from step 35:
+with the circle the alternation runs a step later than 2.7.3's (it did before these laws too: 34 at the head);
+`skid.belly.clamped.rough.held` 23 to 24, `bump.under.rise` 3 to 4. The standing car's alternation takes its phase
+from the last digits the tires' rows are solved to (the 1e-3 of "A wheel's contacts, shape by shape").
+
+The courses on these three laws (`certify-physics.py`'s scripts against the 2.7.3 references; worst units apart,
+the head before them first): nearer, the Scorpion's short course 41.1 to 22.1 (it passes), on the plain of
+WAR-Torlan the Scorpion 79.9 to 27.2, the SPMA 5.1 to 0.4, the Nemesis 1.5 to 0.1. Further: the Leviathan's short
+course 15.5 to 32.8 (from the least damper: braked on a slope it creeps at 1.30 where 2.7.3 creeps at 0.86 by frame
+130, not yet traced), and from the contacts shape by shape the Hellbender's short course 18.4 to 89.5, the Paladin's
+1.8 to 22.3, the Paladin on the plain 7.0 to 162.5 and the Manta's older script 55.7 to 110.9 (its record 322.8). The
+Hellbender and the Paladin on the plain follow the reference closer than before up to the frame the script gives
+gas to the standing vehicle (Hellbender: 0.04 units apart at frame 190, 0.17 before; Paladin: 0.006 at frame 160,
+0.74 before); there the game's throttle starts by the sign of the standing vehicle's speed (Hellbender frame 194:
+the reference +0.029, the layer -0.062; Paladin frame 167: -0.011 against +0.018), as on vCTF-Sandstorm ("A tire
+without a load"): the standing car's residual motion, which the tires' rows leave in PhysX 3.4's solve (B9).
+
+## One body's pairs in 2.7.3's order, a pair that stops touching, a box sunk in a field, read and put in
+
+What the core library and the probes showed, each part in the layer as its own commit (physcall against the Windows
+library; 616 of 2,388 cases differing on `5327a458`; "further" counts the cases that move away from 2.7.3, ragdolls
+counted apart, with the part of the library still missing each is traced to).
+
+- The pairs of one body with one other actor are solved newest first, pairs made in the same step the one with the
+  shape made last first ("A point on a height field, a capsule's points there, and a pair's order"): each shape now
+  has the serial it was made with (`Sc::ShapeCore`), each pair the step it was made in (`Sc::ShapeInteraction`,
+  handed to every contact manager it makes), and an island's contact managers of one pair of actors are put in
+  that order in the places they had (`Dy::DynamicsContext`). The three balls of `rub.balls` are solved 2, 1, 0 as on
+  2.7.3 (the layer's own order was 2, 0, 1); a slab under them, and a slab made after the body, kept their order.
+  614 differ, `rub.balls` and `rub.balls.pose` equal, nothing further outside the ragdolls. Ragdolls whose bones
+  have several shapes now solve those shapes' pairs in 2.7.3's order; their lines move both ways
+  (`ragdoll.pushed.mesh` falls asleep at step 270 where no 2.7.3 run does: the waking below), and each parts from
+  2.7.3 where it did (`ragdoll.fall.LeftHand` at step 5): the ragdoll's own laws.
+- A pair of actors that stops touching wakes its bodies. The kick's disc (`kick.disc.*`) sleeps after 56 steps on
+  2.7.3 and 25 on the layer, though both move alike to four digits all the while: its cooked hull numbers its
+  vertices as 2.7.3's does (the earlier note on its rings came from a disc made with other sines), and 2.7.3's sleep
+  is its energy test, as the layer's. Its body's sleep update read from the core library and traced under gdb
+  (`probes/sleep-disc`): the counter is set back to 0.4 s, never lowered, by the code that handles a pair of actors
+  losing its last touching pair (a body and a still actor: the body; two bodies: both) and again when that pair is
+  let go. The disc rocks off the wall at steps 7, 21 and 33, 2.7.3 makes no contact there and the counter starts
+  again each time; the layer makes contacts out to its contact offset, so its pair never stopped touching. 2.7.3
+  makes contacts only where shapes touch (`probes/gap-touch`: a box, hull, ball or capsule 0.0005 above a plane,
+  box, hull or height field has none on 2.7.3; the layer's within 0.002). After each step the layer now finds the
+  pairs of actors that touched (a contact at or inside touching) the step before and not in this one, and gives
+  their bodies 0.4 s again, waking a sleeping one; two bodies that fell asleep together have no lost pair. 614
+  differ: the disc settles in 56 steps, as on 2.7.3, at the same place; `kick.disc.e0.hard` 474 to 473; nothing
+  further outside the ragdolls (`ragdoll.pushed.mesh` sleeps no more, 500 to 17; the others move both ways and part
+  where they did).
+- A box sunk whole in a height field (`stack.terrain.pressed`: a light box pressed under the surface, then pushed out):
+  2.7.3's records at the push-out step (`probes/pressed-one` under gdb) are eight points, all its corners, the top
+  ones too, in the order of its corners by x, then y, then z; the layer's older box contacts left out every corner
+  whose own normal points up, and took four. With all the corners under the surface (`Gu::legacyContactBoxHeightfield`)
+  in that order (`NpOrderContacts`), the speed kept after the push-out step is 2.7.3's (1.547 against 0.566), and
+  `reach.terrain.box.out0` (B4's 1.512 against 0.554) is equal too: one corner order, the final pass then the same.
+  611 differ, `stack.terrain.pressed`, `.pressed.off` and `reach.terrain.box.out0` equal, nothing further outside the
+  ragdolls (bones with a box on the field: they move both ways and part where they did, `ragdoll.fall.LeftHand` at
+  step 5).
+- The pairs of different actors: 2.7.3 solves the kicked box's pair with the wall before its pair with the ground,
+  both made when the box was (`probes/kick-box` under gdb: the wall's record first, the wall's shape made after the
+  ground's). Solving an island's pairs newest first throughout, those of one pair of actors kept together where its
+  newest pair stands (`Dy::DynamicsContext`, in place of keeping each pair of actors' places): 606 differ,
+  `kick.box.e3`, `.e7`, `.e10`, `strike.ground.rough` and `.bouncy` equal, `kick.box.e0` 169 to 19,
+  `report.wall.patch` 3 to 1 and `.force` 2 to 1; nothing further, the ragdolls unmoved.
+- A hull's points: the kicked disc, its settling now equal, still parted at the kick's first step (2.7.3 lets it
+  move freely: it rests against the wall a hair apart and has no contact there; the layer's contacts within its
+  contact offset held it) and at the strike (2.7.3's record is all sixteen corners of the disc's face pressed into
+  the wall, in the face's order, in runs of four; PhysX 3.4's polygon clipper kept four or five of them). A hull's
+  contacts apart are let go (`NpHullTouchOnly`; for pairs without a hull, letting them go took 23 to 40 cases further:
+  those generators' contacts at touching are not 2.7.3's to the last digit) and the clipper keeps every point
+  (`GuContactPolygonPolygon.cpp`, no reduction): 599 differ, `kick.disc.e0`, `.e0.hard`, `.e3.hard`, `.e7`,
+  `.e7.hard`, `.e10` and `.e10.hard` equal, `kick.disc.e3` 127 to 27; nothing further, the ragdolls unmoved.
+All five together: 616 to 599 of 2,388 differ. Against `cdfd17e1` only the nine `skid.*` lines are further (the
+wheels' loads at steps 0 and 1); merged with the wheels branch (its head `5d440d0b`, in a branch that was not kept)
+they are equal or within one time what is allowed, and nothing is further than on that branch alone (432 differ
+there, 252 merged). Still parting: `kick.box.e0` (19) and `kick.disc.e3` (27) at step 3, the step after the strike,
+where 2.7.3's patches hold three points and the layer's four (a corner 0.004 to 0.007 inside, left out by 2.7.3).
+The certificate's calls part: 250 in motion, 4 in reports, 216 by five times, 345 recorded (361 on `5327a458`),
+no recorded bound passed; `strike.*` and `rubpoint.*` cover nothing now and are struck from
+`tools/dev/physics-recorded.txt`.
+
+## A box on a plane, made afresh at its corners on or under it: read from 2.7.3, put in
+
+- The kick's box (`kick.box.e0`) parted at step 3, the step after it struck the wall: 2.7.3's record with the ground
+  holds three corners where the layer's held four. The fourth lay 0.0012 above the plane, inside the layer's contact
+  distance (0.002). `probes/lift` (a box lying on a plane, no gravity or friction, tipped about one bottom edge so the
+  other leaves the plane in one step, 2.7.3's records read under gdb): 2.7.3 has two contacts the next step, the
+  edge left on the plane, for a lifted edge from a ten-millionth to 0.04 above, whether the box slid 0.05 in the step
+  or not at all, and all four for a box set exactly on the plane. A box's contacts with a plane are made again every
+  step at the corners on or under it. The layer's held the lifted edge two ways: its plane-box generator reaches out
+  to the contact distance, and PhysX 3.4's contact cache handed the pair last step's four corners again when the box
+  had moved less than a hundredth (their separations brought up to date, the lifted ones above the plane). A cooked
+  hull of the same corners keeps its four on 2.7.3 up to 0.024 above: the cooker grows it by the skin (0.025), so its
+  corners are still under the plane there; touching only, as `NpHullTouchOnly` has it.
+- Put in (`Gu::contactPlaneBox`, `g_CanUseContactCache`): the corners on or under the plane, to a millionth, made
+  every step without the cache. Exactly "on or under" left the layer's corners of a box set on the plane (and of the
+  turned box of `strike.ground.*`) a few ten-millionths above in its arithmetic, and 29 cases further; a
+  ten-millionth still 7. Without the cache alone 594 differ, with the touching rule alone 622 (40 further).
+  590 of 2,388 differ (599 on `25dfa185`): `kick.box.e0`, `rub.face`, `.rough`, `.held`, `.held.pose`, `.pushed`,
+  `.pushed.hard`, `report.wall.patch`, `.force` and `stack.set.ten` equal, five nearer; `pair.debris.debris` and
+  `pair.gib.gib` unmoved. Further: `skid.clamped.smooth.rest` (0 to 1), `skid.soft.smooth.few.wheel` (14 to 15),
+  `skid.belly.clamped.rough.body` (45 to 46), `skid.belly.soft.rough.held` (426 to 427): the cars' bodies on the plane,
+  whose wheels' loads at steps 0 and 1 are the wheels branch's (equal on the merge, "One body's pairs in 2.7.3's
+  order"); the plane ragdolls move both ways and part where they did (`ragdoll.fall.plane` at step 10, its bodies at
+  5; it now sleeps at step 190 where 2.7.3 does not).
+- Clipping a box's face against the other box's without the contact distance (2.7.3's clipped point at the wall's
+  edge, the layer's 0.002 past it) on top of this: nothing further, three nearer (`kick.box.e3`, `.e7`, `.e10` to
+  0.00001), `kick.box.e0` 0.0033 to 0.0037; not put in.
+
+## A ragdoll's thigh made into its cloth's box: the order of the two points, read from 2.7.3, put in
+
+- The integration branch found the game's ragdoll parting in its first step at two pairs made overlapping (its LOG,
+  "where they part"); one of them, the left thigh's capsule and `cloth_front_01`'s box 0.137 and 0.119 deep.
+  `probes/ragpair` makes those two bodies of physcall's ragdoll alone, without joints: the box leaves at
+  (-0.100, 0.172, 0.036) on 2.7.3 and (-0.041, 0.085, -0.005) on the layer, whichever body is made first. 2.7.3's
+  record of the step (under gdb): one patch of two points, the capsule's body first, each point's push-out
+  0.8 of its depth beyond the two skins a step; the speed kept is what the final pass leaves of it, and two coupled
+  points solved one after the other leave more or less of it by their order. 2.7.3 takes the deeper point first;
+  the layer left the pair in PhysX 3.4's order, since its rule for a capsule on a box (the capsule's points from the
+  other end of its axis, physcall `depen`) held only where the capsule's body was the newer.
+- Put in (`NpOrderContacts`): a capsule whose body was made before the box's has its points along its axis from the
+  end the axis points to. The pair alone is equal (box 0.17220 against 0.17220, spin to 0.00001). physcall: 590
+  differ, nothing outside the ragdolls moves; the ragdolls 41 lines nearer, 34 further, 14 parting earlier
+  (`ragdoll.float.*` from step 10 where they parted at 20 to 50, `ragdoll.pushed.mesh` 15 to 10): the floating
+  ragdoll joins the pair to joints, and 2.7.3 makes the capsule's body (the older) the pair's first where the layer
+  has the box's, still missing. The game's ragdoll (`ragdoll.txt`, against a reference made again under wine,
+  equal to the cached one): the hips 25.2 to 20.1 units at worst, any body 61.5 to 46.6 (the reference from itself
+  16.4 and 30.1).
+- The other pair, an ankle's box made 0.18 into the height field: its corners in the box's table order (z fastest,
+  then y, then x) are this branch's since "One body's pairs in 2.7.3's order" (a box on a field by x, then y, then
+  z); the ankle alone is equal in its first step (spin 2.074 -4.869 -4.593 against 2.088 -4.856 -4.599).
+
+## What the contact laws of 2.7.3 cost a step
+
+The game built at `347f97fb` (before the friction, field-record, pair-order, waking and hull-point laws) and at
+`25dfa185` (with them), each scene run three times on each, the two taking turns (`NXCOMPAT_TIMING=1`: the physics'
+own time a step, the mean of each run's 600-step lines; head against base):
+the Stealthbender's course on WAR-Torlan 0.159 against 0.170 ms (0.93); `debris.txt` 0.764 against 0.799 (0.96);
+`deaths.txt` 0.809 against 0.841 (0.96); sixteen ragdolls (`speed-ragdolls.txt`) 1.096 against 1.127 (0.97); a
+twelve-player bot match on WAR-Torlan (`census.txt`) 0.468 against 0.460 (1.02, the two matches going their own
+ways). The contacts shown to the layer cost less than before in every scene (0.018 against 0.030 ms in `deaths`).
+The page's build, physcall's 2,388 cases under node: 0.1151 against 0.1118 ms a step (1.03; three runs each, 0.0014
+apart at most), the solver's part 0.1006 against 0.0973, not traced to one law. Nothing was made cheaper: no scene
+of the game is slower by more than its own spread; the game itself on the page was not measured.
+
+## A hull made inside a box, and the gib that 2.7.3 throws at its making (measured, not closed)
+
+- The spawn-tagged deaths script (a reference made under wine with the gibs tagged at their making): the head gib
+  (`UTGib_HumanHead_0`, a hull) leaves its first frame at -221 units a second with a spin of 28.6 on 2.7.3 and with
+  nothing but its own throw on the layer. In the layer's first step it touches a chunk's box at 0.051 (the two
+  skins) and a bone's hull at 0.012; its pair with the torso's box body is found and makes no contact.
+- `probes/hullinbox` (a hull, or a box, made inside a dynamic box, no gravity): both libraries make contacts and push
+  the inner body out by 0.8 of the depth beyond the two skins in a step, shared by the inverse masses (0.1167 of
+  0.14 for a body a fifth of the other's mass), the kept speed nil after the final pass. They differ only where two
+  axes are equally deep: 2.7.3 took the box's x where the layer took its z, and at the very middle +z where the layer
+  took -z. A hull deep inside a box does get its contact on the layer; what keeps the head gib from the torso's box
+  is still to be found.
+
+## A body's step: PhysX 2.7 does not normalise a turn
+
+Read in the 2.7.3 core library for Linux (`libPhysXCore.so.1`: the function at 0x1cda1a, found by a watchpoint on a
+body's quaternion while the twisted car of `rock.twisted` steps). After the solver's passes before the positions move:
+- the centre moves by h v, each component rounded once from the x87's extended precision;
+- the body turns by the closed form of its angular velocity's step: with W = |w|, k = sin(hW/2) / W and c = cos(hW/2),
+  the new quaternion is (k w, 0) x q + c q, worked in extended precision, with c and k w.x rounded to floats where the
+  library stores them and the part c q.x + k w.x q.w of x rounded too;
+- the result is stored as it comes: the library does not normalise a body's quaternion in a step. On `rock.twisted`
+  its length squared is 1 + 1.4e-7 at step 10, 1 + 4.7e-7 at 40, 1 + 1.6e-6 at 330. (A body switch bounds the step's
+  angle to 1.5705 instead; otherwise a speed is taken as no more than 1e18.)
+
+PhysX 3.4 makes the same closed form in floats and then normalises it. A body that has turned by a few ten-thousandths
+of a radian so gets w = 1 where 2.7.3 has 0.99999988, and a point turned by that quaternion lies 3.7e-7 of its
+distance further from the centre. On the twisted ground of `rock.twisted` the wheels' points after the first step were
+7e-7 off, 0.15 % of the tires' patch offsets in step 2: that was the whole of the 1.1e-3 apart in the yaw after step 2
+("A wheel's contacts, shape by shape"). The tires' rows themselves are solved as 2.7.3 solves them: the library's own
+rows of that step fed to its row solver (`disasm/rowmodel.py`) with the layer's offsets put in give the layer's
+velocities to seven digits, and with the library's own the library's. With the library's quaternion the layer's ray
+meets the ground at the library's points to the last digit.
+
+The layer now steps a body as the library does (`DyBodyCoreIntegrator`, a marked change). The twisted car's points in
+step 2 are the library's to the last digit or two, the yaw after it 2e-5 apart, and the car follows the library within
+1e-6 for ten steps; from the eleventh a few units in the last place of the tires' offsets (the wheel ray's distance,
+PhysX 3.4's float solver) decide, by 4 %, how far the tires' small bounds are used, and from step 15 the library's own
+builds part there too (the Windows DLLs, the Linux library, the Linux library nudged).
+
+physcall against the Windows library: 432 differing cases to 434. Nearer, by the count of what is allowed:
+`rock.twisted.tire` 141 to 51, `rock.twisted` 6 to 3, `rock.braked.tire` and `rock.upright.tire` 9 to 1,
+`rock.downhill.tire` 3 to 1, `pair.car.car.aside` 53 to 34, `ragdoll.pushed.mesh` 500 to 16 and twelve other ragdoll
+lines. Further: `ragdoll.fall.plane` 9 to 100 (the moment the ragdoll falls asleep: step 225 against the library's
+305, where it did not sleep at all before), nine more ragdoll lines by one to 33, `heavy.small.loads` and `.wheel`,
+`tire.drop.braked.wheel`, `.tracks.wheel`, `pair.car.car` by one, `tire.side.strong.wheel` and
+`rock.uphill.steep.tire` 0 to 1 (a load's fourth digit, a standing car's report); against the Linux library three
+wheel lines go 0 to 5 by 0.01 in a load of 981 (the last digit printed). These are rounding where 2.7.3 and the layer
+still compute apart: the joints' rows and the contacts in PhysX 3.4's float solver against 2.7.3's extended precision,
+the wheel ray's distance (a hair above the top and back, a unit in the last place).
+
+The courses (`certify-physics.py`, references as before): the Leviathan's short course 32.8 to 3.1 units and on the
+plain 29.6 to 1.1; the Paladin on the plain 162.5 to 28.3 (it passes; it still starts from its stand a frame after the
+reference, at frame 168); the Stealthbender's short course 21.7 to 13.1; the Manta's older script 110.9 to 86.9 (its
+record 322.8), the Darkwalker's 92.9 to 89.4; the ragdoll started a tenth of a unit away now lies 1.4 units from
+itself at the hips (10.9). Further: the Scorpion on the plain 27.2 to 82.3 (within 2 % of its way: it lands at frame
+103 apart as before, the hull's strike, and starts from the stand a frame early), the gibs of `deaths.G1` 51.7 to
+120.9 (within E5's record), a life ring of `stranded.K4` 85.9 to 86.1 (its record 86.0: the rebound off the wall, B2),
+the swung props `carbonfire.K0` 825 to 900 and `K1` 931 to 715 (both past E3's 787 before). The Hellbender's short
+course stays 89.5: it parts at its landing, frame 103, where the hull strikes the ground (the wheels' loads are equal
+to four digits the frame before); the Stealthbender on the plain stays 82.9, its hull's strike at frame 103 too.
+
+## The order PhysX 2.7 goes over a body's wheels in
+
+Read in the 2.7.3 library for Linux (the order of the calls of the wheel's pass, 0x11a02a, under gdb on `perch`,
+`steep`, `rock`): the library does not go over the wheels whose ray meets something in the order they were made, but
+kind of shape by kind of shape, in the kinds' order of "A wheel's contacts, shape by shape", a wheel coming with the
+first kind its ray meets, and within a kind in the order the wheels were made. A car whose front wheels stand on a
+ledge higher than their reach to the ground below (`perch.high`, a box) and whose rear wheels then come down on the
+ground (a plane, whose first pair with a wheel began later) has its front wheels gone over first: when the rear wheels
+stand anew and make every spring of the body again ("A body's wheel rows, newest first"), the rear springs are made
+last and solved first. Wheels on two kinds where each ray meets the first kind too (`steep`: the ground under a slab;
+`rock.twisted`: the plane under the slab) and wheels that land one by one on one kind (`rock.askew`: steps 1, 2, 4
+and 7) are gone over in the order they were made.
+
+The layer goes over them so (`NpWheelRowsBuild`, the first kind of `TakeContacts`). physcall against the Windows
+library: 434 differing cases to 428; equal: `perch.high.front.load`, `.axis.front.load`, `.stiff.front.load`,
+`.axis.speed`, `.stiff.speed`, `perch.higher.front.load` (their landing step equal to the last digit printed),
+`stand.left.slab.loads`. Further: `perch.mid.front.load` 0 to 2 times what is allowed: there the ledge is 0.2 high,
+the front wheels' rays end 0.07 above the ground below it, and the library still goes over the rear wheels first,
+as if the front wheels met the ground's kind too; how far below a ray's end the library counts a wheel's pair with a
+plane is not read yet.
+
+## Tiny numbers: the step without flush-to-zero
+
+From "A body's step" on, two physcall lines printed otherwise natively than on the page: `upright.pair.hard` and
+`.soft`, step 3, the first body's turning speed about z, -0.00000 on the page and 0.00000 natively. Printed in full
+at every step of the integrator, both builds agree to the last bit until that body's first turn, whose speed about z
+comes out of the solver as 0x1.871e76p-117 natively and 0x1.871e6ap-117 on the page: a body that has turned by a
+hair keeps quaternion parts near 1e-37 now that the turn is no longer normalised, and the solver's products of them
+fall below the smallest normal float. PhysX 3.4 runs its step and its scene queries with the SSE unit flushing such
+numbers to zero (flush-to-zero and denormals-are-zero, `SIMDGuard`) on x86 only; WebAssembly has no such mode and
+keeps them, as 2.7.3's x87 code does.
+
+The guard now leaves both off on every system (`PsUnixFPU`, `PsWindowsFPU`; cooking's guard on Windows too, which
+asked for denormals-are-zero). Every one of physcall's 2,388 cases prints the same natively and on the page, the
+two upright lines as the page printed them; against the Windows library nothing else moves (428 cases differ, as
+before). Natively the whole of physcall takes 10.70 s without the flush and 10.69 s with it.
+
+## Cloth: the step's contacts, a held particle and the boxes near a particle, read from 2.7.3
+
+Read in `libPhysXCore.so` (2.7.3 for Linux) with gdb on `tools/dev/physcall/probes/flag-drop.cpp` (the CTF flag made
+from the cloth script's record, beside its pole, its top row held after each frame as the game holds it, the wind
+from the normals the cloth writes), each part in the layer as its own commit.
+
+- The step's order (breakpoints on the contact routine 0x12fa3c, the edges 0x126108 and the putting back onto the
+  planes 0x12181a; the iterations run through 0x131ef8: the edges, 0x131896, the planes): the contacts are found
+  once, then each iteration solves the edges and afterwards puts every particle behind its plane onto it; nothing is
+  put out before the first iteration's edges. The layer put the particles out in the first pass too; now it only finds
+  the contacts there, the other shapes pushing out from the second pass on. The flag's first substep in the probe
+  equals 2.7.3 (mean 3e-6, worst 1e-5; 5.7e-4 and 8.4e-4 before); physcall `cloth.dropped` 27 to 23 times what is
+  allowed, `.bending` 39 to 28; the flags in the game (`cloth.txt`, the particle furthest apart): blue 32.2 to 31.4
+  units, red 19.6 to 19.9, further by 0.3 and still parting at frame 2 (the layer's flag keeps the pole for a substep
+  2.7.3 leaves it out of, and holds its top row otherwise: the next two laws).
+- A particle held to a global position (the flag's top row): 2.7.3 moves it in the step as a free particle, by its
+  speed and the step's gravity, and the first iteration's edges see it there (`gdbjc` watch on particle 140: 3.097499
+  at the first edges, its free place; 3.135127, its hold, from the second); after the step its speed is how far it
+  moved ((hold - start) / dt: -0.266, 0, 1.381, where the layer gave 0). The layer put a held particle on its hold
+  before the first edges and gave it no speed; now as 2.7.3. The probe's flag, frames 2 and 4: mean 6.9e-4 to
+  1.4e-4 and 8.2e-4 to 1.9e-4; physcall's cloth cases as they were; the game's flags: blue 31.4 to 31.7, further by
+  0.3 (still parting at frame 2: the pole that the next law leaves out of a substep), red 19.9 to 19.8.
+- The shapes a cloth may touch: before each step it gathers them (0x1246aa, from 0x146f38 for every cloth) by the
+  scene's bounds query with the union of its particles' bounds where they are and of where the last step left them
+  bound to go (each place moved by its speed for a step, written at the step's end); a shape is gathered when its
+  bounds come within 0.05 of that union, whatever the cloth's thickness and the skin widths (`probes/cloth-gap.cpp`
+  under gdb: a still triangle beside a box is gathered at 0.05 and not at 0.0501 for thicknesses 0 to 0.2 and skin
+  widths 0.001 to 0.05), and every pass of the step uses that list. Of the gathered shapes, one tests a particle when
+  its move, grown by half the thickness and 0.01, meets the shape's bounds (0x13d892). A box then, in its frame and
+  grown by half the thickness (0x13d180): a particle that was strictly inside gets the face nearest to where it was;
+  otherwise one that was within 0.01 of the box gets the plane through the box's point nearest to where it was,
+  facing it (none when it was on the box), the nearest box first (0x1394f6); and a move that enters the box (the
+  latest entry of its three slabs no later than the earliest exit, from 0 to before 1) gets the face it enters by,
+  which wins over a near box, the earliest entry of all boxes first (0x1393c4). Every plane lies 0.0001 further out.
+  `probes/cloth-face.cpp` on 2.7.3: a particle 0.005 beyond a box's edge in both axes, moved past the corner without
+  entering, is put onto the corner's 45-degree plane (1.025071, 0.575071), so at 0.0099 from the corner, not at
+  0.0101. On the flag a particle left on the pole's face (0.0501 past its bounds) and moving out takes the pole out of
+  the next substep's gather, where 2.7.3 lets the edges draw it 0.012 inside the pole. The layer now gathers, tests
+  and takes the planes so (`NpCloth::Collide`, `Ahead`). The probe's flag over 8 frames: mean 1.7e-3 to 7.4e-5,
+  worst 2.0e-2 to 6.6e-4; physcall `cloth.dropped` 23 to 11 times what is allowed, `.bending` 28 to 19; the game's
+  flags first further apart than 0.001 at frames 9 and 13 (2 before), the blue flag 31.7 to 22.5 units (within 25).
+  The red one 19.8 to 28.1: in frame 17 its particle 24 ends 0.0098 from the pole's grown face on the layer, 0.0111 on
+  2.7.3, across the 0.01 a near box reaches, and in frame 18 the layer holds it on the face where 2.7.3's passes the
+  corner. Without the wind the probe's flag stays within 4e-5 of 2.7.3 over 8 frames; with it, the normals the wind
+  is taken along (area-weighted on both: rebuilt from 2.7.3's places they agree to 3.5e-5) amplify the cloth's last
+  digits, which 2.7.3 computes in the x87's extended precision and the layer in floats (still missing).
+
+## The merged tree: where the Stealthbender, the Darkwalker, the ragdoll and the wall's box part (measured)
+
+The contacts (`3407d239`) and the wheels (`6f3b2d0f`) merged into the joints' branch; traced with a temporary
+engine patch on both builds (every contact pair the library reports with the followed vehicle, each point's place,
+depth and the pair's summed force; on the layer each wheel's rows and the body after every substep).
+- The Stealthbender's short course (4.7 units at worst now): in frame 103, its second substep, the hull's box meets the
+  height field at the same four points on both libraries, at the same depths (front 0.049 and 0.012, rear 0.207 and
+  0.010); the summed normal forces agree at the front (2249 and 2262, 3914 and 3923) and part at the rear: 5453 on
+  2.7.3, 6705 on the layer for the corner 0.207 deep (+23 %), 789 and 830 for the other. The extra push, 23 N s, is
+  the frame's whole difference (vz 61.2 against 100.7 units a second after it). The wheels' loads agree to 0.4 % in
+  frames 100 to 104 and no stop row acts on the layer in them: the deep corner's push-out on a height field
+  (B4), not the wheels.
+- The Darkwalker's older course (225.4 at worst) first parts at frame 94, standing on its hover wheel just landed:
+  2.7.3 keeps the body exactly still and reports the tire's lateral impulse as its bound at a slip angle of pi/2
+  (-19.786 = 0.7 x load x step); the layer's tire rows leave it 4e-4 a second of drift (slip angle -0.786, lateral
+  +22.44, along 0.111). In frame 225 the walker meets the platforms' undersides alike (vz -54.373 on both, the
+  forces 6685 and 20110 on both). In frame 226 it meets a blocking volume (a hull against its box): 2.7.3 makes one
+  point, touching; the layer two, one 0.0026 apart, and the next substep's push is (1.52, -2.40) against 2.7.3's
+  (7.50, -11.81).
+- The ragdoll (any body 123.4, the hips 62.1): its first frame parts as on each branch: the cloth chain's first body
+  2.97 units (the contacts' head 1.98, the joints' 3.06), the left ankle 1.70 (1.69 on the contacts' head). The worst
+  after it is the ragdoll's own spread: runs of the contacts' head whose first frames agree to 0.03 end 59.3 to 84.0
+  apart from the reference.
+- `report.wall` (a box slid into a wall turned 30 degrees) parts in the merged tree only: the box sinks 0.06 into the
+  plane before its first contact (both libraries), and in the step after, its first on the plane with four corners
+  deep, the layer's speed across is 0.007 where 2.7.3's is 0.114; the contacts' head alone follows 2.7.3 there and
+  the step before differs by 2e-6 only. The merged tree without the wheels' integrator (`b6eaf5aa` and `6f3b2d0f`
+  taken out) follows 2.7.3 in that step to 1e-6, with the same contacts (four corners, the same places and depths on
+  both libraries): the integrator's part, in a box landing 0.04 to 0.06 deep; what in it turns 2e-6 into 0.1 is not
+  found yet.
+
+## The ragdoll's first step, report.wall's step 7 and the locked pair: where they part (measured)
+
+- physcall's ragdoll (`probes/rag.cpp` in the scratch, every body after step 1): with no two bodies colliding, the
+  merged tree follows 2.7.3 in the first step to 1e-4 rad/s floating and 5e-3 falling onto the field; the contacts'
+  head alone has the left forearm 13.6 rad/s apart there (made outside its elbow's limits, no contact on it), which the
+  joints' laws close. With the bodies colliding, the first step parts by up to 5.8 rad/s on the cloth chain (the
+  contacts' head 13.6): of the 30 pairs made overlapping, 19 get other points on the layer, nearly all two boxes of
+  the cloth chain or a leg's capsule and a box. The deepest two points of each pair agree; the shallower ones differ,
+  and the layer adds points apart (0.0002 to 0.002), which 2.7.3 never makes (the box-box generator's part).
+- `report.wall`, step 7 (the box's second step on the plane): the integrator is 2.7.3's for a box too (0x1cda1a
+  never normalises the turn; its other square root clamps a step's turn to 1.5705 rad when a flag of the body is set,
+  1e18 rad/s otherwise). With the solver's rows traced in the merged tree, with and without the wheels' integrator,
+  the first three passes of the box's contacts with the plane agree to 2e-7; the fourth, the patch friction at the
+  end of the position passes, leaves the body's speed across -0.069 with it and +0.078 without (2.7.3 follows the
+  latter): the friction pass turns the step before's 2e-7 into 0.15.
+- `lock.fixed.mixed.pair` (two free bodies held by a joint with every axis locked, the forearm made turned 30
+  degrees): on 2.7.3 (`gdb`, the solver bodies watched) the three angular rows come first, each moving the upper arm
+  and then the forearm, then the three linear rows; after the first pass the upper arm's speed is (-0.2247, -0.1184,
+  0.0454) on 2.7.3 and (-0.1692, -0.1823, 0.0765) on the layer, momentum kept on both. The layer's rows are not yet
+  traced one by one (its trace prints after a joint's whole set of rows).
+
+## A joint locked in every axis holds the second body's centre of mass (read in the 2.7.3 library)
+
+`lock.fixed.mixed.pair` (an upper arm and a forearm on a D6 joint with all six axes locked, the forearm turned 30
+degrees about the elbow, both free) was 1 time past what physcall allows. Its first step on 2.7.3, every solver row
+dumped at the two row loops of the core library (the angular one at 0x1d3c52, the linear one at 0x1d2556):
+- The three angular rows are PhysX 3.4's for a locked frame: their axes are the rows of the relative turn's
+  derivative (`computeJacobianAxes`, twice as long) and their errors twice the relative quaternion's imaginary part;
+  each row takes 0.7 of its error back over the step. They agree with the layer's.
+- The three linear rows do not: their first is along (-0.207, 0.954, -0.219), 0.062 of error, where the layer's
+  anchors coincide (no error). The rows act at the forearm's centre of mass (no arm on the forearm) and turn the upper
+  arm about the place that centre would have if the forearm sat as the joint frames say.
+- The high-level D6 joint does this (`libPhysXCore` 0x78edc, run whenever the joint's description changes): first an
+  angular axis limited to nothing (the limit's value and spring both 0; for the twist both ends) becomes locked; then,
+  when all six axes are locked and both actors are given, it keeps a second pair of anchors for the low-level joint:
+  the second actor's at its centre of mass, the first's moved by the same step, carried from the second's joint frame
+  into the first's (0x79779 sets the flag, 0x78a68 hands these anchors on instead of the given ones). The given
+  anchors stay what the joint reports.
+
+The layer makes the joint's frames so when it builds them (`NpD6Joint::Apply`). Both bodies' speed and spin after
+the first step now equal 2.7.3's to 1e-6 with 1, 2 and 8 iterations; with the forearm's centre of mass moved off its
+origin too (`tools/dev/physcall/probes/lock-fixed.cpp`), where the actor's origin taken instead parts by 0.03. physcall
+`lock.fixed.mixed.pair` equal (0.0328 to 0.0065 at worst); no other case moves (205 to 204 of 2,441 differ).
+
+The same routine makes such a zero angular limit a lock for the joint's rows too; the layer counts it so for the
+anchors only. The game never asks for one: `UnPhysConstraint.cpp` locks an axis whose limit is under
+`RB_MinAngleToLockDOF` itself, and no physcall case has one.
+
+## The jointed stack on terrain and the wall's box: where their first steps part (measured)
+
+- `stack.terrain.jointed` (a light box on the terrain's height field, a heavy ball on a limited joint above it) first
+  parts in step 5, the box's first step resting 0.05 deep in the field (2.7.3's rows dumped at the core library's row
+  loops; the layer's with a temporary print in each row). Both libraries solve, in every pass, the joint's three
+  linear rows and then the box's four corners on the field, one point at a time, x before z. The joint rows agree to
+  1e-6 (both bodies after them). The corners do not: the same points, depths (0.0495, 0.0524, 0.0455, 0.0484) and
+  order, but the first pass's normal impulses are 0.028469, 0.028243, 0.028779, 0.028352 on 2.7.3 and 0.028291,
+  0.027504, 0.029080, 0.028913 on the layer (0.6 to 2.6 %), from equal velocities: the row of a box corner sunk in a
+  height field (its response or its push-out), the contacts' part. The library run with any part in float moves the
+  case at most 2 times what is allowed at step 56; the layer is 10 times off there.
+- `report.wall` (a box slid at 6 into a wall turned 30 degrees) first parts in step 6, its first on the plane, by
+  rounding (the turn 1.2e-7 apart, the speed 3.5e-7 of itself). In step 7 the box's face on the plane has the same four
+  corners on both libraries, at the same depths and in the same order, and the patch takes two of them as its
+  friction anchors by 2.7.3's rule (the first two, then a point further from the first than the two are apart replaces
+  the second): the face is a square, so the third corner's distance from the first and the second's are equal, and
+  the rounding decides. On 2.7.3's points the squares are 0.99999988 against 0.99999994 (in floats; 0.99999992 against
+  1.00000000 in extended precision): the anchors are the second and third corners. On the layer's points, 2e-7 off,
+  they are 1.00000000 against 0.99999994: the first and the fourth, and the box's speed across after the step is 0.007
+  where 2.7.3's is 0.114. The library itself moves the case so with its integrator in float (`report.wall.force` 55.3
+  apart at step 26, as on the layer) or its dynamics in float (`.event` and `.patch` at step 38). Taken in double, the
+  anchors' distances follow 2.7.3 here (`report.wall.event` and `.patch` equal) but five other cases move away
+  (`depen.box.0.2.iter*`, `ragdoll.fall.LeftForeArm`, `report.slide.force`): not taken. The floor, amplified.
+- The red flag (28.1 units at worst, the blue 22.5 within its 25): its first frame is 0.0011 units from the
+  reference's at its worst particle (2.2e-5 in the library's units, a float step at 128), and it grows through the
+  wind's normals to 0.16 in frame 17, where particle 24 ends either side of the 0.01 a near box reaches (above,
+  "Cloth: the step's contacts"). `probes/flag-drop.cpp` (the game's flag mesh, its wind, pole and holds) is 7.4e-5
+  apart on average, 6.6e-4 at worst after 8 frames; 2.7.3 itself, run with its cloth cooker in float
+  (`NxCookClothMesh`, `libNxCooking` 0x44faa, the x87 at 24 bits; the step alone at 24 bits leaves the cloth as it
+  is), moves 7.3e-4 and 3.7e-3 from its own: the cooked mesh's numbers carry the library's precision.
+
+`report.wall`'s three cases and the red flag are the first lines of `tools/dev/physics-floor.txt`, the precision
+floor, which the certificate prints in a section of its own with their numbers.
+
+## Cloth: the friction of a particle that met a shape, read in the 2.7.3 library
+
+2.7.3 reads a cloth's friction in one place of its step (gdb, a read watch on the low-level cloth's copy of it, the
+`cloth-box` probe): the routine at `libPhysXCore` 0x1278a0, which the cloth's step calls once, after the move has
+become the speed and after the damping (0x1210a6). For each particle not held and marked as having met a shape in
+the step (flag 0x4 of the particle's record, the shape kept beside it), with the shape's speed at the particle taken
+away first (static shapes: none): the speed into the shape along the contact's normal goes (what leaves it is kept),
+and the speed along the shape keeps the share 1 - friction. A box's plane for the step marks the particle whether or
+not a pass put it back onto it. The impulse it takes, times the particle's mass, is kept for the shape.
+
+The layer had slowed a particle pushed out in the step before along that push's normal at the start of the next
+step, keeping its speed into the shape; the held-back variant before acted after the push but before the damping and
+on pushed particles only. Now the step does as the library: after the damping, on every free particle with a box's
+plane for the step or a push out of another shape, along that normal. physcall `cloth.dropped` 11 times what is
+allowed to equal, `.dropped.bending` 19 to equal; nothing else moves. The shape's own speed is not taken away yet: no
+case has cloth on a moving shape.
+
+## The jointed stacks on a plane: where they part (measured)
+
+`stack.jointed.ten` (a light box on a plane, a ball of 0.5 on a limited joint above it; `.fifty` the same with 2.5)
+first parts in step 4, the box's landing: its spin about z 0.48131487 on 2.7.3, 0.48132187 on the layer (1.5e-5 of
+itself), from the same state after step 3 (`probes/tstack2.cpp` in the scratch, `TS_PLANE=1 TS_HEAVY=0.5`). Both
+libraries solve, in each of the 8 passes and the pass after the move, the joint's three linear rows (along y, z, x:
+its frame's axes, the anchors together) and then the four corners on the plane, x before z, friction none (the
+material's is 0). The corners' coefficients agree to rounding (the effective mass 0.0117785642 on 2.7.3, 0.0117785614
+and 0.0117785595 on the layer; the error 0.0138110444 against 0.0138110407), and each corner's impulse after each pass
+agrees within 3.7e-7 of itself through all nine passes. The box's spin is what the four nearly equal impulses (0.083
+to 0.086) leave over: a few float steps of each make the 1.5e-5. The box then tumbles, the two stay 6e-5 apart, and in
+step 39 it lands on four corners on both libraries (two before, on both), which carries it to 2e-3. No rule differs
+in these steps; the library's own float runs move the case by 1e-4 only, within what is allowed. `.fifty` parts in
+the same landing (5.6e-6 after step 4), its rows traced the same way equal within 5.4e-7 of each impulse; it grows at
+steps 18 and 64. Both are on the floor list: a row-by-row trace showing every row equal to rounding at the first
+parting counts as the floor's evidence.
+
+## A capsule on a box: PhysX 2.7's own contacts, read from its core library
+
+- PhysX 2.7.3's generator for a capsule and a box (its contact table's entry, read from the core library): it touches
+  only, a contact needing the capsule's segment to come within the radius of the box (no contact distance). Apart,
+  the normal runs from the box's nearest point to the segment's; then each of the box's twelve edges in its own
+  order (the corners numbered with z changing fastest, then y, then x), each lengthened by a hundredth at both
+  ends, is met by the plane through it along the normal, and a meeting strictly inside the edge and nearer than the
+  radius gives the point on the edge, apart by its distance less the radius; then each end of the segment is cast
+  at the box against the normal and kept if nearer than the radius. Overlapping (the segment in the box), the axis
+  of least depth among the box's faces and the segment across its edges, the first kept on equal depths, turned to
+  point from the box to the segment's middle, is the normal, the edges are met as above against it, each point as
+  deep as the radius plus its distance, and the ends again. It does not stop at two points, adds no point at the
+  middle when it finds none, and repeats a point where two edges meet. Its segment starts at the end the capsule's
+  axis points away from. PhysX 3.4's casts the ends first, stops at two, takes its edges and contacts its own way
+  and reaches out to the contact distance; `Gu::contactCapsuleBox27` is 2.7's, and the layer's order rule for a
+  capsule on a box (`NpOrderContacts`) is taken out: the generator's order is 2.7.3's.
+- `probes/ragposes` (scratch: physcall's ragdoll made at 2.7.3's poses after its first step, still, each library's
+  contacts of one step): the ten capsule-box pairs equal to five digits and in order, but one where 2.7.3 has one
+  point and the layer the same point twice (an edge met at a shared corner; the x87's arithmetic).
+- physcall: 590 differ as before; nothing outside the ragdolls moves (`depen.capsule.*.box` and
+  `contacts.capsule.box.*` stay equal through the end the segment starts from). The ragdolls: 36 lines nearer, 43
+  further, first partings 5 earlier and 7 later; `ragdoll.float.LeftLeg` still parts at step 10. The game's ragdoll
+  (`ragdoll.txt` against its reference): the hips 20.1 to 22.8 units at worst, any body 46.6 to 59.6 (the reference
+  from itself 16.4 and 30.1). Traced: in the floating ragdoll's first step at 2.7.3's poses every pair but eight of
+  two boxes is now equal; its largest differences there are the left forearm's spin, 13.6 apart with no contact on
+  that body (an elbow made out of its limits: the joints), and the cloth's boxes (two boxes, next). The game's
+  ragdoll parts in its first frame before and after (the left ankle 1.69 units, its box made into the terrain; the
+  cloth's boxes 1.7): what moves follows those.
+
+## Two boxes: clipped without the contact distance, their depths in long arithmetic
+
+- PhysX 2.7.3's box-box generator (read from its core library) is the one PhysX 3.4 grew from, but it clips one box
+  against the other's face exactly: a corner counts only under the face's plane and inside its sides, an edge only
+  where it crosses a side or the plane at or under it. PhysX 3.4 widens the face and its plane by the contact
+  distance, which keeps corners just outside (contacts apart by a few thousandths) in place of the crossings 2.7.3
+  makes. The layer now clips with none (`generateContacts` is given no contact distance; the separating test still
+  reaches it).
+- Its six face depths are summed in the x87's long arithmetic and rounded once, and the least taken with the first
+  kept on equal ones: two depths equal there (a box in a box as deep along x as along z, probes/hullinbox) come out
+  unequal by a last bit in PhysX 3.4's float sums, which took z. The layer takes the depths again in double
+  (`overlap27`); hullinbox's box in a box is equal at both places tried (x at 0.15 from the middle, +z at the
+  middle).
+- At 2.7.3's poses after the floating ragdoll's first step (probes/ragposes) nine of its seventeen pairs of boxes
+  are now equal to five digits; the other eight are cloth boxes lying nearly flat on each other, where the two
+  faces are equally deep but for the last bits of each library's own arithmetic of the poses, and 2.7.3 clips
+  against the other box's face: exchanging the two boxes makes exactly those eight equal and the nine unequal; the
+  boxes' making order does not tell them apart (measured both ways). Not put in.
+- physcall: 590 differ; `pair.car.car` 88 to 86 and `report.stack.first.force` 74 to 72 times what is allowed
+  (its first parting step 18 to 19); `pair.hover.car` 297 to 298, after its parting at step 70, which stays. The
+  ragdolls 36 lines nearer, 28 further, first partings 2 earlier and 2 later. The game's ragdoll: the hips 22.8 to
+  19.2 units at worst, any body 59.6 as before.
+
+## The head gib, two courses' first partings and B13's reports (measured, not closed)
+
+- The head gib and the torso's box: both shapes' poses, sizes, masses and speeds at the gibs' first step, as the layer
+  had them (a temporary diagnostic in its pair filter), made again on both libraries (a probe of two bodies): no
+  contact on either, at that step or the next; the head's pair with a chunk's box gives the same contacts on both to
+  five digits. The head's 221 units a second on 2.7.3 does not come from that pair as the layer made it: every gib's
+  first record differs already (the torso 1185, 62, 13 against 1194, 49, 78), so the gibs start otherwise there.
+- hullinbox's hull in a box: 2.7.3's box as a hull lists its faces as PhysX 3.4's does (-z, +x, +z, -x, +y, -y), skips
+  the faces turned from the other's centre as PhysX 3.4 does, keeps the first of equal depths, and takes the hull's
+  faces over the box's only when strictly less deep: the same rules. That it takes +x at 0.15 and +z at the middle
+  where the layer takes -z comes from the last bits of its x87 projections (and at the middle from which faces the
+  centre's offset leaves), as with two boxes. Not put in.
+- The older Manta (`manta.txt`) parts at frame 57, not 88 (the course measure begins at 3.2 s): the upward speed after
+  the woken Manta's first frame, 2.714 on the reference against -20.466; its hover wheels leave the ground in that
+  frame on both, and no shape of it touches anything before frame 70: the wheels' last push, not a contact.
+- The Cicada (`cicada.txt`) parts at frame 56, when it wakes: seven boxes of one body lie 0.59 deep in the terrain,
+  across two of its components (two height fields), some on a slope (normals 0.07 off the vertical). It is pushed up
+  as far on both (150.83 against 150.82) but not alike sideways (18.3, 15.4 against -9.8, -2.0 units a second); a
+  probe needs the terrain's samples there.
+- B13: `report.stack.force` parts at step 18 in the summed normal force's x part only (-0.196 on both 2.7.3 builds
+  against -0.118; the z part -1.258 against -1.259): the box landed on the other turns about the vertical otherwise;
+  the two boxes exchanged change nothing there. `report.slide.force` at step 8: -195.08 on 2.7.3 for Windows, -179.04
+  on 2.7.3 for Linux, the layer -188.54 between them (once what is allowed).
+
+## A box deep under a plane: six corners in 2.7.3's order (its kept speed measured, not closed)
+
+- 2.7.3's plane-box generator (read from its core library) takes the corners with x, then y, then z, each from minus
+  to plus, one on or under the plane touching, and stops at six. Its records (under gdb) for a box sunk to its top
+  (0.2) or wholly (0.4) hold six rows: the four bottom corners and the two top ones at the lower x, solved in runs of
+  four with the last run first (the two bottom corners at the higher x, then the first four). The layer made all
+  eight and ordered them x, z, y; it now makes the six and orders them as that record.
+- physcall: `depen.box.0.2.iter1` 4 to 1 times what is allowed, `.iter2` 10 to 1, `.iter4` 3 to 2, `.iter8` and
+  `.iter16` 2 to 1 (equal to 2.7.3 for Linux to the fifth digit in both steps; the two 2.7.3 builds differ in the
+  spin), `depen.box.0.4.iter4` 303 to 302; `depen.box.0.4.iter1` 331 to 906 and `.iter2` 301 to 350.
+- The box sunk wholly keeps 4.148 upward on the layer, 4.753 on 2.7.3 (the same before): 2.7.3's last pass is one
+  more pass over the same rows, from the impulses the main passes left, with every push-out target set to nothing
+  (a corner apart beyond the two skins keeps its target) and the friction targets to nothing. With four equal rows
+  both keep 0.247 of the push-out speed; with six rows of two depths 2.7.3 keeps 0.283, the layer 0.247: the main
+  passes leave the impulses otherwise among rows of unequal targets. Open; the spin of `depen.box.0.4.*` follows it.
+
+## A box deep under a plane: the generator's order is enough (the kept speed closed)
+
+- Handed to the layer in 2.7.3's generator order (x, then y, then z) and not regrouped, the six corners give 2.7.3's
+  first step exactly at both depths (the box sunk wholly: upward 4.75309, spin -0.79535, -0.53989, 8.41813 against
+  8.41814; sunk to its top: 1.77778, -1.60090, -0.41087, 4.81041): the layer's runs of four (one patch for the first
+  four, one for the other two) then solve as 2.7.3's record does. A sequential model of the normal rows alone
+  (scratch `simdepen.py`: eight main passes with the push-out, one with it set to nothing, from the impulses left)
+  gives 4.7531 in that order and 4.1481 with the two top corners solved first, the layer's value before.
+- physcall: 590 to 582 differ; `depen.box.0.4.iter2`, `.iter8`, `.iter16`, `depen.box.0.2.iter8`, `.iter16` and
+  `reach.plane.box.out2`, `.out10`, `.out30` equal; `depen.box.0.4.iter1` 906 to 6, `.iter4` 302 to 1,
+  `depen.box.0.2.iter4` 2. `depen.box.0.2.iter1` 1 to 7 and `.iter2` 1 to 14 (4 and 10 before this round): equal to
+  2.7.3 for Windows in the first step, apart in the second, where the box stands tipped on four corners and rubs at
+  the anchors its first step left: 2.7.3 keeps one patch of six with two anchors, the layer two patches.
+
+## Two boxes: the second box's faces clipped without the contact distance too
+
+- The box-box generator clips one box against the face of least depth. The layer gave no contact distance only when
+  that face was the first box's; on the second box's three faces it still widened the face and its plane, keeping
+  corners just outside as contacts and making an edge's crossing of a side twice, a hair apart and at no depth.
+  Under gdb at 2.7.3's choice of axis (scratch `gdb15/bbsel.gdb`), every one of the floating ragdoll's seventeen
+  pairs of boxes comes in the other order there, so where the layer clipped against the second box's face 2.7.3
+  clipped against its first, exactly. All six faces are clipped without it now.
+- The floating ragdoll's first step (scratch `probes/ragfloat`, both libraries' reports): every pair of boxes has
+  2.7.3's points, as many and in its order (the cloth's 13-14 eight on both, 20-21 five, 11-12 five, 18-19 five).
+  In 13-14 four edge crossings stand 6e-5 to 8e-4 from 2.7.3's: the clipped box's corners in the face's frame differ
+  by 2 to 10 units in the last place (2.7.3 turns them in the x87's long arithmetic, PhysX 3.4 in floats), and the
+  crossing of an edge 9e-6 from parallel to the face's side magnifies that. Not put in.
+- physcall: 582 differ as before; nearer `pair.hover.car` 298 to 284 times what is allowed, `kick.box.e3`, `.e7`,
+  `.e10` (0.0027 to 1e-5) and `overlap.wall.deep.*` (to nothing), nothing else outside the ragdolls further. The
+  ragdolls: 31 lines nearer, 46 further, their summed times allowed 3328 to 3068; first partings 4 later, 2 earlier.
+
+## A ball on a hull: its contact at the ball's deepest point
+
+- PhysX 2.7.3 reports a ball's contact with a hull at the ball's own deepest point, its centre less its radius along
+  the normal, at every depth tried (`contacts.ball.hull.0.03`, `.0.1`, both steps); PhysX 3.4 puts it on the hull's
+  face, 0.055 and 0.125 from there (and 0.002 off the face in the second step). The layer moves it onto the ball
+  (`NpBallOnHull`); the normal and the depth are untouched, so a ball's push is as before and only its friction's
+  lever and the report change.
+- physcall: 582 to 580 differ (`contacts.ball.hull.0.03` and `.0.1` equal), nothing else moves.
+
+## A square box's anchors, a capsule level in a field, the kicked disc, two game partings (measured, not closed)
+
+- `depen.box.0.2.iter1`: the layer's first step is 2.7.3 for Windows' to the printed digit, and 2.7.3 for Linux made
+  at that state (scratch `probes/depen-from`: the box made at a pose and speeds given in hex on both libraries) gives
+  Windows' second step exactly (upward 2.00279; the layer 1.98292). From that state 2.7.3 anchors the patch at the
+  corners (-x, -z) and (+x, +z), the layer at (+x, -z) and (-x, +z) (gdb on 2.7.3, a print on the layer): the anchors
+  are the first two points, then whichever is farther, and the second point's distance from the first and the
+  third's (the box's two edges) are both 1 in exact terms; from the layer's corners they come out 1.0000001201 and
+  1.0000000455, from 2.7.3's the other way round. 2.7.3 measures them in the x87's long arithmetic against the kept
+  one stored in a float (read from its core library); the layer doing the same in double follows 2.7.3 for Linux,
+  not Windows, and moves seven cases away: not kept. A box 0.49 or 0.51 wide (no tie) is equal on both for three
+  steps at one and two passes. `.iter2` and `.iter4` part at the same tie; 2.7.3 with its x87 at 24 bits gives
+  `.iter2`'s line exactly as the layer does.
+- `depen.capsule.0.2.field` and `.across.0.2.field` (59 times what is allowed): the first step is equal; in the
+  second, the capsule lies level 0.08 deep along the field's grid lines and 2.7.3 makes four points (three at its
+  middle, one at an end, two with normals 0.01 off the vertical) where the layer makes eleven (each end twice, the
+  middle seven times). 2.7.3's records then give no impulse at all (every point already leaves faster than its
+  target); the layer's points at the end that barely moves push it, and the turn about x goes from -4.404 to -4.305
+  where 2.7.3 keeps it. 2.7.3's capsule-field generator (its contact table's entry for the pair) is not read yet.
+- `kick.disc.e3` (27): resting against the wall before the kick, the disc stands 1e-5 elsewhere on the layer; in the
+  kick's first step 2.7.3 has no contact with the wall, the layer seventeen 3e-5 to 1e-4 deep, and the step parts by
+  0.015 across the wall. 2.7.3 cooked at 24 bits moves the case too.
+- `tow.wall.inside` (8): the board's speed parts at step 15, before it reaches the wall (0.3353 against 0.3352, the
+  tow's limit); its push-out at step 83 follows from a board 5e-4 elsewhere.
+- Reports: leaving the points apart out of every pair's report (2.7.3 makes none) moves `report.slide.event` away
+  (0 to 100 times what is allowed) and nothing nearer: not kept. The Darkwalker's second point against
+  BlockingVolume_807 (a hull pair, 0.0026 apart) is in the layer's report only, its solver already lets it go; the
+  next substep's push (1.52, -2.40 against 7.50, -11.81) comes from the same two points at the same depths on both.
+- The Stealthbender's deep corner (frame 103: 6705 on the layer against 5453): a box landing on a flat field with one
+  corner 0.207 deep (scratch `probes/deepcorner`, at 0, 2 and 8.9 a second, restitution 0 and 0.3) gets the same push
+  on both libraries to five digits. In the game 2.7.3 reports that corner in one pair with the two rear wheels'
+  contacts; what parts it there (the wheels, the slope) is not found.
+
+## A box on a height field: its points at its corners themselves
+
+- `stack.terrain.jointed`, step 5 (the foot box 0.05 deep at four corners, its joint's rows equal to 1e-6 on both
+  libraries): 2.7.3's record for each corner holds the corner itself as the step finds the box (its lever from the
+  centre is the turned corner to 1e-7), and its row's mass comes from that lever (0.0118506 for the first corner).
+  The layer kept PhysX 3.4's four points, which stood 2 to 4 millimetres off the corners (-0.0021, 0.0038, 0.0010
+  for the first), too far for the corner test to know them: the mass 0.0117643 (0.7 % less), the first pass's
+  impulses 0.6 to 2.6 % apart. Each of a box's contacts on a field now stands at its nearest corner (within a quarter
+  of the box's least half extent; a corner once): the four masses are 2.7.3's to seven digits and the first pass's
+  impulses agree to 1e-4 (0.028472 against 0.028469).
+- physcall: 580 differ as before; nearer `rubtip.terrain.tipped` and `.rough`, `depen.box.0.06.field`,
+  `stack.terrain.fifty` (within what is allowed) and `stack.terrain.jointed` 72 to 71 times what is allowed: it now
+  parts a step later, at step 6, in the ball's speed above the foot (-1.2752 against -1.2638). The ragdolls: 11
+  lines nearer, 8 further, their summed times allowed 3068 to 3007, first partings unchanged.
+
+## The ragdoll's first step on the tree with the contacts' box laws (measured)
+
+With the contacts' head `128c524c` merged (two boxes clipped against either face, a ball on a hull at its deepest
+point, a box on a field at its corners), physcall's ragdoll (`probes/rag.cpp` in the scratch) still parts in its first
+step where bodies collide: up to 5.7 rad/s on bodies 4, 5, 11, 12, 18 and 19 floating, 7.3 falling. With collisions
+off the same step equals 2.7.3 within 1e-3: the joints' rows agree, the colliding pairs do not. Not the floor: a rule
+of the overlapping bodies' contacts is still missing.
+
+## An island's joints and pairs in one list (read from 2.7.3, put in)
+
+- PhysX 2.7.3 solves an island's constraints in one sequence (its solver's stream, traced record by record under
+  gdb after each record of each pass): it goes over the island's bodies in the order they were made, and under
+  each body puts first the joints of which it is the first made moving body (the newest first), then its contact
+  pairs; a pair stands under the first made of its moving bodies, a pair with a static shape under its moving
+  body. The island's walk takes two lists from each body (core library: the joints' list, then the contacts' list
+  of the body's node), and a contact pair joins the head of its body's list when the broad phase reports it.
+- What the broad phase reports first therefore comes last. Pairs found as shapes enter the broad phase (a shape's
+  first step in it) come in the order of the other shape's highest point in z, the lowest highest point first in the
+  body's list; pairs found between shapes already in it come the shape made last first, and before those of the same
+  step found as a shape entered (`tools/dev/physcall/probes/pair-list.cpp`: a box with partners above, below and
+  beside it, statics above and below, a plane along z and one along y, partners made late, moved in, or made in the
+  step; a plane's bounds are a million units out except below its surface, so a plane along y stands last and one
+  along z first). Equal highest points: the shape made last first in some scenes, first made in others (a scene with
+  far bodies along z); not modelled.
+- PhysX 3.4 solved joints and contacts in partitions: joints in their order, contacts in the first partition both
+  bodies left free, and a body's static contacts after all its others. The layer now orders an island's
+  constraints as that list (`orderAsOneList` in DyDynamics.cpp, from the step a pair was made, whether a shape
+  entered the broad phase then, and both shapes' highest z then, kept from the pair's making) and places each
+  constraint after every one its moving bodies had before it, however many partitions that takes
+  (DyConstraintPartition.cpp).
+- physcall's floating ragdoll (scratch `probes/rag.cpp`, 2.7.3 for Linux): every constraint of every pass of the
+  first step equal on both libraries to 3e-5 (both bodies' speeds after each record; 5.7 rad/s apart after the
+  step before). With gravity on a field or a plane the first seven passes are equal (1.4e-4) and the last,
+  with friction, parts at the pair of the right thigh's capsule and a cloth box (bodies 2 and 5): the capsule's
+  end is the nearest point to the box's edge, so the edge's plane passes through the end exactly and whether the
+  edge meets the segment there is the sign of a rounding (-7e-18 in double): 2.7.3 makes one point, the layer the
+  same point twice, and the friction of the two parts by 0.015 (0.18 rad/s on body 5 after the step).
+- physcall: 192 to 185 differ; nearer `pair.car.heavy` (36 to 0 times what is allowed), `pair.heavy.car` (8 to 0),
+  `bump.board.equal`, `bump.vehicle` (to 0), `pair.hover.car` (47 to 2), `pair.car.car` (16 to 1), `.aside` (12 to
+  6), `bump.vehicle.slow` (12 to 7); nothing outside the ragdolls further. The ragdoll lines' first partings
+  summed 1,865 to 4,335 steps (51 later, 9 earlier).
+
+## A box's corners on a plane
+
+- PhysX 2.7.3's plane-box generator gives a box's corners on or under a plane with x, then y, then z from minus to
+  plus (z changing fastest), whichever face of the box lies on the plane. The layer kept that order for more than
+  four corners only and sorted four or fewer by x, z, y, which is the same only for a box lying on a face of its y
+  axis: the ragdoll's ankle boxes (lying on a face of x) had their second and third corners exchanged, 4.2 rad/s
+  apart after the first step on a plane. The generator's order is kept now at any count.
+- physcall: 185 to 180 differ; `stack.jointed.ten` and `.fifty` equal (they were on the floor list: their foot box
+  lies on a face of x), `wheelon.dominated`, `.dominated.light`, `.equal` equal; nothing further.
+
+## The floor's candidates on the merged tree (measured)
+
+- On the tree with one list per island (`4664d0b6`), physcall printed to the bit against 2.7.3 for Linux (the wheels
+  part's `hp` way): `pair.car.car`, `.aside` and `pair.hover.car` first differ at step 60 (a float step or two:
+  -0.181299105 against -0.181298986), where each car still stands alone on the ground and its wheel rows are its only
+  constraints on both libraries (2.7.3's records under gdb, the layer's list); with the library's own 24-bit runs
+  moving them (the wheels part's lists) they go on the floor list. `report.slide.force`: the same four points, normal
+  and depth on both through step 8, the force's first difference a float step at step 6, and at step 8 the two 2.7.3
+  builds 16 apart with the layer between them: on the list.
+- `depen.capsule.back.0.2.field` is not: in its second step 2.7.3 makes five points, two with normals 0.023 and 0.011
+  off the vertical, the layer twelve, all vertical (scratch `r11/probes/depcap.cpp`): 2.7.3's capsule-field generator
+  is still to be read.
+- The wheels part's floor cases (its `hp/class-ok2.txt`): `bump.board.equal`, `bump.vehicle`, `rock.aslant`,
+  `tire.big.roll.wheel` and `tire.side.fast.wheel` are equal on the merged tree; the other 28 first differ there by a
+  float step or two at their step (the `rock.*` cases at step 5 now, step 1 on the wheels' head) and go on the list.
+
+## A point on a height field pushes along its frame's first axis; a pose's turn from its matrix
+
+Read in the 2.7.3 core library for Linux under gdb (a watch on the reported normal of a box on a turned field led to
+the field record's builder, 0x220f2e, and its frame routine, 0x220e40; `tools/dev/physcall/probes/field-normal`,
+`field-drift`, `quat-conv`; our words):
+- A contact point on a height field is kept as a frame, four floats: the shortest turn taking x onto the normal (from
+  the moving body into the field). Its angle is the arc sine of the length of the normal's y and z (that length
+  taken no larger than 1; the float pi less it when the normal's x is negative); no turn above 0.9999 in x, a half
+  turn about y below -0.9999. The solver pushes along the frame's first axis and rubs along the other two; the
+  report gives the first axis as the patch normal. A normal a rounding short of unit length near the y-z plane so
+  comes out tilted: the first axis is (sqrt(1 - y^2 - z^2), y, z). A field whose pose turns its height axis to z
+  (the ragdoll's terrain) has the world normal (-0, -3.4e-8, -0.99999994): tilted 3.45e-4 along its rows, and a box
+  resting on it without friction drifts that way (`field-drift`: 2.7.3 and the layer to six digits).
+- An actor's pose matrix becomes its quaternion by the largest diagonal term (the trace when it is not negative) in
+  the x87's long arithmetic, rounded once to floats; createActor keeps that, setGlobalPose makes it unit in the long
+  arithmetic and rounds again (2,000 random turns bit for bit each, a shape's local pose as an actor's). PhysX 3.4
+  normalised every given pose in floats: the turned field's quaternion came out one unit in the last place larger,
+  its normal longer than one and untilted.
+
+The layer now takes a pose's turn as setGlobalPose does (`N2PRot`; PhysX 3.4 keeps a given pose as it is, the layer
+normalises the turns it composes itself, a capsule's, a plane's, a wheel's ray, as PhysX 3.4 did), and the field
+point's frame in the solver and the report (`PxFieldFrame27.h`: double arithmetic, the half angle from square roots,
+bit for bit with 2.7.3's frame over 200,000 normals in a model). createActor's own rounding (one unit in the last place
+apart in 14 of the ragdoll's 35 bodies) is not taken: with it the floating ragdoll's first step parts by 2 %, a
+difference in the layer's joints still to find.
+- The turned field's reported normal is 2.7.3's to the bit in x and z (y -6.0e-8 against -3.4e-8: the field's
+  normal is turned in floats); the frictionless box's drift 0.499734998 on both.
+- physcall 180 to 180 differ; the rag probe's first step nearer: floating 2.5e-4 to 5e-5, pushed on the field
+  0.0122 to under 1e-3 (pass 8 of fall and fallplane unchanged: the pair 2-5 edge tie). Further: six ragdoll lines
+  part earlier (`pushed`, `.LeftHand`, `pushed.plane.Head`, `.LeftAnkle`, `.LeftLeg`, `.RightForeArm`; the plane
+  ones by the bodies' starting turns alone), four later; `depen.capsule.across.0.1.field` 1 to 3 times what is
+  allowed (its largest difference 0.326 to 0.006): its points come from the capsule-field generator still to be
+  read (2.7.3 four points, the layer two pairs), its spin now from the capsule's turn by a rounding.
+
+## The falling ragdoll's first step: the edge tie is what is left
+
+- With the field's frame in, the falling ragdoll's first step on the field and on the plane, traced record by record
+  on both libraries (each pair's points taken as one record), is equal through pass 7 to 9e-5. Pass 8, the friction
+  pass, parts at the pair of bodies 2 and 5: the capsule's end is the nearest point to the box's edge 0 at d3 = -7e-18,
+  whose sign rounding decides (2.7.3 one point, the layer two); body 5 then 0.54424, 2.35574 against 0.53603,
+  2.36264. The library at 24 bits moves these cases, so the 21 differing `ragdoll.fall` and `ragdoll.fall.plane`
+  lines go on the floor list.
+
+## A box or a hull on a hull: only the points at or under the surface
+
+- 2.7.3's generators for a box or a hull against a hull (a blocking volume) make points only where the one reaches
+  the other's surface or under it (`tools/dev/physcall/probes/edge-wall`: a tall box's edge leaning on a wall, its top
+  end 0.007 in and its bottom end out by 0.0002 to 0.00255: one point; in by 0.0002: two; both ends out by up to two
+  thousandths: none; the same with the skin at 0.001, 0.025 and 0.05, for a box or a hull on a hull or a hull on a
+  box). PhysX 3.4 keeps the points within its contact distance too: the Darkwalker's body against a blocking volume
+  in frame 226 got its far corner, 0.00255 out, as a second point that 2.7.3 does not make.
+- The layer now drops a box's or a hull's points on a hull that lie apart (`PxcContact.cpp`, `dropApart27`):
+  `edge-wall` as 2.7.3 in every variant; physcall 180 to 179 differ, `kick.disc.e3` (a disc kicked into a hull
+  wall) equal (27 times what is allowed before), nothing further.
+
+## Still apart after the field's frame and the hull points (measured, open)
+
+- A body landing on Torlan's terrain on its wheels and its box (the Stealthbender at frame 103, the Paladin at 102,
+  the Scorpion at 103) still parts there. `tools/dev/physcall/probes/wheel-corner` (a box and four wheel shapes
+  landing tail first on a turned field) is equal on both libraries: 2.7.3 lists the wheels' points (separation 0, no
+  force) in the box's pair but in their own patch (their normal straight down, the box's tilted by the field's frame),
+  and the corner's push is the same with the wheels (2070.75 against 2070.83) and without (2798.91 against 2798.90).
+  The game's 5,453 against 6,708 needs the game's state at the landing (not made yet).
+- `tow.wall.inside` at step 85, the board's rows traced on both (2.7.3 under gdb, the layer's row trace): its joint
+  rows equal in the first pass (6e-7), its box contact with the wall pushes 0.0148071 in the layer against 0.0145045
+  in the first pass, then 0.012957 against 0.012967 in each later pass (as at step 83): a difference in that contact's
+  row (its target, depth or point), not rounding.
+- The courses after both laws (certificate on `3c4ae8f8`): the ragdoll's hips 61.0 to 24.2 and any body 122.7 to
+  91.8, `deaths.body` 75.9 to 45.8, `deaths.G0` 341.3 to 204.2, `carbonfire.K1` 740.2 to 551.0, the Darkwalker 253.0
+  to 245.9; further, each after a first parting that did not move: `torlan-paladin` 28.3 to 162.5 (apart from its
+  landing at frame 102 on both trees), the older Manta 45.5 to 343.7 (apart at frame 71, ten units at 162 on both),
+  the Cicada 945.7 to 965.1 (frame 56), `drive-stealthbender` 4.7 to 21.3 (frame 103).
+
+## An anisotropic material's contacts (read from 2.7.3, put in)
+
+Found from the Stealthbender's landing (`drive-stealthbender` frame 103; the Paladin's 102 and the Scorpion's 103
+alike): the game's state at the landing dumped on both builds (the body, its shapes and wheels, the terrain
+components under it with their samples, the materials, every call on the body; a temporary dump in the phystest
+record) and rebuilt in a program run on both libraries gives 2.7.3's frame 103 on the 2.7.3 library and the layer's
+on the layer: the gap is the library's. Cut down, the hull's material decides it: `PhysMat_HellbenderDriving`
+(friction 0.7, FrictionV 0, direction (1, 0, 0), anisotropic; the Hellbender's and the Stealthbender's). Read in
+the 2.7.3 core library (0xa6544 and 0xa68be choose the material, 0xa5e06 its coefficients and direction, 0xde5f6
+builds the record, 0x1d3eec solves it), in our words:
+
+- A contact point where either material has the anisotropic flag is a record of its own, as a height field's point
+  is: its normal row and two friction rows solved together in every pass, each friction row held within its own
+  static bound (past it set to its own dynamic one), not within a disc. The rows rub across and along the
+  material's direction: across is that direction (in the frame of the shape the material is on, turned into the
+  world) crossed with the normal, made unit; along is the normal crossed with across. Across takes the two
+  materials' frictions combined, along the anisotropic one's V frictions combined with the other's.
+- The anisotropic one: the first material when the second's flags are clear, the second when the first's are, else
+  the one whose dynamic frictions across and along differ more (the second on a tie). The other's frictions are the
+  means of its two when it is anisotropic too. A dynamic friction below 0 is 0, a V dynamic friction is held within
+  0 and 1, a static friction is at least its dynamic one; the combine modes as for any pair.
+- A direction within 0.01 of the normal (their cross shorter): both rows take the means of the two frictions, along
+  the axes of the normal's plane space, still each on its own.
+
+`tools/dev/physcall/probes/aniso-slide` (a box sliding on a plane and on a flat field turned as UT3's terrain, at
+0, 45 and 90 degrees, its direction turned with the box, V friction 0 and 0.3, the direction along the normal) gives
+2.7.3's speeds on the layer within 1e-5 in every variant (2.7.3: across 0.49 of g, along 0.21, each row at its
+bound). The layer (`solver/PxMaterial27.h`): each material's 2.7 values kept by PhysX 3.4's index of it; a pair
+with an anisotropic material rubbed point by point (`DyDynamics`), the contacts' two materials carried with them
+(`DyContactPrepShared`), the rows across and along (`DyContactPrep`), each held on its own (`DySolverConstraints`).
+physcall's cases have no anisotropic material: none moves.
+
+## A height field with a hole: its contacts an ordinary shape's (read from 2.7.3, put in)
+
+- A height field any of whose samples carries its shape's hole material gives its contacts no triangle: 2.7.3 sets
+  a pair's feature bit for a field only while the field has no hole (0xe4823 compares the field shape's hole
+  material with a word that differs once a sample is a hole). Its contacts are then made as an ordinary shape's:
+  patches, as on a plane (`aniso-slide` with holes in the field: equal to the box on a plane to 1e-6 on 2.7.3; the
+  layer now within 4e-5 of it), and an anisotropic point on it takes the field shape's own material, its friction and its
+  restitution, not the sample's (`aniso-slide` with the field shape's own material without friction: no friction).
+- UT3's terrain shapes have material 0 (no friction, no restitution). The Stealthbender's rear corners land on two
+  terrain components with holes: on 2.7.3 they push with the hull's restitution alone (0.1, not the ground's 0.3) and
+  without friction; its front corners land on whole components and take the samples' material.
+- The layer (`solver/PxMaterial27.h`): each PhysX 3.4 field made for a shape knows whether it has a hole and its
+  shape's own material; such a field's pair is not rubbed point by point, and an anisotropic point on it combines
+  with that material. The landing rebuilt: frame 103 up 61.024 and spin (0.1492, -0.1070, 0.0465) on the layer,
+  61.057 and (0.1491, -0.1070, 0.0469) on the 2.7.3 library (61.217 and (0.1446, -0.1059, 0.0471) on the retail
+  DLLs); before 100.62 and (0.4485, 0.4756, 0.0519).
+
+## The tow board in the wall: its first parting is the limit's anchor (measured, floor)
+
+- `tow.wall.inside` at step 85, the box's contact with the wall read in 2.7.3 (the patch record solved at 0x1d29e8,
+  its rows' bias written at 0x202b97): four rows, the board's corners on the wall's face, each with the bias
+  (inverse response) (1/h) 0.8 (depth + the two skins) and no target; three corners lie apart and give nothing, the
+  fourth (0.0500575 deep: 5.75e-5 past the skins) pushes 0.18588 in the first pass. The layer has the same four
+  rows in the same order by the same rule; its pushing corner is 6.55e-5 past the skins, from poses that have parted
+  since, and pushes 0.18976 (the board's 0.0148071 against 0.0145045).
+- Its first parting is step 11, the first step the tow's limit pulls: the board at rest and equal to the bit before
+  it, one soft linear-limit row in eight passes, the board's speed after each pass equal to 1e-7 on both libraries,
+  after the step 0.0251195394 on 2.7.3 against 0.0251194444: the limit's error is 0.11 of a 6-unit distance, and one
+  float step of the anchor's place (5.5) is 4.3e-6 of it, the difference seen. 2.7.3 holds the anchor in the x87's
+  long arithmetic. `tow.wall.dyn.inside` parts there with the same two speeds. Both go on the floor list.
+
+## The courses after the anisotropic and hole laws (measured)
+
+- The certificate on `d453f7a9` (records `.cache/px-an3` of the integration scratch): the landings of the
+  Stealthbender, the Hellbender and the Scorpion as on 2.7.3 (`drive-stealthbender` 21.3 to 2.5, first a unit apart
+  at frame 103 before, now at its pull-away), the older Cicada 965.1 to 108.7 (apart at its wake, frame 56, before;
+  at frame 357 now), the older Manta 343.7 to 26.9 (frame 72 to 194: within what is allowed, C8's manta line struck),
+  the Nightshade 495.7 to 70.8, the ragdoll's hips 24.2 to 18.0 and any body 91.8 to 54.2, the gibs of `deaths`
+  and `debris.T` about halved. Moved within what is allowed: the SPMA 0.1 to 26.3 (its reference from itself 26.4;
+  frame 103's landing as near as before, apart from its pull-away), two Sandstorm courses by 0.1 to 0.3 units.
+- `torlan-paladin` (162.5) does not move: its landing (frame 102) rebuilt from the game's dump is 2.7.3's on the
+  layer within 0.01 (the Paladin's hull is anisotropic too, but lands on its wheels); it parts at its pull-away,
+  the gas at 6.0 s (frame 168): 2.7.3 takes 4.0 then 5.2 units a frame where the layer takes 0.1 then 11.4, twice
+  2.7.3's acceleration from there (the wheels' part: the motor and the tire from a stand).
+
+## A wheel's pairs begin before its pass
+
+`perch.mid` (a car whose front wheels stand on a ledge 0.2 high, its rear wheels over the ground, every ray ending 0.07
+above the ground): the 2.7.3 library goes over the rear wheels first when they land, as if the ground's kind had come
+before the ledge's. The scene with the ledge's top at H, the wheel pass's calls read under gdb:
+with the rays' ends 0.125 above the ground at the start the rear wheels come first, from 0.126 the front wheels. A
+wheel's pair with a plane so begins from 0.125 above its ray's end, which is where the library takes a plane for near
+any shape ("A plane near a shape from 0.125"), and it begins in the first step: the library finds a step's pairs in
+its bounds pass before it goes over the wheels, and pairs found in one step are ordered static before moving, then by
+the wheel, then by the other shape, the plane being made before the ledge.
+
+PhysX 3.4 finds its pairs inside the step, after the layer's wheels have gone, and the layer began them at the next
+step; a shape the ray met first was begun at once. At the first step the ledge, met by the front rays, so began
+before the ground's pairs. Now each pair has the place of the step whose bounds pass found it (a pair PhysX 3.4 found
+in the last step that step's, a shape the ray meets with no pair yet this step's), and a kind of shape has the place
+of its first pair (`FWheelPairKey`). physcall against the Windows library: 428 differing cases to 427,
+`perch.mid.front.load` equal; nothing else moves. The courses: the Manta's older script 86.9 to 103.5 (C8's record
+322.8; the change first acts at frame 177, where the course is 11 units from the reference, parted since frame 73),
+the Viper's short course 1.3 to 1.4 (it passes); every other course, the ragdoll and the world as before.
+
+## PhysX 2.7.3's arithmetic: float, double and extended
+
+The core library for Linux is x87 code only: it has no SSE instruction. Its step sets the x87 to extended precision
+itself: simulate's step loop (0xcd926) saves the caller's control word, sets 64 bits (0x228644) for the substeps and
+puts the word back after them. Outside the step (creating actors, joints and shapes, cooking, fetchResults) it computes
+at the precision the process gives the x87; it stores floats. physcall's 2.7.3 build run with the x87's precision set
+before `main` (a preloaded constructor, `tools/dev/physcall/probes/x87-precision.c`), which so sets the precision of
+everything outside the step:
+- at 53 bits (double) it prints byte for byte what it prints at 64 (extended, Linux's own);
+- at 24 bits, every operation outside the step rounded to a float, 11,810 of its 74,787 lines change, and
+  150 cases differ from the Windows library beyond what physcall allows (4 at its own precision): all 88 `ragdoll`
+  lines (1 to 100 times what is allowed), `heavy.small.loads` and `.wheel` 3, `tire.drop.braked.wheel` and
+  `.tracks.wheel` 4, twelve `rock` tire lines (`rock.aslant.more.tire` 34), `bump.vehicle`, `.vehicle.slow`, `.under`,
+  `pair.car.car` and `.aside`, `hover.rest.turn.wheel2`, the `kick.disc` cases, six `depen`, five `cloth`, three
+  `strike` and three `bevel` cases.
+So nothing the library computes outside its step depends on more than double precision, and rounding each operation
+there to a float moves these cases as far as the layer lies from the library in many of them: 136 of the 427 cases the
+layer differs in are among them. Each part of the step run alone at 24 bits (the precision set on the part's entry and
+put back on its return) moves many of the same 146 cases: contact generation 92, the solver 89, the free velocity 88,
+the wheel pass 19. The ragdolls and most car cases move with any of 8 to 11 parts, and in a run with everything at 24
+bits no single part put back to 64 brings one of them back. The joints' rows, the contacts and the wheels' rows are all solved in PhysX 3.4's float solver; making
+them as the library computes them would take that solver's arithmetic in double, stored as floats. Not done: measured
+and left for a decision.
+
+What "A body's step" moved, by that measure:
+- `ragdoll.fall.plane`: the ragdoll falls asleep at step 225, where the library's builds do at 305 (Windows), never
+  and 235 (Linux, Linux nudged) and 330 (Linux in float precision); in float precision alone the library's
+  `ragdoll.fall` falls asleep at 275 for 295, 100 times what is allowed. The ragdoll held by its joints alone
+  (`ragdoll.float`, no ground) is 1 to 14 times what is allowed from the library in float precision and 4 to 125 on
+  the layer: beyond the rounding, its joints' rows.
+- `heavy.small.*`, `tire.drop.braked.wheel` and `.tracks.wheel`: both the layer and the library in float precision
+  part from the reference at the same step (1 and 35), by the same size (a load's 0.06 in 695, a slip's 0.11 against
+  0.116 and 0.104).
+- `stranded.K4` (86.07 against E2's 86.0): a life ring at rest against a wall parts from the reference at frame 268,
+  the rocket's blow, in its first frame of flight (146, -35, -25 against 202, 26, -11), the same before and after
+  "A body's step"; the two layers come 0.01 apart only from frame 304, in the flight. The rebound off the wall (B2).
+- `carbonfire.K0` (825 to 900, E3 787.4 past before): the swung prop stays within 1 to 3 units of the reference to
+  frame 1568, both layers alike; at frame 1569 the reference and both layers throw it at about 1e5 units a second
+  (the reference 44,977 and 83,873 along x and y, before 57,511 and 125,060, now 67,544 and 134,563), from places 0.6
+  apart. The two layers part by 0.01 from frame 293 on, in the swing.
+
+The upright cars on sloped ground (`rock.upright.askew`, `.at`, `.past`, `.twisted`, 2 to 71 times what is allowed)
+part at step 5 where the same cars without the joint that keeps them upright (`rock.askew`) are equal: the joint's soft
+swing limit, a row that acts from 0.025 before its limit (always, for the game's 5 degrees), which the layer runs
+outside the solver ("The linear limit of a D6 joint with a spring": `NpD6Joint::StepLimits`) where 2.7.3 solves it with
+the wheels' rows and the contacts.
+
+## A body's free velocity: gravity, damping and the largest speed as PhysX 2.7 steps them
+
+Read in the 2.7.3 core library for Linux (0x1cd870, called for every moving body before the solver's rows): the linear
+velocity gets h times the body's acceleration and the angular velocity h times its angular one, each component summed
+in the x87's extended precision and stored as a float; then each is multiplied by 1 - h d (d the linear or angular
+damping, h d not rounded first; a velocity whose h d is 1 or more becomes 0), stored again; then a velocity whose
+squared length passes the body's largest is scaled by the root of the largest over that length, the length, the
+quotient and the root all in extended precision, and stored once more. Since the step runs at 64 bits ("PhysX 2.7.3's
+arithmetic"), every stage is that precision whatever the program set. PhysX 3.4 computes h d, 1 - h d, h g and the
+squared length in floats and stores the velocity once at the end.
+
+The layer now steps the free velocity so (`DyBodyCoreIntegrator`, a marked change; double has every bit the extended
+result keeps after the float store). `tools/dev/physcall/probes/free-velocity` (a free box, three gravities and three
+dampings, turning faster than its largest angular speed of 7, 40 steps, the bits of its velocities and its centre):
+the layer gave 80 of the 360 lines bit for bit, now all 360. The same box pushed by a force and a torque every step is
+equal on 9 of the 360 lines: PhysX 3.4 adds the program's forces to the velocity before this step, in floats, and how
+2.7.3 joins them to the acceleration is not read yet.
+
+physcall against the Windows library: 427 differing cases to 423. Equal now: `rock.aslant.more.tire` (34 times what
+is allowed), `rock.aslant.more`, `rock.twisted.more.tire`, `rock.downhill.tire`, `heavy.parked.loads` and `.wheel`,
+`skid.clamped.four.wheels.wheel`; nearer: `ragdoll.fall.plane` 100 to 9, `rock.braked.damped.tire` and `.gently.tire`
+2 to 1, thirteen more ragdoll lines. Further, each traced:
+- twelve ragdoll lines by 1 to 27 (`ragdoll.pushed.Head` 18 to 45, `.Spine2` 13 to 19): every one parts from the library
+  in its first step by far more than rounding (`ragdoll.pushed.LeftLeg` 0.544 against 0.496, the others 1e-5 to 9e-3 of
+  the value): the joints' rows, a part still missing;
+- `rock.aslant.tire` 2 to 79: the rear tire's stick-slip spike at step 40, where the library with only its wheel ray
+  stage at 24 bits reaches the same 79; the first difference is at step 1, the lateral slip -0.0499583967 against
+  -0.0499583818 (3e-7 of it);
+- `tire.big.roll.wheel` 0 to 5: step 13, the load 981.455322 against 981.454895 (4e-7 of it), printed 981.46 and
+  981.45; the library with any one of 16 parts at 24 bits gives the same 5;
+- `tire.side.fast.wheel` 0 to 1, `.strong.wheel` 1 to 2: the slip angle of a body stopped across, 1e-5 a second left,
+  at steps 7 and 8, where the library's own builds lie 0.019 apart; at step 1 the lateral impulse at its bound
+  11.4450016 against 11.4449892 and the load 981.000183 against 980.998962 (1.2e-6 of each);
+- `rock.aslant` 0 to 1: at step 1 the vertical speed -0.264549971 against -0.264550328 (1.3e-6 of it); the library
+  with its integrator or its wheel ray stage alone at 24 bits gives the same 1;
+- `pair.car.car.aside` 34 to 35: at step 1 the parked car's creep 1.79781e-6 against 1.79788e-6, its rocking at step
+  19 6.63e-4 against 6.92e-4 a second, before the blow; the library with any of seven parts at 24 bits gives 51.
+(The values against the 2.7.3 library for Linux, printed to the bit.) Natively the whole of physcall takes
+10.64/10.82/10.67 s against 10.89/10.86/10.76, on the page 13.99/14.04/14.07 s against 14.15/14.07/14.21; the page
+prints what the native build prints.
+
+## Pushes kept while a body sleeps
+
+The Darkwalker's older course (vCTF-Sandstorm's factory) parted from the reference at frame 84, long before its
+landing: the walker, put to sleep in the air at frame 57, is woken at 84 and falls, by 0.9 of gravity on 2.7.3 and by
+all of it on the layer (the custom gravity's lift of a tenth of its weight missing for one frame), and lands 1.2 units
+lower and 3.8 units a second faster; from there its standing on the hover wheel differed. A log of the layer's calls
+for the walker (scratch only): at frame 57 the engine gives the lift (`AddForceNoWake`, the walker seen awake) and then
+puts the body to sleep; at 84 it wakes it, and the lift is not given in that frame (seen asleep).
+
+Measured on the 2.7.3 library (`tools/dev/physcall/probes/wake-pushes`): a body keeps every push it is given until its
+first step awake. A force, a torque, an acceleration or a force at a point given to a sleeping body without waking it,
+or given before the body was put to sleep, acts in the first step after the body wakes, however many frames later;
+three such forces in three sleeping frames act together. An impulse or a change of speed given to a sleeping body
+without waking it is added in that step too; one given to an awake body changes its speed at once and is gone with
+it when the body is put to sleep. The layer dropped all of these (a push not to wake a sleeping body was taken as
+lost, and `putToSleep` cleared the frame's forces).
+
+The layer now keeps them (`NpActor::AsleepLinVel`, `AsleepAngVel`; the frame's forces of a body asleep through the
+frame stay for its first frame awake). The probe is equal in all its 72 lines (13 of its 18 variants differed). physcall prints the same
+in every case. The Darkwalker's course now falls and lands as the reference does: equal to the printed digit from
+frame 84 to the landing at 93.
+
+## Forces and torques: accelerations summed call by call, and added to gravity's
+
+Read in the 2.7.3 core library for Linux. A force given to a body (`addForce`, mode force; 0x1851e, the body's push
+core) is turned at once into an acceleration, the force times the inverse mass, and added to the body's sum of
+accelerations for the frame; the sum is stored as a float after each call, the product and the sum worked in
+extended precision. An acceleration (mode acceleration) is added as it is. A torque is turned at once into an
+angular acceleration with the world inverse inertia of the body's turn at the moment of the call: the library keeps
+that matrix and makes it again when the body has moved since (a flag set by the step), as R diag(1/I) R^T with R
+from the mass frame's quaternion (1 - 2y^2 - 2z^2 and 2xy -+ 2zw and their kin, with -2y^2 rounded to a float, the
+rest from extended precision; 0x233dac makes the product, keeping some of its products as floats); each row of the
+torque's product summed from the first column, added to the sum and stored. At the step (0x160b0, for every moving
+body) the linear sum and gravity are added, component by component, and stored as floats: that is the acceleration
+the free velocity (0x1cd870) takes, v + h a, as the angular sum is, w + h a. In that step the library keeps v's first
+component in extended precision from the sum to the damping's product, and stores the other two between.
+
+PhysX 3.4 sums the forces themselves (the layer summed a frame's forces, then gave the sum once per step), multiplies
+by the inverse mass and the world inverse inertia of its own float arithmetic at each step, and adds h a to the
+velocity before the step's gravity, in floats.
+
+The layer now keeps the frame's accelerations as the library sums them (`NpActor::FrameLinAcc`, `FrameAngAcc`; the
+world inverse inertia from the body's mass frame as PhysX 3.4 steps it, `PxGetBodyMassFrame`), gives them to PhysX
+3.4 as accelerations, and PhysX 3.4's step adds them to gravity before its free velocity (a marked change:
+`Sc::BodySim::updateForces` leaves them on the body, `bodyCoreComputeUnconstrainedVelocity` takes them). A wheel's
+view of what the step adds (`NpStepGain`) takes the same sums.
+
+`tools/dev/physcall/probes/force-accelerations` (free boxes pushed every step: a force and a torque; three forces and
+two torques; accelerations; two substeps a frame; a force at a point; a turned mass frame; a local force and torque; a
+heavy body turned; 40 steps each, the bits of v, w and the centre): 12 of 320 lines equal before. Now the velocities
+are equal in every step of the first six kinds; the local force and torque (which the game never gives) part at step
+23 by a float step; the heavy turned body parts at step 7, its mass frame already 8 float steps off the library's when
+the actor is made (the creation's quaternion: `x` 0xbaf89780 against 0xbaf89788). The same box under three gravities
+and dampings with one force and torque (the free velocity's probe pushed): 9 of 360 lines before, all 360 now.
+
+physcall prints the same in every case (its few pushed bodies part first elsewhere). The courses, against the head
+before: nearer the Scorpion (22.9 to 21.6), the Hellbender (89.0 to 88.9), on WAR-Torlan the Scorpion (28.1 to 27.4),
+Hellbender (71.6 to 71.0), Paladin (5.6 to 5.5), Leviathan (1.4 to 1.3), the SPMA (0.3 to 0.2) and the hoverboard
+(25.6 to 24.3). Further, each from a first parting the law leaves where it was (the first frame 0.01 apart, and its
+size): the Leviathan's short course 17.4 to 33.0, past its 25: it lands at frame 100 falling at 532 a second, and that
+landing gives -413 where the reference gives -450 (-415 before), 0.66 units apart at once (0.63 before), the landing's
+blow on the hull (the step's hull strike, as the Hellbender's at 103); the Stealthbender 21.2 to 21.6 (the hull strike
+at 103), the Viper 1.4 to 1.6 (frame 212), the older Manta 103.9 to 109.5 (frame 71, within its record), the older
+Nightshade 62.0 to 373.1 (frame 66, within the reference's own spread of 602), the Cicada 722.8 to 723.0 (56), the
+debris' tank 116.2 to 116.5 (frame 559).
+
+## A shape's frame in the world: the wheel's axes as PhysX 2.7 makes them
+
+Read in the 2.7.3 core library for Linux (0x9b54e: a shape's pose in the world, made again when its actor has moved
+since; the wheel's ray and directions take it, 0x11553e). A shape's local turn is kept as a quaternion, made from the matrix it
+was given by the trace method (the largest of the trace and the three diagonal entries picks the component found
+first). Its turn in the world is the actor's quaternion times the local one, each component summed in extended
+precision; the axes come from that quaternion as 1 - 2b^2 - 2c^2 and 2ab -+ 2cd, the first component of the
+quaternion rounded to a float and the other three left in extended precision, the squares that stand alone
+(-2y^2, -2z^2) rounded too; the place is the actor's place plus the local place turned by v (2w^2 - 1) + 2w (q x v) +
+2q (q . v), each component one extended sum. A gdb record of the function's inputs and outputs (`disasm/w9/pose*.gdb`,
+the probe `probes5/wpose`: a spinning body with a wheel turned 3-4-5 about x and one turned as the game turns its
+wheels) fits that to the bit in every call (38 of 38, all nine axes and the place).
+
+The layer made a wheel's frame with PhysX 3.4's quaternions: the local turn by PhysX 3.4's matrix-to-quaternion,
+the product of the two in floats, the up axis as 2w^2 - 1 + 2y^2 and the others by PhysX 3.4's rotation. For a wheel
+turned a quarter about x on a level body the layer's axle came out (1.00000012, -1.2e-10, -1.2e-7) and its up
+(0, 1.2e-7, 1.00000012), where the library's are (1, 0, 0) and (0, 3.4e-8, 0.99999994): the Darkwalker-like walker
+probe (`probes4/walker`, on a plane sloped 0.001) dropping at 6 a second sees a sideways speed of 7e-7 across its
+wheel that the library never has, and two steps after it lands a lateral slip of 1.6e-4 and a sideways push of 0.195
+where the library has none at all; the wheel's lengthwise pull then parts (step 3: v.y 3.02e-4 on the library,
+1.66e-4 on the layer).
+
+The layer now makes a wheel's frame so (`NpShape::WorldFrame`): its ray's start and direction, its up, axle and
+forward, its bounds for the pairs. (`NxShape::getGlobalPose` is another computation in the library: the probe's
+shapes as the application reads them differ from the frame the wheel uses in the last bits; it is left as it was.)
+The walker probe's sideways speed is gone with the next law (a plane's normal).
+
+physcall against the Windows library, cases nearer: `rock.aslant.tire` 79 times what is allowed to 2 (the stick-slip
+spike at step 40 the free velocity's law brought, gone), `tire.big.roll.wheel` 5 to 0, `tire.brake.to.stop.wheel` 3 to
+0, `tire.drop.forward.wheel` 2 to 0, `tire.side.strong.wheel` 2 to 0, `rock.aslant` 1 to 0, `tire.drop.braked.wheel`
+and `.tracks.wheel` 5 to 2, `tire.drop.free.wheel` 2 to 1. Further, each traced: the cars on sloped planes
+(`rock.aslant.more.tire` 0 to 34, `rock.twisted.tire` 51 to 145, `rock.braked.gently.tire` 1 to 3, `.damped.tire` 1 to
+2, `rock.aslant.more` 0 to 2, `rock.downhill.tire` 0 to 2): with the axle exact the tire takes PhysX 3.4's plane normal
+across, a part the next law closes (2, 0, 53, 1, 1, 0 and 1 with it); `heavy.parked.*` 0 to 1 after its 300 settling
+steps, from a first parting in the settle that stays where it was (step 10, the turn about y 6.0e-10 against
+6.2e-10); `heavy.small.*` 5 to 6 and `pair.car.car.aside` 35 to 53, cases the library itself moves with any one of 20
+and 51 parts at float precision, their first difference unchanged (`pair.car.car.aside` at step 1, the parked car's
+creep 1.79781e-6 against 1.79788e-6; its first difference past 1e-5 comes at step 36 now, 19 before). The six-wheeled
+bodies' sideways creep as they land (the `heavy` settles, step 7: 1.4e-9 against the library's -2.6e-13) is gone: the
+layer's is -2.6048e-13 too.
+
+The courses (the game makes no planes, so these are this law's): nearer the Leviathan's short course 33.0 to 32.1,
+the Goliath 0.5 to 0.3, on WAR-Torlan the Stealthbender 82.6 to 82.4, the Nemesis 0.1 to 0.0, the Leviathan 1.3 to 1.2.
+Further, each traced: on WAR-Torlan the SPMA 0.2 to 46.4 (within its 57): it stands braked from its landing at frame
+102 to the gas at 168, creeping a hundredth of a unit a second either way on both libraries, and the creep's sign at
+the gas picks the game's branch: the reference +0.0012 at frame 164 and the layer -0.0095 (+0.039 before), after
+which the layer's SPMA starts at 9.5 a second where the reference's starts at 0.6 (its first parting 0.01 units, at
+frame 102 for 107 before, is that creep). The Scorpion 21.6 to 22.4, on WAR-Torlan the Scorpion 27.4 to 28.0, the
+Hellbender 71.0 to 71.2 and the Paladin 5.5 to 5.7, the older Manta 109.5 to 112.5 and Nightshade 373.1 to 376.8 and
+the debris' tank 116.5 to 116.7: each from a first parting the law leaves in place (frames 103, 103, 103, 102, 71, 66,
+559).
+
+## A plane's normal as it was given
+
+PhysX 3.4 keeps a plane as a turn of its x axis onto the normal (`PxTransformFromPlaneEquation`), and what it reports
+of a plane, a ray's hit among it, is that turn's x axis again: for the walker probe's plane sloped 0.001 the hit's
+normal came out with 1.2e-7 across, where PhysX 2.7 keeps the normal it was given and reports that. With the wheel's
+axle exact (the frame above), the tire's direction across the wheel took that 1.2e-7 and the falling body's speed of
+6 a second gave the tire a sideways slip the library never has. A wheel that stands on a plane now takes the plane's
+normal as it was given, made a unit (`NpShape::PlaneNormal`). The walker probe then has no sideways speed or turn at
+all, as on the library (its x speed and its y and z turn exactly 0 in every step); it parts at step 3, open: the
+lengthwise tire pull is equal (0.041239), the body's turn about x 2.08e-5 against 1.33e-4.
+
+physcall against the Windows library: 423 differing cases to 420. Equal now: `hover.rest.slide.turn.wheel2` (5 times
+what is allowed), `rock.aslant.more.tire` (34, from the frame's law above), `rock.aslant.more`; nearer:
+`rock.twisted.tire` 145 to 53, `rock.braked.gently.tire` 3 to 1, `.damped.tire` 2 to 1, `rock.downhill.tire` 2 to 1,
+`heavy.small.*` 6 to 5. Further, each traced: `tire.drop.free.wheel` 1 to 2 and `tire.side.fast.wheel` 1 to 2, cases the
+library itself moves with one part at float precision (4 parts each), their first difference at rounding (step 18,
+-0.194261581 against -0.19426167; step 1, a sideways speed of 8.7e-8 against 4.4e-8 on a column a hundred thousand
+times larger); `wheelon.ghost.dominating` and `.light` 97 and 96 to 103, from the parting at step 16 that stays where
+it was (the light body's height -0.1329 against -0.1193, as before: the wheels on a body with no other colliding shape,
+open). The game makes no plane shapes: its courses do not move.
+
+## A wheel's load rounded as PhysX 2.7 rounds it
+
+Read in the 2.7.3 library for Linux (0x1144ba, the step's end for a wheel): the load is the spring row's impulse times
+1 / h, where 1 / h is a float the step was given, rounded once to a float; a stop's impulse times 1 / h is then added
+to it and the sum rounded once more. The layer divided the sum of the two impulses by h. It now rounds as the library
+does (`NpWheelRowsRead`). It was taken once and reverted for a course it seemed to break (WAR-Torlan's Paladin, 5.6 to
+162.5: the sign of its standing creep at the gas frame); on the free velocity's, the forces', the frame's and the
+plane's laws that course does not move with it (5.7, first parting at frame 102 as before).
+
+physcall against the Windows library: 420 differing cases to 422. Nearer: `rock.twisted.tire` 53 to 41 times what is
+allowed, `heavy.no.target.loads` and `.wheel` 3 to 2. Further, each at the precision floor, their first difference at
+rounding and where it was: `rock.aslant.more.tire` 0 to 34 and `rock.aslant.more` 0 to 2 (step 1, the slip -0.0996686444
+against -0.0996686593 and the turn -0.213033333 against -0.213033378; the library with only its fetchResults' bounds
+update at float precision gives the same 34 and 2), `rock.downhill.tire` 1 to 2 (step 2, -0.0275282897 against
+-0.0275286343), `heavy.small.*` 5 to 6 and `pair.car.car.aside` 53 to 57 (20 and 51 float parts of the library move
+them; first differences unchanged).
+
+The courses it moves, each after a first parting it leaves in place (frame, units): nearer the older Manta 112.5 to
+103.6 (71), the Scorpion 22.4 to 20.4 (103, 0.11), the Hellbender 88.9 to 88.8 (103), the older Nightshade 376.8 to
+376.7 (66); further the Leviathan's short course 32.1 to 32.2 (100) and WAR-Torlan's Hellbender 71.2 to 71.5 (103).
+
+
+## A step's wheel pairs, the shape they meet first
+
+`stand.front.slab` (a car with its front wheels on a slab, its rear wheels on the ground plane; the slab, a static
+actor, made before the plane) parted from the 2.7.3 library in its first step: the loads after it 1542.03, 1552.13,
+1697.29, 1708.61 against the layer's 1560.91, 1570.62, 1680.17, 1691.85, the same four numbers in the other order. The
+library's rows in that step, read where its solver starts (0x1d282c): the rear springs come first in the solve, so the
+library made them last, and went over the front wheels (on the slab, made first) before the rear ones. With four
+slabs, one under each wheel, made front left, front right, rear left, rear right, it goes over the wheels in that
+order, and with one slab for both front wheels or the slab a shape of the plane's actor (made after the plane) as the
+layer did. So pairs found in one step are ordered by the shape a wheel meets, in the order shapes were made, before
+the wheels' own order (the layer had the wheel first: "A wheel's pairs begin before its pass"), and within the kind of
+shape its ray meets first a wheel goes by its first pair of that kind, the wheels' made order deciding only between
+pairs with one shape.
+
+The layer orders them so (`FWheelPairKey`, `NpWheelShape::MeetKey`). It was taken once and reverted for the courses it
+moved; on the laws since, the courses it moves part where they parted before. physcall against the Windows library:
+422 differing cases to 417; equal: `stand.front.slab.loads`, `.i4.loads`, `stand.front.two.loads`,
+`stand.four.slabs.loads`, `.i4.loads` (their loads equal to the printed digit); nearer: `pair.car.car.aside` 57 to 53
+times what is allowed, `pair.car.debris` 292 to 291. Nothing further.
+
+The courses: the Leviathan's short course 32.2 to 3.2, past its 25 no more, and the Scorpion 20.4 to 19.3. Further,
+each traced: the Paladin's short course 1.9 to 22.1 (within its 25): it stands braked from its landing at frame 102 to
+the gas at 194, creeping a few thousandths of a unit a second either way, and the creep's sign at the gas picks the
+game's branch: the reference -0.00165, the layer +0.00167 (-0.00201 before), after which the layer's Paladin starts at
+2.2 a second where the reference's starts at 6.2 (its first parting stays at frame 102). The Leviathan made into a
+factory's Viper 25.2 to 32.3, past its record of 26.2: from its first parting at frame 29, 8.8 units at once (the
+factory's push, B4), unchanged; the older Manta 103.6 to 283.1 (within its record of 322.8), from its first parting at
+frame 71, unchanged; the Hellbender 88.8 to 89.5 (the hull strike at 103).
+With the load's law before it, the whole set of courses moves further (the two laws' runs alone left these out):
+nearer WAR-Torlan's Scorpion 28.0 to 27.5 and the debris' tank 116.7 to 116.5; further the Stealthbender 21.6 to
+22.3 (the hull strike at 103), the Goliath 0.2 to 0.3 (frame 102), WAR-Torlan's Leviathan 1.2 to 1.4 (equal to the
+millionth up to frame 112, then 0.0100 against 0.0094 units at frame 114: the first frame past a hundredth moves from
+115 to 114 on that drift).
+
+## The tire's patch: its place in the body's mass frame, its offset in extended precision
+
+Read in the 2.7.3 library for Linux (0x11a02a, the wheel's pass before the solver, at 0x11d8cd and 0x11da8b): the
+patch's place on a moving body is kept in the body's mass frame (the turn at 0x8c and the centre at 0x9c of the body,
+not the actor's frame); when the tire lets go, the place is the contact point turned back into that frame in the x87's
+precision, 2 (d (w² - 1/2) - (q x d) w + q (q . d)) with d the point less the centre, and stored as floats. In the
+next pass the place is put back into the world the same way and the offset is the contact point less it, in the x87's
+precision; the place's height is stored to a float on the way (the compiler keeps its other two in registers), so the
+offset's height is taken from a rounded height and its two others from unrounded ones. The tire's two holds are the
+offset along each of its directions, rounded once. The layer turned the place with the actor's pose and measured the
+offset in floats; an offset of two millionths from a place 0.6 from the centre is a few per cent off in floats:
+`ride.over`'s tires had their error 0.37 % apart in their second step. It now keeps and measures the patch as the
+library does (`NpPatchPlace`, `NpPatchOffset`).
+
+physcall against the Windows library: 417 differing cases to 418. Nearer: `rock.downhill.tire` 2 to 1 times what is
+allowed, `tire.slope.stand.wheel` 1 to 0. Further, both equal after the soft rows' mass (next): `rock.twisted.more.tire`
+0 to 2 and `hover.rest.slide.turn.wheel2` 0 to 5.
+
+## A wheel's soft rows: their mass as 2.7.3 makes it
+
+Read in the 2.7.3 library for Linux (0x1edd1a, the 1-D row's preparation, and 0x1d1660, where a row with a spring or
+a damper is made soft): the row's mass is first 1 / K, stored as a float, and its bias 0.7 / K. With h k the spring
+times the step and d the damper (no less than 1e-5), the share h k / (d + h k) and the give 1 / (h (d + h k)) are
+handed on as floats; then q = 1 / (1 + give x mass), unrounded, multiplies the bias (after the share) and the mass,
+each stored once. The layer made a suspension's mass as (1 - 1 / (1 + h K s)) / K, which is the same number, but the
+difference of two numbers near 1 leaves three digits in floats: `ride.over`'s springs had 0.0250258 where the library
+has 0.0250266, and its tires' loads were 3e-5 apart after a step. Both of a wheel's soft rows, the suspension and the
+tire, now take their mass as the library makes it (`Thirdparty/PhysX34`, `DySolverConstraint1D.h`).
+
+physcall against the Windows library: 418 differing cases to 416. Equal or nearer: `pair.car.car.aside` 53 to 4 times
+what is allowed, `rock.aslant.more.tire` 34 to 0, `hover.rest.slide.turn.wheel2` 5 to 0, `rock.aslant.more` 2 to 0,
+`rock.twisted.more.tire` 2 to 0, `heavy.small.*` 6 to 5, `rock.aslant.tire` 2 to 1, `tire.drop.free.wheel` 2 to 1.
+Further by one, each traced: at the precision floor (cases the library itself moves with one part at float precision;
+the first difference where it was and at rounding) `rock.braked.tire` and `rock.upright.tire` 1 to 2 (step 2,
+0.00136449246 against 0.00136449165), `rock.braked.damped.tire` 1 to 2 (step 2, 0.00192086783 against 0.00192087307),
+`rock.downhill.tire` 1 to 2 (step 2, -0.0275282897 against -0.0275283083), `rock.twisted.tire` 41 to 42 (step 2,
+0.0197709017 against 0.0197708812), `tire.slope.stand.wheel` 0 to 1 (step 1, 11.3890886 against 11.3891449),
+`tire.side.fast.wheel` 2 to 3 (step 1, a sideways speed of 8.7e-8 against -4.3e-8 on a column 1e5 larger); open,
+their first parting where it was: `heavy.no.target.loads` and `.wheel` 2 to 3 (the loads after the 300 settling steps,
+644.5975 against 644.4328, 644.4325 before) and `tire.drop.forward.wheel` 0 to 1 (step 18, as `tire.drop.tracks`).
+
+## A wheel's stop acts where its spring does
+
+`ride.over` (a small body on four wheels on a car's roof, its group over the car's) sinks its wheels into the roof by
+its twelfth step, the rays then start inside the car and meet nothing, and each wheel's contact is made once more from
+the step before, turned with the car since (the layer's lingering contact). The 2.7.3 library's rows in that step
+(read where its solver starts, 0x1d282c): the four stops act on the car along the same turned direction and at the
+same turned point as the springs (their car side's direction and arm equal to the bit), so their mass is the springs'
+(22.0626, 1 / K with the springs' K). The layer gave the stop the wheel's direction and point on both bodies (mass
+21.894). A stop now acts on what it stands on where that side has the contact and along its direction there, as the
+spring does (`NpWheelRowsBuild`); where the contact is not made once more the two are the same as before.
+
+physcall against the Windows library: 416 differing cases, as before. Nearer `ride.over` 795 to 782 times what is
+allowed and `ride.over.light` 1000 to 984; further `pair.car.car.aside` 4 to 18, its first parting where it was (step 1
+at rounding, 1.79781296e-06 against 1.7977984e-06 on a column a million times larger; the first difference past 1e-5
+at step 19 as before), a case the library itself moves with one part at float precision.
+
+## Where a wheel's ray meets a plane
+
+`tire.drop.*` (a car dropped onto its wheels on the ground plane) parted from the 2.7.3 library in the step it landed:
+the library's four springs had one error to the bit (2.96398854 / h on each side), the layer's left and right springs
+two errors 5e-6 apart. PhysX 3.4 keeps a plane as a turn whose x axis is a little off the normal (the layer's plane's
+normal was already the one given, "A plane's normal as it was given"), and its ray met the ground y = 0 at a height of
++1.2e-7 under the left wheels and -1.2e-7 under the right. A wheel's ray now meets a plane where the plane as it was
+given is (its normal and distance; the point and the distance from the wheel's top along the ray in double precision,
+`NpPlaneMeet`), and the patch's place on a plane is that point.
+
+physcall against the Windows library: 416 differing cases to 413. Equal or nearer: `rock.twisted.tire` 42 to 13 times
+what is allowed, `rock.twisted` 3 to 0, `rock.braked.damped.tire` 2 to 0, `heavy.parked.loads` and `.wheel` 1 to 0,
+`tire.drop.forward.wheel` 1 to 0, `tire.side.fast.wheel` 3 to 1, `heavy.no.target.*` 3 to 2, `heavy.small.*` 5 to 4,
+`rock.braked.tire` and `rock.upright.tire` 2 to 1. Further, each a case the library itself moves with one part at
+float precision, its first difference where it was and at rounding: `rock.aslant.tire` 1 to 78 (step 1, -0.00583532453
+against -0.00583532732; the stick-slip spike of its tire at step 40), `pair.car.car.aside` 18 to 35 (step 1),
+`rock.aslant` 0 to 1 (step 1, -0.264549971 against -0.264549941), `rock.braked.gently.tire` 1 to 2 (step 2,
+0.00331374235 against 0.00331373746), `rock.twisted.more.tire` 0 to 1 (step 2, 0.0382139608 against 0.0382139683).
+
+## The sign of a wheel's sideways report
+
+A wheel standing with no motion at all reports a sideways slip of a quarter turn and its function's value times the
+load as its sideways impulse; the 2.7.3 library reports that impulse negative (to the wheel's left), the layer
+reported it positive, the sign taken from the sideways speed, which is 0 (`probes/walker-slope`, from its step 10:
+-19.785688 against 19.785694; physcall `rock.braked.soft.tire`). The sign is now the slip angle's, which is the
+speed's wherever the speed is not 0.
+
+physcall against the Windows library: 413 differing cases as before; `rock.braked.soft.tire` 194 to 3 times what is
+allowed. Nothing further.
+
+## A wheel's stop pushes along the ground's normal
+
+`probes/walker-slope` (a Darkwalker-like body on one wheel whose spring acts along the wheel's axis,
+NX_WF_WHEEL_AXIS_CONTACT_NORMAL, dropped onto a plane sloped 0.001) parted at step 3, the step its stop first holds:
+the body's turn about x 2.08e-5 against the library's 1.33e-4. The library's rows in that step (read where its solver
+starts, 0x1d282c): the spring along the wheel's axis (0, 1.858e-5, 1), the stop along the plane's normal (0, 0.001,
+0.9999995), the tire's rows along the ground. The layer gave the stop the spring's direction. A wheel's stop now pushes
+along the ground's normal whatever the spring's direction (`NpWheelShape::StopDir`). The probe's step 3 is then
+1.32533e-4 against 1.32552e-4 (the tire's give, next sections), its sideways and vertical speeds equal to 3e-8.
+
+physcall against the Windows library: 413 differing cases as before, every line as it was (no physcall case has a
+stop and a spring along the wheel's axis on sloped ground).
+
+## A tire row's spring as 2.7.3 makes it
+
+Read in the 2.7.3 library for Linux (0x11a02a, the wheel's pass, from 0x11dee3): without the clamped model a tire's
+row is given the spring k = (0.016 / h)^4 x stiffness factor x V x (cos x load x h), each factor rounded once to a
+float as it is stored ((0.016 / h)^4 made as 1 over ((h / 0.016)^2)^2), where V is the function's extremum value if
+the patch's offset along that row is not nothing and the function's value at the slip if it is; the 1-D row's
+preparation then makes the give 1 / (h (1e-5 + h k)) and the offset's share h k / (1e-5 + h k). The layer had a
+constant fitted to 6.5545e-8 where the library's is 0.016^4 = 6.5536e-8 (the tire's give 1.4e-4 off in
+`probes/walker-slope`'s step 3), and took the extremum wherever the patch held, also across a wheel whose offset is
+nothing that way (the walker's ground moves only along it: the library's row across is a tire without a load). The
+layer now makes the spring, the give and the share as the library does (`NpWheelShape::TireSetup`).
+`probes/walker-slope` then follows the library within 1e-6 of its turn to step 9 (1.32552115e-4 against
+1.32552042e-4 at step 3), where it parted at step 3.
+
+physcall against the Windows library: 413 differing cases to 409. Equal or nearer: `tire.drop.braked.wheel` and
+`.tracks.wheel` 2 to 0 times what is allowed, `tire.side.fast.wheel` 1 to 0, `tire.slope.stand.wheel` 1 to 0,
+`rock.braked.soft.tire` 3 to 2. Further: `tire.drop.free.wheel` 1 to 2, a case the library itself moves with one part
+at float precision, its first difference at rounding (step 18, -0.194261581 against -0.194261551; the sideways slip
+2.6e-9 against 0 in the same step: the library's left and right differ by its roundings, the layer's are alike).
+
+## A capsule on a height field: PhysX 2.7's own generator, read from its core library
+
+- PhysX 2.7.3's generator for a capsule and a height field (its contact table's capsule row, field column), read
+  from the core library and traced under gdb (`probes/depen-cap` in the scratch): it touches only, no contact
+  distance. It takes the capsule's segment from the end its axis points to. Each end first, as a ball: if its middle
+  stands over the field and under the surface or within a tenth of the radius above it, one contact at the end's
+  middle along the field's up, as deep as its height over the surface less the radius (none over a hole), and the
+  end is done; else every cell within the radius around it gives its triangles' points under the end, strictly
+  inside a triangle (a point on a triangle's edge is no one's), each within the radius a contact on the capsule
+  along the way from the field to the end. Then the cells the two ends reach within the radius, row by row and
+  column by column: each vertex's edge along the columns (not on the last column), its cell's diagonal and its edge
+  along the rows (not on the last row) are met with the segment (2.7's own segment distance: parallel within 0.01 of
+  its determinant, the meeting taken from the first segment's start or end); a meeting strictly within the radius,
+  on the edge, and for the diagonal and the row edge not at either end, gives a contact on the capsule along the way
+  from the edge's point, reported with the edge's first triangle that is not a hole (an edge on the field's border
+  has one triangle and gives none); then the vertex itself, where the field turns there, against the segment the
+  same way. A way shorter than a tenth of the radius takes the triangle's own normal instead.
+- What 2.7.3 does not store it keeps in the x87's registers, at 64 bits through its step: which end of an edge a
+  segment meets lying over a grid line, and whether an edge's meeting falls at its end, are decided at that
+  precision. The generator keeps those values as doubles and stores floats where 2.7.3 stores them; 2.7's segment
+  distance computed so is 2.7.3's own to the bit on 400 000 segments called in its library (`h16/segseg` in the
+  scratch: at 53 and 64 bits none differ; in floats 21 % do, and run at 24 bits 2.7.3 itself makes 2 points for
+  `contacts.capsule.field.0.03` where it makes 5).
+- The field is taken in 2.7's numbering: a negative row or column scale, which the layer turns into PhysX 3.4's
+  mirrored samples, is marked on the field (`PxHeightFieldFlag::eMIRRORED_ROWS_27`, `eMIRRORED_COLUMNS_27`) and the
+  generator maps its cells, edges and triangles back. PhysX 3.4's own capsule contacts (a capsule against each
+  triangle, out to the contact distance) and the layer's order rule for a capsule on a field are taken out.
+- physcall: 580 to 578 differ. `depen.capsule.0.2.field` and `.across.0.2.field` (59 times what is allowed) are
+  equal, their points, order and depths 2.7.3's; `contacts.capsule.field.0.03` equal within the library's spread.
+  Moves away, traced: `depen.capsule.back.0.2.field` 2 to 11 and `depen.capsule.0.06.field` 0 to 2 times what is
+  allowed: at their second step the points, depths and faces are 2.7.3's to 1e-5, but a way from an edge shorter
+  than its length (the segment distance's own, which cancels: the normal 0.9997 long) turns the layer's friction
+  frame against its normal row (the field point's frame, next section); `depen.capsule.across.0.1.field` 1 to 3:
+  the floor (below).
+
+## A point on a height field: its normal row along its frame's first axis
+
+- 2.7.3's field record for a point holds a frame, the shortest turn from x to the normal into the field
+  (`probes/depen-cap` in the scratch under gdb, the records at the solver: the quaternion at 0x40): the point's
+  normal row runs along the frame's first axis and its two friction rows along the second and third. The turn is
+  made taking the normal's length as one, and a capsule's normal from an edge is not quite one long (its way's
+  length over the segment distance's, which cancels: 0.99974 for one of `depen.capsule.back.0.2.field`'s points),
+  so the frame leans by a degree or so; 2.7.3's normal row leans with it (the reported normal (-0.0227, -0.9997, 0)
+  is that first axis). The layer took the friction rows from the frame but the normal row along the normal itself:
+  a friction row then has a share of the normal speed, and the capsule's pivoting end was given 0.044 sideways
+  (`K_DBGP27` prints in the scratch). The normal row now runs along the frame's first axis.
+- physcall: 578 to 577 differ; `depen.capsule.0.06.field` (2 times what is allowed) and `.0.2.field` equal,
+  `depen.capsule.back.0.2.field` 11 to 2 times. The ragdolls on the field: 7 lines nearer, 7 further (their summed
+  times allowed 3096 to 3104), every first parting at the step it was (the floor: all ragdolls part where 2.7.3
+  itself moves at 24 bits).
+- The floor: `depen.capsule.0.1.field` and `.across.0.1.field` lie with the capsule's axis exactly on the surface.
+  Their first step's inputs are equal; each edge's way is zero to rounding there (2.7.3 for Linux keeps two edges
+  with depths 0.09959 and 0.09996 out of the cancelling segment distance, where the edge is 0.1 deep), and which
+  edges count and how deep decides the step: 2.7.3 for Linux leaves the capsule at 0.0044 up, for Windows 0.326;
+  the layer now gives Linux's 0.00441 for `.0.1.field` and 0.735 for `.across.0.1.field`. Both are moved by 2.7.3 at
+  24 bits in its creation (`cre24`, `cA24`). `depen.capsule.back.0.2.field` parts at its third step, where the
+  capsule's sideways drift of the second (0.00018 against 2.7.3's below 0.000005, the frames' lean taken from the
+  normals' lengths, rounding of the segment distance) makes its ends stand strictly inside a triangle on the layer
+  and on a grid line on 2.7.3; it is moved by 2.7.3 at 24 bits throughout (`all24`).
+
+## A box or a hull on a mesh: a triangle through the hull's centre gives no contact
+
+- 2.7.3's generator for a box or a hull and a triangle mesh (its contact table's box and hull rows, mesh column:
+  one generator, the box made a hull) skips a triangle when the hull's centre is not strictly in front of its
+  plane: the hull's centre less the triangle's first corner, along the triangle's normal, at most zero (the path it
+  takes under gdb for `depen.box.0.1.mesh`, the box made with its middle on the mesh: every triangle skipped, no
+  contact, the box left where it is). PhysX 3.4's own generator keeps that test as a comment and skips only a
+  centre strictly behind the plane; the layer now takes 2.7's.
+- physcall: 577 to 576 differ; `depen.box.0.1.mesh` (666 times what is allowed) equal; nothing else moves.
+
+## A capsule on a hull: PhysX 2.7's own generator, read from its core library
+
+- PhysX 2.7.3's generator for a capsule and a hull (its contact table's capsule row, hull column), read from the core
+  library and traced under gdb (`gdb17/caphull.gdb` in the scratch, `contacts.capsule.hull.*` alone): the cooked hull
+  carries its polygons as triangles, each polygon a fan from its first vertex (the slab's twelve, two per face), and
+  the capsule's segment, from the end its axis points to, is measured against every triangle by 2.7's
+  segment-triangle distance (the one PhysX 3.4 kept as `Gu::distanceSegmentTriangleSquared`, a segment lying
+  parallel to the triangle met first on its edges, then at its two ends). A triangle strictly nearer than the radius
+  gives one contact, touching only: with the segment's nearest point in front of the triangle's plane, along the way
+  from the triangle's nearest point, as deep as the distance less the radius; with it behind, only if the segment
+  passes through the triangle, along the triangle's outward normal, as deep as the radius; each on the capsule, at
+  the segment's point less the radius along the normal. A capsule lying across a face is so met by both of the
+  face's triangles at the point over their shared diagonal (2.7.3 reports two contacts at the capsule's middle where
+  PhysX 3.4's generator puts them at its ends); one whose axis is sunk under the face gets none (2.7.3 makes no
+  contact for `contacts.capsule.hull.0.1`).
+- Where a segment lies parallel to a triangle, its meeting with an edge is a cancelling sum (the slab's diagonal is
+  28 long: 2.7.3's squared distance 0.0020224 where it is 0.0020250), and whether the edge or an end wins is decided
+  by that rounding. The segments' distance inside it is 2.7's own (`segmentSegment27`, 2.7.3's to the bit, from the
+  capsule on a field), through `Gu::distanceSegmentTriangleSquared27`: in floats an end won and the second contact
+  sat at the capsule's end.
+- The layer now makes a capsule's contacts with a hull this way (`Gu::contactCapsuleConvex27`; a hull with a scale,
+  which PhysX 2.7 never has, keeps PhysX 3.4's). Not taken: 2.7.3 visits the triangles in its cooked tree's order
+  (1, 2, 6, 7, 9, 10, 0, 3, 8, 4, 5, 11 for the slab), the layer in its polygons' order: only the order of two
+  contacts made at once differs.
+- physcall: 576 to 575 differ; `contacts.capsule.hull.0.03` (250 times what is allowed) equal; nothing else moves.
+
+## A ball on a height field: PhysX 2.7's own generator, a capsule's end with the edges
+
+- 2.7.3's generator for a ball and a height field (its contact table's sphere row, field column, read from the core
+  library in the capsule's round) is its capsule generator's end, with the cells' edges and vertices tested too: the
+  ball's middle over the field and under the surface, or within a tenth of the radius above it, gives one contact at
+  the middle along the field's up; else every cell within the radius gives its nearest points to the middle, on a
+  triangle strictly inside it, on an edge or at a vertex, each strictly within the radius a contact on the ball along
+  the way from the field. PhysX 3.4's own ball contacts (and its older ones for a sunk ball) are taken out; a ball
+  whose middle has sunk under the surface is held as before.
+- physcall: 575 to 573 differ; `contacts.ball.field.0.03` (one point per triangle under it, 2.7.3's four where the
+  layer had two) and `.0.1` equal. Moves away, traced: `stack.terrain.jointed` 71 to 84 times what is allowed. The
+  case parts at its step 7 (the ball's speed -1.0949 against -1.0374) with and without this change, its lines
+  identical through step 30; the ball first touches the field at step 31, on a run already apart (the step-7 parting
+  is the case's open difference, LOG "A box on a height field: its points at its corners themselves"). The ragdolls
+  on the field: 5 lines nearer, 6 further (summed times allowed 3104 to 3087), every first parting at the step it
+  was.
+
+## Two boxes: their contacts made afresh every step
+
+- 2.7.3 runs its box-box generator for a pair every step (under gdb, `gdb15/bbsel.gdb` on `report.stack` in the
+  scratch: the separating-axis choice at every step from the first touch on); PhysX 3.4 keeps a pair's contacts in
+  its contact cache while the two bodies have hardly moved against each other and hands them on, turned with the
+  bodies. In `report.stack` (a box dropped onto one resting on the ground) the third step after the touch then had
+  the second step's normal on the layer, (0.00014, 1, 0.0015), where 2.7.3's is the upper box's face as it has
+  turned since, (0.00023, 1, 0.0032) (2.7.3's normal sign the other way round), and the normal rows' masses were
+  1.5443 against 2.7.3's 1.5460. The cache is off for two boxes, as it is for a box on a plane.
+- physcall: 573 to 572 differ; `report.stack.first.patch` equal, `report.stack.first.force` 72 to 4 times what is
+  allowed, `rublaw.box.short` 2 to 1, `tow.wall.dyn.inside` 7 to 6; `report.stack.force`'s lines after its third
+  step are 2.7.3's to 0.004 (its first parting is still the second step's reported normal force across, -0.118
+  against -0.196: how 2.7.3 sums a report's normal force is not read). Moves away, traced: `tow.wall.inside` 8 to 24
+  and `pair.hover.car` 284 to 295 times what is allowed, both parting at the step they did (90 and 70), the moves
+  after it. The ragdolls: 25 lines nearer, 21 further (summed times allowed 3087 to 2884), no first parting earlier
+  (`ragdoll.float.pushed` later).
+
+## A patch's anchors measured as 2.7.3 for Windows measures them
+
+- Read from the retail `PhysXCore.dll` (its anchor walk, 0x1021696c to 0x10216a26) and traced inside it (a probe for
+  Windows under wine that sets its own breakpoints in the DLL: scratch `h18/win`): each distance is measured in the
+  x87 unit and the farthest so far stays in the unit's register; 2.7.3 for Linux (0x2013c8 to 0x2014e8) measures the
+  same way but keeps the farthest in a float. The step runs the unit at 64 bits on both (control word 0x37f in the
+  traced step). The layer measures and keeps the distances in double (`growPatches27`): the same choices but where two
+  distances are equal to within 1e-16 of themselves.
+- physcall: 572 to 574 differ. Nearer: `report.stack.first.force` 4 to 3, `depen.box.0.06.iter4` and
+  `depen.box.0.2.iter4` 2 to 0. Further, each traced (2.7.3 for Windows in the tracer, 2.7.3 for Linux under gdb, the
+  layer's own print):
+  - `report.wall.patch` and `.force` 0 to 2: the anchors part at step 7, at a tie of the sliding box's two edges
+    (both 1 long): on Windows the third corner is 3.2e-8 farther from the first than the second is, on the layer
+    1.5e-7 nearer, its corners 1e-7 elsewhere (the box at step 6 is Windows' to 4e-7 of itself). 2.7.3 for Linux
+    takes the layer's anchors at that tie.
+  - `report.slide.force` 1 to 2: the same tie at step 8 (2.3e-7 on Windows); 2.7.3 for Linux takes the layer's
+    anchors.
+  - `depen.box.0.2.iter8` and `.iter16` 0 to 5: the square face's two edges at step 2. On Windows the third point
+    is exactly 1 from the first against 1 + 5.5e-17 kept; on the layer 1 + 1.9e-15 against 1 + 2.2e-16, from corner
+    heights 1.5e-8 to 4.3e-8 apart: the box's turn after step 1 (quaternion parts 3e-9 on Windows, 5e-8 on the
+    layer, both under the quaternion's float step of 6e-8). Windows takes the other diagonal at four passes
+    (`.iter4`, now equal); 2.7.3 for Linux parts from Windows at step 1 at another tie of the same face (1.04
+    against its float, 1.04 less 4e-8).
+  - `rublaw.box.short` 1 to 3: the anchors are Windows' through step 26 of the box's settling (without this law they
+    part at step 1); at step 27 both 2.7.3 builds start the ground patch afresh (2.7.3 for Linux under gdb: a new
+    patch; Windows: a new walk) and the layer keeps its patch. Why 2.7.3 renews it there is not found.
+  - The ragdolls: 9 lines nearer, 2 further, no first parting earlier.
+
+## A kept patch's friction: the older body's normal, the newer body's anchor
+
+- 2.7.3's records of a box-box patch it keeps (round 17's dumps of its type-7 rows under gdb: `report.stack`,
+  `report.stack.first`, `report.drop.first`): the friction directions come from the patch's normal as the body made
+  first took it, turned as that body has turned since, not from the step's contacts; and both bodies' lever arms run
+  to the anchor of the body made later. The layer: `CorrelationBuffer::frictionPatchNormal27` (the earlier body's
+  stored normal turned by its pose; a patch made this step, its contacts' normal) for the directions, both levers at
+  the later body's anchor (`DyContactPrep`, `DyContactPrep4`), the pair's making order from its shapes' serials
+  (`PxsContactManager::mShape0Earlier`, `PxSolverContactDesc::body0Earlier27`).
+- `report.stack`'s rows at step 18 are then 2.7.3's to 1e-5 (2 to 20 per cent off before), its bodies Windows' to
+  rounding through step 19 (positions to 1e-7, turns to 4e-8).
+- physcall (on the anchors law): 574 to 573 differ; `report.stack.first.force` 3 to 0. Nothing else further. The
+  ragdolls: 30 lines nearer, 34 further (summed times allowed 2777 to 2888); one first parting earlier,
+  `ragdoll.pushed.LeftAnkle` (step 10 to 5): its step-5 line was already 0.0039 off, now 0.0043, against an allowance
+  of 0.0041; `ragdoll.float.pushed` parts later (80 to 85).
+
+## A box on a mesh's diagonal, the reported normal, a capsule on a hull (measured, not closed)
+
+- A box on the two-triangle mesh (`contacts.box.mesh.0.03`: 6 points on Windows, 2 on 2.7.3 for Linux and on the
+  layer; `depen.box.0.06.mesh` and `rublaw.mesh.short`, where the layer is 2.7.3 for Linux's to five digits): both
+  builds clip the box's face against each triangle by the same rules (read in both: the point-in-polygon test strict,
+  an edge crossing kept only strictly between its edge's ends). Two of the box's corners lie on the triangles' shared
+  diagonal; 2.7.3 for Linux computes those crossings exactly at the corners and drops them, Windows 1.6e-7 inside the
+  edge at one end (kept) and 1.8e-7 outside at the other (dropped), from the side plane's normal stored as a float
+  (traced in both). The two builds decide this tie apart; the layer takes Linux's side.
+- `contacts.ball.mesh`: both builds report one point per touching triangle, on the triangle; the layer one, on the
+  ball. 2.7.3's sphere-mesh generator (its contact table's entry, a sphere query of the mesh's tree and a
+  point-triangle distance per triangle) is not read yet.
+- `report.stack.force` (step 18, the normal force across, -0.118 against -0.196): the bodies are Windows' to rounding
+  through step 19. 2.7.3 sums each point's force along a normal it rebuilds for the report: the contact's frame as
+  kept relative to the body made first, turned by that body's pose after the step (read in its report code and under
+  gdb). At the touch's first step that is the generator's normal; at the next two its across part differs from the
+  generator's (-0.000237 against -0.000143 at step 18, -0.000180 against -0.000234 at step 19) while its other parts
+  are the generator's to seven digits. How 2.7.3 updates the kept frame is not found.
+- A capsule on a hull: 2.7.3 for Windows queries the hull's own triangle tree with the capsule (its collision
+  library's capsule query) and tests the triangles it touches in the tree's order; the layer walks the hull's polygons.
+  Not put in.
+
+## A report's normals: each point's own, through the contact's frame
+
+- 2.7.3 stores each step's generated normal with the patch (under gdb on `report.stack`, 2.7.3 for Linux: a watch
+  on the patch's normal sees it rewritten every step with the step's box-box normal). What the report says is
+  rebuilt from it (its report code, 0xe0e7e, and the frame getter, 0x1ff06c): the contact's frame is the shortest
+  turn that takes x to the normal (0x220e40), expressed in the first body's frame and turned back; each point's force
+  is summed along that frame's first axis, and a new patch starts in the report's stream whenever that axis differs
+  to the bit. The turn's angle comes from the length of the normal's y and z parts alone (an arcsine of it, clamped
+  at one), so the axis comes back with x = the square root of one less y and z squared, signed by the normal's x:
+  a normal one rounding short of unit length gets an x part of its own. At step 18 the box-box normal is
+  (-0.000143, -0.999998808, -0.001526); its y and z leave 5.6e-8 of one, and the report's x is -0.000237 (Windows
+  and Linux alike). Within 0.9999 of x or -x the frame is that axis.
+- PhysX 3.4 hands a report one normal per patch, its first contact's. The layer's pairs are all shown to the contact
+  modifier, so each contact keeps its own normal in the stream; the report now reads it there (2.7.3 reports a
+  field's points each with its own normal and frame).
+- physcall: 573 to 575 differ. `report.stack.force` 32 to 12 times what is allowed: steps 18 and 19 equal; the steps
+  where it still parts (20, 21, 26, 27, 29, 34) are exactly those where the layer's normal's y is one float step from
+  2.7.3's (0.999994457 against 0.999994397 at step 20: 1 - y^2 - z^2 is -5.1e-8 on the layer, 7.0e-8 on 2.7.3, so x
+  is 0 against -0.000263); the upper box's turn at the step before is 2.7.3's to 1e-7. The same at
+  `report.stack.first.force` (0 to 1 time, step 28: y 1 against 0.99999994). `contacts.capsule.field.0.03` (0 to 1
+  time): the capsule's five points now with their own normals as on 2.7.3; the first point's normal is 1.3e-5 short
+  of unit length on the layer, 1.2e-5 on 2.7.3 for Linux and about none on Windows (x 0.0051, 0.0049 and 0.0000).
+  All three are among the cases 2.7.3 itself moves when run in float.
+
+## A ball on a mesh: PhysX 2.7's own generator, read from its core library
+
+- 2.7.3's ball-mesh generator (0x1fae4e for Linux; a mesh shape without its smooth-sphere flag, as the game makes them,
+  takes the per-triangle routine 0x1fa640) gives every triangle the ball reaches a contact of its own. A triangle the
+  ball's middle lies behind is passed over. The closest point (2.7's point-triangle distance, 0x1fc6f4: the
+  region-by-region solution in long arithmetic, some sums kept as floats) must be nearer than the radius. Where that
+  point is inside the triangle, or on an edge or corner whose edges the mesh's cooking marked not convex (0x2132ca:
+  the cooked triangle's bits 3 to 5, the same bits PhysX 3.4's cooking sets), the contact is where a ray from the
+  middle along the triangle's normal meets it (2.7's ray-triangle test with the back side culled, 0x1fcca8; a share
+  whose float is minus zero counts as below zero, so a ray exactly on the edge two triangles share hits one of them),
+  with that normal and the ray's length less the radius as its depth. Else it is at the closest point, along the way
+  from there to the middle (the face's normal under 1e-4), its depth the distance less the radius.
+- The layer: `Gu::contactSphereMesh27` (the mesh's triangles near the ball, in the order the mesh was made with;
+  `Gu::distancePointTriangleSquared27` for the distance). PhysX 3.4's gave one contact on the ball's surface.
+- physcall: 575 to 573 differ; `contacts.ball.mesh.0.03` and `.0.1` equal (the middle exactly on the shared edge at
+  the second's first step: one contact, as on 2.7.3). Nothing further. The ragdolls on the mesh: 6 lines nearer, 6
+  further (summed times allowed 2888 to 2848), no first parting earlier or later.
+
+## A capsule on a hull: 2.7's point-triangle distance, its contacts made afresh
+
+- The capsule-hull generator's segment-triangle distance now takes 2.7's own point-triangle distance at the segment's
+  ends (`Gu::distancePointTriangleSquared27`, the routine read for the ball on a mesh), and the pair's contacts are
+  made every step: 2.7.3 runs its capsule-hull generator at each step of `contacts.capsule.hull.0.03` (under gdb,
+  0x20f5c8). Before, the second step was right only through PhysX 3.4's contact cache handing on the first step's
+  points; made afresh with PhysX 3.4's point-triangle distance, the tie between the middle of the capsule (the
+  segments' distance to the face's diagonal) and its ends went to the ends.
+- physcall: 573 differ, as before; `contacts.capsule.hull.0.03`'s largest difference 0.002 to 0.0001 (within the
+  library's spread both times), its second step now made the way 2.7.3 makes it. Nothing else moved. 2.7.3 for Windows
+  takes the hull's triangles in its triangle tree's order; no case needs that order now (the touched triangles' points
+  coincide), so it is not emulated.
+
+## A plane's frame as 2.7.3 makes it
+
+- `rub.feet.pushed` (a body on two box feet, pushed along the ground below what its friction holds) parted at its second
+  pushed step: 2.7.3 rocks in a two-step cycle one step out of phase with the layer's. The phase is set by whether the
+  feet's patches keep the anchors they took when they first touched: 2.7.3 keeps a patch while each anchor's drift along
+  the normal stays under the two skins (0.05), and a body resting 0.05 deep sits on that edge. 2.7.3 lands the body
+  square to 1e-10 (its drift 0.0499999973 against the threshold 0.0500000007, kept for all 57 resting steps, renewed at
+  the second push); the layer landed it 2e-7 out of square, so one corner's drift reached 0.0500000790 at the eleventh
+  step and its anchors were renewed there. With the gravity nudged by a hundred- thousandth (`273n.txt`), 2.7.3 itself
+  lands out of square and gives the layer's cycle.
+- The tilt came from the plane. PhysX 3.4 turns the plane's x axis onto its normal with a quaternion of 0.70710677
+  parts, whose rows are not exact: the layer's plane leaned 6e-8 about z, so a level box's corners at x = -0.5 and x =
+  0.5 stood a few ten-millionths apart in depth and the landing's normal rows wanted a tilt.
+- 2.7.3 makes a plane's pose itself (read from its core library: the plane shape's constructor 0xb0aec, the tangents
+  0x236408, the pose 0xaf2fc; under gdb, the plane-box generator 0x1f6aa4's plane argument, `probes/plane-pose`):
+  - the frame's first axis is the normal made unit in long arithmetic; for a normal exactly along an axis (bit for bit,
+    either sign) the second and third axes are the next two axes, the normal's sign on the second (+y: z, x; -z: -x, y),
+    else the tangent rule: (0, -nz, ny) when nz is above 1/sqrt 2 in size, else (-ny, nx, 0), each over the root of its
+    two squares, the third the normal crossed with it, both then made unit;
+  - the frame (rows: normal, second, third) becomes a quaternion by 2.7's matrix conversion (the diagonal's sum with the
+    normal's x still in long arithmetic; otherwise its largest element), and the frame's turn is its conjugate;
+  - the point is d times the normal as given.
+  A plane along an axis is turned exactly: +y is (0.5, 0.5, 0.5, 0.5). The layer's rule in doubles gives 2.7.3's
+  quaternion bit for bit for all 19 normals of the probe (axes, sloped, nearly level, unnormalised).
+- physcall on this branch: 573 to 575 (`rub.feet.pushed`, `depen.box.0.2.iter8`, `.iter16`, `depen.box.0.4.iter4` equal;
+  `depen.box.0.2.iter2` 14 to 3 times what is allowed, five wheel lines nearer). On the integration tree
+  (`int/ut3-physics` with the frame, 2,441 cases): 179 to 173; equal there as well `report.wall.event`, `.patch` and
+  `.force` (100, 100 and 2 times), `depen.box.0.06.iter4`, `depen.box.0.2.iter1`, `rock.twisted`,
+  `rock.braked.damped.tire`, `heavy.parked.*`, `skid.clamped.four.wheels.wheel`; `rock.twisted.tire` 51 to 13.
+- Further, each with its first parting: on this branch `report.stack.force` 12 to 20 (step 20 to 19),
+  `report.wall.patch` and `.force` 2 to 3 (steps 25 and 26 as before), `depen.box.0.06.iter8` and `.iter16` 0 to 2 and
+  `depen.box.0.1.iter4` 0 to 8 (step 3: a square face's two sides tie and the corners' last bits pick the anchors'
+  diagonal; for `.0.1.iter4` the walk's second side squares to 0.999999950 on 2.7.3's corners and 1.000000071 on the
+  layer's, against 0.999999985 for the first; 2.7.3's patch builder at 24 bits moves it), `pair.debris.debris` 0 to 1
+  (step 230, the debris pair's impact at step 75 off by 0.004), `skid.clamped.rough.pair` 0 to 1 (step 0: the wheels'
+  loads of the wheels part, equal on the integration tree), `wheelon.ghost.dominating` 103 to 104 (step 15 as before),
+  `reach.plane.ball.out2` 0 to 104 (step 1: a ball 0.002 above the plane, now found inside the layer's contact distance,
+  where 2.7.3 makes no contact at a gap). On the integration tree: `depen.box.0.1.iter4` (as above),
+  `depen.box.0.2.iter4` 2 to 4 and `report.slide.force` 1 to 2 (steps 2 and 8 as before, both on the floor list), the
+  wheel and car lines `tire.locked.slow.wheel` 0 to 1 (step 8, 0.032 against 0.029, the Linux library 0.030),
+  `tire.drop.free.wheel` 2 to 3, `bump.vehicle` 0 to 1 (step 140), `pair.car.car` 1 to 2 (step 100 as before),
+  `pair.car.car.aside` 6 to 51 (step 115 to 70), `skid.belly.clamped.rough.held` 0 to 2 (step 15 as before),
+  `rock.braked.tire`, `.upright.tire` 1 to 2 and `.downhill.tire` 1 to 4 (steps 15 and 25 to 10 and 20),
+  `wheelon.equal.light` 3 to 50 and `wheelon.ghost.*` 96/97 to 103 (steps 105 and 15 as before), `pair.debris.debris` 0
+  to 1, `reach.plane.ball.out2` (as above). The wheel lines are each moved by 2.7.3's own runs at 24 bits (its whole
+  step, dynamics, driver or wheel code; the precision lists), but for `wheelon.*`, which miss the wheels' rule for a
+  body with no other colliding shape.
+
+## A ball touches a plane only on or under it
+
+- 2.7.3's sphere-plane generator (0x1fc3d4) makes a contact only when the ball's separation, worked out in long
+  arithmetic, is at or under zero; the layer's reached out to the contact distance (0.002). With the plane's tilt
+  gone, `reach.plane.ball.out2` (a ball set 0.002 above the plane) found a contact at 0.0019999966 that the tilt had
+  pushed out of reach before. The ball's test is now on or under the plane, to a millionth for this arithmetic's
+  rounding, as for a box (`contactPlaneBox`).
+- physcall 575 to 574 (`reach.plane.ball.out2` equal); further `stack.jointed.ten` 21 to 77 times what is allowed
+  (its first parting at step 24 as before; the joints part's case, unmoved on the integration tree). On the
+  integration tree 173 to 172, nothing further.
+
+## A box sunk 0.4, a car over debris, a bumped car, a pair's sleep (measured, not closed)
+
+- `depen.box.0.4.iter1` parts at its second step (4.66421 against 4.67571) at the anchors of the box's six corners
+  under the plane: the same corners in the same order on both (to two float steps; the poses after step 1 to two),
+  and the walk's first side of the square face squares to 0.99999991 on 2.7.3 for Windows (its x87 register, under
+  the h18 tracer) and 1.00000003 on the layer, against 1.00000002 for the second side, so the two take the other
+  diagonal. 2.7.3's own runs at 24 bits (dynamics, islands, driver) move the case. Floor.
+- `pair.car.debris.aside` (integration tree) parts at step 72, the car riding over the debris box: the bodies agree to
+  5e-6 through step 71, then the car's speed across is -1.00464 against -1.00725 and its yaw rate 0.40468 against
+  0.40195. 2.7.3's record of that pair has four points and no friction rows (normal impulses 1.989, 1.579, 0, 0.398);
+  the layer solves the pair in PhysX 3.4's four-wide block, not read. No run of 2.7.3 at 24 bits moves it: open.
+- `bump.vehicle.slow` parts at step 140 where the two 2.7.3 builds part themselves (0.492 for Windows, 0.369 for
+  Linux, the layer 0.378); its largest difference (step 155, -0.301 on both builds, -0.239 on the layer) follows a
+  sideways drift that grows from step 145. 2.7.3 at 24 bits moves it (all, dynamics). Not traced further.
+- `sleep.pair.fresh.awake`: 2.7.3 leaves the lower box unsolved and unmoved at steps 4 and 5 (no solver call for its
+  island; its position stays 0.450429976) while it reports it awake, and damps its speed by 0.99006 a step, the sleep
+  damping at the lowest counter ((0.01 / 0.2)^(0.2 / 60)); at step 6 it moves on from where it was. The layer moves it
+  on at step 4, so its speeds run two steps ahead (-0.02685 at step 4 against 2.7.3's at step 6). The rule that
+  takes a body out of its step for two steps is not read.
+
+## The parts' final heads merged
+
+- Pushes kept while a body sleeps: the joints part (a force kept through putToSleep, an impulse given without waking)
+  and the wheels part (every push, on the accelerations' sums) had each found the same law. The wheels' code stays,
+  on the sums the step adds to gravity; on it `probes/force-keep.cpp` (48 variants), `probes/wake-pushes.cpp` (18)
+  and the scratch's walker probe (30) print 2.7.3's lines. A slerp drive's pending turn now reads those sums too.
+- On the tree with the wheels merged and the contacts not yet, `pair.gib.gib` parted at the gibs' impact (2.7.3
+  lifts and pitches both, vy 0.00144, the layer none) from rest heights two float steps apart; with PhysX 3.4's float
+  free velocity it lifted as 2.7.3 does, and with the contacts' box-box laws merged it is equal again.
+- A report's normal on a height field is the contacts' per-point frame (the shortest turn from x), built from the
+  normal into the field as the field's record builds it, then turned to the report's side.
+- physcall 179 to 142 of 2,450 differing cases; the floating ragdoll's first step stays equal record by record
+  through its nine passes (2.1e-5 at most) with the island's one list.
+
+## A body touched awake is in the whole step
+
+The Leviathan made onto a factory's Viper (`leviathan-viper`, C7) parted from the reference in its first step, by
+8.8 units at once: the reference lifts it to 162.96 with its speed up 204 a second and throws the Viper off at
+(138, -298, 764) a second; the layer had it at 155.43, up 150 a second, and threw the Viper at (48, -490, 661). The
+engine puts every body it makes to sleep (`URB_BodyInstance::InitBody`), which takes effect at the next step, and
+then sets its mass frame, its group and its wheels; the Viper, awake (its hover forces keep it so), overlaps the
+new Leviathan. On the layer the Leviathan's seven wheels made no rows in that step (their loads all 0, where the
+reference's are 37,768.7 on one and 2,157.9 on another): the layer goes over the wheels before PhysX 3.4's step,
+the body was asleep then, and PhysX 3.4 woke it inside its own step, for its hull alone to take the push-out.
+
+The game's state at that step, dumped on the layer's build (the bodies, their boxes, hulls and wheels, the static
+actors near them, the fields, the materials, the calls) and rebuilt on both libraries, the Viper stepped once before
+the Leviathan comes in as in the game, gives the reference's step on the 2.7.3 library (the loads 37,766.8 and
+2,157.0) and the layer's game step on the layer. `probes/wake-touch` (a car asleep on a plane and a box made awake
+overlapping its roof, falling onto it, or made as the car is made and put to sleep; a box asleep with a push kept,
+touched by an awake box): on 2.7.3 a sleeping body that an awake one touches wakes where the step finds its pairs,
+before the wheels and the forces, so its wheels make rows and the push it kept acts in that step; the layer did both
+a step later (the car's speed up after the step 1.385886 on 2.7.3, -0.225992 on the layer; the kept push's 0.333333
+and 0).
+
+The layer now wakes, before the stages it runs ahead of PhysX 3.4's step, a sleeping body with a shape overlapping a
+shape of an awake body the scene lets it collide with, and in turn the sleeping bodies those touch
+(`NpScene::WakeTouched`). `probes/wake-touch` then prints 2.7.3's speeds of the woken step to six digits in every
+variant (1.385885 and 0.333333), the wheels' loads in the step after alike (3952.65). physcall prints the same lines
+as before (142 of 2,450 cases differ): no case has a sleeping body touched by an awake one.
+
+The courses (records of `w/.cache/px-cvw1` in the vehicles agent's scratch): `leviathan-viper` 41.2 to 2.5 units
+apart at the worst, past one unit first at frame 35 (29 before) and never past ten; C7, which covered it, is struck.
+Elsewhere: `debris.W` 2.5 to 0.9; `debris.T` 94.2 to 101.3 (within E4's 211.1): the Goliath's turret, made asleep
+and touched by the wreck's other debris, now wakes in its first step as on the reference, and its first parting at
+frame 500 is nearer (0.06 units against 0.12; 3.3 against 3.8 at frame 556); its landing at frames 556 to 559 parts
+on both trees (9.3 and 11.5 units there) and the roll after it, E4's own difference, then carries it further. Every
+other course, the ragdoll and the world as they were.
+
+## Contact modification only for the pairs that ask for it
+
+`probes/modify-flags` (a box resting on a static box, a plane or a height field and a second box on it; one way of
+asking for contact modification at a time; the callback counting its calls by the shapes' kinds and, in the 'drop'
+variants, discarding every point): on 2.7.3, for Windows and for Linux alike, `onContactConstraint` is called for a
+pair when either actor has `NX_AF_CONTACT_MODIFICATION`, or the actor pair's flags or the flags of the actors' two
+groups (set in either order) have `NX_NOTIFY_CONTACT_MODIFICATION`, and for no other pair: a group pair with only the
+notify flags (the engine's `UNX_GROUP_NOTIFYCOLLIDE` pairs) has no call, and none comes while the bodies sleep. A
+height field's pair is called as any other, the field given first; a point the callback discards is gone (the
+dropped boxes fall through). The layer called the callback for every pair with contacts once one was set: 24 calls in
+three steps where 2.7.3 has none.
+
+The game sets one (`FNxModifyContact`: a terrain contact whose other shape's bounds lie wholly under the triangle's
+lowest corner is dropped), asked for by the terrains that let bodies under them (`bAllowRigidBodyUnderneath`, group
+`UNX_GROUP_MODIFYCONTACT`); the courses' terrains do not. On `drive-hellbender` the layer called it 10,026 times for
+pairs 2.7.3 does not call it for (a box on the field 8,910, on a mesh 692, on a hull 364, a ball on the field 60;
+frames 1 to 372) and on `leviathan-viper` 2,958 times; it kept every point and changed none. The layer now calls it
+only for the pairs that ask (`NpScene::onContactModify`). physcall prints the same lines (no case sets a callback
+without asking); the courses, the ragdoll and the world are as they were.
+
+## The SDK's parameters before they are set
+
+`probes/sdk-parameters` (every `NxParameter` a new SDK answers before anything is set, then after a scene is made,
+and the scene's default material): 2.7.3 answers 0.8 for `NX_PENALTY_FORCE`, 1 for `NX_DYN_FRICT_SCALING`,
+`NX_STA_FRICT_SCALING`, `NX_ADAPTIVE_FORCE`, `NX_COLL_VETO_JOINTED` and `NX_TRIGGER_TRIGGER_CALLBACK`, 0.01 for
+`NX_CCD_EPSILON`, 0.001 for `NX_BBOX_NOISE_LEVEL`, 5 for `NX_IMPLICIT_SWEEP_CACHE_SIZE`, 0.005 for
+`NX_DEFAULT_SLEEP_ENERGY`, 924 and 4096 for the two fluid constants, where the layer answered 0; the skin width, the
+bounce threshold, the largest spin, the sleep speeds and the other 60 (the visualisation scales among them) agree,
+and the default material is 0, 0, 0 on both. The layer now answers 2.7.3's value for each of the 73 it names (the
+other 24 of 2.7.3's 97 are not in its header); its step reads only the skin width, the bounce threshold, the largest
+spin and the sleep speeds, so nothing it does changes.
+
+The engine reads parameters in two places: the `NXVIS` console command (it turns a visualisation scale on when it
+reads 0, off otherwise; those are 0 on both) and the fluids' packet count (compiled out: `NX_DISABLE_FLUIDS`). It
+sets the skin width, the asynchronous mesh creation and the adaptive force (0); CCD only with `ENABLE_CCD`, which is
+not defined. No reader changed the game on the layer. What did change is the game's state dumped for the probes: they
+read the friction scalings as 0 and passed them to 2.7.3, which then rubbed without friction; with 1 the Hellbender's
+landing rebuilt on the 2.7.3 library follows the reference build to frame 102 (next sections). physcall prints the
+same lines.
+
+## The Hellbender's landing rebuilt on both libraries (measured, open)
+
+`drive-hellbender` parts from the reference at its landing, frame 103 (the speed 3.571, 2.820, 61.050 against
+3.683, 2.747, 61.217; the reference from itself 0.005 off), and is then decided by the sign of its standing creep at
+the gas, frame 194 (UTVehicle.cpp forces the throttle where the speed ahead is not above 0): the reference +0.0287,
+and +0.0037 to +0.0338 from five starts a tenth of a unit away, all within 3.4 units of it; the layer -0.0036, and
+-0.0036 to +0.0387 from the same five starts, two of them 88 to 90 units off, three 10.7 to 11.9.
+
+At the landing the hull's box meets four terrain components at once (the four fields 118, 119, 123 and 124 meet under
+it) and the wheels meet the fields; no hull or mesh is touched. The game's state dumped from frame 98 (the body, its
+shapes and wheels, the fields and statics near it, the materials, the calls) and rebuilt on the 2.7.3 library for
+Windows (the reference build's own DLLs) follows the reference build to the bit through frame 102 (8.638, 1.621,
+-445.560 against 8.638, 1.621, -445.558) and the four wheels' loads at frame 103 to the fourth digit (482.318,
+680.728, 441.132, 511.104 against 482.321, 680.725, 441.137, 511.103), but gives 3.607, 2.823, 61.058 at frame 103,
+the layer's landing (the layer on the same dump: 3.589, 2.826, 61.049), not the reference's. Moving the body 0.01 to
+0.1 units before the drop moves the library's frame 103 by less than 0.01; rebuilding from the body's making (frame
+86) moves the first wheel's load at frame 101 (328.63 on both libraries against 331.36), the library's pairs being
+found on other steps. So the reference build's landing differs from the library's on the dumped state by something
+the dump does not hold (the order of the library's pairs among the whole level's is the next candidate); the layer's
+landing is the library's on the same input.
+
+## The older Darkwalker on the platforms: the order of pairs made in one step (measured, open)
+
+- The course (245.9 at worst) first parts at frame 234, scene step 467 (0.01 at 234, 1 at 240, 10 at 243). The
+  walker's two boxes press up under two static meshes (`StaticMeshActor_568`, three hulls; `_569`, one hull) and lean
+  on a blocking volume; in step 467 its rear box first touches one of 568's hulls (three points). Both libraries make
+  the same points, separations and normals in every pair; the summed forces differ only in how the weight is shared:
+  568 1919 N and 569 920 N on the layer, 827 and 2009 on 2.7.3 (the sum equal).
+- What differs is the order the step's pairs are solved in. The layer (newest first; of pairs made in one step the
+  one with the later shape first) solves [rear box with 568's hull, front box with 569, front box with 568's two hulls,
+  the volume]. The walker's pairs taken in another order in steps 467 and 468 only (a scratch patch): with 569's pair
+  first and the new one second, frame 234 is 2.7.3's (v 227.853 67.525 -0.670 against 227.855 67.524 -0.663, the spin
+  equal to the printed digits), and kept to step 478 the first parting moves to frame 237; the new pair third or
+  last gives -0.745 to -0.827, the new pair and 568's first with 569's last +0.336. In steps 455 to 466 569's pair must
+  stay before 568's (taken after them the course parts at frame 229).
+- 2.7.3's order, read under gdb (scratch probes `dw/probes/step-order.cpp`, `bp-order.cpp`, `shape-join.cpp`): each
+  step the scene goes over its list of pairs of actors (in the order the broad phase found them, 0xa92f0) and, in
+  each, over the pairs of shapes whose bounds overlap and have no contact pair yet (0xa9700): each shape of the
+  moving actor in its order, with each shape of the other in its order. A new contact pair joins the head of its
+  body's list (0x1ed088), which is solved head first. A body rising into several static actors in one step finds
+  them lowest first (along the axis it closes; equal heights by the broad phase's handles), whatever its speed, the
+  threading or the size of the scene (up to 9,000 far actors).
+- The scene rebuilt from the game (frames 218 to 236 dumped on both builds: the walker, its shapes and calls, every
+  actor near it; the hulls cooked from the engine's points as the engine cooks them; the walker put at the game's pose
+  each frame): 2.7.3 for Linux and for Windows both find 569 first (its hull reaches 1.6e-5 lower, 10.694983 against
+  10.694999) and solve [new, 568, 568, 569], the order the game's own frames 229 to 234 rule out. The reports agree:
+  the rebuilt scene lists 569 before 568, the game 568 before 569. So in the game 2.7.3 had the pair with 568 before
+  the pair with 569 by something the rebuilt scene does not have; not found (not the hulls' cooking, the wheel's
+  settings, the collision calls, the scene's flags, its size or reports by group).
+- The pairs' history does not explain it. The walker's whole path replayed through 2.7.3 (the game's pose at every
+  frame from frame 30, before either pair exists; the scene's list of pairs of actors read from the library's
+  memory every frame, scratch `dw/probes/rawpairs.h`): no pair with 568 or 569 before frame 225; both are made in
+  step 450, 569 first; both are let go in frame 226 and made again in one step in frame 227, 569 first again. 2.7.3's
+  bounds in its broad phase and in its pairs of shapes are the shapes' own (a pair begins only when they overlap,
+  to 1e-5; no skin width), and the layer (contact offset 0.001) makes the same pairs in the same steps here (450,
+  455). The body's list is not rebuilt each step: a pair made later goes before the older pairs of every other
+  actor (`shape-join`: [P2, Q1, P1] with P's pair of actors the older).
+- Not the hulls either. The reference cooks every hull at run time (VCTF-Sandstorm's census: 0 hull sets from the
+  package's cache, 1,294 cooked again, the cache being NxQuickLoad's), and the game's hulls for 568 and 569 are to
+  the bit what the Windows cooker makes of the engine's points with the engine's flags (the Linux cooker and the
+  layer within 1.6e-5, the hulls' lowest points within a float step). In the game 2.7.3's own bounds put 569's hull
+  lower (10.6949835 against 10.6949997), the actors' poses are the probe's to the bit, and the walker's boxes rise
+  past both in one step (tops 10.6194 before step 449, about 10.7033 at step 450, 10.6781 before 453, 10.7087
+  before 455).
+- Not put in: no rule found that gives the game's order from what the layer knows. Seen, not traced (the wheels'
+  part, the body equal there): the hover wheel's sideways report at frames 95 to 102 (-19.7861 on 2.7.3, +19.7861),
+  its load at 111 and 166 (1541.8 against 1713.1) and 215 (0 against 2064.1).
+
+## The older Darkwalker on the platforms: the game's own list read from PhysXCore.dll (measured, open)
+
+- Read in the reference game itself (scratch `dw/dwlist-patch.py`, the windows-ref build only, never committed): the
+  call of retail `PhysXCore.dll`'s per-step pair walk is turned to a function of ours that calls the walk and then
+  reads the library's memory in its Windows layout (read by disassembly): the scene's list of pairs of actors (core
+  scene +0x514, count +0x578), each pair's shape pairs (+0x5c, 32 bytes each: the two shapes at +4 and +8, the contact
+  pair's handle at +0x18), and the body's list of contact pairs (body +0xb4, a ring through +4, a new pair joining at
+  the head). Handles become objects through the low-level context's own lookup. Steps are counted per scene as the
+  layer counts them (step 440 is frame 220).
+- At step 467 the walker's list, head first: 568's hulls with the rear box made at steps 460 and 458, then 569 with the
+  front box, 568 with the rear box, 568's three hulls with the front box (all made at 455), the volume, the terrain and
+  the level's box. Those with points in that step are 569, rear on 568, front on 568, front on 568: the order that,
+  taken on the layer, gives 2.7.3's frame 234. The rear box's pair with 568 is not new at 467 on either library: it
+  was made at 455, when the bounds first overlapped, and has its first points at 467.
+- The law of the walk: each step the library goes over its list of pairs of actors in order and, in each, over its
+  shape pairs (the moving actor's shapes outer); every contact pair made goes to the head of the body's list. Of pairs
+  made in one step, those of the pair of actors later in the list come first; within one pair of actors, the moving
+  actor's later shape first, then the other's later shape. The layer sorts pairs made in one step by the shapes'
+  creation serials alone, so the rear box (made after the front one) goes before 569: that is its
+  [rear on 568, 569, 568, 568].
+- Why 568's pair of actors is listed before 569's is not found. The game's own sweep and prune (its z endpoints read
+  from memory, encoded with the sign bit set) shows the walker's top pass 569's bottom (10.6949835) before 568's
+  (10.6949997) in step 450, as 2.7.3 does on a fresh scene. Yet the game lists the pair with 568 first, at 450 and
+  again at 455 (both appended in that step, nothing let go there). On fresh scenes (scratch probes
+  `bp-order3`..`bp-order6`: bottoms set to the bit, compound and single statics, the order they are made in, pairs made
+  and let go before, a rigid-body compartment as the game makes one, 3,000 more statics) 2.7.3 makes them lowest
+  first to one float step, equal heights by its handles. So the order comes from state the game's scene has and a
+  fresh one does not, between the sweep and the making of the pair; the layer cannot know it.
+- Not put in: the walk's grouping by pair of actors with the sweep's order (lowest first) gives the layer 568's pairs
+  first and 569's last, further from the game's frame 234 than the layer is now (as measured before: +0.336 against
+  -0.663, the layer's own -0.244).
+
+## Where the hulls on VCTF-Sandstorm come from, both builds and retail (measured)
+
+All three open courses (darkwalker, drive-hellbender, leviathan-viper) run on VCTF-Sandstorm; their hulls are the same
+1,721 (1,294 sets) in each. Every hull a build makes in `InstanceNovodexGeom` was printed (scratch `dw/dwhv-patch.py`).
+- The layer's 750 "cached" sets are the level's volumes (812 hulls of `BlockingVolume`, `ForcedDirVolume` and the
+  like). Their packages' data carry 2.7.3's version, so `UBrushComponent::InitComponentRBPhys` cooks them again from
+  the package's own brush hulls with the layer's cooker before instancing them; they count as cached because the
+  instancing is handed that data. They are what the layer's cooker makes now, to the bit. The other 544 sets (909
+  hulls, the static meshes) the layer cooks from the meshes' points. Both take the reference's points and scales.
+- Against the reference build's hulls (2.7.3's Windows cooker, same points): volumes 91 of 812 the same to the bit,
+  733 within 1e-5, 7 between 1e-4 and 1e-3, one 0.050 (`BlockingVolume_246` element 4, 10 points against 12);
+  static meshes 57 of 909 the same to the bit, 793 within 1e-5, 17 within 1e-3, 6 within 1e-2, 3 within 0.1, 6
+  within 1, 2 over 1 (`S_NEC_Walls_SM_CAWall_STRcut2` at two scales: 6.3 and 6.0, 11 points against 10).
+- Retail's own hulls: `NxCreateQLConvexMesh` (`Thirdparty/PhysX2/lib/win32/NxQuickLoad.lib`) reads three dwords (the
+  memory the mesh will take, for its allocator) and hands the rest of the stream to the SDK's `createConvexMesh`; its
+  cooker writes the same three dwords before `NxCookConvexMesh`'s stream. So a package's QuickLoad hull is a cooked
+  hull behind a 12-byte header. On VCTF-Sandstorm all 1,721 are byte for byte what `NxCooking.dll` cooks from the
+  engine's points: the reference build's hulls are retail's.
+
+## The older Darkwalker on the platforms: the order comes from the broad phase's pair store (measured, open)
+
+- Where 2.7.3 gets the order of the pairs it finds in one step, read in its code (Linux `libPhysXCore.so`, Windows
+  retail `PhysXCore.dll`): the scene's dispatcher of the broad phase's events (Linux 0x230b0) asks the low-level broad
+  phase for its new pairs (Linux 0x1c333a, kind 5 -> the object's method +8: Linux 0x1df108; Windows 0x101e4ba0, vtable
+  0x1027895c) and makes the pairs of actors in the order it is given. That method does not sort: it walks a bit set
+  of new pairs in bit order. Each bit is a slot of the broad phase's pair store.
+- The pair store (Linux add 0x1e9812, Windows 0x10213bc0): pairs are kept in records of four, each record owned by
+  one box of the broad phase (the owner, the next record of the owner's chain, and up to four other boxes); a pair's bit
+  is its record's number times four plus its slot. A pair being added goes, in this order: into the last record of
+  the first box's chain that has a free slot; else into the last such record of the second box's chain; else into a
+  new record, owned by whichever box owns fewer records (the first on a tie), put at the head of that box's chain.
+  New records come from the head of a list of free records, else from the end of the array. Records left empty are
+  freed at the start of the next update, in rising record number, each to the head of the free list (Linux 0x1e951c,
+  Windows 0x10213830); a box let go frees its whole chain the same way (Linux 0x1e92ee, Windows 0x102139e0). Pairs of
+  two statics are not kept; a static and a kinematic actor's are.
+- So the pairs of one step come out in the order of the records holding them, not in the order they were found. When
+  a level is first stepped, its boxes go in at once and each box's pairs are added going down the boxes' tops (z),
+  the box already met first.
+- In the game (reference build, retail `PhysXCore.dll`; scratch `dw/r3/dwbp-patch.py` turns the new-pairs method's
+  vtable entry to ours and reads the store; records `dw/r3/dwbp-dw2.txt`): `PostProcessVolume_0` is a kinematic actor
+  over the whole level (its box spans every endpoint on all three axes). At the first step it gets a pair with each of
+  the level's 2,366 statics; its own record fills with the four highest, and every other static gets a record of its
+  own, numbered going down the statics' tops (all 2,366 in that order). `StaticMeshActor_568`'s top is 12.0250044,
+  `_569`'s 12.0249996 (the engine's points: 1.28000247 and 1.28 times 4), so 568 holds record 1722 and 569 record 1769.
+- The walker's box (2434) holds one record, full: the level's BSP mesh, a terrain component, the volume and
+  `BlockingVolume_807` (the BSP's and the terrain component's own records were full already, with other moving
+  objects). At step 450 its new pairs with 568 and 569 go to slot 1 of the statics' own records (bits 6889 and 7077),
+  so 568's pair of actors is made first, whatever order the sweep found them in. At 451/452 both are let go (the
+  statics' records keep the volume), and at 455 they go back into the same slots: 568 first again. This is the
+  [569, rear on 568, front on 568, front on 568] at step 467 that gives 2.7.3's frame 234 on the layer.
+- On 2.7.3 for Linux (scratch `dw/probes/bp-order8.cpp`): a body rising into two static slabs in one step lists the
+  lower one first; with a kinematic box over both slabs' upper parts (its own record filled first by four higher
+  statics) it lists the slab with the higher top first, even one float step higher (1.8050001 against 1.805), in
+  either making order. The rebuilt Darkwalker scene (`dw/probes/dwrep.cpp`, game poses) lists 569 first as before;
+  with the volume (`DW_KIN`), the body joining after the level's first step (`DW_LATE`) and three small kinematic boxes
+  filling the terrain component's and BSP's records (`DW_FILL=3`) it lists 568 first at frame 225 and again at 227,
+  as the game does. The volume or the late body alone does not.
+- The scene's description is not it. The game's `NxSceneDesc` (`UnPhysLevel.cpp`) is the SDK default but for its
+  gravity, timing and callbacks (flags `SIMULATE_SEPARATE_THREAD | DISABLE_SCENE_MUTEX`, no max bounds, no bounds
+  planes, default pruning structures), plus a rigid-body compartment on Windows (CPU, cell 20, table power 8, settings
+  inherited); physcall's `MakeScene` leaves out the separate thread and the compartment. The rebuilt scene with the
+  game's flags and the compartment asked for (2.7.3 for Linux makes none) keeps 569 first.
+- Not put in: the layer would have to keep 2.7.3's whole broad phase beside PhysX 3.4's, for every actor of the level
+  from its first step: the sweep's order of adding and letting go (with which box comes first), the store's records,
+  their chain and free list, and pairs PhysX 3.4 does not report (a kinematic volume with each static). Here it decides
+  on a 4.8e-6 difference of two hulls' tops in 2.7.3's bounds, and on six other moving objects having filled two
+  statics' records before the walker came.
+- The Hellbender's landing (drive-hellbender) has the same source. In the game (`dw/r3/dwbp-hb2.txt`, `-hb3.txt`, a
+  client as the certificate runs it) its hull box touches `TerrainComponent_615`, `_616`, `_620` and `_621` (scene
+  actors 118, 119, 123, 124) in step 207, and its body's list there is, head first, 620 (made at step 183), 615, 616,
+  621 (made when it joined: pairs of actors at step 170, contact pairs by 171). When its box joined, its six pairs went to two records of its own from the free
+  list: the first popped (2716) took the BSP, 616, the volume and 615, the next (2647) took 621 and 620; listed by
+  record number, the pairs of actors were made 621, 620, BSP, 616, 615, and the fields' contact pairs joined the
+  head in that order. The layer (a temporary print of its final order, scratch `dw/r3/remap-patch.py`,
+  `layer-final-base.txt`) makes the same pairs at its steps 183 and 169 and solves 620, 621, 615, 616: the three made
+  when the body joined go lowest top first. With 2.7.3's order forced on those pairs (the same patch, a test only)
+  frame 103 comes to the reference: v 3.676 2.731 61.215 against 3.683 2.747 61.217 (the layer 3.571 2.820 61.050),
+  the spin equal to the printed digits, and the first parting over 0.01 moves from frame 104 to 119. The gas frame's
+  creep stays negative (-0.0368 against the reference's +0.0287) and the course's furthest stays 90.6.
+- What a shadow of 2.7.3's broad phase would follow (the hooked reference, `dw/r3/dwbp-{dw,hb}-ref{,n}.txt`, counts
+  per step of the primary scene; `cntsum.py`). Darkwalker (server): 2,434 boxes and 2,717 pairs (2,431 records) from
+  the first step, then 0.03 pairs made and 0.02 let go a step (peaks 6 and 2; 27 of 822 steps change anything).
+  Hellbender (client): 2,564 boxes rising to 2,604, 3,310 pairs to 3,651, 2,605 records to 2,722; 1.51 made and 1.05
+  let go a step (peaks 248 and 44). The walker's order needs six moving boxes in the BSP's and a terrain component's
+  records before it came; the Hellbender's needs its two records off the free list in that order: 2716 freed in the
+  step it joined and 2647, free since before step 161. The nudged references (the
+  followed vehicle's start 0.1 further) keep every record and both orders.
+
+## The hulls from the packages, as the retail game reads them
+
+- The retail game is built with NxQuickLoad (`USE_QUICKLOAD_CONVEX`, the engine's default): a hull a package holds is
+  three dwords for NxQuickLoad's allocator and then a hull as `NxCookConvexMesh` writes it, handed to the SDK's
+  `createConvexMesh` behind the three dwords. The layer now has the same calls (`NxQuickLoad.h`; its allocator passes
+  every block on, its cooker writes the three dwords as 0) and its `createConvexMesh` reads PhysX 2.7.3's cooked hull
+  besides its own.
+- The 2.7.3 hull, as libPhysXCore.so's loader reads it (cooked hulls of the library for Linux traced write by write
+  against it): after "NXS" and the byte order, a "CVXM" chunk of version 3, a dword of flags and two chunks, "CLHL"
+  and "CVHL" (version 5). Six counts (vertices, triangles, edges, polygons, ring entries, edge-polygon entries), the
+  vertices, the triangles (each polygon a fan from its first vertex), a word that says the normals are floats, a
+  normal per vertex and the hull's centre, then the polygons, 36 bytes each: the vertex count, where its ring and its
+  edges start (as addresses, against two base addresses stored further on), its plane and its extent along the normal.
+  Then the rings, each ring step's edge, the two base addresses, the edges as vertex pairs (sorted), their normals,
+  flags, polygon counts and offsets, the two polygons of each edge, a "VALE" chunk (each vertex's neighbours over the
+  triangles), the triangles' collision tree (its size first), the geometric epsilon, a bounding sphere, the bounds,
+  the mass at unit density (or -1), then the inertia about the hull's origin and the centre of mass, and for a hull of
+  more than 32 vertices a support map ("SUPM", "GAUS"). Index lists are bytes, words or dwords by their largest index,
+  written first.
+- Taken as they are into the PhysX 3.4 mesh: the vertices, the polygons (planes and rings, in their order: PhysX 3.4's
+  own builder would move the largest polygon first), the bounds, the mass, inertia and centre (both libraries keep
+  the inertia about the origin); the layer's read-back gives 2.7.3's triangles. Made by PhysX 3.4 from those: the
+  edges and the polygons of each, each polygon's lowest vertex, the polygons of each vertex, the support map and its
+  neighbour lists of a large hull, the inner sphere and box (`ConvexMeshBuilder::buildAsCooked27`). 3.4's rule for
+  edges gives 2.7.3's stored edges and edge polygons for every hull of vCTF-Sandstorm.
+- One of vCTF-Sandstorm's hulls (`S_NEC_Lights_SM_Walllight02` at scale 5) has a vertex on no polygon and two on an
+  edge (on two polygons); PhysX 3.4's builder refused it ("does not have vertex-to-face info"), so the engine cooked
+  it again. It is kept now: such a vertex takes the polygons it is on (only the newer contact generation reads them).
+  Its first triangle is the only one of the map's 1,721 hulls that is not its polygon's fan: (0, 16, 1) where the fan
+  is (0, 1, 16), three points on one line.
+- The engine takes data of 2.7.3's version as current for hulls (`CachedHullDataUsable`: the brush volumes, the
+  level's static-mesh hulls, a body setup's), as the retail game does; data the layer cooks keep its own version, so
+  a package saved by this build's editor is cooked again by the retail game. The engine cooks an element again when
+  the library cannot read its cached data, with NxQuickLoad as without it.
+- Measured on vCTF-Sandstorm (the three open courses' map: 1,294 sets, 1,721 hulls), against the retail hulls as the
+  reference build reads them (`createConvexMesh` of 2.7.3 for Windows behind the three dwords): before, no hull equal
+  in vertex order and 148 as sets (volumes 91 of 812, static meshes 57 of 909, the largest 6.31 apart in the
+  library's units); now all
+  1,721 read from the package and equal to the bit in order. The package's bytes read by the layer and by the 2.7.3
+  library for Linux (scratch probe `hullread`): vertices, triangles, polygon rings and planes, mass, inertia and
+  centre the same for all 1,721; the bounds come back from PhysX 3.4's centre and extents (53 to the bit, the rest
+  within 6e-5). A body of density 1 of each hull: the same mass; its centre within 3e-5 and its principal moments
+  within 1e-6 relative for most, up to 1.3 % for volumes far from their origin (the layer moves the inertia to the
+  centre in float, 2.7.3 in x87 extended precision: BlockingVolume_47, its centre 261 of the library's units up,
+  9.625 against 9.75).
+- The whole certificate against 385e9ffb (the same records as the integration's, reproduced to the byte): physcall over
+  the layer the same to the byte (75,148 lines: its cases cook from points); calls 142 of 2,450 differing as before.
+  The three open courses do not move: the Darkwalker 245.9 (its record the same to 0.01 until frame 312, its first
+  parting at 240 unchanged), drive-hellbender 90.6 (the same record), leviathan-viper 41.2 (the same until frame 40,
+  after its parting at 29). Thirteen records change: the life rings of `stranded` become equal (K3 37.7 to 0.2, K4
+  50.2 to 24.9: E2 covers nothing and goes), carbonfire.K1 785.2 to 632.3, nightshade 70.8 to 70.3, debris.T 94.2 to
+  92.1, carbonfire.K2 2.9 to 2.8. Away:
+  - the older Cicada 92.2 to 112.7 (fails): its first strike on a structure at 11.18 s (z 1378) leaves it closer to
+    the reference than before (its speed off by 0.004, 0.185, 0.023 against 0.021, 0.331, 0.038); left alone it falls
+    onto the structure again at 12.88 s from 0.20 off (0.33 before) and bounces at vx 159 where the reference does 231
+    (231.7 before). The Cicada's own shapes are boxes, balls and capsules (no vehicle has a hull: a run that makes
+    all seventeen cooks none); on the structure's hull, now 2.7.3's, the layer makes their contacts with PhysX 3.4's
+    generators but for a capsule's (B1, `contacts.*`).
+  - the older Manta 27.1 to 50.6 (fails): its first parting, the landing on the platform at frames 169 to 174 (vz
+    -200.4 against -205.2), is the same on both to 0.002; the head leaves the base at frame 175, 2.08 off.
+  - deaths.G0 43.0 to 125.9 (fails), G1 94.5 to 94.9, G3 745.1 to 746.2: the gibs leave the dying body 21 units a
+    second off the reference's on both (G0: -199.7 against -220.7), the same on both until their first bounce, 11.6
+    units off.
+  - carbonfire.K0 616.5 to 630.0 (E3, within 787.4): from the level's first push at frame 42 its speed differs from
+    the base's in the sixth digit (on the level's hulls); it parts at frame 664 on both.
+
+## The triangle meshes from the packages, as the retail game reads them
+
+- A level holds its BSP's triangle mesh and those of the static meshes it collides with per triangle, cooked by
+  PhysX 2.7.3, under the same version as its hulls; the retail game reads them with `createTriangleMesh`. The layer
+  cooked them again at load from the engine's description (its cooker cleans and welds within 0.001). On
+  vCTF-Sandstorm: the BSP (2,687 vertices, 4,925 triangles in the package) and one static mesh per triangle
+  (`S_UN_Rock_SM_LongRock`, 1,755 and 3,362). The layer's BSP had 2,671 vertices (14 points welded that 2.7.3
+  keeps apart), 12 of its 4,925 triangles not among 2.7.3's, and the convex edges of 180 triangles otherwise; the
+  rock was the same.
+- The 2.7.3 mesh, as libPhysXCore.so's loader reads it (cooked meshes of the library for Linux traced write by write
+  against it): after "NXS" and the byte order, a "MESH" chunk of version 1, its flags (1 materials, 2 a face remap, 4 a
+  hardware mesh, 8 and 16 the triangles' indices as bytes or words), the convex-edge tolerance, the height-field axis
+  and extent, the counts, the vertices (renumbered in the order the triangles first use them) and the triangles
+  (in the cooker's order), the materials, the face remap, the counts of convex parts and of flat parts (coplanar
+  neighbours), each triangle's part numbers where there are parts, the triangles' collision tree, the geometric
+  epsilon, a bounding sphere, the bounds, a mass with inertia and centre, and each triangle's edge flags, in PhysX
+  3.4's bits (silhouette edges 0 to 2, convex edges 3 to 5); a hardware mesh's pages ("PAGE") follow.
+- Taken as they are into the PhysX 3.4 mesh: the vertices and the triangles in their order, the materials, and each
+  triangle's convex edges, followed through PhysX 3.4's reordering of the triangles for its tree
+  (`PxCookTriangleMesh27`; the silhouette bits are 2.7's own and stay out). Measured from vCTF-Sandstorm's bytes
+  (scratch probe `meshread`): the BSP and the rock come back with the stream's vertices in order, all their
+  triangles and all their convex edges; 2.7.3 for Linux reads the same.
+- The engine takes them as current under 2.7.3's version (`CachedPhysDataUsable`, now for hulls and triangle meshes)
+  and cooks a BSP or a static mesh again when its cached data cannot be read.
+- The whole certificate against the hulls' commit: calls the same (physcall over the layer, natively and on the page,
+  the same to the byte); of every record only `stranded`'s changes, K4 from frame 286 (past its parting at 279):
+  24.9 to 24.8. Nothing moves away. Seven maps loaded (vCTF-Sandstorm, DM-CarbonFire, WAR-Torlan, DM-Morbias,
+  CTF-FacingWorlds, DM-Deck, DOM-Condemned) cook no hull, BSP or static mesh at load and read every one; vCTF-Sandstorm
+  loads in 0.70 s (1.02 s before both commits, six runs each in turn).

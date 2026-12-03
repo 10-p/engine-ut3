@@ -100,6 +100,47 @@ bool ConvexMeshBuilder::build(const PxConvexMeshDesc& desc, PxU32 gaussMapVertex
 	return true;
 }
 
+// engine-ut3: a hull as PhysX 2.7's cooker left it. Its vertices and polygons go to the hull builder in their order (no
+// largest polygon moved first, nothing validated, a vertex on fewer than three polygons kept: the 2.7 runtime took
+// them so), its bounds and mass properties are kept; the rest is made from them as build() makes it.
+bool ConvexMeshBuilder::buildAsCooked27(const PxConvexHull27& hull, PxU32 gaussMapVertexLimit)
+{
+	if(!hull.nbVerts || hull.nbVerts > 255 || !hull.nbPolygons || hull.nbPolygons > 255 || !hull.nbIndices)
+		return false;
+	for(PxU32 i=0;i<hull.nbPolygons;i++)
+	{
+		if(hull.polygons[i].mNbVerts < 3 || PxU32(hull.polygons[i].mIndexBase) + hull.polygons[i].mNbVerts > hull.nbIndices)
+			return false;
+	}
+	PxU32* topology = reinterpret_cast<PxU32*>(PxAlloca(sizeof(PxU32)*hull.nbIndices));
+	for(PxU32 i=0;i<hull.nbIndices;i++)
+	{
+		if(hull.indices[i] >= hull.nbVerts)
+			return false;
+		topology[i] = hull.indices[i];
+	}
+	hullBuilder.mKeepVerticesOffThreePolygons = true;
+	if(!hullBuilder.init(hull.nbVerts, hull.verts, topology, hull.nbIndices, hull.nbPolygons, hull.polygons, false, NULL))
+		return false;
+
+	mMass = hull.mass;
+	mInertia = hull.inertia;
+	mHullData.mCenterOfMass = hull.centerOfMass;
+	mHullData.mAABB = CenterExtents(hull.bounds);
+
+	if(mHullData.mNbHullVertices > gaussMapVertexLimit)
+	{
+		if(!computeGaussMaps())
+		{
+			return false;
+		}
+	}
+
+	computeInternalObjects();
+
+	return true;
+}
+
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 PX_COMPILE_TIME_ASSERT(sizeof(PxMaterialTableIndex)==sizeof(PxU16));

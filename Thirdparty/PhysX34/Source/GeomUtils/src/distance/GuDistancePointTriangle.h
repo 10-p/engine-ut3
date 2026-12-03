@@ -100,6 +100,10 @@ namespace Gu
 
 	PX_PHYSX_COMMON_API PxVec3 closestPtPointTriangle(const PxVec3& p, const PxVec3& a, const PxVec3& b, const PxVec3& c, float& s, float& t);
 
+	// engine-ut3: PhysX 2.7's distance of a point to a triangle (an origin and two edges), squared, with the closest
+	// point's shares of the two edges (GuDistancePointTriangle.cpp)
+	PX_PHYSX_COMMON_API PxReal distancePointTriangleSquared27(const PxVec3& point, const PxVec3& origin, const PxVec3& edge0, const PxVec3& edge1, PxReal& s, PxReal& t);
+
 	PX_FORCE_INLINE PxReal distancePointTriangleSquared(const PxVec3& point, 
 														const PxVec3& triangleOrigin, 
 														const PxVec3& triangleEdge0, 
