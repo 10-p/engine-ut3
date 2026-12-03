@@ -6703,3 +6703,17 @@ at float precision, its first difference at rounding (step 18, -0.194261581 agai
   damping at the lowest counter ((0.01 / 0.2)^(0.2 / 60)); at step 6 it moves on from where it was. The layer moves it
   on at step 4, so its speeds run two steps ahead (-0.02685 at step 4 against 2.7.3's at step 6). The rule that
   takes a body out of its step for two steps is not read.
+
+## The parts' final heads merged
+
+- Pushes kept while a body sleeps: the joints part (a force kept through putToSleep, an impulse given without waking)
+  and the wheels part (every push, on the accelerations' sums) had each found the same law. The wheels' code stays,
+  on the sums the step adds to gravity; on it `probes/force-keep.cpp` (48 variants), `probes/wake-pushes.cpp` (18)
+  and the scratch's walker probe (30) print 2.7.3's lines. A slerp drive's pending turn now reads those sums too.
+- On the tree with the wheels merged and the contacts not yet, `pair.gib.gib` parted at the gibs' impact (2.7.3
+  lifts and pitches both, vy 0.00144, the layer none) from rest heights two float steps apart; with PhysX 3.4's float
+  free velocity it lifted as 2.7.3 does, and with the contacts' box-box laws merged it is equal again.
+- A report's normal on a height field is the contacts' per-point frame (the shortest turn from x), built from the
+  normal into the field as the field's record builds it, then turned to the report's side.
+- physcall 179 to 142 of 2,450 differing cases; the floating ragdoll's first step stays equal record by record
+  through its nine passes (2.1e-5 at most) with the island's one list.
