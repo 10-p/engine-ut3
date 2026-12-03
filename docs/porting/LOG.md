@@ -4606,3 +4606,28 @@ of the game is slower by more than its own spread; the game itself on the page w
   than its length (the segment distance's own, which cancels: the normal 0.9997 long) turns the layer's friction
   frame against its normal row (the field point's frame, next section); `depen.capsule.across.0.1.field` 1 to 3:
   the floor (below).
+
+## A point on a height field: its normal row along its frame's first axis
+
+- 2.7.3's field record for a point holds a frame, the shortest turn from x to the normal into the field
+  (`probes/depen-cap` in the scratch under gdb, the records at the solver: the quaternion at 0x40): the point's
+  normal row runs along the frame's first axis and its two friction rows along the second and third. The turn is
+  made taking the normal's length as one, and a capsule's normal from an edge is not quite one long (its way's
+  length over the segment distance's, which cancels: 0.99974 for one of `depen.capsule.back.0.2.field`'s points),
+  so the frame leans by a degree or so; 2.7.3's normal row leans with it (the reported normal (-0.0227, -0.9997, 0)
+  is that first axis). The layer took the friction rows from the frame but the normal row along the normal itself:
+  a friction row then has a share of the normal speed, and the capsule's pivoting end was given 0.044 sideways
+  (`K_DBGP27` prints in the scratch). The normal row now runs along the frame's first axis.
+- physcall: 578 to 577 differ; `depen.capsule.0.06.field` (2 times what is allowed) and `.0.2.field` equal,
+  `depen.capsule.back.0.2.field` 11 to 2 times. The ragdolls on the field: 7 lines nearer, 7 further (their summed
+  times allowed 3096 to 3104), every first parting at the step it was (the floor: all ragdolls part where 2.7.3
+  itself moves at 24 bits).
+- The floor: `depen.capsule.0.1.field` and `.across.0.1.field` lie with the capsule's axis exactly on the surface.
+  Their first step's inputs are equal; each edge's way is zero to rounding there (2.7.3 for Linux keeps two edges
+  with depths 0.09959 and 0.09996 out of the cancelling segment distance, where the edge is 0.1 deep), and which
+  edges count and how deep decides the step: 2.7.3 for Linux leaves the capsule at 0.0044 up, for Windows 0.326;
+  the layer now gives Linux's 0.00441 for `.0.1.field` and 0.735 for `.across.0.1.field`. Both are moved by 2.7.3 at
+  24 bits in its creation (`cre24`, `cA24`). `depen.capsule.back.0.2.field` parts at its third step, where the
+  capsule's sideways drift of the second (0.00018 against 2.7.3's below 0.000005, the frames' lean taken from the
+  normals' lengths, rounding of the segment distance) makes its ends stand strictly inside a triangle on the layer
+  and on a grid line on 2.7.3; it is moved by 2.7.3 at 24 bits throughout (`all24`).

@@ -54,7 +54,8 @@ by call, next section):
 Conditions on a kind of shape or ground, each the generator PhysX 2.7 has for it, each needed (switched off on its
 own, single calls fail; `physics-closing.md`, Stage 8):
 
-- On a height field each contact is solved on its own as 2.7.3's field record, and a box touches at its corners
+- On a height field each contact is solved on its own as 2.7.3's field record (its normal and friction rows along the
+  shortest turn from x to its normal), and a box touches at its corners
   under the surface (a sunk box's top ones too, in x, y, z order) and the field's peaks inside it. A capsule touches a
   field by PhysX 2.7's own generator (`Gu::contactCapsuleHeightfield27`: touching only, each end as a ball over the
   triangles, then the edges and turning vertices of the cells the ends reach, in 2.7's numbering of the field, the
