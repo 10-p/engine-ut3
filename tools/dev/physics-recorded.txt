@@ -13,7 +13,6 @@ B1    calls   rub.*                        87  a sliding body: the speed it lose
 B1    calls   rublaw.*                     85  as rub, by height, length, friction and iterations; on a mesh and a hull its contacts are PhysX 3.4's
 B1    calls   contacts.*                  any  the contact points PhysX 3.4's generators make on height fields, meshes and hulls: other points, other numbers of them
 B13   calls   report.*                    146  what a contact reports while the bodies of B1 to B3 move otherwise
-B2    calls   kick.*                      433  a light body resting against a wall kicked into it, up and sideways (a life ring blown off it): the rebound within a few per cent, its spin after
 B3    calls   stack.*                     339  ten and fifty boxes set down, dropped, jointed, on terrain: how far they sink and how they settle
 B4    calls   reach.*                       5  a box driven a third of a unit into the ground in one step: on a plane it leaves with half the speed; let in from exactly on a height field and pushed out, the speed it is left (B4's depen)
 B4    calls   depen.*                    3086  a body made sunk: the speed and spin left after it is pushed out on a height field and a mesh, past its own height, as the spin fades
@@ -53,7 +52,7 @@ D1    ragdoll body                       66.3  any body, the cloth chain and the
 
 # Stage 6: the rest of the world (E2 to E5: deaths, what destroyed vehicles leave, the props two levels place). The
 # game gives both builds the same pushes (the record's I lines); what follows a push into the ground or a wall, a
-# landing and a tumble, is the solver's (B2: where a struck body ends and how it spins after, physcall kick).
+# landing and a tumble, is the solver's.
 E5    world   deaths.G*                   942.6  gibs thrown by a rocket's death: where they bounce to (the reference from itself up to 764)
 D2    world   deaths.hips                  58.0  ragdolls of a death standing, at a jump's top, by the player's own rocket: the hips up to 58 (the reference from itself 32)
 D2    world   deaths.body                 123.7  the same, any body: the head up to 124 (the reference from itself 54)
