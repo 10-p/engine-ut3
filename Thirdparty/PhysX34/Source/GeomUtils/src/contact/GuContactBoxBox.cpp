@@ -173,6 +173,8 @@ static PxI32 generateContacts(//PxVec3 ctcPts[], PxReal depths[],
 {
 //	PxI32 NbContacts=0;
 	contactBuffer.reset();
+	// engine-ut3: called with no contact distance: PhysX 2.7 clips a box against the other's face exactly, its corners
+	// under the face and its edges' crossings of the face's sides and plane (physcall's ragdoll cloth boxes made in each other)
 	y1 += contactDistance;
 	z1 += contactDistance;
 
@@ -409,6 +411,14 @@ static PxI32 generateContacts(//PxVec3 ctcPts[], PxReal depths[],
 	return PxI32(contactBuffer.count);
 }
 
+// engine-ut3: a face's depth as PhysX 2.7 takes it, in the x87's long arithmetic rounded once: depths equal there come
+// out equal here, and the first axis keeps them (probes/hullinbox: a box made in a box, as deep along two axes)
+static PX_FORCE_INLINE PxReal overlap27(PxReal e, PxReal a0, PxReal f0, PxReal a1, PxReal f1, PxReal a2, PxReal f2, double d1, PxReal cd)
+{
+	const double d0 = (double(a0)*double(f0) + double(e)) + (double(a1)*double(f1) + double(a2)*double(f2));
+	return PxReal(d0 - PxAbs(d1) + double(cd));
+}
+
 //static PxI32 doBoxBoxContactGeneration(PxVec3 ctcPts[MAX_NB_CTCS], PxReal depths[MAX_NB_CTCS], PxVec3* ctcNrm,
 static PxI32 doBoxBoxContactGeneration(ContactBuffer& contactBuffer,
 									 const PxVec3& extents0, const PxVec3& extents1,
@@ -485,6 +495,23 @@ static PxI32 doBoxBoxContactGeneration(ContactBuffer& contactBuffer,
 	d0 = extents1.z + extents0.x*aafAbsC[0][2] + extents0.y*aafAbsC[1][2] + extents0.z*aafAbsC[2][2];
 	overlap[AXIS_B2] = d0 - PxAbs(d1[AXIS_B2]) + contactDistance;
 	if(PXC_IS_NEGATIVE(overlap[AXIS_B2]))		return 0;
+
+	// engine-ut3: the six depths again as PhysX 2.7 takes them (overlap27)
+	{
+		const double Dx = double(transform1.p.x) - double(transform0.p.x), Dy = double(transform1.p.y) - double(transform0.p.y);
+		const double Dz = double(PxReal(double(transform1.p.z) - double(transform0.p.z)));
+		const PxVec3* A[3] = { &axis00, &axis01, &axis02 };
+		const PxVec3* B[3] = { &axis10, &axis11, &axis12 };
+		for(PxU32 i=0;i<3;i++)
+		{
+			const PxReal ad = PxReal((Dx*A[i]->x + Dy*A[i]->y) + Dz*A[i]->z);
+			overlap[AXIS_A0+i] = overlap27(extents0[i], aafAbsC[i][0], extents1.x, aafAbsC[i][1], extents1.y, aafAbsC[i][2], extents1.z, ad, contactDistance);
+			const double bd = (Dx*B[i]->x + Dy*B[i]->y) + Dz*B[i]->z;
+			overlap[AXIS_B0+i] = overlap27(extents1[i], aafAbsC[0][i], extents0.x, aafAbsC[1][i], extents0.y, aafAbsC[2][i], extents0.z, bd, contactDistance);
+		}
+		for(PxU32 i=0;i<6;i++)
+			if(PXC_IS_NEGATIVE(overlap[i]))	return 0;
+	}
 
 	// Perform Class III tests - we don't need to store distances for those ones.
 	// We only test those axes when objects are likely to be separated, i.e. when they where previously non-colliding. For stacks, we'll have
@@ -583,7 +610,7 @@ static PxI32 doBoxBoxContactGeneration(ContactBuffer& contactBuffer,
 			trs.p = transform0.p + extents0.x*axis00;
 		}
 //		return generateContacts(ctcPts, depths, extents0.y, extents0.z, extents1, trs, transform1, contactDistance);
-		return generateContacts(contactBuffer, ctcNrm, extents0.y, extents0.z, extents1, trs, transform1, contactDistance);
+		return generateContacts(contactBuffer, ctcNrm, extents0.y, extents0.z, extents1, trs, transform1, 0.0f);
 
 	case AXIS_A1:
 //		*ctcNrm = axis01;
@@ -605,7 +632,7 @@ static PxI32 doBoxBoxContactGeneration(ContactBuffer& contactBuffer,
 			trs.p = transform0.p + extents0.y*axis01;
 		}
 //		return generateContacts(ctcPts, depths, extents0.z, extents0.x, extents1, trs, transform1, contactDistance);
-		return generateContacts(contactBuffer, ctcNrm, extents0.z, extents0.x, extents1, trs, transform1, contactDistance);
+		return generateContacts(contactBuffer, ctcNrm, extents0.z, extents0.x, extents1, trs, transform1, 0.0f);
 
 	case AXIS_A2:
 //		*ctcNrm = axis02;
@@ -628,7 +655,7 @@ static PxI32 doBoxBoxContactGeneration(ContactBuffer& contactBuffer,
 			trs.p = transform0.p + extents0.z*axis02;
 		}
 //		return generateContacts(ctcPts, depths, extents0.x, extents0.y, extents1, trs, transform1, contactDistance);
-		return generateContacts(contactBuffer, ctcNrm, extents0.x, extents0.y, extents1, trs, transform1, contactDistance);
+		return generateContacts(contactBuffer, ctcNrm, extents0.x, extents0.y, extents1, trs, transform1, 0.0f);
 
 	case AXIS_B0:
 //		*ctcNrm = axis10;

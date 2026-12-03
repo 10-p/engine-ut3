@@ -4420,3 +4420,26 @@ of the game is slower by more than its own spread; the game itself on the page w
   that body (an elbow made out of its limits: the joints), and the cloth's boxes (two boxes, next). The game's
   ragdoll parts in its first frame before and after (the left ankle 1.69 units, its box made into the terrain; the
   cloth's boxes 1.7): what moves follows those.
+
+## Two boxes: clipped without the contact distance, their depths in long arithmetic
+
+- PhysX 2.7.3's box-box generator (read from its core library) is the one PhysX 3.4 grew from, but it clips one box
+  against the other's face exactly: a corner counts only under the face's plane and inside its sides, an edge only
+  where it crosses a side or the plane at or under it. PhysX 3.4 widens the face and its plane by the contact
+  distance, which keeps corners just outside (contacts apart by a few thousandths) in place of the crossings 2.7.3
+  makes. The layer now clips with none (`generateContacts` is given no contact distance; the separating test still
+  reaches it).
+- Its six face depths are summed in the x87's long arithmetic and rounded once, and the least taken with the first
+  kept on equal ones: two depths equal there (a box in a box as deep along x as along z, probes/hullinbox) come out
+  unequal by a last bit in PhysX 3.4's float sums, which took z. The layer takes the depths again in double
+  (`overlap27`); hullinbox's box in a box is equal at both places tried (x at 0.15 from the middle, +z at the
+  middle).
+- At 2.7.3's poses after the floating ragdoll's first step (probes/ragposes) nine of its seventeen pairs of boxes
+  are now equal to five digits; the other eight are cloth boxes lying nearly flat on each other, where the two
+  faces are equally deep but for the last bits of each library's own arithmetic of the poses, and 2.7.3 clips
+  against the other box's face: exchanging the two boxes makes exactly those eight equal and the nine unequal; the
+  boxes' making order does not tell them apart (measured both ways). Not put in.
+- physcall: 590 differ; `pair.car.car` 88 to 86 and `report.stack.first.force` 74 to 72 times what is allowed
+  (its first parting step 18 to 19); `pair.hover.car` 297 to 298, after its parting at step 70, which stays. The
+  ragdolls 36 lines nearer, 28 further, first partings 2 earlier and 2 later. The game's ragdoll: the hips 22.8 to
+  19.2 units at worst, any body 59.6 as before.
