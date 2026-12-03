@@ -106,16 +106,6 @@ UBOOL FAsyncIOSystemWindows::PlatformIsHandleValid( FAsyncIOHandle FileHandle )
 	return FileHandle.Handle != INVALID_HANDLE_VALUE;
 }
 
-/**
- * Returns 0 as we are operating on FIFO principle.
- *
- * @return	0
- */
-INT FAsyncIOSystemWindows::PlatformGetNextRequestIndex()
-{
-	return 0;
-}
-
 #endif
 
 /*----------------------------------------------------------------------------

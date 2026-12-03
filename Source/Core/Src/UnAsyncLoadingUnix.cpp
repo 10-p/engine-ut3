@@ -121,16 +121,6 @@ UBOOL FAsyncIOSystemUnix::PlatformIsHandleValid( FAsyncIOHandle FileHandle )
 	return Handle != -1;
 }
 
-/**
- * Returns 0 as we are operating on FIFO principle.
- *
- * @return	0
- */
-INT FAsyncIOSystemUnix::PlatformGetNextRequestIndex()
-{
-	return 0;
-}
-
 #endif
 
 /*----------------------------------------------------------------------------

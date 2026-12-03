@@ -729,6 +729,8 @@ QWORD FAsyncIOSystemBase::QueueDestroyHandleRequest(const FString& FileName)
 	IORequest.RequestIndex				= RequestIndex++;
 	IORequest.FileName					= FileName;
 	IORequest.Counter					= NULL;
+	// (the lowest priority: the file's reads queued before it come first)
+	IORequest.Priority					= AIOP_MIN;
 	IORequest.bIsDestroyHandleRequest	= TRUE;
 
 	// Add to end of queue.
@@ -1360,6 +1362,23 @@ void FAsyncIOSystemBase::Stop()
 	// Make sure that the thread awakens even if there is no work currently outstanding.
 	OutstandingRequestsEvent->Trigger();
 	IsRunning.Decrement();
+}
+
+/**
+ * The oldest request of the highest priority: a package read the game waits for (AIOP_Normal) goes before the texture
+ * streaming requests (AIOP_Low) queued before it.
+ */
+INT FAsyncIOSystemBase::PlatformGetNextRequestIndex()
+{
+	INT BestIndex = INDEX_NONE;
+	for( INT Index=0; Index<OutstandingRequests.Num(); Index++ )
+	{
+		if( BestIndex == INDEX_NONE || OutstandingRequests(Index).Priority > OutstandingRequests(BestIndex).Priority )
+		{
+			BestIndex = Index;
+		}
+	}
+	return BestIndex;
 }
 
 /**
