@@ -423,6 +423,30 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   - A box or hull whose field contacts fill PhysX 3.4's buffer takes the older ones (its corners): a flat strike as
     on 2.7.3 (`probes/hull-slope`); physcall unchanged; the courses to be judged after the determinism merge.
 
+- A wheel's ray meets a box, a hull, a sphere or a capsule only when the wheel's top is outside it, not on its face
+  (`probes/wheel-inside`): `steep.slope84.come.low`, a body sliding into a leaning slab, is equal (56 and 100 times
+  what is allowed before); physcall 467 differing cases to 465, nothing else moves.
+
+- Open: on 2.7.3 a tire without a load, without the clamped model, is still a row across the wheel: every pass
+  pushes by 1e-5 h of the speed across (`probes/wheel-loadless`, `wheel-loadless-sweep`: the turn's impulse is
+  (iterations + 1) x 1e-5 x h x speed whatever the mass, inertia, height, radius and skin width; the speed's 12 %
+  more on a plane is 2.7.3 rounding the velocity in single precision pass by pass). Taken as that row, the eight
+  `wheelrow.*.ball.m013.roll.aside` lines were equal, but the Paladin's course parted from frame 200 (21.8 units at
+  worst, 1.5 without) and the Manta's older script went past its record (403.5, 55.6 without): the row is not in
+  the layer.
+- A clamped tire holds its patch as the other tire does (`docs/porting/LOG.md`, "The clamped tire holds its patch",
+  read in the 2.7.3 library): its rows ask 0.7 of the patch's offset back in a step, within the bound. The clamped
+  probe is equal within 1.2e-4 where it was 0.008 apart; physcall 460 differing cases to 445 (B9's lines 35 to 25,
+  B7's 13 to 7); the car standing on twisted ground and the bump and rough-skid cases part more after their first
+  steps.
+- A body's wheel rows are solved newest first, as PhysX 2.7 makes them (`docs/porting/LOG.md`, "A body's wheel rows,
+  newest first", read in the 2.7.3 library): a wheel that stands anew makes every spring and stop of its body again,
+  after its own tire rows. physcall 465 differing cases to 460; `steep` is equal (B10 struck), the tracks dropped onto
+  a slope too; `probes/wheel-order` without the clamped model equal through its 60 steps.
+- The courses on these two laws (references as above): the Hellbender's and the Stealthbender's short courses pass
+  (44.3 to 18.4 units, 23.3 to 13.1; their C1 lines struck), on the plain the Paladin 28.6 to 7.0, the SPMA 46.0 to
+  5.1; the Scorpion on the plain 29.9 to 79.9 (within 2 % of its way), the Stealthbender there 72.0 to 77.3 (past its
+  record of 64.3 before and after), the Leviathan's short course 10.3 to 15.5, the Paladin's 1.5 to 1.8.
 ## A. The instruments (wrong here, everything after is in doubt)
 
 | | Item | What is known |

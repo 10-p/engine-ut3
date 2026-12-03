@@ -202,7 +202,8 @@ What the wheel reports as its impulses is `V x load x h` each way, against the s
 The load is the force the suspension gave in the step before, its pass after the integration included, times the
 cosine of the ground's normal to the wheel's axis (`probes/wheel-slope`: on a slope turned by 0.3, 0.6 and 1.0 the
 tire reports and gives 0.9553, 0.8253, 0.5403 of value x force x step); the force reported is the whole of it: a
-wheel's first step on the ground has no tire, and a body that wakes has one step without.
+wheel's first step on the ground has no load, and a body that wakes has one step without. (Without a load 2.7.3
+still pushes a little across, which the layer does not: physics-closing.md, open.)
 
 *Without the clamped model* (tanks, hover vehicles) each direction is a soft row. One pass gives it the impulse
 
@@ -215,7 +216,7 @@ suspension, as the layer had it, a tire's row saw the body half way through the 
 under the first wheel's push, and a small motor torque moved a body 13 to 25 % less than on the library
 (`tire.big.motor`, `tire.small.motor.weak`: equal now, with twenty other cases).
 - The patch holds to a place on what the wheel stands on, a point of it moved and turned with it, set where the
-  ray meets in the wheel's first step on the ground (which has no load and no tire). While where the ray meets is
+  ray meets in the wheel's first step on the ground (which has no load). While where the ray meets is
   within the skin width (`NX_SKIN_WIDTH`) of the place in the ground's plane, V is the function's extremum value,
   whatever the slip, and every pass before the positions move asks 0.7 of that offset back within the step
   (`b = 0.7 offset / h`); the pass after does not.
@@ -234,7 +235,9 @@ angle at speed.
 *With the clamped model* (cars) each direction is a row without give: a pass gives it `-v / K` (along: the
 difference to the rim's speed), the row's sum over the passes staying within `V x load x h`. Nothing is held,
 the stiffness factors do nothing, the two values are not scaled together, and the slip angle is taken with the
-step's forces in the velocity (a wheel that stands has gravity's part and so no angle).
+step's forces in the velocity (a wheel that stands has gravity's part and so no angle). Where the body turns under
+its stops and springs, 2.7.3 reaches that bound within the step where the layer does not (two wheels side by side
+slid across: physics-closing.md, open).
 
 **Rows see the step's forces.** The solver starts from velocities that already hold gravity and every force
 given for the step. The layer's wheel rows are made before PhysX 3.4's step, so they add both themselves
@@ -513,7 +516,10 @@ step later, and the car crept down at a step's fall). On a slope across its leng
 0.002 a second sideways; the layer's stands.
 
 **A wheel's ray** starts a hair (0.001) above the wheel's top: a ray that starts inside a box, a hull, a sphere
-or a capsule does not meet it on PhysX 2.7, and one that starts exactly in a surface does. A ray that ends on a
+or a capsule does not meet it on PhysX 2.7, nor one that starts on its face; one that starts outside it by the least
+amount (6e-8) does (`probes/wheel-inside`). The hair lets PhysX 3.4 meet what the wheel's top lies just above; a
+shape met within two hairs counts only when the top is outside it (physcall `steep.slope84.come.low`: a wheel whose
+top was 0.0004 inside a leaning slab's top met it with the hair alone, and the body was thrown up a step early). A ray that ends on a
 face that looks sideways (the side of another vehicle, of a ledge the body comes to tilted) pushes along that
 face's normal on both libraries, and a body sliding into such a face is slowed alike (physcall `steep`).
 

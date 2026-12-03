@@ -2047,7 +2047,6 @@ first did not reach); 36 MB in 1,060 files for that view. A precache cannot do t
 engine, and the encoder is the engine's; what the map carries is small and encoded where it is uploaded. In a
 page it is off: the file layer would keep the files in memory, and a store of its own for them is still to come.
 
-
 ## Hand-filtered shadows on OpenGL, looked at again
 
 The record said that without the hardware filter (`-NOHWPCF`: the engine's branching filter, the depth written to
@@ -2293,7 +2292,6 @@ DM-Deck's lighting build now spends 24 s of its 36 encoding light-maps. The buil
 After a build the editor checks the map and updated its progress window once an actor, each update with
 `wxSafeYield`, which on GTK disables and enables every window and repaints them: minutes on DM-Deck on the private X
 server, where the views draw with software OpenGL. The window is now brought up to date at most ten times a second.
-
 
 ## One cook for every build's game folder
 
@@ -2851,7 +2849,6 @@ The demo's folder (changelist 198460, 11 Oct 2007; packages 511 / engine 3464) w
   (`GetPackageLinker` warns and returns none in the game), and so took effect only once it looked for the file first.
 - **Characters:** the engine's script then asked the asynchronous loader for character packages the demo has not,
   which stops the game; a family with no file now gives the default character.
-
 
 ## Android: the emulator, its gaps, and a 64-bit overrun it found
 
@@ -4512,3 +4509,173 @@ past its bound (parting at its spawn, 31.20 s), the flags 32.5 (blue, past the b
   script's push, to a body put to sleep in the same frame. 2.7.3 behaves as if that force were kept until the next
   wake; a probe that makes the same calls on the library (`sleep-walker.cpp` in the scratch, Linux and the retail
   Windows DLLs, with and without a thread of its own, the walker's mass, a joint and a wheel) does not keep it. Open.
+
+  (the joints' swing measure, the cloth solver, a tire's slip angle, physcall's own scenes). PhysX's float functions compute in double and round once, the reciprocals
+  divide exactly, the tire's slip angle goes through `PxAtan2`, and physcall builds its scenes' angles in double: all
+  2,390 cases print the same natively and on the page. The exact divides cost the native cloth solver about 13 %
+  (the cloth cases 23.4 against 26.4 ms); the page divided already.
+
+## A tire without a load (measured, not taken)
+
+In physcall `wheelrow` a wheel on a body of 2 slides across a free ball of 0.13 at 15 a second; in the step its ray
+first meets the ball the wheel has no load, and on 2.7.3 the ball still turns (column 10, 0.00347 at step 3 where
+the layer has nothing). `probes/wheel-loadless` reads what pushes it: 1e-5 h of the speed across the wheel in every
+pass of the solver, 2, 3, 5, 9 and 17 times that at 1, 2, 4, 8 and 16 iterations (the passes before the positions
+move and the one after), taken per second of the step (steps of 1/30 and 1/60), whatever the tire's stiffness (0.001
+to 1e7, but not 0), its function's value, the masses, the inertias, the wheel's radius, travel and spring, and
+gravity; with the clamped model nothing. A row across of give `1 / (1e-5 h)` made the eight
+`wheelrow.*.ball.m013.roll.aside` lines equal and moved no other physcall case, but two courses parted: the Paladin's
+on vCTF-Sandstorm from frame 200 (21.8 units from the reference at worst, 1.5 without the row) and the Manta's older
+script past its record (403.5 units, 55.6 without). A wheel resting on a static plane with no spring, sliding across
+at 15 a second, shows the row is not all of it: 2.7.3 slows the body by 2.57e-5 a step and turns it by 6.75e-5, the
+row 2.29e-5 and the same turn (`probes/wheel-loadless-plane`: spring and damper 0; with a stiffness of 0 the body
+neither slows nor turns). The row is not in the layer; the eight lines stay open.
+
+## A wheel's top on a face
+
+In physcall `steep.slope84.come.low` a body sliding sideways into a leaning slab was thrown up a step before the
+reference's (step 41: rising at 0.99 against falling at 0.11; at step 43 the reference's left wheel carries 19,420,
+the layer's nothing). Its front right wheel's top lay 0.0004 inside the slab's top: the ray started a hair (0.001)
+above the top, met the slab's face and put the wheel on its stop, where on 2.7.3 the ray went through the slab to
+the ground. `probes/wheel-inside` puts a wheel's top at a depth under a box's face: on 2.7.3 the ray meets the box
+from 0.0001 and 6e-8 above the face, and not from on it or from 1e-7 to 0.01 inside; with the hair the layer met it
+down to 0.0004 inside. What the ray meets within two hairs of its start now counts only when the wheel's top is
+outside the shape (a box, a hull, a sphere or a capsule; `NpStartsOutside`), and the probe gives 2.7.3's answer at
+every depth. Without the hair the case is equal too, but six tire and heavy cases move by the last digit (the
+distances are taken from another start). `steep.slope84.come.low` is equal; physcall against the Windows library 467
+differing cases to 465, nothing else moves.
+
+## Clamped tires beside their stops, the order of the rows, a tire without a load: measured, not closed
+
+**Clamped tires.** On a body that cannot turn (inertia 1e6), one or four wheels on stiff springs slid across at 1,
+the clamped tire's bound is V x the suspension's force of the step before x h on 2.7.3 as on the layer, also when the
+body is given a speed up or down in that step and this step's force is up to 2.4 times that (`probes/wheel-clamped`,
+equal to six digits). With the body free to turn it is not: two wheels side by side
+(x = +-1.1) on their stops (spring 2000, damper 200, one iteration), slid across at 0.01, the tire's value 0.85
+(bound 1.665 a wheel): 2.7.3 keeps 0.00806 of the 0.01 and turns the body about its length at -0.0229, its stops
+and springs pushing 1.18 apart (632.8 and 562.1 the step after); the layer keeps 0.00023 and turns it at -0.00065.
+At a value of 1.5 (bound 2.94) and more the two agree to four digits, as they do without a damper; so on 2.7.3 a tire
+row's sum passes 1.665 within the step and stays under 2.94, where on the layer it never passes 1.17 (the speed the
+tires take out of the slide). The tire row ends the step at no speed on both (0.0080592 - 0.0229173 x 0.351664).
+With dampers of 20, 50, 100 and 1000 2.7.3 gives -0.0029, -0.0027, -0.0041 and -0.0039, the turn's sign
+flipping; slid at 0.001, 0.003, 0.03 and 0.1 it keeps 74, 76, 72 and 23 %.
+A model of the layer's passes (`tools/dev/physcall/wheel-model.py`: gravity first, the passes with bias, the positions moved, the pass after;
+the stops newest first, eNX27_SOFT springs, clamped tires) gives the layer's numbers to seven digits. No order of
+the six rows of the two wheels in the passes (720, with four kinds of pass after: the same, the layer's, the tires
+alone, none) reproduces 2.7.3 across those dampers and values, nor a bound taken from the slip at each pass, nor the
+unclamped tire's give in the clamped rows (that gives 2.7.3's 0.0078 of the speed but none of the turn).
+With stops alone (no spring, no damper) the two are near (2.7.3 0.00016 and -0.00047, the model 0.00019 and
+-0.00055); with a damper of 200 and no spring 2.7.3 parts as before (-0.0041 and +0.0118): it is the suspension's
+soft row beside the clamped tire. 2.7.3 crashes where one wheel's lateral function has a value of 0.
+The rock lines (B9), `rock.upright.*` and `skid.clamped.rough.rest`/`.pair` stay as they are.
+
+**The order of the stops and the springs.** physcall against the Windows library with the rows of a step in other
+orders (465 differing cases with the present one): each wheel's stop and spring together, the newest wheel first,
+then the tires, 488 (`heavy` 7 lines to 12, `ledge` 0 to 10, `perch` 6 to 10, `steep.slope84.high` equal); each
+wheel's stop, spring and tires together 661; the springs with their tires 643; the tires first 632; the wheels in
+the order they were made 692. The present order stays.
+
+**A tire without a load.** Its push is a row across the wheel, nothing more: on a static plane
+(`probes/wheel-loadless-sweep`: a body sliding across its unloaded wheel at 15, its mass 2 or 8, inertia 0.3, 3 or
+1e6, height over the plane 0.3, 0.45 or 0.6, radius 0.2 or 0.4, skin width as given or 0.1, 1 or 8 iterations,
+steps of 1/30 and 1/60) the impulse of its turn is (iterations + 1) x 1e-5 x h x 15 in every case, and the speed it
+loses is that impulse over the mass, rounded pass by pass in single precision: at 15 a velocity moves in steps of
+2^-20 x 8 (9.5e-7), so a pass taking 2.5e-6 off it takes three steps; mass 2, 8 iterations, 1/30: 9 passes of 3
+steps, 2.5749e-5 (the 12 % more than the row's 2.25e-5 of the last round is this); mass 8: 9 of 1, 8.58e-6; mass
+10,000: none. The layer, with that row, rounds the step's sum once (24 steps, 2.29e-5). The row of 1401c7ab is
+therefore the whole law; it stays out because two courses part with it (the Paladin on vCTF-Sandstorm 1.5 to 21.8
+units, the Manta's older script 55.6 to 403.5, past its record).
+
+Where the two courses part with that row (the row behind a switch, the game built once; without it the records are
+those of the head byte for byte):
+- The Paladin on vCTF-Sandstorm stands still until frame 194, when the script gives it gas. Its speed ahead while it
+  stands is noise of a few thousandths of a unit a second on both libraries, of other values and signs each frame
+  (frame 186: reference +0.0037, layer -0.0056, with the row +0.0140). The game's throttle starts otherwise by the sign
+  of that speed in frame 194 (reference -0.0017, layer -0.0044, with the row +0.0017: throttle 0.0367 then 0.0072 on
+  the first two, 0.0073 rising on the third), and the course follows: 1.5 units at worst without the row, 21.8 with
+  it. That the layer keeps to the reference here is the sign's chance; the standing vehicle's residual speed is the
+  difference (the family of B9's standing car).
+- The Manta's older script is 24 units from the reference at frame 200 and 51 at frame 224 without the row: its
+  front wheel stands on a factory's hull at 0.345 where the reference's stands on the mesh at 0.16. The row's 0.05
+  units part at frame 231 there (the body's speed down -12 against -74), after the course has already left the
+  reference's ground: the contacts' part.
+
+Two more forms of the clamped tire beside a soft spring, tried in the model against the probe's numbers (two wheels
+side by side, eight dampers, values and speeds): each pass's increment clamped rather than the row's sum, and the
+suspension's soft row giving way within the pass (its impulse fed back as a constraint force mixing, only pushing
+per pass, or its damper as a row of its own before, between or after the others), each with every order of the rows:
+none comes within a factor of two of 2.7.3's numbers; the layer is unchanged.
+
+## A body's wheel rows, newest first
+
+Read in the 2.7.3 core library for Linux (`libPhysXCore.so.1`, stripped; objdump, gdb on probes). A wheel's rows are
+1-D rows of the library's own (a point and a direction on each body, an error, bounds on the row's summed impulse, a
+spring and a damper), objects that live from step to step in a list of the body's: each is made at the list's end,
+and the solver takes the list from its end, the row made last first. When they are made and dropped (the rows made
+and dropped logged under gdb, step by step, for four wheels landing with one of short travel, and for the steps a
+wheel lifts and lands again):
+- at the start of a step, the rows of a wheel whose ray met nothing in the step before are dropped (the step after
+  the ray last met something, the rows stand as they were: the contact made once more of "A wheel's rows against
+  PhysX 2.7.3 again");
+- the library goes over the wheels whose ray meets something, in the order the wheels were made. A wheel without a
+  spring row (it stands anew) drops the spring and stop rows of every wheel of its body; then it makes its tire's
+  rows if it has none, the one along the wheel before the one across (without the clamped model only a function
+  with a stiffness has its row);
+- then over them again: each makes its spring's row if it has none (a wheel without travel has none), and its
+  stop's while the ground is within its radius, which is dropped once it is not.
+So the stops come first as the wheels came down onto them, the springs after them in the reverse of the wheels'
+order, the tires last; a wheel that lands while the others stand makes every spring and stop of its body again,
+after its own tire rows, so that each wheel's stop is then solved just before its spring, the wheel made last
+first. The layer had the stops newest first, then the springs and then the tires; it now keeps when each of a
+wheel's rows was made and solves a body's rows newest first (`NpWheelRowsBuild`).
+
+`probes/wheel-order` (four wheels, one of short travel landing after the others, the body rocking so that wheels
+lift and land again): without the clamped model the body is equal to 2.7.3's through the 60 steps where it parted at
+step 16 (the step the short wheel lands). physcall against the Windows library: 465 differing cases to 460;
+`steep.slope84.high.body` and the tracks dropped onto a slope (`tire.slope.drop.tracks.body`, `.wheel`,
+`.across.wheel`, `.along.wheel`) are equal. Four lines part a little more: `pair.car.debris` (275 to 291 times what
+is allowed; the wreck tipping over its edge, the contacts' part), `rock.aslant.more.tire` (81 to 83),
+`rock.twisted.askew.tire` (199 to 200), `rock.upright.at` (2 to 3).
+
+## The clamped tire holds its patch
+
+Read in the same library on the clamped probe of "Clamped tires beside their stops" (two wheels side by side on their
+stops, slid across at 0.01; `probes/wheel-clamped`):
+- The solver gives each row, in every pass before the positions move, m (target - v) - 0.7 m e / h: m the row's mass
+  (1 / K), e its error, v its velocity; the sum it has given is kept within the row's bounds. A row with a spring and
+  a damper has m / (1 + g m), g = 1 / (h (damper + h spring)), the damper no less than 1e-5, and its error's share
+  scaled by h spring / (damper + h spring). The pass after the positions move takes the error away and goes on adding
+  to the same sum within the same bounds. Fed the rows and velocities the library made in that step, this gives its
+  velocities to the seventh digit.
+- The tire's two rows take where the ray meets less the patch's place, along each row, as their error, in either
+  friction model: the library measures that offset, and lets the patch go past the skin width, before it looks at the
+  model. With the clamped model the row is then bounded by the function's value at the slip times the load times h;
+  without it the row gets its give and no bound. So a clamped tire asks 0.7 of its patch's offset back in a step,
+  within its bound, as the other tire does, and has its patch's place from the wheel's first step on the ground; the
+  layer gave the clamped tire no patch.
+
+In the probe the body has drifted 0.0028 aside of its patches while it settled; at the slide 2.7.3's rows ask that
+back (0.17 a second, seventeen times the slide), meet their bound in the first pass, and the stops and springs take
+the rest: 0.00806 kept and the turn of -0.0229. `tools/dev/physcall/wheel-model.py` with the patch gives 2.7.3's
+numbers of 36 such lines (dampers 0 to 1,000, values 0.85 to 50, speeds 0.001 to 0.1, one to four iterations, one
+wheel, two side by side and two in a line) within 3e-5, most within 3e-7 (`wheel-model.py check`). The layer now
+gives them within 1.2e-4, four wheels at the corners too; it had them up to 0.008 apart.
+
+physcall against the Windows library: 460 differing cases to 445; `rock.uphill.tire` (101 times what is allowed),
+`.uphill`, `.uphill.steep`, `.downhill`, `.aslant`, `.askew`, `.askew.free`, `.free.tire`, `.braked.damped`,
+`tire.clamp.side.body`, `.wheel`, `skid.clamped.smooth.heavy.wheel`, `.held`, `skid.clamped.rough.few.pair` and
+`skid.belly.clamped.smooth.wheel` are equal; B9's lines 35 to 25 (worst 199 to 194 times), B7's 13 to 7 (52 to 3).
+Lines that part more: the car standing on twisted ground (`rock.twisted`, `.twisted.more` 13 to 43, `.twisted.more.tire`
+63 to 164, `.twisted.askew`, `rock.upright.twisted`), the standing car's tire reports as they change sign
+(`rock.braked.tire`, `rock.upright.tire` 2 to 9), `bump.vehicle` (2 to 6), `bump.under` (29 to 39), `bump.under.rise`,
+`pair.car.car.aside` (51 to 53), `skid.clamped.rough.few.wheel` (5 to 10), `.many.held`, `skid.belly.clamped.rough.wheel`
+(20 to 26), `skid.clamped.four.wheels.wheel` (1). On twisted ground the first seven steps are now equal to the fourth
+digit where the layer parted in the first (the wheel on the slab, below), and the body rocks on otherwise after the
+eighth, where the tires' bounds turn with the slip's sign from step to step.
+
+Read on the way and not taken: the library takes a wheel's contacts shape by shape, a plane before the other shapes,
+each nearer one replacing the one before, and sets the patch's place again whenever the shape changes. A wheel on a
+slab lying on a plane (`rock.twisted*`: the plane, then the slab, in every step) so has its place set again in every
+step and holds nothing (its offset 0 in all 329 steps on 2.7.3), and two boxes one on the other do not (probes of the
+two orders of making them). With that rule `rock.twisted.askew` is equal, but `ledge.high.car.turn` parts (10 times)
+and `rock.twisted.tire` goes from 88 to 141: it is not in the layer.

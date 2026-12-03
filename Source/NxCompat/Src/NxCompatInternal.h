@@ -337,9 +337,13 @@ public:
 		far the ground is past the point the wheel rests at (less than nothing: short of it), what it gave */
 	bool				bStop, bStopResponds;
 	PxReal				StopPast, StopImpulse;
-	/** the stop worked in the step before; the scene's step in which it began to work, without a step between */
-	bool				bAtStop;
-	PxU32				StopSince;
+	/** the ray met something in this step (not a contact made once more) */
+	bool				bHitNow;
+	/**
+	 * PhysX 2.7's row objects of the wheel, as the scene's count of rows made when each was made (0: none): the
+	 * spring, the stop, the tire across and along (NpWheelRowsBuild).
+	 */
+	PxU32				RowMade[4];
 	PxVec3				RowPoint, RowDir, RowNormal, RowAlong, RowAcross;
 	/**
 	 * The actor the wheel's rows act against: the one it first stood on, kept while the two bodies' bounds meet and
@@ -400,6 +404,8 @@ public:
 	PxReal				TireLimit[2];
 	PxVec3				TireDir[2];
 	PxReal				TireGive[2], TireBias[2], TireImpulse[2];
+	/** the patch's offset along each row while it holds (0 once it let go) */
+	PxReal				TireHold[2];
 	/** what the forces of the step add to the patch's velocity */
 	PxVec3				TireGravity;
 	/** the rim's speed the row along the wheel pulls to */
@@ -576,6 +582,8 @@ public:
 	NxReal					StepDt;
 	/** counts for the line the scene leaves when it is released (NXCOMPAT_LOG) */
 	NxU32					NumActorsMade, NumJointsMade, NumContactReports, NumJointsBroken, NumSteps;
+	/** the wheels' row objects made so far (NpWheelShape::RowMade) */
+	PxU32					WheelRowsMade;
 
 	NpScene( const NxSceneDesc& InDesc );
 	~NpScene();
