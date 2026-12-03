@@ -4523,3 +4523,36 @@ of the game is slower by more than its own spread; the game itself on the page w
   (`NpBallOnHull`); the normal and the depth are untouched, so a ball's push is as before and only its friction's
   lever and the report change.
 - physcall: 582 to 580 differ (`contacts.ball.hull.0.03` and `.0.1` equal), nothing else moves.
+
+## A square box's anchors, a capsule level in a field, the kicked disc, two game partings (measured, not closed)
+
+- `depen.box.0.2.iter1`: the layer's first step is 2.7.3 for Windows' to the printed digit, and 2.7.3 for Linux made
+  at that state (scratch `probes/depen-from`: the box made at a pose and speeds given in hex on both libraries) gives
+  Windows' second step exactly (upward 2.00279; the layer 1.98292). From that state 2.7.3 anchors the patch at the
+  corners (-x, -z) and (+x, +z), the layer at (+x, -z) and (-x, +z) (gdb on 2.7.3, a print on the layer): the anchors
+  are the first two points, then whichever is farther, and the second point's distance from the first and the
+  third's (the box's two edges) are both 1 in exact terms; from the layer's corners they come out 1.0000001201 and
+  1.0000000455, from 2.7.3's the other way round. 2.7.3 measures them in the x87's long arithmetic against the kept
+  one stored in a float (read from its core library); the layer doing the same in double follows 2.7.3 for Linux,
+  not Windows, and moves seven cases away: not kept. A box 0.49 or 0.51 wide (no tie) is equal on both for three
+  steps at one and two passes. `.iter2` and `.iter4` part at the same tie; 2.7.3 with its x87 at 24 bits gives
+  `.iter2`'s line exactly as the layer does.
+- `depen.capsule.0.2.field` and `.across.0.2.field` (59 times what is allowed): the first step is equal; in the
+  second, the capsule lies level 0.08 deep along the field's grid lines and 2.7.3 makes four points (three at its
+  middle, one at an end, two with normals 0.01 off the vertical) where the layer makes eleven (each end twice, the
+  middle seven times). 2.7.3's records then give no impulse at all (every point already leaves faster than its
+  target); the layer's points at the end that barely moves push it, and the turn about x goes from -4.404 to -4.305
+  where 2.7.3 keeps it. 2.7.3's capsule-field generator (its contact table's entry for the pair) is not read yet.
+- `kick.disc.e3` (27): resting against the wall before the kick, the disc stands 1e-5 elsewhere on the layer; in the
+  kick's first step 2.7.3 has no contact with the wall, the layer seventeen 3e-5 to 1e-4 deep, and the step parts by
+  0.015 across the wall. 2.7.3 cooked at 24 bits moves the case too.
+- `tow.wall.inside` (8): the board's speed parts at step 15, before it reaches the wall (0.3353 against 0.3352, the
+  tow's limit); its push-out at step 83 follows from a board 5e-4 elsewhere.
+- Reports: leaving the points apart out of every pair's report (2.7.3 makes none) moves `report.slide.event` away
+  (0 to 100 times what is allowed) and nothing nearer: not kept. The Darkwalker's second point against
+  BlockingVolume_807 (a hull pair, 0.0026 apart) is in the layer's report only, its solver already lets it go; the
+  next substep's push (1.52, -2.40 against 7.50, -11.81) comes from the same two points at the same depths on both.
+- The Stealthbender's deep corner (frame 103: 6705 on the layer against 5453): a box landing on a flat field with one
+  corner 0.207 deep (scratch `probes/deepcorner`, at 0, 2 and 8.9 a second, restitution 0 and 0.3) gets the same push
+  on both libraries to five digits. In the game 2.7.3 reports that corner in one pair with the two rear wheels'
+  contacts; what parts it there (the wheels, the slope) is not found.

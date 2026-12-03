@@ -99,6 +99,12 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     582 differ (`depen.box.0.4.*`, `depen.box.0.2.*` and `reach.plane.box.*` equal or nearly; `depen.box.0.2.iter1`
     and `.iter2` further in their second step, one patch of six on 2.7.3 against two). The calls part: 250, 4,
     216, 328 recorded, no recorded bound passed; the page's physcall is the native one line for line.
+    Then (LOG "Two boxes: the second box's faces clipped without the contact distance too", "A ball on a hull"):
+    two boxes clipped exactly against either box's face (the floating ragdoll's first step: every pair of boxes
+    at 2.7.3's points; `pair.hover.car` 298 to 284) and a ball's contact with a hull on the ball: physcall 582 to
+    580 differ. Measured, not closed (LOG "A square box's anchors, a capsule level in a field, ..."): the square
+    box's anchors (a tie of its two edges, the floor), the capsule level in a field (2.7.3's four points, eleven
+    on the layer), `kick.disc.e3`, `tow.wall.inside` (the tow), the Darkwalker's and the Stealthbender's frames.
   - B5, under way. Laws measured and made: PhysX 2.7's sleep is PhysX 3.4's own counter (0.4 s; below 0.2 s the
     step's velocities are summed and their energy per mass tested against the threshold, times one and the
     body's interactions; a test passed resets the counter by the energy's share) with these differences, now in
