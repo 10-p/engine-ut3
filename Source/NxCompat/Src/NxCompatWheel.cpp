@@ -186,6 +186,9 @@ static const PxReal NpTireGive = 6.5545e-8f;
 /** The share of a holding tire's offset a pass asks back, as for every row of PhysX 2.7's solver. */
 static const PxReal NpTireBias = 0.7f;
 
+/** The least damper of a soft row in PhysX 2.7's solver: a spring and a tire without a damper have this one. */
+static const PxReal NpLeastDamper = 1.0e-5f;
+
 /**
  * What gravity and the forces given for the frame add to the body's velocity at a point in a step: the solver of
  * PhysX 2.7 sees its rows with that already in the velocities.
@@ -419,7 +422,7 @@ void NpWheelShape::Rows( NxReal Dt, PxReal Load, const PxVec3& Point, const PxVe
 	const NxSpringDesc& Suspension = bLingering ? LastSuspension : Desc.suspension;
 	// Suspension: a row of the solver as PhysX 2.7 runs it (measured on the 2.7.3 library, tools/dev/physcall).
 	// The spring's error is how far the ground is inside the ray's length less the skin widths of the wheel and of
-	// what it stands on, plus the target value as a length. With s = h*spring + damper, a = h*K*s and q = 1/(1+a),
+	// what it stands on, plus the target value as a length. With s = h*spring + damper (no less than 1e-5), a = h*K*s and q = 1/(1+a),
 	// each solver iteration takes the row's velocity the share (1-q) of the way to 0.7 of the error per step,
 	// weighted h*spring/s, and the iteration after the positions move the share (1-q) of the way to 0; the row only
 	// pushes. So the force grows with the body's iteration count, and what it is at rest is the body's weight
@@ -462,10 +465,11 @@ void NpWheelShape::Rows( NxReal Dt, PxReal Load, const PxVec3& Point, const PxVe
 	RowSkins = Skins;
 	// (a spring is pushed in no further than its travel: past that the stop works)
 	const PxReal Error = Travel + Radius - Skins + Suspension.targetValue - PxMax( Distance, Radius );
+	// (a damper under 1e-5 counts as 1e-5)
 	const PxReal Spring = PxMax( Suspension.spring, 0.0f );
-	const PxReal S = Dt * Spring + PxMax( Suspension.damper, 0.0f );
+	const PxReal S = Dt * Spring + PxMax( Suspension.damper, NpLeastDamper );
 	RowSoft = S;
-	RowTarget = S > 0.0f ? 0.7f * (Dt * Spring / S) * Error / Dt : 0.0f;
+	RowTarget = 0.7f * (Dt * Spring / S) * Error / Dt;
 	// (the slips see the step's gravity and forces in the velocities, as the solver starts from them)
 	TireGravity = NpStepGain( Actor, Point, Dt );
 	bRow = true;
@@ -593,14 +597,6 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	Contact.otherShapeMaterialIndex = HitShape->Material;
 	Contact.contactPosition = PxMax( RowDistance, Radius );
 
-	if( Load <= 0.0f )
-	{
-		// (a tire without a load yet does nothing, but its patch has its place where the wheel first stands: a body
-		// that came down sliding finds its tire let go in the next step; probes/wheel-land)
-		TirePlaceShape = HitShape;
-		TirePlace = HitShape->Actor->Px->getGlobalPose().transformInv( Point );
-		return;
-	}
 	// The tire is two rows of PhysX 2.7's solver, across the wheel and along it (measured on the 2.7.3 library),
 	// solved after every wheel's stop and spring (NpWheelRows). K is what a unit impulse changes of a row's velocity v.
 	TireDir[0] = AcrossGround;
@@ -657,17 +653,20 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 		return;
 	}
 
-	// Without the clamped model an iteration gives a row the impulse -(v + b) / (K + g), with
-	// g = h / (6.5545e-8 x stiffness factor x V x load) the tire's give, V the function's extremum value while the
-	// patch holds and the function at the slip once it let go, and b = 0.7 held offset / h in the iterations before
+	// Without the clamped model an iteration gives a row the impulse -(v + b) / (K + g): a soft row whose spring has
+	// h k = 6.5545e-8 x stiffness factor x V x load / h^2 and whose damper is the solver's least, 1e-5, so that
+	// g = 1 / (h (1e-5 + h k)) is the tire's give, V the function's extremum value while the patch holds and the
+	// function at the slip once it let go, and b = 0.7 held offset / h x h k / (1e-5 + h k) in the iterations before
 	// the positions move (Px1DConstraintFlag::eNX27_GIVE). Along a wheel that turns the row pulls to the rim's speed.
+	// A tire without a load is such a row too, of give 1 / (1e-5 h) (probes/wheel-loadless).
 	const NxTireFunctionDesc* Functions[2] = { &Desc.lateralTireForceFunction, &Desc.longitudalTireForceFunction };
 	for( int i=0; i<2; i++ )
 	{
-		const PxReal Grip = NpTireGive * Functions[i]->stiffnessFactor * TireLoad;
 		const PxReal Value = bHolds[i] ? Functions[i]->extremumValue : Values[i];
-		TireGive[i] = Grip * Value > 0.0f ? Dt / (Grip * Value) : 0.0f;
-		TireBias[i] = bHolds[i] ? NpTireBias * TireHold[i] / Dt : 0.0f;
+		const PxReal Stiff = NpTireGive * Functions[i]->stiffnessFactor * TireLoad * Value / Dt;
+		const PxReal Soft = NpLeastDamper * Dt + Stiff;
+		TireGive[i] = Functions[i]->stiffnessFactor != 0.0f && Soft > 0.0f ? 1.0f / Soft : 0.0f;
+		TireBias[i] = bHolds[i] && Soft > 0.0f ? NpTireBias * TireHold[i] / Dt * (Stiff / Soft) : 0.0f;
 	}
 }
 

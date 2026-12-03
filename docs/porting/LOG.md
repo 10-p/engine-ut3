@@ -4059,3 +4059,22 @@ slab lying on a plane (`rock.twisted*`: the plane, then the slab, in every step)
 step and holds nothing (its offset 0 in all 329 steps on 2.7.3), and two boxes one on the other do not (probes of the
 two orders of making them). With that rule `rock.twisted.askew` is equal, but `ledge.high.car.turn` parts (10 times)
 and `rock.twisted.tire` goes from 88 to 141: it is not in the layer.
+
+## A soft row's least damper: the tire without a load
+
+Read in the 2.7.3 core library for Linux: where the solver prepares a 1-D row that has a spring or a damper, it takes
+the damper as 1e-5 when it is less (the constant at 0x287c78 of `libPhysXCore.so.1`), before it makes the row's give
+1 / (h (damper + h spring)) and its error's share h spring / (damper + h spring). A tire's row without the clamped
+model is such a row, its spring made of the function's value and the load and its damper nothing: so the floor is
+the whole of its damper, and a tire without a load is a row of give 1 / (1e-5 h) and no error, the push of "A tire
+without a load". The suspension's row has the same floor (only a damper under 1e-5 sees it).
+
+In the layer a soft row's damper is now no less than 1e-5: the spring's row always, and the tire's two rows, which a
+tire now has in the step its load is nothing too (where its function has a stiffness, as before), with a give of
+1 / (1e-5 h + h^2 k) and its offset asked back at the share h k / (1e-5 + h k). physcall against the Windows library:
+445 differing cases to 437; the eight `wheelrow.*.ball.m013.roll.aside` lines are equal. Lines that part more, by the
+count of what is allowed: `heavy.small.loads` and `.wheel` 2 to 5, `tire.drop.braked.wheel` and `.tracks.wheel` 1 to
+4, `pair.heavy.car` 4 to 8. Each of the three parts of the rule alone (the floor on a loaded tire, the rows without a
+load, the rows of a function at nothing) leaves them; together they move them in their last digits, where the tires'
+rows are solved by PhysX 3.4's solver a little apart from 2.7.3's (in `rock.twisted` the inputs of step 2 are equal
+to six digits and the body's yaw after it is 1.1e-3 apart: "A wheel's contacts, shape by shape").
