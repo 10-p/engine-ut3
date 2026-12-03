@@ -539,6 +539,66 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   (`docs/porting/LOG.md`, "The order PhysX 2.7 goes over a body's wheels in", read in the 2.7.3 library). physcall
   434 differing cases to 428: the six `perch.high*` lines and `stand.left.slab.loads` equal; `perch.mid.front.load`
   0 to 2 (a plane's pair below a ray's end, not read yet).
+- A wheel's pair begins in the step whose bounds pass found it, before the step's wheels, a plane's from 0.125 above
+  the ray's end (`docs/porting/LOG.md`, "A wheel's pairs begin before its pass", measured on the 2.7.3 library to a
+  thousandth). physcall 428 differing cases to 427: `perch.mid.front.load` 2 to 0. The Manta's older course 86.9 to
+  103.5 (within C8), moved from frame 177, 11 units from the reference already.
+- The step and cooking keep tiny numbers (no flush-to-zero, no denormals-are-zero; LOG.md, "Tiny numbers"): every
+  physcall case prints the same natively and on the page again.
+- A body's free velocity is stepped as PhysX 2.7 steps it (`docs/porting/LOG.md`, "A body's free velocity", read in
+  the 2.7.3 library): h g, then 1 - h d, then the largest speed, each stage from extended precision stored as a float;
+  `probes/free-velocity` equal to the bit (80 of 360 lines before). physcall 427 differing cases to 423
+  (`rock.aslant.more.tire` 34 to 0); the 18 cases further each traced there (the joints' rows, the precision floor).
+- A body keeps the pushes it is given asleep, and the forces given before it was put to sleep, for its first step
+  awake (`docs/porting/LOG.md`, "Pushes kept while a body sleeps", measured on the 2.7.3 library): the Darkwalker's
+  older course falls and lands as the reference does (it parted at frame 84, the wake); physcall prints the same.
+- A body's forces and torques are accelerations summed call by call, the torque's with the world inverse inertia of
+  the moment it is given, and the step adds the linear sum to gravity before its free velocity (`docs/porting/LOG.md`,
+  "Forces and torques", read in the 2.7.3 library): `probes/force-accelerations` gives the velocities of a box pushed
+  every step to the bit (12 of 320 lines before), but for a local force and for a body whose mass frame is made off at
+  its creation. physcall prints the same in every case.
+- A wheel's frame in the world (its ray, up, axle and forward) is made as PhysX 2.7 makes a shape's: the actor's
+  quaternion times the local one, the axes from it with the library's roundings (`docs/porting/LOG.md`, "A shape's
+  frame in the world", read in the 2.7.3 library and fitted to the bit on its records). physcall: `rock.aslant.tire`
+  79 to 2, `tire.big.roll.wheel`, `tire.brake.to.stop.wheel`, `tire.drop.forward.wheel`, `tire.side.strong.wheel`,
+  `rock.aslant` equal; the cars on sloped planes part more until the next law, the rest traced there.
+- A wheel on a plane takes the plane's normal as it was given (`docs/porting/LOG.md`, "A plane's normal as it was
+  given"): physcall 423 differing cases to 420 (`hover.rest.slide.turn.wheel2`, `rock.aslant.more.tire`,
+  `rock.aslant.more` equal); `probes/walker-slope` has no sideways speed or turn, as the library.
+- A wheel's load is rounded as the 2.7.3 library rounds it (the spring's impulse times 1 / h, then the stop's added;
+  `docs/porting/LOG.md`, "A wheel's load rounded"): physcall 420 differing cases to 422 (`rock.twisted.tire` 53 to 41;
+  three rock tire lines and two floor cases further, at the precision floor).
+- A step's wheel pairs go by the shape met, in the order shapes were made, before the wheel (`docs/porting/LOG.md`,
+  "A step's wheel pairs, the shape they meet first", read in the 2.7.3 library's rows): physcall 422 differing cases to
+  417, the five `stand.*slab*` lines equal; the Leviathan's short course 32.2 to 3.2 (passes); the Leviathan made into
+  a Viper 25.2 to 32.3, past its record of 26.2, after its first parting at frame 29 left in place.
+- The tire's patch is kept in its body's mass frame and its offset measured in extended precision, as the 2.7.3 library
+  does (`docs/porting/LOG.md`, "The tire's patch: its place in the body's mass frame, its offset in extended
+  precision"): physcall 417 differing cases to 418, two nearer, two further until the next law.
+- A wheel's soft rows (suspension, tire) take their mass as the 2.7.3 library makes it, 1/K then times 1 / (1 + give /
+  K) (`docs/porting/LOG.md`, "A wheel's soft rows: their mass as 2.7.3 makes it"): physcall 418 differing cases to 416
+  (`pair.car.car.aside` 53 to 4, `rock.aslant.more.tire` 34 to 0); ten lines further by one, at the floor or after
+  first partings left in place.
+- A wheel's stop acts on what it stands on where its spring does, turned with that body when the contact is made once
+  more (`docs/porting/LOG.md`, "A wheel's stop acts where its spring does", read in the 2.7.3 library's rows): physcall
+  416 differing cases as before, `ride.over` 795 to 782, `pair.car.car.aside` 4 to 18 after its first parting.
+- A wheel's ray meets a plane where the plane as it was given is (`docs/porting/LOG.md`, "Where a wheel's ray meets a
+  plane"): physcall 416 differing cases to 413 (`rock.twisted.tire` 42 to 13, `rock.twisted` and `heavy.parked.*`
+  equal); five floor cases further, first differences where they were.
+- A wheel's sideways report takes its sign from the slip angle (`docs/porting/LOG.md`, "The sign of a wheel's sideways
+  report"): `rock.braked.soft.tire` 194 to 3; nothing further.
+- A wheel's stop pushes along the ground's normal, the spring along the wheel's axis where its flag asks for it
+  (`docs/porting/LOG.md`, "A wheel's stop pushes along the ground's normal", read in the 2.7.3 library's rows): the
+  walker probe's step 3 from 2.08e-5 to 1.32533e-4 against 1.32552e-4; physcall as before.
+- A tire row's spring is made as the 2.7.3 library makes it, (0.016 / h)^4 x stiffness x V x (cos x load x h), V the
+  extremum only where the offset along the row is not nothing (`docs/porting/LOG.md`, "A tire row's spring as 2.7.3
+  makes it"): physcall 413 differing cases to 409; the walker probe equal within 1e-6 to step 9.
+- Measured, not changed (`docs/porting/LOG.md`, "PhysX 2.7.3's arithmetic: float, double and extended"): the 2.7.3
+  library computes in the x87's precision and stores floats; at double precision it prints what it prints at extended,
+  at float precision 150 physcall cases leave the reference (all 88 ragdoll lines, `heavy.small.*`,
+  `tire.drop.braked`/`.tracks.wheel`, rock tires, bumps, `hover.rest.turn.wheel2` ...), 136 of the layer's 427 among
+  them. The upright cars on slopes (`rock.upright.askew`, `.at`, `.past`, `.twisted`) part with the joint's soft swing
+  row, which the layer solves outside the solver; without the joint they are equal.
 - A clamped tire holds its patch as the other tire does (`docs/porting/LOG.md`, "The clamped tire holds its patch",
   read in the 2.7.3 library): its rows ask 0.7 of the patch's offset back in a step, within the bound. The clamped
   probe is equal within 1.2e-4 where it was 0.008 apart; physcall 460 differing cases to 445 (B9's lines 35 to 25,

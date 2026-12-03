@@ -62,6 +62,14 @@ void NpRigidDynamic::release()
 	releaseActorT(this, mBody);
 }
 
+// engine-ut3
+PxTransform physx::PxGetBodyMassFrame(const PxRigidBody& body)
+{
+	if(body.getConcreteType() == PxConcreteType::eRIGID_DYNAMIC)
+		return static_cast<const NpRigidDynamic&>(body).getScbBodyFast().getBody2World();
+	return body.getGlobalPose() * body.getCMassLocalPose();
+}
+
 
 void NpRigidDynamic::setGlobalPose(const PxTransform& pose, bool autowake)
 {

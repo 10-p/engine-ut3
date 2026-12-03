@@ -204,11 +204,17 @@ public:
 	NpTriangleMesh*		TriMesh;
 	NpHeightField*		HeightField;
 	NxHeightFieldShapeDesc HFDesc;
+	/** a plane's normal as it was given, made a unit (PhysX 3.4 keeps a plane as a turn, whose x axis is a little off it) */
+	PxVec3				PlaneNormal;
+	/** a plane's distance along its normal as it was given (its equation normal . x = d, in its actor's frame) */
+	PxReal				PlaneD;
 	/** the pose in the actor as PhysX 2 has it (for a capsule not the PhysX 3 shape's) */
 	NxMat34				LocalPose;
 
 	NpShape( NpActor* InActor, NxShapeType InType );
 	virtual ~NpShape();
+	/** the shape's place and axes in the world as PhysX 2.7 makes them from its actor's pose (NpShapeFrame27) */
+	void WorldFrame( PxVec3& Place, PxVec3 Axes[3] ) const;
 	/** flags and filter words of the PhysX shape from this shape's and its actor's settings */
 	void ApplyFlags();
 	void ApplyMaterial();
@@ -239,14 +245,16 @@ public:
 	bool				bSleepWanted;
 	/** whether the body slept after the scene's last step: PhysX 2.7's isSleeping tells that, not what a call since asked */
 	bool				bSeenAsleep;
-	/** forces and torques that act through every step of the frame being simulated; as on PhysX 2.7 they wait
-		through sleep for the first frame the body is stepped awake in (bForcesTaken: it was, in this frame) */
+	/** forces and torques that act through every step of the frame being simulated; a body asleep through a frame
+		keeps them for its first frame awake, as it keeps what pushes it was given while asleep without being woken */
 	PxVec3				FrameForce, FrameTorque, FrameAccel, FrameAngAccel;
+	/** the same as the accelerations PhysX 2.7 sums them into, call by call: the step adds the linear one to gravity */
+	PxVec3				FrameLinAcc, FrameAngAcc;
+	/** the changes of speed of impulses given to the body while asleep without waking it: its first step awake adds them */
+	PxVec3				AsleepLinVel, AsleepAngVel;
 	bool				bHasFrameForces;
-	bool				bForcesTaken;
-	/** the change of speed of impulses given to the body while it slept, without waking it: PhysX 2.7 keeps it for
-		the body's next frame awake, through putToSleep too */
-	PxVec3				KeptLinVel, KeptAngVel;
+	/** the body was awake in a step of the frame: its frame's forces are spent */
+	bool				bFrameForcesTaken;
 	/** a kinematic actor's place at the end of the frame, and whether one was asked for */
 	PxTransform			KinTarget;
 	bool				bHasKinTarget;
@@ -262,8 +270,6 @@ public:
 	/** filtering is decided again for every shape of the actor */
 	void ResetFiltering();
 	void AddFrameForce( const PxVec3& Force, const PxVec3& Torque, NxForceMode Mode, bool bWakeUp );
-	/** keeps an impulse given to the sleeping body without waking it (linear and angular change of speed) */
-	void KeepImpulse( const PxVec3& LinVel, const PxVec3& AngVel );
 };
 
 /*-----------------------------------------------------------------------------
@@ -355,6 +361,18 @@ public:
 	Wheels.
 -----------------------------------------------------------------------------*/
 
+/**
+ * A wheel's pair's place in the order PhysX 2.7 begins pairs: by the step whose bounds pass found it (0: none), then
+ * a static shape's before a body's, then by the wheel's body and shape, then by the other's body and shape.
+ */
+struct FWheelPairKey
+{
+	PxU32	Step;
+	PxU32	bDynamic;
+	PxU32	WheelSerial, WheelIndex, OtherSerial, OtherIndex;
+	bool operator<( const FWheelPairKey& B ) const;
+};
+
 class NpWheelShape : public NpShape
 {
 public:
@@ -380,14 +398,18 @@ public:
 	PxReal				StopPast, StopImpulse;
 	/** the ray met something in this step (not a contact made once more) */
 	bool				bHitNow;
-	/** the first rank of the kinds of shape the wheel's ray meets in this step (TakeContacts) */
+	/** the first of the kinds of shape the wheel's ray meets in this step, in the kinds' order, and the first of its
+		pairs of that kind (TakeContacts) */
 	PxU32				MeetKind;
+	FWheelPairKey		MeetKey;
 	/**
 	 * PhysX 2.7's row objects of the wheel, as the scene's count of rows made when each was made (0: none): the
 	 * spring, the stop, the tire across and along (NpWheelRowsBuild).
 	 */
 	PxU32				RowMade[4];
 	PxVec3				RowPoint, RowDir, RowNormal, RowAlong, RowAcross;
+	/** the stop's direction: the ground's normal, whatever the spring's */
+	PxVec3				StopDir;
 	/**
 	 * The actor the wheel's rows act against: the one it first stood on, kept while the two bodies' bounds meet and
 	 * the wheel stands on something in every step, whatever its ray then meets (PhysX 2.7's pair of the two bodies;
@@ -461,20 +483,19 @@ public:
 	 */
 	NpShape*			TirePlaceShape;
 	PxVec3				TirePlace;
-	/** the place was set by this step's contacts */
-	bool				bTirePlaceNew;
 	/**
 	 * PhysX 2.7's pairs of the wheel and the shapes its bounds meet (PhysX 3.4's pairs of the Reach shape), each with
-	 * the scene's count of wheel pairs begun when it began: the wheel's contacts are taken in that order, shape kind
-	 * by shape kind (NpWheelShape::Step).
+	 * its place in the order pairs begin: the wheel's contacts are taken in that order, shape kind by shape kind
+	 * (NpWheelShape::Step).
 	 */
 	struct FPair
 	{
 		NpShape*		Shape;
-		PxU32			Begun;
+		FWheelPairKey	Key;
 	};
 	std::vector<FPair>	Pairs;
-	PxU32 PairBegun( NpShape* Shape ) const;
+	/** the pair's place, or none */
+	const FWheelPairKey* PairKey( NpShape* Shape ) const;
 	/** the contacts of the ray's touches taken as PhysX 2.7 takes them, the patch's place set; the one that stands */
 	PxU32 TakeContacts( const PxRaycastHit* Touches, PxU32 NumTouches, const PxVec3& Up );
 	/** the offset and whether the tire let go in the last step, for a contact made once more */
@@ -647,14 +668,14 @@ public:
 	/** the wheels' row objects made so far (NpWheelShape::RowMade) */
 	PxU32					WheelRowsMade;
 	/**
-	 * The wheels' pairs (NpWheelShape::Pairs): those PhysX 3.4 found since the last step, all of them by its pair id,
-	 * the count begun so far, and each shape kind's place in the order a wheel's contacts are taken (1 the first; 0
-	 * none yet), given as the first pair of that kind begins.
+	 * The wheels' pairs (NpWheelShape::Pairs): those PhysX 3.4 found in the last step, all of them by its pair id, and
+	 * each shape kind's first pair, whose place is the kind's in the order a wheel's contacts are taken.
 	 */
 	std::vector<std::pair<NpWheelShape*,NpShape*> > WheelPairsFound;
 	std::map<PxU32,std::pair<NpWheelShape*,NpShape*> > WheelPairIds;
-	PxU32					WheelPairsBegun;
-	PxU32					WheelKindRank[16], WheelKindsRanked;
+	FWheelPairKey			WheelKindFirst[16];
+	/** whether the first kind's first pair began before the second's (a kind none of whose pairs began: last) */
+	bool WheelKindBefore( PxU32 KindA, PxU32 KindB ) const;
 
 	NpScene( const NxSceneDesc& InDesc );
 	~NpScene();

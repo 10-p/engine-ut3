@@ -10,9 +10,67 @@
 
 NpShape::NpShape( NpActor* InActor, NxShapeType InType )
 :	Actor(InActor), Px(0), Type(InType), Group(0), Flags(0), Material(0), CCD(0), SkinWidth(-1.0f), Name(0)
-,	Convex(0), TriMesh(0), HeightField(0)
+,	Convex(0), TriMesh(0), HeightField(0), PlaneNormal(0.0f), PlaneD(0.0f)
 {
 	LocalPose.id();
+}
+
+/**
+ * A shape's frame in the world as PhysX 2.7 makes it each step from its actor's pose: the local turn as a quaternion
+ * (the matrix's trace method), the turn in the world as the actor's quaternion times it, each component a sum in
+ * extended precision; the axes from that quaternion as 1 - 2 b^2 - 2 c^2 and 2 a b +- 2 c d, with its first component
+ * rounded to a float and the others not, and the squares that stand alone rounded; the place as the actor's place plus
+ * the local place turned by v (2 w^2 - 1) + 2 w (q x v) + 2 q (q . v). Double holds what the x87 keeps.
+ */
+static void NpShapeFrame27( const PxTransform& Actor, const NxMat33& LocalTurn, const NxVec3& LocalPlace, PxVec3& Place, PxVec3 Axes[3] )
+{
+	double lx, ly, lz, lw;
+	{
+		const NxMat33& m = LocalTurn;
+		const double Trace = (double(m(0,0)) + m(1,1)) + m(2,2);
+		PxReal q[4];
+		if( Trace >= 0.0 )
+		{
+			const double r = ::sqrt( Trace + 1.0 ), h = 0.5 / r;
+			q[3] = PxReal(0.5 * r);
+			q[0] = PxReal((double(m(2,1)) - m(1,2)) * h);
+			q[1] = PxReal((double(m(0,2)) - m(2,0)) * h);
+			q[2] = PxReal((double(m(1,0)) - m(0,1)) * h);
+		}
+		else
+		{
+			int i = m(1,1) > m(0,0) ? 1 : 0;
+			i = m(2,2) > m(i,i) ? 2 : i;
+			const int j = (i + 1) % 3, k = (i + 2) % 3;
+			const double r = ::sqrt( (double(m(i,i)) - (double(m(j,j)) + m(k,k))) + 1.0 ), h = 0.5 / r;
+			q[i] = PxReal(0.5 * r);
+			q[j] = PxReal((double(m(i,j)) + m(j,i)) * h);
+			q[k] = PxReal((double(m(k,i)) + m(i,k)) * h);
+			q[3] = PxReal((double(m(k,j)) - m(j,k)) * h);
+		}
+		lx = q[0]; ly = q[1]; lz = q[2]; lw = q[3];
+	}
+	const double bx = Actor.q.x, by = Actor.q.y, bz = Actor.q.z, bw = Actor.q.w;
+	const double x = PxReal(((bw * lx + bx * lw) + by * lz) - bz * ly);
+	const double y = ((bw * ly + by * lw) + bz * lx) - bx * lz;
+	const double z = ((bw * lz + bz * lw) + bx * ly) - by * lx;
+	const double w = ((bw * lw - bx * lx) - by * ly) - bz * lz;
+	const double Tyy = PxReal(-2.0 * y * y), Tzz = PxReal(-2.0 * z * z), Xx1 = 1.0 - 2.0 * x * x;
+	Axes[0] = PxVec3( PxReal((1.0 + Tyy) + Tzz), PxReal(2.0 * x * y + 2.0 * z * w), PxReal(2.0 * x * z - 2.0 * w * y) );
+	Axes[1] = PxVec3( PxReal(2.0 * x * y - 2.0 * z * w), PxReal(Xx1 + Tzz), PxReal(2.0 * y * z + 2.0 * w * x) );
+	Axes[2] = PxVec3( PxReal(2.0 * x * z + 2.0 * w * y), PxReal(2.0 * y * z - 2.0 * w * x), PxReal(Xx1 + Tyy) );
+	const double v[3] = { LocalPlace.x, LocalPlace.y, LocalPlace.z }, b[3] = { bx, by, bz }, p[3] = { Actor.p.x, Actor.p.y, Actor.p.z };
+	const double w2 = bw * bw - 0.5, Dot = (bx * v[0] + by * v[1]) + bz * v[2];
+	const double c[3] = { by * v[2] - bz * v[1], bz * v[0] - bx * v[2], bx * v[1] - by * v[0] };
+	for( int i = 0; i < 3; i++ )
+	{
+		Place[i] = PxReal(2.0 * ((v[i] * w2 + c[i] * bw) + b[i] * Dot) + p[i]);
+	}
+}
+
+void NpShape::WorldFrame( PxVec3& Place, PxVec3 Axes[3] ) const
+{
+	NpShapeFrame27( Actor->Px->getGlobalPose(), LocalPose.M, LocalPose.t, Place, Axes );
 }
 
 NpShape::~NpShape()
@@ -157,6 +215,8 @@ static NpShape* NpCreateShape( NpActor* Actor, const NxShapeDesc& Desc )
 			const NxPlaneShapeDesc& Plane = static_cast<const NxPlaneShapeDesc&>(Desc);
 			NxVec3 n = Plane.normal;
 			n.normalize();
+			Shape->PlaneNormal = N2P(n);
+			Shape->PlaneD = Plane.d;
 			Px = PxRigidActorExt::createExclusiveShape( *Actor->Px, PxPlaneGeometry(), &Material, 1, PxFlags );
 			Local = PxTransformFromPlaneEquation( PxPlane( N2P(n), -Plane.d ) ).getNormalized();
 			break;
@@ -486,7 +546,7 @@ bool NxHeightFieldShape::getTriangle( NxTriangle& WorldTri, NxTriangle* EdgeTri,
 NpActor::NpActor( NpScene* InScene )
 :	Scene(InScene), Px(0), Dyn(0), Group(0), ActorFlags(0), BodyFlags(0), Name(0), Compartment(0)
 ,	SleepLinVel(-1.0f), SleepAngVel(-1.0f), SleepDamping(0.0f), bSleepWanted(false), bSeenAsleep(false)
-,	FrameForce(0.0f), FrameTorque(0.0f), FrameAccel(0.0f), FrameAngAccel(0.0f), bHasFrameForces(false), bForcesTaken(false), KeptLinVel(0.0f), KeptAngVel(0.0f)
+,	FrameForce(0.0f), FrameTorque(0.0f), FrameAccel(0.0f), FrameAngAccel(0.0f), FrameLinAcc(0.0f), FrameAngAcc(0.0f), AsleepLinVel(0.0f), AsleepAngVel(0.0f), bHasFrameForces(false), bFrameForcesTaken(false)
 ,	KinTarget(PxIdentity), bHasKinTarget(false)
 ,	Serial(InScene ? InScene->NumActorsMade : 0)
 {
@@ -532,21 +592,73 @@ void NpActor::ResetFiltering()
 	}
 }
 
+/**
+ * A body's world inverse inertia as PhysX 2.7 makes it when a torque is given: the turn's matrix from the mass frame's
+ * quaternion, then R diag(1/I) R^T, with the products it keeps as floats rounded so and the rest from extended precision.
+ */
+static void NpWorldInvInertia27( const PxQuat& q, const PxVec3& InvI, double M[9] )
+{
+	const double x = q.x, y = q.y, z = q.z, w = q.w;
+	const double Tyy = PxReal(-2.0 * y * y), Czz = -2.0 * z * z, Cxx1 = 1.0 + -2.0 * x * x;
+	float R[9];
+	R[0] = PxReal((1.0 + Tyy) + Czz);
+	R[1] = PxReal(-2.0 * (z * w) + 2.0 * (x * y));
+	R[2] = PxReal(2.0 * (w * y) + 2.0 * (x * z));
+	R[3] = PxReal(2.0 * (x * y) + 2.0 * (z * w));
+	R[4] = PxReal(Czz + Cxx1);
+	R[5] = PxReal(-2.0 * (w * x) + 2.0 * (y * z));
+	R[6] = PxReal(2.0 * (x * z) + -2.0 * (w * y));
+	R[7] = PxReal(2.0 * (y * z) + 2.0 * (w * x));
+	R[8] = PxReal(Cxx1 + Tyy);
+	const double d0 = InvI.x, d1 = InvI.y, d2 = InvI.z;
+	const double a0 = d0 * R[0], b0 = d0 * R[3], t14 = PxReal(d0 * R[6]);
+	const double t10 = PxReal(d1 * R[1]), t0c = PxReal(d1 * R[4]), c1 = d1 * R[7];
+	const double t08 = PxReal(d2 * R[2]), t04 = PxReal(d2 * R[5]), e2 = d2 * R[5], f2 = d2 * R[8];
+	M[0] = PxReal((R[0] * a0 + R[1] * t10) + R[2] * t08);
+	M[4] = PxReal((b0 * R[3] + t0c * R[4]) + e2 * R[5]);
+	M[8] = PxReal((t14 * R[6] + c1 * R[7]) + f2 * R[8]);
+	M[1] = M[3] = PxReal((a0 * R[3] + t10 * R[4]) + t08 * R[5]);
+	M[2] = M[6] = PxReal((a0 * R[6] + t10 * R[7]) + t08 * R[8]);
+	M[5] = M[7] = PxReal((b0 * R[6] + t0c * R[7]) + t04 * R[8]);
+}
+
 void NpActor::AddFrameForce( const PxVec3& Force, const PxVec3& Torque, NxForceMode Mode, bool bWakeUp )
 {
 	if( !CanMove() )
 	{
 		return;
 	}
+	// PhysX 2.7 turns each call into accelerations at once (the force times the inverse mass, the torque times the
+	// world inverse inertia of the body's place now) and adds them to its sums, each stored as a float
 	if( Mode == NX_ACCELERATION )
 	{
 		FrameAccel += Force;
 		FrameAngAccel += Torque;
+		for( int i = 0; i < 3; i++ )
+		{
+			FrameLinAcc[i] = PxReal(double(FrameLinAcc[i]) + double(Force[i]));
+			FrameAngAcc[i] = PxReal(double(FrameAngAcc[i]) + double(Torque[i]));
+		}
 	}
 	else
 	{
 		FrameForce += Force;
 		FrameTorque += Torque;
+		const double InvMass = Dyn->getInvMass();
+		for( int i = 0; i < 3; i++ )
+		{
+			FrameLinAcc[i] = PxReal(double(FrameLinAcc[i]) + InvMass * double(Force[i]));
+		}
+		if( !Torque.isZero() )
+		{
+			double M[9];
+			NpWorldInvInertia27( PxGetBodyMassFrame(*Dyn).q, Dyn->getMassSpaceInvInertiaTensor(), M );
+			for( int i = 0; i < 3; i++ )
+			{
+				const double r = (double(Torque.x) * M[3 * i] + double(Torque.y) * M[3 * i + 1]) + double(Torque.z) * M[3 * i + 2];
+				FrameAngAcc[i] = PxReal(double(FrameAngAcc[i]) + r);
+			}
+		}
 	}
 	if( !bHasFrameForces )
 	{
@@ -1315,44 +1427,34 @@ NxVec3 NxActor::getLocalPointVelocity( const NxVec3& Point ) const
 
 // Forces. A force acts through the frame's steps; an impulse or a change of velocity acts once.
 
-/**
- * What is given to a sleeping body without waking it PhysX 2.7 keeps for the body's next frame awake (PhysX 3.4 would
- * wake it for a step): a force or an acceleration with the frame's forces, an impulse or a change of speed as the change
- * of speed it makes (NpActor::KeepImpulse).
- */
-static bool NpDropsPush( const NpActor* A, NxForceMode Mode, bool bWakeUp )
+static bool NpDropsPush( const NpActor* A )
 {
 	return !A->CanMove();
 }
 
-static bool NpKeepsImpulse( const NpActor* A, bool bWakeUp )
+/** PhysX 2.7 keeps an impulse given to a sleeping body without waking it, and adds it in the body's first step awake
+	(PhysX 3.4 would drop it): the change of speed and of turning, the latter from an angular impulse or as it is */
+static bool NpKeepsImpulse( NpActor* A, const PxVec3& LinVel, const PxVec3& AngImpulse, const PxVec3& AngVel, bool bWakeUp )
 {
-	return !bWakeUp && A->Px->getScene() && A->Dyn->isSleeping();
-}
-
-/** The world inverse inertia of a body times a turn. */
-static PxVec3 NpInvInertiaTimes( const PxRigidDynamic* Dyn, const PxVec3& Torque )
-{
-	const PxQuat Q = Dyn->getGlobalPose().q * Dyn->getCMassLocalPose().q;
-	const PxVec3 InvI = Dyn->getMassSpaceInvInertiaTensor();
-	const PxVec3 L = Q.rotateInv( Torque );
-	return Q.rotate( PxVec3( L.x * InvI.x, L.y * InvI.y, L.z * InvI.z ) );
-}
-
-void NpActor::KeepImpulse( const PxVec3& LinVel, const PxVec3& AngVel )
-{
-	KeptLinVel += LinVel;
-	KeptAngVel += AngVel;
-	if( !bHasFrameForces )
+	if( bWakeUp || !A->Px->getScene() || !A->Dyn->isSleeping() )
 	{
-		bHasFrameForces = true;
-		Scene->ForceActors.push_back(this);
+		return false;
 	}
+	const PxQuat R = A->Dyn->getGlobalPose().q * A->Dyn->getCMassLocalPose().q;
+	const PxVec3 Local = R.rotateInv( AngImpulse ), InvI = A->Dyn->getMassSpaceInvInertiaTensor();
+	A->AsleepLinVel += LinVel;
+	A->AsleepAngVel += R.rotate( PxVec3( Local.x * InvI.x, Local.y * InvI.y, Local.z * InvI.z ) ) + AngVel;
+	if( !A->bHasFrameForces )
+	{
+		A->bHasFrameForces = true;
+		A->Scene->ForceActors.push_back(A);
+	}
+	return true;
 }
 
 static void NpAddForce( NpActor* A, const PxVec3& Force, const PxVec3* WorldPos, NxForceMode Mode, bool bWakeUp )
 {
-	if( NpDropsPush( A, Mode, bWakeUp ) )
+	if( NpDropsPush( A ) )
 	{
 		return;
 	}
@@ -1361,6 +1463,15 @@ static void NpAddForce( NpActor* A, const PxVec3& Force, const PxVec3* WorldPos,
 	{
 		const PxVec3 Com = A->Dyn->getGlobalPose().transform( A->Dyn->getCMassLocalPose().p );
 		Torque = (*WorldPos - Com).cross(Force);
+	}
+	if( Mode != NX_FORCE && Mode != NX_ACCELERATION )
+	{
+		// (a change of speed is the impulse of the body's mass)
+		const PxReal Mass = Mode == NX_IMPULSE || Mode == NX_SMOOTH_IMPULSE ? 1.0f : A->Dyn->getMass();
+		if( NpKeepsImpulse( A, Force * (A->Dyn->getInvMass() * Mass), Torque * Mass, PxVec3(0.0f), bWakeUp ) )
+		{
+			return;
+		}
 	}
 	switch( Mode )
 	{
@@ -1380,11 +1491,7 @@ static void NpAddForce( NpActor* A, const PxVec3& Force, const PxVec3* WorldPos,
 			break;
 		case NX_IMPULSE:
 		case NX_SMOOTH_IMPULSE:
-			if( NpKeepsImpulse( A, bWakeUp ) )
-			{
-				A->KeepImpulse( Force * A->Dyn->getInvMass(), NpInvInertiaTimes( A->Dyn, Torque ) );
-			}
-			else if( WorldPos )
+			if( WorldPos )
 			{
 				PxRigidBodyExt::addForceAtPos( *A->Dyn, Force, *WorldPos, PxForceMode::eIMPULSE, bWakeUp );
 			}
@@ -1394,11 +1501,7 @@ static void NpAddForce( NpActor* A, const PxVec3& Force, const PxVec3* WorldPos,
 			}
 			break;
 		default:
-			if( NpKeepsImpulse( A, bWakeUp ) )
-			{
-				A->KeepImpulse( Force, NpInvInertiaTimes( A->Dyn, Torque * A->Dyn->getMass() ) );
-			}
-			else if( WorldPos )
+			if( WorldPos )
 			{
 				PxRigidBodyExt::addForceAtPos( *A->Dyn, Force * A->Dyn->getMass(), *WorldPos, PxForceMode::eIMPULSE, bWakeUp );
 			}
@@ -1451,9 +1554,17 @@ void NxActor::addLocalForceAtLocalPos( const NxVec3& Force, const NxVec3& Pos, N
 
 static void NpAddTorque( NpActor* A, const PxVec3& Torque, NxForceMode Mode, bool bWakeUp )
 {
-	if( NpDropsPush( A, Mode, bWakeUp ) )
+	if( NpDropsPush( A ) )
 	{
 		return;
+	}
+	if( Mode != NX_FORCE && Mode != NX_ACCELERATION )
+	{
+		const bool bImpulse = Mode == NX_IMPULSE || Mode == NX_SMOOTH_IMPULSE;
+		if( NpKeepsImpulse( A, PxVec3(0.0f), bImpulse ? Torque : PxVec3(0.0f), bImpulse ? PxVec3(0.0f) : Torque, bWakeUp ) )
+		{
+			return;
+		}
 	}
 	switch( Mode )
 	{
@@ -1465,24 +1576,10 @@ static void NpAddTorque( NpActor* A, const PxVec3& Torque, NxForceMode Mode, boo
 			break;
 		case NX_IMPULSE:
 		case NX_SMOOTH_IMPULSE:
-			if( NpKeepsImpulse( A, bWakeUp ) )
-			{
-				A->KeepImpulse( PxVec3(0.0f), NpInvInertiaTimes( A->Dyn, Torque ) );
-			}
-			else
-			{
-				A->Dyn->addTorque( Torque, PxForceMode::eIMPULSE, bWakeUp );
-			}
+			A->Dyn->addTorque( Torque, PxForceMode::eIMPULSE, bWakeUp );
 			break;
 		default:
-			if( NpKeepsImpulse( A, bWakeUp ) )
-			{
-				A->KeepImpulse( PxVec3(0.0f), Torque );
-			}
-			else
-			{
-				A->Dyn->addTorque( Torque, PxForceMode::eVELOCITY_CHANGE, bWakeUp );
-			}
+			A->Dyn->addTorque( Torque, PxForceMode::eVELOCITY_CHANGE, bWakeUp );
 			break;
 	}
 }

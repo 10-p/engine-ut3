@@ -82,7 +82,9 @@ public:
 	: mLastTransform(core->body2World),
 	  mCCD(NULL),
 	  mCore(core),
-	  creationSerial(PxcNextCreationSerial())
+	  creationSerial(PxcNextCreationSerial()),
+	  forceLinAcc(0.0f),
+	  forceAngAcc(0.0f)
 	{
 	}
 
@@ -117,7 +119,12 @@ public:
 
 	// engine-ut3: the order the bodies were made in (PxcNextCreationSerial), which PhysX 2.7 solves an island's joints by
 	PxU32						creationSerial;
-	
+
+	// engine-ut3: the step's accelerations from the forces given (Sc::BodySim::updateForces), which PhysX 2.7 adds to
+	// gravity before the free velocity takes them (bodyCoreComputeUnconstrainedVelocity)
+	PxVec3						forceLinAcc;
+	PxVec3						forceAngAcc;
+
 
 }
 PX_ALIGN_SUFFIX(16);

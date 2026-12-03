@@ -49,46 +49,48 @@ namespace Dy
 PX_FORCE_INLINE void bodyCoreComputeUnconstrainedVelocity
 (const PxVec3& gravity, const PxReal dt, const PxReal linearDamping, const PxReal angularDamping, const PxReal accelScale, 
 const PxReal maxLinearVelocitySq, const PxReal maxAngularVelocitySq, PxVec3& inOutLinearVelocity, PxVec3& inOutAngularVelocity,
-bool disableGravity)
+bool disableGravity, const PxVec3& forceLinAcc = PxVec3(0.0f), const PxVec3& forceAngAcc = PxVec3(0.0f))
 {
-
-	//Multiply everything that needs multiplied by dt to improve code generation.
-
-	PxVec3 linearVelocity = inOutLinearVelocity;
-	PxVec3 angularVelocity = inOutAngularVelocity;
-	
-	const PxReal linearDampingTimesDT=linearDamping*dt;
-	const PxReal angularDampingTimesDT=angularDamping*dt;
-	const PxReal oneMinusLinearDampingTimesDT=1.0f-linearDampingTimesDT;
-	const PxReal oneMinusAngularDampingTimesDT=1.0f-angularDampingTimesDT;
-
-	//TODO context-global gravity
-	if (!disableGravity)
+	// engine-ut3: PhysX 2.7's free velocity: v + h a with a the forces' acceleration plus gravity's (summed and stored
+	// as a float first), w + h times the torques' acceleration, then v (1 - h d), then the clamp to the largest speed,
+	// each stage worked in the x87's extended precision and each component stored as a float, but for v's first
+	// component, which the library keeps in extended precision from the sum to the damping
+	double v[3] = { inOutLinearVelocity.x, inOutLinearVelocity.y, inOutLinearVelocity.z };
+	double w[3] = { inOutAngularVelocity.x, inOutAngularVelocity.y, inOutAngularVelocity.z };
+	const double hs = double(dt) * double(accelScale);
+	const PxVec3 a = disableGravity ? forceLinAcc : PxVec3(PxReal(double(forceLinAcc.x) + double(gravity.x)),
+		PxReal(double(forceLinAcc.y) + double(gravity.y)), PxReal(double(forceLinAcc.z) + double(gravity.z)));
+	v[0] = v[0] + hs * double(a.x);
+	v[1] = PxReal(v[1] + hs * double(a.y));
+	v[2] = PxReal(v[2] + hs * double(a.z));
+	w[0] = PxReal(w[0] + hs * double(forceAngAcc.x));
+	w[1] = PxReal(w[1] + hs * double(forceAngAcc.y));
+	w[2] = PxReal(w[2] + hs * double(forceAngAcc.z));
+	const double linVelMultiplier = PxMax(1.0 - double(dt) * double(linearDamping), 0.0);
+	const double angVelMultiplier = PxMax(1.0 - double(dt) * double(angularDamping), 0.0);
+	for (PxU32 k = 0; k < 3; k++)
 	{
-		const PxVec3 linearAccelTimesDT = gravity*dt *accelScale;
-		linearVelocity += linearAccelTimesDT;
+		v[k] = PxReal(v[k] * linVelMultiplier);
+		w[k] = PxReal(w[k] * angVelMultiplier);
 	}
 
-	//Apply damping.
-	const PxReal linVelMultiplier = physx::intrinsics::fsel(oneMinusLinearDampingTimesDT, oneMinusLinearDampingTimesDT, 0.0f);
-	const PxReal angVelMultiplier = physx::intrinsics::fsel(oneMinusAngularDampingTimesDT, oneMinusAngularDampingTimesDT, 0.0f);
-	linearVelocity*=linVelMultiplier;
-	angularVelocity*=angVelMultiplier;
-
-	// Clamp velocity
-	const PxReal linVelSq = linearVelocity.magnitudeSquared();
-	if(linVelSq > maxLinearVelocitySq)
+	const double linVelSq = (v[0] * v[0] + v[1] * v[1]) + v[2] * v[2];
+	if (linVelSq > double(maxLinearVelocitySq))
 	{
-		linearVelocity *= PxSqrt(maxLinearVelocitySq / linVelSq);
+		const double s = ::sqrt(double(maxLinearVelocitySq) / linVelSq);
+		for (PxU32 k = 0; k < 3; k++)
+			v[k] = PxReal(v[k] * s);
 	}
-	const PxReal angVelSq = angularVelocity.magnitudeSquared();
-	if(angVelSq > maxAngularVelocitySq)
+	const double angVelSq = (w[0] * w[0] + w[1] * w[1]) + w[2] * w[2];
+	if (angVelSq > double(maxAngularVelocitySq))
 	{
-		angularVelocity *= PxSqrt(maxAngularVelocitySq / angVelSq);
+		const double s = ::sqrt(double(maxAngularVelocitySq) / angVelSq);
+		for (PxU32 k = 0; k < 3; k++)
+			w[k] = PxReal(w[k] * s);
 	}
 
-	inOutLinearVelocity = linearVelocity;
-	inOutAngularVelocity = angularVelocity;
+	inOutLinearVelocity = PxVec3(PxReal(v[0]), PxReal(v[1]), PxReal(v[2]));
+	inOutAngularVelocity = PxVec3(PxReal(w[0]), PxReal(w[1]), PxReal(w[2]));
 }
 
 

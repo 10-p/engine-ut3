@@ -854,6 +854,12 @@ void Sc::BodySim::updateForces(PxReal dt, PxsRigidBody** updatedBodySims, PxU32*
 				acceleration->linear = linAcc;
 				acceleration->angular = angAcc;
 			}
+			else if (!simUsesAdaptiveForce)
+			{
+				// engine-ut3: PhysX 2.7 adds the forces' accelerations to gravity's and steps the velocity once with the sum
+				mLLBody.forceLinAcc = linAcc;
+				mLLBody.forceAngAcc = angAcc;
+			}
 			else
 			{
 				PxReal scale = dt;
@@ -866,7 +872,11 @@ void Sc::BodySim::updateForces(PxReal dt, PxsRigidBody** updatedBodySims, PxU32*
 				}
 				getBodyCore().updateVelocities(linAcc*scale, angAcc*scale);
 			}
-		}		
+		}
+	}
+	if (!accDirty)
+	{
+		mLLBody.forceLinAcc = mLLBody.forceAngAcc = PxVec3(0.0f);
 	}
 
 	setForcesToDefaults(readVelocityModFlag(VMF_ACC_DIRTY));

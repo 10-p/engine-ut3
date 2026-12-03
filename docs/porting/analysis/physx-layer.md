@@ -23,9 +23,9 @@ by call, next section):
   normal and its friction (a disc of its own normal impulse) solved together in every pass, its anchor kept by the
   contact cache's rule (`LOG.md`, "The friction law of 2.7.3 put into the layer").
 - Sleep: a body sleeps when its energy stays below its threshold (2.7's strict comparison) for 0.4 s, damped as
-  its counter runs out; a velocity given below the sleep speed neither wakes a body nor keeps it awake; a body that
-  fell asleep in a frame takes none of the frame's forces in its later steps; the forces of a body put to sleep, and
-  what is given to a sleeping body without waking it, wait for its next frame awake.
+  its counter runs out; a velocity given below the sleep speed neither wakes a body nor keeps it awake; a push
+  given to a sleeping body without waking it, or a force given before it was put to sleep, waits for its first step
+  awake; a body that fell asleep in a frame takes none of the frame's forces in its later steps.
 - Interactions are counted per pair of actors (joints by 2.7's rule), which sets each body's sleep threshold.
 - A pair of actors that stops touching (no contact at or inside touching, where it had one the step before) gives its
   bodies 0.4 s to sleep again, waking a sleeping one.
@@ -418,6 +418,11 @@ fixed box at 2.4 to 4.1 a second, 2.7.3 below 0.07). Now every `tow` case follow
 rest two skins in, as on 2.7.3.
 
 **Measured and not yet followed by the layer:**
+- The solver's arithmetic: 2.7.3 computes each value in the x87's precision and stores it as a float, and gives what it
+  gives at extended precision at double precision too; in float precision 150 physcall cases leave the reference.
+  PhysX 3.4's solver computes in floats (LOG.md, "PhysX 2.7.3's arithmetic").
+- A D6 joint's soft limits are rows of the layer solved outside PhysX 3.4's solver; 2.7.3 solves them with the
+  contacts and the wheels' rows (`rock.upright.askew`, `.at`, `.past`, `.twisted` part at step 5; `rock.askew` equal).
 - How wheels that all stand on their stops share a load (physcall `heavy.*.loads`), and the turn a body comes
   out of its first step on a high ledge with about its width (0.04 against the library's 0.16).
 - Landings on tires: the bodies' velocities differ by a few per cent for a step or two (physcall `tire.drop.*`).

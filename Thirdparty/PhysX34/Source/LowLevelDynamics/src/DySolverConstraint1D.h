@@ -161,23 +161,19 @@ PX_FORCE_INLINE void setSolverConstants(PxReal& constant,
 	// error into its spring), and the speed a hard limit lets a body approach it at is that share of its gap too
 	PxReal geomError = c.geometricError * ((c.flags & Px1DConstraintFlag::eSPRING) ? 1.0f : erp);
 
-	// engine-ut3: PhysX 2.7's rows of a wheel (Px1DConstraintFlag::eNX27_SOFT, eNX27_GIVE)
-	if(c.flags & Px1DConstraintFlag::eNX27_SOFT)
+	// engine-ut3: PhysX 2.7's rows of a wheel (Px1DConstraintFlag::eNX27_SOFT, eNX27_GIVE). Their mass is made as
+	// 2.7.3 makes it (libPhysXCore, the 1-D row's preparation): m0 = 1/K rounded, then m0 / (1 + give m0) with the
+	// quotient unrounded (x87); a soft row's give is 1 / (h s). The share 1 - 1/(1 + h K s) it equals lost three
+	// digits in floats (a spring's mass 3e-5 off: physcall ride.over).
+	if((c.flags & Px1DConstraintFlag::eNX27_SOFT) || (c.flags & Px1DConstraintFlag::eNX27_GIVE))
 	{
-		const PxReal share = unitResponse <= minRowResponse ? 0.0f : 1.0f - 1.0f/(1.0f + dt * unitResponse * c.mods.spring.stiffness);
-		velMultiplier = -share * recipResponse;
-		constant = share * recipResponse * c.velocityTarget;
-		unbiasedConstant = 0.0f;
-		impulseMultiplier = 1.0f;
-		return;
-	}
-	if(c.flags & Px1DConstraintFlag::eNX27_GIVE)
-	{
-		const PxReal response = unitResponse + c.mods.spring.stiffness;
-		const PxReal recip = response <= minRowResponse ? 0.0f : 1.0f/response;
-		velMultiplier = -recip;
-		constant = recip * (c.velocityTarget - c.mods.spring.damping);
-		unbiasedConstant = recip * c.velocityTarget;
+		const bool soft = (c.flags & Px1DConstraintFlag::eNX27_SOFT) != 0;
+		const PxReal m0 = unitResponse <= minRowResponse ? 0.0f : PxReal(1.0 / double(unitResponse));
+		const PxReal give = soft ? PxReal(1.0 / (double(dt) * double(c.mods.spring.stiffness))) : c.mods.spring.stiffness;
+		const PxReal m = PxReal(double(m0) / (1.0 + double(give) * double(m0)));
+		velMultiplier = -m;
+		constant = m * (soft ? c.velocityTarget : c.velocityTarget - c.mods.spring.damping);
+		unbiasedConstant = soft ? 0.0f : m * c.velocityTarget;
 		impulseMultiplier = 1.0f;
 		return;
 	}

@@ -5950,3 +5950,426 @@ physcall's cases have no anisotropic material: none moves.
   layer within 0.01 (the Paladin's hull is anisotropic too, but lands on its wheels); it parts at its pull-away,
   the gas at 6.0 s (frame 168): 2.7.3 takes 4.0 then 5.2 units a frame where the layer takes 0.1 then 11.4, twice
   2.7.3's acceleration from there (the wheels' part: the motor and the tire from a stand).
+
+## A wheel's pairs begin before its pass
+
+`perch.mid` (a car whose front wheels stand on a ledge 0.2 high, its rear wheels over the ground, every ray ending 0.07
+above the ground): the 2.7.3 library goes over the rear wheels first when they land, as if the ground's kind had come
+before the ledge's. The scene with the ledge's top at H, the wheel pass's calls read under gdb:
+with the rays' ends 0.125 above the ground at the start the rear wheels come first, from 0.126 the front wheels. A
+wheel's pair with a plane so begins from 0.125 above its ray's end, which is where the library takes a plane for near
+any shape ("A plane near a shape from 0.125"), and it begins in the first step: the library finds a step's pairs in
+its bounds pass before it goes over the wheels, and pairs found in one step are ordered static before moving, then by
+the wheel, then by the other shape, the plane being made before the ledge.
+
+PhysX 3.4 finds its pairs inside the step, after the layer's wheels have gone, and the layer began them at the next
+step; a shape the ray met first was begun at once. At the first step the ledge, met by the front rays, so began
+before the ground's pairs. Now each pair has the place of the step whose bounds pass found it (a pair PhysX 3.4 found
+in the last step that step's, a shape the ray meets with no pair yet this step's), and a kind of shape has the place
+of its first pair (`FWheelPairKey`). physcall against the Windows library: 428 differing cases to 427,
+`perch.mid.front.load` equal; nothing else moves. The courses: the Manta's older script 86.9 to 103.5 (C8's record
+322.8; the change first acts at frame 177, where the course is 11 units from the reference, parted since frame 73),
+the Viper's short course 1.3 to 1.4 (it passes); every other course, the ragdoll and the world as before.
+
+## PhysX 2.7.3's arithmetic: float, double and extended
+
+The core library for Linux is x87 code only: it has no SSE instruction. Its step sets the x87 to extended precision
+itself: simulate's step loop (0xcd926) saves the caller's control word, sets 64 bits (0x228644) for the substeps and
+puts the word back after them. Outside the step (creating actors, joints and shapes, cooking, fetchResults) it computes
+at the precision the process gives the x87; it stores floats. physcall's 2.7.3 build run with the x87's precision set
+before `main` (a preloaded constructor, `tools/dev/physcall/probes/x87-precision.c`), which so sets the precision of
+everything outside the step:
+- at 53 bits (double) it prints byte for byte what it prints at 64 (extended, Linux's own);
+- at 24 bits, every operation outside the step rounded to a float, 11,810 of its 74,787 lines change, and
+  150 cases differ from the Windows library beyond what physcall allows (4 at its own precision): all 88 `ragdoll`
+  lines (1 to 100 times what is allowed), `heavy.small.loads` and `.wheel` 3, `tire.drop.braked.wheel` and
+  `.tracks.wheel` 4, twelve `rock` tire lines (`rock.aslant.more.tire` 34), `bump.vehicle`, `.vehicle.slow`, `.under`,
+  `pair.car.car` and `.aside`, `hover.rest.turn.wheel2`, the `kick.disc` cases, six `depen`, five `cloth`, three
+  `strike` and three `bevel` cases.
+So nothing the library computes outside its step depends on more than double precision, and rounding each operation
+there to a float moves these cases as far as the layer lies from the library in many of them: 136 of the 427 cases the
+layer differs in are among them. Each part of the step run alone at 24 bits (the precision set on the part's entry and
+put back on its return) moves many of the same 146 cases: contact generation 92, the solver 89, the free velocity 88,
+the wheel pass 19. The ragdolls and most car cases move with any of 8 to 11 parts, and in a run with everything at 24
+bits no single part put back to 64 brings one of them back. The joints' rows, the contacts and the wheels' rows are all solved in PhysX 3.4's float solver; making
+them as the library computes them would take that solver's arithmetic in double, stored as floats. Not done: measured
+and left for a decision.
+
+What "A body's step" moved, by that measure:
+- `ragdoll.fall.plane`: the ragdoll falls asleep at step 225, where the library's builds do at 305 (Windows), never
+  and 235 (Linux, Linux nudged) and 330 (Linux in float precision); in float precision alone the library's
+  `ragdoll.fall` falls asleep at 275 for 295, 100 times what is allowed. The ragdoll held by its joints alone
+  (`ragdoll.float`, no ground) is 1 to 14 times what is allowed from the library in float precision and 4 to 125 on
+  the layer: beyond the rounding, its joints' rows.
+- `heavy.small.*`, `tire.drop.braked.wheel` and `.tracks.wheel`: both the layer and the library in float precision
+  part from the reference at the same step (1 and 35), by the same size (a load's 0.06 in 695, a slip's 0.11 against
+  0.116 and 0.104).
+- `stranded.K4` (86.07 against E2's 86.0): a life ring at rest against a wall parts from the reference at frame 268,
+  the rocket's blow, in its first frame of flight (146, -35, -25 against 202, 26, -11), the same before and after
+  "A body's step"; the two layers come 0.01 apart only from frame 304, in the flight. The rebound off the wall (B2).
+- `carbonfire.K0` (825 to 900, E3 787.4 past before): the swung prop stays within 1 to 3 units of the reference to
+  frame 1568, both layers alike; at frame 1569 the reference and both layers throw it at about 1e5 units a second
+  (the reference 44,977 and 83,873 along x and y, before 57,511 and 125,060, now 67,544 and 134,563), from places 0.6
+  apart. The two layers part by 0.01 from frame 293 on, in the swing.
+
+The upright cars on sloped ground (`rock.upright.askew`, `.at`, `.past`, `.twisted`, 2 to 71 times what is allowed)
+part at step 5 where the same cars without the joint that keeps them upright (`rock.askew`) are equal: the joint's soft
+swing limit, a row that acts from 0.025 before its limit (always, for the game's 5 degrees), which the layer runs
+outside the solver ("The linear limit of a D6 joint with a spring": `NpD6Joint::StepLimits`) where 2.7.3 solves it with
+the wheels' rows and the contacts.
+
+## A body's free velocity: gravity, damping and the largest speed as PhysX 2.7 steps them
+
+Read in the 2.7.3 core library for Linux (0x1cd870, called for every moving body before the solver's rows): the linear
+velocity gets h times the body's acceleration and the angular velocity h times its angular one, each component summed
+in the x87's extended precision and stored as a float; then each is multiplied by 1 - h d (d the linear or angular
+damping, h d not rounded first; a velocity whose h d is 1 or more becomes 0), stored again; then a velocity whose
+squared length passes the body's largest is scaled by the root of the largest over that length, the length, the
+quotient and the root all in extended precision, and stored once more. Since the step runs at 64 bits ("PhysX 2.7.3's
+arithmetic"), every stage is that precision whatever the program set. PhysX 3.4 computes h d, 1 - h d, h g and the
+squared length in floats and stores the velocity once at the end.
+
+The layer now steps the free velocity so (`DyBodyCoreIntegrator`, a marked change; double has every bit the extended
+result keeps after the float store). `tools/dev/physcall/probes/free-velocity` (a free box, three gravities and three
+dampings, turning faster than its largest angular speed of 7, 40 steps, the bits of its velocities and its centre):
+the layer gave 80 of the 360 lines bit for bit, now all 360. The same box pushed by a force and a torque every step is
+equal on 9 of the 360 lines: PhysX 3.4 adds the program's forces to the velocity before this step, in floats, and how
+2.7.3 joins them to the acceleration is not read yet.
+
+physcall against the Windows library: 427 differing cases to 423. Equal now: `rock.aslant.more.tire` (34 times what
+is allowed), `rock.aslant.more`, `rock.twisted.more.tire`, `rock.downhill.tire`, `heavy.parked.loads` and `.wheel`,
+`skid.clamped.four.wheels.wheel`; nearer: `ragdoll.fall.plane` 100 to 9, `rock.braked.damped.tire` and `.gently.tire`
+2 to 1, thirteen more ragdoll lines. Further, each traced:
+- twelve ragdoll lines by 1 to 27 (`ragdoll.pushed.Head` 18 to 45, `.Spine2` 13 to 19): every one parts from the library
+  in its first step by far more than rounding (`ragdoll.pushed.LeftLeg` 0.544 against 0.496, the others 1e-5 to 9e-3 of
+  the value): the joints' rows, a part still missing;
+- `rock.aslant.tire` 2 to 79: the rear tire's stick-slip spike at step 40, where the library with only its wheel ray
+  stage at 24 bits reaches the same 79; the first difference is at step 1, the lateral slip -0.0499583967 against
+  -0.0499583818 (3e-7 of it);
+- `tire.big.roll.wheel` 0 to 5: step 13, the load 981.455322 against 981.454895 (4e-7 of it), printed 981.46 and
+  981.45; the library with any one of 16 parts at 24 bits gives the same 5;
+- `tire.side.fast.wheel` 0 to 1, `.strong.wheel` 1 to 2: the slip angle of a body stopped across, 1e-5 a second left,
+  at steps 7 and 8, where the library's own builds lie 0.019 apart; at step 1 the lateral impulse at its bound
+  11.4450016 against 11.4449892 and the load 981.000183 against 980.998962 (1.2e-6 of each);
+- `rock.aslant` 0 to 1: at step 1 the vertical speed -0.264549971 against -0.264550328 (1.3e-6 of it); the library
+  with its integrator or its wheel ray stage alone at 24 bits gives the same 1;
+- `pair.car.car.aside` 34 to 35: at step 1 the parked car's creep 1.79781e-6 against 1.79788e-6, its rocking at step
+  19 6.63e-4 against 6.92e-4 a second, before the blow; the library with any of seven parts at 24 bits gives 51.
+(The values against the 2.7.3 library for Linux, printed to the bit.) Natively the whole of physcall takes
+10.64/10.82/10.67 s against 10.89/10.86/10.76, on the page 13.99/14.04/14.07 s against 14.15/14.07/14.21; the page
+prints what the native build prints.
+
+## Pushes kept while a body sleeps
+
+The Darkwalker's older course (vCTF-Sandstorm's factory) parted from the reference at frame 84, long before its
+landing: the walker, put to sleep in the air at frame 57, is woken at 84 and falls, by 0.9 of gravity on 2.7.3 and by
+all of it on the layer (the custom gravity's lift of a tenth of its weight missing for one frame), and lands 1.2 units
+lower and 3.8 units a second faster; from there its standing on the hover wheel differed. A log of the layer's calls
+for the walker (scratch only): at frame 57 the engine gives the lift (`AddForceNoWake`, the walker seen awake) and then
+puts the body to sleep; at 84 it wakes it, and the lift is not given in that frame (seen asleep).
+
+Measured on the 2.7.3 library (`tools/dev/physcall/probes/wake-pushes`): a body keeps every push it is given until its
+first step awake. A force, a torque, an acceleration or a force at a point given to a sleeping body without waking it,
+or given before the body was put to sleep, acts in the first step after the body wakes, however many frames later;
+three such forces in three sleeping frames act together. An impulse or a change of speed given to a sleeping body
+without waking it is added in that step too; one given to an awake body changes its speed at once and is gone with
+it when the body is put to sleep. The layer dropped all of these (a push not to wake a sleeping body was taken as
+lost, and `putToSleep` cleared the frame's forces).
+
+The layer now keeps them (`NpActor::AsleepLinVel`, `AsleepAngVel`; the frame's forces of a body asleep through the
+frame stay for its first frame awake). The probe is equal in all its 72 lines (13 of its 18 variants differed). physcall prints the same
+in every case. The Darkwalker's course now falls and lands as the reference does: equal to the printed digit from
+frame 84 to the landing at 93.
+
+## Forces and torques: accelerations summed call by call, and added to gravity's
+
+Read in the 2.7.3 core library for Linux. A force given to a body (`addForce`, mode force; 0x1851e, the body's push
+core) is turned at once into an acceleration, the force times the inverse mass, and added to the body's sum of
+accelerations for the frame; the sum is stored as a float after each call, the product and the sum worked in
+extended precision. An acceleration (mode acceleration) is added as it is. A torque is turned at once into an
+angular acceleration with the world inverse inertia of the body's turn at the moment of the call: the library keeps
+that matrix and makes it again when the body has moved since (a flag set by the step), as R diag(1/I) R^T with R
+from the mass frame's quaternion (1 - 2y^2 - 2z^2 and 2xy -+ 2zw and their kin, with -2y^2 rounded to a float, the
+rest from extended precision; 0x233dac makes the product, keeping some of its products as floats); each row of the
+torque's product summed from the first column, added to the sum and stored. At the step (0x160b0, for every moving
+body) the linear sum and gravity are added, component by component, and stored as floats: that is the acceleration
+the free velocity (0x1cd870) takes, v + h a, as the angular sum is, w + h a. In that step the library keeps v's first
+component in extended precision from the sum to the damping's product, and stores the other two between.
+
+PhysX 3.4 sums the forces themselves (the layer summed a frame's forces, then gave the sum once per step), multiplies
+by the inverse mass and the world inverse inertia of its own float arithmetic at each step, and adds h a to the
+velocity before the step's gravity, in floats.
+
+The layer now keeps the frame's accelerations as the library sums them (`NpActor::FrameLinAcc`, `FrameAngAcc`; the
+world inverse inertia from the body's mass frame as PhysX 3.4 steps it, `PxGetBodyMassFrame`), gives them to PhysX
+3.4 as accelerations, and PhysX 3.4's step adds them to gravity before its free velocity (a marked change:
+`Sc::BodySim::updateForces` leaves them on the body, `bodyCoreComputeUnconstrainedVelocity` takes them). A wheel's
+view of what the step adds (`NpStepGain`) takes the same sums.
+
+`tools/dev/physcall/probes/force-accelerations` (free boxes pushed every step: a force and a torque; three forces and
+two torques; accelerations; two substeps a frame; a force at a point; a turned mass frame; a local force and torque; a
+heavy body turned; 40 steps each, the bits of v, w and the centre): 12 of 320 lines equal before. Now the velocities
+are equal in every step of the first six kinds; the local force and torque (which the game never gives) part at step
+23 by a float step; the heavy turned body parts at step 7, its mass frame already 8 float steps off the library's when
+the actor is made (the creation's quaternion: `x` 0xbaf89780 against 0xbaf89788). The same box under three gravities
+and dampings with one force and torque (the free velocity's probe pushed): 9 of 360 lines before, all 360 now.
+
+physcall prints the same in every case (its few pushed bodies part first elsewhere). The courses, against the head
+before: nearer the Scorpion (22.9 to 21.6), the Hellbender (89.0 to 88.9), on WAR-Torlan the Scorpion (28.1 to 27.4),
+Hellbender (71.6 to 71.0), Paladin (5.6 to 5.5), Leviathan (1.4 to 1.3), the SPMA (0.3 to 0.2) and the hoverboard
+(25.6 to 24.3). Further, each from a first parting the law leaves where it was (the first frame 0.01 apart, and its
+size): the Leviathan's short course 17.4 to 33.0, past its 25: it lands at frame 100 falling at 532 a second, and that
+landing gives -413 where the reference gives -450 (-415 before), 0.66 units apart at once (0.63 before), the landing's
+blow on the hull (the step's hull strike, as the Hellbender's at 103); the Stealthbender 21.2 to 21.6 (the hull strike
+at 103), the Viper 1.4 to 1.6 (frame 212), the older Manta 103.9 to 109.5 (frame 71, within its record), the older
+Nightshade 62.0 to 373.1 (frame 66, within the reference's own spread of 602), the Cicada 722.8 to 723.0 (56), the
+debris' tank 116.2 to 116.5 (frame 559).
+
+## A shape's frame in the world: the wheel's axes as PhysX 2.7 makes them
+
+Read in the 2.7.3 core library for Linux (0x9b54e: a shape's pose in the world, made again when its actor has moved
+since; the wheel's ray and directions take it, 0x11553e). A shape's local turn is kept as a quaternion, made from the matrix it
+was given by the trace method (the largest of the trace and the three diagonal entries picks the component found
+first). Its turn in the world is the actor's quaternion times the local one, each component summed in extended
+precision; the axes come from that quaternion as 1 - 2b^2 - 2c^2 and 2ab -+ 2cd, the first component of the
+quaternion rounded to a float and the other three left in extended precision, the squares that stand alone
+(-2y^2, -2z^2) rounded too; the place is the actor's place plus the local place turned by v (2w^2 - 1) + 2w (q x v) +
+2q (q . v), each component one extended sum. A gdb record of the function's inputs and outputs (`disasm/w9/pose*.gdb`,
+the probe `probes5/wpose`: a spinning body with a wheel turned 3-4-5 about x and one turned as the game turns its
+wheels) fits that to the bit in every call (38 of 38, all nine axes and the place).
+
+The layer made a wheel's frame with PhysX 3.4's quaternions: the local turn by PhysX 3.4's matrix-to-quaternion,
+the product of the two in floats, the up axis as 2w^2 - 1 + 2y^2 and the others by PhysX 3.4's rotation. For a wheel
+turned a quarter about x on a level body the layer's axle came out (1.00000012, -1.2e-10, -1.2e-7) and its up
+(0, 1.2e-7, 1.00000012), where the library's are (1, 0, 0) and (0, 3.4e-8, 0.99999994): the Darkwalker-like walker
+probe (`probes4/walker`, on a plane sloped 0.001) dropping at 6 a second sees a sideways speed of 7e-7 across its
+wheel that the library never has, and two steps after it lands a lateral slip of 1.6e-4 and a sideways push of 0.195
+where the library has none at all; the wheel's lengthwise pull then parts (step 3: v.y 3.02e-4 on the library,
+1.66e-4 on the layer).
+
+The layer now makes a wheel's frame so (`NpShape::WorldFrame`): its ray's start and direction, its up, axle and
+forward, its bounds for the pairs. (`NxShape::getGlobalPose` is another computation in the library: the probe's
+shapes as the application reads them differ from the frame the wheel uses in the last bits; it is left as it was.)
+The walker probe's sideways speed is gone with the next law (a plane's normal).
+
+physcall against the Windows library, cases nearer: `rock.aslant.tire` 79 times what is allowed to 2 (the stick-slip
+spike at step 40 the free velocity's law brought, gone), `tire.big.roll.wheel` 5 to 0, `tire.brake.to.stop.wheel` 3 to
+0, `tire.drop.forward.wheel` 2 to 0, `tire.side.strong.wheel` 2 to 0, `rock.aslant` 1 to 0, `tire.drop.braked.wheel`
+and `.tracks.wheel` 5 to 2, `tire.drop.free.wheel` 2 to 1. Further, each traced: the cars on sloped planes
+(`rock.aslant.more.tire` 0 to 34, `rock.twisted.tire` 51 to 145, `rock.braked.gently.tire` 1 to 3, `.damped.tire` 1 to
+2, `rock.aslant.more` 0 to 2, `rock.downhill.tire` 0 to 2): with the axle exact the tire takes PhysX 3.4's plane normal
+across, a part the next law closes (2, 0, 53, 1, 1, 0 and 1 with it); `heavy.parked.*` 0 to 1 after its 300 settling
+steps, from a first parting in the settle that stays where it was (step 10, the turn about y 6.0e-10 against
+6.2e-10); `heavy.small.*` 5 to 6 and `pair.car.car.aside` 35 to 53, cases the library itself moves with any one of 20
+and 51 parts at float precision, their first difference unchanged (`pair.car.car.aside` at step 1, the parked car's
+creep 1.79781e-6 against 1.79788e-6; its first difference past 1e-5 comes at step 36 now, 19 before). The six-wheeled
+bodies' sideways creep as they land (the `heavy` settles, step 7: 1.4e-9 against the library's -2.6e-13) is gone: the
+layer's is -2.6048e-13 too.
+
+The courses (the game makes no planes, so these are this law's): nearer the Leviathan's short course 33.0 to 32.1,
+the Goliath 0.5 to 0.3, on WAR-Torlan the Stealthbender 82.6 to 82.4, the Nemesis 0.1 to 0.0, the Leviathan 1.3 to 1.2.
+Further, each traced: on WAR-Torlan the SPMA 0.2 to 46.4 (within its 57): it stands braked from its landing at frame
+102 to the gas at 168, creeping a hundredth of a unit a second either way on both libraries, and the creep's sign at
+the gas picks the game's branch: the reference +0.0012 at frame 164 and the layer -0.0095 (+0.039 before), after
+which the layer's SPMA starts at 9.5 a second where the reference's starts at 0.6 (its first parting 0.01 units, at
+frame 102 for 107 before, is that creep). The Scorpion 21.6 to 22.4, on WAR-Torlan the Scorpion 27.4 to 28.0, the
+Hellbender 71.0 to 71.2 and the Paladin 5.5 to 5.7, the older Manta 109.5 to 112.5 and Nightshade 373.1 to 376.8 and
+the debris' tank 116.5 to 116.7: each from a first parting the law leaves in place (frames 103, 103, 103, 102, 71, 66,
+559).
+
+## A plane's normal as it was given
+
+PhysX 3.4 keeps a plane as a turn of its x axis onto the normal (`PxTransformFromPlaneEquation`), and what it reports
+of a plane, a ray's hit among it, is that turn's x axis again: for the walker probe's plane sloped 0.001 the hit's
+normal came out with 1.2e-7 across, where PhysX 2.7 keeps the normal it was given and reports that. With the wheel's
+axle exact (the frame above), the tire's direction across the wheel took that 1.2e-7 and the falling body's speed of
+6 a second gave the tire a sideways slip the library never has. A wheel that stands on a plane now takes the plane's
+normal as it was given, made a unit (`NpShape::PlaneNormal`). The walker probe then has no sideways speed or turn at
+all, as on the library (its x speed and its y and z turn exactly 0 in every step); it parts at step 3, open: the
+lengthwise tire pull is equal (0.041239), the body's turn about x 2.08e-5 against 1.33e-4.
+
+physcall against the Windows library: 423 differing cases to 420. Equal now: `hover.rest.slide.turn.wheel2` (5 times
+what is allowed), `rock.aslant.more.tire` (34, from the frame's law above), `rock.aslant.more`; nearer:
+`rock.twisted.tire` 145 to 53, `rock.braked.gently.tire` 3 to 1, `.damped.tire` 2 to 1, `rock.downhill.tire` 2 to 1,
+`heavy.small.*` 6 to 5. Further, each traced: `tire.drop.free.wheel` 1 to 2 and `tire.side.fast.wheel` 1 to 2, cases the
+library itself moves with one part at float precision (4 parts each), their first difference at rounding (step 18,
+-0.194261581 against -0.19426167; step 1, a sideways speed of 8.7e-8 against 4.4e-8 on a column a hundred thousand
+times larger); `wheelon.ghost.dominating` and `.light` 97 and 96 to 103, from the parting at step 16 that stays where
+it was (the light body's height -0.1329 against -0.1193, as before: the wheels on a body with no other colliding shape,
+open). The game makes no plane shapes: its courses do not move.
+
+## A wheel's load rounded as PhysX 2.7 rounds it
+
+Read in the 2.7.3 library for Linux (0x1144ba, the step's end for a wheel): the load is the spring row's impulse times
+1 / h, where 1 / h is a float the step was given, rounded once to a float; a stop's impulse times 1 / h is then added
+to it and the sum rounded once more. The layer divided the sum of the two impulses by h. It now rounds as the library
+does (`NpWheelRowsRead`). It was taken once and reverted for a course it seemed to break (WAR-Torlan's Paladin, 5.6 to
+162.5: the sign of its standing creep at the gas frame); on the free velocity's, the forces', the frame's and the
+plane's laws that course does not move with it (5.7, first parting at frame 102 as before).
+
+physcall against the Windows library: 420 differing cases to 422. Nearer: `rock.twisted.tire` 53 to 41 times what is
+allowed, `heavy.no.target.loads` and `.wheel` 3 to 2. Further, each at the precision floor, their first difference at
+rounding and where it was: `rock.aslant.more.tire` 0 to 34 and `rock.aslant.more` 0 to 2 (step 1, the slip -0.0996686444
+against -0.0996686593 and the turn -0.213033333 against -0.213033378; the library with only its fetchResults' bounds
+update at float precision gives the same 34 and 2), `rock.downhill.tire` 1 to 2 (step 2, -0.0275282897 against
+-0.0275286343), `heavy.small.*` 5 to 6 and `pair.car.car.aside` 53 to 57 (20 and 51 float parts of the library move
+them; first differences unchanged).
+
+The courses it moves, each after a first parting it leaves in place (frame, units): nearer the older Manta 112.5 to
+103.6 (71), the Scorpion 22.4 to 20.4 (103, 0.11), the Hellbender 88.9 to 88.8 (103), the older Nightshade 376.8 to
+376.7 (66); further the Leviathan's short course 32.1 to 32.2 (100) and WAR-Torlan's Hellbender 71.2 to 71.5 (103).
+
+
+## A step's wheel pairs, the shape they meet first
+
+`stand.front.slab` (a car with its front wheels on a slab, its rear wheels on the ground plane; the slab, a static
+actor, made before the plane) parted from the 2.7.3 library in its first step: the loads after it 1542.03, 1552.13,
+1697.29, 1708.61 against the layer's 1560.91, 1570.62, 1680.17, 1691.85, the same four numbers in the other order. The
+library's rows in that step, read where its solver starts (0x1d282c): the rear springs come first in the solve, so the
+library made them last, and went over the front wheels (on the slab, made first) before the rear ones. With four
+slabs, one under each wheel, made front left, front right, rear left, rear right, it goes over the wheels in that
+order, and with one slab for both front wheels or the slab a shape of the plane's actor (made after the plane) as the
+layer did. So pairs found in one step are ordered by the shape a wheel meets, in the order shapes were made, before
+the wheels' own order (the layer had the wheel first: "A wheel's pairs begin before its pass"), and within the kind of
+shape its ray meets first a wheel goes by its first pair of that kind, the wheels' made order deciding only between
+pairs with one shape.
+
+The layer orders them so (`FWheelPairKey`, `NpWheelShape::MeetKey`). It was taken once and reverted for the courses it
+moved; on the laws since, the courses it moves part where they parted before. physcall against the Windows library:
+422 differing cases to 417; equal: `stand.front.slab.loads`, `.i4.loads`, `stand.front.two.loads`,
+`stand.four.slabs.loads`, `.i4.loads` (their loads equal to the printed digit); nearer: `pair.car.car.aside` 57 to 53
+times what is allowed, `pair.car.debris` 292 to 291. Nothing further.
+
+The courses: the Leviathan's short course 32.2 to 3.2, past its 25 no more, and the Scorpion 20.4 to 19.3. Further,
+each traced: the Paladin's short course 1.9 to 22.1 (within its 25): it stands braked from its landing at frame 102 to
+the gas at 194, creeping a few thousandths of a unit a second either way, and the creep's sign at the gas picks the
+game's branch: the reference -0.00165, the layer +0.00167 (-0.00201 before), after which the layer's Paladin starts at
+2.2 a second where the reference's starts at 6.2 (its first parting stays at frame 102). The Leviathan made into a
+factory's Viper 25.2 to 32.3, past its record of 26.2: from its first parting at frame 29, 8.8 units at once (the
+factory's push, B4), unchanged; the older Manta 103.6 to 283.1 (within its record of 322.8), from its first parting at
+frame 71, unchanged; the Hellbender 88.8 to 89.5 (the hull strike at 103).
+With the load's law before it, the whole set of courses moves further (the two laws' runs alone left these out):
+nearer WAR-Torlan's Scorpion 28.0 to 27.5 and the debris' tank 116.7 to 116.5; further the Stealthbender 21.6 to
+22.3 (the hull strike at 103), the Goliath 0.2 to 0.3 (frame 102), WAR-Torlan's Leviathan 1.2 to 1.4 (equal to the
+millionth up to frame 112, then 0.0100 against 0.0094 units at frame 114: the first frame past a hundredth moves from
+115 to 114 on that drift).
+
+## The tire's patch: its place in the body's mass frame, its offset in extended precision
+
+Read in the 2.7.3 library for Linux (0x11a02a, the wheel's pass before the solver, at 0x11d8cd and 0x11da8b): the
+patch's place on a moving body is kept in the body's mass frame (the turn at 0x8c and the centre at 0x9c of the body,
+not the actor's frame); when the tire lets go, the place is the contact point turned back into that frame in the x87's
+precision, 2 (d (w² - 1/2) - (q x d) w + q (q . d)) with d the point less the centre, and stored as floats. In the
+next pass the place is put back into the world the same way and the offset is the contact point less it, in the x87's
+precision; the place's height is stored to a float on the way (the compiler keeps its other two in registers), so the
+offset's height is taken from a rounded height and its two others from unrounded ones. The tire's two holds are the
+offset along each of its directions, rounded once. The layer turned the place with the actor's pose and measured the
+offset in floats; an offset of two millionths from a place 0.6 from the centre is a few per cent off in floats:
+`ride.over`'s tires had their error 0.37 % apart in their second step. It now keeps and measures the patch as the
+library does (`NpPatchPlace`, `NpPatchOffset`).
+
+physcall against the Windows library: 417 differing cases to 418. Nearer: `rock.downhill.tire` 2 to 1 times what is
+allowed, `tire.slope.stand.wheel` 1 to 0. Further, both equal after the soft rows' mass (next): `rock.twisted.more.tire`
+0 to 2 and `hover.rest.slide.turn.wheel2` 0 to 5.
+
+## A wheel's soft rows: their mass as 2.7.3 makes it
+
+Read in the 2.7.3 library for Linux (0x1edd1a, the 1-D row's preparation, and 0x1d1660, where a row with a spring or
+a damper is made soft): the row's mass is first 1 / K, stored as a float, and its bias 0.7 / K. With h k the spring
+times the step and d the damper (no less than 1e-5), the share h k / (d + h k) and the give 1 / (h (d + h k)) are
+handed on as floats; then q = 1 / (1 + give x mass), unrounded, multiplies the bias (after the share) and the mass,
+each stored once. The layer made a suspension's mass as (1 - 1 / (1 + h K s)) / K, which is the same number, but the
+difference of two numbers near 1 leaves three digits in floats: `ride.over`'s springs had 0.0250258 where the library
+has 0.0250266, and its tires' loads were 3e-5 apart after a step. Both of a wheel's soft rows, the suspension and the
+tire, now take their mass as the library makes it (`Thirdparty/PhysX34`, `DySolverConstraint1D.h`).
+
+physcall against the Windows library: 418 differing cases to 416. Equal or nearer: `pair.car.car.aside` 53 to 4 times
+what is allowed, `rock.aslant.more.tire` 34 to 0, `hover.rest.slide.turn.wheel2` 5 to 0, `rock.aslant.more` 2 to 0,
+`rock.twisted.more.tire` 2 to 0, `heavy.small.*` 6 to 5, `rock.aslant.tire` 2 to 1, `tire.drop.free.wheel` 2 to 1.
+Further by one, each traced: at the precision floor (cases the library itself moves with one part at float precision;
+the first difference where it was and at rounding) `rock.braked.tire` and `rock.upright.tire` 1 to 2 (step 2,
+0.00136449246 against 0.00136449165), `rock.braked.damped.tire` 1 to 2 (step 2, 0.00192086783 against 0.00192087307),
+`rock.downhill.tire` 1 to 2 (step 2, -0.0275282897 against -0.0275283083), `rock.twisted.tire` 41 to 42 (step 2,
+0.0197709017 against 0.0197708812), `tire.slope.stand.wheel` 0 to 1 (step 1, 11.3890886 against 11.3891449),
+`tire.side.fast.wheel` 2 to 3 (step 1, a sideways speed of 8.7e-8 against -4.3e-8 on a column 1e5 larger); open,
+their first parting where it was: `heavy.no.target.loads` and `.wheel` 2 to 3 (the loads after the 300 settling steps,
+644.5975 against 644.4328, 644.4325 before) and `tire.drop.forward.wheel` 0 to 1 (step 18, as `tire.drop.tracks`).
+
+## A wheel's stop acts where its spring does
+
+`ride.over` (a small body on four wheels on a car's roof, its group over the car's) sinks its wheels into the roof by
+its twelfth step, the rays then start inside the car and meet nothing, and each wheel's contact is made once more from
+the step before, turned with the car since (the layer's lingering contact). The 2.7.3 library's rows in that step
+(read where its solver starts, 0x1d282c): the four stops act on the car along the same turned direction and at the
+same turned point as the springs (their car side's direction and arm equal to the bit), so their mass is the springs'
+(22.0626, 1 / K with the springs' K). The layer gave the stop the wheel's direction and point on both bodies (mass
+21.894). A stop now acts on what it stands on where that side has the contact and along its direction there, as the
+spring does (`NpWheelRowsBuild`); where the contact is not made once more the two are the same as before.
+
+physcall against the Windows library: 416 differing cases, as before. Nearer `ride.over` 795 to 782 times what is
+allowed and `ride.over.light` 1000 to 984; further `pair.car.car.aside` 4 to 18, its first parting where it was (step 1
+at rounding, 1.79781296e-06 against 1.7977984e-06 on a column a million times larger; the first difference past 1e-5
+at step 19 as before), a case the library itself moves with one part at float precision.
+
+## Where a wheel's ray meets a plane
+
+`tire.drop.*` (a car dropped onto its wheels on the ground plane) parted from the 2.7.3 library in the step it landed:
+the library's four springs had one error to the bit (2.96398854 / h on each side), the layer's left and right springs
+two errors 5e-6 apart. PhysX 3.4 keeps a plane as a turn whose x axis is a little off the normal (the layer's plane's
+normal was already the one given, "A plane's normal as it was given"), and its ray met the ground y = 0 at a height of
++1.2e-7 under the left wheels and -1.2e-7 under the right. A wheel's ray now meets a plane where the plane as it was
+given is (its normal and distance; the point and the distance from the wheel's top along the ray in double precision,
+`NpPlaneMeet`), and the patch's place on a plane is that point.
+
+physcall against the Windows library: 416 differing cases to 413. Equal or nearer: `rock.twisted.tire` 42 to 13 times
+what is allowed, `rock.twisted` 3 to 0, `rock.braked.damped.tire` 2 to 0, `heavy.parked.loads` and `.wheel` 1 to 0,
+`tire.drop.forward.wheel` 1 to 0, `tire.side.fast.wheel` 3 to 1, `heavy.no.target.*` 3 to 2, `heavy.small.*` 5 to 4,
+`rock.braked.tire` and `rock.upright.tire` 2 to 1. Further, each a case the library itself moves with one part at
+float precision, its first difference where it was and at rounding: `rock.aslant.tire` 1 to 78 (step 1, -0.00583532453
+against -0.00583532732; the stick-slip spike of its tire at step 40), `pair.car.car.aside` 18 to 35 (step 1),
+`rock.aslant` 0 to 1 (step 1, -0.264549971 against -0.264549941), `rock.braked.gently.tire` 1 to 2 (step 2,
+0.00331374235 against 0.00331373746), `rock.twisted.more.tire` 0 to 1 (step 2, 0.0382139608 against 0.0382139683).
+
+## The sign of a wheel's sideways report
+
+A wheel standing with no motion at all reports a sideways slip of a quarter turn and its function's value times the
+load as its sideways impulse; the 2.7.3 library reports that impulse negative (to the wheel's left), the layer
+reported it positive, the sign taken from the sideways speed, which is 0 (`probes/walker-slope`, from its step 10:
+-19.785688 against 19.785694; physcall `rock.braked.soft.tire`). The sign is now the slip angle's, which is the
+speed's wherever the speed is not 0.
+
+physcall against the Windows library: 413 differing cases as before; `rock.braked.soft.tire` 194 to 3 times what is
+allowed. Nothing further.
+
+## A wheel's stop pushes along the ground's normal
+
+`probes/walker-slope` (a Darkwalker-like body on one wheel whose spring acts along the wheel's axis,
+NX_WF_WHEEL_AXIS_CONTACT_NORMAL, dropped onto a plane sloped 0.001) parted at step 3, the step its stop first holds:
+the body's turn about x 2.08e-5 against the library's 1.33e-4. The library's rows in that step (read where its solver
+starts, 0x1d282c): the spring along the wheel's axis (0, 1.858e-5, 1), the stop along the plane's normal (0, 0.001,
+0.9999995), the tire's rows along the ground. The layer gave the stop the spring's direction. A wheel's stop now pushes
+along the ground's normal whatever the spring's direction (`NpWheelShape::StopDir`). The probe's step 3 is then
+1.32533e-4 against 1.32552e-4 (the tire's give, next sections), its sideways and vertical speeds equal to 3e-8.
+
+physcall against the Windows library: 413 differing cases as before, every line as it was (no physcall case has a
+stop and a spring along the wheel's axis on sloped ground).
+
+## A tire row's spring as 2.7.3 makes it
+
+Read in the 2.7.3 library for Linux (0x11a02a, the wheel's pass, from 0x11dee3): without the clamped model a tire's
+row is given the spring k = (0.016 / h)^4 x stiffness factor x V x (cos x load x h), each factor rounded once to a
+float as it is stored ((0.016 / h)^4 made as 1 over ((h / 0.016)^2)^2), where V is the function's extremum value if
+the patch's offset along that row is not nothing and the function's value at the slip if it is; the 1-D row's
+preparation then makes the give 1 / (h (1e-5 + h k)) and the offset's share h k / (1e-5 + h k). The layer had a
+constant fitted to 6.5545e-8 where the library's is 0.016^4 = 6.5536e-8 (the tire's give 1.4e-4 off in
+`probes/walker-slope`'s step 3), and took the extremum wherever the patch held, also across a wheel whose offset is
+nothing that way (the walker's ground moves only along it: the library's row across is a tire without a load). The
+layer now makes the spring, the give and the share as the library does (`NpWheelShape::TireSetup`).
+`probes/walker-slope` then follows the library within 1e-6 of its turn to step 9 (1.32552115e-4 against
+1.32552042e-4 at step 3), where it parted at step 3.
+
+physcall against the Windows library: 413 differing cases to 409. Equal or nearer: `tire.drop.braked.wheel` and
+`.tracks.wheel` 2 to 0 times what is allowed, `tire.side.fast.wheel` 1 to 0, `tire.slope.stand.wheel` 1 to 0,
+`rock.braked.soft.tire` 3 to 2. Further: `tire.drop.free.wheel` 1 to 2, a case the library itself moves with one part
+at float precision, its first difference at rounding (step 18, -0.194261581 against -0.194261551; the sideways slip
+2.6e-9 against 0 in the same step: the library's left and right differ by its roundings, the layer's are alike).
