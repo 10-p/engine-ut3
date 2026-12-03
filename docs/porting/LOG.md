@@ -6717,3 +6717,35 @@ at float precision, its first difference at rounding (step 18, -0.194261581 agai
   normal into the field as the field's record builds it, then turned to the report's side.
 - physcall 179 to 142 of 2,450 differing cases; the floating ragdoll's first step stays equal record by record
   through its nine passes (2.1e-5 at most) with the island's one list.
+
+## The older Darkwalker on the platforms: the order of pairs made in one step (measured, open)
+
+- The course (245.9 at worst) first parts at frame 234, scene step 467 (0.01 at 234, 1 at 240, 10 at 243). The
+  walker's two boxes press up under two static meshes (`StaticMeshActor_568`, three hulls; `_569`, one hull) and lean
+  on a blocking volume; in step 467 its rear box first touches one of 568's hulls (three points). Both libraries make
+  the same points, separations and normals in every pair; the summed forces differ only in how the weight is shared:
+  568 1919 N and 569 920 N on the layer, 827 and 2009 on 2.7.3 (the sum equal).
+- What differs is the order the step's pairs are solved in. The layer (newest first; of pairs made in one step the
+  one with the later shape first) solves [rear box with 568's hull, front box with 569, front box with 568's two hulls,
+  the volume]. The walker's pairs taken in another order in steps 467 and 468 only (a scratch patch): with 569's pair
+  first and the new one second, frame 234 is 2.7.3's (v 227.853 67.525 -0.670 against 227.855 67.524 -0.663, the spin
+  equal to the printed digits), and kept to step 478 the first parting moves to frame 237; the new pair third or
+  last gives -0.745 to -0.827, the new pair and 568's first with 569's last +0.336. In steps 455 to 466 569's pair must
+  stay before 568's (taken after them the course parts at frame 229).
+- 2.7.3's order, read under gdb (scratch probes `dw/probes/step-order.cpp`, `bp-order.cpp`, `shape-join.cpp`): each
+  step the scene goes over its list of pairs of actors (in the order the broad phase found them, 0xa92f0) and, in
+  each, over the pairs of shapes whose bounds overlap and have no contact pair yet (0xa9700): each shape of the
+  moving actor in its order, with each shape of the other in its order. A new contact pair joins the head of its
+  body's list (0x1ed088), which is solved head first. A body rising into several static actors in one step finds
+  them lowest first (along the axis it closes; equal heights by the broad phase's handles), whatever its speed, the
+  threading or the size of the scene (up to 9,000 far actors).
+- The scene rebuilt from the game (frames 218 to 236 dumped on both builds: the walker, its shapes and calls, every
+  actor near it; the hulls cooked from the engine's points as the engine cooks them; the walker put at the game's pose
+  each frame): 2.7.3 for Linux and for Windows both find 569 first (its hull reaches 1.6e-5 lower, 10.694983 against
+  10.694999) and solve [new, 568, 568, 569], the order the game's own frames 229 to 234 rule out. The reports agree:
+  the rebuilt scene lists 569 before 568, the game 568 before 569. So in the game 2.7.3 had the pair with 568 before
+  the pair with 569 by something the rebuilt scene does not have; not found (not the hulls' cooking, the wheel's
+  settings, the collision calls, the scene's flags, its size or reports by group).
+- Not put in: no rule found that gives the game's order from what the layer knows. Seen, not traced (the wheels'
+  part, the body equal there): the hover wheel's sideways report at frames 95 to 102 (-19.7861 on 2.7.3, +19.7861),
+  its load at 111 and 166 (1541.8 against 1713.1) and 215 (0 against 2064.1).
