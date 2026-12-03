@@ -226,7 +226,9 @@ angle at speed.
 *With the clamped model* (cars) each direction is a row without give: a pass gives it `-v / K` (along: the
 difference to the rim's speed), the row's sum over the passes staying within `V x load x h`. Nothing is held,
 the stiffness factors do nothing, the two values are not scaled together, and the slip angle is taken with the
-step's forces in the velocity (a wheel that stands has gravity's part and so no angle).
+step's forces in the velocity (a wheel that stands has gravity's part and so no angle). Where the body turns under
+its stops and springs, 2.7.3 reaches that bound within the step where the layer does not (two wheels side by side
+slid across: physics-closing.md, open).
 
 **Rows see the step's forces.** The solver starts from velocities that already hold gravity and every force
 given for the step. The layer's wheel rows are made before PhysX 3.4's step, so they add both themselves

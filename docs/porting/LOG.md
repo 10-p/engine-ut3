@@ -3924,3 +3924,44 @@ outside the shape (a box, a hull, a sphere or a capsule; `NpStartsOutside`), and
 every depth. Without the hair the case is equal too, but six tire and heavy cases move by the last digit (the
 distances are taken from another start). `steep.slope84.come.low` is equal; physcall against the Windows library 467
 differing cases to 465, nothing else moves.
+
+## Clamped tires beside their stops, the order of the rows, a tire without a load: measured, not closed
+
+**Clamped tires.** On a body that cannot turn (inertia 1e6), one or four wheels on stiff springs slid across at 1,
+the clamped tire's bound is V x the suspension's force of the step before x h on 2.7.3 as on the layer, also when the
+body is given a speed up or down in that step and this step's force is up to 2.4 times that (`probes/wheel-clamped`,
+equal to six digits). With the body free to turn it is not: two wheels side by side
+(x = +-1.1) on their stops (spring 2000, damper 200, one iteration), slid across at 0.01, the tire's value 0.85
+(bound 1.665 a wheel): 2.7.3 keeps 0.00806 of the 0.01 and turns the body about its length at -0.0229, its stops
+and springs pushing 1.18 apart (632.8 and 562.1 the step after); the layer keeps 0.00023 and turns it at -0.00065.
+At a value of 1.5 (bound 2.94) and more the two agree to four digits, as they do without a damper; so on 2.7.3 a tire
+row's sum passes 1.665 within the step and stays under 2.94, where on the layer it never passes 1.17 (the speed the
+tires take out of the slide). The tire row ends the step at no speed on both (0.0080592 - 0.0229173 x 0.351664).
+With dampers of 20, 50, 100 and 1000 2.7.3 gives -0.0029, -0.0027, -0.0041 and -0.0039, the turn's sign
+flipping; slid at 0.001, 0.003, 0.03 and 0.1 it keeps 74, 76, 72 and 23 %.
+A model of the layer's passes (`tools/dev/physcall/wheel-model.py`: gravity first, the passes with bias, the positions moved, the pass after;
+the stops newest first, eNX27_SOFT springs, clamped tires) gives the layer's numbers to seven digits. No order of
+the six rows of the two wheels in the passes (720, with four kinds of pass after: the same, the layer's, the tires
+alone, none) reproduces 2.7.3 across those dampers and values, nor a bound taken from the slip at each pass, nor the
+unclamped tire's give in the clamped rows (that gives 2.7.3's 0.0078 of the speed but none of the turn).
+With stops alone (no spring, no damper) the two are near (2.7.3 0.00016 and -0.00047, the model 0.00019 and
+-0.00055); with a damper of 200 and no spring 2.7.3 parts as before (-0.0041 and +0.0118): it is the suspension's
+soft row beside the clamped tire. 2.7.3 crashes where one wheel's lateral function has a value of 0.
+The rock lines (B9), `rock.upright.*` and `skid.clamped.rough.rest`/`.pair` stay as they are.
+
+**The order of the stops and the springs.** physcall against the Windows library with the rows of a step in other
+orders (465 differing cases with the present one): each wheel's stop and spring together, the newest wheel first,
+then the tires, 488 (`heavy` 7 lines to 12, `ledge` 0 to 10, `perch` 6 to 10, `steep.slope84.high` equal); each
+wheel's stop, spring and tires together 661; the springs with their tires 643; the tires first 632; the wheels in
+the order they were made 692. The present order stays.
+
+**A tire without a load.** Its push is a row across the wheel, nothing more: on a static plane
+(`probes/wheel-loadless-sweep`: a body sliding across its unloaded wheel at 15, its mass 2 or 8, inertia 0.3, 3 or
+1e6, height over the plane 0.3, 0.45 or 0.6, radius 0.2 or 0.4, skin width as given or 0.1, 1 or 8 iterations,
+steps of 1/30 and 1/60) the impulse of its turn is (iterations + 1) x 1e-5 x h x 15 in every case, and the speed it
+loses is that impulse over the mass, rounded pass by pass in single precision: at 15 a velocity moves in steps of
+2^-20 x 8 (9.5e-7), so a pass taking 2.5e-6 off it takes three steps; mass 2, 8 iterations, 1/30: 9 passes of 3
+steps, 2.5749e-5 (the 12 % more than the row's 2.25e-5 of the last round is this); mass 8: 9 of 1, 8.58e-6; mass
+10,000: none. The layer, with that row, rounds the step's sum once (24 steps, 2.29e-5). The row of 1401c7ab is
+therefore the whole law; it stays out because two courses part with it (the Paladin on vCTF-Sandstorm 1.5 to 21.8
+units, the Manta's older script 55.6 to 403.5, past its record).

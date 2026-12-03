@@ -367,12 +367,17 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   (`probes/wheel-inside`): `steep.slope84.come.low`, a body sliding into a leaning slab, is equal (56 and 100 times
   what is allowed before); physcall 467 differing cases to 465, nothing else moves.
 
-- Open: on 2.7.3 a tire without a load, without the clamped model, is still a row (`probes/wheel-loadless`: a light
-  ball under a wheel sliding across it is pushed by 1e-5 h of the speed across in every pass of the solver; on a
-  static plane a body on such a wheel slows by 2.57e-5 a step at 15 a second, where a row across of give
-  `1 / (1e-5 h)` gives 2.29e-5 and the same turn). Taken as that row, the eight `wheelrow.*.ball.m013.roll.aside`
-  lines were equal, but the Paladin's course parted from frame 200 (21.8 units at worst, 1.5 without) and the
-  Manta's older script went past its record (403.5, 55.6 without): the row is not in the layer.
+- Open: on 2.7.3 a tire without a load, without the clamped model, is still a row across the wheel: every pass
+  pushes by 1e-5 h of the speed across (`probes/wheel-loadless`, `wheel-loadless-sweep`: the turn's impulse is
+  (iterations + 1) x 1e-5 x h x speed whatever the mass, inertia, height, radius and skin width; the speed's 12 %
+  more on a plane is 2.7.3 rounding the velocity in single precision pass by pass). Taken as that row, the eight
+  `wheelrow.*.ball.m013.roll.aside` lines were equal, but the Paladin's course parted from frame 200 (21.8 units at
+  worst, 1.5 without) and the Manta's older script went past its record (403.5, 55.6 without): the row is not in
+  the layer.
+- Open: clamped tires on a body that turns (`docs/porting/LOG.md`, "Clamped tires beside their stops"): two wheels
+  side by side on their stops, slid across, reach their bound on 2.7.3 within the step and not on the layer (B9's
+  rock lines, `skid.clamped.rough.rest`); no order of the rows reproduces it. The order of the stops and springs
+  stays (each wheel's stop and spring together: 465 differing cases to 488).
 ## A. The instruments (wrong here, everything after is in doubt)
 
 | | Item | What is known |
