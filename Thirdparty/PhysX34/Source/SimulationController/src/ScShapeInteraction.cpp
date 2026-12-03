@@ -52,7 +52,10 @@ Sc::ShapeInteraction::ShapeInteraction(ShapeSim& s1, ShapeSim& s2, PxPairFlags p
 	mManager				(NULL),
 	mEdgeIndex				(IG_INVALID_EDGE),
 	mReportStreamIndex		(0),
-	mMadeStep				(s1.getScene().getTimeStamp())
+	mMadeStep				(s1.getScene().getTimeStamp()),
+	mMadeEntering			(s1.getEnteredStep() == mMadeStep || s2.getEnteredStep() == mMadeStep),
+	mMadeHighZ0				(s1.getScene().getBoundsArray().getBounds(s1.getElementID()).maximum.z),
+	mMadeHighZ1				(s2.getScene().getBoundsArray().getBounds(s2.getElementID()).maximum.z)
 {
 	// The PxPairFlags get stored in the SipFlag, make sure any changes get noticed
 	PX_COMPILE_TIME_ASSERT(PxPairFlag::eSOLVE_CONTACT == (1<<0));
@@ -1061,6 +1064,9 @@ void Sc::ShapeInteraction::createManager(void* contactManager)
 		manager->mMadeStep = mMadeStep;
 		manager->mMadeShapeLate = PxMax(serial0, serial1);
 		manager->mMadeShapeEarly = PxMin(serial0, serial1);
+		manager->mMadeEntering = mMadeEntering;
+		manager->mMadeHighZ0 = mMadeHighZ0;
+		manager->mMadeHighZ1 = mMadeHighZ1;
 	}
 
 	

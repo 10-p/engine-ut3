@@ -157,8 +157,11 @@ namespace Sc
 
 						PxU16					mReportStreamIndex;  // position of this pair in the contact report stream
 
-						// engine-ut3: the step the pair was made in (its contact managers carry it to the solver)
+						// engine-ut3: the step the pair was made in, whether a shape entered the broad phase then, and each
+						// shape's highest z then (its bounds'), which its contact managers carry to the solver
 						PxU32					mMadeStep;
+						bool					mMadeEntering;
+						PxReal					mMadeHighZ0, mMadeHighZ1;
 
 		// Internal functions:
 

@@ -607,38 +607,51 @@ PxU32 partitionContactConstraints(ConstraintPartitionArgs& args)
 
 	if(numArticulations == 0)
 	{
+		// engine-ut3: each constraint goes after every one of its moving bodies' constraints listed before it, however
+		// many partitions that takes: the solver goes over the list in PhysX 2.7's order (DyDynamics.cpp, orderAsOneList)
 		RigidBodyClassification classification(eaAtoms, numBodies);
-		classifyConstraintDesc(eaConstraintDescriptors, numConstraintDescriptors, classification, constraintsPerPartition,
-			eaTempConstraintDescriptors);
-		
+		Ps::Array<PxU32> partitionOf(numConstraintDescriptors);
+		PxU32 numPartitions = 0;
+		for(PxU32 i = 0; i < numConstraintDescriptors; ++i)
+		{
+			const PxSolverConstraintDesc& desc = eaConstraintDescriptors[i];
+			uintptr_t indexA, indexB;
+			bool activeA, activeB;
+			classification.classifyConstraint(desc, indexA, indexB, activeA, activeB);
+			const PxU32 partition = PxMax(activeA ? desc.bodyA->solverProgress : 0u, activeB ? desc.bodyB->solverProgress : 0u);
+			if(activeA)
+			{
+				desc.bodyA->solverProgress = partition + 1;
+				desc.bodyA->maxSolverNormalProgress = Ps::to16(partition + 1);
+			}
+			if(activeB)
+			{
+				desc.bodyB->solverProgress = partition + 1;
+				desc.bodyB->maxSolverNormalProgress = Ps::to16(partition + 1);
+			}
+			partitionOf[i] = partition;
+			numPartitions = PxMax(numPartitions, partition + 1);
+		}
+
+		constraintsPerPartition.resize(numPartitions);
+		for(PxU32 a = 0; a < numPartitions; ++a)
+			constraintsPerPartition[a] = 0;
+		for(PxU32 i = 0; i < numConstraintDescriptors; ++i)
+			constraintsPerPartition[partitionOf[i]]++;
 		PxU32 accumulation = 0;
-		for(PxU32 a = 0; a < constraintsPerPartition.size(); ++a)
+		for(PxU32 a = 0; a < numPartitions; ++a)
 		{
 			PxU32 count = constraintsPerPartition[a];
 			constraintsPerPartition[a] = accumulation;
 			accumulation += count;
 		}
+		for(PxU32 i = 0; i < numConstraintDescriptors; ++i)
+			eaOrderedConstraintDescriptors[constraintsPerPartition[partitionOf[i]]++] = eaConstraintDescriptors[i];
 
 		for(PxU32 a = 0; a < numBodies; ++a)
-		{
-			PxSolverBody& body = args.mBodies[a];
-			Ps::prefetchLine(&args.mBodies[a], 256);
-			body.solverProgress = 0;
-			//Keep the dynamic constraint count but bump the static constraint count back to 0.
-			//This allows us to place the static constraints in the appropriate place when we see them
-			//because we know the maximum index for the dynamic constraints...
-			body.maxSolverFrictionProgress = 0;
-		}
-
-		writeConstraintDesc(eaConstraintDescriptors, numConstraintDescriptors, classification, constraintsPerPartition, 
-			eaTempConstraintDescriptors, eaOrderedConstraintDescriptors);
+			args.mBodies[a].solverProgress = 0;
 
 		numOrderedConstraints = numConstraintDescriptors;
-
-		if(UT3_BALANCE_PARTITIONS && !args.enhancedDeterminism)
-			maxPartition = normalizePartitions(constraintsPerPartition, eaOrderedConstraintDescriptors, numConstraintDescriptors, *args.mBitField,
-				classification, numBodies, 0);
-
 	}
 	else
 	{

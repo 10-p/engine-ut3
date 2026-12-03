@@ -480,6 +480,11 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     field"): `rubtip.terrain.hull.level.deep` and `.tipped` equal, `.tipped.rough` 101 to 57; the hull's strike on
     a slope equal through its landing. 755 differ. The courses as before; `stranded.K2` 7.7 to 0.7 units,
     `deaths.G0` 114.6 to 117.5 (a gib apart from its first frame on).
+  - An island's joints and pairs solved in one list, body by body, as 2.7.3 lists them (LOG.md, "An island's
+    joints and pairs in one list"): the floating ragdoll's first step equal pass by pass (3e-5; 5.7 rad/s apart
+    before); physcall 192 to 185 differ, nothing outside the ragdolls further (`pair.car.heavy`, `pair.heavy.car`,
+    `bump.board.equal`, `bump.vehicle` equal; `pair.hover.car` 47 to 2, `pair.car.car` 16 to 1 times what is
+    allowed); the ragdoll lines' first partings summed 1,865 to 4,335 steps.
 
 - A wheel's ray meets a box, a hull, a sphere or a capsule only when the wheel's top is outside it, not on its face
   (`probes/wheel-inside`): `steep.slope84.come.low`, a body sliding into a leaning slab, is equal (56 and 100 times

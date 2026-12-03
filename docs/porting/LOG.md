@@ -5740,3 +5740,37 @@ point, a box on a field at its corners), physcall's ragdoll (`probes/rag.cpp` in
 step where bodies collide: up to 5.7 rad/s on bodies 4, 5, 11, 12, 18 and 19 floating, 7.3 falling. With collisions
 off the same step equals 2.7.3 within 1e-3: the joints' rows agree, the colliding pairs do not. Not the floor: a rule
 of the overlapping bodies' contacts is still missing.
+
+## An island's joints and pairs in one list (read from 2.7.3, put in)
+
+- PhysX 2.7.3 solves an island's constraints in one sequence (its solver's stream, traced record by record under
+  gdb after each record of each pass): it goes over the island's bodies in the order they were made, and under
+  each body puts first the joints of which it is the first made moving body (the newest first), then its contact
+  pairs; a pair stands under the first made of its moving bodies, a pair with a static shape under its moving
+  body. The island's walk takes two lists from each body (core library: the joints' list, then the contacts' list
+  of the body's node), and a contact pair joins the head of its body's list when the broad phase reports it.
+- What the broad phase reports first therefore comes last. Pairs found as shapes enter the broad phase (a shape's
+  first step in it) come in the order of the other shape's highest point in z, the lowest highest point first in the
+  body's list; pairs found between shapes already in it come the shape made last first, and before those of the same
+  step found as a shape entered (`tools/dev/physcall/probes/pair-list.cpp`: a box with partners above, below and
+  beside it, statics above and below, a plane along z and one along y, partners made late, moved in, or made in the
+  step; a plane's bounds are a million units out except below its surface, so a plane along y stands last and one
+  along z first). Equal highest points: the shape made last first in some scenes, first made in others (a scene with
+  far bodies along z); not modelled.
+- PhysX 3.4 solved joints and contacts in partitions: joints in their order, contacts in the first partition both
+  bodies left free, and a body's static contacts after all its others. The layer now orders an island's
+  constraints as that list (`orderAsOneList` in DyDynamics.cpp, from the step a pair was made, whether a shape
+  entered the broad phase then, and both shapes' highest z then, kept from the pair's making) and places each
+  constraint after every one its moving bodies had before it, however many partitions that takes
+  (DyConstraintPartition.cpp).
+- physcall's floating ragdoll (scratch `probes/rag.cpp`, 2.7.3 for Linux): every constraint of every pass of the
+  first step equal on both libraries to 3e-5 (both bodies' speeds after each record; 5.7 rad/s apart after the
+  step before). With gravity on a field or a plane the first seven passes are equal (1.4e-4) and the last,
+  with friction, parts at the pair of the right thigh's capsule and a cloth box (bodies 2 and 5): the capsule's
+  end is the nearest point to the box's edge, so the edge's plane passes through the end exactly and whether the
+  edge meets the segment there is the sign of a rounding (-7e-18 in double): 2.7.3 makes one point, the layer the
+  same point twice, and the friction of the two parts by 0.015 (0.18 rad/s on body 5 after the step).
+- physcall: 192 to 185 differ; nearer `pair.car.heavy` (36 to 0 times what is allowed), `pair.heavy.car` (8 to 0),
+  `bump.board.equal`, `bump.vehicle` (to 0), `pair.hover.car` (47 to 2), `pair.car.car` (16 to 1), `.aside` (12 to
+  6), `bump.vehicle.slow` (12 to 7); nothing outside the ragdolls further. The ragdoll lines' first partings
+  summed 1,865 to 4,335 steps (51 later, 9 earlier).

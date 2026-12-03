@@ -1500,6 +1500,64 @@ private:
 	bool						mEnhancedDeterminism;
 };
 
+// engine-ut3: an island's joints and pairs in PhysX 2.7's one list (PxsSolverConstraintPartitionTask)
+static void orderAsOneList(PxSolverConstraintDesc* descs, const PxU32 count, const PxSolverBody* bodies, const PxU32 numBodies)
+{
+	struct Entry
+	{
+		PxU32 body, kind, made, entering, late, early, at;
+		PxReal highZ;
+	};
+	struct Less
+	{
+		bool operator()(const Entry& l, const Entry& r) const
+		{
+			if(l.body != r.body)
+				return l.body < r.body;
+			if(l.kind != r.kind)
+				return l.kind < r.kind;
+			if(l.made != r.made)
+				return l.made > r.made;
+			if(l.entering != r.entering)
+				return l.entering < r.entering;
+			if(l.entering && l.highZ != r.highZ)
+				return l.highZ < r.highZ;
+			if(l.late != r.late)
+				return l.late > r.late;
+			if(l.early != r.early)
+				return l.early > r.early;
+			return l.at < r.at;
+		}
+	};
+	Ps::Array<Entry> entries(count);
+	for(PxU32 i = 0; i < count; i++)
+	{
+		const PxSolverConstraintDesc& desc = descs[i];
+		const PxU32 a = PxU32(desc.bodyA - bodies), b = PxU32(desc.bodyB - bodies);
+		Entry& e = entries[i];
+		e.body = PxMin(a < numBodies ? a : 0xffffffff, b < numBodies ? b : 0xffffffff);
+		e.kind = desc.constraintLengthOver16 == DY_SC_TYPE_RB_1D ? 0u : 1u;
+		e.made = e.entering = e.late = e.early = 0;
+		e.highZ = 0.0f;
+		if(e.kind == 1)
+		{
+			const PxsContactManager* manager = reinterpret_cast<const PxsContactManager*>(desc.constraint);
+			e.made = manager->mMadeStep;
+			e.entering = manager->mMadeEntering ? 1u : 0u;
+			e.highZ = e.body == a ? manager->mMadeHighZ1 : manager->mMadeHighZ0;
+			e.late = manager->mMadeShapeLate;
+			e.early = manager->mMadeShapeEarly;
+		}
+		e.at = i;
+	}
+	Ps::sort(entries.begin(), count, Less());
+	Ps::Array<PxSolverConstraintDesc> sorted(count);
+	for(PxU32 i = 0; i < count; i++)
+		sorted[i] = descs[entries[i].at];
+	for(PxU32 i = 0; i < count; i++)
+		descs[i] = sorted[i];
+}
+
 class PxsSolverConstraintPartitionTask : public Cm::Task
 {
 	PxsSolverConstraintPartitionTask& operator=(const PxsSolverConstraintPartitionTask&);
@@ -1560,6 +1618,15 @@ public:
 			mThreadContext.mNumDifferentBodyFrictionConstraints = 0;
 			mThreadContext.mNumSelfConstraintFrictionBlocks = 0;
 			mThreadContext.mNumSelfFrictionConstraints = 0;
+
+			// engine-ut3: PhysX 2.7 solves an island's joints and pairs in one list, body by body in the order the bodies
+			// were made (the solver bodies' order here): each under the first made of its moving bodies, a body's joints
+			// first (the newest first, as jointOrder left them), then its pairs: the newest first; of those made in one
+			// step the ones found between shapes already in the broad phase first, the shape made last first, then those
+			// made as a shape entered it, by the other shape's highest z then, upward; the partitions keep the list's
+			// order (DyConstraintPartition.cpp)
+			if(descCount > 1 && !mIslandContext.mCounts.articulations)
+				orderAsOneList(descBegin, descCount, solverBodies, mIslandContext.mCounts.bodies);
 
 			if(descCount > 0)
 			{

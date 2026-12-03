@@ -150,6 +150,8 @@ public:
 						PxU32					mMadeStep;
 						PxU32					mMadeShapeLate;
 						PxU32					mMadeShapeEarly;
+						bool					mMadeEntering;			// (made as a shape entered the broad phase)
+						PxReal					mMadeHighZ0, mMadeHighZ1;	// (shape 0's and 1's highest z when the pair was made)
 
 private:
 						//KS - moving this up - we want to get at flags
