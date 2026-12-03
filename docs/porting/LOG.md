@@ -4467,3 +4467,19 @@ of the game is slower by more than its own spread; the game itself on the page w
   against -0.118; the z part -1.258 against -1.259): the box landed on the other turns about the vertical otherwise;
   the two boxes exchanged change nothing there. `report.slide.force` at step 8: -195.08 on 2.7.3 for Windows, -179.04
   on 2.7.3 for Linux, the layer -188.54 between them (once what is allowed).
+
+## A box deep under a plane: six corners in 2.7.3's order (its kept speed measured, not closed)
+
+- 2.7.3's plane-box generator (read from its core library) takes the corners with x, then y, then z, each from minus
+  to plus, one on or under the plane touching, and stops at six. Its records (under gdb) for a box sunk to its top
+  (0.2) or wholly (0.4) hold six rows: the four bottom corners and the two top ones at the lower x, solved in runs of
+  four with the last run first (the two bottom corners at the higher x, then the first four). The layer made all
+  eight and ordered them x, z, y; it now makes the six and orders them as that record.
+- physcall: `depen.box.0.2.iter1` 4 to 1 times what is allowed, `.iter2` 10 to 1, `.iter4` 3 to 2, `.iter8` and
+  `.iter16` 2 to 1 (equal to 2.7.3 for Linux to the fifth digit in both steps; the two 2.7.3 builds differ in the
+  spin), `depen.box.0.4.iter4` 303 to 302; `depen.box.0.4.iter1` 331 to 906 and `.iter2` 301 to 350.
+- The box sunk wholly keeps 4.148 upward on the layer, 4.753 on 2.7.3 (the same before): 2.7.3's last pass is one
+  more pass over the same rows, from the impulses the main passes left, with every push-out target set to nothing
+  (a corner apart beyond the two skins keeps its target) and the friction targets to nothing. With four equal rows
+  both keep 0.247 of the push-out speed; with six rows of two depths 2.7.3 keeps 0.283, the layer 0.247: the main
+  passes leave the impulses otherwise among rows of unequal targets. Open; the spin of `depen.box.0.4.*` follows it.

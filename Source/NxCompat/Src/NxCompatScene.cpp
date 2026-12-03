@@ -372,7 +372,9 @@ static void NpFieldOverlapOnly( PxContactModifyPair& Pair )
  * PhysX 2.7 solves the contacts of a body with a plane or a height field in the order they stand on the body's
  * shape (the shape of the actor made later), by x, then z, then y (physcall rubtip: a box let down tipped or sunk
  * turns as on the library only so); a box on a height field by x, then y, then z, the order 2.7.3's box takes its
- * corners in there (physcall stack.terrain.pressed: a box sunk whole). A capsule's contacts start at the end its axis points to on a plane or a
+ * corners in there (physcall stack.terrain.pressed: a box sunk whole); a box with more than four corners under a plane
+ * by x, then y, then z, in runs of four with the last run first (physcall depen.box.0.2: a box sunk to its top).
+ * A capsule's contacts start at the end its axis points to on a plane or a
  * height field, where they lie on the ground (physcall depen: a capsule pushed out of a plane or a field spins as on the
  * library only so, whichever way it lies). PhysX 3.4's order is its generator's: the contacts are put in that one.
  * (A capsule on a box comes from PhysX 2.7's own generator, Gu::contactCapsuleBox27, in its order.)
@@ -401,7 +403,9 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 		return;
 	}
 	static const int Axes[3] = { 0, 2, 1 }, BoxOnFieldAxes[3] = { 0, 1, 2 };
-	const int* Order = !bPlane && Pair.shape[Side]->getGeometryType() == PxGeometryType::eBOX ? BoxOnFieldAxes : Axes;
+	// (a box with more than four corners under a plane: as 2.7.3's generator makes them, x, then y, then z)
+	const bool bRuns = bPlane && Pair.shape[Side]->getGeometryType() == PxGeometryType::eBOX && Pair.contacts.size() > 4;
+	const int* Order = ( !bPlane && Pair.shape[Side]->getGeometryType() == PxGeometryType::eBOX ) || bRuns ? BoxOnFieldAxes : Axes;
 	std::vector<FNpContactCopy> All( Pair.contacts.size() );
 	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
 	{
@@ -444,6 +448,19 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 		}
 	}
 	std::stable_sort( All.begin(), All.end(), NpContactBefore );
+	if( bRuns )
+	{
+		// (2.7.3 keeps them in runs of four and solves the last run first)
+		std::vector<FNpContactCopy> Runs;
+		for( int Start = ((int)All.size() - 1) / 4 * 4; Start >= 0; Start -= 4 )
+		{
+			for( int k = Start; k < Start + 4 && k < (int)All.size(); k++ )
+			{
+				Runs.push_back( All[k] );
+			}
+		}
+		All.swap( Runs );
+	}
 	// (target speeds are set only where one is not zero: PhysX 3.4 drops the friction patches, and with them the
 	// anchors kept from the step before, of a pair whose contacts have target speeds set)
 	bool bAnyTarget = false;
