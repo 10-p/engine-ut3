@@ -4306,3 +4306,11 @@ counted apart, with the part of the library still missing each is traced to).
   those generators' contacts at touching are not 2.7.3's to the last digit) and the clipper keeps every point
   (`GuContactPolygonPolygon.cpp`, no reduction): 599 differ, `kick.disc.e0`, `.e0.hard`, `.e3.hard`, `.e7`,
   `.e7.hard`, `.e10` and `.e10.hard` equal, `kick.disc.e3` 127 to 27; nothing further, the ragdolls unmoved.
+All five together: 616 to 599 of 2,388 differ. Against `cdfd17e1` only the nine `skid.*` lines are further (the
+wheels' loads at steps 0 and 1); merged with the wheels branch (its head `5d440d0b`, in a branch that was not kept)
+they are equal or within one time what is allowed, and nothing is further than on that branch alone (432 differ
+there, 252 merged). Still parting: `kick.box.e0` (19) and `kick.disc.e3` (27) at step 3, the step after the strike,
+where 2.7.3's patches hold three points and the layer's four (a corner 0.004 to 0.007 inside, left out by 2.7.3).
+The certificate's calls part: 250 in motion, 4 in reports, 216 by five times, 345 recorded (361 on `5327a458`),
+no recorded bound passed; `strike.*` and `rubpoint.*` cover nothing now and are struck from
+`tools/dev/physics-recorded.txt`.
