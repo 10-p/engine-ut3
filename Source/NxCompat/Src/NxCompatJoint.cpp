@@ -411,12 +411,32 @@ static inline PxReal NpClampAngle( PxReal Angle, PxReal Low, PxReal High )
 	return Angle < Low ? Low : (Angle > High ? High : Angle);
 }
 
+/** Every axis of a D6 joint locked, as PhysX 2.7 counts them: an angular axis limited to nothing without a spring is locked. */
+static bool NpAllLocked( const NxD6JointDesc& Desc )
+{
+	const NxD6JointMotion Locked = NX_D6JOINT_MOTION_LOCKED, Limited = NX_D6JOINT_MOTION_LIMITED;
+	const bool bTwist = Desc.twistMotion == Locked || ( Desc.twistMotion == Limited && Desc.twistLimit.low.value == 0.0f && Desc.twistLimit.high.value == 0.0f
+		&& Desc.twistLimit.low.spring == 0.0f && Desc.twistLimit.high.spring == 0.0f );
+	const bool bSwing1 = Desc.swing1Motion == Locked || ( Desc.swing1Motion == Limited && Desc.swing1Limit.value == 0.0f && Desc.swing1Limit.spring == 0.0f );
+	const bool bSwing2 = Desc.swing2Motion == Locked || ( Desc.swing2Motion == Limited && Desc.swing2Limit.value == 0.0f && Desc.swing2Limit.spring == 0.0f );
+	return Desc.xMotion == Locked && Desc.yMotion == Locked && Desc.zMotion == Locked && bTwist && bSwing1 && bSwing2;
+}
+
 void NpD6Joint::Apply()
 {
-	const PxTransform Frame0 = NpJointFrame( Desc.localAnchor[0], Desc.localAxis[0], Desc.localNormal[0] );
-	const PxTransform Frame1 = NpJointFrame( Desc.localAnchor[1], Desc.localAxis[1], Desc.localNormal[1] );
+	PxTransform Frame0 = NpJointFrame( Desc.localAnchor[0], Desc.localAxis[0], Desc.localNormal[0] );
+	PxTransform Frame1 = NpJointFrame( Desc.localAnchor[1], Desc.localAxis[1], Desc.localNormal[1] );
 	Actors[0] = Np( Desc.actor[0] );
 	Actors[1] = Np( Desc.actor[1] );
+	// PhysX 2.7 holds a joint locked in all six axes between two actors at the second body's centre of mass: its anchor
+	// is put there and the first's moved by the same step, carried from the second's joint frame into the first's. The
+	// linear rows then turn the first body alone (the given anchors are kept for the getters).
+	if( Actors[0] && Actors[1] && NpAllLocked( Desc ) )
+	{
+		const PxVec3 Middle = Actors[1]->Dyn ? Actors[1]->Dyn->getCMassLocalPose().p : PxVec3( 0.0f );
+		Frame0.p += Frame0.q.rotate( Frame1.q.rotateInv( Middle - Frame1.p ) );
+		Frame1.p = Middle;
+	}
 	if( !D6 )
 	{
 		D6 = PxD6JointCreate( *GNp.Physics, Actors[0] ? Actors[0]->Px : 0, Frame0, Actors[1] ? Actors[1]->Px : 0, Frame1 );

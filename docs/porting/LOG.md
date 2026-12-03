@@ -5457,3 +5457,30 @@ depth and the pair's summed force; on the layer each wheel's rows and the body a
   and then the forearm, then the three linear rows; after the first pass the upper arm's speed is (-0.2247, -0.1184,
   0.0454) on 2.7.3 and (-0.1692, -0.1823, 0.0765) on the layer, momentum kept on both. The layer's rows are not yet
   traced one by one (its trace prints after a joint's whole set of rows).
+
+## A joint locked in every axis holds the second body's centre of mass (read in the 2.7.3 library)
+
+`lock.fixed.mixed.pair` (an upper arm and a forearm on a D6 joint with all six axes locked, the forearm turned 30
+degrees about the elbow, both free) was 1 time past what physcall allows. Its first step on 2.7.3, every solver row
+dumped at the two row loops of the core library (the angular one at 0x1d3c52, the linear one at 0x1d2556):
+- The three angular rows are PhysX 3.4's for a locked frame: their axes are the rows of the relative turn's
+  derivative (`computeJacobianAxes`, twice as long) and their errors twice the relative quaternion's imaginary part;
+  each row takes 0.7 of its error back over the step. They agree with the layer's.
+- The three linear rows do not: their first is along (-0.207, 0.954, -0.219), 0.062 of error, where the layer's
+  anchors coincide (no error). The rows act at the forearm's centre of mass (no arm on the forearm) and turn the upper
+  arm about the place that centre would have if the forearm sat as the joint frames say.
+- The high-level D6 joint does this (`libPhysXCore` 0x78edc, run whenever the joint's description changes): first an
+  angular axis limited to nothing (the limit's value and spring both 0; for the twist both ends) becomes locked; then,
+  when all six axes are locked and both actors are given, it keeps a second pair of anchors for the low-level joint:
+  the second actor's at its centre of mass, the first's moved by the same step, carried from the second's joint frame
+  into the first's (0x79779 sets the flag, 0x78a68 hands these anchors on instead of the given ones). The given
+  anchors stay what the joint reports.
+
+The layer makes the joint's frames so when it builds them (`NpD6Joint::Apply`). Both bodies' speed and spin after
+the first step now equal 2.7.3's to 1e-6 with 1, 2 and 8 iterations; with the forearm's centre of mass moved off its
+origin too (`tools/dev/physcall/probes/lock-fixed.cpp`), where the actor's origin taken instead parts by 0.03. physcall
+`lock.fixed.mixed.pair` equal (0.0328 to 0.0065 at worst); no other case moves (205 to 204 of 2,441 differ).
+
+The same routine makes such a zero angular limit a lock for the joint's rows too; the layer counts it so for the
+anchors only. The game never asks for one: `UnPhysConstraint.cpp` locks an axis whose limit is under
+`RB_MinAngleToLockDOF` itself, and no physcall case has one.

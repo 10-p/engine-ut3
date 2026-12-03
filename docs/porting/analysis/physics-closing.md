@@ -525,6 +525,9 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   cloth's last digits through the wind). Where the Stealthbender, the Darkwalker, the ragdoll and `report.wall` part
   on the merged tree: LOG.md, "The merged tree: where the Stealthbender, the Darkwalker, the ragdoll and the wall's
   box part".
+- A joint locked in every axis between two actors is held at the second body's centre of mass (`docs/porting/LOG.md`,
+  "A joint locked in every axis holds the second body's centre of mass", read in the 2.7.3 library): physcall
+  `lock.fixed.mixed.pair` equal (0.0328 to 0.0065 at worst), 205 to 204 differing cases, nothing else moves.
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

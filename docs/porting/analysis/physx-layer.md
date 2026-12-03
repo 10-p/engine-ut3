@@ -357,10 +357,14 @@ in two axes: a third of the error taken back in the step, the anchors still clos
   some linear axes free too.
 - A joint's angular rows come first, its locks before its limits, then its linear ones; PhysX 3.4 sorted the hard
   limits last.
-A joint with all six axes locked is still solved otherwise than 2.7.3 (`probes/joint-rows.cpp`, `gen.lockang`;
-physcall `lock.fixed.mixed.pair`, at the tolerance). Measured, not followed: 2.7.3 makes the rows' pass after the step
-with the bodies' arms and turning as they were before the bodies moved (`upright.wide.inertia` equal with it); made
-so for the layer's own rows (drives, soft limits) it moved `tow.wall.inside` and the Manta's course away.
+- A joint with all six axes locked between two actors (an angular axis limited to nothing without a spring counts as
+  locked) is held at the second body's centre of mass: the library moves the second anchor there and the first by
+  the same step, carried from the second's joint frame into the first's, so the linear rows turn the first body
+  alone (`probes/lock-fixed.cpp`; physcall `lock.fixed.mixed.pair`). The layer builds the joint's frames so.
+
+Measured, not followed: 2.7.3 makes the rows' pass after the step with the bodies' arms and turning as they were
+before the bodies moved (`upright.wide.inertia` equal with it); made so for the layer's own rows (drives, soft limits)
+it moved `tow.wall.inside` and the Manta's course away.
 
 **The order of the joints** (`probes/joint-order.cpp`, physcall `jointorder`: a chain of four bodies on three point
 joints, the bodies and the joints made in different orders). The library takes an island's bodies in the order
