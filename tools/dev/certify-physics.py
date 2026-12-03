@@ -19,9 +19,9 @@ Four parts, each against the reference (PhysX 2.7), each with its tolerance stat
             never more than 10 units apart and no body more than 30, or than the reference from itself started a
             tenth of a unit away.
 
-  world     tools/dev/phystest/deaths.txt, debris.txt, carbonfire.txt and stranded.txt: ragdolls and gibs, what
-            destroyed vehicles leave, the props two levels place. Every body a script follows is judged as a course,
-            every ragdoll as the ragdoll.
+  world     tools/dev/phystest/deaths.txt, debris.txt, carbonfire.txt, stranded.txt and cloth.txt: ragdolls and
+            gibs, what destroyed vehicles leave, the props two levels place, the CTF flags' cloth. Every body a script
+            follows is judged as a course, every ragdoll as the ragdoll, every cloth by its particle that strays most.
 Without a part named, all four. -keep judges the records of the last run instead of running again (the courses
 take twenty minutes on both builds). The exit status is 0 only when every part passes.
 
@@ -51,7 +51,7 @@ HIPS_APART, BODY_APART = 10.0, 30.0
 # The rest of the world (E2 to E5 of physics-closing.md): deaths (ragdolls, gibs), what destroyed vehicles leave, the
 # props two levels place; each with what its run needs.
 WORLD = [('deaths', {'PHYSTEST_CLIENT': '1'}), ('debris', {'PHYSTEST_CLIENT': '1'}),
-         ('carbonfire', {'PHYSTEST_CLIENT': '1'}), ('stranded', {'PHYSTEST_CLIENT': '1'})]
+         ('carbonfire', {'PHYSTEST_CLIENT': '1'}), ('stranded', {'PHYSTEST_CLIENT': '1'}), ('cloth', {})]
 RECORDED = os.path.join(REPO, 'tools', 'dev', 'physics-recorded.txt')
 
 class Exception_:
@@ -249,8 +249,10 @@ def world(keep):
           % (COURSE_APART, 100 * COURSE_SHARE))
     print('  from itself; each ragdoll as the ragdoll: the first body %g units, any body %g, or the reference from itself)' % (HIPS_APART, BODY_APART))
     print('  %-16s %7s %9s %9s   %s' % ('body', 'way', 'furthest', 'own', ''))
+    cloths = collections.defaultdict(dict)
     def load(name, side):
         tagged, ragdoll = collections.defaultdict(dict), collections.defaultdict(dict)
+        cloths.clear()
         path = os.path.join(RECORDS, '%s-%s.log' % (name, side))
         if os.path.exists(path):
             for line in open(path, errors='replace'):
@@ -259,6 +261,10 @@ def world(keep):
                     tagged[t[3]][int(t[1])] = [float(x) for x in t[4:7]]
                 elif len(t) >= 8 and t[0] == 'R':
                     ragdoll[t[4]][int(t[1])] = [float(x) for x in t[5:8]]
+                elif len(t) >= 5 and t[0] == 'L':
+                    # (a cloth's particles, in the library's units: as unreal units)
+                    v = [50.0 * float(x) for x in t[5:]]
+                    cloths[t[3]][int(t[1])] = [v[i:i + 3] for i in range(0, len(v), 3)]
         return tagged, ragdoll
     def apart(a, b):
         common = sorted(set(a) & set(b))
@@ -268,8 +274,26 @@ def world(keep):
         if not keep:
             for side in ('px', 'ref', 'refn'):
                 run(['tools/dev/phystest/run.sh', side, name], env)
-        (rt, rr), (pt, pr), (nt, nr) = load(name, 'ref'), load(name, 'px'), load(name, 'refn')
-        if not rt and not rr:
+        rc = {}
+        (rt, rr) = load(name, 'ref'); rc = dict(cloths)
+        (pt, pr) = load(name, 'px'); pc = dict(cloths)
+        (nt, nr) = load(name, 'refn'); nc = dict(cloths)
+        for owner in sorted(rc):
+            # (each frame the particle that strays most; the way is that of the particles' middle)
+            def stray(a, b):
+                common = sorted(set(a) & set(b))
+                return max([max(math.dist(x, y) for x, y in zip(a[f], b[f])) for f in common] or [0.0]), common
+            far, common = stray(rc[owner], pc.get(owner, {}))
+            own, _ = stray(rc[owner], nc.get(owner, {}))
+            middle = [[sum(p[k] for p in rc[owner][f]) / len(rc[owner][f]) for k in range(3)] for f in common]
+            way = sum(math.dist(a, b) for a, b in zip(middle, middle[1:]))
+            ok = len(common) >= 0.9 * len(rc[owner]) and far <= max(COURSE_APART, COURSE_SHARE * way, own)
+            verdict = 'pass' if ok else 'FAIL'
+            if not ok and recorded_for('world', name + '.' + owner, far):
+                ok, verdict = True, 'recorded'
+            passed = passed and ok
+            print('  %-16s %7.0f %9.1f %9.1f   %s' % (name + '.' + owner, way, far, own, verdict))
+        if not rt and not rr and not rc:
             print('  %-16s no record of the reference' % name)
             passed = False
             continue
