@@ -357,6 +357,10 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     PhysX 3.4's older contacts without their edge test give a box's: equal without friction, the slope's strike
     equal; not made, `depen.box.0.2.field` (127 to 258) and the ragdoll's calls going further by a field point's
     friction while pushed out, not found.
+  - A hull on a height field touches at 2.7.3's points, in 2.7.3's cooker's order (LOG.md, "A hull on a height
+    field"): `rubtip.terrain.hull.level.deep` and `.tipped` equal, `.tipped.rough` 101 to 57; the hull's strike on
+    a slope equal through its landing. 755 differ. The courses as before; `stranded.K2` 7.7 to 0.7 units,
+    `deaths.G0` 114.6 to 117.5 (a gib apart from its first frame on).
 
 ## A. The instruments (wrong here, everything after is in doubt)
 

@@ -191,18 +191,12 @@ bool PxcContactConvexConvex(GU_CONTACT_METHOD_ARGS)
 
 bool PxcContactConvexHeightField(GU_CONTACT_METHOD_ARGS)
 {
-	// engine-ut3: see "a shape sunk into a height field" above
+	// engine-ut3: PhysX 2.7's points for a hull on a height field (Gu::contactConvexHeightfield27); a hull whose middle
+	// has sunk under the surface is held as in "a shape sunk into a height field" above
 	const PxU32 before = contactBuffer.count;
-	bool hit = contactConvexHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
-	// engine-ut3: a large shape on a fine field fills PhysX 3.4's buffer and loses the rest (a hull's far corners
-	// among them, probes/hull-slope); PhysX 2.7 touches at its corners: the older contacts are taken then
-	if(contactBuffer.count == Gu::ContactBuffer::MAX_CONTACTS)
-	{
-		contactBuffer.count = before;
-		hit = legacyContactConvexHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
-	}
-	if(contactBuffer.count == before && fieldHolds(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput))
-		hit = legacyContactConvexHeightfield(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	bool hit = false;
+	if(!Gu::sunkUnderHeightfieldSurface(shape0, shape1, transform0, transform1) || fieldHolds(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput))
+		hit = Gu::contactConvexHeightfield27(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
 	rememberFieldTouch(cache, contactBuffer, before);
 	return hit;
 }

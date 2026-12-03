@@ -4053,3 +4053,34 @@ step, the speed and spin after it; over a field vertex, mid-cell, on a ridge, on
 A struck corner with friction 0.7 and restitution 0.3 (`probes/kick-strike`): friction bound by the normal impulse
 before the pass's normal rows, friction rows before the normal rows, and friction rows aiming at the tangential
 speed times the restitution leave the speed along the second row at 0.6475 or take it further (2.7.3 0.6650). Open.
+
+## A hull on a height field: 2.7.3's points, in its cooker's order
+
+`probes/hull-order` (hulls cooked from boxes of several shapes, the box's corners in another order, a wedge, an
+octagonal prism, a tilted box, the kick's disc; the cooked vertices and triangles read back from both libraries):
+2.7.3's cooker and the layer's grower make the same polygons, each the same ring of vertices from the same first
+vertex in the same direction. 2.7.3 numbers the vertices in the order its polygons first use them, polygon after
+polygon; the grower numbers them otherwise. Both take a box's polygons pair by pair, the thinnest pair first and a
+face's opposite next; which face of a pair comes first can differ (the two cut alike, the order of the candidate
+planes deciding), and the disc's sides come in another order.
+
+`probes/field-box` with a hull: 2.7.3's hull touches a height field at its corners under the surface, in the order
+of their numbers, and where its edges cross a ridge of the field (the point on the ridge, the normal between the
+ridge's two faces, as deep as the edge lies under it); not where its edges cross the field's flat or hollow edges,
+and not at the field's vertices (on a ridge under a hull: the two crossings only). PhysX 3.4's older field contacts
+with those changes, the hull's vertices taken in the order its polygons first use them
+(`Gu::contactConvexHeightfield27`), are taken for every hull on a field, the hull held as before when its middle
+has sunk under the surface; their order is kept (`NpOrderContacts`). Without friction a hull on the field leaves as
+on 2.7.3 at every turn tried, long or square, and on the ridge (0.1 deep: 1.05591 a second, the layer's was
+1.04487); `probes/hull-slope`, the Hellbender-sized hull struck onto slopes of 0.2 and 0.5, straight and turned 30
+degrees: equal to four digits through the strike and the landing (the layer stopped it at -1.53 where 2.7.3 lets it
+fall on at -6.87).
+
+physcall against 2.7.3: 755 of 2,388 differ (757); `rubtip.terrain.hull.level.deep` 111 times the allowance to
+equal, `rubtip.terrain.hull.tipped` 80 to equal, `.tipped.rough` 101 to 57; nothing further.
+
+Tried and not kept: the cooker numbering the vertices so (every pair of hulls then meets in that order): the world's
+props and gibs part from before (`carbonfire.K0` 825 to 854 units, `deaths.G3` 798.6 to 800.7). A hull's contacts
+on a plane in that order: `kick.disc.e0.hard` 433 to 507, `kick.disc.e3` 110 to 114 (the disc's polygons in
+another order than 2.7.3's), `rublaw.hull.base.onplane` 4 to 22; with the friction rows of "Friction rows as PhysX
+2.7's" that last case is equal (15 to 0): a hull's order and those rows go together.

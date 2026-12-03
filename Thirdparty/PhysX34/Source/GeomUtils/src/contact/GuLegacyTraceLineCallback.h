@@ -52,14 +52,17 @@ struct GuContactTraceSegmentCallback
 	Cm::Matrix34		mTransform;
 	PxReal				mContactDistance;
 	PxU32				mPrevTriangleIndex; // currently only used to indicate first callback
+	// engine-ut3: PhysX 2.7's hull touches a height field where its edges cross a ridge of the field, not where they
+	// cross an edge between faces that lie in one plane or meet in a valley (probes/field-box on a ridge)
+	bool				mRidgesOnly;
 //	Cm::RenderOutput&	mRO;
 
 	PX_INLINE GuContactTraceSegmentCallback(
 		const PxVec3& line, Gu::ContactBuffer& contactBuffer,
-		Cm::Matrix34 transform, PxReal contactDistance
+		Cm::Matrix34 transform, PxReal contactDistance, bool ridgesOnly = false
 		/*, Cm::RenderOutput& ro*/)
 	: mLine(line), mContactBuffer(contactBuffer), mTransform(transform),
-	mContactDistance(contactDistance), mPrevTriangleIndex(0xFFFFffff)//, mRO(ro)
+	mContactDistance(contactDistance), mPrevTriangleIndex(0xFFFFffff), mRidgesOnly(ridgesOnly)//, mRO(ro)
 	{
 	}
 
@@ -83,6 +86,27 @@ struct GuContactTraceSegmentCallback
 		}
 
 		const Gu::HeightField& hf = hfUtil.getHeightField();
+		if (mRidgesOnly)
+		{
+			// (a ridge: going along the segment, the field's slope falls at the edge crossed; the contact is on the
+			// ridge, along the mean of its two faces' normals, as deep as the edge is under it)
+			PxVec3 n0 = hfUtil.hf2shapen(hf.getTriangleNormal(mPrevTriangleIndex));
+			PxVec3 n1 = hfUtil.hf2shapen(hf.getTriangleNormal(triangleIndex));
+			n0 = (n0.y < 0.0f ? -n0 : n0).getNormalized();
+			n1 = (n1.y < 0.0f ? -n1 : n1).getNormalized();
+			const PxVec3 along(mLine.x, 0.0f, mLine.z);
+			mPrevTriangleIndex = triangleIndex;
+			if ((n1 - n0).dot(along) <= 1.0e-4f * along.magnitude())
+				return true;
+			const PxF32 ridge = hfUtil.getHeightAtShapePoint(x, z);
+			const PxF32 under = rayHeight - ridge;
+			if (!hf.isDeltaHeightInsideExtent(under, mContactDistance))
+				return true;
+			const PxVec3 n = (n0 + n1).getNormalized();
+			mContactBuffer.contact(mTransform.transform(PxVec3(x, ridge, z)), mTransform.rotate(n), under * n.y,
+				PXC_CONTACT_NO_FACE_INDEX, triangleIndex);
+			return true;
+		}
 		PxF32 y = hfUtil.getHeightAtShapePoint(x, z); // TODO: optmization opportunity - this can be derived cheaply inside traceSegment
 		PxF32 dy = rayHeight - y;
 

@@ -267,9 +267,10 @@ static bool NpContactBefore( const FNpContactCopy& A, const FNpContactCopy& B )
 }
 
 /**
- * A box or a hull against a height field touches it at its own corners, each once, as PhysX 2.7 has it (a box on
- * flat terrain moves exactly as on a plane there: physcall rubtip.terrain). PhysX 3.4 clips the shape's face
- * against each triangle and gives thirty points for four: the others are left out.
+ * A box against a height field touches it at its own corners, each once, as PhysX 2.7 has it (a box on flat
+ * terrain moves exactly as on a plane there: physcall rubtip.terrain). PhysX 3.4 clips the box's face against each
+ * triangle and gives thirty points for four: the others are left out. (A hull has PhysX 2.7's own points:
+ * Gu::contactConvexHeightfield27.)
  */
 static void NpCornersOnly( PxContactModifyPair& Pair )
 {
@@ -277,7 +278,7 @@ static void NpCornersOnly( PxContactModifyPair& Pair )
 	for( int k=0; k<2; k++ )
 	{
 		const PxGeometryType::Enum Mine = Pair.shape[k]->getGeometryType(), Other = Pair.shape[1-k]->getGeometryType();
-		if( (Mine == PxGeometryType::eBOX || Mine == PxGeometryType::eCONVEXMESH) && Other == PxGeometryType::eHEIGHTFIELD )
+		if( Mine == PxGeometryType::eBOX && Other == PxGeometryType::eHEIGHTFIELD )
 		{
 			Side = k;
 		}
@@ -290,26 +291,12 @@ static void NpCornersOnly( PxContactModifyPair& Pair )
 	std::vector<PxVec3> Corners;
 	PxReal Smallest = PX_MAX_F32;
 	const PxGeometryHolder Geometry = Pair.shape[Side]->getGeometry();
-	if( Geometry.getType() == PxGeometryType::eBOX )
+	const PxVec3 H = Geometry.box().halfExtents;
+	for( int c=0; c<8; c++ )
 	{
-		const PxVec3 H = Geometry.box().halfExtents;
-		for( int c=0; c<8; c++ )
-		{
-			Corners.push_back( PxVec3( (c & 1) ? H.x : -H.x, (c & 2) ? H.y : -H.y, (c & 4) ? H.z : -H.z ) );
-		}
-		Smallest = PxMin( PxMin( H.x, H.y ), H.z );
+		Corners.push_back( PxVec3( (c & 1) ? H.x : -H.x, (c & 2) ? H.y : -H.y, (c & 4) ? H.z : -H.z ) );
 	}
-	else
-	{
-		const PxConvexMeshGeometry& Hull = Geometry.convexMesh();
-		const PxVec3* Verts = Hull.convexMesh->getVertices();
-		for( PxU32 c=0; c<Hull.convexMesh->getNbVertices(); c++ )
-		{
-			Corners.push_back( Hull.scale.toMat33() * Verts[c] );
-		}
-		const PxVec3 Size = Hull.convexMesh->getLocalBounds().getDimensions();
-		Smallest = 0.5f * PxMin( PxMin( Size.x, Size.y ), Size.z );
-	}
+	Smallest = PxMin( PxMin( H.x, H.y ), H.z );
 	// (the corner a contact is at, measured across its normal; none if it is at none)
 	const PxReal Near = 0.01f * Smallest;
 	std::vector<int> At( Pair.contacts.size(), -1 );
@@ -400,6 +387,13 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 	const bool bCapsule = Pair.shape[Side]->getGeometryType() == PxGeometryType::eCAPSULE;
 	const bool bOnBox = bCapsule && Pair.shape[1 - Side]->getGeometryType() == PxGeometryType::eBOX;
 	if( !bGround && !bOnBox )
+	{
+		return;
+	}
+	// (a hull on a height field: its contacts come in the order PhysX 2.7's cooker numbers its vertices, see
+	// Gu::contactConvexHeightfield27; on a plane they are still sorted: that order is 2.7.3's only where the
+	// cooker's polygons come in 2.7.3's order, and a plane's hulls of the single calls part there)
+	if( !bPlane && Pair.shape[Side]->getGeometryType() == PxGeometryType::eCONVEXMESH )
 	{
 		return;
 	}
