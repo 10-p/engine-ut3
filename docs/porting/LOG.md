@@ -5855,3 +5855,21 @@ difference in the layer's joints still to find.
 - The layer now drops a box's or a hull's points on a hull that lie apart (`PxcContact.cpp`, `dropApart27`):
   `edge-wall` as 2.7.3 in every variant; physcall 180 to 179 differ, `kick.disc.e3` (a disc kicked into a hull
   wall) equal (27 times what is allowed before), nothing further.
+
+## Still apart after the field's frame and the hull points (measured, open)
+
+- A body landing on Torlan's terrain on its wheels and its box (the Stealthbender at frame 103, the Paladin at 102,
+  the Scorpion at 103) still parts there. `tools/dev/physcall/probes/wheel-corner` (a box and four wheel shapes
+  landing tail first on a turned field) is equal on both libraries: 2.7.3 lists the wheels' points (separation 0, no
+  force) in the box's pair but in their own patch (their normal straight down, the box's tilted by the field's frame),
+  and the corner's push is the same with the wheels (2070.75 against 2070.83) and without (2798.91 against 2798.90).
+  The game's 5,453 against 6,708 needs the game's state at the landing (not made yet).
+- `tow.wall.inside` at step 85, the board's rows traced on both (2.7.3 under gdb, the layer's row trace): its joint
+  rows equal in the first pass (6e-7), its box contact with the wall pushes 0.0148071 in the layer against 0.0145045
+  in the first pass, then 0.012957 against 0.012967 in each later pass (as at step 83): a difference in that contact's
+  row (its target, depth or point), not rounding.
+- The courses after both laws (certificate on `3c4ae8f8`): the ragdoll's hips 61.0 to 24.2 and any body 122.7 to
+  91.8, `deaths.body` 75.9 to 45.8, `deaths.G0` 341.3 to 204.2, `carbonfire.K1` 740.2 to 551.0, the Darkwalker 253.0
+  to 245.9; further, each after a first parting that did not move: `torlan-paladin` 28.3 to 162.5 (apart from its
+  landing at frame 102 on both trees), the older Manta 45.5 to 343.7 (apart at frame 71, ten units at 162 on both),
+  the Cicada 945.7 to 965.1 (frame 56), `drive-stealthbender` 4.7 to 21.3 (frame 103).
