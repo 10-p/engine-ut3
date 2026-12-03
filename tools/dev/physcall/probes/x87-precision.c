@@ -1,6 +1,7 @@
 /* x87-precision.c: preloaded into physcall's 2.7.3 build (a 32-bit program), sets the x87's precision before main
-   from FPCW_PC (24, 53 or 64 bits) and prints the control word to stderr. The core library for Linux is x87 code only
-   and never sets the precision, so this runs the same library in float, double or extended precision:
+   from FPCW_PC (24, 53 or 64 bits) and prints the control word to stderr. The core library for Linux is x87 code only;
+   its step sets 64 bits itself, so this runs everything outside the step (creation, cooking, fetchResults) in float,
+   double or extended precision:
      clang -m32 -O1 -shared -fPIC x87-precision.c -o x87-precision.so
      FPCW_PC=24 LD_PRELOAD=$PWD/x87-precision.so <work>/.cache/physcall/physcall-273 > 273-pc24.txt */
 #include <stdio.h>

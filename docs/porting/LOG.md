@@ -4258,20 +4258,25 @@ the Viper's short course 1.3 to 1.4 (it passes); every other course, the ragdoll
 
 ## PhysX 2.7.3's arithmetic: float, double and extended
 
-The core library for Linux is x87 code only: it has no SSE instruction, and none of its 499 loads of the x87's control
-word sets the precision (they switch the rounding for float-to-integer conversions). It computes at the precision the
-process gives the x87, and stores floats. physcall's 2.7.3 build run with the x87's precision set before `main` (a
-preloaded constructor, `tools/dev/physcall/probes/x87-precision.c`):
+The core library for Linux is x87 code only: it has no SSE instruction. Its step sets the x87 to extended precision
+itself: simulate's step loop (0xcd926) saves the caller's control word, sets 64 bits (0x228644) for the substeps and
+puts the word back after them. Outside the step (creating actors, joints and shapes, cooking, fetchResults) it computes
+at the precision the process gives the x87; it stores floats. physcall's 2.7.3 build run with the x87's precision set
+before `main` (a preloaded constructor, `tools/dev/physcall/probes/x87-precision.c`), which so sets the precision of
+everything outside the step:
 - at 53 bits (double) it prints byte for byte what it prints at 64 (extended, Linux's own);
-- at 24 bits, every operation rounded to a float as PhysX 3.4's solver rounds it, 11,810 of its 74,787 lines change, and
+- at 24 bits, every operation outside the step rounded to a float, 11,810 of its 74,787 lines change, and
   150 cases differ from the Windows library beyond what physcall allows (4 at its own precision): all 88 `ragdoll`
   lines (1 to 100 times what is allowed), `heavy.small.loads` and `.wheel` 3, `tire.drop.braked.wheel` and
   `.tracks.wheel` 4, twelve `rock` tire lines (`rock.aslant.more.tire` 34), `bump.vehicle`, `.vehicle.slow`, `.under`,
   `pair.car.car` and `.aside`, `hover.rest.turn.wheel2`, the `kick.disc` cases, six `depen`, five `cloth`, three
   `strike` and three `bevel` cases.
-So no stored value of the library depends on more than double precision, and rounding each operation to a float moves
-these cases as far as the layer lies from the library in many of them: 136 of the 427 cases the layer differs in are
-among them. The joints' rows, the contacts and the wheels' rows are all solved in PhysX 3.4's float solver; making
+So nothing the library computes outside its step depends on more than double precision, and rounding each operation
+there to a float moves these cases as far as the layer lies from the library in many of them: 136 of the 427 cases the
+layer differs in are among them. Each part of the step run alone at 24 bits (the precision set on the part's entry and
+put back on its return) moves many of the same 146 cases: contact generation 92, the solver 89, the free velocity 88,
+the wheel pass 19. The ragdolls and most car cases move with any of 8 to 11 parts, and in a run with everything at 24
+bits no single part put back to 64 brings one of them back. The joints' rows, the contacts and the wheels' rows are all solved in PhysX 3.4's float solver; making
 them as the library computes them would take that solver's arithmetic in double, stored as floats. Not done: measured
 and left for a decision.
 
@@ -4297,3 +4302,44 @@ part at step 5 where the same cars without the joint that keeps them upright (`r
 swing limit, a row that acts from 0.025 before its limit (always, for the game's 5 degrees), which the layer runs
 outside the solver ("The linear limit of a D6 joint with a spring": `NpD6Joint::StepLimits`) where 2.7.3 solves it with
 the wheels' rows and the contacts.
+
+## A body's free velocity: gravity, damping and the largest speed as PhysX 2.7 steps them
+
+Read in the 2.7.3 core library for Linux (0x1cd870, called for every moving body before the solver's rows): the linear
+velocity gets h times the body's acceleration and the angular velocity h times its angular one, each component summed
+in the x87's extended precision and stored as a float; then each is multiplied by 1 - h d (d the linear or angular
+damping, h d not rounded first; a velocity whose h d is 1 or more becomes 0), stored again; then a velocity whose
+squared length passes the body's largest is scaled by the root of the largest over that length, the length, the
+quotient and the root all in extended precision, and stored once more. Since the step runs at 64 bits ("PhysX 2.7.3's
+arithmetic"), every stage is that precision whatever the program set. PhysX 3.4 computes h d, 1 - h d, h g and the
+squared length in floats and stores the velocity once at the end.
+
+The layer now steps the free velocity so (`DyBodyCoreIntegrator`, a marked change; double has every bit the extended
+result keeps after the float store). `tools/dev/physcall/probes/free-velocity` (a free box, three gravities and three
+dampings, turning faster than its largest angular speed of 7, 40 steps, the bits of its velocities and its centre):
+the layer gave 80 of the 360 lines bit for bit, now all 360. The same box pushed by a force and a torque every step is
+equal on 9 of the 360 lines: PhysX 3.4 adds the program's forces to the velocity before this step, in floats, and how
+2.7.3 joins them to the acceleration is not read yet.
+
+physcall against the Windows library: 427 differing cases to 423. Equal now: `rock.aslant.more.tire` (34 times what
+is allowed), `rock.aslant.more`, `rock.twisted.more.tire`, `rock.downhill.tire`, `heavy.parked.loads` and `.wheel`,
+`skid.clamped.four.wheels.wheel`; nearer: `ragdoll.fall.plane` 100 to 9, `rock.braked.damped.tire` and `.gently.tire`
+2 to 1, thirteen more ragdoll lines. Further, each traced:
+- twelve ragdoll lines by 1 to 27 (`ragdoll.pushed.Head` 18 to 45, `.Spine2` 13 to 19): every one parts from the library
+  in its first step by far more than rounding (`ragdoll.pushed.LeftLeg` 0.544 against 0.496, the others 1e-5 to 9e-3 of
+  the value): the joints' rows, a part still missing;
+- `rock.aslant.tire` 2 to 79: the rear tire's stick-slip spike at step 40, where the library with only its wheel ray
+  stage at 24 bits reaches the same 79; the first difference is at step 1, the lateral slip -0.0499583967 against
+  -0.0499583818 (3e-7 of it);
+- `tire.big.roll.wheel` 0 to 5: step 13, the load 981.455322 against 981.454895 (4e-7 of it), printed 981.46 and
+  981.45; the library with any one of 16 parts at 24 bits gives the same 5;
+- `tire.side.fast.wheel` 0 to 1, `.strong.wheel` 1 to 2: the slip angle of a body stopped across, 1e-5 a second left,
+  at steps 7 and 8, where the library's own builds lie 0.019 apart; at step 1 the lateral impulse at its bound
+  11.4450016 against 11.4449892 and the load 981.000183 against 980.998962 (1.2e-6 of each);
+- `rock.aslant` 0 to 1: at step 1 the vertical speed -0.264549971 against -0.264550328 (1.3e-6 of it); the library
+  with its integrator or its wheel ray stage alone at 24 bits gives the same 1;
+- `pair.car.car.aside` 34 to 35: at step 1 the parked car's creep 1.79781e-6 against 1.79788e-6, its rocking at step
+  19 6.63e-4 against 6.92e-4 a second, before the blow; the library with any of seven parts at 24 bits gives 51.
+(The values against the 2.7.3 library for Linux, printed to the bit.) Natively the whole of physcall takes
+10.64/10.82/10.67 s against 10.89/10.86/10.76, on the page 13.99/14.04/14.07 s against 14.15/14.07/14.21; the page
+prints what the native build prints.

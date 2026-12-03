@@ -400,6 +400,10 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   103.5 (within C8), moved from frame 177, 11 units from the reference already.
 - The step and cooking keep tiny numbers (no flush-to-zero, no denormals-are-zero; LOG.md, "Tiny numbers"): every
   physcall case prints the same natively and on the page again.
+- A body's free velocity is stepped as PhysX 2.7 steps it (`docs/porting/LOG.md`, "A body's free velocity", read in
+  the 2.7.3 library): h g, then 1 - h d, then the largest speed, each stage from extended precision stored as a float;
+  `probes/free-velocity` equal to the bit (80 of 360 lines before). physcall 427 differing cases to 423
+  (`rock.aslant.more.tire` 34 to 0); the 18 cases further each traced there (the joints' rows, the precision floor).
 - Measured, not changed (`docs/porting/LOG.md`, "PhysX 2.7.3's arithmetic: float, double and extended"): the 2.7.3
   library computes in the x87's precision and stores floats; at double precision it prints what it prints at extended,
   at float precision 150 physcall cases leave the reference (all 88 ragdoll lines, `heavy.small.*`,
