@@ -5843,3 +5843,15 @@ difference in the layer's joints still to find.
   whose sign rounding decides (2.7.3 one point, the layer two); body 5 then 0.54424, 2.35574 against 0.53603,
   2.36264. The library at 24 bits moves these cases, so the 21 differing `ragdoll.fall` and `ragdoll.fall.plane`
   lines go on the floor list.
+
+## A box or a hull on a hull: only the points at or under the surface
+
+- 2.7.3's generators for a box or a hull against a hull (a blocking volume) make points only where the one reaches
+  the other's surface or under it (`tools/dev/physcall/probes/edge-wall`: a tall box's edge leaning on a wall, its top
+  end 0.007 in and its bottom end out by 0.0002 to 0.00255: one point; in by 0.0002: two; both ends out by up to two
+  thousandths: none; the same with the skin at 0.001, 0.025 and 0.05, for a box or a hull on a hull or a hull on a
+  box). PhysX 3.4 keeps the points within its contact distance too: the Darkwalker's body against a blocking volume
+  in frame 226 got its far corner, 0.00255 out, as a second point that 2.7.3 does not make.
+- The layer now drops a box's or a hull's points on a hull that lie apart (`PxcContact.cpp`, `dropApart27`):
+  `edge-wall` as 2.7.3 in every variant; physcall 180 to 179 differ, `kick.disc.e3` (a disc kicked into a hull
+  wall) equal (27 times what is allowed before), nothing further.

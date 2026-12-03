@@ -49,6 +49,18 @@ namespace
 			|| ((cache.mPairData & FIELD_TOUCHED) && Gu::sunkUnderHeightfieldSurface(shape0, shape1, transform0, transform1));
 	}
 
+	// engine-ut3: PhysX 2.7's points of a box or a hull on a hull are only those at or under the other's surface
+	// (probes/edge-wall: a body's edge leaning on a blocking volume, its far end a thousandth out, any skin); PhysX 3.4
+	// also keeps the ones within the contact distance
+	PX_FORCE_INLINE void dropApart27(Gu::ContactBuffer& contactBuffer, PxU32 before)
+	{
+		PxU32 kept = before;
+		for(PxU32 i=before; i<contactBuffer.count; i++)
+			if(contactBuffer.contacts[i].separation <= 0.0f)
+				contactBuffer.contacts[kept++] = contactBuffer.contacts[i];
+		contactBuffer.count = kept;
+	}
+
 	PX_FORCE_INLINE void rememberFieldTouch(Gu::Cache& cache, const Gu::ContactBuffer& contactBuffer, PxU32 before)
 	{
 		bool touched = false;
@@ -157,7 +169,11 @@ bool PxcContactBoxBox(GU_CONTACT_METHOD_ARGS)
 
 bool PxcContactBoxConvex(GU_CONTACT_METHOD_ARGS)
 {
-	return contactBoxConvex(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	// engine-ut3: see dropApart27 above
+	const PxU32 before = contactBuffer.count;
+	contactBoxConvex(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	dropApart27(contactBuffer, before);
+	return contactBuffer.count > before;
 }
 
 bool PxcContactBoxHeightField(GU_CONTACT_METHOD_ARGS)
@@ -182,7 +198,11 @@ bool PxcContactBoxMesh(GU_CONTACT_METHOD_ARGS)
 //non-pcm convex functions
 bool PxcContactConvexConvex(GU_CONTACT_METHOD_ARGS)
 {
-	return contactConvexConvex(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	// engine-ut3: see dropApart27 above
+	const PxU32 before = contactBuffer.count;
+	contactConvexConvex(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	dropApart27(contactBuffer, before);
+	return contactBuffer.count > before;
 }
 
 bool PxcContactConvexHeightField(GU_CONTACT_METHOD_ARGS)

@@ -493,6 +493,8 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     turned field's normal tilted 3.45e-4 as on 2.7.3; the rag probe's first step nearer (pushed 0.0122 to under
     1e-3); physcall 180 to 180 differ; further six ragdoll lines and `depen.capsule.across.0.1.field` (the
     capsule-field generator, unread).
+  - A box's or a hull's points on a hull only at or under its surface (LOG.md, "A box or a hull on a hull"):
+    `kick.disc.e3` equal; physcall 180 to 179 differ, nothing further.
 
 - A wheel's ray meets a box, a hull, a sphere or a capsule only when the wheel's top is outside it, not on its face
   (`probes/wheel-inside`): `steep.slope84.come.low`, a body sliding into a leaning slab, is equal (56 and 100 times
