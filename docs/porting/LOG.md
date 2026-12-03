@@ -4538,3 +4538,21 @@ nearer WAR-Torlan's Scorpion 28.0 to 27.5 and the debris' tank 116.7 to 116.5; f
 22.3 (the hull strike at 103), the Goliath 0.2 to 0.3 (frame 102), WAR-Torlan's Leviathan 1.2 to 1.4 (equal to the
 millionth up to frame 112, then 0.0100 against 0.0094 units at frame 114: the first frame past a hundredth moves from
 115 to 114 on that drift).
+
+## The tire's patch: its place in the body's mass frame, its offset in extended precision
+
+Read in the 2.7.3 library for Linux (0x11a02a, the wheel's pass before the solver, at 0x11d8cd and 0x11da8b): the
+patch's place on a moving body is kept in the body's mass frame (the turn at 0x8c and the centre at 0x9c of the body,
+not the actor's frame); when the tire lets go, the place is the contact point turned back into that frame in the x87's
+precision, 2 (d (w² - 1/2) - (q x d) w + q (q . d)) with d the point less the centre, and stored as floats. In the
+next pass the place is put back into the world the same way and the offset is the contact point less it, in the x87's
+precision; the place's height is stored to a float on the way (the compiler keeps its other two in registers), so the
+offset's height is taken from a rounded height and its two others from unrounded ones. The tire's two holds are the
+offset along each of its directions, rounded once. The layer turned the place with the actor's pose and measured the
+offset in floats; an offset of two millionths from a place 0.6 from the centre is a few per cent off in floats:
+`ride.over`'s tires had their error 0.37 % apart in their second step. It now keeps and measures the patch as the
+library does (`NpPatchPlace`, `NpPatchOffset`).
+
+physcall against the Windows library: 417 differing cases to 418. Nearer: `rock.downhill.tire` 2 to 1 times what is
+allowed, `tire.slope.stand.wheel` 1 to 0. Further, both equal after the soft rows' mass (next): `rock.twisted.more.tire`
+0 to 2 and `hover.rest.slide.turn.wheel2` 0 to 5.

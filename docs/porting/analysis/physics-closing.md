@@ -427,6 +427,9 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   "A step's wheel pairs, the shape they meet first", read in the 2.7.3 library's rows): physcall 422 differing cases to
   417, the five `stand.*slab*` lines equal; the Leviathan's short course 32.2 to 3.2 (passes); the Leviathan made into
   a Viper 25.2 to 32.3, past its record of 26.2, after its first parting at frame 29 left in place.
+- The tire's patch is kept in its body's mass frame and its offset measured in extended precision, as the 2.7.3 library
+  does (`docs/porting/LOG.md`, "The tire's patch: its place in the body's mass frame, its offset in extended
+  precision"): physcall 417 differing cases to 418, two nearer, two further until the next law.
 - Measured, not changed (`docs/porting/LOG.md`, "PhysX 2.7.3's arithmetic: float, double and extended"): the 2.7.3
   library computes in the x87's precision and stores floats; at double precision it prints what it prints at extended,
   at float precision 150 physcall cases leave the reference (all 88 ragdoll lines, `heavy.small.*`,

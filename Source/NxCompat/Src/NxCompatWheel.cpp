@@ -269,14 +269,40 @@ static PxBounds3 NpPairBounds( NpActor* Actor )
 	static shape first, then wheel by wheel, then in the order the shapes were made (disasm probes dground, dgroup).
 -----------------------------------------------------------------------------*/
 
-/** A point as the patch's place on a shape: in the world on a static one, in its body's frame on another. */
+/** A point as the patch's place on a shape: in the world on a static one, in its body's mass frame on another, turned
+	back from the world in extended precision and rounded once (libPhysXCore 2.7.3, the wheel's pass). */
 static inline PxVec3 NpPatchPlace( const NpShape* Shape, const PxVec3& Point )
 {
-	return Shape->Actor->Dyn ? Shape->Actor->Px->getGlobalPose().transformInv( Point ) : Point;
+	if( !Shape->Actor->Dyn )
+	{
+		return Point;
+	}
+	const PxTransform F = PxGetBodyMassFrame( *Shape->Actor->Dyn );
+	const double dx = double(Point.x) - F.p.x, dy = double(Point.y) - F.p.y, dz = double(Point.z) - F.p.z;
+	const double x = F.q.x, y = F.q.y, z = F.q.z, w = F.q.w;
+	const double a = w * w - 0.5, d = (x * dx + y * dy) + z * dz;
+	return PxVec3( PxReal( 2.0 * ((dx * a - (y * dz - z * dy) * w) + x * d) ), PxReal( 2.0 * ((dy * a - (z * dx - x * dz) * w) + y * d) ),
+		PxReal( 2.0 * ((dz * a - (x * dy - y * dx) * w) + z * d) ) );
 }
-static inline PxVec3 NpPatchWorld( const NpShape* Shape, const PxVec3& Place )
+/** A point's offset from the patch's place as PhysX 2.7 measures it: the place put back in the world from the body's
+	mass frame in extended precision, its height alone rounded to a float (libPhysXCore 2.7.3 keeps the other two in
+	registers), and taken from the point in extended precision. An offset of a few millionths from places a unit away
+	is otherwise a few per cent off (physcall ride.over: the tire's error 0.4 % apart at its second step). */
+static inline void NpPatchOffset( const NpShape* Shape, const PxVec3& Place, const PxVec3& Point, double Out[3] )
 {
-	return Shape->Actor->Dyn ? Shape->Actor->Px->getGlobalPose().transform( Place ) : Place;
+	if( !Shape->Actor->Dyn )
+	{
+		Out[0] = double(Point.x) - Place.x;
+		Out[1] = double(Point.y) - Place.y;
+		Out[2] = double(Point.z) - Place.z;
+		return;
+	}
+	const PxTransform F = PxGetBodyMassFrame( *Shape->Actor->Dyn );
+	const double vx = Place.x, vy = Place.y, vz = Place.z, x = F.q.x, y = F.q.y, z = F.q.z, w = F.q.w;
+	const double a = w * w - 0.5, d = (x * vx + y * vy) + z * vz;
+	Out[0] = double(Point.x) - (2.0 * ((vx * a + (y * vz - z * vy) * w) + x * d) + F.p.x);
+	Out[1] = double(Point.y) - (2.0 * ((vy * a + (z * vx - x * vz) * w) + y * d) + F.p.y);
+	Out[2] = double(Point.z) - double( PxReal( 2.0 * ((vz * a + (x * vy - y * vx) * w) + z * d) + F.p.z ) );
 }
 
 /** The most shapes a wheel's ray meets at once that are taken as contacts. */
@@ -878,13 +904,21 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	// waking body; a contact made once more keeps its offset and whether it slid. The clamped model holds the same
 	// patch (libPhysXCore 2.7.3: the wheel's pass before the solver measures the offset before it looks at the
 	// model, and hands it to the row across as its error either way).
-	TireOffset = TirePlaceShape ? Point - NpPatchWorld( TirePlaceShape, TirePlace ) : PxVec3(0.0f);
+	double Offset[3] = { 0.0, 0.0, 0.0 };
+	if( TirePlaceShape )
+	{
+		NpPatchOffset( TirePlaceShape, TirePlace, Point, Offset );
+	}
+	TireOffset = PxVec3( PxReal(Offset[0]), PxReal(Offset[1]), PxReal(Offset[2]) );
 	const PxReal Skin = SkinWidth >= 0.0f ? SkinWidth : GNp.Params[NX_SKIN_WIDTH];
-	bTireSlides = TireOffset.magnitudeSquared() > Skin * Skin;
+	bTireSlides = (Offset[0] * Offset[0] + Offset[1] * Offset[1]) + Offset[2] * Offset[2] > double(Skin) * double(Skin);
 	if( bLingering )
 	{
 		TireOffset = LastOffset;
 		bTireSlides = bLastSlides;
+		Offset[0] = TireOffset.x;
+		Offset[1] = TireOffset.y;
+		Offset[2] = TireOffset.z;
 	}
 	LastOffset = TireOffset;
 	bLastSlides = bTireSlides;
@@ -899,8 +933,9 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	bool bHolds[2];
 	for( int i=0; i<2; i++ )
 	{
+		// (the offset along each of the tire's directions, from the offset unrounded)
 		bHolds[i] = !bTireSlides && (i == 0 || bTireLocked);
-		TireHold[i] = bHolds[i] ? TireOffset.dot( TireDir[i] ) : 0.0f;
+		TireHold[i] = bHolds[i] ? PxReal( (Offset[0] * TireDir[i].x + Offset[1] * TireDir[i].y) + Offset[2] * TireDir[i].z ) : 0.0f;
 	}
 	if( bClamped )
 	{
