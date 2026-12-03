@@ -3965,3 +3965,23 @@ steps, 2.5749e-5 (the 12 % more than the row's 2.25e-5 of the last round is this
 10,000: none. The layer, with that row, rounds the step's sum once (24 steps, 2.29e-5). The row of 1401c7ab is
 therefore the whole law; it stays out because two courses part with it (the Paladin on vCTF-Sandstorm 1.5 to 21.8
 units, the Manta's older script 55.6 to 403.5, past its record).
+
+Where the two courses part with that row (the row behind a switch, the game built once; without it the records are
+those of the head byte for byte):
+- The Paladin on vCTF-Sandstorm stands still until frame 194, when the script gives it gas. Its speed ahead while it
+  stands is noise of a few thousandths of a unit a second on both libraries, of other values and signs each frame
+  (frame 186: reference +0.0037, layer -0.0056, with the row +0.0140). The game's throttle starts otherwise by the sign
+  of that speed in frame 194 (reference -0.0017, layer -0.0044, with the row +0.0017: throttle 0.0367 then 0.0072 on
+  the first two, 0.0073 rising on the third), and the course follows: 1.5 units at worst without the row, 21.8 with
+  it. That the layer keeps to the reference here is the sign's chance; the standing vehicle's residual speed is the
+  difference (the family of B9's standing car).
+- The Manta's older script is 24 units from the reference at frame 200 and 51 at frame 224 without the row: its
+  front wheel stands on a factory's hull at 0.345 where the reference's stands on the mesh at 0.16. The row's 0.05
+  units part at frame 231 there (the body's speed down -12 against -74), after the course has already left the
+  reference's ground: the contacts' part.
+
+Two more forms of the clamped tire beside a soft spring, tried in the model against the probe's numbers (two wheels
+side by side, eight dampers, values and speeds): each pass's increment clamped rather than the row's sum, and the
+suspension's soft row giving way within the pass (its impulse fed back as a constraint force mixing, only pushing
+per pass, or its damper as a row of its own before, between or after the others), each with every order of the rows:
+none comes within a factor of two of 2.7.3's numbers; the layer is unchanged.
