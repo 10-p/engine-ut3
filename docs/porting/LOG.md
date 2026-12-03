@@ -6746,6 +6746,14 @@ at float precision, its first difference at rounding (step 18, -0.194261581 agai
   the rebuilt scene lists 569 before 568, the game 568 before 569. So in the game 2.7.3 had the pair with 568 before
   the pair with 569 by something the rebuilt scene does not have; not found (not the hulls' cooking, the wheel's
   settings, the collision calls, the scene's flags, its size or reports by group).
+- The pairs' history does not explain it. The walker's whole path replayed through 2.7.3 (the game's pose at every
+  frame from frame 30, before either pair exists; the scene's list of pairs of actors read from the library's
+  memory every frame, scratch `dw/probes/rawpairs.h`): no pair with 568 or 569 before frame 225; both are made in
+  step 450, 569 first; both are let go in frame 226 and made again in one step in frame 227, 569 first again. 2.7.3's
+  bounds in its broad phase and in its pairs of shapes are the shapes' own (a pair begins only when they overlap,
+  to 1e-5; no skin width), and the layer (contact offset 0.001) makes the same pairs in the same steps here (450,
+  455). The body's list is not rebuilt each step: a pair made later goes before the older pairs of every other
+  actor (`shape-join`: [P2, Q1, P1] with P's pair of actors the older).
 - Not put in: no rule found that gives the game's order from what the layer knows. Seen, not traced (the wheels'
   part, the body equal there): the hover wheel's sideways report at frames 95 to 102 (-19.7861 on 2.7.3, +19.7861),
   its load at 111 and 166 (1541.8 against 1713.1) and 215 (0 against 2064.1).
