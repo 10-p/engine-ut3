@@ -417,11 +417,30 @@ public:
 	PxVec3				TireGravity;
 	/** the rim's speed the row along the wheel pulls to */
 	PxReal				TireRim;
-	/** where the ray meets against the patch's place, in the ground's plane */
+	/** where the ray meets against the patch's place */
 	PxVec3				TireOffset;
-	/** the patch's place: a point of what the wheel stood on when the place was set, in that actor's frame */
+	/**
+	 * The shape of the last contact taken (kept through steps without one) and the patch's place: a point of that
+	 * shape's actor, in its frame. A contact taken on another shape puts the place where it meets.
+	 */
 	NpShape*			TirePlaceShape;
 	PxVec3				TirePlace;
+	/** the place was set by this step's contacts */
+	bool				bTirePlaceNew;
+	/**
+	 * PhysX 2.7's pairs of the wheel and the shapes its bounds meet (PhysX 3.4's pairs of the Reach shape), each with
+	 * the scene's count of wheel pairs begun when it began: the wheel's contacts are taken in that order, shape kind
+	 * by shape kind (NpWheelShape::Step).
+	 */
+	struct FPair
+	{
+		NpShape*		Shape;
+		PxU32			Begun;
+	};
+	std::vector<FPair>	Pairs;
+	PxU32 PairBegun( NpShape* Shape ) const;
+	/** the contacts of the ray's touches taken as PhysX 2.7 takes them, the patch's place set; the one that stands */
+	PxU32 TakeContacts( const PxRaycastHit* Touches, PxU32 NumTouches, const PxVec3& Up );
 	/** the offset and whether the tire let go in the last step, for a contact made once more */
 	PxVec3				LastOffset;
 	bool				bLastSlides;
@@ -591,6 +610,15 @@ public:
 	NxU32					NumActorsMade, NumJointsMade, NumContactReports, NumJointsBroken, NumSteps;
 	/** the wheels' row objects made so far (NpWheelShape::RowMade) */
 	PxU32					WheelRowsMade;
+	/**
+	 * The wheels' pairs (NpWheelShape::Pairs): those PhysX 3.4 found since the last step, all of them by its pair id,
+	 * the count begun so far, and each shape kind's place in the order a wheel's contacts are taken (1 the first; 0
+	 * none yet), given as the first pair of that kind begins.
+	 */
+	std::vector<std::pair<NpWheelShape*,NpShape*> > WheelPairsFound;
+	std::map<PxU32,std::pair<NpWheelShape*,NpShape*> > WheelPairIds;
+	PxU32					WheelPairsBegun;
+	PxU32					WheelKindRank[16], WheelKindsRanked;
 
 	NpScene( const NxSceneDesc& InDesc );
 	~NpScene();
@@ -624,7 +652,7 @@ public:
 	// PxSimulationFilterCallback
 	virtual PxFilterFlags pairFound( PxU32 PairID, PxFilterObjectAttributes Attributes0, PxFilterData FilterData0, const PxActor* A0, const PxShape* S0,
 		PxFilterObjectAttributes Attributes1, PxFilterData FilterData1, const PxActor* A1, const PxShape* S1, PxPairFlags& PairFlags );
-	virtual void pairLost( PxU32 PairID, PxFilterObjectAttributes Attributes0, PxFilterData FilterData0, PxFilterObjectAttributes Attributes1, PxFilterData FilterData1, bool bObjectRemoved ) {}
+	virtual void pairLost( PxU32 PairID, PxFilterObjectAttributes Attributes0, PxFilterData FilterData0, PxFilterObjectAttributes Attributes1, PxFilterData FilterData1, bool bObjectRemoved );
 	virtual bool statusChange( PxU32& PairID, PxPairFlags& PairFlags, PxFilterFlags& FilterFlags )	{ return false; }
 };
 
@@ -648,5 +676,9 @@ inline const NpHeightField* Np( const NxHeightField* m )	{ return static_cast<co
 void NpWheelRowsBuild( NpScene* Scene, NxReal Dt );
 void NpWheelRowsRead( NpScene* Scene, NxReal Dt );
 void NpWheelRowsForget( NpScene* Scene, NpActor* Actor );
+/** a wheel's pair with another shape found or lost by PhysX 3.4's broad phase; a shape released */
+void NpWheelPairFound( NpScene* Scene, PxU32 PairID, NpShape* A, NpShape* B );
+void NpWheelPairLost( NpScene* Scene, PxU32 PairID );
+void NpWheelPairsForget( NpScene* Scene, NpShape* Shape );
 
 #endif

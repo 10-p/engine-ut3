@@ -1033,6 +1033,7 @@ void NxActor::releaseShape( NxShape& InShape )
 			break;
 		}
 	}
+	NpWheelPairsForget( A->Scene, Shape );
 	if( Shape->Type == NX_SHAPE_WHEEL )
 	{
 		NpWheelShape* Wheel = static_cast<NpWheelShape*>(Shape);

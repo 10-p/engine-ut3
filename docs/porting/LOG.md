@@ -5042,3 +5042,93 @@ same frame is lost, the body's speed being zeroed (as the layer had it). The lay
 the change of speed such a push makes (the linear one and the turn's, through the body's inverse inertia) and gives it
 in the body's first step awake. physcall's `keep.impulse.again`, `keep.change.again` and `keep.impulse.again.slept`
 equal 2.7.3; nothing else in physcall moves.
+
+## A soft row's least damper: the tire without a load
+
+Read in the 2.7.3 core library for Linux: where the solver prepares a 1-D row that has a spring or a damper, it takes
+the damper as 1e-5 when it is less (the constant at 0x287c78 of `libPhysXCore.so.1`), before it makes the row's give
+1 / (h (damper + h spring)) and its error's share h spring / (damper + h spring). A tire's row without the clamped
+model is such a row, its spring made of the function's value and the load and its damper nothing: so the floor is
+the whole of its damper, and a tire without a load is a row of give 1 / (1e-5 h) and no error, the push of "A tire
+without a load". The suspension's row has the same floor (only a damper under 1e-5 sees it).
+
+In the layer a soft row's damper is now no less than 1e-5: the spring's row always, and the tire's two rows, which a
+tire now has in the step its load is nothing too (where its function has a stiffness, as before), with a give of
+1 / (1e-5 h + h^2 k) and its offset asked back at the share h k / (1e-5 + h k). physcall against the Windows library:
+445 differing cases to 437; the eight `wheelrow.*.ball.m013.roll.aside` lines are equal. Lines that part more, by the
+count of what is allowed: `heavy.small.loads` and `.wheel` 2 to 5, `tire.drop.braked.wheel` and `.tracks.wheel` 1 to
+4, `pair.heavy.car` 4 to 8. Each of the three parts of the rule alone (the floor on a loaded tire, the rows without a
+load, the rows of a function at nothing) leaves them; together they move them in their last digits, where the tires'
+rows are solved by PhysX 3.4's solver a little apart from 2.7.3's (in `rock.twisted` the inputs of step 2 are equal
+to six digits and the body's yaw after it is 1.1e-3 apart: "A wheel's contacts, shape by shape").
+
+## A wheel's contacts, shape by shape
+
+Read in the 2.7.3 core library for Linux (gdb on probes and on physcall's `rock`, `ledge` and `tire` cases):
+- A wheel's contact is taken shape by shape: for each shape its ray meets, the library measures how far down the
+  wheel's axis the point lies and takes the contact only if it is nearer than every one taken before in the step. A
+  contact taken on another shape than the last one taken puts the patch's place where the ray meets that shape: the
+  point itself on a static shape, the point in its body's frame on another. The shape last taken is kept from step to
+  step, through steps without a contact, a load or a waking body (only a new wheel has none).
+- The shapes come kind by kind (plane, box, mesh, height field...), the kinds in the order their first pair with a
+  wheel began in the scene, and within a kind in the order the wheel's pairs began, a pair beginning when the bounds
+  first meet; pairs that begin together come those with static shapes first, wheel by wheel, then in the order the
+  shapes were made. Probes of one wheel over a lower ground and a slab (both made before the body, in either order;
+  a plane, a box, a mesh or a height field under a box, a mesh, a sphere, a hull, a capsule or a body): in the order
+  they were made, a body's after the static shapes; a ground whose pair is older first though made after the slab;
+  two wheels where the second's pairs are a box made first and a plane: the plane first, its kind's first pair being
+  the first wheel's. A static capsule came after the others in either order: not followed by the layer.
+- Before the solver the wheel's pass measures the offset of where the ray meets from the place in three dimensions,
+  against the wheel's own skin width; past it the place is where the ray meets and nothing is held. A tire row's
+  function value is the extremum where the offset along that row is something, and the value at the slip where it is
+  nothing: after a slide, along a wheel that turns, and in the step a static shape's place is set (on a body the place
+  comes back from the body's frame a rounding away, and the wheel at rest on 2.7.3 jitters by 1e-7, so the layer
+  counts nothing only there).
+
+So a wheel on a slab lying on a plane (`rock.twisted`: the plane made first) takes the plane, then the slab, in every
+step, and has its place set again each time; a wheel climbing onto a ledge does so while the plane below is within
+its ray (`ledge.high.car`: the library's records step by step match the layer's). The layer's ray now meets every
+shape (PhysX 3.4's touches); PhysX 3.4's pairs of each wheel's reach (`NpScene::pairFound`, `pairLost`) give the
+order (`NpWheelShape::TakeContacts`), a pair the ray meets before PhysX 3.4 has found it beginning then.
+
+physcall against the Windows library: 437 differing cases to 435. Equal: `rock.twisted.askew`, `rock.aslant.more`;
+nearer, by the count of what is allowed: `rock.twisted.askew.tire` 125 to 2, `rock.upright.twisted.tire` 124 to 71,
+`rock.twisted.more` 43 to 8, `rock.aslant.more.tire` 34 to 2, `rock.upright.twisted` 16 to 5, `rock.twisted` 8 to 6,
+`bump.under` 39 to 37, `bump.under.rise` 5 to 3, `heavy.small.*` 5 to 4. Further: `rock.twisted.tire` 88 to 141,
+`rock.twisted.more.tire` 164 to 167, `bump.under.fast` 2 to 4. The car on twisted ground now follows 2.7.3 through its
+first fifteen steps (it parted in the third): the loads, places and offsets of steps 1 and 2 are equal to six digits,
+and after step 2's solve the body's yaw is 1.1e-3 apart (-0.0039953 against -0.0039908), its tires' bounds then 1e-3
+apart; the standing car's reports, which flip sign from step to step, part from step 16 with that. The rows of the
+tires are solved in PhysX 3.4's solver, a residual of the same size as the clamped probe's 1.2e-4 ("The clamped tire
+holds its patch"): that is where these lines part.
+
+Read and not taken: the tire row's spring is the function's value x the load x the cosine x h x (0.016 / h)^4, the
+measured 6.5545e-8 standing for 0.016^4 = 6.5536e-8; with the library's constant physcall goes 432 to 435 (with the
+friction circle of the next section; tire lines by one to five times what is allowed), so the measured constant stays.
+
+## The friction circle in the clamped model too
+
+The same pass of the 2.7.3 library brings the two values of a tire (along, at the slip along; across, at the angle)
+inside the unit circle, each as a share of its function's extremum, before it looks at the friction model: the
+clamped tire's bounds are the values so reduced, times the load, the cosine and h. The layer brought them inside
+the circle only without the clamped model; now in both.
+
+physcall against the Windows library: 435 differing cases to 432. Equal: `rock.twisted.more` (43 at the head before
+these three laws), `rock.twisted.askew.tire`, `rock.askew.tire`, `rock.uphill.steep.tire`; `rock.twisted.more.tire` 167
+to 2, `bump.vehicle` 6 to 5. Further: `rock.aslant.more.tire` 2 to 34 and `rock.aslant.more` 0 to 2, where a car
+standing on a side slope rocks its rear tire's slip along between nothing and 0.0045 every other step from step 35:
+with the circle the alternation runs a step later than 2.7.3's (it did before these laws too: 34 at the head);
+`skid.belly.clamped.rough.held` 23 to 24, `bump.under.rise` 3 to 4. The standing car's alternation takes its phase
+from the last digits the tires' rows are solved to (the 1e-3 of "A wheel's contacts, shape by shape").
+
+The courses on these three laws (`certify-physics.py`'s scripts against the 2.7.3 references; worst units apart,
+the head before them first): nearer, the Scorpion's short course 41.1 to 22.1 (it passes), on the plain of
+WAR-Torlan the Scorpion 79.9 to 27.2, the SPMA 5.1 to 0.4, the Nemesis 1.5 to 0.1. Further: the Leviathan's short
+course 15.5 to 32.8 (from the least damper: braked on a slope it creeps at 1.30 where 2.7.3 creeps at 0.86 by frame
+130, not yet traced), and from the contacts shape by shape the Hellbender's short course 18.4 to 89.5, the Paladin's
+1.8 to 22.3, the Paladin on the plain 7.0 to 162.5 and the Manta's older script 55.7 to 110.9 (its record 322.8). The
+Hellbender and the Paladin on the plain follow the reference closer than before up to the frame the script gives
+gas to the standing vehicle (Hellbender: 0.04 units apart at frame 190, 0.17 before; Paladin: 0.006 at frame 160,
+0.74 before); there the game's throttle starts by the sign of the standing vehicle's speed (Hellbender frame 194:
+the reference +0.029, the layer -0.062; Paladin frame 167: -0.011 against +0.018), as on vCTF-Sandstorm ("A tire
+without a load"): the standing car's residual motion, which the tires' rows leave in PhysX 3.4's solve (B9).

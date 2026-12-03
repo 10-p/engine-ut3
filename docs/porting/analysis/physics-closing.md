@@ -446,13 +446,20 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   (`probes/wheel-inside`): `steep.slope84.come.low`, a body sliding into a leaning slab, is equal (56 and 100 times
   what is allowed before); physcall 467 differing cases to 465, nothing else moves.
 
-- Open: on 2.7.3 a tire without a load, without the clamped model, is still a row across the wheel: every pass
-  pushes by 1e-5 h of the speed across (`probes/wheel-loadless`, `wheel-loadless-sweep`: the turn's impulse is
-  (iterations + 1) x 1e-5 x h x speed whatever the mass, inertia, height, radius and skin width; the speed's 12 %
-  more on a plane is 2.7.3 rounding the velocity in single precision pass by pass). Taken as that row, the eight
-  `wheelrow.*.ball.m013.roll.aside` lines were equal, but the Paladin's course parted from frame 200 (21.8 units at
-  worst, 1.5 without) and the Manta's older script went past its record (403.5, 55.6 without): the row is not in
-  the layer.
+- A soft row's damper is no less than 1e-5 (`docs/porting/LOG.md`, "A soft row's least damper", read in the 2.7.3
+  library): a tire without a load is a row across of give 1 / (1e-5 h), and every tire's and spring's row has that
+  floor. physcall 445 differing cases to 437; the eight `wheelrow.*.ball.m013.roll.aside` lines are equal.
+- A wheel takes the contact of every shape its ray meets, kind by kind and pair by pair as they began, and one on
+  another shape than the last puts the patch's place where it meets (`docs/porting/LOG.md`, "A wheel's contacts,
+  shape by shape", read in the 2.7.3 library). physcall 437 differing cases to 435: `rock.twisted.askew` and
+  `rock.aslant.more` equal, the twisted car follows 2.7.3 for fifteen steps (it parted in the third).
+- The clamped tire's values stay inside the friction circle as the other tire's do (`docs/porting/LOG.md`, "The
+  friction circle in the clamped model too", read in the 2.7.3 library). physcall 435 differing cases to 432; B9's
+  recorded lines 25 to 20.
+- The courses on these three laws: the Scorpion's short course passes (41.1 to 22.1), on the plain the Scorpion 79.9
+  to 27.2; the Hellbender's short course 18.4 to 89.5, the Paladin's on the plain 7.0 to 162.5 (both from the sign of
+  the standing vehicle's speed where the script gives gas, B9), the Leviathan's short course 15.5 to 32.8 (a braked
+  creep, not yet traced); the Stealthbender on the plain still parts at frame 103, the hull's strike (77.3 to 82.8).
 - A clamped tire holds its patch as the other tire does (`docs/porting/LOG.md`, "The clamped tire holds its patch",
   read in the 2.7.3 library): its rows ask 0.7 of the patch's offset back in a step, within the bound. The clamped
   probe is equal within 1.2e-4 where it was 0.008 apart; physcall 460 differing cases to 445 (B9's lines 35 to 25,

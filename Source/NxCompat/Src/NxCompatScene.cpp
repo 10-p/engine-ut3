@@ -111,8 +111,14 @@ PxFilterFlags NpScene::pairFound( PxU32 PairID, PxFilterObjectAttributes Attribu
 	if( ((ShapeA->Flags | ShapeB->Flags) & NX_SF_DISABLE_COLLISION) || ShapeA->Type == NX_SHAPE_WHEEL || ShapeB->Type == NX_SHAPE_WHEEL )
 	{
 		// A pair without contacts: PhysX 2.7 counts a shape that does not collide, and what a wheel reaches, among a
-		// body's interactions, its threshold for sleep growing with them (physcall sleepcount, sleepground).
+		// body's interactions, its threshold for sleep growing with them (physcall sleepcount, sleepground). A wheel's
+		// pair with another shape orders the wheel's contacts while it lasts (NpWheelPairFound).
 		OutPairFlags = PxPairFlags();
+		if( (ShapeA->Type == NX_SHAPE_WHEEL) != (ShapeB->Type == NX_SHAPE_WHEEL) )
+		{
+			NpWheelPairFound( this, PairID, ShapeA, ShapeB );
+			return PxFilterFlag::eNOTIFY;
+		}
 		return PxFilterFlag::eDEFAULT;
 	}
 	OutPairFlags = PxPairFlag::eDETECT_DISCRETE_CONTACT;
@@ -153,6 +159,11 @@ PxFilterFlags NpScene::pairFound( PxU32 PairID, PxFilterObjectAttributes Attribu
 		OutPairFlags |= PxPairFlag::eMODIFY_CONTACTS;
 	}
 	return PxFilterFlag::eDEFAULT;
+}
+
+void NpScene::pairLost( PxU32 PairID, PxFilterObjectAttributes Attributes0, PxFilterData FilterData0, PxFilterObjectAttributes Attributes1, PxFilterData FilterData1, bool bObjectRemoved )
+{
+	NpWheelPairLost( this, PairID );
 }
 
 /*-----------------------------------------------------------------------------
@@ -630,9 +641,10 @@ NpScene::NpScene( const NxSceneDesc& InDesc )
 ,	FilterOp0(NX_FILTEROP_AND), FilterOp1(NX_FILTEROP_AND), FilterOp2(NX_FILTEROP_AND), bFilterBool(false)
 ,	MaxTimestep(InDesc.maxTimestep), MaxIter(InDesc.maxIter), TimeStepMethod(InDesc.timeStepMethod)
 ,	TimeAccumulator(0.0f), PendingTime(0.0f), bSimulating(false), LastSubSteps(0), StepDt(InDesc.maxTimestep)
-,	NumActorsMade(0), NumJointsMade(0), NumContactReports(0), NumJointsBroken(0), NumSteps(0), WheelRowsMade(0), bNanFound(false)
+,	NumActorsMade(0), NumJointsMade(0), NumContactReports(0), NumJointsBroken(0), NumSteps(0), WheelRowsMade(0), WheelPairsBegun(0), WheelKindsRanked(0), bNanFound(false)
 {
 	userData = InDesc.userData;
+	memset( WheelKindRank, 0, sizeof(WheelKindRank) );
 	for( int i=0; i<32; i++ )
 	{
 		for( int j=0; j<32; j++ )
