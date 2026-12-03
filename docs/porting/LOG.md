@@ -4084,3 +4084,68 @@ props and gibs part from before (`carbonfire.K0` 825 to 854 units, `deaths.G3` 7
 on a plane in that order: `kick.disc.e0.hard` 433 to 507, `kick.disc.e3` 110 to 114 (the disc's polygons in
 another order than 2.7.3's), `rublaw.hull.base.onplane` 4 to 22; with the friction rows of "Friction rows as PhysX
 2.7's" that last case is equal (15 to 0): a hull's order and those rows go together.
+
+## PhysX 2.7.3's contact solver, read from its core library
+
+The owner allowed reading the retail PhysX 2.7.3 core library (`libPhysXCore.so.1` for Linux) by disassembly; the
+records it builds were read under gdb at its solver's entry and exit in probes (a box, ball, capsule and hull on a
+plane, a mesh, a box and the height field; physcall's `depen` cases one by one). What follows is the behaviour, in
+our words.
+
+The solver walks a stream of records. A pass over all of them is run the island's iteration count less one times,
+then once more marked as the last; the bodies' velocities are then kept for moving them, and a final pass follows
+with the push-out terms cut: a body moves with the velocities of the last pass and keeps those of the final one
+(PhysX 3.4's position iterations, then one velocity iteration).
+
+A pair with anything but a height field gives one record per friction patch:
+- normal rows, one per point: the target is zero, or minus the restitution times the approach speed when that is
+  faster than the bounce threshold at the step's start (then without push-out); the push-out is 0.8 of the depth
+  beyond the two skins over the step; the impulse accumulates and stays at or above zero; in the final pass only the
+  positive part of the push-out stays (a gap still lets the pair approach);
+- then two friction rows for each of the patch's anchors, solved only in the last pass and the final pass, right
+  after the record's normal rows. Their bound is the sum of the record's normal impulses at that moment; where that
+  sum is exactly zero the rows are not touched in that pass. Each row on its own: within the static friction times
+  the sum it keeps its impulse, else it is set to the dynamic friction times the sum, with its sign, and marks the
+  patch as slipped. A row takes the whole response (one over its effective mass, not PhysX 3.4's 0.8). Its target is
+  the drift of the anchor's two points along it over the step, dropped in the final pass;
+- the directions come from the patch's normal: (0, -nz, ny) when the normal's z is above 1/sqrt 2 in size, else
+  (-ny, nx, 0), normalised, then the normal crossed with it (PhysX 3.4 asks the same of x instead of z);
+- the points come in chunks of up to four of one normal; consecutive chunks of a normal join a patch, found among
+  the pair's patches by its normal (dot at least 0.999); a patch lists its chunks last first, which is the order of
+  its normal rows;
+- anchors: a patch keeps up to two points, each held on both bodies. A new patch, or one that slipped in the step
+  before, takes them from its points: the first two in the order they came, then each further point replaces the
+  second when it is further from the first than the pair is apart, else the first when it is further from the
+  second. A patch with one anchor takes new ones only when its first chunk had more than one point and two were
+  found; one with two keeps them. A patch is kept into the next step while its normal on the two bodies agrees
+  (dot above 0.999) and each anchor's two points are closer along the normal than the two skins;
+- in a pair with a static body, the static one is the record's first body.
+
+A pair with a height field gives one record per point instead: a frame whose first axis is the normal (the
+shortest turn from x), the normal impulse solved and then, in the same pass and from the velocities before it, both
+friction directions at once with their own effective masses (the whole response); the friction is kept as a
+vector bounded by the point's own normal impulse as a disc (past the static bound it is scaled to the dynamic
+one), in every pass. A point keeps its anchor on both bodies from one step to the next when the pair has as many
+points as before and each finds a kept one close on both bodies with the same normal; the anchor's drift is the
+target of its friction rows, dropped in the final pass.
+
+What PhysX 3.4's rows in the layer do otherwise, measured with each part behind a switch (physcall against the
+Windows library, 755 of 2,388 cases differing on `cdfd17e1`):
+- the directions, the whole response, the anchors and their keeping, the slip marked from both passes, the rows
+  left alone at a zero sum, and the chunks of four (not the height field's pairs): 656 differ; 102 cases equal now,
+  152 nearer, 31 further. With the box law of "A box and a hull on a height field" as well: 652.
+- The layer never kept a patch's anchors from one step to the next on a plane or a height field: reordering a pair's
+  contacts (`NpOrderContacts`) set their target speeds, and PhysX 3.4 drops the patches of a pair with target speeds
+  (`PxContactPatch::eHAS_TARGET_VELOCITY`, the strong friction off). Left alone where they are zero: 624 differ with
+  the box law; 132 equal, 171 nearer, 22 further. Equal now among others: `rublaw` all but two, `rub` all but
+  `rub.balls` and the pushed or held faces, `strike.free.*`, `strike.ground.headon` and `.slow`,
+  `stack.terrain.dropped` and `.fifty`, the depen capsules of 0.2 and 0.4, the depen boxes of 0.06 and 0.1 on the
+  plane and of every depth on a box, `sleep.in.mesh.hull.awake`; B2's struck corner (`probes/kick-strike` 0.7 0.3:
+  v_y 0.6650) from the whole response alone. Nearer: the depen box of 0.2 on the plane (518 to 2 at 8 iterations),
+  of 0.4 (608 to 302), on the field (0.06: 181 to 17, 0.1: 365 to 86).
+- Further: `rub.balls` 9 to 12 (2.7.3 solves the three balls' pairs in the reverse of the shapes' order),
+  `rublaw.hull.base.onplane` 4 to 15 (a hull's points on a plane are in PhysX 3.4's order, not its cooker's; 3.4's
+  own order is worse, 25), `depen.box.0.2.field` 127 to 258 (the height field's own law above, not in the layer),
+  `kick.*` (a box or disc kicked against a wall from the ground: 124 to 169, the disc's hard kick 433 to 569),
+  `strike.ground.rough` and `.bouncy` 6 to 9, `skid.*` by one to eleven.
+None is in the layer: no part, nor the whole, moves nothing away.
