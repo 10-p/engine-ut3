@@ -4219,3 +4219,19 @@ library: 434 differing cases to 428; equal: `perch.high.front.load`, `.axis.fron
 the front wheels' rays end 0.07 above the ground below it, and the library still goes over the rear wheels first,
 as if the front wheels met the ground's kind too; how far below a ray's end the library counts a wheel's pair with a
 plane is not read yet.
+
+## Tiny numbers: the step without flush-to-zero
+
+From "A body's step" on, two physcall lines printed otherwise natively than on the page: `upright.pair.hard` and
+`.soft`, step 3, the first body's turning speed about z, -0.00000 on the page and 0.00000 natively. Printed in full
+at every step of the integrator, both builds agree to the last bit until that body's first turn, whose speed about z
+comes out of the solver as 0x1.871e76p-117 natively and 0x1.871e6ap-117 on the page: a body that has turned by a
+hair keeps quaternion parts near 1e-37 now that the turn is no longer normalised, and the solver's products of them
+fall below the smallest normal float. PhysX 3.4 runs its step and its scene queries with the SSE unit flushing such
+numbers to zero (flush-to-zero and denormals-are-zero, `SIMDGuard`) on x86 only; WebAssembly has no such mode and
+keeps them, as 2.7.3's x87 code does.
+
+The guard now leaves both off on every system (`PsUnixFPU`, `PsWindowsFPU`; cooking's guard on Windows too, which
+asked for denormals-are-zero). Every one of physcall's 2,388 cases prints the same natively and on the page, the
+two upright lines as the page printed them; against the Windows library nothing else moves (428 cases differ, as
+before). Natively the whole of physcall takes 10.70 s without the flush and 10.69 s with it.

@@ -44,15 +44,17 @@ physx::shdfnd::FPUGuard::FPUGuard()
 	_controlfp_s(mControlWords, 0, 0);
 
 	// set both x87 and sse units to default + DAZ
+	// engine-ut3: without DAZ, as on the other systems
 	unsigned int cw;
-	_controlfp_s(&cw, _CW_DEFAULT | _DN_FLUSH, _MCW_ALL);
+	_controlfp_s(&cw, _CW_DEFAULT, _MCW_ALL);
 #else
 	// query current control word state
 	__control87_2(0, 0, mControlWords, mControlWords + 1);
 
 	// set both x87 and sse units to default + DAZ
+	// engine-ut3: without DAZ, as on the other systems
 	unsigned int x87, sse;
-	__control87_2(_CW_DEFAULT | _DN_FLUSH, _MCW_ALL, &x87, &sse);
+	__control87_2(_CW_DEFAULT, _MCW_ALL, &x87, &sse);
 #endif
 }
 
