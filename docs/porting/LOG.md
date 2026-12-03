@@ -5381,3 +5381,27 @@ from the normals the cloth writes), each part in the layer as its own commit.
   before the first edges and gave it no speed; now as 2.7.3. The probe's flag, frames 2 and 4: mean 6.9e-4 to
   1.4e-4 and 8.2e-4 to 1.9e-4; physcall's cloth cases as they were; the game's flags: blue 31.4 to 31.7, further by
   0.3 (still parting at frame 2: the pole that the next law leaves out of a substep), red 19.9 to 19.8.
+- The shapes a cloth may touch: before each step it gathers them (0x1246aa, from 0x146f38 for every cloth) by the
+  scene's bounds query with the union of its particles' bounds where they are and of where the last step left them
+  bound to go (each place moved by its speed for a step, written at the step's end); a shape is gathered when its
+  bounds come within 0.05 of that union, whatever the cloth's thickness and the skin widths (`probes/cloth-gap.cpp`
+  under gdb: a still triangle beside a box is gathered at 0.05 and not at 0.0501 for thicknesses 0 to 0.2 and skin
+  widths 0.001 to 0.05), and every pass of the step uses that list. Of the gathered shapes, one tests a particle when
+  its move, grown by half the thickness and 0.01, meets the shape's bounds (0x13d892). A box then, in its frame and
+  grown by half the thickness (0x13d180): a particle that was strictly inside gets the face nearest to where it was;
+  otherwise one that was within 0.01 of the box gets the plane through the box's point nearest to where it was,
+  facing it (none when it was on the box), the nearest box first (0x1394f6); and a move that enters the box (the
+  latest entry of its three slabs no later than the earliest exit, from 0 to before 1) gets the face it enters by,
+  which wins over a near box, the earliest entry of all boxes first (0x1393c4). Every plane lies 0.0001 further out.
+  `probes/cloth-face.cpp` on 2.7.3: a particle 0.005 beyond a box's edge in both axes, moved past the corner without
+  entering, is put onto the corner's 45-degree plane (1.025071, 0.575071), so at 0.0099 from the corner, not at
+  0.0101. On the flag a particle left on the pole's face (0.0501 past its bounds) and moving out takes the pole out of
+  the next substep's gather, where 2.7.3 lets the edges draw it 0.012 inside the pole. The layer now gathers, tests
+  and takes the planes so (`NpCloth::Collide`, `Ahead`). The probe's flag over 8 frames: mean 1.7e-3 to 7.4e-5,
+  worst 2.0e-2 to 6.6e-4; physcall `cloth.dropped` 23 to 11 times what is allowed, `.bending` 28 to 19; the game's
+  flags first further apart than 0.001 at frames 9 and 13 (2 before), the blue flag 31.7 to 22.5 units (within 25).
+  The red one 19.8 to 28.1: in frame 17 its particle 24 ends 0.0098 from the pole's grown face on the layer, 0.0111 on
+  2.7.3, across the 0.01 a near box reaches, and in frame 18 the layer holds it on the face where 2.7.3's passes the
+  corner. Without the wind the probe's flag stays within 4e-5 of 2.7.3 over 8 frames; with it, the normals the wind
+  is taken along (area-weighted on both: rebuilt from 2.7.3's places they agree to 3.5e-5) amplify the cloth's last
+  digits, which 2.7.3 computes in the x87's extended precision and the layer in floats (still missing).

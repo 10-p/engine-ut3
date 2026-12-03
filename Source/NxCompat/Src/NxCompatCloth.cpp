@@ -60,6 +60,10 @@ public:
 	/** each particle's contact with a box for the step: the face's plane (normal, distance), a zero normal for none */
 	std::vector<PxVec3>	FaceNormal;
 	std::vector<PxReal>	FaceDistance;
+	/** the shapes the cloth may touch in the step, gathered in its first pass */
+	std::vector< std::pair<PxShape*, PxRigidActor*> > Gathered;
+	/** where the particles were bound to go at the end of the last step (each place moved by its speed for a step) */
+	PxBounds3			Ahead;
 	PxReal			WakeCounter;
 	PxReal			LastDt;
 	/** whether it moved in the step just made, and whether its mesh data was written yet */
@@ -496,6 +500,11 @@ NxCloth* NxScene::createCloth( const NxClothDesc& InDesc )
 		Cloth->Weights[i] = Mass[i] > 0.0f ? 1.0f / Mass[i] : 0.0f;
 		Cloth->X[i] = Pose.transform( Mesh->Points[i] );
 	}
+	Cloth->Ahead = PxBounds3::empty();
+	for( PxU32 i=0; i<NumParticles; i++ )
+	{
+		Cloth->Ahead.include( Cloth->X[i] );
+	}
 	Cloth->WakeCounter = PxMax( InDesc.wakeUpCounter, 0.0f );
 	Mesh->Uses++;
 	S->Cloths.push_back( Cloth );
@@ -688,72 +697,102 @@ void NpCloth::Step( NxReal Dt )
 	{
 		WakeCounter = 0.4f;
 	}
+	Ahead = PxBounds3::empty();
+	for( PxU32 i=0; i<Num; i++ )
+	{
+		Ahead.include( X[i] + V[i] * Dt );
+	}
 }
 
 /**
- * Every free particle put out of the shapes it is in, half the thickness and 0.0001 off their faces. A box gives a
- * particle one face for the step, found in the first pass from its move (from where it was to where it went): the face
- * nearest to where it was when that was inside the box, else the last face its move crossed into the box. The first
- * pass, before the first iteration's edges, puts nothing out; in every pass after it the particle is put back onto
- * its face's plane when it is behind it, a particle that got no face is left alone wherever the edges take it, and
- * the other shapes push out what is in them.
+ * Every free particle put out of the shapes it is in, half the thickness and 0.0001 off their faces, as PhysX 2.7 does
+ * it. The shapes are gathered in the first pass of the step: those whose bounds come within 0.05 of the bounds of the
+ * particles where they are and of where the last step left them bound to go (each place moved by its speed for a
+ * step). A box tests a particle whose move (from where it was to where it went), grown by half the thickness and
+ * 0.01, meets the box's bounds, and gives it at most one plane for the step, found in the first pass, the box grown by
+ * half the thickness: a particle that was strictly inside gets the face nearest to where it was; one whose move enters
+ * the box gets the face it enters by, the earliest entry of all boxes; one that does not enter but was within 0.01 of
+ * the box gets the plane through the box's point nearest to where it was, facing it (none at all when it was on the
+ * box), the nearest such box; an entry wins over a near box and being inside over both. The first pass, before the
+ * first iteration's edges, puts nothing out; in every pass after it the particle is put back onto its plane when it is
+ * behind it, and the other shapes push out what is in them.
  */
 void NpCloth::Collide( std::vector<PxVec3>& P, const std::vector<PxReal>& W, bool bFirst )
 {
 	const PxReal Radius = PxMax( Desc.thickness, 0.0f ) * 0.5f + 1.0e-4f;
+	// (how near a box a particle that does not enter it is given the box's plane)
+	const PxReal Near = 0.01f;
 	if( bFirst )
 	{
 		std::fill( FaceNormal.begin(), FaceNormal.end(), PxVec3(0.0f) );
 	}
+	// (each particle's contact with the boxes so far, as PhysX 2.7 orders them: -1 none, from -1 to 0 near a box
+	// by how near, from 0 to 1 entering a box by when, 1 inside one)
 	std::vector<PxReal> FaceAt;
-	PxBounds3 Bounds = PxBounds3::empty();
-	for( size_t i=0; i<P.size(); i++ )
+	if( bFirst )
 	{
-		Bounds.include( P[i] );
-		if( bFirst )
+		// (the shapes of the step: those whose bounds come within 0.05 of the bounds of the particles where they are
+		// and where the last step left them bound to go, whatever the cloth's thickness; gathered once, for every pass)
+		struct FGather : public PxQueryFilterCallback
+		{
+			std::vector< std::pair<PxShape*, PxRigidActor*> >* Out;
+			virtual PxQueryHitType::Enum preFilter( const PxFilterData&, const PxShape* Shape, const PxRigidActor* Actor, PxHitFlags& )
+			{
+				Out->push_back( std::make_pair( (PxShape*)Shape, (PxRigidActor*)Actor ) );
+				return PxQueryHitType::eNONE;
+			}
+			virtual PxQueryHitType::Enum postFilter( const PxFilterData&, const PxQueryHit& )
+			{
+				return PxQueryHitType::eNONE;
+			}
+		};
+		const PxReal Gather = 0.05f;
+		PxBounds3 Bounds = Ahead;
+		for( size_t i=0; i<X.size(); i++ )
 		{
 			Bounds.include( X[i] );
 		}
-	}
-	Bounds.fattenFast( Radius );
-	PxOverlapHit Hits[64];
-	PxOverlapBuffer Buffer( Hits, 64 );
-	PxQueryFilterData Filter( PxQueryFlag::eSTATIC | PxQueryFlag::eDYNAMIC | PxQueryFlag::eNO_BLOCK );
-	if( Scene->Px->overlap( PxBoxGeometry( Bounds.getExtents() ), PxTransform( Bounds.getCenter() ), Buffer, Filter ) )
-	{
-		for( PxU32 h=0; h<Buffer.getNbAnyHits(); h++ )
+		const PxBounds3 Reach( Bounds.minimum - PxVec3( Gather ), Bounds.maximum + PxVec3( Gather ) );
+		std::vector< std::pair<PxShape*, PxRigidActor*> > Found;
+		FGather Callback;
+		Callback.Out = &Found;
+		PxOverlapBuffer Buffer;
+		Scene->Px->overlap( PxBoxGeometry( Reach.getExtents() ), PxTransform( Reach.getCenter() ), Buffer,
+			PxQueryFilterData( PxQueryFlag::eSTATIC | PxQueryFlag::eDYNAMIC | PxQueryFlag::ePREFILTER ), &Callback );
+		Gathered.clear();
+		for( size_t n=0; n<Found.size(); n++ )
 		{
-			const PxOverlapHit& Hit = Buffer.getAnyHit( h );
-			const NpShape* Shape = (const NpShape*)Hit.shape->userData;
+			const NpShape* Shape = (const NpShape*)Found[n].first->userData;
 			if( !Shape || Shape->Type == NX_SHAPE_WHEEL || !Shape->Actor || !Shape->Actor->Px || (Shape->Flags & NX_SF_DISABLE_COLLISION)
 				|| (Shape->Actor->ActorFlags & NX_AF_DISABLE_COLLISION) || !Scene->MasksCollide( Desc.groupsMask, Shape->Mask ) )
 			{
 				continue;
 			}
-			const PxTransform Pose = PxShapeExt::getGlobalPose( *Hit.shape, *Hit.actor );
-			const PxGeometryHolder Geometry = Hit.shape->getGeometry();
+			if( Reach.intersects( PxShapeExt::getWorldBounds( *Found[n].first, *Found[n].second, 1.0f ) ) )
+			{
+				Gathered.push_back( Found[n] );
+			}
+		}
+	}
+	{
+		for( size_t h=0; h<Gathered.size(); h++ )
+		{
+			PxShape* const HitShape = Gathered[h].first;
+			PxRigidActor* const HitActor = Gathered[h].second;
+			const PxTransform Pose = PxShapeExt::getGlobalPose( *HitShape, *HitActor );
+			const PxGeometryHolder Geometry = HitShape->getGeometry();
 			if( Geometry.getType() == PxGeometryType::eBOX )
 			{
 				if( !bFirst )
 				{
 					continue;
 				}
-				// (the box grown by the radius as six planes: a point is inside only strictly behind all six)
-				const PxVec3 Half = Geometry.box().halfExtents + PxVec3( Radius );
-				PxVec3 N[6];
-				PxReal D[6];
-				for( PxU32 k=0; k<3; k++ )
-				{
-					PxVec3 Axis( 0.0f );
-					Axis[k] = 1.0f;
-					N[2*k] = Pose.q.rotate( Axis );
-					N[2*k+1] = -N[2*k];
-					D[2*k] = N[2*k].dot( Pose.p ) + Half[k];
-					D[2*k+1] = N[2*k+1].dot( Pose.p ) + Half[k];
-				}
+				// (in the box's frame, the box grown by half the thickness; a plane is put 0.0001 further out)
+				const PxVec3 Ext = Geometry.box().halfExtents + PxVec3( Radius - 1.0e-4f );
+				const PxBounds3 BoxBounds = PxShapeExt::getWorldBounds( *HitShape, *HitActor, 1.0f );
 				if( FaceAt.empty() )
 				{
-					FaceAt.assign( P.size(), PX_MAX_F32 );
+					FaceAt.assign( P.size(), -1.0f );
 				}
 				for( size_t i=0; i<P.size(); i++ )
 				{
@@ -761,64 +800,90 @@ void NpCloth::Collide( std::vector<PxVec3>& P, const std::vector<PxReal>& W, boo
 					{
 						continue;
 					}
-					PxReal Start[6], End[6];
-					bool bInside = true;
-					for( PxU32 j=0; j<6; j++ )
+					// (a particle whose move, grown by half the thickness and the margin, misses the box's bounds is not tested)
+					const PxBounds3 Move( X[i].minimum( P[i] ) - PxVec3( Radius - 1.0e-4f + Near ), X[i].maximum( P[i] ) + PxVec3( Radius - 1.0e-4f + Near ) );
+					if( !Move.intersects( BoxBounds ) )
 					{
-						Start[j] = N[j].dot( X[i] ) - D[j];
-						End[j] = N[j].dot( P[i] ) - D[j];
-						bInside = bInside && Start[j] < 0.0f;
+						continue;
 					}
-					int Face = -1;
-					PxReal At = 0.0f;
-					if( bInside )
+					const PxVec3 S = Pose.transformInv( X[i] ), E = Pose.transformInv( P[i] );
+					PxReal& T = FaceAt[i];
+					PxVec3 Normal( 0.0f ), At( 0.0f );
+					bool bTaken = false;
+					if( PxAbs( S.x ) < Ext.x && PxAbs( S.y ) < Ext.y && PxAbs( S.z ) < Ext.z )
 					{
-						Face = 0;
-						for( PxU32 j=1; j<6; j++ )
+						// (inside: the face nearest to where it was)
+						PxU32 Axis = 0;
+						PxReal Depth = Ext.x - PxAbs( S.x );
+						for( PxU32 k=1; k<3; k++ )
 						{
-							if( Start[j] > Start[Face] )
+							if( Ext[k] - PxAbs( S[k] ) < Depth )
 							{
-								Face = (int)j;
+								Axis = k;
+								Depth = Ext[k] - PxAbs( S[k] );
 							}
 						}
+						if( T < 1.0f )
+						{
+							Normal[Axis] = S[Axis] < 0.0f ? -1.0f : 1.0f;
+							At = S;
+							At[Axis] = Normal[Axis] * Ext[Axis];
+							T = 1.0f;
+							bTaken = true;
+						}
 					}
-					else
+					else if( T < 1.0f )
 					{
-						PxReal Leave = 1.0f;
+						// (near: within 0.01 of the box, the nearer box first)
+						const PxVec3 Closest( PxClamp( S.x, -Ext.x, Ext.x ), PxClamp( S.y, -Ext.y, Ext.y ), PxClamp( S.z, -Ext.z, Ext.z ) );
+						const PxVec3 Off = S - Closest;
+						const PxReal Off2 = Off.magnitudeSquared();
+						if( Off2 < 1.0e-4f && T < 0.0f )
+						{
+							const PxReal Dist = PxSqrt( Off2 );
+							const PxReal Was = Dist / -Near;
+							if( Dist <= Near && T < Was )
+							{
+								T = Was < 0.0f ? Was : -1.0e-4f;
+								Normal = Dist != 0.0f ? Off * (1.0f / Dist) : PxVec3(0.0f);
+								At = Closest;
+								bTaken = true;
+							}
+						}
+						// (entering: the slabs of the three axes, the entry the latest of them, the exit the earliest)
+						const PxVec3 Move = E - S;
+						PxReal Enter = -PX_MAX_F32, Leave = PX_MAX_F32;
+						PxVec3 EnterNormal( 0.0f );
 						bool bMiss = false;
-						for( PxU32 j=0; j<6 && !bMiss; j++ )
+						for( PxU32 k=0; k<3 && !bMiss; k++ )
 						{
-							if( Start[j] >= 0.0f )
+							if( Move[k] == 0.0f )
 							{
-								if( End[j] >= 0.0f )
-								{
-									bMiss = true;
-								}
-								else
-								{
-									const PxReal T = Start[j] / (Start[j] - End[j]);
-									if( Face < 0 || T > At )
-									{
-										Face = (int)j;
-										At = T;
-									}
-								}
+								bMiss = S[k] < -Ext[k] || S[k] > Ext[k];
+								continue;
 							}
-							else if( End[j] > 0.0f )
+							const PxReal Side = Move[k] > 0.0f ? -1.0f : 1.0f;
+							const PxReal In = (Side * Ext[k] - S[k]) / Move[k], Out = (-Side * Ext[k] - S[k]) / Move[k];
+							if( In > Enter )
 							{
-								Leave = PxMin( Leave, Start[j] / (Start[j] - End[j]) );
+								Enter = In;
+								EnterNormal = PxVec3( 0.0f );
+								EnterNormal[k] = Side;
 							}
+							Leave = PxMin( Leave, Out );
 						}
-						if( bMiss || At > Leave )
+						if( !bMiss && Enter <= Leave && Enter < 1.0f && Leave >= 0.0f && Enter >= 0.0f && (T < 0.0f || Enter < T) )
 						{
-							Face = -1;
+							T = Enter;
+							Normal = EnterNormal;
+							At = S * (1.0f - Enter) + E * Enter;
+							bTaken = true;
 						}
 					}
-					if( Face >= 0 && At < FaceAt[i] )
+					if( bTaken )
 					{
-						FaceAt[i] = At;
-						FaceNormal[i] = N[Face];
-						FaceDistance[i] = D[Face];
+						FaceNormal[i] = Pose.rotate( Normal );
+						FaceDistance[i] = FaceNormal[i].dot( Pose.transform( At + Normal * 1.0e-4f ) );
 					}
 				}
 				continue;
