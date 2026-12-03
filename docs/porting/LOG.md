@@ -6772,3 +6772,23 @@ pairs 2.7.3 does not call it for (a box on the field 8,910, on a mesh 692, on a 
 frames 1 to 372) and on `leviathan-viper` 2,958 times; it kept every point and changed none. The layer now calls it
 only for the pairs that ask (`NpScene::onContactModify`). physcall prints the same lines (no case sets a callback
 without asking); the courses, the ragdoll and the world are as they were.
+
+## The SDK's parameters before they are set
+
+`probes/sdk-parameters` (every `NxParameter` a new SDK answers before anything is set, then after a scene is made,
+and the scene's default material): 2.7.3 answers 0.8 for `NX_PENALTY_FORCE`, 1 for `NX_DYN_FRICT_SCALING`,
+`NX_STA_FRICT_SCALING`, `NX_ADAPTIVE_FORCE`, `NX_COLL_VETO_JOINTED` and `NX_TRIGGER_TRIGGER_CALLBACK`, 0.01 for
+`NX_CCD_EPSILON`, 0.001 for `NX_BBOX_NOISE_LEVEL`, 5 for `NX_IMPLICIT_SWEEP_CACHE_SIZE`, 0.005 for
+`NX_DEFAULT_SLEEP_ENERGY`, 924 and 4096 for the two fluid constants, where the layer answered 0; the skin width, the
+bounce threshold, the largest spin, the sleep speeds and the other 60 (the visualisation scales among them) agree,
+and the default material is 0, 0, 0 on both. The layer now answers 2.7.3's value for each of the 73 it names (the
+other 24 of 2.7.3's 97 are not in its header); its step reads only the skin width, the bounce threshold, the largest
+spin and the sleep speeds, so nothing it does changes.
+
+The engine reads parameters in two places: the `NXVIS` console command (it turns a visualisation scale on when it
+reads 0, off otherwise; those are 0 on both) and the fluids' packet count (compiled out: `NX_DISABLE_FLUIDS`). It
+sets the skin width, the asynchronous mesh creation and the adaptive force (0); CCD only with `ENABLE_CCD`, which is
+not defined. No reader changed the game on the layer. What did change is the game's state dumped for the probes: they
+read the friction scalings as 0 and passed them to 2.7.3, which then rubbed without friction; with 1 the Hellbender's
+landing rebuilt on the 2.7.3 library follows the reference build to frame 102 (next sections). physcall prints the
+same lines.

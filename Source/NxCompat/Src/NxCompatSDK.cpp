@@ -141,11 +141,25 @@ NxPhysicsSDK* NxCreatePhysicsSDK( NxU32 SdkVersion, NxUserAllocator* Allocator, 
 	{
 		GNp.Params[i] = 0.0f;
 	}
+	// (what a new PhysX 2.7.3 SDK answers for each parameter before it is set: probes/sdk-parameters; the layer's
+	// step reads only the skin width, the bounce threshold, the largest spin and the sleep speeds)
+	GNp.Params[NX_PENALTY_FORCE] = 0.8f;
 	GNp.Params[NX_SKIN_WIDTH] = 0.025f;
-	GNp.Params[NX_BOUNCE_THRESHOLD] = -2.0f;
-	GNp.Params[NX_MAX_ANGULAR_VELOCITY] = 7.0f;
 	GNp.Params[NX_DEFAULT_SLEEP_LIN_VEL_SQUARED] = 0.15f * 0.15f;
 	GNp.Params[NX_DEFAULT_SLEEP_ANG_VEL_SQUARED] = 0.14f * 0.14f;
+	GNp.Params[NX_BOUNCE_THRESHOLD] = -2.0f;
+	GNp.Params[NX_DYN_FRICT_SCALING] = 1.0f;
+	GNp.Params[NX_STA_FRICT_SCALING] = 1.0f;
+	GNp.Params[NX_MAX_ANGULAR_VELOCITY] = 7.0f;
+	GNp.Params[NX_ADAPTIVE_FORCE] = 1.0f;
+	GNp.Params[NX_COLL_VETO_JOINTED] = 1.0f;
+	GNp.Params[NX_TRIGGER_TRIGGER_CALLBACK] = 1.0f;
+	GNp.Params[NX_CCD_EPSILON] = 0.01f;
+	GNp.Params[NX_BBOX_NOISE_LEVEL] = 0.001f;
+	GNp.Params[NX_IMPLICIT_SWEEP_CACHE_SIZE] = 5.0f;
+	GNp.Params[NX_DEFAULT_SLEEP_ENERGY] = 0.005f;
+	GNp.Params[NX_CONSTANT_FLUID_MAX_PACKETS] = 924.0f;
+	GNp.Params[NX_CONSTANT_FLUID_MAX_PARTICLES_PER_STEP] = 4096.0f;
 	GNp.CookingParams.targetPlatform = PLATFORM_PC;
 	GNp.CookingParams.skinWidth = 0.025f;
 	GNp.CookingParams.hintCollisionSpeed = false;

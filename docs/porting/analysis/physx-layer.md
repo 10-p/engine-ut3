@@ -30,6 +30,8 @@ by call, next section):
 - Interactions are counted per pair of actors (joints by 2.7's rule), which sets each body's sleep threshold.
 - The contact modification callback is called for a pair whose actor, actor pair or actor groups ask for it
   (`NX_AF_CONTACT_MODIFICATION`, `NX_NOTIFY_CONTACT_MODIFICATION`), for no other (`probes/modify-flags`).
+- `getParameter` answers 2.7.3's value for a parameter never set (`probes/sdk-parameters`); the step reads only the
+  skin width, the bounce threshold, the largest spin and the sleep speeds.
 - A pair of actors that stops touching (no contact at or inside touching, where it had one the step before) gives its
   bodies 0.4 s to sleep again, waking a sleeping one.
 - An island's pairs are solved newest first (pairs made in the same step: the shape made last first), those of one
