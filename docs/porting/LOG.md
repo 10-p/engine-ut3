@@ -4503,3 +4503,38 @@ them; first differences unchanged).
 The courses it moves, each after a first parting it leaves in place (frame, units): nearer the older Manta 112.5 to
 103.6 (71), the Scorpion 22.4 to 20.4 (103, 0.11), the Hellbender 88.9 to 88.8 (103), the older Nightshade 376.8 to
 376.7 (66); further the Leviathan's short course 32.1 to 32.2 (100) and WAR-Torlan's Hellbender 71.2 to 71.5 (103).
+
+
+## A step's wheel pairs, the shape they meet first
+
+`stand.front.slab` (a car with its front wheels on a slab, its rear wheels on the ground plane; the slab, a static
+actor, made before the plane) parted from the 2.7.3 library in its first step: the loads after it 1542.03, 1552.13,
+1697.29, 1708.61 against the layer's 1560.91, 1570.62, 1680.17, 1691.85, the same four numbers in the other order. The
+library's rows in that step, read where its solver starts (0x1d282c): the rear springs come first in the solve, so the
+library made them last, and went over the front wheels (on the slab, made first) before the rear ones. With four
+slabs, one under each wheel, made front left, front right, rear left, rear right, it goes over the wheels in that
+order, and with one slab for both front wheels or the slab a shape of the plane's actor (made after the plane) as the
+layer did. So pairs found in one step are ordered by the shape a wheel meets, in the order shapes were made, before
+the wheels' own order (the layer had the wheel first: "A wheel's pairs begin before its pass"), and within the kind of
+shape its ray meets first a wheel goes by its first pair of that kind, the wheels' made order deciding only between
+pairs with one shape.
+
+The layer orders them so (`FWheelPairKey`, `NpWheelShape::MeetKey`). It was taken once and reverted for the courses it
+moved; on the laws since, the courses it moves part where they parted before. physcall against the Windows library:
+422 differing cases to 417; equal: `stand.front.slab.loads`, `.i4.loads`, `stand.front.two.loads`,
+`stand.four.slabs.loads`, `.i4.loads` (their loads equal to the printed digit); nearer: `pair.car.car.aside` 57 to 53
+times what is allowed, `pair.car.debris` 292 to 291. Nothing further.
+
+The courses: the Leviathan's short course 32.2 to 3.2, past its 25 no more, and the Scorpion 20.4 to 19.3. Further,
+each traced: the Paladin's short course 1.9 to 22.1 (within its 25): it stands braked from its landing at frame 102 to
+the gas at 194, creeping a few thousandths of a unit a second either way, and the creep's sign at the gas picks the
+game's branch: the reference -0.00165, the layer +0.00167 (-0.00201 before), after which the layer's Paladin starts at
+2.2 a second where the reference's starts at 6.2 (its first parting stays at frame 102). The Leviathan made into a
+factory's Viper 25.2 to 32.3, past its record of 26.2: from its first parting at frame 29, 8.8 units at once (the
+factory's push, B4), unchanged; the older Manta 103.6 to 283.1 (within its record of 322.8), from its first parting at
+frame 71, unchanged; the Hellbender 88.8 to 89.5 (the hull strike at 103).
+With the load's law before it, the whole set of courses moves further (the two laws' runs alone left these out):
+nearer WAR-Torlan's Scorpion 28.0 to 27.5 and the debris' tank 116.7 to 116.5; further the Stealthbender 21.6 to
+22.3 (the hull strike at 103), the Goliath 0.2 to 0.3 (frame 102), WAR-Torlan's Leviathan 1.2 to 1.4 (equal to the
+millionth up to frame 112, then 0.0100 against 0.0094 units at frame 114: the first frame past a hundredth moves from
+115 to 114 on that drift).

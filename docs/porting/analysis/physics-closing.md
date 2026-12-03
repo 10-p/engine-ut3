@@ -423,6 +423,10 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
 - A wheel's load is rounded as the 2.7.3 library rounds it (the spring's impulse times 1 / h, then the stop's added;
   `docs/porting/LOG.md`, "A wheel's load rounded"): physcall 420 differing cases to 422 (`rock.twisted.tire` 53 to 41;
   three rock tire lines and two floor cases further, at the precision floor).
+- A step's wheel pairs go by the shape met, in the order shapes were made, before the wheel (`docs/porting/LOG.md`,
+  "A step's wheel pairs, the shape they meet first", read in the 2.7.3 library's rows): physcall 422 differing cases to
+  417, the five `stand.*slab*` lines equal; the Leviathan's short course 32.2 to 3.2 (passes); the Leviathan made into
+  a Viper 25.2 to 32.3, past its record of 26.2, after its first parting at frame 29 left in place.
 - Measured, not changed (`docs/porting/LOG.md`, "PhysX 2.7.3's arithmetic: float, double and extended"): the 2.7.3
   library computes in the x87's precision and stores floats; at double precision it prints what it prints at extended,
   at float precision 150 physcall cases leave the reference (all 88 ragdoll lines, `heavy.small.*`,

@@ -305,15 +305,15 @@ bool FWheelPairKey::operator<( const FWheelPairKey& B ) const
 	{
 		return bDynamic < B.bDynamic;
 	}
-	if( WheelSerial != B.WheelSerial )
+	if( OtherSerial != B.OtherSerial )
 	{
-		return WheelSerial < B.WheelSerial;
+		return OtherSerial < B.OtherSerial;
 	}
-	if( WheelIndex != B.WheelIndex )
+	if( OtherIndex != B.OtherIndex )
 	{
-		return WheelIndex < B.WheelIndex;
+		return OtherIndex < B.OtherIndex;
 	}
-	return OtherSerial != B.OtherSerial ? OtherSerial < B.OtherSerial : OtherIndex < B.OtherIndex;
+	return WheelSerial != B.WheelSerial ? WheelSerial < B.WheelSerial : WheelIndex < B.WheelIndex;
 }
 
 const FWheelPairKey* NpWheelShape::PairKey( NpShape* Shape ) const
@@ -480,6 +480,10 @@ PxU32 NpWheelShape::TakeContacts( const PxRaycastHit* Touches, PxU32 NumTouches,
 	}
 	std::sort( Takes, Takes + NumTakes, [Scene]( const FTake& A, const FTake& B ) { return A.Kind != B.Kind ? Scene->WheelKindBefore( A.Kind, B.Kind ) : *A.Key < *B.Key; } );
 	MeetKind = NumTakes ? Takes[0].Kind : 0;
+	if( NumTakes )
+	{
+		MeetKey = *Takes[0].Key;
+	}
 	PxReal Best = PX_MAX_F32;
 	PxU32 Taken = Takes[0].Index;
 	bTirePlaceNew = false;
@@ -1109,8 +1113,9 @@ void NpWheelRowsBuild( NpScene* Scene, NxReal Dt )
 	// stands anew puts every wheel's spring and stop before the tires again, each wheel's stop before its spring, the
 	// wheel made last first (physcall steep, perch).
 	// (the wheels whose ray meets something kind by kind of the shapes it meets, a wheel with the first kind it meets
-	// in the kinds' order of TakeContacts, and within a kind in the order the wheels were made: PhysX 2.7 goes over its
-	// wheels' pairs so; physcall perch, steep)
+	// in the kinds' order of TakeContacts, and within a kind by its first pair of that kind: the pair's step, the shape
+	// met in the order shapes were made, then the wheels' made order. PhysX 2.7 goes over its wheels' pairs so;
+	// physcall perch, steep, stand)
 	std::vector<NpWheelShape*> Meeting;
 	for( size_t i=0; i<Wheels.size(); i++ )
 	{
@@ -1119,7 +1124,8 @@ void NpWheelRowsBuild( NpScene* Scene, NxReal Dt )
 			Meeting.push_back( Wheels[i] );
 		}
 	}
-	std::stable_sort( Meeting.begin(), Meeting.end(), [Scene]( const NpWheelShape* A, const NpWheelShape* B ) { return A->MeetKind != B->MeetKind && Scene->WheelKindBefore( A->MeetKind, B->MeetKind ); } );
+	std::stable_sort( Meeting.begin(), Meeting.end(), [Scene]( const NpWheelShape* A, const NpWheelShape* B )
+		{ return A->MeetKind != B->MeetKind ? Scene->WheelKindBefore( A->MeetKind, B->MeetKind ) : A->MeetKey < B->MeetKey; } );
 	for( size_t i=0; i<Meeting.size(); i++ )
 	{
 		NpWheelShape* W = Meeting[i];
