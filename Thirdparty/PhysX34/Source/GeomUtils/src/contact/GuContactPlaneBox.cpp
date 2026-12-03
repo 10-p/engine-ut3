@@ -84,7 +84,10 @@ bool contactPlaneBox(GU_CONTACT_METHOD_ARGS)
 
 	// PT: the above code is shock full of LHS/FCMPs. And there's no point in limiting the number of contacts to 6 when the max possible is 8.
 
-	const PxReal limit = params.mContactDistance - boxToPlane.p.x;
+	// engine-ut3: PhysX 2.7 touches a plane at a box's corners on or under it, not out to the contact distance (probes/lift:
+	// a corner a ten-millionth above has no contact); a millionth covers this arithmetic's rounding of a corner set on it
+	const PxReal reach = 1e-6f;
+	const PxReal limit = reach - boxToPlane.p.x;
 	const PxReal dx = shapeBox.halfExtents.x;
 	const PxReal dy = shapeBox.halfExtents.y;
 	const PxReal dz = shapeBox.halfExtents.z;
@@ -106,21 +109,21 @@ bool contactPlaneBox(GU_CONTACT_METHOD_ARGS)
 	const PxU32* binary = PxUnionCast<PxU32*, PxF32*>(depths);
 
 	if(binary[0] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(dx, dy, dz)), negPlaneNormal, depths[0] + params.mContactDistance);
+		contactBuffer.contact(boxMatrix.transform(PxVec3(dx, dy, dz)), negPlaneNormal, depths[0] + reach);
 	if(binary[1] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(dx, dy, -dz)), negPlaneNormal, depths[1] + params.mContactDistance);
+		contactBuffer.contact(boxMatrix.transform(PxVec3(dx, dy, -dz)), negPlaneNormal, depths[1] + reach);
 	if(binary[2] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(dx, -dy, dz)), negPlaneNormal, depths[2] + params.mContactDistance);
+		contactBuffer.contact(boxMatrix.transform(PxVec3(dx, -dy, dz)), negPlaneNormal, depths[2] + reach);
 	if(binary[3] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(dx, -dy, -dz)), negPlaneNormal, depths[3] + params.mContactDistance);
+		contactBuffer.contact(boxMatrix.transform(PxVec3(dx, -dy, -dz)), negPlaneNormal, depths[3] + reach);
 	if(binary[4] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(-dx, dy, dz)), negPlaneNormal, depths[4] + params.mContactDistance);
+		contactBuffer.contact(boxMatrix.transform(PxVec3(-dx, dy, dz)), negPlaneNormal, depths[4] + reach);
 	if(binary[5] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(-dx, dy, -dz)), negPlaneNormal, depths[5] + params.mContactDistance);
+		contactBuffer.contact(boxMatrix.transform(PxVec3(-dx, dy, -dz)), negPlaneNormal, depths[5] + reach);
 	if(binary[6] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(-dx, -dy, dz)), negPlaneNormal, depths[6] + params.mContactDistance);
+		contactBuffer.contact(boxMatrix.transform(PxVec3(-dx, -dy, dz)), negPlaneNormal, depths[6] + reach);
 	if(binary[7] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(-dx, -dy, -dz)), negPlaneNormal, depths[7] + params.mContactDistance);
+		contactBuffer.contact(boxMatrix.transform(PxVec3(-dx, -dy, -dz)), negPlaneNormal, depths[7] + reach);
 
 	return contactBuffer.count > 0;
 }

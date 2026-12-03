@@ -77,7 +77,7 @@ namespace physx
 			false,		//-
 			false,		//PxcInvalidContactPair
 			true,		//PxcContactPlaneCapsule
-			true,		//PxcContactPlaneBox
+			false,		//PxcContactPlaneBox (engine-ut3: PhysX 2.7 makes a box's contacts with a plane afresh every step)
 			true,		//PxcContactPlaneConvex
 			false,		//PxcInvalidContactPair
 			false,		//PxcInvalidContactPair

@@ -5195,3 +5195,80 @@ where 2.7.3's patches hold three points and the layer's four (a corner 0.004 to 
 The certificate's calls part: 250 in motion, 4 in reports, 216 by five times, 345 recorded (361 on `5327a458`),
 no recorded bound passed; `strike.*` and `rubpoint.*` cover nothing now and are struck from
 `tools/dev/physics-recorded.txt`.
+
+## A box on a plane, made afresh at its corners on or under it: read from 2.7.3, put in
+
+- The kick's box (`kick.box.e0`) parted at step 3, the step after it struck the wall: 2.7.3's record with the ground
+  holds three corners where the layer's held four. The fourth lay 0.0012 above the plane, inside the layer's contact
+  distance (0.002). `probes/lift` (a box lying on a plane, no gravity or friction, tipped about one bottom edge so the
+  other leaves the plane in one step, 2.7.3's records read under gdb): 2.7.3 has two contacts the next step, the
+  edge left on the plane, for a lifted edge from a ten-millionth to 0.04 above, whether the box slid 0.05 in the step
+  or not at all, and all four for a box set exactly on the plane. A box's contacts with a plane are made again every
+  step at the corners on or under it. The layer's held the lifted edge two ways: its plane-box generator reaches out
+  to the contact distance, and PhysX 3.4's contact cache handed the pair last step's four corners again when the box
+  had moved less than a hundredth (their separations brought up to date, the lifted ones above the plane). A cooked
+  hull of the same corners keeps its four on 2.7.3 up to 0.024 above: the cooker grows it by the skin (0.025), so its
+  corners are still under the plane there; touching only, as `NpHullTouchOnly` has it.
+- Put in (`Gu::contactPlaneBox`, `g_CanUseContactCache`): the corners on or under the plane, to a millionth, made
+  every step without the cache. Exactly "on or under" left the layer's corners of a box set on the plane (and of the
+  turned box of `strike.ground.*`) a few ten-millionths above in its arithmetic, and 29 cases further; a
+  ten-millionth still 7. Without the cache alone 594 differ, with the touching rule alone 622 (40 further).
+  590 of 2,388 differ (599 on `25dfa185`): `kick.box.e0`, `rub.face`, `.rough`, `.held`, `.held.pose`, `.pushed`,
+  `.pushed.hard`, `report.wall.patch`, `.force` and `stack.set.ten` equal, five nearer; `pair.debris.debris` and
+  `pair.gib.gib` unmoved. Further: `skid.clamped.smooth.rest` (0 to 1), `skid.soft.smooth.few.wheel` (14 to 15),
+  `skid.belly.clamped.rough.body` (45 to 46), `skid.belly.soft.rough.held` (426 to 427): the cars' bodies on the plane,
+  whose wheels' loads at steps 0 and 1 are the wheels branch's (equal on the merge, "One body's pairs in 2.7.3's
+  order"); the plane ragdolls move both ways and part where they did (`ragdoll.fall.plane` at step 10, its bodies at
+  5; it now sleeps at step 190 where 2.7.3 does not).
+- Clipping a box's face against the other box's without the contact distance (2.7.3's clipped point at the wall's
+  edge, the layer's 0.002 past it) on top of this: nothing further, three nearer (`kick.box.e3`, `.e7`, `.e10` to
+  0.00001), `kick.box.e0` 0.0033 to 0.0037; not put in.
+
+## A ragdoll's thigh made into its cloth's box: the order of the two points, read from 2.7.3, put in
+
+- The integration branch found the game's ragdoll parting in its first step at two pairs made overlapping (its LOG,
+  "where they part"); one of them, the left thigh's capsule and `cloth_front_01`'s box 0.137 and 0.119 deep.
+  `probes/ragpair` makes those two bodies of physcall's ragdoll alone, without joints: the box leaves at
+  (-0.100, 0.172, 0.036) on 2.7.3 and (-0.041, 0.085, -0.005) on the layer, whichever body is made first. 2.7.3's
+  record of the step (under gdb): one patch of two points, the capsule's body first, each point's push-out
+  0.8 of its depth beyond the two skins a step; the speed kept is what the final pass leaves of it, and two coupled
+  points solved one after the other leave more or less of it by their order. 2.7.3 takes the deeper point first;
+  the layer left the pair in PhysX 3.4's order, since its rule for a capsule on a box (the capsule's points from the
+  other end of its axis, physcall `depen`) held only where the capsule's body was the newer.
+- Put in (`NpOrderContacts`): a capsule whose body was made before the box's has its points along its axis from the
+  end the axis points to. The pair alone is equal (box 0.17220 against 0.17220, spin to 0.00001). physcall: 590
+  differ, nothing outside the ragdolls moves; the ragdolls 41 lines nearer, 34 further, 14 parting earlier
+  (`ragdoll.float.*` from step 10 where they parted at 20 to 50, `ragdoll.pushed.mesh` 15 to 10): the floating
+  ragdoll joins the pair to joints, and 2.7.3 makes the capsule's body (the older) the pair's first where the layer
+  has the box's, still missing. The game's ragdoll (`ragdoll.txt`, against a reference made again under wine,
+  equal to the cached one): the hips 25.2 to 20.1 units at worst, any body 61.5 to 46.6 (the reference from itself
+  16.4 and 30.1).
+- The other pair, an ankle's box made 0.18 into the height field: its corners in the box's table order (z fastest,
+  then y, then x) are this branch's since "One body's pairs in 2.7.3's order" (a box on a field by x, then y, then
+  z); the ankle alone is equal in its first step (spin 2.074 -4.869 -4.593 against 2.088 -4.856 -4.599).
+
+## What the contact laws of 2.7.3 cost a step
+
+The game built at `347f97fb` (before the friction, field-record, pair-order, waking and hull-point laws) and at
+`25dfa185` (with them), each scene run three times on each, the two taking turns (`NXCOMPAT_TIMING=1`: the physics'
+own time a step, the mean of each run's 600-step lines; head against base):
+the Stealthbender's course on WAR-Torlan 0.159 against 0.170 ms (0.93); `debris.txt` 0.764 against 0.799 (0.96);
+`deaths.txt` 0.809 against 0.841 (0.96); sixteen ragdolls (`speed-ragdolls.txt`) 1.096 against 1.127 (0.97); a
+twelve-player bot match on WAR-Torlan (`census.txt`) 0.468 against 0.460 (1.02, the two matches going their own
+ways). The contacts shown to the layer cost less than before in every scene (0.018 against 0.030 ms in `deaths`).
+The page's build, physcall's 2,388 cases under node: 0.1151 against 0.1118 ms a step (1.03; three runs each, 0.0014
+apart at most), the solver's part 0.1006 against 0.0973, not traced to one law. Nothing was made cheaper: no scene
+of the game is slower by more than its own spread; the game itself on the page was not measured.
+
+## A hull made inside a box, and the gib that 2.7.3 throws at its making (measured, not closed)
+
+- The spawn-tagged deaths script (a reference made under wine with the gibs tagged at their making): the head gib
+  (`UTGib_HumanHead_0`, a hull) leaves its first frame at -221 units a second with a spin of 28.6 on 2.7.3 and with
+  nothing but its own throw on the layer. In the layer's first step it touches a chunk's box at 0.051 (the two
+  skins) and a bone's hull at 0.012; its pair with the torso's box body is found and makes no contact.
+- `probes/hullinbox` (a hull, or a box, made inside a dynamic box, no gravity): both libraries make contacts and push
+  the inner body out by 0.8 of the depth beyond the two skins in a step, shared by the inverse masses (0.1167 of
+  0.14 for a body a fifth of the other's mass), the kept speed nil after the final pass. They differ only where two
+  axes are equally deep: 2.7.3 took the box's x where the layer took its z, and at the very middle +z where the layer
+  took -z. A hull deep inside a box does get its contact on the layer; what keeps the head gib from the torso's box
+  is still to be found.
