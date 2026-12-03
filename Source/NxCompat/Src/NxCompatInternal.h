@@ -172,6 +172,8 @@ public:
 	NxHeightFieldShapeDesc HFDesc;
 	/** a plane's normal as it was given, made a unit (PhysX 3.4 keeps a plane as a turn, whose x axis is a little off it) */
 	PxVec3				PlaneNormal;
+	/** a plane's distance along its normal as it was given (its equation normal . x = d, in its actor's frame) */
+	PxReal				PlaneD;
 	/** the pose in the actor as PhysX 2 has it (for a capsule not the PhysX 3 shape's) */
 	NxMat34				LocalPose;
 

@@ -4595,3 +4595,22 @@ physcall against the Windows library: 416 differing cases, as before. Nearer `ri
 allowed and `ride.over.light` 1000 to 984; further `pair.car.car.aside` 4 to 18, its first parting where it was (step 1
 at rounding, 1.79781296e-06 against 1.7977984e-06 on a column a million times larger; the first difference past 1e-5
 at step 19 as before), a case the library itself moves with one part at float precision.
+
+## Where a wheel's ray meets a plane
+
+`tire.drop.*` (a car dropped onto its wheels on the ground plane) parted from the 2.7.3 library in the step it landed:
+the library's four springs had one error to the bit (2.96398854 / h on each side), the layer's left and right springs
+two errors 5e-6 apart. PhysX 3.4 keeps a plane as a turn whose x axis is a little off the normal (the layer's plane's
+normal was already the one given, "A plane's normal as it was given"), and its ray met the ground y = 0 at a height of
++1.2e-7 under the left wheels and -1.2e-7 under the right. A wheel's ray now meets a plane where the plane as it was
+given is (its normal and distance; the point and the distance from the wheel's top along the ray in double precision,
+`NpPlaneMeet`), and the patch's place on a plane is that point.
+
+physcall against the Windows library: 416 differing cases to 413. Equal or nearer: `rock.twisted.tire` 42 to 13 times
+what is allowed, `rock.twisted` 3 to 0, `rock.braked.damped.tire` 2 to 0, `heavy.parked.loads` and `.wheel` 1 to 0,
+`tire.drop.forward.wheel` 1 to 0, `tire.side.fast.wheel` 3 to 1, `heavy.no.target.*` 3 to 2, `heavy.small.*` 5 to 4,
+`rock.braked.tire` and `rock.upright.tire` 2 to 1. Further, each a case the library itself moves with one part at
+float precision, its first difference where it was and at rounding: `rock.aslant.tire` 1 to 78 (step 1, -0.00583532453
+against -0.00583532732; the stick-slip spike of its tire at step 40), `pair.car.car.aside` 18 to 35 (step 1),
+`rock.aslant` 0 to 1 (step 1, -0.264549971 against -0.264549941), `rock.braked.gently.tire` 1 to 2 (step 2,
+0.00331374235 against 0.00331373746), `rock.twisted.more.tire` 0 to 1 (step 2, 0.0382139608 against 0.0382139683).

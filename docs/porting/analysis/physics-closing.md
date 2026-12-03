@@ -437,6 +437,9 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
 - A wheel's stop acts on what it stands on where its spring does, turned with that body when the contact is made once
   more (`docs/porting/LOG.md`, "A wheel's stop acts where its spring does", read in the 2.7.3 library's rows): physcall
   416 differing cases as before, `ride.over` 795 to 782, `pair.car.car.aside` 4 to 18 after its first parting.
+- A wheel's ray meets a plane where the plane as it was given is (`docs/porting/LOG.md`, "Where a wheel's ray meets a
+  plane"): physcall 416 differing cases to 413 (`rock.twisted.tire` 42 to 13, `rock.twisted` and `heavy.parked.*`
+  equal); five floor cases further, first differences where they were.
 - Measured, not changed (`docs/porting/LOG.md`, "PhysX 2.7.3's arithmetic: float, double and extended"): the 2.7.3
   library computes in the x87's precision and stores floats; at double precision it prints what it prints at extended,
   at float precision 150 physcall cases leave the reference (all 88 ragdoll lines, `heavy.small.*`,

@@ -533,6 +533,21 @@ PxU32 NpWheelShape::TakeContacts( const PxRaycastHit* Touches, PxU32 NumTouches,
 	return Taken;
 }
 
+/**
+ * How far down from a wheel's top its ray meets a plane as the plane was given, as PhysX 2.7 keeps it: PhysX 3.4's
+ * plane is a turn whose x axis is a little off the normal, and its ray met the ground y = 0 1.2e-7 higher under one
+ * side of a body than under the other (physcall tire.drop: the springs' errors apart where the library's are equal).
+ */
+static double NpPlaneMeet( const NpShape* Plane, const PxVec3& Top, const PxVec3& Up )
+{
+	const PxTransform Pose = Plane->Actor->Px->getGlobalPose();
+	const PxVec3 N = Pose.q.rotate( Plane->PlaneNormal );
+	const double D = double(Plane->PlaneD) + ((double(N.x) * Pose.p.x + double(N.y) * Pose.p.y) + double(N.z) * Pose.p.z);
+	const double Down = (double(N.x) * Up.x + double(N.y) * Up.y) + double(N.z) * Up.z;
+	const double Height = ((double(N.x) * Top.x + double(N.y) * Top.y) + double(N.z) * Top.z) - D;
+	return Down > 0.0 ? Height / Down : 0.0;
+}
+
 void NpWheelShape::Step( NxReal Dt )
 {
 	// (a sleeping body's wheel reports what it stood on when it fell asleep, as PhysX 2.7 does)
@@ -649,11 +664,24 @@ void NpWheelShape::Step( NxReal Dt )
 		Owner = 0;
 		return;
 	}
+	for( PxU32 i=0; i<NumTouches; i++ )
+	{
+		const NpShape* TouchShape = (const NpShape*)Touches[i].shape->userData;
+		if( TouchShape && TouchShape->Type == NX_SHAPE_PLANE )
+		{
+			const double t = NpPlaneMeet( TouchShape, Top, Up );
+			Touches[i].position = PxVec3( PxReal(Top.x - Up.x * t), PxReal(Top.y - Up.y * t), PxReal(Top.z - Up.z * t) );
+		}
+	}
 	const PxRaycastHit& Hit = Touches[TakeContacts( Touches, NumTouches, Up )];
 	NpShape* HitShape = (NpShape*)Hit.shape->userData;
 	NpActor* HitActor = HitShape->Actor;
-	const PxReal HitDistance = PxMax( Hit.distance - Hair, 0.0f );
+	PxReal HitDistance = PxMax( Hit.distance - Hair, 0.0f );
 	const PxVec3 Point = Hit.position;
+	if( HitShape->Type == NX_SHAPE_PLANE )
+	{
+		HitDistance = PxMax( PxReal( NpPlaneMeet( HitShape, Top, Up ) ), 0.0f );
+	}
 	// (a plane's normal is the one it was given, as PhysX 2.7 keeps it)
 	PxVec3 Normal = HitShape->Type == NX_SHAPE_PLANE ? HitActor->Px->getGlobalPose().rotate( HitShape->PlaneNormal ) : Hit.normal;
 	{
