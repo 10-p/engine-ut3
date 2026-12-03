@@ -803,6 +803,7 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | A hull's polygon contacts all kept, in the polygon's order | `GuContactPolygonPolygon` |
 | A box's plane contacts at its corners on or under the plane, made every step | `GuContactPlaneBox`, `PxcContactCache` |
 | The sleep test's strict comparison | `DyBodyCoreIntegrator` |
+| A body's step as 2.7's: h v rounded once, the closed form's turn in extended precision and not normalised | `DyBodyCoreIntegrator` |
 | A NEON lane splat's index kept in range in the branches it does not take, which clang checks (32-bit ARM) | `PxShared/.../neon/PsUnixNeonInlineAoS.h` |
 | Interactions counted per pair of actors, joints by 2.7's rule | `ScShapeInteraction`, `ScScene`, `ScBodySim`, `ScConstraintInteraction`, `ScNPhaseCore` |
 | A plane near a shape from 0.125 | `GuBounds` |
@@ -821,6 +822,7 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | The float functions (`PxTan`, `PxAtan2`, `PxSin` ...) computed in double and rounded once: the same in every C library, natively as on the page | `PxMath`, `PxUnixIntrinsics`, `PxWindowsIntrinsics` |
 | The SSE reciprocal and square-root estimates (`_mm_rcp_ps`, `_mm_rsqrt_ps`) replaced by exact divides, as WebAssembly computes them: the cloth solver's and the vector library's | `PsUnixSse2InlineAoS`, `PsWindowsInlineAoS`, `LowLevelCloth/sse2` |
 | A cloth mesh's edges in the order PhysX 2.7's cooker gives them, and the cloth solved as PhysX 2.7 solves it, in the layer (no longer PhysX 3.4's cloth) | `NxCompatCloth` |
+| The step and cooking without flush-to-zero and denormals-are-zero: tiny numbers kept, as WebAssembly and 2.7's x87 keep them | `PsUnixFPU`, `PsWindowsFPU` |
 
 **The hull grower** (`PhysXCooking/src/convex/InflationConvexHullLib.cpp`). The engine asks for every hull grown
 by its skin width (NX_CF_INFLATE_CONVEX), and PhysX 3.4 keeps PhysX 2.7's grower for that beside its newer

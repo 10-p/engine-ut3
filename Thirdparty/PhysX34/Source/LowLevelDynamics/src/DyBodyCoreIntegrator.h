@@ -38,6 +38,7 @@
 #include "DySolverBody.h"
 #include "DySleepingConfigulation.h"
 #include "PxsIslandSim.h"
+#include <math.h>
 
 namespace physx
 {
@@ -132,10 +133,11 @@ PX_FORCE_INLINE void integrateCore(PxVec3& motionLinearVelocity, PxVec3& motionA
 
 	// Integrate linear part
 	PxVec3 linearMotionVel = solverBodyData.linearVelocity + motionLinearVelocity;
-	PxVec3 delta = linearMotionVel * dt;
 	PxVec3 angularMotionVel = solverBodyData.angularVelocity + solverBodyData.sqrtInvInertia * motionAngularVelocity;
-	PxReal w = angularMotionVel.magnitudeSquared();
-	solverBodyData.body2World.p += delta;
+	// engine-ut3: PhysX 2.7 moves a body by h v rounded once, in the x87's extended precision
+	PxVec3& p = solverBodyData.body2World.p;
+	p = PxVec3(PxReal(double(p.x) + double(dt) * double(linearMotionVel.x)), PxReal(double(p.y) + double(dt) * double(linearMotionVel.y)),
+		PxReal(double(p.z) + double(dt) * double(linearMotionVel.z)));
 	PX_ASSERT(solverBodyData.body2World.p.isFinite());
 
 	//Store back the linear and angular velocities
@@ -143,31 +145,33 @@ PX_FORCE_INLINE void integrateCore(PxVec3& motionLinearVelocity, PxVec3& motionA
 	solverBodyData.linearVelocity += solverBody.linearVelocity;
 	solverBodyData.angularVelocity += solverBodyData.sqrtInvInertia * solverBody.angularState;
 	
-	// Integrate the rotation using closed form quaternion integrator
-	if (w != 0.0f)
+	// engine-ut3: PhysX 2.7 turns a body by the closed form of its angular velocity's step, (k w, cos) x q with
+	// k = sin(h |w| / 2) / |w|, in the x87's extended precision with the cosine, k w.x and one partial sum of x rounded
+	// to floats as it rounds them, and leaves the quaternion as it comes out: it is not normalised
+	double wx = angularMotionVel.x, wy = angularMotionVel.y, wz = angularMotionVel.z;
+	double w = wx * wx + wy * wy + wz * wz;
+	if (w != 0.0)
 	{
-		w = PxSqrt(w);
-		// Perform a post-solver clamping
-		// TODO(dsequeira): ignore this for the moment
-		//just clamp motionVel to half float-range
-		const PxReal maxW = 1e+7f;		//Should be about sqrt(PX_MAX_REAL/2) or smaller
+		w = ::sqrt(w);
+		// (a speed past 1e18 is taken as that)
+		const double maxW = 1.0e18;
 		if (w > maxW)
 		{
-			angularMotionVel = angularMotionVel.getNormalized() * maxW;
+			wx *= maxW / w;
+			wy *= maxW / w;
+			wz *= maxW / w;
 			w = maxW;
 		}
-		const PxReal v = dt * w * 0.5f;
-		PxReal s, q;
-		Ps::sincos(v, s, q);
-		s /= w;
-
-		const PxVec3 pqr = angularMotionVel * s;
-		const PxQuat quatVel(pqr.x, pqr.y, pqr.z, 0);
-		PxQuat result = quatVel * solverBodyData.body2World.q;
-
-		result += solverBodyData.body2World.q * q;
-
-		solverBodyData.body2World.q = result.getNormalized();
+		const double half = double(dt) * w * 0.5;
+		const double c = PxReal(::cos(half));
+		const double k = ::sin(half) / w;
+		const double px = PxReal(k * wx), py = k * wy, pz = k * wz;
+		const PxQuat& q0 = solverBodyData.body2World.q;
+		const double qx = q0.x, qy = q0.y, qz = q0.z, qw = q0.w;
+		const double partX = PxReal(c * qx + px * qw);
+		const PxQuat result(PxReal(partX + (py * qz - pz * qy)), PxReal((c * qy + py * qw) + (pz * qx - px * qz)),
+			PxReal((c * qz + pz * qw) + (px * qy - py * qx)), PxReal(c * qw - ((px * qx + py * qy) + pz * qz)));
+		solverBodyData.body2World.q = result;
 		PX_ASSERT(solverBodyData.body2World.q.isSane());
 		PX_ASSERT(solverBodyData.body2World.q.isFinite());
 	}

@@ -5272,3 +5272,89 @@ of the game is slower by more than its own spread; the game itself on the page w
   axes are equally deep: 2.7.3 took the box's x where the layer took its z, and at the very middle +z where the layer
   took -z. A hull deep inside a box does get its contact on the layer; what keeps the head gib from the torso's box
   is still to be found.
+
+## A body's step: PhysX 2.7 does not normalise a turn
+
+Read in the 2.7.3 core library for Linux (`libPhysXCore.so.1`: the function at 0x1cda1a, found by a watchpoint on a
+body's quaternion while the twisted car of `rock.twisted` steps). After the solver's passes before the positions move:
+- the centre moves by h v, each component rounded once from the x87's extended precision;
+- the body turns by the closed form of its angular velocity's step: with W = |w|, k = sin(hW/2) / W and c = cos(hW/2),
+  the new quaternion is (k w, 0) x q + c q, worked in extended precision, with c and k w.x rounded to floats where the
+  library stores them and the part c q.x + k w.x q.w of x rounded too;
+- the result is stored as it comes: the library does not normalise a body's quaternion in a step. On `rock.twisted`
+  its length squared is 1 + 1.4e-7 at step 10, 1 + 4.7e-7 at 40, 1 + 1.6e-6 at 330. (A body switch bounds the step's
+  angle to 1.5705 instead; otherwise a speed is taken as no more than 1e18.)
+
+PhysX 3.4 makes the same closed form in floats and then normalises it. A body that has turned by a few ten-thousandths
+of a radian so gets w = 1 where 2.7.3 has 0.99999988, and a point turned by that quaternion lies 3.7e-7 of its
+distance further from the centre. On the twisted ground of `rock.twisted` the wheels' points after the first step were
+7e-7 off, 0.15 % of the tires' patch offsets in step 2: that was the whole of the 1.1e-3 apart in the yaw after step 2
+("A wheel's contacts, shape by shape"). The tires' rows themselves are solved as 2.7.3 solves them: the library's own
+rows of that step fed to its row solver (`disasm/rowmodel.py`) with the layer's offsets put in give the layer's
+velocities to seven digits, and with the library's own the library's. With the library's quaternion the layer's ray
+meets the ground at the library's points to the last digit.
+
+The layer now steps a body as the library does (`DyBodyCoreIntegrator`, a marked change). The twisted car's points in
+step 2 are the library's to the last digit or two, the yaw after it 2e-5 apart, and the car follows the library within
+1e-6 for ten steps; from the eleventh a few units in the last place of the tires' offsets (the wheel ray's distance,
+PhysX 3.4's float solver) decide, by 4 %, how far the tires' small bounds are used, and from step 15 the library's own
+builds part there too (the Windows DLLs, the Linux library, the Linux library nudged).
+
+physcall against the Windows library: 432 differing cases to 434. Nearer, by the count of what is allowed:
+`rock.twisted.tire` 141 to 51, `rock.twisted` 6 to 3, `rock.braked.tire` and `rock.upright.tire` 9 to 1,
+`rock.downhill.tire` 3 to 1, `pair.car.car.aside` 53 to 34, `ragdoll.pushed.mesh` 500 to 16 and twelve other ragdoll
+lines. Further: `ragdoll.fall.plane` 9 to 100 (the moment the ragdoll falls asleep: step 225 against the library's
+305, where it did not sleep at all before), nine more ragdoll lines by one to 33, `heavy.small.loads` and `.wheel`,
+`tire.drop.braked.wheel`, `.tracks.wheel`, `pair.car.car` by one, `tire.side.strong.wheel` and
+`rock.uphill.steep.tire` 0 to 1 (a load's fourth digit, a standing car's report); against the Linux library three
+wheel lines go 0 to 5 by 0.01 in a load of 981 (the last digit printed). These are rounding where 2.7.3 and the layer
+still compute apart: the joints' rows and the contacts in PhysX 3.4's float solver against 2.7.3's extended precision,
+the wheel ray's distance (a hair above the top and back, a unit in the last place).
+
+The courses (`certify-physics.py`, references as before): the Leviathan's short course 32.8 to 3.1 units and on the
+plain 29.6 to 1.1; the Paladin on the plain 162.5 to 28.3 (it passes; it still starts from its stand a frame after the
+reference, at frame 168); the Stealthbender's short course 21.7 to 13.1; the Manta's older script 110.9 to 86.9 (its
+record 322.8), the Darkwalker's 92.9 to 89.4; the ragdoll started a tenth of a unit away now lies 1.4 units from
+itself at the hips (10.9). Further: the Scorpion on the plain 27.2 to 82.3 (within 2 % of its way: it lands at frame
+103 apart as before, the hull's strike, and starts from the stand a frame early), the gibs of `deaths.G1` 51.7 to
+120.9 (within E5's record), a life ring of `stranded.K4` 85.9 to 86.1 (its record 86.0: the rebound off the wall, B2),
+the swung props `carbonfire.K0` 825 to 900 and `K1` 931 to 715 (both past E3's 787 before). The Hellbender's short
+course stays 89.5: it parts at its landing, frame 103, where the hull strikes the ground (the wheels' loads are equal
+to four digits the frame before); the Stealthbender on the plain stays 82.9, its hull's strike at frame 103 too.
+
+## The order PhysX 2.7 goes over a body's wheels in
+
+Read in the 2.7.3 library for Linux (the order of the calls of the wheel's pass, 0x11a02a, under gdb on `perch`,
+`steep`, `rock`): the library does not go over the wheels whose ray meets something in the order they were made, but
+kind of shape by kind of shape, in the kinds' order of "A wheel's contacts, shape by shape", a wheel coming with the
+first kind its ray meets, and within a kind in the order the wheels were made. A car whose front wheels stand on a
+ledge higher than their reach to the ground below (`perch.high`, a box) and whose rear wheels then come down on the
+ground (a plane, whose first pair with a wheel began later) has its front wheels gone over first: when the rear wheels
+stand anew and make every spring of the body again ("A body's wheel rows, newest first"), the rear springs are made
+last and solved first. Wheels on two kinds where each ray meets the first kind too (`steep`: the ground under a slab;
+`rock.twisted`: the plane under the slab) and wheels that land one by one on one kind (`rock.askew`: steps 1, 2, 4
+and 7) are gone over in the order they were made.
+
+The layer goes over them so (`NpWheelRowsBuild`, the first kind of `TakeContacts`). physcall against the Windows
+library: 434 differing cases to 428; equal: `perch.high.front.load`, `.axis.front.load`, `.stiff.front.load`,
+`.axis.speed`, `.stiff.speed`, `perch.higher.front.load` (their landing step equal to the last digit printed),
+`stand.left.slab.loads`. Further: `perch.mid.front.load` 0 to 2 times what is allowed: there the ledge is 0.2 high,
+the front wheels' rays end 0.07 above the ground below it, and the library still goes over the rear wheels first,
+as if the front wheels met the ground's kind too; how far below a ray's end the library counts a wheel's pair with a
+plane is not read yet.
+
+## Tiny numbers: the step without flush-to-zero
+
+From "A body's step" on, two physcall lines printed otherwise natively than on the page: `upright.pair.hard` and
+`.soft`, step 3, the first body's turning speed about z, -0.00000 on the page and 0.00000 natively. Printed in full
+at every step of the integrator, both builds agree to the last bit until that body's first turn, whose speed about z
+comes out of the solver as 0x1.871e76p-117 natively and 0x1.871e6ap-117 on the page: a body that has turned by a
+hair keeps quaternion parts near 1e-37 now that the turn is no longer normalised, and the solver's products of them
+fall below the smallest normal float. PhysX 3.4 runs its step and its scene queries with the SSE unit flushing such
+numbers to zero (flush-to-zero and denormals-are-zero, `SIMDGuard`) on x86 only; WebAssembly has no such mode and
+keeps them, as 2.7.3's x87 code does.
+
+The guard now leaves both off on every system (`PsUnixFPU`, `PsWindowsFPU`; cooking's guard on Windows too, which
+asked for denormals-are-zero). Every one of physcall's 2,388 cases prints the same natively and on the page, the
+two upright lines as the page printed them; against the Windows library nothing else moves (428 cases differ, as
+before). Natively the whole of physcall takes 10.70 s without the flush and 10.69 s with it.
