@@ -5007,3 +5007,28 @@ a body asleep since an earlier frame without waking it is kept by 2.7.3 for the 
 drops it). The Darkwalker's course is equal through its wake now and first parts at 8.25 s, where it lands
 on a platform (vz -54.373 against -54.541 units a second); its furthest is 248.8 as before. The whole certificate
 moves nowhere else but `deaths.G1`, 184.2 to 181.5 units.
+
+## The ragdoll's first step, the Stealthbender's landing and the Darkwalker's platform: where they part (measured)
+
+- The ragdoll (`ragdoll.txt` in the game, physcall's `ragdoll.*` with every body every step in a scratch probe) parts
+  from 2.7.3 in its first step, on the joints' branch and on the merge alike (the game's frame 1: the cloth chain's
+  `b_reaper_cloth_front_01` 3.1 units apart, the ankles 1.0 to 1.7). Made of fewer bodies, the floating ragdoll is
+  equal while no two bodies that may touch overlap; what parts are two contact pairs with no joint in them, each made
+  overlapping: the left upper leg's capsule and `cloth_front_01`'s box (12 and 14 cm deep), and an ankle's box made
+  18 cm into the height field. Their contacts are the same on both libraries, point for point (the capsule and box:
+  0.25456 0.01054 0.65377 at -0.136732 and 0.28090 0.03983 0.59630 at -0.118654, normal 0.43472 -0.89884 0.05574; the
+  ankle: its four corners under the surface at -0.1408), in another order: 2.7.3 lists the capsule's deeper point
+  first, with the capsule's body (made first) as the pair's first, the layer the other point first, with the box's
+  body first; and the ankle's corners as the box's corner table (z the fastest, then y, then x), where the layer sorts
+  them by x, z, y (`NpOrderContacts`). The push-out after them differs in the first step: the cloth box leaves with
+  -0.100 0.172 0.036 (spin 0.43 0.16 0.17) on 2.7.3, with -0.041 0.085 -0.005 (0.09 0.19 -0.05) on the layer; the ankle
+  with spin 2.09 -4.86 -4.60 on 2.7.3, -7.91 -5.13 -0.33 on the layer. Measured and not taken: the ankle's corners
+  left in the box's table order make the ankle alone equal in its first step (spin within 0.014), and physcall's
+  ragdoll cases 12 nearer and 9 further, but the game's ragdoll goes from 75.7 to 120.8 units at worst (its ankle on
+  the level's terrain 1.7 units off in frame 1 where it was 1.0).
+- The Stealthbender's short course: equal until it lands at 3.70 s; in frame 101, the first with all four wheels on
+  the ground, wheel 2's longitudinal impulse is 6.0587 on 2.7.3 and 6.0723 on the layer while its load agrees
+  (331.368 and 331.361), and the body's spin about x is -0.2272 against -0.2265; the bounce off the stops two frames
+  later is 61.2 against 100.4 units a second upwards.
+- The Darkwalker's course, equal through its wake now: it parts at 8.25 s, landing on a platform (vertical speed after
+  the landing -54.373 on 2.7.3, -54.541 on the layer, everything else within 0.003).
