@@ -5358,3 +5358,19 @@ The guard now leaves both off on every system (`PsUnixFPU`, `PsWindowsFPU`; cook
 asked for denormals-are-zero). Every one of physcall's 2,388 cases prints the same natively and on the page, the
 two upright lines as the page printed them; against the Windows library nothing else moves (428 cases differ, as
 before). Natively the whole of physcall takes 10.70 s without the flush and 10.69 s with it.
+
+## Cloth: the step's contacts, a held particle and the boxes near a particle, read from 2.7.3
+
+Read in `libPhysXCore.so` (2.7.3 for Linux) with gdb on `tools/dev/physcall/probes/flag-drop.cpp` (the CTF flag made
+from the cloth script's record, beside its pole, its top row held after each frame as the game holds it, the wind
+from the normals the cloth writes), each part in the layer as its own commit.
+
+- The step's order (breakpoints on the contact routine 0x12fa3c, the edges 0x126108 and the putting back onto the
+  planes 0x12181a; the iterations run through 0x131ef8: the edges, 0x131896, the planes): the contacts are found
+  once, then each iteration solves the edges and afterwards puts every particle behind its plane onto it; nothing is
+  put out before the first iteration's edges. The layer put the particles out in the first pass too; now it only finds
+  the contacts there, the other shapes pushing out from the second pass on. The flag's first substep in the probe
+  equals 2.7.3 (mean 3e-6, worst 1e-5; 5.7e-4 and 8.4e-4 before); physcall `cloth.dropped` 27 to 23 times what is
+  allowed, `.bending` 39 to 28; the flags in the game (`cloth.txt`, the particle furthest apart): blue 32.2 to 31.4
+  units, red 19.6 to 19.9, further by 0.3 and still parting at frame 2 (the layer's flag keeps the pole for a substep
+  2.7.3 leaves it out of, and holds its top row otherwise: the next two laws).

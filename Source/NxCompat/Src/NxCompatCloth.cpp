@@ -554,11 +554,12 @@ static PX_FORCE_INLINE void NpClothLength( std::vector<PxVec3>& P, const std::ve
 
 /**
  * PhysX 2.7's step of a cloth (docs/porting/LOG.md, "Cloth: the cooker's order read from its code"): every free
- * particle gets gravity, the external acceleration and what was pushed in the frame, and moves by its speed;
- * then, as many times as the iterations, the attached particles go where they belong and each edge in the
- * cooked order is made a share of the way to its length, and with NX_CLF_BENDING its two opposite vertices to
- * theirs, the share 1 - (1 - stiffness)^(1/iterations), and what collides is put out of the shapes; the speed is
- * the step's move, and with NX_CLF_DAMPING each edge in the same order brings its ends' speeds together.
+ * particle gets gravity, the external acceleration and what was pushed in the frame, and moves by its speed; the
+ * contacts with the shapes are found; then, as many times as the iterations, the attached particles go where they
+ * belong and each edge in the cooked order is made a share of the way to its length, and with NX_CLF_BENDING its two
+ * opposite vertices to theirs, the share 1 - (1 - stiffness)^(1/iterations), and what collides is put out of the
+ * shapes; the speed is the step's move, and with NX_CLF_DAMPING each edge in the same order brings its ends' speeds
+ * together.
  */
 void NpCloth::Step( NxReal Dt )
 {
@@ -605,8 +606,8 @@ void NpCloth::Step( NxReal Dt )
 	const PxReal Stretch = 1.0f - PxPow( 1.0f - PxClamp( Desc.stretchingStiffness, 0.0f, 1.0f ), 1.0f / Iterations );
 	const PxReal Bend = (Desc.flags & NX_CLF_BENDING) ? 1.0f - PxPow( 1.0f - PxClamp( Desc.bendingStiffness, 0.0f, 1.0f ), 1.0f / Iterations ) : 0.0f;
 	const std::vector<FNpClothEdge>& Edges = Mesh->Edges;
-	// (what collides is put out of the shapes once as the particles move, before the first iteration, and after each;
-	// a particle's contact with a box is found in the first)
+	// (the contacts are found before the first iteration, where nothing is put out; what collides is put out of the
+	// shapes after each iteration's edges)
 	if( !(Desc.flags & NX_CLF_DISABLE_COLLISION) )
 	{
 		Collide( P, W, true );
@@ -684,9 +685,10 @@ void NpCloth::Step( NxReal Dt )
 /**
  * Every free particle put out of the shapes it is in, half the thickness and 0.0001 off their faces. A box gives a
  * particle one face for the step, found in the first pass from its move (from where it was to where it went): the face
- * nearest to where it was when that was inside the box, else the last face its move crossed into the box; in every
- * pass the particle is then put back onto that face's plane when it is behind it, and a particle that got no face is
- * left alone wherever the edges take it.
+ * nearest to where it was when that was inside the box, else the last face its move crossed into the box. The first
+ * pass, before the first iteration's edges, puts nothing out; in every pass after it the particle is put back onto
+ * its face's plane when it is behind it, a particle that got no face is left alone wherever the edges take it, and
+ * the other shapes push out what is in them.
  */
 void NpCloth::Collide( std::vector<PxVec3>& P, const std::vector<PxReal>& W, bool bFirst )
 {
@@ -813,7 +815,7 @@ void NpCloth::Collide( std::vector<PxVec3>& P, const std::vector<PxReal>& W, boo
 				}
 				continue;
 			}
-			for( size_t i=0; i<P.size(); i++ )
+			for( size_t i=0; i<P.size() && !bFirst; i++ )
 			{
 				if( W[i] <= 0.0f )
 				{
@@ -829,7 +831,7 @@ void NpCloth::Collide( std::vector<PxVec3>& P, const std::vector<PxReal>& W, boo
 			}
 		}
 	}
-	for( size_t i=0; i<P.size(); i++ )
+	for( size_t i=0; i<P.size() && !bFirst; i++ )
 	{
 		if( W[i] > 0.0f && !FaceNormal[i].isZero() )
 		{
