@@ -92,6 +92,23 @@ UBOOL FAsyncWorkBase::IsDone(void)
 #endif
 }
 
+/**
+ * Blocks until the work is done.
+ */
+void FAsyncWorkBase::WaitUntilDone(void)
+{
+	check( WorkCompletionCounter == NULL );
+#if CONSOLE
+	while( !bIsDone )
+	{
+		appSleep( 0 );
+	}
+#else
+	check(DoneEvent);
+	DoneEvent->Wait();
+#endif
+}
+
 /*-----------------------------------------------------------------------------
 	FAsyncCopy.
 -----------------------------------------------------------------------------*/

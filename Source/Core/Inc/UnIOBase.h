@@ -220,6 +220,12 @@ extern UBOOL GAsyncIOInline;
  */
 extern void appAsyncIOWillRead( const FString& FileName );
 
+/**
+ * Waits for the IO system to fulfil a request, whichever it is: a caller that waits for one of its own asks again
+ * after it. Where the IO system has a thread (not GAsyncIOInline) it is woken as the thread finishes a request.
+ */
+extern void appAsyncIOWaitForRequest();
+
 /** Where a file read during play is, on a platform whose files arrive over a network while the game runs (a page). */
 enum EBackgroundFileState
 {
@@ -463,16 +469,15 @@ protected:
 	virtual UBOOL PlatformIsHandleValid( FAsyncIOHandle FileHandle ) = 0;
 	
 	/**
-	 * Pure virtual of platform specific code to determine the next request index to be fulfilled.
-	 * This is made platform specific to allow ordering of read requests based on layout of files
-	 * on the physical media.
+	 * Determines the next request index to be fulfilled: by default the oldest request of the highest priority. A
+	 * platform may order read requests by the layout of files on the physical media instead.
 	 *
 	 * This function is being called while there is a scope lock on the critical section so it
 	 * needs to be fast in order to not block QueueIORequest and the likes.
 	 *
 	 * @return	index of next to be fulfilled request or INDEX_NONE if there is none
 	 */
-	virtual INT PlatformGetNextRequestIndex() = 0;
+	virtual INT PlatformGetNextRequestIndex();
 
 	/**
 	 * Let the platform handle being done with the file
@@ -618,12 +623,6 @@ struct FAsyncIOSystemWindows : public FAsyncIOSystemBase
 	 */
 	virtual UBOOL PlatformIsHandleValid( FAsyncIOHandle FileHandle );
 
-	/**
-	 * Returns 0 as we are operating on FIFO principle.
-	 *
-	 * @return	0
-	 */
-	virtual INT PlatformGetNextRequestIndex();
 };
 #endif	
 
@@ -673,12 +672,6 @@ struct FAsyncIOSystemUnix : public FAsyncIOSystemBase
 	 */
 	virtual UBOOL PlatformIsHandleValid( FAsyncIOHandle FileHandle );
 
-	/**
-	 * Returns 0 as we are operating on FIFO principle.
-	 *
-	 * @return	0
-	 */
-	virtual INT PlatformGetNextRequestIndex();
 };
 #endif	
 
