@@ -4614,3 +4614,14 @@ float precision, its first difference where it was and at rounding: `rock.aslant
 against -0.00583532732; the stick-slip spike of its tire at step 40), `pair.car.car.aside` 18 to 35 (step 1),
 `rock.aslant` 0 to 1 (step 1, -0.264549971 against -0.264549941), `rock.braked.gently.tire` 1 to 2 (step 2,
 0.00331374235 against 0.00331373746), `rock.twisted.more.tire` 0 to 1 (step 2, 0.0382139608 against 0.0382139683).
+
+## The sign of a wheel's sideways report
+
+A wheel standing with no motion at all reports a sideways slip of a quarter turn and its function's value times the
+load as its sideways impulse; the 2.7.3 library reports that impulse negative (to the wheel's left), the layer
+reported it positive, the sign taken from the sideways speed, which is 0 (`probes/walker-slope`, from its step 10:
+-19.785688 against 19.785694; physcall `rock.braked.soft.tire`). The sign is now the slip angle's, which is the
+speed's wherever the speed is not 0.
+
+physcall against the Windows library: 413 differing cases as before; `rock.braked.soft.tire` 194 to 3 times what is
+allowed. Nothing further.

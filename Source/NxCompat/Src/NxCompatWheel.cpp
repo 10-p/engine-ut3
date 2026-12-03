@@ -906,7 +906,9 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 	Contact.lateralSlip = SlipAcross;
 	// (what the wheel reports is the function's value times the load, whatever the rows then give)
 	Contact.longitudalImpulse = (SlipSpeed > 0.0f ? -1.0f : 1.0f) * ValueAlong * TireLoad * Dt;
-	Contact.lateralImpulse = (SlipVelAcross > 0.0f ? -1.0f : 1.0f) * ValueAcross * TireLoad * Dt;
+	// (the sideways report takes its sign from the angle: a wheel with no motion at all, its angle a quarter turn,
+	// reports a push to its left, as PhysX 2.7 does; probes/walker-slope)
+	Contact.lateralImpulse = (SlipAcross > 0.0f ? -1.0f : 1.0f) * ValueAcross * TireLoad * Dt;
 	Contact.otherShapeMaterialIndex = HitShape->Material;
 	Contact.contactPosition = PxMax( RowDistance, Radius );
 
