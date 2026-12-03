@@ -3,7 +3,9 @@
 // game's gravity scale); argv[1] 0 no joint, 1 an upright D6 joint (swings limited 5 degrees by a spring), 2 swings
 // locked. Per step: velocity, turn, wheel report. On a plane sloped 0.001 the library has no sideways speed or turn at
 // all; the layer has none since a wheel's frame and a plane's normal are the library's (docs/porting/LOG.md, "A shape's
-// frame in the world", "A plane's normal as it was given"), and parts at step 3.
+// frame in the world", "A plane's normal as it was given"), and follows the library within 1e-6 of its turn to step 9
+// since the stop pushes along the ground's normal and the tire's spring is the library's (LOG, "A wheel's stop pushes
+// along the ground's normal", "A tire row's spring as 2.7.3 makes it").
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
