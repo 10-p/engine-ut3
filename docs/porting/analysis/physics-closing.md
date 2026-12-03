@@ -65,6 +65,11 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     lie on the field (a light box under a heavy one fell through with fewer). Open in B1: a body on a triangle
     mesh (its contacts differ from PhysX 3.4's: `rublaw.mesh.*`), a hull let down on terrain (the order or set
     of its points: `rubtip.terrain.hull.*`), two balls and edges.
+    2.7.3's own friction law, read from its core library, is in (LOG "The friction law of 2.7.3 put into the
+    layer"): patches as 2.7.3 rubs them, a height field's points as its own record, a box's and a capsule's field
+    points, a hull's plane points in its cooker's order; physcall 755 to 616 differ (140 equal now). Moved away
+    and traced: `rub.balls` (pair order), `kick.disc.*` (the disc's cooked numbering), `kick.box.e0/e3` (box on
+    box), `strike.ground.rough/bouncy`, nine `skid.*` (wheel loads); `kick.disc.e0.hard` 474 is past its bound.
   - B5, under way. Laws measured and made: PhysX 2.7's sleep is PhysX 3.4's own counter (0.4 s; below 0.2 s the
     step's velocities are summed and their energy per mass tested against the threshold, times one and the
     body's interactions; a test passed resets the counter by the energy's share) with these differences, now in
