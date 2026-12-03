@@ -4251,3 +4251,20 @@ library still missing that each is traced to).
   the layer's its -z ring).
 All six together: 755 to 616 differ, 140 cases equal, 180 nearer, 21 further (each traced above; `kick.disc.e0.hard`
 474 is past its recorded bound, 433, and fails until it is closed).
+
+## One body's pairs in 2.7.3's order, a pair that stops touching, a box sunk in a field, read and put in
+
+What the core library and the probes showed, each part in the layer as its own commit (physcall against the Windows
+library; 616 of 2,388 cases differing on `5327a458`; "further" counts the cases that move away from 2.7.3, ragdolls
+counted apart, with the part of the library still missing each is traced to).
+
+- The pairs of one body with one other actor are solved newest first, pairs made in the same step the one with the
+  shape made last first ("A point on a height field, a capsule's points there, and a pair's order"): each shape now
+  has the serial it was made with (`Sc::ShapeCore`), each pair the step it was made in (`Sc::ShapeInteraction`,
+  handed to every contact manager it makes), and an island's contact managers of one pair of actors are put in
+  that order in the places they had (`Dy::DynamicsContext`). The three balls of `rub.balls` are solved 2, 1, 0 as on
+  2.7.3 (the layer's own order was 2, 0, 1); a slab under them, and a slab made after the body, kept their order.
+  614 differ, `rub.balls` and `rub.balls.pose` equal, nothing further outside the ragdolls. Ragdolls whose bones
+  have several shapes now solve those shapes' pairs in 2.7.3's order; their lines move both ways
+  (`ragdoll.pushed.mesh` falls asleep at step 270 where no 2.7.3 run does: the waking below), and each parts from
+  2.7.3 where it did (`ragdoll.fall.LeftHand` at step 5): the ragdoll's own laws.

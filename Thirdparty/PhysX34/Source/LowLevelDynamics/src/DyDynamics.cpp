@@ -1032,6 +1032,71 @@ public:
 				}
 			}
 
+			// engine-ut3: PhysX 2.7 solves the pairs of one pair of actors newest first and, of pairs made in the same
+			// step, the one with the shape made last first; each pair of actors keeps the places its pairs had here
+			// (tools/dev/physcall/probes/pair-order)
+			if(currentContactIndex > 1)
+			{
+				struct ByActorPair
+				{
+					const PxsIndexedContactManager* managers;
+					ByActorPair(const PxsIndexedContactManager* m) : managers(m) {}
+					static void actors(const PxsIndexedContactManager& m, size_t& a, size_t& b)
+					{
+						const PxcNpWorkUnit& unit = m.contactManager->getWorkUnit();
+						a = PxMin(size_t(unit.rigidCore0), size_t(unit.rigidCore1));
+						b = PxMax(size_t(unit.rigidCore0), size_t(unit.rigidCore1));
+					}
+					bool operator()(const PxU32 left, const PxU32 right) const
+					{
+						size_t la, lb, ra, rb;
+						actors(managers[left], la, lb);
+						actors(managers[right], ra, rb);
+						return la != ra ? la < ra : lb != rb ? lb < rb : left < right;
+					}
+				};
+				struct Newest
+				{
+					bool operator()(const PxsIndexedContactManager& left, const PxsIndexedContactManager& right) const
+					{
+						const PxsContactManager& l = *left.contactManager;
+						const PxsContactManager& r = *right.contactManager;
+						if(l.mMadeStep != r.mMadeStep)
+							return l.mMadeStep > r.mMadeStep;
+						if(l.mMadeShapeLate != r.mMadeShapeLate)
+							return l.mMadeShapeLate > r.mMadeShapeLate;
+						return l.mMadeShapeEarly > r.mMadeShapeEarly;
+					}
+				};
+				Ps::Array<PxU32> byPair(currentContactIndex);
+				for(PxU32 i = 0; i < currentContactIndex; i++)
+					byPair[i] = i;
+				Ps::sort(byPair.begin(), currentContactIndex, ByActorPair(indexedManagers));
+				Ps::Array<PxsIndexedContactManager> group;
+				for(PxU32 first = 0; first < currentContactIndex; )
+				{
+					size_t a, b, a2, b2;
+					ByActorPair::actors(indexedManagers[byPair[first]], a, b);
+					PxU32 end = first + 1;
+					for(; end < currentContactIndex; end++)
+					{
+						ByActorPair::actors(indexedManagers[byPair[end]], a2, b2);
+						if(a2 != a || b2 != b)
+							break;
+					}
+					if(end - first > 1)
+					{
+						group.clear();
+						for(PxU32 k = first; k < end; k++)
+							group.pushBack(indexedManagers[byPair[k]]);
+						Ps::sort(group.begin(), group.size(), Newest());
+						for(PxU32 k = first; k < end; k++)
+							indexedManagers[byPair[k]] = group[k - first];
+					}
+					first = end;
+				}
+			}
+
 			if (mEnhancedDeterminism)
 			{
 				Ps::sort(indexedManagers, currentContactIndex, EnhancedSortPredicate());

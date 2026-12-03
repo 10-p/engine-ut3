@@ -157,6 +157,9 @@ namespace Sc
 
 						PxU16					mReportStreamIndex;  // position of this pair in the contact report stream
 
+						// engine-ut3: the step the pair was made in (its contact managers carry it to the solver)
+						PxU32					mMadeStep;
+
 		// Internal functions:
 
 						void					createManager(void* contactManager);
