@@ -4745,3 +4745,25 @@ of the game is slower by more than its own spread; the game itself on the page w
   ragdolls: 30 lines nearer, 34 further (summed times allowed 2777 to 2888); one first parting earlier,
   `ragdoll.pushed.LeftAnkle` (step 10 to 5): its step-5 line was already 0.0039 off, now 0.0043, against an allowance
   of 0.0041; `ragdoll.float.pushed` parts later (80 to 85).
+
+## A box on a mesh's diagonal, the reported normal, a capsule on a hull (measured, not closed)
+
+- A box on the two-triangle mesh (`contacts.box.mesh.0.03`: 6 points on Windows, 2 on 2.7.3 for Linux and on the
+  layer; `depen.box.0.06.mesh` and `rublaw.mesh.short`, where the layer is 2.7.3 for Linux's to five digits): both
+  builds clip the box's face against each triangle by the same rules (read in both: the point-in-polygon test strict,
+  an edge crossing kept only strictly between its edge's ends). Two of the box's corners lie on the triangles' shared
+  diagonal; 2.7.3 for Linux computes those crossings exactly at the corners and drops them, Windows 1.6e-7 inside the
+  edge at one end (kept) and 1.8e-7 outside at the other (dropped), from the side plane's normal stored as a float
+  (traced in both). The two builds decide this tie apart; the layer takes Linux's side.
+- `contacts.ball.mesh`: both builds report one point per touching triangle, on the triangle; the layer one, on the
+  ball. 2.7.3's sphere-mesh generator (its contact table's entry, a sphere query of the mesh's tree and a
+  point-triangle distance per triangle) is not read yet.
+- `report.stack.force` (step 18, the normal force across, -0.118 against -0.196): the bodies are Windows' to rounding
+  through step 19. 2.7.3 sums each point's force along a normal it rebuilds for the report: the contact's frame as
+  kept relative to the body made first, turned by that body's pose after the step (read in its report code and under
+  gdb). At the touch's first step that is the generator's normal; at the next two its across part differs from the
+  generator's (-0.000237 against -0.000143 at step 18, -0.000180 against -0.000234 at step 19) while its other parts
+  are the generator's to seven digits. How 2.7.3 updates the kept frame is not found.
+- A capsule on a hull: 2.7.3 for Windows queries the hull's own triangle tree with the capsule (its collision
+  library's capsule query) and tests the triangles it touches in the tree's order; the layer walks the hull's polygons.
+  Not put in.
