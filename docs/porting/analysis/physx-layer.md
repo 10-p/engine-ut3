@@ -792,6 +792,7 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | Bodies counted as made (`creationSerial`) and an island's bodies taken in that order; the partitions not balanced over a batch of islands; a four-wide block of rows from one island | `PxcRigidBody`, `DyDynamics`, `DyConstraintPartition` |
 | The float functions (`PxTan`, `PxAtan2`, `PxSin` ...) computed in double and rounded once: the same in every C library, natively as on the page | `PxMath`, `PxUnixIntrinsics`, `PxWindowsIntrinsics` |
 | The SSE reciprocal and square-root estimates (`_mm_rcp_ps`, `_mm_rsqrt_ps`) replaced by exact divides, as WebAssembly computes them: the cloth solver's and the vector library's | `PsUnixSse2InlineAoS`, `PsWindowsInlineAoS`, `LowLevelCloth/sse2` |
+| A cloth mesh's edges in the order PhysX 2.7's cooker gives them, and the cloth solved as PhysX 2.7 solves it, in the layer (no longer PhysX 3.4's cloth) | `NxCompatCloth` |
 
 **The hull grower** (`PhysXCooking/src/convex/InflationConvexHullLib.cpp`). The engine asks for every hull grown
 by its skin width (NX_CF_INFLATE_CONVEX), and PhysX 3.4 keeps PhysX 2.7's grower for that beside its newer

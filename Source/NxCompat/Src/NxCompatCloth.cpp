@@ -1,17 +1,22 @@
 /*=============================================================================
-	NxCompatCloth.cpp: PhysX 2's cloth over PhysX 3.4's.
+	NxCompatCloth.cpp: PhysX 2.7's cloth, solved by the layer as the library solves it.
 
-	A cloth mesh is the cooked points and triangles; the fabric PhysX 3.4 solves is made from them when a cloth
-	is first made of the mesh. A cloth is a PxCloth whose particles stand in the world (its pose stays the
-	identity, as PhysX 2's particles are the world's), each weighing the density times a third of the area of
-	its triangles. What is attached is a particle without weight, put where it belongs before every step: a
-	place in the world, or a place on a shape that it follows. After every step the particles and their normals
-	are written into the application's mesh data, as PhysX 2 writes them.
+	A cloth mesh keeps the cooked points and triangles, and its edges in the order PhysX 2.7's cooker gives them
+	(NpClothOrder). A cloth's particles stand in the world, each weighing the density times a third of the area
+	of its triangles; what is attached weighs nothing and is put where it belongs before every step: a place in
+	the world, or a place on a shape that it follows. A step is PhysX 2.7's (NpCloth::Step); after it the
+	particles and their normals are written into the application's mesh data, as PhysX 2 writes them.
 =============================================================================*/
 
 #include "NxCompatInternal.h"
-#include "extensions/PxClothFabricCooker.h"
-#include "extensions/PxClothMeshDesc.h"
+
+/** An edge of a cloth mesh: its ends, the vertices opposite it (-1: none) and the two lengths kept. */
+struct FNpClothEdge
+{
+	PxU32	A, B;
+	PxI32	C, D;
+	PxReal	Rest, BendRest;
+};
 
 class NpClothMesh : public NxClothMesh
 {
@@ -19,12 +24,11 @@ public:
 	std::vector<PxVec3>	Points;
 	std::vector<PxU32>	Triangles;
 	NxU32				Flags;
-	/** made when the first cloth of the mesh is, with that scene's gravity (it orders the fabric's phases) */
-	PxClothFabric*		Fabric;
+	/** the edges in the order the library solves them */
+	std::vector<FNpClothEdge> Edges;
 	NxU32				Uses;
 
-	NpClothMesh() : Flags(0), Fabric(0), Uses(0) {}
-	~NpClothMesh()										{ if( Fabric ) Fabric->release(); }
+	NpClothMesh() : Flags(0), Uses(0) {}
 };
 
 /** What a particle is held to: nothing, a place in the world, or a place on a shape. */
@@ -41,24 +45,31 @@ class NpCloth : public NxCloth
 {
 public:
 	NpScene*		Scene;
-	PxCloth*		Px;
 	NpClothMesh*	Mesh;
-	/** the description's values, kept as they were set (some have nothing in PhysX 3.4 to go to) */
+	/** the description's values, kept as they were set */
 	NxClothDesc		Desc;
+	/** each particle's inverse mass when it is free */
 	std::vector<PxReal>	Weights;
 	std::vector<FNpClothAttachment> Attached;
 	bool			bAnyAttached;
 	/** what addForceAtVertex gave in this frame, as accelerations */
-	std::vector<PxVec4>	Pushes;
+	std::vector<PxVec3>	Pushes;
 	bool			bAnyPushed;
+	/** the particles: where they are, their speeds, and the normal of the shape each touched in the last step */
+	std::vector<PxVec3>	X, V, Touch;
+	PxReal			WakeCounter;
+	PxReal			LastDt;
 
-	NpCloth() : Scene(0), Px(0), Mesh(0), bAnyAttached(false), bAnyPushed(false) {}
+	NpCloth() : Scene(0), Mesh(0), bAnyAttached(false), bAnyPushed(false), WakeCounter(0.4f), LastDt(0.0f) {}
 
-	void ApplyParameters();
-	void ApplyFilter();
-	void BeforeStep( NxReal Dt );
+	void ApplyParameters() {}
+	void ApplyFilter() {}
+	void Step( NxReal Dt );
+	void Collide( std::vector<PxVec3>& P, const std::vector<PxReal>& W );
 	void AfterStep();
 	void EndFrame();
+	bool IsSleeping() const { return WakeCounter <= 0.0f; }
+	void WakeUp() { WakeCounter = PxMax( WakeCounter, 0.4f ); }
 };
 
 inline NpCloth*			Np( NxCloth* c )				{ return static_cast<NpCloth*>(c); }
@@ -99,6 +110,287 @@ bool NxCookClothMesh( const NxClothMeshDesc& Desc, NxStream& Stream )
 	return true;
 }
 
+/*-----------------------------------------------------------------------------
+	The order of a mesh's edges.
+
+	PhysX 2.7's cooker (docs/porting/LOG.md, "Cloth: the cooker's order read from its code"):
+	- each triangle (a, b, c) gives three records, the edge ab with c opposite, bc with a, ac with b, an edge's
+	  ends as its lower and its higher vertex; the records are sorted by their ends with a quicksort that splits
+	  at the middle record's key, and the records of one edge become one edge, the first record's opposite
+	  vertex its first, the second's its second;
+	- the edges are then gathered into groups, one after the other: the next edge is, of those that touch the
+	  vertices the group took last (else of all that are left), the one with the most of its four vertices
+	  already in the group or absent, then the one that leaves the group's box nearest a cube (the extents A, B,
+	  C of the box grown by its two ends, and by both opposite vertices when it has two: |A-B| + |B-C| + |C-A|
+	  the least), the earliest on a tie; an edge that would touch another group's vertex is not taken. A group
+	  holds 960 bytes, 8 an edge and 16 a vertex new to the pass; when no edge is left that a group of the pass
+	  could take, the next pass begins with no vertex in any group;
+	- the library solves the groups of the last pass first, then those of the pass before, each group's edges
+	  in the order they were taken.
+-----------------------------------------------------------------------------*/
+
+namespace
+{
+	struct FNpEdgeRecord
+	{
+		PxU32	Lo, Hi, Opposite;
+	};
+
+	void NpSortEdgeRecords( std::vector<FNpEdgeRecord>& R, PxI32 Lo, PxI32 Hi )
+	{
+		const PxI32 Mid = (Lo + Hi) / 2;
+		const PxU32 KeyLo = R[Mid].Lo, KeyHi = R[Mid].Hi;
+		PxI32 i = Lo, j = Hi;
+		if( Lo <= Hi )
+		{
+			for(;;)
+			{
+				while( R[i].Lo < KeyLo || (R[i].Lo == KeyLo && R[i].Hi < KeyHi) )
+				{
+					i++;
+				}
+				while( R[j].Lo > KeyLo || (R[j].Lo == KeyLo && R[j].Hi > KeyHi) )
+				{
+					j--;
+				}
+				if( i > j )
+				{
+					break;
+				}
+				std::swap( R[i], R[j] );
+				i++;
+				j--;
+				if( i > j )
+				{
+					break;
+				}
+			}
+		}
+		if( Lo < j )
+		{
+			NpSortEdgeRecords( R, Lo, j );
+		}
+		if( i < Hi )
+		{
+			NpSortEdgeRecords( R, i, Hi );
+		}
+	}
+}
+
+static void NpClothOrder( const std::vector<PxVec3>& Points, const std::vector<PxU32>& Tris, std::vector<FNpClothEdge>& Out )
+{
+	Out.clear();
+	const PxU32 NumPoints = (PxU32)Points.size();
+	std::vector<FNpEdgeRecord> Records;
+	for( size_t t=0; t+2<Tris.size(); t+=3 )
+	{
+		const PxU32 a = Tris[t], b = Tris[t+1], c = Tris[t+2];
+		const FNpEdgeRecord Ab = { PxMin(a, b), PxMax(a, b), c }, Bc = { PxMin(b, c), PxMax(b, c), a }, Ac = { PxMin(a, c), PxMax(a, c), b };
+		Records.push_back( Ab );
+		Records.push_back( Bc );
+		Records.push_back( Ac );
+	}
+	if( Records.empty() )
+	{
+		return;
+	}
+	NpSortEdgeRecords( Records, 0, (PxI32)Records.size() - 1 );
+
+	// (an edge's four vertices: its ends, then the vertices opposite it)
+	struct FElement { PxI32 V[4]; };
+	std::vector<FElement> Elements;
+	for( size_t r=0; r<Records.size(); r++ )
+	{
+		const FNpEdgeRecord& R = Records[r];
+		if( !Elements.empty() && Elements.back().V[0] == (PxI32)R.Lo && Elements.back().V[1] == (PxI32)R.Hi )
+		{
+			if( Elements.back().V[3] < 0 )
+			{
+				Elements.back().V[3] = (PxI32)R.Opposite;
+			}
+			continue;
+		}
+		const FElement E = { { (PxI32)R.Lo, (PxI32)R.Hi, (PxI32)R.Opposite, -1 } };
+		Elements.push_back( E );
+	}
+	const PxU32 NumElements = (PxU32)Elements.size();
+	std::vector< std::vector<PxU32> > Touching( NumPoints );
+	for( PxU32 e=0; e<NumElements; e++ )
+	{
+		for( int k=0; k<4; k++ )
+		{
+			if( Elements[e].V[k] >= 0 && (PxU32)Elements[e].V[k] < NumPoints )
+			{
+				Touching[Elements[e].V[k]].push_back( e );
+			}
+		}
+	}
+
+	const PxI32 Budget = 960;
+	std::vector<PxI32> Placed( NumElements, -1 ), Group( NumPoints, -1 );
+	std::vector<PxU32> Frontier;
+	struct FGroup { PxU32 Pass; std::vector<PxU32> Edges; };
+	std::vector<FGroup> Groups;
+	FGroup Current;
+	Current.Pass = 0;
+	PxI32 GroupIndex = 0, Used = 0;
+	PxU32 Pass = 0;
+	bool bAnyVertex = false;
+	PxVec3 BoxMin( PX_MAX_F32 ), BoxMax( -PX_MAX_F32 );
+	for(;;)
+	{
+		PxI32 Best = -1, BestCount = -1;
+		PxReal BestCost = PX_MAX_F32;
+		bool bScored = false;
+		struct FScore
+		{
+			static void Run( PxU32 e, const std::vector<FElement>& Elements, const std::vector<PxI32>& Group, PxI32 GroupIndex, const std::vector<PxVec3>& Points,
+				const PxVec3& BoxMin, const PxVec3& BoxMax, PxI32& Best, PxI32& BestCount, PxReal& BestCost )
+			{
+				const FElement& E = Elements[e];
+				PxI32 Count = 0;
+				for( int k=0; k<4; k++ )
+				{
+					if( E.V[k] < 0 || Group[E.V[k]] == GroupIndex )
+					{
+						Count++;
+					}
+					else if( Group[E.V[k]] >= 0 )
+					{
+						Count = -10;
+					}
+				}
+				// (measured only for an edge that gains something; else the best one's measure stands)
+				double Cost = BestCost;
+				if( Count > 0 )
+				{
+					PxVec3 Lo = BoxMin, Hi = BoxMax;
+					const int Corners = E.V[3] >= 0 ? 4 : 2;
+					for( int k=0; k<Corners; k++ )
+					{
+						Lo = Lo.minimum( Points[E.V[k]] );
+						Hi = Hi.maximum( Points[E.V[k]] );
+					}
+					const double A = (double)Hi.x - Lo.x, B = (double)Hi.y - Lo.y, C = (double)Hi.z - Lo.z;
+					Cost = PxAbs( A - B ) + PxAbs( B - C ) + PxAbs( A - C );
+				}
+				if( Count > BestCount || (Count == BestCount && (double)BestCost > Cost) )
+				{
+					Best = (PxI32)e;
+					BestCount = Count;
+					BestCost = (PxReal)Cost;
+				}
+			}
+		};
+		for( size_t f=0; f<Frontier.size(); f++ )
+		{
+			if( Placed[Frontier[f]] < 0 )
+			{
+				FScore::Run( Frontier[f], Elements, Group, GroupIndex, Points, BoxMin, BoxMax, Best, BestCount, BestCost );
+				bScored = true;
+			}
+		}
+		if( Best < 0 )
+		{
+			for( PxU32 e=0; e<NumElements; e++ )
+			{
+				if( Placed[e] < 0 )
+				{
+					FScore::Run( e, Elements, Group, GroupIndex, Points, BoxMin, BoxMax, Best, BestCount, BestCost );
+					bScored = true;
+				}
+			}
+		}
+		if( !bScored || Best < 0 )
+		{
+			// (nothing left, or nothing a group of this pass can take: the pass ends)
+			if( Used > 0 || bAnyVertex )
+			{
+				Groups.push_back( Current );
+			}
+			if( !bScored )
+			{
+				break;
+			}
+			Pass++;
+			Current = FGroup();
+			Current.Pass = Pass;
+			Used = 0;
+			bAnyVertex = false;
+			std::fill( Group.begin(), Group.end(), -1 );
+			GroupIndex++;
+			BoxMin = PxVec3( PX_MAX_F32 );
+			BoxMax = PxVec3( -PX_MAX_F32 );
+			Frontier.clear();
+			continue;
+		}
+		const FElement& E = Elements[Best];
+		PxI32 Size = 8;
+		for( int k=0; k<4; k++ )
+		{
+			Size += (E.V[k] >= 0 && Group[E.V[k]] == -1) ? 16 : 0;
+		}
+		if( Used + Size > Budget && Used > 0 )
+		{
+			Groups.push_back( Current );
+			Current = FGroup();
+			Current.Pass = Pass;
+			Used = 0;
+			bAnyVertex = false;
+			GroupIndex++;
+			BoxMin = PxVec3( PX_MAX_F32 );
+			BoxMax = PxVec3( -PX_MAX_F32 );
+			Frontier.clear();
+			continue;
+		}
+		for( int k=0; k<4; k++ )
+		{
+			const PxI32 v = E.V[k];
+			if( v < 0 || Group[v] != -1 )
+			{
+				continue;
+			}
+			Group[v] = GroupIndex;
+			bAnyVertex = true;
+			Used += 16;
+			BoxMin = BoxMin.minimum( Points[v] );
+			BoxMax = BoxMax.maximum( Points[v] );
+			for( size_t t=0; t<Touching[v].size(); t++ )
+			{
+				if( Placed[Touching[v][t]] < 0 )
+				{
+					Frontier.push_back( Touching[v][t] );
+				}
+			}
+		}
+		Placed[Best] = GroupIndex;
+		Current.Edges.push_back( (PxU32)Best );
+		Used += 8;
+	}
+	for( PxI32 p=(PxI32)Pass; p>=0; p-- )
+	{
+		for( size_t g=0; g<Groups.size(); g++ )
+		{
+			if( Groups[g].Pass != (PxU32)p )
+			{
+				continue;
+			}
+			for( size_t i=0; i<Groups[g].Edges.size(); i++ )
+			{
+				const FElement& E = Elements[Groups[g].Edges[i]];
+				FNpClothEdge Edge;
+				Edge.A = (PxU32)E.V[0];
+				Edge.B = (PxU32)E.V[1];
+				Edge.C = E.V[2];
+				Edge.D = E.V[3];
+				Edge.Rest = (Points[Edge.A] - Points[Edge.B]).magnitude();
+				Edge.BendRest = Edge.D >= 0 ? (Points[Edge.C] - Points[Edge.D]).magnitude() : 0.0f;
+				Out.push_back( Edge );
+			}
+		}
+	}
+}
+
 NxClothMesh* NxPhysicsSDK::createClothMesh( NxStream& Stream )
 {
 	if( Stream.readDword() != NP_CLOTH_MESH_TAG )
@@ -121,6 +413,7 @@ NxClothMesh* NxPhysicsSDK::createClothMesh( NxStream& Stream )
 	{
 		Mesh->Triangles[i] = Stream.readDword();
 	}
+	NpClothOrder( Mesh->Points, Mesh->Triangles, Mesh->Edges );
 	GNp.NumClothMeshes++;
 	return Mesh;
 }
@@ -167,22 +460,6 @@ NxCloth* NxScene::createCloth( const NxClothDesc& InDesc )
 	}
 	NpClothMesh* Mesh = Np(InDesc.clothMesh);
 	const PxU32 NumParticles = (PxU32)Mesh->Points.size();
-	if( !Mesh->Fabric )
-	{
-		PxClothMeshDesc MeshDesc;
-		MeshDesc.points.data = &Mesh->Points[0];
-		MeshDesc.points.count = NumParticles;
-		MeshDesc.points.stride = sizeof(PxVec3);
-		MeshDesc.triangles.data = &Mesh->Triangles[0];
-		MeshDesc.triangles.count = (PxU32)Mesh->Triangles.size() / 3;
-		MeshDesc.triangles.stride = 3 * sizeof(PxU32);
-		Mesh->Fabric = PxClothFabricCreate( *GNp.Physics, MeshDesc, S->Px->getGravity().getNormalized() );
-		if( !Mesh->Fabric )
-		{
-			NP_WARN( "createCloth: the cloth's fabric could not be made" );
-			return 0;
-		}
-	}
 
 	// Each particle weighs the density times a third of the area of its triangles.
 	std::vector<PxReal> Mass( NumParticles, 0.0f );
@@ -201,29 +478,22 @@ NxCloth* NxScene::createCloth( const NxClothDesc& InDesc )
 	Cloth->userData = InDesc.userData;
 	Cloth->Weights.resize( NumParticles );
 	Cloth->Attached.resize( NumParticles );
-	Cloth->Pushes.assign( NumParticles, PxVec4(0.0f) );
-	std::vector<PxClothParticle> Particles( NumParticles );
+	Cloth->Pushes.assign( NumParticles, PxVec3(0.0f) );
+	Cloth->X.resize( NumParticles );
+	Cloth->V.assign( NumParticles, PxVec3(0.0f) );
+	Cloth->Touch.assign( NumParticles, PxVec3(0.0f) );
 	const PxTransform Pose = N2P( InDesc.globalPose );
 	for( PxU32 i=0; i<NumParticles; i++ )
 	{
 		Cloth->Weights[i] = Mass[i] > 0.0f ? 1.0f / Mass[i] : 0.0f;
-		Particles[i] = PxClothParticle( Pose.transform( Mesh->Points[i] ), (InDesc.flags & NX_CLF_STATIC) ? 0.0f : Cloth->Weights[i] );
+		Cloth->X[i] = Pose.transform( Mesh->Points[i] );
 	}
-	Cloth->Px = GNp.Physics->createCloth( PxTransform(PxIdentity), *Mesh->Fabric, &Particles[0], PxClothFlags() );
-	if( !Cloth->Px )
-	{
-		delete Cloth;
-		return 0;
-	}
-	Cloth->Px->userData = Cloth;
+	Cloth->WakeCounter = PxMax( InDesc.wakeUpCounter, 0.0f );
 	Mesh->Uses++;
-	Cloth->ApplyParameters();
-	Cloth->ApplyFilter();
-	S->Px->addActor( *Cloth->Px );
 	S->Cloths.push_back( Cloth );
 	Cloth->AfterStep();
 	char Message[128];
-	snprintf( Message, sizeof(Message), "cloth made: %u particles, %u triangles", NumParticles, (unsigned)Mesh->Triangles.size() / 3 );
+	snprintf( Message, sizeof(Message), "cloth made: %u particles, %u triangles, %u edges", NumParticles, (unsigned)Mesh->Triangles.size() / 3, (unsigned)Mesh->Edges.size() );
 	NpReport( NXE_DB_INFO, Message, __FILE__, __LINE__ );
 	return Cloth;
 }
@@ -240,66 +510,12 @@ void NxScene::releaseCloth( NxCloth& InCloth )
 			break;
 		}
 	}
-	if( Cloth->Px )
-	{
-		Cloth->Px->release();
-	}
 	Cloth->Mesh->Uses--;
 	delete Cloth;
 }
 
 NxU32 NxScene::getNbCloths() const						{ return (NxU32)Np(this)->Cloths.size(); }
 NxCloth** NxScene::getCloths()							{ NpScene* S = Np(this); return S->Cloths.empty() ? 0 : &S->Cloths[0]; }
-
-/** PhysX 2's values as PhysX 3.4's: the iterations a step as the solver's frequency. */
-void NpCloth::ApplyParameters()
-{
-	const NxReal StepDt = Scene->StepDt > 0.0f ? Scene->StepDt : 1.0f / 60.0f;
-	const NxReal Frequency = PxMax( 1u, Desc.solverIterations ) / StepDt;
-	Px->setSolverFrequency( Frequency );
-	// (PhysX 2.7's stiffnesses are a step's: they act at the step's rate, whatever the iterations)
-	Px->setStiffnessFrequency( 1.0f / StepDt );
-	const PxClothStretchConfig Stretch( PxClamp( Desc.stretchingStiffness, 0.0f, 1.0f ) );
-	Px->setStretchConfig( PxClothFabricPhaseType::eVERTICAL, Stretch );
-	Px->setStretchConfig( PxClothFabricPhaseType::eHORIZONTAL, Stretch );
-	Px->setStretchConfig( PxClothFabricPhaseType::eSHEARING, Stretch );
-	Px->setStretchConfig( PxClothFabricPhaseType::eBENDING, PxClothStretchConfig( (Desc.flags & NX_CLF_BENDING) ? PxClamp( Desc.bendingStiffness, 0.0f, 1.0f ) : 0.0f ) );
-	Px->setDampingCoefficient( PxVec3( (Desc.flags & NX_CLF_DAMPING) ? PxClamp( Desc.dampingCoefficient, 0.0f, 1.0f ) : 0.0f ) );
-	Px->setFrictionCoefficient( PxClamp( Desc.friction, 0.0f, 1.0f ) );
-	Px->setExternalAcceleration( N2P( Desc.externalAcceleration ) );
-	Px->setActorFlag( PxActorFlag::eDISABLE_GRAVITY, !(Desc.flags & NX_CLF_GRAVITY) );
-	Px->setClothFlag( PxClothFlag::eSCENE_COLLISION, !(Desc.flags & NX_CLF_DISABLE_COLLISION) );
-	const PxReal Thickness = PxMax( Desc.thickness, 0.0f );
-	Px->setContactOffset( Thickness + 0.01f );
-	Px->setRestOffset( Thickness );
-	Px->setSelfCollisionDistance( (Desc.flags & NX_CLF_SELFCOLLISION) ? 2.0f * Thickness : 0.0f );
-	if( Desc.sleepLinearVelocity >= 0.0f )
-	{
-		Px->setSleepLinearVelocity( Desc.sleepLinearVelocity );
-	}
-	// (a static cloth is not moved: all its particles without weight; its attachments stay as they are)
-	PxClothParticleData* Data = Px->lockParticleData( PxDataAccessFlag::eWRITABLE );
-	if( Data )
-	{
-		for( size_t i=0; i<Weights.size(); i++ )
-		{
-			Data->particles[i].invWeight = ((Desc.flags & NX_CLF_STATIC) || Attached[i].Kind != FNpClothAttachment::None) ? 0.0f : Weights[i];
-			Data->previousParticles[i].invWeight = Data->particles[i].invWeight;
-		}
-		Data->unlock();
-	}
-}
-
-/** The cloth's groups mask in its filter data, for the scene's filter to read (NpScene::pairFound). */
-void NpCloth::ApplyFilter()
-{
-	PxFilterData Data;
-	Data.word0 = Desc.groupsMask.bits0;
-	Data.word1 = Desc.groupsMask.bits1;
-	Data.word2 = Desc.groupsMask.bits2;
-	Data.word3 = Desc.groupsMask.bits3;
-	Px->setSimulationFilterData( Data );
-}
 
 static PxVec3 NpAttachedAt( const FNpClothAttachment& A )
 {
@@ -310,29 +526,217 @@ static PxVec3 NpAttachedAt( const FNpClothAttachment& A )
 	return A.At;
 }
 
-/** Before a step: what is attached is put where it belongs, what was pushed in the frame is given as accelerations. */
-void NpCloth::BeforeStep( NxReal Dt )
+/** One edge's two vertices made a share of the way to their length, each moved by its inverse mass. */
+static PX_FORCE_INLINE void NpClothLength( std::vector<PxVec3>& P, const std::vector<PxReal>& W, PxU32 a, PxU32 b, PxReal Rest, PxReal Share )
 {
-	if( bAnyAttached )
+	const PxReal Wa = W[a], Wb = W[b];
+	if( Wa + Wb <= 0.0f )
 	{
-		PxClothParticleData* Data = Px->lockParticleData( PxDataAccessFlag::eWRITABLE );
-		if( Data )
+		return;
+	}
+	const PxVec3 D = P[a] - P[b];
+	const PxReal L = D.magnitude();
+	if( L <= 0.0f )
+	{
+		return;
+	}
+	const PxVec3 Move = D * (Share * (L - Rest) / (L * (Wa + Wb)));
+	P[a] -= Move * Wa;
+	P[b] += Move * Wb;
+}
+
+/**
+ * PhysX 2.7's step of a cloth (docs/porting/LOG.md, "Cloth: the cooker's order read from its code"): every free
+ * particle gets gravity, the external acceleration and what was pushed in the frame, and moves by its speed;
+ * then, as many times as the iterations, the attached particles go where they belong and each edge in the
+ * cooked order is made a share of the way to its length, and with NX_CLF_BENDING its two opposite vertices to
+ * theirs, the share 1 - (1 - stiffness)^(1/iterations), and what collides is put out of the shapes; the speed is
+ * the step's move, and NX_CLF_DAMPING pulls each free particle's speed towards the free particles' mean.
+ */
+void NpCloth::Step( NxReal Dt )
+{
+	if( Dt <= 0.0f || IsSleeping() )
+	{
+		return;
+	}
+	LastDt = Dt;
+	const PxU32 Num = (PxU32)X.size();
+	std::vector<PxReal> W( Num );
+	for( PxU32 i=0; i<Num; i++ )
+	{
+		W[i] = ((Desc.flags & NX_CLF_STATIC) || Attached[i].Kind != FNpClothAttachment::None) ? 0.0f : Weights[i];
+	}
+	NxVec3 Gravity( 0.0f );
+	if( Desc.flags & NX_CLF_GRAVITY )
+	{
+		Scene->getGravity( Gravity );
+	}
+	const PxVec3 Accel = N2P(Gravity) + N2P(Desc.externalAcceleration);
+	const PxReal Friction = PxClamp( Desc.friction, 0.0f, 1.0f );
+	std::vector<PxVec3> P( Num );
+	for( PxU32 i=0; i<Num; i++ )
+	{
+		if( W[i] > 0.0f )
 		{
-			for( size_t i=0; i<Attached.size(); i++ )
+			// (a particle that touched a shape in the step before slides along it the slower by the friction)
+			if( !Touch[i].isZero() )
+			{
+				const PxVec3 Normal = Touch[i] * V[i].dot( Touch[i] );
+				V[i] = Normal + (V[i] - Normal) * (1.0f - Friction);
+			}
+			V[i] += (Accel + Pushes[i]) * Dt;
+			P[i] = X[i] + V[i] * Dt;
+		}
+		else
+		{
+			P[i] = Attached[i].Kind != FNpClothAttachment::None ? NpAttachedAt( Attached[i] ) : X[i];
+		}
+		Touch[i] = PxVec3(0.0f);
+	}
+	const PxU32 Iterations = PxMax( 1u, Desc.solverIterations );
+	const PxReal Stretch = 1.0f - PxPow( 1.0f - PxClamp( Desc.stretchingStiffness, 0.0f, 1.0f ), 1.0f / Iterations );
+	const PxReal Bend = (Desc.flags & NX_CLF_BENDING) ? 1.0f - PxPow( 1.0f - PxClamp( Desc.bendingStiffness, 0.0f, 1.0f ), 1.0f / Iterations ) : 0.0f;
+	const std::vector<FNpClothEdge>& Edges = Mesh->Edges;
+	for( PxU32 it=0; it<Iterations; it++ )
+	{
+		if( it > 0 && bAnyAttached )
+		{
+			for( PxU32 i=0; i<Num; i++ )
 			{
 				if( Attached[i].Kind != FNpClothAttachment::None )
 				{
-					Data->previousParticles[i].pos = Data->particles[i].pos;
-					Data->particles[i].pos = NpAttachedAt( Attached[i] );
-					Data->particles[i].invWeight = Data->previousParticles[i].invWeight = 0.0f;
+					P[i] = NpAttachedAt( Attached[i] );
 				}
 			}
-			Data->unlock();
+		}
+		for( size_t e=0; e<Edges.size(); e++ )
+		{
+			const FNpClothEdge& E = Edges[e];
+			NpClothLength( P, W, E.A, E.B, E.Rest, Stretch );
+			if( Bend > 0.0f && E.D >= 0 )
+			{
+				NpClothLength( P, W, (PxU32)E.C, (PxU32)E.D, E.BendRest, Bend );
+			}
+		}
+		if( !(Desc.flags & NX_CLF_DISABLE_COLLISION) )
+		{
+			Collide( P, W );
 		}
 	}
-	if( bAnyPushed )
+	const PxReal InvDt = 1.0f / Dt;
+	for( PxU32 i=0; i<Num; i++ )
 	{
-		Px->setParticleAccelerations( &Pushes[0] );
+		V[i] = W[i] > 0.0f ? (P[i] - X[i]) * InvDt : PxVec3(0.0f);
+		X[i] = P[i];
+	}
+	if( (Desc.flags & NX_CLF_DAMPING) && Desc.dampingCoefficient > 0.0f )
+	{
+		PxReal Total = 0.0f;
+		PxVec3 Momentum( 0.0f );
+		for( PxU32 i=0; i<Num; i++ )
+		{
+			if( W[i] > 0.0f )
+			{
+				Total += 1.0f / W[i];
+				Momentum += V[i] / W[i];
+			}
+		}
+		if( Total > 0.0f )
+		{
+			const PxVec3 Mean = Momentum / Total;
+			const PxReal Damping = PxClamp( Desc.dampingCoefficient, 0.0f, 1.0f );
+			for( PxU32 i=0; i<Num; i++ )
+			{
+				if( W[i] > 0.0f )
+				{
+					V[i] += (Mean - V[i]) * Damping;
+				}
+			}
+		}
+	}
+	// (asleep once every particle has been slower than the threshold for the wake counter's time)
+	const PxReal Sleep = Desc.sleepLinearVelocity >= 0.0f ? Desc.sleepLinearVelocity : 0.15f;
+	PxReal Fastest = 0.0f;
+	for( PxU32 i=0; i<Num; i++ )
+	{
+		Fastest = PxMax( Fastest, V[i].magnitudeSquared() );
+	}
+	if( Fastest < Sleep * Sleep )
+	{
+		WakeCounter -= Dt;
+		if( WakeCounter <= 0.0f )
+		{
+			WakeCounter = 0.0f;
+			std::fill( V.begin(), V.end(), PxVec3(0.0f) );
+		}
+	}
+	else
+	{
+		WakeCounter = 0.4f;
+	}
+}
+
+/** Every free particle put out of the shapes it is in, half the thickness and 0.0001 off their faces. */
+void NpCloth::Collide( std::vector<PxVec3>& P, const std::vector<PxReal>& W )
+{
+	const PxReal Radius = PxMax( Desc.thickness, 0.0f ) * 0.5f + 1.0e-4f;
+	PxBounds3 Bounds = PxBounds3::empty();
+	for( size_t i=0; i<P.size(); i++ )
+	{
+		Bounds.include( P[i] );
+	}
+	Bounds.fattenFast( Radius );
+	PxOverlapHit Hits[64];
+	PxOverlapBuffer Buffer( Hits, 64 );
+	PxQueryFilterData Filter( PxQueryFlag::eSTATIC | PxQueryFlag::eDYNAMIC | PxQueryFlag::eNO_BLOCK );
+	if( !Scene->Px->overlap( PxBoxGeometry( Bounds.getExtents() ), PxTransform( Bounds.getCenter() ), Buffer, Filter ) )
+	{
+		return;
+	}
+	for( PxU32 h=0; h<Buffer.getNbAnyHits(); h++ )
+	{
+		const PxOverlapHit& Hit = Buffer.getAnyHit( h );
+		const NpShape* Shape = (const NpShape*)Hit.shape->userData;
+		if( !Shape || Shape->Type == NX_SHAPE_WHEEL || !Shape->Actor || !Shape->Actor->Px || (Shape->Flags & NX_SF_DISABLE_COLLISION)
+			|| (Shape->Actor->ActorFlags & NX_AF_DISABLE_COLLISION) || !Scene->MasksCollide( Desc.groupsMask, Shape->Mask ) )
+		{
+			continue;
+		}
+		const PxTransform Pose = PxShapeExt::getGlobalPose( *Hit.shape, *Hit.actor );
+		const PxGeometryHolder Geometry = Hit.shape->getGeometry();
+		for( size_t i=0; i<P.size(); i++ )
+		{
+			if( W[i] <= 0.0f )
+			{
+				continue;
+			}
+			if( Geometry.getType() == PxGeometryType::eBOX )
+			{
+				// (a box grown by the radius on every side, the particle put out through the nearest of its faces)
+				const PxVec3 Half = Geometry.box().halfExtents + PxVec3( Radius );
+				const PxVec3 Local = Pose.transformInv( P[i] );
+				const PxVec3 Gap( Half.x - PxAbs(Local.x), Half.y - PxAbs(Local.y), Half.z - PxAbs(Local.z) );
+				if( Gap.x <= 0.0f || Gap.y <= 0.0f || Gap.z <= 0.0f )
+				{
+					continue;
+				}
+				const PxU32 Axis = Gap.x < Gap.y ? (Gap.x < Gap.z ? 0 : 2) : (Gap.y < Gap.z ? 1 : 2);
+				PxVec3 Normal( 0.0f );
+				Normal[Axis] = Local[Axis] < 0.0f ? -1.0f : 1.0f;
+				PxVec3 Out = Local;
+				Out[Axis] = Normal[Axis] * Half[Axis];
+				P[i] = Pose.transform( Out );
+				Touch[i] = Pose.rotate( Normal );
+				continue;
+			}
+			PxVec3 Direction;
+			PxF32 Depth;
+			if( PxGeometryQuery::computePenetration( Direction, Depth, PxSphereGeometry(Radius), PxTransform(P[i]), Geometry.any(), Pose ) && Depth > 0.0f )
+			{
+				P[i] += Direction * Depth;
+				Touch[i] = Direction;
+			}
+		}
 	}
 }
 
@@ -340,18 +744,13 @@ void NpCloth::BeforeStep( NxReal Dt )
 void NpCloth::AfterStep()
 {
 	const NxMeshData& Out = Desc.meshData;
-	PxClothParticleData* Data = Px->lockParticleData( PxDataAccessFlag::eREADABLE );
-	if( !Data )
-	{
-		return;
-	}
-	const PxU32 NumParticles = Px->getNbParticles();
+	const PxU32 NumParticles = (PxU32)X.size();
 	const PxU32 NumVerts = PxMin( NumParticles, Out.maxVertices );
 	std::vector<PxVec3> Normals( NumParticles, PxVec3(0.0f) );
 	const std::vector<PxU32>& Tris = Mesh->Triangles;
 	for( size_t t=0; t+2<Tris.size(); t+=3 )
 	{
-		const PxVec3 N = (Data->particles[Tris[t+1]].pos - Data->particles[Tris[t]].pos).cross( Data->particles[Tris[t+2]].pos - Data->particles[Tris[t]].pos );
+		const PxVec3 N = (X[Tris[t+1]] - X[Tris[t]]).cross( X[Tris[t+2]] - X[Tris[t]] );
 		Normals[Tris[t]] += N;
 		Normals[Tris[t+1]] += N;
 		Normals[Tris[t+2]] += N;
@@ -360,7 +759,7 @@ void NpCloth::AfterStep()
 	{
 		if( Out.verticesPosBegin )
 		{
-			*(NxVec3*)((NxU8*)Out.verticesPosBegin + i * Out.verticesPosByteStride) = P2N( Data->particles[i].pos );
+			*(NxVec3*)((NxU8*)Out.verticesPosBegin + i * Out.verticesPosByteStride) = P2N( X[i] );
 		}
 		if( Out.verticesNormalBegin )
 		{
@@ -369,7 +768,6 @@ void NpCloth::AfterStep()
 			*(NxVec3*)((NxU8*)Out.verticesNormalBegin + i * Out.verticesNormalByteStride) = P2N(N);
 		}
 	}
-	Data->unlock();
 	const NxU32 NumIndices = (NxU32)PxMin( (PxU32)Tris.size(), Out.maxIndices );
 	if( Out.indicesBegin )
 	{
@@ -410,8 +808,7 @@ void NpCloth::EndFrame()
 {
 	if( bAnyPushed )
 	{
-		std::fill( Pushes.begin(), Pushes.end(), PxVec4(0.0f) );
-		Px->setParticleAccelerations( &Pushes[0] );
+		std::fill( Pushes.begin(), Pushes.end(), PxVec3(0.0f) );
 		bAnyPushed = false;
 	}
 }
@@ -420,7 +817,7 @@ void NpScene::ClothsBeforeStep( NxReal Dt )
 {
 	for( size_t i=0; i<Cloths.size(); i++ )
 	{
-		static_cast<NpCloth*>(Cloths[i])->BeforeStep(Dt);
+		static_cast<NpCloth*>(Cloths[i])->Step(Dt);
 	}
 }
 
@@ -434,10 +831,14 @@ void NpScene::ClothsAfterStep()
 		Cloth->AfterStep();
 		if( bLog && NumSteps % 60 == 0 )
 		{
-			const PxBounds3 B = Cloth->Px->getWorldBounds();
+			PxBounds3 B = PxBounds3::empty();
+			for( size_t p=0; p<Cloth->X.size(); p++ )
+			{
+				B.include( Cloth->X[p] );
+			}
 			char Message[192];
 			snprintf( Message, sizeof(Message), "cloth %u at step %u: middle %.3f %.3f %.3f size %.3f %.3f %.3f%s", (unsigned)i, (unsigned)NumSteps,
-				B.getCenter().x, B.getCenter().y, B.getCenter().z, B.getDimensions().x, B.getDimensions().y, B.getDimensions().z, Cloth->Px->isSleeping() ? " asleep" : "" );
+				B.getCenter().x, B.getCenter().y, B.getCenter().z, B.getDimensions().x, B.getDimensions().y, B.getDimensions().z, Cloth->IsSleeping() ? " asleep" : "" );
 			NpReport( NXE_DB_INFO, Message, __FILE__, __LINE__ );
 		}
 	}
@@ -457,9 +858,19 @@ void NpScene::ClothsEndFrame()
 
 NxScene& NxCloth::getScene() const						{ return *Np(this)->Scene; }
 NxClothMesh* NxCloth::getClothMesh() const				{ return Np(this)->Mesh; }
-NxU32 NxCloth::getNumberOfParticles()					{ return Np(this)->Px->getNbParticles(); }
+NxU32 NxCloth::getNumberOfParticles()					{ return (NxU32)Np(this)->X.size(); }
 NxMeshData NxCloth::getMeshData()						{ return Np(this)->Desc.meshData; }
-void NxCloth::getWorldBounds( NxBounds3& Bounds ) const	{ const PxBounds3 B = Np(this)->Px->getWorldBounds(); Bounds.set( P2N(B.minimum), P2N(B.maximum) ); }
+
+void NxCloth::getWorldBounds( NxBounds3& Bounds ) const
+{
+	const NpCloth* C = Np(this);
+	PxBounds3 B = PxBounds3::empty();
+	for( size_t i=0; i<C->X.size(); i++ )
+	{
+		B.include( C->X[i] );
+	}
+	Bounds.set( P2N(B.minimum), P2N(B.maximum) );
+}
 
 void NxCloth::setGlobalPose( const NxMat34& InPose )
 {
@@ -467,77 +878,47 @@ void NxCloth::setGlobalPose( const NxMat34& InPose )
 	NpCloth* C = Np(this);
 	const PxTransform From = N2P( C->Desc.globalPose ), To = N2P( InPose );
 	const PxTransform Move = To * From.getInverse();
-	PxClothParticleData* Data = C->Px->lockParticleData( PxDataAccessFlag::eWRITABLE );
-	if( Data )
+	for( size_t i=0; i<C->X.size(); i++ )
 	{
-		for( PxU32 i=0; i<C->Px->getNbParticles(); i++ )
-		{
-			Data->particles[i].pos = Move.transform( Data->particles[i].pos );
-			Data->previousParticles[i].pos = Move.transform( Data->previousParticles[i].pos );
-		}
-		Data->unlock();
+		C->X[i] = Move.transform( C->X[i] );
 	}
 	C->Desc.globalPose = InPose;
+	C->WakeUp();
 }
 
 void NxCloth::getPositions( void* Buffer, NxU32 ByteStride )
 {
-	NpCloth* C = Np(this);
-	PxClothParticleData* Data = C->Px->lockParticleData( PxDataAccessFlag::eREADABLE );
-	if( Data )
+	const NpCloth* C = Np(this);
+	for( size_t i=0; i<C->X.size(); i++ )
 	{
-		for( PxU32 i=0; i<C->Px->getNbParticles(); i++ )
-		{
-			*(NxVec3*)((NxU8*)Buffer + i * ByteStride) = P2N( Data->particles[i].pos );
-		}
-		Data->unlock();
+		*(NxVec3*)((NxU8*)Buffer + i * ByteStride) = P2N( C->X[i] );
 	}
 }
 
 void NxCloth::setPositions( void* Buffer, NxU32 ByteStride )
 {
 	NpCloth* C = Np(this);
-	PxClothParticleData* Data = C->Px->lockParticleData( PxDataAccessFlag::eWRITABLE );
-	if( Data )
+	for( size_t i=0; i<C->X.size(); i++ )
 	{
-		for( PxU32 i=0; i<C->Px->getNbParticles(); i++ )
-		{
-			// (moved, not set going: the step before is moved with it)
-			const PxVec3 To = N2P( *(const NxVec3*)((const NxU8*)Buffer + i * ByteStride) );
-			Data->previousParticles[i].pos += To - Data->particles[i].pos;
-			Data->particles[i].pos = To;
-		}
-		Data->unlock();
+		C->X[i] = N2P( *(const NxVec3*)((const NxU8*)Buffer + i * ByteStride) );
 	}
 }
 
 void NxCloth::getVelocities( void* Buffer, NxU32 ByteStride )
 {
-	NpCloth* C = Np(this);
-	const PxReal Dt = C->Px->getPreviousTimeStep() > 0.0f ? C->Px->getPreviousTimeStep() : (C->Scene->StepDt > 0.0f ? C->Scene->StepDt : 1.0f / 60.0f);
-	PxClothParticleData* Data = C->Px->lockParticleData( PxDataAccessFlag::eREADABLE );
-	if( Data )
+	const NpCloth* C = Np(this);
+	for( size_t i=0; i<C->V.size(); i++ )
 	{
-		for( PxU32 i=0; i<C->Px->getNbParticles(); i++ )
-		{
-			*(NxVec3*)((NxU8*)Buffer + i * ByteStride) = P2N( (Data->particles[i].pos - Data->previousParticles[i].pos) / Dt );
-		}
-		Data->unlock();
+		*(NxVec3*)((NxU8*)Buffer + i * ByteStride) = P2N( C->V[i] );
 	}
 }
 
 void NxCloth::setVelocities( void* Buffer, NxU32 ByteStride )
 {
 	NpCloth* C = Np(this);
-	const PxReal Dt = C->Px->getPreviousTimeStep() > 0.0f ? C->Px->getPreviousTimeStep() : (C->Scene->StepDt > 0.0f ? C->Scene->StepDt : 1.0f / 60.0f);
-	PxClothParticleData* Data = C->Px->lockParticleData( PxDataAccessFlag::eWRITABLE );
-	if( Data )
+	for( size_t i=0; i<C->V.size(); i++ )
 	{
-		for( PxU32 i=0; i<C->Px->getNbParticles(); i++ )
-		{
-			Data->previousParticles[i].pos = Data->particles[i].pos - N2P( *(const NxVec3*)((const NxU8*)Buffer + i * ByteStride) ) * Dt;
-		}
-		Data->unlock();
+		C->V[i] = N2P( *(const NxVec3*)((const NxU8*)Buffer + i * ByteStride) );
 	}
 }
 
@@ -545,20 +926,25 @@ void NxCloth::setVelocities( void* Buffer, NxU32 ByteStride )
 	Attachments.
 -----------------------------------------------------------------------------*/
 
+/** A particle held to a place or a shape; holding one that was free wakes the cloth, moving where a held one is held does not. */
 static void NpAttach( NpCloth* C, PxU32 i, FNpClothAttachment::EKind Kind, const NpShape* To, const PxVec3& At )
 {
+	const bool bWasFree = C->Attached[i].Kind == FNpClothAttachment::None;
 	C->Attached[i].Kind = Kind;
 	C->Attached[i].To = To;
 	C->Attached[i].At = At;
 	C->bAnyAttached = true;
+	if( bWasFree )
+	{
+		C->WakeUp();
+	}
 }
 
 /** Every particle inside or within the cloth's thickness of a shape is held to it where it is. */
 static void NpAttachTouching( NpCloth* C, const NpShape* Only )
 {
 	const PxReal Radius = PxMax( C->Desc.thickness, 1.0e-3f );
-	std::vector<PxVec3> At( C->Px->getNbParticles() );
-	C->getPositions( &At[0], sizeof(PxVec3) );
+	const std::vector<PxVec3> At = C->X;
 	for( PxU32 i=0; i<(PxU32)At.size(); i++ )
 	{
 		PxOverlapBuffer Hit;
@@ -669,22 +1055,22 @@ void NxCloth::addForceAtVertex( const NxVec3& Force, NxU32 VertexId, NxForceMode
 		case NX_SMOOTH_VELOCITY_CHANGE:	Accel *= 1.0f / Dt; break;
 		default:					break;
 	}
-	C->Pushes[VertexId] += PxVec4( Accel, 0.0f );
+	C->Pushes[VertexId] += Accel;
 	C->bAnyPushed = true;
+	C->WakeUp();
 }
 
-void NxCloth::setExternalAcceleration( NxVec3 Acceleration )	{ NpCloth* C = Np(this); C->Desc.externalAcceleration = Acceleration; C->Px->setExternalAcceleration( N2P(Acceleration) ); }
+void NxCloth::setExternalAcceleration( NxVec3 Acceleration )	{ Np(this)->Desc.externalAcceleration = Acceleration; }
 NxVec3 NxCloth::getExternalAcceleration() const				{ return Np(this)->Desc.externalAcceleration; }
 
 bool NxCloth::raycast( const NxRay& WorldRay, NxVec3& Hit, NxU32& VertexId )
 {
 	NpCloth* C = Np(this);
-	std::vector<PxVec3> At( C->Px->getNbParticles() );
+	const std::vector<PxVec3>& At = C->X;
 	if( At.empty() )
 	{
 		return false;
 	}
-	getPositions( &At[0], sizeof(PxVec3) );
 	const PxVec3 Orig = N2P(WorldRay.orig), Dir = N2P(WorldRay.dir);
 	PxReal Best = PX_MAX_F32;
 	const std::vector<PxU32>& Tris = C->Mesh->Triangles;
@@ -739,7 +1125,7 @@ NxReal NxCloth::getAttachmentResponseCoefficient() const	{ return Np(this)->Desc
 void NxCloth::setSolverIterations( NxU32 Iterations )		{ NpCloth* C = Np(this); C->Desc.solverIterations = Iterations; C->ApplyParameters(); }
 NxU32 NxCloth::getSolverIterations() const					{ return Np(this)->Desc.solverIterations; }
 void NxCloth::setSleepLinearVelocity( NxReal Threshold )	{ NpCloth* C = Np(this); C->Desc.sleepLinearVelocity = Threshold; C->ApplyParameters(); }
-NxReal NxCloth::getSleepLinearVelocity() const				{ const NpCloth* C = Np(this); return C->Desc.sleepLinearVelocity >= 0.0f ? C->Desc.sleepLinearVelocity : C->Px->getSleepLinearVelocity(); }
+NxReal NxCloth::getSleepLinearVelocity() const				{ const NpCloth* C = Np(this); return C->Desc.sleepLinearVelocity >= 0.0f ? C->Desc.sleepLinearVelocity : 0.15f; }
 void NxCloth::setGroup( NxCollisionGroup Group )			{ Np(this)->Desc.collisionGroup = Group; }
 NxCollisionGroup NxCloth::getGroup() const					{ return Np(this)->Desc.collisionGroup; }
 void NxCloth::setGroupsMask( const NxGroupsMask& Mask )		{ NpCloth* C = Np(this); C->Desc.groupsMask = Mask; C->ApplyFilter(); }
@@ -747,15 +1133,11 @@ const NxGroupsMask NxCloth::getGroupsMask() const			{ return Np(this)->Desc.grou
 void NxCloth::setValidBounds( const NxBounds3& Bounds )		{ Np(this)->Desc.validBounds = Bounds; }
 void NxCloth::getValidBounds( NxBounds3& Bounds ) const		{ Bounds = Np(this)->Desc.validBounds; }
 
-bool NxCloth::isSleeping() const							{ return Np(this)->Px->isSleeping(); }
-void NxCloth::putToSleep()									{ Np(this)->Px->putToSleep(); }
+bool NxCloth::isSleeping() const							{ return Np(this)->IsSleeping(); }
+void NxCloth::putToSleep()									{ NpCloth* C = Np(this); C->WakeCounter = 0.0f; std::fill( C->V.begin(), C->V.end(), PxVec3(0.0f) ); }
 
 void NxCloth::wakeUp( NxReal WakeCounterValue )
 {
 	NpCloth* C = Np(this);
-	C->Px->wakeUp();
-	if( WakeCounterValue > 0.0f )
-	{
-		C->Px->setWakeCounter( WakeCounterValue );
-	}
+	C->WakeCounter = WakeCounterValue > 0.0f ? WakeCounterValue : 0.4f;
 }

@@ -4356,3 +4356,45 @@ cooked), insertion and hash orders, walks of the triangles and of each vertex's 
 numbers are not the order the vertices are first met (10 grids of 48 fit). The cloth law waits for it.
 `lock.fixed.mixed.pair` stays once what is allowed in its first step: the linear rows in the joint's frame and the
 linear rows first change nothing.
+
+## Cloth: the cooker's order read from its code, and 2.7.3's law in the layer
+
+The game cooks one cloth mesh, the CTF flag (`S_CTF_Flag_IronGuard`, 148 particles, 214 triangles; the only package
+that names cloth bones), when a map with flags loads; the Reaper's skirt is a ragdoll chain (`b_reaper_cloth_*`
+bodies), not cloth. The order 2.7.3 solves a mesh's edges in was read from `libNxCooking.so` (`NxCookClothMesh`: the
+edges are made at 0x681e0, ordered at 0x6dbb8, scored at 0x6cb80, written at 0x66b40), with gdb on the probes'
+grids:
+- each triangle (a, b, c) gives three records, ab with c opposite, bc with a, ac with b, an edge's ends as its lower
+  and higher vertex; a quicksort that splits at the middle record sorts them by their ends, and an edge's records
+  become one edge, the first record's opposite vertex its first;
+- the edges are gathered into groups of at most 960 bytes (8 an edge, 16 a vertex new to the pass): the next edge
+  is, of those that touch the vertices the group took last (else of all that are left), the one with the most of
+  its four vertices in the group or absent, then the one whose growth leaves the group's box nearest a cube (the
+  box's extents A, B, C: |A-B| + |B-C| + |C-A|, the best kept as a float), the earliest on a tie; an edge that
+  touches another group's vertex in the pass is not taken, and when no group of the pass can take one, a new pass
+  begins with no vertex in any group;
+- the library solves the last pass's groups first, then the pass before; within a pass the groups, and within a
+  group the edges, in the order they were made. The cooked stream numbers the vertices by the first pass's groups.
+`NpClothOrder` (`NxCompatCloth.cpp`) does this: it gives the cooker's order on 84 grids (2 by 2 to 8 by 8, both cuts,
+the vertices shuffled), on physcall's sheet (320 edges, 8 groups, 3 passes) and on the flag (361 edges, 9 groups,
+3 passes).
+
+The layer now solves a cloth as 2.7.3 does instead of over PhysX 3.4's cloth: each step every free particle gets
+gravity, the external acceleration and what was pushed and moves by its speed; as many times as the iterations the
+held particles are put back, and each edge in the cooked order is made the share 1 - (1 - stiffness)^(1/iterations)
+of the way to its length, with NX_CLF_BENDING its opposite vertices to theirs right after (on 2.7.3 the two are
+solved together, edge by edge: 8 by 8 grids with bending to 5e-7 over 12 steps); a particle is put out of a box
+through the nearest face of the box grown by half the thickness and 0.0001, out of other shapes along their
+nearest point, within every iteration; the speed is the step's move. A cloth that sleeps does not step; holding a
+free particle wakes it,
+moving where a held one is held does not (the flag is put to sleep when it is made, its pole vertices freed and held
+again in the frames after: on 2.7.3 it does not move until then).
+
+Against 2.7.3: physcall's sheet hung, bent, softened and in the wind is equal now (16, 5, 105 and 27 times what is
+allowed before), damped 6 (15), dropped onto a box 63 (59) and with bending 76 (99): E6's calls are 3 cases, the
+worst 76, under its bound of 105. The flags of VCTF-Sandstorm recorded every frame on the reference and on the
+layer (cloth.txt): the particle that strays most 32.5 and 20.1 units from the reference's (72.1 and 70.8 over PhysX
+3.4's cloth), on average 2.8 and 2.3 (11 and 12). The blue flag is past the course bound of 25. What is left: on the
+reference the first recorded frame is the flag where the engine put it while the layer's is the cooked points under
+the flag's pose (1.2 units apart on average), the damped sheet's damping law, and a sheet dropped onto a box's
+edges.

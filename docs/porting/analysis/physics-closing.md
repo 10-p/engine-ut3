@@ -338,7 +338,9 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   come to 2 and 21 times what is allowed (77 and 65): what is left is the foot's corner contacts (B1). D1, D2 and E3
   stay recorded: the ragdoll parts from the reference in its first frame at the feet on the height field and at
   its cloth chain against the limbs (contacts); the hung props of DM-CarbonFire keep to the reference 4 to 7 times
-  longer and still part after 57 s. E6 stays recorded: 2.7.3's cloth is read (below) but not yet made.
+  longer and still part after 57 s. E6: 2.7.3's cloth is made in the layer (`docs/porting/LOG.md`, "Cloth: the cooker's order read from its code"): the
+  cooker's edge order and the law; the calls part keeps 3 recorded cases (76 of the bound 105), and the blue flag is
+  32.5 units from the reference's, past the course bound.
   - 2.7.3's cloth, read on single triangles, squares and strips (`probes/cloth.cpp`, to 1e-7): every particle gets
     gravity and the external acceleration, moves by its velocity, then the edges, and with NX_CLF_BENDING the
     vertices opposite each shared edge, are made their rest length one after another, sorted by their vertices,
