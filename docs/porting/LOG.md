@@ -5834,3 +5834,12 @@ difference in the layer's joints still to find.
   ones by the bodies' starting turns alone), four later; `depen.capsule.across.0.1.field` 1 to 3 times what is
   allowed (its largest difference 0.326 to 0.006): its points come from the capsule-field generator still to be
   read (2.7.3 four points, the layer two pairs), its spin now from the capsule's turn by a rounding.
+
+## The falling ragdoll's first step: the edge tie is what is left
+
+- With the field's frame in, the falling ragdoll's first step on the field and on the plane, traced record by record
+  on both libraries (each pair's points taken as one record), is equal through pass 7 to 9e-5. Pass 8, the friction
+  pass, parts at the pair of bodies 2 and 5: the capsule's end is the nearest point to the box's edge 0 at d3 = -7e-18,
+  whose sign rounding decides (2.7.3 one point, the layer two); body 5 then 0.54424, 2.35574 against 0.53603,
+  2.36264. The library at 24 bits moves these cases, so the 21 differing `ragdoll.fall` and `ragdoll.fall.plane`
+  lines go on the floor list.

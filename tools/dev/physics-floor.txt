@@ -46,3 +46,24 @@ calls  tire.drop.tracks.wheel  a: 16 of the library's parts at 24 bits move it (
 calls  tire.side.strong.wheel  a: 10 of the library's parts at 24 bits move it (step dynamics 1c391a, fetchResults, bounds update, API side (global 24); the wheels part's hp/floor-ok2.txt); b: on the merged tree the first bit apart at step 1, column 2, 1.44325387e-08 against -1.32723299e-08 (relative 1.9e+00; against 2.7.3 for Linux, printed to the bit); c: the wheels part's rows (hp/class-ok2.txt: floor)  2026-12-03
 calls  tire.slope.stand.wheel  a: 20 of the library's parts at 24 bits move it (API side (global 24), solver driver, step dynamics 1c391a, fetchResults; the wheels part's hp/floor-ok2.txt); b: on the merged tree the first bit apart at step 1, column 5, 11.3890886 against 11.3891363 (relative 4.2e-06; against 2.7.3 for Linux, printed to the bit); c: the wheels part's rows (hp/class-ok2.txt: floor)  2026-12-03
 calls  report.slide.force      a: the library wholly at 24 bits and its driver, dynamics and low-level stages move it (wt-physcon-scratch floor15/cls-final.txt, 29 runs); b: step 6, the first with force, y -336.762 (Windows) against -336.761; c: at steps 6 to 8 the same four points, normal and depth on both (report.slide.event and .patch equal); at step 8 the two 2.7.3 builds are 16 apart (-195.08 for Windows, -179.04 for Linux) and the layer between them (-188.54)  2026-12-03
+calls  ragdoll.fall           a: the library wholly at 24 bits moves 33 ragdoll.fall lines, its parts 0x1c6c48, 0x1c954c, 0x1ff4e4 (contact generation) and the dynamics each 27 to 33 (wt-physwheel-scratch prec/out/all24-cmp.txt, s1ff4e4-cmp.txt); b: step 1, pass 8 (the friction pass), pair 2-5: the capsule's end is the nearest point to the box's edge 0 at d3 = -7e-18, a sign rounding decides: 2.7.3 one point, the layer two; body 5 after the pair 0.53603 2.36264 against 0.54424 2.35574; c: passes 1 to 7 of step 1 equal record by record to 9e-5, joints and pairs in the same order  2026-12-03
+calls  ragdoll.fall.Head           a, b, c: as ragdoll.fall  2026-12-03
+calls  ragdoll.fall.Spine2         a, b, c: as ragdoll.fall  2026-12-03
+calls  ragdoll.fall.LeftForeArm    a, b, c: as ragdoll.fall  2026-12-03
+calls  ragdoll.fall.LeftHand       a, b, c: as ragdoll.fall  2026-12-03
+calls  ragdoll.fall.RightForeArm   a, b, c: as ragdoll.fall  2026-12-03
+calls  ragdoll.fall.RightHand      a, b, c: as ragdoll.fall  2026-12-03
+calls  ragdoll.fall.LeftLeg        a, b, c: as ragdoll.fall  2026-12-03
+calls  ragdoll.fall.LeftAnkle      a, b, c: as ragdoll.fall  2026-12-03
+calls  ragdoll.fall.RightLeg       a, b, c: as ragdoll.fall  2026-12-03
+calls  ragdoll.fall.RightAnkle     a, b, c: as ragdoll.fall  2026-12-03
+calls  ragdoll.fall.plane.Head a, b, c: as ragdoll.fall (on the plane: body 5 0.58849 2.37654 against 0.59995 2.36689 after pair 2-5 in pass 8; passes 1 to 7 to 9e-5)  2026-12-03
+calls  ragdoll.fall.plane.Spine2   a, b, c: as ragdoll.fall.plane.Head  2026-12-03
+calls  ragdoll.fall.plane.LeftForeArm a, b, c: as ragdoll.fall.plane.Head  2026-12-03
+calls  ragdoll.fall.plane.LeftHand a, b, c: as ragdoll.fall.plane.Head  2026-12-03
+calls  ragdoll.fall.plane.RightForeArm a, b, c: as ragdoll.fall.plane.Head  2026-12-03
+calls  ragdoll.fall.plane.RightHand a, b, c: as ragdoll.fall.plane.Head  2026-12-03
+calls  ragdoll.fall.plane.LeftLeg  a, b, c: as ragdoll.fall.plane.Head  2026-12-03
+calls  ragdoll.fall.plane.LeftAnkle a, b, c: as ragdoll.fall.plane.Head  2026-12-03
+calls  ragdoll.fall.plane.RightLeg a, b, c: as ragdoll.fall.plane.Head  2026-12-03
+calls  ragdoll.fall.plane.RightAnkle a, b, c: as ragdoll.fall.plane.Head  2026-12-03
