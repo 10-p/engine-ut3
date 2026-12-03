@@ -4870,3 +4870,14 @@ of the game is slower by more than its own spread; the game itself on the page w
   to 1, `reach.plane.ball.out2` (as above). The wheel lines are each moved by 2.7.3's own runs at 24 bits (its whole
   step, dynamics, driver or wheel code; the precision lists), but for `wheelon.*`, which miss the wheels' rule for a
   body with no other colliding shape.
+
+## A ball touches a plane only on or under it
+
+- 2.7.3's sphere-plane generator (0x1fc3d4) makes a contact only when the ball's separation, worked out in long
+  arithmetic, is at or under zero; the layer's reached out to the contact distance (0.002). With the plane's tilt
+  gone, `reach.plane.ball.out2` (a ball set 0.002 above the plane) found a contact at 0.0019999966 that the tilt had
+  pushed out of reach before. The ball's test is now on or under the plane, to a millionth for this arithmetic's
+  rounding, as for a box (`contactPlaneBox`).
+- physcall 575 to 574 (`reach.plane.ball.out2` equal); further `stack.jointed.ten` 21 to 77 times what is allowed
+  (its first parting at step 24 as before; the joints part's case, unmoved on the integration tree). On the
+  integration tree 173 to 172, nothing further.
