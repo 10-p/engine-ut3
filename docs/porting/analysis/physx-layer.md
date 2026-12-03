@@ -345,6 +345,11 @@ fixed box at 2.4 to 4.1 a second, 2.7.3 below 0.07). Now every `tow` case follow
 rest two skins in, as on 2.7.3.
 
 **Measured and not yet followed by the layer:**
+- The solver's arithmetic: 2.7.3 computes each value in the x87's precision and stores it as a float, and gives what it
+  gives at extended precision at double precision too; in float precision 150 physcall cases leave the reference.
+  PhysX 3.4's solver computes in floats (LOG.md, "PhysX 2.7.3's arithmetic").
+- A D6 joint's soft limits are rows of the layer solved outside PhysX 3.4's solver; 2.7.3 solves them with the
+  contacts and the wheels' rows (`rock.upright.askew`, `.at`, `.past`, `.twisted` part at step 5; `rock.askew` equal).
 - How wheels that all stand on their stops share a load (physcall `heavy.*.loads`), and the turn a body comes
   out of its first step on a high ledge with about its width (0.04 against the library's 0.16).
 - Landings on tires: the bodies' velocities differ by a few per cent for a step or two (physcall `tire.drop.*`).

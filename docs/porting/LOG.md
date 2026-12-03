@@ -4253,3 +4253,45 @@ before the ground's pairs. Now each pair has the place of the step whose bounds 
 in the last step that step's, a shape the ray meets with no pair yet this step's), and a kind of shape has the place
 of its first pair (`FWheelPairKey`). physcall against the Windows library: 428 differing cases to 427,
 `perch.mid.front.load` equal; nothing else moves.
+
+## PhysX 2.7.3's arithmetic: float, double and extended
+
+The core library for Linux is x87 code only: it has no SSE instruction, and none of its 499 loads of the x87's control
+word sets the precision (they switch the rounding for float-to-integer conversions). It computes at the precision the
+process gives the x87, and stores floats. physcall's 2.7.3 build run with the x87's precision set before `main` (a
+preloaded constructor, `tools/dev/physcall/probes/x87-precision.c`):
+- at 53 bits (double) it prints byte for byte what it prints at 64 (extended, Linux's own);
+- at 24 bits, every operation rounded to a float as PhysX 3.4's solver rounds it, 11,810 of its 74,787 lines change, and
+  150 cases differ from the Windows library beyond what physcall allows (4 at its own precision): all 88 `ragdoll`
+  lines (1 to 100 times what is allowed), `heavy.small.loads` and `.wheel` 3, `tire.drop.braked.wheel` and
+  `.tracks.wheel` 4, twelve `rock` tire lines (`rock.aslant.more.tire` 34), `bump.vehicle`, `.vehicle.slow`, `.under`,
+  `pair.car.car` and `.aside`, `hover.rest.turn.wheel2`, the `kick.disc` cases, six `depen`, five `cloth`, three
+  `strike` and three `bevel` cases.
+So no stored value of the library depends on more than double precision, and rounding each operation to a float moves
+these cases as far as the layer lies from the library in many of them: 136 of the 427 cases the layer differs in are
+among them. The joints' rows, the contacts and the wheels' rows are all solved in PhysX 3.4's float solver; making
+them as the library computes them would take that solver's arithmetic in double, stored as floats. Not done: measured
+and left for a decision.
+
+What "A body's step" moved, by that measure:
+- `ragdoll.fall.plane`: the ragdoll falls asleep at step 225, where the library's builds do at 305 (Windows), never
+  and 235 (Linux, Linux nudged) and 330 (Linux in float precision); in float precision alone the library's
+  `ragdoll.fall` falls asleep at 275 for 295, 100 times what is allowed. The ragdoll held by its joints alone
+  (`ragdoll.float`, no ground) is 1 to 14 times what is allowed from the library in float precision and 4 to 125 on
+  the layer: beyond the rounding, its joints' rows.
+- `heavy.small.*`, `tire.drop.braked.wheel` and `.tracks.wheel`: both the layer and the library in float precision
+  part from the reference at the same step (1 and 35), by the same size (a load's 0.06 in 695, a slip's 0.11 against
+  0.116 and 0.104).
+- `stranded.K4` (86.07 against E2's 86.0): a life ring at rest against a wall parts from the reference at frame 268,
+  the rocket's blow, in its first frame of flight (146, -35, -25 against 202, 26, -11), the same before and after
+  "A body's step"; the two layers come 0.01 apart only from frame 304, in the flight. The rebound off the wall (B2).
+- `carbonfire.K0` (825 to 900, E3 787.4 past before): the swung prop stays within 1 to 3 units of the reference to
+  frame 1568, both layers alike; at frame 1569 the reference and both layers throw it at about 1e5 units a second
+  (the reference 44,977 and 83,873 along x and y, before 57,511 and 125,060, now 67,544 and 134,563), from places 0.6
+  apart. The two layers part by 0.01 from frame 293 on, in the swing.
+
+The upright cars on sloped ground (`rock.upright.askew`, `.at`, `.past`, `.twisted`, 2 to 71 times what is allowed)
+part at step 5 where the same cars without the joint that keeps them upright (`rock.askew`) are equal: the joint's soft
+swing limit, a row that acts from 0.025 before its limit (always, for the game's 5 degrees), which the layer runs
+outside the solver ("The linear limit of a D6 joint with a spring": `NpD6Joint::StepLimits`) where 2.7.3 solves it with
+the wheels' rows and the contacts.
