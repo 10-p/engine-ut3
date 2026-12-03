@@ -296,51 +296,75 @@ static PxU32 NpShapeIndex( const NpShape* Shape )
 	return (PxU32)Shapes.size();
 }
 
-/** Of two pairs that begin together, whether the first one comes first. */
-static bool NpPairBefore( const std::pair<NpWheelShape*,NpShape*>& A, const std::pair<NpWheelShape*,NpShape*>& B )
+bool FWheelPairKey::operator<( const FWheelPairKey& B ) const
 {
-	const bool bDynA = A.second->Actor->Dyn != 0, bDynB = B.second->Actor->Dyn != 0;
-	if( bDynA != bDynB )
+	if( Step != B.Step )
 	{
-		return bDynB;
+		return Step < B.Step;
 	}
-	if( A.first != B.first )
+	if( bDynamic != B.bDynamic )
 	{
-		return A.first->Actor->Serial != B.first->Actor->Serial ? A.first->Actor->Serial < B.first->Actor->Serial : NpShapeIndex( A.first ) < NpShapeIndex( B.first );
+		return bDynamic < B.bDynamic;
 	}
-	return A.second->Actor->Serial != B.second->Actor->Serial ? A.second->Actor->Serial < B.second->Actor->Serial : NpShapeIndex( A.second ) < NpShapeIndex( B.second );
+	if( WheelSerial != B.WheelSerial )
+	{
+		return WheelSerial < B.WheelSerial;
+	}
+	if( WheelIndex != B.WheelIndex )
+	{
+		return WheelIndex < B.WheelIndex;
+	}
+	return OtherSerial != B.OtherSerial ? OtherSerial < B.OtherSerial : OtherIndex < B.OtherIndex;
 }
 
-PxU32 NpWheelShape::PairBegun( NpShape* Shape ) const
+const FWheelPairKey* NpWheelShape::PairKey( NpShape* Shape ) const
 {
 	for( size_t i=0; i<Pairs.size(); i++ )
 	{
 		if( Pairs[i].Shape == Shape )
 		{
-			return Pairs[i].Begun;
+			return &Pairs[i].Key;
 		}
 	}
 	return 0;
 }
 
-/** Pairs that begin together, in their order: each kind of shape has its place from its first one. */
-static void NpWheelPairsBegin( NpScene* Scene, std::vector<std::pair<NpWheelShape*,NpShape*> >& Begin )
+bool NpScene::WheelKindBefore( PxU32 KindA, PxU32 KindB ) const
 {
-	std::stable_sort( Begin.begin(), Begin.end(), NpPairBefore );
+	const FWheelPairKey& A = WheelKindFirst[KindA & 15];
+	const FWheelPairKey& B = WheelKindFirst[KindB & 15];
+	return A.Step && (!B.Step || A < B);
+}
+
+/**
+ * Pairs that begin, found by the bounds pass of the step given: each kind of shape has its place from its first pair.
+ * PhysX 2.7 finds a step's pairs before it goes over its wheels; PhysX 3.4 finds them in the step, after the layer's
+ * wheels, so those it found are begun at the next step with their own step's place.
+ */
+static void NpWheelPairsBegin( NpScene* Scene, std::vector<std::pair<NpWheelShape*,NpShape*> >& Begin, PxU32 Step )
+{
 	for( size_t i=0; i<Begin.size(); i++ )
 	{
 		NpWheelShape* Wheel = Begin[i].first;
 		NpShape* Other = Begin[i].second;
-		if( Wheel->PairBegun( Other ) )
+		if( Wheel->PairKey( Other ) )
 		{
 			continue;
 		}
 		NpWheelShape::FPair Pair;
 		Pair.Shape = Other;
-		Pair.Begun = ++Scene->WheelPairsBegun;
+		Pair.Key.Step = Step;
+		Pair.Key.bDynamic = Other->Actor->Dyn != 0;
+		Pair.Key.WheelSerial = Wheel->Actor->Serial;
+		Pair.Key.WheelIndex = NpShapeIndex( Wheel );
+		Pair.Key.OtherSerial = Other->Actor->Serial;
+		Pair.Key.OtherIndex = NpShapeIndex( Other );
 		Wheel->Pairs.push_back( Pair );
-		PxU32& Rank = Scene->WheelKindRank[Other->Type & 15];
-		Rank = Rank ? Rank : ++Scene->WheelKindsRanked;
+		FWheelPairKey& First = Scene->WheelKindFirst[Other->Type & 15];
+		if( !First.Step || Pair.Key < First )
+		{
+			First = Pair.Key;
+		}
 	}
 	Begin.clear();
 }
@@ -424,23 +448,25 @@ PxU32 NpWheelShape::TakeContacts( const PxRaycastHit* Touches, PxU32 NumTouches,
 {
 	struct FTake
 	{
-		PxU32	Index, Kind, Begun;
+		PxU32	Index, Kind;
+		const FWheelPairKey* Key;
 	};
 	FTake Takes[NpWheelTouches];
 	PxU32 NumTakes = 0;
-	// (a shape the ray meets whose pair PhysX 3.4 has not found yet: its pair begins now)
+	// (a shape the ray meets whose pair PhysX 3.4 has not found yet: its pair begins in this step's bounds pass)
+	NpScene* Scene = Actor->Scene;
 	std::vector<std::pair<NpWheelShape*,NpShape*> > Begin;
 	for( PxU32 i=0; i<NumTouches; i++ )
 	{
 		NpShape* Shape = (NpShape*)Touches[i].shape->userData;
-		if( Shape && Touches[i].normal.dot(Up) > 0.0f && !PairBegun( Shape ) )
+		if( Shape && Touches[i].normal.dot(Up) > 0.0f && !PairKey( Shape ) )
 		{
 			Begin.push_back( std::make_pair( this, Shape ) );
 		}
 	}
 	if( Begin.size() )
 	{
-		NpWheelPairsBegin( Actor->Scene, Begin );
+		NpWheelPairsBegin( Scene, Begin, Scene->NumSteps + 1 );
 	}
 	for( PxU32 i=0; i<NumTouches; i++ )
 	{
@@ -449,11 +475,11 @@ PxU32 NpWheelShape::TakeContacts( const PxRaycastHit* Touches, PxU32 NumTouches,
 		{
 			FTake& Take = Takes[NumTakes++];
 			Take.Index = i;
-			Take.Kind = Actor->Scene->WheelKindRank[Shape->Type & 15];
-			Take.Begun = PairBegun( Shape );
+			Take.Kind = Shape->Type & 15;
+			Take.Key = PairKey( Shape );
 		}
 	}
-	std::sort( Takes, Takes + NumTakes, []( const FTake& A, const FTake& B ) { return A.Kind != B.Kind ? A.Kind < B.Kind : A.Begun < B.Begun; } );
+	std::sort( Takes, Takes + NumTakes, [Scene]( const FTake& A, const FTake& B ) { return A.Kind != B.Kind ? Scene->WheelKindBefore( A.Kind, B.Kind ) : *A.Key < *B.Key; } );
 	MeetKind = NumTakes ? Takes[0].Kind : 0;
 	PxReal Best = PX_MAX_F32;
 	PxU32 Taken = Takes[0].Index;
@@ -1088,7 +1114,7 @@ void NpWheelRowsBuild( NpScene* Scene, NxReal Dt )
 			Meeting.push_back( Wheels[i] );
 		}
 	}
-	std::stable_sort( Meeting.begin(), Meeting.end(), []( const NpWheelShape* A, const NpWheelShape* B ) { return A->MeetKind < B->MeetKind; } );
+	std::stable_sort( Meeting.begin(), Meeting.end(), [Scene]( const NpWheelShape* A, const NpWheelShape* B ) { return A->MeetKind != B->MeetKind && Scene->WheelKindBefore( A->MeetKind, B->MeetKind ); } );
 	for( size_t i=0; i<Meeting.size(); i++ )
 	{
 		NpWheelShape* W = Meeting[i];
@@ -1261,9 +1287,10 @@ void NpWheelRowsForget( NpScene* Scene, NpActor* Actor )
 
 void NpScene::WheelsBeforeStep( NxReal Dt )
 {
+	// (the pairs PhysX 3.4 found in the last step, NumSteps)
 	if( WheelPairsFound.size() )
 	{
-		NpWheelPairsBegin( this, WheelPairsFound );
+		NpWheelPairsBegin( this, WheelPairsFound, NumSteps );
 	}
 	for( size_t i=0; i<Wheels.size(); i++ )
 	{

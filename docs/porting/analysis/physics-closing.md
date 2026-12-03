@@ -394,6 +394,9 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   (`docs/porting/LOG.md`, "The order PhysX 2.7 goes over a body's wheels in", read in the 2.7.3 library). physcall
   434 differing cases to 428: the six `perch.high*` lines and `stand.left.slab.loads` equal; `perch.mid.front.load`
   0 to 2 (a plane's pair below a ray's end, not read yet).
+- A wheel's pair begins in the step whose bounds pass found it, before the step's wheels, a plane's from 0.125 above
+  the ray's end (`docs/porting/LOG.md`, "A wheel's pairs begin before its pass", measured on the 2.7.3 library to a
+  thousandth). physcall 428 differing cases to 427: `perch.mid.front.load` 2 to 0.
 - A clamped tire holds its patch as the other tire does (`docs/porting/LOG.md`, "The clamped tire holds its patch",
   read in the 2.7.3 library): its rows ask 0.7 of the patch's offset back in a step, within the bound. The clamped
   probe is equal within 1.2e-4 where it was 0.008 apart; physcall 460 differing cases to 445 (B9's lines 35 to 25,

@@ -4235,3 +4235,21 @@ The guard now leaves both off on every system (`PsUnixFPU`, `PsWindowsFPU`; cook
 asked for denormals-are-zero). Every one of physcall's 2,388 cases prints the same natively and on the page, the
 two upright lines as the page printed them; against the Windows library nothing else moves (428 cases differ, as
 before). Natively the whole of physcall takes 10.70 s without the flush and 10.69 s with it.
+
+## A wheel's pairs begin before its pass
+
+`perch.mid` (a car whose front wheels stand on a ledge 0.2 high, its rear wheels over the ground, every ray ending 0.07
+above the ground): the 2.7.3 library goes over the rear wheels first when they land, as if the ground's kind had come
+before the ledge's. The scene with the ledge's top at H, the wheel pass's calls read under gdb:
+with the rays' ends 0.125 above the ground at the start the rear wheels come first, from 0.126 the front wheels. A
+wheel's pair with a plane so begins from 0.125 above its ray's end, which is where the library takes a plane for near
+any shape ("A plane near a shape from 0.125"), and it begins in the first step: the library finds a step's pairs in
+its bounds pass before it goes over the wheels, and pairs found in one step are ordered static before moving, then by
+the wheel, then by the other shape, the plane being made before the ledge.
+
+PhysX 3.4 finds its pairs inside the step, after the layer's wheels have gone, and the layer began them at the next
+step; a shape the ray met first was begun at once. At the first step the ledge, met by the front rays, so began
+before the ground's pairs. Now each pair has the place of the step whose bounds pass found it (a pair PhysX 3.4 found
+in the last step that step's, a shape the ray meets with no pair yet this step's), and a kind of shape has the place
+of its first pair (`FWheelPairKey`). physcall against the Windows library: 428 differing cases to 427,
+`perch.mid.front.load` equal; nothing else moves.

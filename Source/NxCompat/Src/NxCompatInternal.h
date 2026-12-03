@@ -334,6 +334,18 @@ public:
 	Wheels.
 -----------------------------------------------------------------------------*/
 
+/**
+ * A wheel's pair's place in the order PhysX 2.7 begins pairs: by the step whose bounds pass found it (0: none), then
+ * a static shape's before a body's, then by the wheel's body and shape, then by the other's body and shape.
+ */
+struct FWheelPairKey
+{
+	PxU32	Step;
+	PxU32	bDynamic;
+	PxU32	WheelSerial, WheelIndex, OtherSerial, OtherIndex;
+	bool operator<( const FWheelPairKey& B ) const;
+};
+
 class NpWheelShape : public NpShape
 {
 public:
@@ -359,7 +371,7 @@ public:
 	PxReal				StopPast, StopImpulse;
 	/** the ray met something in this step (not a contact made once more) */
 	bool				bHitNow;
-	/** the first rank of the kinds of shape the wheel's ray meets in this step (TakeContacts) */
+	/** the first of the kinds of shape the wheel's ray meets in this step, in the kinds' order (TakeContacts) */
 	PxU32				MeetKind;
 	/**
 	 * PhysX 2.7's row objects of the wheel, as the scene's count of rows made when each was made (0: none): the
@@ -444,16 +456,17 @@ public:
 	bool				bTirePlaceNew;
 	/**
 	 * PhysX 2.7's pairs of the wheel and the shapes its bounds meet (PhysX 3.4's pairs of the Reach shape), each with
-	 * the scene's count of wheel pairs begun when it began: the wheel's contacts are taken in that order, shape kind
-	 * by shape kind (NpWheelShape::Step).
+	 * its place in the order pairs begin: the wheel's contacts are taken in that order, shape kind by shape kind
+	 * (NpWheelShape::Step).
 	 */
 	struct FPair
 	{
 		NpShape*		Shape;
-		PxU32			Begun;
+		FWheelPairKey	Key;
 	};
 	std::vector<FPair>	Pairs;
-	PxU32 PairBegun( NpShape* Shape ) const;
+	/** the pair's place, or none */
+	const FWheelPairKey* PairKey( NpShape* Shape ) const;
 	/** the contacts of the ray's touches taken as PhysX 2.7 takes them, the patch's place set; the one that stands */
 	PxU32 TakeContacts( const PxRaycastHit* Touches, PxU32 NumTouches, const PxVec3& Up );
 	/** the offset and whether the tire let go in the last step, for a contact made once more */
@@ -626,14 +639,14 @@ public:
 	/** the wheels' row objects made so far (NpWheelShape::RowMade) */
 	PxU32					WheelRowsMade;
 	/**
-	 * The wheels' pairs (NpWheelShape::Pairs): those PhysX 3.4 found since the last step, all of them by its pair id,
-	 * the count begun so far, and each shape kind's place in the order a wheel's contacts are taken (1 the first; 0
-	 * none yet), given as the first pair of that kind begins.
+	 * The wheels' pairs (NpWheelShape::Pairs): those PhysX 3.4 found in the last step, all of them by its pair id, and
+	 * each shape kind's first pair, whose place is the kind's in the order a wheel's contacts are taken.
 	 */
 	std::vector<std::pair<NpWheelShape*,NpShape*> > WheelPairsFound;
 	std::map<PxU32,std::pair<NpWheelShape*,NpShape*> > WheelPairIds;
-	PxU32					WheelPairsBegun;
-	PxU32					WheelKindRank[16], WheelKindsRanked;
+	FWheelPairKey			WheelKindFirst[16];
+	/** whether the first kind's first pair began before the second's (a kind none of whose pairs began: last) */
+	bool WheelKindBefore( PxU32 KindA, PxU32 KindB ) const;
 
 	NpScene( const NxSceneDesc& InDesc );
 	~NpScene();
