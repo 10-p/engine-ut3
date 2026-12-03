@@ -4292,3 +4292,9 @@ counted apart, with the part of the library still missing each is traced to).
   611 differ, `stack.terrain.pressed`, `.pressed.off` and `reach.terrain.box.out0` equal, nothing further outside the
   ragdolls (bones with a box on the field: they move both ways and part where they did, `ragdoll.fall.LeftHand` at
   step 5).
+- The pairs of different actors: 2.7.3 solves the kicked box's pair with the wall before its pair with the ground,
+  both made when the box was (`probes/kick-box` under gdb: the wall's record first, the wall's shape made after the
+  ground's). Solving an island's pairs newest first throughout, those of one pair of actors kept together where its
+  newest pair stands (`Dy::DynamicsContext`, in place of keeping each pair of actors' places): 606 differ,
+  `kick.box.e3`, `.e7`, `.e10`, `strike.ground.rough` and `.bouncy` equal, `kick.box.e0` 169 to 19,
+  `report.wall.patch` 3 to 1 and `.force` 2 to 1; nothing further, the ragdolls unmoved.
