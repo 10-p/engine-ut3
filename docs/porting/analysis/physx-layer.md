@@ -23,10 +23,14 @@ by call, next section):
   normal and its friction (a disc of its own normal impulse) solved together in every pass, its anchor kept by the
   contact cache's rule (`LOG.md`, "The friction law of 2.7.3 put into the layer").
 - Sleep: a body sleeps when its energy stays below its threshold (2.7's strict comparison) for 0.4 s, damped as
-  its counter runs out; a velocity given below the sleep speed neither wakes a body nor keeps it awake; a push
-  that is not to wake a sleeping body is dropped; a body that fell asleep in a frame takes none of the frame's
-  forces in its later steps.
+  its counter runs out; a velocity given below the sleep speed neither wakes a body nor keeps it awake; a body that
+  fell asleep in a frame takes none of the frame's forces in its later steps; the forces of a body put to sleep, and
+  what is given to a sleeping body without waking it, wait for its next frame awake.
 - Interactions are counted per pair of actors (joints by 2.7's rule), which sets each body's sleep threshold.
+- A pair of actors that stops touching (no contact at or inside touching, where it had one the step before) gives its
+  bodies 0.4 s to sleep again, waking a sleeping one.
+- An island's pairs are solved newest first (pairs made in the same step: the shape made last first), those of one
+  pair of actors together where its newest stands.
 - Wheels: the stop, the suspension and the tire are rows of PhysX 3.4's solver, solved in its iterations before the
   contacts, the stops newest first, then the springs, then the tires (`NpWheelRows`); a wheel on the ground spins
   with the ground plus what the motor and brake change; a wheel's reach is a volume; the rows act against the body the wheel first stood on, each body moved as the pair's dominance lets it, at the
@@ -49,7 +53,7 @@ Conditions on a kind of shape or ground, each the generator PhysX 2.7 has for it
 own, single calls fail; `physics-closing.md`, Stage 8):
 
 - On a height field each contact is solved on its own as 2.7.3's field record, and a box touches at its corners
-  under the surface and the field's peaks inside it, a capsule at its own points (not on the ground). A hull touches a field at 2.7's
+  under the surface (a sunk box's top ones too, in x, y, z order) and the field's peaks inside it, a capsule at its own points (not on the ground). A hull touches a field at 2.7's
   own points: its corners under the surface and where its edges cross a ridge of the field, on the ridge
   (`Gu::contactConvexHeightfield27`: PhysX 3.4's older field contacts without the field's vertices and with ridge
   crossings only). A shape whose middle has
@@ -793,6 +797,8 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | Patch friction as 2.7.3's: directions, whole response, anchors and their keeping, runs of four, slip | `DyContactPrep`, `DyContactPrep4`, `DyContactPrepShared`, `DyFrictionCorrelation`, `DySolverConstraints`, `DySolverConstraintsBlock` |
 | A height field's point as 2.7.3's record: one patch per contact, normal and friction together, the contact cache's anchors | `DyDynamics`, `DyContactPrep`, `DyContactPrep4`, `DyFrictionCorrelation`, `DySolverConstraints`, `DySolverContact` |
 | A box on a height field at 2.7.3's points; a hull's plane points in its cooker's order | `PxcContact`, `GuLegacyContactBoxHeightField`, `GuContactPlaneConvex` |
+| An island's pairs newest first, each pair of actors' together (each pair's making step, each shape's serial) | `DyDynamics`, `PxsContactManager`, `ScShapeCore`, `ScShapeInteraction` |
+| A hull's polygon contacts all kept, in the polygon's order | `GuContactPolygonPolygon` |
 | The sleep test's strict comparison | `DyBodyCoreIntegrator` |
 | A NEON lane splat's index kept in range in the branches it does not take, which clang checks (32-bit ARM) | `PxShared/.../neon/PsUnixNeonInlineAoS.h` |
 | Interactions counted per pair of actors, joints by 2.7's rule | `ScShapeInteraction`, `ScScene`, `ScBodySim`, `ScConstraintInteraction`, `ScNPhaseCore` |

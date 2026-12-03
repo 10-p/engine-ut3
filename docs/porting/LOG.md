@@ -5132,3 +5132,66 @@ gas to the standing vehicle (Hellbender: 0.04 units apart at frame 190, 0.17 bef
 0.74 before); there the game's throttle starts by the sign of the standing vehicle's speed (Hellbender frame 194:
 the reference +0.029, the layer -0.062; Paladin frame 167: -0.011 against +0.018), as on vCTF-Sandstorm ("A tire
 without a load"): the standing car's residual motion, which the tires' rows leave in PhysX 3.4's solve (B9).
+
+## One body's pairs in 2.7.3's order, a pair that stops touching, a box sunk in a field, read and put in
+
+What the core library and the probes showed, each part in the layer as its own commit (physcall against the Windows
+library; 616 of 2,388 cases differing on `5327a458`; "further" counts the cases that move away from 2.7.3, ragdolls
+counted apart, with the part of the library still missing each is traced to).
+
+- The pairs of one body with one other actor are solved newest first, pairs made in the same step the one with the
+  shape made last first ("A point on a height field, a capsule's points there, and a pair's order"): each shape now
+  has the serial it was made with (`Sc::ShapeCore`), each pair the step it was made in (`Sc::ShapeInteraction`,
+  handed to every contact manager it makes), and an island's contact managers of one pair of actors are put in
+  that order in the places they had (`Dy::DynamicsContext`). The three balls of `rub.balls` are solved 2, 1, 0 as on
+  2.7.3 (the layer's own order was 2, 0, 1); a slab under them, and a slab made after the body, kept their order.
+  614 differ, `rub.balls` and `rub.balls.pose` equal, nothing further outside the ragdolls. Ragdolls whose bones
+  have several shapes now solve those shapes' pairs in 2.7.3's order; their lines move both ways
+  (`ragdoll.pushed.mesh` falls asleep at step 270 where no 2.7.3 run does: the waking below), and each parts from
+  2.7.3 where it did (`ragdoll.fall.LeftHand` at step 5): the ragdoll's own laws.
+- A pair of actors that stops touching wakes its bodies. The kick's disc (`kick.disc.*`) sleeps after 56 steps on
+  2.7.3 and 25 on the layer, though both move alike to four digits all the while: its cooked hull numbers its
+  vertices as 2.7.3's does (the earlier note on its rings came from a disc made with other sines), and 2.7.3's sleep
+  is its energy test, as the layer's. Its body's sleep update read from the core library and traced under gdb
+  (`probes/sleep-disc`): the counter is set back to 0.4 s, never lowered, by the code that handles a pair of actors
+  losing its last touching pair (a body and a still actor: the body; two bodies: both) and again when that pair is
+  let go. The disc rocks off the wall at steps 7, 21 and 33, 2.7.3 makes no contact there and the counter starts
+  again each time; the layer makes contacts out to its contact offset, so its pair never stopped touching. 2.7.3
+  makes contacts only where shapes touch (`probes/gap-touch`: a box, hull, ball or capsule 0.0005 above a plane,
+  box, hull or height field has none on 2.7.3; the layer's within 0.002). After each step the layer now finds the
+  pairs of actors that touched (a contact at or inside touching) the step before and not in this one, and gives
+  their bodies 0.4 s again, waking a sleeping one; two bodies that fell asleep together have no lost pair. 614
+  differ: the disc settles in 56 steps, as on 2.7.3, at the same place; `kick.disc.e0.hard` 474 to 473; nothing
+  further outside the ragdolls (`ragdoll.pushed.mesh` sleeps no more, 500 to 17; the others move both ways and part
+  where they did).
+- A box sunk whole in a height field (`stack.terrain.pressed`: a light box pressed under the surface, then pushed out):
+  2.7.3's records at the push-out step (`probes/pressed-one` under gdb) are eight points, all its corners, the top
+  ones too, in the order of its corners by x, then y, then z; the layer's older box contacts left out every corner
+  whose own normal points up, and took four. With all the corners under the surface (`Gu::legacyContactBoxHeightfield`)
+  in that order (`NpOrderContacts`), the speed kept after the push-out step is 2.7.3's (1.547 against 0.566), and
+  `reach.terrain.box.out0` (B4's 1.512 against 0.554) is equal too: one corner order, the final pass then the same.
+  611 differ, `stack.terrain.pressed`, `.pressed.off` and `reach.terrain.box.out0` equal, nothing further outside the
+  ragdolls (bones with a box on the field: they move both ways and part where they did, `ragdoll.fall.LeftHand` at
+  step 5).
+- The pairs of different actors: 2.7.3 solves the kicked box's pair with the wall before its pair with the ground,
+  both made when the box was (`probes/kick-box` under gdb: the wall's record first, the wall's shape made after the
+  ground's). Solving an island's pairs newest first throughout, those of one pair of actors kept together where its
+  newest pair stands (`Dy::DynamicsContext`, in place of keeping each pair of actors' places): 606 differ,
+  `kick.box.e3`, `.e7`, `.e10`, `strike.ground.rough` and `.bouncy` equal, `kick.box.e0` 169 to 19,
+  `report.wall.patch` 3 to 1 and `.force` 2 to 1; nothing further, the ragdolls unmoved.
+- A hull's points: the kicked disc, its settling now equal, still parted at the kick's first step (2.7.3 lets it
+  move freely: it rests against the wall a hair apart and has no contact there; the layer's contacts within its
+  contact offset held it) and at the strike (2.7.3's record is all sixteen corners of the disc's face pressed into
+  the wall, in the face's order, in runs of four; PhysX 3.4's polygon clipper kept four or five of them). A hull's
+  contacts apart are let go (`NpHullTouchOnly`; for pairs without a hull, letting them go took 23 to 40 cases further:
+  those generators' contacts at touching are not 2.7.3's to the last digit) and the clipper keeps every point
+  (`GuContactPolygonPolygon.cpp`, no reduction): 599 differ, `kick.disc.e0`, `.e0.hard`, `.e3.hard`, `.e7`,
+  `.e7.hard`, `.e10` and `.e10.hard` equal, `kick.disc.e3` 127 to 27; nothing further, the ragdolls unmoved.
+All five together: 616 to 599 of 2,388 differ. Against `cdfd17e1` only the nine `skid.*` lines are further (the
+wheels' loads at steps 0 and 1); merged with the wheels branch (its head `5d440d0b`, in a branch that was not kept)
+they are equal or within one time what is allowed, and nothing is further than on that branch alone (432 differ
+there, 252 merged). Still parting: `kick.box.e0` (19) and `kick.disc.e3` (27) at step 3, the step after the strike,
+where 2.7.3's patches hold three points and the layer's four (a corner 0.004 to 0.007 inside, left out by 2.7.3).
+The certificate's calls part: 250 in motion, 4 in reports, 216 by five times, 345 recorded (361 on `5327a458`),
+no recorded bound passed; `strike.*` and `rubpoint.*` cover nothing now and are struck from
+`tools/dev/physics-recorded.txt`.

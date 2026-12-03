@@ -737,6 +737,13 @@ NxActor* NxScene::createActor( const NxActorDescBase& InDesc )
 
 void NpScene::RemoveActorRefs( NpActor* Actor )
 {
+	for( size_t i=TouchBefore.size(); i-- > 0; )
+	{
+		if( TouchBefore[i].first == Actor || TouchBefore[i].second == Actor )
+		{
+			TouchBefore.erase( TouchBefore.begin() + i );
+		}
+	}
 	for( size_t i=0; i<ForceActors.size(); i++ )
 	{
 		if( ForceActors[i] == Actor )

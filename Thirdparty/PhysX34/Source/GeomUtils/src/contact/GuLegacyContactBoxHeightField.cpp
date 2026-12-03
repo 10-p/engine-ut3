@@ -72,6 +72,8 @@ static const bool gCompileBoxVertex         = true;
 // engine-ut3: PhysX 2.7's box does not touch a field where its edges cross the field's (PxcContact.cpp)
 static const bool gCompileEdgeEdge          = false;
 static const bool gCompileHeightFieldVertex = true;
+// engine-ut3: PhysX 2.7's box touches a field at every corner under the surface, the top ones of a sunk box too
+static const bool gCullBoxVertexByNormal    = false;
 
 static const PxReal signs[24] = 
 {
@@ -292,7 +294,7 @@ bool legacyContactBoxHeightfield(GU_CONTACT_METHOD_ARGS)
 		{
 			const int32_t* tmp = reinterpret_cast<const int32_t*>(&boxVertexNormalsInHfShape[i].y);
 			// PT: orientation culling
-			if(*tmp>0)
+			if(gCullBoxVertexByNormal && *tmp>0)
 //			if(PX_SIR(boxVertexNormalsInHfShape[i].y)>0)
 				continue;
 

@@ -950,9 +950,11 @@ public:
 			PxsIndexedContactManager* indexedManagers = mObjects.contactManagers;
 
 			PxU32 currentContactIndex = 0;
+			Ps::Array<PxU32> islandStarts;
 			for(PxU32 i = 0; i < nbIslands; ++i)
 			{
 				const IG::Island& island = islandSim.getIsland(islandIds[i]);
+				islandStarts.pushBack(currentContactIndex);
 
 				IG::EdgeIndex contactEdgeIndex = island.mFirstEdge[IG::Edge::eCONTACT_MANAGER];
 
@@ -1029,6 +1031,81 @@ public:
 
 					}
 					contactEdgeIndex = edge.mNextIslandEdge;
+				}
+			}
+
+			// engine-ut3: PhysX 2.7 solves an island's pairs newest first (of pairs made in the same step, the one with the
+			// shape made last first), those of one pair of actors together where its newest pair stands
+			// (tools/dev/physcall/probes/pair-order, physcall kick and strike)
+			if(currentContactIndex > 1)
+			{
+				struct Newest
+				{
+					static bool before(const PxsContactManager& l, const PxsContactManager& r)
+					{
+						if(l.mMadeStep != r.mMadeStep)
+							return l.mMadeStep > r.mMadeStep;
+						if(l.mMadeShapeLate != r.mMadeShapeLate)
+							return l.mMadeShapeLate > r.mMadeShapeLate;
+						return l.mMadeShapeEarly > r.mMadeShapeEarly;
+					}
+					static void actors(const PxsContactManager& m, size_t& a, size_t& b)
+					{
+						const PxcNpWorkUnit& unit = m.getWorkUnit();
+						a = PxMin(size_t(unit.rigidCore0), size_t(unit.rigidCore1));
+						b = PxMax(size_t(unit.rigidCore0), size_t(unit.rigidCore1));
+					}
+				};
+				// (each manager with the newest manager of its pair of actors: by that, then its own age)
+				struct Entry
+				{
+					PxsIndexedContactManager manager;
+					const PxsContactManager* lead;
+					Entry(const PxsIndexedContactManager& m) : manager(m), lead(NULL) {}
+				};
+				struct ByActors
+				{
+					bool operator()(const Entry& l, const Entry& r) const
+					{
+						size_t la, lb, ra, rb;
+						Newest::actors(*l.manager.contactManager, la, lb);
+						Newest::actors(*r.manager.contactManager, ra, rb);
+						if(la != ra || lb != rb)
+							return la != ra ? la < ra : lb < rb;
+						return Newest::before(*l.manager.contactManager, *r.manager.contactManager);
+					}
+				};
+				struct ByLead
+				{
+					bool operator()(const Entry& l, const Entry& r) const
+					{
+						if(l.lead != r.lead)
+							return Newest::before(*l.lead, *r.lead);
+						return Newest::before(*l.manager.contactManager, *r.manager.contactManager);
+					}
+				};
+				islandStarts.pushBack(currentContactIndex);
+				Ps::Array<Entry> entries;
+				for(PxU32 isl = 0; isl + 1 < islandStarts.size(); isl++)
+				{
+					const PxU32 begin = islandStarts[isl], end = islandStarts[isl + 1];
+					if(end - begin < 2)
+						continue;
+					entries.clear();
+					for(PxU32 k = begin; k < end; k++)
+						entries.pushBack(Entry(indexedManagers[k]));
+					Ps::sort(entries.begin(), entries.size(), ByActors());
+					for(PxU32 k = 0; k < entries.size(); k++)
+					{
+						size_t a, b, la, lb;
+						Newest::actors(*entries[k].manager.contactManager, a, b);
+						if(k > 0)
+							Newest::actors(*entries[k - 1].manager.contactManager, la, lb);
+						entries[k].lead = (k > 0 && a == la && b == lb) ? entries[k - 1].lead : entries[k].manager.contactManager;
+					}
+					Ps::sort(entries.begin(), entries.size(), ByLead());
+					for(PxU32 k = begin; k < end; k++)
+						indexedManagers[k] = entries[k - begin].manager;
 				}
 			}
 

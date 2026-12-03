@@ -70,6 +70,13 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     points, a hull's plane points in its cooker's order; physcall 755 to 616 differ (140 equal now). Moved away
     and traced: `rub.balls` (pair order), `kick.disc.*` (the disc's cooked numbering), `kick.box.e0/e3` (box on
     box), `strike.ground.rough/bouncy`, nine `skid.*` (wheel loads); `kick.disc.e0.hard` 474 is past its bound.
+    Then (LOG "One body's pairs in 2.7.3's order, a pair that stops touching, a box sunk in a field"): an island's
+    pairs newest first, each pair of actors' together; a pair of actors that stops touching wakes its bodies; a box
+    sunk in a field at all its corners in 2.7.3's order; a hull's contacts only where it touches, all of its
+    polygon's points: physcall 616 to 599 differ, `rub.balls`, `kick.*` but `kick.box.e0` (19) and `kick.disc.e3`
+    (27), `strike.ground.*`, `stack.terrain.pressed`, `reach.terrain.box.out0` equal; against `cdfd17e1` only the
+    nine `skid.*` lines are further, and with the wheels branch merged (its head `5d440d0b`) they are equal or
+    within one time what is allowed, nothing further than on that branch alone.
   - B5, under way. Laws measured and made: PhysX 2.7's sleep is PhysX 3.4's own counter (0.4 s; below 0.2 s the
     step's velocities are summed and their energy per mass tested against the threshold, times one and the
     body's interactions; a test passed resets the counter by the energy's share) with these differences, now in

@@ -382,7 +382,8 @@ static void NpFieldOverlapOnly( PxContactModifyPair& Pair )
 /**
  * PhysX 2.7 solves the contacts of a body with a plane or a height field in the order they stand on the body's
  * shape (the shape of the actor made later), by x, then z, then y (physcall rubtip: a box let down tipped or sunk
- * turns as on the library only so). A capsule's contacts start at the end its axis points to on a plane or a
+ * turns as on the library only so); a box on a height field by x, then y, then z, the order 2.7.3's box takes its
+ * corners in there (physcall stack.terrain.pressed: a box sunk whole). A capsule's contacts start at the end its axis points to on a plane or a
  * height field, where they lie on the ground, and at the other end on a box (physcall depen: a capsule pushed out
  * of a plane, a field or a box spins as on the library only so, whichever way it lies). PhysX 3.4's order is its generator's: the contacts are
  * put in that one.
@@ -411,7 +412,8 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 	{
 		return;
 	}
-	static const int Axes[3] = { 0, 2, 1 };
+	static const int Axes[3] = { 0, 2, 1 }, BoxOnFieldAxes[3] = { 0, 1, 2 };
+	const int* Order = !bPlane && Pair.shape[Side]->getGeometryType() == PxGeometryType::eBOX ? BoxOnFieldAxes : Axes;
 	std::vector<FNpContactCopy> All( Pair.contacts.size() );
 	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
 	{
@@ -428,7 +430,7 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 		for( int k=0; k<3; k++ )
 		{
 			// (rounded to a hundredth: points of one edge are one in that axis)
-			C.Key[k] = ::floorf( Local[Axes[k]] * 100.0f + 0.5f );
+			C.Key[k] = ::floorf( Local[Order[k]] * 100.0f + 0.5f );
 		}
 		if( bCapsule && bGround )
 		{
@@ -493,6 +495,26 @@ static inline double NpNow()
 	return GNpTimingOn ? std::chrono::duration<double>( std::chrono::steady_clock::now().time_since_epoch() ).count() : 0.0;
 }
 
+/**
+ * PhysX 2.7 makes contacts only where two shapes touch (probes/gap-touch: none for shapes 0.0005 apart); PhysX 3.4 out
+ * to the pair's contact offset. A hull's contacts apart are let go (physcall kick: a disc resting against a wall with
+ * no contact there, kicked into it, passes the first step freely on 2.7.3).
+ */
+static void NpHullTouchOnly( PxContactModifyPair& Pair )
+{
+	if( Pair.shape[0]->getGeometryType() != PxGeometryType::eCONVEXMESH && Pair.shape[1]->getGeometryType() != PxGeometryType::eCONVEXMESH )
+	{
+		return;
+	}
+	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+	{
+		if( Pair.contacts.getSeparation(c) > 0.0f )
+		{
+			Pair.contacts.ignore(c);
+		}
+	}
+}
+
 void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 {
 	const double Start = NpNow();
@@ -502,6 +524,26 @@ void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 		NpFieldOverlapOnly( Pairs[i] );
 		NpCornersOnly( Pairs[i] );
 		NpOrderContacts( Pairs[i] );
+		NpHullTouchOnly( Pairs[i] );
+	}
+	// (PhysX 2.7 makes contacts only where two shapes touch: a pair touches by its contacts at or inside touching)
+	for( PxU32 i=0; i<Count; i++ )
+	{
+		const PxContactModifyPair& Pair = Pairs[i];
+		const NpShape* S0 = (const NpShape*)Pair.shape[0]->userData;
+		const NpShape* S1 = (const NpShape*)Pair.shape[1]->userData;
+		if( !S0 || !S1 || S0->Actor == S1->Actor )
+		{
+			continue;
+		}
+		for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+		{
+			if( Pair.contacts.getSeparation(c) <= 0.0f )
+			{
+				TouchNow.push_back( S0->Actor->Serial < S1->Actor->Serial ? std::make_pair( S0->Actor, S1->Actor ) : std::make_pair( S1->Actor, S0->Actor ) );
+				break;
+			}
+		}
 	}
 	// NXCOMPAT_NANCHECK: the deep contacts of bodies with wheels, with what they touch (the first few dozen)
 	static const bool bWatchContacts = getenv("NXCOMPAT_NANCHECK") != 0;
@@ -1189,6 +1231,44 @@ void NpScene::CheckFinite( const char* Stage )
 	}
 }
 
+static bool NpTouchBefore( const std::pair<NpActor*,NpActor*>& A, const std::pair<NpActor*,NpActor*>& B )
+{
+	return A.first->Serial != B.first->Serial ? A.first->Serial < B.first->Serial : A.second->Serial < B.second->Serial;
+}
+
+/** A body that stops touching another is given a full time to sleep, or woken with it. */
+static void NpWakeForLostTouch( NpActor* Actor )
+{
+	if( Actor->CanMove() && ( Actor->Dyn->isSleeping() || Actor->Dyn->getWakeCounter() < 0.4f ) )
+	{
+		Actor->Dyn->setWakeCounter( 0.4f );
+	}
+}
+
+void NpScene::WakeOnLostTouch()
+{
+	std::sort( TouchNow.begin(), TouchNow.end(), NpTouchBefore );
+	TouchNow.erase( std::unique( TouchNow.begin(), TouchNow.end() ), TouchNow.end() );
+	for( size_t i=0; i<TouchBefore.size(); i++ )
+	{
+		if( std::binary_search( TouchNow.begin(), TouchNow.end(), TouchBefore[i], NpTouchBefore ) )
+		{
+			continue;
+		}
+		// (two bodies that fell asleep have no contacts made: their pair is not lost)
+		NpActor* A = TouchBefore[i].first;
+		NpActor* B = TouchBefore[i].second;
+		const bool bAwake = (A->CanMove() && !A->Dyn->isSleeping()) || (B->CanMove() && !B->Dyn->isSleeping());
+		if( bAwake )
+		{
+			NpWakeForLostTouch( A );
+			NpWakeForLostTouch( B );
+		}
+	}
+	TouchBefore.swap( TouchNow );
+	TouchNow.clear();
+}
+
 void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 {
 	const double StepStart = NpNow();
@@ -1271,6 +1351,7 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	Mark = NpNow();
 	Px->simulate(Dt);
 	Px->fetchResults(true);
+	WakeOnLostTouch();
 	if( GNpTimingOn ) { const double Now = NpNow(); GNpTiming.Solver += Now - Mark; Mark = Now; }
 	ClothsAfterStep();
 	SleepDamp(Dt);

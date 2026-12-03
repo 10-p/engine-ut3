@@ -108,6 +108,9 @@ namespace Sc
 
 		PX_FORCE_INLINE const PxsShapeCore&			getCore()									const	{ return mCore;								}
 
+		// engine-ut3: the order the shapes were made in, which PhysX 2.7 solves pairs made in the same step by
+		PX_FORCE_INLINE	PxU32						getCreationSerial()							const	{ return mCreationSerial;					}
+
 		static PX_FORCE_INLINE ShapeCore&			getCore(PxsShapeCore& core)			
 		{ 
 			size_t offset = PX_OFFSET_OF(ShapeCore, mCore);
@@ -119,6 +122,7 @@ namespace Sc
 						PxFilterData				mSimulationFilterData;	// Simulation filter data
 						PxsShapeCore				PX_ALIGN(16, mCore);	
 						PxReal						mRestOffset;			// same as the API property of the same name
+						PxU32						mCreationSerial;
 	};
 
 } // namespace Sc
