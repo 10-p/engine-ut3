@@ -4881,3 +4881,23 @@ of the game is slower by more than its own spread; the game itself on the page w
 - physcall 575 to 574 (`reach.plane.ball.out2` equal); further `stack.jointed.ten` 21 to 77 times what is allowed
   (its first parting at step 24 as before; the joints part's case, unmoved on the integration tree). On the
   integration tree 173 to 172, nothing further.
+
+## A box sunk 0.4, a car over debris, a bumped car, a pair's sleep (measured, not closed)
+
+- `depen.box.0.4.iter1` parts at its second step (4.66421 against 4.67571) at the anchors of the box's six corners
+  under the plane: the same corners in the same order on both (to two float steps; the poses after step 1 to two),
+  and the walk's first side of the square face squares to 0.99999991 on 2.7.3 for Windows (its x87 register, under
+  the h18 tracer) and 1.00000003 on the layer, against 1.00000002 for the second side, so the two take the other
+  diagonal. 2.7.3's own runs at 24 bits (dynamics, islands, driver) move the case. Floor.
+- `pair.car.debris.aside` (integration tree) parts at step 72, the car riding over the debris box: the bodies agree to
+  5e-6 through step 71, then the car's speed across is -1.00464 against -1.00725 and its yaw rate 0.40468 against
+  0.40195. 2.7.3's record of that pair has four points and no friction rows (normal impulses 1.989, 1.579, 0, 0.398);
+  the layer solves the pair in PhysX 3.4's four-wide block, not read. No run of 2.7.3 at 24 bits moves it: open.
+- `bump.vehicle.slow` parts at step 140 where the two 2.7.3 builds part themselves (0.492 for Windows, 0.369 for
+  Linux, the layer 0.378); its largest difference (step 155, -0.301 on both builds, -0.239 on the layer) follows a
+  sideways drift that grows from step 145. 2.7.3 at 24 bits moves it (all, dynamics). Not traced further.
+- `sleep.pair.fresh.awake`: 2.7.3 leaves the lower box unsolved and unmoved at steps 4 and 5 (no solver call for its
+  island; its position stays 0.450429976) while it reports it awake, and damps its speed by 0.99006 a step, the sleep
+  damping at the lowest counter ((0.01 / 0.2)^(0.2 / 60)); at step 6 it moves on from where it was. The layer moves it
+  on at step 4, so its speeds run two steps ahead (-0.02685 at step 4 against 2.7.3's at step 6). The rule that
+  takes a body out of its step for two steps is not read.
