@@ -485,6 +485,9 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     before); physcall 192 to 185 differ, nothing outside the ragdolls further (`pair.car.heavy`, `pair.heavy.car`,
     `bump.board.equal`, `bump.vehicle` equal; `pair.hover.car` 47 to 2, `pair.car.car` 16 to 1 times what is
     allowed); the ragdoll lines' first partings summed 1,865 to 4,335 steps.
+  - A box's corners on a plane in its generator's order whichever face lies on it (LOG.md, "A box's corners on a
+    plane"): `stack.jointed.ten` and `.fifty` equal (off the floor list), `wheelon.dominated`, `.light` and
+    `.equal` equal; physcall 185 to 180 differ, nothing further.
 
 - A wheel's ray meets a box, a hull, a sphere or a capsule only when the wheel's top is outside it, not on its face
   (`probes/wheel-inside`): `steep.slope84.come.low`, a body sliding into a leaning slab, is equal (56 and 100 times

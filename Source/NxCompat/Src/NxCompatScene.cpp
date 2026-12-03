@@ -441,9 +441,8 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 		return;
 	}
 	static const int Axes[3] = { 0, 2, 1 }, BoxOnFieldAxes[3] = { 0, 1, 2 };
-	// (a box with more than four corners under a plane: as 2.7.3's generator makes them, x, then y, then z)
-	const bool bRuns = bPlane && Pair.shape[Side]->getGeometryType() == PxGeometryType::eBOX && Pair.contacts.size() > 4;
-	const int* Order = ( !bPlane && Pair.shape[Side]->getGeometryType() == PxGeometryType::eBOX ) || bRuns ? BoxOnFieldAxes : Axes;
+	// (a box's corners on a plane as 2.7.3's generator makes them, x, then y, then z, whichever face lies on it)
+	const int* Order = Pair.shape[Side]->getGeometryType() == PxGeometryType::eBOX ? BoxOnFieldAxes : Axes;
 	std::vector<FNpContactCopy> All( Pair.contacts.size() );
 	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
 	{

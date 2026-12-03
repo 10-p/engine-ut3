@@ -5774,3 +5774,13 @@ of the overlapping bodies' contacts is still missing.
   `bump.board.equal`, `bump.vehicle` (to 0), `pair.hover.car` (47 to 2), `pair.car.car` (16 to 1), `.aside` (12 to
   6), `bump.vehicle.slow` (12 to 7); nothing outside the ragdolls further. The ragdoll lines' first partings
   summed 1,865 to 4,335 steps (51 later, 9 earlier).
+
+## A box's corners on a plane
+
+- PhysX 2.7.3's plane-box generator gives a box's corners on or under a plane with x, then y, then z from minus to
+  plus (z changing fastest), whichever face of the box lies on the plane. The layer kept that order for more than
+  four corners only and sorted four or fewer by x, z, y, which is the same only for a box lying on a face of its y
+  axis: the ragdoll's ankle boxes (lying on a face of x) had their second and third corners exchanged, 4.2 rad/s
+  apart after the first step on a plane. The generator's order is kept now at any count.
+- physcall: 185 to 180 differ; `stack.jointed.ten` and `.fifty` equal (they were on the floor list: their foot box
+  lies on a face of x), `wheelon.dominated`, `.dominated.light`, `.equal` equal; nothing further.
