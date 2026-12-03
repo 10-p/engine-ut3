@@ -407,6 +407,9 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
 - A body keeps the pushes it is given asleep, and the forces given before it was put to sleep, for its first step
   awake (`docs/porting/LOG.md`, "Pushes kept while a body sleeps", measured on the 2.7.3 library): the Darkwalker's
   older course falls and lands as the reference does (it parted at frame 84, the wake); physcall prints the same.
+- A wheel's load is rounded as the 2.7.3 library rounds it (the spring's impulse times 1 / h, then the stop's added;
+  `docs/porting/LOG.md`, "A wheel's load rounded"): physcall 423 differing cases to 425 (`pair.car.car` 25 to 19; two
+  rock tire lines 0 to 1 and 2, at the precision floor).
 - Measured, not changed (`docs/porting/LOG.md`, "PhysX 2.7.3's arithmetic: float, double and extended"): the 2.7.3
   library computes in the x87's precision and stores floats; at double precision it prints what it prints at extended,
   at float precision 150 physcall cases leave the reference (all 88 ragdoll lines, `heavy.small.*`,

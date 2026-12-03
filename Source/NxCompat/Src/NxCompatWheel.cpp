@@ -1257,7 +1257,13 @@ void NpWheelRowsRead( NpScene* Scene, NxReal Dt )
 		{
 			continue;
 		}
-		W->RowLoad = (W->RowImpulse + (W->bStop ? W->StopImpulse : 0.0f)) / Dt;
+		// (the spring's impulse times 1 / h as a float, then the stop's added, each sum rounded once as PhysX 2.7 rounds it)
+		const double InvDt = PxReal( 1.0f / Dt );
+		W->RowLoad = PxReal( double(W->RowImpulse) * InvDt );
+		if( W->bStop )
+		{
+			W->RowLoad = PxReal( double(W->StopImpulse) * InvDt + double(W->RowLoad) );
+		}
 	}
 }
 

@@ -4365,3 +4365,16 @@ The layer now keeps them (`NpActor::AsleepLinVel`, `AsleepAngVel`; the frame's f
 frame stay for its first frame awake). The probe is equal in all its 72 lines (13 of its 18 variants differed). physcall prints the same
 in every case. The Darkwalker's course now falls and lands as the reference does: equal to the printed digit from
 frame 84 to the landing at 93.
+
+## A wheel's load rounded as PhysX 2.7 rounds it
+
+Read in the 2.7.3 library for Linux (0x1144ba, the step's end for a wheel): the load is the spring row's impulse times
+1 / h, where 1 / h is a float the step was given, rounded once to a float; a stop's impulse times 1 / h is then added
+to it and the sum rounded once more. The layer divided the sum of the two impulses by h. It now rounds as the library
+does (`NpWheelRowsRead`). physcall against the Windows library: 423 differing cases to 425. Nearer: `pair.car.car` 25
+to 19 times what is allowed, `.aside` 35 to 33, `heavy.no.target.loads` and `.wheel` 3 to 2. Further, both at the
+precision floor (the 2.7.3 library with any one of a dozen parts at 24 bits moves them too): `rock.downhill.tire` 0 to
+1 (its first difference a unit in the last place at step 1, past 1e-5 of the value at step 2: -0.0275282897 against
+-0.0275286436; the worst a standing car's lateral report at step 200, -0.0000 against -0.0032) and
+`rock.twisted.more.tire` 0 to 2 (a unit in the last place at step 1; at step 3 the lateral report 0.0423249975 against
+0.0423262231, 2.9e-5 of it).
