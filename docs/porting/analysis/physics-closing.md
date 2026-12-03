@@ -466,6 +466,17 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   (44.3 to 18.4 units, 23.3 to 13.1; their C1 lines struck), on the plain the Paladin 28.6 to 7.0, the SPMA 46.0 to
   5.1; the Scorpion on the plain 29.9 to 79.9 (within 2 % of its way), the Stealthbender there 72.0 to 77.3 (past its
   record of 64.3 before and after), the Leviathan's short course 10.3 to 15.5, the Paladin's 1.5 to 1.8.
+- Cloth again (`docs/porting/LOG.md`, "Cloth: physcall's sheet made of the same points on every build" to "Cloth:
+  the mesh data written when 2.7.3 writes it, again"): physcall's sheet is made of the same points on every build
+  and its references made again (`cloth.hung.damped` equal); a box meets a cloth particle at one face a step, found
+  from the particle's move and held as that face's plane in every pass (read in the core library); every hold and
+  every free wakes a cloth; the mesh data is written when 2.7.3 writes it. physcall `cloth.dropped` 90 to 27 times
+  what is allowed, `.bending` 92 to 39 (E6's bound 105). The CTF flags' first frame is 0.03 units from the
+  reference's (1.2 before) and they first part in frame 2 (a particle of the flag's edge that 2.7.3 puts back onto
+  the pole's face in a substep where the layer's move does not enter it): blue 32.5 to 32.2 units, still past the
+  bound of 25, red 20.1 to 19.6. Held back, measured: the cloth's friction after a push-out (`cloth.dropped` 27 to 29,
+  `.bending` 39 to 41).
+
 ## A. The instruments (wrong here, everything after is in doubt)
 
 | | Item | What is known |
