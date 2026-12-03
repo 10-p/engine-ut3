@@ -6754,6 +6754,13 @@ at float precision, its first difference at rounding (step 18, -0.194261581 agai
   to 1e-5; no skin width), and the layer (contact offset 0.001) makes the same pairs in the same steps here (450,
   455). The body's list is not rebuilt each step: a pair made later goes before the older pairs of every other
   actor (`shape-join`: [P2, Q1, P1] with P's pair of actors the older).
+- Not the hulls either. The reference cooks every hull at run time (VCTF-Sandstorm's census: 0 hull sets from the
+  package's cache, 1,294 cooked again, the cache being NxQuickLoad's), and the game's hulls for 568 and 569 are to
+  the bit what the Windows cooker makes of the engine's points with the engine's flags (the Linux cooker and the
+  layer within 1.6e-5, the hulls' lowest points within a float step). In the game 2.7.3's own bounds put 569's hull
+  lower (10.6949835 against 10.6949997), the actors' poses are the probe's to the bit, and the walker's boxes rise
+  past both in one step (tops 10.6194 before step 449, about 10.7033 at step 450, 10.6781 before 453, 10.7087
+  before 455).
 - Not put in: no rule found that gives the game's order from what the layer knows. Seen, not traced (the wheels'
   part, the body equal there): the hover wheel's sideways report at frames 95 to 102 (-19.7861 on 2.7.3, +19.7861),
   its load at 111 and 166 (1541.8 against 1713.1) and 215 (0 against 2064.1).
