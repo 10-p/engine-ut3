@@ -5535,3 +5535,17 @@ on pushed particles only. Now the step does as the library: after the damping, o
 plane for the step or a push out of another shape, along that normal. physcall `cloth.dropped` 11 times what is
 allowed to equal, `.dropped.bending` 19 to equal; nothing else moves. The shape's own speed is not taken away yet: no
 case has cloth on a moving shape.
+
+## The jointed stacks on a plane: where they part (measured)
+
+`stack.jointed.ten` (a light box on a plane, a ball of 0.5 on a limited joint above it; `.fifty` the same with 2.5)
+first parts in step 4, the box's landing: its spin about z 0.48131487 on 2.7.3, 0.48132187 on the layer (1.5e-5 of
+itself), from the same state after step 3 (`probes/tstack2.cpp` in the scratch, `TS_PLANE=1 TS_HEAVY=0.5`). Both
+libraries solve, in each of the 8 passes and the pass after the move, the joint's three linear rows (along y, z, x:
+its frame's axes, the anchors together) and then the four corners on the plane, x before z, friction none (the
+material's is 0). The corners' coefficients agree to rounding (the effective mass 0.0117785642 on 2.7.3, 0.0117785614
+and 0.0117785595 on the layer; the error 0.0138110444 against 0.0138110407), and each corner's impulse after each pass
+agrees within 3.7e-7 of itself through all nine passes. The box's spin is what the four nearly equal impulses (0.083
+to 0.086) leave over: a few float steps of each make the 1.5e-5. The box then tumbles, the two stay 6e-5 apart, and in
+step 39 it lands on four corners on both libraries (two before, on both), which carries it to 2e-3. No rule differs
+in these steps; the library's own float runs move the case by 1e-4 only, within what is allowed.
