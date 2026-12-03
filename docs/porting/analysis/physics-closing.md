@@ -675,6 +675,17 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   in the core library): once a step, after the damping, a free particle with a box's plane for the step or pushed out
   of another shape loses its speed into it and keeps 1 - friction of its speed along it. physcall `cloth.dropped` 11
   to equal, `.dropped.bending` 19 to equal: E6 struck (the cloth group equal); the game's flags record the same.
+- The parts' final heads merged (wheels `3518d438`, contacts `f1625f72`): one implementation of the pushes kept
+  while a body sleeps (the wheels', on the accelerations' sums; `force-keep`, `wake-pushes` and the walker's probe
+  equal), a slerp drive's pending turn from the same sums, the contacts' report normals and plane frame beside the
+  field frame. physcall 179 to 142 of 2,450 differing cases; the certificate's calls 104/0/80/75 to 98/0/72/44.
+  Courses: torlan-paladin 162.5 to 5.2 (pass), the older Cicada 108.7 to 92.2 (pass), the hoverboard 128.2 to 24.4;
+  further, each from an unchanged first parting: drive-hellbender 11.7 to 90.6 and leviathan-viper 19.6 to 41.2 (as
+  on the wheels' head). Recorded lines struck, covering nothing: B4 `reach.*`, B6 `stand.*` and `perch.*`, C1, C3,
+  C9, E5 and D2's `deaths.body`. The floor list: twelve cases now equal leave it; the contacts' anchor ties
+  (`depen.box.0.1.iter4`, `.0.4.iter1`), the patch's keep test (`rublaw.box.short`), a capsule's normal on a field,
+  the stack's first report and the floating ragdoll's six differing lines (its first step traced record by record)
+  join it.
 
 ## A. The instruments (wrong here, everything after is in doubt)
 
