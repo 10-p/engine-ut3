@@ -208,13 +208,6 @@ static PxVec3 NpStepGain( NpActor* Actor, const PxVec3& Point, PxReal Dt )
 		PxReal(double(Acc.z) + double(Gravity.z)) ) : Acc;
 	return (Lin + Actor->FrameAngAcc.cross( Point - PxGetBodyMassFrame(*Actor->Dyn).p )) * Dt;
 }
-	Lin += Actor->FrameAccel + Actor->FrameForce * Body->getInvMass();
-	const PxTransform ComPose = Body->getGlobalPose() * Body->getCMassLocalPose();
-	const PxVec3 InvI = Body->getMassSpaceInvInertiaTensor();
-	const PxVec3 Local = ComPose.q.rotateInv( Actor->FrameTorque );
-	const PxVec3 Ang = Actor->FrameAngAccel + ComPose.q.rotate( PxVec3( Local.x * InvI.x, Local.y * InvI.y, Local.z * InvI.z ) );
-	return (Lin + Ang.cross( Point - ComPose.p )) * Dt;
-}
 
 /**
  * What a tire function gives at a slip, as PhysX 2.7 does: up to the extremum v (t + t^2 - t^3) with t the slip
@@ -246,16 +239,16 @@ static PxReal NpEffectiveMass( PxRigidDynamic* Body, const PxVec3& Point, const 
 static PxBounds3 NpPairBounds( NpActor* Actor )
 {
 	PxBounds3 Bounds = PxBounds3::empty();
-	const PxTransform Pose = Actor->Px->getGlobalPose();
 	for( size_t i=0; i<Actor->Shapes.size(); i++ )
 	{
 		const NpShape* Shape = (const NpShape*)Actor->Shapes[i];
 		if( Shape->Type == NX_SHAPE_WHEEL )
 		{
 			const NpWheelShape* Wheel = (const NpWheelShape*)Shape;
-			const PxTransform WheelPose = Pose * N2P(Wheel->LocalPose);
-			Bounds.include( WheelPose.p );
-			Bounds.include( WheelPose.p - WheelPose.q.getBasisVector1() * (Wheel->Desc.suspensionTravel + Wheel->Desc.radius) );
+			PxVec3 Top, Axes[3];
+			Wheel->WorldFrame( Top, Axes );
+			Bounds.include( Top );
+			Bounds.include( Top - Axes[1] * (Wheel->Desc.suspensionTravel + Wheel->Desc.radius) );
 		}
 		else if( Shape->Px )
 		{
@@ -569,8 +562,9 @@ void NpWheelShape::Step( NxReal Dt )
 		return;
 	}
 
-	const PxTransform Pose = Body->getGlobalPose() * N2P(LocalPose);
-	const PxVec3 Up = Pose.q.getBasisVector1();
+	PxVec3 Top, Axes[3];
+	WorldFrame( Top, Axes );
+	const PxVec3 Up = Axes[1];
 	const PxReal Radius = Desc.radius;
 	const PxReal Travel = Desc.suspensionTravel;
 
@@ -584,9 +578,9 @@ void NpWheelShape::Step( NxReal Dt )
 	// the top is outside it the filter decides. physcall ledge.high.soft: the body's resting height puts the wheels'
 	// tops at the ledge's height to the last digit printed)
 	const PxReal Hair = 0.001f;
-	Filter.Top = Pose.p;
+	Filter.Top = Top;
 	Filter.Hair = Hair;
-	const PxU32 NumTouches = (!bOff && Actor->Scene->Px->raycast( Pose.p + Up * Hair, -Up, Travel + Radius + Hair, Buffer, PxHitFlag::ePOSITION | PxHitFlag::eNORMAL | PxHitFlag::eDISTANCE, FilterData, &Filter )) ? Buffer.getNbTouches() : 0;
+	const PxU32 NumTouches = (!bOff && Actor->Scene->Px->raycast( Top + Up * Hair, -Up, Travel + Radius + Hair, Buffer, PxHitFlag::ePOSITION | PxHitFlag::eNORMAL | PxHitFlag::eDISTANCE, FilterData, &Filter )) ? Buffer.getNbTouches() : 0;
 	PxU32 Nearest = 0;
 	for( PxU32 i=1; i<NumTouches; i++ )
 	{
@@ -667,11 +661,13 @@ void NpWheelShape::Rows( NxReal Dt, PxReal Load, const PxVec3& Point, const PxVe
 	const PxTransform* OwnerTurn, const PxTransform* HitTurn )
 {
 	PxRigidDynamic* Body = Actor->Dyn;
-	const PxTransform Pose = Body->getGlobalPose() * N2P(LocalPose);
-	const PxVec3 Up = Pose.q.getBasisVector1();
-	const PxQuat Steer( Desc.steerAngle, PxVec3( 0.0f, 1.0f, 0.0f ) );
-	const PxVec3 Across = Pose.q.rotate( Steer.rotate( PxVec3( 1.0f, 0.0f, 0.0f ) ) );
-	const PxVec3 Along = Pose.q.rotate( Steer.rotate( PxVec3( 0.0f, 0.0f, 1.0f ) ) );
+	PxVec3 Top, Axes[3];
+	WorldFrame( Top, Axes );
+	const PxVec3 Up = Axes[1];
+	// (the steering turns the axle and the wheel's forward about its up)
+	const PxReal SteerCos = ::cosf(Desc.steerAngle), SteerSin = ::sinf(Desc.steerAngle);
+	const PxVec3 Across = Desc.steerAngle == 0.0f ? Axes[0] : Axes[0] * SteerCos - Axes[2] * SteerSin;
+	const PxVec3 Along = Desc.steerAngle == 0.0f ? Axes[2] : Axes[0] * SteerSin + Axes[2] * SteerCos;
 	const PxReal Radius = Desc.radius;
 	// (a contact made once more keeps the suspension it had: a travel shortened since does not end its push)
 	const PxReal Travel = bLingering ? LastTravel : Desc.suspensionTravel;
@@ -836,7 +832,9 @@ void NpWheelShape::TireSetup( NxReal Dt, PxReal Load )
 		ContactShape = HitShape;
 	}
 	// (a wheel pushed in to its end reports the ground at its rim, wherever the ground is)
-	const PxVec3 WheelUp = (Body->getGlobalPose() * N2P(LocalPose)).q.getBasisVector1();
+	PxVec3 WheelTop, WheelAxes[3];
+	WorldFrame( WheelTop, WheelAxes );
+	const PxVec3 WheelUp = WheelAxes[1];
 	// The tire's load is the suspension's force times the cosine of the ground's normal to the wheel's axis: on a
 	// slope, a ball's side or a body turned over the tire grips with less (probes/wheel-slope).
 	const PxReal TireLoad = Load * PxMax( Normal.dot(WheelUp), 0.0f );

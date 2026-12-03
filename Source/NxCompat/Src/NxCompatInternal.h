@@ -175,6 +175,8 @@ public:
 
 	NpShape( NpActor* InActor, NxShapeType InType );
 	virtual ~NpShape();
+	/** the shape's place and axes in the world as PhysX 2.7 makes them from its actor's pose (NpShapeFrame27) */
+	void WorldFrame( PxVec3& Place, PxVec3 Axes[3] ) const;
 	/** flags and filter words of the PhysX shape from this shape's and its actor's settings */
 	void ApplyFlags();
 	void ApplyMaterial();

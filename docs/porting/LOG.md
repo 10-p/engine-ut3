@@ -4409,3 +4409,55 @@ blow on the hull (the step's hull strike, as the Hellbender's at 103); the Steal
 at 103), the Viper 1.4 to 1.6 (frame 212), the older Manta 103.9 to 109.5 (frame 71, within its record), the older
 Nightshade 62.0 to 373.1 (frame 66, within the reference's own spread of 602), the Cicada 722.8 to 723.0 (56), the
 debris' tank 116.2 to 116.5 (frame 559).
+
+## A shape's frame in the world: the wheel's axes as PhysX 2.7 makes them
+
+Read in the 2.7.3 core library for Linux (0x9b54e: a shape's pose in the world, made again when its actor has moved
+since; the wheel's ray and directions take it, 0x11553e). A shape's local turn is kept as a quaternion, made from the matrix it
+was given by the trace method (the largest of the trace and the three diagonal entries picks the component found
+first). Its turn in the world is the actor's quaternion times the local one, each component summed in extended
+precision; the axes come from that quaternion as 1 - 2b^2 - 2c^2 and 2ab -+ 2cd, the first component of the
+quaternion rounded to a float and the other three left in extended precision, the squares that stand alone
+(-2y^2, -2z^2) rounded too; the place is the actor's place plus the local place turned by v (2w^2 - 1) + 2w (q x v) +
+2q (q . v), each component one extended sum. A gdb record of the function's inputs and outputs (`disasm/w9/pose*.gdb`,
+the probe `probes5/wpose`: a spinning body with a wheel turned 3-4-5 about x and one turned as the game turns its
+wheels) fits that to the bit in every call (38 of 38, all nine axes and the place).
+
+The layer made a wheel's frame with PhysX 3.4's quaternions: the local turn by PhysX 3.4's matrix-to-quaternion,
+the product of the two in floats, the up axis as 2w^2 - 1 + 2y^2 and the others by PhysX 3.4's rotation. For a wheel
+turned a quarter about x on a level body the layer's axle came out (1.00000012, -1.2e-10, -1.2e-7) and its up
+(0, 1.2e-7, 1.00000012), where the library's are (1, 0, 0) and (0, 3.4e-8, 0.99999994): the Darkwalker-like walker
+probe (`probes4/walker`, on a plane sloped 0.001) dropping at 6 a second sees a sideways speed of 7e-7 across its
+wheel that the library never has, and two steps after it lands a lateral slip of 1.6e-4 and a sideways push of 0.195
+where the library has none at all; the wheel's lengthwise pull then parts (step 3: v.y 3.02e-4 on the library,
+1.66e-4 on the layer).
+
+The layer now makes a wheel's frame so (`NpShape::WorldFrame`): its ray's start and direction, its up, axle and
+forward, its bounds for the pairs. (`NxShape::getGlobalPose` is another computation in the library: the probe's
+shapes as the application reads them differ from the frame the wheel uses in the last bits; it is left as it was.)
+The walker probe's sideways speed is gone with the next law (a plane's normal).
+
+physcall against the Windows library, cases nearer: `rock.aslant.tire` 79 times what is allowed to 2 (the stick-slip
+spike at step 40 the free velocity's law brought, gone), `tire.big.roll.wheel` 5 to 0, `tire.brake.to.stop.wheel` 3 to
+0, `tire.drop.forward.wheel` 2 to 0, `tire.side.strong.wheel` 2 to 0, `rock.aslant` 1 to 0, `tire.drop.braked.wheel`
+and `.tracks.wheel` 5 to 2, `tire.drop.free.wheel` 2 to 1. Further, each traced: the cars on sloped planes
+(`rock.aslant.more.tire` 0 to 34, `rock.twisted.tire` 51 to 145, `rock.braked.gently.tire` 1 to 3, `.damped.tire` 1 to
+2, `rock.aslant.more` 0 to 2, `rock.downhill.tire` 0 to 2): with the axle exact the tire takes PhysX 3.4's plane normal
+across, a part the next law closes (2, 0, 53, 1, 1, 0 and 1 with it); `heavy.parked.*` 0 to 1 after its 300 settling
+steps, from a first parting in the settle that stays where it was (step 10, the turn about y 6.0e-10 against
+6.2e-10); `heavy.small.*` 5 to 6 and `pair.car.car.aside` 35 to 53, cases the library itself moves with any one of 20
+and 51 parts at float precision, their first difference unchanged (`pair.car.car.aside` at step 1, the parked car's
+creep 1.79781e-6 against 1.79788e-6; its first difference past 1e-5 comes at step 36 now, 19 before). The six-wheeled
+bodies' sideways creep as they land (the `heavy` settles, step 7: 1.4e-9 against the library's -2.6e-13) is gone: the
+layer's is -2.6048e-13 too.
+
+The courses (the game makes no planes, so these are this law's): nearer the Leviathan's short course 33.0 to 32.1,
+the Goliath 0.5 to 0.3, on WAR-Torlan the Stealthbender 82.6 to 82.4, the Nemesis 0.1 to 0.0, the Leviathan 1.3 to 1.2.
+Further, each traced: on WAR-Torlan the SPMA 0.2 to 46.4 (within its 57): it stands braked from its landing at frame
+102 to the gas at 168, creeping a hundredth of a unit a second either way on both libraries, and the creep's sign at
+the gas picks the game's branch: the reference +0.0012 at frame 164 and the layer -0.0095 (+0.039 before), after
+which the layer's SPMA starts at 9.5 a second where the reference's starts at 0.6 (its first parting 0.01 units, at
+frame 102 for 107 before, is that creep). The Scorpion 21.6 to 22.4, on WAR-Torlan the Scorpion 27.4 to 28.0, the
+Hellbender 71.0 to 71.2 and the Paladin 5.5 to 5.7, the older Manta 109.5 to 112.5 and Nightshade 373.1 to 376.8 and
+the debris' tank 116.5 to 116.7: each from a first parting the law leaves in place (frames 103, 103, 103, 102, 71, 66,
+559).

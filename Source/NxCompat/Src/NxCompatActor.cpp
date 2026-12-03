@@ -15,6 +15,64 @@ NpShape::NpShape( NpActor* InActor, NxShapeType InType )
 	LocalPose.id();
 }
 
+/**
+ * A shape's frame in the world as PhysX 2.7 makes it each step from its actor's pose: the local turn as a quaternion
+ * (the matrix's trace method), the turn in the world as the actor's quaternion times it, each component a sum in
+ * extended precision; the axes from that quaternion as 1 - 2 b^2 - 2 c^2 and 2 a b +- 2 c d, with its first component
+ * rounded to a float and the others not, and the squares that stand alone rounded; the place as the actor's place plus
+ * the local place turned by v (2 w^2 - 1) + 2 w (q x v) + 2 q (q . v). Double holds what the x87 keeps.
+ */
+static void NpShapeFrame27( const PxTransform& Actor, const NxMat33& LocalTurn, const NxVec3& LocalPlace, PxVec3& Place, PxVec3 Axes[3] )
+{
+	double lx, ly, lz, lw;
+	{
+		const NxMat33& m = LocalTurn;
+		const double Trace = (double(m(0,0)) + m(1,1)) + m(2,2);
+		PxReal q[4];
+		if( Trace >= 0.0 )
+		{
+			const double r = ::sqrt( Trace + 1.0 ), h = 0.5 / r;
+			q[3] = PxReal(0.5 * r);
+			q[0] = PxReal((double(m(2,1)) - m(1,2)) * h);
+			q[1] = PxReal((double(m(0,2)) - m(2,0)) * h);
+			q[2] = PxReal((double(m(1,0)) - m(0,1)) * h);
+		}
+		else
+		{
+			int i = m(1,1) > m(0,0) ? 1 : 0;
+			i = m(2,2) > m(i,i) ? 2 : i;
+			const int j = (i + 1) % 3, k = (i + 2) % 3;
+			const double r = ::sqrt( (double(m(i,i)) - (double(m(j,j)) + m(k,k))) + 1.0 ), h = 0.5 / r;
+			q[i] = PxReal(0.5 * r);
+			q[j] = PxReal((double(m(i,j)) + m(j,i)) * h);
+			q[k] = PxReal((double(m(k,i)) + m(i,k)) * h);
+			q[3] = PxReal((double(m(k,j)) - m(j,k)) * h);
+		}
+		lx = q[0]; ly = q[1]; lz = q[2]; lw = q[3];
+	}
+	const double bx = Actor.q.x, by = Actor.q.y, bz = Actor.q.z, bw = Actor.q.w;
+	const double x = PxReal(((bw * lx + bx * lw) + by * lz) - bz * ly);
+	const double y = ((bw * ly + by * lw) + bz * lx) - bx * lz;
+	const double z = ((bw * lz + bz * lw) + bx * ly) - by * lx;
+	const double w = ((bw * lw - bx * lx) - by * ly) - bz * lz;
+	const double Tyy = PxReal(-2.0 * y * y), Tzz = PxReal(-2.0 * z * z), Xx1 = 1.0 - 2.0 * x * x;
+	Axes[0] = PxVec3( PxReal((1.0 + Tyy) + Tzz), PxReal(2.0 * x * y + 2.0 * z * w), PxReal(2.0 * x * z - 2.0 * w * y) );
+	Axes[1] = PxVec3( PxReal(2.0 * x * y - 2.0 * z * w), PxReal(Xx1 + Tzz), PxReal(2.0 * y * z + 2.0 * w * x) );
+	Axes[2] = PxVec3( PxReal(2.0 * x * z + 2.0 * w * y), PxReal(2.0 * y * z - 2.0 * w * x), PxReal(Xx1 + Tyy) );
+	const double v[3] = { LocalPlace.x, LocalPlace.y, LocalPlace.z }, b[3] = { bx, by, bz }, p[3] = { Actor.p.x, Actor.p.y, Actor.p.z };
+	const double w2 = bw * bw - 0.5, Dot = (bx * v[0] + by * v[1]) + bz * v[2];
+	const double c[3] = { by * v[2] - bz * v[1], bz * v[0] - bx * v[2], bx * v[1] - by * v[0] };
+	for( int i = 0; i < 3; i++ )
+	{
+		Place[i] = PxReal(2.0 * ((v[i] * w2 + c[i] * bw) + b[i] * Dot) + p[i]);
+	}
+}
+
+void NpShape::WorldFrame( PxVec3& Place, PxVec3 Axes[3] ) const
+{
+	NpShapeFrame27( Actor->Px->getGlobalPose(), LocalPose.M, LocalPose.t, Place, Axes );
+}
+
 NpShape::~NpShape()
 {
 	if( Convex )

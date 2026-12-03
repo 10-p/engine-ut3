@@ -412,6 +412,11 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   "Forces and torques", read in the 2.7.3 library): `probes/force-accelerations` gives the velocities of a box pushed
   every step to the bit (12 of 320 lines before), but for a local force and for a body whose mass frame is made off at
   its creation. physcall prints the same in every case.
+- A wheel's frame in the world (its ray, up, axle and forward) is made as PhysX 2.7 makes a shape's: the actor's
+  quaternion times the local one, the axes from it with the library's roundings (`docs/porting/LOG.md`, "A shape's
+  frame in the world", read in the 2.7.3 library and fitted to the bit on its records). physcall: `rock.aslant.tire`
+  79 to 2, `tire.big.roll.wheel`, `tire.brake.to.stop.wheel`, `tire.drop.forward.wheel`, `tire.side.strong.wheel`,
+  `rock.aslant` equal; the cars on sloped planes part more until the next law, the rest traced there.
 - Measured, not changed (`docs/porting/LOG.md`, "PhysX 2.7.3's arithmetic: float, double and extended"): the 2.7.3
   library computes in the x87's precision and stores floats; at double precision it prints what it prints at extended,
   at float precision 150 physcall cases leave the reference (all 88 ragdoll lines, `heavy.small.*`,
