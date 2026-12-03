@@ -4137,3 +4137,15 @@ standing on a side slope rocks its rear tire's slip along between nothing and 0.
 with the circle the alternation runs a step later than 2.7.3's (it did before these laws too: 34 at the head);
 `skid.belly.clamped.rough.held` 23 to 24, `bump.under.rise` 3 to 4. The standing car's alternation takes its phase
 from the last digits the tires' rows are solved to (the 1e-3 of "A wheel's contacts, shape by shape").
+
+The courses on these three laws (`certify-physics.py`'s scripts against the 2.7.3 references; worst units apart,
+the head before them first): nearer, the Scorpion's short course 41.1 to 22.1 (it passes), on the plain of
+WAR-Torlan the Scorpion 79.9 to 27.2, the SPMA 5.1 to 0.4, the Nemesis 1.5 to 0.1. Further: the Leviathan's short
+course 15.5 to 32.8 (from the least damper: braked on a slope it creeps at 1.30 where 2.7.3 creeps at 0.86 by frame
+130, not yet traced), and from the contacts shape by shape the Hellbender's short course 18.4 to 89.5, the Paladin's
+1.8 to 22.3, the Paladin on the plain 7.0 to 162.5 and the Manta's older script 55.7 to 110.9 (its record 322.8). The
+Hellbender and the Paladin on the plain follow the reference closer than before up to the frame the script gives
+gas to the standing vehicle (Hellbender: 0.04 units apart at frame 190, 0.17 before; Paladin: 0.006 at frame 160,
+0.74 before); there the game's throttle starts by the sign of the standing vehicle's speed (Hellbender frame 194:
+the reference +0.029, the layer -0.062; Paladin frame 167: -0.011 against +0.018), as on vCTF-Sandstorm ("A tire
+without a load"): the standing car's residual motion, which the tires' rows leave in PhysX 3.4's solve (B9).

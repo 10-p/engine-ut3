@@ -377,6 +377,10 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
 - The clamped tire's values stay inside the friction circle as the other tire's do (`docs/porting/LOG.md`, "The
   friction circle in the clamped model too", read in the 2.7.3 library). physcall 435 differing cases to 432; B9's
   recorded lines 25 to 20.
+- The courses on these three laws: the Scorpion's short course passes (41.1 to 22.1), on the plain the Scorpion 79.9
+  to 27.2; the Hellbender's short course 18.4 to 89.5, the Paladin's on the plain 7.0 to 162.5 (both from the sign of
+  the standing vehicle's speed where the script gives gas, B9), the Leviathan's short course 15.5 to 32.8 (a braked
+  creep, not yet traced); the Stealthbender on the plain still parts at frame 103, the hull's strike (77.3 to 82.8).
 - A clamped tire holds its patch as the other tire does (`docs/porting/LOG.md`, "The clamped tire holds its patch",
   read in the 2.7.3 library): its rows ask 0.7 of the patch's offset back in a step, within the bound. The clamped
   probe is equal within 1.2e-4 where it was 0.008 apart; physcall 460 differing cases to 445 (B9's lines 35 to 25,
