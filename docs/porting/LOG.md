@@ -4701,3 +4701,31 @@ of the game is slower by more than its own spread; the game itself on the page w
   and `pair.hover.car` 284 to 295 times what is allowed, both parting at the step they did (90 and 70), the moves
   after it. The ragdolls: 25 lines nearer, 21 further (summed times allowed 3087 to 2884), no first parting earlier
   (`ragdoll.float.pushed` later).
+
+## A patch's anchors measured as 2.7.3 for Windows measures them
+
+- Read from the retail `PhysXCore.dll` (its anchor walk, 0x1021696c to 0x10216a26) and traced inside it (a probe for
+  Windows under wine that sets its own breakpoints in the DLL: scratch `h18/win`): each distance is measured in the
+  x87 unit and the farthest so far stays in the unit's register; 2.7.3 for Linux (0x2013c8 to 0x2014e8) measures the
+  same way but keeps the farthest in a float. The step runs the unit at 64 bits on both (control word 0x37f in the
+  traced step). The layer measures and keeps the distances in double (`growPatches27`): the same choices but where two
+  distances are equal to within 1e-16 of themselves.
+- physcall: 572 to 574 differ. Nearer: `report.stack.first.force` 4 to 3, `depen.box.0.06.iter4` and
+  `depen.box.0.2.iter4` 2 to 0. Further, each traced (2.7.3 for Windows in the tracer, 2.7.3 for Linux under gdb, the
+  layer's own print):
+  - `report.wall.patch` and `.force` 0 to 2: the anchors part at step 7, at a tie of the sliding box's two edges
+    (both 1 long): on Windows the third corner is 3.2e-8 farther from the first than the second is, on the layer
+    1.5e-7 nearer, its corners 1e-7 elsewhere (the box at step 6 is Windows' to 4e-7 of itself). 2.7.3 for Linux
+    takes the layer's anchors at that tie.
+  - `report.slide.force` 1 to 2: the same tie at step 8 (2.3e-7 on Windows); 2.7.3 for Linux takes the layer's
+    anchors.
+  - `depen.box.0.2.iter8` and `.iter16` 0 to 5: the square face's two edges at step 2. On Windows the third point
+    is exactly 1 from the first against 1 + 5.5e-17 kept; on the layer 1 + 1.9e-15 against 1 + 2.2e-16, from corner
+    heights 1.5e-8 to 4.3e-8 apart: the box's turn after step 1 (quaternion parts 3e-9 on Windows, 5e-8 on the
+    layer, both under the quaternion's float step of 6e-8). Windows takes the other diagonal at four passes
+    (`.iter4`, now equal); 2.7.3 for Linux parts from Windows at step 1 at another tie of the same face (1.04
+    against its float, 1.04 less 4e-8).
+  - `rublaw.box.short` 1 to 3: the anchors are Windows' through step 26 of the box's settling (without this law they
+    part at step 1); at step 27 both 2.7.3 builds start the ground patch afresh (2.7.3 for Linux under gdb: a new
+    patch; Windows: a new walk) and the layer keeps its patch. Why 2.7.3 renews it there is not found.
+  - The ragdolls: 9 lines nearer, 2 further, no first parting earlier.

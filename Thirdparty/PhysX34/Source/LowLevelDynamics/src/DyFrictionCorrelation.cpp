@@ -262,10 +262,22 @@ void correlatePoints27(CorrelationBuffer& fb, const ContactPoint* cb, PxU32 cont
 	fb.frictionPatchCount = count;
 }
 
+// engine-ut3: two points' distance apart, squared, as PhysX 2.7 for Windows measures and keeps it: in the x87 unit at the
+// 64 bits its step runs at, the farthest so far kept in the unit's register (the build for Linux stores that one in a
+// float). Double here: the same choice but where two distances are equal to within 1e-16 of themselves (each product
+// rounded on its own, never fused: the same on every build).
+static PX_FORCE_INLINE double distanceSq27(const PxVec3& a, const PxVec3& b)
+{
+	const double dx = double(a.x) - double(b.x), dy = double(a.y) - double(b.y), dz = double(a.z) - double(b.z);
+	const double xx = dx * dx, yy = dy * dy, zz = dz * dz;
+	const double xy = xx + yy;
+	return xy + zz;
+}
+
 // engine-ut3: PhysX 2.7 keeps a patch's two anchors while the patch holds; a new patch, one that slipped, or one with a
 // single anchor whose first run had more than one point takes them from its points: the first two in their order, then
 // each further point replaces the second when further from the first than the two are apart, else the first when
-// further from the second (the runs of a patch are listed last first)
+// further from the second (the runs of a patch are listed last first; distances by distanceSq27)
 void growPatches27(CorrelationBuffer& fb, const ContactPoint* cb, const PxTransform& bodyFrame0, const PxTransform& bodyFrame1,
 	PxU32 frictionPatchStartIndex)
 {
@@ -287,7 +299,7 @@ void growPatches27(CorrelationBuffer& fb, const ContactPoint* cb, const PxTransf
 		PxVec3 points[2];
 		PxU16 ids[2];
 		PxU32 n = 0;
-		PxReal farSq = 0.0f;
+		double farSq = 0.0;
 		for(PxU32 r = numRuns; r-- > 0; )
 		{
 			const CorrelationBuffer::ContactPatchData& cp = fb.contactPatches[runs[r]];
@@ -302,18 +314,18 @@ void growPatches27(CorrelationBuffer& fb, const ContactPoint* cb, const PxTransf
 				else if(n == 1)
 				{
 					points[1] = point; ids[1] = id; n = 2;
-					farSq = (point - points[0]).magnitudeSquared();
+					farSq = distanceSq27(point, points[0]);
 				}
 				else
 				{
-					const PxReal d0 = (point - points[0]).magnitudeSquared();
+					const double d0 = distanceSq27(point, points[0]);
 					if(d0 > farSq)
 					{
 						points[1] = point; ids[1] = id; farSq = d0;
 					}
 					else
 					{
-						const PxReal d1 = (point - points[1]).magnitudeSquared();
+						const double d1 = distanceSq27(point, points[1]);
 						if(d1 > farSq)
 						{
 							points[0] = point; ids[0] = id; farSq = d1;
