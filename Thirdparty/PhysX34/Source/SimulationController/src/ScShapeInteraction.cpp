@@ -1067,6 +1067,7 @@ void Sc::ShapeInteraction::createManager(void* contactManager)
 		manager->mMadeEntering = mMadeEntering;
 		manager->mMadeHighZ0 = mMadeHighZ0;
 		manager->mMadeHighZ1 = mMadeHighZ1;
+		manager->mShape0Earlier = serial0 < serial1;
 	}
 
 	

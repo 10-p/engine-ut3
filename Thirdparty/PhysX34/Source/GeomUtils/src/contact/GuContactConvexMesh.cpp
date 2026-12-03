@@ -1030,7 +1030,9 @@ void ConvexMeshContactGeneration::processTriangle(const PxVec3* verts, PxU32 tri
 	const PxPlane localPlane(verts[0], verts[1], verts[2]);
 
 	// Backface culling
-	if(localPlane.distance(mHullCenterMesh)<0.0f)
+	// engine-ut3: PhysX 2.7's test (the one below), which lets a triangle go whose plane the hull's centre lies on too
+	if(localPlane.n.dot(mHullCenterMesh - verts[0]) <= 0.0f)
+//	if(localPlane.distance(mHullCenterMesh)<0.0f)
 //		if(localPlane.normal.dot(mHullCenterMesh - T.mVerts[0]) <= 0.0f)
 		return;
 

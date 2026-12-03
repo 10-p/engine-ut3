@@ -72,7 +72,7 @@ inline bool getFrictionPatches(CorrelationBuffer& c,
 						PxU32 frictionPatchCount,
 						const PxTransform& bodyFrame0,
 						const PxTransform& bodyFrame1,
-						PxReal correlationDistance, bool keepBroken = false)
+						PxReal correlationDistance, bool keepBroken = false, bool body0Earlier27 = true)
 {
 	PX_UNUSED(correlationDistance);
 	if(frictionCookie == NULL || frictionPatchCount == 0)
@@ -118,6 +118,9 @@ inline bool getFrictionPatches(CorrelationBuffer& c,
 							c.contactID[c.frictionPatchCount][1] = 0xffff;
 							//Rotate the contact normal into world space
 							c.frictionPatchWorldNormal[c.frictionPatchCount] = bodyFrame0.rotate(patch.body0Normal);
+							// engine-ut3: see CorrelationBuffer::frictionPatchNormal27
+							c.frictionPatchNormal27[c.frictionPatchCount] = body0Earlier27 ? c.frictionPatchWorldNormal[c.frictionPatchCount] :
+								bodyFrame1.rotate(patch.body1Normal);
 							c.frictionPatchContactCounts[c.frictionPatchCount] = 0;
 							c.patchBounds[c.frictionPatchCount].setEmpty();
 							c.correlationListHeads[c.frictionPatchCount] = CorrelationBuffer::LIST_END;

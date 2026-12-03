@@ -109,6 +109,29 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     corners: `stack.terrain.jointed` 72 to 71 (its step 5 rows now 2.7.3's masses; it parts at step 6). The calls
     part: 250, 4, 216, 326 recorded (328 before the round), no recorded bound passed; the page's physcall is the
     native one line for line.
+    Then (LOG "A capsule on a height field: PhysX 2.7's own generator"): a capsule on a field by 2.7.3's generator:
+    physcall 580 to 578 (`depen.capsule.0.2.field` and `.across.0.2.field`, 59 times what is allowed, equal).
+    Then (LOG "A point on a height field: its normal row along its frame's first axis"): physcall 578 to 577.
+    Then (LOG "A box or a hull on a mesh: a triangle through the hull's centre gives no contact"): 577 to 576.
+    Then (LOG "A capsule on a hull: PhysX 2.7's own generator"): 576 to 575 (`contacts.capsule.hull.0.03` equal).
+    Then (LOG "A ball on a height field: PhysX 2.7's own generator"): 575 to 573 (`contacts.ball.field.*` equal).
+    Then (LOG "Two boxes: their contacts made afresh every step"): 573 to 572 (`report.stack.first.patch` equal,
+    `report.stack.first.force` 72 to 4).
+    Then (LOG "A patch's anchors measured as 2.7.3 for Windows measures them"): 572 to 574 (`depen.box.0.06.iter4`
+    and `.0.2.iter4` equal; four lines further at ties of a square face's edges that the two 2.7.3 builds decide
+    apart, `rublaw.box.short` at a patch 2.7.3 renews and the layer keeps).
+    Then (LOG "A kept patch's friction: the older body's normal, the newer body's anchor"): 574 to 573
+    (`report.stack.first.force` equal).
+    Then (LOG "A report's normals: each point's own, through the contact's frame"): 573 to 575
+    (`report.stack.force` 32 to 12 times what is allowed, its rest one float step of a normal; two cases one time
+    over for the same reason).
+    Then (LOG "A ball on a mesh: PhysX 2.7's own generator"): 575 to 573 (`contacts.ball.mesh.*` equal).
+    Then (LOG "A capsule on a hull: 2.7's point-triangle distance, its contacts made afresh"): 573, the capsule's
+    second step on a hull made as 2.7.3 makes it (no longer from the contact cache).
+    Then (LOG "A plane's frame as 2.7.3 makes it"): 573 to 575 (`rub.feet.pushed`, `depen.box.0.2.iter8` and
+    `.iter16` equal); on the integration tree 179 to 173 (`report.wall.*` equal).
+    Then (LOG "A ball touches a plane only on or under it"): 575 to 574 (`reach.plane.ball.out2` equal again); on the
+    integration tree 173 to 172. Every `rub.*` case equal on both trees: its recorded line struck.
   - B5, under way. Laws measured and made: PhysX 2.7's sleep is PhysX 3.4's own counter (0.4 s; below 0.2 s the
     step's velocities are summed and their energy per mass tested against the threshold, times one and the
     body's interactions; a test passed resets the counter by the energy's share) with these differences, now in

@@ -152,6 +152,8 @@ public:
 						PxU32					mMadeShapeEarly;
 						bool					mMadeEntering;			// (made as a shape entered the broad phase)
 						PxReal					mMadeHighZ0, mMadeHighZ1;	// (shape 0's and 1's highest z when the pair was made)
+	// engine-ut3: the pair's first shape was made before its second (PxSolverContactDesc::body0Earlier27)
+						bool					mShape0Earlier;
 
 private:
 						//KS - moving this up - we want to get at flags

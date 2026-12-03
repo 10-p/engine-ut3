@@ -212,6 +212,9 @@ struct PxSolverContactDesc : public PxSolverConstraintPrepDescBase
 	PxQuat shapeRot27[2];
 	// engine-ut3: the material a shape's contacts take instead of the contact's own (a height field with holes; ~0: none)
 	PxU32 ownMaterial27[2];
+	// engine-ut3: PhysX 2.7 lists a pair's bodies in the order their shapes were made: a patch's friction takes its
+	// directions from the earlier one's normal and acts on both bodies at the later one's anchors (DyContactPrep.cpp)
+	bool body0Earlier27;					//!< The first body's shape was made before the second's
 
 	PxReal restDistance;					//!< A distance at which the solver should aim to hold the bodies separated. Default is 0
 	PxReal maxCCDSeparation;				//!< A distance used to configure speculative CCD behavior. Default is PX_MAX_F32. Set internally in PhysX for bodies with eENABLE_SPECULATIVE_CCD on. Do not set directly!

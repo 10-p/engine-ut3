@@ -35,8 +35,11 @@ by call, next section):
   again every step (no contact cache for the pair); a
   capsule touches a box by PhysX 2.7's own generator (`Gu::contactCapsuleBox27`: touching only, the box's edges in
   its order, then the segment's ends), in its order. Two boxes are clipped against either box's face without the
-  contact distance, their face depths summed in double as 2.7's x87 does (equal depths stay equal: the first axis).
-  A ball's contact with a hull is at the ball's deepest point.
+  contact distance, their face depths summed in double as 2.7's x87 does (equal depths stay equal: the first axis),
+  afresh every step (no contact cache for the pair).
+  A ball's contact with a hull is at the ball's deepest point; a capsule touches a hull by PhysX 2.7's own generator
+  (`Gu::contactCapsuleConvex27`: touching only, one contact per triangle of the hull's polygons strictly within the
+  radius, by 2.7's segment-triangle distance).
 - Wheels: the stop, the suspension and the tire are rows of PhysX 3.4's solver, solved in its iterations before the
   contacts, the stops newest first, then the springs, then the tires (`NpWheelRows`); a wheel on the ground spins
   with the ground plus what the motor and brake change; a wheel's reach is a volume; the rows act against the body the wheel first stood on, each body moved as the pair's dominance lets it, at the
@@ -53,14 +56,19 @@ by call, next section):
 - Cooking: PhysX 2.7's hull grower (`InflationConvexHullLib`, below); points without volume along an axis make a
   box as 2.7's cleaner does; thin points are cooked as they are.
 - The order contacts come out of a pair: the ground's along x, z, then y; a hull's on a height field in the order 2.7's
-  cooker numbers its vertices (the order its polygons first use them); a capsule's from the end its axis points to on a plane
-  or a field; on a box, its generator's.
+  cooker numbers its vertices (the order its polygons first use them); a capsule's from the end its axis points to on a plane;
+  on a box or a height field, its generator's.
 
 Conditions on a kind of shape or ground, each the generator PhysX 2.7 has for it, each needed (switched off on its
 own, single calls fail; `physics-closing.md`, Stage 8):
 
-- On a height field each contact is solved on its own as 2.7.3's field record, and a box touches at its corners
-  under the surface (a sunk box's top ones too, in x, y, z order) and the field's peaks inside it, a capsule at its own points (not on the ground). A hull touches a field at 2.7's
+- On a height field each contact is solved on its own as 2.7.3's field record (its normal and friction rows along the
+  shortest turn from x to its normal), and a box touches at its corners
+  under the surface (a sunk box's top ones too, in x, y, z order) and the field's peaks inside it. A capsule touches a
+  field by PhysX 2.7's own generator (`Gu::contactCapsuleHeightfield27`: touching only, each end as a ball over the
+  triangles, then the edges and turning vertices of the cells the ends reach, in 2.7's numbering of the field, the
+  values 2.7.3 keeps in the x87's registers kept as doubles), a ball by the same generator's end with the cells' edges
+  and vertices too (`Gu::contactSphereHeightfield27`). A hull touches a field at 2.7's
   own points: its corners under the surface and where its edges cross a ridge of the field, on the ridge
   (`Gu::contactConvexHeightfield27`: PhysX 3.4's older field contacts without the field's vertices and with ridge
   crossings only). A shape whose middle has
@@ -70,8 +78,8 @@ own, single calls fail; `physics-closing.md`, Stage 8):
   field holds a shape only where they overlap (PhysX 3.4's field contacts reach out to the contact offset).
   When a box's contacts with a field fill PhysX 3.4's buffer (64 points; a large box on fine cells), its older
   contacts, the box's corners, are taken instead.
-- A capsule on a plane or a height field has its contacts on the ground, from the end its axis points to (2.7's
-  capsule and plane generator, which its field's follows), and a plane counts as near a shape from 0.125 above it.
+- A capsule on a plane has its contacts on the ground, from the end its axis points to (2.7's capsule and plane
+  generator), and a plane counts as near a shape from 0.125 above it.
   The game makes no planes; the single calls stand on them.
 - A box against a box: an offset of exactly 0 is taken as negative.
 - A hover tire's axle is tied to the ground only where the tire grips along it.
@@ -453,7 +461,8 @@ rest two skins in, as on 2.7.3.
 - A box sunk past its own height in a plane (`depen.box.0.2`, `.0.4`): 2.7.3 has six of its corners (the four
   below and the upper two at -x, in the order x, y, z), PhysX 3.4 all eight.
 - A box on a triangle mesh (`contacts.box.mesh`): 2.7.3 makes, for each triangle under it, the box's corners over
-  that triangle; PhysX 3.4 two points.
+  that triangle; PhysX 3.4 two points. (Both skip a triangle whose plane the hull's centre is not in front of, as
+  2.7.3 does.)
 - A box landing on an edge while it turns (`probes/land-rub`, the landing of `kick`): equal without friction or
   without the turn, apart in the landing's first step with both.
 - A wheel run aside of a ball's middle or along a box's edge at speed (`wheelrow.*.roll.aside`): the third step

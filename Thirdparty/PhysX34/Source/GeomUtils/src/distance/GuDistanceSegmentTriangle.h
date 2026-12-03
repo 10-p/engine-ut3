@@ -43,6 +43,14 @@ namespace Gu
 		const PxVec3& triangleOrigin, const PxVec3& triangleEdge0, const PxVec3& triangleEdge1,
 		PxReal* t=NULL, PxReal* u=NULL, PxReal* v=NULL);
 
+	// engine-ut3: PhysX 2.7's own (GuDistanceSegmentTriangle.cpp), and its segments' distance
+	PX_PHYSX_COMMON_API PxReal distanceSegmentTriangleSquared27(
+		const PxVec3& segmentOrigin, const PxVec3& segmentExtent,
+		const PxVec3& triangleOrigin, const PxVec3& triangleEdge0, const PxVec3& triangleEdge1,
+		PxReal* t=NULL, PxReal* u=NULL, PxReal* v=NULL);
+	PX_PHYSX_COMMON_API PxReal distanceSegmentSegmentSquared27(const PxVec3& origin0, const PxVec3& dir0, const PxVec3& origin1,
+		const PxVec3& dir1, PxReal* s, PxReal* t);
+
 	PX_INLINE PxReal distanceSegmentTriangleSquared(
 		const Gu::Segment& segment, 
 		const PxVec3& triangleOrigin, 

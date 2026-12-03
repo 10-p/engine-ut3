@@ -55,7 +55,10 @@ bool contactSpherePlane(GU_CONTACT_METHOD_ARGS)
 	//Separation
 	const PxReal separation = sphere.x - shapeSphere.radius;
 
-	if(separation<=params.mContactDistance)
+	// engine-ut3: PhysX 2.7 touches a plane with a ball on or under it, not out to the contact distance (its sphere-plane
+	// generator); a millionth covers this arithmetic's rounding of a ball set on it, as for a box (contactPlaneBox)
+	PX_UNUSED(params);
+	if(separation<=1e-6f)
 	{
 		const PxVec3 normal = transform1.q.getBasisVector0();
 		const PxVec3 point  = transform0.p - normal * shapeSphere.radius;

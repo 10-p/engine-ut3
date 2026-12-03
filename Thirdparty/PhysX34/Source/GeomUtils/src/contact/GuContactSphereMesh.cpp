@@ -612,3 +612,188 @@ bool Gu::contactSphereHeightfield(GU_CONTACT_METHOD_ARGS)
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+
+// engine-ut3: PhysX 2.7's ball on a mesh (2.7.3's own generator, read from its core library): every triangle the ball
+// reaches, in the mesh's order, gives a contact of its own. A triangle the ball's middle is behind is passed over; one
+// whose closest point (Gu::distancePointTriangleSquared27) is nearer than the radius touches: where that point is
+// inside the triangle, or on edges the mesh's cooking found flat, along the triangle's normal at the point a ray from
+// the middle meets it (its depth that ray's length less the radius; none if the ray misses: an edge it only grazes, its
+// shares exactly zero, is missed from one side); else at the closest point, along the way from it to the middle.
+namespace
+{
+	typedef double W27;
+
+	bool signBit27(PxReal f)
+	{
+		PxU32 bits;
+		PxMemCopy(&bits, &f, sizeof(bits));
+		return (bits >> 31) != 0;
+	}
+
+	PxVec3 rotate27(const PxQuat& q, const W27 v[3], bool inverse)
+	{
+		const W27 w2 = 2.0*W27(q.w)*q.w - 1.0, sw = inverse ? -2.0*W27(q.w) : 2.0*W27(q.w);
+		const W27 cx = W27(q.y)*v[2] - W27(q.z)*v[1], cy = W27(q.z)*v[0] - W27(q.x)*v[2], cz = W27(q.x)*v[1] - W27(q.y)*v[0];
+		const W27 dq = 2.0*(W27(q.x)*v[0] + W27(q.y)*v[1] + W27(q.z)*v[2]);
+		return PxVec3(PxReal(v[0]*w2 + sw*cx + dq*q.x), PxReal(v[1]*w2 + sw*cy + dq*q.y), PxReal(v[2]*w2 + sw*cz + dq*q.z));
+	}
+
+	PxVec3 toWorld27(const PxTransform& pose, const PxVec3& local)
+	{
+		const W27 v[3] = { local.x, local.y, local.z };
+		const PxVec3 r = rotate27(pose.q, v, false);
+		return PxVec3(PxReal(W27(r.x) + pose.p.x), PxReal(W27(r.y) + pose.p.y), PxReal(W27(r.z) + pose.p.z));
+	}
+
+	// 2.7's ray against a triangle, its back side culled: the shares' signs taken from them as floats (minus zero
+	// counts as below zero), the ray's length as a float
+	bool rayTriangle27(const PxVec3& orig, const PxVec3& dir, const PxVec3& v0, const PxVec3& v1, const PxVec3& v2, PxReal& tOut)
+	{
+		const PxVec3 e1(PxReal(W27(v1.x) - v0.x), PxReal(W27(v1.y) - v0.y), PxReal(W27(v1.z) - v0.z));
+		const PxVec3 e2(PxReal(W27(v2.x) - v0.x), PxReal(W27(v2.y) - v0.y), PxReal(W27(v2.z) - v0.z));
+		const W27 px = W27(dir.y)*e2.z - W27(dir.z)*e2.y, py = W27(dir.z)*e2.x - W27(dir.x)*e2.z;
+		const W27 pz = PxReal(W27(dir.x)*e2.y - W27(dir.y)*e2.x);
+		const W27 det = e1.x*px + e1.y*py + e1.z*pz;
+		if(det < W27(1.0e-6f))
+			return false;
+		const W27 tx = W27(orig.x) - v0.x, ty = W27(orig.y) - v0.y, tz = PxReal(W27(orig.z) - v0.z);
+		const W27 u = tx*px + ty*py + tz*pz;
+		const PxReal uf = PxReal(u);
+		if(signBit27(uf) || u > det)
+			return false;
+		const W27 qx = ty*e1.z - tz*e1.y, qy = tz*e1.x - tx*e1.z, qz = tx*e1.y - ty*e1.x;
+		const W27 v = W27(dir.x)*qx + W27(dir.y)*qy + W27(dir.z)*qz;
+		if(signBit27(PxReal(v)) || v + uf > det)
+			return false;
+		tOut = PxReal((e2.x*qx + e2.y*qy + e2.z*qz) * (1.0/det));
+		return true;
+	}
+
+	struct MeshTriangle27
+	{
+		PxU32	index, original;
+		PxVec3	v[3];
+	};
+
+	struct SphereTriangles27 : MeshHitCallback<PxRaycastHit>
+	{
+		static const PxU32 MAX = 256;
+		MeshTriangle27		triangles[MAX];
+		PxU32				count;
+		const PxU32*		remap;
+		SphereTriangles27(const PxU32* remap_) : MeshHitCallback<PxRaycastHit>(CallbackMode::eMULTIPLE), count(0), remap(remap_) {}
+		virtual PxAgain processHit(const PxRaycastHit& hit, const PxVec3& v0, const PxVec3& v1, const PxVec3& v2, PxReal&, const PxU32*)
+		{
+			if(count < MAX)
+			{
+				MeshTriangle27& t = triangles[count++];
+				t.index = hit.faceIndex;
+				t.original = remap ? remap[hit.faceIndex] : hit.faceIndex;
+				t.v[0] = v0; t.v[1] = v1; t.v[2] = v2;
+			}
+			return true;
+		}
+	private:
+		SphereTriangles27& operator=(const SphereTriangles27&);
+	};
+
+	// whether the closest point at shares (s, t) of the edges is to be met along the triangle's normal: inside it, or
+	// on edges (flags: 2.7's and PhysX 3.4's convex edges 01, 12, 20 in bits 3 to 5) that are not convex
+	bool alongFace27(PxU8 flags, PxReal s, PxReal t)
+	{
+		if(s == 0.0f)
+		{
+			if(t == 0.0f)
+				return (flags & 0x28) == 0;
+			if(t == 1.0f)
+				return (flags & 0x30) == 0;
+			return (flags & 0x20) == 0;
+		}
+		if(s == 1.0f)
+			return t == 0.0f && (flags & 0x18) == 0;
+		if(t == 0.0f)
+			return (flags & 0x08) == 0;
+		if(s + t < 0.9999f)
+			return true;
+		return (flags & 0x10) == 0;
+	}
+}
+
+bool Gu::contactSphereMesh27(GU_CONTACT_METHOD_ARGS)
+{
+	const PxTriangleMeshGeometryLL& shapeMesh = shape1.get<const PxTriangleMeshGeometryLL>();
+	if(!shapeMesh.scale.isIdentity())
+		return contactSphereMesh(shape0, shape1, transform0, transform1, params, cache, contactBuffer, renderOutput);
+	const PxReal radius = shape0.get<const PxSphereGeometry>().radius;
+	const TriangleMesh* meshData = shapeMesh.meshData;
+	const W27 offset[3] = { W27(transform0.p.x) - transform1.p.x, W27(transform0.p.y) - transform1.p.y, W27(transform0.p.z) - transform1.p.z };
+	const PxVec3 centre = rotate27(transform1.q, offset, true);
+
+	SphereTriangles27 found(meshData->getFaceRemap());
+	const Box box(centre, PxVec3(radius), PxMat33(PxIdentity));
+	Midphase::intersectOBB(meshData, box, found, true);
+	// (the triangles in the order the mesh was made with)
+	for(PxU32 i=1; i<found.count; i++)
+	{
+		const MeshTriangle27 t = found.triangles[i];
+		PxU32 j = i;
+		for(; j>0 && found.triangles[j-1].original > t.original; j--)
+			found.triangles[j] = found.triangles[j-1];
+		found.triangles[j] = t;
+	}
+
+	const PxU8* flags = meshData->getExtraTrigData();
+	const W27 radiusSq = W27(radius)*radius;
+	for(PxU32 i=0; i<found.count; i++)
+	{
+		const MeshTriangle27& tri = found.triangles[i];
+		const PxVec3& v0 = tri.v[0];
+		const PxVec3& v1 = tri.v[1];
+		const PxVec3& v2 = tri.v[2];
+		const W27 a[3] = { W27(v1.x) - v0.x, W27(v1.y) - v0.y, W27(v1.z) - v0.z };
+		const W27 b[3] = { W27(v2.x) - v0.x, W27(v2.y) - v0.y, W27(v2.z) - v0.z };
+		W27 n[3] = { a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0] };
+		const W27 lengthSq = n[0]*n[0] + n[1]*n[1] + n[2]*n[2];
+		const W27 inv = lengthSq > 0.0 ? 1.0/sqrt(lengthSq) : 0.0;
+		n[0] *= inv; n[1] *= inv; n[2] *= inv;
+		// (the ball's middle behind the triangle)
+		if(n[0]*centre.x + n[1]*centre.y + n[2]*centre.z - (n[0]*v0.x + n[1]*v0.y + n[2]*v0.z) < 0.0)
+			continue;
+		const PxVec3 edge0 = PxVec3(PxReal(a[0]), PxReal(a[1]), PxReal(a[2])), edge1 = PxVec3(PxReal(b[0]), PxReal(b[1]), PxReal(b[2]));
+		PxReal s, t;
+		const PxReal distanceSq = distancePointTriangleSquared27(centre, v0, edge0, edge1, s, t);
+		if(!(W27(distanceSq) < radiusSq))
+			continue;
+		const W27 u = 1.0 - s - t;
+		const PxVec3 closest(PxReal(u*v0.x + W27(s)*v1.x + W27(t)*v2.x), PxReal(u*v0.y + W27(s)*v1.y + W27(t)*v2.y),
+			PxReal(u*v0.z + W27(s)*v1.z + W27(t)*v2.z));
+		const PxVec3 closestWorld = toWorld27(transform1, closest);
+		const PxVec3 faceNormal = PxVec3(PxReal(n[0]), PxReal(n[1]), PxReal(n[2]));
+		if(alongFace27(flags ? flags[tri.index] : PxU8(0), s, t))
+		{
+			PxReal along;
+			if(!rayTriangle27(centre, -faceNormal, v0, v1, v2, along) || !(along < radius))
+				continue;
+			const PxVec3 hit(PxReal(W27(centre.x) - W27(along)*faceNormal.x), PxReal(W27(centre.y) - W27(along)*faceNormal.y),
+				PxReal(W27(centre.z) - W27(along)*faceNormal.z));
+			const W27 fn[3] = { faceNormal.x, faceNormal.y, faceNormal.z };
+			contactBuffer.contact(toWorld27(transform1, hit), rotate27(transform1.q, fn, false), PxReal(W27(along) - radius), tri.index);
+		}
+		else
+		{
+			const W27 d[3] = { PxReal(W27(transform0.p.x) - closestWorld.x), PxReal(W27(transform0.p.y) - closestWorld.y),
+				PxReal(W27(transform0.p.z) - closestWorld.z) };
+			const W27 length = sqrt(d[0]*d[0] + d[1]*d[1] + d[2]*d[2]);
+			PxVec3 normal;
+			if(length >= W27(1.0e-4f))
+				normal = PxVec3(PxReal(d[0]/length), PxReal(d[1]/length), PxReal(d[2]/length));
+			else
+			{
+				const W27 fn[3] = { faceNormal.x, faceNormal.y, faceNormal.z };
+				normal = rotate27(transform1.q, fn, false);
+			}
+			contactBuffer.contact(closestWorld, normal, PxReal(sqrt(W27(distanceSq)) - radius), tri.index);
+		}
+	}
+	return contactBuffer.count > 0;
+}

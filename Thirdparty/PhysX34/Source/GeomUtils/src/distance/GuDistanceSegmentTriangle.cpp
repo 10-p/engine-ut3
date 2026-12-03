@@ -66,16 +66,41 @@ static PX_FORCE_INLINE void updateClosestHit(	PxReal fSqrDist0, PxReal fR0, PxRe
 	}
 }
 
-PxReal Gu::distanceSegmentTriangleSquared(	const PxVec3& origin, const PxVec3& dir,
-											const PxVec3& p0, const PxVec3& triEdge0, const PxVec3& triEdge1,
-											PxReal* t, PxReal* u, PxReal* v)
+// engine-ut3: the distance with the segments' distance given (distanceSegmentTriangleSquared27)
+typedef PxReal (*SegmentSegmentSquared)(const PxVec3&, const PxVec3&, const PxVec3&, const PxVec3&, PxReal*, PxReal*);
+static PxReal segmentSegmentSquared34(const PxVec3& origin0, const PxVec3& dir0, const PxVec3& origin1, const PxVec3& dir1, PxReal* s, PxReal* t)
+{
+	return distanceSegmentSegmentSquared(origin0, dir0, origin1, dir1, s, t);
+}
+
+typedef PxReal (*PointTriangleSquared)(const PxVec3&, const PxVec3&, const PxVec3&, const PxVec3&, PxReal*, PxReal*);
+static PxReal pointTriangleSquared34(const PxVec3& point, const PxVec3& origin, const PxVec3& edge0, const PxVec3& edge1, PxReal* s, PxReal* t)
+{
+	return distancePointTriangleSquared(point, origin, edge0, edge1, s, t);
+}
+// (and PhysX 2.7's point-triangle distance, Gu::distancePointTriangleSquared27)
+static PxReal pointTriangleSquared27(const PxVec3& point, const PxVec3& origin, const PxVec3& edge0, const PxVec3& edge1, PxReal* s, PxReal* t)
+{
+	PxReal s27, t27;
+	const PxReal d = distancePointTriangleSquared27(point, origin, edge0, edge1, s27, t27);
+	if(s)
+		*s = s27;
+	if(t)
+		*t = t27;
+	return d;
+}
+
+template<SegmentSegmentSquared segmentSegment, PointTriangleSquared pointTriangle>
+static PxReal segmentTriangleSquared(	const PxVec3& origin, const PxVec3& dir,
+										const PxVec3& p0, const PxVec3& triEdge0, const PxVec3& triEdge1,
+										PxReal* t, PxReal* u, PxReal* v)
 {
 	const PxReal fA00 = dir.magnitudeSquared();
 	if(fA00 < 1e-6f*1e-6f)
 	{
 		if(t)
 			*t = 0.0f;
-		return distancePointTriangleSquared(origin, p0, triEdge0, triEdge1, u, v);
+		return pointTriangle(origin, p0, triEdge0, triEdge1, u, v);
 	}
 	const PxVec3 kDiff = p0 - origin;
 	const PxReal fA01 = -(dir.dot(triEdge0));
@@ -120,35 +145,35 @@ PxReal Gu::distanceSegmentTriangleSquared(	const PxVec3& origin, const PxVec3& d
 					if(fT < 0.0f)  // region 4m
 					{
 						// minimum on face s=0 or t=0 or r=0
-						fSqrDist = distanceSegmentSegmentSquared(origin, dir, p0, triEdge1, &fR, &fT);
+						fSqrDist = segmentSegment(origin, dir, p0, triEdge1, &fR, &fT);
 						fS = 0.0f;
-						fSqrDist0 = distanceSegmentSegmentSquared(origin, dir, p0, triEdge0, &fR0, &fS0);
+						fSqrDist0 = segmentSegment(origin, dir, p0, triEdge0, &fR0, &fS0);
 						fT0 = 0.0f;
 						updateClosestHit(fSqrDist0, fR0, fS0, fT0, fSqrDist, fR, fS, fT);
 					}
 					else  // region 3m
 					{
 						// minimum on face s=0 or r=0
-						fSqrDist = distanceSegmentSegmentSquared(origin, dir, p0, triEdge1, &fR, &fT);
+						fSqrDist = segmentSegment(origin, dir, p0, triEdge1, &fR, &fT);
 						fS = 0.0f;
 					}
-					fSqrDist0 = distancePointTriangleSquared(origin, p0, triEdge0, triEdge1, &fS0, &fT0);
+					fSqrDist0 = pointTriangle(origin, p0, triEdge0, triEdge1, &fS0, &fT0);
 					fR0 = 0.0f;
 					updateClosestHit(fSqrDist0, fR0, fS0, fT0, fSqrDist, fR, fS, fT);
 				}
 				else if(fT < 0.0f)  // region 5m
 				{
 					// minimum on face t=0 or r=0
-					fSqrDist = distanceSegmentSegmentSquared(origin, dir, p0, triEdge0, &fR, &fS);
+					fSqrDist = segmentSegment(origin, dir, p0, triEdge0, &fR, &fS);
 					fT = 0.0f;
-					fSqrDist0 = distancePointTriangleSquared(origin, p0, triEdge0, triEdge1, &fS0, &fT0);
+					fSqrDist0 = pointTriangle(origin, p0, triEdge0, triEdge1, &fS0, &fT0);
 					fR0 = 0.0f;
 					updateClosestHit(fSqrDist0, fR0, fS0, fT0, fSqrDist, fR, fS, fT);
 				}
 				else  // region 0m
 				{
 					// minimum on face r=0
-					fSqrDist = distancePointTriangleSquared(origin, p0, triEdge0, triEdge1, &fS, &fT);
+					fSqrDist = pointTriangle(origin, p0, triEdge0, triEdge1, &fS, &fT);
 					fR = 0.0f;
 				}
 			}
@@ -157,22 +182,22 @@ PxReal Gu::distanceSegmentTriangleSquared(	const PxVec3& origin, const PxVec3& d
 				if(fS < 0.0f)  // region 2m
 				{
 					// minimum on face s=0 or s+t=1 or r=0
-					fSqrDist = distanceSegmentSegmentSquared(origin, dir, p0, triEdge1, &fR, &fT);
+					fSqrDist = segmentSegment(origin, dir, p0, triEdge1, &fR, &fT);
 					fS = 0.0f;
 					const PxVec3 kTriSegOrig = p0+triEdge0;
 					const PxVec3 kTriSegDir = triEdge1-triEdge0;
-					fSqrDist0 = distanceSegmentSegmentSquared(origin, dir, kTriSegOrig, kTriSegDir, &fR0, &fT0);
+					fSqrDist0 = segmentSegment(origin, dir, kTriSegOrig, kTriSegDir, &fR0, &fT0);
 					fS0 = 1.0f-fT0;
 					updateClosestHit(fSqrDist0, fR0, fS0, fT0, fSqrDist, fR, fS, fT);
 				}
 				else if(fT < 0.0f)  // region 6m
 				{
 					// minimum on face t=0 or s+t=1 or r=0
-					fSqrDist = distanceSegmentSegmentSquared(origin, dir, p0, triEdge0, &fR, &fS);
+					fSqrDist = segmentSegment(origin, dir, p0, triEdge0, &fR, &fS);
 					fT = 0.0f;
 					const PxVec3 kTriSegOrig = p0+triEdge0;
 					const PxVec3 kTriSegDir = triEdge1-triEdge0;
-					fSqrDist0 = distanceSegmentSegmentSquared(origin, dir, kTriSegOrig, kTriSegDir, &fR0, &fT0);
+					fSqrDist0 = segmentSegment(origin, dir, kTriSegOrig, kTriSegDir, &fR0, &fT0);
 					fS0 = 1.0f-fT0;
 					updateClosestHit(fSqrDist0, fR0, fS0, fT0, fSqrDist, fR, fS, fT);
 				}
@@ -181,10 +206,10 @@ PxReal Gu::distanceSegmentTriangleSquared(	const PxVec3& origin, const PxVec3& d
 					// minimum on face s+t=1 or r=0
 					const PxVec3 kTriSegOrig = p0+triEdge0;
 					const PxVec3 kTriSegDir = triEdge1-triEdge0;
-					fSqrDist = distanceSegmentSegmentSquared(origin, dir, kTriSegOrig, kTriSegDir, &fR, &fT);
+					fSqrDist = segmentSegment(origin, dir, kTriSegOrig, kTriSegDir, &fR, &fT);
 					fS = 1.0f-fT;
 				}
-				fSqrDist0 = distancePointTriangleSquared(origin, p0, triEdge0, triEdge1, &fS0, &fT0);
+				fSqrDist0 = pointTriangle(origin, p0, triEdge0, triEdge1, &fS0, &fT0);
 				fR0 = 0.0f;
 				updateClosestHit(fSqrDist0, fR0, fS0, fT0, fSqrDist, fR, fS, fT);
 			}
@@ -198,23 +223,23 @@ PxReal Gu::distanceSegmentTriangleSquared(	const PxVec3& origin, const PxVec3& d
 					if(fT < 0.0f)  // region 4
 					{
 						// minimum on face s=0 or t=0
-						fSqrDist = distanceSegmentSegmentSquared(origin, dir, p0, triEdge1, &fR, &fT);
+						fSqrDist = segmentSegment(origin, dir, p0, triEdge1, &fR, &fT);
 						fS = 0.0f;
-						fSqrDist0 = distanceSegmentSegmentSquared(origin, dir, p0, triEdge0, &fR0, &fS0);
+						fSqrDist0 = segmentSegment(origin, dir, p0, triEdge0, &fR0, &fS0);
 						fT0 = 0.0f;
 						updateClosestHit(fSqrDist0, fR0, fS0, fT0, fSqrDist, fR, fS, fT);
 					}
 					else  // region 3
 					{
 						// minimum on face s=0
-						fSqrDist = distanceSegmentSegmentSquared(origin, dir, p0, triEdge1, &fR, &fT);
+						fSqrDist = segmentSegment(origin, dir, p0, triEdge1, &fR, &fT);
 						fS = 0.0f;
 					}
 				}
 				else if(fT < 0.0f)  // region 5
 				{
 					// minimum on face t=0
-					fSqrDist = distanceSegmentSegmentSquared(origin, dir, p0, triEdge0, &fR, &fS);
+					fSqrDist = segmentSegment(origin, dir, p0, triEdge0, &fR, &fS);
 					fT = 0.0f;
 				}
 				else  // region 0
@@ -231,22 +256,22 @@ PxReal Gu::distanceSegmentTriangleSquared(	const PxVec3& origin, const PxVec3& d
 				if(fS < 0.0f)  // region 2
 				{
 					// minimum on face s=0 or s+t=1
-					fSqrDist = distanceSegmentSegmentSquared(origin, dir, p0, triEdge1, &fR, &fT);
+					fSqrDist = segmentSegment(origin, dir, p0, triEdge1, &fR, &fT);
 					fS = 0.0f;
 					const PxVec3 kTriSegOrig = p0+triEdge0;
 					const PxVec3 kTriSegDir = triEdge1-triEdge0;
-					fSqrDist0 = distanceSegmentSegmentSquared(origin, dir, kTriSegOrig, kTriSegDir, &fR0, &fT0);
+					fSqrDist0 = segmentSegment(origin, dir, kTriSegOrig, kTriSegDir, &fR0, &fT0);
 					fS0 = 1.0f-fT0;
 					updateClosestHit(fSqrDist0, fR0, fS0, fT0, fSqrDist, fR, fS, fT);
 				}
 				else if(fT < 0.0f)  // region 6
 				{
 					// minimum on face t=0 or s+t=1
-					fSqrDist = distanceSegmentSegmentSquared(origin, dir, p0, triEdge0, &fR, &fS);
+					fSqrDist = segmentSegment(origin, dir, p0, triEdge0, &fR, &fS);
 					fT = 0.0f;
 					const PxVec3 kTriSegOrig = p0+triEdge0;
 					const PxVec3 kTriSegDir = triEdge1-triEdge0;
-					fSqrDist0 = distanceSegmentSegmentSquared(origin, dir, kTriSegOrig, kTriSegDir, &fR0, &fT0);
+					fSqrDist0 = segmentSegment(origin, dir, kTriSegOrig, kTriSegDir, &fR0, &fT0);
 					fS0 = 1.0f-fT0;
 					updateClosestHit(fSqrDist0, fR0, fS0, fT0, fSqrDist, fR, fS, fT);
 				}
@@ -255,7 +280,7 @@ PxReal Gu::distanceSegmentTriangleSquared(	const PxVec3& origin, const PxVec3& d
 					// minimum on face s+t=1
 					const PxVec3 kTriSegOrig = p0+triEdge0;
 					const PxVec3 kTriSegDir = triEdge1-triEdge0;
-					fSqrDist = distanceSegmentSegmentSquared(origin, dir, kTriSegOrig, kTriSegDir, &fR, &fT);
+					fSqrDist = segmentSegment(origin, dir, kTriSegOrig, kTriSegDir, &fR, &fT);
 					fS = 1.0f-fT;
 				}
 			}
@@ -269,31 +294,31 @@ PxReal Gu::distanceSegmentTriangleSquared(	const PxVec3& origin, const PxVec3& d
 					if(fT < 0.0f)  // region 4p
 					{
 						// minimum on face s=0 or t=0 or r=1
-						fSqrDist = distanceSegmentSegmentSquared(origin, dir, p0, triEdge1, &fR, &fT);
+						fSqrDist = segmentSegment(origin, dir, p0, triEdge1, &fR, &fT);
 						fS = 0.0f;
-						fSqrDist0 = distanceSegmentSegmentSquared(origin, dir, p0, triEdge0, &fR0, &fS0);
+						fSqrDist0 = segmentSegment(origin, dir, p0, triEdge0, &fR0, &fS0);
 						fT0 = 0.0f;
 						updateClosestHit(fSqrDist0, fR0, fS0, fT0, fSqrDist, fR, fS, fT);
 					}
 					else  // region 3p
 					{
 						// minimum on face s=0 or r=1
-						fSqrDist = distanceSegmentSegmentSquared(origin, dir, p0, triEdge1, &fR, &fT);
+						fSqrDist = segmentSegment(origin, dir, p0, triEdge1, &fR, &fT);
 						fS = 0.0f;
 					}
 					const PxVec3 kPt = origin+dir;
-					fSqrDist0 = distancePointTriangleSquared(kPt, p0, triEdge0, triEdge1, &fS0, &fT0);
+					fSqrDist0 = pointTriangle(kPt, p0, triEdge0, triEdge1, &fS0, &fT0);
 					fR0 = 1.0f;
 					updateClosestHit(fSqrDist0, fR0, fS0, fT0, fSqrDist, fR, fS, fT);
 				}
 				else if(fT < 0.0f)  // region 5p
 				{
 					// minimum on face t=0 or r=1
-					fSqrDist = distanceSegmentSegmentSquared(origin, dir, p0, triEdge0, &fR, &fS);
+					fSqrDist = segmentSegment(origin, dir, p0, triEdge0, &fR, &fS);
 					fT = 0.0f;
 
 					const PxVec3 kPt = origin+dir;
-					fSqrDist0 = distancePointTriangleSquared(kPt, p0, triEdge0, triEdge1, &fS0, &fT0);
+					fSqrDist0 = pointTriangle(kPt, p0, triEdge0, triEdge1, &fS0, &fT0);
 					fR0 = 1.0f;
 					updateClosestHit(fSqrDist0, fR0, fS0, fT0, fSqrDist, fR, fS, fT);
 				}
@@ -301,7 +326,7 @@ PxReal Gu::distanceSegmentTriangleSquared(	const PxVec3& origin, const PxVec3& d
 				{
 					// minimum face on r=1
 					const PxVec3 kPt = origin+dir;
-					fSqrDist = distancePointTriangleSquared(kPt, p0, triEdge0, triEdge1, &fS, &fT);
+					fSqrDist = pointTriangle(kPt, p0, triEdge0, triEdge1, &fS, &fT);
 					fR = 1.0f;
 				}
 			}
@@ -310,22 +335,22 @@ PxReal Gu::distanceSegmentTriangleSquared(	const PxVec3& origin, const PxVec3& d
 				if(fS < 0.0f)  // region 2p
 				{
 					// minimum on face s=0 or s+t=1 or r=1
-					fSqrDist = distanceSegmentSegmentSquared(origin, dir, p0, triEdge1, &fR, &fT);
+					fSqrDist = segmentSegment(origin, dir, p0, triEdge1, &fR, &fT);
 					fS = 0.0f;
 					const PxVec3 kTriSegOrig = p0+triEdge0;
 					const PxVec3 kTriSegDir = triEdge1-triEdge0;
-					fSqrDist0 = distanceSegmentSegmentSquared(origin, dir, kTriSegOrig, kTriSegDir, &fR0, &fT0);
+					fSqrDist0 = segmentSegment(origin, dir, kTriSegOrig, kTriSegDir, &fR0, &fT0);
 					fS0 = 1.0f-fT0;
 					updateClosestHit(fSqrDist0, fR0, fS0, fT0, fSqrDist, fR, fS, fT);
 				}
 				else if(fT < 0.0f)  // region 6p
 				{
 					// minimum on face t=0 or s+t=1 or r=1
-					fSqrDist = distanceSegmentSegmentSquared(origin, dir, p0, triEdge0, &fR, &fS);
+					fSqrDist = segmentSegment(origin, dir, p0, triEdge0, &fR, &fS);
 					fT = 0.0f;
 					const PxVec3 kTriSegOrig = p0+triEdge0;
 					const PxVec3 kTriSegDir = triEdge1-triEdge0;
-					fSqrDist0 = distanceSegmentSegmentSquared(origin, dir, kTriSegOrig, kTriSegDir, &fR0, &fT0);
+					fSqrDist0 = segmentSegment(origin, dir, kTriSegOrig, kTriSegDir, &fR0, &fT0);
 					fS0 = 1.0f-fT0;
 					updateClosestHit(fSqrDist0, fR0, fS0, fT0, fSqrDist, fR, fS, fT);
 				}
@@ -334,11 +359,11 @@ PxReal Gu::distanceSegmentTriangleSquared(	const PxVec3& origin, const PxVec3& d
 					// minimum on face s+t=1 or r=1
 					const PxVec3 kTriSegOrig = p0+triEdge0;
 					const PxVec3 kTriSegDir = triEdge1-triEdge0;
-					fSqrDist = distanceSegmentSegmentSquared(origin, dir, kTriSegOrig, kTriSegDir, &fR, &fT);
+					fSqrDist = segmentSegment(origin, dir, kTriSegOrig, kTriSegDir, &fR, &fT);
 					fS = 1.0f-fT;
 				}
 				const PxVec3 kPt = origin+dir;
-				fSqrDist0 = distancePointTriangleSquared(kPt, p0, triEdge0, triEdge1, &fS0, &fT0);
+				fSqrDist0 = pointTriangle(kPt, p0, triEdge0, triEdge1, &fS0, &fT0);
 				fR0 = 1.0f;
 				updateClosestHit(fSqrDist0, fR0, fS0, fT0, fSqrDist, fR, fS, fT);
 			}
@@ -347,25 +372,25 @@ PxReal Gu::distanceSegmentTriangleSquared(	const PxVec3& origin, const PxVec3& d
 	else
 	{
 		// segment and triangle are parallel
-		fSqrDist = distanceSegmentSegmentSquared(origin, dir, p0, triEdge0, &fR, &fS);
+		fSqrDist = segmentSegment(origin, dir, p0, triEdge0, &fR, &fS);
 		fT = 0.0f;
 
-		fSqrDist0 = distanceSegmentSegmentSquared(origin, dir, p0, triEdge1, &fR0, &fT0);
+		fSqrDist0 = segmentSegment(origin, dir, p0, triEdge1, &fR0, &fT0);
 		fS0 = 0.0f;
 		updateClosestHit(fSqrDist0, fR0, fS0, fT0, fSqrDist, fR, fS, fT);
 
 		const PxVec3 kTriSegOrig = p0+triEdge0;
 		const PxVec3 kTriSegDir = triEdge1 - triEdge0;
-		fSqrDist0 = distanceSegmentSegmentSquared(origin, dir, kTriSegOrig, kTriSegDir, &fR0, &fT0);
+		fSqrDist0 = segmentSegment(origin, dir, kTriSegOrig, kTriSegDir, &fR0, &fT0);
 		fS0 = 1.0f-fT0;
 		updateClosestHit(fSqrDist0, fR0, fS0, fT0, fSqrDist, fR, fS, fT);
 
-		fSqrDist0 = distancePointTriangleSquared(origin, p0, triEdge0, triEdge1, &fS0, &fT0);
+		fSqrDist0 = pointTriangle(origin, p0, triEdge0, triEdge1, &fS0, &fT0);
 		fR0 = 0.0f;
 		updateClosestHit(fSqrDist0, fR0, fS0, fT0, fSqrDist, fR, fS, fT);
 
 		const PxVec3 kPt = origin+dir;
-		fSqrDist0 = distancePointTriangleSquared(kPt, p0, triEdge0, triEdge1, &fS0, &fT0);
+		fSqrDist0 = pointTriangle(kPt, p0, triEdge0, triEdge1, &fS0, &fT0);
 		fR0 = 1.0f;
 		updateClosestHit(fSqrDist0, fR0, fS0, fT0, fSqrDist, fR, fS, fT);
 	}
@@ -376,6 +401,22 @@ PxReal Gu::distanceSegmentTriangleSquared(	const PxVec3& origin, const PxVec3& d
 
 	// account for numerical round-off error
 	return physx::intrinsics::selectMax(0.0f, fSqrDist);
+}
+
+PxReal Gu::distanceSegmentTriangleSquared(	const PxVec3& origin, const PxVec3& dir,
+											const PxVec3& p0, const PxVec3& triEdge0, const PxVec3& triEdge1,
+											PxReal* t, PxReal* u, PxReal* v)
+{
+	return segmentTriangleSquared<segmentSegmentSquared34, pointTriangleSquared34>(origin, dir, p0, triEdge0, triEdge1, t, u, v);
+}
+
+// engine-ut3: PhysX 2.7's segment-triangle distance is this one, its segments' and its point-triangle distances its
+// own (Gu::distanceSegmentSegmentSquared27, GuLegacyContactCapsuleHeightField.cpp; Gu::distancePointTriangleSquared27)
+PxReal Gu::distanceSegmentTriangleSquared27(	const PxVec3& origin, const PxVec3& dir,
+											const PxVec3& p0, const PxVec3& triEdge0, const PxVec3& triEdge1,
+											PxReal* t, PxReal* u, PxReal* v)
+{
+	return segmentTriangleSquared<distanceSegmentSegmentSquared27, pointTriangleSquared27>(origin, dir, p0, triEdge0, triEdge1, t, u, v);
 }
 
 

@@ -3,7 +3,6 @@
 =============================================================================*/
 
 #include "NxCompatInternal.h"
-#include "solver/PxFieldFrame27.h"
 #include "solver/PxMaterial27.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -172,6 +171,29 @@ void NpScene::pairLost( PxU32 PairID, PxFilterObjectAttributes Attributes0, PxFi
 	Reports.
 -----------------------------------------------------------------------------*/
 
+/**
+ * The normal PhysX 2.7 reports for a contact's normal N: the first axis of its frame, the shortest turn taking x to N
+ * with the angle from N's y and z parts alone (N's x comes back from N's length as rounded); near x or -x, that axis.
+ */
+static NxVec3 NpReportNormal27( const NxVec3& N )
+{
+	if( N.x > 0.9999f )
+	{
+		return NxVec3( 1.0f, 0.0f, 0.0f );
+	}
+	if( N.x < -0.9999f )
+	{
+		return NxVec3( -1.0f, 0.0f, 0.0f );
+	}
+	const double Y = N.y, Z = N.z;
+	const double S = sqrt( Y*Y + Z*Z );
+	const double Sine = S < 1.0 ? S : 1.0;
+	const double Cosine = sqrt( 1.0 - Sine*Sine ) * (N.x < 0.0f ? -1.0 : 1.0);
+	const double HalfSine = sqrt( (1.0 - Cosine) * 0.5 ), HalfCosine = sqrt( (1.0 + Cosine) * 0.5 );
+	const float Qy = (float)(-Z * HalfSine / S), Qz = (float)(Y * HalfSine / S), Qw = (float)HalfCosine;
+	return NxVec3( (float)(1.0 - 2.0*((double)Qy*Qy + (double)Qz*Qz)), (float)(2.0*(double)Qw*Qz), (float)(-2.0*(double)Qw*Qy) );
+}
+
 void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair* Pairs, PxU32 NbPairs )
 {
 	if( !Desc.userContactReport || (Header.flags & (PxContactPairHeaderFlag::eREMOVED_ACTOR_0 | PxContactPairHeaderFlag::eREMOVED_ACTOR_1)) )
@@ -201,6 +223,7 @@ void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair*
 	NxU32 Events = 0;
 	const NxReal InvDt = StepDt > 0.0f ? 1.0f / StepDt : 0.0f;
 	std::vector<PxContactPairPoint> Points;
+	std::vector<PxVec3> Normals;
 	for( PxU32 i=0; i<NbPairs; i++ )
 	{
 		const PxContactPair& In = Pairs[i];
@@ -229,23 +252,31 @@ void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair*
 		}
 		Points.resize( In.contactCount );
 		const PxU32 Count = In.contactCount ? In.extractContacts( &Points[0], In.contactCount ) : 0;
-		// a point on a height field reports the first axis of its PhysX 2.7 frame (PxFieldFrame27.h; PhysX 3.4's
-		// normal points from the second shape to the first)
+		// (PhysX 3.4 gives a report each patch's first normal; the contacts of a pair shown before they were solved
+		// keep their own, and PhysX 2.7 reports each point's own)
+		Normals.resize( Count );
+		PxContactStreamIterator Iter( In.contactPatches, In.contactPoints, In.getInternalFaceIndices(), In.patchCount, In.contactCount );
+		const bool bOwnNormals = Iter.mStreamFormat == PxContactStreamIterator::eMODIFIABLE_STREAM;
+		for( PxU32 n=0; n<Count && Iter.hasNextPatch(); )
+		{
+			Iter.nextPatch();
+			for( ; n<Count && Iter.hasNextContact(); n++ )
+			{
+				Iter.nextContact();
+				Normals[n] = bOwnNormals ? reinterpret_cast<const PxModifiableContact*>( Iter.contact )->normal : Iter.getContactNormal();
+			}
+		}
+		const bool bImpulses = In.flags.isSet( PxContactPairFlag::eINTERNAL_HAS_IMPULSES );
+		// (PhysX 3.4's normal points from the second shape to the first)
 		const PxReal IntoField = In.shapes[1]->getGeometryType() == PxGeometryType::eHEIGHTFIELD ? -1.0f
 			: In.shapes[0]->getGeometryType() == PxGeometryType::eHEIGHTFIELD ? 1.0f : 0.0f;
 		for( PxU32 p=0; p<Count; p++ )
 		{
-			if( IntoField != 0.0f )
-			{
-				PxReal Frame[4];
-				PxFieldFrame27( Points[p].normal * IntoField, Frame );
-				const PxVec3 Turned = PxFieldFrameNormal27( Frame ) * IntoField;
-				Points[p].impulse = Turned * Points[p].impulse.dot( Points[p].normal );
-				Points[p].normal = Turned;
-			}
-			// a patch is a run of points with one normal
-			const NxVec3 Normal = P2N( Points[p].normal ) * Sign;
-			if( Out.Patches.empty() || Out.Patches.back().Normal.dot(Normal) < 0.999f )
+			// a patch is a run of points with one normal, the normal as PhysX 2.7 reports it (to the bit); a point on a
+			// height field takes its frame from the normal into the field, as its record does (PxFieldFrame27.h)
+			const NxVec3 Normal = IntoField != 0.0f ? NpReportNormal27( P2N( Normals[p] ) * IntoField ) * (IntoField * Sign)
+				: NpReportNormal27( P2N( Normals[p] ) * Sign );
+			if( Out.Patches.empty() || Out.Patches.back().Normal.x != Normal.x || Out.Patches.back().Normal.y != Normal.y || Out.Patches.back().Normal.z != Normal.z )
 			{
 				NpContactPatch Patch;
 				Patch.Normal = Normal;
@@ -259,7 +290,8 @@ void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair*
 			Point.Feature0 = Points[p].internalFaceIndex0;
 			Point.Feature1 = Points[p].internalFaceIndex1;
 			Out.Patches.back().Points.push_back(Point);
-			Pair.sumNormalForce += P2N( Points[p].impulse ) * (InvDt * Sign);
+			// (each point's force along its reported normal)
+			Pair.sumNormalForce += Normal * ((bImpulses ? In.contactImpulses[p] : 0.0f) * InvDt);
 		}
 		Stream.Pairs.push_back(Out);
 	}
@@ -426,10 +458,10 @@ static void NpFieldOverlapOnly( PxContactModifyPair& Pair )
  * turns as on the library only so); a box on a height field by x, then y, then z, the order 2.7.3's box takes its
  * corners in there (physcall stack.terrain.pressed: a box sunk whole); a box with more than four corners under a plane
  * by x, then y, then z, as 2.7.3's generator makes them (physcall depen.box.0.2 and 0.4: a box sunk to its top, wholly).
- * A capsule's contacts start at the end its axis points to on a plane or a
- * height field, where they lie on the ground (physcall depen: a capsule pushed out of a plane or a field spins as on the
- * library only so, whichever way it lies). PhysX 3.4's order is its generator's: the contacts are put in that one.
- * (A capsule on a box comes from PhysX 2.7's own generator, Gu::contactCapsuleBox27, in its order.)
+ * A capsule's contacts start at the end its axis points to on a plane, where they lie on the ground (physcall depen: a
+ * capsule pushed out of a plane spins as on the library only so, whichever way it lies). PhysX 3.4's order is its
+ * generator's: the contacts are put in that one. (A capsule on a box or a height field comes from PhysX 2.7's own
+ * generator, Gu::contactCapsuleBox27 and Gu::contactCapsuleHeightfield27, in its order.)
  */
 static void NpOrderContacts( PxContactModifyPair& Pair )
 {
@@ -449,8 +481,10 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 		return;
 	}
 	// (a hull's contacts come in the order PhysX 2.7's cooker numbers its vertices, on a height field
-	// (Gu::contactConvexHeightfield27) and on a plane (Gu::contactPlaneConvex))
-	if( Pair.shape[Side]->getGeometryType() == PxGeometryType::eCONVEXMESH )
+	// (Gu::contactConvexHeightfield27) and on a plane (Gu::contactPlaneConvex); a capsule's on a height field in its
+	// generator's (Gu::contactCapsuleHeightfield27))
+	const bool bCapsuleOnField = (T0 == PxGeometryType::eCAPSULE && T1 == PxGeometryType::eHEIGHTFIELD) || (T1 == PxGeometryType::eCAPSULE && T0 == PxGeometryType::eHEIGHTFIELD);
+	if( Pair.shape[Side]->getGeometryType() == PxGeometryType::eCONVEXMESH || bCapsuleOnField )
 	{
 		return;
 	}
@@ -477,22 +511,10 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 		}
 		if( bCapsule && bGround )
 		{
-			// (a capsule's axis is PhysX 3.4's x: on a plane or a height field the end it points to first. On a plane
-			// the contact is on the ground, not at the bottom of the capsule's sphere: the normal points from the
-			// capsule. On a height field it is the capsule's own, as 2.7.3's field records have it: the lowest point of
-			// its sphere about the nearest point of its axis, or that axis point where it is under the surface)
+			// (a capsule's axis is PhysX 3.4's x: the end it points to first. The contact is on the ground, not at the
+			// bottom of the capsule's sphere: the normal points from the capsule)
 			C.Key[0] = -C.Key[0];
-			if( !bPlane )
-			{
-				const PxCapsuleGeometry Capsule = Pair.shape[Side]->getGeometry().capsule();
-				const PxVec3 Axis = Pair.transform[Side].q.getBasisVector0() * Capsule.halfHeight;
-				const PxVec3 Centre = Pair.transform[Side].p;
-				const PxReal T = Capsule.halfHeight > 0.0f ? PxClamp( (C.Point - Centre).dot(Axis) / Axis.magnitudeSquared(), -1.0f, 1.0f ) : 0.0f;
-				const PxVec3 OnAxis = Centre + Axis * T;
-				const PxVec3 Up = C.Normal * (Side == 1 ? -1.0f : 1.0f);
-				C.Point = (OnAxis - C.Point).dot(Up) > 1.0e-5f ? OnAxis - Up * Capsule.radius : OnAxis;
-			}
-			else if( C.Separation < 0.0f )
+			if( C.Separation < 0.0f )
 			{
 				C.Point += C.Normal * C.Separation * (Side == 1 ? 1.0f : -1.0f);
 			}

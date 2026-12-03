@@ -669,6 +669,15 @@ PxHeightField* NpHeightField::Get( NxU32 HoleMaterial, bool bFlipRows, bool bFli
 	{
 		PxDesc.flags |= PxHeightFieldFlag::eNO_BOUNDARY_EDGES;
 	}
+	// (the capsule's contacts are made in PhysX 2.7's numbering of the samples)
+	if( bFlipRows )
+	{
+		PxDesc.flags |= PxHeightFieldFlag::eMIRRORED_ROWS_27;
+	}
+	if( bFlipColumns )
+	{
+		PxDesc.flags |= PxHeightFieldFlag::eMIRRORED_COLUMNS_27;
+	}
 	PxHeightField* Field = GNp.Cooking ? GNp.Cooking->createHeightField( PxDesc, GNp.Physics->getPhysicsInsertionCallback() ) : 0;
 	ByHole[Key] = Field;
 	if( Field )

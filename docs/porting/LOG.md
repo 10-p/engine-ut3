@@ -6373,3 +6373,333 @@ physcall against the Windows library: 413 differing cases to 409. Equal or neare
 `rock.braked.soft.tire` 3 to 2. Further: `tire.drop.free.wheel` 1 to 2, a case the library itself moves with one part
 at float precision, its first difference at rounding (step 18, -0.194261581 against -0.194261551; the sideways slip
 2.6e-9 against 0 in the same step: the library's left and right differ by its roundings, the layer's are alike).
+
+## A capsule on a height field: PhysX 2.7's own generator, read from its core library
+
+- PhysX 2.7.3's generator for a capsule and a height field (its contact table's capsule row, field column), read
+  from the core library and traced under gdb (`probes/depen-cap` in the scratch): it touches only, no contact
+  distance. It takes the capsule's segment from the end its axis points to. Each end first, as a ball: if its middle
+  stands over the field and under the surface or within a tenth of the radius above it, one contact at the end's
+  middle along the field's up, as deep as its height over the surface less the radius (none over a hole), and the
+  end is done; else every cell within the radius around it gives its triangles' points under the end, strictly
+  inside a triangle (a point on a triangle's edge is no one's), each within the radius a contact on the capsule
+  along the way from the field to the end. Then the cells the two ends reach within the radius, row by row and
+  column by column: each vertex's edge along the columns (not on the last column), its cell's diagonal and its edge
+  along the rows (not on the last row) are met with the segment (2.7's own segment distance: parallel within 0.01 of
+  its determinant, the meeting taken from the first segment's start or end); a meeting strictly within the radius,
+  on the edge, and for the diagonal and the row edge not at either end, gives a contact on the capsule along the way
+  from the edge's point, reported with the edge's first triangle that is not a hole (an edge on the field's border
+  has one triangle and gives none); then the vertex itself, where the field turns there, against the segment the
+  same way. A way shorter than a tenth of the radius takes the triangle's own normal instead.
+- What 2.7.3 does not store it keeps in the x87's registers, at 64 bits through its step: which end of an edge a
+  segment meets lying over a grid line, and whether an edge's meeting falls at its end, are decided at that
+  precision. The generator keeps those values as doubles and stores floats where 2.7.3 stores them; 2.7's segment
+  distance computed so is 2.7.3's own to the bit on 400 000 segments called in its library (`h16/segseg` in the
+  scratch: at 53 and 64 bits none differ; in floats 21 % do, and run at 24 bits 2.7.3 itself makes 2 points for
+  `contacts.capsule.field.0.03` where it makes 5).
+- The field is taken in 2.7's numbering: a negative row or column scale, which the layer turns into PhysX 3.4's
+  mirrored samples, is marked on the field (`PxHeightFieldFlag::eMIRRORED_ROWS_27`, `eMIRRORED_COLUMNS_27`) and the
+  generator maps its cells, edges and triangles back. PhysX 3.4's own capsule contacts (a capsule against each
+  triangle, out to the contact distance) and the layer's order rule for a capsule on a field are taken out.
+- physcall: 580 to 578 differ. `depen.capsule.0.2.field` and `.across.0.2.field` (59 times what is allowed) are
+  equal, their points, order and depths 2.7.3's; `contacts.capsule.field.0.03` equal within the library's spread.
+  Moves away, traced: `depen.capsule.back.0.2.field` 2 to 11 and `depen.capsule.0.06.field` 0 to 2 times what is
+  allowed: at their second step the points, depths and faces are 2.7.3's to 1e-5, but a way from an edge shorter
+  than its length (the segment distance's own, which cancels: the normal 0.9997 long) turns the layer's friction
+  frame against its normal row (the field point's frame, next section); `depen.capsule.across.0.1.field` 1 to 3:
+  the floor (below).
+
+## A point on a height field: its normal row along its frame's first axis
+
+- 2.7.3's field record for a point holds a frame, the shortest turn from x to the normal into the field
+  (`probes/depen-cap` in the scratch under gdb, the records at the solver: the quaternion at 0x40): the point's
+  normal row runs along the frame's first axis and its two friction rows along the second and third. The turn is
+  made taking the normal's length as one, and a capsule's normal from an edge is not quite one long (its way's
+  length over the segment distance's, which cancels: 0.99974 for one of `depen.capsule.back.0.2.field`'s points),
+  so the frame leans by a degree or so; 2.7.3's normal row leans with it (the reported normal (-0.0227, -0.9997, 0)
+  is that first axis). The layer took the friction rows from the frame but the normal row along the normal itself:
+  a friction row then has a share of the normal speed, and the capsule's pivoting end was given 0.044 sideways
+  (`K_DBGP27` prints in the scratch). The normal row now runs along the frame's first axis.
+- physcall: 578 to 577 differ; `depen.capsule.0.06.field` (2 times what is allowed) and `.0.2.field` equal,
+  `depen.capsule.back.0.2.field` 11 to 2 times. The ragdolls on the field: 7 lines nearer, 7 further (their summed
+  times allowed 3096 to 3104), every first parting at the step it was (the floor: all ragdolls part where 2.7.3
+  itself moves at 24 bits).
+- The floor: `depen.capsule.0.1.field` and `.across.0.1.field` lie with the capsule's axis exactly on the surface.
+  Their first step's inputs are equal; each edge's way is zero to rounding there (2.7.3 for Linux keeps two edges
+  with depths 0.09959 and 0.09996 out of the cancelling segment distance, where the edge is 0.1 deep), and which
+  edges count and how deep decides the step: 2.7.3 for Linux leaves the capsule at 0.0044 up, for Windows 0.326;
+  the layer now gives Linux's 0.00441 for `.0.1.field` and 0.735 for `.across.0.1.field`. Both are moved by 2.7.3 at
+  24 bits in its creation (`cre24`, `cA24`). `depen.capsule.back.0.2.field` parts at its third step, where the
+  capsule's sideways drift of the second (0.00018 against 2.7.3's below 0.000005, the frames' lean taken from the
+  normals' lengths, rounding of the segment distance) makes its ends stand strictly inside a triangle on the layer
+  and on a grid line on 2.7.3; it is moved by 2.7.3 at 24 bits throughout (`all24`).
+
+## A box or a hull on a mesh: a triangle through the hull's centre gives no contact
+
+- 2.7.3's generator for a box or a hull and a triangle mesh (its contact table's box and hull rows, mesh column:
+  one generator, the box made a hull) skips a triangle when the hull's centre is not strictly in front of its
+  plane: the hull's centre less the triangle's first corner, along the triangle's normal, at most zero (the path it
+  takes under gdb for `depen.box.0.1.mesh`, the box made with its middle on the mesh: every triangle skipped, no
+  contact, the box left where it is). PhysX 3.4's own generator keeps that test as a comment and skips only a
+  centre strictly behind the plane; the layer now takes 2.7's.
+- physcall: 577 to 576 differ; `depen.box.0.1.mesh` (666 times what is allowed) equal; nothing else moves.
+
+## A capsule on a hull: PhysX 2.7's own generator, read from its core library
+
+- PhysX 2.7.3's generator for a capsule and a hull (its contact table's capsule row, hull column), read from the core
+  library and traced under gdb (`gdb17/caphull.gdb` in the scratch, `contacts.capsule.hull.*` alone): the cooked hull
+  carries its polygons as triangles, each polygon a fan from its first vertex (the slab's twelve, two per face), and
+  the capsule's segment, from the end its axis points to, is measured against every triangle by 2.7's
+  segment-triangle distance (the one PhysX 3.4 kept as `Gu::distanceSegmentTriangleSquared`, a segment lying
+  parallel to the triangle met first on its edges, then at its two ends). A triangle strictly nearer than the radius
+  gives one contact, touching only: with the segment's nearest point in front of the triangle's plane, along the way
+  from the triangle's nearest point, as deep as the distance less the radius; with it behind, only if the segment
+  passes through the triangle, along the triangle's outward normal, as deep as the radius; each on the capsule, at
+  the segment's point less the radius along the normal. A capsule lying across a face is so met by both of the
+  face's triangles at the point over their shared diagonal (2.7.3 reports two contacts at the capsule's middle where
+  PhysX 3.4's generator puts them at its ends); one whose axis is sunk under the face gets none (2.7.3 makes no
+  contact for `contacts.capsule.hull.0.1`).
+- Where a segment lies parallel to a triangle, its meeting with an edge is a cancelling sum (the slab's diagonal is
+  28 long: 2.7.3's squared distance 0.0020224 where it is 0.0020250), and whether the edge or an end wins is decided
+  by that rounding. The segments' distance inside it is 2.7's own (`segmentSegment27`, 2.7.3's to the bit, from the
+  capsule on a field), through `Gu::distanceSegmentTriangleSquared27`: in floats an end won and the second contact
+  sat at the capsule's end.
+- The layer now makes a capsule's contacts with a hull this way (`Gu::contactCapsuleConvex27`; a hull with a scale,
+  which PhysX 2.7 never has, keeps PhysX 3.4's). Not taken: 2.7.3 visits the triangles in its cooked tree's order
+  (1, 2, 6, 7, 9, 10, 0, 3, 8, 4, 5, 11 for the slab), the layer in its polygons' order: only the order of two
+  contacts made at once differs.
+- physcall: 576 to 575 differ; `contacts.capsule.hull.0.03` (250 times what is allowed) equal; nothing else moves.
+
+## A ball on a height field: PhysX 2.7's own generator, a capsule's end with the edges
+
+- 2.7.3's generator for a ball and a height field (its contact table's sphere row, field column, read from the core
+  library in the capsule's round) is its capsule generator's end, with the cells' edges and vertices tested too: the
+  ball's middle over the field and under the surface, or within a tenth of the radius above it, gives one contact at
+  the middle along the field's up; else every cell within the radius gives its nearest points to the middle, on a
+  triangle strictly inside it, on an edge or at a vertex, each strictly within the radius a contact on the ball along
+  the way from the field. PhysX 3.4's own ball contacts (and its older ones for a sunk ball) are taken out; a ball
+  whose middle has sunk under the surface is held as before.
+- physcall: 575 to 573 differ; `contacts.ball.field.0.03` (one point per triangle under it, 2.7.3's four where the
+  layer had two) and `.0.1` equal. Moves away, traced: `stack.terrain.jointed` 71 to 84 times what is allowed. The
+  case parts at its step 7 (the ball's speed -1.0949 against -1.0374) with and without this change, its lines
+  identical through step 30; the ball first touches the field at step 31, on a run already apart (the step-7 parting
+  is the case's open difference, LOG "A box on a height field: its points at its corners themselves"). The ragdolls
+  on the field: 5 lines nearer, 6 further (summed times allowed 3104 to 3087), every first parting at the step it
+  was.
+
+## Two boxes: their contacts made afresh every step
+
+- 2.7.3 runs its box-box generator for a pair every step (under gdb, `gdb15/bbsel.gdb` on `report.stack` in the
+  scratch: the separating-axis choice at every step from the first touch on); PhysX 3.4 keeps a pair's contacts in
+  its contact cache while the two bodies have hardly moved against each other and hands them on, turned with the
+  bodies. In `report.stack` (a box dropped onto one resting on the ground) the third step after the touch then had
+  the second step's normal on the layer, (0.00014, 1, 0.0015), where 2.7.3's is the upper box's face as it has
+  turned since, (0.00023, 1, 0.0032) (2.7.3's normal sign the other way round), and the normal rows' masses were
+  1.5443 against 2.7.3's 1.5460. The cache is off for two boxes, as it is for a box on a plane.
+- physcall: 573 to 572 differ; `report.stack.first.patch` equal, `report.stack.first.force` 72 to 4 times what is
+  allowed, `rublaw.box.short` 2 to 1, `tow.wall.dyn.inside` 7 to 6; `report.stack.force`'s lines after its third
+  step are 2.7.3's to 0.004 (its first parting is still the second step's reported normal force across, -0.118
+  against -0.196: how 2.7.3 sums a report's normal force is not read). Moves away, traced: `tow.wall.inside` 8 to 24
+  and `pair.hover.car` 284 to 295 times what is allowed, both parting at the step they did (90 and 70), the moves
+  after it. The ragdolls: 25 lines nearer, 21 further (summed times allowed 3087 to 2884), no first parting earlier
+  (`ragdoll.float.pushed` later).
+
+## A patch's anchors measured as 2.7.3 for Windows measures them
+
+- Read from the retail `PhysXCore.dll` (its anchor walk, 0x1021696c to 0x10216a26) and traced inside it (a probe for
+  Windows under wine that sets its own breakpoints in the DLL: scratch `h18/win`): each distance is measured in the
+  x87 unit and the farthest so far stays in the unit's register; 2.7.3 for Linux (0x2013c8 to 0x2014e8) measures the
+  same way but keeps the farthest in a float. The step runs the unit at 64 bits on both (control word 0x37f in the
+  traced step). The layer measures and keeps the distances in double (`growPatches27`): the same choices but where two
+  distances are equal to within 1e-16 of themselves.
+- physcall: 572 to 574 differ. Nearer: `report.stack.first.force` 4 to 3, `depen.box.0.06.iter4` and
+  `depen.box.0.2.iter4` 2 to 0. Further, each traced (2.7.3 for Windows in the tracer, 2.7.3 for Linux under gdb, the
+  layer's own print):
+  - `report.wall.patch` and `.force` 0 to 2: the anchors part at step 7, at a tie of the sliding box's two edges
+    (both 1 long): on Windows the third corner is 3.2e-8 farther from the first than the second is, on the layer
+    1.5e-7 nearer, its corners 1e-7 elsewhere (the box at step 6 is Windows' to 4e-7 of itself). 2.7.3 for Linux
+    takes the layer's anchors at that tie.
+  - `report.slide.force` 1 to 2: the same tie at step 8 (2.3e-7 on Windows); 2.7.3 for Linux takes the layer's
+    anchors.
+  - `depen.box.0.2.iter8` and `.iter16` 0 to 5: the square face's two edges at step 2. On Windows the third point
+    is exactly 1 from the first against 1 + 5.5e-17 kept; on the layer 1 + 1.9e-15 against 1 + 2.2e-16, from corner
+    heights 1.5e-8 to 4.3e-8 apart: the box's turn after step 1 (quaternion parts 3e-9 on Windows, 5e-8 on the
+    layer, both under the quaternion's float step of 6e-8). Windows takes the other diagonal at four passes
+    (`.iter4`, now equal); 2.7.3 for Linux parts from Windows at step 1 at another tie of the same face (1.04
+    against its float, 1.04 less 4e-8).
+  - `rublaw.box.short` 1 to 3: the anchors are Windows' through step 26 of the box's settling (without this law they
+    part at step 1); at step 27 both 2.7.3 builds start the ground patch afresh (2.7.3 for Linux under gdb: a new
+    patch; Windows: a new walk) and the layer keeps its patch. Why 2.7.3 renews it there is not found.
+  - The ragdolls: 9 lines nearer, 2 further, no first parting earlier.
+
+## A kept patch's friction: the older body's normal, the newer body's anchor
+
+- 2.7.3's records of a box-box patch it keeps (round 17's dumps of its type-7 rows under gdb: `report.stack`,
+  `report.stack.first`, `report.drop.first`): the friction directions come from the patch's normal as the body made
+  first took it, turned as that body has turned since, not from the step's contacts; and both bodies' lever arms run
+  to the anchor of the body made later. The layer: `CorrelationBuffer::frictionPatchNormal27` (the earlier body's
+  stored normal turned by its pose; a patch made this step, its contacts' normal) for the directions, both levers at
+  the later body's anchor (`DyContactPrep`, `DyContactPrep4`), the pair's making order from its shapes' serials
+  (`PxsContactManager::mShape0Earlier`, `PxSolverContactDesc::body0Earlier27`).
+- `report.stack`'s rows at step 18 are then 2.7.3's to 1e-5 (2 to 20 per cent off before), its bodies Windows' to
+  rounding through step 19 (positions to 1e-7, turns to 4e-8).
+- physcall (on the anchors law): 574 to 573 differ; `report.stack.first.force` 3 to 0. Nothing else further. The
+  ragdolls: 30 lines nearer, 34 further (summed times allowed 2777 to 2888); one first parting earlier,
+  `ragdoll.pushed.LeftAnkle` (step 10 to 5): its step-5 line was already 0.0039 off, now 0.0043, against an allowance
+  of 0.0041; `ragdoll.float.pushed` parts later (80 to 85).
+
+## A box on a mesh's diagonal, the reported normal, a capsule on a hull (measured, not closed)
+
+- A box on the two-triangle mesh (`contacts.box.mesh.0.03`: 6 points on Windows, 2 on 2.7.3 for Linux and on the
+  layer; `depen.box.0.06.mesh` and `rublaw.mesh.short`, where the layer is 2.7.3 for Linux's to five digits): both
+  builds clip the box's face against each triangle by the same rules (read in both: the point-in-polygon test strict,
+  an edge crossing kept only strictly between its edge's ends). Two of the box's corners lie on the triangles' shared
+  diagonal; 2.7.3 for Linux computes those crossings exactly at the corners and drops them, Windows 1.6e-7 inside the
+  edge at one end (kept) and 1.8e-7 outside at the other (dropped), from the side plane's normal stored as a float
+  (traced in both). The two builds decide this tie apart; the layer takes Linux's side.
+- `contacts.ball.mesh`: both builds report one point per touching triangle, on the triangle; the layer one, on the
+  ball. 2.7.3's sphere-mesh generator (its contact table's entry, a sphere query of the mesh's tree and a
+  point-triangle distance per triangle) is not read yet.
+- `report.stack.force` (step 18, the normal force across, -0.118 against -0.196): the bodies are Windows' to rounding
+  through step 19. 2.7.3 sums each point's force along a normal it rebuilds for the report: the contact's frame as
+  kept relative to the body made first, turned by that body's pose after the step (read in its report code and under
+  gdb). At the touch's first step that is the generator's normal; at the next two its across part differs from the
+  generator's (-0.000237 against -0.000143 at step 18, -0.000180 against -0.000234 at step 19) while its other parts
+  are the generator's to seven digits. How 2.7.3 updates the kept frame is not found.
+- A capsule on a hull: 2.7.3 for Windows queries the hull's own triangle tree with the capsule (its collision
+  library's capsule query) and tests the triangles it touches in the tree's order; the layer walks the hull's polygons.
+  Not put in.
+
+## A report's normals: each point's own, through the contact's frame
+
+- 2.7.3 stores each step's generated normal with the patch (under gdb on `report.stack`, 2.7.3 for Linux: a watch
+  on the patch's normal sees it rewritten every step with the step's box-box normal). What the report says is
+  rebuilt from it (its report code, 0xe0e7e, and the frame getter, 0x1ff06c): the contact's frame is the shortest
+  turn that takes x to the normal (0x220e40), expressed in the first body's frame and turned back; each point's force
+  is summed along that frame's first axis, and a new patch starts in the report's stream whenever that axis differs
+  to the bit. The turn's angle comes from the length of the normal's y and z parts alone (an arcsine of it, clamped
+  at one), so the axis comes back with x = the square root of one less y and z squared, signed by the normal's x:
+  a normal one rounding short of unit length gets an x part of its own. At step 18 the box-box normal is
+  (-0.000143, -0.999998808, -0.001526); its y and z leave 5.6e-8 of one, and the report's x is -0.000237 (Windows
+  and Linux alike). Within 0.9999 of x or -x the frame is that axis.
+- PhysX 3.4 hands a report one normal per patch, its first contact's. The layer's pairs are all shown to the contact
+  modifier, so each contact keeps its own normal in the stream; the report now reads it there (2.7.3 reports a
+  field's points each with its own normal and frame).
+- physcall: 573 to 575 differ. `report.stack.force` 32 to 12 times what is allowed: steps 18 and 19 equal; the steps
+  where it still parts (20, 21, 26, 27, 29, 34) are exactly those where the layer's normal's y is one float step from
+  2.7.3's (0.999994457 against 0.999994397 at step 20: 1 - y^2 - z^2 is -5.1e-8 on the layer, 7.0e-8 on 2.7.3, so x
+  is 0 against -0.000263); the upper box's turn at the step before is 2.7.3's to 1e-7. The same at
+  `report.stack.first.force` (0 to 1 time, step 28: y 1 against 0.99999994). `contacts.capsule.field.0.03` (0 to 1
+  time): the capsule's five points now with their own normals as on 2.7.3; the first point's normal is 1.3e-5 short
+  of unit length on the layer, 1.2e-5 on 2.7.3 for Linux and about none on Windows (x 0.0051, 0.0049 and 0.0000).
+  All three are among the cases 2.7.3 itself moves when run in float.
+
+## A ball on a mesh: PhysX 2.7's own generator, read from its core library
+
+- 2.7.3's ball-mesh generator (0x1fae4e for Linux; a mesh shape without its smooth-sphere flag, as the game makes them,
+  takes the per-triangle routine 0x1fa640) gives every triangle the ball reaches a contact of its own. A triangle the
+  ball's middle lies behind is passed over. The closest point (2.7's point-triangle distance, 0x1fc6f4: the
+  region-by-region solution in long arithmetic, some sums kept as floats) must be nearer than the radius. Where that
+  point is inside the triangle, or on an edge or corner whose edges the mesh's cooking marked not convex (0x2132ca:
+  the cooked triangle's bits 3 to 5, the same bits PhysX 3.4's cooking sets), the contact is where a ray from the
+  middle along the triangle's normal meets it (2.7's ray-triangle test with the back side culled, 0x1fcca8; a share
+  whose float is minus zero counts as below zero, so a ray exactly on the edge two triangles share hits one of them),
+  with that normal and the ray's length less the radius as its depth. Else it is at the closest point, along the way
+  from there to the middle (the face's normal under 1e-4), its depth the distance less the radius.
+- The layer: `Gu::contactSphereMesh27` (the mesh's triangles near the ball, in the order the mesh was made with;
+  `Gu::distancePointTriangleSquared27` for the distance). PhysX 3.4's gave one contact on the ball's surface.
+- physcall: 575 to 573 differ; `contacts.ball.mesh.0.03` and `.0.1` equal (the middle exactly on the shared edge at
+  the second's first step: one contact, as on 2.7.3). Nothing further. The ragdolls on the mesh: 6 lines nearer, 6
+  further (summed times allowed 2888 to 2848), no first parting earlier or later.
+
+## A capsule on a hull: 2.7's point-triangle distance, its contacts made afresh
+
+- The capsule-hull generator's segment-triangle distance now takes 2.7's own point-triangle distance at the segment's
+  ends (`Gu::distancePointTriangleSquared27`, the routine read for the ball on a mesh), and the pair's contacts are
+  made every step: 2.7.3 runs its capsule-hull generator at each step of `contacts.capsule.hull.0.03` (under gdb,
+  0x20f5c8). Before, the second step was right only through PhysX 3.4's contact cache handing on the first step's
+  points; made afresh with PhysX 3.4's point-triangle distance, the tie between the middle of the capsule (the
+  segments' distance to the face's diagonal) and its ends went to the ends.
+- physcall: 573 differ, as before; `contacts.capsule.hull.0.03`'s largest difference 0.002 to 0.0001 (within the
+  library's spread both times), its second step now made the way 2.7.3 makes it. Nothing else moved. 2.7.3 for Windows
+  takes the hull's triangles in its triangle tree's order; no case needs that order now (the touched triangles' points
+  coincide), so it is not emulated.
+
+## A plane's frame as 2.7.3 makes it
+
+- `rub.feet.pushed` (a body on two box feet, pushed along the ground below what its friction holds) parted at its second
+  pushed step: 2.7.3 rocks in a two-step cycle one step out of phase with the layer's. The phase is set by whether the
+  feet's patches keep the anchors they took when they first touched: 2.7.3 keeps a patch while each anchor's drift along
+  the normal stays under the two skins (0.05), and a body resting 0.05 deep sits on that edge. 2.7.3 lands the body
+  square to 1e-10 (its drift 0.0499999973 against the threshold 0.0500000007, kept for all 57 resting steps, renewed at
+  the second push); the layer landed it 2e-7 out of square, so one corner's drift reached 0.0500000790 at the eleventh
+  step and its anchors were renewed there. With the gravity nudged by a hundred- thousandth (`273n.txt`), 2.7.3 itself
+  lands out of square and gives the layer's cycle.
+- The tilt came from the plane. PhysX 3.4 turns the plane's x axis onto its normal with a quaternion of 0.70710677
+  parts, whose rows are not exact: the layer's plane leaned 6e-8 about z, so a level box's corners at x = -0.5 and x =
+  0.5 stood a few ten-millionths apart in depth and the landing's normal rows wanted a tilt.
+- 2.7.3 makes a plane's pose itself (read from its core library: the plane shape's constructor 0xb0aec, the tangents
+  0x236408, the pose 0xaf2fc; under gdb, the plane-box generator 0x1f6aa4's plane argument, `probes/plane-pose`):
+  - the frame's first axis is the normal made unit in long arithmetic; for a normal exactly along an axis (bit for bit,
+    either sign) the second and third axes are the next two axes, the normal's sign on the second (+y: z, x; -z: -x, y),
+    else the tangent rule: (0, -nz, ny) when nz is above 1/sqrt 2 in size, else (-ny, nx, 0), each over the root of its
+    two squares, the third the normal crossed with it, both then made unit;
+  - the frame (rows: normal, second, third) becomes a quaternion by 2.7's matrix conversion (the diagonal's sum with the
+    normal's x still in long arithmetic; otherwise its largest element), and the frame's turn is its conjugate;
+  - the point is d times the normal as given.
+  A plane along an axis is turned exactly: +y is (0.5, 0.5, 0.5, 0.5). The layer's rule in doubles gives 2.7.3's
+  quaternion bit for bit for all 19 normals of the probe (axes, sloped, nearly level, unnormalised).
+- physcall on this branch: 573 to 575 (`rub.feet.pushed`, `depen.box.0.2.iter8`, `.iter16`, `depen.box.0.4.iter4` equal;
+  `depen.box.0.2.iter2` 14 to 3 times what is allowed, five wheel lines nearer). On the integration tree
+  (`int/ut3-physics` with the frame, 2,441 cases): 179 to 173; equal there as well `report.wall.event`, `.patch` and
+  `.force` (100, 100 and 2 times), `depen.box.0.06.iter4`, `depen.box.0.2.iter1`, `rock.twisted`,
+  `rock.braked.damped.tire`, `heavy.parked.*`, `skid.clamped.four.wheels.wheel`; `rock.twisted.tire` 51 to 13.
+- Further, each with its first parting: on this branch `report.stack.force` 12 to 20 (step 20 to 19),
+  `report.wall.patch` and `.force` 2 to 3 (steps 25 and 26 as before), `depen.box.0.06.iter8` and `.iter16` 0 to 2 and
+  `depen.box.0.1.iter4` 0 to 8 (step 3: a square face's two sides tie and the corners' last bits pick the anchors'
+  diagonal; for `.0.1.iter4` the walk's second side squares to 0.999999950 on 2.7.3's corners and 1.000000071 on the
+  layer's, against 0.999999985 for the first; 2.7.3's patch builder at 24 bits moves it), `pair.debris.debris` 0 to 1
+  (step 230, the debris pair's impact at step 75 off by 0.004), `skid.clamped.rough.pair` 0 to 1 (step 0: the wheels'
+  loads of the wheels part, equal on the integration tree), `wheelon.ghost.dominating` 103 to 104 (step 15 as before),
+  `reach.plane.ball.out2` 0 to 104 (step 1: a ball 0.002 above the plane, now found inside the layer's contact distance,
+  where 2.7.3 makes no contact at a gap). On the integration tree: `depen.box.0.1.iter4` (as above),
+  `depen.box.0.2.iter4` 2 to 4 and `report.slide.force` 1 to 2 (steps 2 and 8 as before, both on the floor list), the
+  wheel and car lines `tire.locked.slow.wheel` 0 to 1 (step 8, 0.032 against 0.029, the Linux library 0.030),
+  `tire.drop.free.wheel` 2 to 3, `bump.vehicle` 0 to 1 (step 140), `pair.car.car` 1 to 2 (step 100 as before),
+  `pair.car.car.aside` 6 to 51 (step 115 to 70), `skid.belly.clamped.rough.held` 0 to 2 (step 15 as before),
+  `rock.braked.tire`, `.upright.tire` 1 to 2 and `.downhill.tire` 1 to 4 (steps 15 and 25 to 10 and 20),
+  `wheelon.equal.light` 3 to 50 and `wheelon.ghost.*` 96/97 to 103 (steps 105 and 15 as before), `pair.debris.debris` 0
+  to 1, `reach.plane.ball.out2` (as above). The wheel lines are each moved by 2.7.3's own runs at 24 bits (its whole
+  step, dynamics, driver or wheel code; the precision lists), but for `wheelon.*`, which miss the wheels' rule for a
+  body with no other colliding shape.
+
+## A ball touches a plane only on or under it
+
+- 2.7.3's sphere-plane generator (0x1fc3d4) makes a contact only when the ball's separation, worked out in long
+  arithmetic, is at or under zero; the layer's reached out to the contact distance (0.002). With the plane's tilt
+  gone, `reach.plane.ball.out2` (a ball set 0.002 above the plane) found a contact at 0.0019999966 that the tilt had
+  pushed out of reach before. The ball's test is now on or under the plane, to a millionth for this arithmetic's
+  rounding, as for a box (`contactPlaneBox`).
+- physcall 575 to 574 (`reach.plane.ball.out2` equal); further `stack.jointed.ten` 21 to 77 times what is allowed
+  (its first parting at step 24 as before; the joints part's case, unmoved on the integration tree). On the
+  integration tree 173 to 172, nothing further.
+
+## A box sunk 0.4, a car over debris, a bumped car, a pair's sleep (measured, not closed)
+
+- `depen.box.0.4.iter1` parts at its second step (4.66421 against 4.67571) at the anchors of the box's six corners
+  under the plane: the same corners in the same order on both (to two float steps; the poses after step 1 to two),
+  and the walk's first side of the square face squares to 0.99999991 on 2.7.3 for Windows (its x87 register, under
+  the h18 tracer) and 1.00000003 on the layer, against 1.00000002 for the second side, so the two take the other
+  diagonal. 2.7.3's own runs at 24 bits (dynamics, islands, driver) move the case. Floor.
+- `pair.car.debris.aside` (integration tree) parts at step 72, the car riding over the debris box: the bodies agree to
+  5e-6 through step 71, then the car's speed across is -1.00464 against -1.00725 and its yaw rate 0.40468 against
+  0.40195. 2.7.3's record of that pair has four points and no friction rows (normal impulses 1.989, 1.579, 0, 0.398);
+  the layer solves the pair in PhysX 3.4's four-wide block, not read. No run of 2.7.3 at 24 bits moves it: open.
+- `bump.vehicle.slow` parts at step 140 where the two 2.7.3 builds part themselves (0.492 for Windows, 0.369 for
+  Linux, the layer 0.378); its largest difference (step 155, -0.301 on both builds, -0.239 on the layer) follows a
+  sideways drift that grows from step 145. 2.7.3 at 24 bits moves it (all, dynamics). Not traced further.
+- `sleep.pair.fresh.awake`: 2.7.3 leaves the lower box unsolved and unmoved at steps 4 and 5 (no solver call for its
+  island; its position stays 0.450429976) while it reports it awake, and damps its speed by 0.99006 a step, the sleep
+  damping at the lowest counter ((0.01 / 0.2)^(0.2 / 60)); at step 6 it moves on from where it was. The layer moves it
+  on at step 4, so its speeds run two steps ahead (-0.02685 at step 4 against 2.7.3's at step 6). The rule that
+  takes a body out of its step for two steps is not read.

@@ -195,7 +195,7 @@ PX_INLINE bool PxHeightFieldDesc::isValid() const
 		return false;
 	if (convexEdgeThreshold < 0)
 		return false;
-	if ((flags & PxHeightFieldFlag::eNO_BOUNDARY_EDGES) != flags)
+	if ((flags & (PxHeightFieldFlag::eNO_BOUNDARY_EDGES | PxHeightFieldFlag::eMIRRORED_ROWS_27 | PxHeightFieldFlag::eMIRRORED_COLUMNS_27)) != flags)
 		return false;
 	if (thickness < -PX_MAX_BOUNDS_EXTENTS || thickness > PX_MAX_BOUNDS_EXTENTS)
 		return false;
