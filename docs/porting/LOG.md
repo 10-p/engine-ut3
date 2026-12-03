@@ -4767,3 +4767,27 @@ of the game is slower by more than its own spread; the game itself on the page w
 - A capsule on a hull: 2.7.3 for Windows queries the hull's own triangle tree with the capsule (its collision
   library's capsule query) and tests the triangles it touches in the tree's order; the layer walks the hull's polygons.
   Not put in.
+
+## A report's normals: each point's own, through the contact's frame
+
+- 2.7.3 stores each step's generated normal with the patch (under gdb on `report.stack`, 2.7.3 for Linux: a watch
+  on the patch's normal sees it rewritten every step with the step's box-box normal). What the report says is
+  rebuilt from it (its report code, 0xe0e7e, and the frame getter, 0x1ff06c): the contact's frame is the shortest
+  turn that takes x to the normal (0x220e40), expressed in the first body's frame and turned back; each point's force
+  is summed along that frame's first axis, and a new patch starts in the report's stream whenever that axis differs
+  to the bit. The turn's angle comes from the length of the normal's y and z parts alone (an arcsine of it, clamped
+  at one), so the axis comes back with x = the square root of one less y and z squared, signed by the normal's x:
+  a normal one rounding short of unit length gets an x part of its own. At step 18 the box-box normal is
+  (-0.000143, -0.999998808, -0.001526); its y and z leave 5.6e-8 of one, and the report's x is -0.000237 (Windows
+  and Linux alike). Within 0.9999 of x or -x the frame is that axis.
+- PhysX 3.4 hands a report one normal per patch, its first contact's. The layer's pairs are all shown to the contact
+  modifier, so each contact keeps its own normal in the stream; the report now reads it there (2.7.3 reports a
+  field's points each with its own normal and frame).
+- physcall: 573 to 575 differ. `report.stack.force` 32 to 12 times what is allowed: steps 18 and 19 equal; the steps
+  where it still parts (20, 21, 26, 27, 29, 34) are exactly those where the layer's normal's y is one float step from
+  2.7.3's (0.999994457 against 0.999994397 at step 20: 1 - y^2 - z^2 is -5.1e-8 on the layer, 7.0e-8 on 2.7.3, so x
+  is 0 against -0.000263); the upper box's turn at the step before is 2.7.3's to 1e-7. The same at
+  `report.stack.first.force` (0 to 1 time, step 28: y 1 against 0.99999994). `contacts.capsule.field.0.03` (0 to 1
+  time): the capsule's five points now with their own normals as on 2.7.3; the first point's normal is 1.3e-5 short
+  of unit length on the layer, 1.2e-5 on 2.7.3 for Linux and about none on Windows (x 0.0051, 0.0049 and 0.0000).
+  All three are among the cases 2.7.3 itself moves when run in float.

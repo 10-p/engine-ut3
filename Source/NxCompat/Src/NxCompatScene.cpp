@@ -159,6 +159,29 @@ PxFilterFlags NpScene::pairFound( PxU32 PairID, PxFilterObjectAttributes Attribu
 	Reports.
 -----------------------------------------------------------------------------*/
 
+/**
+ * The normal PhysX 2.7 reports for a contact's normal N: the first axis of its frame, the shortest turn taking x to N
+ * with the angle from N's y and z parts alone (N's x comes back from N's length as rounded); near x or -x, that axis.
+ */
+static NxVec3 NpReportNormal27( const NxVec3& N )
+{
+	if( N.x > 0.9999f )
+	{
+		return NxVec3( 1.0f, 0.0f, 0.0f );
+	}
+	if( N.x < -0.9999f )
+	{
+		return NxVec3( -1.0f, 0.0f, 0.0f );
+	}
+	const double Y = N.y, Z = N.z;
+	const double S = sqrt( Y*Y + Z*Z );
+	const double Sine = S < 1.0 ? S : 1.0;
+	const double Cosine = sqrt( 1.0 - Sine*Sine ) * (N.x < 0.0f ? -1.0 : 1.0);
+	const double HalfSine = sqrt( (1.0 - Cosine) * 0.5 ), HalfCosine = sqrt( (1.0 + Cosine) * 0.5 );
+	const float Qy = (float)(-Z * HalfSine / S), Qz = (float)(Y * HalfSine / S), Qw = (float)HalfCosine;
+	return NxVec3( (float)(1.0 - 2.0*((double)Qy*Qy + (double)Qz*Qz)), (float)(2.0*(double)Qw*Qz), (float)(-2.0*(double)Qw*Qy) );
+}
+
 void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair* Pairs, PxU32 NbPairs )
 {
 	if( !Desc.userContactReport || (Header.flags & (PxContactPairHeaderFlag::eREMOVED_ACTOR_0 | PxContactPairHeaderFlag::eREMOVED_ACTOR_1)) )
@@ -188,6 +211,7 @@ void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair*
 	NxU32 Events = 0;
 	const NxReal InvDt = StepDt > 0.0f ? 1.0f / StepDt : 0.0f;
 	std::vector<PxContactPairPoint> Points;
+	std::vector<PxVec3> Normals;
 	for( PxU32 i=0; i<NbPairs; i++ )
 	{
 		const PxContactPair& In = Pairs[i];
@@ -216,11 +240,26 @@ void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair*
 		}
 		Points.resize( In.contactCount );
 		const PxU32 Count = In.contactCount ? In.extractContacts( &Points[0], In.contactCount ) : 0;
+		// (PhysX 3.4 gives a report each patch's first normal; the contacts of a pair shown before they were solved
+		// keep their own, and PhysX 2.7 reports each point's own)
+		Normals.resize( Count );
+		PxContactStreamIterator Iter( In.contactPatches, In.contactPoints, In.getInternalFaceIndices(), In.patchCount, In.contactCount );
+		const bool bOwnNormals = Iter.mStreamFormat == PxContactStreamIterator::eMODIFIABLE_STREAM;
+		for( PxU32 n=0; n<Count && Iter.hasNextPatch(); )
+		{
+			Iter.nextPatch();
+			for( ; n<Count && Iter.hasNextContact(); n++ )
+			{
+				Iter.nextContact();
+				Normals[n] = bOwnNormals ? reinterpret_cast<const PxModifiableContact*>( Iter.contact )->normal : Iter.getContactNormal();
+			}
+		}
+		const bool bImpulses = In.flags.isSet( PxContactPairFlag::eINTERNAL_HAS_IMPULSES );
 		for( PxU32 p=0; p<Count; p++ )
 		{
-			// a patch is a run of points with one normal
-			const NxVec3 Normal = P2N( Points[p].normal ) * Sign;
-			if( Out.Patches.empty() || Out.Patches.back().Normal.dot(Normal) < 0.999f )
+			// a patch is a run of points with one normal, the normal as PhysX 2.7 reports it (to the bit)
+			const NxVec3 Normal = NpReportNormal27( P2N( Normals[p] ) * Sign );
+			if( Out.Patches.empty() || Out.Patches.back().Normal.x != Normal.x || Out.Patches.back().Normal.y != Normal.y || Out.Patches.back().Normal.z != Normal.z )
 			{
 				NpContactPatch Patch;
 				Patch.Normal = Normal;
@@ -234,7 +273,8 @@ void NpScene::onContact( const PxContactPairHeader& Header, const PxContactPair*
 			Point.Feature0 = Points[p].internalFaceIndex0;
 			Point.Feature1 = Points[p].internalFaceIndex1;
 			Out.Patches.back().Points.push_back(Point);
-			Pair.sumNormalForce += P2N( Points[p].impulse ) * (InvDt * Sign);
+			// (each point's force along its reported normal)
+			Pair.sumNormalForce += Normal * ((bImpulses ? In.contactImpulses[p] : 0.0f) * InvDt);
 		}
 		Stream.Pairs.push_back(Out);
 	}
