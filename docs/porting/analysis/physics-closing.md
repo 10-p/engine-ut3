@@ -516,6 +516,16 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   and first parts at 8.25 s, where the walker lands on a platform (vz -54.373 against -54.541 units a second); its
   furthest stays 248.8 (C8's bound 151.8). physcall's `keep.*` cases equal; nothing else in physcall moves.
 
+- The contacts' head `3407d239` and the wheels' `6f3b2d0f` merged; the cloth's step as 2.7.3's (`docs/porting/LOG.md`,
+  "Cloth: the step's contacts, a held particle and the boxes near a particle"): contacts found before the first
+  edges and nothing put out there, a held particle stepping free until the first edges, the shapes gathered within
+  0.05 once a step and a box near a particle giving it a plane. physcall `cloth.dropped` 27 to 11 times what is
+  allowed, `.bending` 39 to 19; the probe's CTF flag over 8 frames 7.4e-5 from 2.7.3 (1.7e-3); the game's blue flag
+  32.2 to 22.5 units (within 25), the red 19.6 to 28.1 (a particle across the 0.01 a near box reaches, from the
+  cloth's last digits through the wind). Where the Stealthbender, the Darkwalker, the ragdoll and `report.wall` part
+  on the merged tree: LOG.md, "The merged tree: where the Stealthbender, the Darkwalker, the ragdoll and the wall's
+  box part".
+
 ## A. The instruments (wrong here, everything after is in doubt)
 
 | | Item | What is known |

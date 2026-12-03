@@ -5405,3 +5405,32 @@ from the normals the cloth writes), each part in the layer as its own commit.
   corner. Without the wind the probe's flag stays within 4e-5 of 2.7.3 over 8 frames; with it, the normals the wind
   is taken along (area-weighted on both: rebuilt from 2.7.3's places they agree to 3.5e-5) amplify the cloth's last
   digits, which 2.7.3 computes in the x87's extended precision and the layer in floats (still missing).
+
+## The merged tree: where the Stealthbender, the Darkwalker, the ragdoll and the wall's box part (measured)
+
+The contacts (`3407d239`) and the wheels (`6f3b2d0f`) merged into the joints' branch; traced with a temporary
+engine patch on both builds (every contact pair the library reports with the followed vehicle, each point's place,
+depth and the pair's summed force; on the layer each wheel's rows and the body after every substep).
+- The Stealthbender's short course (4.7 units at worst now): in frame 103, its second substep, the hull's box meets the
+  height field at the same four points on both libraries, at the same depths (front 0.049 and 0.012, rear 0.207 and
+  0.010); the summed normal forces agree at the front (2249 and 2262, 3914 and 3923) and part at the rear: 5453 on
+  2.7.3, 6705 on the layer for the corner 0.207 deep (+23 %), 789 and 830 for the other. The extra push, 23 N s, is
+  the frame's whole difference (vz 61.2 against 100.7 units a second after it). The wheels' loads agree to 0.4 % in
+  frames 100 to 104 and no stop row acts on the layer in them: the deep corner's push-out on a height field
+  (B4), not the wheels.
+- The Darkwalker's older course (225.4 at worst) first parts at frame 94, standing on its hover wheel just landed:
+  2.7.3 keeps the body exactly still and reports the tire's lateral impulse as its bound at a slip angle of pi/2
+  (-19.786 = 0.7 x load x step); the layer's tire rows leave it 4e-4 a second of drift (slip angle -0.786, lateral
+  +22.44, along 0.111). In frame 225 the walker meets the platforms' undersides alike (vz -54.373 on both, the
+  forces 6685 and 20110 on both). In frame 226 it meets a blocking volume (a hull against its box): 2.7.3 makes one
+  point, touching; the layer two, one 0.0026 apart, and the next substep's push is (1.52, -2.40) against 2.7.3's
+  (7.50, -11.81).
+- The ragdoll (any body 123.4, the hips 62.1): its first frame parts as on each branch: the cloth chain's first body
+  2.97 units (the contacts' head 1.98, the joints' 3.06), the left ankle 1.70 (1.69 on the contacts' head). The worst
+  after it is the ragdoll's own spread: runs of the contacts' head whose first frames agree to 0.03 end 59.3 to 84.0
+  apart from the reference.
+- `report.wall` (a box slid into a wall turned 30 degrees) parts in the merged tree only: the box sinks 0.06 into the
+  plane before its first contact (both libraries), and in the step after, its first on the plane with four corners
+  deep, the layer's speed across is 0.007 where 2.7.3's is 0.114; the contacts' head alone follows 2.7.3 there and
+  the step before differs by 2e-6 only (the wheels' integrator); what in that step's four deep corners turns 2e-6
+  into 0.1 is not found yet.
