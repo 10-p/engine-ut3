@@ -371,7 +371,8 @@ static void NpFieldOverlapOnly( PxContactModifyPair& Pair )
 /**
  * PhysX 2.7 solves the contacts of a body with a plane or a height field in the order they stand on the body's
  * shape (the shape of the actor made later), by x, then z, then y (physcall rubtip: a box let down tipped or sunk
- * turns as on the library only so). A capsule's contacts start at the end its axis points to on a plane or a
+ * turns as on the library only so); a box on a height field by x, then y, then z, the order 2.7.3's box takes its
+ * corners in there (physcall stack.terrain.pressed: a box sunk whole). A capsule's contacts start at the end its axis points to on a plane or a
  * height field, where they lie on the ground, and at the other end on a box (physcall depen: a capsule pushed out
  * of a plane, a field or a box spins as on the library only so, whichever way it lies). PhysX 3.4's order is its generator's: the contacts are
  * put in that one.
@@ -400,7 +401,8 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 	{
 		return;
 	}
-	static const int Axes[3] = { 0, 2, 1 };
+	static const int Axes[3] = { 0, 2, 1 }, BoxOnFieldAxes[3] = { 0, 1, 2 };
+	const int* Order = !bPlane && Pair.shape[Side]->getGeometryType() == PxGeometryType::eBOX ? BoxOnFieldAxes : Axes;
 	std::vector<FNpContactCopy> All( Pair.contacts.size() );
 	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
 	{
@@ -417,7 +419,7 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 		for( int k=0; k<3; k++ )
 		{
 			// (rounded to a hundredth: points of one edge are one in that axis)
-			C.Key[k] = ::floorf( Local[Axes[k]] * 100.0f + 0.5f );
+			C.Key[k] = ::floorf( Local[Order[k]] * 100.0f + 0.5f );
 		}
 		if( bCapsule && bGround )
 		{

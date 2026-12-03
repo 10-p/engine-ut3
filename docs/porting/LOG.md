@@ -4283,3 +4283,12 @@ counted apart, with the part of the library still missing each is traced to).
   differ: the disc settles in 56 steps, as on 2.7.3, at the same place; `kick.disc.e0.hard` 474 to 473; nothing
   further outside the ragdolls (`ragdoll.pushed.mesh` sleeps no more, 500 to 17; the others move both ways and part
   where they did).
+- A box sunk whole in a height field (`stack.terrain.pressed`: a light box pressed under the surface, then pushed out):
+  2.7.3's records at the push-out step (`probes/pressed-one` under gdb) are eight points, all its corners, the top
+  ones too, in the order of its corners by x, then y, then z; the layer's older box contacts left out every corner
+  whose own normal points up, and took four. With all the corners under the surface (`Gu::legacyContactBoxHeightfield`)
+  in that order (`NpOrderContacts`), the speed kept after the push-out step is 2.7.3's (1.547 against 0.566), and
+  `reach.terrain.box.out0` (B4's 1.512 against 0.554) is equal too: one corner order, the final pass then the same.
+  611 differ, `stack.terrain.pressed`, `.pressed.off` and `reach.terrain.box.out0` equal, nothing further outside the
+  ragdolls (bones with a box on the field: they move both ways and part where they did, `ragdoll.fall.LeftHand` at
+  step 5).
