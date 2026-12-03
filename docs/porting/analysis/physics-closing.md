@@ -84,6 +84,31 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     certificate's calls part: 250 in motion, 4 in reports, 216 by five times, 336 recorded (345 before), no recorded
     bound passed; `rubtip.*` and `sleep.in.*.hull.awake` cover nothing and are struck; the page's physcall is the
     native one line for line.
+    Then (LOG "A capsule on a box: PhysX 2.7's own contacts", "Two boxes: clipped without the contact distance"):
+    2.7.3's capsule-box generator in place of PhysX 3.4's (the order rule for a capsule on a box taken out), two
+    boxes clipped without the contact distance and their depths summed as 2.7.3's x87 does: at 2.7.3's poses after
+    the floating ragdoll's first step every capsule-box pair and nine of seventeen box-box pairs are equal (the
+    other eight: which of two faces equally deep to the last bits is the reference). physcall 590 differ as
+    before (`pair.car.car`, `report.stack.first.force` nearer; `pair.hover.car` one time further after its own
+    parting); the game's ragdoll the hips 20.1 to 19.2, any body 46.6 to 59.6 (it parts in its first frame at
+    the ankle's box in the terrain, the cloth and the joints, before and after). The calls part as before: 250,
+    4, 216, 336 recorded, no recorded bound passed; the page's physcall is the native one line for line. Open
+    (LOG "The head gib, two courses' first partings and B13's reports"): the gibs' start, the Cicada's wake in
+    two terrain fields, the older Manta's last hover push (the wheels), `report.stack.force`, `kick.disc.e3`.
+    Then (LOG "A box deep under a plane"): a box's plane corners at most six, in 2.7.3's order: physcall 590 to
+    582 differ (`depen.box.0.4.*`, `depen.box.0.2.*` and `reach.plane.box.*` equal or nearly; `depen.box.0.2.iter1`
+    and `.iter2` further in their second step, one patch of six on 2.7.3 against two). The calls part: 250, 4,
+    216, 328 recorded, no recorded bound passed; the page's physcall is the native one line for line.
+    Then (LOG "Two boxes: the second box's faces clipped without the contact distance too", "A ball on a hull"):
+    two boxes clipped exactly against either box's face (the floating ragdoll's first step: every pair of boxes
+    at 2.7.3's points; `pair.hover.car` 298 to 284) and a ball's contact with a hull on the ball: physcall 582 to
+    580 differ. Measured, not closed (LOG "A square box's anchors, a capsule level in a field, ..."): the square
+    box's anchors (a tie of its two edges, the floor), the capsule level in a field (2.7.3's four points, eleven
+    on the layer), `kick.disc.e3`, `tow.wall.inside` (the tow), the Darkwalker's and the Stealthbender's frames.
+    Then (LOG "A box on a height field: its points at its corners themselves"): a box's field contacts at its
+    corners: `stack.terrain.jointed` 72 to 71 (its step 5 rows now 2.7.3's masses; it parts at step 6). The calls
+    part: 250, 4, 216, 326 recorded (328 before the round), no recorded bound passed; the page's physcall is the
+    native one line for line.
   - B5, under way. Laws measured and made: PhysX 2.7's sleep is PhysX 3.4's own counter (0.4 s; below 0.2 s the
     step's velocities are summed and their energy per mass tested against the threshold, times one and the
     body's interactions; a test passed resets the counter by the energy's share) with these differences, now in

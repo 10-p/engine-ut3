@@ -108,22 +108,17 @@ bool contactPlaneBox(GU_CONTACT_METHOD_ARGS)
 	//const PxU32* binary = reinterpret_cast<const PxU32*>(depths);
 	const PxU32* binary = PxUnionCast<PxU32*, PxF32*>(depths);
 
-	if(binary[0] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(dx, dy, dz)), negPlaneNormal, depths[0] + reach);
-	if(binary[1] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(dx, dy, -dz)), negPlaneNormal, depths[1] + reach);
-	if(binary[2] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(dx, -dy, dz)), negPlaneNormal, depths[2] + reach);
-	if(binary[3] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(dx, -dy, -dz)), negPlaneNormal, depths[3] + reach);
-	if(binary[4] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(-dx, dy, dz)), negPlaneNormal, depths[4] + reach);
-	if(binary[5] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(-dx, dy, -dz)), negPlaneNormal, depths[5] + reach);
-	if(binary[6] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(-dx, -dy, dz)), negPlaneNormal, depths[6] + reach);
-	if(binary[7] & PX_SIGN_BITMASK)
-		contactBuffer.contact(boxMatrix.transform(PxVec3(-dx, -dy, -dz)), negPlaneNormal, depths[7] + reach);
+	// engine-ut3: PhysX 2.7 takes the corners with x, then y, then z from minus to plus and stops at six (the code
+	// above, read from its core library): a box deep under the plane has the six first (physcall depen.box.0.2)
+	for(PxI32 i=7; i>=0; i--)
+	{
+		if(binary[i] & PX_SIGN_BITMASK)
+		{
+			contactBuffer.contact(boxMatrix.transform(PxVec3(i & 4 ? -dx : dx, i & 2 ? -dy : dy, i & 1 ? -dz : dz)), negPlaneNormal, depths[i] + reach);
+			if(contactBuffer.count == 6)
+				break;
+		}
+	}
 
 	return contactBuffer.count > 0;
 }

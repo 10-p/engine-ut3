@@ -5552,3 +5552,183 @@ in these steps; the library's own float runs move the case by 1e-4 only, within 
 the same landing (5.6e-6 after step 4), its rows traced the same way equal within 5.4e-7 of each impulse; it grows at
 steps 18 and 64. Both are on the floor list: a row-by-row trace showing every row equal to rounding at the first
 parting counts as the floor's evidence.
+
+## A capsule on a box: PhysX 2.7's own contacts, read from its core library
+
+- PhysX 2.7.3's generator for a capsule and a box (its contact table's entry, read from the core library): it touches
+  only, a contact needing the capsule's segment to come within the radius of the box (no contact distance). Apart,
+  the normal runs from the box's nearest point to the segment's; then each of the box's twelve edges in its own
+  order (the corners numbered with z changing fastest, then y, then x), each lengthened by a hundredth at both
+  ends, is met by the plane through it along the normal, and a meeting strictly inside the edge and nearer than the
+  radius gives the point on the edge, apart by its distance less the radius; then each end of the segment is cast
+  at the box against the normal and kept if nearer than the radius. Overlapping (the segment in the box), the axis
+  of least depth among the box's faces and the segment across its edges, the first kept on equal depths, turned to
+  point from the box to the segment's middle, is the normal, the edges are met as above against it, each point as
+  deep as the radius plus its distance, and the ends again. It does not stop at two points, adds no point at the
+  middle when it finds none, and repeats a point where two edges meet. Its segment starts at the end the capsule's
+  axis points away from. PhysX 3.4's casts the ends first, stops at two, takes its edges and contacts its own way
+  and reaches out to the contact distance; `Gu::contactCapsuleBox27` is 2.7's, and the layer's order rule for a
+  capsule on a box (`NpOrderContacts`) is taken out: the generator's order is 2.7.3's.
+- `probes/ragposes` (scratch: physcall's ragdoll made at 2.7.3's poses after its first step, still, each library's
+  contacts of one step): the ten capsule-box pairs equal to five digits and in order, but one where 2.7.3 has one
+  point and the layer the same point twice (an edge met at a shared corner; the x87's arithmetic).
+- physcall: 590 differ as before; nothing outside the ragdolls moves (`depen.capsule.*.box` and
+  `contacts.capsule.box.*` stay equal through the end the segment starts from). The ragdolls: 36 lines nearer, 43
+  further, first partings 5 earlier and 7 later; `ragdoll.float.LeftLeg` still parts at step 10. The game's ragdoll
+  (`ragdoll.txt` against its reference): the hips 20.1 to 22.8 units at worst, any body 46.6 to 59.6 (the reference
+  from itself 16.4 and 30.1). Traced: in the floating ragdoll's first step at 2.7.3's poses every pair but eight of
+  two boxes is now equal; its largest differences there are the left forearm's spin, 13.6 apart with no contact on
+  that body (an elbow made out of its limits: the joints), and the cloth's boxes (two boxes, next). The game's
+  ragdoll parts in its first frame before and after (the left ankle 1.69 units, its box made into the terrain; the
+  cloth's boxes 1.7): what moves follows those.
+
+## Two boxes: clipped without the contact distance, their depths in long arithmetic
+
+- PhysX 2.7.3's box-box generator (read from its core library) is the one PhysX 3.4 grew from, but it clips one box
+  against the other's face exactly: a corner counts only under the face's plane and inside its sides, an edge only
+  where it crosses a side or the plane at or under it. PhysX 3.4 widens the face and its plane by the contact
+  distance, which keeps corners just outside (contacts apart by a few thousandths) in place of the crossings 2.7.3
+  makes. The layer now clips with none (`generateContacts` is given no contact distance; the separating test still
+  reaches it).
+- Its six face depths are summed in the x87's long arithmetic and rounded once, and the least taken with the first
+  kept on equal ones: two depths equal there (a box in a box as deep along x as along z, probes/hullinbox) come out
+  unequal by a last bit in PhysX 3.4's float sums, which took z. The layer takes the depths again in double
+  (`overlap27`); hullinbox's box in a box is equal at both places tried (x at 0.15 from the middle, +z at the
+  middle).
+- At 2.7.3's poses after the floating ragdoll's first step (probes/ragposes) nine of its seventeen pairs of boxes
+  are now equal to five digits; the other eight are cloth boxes lying nearly flat on each other, where the two
+  faces are equally deep but for the last bits of each library's own arithmetic of the poses, and 2.7.3 clips
+  against the other box's face: exchanging the two boxes makes exactly those eight equal and the nine unequal; the
+  boxes' making order does not tell them apart (measured both ways). Not put in.
+- physcall: 590 differ; `pair.car.car` 88 to 86 and `report.stack.first.force` 74 to 72 times what is allowed
+  (its first parting step 18 to 19); `pair.hover.car` 297 to 298, after its parting at step 70, which stays. The
+  ragdolls 36 lines nearer, 28 further, first partings 2 earlier and 2 later. The game's ragdoll: the hips 22.8 to
+  19.2 units at worst, any body 59.6 as before.
+
+## The head gib, two courses' first partings and B13's reports (measured, not closed)
+
+- The head gib and the torso's box: both shapes' poses, sizes, masses and speeds at the gibs' first step, as the layer
+  had them (a temporary diagnostic in its pair filter), made again on both libraries (a probe of two bodies): no
+  contact on either, at that step or the next; the head's pair with a chunk's box gives the same contacts on both to
+  five digits. The head's 221 units a second on 2.7.3 does not come from that pair as the layer made it: every gib's
+  first record differs already (the torso 1185, 62, 13 against 1194, 49, 78), so the gibs start otherwise there.
+- hullinbox's hull in a box: 2.7.3's box as a hull lists its faces as PhysX 3.4's does (-z, +x, +z, -x, +y, -y), skips
+  the faces turned from the other's centre as PhysX 3.4 does, keeps the first of equal depths, and takes the hull's
+  faces over the box's only when strictly less deep: the same rules. That it takes +x at 0.15 and +z at the middle
+  where the layer takes -z comes from the last bits of its x87 projections (and at the middle from which faces the
+  centre's offset leaves), as with two boxes. Not put in.
+- The older Manta (`manta.txt`) parts at frame 57, not 88 (the course measure begins at 3.2 s): the upward speed after
+  the woken Manta's first frame, 2.714 on the reference against -20.466; its hover wheels leave the ground in that
+  frame on both, and no shape of it touches anything before frame 70: the wheels' last push, not a contact.
+- The Cicada (`cicada.txt`) parts at frame 56, when it wakes: seven boxes of one body lie 0.59 deep in the terrain,
+  across two of its components (two height fields), some on a slope (normals 0.07 off the vertical). It is pushed up
+  as far on both (150.83 against 150.82) but not alike sideways (18.3, 15.4 against -9.8, -2.0 units a second); a
+  probe needs the terrain's samples there.
+- B13: `report.stack.force` parts at step 18 in the summed normal force's x part only (-0.196 on both 2.7.3 builds
+  against -0.118; the z part -1.258 against -1.259): the box landed on the other turns about the vertical otherwise;
+  the two boxes exchanged change nothing there. `report.slide.force` at step 8: -195.08 on 2.7.3 for Windows, -179.04
+  on 2.7.3 for Linux, the layer -188.54 between them (once what is allowed).
+
+## A box deep under a plane: six corners in 2.7.3's order (its kept speed measured, not closed)
+
+- 2.7.3's plane-box generator (read from its core library) takes the corners with x, then y, then z, each from minus
+  to plus, one on or under the plane touching, and stops at six. Its records (under gdb) for a box sunk to its top
+  (0.2) or wholly (0.4) hold six rows: the four bottom corners and the two top ones at the lower x, solved in runs of
+  four with the last run first (the two bottom corners at the higher x, then the first four). The layer made all
+  eight and ordered them x, z, y; it now makes the six and orders them as that record.
+- physcall: `depen.box.0.2.iter1` 4 to 1 times what is allowed, `.iter2` 10 to 1, `.iter4` 3 to 2, `.iter8` and
+  `.iter16` 2 to 1 (equal to 2.7.3 for Linux to the fifth digit in both steps; the two 2.7.3 builds differ in the
+  spin), `depen.box.0.4.iter4` 303 to 302; `depen.box.0.4.iter1` 331 to 906 and `.iter2` 301 to 350.
+- The box sunk wholly keeps 4.148 upward on the layer, 4.753 on 2.7.3 (the same before): 2.7.3's last pass is one
+  more pass over the same rows, from the impulses the main passes left, with every push-out target set to nothing
+  (a corner apart beyond the two skins keeps its target) and the friction targets to nothing. With four equal rows
+  both keep 0.247 of the push-out speed; with six rows of two depths 2.7.3 keeps 0.283, the layer 0.247: the main
+  passes leave the impulses otherwise among rows of unequal targets. Open; the spin of `depen.box.0.4.*` follows it.
+
+## A box deep under a plane: the generator's order is enough (the kept speed closed)
+
+- Handed to the layer in 2.7.3's generator order (x, then y, then z) and not regrouped, the six corners give 2.7.3's
+  first step exactly at both depths (the box sunk wholly: upward 4.75309, spin -0.79535, -0.53989, 8.41813 against
+  8.41814; sunk to its top: 1.77778, -1.60090, -0.41087, 4.81041): the layer's runs of four (one patch for the first
+  four, one for the other two) then solve as 2.7.3's record does. A sequential model of the normal rows alone
+  (scratch `simdepen.py`: eight main passes with the push-out, one with it set to nothing, from the impulses left)
+  gives 4.7531 in that order and 4.1481 with the two top corners solved first, the layer's value before.
+- physcall: 590 to 582 differ; `depen.box.0.4.iter2`, `.iter8`, `.iter16`, `depen.box.0.2.iter8`, `.iter16` and
+  `reach.plane.box.out2`, `.out10`, `.out30` equal; `depen.box.0.4.iter1` 906 to 6, `.iter4` 302 to 1,
+  `depen.box.0.2.iter4` 2. `depen.box.0.2.iter1` 1 to 7 and `.iter2` 1 to 14 (4 and 10 before this round): equal to
+  2.7.3 for Windows in the first step, apart in the second, where the box stands tipped on four corners and rubs at
+  the anchors its first step left: 2.7.3 keeps one patch of six with two anchors, the layer two patches.
+
+## Two boxes: the second box's faces clipped without the contact distance too
+
+- The box-box generator clips one box against the face of least depth. The layer gave no contact distance only when
+  that face was the first box's; on the second box's three faces it still widened the face and its plane, keeping
+  corners just outside as contacts and making an edge's crossing of a side twice, a hair apart and at no depth.
+  Under gdb at 2.7.3's choice of axis (scratch `gdb15/bbsel.gdb`), every one of the floating ragdoll's seventeen
+  pairs of boxes comes in the other order there, so where the layer clipped against the second box's face 2.7.3
+  clipped against its first, exactly. All six faces are clipped without it now.
+- The floating ragdoll's first step (scratch `probes/ragfloat`, both libraries' reports): every pair of boxes has
+  2.7.3's points, as many and in its order (the cloth's 13-14 eight on both, 20-21 five, 11-12 five, 18-19 five).
+  In 13-14 four edge crossings stand 6e-5 to 8e-4 from 2.7.3's: the clipped box's corners in the face's frame differ
+  by 2 to 10 units in the last place (2.7.3 turns them in the x87's long arithmetic, PhysX 3.4 in floats), and the
+  crossing of an edge 9e-6 from parallel to the face's side magnifies that. Not put in.
+- physcall: 582 differ as before; nearer `pair.hover.car` 298 to 284 times what is allowed, `kick.box.e3`, `.e7`,
+  `.e10` (0.0027 to 1e-5) and `overlap.wall.deep.*` (to nothing), nothing else outside the ragdolls further. The
+  ragdolls: 31 lines nearer, 46 further, their summed times allowed 3328 to 3068; first partings 4 later, 2 earlier.
+
+## A ball on a hull: its contact at the ball's deepest point
+
+- PhysX 2.7.3 reports a ball's contact with a hull at the ball's own deepest point, its centre less its radius along
+  the normal, at every depth tried (`contacts.ball.hull.0.03`, `.0.1`, both steps); PhysX 3.4 puts it on the hull's
+  face, 0.055 and 0.125 from there (and 0.002 off the face in the second step). The layer moves it onto the ball
+  (`NpBallOnHull`); the normal and the depth are untouched, so a ball's push is as before and only its friction's
+  lever and the report change.
+- physcall: 582 to 580 differ (`contacts.ball.hull.0.03` and `.0.1` equal), nothing else moves.
+
+## A square box's anchors, a capsule level in a field, the kicked disc, two game partings (measured, not closed)
+
+- `depen.box.0.2.iter1`: the layer's first step is 2.7.3 for Windows' to the printed digit, and 2.7.3 for Linux made
+  at that state (scratch `probes/depen-from`: the box made at a pose and speeds given in hex on both libraries) gives
+  Windows' second step exactly (upward 2.00279; the layer 1.98292). From that state 2.7.3 anchors the patch at the
+  corners (-x, -z) and (+x, +z), the layer at (+x, -z) and (-x, +z) (gdb on 2.7.3, a print on the layer): the anchors
+  are the first two points, then whichever is farther, and the second point's distance from the first and the
+  third's (the box's two edges) are both 1 in exact terms; from the layer's corners they come out 1.0000001201 and
+  1.0000000455, from 2.7.3's the other way round. 2.7.3 measures them in the x87's long arithmetic against the kept
+  one stored in a float (read from its core library); the layer doing the same in double follows 2.7.3 for Linux,
+  not Windows, and moves seven cases away: not kept. A box 0.49 or 0.51 wide (no tie) is equal on both for three
+  steps at one and two passes. `.iter2` and `.iter4` part at the same tie; 2.7.3 with its x87 at 24 bits gives
+  `.iter2`'s line exactly as the layer does.
+- `depen.capsule.0.2.field` and `.across.0.2.field` (59 times what is allowed): the first step is equal; in the
+  second, the capsule lies level 0.08 deep along the field's grid lines and 2.7.3 makes four points (three at its
+  middle, one at an end, two with normals 0.01 off the vertical) where the layer makes eleven (each end twice, the
+  middle seven times). 2.7.3's records then give no impulse at all (every point already leaves faster than its
+  target); the layer's points at the end that barely moves push it, and the turn about x goes from -4.404 to -4.305
+  where 2.7.3 keeps it. 2.7.3's capsule-field generator (its contact table's entry for the pair) is not read yet.
+- `kick.disc.e3` (27): resting against the wall before the kick, the disc stands 1e-5 elsewhere on the layer; in the
+  kick's first step 2.7.3 has no contact with the wall, the layer seventeen 3e-5 to 1e-4 deep, and the step parts by
+  0.015 across the wall. 2.7.3 cooked at 24 bits moves the case too.
+- `tow.wall.inside` (8): the board's speed parts at step 15, before it reaches the wall (0.3353 against 0.3352, the
+  tow's limit); its push-out at step 83 follows from a board 5e-4 elsewhere.
+- Reports: leaving the points apart out of every pair's report (2.7.3 makes none) moves `report.slide.event` away
+  (0 to 100 times what is allowed) and nothing nearer: not kept. The Darkwalker's second point against
+  BlockingVolume_807 (a hull pair, 0.0026 apart) is in the layer's report only, its solver already lets it go; the
+  next substep's push (1.52, -2.40 against 7.50, -11.81) comes from the same two points at the same depths on both.
+- The Stealthbender's deep corner (frame 103: 6705 on the layer against 5453): a box landing on a flat field with one
+  corner 0.207 deep (scratch `probes/deepcorner`, at 0, 2 and 8.9 a second, restitution 0 and 0.3) gets the same push
+  on both libraries to five digits. In the game 2.7.3 reports that corner in one pair with the two rear wheels'
+  contacts; what parts it there (the wheels, the slope) is not found.
+
+## A box on a height field: its points at its corners themselves
+
+- `stack.terrain.jointed`, step 5 (the foot box 0.05 deep at four corners, its joint's rows equal to 1e-6 on both
+  libraries): 2.7.3's record for each corner holds the corner itself as the step finds the box (its lever from the
+  centre is the turned corner to 1e-7), and its row's mass comes from that lever (0.0118506 for the first corner).
+  The layer kept PhysX 3.4's four points, which stood 2 to 4 millimetres off the corners (-0.0021, 0.0038, 0.0010
+  for the first), too far for the corner test to know them: the mass 0.0117643 (0.7 % less), the first pass's
+  impulses 0.6 to 2.6 % apart. Each of a box's contacts on a field now stands at its nearest corner (within a quarter
+  of the box's least half extent; a corner once): the four masses are 2.7.3's to seven digits and the first pass's
+  impulses agree to 1e-4 (0.028472 against 0.028469).
+- physcall: 580 differ as before; nearer `rubtip.terrain.tipped` and `.rough`, `depen.box.0.06.field`,
+  `stack.terrain.fifty` (within what is allowed) and `stack.terrain.jointed` 72 to 71 times what is allowed: it now
+  parts a step later, at step 6, in the ball's speed above the foot (-1.2752 against -1.2638). The ragdolls: 11
+  lines nearer, 8 further, their summed times allowed 3068 to 3007, first partings unchanged.

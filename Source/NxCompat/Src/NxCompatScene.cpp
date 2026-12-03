@@ -338,6 +338,33 @@ static void NpCornersOnly( PxContactModifyPair& Pair )
 			Distinct.push_back( At[c] );
 		}
 	}
+	// (each contact at the corner nearest it, a corner once: PhysX 2.7 touches at the corner itself, as the step finds
+	// the box, where PhysX 3.4's point can stand millimetres off it; physcall stack.terrain.jointed)
+	{
+		std::vector<int> Taken;
+		for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+		{
+			const PxVec3 L = Pair.transform[Side].transformInv( Pair.contacts.getPoint(c) );
+			size_t Best = 0;
+			for( size_t v=1; v<Corners.size(); v++ )
+			{
+				if( (L - Corners[v]).magnitudeSquared() < (L - Corners[Best]).magnitudeSquared() )
+				{
+					Best = v;
+				}
+			}
+			if( (L - Corners[Best]).magnitude() < 0.25f * Smallest )
+			{
+				if( std::find( Taken.begin(), Taken.end(), (int)Best ) != Taken.end() )
+				{
+					Pair.contacts.ignore(c);
+					continue;
+				}
+				Taken.push_back( (int)Best );
+				Pair.contacts.setPoint( c, Pair.transform[Side].transform( Corners[Best] ) );
+			}
+		}
+	}
 	if( !bAnyCorner || Distinct.size() < 3 )
 	{
 		return;
@@ -383,11 +410,12 @@ static void NpFieldOverlapOnly( PxContactModifyPair& Pair )
  * PhysX 2.7 solves the contacts of a body with a plane or a height field in the order they stand on the body's
  * shape (the shape of the actor made later), by x, then z, then y (physcall rubtip: a box let down tipped or sunk
  * turns as on the library only so); a box on a height field by x, then y, then z, the order 2.7.3's box takes its
- * corners in there (physcall stack.terrain.pressed: a box sunk whole). A capsule's contacts start at the end its axis points to on a plane or a
- * height field, where they lie on the ground, and at the other end on a box (physcall depen: a capsule pushed out
- * of a plane, a field or a box spins as on the library only so, whichever way it lies); a capsule whose body was made
- * before the box's starts at the end its axis points to (probes/ragpair: the ragdoll's thigh made into its cloth's box
- * is pushed out as on the library only so). PhysX 3.4's order is its generator's: the contacts are put in that one.
+ * corners in there (physcall stack.terrain.pressed: a box sunk whole); a box with more than four corners under a plane
+ * by x, then y, then z, as 2.7.3's generator makes them (physcall depen.box.0.2 and 0.4: a box sunk to its top, wholly).
+ * A capsule's contacts start at the end its axis points to on a plane or a
+ * height field, where they lie on the ground (physcall depen: a capsule pushed out of a plane or a field spins as on the
+ * library only so, whichever way it lies). PhysX 3.4's order is its generator's: the contacts are put in that one.
+ * (A capsule on a box comes from PhysX 2.7's own generator, Gu::contactCapsuleBox27, in its order.)
  */
 static void NpOrderContacts( PxContactModifyPair& Pair )
 {
@@ -400,16 +428,9 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 	{
 		return;
 	}
-	int Side = S0->Actor->Serial <= S1->Actor->Serial ? 1 : 0;
-	// (a capsule whose body is the older against a box: along its own axis, from the end the axis points to)
-	const bool bOlderCapsule = Pair.shape[Side]->getGeometryType() == PxGeometryType::eBOX && Pair.shape[1 - Side]->getGeometryType() == PxGeometryType::eCAPSULE;
-	if( bOlderCapsule )
-	{
-		Side = 1 - Side;
-	}
+	const int Side = S0->Actor->Serial <= S1->Actor->Serial ? 1 : 0;
 	const bool bCapsule = Pair.shape[Side]->getGeometryType() == PxGeometryType::eCAPSULE;
-	const bool bOnBox = bCapsule && Pair.shape[1 - Side]->getGeometryType() == PxGeometryType::eBOX;
-	if( !bGround && !bOnBox )
+	if( !bGround )
 	{
 		return;
 	}
@@ -420,7 +441,9 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 		return;
 	}
 	static const int Axes[3] = { 0, 2, 1 }, BoxOnFieldAxes[3] = { 0, 1, 2 };
-	const int* Order = !bPlane && Pair.shape[Side]->getGeometryType() == PxGeometryType::eBOX ? BoxOnFieldAxes : Axes;
+	// (a box with more than four corners under a plane: as 2.7.3's generator makes them, x, then y, then z)
+	const bool bRuns = bPlane && Pair.shape[Side]->getGeometryType() == PxGeometryType::eBOX && Pair.contacts.size() > 4;
+	const int* Order = ( !bPlane && Pair.shape[Side]->getGeometryType() == PxGeometryType::eBOX ) || bRuns ? BoxOnFieldAxes : Axes;
 	std::vector<FNpContactCopy> All( Pair.contacts.size() );
 	for( PxU32 c=0; c<Pair.contacts.size(); c++ )
 	{
@@ -438,10 +461,6 @@ static void NpOrderContacts( PxContactModifyPair& Pair )
 		{
 			// (rounded to a hundredth: points of one edge are one in that axis)
 			C.Key[k] = ::floorf( Local[Order[k]] * 100.0f + 0.5f );
-		}
-		if( bOlderCapsule )
-		{
-			C.Key[0] = -C.Key[0];
 		}
 		if( bCapsule && bGround )
 		{
@@ -526,6 +545,26 @@ static void NpHullTouchOnly( PxContactModifyPair& Pair )
 	}
 }
 
+/**
+ * PhysX 2.7 puts a ball's contact with a hull at the ball's deepest point, its centre less its radius along the
+ * normal (physcall contacts.ball.hull); PhysX 3.4 at the hull's face.
+ */
+static void NpBallOnHull( PxContactModifyPair& Pair )
+{
+	for( int k=0; k<2; k++ )
+	{
+		if( Pair.shape[k]->getGeometryType() == PxGeometryType::eSPHERE && Pair.shape[1-k]->getGeometryType() == PxGeometryType::eCONVEXMESH )
+		{
+			// (the normal points from the second shape to the first)
+			const PxReal Reach = Pair.shape[k]->getGeometry().sphere().radius * (k == 0 ? 1.0f : -1.0f);
+			for( PxU32 c=0; c<Pair.contacts.size(); c++ )
+			{
+				Pair.contacts.setPoint( c, Pair.transform[k].p - Pair.contacts.getNormal(c) * Reach );
+			}
+		}
+	}
+}
+
 void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 {
 	const double Start = NpNow();
@@ -536,6 +575,7 @@ void NpScene::onContactModify( PxContactModifyPair* const Pairs, PxU32 Count )
 		NpCornersOnly( Pairs[i] );
 		NpOrderContacts( Pairs[i] );
 		NpHullTouchOnly( Pairs[i] );
+		NpBallOnHull( Pairs[i] );
 	}
 	// (PhysX 2.7 makes contacts only where two shapes touch: a pair touches by its contacts at or inside touching)
 	for( PxU32 i=0; i<Count; i++ )
