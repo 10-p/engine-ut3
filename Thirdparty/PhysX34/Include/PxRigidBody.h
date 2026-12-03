@@ -562,6 +562,10 @@ protected:
 	virtual		bool			isKindOf(const char* name)const	{	return !::strcmp("PxRigidBody", name) || PxRigidActor::isKindOf(name); }
 };
 
+/** engine-ut3: the frame of a body's centre of mass as the simulation keeps it (the actor's pose times the local
+	frame of the mass rounds again) */
+PX_PHYSX_CORE_API PxTransform PxGetBodyMassFrame(const PxRigidBody& body);
+
 
 #if !PX_DOXYGEN
 } // namespace physx

@@ -1192,21 +1192,14 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 				Actor->Dyn->setAngularVelocity( Actor->Dyn->getAngularVelocity() + Actor->AsleepAngVel, false );
 				Actor->AsleepLinVel = Actor->AsleepAngVel = PxVec3(0.0f);
 			}
-			if( !Actor->FrameForce.isZero() )
+			// (the sums of the accelerations go to the step as they are: PhysX 3.4's integrator adds them to gravity's)
+			if( !Actor->FrameLinAcc.isZero() )
 			{
-				Actor->Dyn->addForce( Actor->FrameForce, PxForceMode::eFORCE, false );
+				Actor->Dyn->addForce( Actor->FrameLinAcc, PxForceMode::eACCELERATION, false );
 			}
-			if( !Actor->FrameTorque.isZero() )
+			if( !Actor->FrameAngAcc.isZero() )
 			{
-				Actor->Dyn->addTorque( Actor->FrameTorque, PxForceMode::eFORCE, false );
-			}
-			if( !Actor->FrameAccel.isZero() )
-			{
-				Actor->Dyn->addForce( Actor->FrameAccel, PxForceMode::eACCELERATION, false );
-			}
-			if( !Actor->FrameAngAccel.isZero() )
-			{
-				Actor->Dyn->addTorque( Actor->FrameAngAccel, PxForceMode::eACCELERATION, false );
+				Actor->Dyn->addTorque( Actor->FrameAngAcc, PxForceMode::eACCELERATION, false );
 			}
 		}
 	}
@@ -1332,6 +1325,7 @@ bool NxScene::fetchResults( NxSimulationStatus Status, bool bBlock, NxU32* Error
 				continue;
 			}
 			Actor->FrameForce = Actor->FrameTorque = Actor->FrameAccel = Actor->FrameAngAccel = PxVec3(0.0f);
+			Actor->FrameLinAcc = Actor->FrameAngAcc = PxVec3(0.0f);
 			Actor->AsleepLinVel = Actor->AsleepAngVel = PxVec3(0.0f);
 			Actor->bHasFrameForces = Actor->bFrameForcesTaken = false;
 		}

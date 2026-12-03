@@ -407,6 +407,11 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
 - A body keeps the pushes it is given asleep, and the forces given before it was put to sleep, for its first step
   awake (`docs/porting/LOG.md`, "Pushes kept while a body sleeps", measured on the 2.7.3 library): the Darkwalker's
   older course falls and lands as the reference does (it parted at frame 84, the wake); physcall prints the same.
+- A body's forces and torques are accelerations summed call by call, the torque's with the world inverse inertia of
+  the moment it is given, and the step adds the linear sum to gravity before its free velocity (`docs/porting/LOG.md`,
+  "Forces and torques", read in the 2.7.3 library): `probes/force-accelerations` gives the velocities of a box pushed
+  every step to the bit (12 of 320 lines before), but for a local force and for a body whose mass frame is made off at
+  its creation. physcall prints the same in every case.
 - Measured, not changed (`docs/porting/LOG.md`, "PhysX 2.7.3's arithmetic: float, double and extended"): the 2.7.3
   library computes in the x87's precision and stores floats; at double precision it prints what it prints at extended,
   at float precision 150 physcall cases leave the reference (all 88 ragdoll lines, `heavy.small.*`,

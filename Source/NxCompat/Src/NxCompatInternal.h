@@ -208,6 +208,8 @@ public:
 	/** forces and torques that act through every step of the frame being simulated; a body asleep through a frame
 		keeps them for its first frame awake, as it keeps what pushes it was given while asleep without being woken */
 	PxVec3				FrameForce, FrameTorque, FrameAccel, FrameAngAccel;
+	/** the same as the accelerations PhysX 2.7 sums them into, call by call: the step adds the linear one to gravity */
+	PxVec3				FrameLinAcc, FrameAngAcc;
 	/** the changes of speed of impulses given to the body while asleep without waking it: its first step awake adds them */
 	PxVec3				AsleepLinVel, AsleepAngVel;
 	bool				bHasFrameForces;

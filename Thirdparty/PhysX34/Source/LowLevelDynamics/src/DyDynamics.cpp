@@ -2388,7 +2388,7 @@ static void preIntegrationParallel(
 		Ps::prefetchLine(&solverBodyDataPool[a],128);
 
 		PxsBodyCore& core = *bodyArray[i];
-		const PxsRigidBody& rBody = *originalBodyArray[i];
+		PxsRigidBody& rBody = *originalBodyArray[i];
 		
 		PxU16 iterWord = core.solverIterationCounts;
 		localMaxPosIter = PxMax<PxU32>(PxU32(iterWord & 0xff), localMaxPosIter);
@@ -2396,7 +2396,8 @@ static void preIntegrationParallel(
 
 		//const Cm::SpatialVector& accel = originalBodyArray[i]->getAccelerationV();
 		bodyCoreComputeUnconstrainedVelocity(gravity, dt, core.linearDamping, core.angularDamping, rBody.accelScale, core.maxLinearVelocitySq, core.maxAngularVelocitySq, 
-			core.linearVelocity, core.angularVelocity, !!(rBody.mInternalFlags & PxcRigidBody::eDISABLE_GRAVITY));
+			core.linearVelocity, core.angularVelocity, !!(rBody.mInternalFlags & PxcRigidBody::eDISABLE_GRAVITY), rBody.forceLinAcc, rBody.forceAngAcc);
+		rBody.forceLinAcc = rBody.forceAngAcc = PxVec3(0.0f);
 
 		copyToSolverBodyData(core.linearVelocity, core.angularVelocity, core.inverseMass, core.inverseInertia, core.body2World, core.maxPenBias, core.maxContactImpulse, nodeIndexArray[i], 
 			core.contactReportThreshold, solverBodyDataPool[i + 1], core.lockFlags);
@@ -2406,14 +2407,15 @@ static void preIntegrationParallel(
 	}
 	const PxU32 i = bodyCount - 1;
 	PxsBodyCore& core = *bodyArray[i];
-	const PxsRigidBody& rBody = *originalBodyArray[i];
+	PxsRigidBody& rBody = *originalBodyArray[i];
 		
 	PxU16 iterWord = core.solverIterationCounts;
 	localMaxPosIter = PxMax<PxU32>(PxU32(iterWord & 0xff), localMaxPosIter);
 	localMaxVelIter = PxMax<PxU32>(PxU32(iterWord >> 8), localMaxVelIter);
 
 	bodyCoreComputeUnconstrainedVelocity(gravity, dt, core.linearDamping, core.angularDamping, rBody.accelScale, core.maxLinearVelocitySq, core.maxAngularVelocitySq,
-		core.linearVelocity, core.angularVelocity, !!(rBody.mInternalFlags & PxcRigidBody::eDISABLE_GRAVITY));
+		core.linearVelocity, core.angularVelocity, !!(rBody.mInternalFlags & PxcRigidBody::eDISABLE_GRAVITY), rBody.forceLinAcc, rBody.forceAngAcc);
+	rBody.forceLinAcc = rBody.forceAngAcc = PxVec3(0.0f);
 
 	copyToSolverBodyData(core.linearVelocity, core.angularVelocity, core.inverseMass, core.inverseInertia, core.body2World, core.maxPenBias, core.maxContactImpulse, nodeIndexArray[i], 
 		core.contactReportThreshold, solverBodyDataPool[i + 1], core.lockFlags);

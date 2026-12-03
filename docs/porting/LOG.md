@@ -4365,3 +4365,47 @@ The layer now keeps them (`NpActor::AsleepLinVel`, `AsleepAngVel`; the frame's f
 frame stay for its first frame awake). The probe is equal in all its 72 lines (13 of its 18 variants differed). physcall prints the same
 in every case. The Darkwalker's course now falls and lands as the reference does: equal to the printed digit from
 frame 84 to the landing at 93.
+
+## Forces and torques: accelerations summed call by call, and added to gravity's
+
+Read in the 2.7.3 core library for Linux. A force given to a body (`addForce`, mode force; 0x1851e, the body's push
+core) is turned at once into an acceleration, the force times the inverse mass, and added to the body's sum of
+accelerations for the frame; the sum is stored as a float after each call, the product and the sum worked in
+extended precision. An acceleration (mode acceleration) is added as it is. A torque is turned at once into an
+angular acceleration with the world inverse inertia of the body's turn at the moment of the call: the library keeps
+that matrix and makes it again when the body has moved since (a flag set by the step), as R diag(1/I) R^T with R
+from the mass frame's quaternion (1 - 2y^2 - 2z^2 and 2xy -+ 2zw and their kin, with -2y^2 rounded to a float, the
+rest from extended precision; 0x233dac makes the product, keeping some of its products as floats); each row of the
+torque's product summed from the first column, added to the sum and stored. At the step (0x160b0, for every moving
+body) the linear sum and gravity are added, component by component, and stored as floats: that is the acceleration
+the free velocity (0x1cd870) takes, v + h a, as the angular sum is, w + h a. In that step the library keeps v's first
+component in extended precision from the sum to the damping's product, and stores the other two between.
+
+PhysX 3.4 sums the forces themselves (the layer summed a frame's forces, then gave the sum once per step), multiplies
+by the inverse mass and the world inverse inertia of its own float arithmetic at each step, and adds h a to the
+velocity before the step's gravity, in floats.
+
+The layer now keeps the frame's accelerations as the library sums them (`NpActor::FrameLinAcc`, `FrameAngAcc`; the
+world inverse inertia from the body's mass frame as PhysX 3.4 steps it, `PxGetBodyMassFrame`), gives them to PhysX
+3.4 as accelerations, and PhysX 3.4's step adds them to gravity before its free velocity (a marked change:
+`Sc::BodySim::updateForces` leaves them on the body, `bodyCoreComputeUnconstrainedVelocity` takes them). A wheel's
+view of what the step adds (`NpStepGain`) takes the same sums.
+
+`tools/dev/physcall/probes/force-accelerations` (free boxes pushed every step: a force and a torque; three forces and
+two torques; accelerations; two substeps a frame; a force at a point; a turned mass frame; a local force and torque; a
+heavy body turned; 40 steps each, the bits of v, w and the centre): 12 of 320 lines equal before. Now the velocities
+are equal in every step of the first six kinds; the local force and torque (which the game never gives) part at step
+23 by a float step; the heavy turned body parts at step 7, its mass frame already 8 float steps off the library's when
+the actor is made (the creation's quaternion: `x` 0xbaf89780 against 0xbaf89788). The same box under three gravities
+and dampings with one force and torque (the free velocity's probe pushed): 9 of 360 lines before, all 360 now.
+
+physcall prints the same in every case (its few pushed bodies part first elsewhere). The courses, against the head
+before: nearer the Scorpion (22.9 to 21.6), the Hellbender (89.0 to 88.9), on WAR-Torlan the Scorpion (28.1 to 27.4),
+Hellbender (71.6 to 71.0), Paladin (5.6 to 5.5), Leviathan (1.4 to 1.3), the SPMA (0.3 to 0.2) and the hoverboard
+(25.6 to 24.3). Further, each from a first parting the law leaves where it was (the first frame 0.01 apart, and its
+size): the Leviathan's short course 17.4 to 33.0, past its 25: it lands at frame 100 falling at 532 a second, and that
+landing gives -413 where the reference gives -450 (-415 before), 0.66 units apart at once (0.63 before), the landing's
+blow on the hull (the step's hull strike, as the Hellbender's at 103); the Stealthbender 21.2 to 21.6 (the hull strike
+at 103), the Viper 1.4 to 1.6 (frame 212), the older Manta 103.9 to 109.5 (frame 71, within its record), the older
+Nightshade 62.0 to 373.1 (frame 66, within the reference's own spread of 602), the Cicada 722.8 to 723.0 (56), the
+debris' tank 116.2 to 116.5 (frame 559).

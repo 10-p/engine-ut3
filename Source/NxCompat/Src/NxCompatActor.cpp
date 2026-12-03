@@ -485,7 +485,7 @@ bool NxHeightFieldShape::getTriangle( NxTriangle& WorldTri, NxTriangle* EdgeTri,
 NpActor::NpActor( NpScene* InScene )
 :	Scene(InScene), Px(0), Dyn(0), Group(0), ActorFlags(0), BodyFlags(0), Name(0), Compartment(0)
 ,	SleepLinVel(-1.0f), SleepAngVel(-1.0f), SleepDamping(0.0f), bSleepWanted(false), bSeenAsleep(false)
-,	FrameForce(0.0f), FrameTorque(0.0f), FrameAccel(0.0f), FrameAngAccel(0.0f), AsleepLinVel(0.0f), AsleepAngVel(0.0f), bHasFrameForces(false), bFrameForcesTaken(false)
+,	FrameForce(0.0f), FrameTorque(0.0f), FrameAccel(0.0f), FrameAngAccel(0.0f), FrameLinAcc(0.0f), FrameAngAcc(0.0f), AsleepLinVel(0.0f), AsleepAngVel(0.0f), bHasFrameForces(false), bFrameForcesTaken(false)
 ,	KinTarget(PxIdentity), bHasKinTarget(false)
 ,	Serial(InScene ? InScene->NumActorsMade : 0)
 {
@@ -531,21 +531,73 @@ void NpActor::ResetFiltering()
 	}
 }
 
+/**
+ * A body's world inverse inertia as PhysX 2.7 makes it when a torque is given: the turn's matrix from the mass frame's
+ * quaternion, then R diag(1/I) R^T, with the products it keeps as floats rounded so and the rest from extended precision.
+ */
+static void NpWorldInvInertia27( const PxQuat& q, const PxVec3& InvI, double M[9] )
+{
+	const double x = q.x, y = q.y, z = q.z, w = q.w;
+	const double Tyy = PxReal(-2.0 * y * y), Czz = -2.0 * z * z, Cxx1 = 1.0 + -2.0 * x * x;
+	float R[9];
+	R[0] = PxReal((1.0 + Tyy) + Czz);
+	R[1] = PxReal(-2.0 * (z * w) + 2.0 * (x * y));
+	R[2] = PxReal(2.0 * (w * y) + 2.0 * (x * z));
+	R[3] = PxReal(2.0 * (x * y) + 2.0 * (z * w));
+	R[4] = PxReal(Czz + Cxx1);
+	R[5] = PxReal(-2.0 * (w * x) + 2.0 * (y * z));
+	R[6] = PxReal(2.0 * (x * z) + -2.0 * (w * y));
+	R[7] = PxReal(2.0 * (y * z) + 2.0 * (w * x));
+	R[8] = PxReal(Cxx1 + Tyy);
+	const double d0 = InvI.x, d1 = InvI.y, d2 = InvI.z;
+	const double a0 = d0 * R[0], b0 = d0 * R[3], t14 = PxReal(d0 * R[6]);
+	const double t10 = PxReal(d1 * R[1]), t0c = PxReal(d1 * R[4]), c1 = d1 * R[7];
+	const double t08 = PxReal(d2 * R[2]), t04 = PxReal(d2 * R[5]), e2 = d2 * R[5], f2 = d2 * R[8];
+	M[0] = PxReal((R[0] * a0 + R[1] * t10) + R[2] * t08);
+	M[4] = PxReal((b0 * R[3] + t0c * R[4]) + e2 * R[5]);
+	M[8] = PxReal((t14 * R[6] + c1 * R[7]) + f2 * R[8]);
+	M[1] = M[3] = PxReal((a0 * R[3] + t10 * R[4]) + t08 * R[5]);
+	M[2] = M[6] = PxReal((a0 * R[6] + t10 * R[7]) + t08 * R[8]);
+	M[5] = M[7] = PxReal((b0 * R[6] + t0c * R[7]) + t04 * R[8]);
+}
+
 void NpActor::AddFrameForce( const PxVec3& Force, const PxVec3& Torque, NxForceMode Mode, bool bWakeUp )
 {
 	if( !CanMove() )
 	{
 		return;
 	}
+	// PhysX 2.7 turns each call into accelerations at once (the force times the inverse mass, the torque times the
+	// world inverse inertia of the body's place now) and adds them to its sums, each stored as a float
 	if( Mode == NX_ACCELERATION )
 	{
 		FrameAccel += Force;
 		FrameAngAccel += Torque;
+		for( int i = 0; i < 3; i++ )
+		{
+			FrameLinAcc[i] = PxReal(double(FrameLinAcc[i]) + double(Force[i]));
+			FrameAngAcc[i] = PxReal(double(FrameAngAcc[i]) + double(Torque[i]));
+		}
 	}
 	else
 	{
 		FrameForce += Force;
 		FrameTorque += Torque;
+		const double InvMass = Dyn->getInvMass();
+		for( int i = 0; i < 3; i++ )
+		{
+			FrameLinAcc[i] = PxReal(double(FrameLinAcc[i]) + InvMass * double(Force[i]));
+		}
+		if( !Torque.isZero() )
+		{
+			double M[9];
+			NpWorldInvInertia27( PxGetBodyMassFrame(*Dyn).q, Dyn->getMassSpaceInvInertiaTensor(), M );
+			for( int i = 0; i < 3; i++ )
+			{
+				const double r = (double(Torque.x) * M[3 * i] + double(Torque.y) * M[3 * i + 1]) + double(Torque.z) * M[3 * i + 2];
+				FrameAngAcc[i] = PxReal(double(FrameAngAcc[i]) + r);
+			}
+		}
 	}
 	if( !bHasFrameForces )
 	{

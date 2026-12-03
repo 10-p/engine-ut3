@@ -196,12 +196,18 @@ static const PxReal NpLeastDamper = 1.0e-5f;
  */
 static PxVec3 NpStepGain( NpActor* Actor, const PxVec3& Point, PxReal Dt )
 {
-	PxRigidDynamic* Body = Actor->Dyn;
-	PxVec3 Lin = (Actor->BodyFlags & NX_BF_DISABLE_GRAVITY) ? PxVec3(0.0f) : Actor->Scene->Px->getGravity();
+	const bool bGravity = !(Actor->BodyFlags & NX_BF_DISABLE_GRAVITY);
+	const PxVec3 Gravity = bGravity ? Actor->Scene->Px->getGravity() : PxVec3(0.0f);
 	if( !Actor->bHasFrameForces )
 	{
-		return Lin * Dt;
+		return Gravity * Dt;
 	}
+	// (the frame's forces as the accelerations the step adds to gravity's: NpActor::AddFrameForce)
+	const PxVec3& Acc = Actor->FrameLinAcc;
+	const PxVec3 Lin = bGravity ? PxVec3( PxReal(double(Acc.x) + double(Gravity.x)), PxReal(double(Acc.y) + double(Gravity.y)),
+		PxReal(double(Acc.z) + double(Gravity.z)) ) : Acc;
+	return (Lin + Actor->FrameAngAcc.cross( Point - PxGetBodyMassFrame(*Actor->Dyn).p )) * Dt;
+}
 	Lin += Actor->FrameAccel + Actor->FrameForce * Body->getInvMass();
 	const PxTransform ComPose = Body->getGlobalPose() * Body->getCMassLocalPose();
 	const PxVec3 InvI = Body->getMassSpaceInvInertiaTensor();
