@@ -4443,3 +4443,27 @@ of the game is slower by more than its own spread; the game itself on the page w
   (its first parting step 18 to 19); `pair.hover.car` 297 to 298, after its parting at step 70, which stays. The
   ragdolls 36 lines nearer, 28 further, first partings 2 earlier and 2 later. The game's ragdoll: the hips 22.8 to
   19.2 units at worst, any body 59.6 as before.
+
+## The head gib, two courses' first partings and B13's reports (measured, not closed)
+
+- The head gib and the torso's box: both shapes' poses, sizes, masses and speeds at the gibs' first step, as the layer
+  had them (a temporary diagnostic in its pair filter), made again on both libraries (a probe of two bodies): no
+  contact on either, at that step or the next; the head's pair with a chunk's box gives the same contacts on both to
+  five digits. The head's 221 units a second on 2.7.3 does not come from that pair as the layer made it: every gib's
+  first record differs already (the torso 1185, 62, 13 against 1194, 49, 78), so the gibs start otherwise there.
+- hullinbox's hull in a box: 2.7.3's box as a hull lists its faces as PhysX 3.4's does (-z, +x, +z, -x, +y, -y), skips
+  the faces turned from the other's centre as PhysX 3.4 does, keeps the first of equal depths, and takes the hull's
+  faces over the box's only when strictly less deep: the same rules. That it takes +x at 0.15 and +z at the middle
+  where the layer takes -z comes from the last bits of its x87 projections (and at the middle from which faces the
+  centre's offset leaves), as with two boxes. Not put in.
+- The older Manta (`manta.txt`) parts at frame 57, not 88 (the course measure begins at 3.2 s): the upward speed after
+  the woken Manta's first frame, 2.714 on the reference against -20.466; its hover wheels leave the ground in that
+  frame on both, and no shape of it touches anything before frame 70: the wheels' last push, not a contact.
+- The Cicada (`cicada.txt`) parts at frame 56, when it wakes: seven boxes of one body lie 0.59 deep in the terrain,
+  across two of its components (two height fields), some on a slope (normals 0.07 off the vertical). It is pushed up
+  as far on both (150.83 against 150.82) but not alike sideways (18.3, 15.4 against -9.8, -2.0 units a second); a
+  probe needs the terrain's samples there.
+- B13: `report.stack.force` parts at step 18 in the summed normal force's x part only (-0.196 on both 2.7.3 builds
+  against -0.118; the z part -1.258 against -1.259): the box landed on the other turns about the vertical otherwise;
+  the two boxes exchanged change nothing there. `report.slide.force` at step 8: -195.08 on 2.7.3 for Windows, -179.04
+  on 2.7.3 for Linux, the layer -188.54 between them (once what is allowed).

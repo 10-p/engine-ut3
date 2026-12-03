@@ -84,6 +84,17 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     certificate's calls part: 250 in motion, 4 in reports, 216 by five times, 336 recorded (345 before), no recorded
     bound passed; `rubtip.*` and `sleep.in.*.hull.awake` cover nothing and are struck; the page's physcall is the
     native one line for line.
+    Then (LOG "A capsule on a box: PhysX 2.7's own contacts", "Two boxes: clipped without the contact distance"):
+    2.7.3's capsule-box generator in place of PhysX 3.4's (the order rule for a capsule on a box taken out), two
+    boxes clipped without the contact distance and their depths summed as 2.7.3's x87 does: at 2.7.3's poses after
+    the floating ragdoll's first step every capsule-box pair and nine of seventeen box-box pairs are equal (the
+    other eight: which of two faces equally deep to the last bits is the reference). physcall 590 differ as
+    before (`pair.car.car`, `report.stack.first.force` nearer; `pair.hover.car` one time further after its own
+    parting); the game's ragdoll the hips 20.1 to 19.2, any body 46.6 to 59.6 (it parts in its first frame at
+    the ankle's box in the terrain, the cloth and the joints, before and after). The calls part as before: 250,
+    4, 216, 336 recorded, no recorded bound passed; the page's physcall is the native one line for line. Open
+    (LOG "The head gib, two courses' first partings and B13's reports"): the gibs' start, the Cicada's wake in
+    two terrain fields, the older Manta's last hover push (the wheels), `report.stack.force`, `kick.disc.e3`.
   - B5, under way. Laws measured and made: PhysX 2.7's sleep is PhysX 3.4's own counter (0.4 s; below 0.2 s the
     step's velocities are summed and their energy per mass tested against the threshold, times one and the
     body's interactions; a test passed resets the counter by the energy's share) with these differences, now in
