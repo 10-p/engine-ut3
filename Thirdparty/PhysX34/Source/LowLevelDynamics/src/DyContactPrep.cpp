@@ -89,7 +89,7 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 							const PxReal restDist, PxU8* frictionDataPtr,
 							const PxReal maxCCDSeparation,
 							const PxReal solverOffsetSlopF32,
-							bool frictionAtEnd, bool point27, bool field27, const PxQuat* shapeRot27)
+							bool frictionAtEnd, bool point27, bool field27, const PxQuat* shapeRot27, const PxU32* ownMaterial27)
 {
 	// NOTE II: the friction patches are sparse (some of them have no contact patches, and
 	// therefore did not get written back to the cache) but the patch addresses are dense,
@@ -195,7 +195,6 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 		header->flags = flags;
 		FStore(invMass0_dom0fV, &header->invMass0);
 		FStore(FNeg(invMass1_dom1fV), &header->invMass1);
-		const FloatV restitution = FLoad(combinedRestitution);
 	
 		PxU32 pointStride = sizeof(SolverContactPoint);
 		PxU32 frictionStride = sizeof(SolverContactFriction);
@@ -213,8 +212,18 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 		// (solver/PxMaterial27.h), each row held on its own
 		PxAniso27 aniso27;
 		const PxU32 materials27 = contactBase0->internalFaceIndex1;
-		const bool anisotropic27 = point27 && PxAnisotropy27(materials27 & 0xffff, materials27 >> 16, shapeRot27[0], shapeRot27[1], -normal27,
-			1.0f, 1.0f, aniso27);
+		const PxU32 material27[2] = { ownMaterial27[0] != 0xffffffff ? ownMaterial27[0] : (materials27 & 0xffff),
+			ownMaterial27[1] != 0xffffffff ? ownMaterial27[1] : (materials27 >> 16) };
+		const bool anisotropic27 = point27 && PxAnisotropy27(material27[0], material27[1], shapeRot27[0], shapeRot27[1], -normal27, 1.0f, 1.0f, aniso27);
+		// (a shape's own material instead of the contact's: its restitution too)
+		PxReal restitution27 = combinedRestitution;
+		if(anisotropic27 && (ownMaterial27[0] != 0xffffffff || ownMaterial27[1] != 0xffffffff))
+		{
+			const PxMaterial27& m0 = *PxMaterial27Of(material27[0]);
+			const PxMaterial27& m1 = *PxMaterial27Of(material27[1]);
+			restitution27 = PxCombine27(m0.restitution, m1.restitution, PxMax(m0.restitutionCombine, m1.restitutionCombine));
+		}
+		const FloatV restitution = FLoad(restitution27);
 		const Vec3V normal = V3LoadU(normal27);
 		const FloatV normalLenSq = V3LengthSq(normal);
 		const VecCrossV norCross = V3PrepareCross(normal);
@@ -770,7 +779,7 @@ bool createFinalizeSolverContacts(
 					data0, data1, invDtF32, bounceThresholdF32,
 					contactDesc.mInvMassScales.linear0, contactDesc.mInvMassScales.angular0, contactDesc.mInvMassScales.linear1, contactDesc.mInvMassScales.angular1, 
 					hasForceThreshold, staticOrKinematicBody, contactDesc.restDistance, frictionDataPtr, contactDesc.maxCCDSeparation, solverOffsetSlop,
-					!contactDesc.frictionPerPoint, point27, contactDesc.heightField27, contactDesc.shapeRot27);
+					!contactDesc.frictionPerPoint, point27, contactDesc.heightField27, contactDesc.shapeRot27, contactDesc.ownMaterial27);
 			}
 			//KS - set to 0 so we have a counter for the number of times we solved the constraint
 			//only going to be used on SPU but might as well set on all platforms because this code is shared

@@ -3,6 +3,7 @@
 =============================================================================*/
 
 #include "NxCompatInternal.h"
+#include "solver/PxMaterial27.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -601,15 +602,17 @@ void NxPhysicsSDK::releaseHeightField( NxHeightField& HeightField )
 	delete Field;
 }
 
-PxHeightField* NpHeightField::Get( NxU32 HoleMaterial, bool bFlipRows, bool bFlipColumns )
+PxHeightField* NpHeightField::Get( NxU32 HoleMaterial, bool bFlipRows, bool bFlipColumns, PxMaterial* Own )
 {
-	const NxU32 Key = (HoleMaterial & 0x1ff) | (bFlipRows ? 0x1000 : 0) | (bFlipColumns ? 0x2000 : 0);
+	const NxU32 OwnHandle = Own ? PxMaterialHandle27( *Own ) : 0;
+	const NxU32 Key = (HoleMaterial & 0x1ff) | (bFlipRows ? 0x1000 : 0) | (bFlipColumns ? 0x2000 : 0) | (OwnHandle << 16);
 	std::map<NxU32,PxHeightField*>::iterator It = ByHole.find(Key);
 	if( It != ByHole.end() )
 	{
 		return It->second;
 	}
 	std::vector<PxHeightFieldSample> Copy( Samples.size() );
+	bool bHoles = false;
 	for( NxU32 r=0; r<Rows; r++ )
 	{
 		for( NxU32 c=0; c<Columns; c++ )
@@ -631,6 +634,7 @@ PxHeightField* NpHeightField::Get( NxU32 HoleMaterial, bool bFlipRows, bool bFli
 			// a material named 127 that is not the hole material would be read as a hole: it becomes 126
 			if( HoleMaterial < 0x80 )
 			{
+				bHoles = bHoles || (Corner.materialIndex0 & 0x7f) == HoleMaterial || (Corner.materialIndex1 & 0x7f) == HoleMaterial;
 				M0 = (M0 == HoleMaterial) ? (PxU8)PxHeightFieldMaterial::eHOLE : (M0 == 127 ? 126 : M0);
 				M1 = (M1 == HoleMaterial) ? (PxU8)PxHeightFieldMaterial::eHOLE : (M1 == 127 ? 126 : M1);
 			}
@@ -667,6 +671,10 @@ PxHeightField* NpHeightField::Get( NxU32 HoleMaterial, bool bFlipRows, bool bFli
 	}
 	PxHeightField* Field = GNp.Cooking ? GNp.Cooking->createHeightField( PxDesc, GNp.Physics->getPhysicsInsertionCallback() ) : 0;
 	ByHole[Key] = Field;
+	if( Field )
+	{
+		PxSetHeightField27( Field, bHoles, OwnHandle );
+	}
 	return Field;
 }
 

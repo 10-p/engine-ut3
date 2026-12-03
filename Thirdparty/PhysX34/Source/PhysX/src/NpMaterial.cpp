@@ -219,3 +219,36 @@ PxU32 physx::PxMaterialHandle27(const PxMaterial& material)
 	return static_cast<const NpMaterial&>(material).getHandle();
 }
 
+static const PxU32 HEIGHTFIELD27_SLOTS = 8192;
+static PxHeightField27 gHeightFields27[HEIGHTFIELD27_SLOTS];
+
+static PxU32 heightFieldSlot27(const PxHeightField* field)
+{
+	return PxU32((size_t(field) >> 4) * 2654435761u) & (HEIGHTFIELD27_SLOTS - 1);
+}
+
+void physx::PxSetHeightField27(const PxHeightField* field, bool holes, PxU32 materialHandle)
+{
+	for(PxU32 i = 0, s = heightFieldSlot27(field); i < HEIGHTFIELD27_SLOTS; i++, s = (s + 1) & (HEIGHTFIELD27_SLOTS - 1))
+	{
+		if(gHeightFields27[s].field == field || gHeightFields27[s].field == NULL)
+		{
+			gHeightFields27[s].field = field;
+			gHeightFields27[s].holes = holes;
+			gHeightFields27[s].material = materialHandle;
+			return;
+		}
+	}
+}
+
+const PxHeightField27* physx::PxGetHeightField27(const PxHeightField* field)
+{
+	for(PxU32 i = 0, s = heightFieldSlot27(field); i < HEIGHTFIELD27_SLOTS; i++, s = (s + 1) & (HEIGHTFIELD27_SLOTS - 1))
+	{
+		if(gHeightFields27[s].field == field)
+			return gHeightFields27 + s;
+		if(gHeightFields27[s].field == NULL)
+			return NULL;
+	}
+	return NULL;
+}

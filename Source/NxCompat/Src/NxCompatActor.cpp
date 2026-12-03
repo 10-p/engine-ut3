@@ -199,7 +199,7 @@ static NpShape* NpCreateShape( NpActor* Actor, const NxShapeDesc& Desc )
 			// from where the mirrored field's far edge lies
 			const bool bFlipRows = HF.rowScale < 0.0f, bFlipColumns = HF.columnScale < 0.0f;
 			const PxReal RowScale = ::fabsf(HF.rowScale), ColumnScale = ::fabsf(HF.columnScale);
-			PxHeightField* PxField = Field ? Field->Get( HF.holeMaterial & 0x7f, bFlipRows, bFlipColumns ) : 0;
+			PxHeightField* PxField = Field ? Field->Get( HF.holeMaterial & 0x7f, bFlipRows, bFlipColumns, Material ) : 0;
 			if( PxField && HF.heightScale > 0.0f && RowScale > 0.0f && ColumnScale > 0.0f )
 			{
 				Px = PxRigidActorExt::createExclusiveShape( *Actor->Px, PxHeightFieldGeometry( PxField, PxMeshGeometryFlags(), HF.heightScale, RowScale, ColumnScale ), &Material, 1, PxFlags );

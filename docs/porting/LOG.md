@@ -5905,3 +5905,20 @@ bound). The layer (`solver/PxMaterial27.h`): each material's 2.7 values kept by 
 with an anisotropic material rubbed point by point (`DyDynamics`), the contacts' two materials carried with them
 (`DyContactPrepShared`), the rows across and along (`DyContactPrep`), each held on its own (`DySolverConstraints`).
 physcall's cases have no anisotropic material: none moves.
+
+## A height field with a hole: its contacts an ordinary shape's (read from 2.7.3, put in)
+
+- A height field any of whose samples carries its shape's hole material gives its contacts no triangle: 2.7.3 sets
+  a pair's feature bit for a field only while the field has no hole (0xe4823 compares the field shape's hole
+  material with a word that differs once a sample is a hole). Its contacts are then made as an ordinary shape's:
+  patches, as on a plane (`aniso-slide` with holes in the field: equal to the box on a plane to 1e-6 on 2.7.3; the
+  layer now within 4e-5 of it), and an anisotropic point on it takes the field shape's own material, its friction and its
+  restitution, not the sample's (`aniso-slide` with the field shape's own material without friction: no friction).
+- UT3's terrain shapes have material 0 (no friction, no restitution). The Stealthbender's rear corners land on two
+  terrain components with holes: on 2.7.3 they push with the hull's restitution alone (0.1, not the ground's 0.3) and
+  without friction; its front corners land on whole components and take the samples' material.
+- The layer (`solver/PxMaterial27.h`): each PhysX 3.4 field made for a shape knows whether it has a hole and its
+  shape's own material; such a field's pair is not rubbed point by point, and an anisotropic point on it combines
+  with that material. The landing rebuilt: frame 103 up 61.024 and spin (0.1492, -0.1070, 0.0465) on the layer,
+  61.057 and (0.1491, -0.1070, 0.0469) on the 2.7.3 library (61.217 and (0.1446, -0.1059, 0.0471) on the retail
+  DLLs); before 100.62 and (0.4485, 0.4756, 0.0519).

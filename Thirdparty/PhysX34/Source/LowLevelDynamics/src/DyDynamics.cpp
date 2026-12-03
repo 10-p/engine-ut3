@@ -38,6 +38,7 @@
 #include "DyDynamics.h"
 #include "solver/PxMaterial27.h"
 #include "PxvGeometry.h"
+#include "GuGeometryUnion.h"
 #include "DyBodyCoreIntegrator.h"
 #include "DySolverCore.h"
 #include "DySolverControl.h"
@@ -2869,12 +2870,31 @@ static PxU32 createFinalizeContacts_Parallel(PxSolverBodyData* solverBodyData, T
 				blockDesc.hasForceThresholds = !!(unit.flags & PxcNpWorkUnitFlag::eFORCE_THRESHOLD);
 				blockDesc.disableStrongFriction = !!(unit.flags & PxcNpWorkUnitFlag::eDISABLE_STRONG_FRICTION);
 				// engine-ut3: see PxSolverContactDesc::frictionPerPoint
-				blockDesc.frictionPerPoint = unit.geomType0 == PxGeometryType::eHEIGHTFIELD || unit.geomType1 == PxGeometryType::eHEIGHTFIELD;
-				blockDesc.heightField27 = blockDesc.frictionPerPoint;
+				// engine-ut3: a height field's points are PhysX 2.7's records unless a sample of it is a hole: its contacts
+				// are then an ordinary shape's and take the shape's own material (solver/PxMaterial27.h)
+				{
+					const PxsShapeCore* shapes[2] = { unit.shapeCore0, unit.shapeCore1 };
+					const PxU8 types[2] = { unit.geomType0, unit.geomType1 };
+					blockDesc.heightField27 = false;
+					bool records = false;
+					for(PxU32 s = 0; s < 2; s++)
+					{
+						blockDesc.ownMaterial27[s] = 0xffffffff;
+						if(types[s] != PxGeometryType::eHEIGHTFIELD || !shapes[s])
+							continue;
+						blockDesc.heightField27 = true;
+						const PxHeightField27* field = PxGetHeightField27(shapes[s]->geometry.get<const PxHeightFieldGeometryLL>().heightField);
+						if(field && field->holes)
+							blockDesc.ownMaterial27[s] = field->material;
+						else
+							records = true;
+					}
+					blockDesc.frictionPerPoint = records;
+				}
 				// engine-ut3: a pair with an anisotropic material is rubbed point by point too (solver/PxMaterial27.h)
 				{
-					const PxMaterial27* m0 = PxMaterial27Of(unit.shapeCore0->materialIndex);
-					const PxMaterial27* m1 = unit.shapeCore1 ? PxMaterial27Of(unit.shapeCore1->materialIndex) : NULL;
+					const PxMaterial27* m0 = PxMaterial27Of(blockDesc.ownMaterial27[0] != 0xffffffff ? blockDesc.ownMaterial27[0] : unit.shapeCore0->materialIndex);
+					const PxMaterial27* m1 = unit.shapeCore1 ? PxMaterial27Of(blockDesc.ownMaterial27[1] != 0xffffffff ? blockDesc.ownMaterial27[1] : unit.shapeCore1->materialIndex) : NULL;
 					if((m0 && (m0->flags & 1)) || (m1 && (m1->flags & 1)))
 						blockDesc.frictionPerPoint = true;
 					const PxsRigidCore* cores[2] = { unit.rigidCore0, unit.rigidCore1 };

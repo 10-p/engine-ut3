@@ -210,6 +210,8 @@ struct PxSolverContactDesc : public PxSolverConstraintPrepDescBase
 	// of the two shapes, for a material's direction of anisotropy (solver/PxMaterial27.h)
 	bool heightField27;
 	PxQuat shapeRot27[2];
+	// engine-ut3: the material a shape's contacts take instead of the contact's own (a height field with holes; ~0: none)
+	PxU32 ownMaterial27[2];
 
 	PxReal restDistance;					//!< A distance at which the solver should aim to hold the bodies separated. Default is 0
 	PxReal maxCCDSeparation;				//!< A distance used to configure speculative CCD behavior. Default is PX_MAX_F32. Set internally in PhysX for bodies with eENABLE_SPECULATIVE_CCD on. Do not set directly!

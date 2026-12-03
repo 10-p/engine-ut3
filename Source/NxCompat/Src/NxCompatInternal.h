@@ -159,9 +159,10 @@ public:
 	NpHeightField() : Rows(0), Columns(0), Thickness(0.0f), ConvexEdgeThreshold(0.0f), Flags(0), RefCount(0) {}
 	/**
 	 * The field whose samples with this material (its low seven bits) are holes, 0x100 for none; with its rows or
-	 * columns in reverse order for a shape whose row or column scale is negative (PhysX 3 has no such scale).
+	 * columns in reverse order for a shape whose row or column scale is negative (PhysX 3 has no such scale); one for
+	 * each own material of the shapes too (solver/PxMaterial27.h keeps whether a sample is a hole, and that material).
 	 */
-	PxHeightField* Get( NxU32 HoleMaterial, bool bFlipRows, bool bFlipColumns );
+	PxHeightField* Get( NxU32 HoleMaterial, bool bFlipRows, bool bFlipColumns, PxMaterial* Own );
 	void Release();
 };
 

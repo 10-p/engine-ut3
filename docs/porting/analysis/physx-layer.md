@@ -832,7 +832,7 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | The SSE reciprocal and square-root estimates (`_mm_rcp_ps`, `_mm_rsqrt_ps`) replaced by exact divides, as WebAssembly computes them: the cloth solver's and the vector library's | `PsUnixSse2InlineAoS`, `PsWindowsInlineAoS`, `LowLevelCloth/sse2` |
 | A cloth mesh's edges in the order PhysX 2.7's cooker gives them, and the cloth solved as PhysX 2.7 solves it, in the layer (no longer PhysX 3.4's cloth) | `NxCompatCloth` |
 | The step and cooking without flush-to-zero and denormals-are-zero: tiny numbers kept, as WebAssembly and 2.7's x87 keep them | `PsUnixFPU`, `PsWindowsFPU` |
-| An anisotropic material's contact as 2.7's point record: rubbed across and along the material's direction, each row within its own bounds (`solver/PxMaterial27.h`) | `DyDynamics`, `DyContactPrep`, `DyContactPrepShared`, `DySolverConstraints`, `DySolverContact`, `PxSolverDefs`, `NpMaterial` |
+| An anisotropic material's contact as 2.7's point record: rubbed across and along the material's direction, each row within its own bounds; a height field with a hole sample met as an ordinary shape, its anisotropic points with the shape's own material (`solver/PxMaterial27.h`) | `DyDynamics`, `DyContactPrep`, `DyContactPrepShared`, `DySolverConstraints`, `DySolverContact`, `PxSolverDefs`, `NpMaterial` |
 
 **The hull grower** (`PhysXCooking/src/convex/InflationConvexHullLib.cpp`). The engine asks for every hull grown
 by its skin width (NX_CF_INFLATE_CONVEX), and PhysX 3.4 keeps PhysX 2.7's grower for that beside its newer

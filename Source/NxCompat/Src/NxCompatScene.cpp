@@ -1000,6 +1000,8 @@ void NpMaterial::Apply()
 		M.dynamicFrictionV = Desc.dynamicFrictionV;
 		M.dir = N2P( Desc.dirOfAnisotropy );
 		M.frictionCombine = (PxU32)Desc.frictionCombineMode;
+		M.restitution = Desc.restitution;
+		M.restitutionCombine = (PxU32)Desc.restitutionCombineMode;
 	}
 }
 

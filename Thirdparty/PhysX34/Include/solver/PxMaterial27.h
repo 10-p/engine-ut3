@@ -1,5 +1,5 @@
-// engine-ut3: PhysX 2.7's anisotropic friction (NX_MF_ANISOTROPIC), shared by the layer, which keeps each material's
-// PhysX 2.7 values here, and the solver's contact rows.
+// engine-ut3: PhysX 2.7's anisotropic friction (NX_MF_ANISOTROPIC) and its height fields with holes, shared by the
+// layer, which keeps each material's and field's PhysX 2.7 facts here, and the solver's contact rows.
 
 #ifndef PX_MATERIAL_27_H
 #define PX_MATERIAL_27_H
@@ -15,13 +15,15 @@ namespace physx
 class PxMaterial;
 
 /** A material as PhysX 2.7 holds it: its flags word (bit 0 anisotropic), its frictions across and along (V) its
-	direction, the direction in the frame of the shape it is on, and its friction combine mode (NxCombineMode). */
+	direction, the direction in the frame of the shape it is on, its restitution and the combine modes (NxCombineMode). */
 struct PxMaterial27
 {
 	PxU32	flags;
 	PxReal	staticFriction, dynamicFriction, staticFrictionV, dynamicFrictionV;
 	PxVec3	dir;
 	PxU32	frictionCombine;
+	PxReal	restitution;
+	PxU32	restitutionCombine;
 };
 
 static const PxU32 PX_MATERIAL27_COUNT = 4096;
@@ -36,6 +38,20 @@ PX_INLINE const PxMaterial27* PxMaterial27Of(PxU32 index)
 {
 	return index < PX_MATERIAL27_COUNT ? PxMaterials27() + index : NULL;
 }
+
+class PxHeightField;
+
+/** A height field as PhysX 2.7 makes contacts with it: whether any sample has the hole material (its contacts then
+	carry no triangle: they are an ordinary shape's, and take the field shape's own material), and that material. */
+struct PxHeightField27
+{
+	const PxHeightField*	field;
+	bool					holes;
+	PxU32					material;
+};
+
+void PxSetHeightField27(const PxHeightField* field, bool holes, PxU32 materialHandle);
+const PxHeightField27* PxGetHeightField27(const PxHeightField* field);
 
 /** Two coefficients combined as PhysX 2.7 combines them: average, minimum, product or maximum. */
 PX_INLINE PxReal PxCombine27(PxReal a, PxReal b, PxU32 mode)
