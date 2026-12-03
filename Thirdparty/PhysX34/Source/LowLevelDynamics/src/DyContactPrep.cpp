@@ -55,6 +55,7 @@ using namespace Gu;
 #include "PxsMaterialCombiner.h"
 #include "DyContactPrepShared.h"
 #include "solver/PxFieldFrame27.h"
+#include "solver/PxMaterial27.h"
 
 using namespace Ps::aos;
 
@@ -88,7 +89,7 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 							const PxReal restDist, PxU8* frictionDataPtr,
 							const PxReal maxCCDSeparation,
 							const PxReal solverOffsetSlopF32,
-							bool frictionAtEnd, bool point27)
+							bool frictionAtEnd, bool point27, bool field27, const PxQuat* shapeRot27)
 {
 	// NOTE II: the friction patches are sparse (some of them have no contact patches, and
 	// therefore did not get written back to the cache) but the patch addresses are dense,
@@ -203,11 +204,17 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 		// (PxFieldFrame27.h), rubbed along the other two
 		PxReal frame27[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
 		PxVec3 normal27 = buffer[c.contactPatches[c.correlationListHeads[i]].start].normal;
-		if(point27)
+		if(point27 && field27)
 		{
 			PxFieldFrame27(-normal27, frame27);
 			normal27 = -PxFieldFrameNormal27(frame27);
 		}
+		// engine-ut3: a point where either material is anisotropic rubs along and across the material's direction
+		// (solver/PxMaterial27.h), each row held on its own
+		PxAniso27 aniso27;
+		const PxU32 materials27 = contactBase0->internalFaceIndex1;
+		const bool anisotropic27 = point27 && PxAnisotropy27(materials27 & 0xffff, materials27 >> 16, shapeRot27[0], shapeRot27[1], -normal27,
+			1.0f, 1.0f, aniso27);
 		const Vec3V normal = V3LoadU(normal27);
 		const FloatV normalLenSq = V3LengthSq(normal);
 		const VecCrossV norCross = V3PrepareCross(normal);
@@ -260,6 +267,8 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 		const bool haveFriction = (disableStrongFriction == 0 && frictionPatch.anchorCount != 0) ;//PX_IR(n.staticFriction) > 0 || PX_IR(n.dynamicFriction) > 0;
 		header->numNormalConstr		= Ps::to8(contactCount);
 		header->numFrictionConstr	= Ps::to8(haveFriction ? frictionPatch.anchorCount*2 : 0);
+		if(anisotropic27)
+			header->flags = PxU8(header->flags | SolverContactHeader::eANISO_27);
 	
 		header->type				= type;
 
@@ -277,7 +286,17 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 			header->frictionBrokenWritebackByte = frictionDataPtr + frictionPatchWritebackAddrIndex*sizeof(FrictionPatch);
 			const Gu::ContactPoint& contact = *contactBase0;
 			PxVec3 axes[2];
-			PxFieldFrameAxes27(frame27, axes[0], axes[1]);
+			if(anisotropic27)
+			{
+				axes[0] = aniso27.across;
+				axes[1] = aniso27.along;
+			}
+			else if(field27)
+				PxFieldFrameAxes27(frame27, axes[0], axes[1]);
+			else
+				PxPlaneSpace27(-normal27, axes[0], axes[1]);
+			const PxReal statics27[2] = { aniso27.staticAcross, aniso27.staticAlong };
+			const PxReal dynamics27[2] = { aniso27.dynamicAcross, aniso27.dynamicAlong };
 			const Vec3V point = V3LoadA(contact.point);
 			const Vec3V ra = V3Sub(point, bodyFrame0p);
 			const Vec3V rb = V3Sub(point, bodyFrame1p);
@@ -305,6 +324,8 @@ static void setupFinalizeSolverConstraints(Sc::ShapeInteraction* shapeInteractio
 				f->raXnXYZ_velMultiplierW = V4SetW(raXnSqrtInertia, velMultiplier);
 				f->rbXnXYZ_biasW = V4SetW(rbXnSqrtInertia, FMul(V3Dot(t, error), invDt));
 				FStore(FSub(V3Dot(tvel, t), vrel), &f->targetVel);
+				f->staticFriction27 = anisotropic27 ? statics27[k] : 0.0f;
+				f->dynamicFriction27 = anisotropic27 ? dynamics27[k] : 0.0f;
 			}
 		}
 		else if(haveFriction)
@@ -749,7 +770,7 @@ bool createFinalizeSolverContacts(
 					data0, data1, invDtF32, bounceThresholdF32,
 					contactDesc.mInvMassScales.linear0, contactDesc.mInvMassScales.angular0, contactDesc.mInvMassScales.linear1, contactDesc.mInvMassScales.angular1, 
 					hasForceThreshold, staticOrKinematicBody, contactDesc.restDistance, frictionDataPtr, contactDesc.maxCCDSeparation, solverOffsetSlop,
-					!contactDesc.frictionPerPoint, point27);
+					!contactDesc.frictionPerPoint, point27, contactDesc.heightField27, contactDesc.shapeRot27);
 			}
 			//KS - set to 0 so we have a counter for the number of times we solved the constraint
 			//only going to be used on SPU but might as well set on all platforms because this code is shared

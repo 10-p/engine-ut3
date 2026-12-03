@@ -145,8 +145,8 @@ void conclude1D(const PxSolverConstraintDesc& desc, SolverContext& /*cache*/)
 
 // engine-ut3: PhysX 2.7 solves a point on a height field in one go (SolverContactHeader::ePOINT_27), in every pass: its
 // normal impulse and both friction impulses from the velocities before either, the friction held within a disc of the
-// point's own normal impulse (past its static bound set to the dynamic one) and left as it is while the point carries
-// no normal impulse
+// point's own normal impulse (past its static bound set to the dynamic one; each row on its own for an anisotropic
+// material) and left as it is while the point carries no normal impulse
 static void solvePoint27(const SolverContactHeader& hdr, const SolverContactPoint& c, PxF32* PX_RESTRICT forceBuffer,
 	SolverContactFriction* PX_RESTRICT frictions, const bool dynamicB, Vec3V& linVel0V, Vec3V& angState0V, Vec3V& linVel1V, Vec3V& angState1V)
 {
@@ -180,13 +180,26 @@ static void solvePoint27(const SolverContactHeader& hdr, const SolverContactPoin
 			const PxReal velMultiplier = f.getVelMultiplierPxF32();
 			total[k] = f.getAppliedForcePxF32() - (f.getBiasPxF32() - f.targetVel) * velMultiplier - vel * velMultiplier;
 		}
-		const PxReal sumSq = total[0] * total[0] + total[1] * total[1];
-		const PxReal maxStatic = hdr.getStaticFrictionPxF32() * newN;
-		if(sumSq > maxStatic * maxStatic)
+		if(hdr.flags & SolverContactHeader::eANISO_27)
 		{
-			const PxReal scale = hdr.getDynamicFrictionPxF32() * newN / PxSqrt(sumSq);
-			total[0] *= scale;
-			total[1] *= scale;
+			// (an anisotropic material's point: each row within its own static bound, past it set to its dynamic one)
+			for(PxU32 k = 0; k < 2; k++)
+			{
+				const PxReal size = PxAbs(total[k]);
+				if(size > frictions[k].staticFriction27 * newN)
+					total[k] *= frictions[k].dynamicFriction27 * newN / size;
+			}
+		}
+		else
+		{
+			const PxReal sumSq = total[0] * total[0] + total[1] * total[1];
+			const PxReal maxStatic = hdr.getStaticFrictionPxF32() * newN;
+			if(sumSq > maxStatic * maxStatic)
+			{
+				const PxReal scale = hdr.getDynamicFrictionPxF32() * newN / PxSqrt(sumSq);
+				total[0] *= scale;
+				total[1] *= scale;
+			}
 		}
 		for(PxU32 k = 0; k < 2; k++)
 		{

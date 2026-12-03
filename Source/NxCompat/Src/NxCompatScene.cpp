@@ -4,6 +4,7 @@
 
 #include "NxCompatInternal.h"
 #include "solver/PxFieldFrame27.h"
+#include "solver/PxMaterial27.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <chrono>
@@ -987,6 +988,19 @@ void NpMaterial::Apply()
 	Px->setRestitutionCombineMode( CombineMode( Desc.restitutionCombineMode ) );
 	Px->setFlag( PxMaterialFlag::eDISABLE_FRICTION, (Desc.flags & NX_MF_DISABLE_FRICTION) != 0 );
 	Px->setFlag( PxMaterialFlag::eDISABLE_STRONG_FRICTION, (Desc.flags & NX_MF_DISABLE_STRONG_FRICTION) != 0 );
+	// (PhysX 2.7's own values, for the anisotropic friction of the solver's rows: solver/PxMaterial27.h)
+	const PxU32 Handle = PxMaterialHandle27( *Px );
+	if( Handle < PX_MATERIAL27_COUNT )
+	{
+		PxMaterial27& M = PxMaterials27()[Handle];
+		M.flags = Desc.flags;
+		M.staticFriction = Desc.staticFriction;
+		M.dynamicFriction = Desc.dynamicFriction;
+		M.staticFrictionV = Desc.staticFrictionV;
+		M.dynamicFrictionV = Desc.dynamicFrictionV;
+		M.dir = N2P( Desc.dirOfAnisotropy );
+		M.frictionCombine = (PxU32)Desc.frictionCombineMode;
+	}
 }
 
 NxMaterial* NxScene::createMaterial( const NxMaterialDesc& InDesc )
@@ -1028,9 +1042,9 @@ void NxMaterial::setStaticFriction( NxReal v )		{ Np(this)->Desc.staticFriction 
 NxReal NxMaterial::getStaticFriction() const		{ return Np(this)->Desc.staticFriction; }
 void NxMaterial::setRestitution( NxReal v )			{ Np(this)->Desc.restitution = v; Np(this)->Apply(); }
 NxReal NxMaterial::getRestitution() const			{ return Np(this)->Desc.restitution; }
-void NxMaterial::setDynamicFrictionV( NxReal v )	{ Np(this)->Desc.dynamicFrictionV = v; }
-void NxMaterial::setStaticFrictionV( NxReal v )		{ Np(this)->Desc.staticFrictionV = v; }
-void NxMaterial::setDirOfAnisotropy( const NxVec3& v )	{ Np(this)->Desc.dirOfAnisotropy = v; }
+void NxMaterial::setDynamicFrictionV( NxReal v )	{ Np(this)->Desc.dynamicFrictionV = v; Np(this)->Apply(); }
+void NxMaterial::setStaticFrictionV( NxReal v )		{ Np(this)->Desc.staticFrictionV = v; Np(this)->Apply(); }
+void NxMaterial::setDirOfAnisotropy( const NxVec3& v )	{ Np(this)->Desc.dirOfAnisotropy = v; Np(this)->Apply(); }
 void NxMaterial::setFlags( NxU32 Flags )			{ Np(this)->Desc.flags = Flags; Np(this)->Apply(); }
 NxU32 NxMaterial::getFlags() const					{ return Np(this)->Desc.flags; }
 void NxMaterial::setFrictionCombineMode( NxCombineMode Mode )		{ Np(this)->Desc.frictionCombineMode = Mode; Np(this)->Apply(); }

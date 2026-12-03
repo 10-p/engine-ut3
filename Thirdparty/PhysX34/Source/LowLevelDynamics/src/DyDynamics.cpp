@@ -36,6 +36,8 @@
 #include "PxsRigidBody.h"
 #include "PxsContactManager.h"
 #include "DyDynamics.h"
+#include "solver/PxMaterial27.h"
+#include "PxvGeometry.h"
 #include "DyBodyCoreIntegrator.h"
 #include "DySolverCore.h"
 #include "DySolverControl.h"
@@ -2868,6 +2870,29 @@ static PxU32 createFinalizeContacts_Parallel(PxSolverBodyData* solverBodyData, T
 				blockDesc.disableStrongFriction = !!(unit.flags & PxcNpWorkUnitFlag::eDISABLE_STRONG_FRICTION);
 				// engine-ut3: see PxSolverContactDesc::frictionPerPoint
 				blockDesc.frictionPerPoint = unit.geomType0 == PxGeometryType::eHEIGHTFIELD || unit.geomType1 == PxGeometryType::eHEIGHTFIELD;
+				blockDesc.heightField27 = blockDesc.frictionPerPoint;
+				// engine-ut3: a pair with an anisotropic material is rubbed point by point too (solver/PxMaterial27.h)
+				{
+					const PxMaterial27* m0 = PxMaterial27Of(unit.shapeCore0->materialIndex);
+					const PxMaterial27* m1 = unit.shapeCore1 ? PxMaterial27Of(unit.shapeCore1->materialIndex) : NULL;
+					if((m0 && (m0->flags & 1)) || (m1 && (m1->flags & 1)))
+						blockDesc.frictionPerPoint = true;
+					const PxsRigidCore* cores[2] = { unit.rigidCore0, unit.rigidCore1 };
+					const PxsShapeCore* shapes[2] = { unit.shapeCore0, unit.shapeCore1 };
+					const bool bodies[2] = { (unit.flags & PxcNpWorkUnitFlag::eDYNAMIC_BODY0) != 0, (unit.flags & PxcNpWorkUnitFlag::eDYNAMIC_BODY1) != 0 };
+					for(PxU32 s = 0; s < 2; s++)
+					{
+						PxQuat q(PxIdentity);
+						if(cores[s] && shapes[s])
+						{
+							q = cores[s]->body2World.q;
+							if(bodies[s] && !cores[s]->mIdtBody2Actor)
+								q = q * static_cast<const PxsBodyCore*>(cores[s])->getBody2Actor().q.getConjugate();
+							q = q * shapes[s]->transform.q;
+						}
+						blockDesc.shapeRot27[s] = q;
+					}
+				}
 				blockDesc.bodyState0 = (unit.flags & PxcNpWorkUnitFlag::eARTICULATION_BODY0) ? PxSolverContactDesc::eARTICULATION : PxSolverContactDesc::eDYNAMIC_BODY;
 				blockDesc.bodyState1 = (unit.flags & PxcNpWorkUnitFlag::eARTICULATION_BODY1) ? PxSolverContactDesc::eARTICULATION : (unit.flags & PxcNpWorkUnitFlag::eHAS_KINEMATIC_ACTOR) ? PxSolverContactDesc::eKINEMATIC_BODY :
 					((unit.flags & PxcNpWorkUnitFlag::eDYNAMIC_BODY1) ? PxSolverContactDesc::eDYNAMIC_BODY : PxSolverContactDesc::eSTATIC_BODY);

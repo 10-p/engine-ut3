@@ -203,3 +203,19 @@ PxCombineMode::Enum NpMaterial::getRestitutionCombineMode() const
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+
+// engine-ut3: the materials' PhysX 2.7 values (solver/PxMaterial27.h), by PhysX 3.4's index of each
+#include "solver/PxMaterial27.h"
+
+static PxMaterial27 gMaterials27[PX_MATERIAL27_COUNT];
+
+PxMaterial27* physx::PxMaterials27()
+{
+	return gMaterials27;
+}
+
+PxU32 physx::PxMaterialHandle27(const PxMaterial& material)
+{
+	return static_cast<const NpMaterial&>(material).getHandle();
+}
+

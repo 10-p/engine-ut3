@@ -169,6 +169,8 @@ PX_FORCE_INLINE PxU32 extractContacts(Gu::ContactBuffer& buffer, PxsContactManag
 					buffer.contacts[numContacts].restitution = iter.getRestitution();
 					const PxVec3& targetVel = iter.getTargetVel();
 					buffer.contacts[numContacts].targetVel = targetVel;
+					// engine-ut3: the two materials, for PhysX 2.7's anisotropic friction (solver/PxMaterial27.h)
+					buffer.contacts[numContacts].internalFaceIndex1 = PxU32(iter.getMaterialIndex0()) | (PxU32(iter.getMaterialIndex1()) << 16);
 					++numContacts;
 				}
 			}

@@ -206,6 +206,10 @@ struct PxSolverContactDesc : public PxSolverConstraintPrepDescBase
 	// with the contacts; every other pair by patches of contacts, its friction solved once, at the end of the
 	// position iterations (tools/dev/physcall rub, rublaw).
 	bool frictionPerPoint;					//!< Each contact its own friction patch, friction in every iteration that has it
+	// engine-ut3: a height field in the pair (its points rubbed one by one take PhysX 2.7's frame), and the world turns
+	// of the two shapes, for a material's direction of anisotropy (solver/PxMaterial27.h)
+	bool heightField27;
+	PxQuat shapeRot27[2];
 
 	PxReal restDistance;					//!< A distance at which the solver should aim to hold the bodies separated. Default is 0
 	PxReal maxCCDSeparation;				//!< A distance used to configure speculative CCD behavior. Default is PX_MAX_F32. Set internally in PhysX for bodies with eENABLE_SPECULATIVE_CCD on. Do not set directly!

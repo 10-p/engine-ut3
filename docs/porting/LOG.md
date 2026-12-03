@@ -5873,3 +5873,35 @@ difference in the layer's joints still to find.
   to 245.9; further, each after a first parting that did not move: `torlan-paladin` 28.3 to 162.5 (apart from its
   landing at frame 102 on both trees), the older Manta 45.5 to 343.7 (apart at frame 71, ten units at 162 on both),
   the Cicada 945.7 to 965.1 (frame 56), `drive-stealthbender` 4.7 to 21.3 (frame 103).
+
+## An anisotropic material's contacts (read from 2.7.3, put in)
+
+Found from the Stealthbender's landing (`drive-stealthbender` frame 103; the Paladin's 102 and the Scorpion's 103
+alike): the game's state at the landing dumped on both builds (the body, its shapes and wheels, the terrain
+components under it with their samples, the materials, every call on the body; a temporary dump in the phystest
+record) and rebuilt in a program run on both libraries gives 2.7.3's frame 103 on the 2.7.3 library and the layer's
+on the layer: the gap is the library's. Cut down, the hull's material decides it: `PhysMat_HellbenderDriving`
+(friction 0.7, FrictionV 0, direction (1, 0, 0), anisotropic; the Hellbender's and the Stealthbender's). Read in
+the 2.7.3 core library (0xa6544 and 0xa68be choose the material, 0xa5e06 its coefficients and direction, 0xde5f6
+builds the record, 0x1d3eec solves it), in our words:
+
+- A contact point where either material has the anisotropic flag is a record of its own, as a height field's point
+  is: its normal row and two friction rows solved together in every pass, each friction row held within its own
+  static bound (past it set to its own dynamic one), not within a disc. The rows rub across and along the
+  material's direction: across is that direction (in the frame of the shape the material is on, turned into the
+  world) crossed with the normal, made unit; along is the normal crossed with across. Across takes the two
+  materials' frictions combined, along the anisotropic one's V frictions combined with the other's.
+- The anisotropic one: the first material when the second's flags are clear, the second when the first's are, else
+  the one whose dynamic frictions across and along differ more (the second on a tie). The other's frictions are the
+  means of its two when it is anisotropic too. A dynamic friction below 0 is 0, a V dynamic friction is held within
+  0 and 1, a static friction is at least its dynamic one; the combine modes as for any pair.
+- A direction within 0.01 of the normal (their cross shorter): both rows take the means of the two frictions, along
+  the axes of the normal's plane space, still each on its own.
+
+`tools/dev/physcall/probes/aniso-slide` (a box sliding on a plane and on a flat field turned as UT3's terrain, at
+0, 45 and 90 degrees, its direction turned with the box, V friction 0 and 0.3, the direction along the normal) gives
+2.7.3's speeds on the layer within 1e-5 in every variant (2.7.3: across 0.49 of g, along 0.21, each row at its
+bound). The layer (`solver/PxMaterial27.h`): each material's 2.7 values kept by PhysX 3.4's index of it; a pair
+with an anisotropic material rubbed point by point (`DyDynamics`), the contacts' two materials carried with them
+(`DyContactPrepShared`), the rows across and along (`DyContactPrep`), each held on its own (`DySolverConstraints`).
+physcall's cases have no anisotropic material: none moves.
