@@ -31,7 +31,8 @@ by call, next section):
   bodies 0.4 s to sleep again, waking a sleeping one.
 - An island's pairs are solved newest first (pairs made in the same step: the shape made last first), those of one
   pair of actors together where its newest stands.
-- A box touches a plane at its corners on or under it, made again every step (no contact cache for the pair); a
+- A box touches a plane at its corners on or under it, at most six in 2.7.3's corner order (x, then y, then z), made
+  again every step (no contact cache for the pair); a
   capsule touches a box by PhysX 2.7's own generator (`Gu::contactCapsuleBox27`: touching only, the box's edges in
   its order, then the segment's ends), in its order. Two boxes are clipped against each other's face without the
   contact distance, their face depths summed in double as 2.7's x87 does (equal depths stay equal: the first axis).

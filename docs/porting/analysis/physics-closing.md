@@ -95,6 +95,10 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
     4, 216, 336 recorded, no recorded bound passed; the page's physcall is the native one line for line. Open
     (LOG "The head gib, two courses' first partings and B13's reports"): the gibs' start, the Cicada's wake in
     two terrain fields, the older Manta's last hover push (the wheels), `report.stack.force`, `kick.disc.e3`.
+    Then (LOG "A box deep under a plane"): a box's plane corners at most six, in 2.7.3's order: physcall 590 to
+    582 differ (`depen.box.0.4.*`, `depen.box.0.2.*` and `reach.plane.box.*` equal or nearly; `depen.box.0.2.iter1`
+    and `.iter2` further in their second step, one patch of six on 2.7.3 against two). The calls part: 250, 4,
+    216, 328 recorded, no recorded bound passed; the page's physcall is the native one line for line.
   - B5, under way. Laws measured and made: PhysX 2.7's sleep is PhysX 3.4's own counter (0.4 s; below 0.2 s the
     step's velocities are summed and their energy per mass tested against the threshold, times one and the
     body's interactions; a test passed resets the counter by the energy's share) with these differences, now in
