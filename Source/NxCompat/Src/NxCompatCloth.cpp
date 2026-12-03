@@ -59,11 +59,8 @@ public:
 	std::vector<PxVec3>	X, V, Touch;
 	PxReal			WakeCounter;
 	PxReal			LastDt;
-	/** whether it moved in the step just made, and whether its mesh data was written yet */
-	bool			bStepped;
-	bool			bWritten;
 
-	NpCloth() : Scene(0), Mesh(0), bAnyAttached(false), bAnyPushed(false), WakeCounter(0.4f), LastDt(0.0f), bStepped(false), bWritten(false) {}
+	NpCloth() : Scene(0), Mesh(0), bAnyAttached(false), bAnyPushed(false), WakeCounter(0.4f), LastDt(0.0f) {}
 
 	void ApplyParameters() {}
 	void ApplyFilter() {}
@@ -494,6 +491,7 @@ NxCloth* NxScene::createCloth( const NxClothDesc& InDesc )
 	Cloth->WakeCounter = PxMax( InDesc.wakeUpCounter, 0.0f );
 	Mesh->Uses++;
 	S->Cloths.push_back( Cloth );
+	Cloth->AfterStep();
 	char Message[128];
 	snprintf( Message, sizeof(Message), "cloth made: %u particles, %u triangles, %u edges", NumParticles, (unsigned)Mesh->Triangles.size() / 3, (unsigned)Mesh->Edges.size() );
 	NpReport( NXE_DB_INFO, Message, __FILE__, __LINE__ );
@@ -561,7 +559,6 @@ void NpCloth::Step( NxReal Dt )
 	{
 		return;
 	}
-	bStepped = true;
 	LastDt = Dt;
 	const PxU32 Num = (PxU32)X.size();
 	std::vector<PxReal> W( Num );
@@ -600,11 +597,6 @@ void NpCloth::Step( NxReal Dt )
 	const PxReal Stretch = 1.0f - PxPow( 1.0f - PxClamp( Desc.stretchingStiffness, 0.0f, 1.0f ), 1.0f / Iterations );
 	const PxReal Bend = (Desc.flags & NX_CLF_BENDING) ? 1.0f - PxPow( 1.0f - PxClamp( Desc.bendingStiffness, 0.0f, 1.0f ), 1.0f / Iterations ) : 0.0f;
 	const std::vector<FNpClothEdge>& Edges = Mesh->Edges;
-	// (what collides is put out of the shapes once as the particles move, before the first iteration, and after each)
-	if( !(Desc.flags & NX_CLF_DISABLE_COLLISION) )
-	{
-		Collide( P, W );
-	}
 	for( PxU32 it=0; it<Iterations; it++ )
 	{
 		if( it > 0 && bAnyAttached )
@@ -711,34 +703,17 @@ void NpCloth::Collide( std::vector<PxVec3>& P, const std::vector<PxReal>& W )
 			}
 			if( Geometry.getType() == PxGeometryType::eBOX )
 			{
-				// (a box grown by the radius on every side: a particle that came in from outside it in the step is put
-				// out through the face it came in by, the last its move crossed; one that was inside at the start of the
-				// step through the face nearest to where it was then)
+				// (a box grown by the radius on every side, the particle put out through the nearest of its faces)
 				const PxVec3 Half = Geometry.box().halfExtents + PxVec3( Radius );
 				const PxVec3 Local = Pose.transformInv( P[i] );
-				if( PxAbs(Local.x) >= Half.x || PxAbs(Local.y) >= Half.y || PxAbs(Local.z) >= Half.z )
+				const PxVec3 Gap( Half.x - PxAbs(Local.x), Half.y - PxAbs(Local.y), Half.z - PxAbs(Local.z) );
+				if( Gap.x <= 0.0f || Gap.y <= 0.0f || Gap.z <= 0.0f )
 				{
 					continue;
 				}
-				const PxVec3 Start = Pose.transformInv( X[i] );
-				const PxVec3 Gap( Half.x - PxAbs(Start.x), Half.y - PxAbs(Start.y), Half.z - PxAbs(Start.z) );
-				PxU32 Axis = Gap.x < Gap.y ? (Gap.x < Gap.z ? 0 : 2) : (Gap.y < Gap.z ? 1 : 2);
-				PxReal Latest = -1.0f;
-				for( PxU32 k=0; k<3; k++ )
-				{
-					if( Gap[k] < 0.0f )
-					{
-						const PxReal Face = Start[k] < 0.0f ? -Half[k] : Half[k];
-						const PxReal At = (Start[k] - Face) / (Start[k] - Local[k]);
-						if( At > Latest )
-						{
-							Latest = At;
-							Axis = k;
-						}
-					}
-				}
+				const PxU32 Axis = Gap.x < Gap.y ? (Gap.x < Gap.z ? 0 : 2) : (Gap.y < Gap.z ? 1 : 2);
 				PxVec3 Normal( 0.0f );
-				Normal[Axis] = Start[Axis] < 0.0f ? -1.0f : 1.0f;
+				Normal[Axis] = Local[Axis] < 0.0f ? -1.0f : 1.0f;
 				PxVec3 Out = Local;
 				Out[Axis] = Normal[Axis] * Half[Axis];
 				P[i] = Pose.transform( Out );
@@ -756,11 +731,7 @@ void NpCloth::Collide( std::vector<PxVec3>& P, const std::vector<PxReal>& W )
 	}
 }
 
-/**
- * After a step the cloth moved in, and after its first step whatever it did: the particles and their normals into the
- * application's mesh data, the indices with the first. Nothing is written when the cloth is made, nor in a step it
- * sleeps through.
- */
+/** After a step: the particles and their normals into the application's mesh data. */
 void NpCloth::AfterStep()
 {
 	const NxMeshData& Out = Desc.meshData;
@@ -819,9 +790,8 @@ void NpCloth::AfterStep()
 	}
 	if( Out.dirtyBufferFlagsPtr )
 	{
-		*Out.dirtyBufferFlagsPtr = NX_MDF_VERTICES_POS_DIRTY | NX_MDF_VERTICES_NORMAL_DIRTY | (bWritten ? 0 : NX_MDF_INDICES_DIRTY);
+		*Out.dirtyBufferFlagsPtr |= NX_MDF_VERTICES_POS_DIRTY | NX_MDF_VERTICES_NORMAL_DIRTY | NX_MDF_INDICES_DIRTY;
 	}
-	bWritten = true;
 }
 
 /** At the end of the frame's steps: the frame's pushes are spent. */
@@ -849,11 +819,7 @@ void NpScene::ClothsAfterStep()
 	for( size_t i=0; i<Cloths.size(); i++ )
 	{
 		NpCloth* Cloth = static_cast<NpCloth*>(Cloths[i]);
-		if( Cloth->bStepped || !Cloth->bWritten )
-		{
-			Cloth->AfterStep();
-		}
-		Cloth->bStepped = false;
+		Cloth->AfterStep();
 		if( bLog && NumSteps % 60 == 0 )
 		{
 			PxBounds3 B = PxBounds3::empty();

@@ -4475,3 +4475,15 @@ gravity, spun, one iteration, no damping) parts from 2.7.3 by 6e-4 in its first 
 and replayed in a float model gives 2.7.3's positions to 7e-7, the cooked listing 6e-4, and no order of the cooked
 groups below 4.6e-4: the cloth orders its edges again when it is made, mixing the cooked groups (the 2 by 2 to 8 by 8
 grids, one or two passes, come out in the listed order). That order is the next thing to read.
+
+## Cloth: the mesh data, the box faces and the first collision pass taken out again
+
+The CTF flags of VCTF-Sandstorm recorded with each of the cloth laws above (the particle that strays most from the
+reference's, in units; 7229d576: blue 32.5, red 20.1, the course bound 25): the damping along the edges changes
+nothing there (the flags have no NX_CLF_DAMPING); the mesh data written as 2.7.3 writes it gives 31.1 and 28.8 (the
+engine holds the flag's pole vertices where the buffer says, its own pose until the first step, as on 2.7.3; the
+first recorded frame is still 1.2 apart); the box faces on top of it 34.1 and 23.6, the first collision pass 35.0 and
+23.8; the box faces and the pass without the mesh data 21.2 and 36.9, 18.8 and 37.6. The physcall sheets come nearer
+with each (`cloth.dropped` 63 to 33), the flags go one way or the other: their edges, like the 11 by 11 sheet's, are
+not solved in 2.7.3's order (above), so any change reshuffles where they swing. Each law moves a flag away, so the
+three are out of the layer until the order is read; the damping stays.
