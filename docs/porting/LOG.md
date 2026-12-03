@@ -5922,3 +5922,17 @@ physcall's cases have no anisotropic material: none moves.
   with that material. The landing rebuilt: frame 103 up 61.024 and spin (0.1492, -0.1070, 0.0465) on the layer,
   61.057 and (0.1491, -0.1070, 0.0469) on the 2.7.3 library (61.217 and (0.1446, -0.1059, 0.0471) on the retail
   DLLs); before 100.62 and (0.4485, 0.4756, 0.0519).
+
+## The tow board in the wall: its first parting is the limit's anchor (measured, floor)
+
+- `tow.wall.inside` at step 85, the box's contact with the wall read in 2.7.3 (the patch record solved at 0x1d29e8,
+  its rows' bias written at 0x202b97): four rows, the board's corners on the wall's face, each with the bias
+  (inverse response) (1/h) 0.8 (depth + the two skins) and no target; three corners lie apart and give nothing, the
+  fourth (0.0500575 deep: 5.75e-5 past the skins) pushes 0.18588 in the first pass. The layer has the same four
+  rows in the same order by the same rule; its pushing corner is 6.55e-5 past the skins, from poses that have parted
+  since, and pushes 0.18976 (the board's 0.0148071 against 0.0145045).
+- Its first parting is step 11, the first step the tow's limit pulls: the board at rest and equal to the bit before
+  it, one soft linear-limit row in eight passes, the board's speed after each pass equal to 1e-7 on both libraries,
+  after the step 0.0251195394 on 2.7.3 against 0.0251194444: the limit's error is 0.11 of a 6-unit distance, and one
+  float step of the anchor's place (5.5) is 4.3e-6 of it, the difference seen. 2.7.3 holds the anchor in the x87's
+  long arithmetic. `tow.wall.dyn.inside` parts there with the same two speeds. Both go on the floor list.
