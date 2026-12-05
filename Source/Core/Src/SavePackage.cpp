@@ -689,6 +689,24 @@ FObjectExportSortHelper* FObjectExportSortHelper::Sorter = NULL;
 
 class FExportReferenceSorter : public FArchive
 {
+	/** Which references of the field SerializeFieldPass serializes operator<< hands on. */
+	enum EFieldPass
+	{
+		FIELDPASS_All,		// every one
+		FIELDPASS_Head,		// those before its Next; at the Next, FIELDPASS_None if it is set, FIELDPASS_All if not
+		FIELDPASS_None,		// none
+		FIELDPASS_Tail,		// those after its Next
+	};
+
+	/** What a field still does once the fields its Next leads to are processed: a struct's FinishStruct, another field's FIELDPASS_Tail. */
+	struct FFieldTail
+	{
+		UField* Field;
+		UBOOL bRecursiveCall;
+		UBOOL bSerialized;
+		UBOOL bPreviousIgnoreFieldReferences;
+	};
+
 	/**
 	 * Verifies that all objects which will be force-loaded when the export at RelativeIndex is created and/or loaded appear in the sorted list of exports
 	 * earlier than the export at RelativeIndex.
@@ -890,7 +908,7 @@ public:
 	 * Constructor
 	 */
 	FExportReferenceSorter()
-	: FArchive(), CurrentInsertIndex(INDEX_NONE)
+	: FArchive(), CurrentInsertIndex(INDEX_NONE), FieldPass(FIELDPASS_All), PassField(NULL), PassNext(NULL)
 	{
 		ArIsObjectReferenceCollector = TRUE;
 		ArIsPersistent = TRUE;
@@ -1012,6 +1030,42 @@ public:
 	 */
 	FArchive& operator<<( UObject*& Object )
 	{
+		const EFieldPass Pass = FieldPass;
+		if ( Pass != FIELDPASS_All )
+		{
+			// a field serialized in two passes (SerializeFieldPass) hands on only that pass's references
+			if ( &Object == (UObject**)&PassField->Next )
+			{
+				if ( Pass == FIELDPASS_Head )
+				{
+					PassNext = Object;
+					FieldPass = Object != NULL ? FIELDPASS_None : FIELDPASS_All;
+				}
+				else if ( Pass == FIELDPASS_Tail )
+				{
+					FieldPass = FIELDPASS_All;
+				}
+				return *this;
+			}
+			if ( Pass != FIELDPASS_Head )
+			{
+				return *this;
+			}
+			FieldPass = FIELDPASS_All;
+		}
+
+		const INT FirstTail = FieldTails.Num();
+		ProcessFieldChain(ProcessReference(Object), FirstTail);
+		FieldPass = Pass;
+		return *this;
+	}
+
+	/**
+	 * Handles one object reference for operator<<. A field's Next is returned to ProcessFieldChain instead of being processed here.
+	 */
+	UObject* ProcessReference( UObject* Object )
+	{
+		UObject* Next = NULL;
 		// we manually handle class default objects, so ignore those here
 		if ( Object != NULL && !Object->HasAnyFlags(RF_ClassDefaultObject) )
 		{
@@ -1035,7 +1089,7 @@ public:
 							if ( Object->IsA(UStruct::StaticClass()) )
 							{
 								// if this is a struct/class/function/state, it may have a super that needs to be processed first (Preload force-loads UStruct::SuperField)
-								ProcessStruct((UStruct*)Object);
+								Next = ProcessStructHead((UStruct*)Object);
 							}
 							else
 							{
@@ -1046,7 +1100,7 @@ public:
 								if ( SerializedObjects.Find(Object) == NULL )
 								{
 									SerializedObjects.AddItem(Object);
-									Object->Serialize(*this);
+									Next = SerializeFieldPass((UField*)Object, FIELDPASS_Head);
 								}
 							}
 						}
@@ -1062,7 +1116,55 @@ public:
 			}
 		}
 
-		return *this;
+		return Next;
+	}
+
+	/**
+	 * Processes Link and the fields its Next chain leads to one after another, then finishes the tails they queued from
+	 * FirstTail on, last first: the order of a recursion through Next, without its nesting.
+	 */
+	void ProcessFieldChain( UObject* Link, INT FirstTail )
+	{
+		while ( Link != NULL )
+		{
+			Link = ProcessReference(Link);
+		}
+		while ( FieldTails.Num() > FirstTail )
+		{
+			const FFieldTail Tail = FieldTails.Pop();
+			if ( Tail.Field->IsA(UStruct::StaticClass()) )
+			{
+				FinishStruct(Tail);
+			}
+			else
+			{
+				SerializeFieldPass(Tail.Field, FIELDPASS_Tail);
+			}
+		}
+	}
+
+	/**
+	 * Serializes Field handing on only the references before its Next (FIELDPASS_Head: returns the Next and queues the
+	 * rest as the field's tail) or only those after it (FIELDPASS_Tail).
+	 */
+	UObject* SerializeFieldPass( UField* Field, EFieldPass Pass )
+	{
+		const EFieldPass PreviousPass = FieldPass;
+		UField* PreviousField = PassField;
+		FieldPass = Pass;
+		PassField = Field;
+		Field->Serialize(*this);
+
+		UObject* Next = NULL;
+		if ( Pass == FIELDPASS_Head && FieldPass == FIELDPASS_None )
+		{
+			Next = PassNext;
+			FFieldTail Tail = { Field, FALSE, FALSE, FALSE };
+			FieldTails.AddItem(Tail);
+		}
+		FieldPass = PreviousPass;
+		PassField = PreviousField;
+		return Next;
 	}
 
 	/**
@@ -1151,6 +1253,16 @@ public:
 	 */
 	void ProcessStruct( UStruct* StructObject )
 	{
+		const INT FirstTail = FieldTails.Num();
+		ProcessFieldChain(ProcessStructHead(StructObject), FirstTail);
+	}
+
+	/**
+	 * ProcessStruct up to the struct's Next, which is returned to ProcessFieldChain; the rest is queued as the struct's tail (FinishStruct).
+	 */
+	UObject* ProcessStructHead( UStruct* StructObject )
+	{
+		UObject* Next = NULL;
 		if ( StructObject != NULL )
 		{
 			if ( ProcessedObjects.Find(StructObject) == NULL )
@@ -1168,6 +1280,7 @@ public:
 
 				// insert the class/function/state/struct into the list
 				AddReferencedObject(StructObject, CurrentInsertIndex);
+				FFieldTail Tail = { StructObject, bRecursiveCall, FALSE, FALSE };
 				if ( SerializedObjects.Find(StructObject) == NULL )
 				{
 					const UBOOL bPreviousIgnoreFieldReferences = bIgnoreFieldReferences;
@@ -1198,43 +1311,58 @@ public:
 					(*this) << (UObject*&)StructObject->Children;
 					CurrentClass = NULL;
 
-					(*this) << (UObject*&)StructObject->Next;
+					Next = StructObject->Next;
 
-					bIgnoreFieldReferences = bPreviousIgnoreFieldReferences;
+					Tail.bSerialized = TRUE;
+					Tail.bPreviousIgnoreFieldReferences = bPreviousIgnoreFieldReferences;
 				}
-
-				// Preload will force-load the class default object when called on a UClass object, so make sure that the CDO is always immediately after its class
-				// in the export list; we can't resolve this circular reference, but hopefully we the CDO will fit into the same memory block as the class during 
-				// seek-free loading.
-				UClass* ClassObject = Cast<UClass>(StructObject);
-				if ( ClassObject != NULL )
-				{
-					UObject* CDO = ClassObject->GetDefaultObject();
-					if ( ProcessedObjects.Find(CDO) == NULL )
-					{
-						ProcessedObjects.AddItem(CDO);
-
-						if ( SerializedObjects.Find(CDO) == NULL )
-						{
-							SerializedObjects.AddItem(CDO);
-							CDO->Serialize(*this);
-						}
-
-						INT ClassIndex = ReferencedObjects.FindItemIndex(ClassObject);
-						check(ClassIndex != INDEX_NONE);
-
-						// we should be the only one adding CDO's to the list, so this assertion is to catch cases where someone else
-						// has added the CDO to the list (as it will probably be in the wrong spot).
-						check(!ReferencedObjects.ContainsItem(CDO) || CoreClasses.ContainsItem(ClassObject));
-						AddReferencedObject(CDO, ClassIndex + 1);
-					}
-				}
-
-				if ( !bRecursiveCall )
-				{
-					CurrentInsertIndex = INDEX_NONE;
-				}
+				FieldTails.AddItem(Tail);
 			}
+		}
+		return Next;
+	}
+
+	/**
+	 * The rest of ProcessStruct, run once the fields the struct's Next leads to are processed.
+	 */
+	void FinishStruct( const FFieldTail& Tail )
+	{
+		UStruct* StructObject = (UStruct*)Tail.Field;
+		if ( Tail.bSerialized )
+		{
+			bIgnoreFieldReferences = Tail.bPreviousIgnoreFieldReferences;
+		}
+
+		// Preload will force-load the class default object when called on a UClass object, so make sure that the CDO is always immediately after its class
+		// in the export list; we can't resolve this circular reference, but hopefully we the CDO will fit into the same memory block as the class during 
+		// seek-free loading.
+		UClass* ClassObject = Cast<UClass>(StructObject);
+		if ( ClassObject != NULL )
+		{
+			UObject* CDO = ClassObject->GetDefaultObject();
+			if ( ProcessedObjects.Find(CDO) == NULL )
+			{
+				ProcessedObjects.AddItem(CDO);
+
+				if ( SerializedObjects.Find(CDO) == NULL )
+				{
+					SerializedObjects.AddItem(CDO);
+					CDO->Serialize(*this);
+				}
+
+				INT ClassIndex = ReferencedObjects.FindItemIndex(ClassObject);
+				check(ClassIndex != INDEX_NONE);
+
+				// we should be the only one adding CDO's to the list, so this assertion is to catch cases where someone else
+				// has added the CDO to the list (as it will probably be in the wrong spot).
+				check(!ReferencedObjects.ContainsItem(CDO) || CoreClasses.ContainsItem(ClassObject));
+				AddReferencedObject(CDO, ClassIndex + 1);
+			}
+		}
+
+		if ( !Tail.bRecursiveCall )
+		{
+			CurrentInsertIndex = INDEX_NONE;
 		}
 	}
 
@@ -1284,6 +1412,14 @@ private:
 	 * hasn't been created yet.
 	 */
 	UClass* CurrentClass;
+
+	/** The field SerializeFieldPass serializes, which of its references operator<< hands on, and the Next it found. */
+	EFieldPass FieldPass;
+	UField* PassField;
+	UObject* PassNext;
+
+	/** The tails of the fields of the chains being processed (ProcessFieldChain). */
+	TArray<FFieldTail> FieldTails;
 };
 
 #define EXPORT_SORTING_DETAILED_LOGGING 0

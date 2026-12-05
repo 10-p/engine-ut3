@@ -7170,3 +7170,26 @@ All three open courses (darkwalker, drive-hellbender, leviathan-viper) run on VC
   24.9 to 24.8. Nothing moves away. Seven maps loaded (vCTF-Sandstorm, DM-CarbonFire, WAR-Torlan, DM-Morbias,
   CTF-FacingWorlds, DM-Deck, DOM-Condemned) cook no hull, BSP or static mesh at load and read every one; vCTF-Sandstorm
   loads in 0.70 s (1.02 s before both commits, six runs each in turn).
+
+## The export sorter walks a field chain without nesting
+
+- Every `SavePackage` sorts its exports for seek-free loading with `FExportReferenceSorter`, whose constructor alone
+  runs `ProcessStruct` over the core classes. It followed `UField::Next` by recursion: a struct's `Next` through
+  `operator<<` and `ProcessStruct`, any other field's from inside its own `Serialize`, so each field of a chain nested
+  one level deeper. Native, deepest levels of the sorter's functions and stack bytes below `SavePackage`: 598 and 40,588
+  in any save (`Object`'s 309 fields), 887 and 71,852 for `UTGame.u` (`UTPlayerController`'s 592).
+- A page saves its local shader cache at the first tick of a visit with no copy of its own: the shipped one has none of
+  the post-processing global shaders (`UT3PostFX*.cpp`), which every start compiles then. On Safari that save ran the
+  engine thread out of stack (`RangeError: Maximum call stack size exceeded`, `operator<<` and `ProcessStruct` over and
+  over) before the file was written, so no visit got a copy of its own and every visit crashed. WebKit headless does the
+  same from `JSC_maxPerThreadStackUsage=393216` down (it runs at 458752), with the same stack.
+- Now a chain is processed in a loop (`ProcessFieldChain`). What each field does after its `Next` waits in a list and
+  runs last first once the chain is done, the recursion's order: a struct's rest (`FinishStruct`), any other field's
+  references after its `Next`, from a second `Serialize` in which `operator<<` hands on only those
+  (`SerializeFieldPass`). Deepest now: 24 levels and 1,980 bytes in any save, at most 77 levels (`UTMT_Content.upk`) and
+  5,212 bytes (`UTGameContent.u`); WebKit saves and runs on at 196608.
+- The same exports in the same order: the local shader cache, `Core.u`, `Engine.u`, `UTGame.u`, `UTGameContent.u`,
+  `NodeBuddies.upk`, `EditorMeshes.upk`, `UTMT_Content.upk` and the map `EnvyEntry.ut3`, saved by both builds from one
+  seeded tree, are the same to the byte apart from each save's new GUID (LZO-compressed ones compared expanded: their
+  compressed bytes differ between two runs of one build too), and Epic's recursion run beside the loop in one process
+  gave the same order for each.
