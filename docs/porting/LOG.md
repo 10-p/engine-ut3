@@ -7193,7 +7193,8 @@ scaled by 125% (the canvas 5120x2880 device pixels), with the page's HDR answer 
   do with it. The post-processing's check boxes went through `PostFXSetValueString`, which knew the English words;
   both now read the words, localized ones too (`BooleanWord`). Ticked on the page: `[HDR] Enabled=True` at once, the
   console's `HDR` line says 1, the page opened again shows it ticked, and the next start's frame is HDR. The data
-  store is the same code natively.
+  store is the same code natively: the Linux build on a private X server, HDR on through `-ini:`, writes
+  `Enabled=False` as the box is unticked and `Enabled=True` as it is ticked again.
 - **The test pattern.** `HDR PATTERN` replaced the whole frame with boxes and bars that said nothing of what to do, and
   had no entry in the menu. Now it is a panel over the frame's left half with a line of text for each test, the two
   values and how to close it (`analysis/hdr.md`, "The test pattern"): a bar from paper white to Max Brightness in even
@@ -7220,3 +7221,11 @@ scaled by 125% (the canvas 5120x2880 device pixels), with the page's HDR answer 
     entry ticked shows the pattern, the slider moves under it (1000 to 1050), Esc closes it and leaves the page open
     with the entry unticked, the Audio tab and Back close it, the console's pattern closes on Esc too, and `[HDR]`
     holds no trace of it.
+  - The same natively (the Linux build on a private X server, `-HDR -HDROUTPUT=Preview`, the pattern from the
+    console): the bar's ends and middle and both boxes within 1% at 1280x720, and Esc closes the pattern with the
+    main menu left as it was. The rest of that frame differs from `-back.pfm` in 12% of its pixels: it was drawn
+    with 4 samples a pixel, the page's with 1, whose frame matches within 0.1%.
+- The front end's targeted units on the page built from this branch (its `BaseGame.ini` laid over the served one):
+  `ut3 boot`, `ut3 config`, `ut3 input` and the new `ut3 hdr menu` (HDR Output saved with no prompt and the
+  resolution the canvas's; the test pattern from the page, under the slider, closed by Esc and by Back), 18
+  passed.
