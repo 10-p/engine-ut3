@@ -7170,3 +7170,41 @@ All three open courses (darkwalker, drive-hellbender, leviathan-viper) run on VC
   24.9 to 24.8. Nothing moves away. Seven maps loaded (vCTF-Sandstorm, DM-CarbonFire, WAR-Torlan, DM-Morbias,
   CTF-FacingWorlds, DM-Deck, DOM-Condemned) cook no hull, BSP or static mesh at load and read every one; vCTF-Sandstorm
   loads in 0.70 s (1.02 s before both commits, six runs each in turn).
+
+## Portraits black or green where the driver compiles in parallel
+
+- A character's portrait (the HUD shows it beside a teammate's report) is drawn once, when the character is built:
+  `UUTCustomChar_Data::MakeCharPortraitTexture` draws the merged mesh before a background into a 256x256
+  `PF_A8R8G8B8` render target (`bRenderOnce`), the scene renderer's last pass copies scene colour into it through
+  the gamma correction shaders (the portrait has no post-process), and `ConstructTexture2D` reads the target back
+  into a `UTexture2D`. The target is cleared to its `ClearColor` when it is made: green, `(0,1,0,1)`.
+- Where the driver compiles in parallel (`KHR_parallel_shader_compile`), the OpenGL renderer leaves out a draw whose
+  shader pair is not complete and draws it in a later frame. A pair linked ahead, as a family's package loads, counts
+  as complete only once a frame's start has asked the driver (one question a frame), so the first draw of a pair is
+  always left out. In a portrait nothing is drawn again: without the scene's draws (depth, shadow depth, base pass,
+  the lights) scene colour stayed black and the portrait was black; without the last copy as well, the target kept
+  its clear colour and the portrait was green. Measured with a diagnostic build that counted each portrait's draws
+  and read its pixels back:
+  - in a page (headless Chromium on ANGLE's OpenGL backend, which has the extension as a Linux desktop's Chrome does;
+    the tests' Vulkan backend has not, and holds the frame instead): seven bot matches (WAR-Torlan, CTF-Coret,
+    VCTF-Suspense; two of them opened from the front end), 23 portraits: 5 green, 8 black, 10 correct, and the first
+    portrait of every match wrong; with the tests' backend 5 of 5 correct;
+  - natively (NVIDIA's OpenGL through an EGL surface, on its first run, before the driver's programs are stored):
+    all 24 portraits of three bot matches green, 24 of 25 draws left out of each; a run with the stored programs
+    (linked from their binaries, at once) all 8 correct.
+- The textures are not the cause: the composite skin textures wait until every source is fully streamed in, and the
+  read-back is the target's own level 0 after the drawing (`FlushRenderingCommands`), uncompressed. The
+  `FCompositeTexture2DUtil: Source texture format mismatch [CH_All.Materials.T_CH_All_Placeholder_E]` warning comes
+  from a mod's family (The Crucible's `CH_DHGargoyle_Male`): its emissive textures are DXT5, the placeholder DXT1, so
+  that region of the emissive composite is skipped (no glow there), a check in the package data (unverified in the
+  retail game).
+- Now `GRHIDrawingOnce`, set on the rendering thread around the portrait's drawing, makes the renderer finish such a
+  pair at the draw: it waits for a pair still compiling and compiles one first met there. After: eight matches in the
+  page, 19 portraits, all correct, no draw left out; natively all 32 portraits of four matches correct (three first
+  runs, one with stored programs).
+- What it costs: in the page nothing measurable: a match's first portrait took 7.1 to 11.5 ms to draw
+  (7.3 to 10.8 before, its draws left out), the others about 1 ms either way (median 0.9 against 1.0 ms); the pairs
+  a portrait needs were linked ahead with its family's packages and complete when asked. Natively, on a first run, the
+  portraits wait for pairs the driver is still compiling, before the match starts: a match's portraits 560 ms in all
+  (median of three; 181 ms before), the first of a family up to 269 ms; with stored programs 346 against 361 ms. A
+  frame without a portrait goes the way it went before: the flag is set only around a portrait.
