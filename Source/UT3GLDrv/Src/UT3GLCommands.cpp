@@ -225,7 +225,7 @@ FOpenGLOcclusionQuery::FOpenGLOcclusionQuery()
 ,	bResultIsCached(FALSE)
 ,	bIssued(FALSE)
 {
-	// (an OpenGL ES 2.0 context has no queries: there everything asked about counts as seen)
+	// (no queries, as in OpenGL ES 2.0 without GL_EXT_occlusion_query_boolean: everything asked about counts as seen)
 	if( GL.GenQueries )
 	{
 		GL.GenQueries(1,&Query);
@@ -467,9 +467,9 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 	}
 	// A driver built on this one draws what it covers with a program of its own; the rest follows.
 	const UBOOL bSimple = PrepareSubstituteProgram();
-	if( !bSimple && GOpenGLES2 )
+	if( !bSimple && GOpenGLSimpleSession )
 	{
-		// (an OpenGL ES 2 session draws with such programs only)
+		// (the simple renderer's session draws with such programs only)
 		return FALSE;
 	}
 	FOpenGLProgram* Program = bSimple ? NULL : GetProgram(CurrentBoundShaderState);

@@ -354,8 +354,9 @@ UBOOL OpenGLTranscodeLevelLater(FOpenGLTextureBase* Texture,GLenum FaceTarget,UI
 {
 	// (a cube's faces and small levels are not worth a hand-over; a level beyond the mask's bits does not exist; the
 	// last level has no smaller one to be drawn from meanwhile, and its storage holds nothing a card can show, ASTC's
-	// error colour; an OpenGL ES 2 context has no base level to draw the smaller levels from)
-	if( GOpenGLES2 || Texture->Target != GL_TEXTURE_2D || SizeX * SizeY < 128 * 128 || MipIndex >= 32 || MipIndex + 1 >= Texture->NumMips )
+	// error colour; OpenGL ES 2, and the simple renderer at its GLES2 level, have no base level to draw the smaller
+	// levels from)
+	if( !GOpenGLES3Features || Texture->Target != GL_TEXTURE_2D || SizeX * SizeY < 128 * 128 || MipIndex >= 32 || MipIndex + 1 >= Texture->NumMips )
 	{
 		return FALSE;
 	}

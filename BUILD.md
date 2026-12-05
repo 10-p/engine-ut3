@@ -242,14 +242,22 @@ page, a transcoding card), `-gles` runs the desktop build in an OpenGL ES 3 cont
 `-glwithout=<part of a name>[+<part>]` makes extensions count as absent (`-gles -glwithout=norm16`).
 The renderer is chosen as in the sibling engines: `-UT3GLRENDERER` (`UT3GLDrv`, the default: every material's own
 shaders translated to GLSL), `-SIMPLEGLRENDERER` (`SimpleGLDrv`, a driver of its own built on the first, for weak graphics
-hardware: an OpenGL ES 2 / WebGL 1 session in which meshes are drawn with Epic's hand-built mobile shaders,
+hardware: an OpenGL ES session in which meshes are drawn with Epic's hand-built mobile shaders,
 `Engine/Shaders/Mobile`, and particles, the HUD and the frame's last copy with programs written for it; no
-translated shader runs there, a card without S3TC gets its DXT textures encoded again as UT3GL encodes them, each
-level where it is uploaded, and `-gles3` gives it UT3GL's session, where translated shaders draw what the
-mobile ones do not cover) and `-NULLRENDERER` (Epic's `-nullrhi`); a choice made by a switch is kept for the next start
+translated shader runs there, a card without S3TC gets its DXT textures encoded again as UT3GL encodes them, and
+`-SIMPLEGLTRANSLATED` gives it UT3GL's session, where translated shaders draw what the mobile ones do not cover) and
+`-NULLRENDERER` (Epic's `-nullrhi`); a choice made by a switch is kept for the next start
 (`[Engine.Engine] ufrontUserRenderDevice`), except in an `-unattended` run. `-simplelog` logs what each material
 became for the simple renderer and `-simplecensus` what it left to translated shaders
 (`docs/porting/analysis/gles-fallback.md`).
+
+The simple renderer's feature level is `[SimpleGLDrv.SimpleGLDynamicRHI] GLESVersion` in the engine ini, 3 when
+absent, or `-SIMPLEGLES2` / `-SIMPLEGLES3` for one run. GLES3 takes an OpenGL ES 3.0 context and its features:
+occlusion queries, frames held for the card in a page, texture levels encoded on other threads. GLES2 takes OpenGL
+ES 2.0 and what it has by extension, occlusion queries by `GL_EXT_occlusion_query_boolean` among them; a driver
+without OpenGL ES 3.0 gets GLES2. A page is WebGL 2 at both levels (GLES2 is a clamp there, without queries); a
+browser without WebGL 2 has neither renderer. The log says which level a run got (`SimpleGL renderer: the GLES3
+level in WebGL 2; occlusion queries OpenGL ES 3.0's`).
 
 **Client and renderer.** Every desktop build that has them uses the SDL 2 client and the OpenGL renderer. In the
 Windows reference build the older ones stay for comparison:

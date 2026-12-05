@@ -39,7 +39,8 @@ recorded at its measured size (`docs/porting/analysis/physx-layer.md`).
 
 Not there yet: the online service (GameSpy is gone; the local subsystem stands in), shader compiling
 without Direct3D's D3DX, the editor in a browser, the rest of the simple renderer for weak GPUs (`-SIMPLEGLRENDERER`
-draws meshes, particles and the HUD in an OpenGL ES 2 / WebGL 1 session; terrain, fog and decals are missing there). `docs/porting/BLOCKERS.md` has
+draws with simple shaders in an OpenGL ES session, WebGL 2 in a page; lens flares, shadows and post-processing are
+missing there). `docs/porting/BLOCKERS.md` has
 the list.
 
 ## Trademarks

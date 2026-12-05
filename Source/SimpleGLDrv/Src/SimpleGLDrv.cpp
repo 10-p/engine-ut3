@@ -39,11 +39,30 @@ static void OpenGLSimpleMaterialHook(const FSimpleMaterialInfo* Info,DWORD PassF
 	}
 }
 
-// The renderer's session is OpenGL ES 2.0 (WebGL 1 in a browser), where it draws everything with programs of its
-// own. -gles3 gives it the session of the renderer it is built on: there the translated shaders draw what the
-// mobile shaders do not cover.
+/**
+ * The feature level a run asks for: -SIMPLEGLES2 or -SIMPLEGLES3, else [SimpleGLDrv.SimpleGLDynamicRHI] GLESVersion
+ * (2 or 3; 3 when absent). GLES3 falls back to GLES2 where the driver has no OpenGL ES 3.0 context.
+ */
+static INT SimpleRequestedLevel()
+{
+	if( ParseParam(appCmdLine(),TEXT("SIMPLEGLES2")) )
+	{
+		return 2;
+	}
+	if( ParseParam(appCmdLine(),TEXT("SIMPLEGLES3")) )
+	{
+		return 3;
+	}
+	INT Version = 3;
+	GConfig->GetInt(TEXT("SimpleGLDrv.SimpleGLDynamicRHI"),TEXT("GLESVersion"),Version,GEngineIni);
+	return Version == 2 ? 2 : 3;
+}
+
+// The renderer's session is OpenGL ES's, where it draws everything with programs of its own: OpenGL ES 2.0 at the
+// GLES2 level, 3.0 at GLES3, WebGL 2 in a page at either. -SIMPLEGLTRANSLATED gives it the session of the renderer it
+// is built on instead: there the translated shaders draw what the mobile shaders do not cover.
 FSimpleGLDynamicRHI::FSimpleGLDynamicRHI()
-:	FOpenGLDynamicRHI( !ParseParam(appCmdLine(),TEXT("gles3")) )
+:	FOpenGLDynamicRHI( !ParseParam(appCmdLine(),TEXT("SIMPLEGLTRANSLATED")), SimpleRequestedLevel() )
 {
 	GSimpleGLRHI = this;
 	GOpenGLKeepConstantNames = TRUE;
@@ -60,9 +79,9 @@ FSimpleGLDynamicRHI::FSimpleGLDynamicRHI()
 	bSimpleCensus = ParseParam(appCmdLine(),TEXT("simplecensus"));
 	appMemzero(NumDrawsByReason,sizeof(NumDrawsByReason));
 	GRHISimpleMaterialHook = OpenGLSimpleMaterialHook;
-	GRHINoLightPasses = GOpenGLES2;
-	debugf(NAME_Init,GOpenGLES2
-		? TEXT("SimpleGL renderer: an OpenGL ES 2 session; meshes are drawn with the engine's simple shaders (Engine/Shaders/Mobile), the rest with programs written for it")
+	GRHINoLightPasses = GOpenGLSimpleSession;
+	debugf(NAME_Init,GOpenGLSimpleSession
+		? TEXT("SimpleGL renderer: an OpenGL ES session of its own; meshes are drawn with the engine's simple shaders (Engine/Shaders/Mobile), the rest with programs written for it")
 		: TEXT("SimpleGL renderer: base passes of meshes are drawn with the engine's simple shaders (Engine/Shaders/Mobile)"));
 }
 
@@ -368,12 +387,12 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 		return Program;
 	}
 
-	// GLSL ES 1.00 text in the dialect of the context (OpenGL ES 3.0, or OpenGL 3.3 core).
-	// (an OpenGL ES 2 session takes the text as it was written)
-	const ANSICHAR* Version = GOpenGLES2 ? "#version 100\n" : GOpenGLES ? "#version 300 es\n" : "#version 330 core\n";
+	// GLSL ES 1.00 text: as it was written in the renderer's own session, which every OpenGL ES context takes, else in
+	// the dialect of the context (OpenGL ES 3.0, or OpenGL 3.3 core).
+	const ANSICHAR* Version = GOpenGLSimpleSession ? "#version 100\n" : GOpenGLES ? "#version 300 es\n" : "#version 330 core\n";
 	TArray<ANSICHAR> VertexText, PixelText;
 	AppendText(VertexText,Version);
-	if( !GOpenGLES2 )
+	if( !GOpenGLSimpleSession )
 	{
 		AppendText(VertexText,"#define attribute in\n#define varying out\n#define texture2D texture\n#define textureCube texture\n");
 	}
@@ -394,7 +413,7 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 	VertexText.AddItem(0);
 
 	AppendText(PixelText,Version);
-	if( !GOpenGLES2 )
+	if( !GOpenGLSimpleSession )
 	{
 		AppendText(PixelText,"#define varying in\n#define texture2D texture\n#define textureCube texture\nout highp vec4 UT3FragColor;\n#define gl_FragColor UT3FragColor\n");
 	}
@@ -552,15 +571,15 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	Binding.CameraPosition = -1;
 	Binding.BoneToDecal = Binding.DecalLocation = Binding.DecalOffset = -1;
 
-	// (with nothing else to draw them, an OpenGL ES 2 session takes blended materials too, in the blend state the
+	// (with nothing else to draw them, the renderer's own session takes blended materials too, in the blend state the
 	// engine set: the base texture and its alpha, without what the material reads of the scene)
 	const UBOOL bBlended = Material.BlendMode != BLEND_Opaque && Material.BlendMode != BLEND_Masked;
 	// (a colour that is no texture's, a vector parameter's or a constant: a white texture times that colour)
 	const UBOOL bUniformColor = Material.BaseTexture == INDEX_NONE && (Material.bConstantColor || Material.ColorVector != INDEX_NONE);
-	if( ((bBlended || Material.bReadsScene) && !GOpenGLES2) || (Material.BaseTexture == INDEX_NONE && !bUniformColor) || (SimplePassFlags & SPF_DirectionalLightMap) )
+	if( ((bBlended || Material.bReadsScene) && !GOpenGLSimpleSession) || (Material.BaseTexture == INDEX_NONE && !bUniformColor) || (SimplePassFlags & SPF_DirectionalLightMap) )
 	{
-		Binding.Reason = Material.BaseTexture == INDEX_NONE ? SR_NoBaseTexture : (Material.bReadsScene && !GOpenGLES2) ? SR_ReadsScene
-			: (bBlended && !GOpenGLES2) ? SR_Blended : SR_DirectionalLightMap;
+		Binding.Reason = Material.BaseTexture == INDEX_NONE ? SR_NoBaseTexture : (Material.bReadsScene && !GOpenGLSimpleSession) ? SR_ReadsScene
+			: (bBlended && !GOpenGLSimpleSession) ? SR_Blended : SR_DirectionalLightMap;
 		return;
 	}
 	if( VertexShader->SimpleKind == 0 )
@@ -585,7 +604,7 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	}
 	// (a beam's or a trail's vertex shader uses what the local vertex factory's does; its streams are a particle's)
 	const UBOOL bSkinned = VertexShader->SimpleKind == 3;
-	if( bSkinned ? (!bBlendWeight || !bBlendIndices || !GOpenGLES2) : (bBlendWeight || bBlendIndices) )
+	if( bSkinned ? (!bBlendWeight || !bBlendIndices || !GOpenGLSimpleSession) : (bBlendWeight || bBlendIndices) )
 	{
 		Binding.Reason = SR_VertexFactory;
 		return;
@@ -1026,7 +1045,7 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 /*-----------------------------------------------------------------------------
 	Programs written by hand, for the engine's shaders that are no material's.
 
-	An OpenGL ES 2 session has no translated shaders, so what is not a mesh's base pass needs a program too. Each
+	The renderer's own session has no translated shaders, so what is not a mesh's base pass needs a program too. Each
 	is GLSL ES 1.00 that says what the engine's HLSL says, with uniforms named as the HLSL's constants: they are
 	fed from the registers the Direct3D constant tables give those names (a mat4 from four registers, its columns:
 	HLSL's mul(M,v) is M * v here), samplers from the units. "vs_" or "ps_" before a name asks for that stage's
@@ -1222,6 +1241,14 @@ static const ANSICHAR GPointLightPixelText[] = SIMPLE_LIGHT_PIXEL("", "\tfloat C
 static const ANSICHAR GSpotLightPixelText[] = SIMPLE_LIGHT_PIXEL("uniform vec3 SpotDirection;\nuniform vec2 SpotAngles;\n",
 	"\tfloat Cone = clamp((dot(L, -SpotDirection) - SpotAngles.x) * SpotAngles.y, 0.0, 1.0);\n\tCone *= Cone;\n");
 
+// The box of an occlusion query (OcclusionQueryVertexShader.usf), drawn with colour writes off; its pixel shader is
+// the engine's null one.
+static const ANSICHAR GOcclusionQueryVertexText[] =
+	"attribute vec4 in_Position;\nuniform mat4 ViewProjectionMatrix;\n"
+	"void Main()\n{\n\tgl_Position = ViewProjectionMatrix * in_Position;\n}\n";
+static const ANSICHAR GNullPixelText[] =
+	"void main()\n{\n\tgl_FragColor = vec4(0.0);\n}\n";
+
 /** The programs that draw a material on a vertex factory the mobile shaders have no like of; the first entries of the table. */
 enum ESimpleMaterialProgram
 {
@@ -1256,6 +1283,7 @@ static const FSimpleNamedSource GSimpleNamedSources[] =
 	{ TEXT("FSimpleElementVertexShader"),	TEXT("FSimpleElementGammaPixelShader"),			GSimpleElementVertexText,	GSimpleElementGammaPixelText },
 	{ TEXT("FSimpleElementVertexShader"),	TEXT("FSimpleElementMaskedGammaPixelShader"),	GSimpleElementVertexText,	GSimpleElementMaskedGammaPixelText },
 	{ TEXT("FGammaCorrectionVertexShader"),	TEXT("FGammaCorrectionPixelShader"),			GGammaCorrectionVertexText,	GGammaCorrectionPixelText },
+	{ TEXT("FOcclusionQueryVertexShader"),	TEXT("FNULLPixelShader"),						GOcclusionQueryVertexText,	GNullPixelText },
 };
 
 static GLuint CompileNamedShader(GLenum Kind,const ANSICHAR* Body,const FSimpleNamedSource& Source)
@@ -1372,10 +1400,9 @@ FSimpleNamedProgram* FSimpleGLDynamicRHI::FindOrBuildNamedProgram(INT SourceInde
 }
 
 /** Finds, once per bound shader state, the program written for its shaders' types and where its uniforms come from. */
-void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding)
+void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpenGLPixelShader* PixelShader)
 {
 	FOpenGLVertexShader* VertexShader = CurrentBoundShaderState->VertexShader;
-	FOpenGLPixelShader* PixelShader = CurrentBoundShaderState->PixelShader;
 	Binding.Program = NULL;
 	Binding.Feeds.Empty();
 	Binding.Samplers.Empty();
@@ -1650,6 +1677,14 @@ UBOOL FSimpleGLDynamicRHI::PrepareNamedProgram()
 	FOpenGLBoundShaderState* State = CurrentBoundShaderState;
 	FOpenGLVertexShader* VertexShader = State->VertexShader;
 	FOpenGLPixelShader* PixelShader = State->PixelShader;
+	if( !PixelShader && VertexShader && GL.BeginQuery )
+	{
+		// (a draw without a pixel shader, an occlusion query's box, takes the engine's null one as the driver below
+		// does; without queries the boxes are left out, as they count for nothing)
+		FPixelShaderRHIParamRef NullPixelShaderRHI = TShaderMapRef<FNULLPixelShader>(GetGlobalShaderMap())->GetPixelShader();
+		DYNAMIC_CAST_OPENGLRESOURCE(PixelShader,NullPixelShader);
+		PixelShader = NullPixelShader;
+	}
 	if( !VertexShader || !PixelShader )
 	{
 		return FALSE;
@@ -1664,7 +1699,7 @@ UBOOL FSimpleGLDynamicRHI::PrepareNamedProgram()
 		NewBinding.VertexHash = VertexShader->CodeHash;
 		NewBinding.PixelHash = PixelShader->CodeHash;
 		NewBinding.Material = Material;
-		ResolveNamedBinding(NewBinding);
+		ResolveNamedBinding(NewBinding,PixelShader);
 		Binding = &NamedBindings.Set(Key,NewBinding);
 		// (the map's elements may have moved)
 		for( TMap<INT,FSimpleNamedProgram*>::TIterator It(NamedPrograms); It; ++It )
@@ -1799,7 +1834,7 @@ UBOOL FSimpleGLDynamicRHI::PrepareSubstituteProgram()
 	{
 		return TRUE;
 	}
-	if( GOpenGLES2 )
+	if( GOpenGLSimpleSession )
 	{
 		NoteHeightFogPass();
 		if( PrepareNamedProgram() )
@@ -1829,7 +1864,7 @@ void FSimpleGLDynamicRHI::EndFrameReport()
 	if( ++Frames % 120 == 0 )
 	{
 		static INT NamedDrawsAtLastReport = 0;
-		if( GOpenGLES2 )
+		if( GOpenGLSimpleSession )
 		{
 			debugf(TEXT("SimpleGL: %i draws a frame with %i mobile programs, %i with %i programs written by hand, %i not drawn"),
 				(NumSimpleDraws - DrawsAtLastReport) / 120,NumSimplePrograms,(NumNamedDraws - NamedDrawsAtLastReport) / 120,NamedPrograms.Num(),(NumOtherDraws - OtherDrawsAtLastReport) / 120);
