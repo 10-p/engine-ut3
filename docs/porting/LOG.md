@@ -7183,7 +7183,7 @@ call it):
 | Retail | This tree |
 |---|---|
 | The folder: `MOD=`'s value, with a `\` at its end; one that starts with `..` or names a drive is taken as it is, any other lies under `..\UTGame\` | `appModDir()` (`UnMisc.cpp`); a leading separator counts as absolute too |
-| `appInit`, once `GConfig` is made: the folder's `Config\*.ini` (else its `*.ini`); one named `Default<X>.ini` or `UT<X>.ini` for Editor, EditorUserSettings, Engine, Game, Input, UI, MapLists or Vote replaces both of the game's names of that pair (`----> Replacing %s with %s`), so the outdatedness check generates and keeps the ini in the conversion's folder; any other is registered under `..\UTGame\Config\<name>` and read from the conversion's file | the same; MapLists and Vote are matched and left alone, since this tree reads them by the game's names only (retail too: no class reads its own globals for them) |
+| `appInit`, once `GConfig` is made: the folder's `Config\*.ini` (else its `*.ini`); one named `Default<X>.ini` or `UT<X>.ini` for Editor, EditorUserSettings, Engine, Game, Input, UI, MapLists or Vote replaces both of the game's names of that pair (`----> Replacing %s with %s`), so the outdatedness check generates and keeps the ini in the conversion's folder; any other is registered under `..\UTGame\Config\<name>` and read from the conversion's file | the same; MapLists and Vote are matched and left alone, since this tree reads them by the game's names only (retail too: no class reads its own globals for them). The game's own ini of each pair replaced is generated first where it is missing: the menus' lists read the game's `UTGame.ini` beside the conversion's and assert one official mutator, which a retail player has from playing the game, and a new profile's first run of a conversion stopped there |
 | `FConfigFile` carries two more flags: such an ini is written back to the conversion's folder or its `Config` | `ModRoot`, `ModConfig` (`FConfigCacheIni.cpp`) |
 | `FMapPackageFileCache::CachePaths`: the folder's `Published` (`Unpublished` for the editor, the cooker and `-useunpublished`), searched whole for packages | the same |
 | `appInit`: `<folder>\Localization` appended to `LocalizationPaths` | the same |
@@ -7197,3 +7197,8 @@ call it):
 
 `-nomovieintro`, which Renegade X's launcher gives when it joins a server, holds `nomovie` and so turns every
 full-screen movie off in retail as here (`appStrfind`).
+
+Both conversions run in the page (headless Chromium on the GPU, a new profile): The Haunted's menu over `THFrontEnd`
+and `TH-Canyon` with `HauntedGame.TH_Game_Coop`, Renegade X's menu over `RenXFrontend` and `Renegade-Horologe` with
+`RenXGame.Renegade`, each conversion's shader cache loaded as the local one (The Haunted's 11,478 shaders of 2,596 materials, Renegade
+X's 14,150 of 2,061) and no material compiled at load.
