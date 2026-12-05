@@ -60,6 +60,12 @@ extern UBOOL GRHITextureStreamingOnlyStreamsIn;
  */
 extern UBOOL (*GRHIFramesAreWaiting)();
 
+/**
+ * TRUE on the rendering thread while a picture that is drawn once and kept is drawn (a player's portrait). A
+ * renderer that leaves out a draw whose shaders it has not finished, to draw it in a later frame, finishes them now.
+ */
+extern UBOOL GRHIDrawingOnce;
+
 /** 
 * TRUE if PF_DepthStencil textures can be created and sampled to obtain PCF values. 
 * This is different from GSupportsDepthTextures in three ways:

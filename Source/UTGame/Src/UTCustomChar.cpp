@@ -2244,6 +2244,8 @@ UTexture* UUTCustomChar_Data::MakeCharPortraitTexture(USkeletalMesh* CharMesh, F
 		BeginDrawingCommand,
 		FViewport*,Viewport,UseViewport,
 	{
+		// (the portrait is drawn once: no draw of it may wait for a later frame)
+		GRHIDrawingOnce = TRUE;
 		RHIBeginDrawingViewport(Viewport->GetViewportRHI());
 	}); 
 
@@ -2257,6 +2259,7 @@ UTexture* UUTCustomChar_Data::MakeCharPortraitTexture(USkeletalMesh* CharMesh, F
 	{
 		RHIEndDrawingViewport(Viewport->GetViewportRHI(), FALSE, FALSE);
 		RHICopyToResolveTarget(RenderTarget->GetRenderTargetSurface(), TRUE, FResolveParams());
+		GRHIDrawingOnce = FALSE;
 	});
 
 	// TEMP: Block on scene being rendered.
