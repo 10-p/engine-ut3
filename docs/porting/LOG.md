@@ -7170,3 +7170,20 @@ All three open courses (darkwalker, drive-hellbender, leviathan-viper) run on VC
   24.9 to 24.8. Nothing moves away. Seven maps loaded (vCTF-Sandstorm, DM-CarbonFire, WAR-Torlan, DM-Morbias,
   CTF-FacingWorlds, DM-Deck, DOM-Condemned) cook no hull, BSP or static mesh at load and read every one; vCTF-Sandstorm
   loads in 0.70 s (1.02 s before both commits, six runs each in turn).
+
+## The Video page: the resolution prompt, HDR Output, a test pattern
+
+The report (a page in Chrome on Linux, a display at least 5120 wide, HDR on): HDR Output ticked and applied was unticked
+again when the page opened, after a prompt that the resolution had changed, and the resolution entry said 4096 wide.
+Reproduced in headless Chromium in a window of 4096x2304 CSS pixels at a device scale of 1.25, a 5120x2880 display
+scaled by 125% (the canvas 5120x2880 device pixels), with the page's HDR answer given by an init script
+(`(dynamic-range: high)`, `drawingBufferToneMapping`).
+
+- **The prompt and the 4096.** SDL's Emscripten driver has one display mode, the screen in CSS pixels
+  (`emscripten_get_screen_size`; `DUMPAVAILABLERESOLUTIONS` printed `4096 x 2304`), while the frame is the canvas in
+  device pixels. The Video page sets its entry to the viewport's size, which the list lacked; the box showed the
+  list's one entry, and Apply compared 4096x2304 with the 5120x2880 it had started from, asked whether to keep the new
+  resolution, and on Accept wrote `ResX=4096`, `ResY=2304` to `[SystemSettings]`, which a page ignores. Chrome's own
+  limit is not it: this Chromium gives a 5120 or a 6000 wide canvas the drawing buffer it asks for, and a larger one
+  7680x4320 at most. On a page the RHI now lists the frame's size (`GetAvailableResolutions`): the entry shows
+  5120x2880, Apply asks nothing and writes nothing. Native lists the display's modes as before.
