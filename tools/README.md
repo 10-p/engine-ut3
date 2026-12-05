@@ -47,7 +47,9 @@ processor; fewer processors take longer.
 | `UTGame/Config`, `Localization`, `Splash`, `Engine/Stats` | the install | copied |
 | `Engine/Config`, `Shaders`, `Localization` | this repository | copied: the engine's own, not the install's |
 | `Binaries/wxRC`, `wxRes`, `EditorRes`, `UTGame/CookedPC/OnlineSubsystemPC.u`, `UTGame/GLCache/` | this repository's `Content/` | copied (`Content/README.md`) |
-| `UTGame/Published/**` | the install's mods and maps, and each `--published` one's | where each archive installs them: packages cooked as the game's are, the mods' inis, text and readmes copied |
+| `UTGame/Published/**` | the install's mods and maps, and each `--published` one's | where each archive installs them: packages cooked as the game's are, the mods' inis and text copied |
+| `<Conversion>/**` | a total conversion's folder, in the install or in a `--published` input | at the same place: packages cooked as the game's are, Bink movies to WebM, the rest copied ([Total conversions](#total-conversions)) |
+| `Help/**`, `Misc/**` | what an input has at its root besides the game's folders | documents, and the folders holding one, in `Help`; the rest in `Misc`; names kept |
 | `COOK.txt`, `MANIFEST.sha256` | the cook | what it was cooked from and with which tools; every file's SHA-256 |
 
 The engine's binaries are not part of the cook: put a build's into `Binaries/` (`BUILD.md`).
@@ -74,12 +76,38 @@ python3 tools/cook.py --published ~/mods/warfareplus --onto ~/UT3 --out ~/UT3-mo
 - The game folder's inis, text and `UTGame/CookedPC` packages are kept: a mod's copy of one is compared (a package
   by its content once loaded, however it is stored) and left out.
 - Programs and Windows' shell files (`.exe`, `.dll`, `.bat`, `.lnk`, `Thumbs.db`, ...) are left out.
+- What an input has at its root besides `UTGame` and the total conversions' folders (readmes, manuals, a folder of
+  pictures) goes into `Help` (documents, and folders holding one) or `Misc` (the rest), keeping its name: the game
+  folder's root holds `Binaries`, `Engine`, `UTGame`, the conversions' folders, `Help`, `Misc` and the cook's record.
+- A package that would land anywhere else (an input's root, a folder that is neither `UTGame` nor a conversion's,
+  an install's other folders) stops the cook at its input check, so no package is left behind unseen.
 
 Every replacement, comparison, move and package name met in two places is written to `COOK.txt` (and
 `.cook-logs/published.log`). Without `--in` the output holds only what the mods add to the game folder `--onto`
 names: its `UTGame` folder goes into that game folder, and its record (`COOK.txt`, `MANIFEST.sha256`, `.cook-files`)
 stays beside it. The engine reads the shader cache of `--shader-cache` for the materials of mods that retail's cache
 lacks.
+
+## Total conversions
+
+A total conversion is a folder beside `UTGame`, run with `UT3.exe -mod=..\<folder> -solomod` (retail 2.1; the engine
+does the same, `appModDir`): its packages in `Published` (each folder of it installed as a mod, the whole folder
+searched for packages), its inis in `Config` (its `Default*.ini` and `UT*.ini` of the main inis take the place of the
+game's, so the engine generates and keeps them in its folder; its other inis are read as the game's of that name and
+written back to it), its text in `Localization`, its movies in `Movies` (in place of the game's of the same name), its
+local shader cache in `Shaders/ModShaderCache-PC-D3D-SM3.upk`, its splash in `Splash`. The archives install it into
+the user folder (`My Games\Unreal Tournament 3\<folder>`), so `--published` takes a folder holding it, laid out the
+same way; a conversion in the install's own folder is cooked with `--in`:
+
+```bash
+python3 tools/cook.py --published ~/tc/renegade-x --onto ~/UT3 --out ~/UT3-tcs   # ~/tc/renegade-x/Renegade/...
+```
+
+A folder is a conversion's when it holds a `Published` folder. Its packages are cooked as the game's are, its Bink
+movies made WebM (with the subtitle timings beside them), and everything else copied, but programs, the inis the
+engine generates there from a `Default` ini beside them (`UTEngine.ini` beside `DefaultEngine.ini`, ...) and the
+Direct3D 10 shader cache. The folders the engine reads are spelled as its code spells them (`Config`, `Localization`
+and its language folders, `Movies`, `Published`, `Shaders`, `Splash`); the rest keeps the archive's spelling.
 
 ## Cooking again
 
