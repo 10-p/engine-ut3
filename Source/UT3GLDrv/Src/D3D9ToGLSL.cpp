@@ -1207,6 +1207,12 @@ void D3D9ToGLSL_Assemble( const FD3D9ToGLSLShader& Shader, unsigned int LinkedVa
 	{
 		OutSource.Append( "#version 330 core\n" );
 	}
+	// Direct3D 9 gives the same position to every shader that computes it the same way (passes after the depth-only
+	// pass test LessEqual against its depth); GLSL does that for an invariant output only.
+	if( Shader.bVertexShader )
+	{
+		OutSource.Append( "invariant gl_Position;\n" );
+	}
 
 	if( Shader.NumConstants > 0 )
 	{
