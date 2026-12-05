@@ -34,6 +34,8 @@ right when the inner box is just lost in the outer one. `HDR TUNE <roll-off star
 
 Menu (Video page, after Brightness, `Engine/Config/BaseGame.ini`, Registry fields `HDR_Enabled`,
 `HDR_MaxBrightness`, `HDR_PaperWhite`): HDR Output, HDR Max Brightness (300 to 2000), HDR Paper White (80 to 400).
+Each entry writes its value as it changes (`PostFXPublishWidgetValue`); a check box writes the localized words of
+`GTrue` and `GFalse`, which the data store reads as 1 and 0.
 
 **Whether the display shows HDR.** The menu greys the three entries out when the display says it shows no HDR, unless
 HDR is on (so that it can be turned off); `HDR` prints the answer as "the display: ...". The renderer asks

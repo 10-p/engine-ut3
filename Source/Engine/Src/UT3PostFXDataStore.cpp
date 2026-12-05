@@ -66,10 +66,27 @@ UBOOL PostFXGetRegistryField( const FString& FieldName, FUIProviderFieldValue& O
 	return FALSE;
 }
 
-/** A field's value as a number: a check box's True and False are 1 and 0. */
+/** A check box's value, as UICheckbox writes it (GTrue or GFalse, which are localized) or in English: 1 or 0. */
+static UBOOL BooleanWord( const FString& Value, FLOAT& OutNumber )
+{
+	if( Value == GTrue || Value == GYes || appStricmp( *Value, TEXT("True") ) == 0 )
+	{
+		OutNumber = 1.0f;
+		return TRUE;
+	}
+	if( Value == GFalse || Value == GNo || appStricmp( *Value, TEXT("False") ) == 0 )
+	{
+		OutNumber = 0.0f;
+		return TRUE;
+	}
+	return FALSE;
+}
+
+/** A field's value as a number: a check box's words are 1 and 0. */
 static FLOAT FieldNumber( const FString& Value )
 {
-	return Value == TEXT("True") || Value == TEXT("true") ? 1.0f : Value == TEXT("False") || Value == TEXT("false") ? 0.0f : appAtof( *Value );
+	FLOAT Number = 0.0f;
+	return BooleanWord( Value, Number ) ? Number : appAtof( *Value );
 }
 
 UBOOL PostFXSetRegistryField( const FString& FieldName, const FUIProviderScriptFieldValue& Value )
@@ -87,12 +104,15 @@ UBOOL PostFXSetRegistryField( const FString& FieldName, const FUIProviderScriptF
 #if UT3_WITH_HDR
 	if( FieldName.StartsWith( GHDRFieldPrefix ) )
 	{
-		return HDRSetValue( *FieldName.Mid( appStrlen( GHDRFieldPrefix ) ), appAtof( *Value.StringValue ) );
+		return HDRSetValue( *FieldName.Mid( appStrlen( GHDRFieldPrefix ) ), FieldNumber( Value.StringValue ) );
 	}
 #endif
 	if( FieldSetting( FieldName, Setting, bPercent ) )
 	{
-		return bPercent ? PostFXSetValue( *Setting, appAtof( *Value.StringValue ) / 100.0f ) : PostFXSetValueString( *Setting, *Value.StringValue );
+		FLOAT Number = 0.0f;
+		return bPercent ? PostFXSetValue( *Setting, appAtof( *Value.StringValue ) / 100.0f )
+			: BooleanWord( Value.StringValue, Number ) ? PostFXSetValue( *Setting, Number )
+			: PostFXSetValueString( *Setting, *Value.StringValue );
 	}
 	return FALSE;
 }

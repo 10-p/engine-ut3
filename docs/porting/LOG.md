@@ -7187,3 +7187,10 @@ scaled by 125% (the canvas 5120x2880 device pixels), with the page's HDR answer 
   limit is not it: this Chromium gives a 5120 or a 6000 wide canvas the drawing buffer it asks for, and a larger one
   7680x4320 at most. On a page the RHI now lists the frame's size (`GetAvailableResolutions`): the entry shows
   5120x2880, Apply asks nothing and writes nothing. Native lists the display's modes as before.
+- **HDR Output was never saved on.** A check box publishes the words of `GTrue` and `GFalse`
+  (`UICheckbox::SaveSubscriberValue`), and the HDR fields were set with `appAtof`, which reads "True" as 0: ticking the
+  box wrote `[HDR] Enabled=False` at once, and the page showed that when it was built again. The prompt had nothing to
+  do with it. The post-processing's check boxes went through `PostFXSetValueString`, which knew the English words;
+  both now read the words, localized ones too (`BooleanWord`). Ticked on the page: `[HDR] Enabled=True` at once, the
+  console's `HDR` line says 1, the page opened again shows it ticked, and the next start's frame is HDR. The data
+  store is the same code natively.
