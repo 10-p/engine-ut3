@@ -7170,3 +7170,30 @@ All three open courses (darkwalker, drive-hellbender, leviathan-viper) run on VC
   24.9 to 24.8. Nothing moves away. Seven maps loaded (vCTF-Sandstorm, DM-CarbonFire, WAR-Torlan, DM-Morbias,
   CTF-FacingWorlds, DM-Deck, DOM-Condemned) cook no hull, BSP or static mesh at load and read every one; vCTF-Sandstorm
   loads in 0.70 s (1.02 s before both commits, six runs each in turn).
+
+## Total conversions
+
+Retail 2.1 runs a total conversion with `UT3.exe -mod=..\<folder> -solomod` (Renegade X beta 0.55's launcher and The
+Haunted 3.0's readme give exactly that; both packages are of engine version 3809, so 2.1). The archives put the
+folder beside `UTGame` in the user folder (`My Games\Unreal Tournament 3\Renegade`, `...\HauntedGame`), which the
+relative `..\<folder>` reaches through the user folder's mapping of the install's paths. None of Epic's sources here
+has the switch; what retail does was read from its `UT3.exe` (the code that reads `MOD=` and the 37 places that
+call it):
+
+| Retail | This tree |
+|---|---|
+| The folder: `MOD=`'s value, with a `\` at its end; one that starts with `..` or names a drive is taken as it is, any other lies under `..\UTGame\` | `appModDir()` (`UnMisc.cpp`); a leading separator counts as absolute too |
+| `appInit`, once `GConfig` is made: the folder's `Config\*.ini` (else its `*.ini`); one named `Default<X>.ini` or `UT<X>.ini` for Editor, EditorUserSettings, Engine, Game, Input, UI, MapLists or Vote replaces both of the game's names of that pair (`----> Replacing %s with %s`), so the outdatedness check generates and keeps the ini in the conversion's folder; any other is registered under `..\UTGame\Config\<name>` and read from the conversion's file | the same; MapLists and Vote are matched and left alone, since this tree reads them by the game's names only (retail too: no class reads its own globals for them) |
+| `FConfigFile` carries two more flags: such an ini is written back to the conversion's folder or its `Config` | `ModRoot`, `ModConfig` (`FConfigCacheIni.cpp`) |
+| `FMapPackageFileCache::CachePaths`: the folder's `Published` (`Unpublished` for the editor, the cooker and `-useunpublished`), searched whole for packages | the same |
+| `appInit`: `<folder>\Localization` appended to `LocalizationPaths` | the same |
+| `FindDownloadableContent`: the game's `Published\CookedPC` and then the folder's `Published\`, each sub-folder a mod | the same |
+| The local shader cache is `<folder>\Shaders\ModShaderCache-<platform>.upk` | `GetShaderCacheFilename` |
+| A movie and its subtitle timings: the folder's `Movies\` first | `LibavLocateMovie`, `LoadSubtitles` |
+| The splash: the folder's root, then its `Splash\` | `appGetSplashPath` |
+| `UTProfileSettings::ResetKeysToDefault`: `<folder>Default<Name>.ini` (at the folder's root, not in `Config`) when there is one | the same |
+| `-solomod`: `UTUIDataStore_MenuItems` lists only the inis in memory, not `UTGame\Config\*.ini` from disk | the same |
+| The cooker, UnrealEd's mod publishing and the script compiler's mod paths | not ported (no build cooks mods) |
+
+`-nomovieintro`, which Renegade X's launcher gives when it joins a server, holds `nomovie` and so turns every
+full-screen movie off in retail as here (`appStrfind`).

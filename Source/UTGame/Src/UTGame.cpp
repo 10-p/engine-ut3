@@ -2485,7 +2485,10 @@ void UUTProfileSettings::ResetKeysToDefault(ULocalPlayer* InPlayerOwner)
 	else
 	{
 		const FString IniPrefix = PC_DEFAULT_INI_PREFIX;
-		const FString DefaultIniFilename = appGameConfigDir() * IniPrefix + *ConfigName;
+		// a total conversion's (-mod=<folder>) Default<Name>.ini at its root first, as retail 2.1 looks
+		const FString ModIniFilename = appModDir() + IniPrefix + ConfigName + TEXT(".ini");
+		const FString DefaultIniFilename = appModDir().Len() > 0 && GFileManager->FileSize(*ModIniFilename) > 0 ? ModIniFilename
+			: appGameConfigDir() * IniPrefix + *ConfigName;
 
 		// build a new .ini file for the specified platform
 		FConfigFile PlatformWeaponIni;

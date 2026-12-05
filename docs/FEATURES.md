@@ -133,6 +133,18 @@ AFTER 1.5 TELEPORT ...                runs a command after that many seconds of 
 `-ini:<File>:[<Section>]:<Key>=<Value>` sets any ini value for a run. `Map?NumPlay=1` is a match without bots,
 `Map?SpectatorOnly=1?NumPlay=0` a free camera.
 
+## Total conversions (`docs/porting/LOG.md`, "Total conversions")
+
+`-mod=../<folder> -solomod` runs the total conversion in that folder beside `UTGame`, as retail 2.1 does
+(`UT3.exe -mod=..\<folder> -solomod`): its inis, text, packages, movies, local shader cache and splash come from its
+folder, and `-solomod` keeps the menus to what its inis register. The game folder carries two, cooked by
+`tools/cook.py` (`tools/README.md`, "Total conversions"):
+
+| Conversion | Switches |
+|---|---|
+| Renegade X beta 0.55 | `-mod=../Renegade -solomod` |
+| The Haunted 3.0 | `-mod=../HauntedGame -solomod` |
+
 ## Other switches
 
 | Switch | Effect |

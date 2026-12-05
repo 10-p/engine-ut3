@@ -786,6 +786,12 @@ FString appGameDir();
 FString appGameConfigDir();
 
 /**
+ * The folder of the total conversion the command line names (-mod=<folder>), ending in a separator; empty without
+ * one.
+ */
+FString appModDir();
+
+/**
  * Returns the directory the engine uses to output logs. This currently can't 
  * be an .ini setting as the game starts logging before it can read from .ini
  * files.
