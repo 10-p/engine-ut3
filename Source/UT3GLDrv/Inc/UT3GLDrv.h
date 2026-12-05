@@ -94,6 +94,7 @@ FOpenGLHDRPresenter* OpenGLCreateVulkanHDRPresenter(INT WantedOutput,FString& Ou
 	F(void, EnableVertexAttribArray, (GLuint)) \
 	F(void, DisableVertexAttribArray, (GLuint)) \
 	F(void, VertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void*)) \
+	F(void, VertexAttrib4fv, (GLuint, const GLfloat*)) \
 	F(void, DrawArrays, (GLenum, GLint, GLsizei)) \
 	F(void, DrawElements, (GLenum, GLsizei, GLenum, const void*)) \
 	F(void, DrawElementsInstanced, (GLenum, GLsizei, GLenum, const void*, GLsizei)) \
@@ -389,6 +390,8 @@ struct FOpenGLVertexArray
 	GLuint VertexArray;
 	GLuint ElementBuffer;
 	DWORD ElementBufferGeneration;
+	/** The attributes of streams of stride 0: off in the object, their current values set at each draw. */
+	DWORD ConstantAttribMask;
 	/** The vertex buffers of the key; each lists this object, and takes it along when it goes. */
 	class FOpenGLVertexBuffer* Buffers[FOpenGLVertexDeclaration::MAX_USED_STREAMS];
 };
@@ -435,6 +438,10 @@ public:
 	UBOOL	bDynamic;
 	/** Index buffers: bytes per index. */
 	UINT	Stride;
+
+	/** The first bytes as last written: a stream of stride 0 gives every vertex its entry from here. */
+	enum { NUM_FIRST_BYTES = 16 };
+	BYTE	FirstBytes[NUM_FIRST_BYTES];
 
 	/** The memory handed out by a lock, and what it covers. */
 	TArray<BYTE> LockBuffer;
@@ -1092,6 +1099,11 @@ protected:
 	DWORD EnabledAttribMask;
 	/** the attributes that advance once per instance, as the vertex array object has them */
 	DWORD InstancedAttribMask;
+	/** each attribute's current value as last set (its bit in AttribValuesSet) */
+	FLOAT AttribValues[GLSL_NUM_ATTRIBS][4];
+	DWORD AttribValuesSet;
+	/** The attributes of the bound declaration in Mask take the first entry of their stream, as Direct3D 9's stride 0. */
+	void SetConstantAttribs(DWORD Mask);
 	/** how many instances the draw being prepared makes */
 	UINT PendingInstances;
 

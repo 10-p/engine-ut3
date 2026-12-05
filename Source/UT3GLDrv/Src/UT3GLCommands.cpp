@@ -447,6 +447,67 @@ const FOpenGLWireLines* FOpenGLDynamicRHI::GetWirePattern(UINT PrimitiveType,UIN
 	return &WirePatterns.Set(Key,NewLines);
 }
 
+/** What the vertex shader reads for this element from these bytes: OpenGL's conversion of one entry, (0,0,0,1) filled. */
+static void GetAttribValue(const FOpenGLVertexElement& Element,const BYTE* Data,FLOAT* Out)
+{
+	Out[0] = Out[1] = Out[2] = 0.0f;
+	Out[3] = 1.0f;
+	// (a colour stored blue first, GL_BGRA, is turned to red first as OpenGL turns it)
+	const INT NumComponents = Element.Size == GL_BGRA ? 4 : Element.Size;
+	for( INT Index=0; Index<NumComponents; Index++ )
+	{
+		switch( Element.Type )
+		{
+		case GL_FLOAT:			{ FLOAT V; appMemcpy(&V,Data + Index * 4,4); Out[Index] = V; break; }
+		case GL_HALF_FLOAT:		{ WORD V; appMemcpy(&V,Data + Index * 2,2); Out[Index] = FFloat16(V); break; }
+		case GL_UNSIGNED_BYTE:	{ const BYTE V = Data[Element.Size == GL_BGRA && Index < 3 ? 2 - Index : Index]; Out[Index] = Element.bNormalized ? V / 255.0f : V; break; }
+		case GL_UNSIGNED_SHORT:	{ WORD V; appMemcpy(&V,Data + Index * 2,2); Out[Index] = Element.bNormalized ? V / 65535.0f : V; break; }
+		case GL_SHORT:			{ SWORD V; appMemcpy(&V,Data + Index * 2,2); Out[Index] = Element.bNormalized ? Max(V / 32767.0f,-1.0f) : V; break; }
+		}
+	}
+}
+
+/** The bytes OpenGL reads for one entry of this element. */
+static INT GetAttribBytes(const FOpenGLVertexElement& Element)
+{
+	const INT NumComponents = Element.Size == GL_BGRA ? 4 : Element.Size;
+	return NumComponents * (Element.Type == GL_FLOAT ? 4 : Element.Type == GL_UNSIGNED_BYTE ? 1 : 2);
+}
+
+void FOpenGLDynamicRHI::SetConstantAttribs(DWORD Mask)
+{
+	const TArray<FOpenGLVertexElement>& Elements = CurrentBoundShaderState->VertexDeclaration->Elements;
+	for( INT ElementIndex=0; ElementIndex<Elements.Num(); ElementIndex++ )
+	{
+		const FOpenGLVertexElement& Element = Elements(ElementIndex);
+		const FOpenGLVertexBuffer* VertexBuffer = Streams[Element.StreamIndex].VertexBuffer;
+		if( !(Mask & (1 << Element.Location)) || !VertexBuffer )
+		{
+			continue;
+		}
+		FLOAT Value[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+		if( Element.Offset + GetAttribBytes(Element) <= FOpenGLBufferBase::NUM_FIRST_BYTES )
+		{
+			GetAttribValue(Element,VertexBuffer->FirstBytes + Element.Offset,Value);
+		}
+		else
+		{
+			static UBOOL bWarned = FALSE;
+			if( !bWarned )
+			{
+				bWarned = TRUE;
+				debugf(NAME_Warning,TEXT("OpenGL renderer: an element of a stride-0 stream lies past the bytes kept of its buffer (offset %u): (0,0,0,1)"),Element.Offset);
+			}
+		}
+		if( !(AttribValuesSet & (1 << Element.Location)) || appMemcmp(AttribValues[Element.Location],Value,sizeof(Value)) != 0 )
+		{
+			GL.VertexAttrib4fv(Element.Location,Value);
+			appMemcpy(AttribValues[Element.Location],Value,sizeof(Value));
+			AttribValuesSet |= 1 << Element.Location;
+		}
+	}
+}
+
 UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBuffer,UINT OverrideStride)
 {
 	if( !CurrentBoundShaderState )
@@ -575,6 +636,10 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 		}
 		if( CurrentVertexArray && CurrentVertexArray->Key == Key )
 		{
+			if( CurrentVertexArray->ConstantAttribMask )
+			{
+				SetConstantAttribs(CurrentVertexArray->ConstantAttribMask);
+			}
 			return TRUE;
 		}
 		FOpenGLVertexArray** Found = VertexArrays.Find(Key);
@@ -582,6 +647,10 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 		{
 			GL.BindVertexArray((*Found)->VertexArray);
 			CurrentVertexArray = *Found;
+			if( CurrentVertexArray->ConstantAttribMask )
+			{
+				SetConstantAttribs(CurrentVertexArray->ConstantAttribMask);
+			}
 			return TRUE;
 		}
 		FOpenGLVertexArray* Array = new FOpenGLVertexArray;
@@ -609,6 +678,13 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 			{
 				continue;
 			}
+			// Direct3D 9's stride 0 gives every vertex and every instance the stream's first entry (OpenGL's stride 0
+			// means "tightly packed"): the attribute stays off and takes that entry as its current value.
+			if( Stream.Stride == 0 )
+			{
+				Array->ConstantAttribMask |= 1 << Element.Location;
+				continue;
+			}
 			GL.BindBuffer(GL_ARRAY_BUFFER,Stream.VertexBuffer->Buffer);
 			// (the base vertex is for the vertices; instance data starts at its first entry)
 			GL.VertexAttribPointer(Element.Location,Element.Size,Element.Type,Element.bNormalized,Stream.Stride,
@@ -619,6 +695,10 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 				GL.VertexAttribDivisor(Element.Location,1);
 			}
 		}
+		if( Array->ConstantAttribMask )
+		{
+			SetConstantAttribs(Array->ConstantAttribMask);
+		}
 		return TRUE;
 	}
 
@@ -626,6 +706,7 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 	BindDefaultVertexArray();
 	DWORD AttribMask = 0;
 	DWORD InstancedMask = 0;
+	DWORD ConstantMask = 0;
 	for( INT ElementIndex=0; ElementIndex<Elements.Num(); ElementIndex++ )
 	{
 		const FOpenGLVertexElement& Element = Elements(ElementIndex);
@@ -654,6 +735,12 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 		{
 			PendingInstances = Streams[Element.StreamIndex].NumInstances;
 		}
+		// (stride 0: off, with the stream's first entry as the current value, as in a vertex array object)
+		if( !OverrideVertexBuffer && Stride == 0 )
+		{
+			ConstantMask |= 1 << Element.Location;
+			continue;
+		}
 		GL.BindBuffer(GL_ARRAY_BUFFER,Buffer);
 		// (the base vertex is for the vertices; instance data starts at its first entry)
 		GL.VertexAttribPointer(Element.Location,Element.Size,Element.Type,Element.bNormalized,Stride,
@@ -673,6 +760,10 @@ UBOOL FOpenGLDynamicRHI::PrepareDraw(INT BaseVertexIndex,GLuint OverrideVertexBu
 		}
 	}
 	InstancedAttribMask = (InstancedAttribMask & ~AttribMask) | InstancedMask;
+	if( ConstantMask )
+	{
+		SetConstantAttribs(ConstantMask);
+	}
 	const DWORD Changed = AttribMask ^ EnabledAttribMask;
 	for( INT Location=0; Changed >> Location; Location++ )
 	{
