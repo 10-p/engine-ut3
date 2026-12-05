@@ -7194,3 +7194,29 @@ scaled by 125% (the canvas 5120x2880 device pixels), with the page's HDR answer 
   both now read the words, localized ones too (`BooleanWord`). Ticked on the page: `[HDR] Enabled=True` at once, the
   console's `HDR` line says 1, the page opened again shows it ticked, and the next start's frame is HDR. The data
   store is the same code natively.
+- **The test pattern.** `HDR PATTERN` replaced the whole frame with boxes and bars that said nothing of what to do, and
+  had no entry in the menu. Now it is a panel over the frame's left half with a line of text for each test, the two
+  values and how to close it (`analysis/hdr.md`, "The test pattern"): a bar from paper white to Max Brightness in even
+  steps of PQ's signal, the box test kept beside it, and, where the platform gives the desktop's white, two whites to
+  match. Both Max Brightness tests point at one value from two sides: on a display of 650 nits with paper white at
+  203, a setting of 3000 leaves the bar's last 57% flat (1000: 27%; 650: none), and the inner box is lost in the outer
+  one from 650 on.
+  - The Video page's options keep their sliders in the right half of the frame, so the panel goes left and the
+    sliders stay in sight; arrow keys and the mouse move them under the pattern, which shows each step.
+  - On a page the game's white is the page's white (the encode pass puts paper white at the page's 1.0), so a patch of
+    one beside the other would always match: there Paper White only scales the headroom, and its line says to set it
+    to the system's SDR white in nits, which makes Max Brightness read in the display's nits.
+  - The entry is a check box bound to `<Registry:HDR_Pattern>`: the pattern shows while it is ticked and on screen.
+    No script knows of it; a check once a frame turns the pattern off when no entry bound to it is shown (another
+    page, Back, the menu closed), and makes the entries show the pattern's state after Esc or the console changed it.
+  - Esc and Enter close it in `UGameViewportClient::InputKey`, before the interactions: the menus' scenes close on
+    Esc's release, so the release of the key that closed the pattern is held back too.
+  - HDR Max Brightness goes to 4000 (2000 before): displays of 3000 nits and more are sold, and a setting above
+    a display's peak is what the pattern has to show.
+  - A page keeps `HDR DUMP`'s files in memory: at 5120x2880 (177 MB each) the engine stopped while writing the
+    fourth, so the pictures were taken at 1920x1080.
+  - Checked on the page at 1920x1080 (`hdrcheck.py --pattern`, Max Brightness 650, 1000 and 3000): the bar's ends
+    and middle and both boxes within 1% in HDR10 and scRGB, the rest of the frame the back buffer's within 0.1%. The
+    entry ticked shows the pattern, the slider moves under it (1000 to 1050), Esc closes it and leaves the page open
+    with the entry unticked, the Audio tab and Back close it, the console's pattern closes on Esc too, and `[HDR]`
+    holds no trace of it.

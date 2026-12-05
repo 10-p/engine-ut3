@@ -18,9 +18,13 @@
 static const TCHAR* GPostFXFieldPrefix = TEXT("PostFX_");
 
 #if UT3_WITH_HDR
-/** HDR output's settings (UT3HDR.h) are fields too: HDR_Enabled, HDR_MaxBrightness and HDR_PaperWhite, whole numbers. */
+/**
+ * HDR output's settings (UT3HDR.h) are fields too: HDR_Enabled, HDR_MaxBrightness and HDR_PaperWhite, whole numbers,
+ * and HDR_Pattern, the test pattern, which an entry shows while it is ticked and on screen.
+ */
 static const TCHAR* GHDRFieldPrefix = TEXT("HDR_");
-static const TCHAR* GHDRFields[] = { TEXT("Enabled"), TEXT("MaxBrightness"), TEXT("PaperWhite") };
+static const TCHAR* GHDRFields[] = { TEXT("Enabled"), TEXT("MaxBrightness"), TEXT("PaperWhite"), TEXT("Pattern") };
+static const TCHAR* GHDRPatternMarkup = TEXT("<Registry:HDR_Pattern>");
 #endif
 
 /** A field ending so holds its setting times 100, a whole number: a slider's label shows no fractions. */
@@ -102,6 +106,11 @@ UBOOL PostFXSetRegistryField( const FString& FieldName, const FUIProviderScriptF
 		return TRUE;
 	}
 #if UT3_WITH_HDR
+	if( FieldName == TEXT("HDR_Pattern") )
+	{
+		HDRSetPattern( FieldNumber( Value.StringValue ) >= 0.5f, TRUE );
+		return TRUE;
+	}
 	if( FieldName.StartsWith( GHDRFieldPrefix ) )
 	{
 		return HDRSetValue( *FieldName.Mid( appStrlen( GHDRFieldPrefix ) ), FieldNumber( Value.StringValue ) );
@@ -142,6 +151,11 @@ UBOOL PostFXMenuOptionEnabled( const FString& Markup )
 #if UT3_WITH_HDR
 	FString Field;
 	FLOAT bEnabled = 0.0f;
+	if( Markup == GHDRPatternMarkup )
+	{
+		// (the picture shows only on an HDR frame)
+		return HDRIsActive();
+	}
 	if( PortRegistryField( Markup, Field ) && Field.StartsWith( GHDRFieldPrefix ) && HDRGetValue( TEXT("Enabled"), bEnabled ) && bEnabled == 0.0f )
 	{
 		return HDRDisplaySupport() != HDRD_No;
@@ -174,6 +188,58 @@ void PostFXPublishWidgetValue( UUIObject* Widget )
 		bPublishing = FALSE;
 	}
 }
+
+#if UT3_WITH_HDR
+/** Whether a widget and every widget and scene it is in are shown. */
+static UBOOL WidgetShown( UUIScreenObject* Widget )
+{
+	for( UUIScreenObject* Test = Widget; Test; Test = Test->GetParent() )
+	{
+		if( !Test->IsVisible() )
+		{
+			return FALSE;
+		}
+	}
+	return TRUE;
+}
+
+void PostFXTickMenuPattern()
+{
+	UBOOL bStale = HDRTakePatternMenuStale();
+	if( !bStale && !HDRPatternFromMenu() )
+	{
+		return;
+	}
+	// The open scenes' entries bound to the picture, and whether one of them is on screen.
+	TArray<UUICheckbox*> Entries;
+	UBOOL bShown = FALSE;
+	UGameUISceneClient* SceneClient = Cast<UGameUISceneClient>( UUIRoot::GetSceneClient() );
+	for( INT SceneIndex = 0; SceneClient && SceneIndex < SceneClient->ActiveScenes.Num(); SceneIndex++ )
+	{
+		UUIScene* Scene = SceneClient->ActiveScenes(SceneIndex);
+		const TArray<UUIObject*> Children = Scene ? Scene->GetChildren( TRUE ) : TArray<UUIObject*>();
+		for( INT Index = 0; Index < Children.Num(); Index++ )
+		{
+			UUICheckbox* Checkbox = Cast<UUICheckbox>( Children(Index) );
+			if( Checkbox && Checkbox->ValueDataSource.MarkupString == GHDRPatternMarkup )
+			{
+				Entries.AddItem( Checkbox );
+				bShown = bShown || WidgetShown( Checkbox );
+			}
+		}
+	}
+	// Shown by an entry, the picture goes when no entry is on screen: another page, the menu closed.
+	if( HDRPatternFromMenu() && !bShown )
+	{
+		HDRSetPattern( FALSE, FALSE );
+		bStale = HDRTakePatternMenuStale();
+	}
+	for( INT Index = 0; bStale && Index < Entries.Num(); Index++ )
+	{
+		Entries(Index)->RefreshSubscriberValue();
+	}
+}
+#endif
 
 void PostFXAddRegistryFields( TArray<FUIDataProviderField>& OutFields )
 {

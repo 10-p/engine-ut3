@@ -236,6 +236,10 @@ UBOOL HDRGetValue( const TCHAR* Name, FLOAT& OutValue )
 	{
 		OutValue = Settings.HighlightHue;
 	}
+	else if( appStricmp( Name, TEXT("Pattern") ) == 0 )
+	{
+		OutValue = Settings.bPattern ? 1.0f : 0.0f;
+	}
 	else
 	{
 		return FALSE;
@@ -246,6 +250,12 @@ UBOOL HDRGetValue( const TCHAR* Name, FLOAT& OutValue )
 UBOOL HDRSetValue( const TCHAR* Name, FLOAT Value )
 {
 	HDRGetSettings();
+	if( appStricmp( Name, TEXT("Pattern") ) == 0 )
+	{
+		// (never saved)
+		HDRSetPattern( Value >= 0.5f, FALSE );
+		return TRUE;
+	}
 	if( appStricmp( Name, TEXT("Enabled") ) == 0 )
 	{
 		GHDR.bEnabled = Value >= 0.5f;
@@ -305,6 +315,198 @@ UBOOL HDRSetValue( const TCHAR* Name, FLOAT Value )
 	return TRUE;
 }
 
+/*-----------------------------------------------------------------------------
+	The test pattern (HDR PATTERN, the Video page's HDR Test Pattern).
+-----------------------------------------------------------------------------*/
+
+/** Whether a menu entry showed the picture (it goes when the entry does), and whether such entries show a stale value. */
+static UBOOL GHDRPatternFromMenu = FALSE;
+static UBOOL GHDRPatternMenuStale = FALSE;
+/** The key that closed the picture: its repeats and its release go no further. */
+static FName GHDRPatternClosingKey = NAME_None;
+
+FLOAT GHDRDesktopWhite = 0.0f;
+
+void HDRSetPattern( UBOOL bOn, UBOOL bFromMenu )
+{
+	HDRGetSettings();
+	if( bOn && !GHDR.bPattern )
+	{
+		// (the platform's answer brings the desktop's white with it, where it gives one)
+		HDRDisplaySupport();
+	}
+	GHDRPatternMenuStale = GHDRPatternMenuStale || (GHDR.bPattern != bOn);
+	GHDR.bPattern = bOn;
+	GHDRPatternFromMenu = bOn && bFromMenu;
+}
+
+UBOOL HDRPatternFromMenu()
+{
+	return GHDR.bPattern && GHDRPatternFromMenu;
+}
+
+UBOOL HDRTakePatternMenuStale()
+{
+	const UBOOL bStale = GHDRPatternMenuStale;
+	GHDRPatternMenuStale = FALSE;
+	return bStale;
+}
+
+UBOOL HDRPatternInputKey( FName Key, INT EventType, UBOOL bConsoleOpen )
+{
+	if( Key != KEY_Escape && Key != KEY_Enter && Key != KEY_XboxTypeS_A && Key != KEY_XboxTypeS_B )
+	{
+		return FALSE;
+	}
+	if( Key == GHDRPatternClosingKey )
+	{
+		if( EventType == IE_Released )
+		{
+			GHDRPatternClosingKey = NAME_None;
+		}
+		return TRUE;
+	}
+	if( GHDR.bPattern && !bConsoleOpen && EventType == IE_Pressed )
+	{
+		HDRSetPattern( FALSE, FALSE );
+		GHDRPatternClosingKey = Key;
+		return TRUE;
+	}
+	return FALSE;
+}
+
+/** The picture's text: a line for each test, the values, how to close it. */
+enum EHDRPatternLine
+{
+	HDRPL_Gradient,
+	HDRPL_GradientEnds,
+	HDRPL_Box,
+	HDRPL_Whites,
+	HDRPL_Values,
+	HDRPL_Close,
+	HDRPL_Num
+};
+
+/** Heights of the picture's rows in lines of text, top to bottom: text, gradient, its ends, text, boxes, text, whites, values, close. */
+static const FLOAT GHDRPatternMargin = 0.8f, GHDRPatternGap = 0.5f, GHDRPatternGradient = 2.4f, GHDRPatternBox = 6.0f, GHDRPatternWhites = 2.8f;
+
+void HDRGetPatternLayout( INT SizeX, INT SizeY, FHDRPatternLayout& Out )
+{
+	appMemzero( &Out, sizeof(Out) );
+	SizeX = Max( SizeX, 1 );
+	SizeY = Max( SizeY, 1 );
+	const UBOOL bWhites = GHDRDesktopWhite > 0.0f;
+	// A line of text is 2.8% of the frame's height, at least 12 pixels. The panel is in the frame's left half: an
+	// options page has its sliders and their values from 53% of its width on, which stay in sight.
+	const FLOAT Line = Max( SizeY * 0.028f, 12.0f );
+	const FLOAT Rows = 2.0f * GHDRPatternMargin + HDRPL_Num + 4.0f * GHDRPatternGap + GHDRPatternGradient + GHDRPatternBox + (bWhites ? GHDRPatternWhites + GHDRPatternGap : 0.0f);
+	const FLOAT PanelW = Min( SizeX * 0.51f, Line * 34.0f ), PanelH = Line * Rows;
+	const FLOAT PanelX = SizeX * 0.01f + (SizeX * 0.51f - PanelW) * 0.5f, PanelY = Max( (SizeY - PanelH) * 0.5f, 0.0f );
+	const FLOAT Margin = Line * GHDRPatternMargin, InnerW = PanelW - 2.0f * Margin;
+	Out.LineHeight = Line;
+	Out.TextX = PanelX + Margin;
+	Out.TextW = InnerW;
+	Out.Panel[0] = PanelX; Out.Panel[1] = PanelY; Out.Panel[2] = PanelW; Out.Panel[3] = PanelH;
+	FLOAT Y = PanelY + Margin;
+	Out.LineY[HDRPL_Gradient] = Y;				Y += Line;
+	Out.Gradient[0] = Out.TextX; Out.Gradient[1] = Y; Out.Gradient[2] = InnerW; Out.Gradient[3] = Line * GHDRPatternGradient;
+	Y += Line * GHDRPatternGradient;
+	Out.LineY[HDRPL_GradientEnds] = Y;			Y += Line + GHDRPatternGap * Line;
+	Out.LineY[HDRPL_Box] = Y;					Y += Line + GHDRPatternGap * Line;
+	const FLOAT Box = Line * GHDRPatternBox;
+	Out.Box[0] = Out.TextX + (InnerW - Box) * 0.5f; Out.Box[1] = Y; Out.Box[2] = Box; Out.Box[3] = Box;
+	Y += Box + GHDRPatternGap * Line;
+	Out.LineY[HDRPL_Whites] = Y;				Y += Line;
+	if( bWhites )
+	{
+		Y += GHDRPatternGap * Line;
+		const FLOAT WhiteW = Line * GHDRPatternWhites * 2.0f;
+		Out.Whites[0] = Out.TextX + (InnerW - WhiteW) * 0.5f; Out.Whites[1] = Y; Out.Whites[2] = WhiteW; Out.Whites[3] = Line * GHDRPatternWhites;
+		Y += Out.Whites[3];
+	}
+	Y += GHDRPatternGap * Line;
+	Out.LineY[HDRPL_Values] = Y;				Y += Line;
+	Out.LineY[HDRPL_Close] = Y;
+	// (the encode pass takes the rectangles as fractions of the frame)
+	for( INT Index = 0; Index < 4; Index++ )
+	{
+		const FLOAT Size = (Index & 1) ? (FLOAT)SizeY : (FLOAT)SizeX;
+		Out.GradientUV[Index] = Out.Gradient[Index] / Size;
+		Out.BoxUV[Index] = Out.Box[Index] / Size;
+		Out.WhitesUV[Index] = Out.Whites[Index] / Size;
+	}
+}
+
+/** The width of a line of text in a font's page for a frame this tall, at a scale of 1. */
+static FLOAT PatternTextWidth( UFont* Font, INT PageIndex, const TCHAR* Text )
+{
+	FLOAT Width = 0.0f;
+	for( const TCHAR* Char = Text; *Char; Char++ )
+	{
+		const INT Index = (INT)Font->RemapChar( *Char ) + PageIndex;
+		if( Font->Characters.IsValidIndex( Index ) )
+		{
+			Width += Font->Characters(Index).USize + (Char[1] && !appIsWhitespace( Char[1] ) ? Font->Kerning : 0);
+		}
+	}
+	return Width;
+}
+
+/** Draws a line of text as tall as a line of the picture, narrower if it would not fit; Align 0 left, 1 right. */
+static void DrawPatternText( FCanvas* Canvas, UFont* Font, INT SizeY, FLOAT X, FLOAT Y, FLOAT MaxWidth, FLOAT Height, const FString& Text, FLOAT Align, const FLinearColor& Color )
+{
+	const INT PageIndex = Font->GetResolutionPageIndex( SizeY );
+	const INT RefIndex = (INT)Font->RemapChar( 'M' ) + PageIndex;
+	const FLOAT CellHeight = Font->Characters.IsValidIndex( RefIndex ) ? Font->Characters(RefIndex).VSize : Font->GetMaxCharHeight();
+	const FLOAT FontScale = Font->GetScalingFactor( SizeY );
+	FLOAT Scale = Height / Max( CellHeight * FontScale, 1.0f );
+	const FLOAT Width = PatternTextWidth( Font, PageIndex, *Text ) * FontScale * Scale;
+	if( Width > MaxWidth )
+	{
+		Scale *= MaxWidth / Width;
+	}
+	const FLOAT DrawWidth = Min( Width, MaxWidth );
+	const FLOAT ForcedHeight = (FLOAT)SizeY;
+	DrawString( Canvas, X + (MaxWidth - DrawWidth) * Align, Y + (Height - CellHeight * FontScale * Scale) * 0.5f, *Text, Font, Color, Scale, Scale, 0.0f, &ForcedHeight );
+}
+
+void HDRDrawPatternOverlay( FCanvas* Canvas, INT SizeX, INT SizeY )
+{
+	if( !GHDR.bPattern || !HDRIsActive() || !GEngine )
+	{
+		return;
+	}
+	UFont* Font = GEngine->MediumFont ? GEngine->MediumFont : GEngine->SmallFont;
+	FHDRPatternLayout Layout;
+	HDRGetPatternLayout( SizeX, SizeY, Layout );
+	// The dim field, a few nits (the canvas's colours are linear); the encode pass draws the gradient, the boxes and
+	// the whites on it.
+	DrawTile( Canvas, Layout.Panel[0], Layout.Panel[1], Layout.Panel[2], Layout.Panel[3], 0.0f, 0.0f, 1.0f, 1.0f, FLinearColor( 0.02f, 0.02f, 0.02f, 1.0f ), NULL, FALSE );
+	if( !Font )
+	{
+		return;
+	}
+	const FLinearColor Text( 0.85f, 0.85f, 0.85f, 1.0f ), Dim( 0.6f, 0.6f, 0.6f, 1.0f );
+	const FLOAT Line = Layout.LineHeight, Height = Line * 0.8f;
+	const UBOOL bPage = HDRGetOutput() == HDRO_ExtendedSRGB;
+	DrawPatternText( Canvas, Font, SizeY, Layout.TextX, Layout.LineY[HDRPL_Gradient], Layout.TextW, Height,
+		TEXT("Lower Max Brightness until the bar brightens all the way to its end."), 0.0f, Text );
+	DrawPatternText( Canvas, Font, SizeY, Layout.TextX, Layout.LineY[HDRPL_GradientEnds], Layout.TextW * 0.5f, Height * 0.8f,
+		FString::Printf( TEXT("%g nits"), GHDR.PaperWhite ), 0.0f, Dim );
+	DrawPatternText( Canvas, Font, SizeY, Layout.TextX + Layout.TextW * 0.5f, Layout.LineY[HDRPL_GradientEnds], Layout.TextW * 0.5f, Height * 0.8f,
+		FString::Printf( TEXT("%g nits"), Max( GHDR.MaxBrightness, GHDR.PaperWhite ) ), 1.0f, Dim );
+	DrawPatternText( Canvas, Font, SizeY, Layout.TextX, Layout.LineY[HDRPL_Box], Layout.TextW, Height,
+		TEXT("Raise Max Brightness until the inner box just disappears."), 0.0f, Text );
+	DrawPatternText( Canvas, Font, SizeY, Layout.TextX, Layout.LineY[HDRPL_Whites], Layout.TextW, Height,
+		GHDRDesktopWhite > 0.0f ? FString( TEXT("Set Paper White so the two whites match, or to taste.") )
+		: bPage ? FString( TEXT("Paper White: your system's SDR white, in nits.") )
+		: FString( TEXT("Paper White: to taste.") ), 0.0f, Text );
+	DrawPatternText( Canvas, Font, SizeY, Layout.TextX, Layout.LineY[HDRPL_Values], Layout.TextW, Height,
+		FString::Printf( TEXT("Max Brightness %g nits    Paper White %g nits"), GHDR.MaxBrightness, GHDR.PaperWhite ), 0.0f, Text );
+	DrawPatternText( Canvas, Font, SizeY, Layout.TextX, Layout.LineY[HDRPL_Close], Layout.TextW, Height,
+		TEXT("Esc / Enter: close"), 0.0f, Dim );
+}
+
 static UBOOL IsNumber( const FString& Token )
 {
 	return Token.Len() && ( appIsDigit( Token[0] ) || ( Token.Len() > 1 && Token[0] == '.' ) );
@@ -321,8 +523,8 @@ UBOOL HDRExec( const TCHAR* Cmd, FOutputDevice& Ar )
 	{
 		// (alone it turns the picture on and off)
 		FString PatternToken;
-		GHDR.bPattern = ParseToken( Cmd, PatternToken, FALSE ) ? appAtoi( *PatternToken ) != 0 : !GHDR.bPattern;
-		Ar.Logf( TEXT("HDR: calibration picture %s%s"), GHDR.bPattern ? TEXT("on: raise the maximum brightness (HDR - <nits>) until the inner box stops getting brighter than the ring around it") : TEXT("off"),
+		HDRSetPattern( ParseToken( Cmd, PatternToken, FALSE ) ? appAtoi( *PatternToken ) != 0 : !GHDR.bPattern, FALSE );
+		Ar.Logf( TEXT("HDR: test pattern %s%s"), GHDR.bPattern ? TEXT("on (HDR - <nits> sets the maximum brightness; Esc or Enter closes it)") : TEXT("off"),
 			HDRIsActive() ? TEXT("") : TEXT(" (shown only while the frame is HDR)") );
 		return TRUE;
 	}
@@ -392,7 +594,7 @@ UBOOL HDRExec( const TCHAR* Cmd, FOutputDevice& Ar )
 		Ar.Logf( TEXT("  1. 1 HDR output, 0 off: from the next start") );
 		Ar.Logf( TEXT("  2. the display's maximum brightness in nits: highlights are rolled off to it") );
 		Ar.Logf( TEXT("  3. paper white in nits: white in the menus and the HUD, a white wall in the scene") );
-		Ar.Logf( TEXT("  '-' keeps a value; HDR PATTERN shows and hides a calibration picture; HDR OUTPUT Auto|HDR10|scRGB|Preview") );
+		Ar.Logf( TEXT("  '-' keeps a value; HDR PATTERN shows and hides a test pattern; HDR OUTPUT Auto|HDR10|scRGB|Preview") );
 	}
 	FString DisplayWhat;
 	HDRDisplaySupport( &DisplayWhat );
@@ -408,6 +610,10 @@ UBOOL HDRExec( const TCHAR* Cmd, FOutputDevice& Ar )
 	if( GHDR.bEnabled != bWasEnabled )
 	{
 		Ar.Logf( TEXT("  (%s from the next start)"), GHDR.bEnabled ? TEXT("on") : TEXT("off") );
+	}
+	if( GHDR.bPattern )
+	{
+		Ar.Logf( TEXT("  the test pattern is on%s"), GHDRPatternFromMenu ? TEXT(", from the menu") : TEXT("") );
 	}
 	return TRUE;
 }

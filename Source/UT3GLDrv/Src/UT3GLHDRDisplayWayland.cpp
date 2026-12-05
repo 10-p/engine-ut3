@@ -312,7 +312,7 @@ EHDRDisplay UT3GLWaylandHDRDisplay( FString& OutWhat )
 		Client.proxy_add_listener( Manager, ManagerListener, &State );
 		Client.display_roundtrip( Display );
 
-		UINT HDROutputs = 0, PeakNits = 0;
+		UINT HDROutputs = 0, PeakNits = 0, DesktopWhite = 0;
 		FString Outputs;
 		for( INT OutputIndex = 0; OutputIndex < State.OutputNames.Num(); OutputIndex++ )
 		{
@@ -348,6 +348,8 @@ EHDRDisplay UT3GLWaylandHDRDisplay( FString& OutWhat )
 			{
 				HDROutputs++;
 				PeakNits = Max( PeakNits, OutputState.TargetMaxLuminance ? OutputState.TargetMaxLuminance : OutputState.MaxLuminance );
+				// (the white the compositor shows SDR windows with: the test pattern's patch beside paper white)
+				DesktopWhite = DesktopWhite ? DesktopWhite : OutputState.ReferenceLuminance;
 			}
 			// (the destroy requests, 0 of each)
 			Client.proxy_marshal_flags( Description, 0, NULL, 1, 1 );
@@ -369,6 +371,7 @@ EHDRDisplay UT3GLWaylandHDRDisplay( FString& OutWhat )
 			Answer = HDRD_Yes;
 			OutWhat = FString::Printf( TEXT("HDR: %i of %i outputs in HDR mode, peak %i nits as the compositor says (%s)"), HDROutputs, State.OutputNames.Num(), PeakNits, *Outputs );
 		}
+		GHDRDesktopWhite = Answer == HDRD_Yes ? (FLOAT)DesktopWhite : 0.0f;
 	}
 	Client.proxy_destroy( State.Registry );
 	Client.display_disconnect( Display );
