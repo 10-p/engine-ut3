@@ -200,12 +200,12 @@ The rest of OpenGL ES 2.0's API was there from the groundwork (textures that car
 without a blit, level-by-level texture storage); a desktop driver's OpenGL ES 2 context has the float and
 half-float targets, sRGB and S3TC by extension, and the GLES2 level uses them.
 
-**Checked** on DM-Deck at the lowest bucket: the machine's GPU (NVIDIA gives an OpenGL ES 3.2 context for the
-request, which takes `#version 100` text), Mesa's software renderer, and headless Chromium's WebGL 1 (ANGLE on
-Vulkan, "OpenGL ES 2.0 (WebGL 1.0 ...)" in the log). No program fails to compile on any. In the page a bot match
-draws 2,650 times a frame with 19 mobile programs and 60 to 70 times with 5 written ones; the front end's main
-menu draws complete; WAR-Torlan draws there with its terrain, trees and grass (10 written programs, 200 draws a
-frame through them beside 1,300 through the mobile ones). Frame rates were not measured.
+**Checked** on DM-Deck at the lowest bucket: the machine's GPU at both levels (NVIDIA gives an OpenGL ES 3.2
+context for either request, which takes `#version 100` text, and lists `GL_EXT_occlusion_query_boolean`), Mesa's
+software renderer held to OpenGL ES 2.0 (`MESA_GLES_VERSION_OVERRIDE=2.0`: the GLES3 request fails, and the session
+takes GLES2 with the extension's queries), and headless Chromium's WebGL 2 at both levels (ANGLE on Vulkan and on
+SwiftShader). No program fails to compile on any. Frame rates and draws a frame: `LOG.md`, "The simple renderer at
+two feature levels".
 
 **Not drawn there**, by `-simplecensus` (which lists them by the types of their shaders):
 
@@ -234,7 +234,11 @@ frame through them beside 1,300 through the mobile ones). Frame rates were not m
 - a terrain's fifth and further layers in one section, and its morphing between tessellation levels; a tree's
   near leaves are unlit where the pass has no vertex light map;
 - an emissive texture is added at full strength whatever the material multiplies it with, and some effect
-  sprites whose opacity is computed (not a texture's alpha or red) draw as squares.
+  sprites whose opacity is computed (not a texture's alpha or red) draw as squares;
+- a translucent material whose opacity fades with depth draws without the fade: the programs have neither the
+  pixel's depth nor the scene's (`DepthBiasedAlpha`). DM-Deck's goo fog sheets (`M_EV_FogSheet_Master_01`) are
+  opaque lime quads where UT3GL's are a faint glow: the walk takes their opacity texture from a static switch's
+  input that is off, which the shader does not sample, so they have no alpha source at all.
 
 A context with fewer than 16 vertex attributes (OpenGL ES 2 guarantees 8) cannot take the engine's attribute
 locations as they are; no such context was tried.
