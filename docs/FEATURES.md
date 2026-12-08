@@ -145,6 +145,10 @@ folder, and `-solomod` keeps the menus to what its inis register. The game folde
 | Renegade X beta 0.55 | `-mod=../Renegade -solomod` |
 | The Haunted 3.0 | `-mod=../HauntedGame -solomod` |
 
+A conversion's `DefaultEngine.ini` is based on the game's, so it runs on the folder's settings where it sets none,
+foxMod's included: the folder stands for an install where foxMod went in before the conversion, and that is kept on
+purpose.
+
 ## Other switches
 
 | Switch | Effect |

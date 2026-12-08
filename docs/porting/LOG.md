@@ -7202,3 +7202,10 @@ Both conversions run in the page (headless Chromium on the GPU, a new profile): 
 and `TH-Canyon` with `HauntedGame.TH_Game_Coop`, Renegade X's menu over `RenXFrontend` and `Renegade-Horologe` with
 `RenXGame.Renegade`, each conversion's shader cache loaded as the local one (The Haunted's 11,478 shaders of 2,596 materials, Renegade
 X's 14,150 of 2,061) and no material compiled at load.
+
+Each conversion's `DefaultEngine.ini` is based on the game's (`BasedOn=..\UTGame\Config\DefaultEngine.ini`), so it
+runs on the game folder's engine settings where it sets none. The game folder carries foxMod, so it stands for an
+install where foxMod went in before the conversion, and a conversion takes foxMod's settings: Renegade X runs foxMod's
+viewport client, and foxMod's game settings store holds the `UTGameSettings` tag before The Haunted's own asks for it
+(`Failed to register data store (UTGameSettings)`; its Instant Action lists its own modes all the same). That is
+deliberate: the conversions' inis and the folder's are left as they are.
