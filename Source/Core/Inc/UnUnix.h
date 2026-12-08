@@ -29,6 +29,9 @@
 #include <errno.h>
 #include <unistd.h>
 #include <signal.h>
+#if PLATFORM_WEB
+#include <emscripten/emscripten.h>
+#endif
 
 /*----------------------------------------------------------------------------
 	Platform specifics types and defines.
@@ -690,9 +693,14 @@ inline DWORD appCycles()
 #if !FINAL_RELEASE
 	GNumTimingCodeCalls++;
 #endif
+#if PLATFORM_WEB
+	// CLOCK_MONOTONIC's own source in a page, read without the two 64-bit values clock_gettime makes in script.
+	return (DWORD) (QWORD) (emscripten_get_now() * 1000.0);
+#else
 	struct timespec ts;
 	clock_gettime( CLOCK_MONOTONIC, &ts );
 	return (DWORD) ((((QWORD)ts.tv_sec) * 1000000ULL) + (((QWORD)ts.tv_nsec) / 1000ULL));
+#endif
 }
 
 
@@ -708,10 +716,16 @@ inline DOUBLE appSeconds()
 	GNumTimingCodeCalls++;
 #endif
 	// The monotonic clock (the wall clock can be set back, and seconds since 1970 lose minutes in a FLOAT).
+#if PLATFORM_WEB
+	// Read directly in a page, as in appCycles.
+	// Add big number to make bugs apparent where return value is being passed to FLOAT
+	return emscripten_get_now() / 1000.0 + 16777216.0;
+#else
 	struct timespec ts;
 	clock_gettime( CLOCK_MONOTONIC, &ts );
 	// Add big number to make bugs apparent where return value is being passed to FLOAT
 	return ((DOUBLE) ts.tv_sec) + (((DOUBLE) ts.tv_nsec) / 1000000000.0) + 16777216.0;
+#endif
 }
 
 
