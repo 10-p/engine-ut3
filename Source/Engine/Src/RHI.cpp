@@ -15,6 +15,7 @@ INT GMinTextureResidentMipCount = 7;
 UBOOL GSupportsDepthTextures = FALSE;
 UBOOL GRHITextureStreamingOnlyStreamsIn = FALSE;
 UBOOL (*GRHIFramesAreWaiting)() = NULL;
+UBOOL GRHIDrawingOnce = FALSE;
 UBOOL (*GRHIPageViewRect)(void* WindowHandle,INT& OutX,INT& OutY,INT& OutSizeX,INT& OutSizeY) = NULL;
 UBOOL GSupportsHardwarePCF = FALSE;
 const TCHAR* GRHIShaderTypeBeingCreated = NULL;

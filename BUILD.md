@@ -236,7 +236,7 @@ at that pixel, in a page too. `-onethread` runs without the rendering thread, `-
 draws without multisampling whatever `MaxMultisamples` says, `-noglcache` runs without the program cache.
 `-glframesahead=N` sets how many frames a page lets the graphics card have unfinished before it starts another
 (1; 0 hands frames over as fast as they are made). `-glwaitforshaders` makes a draw wait for a shader pair that is not ready (the default where the driver cannot say
-whether one is: otherwise the draw is left out until it is), `-gltranscode=astc|etc2` encodes S3TC textures again
+whether one is, and always in a picture drawn once, a player's portrait: otherwise the draw is left out until it is), `-gltranscode=astc|etc2` encodes S3TC textures again
 as on a graphics card that reads none, `-glstreamout` lets textures stream out where they would only stream in (a
 page, a transcoding card), `-gles` runs the desktop build in an OpenGL ES 3 context (what a page has), and
 `-glwithout=<part of a name>[+<part>]` makes extensions count as absent (`-gles -glwithout=norm16`).
