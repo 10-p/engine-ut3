@@ -226,15 +226,28 @@ extern void OpenGLTranscodeFinishSome(DOUBLE BudgetSeconds);
 extern UBOOL GOpenGLES;
 
 /**
- * The context is OpenGL ES 2.0 (WebGL 1 in a browser): what the simple renderer asks for. On top of GOpenGLES:
+ * The context is OpenGL ES 2.0: the simple renderer's at its GLES2 level, natively (a page's context is WebGL 2).
+ * On top of GOpenGLES:
  * - GLSL ES 1.00 shader text;
  * - no sampler objects (filtering and addressing are set on each texture as it is bound), no texture storage
- *   call, no vertex array objects, no instanced draws, no occlusion queries, no program binaries;
+ *   call, no program binaries; vertex array objects, instanced draws and occlusion queries by extension;
  * - one framebuffer binding point and no blit: copies are a quad drawn with a small program;
  * - formats without sized names; float colour targets by extension;
  * - no base level: a DXT level encoded again for a card without S3TC is encoded where it is uploaded.
  */
 extern UBOOL GOpenGLES2;
+
+/**
+ * The simple renderer's session: every draw is a program of the driver built on this one, GLSL ES 1.00 in an
+ * OpenGL ES context; no shader is translated, and a draw without such a program is left out.
+ */
+extern UBOOL GOpenGLSimpleSession;
+
+/**
+ * OpenGL ES 3.0's features beyond its calls are used: core occlusion queries, frames held for the card in a page,
+ * texture levels encoded on other threads. Off in an OpenGL ES 2.0 context and in the simple renderer's GLES2 level.
+ */
+extern UBOOL GOpenGLES3Features;
 
 // Constants of extensions that are everywhere but not in every header.
 #ifndef GL_COMPRESSED_RGBA_S3TC_DXT1_EXT
@@ -807,8 +820,8 @@ public:
 
 	friend class FOpenGLViewport;
 
-	/** Initialization constructor. */
-	FOpenGLDynamicRHI(UBOOL bES2Session = FALSE);
+	/** Initialization constructor; the simple renderer's session at its level (2: OpenGL ES 2, 3: OpenGL ES 3). */
+	FOpenGLDynamicRHI(UBOOL bSimpleSession = FALSE,INT SimpleLevel = 3);
 
 	/** Destructor. */
 	~FOpenGLDynamicRHI();

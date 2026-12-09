@@ -138,6 +138,8 @@ void OpenGLCheckError(const TCHAR* Where)
 
 UBOOL GOpenGLES = FALSE;
 UBOOL GOpenGLES2 = FALSE;
+UBOOL GOpenGLSimpleSession = FALSE;
+UBOOL GOpenGLES3Features = TRUE;
 
 static void SetFormat(EPixelFormat Format,GLenum InternalFormat,GLenum InternalFormatSRGB,GLenum GLFormat,GLenum Type,UBOOL bCompressed,UBOOL bDepth,GLint G = GL_GREEN,GLint B = GL_BLUE,GLint A = GL_ALPHA,GLint R = GL_RED)
 {
@@ -157,7 +159,33 @@ static void SetFormat(EPixelFormat Format,GLenum InternalFormat,GLenum InternalF
 	GPixelFormats[Format].Supported = InternalFormat != 0;
 }
 
-FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
+/**
+ * OpenGL ES 2.0 names a texture's format once (the internal format is the format), has four-channel colour only, and
+ * half-float and float channels by extension; InitContext looks at what the context really has.
+ */
+static void SetES2Formats()
+{
+	const GLenum HalfFloat = 0x8D61;	// GL_HALF_FLOAT_OES
+	SetFormat( PF_A32B32G32R32F,	GL_RGBA,			GL_RGBA,			GL_RGBA,			GL_FLOAT,			FALSE, FALSE );
+	SetFormat( PF_A8R8G8B8,			GL_RGBA,			0x8C42,				GL_RGBA,			GL_UNSIGNED_BYTE,	FALSE, FALSE );	// GL_SRGB_ALPHA_EXT
+	GOpenGLFormats[PF_A8R8G8B8].bSwapRedBlue = TRUE;
+	SetFormat( PF_G8,				GL_LUMINANCE,		GL_LUMINANCE,		GL_LUMINANCE,		GL_UNSIGNED_BYTE,	FALSE, FALSE );
+	SetFormat( PF_FloatRGB,			GL_RGBA,			GL_RGBA,			GL_RGBA,			HalfFloat,			FALSE, FALSE );
+	SetFormat( PF_FloatRGBA,		GL_RGBA,			GL_RGBA,			GL_RGBA,			HalfFloat,			FALSE, FALSE );
+	SetFormat( PF_R32F,				GL_RGBA,			GL_RGBA,			GL_RGBA,			GL_FLOAT,			FALSE, FALSE );
+	SetFormat( PF_G16R16,			GL_RGBA,			GL_RGBA,			GL_RGBA,			HalfFloat,			FALSE, FALSE );
+	SetFormat( PF_G16R16F,			GL_RGBA,			GL_RGBA,			GL_RGBA,			HalfFloat,			FALSE, FALSE );
+	SetFormat( PF_G32R32F,			GL_RGBA,			GL_RGBA,			GL_RGBA,			GL_FLOAT,			FALSE, FALSE );
+	SetFormat( PF_A2B10G10R10,		GL_RGBA,			GL_RGBA,			GL_RGBA,			HalfFloat,			FALSE, FALSE );
+	SetFormat( PF_A16B16G16R16,		GL_RGBA,			GL_RGBA,			GL_RGBA,			HalfFloat,			FALSE, FALSE );
+	// (render buffers: depth with stencil by extension, OES_packed_depth_stencil)
+	SetFormat( PF_DepthStencil,		GL_DEPTH24_STENCIL8,	GL_DEPTH24_STENCIL8,	GL_DEPTH_STENCIL,	GL_UNSIGNED_INT_24_8,	FALSE, TRUE );
+	SetFormat( PF_ShadowDepth,		GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT,	FALSE, TRUE );
+	SetFormat( PF_FilteredShadowDepth, GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT, FALSE, TRUE );
+	SetFormat( PF_D24,				GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT,	FALSE, TRUE );
+}
+
+FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bSimpleSession,INT SimpleLevel):
 	Context(NULL),
 	DeviceWindow(NULL),
 	DrawWindow(NULL),
@@ -273,8 +301,12 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 		SDL_setenv("SDL_VIDEODRIVER","x11",1);
 	}
 #endif
-	GOpenGLES2 = bES2Session;
-	GOpenGLES = PLATFORM_WEB || PLATFORM_ANDROID || GOpenGLES2 || ParseParam(appCmdLine(),TEXT("gles"));
+	// The simple renderer's session is OpenGL ES's: 2.0 at its GLES2 level, 3.0 at GLES3 (2.0 where the driver has no
+	// 3.0, InitContext). A page's context is WebGL 2 at either level; GLES2 there leaves OpenGL ES 3.0's features off.
+	GOpenGLSimpleSession = bSimpleSession;
+	GOpenGLES2 = bSimpleSession && SimpleLevel < 3 && !PLATFORM_WEB;
+	GOpenGLES3Features = !(bSimpleSession && SimpleLevel < 3);
+	GOpenGLES = PLATFORM_WEB || PLATFORM_ANDROID || bSimpleSession || ParseParam(appCmdLine(),TEXT("gles"));
 #if UT3_WITH_HDR
 	// HDR output (UT3HDR.h): how the frame leaves is settled before the first window is made, and with it which of
 	// SDL's video drivers this run is on.
@@ -334,10 +366,10 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 
 	// Scene depth is read from a colour target (reading depth itself needs shaders written for it). Shadow depth
 	// is a depth texture sampled with comparison, Direct3D's hardware shadow filtering, for which retail has
-	// shaders: OpenGL 3.3 and OpenGL ES 3.0 have such samplers, OpenGL ES 2.0 has not. -NOHWPCF takes the
-	// colour target and the shaders that compare by hand.
+	// shaders: OpenGL 3.3 and OpenGL ES 3.0 have such samplers, OpenGL ES 2.0 has not, and the simple renderer draws
+	// no shadow projection. -NOHWPCF takes the colour target and the shaders that compare by hand.
 	GSupportsDepthTextures = FALSE;
-	GSupportsHardwarePCF = !GOpenGLES2 && !ParseParam(appCmdLine(),TEXT("NOHWPCF"));
+	GSupportsHardwarePCF = !GOpenGLSimpleSession && !ParseParam(appCmdLine(),TEXT("NOHWPCF"));
 	GSupportsFetch4 = FALSE;
 	// OpenGL ES's occlusion queries say whether any sample passed, and count none.
 	GRHIOcclusionQueriesCountPixels = !GOpenGLES;
@@ -350,8 +382,9 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	GVertexElementTypeSupport.SetSupported( VET_UByte4, TRUE );
 	GVertexElementTypeSupport.SetSupported( VET_UByte4N, TRUE );
 	GVertexElementTypeSupport.SetSupported( VET_Short2N, TRUE );
-	// (WebGL 1 has no half floats in a vertex stream: the engine makes them floats when it loads a mesh)
-	GVertexElementTypeSupport.SetSupported( VET_Half2, !GOpenGLES2 );
+	// (OpenGL ES 2.0 has no half floats in a vertex stream: the simple renderer, whose session may fall back to it
+	// once meshes are loaded, has the engine make them floats when it loads a mesh)
+	GVertexElementTypeSupport.SetSupported( VET_Half2, !GOpenGLSimpleSession );
 
 	// Pixel formats. A sampler reads 1 for the components a format lacks, as Direct3D gives it.
 	appMemzero(GOpenGLFormats,sizeof(GOpenGLFormats));
@@ -390,27 +423,7 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	}
 	if( GOpenGLES2 )
 	{
-		// OpenGL ES 2.0 names a texture's format once (the internal format is the format), has four-channel colour
-		// only, and half-float and float channels by extension; InitContext looks at what the context really has.
-		const GLenum HalfFloat = 0x8D61;	// GL_HALF_FLOAT_OES
-		SetFormat( PF_A32B32G32R32F,	GL_RGBA,			GL_RGBA,			GL_RGBA,			GL_FLOAT,			FALSE, FALSE );
-		SetFormat( PF_A8R8G8B8,			GL_RGBA,			0x8C42,				GL_RGBA,			GL_UNSIGNED_BYTE,	FALSE, FALSE );	// GL_SRGB_ALPHA_EXT
-		GOpenGLFormats[PF_A8R8G8B8].bSwapRedBlue = TRUE;
-		SetFormat( PF_G8,				GL_LUMINANCE,		GL_LUMINANCE,		GL_LUMINANCE,		GL_UNSIGNED_BYTE,	FALSE, FALSE );
-		SetFormat( PF_FloatRGB,			GL_RGBA,			GL_RGBA,			GL_RGBA,			HalfFloat,			FALSE, FALSE );
-		SetFormat( PF_FloatRGBA,		GL_RGBA,			GL_RGBA,			GL_RGBA,			HalfFloat,			FALSE, FALSE );
-		SetFormat( PF_R32F,				GL_RGBA,			GL_RGBA,			GL_RGBA,			GL_FLOAT,			FALSE, FALSE );
-		SetFormat( PF_G16R16,			GL_RGBA,			GL_RGBA,			GL_RGBA,			HalfFloat,			FALSE, FALSE );
-		SetFormat( PF_G16R16F,			GL_RGBA,			GL_RGBA,			GL_RGBA,			HalfFloat,			FALSE, FALSE );
-		SetFormat( PF_G32R32F,			GL_RGBA,			GL_RGBA,			GL_RGBA,			GL_FLOAT,			FALSE, FALSE );
-		SetFormat( PF_A2B10G10R10,		GL_RGBA,			GL_RGBA,			GL_RGBA,			HalfFloat,			FALSE, FALSE );
-		SetFormat( PF_A16B16G16R16,		GL_RGBA,			GL_RGBA,			GL_RGBA,			HalfFloat,			FALSE, FALSE );
-		// (render buffers: WebGL 1 names depth with stencil GL_DEPTH_STENCIL; OpenGL ES 2 has it by extension)
-		const GLenum DepthStencil = PLATFORM_WEB ? GL_DEPTH_STENCIL : GL_DEPTH24_STENCIL8;
-		SetFormat( PF_DepthStencil,		DepthStencil,		DepthStencil,		GL_DEPTH_STENCIL,	GL_UNSIGNED_INT_24_8,	FALSE, TRUE );
-		SetFormat( PF_ShadowDepth,		GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT,	FALSE, TRUE );
-		SetFormat( PF_FilteredShadowDepth, GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT, FALSE, TRUE );
-		SetFormat( PF_D24,				GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT,	FALSE, TRUE );
+		SetES2Formats();
 	}
 	GPixelFormats[PF_FloatRGB].BlockBytes = 8;
 	GPixelFormats[PF_FloatRGBA].BlockBytes = 8;
@@ -585,7 +598,8 @@ void FOpenGLDynamicRHI::InitContext()
 #if PLATFORM_WEB
 	EmscriptenWebGLContextAttributes Attributes;
 	emscripten_webgl_init_context_attributes(&Attributes);
-	Attributes.majorVersion = GOpenGLES2 ? 1 : 2;
+	// (WebGL 2 for both renderers; the simple renderer's GLES2 level is a clamp inside it)
+	Attributes.majorVersion = 2;
 	Attributes.minorVersion = 0;
 	// the canvas only takes the finished frame; where the editor's views share it, it is see-through around them
 	const TCHAR* CommandLine = appCmdLine();
@@ -607,7 +621,7 @@ void FOpenGLDynamicRHI::InitContext()
 	GWebGLContext = emscripten_webgl_create_context("#canvas",&Attributes);
 	if( GWebGLContext <= 0 )
 	{
-		appErrorf(TEXT("The browser gave no WebGL %i context for the page's canvas (%i). -nullrhi runs without one."),GOpenGLES2 ? 1 : 2,(INT)GWebGLContext);
+		appErrorf(TEXT("The browser gave no WebGL 2 context for the page's canvas (%i). -nullrhi runs without one."),(INT)GWebGLContext);
 	}
 	emscripten_webgl_make_context_current(GWebGLContext);
 	Context = (SDL_GLContext)(PTRINT)GWebGLContext;
@@ -633,6 +647,25 @@ void FOpenGLDynamicRHI::InitContext()
 	DeviceWindow = SDL_CreateWindow("",0,0,16,16,SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
 	Context = DeviceWindow ? SDL_GL_CreateContext(DeviceWindow) : NULL;
 #endif
+#if !PLATFORM_WEB
+	if( !Context && GOpenGLSimpleSession && !GOpenGLES2 )
+	{
+		// A driver without OpenGL ES 3.0: the simple renderer's GLES2 level, in OpenGL ES 2.0.
+		debugf(NAME_Init,TEXT("SimpleGL renderer: no OpenGL ES 3.0 context (%s); OpenGL ES 2.0"),UTF8_TO_TCHAR(SDL_GetError()));
+		GOpenGLES2 = TRUE;
+		GOpenGLES3Features = FALSE;
+		SetES2Formats();
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,2);
+#if !PLATFORM_ANDROID
+		if( DeviceWindow )
+		{
+			SDL_DestroyWindow(DeviceWindow);
+		}
+		DeviceWindow = SDL_CreateWindow("",0,0,16,16,SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+#endif
+		Context = DeviceWindow ? SDL_GL_CreateContext(DeviceWindow) : NULL;
+	}
+#endif
 	if( !Context )
 	{
 		appErrorf(TEXT("No %s context: %s"),GOpenGLES2 ? TEXT("OpenGL ES 2.0") : GOpenGLES ? TEXT("OpenGL ES 3.0") : TEXT("OpenGL 3.3 core"),UTF8_TO_TCHAR(SDL_GetError()));
@@ -648,9 +681,9 @@ void FOpenGLDynamicRHI::InitContext()
 	*(void**)&GL.DepthRangef = OpenGLGetProcAddress("glDepthRangef");
 	*(void**)&GL.ClearDepthf = OpenGLGetProcAddress("glClearDepthf");
 	*(void**)&GL.MapBufferRange = OpenGLGetProcAddress("glMapBufferRange");
-	*(void**)&GL.FenceSync = GOpenGLES2 ? NULL : OpenGLGetProcAddress("glFenceSync");
-	*(void**)&GL.ClientWaitSync = GOpenGLES2 ? NULL : OpenGLGetProcAddress("glClientWaitSync");
-	*(void**)&GL.DeleteSync = GOpenGLES2 ? NULL : OpenGLGetProcAddress("glDeleteSync");
+	*(void**)&GL.FenceSync = GOpenGLES3Features ? OpenGLGetProcAddress("glFenceSync") : NULL;
+	*(void**)&GL.ClientWaitSync = GOpenGLES3Features ? OpenGLGetProcAddress("glClientWaitSync") : NULL;
+	*(void**)&GL.DeleteSync = GOpenGLES3Features ? OpenGLGetProcAddress("glDeleteSync") : NULL;
 	*(void**)&GL.UnmapBuffer = OpenGLGetProcAddress("glUnmapBuffer");
 	if( GOpenGLES )
 	{
@@ -678,12 +711,12 @@ void FOpenGLDynamicRHI::InitContext()
 		GL.ProgramBinary = NULL;
 		GL.ProgramParameteri = NULL;
 
-		// Instanced draws are an extension there (ANGLE_instanced_arrays in WebGL 1, which nearly every browser
-		// has): with them the engine draws foliage, which it only draws instanced.
+		// Instanced draws are an extension there (or the driver's context is a later OpenGL ES, as desktop drivers
+		// give): with them the engine draws foliage, which it only draws instanced.
 		static const ANSICHAR* DivisorNames[] = { "glVertexAttribDivisor", "glVertexAttribDivisorANGLE", "glVertexAttribDivisorEXT" };
 		static const ANSICHAR* DrawNames[] = { "glDrawElementsInstanced", "glDrawElementsInstancedANGLE", "glDrawElementsInstancedEXT" };
-		const UBOOL bInstancing = PLATFORM_WEB ? OpenGLHasExtension("GL_ANGLE_instanced_arrays")
-			: (OpenGLHasExtension("GL_EXT_instanced_arrays") || OpenGLHasExtension("GL_ANGLE_instanced_arrays") || appStrstr(UTF8_TO_TCHAR((const char*)GL.GetString(GL_VERSION)),TEXT("OpenGL ES 3")) != NULL);
+		const UBOOL bInstancing = OpenGLHasExtension("GL_EXT_instanced_arrays") || OpenGLHasExtension("GL_ANGLE_instanced_arrays")
+			|| appStrstr(UTF8_TO_TCHAR((const char*)GL.GetString(GL_VERSION)),TEXT("OpenGL ES 3")) != NULL;
 		for( INT NameIndex=0; NameIndex<3 && bInstancing; NameIndex++ )
 		{
 			if( !GL.VertexAttribDivisor ) { *(void**)&GL.VertexAttribDivisor = OpenGLGetProcAddress(DivisorNames[NameIndex]); }
@@ -702,7 +735,7 @@ void FOpenGLDynamicRHI::InitContext()
 		static const ANSICHAR* BindNames[] = { "glBindVertexArray", "glBindVertexArrayOES" };
 		static const ANSICHAR* DeleteNames[] = { "glDeleteVertexArrays", "glDeleteVertexArraysOES" };
 		const UBOOL bVertexArrays = !ParseParam(appCmdLine(),TEXT("glnovao")) && (OpenGLHasExtension("GL_OES_vertex_array_object")
-			|| (!PLATFORM_WEB && appStrstr(UTF8_TO_TCHAR((const char*)GL.GetString(GL_VERSION)),TEXT("OpenGL ES 3")) != NULL));
+			|| appStrstr(UTF8_TO_TCHAR((const char*)GL.GetString(GL_VERSION)),TEXT("OpenGL ES 3")) != NULL);
 		for( INT NameIndex=0; NameIndex<2 && bVertexArrays; NameIndex++ )
 		{
 			if( !GL.GenVertexArrays ) { *(void**)&GL.GenVertexArrays = OpenGLGetProcAddress(GenNames[NameIndex]); }
@@ -724,6 +757,39 @@ void FOpenGLDynamicRHI::InitContext()
 	GL.ProgramBinary = NULL;
 	GL.ProgramParameteri = NULL;
 #endif
+	// Occlusion queries: OpenGL ES 3.0's and WebGL 2's own. Without OpenGL ES 3.0's features, the same calls by
+	// GL_EXT_occlusion_query_boolean where the driver lists it; WebGL has no such extension (WebGL 1 has no
+	// occlusion queries at all), so a page at the simple renderer's GLES2 level has none.
+	if( !GOpenGLES3Features )
+	{
+		GL.GenQueries = NULL;
+		GL.DeleteQueries = NULL;
+		GL.BeginQuery = NULL;
+		GL.EndQuery = NULL;
+		GL.GetQueryObjectuiv = NULL;
+		if( OpenGLHasExtension("GL_EXT_occlusion_query_boolean") )
+		{
+			*(void**)&GL.GenQueries = OpenGLGetProcAddress("glGenQueriesEXT");
+			*(void**)&GL.DeleteQueries = OpenGLGetProcAddress("glDeleteQueriesEXT");
+			*(void**)&GL.BeginQuery = OpenGLGetProcAddress("glBeginQueryEXT");
+			*(void**)&GL.EndQuery = OpenGLGetProcAddress("glEndQueryEXT");
+			*(void**)&GL.GetQueryObjectuiv = OpenGLGetProcAddress("glGetQueryObjectuivEXT");
+			if( !GL.GenQueries || !GL.DeleteQueries || !GL.BeginQuery || !GL.EndQuery || !GL.GetQueryObjectuiv )
+			{
+				GL.GenQueries = NULL;
+				GL.DeleteQueries = NULL;
+				GL.BeginQuery = NULL;
+				GL.EndQuery = NULL;
+				GL.GetQueryObjectuiv = NULL;
+			}
+		}
+	}
+	if( GOpenGLSimpleSession )
+	{
+		debugf(NAME_Init,TEXT("SimpleGL renderer: the %s level in %s; occlusion queries %s"),GOpenGLES3Features ? TEXT("GLES3") : TEXT("GLES2"),
+			PLATFORM_WEB ? TEXT("WebGL 2") : GOpenGLES2 ? TEXT("OpenGL ES 2.0") : TEXT("OpenGL ES 3.0"),
+			!GL.BeginQuery ? TEXT("none (everything in view is drawn)") : GOpenGLES3Features ? TEXT("OpenGL ES 3.0's") : TEXT("by GL_EXT_occlusion_query_boolean"));
+	}
 
 	debugf(NAME_Init,TEXT("OpenGL renderer: %s"),UTF8_TO_TCHAR((const char*)GL.GetString(GL_RENDERER)));
 	debugf(NAME_Init,TEXT("OpenGL vendor  : %s"),UTF8_TO_TCHAR((const char*)GL.GetString(GL_VENDOR)));
@@ -732,7 +798,7 @@ void FOpenGLDynamicRHI::InitContext()
 	const UBOOL bS3TC = OpenGLHasExtension("GL_EXT_texture_compression_s3tc") || OpenGLHasExtension("GL_WEBGL_compressed_texture_s3tc");
 	if( GOpenGLES2 )
 	{
-		// What the frame needs beyond OpenGL ES 2.0 itself; the context of a desktop driver or browser has these.
+		// What the frame needs beyond OpenGL ES 2.0 itself; the context of a desktop driver has these.
 		static const ANSICHAR* Needed[] =
 		{
 			"GL_OES_texture_half_float", "GL_EXT_color_buffer_half_float", "GL_OES_texture_half_float_linear",
@@ -745,19 +811,13 @@ void FOpenGLDynamicRHI::InitContext()
 				debugf(NAME_Warning,TEXT("OpenGL ES 2: the context has no %s; what needs it will not draw as it should."),ANSI_TO_TCHAR(Needed[Index]));
 			}
 		}
-		// (drawing to float targets has two names)
-		OpenGLHasExtension("GL_WEBGL_color_buffer_float");
-		OpenGLHasExtension("GL_EXT_frag_depth");
-#if !PLATFORM_WEB
 		if( !OpenGLHasExtension("GL_OES_packed_depth_stencil") )
 		{
 			debugf(NAME_Warning,TEXT("OpenGL ES 2: the context has no depth buffer with stencil."));
 		}
-#endif
 		// sRGB textures: by extension, for plain and for S3TC ones; without it they are read as they are stored.
 		const UBOOL bSRGB = OpenGLHasExtension("GL_EXT_sRGB");
-		const UBOOL bSRGBS3TC = OpenGLHasExtension("GL_EXT_texture_compression_s3tc_srgb") || OpenGLHasExtension("GL_WEBGL_compressed_texture_s3tc_srgb")
-			|| (!PLATFORM_WEB && OpenGLHasExtension("GL_EXT_texture_sRGB"));
+		const UBOOL bSRGBS3TC = OpenGLHasExtension("GL_EXT_texture_compression_s3tc_srgb") || OpenGLHasExtension("GL_EXT_texture_sRGB");
 		if( !bSRGB )
 		{
 			GOpenGLFormats[PF_A8R8G8B8].InternalFormatSRGB = GOpenGLFormats[PF_A8R8G8B8].InternalFormat;
@@ -796,8 +856,8 @@ void FOpenGLDynamicRHI::InitContext()
 		}
 	}
 	// S3TC textures where the card reads none (a phone's): encoded again as ASTC, else as ETC2, when uploaded.
-	// -gltranscode=astc|etc2 does that where the card reads S3TC too. An OpenGL ES 2 context (WebGL 1) has both by
-	// extension, sRGB included.
+	// -gltranscode=astc|etc2 does that where the card reads S3TC too. An OpenGL ES 2 context has both by extension,
+	// sRGB included.
 	{
 		FString Wanted;
 		Parse(appCmdLine(),TEXT("gltranscode="),Wanted);

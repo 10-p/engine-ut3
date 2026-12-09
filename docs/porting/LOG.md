@@ -7377,3 +7377,165 @@ rules of Direct3D 9 the renderer did not keep.
   portraits wait for pairs the driver is still compiling, before the match starts: a match's portraits 560 ms in all
   (median of three; 181 ms before), the first of a family up to 269 ms; with stored programs 346 against 361 ms. A
   frame without a portrait goes the way it went before: the flag is set only around a portrait.
+
+## The simple renderer at two feature levels: WebGL 2 and occlusion queries
+
+SimpleGL drew everything in the view's frustum: WebGL 1 has no occlusion queries, and its OpenGL ES 2 session had
+none either. It now has a feature level, `[SimpleGLDrv.SimpleGLDynamicRHI] GLESVersion` (3 when absent;
+`-SIMPLEGLES2` / `-SIMPLEGLES3` for one run), and a page gives it WebGL 2 at both levels (`analysis/gles-fallback.md`,
+"Feature levels").
+
+- **GLES3**, the default: an OpenGL ES 3.0 context natively (SDL's attributes, ES profile, 3.0), WebGL 2 in a page
+  (`emscripten_webgl_create_context` with `majorVersion` 2, which is `getContext("webgl2")` and nothing else), and
+  OpenGL ES 3.0's occlusion queries (any sample passed), the frame fences of a page and the base level of a texture
+  whose levels are encoded on other threads. A native driver that gives no OpenGL ES 3.0 context gets GLES2.
+- **GLES2**: an OpenGL ES 2.0 context natively, its calls and formats only, and occlusion queries through
+  `GL_EXT_occlusion_query_boolean` where the driver lists it (the same calls with `EXT`, the same enums). In a page
+  it is a clamp inside WebGL 2: WebGL has no such extension, WebGL 1 no occlusion queries at all.
+- A page without WebGL 2 has neither renderer: the engine stops with "The browser gave no WebGL 2 context".
+- The run logs what it got: `SimpleGL renderer: the GLES3 level in WebGL 2; occlusion queries OpenGL ES 3.0's`.
+
+What the change needed beyond the context:
+
+- `GOpenGLES2` meant two things: the OpenGL ES 2.0 API, and the simple renderer's own session (no translated shader,
+  a draw without a program of the session's left out, no HDR frame). They are `GOpenGLES2` and
+  `GOpenGLSimpleSession` now, and `GOpenGLES3Features` says whether OpenGL ES 3.0's features are taken. For UT3GL
+  the three are FALSE, FALSE and TRUE, which is what every condition they replace evaluated to before.
+- An occlusion query draws its box with the engine's `FOcclusionQueryVertexShader` and no pixel shader. The session
+  left that draw out (it has no program for it), which cost nothing while there were no queries; with queries a box
+  that is not drawn passes no sample and its primitive is hidden. The session has a program for it now (the box
+  through `ViewProjectionMatrix`, colour writes off as the engine set them), with the engine's null pixel shader
+  standing in for the missing one as UT3GL does. Lens flares' tile queries go the same way.
+- The simple programs stay GLSL ES 1.00 at both levels: every OpenGL ES 3 context and WebGL 2 take that text, and
+  the picture is the same program's.
+- Half floats in a vertex stream stay off at both levels: a native session that falls back to OpenGL ES 2.0 does so
+  once the engine has loaded its first meshes, which must then already have float coordinates.
+- `-sMIN_WEBGL_VERSION=2` was tried for the page and gave Emscripten's same JavaScript byte for byte: the context
+  request decides, and the link flag stays.
+- The switch that gives the simple renderer UT3GL's session (translated shaders where it has no program of its
+  own), `-gles3` until now, is `-SIMPLEGLTRANSLATED`: the GLES3 level's switch would have read as it.
+
+**Measuring in the page.** UT3's page starts its frames on the worker's animation frames, and headless Chromium
+shows a worker's canvas on a 120 Hz tick: a frame that takes between 8.3 and 16.7 ms counts as a 60 fps frame
+(`packages/e2e/lib/frame-cost.js` says the same of every engine). Many views here run at 56 to 60 fps in every arm,
+so the frame rate says little; what a frame costs does: the CPU time of the page's process (the engine's thread and
+the page's other threads) and of the browser's GPU process, and the GPU's busy time, each per frame
+(`lib/frame-cost.js`), with the meshes a frame from SimpleGL's own report (its mobile programs' draws; the
+hand-written programs' draws, the occlusion boxes among them, apart). Every arm ran with `-glframesahead=0`. The
+frontend's fixed-view benchmark lost its teleport on ut3 to the match's start, which puts every player at a start
+again; it now waits for the player to be in play. Arms: this build at GLES2 (WebGL 2, no queries) and at GLES3, the
+build before (SimpleGL in WebGL 1), and UT3GL from both builds; 1920x1080, the Quadro P620 shared with other agents'
+runs, headless Chromium (ANGLE on Vulkan); at each map the player's start (the view the first run stood at), the
+same place turned round, and on DM-Deck two open places; 20 s at each, two or three runs an arm, the arms in turn.
+
+| View | meshes drawn a frame, GLES2 to GLES3 | frames a second, GLES2, GLES3 | CPU ms a frame, page | CPU ms a frame, GPU process | GPU ms a frame |
+|---|---|---|---|---|---|
+| DM-Deck, the start | 567 to 268 | 59.9, 59.5 | 27.4, 28.3 | 7.2, 7.0 | 4.5, 4.8 |
+| DM-Deck, the start turned round | 2,683 to 260 | 37.2, 44.8 | 56.8, 41.7 | 19.0, 10.8 | 10.5, 4.0 |
+| DM-Deck, the open middle (1088 2848) | 4,025 to 604 | 33.9, 55.0 | 61.7, 38.3 | 22.4, 12.2 | 6.9, 5.4 |
+| DM-Deck, the open side (144 1472) | 2,406 to 907 | 40.4, 53.1 | 50.9, 41.6 | 17.1, 12.9 | 7.1, 6.0 |
+| VCTF-Suspense, the start | 529 to 312 | 49.1, 58.0 | 37.8, 33.3 | 9.7, 9.1 | 6.3, 4.1 |
+| VCTF-Suspense, turned round | 1,521 to 114 | 56.5, 59.5 | 34.5, 26.0 | 10.9, 6.2 | 5.0, 3.6 |
+| WAR-Torlan, the start | 1,029 to 312 | 48.0, 56.6 | 43.9, 37.8 | 11.9, 10.5 | 7.9, 6.9 |
+| WAR-Torlan, turned round | 122 to 54 | 59.9, 60.0 | 26.1, 27.8 | 5.8, 6.0 | 8.2, 7.6 |
+
+Where the view sees far (DM-Deck turned round and its open places, VCTF-Suspense turned round, WAR-Torlan's
+start), the GLES3 frame draws 7 to 38% of the meshes and costs the page 6 to 23 ms of CPU time less, the GPU process
+1.4 to 10 ms and the card 1 to 6.5 ms. Where it does not (DM-Deck's start, WAR-Torlan turned round) the two are the
+same within the runs' spread (2 to 8 ms between runs of one arm): the queries cost about what the meshes they hide
+cost. The build before draws as GLES2 does (the page's CPU ms a frame at DM-Deck's start, open middle and open side,
+VCTF-Suspense's and WAR-Torlan's starts: 26.4, 63.1, 58.0, 33.9 and 42.2, against GLES2's 27.4, 61.7, 50.9, 37.8
+and 43.9).
+
+SimpleGL's report counts the draws it leaves out (no program of its own for them): at GLES2 245 to 547 a frame at
+the starts, up to 2,116 in DM-Deck's open middle; at GLES3 1 to 19. At GLES2 they are draws without a material
+(`-simplecensus` at DM-Deck's start: 282 a frame, beside 11 of a material without a base texture, 12 of another
+vertex factory and the height fog's pass), which at GLES3, where the occlusion boxes draw with their program, are
+gone: mostly the boxes of queries a page at GLES2 cannot ask. The engine sets them up all the same
+(`analysis/performance.md`, leads).
+
+**SwiftShader** (Chromium's software WebGL, `--use-angle=swiftshader`, 1024x768, the start views). The frame is the
+GPU process's: 4 to 7 s of CPU time a frame across SwiftShader's threads, about two frames a second. One run an arm.
+
+| View | arm | frames a second | frame ms | CPU ms a frame, GPU process | CPU ms a frame, page |
+|---|---|---|---|---|---|
+| DM-Deck | the build before (WebGL 1) | 2.2 | 450 | 5,009 | 42.7 |
+| DM-Deck | GLES2 | 1.9 | 536 | 4,913 | 49.8 |
+| DM-Deck | GLES3 | 2.1 | 487 | 4,335 | 48.7 |
+| WAR-Torlan | the build before (WebGL 1) | 1.8 | 565 | 6,696 | 62.5 |
+| WAR-Torlan | GLES2 | 1.3 | 834 | 7,014 | 78.9 |
+| WAR-Torlan | GLES3 | 1.4 | 719 | 6,449 | 72.5 |
+
+The build before, in WebGL 1, ran faster here than either level in WebGL 2, at WAR-Torlan clearly (its seconds 1.6
+to 1.9 frames against 0.9 to 1.6), on the same view; one run an arm, the cause not looked for.
+
+With the frame fences a page holds by default (`-glframesahead=1`; every other run here had them off), GLES3 at
+DM-Deck's start ran 2.5 frames a second (404 ms a frame, 4,135 ms of the GPU process's CPU), its seconds 2.2 to 2.6
+against 1.9 to 2.4 without: no difference that one run each can show.
+
+**The picture.** At each view GLES3 against GLES2 and the build before differ where something moves (the weapon's
+idle sway, the arms, a node's beam, particles), on edges where the player's height settled a fraction of a unit
+apart, and at DM-Deck's open middle in texture sharpness: there GLES3 has the sharper levels on the pillars and walls
+(7.2 to 7.7% of pixels by more than 8 of 255 against GLES2's, which matches the build before to 0.2 to 1.1%). No
+mesh is missing in any GLES3 shot. A lime-green quad stands in a DM-Deck doorway in every SimpleGL arm, the build
+before included (below).
+
+**Popping.** A primitive's query result is read a frame or more later, as UT3GL's is, and one whose result has not
+come is drawn (`UpdatePrimitiveOcclusion`); a primitive that comes out from behind a wall can be missing for that
+one frame, as in UT3GL: it is the engine's code, not the renderer's.
+
+**UT3GL unchanged.** The constants it reads have the values every replaced condition had. At the three starts, the
+build before against this one (three runs each):
+
+| UT3GL at the start | CPU ms a frame, page: before, this | GPU process | GPU ms a frame | frames a second |
+|---|---|---|---|---|
+| DM-Deck | 30.9, 31.3 | 9.2, 9.7 | 8.44, 9.23 | 58.6, 58.6 |
+| VCTF-Suspense | 33.7, 34.3 | 11.1, 10.9 | 8.17, 8.18 | 57.4, 56.8 |
+| WAR-Torlan | 33.5, 37.8 | 11.4, 12.4 | 11.09, 11.24 | 53.8, 50.8 |
+
+The runs of one build spread wider than the two builds' means are apart (WAR-Torlan's page CPU 27.8 to 43.5 ms a
+frame before, 29.7 to 43.7 with this; VCTF-Suspense's 26.2 to 37.7 and 28.2 to 37.4). At each start a run of
+either build comes out at one of two brightnesses (the sky alike): shots at one brightness differ between the builds
+by 1.9 to 8.0% of pixels by more than 8 of 255, shots at the two by 18 to 34%, whether the builds are one or two.
+Each build has both at each of the three starts.
+
+**Natively** (the Linux build, `build-native`; DM-Deck, a bot match from its start with the player standing where it
+spawned, which can differ between runs; a 1024x768 window, 200 s, the engine's 5-second frame rates after the
+first; NVIDIA's EGL off screen):
+
+| Session | Context | Queries | frames a second | meshes drawn a frame |
+|---|---|---|---|---|
+| SimpleGL, GLES3 | OpenGL ES 3.2 for the 3.0 asked | OpenGL ES 3.0's | 127.4 (122 to 135) | 465 to 468 |
+| SimpleGL, GLES2 | OpenGL ES 3.2 for the 2.0 asked | `GL_EXT_occlusion_query_boolean` | 104.6 (101 to 108) | 579 |
+| SimpleGL, GLES2, `-glwithout=occlusion_query` | the same | none | 49.5 (47 to 52) | 2,156 to 2,160 |
+| UT3GL, `-gles` | OpenGL ES 3.2 | OpenGL ES 3.0's | 93.6 (91 to 96) | |
+| UT3GL | OpenGL 3.3 | OpenGL's | 94.4 (92 to 96) | |
+
+The spawn can differ, so the two levels' rows compare loosely; what the queries give does not: without them the
+GLES2 session draws 2,160 meshes a frame, four times as many, at half the frame rate.
+
+Mesa's software renderer held to OpenGL ES 2.0 (`MESA_GLES_VERSION_OVERRIDE=2.0`, under Xvfb) refuses the GLES3
+request, and the run says so and goes on at GLES2: `SimpleGL renderer: no OpenGL ES 3.0 context (Could not create GL
+context: GLXBadFBConfig); OpenGL ES 2.0`, then `the GLES2 level in OpenGL ES 2.0; occlusion queries by
+GL_EXT_occlusion_query_boolean`; 7.3 frames a second, 246 meshes a frame. That context has no
+`GL_EXT_shader_texture_lod`, and the run warns that what needs it will not draw as it should. No program fails to
+compile or link in any of the six.
+
+**The fog sheet in DM-Deck's doorway** (`-192 -832 -687 32800 0`, open). The quad is
+`HU_Deck.Fogsheet.Materials.M_UN_Volumetrics_TexturedFogSheet_01_Goo`, an instance of
+`EngineVolumetrics.Fogsheet.Materials.M_EV_FogSheet_Master_01`: unlit, translucent, emissive `Color` times `Color`
+(the instance's 0.426 0.774 0.104), and an opacity that is mostly distance: `Opacity` (0.65) times a falloff texture,
+times the pixel's depth over 4,000 units (`PixelDepth` x 0.0005 / `Distance` 2, clamped), times the facing ratio
+cubed, all through `DepthBiasedAlpha` with a fade of (1 - 0.8) x 5,000 = 1,000 units of scene behind it. At the
+doorway that is a few hundredths: UT3GL's faint glow. The simple renderer draws every pixel of it at 173 227 91, the
+instance's colour written as sRGB, at alpha one. `-simplelog` says why: `Simple material
+EngineVolumetrics.Fogsheet.Materials.M_EV_FogSheet_Master_01: base - (-1), colour UniformVector_1, normal -, mask
+T_EV_FogSheet_CloudTex_02 (-1), ...; blend 2 unlit scene, ... 1 textures dropped`. `UnSimpleMaterial.cpp` walks both
+inputs of a static switch, so the opacity's first texture is the overlay's cloud texture behind `UseTextureOverlay`, a
+switch that is off: the compiled shader samples only the falloff texture, and the material is left with no alpha
+source (a white texture times the colour, whose alpha is 1). With the walk fixed, the alpha would be the falloff
+texture's red: the sheet half to fully opaque where UT3GL's is a few hundredths, because the simple program has no
+depth, neither the pixel's nor the scene's. Matching the glow takes the static switches followed (about 25 lines), the
+opacity's constant factors as the mobile shader's opacity multiplier (about 40), the pixel's depth in the program
+(about 50) and the scene's depth behind a translucent draw, which an OpenGL ES 2.0 session cannot read (a depth copy
+before the translucency, at GLES3 only: a new pass). Not done.

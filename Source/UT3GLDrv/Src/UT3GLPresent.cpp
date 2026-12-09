@@ -296,7 +296,7 @@ void FOpenGLDynamicRHI::InitHDROutput()
 	{
 		HDRSetOutput( HDRO_None, TEXT("the editor and the commandlets draw no HDR frame") );
 	}
-	else if( GOpenGLES2 )
+	else if( GOpenGLSimpleSession )
 	{
 		HDRSetOutput( HDRO_None, TEXT("the simple renderer has no floating point frame") );
 	}

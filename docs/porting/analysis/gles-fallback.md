@@ -78,9 +78,9 @@ tools/dev/glslcheck/compile.sh :97 ../.cache/mobileglsl
 `SimpleGLDrv` is a renderer of its own beside `UT3GLDrv` and built on it (its class derives from the OpenGL
 renderer's and takes three hooks: a program of its own for a draw, the frame's end, the shaders' constant names);
 the launcher creates it when the run's renderer is SimpleGL (`-SIMPLEGLRENDERER`, or the choice an earlier run
-kept). Its session is OpenGL ES 2.0, WebGL 1 in a page, and there it draws everything with programs of its own:
-"The OpenGL ES 2 session" below. With `-gles3` it takes the session of `UT3GLDrv` (OpenGL 3.3 core, OpenGL ES
-3.0, WebGL 2) and draws only the base pass of static meshes and BSP surfaces with Epic's hand-built pair, the
+kept). Its session is OpenGL ES's, WebGL 2 in a page, and there it draws everything with programs of its own:
+"The simple renderer's own session" below. With `-SIMPLEGLTRANSLATED` it takes the session of `UT3GLDrv` (OpenGL
+3.3 core, OpenGL ES 3.0, WebGL 2) and draws only the base pass of static meshes and BSP surfaces with Epic's hand-built pair, the
 rest with the material's translated shaders (`Source/SimpleGLDrv/Src/SimpleGLDrv.cpp`): that is the renderer
 this section measured. Nothing
 else in the engine changes its ways: it still binds the material's own shaders and fills their registers and
@@ -150,14 +150,13 @@ What is open, in the order it would pay:
    pair is in the folder), translucent materials.
 3. Normal mapping and specular, which the mobile shader has and the heuristic already finds textures for; fog
    (the mobile shader takes UT3's height fog parameters by name); panning and rotating coordinates.
-4. (Done: sky-lit meshes were too bright because of how normals were unpacked; "The OpenGL ES 2 session".)
+4. (Done: sky-lit meshes were too bright because of how normals were unpacked; "The simple renderer's own session".)
 5. The frame rate's worth in a browser on a weak GPU has not been measured.
 
-## The OpenGL ES 2 session
+## The simple renderer's own session
 
-SimpleGL asks for an OpenGL ES 2.0 context, WebGL 1 in a page (the web build links with
-`-sMIN_WEBGL_VERSION=1`; it was 2, and the browser then gave WebGL 2 whatever was asked). In that session no
-Direct3D shader is translated (GLSL ES 1.00 cannot say what they say: no `textureLod` or derivatives without an
+SimpleGL asks for an OpenGL ES context at its feature level, WebGL 2 in a page at either ("Feature levels" below).
+In that session no Direct3D shader is translated (GLSL ES 1.00 cannot say what they say: no `textureLod` or derivatives without an
 extension, no integer attributes, loops with fixed bounds only): `FOpenGLDynamicRHI::PrepareDraw` leaves out
 a draw that has no program of the simple renderer's. The engine still makes and binds its Direct3D shaders;
 the renderer reads their constant tables for names and the engine's name of each shader's type
@@ -193,20 +192,20 @@ Three things the session needed outside the shaders:
 - **Normals.** A packed normal reaches a shader as bytes 0 to 255 (as with Direct3D's UBYTE4); the simple
   programs unpacked it as 0 to 1, which nothing showed while light came from light maps. Sky-lit meshes were lit
   thousands of times too strongly and clamped to white: that was "a pickup lit only by the sky light is too bright".
-- **Half floats.** WebGL 1 has no half-float vertex attributes; the engine converts a mesh's texture coordinates
-  to floats at load where the renderer says it has none (`GVertexElementTypeSupport`), and an OpenGL ES 2 session
-  says so.
+- **Half floats.** OpenGL ES 2.0 has no half-float vertex attributes; the engine converts a mesh's texture
+  coordinates to floats at load where the renderer says it has none (`GVertexElementTypeSupport`), and the
+  session says so at both levels.
 
-The rest of the API was there from the groundwork (textures that carry their own filtering, copies without a
-blit, level-by-level texture storage, no queries); desktop browsers' WebGL 1 has the float and half-float
-targets, sRGB and S3TC by extension, and the session uses them.
+The rest of OpenGL ES 2.0's API was there from the groundwork (textures that carry their own filtering, copies
+without a blit, level-by-level texture storage); a desktop driver's OpenGL ES 2 context has the float and
+half-float targets, sRGB and S3TC by extension, and the GLES2 level uses them.
 
-**Checked** on DM-Deck at the lowest bucket: the machine's GPU (NVIDIA gives an OpenGL ES 3.2 context for the
-request, which takes `#version 100` text), Mesa's software renderer, and headless Chromium's WebGL 1 (ANGLE on
-Vulkan, "OpenGL ES 2.0 (WebGL 1.0 ...)" in the log). No program fails to compile on any. In the page a bot match
-draws 2,650 times a frame with 19 mobile programs and 60 to 70 times with 5 written ones; the front end's main
-menu draws complete; WAR-Torlan draws there with its terrain, trees and grass (10 written programs, 200 draws a
-frame through them beside 1,300 through the mobile ones). Frame rates were not measured.
+**Checked** on DM-Deck at the lowest bucket: the machine's GPU at both levels (NVIDIA gives an OpenGL ES 3.2
+context for either request, which takes `#version 100` text, and lists `GL_EXT_occlusion_query_boolean`), Mesa's
+software renderer held to OpenGL ES 2.0 (`MESA_GLES_VERSION_OVERRIDE=2.0`: the GLES3 request fails, and the session
+takes GLES2 with the extension's queries), and headless Chromium's WebGL 2 at both levels (ANGLE on Vulkan and on
+SwiftShader). No program fails to compile on any. Frame rates and draws a frame: `LOG.md`, "The simple renderer at
+two feature levels".
 
 **Not drawn there**, by `-simplecensus` (which lists them by the types of their shaders):
 
@@ -235,7 +234,38 @@ frame through them beside 1,300 through the mobile ones). Frame rates were not m
 - a terrain's fifth and further layers in one section, and its morphing between tessellation levels; a tree's
   near leaves are unlit where the pass has no vertex light map;
 - an emissive texture is added at full strength whatever the material multiplies it with, and some effect
-  sprites whose opacity is computed (not a texture's alpha or red) draw as squares.
+  sprites whose opacity is computed (not a texture's alpha or red) draw as squares;
+- a translucent material whose opacity fades with depth draws without the fade: the programs have neither the
+  pixel's depth nor the scene's (`DepthBiasedAlpha`). DM-Deck's goo fog sheets (`M_EV_FogSheet_Master_01`) are
+  opaque lime quads where UT3GL's are a faint glow: the walk takes their opacity texture from a static switch's
+  input that is off, which the shader does not sample, so they have no alpha source at all.
 
 A context with fewer than 16 vertex attributes (OpenGL ES 2 guarantees 8) cannot take the engine's attribute
 locations as they are; no such context was tried.
+
+## Feature levels
+
+`[SimpleGLDrv.SimpleGLDynamicRHI] GLESVersion` (2 or 3, 3 when absent; `-SIMPLEGLES2` and `-SIMPLEGLES3` for one
+run) clamps the session to OpenGL ES 2.0's features or allows OpenGL ES 3.0's. The programs are the same GLSL ES
+1.00 text at both levels, and every OpenGL ES 3 context and WebGL 2 take it.
+
+| | GLES3 (the default) | GLES2 |
+|---|---|---|
+| Context, natively | OpenGL ES 3.0; a driver without it gets GLES2 | OpenGL ES 2.0 (a desktop driver answers with a later OpenGL ES, whose OpenGL ES 3 calls are not used) |
+| Context, in a page | WebGL 2 | WebGL 2, its calls and formats; OpenGL ES 3.0's features below left off |
+| Occlusion queries | OpenGL ES 3.0's, any sample passed, as UT3GL's (lens flares' tiles included) | `GL_EXT_occlusion_query_boolean` where the driver lists it; WebGL has no such extension (WebGL 1 has no occlusion queries at all) |
+| Frames held while the card has more than one unfinished (a page) | yes, as UT3GL | no |
+| DXT levels encoded for a card without S3TC | on other threads, drawn from the smaller levels meanwhile | where they are uploaded (no base level) |
+| Vertex array objects, instanced draws (foliage) | the context's own | by extension (`OES_vertex_array_object`, `EXT`/`ANGLE_instanced_arrays`) |
+| Texture formats, sampler objects, copies | the context's: sized formats, samplers, blits | OpenGL ES 2.0's: one format name, filtering set on the texture, copies drawn as quads |
+
+What OpenGL ES 3.0 has and neither level takes:
+
+- half floats in a vertex stream: the engine makes a mesh's half-float coordinates floats when it loads it, so that a
+  session that falls back to OpenGL ES 2.0 after the first meshes are loaded can still draw them;
+- GLSL ES 3.00 (`textureLod`, derivatives, integer attributes): nothing the simple programs say needs it;
+- several colour targets at once, multisampled targets, shadow samplers and depth textures: the simple renderer draws
+  one colour target, one sample per pixel, and no shadow projection;
+- program binaries: the session links its few programs as it runs; the program cache is the translated shaders'.
+
+In a page without WebGL 2 neither renderer starts (the engine says the browser gave no WebGL 2 context).

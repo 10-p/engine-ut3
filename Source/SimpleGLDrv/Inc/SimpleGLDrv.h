@@ -154,9 +154,9 @@ public:
 	TMap<INT,FSimpleNamedProgram*> NamedPrograms;
 	TMap<QWORD,FSimpleNamedBinding> NamedBindings;
 	FSimpleNamedProgram* FindOrBuildNamedProgram(INT SourceIndex);
-	void ResolveNamedBinding(FSimpleNamedBinding& Binding);
+	void ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpenGLPixelShader* PixelShader);
 	UBOOL PrepareNamedProgram();
-	/** -simplecensus in an OpenGL ES 2 session: the draws nothing drew, by the types of their shaders. */
+	/** -simplecensus in the renderer's own session: the draws nothing drew, by the types of their shaders. */
 	TMap<FString,INT> UndrawnByType;
 };
 

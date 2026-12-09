@@ -9,13 +9,16 @@ every time; a live bot match is no measure: the same build gave 63 and 214 fps i
 
 ## Where the two web renderers stand
 
-| Scene (DM-Deck) | UT3GL (WebGL 2, highest level) | SimpleGL (WebGL 1) before this round | SimpleGL now |
+| Scene (DM-Deck) | UT3GL (WebGL 2, highest level) | SimpleGL in WebGL 1, before its tuning | SimpleGL in WebGL 1, tuned |
 |---|---|---|---|
 | A spectator's pinned view, nobody playing | 112 fps | 68 fps | 105 fps |
 | The same view at 1920x1080 | 66 fps | 67 fps | not measured again |
 | The recorded demo (eight players, every weapon fired) | 75 to 76 fps | 34.5 fps | 53 fps |
 
-The UT3GL column and "SimpleGL now" were taken again on a clean card (233 MiB of its 2 GB in use). When they
+SimpleGL's columns are its WebGL 1 session, which had no occlusion queries. It runs in WebGL 2 with them now (its
+GLES3 level, the default; "Done", first row, for what they give at fixed views).
+
+The UT3GL column and the tuned SimpleGL one were taken again on a clean card (233 MiB of its 2 GB in use). When they
 were first taken the card had 1.3 GB in use with nothing of ours running: the pinned view was the same then (113,
 68 and 108 fps), the demo lower (68 to 70 and 49.4 fps). What held that memory was looked for process by process
 (the desktop shell, the idle X server, the Claude app's graphics helper, the streaming and remote desktop servers,
@@ -23,13 +26,16 @@ the crash helpers: about 100 MiB together); 1.2 GB belonged to no process the dr
 of the desktop session. `nvidia-smi --query-gpu=memory.used --format=csv` before any measurement here.
 
 SimpleGL does not change with the picture's size: it is limited by the engine's thread, not by the graphics card.
-It is still slower than UT3GL in a busy scene although it draws with far simpler shaders, for the first reason
-under "Leads".
+Without occlusion queries it was slower than UT3GL in a busy scene although it draws with far simpler shaders. With
+them, at the player's start on DM-Deck, VCTF-Suspense and WAR-Torlan (1920x1080), its frame costs the page's CPU
+what UT3GL's does (28 to 38 ms of CPU time a frame against 31 to 38) and the graphics card half (4 to 7 ms
+against 8 to 11).
 
 ## Done
 
 | What | Where it applies | Gain |
 |---|---|---|
+| Occlusion queries in the simple renderer: its GLES3 level (the default) takes OpenGL ES 3.0's, and a page gives it WebGL 2 (`analysis/gles-fallback.md`, "Feature levels"; WebGL 1 had none) | SimpleGL | at 1920x1080, against its GLES2 level (no queries in a page), where the view sees far: the meshes drawn a frame fall from 4,025 to 604 in an open part of DM-Deck, 1,521 to 114 at VCTF-Suspense's start turned round, 1,029 to 312 at WAR-Torlan's start; the page's CPU time a frame from 61.7 to 38.3 ms, 34.5 to 26.0, 43.9 to 37.8, and the frame rate from 34 to 55 fps in DM-Deck's open view. Enclosed starts: no difference beyond the noise (`LOG.md`, "The simple renderer at two feature levels") |
 | Vertex array objects by extension in an OpenGL ES 2 session (`OES_vertex_array_object`): without them every draw bound every buffer and set every attribute again (15% of the frame in `bindBuffer` and `vertexAttribPointer`). `-glnovao` turns them off | SimpleGL (UT3GL has them in its own session) | with the next row: pinned view 68 to 100 fps |
 | No questions to the context during a copy: the copy quad of a session without a blit asked which of four states were on, each time (`getParameter`, 7% of the frame); the driver knows them | SimpleGL (the copy quad is that session's) | measured with the row above |
 | A simple program's uniforms are set only when they differ from what it holds (the view's matrix, the light map's scale, the sky colours; the samplers and what belongs to a material once per change of binding) | SimpleGL's mobile programs | pinned view 100 to 108 fps; with the rows above the demo 34.5 to 46.2 fps |
@@ -48,9 +54,9 @@ under "Leads".
 
 | What was seen | Where it applies | What it might give, and what it takes |
 |---|---|---|
-| WebGL 1 has no occlusion queries, so SimpleGL draws everything in the view's frustum: 2,650 draws a frame in a match where the engine with queries draws some 450 to 700. The base pass is 40% of its frame | SimpleGL | the largest by far. The simple programs are GLSL ES 1.00, which a WebGL 2 context takes as well: SimpleGL could ask for WebGL 2 where the browser has it (queries, and vertex arrays and instancing without extensions) and keep WebGL 1 as the fallback. A decision about what SimpleGL is, not only a change |
-| The engine still runs the passes whose draws an OpenGL ES 2 session drops: the depth-only pass (1,400 draws a frame on DM-Deck), each dynamic light's pass, shadow depths. Each dropped draw has had its shaders and parameters set | SimpleGL | not measured apart. A renderer's flag like `GRHINoLightPasses` that makes the scene renderer skip those passes |
-| Occlusion queries show as a tenth of the frame in the browser's calls (`getQueryParameter` 5.7%, `endQuery` 4.7%, `beginQuery` 2.3% of the demo's frames): 400 group queries and 300 to 500 single ones a frame | UT3GL | expected, not ours: the renderer issues the queries Epic's does on Direct3D 9 (some 900 a frame on the demo; four WebGL calls each, begin, end, "available?" and the result), and in a browser each call costs about 0.4 us (the binding, validation, the command buffer; Chromium also posts a task for each ended query, so its result can arrive at the next turn). It is not a wait: in a profile of the demo 84% of the time in those calls lies in stretches of one sample, over thousands of calls (1.5 ms a frame). Fewer queries gave nothing measurable ("Tried, not kept"), and without them the scene draws four to six times as much (SimpleGL, above). One call a query could go: once a later query of the frame is known to be done, an earlier one's "available?" is too where results complete in order, as Chromium's do; WebGL does not promise it, and a wrong guess hides a primitive that is in view |
+| On SwiftShader (Chromium's software WebGL) SimpleGL in WebGL 2 ran slower than it did in WebGL 1: 1.3 and 1.4 frames a second at WAR-Torlan's start (GLES2, GLES3) against 1.8, one run an arm (`LOG.md`, "The simple renderer at two feature levels") | SimpleGL in a page without a usable GPU | not looked for. Enough runs to show it, then a profile of the GPU process at both |
+| At SimpleGL's GLES2 level a page has no occlusion queries, but the engine still sets up the draws that the session then leaves out: 278 a frame at DM-Deck's start, 2,116 in its open middle, all without a material (`-simplecensus` does not tell query boxes from depth or shadow draws). At GLES3, where the boxes draw, 9 to 19 are left out. Each has had its shaders and parameters set | SimpleGL at GLES2 | not measured apart. The engine's own switch for a frame without queries (`GIgnoreAllOcclusionQueries`, the `TOGGLEOCCLUSION` command) where the renderer has none |
+| Occlusion queries show as a tenth of the frame in the browser's calls (`getQueryParameter` 5.7%, `endQuery` 4.7%, `beginQuery` 2.3% of the demo's frames): 400 group queries and 300 to 500 single ones a frame | UT3GL | expected, not ours: the renderer issues the queries Epic's does on Direct3D 9 (some 900 a frame on the demo; four WebGL calls each, begin, end, "available?" and the result), and in a browser each call costs about 0.4 us (the binding, validation, the command buffer; Chromium also posts a task for each ended query, so its result can arrive at the next turn). It is not a wait: in a profile of the demo 84% of the time in those calls lies in stretches of one sample, over thousands of calls (1.5 ms a frame). Fewer queries gave nothing measurable ("Tried, not kept"), and without them the scene draws two to thirteen times as much (SimpleGL at its two levels, "Done"). One call a query could go: once a later query of the frame is known to be done, an earlier one's "available?" is too where results complete in order, as Chromium's do; WebGL does not promise it, and a wrong guess hides a primitive that is in view |
 | `getProgramParameter` 2.3% of the demo's frames | UT3GL | looked at: it is asked once per pair at the pair's first draw (is the program that was linked ahead complete, did it link), not every frame; a play-through's one-time cost |
 | Materials no cache holds are compiled during play: 2.8% of the demo's frames in `FMaterial::Compile` (which is where the frame's text formatting was) | both | BLOCKERS, "Shader compiling: open ends": compile in the background with the default material meanwhile, or ship their shaders |
 | Emscripten checks its views of the heap on every call that passes a pointer (`growMemViews`, 1.9%), because the memory can grow and is shared | both, and every call with a pointer | a fixed memory size, or fewer such calls |

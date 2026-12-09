@@ -83,10 +83,10 @@ FOpenGLShaderBase::FOpenGLShaderBase(const TArray<BYTE>& Code)
 	{
 		OpenGLParseConstantTable(Code,NamedConstants);
 	}
-	if( GOpenGLES2 )
+	if( GOpenGLSimpleSession )
 	{
-		// An OpenGL ES 2 session has no translated shaders (GLSL ES 1.00 cannot say what they say): the driver
-		// built on this one draws with programs of its own, and takes from the bytecode the constants' names.
+		// The simple renderer's session has no translated shaders (its programs are GLSL ES 1.00, which cannot say
+		// what they say): it draws with programs of its own, and takes from the bytecode the constants' names.
 		Translation.bVertexShader = Code.Num() >= 4 && (*(const DWORD*)&Code(0) >> 16) == 0xFFFE;
 		return;
 	}
