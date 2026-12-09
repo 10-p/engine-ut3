@@ -139,4 +139,5 @@ AFTER 1.5 TELEPORT ...                runs a command after that many seconds of 
 |---|---|
 | `-nobackgroundfiles` | the page waits for a map's textures instead of streaming them in while playing |
 | `-UFRONTLOG` | the port's extra log lines |
+| `-NOOCCLUSIONQUERIES` | no occlusion queries: everything in view is drawn (Safari 27 can hang in them) |
 | `-ini:Engine:[PostFX]:Enabled=False` | retail's post-processing only |

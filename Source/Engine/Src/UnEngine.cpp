@@ -253,6 +253,14 @@ void UEngine::Init()
 		appSRandInit( appCycles() );
 	}
 
+	// -NOOCCLUSIONQUERIES: no occlusion query for the whole run, as TOGGLEOCCLUSION switches at run time.
+	if( ParseParam(appCmdLine(),TEXT("NOOCCLUSIONQUERIES")) )
+	{
+		extern UBOOL GIgnoreAllOcclusionQueries;
+		GIgnoreAllOcclusionQueries = TRUE;
+		debugf(NAME_Init, TEXT("Occlusion queries off (-NOOCCLUSIONQUERIES)"));
+	}
+
 	// Add to root.
 	AddToRoot();
 

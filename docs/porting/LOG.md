@@ -7170,3 +7170,55 @@ All three open courses (darkwalker, drive-hellbender, leviathan-viper) run on VC
   24.9 to 24.8. Nothing moves away. Seven maps loaded (vCTF-Sandstorm, DM-CarbonFire, WAR-Torlan, DM-Morbias,
   CTF-FacingWorlds, DM-Deck, DOM-Condemned) cook no hull, BSP or static mesh at load and read every one; vCTF-Sandstorm
   loads in 0.70 s (1.02 s before both commits, six runs each in turn).
+
+## Safari's endQuery deadlock and the switch that turns occlusion queries off (measured)
+
+- Safari 27 stops a page for good in `WebGL2RenderingContext::endQuery`. The call holds the context's object-graph
+  lock while it queues a microtask; since WebKit 307966@main the microtask's dispatcher is a garbage-collected cell
+  (`JSMicrotaskDispatcher`, about 32 bytes, its own allocator), so the allocation can start a collection right
+  there, and the collection's DOM constraint marks the context and takes the same lock (`WTF::Lock`, not
+  recursive). The stuck collection has suspended the process's JIT worklist, so the page's main thread stops at its
+  next collection. Every endQuery queues the microtask; no call pattern avoids it. Safari 26 lacks the change.
+- On the owner's Mac (Safari 27.2) the render worker stopped there in 5 of 5 level loads, 1 to 40 s after Start.
+  With no queries under the game's "Precaching..." screen it stopped in 5 of 5 matches instead, 3 to 10 s after the
+  match began; with the query calls stubbed out it never stopped.
+- Why fewer queries are no cure: a collection starts at the next allocation slow path after its trigger. In a
+  match the render worker queues 120 to 600 microtasks a frame (7,000 to 30,000 a second): 4 to 19 KB of dispatcher
+  cells a frame against 1.3 to 3.7 KB of everything else its script allocates (Chromium's figure), so about three
+  collections in four start inside endQuery. The hang rate goes as endQuery's own allocation divided by the
+  collector's young-generation budget: cutting queries by a fraction x stretches the seconds to a hang by 1/(1-x),
+  and cutting the rest of the allocation leaves it where it was. A match of an hour would need about a thousandth of
+  today's queries. The local WebKit (Playwright's MiniBrowser, WebKit main of 2026-05-04, main thread) deadlocks the
+  same way with a page of n queries a frame once collections come often (`JSC_slowPathAllocsBetweenGCs=50`): n =
+  1,000, 300 and 100 in 3 of 3 runs within 1 to 11 s, n = 10 in 2 of 3, n = 0 in none of 5.
+- Grouping more queries and skipping them under the loading screen were built and measured (they cut the queries
+  under the screen to none and a camera cut's from 2,208 to about 830); neither changes the rate in play, and
+  skipping the world under the screen moved first-draw costs to the first visible frame (DM-Deck: frames of 0.6 to
+  1.1 s at the match's start in 4 of 5 runs, 0.12 to 0.22 s before). Not kept.
+- Kept: `-NOOCCLUSIONQUERIES` sets `GIgnoreAllOcclusionQueries` for the run (the variable `TOGGLEOCCLUSION`
+  switches): no query is asked of the GPU or read, every primitive in the view frustum is drawn, and the occluders'
+  depth-only pass is left out (`RenderPrePass` runs it only while occlusion testing). Both renderers. A switch, not
+  an ini key: a `-ini:` value is saved with the ini and would outlive the session. The page offers it as a launcher
+  option for whoever plays in Safari; nothing detects the browser.
+- What it costs (headless Chromium, Quadro P620, ANGLE on Vulkan, 1920x1080, bots; the same build with queries
+  switched on and off every 8 s at one spot, two rounds; GPU time from a timer query around each frame; draws
+  include the query boxes):
+
+  | Spot | Draws a frame | Render thread ms | GPU process CPU ms | GPU ms | Frames a second |
+  |---|---|---|---|---|---|
+  | DM-Deck, indoors | 1,288 -> 2,767 | 15.6 -> 22.7 | 13.5 -> 19.3 | 14.9 -> 16.9 | 49 -> 38 |
+  | DM-Deck, the open end | 885 -> 757 | 10.2 -> 8.0 | 9.0 -> 8.3 | 11.8 -> 10.1 | 58 -> 59 |
+  | DM-Deck, indoors | 1,492 -> 3,436 | 13.9 -> 36.1 | 12.2 -> 22.5 | 16.2 -> 24.0 | 50 -> 26 |
+  | VCTF-Suspense, facing out | 908 -> 668 | 11.7 -> 10.1 | 10.4 -> 9.4 | 12.3 -> 9.3 | 58 -> 59 |
+  | VCTF-Suspense, turned round | 631 -> 1,658 | 9.9 -> 16.0 | 8.7 -> 14.6 | 11.2 -> 12.0 | 60 -> 47 |
+  | WAR-Torlan, high | 2,113 -> 1,319 | 19.2 -> 18.1 | 14.8 -> 13.9 | 19.6 -> 14.5 | 42 -> 43 |
+  | WAR-Torlan, on the ground | 1,404 -> 1,557 | 20.2 -> 22.3 | 15.5 -> 17.6 | 17.4 -> 14.5 | 41 -> 39 |
+
+  Open views get a little cheaper (no queries, no depth pass); enclosed ones draw everything behind their walls.
+  On Windows a draw costs more in the GPU process (ANGLE on Direct3D 11): not measured there.
+- What else reads the results: the sun flare of WAR-Torlan and WAR-OnyxCoast (`LF_SunFlare_Torlan_01`, the only
+  flare on the maps looked at; DM-Deck and VCTF-Suspense have none) maps any coverage to 1.0, so it is hidden only
+  when its query sees nothing; with the switch it shows through roofs and rocks whenever the sun is in view. Dynamic
+  shadows' frustum queries go too (every shadow in the frustum is drawn). Actors behind walls count as rendered
+  (`LastRenderTime`): corpses stay longer, pawns behind walls get high-detail hit effects, weapon attachments keep
+  animating; no game rule reads it.

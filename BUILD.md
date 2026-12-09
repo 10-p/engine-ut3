@@ -249,7 +249,9 @@ level where it is uploaded, and `-gles3` gives it UT3GL's session, where transla
 mobile ones do not cover) and `-NULLRENDERER` (Epic's `-nullrhi`); a choice made by a switch is kept for the next start
 (`[Engine.Engine] ufrontUserRenderDevice`), except in an `-unattended` run. `-simplelog` logs what each material
 became for the simple renderer and `-simplecensus` what it left to translated shaders
-(`docs/porting/analysis/gles-fallback.md`).
+(`docs/porting/analysis/gles-fallback.md`). `-NOOCCLUSIONQUERIES` asks the GPU no occlusion query for the run (the
+`TOGGLEOCCLUSION` command switches the same while it runs): every primitive in the view is drawn and the occluders'
+depth pass is left out; Safari 27 can hang in a query's end (`docs/porting/LOG.md`, "Safari's endQuery deadlock").
 
 **Client and renderer.** Every desktop build that has them uses the SDL 2 client and the OpenGL renderer. In the
 Windows reference build the older ones stay for comparison:
