@@ -134,7 +134,9 @@ a narrower picture. A menu that opens or closes changes the shape with one resiz
 (`GWebViewportBeforeDraw`, `FSDL2Viewport::WebBeforeDraw`), and the scenes are laid out again for the new size before
 anything is drawn, so no frame shows a menu in play's shape or play in the menus'. With `-UFRONTLOG` each change is
 logged as `[webshape] menu=<0|1> frame=<W>x<H> canvas=<W>x<H>, <n> scene(s) laid out for it (<ms> ms)`. Native builds
-draw at the window's size whatever is shown.
+draw at the window's size whatever is shown. The Video page's Screen Resolution lists the one size there is, the
+frame's (`FOpenGLDynamicRHI::GetAvailableResolutions`; SDL's one display mode in a page is the screen in CSS pixels),
+so Apply finds no change of resolution.
 
 **Multiplayer in a page.** The page's network driver is `WebRTCDrv` (the page build only: its `ue_net_*` imports
 are the front end's, `vendor/glue/net-shim.js`); the engine takes it whatever `[Engine.Engine] NetworkDevice` says.

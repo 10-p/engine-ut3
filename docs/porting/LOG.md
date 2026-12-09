@@ -7194,6 +7194,65 @@ All three open courses (darkwalker, drive-hellbender, leviathan-viper) run on VC
   compressed bytes differ between two runs of one build too), and Epic's recursion run beside the loop in one process
   gave the same order for each.
 
+## The Video page: the resolution prompt, HDR Output, a test pattern
+
+The report (a page in Chrome on Linux, a display at least 5120 wide, HDR on): HDR Output ticked and applied was unticked
+again when the page opened, after a prompt that the resolution had changed, and the resolution entry said 4096 wide.
+Reproduced in headless Chromium in a window of 4096x2304 CSS pixels at a device scale of 1.25, a 5120x2880 display
+scaled by 125% (the canvas 5120x2880 device pixels), with the page's HDR answer given by an init script
+(`(dynamic-range: high)`, `drawingBufferToneMapping`).
+
+- **The prompt and the 4096.** SDL's Emscripten driver has one display mode, the screen in CSS pixels
+  (`emscripten_get_screen_size`; `DUMPAVAILABLERESOLUTIONS` printed `4096 x 2304`), while the frame is the canvas in
+  device pixels. The Video page sets its entry to the viewport's size, which the list lacked; the box showed the
+  list's one entry, and Apply compared 4096x2304 with the 5120x2880 it had started from, asked whether to keep the new
+  resolution, and on Accept wrote `ResX=4096`, `ResY=2304` to `[SystemSettings]`, which a page ignores. Chrome's own
+  limit is not it: this Chromium gives a 5120 or a 6000 wide canvas the drawing buffer it asks for, and a larger one
+  7680x4320 at most. On a page the RHI now lists the frame's size (`GetAvailableResolutions`): the entry shows
+  5120x2880, Apply asks nothing and writes nothing. Native lists the display's modes as before.
+- **HDR Output was never saved on.** A check box publishes the words of `GTrue` and `GFalse`
+  (`UICheckbox::SaveSubscriberValue`), and the HDR fields were set with `appAtof`, which reads "True" as 0: ticking the
+  box wrote `[HDR] Enabled=False` at once, and the page showed that when it was built again. The prompt had nothing to
+  do with it. The post-processing's check boxes went through `PostFXSetValueString`, which knew the English words;
+  both now read the words, localized ones too (`BooleanWord`). Ticked on the page: `[HDR] Enabled=True` at once, the
+  console's `HDR` line says 1, the page opened again shows it ticked, and the next start's frame is HDR. The data
+  store is the same code natively: the Linux build on a private X server, HDR on through `-ini:`, writes
+  `Enabled=False` as the box is unticked and `Enabled=True` as it is ticked again.
+- **The test pattern.** `HDR PATTERN` replaced the whole frame with boxes and bars that said nothing of what to do, and
+  had no entry in the menu. Now it is a panel over the frame's left half with a line of text for each test, the two
+  values and how to close it (`analysis/hdr.md`, "The test pattern"): a bar from paper white to Max Brightness in even
+  steps of PQ's signal, the box test kept beside it, and, where the platform gives the desktop's white, two whites to
+  match. Both Max Brightness tests point at one value from two sides: on a display of 650 nits with paper white at
+  203, a setting of 3000 leaves the bar's last 57% flat (1000: 27%; 650: none), and the inner box is lost in the outer
+  one from 650 on.
+  - The Video page's options keep their sliders in the right half of the frame, so the panel goes left and the
+    sliders stay in sight; arrow keys and the mouse move them under the pattern, which shows each step.
+  - On a page the game's white is the page's white (the encode pass puts paper white at the page's 1.0), so a patch of
+    one beside the other would always match: there Paper White only scales the headroom, and its line says to set it
+    to the system's SDR white in nits, which makes Max Brightness read in the display's nits.
+  - The entry is a check box bound to `<Registry:HDR_Pattern>`: the pattern shows while it is ticked and on screen.
+    No script knows of it; a check once a frame turns the pattern off when no entry bound to it is shown (another
+    page, Back, the menu closed), and makes the entries show the pattern's state after Esc or the console changed it.
+  - Esc and Enter close it in `UGameViewportClient::InputKey`, before the interactions: the menus' scenes close on
+    Esc's release, so the release of the key that closed the pattern is held back too.
+  - HDR Max Brightness goes to 4000 (2000 before): displays of 3000 nits and more are sold, and a setting above
+    a display's peak is what the pattern has to show.
+  - A page keeps `HDR DUMP`'s files in memory: at 5120x2880 (177 MB each) the engine stopped while writing the
+    fourth, so the pictures were taken at 1920x1080.
+  - Checked on the page at 1920x1080 (`hdrcheck.py --pattern`, Max Brightness 650, 1000 and 3000): the bar's ends
+    and middle and both boxes within 1% in HDR10 and scRGB, the rest of the frame the back buffer's within 0.1%. The
+    entry ticked shows the pattern, the slider moves under it (1000 to 1050), Esc closes it and leaves the page open
+    with the entry unticked, the Audio tab and Back close it, the console's pattern closes on Esc too, and `[HDR]`
+    holds no trace of it.
+  - The same natively (the Linux build on a private X server, `-HDR -HDROUTPUT=Preview`, the pattern from the
+    console): the bar's ends and middle and both boxes within 1% at 1280x720, and Esc closes the pattern with the
+    main menu left as it was. The rest of that frame differs from `-back.pfm` in 12% of its pixels: it was drawn
+    with 4 samples a pixel, the page's with 1, whose frame matches within 0.1%.
+- The front end's targeted units on the page built from this branch (its `BaseGame.ini` laid over the served one):
+  `ut3 boot`, `ut3 config`, `ut3 input` and the new `ut3 hdr menu` (HDR Output saved with no prompt and the
+  resolution the canvas's; the test pattern from the page, under the slider, closed by Esc and by Back), 18
+  passed.
+
 ## Stride 0 and one position for every pass: two Direct3D 9 rules the OpenGL renderer lacked
 
 Safari (WebGL 2 on Metal) left whole surfaces and models undrawn and drew floors in flickering blocks. Both were

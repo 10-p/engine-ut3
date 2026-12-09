@@ -23,6 +23,8 @@
 #include "UnTerrain.h"
 #include "UnSubtitleManager.h"
 #include "UnNet.h"
+#include "UT3PostFX.h"
+#include "UT3HDR.h"
 
 IMPLEMENT_CLASS(UPlayer);
 IMPLEMENT_CLASS(ULocalPlayer);
@@ -300,6 +302,19 @@ UBOOL UGameViewportClient::InputKey(FViewport* Viewport,INT ControllerId,FName K
 	{
 		Key = ViewportConsole->ConsoleKey;
 	}
+
+#if UT3_WITH_HDR
+	// Esc and Enter close the HDR test pattern before the menus or the game hear them (the console's own, while it is open).
+	UBOOL bConsoleOpen = FALSE;
+	for( UState* State = ViewportConsole && ViewportConsole->GetStateFrame() ? ViewportConsole->GetStateFrame()->StateNode : NULL; State && !bConsoleOpen; State = State->GetSuperState() )
+	{
+		bConsoleOpen = State->GetFName() == FName(TEXT("Typing")) || State->GetFName() == FName(TEXT("Open"));
+	}
+	if( HDRPatternInputKey( Key, EventType, bConsoleOpen ) )
+	{
+		return TRUE;
+	}
+#endif
 
 	UBOOL bResult = FALSE;
 
@@ -1095,6 +1110,12 @@ void UGameViewportClient::Draw(FViewport* Viewport,FCanvas* Canvas)
 			// render the global UIScenes directly to the viewport RT
 			UIController->RenderUI(Canvas);
 		}
+
+#if UT3_WITH_HDR
+		// The HDR test pattern's panel and text over the menus (UT3HDR.h); its entry goes when its page does.
+		PostFXTickMenuPattern();
+		HDRDrawPatternOverlay(Canvas,Viewport->GetSizeX(),Viewport->GetSizeY());
+#endif
 
 		// Allow the viewport to render additional stuff
 		eventPostRender(CanvasObject);

@@ -533,8 +533,10 @@ static const ANSICHAR* GHDRPixelText =
 	"uniform sampler2D u_tex;\n"
 	// x: paper white in nits, y: the display's peak in nits, z: the output (EHDROutput), w: the gamma to decode with
 	"uniform vec4 u_values;\n"
-	// x: 1 the calibration picture, y: the quad's width over its height
-	"uniform vec4 u_pattern;\n"
+	// The test pattern (UT3HDR.h): [0] x 1 to show it, y the desktop's white in nits (0: none); [1] to [3] its
+	// gradient, boxes and whites, x, y, width, height in fractions of the frame from its top left
+	"uniform vec4 u_pattern[4];\n"
+	"uniform vec4 u_uv;\n"
 	"in vec2 v_uv;\n"
 	"in vec2 v_pos;\n"
 	"out vec4 o_color;\n"
@@ -548,18 +550,50 @@ static const ANSICHAR* GHDRPixelText =
 	"{\n"
 	"	return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));\n"
 	"}\n"
+	// PQ's EOTF: a signal of 0 to 1 to nits.
+	"float pqnits(float e)\n"
+	"{\n"
+	"	float p = pow(clamp(e, 0.0, 1.0), 1.0 / 78.84375);\n"
+	"	return 10000.0 * pow(max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), 1.0 / 0.1593017578125);\n"
+	"}\n"
+	// Where a point of the frame is in a part of the picture, (0, 0) to (1, 1) inside it.
+	"vec2 inpart(vec2 f, vec4 r)\n"
+	"{\n"
+	"	return (f - r.xy) / max(r.zw, vec2(1e-6));\n"
+	"}\n"
+	"bool inside(vec2 p)\n"
+	"{\n"
+	"	return all(greaterThanEqual(p, vec2(0.0))) && all(lessThan(p, vec2(1.0)));\n"
+	"}\n"
 	"void main()\n"
 	"{\n"
 	// The frame as an SDR display would show it, paper white at its nits, nothing above the display's peak.
 	"	vec3 nits = min(pow(max(texture(u_tex, v_uv).rgb, 0.0), vec3(u_values.w)) * u_values.x, u_values.y);\n"
-	"	if( u_pattern.x > 0.5 )\n"
+	"	if( u_pattern[0].x > 0.5 )\n"
 	"	{\n"
-	// The calibration picture: on a dim field a box as bright as a signal can say, which a display shows at its
-	// own peak, and in it a box at the peak that is set: the setting is right when the inner box is just lost in
-	// the outer one. Bars of paper white above and below.
-	"		vec2 p = abs(v_pos - 0.5) * vec2(u_pattern.y, 1.0);\n"
-	"		float d = max(p.x, p.y);\n"
-	"		nits = vec3(d < 0.12 ? u_values.y : d < 0.25 ? 10000.0 : p.y > 0.4 ? u_values.x : 10.0);\n"
+	// The test pattern's light parts, on the panel the canvas drew (the frame's top row is v_uv's first
+	// when the quad is drawn the frame's way up, its last when it is turned over).
+	"		vec2 f = vec2(v_pos.x, u_uv.w < 0.0 ? 1.0 - v_pos.y : v_pos.y);\n"
+	// A gradient from paper white to the peak that is set, in even steps of PQ's signal: a display whose own peak
+	// is lower shows its end flat.
+	"		vec2 g = inpart(f, u_pattern[1]);\n"
+	"		if( inside(g) )\n"
+	"		{\n"
+	"			nits = vec3(pqnits(mix(pq(vec3(u_values.x)).x, pq(vec3(u_values.y)).x, g.x)));\n"
+	"		}\n"
+	// A box as bright as a signal can say, which a display shows at its own peak, and in it a box at the peak that
+	// is set: it is lost in the outer one when the setting is at the display's peak or above.
+	"		vec2 b = inpart(f, u_pattern[2]);\n"
+	"		if( inside(b) )\n"
+	"		{\n"
+	"			nits = vec3(max(abs(b.x - 0.5), abs(b.y - 0.5)) < 0.2 ? u_values.y : 10000.0);\n"
+	"		}\n"
+	// Paper white beside the desktop's white, a gap between.
+	"		vec2 w = inpart(f, u_pattern[3]);\n"
+	"		if( u_pattern[0].y > 0.0 && inside(w) && abs(w.x - 0.5) > 0.03 )\n"
+	"		{\n"
+	"			nits = vec3(w.x < 0.5 ? u_values.x : u_pattern[0].y);\n"
+	"		}\n"
 	"	}\n"
 	"	vec3 c;\n"
 	"	if( u_values.z < 1.5 )\n"
@@ -649,8 +683,14 @@ void FOpenGLDynamicRHI::DrawHDREncodeQuad(FOpenGLTextureBase* Source,FLOAT U0,FL
 	GL.Uniform4fv(HDRProgramUV,1,UV);
 	const FLOAT Values[4] = { Settings.PaperWhite, Max(Settings.MaxBrightness,Settings.PaperWhite), (FLOAT)Output, HDR_DISPLAY_GAMMA };
 	GL.Uniform4fv(HDRProgramValues,1,Values);
-	const FLOAT Pattern[4] = { Settings.bPattern ? 1.0f : 0.0f, (FLOAT)SizeX / Max(SizeY,1), 0.0f, 0.0f };
-	GL.Uniform4fv(HDRProgramPattern,1,Pattern);
+	// (laid out for the frame's size, as the canvas laid out the picture's panel and text)
+	FHDRPatternLayout Layout;
+	HDRGetPatternLayout(appRound(Abs(U1 - U0) * Source->SizeX),appRound(Abs(V1 - V0) * Source->SizeY),Layout);
+	FLOAT Pattern[16] = { Settings.bPattern ? 1.0f : 0.0f, GHDRDesktopWhite, 0.0f, 0.0f };
+	appMemcpy(&Pattern[4],Layout.GradientUV,sizeof(Layout.GradientUV));
+	appMemcpy(&Pattern[8],Layout.BoxUV,sizeof(Layout.BoxUV));
+	appMemcpy(&Pattern[12],Layout.WhitesUV,sizeof(Layout.WhitesUV));
+	GL.Uniform4fv(HDRProgramPattern,4,Pattern);
 	GL.ActiveTexture(GL_TEXTURE0);
 	GL.BindTexture(GL_TEXTURE_2D,Source->Texture);
 	FOpenGLSamplerState Sampler;

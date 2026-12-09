@@ -26,14 +26,32 @@ There is no separate brightness for the HUD (it shares the frame's buffer, below
 gamut: the game's colours are BT.709's, carried in the HDR container.
 
 Console: `HDR <on> <max nits> <paper white nits>` (`-` keeps a value); alone it prints the line, how the frame
-leaves and, when that is not HDR, why. `HDR PATTERN [0|1]` (alone: on or off) shows a calibration picture: on a dim field a box at the
-most a signal can say, which a display shows at its own peak, and in it a box at `MaxBrightness`; the setting is
-right when the inner box is just lost in the outer one. `HDR TUNE <roll-off start> <highlight hue>`;
-`HDR OUTPUT <name>`; `HDR DUMP [<frames from now>]` writes a frame's floating point pictures (below). `-HDR`,
-`-NOHDR` and `-HDROUTPUT=<name>` set a run without saving.
+leaves and, when that is not HDR, why. `HDR PATTERN [0|1]` (alone: on or off) shows the test pattern (below).
+`HDR TUNE <roll-off start> <highlight hue>`; `HDR OUTPUT <name>`; `HDR DUMP [<frames from now>]` writes a frame's
+floating point pictures (below). `-HDR`, `-NOHDR` and `-HDROUTPUT=<name>` set a run without saving.
 
 Menu (Video page, after Brightness, `Engine/Config/BaseGame.ini`, Registry fields `HDR_Enabled`,
-`HDR_MaxBrightness`, `HDR_PaperWhite`): HDR Output, HDR Max Brightness (300 to 2000), HDR Paper White (80 to 400).
+`HDR_MaxBrightness`, `HDR_PaperWhite`, `HDR_Pattern`): HDR Output, HDR Max Brightness (300 to 4000), HDR Paper White
+(80 to 400), HDR Test Pattern. Each entry writes its value as it changes (`PostFXPublishWidgetValue`); a check box
+writes the localized words of `GTrue` and `GFalse`, which the data store reads as 1 and 0.
+
+**The test pattern** (`HDRSetPattern`, `HDRDrawPatternOverlay`; never saved). While the frame is HDR, a dim panel over
+the frame's left half: the options page keeps its sliders in the right half, in sight and in reach of the arrow
+keys and the mouse, and the pattern follows them as they move. The canvas draws the panel and its text (the engine's
+`MediumFont`, a line 2.8% of the frame's height, narrowed to fit), the encode pass its light parts:
+
+| Part | Shows | Text |
+|---|---|---|
+| A bar | paper white to `MaxBrightness`, left to right, in even steps of PQ's signal; a display whose peak is lower shows its end flat | Lower Max Brightness until the bar brightens all the way to its end. |
+| Two boxes | the strongest signal (10000 nits), which a display shows at its own peak, and in it a box at `MaxBrightness`, lost in the outer one when the setting is at the display's peak or above | Raise Max Brightness until the inner box just disappears. |
+| Two patches, where the platform gives the desktop's white (Linux: the compositor's reference white of its HDR output) | paper white beside the desktop's white | Set Paper White so the two whites match, or to taste. |
+| | on a page, the game's white is the page's white (the encode pass puts paper white at 1.0), so Paper White sets nothing but the headroom | Paper White: your system's SDR white, in nits. |
+| | elsewhere (Windows, Android: no desktop white is asked for) | Paper White: to taste. |
+
+A line with both values and `Esc / Enter: close` end it. The menu's entry shows the pattern while it is ticked and on
+screen: another page, Back or the menu closing turns it off (`PostFXTickMenuPattern`, once a frame). Esc and Enter
+(a pad's A and B) close it from wherever it was opened, unless the console is open; that key and its release reach
+neither the menus nor the game (`UGameViewportClient::InputKey`). The entry is greyed out unless the frame is HDR.
 
 **Whether the display shows HDR.** The menu greys the three entries out when the display says it shows no HDR, unless
 HDR is on (so that it can be turned off); `HDR` prints the answer as "the display: ...". The renderer asks
@@ -116,7 +134,10 @@ Chromium 148 and 156).
 
 - `HDR DUMP` writes `ScreenShots/HDRDump<n>-back.pfm` (the back buffer) and `-preview`, `-hdr10`, `-scrgb`,
   `-extsrgb.pfm` (what the encode pass makes of it for each output). `tools/dev/hdrcheck.py <base>` checks every
-  encoding against the formulas, and with `--pattern` the calibration picture's nits.
+  encoding against the formulas, and with `--pattern` the test pattern's nits (`--desktop-white` where it shows the
+  patches); `--view <png> --display-peak <nits>` writes the extended sRGB picture as a display of that peak would show
+  it. A page keeps the files in its memory: a dump of a 5120x2880 frame (five files of 177 MB) stops the engine at
+  its fourth; 1920x1080 (25 MB each) does not.
 - With HDR off the pinned frame is the frame of a build without the feature; no Vulkan library is loaded.
 - `Output=Preview` shows the HDR pipeline on any display: below paper white the frame is the SDR frame.
 - On a desktop without an HDR display, `-HDR -VKDEVICE=llvmpipe` on a Wayland session with Mesa's software Vulkan

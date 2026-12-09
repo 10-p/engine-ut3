@@ -58,7 +58,7 @@ struct FHDRSettings
 	 */
 	FLOAT	RollOffStart;
 	FLOAT	HighlightHue;
-	/** A calibration picture in place of the frame: a box at the peak on a paper white field. Not saved. */
+	/** The test pattern over the frame (HDRSetPattern). Not saved. */
 	UBOOL	bPattern;
 };
 
@@ -114,8 +114,46 @@ UBOOL HDRTakeDumpRequest( FString& OutBaseFilename );
 void HDRWriteFloatMap( const TCHAR* Filename, const FLOAT* Pixels, INT SizeX, INT SizeY );
 
 /**
+ * The test pattern, on a dim panel over the frame's left half while the frame is HDR: a gradient from paper
+ * white to MaxBrightness (a flat stretch at its end: the setting is above the display's peak), a box at the
+ * strongest signal with one at MaxBrightness in it (gone into it: the setting is at or above the peak), and, where
+ * the platform gives the desktop's white, a patch of it beside one of paper white. Text says what to do. The canvas
+ * draws the panel and the text (HDRDrawPatternOverlay), the encode pass the light parts. bFromMenu: shown by a menu
+ * entry, it goes when the entry does (UT3PostFX.h).
+ */
+void HDRSetPattern( UBOOL bOn, UBOOL bFromMenu );
+UBOOL HDRPatternFromMenu();
+/** TRUE once after the picture went on or off: the menu entries bound to it show their value again. */
+UBOOL HDRTakePatternMenuStale();
+
+/** Esc and Enter (a pad's A and B) close the picture unless the console is open; that key and its release go no further. */
+UBOOL HDRPatternInputKey( FName Key, INT EventType, UBOOL bConsoleOpen );
+
+/** The picture's parts in pixels of a frame (x, y from the top left, width, height), and as fractions of it. */
+struct FHDRPatternLayout
+{
+	FLOAT Panel[4];
+	FLOAT Gradient[4];
+	FLOAT Box[4];
+	/** Width 0: no white patches. */
+	FLOAT Whites[4];
+	FLOAT GradientUV[4];
+	FLOAT BoxUV[4];
+	FLOAT WhitesUV[4];
+	FLOAT TextX, TextW, LineHeight;
+	FLOAT LineY[6];
+};
+void HDRGetPatternLayout( INT SizeX, INT SizeY, FHDRPatternLayout& Out );
+
+/** Draws the picture's panel and text over the menus (game thread, the viewport's canvas). */
+void HDRDrawPatternOverlay( class FCanvas* Canvas, INT SizeX, INT SizeY );
+
+/** The desktop's SDR white in nits where the platform gives it, else 0 (a page's white is the frame's paper white). */
+extern FLOAT GHDRDesktopWhite;
+
+/**
  * Reads or writes one setting by its [HDR] key (Enabled, MaxBrightness, PaperWhite, Output as its number,
- * RollOffStart, HighlightHue). A write is clamped, applied and saved.
+ * RollOffStart, HighlightHue; Pattern, which is not saved). A write is clamped, applied and saved.
  */
 UBOOL HDRGetValue( const TCHAR* Name, FLOAT& OutValue );
 UBOOL HDRSetValue( const TCHAR* Name, FLOAT Value );

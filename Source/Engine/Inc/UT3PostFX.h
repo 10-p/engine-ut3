@@ -93,7 +93,8 @@ void PostFXAddRegistryFields( TArray<struct FUIDataProviderField>& OutFields );
 
 /**
  * Whether an options page offers the entry bound to this markup: HDR's are greyed out when the display says it
- * shows no HDR (UT3HDR.h, HDRDisplaySupport), unless HDR is on, so that it can be turned off.
+ * shows no HDR (UT3HDR.h, HDRDisplaySupport), unless HDR is on, so that it can be turned off; the test pattern's
+ * unless the frame is HDR.
  */
 UBOOL PostFXMenuOptionEnabled( const FString& Markup );
 
@@ -102,6 +103,14 @@ UBOOL PostFXMenuOptionEnabled( const FString& Markup );
  * on any page: an options page's script saves only the entries it knows.
  */
 void PostFXPublishWidgetValue( class UUIObject* Widget );
+
+#if UT3_WITH_HDR
+/**
+ * Once a frame (game thread): the test pattern an entry showed goes when no entry bound to it is on screen (another
+ * page, the menu closed), and the entries show the pattern's state again after it changed (Esc, the console).
+ */
+void PostFXTickMenuPattern();
+#endif
 
 /** Console: POSTFX [DUMP | SET <name> <value> | RESET | ENABLE 0|1 | PLAY <file> [<frames a line>]]. */
 UBOOL PostFXExec( const TCHAR* Cmd, FOutputDevice& Ar );

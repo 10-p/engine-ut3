@@ -1448,6 +1448,29 @@ void FOpenGLDynamicRHI::GetSupportedResolution(UINT& Width,UINT& Height)
 
 UBOOL FOpenGLDynamicRHI::GetAvailableResolutions(FScreenResolutionArray& Resolutions, UBOOL bIgnoreRefreshRate)
 {
+#if PLATFORM_WEB
+	// A page has one size, the frame's: the canvas's in device pixels (SDL2Viewport.cpp). SDL's one display mode is
+	// the screen in CSS pixels, which is no size the frame is drawn at.
+	for( INT ViewportIndex=0; ViewportIndex<Viewports.Num(); ViewportIndex++ )
+	{
+		const UINT SizeX = Viewports(ViewportIndex)->GetSizeX(), SizeY = Viewports(ViewportIndex)->GetSizeY();
+		UBOOL bListed = FALSE;
+		for( INT Index=0; Index<Resolutions.Num(); Index++ )
+		{
+			bListed = bListed || (Resolutions(Index).Width == SizeX && Resolutions(Index).Height == SizeY);
+		}
+		if( !bListed )
+		{
+			const INT Index = Resolutions.AddZeroed();
+			Resolutions(Index).Width = SizeX;
+			Resolutions(Index).Height = SizeY;
+		}
+	}
+	if( Resolutions.Num() > 0 )
+	{
+		return TRUE;
+	}
+#endif
 	const INT NumModes = SDL_GetNumDisplayModes(0);
 	for( INT ModeIndex=0; ModeIndex<NumModes; ModeIndex++ )
 	{
