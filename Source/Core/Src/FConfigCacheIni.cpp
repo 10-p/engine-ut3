@@ -81,6 +81,8 @@ FConfigFile::FConfigFile()
 : Dirty( FALSE )
 , NoSave( FALSE )
 , Quotes( FALSE )
+, ModRoot( FALSE )
+, ModConfig( FALSE )
 {}
 	
 
@@ -612,8 +614,19 @@ UBOOL FConfigFile::Write( const TCHAR* Filename )
 			Text += LINE_TERMINATOR;
 		}
 	}
+	// a total conversion's own ini goes back to its folder (appInit)
+	FString FinalFilename = Filename;
+	if( ModRoot )
+	{
+		FinalFilename = appModDir() + FFilename(Filename).GetCleanFilename();
+	}
+	else if( ModConfig )
+	{
+		FinalFilename = appModDir() + TEXT("Config") PATH_SEPARATOR + FFilename(Filename).GetCleanFilename();
+	}
+
 	// Don't write a file if there's nothing to write (all sections were downloaded).
-	UBOOL bResult = Text.Len() > 0 ? appSaveStringToFile( Text, Filename ) : TRUE;
+	UBOOL bResult = Text.Len() > 0 ? appSaveStringToFile( Text, *FinalFilename ) : TRUE;
 	Dirty = !bResult;
 
 	// only clear dirty flag if write was successful

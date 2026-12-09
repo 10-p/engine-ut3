@@ -20,7 +20,8 @@ install's programs), `../ut3-mods`, `../epic-sources`, `../toolchains`.
 ## State
 
 The script, the native class layouts, the package format and the shader classes are those of retail 2.1. The
-retail game's own script packages, cooked maps, inis and shader cache load unmodified.
+retail game's own script packages, cooked maps, inis and shader cache load unmodified. Total conversions run as retail
+runs them, from their own folder beside `UTGame` with `-mod=../<folder> -solomod` (`docs/FEATURES.md`).
 
 | Build | What works |
 |---|---|

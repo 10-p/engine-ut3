@@ -1363,6 +1363,16 @@ void DumpShaderStats()
 
 FString GetShaderCacheFilename(const TCHAR* Prefix, EShaderPlatform Platform)
 {
+	// a total conversion's local cache (-mod=<folder>) is its Shaders/ModShaderCache-<platform>.upk
+	if (appStricmp(Prefix, TEXT("Local")) == 0)
+	{
+		const FString ModDir = appModDir();
+		if (ModDir.Len() > 0)
+		{
+			return FString::Printf(TEXT("%sShaders%s%sShaderCache-%s.upk"), *ModDir, PATH_SEPARATOR, TEXT("Mod"), ShaderPlatformToText(Platform));
+		}
+	}
+
 	// find the first entry in the Paths array that contains the GameDir (so we don't find an ..\Engine path)
 	for (INT PathIndex = 0; PathIndex < GSys->Paths.Num(); PathIndex++)
 	{

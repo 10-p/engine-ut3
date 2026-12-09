@@ -7253,6 +7253,45 @@ scaled by 125% (the canvas 5120x2880 device pixels), with the page's HDR answer 
   resolution the canvas's; the test pattern from the page, under the slider, closed by Esc and by Back), 18
   passed.
 
+## Total conversions
+
+Retail 2.1 runs a total conversion with `UT3.exe -mod=..\<folder> -solomod` (Renegade X beta 0.55's launcher and The
+Haunted 3.0's readme give exactly that; both packages are of engine version 3809, so 2.1). The archives put the
+folder beside `UTGame` in the user folder (`My Games\Unreal Tournament 3\Renegade`, `...\HauntedGame`), which the
+relative `..\<folder>` reaches through the user folder's mapping of the install's paths. None of Epic's sources here
+has the switch; what retail does was read from its `UT3.exe` (the code that reads `MOD=` and the 37 places that
+call it):
+
+| Retail | This tree |
+|---|---|
+| The folder: `MOD=`'s value, with a `\` at its end; one that starts with `..` or names a drive is taken as it is, any other lies under `..\UTGame\` | `appModDir()` (`UnMisc.cpp`); a leading separator counts as absolute too |
+| `appInit`, once `GConfig` is made: the folder's `Config\*.ini` (else its `*.ini`); one named `Default<X>.ini` or `UT<X>.ini` for Editor, EditorUserSettings, Engine, Game, Input, UI, MapLists or Vote replaces both of the game's names of that pair (`----> Replacing %s with %s`), so the outdatedness check generates and keeps the ini in the conversion's folder; any other is registered under `..\UTGame\Config\<name>` and read from the conversion's file | the same; MapLists and Vote are matched and left alone, since this tree reads them by the game's names only (retail too: no class reads its own globals for them). The game's own ini of each pair replaced is generated first where it is missing: the menus' lists read the game's `UTGame.ini` beside the conversion's and assert one official mutator, which a retail player has from playing the game, and a new profile's first run of a conversion stopped there |
+| `FConfigFile` carries two more flags: such an ini is written back to the conversion's folder or its `Config` | `ModRoot`, `ModConfig` (`FConfigCacheIni.cpp`) |
+| `FMapPackageFileCache::CachePaths`: the folder's `Published` (`Unpublished` for the editor, the cooker and `-useunpublished`), searched whole for packages | the same |
+| `appInit`: `<folder>\Localization` appended to `LocalizationPaths` | the same |
+| `FindDownloadableContent`: the game's `Published\CookedPC` and then the folder's `Published\`, each sub-folder a mod | the same |
+| The local shader cache is `<folder>\Shaders\ModShaderCache-<platform>.upk` | `GetShaderCacheFilename` |
+| A movie and its subtitle timings: the folder's `Movies\` first | `LibavLocateMovie`, `LoadSubtitles` |
+| The splash: the folder's root, then its `Splash\` | `appGetSplashPath` |
+| `UTProfileSettings::ResetKeysToDefault`: `<folder>Default<Name>.ini` (at the folder's root, not in `Config`) when there is one | the same |
+| `-solomod`: `UTUIDataStore_MenuItems` lists only the inis in memory, not `UTGame\Config\*.ini` from disk | the same |
+| The cooker, UnrealEd's mod publishing and the script compiler's mod paths | not ported (no build cooks mods) |
+
+`-nomovieintro`, which Renegade X's launcher gives when it joins a server, holds `nomovie` and so turns every
+full-screen movie off in retail as here (`appStrfind`).
+
+Both conversions run in the page (headless Chromium on the GPU, a new profile): The Haunted's menu over `THFrontEnd`
+and `TH-Canyon` with `HauntedGame.TH_Game_Coop`, Renegade X's menu over `RenXFrontend` and `Renegade-Horologe` with
+`RenXGame.Renegade`, each conversion's shader cache loaded as the local one (The Haunted's 11,478 shaders of 2,596 materials, Renegade
+X's 14,150 of 2,061) and no material compiled at load.
+
+Each conversion's `DefaultEngine.ini` is based on the game's (`BasedOn=..\UTGame\Config\DefaultEngine.ini`), so it
+runs on the game folder's engine settings where it sets none. The game folder carries foxMod, so it stands for an
+install where foxMod went in before the conversion, and a conversion takes foxMod's settings: Renegade X runs foxMod's
+viewport client, and foxMod's game settings store holds the `UTGameSettings` tag before The Haunted's own asks for it
+(`Failed to register data store (UTGameSettings)`; its Instant Action lists its own modes all the same). That is
+deliberate: the conversions' inis and the folder's are left as they are.
+
 ## Stride 0 and one position for every pass: two Direct3D 9 rules the OpenGL renderer lacked
 
 Safari (WebGL 2 on Metal) left whole surfaces and models undrawn and drew floors in flickering blocks. Both were

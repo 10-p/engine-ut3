@@ -1236,7 +1236,11 @@ void UUTUIDataStore_MenuItems::GetAllResourceDataProviders(UClass* ProviderClass
 
 	// Get a list of ini files from disk.
 	TArray<FString> ConfigFileNamesFromDisk;
-	GFileManager->FindFiles(ConfigFileNamesFromDisk, *(appGameConfigDir() + TEXT("*.ini")), TRUE, FALSE);
+	// (-solomod: a total conversion's menus list only what the inis in memory hold, as retail 2.1's do)
+	if (!ParseParam(appCmdLine(), TEXT("solomod")))
+	{
+		GFileManager->FindFiles(ConfigFileNamesFromDisk, *(appGameConfigDir() + TEXT("*.ini")), TRUE, FALSE);
+	}
 
 	// Get a lsit of ini files in memory.  Things like e.g. DLC that were merged at startup
 	// will be in memory but not in the config dir.

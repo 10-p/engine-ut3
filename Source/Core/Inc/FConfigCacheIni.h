@@ -67,6 +67,9 @@ class FConfigFile : public TMap<FString,FConfigSection>
 {
 public:
 	UBOOL Dirty, NoSave, Quotes;
+	/** A total conversion's own ini, kept under the game's config folder's name of it: it is written back to the
+	    conversion's folder (ModRoot) or to its Config folder (ModConfig). */
+	UBOOL ModRoot, ModConfig;
 	
 	FConfigFile();
 	

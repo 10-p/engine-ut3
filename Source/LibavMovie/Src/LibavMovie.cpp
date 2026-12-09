@@ -841,16 +841,22 @@ struct FLibavStartupMovie
 	UBOOL	bSkippable;
 };
 
-/** Movies/<Name> with the first extension found ("" when there is none). */
+/** Movies/<Name> with the first extension found ("" when there is none); a total conversion's (-mod=<folder>) own
+    movie of that name first. */
 static FString LibavLocateMovie( const FString& Name )
 {
 	static const TCHAR* Extensions[] = { TEXT(".bik"), TEXT(".webm"), TEXT(".mkv"), TEXT(".ogv"), TEXT(".ogg") };
-	const FString Base = appGameDir() + TEXT("Movies") PATH_SEPARATOR + Name;
-	for( INT i = 0; i < ARRAY_COUNT(Extensions); i++ )
+	const FString ModDir = appModDir();
+	const FString Bases[2] = { ModDir.Len() > 0 ? ModDir + TEXT("Movies") PATH_SEPARATOR + Name : FString(),
+		appGameDir() + TEXT("Movies") PATH_SEPARATOR + Name };
+	for( INT b = 0; b < ARRAY_COUNT(Bases); b++ )
 	{
-		if( GFileManager->FileSize( *(Base + Extensions[i]) ) > 0 )
+		for( INT i = 0; i < ARRAY_COUNT(Extensions) && Bases[b].Len() > 0; i++ )
 		{
-			return Base + Extensions[i];
+			if( GFileManager->FileSize( *(Bases[b] + Extensions[i]) ) > 0 )
+			{
+				return Bases[b] + Extensions[i];
+			}
 		}
 	}
 	return FString();
@@ -1296,7 +1302,16 @@ private:
 	{
 		Subtitles.Empty();
 		FString Text;
-		if( !appLoadFileToString( Text, *(FFilename(Path).GetBaseFilename( FALSE ) + TEXT(".txt")) ) )
+		// Movies/<Name>.txt: a total conversion's own (-mod=<folder>) first, then the game's
+		const FString Name = FFilename(Path).GetBaseFilename() + TEXT(".txt");
+		const FString Candidates[2] = { appModDir() + TEXT("Movies") PATH_SEPARATOR + Name,
+			appGameDir() + TEXT("Movies") PATH_SEPARATOR + Name };
+		UBOOL bFound = FALSE;
+		for( INT i = appModDir().Len() > 0 ? 0 : 1; i < ARRAY_COUNT(Candidates) && !bFound; i++ )
+		{
+			bFound = appLoadFileToString( Text, *Candidates[i] );
+		}
+		if( !bFound )
 		{
 			return;
 		}

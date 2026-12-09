@@ -2905,6 +2905,23 @@ UBOOL appGetSplashPath(const TCHAR* SplashFilename, FString& OutPath)
 		return FALSE;
 	}
 
+	// a total conversion's (-mod=<folder>) first: at its root, then in its Splash folder
+	const FString ModDir = appModDir();
+	if( ModDir.Len() > 0 )
+	{
+		const FString CleanFilename = FFilename(SplashFilename).GetCleanFilename();
+		OutPath = ModDir + CleanFilename;
+		if( GFileManager->FileSize(*OutPath) != -1 )
+		{
+			return TRUE;
+		}
+		OutPath = ModDir + TEXT("Splash") PATH_SEPARATOR + CleanFilename;
+		if( GFileManager->FileSize(*OutPath) != -1 )
+		{
+			return TRUE;
+		}
+	}
+
 	// first look in game's splash directory
 	OutPath = appGameDir() + "Splash\\" + SplashFilename;
 	
@@ -3299,6 +3316,15 @@ void FMapPackageFileCache::CachePaths()
 	{
 		CachePath(*Paths(PathIndex));
 	}
+
+	// a total conversion's packages (-mod=<folder>): its Published folder, Unpublished for the editor and the cooker
+	const FString ModDir = appModDir();
+	if( ModDir.Len() > 0 )
+	{
+		const UBOOL bUnpublished = GIsEditor || ParseParam(appCmdLine(), TEXT("Editor")) || ParseParam(appCmdLine(), TEXT("CookPackages"))
+			|| ParseParam(appCmdLine(), TEXT("UseUnpublished"));
+		CachePath( *(ModDir + (bUnpublished ? TEXT("Unpublished") : TEXT("Published"))) );
+	}
 }
 
 /**
@@ -3613,6 +3639,30 @@ FString appGameConfigDir()
 	return FString::Printf( TEXT("%s%s%s%s"), *appGameDir(), TEXT("Config") PATH_SEPARATOR,
 							(GConfigSubDirectory[0] != 0) ? GConfigSubDirectory : TEXT(""),
 							(GConfigSubDirectory[0] != 0) ? PATH_SEPARATOR : TEXT("") );
+}
+
+/**
+ * The folder of the total conversion the command line names (-mod=<folder>), ending in a separator; empty without
+ * one. A folder that starts with ".." or is absolute is taken as it is, any other lies in the game's folder.
+ */
+FString appModDir()
+{
+	FString Mod;
+	if( !Parse( appCmdLine(), TEXT("MOD="), Mod ) )
+	{
+		return FString();
+	}
+	Mod = Mod.Replace( TEXT("\\"), PATH_SEPARATOR ).Replace( TEXT("/"), PATH_SEPARATOR );
+	while( Mod.Len() > 1 && Mod[Mod.Len() - 1] == PATH_SEPARATOR[0] )
+	{
+		Mod = Mod.Left( Mod.Len() - 1 );
+	}
+	if( Mod.Len() == 0 )
+	{
+		return FString();
+	}
+	const UBOOL bAsGiven = Mod.StartsWith( TEXT("..") ) || Mod[0] == PATH_SEPARATOR[0] || ( Mod.Len() > 1 && Mod[1] == ':' );
+	return ( bAsGiven ? Mod : appGameDir() + Mod ) + PATH_SEPARATOR;
 }
 
 /**
@@ -4065,6 +4115,92 @@ void appApplyIniOverrides( UBOOL bSay )
 	}
 }
 
+/**
+ * A total conversion's inis (-mod=<folder>), as retail 2.1 takes them: those in its Config folder, else at its root.
+ * Its Default<Name>.ini or <Game><Name>.ini of a main ini takes the place of the game's pair, so the generated ini is
+ * made and kept in the conversion's folder. Any other ini of it is read in under the game's config folder's name of
+ * it, where a class's config looks, and is written back to the conversion's folder.
+ */
+static void appUseModInis()
+{
+	FString ModDir = appModDir();
+	if( ModDir.Len() == 0 )
+	{
+		return;
+	}
+	TArray<FString> IniFiles;
+	GFileManager->FindFiles( IniFiles, *(ModDir + TEXT("Config") PATH_SEPARATOR TEXT("*.ini")), TRUE, FALSE );
+	const UBOOL bConfigFolder = IniFiles.Num() > 0;
+	if( bConfigFolder )
+	{
+		ModDir += TEXT("Config") PATH_SEPARATOR;
+	}
+	else
+	{
+		GFileManager->FindFiles( IniFiles, *(ModDir + TEXT("*.ini")), TRUE, FALSE );
+	}
+
+	// (retail's list ends with its map list and vote inis, which this engine reads by the game's names only)
+	struct FModIni { TCHAR* Generated; TCHAR* Default; const TCHAR* Name; };
+	FModIni MainInis[] =
+	{
+#if !CONSOLE
+		{ GEditorIni, GDefaultEditorIni, TEXT("Editor.ini") },
+		{ GEditorUserSettingsIni, GDefaultEditorUserSettingsIni, TEXT("EditorUserSettings.ini") },
+#endif
+		{ GEngineIni, GDefaultEngineIni, TEXT("Engine.ini") },
+		{ GGameIni, GDefaultGameIni, TEXT("Game.ini") },
+		{ GInputIni, GDefaultInputIni, TEXT("Input.ini") },
+		{ GUIIni, GDefaultUIIni, TEXT("UI.ini") },
+		{ NULL, NULL, TEXT("MapLists.ini") },
+		{ NULL, NULL, TEXT("Vote.ini") },
+	};
+	UBOOL bReplaced[ARRAY_COUNT(MainInis)] = { FALSE };
+	for( INT FileIndex = 0; FileIndex < IniFiles.Num(); FileIndex++ )
+	{
+		const FString& IniFile = IniFiles(FileIndex);
+		UBOOL bMain = FALSE;
+		for( INT Row = 0; Row < ARRAY_COUNT(MainInis) && !bMain; Row++ )
+		{
+			const FString GeneratedName = FString(GGameName) + MainInis[Row].Name;
+			const FString DefaultName = FString(TEXT("Default")) + MainInis[Row].Name;
+			if( appStricmp( *IniFile, *GeneratedName ) == 0 || appStricmp( *IniFile, *DefaultName ) == 0 )
+			{
+				bMain = TRUE;
+				if( MainInis[Row].Generated && !bReplaced[Row] )
+				{
+					// The game's own ini of that name is made first where missing, as a retail player has it from
+					// playing the game: the menus' lists read it beside the conversion's (UTUI_DataStores.cpp).
+					UINT YesNoToAll = ART_No;
+					appCheckIniForOutdatedness( MainInis[Row].Generated, MainInis[Row].Default, YesNoToAll );
+					bReplaced[Row] = TRUE;
+					debugf( NAME_Init, TEXT("Mod: %s in place of %s"), *(ModDir + GeneratedName), MainInis[Row].Generated );
+					appStrncpy( MainInis[Row].Generated, *(ModDir + GeneratedName), 1024 );
+					appStrncpy( MainInis[Row].Default, *(ModDir + DefaultName), 1024 );
+				}
+			}
+		}
+		if( !bMain )
+		{
+			const FString GameName = appGameConfigDir() + IniFile;
+			GConfig->SetString( TEXT("ModDummyVal"), TEXT("A"), TEXT(""), *GameName );
+			FConfigFile* File = GConfig->FindConfigFile( *GameName );
+			check(File);
+			if( bConfigFolder )
+			{
+				File->ModConfig = TRUE;
+			}
+			else
+			{
+				File->ModRoot = TRUE;
+			}
+			File->Read( *(ModDir + IniFile) );
+			File->Dirty = FALSE;
+			debugf( NAME_Init, TEXT("Mod: %s read as %s"), *(ModDir + IniFile), *GameName );
+		}
+	}
+}
+
 void appInit( const TCHAR* InCmdLine, FOutputDevice* InLog, FOutputDeviceConsole* InLogConsole, FOutputDeviceError* InError, FFeedbackContext* InWarn, FFileManager* InFileManager, FCallbackEventObserver* InCallbackEventDevice, FCallbackQueryDevice* InCallbackQueryDevice, FConfigCache*(*ConfigFactory)() )
 {
 	GCallbackEvent = InCallbackEventDevice;
@@ -4309,6 +4445,7 @@ void appInit( const TCHAR* InCmdLine, FOutputDevice* InLog, FOutputDeviceConsole
 
 	//// Init config.
 	GConfig = ConfigFactory();
+	appUseModInis();
 
 #if CONSOLE
 	// We only supported munged inis on console.
@@ -4400,6 +4537,11 @@ void appInit( const TCHAR* InCmdLine, FOutputDevice* InLog, FOutputDeviceConsole
 	for( INT i=0; i<GSys->Suppress.Num(); i++ )
 	{
 		GSys->Suppress(i).SetFlags( RF_Suppress );
+	}
+	// a total conversion's text (-mod=<folder>), looked up after the game's
+	if( appModDir().Len() > 0 )
+	{
+		new(GSys->LocalizationPaths) FString( appModDir() + TEXT("Localization") );
 	}
 
 	// Language.

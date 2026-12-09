@@ -479,6 +479,12 @@ void FPCPlatformDownloadableContent::FindDownloadableContent()
 	const FString DLCRoot = TEXT("..\\UTGame\\Published\\CookedPC\\");
 	TArray<FDLCBundle> Bundles;
 	FDLCBundle::FindDLCFiles( DLCRoot, Bundles );
+	// and a total conversion's (-mod=<folder>): each folder of its Published, Unpublished with -useunpublished
+	const FString ModDir = appModDir();
+	if( ModDir.Len() > 0 )
+	{
+		FDLCBundle::FindDLCFiles( ModDir + (ParseParam(appCmdLine(), TEXT("UseUnpublished")) ? TEXT("Unpublished") : TEXT("Published")) + PATH_SEPARATOR, Bundles );
+	}
 	GDownloadableContent->InstallDLCBundles( Bundles );
 
 	// the shaders of the known mods, now that the player's packages are known
