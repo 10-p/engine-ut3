@@ -7193,3 +7193,51 @@ All three open courses (darkwalker, drive-hellbender, leviathan-viper) run on VC
   seeded tree, are the same to the byte apart from each save's new GUID (LZO-compressed ones compared expanded: their
   compressed bytes differ between two runs of one build too), and Epic's recursion run beside the loop in one process
   gave the same order for each.
+
+## Stride 0 and one position for every pass: two Direct3D 9 rules the OpenGL renderer lacked
+
+Safari (WebGL 2 on Metal) left whole surfaces and models undrawn and drew floors in flickering blocks. Both were
+rules of Direct3D 9 the renderer did not keep.
+
+- Stride 0. Direct3D 9 reads a stream bound with stride 0 at its first entry for every vertex and every instance.
+  The local vertex factory binds the one-entry white `GNullColorVertexBuffer` that way for every mesh without
+  colours (BSP, brushes, decals, CPU-skinned and dynamic meshes); no other stream of the engine has stride 0. OpenGL
+  takes stride 0 as "tightly packed", and the draw read past the buffer: Safari refused it ("Vertex buffer is not big
+  enough for the draw call"); in Chrome vertex 0 read the white and every other vertex (0,0,0,0) (a WebGL probe of
+  eight vertices, ANGLE on Vulkan and on SwiftShader alike; Direct3D 11 defines such reads as 0).
+- Such an attribute is now off, and its current value is the stream's first entry as OpenGL would convert it
+  (`SetConstantAttribs`, `glVertexAttrib4fv` when the value changes): one value for every vertex and every instance,
+  in both binding paths and in an OpenGL ES 2 session without instancing. Each buffer keeps its first 16 bytes as
+  written for it.
+- Two other ways were measured in a WebGL page (median of 7 samples, ms; 4,000 draws of two triangles / 300 draws
+  of a 7,200-triangle grid / 4,000 small draws, the program switching at every draw): stride 0 as it was 3.5 / 8.3 /
+  10.6; a divisor no instance count reaches (0x7FFFFFFF) 902 / 79 / 519, as ANGLE on Vulkan emulates it at every
+  draw (in the game it made DM-Deck's frames up to 3.4 times as long); divisor 1 3.4 / 8.0 / 9.6, which an
+  instanced draw would have to raise to its instance count; the current value 2.9 / 6.5 / 11.0; a stream of colours
+  2.7 / 7.2 / 11.1. SwiftShader, 600 small draws: 22.2, 34.7, 70.1, 17.8, 20.3.
+- The rest of the streams' arithmetic against Direct3D 9: the base vertex goes into each pointer as
+  `BaseVertexIndex * Stride`, instance data starts at its first entry, and the user-pointer draws' declarations
+  (particles, simple elements, tiles, filters) read stream 0 only, the one stream such a draw sets.
+- One position for every pass. The passes after the depth-only pass test `CF_LessEqual` against its depth
+  (SceneRendering.cpp). Direct3D 9 makes that safe by computing one position for one expression in every shader;
+  GLSL promises it only for an invariant output, and Metal's compiler rounded the passes apart. Translated vertex
+  shaders now declare `invariant gl_Position` (GLSL ES 3.00 and 3.30). No input or other output is declared
+  invariant, so no stage has an invariance to match (ESSL 1.00's gl_FragCoord rule included). All 82,547 shaders of
+  retail's two caches (RefShaderCache, ShippedShaderCache) translate, compile and link with a partner, as 3.30 core
+  and as ES 3.00 (glslcheck on Mesa 26.2 llvmpipe).
+- The program cache's version is 6: ProgramBinaries.bin held programs linked from the old text. The pair lists are by
+  bytecode and stay; a page keeps no program binaries.
+- Pictures, Chrome (ANGLE on Vulkan, Quadro P620), nine views (DM-Deck 5, WAR-Torlan 4, a spectator put there by
+  TELEPORT, texture streaming settled, the game paused): each rule switched off and on again in one paused frame (a
+  diagnosis build's `GLDIAG`). Stride 0 changes no pixel of the scene at any view, UT3GL's and SimpleGL's (WebGL 1,
+  no vertex array objects) alike: their materials do not read the vertex colour. The invariant position changes 0 to
+  238 pixels of 2,073,600, single pixels along edges. The Direct3D 9 reference (the windows-ref build under wine)
+  draws the views as the page does, but for DM-Deck's pillar light strips, which the page draws dark with or without
+  either rule (not chased here). `-glcheck`: no OpenGL error in a draw.
+- Frame times, Chrome (ANGLE on Vulkan), the diagnosis build with each rule switched off and on in one session at each
+  of the nine views (three 8-s stretches each, off on on off off on; this VM's other work moved frame times between
+  runs by 10 to 140 %, so separate builds in separate runs could not show a few percent). The best stretch, which an
+  outside burst can only lengthen: stride 0 -4.0 to +5.5 % (mean +0.4 %), the invariant position -8.4 to +5.5 % (mean
+  -1.3 %); the median stretch -8.3 to +7.0 % and -4.9 to +12.5 %, but for DM-Deck's d-s2 with stride 0 (+39 %, a burst
+  on two stretches). Neither rule costs a frame time this noise can tell from 0. Direct3D 11 (Windows) was not
+  measured here.

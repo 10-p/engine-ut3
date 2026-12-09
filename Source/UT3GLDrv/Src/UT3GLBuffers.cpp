@@ -249,6 +249,11 @@ FOpenGLBufferBase::FOpenGLBufferBase(GLenum InTarget,UINT InSize,UBOOL bInDynami
 	GL.GenBuffers(1,&Buffer);
 	BindBufferToFill(Target,Buffer);
 	GL.BufferData(Target,Size,InitialData,bDynamic ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW);
+	appMemzero(FirstBytes,sizeof(FirstBytes));
+	if( InitialData )
+	{
+		appMemcpy(FirstBytes,InitialData,Min<UINT>(Size,NUM_FIRST_BYTES));
+	}
 }
 
 FOpenGLBufferBase::~FOpenGLBufferBase()
@@ -296,6 +301,10 @@ void FOpenGLBufferBase::Unlock()
 {
 	if( !bLockedReadOnly && LockSize )
 	{
+		if( LockOffset < NUM_FIRST_BYTES )
+		{
+			appMemcpy(FirstBytes + LockOffset,&LockBuffer(0),Min<UINT>(LockSize,NUM_FIRST_BYTES - LockOffset));
+		}
 		BindBufferToFill(Target,Buffer);
 		if( LockOffset == 0 && LockSize == Size )
 		{

@@ -224,6 +224,7 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bES2Session):
 	bRasterizerStateKnown(FALSE),
 	EnabledAttribMask(0),
 	InstancedAttribMask(0),
+	AttribValuesSet(0),
 	PendingInstances(1),
 	ViewportX(0), ViewportY(0), ViewportSizeX(0), ViewportSizeY(0),
 	bScissorEnabled(FALSE),
