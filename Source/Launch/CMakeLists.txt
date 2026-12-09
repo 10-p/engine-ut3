@@ -124,7 +124,7 @@ if(EMSCRIPTEN)
     -sINITIAL_MEMORY=536870912 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=2147483648
     -sOFFSCREENCANVAS_SUPPORT "-sOFFSCREENCANVASES_TO_PTHREAD=#canvas"
     -sFORCE_FILESYSTEM -sWASMFS
-    -sMIN_WEBGL_VERSION=1 -sMAX_WEBGL_VERSION=2 -sGL_ENABLE_GET_PROC_ADDRESS=1)
+    -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sGL_ENABLE_GET_PROC_ADDRESS=1)
   # The shipping build (preset wasm-perf) has the highest optimization and none of the runtime's own checks; the
   # other one (preset wasm) keeps the checks, and is what the page loads for debugging. Both keep function names:
   # a crash's stack and a browser's profile are read by them.

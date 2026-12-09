@@ -7591,3 +7591,13 @@ before the translucency, at GLES3 only: a new pass). Not done.
   shadows' frustum queries go too (every shadow in the frustum is drawn). Actors behind walls count as rendered
   (`LastRenderTime`): corpses stay longer, pawns behind walls get high-detail hit effects, weapon attachments keep
   animating; no game rule reads it.
+
+## The page is WebGL 2 only
+
+- Both renderers already asked for WebGL 2 alone (`majorVersion` 2 in `InitContext`; "The browser gave no WebGL 2
+  context" when there is none), but the link still allowed WebGL 1 (`-sMIN_WEBGL_VERSION=1`, from the time SimpleGL
+  drew in WebGL 1), so Emscripten's loader kept a `getContext("webgl")` branch no call reached. The page link
+  (`Source/Launch`) and UT3GLDrv's options now take `-sMIN_WEBGL_VERSION=2`, as the other engines' pages do.
+- wasm-perf, the same tree before and after: `SDLLaunch.js` 228,754 to 220,717 bytes (-8,037; brotli 43,577 to
+  42,671), `getContext("webgl2")` its only context call; `SDLLaunch.wasm` byte-identical. The front end's ut3 target
+  requires WebGL 2 in a worker (`offscreenWebgl2`), as every target does.
