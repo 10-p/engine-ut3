@@ -251,7 +251,9 @@ translated shader runs there, a card without S3TC gets its DXT textures encoded 
 `-NULLRENDERER` (Epic's `-nullrhi`); a choice made by a switch is kept for the next start
 (`[Engine.Engine] ufrontUserRenderDevice`), except in an `-unattended` run. `-simplelog` logs what each material
 became for the simple renderer and `-simplecensus` what it left to translated shaders
-(`docs/porting/analysis/gles-fallback.md`).
+(`docs/porting/analysis/gles-fallback.md`). `-NOOCCLUSIONQUERIES` asks the GPU no occlusion query for the run (the
+`TOGGLEOCCLUSION` command switches the same while it runs): every primitive in the view is drawn and the occluders'
+depth pass is left out; Safari 27 can hang in a query's end (`docs/porting/LOG.md`, "Safari's endQuery deadlock").
 
 The simple renderer's feature level is `[SimpleGLDrv.SimpleGLDynamicRHI] GLESVersion` in the engine ini, 3 when
 absent, or `-SIMPLEGLES2` / `-SIMPLEGLES3` for one run. GLES3 takes an OpenGL ES 3.0 context and its features:
