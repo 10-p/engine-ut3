@@ -1248,26 +1248,41 @@ void UUTUIDataStore_MenuItems::GetAllResourceDataProviders(UClass* ProviderClass
 	GConfig->GetConfigFilenames( ConfigFileNamesInMemory );
 
 	// Merge the two lists so that proivders decalred in inis in both lists don't get double-added to the menus.
-	TArray<FString> ConfigFileNames;
-	for (INT i = 0; i < ConfigFileNamesFromDisk.Num(); i++)	
-	{
-		ConfigFileNames.AddUniqueItem(ConfigFileNamesFromDisk(i));
-	}
+	// (as retail 2.1 does, an ini in memory is read by its own path: a total conversion's main inis lie in its folder)
+	TArray<FString> IniFileNamesInMemory;
 	for (INT i = 0; i < ConfigFileNamesInMemory.Num(); i++)	
 	{
 		// There may be loc files in memory -- we don't want these.
 		if ( ConfigFileNamesInMemory(i).GetExtension() == TEXT("ini") )
 		{
-			ConfigFileNames.AddUniqueItem(ConfigFileNamesInMemory(i).GetCleanFilename());
+			IniFileNamesInMemory.AddUniqueItem(ConfigFileNamesInMemory(i));
 		}
+	}
+	TArray<FString> ConfigFileNames;
+	for (INT i = 0; i < ConfigFileNamesFromDisk.Num(); i++)	
+	{
+		FString FullConfigPath = appGameConfigDir() + ConfigFileNamesFromDisk(i);
+		for (INT j = 0; j < IniFileNamesInMemory.Num(); j++)
+		{
+			if (appStricmp(*FFilename(IniFileNamesInMemory(j)).GetCleanFilename(), *ConfigFileNamesFromDisk(i)) == 0)
+			{
+				FullConfigPath = IniFileNamesInMemory(j);
+				break;
+			}
+		}
+		ConfigFileNames.AddUniqueItem(FullConfigPath);
+	}
+	for (INT i = 0; i < IniFileNamesInMemory.Num(); i++)
+	{
+		ConfigFileNames.AddUniqueItem(IniFileNamesInMemory(i));
 	}
 
 	for (INT i = 0; i < ConfigFileNames.Num(); i++)
 	{
 		// ignore default .inis
-		if (appStricmp(*ConfigFileNames(i).Left(7), TEXT("Default")) != 0)
+		if (appStricmp(*FFilename(ConfigFileNames(i)).GetCleanFilename().Left(7), TEXT("Default")) != 0)
 		{
-			FString FullConfigPath = appGameConfigDir() + ConfigFileNames(i);
+			FString FullConfigPath = ConfigFileNames(i);
 			TArray<FString> GameTypeResourceSectionNames;
 			if (GConfig->GetPerObjectConfigSections(*FullConfigPath, *ProviderClass->GetName(), GameTypeResourceSectionNames) )
 			{

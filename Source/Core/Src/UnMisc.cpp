@@ -4169,10 +4169,7 @@ static void appUseModInis()
 				bMain = TRUE;
 				if( MainInis[Row].Generated && !bReplaced[Row] )
 				{
-					// The game's own ini of that name is made first where missing, as a retail player has it from
-					// playing the game: the menus' lists read it beside the conversion's (UTUI_DataStores.cpp).
-					UINT YesNoToAll = ART_No;
-					appCheckIniForOutdatedness( MainInis[Row].Generated, MainInis[Row].Default, YesNoToAll );
+					// once per pair: the conversion's folder may hold both its Default and its generated ini
 					bReplaced[Row] = TRUE;
 					debugf( NAME_Init, TEXT("Mod: %s in place of %s"), *(ModDir + GeneratedName), MainInis[Row].Generated );
 					appStrncpy( MainInis[Row].Generated, *(ModDir + GeneratedName), 1024 );

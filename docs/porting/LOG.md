@@ -7265,7 +7265,7 @@ call it):
 | Retail | This tree |
 |---|---|
 | The folder: `MOD=`'s value, with a `\` at its end; one that starts with `..` or names a drive is taken as it is, any other lies under `..\UTGame\` | `appModDir()` (`UnMisc.cpp`); a leading separator counts as absolute too |
-| `appInit`, once `GConfig` is made: the folder's `Config\*.ini` (else its `*.ini`); one named `Default<X>.ini` or `UT<X>.ini` for Editor, EditorUserSettings, Engine, Game, Input, UI, MapLists or Vote replaces both of the game's names of that pair (`----> Replacing %s with %s`), so the outdatedness check generates and keeps the ini in the conversion's folder; any other is registered under `..\UTGame\Config\<name>` and read from the conversion's file | the same; MapLists and Vote are matched and left alone, since this tree reads them by the game's names only (retail too: no class reads its own globals for them). The game's own ini of each pair replaced is generated first where it is missing: the menus' lists read the game's `UTGame.ini` beside the conversion's and assert one official mutator, which a retail player has from playing the game, and a new profile's first run of a conversion stopped there |
+| `appInit`, once `GConfig` is made: the folder's `Config\*.ini` (else its `*.ini`); one named `Default<X>.ini` or `UT<X>.ini` for Editor, EditorUserSettings, Engine, Game, Input, UI, MapLists or Vote replaces both of the game's names of that pair (`----> Replacing %s with %s`), so the outdatedness check generates and keeps the ini in the conversion's folder; any other is registered under `..\UTGame\Config\<name>` and read from the conversion's file | the same; MapLists and Vote are matched and left alone, since this tree reads them by the game's names only (retail too: no class reads its own globals for them) |
 | `FConfigFile` carries two more flags: such an ini is written back to the conversion's folder or its `Config` | `ModRoot`, `ModConfig` (`FConfigCacheIni.cpp`) |
 | `FMapPackageFileCache::CachePaths`: the folder's `Published` (`Unpublished` for the editor, the cooker and `-useunpublished`), searched whole for packages | the same |
 | `appInit`: `<folder>\Localization` appended to `LocalizationPaths` | the same |
@@ -7274,11 +7274,25 @@ call it):
 | A movie and its subtitle timings: the folder's `Movies\` first | `LibavLocateMovie`, `LoadSubtitles` |
 | The splash: the folder's root, then its `Splash\` | `appGetSplashPath` |
 | `UTProfileSettings::ResetKeysToDefault`: `<folder>Default<Name>.ini` (at the folder's root, not in `Config`) when there is one | the same |
-| `-solomod`: `UTUIDataStore_MenuItems` lists only the inis in memory, not `UTGame\Config\*.ini` from disk | the same |
+| `UTUIDataStore_MenuItems` (the menus' game modes, maps and mutators; the merge in the function at `0x0068bc80`): an ini in memory is read by its own path, one from disk as `UTGame\Config\<name>` unless one in memory has that name; `-solomod` takes only those in memory | the same, those from disk listed first as in Epic's source (retail lists those in memory first) |
 | The cooker, UnrealEd's mod publishing and the script compiler's mod paths | not ported (no build cooks mods) |
 
 `-nomovieintro`, which Renegade X's launcher gives when it joins a server, holds `nomovie` and so turns every
 full-screen movie off in retail as here (`appStrfind`).
+
+Epic's source reads every ini in memory as `UTGame\Config\<its name>`, so a conversion's main `UTGame.ini`, which
+lies in its folder, was read as the game's: Instant Action listed UT3's game types and started UT3's games, and where
+the game's own `UTGame.ini` had not been made yet (a new profile) the list held no official mutator and failed its
+check. With retail's merge
+Renegade X's Instant Action lists `RenXGame.Renegade` and The Haunted's its own four types, each beside Jailbreak (a
+mod in the game's `Published\CookedPC`, installed for a conversion as for the game).
+
+Renegade X's front end level opens its own main menu (`RenX_UI.Scenes.RenX_Menu`) and not its title screen, the scene
+whose script (`UTUIFrontEnd_TitleScreen.Initialized`) switches the menus to `UI_Skin_Derived.UTDerivedSkin`; the skin
+stays the one `DefaultUI.ini` names, `UI_InGameHud.UTHUDSkin`, built on the engine's default skin, and the game's
+scenes its menu opens (Instant Action, Settings) draw the default texture where their styles are missing. The
+Haunted's front end opens its title screen and its menus draw as the game's. Not seen in retail's exe here (it reads
+LZO packages only).
 
 Both conversions run in the page (headless Chromium on the GPU, a new profile): The Haunted's menu over `THFrontEnd`
 and `TH-Canyon` with `HauntedGame.TH_Game_Coop`, Renegade X's menu over `RenXFrontend` and `Renegade-Horologe` with
