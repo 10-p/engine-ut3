@@ -7615,3 +7615,32 @@ before the translucency, at GLES3 only: a new pass). Not done.
 - wasm-perf, the same tree before and after: `SDLLaunch.js` 228,754 to 220,717 bytes (-8,037; brotli 43,577 to
   42,671), `getContext("webgl2")` its only context call; `SDLLaunch.wasm` byte-identical. The front end's ut3 target
   requires WebGL 2 in a worker (`offscreenWebgl2`), as every target does.
+
+## foxMod's split screen and the pads' ports
+
+- foxMod v0.9 makes the split screen: its profile's "Splitscreen Players" (Settings → Player, 0 to 3, stored in
+  `MouseSensitivityMenus`) is read by `foxPlayerController.LoadSettingsFromProfile`, whose `UpdateNumSplitscreenPlayers`
+  creates or removes local players with controller ids 1 to 3; only a host, and only in a match with
+  `UTMutator_foxSplitScreen`. There is no Start to join (`GBA_AddSplit`'s `AddNextSplitScreenPlayer` has no function
+  behind it; foxMod's `AddSSPlayer` console command makes a player that the profile's count removes at once). Its
+  settings text: "Splitscreen requires an XBox 360 Controller set to Player 2, 3 or 4".
+- A pad's port is its controller id, and port 0 is player one's with the keyboard and mouse, so without the new key a
+  player at the keyboard and one at a pad cannot be two players. A pad on port 1 does nothing in the front end: its
+  scenes are `INPUTMODE_Locked`, and `UUIScene::PreprocessInput` takes a controller id with no player only in
+  `INPUTMODE_Free`. `PadsStartAtPlayerTwo` puts real pads on ports 1-3 and sends the input of a pad whose port has no
+  player as player one's while a menu is up (`SDL2MenusUp`); player one's controller id never changes.
+- No lost-controller page on PC: `PlayerController.OnControllerChanged` and UTPlayerController's toast act only in a
+  console build, and `OnlineSubsystemPC.IsControllerConnected` answers for controller 0 alone.
+- Fields of view (foxMod's `UpdateSplitscreenTweaks`: `FindAspectRatio` is the view's own shape with "Splitscreen
+  Viewport FOV" on, then the Hor+ of the profile's Desired FOV, 75, from 4:3; `EFOV` saves it as `OnFootDefaultFOV`):
+  every view keeps a 59.84 degree vertical angle.
+
+  | Window | 2 players | 3 players (top, bottom two) | 4 players |
+  |---|---|---|---|
+  | 1280x720 | 127.91, 127.91 | 127.91, 91.31, 91.31 | 91.31 each |
+  | 1024x768 | 113.82, 113.82 | 113.82, 75.00, 75.00 | 75.00 each |
+  | 1680x720 | 139.15, 139.15 | 139.15, 106.65, 106.65 | 106.65 each |
+
+  foxMod works them out only when it reads the profile (a match's start, Settings closed, a player added or
+  removed): a canvas resized during a match keeps the old angles until then (4 players at 16:9 resized to 4:3: 91.31
+  in a 4:3 view, a 75 degree vertical angle, until Settings is closed).

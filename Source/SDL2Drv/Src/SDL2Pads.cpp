@@ -9,6 +9,11 @@
 
 	[SDL2Drv.SDL2Client] UseJoystick (True) switches the pads off, as on the sibling engines.
 
+	PadsStartAtPlayerTwo (False) keeps real pads off port 0, as on the sibling engines: the first pad is player
+	two's (a split screen's second view) and the keyboard and mouse stay player one's. A pad whose port has no
+	local player drives the menus as player one's input while a menu is up (the front end has player one alone),
+	and nothing in play; player one's controller id never changes.
+
 	Rumble: the game's force feedback waveforms reach a pad's two motors through SDL (in a page through the
 	browser's own haptics, which SDL does not have there), as on the sibling engines. [SDL2Drv.SDL2Client]
 	PadRumble (True) switches it off, PadRumbleScale (1.0) scales it.
@@ -37,6 +42,9 @@ struct FSDL2Pad
 	DOUBLE				RumbleSentTime, WebHoldUntil;
 	INT					WebIndex;
 	UBOOL				bWebHaptics;
+	/** the controller id the sticks last went out with, and each held button's press (PadControllerId) */
+	INT					AxisId;
+	INT					PressedAs[SDL2_PAD_BUTTONS];
 };
 
 static FSDL2Pad	GPads[SDL2_MAX_PADS];
@@ -44,6 +52,27 @@ static UBOOL	GPadsInitialized = FALSE;
 static UBOOL	GPadsOn = FALSE;
 static UBOOL	GPadRumble = TRUE;
 static FLOAT	GPadRumbleScale = 1.f;
+static UBOOL	GPadsStartAtTwo = FALSE;
+
+/**
+ * The controller id a port's input goes out with: the port. With PadsStartAtPlayerTwo a pad whose port has no local
+ * player is player one's while a menu is up.
+ */
+static INT PadControllerId( INT PadIndex )
+{
+	if( !GPadsStartAtTwo || PadIndex == 0 || !GEngine )
+	{
+		return PadIndex;
+	}
+	for( INT PlayerIndex=0; PlayerIndex<GEngine->GamePlayers.Num(); PlayerIndex++ )
+	{
+		if( GEngine->GamePlayers(PlayerIndex) && GEngine->GamePlayers(PlayerIndex)->ControllerId == PadIndex )
+		{
+			return PadIndex;
+		}
+	}
+	return SDL2MenusUp( NULL ) ? 0 : PadIndex;
+}
 
 /** The key of each button, in the order of the Windows client's JoyNames. */
 static FName PadKey( INT ButtonIndex )
@@ -168,11 +197,16 @@ void USDL2Client::InitPads()
 	GConfig->GetBool( TEXT("SDL2Drv.SDL2Client"), TEXT("UseJoystick"), GPadsOn, GEngineIni );
 	GConfig->GetBool( TEXT("SDL2Drv.SDL2Client"), TEXT("PadRumble"), GPadRumble, GEngineIni );
 	GConfig->GetFloat( TEXT("SDL2Drv.SDL2Client"), TEXT("PadRumbleScale"), GPadRumbleScale, GEngineIni );
+	GConfig->GetBool( TEXT("SDL2Drv.SDL2Client"), TEXT("PadsStartAtPlayerTwo"), GPadsStartAtTwo, GEngineIni );
 	// (pads already there arrive as SDL_CONTROLLERDEVICEADDED with the first events)
 	debugf( NAME_Init, TEXT("SDL2 pads: GameController API up, %i joystick(s) present, trigger threshold %i/255"), SDL_NumJoysticks(), GTriggerThreshold );
 	if( !GPadsOn )
 	{
 		debugf( NAME_Init, TEXT("SDL2 pads: off (UseJoystick=False)") );
+	}
+	else if( GPadsStartAtTwo )
+	{
+		debugf( NAME_Init, TEXT("SDL2 pads: pads start at port 1 (PadsStartAtPlayerTwo=True)") );
 	}
 }
 
@@ -207,10 +241,10 @@ INT USDL2Client::PadPort( INT InstanceID ) const
 }
 
 /**
- * A pad was connected: it takes the first free port, as the console's four. Android's on-screen pad is player
- * one's while no real pad is: with a real pad on port 0 it takes no port (its overlay hides), and a real pad that
- * comes takes port 0 from it, which it gets back when that pad goes (engine-uc2 keeps it off port 1 likewise: Start
- * there would be a second player's).
+ * A pad was connected: it takes the first free port, as the console's four, from port 1 with PadsStartAtPlayerTwo.
+ * Android's on-screen pad is player one's while no real pad is: with a real pad on port 0 it takes no port (its
+ * overlay hides), and a real pad that comes takes port 0 from it, which it gets back when that pad goes (engine-uc2
+ * keeps it off port 1 likewise: Start there would be a second player's).
  */
 void USDL2Client::PadAdded( INT DeviceIndex )
 {
@@ -242,19 +276,21 @@ void USDL2Client::PadAdded( INT DeviceIndex )
 		}
 	}
 #endif
+	const UBOOL bTouchPad = IsTouchPad( InstanceID );
 	const UBOOL bPort0IsTouchPad = GPads[0].Controller && IsTouchPad( GPads[0].InstanceID );
-	if( IsTouchPad( InstanceID ) && GPads[0].Controller )
+	const INT FirstPort = (GPadsStartAtTwo && !bTouchPad) ? 1 : 0;
+	if( bTouchPad && GPads[0].Controller )
 	{
 		debugf( NAME_Log, TEXT("SDL2 pads: the on-screen pad takes no port: port 0 is %s"), UTF8_TO_TCHAR(SDL_GameControllerName(GPads[0].Controller)) );
 		return;
 	}
-	if( !IsTouchPad( InstanceID ) && bPort0IsTouchPad )
+	if( !bTouchPad && bPort0IsTouchPad && FirstPort == 0 )
 	{
 		debugf( NAME_Log, TEXT("SDL2 pads: the on-screen pad gives port 0 to %s"), UTF8_TO_TCHAR(SDL_GameControllerNameForIndex(DeviceIndex)) );
 		PadRemoved( GPads[0].InstanceID );
 	}
 	INT FreePort = INDEX_NONE;
-	for( INT PadIndex=SDL2_MAX_PADS-1; PadIndex>=0; PadIndex-- )
+	for( INT PadIndex=SDL2_MAX_PADS-1; PadIndex>=FirstPort; PadIndex-- )
 	{
 		if( GPads[PadIndex].Controller && GPads[PadIndex].InstanceID == InstanceID )
 		{
@@ -280,6 +316,7 @@ void USDL2Client::PadAdded( INT DeviceIndex )
 	appMemzero( &Pad, sizeof(Pad) );
 	Pad.Controller = Controller;
 	Pad.InstanceID = InstanceID;
+	Pad.AxisId = FreePort;
 	const char* Name = SDL_GameControllerName( Controller );
 	debugf( NAME_Log, TEXT("SDL2 pads: port %i connected: %s"), FreePort, UTF8_TO_TCHAR(Name ? Name : "a pad without a name") );
 #if PLATFORM_WEB
@@ -329,7 +366,7 @@ void USDL2Client::PadRemoved( INT InstanceID )
 				{
 					if( Pad.States[ButtonIndex] )
 					{
-						ViewportClient->InputKey( Viewports(ViewportIndex), PadIndex, PadKey(ButtonIndex), IE_Released, 1.f, TRUE );
+						ViewportClient->InputKey( Viewports(ViewportIndex), Pad.PressedAs[ButtonIndex], PadKey(ButtonIndex), IE_Released, 1.f, TRUE );
 					}
 				}
 			}
@@ -384,18 +421,32 @@ void USDL2Client::ReadPads( FSDL2Viewport* Viewport, FLOAT DeltaTime )
 		}
 #endif
 
-		// Sticks: XInput's y axes point up and SDL's down, and the Windows client turns the right stick's y over.
-		ViewportClient->InputAxis( Viewport, PadIndex, KEY_XboxTypeS_LeftX,  SDL_GameControllerGetAxis( Pad.Controller, SDL_CONTROLLER_AXIS_LEFTX ) / 32768.f, DeltaTime, TRUE );
-		ViewportClient->InputAxis( Viewport, PadIndex, KEY_XboxTypeS_LeftY, -SDL_GameControllerGetAxis( Pad.Controller, SDL_CONTROLLER_AXIS_LEFTY ) / 32768.f, DeltaTime, TRUE );
-		ViewportClient->InputAxis( Viewport, PadIndex, KEY_XboxTypeS_RightX, SDL_GameControllerGetAxis( Pad.Controller, SDL_CONTROLLER_AXIS_RIGHTX ) / 32768.f, DeltaTime, TRUE );
-		ViewportClient->InputAxis( Viewport, PadIndex, KEY_XboxTypeS_RightY, SDL_GameControllerGetAxis( Pad.Controller, SDL_CONTROLLER_AXIS_RIGHTY ) / 32768.f, DeltaTime, TRUE );
+		// Sticks: XInput's y axes point up and SDL's down, and the Windows client turns the right stick's y over. A
+		// press repeats and is let go under the id it went out with; a new id leaves the old one's sticks at rest.
+		const INT ControllerId = PadControllerId( PadIndex );
+		if( ControllerId != Pad.AxisId )
+		{
+			ViewportClient->InputAxis( Viewport, Pad.AxisId, KEY_XboxTypeS_LeftX, 0.f, DeltaTime, TRUE );
+			ViewportClient->InputAxis( Viewport, Pad.AxisId, KEY_XboxTypeS_LeftY, 0.f, DeltaTime, TRUE );
+			ViewportClient->InputAxis( Viewport, Pad.AxisId, KEY_XboxTypeS_RightX, 0.f, DeltaTime, TRUE );
+			ViewportClient->InputAxis( Viewport, Pad.AxisId, KEY_XboxTypeS_RightY, 0.f, DeltaTime, TRUE );
+			Pad.AxisId = ControllerId;
+		}
+		ViewportClient->InputAxis( Viewport, ControllerId, KEY_XboxTypeS_LeftX,  SDL_GameControllerGetAxis( Pad.Controller, SDL_CONTROLLER_AXIS_LEFTX ) / 32768.f, DeltaTime, TRUE );
+		ViewportClient->InputAxis( Viewport, ControllerId, KEY_XboxTypeS_LeftY, -SDL_GameControllerGetAxis( Pad.Controller, SDL_CONTROLLER_AXIS_LEFTY ) / 32768.f, DeltaTime, TRUE );
+		ViewportClient->InputAxis( Viewport, ControllerId, KEY_XboxTypeS_RightX, SDL_GameControllerGetAxis( Pad.Controller, SDL_CONTROLLER_AXIS_RIGHTX ) / 32768.f, DeltaTime, TRUE );
+		ViewportClient->InputAxis( Viewport, ControllerId, KEY_XboxTypeS_RightY, SDL_GameControllerGetAxis( Pad.Controller, SDL_CONTROLLER_AXIS_RIGHTY ) / 32768.f, DeltaTime, TRUE );
 
 		// Buttons, with their repeats.
 		for( INT ButtonIndex=0; ButtonIndex<SDL2_PAD_BUTTONS; ButtonIndex++ )
 		{
 			if( CurrentStates[ButtonIndex] != Pad.States[ButtonIndex] )
 			{
-				ViewportClient->InputKey( Viewport, PadIndex, PadKey(ButtonIndex), CurrentStates[ButtonIndex] ? IE_Pressed : IE_Released, 1.f, TRUE );
+				if( CurrentStates[ButtonIndex] )
+				{
+					Pad.PressedAs[ButtonIndex] = ControllerId;
+				}
+				ViewportClient->InputKey( Viewport, Pad.PressedAs[ButtonIndex], PadKey(ButtonIndex), CurrentStates[ButtonIndex] ? IE_Pressed : IE_Released, 1.f, TRUE );
 				if( CurrentStates[ButtonIndex] )
 				{
 					Pad.NextRepeatTime[ButtonIndex] = CurrentTime + InitialButtonRepeatDelay;
@@ -403,7 +454,7 @@ void USDL2Client::ReadPads( FSDL2Viewport* Viewport, FLOAT DeltaTime )
 			}
 			else if( CurrentStates[ButtonIndex] && Pad.NextRepeatTime[ButtonIndex] <= CurrentTime )
 			{
-				ViewportClient->InputKey( Viewport, PadIndex, PadKey(ButtonIndex), IE_Repeat, 1.f, TRUE );
+				ViewportClient->InputKey( Viewport, Pad.PressedAs[ButtonIndex], PadKey(ButtonIndex), IE_Repeat, 1.f, TRUE );
 				Pad.NextRepeatTime[ButtonIndex] = CurrentTime + ButtonRepeatDelay;
 			}
 		}
