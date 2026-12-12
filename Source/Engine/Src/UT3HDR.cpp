@@ -497,9 +497,10 @@ void HDRDrawPatternOverlay( FCanvas* Canvas, INT SizeX, INT SizeY )
 		FString::Printf( TEXT("%g nits"), Max( GHDR.MaxBrightness, GHDR.PaperWhite ) ), 1.0f, Dim );
 	DrawPatternText( Canvas, Font, SizeY, Layout.TextX, Layout.LineY[HDRPL_Box], Layout.TextW, Height,
 		TEXT("Raise Max Brightness until the inner box just disappears."), 0.0f, Text );
+	// (a page shows its 1.0, paper white, at the browser's SDR white: the picture's nits are true with Paper White at it)
 	DrawPatternText( Canvas, Font, SizeY, Layout.TextX, Layout.LineY[HDRPL_Whites], Layout.TextW, Height,
 		GHDRDesktopWhite > 0.0f ? FString( TEXT("Set Paper White so the two whites match, or to taste.") )
-		: bPage ? FString( TEXT("Paper White: your system's SDR white, in nits.") )
+		: bPage ? FString( TEXT("Paper White: the SDR white level in chrome://gpu.") )
 		: FString( TEXT("Paper White: to taste.") ), 0.0f, Text );
 	DrawPatternText( Canvas, Font, SizeY, Layout.TextX, Layout.LineY[HDRPL_Values], Layout.TextW, Height,
 		FString::Printf( TEXT("Max Brightness %g nits    Paper White %g nits"), GHDR.MaxBrightness, GHDR.PaperWhite ), 0.0f, Text );
