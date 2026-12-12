@@ -45,7 +45,7 @@ keys and the mouse, and the pattern follows them as they move. The canvas draws 
 | A bar | paper white to `MaxBrightness`, left to right, in even steps of PQ's signal; a display whose peak is lower shows its end flat | Lower Max Brightness until the bar brightens all the way to its end. |
 | Two boxes | the strongest signal (10000 nits), which a display shows at its own peak, and in it a box at `MaxBrightness`, lost in the outer one when the setting is at the display's peak or above | Raise Max Brightness until the inner box just disappears. |
 | Two patches, where the platform gives the desktop's white (Linux: the compositor's reference white of its HDR output) | paper white beside the desktop's white | Set Paper White so the two whites match, or to taste. |
-| | on a page, the game's white is the page's white (the encode pass puts paper white at 1.0), so Paper White sets nothing but the headroom | Paper White: your system's SDR white, in nits. |
+| | on a page, the game's white is the page's white (the encode pass puts paper white at 1.0), so Paper White sets nothing but the headroom; the picture's nits are true with Paper White at the browser's SDR white, which `chrome://gpu` gives as "SDR white level in nits" | Paper White: the SDR white level in chrome://gpu. |
 | | elsewhere (Windows, Android: no desktop white is asked for) | Paper White: to taste. |
 
 A line with both values and `Esc / Enter: close` end it. The menu's entry shows the pattern while it is ticked and on
@@ -126,9 +126,12 @@ through SDL (`SDL_Vulkan_LoadLibrary`); nothing of Vulkan is linked, and the hea
 `(dynamic-range: high)` matches (`-HDRFORCE` skips the display's answer), makes its context with an alpha channel
 (a browser gives a floating point drawing buffer to no other), and sets the drawing buffer when the context is made
 and again when a resize took it away. A page cannot learn the display's nits: 1.0 is the browser's SDR white, and
-`MaxBrightness / PaperWhite` is the headroom used. Presenting through a WebGPU canvas, which Chrome ships with HDR,
-is not possible from WebGL: `copyExternalImageToTexture` refuses a floating point WebGL canvas (measured in
-Chromium 148 and 156).
+`MaxBrightness / PaperWhite` is the headroom used. Every level the test pattern draws is shown at its nits times the
+browser's SDR white over Paper White, and the browser shows nothing above its HDR relative maximum luminance (both in
+`chrome://gpu`): with Paper White below that white, Max Brightness's lowest setting can already be past the display's
+peak, and then no setting changes what the pattern shows. Presenting through a WebGPU canvas, which Chrome ships
+with HDR, is not possible from WebGL: `copyExternalImageToTexture` refuses a floating point WebGL canvas (measured
+in Chromium 148 and 156).
 
 ## Checks
 
