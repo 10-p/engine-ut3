@@ -113,7 +113,8 @@ second.
 the best: `-CompatScale=N` picks another), motion blur off, with one sample per pixel: the front end's Antialiasing switch is off by default and sets
 `[SystemSettings] MaxMultisamples` through `-ini:`, which holds on a first start too (the level's values are
 written, then the command line's are put back). The player's name is `UTGame.ini [DefaultPlayer] Name`, and the game
-keeps it ("Running"). Game pads are on (`[SDL2Drv.SDL2Client] UseJoystick`), headphone audio is off
+keeps it ("Running"). Game pads are on (`[SDL2Drv.SDL2Client] UseJoystick`), the first one player one's with the
+keyboard and mouse (`PadsStartAtPlayerTwo` gives the pads players two to four), headphone audio is off
 (`[ALAudio.ALAudioDevice] UseHRTF`). A run with
 SimpleGL takes the world detail of the lowest level and one sample per pixel whatever its level; its settings are
 saved as they were asked.

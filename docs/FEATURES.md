@@ -82,6 +82,17 @@ AUTOFOV 2                   Adaptive, the default (1 is Hor+ on narrow windows t
 `AUTOFOV` is for the session; `-ini:Engine:[ufront.AutoFOV]:AutoFOV=0` sets it for a run. With `-UFRONTLOG` the log
 has `[AutoFOV] viewport=...` and `[AutoFOV] weapon ...` lines with the angles drawn.
 
+## Split screen and pads (`Source/SDL2Drv/Src/SDL2Pads.cpp`)
+
+foxMod's split screen: a match with its "Splitscreen / Controller / FOV" mutator, then Settings → Player →
+"Splitscreen Players" (1 to 3). Player N is pad port N − 1; port 0 is player one's with the keyboard and mouse.
+
+```
+-ini:Engine:[SDL2Drv.SDL2Client]:PadsStartAtPlayerTwo=True    pads take ports 1-3: the keyboard and mouse alone are player one
+```
+
+With it, a pad whose port has no player drives the menus as player one's input.
+
 ## HDR output (`docs/porting/analysis/hdr.md`)
 
 Off by default. It needs an HDR display with HDR switched on; in a browser also Chrome with "Experimental Web
