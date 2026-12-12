@@ -35,6 +35,9 @@
 // Package.Class, whose views AutoFOV leaves as they are, and their subclasses' (a mod whose controller does its own
 // Hor+). The names are matched against the loaded classes, so the engine knows nothing of the mod; a name with no
 // loaded class is said once in the log and counts once its class is loaded.
+// OwnFovRefresh (empty by default): the function, with no parameters, that such a controller works its field of
+// view out with; the engine calls it on each of them a tick after the window changes size (a mod whose Hor+ is
+// worked out only when it reads its settings).
 //
 enum EAutoFovMode
 {
@@ -56,6 +59,9 @@ FLOAT ufrontEffectiveFov( FLOAT BaseFov, FLOAT SizeX, FLOAT SizeY, UBOOL bLog = 
  * the field of view a first-person weapon asks for and the one it is drawn at. Any thread.
  */
 void ufrontLogWeaponFov( INT SizeX, INT SizeY, FLOAT BaseFov, FLOAT DrawFov );
+
+/** Every tick: OwnFovRefresh on the OwnFovControllers players once the window has a new size. */
+void ufrontAutoFovViewportTick( class UGameViewportClient* Client );
 
 /** [ufront.AutoFOV] SplitClampToFullScreen. */
 UBOOL ufrontAutoFovSplitClamp();

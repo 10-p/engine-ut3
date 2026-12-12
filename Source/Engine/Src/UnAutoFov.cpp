@@ -28,6 +28,13 @@ struct FAutoFovOwnFovClass
 };
 static TArray<FAutoFovOwnFovClass> GAutoFovOwnFov;
 
+// OwnFovRefresh: the function of such a controller that works its field of view out again, called when the window
+// changes size (NAME_None: none). The window's size seen at the last tick, and the one the controllers last had.
+static FName		GAutoFovRefresh		= NAME_None;
+static FIntPoint	GAutoFovSizeSeen( -1, -1 );
+static FIntPoint	GAutoFovSizeDone( -1, -1 );
+static DWORD		GAutoFovSizeFrame	= 0;
+
 // The last controller class looked up and the entry it falls under (INDEX_NONE: none); its names guard against
 // another class allocated where a collected one was.
 static UClass*	GAutoFovSeenClass	= NULL;
@@ -83,19 +90,23 @@ static void ufrontParseAutoFov()
 	GAutoFovParsed = TRUE;
 	INT   Mode = GAutoFovMode;
 	FLOAT Ref  = GAutoFovRef;
-	FString OwnFov;
+	FString OwnFov, Refresh;
 	if( GConfig )
 	{
 		GConfig->GetInt   ( TEXT("ufront.AutoFOV"), TEXT("AutoFOV"),                Mode, GEngineIni );
 		GConfig->GetFloat ( TEXT("ufront.AutoFOV"), TEXT("ReferenceAspect"),        Ref,  GEngineIni );
 		GConfig->GetBool  ( TEXT("ufront.AutoFOV"), TEXT("SplitClampToFullScreen"), GAutoFovSplitClamp, GEngineIni );
 		GConfig->GetString( TEXT("ufront.AutoFOV"), TEXT("OwnFovControllers"),      OwnFov, GEngineIni );
+		GConfig->GetString( TEXT("ufront.AutoFOV"), TEXT("OwnFovRefresh"),          Refresh, GEngineIni );
 	}
+	Refresh.Trim();
+	Refresh.TrimTrailing();
+	GAutoFovRefresh = Refresh.Len() ? FName( *Refresh ) : NAME_None;
 	GAutoFovMode = Clamp( Mode, (INT)AUTOFOV_Off, (INT)AUTOFOV_Adaptive );
 	GAutoFovRef  = (Ref > 0.01f) ? Ref : (4.0f / 3.0f);
 	GAutoFovLog  = ParseParam( appCmdLine(), TEXT("UFRONTLOG") );
 	ufrontParseOwnFov( OwnFov );
-	debugf( NAME_Init, TEXT("[AutoFOV] mode=%i (%s) referenceAspect=%f splitClampToFullScreen=%i ownFovControllers=%s"), GAutoFovMode, AutoFovModeName(GAutoFovMode), GAutoFovRef, GAutoFovSplitClamp, *AutoFovOwnFovList() );
+	debugf( NAME_Init, TEXT("[AutoFOV] mode=%i (%s) referenceAspect=%f splitClampToFullScreen=%i ownFovControllers=%s ownFovRefresh=%s"), GAutoFovMode, AutoFovModeName(GAutoFovMode), GAutoFovRef, GAutoFovSplitClamp, *AutoFovOwnFovList(), GAutoFovRefresh != NAME_None ? *GAutoFovRefresh.ToString() : TEXT("(none)") );
 }
 
 /** The loaded class an OwnFovControllers entry names, or NULL; looked up without adding to the name table. */
@@ -234,6 +245,57 @@ void ufrontLogWeaponFov( INT SizeX, INT SizeY, FLOAT BaseFov, FLOAT DrawFov )
 		LastBase = BaseFov;
 		LastDraw = DrawFov;
 		debugf( TEXT("[AutoFOV] weapon viewport=%ix%i base=%f drawFov=%f"), SizeX, SizeY, BaseFov, DrawFov );
+	}
+}
+
+void ufrontAutoFovViewportTick( UGameViewportClient* Client )
+{
+	if( !GAutoFovParsed )
+	{
+		ufrontParseAutoFov();
+	}
+	if( GAutoFovRefresh == NAME_None || !Client || !Client->Viewport || !GEngine )
+	{
+		return;
+	}
+	// A new size counts from the next tick: a frame has been drawn at it by then, so the controller's script reads
+	// it from its canvas. The first size is the one the controllers work out for themselves.
+	const FIntPoint Size( Client->Viewport->GetSizeX(), Client->Viewport->GetSizeY() );
+	if( Size != GAutoFovSizeSeen )
+	{
+		GAutoFovSizeSeen = Size;
+		GAutoFovSizeFrame = (DWORD)GFrameCounter;
+		return;
+	}
+	if( Size == GAutoFovSizeDone )
+	{
+		return;
+	}
+	const UBOOL bFirst = GAutoFovSizeDone.X < 0;
+	GAutoFovSizeDone = Size;
+	if( bFirst )
+	{
+		return;
+	}
+	INT Called = 0;
+	for( INT PlayerIndex = 0; PlayerIndex < GEngine->GamePlayers.Num(); PlayerIndex++ )
+	{
+		ULocalPlayer* Player = GEngine->GamePlayers(PlayerIndex);
+		APlayerController* Controller = Player ? Player->Actor : NULL;
+		if( !Controller || Controller->IsPendingKill() || AutoFovOwnFovIndex( Controller->GetClass() ) == INDEX_NONE )
+		{
+			continue;
+		}
+		UFunction* Function = Controller->FindFunction( GAutoFovRefresh );
+		if( Function && Function->ParmsSize == 0 )
+		{
+			Controller->ProcessEvent( Function, NULL );
+			Called++;
+		}
+	}
+	if( GAutoFovLog && Called )
+	{
+		debugf( TEXT("[AutoFOV] window %ix%i from frame %u: %s on %i player controller(s) at frame %u"), Size.X, Size.Y, GAutoFovSizeFrame, *GAutoFovRefresh.ToString(), Called, (DWORD)GFrameCounter );
 	}
 }
 
