@@ -204,11 +204,19 @@ void FOpenGLDynamicRHI::OnShaderDeleted(FOpenGLShaderBase* Shader)
 				GL.UseProgram(0);
 				CurrentProgram = 0;
 			}
-			GL.DeleteProgram(It.Value()->Program);
+			// (deleted a few a frame: a level change deletes the last level's thousand programs at once)
+			FDeadProgram Dead;
+			Dead.Program = It.Value()->Program;
+			Dead.VertexObject = 0;
+			if( Dead.Program )
+			{
+				DeadPrograms.AddItem(Dead);
+			}
 			if( It.Value()->PendingProgram )
 			{
-				GL.DeleteProgram(It.Value()->PendingProgram);
-				GL.DeleteShader(It.Value()->PendingVertexObject);
+				Dead.Program = It.Value()->PendingProgram;
+				Dead.VertexObject = It.Value()->PendingVertexObject;
+				DeadPrograms.AddItem(Dead);
 				WantedPrograms.RemoveItem(It.Value());
 			}
 			delete It.Value();
@@ -363,8 +371,8 @@ void FOpenGLDynamicRHI::SaveProgramCache(UBOOL bEvenIfRecent)
 	if( bEvenIfRecent )
 	{
 		// the end of the run: what linking cost
-		debugf(TEXT("OpenGL programs of this run: %i compiled in %.0f ms, %i from the cache in %.0f ms; %i of them linked ahead of use; the longest stall for one at its first draw was %.1f ms."),
-			NumProgramsCompiled,ProgramCompileSeconds * 1000.0,NumProgramsFromBinaries,ProgramBinarySeconds * 1000.0,NumProgramsLinkedAhead,LongestProgramSeconds * 1000.0);
+		debugf(TEXT("OpenGL programs of this run: %i compiled in %.0f ms, %i from the cache in %.0f ms; %i of them linked ahead of use (%i waits for the browser, %.0f ms); the longest stall for one at its first draw was %.1f ms."),
+			NumProgramsCompiled,ProgramCompileSeconds * 1000.0,NumProgramsFromBinaries,ProgramBinarySeconds * 1000.0,NumProgramsLinkedAhead,NumAheadLinkWaits,AheadLinkWaitSeconds * 1000.0,LongestProgramSeconds * 1000.0);
 	}
 	if( !bProgramCacheDirty || !bProgramCacheEnabled )
 	{
@@ -522,6 +530,59 @@ void FOpenGLDynamicRHI::FinishWantedPrograms()
 	}
 }
 
+void FOpenGLDynamicRHI::DeleteDeadPrograms()
+{
+	// (each deletion costs the browser's GPU thread up to half a millisecond)
+	const INT Count = Min(DeadPrograms.Num(),16);
+	for( INT Index=0; Index<Count; Index++ )
+	{
+		GL.DeleteProgram(DeadPrograms(Index).Program);
+		if( DeadPrograms(Index).VertexObject )
+		{
+			GL.DeleteShader(DeadPrograms(Index).VertexObject);
+		}
+	}
+	DeadPrograms.Remove(0,Count);
+}
+
+void FOpenGLDynamicRHI::PaceAheadLinks()
+{
+#if PLATFORM_WEB
+	// The browser's GPU thread runs a page's commands in order, and the page's compositing waits behind them: a load
+	// that links a thousand programs between two frames stills the whole page. A round trip before the next batch
+	// lets that thread finish the last one (which it ran while the level went on loading); the batch doubles while
+	// that takes under a frame from the batch's first link and halves while it takes over three.
+	const DOUBLE Now = appSeconds();
+	if( AheadLinksBehind == 0 )
+	{
+		AheadBatchStartTime = Now;
+	}
+	if( AheadLinksBehind++ < AheadLinksAllowedBehind )
+	{
+		return;
+	}
+	// (answered once the GPU thread has run everything before it)
+	const GLenum Error = GL.GetError();
+	const DOUBLE EndTime = appSeconds();
+	if( OPENGL_CHECKING && Error != GL_NO_ERROR )
+	{
+		debugf(NAME_Warning,TEXT("OpenGL error 0x%04x at linking ahead"),Error);
+	}
+	AheadLinkWaitSeconds += EndTime - Now;
+	NumAheadLinkWaits++;
+	if( EndTime - AheadBatchStartTime < 0.016 )
+	{
+		AheadLinksAllowedBehind = Min(AheadLinksAllowedBehind * 2,1024);
+	}
+	else if( EndTime - AheadBatchStartTime > 0.050 )
+	{
+		AheadLinksAllowedBehind = Max(AheadLinksAllowedBehind / 2,4);
+	}
+	AheadLinksBehind = 1;
+	AheadBatchStartTime = EndTime;
+#endif
+}
+
 FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexShader,FOpenGLShaderBase* PixelShader,UBOOL bAhead)
 {
 	FOpenGLProgramKey Key;
@@ -584,6 +645,10 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 		}
 	}
 
+	if( bAhead )
+	{
+		PaceAheadLinks();
+	}
 	const DOUBLE StartTime = appSeconds();
 	FOpenGLProgramKeyHash HashKey;
 	HashKey.VertexShader = VertexShader->CodeHash;

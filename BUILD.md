@@ -277,7 +277,9 @@ Windows reference build the older ones stay for comparison:
 hashes of their Direct3D bytecode; it works with any driver, grows as the game is played and is the file to ship.
 `ProgramBinaries.bin` holds the driver's linked programs and is thrown away when the driver changes. Pairs on the
 list are linked while a level loads; the log's last lines say how many programs a run compiled, loaded and linked
-ahead of use, and the longest stall at a first draw. A pair that is not on the list holds the frame of its first
+ahead of use, and the longest stall at a first draw. In a page, past one batch of links between two frames, the
+browser's GPU thread finishes each batch before the next is sent (the line counts those waits): the page keeps drawing
+while a level loads. A pair that is not on the list holds the frame of its first
 draw up, and the log names it (`OpenGL: shader pair <vertex> <pixel> was compiled at its first draw (<ms>)`).
 `ShippedPairs.bin` beside it is the list as the game came with it, read too: a page's visitor keeps their own
 `ProgramPairs.bin`, and a newer build's longer list reaches them through the other file.
