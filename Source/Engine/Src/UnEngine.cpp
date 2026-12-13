@@ -680,9 +680,7 @@ UBOOL UEngine::PlayLoadMapMovie()
 {
 	// don't try to load a movie if one is already going
 	UBOOL bStartedLoadMapMovie=FALSE;
-	// (a page shows a frame only when the engine's thread returns to the browser, which it does not while a map
-	// loads: no loading movie there; the front end's own loading screen and the precaching screen show instead)
-	if (GFullScreenMovie && !GIsWebPage && !GFullScreenMovie->GameThreadIsMoviePlaying(TEXT("")))
+	if (GFullScreenMovie && !GFullScreenMovie->GameThreadIsMoviePlaying(TEXT("")))
 	{
 		// potentially load a movie here
 		TMultiMap<FString,FString>* MovieIni = GConfig->GetSectionPrivate(TEXT("FullScreenMovie"), FALSE, TRUE, GEngineIni);
@@ -701,9 +699,18 @@ UBOOL UEngine::PlayLoadMapMovie()
 			// load a random mobvie from the list, if there were any
 			if (LoadMapMovies.Num() != 0)
 			{
-				GFullScreenMovie->GameThreadPlayMovie(MM_LoopFromMemory, *LoadMapMovies(appRand() % LoadMapMovies.Num()));
-				// keep track of starting playback for loadmap so it can be stopped
-				bStartedLoadMapMovie=TRUE;
+				const FString& LoadMapMovie = LoadMapMovies(appRand() % LoadMapMovies.Num());
+				// (a page shows no frame of the engine's while a map loads: the page plays the movie, silent)
+				if (GIsWebPage)
+				{
+					bStartedLoadMapMovie = GFullScreenMovie->GameThreadPlayPageMovie(*LoadMapMovie);
+				}
+				else
+				{
+					GFullScreenMovie->GameThreadPlayMovie(MM_LoopFromMemory, *LoadMapMovie);
+					// keep track of starting playback for loadmap so it can be stopped
+					bStartedLoadMapMovie=TRUE;
+				}
 			}
 		}
 	}

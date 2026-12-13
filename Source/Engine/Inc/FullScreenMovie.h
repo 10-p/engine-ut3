@@ -174,6 +174,15 @@ public:
 	{}
 
 	/**
+	 * Has the page play a looping, silent movie over the game until the movie is stopped (a page shows no frame of
+	 * the engine's while a map loads). TRUE when the page shows it; a player without a page answers FALSE.
+	 */
+	virtual UBOOL GameThreadPlayPageMovie(const TCHAR* MovieFilename)
+	{
+		return FALSE;
+	}
+
+	/**
 	 * Fullscreen movies does not need hitproxy storage. Just a waste of memory.
 	 */
 	virtual UBOOL RequiresHitProxyStorage() { return FALSE; }

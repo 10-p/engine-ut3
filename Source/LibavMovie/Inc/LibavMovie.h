@@ -17,4 +17,18 @@ FFullScreenMovieSupport* LibavMovieStaticInitialize( UBOOL bUseSound );
 /** Movie textures (TextureMovie) decode with the same decoders from now on; adds the console command MOVIETEXTURE. */
 void LibavMovieRegisterTextureDecoder();
 
+/** A page's own movie player, for the loading movies: the page shows them over the game, silent. */
+struct FLibavPageMovies
+{
+	/** The page fetches the movie at Path and keeps it; FALSE when it cannot show it. */
+	UBOOL (*Prepare)( const TCHAR* Path );
+	/** TRUE when the page shows the movie at Path now, looping, until Stop. */
+	UBOOL (*Play)( const TCHAR* Path );
+	/** The page hides its movie. */
+	void (*Stop)();
+};
+
+/** In a page, the loading movies (LoadMapMovies) play in the page's player. */
+void LibavMovieSetPageMovies( const FLibavPageMovies& PageMovies );
+
 #endif

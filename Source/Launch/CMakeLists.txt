@@ -157,7 +157,8 @@ if(EMSCRIPTEN)
     "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/webgl-shim.js"
     "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/net-shim.js"
     "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/bgfile-shim.js"
-    "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/fsreader-shim.js")
+    "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/fsreader-shim.js"
+    "SHELL:--js-library ${CMAKE_SOURCE_DIR}/vendor/glue/pagemovie-shim.js")
   target_include_directories(${_PAGE} PRIVATE ${CMAKE_SOURCE_DIR}/vendor/glue)
   # The page's log says when its engine was linked (a browser may still hold an older one): the time is written
   # before every link and goes into the module's JavaScript.
@@ -168,7 +169,8 @@ if(EMSCRIPTEN)
   set_property(TARGET ${_PAGE} APPEND PROPERTY LINK_DEPENDS
     ${CMAKE_SOURCE_DIR}/vendor/glue/wasmfs-shim.js ${CMAKE_SOURCE_DIR}/vendor/glue/webgl-shim.js
     ${CMAKE_SOURCE_DIR}/vendor/glue/net-shim.js ${CMAKE_SOURCE_DIR}/vendor/glue/bgfile-shim.js
-    ${CMAKE_SOURCE_DIR}/vendor/glue/fsreader-shim.js ${CMAKE_SOURCE_DIR}/tools/web/crash-report.js)
+    ${CMAKE_SOURCE_DIR}/vendor/glue/fsreader-shim.js ${CMAKE_SOURCE_DIR}/vendor/glue/pagemovie-shim.js
+    ${CMAKE_SOURCE_DIR}/tools/web/crash-report.js)
   find_program(NODE_EXECUTABLE node REQUIRED)
   string(JOIN " " _PAGE_FLAGS_TEXT ${_PAGE_FLAGS})
   add_custom_command(TARGET ${_PAGE} POST_BUILD

@@ -302,6 +302,28 @@ INT			GEditorIcon	= IDICON_DemoEditor;
 #include "ue_fsreader_abi.h"
 #endif
 
+#if UT3_WEB_PAGE && UT3_WITH_LIBAVMOVIE
+#include "ue_pagemovie_abi.h"
+
+/** The page's own player shows the loading movies (the front end's pagemovie module), by their paths there. */
+static FString PageMoviePath( const TCHAR* Path )
+{
+	return FString( Path ).Replace( TEXT("\\"), TEXT("/") );
+}
+static UBOOL PagePrepareMovie( const TCHAR* Path )
+{
+	return ue_pagemovie_prepare( TCHAR_TO_UTF8(*PageMoviePath( Path )) ) > 0;
+}
+static UBOOL PagePlayMovie( const TCHAR* Path )
+{
+	return ue_pagemovie_play( TCHAR_TO_UTF8(*PageMoviePath( Path )) ) > 0;
+}
+static void PageStopMovie()
+{
+	ue_pagemovie_stop();
+}
+#endif
+
 /** global for full screen movie player */
 FFullScreenMovieSupport* GFullScreenMovie = NULL;
 /** Initialize the global full screen movie player */
@@ -327,6 +349,10 @@ void appInitFullScreenMoviePlayer()
 		GFullScreenMovie = FFullScreenMovieBink::StaticInitialize(bUseSound);
 #elif UT3_WITH_LIBAVMOVIE
 		GFullScreenMovie = LibavMovieStaticInitialize(bUseSound);
+#if UT3_WEB_PAGE
+		const FLibavPageMovies PageMovies = { PagePrepareMovie, PagePlayMovie, PageStopMovie };
+		LibavMovieSetPageMovies( PageMovies );
+#endif
 #else
 		GFullScreenMovie = FFullScreenMovieFallback::StaticInitialize(bUseSound);
 #endif
