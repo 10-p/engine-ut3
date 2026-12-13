@@ -7733,3 +7733,52 @@ before the translucency, at GLES3 only: a new pass). Not done.
   decoding and drawing in the browser costs up to 0.06 s of a warm `LoadMap` on this machine (Chromium's GPU process
   runs the video's frames and the load's WebGL links on one thread). The engine names the eight 0.1 to 0.2 s after
   the menu is up and the page has them 0.2 s after it (served locally), so nothing before the menu changes.
+
+## The loading movie's text in the page
+
+- Retail's text over a loading movie is the script's: `UTGameViewportClient.DrawTransition` (`TT_Loading`, in the
+  frame `UGameEngine::LoadMap` draws before `PlayLoadMapMovie`) clears the movie player's overlays and adds three
+  (`GameThreadAddOverlay`): the game type's name (the `?Game=` class's `GameName`, "DeathMatch") at 0.1822, 0.435 of the
+  movie's picture in `LoadingScreenGameTypeNameFont`; the map's name without its prefix at 0.1822, 0.46, twice as
+  large; a hint wrapped at 0.7 of the width, in the medium font, at 0.1822, 0.585, none for the front end and the
+  mission selection map. A native player draws them over every frame, placed in the movie's picture as it is fitted
+  to the viewport, the fonts at the page and scale for the viewport's height (`LibavMovie.cpp`, `Draw`).
+- In a page the movie is the page's, so the player draws the overlays once, when the page's movie starts
+  (`GameThreadPlayPageMovie`): the game draws nothing while a movie plays, so `DrawTransition` does not run again
+  before the movie stops and the text cannot change. The page reads each movie's picture size when its bytes arrive
+  (a `<video>` element's metadata) and tells the engine (`ue_pagemovie_size`), so the overlays are placed at the
+  movie's aspect as `Draw` places them. They are drawn offscreen with the engine's canvas and fonts, in a target the
+  size of the box they are in (a line's height spare on every side; the target reports the viewport's size, which the
+  fonts' pages and scales go by, and the canvas is moved by the box's corner), once on black and once on white. What a
+  pixel lets through of the background is the difference of the two read-backs, so alpha is 255 less the smallest
+  difference of the three channels and the colour is the read-back on black divided by alpha; the picture is cut to
+  the pixels with alpha. It goes to the page as straight RGBA (`ue_pagemovie_overlay`; `putImageData` takes straight
+  alpha) with its place in the movie's picture, and the page lays it on a canvas in a box of the movie's aspect fitted
+  as the video is, so the text stays where it is on the movie whatever the window's shape. The page clears it when a
+  movie starts and when it stops.
+- The text sits in the band the movies leave for it (`load-movie`'s screenshot, DM-Deck at 1024x768: "DeathMatch",
+  "Deck" twice as large, the hint below, as the native player draws them). A web font is not needed.
+- First drawn into a target of the viewport's size, the picture cost 16 to 17 ms at 1024x768, 33 to 42 ms at
+  1920x1080 and 264 ms at 3840x2160: the GPU finishing the loading frame before the first read-back (2, 4 and 54 ms),
+  the two read-backs of the whole viewport (7, 13 and 145 ms), the alpha (3, 9 and 29 ms), creating and clearing the
+  target. The box cuts the read-backs and the alpha to what the text covers.
+- Measured (Playwright Chromium, ANGLE on Vulkan, Quadro P620; warm DM-Deck loads from the menu with `-log`; the hint
+  is drawn at random, so the picture differs from load to load): the cost is the player's line
+  `Movie: over it ..., in N ms`, inside `LoadMap`.
+
+  | window | picture | cost | `LoadMap` |
+  |---|---|---|---|
+  | 1024x768 | 573x103, 670x103 | 9.2, 11.8 ms | 1.47, 1.46 s |
+  | 1920x1080 | 806x186 | 16.0, 16.6 ms | 1.71, 1.46 s |
+  | 3840x2160 | 2660x437 | 110 ms | 2.63 s |
+
+  At 1920x1080, in turns five times, the same binary with no movie sizes (so no picture) and the engine without the
+  text (medians of `LoadMap`, then of its part before the package load, where the picture is made): with the text
+  1.49 s, 0.188 s; no picture 1.47 s, 0.176 s; without the text 1.51 s, 0.176 s. The picture shows at the start of
+  the load and nowhere after it; the loads spread over 1.42 to 1.53 s on a quiet machine. An earlier
+  A/B of the two engines alone (three turns) had the loads with the text 0.09 s longer, in the package load; the run
+  in turns with the same binary did not repeat it.
+- At 3840x2160 the picture costs 110 to 118 ms of a 2.6 to 4.3 s `LoadMap`. About half is the GPU finishing the
+  loading frame (54 ms on this GPU at this size, measured with the viewport-sized target): the first read-back waits
+  for it, where a load without one leaves the GPU to finish it alongside its own work. The rest is the read-backs and
+  the alpha of the larger box.

@@ -26,6 +26,11 @@ struct FLibavPageMovies
 	UBOOL (*Play)( const TCHAR* Path );
 	/** The page hides its movie. */
 	void (*Stop)();
+	/** The picture size of the movie at Path; FALSE while the page does not know it. */
+	UBOOL (*Size)( const TCHAR* Path, INT& Width, INT& Height );
+	/** A picture over the movie on show until it stops: Width x Height, RGBA (straight alpha), rows top first, at X,Y
+	    of the movie's picture taken as FrameWidth x FrameHeight. */
+	void (*Overlay)( const BYTE* RGBA, INT Width, INT Height, INT X, INT Y, INT FrameWidth, INT FrameHeight );
 };
 
 /** In a page, the loading movies (LoadMapMovies) play in the page's player. */
