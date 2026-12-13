@@ -1052,8 +1052,24 @@ protected:
 	TArray<FOpenGLProgram*> WantedPrograms;
 	INT NextWantedProgram;
 	UINT WantedProgramsAskedFrame;
+	/** Programs of deleted shaders (and a pending one's vertex shader), deleted a few at the start of each frame. */
+	struct FDeadProgram
+	{
+		GLuint Program;
+		GLuint VertexObject;
+	};
+	TArray<FDeadProgram> DeadPrograms;
+	void DeleteDeadPrograms();
 	/** At the start of a frame's drawing: one question about a wanted program, which is finished there if complete. */
 	void FinishWantedPrograms();
+	/** In a page: programs linked ahead since the last frame or since the browser caught up, and how many it may lag. */
+	INT AheadLinksBehind;
+	INT AheadLinksAllowedBehind;
+	DOUBLE AheadBatchStartTime;
+	DOUBLE AheadLinkWaitSeconds;
+	INT NumAheadLinkWaits;
+	/** Before a program is linked ahead: lets the browser's GPU thread catch up when a batch of them is behind (a load). */
+	void PaceAheadLinks();
 	/**
 	 * In a page: a fence behind each of the last frames handed over, oldest first, and how many of them the card may
 	 * still be working on when the next frame starts (0: frames are not held back).

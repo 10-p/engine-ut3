@@ -244,6 +244,11 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bSimpleSession,INT SimpleLevel):
 	bParallelShaderCompile(FALSE),
 	NextWantedProgram(0),
 	WantedProgramsAskedFrame(~0u),
+	AheadLinksBehind(0),
+	AheadLinksAllowedBehind(32),
+	AheadBatchStartTime(0.0),
+	AheadLinkWaitSeconds(0.0),
+	NumAheadLinkWaits(0),
 	NumFrameFences(0),
 	MaxFramesWaiting(0),
 	FramesHeldSince(0.0),
@@ -478,6 +483,7 @@ FOpenGLDynamicRHI::~FOpenGLDynamicRHI()
 		}
 		Programs.Empty();
 		WantedPrograms.Empty();
+		DeadPrograms.Empty();
 #if PLATFORM_WEB
 		emscripten_webgl_destroy_context(GWebGLContext);
 		GWebGLContext = 0;
@@ -1112,6 +1118,7 @@ void FOpenGLDynamicRHI::BeginDrawingViewport(FViewportRHIParamRef ViewportRHI)
 	DrawingViewport = Viewport;
 
 	FinishWantedPrograms();
+	DeleteDeadPrograms();
 
 	// update any resources that needed a deferred update of their RHI resources
 	FDeferredUpdateResource::UpdateResources();
@@ -1155,6 +1162,7 @@ void FOpenGLDynamicRHI::BeginDrawingViewport(FViewportRHIParamRef ViewportRHI)
 void FOpenGLDynamicRHI::EndDrawingViewport(FViewportRHIParamRef ViewportRHI,UBOOL bPresent,UBOOL bLockToVsync)
 {
 	NumEndedFrames++;
+	AheadLinksBehind = 0;
 	EndFrameReport();
 	// (levels encoded on other threads go to the card here, a few milliseconds' worth a frame)
 	OpenGLTranscodeFinishSome(0.003);

@@ -7659,3 +7659,36 @@ before the translucency, at GLES3 only: a new pass). Not done.
 - Measured on the web build (DM-Deck, foxMod's split-screen mutator): one player 1280x720 to 1024x768, 91.31 to 75.00;
   four players 1280x720 to 1024x768, 91.31 to 75.00 in each view, then to 1680x720, 106.65 in each; the vertical
   angle 59.84 throughout. A stock match (`UTPlayerController`) is not in `OwnFovControllers` and gets no call.
+
+## A level's links and deletes held the whole page still
+
+- A level's material shaders are made inside `LoadMap`, and each links every known pair it completes
+  (`OnShaderCreated`): WAR-Torlan links 1,100 programs there and 117 after, DM-Deck 610 and up to 835 after (a
+  character's package loaded after the level, with no frame between). The engine asks nothing about them, but
+  Chromium's GPU process runs a page's WebGL commands on its main thread, in order, and the page's compositing, a
+  `<video>` and a worker's canvas waited behind them: up to 1.5 s on a first visit. In it: translation and linking
+  where the browser compiles serially; where it compiles in parallel (`KHR_parallel_shader_compile`), each link
+  waiting for its shaders' compile, Chromium's own program-info fetch when a program completes, and the deletion of
+  the menu's 972 programs, some still being linked (480 ms at once).
+- `PaceAheadLinks`: past a batch of ahead links since the last frame, a round trip (`glGetError`) before the next
+  lets that thread finish the batch; the batch starts at 32, doubles while one takes under 16 ms from its first link
+  and halves past 50 ms. Programs of deleted shaders go 16 a frame (`DeleteDeadPrograms`).
+- Measured on the page (Playwright Chromium, ANGLE on Vulkan, Quadro P620; `-UT3GLRENDERER`, a bot match from the
+  menu; medians of 3; warm = the same profile, cold = a new one; "parallel" = ANGLE's
+  `enableParallelCompileAndLink`, which Chrome on Windows has). Longest wait between two page frames, `open` to
+  `START MATCH`, before and after; then `LoadMap` and `START MATCH` seconds:
+
+  | | DM-Deck | DM-RisingSun | WAR-Torlan |
+  |---|---|---|---|
+  | warm | 62 / 28 ms; 1.1 / 1.1, 6.0 / 5.6 s | 108 / 34; 1.1 / 1.1, 6.1 / 4.9 | 55 / 38; 2.2 / 2.3, 7.0 / 7.1 |
+  | cold | 1191 / 64; 2.5 / 2.2, 7.0 / 6.8 | 1510 / 86; 2.5 / 2.1, 7.1 / 7.0 | 1237 / 45; 3.3 / 4.5, 9.5 / 12.0 |
+  | warm, parallel | 106 / 38; 1.1 / 1.1, 6.3 / 5.5 | 81 / 34; 1.1 / 1.1, 5.4 / 6.2 | 260 / 39; 2.3 / 2.6, 7.0 / 7.4 |
+  | cold, parallel | 900 / 80; 2.2 / 1.6, 5.8 / 6.7 | 618 / 73; 2.2 / 1.5, 7.6 / 5.6 | 787 / 131; 2.9 / 3.0, 8.7 / 9.1 |
+
+  A `<video>` over the page kept its frames through `LoadMap` (longest 34-46 ms serial, 55-170 ms parallel cold; was
+  190-250 ms with 10-19 late frames). The first 20 s of play are unchanged. The price is WAR-Torlan's first visit
+  where the browser compiles serially: its 1,100 links come in bursts the engine now waits for (+1.2 s `LoadMap`,
+  +2.5 s to the match).
+- Tried and dropped: pacing only after a quarter second without a frame (a character's package loaded right after a
+  frame went unpaced: 230 ms); batches sized from the cost per link (no faster); deletes at once, paced like the
+  links (the parallel `LoadMap` waits for programs still being linked: +1.2 s).
