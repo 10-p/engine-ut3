@@ -278,18 +278,26 @@ hashes of their Direct3D bytecode; it works with any driver, grows as the game i
 `ProgramBinaries.bin` holds the driver's linked programs and is thrown away when the driver changes. Pairs on the
 list are linked while a level loads; the log's last lines say how many programs a run compiled, loaded and linked
 ahead of use, and the longest stall at a first draw. In a page, past one batch of links between two frames, the
-browser's GPU thread finishes each batch before the next is sent (the line counts those waits): the page keeps drawing
-while a level loads. A pair that is not on the list holds the frame of its first
-draw up, and the log names it (`OpenGL: shader pair <vertex> <pixel> was compiled at its first draw (<ms>)`).
-`ShippedPairs.bin` beside it is the list as the game came with it, read too: a page's visitor keeps their own
-`ProgramPairs.bin`, and a newer build's longer list reaches them through the other file.
-`tools/dev/pairs-census.sh <map>...` grows the list that ships from play (a bot match per map and quality bucket
-with a scripted player who fires every weapon); `tools/dev/glpairs.py add <list> <log>...` adds the pairs that
-logs name, a browser's console log among them. The pairs of one stretch of play are also summed up in one line (`OpenGL: shader
-pairs compiled at their first draw: <vs> <ps>; ...`, up to 24 pairs): the front end's UT3 target reports that
-line home as telemetry (`gpu` / `shader-pairs`, the list as the event's data), and `glpairs.py add` takes a text
-export of those events as it takes a log. In the relay's Log Analytics table the rows are those with category
-`gpu` and id `shader-pairs`; their data column, saved as text, is the export.
+browser's GPU thread finishes each batch before the next is sent (the line counts those waits): the page keeps
+drawing while a level loads. Where the driver cannot say whether a program is ready (no
+`KHR_parallel_shader_compile`), a level's first frame finishes every program it draws with; two keys of
+`[ufront.OpenGL]` in the engine ini, read when the renderer starts, can spread that over frames
+(`-ini:Engine:[ufront.OpenGL]:NewProgramsPerFrame=8` for one run). `NewProgramsPerFrame` (default 10000: no limit) is
+the most programs a frame takes that its draws have not used before, the rest of those draws left out until a later
+frame (with `-UFRONTLOG`: `OpenGL: draws with programs new to them were held back over <n> frames (<ms>)`);
+`FinishAheadMsPerFrame` (default 0: none) is the milliseconds at the start of each frame that finish programs linked
+ahead, oldest first. At the defaults the first frame after a load is long and draws the level whole; at low values (8
+and 4) the frames stay short and what is not finished yet is missing for a few of them. A pair that is not on the
+list holds the frame of its first draw up, and the log names it (`OpenGL: shader pair <vertex> <pixel> was compiled
+at its first draw (<ms>)`). `ShippedPairs.bin` beside it is the list as the game came with it, read too: a page's
+visitor keeps their own `ProgramPairs.bin`, and a newer build's longer list reaches them through the other file.
+`tools/dev/pairs-census.sh <map>...` grows the list that ships from play (a bot match per map and quality bucket with
+a scripted player who fires every weapon); `tools/dev/glpairs.py add <list> <log>...` adds the pairs that logs name,
+a browser's console log among them. The pairs of one stretch of play are also summed up in one line (`OpenGL: shader
+pairs compiled at their first draw: <vs> <ps>; ...`, up to 24 pairs): the front end's UT3 target reports that line
+home as telemetry (`gpu` / `shader-pairs`, the list as the event's data), and `glpairs.py add` takes a text export of
+those events as it takes a log. In the relay's Log Analytics table the rows are those with category `gpu` and id
+`shader-pairs`; their data column, saved as text, is the export.
 
 **The window** (SDL 2 client). Fullscreen (Alt+Enter, the settings menu, `Fullscreen=True`) is borderless: the
 window over its display at the display's resolution and the game at that size; the saved resolution stays the
@@ -518,13 +526,15 @@ assembly (NEON, chosen at run time) except in the emulator's `-PnoAdvSimd` build
 A page's engine returns no frame to the browser while a map loads, so the page plays the loading movies itself: the
 page build links the front end's `pagemovie` module (`vendor/glue/pagemovie-shim.js`, `ue_pagemovie_abi.h`), and the
 movie player hands it the movie `UEngine::PlayLoadMapMovie` picks (`GameThreadPlayPageMovie`) and its stop. The page
-shows it over the game, silent; the game draws nothing meanwhile, as natively. The script's overlays for the movie
-(the loading screen's game type, map name and hint) are drawn by the player as over a movie of its own, placed at the
-movie's aspect (`ue_pagemovie_size`, which the page reads from the movie), once, offscreen in a target the size of
-their box, on black and on white, their shaders finished first; the two read-backs give each pixel's alpha, and the
-page lays the picture over its movie (`ue_pagemovie_overlay`) until it stops. The player names the loading movies to
-the page when the engine has started, and the page fetches them in the background; a load whose movie the page does
-not have yet goes on without one. `-nomovie` plays and fetches none.
+shows it over the game, silent. `[ufront.OpenGL] DrawUnderLoadingMovie` says whether the game draws on behind it, the
+level's first frames, and the programs they finish, hidden: `Auto` (the default) where the driver cannot say whether
+a program is ready, `True` everywhere, `False` never (as natively). The script's overlays for the movie (the loading
+screen's game type, map name and hint) are drawn by the player as over a movie of its own, placed at the movie's
+aspect (`ue_pagemovie_size`, which the page reads from the movie), once, offscreen in a target the size of their box,
+on black and on white, their shaders finished first; the two read-backs give each pixel's alpha, and the page lays
+the picture over its movie (`ue_pagemovie_overlay`) until it stops. The player names the loading movies to the page
+when the engine has started, and the page fetches them in the background; a load whose movie the page does not have
+yet goes on without one. `-nomovie` plays and fetches none.
 
 ## Experimental post-processing
 

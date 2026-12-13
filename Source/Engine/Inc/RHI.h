@@ -67,6 +67,13 @@ extern UBOOL (*GRHIFramesAreWaiting)();
  */
 extern UBOOL GRHIDrawingOnce;
 
+/**
+ * Whether the game draws on under a page's loading movie, which hides its frames (set by the renderer from
+ * [ufront.OpenGL] DrawUnderLoadingMovie of the engine ini: True, False, or Auto, where shaders are finished by their
+ * first draw).
+ */
+extern UBOOL GRHIDrawUnderPageMovie;
+
 /** 
 * TRUE if PF_DepthStencil textures can be created and sampled to obtain PCF values. 
 * This is different from GSupportsDepthTextures in three ways:

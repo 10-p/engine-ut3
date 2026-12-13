@@ -219,6 +219,7 @@ void FOpenGLDynamicRHI::OnShaderDeleted(FOpenGLShaderBase* Shader)
 				DeadPrograms.AddItem(Dead);
 				WantedPrograms.RemoveItem(It.Value());
 			}
+			AheadPrograms.RemoveItem(It.Value());
 			delete It.Value();
 			It.RemoveCurrent();
 			// bound shader states look their program up again
@@ -371,8 +372,8 @@ void FOpenGLDynamicRHI::SaveProgramCache(UBOOL bEvenIfRecent)
 	if( bEvenIfRecent )
 	{
 		// the end of the run: what linking cost
-		debugf(TEXT("OpenGL programs of this run: %i compiled in %.0f ms, %i from the cache in %.0f ms; %i of them linked ahead of use (%i waits for the browser, %.0f ms); the longest stall for one at its first draw was %.1f ms."),
-			NumProgramsCompiled,ProgramCompileSeconds * 1000.0,NumProgramsFromBinaries,ProgramBinarySeconds * 1000.0,NumProgramsLinkedAhead,NumAheadLinkWaits,AheadLinkWaitSeconds * 1000.0,LongestProgramSeconds * 1000.0);
+		debugf(TEXT("OpenGL programs of this run: %i compiled in %.0f ms, %i from the cache in %.0f ms; %i of them linked ahead of use (%i waits for the browser, %.0f ms; %i finished before their first draws); the longest stall for one at its first draw was %.1f ms."),
+			NumProgramsCompiled,ProgramCompileSeconds * 1000.0,NumProgramsFromBinaries,ProgramBinarySeconds * 1000.0,NumProgramsLinkedAhead,NumAheadLinkWaits,AheadLinkWaitSeconds * 1000.0,NumProgramsFinishedAhead,LongestProgramSeconds * 1000.0);
 	}
 	if( !bProgramCacheDirty || !bProgramCacheEnabled )
 	{
@@ -530,6 +531,70 @@ void FOpenGLDynamicRHI::FinishWantedPrograms()
 	}
 }
 
+void FOpenGLDynamicRHI::ReadProgramSettings()
+{
+	// the defaults, as a run with none of the keys has them
+	NewProgramsPerFrame = NO_NEW_PROGRAMS_LIMIT;
+	FinishAheadMsPerFrame = 0;
+	FString DrawUnderLoadingMovie = TEXT("Auto");
+
+	if( GConfig )
+	{
+		GConfig->GetInt(TEXT("ufront.OpenGL"),TEXT("NewProgramsPerFrame"),NewProgramsPerFrame,GEngineIni);
+		GConfig->GetInt(TEXT("ufront.OpenGL"),TEXT("FinishAheadMsPerFrame"),FinishAheadMsPerFrame,GEngineIni);
+		GConfig->GetString(TEXT("ufront.OpenGL"),TEXT("DrawUnderLoadingMovie"),DrawUnderLoadingMovie,GEngineIni);
+	}
+	NewProgramsPerFrame = Max(NewProgramsPerFrame,1);
+	bLimitNewPrograms = !bParallelShaderCompile && NewProgramsPerFrame < NO_NEW_PROGRAMS_LIMIT;
+	bFinishAhead = !bParallelShaderCompile && FinishAheadMsPerFrame > 0;
+	// (Auto: where first draws finish the shaders, the frames that do it are hidden by the movie)
+	GRHIDrawUnderPageMovie = DrawUnderLoadingMovie == TEXT("True") ? TRUE
+		: DrawUnderLoadingMovie == TEXT("False") ? FALSE
+		: !bParallelShaderCompile;
+	debugf(NAME_Init,TEXT("OpenGL renderer: new programs a frame: %s; linked ahead, finished a frame: %s; the game under a page's loading movie: %s"),
+		bLimitNewPrograms ? *appItoa(NewProgramsPerFrame) : TEXT("all"),
+		bFinishAhead ? *FString::Printf(TEXT("%i ms"),FinishAheadMsPerFrame) : TEXT("none"),
+		GRHIDrawUnderPageMovie ? TEXT("drawn") : TEXT("not drawn"));
+}
+
+void FOpenGLDynamicRHI::FinishAheadPrograms()
+{
+	// (each finishing waits for the driver; in a page, for the browser's GPU process, with the fewest of the page's
+	// commands to run here)
+	const DOUBLE StartTime = appSeconds();
+	INT Count = 0;
+	while( Count < AheadPrograms.Num() && (appSeconds() - StartTime) * 1000.0 < FinishAheadMsPerFrame )
+	{
+		FOpenGLProgram* Program = AheadPrograms(Count++);
+		if( Program->PendingProgram && !Program->bPendingFromDraw )
+		{
+			bFinishingAhead = TRUE;
+			FindOrLinkProgram(Program->PendingVertexShader,Program->PendingPixelShader,FALSE);
+			bFinishingAhead = FALSE;
+		}
+	}
+	AheadPrograms.Remove(0,Count);
+}
+
+void FOpenGLDynamicRHI::ReportHeldBackDraws()
+{
+	static const UBOOL bLog = ParseParam(appCmdLine(),TEXT("UFRONTLOG"));
+	if( bHeldBackThisFrame )
+	{
+		HeldBackFrames++;
+	}
+	else if( HeldBackSince != 0.0 )
+	{
+		if( bLog )
+		{
+			debugf(TEXT("OpenGL: draws with programs new to them were held back over %i frames (%.0f ms)"),HeldBackFrames,(appSeconds() - HeldBackSince) * 1000.0);
+		}
+		HeldBackSince = 0.0;
+		HeldBackFrames = 0;
+	}
+	bHeldBackThisFrame = FALSE;
+}
+
 void FOpenGLDynamicRHI::DeleteDeadPrograms()
 {
 	// (each deletion costs the browser's GPU thread up to half a millisecond)
@@ -617,6 +682,12 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 			}
 			return Program;
 		}
+		if( NewProgramsHeldBack() )
+		{
+			// (finished in a later frame: by FinishAheadPrograms, or by its draw)
+			NoteHeldBack();
+			return Program;
+		}
 		Object = Program->PendingProgram;
 		VertexObject = Program->PendingVertexObject;
 		Program->PendingProgram = Program->PendingVertexObject = 0;
@@ -684,8 +755,9 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 		// it is compiled for the pair.
 		// A pair that is first met in a draw: where the driver says without waiting when a program is ready, the
 		// draw asks for it like one linked ahead and goes without it until then (a frame held up is worse), unless
-		// the picture is drawn once (GRHIDrawingOnce).
-		const UBOOL bDrawLater = !bAhead && bParallelShaderCompile && !GRHIDrawingOnce;
+		// the picture is drawn once (GRHIDrawingOnce); where it cannot say, so does one met once the frame has
+		// taken its new programs, finished by its draw in a later frame.
+		const UBOOL bDrawLater = !bAhead && !GRHIDrawingOnce && (bParallelShaderCompile || NewProgramsHeldBack());
 		if( !PixelShader->Shader )
 		{
 			PixelShader->Shader = CompileShader(PixelShader,0,!bAhead && !bDrawLater);
@@ -713,12 +785,21 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 				if( bAhead )
 				{
 					NumProgramsLinkedAhead++;
+					if( bFinishAhead )
+					{
+						AheadPrograms.AddItem(Program);
+					}
 				}
-				else
+				else if( bParallelShaderCompile )
 				{
 					Program->bPendingWanted = TRUE;
 					Program->PendingWantedTime = StartTime;
 					WantedPrograms.AddItem(Program);
+				}
+				else
+				{
+					// (finished by its draw in a later frame)
+					NoteHeldBack();
 				}
 				ProgramCompileSeconds += appSeconds() - StartTime;
 				return Program;
@@ -834,6 +915,11 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 	{
 		NumProgramsLinkedAhead++;
 	}
+	else if( bFinishingAhead )
+	{
+		// (finished before any draw wanted it)
+		NumProgramsFinishedAhead++;
+	}
 	else
 	{
 		LongestProgramSeconds = Max(LongestProgramSeconds,Seconds);
@@ -873,11 +959,27 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 FOpenGLProgram* FOpenGLDynamicRHI::GetProgram(FOpenGLBoundShaderState* BoundShaderState)
 {
 	// (a program still being made by the driver is asked about again)
-	if( BoundShaderState->Program && BoundShaderState->ProgramGeneration == ProgramGeneration && !BoundShaderState->Program->PendingProgram )
+	if( !BoundShaderState->Program || BoundShaderState->ProgramGeneration != ProgramGeneration || BoundShaderState->Program->PendingProgram )
 	{
-		return BoundShaderState->Program;
+		FindProgram(BoundShaderState);
 	}
+	FOpenGLProgram* Program = BoundShaderState->Program;
+	if( bLimitNewPrograms && Program && Program->Program && !Program->bDrawn )
+	{
+		// (a program's first draw makes its pipeline: a frame takes a few)
+		if( NewProgramsHeldBack() )
+		{
+			NoteHeldBack();
+			return NULL;
+		}
+		Program->bDrawn = TRUE;
+		NumNewProgramsThisFrame++;
+	}
+	return Program;
+}
 
+void FOpenGLDynamicRHI::FindProgram(FOpenGLBoundShaderState* BoundShaderState)
+{
 	FOpenGLShaderBase* VertexShader = BoundShaderState->VertexShader;
 	FOpenGLShaderBase* PixelShader = BoundShaderState->PixelShader;
 	if( !PixelShader )
@@ -889,10 +991,10 @@ FOpenGLProgram* FOpenGLDynamicRHI::GetProgram(FOpenGLBoundShaderState* BoundShad
 	}
 	if( !VertexShader || !PixelShader )
 	{
-		return NULL;
+		BoundShaderState->Program = NULL;
+		return;
 	}
 
 	BoundShaderState->Program = FindOrLinkProgram(VertexShader,PixelShader,FALSE);
 	BoundShaderState->ProgramGeneration = ProgramGeneration;
-	return BoundShaderState->Program;
 }

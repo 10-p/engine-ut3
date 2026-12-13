@@ -7709,9 +7709,9 @@ before the translucency, at GLES3 only: a new pass). Not done.
   (`GameThreadPlayPageMovie`), through the front end's `pagemovie` ABI module (`ue_pagemovie_prepare`, `_play`,
   `_stop`, proxied to the page's main thread). The page shows it in a `<video>` over the game: the whole window, its
   aspect kept on black, looping, muted, no pointer events. The engine's side is a native movie's: the game draws
-  nothing while it plays, `IsMoviePlaying` is true, the script's stop ends it, and the page hides it one frame later,
-  once the game's first frame is on the screen. `play` answers at once: a movie the page does not have yet is no
-  movie, and the load goes on as with `-nomovie`.
+  nothing while it plays (but see `DrawUnderLoadingMovie`, below), `IsMoviePlaying` is true, the script's stop ends
+  it, and the page hides it one frame later, once the game's next frame is on the screen. `play` answers at once: a
+  movie the page does not have yet is no movie, and the load goes on as with `-nomovie`.
 - The bytes: when the engine has started (`GameThreadInitiateStartupSequence`, before the startup movies' switch) the
   player names the eight to the page, which reads them one at a time through the package cache (OPFS, or a download
   it keeps, outside the download overlay): 1.1 MB after the menu is up, nothing before Start. The movies have no sound
@@ -7744,20 +7744,20 @@ before the translucency, at GLES3 only: a new pass). Not done.
   mission selection map. A native player draws them over every frame, placed in the movie's picture as it is fitted
   to the viewport, the fonts at the page and scale for the viewport's height (`LibavMovie.cpp`, `Draw`).
 - In a page the movie is the page's, so the player draws the overlays once, when the page's movie starts
-  (`GameThreadPlayPageMovie`): the game draws nothing while a movie plays, so `DrawTransition` does not run again
-  before the movie stops and the text cannot change. The page reads each movie's picture size when its bytes arrive (a
-  `<video>` element's metadata) and tells the engine (`ue_pagemovie_size`), so the overlays are placed at the movie's
-  aspect as `Draw` places them. They are drawn offscreen with the engine's canvas and fonts, in a target the size of
-  the box they are in (a line's height spare on every side; the target reports the viewport's size, which the fonts'
-  pages and scales go by, and the canvas is moved by the box's corner), once on black and once on white, its draws
-  finishing their shaders (`GRHIDrawingOnce`, as a portrait's: where the browser compiles in parallel a draw whose
-  shaders are not ready is left out, and the picture was empty on every load). What a pixel lets through of the
-  background is the difference of the two read-backs, so alpha is 255 less the smallest difference of the three
-  channels and the colour is the read-back on black divided by alpha; the picture is cut to the pixels with alpha. It
-  goes to the page as straight RGBA (`ue_pagemovie_overlay`; `putImageData` takes straight alpha) with its place in
-  the movie's picture, and the page lays it on a canvas in a box of the movie's aspect fitted as the video is, so the
-  text stays where it is on the movie whatever the window's shape. The page clears it when a movie starts and when it
-  stops.
+  (`GameThreadPlayPageMovie`): `DrawTransition` adds them only in `TT_Loading`, which `LoadMap` sets for the one frame
+  it draws before `PlayLoadMapMovie`, so the text cannot change before the movie stops, even where the game draws on
+  under it. The page reads each movie's picture size when its bytes arrive (a `<video>` element's metadata) and tells
+  the engine (`ue_pagemovie_size`), so the overlays are placed at the movie's aspect as `Draw` places them. They are
+  drawn offscreen with the engine's canvas and fonts, in a target the size of the box they are in (a line's height
+  spare on every side; the target reports the viewport's size, which the fonts' pages and scales go by, and the canvas
+  is moved by the box's corner), once on black and once on white, its draws finishing their shaders
+  (`GRHIDrawingOnce`, as a portrait's: where the browser compiles in parallel a draw whose shaders are not ready is
+  left out, and the picture was empty on every load). What a pixel lets through of the background is the difference of
+  the two read-backs, so alpha is 255 less the smallest difference of the three channels and the colour is the
+  read-back on black divided by alpha; the picture is cut to the pixels with alpha. It goes to the page as straight
+  RGBA (`ue_pagemovie_overlay`; `putImageData` takes straight alpha) with its place in the movie's picture, and the
+  page lays it on a canvas in a box of the movie's aspect fitted as the video is, so the text stays where it is on the
+  movie whatever the window's shape. The page clears it when a movie starts and when it stops.
 - The text sits in the band the movies leave for it (`load-movie`'s screenshot, DM-Deck at 1024x768: "DeathMatch",
   "Deck" twice as large, the hint below, as the native player draws them). A web font is not needed.
 - First drawn into a target of the viewport's size, the picture cost 16 to 17 ms at 1024x768, 33 to 42 ms at
@@ -7784,3 +7784,65 @@ before the translucency, at GLES3 only: a new pass). Not done.
   loading frame (54 ms on this GPU at this size, measured with the viewport-sized target): the first read-back waits
   for it, where a load without one leaves the GPU to finish it alongside its own work. The rest is the read-backs and
   the alpha of the larger box.
+
+## A level's first frame after a movie finished a few hundred programs
+
+- Where the browser compiles serially (no `KHR_parallel_shader_compile`), a program linked ahead was finished at its
+  first draw: the link status question has Chromium fetch the program's info, a round trip to its GPU process, which
+  makes the program's pipeline at that draw too. While a fullscreen movie plays the game does not draw
+  (`SetGameRenderingEnabled`), and a match opened under the startup movies (Intel's logo ends 7-9 s into it) drew its
+  first frame with every material in view: 226 programs on WAR-Torlan (789 ms of round trips; the GPU process spent
+  613 ms in 866 WebGL flushes, about 2 ms a program), 187 on DM-Deck, 198 on DM-RisingSun: a 0.73-0.85 s frame. The
+  page went on drawing; the game's canvas stood still.
+- Two keys of `[ufront.OpenGL]` in the engine ini, read when the renderer starts, can spread that over frames where
+  the browser compiles serially (where it compiles in parallel a draw goes without its program until the driver has
+  it, and they do nothing). `NewProgramsPerFrame` is the most programs a frame takes that its draws have not used: the
+  other draws are left out until a later frame takes theirs. `FinishAheadMsPerFrame` finishes the programs linked
+  ahead for that many milliseconds at the start of each frame, oldest first (`FinishAheadPrograms`). At 10000 and 0,
+  the defaults, a level's first frame finishes every program it draws with: one long frame, and the level whole from
+  it. At 8 and 4 the frames stay short, and the level's first view comes in over half a second (12-15 frames), what is
+  not finished yet missing from it. A picture drawn once (a portrait, a page movie's text) finishes its programs at
+  once at any setting.
+- Measured as the links were (medians of 3; warm = the startup movies over the match start, cold = without), before /
+  with 8 and 4: the longest engine frame in the first 20 s of play; then `LoadMap` and `START MATCH` seconds:
+
+  | | DM-Deck | DM-RisingSun | WAR-Torlan |
+  |---|---|---|---|
+  | warm | 749 / 94 ms; 1.1 / 1.1, 6.2 / 5.6 s | 733 / 68; 1.1 / 1.0, 5.7 / 5.1 | 833 / 97; 2.3 / 2.3, 7.2 / 7.2 |
+  | cold | 29 / 37; 2.2 / 1.7, 11 / 6 | 41 / 69; 2.1 / 1.6, 11 / 6.5 | 33 / 33; 4.7 / 3.4, 12 / 9.9 |
+  | warm, parallel | 115 / 105; 1.1 / 1.1, 6.3 / 5.6 | 88 / 83; 1.1 / 1.1, 6.0 / 5.9 | 157 / 174 (of 6); 2.6 / 2.6, 7.3 / 7.2 |
+  | cold, parallel | 79 / 74; 1.4 / 1.4, 5.9 / 5.9 | 63 / 33; 1.5 / 1.5, 5.7 / 8.9 | 57 / 33; 3.0 / 3.0, 9.1 / 9.3 |
+
+  The page's longest wait in play was 31-39 ms and is 37-39 ms. Where the browser compiles in parallel nothing
+  changes (its numbers move within their spread). A first visit's `LoadMap` is shorter: the menu's programs are
+  finished during the menu, and in a traced pair the level's 1,650 shader compiles took Chromium's GPU thread 0.8 s
+  instead of 1.9 s (half came back at once, as from a cache). The DM maps' `START MATCH` comes 4 s or 8 s after
+  `LoadMap`, either way in every build.
+- Tried and dropped: finishing first draws for up to 8 ms a frame and asking for the rest in later frames (the frame
+  went, but the page waited 80-120 ms behind the pipelines); finishing the programs ahead alone (the round trips went,
+  the pipelines stayed: a 0.5 s frame, and the page waited 150 ms).
+
+- Under the page's loading movie the game draws nothing either: the movie stays up 0.4-0.6 s after the script's stop,
+  while the first frame finishes the programs, and at 8 and 4 the level comes in after it, over 0.5-0.8 s.
+  `DrawUnderLoadingMovie` (`[ufront.OpenGL]`, `GRHIDrawUnderPageMovie`) has the game draw on under the page's movie,
+  which covers the window, so the level's first frames are behind it: `Auto`, the default, where the browser compiles
+  serially; `True` everywhere; `False` never, as natively. Menu to map with the loading movies (startup movies off),
+  medians of 3, serial: the movie gone after the stop; the longest engine frame in the 2 s after the stop; menu to the
+  movie gone:
+
+  | | DM-Deck | DM-RisingSun | WAR-Torlan |
+  |---|---|---|---|
+  | warm, `False` | 535 ms, 90 ms; 6.6 s | 493, 82; 6.2 | 622, 84; 7.2 |
+  | warm, `Auto` | 29, 94; 5.4 | 17, 86; 5.0 | 38, 96; 7.0 |
+  | warm, `Auto`, 8 and 4 | 32, 63; 6.5 | 31, 60; 5.6 | 41, 78; 7.0 |
+  | cold, `False` | 512, 106; 10 | 402, 112; 10 | 591, 109; 11 |
+  | cold, `Auto` | 17, 88; 7.2 | 16, 96; 8 | 16, 74; 12 |
+  | cold, `Auto`, 8 and 4 | 18, 51; 7 | 18, 47; 6.4 | 15, 71; 9.9 |
+
+  The draws held back after the movie are 0.48-0.80 s at `False` with 8 and 4, 27-75 ms at `Auto`. A game drawing
+  under the movie loads longer, its frames pacing the ticks that make the characters' meshes a few at a time:
+  WAR-Torlan cold, 12 s against 11 at 10000 and 0. The DM maps' `START MATCH` comes 4 s or 8 s after `LoadMap`, so
+  their load times spread. Where the browser compiles in parallel the movie goes 40-80 ms after the stop anyway;
+  `True` there made WAR-Torlan's load 0.3-0.4 s longer (7.2 / 6.9 s warm, 9.2 / 8.8 s cold) for a longest frame after
+  the stop of 71 / 106 and 63 / 81 ms, and 1 / 50 pairs waited for at their first draw in the first 20 s of play
+  (cold).

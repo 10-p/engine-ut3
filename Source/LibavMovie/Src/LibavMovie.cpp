@@ -1092,13 +1092,15 @@ public:
 			debugf( NAME_Log, TEXT("Movie: the page has no %s to show; the map loads without it"), *Name );
 			return FALSE;
 		}
-		// as GameThreadPrepare: the game draws nothing while the movie shows
+		// as GameThreadPrepare, the game draws nothing while the movie shows, unless the renderer has it draw on under
+		// the movie (GRHIDrawUnderPageMovie): the level's first frames, and the shaders they finish, are then behind it
 		GameThreadMovieName = Name;
 		bPageMovie = TRUE;
 		bPageStopPending = FALSE;
-		FViewport::SetGameRenderingEnabled( FALSE );
+		FViewport::SetGameRenderingEnabled( GRHIDrawUnderPageMovie );
 		MovieFinishEvent->Reset();
-		debugf( NAME_Log, TEXT("Movie: %s plays in the page, silent"), *Path );
+		debugf( NAME_Log, TEXT("Movie: %s plays in the page, silent%s"), *Path,
+			GRHIDrawUnderPageMovie ? TEXT(", the game drawing under it") : TEXT("") );
 		GameThreadShowPageOverlays( Path );
 		return TRUE;
 	}
