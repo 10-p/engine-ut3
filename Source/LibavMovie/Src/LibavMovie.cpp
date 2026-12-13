@@ -862,6 +862,9 @@ static FString LibavLocateMovie( const FString& Name )
 	return FString();
 }
 
+/** The page's player for the loading movies (LibavMovieSetPageMovies); none outside a page. */
+static FLibavPageMovies GLibavPageMovies = { NULL, NULL, NULL };
+
 /*-----------------------------------------------------------------------------
 	FFullScreenMovieLibav.
 -----------------------------------------------------------------------------*/
@@ -873,7 +876,7 @@ public:
 	:	FFullScreenMovieSupport( TRUE ), bUseSound(bInUseSound), CurrentFrame(-1), Movie(NULL), Viewport(NULL),
 		AudioDevice(NULL), EffectsVolume(0.7f), VoiceVolume(0.7f), bSkippable(FALSE), bMuted(FALSE), StartupStep(-1),
 		bWaitingForEndOfRequiredMovies(FALSE), UploadedRevision(-1), LastDrawTime(0.0), LastSizeX(0), LastSizeY(0),
-		bRedraw(FALSE)
+		bRedraw(FALSE), bPageMovie(FALSE), bPageStopPending(FALSE)
 	{
 		MovieFinishEvent = GSynchronizeFactory->CreateSynchEvent( TRUE );
 		MovieFinishEvent->Trigger();
@@ -890,6 +893,10 @@ public:
 				{
 					SkippableMovieNames.AddItem( It.Value() );
 				}
+				else if( It.Key() == TEXT("LoadMapMovies") )
+				{
+					LoadMapMovieNames.AddItem( It.Value() );
+				}
 			}
 		}
 	}
@@ -898,6 +905,12 @@ public:
 
 	virtual void Tick( FLOAT DeltaTime )
 	{
+		// (a page has no rendering thread: this runs on the game thread, after the frame the game drew again)
+		if( bPageStopPending )
+		{
+			bPageStopPending = FALSE;
+			GLibavPageMovies.Stop();
+		}
 		if( !Movie )
 		{
 			return;
@@ -913,7 +926,7 @@ public:
 
 	virtual UBOOL IsTickable() const
 	{
-		return Movie != NULL;
+		return Movie != NULL || bPageStopPending;
 	}
 
 	// FViewportClient interface.
@@ -967,6 +980,16 @@ public:
 
 	virtual void GameThreadStopMovie( FLOAT DelayInSeconds = 0.0f, UBOOL bWaitForMovie = TRUE, UBOOL bForceStop = FALSE )
 	{
+		if( bPageMovie )
+		{
+			// the page hides its movie at the next frame, once this one of the game's has reached the screen
+			bPageMovie = FALSE;
+			bPageStopPending = TRUE;
+			debugf( NAME_Log, TEXT("Movie: %s ends; the game draws again"), *GameThreadMovieName );
+			FViewport::SetGameRenderingEnabled( TRUE );
+			MovieFinishEvent->Trigger();
+			return;
+		}
 		ENQUEUE_UNIQUE_RENDER_COMMAND_TWOPARAMETER( LibavStopMovie, FFullScreenMovieLibav*, Player, this, UBOOL, bForce, bForceStop,
 		{
 			Player->StopMovie( bForce );
@@ -1028,8 +1051,32 @@ public:
 		return GameThreadMovieName;
 	}
 
+	virtual UBOOL GameThreadPlayPageMovie( const TCHAR* MovieFilename )
+	{
+		if( !GLibavPageMovies.Play || !MovieFinishEvent->Wait( 0 ) )
+		{
+			return FALSE;
+		}
+		const FString Name = FFilename( MovieFilename ).GetBaseFilename();
+		const FString Path = LocateMovie( Name );
+		if( Path.Len() == 0 || !GLibavPageMovies.Play( *Path ) )
+		{
+			debugf( NAME_Log, TEXT("Movie: the page has no %s to show; the map loads without it"), *Name );
+			return FALSE;
+		}
+		// as GameThreadPrepare: the game draws nothing while the movie shows
+		GameThreadMovieName = Name;
+		bPageMovie = TRUE;
+		bPageStopPending = FALSE;
+		FViewport::SetGameRenderingEnabled( FALSE );
+		MovieFinishEvent->Reset();
+		debugf( NAME_Log, TEXT("Movie: %s plays in the page, silent"), *Path );
+		return TRUE;
+	}
+
 	virtual void GameThreadInitiateStartupSequence()
 	{
+		PreparePageMovies();
 		if( ParseParam( appCmdLine(), TEXT("nostartupmovies") ) || StartupMovieNames.Num() == 0 || !MovieFinishEvent->Wait( 0 ) )
 		{
 			return;
@@ -1131,8 +1178,9 @@ private:
 	// game thread
 	UBOOL					bUseSound;
 	FString					GameThreadMovieName;
-	TArray<FString>			StartupMovieNames, SkippableMovieNames;
+	TArray<FString>			StartupMovieNames, SkippableMovieNames, LoadMapMovieNames;
 	FEvent*					MovieFinishEvent;
+	UBOOL					bPageMovie, bPageStopPending;
 	volatile INT			CurrentFrame;
 	// rendering thread
 	FLibavMovieFile*		Movie;
@@ -1154,6 +1202,22 @@ private:
 	FString					ShownSubtitle;
 
 	static FString LocateMovie( const FString& Name ) { return LibavLocateMovie( Name ); }
+
+	/** In a page: the page fetches the loading movies now, so that a map's load finds its movie on the device. */
+	void PreparePageMovies()
+	{
+		if( !GLibavPageMovies.Prepare || LoadMapMovieNames.Num() == 0 )
+		{
+			return;
+		}
+		INT Taken = 0;
+		for( INT i = 0; i < LoadMapMovieNames.Num(); i++ )
+		{
+			const FString Path = LocateMovie( LoadMapMovieNames(i) );
+			Taken += Path.Len() > 0 && GLibavPageMovies.Prepare( *Path ) ? 1 : 0;
+		}
+		debugf( NAME_Log, TEXT("Movie: the page fetches %i of %i loading movies"), Taken, LoadMapMovieNames.Num() );
+	}
 
 	UBOOL IsThisMovie( const TCHAR* MovieFilename ) const
 	{
@@ -1673,6 +1737,11 @@ void LibavMovieRegisterTextureDecoder()
 		// (made here, after the engine's static data: the command registers itself)
 		new FLibavMovieTextureExec();
 	}
+}
+
+void LibavMovieSetPageMovies( const FLibavPageMovies& PageMovies )
+{
+	GLibavPageMovies = PageMovies;
 }
 
 FFullScreenMovieSupport* LibavMovieStaticInitialize( UBOOL bUseSound )

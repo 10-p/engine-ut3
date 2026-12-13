@@ -515,6 +515,13 @@ retail's Bink files (see "Cooking the game folder"); the native builds play eith
 out (they need nasm), its x86 inline assembly is kept on Linux and Android; on ARM (Android) FFmpeg keeps its
 assembly (NEON, chosen at run time) except in the emulator's `-PnoAdvSimd` build. dav1d is its C code everywhere.
 
+A page's engine returns no frame to the browser while a map loads, so the page plays the loading movies itself: the
+page build links the front end's `pagemovie` module (`vendor/glue/pagemovie-shim.js`, `ue_pagemovie_abi.h`), and the
+movie player hands it the movie `UEngine::PlayLoadMapMovie` picks (`GameThreadPlayPageMovie`) and its stop. The page
+shows it over the game, silent; the game draws nothing meanwhile, as natively. The player names the loading movies to
+the page when the engine has started, and the page fetches them in the background; a load whose movie the page does
+not have yet goes on without one. `-nomovie` plays and fetches none.
+
 ## Experimental post-processing
 
 `UT3_WITH_POSTFX` (ON by default) builds the port's soft bloom, motion blur strength and samples and tone mappers

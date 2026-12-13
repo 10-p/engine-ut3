@@ -7692,3 +7692,44 @@ before the translucency, at GLES3 only: a new pass). Not done.
 - Tried and dropped: pacing only after a quarter second without a frame (a character's package loaded right after a
   frame went unpaced: 230 ms); batches sized from the cost per link (no faster); deletes at once, paced like the
   links (the parallel `LoadMap` waits for programs still being linked: +1.2 s).
+
+## Loading movies in the page
+
+- Retail's flow, from the code (`UGameEngine::LoadMap` in `UnGame.cpp`, `UEngine::PlayLoadMapMovie` in
+  `UnEngine.cpp`, the shipped script's `UTPlayerController.CharacterProcessingComplete`) and the game's
+  `[FullScreenMovie]`: a load with a world up (every load but the first at boot) plays one of `LoadMapMovies`
+  (`UT_loadmovie1`..`8`) at random, looping. The movie player stops the game drawing while it plays
+  (`GameThreadPrepare`), so neither the loading screen nor the precaching screen shows: only the movie, with the
+  overlays the script adds to it (the game type, the map's name, a hint). `bShouldStopMovieAtEndOfLoadMap=False` keeps
+  it on after `LoadMap` returns; the script stops it once the players' characters are built (`StopMovie` when the last
+  movie's name holds `UT_loadmovie`), the front end's player controller too. `-nomovie` starts no movie player, so no
+  movie. `bForceNoMovies` is not read by this engine (not in the source, not among retail `UT3.exe`'s strings).
+- The page could not show it: a frame reaches the screen only when the engine's thread returns to the browser, which
+  it does not during `LoadMap`. In a page `PlayLoadMapMovie` now hands the movie it picked to the page
+  (`GameThreadPlayPageMovie`), through the front end's `pagemovie` ABI module (`ue_pagemovie_prepare`, `_play`,
+  `_stop`, proxied to the page's main thread). The page shows it in a `<video>` over the game: the whole window, its
+  aspect kept on black, looping, muted, no pointer events. The engine's side is a native movie's: the game draws
+  nothing while it plays, `IsMoviePlaying` is true, the script's stop ends it, and the page hides it one frame later,
+  once the game's first frame is on the screen. `play` answers at once: a movie the page does not have yet is no
+  movie, and the load goes on as with `-nomovie`.
+- The bytes: when the engine has started (`GameThreadInitiateStartupSequence`, before the startup movies' switch) the
+  player names the eight to the page, which reads them one at a time through the package cache (OPFS, or a download
+  it keeps, outside the download overlay): 1.1 MB after the menu is up, nothing before Start. The movies have no sound
+  track; the engine's own movies (the logos, the cinematics) keep theirs.
+- Not drawn in the page: the script's overlays on the movie (the engine draws them, in its own font, on its frames).
+- Measured on the page (Playwright Chromium, ANGLE on Vulkan, Quadro P620; `-UT3GLRENDERER`, a bot match opened from
+  the menu once the page has the movies; medians of 3; cold = a new profile, warm = one profile primed once; the arms
+  in turns). `LoadMap` seconds (the engine's line), then `open` to `START MATCH` seconds, with the movie / with
+  `-nomovie`:
+
+  | | DM-Deck | DM-RisingSun |
+  |---|---|---|
+  | cold | 2.33 / 2.33; 6.4 / 11.7 | 2.09 / 2.02; 6.1 / 6.7 |
+  | warm | 1.45 / 1.39; 7.6 / 8.7 | 1.33 / 1.26; 8.0 / 9.6 |
+
+  `START MATCH` varies by seconds from run to run (the bots' arrival) in both arms; the movie ends 0.5 s before it.
+  A second warm round with a third arm, the movie handed over but its element given no source (the engine's side
+  alone): DM-Deck 1.40 / 1.37 / 1.41, DM-RisingSun 1.34 / 1.28 / 1.28. The engine's side costs nothing; the video's
+  decoding and drawing in the browser costs up to 0.06 s of a warm `LoadMap` on this machine (Chromium's GPU process
+  runs the video's frames and the load's WebGL links on one thread). The engine names the eight 0.1 to 0.2 s after
+  the menu is up and the page has them 0.2 s after it (served locally), so nothing before the menu changes.
