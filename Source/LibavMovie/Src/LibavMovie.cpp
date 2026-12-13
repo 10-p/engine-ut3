@@ -827,6 +827,34 @@ struct FLibavOverlay
 	FLOAT	WrapWidth;
 };
 
+/** The overlays as a picture for a page to lay over its movie (FLibavPageMovies::Overlay): RGBA, straight alpha,
+    rows top first, Width x Height at X,Y of the movie's frame of FrameWidth x FrameHeight. */
+struct FLibavOverlayPicture
+{
+	TArray<BYTE>	RGBA;
+	INT		Width, Height, X, Y, FrameWidth, FrameHeight;
+	FLibavOverlayPicture() : Width(0), Height(0), X(0), Y(0), FrameWidth(0), FrameHeight(0) {}
+};
+
+/** Where a picture of Aspect (width over height) shows in a viewport of SizeX x SizeY: as large as fits, centred. */
+static void LibavFitFrame( UINT SizeX, UINT SizeY, FLOAT Aspect, FLOAT& FrameX, FLOAT& FrameY, FLOAT& FrameW, FLOAT& FrameH )
+{
+	FrameX = 0.f;
+	FrameY = 0.f;
+	FrameW = SizeX;
+	FrameH = SizeY;
+	if( (FLOAT)SizeX / SizeY < Aspect )
+	{
+		FrameH = SizeX / Aspect;
+		FrameY = (SizeY - FrameH) * 0.5f;
+	}
+	else
+	{
+		FrameW = SizeY * Aspect;
+		FrameX = (SizeX - FrameW) * 0.5f;
+	}
+}
+
 /** A subtitle of a cinematic (Movies/<Name>.txt): from, to (milliseconds) and the key in Subtitles.int. */
 struct FLibavSubtitle
 {
@@ -863,7 +891,7 @@ static FString LibavLocateMovie( const FString& Name )
 }
 
 /** The page's player for the loading movies (LibavMovieSetPageMovies); none outside a page. */
-static FLibavPageMovies GLibavPageMovies = { NULL, NULL, NULL };
+static FLibavPageMovies GLibavPageMovies = { NULL, NULL, NULL, NULL, NULL };
 
 /*-----------------------------------------------------------------------------
 	FFullScreenMovieLibav.
@@ -1071,6 +1099,7 @@ public:
 		FViewport::SetGameRenderingEnabled( FALSE );
 		MovieFinishEvent->Reset();
 		debugf( NAME_Log, TEXT("Movie: %s plays in the page, silent"), *Path );
+		GameThreadShowPageOverlays( Path );
 		return TRUE;
 	}
 
@@ -1452,18 +1481,8 @@ private:
 		ShownSubtitle = Subtitle;
 
 		// the picture fills the viewport at its own aspect, black bars on the sides that are left
-		const FLOAT MovieAspect = (FLOAT)Movie->Width / Movie->Height;
-		FLOAT FrameX = 0.f, FrameY = 0.f, FrameW = SizeX, FrameH = SizeY;
-		if( (FLOAT)SizeX / SizeY < MovieAspect )
-		{
-			FrameH = SizeX / MovieAspect;
-			FrameY = (SizeY - FrameH) * 0.5f;
-		}
-		else
-		{
-			FrameW = SizeY * MovieAspect;
-			FrameX = (SizeX - FrameW) * 0.5f;
-		}
+		FLOAT FrameX, FrameY, FrameW, FrameH;
+		LibavFitFrame( SizeX, SizeY, (FLOAT)Movie->Width / Movie->Height, FrameX, FrameY, FrameW, FrameH );
 
 		RHIBeginDrawingViewport( Viewport->GetViewportRHI() );
 		FLibavBackBuffer BackBuffer;
@@ -1488,27 +1507,7 @@ private:
 		{
 			FCanvas Canvas( &BackBuffer, NULL );
 			const FLOAT Left = SizeX * 0.1f, Right = SizeX * 0.9f;
-			for( INT i = 0; i < Overlays.Num(); i++ )
-			{
-				const FLibavOverlay& Overlay = Overlays(i);
-				const FLOAT X = FrameX + FrameW * Overlay.X;
-				const FLOAT Y = FrameY + FrameH * Overlay.Y;
-				if( Overlay.bIsCentered )
-				{
-					INT XL = 0, YL = 0;
-					StringSize( Overlay.Font, XL, YL, *Overlay.Text );
-					DrawString( &Canvas, (SizeX - XL * Overlay.ScaleX) * 0.5f, Y, *Overlay.Text, Overlay.Font, FLinearColor::White, Overlay.ScaleX, Overlay.ScaleY );
-				}
-				else if( Overlay.bIsWrapped )
-				{
-					FLOAT XL = Min( SizeX * Overlay.WrapWidth, Right - X ), YL = 0.f;
-					DrawStringWrapped( &Canvas, TRUE, X, Y, XL, YL, Overlay.Font, *Overlay.Text, FLinearColor::White );
-				}
-				else
-				{
-					DrawString( &Canvas, X, Y, *Overlay.Text, Overlay.Font, FLinearColor::White, Overlay.ScaleX, Overlay.ScaleY );
-				}
-			}
+			DrawOverlays( &Canvas, SizeX, FrameX, FrameY, FrameW, FrameH );
 			if( Subtitle.Len() )
 			{
 				// (above the bottom tenth, each line centred by its own width, a shadow under it)
@@ -1536,6 +1535,224 @@ private:
 			Canvas.Flush();
 		}
 		RHIEndDrawingViewport( Viewport->GetViewportRHI(), TRUE, FALSE );
+	}
+
+	/** The overlays over a viewport SizeX wide whose movie picture is the frame given (their places are in 0..1 of it). */
+	void DrawOverlays( FCanvas* Canvas, UINT SizeX, FLOAT FrameX, FLOAT FrameY, FLOAT FrameW, FLOAT FrameH ) const
+	{
+		const FLOAT Right = SizeX * 0.9f;
+		for( INT i = 0; i < Overlays.Num(); i++ )
+		{
+			const FLibavOverlay& Overlay = Overlays(i);
+			const FLOAT X = FrameX + FrameW * Overlay.X;
+			const FLOAT Y = FrameY + FrameH * Overlay.Y;
+			if( Overlay.bIsCentered )
+			{
+				INT XL = 0, YL = 0;
+				StringSize( Overlay.Font, XL, YL, *Overlay.Text );
+				DrawString( Canvas, (SizeX - XL * Overlay.ScaleX) * 0.5f, Y, *Overlay.Text, Overlay.Font, FLinearColor::White, Overlay.ScaleX, Overlay.ScaleY );
+			}
+			else if( Overlay.bIsWrapped )
+			{
+				FLOAT XL = Min( SizeX * Overlay.WrapWidth, Right - X ), YL = 0.f;
+				DrawStringWrapped( Canvas, TRUE, X, Y, XL, YL, Overlay.Font, *Overlay.Text, FLinearColor::White );
+			}
+			else
+			{
+				DrawString( Canvas, X, Y, *Overlay.Text, Overlay.Font, FLinearColor::White, Overlay.ScaleX, Overlay.ScaleY );
+			}
+		}
+	}
+
+	/** DrawString's width of Text at ScaleX over a target SizeY high (the font's page and scale for that height). */
+	static FLOAT StringWidth( UFont* Font, const FString& Text, FLOAT ScaleX, UINT SizeY )
+	{
+		const INT PageIndex = Font->GetResolutionPageIndex( SizeY );
+		const FLOAT XScale = ScaleX * Font->GetScalingFactor( SizeY );
+		FLOAT Width = 0.f;
+		for( INT i = 0; i < Text.Len(); i++ )
+		{
+			FLOAT CharX = 0.f, CharY = 0.f;
+			Font->GetCharSize( Text[i], CharX, CharY, PageIndex );
+			Width += (CharX + (i + 1 < Text.Len() && !appIsWhitespace( Text[i + 1] ) ? Font->Kerning : 0)) * XScale;
+		}
+		return Width;
+	}
+
+	/**
+	 * The box DrawOverlays draws in, in whole pixels of the viewport, with a line's height to spare on every side
+	 * (glyphs sit below their line's top by their own offsets); FALSE when it draws nothing. Canvas: one over a target
+	 * of the viewport's size, for the wrapped lines' height (DrawStringWrapped measures without drawing).
+	 */
+	UBOOL OverlaysBox( FCanvas* Canvas, UINT SizeX, UINT SizeY, FLOAT FrameX, FLOAT FrameY, FLOAT FrameW, FLOAT FrameH,
+		INT& BoxX, INT& BoxY, INT& BoxW, INT& BoxH ) const
+	{
+		const FLOAT Right = SizeX * 0.9f;
+		FLOAT MinX = SizeX, MinY = SizeY, MaxX = 0.f, MaxY = 0.f;
+		for( INT i = 0; i < Overlays.Num(); i++ )
+		{
+			const FLibavOverlay& Overlay = Overlays(i);
+			if( !Overlay.Text.Len() )
+			{
+				continue;
+			}
+			const FLOAT X = FrameX + FrameW * Overlay.X;
+			const FLOAT Y = FrameY + FrameH * Overlay.Y;
+			// a line's height, and the wrapped lines' (DrawStringWrapped measures without drawing)
+			FLOAT LineXL = SizeX * 8.f, LineYL = 0.f;
+			DrawStringWrapped( Canvas, FALSE, X, Y, LineXL, LineYL, Overlay.Font, *Overlay.Text, FLinearColor::White );
+			FLOAT Left = X, Width = 0.f, Height = 0.f;
+			if( Overlay.bIsWrapped )
+			{
+				FLOAT XL = Min( SizeX * Overlay.WrapWidth, Right - X ), YL = 0.f;
+				DrawStringWrapped( Canvas, FALSE, X, Y, XL, YL, Overlay.Font, *Overlay.Text, FLinearColor::White );
+				Width = XL;
+				Height = YL;
+			}
+			else
+			{
+				// (a centred line is placed by StringSize, which may take another of the font's pages: the whole width)
+				LineYL *= Overlay.ScaleY;
+				Left = Overlay.bIsCentered ? 0.f : X;
+				Width = Overlay.bIsCentered ? SizeX : StringWidth( Overlay.Font, Overlay.Text, Overlay.ScaleX, SizeY );
+				Height = LineYL;
+			}
+			const FLOAT Spare = Max( LineYL, 1.f );
+			MinX = Min( MinX, Left - Spare );
+			MinY = Min( MinY, Y - Spare );
+			MaxX = Max( MaxX, Left + Width + Spare );
+			MaxY = Max( MaxY, Y + Height + Spare );
+		}
+		BoxX = Clamp<INT>( appFloor( MinX ), 0, SizeX );
+		BoxY = Clamp<INT>( appFloor( MinY ), 0, SizeY );
+		BoxW = Clamp<INT>( appCeil( MaxX ), 0, SizeX ) - BoxX;
+		BoxH = Clamp<INT>( appCeil( MaxY ), 0, SizeY ) - BoxY;
+		return BoxW > 0 && BoxH > 0;
+	}
+
+	/**
+	 * The overlays alone, for a page's movie: placed as Draw places them over Viewport showing a picture of Aspect, drawn
+	 * on black and again on white (what a pixel lets through of the background is its 1 - alpha, the rest its colour),
+	 * cut to what they cover. The target is only the box they are in; it reports the viewport's size, which the fonts'
+	 * pages and scales go by, and the canvas is moved by the box's corner.
+	 */
+	void DrawOverlayPicture( FViewport* InViewport, FLOAT Aspect, FLibavOverlayPicture& Picture ) const
+	{
+		const UINT SizeX = InViewport->GetSizeX();
+		const UINT SizeY = InViewport->GetSizeY();
+		FLOAT FrameX, FrameY, FrameW, FrameH;
+		LibavFitFrame( SizeX, SizeY, Aspect, FrameX, FrameY, FrameW, FrameH );
+		const FSurfaceRHIRef BackBuffer = RHIGetViewportBackBuffer( InViewport->GetViewportRHI() );
+		FLibavBackBuffer Target;
+		Target.Surface = BackBuffer;
+		Target.SizeX = SizeX;
+		Target.SizeY = SizeY;
+		INT BoxX = 0, BoxY = 0, BoxW = 0, BoxH = 0;
+		{
+			FCanvas Measure( &Target, NULL );
+			if( !OverlaysBox( &Measure, SizeX, SizeY, FrameX, FrameY, FrameW, FrameH, BoxX, BoxY, BoxW, BoxH ) )
+			{
+				return;
+			}
+		}
+		const FTexture2DRHIRef Texture = RHICreateTexture2D( BoxW, BoxH, PF_A8R8G8B8, 1, TexCreate_ResolveTargetable, NULL );
+		Target.Surface = RHICreateTargetableSurface( BoxW, BoxH, PF_A8R8G8B8, Texture, 0, TEXT("LibavOverlays") );
+		TArray<BYTE> OnBlack, OnWhite;
+		for( INT Pass = 0; Pass < 2; Pass++ )
+		{
+			RHISetRenderTarget( Target.Surface, FSurfaceRHIRef() );
+			RHISetScissorRect( FALSE, 0, 0, 0, 0 );
+			RHIClear( TRUE, Pass ? FLinearColor::White : FLinearColor::Black, FALSE, 0.f, FALSE, 0 );
+			FCanvas Canvas( &Target, NULL );
+			Canvas.PushRelativeTransform( FTranslationMatrix( FVector( -BoxX, -BoxY, 0.f ) ) );
+			DrawOverlays( &Canvas, SizeX, FrameX, FrameY, FrameW, FrameH );
+			Canvas.Flush();
+			RHIReadSurfaceData( Target.Surface, 0, 0, BoxW - 1, BoxH - 1, Pass ? OnWhite : OnBlack, CubeFace_PosX );
+		}
+		RHISetRenderTarget( BackBuffer, FSurfaceRHIRef() );
+		const INT Pixels = BoxW * BoxH;
+		if( OnBlack.Num() != Pixels * 4 || OnWhite.Num() != Pixels * 4 )
+		{
+			return;
+		}
+
+		// alpha (into OnWhite's), and the box where it is not 0; the bytes are blue, green, red, alpha
+		INT MinX = BoxW, MinY = BoxH, MaxX = -1, MaxY = -1;
+		BYTE* White = &OnWhite(0);
+		const BYTE* Black = &OnBlack(0);
+		for( INT Y = 0; Y < BoxH; Y++ )
+		{
+			for( INT X = 0; X < BoxW; X++, White += 4, Black += 4 )
+			{
+				const INT Through = Min( Min( White[0] - Black[0], White[1] - Black[1] ), White[2] - Black[2] );
+				White[3] = (BYTE)Clamp( 255 - Through, 0, 255 );
+				if( White[3] )
+				{
+					MinX = Min( MinX, X );
+					MaxX = Max( MaxX, X );
+					MinY = Min( MinY, Y );
+					MaxY = Max( MaxY, Y );
+				}
+			}
+		}
+		if( MaxX < 0 )
+		{
+			return;
+		}
+		Picture.Width = MaxX - MinX + 1;
+		Picture.Height = MaxY - MinY + 1;
+		Picture.X = BoxX + MinX - appRound( FrameX );
+		Picture.Y = BoxY + MinY - appRound( FrameY );
+		Picture.FrameWidth = appRound( FrameW );
+		Picture.FrameHeight = appRound( FrameH );
+		Picture.RGBA.Empty( Picture.Width * Picture.Height * 4 );
+		Picture.RGBA.Add( Picture.Width * Picture.Height * 4 );
+		BYTE* Out = &Picture.RGBA(0);
+		for( INT Y = MinY; Y <= MaxY; Y++ )
+		{
+			for( INT X = MinX; X <= MaxX; X++, Out += 4 )
+			{
+				const BYTE* In = &OnBlack( (Y * BoxW + X) * 4 );
+				const INT Alpha = OnWhite( (Y * BoxW + X) * 4 + 3 );
+				Out[0] = Alpha ? (BYTE)Min( (In[2] * 255 + Alpha / 2) / Alpha, 255 ) : 0;
+				Out[1] = Alpha ? (BYTE)Min( (In[1] * 255 + Alpha / 2) / Alpha, 255 ) : 0;
+				Out[2] = Alpha ? (BYTE)Min( (In[0] * 255 + Alpha / 2) / Alpha, 255 ) : 0;
+				Out[3] = (BYTE)Alpha;
+			}
+		}
+	}
+
+	/** In a page: the overlays the loading screen added, drawn as over a native movie, laid over the page's movie at Path. */
+	void GameThreadShowPageOverlays( const FString& Path )
+	{
+		FViewport* GameViewport = GEngine && GEngine->GameViewport ? GEngine->GameViewport->Viewport : NULL;
+		INT MovieX = 0, MovieY = 0;
+		if( !GLibavPageMovies.Size || !GLibavPageMovies.Overlay || !GameViewport || GameViewport->GetSizeX() == 0 ||
+			GameViewport->GetSizeY() == 0 || !GLibavPageMovies.Size( *Path, MovieX, MovieY ) || MovieX <= 0 || MovieY <= 0 )
+		{
+			debugf( NAME_Log, TEXT("Movie: the page has no size for %s yet: no text over it"), *Path );
+			return;
+		}
+		const DOUBLE StartTime = appSeconds();
+		FLibavOverlayPicture Picture;
+		struct FParams { FViewport* Viewport; FLOAT Aspect; FLibavOverlayPicture* Picture; };
+		FParams Params = { GameViewport, (FLOAT)MovieX / MovieY, &Picture };
+		ENQUEUE_UNIQUE_RENDER_COMMAND_TWOPARAMETER( LibavDrawOverlayPicture, FFullScreenMovieLibav*, Player, this, FParams, Params, Params,
+		{
+			Player->DrawOverlayPicture( Params.Viewport, Params.Aspect, *Params.Picture );
+		});
+		FlushRenderingCommands();
+		if( Picture.Width > 0 )
+		{
+			GLibavPageMovies.Overlay( &Picture.RGBA(0), Picture.Width, Picture.Height, Picture.X, Picture.Y, Picture.FrameWidth, Picture.FrameHeight );
+		}
+		FString Texts;
+		for( INT i = 0; i < Overlays.Num(); i++ )
+		{
+			Texts += FString::Printf( TEXT("%s\"%s\""), Texts.Len() ? TEXT(", ") : TEXT(""), *Overlays(i).Text );
+		}
+		debugf( NAME_Log, TEXT("Movie: over it %s, %ix%i at %i,%i of %ix%i, in %.1f ms"), Texts.Len() ? *Texts : TEXT("nothing"),
+			Picture.Width, Picture.Height, Picture.X, Picture.Y, Picture.FrameWidth, Picture.FrameHeight, (appSeconds() - StartTime) * 1000.0 );
 	}
 
 	/** Splits a text into lines no wider than Width (at spaces). */

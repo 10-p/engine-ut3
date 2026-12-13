@@ -322,6 +322,21 @@ static void PageStopMovie()
 {
 	ue_pagemovie_stop();
 }
+static UBOOL PageMovieSize( const TCHAR* Path, INT& Width, INT& Height )
+{
+	int W = 0, H = 0;
+	if( ue_pagemovie_size( TCHAR_TO_UTF8(*PageMoviePath( Path )), &W, &H ) <= 0 )
+	{
+		return FALSE;
+	}
+	Width = W;
+	Height = H;
+	return TRUE;
+}
+static void PageMovieOverlay( const BYTE* RGBA, INT Width, INT Height, INT X, INT Y, INT FrameWidth, INT FrameHeight )
+{
+	ue_pagemovie_overlay( RGBA, Width, Height, X, Y, FrameWidth, FrameHeight );
+}
 #endif
 
 /** global for full screen movie player */
@@ -350,7 +365,7 @@ void appInitFullScreenMoviePlayer()
 #elif UT3_WITH_LIBAVMOVIE
 		GFullScreenMovie = LibavMovieStaticInitialize(bUseSound);
 #if UT3_WEB_PAGE
-		const FLibavPageMovies PageMovies = { PagePrepareMovie, PagePlayMovie, PageStopMovie };
+		const FLibavPageMovies PageMovies = { PagePrepareMovie, PagePlayMovie, PageStopMovie, PageMovieSize, PageMovieOverlay };
 		LibavMovieSetPageMovies( PageMovies );
 #endif
 #else
