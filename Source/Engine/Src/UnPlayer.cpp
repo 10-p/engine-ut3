@@ -260,6 +260,9 @@ void UGameViewportClient::Tick( FLOAT DeltaTime )
 
 	// Reset the flag. It will be turned on again if we actually draw our cursor.
 	bDisplayingUIMouseCursor = FALSE;
+
+	// A controller with a field of view of its own works it out again for a new window size (AutoFov.h).
+	ufrontAutoFovViewportTick( this );
 }
 
 FString UGameViewportClient::ConsoleCommand(const FString& Command)

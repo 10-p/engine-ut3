@@ -82,6 +82,9 @@ AUTOFOV 2                   Adaptive, the default (1 is Hor+ on narrow windows t
 `AUTOFOV` is for the session; `-ini:Engine:[ufront.AutoFOV]:AutoFOV=0` sets it for a run. With `-UFRONTLOG` the log
 has `[AutoFOV] viewport=...` and `[AutoFOV] weapon ...` lines with the angles drawn.
 
+foxMod's controllers draw their own Hor+ (`OwnFovControllers`); `OwnFovRefresh=UpdateSplitscreenTweaks` has them work
+it out again when the window changes size, split screen included.
+
 ## Split screen and pads (`Source/SDL2Drv/Src/SDL2Pads.cpp`)
 
 foxMod's split screen: a match with its "Splitscreen / Controller / FOV" mutator, then Settings → Player →

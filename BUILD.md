@@ -322,7 +322,10 @@ The window can be sized by its frame. `-inputtrace` logs every window, key and m
   `foxMod.foxPlayerController,foxMod_CBP.foxMTPlayerController`; its campaign lobby's
   `foxMissionPlayerController` keeps the stock field of view, so AutoFOV widens that one); views of those
   controllers and their subclasses are left as the mod draws them. With `-UFRONTLOG` the `[AutoFOV]` line of such a
-  view says so. A first-person weapon, drawn at a field of view of its own, is widened by the same factor as the
+  view says so. `OwnFovRefresh` names the function, without parameters, that such a controller works its field of
+  view out with (foxMod: `UpdateSplitscreenTweaks`); a tick after the window changes size the engine calls it on
+  each of them, and with `-UFRONTLOG` says `[AutoFOV] window WxH from frame N: <function> on K player controller(s)
+  at frame M`. A first-person weapon, drawn at a field of view of its own, is widened by the same factor as the
   world, so its beams and muzzle effects stay on it and it looks as at 4:3 (above 1.7:1 UT3's script moves and
   tilts it for a wide screen, as retail does); with `-UFRONTLOG` its line is `[AutoFOV] weapon viewport=WxH
   base=B drawFov=D`, engine-uc2's. As in engine-u2 there is no `WeaponScale`: a gun widened less than the world

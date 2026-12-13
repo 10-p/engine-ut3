@@ -7644,3 +7644,18 @@ before the translucency, at GLES3 only: a new pass). Not done.
   foxMod works them out only when it reads the profile (a match's start, Settings closed, a player added or
   removed): a canvas resized during a match keeps the old angles until then (4 players at 16:9 resized to 4:3: 91.31
   in a 4:3 view, a 75 degree vertical angle, until Settings is closed).
+
+## foxMod's angles after a resize: OwnFovRefresh
+
+- foxMod's `UpdateSplitscreenTweaks` (no parameters) works a controller's Hor+ out: `FindAspectRatio` (the view's
+  shape, from the canvas size its viewport client's `PostRender` keeps), then `EFOV` of the profile's Desired FOV. It
+  also sets the crosshair scale and the profile's player count from the players there are, and on player one sets a
+  0.01 s timer for the same on the others. foxMod calls it only from its profile read and from `SSConnect` and
+  `SSDisconnect`, so a resized window kept the old angles (one player too).
+- `[ufront.AutoFOV] OwnFovRefresh` names that function; `UGameViewportClient::Tick` calls it on each player whose
+  controller is an `OwnFovControllers` class a tick after the window's size changes. The tick before has drawn a frame
+  at the new size, so `PostRender` has the new canvas size; that frame is the only one at the old angles. A window
+  dragged through many sizes gets a call at each size it keeps for a tick.
+- Measured on the web build (DM-Deck, foxMod's split-screen mutator): one player 1280x720 to 1024x768, 91.31 to 75.00;
+  four players 1280x720 to 1024x768, 91.31 to 75.00 in each view, then to 1680x720, 106.65 in each; the vertical
+  angle 59.84 throughout. A stock match (`UTPlayerController`) is not in `OwnFovControllers` and gets no call.
