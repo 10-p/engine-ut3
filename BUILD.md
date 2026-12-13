@@ -521,9 +521,10 @@ movie player hands it the movie `UEngine::PlayLoadMapMovie` picks (`GameThreadPl
 shows it over the game, silent; the game draws nothing meanwhile, as natively. The script's overlays for the movie
 (the loading screen's game type, map name and hint) are drawn by the player as over a movie of its own, placed at the
 movie's aspect (`ue_pagemovie_size`, which the page reads from the movie), once, offscreen in a target the size of
-their box, on black and on white; the two read-backs give each pixel's alpha, and the page lays the picture over its movie (`ue_pagemovie_overlay`) until it
-stops. The player names the loading movies to the page when the engine has started, and the page fetches them in the
-background; a load whose movie the page does not have yet goes on without one. `-nomovie` plays and fetches none.
+their box, on black and on white, their shaders finished first; the two read-backs give each pixel's alpha, and the
+page lays the picture over its movie (`ue_pagemovie_overlay`) until it stops. The player names the loading movies to
+the page when the engine has started, and the page fetches them in the background; a load whose movie the page does
+not have yet goes on without one. `-nomovie` plays and fetches none.
 
 ## Experimental post-processing
 

@@ -1658,6 +1658,8 @@ private:
 		const FTexture2DRHIRef Texture = RHICreateTexture2D( BoxW, BoxH, PF_A8R8G8B8, 1, TexCreate_ResolveTargetable, NULL );
 		Target.Surface = RHICreateTargetableSurface( BoxW, BoxH, PF_A8R8G8B8, Texture, 0, TEXT("LibavOverlays") );
 		TArray<BYTE> OnBlack, OnWhite;
+		// (drawn once: no draw of it may wait for a later frame)
+		GRHIDrawingOnce = TRUE;
 		for( INT Pass = 0; Pass < 2; Pass++ )
 		{
 			RHISetRenderTarget( Target.Surface, FSurfaceRHIRef() );
@@ -1669,6 +1671,7 @@ private:
 			Canvas.Flush();
 			RHIReadSurfaceData( Target.Surface, 0, 0, BoxW - 1, BoxH - 1, Pass ? OnWhite : OnBlack, CubeFace_PosX );
 		}
+		GRHIDrawingOnce = FALSE;
 		RHISetRenderTarget( BackBuffer, FSurfaceRHIRef() );
 		const INT Pixels = BoxW * BoxH;
 		if( OnBlack.Num() != Pixels * 4 || OnWhite.Num() != Pixels * 4 )

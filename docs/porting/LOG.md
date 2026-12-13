@@ -7745,17 +7745,19 @@ before the translucency, at GLES3 only: a new pass). Not done.
   to the viewport, the fonts at the page and scale for the viewport's height (`LibavMovie.cpp`, `Draw`).
 - In a page the movie is the page's, so the player draws the overlays once, when the page's movie starts
   (`GameThreadPlayPageMovie`): the game draws nothing while a movie plays, so `DrawTransition` does not run again
-  before the movie stops and the text cannot change. The page reads each movie's picture size when its bytes arrive
-  (a `<video>` element's metadata) and tells the engine (`ue_pagemovie_size`), so the overlays are placed at the
-  movie's aspect as `Draw` places them. They are drawn offscreen with the engine's canvas and fonts, in a target the
-  size of the box they are in (a line's height spare on every side; the target reports the viewport's size, which the
-  fonts' pages and scales go by, and the canvas is moved by the box's corner), once on black and once on white. What a
-  pixel lets through of the background is the difference of the two read-backs, so alpha is 255 less the smallest
-  difference of the three channels and the colour is the read-back on black divided by alpha; the picture is cut to
-  the pixels with alpha. It goes to the page as straight RGBA (`ue_pagemovie_overlay`; `putImageData` takes straight
-  alpha) with its place in the movie's picture, and the page lays it on a canvas in a box of the movie's aspect fitted
-  as the video is, so the text stays where it is on the movie whatever the window's shape. The page clears it when a
-  movie starts and when it stops.
+  before the movie stops and the text cannot change. The page reads each movie's picture size when its bytes arrive (a
+  `<video>` element's metadata) and tells the engine (`ue_pagemovie_size`), so the overlays are placed at the movie's
+  aspect as `Draw` places them. They are drawn offscreen with the engine's canvas and fonts, in a target the size of
+  the box they are in (a line's height spare on every side; the target reports the viewport's size, which the fonts'
+  pages and scales go by, and the canvas is moved by the box's corner), once on black and once on white, its draws
+  finishing their shaders (`GRHIDrawingOnce`, as a portrait's: where the browser compiles in parallel a draw whose
+  shaders are not ready is left out, and the picture was empty on every load). What a pixel lets through of the
+  background is the difference of the two read-backs, so alpha is 255 less the smallest difference of the three
+  channels and the colour is the read-back on black divided by alpha; the picture is cut to the pixels with alpha. It
+  goes to the page as straight RGBA (`ue_pagemovie_overlay`; `putImageData` takes straight alpha) with its place in
+  the movie's picture, and the page lays it on a canvas in a box of the movie's aspect fitted as the video is, so the
+  text stays where it is on the movie whatever the window's shape. The page clears it when a movie starts and when it
+  stops.
 - The text sits in the band the movies leave for it (`load-movie`'s screenshot, DM-Deck at 1024x768: "DeathMatch",
   "Deck" twice as large, the hint below, as the native player draws them). A web font is not needed.
 - First drawn into a target of the viewport's size, the picture cost 16 to 17 ms at 1024x768, 33 to 42 ms at
