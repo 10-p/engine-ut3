@@ -94,9 +94,6 @@ extern const TCHAR* GRHIShaderTypeBeingCreated;
 /** The renderer draws no pass per light: what lights a primitive has to be in its base pass (a light environment's sky light). */
 extern UBOOL GRHINoLightPasses;
 
-/** The renderer draws the passes of lights with static shadowing (shadow maps) where dynamic lights are off. */
-extern UBOOL GRHIStaticShadowingPasses;
-
 /**
  * FALSE where an occlusion query only says whether any sample passed (OpenGL ES, WebGL). The visible pixels of a
  * primitive whose count is read (a lens flare's) are then counted in screen tiles of a query each (SceneOcclusion.cpp).

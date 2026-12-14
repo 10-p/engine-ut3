@@ -81,8 +81,6 @@ FSimpleGLDynamicRHI::FSimpleGLDynamicRHI()
 	NumSimpleDraws = NumSimplePrograms = NumOtherDraws = NumNamedDraws = 0;
 	bSimpleCensus = ParseParam(appCmdLine(),TEXT("simplecensus"));
 	appMemzero(NumDrawsByReason,sizeof(NumDrawsByReason));
-	// (lights with static shadowing stay in the scene: their passes light the surfaces that have no light map)
-	GRHIStaticShadowingPasses = TRUE;
 	GRHISimpleMaterialHook = OpenGLSimpleMaterialHook;
 	GRHINoLightPasses = GOpenGLSimpleSession;
 	debugf(NAME_Init,GOpenGLSimpleSession
@@ -1725,23 +1723,17 @@ static const ANSICHAR GTreePixelText[] =
 	"uniform sampler2D TextureBase;\nvarying vec2 v_TexCoord;\nvarying vec3 v_Light;\nvarying float v_Clip;\n"
 	"void main()\n{\n\tvec4 Base = texture2D(TextureBase, v_TexCoord);\n\tif( Base.a < v_Clip ) { discard; }\n\tgl_FragColor = vec4(Base.rgb * v_Light, 1.0);\n}\n";
 
-// A point or spot light's pass on a mesh of the local vertex factory: what PointLightPixelShader.usf and
-// SpotLightPixelShader.usf say for the simplest of materials (its base texture as the diffuse colour, the mesh's own
-// normal): the light's colour times the angle to it and its radial falloff, a spot light's cone, and the static
-// shadowing (a shadow texture's red squared at the light map coordinate, or a vertex stream's value). Added to what
-// the base pass drew, in the blend state the engine set.
-#define SIMPLE_LIGHT_VERTEX(Declarations,Body) \
-	"attribute vec4 in_Position;\nattribute vec4 in_Normal;\nattribute vec2 in_TexCoord0;\n" \
-	"uniform mat4 LocalToWorld;\nuniform mat4 u_localtoprojection;\nuniform vec4 LightPositionAndInvRadius;\n" \
-	"varying vec2 v_TexCoord;\nvarying vec3 v_Normal;\nvarying vec3 v_LightVector;\n" Declarations \
-	"void Main()\n{\n\tvec4 World = LocalToWorld * in_Position;\n\tgl_Position = in_Position * u_localtoprojection;\n\tv_TexCoord = in_TexCoord0;\n" \
-	"\tv_Normal = (LocalToWorld * vec4(in_Normal.xyz / 127.5 - 1.0, 0.0)).xyz;\n" \
-	"\tv_LightVector = (LightPositionAndInvRadius.xyz - World.xyz) * LightPositionAndInvRadius.w;\n" Body "}\n"
-static const ANSICHAR GLightVertexText[] = SIMPLE_LIGHT_VERTEX("","");
-static const ANSICHAR GLightShadowVertexVertexText[] = SIMPLE_LIGHT_VERTEX("attribute float in_BlendWeight;\nvarying vec2 v_Shadow;\n",
-	"\tv_Shadow = vec2(in_BlendWeight, 0.0);\n");
-static const ANSICHAR GLightShadowTextureVertexText[] = SIMPLE_LIGHT_VERTEX("attribute vec2 in_Color0;\nuniform vec4 ShadowCoordinateScaleBias;\nvarying vec2 v_Shadow;\n",
-	"\tv_Shadow = in_Color0 * ShadowCoordinateScaleBias.xy + ShadowCoordinateScaleBias.wz;\n");
+// A dynamic light's pass on a mesh of the local vertex factory, for a light without static shadowing: what
+// PointLightPixelShader.usf and SpotLightPixelShader.usf say for the simplest of materials (its base texture as the
+// diffuse colour, the mesh's own normal): the light's colour times the angle to it and its radial falloff, and a
+// spot light's cone. Added to what the base pass drew, in the blend state the engine set.
+static const ANSICHAR GLightVertexText[] =
+	"attribute vec4 in_Position;\nattribute vec4 in_Normal;\nattribute vec2 in_TexCoord0;\n"
+	"uniform mat4 LocalToWorld;\nuniform mat4 u_localtoprojection;\nuniform vec4 LightPositionAndInvRadius;\n"
+	"varying vec2 v_TexCoord;\nvarying vec3 v_Normal;\nvarying vec3 v_LightVector;\n"
+	"void Main()\n{\n\tvec4 World = LocalToWorld * in_Position;\n\tgl_Position = in_Position * u_localtoprojection;\n\tv_TexCoord = in_TexCoord0;\n"
+	"\tv_Normal = (LocalToWorld * vec4(in_Normal.xyz / 127.5 - 1.0, 0.0)).xyz;\n"
+	"\tv_LightVector = (LightPositionAndInvRadius.xyz - World.xyz) * LightPositionAndInvRadius.w;\n}\n";
 #define SIMPLE_LIGHT_PIXEL(Uniforms,Cone) \
 	"uniform sampler2D TextureBase;\nuniform sampler2D TextureMask;\nuniform float u_alpharef;\nuniform float u_maskalpha;\n" \
 	"uniform vec4 LightColorAndFalloffExponent;\n" Uniforms \
@@ -1754,16 +1746,6 @@ static const ANSICHAR GLightShadowTextureVertexText[] = SIMPLE_LIGHT_VERTEX("att
 static const ANSICHAR GPointLightPixelText[] = SIMPLE_LIGHT_PIXEL("", "\tfloat Cone = 1.0;\n");
 static const ANSICHAR GSpotLightPixelText[] = SIMPLE_LIGHT_PIXEL("uniform vec3 SpotDirection;\nuniform vec2 SpotAngles;\n",
 	"\tfloat Cone = clamp((dot(L, -SpotDirection) - SpotAngles.x) * SpotAngles.y, 0.0, 1.0);\n\tCone *= Cone;\n");
-// (with static shadowing: Cone also takes the shadowing)
-#define SIMPLE_SPOT_CONE "\tfloat Cone = clamp((dot(L, -SpotDirection) - SpotAngles.x) * SpotAngles.y, 0.0, 1.0);\n\tCone *= Cone;\n"
-#define SIMPLE_SHADOW_TEXTURE "\tfloat Shadow = texture2D(ShadowTexture, v_Shadow).r;\n"
-static const ANSICHAR GPointLightShadowVertexPixelText[] = SIMPLE_LIGHT_PIXEL("varying vec2 v_Shadow;\n", "\tfloat Cone = v_Shadow.x;\n");
-static const ANSICHAR GPointLightShadowTexturePixelText[] = SIMPLE_LIGHT_PIXEL("uniform sampler2D ShadowTexture;\nvarying vec2 v_Shadow;\n",
-	SIMPLE_SHADOW_TEXTURE "\tfloat Cone = Shadow * Shadow;\n");
-static const ANSICHAR GSpotLightShadowVertexPixelText[] = SIMPLE_LIGHT_PIXEL("uniform vec3 SpotDirection;\nuniform vec2 SpotAngles;\nvarying vec2 v_Shadow;\n",
-	SIMPLE_SPOT_CONE "\tCone *= v_Shadow.x;\n");
-static const ANSICHAR GSpotLightShadowTexturePixelText[] = SIMPLE_LIGHT_PIXEL("uniform vec3 SpotDirection;\nuniform vec2 SpotAngles;\nuniform sampler2D ShadowTexture;\nvarying vec2 v_Shadow;\n",
-	SIMPLE_SPOT_CONE SIMPLE_SHADOW_TEXTURE "\tCone *= Shadow * Shadow;\n");
 
 // The box of an occlusion query (OcclusionQueryVertexShader.usf), drawn with colour writes off; its pixel shader is
 // the engine's null one.
@@ -1787,10 +1769,6 @@ enum ESimpleMaterialProgram
 	SMP_TreeBillboard,
 	SMP_PointLight,
 	SMP_SpotLight,
-	SMP_PointLightShadowVertex,
-	SMP_PointLightShadowTexture,
-	SMP_SpotLightShadowVertex,
-	SMP_SpotLightShadowTexture,
 	SMP_Count
 };
 
@@ -1807,10 +1785,6 @@ static const FSimpleNamedSource GSimpleNamedSources[] =
 	{ TEXT("a tree's billboard vertex factory"),		TEXT("a material"),		GTreeBillboardVertexText,	GTreePixelText },
 	{ TEXT("a point light's pass"),					TEXT("a material"),		GLightVertexText,			GPointLightPixelText },
 	{ TEXT("a spot light's pass"),						TEXT("a material"),		GLightVertexText,			GSpotLightPixelText },
-	{ TEXT("a point light's pass"),					TEXT("a material, vertex shadowing"),	GLightShadowVertexVertexText,	GPointLightShadowVertexPixelText },
-	{ TEXT("a point light's pass"),					TEXT("a material, texture shadowing"),	GLightShadowTextureVertexText,	GPointLightShadowTexturePixelText },
-	{ TEXT("a spot light's pass"),						TEXT("a material, vertex shadowing"),	GLightShadowVertexVertexText,	GSpotLightShadowVertexPixelText },
-	{ TEXT("a spot light's pass"),						TEXT("a material, texture shadowing"),	GLightShadowTextureVertexText,	GSpotLightShadowTexturePixelText },
 	{ TEXT("FSimpleElementVertexShader"),	TEXT("FSimpleElementPixelShader"),				GSimpleElementVertexText,	GSimpleElementPixelText },
 	{ TEXT("FSimpleElementVertexShader"),	TEXT("FSimpleElementGammaPixelShader"),			GSimpleElementVertexText,	GSimpleElementGammaPixelText },
 	{ TEXT("FSimpleElementVertexShader"),	TEXT("FSimpleElementMaskedGammaPixelShader"),	GSimpleElementVertexText,	GSimpleElementMaskedGammaPixelText },
@@ -2096,20 +2070,13 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 		INT ProgramIndex = INDEX_NONE;
 		if( SimplePassFlags & SPF_LightPass )
 		{
-			// (a point or spot light on a static mesh or BSP, without static shadowing or with a shadow texture or
-			// vertex stream: the light passes of other meshes and lights are left out; a colour that is the emissive is
-			// no diffuse colour to light)
-			const UBOOL bSpot = PixelShader->FindConstant("SpotAngles") != NULL;
-			const INT LocalLight = appStrstr(PixelShader->TypeName,TEXT("FNoStaticShadowingPolicy")) ? (bSpot ? SMP_SpotLight : SMP_PointLight)
-				: appStrstr(PixelShader->TypeName,TEXT("FShadowTexturePolicy")) && (Locations & (1 << GLSL_ATTRIB_Color0)) && VertexShader->FindConstant("ShadowCoordinateScaleBias")
-					&& PixelShader->FindConstant("ShadowTexture",TRUE) ? (bSpot ? SMP_SpotLightShadowTexture : SMP_PointLightShadowTexture)
-				: appStrstr(PixelShader->TypeName,TEXT("FShadowVertexBufferPolicy")) && (Locations & (1 << GLSL_ATTRIB_BlendWeight)) ? (bSpot ? SMP_SpotLightShadowVertex : SMP_PointLightShadowVertex)
-				: INDEX_NONE;
+			// (a point or spot light without static shadowing, on a static mesh or BSP: the light passes of other
+			// meshes and lights are left out; a colour that is the emissive is no diffuse colour to light)
 			if( BaseSampler && !Material.bColourIsEmissive && (Locations & (1 << GLSL_ATTRIB_Normal)) && VertexShader->FindConstant("LightPositionAndInvRadius")
 			&&	VertexShader->FindConstant("LocalToWorld") && !VertexShader->FindConstant("BoneMatrices")
-			&&	PixelShader->FindConstant("LightColorAndFalloffExponent") && LocalLight != INDEX_NONE )
+			&&	PixelShader->FindConstant("LightColorAndFalloffExponent") && appStrstr(PixelShader->TypeName,TEXT("FNoStaticShadowingPolicy")) )
 			{
-				ProgramIndex = LocalLight;
+				ProgramIndex = PixelShader->FindConstant("SpotAngles") ? SMP_SpotLight : SMP_PointLight;
 				Binding.LocalToWorld = VertexShader->FindConstant("LocalToWorld")->Index;
 			}
 		}
@@ -2220,7 +2187,7 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 			Features &= ~(SF_AlphaFromMask | SF_AlphaSelect | SF_AlphaConstant);
 			MaskUnit = -1;
 		}
-		const UBOOL bLightPass = (SimplePassFlags & SPF_LightPass) != 0;
+		const UBOOL bLightPass = ProgramIndex == SMP_PointLight || ProgramIndex == SMP_SpotLight;
 		FSimpleNamedProgram* Program = FindOrBuildNamedProgram(ProgramIndex,(ProgramIndex == SMP_Terrain || bLightPass) ? 0 : (Features & SimpleNamedVariantMask));
 		if( !Program->Program )
 		{
