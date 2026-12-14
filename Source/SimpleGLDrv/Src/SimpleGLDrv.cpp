@@ -703,9 +703,19 @@ static INT SimpleSamplerUnit(FOpenGLPixelShader* PixelShader,INT Texture)
 	return Sampler ? Sampler->Index : -1;
 }
 
-/** A unit no sampler of the pixel shader uses (one of the first eight, which every context has), for the white texture. */
+/**
+ * A unit no sampler of the pixel shader uses, for the white texture: one of the first eight, which every context has,
+ * else one past them that the context has (up to the sixteen Direct3D's shaders sample).
+ */
 static INT SimpleFreeUnit(FOpenGLPixelShader* PixelShader)
 {
+	static GLint NumUnits = 0;
+	if( !NumUnits )
+	{
+		NumUnits = 8;
+		GL.GetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS,&NumUnits);
+		NumUnits = Clamp<GLint>(NumUnits,8,16);
+	}
 	DWORD Used = 0;
 	for( INT Index=0; Index<PixelShader->NamedConstants.Num(); Index++ )
 	{
@@ -715,7 +725,7 @@ static INT SimpleFreeUnit(FOpenGLPixelShader* PixelShader)
 			Used |= 1u << Unit;
 		}
 	}
-	for( INT Unit=0; Unit<8; Unit++ )
+	for( INT Unit=0; Unit<NumUnits; Unit++ )
 	{
 		if( !(Used & (1u << Unit)) )
 		{
