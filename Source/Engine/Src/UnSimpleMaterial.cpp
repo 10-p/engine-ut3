@@ -119,7 +119,7 @@ void NoteSimpleTextureContent( const UTexture2D* Texture, INT MipIndex, const vo
 -----------------------------------------------------------------------------*/
 
 /** What a term is the colour of, which weighs what counts as its colour. */
-enum ESimpleRole { SRO_Diffuse, SRO_Emissive, SRO_Alpha, SRO_Normal, SRO_Distortion, SRO_Count };
+enum ESimpleRole { SRO_Diffuse, SRO_Emissive, SRO_Alpha, SRO_Normal, SRO_Distortion, SRO_Glow, SRO_Count };	// SRO_Glow: a lit material's emissive
 
 /** A texture as a term samples it. */
 struct FTexRead
@@ -131,6 +131,7 @@ struct FTexRead
 	UBOOL		bOneMinus;
 	FLOAT		TilingU, TilingV;
 	UBOOL		bMoving;
+	BYTE		CoordinateIndex;				// 0 or 1; other sets are taken as the first, moving
 };
 
 /** A uniform subtree the compiler made a register of, and the component the term takes of it. */
@@ -158,6 +159,8 @@ struct FTerm
 	UBOOL		bZero, bScene, bDepthFade, bFresnel, bGeometry, bUnknown;
 	/** Times something that changes with the view's direction (a camera or reflection vector, a rim): fainter than it reads. */
 	UBOOL		bViewDependent;
+	/** Times a texture it does not draw: its constants make up for that texture's darkness. */
+	UBOOL		bTimesDropped;
 	INT			BlendA, BlendB, BlendFactor;	// INDEX_NONE: not a blend
 	BYTE		FactorKind;
 	FString		Dropped;
@@ -169,7 +172,7 @@ struct FTerm
 		Const[0] = Const[1] = Const[2] = Const[3] = 1.0f;
 		NumLive = 0;
 		VertexColor = -1;
-		bZero = bScene = bDepthFade = bFresnel = bGeometry = bUnknown = bViewDependent = FALSE;
+		bZero = bScene = bDepthFade = bFresnel = bGeometry = bUnknown = bViewDependent = bTimesDropped = FALSE;
 		BlendA = BlendB = BlendFactor = INDEX_NONE;
 		FactorKind = SFK_Computed;
 	}
@@ -722,7 +725,47 @@ public:
 			}
 			return T;
 		}
-		if( IS(Power) || IS(Clamp) || IS(ConstantClamp) || IS(Floor) || IS(Ceil) || IS(Frac) || IS(Abs) || IS(SquareRoot) )
+		if( IS(Clamp) || IS(ConstantClamp) )
+		{
+			// (a constant between constant bounds is the clamped value; else the input, unless it is a modulation)
+			const UBOOL bConstantBounds = IS(ConstantClamp);
+			FTerm T = REDUCE( bConstantBounds ? ((UMaterialExpressionConstantClamp*)E)->Input : ((UMaterialExpressionClamp*)E)->Input );
+			if( T.bNone )
+			{
+				return ZeroTerm();
+			}
+			FLOAT Low = -BIG_NUMBER, High = BIG_NUMBER;
+			if( bConstantBounds )
+			{
+				Low = ((UMaterialExpressionConstantClamp*)E)->Min;
+				High = ((UMaterialExpressionConstantClamp*)E)->Max;
+			}
+			else
+			{
+				UMaterialExpressionClamp* C = (UMaterialExpressionClamp*)E;
+				const FTerm L = C->Min.Expression ? REDUCE( C->Min ) : NoTerm();
+				const FTerm H = C->Max.Expression ? REDUCE( C->Max ) : NoTerm();
+				Low = (!L.bNone && L.IsFlat() && !L.NumLive) ? L.Const[0] : -BIG_NUMBER;
+				High = (!H.bNone && H.IsFlat() && !H.NumLive) ? H.Const[0] : BIG_NUMBER;
+			}
+			if( T.IsFlat() && !T.NumLive )
+			{
+				for( INT C=0; C<4; C++ ) { T.Const[C] = Clamp( T.Const[C], Low, High ); }
+				T.bZero = Abs(T.Const[0]) < 1e-6f && Abs(T.Const[1]) < 1e-6f && Abs(T.Const[2]) < 1e-6f;
+			}
+			else if( (Role == SRO_Diffuse || Role == SRO_Emissive || Role == SRO_Glow) && Low > 0.0f && (T.Tex.Sample || T.Mask.Sample)
+				&& !T.IsBlend() && T.VertexColor < 0 && !T.bScene && !T.bDepthFade && !T.bFresnel && !T.bGeometry && !T.bViewDependent )
+			{
+				// (a texture's term held above zero in a colour modulates it, it draws no shape: one, within the bounds;
+				// unclamped, its constants would overshoot)
+				FTerm Flat;
+				for( INT C=0; C<4; C++ ) { Flat.Const[C] = Clamp( 1.0f, Low, High ); }
+				Flat.Drop( Describe(T) );
+				return Flat;
+			}
+			return T;
+		}
+		if( IS(Power) || IS(Floor) || IS(Ceil) || IS(Frac) || IS(Abs) || IS(SquareRoot) )
 		{
 			// (the texture stays what the input shows)
 			TArray<FExpressionInput*> Inputs;
@@ -834,9 +877,18 @@ public:
 		}
 		// (a scalar input takes a vector's first channel)
 		F = Select( F, 0 );
-		if( F.IsFlat() && !F.NumLive )
+		// (a factor of the view's direction is no constant; a rim's is low)
+		const UBOOL bSteady = !F.bViewDependent || F.bFresnel;
+		if( F.IsFlat() && !F.NumLive && bSteady )
 		{
-			return F.Const[0] >= 0.5f ? B : A;
+			if( !F.bFresnel )
+			{
+				return F.Const[0] >= 0.5f ? B : A;
+			}
+			// (a rim's factor: the branch the score likes, marked as changing with the view)
+			FTerm Pick = Score(A,Role) >= Score(B,Role) ? A : B;
+			Pick.bViewDependent = TRUE;
+			return Pick;
 		}
 		if( A.bZero )
 		{
@@ -846,7 +898,7 @@ public:
 		{
 			return Multiply( A, OneMinus(F), Role );
 		}
-		if( F.IsFlat() )
+		if( F.IsFlat() && bSteady )
 		{
 			// (a factor of parameters that is 0 or 1 by default: the term it picks, as most draws see it)
 			const FLOAT Default = DefaultValue( F );
@@ -859,11 +911,51 @@ public:
 		}
 		FTerm T;
 		T.Const[0] = T.Const[1] = T.Const[2] = T.Const[3] = 1.0f;
-		T.FactorKind = F.IsFlat() ? SFK_Uniform : (F.HasTex() && !F.IsBlend()) ? SFK_Texture : (F.VertexColor >= 0 && !F.HasTex()) ? SFK_Vertex : SFK_Computed;
+		T.FactorKind = F.IsFlat() ? (bSteady ? SFK_Uniform : SFK_Computed) : (F.HasTex() && !F.IsBlend()) ? SFK_Texture : (F.VertexColor >= 0 && !F.HasTex()) ? SFK_Vertex : SFK_Computed;
 		T.BlendA = Keep( A );
 		T.BlendB = Keep( B );
 		T.BlendFactor = Keep( F );
 		return T;
+	}
+
+	/** Whether an expression reads the time. */
+	UBOOL ReadsTime( UMaterialExpression* E, INT Depth = 0 )
+	{
+		if( !E || Depth > 40 )
+		{
+			return FALSE;
+		}
+		if( E->IsA(UMaterialExpressionTime::StaticClass()) )
+		{
+			return TRUE;
+		}
+		TArray<FExpressionInput*> Inputs;
+		InputsOf( E, Inputs );
+		for( INT Index=0; Index<Inputs.Num(); Index++ )
+		{
+			if( ReadsTime( Inputs(Index)->Expression, Depth + 1 ) )
+			{
+				return TRUE;
+			}
+		}
+		return FALSE;
+	}
+
+	/** Whether a parameter scales the term by zero by default: a colour the material adds only when it is set. */
+	UBOOL ZeroByDefault( const FTerm& T )
+	{
+		for( INT Index=0; Index<T.NumLive; Index++ )
+		{
+			FLOAT Live[4];
+			Evaluate( T.Live[Index].Expression, FALSE, Live );
+			const INT Channel = T.Live[Index].Channel;
+			const UBOOL bZero = Channel < 4 ? Abs(Live[Channel]) < 1e-6f : (Abs(Live[0]) < 1e-6f && Abs(Live[1]) < 1e-6f && Abs(Live[2]) < 1e-6f);
+			if( bZero && !ReadsTime( T.Live[Index].Expression ) )
+			{
+				return TRUE;
+			}
+		}
+		return FALSE;
 	}
 
 	/** A flat term's first component with the parameters' defaults. */
@@ -905,7 +997,7 @@ public:
 		return T;
 	}
 
-	/** A sample's coordinates: the tiling of the first set, and whether they move. */
+	/** A sample's coordinates: the set (the first or the second), its tiling, and whether they move. */
 	void Coordinates( const FExpressionInput& Input, FTexRead& Read )
 	{
 		Read.TilingU = Read.TilingV = 1.0f;
@@ -917,7 +1009,8 @@ public:
 				UMaterialExpressionTextureCoordinate* C = (UMaterialExpressionTextureCoordinate*)E;
 				Read.TilingU *= C->UTiling;
 				Read.TilingV *= C->VTiling;
-				Read.bMoving = Read.bMoving || C->CoordinateIndex != 0;
+				Read.CoordinateIndex = C->CoordinateIndex == 1 ? 1 : 0;
+				Read.bMoving = Read.bMoving || C->CoordinateIndex > 1;
 				return;
 			}
 			if( E->IsA(UMaterialExpressionPanner::StaticClass()) )		{ Read.bMoving = TRUE; E = ((UMaterialExpressionPanner*)E)->Coordinate.Expression; continue; }
@@ -1003,6 +1096,7 @@ public:
 		{
 			return -1;
 		}
+		Role = Role == SRO_Glow ? SRO_Emissive : Role;
 		if( T.IsBlend() )
 		{
 			return Max( Score(Pool(T.BlendA),Role), Score(Pool(T.BlendB),Role) );
@@ -1031,12 +1125,20 @@ public:
 		return 10;
 	}
 
+	/** A colour texture laid out as the mesh's coordinates are: not repeated, stretched or moved over it (a detail is). */
+	static UBOOL LaidOut( const FTerm& T )
+	{
+		return T.Tex.Sample && T.Tex.Channel == SCH_Rgb && !T.IsBlend() && T.Tex.TilingU == 1.0f && T.Tex.TilingV == 1.0f && !T.Tex.bMoving;
+	}
+
+	/** The term with the best score; of two colours of one score, one laid out as the mesh is. */
 	FTerm Dominant( const FTerm* Terms, INT Num, INT Role )
 	{
 		INT Best = INDEX_NONE, BestScore = -2;
 		for( INT Index=0; Index<Num; Index++ )
 		{
-			if( !Terms[Index].bNone && Score(Terms[Index],Role) > BestScore )
+			if( !Terms[Index].bNone && (Score(Terms[Index],Role) > BestScore
+				|| (Best != INDEX_NONE && Score(Terms[Index],Role) == BestScore && Terms[Best].Tex.Sample && Terms[Best].Tex.Channel == SCH_Rgb && LaidOut(Terms[Index]) && !LaidOut(Terms[Best]))) )
 			{
 				Best = Index;
 				BestScore = Score(Terms[Index],Role);
@@ -1061,7 +1163,7 @@ public:
 	 * Into x Other, Other being flat or a channel: tints multiply, a channel of another texture masks. A position's or
 	 * a direction's term is dropped with what scales it (a fade by distance is about one).
 	 */
-	FTerm Fold( FTerm Into, FTerm Other )
+	FTerm Fold( FTerm Into, FTerm Other, INT Role )
 	{
 		FTerm T = Into;
 		if( Other.bGeometry )
@@ -1089,15 +1191,23 @@ public:
 		T.bDepthFade = T.bDepthFade || Other.bDepthFade;
 		T.bScene = T.bScene || Other.bScene;
 		T.bViewDependent = T.bViewDependent || Other.bViewDependent || Other.bFresnel;
+		T.bTimesDropped = T.bTimesDropped || Other.bTimesDropped || Other.Mask.Sample;
 		if( Other.Tex.Sample )
 		{
 			if( !T.Mask.Sample && Other.Tex.Channel != SCH_Rgb )
 			{
 				T.Mask = Other.Tex;
 			}
+			else if( !T.Mask.Sample && Role == SRO_Glow )
+			{
+				// (a glow is where every factor is lit: a colour texture masks it by its luminance)
+				T.Mask = Other.Tex;
+				T.Mask.Channel = SCH_Luminance;
+			}
 			else
 			{
 				T.Drop( FString(TEXT("x ")) + DescribeRead(Other.Tex) );
+				T.bTimesDropped = TRUE;
 			}
 		}
 		if( Other.Cube.Sample && !T.Cube.Sample && !T.Tex.Sample )
@@ -1128,11 +1238,25 @@ public:
 			const FTerm Both[2] = { A, B };
 			return Dominant( Both, 2, Role );
 		}
-		if( B.Tex.Sample && (!A.Tex.Sample || Score(B,Role) > Score(A,Role)) )
+		if( B.Tex.Sample && (!A.Tex.Sample || Stays(B,A,Role)) )
 		{
-			return Fold( B, A );
+			return Fold( B, A, Role );
 		}
-		return Fold( A, B );
+		return Fold( A, B, Role );
+	}
+
+	/** Whether B's texture, rather than A's, stays in A x B: in a glow, of two colours or two channels a still picture before a moving one (the moving one gates it in time); of two colours of one score, one laid out as the mesh's coordinates are before one repeated or moved over it (a detail); else the higher score. */
+	UBOOL Stays( const FTerm& B, const FTerm& A, INT Role ) const
+	{
+		if( Role == SRO_Glow && !A.Tex.bMoving != !B.Tex.bMoving && (A.Tex.Channel == SCH_Rgb) == (B.Tex.Channel == SCH_Rgb) )
+		{
+			return A.Tex.bMoving;
+		}
+		if( A.Tex.Channel == SCH_Rgb && B.Tex.Channel == SCH_Rgb && !LaidOut(A) != !LaidOut(B) && Score(B,Role) == Score(A,Role) )
+		{
+			return LaidOut(B);
+		}
+		return Score(B,Role) > Score(A,Role);
 	}
 
 	/** A blend times a term: each branch times it. */
@@ -1146,13 +1270,39 @@ public:
 		return T;
 	}
 
-	/** A + B: the scene added to a colour leaves the colour (flagged as reading it); else the dominant one. */
+	/** A + B: a term zero by default adds nothing; the scene added to a colour leaves the colour (flagged as reading it); a flat term plus a direction follows the view; a blend takes it in each branch; else the dominant one. */
 	FTerm Add( FTerm A, FTerm B, UBOOL bPreferFirst )
 	{
 		if( A.bNone || A.bZero ) { return B; }
 		if( B.bNone || B.bZero ) { return A; }
+		const UBOOL bAOff = !bPreferFirst && ZeroByDefault(A), bBOff = ZeroByDefault(B);
+		if( bAOff != bBOff )
+		{
+			FTerm T = bAOff ? B : A;
+			T.Drop( Describe(bAOff ? A : B) );
+			return T;
+		}
 		if( A.bScene && !A.Tex.Sample && !A.IsBlend() ) { FTerm T = B; T.bScene = TRUE; return T; }
 		if( B.bScene && !B.Tex.Sample && !B.IsBlend() ) { FTerm T = A; T.bScene = TRUE; return T; }
+		if( !A.bGeometry != !B.bGeometry && (A.bGeometry ? B : A).IsFlat() )
+		{
+			// (a flat term plus a direction's: the flat one, following the view as the direction does)
+			FTerm T = A.bGeometry ? B : A;
+			T.bViewDependent = T.bViewDependent || (A.bGeometry ? A : B).bViewDependent;
+			return T;
+		}
+		if( A.IsBlend() != B.IsBlend() )
+		{
+			// (A or B in the blend's place: the order a subtraction needs is kept)
+			const UBOOL bBlendFirst = A.IsBlend();
+			FTerm T = bBlendFirst ? A : B;
+			const FTerm& Other = bBlendFirst ? B : A;
+			const FTerm BranchA = bBlendFirst ? Add( Pool(T.BlendA), Other, bPreferFirst ) : Add( Other, Pool(T.BlendA), bPreferFirst );
+			const FTerm BranchB = bBlendFirst ? Add( Pool(T.BlendB), Other, bPreferFirst ) : Add( Other, Pool(T.BlendB), bPreferFirst );
+			T.BlendA = Keep( BranchA );
+			T.BlendB = Keep( BranchB );
+			return T;
+		}
 		if( bPreferFirst && Score(A,SRO_Diffuse) >= Score(B,SRO_Diffuse) - 20 )
 		{
 			FTerm T = A;
@@ -1309,10 +1459,10 @@ public:
 		Blends: what the programs draw of them.
 	-------------------------------------------------------------------------*/
 
-	/** A blend factor's likely value: a constant's own, a vertex colour's 1, a texture's 0.5. */
+	/** A blend factor's likely value: a constant's own, a vertex colour's 1, a texture's or the view's 0.5. */
 	static FLOAT Typical( const FTerm& F )
 	{
-		if( F.IsFlat() && !F.NumLive ) { return F.Const[0]; }
+		if( F.IsFlat() && !F.NumLive && (!F.bViewDependent || F.bFresnel) ) { return F.Const[0]; }
 		if( F.VertexColor >= 0 && !F.Tex.Sample ) { return 1.0f; }
 		return 0.5f;
 	}
@@ -1326,6 +1476,8 @@ public:
 		FTerm Pick = Abs(W - 0.5f) < 0.01f ? (Score(A,Role) >= Score(B,Role) ? A : B) : (W > 0.5f ? B : A);
 		Pick.Drop( FString(TEXT("blend by ")) + Describe(F) );
 		Pick.bScene = Pick.bScene || T.bScene;
+		// (a branch the view's direction picks shows where the view puts it)
+		Pick.bViewDependent = Pick.bViewDependent || F.bViewDependent || F.bFresnel;
 		return Pick;
 	}
 
@@ -1354,11 +1506,35 @@ public:
 		FTerm T = In;
 		T.BlendA = Keep( A );
 		T.BlendB = Keep( B );
-		if( !bDrawable || (!A.Tex.Sample && !B.Tex.Sample) )
+		if( !bDrawable || (!A.Tex.Sample && !B.Tex.Sample) || SameLook(A,B) )
 		{
 			return PickBranch( T, Role );
 		}
 		return T;
+	}
+
+	static UBOOL SameRead( const FTexRead& A, const FTexRead& B )
+	{
+		return !A.Sample == !B.Sample && (!A.Sample || (A.Texture == B.Texture && A.Parameter == B.Parameter && A.Channel == B.Channel
+			&& !A.bOneMinus == !B.bOneMinus && A.TilingU == B.TilingU && A.TilingV == B.TilingV && !A.bMoving == !B.bMoving && A.CoordinateIndex == B.CoordinateIndex));
+	}
+
+	/** Two plain terms that draw alike: the same reads, tints and flags (a blend of them is either). */
+	static UBOOL SameLook( const FTerm& A, const FTerm& B )
+	{
+		if( A.IsBlend() || B.IsBlend() || !A.bNone != !B.bNone || !A.bZero != !B.bZero || A.NumLive != B.NumLive || A.VertexColor != B.VertexColor
+		||	!SameRead(A.Tex,B.Tex) || !SameRead(A.Mask,B.Mask) || !SameRead(A.Cube,B.Cube)
+		||	!A.bScene != !B.bScene || !A.bDepthFade != !B.bDepthFade || !A.bFresnel != !B.bFresnel || !A.bGeometry != !B.bGeometry
+		||	!A.bViewDependent != !B.bViewDependent || !A.bUnknown != !B.bUnknown )
+		{
+			return FALSE;
+		}
+		for( INT C=0; C<4; C++ ) { if( A.Const[C] != B.Const[C] ) { return FALSE; } }
+		for( INT Index=0; Index<A.NumLive; Index++ )
+		{
+			if( A.Live[Index].Expression != B.Live[Index].Expression || A.Live[Index].Channel != B.Live[Index].Channel ) { return FALSE; }
+		}
+		return TRUE;
 	}
 
 	/*-------------------------------------------------------------------------
@@ -1377,7 +1553,7 @@ public:
 		{
 			Result += FString::Printf(TEXT("x%g,%g"),Read.TilingU,Read.TilingV);
 		}
-		return Result + (Read.bMoving ? TEXT("~") : TEXT(""));
+		return Result + (Read.CoordinateIndex ? TEXT("@1") : TEXT("")) + (Read.bMoving ? TEXT("~") : TEXT(""));
 	}
 
 	FString Describe( const FTerm& T ) const
@@ -1408,6 +1584,7 @@ public:
 		if( T.bFresnel ) { PART( TEXT("fresnel") ); }
 		if( T.bGeometry ) { PART( TEXT("geometry") ); }
 		if( T.bViewDependent ) { PART( TEXT("view-dependent") ); }
+		if( T.bTimesDropped ) { PART( TEXT("capped") ); }
 		if( T.bUnknown ) { PART( TEXT("unknown") ); }
 		#undef PART
 		return Result.Len() ? Result : FString(TEXT("1"));
@@ -1459,6 +1636,7 @@ public:
 		Out.bOneMinus = Read.bOneMinus;
 		Out.TilingU = Read.Sample ? Read.TilingU : 1.0f;
 		Out.TilingV = Read.Sample ? Read.TilingV : 1.0f;
+		Out.CoordinateIndex = Read.Sample ? Read.CoordinateIndex : 0;
 		if( Read.Sample && Out.Texture == INDEX_NONE )
 		{
 			Lost += FString::Printf(TEXT(" (%s: no sampler)"),*DescribeRead(Read));
@@ -1656,7 +1834,8 @@ static void ReduceMaterial( FSimpleReducer& R, UMaterial* Material, FReduced& M 
 		R.CollectUses( R.Reduce(Material->Normal,SRO_Normal), TRUE );
 	}
 	const FTerm Diffuse = M.bUnlit ? NoTerm() : R.Reduce( Material->DiffuseColor, SRO_Diffuse );
-	FTerm Emissive = R.Reduce( Material->EmissiveColor, SRO_Emissive );
+	// (a lit material's emissive is a glow beside its colour: the textures it multiplies mask it)
+	FTerm Emissive = R.Reduce( Material->EmissiveColor, (Diffuse.bNone || Diffuse.bZero) ? SRO_Emissive : SRO_Glow );
 	FTerm Opacity = NoTerm();
 	if( M.BlendMode == BLEND_Masked )
 	{
@@ -1695,12 +1874,19 @@ static void ApplyViewFade( FLOAT Fade, FLOAT* Value )
 	}
 }
 
-/** A term times a direction: 1 (the brightness capped), or for light it adds a quarter (a rim's half). */
+/**
+ * A term times a direction: 1 (the brightness capped), or for light it adds a quarter (a rim's half). A term times
+ * a texture it does not draw: 1.
+ */
 static FLOAT ViewFadeOf( const FTerm& T, UBOOL bAddsLight )
 {
-	if( T.bNone || (!T.bViewDependent && !T.bFresnel) )
+	if( T.bNone || (!T.bViewDependent && !T.bFresnel && !T.bTimesDropped) )
 	{
 		return 0.0f;
+	}
+	if( !T.bViewDependent && !T.bFresnel )
+	{
+		return 1.0f;
 	}
 	return bAddsLight ? (T.bFresnel ? 0.5f : 0.25f) : 1.0f;
 }
@@ -1874,7 +2060,7 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 		}
 		const UBOOL bAddsLight = M.BlendMode == BLEND_Additive;
 		const FTerm& ShownA = C.IsBlend() ? R.Pool(C.BlendA) : C;
-		Info.BaseTint.ViewFade = ViewFadeOf( (ShownA.bViewDependent || ShownA.bFresnel) ? ShownA : C, bAddsLight );
+		Info.BaseTint.ViewFade = ViewFadeOf( (ShownA.bViewDependent || ShownA.bFresnel || ShownA.bTimesDropped) ? ShownA : C, bAddsLight );
 		Info.SecondTint.ViewFade = C.IsBlend() ? ViewFadeOf( R.Pool(C.BlendB), bAddsLight ) : 0.0f;
 		Info.BaseTexture = Info.Base.Texture != INDEX_NONE ? Info.Base.Texture : Info.Second.Texture;
 		// (for a program without the base texture: its mean times the tint's constant)
@@ -1931,6 +2117,11 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 		{
 			Info.AlphaSource = SAS_Constant;
 			Info.AlphaTint.Constant[0] = Info.AlphaTint.Constant[1] = Info.AlphaTint.Constant[2] = Info.AlphaTint.Constant[3] = 0.5f;
+		}
+		if( M.Opacity.bTimesDropped && Info.AlphaSource != SAS_One )
+		{
+			// (an opacity times a texture it does not draw: at most opaque by its own read)
+			Info.AlphaTint.ViewFade = 1.0f;
 		}
 		if( Opacity == TEXT("opacity-view-faded") )
 		{
@@ -2073,6 +2264,7 @@ const FSimpleMaterialInfo* GetSimpleMaterialInfo( const FMaterial* Material )
 				}
 			}
 		}
+		appStrncpy( Entry->Info.Name, *Material->GetFriendlyName(), ARRAY_COUNT(Entry->Info.Name) );
 		Entries.Set( Material, Entry );
 	}
 	return Entry->bValid ? &Entry->Info : NULL;

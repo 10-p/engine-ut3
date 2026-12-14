@@ -53,6 +53,8 @@ struct FSimpleTextureRead
 	BITFIELD bOneMinus:1;
 	/** The texture's coordinates: the first set, times this tiling. */
 	FLOAT	TilingU, TilingV;
+	/** 1: the second set instead (the alpha's; the other reads take the first). */
+	BYTE	CoordinateIndex;
 };
 
 /** Where a blend of two colours takes its factor from. */
@@ -148,6 +150,8 @@ struct FSimpleMaterialInfo
 
 	/** The rule that fired in each slot (ESimpleRuleSlot). */
 	const TCHAR* Rules[SRS_Count];
+	/** The material's name as far as it fits, for -simplecensus. */
+	TCHAR	Name[96];
 
 	/**
 	 * A terrain's material: the layers it adds up, each a base texture times a weight. 0: not a terrain's (then

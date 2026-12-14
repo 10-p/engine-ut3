@@ -42,7 +42,7 @@ class Tex:
     def __repr__(self):
         n = self.key[1].split('.')[-1]
         return f"{'1-' if self.oneminus else ''}{n}{'' if self.channel == RGB else '.' + CH[self.channel]}" + \
-               (f"x{self.uv[1]:g},{self.uv[2]:g}" if self.uv[1:3] != (1.0, 1.0) else '') + ('~' if self.uv[3] else '')
+               (f"x{self.uv[1]:g},{self.uv[2]:g}" if self.uv[1:3] != (1.0, 1.0) else '') + ('@1' if self.uv[0] else '') + ('~' if self.uv[3] else '')
 
 class Term:
     """What an input reduces to: tex x tint (constant x live uniforms) [x vertex colour] [x a mask's channel], a blend
@@ -52,6 +52,7 @@ class Term:
         self.blend = None; self.scene = False; self.depthfade = False; self.fresnel = False; self.cube = None
         self.zero = False; self.geometry = False; self.unknown = False; self.dropped = []; self.default = None
         self.viewdep = False   # times something that changes with the view's direction: fainter than it reads
+        self.timesdropped = False   # times a texture it does not draw: its brightest channel capped at 1
     def copy(self):
         t = Term(); t.__dict__.update({k: (list(v) if isinstance(v, list) else v) for k, v in self.__dict__.items()}); return t
     @property
@@ -71,6 +72,7 @@ class Term:
         if self.cube: parts.append('cube ' + repr(self.cube))
         if self.geometry: parts.append('geometry')
         if self.viewdep: parts.append('view-dependent')
+        if self.timesdropped: parts.append('capped')
         if self.unknown: parts.append('unknown')
         return ' x '.join(parts) or '1'
 
@@ -183,11 +185,11 @@ class Material:
         if cls == 'ComponentMask':
             return select(r('Input') or zero_term(), ''.join(c for c in "RGBA" if p.get(c)))
         if cls == 'Multiply': return multiply(r('A'), r('B'), role)
-        if cls == 'Add': return add(r('A'), r('B'))
+        if cls == 'Add': return add(r('A'), r('B'), off=self.zero_by_default)
         if cls == 'Subtract':
             a, b = r('A'), r('B')
             if a is not None and a.flat and not a.live and all(abs(c - 1.0) < 1e-6 for c in a.const[:3]): return oneminus(b)
-            return add(a, b, prefer_first=True)
+            return add(a, b, prefer_first=True, off=self.zero_by_default)
         if cls == 'Divide':
             a, b = r('A'), r('B')
             if b is not None and b.flat and not b.live: a = a.copy() if a else zero_term(); a.const = [x / (y if abs(y) > 1e-6 else 1.0) for x, y in zip(a.const, b.const)]; return a
@@ -204,7 +206,25 @@ class Material:
                 lum = t.const[0] * 0.3 + t.const[1] * 0.59 + t.const[2] * 0.11
                 t.const = [lum, lum, lum, t.const[3]]
             return t
-        if cls in ('Power', 'Clamp', 'ConstantClamp', 'Floor', 'Ceil', 'Frac', 'Abs', 'SquareRoot'):
+        if cls in ('Clamp', 'ConstantClamp'):
+            # (a constant between constant bounds is the clamped value; else the input, unless it is a modulation)
+            t = r('Input')
+            if t is None: return zero_term()
+            if cls == 'ConstantClamp': lo, hi = p.get('Min', 0.0), p.get('Max', 1.0)
+            else:
+                lo_t = r('Min') if p.get('Min') else None; hi_t = r('Max') if p.get('Max') else None
+                lo = lo_t.const[0] if lo_t is not None and lo_t.flat and not lo_t.live else -1e30
+                hi = hi_t.const[0] if hi_t is not None and hi_t.flat and not hi_t.live else 1e30
+            if t.flat and not t.live:
+                t = t.copy(); t.const = [min(max(c, lo), hi) for c in t.const]; t.zero = all(abs(c) < 1e-6 for c in t.const[:3])
+            elif role in ('diffuse', 'emissive', 'glow') and lo > 0.0 and (t.tex is not None or t.mask is not None) and \
+                    t.blend is None and t.vcol is None and not (t.scene or t.depthfade or t.fresnel or t.geometry or t.viewdep):
+                # (a texture's term held above zero in a colour modulates it, it draws no shape: one, within the bounds;
+                # unclamped, its constants would overshoot)
+                flat = Term(); flat.const = [min(max(1.0, lo), hi)] * 4; flat.dropped.append(repr(t))
+                return flat
+            return t
+        if cls in ('Power', 'Floor', 'Ceil', 'Frac', 'Abs', 'SquareRoot'):
             t = r('Base' if cls == 'Power' else 'Input')
             return t if t is not None else zero_term()
         if cls == 'AppendVector': return r('A') or zero_term()
@@ -234,22 +254,42 @@ class Material:
         alpha = self.reduce(p.get('Alpha'), 'alpha', depth + 1)
         if alpha is None: return a
         alpha = select(alpha, 'R')                          # (a scalar input takes a vector's first channel)
-        if alpha.flat and not alpha.live:
-            return b if alpha.const[0] >= 0.5 else a
+        steady = not alpha.viewdep or alpha.fresnel   # (a factor of the view's direction is no constant; a rim's is low)
+        if alpha.flat and not alpha.live and steady:
+            if not alpha.fresnel: return b if alpha.const[0] >= 0.5 else a
+            # (a rim's factor: the branch the score likes, marked as changing with the view)
+            pick = (a if score(a, role) >= score(b, role) else b).copy(); pick.viewdep = True
+            return pick
         if a.zero: return multiply(b, alpha, role)
         if b.zero: return multiply(a, oneminus(alpha), role)
-        if alpha.flat:
+        if alpha.flat and steady:
             # (a factor of parameters that is 0 or 1 by default: the term it picks, as most draws see it)
             d = self.default_value(alpha)
             if d <= 0.001 or d >= 0.999:
                 pick = (a if d <= 0.001 else b).copy(); pick.dropped.append(f'blend by {alpha!r} ({d:g} by default)'); return pick
         t = Term()
-        if alpha.flat: t.blend = (a, b, ('uniform', alpha))
+        if alpha.flat and steady: t.blend = (a, b, ('uniform', alpha))
+        elif alpha.flat: t.blend = (a, b, ('computed', alpha))
         elif alpha.tex is not None and alpha.blend is None: t.blend = (a, b, ('texture', alpha))
         elif alpha.vcol is not None and alpha.tex is None: t.blend = (a, b, ('vertex', alpha))
         else:
             t.blend = (a, b, ('computed', alpha))
         return t
+
+    def reads_time(self, idx, depth=0):
+        """Whether an expression reads the time."""
+        if idx <= 0 or depth > 40: return False
+        cls, p = self.expr(idx)
+        if cls == 'Time': return True
+        return any(self.reads_time(v['Expression'], depth + 1) for v in p.values() if isinstance(v, dict) and v.get('Expression'))
+
+    def zero_by_default(self, t):
+        """Whether a parameter scales the term by zero by default: a colour the material adds only when it is set."""
+        for _, idx, ch in t.live:
+            v = self.evaluate(idx)
+            zero = abs(v[ch]) < 1e-6 if ch < 4 else all(abs(x) < 1e-6 for x in v[:3])
+            if zero and not self.reads_time(idx): return True
+        return False
 
     def default_value(self, t):
         """A flat term's first component with the parameters' defaults."""
@@ -282,7 +322,9 @@ class Material:
             if not e: break
             cls, p = self.expr(e)
             if cls == 'TextureCoordinate':
-                index = p.get('CoordinateIndex', 0); tiling[0] *= p.get('UTiling', 1.0); tiling[1] *= p.get('VTiling', 1.0); break
+                index = p.get('CoordinateIndex', 0); tiling[0] *= p.get('UTiling', 1.0); tiling[1] *= p.get('VTiling', 1.0)
+                if index > 1: index, moving = 0, True   # (other sets are taken as the first, moving)
+                break
             if cls in ('Panner', 'Rotator'): moving = True; e, _ = self.follow(p.get('Coordinate')); continue
             if cls == 'BumpOffset': e, _ = self.follow(p.get('Coordinate')); continue
             if cls == 'StaticSwitchParameter': e, _ = self.follow(p.get('A') if self.switch_value(p) else p.get('B')); continue
@@ -293,8 +335,8 @@ class Material:
                 if ub and not ua: v = self.evaluate(b); tiling = [tiling[0] * v[0], tiling[1] * v[1]]; e = a; continue
             if cls == 'Add':
                 a, _ = self.follow(p.get('A')); b, _ = self.follow(p.get('B'))
-                if a and self.expr(a)[0] in ('TextureCoordinate', 'Panner', 'Rotator', 'Multiply'): e = a; continue
-                if b and self.expr(b)[0] in ('TextureCoordinate', 'Panner', 'Rotator', 'Multiply'): e = b; continue
+                if a and self.expr(a)[0] in ('TextureCoordinate', 'Panner', 'Rotator', 'Multiply'): moving = True; e = a; continue
+                if b and self.expr(b)[0] in ('TextureCoordinate', 'Panner', 'Rotator', 'Multiply'): moving = True; e = b; continue
             moving = moving or cls not in ('TextureCoordinate',)
             break
         return (index, tiling[0], tiling[1], moving)
@@ -318,6 +360,7 @@ def select(t, mask):
 def score(t, role):
     """How much a term is the input's colour: a texture's colour over a channel, over a flat colour; names weigh little."""
     if t is None or t.zero: return -1
+    if role == 'glow': role = 'emissive'
     if t.blend: return max(score(t.blend[0], role), score(t.blend[1], role))
     if t.scene and t.tex is None: return 0
     if t.tex is not None:
@@ -335,16 +378,25 @@ def score(t, role):
     if t.geometry or t.unknown: return 2
     return 10
 
+def laid_out(t):
+    """A colour texture laid out as the mesh's coordinates are: not repeated, stretched or moved over it (a detail is)."""
+    return t.tex is not None and t.tex.channel == RGB and t.blend is None and t.tex.uv[1:3] == (1.0, 1.0) and not t.tex.uv[3]
+
 def dominant(terms, role):
+    """The term with the best score; of two colours of one score, one laid out as the mesh is."""
     terms = [t for t in terms if t is not None]
     if not terms: return None
-    best = max(terms, key=lambda t: score(t, role))
+    best = None
+    for t in terms:
+        if best is None or score(t, role) > score(best, role) or (score(t, role) == score(best, role) and best.tex is not None
+                and best.tex.channel == RGB and laid_out(t) and not laid_out(best)): best = t
     best = best.copy(); best.dropped += [repr(t) for t in terms if t is not best and not t.zero and score(t, role) > 2]
     return best
 
-def fold(into, other):
-    """into x other, other being flat or a channel: tints multiply, a channel of another texture masks. A position's
-    or a direction's term is dropped with what scales it (a fade by distance is about one)."""
+def fold(into, other, role='diffuse'):
+    """into x other, other being flat or a channel: tints multiply, a channel of another texture masks (in a glow, a
+    colour texture too, by its luminance: a glow is where every factor is lit). A position's or a direction's term is
+    dropped with what scales it (a fade by distance is about one)."""
     into = into.copy()
     if not other.geometry:
         into.const = [x * y for x, y in zip(into.const, other.const)]
@@ -353,9 +405,11 @@ def fold(into, other):
     into.fresnel = into.fresnel or other.fresnel; into.depthfade = into.depthfade or other.depthfade
     into.scene = into.scene or other.scene
     into.viewdep = into.viewdep or other.viewdep or other.fresnel
+    into.timesdropped = into.timesdropped or other.timesdropped or other.mask is not None
     if other.tex is not None:
         if into.mask is None and other.tex.channel != RGB: into.mask = other.tex
-        else: into.dropped.append('x ' + repr(other.tex))
+        elif into.mask is None and role == 'glow': into.mask = other.tex.with_channel(LUM)
+        else: into.dropped.append('x ' + repr(other.tex)); into.timesdropped = True
     if other.cube is not None and into.cube is None and into.tex is None: into.cube = other.cube
     if other.mask is not None: into.dropped.append('x mask ' + repr(other.mask))
     into.dropped += other.dropped
@@ -369,18 +423,37 @@ def multiply(a, b, role='diffuse'):
     if a.blend and not b.blend: return blend_map(a, lambda x: multiply(x, b, role))
     if b.blend and not a.blend: return blend_map(b, lambda x: multiply(x, a, role))
     if a.blend and b.blend: return dominant([a, b], role)
-    if b.tex is not None and (a.tex is None or score(b, role) > score(a, role)): a, b = b, a
-    return fold(a, b)
+    if b.tex is not None and (a.tex is None or stays(b, a, role)): a, b = b, a
+    return fold(a, b, role)
+
+def stays(b, a, role):
+    """Whether b's texture, rather than a's, stays in a x b: in a glow, of two colours or two channels a still picture
+    before a moving one (the moving one gates it in time: blinks, sweeps); of two colours of one score, one laid out as
+    the mesh's coordinates are before one repeated or moved over it (a detail); else the higher score."""
+    if role == 'glow' and a.tex.uv[3] != b.tex.uv[3] and (a.tex.channel == RGB) == (b.tex.channel == RGB): return a.tex.uv[3]
+    if a.tex.channel == RGB and b.tex.channel == RGB and laid_out(a) != laid_out(b) and score(b, role) == score(a, role): return laid_out(b)
+    return score(b, role) > score(a, role)
 
 def blend_map(t, f):
     t = t.copy(); a, b, factor = t.blend; t.blend = (f(a), f(b), factor); return t
 
-def add(a, b, prefer_first=False):
-    """a + b: the scene added to a colour leaves the colour (flagged); else the dominant one."""
+def add(a, b, prefer_first=False, off=lambda t: False):
+    """a + b: a term zero by default adds nothing; the scene added to a colour leaves the colour (flagged); a flat term
+    plus a direction follows the view; a blend takes it in each branch; else the dominant one."""
     if a is None or a.zero: return b
     if b is None or b.zero: return a
+    a_off, b_off = not prefer_first and off(a), off(b)
+    if a_off != b_off:
+        d = (b if a_off else a).copy(); d.dropped.append(repr(a if a_off else b)); return d
     if a.scene and a.tex is None and a.blend is None: o = b.copy(); o.scene = True; return o
     if b.scene and b.tex is None and b.blend is None: o = a.copy(); o.scene = True; return o
+    # (a flat term plus a direction's: the flat one, following the view as the direction does)
+    if a.geometry != b.geometry and (b if a.geometry else a).flat:
+        g, o = (a, b) if a.geometry else (b, a)
+        o = o.copy(); o.viewdep = o.viewdep or g.viewdep; return o
+    # (a blend plus a term: each branch plus it)
+    if a.blend and not b.blend: return blend_map(a, lambda x: add(x, b, prefer_first, off))
+    if b.blend and not a.blend: return blend_map(b, lambda x: add(a, x, prefer_first, off))
     if prefer_first and score(a, 'diffuse') >= score(b, 'diffuse') - 20: d = a.copy(); d.dropped.append(repr(b)); return d
     return dominant([a, b], 'diffuse')
 
@@ -487,9 +560,9 @@ def veto(m, t):
 # Blends: what the programs draw of them
 
 def typical(t):
-    """A blend factor's likely value: a constant's own, a vertex colour's 1, a texture's 0.5."""
+    """A blend factor's likely value: a constant's own, a vertex colour's 1, a texture's or the view's 0.5."""
     if t is None: return 0.5
-    if t.flat and not t.live: return t.const[0]
+    if t.flat and not t.live and (not t.viewdep or t.fresnel): return t.const[0]
     if t.vcol is not None and t.tex is None: return 1.0
     return 0.5
 
@@ -500,6 +573,8 @@ def pick_branch(t, role):
     if abs(w - 0.5) < 0.01: pick = a if score(a, role) >= score(b, role) else b
     else: pick = b if w > 0.5 else a
     pick = pick.copy(); pick.dropped.append('blend by ' + repr(f)); pick.scene = pick.scene or t.scene
+    # (a branch the view's direction picks shows where the view puts it)
+    if f is not None: pick.viewdep = pick.viewdep or f.viewdep or f.fresnel
     return pick
 
 def collapse(t, role):
@@ -513,13 +588,20 @@ def drawable_factor(kind, f):
     return False
 
 def simplify(t, role):
-    """One blend of two plain terms by a factor the programs read; deeper blends take a branch."""
+    """One blend of two plain terms by a factor the programs read; deeper blends and blends of alike terms take a branch."""
     if t is None or not t.blend: return t
     a, b, (kind, f) = t.blend
     a, b = collapse(a, role), collapse(b, role)
     s = t.copy(); s.blend = (a, b, (kind, f))
-    if not drawable_factor(kind, f) or (a.tex is None and b.tex is None): return pick_branch(s, role)
+    if not drawable_factor(kind, f) or (a.tex is None and b.tex is None) or same_look(a, b): return pick_branch(s, role)
     return s
+
+def same_look(a, b):
+    """Two plain terms that draw alike: the same reads, tints and flags (a blend of them is either)."""
+    def read(x): return None if x is None else (x.key, x.channel, x.uv, x.oneminus)
+    def look(t): return (read(t.tex), read(t.mask), read(t.cube), t.const, t.live, t.vcol, t.scene, t.depthfade, t.fresnel,
+                         t.geometry, t.viewdep, t.unknown, t.zero)
+    return not a.blend and not b.blend and look(a) == look(b)
 
 # ---------------------------------------------------------------------------------------------------------------
 # The rule table: per slot, the first rule whose predicate holds fires
@@ -635,7 +717,8 @@ def reduce_material(m):
     normal = m.reduce(p.get('Normal'), 'normal') if not unlit else None
     collect_keys(m, normal, normal=True)
     diffuse = m.reduce(p.get('DiffuseColor'), 'diffuse') if not unlit else None
-    emissive = m.reduce(p.get('EmissiveColor'), 'emissive')
+    # (a lit material's emissive is a glow beside its colour: the textures it multiplies mask it)
+    emissive = m.reduce(p.get('EmissiveColor'), 'emissive' if diffuse is None or diffuse.zero else 'glow')
     opacity = None
     if blend == 'BLEND_Masked': opacity = m.reduce(p.get('OpacityMask'), 'alpha')
     elif blend in ('BLEND_Translucent', 'BLEND_Additive'): opacity = m.reduce(p.get('Opacity'), 'alpha')   # (additive: the colour times it)
@@ -703,13 +786,18 @@ def program_features(m, r, o):
         if kind == 'vertex':
             # (a mesh program has no vertex factor: the term the factor mostly picks)
             base_term = b if typical(fac) > 0.5 else a
+        elif (b.tex.uv[0] if b.tex is not None else 0) > 1 or (fac.tex.uv[0] if kind == 'texture' and fac.tex is not None else 0) > 1:
+            base_term = a  # (a read on coordinates past the second: the first term)
         else:
             is_blend = True; base_term = a; f |= {'Blend'} | ({'BlendByTexture'} if kind == 'texture' else set())
             if b.tex is not None and (b.tex.channel != RGB or b.tex.oneminus): f.add('SecondSelect')
+            if b.tex is not None and b.tex.uv[0] == 1: f.add('SecondOnUV1')
+            if kind == 'texture' and fac.tex is not None and fac.tex.uv[0] == 1: f.add('FactorOnUV1')
         base = base_term.tex
     elif rule_c in ('texture', 'channel', 'tint-only', 'cube-reflect'):
         base = c.tex
-        if c.mask is not None and c.tex is not None: is_blend = True; f |= {'Blend', 'BlendByTexture'}
+        if c.mask is not None and c.tex is not None and c.mask.uv[0] <= 1:
+            is_blend = True; f |= {'Blend', 'BlendByTexture'} | ({'FactorOnUV1'} if c.mask.uv[0] == 1 else set())
     if base is not None and (base.channel != RGB or base.oneminus): f.add('BaseSelect')
     if base is not None and base.uv[1:3] != (1.0, 1.0): f.add('TexTransform')
     if not is_blend and (base is None or not tint_is_one(base_term, blend == 'BLEND_Additive')): f.add('UniformColor'); tags.add('tinted')
@@ -724,16 +812,20 @@ def program_features(m, r, o):
     if vcol: f.add('VertexColor'); tags.add('vertex colour')
     if source == 'texture':
         a = op.tex; plain = not a.oneminus and tint_is_one(op) and rule_o != 'opacity-view-faded'
-        if plain and base is not None and a.key == base.key and a.channel == 3 and a.uv[1:3] == base.uv[1:3]: pass
-        elif plain and a.channel == 0 and a.uv[1:3] == (1.0, 1.0): f.add('AlphaFromMask'); tags.add('alpha')
+        if plain and base is not None and a.key == base.key and a.channel == 3 and a.uv[1:3] == base.uv[1:3] and a.uv[0] == base.uv[0]: pass
+        elif a.uv[0] == 1 and a.uv[1:3] == (1.0, 1.0):
+            # (on the second coordinates: the mask texture's read, a stream every mesh program here is taken to have)
+            f |= {'AlphaFromMask', 'AlphaSecondUV'} | (set() if plain and a.channel == 0 else {'AlphaSelect'}); tags.add('alpha')
+        elif plain and a.channel == 0 and a.uv[1:3] == (1.0, 1.0) and not f & {'SecondOnUV1', 'FactorOnUV1'}: f.add('AlphaFromMask'); tags.add('alpha')
         else: f.add('AlphaSelect'); tags.add('alpha')
     elif source == 'constant': f.add('AlphaConstant'); tags.add('alpha')
-    if blend == 'BLEND_Opaque': f -= {'AlphaFromMask', 'AlphaSelect', 'AlphaConstant'}; tags.discard('alpha')
+    if blend == 'BLEND_Opaque': f -= {'AlphaFromMask', 'AlphaSelect', 'AlphaConstant', 'AlphaSecondUV'}; tags.discard('alpha')
     if blend == 'BLEND_Additive' and source != 'one': f.add('AlphaPremultiply')
     rule_e = o.rules.get('emissive')
     if rule_e == 'emissive-texture': f.add('Emissive'); tags.add('emissive')
     elif rule_e == 'emissive-channel': f |= {'Emissive', 'EmissiveConstant', 'EmissiveChannel'}; tags.add('emissive')
     elif rule_e == 'emissive-tint': f.add('EmissiveConstant'); tags.add('emissive')
+    if rule_e in ('emissive-texture', 'emissive-channel') and r['emissive'].mask is not None: f.add('EmissiveMask')
     return f, look_class(blend, tags)
 
 def packages(paths):
