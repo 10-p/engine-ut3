@@ -378,10 +378,18 @@ def score(t, role):
     if t.geometry or t.unknown: return 2
     return 10
 
+def laid_out(t):
+    """A colour texture laid out as the mesh's coordinates are: not repeated, stretched or moved over it (a detail is)."""
+    return t.tex is not None and t.tex.channel == RGB and t.blend is None and t.tex.uv[1:3] == (1.0, 1.0) and not t.tex.uv[3]
+
 def dominant(terms, role):
+    """The term with the best score; of two colours of one score, one laid out as the mesh is."""
     terms = [t for t in terms if t is not None]
     if not terms: return None
-    best = max(terms, key=lambda t: score(t, role))
+    best = None
+    for t in terms:
+        if best is None or score(t, role) > score(best, role) or (score(t, role) == score(best, role) and best.tex is not None
+                and best.tex.channel == RGB and laid_out(t) and not laid_out(best)): best = t
     best = best.copy(); best.dropped += [repr(t) for t in terms if t is not best and not t.zero and score(t, role) > 2]
     return best
 
@@ -420,8 +428,10 @@ def multiply(a, b, role='diffuse'):
 
 def stays(b, a, role):
     """Whether b's texture, rather than a's, stays in a x b: in a glow, of two colours or two channels a still picture
-    before a moving one (the moving one gates it in time: blinks, sweeps); else the higher score."""
+    before a moving one (the moving one gates it in time: blinks, sweeps); of two colours of one score, one laid out as
+    the mesh's coordinates are before one repeated or moved over it (a detail); else the higher score."""
     if role == 'glow' and a.tex.uv[3] != b.tex.uv[3] and (a.tex.channel == RGB) == (b.tex.channel == RGB): return a.tex.uv[3]
+    if a.tex.channel == RGB and b.tex.channel == RGB and laid_out(a) != laid_out(b) and score(b, role) == score(a, role): return laid_out(b)
     return score(b, role) > score(a, role)
 
 def blend_map(t, f):

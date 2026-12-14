@@ -1125,12 +1125,20 @@ public:
 		return 10;
 	}
 
+	/** A colour texture laid out as the mesh's coordinates are: not repeated, stretched or moved over it (a detail is). */
+	static UBOOL LaidOut( const FTerm& T )
+	{
+		return T.Tex.Sample && T.Tex.Channel == SCH_Rgb && !T.IsBlend() && T.Tex.TilingU == 1.0f && T.Tex.TilingV == 1.0f && !T.Tex.bMoving;
+	}
+
+	/** The term with the best score; of two colours of one score, one laid out as the mesh is. */
 	FTerm Dominant( const FTerm* Terms, INT Num, INT Role )
 	{
 		INT Best = INDEX_NONE, BestScore = -2;
 		for( INT Index=0; Index<Num; Index++ )
 		{
-			if( !Terms[Index].bNone && Score(Terms[Index],Role) > BestScore )
+			if( !Terms[Index].bNone && (Score(Terms[Index],Role) > BestScore
+				|| (Best != INDEX_NONE && Score(Terms[Index],Role) == BestScore && Terms[Best].Tex.Sample && Terms[Best].Tex.Channel == SCH_Rgb && LaidOut(Terms[Index]) && !LaidOut(Terms[Best]))) )
 			{
 				Best = Index;
 				BestScore = Score(Terms[Index],Role);
@@ -1237,12 +1245,16 @@ public:
 		return Fold( A, B, Role );
 	}
 
-	/** Whether B's texture, rather than A's, stays in A x B: in a glow, of two colours or two channels a still picture before a moving one (the moving one gates it in time); else the higher score. */
+	/** Whether B's texture, rather than A's, stays in A x B: in a glow, of two colours or two channels a still picture before a moving one (the moving one gates it in time); of two colours of one score, one laid out as the mesh's coordinates are before one repeated or moved over it (a detail); else the higher score. */
 	UBOOL Stays( const FTerm& B, const FTerm& A, INT Role ) const
 	{
 		if( Role == SRO_Glow && !A.Tex.bMoving != !B.Tex.bMoving && (A.Tex.Channel == SCH_Rgb) == (B.Tex.Channel == SCH_Rgb) )
 		{
 			return A.Tex.bMoving;
+		}
+		if( A.Tex.Channel == SCH_Rgb && B.Tex.Channel == SCH_Rgb && !LaidOut(A) != !LaidOut(B) && Score(B,Role) == Score(A,Role) )
+		{
+			return LaidOut(B);
 		}
 		return Score(B,Role) > Score(A,Role);
 	}
