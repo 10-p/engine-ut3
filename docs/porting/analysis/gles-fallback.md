@@ -190,7 +190,7 @@ What draws there:
 
 | Draws | With |
 |---|---|
-| Base pass of static meshes and BSP, as before | Epic's mobile pair, text as written (`#version 100`) |
+| Base pass of static meshes and BSP, as before | Epic's mobile pair, text as written (`#version 100`); a surface with no light in its base pass (no light map, no sky light) takes the pair's sky light at none, black but for its emissive and the fog as in the full renderer, for its light passes to light (`LOG.md`, "The simple renderer's surfaces without a light map") |
 | Skeletal meshes (players, weapons in hand) | the same pair with `USE_GPU_SKINNING`: the engine's bone registers are the pair's `BoneMatrices`, three rows a bone |
 | Translucent, additive and modulating materials | the same pair in the blend state the engine set, with the rules' colour and alpha; an additive material's colour times its opacity, as the engine's base pass gives it |
 | Particles: sprites, sprites with sub-images, beams and trails | three vertex shaders written after the engine's vertex factories (`ParticleSpriteVertexFactory.usf`, `ParticleBeamTrailVertexFactory.usf`), one pixel shader: the material's colour and alpha as the rules say (the mobile programs' lines, in variants by feature), times the particle's colour |
@@ -243,13 +243,16 @@ two feature levels".
   out; while it is seen, the bindings take the fog). The mobile fog works in mediump, which on most phones is a
   16-bit float, and a world position or distance past 256 units does not fit it: the position and the distances
   are made highp in its text, and a card without highp in pixel shaders draws without the fog;
-- the passes of dynamic lights by default: the tier takes the lowest bucket's world detail, which has them off
-  (folded into the characters' light environments). With `-SIMPLEDYNAMICLIGHTS` they stay as the settings ask, and
-  a point or spot light without static shadowing draws its pass on static meshes and BSP with a program of its own
-  (the base texture as the diffuse colour, the mesh's normal, the light's radial falloff and a spot light's cone;
-  `SMP_PointLight`, `SMP_SpotLight`), placed with the same transform as the base pass so that the pass's depth test
-  meets it; a rocket's explosion lights DM-Deck's wall and pillars as the full renderer does, without its normal
-  maps and specular. Lights with static shadowing and lights on skinned meshes are still left out;
+- the passes of dynamic lights without static shadowing by default: the tier takes the lowest bucket's world
+  detail, which has them off (folded into the characters' light environments). With `-SIMPLEDYNAMICLIGHTS` they
+  stay as the settings ask, and a point or spot light draws its pass on static meshes and BSP with a program of its
+  own (the base texture as the diffuse colour, the mesh's normal, the light's radial falloff and a spot light's
+  cone; `SMP_PointLight`, `SMP_SpotLight`), placed with the same transform as the base pass so that the pass's depth
+  test meets it; a rocket's explosion lights DM-Deck's wall and pillars as the full renderer does, without its
+  normal maps and specular. Lights with static shadowing stay in the tier's scene (`GRHIStaticShadowingPasses`) and
+  draw their passes the same way, times the shadow texture's red squared at the light map coordinate or the vertex
+  stream's value. A material without a base texture, or whose colour is its emissive, draws no light pass; lights
+  on skinned meshes and terrain are left out;
 - projected and modulated shadows, distortion, the post-process chain, the
   depth-only pass (1,400 draws a frame on DM-Deck: nothing is lost by it);
 - materials the rules do not draw: an opaque or masked material that reads the scene (a post-process on a mesh)

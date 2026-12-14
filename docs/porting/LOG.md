@@ -7958,36 +7958,74 @@ scene (`bAllowDynamicLights` off, `FScene::AddLight`), so the surfaces they ligh
 full brightness, and the light-mapped ones they add a pass to without that light. A sky light reaches the base pass
 and was drawn already.
 
-`-SIMPLELIGHTING` (a switch for the owner's A/B; off by default) chooses:
+Such a surface's base pass now takes the mobile pair's sky light (`SF_SkyLight`) at none: black but for its emissive
+and the fog, as under UT3GL, for its light passes to light. The emissive is added after the light in the mobile
+pair, so it is never darkened. Opaque and masked static meshes and BSP only: decals, skeletal meshes, blended and
+unlit materials draw as before, and so does a colour no light pass would light (counts: the rules of
+`tools/dev/simplerules.py` over the cooked retail game, 5,417 materials):
 
-- `dark`: such a surface's base pass takes the sky light program (`SF_SkyLight`) with the renderer's colours,
-  `-SIMPLEAMBIENT`'s level (0 by default, UT3GL's black). Opaque and masked static meshes and BSP only: decals,
-  skeletal meshes, blended and unlit materials draw as before. A terrain section without a light map draws at the
-  same level (no map here has one).
-- `passes`: the same, and the lights with static shadowing stay in the simple tier's scene
-  (`GRHIStaticShadowingPasses`); their passes get programs beside the point and spot light's: the shadow texture's red
-  squared at the light map coordinate, or the vertex stream's value, times the light.
+- a colour that is the material's emissive: the rules draw a lit material without a diffuse colour with its
+  emissive as the colour (`bColourIsEmissive`), 74 opaque or masked ones, among them the sky of Suspense and Torlan
+  (`M_UN_Sky_SM_Blue_Torlan_01`). Darkened, that sky showed the fog alone, a flat grey: the first build of this did;
+- a colour whose emissive the rules dropped (7: ocean fallbacks, `Cube4_Mat`);
+- a colour without a base texture, which the light pass programs cannot draw (49: 23 waters drawn as a cube map's
+  mean colour, 26 flat colours).
 
-No program of a light-mapped surface changes. A program's text is a function of its feature bits; between the
-switch off and `passes` on VCTF-Suspense (the build before the material rules), every feature set drawn by both had
-the same vertex and pixel text (CRC); only the first drew 0x0040 and 0x0240, only the second 0x0012, 0x0202 and
-0x0212: unlit sets with the sky light bit (0x02). The hand-written texts before keep their bytes; the new ones
-compile and link in Chromium's WebGL 2.
+A terrain section without a light map keeps its brightness too: no program draws a terrain's light pass (no map
+here has such a section). The lights with static shadowing stay in the simple tier's scene
+(`GRHIStaticShadowingPasses`); their passes get programs beside the point and spot light's: the shadow texture's red
+squared at the light map coordinate, or the vertex stream's value, times the light.
 
-What the frames show (`fixed-view-bench`'s views, shots against UT3GL; pixels differing by more than 24 in a channel,
-the HUD's bands left out): at VCTF-Suspense's view S6 (`1704.5 1031.6 4663.1 4020 7652`) a static mesh's face with
-the engine's default material is dark as under UT3GL with either value; the share of pixels differing from UT3GL
-goes from 40% (switch off) to 30% (`passes`) and 32% (`dark`), the mean luma from 75.6 to 56.7 and 56.8 (UT3GL's
-59.8). Suspense's other views and WAR-OnyxCoast's change by noise. On DM-Arsenal `passes` draws ten more light passes
-at the bench's view and changes 0.1% to 0.4% of the pixels against `dark`, toward UT3GL's. Suspense's view S4 is too
-bright for another reason: its terrain has a light map.
+No program of a light-mapped surface changes. A program's text is a function of its feature bits; with and without
+this on VCTF-Suspense (the build before the material rules), every feature set drawn by both had the same vertex and
+pixel text (CRC); only the first drew 0x0012, 0x0202 and 0x0212, only the second 0x0040 and 0x0240: unlit sets
+with the sky light bit (0x02). The hand-written texts before keep their bytes; the new ones compile and link in
+Chromium's WebGL 2.
 
-The cost (`fixed-view-bench.spec.js`, `-TIMERFRAMES`, "SimpleGL, simple shaders"; a warm-up and four alternated rounds
-of 20 s; Suspense's V2, S1, S4 and S6, Torlan's V1, DM-Deck's V1 and Arsenal's A1; the switch off, `passes` and `dark`
-from one build with the material rules, main's build beside them): the draws a frame are the same with the switch off
-and on but for Arsenal's ten. Over the seven views (geometric mean of the medians; GPU time takes each arm's fastest
-round, as it is bimodal with the GPU's clock), against the switch off, `passes` costs page CPU +0.8%, GPU-process CPU
-+0.7%, GPU +1.2%, and `dark` -0.3%, +0.9%, +0.2%. On Suspense the two values do the same work (no light with a shadow
-map), and between them the page's medians differ by up to 8%: that is the noise. Arsenal's ten passes cost about 0.2
-ms of GPU time (3.95 against 3.77). The one change outside the noise is S6's GPU-process CPU, 5.4 ms against 4.9 (each
-round of `passes` above every round with the switch off), on the view whose look changed; its cause is not known.
+A player without a profile gets a random character each run (`MakeRandomCharData`), so two runs' first-person arms
+differed for that alone. `-FIXEDSEED` (the engine's random streams from 0) gives one character per map in every run
+under both renderers (RS_SKELE on Suspense, OnyxCoast and Arsenal, TWIF on HeatRay; "CustomChar - Load Assets" in
+the log).
+
+What the frames show (11 views, `-FIXEDSEED`, each shot once the page has shown no loading or streaming notice for
+5.6 s; pixels differing by more than 24 in a channel, the HUD's bands left out; the build with the material rules,
+without this and with it, against UT3GL):
+
+| View | pixels changed | mean luma: without, with (UT3GL) | pixels differing from UT3GL: without, with |
+|---|---|---|---|
+| S1 | 1.9% | 76.2, 76.3 (52.1) | 74.9%, 75.3% |
+| S3 | 3.4% | 57.0, 57.2 (49.3) | 47.3%, 46.8% |
+| S4 | 3.0% | 67.8, 68.9 (40.7) | 71.4%, 73.3% |
+| S6 | 10.1% | 74.9, 66.8 (57.8) | 36.6%, 31.4% |
+| S7 | 4.0% | 56.1, 57.9 (48.4) | 26.0%, 29.2% |
+| O1 | 2.4% | 43.6, 42.9 (57.3) | 76.0%, 76.3% |
+| O5 | 3.0% | 67.6, 66.4 (62.6) | 60.5%, 60.8% |
+| O6 | 4.2% | 71.4, 70.3 (63.9) | 44.0%, 44.2% |
+| A1 | 0.5% | 22.4, 22.4 (20.2) | 4.0%, 3.7% |
+| A3 | 0.5% | 25.1, 25.0 (29.5) | 13.8%, 13.5% |
+| A6 | 0.3% | 26.2, 26.2 (21.0) | 5.3%, 5.3% |
+
+Only S6 changes for the light: the underside of a static mesh with the engine's default material, a bright checker
+without this, is dark as under UT3GL, and the sky stays as the rules draw it. Elsewhere the changed pixels are the
+first-person weapon's sway, a turning pickup (S4), a flag's cloth (S3) and effects (O1, O6). Beside DM-Arsenal's four
+shadow-mapped point lights (seen from 700 units) the surfaces without a light map turn dark as under UT3GL, and the
+lights' passes add little: at the bench's view AP2 their 71 passes change 0.02% of the pixels by more than 8 levels.
+
+The cost (`fixed-view-bench.spec.js`, `-TIMERFRAMES`, "SimpleGL, simple shaders", `-FIXEDSEED`; a warm-up, a census
+round and four alternated rounds of 20 s; medians, GPU time the fastest round as it is bimodal with the GPU's clock;
+the build with the material rules without this and with it). Views: Suspense's S6, Arsenal's A1 and AP2
+(`-8600.0 -6100.0 175.1 32768 -1000`, the most shadow-mapped passes found), HeatRay's HR1
+(`787.6 3139.7 -938.4 32768 -1500`: HeatRay's four shadow-mapped lights are toggled off in play, so no view there
+has their passes):
+
+| View | passes drawn by hand: without, with | page CPU ms | GPU-process CPU ms | GPU ms |
+|---|---|---|---|---|
+| S6 | 54, 54 | 17.96, 17.74 | 4.89, 4.92 | 3.60, 3.61 |
+| A1 | 65, 75 | 19.02, 18.45 | 5.39, 5.33 | 3.80, 3.62 |
+| AP2 | 160, 231 | 19.38, 20.35 | 5.98, 6.44 | 3.77, 3.80 |
+| HR1 | 259, 259 | 25.74, 26.13 | 7.65, 7.90 | 3.98, 3.98 |
+
+Over the four views (geometric mean) this costs page CPU +0.5%, GPU-process CPU +2.5%, GPU -0.9%. The darkening
+itself costs nothing to measure (S6, HR1: the same draws, the rounds of each overlap). The shadow-mapped passes
+cost their draws: at AP2 every round with them is above every round without in GPU-process CPU (6.40 to 6.47 ms
+against 5.96 to 6.04), and the page's CPU is a millisecond more, for light that hardly shows there.
