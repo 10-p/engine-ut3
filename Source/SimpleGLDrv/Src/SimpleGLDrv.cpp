@@ -1858,10 +1858,11 @@ UBOOL FSimpleGLDynamicRHI::PrepareSubstituteProgram()
 /** Says now and then how much the simple shaders drew. */
 void FSimpleGLDynamicRHI::EndFrameReport()
 {
+	// (-simplecensus only: every 120 frames, the draws by program kind and why the others were not taken)
 	static INT Frames = 0;
 	static INT DrawsAtLastReport = 0;
 	static INT OtherDrawsAtLastReport = 0;
-	if( ++Frames % 120 == 0 )
+	if( bSimpleCensus && ++Frames % 120 == 0 )
 	{
 		static INT NamedDrawsAtLastReport = 0;
 		if( GOpenGLSimpleSession )
@@ -1882,15 +1883,12 @@ void FSimpleGLDynamicRHI::EndFrameReport()
 		NamedDrawsAtLastReport = NumNamedDraws;
 		DrawsAtLastReport = NumSimpleDraws;
 		OtherDrawsAtLastReport = NumOtherDraws;
-		if( bSimpleCensus )
+		for( INT Reason=1; Reason<ARRAY_COUNT(NumDrawsByReason); Reason++ )
 		{
-			for( INT Reason=1; Reason<ARRAY_COUNT(NumDrawsByReason); Reason++ )
+			if( NumDrawsByReason[Reason] )
 			{
-				if( NumDrawsByReason[Reason] )
-				{
-					debugf(TEXT("simplecensus: %5.1f draws a frame left to the translated shaders: %s"),NumDrawsByReason[Reason] / 120.0f,GSimpleReasonNames[Reason]);
-					NumDrawsByReason[Reason] = 0;
-				}
+				debugf(TEXT("simplecensus: %5.1f draws a frame left to the translated shaders: %s"),NumDrawsByReason[Reason] / 120.0f,GSimpleReasonNames[Reason]);
+				NumDrawsByReason[Reason] = 0;
 			}
 		}
 	}
