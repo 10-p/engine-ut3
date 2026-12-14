@@ -61,10 +61,18 @@ extern UBOOL GRHITextureStreamingOnlyStreamsIn;
 extern UBOOL (*GRHIFramesAreWaiting)();
 
 /**
- * TRUE on the rendering thread while a picture that is drawn once and kept is drawn (a player's portrait). A
- * renderer that leaves out a draw whose shaders it has not finished, to draw it in a later frame, finishes them now.
+ * TRUE on the rendering thread while a picture that is drawn once and kept is drawn (a player's portrait, a page
+ * movie's text). A renderer that leaves out a draw whose shaders it has not finished, to draw it in a later frame,
+ * finishes them now.
  */
 extern UBOOL GRHIDrawingOnce;
+
+/**
+ * Whether the game draws on under a page's loading movie, which hides its frames (set by the renderer from
+ * [ufront.OpenGL] DrawUnderLoadingMovie of the engine ini: True, False, or Auto, where shaders are finished by their
+ * first draw).
+ */
+extern UBOOL GRHIDrawUnderPageMovie;
 
 /** 
 * TRUE if PF_DepthStencil textures can be created and sampled to obtain PCF values. 

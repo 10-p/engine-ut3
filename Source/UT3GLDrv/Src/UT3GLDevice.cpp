@@ -244,6 +244,16 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bSimpleSession,INT SimpleLevel):
 	bParallelShaderCompile(FALSE),
 	NextWantedProgram(0),
 	WantedProgramsAskedFrame(~0u),
+	NewProgramsPerFrame(0),
+	FinishAheadMsPerFrame(0),
+	bLimitNewPrograms(FALSE),
+	bFinishAhead(FALSE),
+	bFinishingAhead(FALSE),
+	NumProgramsFinishedAhead(0),
+	NumNewProgramsThisFrame(0),
+	HeldBackSince(0.0),
+	HeldBackFrames(0),
+	bHeldBackThisFrame(FALSE),
 	AheadLinksBehind(0),
 	AheadLinksAllowedBehind(32),
 	AheadBatchStartTime(0.0),
@@ -944,6 +954,7 @@ void FOpenGLDynamicRHI::InitContext()
 		&& !ParseParam(appCmdLine(),TEXT("glwaitforshaders"));
 	debugf(NAME_Init,TEXT("OpenGL renderer: a shader pair that is not ready when it is first drawn with %s"),
 		bParallelShaderCompile ? TEXT("is left out until the driver has it") : TEXT("holds the frame up"));
+	ReadProgramSettings();
 #if PLATFORM_WEB
 	// A page's frame waits while the card has more than one frame unfinished (-glframesahead=N: more than N;
 	// 0: frames are handed over as fast as they are made).
@@ -1117,7 +1128,16 @@ void FOpenGLDynamicRHI::BeginDrawingViewport(FViewportRHIParamRef ViewportRHI)
 	check(!DrawingViewport);
 	DrawingViewport = Viewport;
 
+	if( bLimitNewPrograms )
+	{
+		NumNewProgramsThisFrame = 0;
+		ReportHeldBackDraws();
+	}
 	FinishWantedPrograms();
+	if( bFinishAhead )
+	{
+		FinishAheadPrograms();
+	}
 	DeleteDeadPrograms();
 
 	// update any resources that needed a deferred update of their RHI resources

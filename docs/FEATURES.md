@@ -171,3 +171,6 @@ purpose.
 | `-UFRONTLOG` | the port's extra log lines |
 | `-NOOCCLUSIONQUERIES` | no occlusion queries: everything in view is drawn (Safari 27 can hang in them) |
 | `-ini:Engine:[PostFX]:Enabled=False` | retail's post-processing only |
+| `-ini:Engine:[ufront.OpenGL]:NewProgramsPerFrame=8` | where the browser compiles shaders serially, a frame finishes at most 8 programs new to its draws: short frames after a load, things missing for a few of them (default 10000: no limit) |
+| `-ini:Engine:[ufront.OpenGL]:FinishAheadMsPerFrame=4` | there, the programs linked during a load are finished 4 ms at the start of each frame (default 0: at their first draw) |
+| `-ini:Engine:[ufront.OpenGL]:DrawUnderLoadingMovie=False` | the game draws nothing under the page's loading movie (default `Auto`: it draws under it where the browser compiles serially; `True`: everywhere) |

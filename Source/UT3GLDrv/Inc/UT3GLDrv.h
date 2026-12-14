@@ -696,6 +696,8 @@ struct FOpenGLProgram
 	UBOOL	bPendingComplete;
 	/** How long the questions about the pending program waited for the driver. */
 	DOUBLE	PendingWaitSeconds;
+	/** A draw has used the program. */
+	UBOOL	bDrawn;
 	GLint	VertexConstantsLocation;
 	GLint	PixelConstantsLocation;
 	GLint	PosFixLocation;
@@ -1052,6 +1054,44 @@ protected:
 	TArray<FOpenGLProgram*> WantedPrograms;
 	INT NextWantedProgram;
 	UINT WantedProgramsAskedFrame;
+	/**
+	 * Where the driver cannot say whether a program is ready, finishing one waits for it, and a page's browser makes a
+	 * program's pipeline at its first draw: a level's first frame finishes and draws with a few hundred. Two settings
+	 * of [ufront.OpenGL] in the engine ini, read at start (ReadProgramSettings), can spread them over frames: a frame
+	 * takes at most NewProgramsPerFrame programs its draws have not used before, the rest of those draws waiting for
+	 * later frames (bLimitNewPrograms: under NO_NEW_PROGRAMS_LIMIT), and FinishAheadMsPerFrame milliseconds at the
+	 * start of each frame finish the programs linked ahead, oldest first (bFinishAhead: over 0; FinishAheadPrograms).
+	 */
+	INT NewProgramsPerFrame;
+	INT FinishAheadMsPerFrame;
+	UBOOL bLimitNewPrograms;
+	UBOOL bFinishAhead;
+	enum { NO_NEW_PROGRAMS_LIMIT = 10000 };
+	void ReadProgramSettings();
+	TArray<FOpenGLProgram*> AheadPrograms;
+	UBOOL bFinishingAhead;
+	INT NumProgramsFinishedAhead;
+	INT NumNewProgramsThisFrame;
+	void FinishAheadPrograms();
+	/** This frame takes no more new programs: a draw that wants one is left out, and the program not finished. */
+	UBOOL NewProgramsHeldBack() const
+	{
+		return bLimitNewPrograms && !GRHIDrawingOnce && !bFinishingAhead && NumNewProgramsThisFrame >= NewProgramsPerFrame;
+	}
+	/** Draws held back: since when, over how many frames, and whether this frame did (a -UFRONTLOG line). */
+	DOUBLE HeldBackSince;
+	INT HeldBackFrames;
+	UBOOL bHeldBackThisFrame;
+	void NoteHeldBack()
+	{
+		if( HeldBackSince == 0.0 )
+		{
+			HeldBackSince = appSeconds();
+		}
+		bHeldBackThisFrame = TRUE;
+	}
+	/** At the start of a frame: the held-back draws' line, once a frame has held none back. */
+	void ReportHeldBackDraws();
 	/** Programs of deleted shaders (and a pending one's vertex shader), deleted a few at the start of each frame. */
 	struct FDeadProgram
 	{
@@ -1169,8 +1209,10 @@ protected:
 	/** Makes the back buffer fit the viewports. */
 	void UpdateDeviceFromViewports();
 	void SetRasterizerStateInternal(const FRasterizerStateInitializerRHI& State);
-	/** Links (or finds) the program of a bound shader state. */
+	/** The program a draw uses (NULL: the draw is left out this frame). */
 	FOpenGLProgram* GetProgram(FOpenGLBoundShaderState* BoundShaderState);
+	/** Links (or finds) the program of a bound shader state. */
+	void FindProgram(FOpenGLBoundShaderState* BoundShaderState);
 
 public:
 	// A driver built on this one that draws some draws with programs of its own (SimpleGLDrv).
