@@ -658,7 +658,7 @@ const TCHAR* GSimpleReasonNames[SR_Count] =
 };
 
 /** -simplecensus: which input a binding lacked, once per binding. */
-#define SIMPLE_MISSING(What) if( bSimpleCensus ) { debugf(TEXT("simplecensus: a binding lacks %s (pass flags 0x%x)"),What,SimplePassFlags); }
+#define SIMPLE_MISSING(What) if( bSimpleCensus ) { debugf(TEXT("simplecensus: a binding lacks %s (pass flags 0x%x): %s"),What,SimplePassFlags,Material.Name); }
 
 /** The texture unit of one of the material's 2D textures in a pixel shader (-1: none, or the shader does not read it). */
 static INT SimpleSamplerUnit(FOpenGLPixelShader* PixelShader,INT Texture)
@@ -2078,7 +2078,7 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 			{
 				FString Names;
 				for( INT Index=0; Index<VertexShader->NamedConstants.Num(); Index++ ) { Names += FString(TEXT(" ")) + ANSI_TO_TCHAR(VertexShader->NamedConstants(Index).Name); }
-				debugf(TEXT("simplecensus: no program for a material on streams %04x (%s), vertex constants:%s"),Locations,BaseSampler ? TEXT("has a base texture") : TEXT("no base texture"),*Names);
+				debugf(TEXT("simplecensus: no program for %s on streams %04x (%s), vertex constants:%s"),Material.Name,Locations,BaseSampler ? TEXT("has a base texture") : TEXT("no base texture"),*Names);
 			}
 			return;
 		}

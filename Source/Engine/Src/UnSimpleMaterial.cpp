@@ -2073,6 +2073,7 @@ const FSimpleMaterialInfo* GetSimpleMaterialInfo( const FMaterial* Material )
 				}
 			}
 		}
+		appStrncpy( Entry->Info.Name, *Material->GetFriendlyName(), ARRAY_COUNT(Entry->Info.Name) );
 		Entries.Set( Material, Entry );
 	}
 	return Entry->bValid ? &Entry->Info : NULL;

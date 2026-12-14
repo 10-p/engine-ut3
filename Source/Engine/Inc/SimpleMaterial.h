@@ -148,6 +148,8 @@ struct FSimpleMaterialInfo
 
 	/** The rule that fired in each slot (ESimpleRuleSlot). */
 	const TCHAR* Rules[SRS_Count];
+	/** The material's name as far as it fits, for -simplecensus. */
+	TCHAR	Name[96];
 
 	/**
 	 * A terrain's material: the layers it adds up, each a base texture times a weight. 0: not a terrain's (then
