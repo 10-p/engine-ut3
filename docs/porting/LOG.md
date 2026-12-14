@@ -7863,26 +7863,26 @@ instances with permutations of their own, in 1,212 packages; the rule that fired
 
 | Slot | Rule (the first that holds) | Retail |
 |---|---|---|
-| material | scene-opaque: an opaque or masked material that reads the scene (a post-process on a mesh), not drawn | 10 |
+| material | scene-opaque: an opaque or masked material that reads the scene (a post-process on a mesh), not drawn | 12 |
 | | scene-only: reads the scene and has nothing of its own (distortion, a heat haze, a fog volume), not drawn | 54 |
-| | scene+colour: its own colour in its blend mode, without the scene | 304 |
-| | as-is | 5,244 |
-| colour | blend: two terms mixed by a uniform, a texture's channel or the vertex colour | 1,087 |
-| | cube-reflect: a cube map's mean colour | 92 |
-| | texture: a texture's colour times a tint | 3,631 |
-| | channel: a channel or the luminance as grey, times a tint | 289 |
-| | tint-only: constants, parameters, the vertex colour | 393 |
-| | flat-fallback: the tint, else a texture's mean colour, never black | 56 |
-| emissive | none (or zero by default) / texture / channel times a colour / tint / dropped | 4,263 / 1,072 / 166 / 30 / 17 |
-| opacity | opaque: none (a translucent scene reader's is the scene) | 3,546 |
-| | view-faded: times the view's direction, a quarter (a rim's half) | 162 |
-| | channel: a texture's channel times a tint | 1,475 |
-| | tint / vertex: a constant, the vertex colour's alpha | 313 / 32 |
+| | scene+colour: its own colour in its blend mode, without the scene | 309 |
+| | as-is | 5,237 |
+| colour | blend: two terms mixed by a uniform, a texture's channel or the vertex colour | 952 |
+| | cube-reflect: a cube map's mean colour | 109 |
+| | texture: a texture's colour times a tint | 3,780 |
+| | channel: a channel or the luminance as grey, times a tint | 291 |
+| | tint-only: constants, parameters, the vertex colour | 379 |
+| | flat-fallback: the tint, else a texture's mean colour, never black | 35 |
+| emissive | none (or zero by default) / texture / channel times a colour / tint / dropped | 4,261 / 1,014 / 226 / 28 / 17 |
+| opacity | opaque: none (a translucent scene reader's is the scene) | 3,544 |
+| | view-faded: times the view's direction, a quarter (a rim's half) | 258 |
+| | channel: a texture's channel times a tint | 1,384 |
+| | tint / vertex: a constant, the vertex colour's alpha | 308 / 32 |
 | | default: what cannot be read, half covering | 20 |
 
 The three counters that must stay at zero (a normal map as colour, a mask as colour, a scene reader drawn covering
-the scene) are 0, 0 and 0; 61 normal-map reads were vetoed as colour. The mods in the workspace (11 folders, 163
-packages, retail read for what they refer to) have 2,459 materials and instances; 22 are not drawn, and the counters
+the scene) are 0, 0 and 0; 34 normal-map reads were vetoed as colour. The mods in the workspace (11 folders, 163
+packages, retail read for what they refer to) have 2,459 materials and instances; 23 are not drawn, and the counters
 are 0, 0 and 0. Expression classes without a rule, reduced to their dominant input (a direction among the inputs makes
 them one): `DotProduct` 488, `Normalize` 230, `Transform` 203, the lens flare expressions 35, `Sine` 12.
 
@@ -7902,16 +7902,17 @@ vertex colour, alpha, masked, translucent, not drawn), the walk before mirrored 
 
 | Before -> now | Materials |
 |---|---|
-| the same class | 2,021 (1,078 plain texture) |
-| more terms (a blend, a tint, an emissive, the vertex colour, an alpha) | 3,329: plain texture -> blend 632, -> tinted 365; emissive -> blend+emissive 225; masked+emissive+alpha -> masked+blend+emissive+alpha 245; translucent -> translucent+tinted+vertex colour 199 |
-| an emissive or an alpha less | 154: the emissive is zero by default (`M_Shader_WorldVectorBlend_*`: an emissive texture times a parameter that is 0) or the alpha is the base texture's own |
-| not drawn any more | 48: fog volumes whose opacity is the scene's depth (22, flat-coloured boxes before), heat hazes and distortion, post-process meshes |
+| the same class | 2,181 (1,177 plain texture) |
+| more terms (a blend, a tint, an emissive, the vertex colour, an alpha) | 3,169: plain texture -> blend 511, -> tinted 379; masked+emissive+alpha -> masked+blend+emissive+alpha 240; translucent -> translucent+tinted+vertex colour 199; emissive -> blend+emissive 185 |
+| an emissive or an alpha less | 152: the emissive is zero by default (`M_Shader_WorldVectorBlend_*`: an emissive texture times a parameter that is 0) or the alpha is the base texture's own |
+| not drawn any more | 50: fog volumes whose opacity is the scene's depth (22, flat-coloured boxes before), heat hazes and distortion, post-process meshes |
 | drawn now | 60: materials without a texture (a tint, a cube map's mean colour, effects coloured by the vertex colour) |
 
-In the same class with other features, 311 (what costs a little more or less for the same look): 205 take their
-alpha as a channel times a tint (`AlphaSelect`) where the mask texture's red was (159 of them translucent effects
-whose opacity is a falloff texture times parameters), 12 a constant; 62 emissives are a channel of the emissive
-texture times a colour; 36 differ in tiling only.
+In the same class with other features, 581 (what costs a little more or less for the same look): 201 emissives are
+masked by another texture's channel (`EmissiveMask`); 210 take their alpha as a channel times a tint (`AlphaSelect`)
+where the mask texture's red was (159 of them translucent effects whose opacity is a falloff texture times
+parameters), 14 a constant; 116 emissives are a channel of the emissive texture times a colour; 58 differ in tiling
+only.
 
 A colour or an emissive times a rim or a camera angle carries constants that make up for the factor's smallness (a
 health pickup's glow is its texture times (456, 365, 213) times a fresnel; an invulnerability sphere's, 42,200 at

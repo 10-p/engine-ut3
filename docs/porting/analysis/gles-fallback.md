@@ -99,7 +99,14 @@ the mobile samplers at the texture units the engine bound.
     terms blended by a constant, a texture's channel or the vertex colour. A blend by parameters that are 0 or 1
     by default takes that term; a class without a rule is reduced to its dominant input; a direction (a camera
     vector, a fresnel rim) marks the term as changing with the view, and a position's factor (a fade by distance)
-    is dropped with what scales it;
+    is dropped with what scales it. Of two colours that score alike, the one laid out as the mesh's coordinates
+    are is kept (a repeated, stretched or moving one is a detail). A blend factor that follows the view's
+    direction (a fresnel rim among them) is no constant: the branch the score likes is drawn, marked as changing
+    with the view; so is a texture read at coordinates computed from the view's direction (a side light by the
+    view-space normal, a falloff by the camera angle). A constant between constant bounds is clamped; a
+    texture's term a colour clamps above zero is a modulation the programs cannot bound, drawn as one. Of a sum,
+    a term a parameter scales by zero by default is left out (a colour the material adds only when it is set),
+    and a term that follows the view gives way to one that does not (a character's team glow before its side light);
   - classifiers veto what a texture may be shown as: a normal map (by its settings, by being read into Normal,
     by its content) is never colour, nor is a texture the material reads only through single channels. The
     content is one small level looked at when the texture is made (`NoteSimpleTextureContent`): its mean colour
@@ -122,6 +129,12 @@ the mobile samplers at the texture units the engine bound.
   whose colour is one plain texture gets the program text it had before the rules, byte for byte. Tints are read
   per draw from the material's own registers, so each instance draws in its colours. What a bound pair of shaders
   and a material resolve to is found once and kept.
+
+  Reads on the second texture coordinates (an opacity mask, a blend's second term or factor, a mask laid out on
+  its own set) take the mask texture's coordinates, which the mobile shaders already carry; a read on a third set
+  draws the blend's first term. A term times a texture the programs do not draw keeps its hue at most at full
+  brightness (its constants made up for that texture), as a term times a direction does. The white texture a flat
+  colour reads goes on a unit the pixel shader does not sample, up to the sixteen Direct3D's shaders have.
 
 What it covers now: opaque and masked materials on the local vertex factory (static meshes, BSP), with a
 light-map texture or a vertex light map of the simple policies, with the base pass's sky light, or unlit; a colour
