@@ -727,7 +727,7 @@ public:
 		}
 		if( IS(Clamp) || IS(ConstantClamp) )
 		{
-			// (a constant between constant bounds is the clamped value; else the input)
+			// (a constant between constant bounds is the clamped value; else the input, unless it is a modulation)
 			const UBOOL bConstantBounds = IS(ConstantClamp);
 			FTerm T = REDUCE( bConstantBounds ? ((UMaterialExpressionConstantClamp*)E)->Input : ((UMaterialExpressionClamp*)E)->Input );
 			if( T.bNone )
@@ -752,6 +752,16 @@ public:
 			{
 				for( INT C=0; C<4; C++ ) { T.Const[C] = Clamp( T.Const[C], Low, High ); }
 				T.bZero = Abs(T.Const[0]) < 1e-6f && Abs(T.Const[1]) < 1e-6f && Abs(T.Const[2]) < 1e-6f;
+			}
+			else if( (Role == SRO_Diffuse || Role == SRO_Emissive || Role == SRO_Glow) && Low > 0.0f && (T.Tex.Sample || T.Mask.Sample)
+				&& !T.IsBlend() && T.VertexColor < 0 && !T.bScene && !T.bDepthFade && !T.bFresnel && !T.bGeometry && !T.bViewDependent )
+			{
+				// (a texture's term held above zero in a colour modulates it, it draws no shape: one, within the bounds;
+				// unclamped, its constants would overshoot)
+				FTerm Flat;
+				for( INT C=0; C<4; C++ ) { Flat.Const[C] = Clamp( 1.0f, Low, High ); }
+				Flat.Drop( Describe(T) );
+				return Flat;
 			}
 			return T;
 		}
@@ -906,6 +916,46 @@ public:
 		T.BlendB = Keep( B );
 		T.BlendFactor = Keep( F );
 		return T;
+	}
+
+	/** Whether an expression reads the time. */
+	UBOOL ReadsTime( UMaterialExpression* E, INT Depth = 0 )
+	{
+		if( !E || Depth > 40 )
+		{
+			return FALSE;
+		}
+		if( E->IsA(UMaterialExpressionTime::StaticClass()) )
+		{
+			return TRUE;
+		}
+		TArray<FExpressionInput*> Inputs;
+		InputsOf( E, Inputs );
+		for( INT Index=0; Index<Inputs.Num(); Index++ )
+		{
+			if( ReadsTime( Inputs(Index)->Expression, Depth + 1 ) )
+			{
+				return TRUE;
+			}
+		}
+		return FALSE;
+	}
+
+	/** Whether a parameter scales the term by zero by default: a colour the material adds only when it is set. */
+	UBOOL ZeroByDefault( const FTerm& T )
+	{
+		for( INT Index=0; Index<T.NumLive; Index++ )
+		{
+			FLOAT Live[4];
+			Evaluate( T.Live[Index].Expression, FALSE, Live );
+			const INT Channel = T.Live[Index].Channel;
+			const UBOOL bZero = Channel < 4 ? Abs(Live[Channel]) < 1e-6f : (Abs(Live[0]) < 1e-6f && Abs(Live[1]) < 1e-6f && Abs(Live[2]) < 1e-6f);
+			if( bZero && !ReadsTime( T.Live[Index].Expression ) )
+			{
+				return TRUE;
+			}
+		}
+		return FALSE;
 	}
 
 	/** A flat term's first component with the parameters' defaults. */
@@ -1208,11 +1258,18 @@ public:
 		return T;
 	}
 
-	/** A + B: the scene added to a colour leaves the colour (flagged as reading it); a flat term plus a direction follows the view; a blend takes it in each branch; else the dominant one. */
+	/** A + B: a term zero by default adds nothing; the scene added to a colour leaves the colour (flagged as reading it); a flat term plus a direction follows the view; a blend takes it in each branch; else the dominant one. */
 	FTerm Add( FTerm A, FTerm B, UBOOL bPreferFirst )
 	{
 		if( A.bNone || A.bZero ) { return B; }
 		if( B.bNone || B.bZero ) { return A; }
+		const UBOOL bAOff = !bPreferFirst && ZeroByDefault(A), bBOff = ZeroByDefault(B);
+		if( bAOff != bBOff )
+		{
+			FTerm T = bAOff ? B : A;
+			T.Drop( Describe(bAOff ? A : B) );
+			return T;
+		}
 		if( A.bScene && !A.Tex.Sample && !A.IsBlend() ) { FTerm T = B; T.bScene = TRUE; return T; }
 		if( B.bScene && !B.Tex.Sample && !B.IsBlend() ) { FTerm T = A; T.bScene = TRUE; return T; }
 		if( !A.bGeometry != !B.bGeometry && (A.bGeometry ? B : A).IsFlat() )

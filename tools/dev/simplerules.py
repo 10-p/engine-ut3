@@ -185,11 +185,11 @@ class Material:
         if cls == 'ComponentMask':
             return select(r('Input') or zero_term(), ''.join(c for c in "RGBA" if p.get(c)))
         if cls == 'Multiply': return multiply(r('A'), r('B'), role)
-        if cls == 'Add': return add(r('A'), r('B'))
+        if cls == 'Add': return add(r('A'), r('B'), off=self.zero_by_default)
         if cls == 'Subtract':
             a, b = r('A'), r('B')
             if a is not None and a.flat and not a.live and all(abs(c - 1.0) < 1e-6 for c in a.const[:3]): return oneminus(b)
-            return add(a, b, prefer_first=True)
+            return add(a, b, prefer_first=True, off=self.zero_by_default)
         if cls == 'Divide':
             a, b = r('A'), r('B')
             if b is not None and b.flat and not b.live: a = a.copy() if a else zero_term(); a.const = [x / (y if abs(y) > 1e-6 else 1.0) for x, y in zip(a.const, b.const)]; return a
@@ -207,7 +207,7 @@ class Material:
                 t.const = [lum, lum, lum, t.const[3]]
             return t
         if cls in ('Clamp', 'ConstantClamp'):
-            # (a constant between constant bounds is the clamped value; else the input)
+            # (a constant between constant bounds is the clamped value; else the input, unless it is a modulation)
             t = r('Input')
             if t is None: return zero_term()
             if cls == 'ConstantClamp': lo, hi = p.get('Min', 0.0), p.get('Max', 1.0)
@@ -217,6 +217,12 @@ class Material:
                 hi = hi_t.const[0] if hi_t is not None and hi_t.flat and not hi_t.live else 1e30
             if t.flat and not t.live:
                 t = t.copy(); t.const = [min(max(c, lo), hi) for c in t.const]; t.zero = all(abs(c) < 1e-6 for c in t.const[:3])
+            elif role in ('diffuse', 'emissive', 'glow') and lo > 0.0 and (t.tex is not None or t.mask is not None) and \
+                    t.blend is None and t.vcol is None and not (t.scene or t.depthfade or t.fresnel or t.geometry or t.viewdep):
+                # (a texture's term held above zero in a colour modulates it, it draws no shape: one, within the bounds;
+                # unclamped, its constants would overshoot)
+                flat = Term(); flat.const = [min(max(1.0, lo), hi)] * 4; flat.dropped.append(repr(t))
+                return flat
             return t
         if cls in ('Power', 'Floor', 'Ceil', 'Frac', 'Abs', 'SquareRoot'):
             t = r('Base' if cls == 'Power' else 'Input')
@@ -269,6 +275,21 @@ class Material:
         else:
             t.blend = (a, b, ('computed', alpha))
         return t
+
+    def reads_time(self, idx, depth=0):
+        """Whether an expression reads the time."""
+        if idx <= 0 or depth > 40: return False
+        cls, p = self.expr(idx)
+        if cls == 'Time': return True
+        return any(self.reads_time(v['Expression'], depth + 1) for v in p.values() if isinstance(v, dict) and v.get('Expression'))
+
+    def zero_by_default(self, t):
+        """Whether a parameter scales the term by zero by default: a colour the material adds only when it is set."""
+        for _, idx, ch in t.live:
+            v = self.evaluate(idx)
+            zero = abs(v[ch]) < 1e-6 if ch < 4 else all(abs(x) < 1e-6 for x in v[:3])
+            if zero and not self.reads_time(idx): return True
+        return False
 
     def default_value(self, t):
         """A flat term's first component with the parameters' defaults."""
@@ -406,11 +427,14 @@ def stays(b, a, role):
 def blend_map(t, f):
     t = t.copy(); a, b, factor = t.blend; t.blend = (f(a), f(b), factor); return t
 
-def add(a, b, prefer_first=False):
-    """a + b: the scene added to a colour leaves the colour (flagged); a flat term plus a direction follows the view; a
-    blend takes it in each branch; else the dominant one."""
+def add(a, b, prefer_first=False, off=lambda t: False):
+    """a + b: a term zero by default adds nothing; the scene added to a colour leaves the colour (flagged); a flat term
+    plus a direction follows the view; a blend takes it in each branch; else the dominant one."""
     if a is None or a.zero: return b
     if b is None or b.zero: return a
+    a_off, b_off = not prefer_first and off(a), off(b)
+    if a_off != b_off:
+        d = (b if a_off else a).copy(); d.dropped.append(repr(a if a_off else b)); return d
     if a.scene and a.tex is None and a.blend is None: o = b.copy(); o.scene = True; return o
     if b.scene and b.tex is None and b.blend is None: o = a.copy(); o.scene = True; return o
     # (a flat term plus a direction's: the flat one, following the view as the direction does)
@@ -418,8 +442,8 @@ def add(a, b, prefer_first=False):
         g, o = (a, b) if a.geometry else (b, a)
         o = o.copy(); o.viewdep = o.viewdep or g.viewdep; return o
     # (a blend plus a term: each branch plus it)
-    if a.blend and not b.blend: return blend_map(a, lambda x: add(x, b, prefer_first))
-    if b.blend and not a.blend: return blend_map(b, lambda x: add(a, x, prefer_first))
+    if a.blend and not b.blend: return blend_map(a, lambda x: add(x, b, prefer_first, off))
+    if b.blend and not a.blend: return blend_map(b, lambda x: add(a, x, prefer_first, off))
     if prefer_first and score(a, 'diffuse') >= score(b, 'diffuse') - 20: d = a.copy(); d.dropped.append(repr(b)); return d
     return dominant([a, b], 'diffuse')
 
