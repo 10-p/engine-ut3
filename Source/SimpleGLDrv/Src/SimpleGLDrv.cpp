@@ -1154,10 +1154,12 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 			Features |= SF_SkyLight;
 		}
 	}
-	else if( LightingMode != SIMPLELIGHTING_Off && !bBlended && !(Features & (SF_Decal | SF_Skinned)) )
+	else if( LightingMode != SIMPLELIGHTING_Off && !bBlended && !(Features & (SF_Decal | SF_Skinned)) && !Material.bColourIsEmissive
+	&&	!(Material.Rules[SRS_Emissive] && appStrcmp(Material.Rules[SRS_Emissive],TEXT("emissive-dropped")) == 0) )
 	{
 		// (an opaque surface of a static mesh or BSP with no light in its base pass: the renderer's ambient as its sky
-		// light, none where the light passes the renderer draws light it)
+		// light, none where the light passes the renderer draws light it; a colour that is the emissive, or one whose
+		// emissive the rules dropped, keeps its light)
 		Features |= SF_SkyLight;
 	}
 	if( Material.BlendMode == BLEND_Masked )
@@ -2122,7 +2124,8 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 		if( SimplePassFlags & SPF_LightPass )
 		{
 			// (a point or spot light on a static mesh or BSP, without static shadowing or with a shadow texture or
-			// vertex stream: the light passes of other meshes and lights are left out, as before)
+			// vertex stream: the light passes of other meshes and lights are left out, as before; a colour that is the
+			// emissive is no diffuse colour to light)
 			const UBOOL bSpot = PixelShader->FindConstant("SpotAngles") != NULL;
 			const INT LocalLight = appStrstr(PixelShader->TypeName,TEXT("FNoStaticShadowingPolicy")) ? (bSpot ? SMP_SpotLight : SMP_PointLight)
 				: LightingMode != SIMPLELIGHTING_Passes ? INDEX_NONE
@@ -2130,7 +2133,7 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 					&& PixelShader->FindConstant("ShadowTexture",TRUE) ? (bSpot ? SMP_SpotLightShadowTexture : SMP_PointLightShadowTexture)
 				: appStrstr(PixelShader->TypeName,TEXT("FShadowVertexBufferPolicy")) && (Locations & (1 << GLSL_ATTRIB_BlendWeight)) ? (bSpot ? SMP_SpotLightShadowVertex : SMP_PointLightShadowVertex)
 				: INDEX_NONE;
-			if( BaseSampler && (Locations & (1 << GLSL_ATTRIB_Normal)) && VertexShader->FindConstant("LightPositionAndInvRadius")
+			if( BaseSampler && !Material.bColourIsEmissive && (Locations & (1 << GLSL_ATTRIB_Normal)) && VertexShader->FindConstant("LightPositionAndInvRadius")
 			&&	VertexShader->FindConstant("LocalToWorld") && !VertexShader->FindConstant("BoneMatrices")
 			&&	PixelShader->FindConstant("LightColorAndFalloffExponent") && LocalLight != INDEX_NONE )
 			{
