@@ -683,7 +683,9 @@ void FScene::AddLight(ULightComponent* Light)
 		}
 
 		// If dynamic lights are globally disabled, only add the ones affecting light environments and ones used by cutscenes.
-		if( !GSystemSettings.bAllowDynamicLights && !Light->LightEnvironment && !Light->bCanAffectDynamicPrimitivesOutsideDynamicChannel )
+		// (a renderer that draws the passes of lights with static shadowing keeps those)
+		if( !GSystemSettings.bAllowDynamicLights && !Light->LightEnvironment && !Light->bCanAffectDynamicPrimitivesOutsideDynamicChannel
+		&&	!(GRHIStaticShadowingPasses && Light->HasStaticShadowing()) )
 		{
 			bShouldAddLight = FALSE;
 		}

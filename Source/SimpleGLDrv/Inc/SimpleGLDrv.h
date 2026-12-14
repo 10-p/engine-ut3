@@ -146,6 +146,14 @@ public:
 	UBOOL bHeightFogOn;
 	/** Bumped when the bindings are all found again. */
 	DWORD BindingsGeneration;
+	/**
+	 * -SIMPLELIGHTING=passes|dark (a temporary switch): how an opaque lit surface with no light in its base pass is
+	 * drawn. Off: at its texture's brightness. Passes: dark, lit by its light passes, those of lights with static
+	 * shadowing among them (GRHIStaticShadowingPasses). Dark: at -SIMPLEAMBIENT's level (0 by default).
+	 */
+	BYTE LightingMode;
+	/** The upper and lower colours the base pass of such a surface is lit by, as a sky light. */
+	FLOAT AmbientUpper[4], AmbientLower[4];
 	/** The simple program for the bound shaders and the current material, made current and fed; NULL: draw as usual. */
 	FOpenGLSimpleProgram* PrepareSimpleProgram();
 	FOpenGLSimpleProgram* FindOrBuildSimpleProgram(DWORD Features);
