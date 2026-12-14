@@ -42,7 +42,7 @@ class Tex:
     def __repr__(self):
         n = self.key[1].split('.')[-1]
         return f"{'1-' if self.oneminus else ''}{n}{'' if self.channel == RGB else '.' + CH[self.channel]}" + \
-               (f"x{self.uv[1]:g},{self.uv[2]:g}" if self.uv[1:3] != (1.0, 1.0) else '') + ('~' if self.uv[3] else '')
+               (f"x{self.uv[1]:g},{self.uv[2]:g}" if self.uv[1:3] != (1.0, 1.0) else '') + ('@1' if self.uv[0] else '') + ('~' if self.uv[3] else '')
 
 class Term:
     """What an input reduces to: tex x tint (constant x live uniforms) [x vertex colour] [x a mask's channel], a blend
@@ -282,7 +282,9 @@ class Material:
             if not e: break
             cls, p = self.expr(e)
             if cls == 'TextureCoordinate':
-                index = p.get('CoordinateIndex', 0); tiling[0] *= p.get('UTiling', 1.0); tiling[1] *= p.get('VTiling', 1.0); break
+                index = p.get('CoordinateIndex', 0); tiling[0] *= p.get('UTiling', 1.0); tiling[1] *= p.get('VTiling', 1.0)
+                if index > 1: index, moving = 0, True   # (other sets are taken as the first, moving)
+                break
             if cls in ('Panner', 'Rotator'): moving = True; e, _ = self.follow(p.get('Coordinate')); continue
             if cls == 'BumpOffset': e, _ = self.follow(p.get('Coordinate')); continue
             if cls == 'StaticSwitchParameter': e, _ = self.follow(p.get('A') if self.switch_value(p) else p.get('B')); continue
@@ -293,8 +295,8 @@ class Material:
                 if ub and not ua: v = self.evaluate(b); tiling = [tiling[0] * v[0], tiling[1] * v[1]]; e = a; continue
             if cls == 'Add':
                 a, _ = self.follow(p.get('A')); b, _ = self.follow(p.get('B'))
-                if a and self.expr(a)[0] in ('TextureCoordinate', 'Panner', 'Rotator', 'Multiply'): e = a; continue
-                if b and self.expr(b)[0] in ('TextureCoordinate', 'Panner', 'Rotator', 'Multiply'): e = b; continue
+                if a and self.expr(a)[0] in ('TextureCoordinate', 'Panner', 'Rotator', 'Multiply'): moving = True; e = a; continue
+                if b and self.expr(b)[0] in ('TextureCoordinate', 'Panner', 'Rotator', 'Multiply'): moving = True; e = b; continue
             moving = moving or cls not in ('TextureCoordinate',)
             break
         return (index, tiling[0], tiling[1], moving)
@@ -703,13 +705,18 @@ def program_features(m, r, o):
         if kind == 'vertex':
             # (a mesh program has no vertex factor: the term the factor mostly picks)
             base_term = b if typical(fac) > 0.5 else a
+        elif (b.tex.uv[0] if b.tex is not None else 0) > 1 or (fac.tex.uv[0] if kind == 'texture' and fac.tex is not None else 0) > 1:
+            base_term = a  # (a read on coordinates past the second: the first term)
         else:
             is_blend = True; base_term = a; f |= {'Blend'} | ({'BlendByTexture'} if kind == 'texture' else set())
             if b.tex is not None and (b.tex.channel != RGB or b.tex.oneminus): f.add('SecondSelect')
+            if b.tex is not None and b.tex.uv[0] == 1: f.add('SecondOnUV1')
+            if kind == 'texture' and fac.tex is not None and fac.tex.uv[0] == 1: f.add('FactorOnUV1')
         base = base_term.tex
     elif rule_c in ('texture', 'channel', 'tint-only', 'cube-reflect'):
         base = c.tex
-        if c.mask is not None and c.tex is not None: is_blend = True; f |= {'Blend', 'BlendByTexture'}
+        if c.mask is not None and c.tex is not None and c.mask.uv[0] <= 1:
+            is_blend = True; f |= {'Blend', 'BlendByTexture'} | ({'FactorOnUV1'} if c.mask.uv[0] == 1 else set())
     if base is not None and (base.channel != RGB or base.oneminus): f.add('BaseSelect')
     if base is not None and base.uv[1:3] != (1.0, 1.0): f.add('TexTransform')
     if not is_blend and (base is None or not tint_is_one(base_term, blend == 'BLEND_Additive')): f.add('UniformColor'); tags.add('tinted')
@@ -724,11 +731,14 @@ def program_features(m, r, o):
     if vcol: f.add('VertexColor'); tags.add('vertex colour')
     if source == 'texture':
         a = op.tex; plain = not a.oneminus and tint_is_one(op) and rule_o != 'opacity-view-faded'
-        if plain and base is not None and a.key == base.key and a.channel == 3 and a.uv[1:3] == base.uv[1:3]: pass
-        elif plain and a.channel == 0 and a.uv[1:3] == (1.0, 1.0): f.add('AlphaFromMask'); tags.add('alpha')
+        if plain and base is not None and a.key == base.key and a.channel == 3 and a.uv[1:3] == base.uv[1:3] and a.uv[0] == base.uv[0]: pass
+        elif a.uv[0] == 1 and a.uv[1:3] == (1.0, 1.0):
+            # (on the second coordinates: the mask texture's read, a stream every mesh program here is taken to have)
+            f |= {'AlphaFromMask', 'AlphaSecondUV'} | (set() if plain and a.channel == 0 else {'AlphaSelect'}); tags.add('alpha')
+        elif plain and a.channel == 0 and a.uv[1:3] == (1.0, 1.0) and not f & {'SecondOnUV1', 'FactorOnUV1'}: f.add('AlphaFromMask'); tags.add('alpha')
         else: f.add('AlphaSelect'); tags.add('alpha')
     elif source == 'constant': f.add('AlphaConstant'); tags.add('alpha')
-    if blend == 'BLEND_Opaque': f -= {'AlphaFromMask', 'AlphaSelect', 'AlphaConstant'}; tags.discard('alpha')
+    if blend == 'BLEND_Opaque': f -= {'AlphaFromMask', 'AlphaSelect', 'AlphaConstant', 'AlphaSecondUV'}; tags.discard('alpha')
     if blend == 'BLEND_Additive' and source != 'one': f.add('AlphaPremultiply')
     rule_e = o.rules.get('emissive')
     if rule_e == 'emissive-texture': f.add('Emissive'); tags.add('emissive')

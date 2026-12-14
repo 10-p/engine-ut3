@@ -53,6 +53,8 @@ struct FSimpleTextureRead
 	BITFIELD bOneMinus:1;
 	/** The texture's coordinates: the first set, times this tiling. */
 	FLOAT	TilingU, TilingV;
+	/** 1: the second set instead (the alpha's; the other reads take the first). */
+	BYTE	CoordinateIndex;
 };
 
 /** Where a blend of two colours takes its factor from. */

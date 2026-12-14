@@ -131,6 +131,7 @@ struct FTexRead
 	UBOOL		bOneMinus;
 	FLOAT		TilingU, TilingV;
 	UBOOL		bMoving;
+	BYTE		CoordinateIndex;				// 0 or 1; other sets are taken as the first, moving
 };
 
 /** A uniform subtree the compiler made a register of, and the component the term takes of it. */
@@ -905,7 +906,7 @@ public:
 		return T;
 	}
 
-	/** A sample's coordinates: the tiling of the first set, and whether they move. */
+	/** A sample's coordinates: the set (the first or the second), its tiling, and whether they move. */
 	void Coordinates( const FExpressionInput& Input, FTexRead& Read )
 	{
 		Read.TilingU = Read.TilingV = 1.0f;
@@ -917,7 +918,8 @@ public:
 				UMaterialExpressionTextureCoordinate* C = (UMaterialExpressionTextureCoordinate*)E;
 				Read.TilingU *= C->UTiling;
 				Read.TilingV *= C->VTiling;
-				Read.bMoving = Read.bMoving || C->CoordinateIndex != 0;
+				Read.CoordinateIndex = C->CoordinateIndex == 1 ? 1 : 0;
+				Read.bMoving = Read.bMoving || C->CoordinateIndex > 1;
 				return;
 			}
 			if( E->IsA(UMaterialExpressionPanner::StaticClass()) )		{ Read.bMoving = TRUE; E = ((UMaterialExpressionPanner*)E)->Coordinate.Expression; continue; }
@@ -1377,7 +1379,7 @@ public:
 		{
 			Result += FString::Printf(TEXT("x%g,%g"),Read.TilingU,Read.TilingV);
 		}
-		return Result + (Read.bMoving ? TEXT("~") : TEXT(""));
+		return Result + (Read.CoordinateIndex ? TEXT("@1") : TEXT("")) + (Read.bMoving ? TEXT("~") : TEXT(""));
 	}
 
 	FString Describe( const FTerm& T ) const
@@ -1459,6 +1461,7 @@ public:
 		Out.bOneMinus = Read.bOneMinus;
 		Out.TilingU = Read.Sample ? Read.TilingU : 1.0f;
 		Out.TilingV = Read.Sample ? Read.TilingV : 1.0f;
+		Out.CoordinateIndex = Read.Sample ? Read.CoordinateIndex : 0;
 		if( Read.Sample && Out.Texture == INDEX_NONE )
 		{
 			Lost += FString::Printf(TEXT(" (%s: no sampler)"),*DescribeRead(Read));

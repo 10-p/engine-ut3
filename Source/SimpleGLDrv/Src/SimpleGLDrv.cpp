@@ -114,6 +114,9 @@ enum ESimpleFeatures
 	SF_EmissiveConstant	= 0x40000,	// emissive a constant colour; with SF_Emissive, times a channel of the emissive texture
 	SF_EmissiveChannel	= 0x80000,	// two bits: that channel
 	SF_AlphaPremultiply	= 0x200000,	// the colour times alpha (an additive material's)
+	SF_AlphaSecondUV	= 0x400000,	// with SF_AlphaFromMask: the mask texture on the second texture coordinates
+	SF_SecondOnUV1		= 0x1000000,	// with SF_Blend: the second term on the second texture coordinates
+	SF_FactorOnUV1		= 0x2000000,	// with SF_BlendByTexture: the factor on the second texture coordinates
 };
 enum { SF_EmissiveChannelShift = 19 };
 
@@ -292,7 +295,9 @@ static void AppendMobileDefines(TArray<ANSICHAR>& Text,DWORD Features)
 		if( !strcmp(Name,"USE_LIGHTMAP") )					{ Value = (Features & SF_LightMap) ? "1" : "0"; }
 		else if( !strcmp(Name,"USE_DYNAMIC_SKY_LIGHT") )	{ Value = (Features & SF_SkyLight) ? "1" : "0"; }
 		else if( !strcmp(Name,"USE_ALPHAKILL") )			{ Value = (Features & SF_AlphaKill) ? "1" : "0"; }
-		else if( !strcmp(Name,"ALPHA_VALUE_SOURCE") )		{ Value = (Features & SF_AlphaFromMask) ? MobileDefineDefault("ALPHA_VALUE_SOURCE_MASK_RED") : MobileDefineDefault("ALPHA_VALUE_SOURCE_DIFFUSE_ALPHA"); }
+		// (the colour's reads on the second coordinates take the mask texture's, which only a mask alpha has)
+		else if( !strcmp(Name,"ALPHA_VALUE_SOURCE") )		{ Value = (Features & (SF_AlphaFromMask | SF_SecondOnUV1 | SF_FactorOnUV1)) ? MobileDefineDefault("ALPHA_VALUE_SOURCE_MASK_RED") : MobileDefineDefault("ALPHA_VALUE_SOURCE_DIFFUSE_ALPHA"); }
+		else if( !strcmp(Name,"MASK_TEXTURE_TEXCOORDS_SOURCE") && (Features & (SF_AlphaSecondUV | SF_SecondOnUV1 | SF_FactorOnUV1)) )	{ Value = MobileDefineDefault("TEXCOORD_SOURCE_TEXCOORDS1"); }
 		else if( !strcmp(Name,"USE_BASE_TEX_COORD_XFORM") )	{ Value = (Features & SF_TexTransform) ? "1" : "0"; }
 		else if( !strcmp(Name,"USE_VERTEX_LIGHTMAP") )		{ Value = (Features & SF_VertexLightMap) ? "1" : "0"; }
 		else if( !strcmp(Name,"USE_EMISSIVE") )				{ Value = (Features & (SF_Emissive | SF_EmissiveConstant)) ? "1" : "0"; }
@@ -361,7 +366,9 @@ static void AppendSimpleMaterialLines(TArray<ANSICHAR>& Prefix,TArray<ANSICHAR>&
 	}
 	if( Features & SF_AlphaSelect )
 	{
-		AppendText(Prefix,"uniform sampler2D SimpleTextureAlpha;\nuniform mediump vec4 SimpleAlphaSelect;\nuniform highp vec2 SimpleAlphaTiling;\n");
+		// (on the second coordinates the mask texture's read is the alpha texture's)
+		AppendText(Prefix,(Features & SF_AlphaSecondUV) ? "uniform mediump vec4 SimpleAlphaSelect;\n"
+			: "uniform sampler2D SimpleTextureAlpha;\nuniform mediump vec4 SimpleAlphaSelect;\nuniform highp vec2 SimpleAlphaTiling;\n");
 	}
 	static const ANSICHAR BaseRead[] = "lowp vec4 BaseColor = texture2DBias( TextureBase, BaseTextureCoord, DEFAULT_LOD_BIAS );";
 	TArray<ANSICHAR> Colour;
@@ -372,11 +379,12 @@ static void AppendSimpleMaterialLines(TArray<ANSICHAR>& Prefix,TArray<ANSICHAR>&
 	}
 	if( Features & SF_Blend )
 	{
-		AppendText(Colour,"\n\t\tlowp vec4 SimpleSecond = texture2D( SimpleTextureSecond, FinalBaseUV * SimpleSecondTiling );"
-			"\n\t\tSimpleSecond.rgb = SimpleSecond.rgb * SimpleSecondMode.x + vec3(dot(SimpleSecond, SimpleSecondSelect) + SimpleSecondMode.y);");
-		AppendText(Colour,(Features & SF_BlendByTexture)
-			? "\n\t\tmediump float SimpleFactor = clamp(dot(texture2D( SimpleTextureFactor, FinalBaseUV * SimpleFactorTiling ), SimpleFactorSelect) + SimpleFactorBias, 0.0, 1.0);"
-			: "\n\t\tmediump float SimpleFactor = SimpleFactorBias;");
+		AppendText(Colour,(Features & SF_SecondOnUV1) ? "\n\t\tlowp vec4 SimpleSecond = texture2D( SimpleTextureSecond, UVMask * SimpleSecondTiling );"
+			: "\n\t\tlowp vec4 SimpleSecond = texture2D( SimpleTextureSecond, FinalBaseUV * SimpleSecondTiling );");
+		AppendText(Colour,"\n\t\tSimpleSecond.rgb = SimpleSecond.rgb * SimpleSecondMode.x + vec3(dot(SimpleSecond, SimpleSecondSelect) + SimpleSecondMode.y);");
+		AppendText(Colour,!(Features & SF_BlendByTexture) ? "\n\t\tmediump float SimpleFactor = SimpleFactorBias;"
+			: (Features & SF_FactorOnUV1) ? "\n\t\tmediump float SimpleFactor = clamp(dot(texture2D( SimpleTextureFactor, UVMask * SimpleFactorTiling ), SimpleFactorSelect) + SimpleFactorBias, 0.0, 1.0);"
+			: "\n\t\tmediump float SimpleFactor = clamp(dot(texture2D( SimpleTextureFactor, FinalBaseUV * SimpleFactorTiling ), SimpleFactorSelect) + SimpleFactorBias, 0.0, 1.0);");
 		AppendText(Colour,"\n\t\tBaseColor.rgb = mix(BaseColor.rgb * SimpleBaseTint, SimpleSecond.rgb * SimpleSecondTint, SimpleFactor);");
 	}
 	if( Colour.Num() > (INT)strlen(BaseRead) )
@@ -392,9 +400,18 @@ static void AppendSimpleMaterialLines(TArray<ANSICHAR>& Prefix,TArray<ANSICHAR>&
 	{
 		ReplaceInText(Body,"ALPHAKILL( AlphaVal )","AlphaVal = SimpleAlphaBias;\n\t\t\tALPHAKILL( AlphaVal )");
 	}
+	else if( (Features & SF_AlphaSelect) && (Features & SF_AlphaSecondUV) )
+	{
+		ReplaceInText(Body,"ALPHAKILL( AlphaVal )","AlphaVal = dot(MaskTextureColor, SimpleAlphaSelect) + SimpleAlphaBias;\n\t\t\tALPHAKILL( AlphaVal )");
+	}
 	else if( Features & SF_AlphaSelect )
 	{
 		ReplaceInText(Body,"ALPHAKILL( AlphaVal )","AlphaVal = dot(texture2D( SimpleTextureAlpha, FinalBaseUV * SimpleAlphaTiling ), SimpleAlphaSelect) + SimpleAlphaBias;\n\t\t\tALPHAKILL( AlphaVal )");
+	}
+	else if( (Features & (SF_SecondOnUV1 | SF_FactorOnUV1)) && !(Features & SF_AlphaFromMask) )
+	{
+		// (the mask texture is the colour's coordinates only: the alpha stays the base texture's)
+		ReplaceInText(Body,"ALPHAKILL( AlphaVal )","AlphaVal = BaseColor.a;\n\t\t\tALPHAKILL( AlphaVal )");
 	}
 }
 
@@ -761,9 +778,10 @@ static void SimpleTintValue(const FSimpleMaterialReads& Reads,INT Slot,const FLO
 
 /**
  * Where a material's colour and alpha are in a pixel shader, and the features a program needs to read them; FALSE
- * when the shader lacks the base texture. bVertexFactor: the program can mix by the vertex colour.
+ * when the shader lacks the base texture. bVertexFactor: the program can mix by the vertex colour. bSecondUV: it can
+ * read the alpha on the second texture coordinates.
  */
-static UBOOL ResolveSimpleReads(FOpenGLPixelShader* PixelShader,INT NumRegisters,const FSimpleMaterialInfo& Material,UBOOL bVertexFactor,FSimpleMaterialReads& Reads,DWORD& Features,INT& BaseUnit,INT& MaskUnit,INT& WhiteUnit)
+static UBOOL ResolveSimpleReads(FOpenGLPixelShader* PixelShader,INT NumRegisters,const FSimpleMaterialInfo& Material,UBOOL bVertexFactor,UBOOL bSecondUV,FSimpleMaterialReads& Reads,DWORD& Features,INT& BaseUnit,INT& MaskUnit,INT& WhiteUnit)
 {
 	appMemzero(&Reads,sizeof(Reads));
 	Reads.SecondUnit = Reads.FactorUnit = Reads.AlphaUnit = -1;
@@ -798,6 +816,12 @@ static UBOOL ResolveSimpleReads(FOpenGLPixelShader* PixelShader,INT NumRegisters
 		Reads.FactorUnit = Material.BlendFactor == SBF_Texture ? SimpleSamplerUnit(PixelShader,Material.Factor.Texture) : -1;
 		// (a texture this shader does not read: the colour is the first term)
 		bBlend = (Material.Second.Texture == INDEX_NONE || Reads.SecondUnit >= 0) && (Material.BlendFactor != SBF_Texture || Reads.FactorUnit >= 0);
+		// (a read on the second coordinates where the stream has them, as the mask texture's; on others, the first term)
+		const BYTE SecondSet = Material.Second.Texture != INDEX_NONE ? Material.Second.CoordinateIndex : 0;
+		const BYTE FactorSet = Material.BlendFactor == SBF_Texture ? Material.Factor.CoordinateIndex : 0;
+		bBlend = bBlend && SecondSet <= 1 && FactorSet <= 1 && (bSecondUV || (SecondSet == 0 && FactorSet == 0));
+		Features |= (bBlend && SecondSet == 1) ? SF_SecondOnUV1 : 0;
+		Features |= (bBlend && FactorSet == 1) ? SF_FactorOnUV1 : 0;
 	}
 	SimpleColourSelect(Base,Reads.BaseSelect,Reads.BaseMode);
 	Reads.BaseTiling[0] = Base.TilingU;
@@ -840,17 +864,27 @@ static UBOOL ResolveSimpleReads(FOpenGLPixelShader* PixelShader,INT NumRegisters
 		Reads.SecondUnit = (bBlend && Reads.SecondUnit < 0) ? WhiteUnit : Reads.SecondUnit;
 	}
 
-	// Alpha: the base texture's as the engine's shaders read it; a texture's red as before; else a channel of a
-	// texture, or a constant, times its tint.
+	// Alpha: the base texture's as the engine's shaders read it; a texture's red as before (on the second
+	// coordinates, the mask texture's channel); else a channel of a texture, or a constant, times its tint.
 	if( Material.AlphaSource == SAS_Texture )
 	{
 		const FSimpleTextureRead& Alpha = Material.AlphaRead;
 		const INT AlphaUnit = SimpleSamplerUnit(PixelShader,Alpha.Texture);
 		const UBOOL bPlain = !Alpha.bOneMinus && SimpleTintIsOne(Material.AlphaTint);
-		if( bPlain && Alpha.Texture == Base.Texture && Alpha.Channel == 3 && Alpha.TilingU == Base.TilingU && Alpha.TilingV == Base.TilingV )
+		if( bPlain && Alpha.Texture == Base.Texture && Alpha.Channel == 3 && Alpha.TilingU == Base.TilingU && Alpha.TilingV == Base.TilingV && Alpha.CoordinateIndex == Base.CoordinateIndex )
 		{
 		}
-		else if( bPlain && AlphaUnit >= 0 && Alpha.Channel == 0 && Alpha.TilingU == 1.0f && Alpha.TilingV == 1.0f )
+		else if( Alpha.CoordinateIndex == 1 && bSecondUV && AlphaUnit >= 0 && Alpha.TilingU == 1.0f && Alpha.TilingV == 1.0f )
+		{
+			MaskUnit = AlphaUnit;
+			Features |= SF_AlphaFromMask | SF_AlphaSecondUV;
+			if( !bPlain || Alpha.Channel != 0 )
+			{
+				SimpleScalarSelect(Alpha,Reads.AlphaSelect,Reads.AlphaBias);
+				Features |= SF_AlphaSelect;
+			}
+		}
+		else if( bPlain && AlphaUnit >= 0 && Alpha.Channel == 0 && Alpha.TilingU == 1.0f && Alpha.TilingV == 1.0f && !(Features & (SF_SecondOnUV1 | SF_FactorOnUV1)) )
 		{
 			MaskUnit = AlphaUnit;
 			Features |= SF_AlphaFromMask;
@@ -879,6 +913,11 @@ static UBOOL ResolveSimpleReads(FOpenGLPixelShader* PixelShader,INT NumRegisters
 	if( Material.BlendMode == BLEND_Additive && Material.AlphaSource != SAS_One )
 	{
 		Features |= SF_AlphaPremultiply;
+	}
+	if( (Features & (SF_SecondOnUV1 | SF_FactorOnUV1)) && MaskUnit < 0 )
+	{
+		// (the mask sampler, unread then, on a texture of the colour's)
+		MaskUnit = (Features & SF_FactorOnUV1) ? Reads.FactorUnit : Reads.SecondUnit;
 	}
 	return TRUE;
 }
@@ -925,12 +964,13 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 		Binding.Reason = SR_VertexFactory;
 		return;
 	}
-	UBOOL bPosition = FALSE, bTexCoord = FALSE, bLightMapCoordinate = FALSE, bVertexLightMap = FALSE, bBlendWeight = FALSE, bBlendIndices = FALSE, bVertexColor = FALSE;
+	UBOOL bPosition = FALSE, bTexCoord = FALSE, bSecondTexCoord = FALSE, bLightMapCoordinate = FALSE, bVertexLightMap = FALSE, bBlendWeight = FALSE, bBlendIndices = FALSE, bVertexColor = FALSE;
 	const TArray<FOpenGLVertexElement>& Elements = State->VertexDeclaration->Elements;
 	for( INT ElementIndex=0; ElementIndex<Elements.Num(); ElementIndex++ )
 	{
 		bPosition |= Elements(ElementIndex).Location == GLSL_ATTRIB_Position;
 		bTexCoord |= Elements(ElementIndex).Location == GLSL_ATTRIB_TexCoord0;
+		bSecondTexCoord |= Elements(ElementIndex).Location == GLSL_ATTRIB_TexCoord0 + 1;
 		bLightMapCoordinate |= Elements(ElementIndex).Location == GLSL_ATTRIB_Color0;
 		bVertexLightMap |= Elements(ElementIndex).Location == GLSL_ATTRIB_TexCoord0 + 5;
 		bBlendWeight |= Elements(ElementIndex).Location == GLSL_ATTRIB_BlendWeight;
@@ -954,7 +994,7 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	const FOpenGLNamedConstant* LocalToWorld = VertexShader->FindConstant("LocalToWorld");
 	DWORD Features = 0;
 	INT BaseUnit = -1, MaskUnit = -1, WhiteUnit = -1;
-	if( !ResolveSimpleReads(PixelShader,MAX_PIXEL_CONSTANTS,Material,FALSE,Binding.Reads,Features,BaseUnit,MaskUnit,WhiteUnit) )
+	if( !ResolveSimpleReads(PixelShader,MAX_PIXEL_CONSTANTS,Material,FALSE,bSecondTexCoord,Binding.Reads,Features,BaseUnit,MaskUnit,WhiteUnit) )
 	{
 		// (a texture the compiler left out of this pass's shader: the colour's mean, flat)
 		SIMPLE_MISSING(TEXT("the base texture's sampler; drawn in its mean colour"));
@@ -1065,7 +1105,7 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	if( Material.BlendMode == BLEND_Opaque )
 	{
 		// (an opaque material's alpha is not seen)
-		Features &= ~(SF_AlphaFromMask | SF_AlphaSelect | SF_AlphaConstant);
+		Features &= ~(SF_AlphaFromMask | SF_AlphaSelect | SF_AlphaConstant | SF_AlphaSecondUV);
 	}
 	if( Material.EmissiveSource == SES_Texture )
 	{
@@ -1437,7 +1477,7 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 	{
 		GL.Uniform1i(Program->TextureBase,Binding->BaseUnit);
 	}
-	if( (Features & SF_AlphaFromMask) && Program->TextureMask >= 0 && bNewBinding )
+	if( (Features & (SF_AlphaFromMask | SF_SecondOnUV1 | SF_FactorOnUV1)) && Program->TextureMask >= 0 && bNewBinding )
 	{
 		GL.Uniform1i(Program->TextureMask,Binding->MaskUnit);
 	}
@@ -1965,7 +2005,7 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 		DWORD Features = 0;
 		INT BaseUnit = -1, MaskUnit = -1, WhiteUnit = -1;
 		const UBOOL bReads = !(SimplePassFlags & SPF_LightPass) && Material.NumTerrainLayers == 0
-			&& ResolveSimpleReads(PixelShader,MAX_PIXEL_CONSTANTS,Material,bParticleStreams,Binding.Reads,Features,BaseUnit,MaskUnit,WhiteUnit);
+			&& ResolveSimpleReads(PixelShader,MAX_PIXEL_CONSTANTS,Material,bParticleStreams,FALSE,Binding.Reads,Features,BaseUnit,MaskUnit,WhiteUnit);
 		static const ANSICHAR* BaseNames[4] = { "TextureBase0", "TextureBase1", "TextureBase2", "TextureBase3" };
 		static const ANSICHAR* WeightNames[4] = { "TextureWeight0", "TextureWeight1", "TextureWeight2", "TextureWeight3" };
 		INT ProgramIndex = INDEX_NONE;
