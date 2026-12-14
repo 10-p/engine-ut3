@@ -1148,13 +1148,25 @@ public:
 		return T;
 	}
 
-	/** A + B: the scene added to a colour leaves the colour (flagged as reading it); else the dominant one. */
+	/** A + B: the scene added to a colour leaves the colour (flagged as reading it); a blend takes it in each branch; else the dominant one. */
 	FTerm Add( FTerm A, FTerm B, UBOOL bPreferFirst )
 	{
 		if( A.bNone || A.bZero ) { return B; }
 		if( B.bNone || B.bZero ) { return A; }
 		if( A.bScene && !A.Tex.Sample && !A.IsBlend() ) { FTerm T = B; T.bScene = TRUE; return T; }
 		if( B.bScene && !B.Tex.Sample && !B.IsBlend() ) { FTerm T = A; T.bScene = TRUE; return T; }
+		if( A.IsBlend() != B.IsBlend() )
+		{
+			// (A or B in the blend's place: the order a subtraction needs is kept)
+			const UBOOL bBlendFirst = A.IsBlend();
+			FTerm T = bBlendFirst ? A : B;
+			const FTerm& Other = bBlendFirst ? B : A;
+			const FTerm BranchA = bBlendFirst ? Add( Pool(T.BlendA), Other, bPreferFirst ) : Add( Other, Pool(T.BlendA), bPreferFirst );
+			const FTerm BranchB = bBlendFirst ? Add( Pool(T.BlendB), Other, bPreferFirst ) : Add( Other, Pool(T.BlendB), bPreferFirst );
+			T.BlendA = Keep( BranchA );
+			T.BlendB = Keep( BranchB );
+			return T;
+		}
 		if( bPreferFirst && Score(A,SRO_Diffuse) >= Score(B,SRO_Diffuse) - 20 )
 		{
 			FTerm T = A;
@@ -1356,11 +1368,35 @@ public:
 		FTerm T = In;
 		T.BlendA = Keep( A );
 		T.BlendB = Keep( B );
-		if( !bDrawable || (!A.Tex.Sample && !B.Tex.Sample) )
+		if( !bDrawable || (!A.Tex.Sample && !B.Tex.Sample) || SameLook(A,B) )
 		{
 			return PickBranch( T, Role );
 		}
 		return T;
+	}
+
+	static UBOOL SameRead( const FTexRead& A, const FTexRead& B )
+	{
+		return !A.Sample == !B.Sample && (!A.Sample || (A.Texture == B.Texture && A.Parameter == B.Parameter && A.Channel == B.Channel
+			&& !A.bOneMinus == !B.bOneMinus && A.TilingU == B.TilingU && A.TilingV == B.TilingV && !A.bMoving == !B.bMoving && A.CoordinateIndex == B.CoordinateIndex));
+	}
+
+	/** Two plain terms that draw alike: the same reads, tints and flags (a blend of them is either). */
+	static UBOOL SameLook( const FTerm& A, const FTerm& B )
+	{
+		if( A.IsBlend() || B.IsBlend() || !A.bNone != !B.bNone || !A.bZero != !B.bZero || A.NumLive != B.NumLive || A.VertexColor != B.VertexColor
+		||	!SameRead(A.Tex,B.Tex) || !SameRead(A.Mask,B.Mask) || !SameRead(A.Cube,B.Cube)
+		||	!A.bScene != !B.bScene || !A.bDepthFade != !B.bDepthFade || !A.bFresnel != !B.bFresnel || !A.bGeometry != !B.bGeometry
+		||	!A.bViewDependent != !B.bViewDependent || !A.bUnknown != !B.bUnknown )
+		{
+			return FALSE;
+		}
+		for( INT C=0; C<4; C++ ) { if( A.Const[C] != B.Const[C] ) { return FALSE; } }
+		for( INT Index=0; Index<A.NumLive; Index++ )
+		{
+			if( A.Live[Index].Expression != B.Live[Index].Expression || A.Live[Index].Channel != B.Live[Index].Channel ) { return FALSE; }
+		}
+		return TRUE;
 	}
 
 	/*-------------------------------------------------------------------------

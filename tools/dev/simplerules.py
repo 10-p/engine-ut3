@@ -378,11 +378,15 @@ def blend_map(t, f):
     t = t.copy(); a, b, factor = t.blend; t.blend = (f(a), f(b), factor); return t
 
 def add(a, b, prefer_first=False):
-    """a + b: the scene added to a colour leaves the colour (flagged); else the dominant one."""
+    """a + b: the scene added to a colour leaves the colour (flagged); a blend takes it in each branch; else the dominant
+    one."""
     if a is None or a.zero: return b
     if b is None or b.zero: return a
     if a.scene and a.tex is None and a.blend is None: o = b.copy(); o.scene = True; return o
     if b.scene and b.tex is None and b.blend is None: o = a.copy(); o.scene = True; return o
+    # (a blend plus a term: each branch plus it)
+    if a.blend and not b.blend: return blend_map(a, lambda x: add(x, b, prefer_first))
+    if b.blend and not a.blend: return blend_map(b, lambda x: add(a, x, prefer_first))
     if prefer_first and score(a, 'diffuse') >= score(b, 'diffuse') - 20: d = a.copy(); d.dropped.append(repr(b)); return d
     return dominant([a, b], 'diffuse')
 
@@ -515,13 +519,20 @@ def drawable_factor(kind, f):
     return False
 
 def simplify(t, role):
-    """One blend of two plain terms by a factor the programs read; deeper blends take a branch."""
+    """One blend of two plain terms by a factor the programs read; deeper blends and blends of alike terms take a branch."""
     if t is None or not t.blend: return t
     a, b, (kind, f) = t.blend
     a, b = collapse(a, role), collapse(b, role)
     s = t.copy(); s.blend = (a, b, (kind, f))
-    if not drawable_factor(kind, f) or (a.tex is None and b.tex is None): return pick_branch(s, role)
+    if not drawable_factor(kind, f) or (a.tex is None and b.tex is None) or same_look(a, b): return pick_branch(s, role)
     return s
+
+def same_look(a, b):
+    """Two plain terms that draw alike: the same reads, tints and flags (a blend of them is either)."""
+    def read(x): return None if x is None else (x.key, x.channel, x.uv, x.oneminus)
+    def look(t): return (read(t.tex), read(t.mask), read(t.cube), t.const, t.live, t.vcol, t.scene, t.depthfade, t.fresnel,
+                         t.geometry, t.viewdep, t.unknown, t.zero)
+    return not a.blend and not b.blend and look(a) == look(b)
 
 # ---------------------------------------------------------------------------------------------------------------
 # The rule table: per slot, the first rule whose predicate holds fires
