@@ -159,6 +159,8 @@ struct FTerm
 	UBOOL		bZero, bScene, bDepthFade, bFresnel, bGeometry, bUnknown;
 	/** Times something that changes with the view's direction (a camera or reflection vector, a rim): fainter than it reads. */
 	UBOOL		bViewDependent;
+	/** Times a texture it does not draw: its constants make up for that texture's darkness. */
+	UBOOL		bTimesDropped;
 	INT			BlendA, BlendB, BlendFactor;	// INDEX_NONE: not a blend
 	BYTE		FactorKind;
 	FString		Dropped;
@@ -170,7 +172,7 @@ struct FTerm
 		Const[0] = Const[1] = Const[2] = Const[3] = 1.0f;
 		NumLive = 0;
 		VertexColor = -1;
-		bZero = bScene = bDepthFade = bFresnel = bGeometry = bUnknown = bViewDependent = FALSE;
+		bZero = bScene = bDepthFade = bFresnel = bGeometry = bUnknown = bViewDependent = bTimesDropped = FALSE;
 		BlendA = BlendB = BlendFactor = INDEX_NONE;
 		FactorKind = SFK_Computed;
 	}
@@ -1131,6 +1133,7 @@ public:
 		T.bDepthFade = T.bDepthFade || Other.bDepthFade;
 		T.bScene = T.bScene || Other.bScene;
 		T.bViewDependent = T.bViewDependent || Other.bViewDependent || Other.bFresnel;
+		T.bTimesDropped = T.bTimesDropped || Other.bTimesDropped || Other.Mask.Sample;
 		if( Other.Tex.Sample )
 		{
 			if( !T.Mask.Sample && Other.Tex.Channel != SCH_Rgb )
@@ -1146,6 +1149,7 @@ public:
 			else
 			{
 				T.Drop( FString(TEXT("x ")) + DescribeRead(Other.Tex) );
+				T.bTimesDropped = TRUE;
 			}
 		}
 		if( Other.Cube.Sample && !T.Cube.Sample && !T.Tex.Sample )
@@ -1511,6 +1515,7 @@ public:
 		if( T.bFresnel ) { PART( TEXT("fresnel") ); }
 		if( T.bGeometry ) { PART( TEXT("geometry") ); }
 		if( T.bViewDependent ) { PART( TEXT("view-dependent") ); }
+		if( T.bTimesDropped ) { PART( TEXT("capped") ); }
 		if( T.bUnknown ) { PART( TEXT("unknown") ); }
 		#undef PART
 		return Result.Len() ? Result : FString(TEXT("1"));
@@ -1800,12 +1805,19 @@ static void ApplyViewFade( FLOAT Fade, FLOAT* Value )
 	}
 }
 
-/** A term times a direction: 1 (the brightness capped), or for light it adds a quarter (a rim's half). */
+/**
+ * A term times a direction: 1 (the brightness capped), or for light it adds a quarter (a rim's half). A term times
+ * a texture it does not draw: 1.
+ */
 static FLOAT ViewFadeOf( const FTerm& T, UBOOL bAddsLight )
 {
-	if( T.bNone || (!T.bViewDependent && !T.bFresnel) )
+	if( T.bNone || (!T.bViewDependent && !T.bFresnel && !T.bTimesDropped) )
 	{
 		return 0.0f;
+	}
+	if( !T.bViewDependent && !T.bFresnel )
+	{
+		return 1.0f;
 	}
 	return bAddsLight ? (T.bFresnel ? 0.5f : 0.25f) : 1.0f;
 }
@@ -1979,7 +1991,7 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 		}
 		const UBOOL bAddsLight = M.BlendMode == BLEND_Additive;
 		const FTerm& ShownA = C.IsBlend() ? R.Pool(C.BlendA) : C;
-		Info.BaseTint.ViewFade = ViewFadeOf( (ShownA.bViewDependent || ShownA.bFresnel) ? ShownA : C, bAddsLight );
+		Info.BaseTint.ViewFade = ViewFadeOf( (ShownA.bViewDependent || ShownA.bFresnel || ShownA.bTimesDropped) ? ShownA : C, bAddsLight );
 		Info.SecondTint.ViewFade = C.IsBlend() ? ViewFadeOf( R.Pool(C.BlendB), bAddsLight ) : 0.0f;
 		Info.BaseTexture = Info.Base.Texture != INDEX_NONE ? Info.Base.Texture : Info.Second.Texture;
 		// (for a program without the base texture: its mean times the tint's constant)
@@ -2036,6 +2048,11 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 		{
 			Info.AlphaSource = SAS_Constant;
 			Info.AlphaTint.Constant[0] = Info.AlphaTint.Constant[1] = Info.AlphaTint.Constant[2] = Info.AlphaTint.Constant[3] = 0.5f;
+		}
+		if( M.Opacity.bTimesDropped && Info.AlphaSource != SAS_One )
+		{
+			// (an opacity times a texture it does not draw: at most opaque by its own read)
+			Info.AlphaTint.ViewFade = 1.0f;
 		}
 		if( Opacity == TEXT("opacity-view-faded") )
 		{

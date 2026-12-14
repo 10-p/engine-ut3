@@ -52,6 +52,7 @@ class Term:
         self.blend = None; self.scene = False; self.depthfade = False; self.fresnel = False; self.cube = None
         self.zero = False; self.geometry = False; self.unknown = False; self.dropped = []; self.default = None
         self.viewdep = False   # times something that changes with the view's direction: fainter than it reads
+        self.timesdropped = False   # times a texture it does not draw: its brightest channel capped at 1
     def copy(self):
         t = Term(); t.__dict__.update({k: (list(v) if isinstance(v, list) else v) for k, v in self.__dict__.items()}); return t
     @property
@@ -71,6 +72,7 @@ class Term:
         if self.cube: parts.append('cube ' + repr(self.cube))
         if self.geometry: parts.append('geometry')
         if self.viewdep: parts.append('view-dependent')
+        if self.timesdropped: parts.append('capped')
         if self.unknown: parts.append('unknown')
         return ' x '.join(parts) or '1'
 
@@ -374,10 +376,11 @@ def fold(into, other, role='diffuse'):
     into.fresnel = into.fresnel or other.fresnel; into.depthfade = into.depthfade or other.depthfade
     into.scene = into.scene or other.scene
     into.viewdep = into.viewdep or other.viewdep or other.fresnel
+    into.timesdropped = into.timesdropped or other.timesdropped or other.mask is not None
     if other.tex is not None:
         if into.mask is None and other.tex.channel != RGB: into.mask = other.tex
         elif into.mask is None and role == 'glow': into.mask = other.tex.with_channel(LUM)
-        else: into.dropped.append('x ' + repr(other.tex))
+        else: into.dropped.append('x ' + repr(other.tex)); into.timesdropped = True
     if other.cube is not None and into.cube is None and into.tex is None: into.cube = other.cube
     if other.mask is not None: into.dropped.append('x mask ' + repr(other.mask))
     into.dropped += other.dropped
