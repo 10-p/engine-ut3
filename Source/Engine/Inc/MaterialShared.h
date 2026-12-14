@@ -517,6 +517,9 @@ public:
 	const TArray<TRefCountPtr<FMaterialUniformExpression> >& GetUniform2DTextureExpressions() const { return Uniform2DTextureExpressions; }
 	/** Which uniform vector (UniformVector_<n>) a vector parameter's value is, INDEX_NONE when it is none by itself. */
 	INT FindUniformVectorParameter( FName ParameterName, const FLinearColor& DefaultValue ) const;
+	/** The values of the pixel shader's UniformScalar_<n> and UniformVector_<n>, by n. */
+	const TArray<TRefCountPtr<FMaterialUniformExpression> >& GetUniformScalarExpressions() const { return UniformScalarExpressions; }
+	const TArray<TRefCountPtr<FMaterialUniformExpression> >& GetUniformVectorExpressions() const { return UniformVectorExpressions; }
 	const TArray<TRefCountPtr<FMaterialUniformExpression> >& GetUniformCubeTextureExpressions() const { return UniformCubeTextureExpressions; }
 	class FMaterialShaderMap* GetShaderMap() const { return ShaderMap; }
 	const FGuid& GetId() const { return Id; }

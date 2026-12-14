@@ -25,10 +25,39 @@ struct FOpenGLSimpleProgram
 	GLint	BoneMatrices, UniformMultiplyColor;
 	GLint	FogDistanceScale, FogExtinctionDistance, FogStartDistance, FogMinHeight, FogMaxHeight, FogInScattering, FogCameraPosition;
 	GLint	DecalMatrix, DecalLocation, DecalOffset;
+	/** The material's colour and alpha beyond one texture (FSimpleMaterialReads), where the program's features have them. */
+	GLint	SimpleTextureSecond, SimpleTextureFactor, SimpleTextureAlpha;
+	GLint	SimpleBaseSelect, SimpleBaseMode, SimpleSecondSelect, SimpleSecondMode, SimpleSecondTiling, SimpleFactorTiling, SimpleAlphaTiling;
+	GLint	SimpleBaseTint, SimpleSecondTint, SimpleFactorSelect, SimpleFactorBias, SimpleAlphaSelect, SimpleAlphaBias;
 	/** What the program's uniforms hold, so that a draw sets only what differs: the binding its per-binding ones are of, and the values of the others. */
 	DWORD	UniformsOfBinding;
 	FLOAT	HeldViewProjection[16], HeldPosFix[4], HeldLightMapScaleBias[4], HeldLightMapScale[4], HeldUpperSky[4], HeldLowerSky[4];
+	FLOAT	HeldTints[6][4];
 };
+
+/** The pixel shader registers of a tint's live values (FSimpleTint), -1 where there is none. */
+struct FSimpleTintRegisters
+{
+	SWORD	Vector[2], Scalar[2];
+};
+
+/**
+ * Where a program reads a material's colour and alpha beyond its base texture: the units of the second, factor and
+ * alpha textures, how each read selects its channel, and the registers of the tints, evaluated per draw.
+ */
+struct FSimpleMaterialReads
+{
+	SWORD	SecondUnit, FactorUnit, AlphaUnit;
+	/** rgb' = rgb * Mode[0] + dot(texel, Select) + Mode[1]: the colour, one channel as grey, or one minus either. */
+	FLOAT	BaseSelect[4], BaseMode[2], SecondSelect[4], SecondMode[2];
+	/** A factor or alpha is dot(texel, Select) + Bias, times its tint: a channel, or one minus it; a constant has Select 0 and Bias 1. */
+	FLOAT	FactorSelect[4], FactorBias, AlphaSelect[4], AlphaBias;
+	FLOAT	BaseTiling[2], SecondTiling[2], FactorTiling[2], AlphaTiling[2];
+	/** The tints the colour, its two terms, the factor, alpha and emissive are multiplied by. */
+	const struct FSimpleTint* Tints[5];
+	FSimpleTintRegisters TintRegisters[5];
+};
+enum ESimpleTintSlot { STS_Base, STS_Second, STS_Factor, STS_Alpha, STS_Emissive };
 
 /** What the simple tier found for a bound shader state and a material: the program and where its inputs are. */
 struct FOpenGLSimpleBinding
@@ -45,8 +74,11 @@ struct FOpenGLSimpleBinding
 	SWORD	LocalToWorld, LightMapScale, LightMapCoordinateScaleBias, UpperSkyColor, LowerSkyColor;
 	SWORD	BaseUnit, LightMapUnit, MaskUnit, EmissiveUnit;
 	SWORD	BoneMatrices, NumBoneRegisters;
-	/** A material whose colour is no texture's: the pixel register of its colour (-1: its constant colour). */
-	SWORD	ColorVector;
+	/** The unit the white texture goes on, for a colour or a second term without a texture (-1: none). */
+	SWORD	WhiteUnit;
+	FSimpleMaterialReads Reads;
+	/** The shader lacks the base texture: the material's mean colour (FSimpleMaterialInfo::MeanColour), flat. */
+	UBOOL	bFlat;
 	/** The vertex shader's CameraPosition register, for height fog (-1: no fog). */
 	SWORD	CameraPosition;
 	/** A decal's: its vertex shader's BoneToDecal, DecalLocation and DecalOffset registers. */
@@ -71,7 +103,13 @@ struct FSimpleNamedUniform
 struct FSimpleNamedProgram
 {
 	GLuint	Program;
+	/** The source it was made of (an index into the table) and the features (ESimpleFeatures) of a material's variant. */
+	INT		SourceIndex;
+	DWORD	Variant;
 	GLint	PosFix, Bgra, AlphaRef, MaskAlpha;
+	/** A material's colour and alpha beyond its base texture, as the variant reads them. */
+	GLint	BaseTiling, BaseSelect, BaseMode, BaseTint, SecondSelect, SecondMode, SecondTint, SecondTiling, FactorSelect, FactorBias, FactorTiling;
+	GLint	AlphaSelect, AlphaBias, AlphaTiling;
 	/** A material's program: whether a light map lights it, and a terrain's layers. */
 	GLint	Lit, WeightMask, LayerMap, LayerPan;
 	/** A light pass's: the transform the mobile programs draw the base pass with, so that its depth is theirs. */
@@ -103,6 +141,10 @@ struct FSimpleNamedBinding
 	FLOAT	AlphaRef, MaskAlpha;
 	/** 1 where the pass has a light map the program reads, else 0. */
 	FLOAT	Lit;
+	/** A material's colour and alpha beyond its base texture, where the program's variant reads them. */
+	FSimpleMaterialReads Reads;
+	/** The unit the white texture goes on, for a colour or a second term without a texture (-1: none). */
+	SWORD	WhiteUnit;
 	/** A terrain's layers: each one's weight map channels, its mapping (u's and v's two factors) and its pan, plane and constant weight. */
 	FLOAT	WeightMask[16], LayerMap[16], LayerPan[16];
 	/** The vertex shader's LocalToWorld register, for a program that takes the base pass's transform (-1: none). */
@@ -148,12 +190,15 @@ public:
 	DWORD BindingsGeneration;
 	/** The simple program for the bound shaders and the current material, made current and fed; NULL: draw as usual. */
 	FOpenGLSimpleProgram* PrepareSimpleProgram();
+	void PrepareSimpleMaterial(FOpenGLSimpleProgram* Program,const FOpenGLSimpleBinding& Binding,UBOOL bNewBinding);
+	void PrepareNamedMaterial(FSimpleNamedProgram* Program,const FSimpleNamedBinding& Binding,UBOOL bNewBinding);
+	void BindSimpleWhite(INT Unit);
 	FOpenGLSimpleProgram* FindOrBuildSimpleProgram(DWORD Features);
 
-	/** The hand-written programs, by their index in the table of sources, and what bound shader states resolve to. */
-	TMap<INT,FSimpleNamedProgram*> NamedPrograms;
+	/** The hand-written programs, by their index in the table of sources and their variant, and what bound shader states resolve to. */
+	TMap<DWORD,FSimpleNamedProgram*> NamedPrograms;
 	TMap<QWORD,FSimpleNamedBinding> NamedBindings;
-	FSimpleNamedProgram* FindOrBuildNamedProgram(INT SourceIndex);
+	FSimpleNamedProgram* FindOrBuildNamedProgram(INT SourceIndex,DWORD Variant);
 	void ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpenGLPixelShader* PixelShader);
 	UBOOL PrepareNamedProgram();
 	/** -simplecensus in the renderer's own session: the draws nothing drew, by the types of their shaders. */

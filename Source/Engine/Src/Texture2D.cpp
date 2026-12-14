@@ -4,6 +4,7 @@
 =============================================================================*/
 
 #include "EnginePrivate.h"
+#include "SimpleMaterial.h"
 
 #if PS3
 #include "FFileManagerPS3.h"
@@ -1029,6 +1030,15 @@ void FTexture2DResource::InitRHI()
 	}
 	else
 	{
+		// (the simple shader tier looks at one small level to tell what the texture holds)
+		for( INT MipIndex=FirstMip; GRHISimpleMaterialHook && MipIndex<Owner->Mips.Num(); MipIndex++ )
+		{
+			if( MipData[MipIndex] != NULL && Owner->Mips(MipIndex).SizeX <= 16 && Owner->Mips(MipIndex).SizeY <= 16 )
+			{
+				NoteSimpleTextureContent( Owner, MipIndex, MipData[MipIndex] );
+				break;
+			}
+		}
 		// Read the resident mip-levels into the RHI texture.
 		for( INT MipIndex=FirstMip; MipIndex<Owner->Mips.Num(); MipIndex++ )
 		{
