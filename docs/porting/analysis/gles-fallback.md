@@ -89,20 +89,44 @@ are the local vertex factory's by usage; `LocalToWorld`, the light-map scale and
 colours), so the renderer takes each from the register the Direct3D constant table gives that name, and points
 the mobile samplers at the texture units the engine bound.
 
-- **The engine's part** (`Source/Engine/Src/UnSimpleMaterial.cpp`, `Inc/SimpleMaterial.h`): the heuristic in
-  C++, on `UMaterial`'s inputs, once per material: which of the material's textures is the base, the normal, the
-  mask and the emissive one, by walking each input, by texture group (Epic's cooker rule) and by the content's
-  naming (`_D`, `_S`, `_E`); blend mode, lighting model, tiling. Whenever a material's pixel shader parameters
-  are set the renderer hears the material's description and the pass (base pass with its light-map policy, light
-  pass). `-simplelog` logs what each material became.
-- **The renderer's part**: a program per set of features (the `#define` block of Epic's generator, table
-  `MobileDefines.inl`), GLSL ES 1.00 text compiled as GLSL ES 3.00 or GLSL 3.30, ending as every translated
-  vertex shader ends (Direct3D's clip space). What a bound pair of shaders and a material resolve to is found
-  once and kept.
+- **The engine's part** (`Source/Engine/Src/UnSimpleMaterial.cpp`, `Inc/SimpleMaterial.h`): rules, once per
+  material resource, on the material as it compiled: the static switches and component masks of its permutation,
+  the channels its inputs take, and the subtrees the compiler made uniform, each matched to its
+  `UniformVector_<n>` or `UniformScalar_<n>` (the subtree is evaluated with hashed parameter values against the
+  compiler's expressions). Four layers:
+  - a reducer with one rule per expression class turns each input into a small term: a texture's colour, channel,
+    luminance or one minus it, times a tint (constants and live values), times the vertex colour; or two such
+    terms blended by a constant, a texture's channel or the vertex colour. A blend by parameters that are 0 or 1
+    by default takes that term; a class without a rule is reduced to its dominant input; a direction (a camera
+    vector, a fresnel rim) marks the term as changing with the view, and a position's factor (a fade by distance)
+    is dropped with what scales it;
+  - classifiers veto what a texture may be shown as: a normal map (by its settings, by being read into Normal,
+    by its content) is never colour, nor is a texture the material reads only through single channels. The
+    content is one small level looked at when the texture is made (`NoteSimpleTextureContent`): its mean colour
+    and whether nearly every texel is a unit normal;
+  - an ordered table of named rules (`GSimpleRules`) says per slot (material, colour, emissive, opacity) what
+    the programs draw; the first rule whose predicate holds fires, and the last of each slot is a fallback that
+    never draws black or a normal map. No material, package or map name is in them, so unknown mods and maps
+    take the same rules;
+  - `-simplelog` logs per material its look class, the rules that fired, the terms and what was dropped;
+    `-simplecensus` adds to the renderer's report the counts that must stay at zero (a normal map as colour, a
+    mask as colour, a material that reads the scene drawn covering it). `tools/dev/simplerules.py` is the same
+    rules on packages (`census`, `show`).
 
-What it covers now: opaque and masked materials with a base texture, on the local vertex factory (static meshes,
-BSP), with a light-map texture or a vertex light map of the simple policies, with the base pass's sky light, or
-unlit; an emissive texture; masks from the base texture's alpha or a mask texture; tiled base coordinates. A run
+  Whenever a material's pixel shader parameters are set the renderer hears the material's description and the
+  pass (base pass with its light-map policy, light pass).
+- **The renderer's part**: a program per set of features (the `#define` block of Epic's generator, table
+  `MobileDefines.inl`, with lines of ours put in only for the features that need them: a second term and its
+  factor, a channel select, an alpha from another texture, a premultiplied colour), GLSL ES 1.00 text compiled as
+  GLSL ES 3.00 or GLSL 3.30, ending as every translated vertex shader ends (Direct3D's clip space). A material
+  whose colour is one plain texture gets the program text it had before the rules, byte for byte. Tints are read
+  per draw from the material's own registers, so each instance draws in its colours. What a bound pair of shaders
+  and a material resolve to is found once and kept.
+
+What it covers now: opaque and masked materials on the local vertex factory (static meshes, BSP), with a
+light-map texture or a vertex light map of the simple policies, with the base pass's sky light, or unlit; a colour
+that is a texture, a channel of one, a tint, a cube map's mean colour, or two terms blended; an emissive texture,
+channel or colour; alpha from a channel of any texture or a constant; tiled coordinates. A run
 with the tier has directional light maps off whatever its quality bucket (the lowest two buckets have them off
 anyway; the setting is the run's and is not saved), so the tier draws the same share of the frame at every
 bucket. Everything else is drawn by the translated shaders as before: skinned meshes, terrain, particles,
@@ -168,8 +192,8 @@ What draws there:
 |---|---|
 | Base pass of static meshes and BSP, as before | Epic's mobile pair, text as written (`#version 100`) |
 | Skeletal meshes (players, weapons in hand) | the same pair with `USE_GPU_SKINNING`: the engine's bone registers are the pair's `BoneMatrices`, three rows a bone |
-| Translucent, additive and modulating materials with a base texture | the same pair in the blend state the engine set; alpha is the base texture's, the mask texture's red, or the base texture's red where it has no alpha channel |
-| Particles: sprites, sprites with sub-images, beams and trails | three vertex shaders written after the engine's vertex factories (`ParticleSpriteVertexFactory.usf`, `ParticleBeamTrailVertexFactory.usf`), one pixel shader: base texture times the particle's colour |
+| Translucent, additive and modulating materials | the same pair in the blend state the engine set, with the rules' colour and alpha; an additive material's colour times its opacity, as the engine's base pass gives it |
+| Particles: sprites, sprites with sub-images, beams and trails | three vertex shaders written after the engine's vertex factories (`ParticleSpriteVertexFactory.usf`, `ParticleBeamTrailVertexFactory.usf`), one pixel shader: the material's colour and alpha as the rules say (the mobile programs' lines, in variants by feature), times the particle's colour |
 | Terrain | a vertex shader after `TerrainVertexFactory.usf` (without its morphing between tessellation levels) and a pixel shader that adds up to four layers: each layer's base texture mapped over the terrain's plane as the layer says, times its channel of a weight map, all times the light map. The engine describes the layers (`FTerrainMaterialResource::DescribeSimpleTerrain`) |
 | Trees (SpeedTree) | four vertex shaders after the branch, leaf card, leaf mesh and billboard factories: branches and fronds with the wind, a leaf card facing the camera, a leaf mesh at its place (both without the rocking and each leaf's own turn), a billboard cut by its fade value; lit by the light map in the vertex stream |
 | Foliage (grass on terrain, foliage components) | a vertex shader after `FoliageVertexFactory.usf` (an instance's place and axes beside each vertex), instanced through `ANGLE_instanced_arrays`: the engine only draws foliage instanced |
@@ -228,17 +252,20 @@ two feature levels".
   maps and specular. Lights with static shadowing and lights on skinned meshes are still left out;
 - projected and modulated shadows, distortion, the post-process chain, the
   depth-only pass (1,400 draws a frame on DM-Deck: nothing is lost by it);
-- materials without a base texture whose colour is computed rather than a constant or a vector parameter (those
-  two now draw: a white texture times the colour, the parameter's value read from the material's own register,
-  `UniformVector_<n>`, so each instance draws in its colour; the light beams and fog sheets of DM-Deck among them);
+- materials the rules do not draw: an opaque or masked material that reads the scene (a post-process on a mesh)
+  and one that shows only the scene behind it (distortion, a heat haze, a fog volume whose opacity is the scene's
+  depth). Others that read the scene draw their own colour without it: a colour texture, an additive material's
+  channel of a texture, a translucent material's colour with an opacity of its own (half covering without one);
 - a terrain's fifth and further layers in one section, and its morphing between tessellation levels; a tree's
   near leaves are unlit where the pass has no vertex light map;
-- an emissive texture is added at full strength whatever the material multiplies it with, and some effect
-  sprites whose opacity is computed (not a texture's alpha or red) draw as squares;
-- a translucent material whose opacity fades with depth draws without the fade: the programs have neither the
-  pixel's depth nor the scene's (`DepthBiasedAlpha`). DM-Deck's goo fog sheets (`M_EV_FogSheet_Master_01`) are
-  opaque lime quads where UT3GL's are a faint glow: the walk takes their opacity texture from a static switch's
-  input that is off, which the shader does not sample, so they have no alpha source at all.
+- what moves or blinks in a material draws still: panning and rotating coordinates are read as they are at rest,
+  so an emissive gated by a panning texture glows steadily; a cube map's reflection is its mean colour;
+- an opacity that changes with the view's direction (a rim, a camera angle) draws at a quarter of what it reads
+  (a rim's at half), one that changes with distance draws without that, and a translucent material whose opacity
+  fades with depth draws without the fade: the programs have neither the pixel's depth nor the scene's
+  (`DepthBiasedAlpha`). A colour or an emissive times the view's direction draws its hue at most at full
+  brightness (its constants, up to tens of thousands, make up for a rim's smallness), and as light it adds at a
+  quarter (a rim's at half).
 
 A context with fewer than 16 vertex attributes (OpenGL ES 2 guarantees 8) cannot take the engine's attribute
 locations as they are; no such context was tried.
