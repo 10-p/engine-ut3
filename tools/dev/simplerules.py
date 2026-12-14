@@ -204,7 +204,19 @@ class Material:
                 lum = t.const[0] * 0.3 + t.const[1] * 0.59 + t.const[2] * 0.11
                 t.const = [lum, lum, lum, t.const[3]]
             return t
-        if cls in ('Power', 'Clamp', 'ConstantClamp', 'Floor', 'Ceil', 'Frac', 'Abs', 'SquareRoot'):
+        if cls in ('Clamp', 'ConstantClamp'):
+            # (a constant between constant bounds is the clamped value; else the input)
+            t = r('Input')
+            if t is None: return zero_term()
+            if cls == 'ConstantClamp': lo, hi = p.get('Min', 0.0), p.get('Max', 1.0)
+            else:
+                lo_t = r('Min') if p.get('Min') else None; hi_t = r('Max') if p.get('Max') else None
+                lo = lo_t.const[0] if lo_t is not None and lo_t.flat and not lo_t.live else -1e30
+                hi = hi_t.const[0] if hi_t is not None and hi_t.flat and not hi_t.live else 1e30
+            if t.flat and not t.live:
+                t = t.copy(); t.const = [min(max(c, lo), hi) for c in t.const]; t.zero = all(abs(c) < 1e-6 for c in t.const[:3])
+            return t
+        if cls in ('Power', 'Floor', 'Ceil', 'Frac', 'Abs', 'SquareRoot'):
             t = r('Base' if cls == 'Power' else 'Input')
             return t if t is not None else zero_term()
         if cls == 'AppendVector': return r('A') or zero_term()
@@ -234,17 +246,22 @@ class Material:
         alpha = self.reduce(p.get('Alpha'), 'alpha', depth + 1)
         if alpha is None: return a
         alpha = select(alpha, 'R')                          # (a scalar input takes a vector's first channel)
-        if alpha.flat and not alpha.live:
-            return b if alpha.const[0] >= 0.5 else a
+        steady = not alpha.viewdep or alpha.fresnel   # (a factor of the view's direction is no constant; a rim's is low)
+        if alpha.flat and not alpha.live and steady:
+            if not alpha.fresnel: return b if alpha.const[0] >= 0.5 else a
+            # (a rim's factor: the branch the score likes, marked as changing with the view)
+            pick = (a if score(a, role) >= score(b, role) else b).copy(); pick.viewdep = True
+            return pick
         if a.zero: return multiply(b, alpha, role)
         if b.zero: return multiply(a, oneminus(alpha), role)
-        if alpha.flat:
+        if alpha.flat and steady:
             # (a factor of parameters that is 0 or 1 by default: the term it picks, as most draws see it)
             d = self.default_value(alpha)
             if d <= 0.001 or d >= 0.999:
                 pick = (a if d <= 0.001 else b).copy(); pick.dropped.append(f'blend by {alpha!r} ({d:g} by default)'); return pick
         t = Term()
-        if alpha.flat: t.blend = (a, b, ('uniform', alpha))
+        if alpha.flat and steady: t.blend = (a, b, ('uniform', alpha))
+        elif alpha.flat: t.blend = (a, b, ('computed', alpha))
         elif alpha.tex is not None and alpha.blend is None: t.blend = (a, b, ('texture', alpha))
         elif alpha.vcol is not None and alpha.tex is None: t.blend = (a, b, ('vertex', alpha))
         else:
@@ -387,12 +404,16 @@ def blend_map(t, f):
     t = t.copy(); a, b, factor = t.blend; t.blend = (f(a), f(b), factor); return t
 
 def add(a, b, prefer_first=False):
-    """a + b: the scene added to a colour leaves the colour (flagged); a blend takes it in each branch; else the dominant
-    one."""
+    """a + b: the scene added to a colour leaves the colour (flagged); a flat term plus a direction follows the view; a
+    blend takes it in each branch; else the dominant one."""
     if a is None or a.zero: return b
     if b is None or b.zero: return a
     if a.scene and a.tex is None and a.blend is None: o = b.copy(); o.scene = True; return o
     if b.scene and b.tex is None and b.blend is None: o = a.copy(); o.scene = True; return o
+    # (a flat term plus a direction's: the flat one, following the view as the direction does)
+    if a.geometry != b.geometry and (b if a.geometry else a).flat:
+        g, o = (a, b) if a.geometry else (b, a)
+        o = o.copy(); o.viewdep = o.viewdep or g.viewdep; return o
     # (a blend plus a term: each branch plus it)
     if a.blend and not b.blend: return blend_map(a, lambda x: add(x, b, prefer_first))
     if b.blend and not a.blend: return blend_map(b, lambda x: add(a, x, prefer_first))
@@ -502,9 +523,9 @@ def veto(m, t):
 # Blends: what the programs draw of them
 
 def typical(t):
-    """A blend factor's likely value: a constant's own, a vertex colour's 1, a texture's 0.5."""
+    """A blend factor's likely value: a constant's own, a vertex colour's 1, a texture's or the view's 0.5."""
     if t is None: return 0.5
-    if t.flat and not t.live: return t.const[0]
+    if t.flat and not t.live and (not t.viewdep or t.fresnel): return t.const[0]
     if t.vcol is not None and t.tex is None: return 1.0
     return 0.5
 
@@ -515,6 +536,8 @@ def pick_branch(t, role):
     if abs(w - 0.5) < 0.01: pick = a if score(a, role) >= score(b, role) else b
     else: pick = b if w > 0.5 else a
     pick = pick.copy(); pick.dropped.append('blend by ' + repr(f)); pick.scene = pick.scene or t.scene
+    # (a branch the view's direction picks shows where the view puts it)
+    if f is not None: pick.viewdep = pick.viewdep or f.viewdep or f.fresnel
     return pick
 
 def collapse(t, role):

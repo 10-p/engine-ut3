@@ -723,7 +723,37 @@ public:
 			}
 			return T;
 		}
-		if( IS(Power) || IS(Clamp) || IS(ConstantClamp) || IS(Floor) || IS(Ceil) || IS(Frac) || IS(Abs) || IS(SquareRoot) )
+		if( IS(Clamp) || IS(ConstantClamp) )
+		{
+			// (a constant between constant bounds is the clamped value; else the input)
+			const UBOOL bConstantBounds = IS(ConstantClamp);
+			FTerm T = REDUCE( bConstantBounds ? ((UMaterialExpressionConstantClamp*)E)->Input : ((UMaterialExpressionClamp*)E)->Input );
+			if( T.bNone )
+			{
+				return ZeroTerm();
+			}
+			FLOAT Low = -BIG_NUMBER, High = BIG_NUMBER;
+			if( bConstantBounds )
+			{
+				Low = ((UMaterialExpressionConstantClamp*)E)->Min;
+				High = ((UMaterialExpressionConstantClamp*)E)->Max;
+			}
+			else
+			{
+				UMaterialExpressionClamp* C = (UMaterialExpressionClamp*)E;
+				const FTerm L = C->Min.Expression ? REDUCE( C->Min ) : NoTerm();
+				const FTerm H = C->Max.Expression ? REDUCE( C->Max ) : NoTerm();
+				Low = (!L.bNone && L.IsFlat() && !L.NumLive) ? L.Const[0] : -BIG_NUMBER;
+				High = (!H.bNone && H.IsFlat() && !H.NumLive) ? H.Const[0] : BIG_NUMBER;
+			}
+			if( T.IsFlat() && !T.NumLive )
+			{
+				for( INT C=0; C<4; C++ ) { T.Const[C] = Clamp( T.Const[C], Low, High ); }
+				T.bZero = Abs(T.Const[0]) < 1e-6f && Abs(T.Const[1]) < 1e-6f && Abs(T.Const[2]) < 1e-6f;
+			}
+			return T;
+		}
+		if( IS(Power) || IS(Floor) || IS(Ceil) || IS(Frac) || IS(Abs) || IS(SquareRoot) )
 		{
 			// (the texture stays what the input shows)
 			TArray<FExpressionInput*> Inputs;
@@ -835,9 +865,18 @@ public:
 		}
 		// (a scalar input takes a vector's first channel)
 		F = Select( F, 0 );
-		if( F.IsFlat() && !F.NumLive )
+		// (a factor of the view's direction is no constant; a rim's is low)
+		const UBOOL bSteady = !F.bViewDependent || F.bFresnel;
+		if( F.IsFlat() && !F.NumLive && bSteady )
 		{
-			return F.Const[0] >= 0.5f ? B : A;
+			if( !F.bFresnel )
+			{
+				return F.Const[0] >= 0.5f ? B : A;
+			}
+			// (a rim's factor: the branch the score likes, marked as changing with the view)
+			FTerm Pick = Score(A,Role) >= Score(B,Role) ? A : B;
+			Pick.bViewDependent = TRUE;
+			return Pick;
 		}
 		if( A.bZero )
 		{
@@ -847,7 +886,7 @@ public:
 		{
 			return Multiply( A, OneMinus(F), Role );
 		}
-		if( F.IsFlat() )
+		if( F.IsFlat() && bSteady )
 		{
 			// (a factor of parameters that is 0 or 1 by default: the term it picks, as most draws see it)
 			const FLOAT Default = DefaultValue( F );
@@ -860,7 +899,7 @@ public:
 		}
 		FTerm T;
 		T.Const[0] = T.Const[1] = T.Const[2] = T.Const[3] = 1.0f;
-		T.FactorKind = F.IsFlat() ? SFK_Uniform : (F.HasTex() && !F.IsBlend()) ? SFK_Texture : (F.VertexColor >= 0 && !F.HasTex()) ? SFK_Vertex : SFK_Computed;
+		T.FactorKind = F.IsFlat() ? (bSteady ? SFK_Uniform : SFK_Computed) : (F.HasTex() && !F.IsBlend()) ? SFK_Texture : (F.VertexColor >= 0 && !F.HasTex()) ? SFK_Vertex : SFK_Computed;
 		T.BlendA = Keep( A );
 		T.BlendB = Keep( B );
 		T.BlendFactor = Keep( F );
@@ -1165,13 +1204,20 @@ public:
 		return T;
 	}
 
-	/** A + B: the scene added to a colour leaves the colour (flagged as reading it); a blend takes it in each branch; else the dominant one. */
+	/** A + B: the scene added to a colour leaves the colour (flagged as reading it); a flat term plus a direction follows the view; a blend takes it in each branch; else the dominant one. */
 	FTerm Add( FTerm A, FTerm B, UBOOL bPreferFirst )
 	{
 		if( A.bNone || A.bZero ) { return B; }
 		if( B.bNone || B.bZero ) { return A; }
 		if( A.bScene && !A.Tex.Sample && !A.IsBlend() ) { FTerm T = B; T.bScene = TRUE; return T; }
 		if( B.bScene && !B.Tex.Sample && !B.IsBlend() ) { FTerm T = A; T.bScene = TRUE; return T; }
+		if( !A.bGeometry != !B.bGeometry && (A.bGeometry ? B : A).IsFlat() )
+		{
+			// (a flat term plus a direction's: the flat one, following the view as the direction does)
+			FTerm T = A.bGeometry ? B : A;
+			T.bViewDependent = T.bViewDependent || (A.bGeometry ? A : B).bViewDependent;
+			return T;
+		}
 		if( A.IsBlend() != B.IsBlend() )
 		{
 			// (A or B in the blend's place: the order a subtraction needs is kept)
@@ -1340,10 +1386,10 @@ public:
 		Blends: what the programs draw of them.
 	-------------------------------------------------------------------------*/
 
-	/** A blend factor's likely value: a constant's own, a vertex colour's 1, a texture's 0.5. */
+	/** A blend factor's likely value: a constant's own, a vertex colour's 1, a texture's or the view's 0.5. */
 	static FLOAT Typical( const FTerm& F )
 	{
-		if( F.IsFlat() && !F.NumLive ) { return F.Const[0]; }
+		if( F.IsFlat() && !F.NumLive && (!F.bViewDependent || F.bFresnel) ) { return F.Const[0]; }
 		if( F.VertexColor >= 0 && !F.Tex.Sample ) { return 1.0f; }
 		return 0.5f;
 	}
@@ -1357,6 +1403,8 @@ public:
 		FTerm Pick = Abs(W - 0.5f) < 0.01f ? (Score(A,Role) >= Score(B,Role) ? A : B) : (W > 0.5f ? B : A);
 		Pick.Drop( FString(TEXT("blend by ")) + Describe(F) );
 		Pick.bScene = Pick.bScene || T.bScene;
+		// (a branch the view's direction picks shows where the view puts it)
+		Pick.bViewDependent = Pick.bViewDependent || F.bViewDependent || F.bFresnel;
 		return Pick;
 	}
 
