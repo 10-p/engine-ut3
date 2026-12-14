@@ -483,9 +483,16 @@ def oneminus(t):
 # The world: textures and parameters across packages
 
 class World:
+    """The textures' settings and where each material is (its file and export) over every package; the packages
+    themselves are read one at a time, and only the last few are kept."""
     def __init__(self):
-        self.tex = {}; self.instances = {}; self.materials = {}
+        self.tex = {}; self.instances = {}; self.materials = {}; self.open = collections.OrderedDict()
     def texture(self, name): return self.tex.get(name)
+    def package(self, path):
+        pk = self.open.pop(path, None) or Package(path)
+        self.open[path] = pk
+        while len(self.open) > 3: self.open.popitem(last=False)
+        return pk
     def scalar_value(self, m, p): return p.get('DefaultValue', 0.0) if p.get('ParameterName') not in m.scalar_values else m.scalar_values[p['ParameterName']]
     def vector_value(self, m, p):
         name = p.get('ParameterName')
@@ -503,6 +510,22 @@ def read_textures(pk, world):
             world.tex[name] = dict(cube='Cube' in cls, cls=cls, comp=str(q.get('CompressionSettings', 'TC_Default')),
                                    group=str(q.get('LODGroup', 'TEXTUREGROUP_World')), unpack=q.get('UnpackMin', 0.0),
                                    fmt=str(q.get('Format', '')), noalpha=bool(q.get('CompressionNoAlpha')))
+
+def index(paths, world):
+    """Reads every package once for its textures' settings and its materials' places, keeping no package."""
+    for f in paths:
+        try: pk = Package(f)
+        except Exception as ex: print(f'# {f}: {ex}', file=sys.stderr); continue
+        read_textures(pk, world)
+        for i, e in enumerate(pk.exports):
+            if pk.class_of(e) == 'Material': world.materials.setdefault(pk.full_name(i + 1), (f, i + 1))
+
+def units(paths, world):
+    """(label, Material) of every material and instance of the packages, one package at a time."""
+    for f in paths:
+        try: pk = world.package(f)
+        except Exception: continue
+        yield from material_units(pk, world)
 
 def tail_static_set(pk, e):
     """The static switches and masks of an instance with its own permutation: the FStaticParameterSet its export ends with."""
@@ -888,42 +911,33 @@ def find_base_material(pk, idx, world, depth):
         try: q = props(pk, e)
         except Exception: return None
         return find_base_material(pk, q.get('Parent', 0), world, depth + 1)
-    full = pk.full_name(idx)
-    return world.materials.get(full)
+    place = world.materials.get(pk.full_name(idx))
+    return (world.package(place[0]), place[1]) if place else None
 
 def census(paths):
     # (after --with: packages whose textures and materials the others refer to, not counted themselves)
     counted = paths[:paths.index('--with')] if '--with' in paths else paths
     world = World(); files = packages(counted); extra = packages(paths[len(counted) + 1:]) if '--with' in paths else []
-    pks = []
-    for f in files + extra:
-        try: pk = Package(f)
-        except Exception as ex: print(f'# {f}: {ex}', file=sys.stderr); continue
-        read_textures(pk, world)
-        for i, e in enumerate(pk.exports):
-            if pk.class_of(e) == 'Material':
-                world.materials.setdefault(pk.full_name(i + 1), (pk, i + 1))
-        if f in files: pks.append(pk)
+    index(files + extra, world)
     rules = collections.Counter(); counters = collections.Counter(); unreduced = collections.Counter(); vetoes = collections.Counter()
     looks = collections.Counter(); feats = collections.Counter()
     seen = set(); n = 0; lines = []
-    for pk in pks:
-        for label, m in material_units(pk, world):
-            if label in seen: continue
-            seen.add(label); n += 1
-            try: r, o = decide(m)
-            except Exception as ex: rules[('error', type(ex).__name__)] += 1; continue
-            for slot, name in o.rules.items(): rules[(slot, name)] += 1
-            counters.update(o.counters); vetoes.update(o.vetoes)
-            for cls in m.unreduced: unreduced[cls] += 1
-            try: nf, nc = program_features(m, r, o)
-            except Exception as ex: nf, nc = set(), 'error'
-            looks[nc] += 1
-            for name in nf: feats[name] += 1
-            lines.append(f"{label}: look {nc}; {' '.join(f'{k}={v}' for k, v in o.rules.items())}  colour={r['colour']!r}" +
-                         (f"  emissive={r['emissive']!r}" if r['emissive'] is not None else '') +
-                         (f"  opacity={r['opacity']!r}" if r['opacity'] is not None else '') +
-                         (f"  COUNTERS {dict(o.counters)}" if o.counters else ''))
+    for label, m in units(files, world):
+        if label in seen: continue
+        seen.add(label); n += 1
+        try: r, o = decide(m)
+        except Exception as ex: rules[('error', type(ex).__name__)] += 1; continue
+        for slot, name in o.rules.items(): rules[(slot, name)] += 1
+        counters.update(o.counters); vetoes.update(o.vetoes)
+        for cls in m.unreduced: unreduced[cls] += 1
+        try: nf, nc = program_features(m, r, o)
+        except Exception as ex: nf, nc = set(), 'error'
+        looks[nc] += 1
+        for name in nf: feats[name] += 1
+        lines.append(f"{label}: look {nc}; {' '.join(f'{k}={v}' for k, v in o.rules.items())}  colour={r['colour']!r}" +
+                     (f"  emissive={r['emissive']!r}" if r['emissive'] is not None else '') +
+                     (f"  opacity={r['opacity']!r}" if r['opacity'] is not None else '') +
+                     (f"  COUNTERS {dict(o.counters)}" if o.counters else ''))
     for l in sorted(lines): print(l)
     print(f"\n{n} materials and instances with permutations of their own, {len(files)} packages")
     for slot in ('material', 'colour', 'emissive', 'opacity', 'error'):
@@ -935,10 +949,8 @@ def census(paths):
     print('look classes: ' + ', '.join(f"{k} {v}" for k, v in looks.most_common()))
 
 def show(path, part):
-    world = World(); pk = Package(path); read_textures(pk, world)
-    for i, e in enumerate(pk.exports):
-        if pk.class_of(e) == 'Material': world.materials.setdefault(pk.full_name(i + 1), (pk, i + 1))
-    for label, m in material_units(pk, world):
+    world = World(); index([path], world)
+    for label, m in units([path], world):
         if part not in label: continue
         r, o = decide(m)
         print(f"== {label}  {r['blend']} {'unlit' if r['unlit'] else 'lit'}  rules {o.rules}" + (f"  COUNTERS {dict(o.counters)}" if o.counters else ''))
