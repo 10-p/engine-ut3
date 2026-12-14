@@ -19,13 +19,8 @@
 /** The simple renderer that exists. */
 static FSimpleGLDynamicRHI* GSimpleGLRHI = NULL;
 
-/** How an opaque lit surface with no light in its base pass is drawn (FSimpleGLDynamicRHI::LightingMode). */
-enum ESimpleLightingMode
-{
-	SIMPLELIGHTING_Off,
-	SIMPLELIGHTING_Passes,
-	SIMPLELIGHTING_Dark,
-};
+/** The sky light of a surface with no light in its base pass: none (its light passes light it). */
+static const FLOAT GSimpleNoSkyLight[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 
 FDynamicRHI* SimpleGLCreateRHI()
 {
@@ -86,23 +81,8 @@ FSimpleGLDynamicRHI::FSimpleGLDynamicRHI()
 	NumSimpleDraws = NumSimplePrograms = NumOtherDraws = NumNamedDraws = 0;
 	bSimpleCensus = ParseParam(appCmdLine(),TEXT("simplecensus"));
 	appMemzero(NumDrawsByReason,sizeof(NumDrawsByReason));
-	// -SIMPLELIGHTING=passes|dark (temporary): how an opaque lit surface with no light in its base pass is drawn
-	LightingMode = SIMPLELIGHTING_Off;
-	FString LightingModeName;
-	if( Parse(appCmdLine(),TEXT("SIMPLELIGHTING="),LightingModeName) )
-	{
-		LightingMode = LightingModeName == TEXT("passes") ? SIMPLELIGHTING_Passes : LightingModeName == TEXT("dark") ? SIMPLELIGHTING_Dark : SIMPLELIGHTING_Off;
-	}
-	appMemzero(AmbientUpper,sizeof(AmbientUpper));
-	appMemzero(AmbientLower,sizeof(AmbientLower));
-	if( LightingMode == SIMPLELIGHTING_Dark )
-	{
-		FLOAT Level = 0.0f;
-		Parse(appCmdLine(),TEXT("SIMPLEAMBIENT="),Level);
-		AmbientUpper[0] = AmbientUpper[1] = AmbientUpper[2] = AmbientLower[0] = AmbientLower[1] = AmbientLower[2] = Level;
-	}
-	GRHIStaticShadowingPasses = GOpenGLSimpleSession && LightingMode == SIMPLELIGHTING_Passes;
-	debugf(NAME_Init,TEXT("SimpleGL: lighting mode %s, ambient %.2f"),LightingMode == SIMPLELIGHTING_Passes ? TEXT("passes") : LightingMode == SIMPLELIGHTING_Dark ? TEXT("dark") : TEXT("off"),AmbientUpper[0]);
+	// (lights with static shadowing stay in the scene: their passes light the surfaces that have no light map)
+	GRHIStaticShadowingPasses = TRUE;
 	GRHISimpleMaterialHook = OpenGLSimpleMaterialHook;
 	GRHINoLightPasses = GOpenGLSimpleSession;
 	debugf(NAME_Init,GOpenGLSimpleSession
@@ -1154,12 +1134,11 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 			Features |= SF_SkyLight;
 		}
 	}
-	else if( LightingMode != SIMPLELIGHTING_Off && !bBlended && !(Features & (SF_Decal | SF_Skinned)) && !Material.bColourIsEmissive
+	else if( !bBlended && !(Features & (SF_Decal | SF_Skinned)) && Material.BaseTexture != INDEX_NONE && !Material.bColourIsEmissive
 	&&	!(Material.Rules[SRS_Emissive] && appStrcmp(Material.Rules[SRS_Emissive],TEXT("emissive-dropped")) == 0) )
 	{
-		// (an opaque surface of a static mesh or BSP with no light in its base pass: the renderer's ambient as its sky
-		// light, none where the light passes the renderer draws light it; a colour that is the emissive, or one whose
-		// emissive the rules dropped, keeps its light)
+		// (an opaque surface of a static mesh or BSP with no light in its base pass: unlit there, its light passes light
+		// it; a colour they cannot draw, one that is the emissive or one whose emissive the rules dropped keeps its light)
 		Features |= SF_SkyLight;
 	}
 	if( Material.BlendMode == BLEND_Masked )
@@ -1510,9 +1489,9 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 	}
 	else if( Features & SF_SkyLight )
 	{
-		// (-1: the renderer's ambient)
-		const FLOAT* Upper = Binding->UpperSkyColor >= 0 ? PixelConstants[Binding->UpperSkyColor] : AmbientUpper;
-		const FLOAT* Lower = Binding->LowerSkyColor >= 0 ? PixelConstants[Binding->LowerSkyColor] : AmbientLower;
+		// (-1: no sky light of the pass's own)
+		const FLOAT* Upper = Binding->UpperSkyColor >= 0 ? PixelConstants[Binding->UpperSkyColor] : GSimpleNoSkyLight;
+		const FLOAT* Lower = Binding->LowerSkyColor >= 0 ? PixelConstants[Binding->LowerSkyColor] : GSimpleNoSkyLight;
 		if( Program->UpperSkyColor >= 0 && SimpleUniformDiffers(Program->HeldUpperSky,Upper,4) )
 		{
 			GL.Uniform4fv(Program->UpperSkyColor,1,Upper);
@@ -1666,26 +1645,23 @@ static const ANSICHAR GTerrainVertexText[] =
 	"\tv_Weight = (v_Local.xy + 0.5) * InvTerrainSize_SectionBase.xy;\n"
 	"\tv_LightMap = (Local.xy * LightMapCoordinateScaleBias.xy + LightMapCoordinateScaleBias.wz) * ShadowCoordinateScaleBias.xy + ShadowCoordinateScaleBias.wz;\n"
 	"\tgl_Position = ViewProjectionMatrix * (LocalToWorld * vec4(Local, 1.0));\n}\n";
-#define SIMPLE_TERRAIN_PIXEL(Declarations,Light) \
-	"uniform sampler2D TextureBase0;\nuniform sampler2D TextureBase1;\nuniform sampler2D TextureBase2;\nuniform sampler2D TextureBase3;\n" \
-	"uniform sampler2D TextureWeight0;\nuniform sampler2D TextureWeight1;\nuniform sampler2D TextureWeight2;\nuniform sampler2D TextureWeight3;\n" \
-	Declarations \
-	"uniform vec4 u_weightmask[4];\nuniform vec4 u_layermap[4];\nuniform vec4 u_layerpan[4];\n" \
-	"varying vec3 v_Local;\nvarying vec2 v_Weight;\nvarying vec2 v_LightMap;\n" \
-	"vec3 Layer(sampler2D Base, sampler2D Weight, vec4 Mask, vec4 Map, vec4 Pan)\n{\n" \
-	"\tvec2 P = Pan.z < 0.5 ? v_Local.xy : (Pan.z < 1.5 ? v_Local.xz : v_Local.yz);\n" \
-	"\tvec2 UV = vec2(dot(P, Map.xy), dot(P, Map.zw)) + Pan.xy;\n" \
-	"\treturn texture2D(Base, UV).rgb * (Pan.w + dot(texture2D(Weight, v_Weight), Mask));\n}\n" \
-	"void main()\n{\n" \
-	"\tvec3 Color = Layer(TextureBase0, TextureWeight0, u_weightmask[0], u_layermap[0], u_layerpan[0])\n" \
-	"\t\t+ Layer(TextureBase1, TextureWeight1, u_weightmask[1], u_layermap[1], u_layerpan[1])\n" \
-	"\t\t+ Layer(TextureBase2, TextureWeight2, u_weightmask[2], u_layermap[2], u_layerpan[2])\n" \
-	"\t\t+ Layer(TextureBase3, TextureWeight3, u_weightmask[3], u_layermap[3], u_layerpan[3]);\n" Light "}\n"
-static const ANSICHAR GTerrainPixelText[] = SIMPLE_TERRAIN_PIXEL("uniform sampler2D LightMapTextures;\nuniform vec4 LightMapScale;\nuniform float u_lit;\n",
+static const ANSICHAR GTerrainPixelText[] =
+	"uniform sampler2D TextureBase0;\nuniform sampler2D TextureBase1;\nuniform sampler2D TextureBase2;\nuniform sampler2D TextureBase3;\n"
+	"uniform sampler2D TextureWeight0;\nuniform sampler2D TextureWeight1;\nuniform sampler2D TextureWeight2;\nuniform sampler2D TextureWeight3;\n"
+	"uniform sampler2D LightMapTextures;\nuniform vec4 LightMapScale;\nuniform float u_lit;\n"
+	"uniform vec4 u_weightmask[4];\nuniform vec4 u_layermap[4];\nuniform vec4 u_layerpan[4];\n"
+	"varying vec3 v_Local;\nvarying vec2 v_Weight;\nvarying vec2 v_LightMap;\n"
+	"vec3 Layer(sampler2D Base, sampler2D Weight, vec4 Mask, vec4 Map, vec4 Pan)\n{\n"
+	"\tvec2 P = Pan.z < 0.5 ? v_Local.xy : (Pan.z < 1.5 ? v_Local.xz : v_Local.yz);\n"
+	"\tvec2 UV = vec2(dot(P, Map.xy), dot(P, Map.zw)) + Pan.xy;\n"
+	"\treturn texture2D(Base, UV).rgb * (Pan.w + dot(texture2D(Weight, v_Weight), Mask));\n}\n"
+	"void main()\n{\n"
+	"\tvec3 Color = Layer(TextureBase0, TextureWeight0, u_weightmask[0], u_layermap[0], u_layerpan[0])\n"
+	"\t\t+ Layer(TextureBase1, TextureWeight1, u_weightmask[1], u_layermap[1], u_layerpan[1])\n"
+	"\t\t+ Layer(TextureBase2, TextureWeight2, u_weightmask[2], u_layermap[2], u_layerpan[2])\n"
+	"\t\t+ Layer(TextureBase3, TextureWeight3, u_weightmask[3], u_layermap[3], u_layerpan[3]);\n"
 	"\tvec3 Light = mix(vec3(1.0), texture2D(LightMapTextures, v_LightMap).rgb * LightMapScale.rgb, u_lit);\n"
-	"\tgl_FragColor = vec4(Color * Light, 1.0);\n");
-// (without a light map, where the renderer lights such surfaces: its ambient level in u_lit)
-static const ANSICHAR GTerrainAmbientPixelText[] = SIMPLE_TERRAIN_PIXEL("uniform float u_lit;\n","\tgl_FragColor = vec4(Color * u_lit, 1.0);\n");
+	"\tgl_FragColor = vec4(Color * Light, 1.0);\n}\n";
 
 // Foliage: a mesh's vertices with their instance's place and axes beside them (FoliageVertexFactory.usf), lit by
 // the light map in its vertex stream; the pixel shader is the particles' (base texture times a colour).
@@ -1815,7 +1791,6 @@ enum ESimpleMaterialProgram
 	SMP_PointLightShadowTexture,
 	SMP_SpotLightShadowVertex,
 	SMP_SpotLightShadowTexture,
-	SMP_TerrainAmbient,
 	SMP_Count
 };
 
@@ -1836,7 +1811,6 @@ static const FSimpleNamedSource GSimpleNamedSources[] =
 	{ TEXT("a point light's pass"),					TEXT("a material, texture shadowing"),	GLightShadowTextureVertexText,	GPointLightShadowTexturePixelText },
 	{ TEXT("a spot light's pass"),						TEXT("a material, vertex shadowing"),	GLightShadowVertexVertexText,	GSpotLightShadowVertexPixelText },
 	{ TEXT("a spot light's pass"),						TEXT("a material, texture shadowing"),	GLightShadowTextureVertexText,	GSpotLightShadowTexturePixelText },
-	{ TEXT("the terrain's vertex factory"),				TEXT("a terrain's material, unlit"),	GTerrainVertexText,	GTerrainAmbientPixelText },
 	{ TEXT("FSimpleElementVertexShader"),	TEXT("FSimpleElementPixelShader"),				GSimpleElementVertexText,	GSimpleElementPixelText },
 	{ TEXT("FSimpleElementVertexShader"),	TEXT("FSimpleElementGammaPixelShader"),			GSimpleElementVertexText,	GSimpleElementGammaPixelText },
 	{ TEXT("FSimpleElementVertexShader"),	TEXT("FSimpleElementMaskedGammaPixelShader"),	GSimpleElementVertexText,	GSimpleElementMaskedGammaPixelText },
@@ -2120,15 +2094,13 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 		static const ANSICHAR* BaseNames[4] = { "TextureBase0", "TextureBase1", "TextureBase2", "TextureBase3" };
 		static const ANSICHAR* WeightNames[4] = { "TextureWeight0", "TextureWeight1", "TextureWeight2", "TextureWeight3" };
 		INT ProgramIndex = INDEX_NONE;
-		UBOOL bTerrainProgram = FALSE;
 		if( SimplePassFlags & SPF_LightPass )
 		{
 			// (a point or spot light on a static mesh or BSP, without static shadowing or with a shadow texture or
-			// vertex stream: the light passes of other meshes and lights are left out, as before; a colour that is the
-			// emissive is no diffuse colour to light)
+			// vertex stream: the light passes of other meshes and lights are left out; a colour that is the emissive is
+			// no diffuse colour to light)
 			const UBOOL bSpot = PixelShader->FindConstant("SpotAngles") != NULL;
 			const INT LocalLight = appStrstr(PixelShader->TypeName,TEXT("FNoStaticShadowingPolicy")) ? (bSpot ? SMP_SpotLight : SMP_PointLight)
-				: LightingMode != SIMPLELIGHTING_Passes ? INDEX_NONE
 				: appStrstr(PixelShader->TypeName,TEXT("FShadowTexturePolicy")) && (Locations & (1 << GLSL_ATTRIB_Color0)) && VertexShader->FindConstant("ShadowCoordinateScaleBias")
 					&& PixelShader->FindConstant("ShadowTexture",TRUE) ? (bSpot ? SMP_SpotLightShadowTexture : SMP_PointLightShadowTexture)
 				: appStrstr(PixelShader->TypeName,TEXT("FShadowVertexBufferPolicy")) && (Locations & (1 << GLSL_ATTRIB_BlendWeight)) ? (bSpot ? SMP_SpotLightShadowVertex : SMP_PointLightShadowVertex)
@@ -2212,13 +2184,6 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 			}
 			Binding.Lit = (SimplePassFlags & SPF_LightMapTexture) && PixelShader->FindConstant("LightMapTextures",TRUE) ? 1.0f : 0.0f;
 			ProgramIndex = SMP_Terrain;
-			bTerrainProgram = TRUE;
-			if( Binding.Lit == 0.0f && LightingMode != SIMPLELIGHTING_Off )
-			{
-				// (no light map: the renderer's ambient)
-				ProgramIndex = SMP_TerrainAmbient;
-				Binding.Lit = AmbientUpper[0];
-			}
 		}
 		else if( bParticleStreams && bReads )
 		{
@@ -2256,7 +2221,7 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 			MaskUnit = -1;
 		}
 		const UBOOL bLightPass = (SimplePassFlags & SPF_LightPass) != 0;
-		FSimpleNamedProgram* Program = FindOrBuildNamedProgram(ProgramIndex,(bTerrainProgram || bLightPass) ? 0 : (Features & SimpleNamedVariantMask));
+		FSimpleNamedProgram* Program = FindOrBuildNamedProgram(ProgramIndex,(ProgramIndex == SMP_Terrain || bLightPass) ? 0 : (Features & SimpleNamedVariantMask));
 		if( !Program->Program )
 		{
 			return;
@@ -2276,7 +2241,7 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 				Binding.MaskAlpha = 1.0f;
 			}
 		}
-		if( !bTerrainProgram )
+		if( ProgramIndex != SMP_Terrain )
 		{
 			if( Material.BlendMode == BLEND_Masked )
 			{
