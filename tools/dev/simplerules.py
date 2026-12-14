@@ -320,6 +320,7 @@ def select(t, mask):
 def score(t, role):
     """How much a term is the input's colour: a texture's colour over a channel, over a flat colour; names weigh little."""
     if t is None or t.zero: return -1
+    if role == 'glow': role = 'emissive'
     if t.blend: return max(score(t.blend[0], role), score(t.blend[1], role))
     if t.scene and t.tex is None: return 0
     if t.tex is not None:
@@ -344,9 +345,10 @@ def dominant(terms, role):
     best = best.copy(); best.dropped += [repr(t) for t in terms if t is not best and not t.zero and score(t, role) > 2]
     return best
 
-def fold(into, other):
-    """into x other, other being flat or a channel: tints multiply, a channel of another texture masks. A position's
-    or a direction's term is dropped with what scales it (a fade by distance is about one)."""
+def fold(into, other, role='diffuse'):
+    """into x other, other being flat or a channel: tints multiply, a channel of another texture masks (in a glow, a
+    colour texture too, by its luminance: a glow is where every factor is lit). A position's or a direction's term is
+    dropped with what scales it (a fade by distance is about one)."""
     into = into.copy()
     if not other.geometry:
         into.const = [x * y for x, y in zip(into.const, other.const)]
@@ -357,6 +359,7 @@ def fold(into, other):
     into.viewdep = into.viewdep or other.viewdep or other.fresnel
     if other.tex is not None:
         if into.mask is None and other.tex.channel != RGB: into.mask = other.tex
+        elif into.mask is None and role == 'glow': into.mask = other.tex.with_channel(LUM)
         else: into.dropped.append('x ' + repr(other.tex))
     if other.cube is not None and into.cube is None and into.tex is None: into.cube = other.cube
     if other.mask is not None: into.dropped.append('x mask ' + repr(other.mask))
@@ -371,8 +374,14 @@ def multiply(a, b, role='diffuse'):
     if a.blend and not b.blend: return blend_map(a, lambda x: multiply(x, b, role))
     if b.blend and not a.blend: return blend_map(b, lambda x: multiply(x, a, role))
     if a.blend and b.blend: return dominant([a, b], role)
-    if b.tex is not None and (a.tex is None or score(b, role) > score(a, role)): a, b = b, a
-    return fold(a, b)
+    if b.tex is not None and (a.tex is None or stays(b, a, role)): a, b = b, a
+    return fold(a, b, role)
+
+def stays(b, a, role):
+    """Whether b's texture, rather than a's, stays in a x b: in a glow, of two colours or two channels a still picture
+    before a moving one (the moving one gates it in time: blinks, sweeps); else the higher score."""
+    if role == 'glow' and a.tex.uv[3] != b.tex.uv[3] and (a.tex.channel == RGB) == (b.tex.channel == RGB): return a.tex.uv[3]
+    return score(b, role) > score(a, role)
 
 def blend_map(t, f):
     t = t.copy(); a, b, factor = t.blend; t.blend = (f(a), f(b), factor); return t
@@ -648,7 +657,8 @@ def reduce_material(m):
     normal = m.reduce(p.get('Normal'), 'normal') if not unlit else None
     collect_keys(m, normal, normal=True)
     diffuse = m.reduce(p.get('DiffuseColor'), 'diffuse') if not unlit else None
-    emissive = m.reduce(p.get('EmissiveColor'), 'emissive')
+    # (a lit material's emissive is a glow beside its colour: the textures it multiplies mask it)
+    emissive = m.reduce(p.get('EmissiveColor'), 'emissive' if diffuse is None or diffuse.zero else 'glow')
     opacity = None
     if blend == 'BLEND_Masked': opacity = m.reduce(p.get('OpacityMask'), 'alpha')
     elif blend in ('BLEND_Translucent', 'BLEND_Additive'): opacity = m.reduce(p.get('Opacity'), 'alpha')   # (additive: the colour times it)
@@ -755,6 +765,7 @@ def program_features(m, r, o):
     if rule_e == 'emissive-texture': f.add('Emissive'); tags.add('emissive')
     elif rule_e == 'emissive-channel': f |= {'Emissive', 'EmissiveConstant', 'EmissiveChannel'}; tags.add('emissive')
     elif rule_e == 'emissive-tint': f.add('EmissiveConstant'); tags.add('emissive')
+    if rule_e in ('emissive-texture', 'emissive-channel') and r['emissive'].mask is not None: f.add('EmissiveMask')
     return f, look_class(blend, tags)
 
 def packages(paths):

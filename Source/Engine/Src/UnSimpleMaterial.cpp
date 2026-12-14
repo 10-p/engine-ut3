@@ -119,7 +119,7 @@ void NoteSimpleTextureContent( const UTexture2D* Texture, INT MipIndex, const vo
 -----------------------------------------------------------------------------*/
 
 /** What a term is the colour of, which weighs what counts as its colour. */
-enum ESimpleRole { SRO_Diffuse, SRO_Emissive, SRO_Alpha, SRO_Normal, SRO_Distortion, SRO_Count };
+enum ESimpleRole { SRO_Diffuse, SRO_Emissive, SRO_Alpha, SRO_Normal, SRO_Distortion, SRO_Glow, SRO_Count };	// SRO_Glow: a lit material's emissive
 
 /** A texture as a term samples it. */
 struct FTexRead
@@ -1005,6 +1005,7 @@ public:
 		{
 			return -1;
 		}
+		Role = Role == SRO_Glow ? SRO_Emissive : Role;
 		if( T.IsBlend() )
 		{
 			return Max( Score(Pool(T.BlendA),Role), Score(Pool(T.BlendB),Role) );
@@ -1063,7 +1064,7 @@ public:
 	 * Into x Other, Other being flat or a channel: tints multiply, a channel of another texture masks. A position's or
 	 * a direction's term is dropped with what scales it (a fade by distance is about one).
 	 */
-	FTerm Fold( FTerm Into, FTerm Other )
+	FTerm Fold( FTerm Into, FTerm Other, INT Role )
 	{
 		FTerm T = Into;
 		if( Other.bGeometry )
@@ -1096,6 +1097,12 @@ public:
 			if( !T.Mask.Sample && Other.Tex.Channel != SCH_Rgb )
 			{
 				T.Mask = Other.Tex;
+			}
+			else if( !T.Mask.Sample && Role == SRO_Glow )
+			{
+				// (a glow is where every factor is lit: a colour texture masks it by its luminance)
+				T.Mask = Other.Tex;
+				T.Mask.Channel = SCH_Luminance;
 			}
 			else
 			{
@@ -1130,11 +1137,21 @@ public:
 			const FTerm Both[2] = { A, B };
 			return Dominant( Both, 2, Role );
 		}
-		if( B.Tex.Sample && (!A.Tex.Sample || Score(B,Role) > Score(A,Role)) )
+		if( B.Tex.Sample && (!A.Tex.Sample || Stays(B,A,Role)) )
 		{
-			return Fold( B, A );
+			return Fold( B, A, Role );
 		}
-		return Fold( A, B );
+		return Fold( A, B, Role );
+	}
+
+	/** Whether B's texture, rather than A's, stays in A x B: in a glow, of two colours or two channels a still picture before a moving one (the moving one gates it in time); else the higher score. */
+	UBOOL Stays( const FTerm& B, const FTerm& A, INT Role ) const
+	{
+		if( Role == SRO_Glow && !A.Tex.bMoving != !B.Tex.bMoving && (A.Tex.Channel == SCH_Rgb) == (B.Tex.Channel == SCH_Rgb) )
+		{
+			return A.Tex.bMoving;
+		}
+		return Score(B,Role) > Score(A,Role);
 	}
 
 	/** A blend times a term: each branch times it. */
@@ -1695,7 +1712,8 @@ static void ReduceMaterial( FSimpleReducer& R, UMaterial* Material, FReduced& M 
 		R.CollectUses( R.Reduce(Material->Normal,SRO_Normal), TRUE );
 	}
 	const FTerm Diffuse = M.bUnlit ? NoTerm() : R.Reduce( Material->DiffuseColor, SRO_Diffuse );
-	FTerm Emissive = R.Reduce( Material->EmissiveColor, SRO_Emissive );
+	// (a lit material's emissive is a glow beside its colour: the textures it multiplies mask it)
+	FTerm Emissive = R.Reduce( Material->EmissiveColor, (Diffuse.bNone || Diffuse.bZero) ? SRO_Emissive : SRO_Glow );
 	FTerm Opacity = NoTerm();
 	if( M.BlendMode == BLEND_Masked )
 	{

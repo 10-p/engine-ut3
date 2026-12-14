@@ -115,6 +115,7 @@ enum ESimpleFeatures
 	SF_EmissiveChannel	= 0x80000,	// two bits: that channel
 	SF_AlphaPremultiply	= 0x200000,	// the colour times alpha (an additive material's)
 	SF_AlphaSecondUV	= 0x400000,	// with SF_AlphaFromMask: the mask texture on the second texture coordinates
+	SF_EmissiveMask		= 0x800000,	// emissive times a channel of a texture
 	SF_SecondOnUV1		= 0x1000000,	// with SF_Blend: the second term on the second texture coordinates
 	SF_FactorOnUV1		= 0x2000000,	// with SF_BlendByTexture: the factor on the second texture coordinates
 };
@@ -370,6 +371,10 @@ static void AppendSimpleMaterialLines(TArray<ANSICHAR>& Prefix,TArray<ANSICHAR>&
 		AppendText(Prefix,(Features & SF_AlphaSecondUV) ? "uniform mediump vec4 SimpleAlphaSelect;\n"
 			: "uniform sampler2D SimpleTextureAlpha;\nuniform mediump vec4 SimpleAlphaSelect;\nuniform highp vec2 SimpleAlphaTiling;\n");
 	}
+	if( Features & SF_EmissiveMask )
+	{
+		AppendText(Prefix,"\nuniform sampler2D SimpleTextureEmissiveMask;\nuniform mediump vec4 SimpleEmissiveMaskSelect;\nuniform mediump float SimpleEmissiveMaskBias;\nuniform highp vec2 SimpleEmissiveMaskTiling;\n");
+	}
 	static const ANSICHAR BaseRead[] = "lowp vec4 BaseColor = texture2DBias( TextureBase, BaseTextureCoord, DEFAULT_LOD_BIAS );";
 	TArray<ANSICHAR> Colour;
 	AppendText(Colour,BaseRead);
@@ -412,6 +417,10 @@ static void AppendSimpleMaterialLines(TArray<ANSICHAR>& Prefix,TArray<ANSICHAR>&
 	{
 		// (the mask texture is the colour's coordinates only: the alpha stays the base texture's)
 		ReplaceInText(Body,"ALPHAKILL( AlphaVal )","AlphaVal = BaseColor.a;\n\t\t\tALPHAKILL( AlphaVal )");
+	}
+	if( Features & SF_EmissiveMask )
+	{
+		ReplaceInText(Body,"PolyColor.rgb += Emissive;","Emissive *= dot(texture2D( SimpleTextureEmissiveMask, FinalBaseUV * SimpleEmissiveMaskTiling ), SimpleEmissiveMaskSelect) + SimpleEmissiveMaskBias;\n\t\t\tPolyColor.rgb += Emissive;");
 	}
 }
 
@@ -598,6 +607,10 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 			Program->SimpleFactorBias = GL.GetUniformLocation(Object,"SimpleFactorBias");
 			Program->SimpleAlphaSelect = GL.GetUniformLocation(Object,"SimpleAlphaSelect");
 			Program->SimpleAlphaBias = GL.GetUniformLocation(Object,"SimpleAlphaBias");
+			Program->SimpleTextureEmissiveMask = GL.GetUniformLocation(Object,"SimpleTextureEmissiveMask");
+			Program->SimpleEmissiveMaskSelect = GL.GetUniformLocation(Object,"SimpleEmissiveMaskSelect");
+			Program->SimpleEmissiveMaskBias = GL.GetUniformLocation(Object,"SimpleEmissiveMaskBias");
+			Program->SimpleEmissiveMaskTiling = GL.GetUniformLocation(Object,"SimpleEmissiveMaskTiling");
 			NumSimplePrograms++;
 			debugf(NAME_Init,TEXT("Simple shader tier: the mobile program for features %02x (%i programs)"),Features,NumSimplePrograms);
 		}
@@ -743,8 +756,16 @@ static void SimpleColourSelect(const FSimpleTextureRead& Read,FLOAT* Select,FLOA
 /** A scalar read's select and bias: dot(texel, Select) + Bias, one channel (red for the colour) or one minus it. */
 static void SimpleScalarSelect(const FSimpleTextureRead& Read,FLOAT* Select,FLOAT& Bias)
 {
+	const FLOAT Sign = Read.bOneMinus ? -1.0f : 1.0f;
 	Select[0] = Select[1] = Select[2] = Select[3] = 0.0f;
-	Select[Read.Channel < SCH_Rgb ? Read.Channel : 0] = Read.bOneMinus ? -1.0f : 1.0f;
+	if( Read.Channel == SCH_Luminance )
+	{
+		Select[0] = 0.3f * Sign; Select[1] = 0.59f * Sign; Select[2] = 0.11f * Sign;
+	}
+	else
+	{
+		Select[Read.Channel < SCH_Rgb ? Read.Channel : 0] = Sign;
+	}
 	Bias = Read.bOneMinus ? 1.0f : 0.0f;
 }
 
@@ -784,7 +805,7 @@ static void SimpleTintValue(const FSimpleMaterialReads& Reads,INT Slot,const FLO
 static UBOOL ResolveSimpleReads(FOpenGLPixelShader* PixelShader,INT NumRegisters,const FSimpleMaterialInfo& Material,UBOOL bVertexFactor,UBOOL bSecondUV,FSimpleMaterialReads& Reads,DWORD& Features,INT& BaseUnit,INT& MaskUnit,INT& WhiteUnit)
 {
 	appMemzero(&Reads,sizeof(Reads));
-	Reads.SecondUnit = Reads.FactorUnit = Reads.AlphaUnit = -1;
+	Reads.SecondUnit = Reads.FactorUnit = Reads.AlphaUnit = Reads.EmissiveMaskUnit = -1;
 	Features = 0;
 	BaseUnit = MaskUnit = WhiteUnit = -1;
 
@@ -1119,6 +1140,17 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 			{
 				Features |= SF_EmissiveConstant | (Material.EmissiveRead.Channel << SF_EmissiveChannelShift);
 			}
+			// (a channel of another texture that masks it)
+			const INT EmissiveMaskUnit = SimpleSamplerUnit(PixelShader,Material.EmissiveMask.Texture);
+			if( EmissiveMaskUnit >= 0 )
+			{
+				FSimpleMaterialReads& Reads = Binding.Reads;
+				Reads.EmissiveMaskUnit = EmissiveMaskUnit;
+				SimpleScalarSelect(Material.EmissiveMask,Reads.EmissiveMaskSelect,Reads.EmissiveMaskBias);
+				Reads.EmissiveMaskTiling[0] = Material.EmissiveMask.TilingU;
+				Reads.EmissiveMaskTiling[1] = Material.EmissiveMask.TilingV;
+				Features |= SF_EmissiveMask;
+			}
 		}
 	}
 	else if( Material.EmissiveSource == SES_Constant )
@@ -1248,6 +1280,10 @@ void FSimpleGLDynamicRHI::PrepareSimpleMaterial(FOpenGLSimpleProgram* Program,co
 		if( Program->SimpleFactorTiling >= 0 )	{ GL.Uniform2fv(Program->SimpleFactorTiling,1,Reads.FactorTiling); }
 		if( Program->SimpleTextureAlpha >= 0 )	{ GL.Uniform1i(Program->SimpleTextureAlpha,Reads.AlphaUnit); }
 		if( Program->SimpleAlphaTiling >= 0 )	{ GL.Uniform2fv(Program->SimpleAlphaTiling,1,Reads.AlphaTiling); }
+		if( Program->SimpleTextureEmissiveMask >= 0 )	{ GL.Uniform1i(Program->SimpleTextureEmissiveMask,Reads.EmissiveMaskUnit); }
+		if( Program->SimpleEmissiveMaskSelect >= 0 )	{ GL.Uniform4fv(Program->SimpleEmissiveMaskSelect,1,Reads.EmissiveMaskSelect); }
+		if( Program->SimpleEmissiveMaskBias >= 0 )		{ GL.Uniform1f(Program->SimpleEmissiveMaskBias,Reads.EmissiveMaskBias); }
+		if( Program->SimpleEmissiveMaskTiling >= 0 )	{ GL.Uniform2fv(Program->SimpleEmissiveMaskTiling,1,Reads.EmissiveMaskTiling); }
 	}
 
 	// The colour's tint: after the light (the mobile shaders' colour multiply), or in the blend.

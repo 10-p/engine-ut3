@@ -29,6 +29,7 @@ struct FOpenGLSimpleProgram
 	GLint	SimpleTextureSecond, SimpleTextureFactor, SimpleTextureAlpha;
 	GLint	SimpleBaseSelect, SimpleBaseMode, SimpleSecondSelect, SimpleSecondMode, SimpleSecondTiling, SimpleFactorTiling, SimpleAlphaTiling;
 	GLint	SimpleBaseTint, SimpleSecondTint, SimpleFactorSelect, SimpleFactorBias, SimpleAlphaSelect, SimpleAlphaBias;
+	GLint	SimpleTextureEmissiveMask, SimpleEmissiveMaskSelect, SimpleEmissiveMaskBias, SimpleEmissiveMaskTiling;
 	/** What the program's uniforms hold, so that a draw sets only what differs: the binding its per-binding ones are of, and the values of the others. */
 	DWORD	UniformsOfBinding;
 	FLOAT	HeldViewProjection[16], HeldPosFix[4], HeldLightMapScaleBias[4], HeldLightMapScale[4], HeldUpperSky[4], HeldLowerSky[4];
@@ -53,6 +54,9 @@ struct FSimpleMaterialReads
 	/** A factor or alpha is dot(texel, Select) + Bias, times its tint: a channel, or one minus it; a constant has Select 0 and Bias 1. */
 	FLOAT	FactorSelect[4], FactorBias, AlphaSelect[4], AlphaBias;
 	FLOAT	BaseTiling[2], SecondTiling[2], FactorTiling[2], AlphaTiling[2];
+	/** Emissive is times dot(texel, EmissiveMaskSelect) + EmissiveMaskBias of the texture on EmissiveMaskUnit (SF_EmissiveMask). */
+	SWORD	EmissiveMaskUnit;
+	FLOAT	EmissiveMaskSelect[4], EmissiveMaskBias, EmissiveMaskTiling[2];
 	/** The tints the colour, its two terms, the factor, alpha and emissive are multiplied by. */
 	const struct FSimpleTint* Tints[5];
 	FSimpleTintRegisters TintRegisters[5];
