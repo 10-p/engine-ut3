@@ -1,5 +1,11 @@
 /*=============================================================================
 	UnSimpleMaterial.cpp: a material's inputs for the simple shader tier, from its expressions.
+
+	Four layers, as SimpleMaterial.h says: a walk that follows the material as it compiled (the static switches of
+	its permutation, the channels its inputs take, which subtrees the compiler made uniform), a reducer with one
+	rule per expression class that turns an input into a small term, classifiers that veto what a texture may be
+	shown as, and an ordered table of named rules that says what the programs draw. tools/dev/simplerules.py is the
+	same on packages.
 =============================================================================*/
 
 #include "EnginePrivate.h"
@@ -8,127 +14,1975 @@
 
 void (*GRHISimpleMaterialHook)( const FSimpleMaterialInfo* Info, DWORD PassFlags, FPixelShaderRHIParamRef PixelShader ) = NULL;
 
-/** The expressions under one input of a material, depth first in the order of their inputs. */
-static void WalkExpressions( UMaterialExpression* Expression, TArray<UMaterialExpression*>& Out, INT Depth = 0 )
+INT GSimpleMaterialCounters[SMC_Count];
+
+/*-----------------------------------------------------------------------------
+	What a texture holds: one of its smallest levels, seen as it is made.
+-----------------------------------------------------------------------------*/
+
+struct FSimpleTextureContent
 {
-	if( !Expression || Depth > 64 || Out.ContainsItem(Expression) )
+	FLOAT	Mean[3];
+	/** Nearly every texel is a unit vector around (0.5, 0.5, 1): a normal map, whatever its settings say. */
+	UBOOL	bNormalLike;
+};
+
+static TMap<const UTexture2D*,FSimpleTextureContent> GSimpleTextureContents;
+
+/** A DXT block's four colours (0-1). */
+static void DecodeDxtColours( const BYTE* Block, FLOAT Colours[4][3], UBOOL bFourColours )
+{
+	const WORD C0 = Block[0] | (Block[1] << 8), C1 = Block[2] | (Block[3] << 8);
+	const WORD Ends[2] = { C0, C1 };
+	for( INT Index=0; Index<2; Index++ )
+	{
+		Colours[Index][0] = ((Ends[Index] >> 11) & 31) / 31.0f;
+		Colours[Index][1] = ((Ends[Index] >> 5) & 63) / 63.0f;
+		Colours[Index][2] = (Ends[Index] & 31) / 31.0f;
+	}
+	for( INT Channel=0; Channel<3; Channel++ )
+	{
+		if( C0 > C1 || bFourColours )
+		{
+			Colours[2][Channel] = (2.0f * Colours[0][Channel] + Colours[1][Channel]) / 3.0f;
+			Colours[3][Channel] = (Colours[0][Channel] + 2.0f * Colours[1][Channel]) / 3.0f;
+		}
+		else
+		{
+			Colours[2][Channel] = (Colours[0][Channel] + Colours[1][Channel]) / 2.0f;
+			Colours[3][Channel] = 0.0f;
+		}
+	}
+}
+
+void NoteSimpleTextureContent( const UTexture2D* Texture, INT MipIndex, const void* Data )
+{
+	if( !Texture || !Data || MipIndex < 0 || MipIndex >= Texture->Mips.Num() )
 	{
 		return;
 	}
-	Out.AddItem(Expression);
-	static const FName NAME_ExpressionInputStruct(TEXT("ExpressionInput"));
-	for( TFieldIterator<UStructProperty> It(Expression->GetClass()); It; ++It )
+	const INT SizeX = Texture->Mips(MipIndex).SizeX, SizeY = Texture->Mips(MipIndex).SizeY;
+	const BYTE* Bytes = (const BYTE*)Data;
+	DOUBLE Sum[3] = { 0, 0, 0 };
+	INT Count = 0, UnitCount = 0;
+	const UBOOL bDxt = Texture->Format == PF_DXT1 || Texture->Format == PF_DXT3 || Texture->Format == PF_DXT5;
+	if( bDxt )
 	{
-		if( It->Struct && It->Struct->GetFName() == NAME_ExpressionInputStruct )
+		const INT BlockBytes = Texture->Format == PF_DXT1 ? 8 : 16;
+		const INT BlocksX = Max(1,(SizeX + 3) / 4), BlocksY = Max(1,(SizeY + 3) / 4);
+		for( INT Block=0; Block<BlocksX * BlocksY; Block++ )
 		{
-			for( INT Index=0; Index<It->ArrayDim; Index++ )
+			const BYTE* At = Bytes + Block * BlockBytes + (BlockBytes - 8);
+			FLOAT Colours[4][3];
+			DecodeDxtColours( At, Colours, Texture->Format != PF_DXT1 );
+			const DWORD Indices = At[4] | (At[5] << 8) | (At[6] << 16) | (At[7] << 24);
+			for( INT Texel=0; Texel<16; Texel++ )
 			{
-				FExpressionInput* Input = (FExpressionInput*)((BYTE*)Expression + It->Offset + Index * It->ElementSize);
-				WalkExpressions( Input->Expression, Out, Depth + 1 );
+				const FLOAT* C = Colours[(Indices >> (Texel * 2)) & 3];
+				Sum[0] += C[0]; Sum[1] += C[1]; Sum[2] += C[2];
+				const FLOAT X = C[0] * 2 - 1, Y = C[1] * 2 - 1, Z = C[2] * 2 - 1;
+				UnitCount += Abs(appSqrt(X * X + Y * Y + Z * Z) - 1.0f) < 0.2f ? 1 : 0;
+				Count++;
 			}
 		}
 	}
-}
-
-enum ESimpleTextureKind { STK_Colour, STK_Normal, STK_Cube, STK_Other };
-
-static ESimpleTextureKind TextureKind( UTexture* Texture )
-{
-	if( !Texture )
+	else if( Texture->Format == PF_A8R8G8B8 || Texture->Format == PF_G8 )
 	{
-		return STK_Other;
-	}
-	if( Texture->IsA(UTextureCube::StaticClass()) )
-	{
-		return STK_Cube;
-	}
-	if( Texture->CompressionSettings == TC_Normalmap || Texture->CompressionSettings == TC_NormalmapAlpha )
-	{
-		return STK_Normal;
-	}
-	return STK_Colour;
-}
-
-/** The textures sampled under an input, in walk order. */
-static void TexturesOf( const TArray<UMaterialExpression*>& Chain, TArray<UTexture*>& Out )
-{
-	for( INT Index=0; Index<Chain.Num(); Index++ )
-	{
-		UMaterialExpressionTextureSample* Sample = Cast<UMaterialExpressionTextureSample>(Chain(Index));
-		if( Sample && Sample->Texture )
+		const INT TexelBytes = Texture->Format == PF_G8 ? 1 : 4;
+		for( INT Texel=0; Texel<SizeX * SizeY; Texel++ )
 		{
-			Out.AddUniqueItem(Sample->Texture);
+			const BYTE* T = Bytes + Texel * TexelBytes;
+			// (A8R8G8B8 is stored blue first)
+			const FLOAT C[3] = { T[TexelBytes == 4 ? 2 : 0] / 255.0f, T[TexelBytes == 4 ? 1 : 0] / 255.0f, T[0] / 255.0f };
+			Sum[0] += C[0]; Sum[1] += C[1]; Sum[2] += C[2];
+			const FLOAT X = C[0] * 2 - 1, Y = C[1] * 2 - 1, Z = C[2] * 2 - 1;
+			UnitCount += Abs(appSqrt(X * X + Y * Y + Z * Z) - 1.0f) < 0.2f ? 1 : 0;
+			Count++;
 		}
 	}
-}
-
-/** What a colour texture is by its group and its name: content names its textures _D, _S, _E, _M and groups specular maps apart. */
-enum ESimpleTextureRole { STR_Diffuse, STR_Specular, STR_Emissive };
-
-static INT RoleScore( UTexture* Texture, ESimpleTextureRole Role )
-{
-	const FString Name = Texture->GetName().ToUpper();
-	const UBOOL bSpecularGroup = Texture->LODGroup == TEXTUREGROUP_WorldSpecular || Texture->LODGroup == TEXTUREGROUP_CharacterSpecular
-		|| Texture->LODGroup == TEXTUREGROUP_WeaponSpecular || Texture->LODGroup == TEXTUREGROUP_VehicleSpecular;
-	const UBOOL bDiffuseName = Name.Right(2) == TEXT("_D") || Name.InStr(TEXT("_D_")) != INDEX_NONE || Name.InStr(TEXT("DIFF")) != INDEX_NONE;
-	const UBOOL bSpecularName = Name.Right(2) == TEXT("_S") || Name.InStr(TEXT("_S_")) != INDEX_NONE || Name.InStr(TEXT("SPEC")) != INDEX_NONE;
-	const UBOOL bEmissiveName = Name.Right(2) == TEXT("_E") || Name.InStr(TEXT("_E_")) != INDEX_NONE || Name.InStr(TEXT("EMIS")) != INDEX_NONE || Name.InStr(TEXT("GLOW")) != INDEX_NONE;
-	const UBOOL bHelperName = Name.InStr(TEXT("CUBE")) != INDEX_NONE || Name.InStr(TEXT("MASK")) != INDEX_NONE || Name.Right(2) == TEXT("_M")
-		|| Name.InStr(TEXT("NOISE")) != INDEX_NONE || Name.InStr(TEXT("DETAIL")) != INDEX_NONE || Name.InStr(TEXT("REFLECT")) != INDEX_NONE;
-	INT Score = 0;
-	switch( Role )
+	if( Count == 0 )
 	{
-	case STR_Diffuse:	Score = (bDiffuseName ? 100 : 0) - (bSpecularName || bSpecularGroup ? 100 : 0) - (bEmissiveName ? 60 : 0) - (bHelperName ? 80 : 0); break;
-	case STR_Specular:	Score = (bSpecularName || bSpecularGroup ? 100 : 0) - (bDiffuseName ? 60 : 0) - (bEmissiveName ? 60 : 0); break;
-	case STR_Emissive:	Score = (bEmissiveName ? 100 : 0) - (bSpecularName || bSpecularGroup ? 60 : 0) - (bHelperName ? 40 : 0); break;
+		return;
 	}
-	return Score;
+	FSimpleTextureContent Content;
+	for( INT Channel=0; Channel<3; Channel++ )
+	{
+		Content.Mean[Channel] = (FLOAT)(Sum[Channel] / Count);
+	}
+	Content.bNormalLike = UnitCount >= Count * 9 / 10 && Content.Mean[2] > 0.75f
+		&& Abs(Content.Mean[0] - 0.5f) < 0.15f && Abs(Content.Mean[1] - 0.5f) < 0.15f;
+	GSimpleTextureContents.Set( Texture, Content );
 }
 
-/** The colour texture of a list that fits a role best; of equals, the one the graph reaches first. */
-static UTexture* BestForRole( const TArray<UTexture*>& Textures, ESimpleTextureRole Role, UTexture* Except = NULL )
+/*-----------------------------------------------------------------------------
+	Terms: what an input reduces to.
+-----------------------------------------------------------------------------*/
+
+/** What a term is the colour of, which weighs what counts as its colour. */
+enum ESimpleRole { SRO_Diffuse, SRO_Emissive, SRO_Alpha, SRO_Normal, SRO_Distortion, SRO_Count };
+
+/** A texture as a term samples it. */
+struct FTexRead
 {
-	UTexture* Best = NULL;
-	INT BestScore = 0;
-	for( INT Index=0; Index<Textures.Num(); Index++ )
+	UMaterialExpressionTextureSample* Sample;	// NULL: none
+	UTexture*	Texture;						// the sample's texture (a parameter's default)
+	FName		Parameter;						// NAME_None: a texture of its own
+	BYTE		Channel;						// SCH_Rgb or one channel
+	UBOOL		bOneMinus;
+	FLOAT		TilingU, TilingV;
+	UBOOL		bMoving;
+};
+
+/** A uniform subtree the compiler made a register of, and the component the term takes of it. */
+struct FLive
+{
+	UMaterialExpression* Expression;
+	BYTE		Channel;
+};
+
+enum { MAX_LIVE = 4 };
+enum ESimpleFactorKind { SFK_Uniform, SFK_Texture, SFK_Vertex, SFK_Computed };
+
+/**
+ * texture x constant x live uniforms [x vertex colour] [x a channel of another texture], a blend of two terms by a
+ * factor (children in the reducer's pool), or a flat colour; flags for what the programs cannot draw.
+ */
+struct FTerm
+{
+	UBOOL		bNone;
+	FTexRead	Tex, Mask, Cube;
+	FLOAT		Const[4];
+	FLive		Live[MAX_LIVE];
+	INT			NumLive;
+	INT			VertexColor;					// -1: none; SCH_Rgb or one channel
+	UBOOL		bZero, bScene, bDepthFade, bFresnel, bGeometry, bUnknown;
+	/** Times something that changes with the view's direction (a camera or reflection vector, a rim): fainter than it reads. */
+	UBOOL		bViewDependent;
+	INT			BlendA, BlendB, BlendFactor;	// INDEX_NONE: not a blend
+	BYTE		FactorKind;
+	FString		Dropped;
+
+	FTerm()
 	{
-		UTexture* Texture = Textures(Index);
-		if( Texture == Except || TextureKind(Texture) != STK_Colour )
+		bNone = FALSE;
+		appMemzero( &Tex, sizeof(Tex) ); appMemzero( &Mask, sizeof(Mask) ); appMemzero( &Cube, sizeof(Cube) );
+		Const[0] = Const[1] = Const[2] = Const[3] = 1.0f;
+		NumLive = 0;
+		VertexColor = -1;
+		bZero = bScene = bDepthFade = bFresnel = bGeometry = bUnknown = bViewDependent = FALSE;
+		BlendA = BlendB = BlendFactor = INDEX_NONE;
+		FactorKind = SFK_Computed;
+	}
+	UBOOL IsBlend() const { return BlendA != INDEX_NONE; }
+	UBOOL HasTex() const { return Tex.Sample != NULL; }
+	/** No texture, blend, vertex colour, scene or geometry: constants and live values only. */
+	UBOOL IsFlat() const { return !Tex.Sample && !IsBlend() && !bScene && !bGeometry && VertexColor < 0; }
+	/** A colour without a texture the programs can draw: constants, live values, the vertex colour. */
+	UBOOL IsPlain() const { return !Tex.Sample && !IsBlend() && !Cube.Sample && !bUnknown && !bFresnel && !bGeometry; }
+	void Drop( const FString& What ) { Dropped += Dropped.Len() ? FString(TEXT(", ")) + What : What; }
+};
+
+static FTerm NoTerm() { FTerm T; T.bNone = TRUE; return T; }
+static FTerm ZeroTerm() { FTerm T; T.bZero = TRUE; T.Const[0] = T.Const[1] = T.Const[2] = T.Const[3] = 0.0f; return T; }
+static FTerm UnknownTerm() { FTerm T; T.bUnknown = TRUE; T.Const[0] = T.Const[1] = T.Const[2] = T.Const[3] = 0.5f; return T; }
+
+/** A key a texture is used under: a parameter's name, or the texture of a sample of its own. */
+struct FTextureUse
+{
+	FName		Parameter;
+	UTexture*	Texture;
+	DWORD		Uses;
+};
+enum { STU_Rgb = 1, STU_Channel = 2, STU_Normal = 4 };
+
+class FSimpleReducer
+{
+public:
+	/** NULL when the description is made of a material alone (a terrain layer's base texture). */
+	const FMaterial*		Resource;
+	UMaterial*				Material;
+	TArray<FTerm>			Pool;
+	TArray<FTextureUse>		TextureUses;
+	TMap<UMaterialExpression*,BYTE> UniformKinds;
+	FString					Unreduced;
+	INT						NumVetoedNormal, NumVetoedMask;
+
+	FSimpleReducer( const FMaterial* InResource, UMaterial* InMaterial ) :
+		Resource( InResource ), Material( InMaterial ), NumVetoedNormal( 0 ), NumVetoedMask( 0 )
+	{
+	}
+
+	INT Keep( const FTerm& Term )
+	{
+		const FTerm Copy = Term;
+		return Pool.AddItem( Copy );
+	}
+
+	/*-------------------------------------------------------------------------
+		The walk: the material as compiled.
+	-------------------------------------------------------------------------*/
+
+	/** A static switch's value in this permutation, by its name, else its default. */
+	UBOOL SwitchValue( UMaterialExpressionStaticSwitchParameter* Switch ) const
+	{
+		const FMaterialShaderMap* ShaderMap = Resource ? Resource->GetShaderMap() : NULL;
+		if( ShaderMap )
 		{
-			continue;
+			const TArray<FStaticSwitchParameter>& Switches = ShaderMap->GetMaterialId().StaticSwitchParameters;
+			for( INT Index=0; Index<Switches.Num(); Index++ )
+			{
+				if( Switches(Index).ParameterName == Switch->ParameterName )
+				{
+					return Switches(Index).Value;
+				}
+			}
 		}
-		const INT Score = RoleScore(Texture,Role);
-		if( !Best || Score > BestScore )
+		return Switch->DefaultValue;
+	}
+
+	/** A static component mask's channels in this permutation: R, G, B, A. */
+	void MaskValue( UMaterialExpressionStaticComponentMaskParameter* Mask, UBOOL Out[4] ) const
+	{
+		Out[0] = Mask->DefaultR; Out[1] = Mask->DefaultG; Out[2] = Mask->DefaultB; Out[3] = Mask->DefaultA;
+		const FMaterialShaderMap* ShaderMap = Resource ? Resource->GetShaderMap() : NULL;
+		if( ShaderMap )
 		{
-			Best = Texture;
-			BestScore = Score;
+			const TArray<FStaticComponentMaskParameter>& Masks = ShaderMap->GetMaterialId().StaticComponentMaskParameters;
+			for( INT Index=0; Index<Masks.Num(); Index++ )
+			{
+				if( Masks(Index).ParameterName == Mask->ParameterName )
+				{
+					Out[0] = Masks(Index).R; Out[1] = Masks(Index).G; Out[2] = Masks(Index).B; Out[3] = Masks(Index).A;
+				}
+			}
 		}
 	}
-	return Best;
-}
 
-static UTexture* FirstOfKind( const TArray<UTexture*>& Textures, ESimpleTextureKind Kind, UTexture* Except = NULL )
-{
-	for( INT Index=0; Index<Textures.Num(); Index++ )
+	/** The channel an input's mask takes: -1 none (or several), else 0-3. */
+	static INT InputChannel( const FExpressionInput& Input )
 	{
-		if( Textures(Index) != Except && TextureKind(Textures(Index)) == Kind )
+		if( !Input.Mask )
 		{
-			return Textures(Index);
+			return -1;
+		}
+		const INT Count = (Input.MaskR ? 1 : 0) + (Input.MaskG ? 1 : 0) + (Input.MaskB ? 1 : 0) + (Input.MaskA ? 1 : 0);
+		if( Count != 1 )
+		{
+			return -1;
+		}
+		return Input.MaskR ? 0 : Input.MaskG ? 1 : Input.MaskB ? 2 : 3;
+	}
+
+	static INT MaskChannel( UBOOL R, UBOOL G, UBOOL B, UBOOL A )
+	{
+		const INT Count = (R ? 1 : 0) + (G ? 1 : 0) + (B ? 1 : 0) + (A ? 1 : 0);
+		return Count != 1 ? -1 : R ? 0 : G ? 1 : B ? 2 : 3;
+	}
+
+	/** The expression a static switch compiles to in this permutation. */
+	FExpressionInput* SwitchInput( UMaterialExpressionStaticSwitchParameter* Switch ) const
+	{
+		return SwitchValue(Switch) ? &Switch->A : &Switch->B;
+	}
+
+	/*-------------------------------------------------------------------------
+		Uniform subtrees: what the compiler folds into UniformScalar_<n> and UniformVector_<n>.
+	-------------------------------------------------------------------------*/
+
+	enum { UK_None = 0, UK_Constant = 1, UK_Live = 2 };
+
+	BYTE UniformKind( UMaterialExpression* Expression, INT Depth = 0 )
+	{
+		if( !Expression || Depth > 40 )
+		{
+			return UK_None;
+		}
+		const BYTE* Cached = UniformKinds.Find(Expression);
+		if( Cached )
+		{
+			return *Cached;
+		}
+		BYTE Kind = UK_None;
+		if( Expression->IsA(UMaterialExpressionScalarParameter::StaticClass()) || Expression->IsA(UMaterialExpressionVectorParameter::StaticClass())
+		||	Expression->IsA(UMaterialExpressionTime::StaticClass()) )
+		{
+			Kind = UK_Live;
+		}
+		else if( Expression->IsA(UMaterialExpressionConstant::StaticClass()) || Expression->IsA(UMaterialExpressionConstant2Vector::StaticClass())
+		||	Expression->IsA(UMaterialExpressionConstant3Vector::StaticClass()) || Expression->IsA(UMaterialExpressionConstant4Vector::StaticClass()) )
+		{
+			Kind = UK_Constant;
+		}
+		else if( Expression->IsA(UMaterialExpressionStaticSwitchParameter::StaticClass()) )
+		{
+			const FExpressionInput* Input = SwitchInput((UMaterialExpressionStaticSwitchParameter*)Expression);
+			Kind = Input->Mask ? UK_None : UniformKind( Input->Expression, Depth + 1 );
+		}
+		else if( Folds(Expression) )
+		{
+			UBOOL bAny = FALSE, bAll = TRUE, bLive = FALSE;
+			TArray<FExpressionInput*> Inputs;
+			InputsOf( Expression, Inputs );
+			for( INT Index=0; Index<Inputs.Num(); Index++ )
+			{
+				if( !Inputs(Index)->Expression )
+				{
+					continue;
+				}
+				bAny = TRUE;
+				const BYTE InputKind = Inputs(Index)->Mask ? UK_None : UniformKind( Inputs(Index)->Expression, Depth + 1 );
+				bAll = bAll && InputKind != UK_None;
+				bLive = bLive || InputKind == UK_Live;
+			}
+			Kind = (bAny && bAll) ? (bLive ? UK_Live : UK_Constant) : UK_None;
+		}
+		UniformKinds.Set( Expression, Kind );
+		return Kind;
+	}
+
+	/** Classes whose compiled result is one uniform expression when every input is one (MaterialShared.cpp's translator). */
+	static UBOOL Folds( UMaterialExpression* E )
+	{
+		return E->IsA(UMaterialExpressionAdd::StaticClass()) || E->IsA(UMaterialExpressionSubtract::StaticClass())
+			|| E->IsA(UMaterialExpressionMultiply::StaticClass()) || E->IsA(UMaterialExpressionDivide::StaticClass())
+			|| E->IsA(UMaterialExpressionDotProduct::StaticClass()) || E->IsA(UMaterialExpressionClamp::StaticClass())
+			|| E->IsA(UMaterialExpressionConstantClamp::StaticClass()) || E->IsA(UMaterialExpressionFloor::StaticClass())
+			|| E->IsA(UMaterialExpressionCeil::StaticClass()) || E->IsA(UMaterialExpressionFrac::StaticClass())
+			|| E->IsA(UMaterialExpressionAbs::StaticClass()) || E->IsA(UMaterialExpressionSine::StaticClass())
+			|| E->IsA(UMaterialExpressionCosine::StaticClass()) || E->IsA(UMaterialExpressionSquareRoot::StaticClass())
+			|| E->IsA(UMaterialExpressionAppendVector::StaticClass()) || E->IsA(UMaterialExpressionOneMinus::StaticClass());
+	}
+
+	/** Every expression input of an expression, in declaration order. */
+	static void InputsOf( UMaterialExpression* Expression, TArray<FExpressionInput*>& Out )
+	{
+		static const FName NAME_ExpressionInputStruct(TEXT("ExpressionInput"));
+		for( TFieldIterator<UStructProperty> It(Expression->GetClass()); It; ++It )
+		{
+			if( It->Struct && It->Struct->GetFName() == NAME_ExpressionInputStruct )
+			{
+				for( INT Index=0; Index<It->ArrayDim; Index++ )
+				{
+					Out.AddItem( (FExpressionInput*)((BYTE*)Expression + It->Offset + Index * It->ElementSize) );
+				}
+			}
 		}
 	}
-	return NULL;
-}
 
-template<class T> static UBOOL HasExpression( const TArray<UMaterialExpression*>& Chain )
-{
-	for( INT Index=0; Index<Chain.Num(); Index++ )
+	/** A stand-in value per parameter, the same for the engine's evaluation and for ours: it tells registers apart. */
+	static FLinearColor Fingerprint( const FName& Name )
 	{
-		if( Chain(Index)->IsA(T::StaticClass()) )
+		DWORD Hash = (DWORD)Name.GetIndex() * 2654435761u + (DWORD)Name.GetNumber() * 40503u + 17u;
+		FLOAT Value[4];
+		for( INT Component=0; Component<4; Component++ )
+		{
+			Hash = Hash * 1664525u + 1013904223u;
+			Value[Component] = 0.25f + ((Hash >> 12) & 1023) / 1023.0f * 1.5f;
+		}
+		return FLinearColor( Value[0], Value[1], Value[2], Value[3] );
+	}
+	enum { FINGERPRINT_TIME_TENTHS = 13 };
+
+	/** How many components a uniform subtree has (the compiler's type). */
+	INT Width( UMaterialExpression* E, INT Depth = 0 )
+	{
+		if( !E || Depth > 40 )											{ return 1; }
+		if( E->IsA(UMaterialExpressionConstant2Vector::StaticClass()) )	{ return 2; }
+		if( E->IsA(UMaterialExpressionConstant3Vector::StaticClass()) )	{ return 3; }
+		if( E->IsA(UMaterialExpressionConstant4Vector::StaticClass()) || E->IsA(UMaterialExpressionVectorParameter::StaticClass() ) ) { return 4; }
+		if( E->IsA(UMaterialExpressionStaticSwitchParameter::StaticClass()) ) { return Width( SwitchInput((UMaterialExpressionStaticSwitchParameter*)E)->Expression, Depth + 1 ); }
+		if( E->IsA(UMaterialExpressionDotProduct::StaticClass()) || E->IsA(UMaterialExpressionSine::StaticClass())
+		||	E->IsA(UMaterialExpressionCosine::StaticClass()) || E->IsA(UMaterialExpressionSquareRoot::StaticClass()) ) { return 1; }
+		if( E->IsA(UMaterialExpressionAppendVector::StaticClass()) )
+		{
+			UMaterialExpressionAppendVector* Append = (UMaterialExpressionAppendVector*)E;
+			return Min( 4, Width(Append->A.Expression,Depth + 1) + Width(Append->B.Expression,Depth + 1) );
+		}
+		if( Folds(E) )
+		{
+			TArray<FExpressionInput*> Inputs;
+			InputsOf( E, Inputs );
+			INT Result = 1;
+			for( INT Index=0; Index<Inputs.Num(); Index++ )
+			{
+				if( Inputs(Index)->Expression )
+				{
+					Result = Max( Result, Width(Inputs(Index)->Expression,Depth + 1) );
+				}
+			}
+			return Result;
+		}
+		return 1;
+	}
+
+	/**
+	 * A uniform subtree's value: bEngine, as the engine evaluates it (a scalar in the first component, parameters
+	 * as fingerprints); else as the compiled code does with the parameters' defaults (a scalar in all four).
+	 */
+	void Evaluate( UMaterialExpression* E, UBOOL bEngine, FLOAT Out[4], INT Depth = 0 )
+	{
+		Out[0] = Out[1] = Out[2] = 0.0f; Out[3] = bEngine ? 1.0f : 0.0f;
+		if( !E || Depth > 40 )
+		{
+			return;
+		}
+		#define SPLAT(X) { const FLOAT V = (X); Out[0] = V; Out[1] = Out[2] = bEngine ? 0.0f : V; Out[3] = bEngine ? 1.0f : V; }
+		if( E->IsA(UMaterialExpressionConstant::StaticClass()) )
+		{
+			const FLOAT V = ((UMaterialExpressionConstant*)E)->R;
+			Out[0] = V; Out[1] = Out[2] = Out[3] = bEngine ? 0.0f : V;
+		}
+		else if( E->IsA(UMaterialExpressionConstant2Vector::StaticClass()) )	{ Out[0] = ((UMaterialExpressionConstant2Vector*)E)->R; Out[1] = ((UMaterialExpressionConstant2Vector*)E)->G; Out[3] = 0.0f; }
+		else if( E->IsA(UMaterialExpressionConstant3Vector::StaticClass()) )	{ UMaterialExpressionConstant3Vector* C = (UMaterialExpressionConstant3Vector*)E; Out[0] = C->R; Out[1] = C->G; Out[2] = C->B; Out[3] = 0.0f; }
+		else if( E->IsA(UMaterialExpressionConstant4Vector::StaticClass()) )	{ UMaterialExpressionConstant4Vector* C = (UMaterialExpressionConstant4Vector*)E; Out[0] = C->R; Out[1] = C->G; Out[2] = C->B; Out[3] = C->A; }
+		else if( E->IsA(UMaterialExpressionScalarParameter::StaticClass()) )
+		{
+			UMaterialExpressionScalarParameter* P = (UMaterialExpressionScalarParameter*)E;
+			const FLOAT V = bEngine ? Fingerprint(P->ParameterName).R : P->DefaultValue;
+			Out[0] = V; Out[1] = Out[2] = Out[3] = bEngine ? 0.0f : V;
+		}
+		else if( E->IsA(UMaterialExpressionVectorParameter::StaticClass()) )
+		{
+			UMaterialExpressionVectorParameter* P = (UMaterialExpressionVectorParameter*)E;
+			const FLinearColor V = bEngine ? Fingerprint(P->ParameterName) : P->DefaultValue;
+			Out[0] = V.R; Out[1] = V.G; Out[2] = V.B; Out[3] = V.A;
+		}
+		else if( E->IsA(UMaterialExpressionTime::StaticClass()) )
+		{
+			// (the defaults take the time as 0)
+			SPLAT( bEngine ? FINGERPRINT_TIME_TENTHS / 10.0f : 0.0f );
+		}
+		else if( E->IsA(UMaterialExpressionStaticSwitchParameter::StaticClass()) )
+		{
+			Evaluate( SwitchInput((UMaterialExpressionStaticSwitchParameter*)E)->Expression, bEngine, Out, Depth + 1 );
+		}
+		else if( E->IsA(UMaterialExpressionOneMinus::StaticClass()) )
+		{
+			FLOAT X[4];
+			Evaluate( ((UMaterialExpressionOneMinus*)E)->Input.Expression, bEngine, X, Depth + 1 );
+			// (the compiler makes it 1 - X, and the engine's 1 is (1,0,0,0))
+			Out[0] = 1.0f - X[0];
+			for( INT C=1; C<4; C++ ) { Out[C] = (bEngine ? 0.0f : 1.0f) - X[C]; }
+		}
+		else if( E->IsA(UMaterialExpressionAdd::StaticClass()) || E->IsA(UMaterialExpressionSubtract::StaticClass())
+		||	E->IsA(UMaterialExpressionMultiply::StaticClass()) || E->IsA(UMaterialExpressionDivide::StaticClass())
+		||	E->IsA(UMaterialExpressionDotProduct::StaticClass()) )
+		{
+			TArray<FExpressionInput*> Inputs;
+			InputsOf( E, Inputs );
+			FLOAT A[4], B[4];
+			Evaluate( Inputs.Num() > 0 ? Inputs(0)->Expression : NULL, bEngine, A, Depth + 1 );
+			Evaluate( Inputs.Num() > 1 ? Inputs(1)->Expression : NULL, bEngine, B, Depth + 1 );
+			if( E->IsA(UMaterialExpressionDotProduct::StaticClass()) )
+			{
+				const FLOAT D = bEngine ? A[0] * B[0] + A[1] * B[1] + A[2] * B[2] + A[3] * B[3] : A[0] * B[0] + A[1] * B[1] + A[2] * B[2];
+				Out[0] = Out[1] = Out[2] = Out[3] = D;
+			}
+			for( INT C=0; C<4 && !E->IsA(UMaterialExpressionDotProduct::StaticClass()); C++ )
+			{
+				if( E->IsA(UMaterialExpressionAdd::StaticClass()) )				{ Out[C] = A[C] + B[C]; }
+				else if( E->IsA(UMaterialExpressionSubtract::StaticClass()) )	{ Out[C] = A[C] - B[C]; }
+				else if( E->IsA(UMaterialExpressionMultiply::StaticClass()) )	{ Out[C] = A[C] * B[C]; }
+				else															{ Out[C] = A[C] / (Abs(B[C]) < DELTA ? (B[C] < 0.0f ? -DELTA : DELTA) : B[C]); }
+			}
+		}
+		else if( E->IsA(UMaterialExpressionClamp::StaticClass()) || E->IsA(UMaterialExpressionConstantClamp::StaticClass()) )
+		{
+			FLOAT X[4], Lo[4], Hi[4];
+			if( E->IsA(UMaterialExpressionClamp::StaticClass()) )
+			{
+				UMaterialExpressionClamp* C = (UMaterialExpressionClamp*)E;
+				Evaluate( C->Input.Expression, bEngine, X, Depth + 1 );
+				Evaluate( C->Min.Expression, bEngine, Lo, Depth + 1 );
+				Evaluate( C->Max.Expression, bEngine, Hi, Depth + 1 );
+			}
+			else
+			{
+				UMaterialExpressionConstantClamp* C = (UMaterialExpressionConstantClamp*)E;
+				Evaluate( C->Input.Expression, bEngine, X, Depth + 1 );
+				Lo[0] = C->Min; Hi[0] = C->Max;
+				for( INT Component=1; Component<4; Component++ ) { Lo[Component] = bEngine ? 0.0f : C->Min; Hi[Component] = bEngine ? 0.0f : C->Max; }
+			}
+			for( INT C=0; C<4; C++ ) { Out[C] = Clamp( X[C], Lo[C], Hi[C] ); }
+		}
+		else if( E->IsA(UMaterialExpressionFloor::StaticClass()) || E->IsA(UMaterialExpressionCeil::StaticClass())
+		||	E->IsA(UMaterialExpressionFrac::StaticClass()) || E->IsA(UMaterialExpressionAbs::StaticClass()) )
+		{
+			TArray<FExpressionInput*> Inputs;
+			InputsOf( E, Inputs );
+			FLOAT X[4];
+			Evaluate( Inputs.Num() ? Inputs(0)->Expression : NULL, bEngine, X, Depth + 1 );
+			for( INT C=0; C<4; C++ )
+			{
+				Out[C] = E->IsA(UMaterialExpressionFloor::StaticClass()) ? appFloor(X[C]) : E->IsA(UMaterialExpressionCeil::StaticClass()) ? appCeil(X[C])
+					: E->IsA(UMaterialExpressionFrac::StaticClass()) ? X[C] - appFloor(X[C]) : Abs(X[C]);
+			}
+		}
+		else if( E->IsA(UMaterialExpressionSine::StaticClass()) || E->IsA(UMaterialExpressionCosine::StaticClass()) || E->IsA(UMaterialExpressionSquareRoot::StaticClass()) )
+		{
+			TArray<FExpressionInput*> Inputs;
+			InputsOf( E, Inputs );
+			FLOAT X[4];
+			Evaluate( Inputs.Num() ? Inputs(0)->Expression : NULL, bEngine, X, Depth + 1 );
+			FLOAT V = X[0];
+			if( E->IsA(UMaterialExpressionSine::StaticClass()) )
+			{
+				const FLOAT Period = ((UMaterialExpressionSine*)E)->Period;
+				V = appSin( Period > 0.0f ? V * 2.0f * (FLOAT)PI / Period : V );
+			}
+			else if( E->IsA(UMaterialExpressionCosine::StaticClass()) )
+			{
+				const FLOAT Period = ((UMaterialExpressionCosine*)E)->Period;
+				V = appCos( Period > 0.0f ? V * 2.0f * (FLOAT)PI / Period : V );
+			}
+			else
+			{
+				V = appSqrt( Max(V,0.0f) );
+			}
+			SPLAT( V );
+		}
+		else if( E->IsA(UMaterialExpressionAppendVector::StaticClass()) )
+		{
+			UMaterialExpressionAppendVector* Append = (UMaterialExpressionAppendVector*)E;
+			FLOAT A[4], B[4];
+			Evaluate( Append->A.Expression, bEngine, A, Depth + 1 );
+			Evaluate( Append->B.Expression, bEngine, B, Depth + 1 );
+			const INT NumA = Width( Append->A.Expression );
+			for( INT C=0; C<4; C++ )
+			{
+				Out[C] = C < NumA ? A[C] : (C - NumA < 4 ? B[C - NumA] : 0.0f);
+			}
+		}
+		#undef SPLAT
+	}
+
+	/** The register a live subtree is in: the pixel shader's UniformVector_<n> (bVector) or UniformScalar_<n>, by its fingerprint. */
+	INT FindRegister( UMaterialExpression* E, UBOOL& bOutVector )
+	{
+		if( !Resource )
+		{
+			return INDEX_NONE;
+		}
+		FLOAT Ours[4];
+		Evaluate( E, TRUE, Ours );
+		const INT NumComponents = Clamp( Width(E), 1, 3 );
+		class FFingerprintProxy : public FMaterialRenderProxy
+		{
+		public:
+			const FMaterial* Material;
+			virtual const FMaterial* GetMaterial() const { return Material; }
+			virtual UBOOL GetVectorValue( const FName& Name, FLinearColor* OutValue, const FMaterialRenderContext& Context ) const { *OutValue = Fingerprint(Name); return TRUE; }
+			virtual UBOOL GetScalarValue( const FName& Name, FLOAT* OutValue, const FMaterialRenderContext& Context ) const { *OutValue = Fingerprint(Name).R; return TRUE; }
+			virtual UBOOL GetTextureValue( const FName& Name, const FTexture** OutValue ) const { return FALSE; }
+		} Proxy;
+		Proxy.Material = Resource;
+		const FMaterialRenderContext Context( &Proxy, FINGERPRINT_TIME_TENTHS / 10.0f, FINGERPRINT_TIME_TENTHS / 10.0f, NULL );
+		for( INT Pass=0; Pass<2; Pass++ )
+		{
+			// (a scalar is looked for among the scalars first, a vector among the vectors)
+			const UBOOL bVector = (Pass == 0) == (NumComponents > 1);
+			const TArray<TRefCountPtr<FMaterialUniformExpression> >& Expressions = bVector ? Resource->GetUniformVectorExpressions() : Resource->GetUniformScalarExpressions();
+			const INT Compared = bVector ? NumComponents : 1;
+			for( INT Index=0; Index<Expressions.Num(); Index++ )
+			{
+				FLinearColor Value( 0.0f, 0.0f, 0.0f, 0.0f );
+				Expressions(Index)->GetNumberValue( Context, Value );
+				const FLOAT Theirs[4] = { Value.R, Value.G, Value.B, Value.A };
+				UBOOL bSame = TRUE;
+				for( INT C=0; C<Compared && bSame; C++ )
+				{
+					bSame = Abs(Theirs[C] - Ours[C]) <= 1e-4f * Max(1.0f,Abs(Ours[C]));
+				}
+				if( bSame )
+				{
+					bOutVector = bVector;
+					return Index;
+				}
+			}
+		}
+		return INDEX_NONE;
+	}
+
+	/*-------------------------------------------------------------------------
+		The reducer: one rule per expression class.
+	-------------------------------------------------------------------------*/
+
+	FTerm Reduce( const FExpressionInput& Input, INT Role, INT Depth = 0 )
+	{
+		return ReduceMasked( Input.Expression, InputChannel(Input), Role, Depth );
+	}
+
+	FTerm ReduceMasked( UMaterialExpression* Expression, INT Channel, INT Role, INT Depth )
+	{
+		if( !Expression )
+		{
+			return NoTerm();
+		}
+		return Select( ReduceExpression(Expression,Role,Depth), Channel );
+	}
+
+	FTerm ReduceExpression( UMaterialExpression* E, INT Role, INT Depth )
+	{
+		if( Depth > 48 )
+		{
+			return UnknownTerm();
+		}
+		const BYTE Kind = UniformKind(E);
+		if( Kind != UK_None )
+		{
+			FTerm T;
+			Evaluate( E, FALSE, T.Const );
+			if( Kind == UK_Live )
+			{
+				T.Live[0].Expression = E;
+				T.Live[0].Channel = SCH_Rgb;
+				T.NumLive = 1;
+				T.Const[0] = T.Const[1] = T.Const[2] = T.Const[3] = 1.0f;
+			}
+			else if( Abs(T.Const[0]) < 1e-6f && Abs(T.Const[1]) < 1e-6f && Abs(T.Const[2]) < 1e-6f )
+			{
+				T.bZero = TRUE;
+			}
+			return T;
+		}
+		#define REDUCE(Input) Reduce( Input, Role, Depth + 1 )
+		#define IS(Class) E->IsA(UMaterialExpression##Class::StaticClass())
+		if( IS(TextureSample) )
+		{
+			return Sample( (UMaterialExpressionTextureSample*)E, Depth );
+		}
+		if( IS(StaticSwitchParameter) )
+		{
+			const FTerm T = REDUCE( *SwitchInput((UMaterialExpressionStaticSwitchParameter*)E) );
+			return T.bNone ? ZeroTerm() : T;
+		}
+		if( IS(StaticComponentMaskParameter) )
+		{
+			UMaterialExpressionStaticComponentMaskParameter* M = (UMaterialExpressionStaticComponentMaskParameter*)E;
+			UBOOL Channels[4];
+			MaskValue( M, Channels );
+			const FTerm T = REDUCE( M->Input );
+			return Select( T.bNone ? ZeroTerm() : T, MaskChannel(Channels[0],Channels[1],Channels[2],Channels[3]) );
+		}
+		if( IS(ComponentMask) )
+		{
+			UMaterialExpressionComponentMask* M = (UMaterialExpressionComponentMask*)E;
+			const FTerm T = REDUCE( M->Input );
+			return Select( T.bNone ? ZeroTerm() : T, MaskChannel(M->R,M->G,M->B,M->A) );
+		}
+		if( IS(Multiply) )			{ return Multiply( REDUCE(((UMaterialExpressionMultiply*)E)->A), REDUCE(((UMaterialExpressionMultiply*)E)->B), Role ); }
+		if( IS(Add) )				{ return Add( REDUCE(((UMaterialExpressionAdd*)E)->A), REDUCE(((UMaterialExpressionAdd*)E)->B), FALSE ); }
+		if( IS(Subtract) )
+		{
+			const FTerm A = REDUCE( ((UMaterialExpressionSubtract*)E)->A );
+			const FTerm B = REDUCE( ((UMaterialExpressionSubtract*)E)->B );
+			if( !A.bNone && A.IsFlat() && !A.NumLive && Abs(A.Const[0] - 1.0f) < 1e-6f && Abs(A.Const[1] - 1.0f) < 1e-6f && Abs(A.Const[2] - 1.0f) < 1e-6f )
+			{
+				return OneMinus( B );
+			}
+			return Add( A, B, TRUE );
+		}
+		if( IS(Divide) )
+		{
+			FTerm A = REDUCE( ((UMaterialExpressionDivide*)E)->A );
+			const FTerm B = REDUCE( ((UMaterialExpressionDivide*)E)->B );
+			if( A.bNone )
+			{
+				return ZeroTerm();
+			}
+			if( !B.bNone && B.IsFlat() && !B.NumLive )
+			{
+				for( INT C=0; C<4; C++ ) { A.Const[C] /= Abs(B.Const[C]) > 1e-6f ? B.Const[C] : 1.0f; }
+			}
+			return A;
+		}
+		if( IS(LinearInterpolate) )
+		{
+			return Lerp( (UMaterialExpressionLinearInterpolate*)E, Role, Depth );
+		}
+		if( IS(OneMinus) )			{ return OneMinus( REDUCE(((UMaterialExpressionOneMinus*)E)->Input) ); }
+		if( IS(Desaturation) )
+		{
+			// (fully desaturated, by default or by a constant: the luminance; else the colour)
+			UMaterialExpressionDesaturation* D = (UMaterialExpressionDesaturation*)E;
+			FTerm T = REDUCE( D->Input );
+			const FTerm Percent = REDUCE( D->Percent );
+			if( T.bNone )
+			{
+				return ZeroTerm();
+			}
+			if( Percent.bNone || (Percent.IsFlat() && !Percent.NumLive && Percent.Const[0] >= 0.5f) )
+			{
+				if( T.Tex.Sample && T.Tex.Channel == SCH_Rgb )
+				{
+					T.Tex.Channel = SCH_Luminance;
+				}
+				const FLOAT Luminance = T.Const[0] * 0.3f + T.Const[1] * 0.59f + T.Const[2] * 0.11f;
+				T.Const[0] = T.Const[1] = T.Const[2] = Luminance;
+			}
+			return T;
+		}
+		if( IS(Power) || IS(Clamp) || IS(ConstantClamp) || IS(Floor) || IS(Ceil) || IS(Frac) || IS(Abs) || IS(SquareRoot) )
+		{
+			// (the texture stays what the input shows)
+			TArray<FExpressionInput*> Inputs;
+			InputsOf( E, Inputs );
+			const FTerm T = Inputs.Num() ? REDUCE( *Inputs(0) ) : NoTerm();
+			return T.bNone ? ZeroTerm() : T;
+		}
+		if( IS(AppendVector) )
+		{
+			const FTerm T = REDUCE( ((UMaterialExpressionAppendVector*)E)->A );
+			return T.bNone ? ZeroTerm() : T;
+		}
+		if( IS(If) )
+		{
+			UMaterialExpressionIf* If = (UMaterialExpressionIf*)E;
+			FTerm Terms[3] = { REDUCE(If->AGreaterThanB), REDUCE(If->AEqualsB), REDUCE(If->ALessThanB) };
+			return Dominant( Terms, 3, Role );
+		}
+		if( IS(Fresnel) )
+		{
+			FTerm T;
+			T.bFresnel = TRUE;
+			T.Const[0] = T.Const[1] = T.Const[2] = T.Const[3] = 0.5f;
+			return T;
+		}
+		if( IS(VertexColor) || IS(MeshEmitterVertexColor) )
+		{
+			FTerm T;
+			T.VertexColor = SCH_Rgb;
+			return T;
+		}
+		if( IS(SceneTexture) || IS(DestColor) || IS(SceneDepth) || IS(DestDepth) )
+		{
+			FTerm T;
+			T.bScene = TRUE;
+			return T;
+		}
+		if( IS(DepthBiasedAlpha) || IS(DepthBiasedBlend) )
+		{
+			// (the depth fade is the scene's depth: dropped, the alpha or colour stays)
+			FTerm T = IS(DepthBiasedAlpha) ? REDUCE(((UMaterialExpressionDepthBiasedAlpha*)E)->Alpha) : REDUCE(((UMaterialExpressionDepthBiasedBlend*)E)->RGB);
+			if( T.bNone )
+			{
+				T = FTerm();
+			}
+			T.bDepthFade = TRUE;
+			return T;
+		}
+		if( IS(TextureCoordinate) || IS(Panner) || IS(Rotator) || IS(PixelDepth) || IS(ScreenPosition) || IS(CameraVector)
+		||	IS(ReflectionVector) || IS(LightVector) || IS(CameraWorldPosition) || IS(BumpOffset) )
+		{
+			FTerm T;
+			T.bGeometry = TRUE;
+			T.bViewDependent = IS(CameraVector) || IS(ReflectionVector) || IS(LightVector);
+			return T;
+		}
+		#undef IS
+		// Anything else: the dominant term of its inputs.
+		const FString ClassName = E->GetClass()->GetName();
+		if( Unreduced.InStr(ClassName) == INDEX_NONE )
+		{
+			Unreduced += Unreduced.Len() ? FString(TEXT(" ")) + ClassName : ClassName;
+		}
+		TArray<FExpressionInput*> Inputs;
+		InputsOf( E, Inputs );
+		TArray<FTerm> Terms;
+		for( INT Index=0; Index<Inputs.Num(); Index++ )
+		{
+			if( Inputs(Index)->Expression )
+			{
+				Terms.AddItem( REDUCE(*Inputs(Index)) );
+			}
+		}
+		// (of a position or a direction it is one too: a dot product with the camera vector is no colour)
+		for( INT Index=0; Index<Terms.Num(); Index++ )
+		{
+			if( Terms(Index).bGeometry )
+			{
+				FTerm Geometry;
+				Geometry.bGeometry = TRUE;
+				for( INT Other=0; Other<Terms.Num(); Other++ )
+				{
+					Geometry.bViewDependent = Geometry.bViewDependent || Terms(Other).bViewDependent || Terms(Other).bFresnel;
+				}
+				Geometry.Drop( ClassName );
+				return Geometry;
+			}
+		}
+		FTerm T = Terms.Num() ? Dominant( &Terms(0), Terms.Num(), Role ) : NoTerm();
+		if( T.bNone )
+		{
+			T = UnknownTerm();
+		}
+		T.Drop( ClassName );
+		return T;
+		#undef REDUCE
+	}
+
+	FTerm Lerp( UMaterialExpressionLinearInterpolate* E, INT Role, INT Depth )
+	{
+		FTerm A = Reduce( E->A, Role, Depth + 1 );
+		FTerm B = Reduce( E->B, Role, Depth + 1 );
+		A = A.bNone ? ZeroTerm() : A;
+		B = B.bNone ? ZeroTerm() : B;
+		FTerm F = Reduce( E->Alpha, SRO_Alpha, Depth + 1 );
+		if( F.bNone )
+		{
+			return A;
+		}
+		// (a scalar input takes a vector's first channel)
+		F = Select( F, 0 );
+		if( F.IsFlat() && !F.NumLive )
+		{
+			return F.Const[0] >= 0.5f ? B : A;
+		}
+		if( A.bZero )
+		{
+			return Multiply( B, F, Role );
+		}
+		if( B.bZero )
+		{
+			return Multiply( A, OneMinus(F), Role );
+		}
+		if( F.IsFlat() )
+		{
+			// (a factor of parameters that is 0 or 1 by default: the term it picks, as most draws see it)
+			const FLOAT Default = DefaultValue( F );
+			if( Default <= 0.001f || Default >= 0.999f )
+			{
+				FTerm Pick = Default <= 0.001f ? A : B;
+				Pick.Drop( FString::Printf(TEXT("blend by %s (%g by default)"),*Describe(F),Default) );
+				return Pick;
+			}
+		}
+		FTerm T;
+		T.Const[0] = T.Const[1] = T.Const[2] = T.Const[3] = 1.0f;
+		T.FactorKind = F.IsFlat() ? SFK_Uniform : (F.HasTex() && !F.IsBlend()) ? SFK_Texture : (F.VertexColor >= 0 && !F.HasTex()) ? SFK_Vertex : SFK_Computed;
+		T.BlendA = Keep( A );
+		T.BlendB = Keep( B );
+		T.BlendFactor = Keep( F );
+		return T;
+	}
+
+	/** A flat term's first component with the parameters' defaults. */
+	FLOAT DefaultValue( const FTerm& T )
+	{
+		FLOAT Value = T.Const[0];
+		for( INT Index=0; Index<T.NumLive; Index++ )
+		{
+			FLOAT Live[4];
+			Evaluate( T.Live[Index].Expression, FALSE, Live );
+			Value *= Live[T.Live[Index].Channel == SCH_Rgb ? 0 : T.Live[Index].Channel];
+		}
+		return Value;
+	}
+
+	FTerm Sample( UMaterialExpressionTextureSample* S, INT Depth )
+	{
+		UMaterialExpressionTextureSampleParameter* Parameter = Cast<UMaterialExpressionTextureSampleParameter>(S);
+		const FName ParameterName = Parameter ? Parameter->ParameterName : NAME_None;
+		if( !S->Texture && ParameterName == NAME_None )
+		{
+			return UnknownTerm();
+		}
+		FTexRead Read;
+		appMemzero( &Read, sizeof(Read) );
+		Read.Sample = S;
+		Read.Texture = S->Texture;
+		Read.Parameter = ParameterName;
+		Read.Channel = SCH_Rgb;
+		Coordinates( S->Coordinates, Read );
+		FTerm T;
+		if( (S->Texture && S->Texture->IsA(UTextureCube::StaticClass())) || S->IsA(UMaterialExpressionTextureSampleParameterCube::StaticClass()) )
+		{
+			T.Cube = Read;
+			return T;
+		}
+		T.Tex = Read;
+		T.bDepthFade = S->IsA(UMaterialExpressionDepthBiasBlend::StaticClass());
+		return T;
+	}
+
+	/** A sample's coordinates: the tiling of the first set, and whether they move. */
+	void Coordinates( const FExpressionInput& Input, FTexRead& Read )
+	{
+		Read.TilingU = Read.TilingV = 1.0f;
+		UMaterialExpression* E = Input.Expression;
+		for( INT Step=0; Step<16 && E; Step++ )
+		{
+			if( E->IsA(UMaterialExpressionTextureCoordinate::StaticClass()) )
+			{
+				UMaterialExpressionTextureCoordinate* C = (UMaterialExpressionTextureCoordinate*)E;
+				Read.TilingU *= C->UTiling;
+				Read.TilingV *= C->VTiling;
+				Read.bMoving = Read.bMoving || C->CoordinateIndex != 0;
+				return;
+			}
+			if( E->IsA(UMaterialExpressionPanner::StaticClass()) )		{ Read.bMoving = TRUE; E = ((UMaterialExpressionPanner*)E)->Coordinate.Expression; continue; }
+			if( E->IsA(UMaterialExpressionRotator::StaticClass()) )		{ Read.bMoving = TRUE; E = ((UMaterialExpressionRotator*)E)->Coordinate.Expression; continue; }
+			if( E->IsA(UMaterialExpressionBumpOffset::StaticClass()) )	{ E = ((UMaterialExpressionBumpOffset*)E)->Coordinate.Expression; continue; }
+			if( E->IsA(UMaterialExpressionStaticSwitchParameter::StaticClass()) ) { E = SwitchInput((UMaterialExpressionStaticSwitchParameter*)E)->Expression; continue; }
+			if( E->IsA(UMaterialExpressionMultiply::StaticClass()) )
+			{
+				UMaterialExpression* A = ((UMaterialExpressionMultiply*)E)->A.Expression;
+				UMaterialExpression* B = ((UMaterialExpressionMultiply*)E)->B.Expression;
+				const BYTE KindA = UniformKind(A), KindB = UniformKind(B);
+				if( (KindA != UK_None) != (KindB != UK_None) )
+				{
+					FLOAT Value[4];
+					Evaluate( KindA != UK_None ? A : B, FALSE, Value );
+					Read.TilingU *= Value[0];
+					Read.TilingV *= Value[1];
+					E = KindA != UK_None ? B : A;
+					continue;
+				}
+			}
+			if( E->IsA(UMaterialExpressionAdd::StaticClass()) )
+			{
+				UMaterialExpression* A = ((UMaterialExpressionAdd*)E)->A.Expression;
+				UMaterialExpression* B = ((UMaterialExpressionAdd*)E)->B.Expression;
+				if( IsCoordinate(A) ) { Read.bMoving = TRUE; E = A; continue; }
+				if( IsCoordinate(B) ) { Read.bMoving = TRUE; E = B; continue; }
+			}
+			Read.bMoving = TRUE;
+			return;
+		}
+	}
+
+	static UBOOL IsCoordinate( UMaterialExpression* E )
+	{
+		return E && (E->IsA(UMaterialExpressionTextureCoordinate::StaticClass()) || E->IsA(UMaterialExpressionPanner::StaticClass())
+			|| E->IsA(UMaterialExpressionRotator::StaticClass()) || E->IsA(UMaterialExpressionMultiply::StaticClass()));
+	}
+
+	/*-------------------------------------------------------------------------
+		Term algebra.
+	-------------------------------------------------------------------------*/
+
+	/** A term's channel: one channel of a texture is a mask, of a colour a component. */
+	FTerm Select( FTerm In, INT Channel )
+	{
+		if( In.bNone || Channel < 0 || Channel > 3 )
+		{
+			return In;
+		}
+		FTerm T = In;
+		if( T.Tex.Sample && T.Tex.Channel == SCH_Rgb )
+		{
+			T.Tex.Channel = Channel;
+		}
+		const FLOAT Value = T.Const[Channel];
+		T.Const[0] = T.Const[1] = T.Const[2] = T.Const[3] = Value;
+		for( INT Index=0; Index<T.NumLive; Index++ )
+		{
+			if( T.Live[Index].Channel == SCH_Rgb )
+			{
+				T.Live[Index].Channel = Channel;
+			}
+		}
+		if( T.VertexColor == SCH_Rgb )
+		{
+			T.VertexColor = Channel;
+		}
+		if( T.IsBlend() )
+		{
+			const FTerm A = Select( Pool(T.BlendA), Channel );
+			const FTerm B = Select( Pool(T.BlendB), Channel );
+			T.BlendA = Keep( A );
+			T.BlendB = Keep( B );
+		}
+		return T;
+	}
+
+	/** How much a term is the input's colour: a texture's colour over a channel, over a flat colour; names weigh little. */
+	INT Score( const FTerm& T, INT Role ) const
+	{
+		if( T.bNone || T.bZero )
+		{
+			return -1;
+		}
+		if( T.IsBlend() )
+		{
+			return Max( Score(Pool(T.BlendA),Role), Score(Pool(T.BlendB),Role) );
+		}
+		if( T.bScene && !T.Tex.Sample )
+		{
+			return 0;
+		}
+		if( T.Tex.Sample )
+		{
+			INT S = T.Tex.Channel == SCH_Rgb ? 60 : 30;
+			if( T.Tex.Texture && (Role == SRO_Diffuse || Role == SRO_Emissive) )
+			{
+				const FString Name = T.Tex.Texture->GetName().ToUpper();
+				if( Role == SRO_Diffuse && (Name.Right(2) == TEXT("_D") || Name.InStr(TEXT("DIFF")) != INDEX_NONE) ) { S += 5; }
+				if( Role == SRO_Emissive && (Name.Right(2) == TEXT("_E") || Name.InStr(TEXT("EMIS")) != INDEX_NONE || Name.InStr(TEXT("GLOW")) != INDEX_NONE) ) { S += 5; }
+				if( Name.InStr(TEXT("MASK")) != INDEX_NONE || Name.Right(2) == TEXT("_M") || Name.InStr(TEXT("NOISE")) != INDEX_NONE ) { S -= 5; }
+			}
+			return S;
+		}
+		if( T.Cube.Sample )			{ return 25; }
+		if( T.NumLive )				{ return 20; }
+		if( T.VertexColor >= 0 )	{ return 15; }
+		if( T.bFresnel )			{ return 8; }
+		if( T.bGeometry || T.bUnknown ) { return 2; }
+		return 10;
+	}
+
+	FTerm Dominant( const FTerm* Terms, INT Num, INT Role )
+	{
+		INT Best = INDEX_NONE, BestScore = -2;
+		for( INT Index=0; Index<Num; Index++ )
+		{
+			if( !Terms[Index].bNone && Score(Terms[Index],Role) > BestScore )
+			{
+				Best = Index;
+				BestScore = Score(Terms[Index],Role);
+			}
+		}
+		if( Best == INDEX_NONE )
+		{
+			return NoTerm();
+		}
+		FTerm T = Terms[Best];
+		for( INT Index=0; Index<Num; Index++ )
+		{
+			if( Index != Best && !Terms[Index].bNone && !Terms[Index].bZero && Score(Terms[Index],Role) > 2 )
+			{
+				T.Drop( Describe(Terms[Index]) );
+			}
+		}
+		return T;
+	}
+
+	/**
+	 * Into x Other, Other being flat or a channel: tints multiply, a channel of another texture masks. A position's or
+	 * a direction's term is dropped with what scales it (a fade by distance is about one).
+	 */
+	FTerm Fold( FTerm Into, FTerm Other )
+	{
+		FTerm T = Into;
+		if( Other.bGeometry )
+		{
+			Other.Const[0] = Other.Const[1] = Other.Const[2] = Other.Const[3] = 1.0f;
+			Other.NumLive = 0;
+		}
+		for( INT C=0; C<4; C++ ) { T.Const[C] *= Other.Const[C]; }
+		for( INT Index=0; Index<Other.NumLive; Index++ )
+		{
+			if( T.NumLive < MAX_LIVE )
+			{
+				T.Live[T.NumLive++] = Other.Live[Index];
+			}
+			else
+			{
+				T.Drop( TEXT("a fifth live value") );
+			}
+		}
+		if( Other.VertexColor >= 0 && T.VertexColor < 0 )
+		{
+			T.VertexColor = Other.VertexColor;
+		}
+		T.bFresnel = T.bFresnel || Other.bFresnel;
+		T.bDepthFade = T.bDepthFade || Other.bDepthFade;
+		T.bScene = T.bScene || Other.bScene;
+		T.bViewDependent = T.bViewDependent || Other.bViewDependent || Other.bFresnel;
+		if( Other.Tex.Sample )
+		{
+			if( !T.Mask.Sample && Other.Tex.Channel != SCH_Rgb )
+			{
+				T.Mask = Other.Tex;
+			}
+			else
+			{
+				T.Drop( FString(TEXT("x ")) + DescribeRead(Other.Tex) );
+			}
+		}
+		if( Other.Cube.Sample && !T.Cube.Sample && !T.Tex.Sample )
+		{
+			T.Cube = Other.Cube;
+		}
+		if( Other.Mask.Sample )
+		{
+			T.Drop( FString(TEXT("x mask ")) + DescribeRead(Other.Mask) );
+		}
+		if( Other.Dropped.Len() )
+		{
+			T.Drop( Other.Dropped );
+		}
+		return T;
+	}
+
+	/** A x B: the texture that is more the input's colour (Role) stays, the other term tints or masks it. */
+	FTerm Multiply( FTerm A, FTerm B, INT Role = SRO_Diffuse )
+	{
+		if( A.bNone ) { return B; }
+		if( B.bNone ) { return A; }
+		if( A.bZero || B.bZero ) { return ZeroTerm(); }
+		if( A.IsBlend() && !B.IsBlend() ) { return BlendMap( A, B, Role ); }
+		if( B.IsBlend() && !A.IsBlend() ) { return BlendMap( B, A, Role ); }
+		if( A.IsBlend() && B.IsBlend() )
+		{
+			const FTerm Both[2] = { A, B };
+			return Dominant( Both, 2, Role );
+		}
+		if( B.Tex.Sample && (!A.Tex.Sample || Score(B,Role) > Score(A,Role)) )
+		{
+			return Fold( B, A );
+		}
+		return Fold( A, B );
+	}
+
+	/** A blend times a term: each branch times it. */
+	FTerm BlendMap( FTerm Blend, FTerm By, INT Role )
+	{
+		FTerm T = Blend;
+		const FTerm A = Multiply( Pool(T.BlendA), By, Role );
+		const FTerm B = Multiply( Pool(T.BlendB), By, Role );
+		T.BlendA = Keep( A );
+		T.BlendB = Keep( B );
+		return T;
+	}
+
+	/** A + B: the scene added to a colour leaves the colour (flagged as reading it); else the dominant one. */
+	FTerm Add( FTerm A, FTerm B, UBOOL bPreferFirst )
+	{
+		if( A.bNone || A.bZero ) { return B; }
+		if( B.bNone || B.bZero ) { return A; }
+		if( A.bScene && !A.Tex.Sample && !A.IsBlend() ) { FTerm T = B; T.bScene = TRUE; return T; }
+		if( B.bScene && !B.Tex.Sample && !B.IsBlend() ) { FTerm T = A; T.bScene = TRUE; return T; }
+		if( bPreferFirst && Score(A,SRO_Diffuse) >= Score(B,SRO_Diffuse) - 20 )
+		{
+			FTerm T = A;
+			T.Drop( Describe(B) );
+			return T;
+		}
+		const FTerm Both[2] = { A, B };
+		return Dominant( Both, 2, SRO_Diffuse );
+	}
+
+	FTerm OneMinus( FTerm In )
+	{
+		if( In.bNone )
+		{
+			return In;
+		}
+		FTerm T = In;
+		if( T.IsFlat() && !T.NumLive )
+		{
+			for( INT C=0; C<4; C++ ) { T.Const[C] = 1.0f - T.Const[C]; }
+			T.bZero = Abs(T.Const[0]) < 1e-6f && Abs(T.Const[1]) < 1e-6f && Abs(T.Const[2]) < 1e-6f;
+			return T;
+		}
+		if( T.Tex.Sample )
+		{
+			T.Tex.bOneMinus = !T.Tex.bOneMinus;
+		}
+		return T;
+	}
+
+	/*-------------------------------------------------------------------------
+		Texture classifiers: vetoes on what a texture may be shown as.
+	-------------------------------------------------------------------------*/
+
+	FTextureUse& UseOf( const FTexRead& Read )
+	{
+		for( INT Index=0; Index<TextureUses.Num(); Index++ )
+		{
+			if( TextureUses(Index).Parameter == Read.Parameter && (Read.Parameter != NAME_None || TextureUses(Index).Texture == Read.Texture) )
+			{
+				return TextureUses(Index);
+			}
+		}
+		FTextureUse Use;
+		Use.Parameter = Read.Parameter;
+		Use.Texture = Read.Texture;
+		Use.Uses = 0;
+		return TextureUses(TextureUses.AddItem(Use));
+	}
+
+	/** Which textures an input reads as colour, through one channel, or as a normal. */
+	void CollectUses( const FTerm& T, UBOOL bNormal )
+	{
+		if( T.bNone )
+		{
+			return;
+		}
+		if( T.Tex.Sample )
+		{
+			UseOf(T.Tex).Uses |= bNormal ? STU_Normal : T.Tex.Channel == SCH_Rgb ? STU_Rgb : STU_Channel;
+		}
+		if( T.Mask.Sample && !bNormal )
+		{
+			UseOf(T.Mask).Uses |= STU_Channel;
+		}
+		if( T.IsBlend() )
+		{
+			CollectUses( Pool(T.BlendA), bNormal );
+			CollectUses( Pool(T.BlendB), bNormal );
+			const FTerm& F = Pool(T.BlendFactor);
+			if( F.Tex.Sample && !bNormal )
+			{
+				UseOf(F.Tex).Uses |= STU_Channel;
+			}
+		}
+	}
+
+	/** A normal map: by its settings, by being sampled into Normal, by its content. */
+	UBOOL IsNormalMap( const FTexRead& Read )
+	{
+		UTexture* Texture = Read.Texture;
+		if( UseOf(Read).Uses & STU_Normal )
 		{
 			return TRUE;
 		}
+		if( Texture )
+		{
+			if( Texture->CompressionSettings == TC_Normalmap || Texture->CompressionSettings == TC_NormalmapAlpha
+			||	Texture->LODGroup == TEXTUREGROUP_WorldNormalMap || Texture->LODGroup == TEXTUREGROUP_CharacterNormalMap
+			||	Texture->LODGroup == TEXTUREGROUP_WeaponNormalMap || Texture->LODGroup == TEXTUREGROUP_VehicleNormalMap
+			||	Texture->UnpackMin[0] == -1.0f )
+			{
+				return TRUE;
+			}
+			UTexture2D* Texture2D = Cast<UTexture2D>(Texture);
+			const FSimpleTextureContent* Content = Texture2D ? GSimpleTextureContents.Find(Texture2D) : NULL;
+			if( Content && Content->bNormalLike )
+			{
+				return TRUE;
+			}
+		}
+		return FALSE;
 	}
+
+	/** A texture the material reads only through single channels. */
+	UBOOL IsMask( const FTexRead& Read )
+	{
+		const DWORD Uses = UseOf(Read).Uses;
+		return (Uses & STU_Channel) && !(Uses & STU_Rgb);
+	}
+
+	/** A term without what may not be shown: a normal map's read becomes unknown, a mask's colour its red channel. */
+	FTerm Veto( FTerm In )
+	{
+		if( In.bNone )
+		{
+			return In;
+		}
+		FTerm T = In;
+		if( T.IsBlend() )
+		{
+			const FTerm A = Veto( Pool(T.BlendA) );
+			const FTerm B = Veto( Pool(T.BlendB) );
+			const FTerm F = Veto( Pool(T.BlendFactor) );
+			T.BlendA = Keep( A );
+			T.BlendB = Keep( B );
+			T.BlendFactor = Keep( F );
+		}
+		if( T.Tex.Sample )
+		{
+			if( IsNormalMap(T.Tex) )
+			{
+				T.Drop( FString(TEXT("vetoed normal map ")) + DescribeRead(T.Tex) );
+				appMemzero( &T.Tex, sizeof(T.Tex) );
+				T.bUnknown = TRUE;
+				NumVetoedNormal++;
+			}
+			else if( T.Tex.Channel == SCH_Rgb && IsMask(T.Tex) )
+			{
+				T.Drop( FString(TEXT("vetoed mask colour ")) + DescribeRead(T.Tex) );
+				T.Tex.Channel = 0;
+				NumVetoedMask++;
+			}
+		}
+		if( T.Mask.Sample && IsNormalMap(T.Mask) )
+		{
+			T.Drop( FString(TEXT("vetoed normal map ")) + DescribeRead(T.Mask) );
+			appMemzero( &T.Mask, sizeof(T.Mask) );
+		}
+		return T;
+	}
+
+	/*-------------------------------------------------------------------------
+		Blends: what the programs draw of them.
+	-------------------------------------------------------------------------*/
+
+	/** A blend factor's likely value: a constant's own, a vertex colour's 1, a texture's 0.5. */
+	static FLOAT Typical( const FTerm& F )
+	{
+		if( F.IsFlat() && !F.NumLive ) { return F.Const[0]; }
+		if( F.VertexColor >= 0 && !F.Tex.Sample ) { return 1.0f; }
+		return 0.5f;
+	}
+
+	FTerm PickBranch( FTerm T, INT Role )
+	{
+		const FTerm& A = Pool(T.BlendA);
+		const FTerm& B = Pool(T.BlendB);
+		const FTerm& F = Pool(T.BlendFactor);
+		const FLOAT W = Typical(F);
+		FTerm Pick = Abs(W - 0.5f) < 0.01f ? (Score(A,Role) >= Score(B,Role) ? A : B) : (W > 0.5f ? B : A);
+		Pick.Drop( FString(TEXT("blend by ")) + Describe(F) );
+		Pick.bScene = Pick.bScene || T.bScene;
+		return Pick;
+	}
+
+	FTerm Collapse( FTerm In, INT Role )
+	{
+		FTerm T = In;
+		for( INT Step=0; Step<16 && !T.bNone && T.IsBlend(); Step++ )
+		{
+			T = PickBranch( T, Role );
+		}
+		return T;
+	}
+
+	/** One blend of two plain terms by a factor the programs read; deeper blends take a branch. */
+	FTerm Simplify( FTerm In, INT Role )
+	{
+		if( In.bNone || !In.IsBlend() )
+		{
+			return In;
+		}
+		const FTerm A = Collapse( Pool(In.BlendA), Role );
+		const FTerm B = Collapse( Pool(In.BlendB), Role );
+		const FTerm F = Pool(In.BlendFactor);
+		const UBOOL bDrawable = In.FactorKind == SFK_Uniform || In.FactorKind == SFK_Vertex
+			|| (In.FactorKind == SFK_Texture && F.Tex.Sample && !F.IsBlend() && !F.Mask.Sample);
+		FTerm T = In;
+		T.BlendA = Keep( A );
+		T.BlendB = Keep( B );
+		if( !bDrawable || (!A.Tex.Sample && !B.Tex.Sample) )
+		{
+			return PickBranch( T, Role );
+		}
+		return T;
+	}
+
+	/*-------------------------------------------------------------------------
+		-simplelog: terms in words.
+	-------------------------------------------------------------------------*/
+
+	static FString DescribeRead( const FTexRead& Read )
+	{
+		FString Result = Read.bOneMinus ? TEXT("1-") : TEXT("");
+		Result += Read.Texture ? Read.Texture->GetName() : Read.Parameter.ToString();
+		if( Read.Channel != SCH_Rgb )
+		{
+			Result += FString::Printf(TEXT(".%c"),TEXT("RGBA?L")[Read.Channel]);
+		}
+		if( Read.TilingU != 1.0f || Read.TilingV != 1.0f )
+		{
+			Result += FString::Printf(TEXT("x%g,%g"),Read.TilingU,Read.TilingV);
+		}
+		return Result + (Read.bMoving ? TEXT("~") : TEXT(""));
+	}
+
+	FString Describe( const FTerm& T ) const
+	{
+		if( T.bNone ) { return TEXT("none"); }
+		if( T.bZero ) { return TEXT("0"); }
+		FString Result;
+		#define PART(X) { Result += Result.Len() ? FString(TEXT(" x ")) + (X) : FString(X); }
+		if( T.IsBlend() )
+		{
+			static const TCHAR* Kinds[] = { TEXT("uniform"), TEXT("texture"), TEXT("vertex"), TEXT("computed") };
+			PART( FString::Printf(TEXT("blend(%s, %s, %s %s)"),*Describe(Pool(T.BlendA)),*Describe(Pool(T.BlendB)),Kinds[T.FactorKind],*Describe(Pool(T.BlendFactor))) );
+		}
+		if( T.Tex.Sample ) { PART( DescribeRead(T.Tex) ); }
+		if( T.Mask.Sample ) { PART( FString(TEXT("mask ")) + DescribeRead(T.Mask) ); }
+		if( T.Const[0] != 1.0f || T.Const[1] != 1.0f || T.Const[2] != 1.0f || T.Const[3] != 1.0f )
+		{
+			PART( FString::Printf(TEXT("(%.3g,%.3g,%.3g,%.3g)"),T.Const[0],T.Const[1],T.Const[2],T.Const[3]) );
+		}
+		for( INT Index=0; Index<T.NumLive; Index++ )
+		{
+			PART( FString::Printf(TEXT("live %s%s"),*T.Live[Index].Expression->GetName(),T.Live[Index].Channel == SCH_Rgb ? TEXT("") : *FString::Printf(TEXT(".%c"),TEXT("RGBA")[T.Live[Index].Channel])) );
+		}
+		if( T.VertexColor >= 0 ) { PART( T.VertexColor == SCH_Rgb ? FString(TEXT("vertex colour")) : FString::Printf(TEXT("vertex colour.%c"),TEXT("RGBA")[T.VertexColor]) ); }
+		if( T.Cube.Sample ) { PART( FString(TEXT("cube ")) + DescribeRead(T.Cube) ); }
+		if( T.bScene ) { PART( TEXT("SCENE") ); }
+		if( T.bDepthFade ) { PART( TEXT("depth fade") ); }
+		if( T.bFresnel ) { PART( TEXT("fresnel") ); }
+		if( T.bGeometry ) { PART( TEXT("geometry") ); }
+		if( T.bViewDependent ) { PART( TEXT("view-dependent") ); }
+		if( T.bUnknown ) { PART( TEXT("unknown") ); }
+		#undef PART
+		return Result.Len() ? Result : FString(TEXT("1"));
+	}
+
+	/*-------------------------------------------------------------------------
+		The description: terms to slots, registers and textures.
+	-------------------------------------------------------------------------*/
+
+	/** The index of a read's texture among the material's uniform 2D (or cube) textures. */
+	INT SlotOf( const FTexRead& Read, UBOOL bCube ) const
+	{
+		if( !Resource || !Read.Sample )
+		{
+			return INDEX_NONE;
+		}
+		const TArray<TRefCountPtr<FMaterialUniformExpression> >& Uniforms = bCube ? Resource->GetUniformCubeTextureExpressions() : Resource->GetUniform2DTextureExpressions();
+		for( INT Index=0; Index<Uniforms.Num(); Index++ )
+		{
+			const FName ParameterName = Uniforms(Index)->GetTextureParameterName();
+			if( Read.Parameter != NAME_None )
+			{
+				if( ParameterName == Read.Parameter )
+				{
+					return Index;
+				}
+				continue;
+			}
+			if( ParameterName != NAME_None )
+			{
+				continue;
+			}
+			UTexture* Texture = NULL;
+			Uniforms(Index)->GetGameThreadTextureValue( Material, &Texture );
+			if( Texture && Texture == Read.Texture )
+			{
+				return Index;
+			}
+		}
+		return INDEX_NONE;
+	}
+
+	FSimpleTextureRead ToRead( const FTexRead& Read, FString& Lost ) const
+	{
+		FSimpleTextureRead Out;
+		appMemzero( &Out, sizeof(Out) );
+		Out.Texture = SlotOf( Read, FALSE );
+		Out.Channel = Read.Sample ? Read.Channel : SCH_Rgb;
+		Out.bOneMinus = Read.bOneMinus;
+		Out.TilingU = Read.Sample ? Read.TilingU : 1.0f;
+		Out.TilingV = Read.Sample ? Read.TilingV : 1.0f;
+		if( Read.Sample && Out.Texture == INDEX_NONE )
+		{
+			Lost += FString::Printf(TEXT(" (%s: no sampler)"),*DescribeRead(Read));
+		}
+		return Out;
+	}
+
+	/** A term's tint: its constant times its live values' registers (two vectors and two scalars; others by their defaults). */
+	FSimpleTint ToTint( const FTerm& T, FString& Lost )
+	{
+		FSimpleTint Tint;
+		for( INT C=0; C<4; C++ ) { Tint.Constant[C] = T.Const[C]; }
+		Tint.Vector[0] = Tint.Vector[1] = Tint.Scalar[0] = Tint.Scalar[1] = INDEX_NONE;
+		Tint.ViewFade = 0.0f;
+		Tint.VectorChannel[0] = Tint.VectorChannel[1] = SCH_Rgb;
+		INT NumVectors = 0, NumScalars = 0;
+		for( INT Index=0; Index<T.NumLive; Index++ )
+		{
+			const FLive& Live = T.Live[Index];
+			UBOOL bVector = FALSE;
+			const INT Register = FindRegister( Live.Expression, bVector );
+			if( Register != INDEX_NONE && bVector && NumVectors < 2 )
+			{
+				Tint.Vector[NumVectors] = Register;
+				// (a scalar that sits in a vector register gives its first component)
+				Tint.VectorChannel[NumVectors++] = Width(Live.Expression) == 1 ? 0 : Live.Channel;
+				continue;
+			}
+			if( Register != INDEX_NONE && !bVector && NumScalars < 2 )
+			{
+				Tint.Scalar[NumScalars++] = Register;
+				continue;
+			}
+			// The value the defaults give.
+			FLOAT Value[4];
+			Evaluate( Live.Expression, FALSE, Value );
+			for( INT C=0; C<4; C++ ) { Tint.Constant[C] *= Live.Channel == SCH_Rgb ? Value[C] : Value[Live.Channel]; }
+			if( Resource )
+			{
+				Lost += FString::Printf(TEXT(" (%s: register not found)"),*Live.Expression->GetName());
+				GSimpleMaterialCounters[SMC_UniformsLost]++;
+			}
+		}
+		return Tint;
+	}
+};
+
+/*-----------------------------------------------------------------------------
+	The rule table: per slot, the first rule whose predicate holds fires.
+-----------------------------------------------------------------------------*/
+
+/** The reduced inputs a material's rules are asked about. */
+struct FReduced
+{
+	FSimpleReducer*	Reducer;
+	BYTE	BlendMode;
+	UBOOL	bUnlit, bScene;
+	FTerm	Colour, Emissive, Opacity;
+	INT		ColourRole;
+};
+
+static UBOOL HasColourTexture( const FSimpleReducer& R, const FTerm& T )
+{
+	if( T.bNone ) { return FALSE; }
+	if( T.IsBlend() ) { return HasColourTexture(R,R.Pool(T.BlendA)) || HasColourTexture(R,R.Pool(T.BlendB)); }
+	return (T.Tex.Sample && T.Tex.Channel == SCH_Rgb) || T.Cube.Sample;
+}
+
+static UBOOL ReadsScene( const FSimpleReducer& R, const FTerm& T )
+{
+	if( T.bNone ) { return FALSE; }
+	if( T.bScene ) { return TRUE; }
+	if( T.IsBlend() ) { return ReadsScene(R,R.Pool(T.BlendA)) || ReadsScene(R,R.Pool(T.BlendB)) || ReadsScene(R,R.Pool(T.BlendFactor)); }
 	return FALSE;
+}
+
+static UBOOL ReadableOpacity( const FTerm& T )
+{
+	return !T.bNone && !T.bScene && (T.Tex.Sample || T.IsPlain());
+}
+
+/**
+ * What a scene reader shows of its own: a colour texture, an additive material's channel of a texture (its own
+ * light), or a colour a translucent material covers the scene with.
+ */
+static UBOOL OwnColour( const FReduced& M )
+{
+	if( HasColourTexture(*M.Reducer,M.Colour) )
+	{
+		return TRUE;
+	}
+	if( M.BlendMode == BLEND_Additive && !M.Colour.bNone && !M.Colour.bZero && M.Colour.Tex.Sample )
+	{
+		return TRUE;
+	}
+	return M.BlendMode == BLEND_Translucent && ReadableOpacity(M.Opacity) && !M.Colour.bNone && !M.Colour.bZero
+		&& (M.Colour.Tex.Sample || M.Colour.IsPlain());
+}
+
+struct FSimpleRule
+{
+	BYTE			Slot;
+	const TCHAR*	Name;
+	UBOOL			(*Applies)( const FReduced& M );
+};
+
+static UBOOL RuleSceneOpaque( const FReduced& M )	{ return M.bScene && (M.BlendMode == BLEND_Opaque || M.BlendMode == BLEND_Masked); }
+static UBOOL RuleSceneOnly( const FReduced& M )		{ return M.bScene && !OwnColour(M); }
+static UBOOL RuleSceneColour( const FReduced& M )	{ return M.bScene; }
+static UBOOL RuleAlways( const FReduced& M )		{ return TRUE; }
+static UBOOL RuleBlend( const FReduced& M )			{ return !M.Colour.bNone && M.Colour.IsBlend(); }
+static UBOOL RuleCube( const FReduced& M )			{ return !M.Colour.bNone && !M.Colour.Tex.Sample && M.Colour.Cube.Sample; }
+static UBOOL RuleTexture( const FReduced& M )		{ return !M.Colour.bNone && M.Colour.Tex.Sample && M.Colour.Tex.Channel == SCH_Rgb; }
+static UBOOL RuleChannel( const FReduced& M )		{ return !M.Colour.bNone && M.Colour.Tex.Sample; }
+static UBOOL RuleTintOnly( const FReduced& M )		{ return !M.Colour.bNone && M.Colour.IsPlain(); }
+static UBOOL RuleEmissiveNone( const FReduced& M )	{ return M.Emissive.bNone || M.Emissive.bZero; }
+static UBOOL RuleEmissiveTexture( const FReduced& M ) { return M.Emissive.Tex.Sample && M.Emissive.Tex.Channel == SCH_Rgb; }
+static UBOOL RuleEmissiveChannel( const FReduced& M ) { return M.Emissive.Tex.Sample != NULL; }
+static UBOOL RuleEmissiveTint( const FReduced& M )	{ return M.Emissive.IsPlain() && M.Emissive.VertexColor < 0; }
+static UBOOL RuleOpaque( const FReduced& M )		{ return M.Opacity.bNone && (!M.bScene || M.BlendMode != BLEND_Translucent); }
+static UBOOL RuleOpacityFaded( const FReduced& M )	{ return !M.Opacity.bNone && (M.Opacity.bViewDependent || M.Opacity.bFresnel) && !M.Opacity.IsBlend() && !M.Opacity.bScene; }
+static UBOOL RuleOpacityChannel( const FReduced& M ) { return !M.Opacity.bNone && M.Opacity.Tex.Sample; }
+static UBOOL RuleOpacityTint( const FReduced& M )	{ return !M.Opacity.bNone && M.Opacity.IsFlat() && !M.Opacity.bUnknown && !M.Opacity.bFresnel; }
+static UBOOL RuleOpacityVertex( const FReduced& M )	{ return !M.Opacity.bNone && !M.Opacity.Tex.Sample && M.Opacity.VertexColor >= 0; }
+
+static const FSimpleRule GSimpleRules[] =
+{
+	// What is drawn at all.
+	{ SRS_Material,	TEXT("scene-opaque"),		RuleSceneOpaque },		// an opaque material that reads the scene: a post-process, not drawn
+	{ SRS_Material,	TEXT("scene-only"),			RuleSceneOnly },		// reads the scene and has nothing of its own: not drawn
+	{ SRS_Material,	TEXT("scene+colour"),		RuleSceneColour },		// its own colour, in its blend mode, without the scene
+	{ SRS_Material,	TEXT("as-is"),				RuleAlways },
+	// The colour.
+	{ SRS_Colour,	TEXT("blend"),				RuleBlend },			// two terms mixed by a uniform, a texture channel or the vertex colour
+	{ SRS_Colour,	TEXT("cube-reflect"),		RuleCube },				// a cube map in the reflection
+	{ SRS_Colour,	TEXT("texture"),			RuleTexture },			// a texture's colour times a tint
+	{ SRS_Colour,	TEXT("channel"),			RuleChannel },			// a texture's channel as grey times a tint
+	{ SRS_Colour,	TEXT("tint-only"),			RuleTintOnly },			// constants, live values, the vertex colour
+	{ SRS_Colour,	TEXT("flat-fallback"),		RuleAlways },			// a flat colour: the tint, else a texture's mean, never black
+	// Emissive beside a lit colour.
+	{ SRS_Emissive,	TEXT("emissive-none"),		RuleEmissiveNone },
+	{ SRS_Emissive,	TEXT("emissive-texture"),	RuleEmissiveTexture },
+	{ SRS_Emissive,	TEXT("emissive-channel"),	RuleEmissiveChannel },
+	{ SRS_Emissive,	TEXT("emissive-tint"),		RuleEmissiveTint },
+	{ SRS_Emissive,	TEXT("emissive-dropped"),	RuleAlways },
+	// Alpha.
+	{ SRS_Opacity,	TEXT("opaque"),				RuleOpaque },			// none (a translucent scene reader's is the scene it shows)
+	{ SRS_Opacity,	TEXT("opacity-view-faded"),	RuleOpacityFaded },		// times the view's direction (a rim, a camera angle): a quarter of what it reads
+	{ SRS_Opacity,	TEXT("opacity-channel"),	RuleOpacityChannel },
+	{ SRS_Opacity,	TEXT("opacity-tint"),		RuleOpacityTint },
+	{ SRS_Opacity,	TEXT("opacity-vertex"),		RuleOpacityVertex },
+	{ SRS_Opacity,	TEXT("opacity-default"),	RuleAlways },			// what cannot be read: half covering
+};
+
+/*-----------------------------------------------------------------------------
+	A material's description.
+-----------------------------------------------------------------------------*/
+
+void InitSimpleMaterialInfo( FSimpleMaterialInfo& Info )
+{
+	appMemzero( &Info, sizeof(Info) );
+	FSimpleTextureRead* Reads[5] = { &Info.Base, &Info.Second, &Info.Factor, &Info.EmissiveRead, &Info.AlphaRead };
+	for( INT Index=0; Index<5; Index++ )
+	{
+		Reads[Index]->Texture = INDEX_NONE;
+		Reads[Index]->Channel = SCH_Rgb;
+		Reads[Index]->TilingU = Reads[Index]->TilingV = 1.0f;
+	}
+	Info.EmissiveMask = Info.Base;
+	FSimpleTint* Tints[5] = { &Info.BaseTint, &Info.SecondTint, &Info.FactorTint, &Info.EmissiveTint, &Info.AlphaTint };
+	for( INT Index=0; Index<5; Index++ )
+	{
+		for( INT C=0; C<4; C++ ) { Tints[Index]->Constant[C] = 1.0f; }
+		Tints[Index]->Vector[0] = Tints[Index]->Vector[1] = Tints[Index]->Scalar[0] = Tints[Index]->Scalar[1] = INDEX_NONE;
+		Tints[Index]->VectorChannel[0] = Tints[Index]->VectorChannel[1] = SCH_Rgb;
+	}
+	Info.CubeTexture = INDEX_NONE;
+	Info.BaseTexture = INDEX_NONE;
+	Info.FactorDefault = 0.5f;
+	for( INT Slot=0; Slot<SRS_Count; Slot++ )
+	{
+		Info.Rules[Slot] = TEXT("-");
+	}
+}
+
+/** Reduces a material's inputs as the rules see them. */
+static void ReduceMaterial( FSimpleReducer& R, UMaterial* Material, FReduced& M )
+{
+	M.Reducer = &R;
+	M.BlendMode = Material->BlendMode;
+	M.bUnlit = Material->LightingModel == MLM_Unlit;
+	// The normal first: what it samples is a normal map wherever else it is read.
+	if( !M.bUnlit )
+	{
+		R.CollectUses( R.Reduce(Material->Normal,SRO_Normal), TRUE );
+	}
+	const FTerm Diffuse = M.bUnlit ? NoTerm() : R.Reduce( Material->DiffuseColor, SRO_Diffuse );
+	FTerm Emissive = R.Reduce( Material->EmissiveColor, SRO_Emissive );
+	FTerm Opacity = NoTerm();
+	if( M.BlendMode == BLEND_Masked )
+	{
+		Opacity = R.Select( R.Reduce(Material->OpacityMask,SRO_Alpha), 0 );
+	}
+	else if( M.BlendMode == BLEND_Translucent || M.BlendMode == BLEND_Additive )
+	{
+		// (an additive material's colour is times its opacity)
+		Opacity = R.Select( R.Reduce(Material->Opacity,SRO_Alpha), 0 );
+	}
+	const FTerm Distortion = (M.BlendMode != BLEND_Opaque && M.BlendMode != BLEND_Masked) ? R.Reduce(Material->Distortion,SRO_Distortion) : NoTerm();
+	R.CollectUses( Diffuse, FALSE );
+	R.CollectUses( Emissive, FALSE );
+	R.CollectUses( Opacity, FALSE );
+	const UBOOL bFromEmissive = Diffuse.bNone || Diffuse.bZero;
+	const FTerm Colour = bFromEmissive ? Emissive : Diffuse;
+	if( bFromEmissive )
+	{
+		Emissive = NoTerm();
+	}
+	M.ColourRole = bFromEmissive ? SRO_Emissive : SRO_Diffuse;
+	M.bScene = ReadsScene(R,Colour) || ReadsScene(R,Emissive) || ReadsScene(R,Opacity) || (!Distortion.bNone && !Distortion.bZero);
+	M.Colour = R.Veto( R.Simplify(Colour,M.ColourRole) );
+	M.Emissive = R.Veto( R.Collapse(Emissive,SRO_Emissive) );
+	M.Opacity = R.Veto( R.Collapse(Opacity,SRO_Alpha) );
+}
+
+/** A colour times a direction: its constants make up for the factor's smallness, so its hue at most at full brightness, faded. */
+static void ApplyViewFade( FLOAT Fade, FLOAT* Value )
+{
+	if( Fade > 0.0f )
+	{
+		const FLOAT Brightest = Max( Max(Value[0], Value[1]), Value[2] );
+		const FLOAT Scale = (Brightest > 1.0f ? 1.0f / Brightest : 1.0f) * Fade;
+		for( INT C=0; C<3; C++ ) { Value[C] *= Scale; }
+	}
+}
+
+/** A term times a direction: 1 (the brightness capped), or for light it adds a quarter (a rim's half). */
+static FLOAT ViewFadeOf( const FTerm& T, UBOOL bAddsLight )
+{
+	if( T.bNone || (!T.bViewDependent && !T.bFresnel) )
+	{
+		return 0.0f;
+	}
+	return bAddsLight ? (T.bFresnel ? 0.5f : 0.25f) : 1.0f;
+}
+
+/** A texture's mean colour as seen when it was made (a cube's: its faces'); FALSE when it was not seen. */
+static UBOOL TextureMean( UTexture* Texture, FLOAT Out[3] )
+{
+	UTextureCube* Cube = Cast<UTextureCube>(Texture);
+	UTexture2D* Faces[6] = { Cast<UTexture2D>(Texture), NULL, NULL, NULL, NULL, NULL };
+	if( Cube )
+	{
+		for( INT Face=0; Face<6; Face++ ) { Faces[Face] = Cube->GetFace(Face); }
+	}
+	INT Count = 0;
+	Out[0] = Out[1] = Out[2] = 0.0f;
+	for( INT Face=0; Face<6; Face++ )
+	{
+		const FSimpleTextureContent* Content = Faces[Face] ? GSimpleTextureContents.Find(Faces[Face]) : NULL;
+		if( Content && !Content->bNormalLike )
+		{
+			for( INT C=0; C<3; C++ ) { Out[C] += Content->Mean[C]; }
+			Count++;
+		}
+	}
+	for( INT C=0; C<3 && Count; C++ ) { Out[C] /= Count; }
+	return Count > 0;
+}
+
+/** The flat colour of the last rule: the term's tint, else the mean of a texture the material shows, never black. */
+static void FallbackColour( FSimpleReducer& R, const FTerm& T, FLOAT Out[3] )
+{
+	Out[0] = T.Const[0]; Out[1] = T.Const[1]; Out[2] = T.Const[2];
+	if( !T.bNone && Out[0] + Out[1] + Out[2] > 0.05f )
+	{
+		return;
+	}
+	for( INT Index=0; Index<R.TextureUses.Num(); Index++ )
+	{
+		FLOAT Mean[3];
+		if( (R.TextureUses(Index).Uses & STU_Rgb) && TextureMean(R.TextureUses(Index).Texture,Mean) && Mean[0] + Mean[1] + Mean[2] > 0.05f )
+		{
+			Out[0] = Mean[0]; Out[1] = Mean[1]; Out[2] = Mean[2];
+			return;
+		}
+	}
+	Out[0] = Out[1] = Out[2] = 0.5f;
+}
+
+static UBOOL TintIsOne( const FSimpleTint& Tint )
+{
+	return Tint.Constant[0] == 1.0f && Tint.Constant[1] == 1.0f && Tint.Constant[2] == 1.0f && Tint.Vector[0] == INDEX_NONE && Tint.Scalar[0] == INDEX_NONE
+		&& (Tint.ViewFade == 0.0f || Tint.ViewFade == 1.0f);
+}
+
+FString GetSimpleLookClass( const FSimpleMaterialInfo& Info )
+{
+	if( Info.bNotDrawn )
+	{
+		return TEXT("not drawn");
+	}
+	FString Result;
+	#define TAG(Text) { Result += Result.Len() ? FString(TEXT("+")) + TEXT(Text) : FString(TEXT(Text)); }
+	if( Info.BlendMode == BLEND_Translucent || Info.BlendMode == BLEND_Additive || Info.BlendMode == BLEND_Modulate ) { TAG("translucent"); }
+	if( Info.BlendMode == BLEND_Masked ) { TAG("masked"); }
+	const UBOOL bBlend = Info.BlendFactor != SBF_None;
+	if( !bBlend && (Info.Base.Texture == INDEX_NONE || Info.Base.Channel != SCH_Rgb || Info.Base.bOneMinus || !TintIsOne(Info.BaseTint)) ) { TAG("tinted"); }
+	if( Info.bVertexColor || Info.bVertexAlphaInColor || Info.bVertexAlpha ) { TAG("vertex colour"); }
+	if( bBlend ) { TAG("blend"); }
+	if( Info.EmissiveSource != SES_None ) { TAG("emissive"); }
+	if( Info.CubeTexture != INDEX_NONE ) { TAG("env map"); }
+	const UBOOL bBaseAlpha = Info.AlphaSource == SAS_Texture && Info.AlphaRead.Texture == Info.Base.Texture && Info.AlphaRead.Channel == 3
+		&& !Info.AlphaRead.bOneMinus && TintIsOne(Info.AlphaTint);
+	if( Info.AlphaSource != SAS_One && !bBaseAlpha ) { TAG("alpha"); }
+	#undef TAG
+	return Result.Len() ? Result : FString(TEXT("plain texture"));
+}
+
+static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Material, FSimpleMaterialInfo& Info )
+{
+	InitSimpleMaterialInfo( Info );
+	Info.BlendMode = Material->BlendMode;
+	Info.bUnlit = Material->LightingModel == MLM_Unlit;
+	Info.bTwoSided = Material->TwoSided;
+
+	FSimpleReducer R( Resource, Material );
+	FReduced M;
+	ReduceMaterial( R, Material, M );
+
+	// The rules.
+	INT Fired[SRS_Count];
+	for( INT Slot=0; Slot<SRS_Count; Slot++ )
+	{
+		Fired[Slot] = INDEX_NONE;
+		for( INT Index=0; Index<ARRAY_COUNT(GSimpleRules) && Fired[Slot] == INDEX_NONE; Index++ )
+		{
+			if( GSimpleRules[Index].Slot == Slot && (Slot == SRS_Material || Fired[SRS_Material] > 1) && GSimpleRules[Index].Applies(M) )
+			{
+				Fired[Slot] = Index;
+				Info.Rules[Slot] = GSimpleRules[Index].Name;
+			}
+		}
+	}
+	FString Lost;
+	// (the first two rules of the table: not drawn)
+	Info.bNotDrawn = Fired[SRS_Material] <= 1;
+	Info.bReadsScene = M.bScene;
+	const UBOOL bColourIsEmissive = M.ColourRole == SRO_Emissive;
+	// The vertex colour the colour (its colour or its alpha) and the opacity are multiplied by.
+	const FTerm* ColourTerms[2] = { &M.Colour, NULL };
+	if( !M.Colour.bNone && M.Colour.IsBlend() )
+	{
+		ColourTerms[0] = &R.Pool(M.Colour.BlendA);
+		ColourTerms[1] = &R.Pool(M.Colour.BlendB);
+	}
+	for( INT Index=0; Index<2; Index++ )
+	{
+		if( ColourTerms[Index] && !ColourTerms[Index]->bNone )
+		{
+			Info.bVertexColor = Info.bVertexColor || (ColourTerms[Index]->VertexColor >= 0 && ColourTerms[Index]->VertexColor != 3);
+			Info.bVertexAlphaInColor = Info.bVertexAlphaInColor || ColourTerms[Index]->VertexColor == 3;
+		}
+	}
+	Info.bVertexAlpha = !M.Opacity.bNone && M.Opacity.VertexColor >= 0;
+
+	if( !Info.bNotDrawn )
+	{
+		const FString Colour = Info.Rules[SRS_Colour];
+		const FTerm& C = M.Colour;
+		if( Colour == TEXT("blend") )
+		{
+			const FTerm& A = R.Pool(C.BlendA);
+			const FTerm& B = R.Pool(C.BlendB);
+			const FTerm& F = R.Pool(C.BlendFactor);
+			Info.Base = R.ToRead( A.Tex, Lost );
+			Info.BaseTint = R.ToTint( A, Lost );
+			Info.Second = R.ToRead( B.Tex, Lost );
+			Info.SecondTint = R.ToTint( B, Lost );
+			Info.BlendFactor = C.FactorKind == SFK_Uniform ? SBF_Uniform : C.FactorKind == SFK_Texture ? SBF_Texture : SBF_Vertex;
+			Info.FactorTint = R.ToTint( F, Lost );
+			if( F.Tex.Sample )
+			{
+				Info.Factor = R.ToRead( F.Tex, Lost );
+			}
+			Info.FactorVertexChannel = F.VertexColor >= 0 && F.VertexColor < SCH_Rgb ? F.VertexColor : 0;
+			Info.FactorDefault = FSimpleReducer::Typical(F);
+		}
+		else if( Colour == TEXT("texture") || Colour == TEXT("channel") || Colour == TEXT("tint-only") || Colour == TEXT("cube-reflect") )
+		{
+			Info.Base = R.ToRead( C.Tex, Lost );
+			Info.BaseTint = R.ToTint( C, Lost );
+			if( C.Mask.Sample && C.Tex.Sample )
+			{
+				// (the colour times another texture's channel: a blend to black by that channel)
+				Info.BlendFactor = SBF_Texture;
+				Info.Factor = R.ToRead( C.Mask, Lost );
+				Info.Factor.bOneMinus = !Info.Factor.bOneMinus;
+				Info.SecondTint.Constant[0] = Info.SecondTint.Constant[1] = Info.SecondTint.Constant[2] = 0.0f;
+			}
+			if( Colour == TEXT("cube-reflect") )
+			{
+				// (the programs have no reflections: the cube's mean colour, times the tint)
+				Info.CubeTexture = R.SlotOf( C.Cube, TRUE );
+				FLOAT Mean[3] = { 0.5f, 0.5f, 0.5f };
+				TextureMean( C.Cube.Texture, Mean );
+				for( INT Channel=0; Channel<3; Channel++ ) { Info.BaseTint.Constant[Channel] *= Mean[Channel]; }
+			}
+		}
+		else
+		{
+			FallbackColour( R, C, Info.BaseTint.Constant );
+		}
+		const UBOOL bAddsLight = M.BlendMode == BLEND_Additive;
+		const FTerm& ShownA = C.IsBlend() ? R.Pool(C.BlendA) : C;
+		Info.BaseTint.ViewFade = ViewFadeOf( (ShownA.bViewDependent || ShownA.bFresnel) ? ShownA : C, bAddsLight );
+		Info.SecondTint.ViewFade = C.IsBlend() ? ViewFadeOf( R.Pool(C.BlendB), bAddsLight ) : 0.0f;
+		Info.BaseTexture = Info.Base.Texture != INDEX_NONE ? Info.Base.Texture : Info.Second.Texture;
+		// (for a program without the base texture: its mean times the tint's constant)
+		const FTerm& Shown = C.IsBlend() ? R.Pool(C.BlendA) : C;
+		if( !Shown.Tex.Sample || !TextureMean(Shown.Tex.Texture,Info.MeanColour) )
+		{
+			FallbackColour( R, C, Info.MeanColour );
+		}
+		else
+		{
+			for( INT Channel=0; Channel<3; Channel++ ) { Info.MeanColour[Channel] *= Shown.Const[Channel]; }
+		}
+		ApplyViewFade( Info.BaseTint.ViewFade, Info.MeanColour );
+
+		const FString Emissive = Info.Rules[SRS_Emissive];
+		if( Emissive == TEXT("emissive-texture") || Emissive == TEXT("emissive-channel") || Emissive == TEXT("emissive-tint") )
+		{
+			Info.EmissiveSource = Emissive == TEXT("emissive-tint") ? SES_Constant : SES_Texture;
+			Info.EmissiveRead = R.ToRead( M.Emissive.Tex, Lost );
+			Info.EmissiveTint = R.ToTint( M.Emissive, Lost );
+			Info.EmissiveTint.ViewFade = ViewFadeOf( M.Emissive, TRUE );
+			if( M.Emissive.Mask.Sample )
+			{
+				Info.EmissiveMask = R.ToRead( M.Emissive.Mask, Lost );
+			}
+			if( Info.EmissiveSource == SES_Texture && Info.EmissiveRead.Texture == INDEX_NONE )
+			{
+				Info.EmissiveSource = SES_None;
+			}
+		}
+
+		const FString Opacity = Info.Rules[SRS_Opacity];
+		if( Opacity == TEXT("opacity-channel") || (Opacity == TEXT("opacity-view-faded") && M.Opacity.Tex.Sample) )
+		{
+			Info.AlphaSource = SAS_Texture;
+			Info.AlphaRead = R.ToRead( M.Opacity.Tex, Lost );
+			Info.AlphaTint = R.ToTint( M.Opacity, Lost );
+			if( Info.AlphaRead.Texture == INDEX_NONE )
+			{
+				Info.AlphaSource = SAS_Constant;
+			}
+		}
+		else if( Opacity == TEXT("opacity-view-faded") )
+		{
+			Info.AlphaSource = SAS_Constant;
+			Info.AlphaTint = R.ToTint( M.Opacity, Lost );
+		}
+		else if( Opacity == TEXT("opacity-tint") || Opacity == TEXT("opacity-vertex") )
+		{
+			Info.AlphaSource = SAS_Constant;
+			Info.AlphaTint = R.ToTint( M.Opacity, Lost );
+		}
+		else if( Opacity == TEXT("opacity-default") )
+		{
+			Info.AlphaSource = SAS_Constant;
+			Info.AlphaTint.Constant[0] = Info.AlphaTint.Constant[1] = Info.AlphaTint.Constant[2] = Info.AlphaTint.Constant[3] = 0.5f;
+		}
+		if( Opacity == TEXT("opacity-view-faded") )
+		{
+			// (a rim or a camera angle shows most of the surface faint: a quarter of the rest, a rim's half included)
+			const FLOAT Fade = M.Opacity.bFresnel ? 0.5f : 0.25f;
+			for( INT C=0; C<4; C++ ) { Info.AlphaTint.Constant[C] *= Fade; }
+		}
+		Info.bVertexAlpha = Info.bVertexAlpha && Info.AlphaSource != SAS_One;
+	}
+
+	// The census: what must never be drawn.
+	GSimpleMaterialCounters[SMC_Described]++;
+	GSimpleMaterialCounters[SMC_VetoedNormal] += R.NumVetoedNormal;
+	GSimpleMaterialCounters[SMC_VetoedMask] += R.NumVetoedMask;
+	if( Info.bNotDrawn )
+	{
+		GSimpleMaterialCounters[SMC_NotDrawn]++;
+	}
+	else
+	{
+		const FTerm* Shown[3] = { NULL, NULL, &M.Emissive };
+		if( M.Colour.IsBlend() ) { Shown[0] = &R.Pool(M.Colour.BlendA); Shown[1] = &R.Pool(M.Colour.BlendB); } else { Shown[0] = &M.Colour; }
+		for( INT Index=0; Index<3; Index++ )
+		{
+			if( Shown[Index] && !Shown[Index]->bNone && Shown[Index]->Tex.Sample )
+			{
+				GSimpleMaterialCounters[SMC_NormalAsColour] += R.IsNormalMap(Shown[Index]->Tex) ? 1 : 0;
+				GSimpleMaterialCounters[SMC_MaskAsRgb] += Shown[Index]->Tex.Channel == SCH_Rgb && R.IsMask(Shown[Index]->Tex) ? 1 : 0;
+			}
+		}
+		if( M.bScene && (M.BlendMode == BLEND_Opaque || M.BlendMode == BLEND_Masked || (M.BlendMode == BLEND_Translucent && FString(Info.Rules[SRS_Opacity]) == TEXT("opaque"))) )
+		{
+			GSimpleMaterialCounters[SMC_SceneOpaque]++;
+		}
+	}
+
+	// -simplelog: the rules that fired, what each input became, what was dropped.
+	static const UBOOL bLog = ParseParam(appCmdLine(),TEXT("simplelog"));
+	if( bLog )
+	{
+		debugf(TEXT("Simple material %s: look %s; rules %s %s %s %s; colour %s%s; emissive %s; opacity %s; vertex colour %s%s%s"),
+			*Material->GetPathName(),*GetSimpleLookClass(Info),Info.Rules[SRS_Material],Info.Rules[SRS_Colour],Info.Rules[SRS_Emissive],Info.Rules[SRS_Opacity],
+			*R.Describe(M.Colour),bColourIsEmissive ? TEXT(" (emissive)") : TEXT(""),*R.Describe(M.Emissive),*R.Describe(M.Opacity),
+			Info.bVertexColor ? TEXT("rgb ") : TEXT(""),Info.bVertexAlphaInColor ? TEXT("alpha-in-colour ") : TEXT(""),Info.bVertexAlpha ? TEXT("alpha") : TEXT("-"));
+		FString Dropped = M.Colour.Dropped;
+		if( M.Emissive.Dropped.Len() ) { Dropped += FString(TEXT("; emissive: ")) + M.Emissive.Dropped; }
+		if( M.Opacity.Dropped.Len() ) { Dropped += FString(TEXT("; opacity: ")) + M.Opacity.Dropped; }
+		if( Dropped.Len() || Lost.Len() || R.Unreduced.Len() )
+		{
+			debugf(TEXT("  dropped: %s%s%s%s"),*Dropped,*Lost,R.Unreduced.Len() ? TEXT("; reduced to their dominant input: ") : TEXT(""),*R.Unreduced);
+		}
+	}
 }
 
 UTexture* GetSimpleBaseTexture( UMaterial* Material )
@@ -137,173 +1991,39 @@ UTexture* GetSimpleBaseTexture( UMaterial* Material )
 	{
 		return NULL;
 	}
-	TArray<UMaterialExpression*> Diffuse, Emissive, Specular;
-	WalkExpressions( Material->DiffuseColor.Expression, Diffuse );
-	WalkExpressions( Material->EmissiveColor.Expression, Emissive );
-	WalkExpressions( Material->SpecularColor.Expression, Specular );
-	const TArray<UMaterialExpression*>& Colour = (Material->LightingModel == MLM_Unlit || !Diffuse.Num()) ? Emissive : Diffuse;
-	TArray<UTexture*> ColourTextures;
-	TexturesOf( Colour, ColourTextures );
-	UTexture* BaseTexture = BestForRole( ColourTextures, STR_Diffuse );
-	if( BaseTexture && RoleScore(BaseTexture,STR_Diffuse) < 0 )
+	FSimpleReducer R( NULL, Material );
+	FReduced M;
+	ReduceMaterial( R, Material, M );
+	const FTerm& C = M.Colour;
+	if( C.bNone )
 	{
-		TArray<UTexture*> Everywhere;
-		TexturesOf( Diffuse, Everywhere ); TexturesOf( Emissive, Everywhere ); TexturesOf( Specular, Everywhere );
-		UTexture* Named = BestForRole( Everywhere, STR_Diffuse );
-		if( Named && RoleScore(Named,STR_Diffuse) > 0 )
-		{
-			BaseTexture = Named;
-		}
+		return NULL;
 	}
-	return BaseTexture;
+	if( C.IsBlend() )
+	{
+		const FTerm& A = R.Pool(C.BlendA);
+		return A.Tex.Sample ? A.Tex.Texture : R.Pool(C.BlendB).Tex.Texture;
+	}
+	return C.Tex.Sample ? C.Tex.Texture : NULL;
 }
 
-static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Material, FSimpleMaterialInfo& Info )
+void GetSimpleTintValue( const FSimpleTint& Tint, const FLOAT (*PixelConstants)[4], const SWORD* VectorRegisters, const SWORD* ScalarRegisters, FLOAT* OutValue )
 {
-	appMemzero( &Info, sizeof(Info) );
-	Info.BaseTexture = Info.NormalTexture = Info.MaskTexture = Info.EmissiveTexture = INDEX_NONE;
-	Info.ColorVector = INDEX_NONE;
-	Info.BaseTilingU = Info.BaseTilingV = 1.0f;
-	Info.BlendMode = Material->BlendMode;
-	Info.bUnlit = Material->LightingModel == MLM_Unlit;
-	Info.bTwoSided = Material->TwoSided;
-
-	TArray<UMaterialExpression*> Diffuse, Emissive, Specular, Normal, Opacity, Distortion;
-	WalkExpressions( Material->DiffuseColor.Expression, Diffuse );
-	WalkExpressions( Material->EmissiveColor.Expression, Emissive );
-	WalkExpressions( Material->SpecularColor.Expression, Specular );
-	WalkExpressions( Material->Normal.Expression, Normal );
-	WalkExpressions( Material->BlendMode == BLEND_Masked ? Material->OpacityMask.Expression : Material->Opacity.Expression, Opacity );
-	WalkExpressions( Material->Distortion.Expression, Distortion );
-
-	// The colour of the surface: diffuse, or emissive when the material is unlit or has no diffuse.
-	const TArray<UMaterialExpression*>& Colour = (Info.bUnlit || !Diffuse.Num()) ? Emissive : Diffuse;
-	TArray<UTexture*> ColourTextures, NormalTextures, SpecularTextures, EmissiveTextures, OpacityTextures;
-	TexturesOf( Colour, ColourTextures );
-	TexturesOf( Normal, NormalTextures );
-	TexturesOf( Specular, SpecularTextures );
-	TexturesOf( Emissive, EmissiveTextures );
-	TexturesOf( Opacity, OpacityTextures );
-
-	UTexture* BaseTexture = BestForRole( ColourTextures, STR_Diffuse );
-	if( BaseTexture && RoleScore(BaseTexture,STR_Diffuse) < 0 )
+	for( INT C=0; C<4; C++ ) { OutValue[C] = Tint.Constant[C]; }
+	for( INT Index=0; Index<2; Index++ )
 	{
-		// (a material that wires its maps to other inputs than their names say: the diffuse map, wherever it is)
-		TArray<UTexture*> Everywhere;
-		TexturesOf( Diffuse, Everywhere ); TexturesOf( Emissive, Everywhere ); TexturesOf( Specular, Everywhere );
-		UTexture* Named = BestForRole( Everywhere, STR_Diffuse );
-		if( Named && RoleScore(Named,STR_Diffuse) > 0 )
+		if( Tint.Vector[Index] != INDEX_NONE && VectorRegisters[Index] >= 0 )
 		{
-			BaseTexture = Named;
+			const FLOAT* Register = PixelConstants[VectorRegisters[Index]];
+			for( INT C=0; C<4; C++ ) { OutValue[C] *= Tint.VectorChannel[Index] == SCH_Rgb ? Register[C] : Register[Tint.VectorChannel[Index]]; }
+		}
+		if( Tint.Scalar[Index] != INDEX_NONE && ScalarRegisters[Index] >= 0 )
+		{
+			const FLOAT Value = PixelConstants[ScalarRegisters[Index]][0];
+			for( INT C=0; C<4; C++ ) { OutValue[C] *= Value; }
 		}
 	}
-	UTexture* NormalTexture = Info.bUnlit ? NULL : FirstOfKind( NormalTextures, STK_Normal );
-	UTexture* MaskTexture = NULL;
-	UTexture* EmissiveTexture = NULL;
-	if( !Info.bUnlit && Diffuse.Num() && Emissive.Num() )
-	{
-		Info.bEmissive = TRUE;
-		EmissiveTexture = BestForRole( EmissiveTextures, STR_Emissive, BaseTexture );
-	}
-	if( Info.BlendMode != BLEND_Opaque )
-	{
-		Info.bAlphaFromBase = BaseTexture && OpacityTextures.ContainsItem(BaseTexture);
-		UTexture2D* BaseTexture2D = Cast<UTexture2D>(BaseTexture);
-		Info.bAlphaIsRed = Info.bAlphaFromBase && BaseTexture2D
-			&& (BaseTexture2D->Format == PF_DXT1 || BaseTexture2D->Format == PF_G8 || BaseTexture2D->CompressionNoAlpha);
-		if( !Info.bAlphaFromBase && OpacityTextures.Num() )
-		{
-			MaskTexture = OpacityTextures(0);
-		}
-	}
-	if( !MaskTexture && !Info.bUnlit )
-	{
-		MaskTexture = BestForRole( SpecularTextures, STR_Specular, BaseTexture );
-	}
-
-	// No colour texture: the colour itself, where it is a vector parameter's value or a constant.
-	if( !BaseTexture )
-	{
-		for( INT Index=0; Index<Colour.Num() && Info.ColorVector == INDEX_NONE && !Info.bConstantColor; Index++ )
-		{
-			UMaterialExpressionVectorParameter* Parameter = Cast<UMaterialExpressionVectorParameter>(Colour(Index));
-			UMaterialExpressionConstant3Vector* Constant3 = Cast<UMaterialExpressionConstant3Vector>(Colour(Index));
-			UMaterialExpressionConstant4Vector* Constant4 = Cast<UMaterialExpressionConstant4Vector>(Colour(Index));
-			UMaterialExpressionConstant* Constant = Cast<UMaterialExpressionConstant>(Colour(Index));
-			if( Parameter )
-			{
-				Info.ColorVector = Resource->FindUniformVectorParameter( Parameter->ParameterName, Parameter->DefaultValue );
-				if( Info.ColorVector == INDEX_NONE )
-				{
-					// (a parameter the material works on further: its default, as the closest constant)
-					Info.ConstantColor[0] = Parameter->DefaultValue.R; Info.ConstantColor[1] = Parameter->DefaultValue.G;
-					Info.ConstantColor[2] = Parameter->DefaultValue.B; Info.ConstantColor[3] = Parameter->DefaultValue.A;
-					Info.bConstantColor = TRUE;
-				}
-			}
-			else if( Constant3 || Constant4 || Constant )
-			{
-				Info.ConstantColor[0] = Constant3 ? Constant3->R : Constant4 ? Constant4->R : Constant->R;
-				Info.ConstantColor[1] = Constant3 ? Constant3->G : Constant4 ? Constant4->G : Constant->R;
-				Info.ConstantColor[2] = Constant3 ? Constant3->B : Constant4 ? Constant4->B : Constant->R;
-				Info.ConstantColor[3] = Constant4 ? Constant4->A : 1.0f;
-				Info.bConstantColor = TRUE;
-			}
-		}
-	}
-
-	Info.bVertexColor = HasExpression<UMaterialExpressionVertexColor>(Colour);
-	for( INT Index=0; Index<Colour.Num(); Index++ )
-	{
-		UMaterialExpressionTextureCoordinate* Coordinate = Cast<UMaterialExpressionTextureCoordinate>(Colour(Index));
-		if( Colour(Index)->IsA(UMaterialExpressionPanner::StaticClass()) || Colour(Index)->IsA(UMaterialExpressionRotator::StaticClass()) )
-		{
-			Info.bBaseTransformed = TRUE;
-		}
-		else if( Coordinate && (Coordinate->UTiling != 1.0f || Coordinate->VTiling != 1.0f) )
-		{
-			Info.BaseTilingU = Coordinate->UTiling;
-			Info.BaseTilingV = Coordinate->VTiling;
-		}
-	}
-	Info.bReadsScene = Distortion.Num() > 0
-		|| HasExpression<UMaterialExpressionSceneTexture>(Colour) || HasExpression<UMaterialExpressionDestColor>(Colour)
-		|| HasExpression<UMaterialExpressionDestDepth>(Opacity) || HasExpression<UMaterialExpressionDepthBiasedAlpha>(Opacity)
-		|| HasExpression<UMaterialExpressionDepthBiasedBlend>(Colour);
-
-	// Which of the shader's 2D textures those are.
-	TArray<UTexture*> All;
-	TexturesOf( Diffuse, All ); TexturesOf( Emissive, All ); TexturesOf( Specular, All ); TexturesOf( Normal, All ); TexturesOf( Opacity, All );
-	const TArray<TRefCountPtr<FMaterialUniformExpression> >& Uniforms = Resource->GetUniform2DTextureExpressions();
-	for( INT Index=0; Index<Uniforms.Num(); Index++ )
-	{
-		UTexture* Texture = NULL;
-		Uniforms(Index)->GetGameThreadTextureValue( Material, &Texture );
-		if( !Texture )
-		{
-			continue;
-		}
-		if( Texture == BaseTexture && Info.BaseTexture == INDEX_NONE )				{ Info.BaseTexture = Index; }
-		else if( Texture == NormalTexture && Info.NormalTexture == INDEX_NONE )		{ Info.NormalTexture = Index; }
-		else if( Texture == MaskTexture && Info.MaskTexture == INDEX_NONE )			{ Info.MaskTexture = Index; }
-		else if( Texture == EmissiveTexture && Info.EmissiveTexture == INDEX_NONE )	{ Info.EmissiveTexture = Index; }
-	}
-	Info.NumDroppedTextures = All.Num() - (BaseTexture ? 1 : 0) - (NormalTexture ? 1 : 0) - (MaskTexture ? 1 : 0) - (EmissiveTexture ? 1 : 0);
-
-	// -simplelog: what each material became.
-	static const UBOOL bLog = ParseParam(appCmdLine(),TEXT("simplelog"));
-	if( bLog )
-	{
-		debugf(TEXT("Simple material %s: base %s (%i), colour %s, normal %s, mask %s (%i), emissive %s (%i); blend %i%s%s%s%s, tiling %g %g, %i textures dropped"),
-			*Material->GetPathName(),
-			BaseTexture ? *BaseTexture->GetName() : TEXT("-"),Info.BaseTexture,
-			Info.ColorVector != INDEX_NONE ? *FString::Printf(TEXT("UniformVector_%i"),Info.ColorVector)
-				: Info.bConstantColor ? *FString::Printf(TEXT("%g %g %g %g"),Info.ConstantColor[0],Info.ConstantColor[1],Info.ConstantColor[2],Info.ConstantColor[3]) : TEXT("-"),NormalTexture ? *NormalTexture->GetName() : TEXT("-"),
-			MaskTexture ? *MaskTexture->GetName() : TEXT("-"),Info.MaskTexture,EmissiveTexture ? *EmissiveTexture->GetName() : TEXT("-"),Info.EmissiveTexture,
-			Info.BlendMode,Info.bUnlit ? TEXT(" unlit") : TEXT(""),Info.bVertexColor ? TEXT(" vertexcolour") : TEXT(""),
-			Info.bBaseTransformed ? TEXT(" moving") : TEXT(""),Info.bReadsScene ? TEXT(" scene") : TEXT(""),
-			Info.BaseTilingU,Info.BaseTilingV,Info.NumDroppedTextures);
-	}
+	ApplyViewFade( Tint.ViewFade, OutValue );
 }
 
 const FSimpleMaterialInfo* GetSimpleMaterialInfo( const FMaterial* Material )
@@ -337,10 +2057,7 @@ const FSimpleMaterialInfo* GetSimpleMaterialInfo( const FMaterial* Material )
 		else
 		{
 			// (a terrain's material is made of its layers' materials, not of one material's expressions)
-			appMemzero( &Entry->Info, sizeof(Entry->Info) );
-			Entry->Info.BaseTexture = Entry->Info.NormalTexture = Entry->Info.MaskTexture = Entry->Info.EmissiveTexture = INDEX_NONE;
-			Entry->Info.ColorVector = INDEX_NONE;
-			Entry->Info.BaseTilingU = Entry->Info.BaseTilingV = 1.0f;
+			InitSimpleMaterialInfo( Entry->Info );
 			Entry->bValid = Material->DescribeSimpleTerrain( Entry->Info );
 			static const UBOOL bLog = ParseParam(appCmdLine(),TEXT("simplelog"));
 			if( bLog && Material->IsTerrainMaterial() )

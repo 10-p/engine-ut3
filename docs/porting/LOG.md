@@ -7846,3 +7846,77 @@ before the translucency, at GLES3 only: a new pass). Not done.
   `True` there made WAR-Torlan's load 0.3-0.4 s longer (7.2 / 6.9 s warm, 9.2 / 8.8 s cold) for a longest frame after
   the stop of 71 / 106 and 63 / 81 ms, and 1 / 50 pairs waited for at their first draw in the first 20 s of play
   (cold).
+
+## The simple renderer's material rules
+
+The simple renderer's describer walked every expression under a material's colour and emissive inputs, static
+switches and masks unseen, and bound the texture that a score by role and name liked best: a mask, a normal map or
+an input a static switch had turned off could be drawn as colour, a blend drew one side, tints were lost (a vector
+parameter was read only where a material had no texture), and a translucent material's alpha was the mask
+texture's red or the base texture's alpha. DM-Deck's goo fog sheets were opaque lime quads (their opacity is now
+their falloff texture's red times their parameters, at a quarter for the camera angle). The describer is rules
+now (`analysis/gles-fallback.md`, "The engine's part"): a reducer by expression class on the material as compiled,
+texture classifiers that veto, an ordered table of named rules, and program features as `#define`s.
+
+**Census** (`tools/dev/simplerules.py census`, the same rules on cooked packages): retail's 5,612 materials and
+instances with permutations of their own, in 1,212 packages; the rule that fired per slot:
+
+| Slot | Rule (the first that holds) | Retail |
+|---|---|---|
+| material | scene-opaque: an opaque or masked material that reads the scene (a post-process on a mesh), not drawn | 10 |
+| | scene-only: reads the scene and has nothing of its own (distortion, a heat haze, a fog volume), not drawn | 54 |
+| | scene+colour: its own colour in its blend mode, without the scene | 304 |
+| | as-is | 5,244 |
+| colour | blend: two terms mixed by a uniform, a texture's channel or the vertex colour | 1,087 |
+| | cube-reflect: a cube map's mean colour | 92 |
+| | texture: a texture's colour times a tint | 3,631 |
+| | channel: a channel or the luminance as grey, times a tint | 289 |
+| | tint-only: constants, parameters, the vertex colour | 393 |
+| | flat-fallback: the tint, else a texture's mean colour, never black | 56 |
+| emissive | none (or zero by default) / texture / channel times a colour / tint / dropped | 4,263 / 1,072 / 166 / 30 / 17 |
+| opacity | opaque: none (a translucent scene reader's is the scene) | 3,546 |
+| | view-faded: times the view's direction, a quarter (a rim's half) | 162 |
+| | channel: a texture's channel times a tint | 1,475 |
+| | tint / vertex: a constant, the vertex colour's alpha | 313 / 32 |
+| | default: what cannot be read, half covering | 20 |
+
+The three counters that must stay at zero (a normal map as colour, a mask as colour, a scene reader drawn covering
+the scene) are 0, 0 and 0; 61 normal-map reads were vetoed as colour. The mods in the workspace (11 folders, 163
+packages, retail read for what they refer to) have 2,459 materials and instances; 22 are not drawn, and the counters
+are 0, 0 and 0. Expression classes without a rule, reduced to their dominant input (a direction among the inputs makes
+them one): `DotProduct` 488, `Normalize` 230, `Transform` 203, the lens flare expressions 35, `Sine` 12.
+
+**Program text.** A program's text is a function of its feature bits. Both drivers' generators were built on the
+host (`git show` of the one before, the file of this one) and every text hashed: the 2,048 sets of the eleven bits
+there were before, in the three dialects (the session's GLSL ES 1.00, GLSL ES 3.00, GLSL 3.30), give 6,144 vertex
+and pixel texts that are byte for byte the same, and so do the 16 hand-written programs' texts with no variant bit.
+A new bit adds its lines and nothing else. The texts with the new bits were compiled and linked by Mesa's llvmpipe
+(`tools/dev/glslcheck/compile.cpp`, an OpenGL ES 3.2 context): 393 of 426 in the session's dialect (25 sets of the
+new bits, each with 12 sets of the light-map, sky light, skinning, fog and decal bits; the sprite, beam, foliage and
+tree programs with 16 variants each) and all 273 of a GLSL ES 3.00 sample. The 33 that fail are sets no draw gets:
+both light maps at once (25, as the text before fails), and a blend by the vertex colour in a tree's program, which
+has no vertex colour (8).
+
+**Looks, before and after**, by the look class of what is drawn (plain texture, tinted, blend, emissive, env map,
+vertex colour, alpha, masked, translucent, not drawn), the walk before mirrored in Python beside the rules:
+
+| Before -> now | Materials |
+|---|---|
+| the same class | 2,021 (1,078 plain texture) |
+| more terms (a blend, a tint, an emissive, the vertex colour, an alpha) | 3,329: plain texture -> blend 632, -> tinted 365; emissive -> blend+emissive 225; masked+emissive+alpha -> masked+blend+emissive+alpha 245; translucent -> translucent+tinted+vertex colour 199 |
+| an emissive or an alpha less | 154: the emissive is zero by default (`M_Shader_WorldVectorBlend_*`: an emissive texture times a parameter that is 0) or the alpha is the base texture's own |
+| not drawn any more | 48: fog volumes whose opacity is the scene's depth (22, flat-coloured boxes before), heat hazes and distortion, post-process meshes |
+| drawn now | 60: materials without a texture (a tint, a cube map's mean colour, effects coloured by the vertex colour) |
+
+In the same class with other features, 311 (what costs a little more or less for the same look): 205 take their
+alpha as a channel times a tint (`AlphaSelect`) where the mask texture's red was (159 of them translucent effects
+whose opacity is a falloff texture times parameters), 12 a constant; 62 emissives are a channel of the emissive
+texture times a colour; 36 differ in tiling only.
+
+A colour or an emissive times a rim or a camera angle carries constants that make up for the factor's smallness (a
+health pickup's glow is its texture times (456, 365, 213) times a fresnel; an invulnerability sphere's, 42,200 at
+its brightest): 53 blended materials' colours and 27 emissives on retail. Without the factor they draw white. Their
+tint keeps its hue at most at full brightness, and as light it adds draws at a quarter (a rim's at half), per draw,
+so a parameter's value is taken too (`ApplyViewFade`).
+
+Not yet seen in a page: no shots, no frame cost.

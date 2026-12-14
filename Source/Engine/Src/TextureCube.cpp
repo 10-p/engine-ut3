@@ -4,6 +4,7 @@
 =============================================================================*/
 
 #include "EnginePrivate.h"
+#include "SimpleMaterial.h"
 
 IMPLEMENT_CLASS(UTextureCube);
 
@@ -282,6 +283,12 @@ public:
 				INT FirstMip = FaceTexture->Mips.Num() - Owner->NumMips; check(FirstMip>=0);            
 				for( INT MipIndex=0; MipIndex<Owner->NumMips; MipIndex++ )
 				{
+					// (the simple shader tier looks at one small level of each face to tell what the cube holds)
+					if( GRHISimpleMaterialHook && MipData[FaceIndex][MipIndex+FirstMip] != NULL && FaceTexture->Mips(MipIndex+FirstMip).SizeX <= 16
+					&&	(MipIndex == 0 || FaceTexture->Mips(MipIndex+FirstMip-1).SizeX > 16) )
+					{
+						NoteSimpleTextureContent( FaceTexture, MipIndex+FirstMip, MipData[FaceIndex][MipIndex+FirstMip] );
+					}
 					if( MipData[FaceIndex][MipIndex+FirstMip] != NULL )
 					{
 						UINT DestStride;

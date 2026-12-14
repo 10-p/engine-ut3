@@ -127,7 +127,20 @@ enum ESimpleFeatures
 	SF_UniformColor		= 0x100,	// a colour that is no texture's: a white base texture times a uniform colour
 	SF_HeightFog		= 0x200,	// the level's height fog, per pixel from the fog pass's parameters
 	SF_Decal			= 0x400,	// a decal on a static mesh or BSP: its coordinates from its projection
+	// What a material's colour and alpha are beyond one texture (FSimpleMaterialReads): lines put into the pixel
+	// shader where it reads them, only in the programs with these features.
+	SF_BaseSelect		= 0x800,	// the base texture's colour as one of its channels, or one minus either
+	SF_Blend			= 0x1000,	// the colour mixed with a second term's by a constant factor, each with its tint
+	SF_BlendByTexture	= 0x2000,	// by a channel of a texture
+	SF_BlendByVertex	= 0x4000,	// by a channel of the vertex colour (programs written by hand)
+	SF_AlphaSelect		= 0x8000,	// alpha a channel of a texture, or one minus it, times a constant
+	SF_AlphaConstant	= 0x10000,	// alpha a constant
+	SF_VertexColor		= 0x20000,	// times the vertex colour
+	SF_EmissiveConstant	= 0x40000,	// emissive a constant colour; with SF_Emissive, times a channel of the emissive texture
+	SF_EmissiveChannel	= 0x80000,	// two bits: that channel
+	SF_AlphaPremultiply	= 0x200000,	// the colour times alpha (an additive material's)
 };
+enum { SF_EmissiveChannelShift = 19 };
 
 struct FMobileDefine
 {
@@ -307,7 +320,14 @@ static void AppendMobileDefines(TArray<ANSICHAR>& Text,DWORD Features)
 		else if( !strcmp(Name,"ALPHA_VALUE_SOURCE") )		{ Value = (Features & SF_AlphaFromMask) ? MobileDefineDefault("ALPHA_VALUE_SOURCE_MASK_RED") : MobileDefineDefault("ALPHA_VALUE_SOURCE_DIFFUSE_ALPHA"); }
 		else if( !strcmp(Name,"USE_BASE_TEX_COORD_XFORM") )	{ Value = (Features & SF_TexTransform) ? "1" : "0"; }
 		else if( !strcmp(Name,"USE_VERTEX_LIGHTMAP") )		{ Value = (Features & SF_VertexLightMap) ? "1" : "0"; }
-		else if( !strcmp(Name,"USE_EMISSIVE") )				{ Value = (Features & SF_Emissive) ? "1" : "0"; }
+		else if( !strcmp(Name,"USE_EMISSIVE") )				{ Value = (Features & (SF_Emissive | SF_EmissiveConstant)) ? "1" : "0"; }
+		else if( !strcmp(Name,"EMISSIVE_COLOR_SOURCE") && (Features & SF_EmissiveConstant) )	{ Value = MobileDefineDefault("EMISSIVE_COLOR_SOURCE_CONSTANT"); }
+		else if( !strcmp(Name,"EMISSIVE_MASK_SOURCE") && (Features & SF_EmissiveConstant) && (Features & SF_Emissive) )
+		{
+			static const ANSICHAR* Channels[4] = { "EMISSIVE_MASK_SOURCE_EMISSIVE_TEXTURE_RED", "EMISSIVE_MASK_SOURCE_EMISSIVE_TEXTURE_GREEN", "EMISSIVE_MASK_SOURCE_EMISSIVE_TEXTURE_BLUE", "EMISSIVE_MASK_SOURCE_EMISSIVE_TEXTURE_ALPHA" };
+			Value = MobileDefineDefault(Channels[(Features >> SF_EmissiveChannelShift) & 3]);
+		}
+		else if( !strcmp(Name,"USE_VERTEX_COLOR_MULTIPLY") )	{ Value = (Features & SF_VertexColor) ? "1" : "0"; }
 		else if( !strcmp(Name,"USE_GPU_SKINNING") )			{ Value = (Features & SF_Skinned) ? "1" : "0"; }
 		else if( !strcmp(Name,"USE_UNIFORM_COLOR_MULTIPLY") )	{ Value = (Features & SF_UniformColor) ? "1" : "0"; }
 		else if( !strcmp(Name,"USE_HEIGHT_FOG") )			{ Value = (Features & SF_HeightFog) ? "1" : "0"; }
@@ -339,6 +359,68 @@ static GLuint CompileMobileShader(GLenum Kind,const TArray<ANSICHAR>& Text,DWORD
 		return 0;
 	}
 	return Object;
+}
+
+/**
+ * The lines a colour and alpha beyond one texture need (SF_BaseSelect to SF_AlphaConstant), put in where the mobile
+ * pixel shader reads its base texture and alpha. Without those features the text does not change.
+ */
+static void AppendSimpleMaterialLines(TArray<ANSICHAR>& Prefix,TArray<ANSICHAR>& Body,DWORD Features)
+{
+	if( Features & SF_BaseSelect )
+	{
+		AppendText(Prefix,"\nuniform lowp vec4 SimpleBaseSelect;\nuniform lowp vec2 SimpleBaseMode;\n");
+	}
+	if( Features & SF_Blend )
+	{
+		AppendText(Prefix,"\nuniform sampler2D SimpleTextureSecond;\nuniform lowp vec4 SimpleSecondSelect;\nuniform lowp vec2 SimpleSecondMode;\nuniform highp vec2 SimpleSecondTiling;\n"
+			"uniform mediump vec3 SimpleBaseTint;\nuniform mediump vec3 SimpleSecondTint;\nuniform mediump float SimpleFactorBias;\n");
+	}
+	if( Features & SF_BlendByTexture )
+	{
+		AppendText(Prefix,"uniform sampler2D SimpleTextureFactor;\nuniform mediump vec4 SimpleFactorSelect;\nuniform highp vec2 SimpleFactorTiling;\n");
+	}
+	if( Features & (SF_AlphaSelect | SF_AlphaConstant) )
+	{
+		AppendText(Prefix,"\nuniform mediump float SimpleAlphaBias;\n");
+	}
+	if( Features & SF_AlphaSelect )
+	{
+		AppendText(Prefix,"uniform sampler2D SimpleTextureAlpha;\nuniform mediump vec4 SimpleAlphaSelect;\nuniform highp vec2 SimpleAlphaTiling;\n");
+	}
+	static const ANSICHAR BaseRead[] = "lowp vec4 BaseColor = texture2DBias( TextureBase, BaseTextureCoord, DEFAULT_LOD_BIAS );";
+	TArray<ANSICHAR> Colour;
+	AppendText(Colour,BaseRead);
+	if( Features & SF_BaseSelect )
+	{
+		AppendText(Colour,"\n\t\tBaseColor.rgb = BaseColor.rgb * SimpleBaseMode.x + vec3(dot(BaseColor, SimpleBaseSelect) + SimpleBaseMode.y);");
+	}
+	if( Features & SF_Blend )
+	{
+		AppendText(Colour,"\n\t\tlowp vec4 SimpleSecond = texture2D( SimpleTextureSecond, FinalBaseUV * SimpleSecondTiling );"
+			"\n\t\tSimpleSecond.rgb = SimpleSecond.rgb * SimpleSecondMode.x + vec3(dot(SimpleSecond, SimpleSecondSelect) + SimpleSecondMode.y);");
+		AppendText(Colour,(Features & SF_BlendByTexture)
+			? "\n\t\tmediump float SimpleFactor = clamp(dot(texture2D( SimpleTextureFactor, FinalBaseUV * SimpleFactorTiling ), SimpleFactorSelect) + SimpleFactorBias, 0.0, 1.0);"
+			: "\n\t\tmediump float SimpleFactor = SimpleFactorBias;");
+		AppendText(Colour,"\n\t\tBaseColor.rgb = mix(BaseColor.rgb * SimpleBaseTint, SimpleSecond.rgb * SimpleSecondTint, SimpleFactor);");
+	}
+	if( Colour.Num() > (INT)strlen(BaseRead) )
+	{
+		Colour.AddItem(0);
+		ReplaceInText(Body,BaseRead,&Colour(0));
+	}
+	if( Features & SF_AlphaPremultiply )
+	{
+		ReplaceInText(Body,"gl_FragColor = AlphaBlend(PolyColor);","PolyColor.rgb *= PolyColor.a;\n\t\tgl_FragColor = AlphaBlend(PolyColor);");
+	}
+	if( Features & SF_AlphaConstant )
+	{
+		ReplaceInText(Body,"ALPHAKILL( AlphaVal )","AlphaVal = SimpleAlphaBias;\n\t\t\tALPHAKILL( AlphaVal )");
+	}
+	else if( Features & SF_AlphaSelect )
+	{
+		ReplaceInText(Body,"ALPHAKILL( AlphaVal )","AlphaVal = dot(texture2D( SimpleTextureAlpha, FinalBaseUV * SimpleAlphaTiling ), SimpleAlphaSelect) + SimpleAlphaBias;\n\t\t\tALPHAKILL( AlphaVal )");
+	}
 }
 
 FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Features)
@@ -431,8 +513,15 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 	// (a vertex light map is a colour in gamma space, as the game's own shader reads it; without BGRA vertex
 	// attributes it arrives blue first)
 	AppendText(VertexText,GOpenGLES ? "#define LIGHTMAPA_RGB pow(LightMapA.zyx, vec3(2.2))\n" : "#define LIGHTMAPA_RGB pow(LightMapA.xyz, vec3(2.2))\n");
+	TArray<ANSICHAR> VertexBody = MobileVertexBody;
+	if( Features & SF_VertexColor )
+	{
+		// (the vertex colour arrives blue first where the light map does)
+		AppendText(VertexText,GOpenGLES ? "#define SIMPLE_VERTEX_COLOR VertexColor.bgra\n" : "#define SIMPLE_VERTEX_COLOR VertexColor\n");
+		ReplaceInText(VertexBody,"VertexColor.bgra","SIMPLE_VERTEX_COLOR");
+	}
 	AppendText(VertexText,"#line 10000\n");
-	AppendText(VertexText,&MobileVertexBody(0));
+	AppendText(VertexText,&VertexBody(0));
 	// Direct3D's clip space and pixel centres, as every translated vertex shader ends.
 	AppendText(VertexText,"\nvoid main()\n{\n\tMain();\n\tgl_Position.y = -gl_Position.y;\n\tgl_Position.xy += u_posfix.xy * gl_Position.w;\n\tgl_Position.z = gl_Position.z * 2.0 - gl_Position.w;\n}\n");
 	VertexText.AddItem(0);
@@ -452,8 +541,10 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 	{
 		AppendText(PixelText,"\nuniform highp vec3 FogCameraPosition;\n");
 	}
+	TArray<ANSICHAR> PixelBody = MobilePixelBody;
+	AppendSimpleMaterialLines(PixelText,PixelBody,Features);
 	AppendText(PixelText,"\n#line 10000\n");
-	AppendText(PixelText,&MobilePixelBody(0));
+	AppendText(PixelText,&PixelBody(0));
 	PixelText.AddItem(0);
 
 	const GLuint VertexObject = CompileMobileShader(GL_VERTEX_SHADER,VertexText,Features);
@@ -499,6 +590,22 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 			Program->DecalMatrix = GL.GetUniformLocation(Object,"DecalMatrix");
 			Program->DecalLocation = GL.GetUniformLocation(Object,"DecalLocation");
 			Program->DecalOffset = GL.GetUniformLocation(Object,"DecalOffset");
+			Program->SimpleTextureSecond = GL.GetUniformLocation(Object,"SimpleTextureSecond");
+			Program->SimpleTextureFactor = GL.GetUniformLocation(Object,"SimpleTextureFactor");
+			Program->SimpleTextureAlpha = GL.GetUniformLocation(Object,"SimpleTextureAlpha");
+			Program->SimpleBaseSelect = GL.GetUniformLocation(Object,"SimpleBaseSelect");
+			Program->SimpleBaseMode = GL.GetUniformLocation(Object,"SimpleBaseMode");
+			Program->SimpleSecondSelect = GL.GetUniformLocation(Object,"SimpleSecondSelect");
+			Program->SimpleSecondMode = GL.GetUniformLocation(Object,"SimpleSecondMode");
+			Program->SimpleSecondTiling = GL.GetUniformLocation(Object,"SimpleSecondTiling");
+			Program->SimpleFactorTiling = GL.GetUniformLocation(Object,"SimpleFactorTiling");
+			Program->SimpleAlphaTiling = GL.GetUniformLocation(Object,"SimpleAlphaTiling");
+			Program->SimpleBaseTint = GL.GetUniformLocation(Object,"SimpleBaseTint");
+			Program->SimpleSecondTint = GL.GetUniformLocation(Object,"SimpleSecondTint");
+			Program->SimpleFactorSelect = GL.GetUniformLocation(Object,"SimpleFactorSelect");
+			Program->SimpleFactorBias = GL.GetUniformLocation(Object,"SimpleFactorBias");
+			Program->SimpleAlphaSelect = GL.GetUniformLocation(Object,"SimpleAlphaSelect");
+			Program->SimpleAlphaBias = GL.GetUniformLocation(Object,"SimpleAlphaBias");
 			NumSimplePrograms++;
 			debugf(NAME_Init,TEXT("Simple shader tier: the mobile program for features %02x (%i programs)"),Features,NumSimplePrograms);
 		}
@@ -560,7 +667,7 @@ enum ESimpleReason
 	SR_NotAMaterial,		// no material's pixel shader: depth, shadow, post-process, canvas
 	SR_AnotherPass,			// a material's shader of a pass that is not the base pass (a dynamic light's)
 	SR_Blended,				// a translucent, additive or modulating material
-	SR_NoBaseTexture,
+	SR_NotDrawn,			// the rules say the material is not drawn: it shows the scene behind it and nothing of its own
 	SR_ReadsScene,
 	SR_DirectionalLightMap,
 	SR_VertexFactory,		// not the local vertex factory: skinned meshes, particles, terrain, decals, trees
@@ -571,12 +678,235 @@ enum ESimpleReason
 const TCHAR* GSimpleReasonNames[SR_Count] =
 {
 	TEXT("taken"), TEXT("no material (depth, shadow, post-process, canvas)"), TEXT("another pass (dynamic light)"), TEXT("blended material"),
-	TEXT("no base texture"), TEXT("reads the scene"), TEXT("directional light map"), TEXT("another vertex factory"),
+	TEXT("not drawn by the rules"), TEXT("reads the scene"), TEXT("directional light map"), TEXT("another vertex factory"),
 	TEXT("inputs missing"), TEXT("program failed")
 };
 
 /** -simplecensus: which input a binding lacked, once per binding. */
 #define SIMPLE_MISSING(What) if( bSimpleCensus ) { debugf(TEXT("simplecensus: a binding lacks %s (pass flags 0x%x)"),What,SimplePassFlags); }
+
+/** The texture unit of one of the material's 2D textures in a pixel shader (-1: none, or the shader does not read it). */
+static INT SimpleSamplerUnit(FOpenGLPixelShader* PixelShader,INT Texture)
+{
+	if( Texture == INDEX_NONE )
+	{
+		return -1;
+	}
+	ANSICHAR Name[24];
+	appSprintfANSI(Name,"Texture2D_%d",Texture);
+	const FOpenGLNamedConstant* Sampler = PixelShader->FindConstant(Name,TRUE);
+	return Sampler ? Sampler->Index : -1;
+}
+
+/** A unit no sampler of the pixel shader uses (one of the first eight, which every context has), for the white texture. */
+static INT SimpleFreeUnit(FOpenGLPixelShader* PixelShader)
+{
+	DWORD Used = 0;
+	for( INT Index=0; Index<PixelShader->NamedConstants.Num(); Index++ )
+	{
+		const FOpenGLNamedConstant& Constant = PixelShader->NamedConstants(Index);
+		for( INT Unit=Constant.Index; Constant.bSampler && Unit<Constant.Index + Max<INT>(Constant.Count,1) && Unit<32; Unit++ )
+		{
+			Used |= 1u << Unit;
+		}
+	}
+	for( INT Unit=0; Unit<8; Unit++ )
+	{
+		if( !(Used & (1u << Unit)) )
+		{
+			return Unit;
+		}
+	}
+	return -1;
+}
+
+static UBOOL SimpleTintIsOne(const FSimpleTint& Tint)
+{
+	return Tint.Constant[0] == 1.0f && Tint.Constant[1] == 1.0f && Tint.Constant[2] == 1.0f && Tint.Vector[0] == INDEX_NONE && Tint.Scalar[0] == INDEX_NONE
+		&& (Tint.ViewFade == 0.0f || Tint.ViewFade == 1.0f);
+}
+
+/** A colour read's select and mode: rgb' = rgb * Mode[0] + dot(texel, Select) + Mode[1]. */
+static void SimpleColourSelect(const FSimpleTextureRead& Read,FLOAT* Select,FLOAT* Mode)
+{
+	Select[0] = Select[1] = Select[2] = Select[3] = 0.0f;
+	const FLOAT Sign = Read.bOneMinus ? -1.0f : 1.0f;
+	Mode[1] = Read.bOneMinus ? 1.0f : 0.0f;
+	if( Read.Channel == SCH_Rgb )
+	{
+		Mode[0] = Sign;
+		return;
+	}
+	Mode[0] = 0.0f;
+	if( Read.Channel == SCH_Luminance )
+	{
+		Select[0] = 0.3f * Sign; Select[1] = 0.59f * Sign; Select[2] = 0.11f * Sign;
+	}
+	else
+	{
+		Select[Read.Channel & 3] = Sign;
+	}
+}
+
+/** A scalar read's select and bias: dot(texel, Select) + Bias, one channel (red for the colour) or one minus it. */
+static void SimpleScalarSelect(const FSimpleTextureRead& Read,FLOAT* Select,FLOAT& Bias)
+{
+	Select[0] = Select[1] = Select[2] = Select[3] = 0.0f;
+	Select[Read.Channel < SCH_Rgb ? Read.Channel : 0] = Read.bOneMinus ? -1.0f : 1.0f;
+	Bias = Read.bOneMinus ? 1.0f : 0.0f;
+}
+
+/** The pixel registers of a tint's live values. */
+static void ResolveSimpleTint(FOpenGLPixelShader* PixelShader,const FSimpleTint& Tint,INT NumRegisters,FSimpleTintRegisters& Out)
+{
+	for( INT Index=0; Index<2; Index++ )
+	{
+		ANSICHAR Name[32];
+		Out.Vector[Index] = Out.Scalar[Index] = -1;
+		if( Tint.Vector[Index] != INDEX_NONE )
+		{
+			appSprintfANSI(Name,"UniformVector_%d",Tint.Vector[Index]);
+			const FOpenGLNamedConstant* Register = PixelShader->FindConstant(Name);
+			Out.Vector[Index] = Register && Register->Index < NumRegisters ? Register->Index : -1;
+		}
+		if( Tint.Scalar[Index] != INDEX_NONE )
+		{
+			appSprintfANSI(Name,"UniformScalar_%d",Tint.Scalar[Index]);
+			const FOpenGLNamedConstant* Register = PixelShader->FindConstant(Name);
+			Out.Scalar[Index] = Register && Register->Index < NumRegisters ? Register->Index : -1;
+		}
+	}
+}
+
+/** A tint's value now, from the registers the engine set for this draw. */
+static void SimpleTintValue(const FSimpleMaterialReads& Reads,INT Slot,const FLOAT (*PixelConstants)[4],FLOAT* Out)
+{
+	GetSimpleTintValue(*Reads.Tints[Slot],PixelConstants,Reads.TintRegisters[Slot].Vector,Reads.TintRegisters[Slot].Scalar,Out);
+}
+
+/**
+ * Where a material's colour and alpha are in a pixel shader, and the features a program needs to read them; FALSE
+ * when the shader lacks the base texture. bVertexFactor: the program can mix by the vertex colour.
+ */
+static UBOOL ResolveSimpleReads(FOpenGLPixelShader* PixelShader,INT NumRegisters,const FSimpleMaterialInfo& Material,UBOOL bVertexFactor,FSimpleMaterialReads& Reads,DWORD& Features,INT& BaseUnit,INT& MaskUnit,INT& WhiteUnit)
+{
+	appMemzero(&Reads,sizeof(Reads));
+	Reads.SecondUnit = Reads.FactorUnit = Reads.AlphaUnit = -1;
+	Features = 0;
+	BaseUnit = MaskUnit = WhiteUnit = -1;
+
+	// The colour: one term, or two mixed. A blend by the vertex colour, in a program that has none, draws the term
+	// the factor mostly picks.
+	UBOOL bBlend = Material.BlendFactor == SBF_Uniform || Material.BlendFactor == SBF_Texture || (Material.BlendFactor == SBF_Vertex && bVertexFactor);
+	const UBOOL bSecondOnly = Material.BlendFactor == SBF_Vertex && !bVertexFactor && Material.FactorDefault > 0.5f;
+	const FSimpleTextureRead& Base = bSecondOnly ? Material.Second : Material.Base;
+	Reads.Tints[STS_Base] = bSecondOnly ? &Material.SecondTint : &Material.BaseTint;
+	Reads.Tints[STS_Second] = &Material.SecondTint;
+	Reads.Tints[STS_Factor] = &Material.FactorTint;
+	Reads.Tints[STS_Alpha] = &Material.AlphaTint;
+	Reads.Tints[STS_Emissive] = &Material.EmissiveTint;
+	for( INT Slot=0; Slot<5; Slot++ )
+	{
+		ResolveSimpleTint(PixelShader,*Reads.Tints[Slot],NumRegisters,Reads.TintRegisters[Slot]);
+	}
+	if( Base.Texture != INDEX_NONE )
+	{
+		BaseUnit = SimpleSamplerUnit(PixelShader,Base.Texture);
+		if( BaseUnit < 0 )
+		{
+			return FALSE;
+		}
+	}
+	if( bBlend )
+	{
+		Reads.SecondUnit = SimpleSamplerUnit(PixelShader,Material.Second.Texture);
+		Reads.FactorUnit = Material.BlendFactor == SBF_Texture ? SimpleSamplerUnit(PixelShader,Material.Factor.Texture) : -1;
+		// (a texture this shader does not read: the colour is the first term)
+		bBlend = (Material.Second.Texture == INDEX_NONE || Reads.SecondUnit >= 0) && (Material.BlendFactor != SBF_Texture || Reads.FactorUnit >= 0);
+	}
+	SimpleColourSelect(Base,Reads.BaseSelect,Reads.BaseMode);
+	Reads.BaseTiling[0] = Base.TilingU;
+	Reads.BaseTiling[1] = Base.TilingV;
+	Features |= (Base.Channel != SCH_Rgb || Base.bOneMinus) ? SF_BaseSelect : 0;
+	Features |= (Base.TilingU != 1.0f || Base.TilingV != 1.0f) ? SF_TexTransform : 0;
+	if( bBlend )
+	{
+		Features |= SF_Blend | (Material.BlendFactor == SBF_Texture ? SF_BlendByTexture : 0) | (Material.BlendFactor == SBF_Vertex ? SF_BlendByVertex : 0);
+		SimpleColourSelect(Material.Second,Reads.SecondSelect,Reads.SecondMode);
+		Reads.SecondTiling[0] = Material.Second.TilingU;
+		Reads.SecondTiling[1] = Material.Second.TilingV;
+		if( Material.BlendFactor == SBF_Texture )
+		{
+			SimpleScalarSelect(Material.Factor,Reads.FactorSelect,Reads.FactorBias);
+			Reads.FactorTiling[0] = Material.Factor.TilingU;
+			Reads.FactorTiling[1] = Material.Factor.TilingV;
+		}
+		else if( Material.BlendFactor == SBF_Vertex )
+		{
+			Reads.FactorSelect[Material.FactorVertexChannel & 3] = 1.0f;
+		}
+		else
+		{
+			Reads.FactorBias = 1.0f;
+		}
+	}
+	else if( Base.Texture == INDEX_NONE || !SimpleTintIsOne(*Reads.Tints[STS_Base]) )
+	{
+		Features |= SF_UniformColor;
+	}
+	if( Base.Texture == INDEX_NONE || (bBlend && Reads.SecondUnit < 0) )
+	{
+		WhiteUnit = SimpleFreeUnit(PixelShader);
+		if( WhiteUnit < 0 )
+		{
+			return FALSE;
+		}
+		BaseUnit = BaseUnit < 0 ? WhiteUnit : BaseUnit;
+		Reads.SecondUnit = (bBlend && Reads.SecondUnit < 0) ? WhiteUnit : Reads.SecondUnit;
+	}
+
+	// Alpha: the base texture's as the engine's shaders read it; a texture's red as before; else a channel of a
+	// texture, or a constant, times its tint.
+	if( Material.AlphaSource == SAS_Texture )
+	{
+		const FSimpleTextureRead& Alpha = Material.AlphaRead;
+		const INT AlphaUnit = SimpleSamplerUnit(PixelShader,Alpha.Texture);
+		const UBOOL bPlain = !Alpha.bOneMinus && SimpleTintIsOne(Material.AlphaTint);
+		if( bPlain && Alpha.Texture == Base.Texture && Alpha.Channel == 3 && Alpha.TilingU == Base.TilingU && Alpha.TilingV == Base.TilingV )
+		{
+		}
+		else if( bPlain && AlphaUnit >= 0 && Alpha.Channel == 0 && Alpha.TilingU == 1.0f && Alpha.TilingV == 1.0f )
+		{
+			MaskUnit = AlphaUnit;
+			Features |= SF_AlphaFromMask;
+		}
+		else if( AlphaUnit >= 0 )
+		{
+			Reads.AlphaUnit = AlphaUnit;
+			SimpleScalarSelect(Alpha,Reads.AlphaSelect,Reads.AlphaBias);
+			Reads.AlphaTiling[0] = Alpha.TilingU;
+			Reads.AlphaTiling[1] = Alpha.TilingV;
+			Features |= SF_AlphaSelect;
+		}
+		else
+		{
+			// (a texture this shader does not read: the tint alone)
+			Reads.AlphaBias = 1.0f;
+			Features |= SF_AlphaConstant;
+		}
+	}
+	else if( Material.AlphaSource == SAS_Constant )
+	{
+		Reads.AlphaBias = 1.0f;
+		Features |= SF_AlphaConstant;
+	}
+	// (an additive material's colour is times its opacity)
+	if( Material.BlendMode == BLEND_Additive && Material.AlphaSource != SAS_One )
+	{
+		Features |= SF_AlphaPremultiply;
+	}
+	return TRUE;
+}
 
 /** Finds, once per bound shader state and material, whether the tier draws them and with what. */
 void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
@@ -592,19 +922,23 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	Binding.BaseUnit = Binding.LightMapUnit = Binding.MaskUnit = Binding.EmissiveUnit = -1;
 	Binding.BoneMatrices = -1;
 	Binding.NumBoneRegisters = 0;
-	Binding.ColorVector = -1;
+	Binding.WhiteUnit = -1;
 	Binding.CameraPosition = -1;
 	Binding.BoneToDecal = Binding.DecalLocation = Binding.DecalOffset = -1;
+	Binding.bFlat = FALSE;
+	appMemzero(&Binding.Reads,sizeof(Binding.Reads));
 
 	// (with nothing else to draw them, the renderer's own session takes blended materials too, in the blend state the
-	// engine set: the base texture and its alpha, without what the material reads of the scene)
+	// engine set, without what the material reads of the scene)
 	const UBOOL bBlended = Material.BlendMode != BLEND_Opaque && Material.BlendMode != BLEND_Masked;
-	// (a colour that is no texture's, a vector parameter's or a constant: a white texture times that colour)
-	const UBOOL bUniformColor = Material.BaseTexture == INDEX_NONE && (Material.bConstantColor || Material.ColorVector != INDEX_NONE);
-	if( ((bBlended || Material.bReadsScene) && !GOpenGLSimpleSession) || (Material.BaseTexture == INDEX_NONE && !bUniformColor) || (SimplePassFlags & SPF_DirectionalLightMap) )
+	if( Material.bNotDrawn )
 	{
-		Binding.Reason = Material.BaseTexture == INDEX_NONE ? SR_NoBaseTexture : (Material.bReadsScene && !GOpenGLSimpleSession) ? SR_ReadsScene
-			: (bBlended && !GOpenGLSimpleSession) ? SR_Blended : SR_DirectionalLightMap;
+		Binding.Reason = SR_NotDrawn;
+		return;
+	}
+	if( ((bBlended || Material.bReadsScene) && !GOpenGLSimpleSession) || (SimplePassFlags & SPF_DirectionalLightMap) )
+	{
+		Binding.Reason = (Material.bReadsScene && !GOpenGLSimpleSession) ? SR_ReadsScene : (bBlended && !GOpenGLSimpleSession) ? SR_Blended : SR_DirectionalLightMap;
 		return;
 	}
 	if( VertexShader->SimpleKind == 0 )
@@ -616,7 +950,7 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 		Binding.Reason = SR_VertexFactory;
 		return;
 	}
-	UBOOL bPosition = FALSE, bTexCoord = FALSE, bLightMapCoordinate = FALSE, bVertexLightMap = FALSE, bBlendWeight = FALSE, bBlendIndices = FALSE;
+	UBOOL bPosition = FALSE, bTexCoord = FALSE, bLightMapCoordinate = FALSE, bVertexLightMap = FALSE, bBlendWeight = FALSE, bBlendIndices = FALSE, bVertexColor = FALSE;
 	const TArray<FOpenGLVertexElement>& Elements = State->VertexDeclaration->Elements;
 	for( INT ElementIndex=0; ElementIndex<Elements.Num(); ElementIndex++ )
 	{
@@ -626,6 +960,7 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 		bVertexLightMap |= Elements(ElementIndex).Location == GLSL_ATTRIB_TexCoord0 + 5;
 		bBlendWeight |= Elements(ElementIndex).Location == GLSL_ATTRIB_BlendWeight;
 		bBlendIndices |= Elements(ElementIndex).Location == GLSL_ATTRIB_BlendIndices;
+		bVertexColor |= Elements(ElementIndex).Location == GLSL_ATTRIB_Color1;
 	}
 	// (a beam's or a trail's vertex shader uses what the local vertex factory's does; its streams are a particle's)
 	const UBOOL bSkinned = VertexShader->SimpleKind == 3;
@@ -641,12 +976,28 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	}
 
 	// Where the engine puts what the mobile program takes.
-	ANSICHAR SamplerName[24];
-	appSprintfANSI(SamplerName,"Texture2D_%d",Material.BaseTexture);
-	const FOpenGLNamedConstant* BaseSampler = bUniformColor ? NULL : PixelShader->FindConstant(SamplerName,TRUE);
 	const FOpenGLNamedConstant* LocalToWorld = VertexShader->FindConstant("LocalToWorld");
-	INT BaseUnit = BaseSampler ? BaseSampler->Index : -1;
 	DWORD Features = 0;
+	INT BaseUnit = -1, MaskUnit = -1, WhiteUnit = -1;
+	if( !ResolveSimpleReads(PixelShader,MAX_PIXEL_CONSTANTS,Material,FALSE,Binding.Reads,Features,BaseUnit,MaskUnit,WhiteUnit) )
+	{
+		// (a texture the compiler left out of this pass's shader: the colour's mean, flat)
+		SIMPLE_MISSING(TEXT("the base texture's sampler; drawn in its mean colour"));
+		WhiteUnit = BaseUnit = SimpleFreeUnit(PixelShader);
+		MaskUnit = -1;
+		Features = SF_UniformColor;
+		Binding.bFlat = TRUE;
+		if( BaseUnit < 0 )
+		{
+			return;
+		}
+	}
+	Binding.WhiteUnit = WhiteUnit;
+	Binding.MaskUnit = MaskUnit;
+	if( Material.bVertexColor || Material.bVertexAlphaInColor || Material.bVertexAlpha )
+	{
+		Features |= bVertexColor ? SF_VertexColor : 0;
+	}
 	if( VertexShader->SimpleKind == 4 )
 	{
 		const FOpenGLNamedConstant* BoneToDecal = VertexShader->FindConstant("BoneToDecal");
@@ -662,40 +1013,9 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 		Binding.DecalOffset = DecalOffset->Index;
 		Features |= SF_Decal;
 	}
-	if( bUniformColor )
+	if( !LocalToWorld || LocalToWorld->Index + 4 > MAX_VERTEX_CONSTANTS )
 	{
-		// The white texture goes on a unit no sampler of the pixel shader uses (one of the first eight, which every
-		// context has), and the colour is the material's register or its constant.
-		DWORD Used = 0;
-		for( INT Index=0; Index<PixelShader->NamedConstants.Num(); Index++ )
-		{
-			const FOpenGLNamedConstant& Constant = PixelShader->NamedConstants(Index);
-			for( INT Unit=Constant.Index; Constant.bSampler && Unit<Constant.Index + Max<INT>(Constant.Count,1) && Unit<32; Unit++ )
-			{
-				Used |= 1u << Unit;
-			}
-		}
-		for( INT Unit=0; Unit<8 && BaseUnit < 0; Unit++ )
-		{
-			BaseUnit = (Used & (1u << Unit)) ? -1 : Unit;
-		}
-		if( Material.ColorVector != INDEX_NONE )
-		{
-			ANSICHAR VectorName[24];
-			appSprintfANSI(VectorName,"UniformVector_%d",Material.ColorVector);
-			const FOpenGLNamedConstant* ColorVector = PixelShader->FindConstant(VectorName);
-			Binding.ColorVector = ColorVector ? ColorVector->Index : -1;
-			if( !ColorVector )
-			{
-				SIMPLE_MISSING(TEXT("the colour's uniform vector"));
-				return;
-			}
-		}
-		Features |= SF_UniformColor;
-	}
-	if( BaseUnit < 0 || !LocalToWorld || LocalToWorld->Index + 4 > MAX_VERTEX_CONSTANTS )
-	{
-		SIMPLE_MISSING(BaseUnit < 0 ? TEXT("the base texture's sampler") : TEXT("LocalToWorld"));
+		SIMPLE_MISSING(TEXT("LocalToWorld"));
 		return;
 	}
 	if( bSkinned )
@@ -727,24 +1047,30 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 		}
 		if( !LightMapSampler || !LightMapScale || !ScaleBias || !bLightMapCoordinate )
 		{
-			SIMPLE_MISSING(!LightMapSampler ? TEXT("the light map's sampler") : !LightMapScale ? TEXT("LightMapScale (pixel)") : !ScaleBias ? TEXT("LightMapCoordinateScaleBias") : TEXT("the light map coordinate stream"));
-			return;
+			// (a lit material whose light the compiler left out, one with no diffuse colour: drawn unlit)
+			SIMPLE_MISSING(!LightMapSampler ? TEXT("the light map's sampler; drawn unlit") : !LightMapScale ? TEXT("LightMapScale (pixel); drawn unlit")
+				: !ScaleBias ? TEXT("LightMapCoordinateScaleBias; drawn unlit") : TEXT("the light map coordinate stream; drawn unlit"));
 		}
-		Binding.LightMapUnit = LightMapSampler->Index;
-		Binding.LightMapScale = LightMapScale->Index;
-		Binding.LightMapCoordinateScaleBias = ScaleBias->Index;
-		Features |= SF_LightMap;
+		else
+		{
+			Binding.LightMapUnit = LightMapSampler->Index;
+			Binding.LightMapScale = LightMapScale->Index;
+			Binding.LightMapCoordinateScaleBias = ScaleBias->Index;
+			Features |= SF_LightMap;
+		}
 	}
 	else if( SimplePassFlags & SPF_VertexLightMap )
 	{
 		const FOpenGLNamedConstant* LightMapScale = VertexShader->FindConstant("LightMapScale");
 		if( !LightMapScale || !bVertexLightMap )
 		{
-			SIMPLE_MISSING(!LightMapScale ? TEXT("LightMapScale (vertex)") : TEXT("the vertex light map stream"));
-			return;
+			SIMPLE_MISSING(!LightMapScale ? TEXT("LightMapScale (vertex); drawn unlit") : TEXT("the vertex light map stream; drawn unlit"));
 		}
-		Binding.LightMapScale = LightMapScale->Index;
-		Features |= SF_VertexLightMap;
+		else
+		{
+			Binding.LightMapScale = LightMapScale->Index;
+			Features |= SF_VertexLightMap;
+		}
 	}
 	else if( SimplePassFlags & SPF_SkyLight )
 	{
@@ -767,38 +1093,28 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	{
 		Features |= SF_AlphaKill;
 	}
-	if( Material.BlendMode == BLEND_Masked || (bBlended && Material.BlendMode != BLEND_Additive) )
+	if( Material.BlendMode == BLEND_Opaque )
 	{
-		if( Material.bAlphaIsRed && BaseSampler )
+		// (an opaque material's alpha is not seen)
+		Features &= ~(SF_AlphaFromMask | SF_AlphaSelect | SF_AlphaConstant);
+	}
+	if( Material.EmissiveSource == SES_Texture )
+	{
+		const INT EmissiveUnit = SimpleSamplerUnit(PixelShader,Material.EmissiveRead.Texture);
+		if( EmissiveUnit >= 0 )
 		{
-			// (the base texture again, as the mask whose red is alpha)
-			Binding.MaskUnit = BaseSampler->Index;
-			Features |= SF_AlphaFromMask;
-		}
-		else if( !Material.bAlphaFromBase && Material.MaskTexture != INDEX_NONE )
-		{
-			appSprintfANSI(SamplerName,"Texture2D_%d",Material.MaskTexture);
-			const FOpenGLNamedConstant* MaskSampler = PixelShader->FindConstant(SamplerName,TRUE);
-			if( MaskSampler )
+			// (the emissive texture's colour times the tint, or one of its channels times the tint)
+			Binding.EmissiveUnit = EmissiveUnit;
+			Features |= SF_Emissive;
+			if( Material.EmissiveRead.Channel < SCH_Rgb )
 			{
-				Binding.MaskUnit = MaskSampler->Index;
-				Features |= SF_AlphaFromMask;
+				Features |= SF_EmissiveConstant | (Material.EmissiveRead.Channel << SF_EmissiveChannelShift);
 			}
 		}
 	}
-	if( Material.bEmissive && Material.EmissiveTexture != INDEX_NONE )
+	else if( Material.EmissiveSource == SES_Constant )
 	{
-		appSprintfANSI(SamplerName,"Texture2D_%d",Material.EmissiveTexture);
-		const FOpenGLNamedConstant* EmissiveSampler = PixelShader->FindConstant(SamplerName,TRUE);
-		if( EmissiveSampler )
-		{
-			Binding.EmissiveUnit = EmissiveSampler->Index;
-			Features |= SF_Emissive;
-		}
-	}
-	if( Material.BaseTilingU != 1.0f || Material.BaseTilingV != 1.0f )
-	{
-		Features |= SF_TexTransform;
+		Features |= SF_EmissiveConstant;
 	}
 	if( bHeightFogOn )
 	{
@@ -860,6 +1176,124 @@ static inline UBOOL SimpleUniformDiffers(FLOAT* Held,const FLOAT* Value,INT NumF
 	}
 	appMemcpy(Held,Value,NumFloats * sizeof(FLOAT));
 	return TRUE;
+}
+
+/** Puts the white texture (a colour or a second term that is no texture's) on a unit; -1: none. */
+void FSimpleGLDynamicRHI::BindSimpleWhite(INT Unit)
+{
+	if( Unit < 0 )
+	{
+		return;
+	}
+	if( !WhiteTexture )
+	{
+		static const BYTE White[4] = { 255, 255, 255, 255 };
+		GL.GenTextures(1,&WhiteTexture);
+		BindScratchTexture(GL_TEXTURE_2D,WhiteTexture);
+		GL.TexImage2D(GL_TEXTURE_2D,0,GL_RGBA,1,1,0,GL_RGBA,GL_UNSIGNED_BYTE,White);
+		GL.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+		GL.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+	}
+	GL.ActiveTexture(GL_TEXTURE0 + Unit);
+	GL.BindTexture(GL_TEXTURE_2D,WhiteTexture);
+	if( GL.BindSampler )
+	{
+		GL.BindSampler(Unit,0);
+	}
+}
+
+/** Sets a uniform whose value is held in the program: on a new binding, else when the value changed. */
+static void SimpleUniform(GLint Location,FLOAT* Held,const FLOAT* Value,INT NumFloats,UBOOL bForce)
+{
+	if( Location < 0 || (!SimpleUniformDiffers(Held,Value,NumFloats) && !bForce) )
+	{
+		return;
+	}
+	switch( NumFloats )
+	{
+	case 1: GL.Uniform1f(Location,Value[0]); break;
+	case 2: GL.Uniform2fv(Location,1,Value); break;
+	case 3: GL.Uniform3fv(Location,1,Value); break;
+	default: GL.Uniform4fv(Location,1,Value); break;
+	}
+}
+
+/**
+ * The material's reads beyond the base texture (ResolveSimpleReads): units, selects and tilings once per binding,
+ * tints every draw from the registers the engine set (a parameter can change between draws of one material).
+ */
+void FSimpleGLDynamicRHI::PrepareSimpleMaterial(FOpenGLSimpleProgram* Program,const FOpenGLSimpleBinding& Binding,UBOOL bNewBinding)
+{
+	const FSimpleMaterialReads& Reads = Binding.Reads;
+	const FSimpleMaterialInfo& Material = *SimpleMaterial;
+	const DWORD Features = Binding.Features;
+	if( bNewBinding )
+	{
+		if( Program->SimpleBaseSelect >= 0 )	{ GL.Uniform4fv(Program->SimpleBaseSelect,1,Reads.BaseSelect); }
+		if( Program->SimpleBaseMode >= 0 )		{ GL.Uniform2fv(Program->SimpleBaseMode,1,Reads.BaseMode); }
+		if( Program->SimpleTextureSecond >= 0 )	{ GL.Uniform1i(Program->SimpleTextureSecond,Reads.SecondUnit); }
+		if( Program->SimpleSecondSelect >= 0 )	{ GL.Uniform4fv(Program->SimpleSecondSelect,1,Reads.SecondSelect); }
+		if( Program->SimpleSecondMode >= 0 )	{ GL.Uniform2fv(Program->SimpleSecondMode,1,Reads.SecondMode); }
+		if( Program->SimpleSecondTiling >= 0 )	{ GL.Uniform2fv(Program->SimpleSecondTiling,1,Reads.SecondTiling); }
+		if( Program->SimpleTextureFactor >= 0 )	{ GL.Uniform1i(Program->SimpleTextureFactor,Reads.FactorUnit); }
+		if( Program->SimpleFactorTiling >= 0 )	{ GL.Uniform2fv(Program->SimpleFactorTiling,1,Reads.FactorTiling); }
+		if( Program->SimpleTextureAlpha >= 0 )	{ GL.Uniform1i(Program->SimpleTextureAlpha,Reads.AlphaUnit); }
+		if( Program->SimpleAlphaTiling >= 0 )	{ GL.Uniform2fv(Program->SimpleAlphaTiling,1,Reads.AlphaTiling); }
+	}
+
+	// The colour's tint: after the light (the mobile shaders' colour multiply), or in the blend.
+	FLOAT BaseTint[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+	if( Binding.bFlat )
+	{
+		BaseTint[0] = Material.MeanColour[0]; BaseTint[1] = Material.MeanColour[1]; BaseTint[2] = Material.MeanColour[2];
+	}
+	else if( Features & (SF_UniformColor | SF_Blend) )
+	{
+		SimpleTintValue(Reads,STS_Base,PixelConstants,BaseTint);
+		BaseTint[3] = 1.0f;
+	}
+	if( Features & SF_UniformColor )
+	{
+		SimpleUniform(Program->UniformMultiplyColor,Program->HeldTints[0],BaseTint,4,bNewBinding);
+	}
+	if( Features & SF_Blend )
+	{
+		FLOAT SecondTint[4], FactorTint[4];
+		SimpleTintValue(Reads,STS_Second,PixelConstants,SecondTint);
+		SimpleTintValue(Reads,STS_Factor,PixelConstants,FactorTint);
+		SimpleUniform(Program->SimpleBaseTint,Program->HeldTints[1],BaseTint,3,bNewBinding);
+		SimpleUniform(Program->SimpleSecondTint,Program->HeldTints[2],SecondTint,3,bNewBinding);
+		// (the factor's tint scales its read: select and bias)
+		if( SimpleUniformDiffers(Program->HeldTints[3],FactorTint,1) || bNewBinding )
+		{
+			const FLOAT Select[4] = { Reads.FactorSelect[0] * FactorTint[0], Reads.FactorSelect[1] * FactorTint[0], Reads.FactorSelect[2] * FactorTint[0], Reads.FactorSelect[3] * FactorTint[0] };
+			if( Program->SimpleFactorSelect >= 0 )	{ GL.Uniform4fv(Program->SimpleFactorSelect,1,Select); }
+			if( Program->SimpleFactorBias >= 0 )	{ GL.Uniform1f(Program->SimpleFactorBias,Reads.FactorBias * FactorTint[0]); }
+		}
+	}
+	if( Features & (SF_AlphaSelect | SF_AlphaConstant) )
+	{
+		FLOAT AlphaTint[4];
+		SimpleTintValue(Reads,STS_Alpha,PixelConstants,AlphaTint);
+		if( SimpleUniformDiffers(Program->HeldTints[4],AlphaTint,1) || bNewBinding )
+		{
+			const FLOAT Select[4] = { Reads.AlphaSelect[0] * AlphaTint[0], Reads.AlphaSelect[1] * AlphaTint[0], Reads.AlphaSelect[2] * AlphaTint[0], Reads.AlphaSelect[3] * AlphaTint[0] };
+			if( Program->SimpleAlphaSelect >= 0 )	{ GL.Uniform4fv(Program->SimpleAlphaSelect,1,Select); }
+			if( Program->SimpleAlphaBias >= 0 )		{ GL.Uniform1f(Program->SimpleAlphaBias,Reads.AlphaBias * AlphaTint[0]); }
+		}
+	}
+	if( Features & (SF_Emissive | SF_EmissiveConstant) )
+	{
+		// (the colour multiply comes after the emissive colour is added: the emissive tint is divided by it)
+		FLOAT Emissive[4];
+		SimpleTintValue(Reads,STS_Emissive,PixelConstants,Emissive);
+		Emissive[3] = 1.0f;
+		for( INT Channel=0; Channel<3 && (Features & SF_UniformColor); Channel++ )
+		{
+			Emissive[Channel] = Min(Emissive[Channel] / Max(BaseTint[Channel],1.0f / 16.0f),16.0f);
+		}
+		SimpleUniform(Program->ConstantEmissiveColor,Program->HeldTints[5],Emissive,4,bNewBinding);
+	}
 }
 
 FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
@@ -944,9 +1378,10 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 		const FLOAT Rotation[9] = { World[0], World[1], World[2], World[4], World[5], World[6], World[8], World[9], World[10] };
 		GL.UniformMatrix3fv(Program->LocalToWorldRotation,1,GL_FALSE,Rotation);
 	}
+	const FSimpleMaterialReads& Reads = Binding->Reads;
 	if( Program->TextureTransform >= 0 && bNewBinding )
 	{
-		const FLOAT Transform[9] = { Material.BaseTilingU, 0.0f, 0.0f, 0.0f, Material.BaseTilingV, 0.0f, 0.0f, 0.0f, 1.0f };
+		const FLOAT Transform[9] = { Reads.BaseTiling[0], 0.0f, 0.0f, 0.0f, Reads.BaseTiling[1], 0.0f, 0.0f, 0.0f, 1.0f };
 		GL.UniformMatrix3fv(Program->TextureTransform,1,GL_FALSE,Transform);
 	}
 	if( Program->PosFix >= 0 && SimpleUniformDiffers(Program->HeldPosFix,PosFix,4) )
@@ -1000,29 +1435,9 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 		}
 	}
 
-	// A colour that is no texture's: the white texture on the unit found for it, times the colour.
-	if( Features & SF_UniformColor )
-	{
-		if( !WhiteTexture )
-		{
-			static const BYTE White[4] = { 255, 255, 255, 255 };
-			GL.GenTextures(1,&WhiteTexture);
-			BindScratchTexture(GL_TEXTURE_2D,WhiteTexture);
-			GL.TexImage2D(GL_TEXTURE_2D,0,GL_RGBA,1,1,0,GL_RGBA,GL_UNSIGNED_BYTE,White);
-			GL.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
-			GL.TexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-		}
-		GL.ActiveTexture(GL_TEXTURE0 + Binding->BaseUnit);
-		GL.BindTexture(GL_TEXTURE_2D,WhiteTexture);
-		if( GL.BindSampler )
-		{
-			GL.BindSampler(Binding->BaseUnit,0);
-		}
-		if( Program->UniformMultiplyColor >= 0 )
-		{
-			GL.Uniform4fv(Program->UniformMultiplyColor,1,Binding->ColorVector >= 0 ? PixelConstants[Binding->ColorVector] : Material.ConstantColor);
-		}
-	}
+	// A colour or a second term that is no texture's: the white texture on the unit found for it.
+	BindSimpleWhite(Binding->WhiteUnit);
+	PrepareSimpleMaterial(Program,*Binding,bNewBinding);
 
 	// A decal's projection: HLSL's mul(M,v) with M's registers as the matrix's columns.
 	if( Features & SF_Decal )
@@ -1060,17 +1475,9 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 	{
 		GL.Uniform1i(Program->TextureMask,Binding->MaskUnit);
 	}
-	if( (Features & SF_Emissive) && bNewBinding )
+	if( (Features & SF_Emissive) && Program->TextureEmissive >= 0 && bNewBinding )
 	{
-		if( Program->TextureEmissive >= 0 )
-		{
-			GL.Uniform1i(Program->TextureEmissive,Binding->EmissiveUnit);
-		}
-		if( Program->ConstantEmissiveColor >= 0 )
-		{
-			const FLOAT One[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-			GL.Uniform4fv(Program->ConstantEmissiveColor,1,One);
-		}
+		GL.Uniform1i(Program->TextureEmissive,Binding->EmissiveUnit);
 	}
 	NumSimpleDraws++;
 	return Program;
@@ -1431,23 +1838,118 @@ static GLuint CompileNamedShader(GLenum Kind,const ANSICHAR* Body,const FSimpleN
 	return Object;
 }
 
-FSimpleNamedProgram* FSimpleGLDynamicRHI::FindOrBuildNamedProgram(INT SourceIndex)
+/** The features (ESimpleFeatures) a material's program written by hand has variants for. */
+static const DWORD SimpleNamedVariantMask = SF_BaseSelect | SF_UniformColor | SF_Blend | SF_BlendByTexture | SF_BlendByVertex | SF_AlphaSelect | SF_AlphaConstant | SF_TexTransform | SF_AlphaPremultiply;
+
+/**
+ * The particles' and the trees' pixel text for a variant: the mobile programs' lines (AppendSimpleMaterialLines)
+ * after their base read. Variant 0 is the text as it stands.
+ */
+static void AppendNamedMaterialLines(TArray<ANSICHAR>& Text,const ANSICHAR* PixelText,DWORD Variant)
 {
-	FSimpleNamedProgram* Program = NamedPrograms.FindRef(SourceIndex);
+	const UBOOL bParticle = PixelText == GParticlePixelText;
+	const ANSICHAR* UV = bParticle ? "v_TexCoord.xy" : "v_TexCoord";
+	ANSICHAR Line[512];
+	if( Variant & SF_TexTransform )			{ AppendText(Text,"uniform vec2 u_basetiling;\n"); }
+	if( Variant & SF_BaseSelect )			{ AppendText(Text,"uniform vec4 u_baseselect;\nuniform vec2 u_basemode;\n"); }
+	if( Variant & (SF_UniformColor | SF_Blend) )	{ AppendText(Text,"uniform vec3 u_basetint;\n"); }
+	if( Variant & SF_Blend )				{ AppendText(Text,"uniform sampler2D TextureSecond;\nuniform vec4 u_secondselect;\nuniform vec2 u_secondmode;\nuniform vec2 u_secondtiling;\nuniform vec3 u_secondtint;\nuniform vec4 u_factorselect;\nuniform float u_factorbias;\n"); }
+	if( Variant & SF_BlendByTexture )		{ AppendText(Text,"uniform sampler2D TextureFactor;\nuniform vec2 u_factortiling;\n"); }
+	if( Variant & (SF_AlphaSelect | SF_AlphaConstant) )	{ AppendText(Text,"uniform float u_alphabias;\n"); }
+	if( Variant & SF_AlphaSelect )			{ AppendText(Text,"uniform sampler2D TextureAlpha;\nuniform vec4 u_alphaselect;\nuniform vec2 u_alphatiling;\n"); }
+	AppendText(Text,PixelText);
+	Text.AddItem(0);
+	const ANSICHAR* BaseRead = bParticle ? "\tvec4 Base = mix(texture2D(TextureBase, v_TexCoord.xy), texture2D(TextureBase, v_TexCoord.zw), v_Blend);\n"
+		: "\tvec4 Base = texture2D(TextureBase, v_TexCoord);\n";
+	TArray<ANSICHAR> Colour;
+	AppendText(Colour,(Variant & SF_TexTransform) ? (bParticle ? "\tvec4 Base = mix(texture2D(TextureBase, v_TexCoord.xy * u_basetiling), texture2D(TextureBase, v_TexCoord.zw * u_basetiling), v_Blend);\n"
+		: "\tvec4 Base = texture2D(TextureBase, v_TexCoord * u_basetiling);\n") : BaseRead);
+	if( Variant & SF_BaseSelect )
+	{
+		AppendText(Colour,"\tBase.rgb = Base.rgb * u_basemode.x + vec3(dot(Base, u_baseselect) + u_basemode.y);\n");
+	}
+	if( Variant & SF_Blend )
+	{
+		appSprintfANSI(Line,"\tvec4 Second = texture2D(TextureSecond, %s * u_secondtiling);\n\tSecond.rgb = Second.rgb * u_secondmode.x + vec3(dot(Second, u_secondselect) + u_secondmode.y);\n",UV);
+		AppendText(Colour,Line);
+		if( Variant & SF_BlendByTexture )
+		{
+			appSprintfANSI(Line,"\tfloat Factor = clamp(dot(texture2D(TextureFactor, %s * u_factortiling), u_factorselect) + u_factorbias, 0.0, 1.0);\n",UV);
+			AppendText(Colour,Line);
+		}
+		else
+		{
+			AppendText(Colour,(Variant & SF_BlendByVertex) ? "\tfloat Factor = clamp(dot(v_Color, u_factorselect) + u_factorbias, 0.0, 1.0);\n" : "\tfloat Factor = u_factorbias;\n");
+		}
+		AppendText(Colour,"\tBase.rgb = mix(Base.rgb * u_basetint, Second.rgb * u_secondtint, Factor);\n");
+	}
+	else if( Variant & SF_UniformColor )
+	{
+		AppendText(Colour,"\tBase.rgb *= u_basetint;\n");
+	}
+	// (alpha after the mask texture's, where the text has one)
+	const ANSICHAR* MaskRead = "\tBase.a = mix(Base.a, texture2D(TextureMask, v_TexCoord.xy).r, u_maskalpha);\n";
+	TArray<ANSICHAR> Alpha;
+	if( Variant & SF_AlphaConstant )
+	{
+		AppendText(Alpha,"\tBase.a = u_alphabias;\n");
+	}
+	else if( Variant & SF_AlphaSelect )
+	{
+		appSprintfANSI(Line,"\tBase.a = dot(texture2D(TextureAlpha, %s * u_alphatiling), u_alphaselect) + u_alphabias;\n",UV);
+		AppendText(Alpha,Line);
+	}
+	if( !bParticle )
+	{
+		Colour += Alpha;
+		Alpha.Empty();
+	}
+	Colour.AddItem(0);
+	ReplaceInText(Text,BaseRead,&Colour(0));
+	if( Alpha.Num() )
+	{
+		TArray<ANSICHAR> Mask;
+		AppendText(Mask,MaskRead);
+		Mask += Alpha;
+		Mask.AddItem(0);
+		ReplaceInText(Text,MaskRead,&Mask(0));
+	}
+	if( bParticle && (Variant & SF_BlendByVertex) )
+	{
+		// (the particle's colour is the factor: only its alpha multiplies)
+		ReplaceInText(Text,"\tvec4 Color = Base * v_Color;\n","\tvec4 Color = vec4(Base.rgb, Base.a * v_Color.a);\n");
+	}
+	if( bParticle && (Variant & SF_AlphaPremultiply) )
+	{
+		ReplaceInText(Text,"\tgl_FragColor = Color;\n","\tColor.rgb *= Color.a;\n\tgl_FragColor = Color;\n");
+	}
+}
+
+FSimpleNamedProgram* FSimpleGLDynamicRHI::FindOrBuildNamedProgram(INT SourceIndex,DWORD Variant)
+{
+	const DWORD Key = SourceIndex | (Variant << 8);
+	FSimpleNamedProgram* Program = NamedPrograms.FindRef(Key);
 	if( Program )
 	{
 		return Program;
 	}
 	Program = new FSimpleNamedProgram;
 	Program->Program = 0;
+	Program->SourceIndex = SourceIndex;
+	Program->Variant = Variant;
 	Program->PosFix = Program->Bgra = Program->AlphaRef = Program->MaskAlpha = -1;
 	Program->Lit = Program->WeightMask = Program->LayerMap = Program->LayerPan = -1;
 	Program->SamplersOf = NULL;
-	NamedPrograms.Set(SourceIndex,Program);
+	NamedPrograms.Set(Key,Program);
 
 	const FSimpleNamedSource& Source = GSimpleNamedSources[SourceIndex];
+	TArray<ANSICHAR> PixelText;
+	if( Variant )
+	{
+		AppendNamedMaterialLines(PixelText,Source.PixelText,Variant);
+	}
 	const GLuint VertexObject = CompileNamedShader(GL_VERTEX_SHADER,Source.VertexText,Source);
-	const GLuint PixelObject = VertexObject ? CompileNamedShader(GL_FRAGMENT_SHADER,Source.PixelText,Source) : 0;
+	const GLuint PixelObject = VertexObject ? CompileNamedShader(GL_FRAGMENT_SHADER,Variant ? &PixelText(0) : Source.PixelText,Source) : 0;
 	if( VertexObject && PixelObject )
 	{
 		const GLuint Object = GL.CreateProgram();
@@ -1469,6 +1971,20 @@ FSimpleNamedProgram* FSimpleGLDynamicRHI::FindOrBuildNamedProgram(INT SourceInde
 			Program->WeightMask = GL.GetUniformLocation(Object,"u_weightmask");
 			Program->LayerMap = GL.GetUniformLocation(Object,"u_layermap");
 			Program->LayerPan = GL.GetUniformLocation(Object,"u_layerpan");
+			Program->BaseTiling = GL.GetUniformLocation(Object,"u_basetiling");
+			Program->BaseSelect = GL.GetUniformLocation(Object,"u_baseselect");
+			Program->BaseMode = GL.GetUniformLocation(Object,"u_basemode");
+			Program->BaseTint = GL.GetUniformLocation(Object,"u_basetint");
+			Program->SecondSelect = GL.GetUniformLocation(Object,"u_secondselect");
+			Program->SecondMode = GL.GetUniformLocation(Object,"u_secondmode");
+			Program->SecondTint = GL.GetUniformLocation(Object,"u_secondtint");
+			Program->SecondTiling = GL.GetUniformLocation(Object,"u_secondtiling");
+			Program->FactorSelect = GL.GetUniformLocation(Object,"u_factorselect");
+			Program->FactorBias = GL.GetUniformLocation(Object,"u_factorbias");
+			Program->FactorTiling = GL.GetUniformLocation(Object,"u_factortiling");
+			Program->AlphaSelect = GL.GetUniformLocation(Object,"u_alphaselect");
+			Program->AlphaBias = GL.GetUniformLocation(Object,"u_alphabias");
+			Program->AlphaTiling = GL.GetUniformLocation(Object,"u_alphatiling");
 			GLint NumUniforms = 0;
 			GL.GetProgramiv(Object,GL_ACTIVE_UNIFORMS,&NumUniforms);
 			for( INT Index=0; Index<NumUniforms; Index++ )
@@ -1489,7 +2005,7 @@ FSimpleNamedProgram* FSimpleGLDynamicRHI::FindOrBuildNamedProgram(INT SourceInde
 					Program->Uniforms.AddItem(Uniform);
 				}
 			}
-			debugf(NAME_Init,TEXT("SimpleGL: the program written for %s and %s (%i uniforms)"),Source.VertexType,Source.PixelType,Program->Uniforms.Num());
+			debugf(NAME_Init,TEXT("SimpleGL: the program written for %s and %s (features %x, %i uniforms)"),Source.VertexType,Source.PixelType,Variant,Program->Uniforms.Num());
 		}
 		else
 		{
@@ -1521,13 +2037,19 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 	}
 	// The material's textures a program's samplers stand for, by the samplers' names, and the units they are on.
 	struct FMaterialSampler { const ANSICHAR* Name; INT Unit; };
-	FMaterialSampler MaterialSamplers[10];
+	FMaterialSampler MaterialSamplers[16];
 	INT NumMaterialSamplers = 0;
 	Binding.Lit = 0.0f;
 	Binding.LocalToWorld = -1;
+	Binding.WhiteUnit = -1;
+	appMemzero( &Binding.Reads, sizeof(Binding.Reads) );
 	appMemzero( Binding.WeightMask, sizeof(Binding.WeightMask) );
 	appMemzero( Binding.LayerMap, sizeof(Binding.LayerMap) );
 	appMemzero( Binding.LayerPan, sizeof(Binding.LayerPan) );
+	if( Binding.Material && Binding.Material->bNotDrawn )
+	{
+		return;
+	}
 	if( Binding.Material )
 	{
 		const FSimpleMaterialInfo& Material = *Binding.Material;
@@ -1544,6 +2066,13 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 		ANSICHAR SamplerName[24];
 		appSprintfANSI(SamplerName,"Texture2D_%d",Material.BaseTexture);
 		const FOpenGLNamedConstant* BaseSampler = Material.BaseTexture != INDEX_NONE ? PixelShader->FindConstant(SamplerName,TRUE) : NULL;
+		// (a particle's, a tree's or the foliage's material: its reads as the mobile programs take them, a particle's
+		// colour standing for the vertex colour)
+		const UBOOL bParticleStreams = (Locations & Particle) == Particle && !(Locations & (1 << GLSL_ATTRIB_BlendIndices));
+		DWORD Features = 0;
+		INT BaseUnit = -1, MaskUnit = -1, WhiteUnit = -1;
+		const UBOOL bReads = !(SimplePassFlags & SPF_LightPass) && Material.NumTerrainLayers == 0
+			&& ResolveSimpleReads(PixelShader,MAX_PIXEL_CONSTANTS,Material,bParticleStreams,Binding.Reads,Features,BaseUnit,MaskUnit,WhiteUnit);
 		static const ANSICHAR* BaseNames[4] = { "TextureBase0", "TextureBase1", "TextureBase2", "TextureBase3" };
 		static const ANSICHAR* WeightNames[4] = { "TextureWeight0", "TextureWeight1", "TextureWeight2", "TextureWeight3" };
 		INT ProgramIndex = INDEX_NONE;
@@ -1667,13 +2196,13 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 				Binding.Lit = AmbientUpper[0];
 			}
 		}
-		else if( (Locations & Particle) == Particle && !(Locations & (1 << GLSL_ATTRIB_BlendIndices)) && BaseSampler )
+		else if( bParticleStreams && bReads )
 		{
 			const UBOOL bSprite = VertexShader->FindConstant("ParticleUpRightResultScalars") != NULL;
 			const UBOOL bSubImages = (Locations & (1 << (GLSL_ATTRIB_TexCoord0 + 3))) != 0;
 			ProgramIndex = !bSprite ? SMP_BeamTrail : bSubImages ? SMP_SubUVSprite : SMP_Sprite;
 		}
-		else if( BaseSampler && (VertexShader->FindConstant("RotationOnlyMatrix") || VertexShader->FindConstant("WindMatrices")) )
+		else if( bReads && (VertexShader->FindConstant("RotationOnlyMatrix") || VertexShader->FindConstant("WindMatrices")) )
 		{
 			// A tree's part, by what only its vertex factory has.
 			Binding.Lit = (SimplePassFlags & SPF_VertexLightMap) && (Locations & (1 << (GLSL_ATTRIB_TexCoord0 + 5))) && VertexShader->FindConstant("LightMapScale") ? 1.0f : 0.0f;
@@ -1681,7 +2210,7 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 				: VertexShader->FindConstant("CameraAlignMatrix") ? SMP_TreeLeafCard
 				: (VertexShader->FindConstant("LeafRockAngles") || VertexShader->FindConstant("LeafAngleScalars")) ? SMP_TreeLeafMesh : SMP_TreeBranch;
 		}
-		else if( (Locations & Foliage) == Foliage && !(Locations & (1 << GLSL_ATTRIB_BlendWeight)) && BaseSampler && !VertexShader->FindConstant("LocalToWorld") )
+		else if( (Locations & Foliage) == Foliage && !(Locations & (1 << GLSL_ATTRIB_BlendWeight)) && bReads && !VertexShader->FindConstant("LocalToWorld") )
 		{
 			Binding.Lit = (SimplePassFlags & SPF_VertexLightMap) && (Locations & (1 << (GLSL_ATTRIB_TexCoord0 + 5))) && VertexShader->FindConstant("LightMapScale") ? 1.0f : 0.0f;
 			ProgramIndex = SMP_Foliage;
@@ -1696,37 +2225,57 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 			}
 			return;
 		}
-		FSimpleNamedProgram* Program = FindOrBuildNamedProgram(ProgramIndex);
+		if( Material.BlendMode == BLEND_Opaque )
+		{
+			// (an opaque material's alpha is not seen)
+			Features &= ~(SF_AlphaFromMask | SF_AlphaSelect | SF_AlphaConstant);
+			MaskUnit = -1;
+		}
+		const UBOOL bLightPass = (SimplePassFlags & SPF_LightPass) && !bTerrainProgram;
+		FSimpleNamedProgram* Program = FindOrBuildNamedProgram(ProgramIndex,(bTerrainProgram || bLightPass) ? 0 : (Features & SimpleNamedVariantMask));
 		if( !Program->Program )
 		{
 			return;
 		}
 		Binding.Program = Program;
+		if( bLightPass )
+		{
+			// (a light pass lights the base texture; alpha is its own, or a texture's red)
+			const FSimpleTextureRead& Alpha = Material.AlphaRead;
+			appSprintfANSI(SamplerName,"Texture2D_%d",Alpha.Texture);
+			const FOpenGLNamedConstant* MaskSampler = (Material.AlphaSource == SAS_Texture && Alpha.Channel == 0 && !Alpha.bOneMinus && Material.BlendMode != BLEND_Opaque)
+				? PixelShader->FindConstant(SamplerName,TRUE) : NULL;
+			BaseUnit = MaskUnit = BaseSampler->Index;
+			if( MaskSampler )
+			{
+				MaskUnit = MaskSampler->Index;
+				Binding.MaskAlpha = 1.0f;
+			}
+		}
 		if( !bTerrainProgram )
 		{
-			INT MaskUnit = BaseSampler->Index;
 			if( Material.BlendMode == BLEND_Masked )
 			{
 				Binding.AlphaRef = 1.0f / 3.0f;
 			}
-			if( Material.bAlphaIsRed && Material.BlendMode != BLEND_Opaque && Material.BlendMode != BLEND_Additive )
+			if( !bLightPass && MaskUnit >= 0 )
 			{
 				Binding.MaskAlpha = 1.0f;
 			}
-			else if( !Material.bAlphaFromBase && Material.MaskTexture != INDEX_NONE && Material.BlendMode != BLEND_Opaque && Material.BlendMode != BLEND_Additive )
+			Binding.WhiteUnit = bLightPass ? -1 : WhiteUnit;
+			const struct { const ANSICHAR* Name; INT Unit; } Units[5] =
 			{
-				appSprintfANSI(SamplerName,"Texture2D_%d",Material.MaskTexture);
-				const FOpenGLNamedConstant* MaskSampler = PixelShader->FindConstant(SamplerName,TRUE);
-				if( MaskSampler )
+				{ "TextureBase", BaseUnit }, { "TextureMask", MaskUnit >= 0 ? MaskUnit : BaseUnit }, { "TextureSecond", Binding.Reads.SecondUnit },
+				{ "TextureFactor", Binding.Reads.FactorUnit }, { "TextureAlpha", Binding.Reads.AlphaUnit }
+			};
+			for( INT Index=0; Index<5; Index++ )
+			{
+				if( Units[Index].Unit >= 0 && (Index < 2 || !bLightPass) )
 				{
-					MaskUnit = MaskSampler->Index;
-					Binding.MaskAlpha = 1.0f;
+					MaterialSamplers[NumMaterialSamplers].Name = Units[Index].Name;
+					MaterialSamplers[NumMaterialSamplers++].Unit = Units[Index].Unit;
 				}
 			}
-			MaterialSamplers[NumMaterialSamplers].Name = "TextureBase";
-			MaterialSamplers[NumMaterialSamplers++].Unit = BaseSampler->Index;
-			MaterialSamplers[NumMaterialSamplers].Name = "TextureMask";
-			MaterialSamplers[NumMaterialSamplers++].Unit = MaskUnit;
 		}
 	}
 	for( INT SourceIndex=SMP_Count; SourceIndex<ARRAY_COUNT(GSimpleNamedSources) && !Binding.Program; SourceIndex++ )
@@ -1734,7 +2283,7 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 		const FSimpleNamedSource& Source = GSimpleNamedSources[SourceIndex];
 		if( appStrcmp(Source.VertexType,VertexShader->TypeName) == 0 && appStrcmp(Source.PixelType,PixelShader->TypeName) == 0 )
 		{
-			FSimpleNamedProgram* Program = FindOrBuildNamedProgram(SourceIndex);
+			FSimpleNamedProgram* Program = FindOrBuildNamedProgram(SourceIndex,0);
 			if( !Program->Program )
 			{
 				return;
@@ -1815,6 +2364,48 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 	}
 }
 
+/** A material variant's uniforms (AppendNamedMaterialLines): selects and tilings per binding, tints every draw. */
+void FSimpleGLDynamicRHI::PrepareNamedMaterial(FSimpleNamedProgram* Program,const FSimpleNamedBinding& Binding,UBOOL bNewBinding)
+{
+	const FSimpleMaterialReads& Reads = Binding.Reads;
+	if( bNewBinding )
+	{
+		if( Program->BaseTiling >= 0 )		{ GL.Uniform2fv(Program->BaseTiling,1,Reads.BaseTiling); }
+		if( Program->BaseSelect >= 0 )		{ GL.Uniform4fv(Program->BaseSelect,1,Reads.BaseSelect); }
+		if( Program->BaseMode >= 0 )		{ GL.Uniform2fv(Program->BaseMode,1,Reads.BaseMode); }
+		if( Program->SecondSelect >= 0 )	{ GL.Uniform4fv(Program->SecondSelect,1,Reads.SecondSelect); }
+		if( Program->SecondMode >= 0 )		{ GL.Uniform2fv(Program->SecondMode,1,Reads.SecondMode); }
+		if( Program->SecondTiling >= 0 )	{ GL.Uniform2fv(Program->SecondTiling,1,Reads.SecondTiling); }
+		if( Program->FactorTiling >= 0 )	{ GL.Uniform2fv(Program->FactorTiling,1,Reads.FactorTiling); }
+		if( Program->AlphaTiling >= 0 )		{ GL.Uniform2fv(Program->AlphaTiling,1,Reads.AlphaTiling); }
+	}
+	FLOAT Tint[4];
+	if( Program->BaseTint >= 0 )
+	{
+		SimpleTintValue(Reads,STS_Base,PixelConstants,Tint);
+		GL.Uniform3fv(Program->BaseTint,1,Tint);
+	}
+	if( Program->SecondTint >= 0 )
+	{
+		SimpleTintValue(Reads,STS_Second,PixelConstants,Tint);
+		GL.Uniform3fv(Program->SecondTint,1,Tint);
+	}
+	if( Program->FactorBias >= 0 )
+	{
+		SimpleTintValue(Reads,STS_Factor,PixelConstants,Tint);
+		const FLOAT Select[4] = { Reads.FactorSelect[0] * Tint[0], Reads.FactorSelect[1] * Tint[0], Reads.FactorSelect[2] * Tint[0], Reads.FactorSelect[3] * Tint[0] };
+		if( Program->FactorSelect >= 0 ) { GL.Uniform4fv(Program->FactorSelect,1,Select); }
+		GL.Uniform1f(Program->FactorBias,Reads.FactorBias * Tint[0]);
+	}
+	if( Program->AlphaBias >= 0 )
+	{
+		SimpleTintValue(Reads,STS_Alpha,PixelConstants,Tint);
+		const FLOAT Select[4] = { Reads.AlphaSelect[0] * Tint[0], Reads.AlphaSelect[1] * Tint[0], Reads.AlphaSelect[2] * Tint[0], Reads.AlphaSelect[3] * Tint[0] };
+		if( Program->AlphaSelect >= 0 ) { GL.Uniform4fv(Program->AlphaSelect,1,Select); }
+		GL.Uniform1f(Program->AlphaBias,Reads.AlphaBias * Tint[0]);
+	}
+}
+
 UBOOL FSimpleGLDynamicRHI::PrepareNamedProgram()
 {
 	FOpenGLBoundShaderState* State = CurrentBoundShaderState;
@@ -1845,7 +2436,7 @@ UBOOL FSimpleGLDynamicRHI::PrepareNamedProgram()
 		ResolveNamedBinding(NewBinding,PixelShader);
 		Binding = &NamedBindings.Set(Key,NewBinding);
 		// (the map's elements may have moved)
-		for( TMap<INT,FSimpleNamedProgram*>::TIterator It(NamedPrograms); It; ++It )
+		for( TMap<DWORD,FSimpleNamedProgram*>::TIterator It(NamedPrograms); It; ++It )
 		{
 			It.Value()->SamplersOf = NULL;
 		}
@@ -1922,6 +2513,11 @@ UBOOL FSimpleGLDynamicRHI::PrepareNamedProgram()
 			break;
 		}
 	}
+	if( Program->Variant )
+	{
+		PrepareNamedMaterial(Program,*Binding,Program->SamplersOf != Binding);
+	}
+	BindSimpleWhite(Binding->WhiteUnit);
 	if( Program->SamplersOf != Binding )
 	{
 		for( INT SamplerIndex=0; SamplerIndex<Binding->Samplers.Num(); SamplerIndex++ )
@@ -2001,10 +2597,11 @@ UBOOL FSimpleGLDynamicRHI::PrepareSubstituteProgram()
 /** Says now and then how much the simple shaders drew. */
 void FSimpleGLDynamicRHI::EndFrameReport()
 {
+	// (-simplecensus only: every 120 frames, the draws by program kind and why the others were not taken)
 	static INT Frames = 0;
 	static INT DrawsAtLastReport = 0;
 	static INT OtherDrawsAtLastReport = 0;
-	if( ++Frames % 120 == 0 )
+	if( bSimpleCensus && ++Frames % 120 == 0 )
 	{
 		static INT NamedDrawsAtLastReport = 0;
 		if( GOpenGLSimpleSession )
@@ -2025,16 +2622,17 @@ void FSimpleGLDynamicRHI::EndFrameReport()
 		NamedDrawsAtLastReport = NumNamedDraws;
 		DrawsAtLastReport = NumSimpleDraws;
 		OtherDrawsAtLastReport = NumOtherDraws;
-		if( bSimpleCensus )
+		for( INT Reason=1; Reason<ARRAY_COUNT(NumDrawsByReason); Reason++ )
 		{
-			for( INT Reason=1; Reason<ARRAY_COUNT(NumDrawsByReason); Reason++ )
+			if( NumDrawsByReason[Reason] )
 			{
-				if( NumDrawsByReason[Reason] )
-				{
-					debugf(TEXT("simplecensus: %5.1f draws a frame left to the translated shaders: %s"),NumDrawsByReason[Reason] / 120.0f,GSimpleReasonNames[Reason]);
-					NumDrawsByReason[Reason] = 0;
-				}
+				debugf(TEXT("simplecensus: %5.1f draws a frame left to the translated shaders: %s"),NumDrawsByReason[Reason] / 120.0f,GSimpleReasonNames[Reason]);
+				NumDrawsByReason[Reason] = 0;
 			}
 		}
+		// (the describer's: the first three must stay at zero)
+		debugf(TEXT("simplecensus: materials: %i normal maps as colour, %i masks as colour, %i scene readers opaque; %i described, %i not drawn, %i normal maps and %i masks vetoed, %i with tints lost"),
+			GSimpleMaterialCounters[SMC_NormalAsColour],GSimpleMaterialCounters[SMC_MaskAsRgb],GSimpleMaterialCounters[SMC_SceneOpaque],GSimpleMaterialCounters[SMC_Described],
+			GSimpleMaterialCounters[SMC_NotDrawn],GSimpleMaterialCounters[SMC_VetoedNormal],GSimpleMaterialCounters[SMC_VetoedMask],GSimpleMaterialCounters[SMC_UniformsLost]);
 	}
 }

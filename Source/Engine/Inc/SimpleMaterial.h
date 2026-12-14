@@ -1,11 +1,12 @@
 /*=============================================================================
 	SimpleMaterial.h: what a material is to the simple shader tier.
 
-	The tier draws base passes with Epic's hand-built mobile shaders (Engine/Shaders/Mobile, the OpenGL ES 2 path
-	of the later engine) instead of the material's own compiled shaders. Those shaders take a fixed set of
-	inputs that mobile content carries as properties: a base texture, a normal, a mask and an emissive texture,
-	where alpha comes from. UT3's materials have no such properties; they are derived here from the material's
-	expressions, input by input (tools/dev/mobilematch.py does the same on packages and grades the result).
+	The tier draws materials with small fixed programs: Epic's hand-built mobile shaders (Engine/Shaders/Mobile, the
+	OpenGL ES 2 path of the later engine) and programs written for the renderer. They take a fixed set of inputs:
+	a colour that is one texture's (or a channel of it) times a tint, or two such blended, an emissive term, where
+	alpha comes from. UnSimpleMaterial.cpp derives them from the material's expressions as the material compiled:
+	each input is reduced to such a term, textures are classified (a normal map or a mask is never shown as
+	colour), and an ordered table of rules says what is drawn (tools/dev/simplerules.py does the same on packages).
 =============================================================================*/
 
 #ifndef _INC_SIMPLEMATERIAL
@@ -22,40 +23,131 @@ enum ESimplePassFlags
 	SPF_LightPass			= 0x20,		// TLightPixelShader: one pass of one dynamic light
 };
 
+/** A channel a texture read takes: one of R, G, B, A (for all three colours), the colour, or its luminance. */
+enum { SCH_Rgb = 4, SCH_Luminance = 5 };
+
+/**
+ * A tint: a constant times live values the material's pixel shader is given (its UniformVector_<n> and
+ * UniformScalar_<n>, read per draw from the registers the engine sets).
+ */
+struct FSimpleTint
+{
+	FLOAT	Constant[4];
+	/** The numbers n of UniformVector_<n>, INDEX_NONE when unused, and the component each gives (SCH_Rgb: its colour). */
+	SWORD	Vector[2];
+	BYTE	VectorChannel[2];
+	/** The numbers n of UniformScalar_<n>, INDEX_NONE when unused. */
+	SWORD	Scalar[2];
+	/** Above zero: the term is times a direction (a rim, a camera angle); its brightest channel at most 1, times this. */
+	FLOAT	ViewFade;
+};
+
+/** A texture as a term reads it. */
+struct FSimpleTextureRead
+{
+	/** Index into the material's uniform 2D textures (the pixel shader's Texture2D_<n>); INDEX_NONE: a white texel. */
+	INT		Texture;
+	/** SCH_Rgb: the texture's colour; 0-3: that channel as grey; SCH_Luminance: its luminance. */
+	BYTE	Channel;
+	/** The read is one minus the channel. */
+	BITFIELD bOneMinus:1;
+	/** The texture's coordinates: the first set, times this tiling. */
+	FLOAT	TilingU, TilingV;
+};
+
+/** Where a blend of two colours takes its factor from. */
+enum ESimpleBlendFactor
+{
+	SBF_None,
+	SBF_Uniform,		// FactorTint's value
+	SBF_Texture,		// a channel of Factor (times FactorTint)
+	SBF_Vertex,			// a channel of the vertex colour (FactorVertexChannel); programs without one take FactorDefault
+};
+
+/** Where alpha comes from. */
+enum ESimpleAlphaSource
+{
+	SAS_One,			// an opaque or modulating material, or one without an opacity: alpha is 1
+	SAS_Texture,		// a channel of AlphaRead, times AlphaTint
+	SAS_Constant,		// AlphaTint
+};
+
+/** Where emissive comes from (beside a lit material's colour). */
+enum ESimpleEmissiveSource
+{
+	SES_None,
+	SES_Texture,		// EmissiveRead (its colour or a channel) times EmissiveTint
+	SES_Constant,		// EmissiveTint
+};
+
+/** The rule table's slots; Rules[] names the rule that fired in each. */
+enum ESimpleRuleSlot
+{
+	SRS_Material,
+	SRS_Colour,
+	SRS_Emissive,
+	SRS_Opacity,
+	SRS_Count
+};
+
+/** -simplecensus: counts over the materials described, of which the first three must stay at zero. */
+enum ESimpleMaterialCounter
+{
+	SMC_NormalAsColour,		// a normal map shown as colour
+	SMC_MaskAsRgb,			// a texture read only through single channels shown as a colour
+	SMC_SceneOpaque,		// a material that reads the scene drawn opaque
+	SMC_Described,
+	SMC_NotDrawn,
+	SMC_VetoedNormal,		// reads of a normal map the rules took out of a colour
+	SMC_VetoedMask,			// reads of a mask's colour the rules turned into one channel
+	SMC_UniformsLost,		// live values whose register was not found (their defaults are taken)
+	SMC_Count
+};
+
 struct FSimpleMaterialInfo
 {
-	/** Indices into the material's uniform 2D textures (the pixel shader's Texture2D_<n>), INDEX_NONE when there is none. */
-	INT		BaseTexture;
-	INT		NormalTexture;
-	INT		MaskTexture;
-	INT		EmissiveTexture;
 	BYTE	BlendMode;
 	BITFIELD bUnlit:1;
 	BITFIELD bTwoSided:1;
-	/** The colour input multiplies by the vertex colour. */
-	BITFIELD bVertexColor:1;
-	/** The base texture's coordinates are panned, rotated or tiled. */
-	BITFIELD bBaseTransformed:1;
-	/** Alpha (opacity or the mask) comes from the base texture, else from the mask texture or a constant. */
-	BITFIELD bAlphaFromBase:1;
-	/** The texture alpha comes from has no alpha channel: its red is what the material takes. */
-	BITFIELD bAlphaIsRed:1;
-	/** Emissive is connected beside diffuse. */
-	BITFIELD bEmissive:1;
-	/** The material reads the scene behind it (distortion, scene colour or depth). */
+	/** The rules say: not drawn (a material that reads the scene and has nothing of its own to show). */
+	BITFIELD bNotDrawn:1;
+	/** The material reads the scene behind it (distortion, scene colour or depth); what is drawn is without it. */
 	BITFIELD bReadsScene:1;
-	/** Tiling of the base texture's coordinates when it is a constant one. */
-	FLOAT	BaseTilingU, BaseTilingV;
-	/**
-	 * A material whose colour samples no texture: the colour, which the simple shader multiplies a white texture by.
-	 * ColorVector is the material's uniform vector that is it (the pixel shader's UniformVector_<n>, a vector
-	 * parameter's value), INDEX_NONE when none; else ConstantColor, when bConstantColor.
-	 */
-	INT		ColorVector;
-	FLOAT	ConstantColor[4];
-	BITFIELD bConstantColor:1;
-	/** Textures the material samples that the simple shader has no slot for. */
-	INT		NumDroppedTextures;
+	/** The vertex colour multiplies the colour, its alpha the colour, its alpha the opacity. */
+	BITFIELD bVertexColor:1;
+	BITFIELD bVertexAlphaInColor:1;
+	BITFIELD bVertexAlpha:1;
+
+	/** The colour: Base times BaseTint; with a blend factor, mixed with Second times SecondTint by it. */
+	FSimpleTextureRead Base;
+	FSimpleTint BaseTint;
+	BYTE	BlendFactor;
+	FSimpleTextureRead Second;
+	FSimpleTint SecondTint;
+	FSimpleTextureRead Factor;
+	FSimpleTint FactorTint;
+	BYTE	FactorVertexChannel;
+	FLOAT	FactorDefault;
+	/** The colour is a cube map's (CubeTexture: index into the uniform cube textures) seen in the reflection, times BaseTint. */
+	INT		CubeTexture;
+
+	BYTE	EmissiveSource;
+	FSimpleTextureRead EmissiveRead;
+	FSimpleTint EmissiveTint;
+	/** A channel of a texture that masks emissive (Texture INDEX_NONE: none). */
+	FSimpleTextureRead EmissiveMask;
+
+	BYTE	AlphaSource;
+	FSimpleTextureRead AlphaRead;
+	FSimpleTint AlphaTint;
+
+	/** The texture the light passes and the programs without a colour blend take as the surface's: Base's, else Second's. */
+	INT		BaseTexture;
+	/** The colour as one flat colour (its texture's mean times its tint's constant), for a shader that lacks the texture. */
+	FLOAT	MeanColour[3];
+
+	/** The rule that fired in each slot (ESimpleRuleSlot). */
+	const TCHAR* Rules[SRS_Count];
 
 	/**
 	 * A terrain's material: the layers it adds up, each a base texture times a weight. 0: not a terrain's (then
@@ -78,11 +170,26 @@ struct FSimpleMaterialInfo
 	FTerrainLayer TerrainLayers[MAX_TERRAIN_LAYERS];
 };
 
-/** The texture the simple shaders take for a material's surface colour, as GetSimpleMaterialInfo finds it. */
+/** An empty description: nothing drawn from textures, white, opaque. */
+void InitSimpleMaterialInfo( FSimpleMaterialInfo& Info );
+
+/** The texture the simple shaders take for a material's surface colour, as the rules find it (a terrain layer's). */
 class UTexture* GetSimpleBaseTexture( class UMaterial* Material );
 
 /** The simple description of a material, made when first asked for (rendering thread). NULL: not a material with expressions. */
 const FSimpleMaterialInfo* GetSimpleMaterialInfo( const class FMaterial* Material );
+
+/** -simplelog: how a description looks, as tags (translucent, masked, tinted, vertex colour, blend, emissive, env map, alpha), "plain texture" or "not drawn". */
+FString GetSimpleLookClass( const FSimpleMaterialInfo& Info );
+
+/** A tint's value with the pixel shader's registers as they are now (PixelConstants: the registers, four floats each). */
+void GetSimpleTintValue( const FSimpleTint& Tint, const FLOAT (*PixelConstants)[4], const SWORD* VectorRegisters, const SWORD* ScalarRegisters, FLOAT* OutValue );
+
+/** -simplecensus: the counts over the materials described so far (ESimpleMaterialCounter). */
+extern INT GSimpleMaterialCounters[SMC_Count];
+
+/** The texture's content seen in one of its smallest levels as it is made (rendering thread), while a renderer substitutes shaders. */
+void NoteSimpleTextureContent( const class UTexture2D* Texture, INT MipIndex, const void* Data );
 
 /**
  * Set by a renderer that substitutes shaders: called whenever a material's pixel shader parameters are set, with

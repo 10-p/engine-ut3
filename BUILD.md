@@ -251,8 +251,9 @@ translated shader runs there, a card without S3TC gets its DXT textures encoded 
 `-SIMPLEGLTRANSLATED` gives it UT3GL's session, where translated shaders draw what the mobile ones do not cover) and
 `-NULLRENDERER` (Epic's `-nullrhi`); a choice made by a switch is kept for the next start
 (`[Engine.Engine] ufrontUserRenderDevice`), except in an `-unattended` run. `-simplelog` logs what each material
-became for the simple renderer and `-simplecensus` what it left to translated shaders
-(`docs/porting/analysis/gles-fallback.md`). `-NOOCCLUSIONQUERIES` asks the GPU no occlusion query for the run (the
+became for the simple renderer (its look class and the rules that fired) and `-simplecensus`, every 120 frames, its
+draws, what it left out and the material counters that must stay at zero (`docs/porting/analysis/gles-fallback.md`).
+`-NOOCCLUSIONQUERIES` asks the GPU no occlusion query for the run (the
 `TOGGLEOCCLUSION` command switches the same while it runs): every primitive in the view is drawn and the occluders'
 depth pass is left out; Safari 27 can hang in a query's end (`docs/porting/LOG.md`, "Safari's endQuery deadlock").
 
@@ -506,6 +507,7 @@ AB_EXEC=pin.txt tools/dev/ab-frames.sh 5 5 "DM-Deck?SpectatorOnly=1?NumPlay=0" -
 | `tools/dev/upk.py` | package summary, name, import and export tables |
 | `tools/dev/uprops.py <package> [Class] [name]` | the properties of objects in retail's packages (materials, expressions, textures) |
 | `tools/dev/mobilematch.py materials\|shaders\|glsl ...` | matches retail's materials and cached shader types to Epic's hand-built mobile shaders (`Engine/Shaders/Mobile`), and writes the GLSL of the hand-built default shader for a set of features; `tools/dev/glslcheck/compile.sh <display> <folder>` compiles such pairs (`docs/porting/analysis/gles-fallback.md`) |
+| `tools/dev/simplerules.py census\|show ...` | the simple renderer's material rules (`UnSimpleMaterial.cpp`) on cooked packages: the rules that fire per material, the counters that must stay at zero, the look classes and the mesh programs' features |
 | `tools/dev/physcall/run.sh [case...]` | single PhysX 2 calls on the retail game's 2.7.3 DLLs (under wine: the reference), on the 2.7.3 library for Linux and on the layer over PhysX 3.4 (`Source/NxCompat`), the same program on all, compared case by case (`compare.py`: 1 % of each column's range, or the library's own spread). `UT3_BUILD=build-wasm` runs the page's build of the layer under node. The SDK is not in the repository; the script's header says where it is unpacked |
 | `tools/dev/phystest/run.sh px\|ref\|refn\|pxn <script> [map]` | a script of timed commands in a game on the PhysX 3.4 build (`px`) or the Windows reference under wine (`ref`; `refn`/`pxn` start a tenth of a unit away), with a record of every body and wheel each frame (`-benchmarkfps=30 -fixedseed`: a run repeats to the byte). `PHYSTEST_CLIENT=1` for scripts that put the player in a seat (`drive-<vehicle>.txt`, `ragdoll.txt`); `verdict.py`, `compare.py`, `compare-bodies.py` line the two records up. `census.sh` takes the physics census of every map on both builds (`census-detail.txt` for one map in detail) |
 | `tools/dev/certify-physics.py [-keep] [calls] [courses] [ragdoll] [world]` | the single calls, the vehicles driven by the player, a ragdoll, and deaths, debris and the levels' props, against stated tolerances and the recorded exceptions (`tools/dev/physics-recorded.txt`), with one verdict (`docs/porting/analysis/physx-layer.md`, "The certificate") |
