@@ -1,0 +1,846 @@
+#!/usr/bin/env python3
+"""The simple renderer's material rules (Source/Engine/Src/UnSimpleMaterial.cpp), on packages, without the engine.
+
+  simplerules.py census <package or folder>... [--with <package or folder>...]
+                                                     every material and every instance with static switches: the
+                                                     rules that fire per input and the look class, then totals
+                                                     by rule, the three counters, the expression classes no rule
+                                                     reduces, the mesh programs' features and the look classes
+                                                     (--with: packages read for what the others refer to, not
+                                                     counted)
+  simplerules.py show <package> [name part]          the reduced terms and the rules of the matching materials
+
+The engine walks a material as compiled (static switches follow the permutation; masks pick channels), reduces each
+input to a term (a texture's channel or colour times a tint, or a blend of two such terms), classifies the textures it
+meets (normal maps and masks are vetoed as colour) and asks an ordered table of rules what the simple programs draw.
+This file does the same on the graphs retail's cooked packages keep; the names mirror the C++.
+"""
+import sys, os, struct, collections, math
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from upk import Package
+from uprops import props
+
+ME = 'MaterialExpression'
+SAMPLES = {'TextureSample', 'TextureSampleParameter2D', 'TextureSampleParameterMovie', 'TextureSampleParameterCube',
+           'TextureSampleParameter', 'FlipBookSample', 'MeshSubUV', 'ParticleSubUV', 'DepthBiasBlend'}
+SCENE = {'SceneTexture', 'DestColor', 'SceneDepth', 'DestDepth'}
+GEOMETRY = {'TextureCoordinate', 'Panner', 'Rotator', 'PixelDepth', 'ScreenPosition', 'CameraVector', 'ReflectionVector',
+            'LightVector', 'CameraWorldPosition', 'BumpOffset'}
+# classes the material compiler folds into one uniform expression when every input is uniform (MaterialShared.cpp)
+FOLDS = {'Add', 'Subtract', 'Multiply', 'Divide', 'DotProduct', 'Clamp', 'ConstantClamp', 'Floor', 'Ceil', 'Frac', 'Abs',
+         'Sine', 'Cosine', 'SquareRoot', 'AppendVector', 'OneMinus', 'StaticSwitchParameter'}
+UNIFORM_LEAVES = {'Constant', 'Constant2Vector', 'Constant3Vector', 'Constant4Vector', 'ScalarParameter', 'VectorParameter', 'Time'}
+RGB, LUM, CH = 4, 5, 'RGBA?L'
+
+class Tex:
+    """A texture as a term samples it: its slot (a parameter's name or the texture), the channel read (RGB = colour)."""
+    def __init__(self, key, texture, channel=RGB, uv=None):
+        self.key, self.texture, self.channel, self.uv = key, texture, channel, uv or (0, 1.0, 1.0, False)
+        self.oneminus = False
+    def with_channel(self, c):
+        t = Tex(self.key, self.texture, c if self.channel == RGB else self.channel, self.uv); t.oneminus = self.oneminus; return t
+    def __repr__(self):
+        n = self.key[1].split('.')[-1]
+        return f"{'1-' if self.oneminus else ''}{n}{'' if self.channel == RGB else '.' + CH[self.channel]}" + \
+               (f"x{self.uv[1]:g},{self.uv[2]:g}" if self.uv[1:3] != (1.0, 1.0) else '') + ('~' if self.uv[3] else '')
+
+class Term:
+    """What an input reduces to: tex x tint (constant x live uniforms) [x vertex colour] [x a mask's channel], a blend
+    of two terms, or a flat colour; flags for the scene, a rim (fresnel), a reflected cube."""
+    def __init__(self):
+        self.tex = None; self.mask = None; self.const = [1.0, 1.0, 1.0, 1.0]; self.live = []; self.vcol = None
+        self.blend = None; self.scene = False; self.depthfade = False; self.fresnel = False; self.cube = None
+        self.zero = False; self.geometry = False; self.unknown = False; self.dropped = []; self.default = None
+        self.viewdep = False   # times something that changes with the view's direction: fainter than it reads
+    def copy(self):
+        t = Term(); t.__dict__.update({k: (list(v) if isinstance(v, list) else v) for k, v in self.__dict__.items()}); return t
+    @property
+    def flat(self): return self.tex is None and self.blend is None and not self.scene and not self.geometry and self.vcol is None
+    def __repr__(self):
+        if self.zero: return '0'
+        parts = []
+        if self.blend: parts.append(f"blend({self.blend[0]!r}, {self.blend[1]!r}, {self.blend[2]})")
+        if self.tex: parts.append(repr(self.tex))
+        if self.mask: parts.append('mask ' + repr(self.mask))
+        if self.const != [1.0, 1.0, 1.0, 1.0]: parts.append('(' + ','.join(f'{c:.3g}' for c in self.const) + ')')
+        for l in self.live: parts.append(f"{l[0]}:{l[1]}{'' if l[2] == RGB else '.' + CH[l[2]]}")
+        if self.vcol is not None: parts.append('vcol' + ('' if self.vcol == RGB else '.' + CH[self.vcol]))
+        if self.scene: parts.append('SCENE')
+        if self.depthfade: parts.append('depthfade')
+        if self.fresnel: parts.append('fresnel')
+        if self.cube: parts.append('cube ' + repr(self.cube))
+        if self.geometry: parts.append('geometry')
+        if self.viewdep: parts.append('view-dependent')
+        if self.unknown: parts.append('unknown')
+        return ' x '.join(parts) or '1'
+
+def zero_term(): t = Term(); t.zero = True; t.const = [0.0] * 4; return t
+
+class Material:
+    """One material as compiled: its graph, the static switches and masks of a permutation, the textures it meets."""
+    def __init__(self, world, pk, idx, switches=None, masks=None, texture_values=None):
+        self.world, self.pk, self.idx = world, pk, idx
+        self.p = props(pk, pk.exports[idx - 1]); self.cache = {}
+        self.switches = switches or {}; self.masks = masks or {}; self.texture_values = texture_values or {}
+        self.normal_keys = set(); self.rgb_keys = set(); self.channel_keys = set(); self.classes = collections.Counter()
+        self.unreduced = collections.Counter(); self.vetoes = collections.Counter()
+
+    def expr(self, idx):
+        if idx not in self.cache:
+            try: self.cache[idx] = (self.pk.class_of(self.pk.exports[idx - 1]).replace(ME, ''), props(self.pk, self.pk.exports[idx - 1]))
+            except Exception: self.cache[idx] = ('?', {})
+        return self.cache[idx]
+
+    def follow(self, inp):
+        """(expression index, mask) of an input; static switches are followed here, as the compiler follows them."""
+        if not isinstance(inp, dict) or not inp.get('Expression') or inp['Expression'] <= 0: return 0, None
+        mask = ''.join(c for c in "RGBA" if inp.get('Mask' + c)) if inp.get('Mask') else None
+        return inp['Expression'], mask
+
+    def switch_value(self, p):
+        name = p.get('ParameterName')
+        return self.switches[name] if name in self.switches else bool(p.get('DefaultValue', False))
+
+    # ---- uniform subtrees (what the compiler folds into UniformScalar_<n> / UniformVector_<n>)
+    def uniform(self, idx, depth=0):
+        """Whether an expression compiles to a uniform expression by itself; 'live' when a parameter or time is in it."""
+        if idx <= 0 or depth > 40: return None
+        cls, p = self.expr(idx)
+        if cls in ('ScalarParameter', 'VectorParameter', 'Time'): return 'live'
+        if cls.startswith('Constant') and cls != 'ConstantClamp': return 'const'
+        if cls == 'StaticSwitchParameter':
+            e, _ = self.follow(p.get('A') if self.switch_value(p) else p.get('B'))
+            return self.uniform(e, depth + 1)
+        if cls not in FOLDS: return None
+        kinds = []
+        for k, v in p.items():
+            if isinstance(v, dict) and 'Expression' in v and v.get('Expression'):
+                if v.get('Mask'): return None                      # (a channel of an input is a code chunk)
+                u = self.uniform(v['Expression'], depth + 1)
+                if u is None: return None
+                kinds.append(u)
+        if not kinds: return None
+        return 'live' if 'live' in kinds else 'const'
+
+    def evaluate(self, idx, depth=0):
+        """A uniform or flat subtree's value with the parameters' defaults (four components)."""
+        if idx <= 0 or depth > 40: return [0.0] * 4
+        cls, p = self.expr(idx)
+        def inp(name, default=0.0):
+            e, m = self.follow(p.get(name))
+            if not e: return [default] * 4
+            v = self.evaluate(e, depth + 1)
+            return select_value(v, m)
+        if cls == 'Constant': return [p.get('R', 0.0)] * 4
+        if cls == 'Constant2Vector': return [p.get('R', 0.0), p.get('G', 0.0), 0.0, 0.0]
+        if cls == 'Constant3Vector': return [p.get('R', 0.0), p.get('G', 0.0), p.get('B', 0.0), 0.0]
+        if cls == 'Constant4Vector': return [p.get('R', 0.0), p.get('G', 0.0), p.get('B', 0.0), p.get('A', 0.0)]
+        if cls == 'ScalarParameter': return [self.world.scalar_value(self, p)] * 4
+        if cls == 'VectorParameter': return list(self.world.vector_value(self, p))
+        if cls == 'Time': return [0.0] * 4
+        if cls == 'StaticSwitchParameter': return inp('A' if self.switch_value(p) else 'B')
+        a = inp('A'); b = inp('B')
+        if cls == 'Add': return [x + y for x, y in zip(a, b)]
+        if cls == 'Subtract': return [x - y for x, y in zip(a, b)]
+        if cls == 'Multiply': return [x * y for x, y in zip(a, b)]
+        if cls == 'Divide': return [x / (y if abs(y) > 1e-8 else 1e-8) for x, y in zip(a, b)]
+        if cls == 'OneMinus': return [1.0 - x for x in inp('Input')]
+        if cls == 'DotProduct': d = sum(x * y for x, y in zip(a[:3], b[:3])); return [d] * 4
+        if cls in ('Clamp', 'ConstantClamp'):
+            x = inp('Input'); lo = [p.get('Min', 0.0)] * 4 if cls == 'ConstantClamp' else inp('Min', 0.0); hi = [p.get('Max', 1.0)] * 4 if cls == 'ConstantClamp' else inp('Max', 1.0)
+            return [min(max(v, l), h) for v, l, h in zip(x, lo, hi)]
+        if cls in ('Floor', 'Ceil', 'Frac', 'Abs', 'SquareRoot', 'Sine', 'Cosine'):
+            x = inp('Input')
+            f = {'Floor': math.floor, 'Ceil': math.ceil, 'Frac': lambda v: v - math.floor(v), 'Abs': abs,
+                 'SquareRoot': lambda v: math.sqrt(max(v, 0.0)), 'Sine': math.sin, 'Cosine': math.cos}[cls]
+            return [f(v) for v in x]
+        if cls == 'AppendVector': return (a[:1] + b)[:4] if True else a
+        return [0.5] * 4
+
+    # ---- the reducer: one rule per expression class
+    def reduce(self, inp, role, depth=0):
+        e, m = self.follow(inp)
+        if not e: return None
+        return select(self.reduce_expression(e, role, depth), m)
+
+    def reduce_expression(self, idx, role, depth=0):
+        if depth > 48: t = Term(); t.unknown = True; return t
+        cls, p = self.expr(idx)
+        self.classes[cls] += 1
+        u = self.uniform(idx)
+        if u is not None:
+            t = Term(); t.const = self.evaluate(idx); t.default = list(t.const)
+            if u == 'live': t.live = [('uniform', idx, RGB)]; t.const = [1.0] * 4
+            if u == 'const' and all(abs(c) < 1e-6 for c in t.const[:3]): t.zero = True
+            return t
+        r = lambda name, role2=None: self.reduce(p.get(name), role2 or role, depth + 1)
+        if cls in SAMPLES:
+            return self.sample(idx, cls, p, role, depth)
+        if cls == 'StaticSwitchParameter': return r('A' if self.switch_value(p) else 'B') or zero_term()
+        if cls == 'StaticComponentMaskParameter':
+            name = p.get('ParameterName'); mk = self.masks.get(name) or tuple(p.get('Default' + c, False) for c in "RGBA")
+            return select(r('Input') or zero_term(), ''.join(c for c, on in zip("RGBA", mk) if on))
+        if cls == 'ComponentMask':
+            return select(r('Input') or zero_term(), ''.join(c for c in "RGBA" if p.get(c)))
+        if cls == 'Multiply': return multiply(r('A'), r('B'), role)
+        if cls == 'Add': return add(r('A'), r('B'))
+        if cls == 'Subtract':
+            a, b = r('A'), r('B')
+            if a is not None and a.flat and not a.live and all(abs(c - 1.0) < 1e-6 for c in a.const[:3]): return oneminus(b)
+            return add(a, b, prefer_first=True)
+        if cls == 'Divide':
+            a, b = r('A'), r('B')
+            if b is not None and b.flat and not b.live: a = a.copy() if a else zero_term(); a.const = [x / (y if abs(y) > 1e-6 else 1.0) for x, y in zip(a.const, b.const)]; return a
+            return a or zero_term()
+        if cls == 'LinearInterpolate': return self.lerp(p, role, depth)
+        if cls == 'OneMinus': return oneminus(r('Input'))
+        if cls == 'Desaturation':
+            # (fully desaturated, by default or by a constant: the luminance; else the colour)
+            t = r('Input'); percent = r('Percent')
+            if t is None: return zero_term()
+            if percent is None or (percent.flat and not percent.live and percent.const[0] >= 0.5):
+                t = t.copy()
+                if t.tex is not None and t.tex.channel == RGB: t.tex = t.tex.with_channel(LUM)
+                lum = t.const[0] * 0.3 + t.const[1] * 0.59 + t.const[2] * 0.11
+                t.const = [lum, lum, lum, t.const[3]]
+            return t
+        if cls in ('Power', 'Clamp', 'ConstantClamp', 'Floor', 'Ceil', 'Frac', 'Abs', 'SquareRoot'):
+            t = r('Base' if cls == 'Power' else 'Input')
+            return t if t is not None else zero_term()
+        if cls == 'AppendVector': return r('A') or zero_term()
+        if cls == 'If':
+            return dominant([r('AGreaterThanB'), r('AEqualsB'), r('ALessThanB')], role)
+        if cls == 'Fresnel': t = Term(); t.fresnel = True; t.const = [0.5] * 4; return t
+        if cls in ('VertexColor', 'MeshEmitterVertexColor'): t = Term(); t.vcol = RGB; return t
+        if cls in SCENE: t = Term(); t.scene = True; return t
+        if cls == 'DepthBiasedAlpha':
+            t = r('Alpha') or Term(); t = t.copy(); t.depthfade = True; return t
+        if cls == 'DepthBiasedBlend':
+            t = r('RGB') or Term(); t = t.copy(); t.depthfade = True; return t
+        if cls in GEOMETRY: t = Term(); t.geometry = True; t.viewdep = cls in ('CameraVector', 'ReflectionVector', 'LightVector'); return t
+        # anything else: the dominant texture of its inputs
+        self.unreduced[cls] += 1
+        subs = [self.reduce(v, role, depth + 1) for v in p.values() if isinstance(v, dict) and v.get('Expression')]
+        # (of a position or a direction it is one too: a dot product with the camera vector is no colour)
+        if any(x is not None and x.geometry for x in subs):
+            t = Term(); t.geometry = True; t.viewdep = any(x is not None and (x.viewdep or x.fresnel) for x in subs); t.dropped.append(cls); return t
+        t = dominant(subs, role)
+        if t is None: t = Term(); t.unknown = True; t.const = [0.5] * 4
+        t = t.copy(); t.dropped.append(cls); return t
+
+    def lerp(self, p, role, depth):
+        a = self.reduce(p.get('A'), role, depth + 1) or zero_term()
+        b = self.reduce(p.get('B'), role, depth + 1) or zero_term()
+        alpha = self.reduce(p.get('Alpha'), 'alpha', depth + 1)
+        if alpha is None: return a
+        alpha = select(alpha, 'R')                          # (a scalar input takes a vector's first channel)
+        if alpha.flat and not alpha.live:
+            return b if alpha.const[0] >= 0.5 else a
+        if a.zero: return multiply(b, alpha, role)
+        if b.zero: return multiply(a, oneminus(alpha), role)
+        if alpha.flat:
+            # (a factor of parameters that is 0 or 1 by default: the term it picks, as most draws see it)
+            d = self.default_value(alpha)
+            if d <= 0.001 or d >= 0.999:
+                pick = (a if d <= 0.001 else b).copy(); pick.dropped.append(f'blend by {alpha!r} ({d:g} by default)'); return pick
+        t = Term()
+        if alpha.flat: t.blend = (a, b, ('uniform', alpha))
+        elif alpha.tex is not None and alpha.blend is None: t.blend = (a, b, ('texture', alpha))
+        elif alpha.vcol is not None and alpha.tex is None: t.blend = (a, b, ('vertex', alpha))
+        else:
+            t.blend = (a, b, ('computed', alpha))
+        return t
+
+    def default_value(self, t):
+        """A flat term's first component with the parameters' defaults."""
+        v = t.const[0]
+        for _, idx, ch in t.live: v *= self.evaluate(idx)[0 if ch == RGB else ch]
+        return v
+
+    def sample(self, idx, cls, p, role, depth):
+        texture = p.get('Texture', 0)
+        tname = self.pk.full_name(texture) if texture else ''
+        name = p.get('ParameterName')
+        key = ('param', name) if name and cls != 'TextureSample' else ('tex', tname)
+        actual = self.texture_values.get(name, tname) if name else tname
+        info = self.world.texture(actual) or self.world.texture(tname) or {}
+        uv = self.coordinates(p.get('Coordinates'), depth)
+        t = Term()
+        if not texture and not name: t.unknown = True; t.const = [0.5] * 4; return t
+        if info.get('cube') or cls == 'TextureSampleParameterCube':
+            t.cube = Tex(key, tname, RGB, uv)
+            return t
+        t.tex = Tex(key, tname, RGB, uv)
+        if cls == 'DepthBiasBlend': t.depthfade = True
+        return t
+
+    def coordinates(self, inp, depth):
+        """(texture coordinate index, U tiling, V tiling, moving) of a sample's coordinates."""
+        e, _ = self.follow(inp)
+        tiling = [1.0, 1.0]; moving = False; index = 0
+        for _ in range(16):
+            if not e: break
+            cls, p = self.expr(e)
+            if cls == 'TextureCoordinate':
+                index = p.get('CoordinateIndex', 0); tiling[0] *= p.get('UTiling', 1.0); tiling[1] *= p.get('VTiling', 1.0); break
+            if cls in ('Panner', 'Rotator'): moving = True; e, _ = self.follow(p.get('Coordinate')); continue
+            if cls == 'BumpOffset': e, _ = self.follow(p.get('Coordinate')); continue
+            if cls == 'StaticSwitchParameter': e, _ = self.follow(p.get('A') if self.switch_value(p) else p.get('B')); continue
+            if cls == 'Multiply':
+                a, _ = self.follow(p.get('A')); b, _ = self.follow(p.get('B'))
+                ua, ub = self.uniform(a) if a else None, self.uniform(b) if b else None
+                if ua and not ub: v = self.evaluate(a); tiling = [tiling[0] * v[0], tiling[1] * v[1]]; e = b; continue
+                if ub and not ua: v = self.evaluate(b); tiling = [tiling[0] * v[0], tiling[1] * v[1]]; e = a; continue
+            if cls == 'Add':
+                a, _ = self.follow(p.get('A')); b, _ = self.follow(p.get('B'))
+                if a and self.expr(a)[0] in ('TextureCoordinate', 'Panner', 'Rotator', 'Multiply'): e = a; continue
+                if b and self.expr(b)[0] in ('TextureCoordinate', 'Panner', 'Rotator', 'Multiply'): e = b; continue
+            moving = moving or cls not in ('TextureCoordinate',)
+            break
+        return (index, tiling[0], tiling[1], moving)
+
+def select_value(v, mask):
+    if not mask or mask in ('RGB', 'RGBA'): return v
+    if len(mask) == 1: return [v[CH.index(mask)]] * 4
+    return [v[CH.index(c)] for c in mask] + [0.0] * (4 - len(mask))
+
+def select(t, mask):
+    """A term's channel: one channel of a texture is a mask, of a colour a component (two or more keep the colour)."""
+    if t is None or not mask or len(mask) > 1: return t
+    c = CH.index(mask); t = t.copy()
+    if t.tex: t.tex = t.tex.with_channel(c)
+    t.const = [t.const[c]] * 4
+    t.live = [(k, i, c if ch == RGB else ch) for k, i, ch in t.live]
+    if t.vcol is not None: t.vcol = c if t.vcol == RGB else t.vcol
+    if t.blend: t.blend = (select(t.blend[0], mask), select(t.blend[1], mask), t.blend[2])
+    return t
+
+def score(t, role):
+    """How much a term is the input's colour: a texture's colour over a channel, over a flat colour; names weigh little."""
+    if t is None or t.zero: return -1
+    if t.blend: return max(score(t.blend[0], role), score(t.blend[1], role))
+    if t.scene and t.tex is None: return 0
+    if t.tex is not None:
+        s = 60 if t.tex.channel == RGB else 30
+        n = t.tex.texture.split('.')[-1].upper()
+        if role in ('diffuse', 'emissive'):
+            if role == 'diffuse' and (n.endswith('_D') or 'DIFF' in n): s += 5
+            if role == 'emissive' and (n.endswith('_E') or 'EMIS' in n or 'GLOW' in n): s += 5
+            if 'MASK' in n or n.endswith('_M') or 'NOISE' in n: s -= 5
+        return s
+    if t.cube: return 25
+    if t.live: return 20
+    if t.vcol is not None: return 15
+    if t.fresnel: return 8
+    if t.geometry or t.unknown: return 2
+    return 10
+
+def dominant(terms, role):
+    terms = [t for t in terms if t is not None]
+    if not terms: return None
+    best = max(terms, key=lambda t: score(t, role))
+    best = best.copy(); best.dropped += [repr(t) for t in terms if t is not best and not t.zero and score(t, role) > 2]
+    return best
+
+def fold(into, other):
+    """into x other, other being flat or a channel: tints multiply, a channel of another texture masks. A position's
+    or a direction's term is dropped with what scales it (a fade by distance is about one)."""
+    into = into.copy()
+    if not other.geometry:
+        into.const = [x * y for x, y in zip(into.const, other.const)]
+        into.live = into.live + other.live
+    if other.vcol is not None and into.vcol is None: into.vcol = other.vcol
+    into.fresnel = into.fresnel or other.fresnel; into.depthfade = into.depthfade or other.depthfade
+    into.scene = into.scene or other.scene
+    into.viewdep = into.viewdep or other.viewdep or other.fresnel
+    if other.tex is not None:
+        if into.mask is None and other.tex.channel != RGB: into.mask = other.tex
+        else: into.dropped.append('x ' + repr(other.tex))
+    if other.cube is not None and into.cube is None and into.tex is None: into.cube = other.cube
+    if other.mask is not None: into.dropped.append('x mask ' + repr(other.mask))
+    into.dropped += other.dropped
+    return into
+
+def multiply(a, b, role='diffuse'):
+    """a x b: the texture that is more the input's colour stays, the other term tints or masks it."""
+    if a is None: return b
+    if b is None: return a
+    if a.zero or b.zero: return zero_term()
+    if a.blend and not b.blend: return blend_map(a, lambda x: multiply(x, b, role))
+    if b.blend and not a.blend: return blend_map(b, lambda x: multiply(x, a, role))
+    if a.blend and b.blend: return dominant([a, b], role)
+    if b.tex is not None and (a.tex is None or score(b, role) > score(a, role)): a, b = b, a
+    return fold(a, b)
+
+def blend_map(t, f):
+    t = t.copy(); a, b, factor = t.blend; t.blend = (f(a), f(b), factor); return t
+
+def add(a, b, prefer_first=False):
+    """a + b: the scene added to a colour leaves the colour (flagged); else the dominant one."""
+    if a is None or a.zero: return b
+    if b is None or b.zero: return a
+    if a.scene and a.tex is None and a.blend is None: o = b.copy(); o.scene = True; return o
+    if b.scene and b.tex is None and b.blend is None: o = a.copy(); o.scene = True; return o
+    if prefer_first and score(a, 'diffuse') >= score(b, 'diffuse') - 20: d = a.copy(); d.dropped.append(repr(b)); return d
+    return dominant([a, b], 'diffuse')
+
+def oneminus(t):
+    if t is None: return None
+    t = t.copy()
+    if t.flat and not t.live: t.const = [1.0 - c for c in t.const]; t.zero = all(abs(c) < 1e-6 for c in t.const[:3]); return t
+    if t.tex is not None: t.tex = t.tex.with_channel(t.tex.channel); t.tex.oneminus = not t.tex.oneminus
+    return t
+
+# ---------------------------------------------------------------------------------------------------------------
+# The world: textures and parameters across packages
+
+class World:
+    def __init__(self):
+        self.tex = {}; self.instances = {}; self.materials = {}
+    def texture(self, name): return self.tex.get(name)
+    def scalar_value(self, m, p): return p.get('DefaultValue', 0.0) if p.get('ParameterName') not in m.scalar_values else m.scalar_values[p['ParameterName']]
+    def vector_value(self, m, p):
+        name = p.get('ParameterName')
+        if name in m.vector_values: return m.vector_values[name]
+        return p.get('DefaultValue', (0.0, 0.0, 0.0, 0.0))
+
+def read_textures(pk, world):
+    for i, e in enumerate(pk.exports):
+        cls = pk.class_of(e)
+        if cls in ('Texture2D', 'TextureCube', 'TextureRenderTarget2D', 'TextureMovie', 'TextureFlipBook', 'ScriptedTexture', 'TextureRenderTargetCube'):
+            name = pk.full_name(i + 1)
+            if name in world.tex: continue
+            try: q = props(pk, e)
+            except Exception: q = {}
+            world.tex[name] = dict(cube='Cube' in cls, cls=cls, comp=str(q.get('CompressionSettings', 'TC_Default')),
+                                   group=str(q.get('LODGroup', 'TEXTUREGROUP_World')), unpack=q.get('UnpackMin', 0.0),
+                                   fmt=str(q.get('Format', '')), noalpha=bool(q.get('CompressionNoAlpha')))
+
+def tail_static_set(pk, e):
+    """The static switches and masks of an instance with its own permutation: the FStaticParameterSet its export ends with."""
+    d = pk.image[e['off']:e['off'] + e['size']]
+    for nm in range(0, 12):
+        end = len(d) - 4 - 44 * nm
+        if end < 0 or struct.unpack_from('<i', d, end)[0] != nm: continue
+        for ns in range(0, 48):
+            st = end - 4 - 32 * ns
+            if st < 16: break
+            if struct.unpack_from('<i', d, st)[0] != ns: continue
+            ok = True; sw = {}
+            for k in range(ns):
+                ni, nn, val, ov = struct.unpack_from('<iiii', d, st + 4 + 32 * k)
+                if not (0 <= ni < len(pk.names)) or val not in (0, 1) or ov not in (0, 1): ok = False; break
+                sw[pk.names[ni] if nn == 0 else f'{pk.names[ni]}_{nn - 1}'] = bool(val)
+            if not ok: continue
+            mk = {}
+            for k in range(nm):
+                ni, nn, r_, g, b, a, ov = struct.unpack_from('<iiiiiii', d, end + 4 + 44 * k)
+                if not (0 <= ni < len(pk.names)): ok = False; break
+                mk[pk.names[ni]] = (bool(r_), bool(g), bool(b), bool(a))
+            if ok: return sw, mk
+    return None
+
+# ---------------------------------------------------------------------------------------------------------------
+# Texture classifiers: vetoes on what a texture may be shown as
+
+def classify(m, t):
+    """'normal', 'cube' or 'colour': by the texture's settings, by being sampled into Normal (the engine adds its content)."""
+    if t is None: return None
+    info = m.world.texture(t.texture) or {}
+    if info.get('cube'): return 'cube'
+    if 'Normalmap' in info.get('comp', '') or info.get('group', '').endswith('NormalMap'): return 'normal'
+    if t.key in m.normal_keys: return 'normal'
+    if info.get('unpack', 0.0) == -1.0: return 'normal'
+    return 'colour'
+
+def is_mask(m, t):
+    """A texture the material reads only through single channels."""
+    return t is not None and t.key in m.channel_keys and t.key not in m.rgb_keys
+
+def collect_keys(m, t, normal=False):
+    if t is None: return
+    if t.tex is not None:
+        (m.normal_keys if normal else (m.rgb_keys if t.tex.channel == RGB else m.channel_keys)).add(t.tex.key)
+    if t.mask is not None and not normal: m.channel_keys.add(t.mask.key)
+    if t.blend:
+        collect_keys(m, t.blend[0], normal); collect_keys(m, t.blend[1], normal)
+        f = t.blend[2][1]
+        if f is not None and f.tex is not None and not normal: m.channel_keys.add(f.tex.key)
+
+def veto(m, t):
+    """A term without what may not be shown: a normal map's read becomes unknown, a mask's colour its red channel."""
+    if t is None: return None
+    t = t.copy()
+    if t.blend:
+        a, b, (kind, f) = t.blend
+        t.blend = (veto(m, a), veto(m, b), (kind, veto(m, f) if f is not None else f))
+    if t.tex is not None:
+        k = classify(m, t.tex)
+        if k == 'normal':
+            t.dropped.append('veto normal ' + repr(t.tex)); t.tex = None; t.unknown = True; m.vetoes['normal'] += 1
+        elif t.tex.channel == RGB and is_mask(m, t.tex):
+            t.dropped.append('veto mask ' + repr(t.tex)); t.tex = t.tex.with_channel(0); m.vetoes['mask'] += 1
+    if t.mask is not None and classify(m, t.mask) == 'normal': t.dropped.append('veto normal ' + repr(t.mask)); t.mask = None
+    return t
+
+# ---------------------------------------------------------------------------------------------------------------
+# Blends: what the programs draw of them
+
+def typical(t):
+    """A blend factor's likely value: a constant's own, a vertex colour's 1, a texture's 0.5."""
+    if t is None: return 0.5
+    if t.flat and not t.live: return t.const[0]
+    if t.vcol is not None and t.tex is None: return 1.0
+    return 0.5
+
+def pick_branch(t, role):
+    a, b, (kind, f) = t.blend
+    w = typical(f)
+    if f is not None and f.tex is not None and f.tex.oneminus: w = 1.0 - w
+    if abs(w - 0.5) < 0.01: pick = a if score(a, role) >= score(b, role) else b
+    else: pick = b if w > 0.5 else a
+    pick = pick.copy(); pick.dropped.append('blend by ' + repr(f)); pick.scene = pick.scene or t.scene
+    return pick
+
+def collapse(t, role):
+    while t is not None and t.blend: t = pick_branch(t, role)
+    return t
+
+def drawable_factor(kind, f):
+    if kind == 'uniform': return True
+    if kind == 'texture': return f.tex is not None and f.blend is None and f.mask is None
+    if kind == 'vertex': return True
+    return False
+
+def simplify(t, role):
+    """One blend of two plain terms by a factor the programs read; deeper blends take a branch."""
+    if t is None or not t.blend: return t
+    a, b, (kind, f) = t.blend
+    a, b = collapse(a, role), collapse(b, role)
+    s = t.copy(); s.blend = (a, b, (kind, f))
+    if not drawable_factor(kind, f) or (a.tex is None and b.tex is None): return pick_branch(s, role)
+    return s
+
+# ---------------------------------------------------------------------------------------------------------------
+# The rule table: per slot, the first rule whose predicate holds fires
+
+def has_colour_texture(t):
+    if t is None: return False
+    if t.blend: return has_colour_texture(t.blend[0]) or has_colour_texture(t.blend[1])
+    return (t.tex is not None and t.tex.channel == RGB) or t.cube is not None
+
+def reads_scene(t):
+    if t is None: return False
+    if t.scene: return True
+    if t.blend: return reads_scene(t.blend[0]) or reads_scene(t.blend[1]) or reads_scene(t.blend[2][1])
+    return False
+
+class Outcome:
+    def __init__(self):
+        self.rules = {}; self.draw = True; self.counters = collections.Counter()
+
+RULES = []
+def rule(slot, name):
+    def deco(f): RULES.append((slot, name, f)); return f
+    return deco
+
+@rule('material', 'scene-opaque')
+def _(m, r, o):
+    if not r['scene'] or r['blend'] not in ('BLEND_Opaque', 'BLEND_Masked'): return False
+    o.draw = False; return True                         # (a post-process material)
+
+def readable_opacity(t):
+    return t is not None and not t.scene and (t.tex is not None or plain(t))
+
+def own_colour(r):
+    """What a scene reader shows of its own: a colour texture, an additive material's channel of a texture (its own
+    light), or a colour a translucent material covers the scene with."""
+    t = r['colour']
+    if has_colour_texture(t): return True
+    if r['blend'] == 'BLEND_Additive' and t is not None and not t.zero and t.tex is not None: return True
+    return r['blend'] == 'BLEND_Translucent' and readable_opacity(r['opacity']) and t is not None and not t.zero \
+        and (t.tex is not None or plain(t))
+
+@rule('material', 'scene-only')
+def _(m, r, o):
+    if not r['scene'] or own_colour(r): return False
+    o.draw = False; return True
+
+@rule('material', 'scene+colour')
+def _(m, r, o): return r['scene']
+
+@rule('material', 'as-is')
+def _(m, r, o): return True
+
+@rule('colour', 'blend')
+def _(m, r, o): return r['colour'] is not None and r['colour'].blend is not None
+
+@rule('colour', 'cube-reflect')
+def _(m, r, o): t = r['colour']; return t is not None and t.tex is None and t.cube is not None
+
+@rule('colour', 'texture')
+def _(m, r, o): t = r['colour']; return t is not None and t.tex is not None and t.tex.channel == RGB
+
+@rule('colour', 'channel')
+def _(m, r, o): t = r['colour']; return t is not None and t.tex is not None
+
+def plain(t):
+    """A colour with no texture: constants, live uniforms, the vertex colour."""
+    return t is not None and t.tex is None and t.blend is None and t.cube is None and not t.unknown and not t.fresnel and not t.geometry
+
+@rule('colour', 'tint-only')
+def _(m, r, o): return plain(r['colour'])
+
+@rule('colour', 'flat-fallback')
+def _(m, r, o): return True
+
+@rule('emissive', 'emissive-none')
+def _(m, r, o): return r['emissive'] is None or r['emissive'].zero
+
+@rule('emissive', 'emissive-texture')
+def _(m, r, o): t = r['emissive']; return t.tex is not None and t.tex.channel == RGB
+
+@rule('emissive', 'emissive-channel')
+def _(m, r, o): return r['emissive'].tex is not None
+
+@rule('emissive', 'emissive-tint')
+def _(m, r, o): return plain(r['emissive']) and r['emissive'].vcol is None
+
+@rule('emissive', 'emissive-dropped')
+def _(m, r, o): return True
+
+@rule('opacity', 'opaque')
+def _(m, r, o): return r['opacity'] is None and (not r['scene'] or r['blend'] != 'BLEND_Translucent')
+
+@rule('opacity', 'opacity-view-faded')
+def _(m, r, o): t = r['opacity']; return t is not None and (t.viewdep or t.fresnel) and t.blend is None and not t.scene
+
+@rule('opacity', 'opacity-channel')
+def _(m, r, o): t = r['opacity']; return t is not None and t.tex is not None
+
+@rule('opacity', 'opacity-tint')
+def _(m, r, o): t = r['opacity']; return t is not None and t.flat and t.vcol is None and not t.unknown and not t.scene and not t.fresnel
+
+@rule('opacity', 'opacity-vertex')
+def _(m, r, o): t = r['opacity']; return t is not None and t.tex is None and t.vcol is not None
+
+@rule('opacity', 'opacity-default')
+def _(m, r, o): return True
+
+def reduce_material(m):
+    p = m.p
+    unlit = p.get('LightingModel', 'MLM_Phong') == 'MLM_Unlit'
+    blend = p.get('BlendMode', 'BLEND_Opaque')
+    m.vetoes = collections.Counter()
+    normal = m.reduce(p.get('Normal'), 'normal') if not unlit else None
+    collect_keys(m, normal, normal=True)
+    diffuse = m.reduce(p.get('DiffuseColor'), 'diffuse') if not unlit else None
+    emissive = m.reduce(p.get('EmissiveColor'), 'emissive')
+    opacity = None
+    if blend == 'BLEND_Masked': opacity = m.reduce(p.get('OpacityMask'), 'alpha')
+    elif blend in ('BLEND_Translucent', 'BLEND_Additive'): opacity = m.reduce(p.get('Opacity'), 'alpha')   # (additive: the colour times it)
+    if opacity is not None: opacity = select(opacity, 'R')
+    distortion = m.reduce(p.get('Distortion'), 'distortion') if blend not in ('BLEND_Opaque', 'BLEND_Masked') else None
+    for t in (diffuse, emissive, opacity): collect_keys(m, t)
+    from_emissive = diffuse is None or diffuse.zero
+    colour, emissive = (emissive, None) if from_emissive else (diffuse, emissive)
+    scene = reads_scene(colour) or reads_scene(emissive) or reads_scene(opacity) or (distortion is not None and not distortion.zero)
+    colour_role = 'emissive' if from_emissive else 'diffuse'
+    return dict(unlit=unlit, blend=blend, scene=scene, raw_colour=colour, normal=normal, distortion=distortion,
+                colour=veto(m, simplify(colour, colour_role)),
+                emissive=veto(m, collapse(emissive, 'emissive')) if emissive is not None else None,
+                opacity=veto(m, collapse(opacity, 'alpha')) if opacity is not None else None)
+
+def shown(t):
+    """The textures a term shows as colour."""
+    if t is None: return []
+    if t.blend: return shown(t.blend[0]) + shown(t.blend[1])
+    return [t.tex] if t.tex is not None else []
+
+def decide(m):
+    r = reduce_material(m)
+    o = Outcome()
+    for slot in ('material', 'colour', 'emissive', 'opacity'):
+        if slot != 'material' and not o.draw: break
+        for s, name, f in RULES:
+            if s == slot and f(m, r, o): o.rules[slot] = name; break
+    # the counters: what must never be drawn
+    if o.draw:
+        for t in shown(r['colour']) + shown(r['emissive']):
+            if classify(m, t) == 'normal': o.counters['normal-as-colour'] += 1
+            if t.channel == RGB and is_mask(m, t): o.counters['mask-as-rgb'] += 1
+        if r['scene'] and (r['blend'] in ('BLEND_Opaque', 'BLEND_Masked') or (r['blend'] == 'BLEND_Translucent' and o.rules.get('opacity') == 'opaque')):
+            o.counters['scene-opaque'] += 1
+    o.vetoes = m.vetoes
+    return r, o
+
+# ---------------------------------------------------------------------------------------------------------------
+# Look classes: what a material looks like as drawn (GetSimpleLookClass), and the mesh program's features
+
+LOOK_TAGS = ('translucent', 'masked', 'tinted', 'vertex colour', 'blend', 'emissive', 'env map', 'alpha')
+
+def look_class(blend, tags, drawn=True):
+    """GetSimpleLookClass: the tags in their order, 'plain texture' without any, 'not drawn'."""
+    if not drawn: return 'not drawn'
+    tags = set(tags)
+    if blend in ('BLEND_Translucent', 'BLEND_Additive', 'BLEND_Modulate'): tags.add('translucent')
+    if blend == 'BLEND_Masked': tags.add('masked')
+    return '+'.join(t for t in LOOK_TAGS if t in tags) or 'plain texture'
+
+def tint_is_one(t, adds_light=False):
+    """A tint that changes nothing; a term times a direction fades (ViewFadeOf) where it adds light."""
+    if t is not None and adds_light and (t.viewdep or t.fresnel): return False
+    return t is None or (all(abs(c - 1.0) < 1e-6 for c in t.const[:3]) and not t.live)
+
+def program_features(m, r, o):
+    """The mesh program's features (ResolveSimpleReads) and the look class the rules give."""
+    if not o.draw: return set(), 'not drawn'
+    f = set(); tags = set(); c = r['colour']; blend = r['blend']
+    base = None; base_term = c; is_blend = False
+    rule_c = o.rules.get('colour')
+    if rule_c == 'blend':
+        a, b, (kind, fac) = c.blend
+        if kind == 'vertex':
+            # (a mesh program has no vertex factor: the term the factor mostly picks)
+            base_term = b if typical(fac) > 0.5 else a
+        else:
+            is_blend = True; base_term = a; f |= {'Blend'} | ({'BlendByTexture'} if kind == 'texture' else set())
+            if b.tex is not None and (b.tex.channel != RGB or b.tex.oneminus): f.add('SecondSelect')
+        base = base_term.tex
+    elif rule_c in ('texture', 'channel', 'tint-only', 'cube-reflect'):
+        base = c.tex
+        if c.mask is not None and c.tex is not None: is_blend = True; f |= {'Blend', 'BlendByTexture'}
+    if base is not None and (base.channel != RGB or base.oneminus): f.add('BaseSelect')
+    if base is not None and base.uv[1:3] != (1.0, 1.0): f.add('TexTransform')
+    if not is_blend and (base is None or not tint_is_one(base_term, blend == 'BLEND_Additive')): f.add('UniformColor'); tags.add('tinted')
+    if base is not None and not is_blend and (base.channel != RGB or base.oneminus): tags.add('tinted')
+    if is_blend: tags.add('blend')
+    if rule_c == 'cube-reflect': tags.add('env map')
+    terms = [c.blend[0], c.blend[1]] if (c is not None and c.blend) else [c]
+    vcol = any(t is not None and t.vcol is not None for t in terms)
+    rule_o = o.rules.get('opacity', 'opaque'); op = r['opacity']
+    source = 'one' if rule_o == 'opaque' else ('texture' if rule_o == 'opacity-channel' or (rule_o == 'opacity-view-faded' and op.tex is not None) else 'constant')
+    if source != 'one' and op is not None and op.vcol is not None: vcol = True
+    if vcol: f.add('VertexColor'); tags.add('vertex colour')
+    if source == 'texture':
+        a = op.tex; plain = not a.oneminus and tint_is_one(op) and rule_o != 'opacity-view-faded'
+        if plain and base is not None and a.key == base.key and a.channel == 3 and a.uv[1:3] == base.uv[1:3]: pass
+        elif plain and a.channel == 0 and a.uv[1:3] == (1.0, 1.0): f.add('AlphaFromMask'); tags.add('alpha')
+        else: f.add('AlphaSelect'); tags.add('alpha')
+    elif source == 'constant': f.add('AlphaConstant'); tags.add('alpha')
+    if blend == 'BLEND_Opaque': f -= {'AlphaFromMask', 'AlphaSelect', 'AlphaConstant'}; tags.discard('alpha')
+    if blend == 'BLEND_Additive' and source != 'one': f.add('AlphaPremultiply')
+    rule_e = o.rules.get('emissive')
+    if rule_e == 'emissive-texture': f.add('Emissive'); tags.add('emissive')
+    elif rule_e == 'emissive-channel': f |= {'Emissive', 'EmissiveConstant', 'EmissiveChannel'}; tags.add('emissive')
+    elif rule_e == 'emissive-tint': f.add('EmissiveConstant'); tags.add('emissive')
+    return f, look_class(blend, tags)
+
+def packages(paths):
+    files = []
+    for p in paths:
+        if os.path.isdir(p):
+            for root, _, names in os.walk(p):
+                files += [os.path.join(root, n) for n in names if n.lower().endswith(('.upk', '.ut3', '.u'))]
+        else: files.append(p)
+    return sorted(files)
+
+def material_units(pk, world):
+    """(label, Material) for every material, and for every instance with a permutation of its own."""
+    units = []
+    for i, e in enumerate(pk.exports):
+        cls = pk.class_of(e)
+        if cls == 'Material':
+            m = Material(world, pk, i + 1); m.scalar_values = {}; m.vector_values = {}
+            units.append((pk.full_name(i + 1), m))
+    for i, e in enumerate(pk.exports):
+        cls = pk.class_of(e)
+        if cls != 'MaterialInstanceConstant': continue
+        try: q = props(pk, e)
+        except Exception: continue
+        if not q.get('bHasStaticPermutationResource'): continue
+        st = tail_static_set(pk, e)
+        if st is None: continue
+        parent = q.get('Parent', 0)
+        base = find_base_material(pk, parent, world, 0)
+        if base is None: continue
+        bpk, bidx = base
+        tv = {d.get('ParameterName'): pk.full_name(d.get('ParameterValue')) for d in q.get('TextureParameterValues', []) if d.get('ParameterValue')}
+        m = Material(world, bpk, bidx, st[0], st[1], tv)
+        m.scalar_values = {d.get('ParameterName'): d.get('ParameterValue', 0.0) for d in q.get('ScalarParameterValues', [])}
+        m.vector_values = {d.get('ParameterName'): d.get('ParameterValue') for d in q.get('VectorParameterValues', [])}
+        units.append((pk.full_name(i + 1) + ' (instance)', m))
+    return units
+
+def find_base_material(pk, idx, world, depth):
+    """The UMaterial an instance's parent chain ends at, in this package or among the packages read so far."""
+    if not idx or depth > 8: return None
+    if idx > 0:
+        e = pk.exports[idx - 1]; cls = pk.class_of(e)
+        if cls == 'Material': return (pk, idx)
+        try: q = props(pk, e)
+        except Exception: return None
+        return find_base_material(pk, q.get('Parent', 0), world, depth + 1)
+    full = pk.full_name(idx)
+    return world.materials.get(full)
+
+def census(paths):
+    # (after --with: packages whose textures and materials the others refer to, not counted themselves)
+    counted = paths[:paths.index('--with')] if '--with' in paths else paths
+    world = World(); files = packages(counted); extra = packages(paths[len(counted) + 1:]) if '--with' in paths else []
+    pks = []
+    for f in files + extra:
+        try: pk = Package(f)
+        except Exception as ex: print(f'# {f}: {ex}', file=sys.stderr); continue
+        read_textures(pk, world)
+        for i, e in enumerate(pk.exports):
+            if pk.class_of(e) == 'Material':
+                world.materials.setdefault(pk.full_name(i + 1), (pk, i + 1))
+        if f in files: pks.append(pk)
+    rules = collections.Counter(); counters = collections.Counter(); unreduced = collections.Counter(); vetoes = collections.Counter()
+    looks = collections.Counter(); feats = collections.Counter()
+    seen = set(); n = 0; lines = []
+    for pk in pks:
+        for label, m in material_units(pk, world):
+            if label in seen: continue
+            seen.add(label); n += 1
+            try: r, o = decide(m)
+            except Exception as ex: rules[('error', type(ex).__name__)] += 1; continue
+            for slot, name in o.rules.items(): rules[(slot, name)] += 1
+            counters.update(o.counters); vetoes.update(o.vetoes)
+            for cls in m.unreduced: unreduced[cls] += 1
+            try: nf, nc = program_features(m, r, o)
+            except Exception as ex: nf, nc = set(), 'error'
+            looks[nc] += 1
+            for name in nf: feats[name] += 1
+            lines.append(f"{label}: look {nc}; {' '.join(f'{k}={v}' for k, v in o.rules.items())}  colour={r['colour']!r}" +
+                         (f"  emissive={r['emissive']!r}" if r['emissive'] is not None else '') +
+                         (f"  opacity={r['opacity']!r}" if r['opacity'] is not None else '') +
+                         (f"  COUNTERS {dict(o.counters)}" if o.counters else ''))
+    for l in sorted(lines): print(l)
+    print(f"\n{n} materials and instances with permutations of their own, {len(files)} packages")
+    for slot in ('material', 'colour', 'emissive', 'opacity', 'error'):
+        print(f"{slot}: " + ', '.join(f"{name} {c}" for (s, name), c in sorted(rules.items(), key=lambda kv: -kv[1]) if s == slot))
+    print('counters: ' + ', '.join(f"{k} {counters.get(k, 0)}" for k in ('normal-as-colour', 'mask-as-rgb', 'scene-opaque')))
+    print('vetoes: ' + ', '.join(f"{k} {v}" for k, v in vetoes.items()))
+    print('expression classes reduced to their dominant input, by materials: ' + ', '.join(f"{k} {v}" for k, v in unreduced.most_common()))
+    print('features of the mesh programs, by materials: ' + ', '.join(f"{k} {v}" for k, v in feats.most_common()))
+    print('look classes: ' + ', '.join(f"{k} {v}" for k, v in looks.most_common()))
+
+def show(path, part):
+    world = World(); pk = Package(path); read_textures(pk, world)
+    for i, e in enumerate(pk.exports):
+        if pk.class_of(e) == 'Material': world.materials.setdefault(pk.full_name(i + 1), (pk, i + 1))
+    for label, m in material_units(pk, world):
+        if part not in label: continue
+        r, o = decide(m)
+        print(f"== {label}  {r['blend']} {'unlit' if r['unlit'] else 'lit'}  rules {o.rules}" + (f"  COUNTERS {dict(o.counters)}" if o.counters else ''))
+        for k in ('raw_colour', 'colour', 'emissive', 'opacity', 'normal', 'distortion'):
+            if r.get(k) is not None: print(f"   {k}: {r[k]!r}" + (f"   dropped: {r[k].dropped}" if r[k].dropped else ''))
+        nf, nc = program_features(m, r, o)
+        print(f"   look: {nc}, mesh program features {sorted(nf)}")
+
+if __name__ == '__main__':
+    if len(sys.argv) >= 3 and sys.argv[1] == 'census': census(sys.argv[2:])
+    elif len(sys.argv) >= 3 and sys.argv[1] == 'show': show(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else '')
+    else: sys.exit(__doc__)
