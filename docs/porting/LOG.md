@@ -7920,3 +7920,74 @@ tint keeps its hue at most at full brightness, and as light it adds draws at a q
 so a parameter's value is taken too (`ApplyViewFade`).
 
 Not yet seen in a page: no shots, no frame cost.
+
+## The simple renderer's surfaces without a light map
+
+The simple renderer drew a lit static mesh or BSP surface whose base pass has no light (pass flags 0x1: no light
+map, no vertex light map, no sky light) at its texture's brightness. UT3GL draws such a surface black, with its
+emissive and the fog, unless a light's pass lights it. A console command written for the count (not kept) listed
+every light in the scene and every primitive's light interactions under UT3GL, on 17 retail maps and two mod maps
+(mesh elements):
+
+| Map | elements | lights with a shadow map | no light map: unlit | sky light only | a light with a shadow map | dynamic lights only | light-mapped, and a light with a shadow map |
+|---|---|---|---|---|---|---|---|
+| VCTF-Suspense | 3083 | none | 140 | 155 | 0 | 0 | 0 |
+| DM-Arsenal | 4959 | point 5 | 180 | 71 | 32 | 0 | 333 |
+| WAR-OnyxCoast | 4283 | point 2 | 98 | 53 | 0 | 0 | 0 |
+| DM-Deck | 5175 | none | 327 | 76 | 0 | 0 | 0 |
+| WAR-Torlan | 5243 | none | 82 | 51 | 0 | 0 | 0 |
+| VCTF-Kargo | 5599 | none | 200 | 82 | 0 | 0 | 0 |
+| VCTF-Necropolis | 4400 | none | 209 | 134 | 0 | 0 | 0 |
+| VCTF-Sandstorm | 3525 | none | 91 | 94 | 0 | 0 | 0 |
+| WAR-Avalanche | 2593 | none | 88 | 76 | 0 | 0 | 0 |
+| WAR-Dusk | 3719 | none | 169 | 154 | 0 | 0 | 0 |
+| WAR-Islander | 5833 | none | 342 | 41 | 0 | 0 | 0 |
+| WAR-Serenity | 3635 | none | 137 | 77 | 0 | 0 | 0 |
+| CTF-Coret | 5397 | point 2 | 612 | 82 | 0 | 0 | 36 |
+| DM-HeatRay | 3134 | point 4 | 108 | 84 | 0 | 0 | 493 |
+| DM-ShangriLa | 4525 | none | 222 | 73 | 0 | 0 | 0 |
+| DM-Sanctuary | 4578 | none | 120 | 69 | 0 | 0 | 0 |
+| CTF-Strident | 3711 | none | 328 | 103 | 0 | 0 | 0 |
+| war-Iscariot | 7207 | point 5 | 353 | 110 | 0 | 0 | 51 |
+| dm-TokyoTrainwreck_RC1 | 5481 | point 9, spot 1 | 342 | 118 | 12 | 7 | 327 |
+
+The nine directional lights on these maps are all in the light maps: no map has a sun with a shadow map. The lights
+with a shadow map (a shadow texture, or a value per vertex) are point lights, on DM-Arsenal, DM-HeatRay, CTF-Coret,
+WAR-OnyxCoast and the two mod maps (one of which has a spot light too). The simple tier drops them from the
+scene (`bAllowDynamicLights` off, `FScene::AddLight`), so the surfaces they light without a light map were drawn at
+full brightness, and the light-mapped ones they add a pass to without that light. A sky light reaches the base pass
+and was drawn already.
+
+`-SIMPLELIGHTING` (a switch for the owner's A/B; off by default) chooses:
+
+- `dark`: such a surface's base pass takes the sky light program (`SF_SkyLight`) with the renderer's colours,
+  `-SIMPLEAMBIENT`'s level (0 by default, UT3GL's black). Opaque and masked static meshes and BSP only: decals,
+  skeletal meshes, blended and unlit materials draw as before. A terrain section without a light map draws at the
+  same level (no map here has one).
+- `passes`: the same, and the lights with static shadowing stay in the simple tier's scene
+  (`GRHIStaticShadowingPasses`); their passes get programs beside the point and spot light's: the shadow texture's red
+  squared at the light map coordinate, or the vertex stream's value, times the light.
+
+No program of a light-mapped surface changes. A program's text is a function of its feature bits; between the
+switch off and `passes` on VCTF-Suspense (the build before the material rules), every feature set drawn by both had
+the same vertex and pixel text (CRC); only the first drew 0x0040 and 0x0240, only the second 0x0012, 0x0202 and
+0x0212: unlit sets with the sky light bit (0x02). The hand-written texts before keep their bytes; the new ones
+compile and link in Chromium's WebGL 2.
+
+What the frames show (`fixed-view-bench`'s views, shots against UT3GL; pixels differing by more than 24 in a channel,
+the HUD's bands left out): at VCTF-Suspense's view S6 (`1704.5 1031.6 4663.1 4020 7652`) a static mesh's face with
+the engine's default material is dark as under UT3GL with either value; the share of pixels differing from UT3GL
+goes from 40% (switch off) to 30% (`passes`) and 32% (`dark`), the mean luma from 75.6 to 56.7 and 56.8 (UT3GL's
+59.8). Suspense's other views and WAR-OnyxCoast's change by noise. On DM-Arsenal `passes` draws ten more light passes
+at the bench's view and changes 0.1% to 0.4% of the pixels against `dark`, toward UT3GL's. Suspense's view S4 is too
+bright for another reason: its terrain has a light map.
+
+The cost (`fixed-view-bench.spec.js`, `-TIMERFRAMES`, "SimpleGL, simple shaders"; a warm-up and four alternated rounds
+of 20 s; Suspense's V2, S1, S4 and S6, Torlan's V1, DM-Deck's V1 and Arsenal's A1; the switch off, `passes` and `dark`
+from one build with the material rules, main's build beside them): the draws a frame are the same with the switch off
+and on but for Arsenal's ten. Over the seven views (geometric mean of the medians; GPU time takes each arm's fastest
+round, as it is bimodal with the GPU's clock), against the switch off, `passes` costs page CPU +0.8%, GPU-process CPU
++0.7%, GPU +1.2%, and `dark` -0.3%, +0.9%, +0.2%. On Suspense the two values do the same work (no light with a shadow
+map), and between them the page's medians differ by up to 8%: that is the noise. Arsenal's ten passes cost about 0.2
+ms of GPU time (3.95 against 3.77). The one change outside the noise is S6's GPU-process CPU, 5.4 ms against 4.9 (each
+round of `passes` above every round with the switch off), on the view whose look changed; its cause is not known.
