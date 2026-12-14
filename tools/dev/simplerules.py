@@ -312,7 +312,18 @@ class Material:
             return t
         t.tex = Tex(key, tname, RGB, uv)
         if cls == 'DepthBiasBlend': t.depthfade = True
+        # (a look-up by the view's direction, a rim or a side light by the view-space normal, follows the view)
+        t.viewdep = self.reads_view(self.follow(p.get('Coordinates'))[0])
         return t
+
+    def reads_view(self, idx, depth=0):
+        """Whether an expression reads the view's direction: the camera or reflection vector, a transform to view space."""
+        if not idx or depth > 24: return False
+        cls, p = self.expr(idx)
+        if cls in ('CameraVector', 'ReflectionVector'): return True
+        if cls == 'Transform' and p.get('TransformType') == 'TRANSFORM_View': return True
+        if cls == 'StaticSwitchParameter': return self.reads_view(self.follow(p.get('A') if self.switch_value(p) else p.get('B'))[0], depth + 1)
+        return any(self.reads_view(v['Expression'], depth + 1) for v in p.values() if isinstance(v, dict) and v.get('Expression'))
 
     def coordinates(self, inp, depth):
         """(texture coordinate index, U tiling, V tiling, moving) of a sample's coordinates."""
@@ -439,7 +450,8 @@ def blend_map(t, f):
 
 def add(a, b, prefer_first=False, off=lambda t: False):
     """a + b: a term zero by default adds nothing; the scene added to a colour leaves the colour (flagged); a flat term
-    plus a direction follows the view; a blend takes it in each branch; else the dominant one."""
+    plus a direction follows the view; a term that follows the view gives way to one that does not; a blend takes it
+    in each branch; else the dominant one."""
     if a is None or a.zero: return b
     if b is None or b.zero: return a
     a_off, b_off = not prefer_first and off(a), off(b)
@@ -451,6 +463,9 @@ def add(a, b, prefer_first=False, off=lambda t: False):
     if a.geometry != b.geometry and (b if a.geometry else a).flat:
         g, o = (a, b) if a.geometry else (b, a)
         o = o.copy(); o.viewdep = o.viewdep or g.viewdep; return o
+    # (of two terms, one that follows the view gives way to one that does not: a rim or a side light added to a glow)
+    if a.viewdep != b.viewdep and not a.geometry and not b.geometry and score(a if b.viewdep else b, 'diffuse') > 2:
+        d = (a if b.viewdep else b).copy(); d.dropped.append(repr(b if b.viewdep else a)); return d
     # (a blend plus a term: each branch plus it)
     if a.blend and not b.blend: return blend_map(a, lambda x: add(x, b, prefer_first, off))
     if b.blend and not a.blend: return blend_map(b, lambda x: add(a, x, prefer_first, off))

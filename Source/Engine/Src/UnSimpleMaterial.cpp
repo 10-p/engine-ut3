@@ -941,6 +941,37 @@ public:
 		return FALSE;
 	}
 
+	/** Whether an expression reads the view's direction: the camera or reflection vector, a transform to view space. */
+	UBOOL ReadsView( UMaterialExpression* E, INT Depth = 0 )
+	{
+		if( !E || Depth > 24 )
+		{
+			return FALSE;
+		}
+		if( E->IsA(UMaterialExpressionCameraVector::StaticClass()) || E->IsA(UMaterialExpressionReflectionVector::StaticClass()) )
+		{
+			return TRUE;
+		}
+		if( E->IsA(UMaterialExpressionTransform::StaticClass()) && ((UMaterialExpressionTransform*)E)->TransformType == TRANSFORM_View )
+		{
+			return TRUE;
+		}
+		if( E->IsA(UMaterialExpressionStaticSwitchParameter::StaticClass()) )
+		{
+			return ReadsView( SwitchInput((UMaterialExpressionStaticSwitchParameter*)E)->Expression, Depth + 1 );
+		}
+		TArray<FExpressionInput*> Inputs;
+		InputsOf( E, Inputs );
+		for( INT Index=0; Index<Inputs.Num(); Index++ )
+		{
+			if( ReadsView( Inputs(Index)->Expression, Depth + 1 ) )
+			{
+				return TRUE;
+			}
+		}
+		return FALSE;
+	}
+
 	/** Whether a parameter scales the term by zero by default: a colour the material adds only when it is set. */
 	UBOOL ZeroByDefault( const FTerm& T )
 	{
@@ -994,6 +1025,8 @@ public:
 		}
 		T.Tex = Read;
 		T.bDepthFade = S->IsA(UMaterialExpressionDepthBiasBlend::StaticClass());
+		// (a look-up by the view's direction, a rim or a side light by the view-space normal, follows the view)
+		T.bViewDependent = ReadsView( S->Coordinates.Expression );
 		return T;
 	}
 
@@ -1270,7 +1303,7 @@ public:
 		return T;
 	}
 
-	/** A + B: a term zero by default adds nothing; the scene added to a colour leaves the colour (flagged as reading it); a flat term plus a direction follows the view; a blend takes it in each branch; else the dominant one. */
+	/** A + B: a term zero by default adds nothing; the scene added to a colour leaves the colour (flagged as reading it); a flat term plus a direction follows the view; a term that follows the view gives way to one that does not; a blend takes it in each branch; else the dominant one. */
 	FTerm Add( FTerm A, FTerm B, UBOOL bPreferFirst )
 	{
 		if( A.bNone || A.bZero ) { return B; }
@@ -1289,6 +1322,13 @@ public:
 			// (a flat term plus a direction's: the flat one, following the view as the direction does)
 			FTerm T = A.bGeometry ? B : A;
 			T.bViewDependent = T.bViewDependent || (A.bGeometry ? A : B).bViewDependent;
+			return T;
+		}
+		if( !A.bViewDependent != !B.bViewDependent && !A.bGeometry && !B.bGeometry && Score(B.bViewDependent ? A : B,SRO_Diffuse) > 2 )
+		{
+			// (of two terms, one that follows the view gives way to one that does not: a rim or a side light added to a glow)
+			FTerm T = B.bViewDependent ? A : B;
+			T.Drop( Describe(B.bViewDependent ? B : A) );
 			return T;
 		}
 		if( A.IsBlend() != B.IsBlend() )
