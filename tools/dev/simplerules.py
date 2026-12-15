@@ -268,6 +268,10 @@ class Material:
             d = self.default_value(alpha)
             if d <= 0.001 or d >= 0.999:
                 pick = (a if d <= 0.001 else b).copy(); pick.dropped.append(f'blend by {alpha!r} ({d:g} by default)'); return pick
+        if alpha.tex is not None and alpha.blend is None and alpha.tex.channel != RGB and not alpha.live and alpha.vcol is None \
+                and not alpha.geometry and not alpha.fresnel and not alpha.viewdep and 0.0 <= alpha.const[0] <= 0.5:
+            # (a texture's channel times constants that never reach a half: the first term, which always weighs more)
+            pick = a.copy(); pick.dropped.append(f'blend by {alpha!r} (at most {alpha.const[0]:g})'); return pick
         t = Term()
         if alpha.flat and steady: t.blend = (a, b, ('uniform', alpha))
         elif alpha.flat: t.blend = (a, b, ('computed', alpha))

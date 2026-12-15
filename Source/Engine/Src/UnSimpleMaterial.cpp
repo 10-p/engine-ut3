@@ -915,6 +915,14 @@ public:
 				return Pick;
 			}
 		}
+		if( F.Tex.Sample && !F.IsBlend() && F.Tex.Channel != SCH_Rgb && !F.NumLive && F.VertexColor < 0 && !F.bGeometry && !F.bFresnel
+		&&	!F.bViewDependent && F.Const[0] >= 0.0f && F.Const[0] <= 0.5f )
+		{
+			// (a texture's channel times constants that never reach a half: the first term, which always weighs more)
+			FTerm Pick = A;
+			Pick.Drop( FString::Printf(TEXT("blend by %s (at most %g)"),*Describe(F),F.Const[0]) );
+			return Pick;
+		}
 		FTerm T;
 		T.Const[0] = T.Const[1] = T.Const[2] = T.Const[3] = 1.0f;
 		T.FactorKind = F.IsFlat() ? (bSteady ? SFK_Uniform : SFK_Computed) : (F.HasTex() && !F.IsBlend()) ? SFK_Texture : (F.VertexColor >= 0 && !F.HasTex()) ? SFK_Vertex : SFK_Computed;
