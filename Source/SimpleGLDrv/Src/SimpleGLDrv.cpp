@@ -122,17 +122,9 @@ enum ESimpleFeatures
 	SF_AlphaSecondUV	= 0x400000,	// with SF_AlphaFromMask: the mask texture on the second texture coordinates
 	SF_EmissiveMask		= 0x800000,	// emissive times a channel of a texture
 	SF_SecondOnUV1		= 0x1000000,	// with SF_Blend: the second term on the second texture coordinates
-	SF_FactorOnUV1		= 0x2000000,
-	SF_ColorGrade		= 0x4000000,	// the view's scene colour grade (USE_MOBILE_COLOR_GRADING), as its kind of draw takes it	// with SF_BlendByTexture: the factor on the second texture coordinates
+	SF_FactorOnUV1		= 0x2000000,	// with SF_BlendByTexture: the factor on the second texture coordinates
 };
 enum { SF_EmissiveChannelShift = 19 };
-
-/** How a draw takes the view's grade: as its colour (opaque, masked, translucent), as light it adds (the scale alone), or not at all (a modulation). */
-enum ESimpleGradeKind { SGK_Full, SGK_Added, SGK_None };
-static INT GradeKindOf(const FSimpleMaterialInfo* Material)
-{
-	return !Material ? SGK_Full : (Material->BlendMode == BLEND_Modulate || Material->bModulate) ? SGK_None : Material->BlendMode == BLEND_Additive ? SGK_Added : SGK_Full;
-}
 
 struct FMobileDefine
 {
@@ -324,7 +316,6 @@ static void AppendMobileDefines(TArray<ANSICHAR>& Text,DWORD Features)
 		else if( !strcmp(Name,"USE_VERTEX_COLOR_MULTIPLY") )	{ Value = (Features & SF_VertexColor) ? "1" : "0"; }
 		else if( !strcmp(Name,"USE_GPU_SKINNING") )			{ Value = (Features & SF_Skinned) ? "1" : "0"; }
 		else if( !strcmp(Name,"USE_UNIFORM_COLOR_MULTIPLY") )	{ Value = (Features & SF_UniformColor) ? "1" : "0"; }
-		else if( !strcmp(Name,"USE_MOBILE_COLOR_GRADING") )	{ Value = (Features & SF_ColorGrade) ? "1" : "0"; }
 		else if( !strcmp(Name,"USE_HEIGHT_FOG") )			{ Value = (Features & SF_HeightFog) ? "1" : "0"; }
 		else if( !strcmp(Name,"IS_DECAL") )					{ Value = (Features & SF_Decal) ? "1" : "0"; }
 		AppendText(Text,"#define ");
@@ -602,12 +593,6 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 			Program->FogMaxHeight = GL.GetUniformLocation(Object,"FogMaxHeight");
 			Program->FogInScattering = GL.GetUniformLocation(Object,"FogInScattering");
 			Program->FogCameraPosition = GL.GetUniformLocation(Object,"FogCameraPosition");
-			Program->GradeBlend = GL.GetUniformLocation(Object,"MobileColorGradingBlend");
-			Program->GradeDesaturation = GL.GetUniformLocation(Object,"MobileColorGradingDesaturation");
-			Program->GradeScale = GL.GetUniformLocation(Object,"MobileColorGradingHighlightsMinusShadows");
-			Program->GradeMidTones = GL.GetUniformLocation(Object,"MobileColorGradingMidTones");
-			Program->GradeShadows = GL.GetUniformLocation(Object,"MobileColorGradingShadows");
-			Program->GradeSet = ~0u;
 			Program->DecalMatrix = GL.GetUniformLocation(Object,"DecalMatrix");
 			Program->DecalLocation = GL.GetUniformLocation(Object,"DecalLocation");
 			Program->DecalOffset = GL.GetUniformLocation(Object,"DecalOffset");
@@ -1196,10 +1181,6 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 			Features |= SF_HeightFog;
 		}
 	}
-	if( bGradeOn )
-	{
-		Features |= SF_ColorGrade;
-	}
 	FOpenGLSimpleProgram* Program = FindOrBuildSimpleProgram(Features);
 	if( !Program->Program && (Features & SF_HeightFog) )
 	{
@@ -1542,13 +1523,6 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 		if( Program->FogCameraPosition >= 0 )		{ GL.Uniform3fv(Program->FogCameraPosition,1,Camera); }
 	}
 
-	// The view's scene colour grade, as this kind of draw takes it.
-	if( Features & SF_ColorGrade )
-	{
-		if( Program->GradeBlend >= 0 && Program->GradeSet == ~0u )	{ GL.Uniform1f(Program->GradeBlend,1.0f); }
-		SetGrade(Program->GradeDesaturation,Program->GradeScale,Program->GradeMidTones,Program->GradeShadows,Program->GradeSet,GradeKindOf(&Material));
-	}
-
 	// The textures stay on the units the engine bound them to: the mobile samplers read those units.
 	if( Program->TextureBase >= 0 && bNewBinding )
 	{
@@ -1608,6 +1582,14 @@ static const ANSICHAR GGammaCorrectionVertexText[] =
 static const ANSICHAR GGammaCorrectionPixelText[] =
 	"uniform sampler2D SceneColorTexture;\nuniform vec3 ColorScale;\nuniform vec4 OverlayColor;\nuniform float InverseGamma;\nvarying vec2 v_TexCoord;\n"
 	"void main()\n{\n\tvec3 Linear = mix(texture2D(SceneColorTexture, v_TexCoord).rgb * ColorScale, OverlayColor.rgb, OverlayColor.a);\n"
+	"\tgl_FragColor = vec4(pow(clamp(Linear, 0.0, 1.0), vec3(InverseGamma)), 1.0);\n}\n";
+/** The final copy with the view's scene colour grade, as retail's post-process grades: pow(saturate(C - Shadows) / HighLights, MidTones), then desaturated. */
+static const ANSICHAR GGammaGradePixelText[] =
+	"uniform sampler2D SceneColorTexture;\nuniform vec3 ColorScale;\nuniform vec4 OverlayColor;\nuniform float InverseGamma;\nvarying vec2 v_TexCoord;\n"
+	"uniform vec4 GradeShadows;\nuniform vec4 GradeInverseHighLights;\nuniform vec4 GradeMidTones;\nuniform float GradeDesaturation;\n"
+	"void main()\n{\n\tvec3 Linear = mix(texture2D(SceneColorTexture, v_TexCoord).rgb * ColorScale, OverlayColor.rgb, OverlayColor.a);\n"
+	"\tLinear = pow(clamp(Linear - GradeShadows.rgb, 0.0, 1.0) * GradeInverseHighLights.rgb, GradeMidTones.rgb);\n"
+	"\tLinear = mix(Linear, vec3(dot(Linear, vec3(0.3, 0.59, 0.11))), GradeDesaturation);\n"
 	"\tgl_FragColor = vec4(pow(clamp(Linear, 0.0, 1.0), vec3(InverseGamma)), 1.0);\n}\n";
 
 // Particles: the engine's sprite, sprite with sub-images and beam or trail vertex factories, with a material's
@@ -1850,16 +1832,8 @@ static GLuint CompileNamedShader(GLenum Kind,const ANSICHAR* Body,const FSimpleN
 
 /** The features (ESimpleFeatures) a material's program written by hand has variants for. */
 static const DWORD SimpleNamedVariantMask = SF_BaseSelect | SF_UniformColor | SF_Blend | SF_BlendByTexture | SF_BlendByVertex | SF_AlphaSelect | SF_AlphaConstant | SF_TexTransform | SF_AlphaPremultiply;
-/** A hand-written program's variant that grades what it writes (a bit no variant of the mask uses). */
+/** The final copy's variant that grades the scene before its gamma (a bit no material variant uses). */
 static const DWORD SNV_ColorGrade = 0x80;
-/** The grade of SNV_ColorGrade: the mobile programs' MobileColorGrade, after the program's own main. */
-static const ANSICHAR GNamedGradeText[] =
-	"\nuniform float MobileColorGradingDesaturation;\nuniform vec4 MobileColorGradingHighlightsMinusShadows;\n"
-	"uniform vec4 MobileColorGradingMidTones;\nuniform vec4 MobileColorGradingShadows;\n"
-	"void main()\n{\n\tSimpleMain();\n\tvec3 Color = gl_FragColor.rgb;\n"
-	"\tvec3 Desaturated = mix(Color, vec3(dot(Color, vec3(0.33))), MobileColorGradingDesaturation);\n"
-	"\tgl_FragColor.rgb = MobileColorGradingShadows.rgb + Desaturated * MobileColorGradingHighlightsMinusShadows.rgb\n"
-	"\t\t+ MobileColorGradingMidTones.rgb * (vec3(1.0) - abs(2.0 * (Desaturated - 0.5)));\n}\n";
 
 /**
  * The particles' and the trees' pixel text for a variant: the mobile programs' lines (AppendSimpleMaterialLines)
@@ -1966,17 +1940,15 @@ FSimpleNamedProgram* FSimpleGLDynamicRHI::FindOrBuildNamedProgram(INT SourceInde
 
 	const FSimpleNamedSource& Source = GSimpleNamedSources[SourceIndex];
 	TArray<ANSICHAR> PixelText;
-	if( Variant )
+	if( Variant & SNV_ColorGrade )
+	{
+		// (the final copy with the view's grade before its gamma)
+		AppendText(PixelText,GGammaGradePixelText);
+		PixelText.AddItem(0);
+	}
+	else if( Variant )
 	{
 		AppendNamedMaterialLines(PixelText,Source.PixelText,Variant);
-		if( Variant & SNV_ColorGrade )
-		{
-			// (the program's own main, then the grade on what it wrote)
-			ReplaceInText(PixelText,"void main()","void SimpleMain()");
-			PixelText.Pop();
-			AppendText(PixelText,GNamedGradeText);
-			PixelText.AddItem(0);
-		}
 	}
 	const GLuint VertexObject = CompileNamedShader(GL_VERTEX_SHADER,Source.VertexText,Source);
 	const GLuint PixelObject = VertexObject ? CompileNamedShader(GL_FRAGMENT_SHADER,Variant ? &PixelText(0) : Source.PixelText,Source) : 0;
@@ -2001,10 +1973,10 @@ FSimpleNamedProgram* FSimpleGLDynamicRHI::FindOrBuildNamedProgram(INT SourceInde
 			Program->WeightMask = GL.GetUniformLocation(Object,"u_weightmask");
 			Program->LayerMap = GL.GetUniformLocation(Object,"u_layermap");
 			Program->LayerPan = GL.GetUniformLocation(Object,"u_layerpan");
-			Program->GradeDesaturation = GL.GetUniformLocation(Object,"MobileColorGradingDesaturation");
-			Program->GradeScale = GL.GetUniformLocation(Object,"MobileColorGradingHighlightsMinusShadows");
-			Program->GradeMidTones = GL.GetUniformLocation(Object,"MobileColorGradingMidTones");
-			Program->GradeShadows = GL.GetUniformLocation(Object,"MobileColorGradingShadows");
+			Program->GradeDesaturation = GL.GetUniformLocation(Object,"GradeDesaturation");
+			Program->GradeScale = GL.GetUniformLocation(Object,"GradeInverseHighLights");
+			Program->GradeMidTones = GL.GetUniformLocation(Object,"GradeMidTones");
+			Program->GradeShadows = GL.GetUniformLocation(Object,"GradeShadows");
 			Program->BaseTiling = GL.GetUniformLocation(Object,"u_basetiling");
 			Program->BaseSelect = GL.GetUniformLocation(Object,"u_baseselect");
 			Program->BaseMode = GL.GetUniformLocation(Object,"u_basemode");
@@ -2230,7 +2202,7 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 			MaskUnit = -1;
 		}
 		const UBOOL bLightPass = ProgramIndex == SMP_PointLight || ProgramIndex == SMP_SpotLight;
-		FSimpleNamedProgram* Program = FindOrBuildNamedProgram(ProgramIndex,((ProgramIndex == SMP_Terrain || bLightPass) ? 0 : (Features & SimpleNamedVariantMask)) | (bGradeOn ? SNV_ColorGrade : 0));
+		FSimpleNamedProgram* Program = FindOrBuildNamedProgram(ProgramIndex,((ProgramIndex == SMP_Terrain || bLightPass) ? 0 : (Features & SimpleNamedVariantMask)));
 		if( !Program->Program )
 		{
 			return;
@@ -2281,7 +2253,7 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 		const FSimpleNamedSource& Source = GSimpleNamedSources[SourceIndex];
 		if( appStrcmp(Source.VertexType,VertexShader->TypeName) == 0 && appStrcmp(Source.PixelType,PixelShader->TypeName) == 0 )
 		{
-			FSimpleNamedProgram* Program = FindOrBuildNamedProgram(SourceIndex,0);
+			FSimpleNamedProgram* Program = FindOrBuildNamedProgram(SourceIndex,(bGradeOn && Source.PixelText == GGammaCorrectionPixelText) ? SNV_ColorGrade : 0);
 			if( !Program->Program )
 			{
 				return;
@@ -2514,11 +2486,10 @@ UBOOL FSimpleGLDynamicRHI::PrepareNamedProgram()
 	if( Program->Variant )
 	{
 		PrepareNamedMaterial(Program,*Binding,Program->SamplersOf != Binding);
-		if( Program->GradeScale >= 0 )
-		{
-			const UBOOL bLightPass = Program->SourceIndex == SMP_PointLight || Program->SourceIndex == SMP_SpotLight;
-			SetGrade(Program->GradeDesaturation,Program->GradeScale,Program->GradeMidTones,Program->GradeShadows,Program->GradeSet,bLightPass ? SGK_Added : GradeKindOf(Binding->Material));
-		}
+	}
+	if( Program->GradeScale >= 0 )
+	{
+		SetGrade(Program);
 	}
 	BindSimpleWhite(Binding->WhiteUnit);
 	if( Program->SamplersOf != Binding )
@@ -2561,24 +2532,18 @@ void FSimpleGLDynamicRHI::NoteHeightFogPass()
 	HeightFogFrame = GFrameCounter;
 }
 
-/**
- * The view's scene grade in the mobile programs' terms: retail's pow(saturate(C - Shadows) / HighLights, MidTones) as
- * Shadows' + C * Scale, the mid-tones as the curve's departure at a half, then the desaturation; per kind of draw.
- */
+/** The view's scene grade as the final copy takes it: its shadows, its highlights' inverse, its mid-tones and its desaturation. */
 void FSimpleGLDynamicRHI::NoteGrade()
 {
 	appMemcpy(GradeNoted,GSimpleSceneGrade,sizeof(GradeNoted));
 	appMemzero(Grade,sizeof(Grade));
 	for( INT Channel=0; Channel<3; Channel++ )
 	{
-		const FLOAT Scale = 1.0f / Max(GSimpleSceneGrade[1][Channel], 0.001f);
-		Grade[SGK_Full][0][Channel] = -GSimpleSceneGrade[0][Channel] * Scale;
-		Grade[SGK_Full][1][Channel] = Scale;
-		Grade[SGK_Full][2][Channel] = appPow(0.5f, GSimpleSceneGrade[2][Channel]) - 0.5f;
-		Grade[SGK_Added][1][Channel] = Scale;
-		Grade[SGK_None][1][Channel] = 1.0f;
+		Grade[0][Channel] = GSimpleSceneGrade[0][Channel];
+		Grade[1][Channel] = 1.0f / Max(GSimpleSceneGrade[1][Channel], 0.001f);
+		Grade[2][Channel] = GSimpleSceneGrade[2][Channel];
 	}
-	Grade[SGK_Full][3][0] = Grade[SGK_Added][3][0] = Clamp(GSimpleSceneGrade[3].X, 0.0f, 1.0f);
+	Grade[3][0] = Clamp(GSimpleSceneGrade[3].X, 0.0f, 1.0f);
 	GradeSerial++;
 	if( bSimpleCensus )
 	{
@@ -2587,19 +2552,18 @@ void FSimpleGLDynamicRHI::NoteGrade()
 	}
 }
 
-/** Sets a program's grade uniforms for a kind of draw, when the program last had another grade or kind. */
-void FSimpleGLDynamicRHI::SetGrade(GLint Desaturation,GLint Scale,GLint MidTones,GLint Shadows,DWORD& Set,INT Kind)
+/** Sets the final copy's grade uniforms when it last had another grade. */
+void FSimpleGLDynamicRHI::SetGrade(FSimpleNamedProgram* Program)
 {
-	const DWORD Wanted = (GradeSerial << 2) | Kind;
-	if( Set == Wanted )
+	if( Program->GradeSet == GradeSerial )
 	{
 		return;
 	}
-	Set = Wanted;
-	if( Shadows >= 0 )		{ GL.Uniform4fv(Shadows,1,Grade[Kind][0]); }
-	if( Scale >= 0 )		{ GL.Uniform4fv(Scale,1,Grade[Kind][1]); }
-	if( MidTones >= 0 )		{ GL.Uniform4fv(MidTones,1,Grade[Kind][2]); }
-	if( Desaturation >= 0 )	{ GL.Uniform1f(Desaturation,Grade[Kind][3][0]); }
+	Program->GradeSet = GradeSerial;
+	if( Program->GradeShadows >= 0 )		{ GL.Uniform4fv(Program->GradeShadows,1,Grade[0]); }
+	if( Program->GradeScale >= 0 )			{ GL.Uniform4fv(Program->GradeScale,1,Grade[1]); }
+	if( Program->GradeMidTones >= 0 )		{ GL.Uniform4fv(Program->GradeMidTones,1,Grade[2]); }
+	if( Program->GradeDesaturation >= 0 )	{ GL.Uniform1f(Program->GradeDesaturation,Grade[3][0]); }
 }
 
 UBOOL FSimpleGLDynamicRHI::PrepareSubstituteProgram()
