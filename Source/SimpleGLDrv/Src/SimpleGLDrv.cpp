@@ -39,6 +39,24 @@ static void OpenGLSimpleMaterialHook(const FSimpleMaterialInfo* Info,DWORD PassF
 		GSimpleGLRHI->SimpleMaterial = Info;
 		GSimpleGLRHI->SimplePassFlags = PassFlags;
 		GSimpleGLRHI->SimplePixelShader = PixelShader;
+		GSimpleGLRHI->bBaseLightHeard = FALSE;
+	}
+}
+
+static void OpenGLSimpleLightHook(UBOOL bLightEnvironment,const FVector& Direction,const FLinearColor& Color)
+{
+	if( GSimpleGLRHI )
+	{
+		GSimpleGLRHI->bBaseLightHeard = TRUE;
+		GSimpleGLRHI->bBaseLightEnvironment = bLightEnvironment;
+		GSimpleGLRHI->BaseLightDirection[0] = Direction.X;
+		GSimpleGLRHI->BaseLightDirection[1] = Direction.Y;
+		GSimpleGLRHI->BaseLightDirection[2] = Direction.Z;
+		GSimpleGLRHI->BaseLightDirection[3] = 1.0f;
+		GSimpleGLRHI->BaseLightColor[0] = Color.R;
+		GSimpleGLRHI->BaseLightColor[1] = Color.G;
+		GSimpleGLRHI->BaseLightColor[2] = Color.B;
+		GSimpleGLRHI->BaseLightColor[3] = 0.0f;
 	}
 }
 
@@ -72,6 +90,9 @@ FSimpleGLDynamicRHI::FSimpleGLDynamicRHI()
 	SimpleMaterial = NULL;
 	SimplePassFlags = 0;
 	SimplePixelShader = NULL;
+	bBaseLightHeard = bBaseLightEnvironment = FALSE;
+	appMemzero(BaseLightDirection,sizeof(BaseLightDirection));
+	appMemzero(BaseLightColor,sizeof(BaseLightColor));
 	bMobileSourcesLoaded = bMobileSourcesMissing = FALSE;
 	WhiteTexture = 0;
 	appMemzero(HeightFog,sizeof(HeightFog));
@@ -88,6 +109,7 @@ FSimpleGLDynamicRHI::FSimpleGLDynamicRHI()
 	appMemzero(NumDrawsByReason,sizeof(NumDrawsByReason));
 	GRHISimpleMaterialHook = OpenGLSimpleMaterialHook;
 	GRHINoLightPasses = GOpenGLSimpleSession;
+	GRHISimpleLightHook = GOpenGLSimpleSession ? OpenGLSimpleLightHook : NULL;
 	debugf(NAME_Init,GOpenGLSimpleSession
 		? TEXT("SimpleGL renderer: an OpenGL ES session of its own; meshes are drawn with the engine's simple shaders (Engine/Shaders/Mobile), the rest with programs written for it")
 		: TEXT("SimpleGL renderer: base passes of meshes are drawn with the engine's simple shaders (Engine/Shaders/Mobile)"));
@@ -128,6 +150,7 @@ enum ESimpleFeatures
 	SF_FactorOnUV1		= 0x2000000,	// with SF_BlendByTexture: the factor on the second texture coordinates
 	SF_EnvironmentCube	= 0x4000000,	// the colour a cube map in the reflection: Epic's environment map, a cube read in tangent space
 	SF_DirectionalLightMap = 0x8000000,	// with SF_LightMap: the light map's three directional textures, weighed as at the flat normal
+	SF_EnvironmentLight	= 0x10000000,	// with SF_SkyLight: a light environment's representative light, per vertex (Epic's dynamic directional light)
 };
 enum { SF_EmissiveChannelShift = 19 };
 
@@ -305,6 +328,7 @@ static void AppendMobileDefines(TArray<ANSICHAR>& Text,DWORD Features)
 		const ANSICHAR* Value = GMobileDefines[Index].Value;
 		if( !strcmp(Name,"USE_LIGHTMAP") )					{ Value = (Features & SF_LightMap) ? "1" : "0"; }
 		else if( !strcmp(Name,"USE_DYNAMIC_SKY_LIGHT") )	{ Value = (Features & SF_SkyLight) ? "1" : "0"; }
+		else if( !strcmp(Name,"USE_DYNAMIC_DIRECTIONAL_LIGHT") )	{ Value = (Features & SF_EnvironmentLight) ? "1" : "0"; }
 		else if( !strcmp(Name,"USE_ALPHAKILL") )			{ Value = (Features & SF_AlphaKill) ? "1" : "0"; }
 		// (the colour's reads on the second coordinates take the mask texture's, which only a mask alpha has)
 		else if( !strcmp(Name,"ALPHA_VALUE_SOURCE") )		{ Value = (Features & (SF_AlphaFromMask | SF_SecondOnUV1 | SF_FactorOnUV1)) ? MobileDefineDefault("ALPHA_VALUE_SOURCE_MASK_RED") : MobileDefineDefault("ALPHA_VALUE_SOURCE_DIFFUSE_ALPHA"); }
@@ -652,6 +676,8 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 			Program->SimpleLightmap1 = GL.GetUniformLocation(Object,"SimpleLightmap1");
 			Program->SimpleLightmap2 = GL.GetUniformLocation(Object,"SimpleLightmap2");
 			Program->SimpleLightMapScales = GL.GetUniformLocation(Object,"SimpleLightMapScales");
+			Program->DirectionalLightColor = GL.GetUniformLocation(Object,"DirectionalLightColor");
+			Program->LightDirectionAndbDirectional = GL.GetUniformLocation(Object,"LightDirectionAndbDirectional");
 			NumSimplePrograms++;
 			debugf(NAME_Init,TEXT("Simple shader tier: the mobile program for features %02x (%i programs)"),Features,NumSimplePrograms);
 		}
@@ -1026,6 +1052,8 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	Binding.CameraPosition = -1;
 	Binding.BoneToDecal = Binding.DecalLocation = Binding.DecalOffset = -1;
 	Binding.bFlat = FALSE;
+	Binding.EnvironmentFeatures = 0;
+	Binding.EnvironmentProgram = NULL;
 	appMemzero(&Binding.Reads,sizeof(Binding.Reads));
 
 	// (with nothing else to draw them, the renderer's own session takes blended materials too, in the blend state the
@@ -1131,6 +1159,8 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 		Binding.NumBoneRegisters = Min<INT>(Min<INT>(BoneMatrices->Count,75 * 3),MAX_VERTEX_CONSTANTS - BoneMatrices->Index);
 		Features |= SF_Skinned;
 	}
+	// (a lit draw of a primitive in a light environment takes the environment's representative light too)
+	UBOOL bEnvironmentLit = FALSE;
 	if( Material.bUnlit )
 	{
 		// (no light of any kind on an unlit material, whatever the pass)
@@ -1206,6 +1236,7 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 			Binding.UpperSkyColor = UpperSkyColor->Index;
 			Binding.LowerSkyColor = LowerSkyColor->Index;
 			Features |= SF_SkyLight;
+			bEnvironmentLit = TRUE;
 		}
 	}
 	else if( !bBlended && !(Features & (SF_Decal | SF_Skinned)) && Material.BaseTexture != INDEX_NONE && !Material.bColourIsEmissive
@@ -1214,6 +1245,7 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 		// (an opaque surface of a static mesh or BSP with no light in its base pass: unlit there, as in the full renderer;
 		// a colour no light pass can draw, one that is the emissive or one whose emissive the rules dropped keeps its light)
 		Features |= SF_SkyLight;
+		bEnvironmentLit = TRUE;
 	}
 	if( Material.BlendMode == BLEND_Masked )
 	{
@@ -1280,6 +1312,7 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 		Binding.Features = Features;
 		Binding.LocalToWorld = LocalToWorld->Index;
 		Binding.BaseUnit = BaseUnit;
+		Binding.EnvironmentFeatures = bEnvironmentLit ? (Features | SF_SkyLight | SF_EnvironmentLight) : 0;
 	}
 }
 
@@ -1493,7 +1526,22 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 		return NULL;
 	}
 	const FSimpleMaterialInfo& Material = *SimpleMaterial;
-	const DWORD Features = Binding->Features;
+	DWORD Features = Binding->Features;
+	// A primitive in a light environment: the environment's representative light and its sky light (the base pass's,
+	// none where it has none); the program is made at the first such draw, and one that fails leaves the draw as before.
+	const UBOOL bEnvironment = bBaseLightHeard && bBaseLightEnvironment && Binding->EnvironmentFeatures;
+	if( bEnvironment )
+	{
+		if( !Binding->EnvironmentProgram )
+		{
+			Binding->EnvironmentProgram = FindOrBuildSimpleProgram(Binding->EnvironmentFeatures);
+		}
+		if( Binding->EnvironmentProgram->Program )
+		{
+			Program = Binding->EnvironmentProgram;
+			Features = Binding->EnvironmentFeatures;
+		}
+	}
 	if( CurrentProgram != Program->Program )
 	{
 		GL.UseProgram(Program->Program);
@@ -1595,6 +1643,17 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 		if( Program->LowerSkyColor >= 0 && SimpleUniformDiffers(Program->HeldLowerSky,Lower,4) )
 		{
 			GL.Uniform4fv(Program->LowerSkyColor,1,Lower);
+		}
+		if( Features & SF_EnvironmentLight )
+		{
+			if( Program->DirectionalLightColor >= 0 && SimpleUniformDiffers(Program->HeldLightColor,BaseLightColor,4) )
+			{
+				GL.Uniform4fv(Program->DirectionalLightColor,1,BaseLightColor);
+			}
+			if( Program->LightDirectionAndbDirectional >= 0 && SimpleUniformDiffers(Program->HeldLightDirection,BaseLightDirection,4) )
+			{
+				GL.Uniform4fv(Program->LightDirectionAndbDirectional,1,BaseLightDirection);
+			}
 		}
 	}
 

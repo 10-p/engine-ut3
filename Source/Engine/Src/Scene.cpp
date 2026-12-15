@@ -739,6 +739,34 @@ void FScene::UpdateLightColorAndBrightness(ULightComponent* Light)
 		});
 }
 
+/** A light environment's base pass light on its way to the rendering thread. */
+struct FLightEnvironmentBaseLight
+{
+	FVector Direction;
+	FLinearColor Color;
+};
+
+void FScene::SetLightEnvironmentBaseLight(const ULightEnvironmentComponent* LightEnvironment,const FVector& Direction,const FLinearColor& Color)
+{
+	FLightEnvironmentBaseLight BaseLight;
+	BaseLight.Direction = Direction;
+	BaseLight.Color = Color;
+	// (an environment the scene has no record of yet has no primitive to draw: its next update sets it)
+	ENQUEUE_UNIQUE_RENDER_COMMAND_THREEPARAMETER(
+		SetLightEnvironmentBaseLight,
+		FScene*,Scene,this,
+		const ULightEnvironmentComponent*,LightEnvironment,LightEnvironment,
+		FLightEnvironmentBaseLight,BaseLight,BaseLight,
+		{
+			FLightEnvironmentSceneInfo* LightEnvironmentSceneInfo = Scene->LightEnvironments.Find(LightEnvironment);
+			if( LightEnvironmentSceneInfo )
+			{
+				LightEnvironmentSceneInfo->BaseLightDirection = BaseLight.Direction;
+				LightEnvironmentSceneInfo->BaseLightColor = BaseLight.Color;
+			}
+		});
+}
+
 void FScene::RemoveLightSceneInfo_RenderThread(FLightSceneInfo* LightSceneInfo)
 {
     if(LightSceneInfo->LightEnvironment)

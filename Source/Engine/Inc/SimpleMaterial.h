@@ -214,4 +214,10 @@ void NoteSimpleTextureContent( const class UTexture2D* Texture, INT MipIndex, co
  */
 extern void (*GRHISimpleMaterialHook)( const FSimpleMaterialInfo* Info, DWORD PassFlags, FPixelShaderRHIParamRef PixelShader );
 
+/**
+ * Set by a renderer that draws no light passes: called before each base pass draw with whether its primitive is in a
+ * light environment, and that environment's representative light (towards it, its colour; black for none).
+ */
+extern void (*GRHISimpleLightHook)( UBOOL bLightEnvironment, const FVector& Direction, const FLinearColor& Color );
+
 #endif

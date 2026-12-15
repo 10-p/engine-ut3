@@ -34,9 +34,12 @@ struct FOpenGLSimpleProgram
 	GLint	TextureEnvironment, EnvironmentParameters, EnvironmentColorScale, SimpleCubeAxes;
 	/** A directional light map's second and third textures and their scales (SF_DirectionalLightMap). */
 	GLint	SimpleLightmap1, SimpleLightmap2, SimpleLightMapScales;
+	/** A light environment's representative light (SF_EnvironmentLight): Epic's dynamic directional light. */
+	GLint	DirectionalLightColor, LightDirectionAndbDirectional;
 	/** What the program's uniforms hold, so that a draw sets only what differs: the binding its per-binding ones are of, and the values of the others. */
 	DWORD	UniformsOfBinding;
 	FLOAT	HeldViewProjection[16], HeldPosFix[4], HeldLightMapScaleBias[4], HeldLightMapScale[4], HeldUpperSky[4], HeldLowerSky[4];
+	FLOAT	HeldLightColor[4], HeldLightDirection[4];
 	FLOAT	HeldTints[6][4];
 };
 
@@ -93,6 +96,12 @@ struct FOpenGLSimpleBinding
 	SWORD	CameraPosition;
 	/** A decal's: its vertex shader's BoneToDecal, DecalLocation and DecalOffset registers. */
 	SWORD	BoneToDecal, DecalLocation, DecalOffset;
+	/**
+	 * A draw of a primitive in a light environment: the features (the environment's light, and its sky light, none
+	 * where the pass has none) and the program, made at the first such draw; 0: drawn as any other.
+	 */
+	DWORD	EnvironmentFeatures;
+	FOpenGLSimpleProgram* EnvironmentProgram;
 	/** Names the binding among all that were ever made (never 0). */
 	DWORD	Serial;
 };
@@ -180,6 +189,12 @@ public:
 	const struct FSimpleMaterialInfo* SimpleMaterial;
 	DWORD SimplePassFlags;
 	FOpenGLPixelShader* SimplePixelShader;
+	/**
+	 * What the engine said of the base pass draw that follows (GRHISimpleLightHook): heard since the material was set,
+	 * whether the primitive is in a light environment, and that environment's representative light.
+	 */
+	UBOOL bBaseLightHeard, bBaseLightEnvironment;
+	FLOAT BaseLightDirection[4], BaseLightColor[4];
 	TMap<DWORD,FOpenGLSimpleProgram*> SimplePrograms;
 	/** One white texel: the base texture of a material whose colour is no texture's. */
 	GLuint WhiteTexture;
