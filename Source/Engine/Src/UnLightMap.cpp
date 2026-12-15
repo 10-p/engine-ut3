@@ -863,6 +863,8 @@ void FLightMap1D::Serialize(FArchive& Ar)
 			Brightest[2] = Max( Brightest[2], Flat(SampleIndex).B );
 		}
 		DirectionalSamples.Unlock();
+		// (made here, the samples are kept past their unlock: a single-use bulk is freed then, with no file to read it again from)
+		SimpleSamples.ClearBulkDataFlags( BULKDATA_SingleUse );
 		SimpleSamples.Lock( LOCK_READ_WRITE );
 		FQuantizedSimpleLightSample* Simple = (FQuantizedSimpleLightSample*)SimpleSamples.Realloc( NumSamples );
 		for( INT SampleIndex=0; SampleIndex<NumSamples; SampleIndex++ )
