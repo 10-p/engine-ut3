@@ -8323,3 +8323,37 @@ over all views: together against main +0.37 ms of GPU (quartiles -0.05 / +1.21; 
 view), page CPU +0.43 ms and GPU-process CPU +0.14 ms (quartiles either side of zero); the grade alone -0.03 ms of GPU
 (quartiles -0.24 / +0.21), page and GPU-process CPU within the rounds' spread: not measurable. The frames (33 to 54 a
 second) wait on the page, not the GPU.
+
+## The damage and death tints
+
+The death screen on DM-Arsenal had gone dark (mean luma 10 at 1000 ms after `suicide`, UT3GL 23). The hit effect
+(`FX_HitEffects.UTPostProcess`'s `MaterialEffect` "HitEffect", `M_FX_HitEffect`, shown by `UTHUD` with `HitColor`
+(2, -1, -1) fading over twice the respawn delay) was the cause, not the grade: on one probe build, the frame
+without the effect's draw was 23.4 and without the grade 11.1. Three things differed from UT3GL:
+
+- The colour is `HitColor x vignette x scene + scene` (the vignette `T_FX_SceneModulate_01`, 0 at the centre, 1 at
+  the corners); the reducer dropped the added scene, so the frame was multiplied by `HitColor x vignette` alone:
+  black at the centre and everywhere as the tint fades. A term that reads the scene plus the scene itself is now
+  that term plus the scene, and its draw blends as the scene times one more than its colour (in retail only
+  `M_FX_HitEffect`'s description changes, in its two packages).
+- The draw took the level's height fog (Arsenal has one), which mixed the factor towards the fog colour. A draw
+  multiplied into the scene now takes none, as UT3GL's post-process tiles take none.
+- UT3GL's chain runs the uber pass first, which grades the scene, gives it its gamma and writes the LDR frame; the
+  hit effect then multiplies that frame. Multiplied before the grade and the gamma, a factor f showed as about
+  f^(M/2.2) (M the mid-tones), so red's boost and green's and blue's cut were weaker. A material effect after its
+  chain's uber pass is now applied by the final copy, after the grade and the gamma, clipped.
+
+Mean luma and the colour at the top corners, Arsenal's death after 300, 1000 and 2500 ms (`look/p8-tint.png`):
+
+| | 300 ms | 1000 ms | 2500 ms |
+|---|---|---|---|
+| UT3GL | 19.6 (52, 3, 3) | 23.0 (50, 10, 11) | 25.1 (26, 25, 27) |
+| before | 10.6 (16, 6, 6) | 10.2 (19, 7, 7) | 11.3 (12, 11, 10) |
+| plus the scene, no fog | 22.1 (31, 13, 13) | 21.7 (31, 18, 18) | 23.5 (23, 24, 25) |
+| and after the grade | 18.6 (35, 2, 2) | 21.5 (49, 10, 11) | 23.5 (25, 24, 26) |
+
+UT3GL's effect also offsets the scene's coordinates by a normal map (the smear at the edges), which the simple
+renderer leaves out. The damage views (no hit effect in god mode), the menus, Arsenal's other views and Suspense's
+(a fogged map) are unchanged. Cost while the effect shows (3840x2160, the death held 26 s with `MinRespawnDelay`
+60, three alternated rounds): the final copy's modulation against the multiplied tile drawn into the scene, GPU
+-1.2 ms a frame (every round -0.8 to -1.7), GPU-process CPU -1.0 ms, frame -1.5 ms: the full-screen tile is gone.

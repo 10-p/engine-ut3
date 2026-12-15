@@ -139,11 +139,16 @@ the mobile samplers at the texture units the engine bound.
   colour reads goes on a unit the pixel shader does not sample, up to the sixteen Direct3D's shaders have.
 
   An opaque or masked material whose colour is its own times the scene (UT3GL's damage and death views) is drawn in
-  that colour, multiplied into what is behind it: the driver sets the blend for that draw alone. One whose factor
-  reads the scene itself (the scene raised to a power, the main menu's) is left out. The view's scene colour grade (its post-process settings' shadows, highlights, mid-tones and desaturation),
-  which UT3GL applies in its post-process, is applied once a pixel in the copy of the scene to the viewport while it
-  is not the neutral one, each view's copy with that view's own grade (a scene capture's is its own, not the
-  main view's).
+  that colour, multiplied into what is behind it: the driver sets the blend for that draw alone, without the height
+  fog (a post-process tile takes none). A term that reads the scene plus the scene itself (the hit effect's
+  `HitColor x vignette x scene + scene`) is the scene times one more than that term's factor. Such a material
+  effect after its chain's uber pass (the hit effect, after the pass that grades the scene and gives the frame its
+  gamma) is not drawn into the scene: the final copy multiplies the graded, gamma-corrected frame by it, as UT3GL
+  multiplies that pass's LDR frame. One whose factor reads the scene itself (the scene raised to a power, the main
+  menu's) is left out. The view's scene colour grade (its post-process settings' shadows, highlights, mid-tones and
+  desaturation), which UT3GL applies in its post-process, is applied once a pixel in the copy of the scene to the
+  viewport while it is not the neutral one, each view's copy with that view's own grade (a scene capture's is its
+  own, not the main view's).
 
   An opaque or masked colour that is a cube map read by the reflection vector is drawn with the mobile pair's
   environment mapping (`USE_ENVIRONMENT_MAPPING`, lerp mode at amount one), its sphere map read made a cube read: the
