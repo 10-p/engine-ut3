@@ -222,6 +222,30 @@ struct FTexRead
 	BYTE		CoordinateIndex;				// 0 or 1; other sets are taken as the first, moving
 };
 
+/** A texture's mean colour as seen when it was made (a cube's: its faces'); FALSE when it was not seen. */
+static UBOOL TextureMean( UTexture* Texture, FLOAT Out[3] )
+{
+	UTextureCube* Cube = Cast<UTextureCube>(Texture);
+	UTexture2D* Faces[6] = { Cast<UTexture2D>(Texture), NULL, NULL, NULL, NULL, NULL };
+	if( Cube )
+	{
+		for( INT Face=0; Face<6; Face++ ) { Faces[Face] = Cube->GetFace(Face); }
+	}
+	INT Count = 0;
+	Out[0] = Out[1] = Out[2] = 0.0f;
+	for( INT Face=0; Face<6; Face++ )
+	{
+		const FSimpleTextureContent* Content = Faces[Face] ? GSimpleTextureContents.Find(Faces[Face]) : NULL;
+		if( Content && !Content->bNormalLike )
+		{
+			for( INT C=0; C<3; C++ ) { Out[C] += Content->Mean[C]; }
+			Count++;
+		}
+	}
+	for( INT C=0; C<3 && Count; C++ ) { Out[C] /= Count; }
+	return Count > 0;
+}
+
 /** What a read gives on the whole, as the shader reads it; FALSE when its texture was not seen, is a normal map, or the read is of its alpha. */
 static UBOOL ReadMean( const FTexRead& Read, FLOAT& Out )
 {
@@ -1389,6 +1413,17 @@ public:
 		{
 			T.Cube = Other.Cube;
 		}
+		else if( Other.Cube.Sample )
+		{
+			// (a cube the term does not draw: its mean colour, as a cube's colour without its reflection is drawn)
+			FLOAT Mean[3];
+			if( !TextureMean( Other.Cube.Texture, Mean ) )
+			{
+				Mean[0] = Mean[1] = Mean[2] = 0.5f;
+			}
+			for( INT C=0; C<3; C++ ) { T.Const[C] *= Mean[C]; }
+			T.Drop( FString(TEXT("x cube ")) + DescribeRead(Other.Cube) + TEXT(" at its mean") );
+		}
 		if( Other.Mask.Sample )
 		{
 			T.Drop( FString(TEXT("x mask ")) + DescribeRead(Other.Mask) );
@@ -2090,30 +2125,6 @@ static FLOAT ViewFadeOf( const FTerm& T, UBOOL bAddsLight )
 		return 1.0f;
 	}
 	return bAddsLight ? (T.bFresnel ? 0.5f : 0.25f) : 1.0f;
-}
-
-/** A texture's mean colour as seen when it was made (a cube's: its faces'); FALSE when it was not seen. */
-static UBOOL TextureMean( UTexture* Texture, FLOAT Out[3] )
-{
-	UTextureCube* Cube = Cast<UTextureCube>(Texture);
-	UTexture2D* Faces[6] = { Cast<UTexture2D>(Texture), NULL, NULL, NULL, NULL, NULL };
-	if( Cube )
-	{
-		for( INT Face=0; Face<6; Face++ ) { Faces[Face] = Cube->GetFace(Face); }
-	}
-	INT Count = 0;
-	Out[0] = Out[1] = Out[2] = 0.0f;
-	for( INT Face=0; Face<6; Face++ )
-	{
-		const FSimpleTextureContent* Content = Faces[Face] ? GSimpleTextureContents.Find(Faces[Face]) : NULL;
-		if( Content && !Content->bNormalLike )
-		{
-			for( INT C=0; C<3; C++ ) { Out[C] += Content->Mean[C]; }
-			Count++;
-		}
-	}
-	for( INT C=0; C<3 && Count; C++ ) { Out[C] /= Count; }
-	return Count > 0;
 }
 
 /** The flat colour of the last rule: the term's tint, else the mean of a texture the material shows, never black. */
