@@ -135,13 +135,29 @@ FViewInfo::FViewInfo(const FSceneView* InView)
 	}
 
 	// The scene colour grade of a view with post-process settings, for a renderer that draws no post-process (SimpleMaterial.h).
-	if( PostProcessSettings )
+	if( PostProcessSettings || PostProcessChain )
 	{
-		const UBOOL bGrade = PostProcessSettings->bEnableSceneEffect;
+		const UBOOL bGrade = PostProcessSettings && PostProcessSettings->bEnableSceneEffect;
 		GSimpleSceneGrade[0] = bGrade ? PostProcessSettings->Scene_Shadows : FVector(0.f,0.f,0.f);
 		GSimpleSceneGrade[1] = bGrade ? PostProcessSettings->Scene_HighLights : FVector(1.f,1.f,1.f);
 		GSimpleSceneGrade[2] = bGrade ? PostProcessSettings->Scene_MidTones : FVector(1.f,1.f,1.f);
 		GSimpleSceneGrade[3] = FVector(bGrade ? PostProcessSettings->Scene_Desaturation : 0.f, 0.f, 0.f);
+		// (a post-process material that is the scene raised to a power and scaled folds in: drawn before the grade,
+		// pow(x * s^(1/p), p) graded is pow(x * s^(1/p) * h^(-1/p), p * m) while the grade has no shadows)
+		for( INT EffectIdx=0; PostProcessChain && EffectIdx < PostProcessChain->Effects.Num(); EffectIdx++ )
+		{
+			UMaterialEffect* Effect = Cast<UMaterialEffect>(PostProcessChain->Effects(EffectIdx));
+			FLOAT Power;
+			FVector Scale;
+			if( Effect && Effect->IsShown(InView) && GetSimpleSceneCurve( Effect->Material, Power, Scale ) && Scale.GetMin() > 0.f )
+			{
+				for( INT Channel=0; Channel<3; Channel++ )
+				{
+					GSimpleSceneGrade[1][Channel] = appPow( GSimpleSceneGrade[1][Channel] / Scale[Channel], 1.f / Power );
+					GSimpleSceneGrade[2][Channel] *= Power;
+				}
+			}
+		}
 		GSimpleSceneGradeFrame = GFrameCounter;
 	}
 

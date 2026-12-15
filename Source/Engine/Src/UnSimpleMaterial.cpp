@@ -18,6 +18,86 @@ INT GSimpleMaterialCounters[SMC_Count];
 FVector GSimpleSceneGrade[4];
 QWORD GSimpleSceneGradeFrame = 0;
 
+/** A constant or a parameter (the material instance's value, else its default), or a product of them; FALSE for anything else. */
+static UBOOL SceneCurveValue( UMaterialInterface* Material, UMaterialExpression* E, FLOAT Out[3], INT Depth = 0 )
+{
+	if( !E || Depth > 16 )
+	{
+		return FALSE;
+	}
+	if( E->IsA(UMaterialExpressionConstant::StaticClass()) )
+	{
+		Out[0] = Out[1] = Out[2] = ((UMaterialExpressionConstant*)E)->R;
+		return TRUE;
+	}
+	if( E->IsA(UMaterialExpressionConstant3Vector::StaticClass()) )
+	{
+		UMaterialExpressionConstant3Vector* C = (UMaterialExpressionConstant3Vector*)E;
+		Out[0] = C->R; Out[1] = C->G; Out[2] = C->B;
+		return TRUE;
+	}
+	if( E->IsA(UMaterialExpressionScalarParameter::StaticClass()) )
+	{
+		UMaterialExpressionScalarParameter* P = (UMaterialExpressionScalarParameter*)E;
+		FLOAT Value = P->DefaultValue;
+		Material->GetScalarParameterValue( P->ParameterName, Value );
+		Out[0] = Out[1] = Out[2] = Value;
+		return TRUE;
+	}
+	if( E->IsA(UMaterialExpressionVectorParameter::StaticClass()) )
+	{
+		UMaterialExpressionVectorParameter* P = (UMaterialExpressionVectorParameter*)E;
+		FLinearColor Value = P->DefaultValue;
+		Material->GetVectorParameterValue( P->ParameterName, Value );
+		Out[0] = Value.R; Out[1] = Value.G; Out[2] = Value.B;
+		return TRUE;
+	}
+	if( E->IsA(UMaterialExpressionMultiply::StaticClass()) )
+	{
+		FLOAT A[3], B[3];
+		if( SceneCurveValue( Material, ((UMaterialExpressionMultiply*)E)->A.Expression, A, Depth + 1 )
+		&&	SceneCurveValue( Material, ((UMaterialExpressionMultiply*)E)->B.Expression, B, Depth + 1 ) )
+		{
+			for( INT C=0; C<3; C++ ) { Out[C] = A[C] * B[C]; }
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+UBOOL GetSimpleSceneCurve( UMaterialInterface* Material, FLOAT& OutPower, FVector& OutScale )
+{
+	UMaterial* Base = Material ? Material->GetMaterial() : NULL;
+	if( !Base )
+	{
+		return FALSE;
+	}
+	UMaterialExpression* E = Base->EmissiveColor.Expression ? Base->EmissiveColor.Expression : Base->DiffuseColor.Expression;
+	FLOAT Scale[3] = { 1.0f, 1.0f, 1.0f }, Power[3] = { 1.0f, 1.0f, 1.0f };
+	if( E && E->IsA(UMaterialExpressionMultiply::StaticClass()) )
+	{
+		// (a scale times the rest, on either side)
+		UMaterialExpression* A = ((UMaterialExpressionMultiply*)E)->A.Expression;
+		UMaterialExpression* B = ((UMaterialExpressionMultiply*)E)->B.Expression;
+		E = SceneCurveValue( Material, A, Scale ) ? B : SceneCurveValue( Material, B, Scale ) ? A : NULL;
+	}
+	if( E && E->IsA(UMaterialExpressionPower::StaticClass()) )
+	{
+		if( !SceneCurveValue( Material, ((UMaterialExpressionPower*)E)->Exponent.Expression, Power ) )
+		{
+			return FALSE;
+		}
+		E = ((UMaterialExpressionPower*)E)->Base.Expression;
+	}
+	if( !E || !E->IsA(UMaterialExpressionSceneTexture::StaticClass()) || Power[0] <= 0.01f )
+	{
+		return FALSE;
+	}
+	OutPower = Power[0];
+	OutScale = FVector( Scale[0], Scale[1], Scale[2] );
+	return TRUE;
+}
+
 /*-----------------------------------------------------------------------------
 	What a texture holds: one of its smallest levels, seen as it is made.
 -----------------------------------------------------------------------------*/
