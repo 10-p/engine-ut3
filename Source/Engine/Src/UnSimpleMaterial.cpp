@@ -187,6 +187,8 @@ struct FTerm
 	UBOOL		bViewDependent;
 	/** Times a texture it does not draw: its constants make up for that texture's darkness. */
 	UBOOL		bTimesDropped;
+	/** The scene raised to a power: a factor read from the scene itself. */
+	UBOOL		bScenePowered;
 	INT			BlendA, BlendB, BlendFactor;	// INDEX_NONE: not a blend
 	BYTE		FactorKind;
 	FString		Dropped;
@@ -198,7 +200,7 @@ struct FTerm
 		Const[0] = Const[1] = Const[2] = Const[3] = 1.0f;
 		NumLive = 0;
 		VertexColor = -1;
-		bZero = bScene = bDepthFade = bFresnel = bGeometry = bUnknown = bViewDependent = bTimesDropped = FALSE;
+		bZero = bScene = bDepthFade = bFresnel = bGeometry = bUnknown = bViewDependent = bTimesDropped = bScenePowered = FALSE;
 		BlendA = BlendB = BlendFactor = INDEX_NONE;
 		FactorKind = SFK_Computed;
 	}
@@ -799,10 +801,16 @@ public:
 		}
 		if( IS(Power) || IS(Floor) || IS(Ceil) || IS(Frac) || IS(Abs) || IS(SquareRoot) )
 		{
-			// (the texture stays what the input shows)
+			// (the texture stays what the input shows; the scene raised to a power other than one is marked)
 			TArray<FExpressionInput*> Inputs;
 			InputsOf( E, Inputs );
-			const FTerm T = Inputs.Num() ? REDUCE( *Inputs(0) ) : NoTerm();
+			FTerm T = Inputs.Num() ? REDUCE( *Inputs(0) ) : NoTerm();
+			if( T.bScene && (IS(SquareRoot) || IS(Power)) )
+			{
+				const FTerm Exponent = IS(Power) ? REDUCE( ((UMaterialExpressionPower*)E)->Exponent ) : NoTerm();
+				const UBOOL bPowerOfOne = IS(Power) && Exponent.IsFlat() && !Exponent.NumLive && Abs(Exponent.Const[0] - 1.0f) < 1e-4f;
+				T.bScenePowered = T.bScenePowered || !bPowerOfOne;
+			}
 			return T.bNone ? ZeroTerm() : T;
 		}
 		if( IS(AppendVector) )
@@ -1288,6 +1296,7 @@ public:
 		T.bFresnel = T.bFresnel || Other.bFresnel;
 		T.bDepthFade = T.bDepthFade || Other.bDepthFade;
 		T.bScene = T.bScene || Other.bScene;
+		T.bScenePowered = T.bScenePowered || Other.bScenePowered;
 		T.bViewDependent = T.bViewDependent || Other.bViewDependent || Other.bFresnel;
 		T.bTimesDropped = T.bTimesDropped || Other.bTimesDropped || Other.Mask.Sample;
 		if( Other.Tex.Sample )
@@ -1391,8 +1400,8 @@ public:
 			T.Drop( Describe(bAOff ? A : B) );
 			return T;
 		}
-		if( A.bScene && !A.Tex.Sample && !A.IsBlend() ) { FTerm T = B; T.bScene = TRUE; return T; }
-		if( B.bScene && !B.Tex.Sample && !B.IsBlend() ) { FTerm T = A; T.bScene = TRUE; return T; }
+		if( A.bScene && !A.Tex.Sample && !A.IsBlend() ) { FTerm T = B; T.bScene = TRUE; T.bScenePowered = T.bScenePowered || A.bScenePowered; return T; }
+		if( B.bScene && !B.Tex.Sample && !B.IsBlend() ) { FTerm T = A; T.bScene = TRUE; T.bScenePowered = T.bScenePowered || B.bScenePowered; return T; }
 		if( !A.bGeometry != !B.bGeometry && (A.bGeometry ? B : A).IsFlat() )
 		{
 			// (a flat term plus a direction's: the flat one, following the view as the direction does)
@@ -1641,7 +1650,7 @@ public:
 		if( A.IsBlend() || B.IsBlend() || !A.bNone != !B.bNone || !A.bZero != !B.bZero || A.NumLive != B.NumLive || A.VertexColor != B.VertexColor
 		||	!SameRead(A.Tex,B.Tex) || !SameRead(A.Mask,B.Mask) || !SameRead(A.Cube,B.Cube)
 		||	!A.bScene != !B.bScene || !A.bDepthFade != !B.bDepthFade || !A.bFresnel != !B.bFresnel || !A.bGeometry != !B.bGeometry
-		||	!A.bViewDependent != !B.bViewDependent || !A.bUnknown != !B.bUnknown )
+		||	!A.bViewDependent != !B.bViewDependent || !A.bUnknown != !B.bUnknown || !A.bScenePowered != !B.bScenePowered )
 		{
 			return FALSE;
 		}
@@ -1695,7 +1704,7 @@ public:
 		}
 		if( T.VertexColor >= 0 ) { PART( T.VertexColor == SCH_Rgb ? FString(TEXT("vertex colour")) : FString::Printf(TEXT("vertex colour.%c"),TEXT("RGBA")[T.VertexColor]) ); }
 		if( T.Cube.Sample ) { PART( FString(TEXT("cube ")) + DescribeRead(T.Cube) ); }
-		if( T.bScene ) { PART( TEXT("SCENE") ); }
+		if( T.bScene ) { PART( T.bScenePowered ? TEXT("SCENE^power") : TEXT("SCENE") ); }
 		if( T.bDepthFade ) { PART( TEXT("depth fade") ); }
 		if( T.bFresnel ) { PART( TEXT("fresnel") ); }
 		if( T.bGeometry ) { PART( TEXT("geometry") ); }
@@ -1870,6 +1879,7 @@ static UBOOL Modulates( const FReduced& M )
 	return C.Tex.Sample || C.NumLive || C.VertexColor >= 0 || Abs(C.Const[0] - 1.0f) > 1e-4f || Abs(C.Const[1] - 1.0f) > 1e-4f || Abs(C.Const[2] - 1.0f) > 1e-4f;
 }
 
+static UBOOL RuleScenePowered( const FReduced& M )	{ return Modulates(M) && M.Colour.bScenePowered; }
 static UBOOL RuleSceneModulate( const FReduced& M )	{ return Modulates(M); }
 static UBOOL RuleSceneOpaque( const FReduced& M )	{ return M.bScene && (M.BlendMode == BLEND_Opaque || M.BlendMode == BLEND_Masked) && !Modulates(M); }
 static UBOOL RuleSceneOnly( const FReduced& M )		{ return M.bScene && !OwnColour(M); }
@@ -1894,6 +1904,7 @@ static UBOOL RuleOpacityVertex( const FReduced& M )	{ return !M.Opacity.bNone &&
 static const FSimpleRule GSimpleRules[] =
 {
 	// What is drawn at all.
+	{ SRS_Material,	TEXT("scene-powered"),		RuleScenePowered },		// the scene raised to a power, times a colour: a factor read from the scene itself, not drawn
 	{ SRS_Material,	TEXT("scene-modulate"),		RuleSceneModulate },	// a colour of its own times the scene: that colour, multiplied into it
 	{ SRS_Material,	TEXT("scene-opaque"),		RuleSceneOpaque },		// an opaque material that reads the scene: a post-process, not drawn
 	{ SRS_Material,	TEXT("scene-only"),			RuleSceneOnly },		// reads the scene and has nothing of its own: not drawn
@@ -1925,7 +1936,8 @@ static const FSimpleRule GSimpleRules[] =
 /** Whether the material rule that fired leaves the material out: a post-process, or the scene with nothing of its own. */
 static UBOOL NotDrawn( INT Fired )
 {
-	return Fired != INDEX_NONE && (GSimpleRules[Fired].Applies == RuleSceneOpaque || GSimpleRules[Fired].Applies == RuleSceneOnly);
+	return Fired != INDEX_NONE && (GSimpleRules[Fired].Applies == RuleScenePowered || GSimpleRules[Fired].Applies == RuleSceneOpaque
+		|| GSimpleRules[Fired].Applies == RuleSceneOnly);
 }
 
 /*-----------------------------------------------------------------------------

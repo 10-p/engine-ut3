@@ -53,6 +53,7 @@ class Term:
         self.zero = False; self.geometry = False; self.unknown = False; self.dropped = []; self.default = None
         self.viewdep = False   # times something that changes with the view's direction: fainter than it reads
         self.timesdropped = False   # times a texture it does not draw: its brightest channel capped at 1
+        self.scenepow = False   # the scene raised to a power: a factor read from the scene itself
     def copy(self):
         t = Term(); t.__dict__.update({k: (list(v) if isinstance(v, list) else v) for k, v in self.__dict__.items()}); return t
     @property
@@ -66,7 +67,7 @@ class Term:
         if self.const != [1.0, 1.0, 1.0, 1.0]: parts.append('(' + ','.join(f'{c:.3g}' for c in self.const) + ')')
         for l in self.live: parts.append(f"{l[0]}:{l[1]}{'' if l[2] == RGB else '.' + CH[l[2]]}")
         if self.vcol is not None: parts.append('vcol' + ('' if self.vcol == RGB else '.' + CH[self.vcol]))
-        if self.scene: parts.append('SCENE')
+        if self.scene: parts.append('SCENE^power' if self.scenepow else 'SCENE')
         if self.depthfade: parts.append('depthfade')
         if self.fresnel: parts.append('fresnel')
         if self.cube: parts.append('cube ' + repr(self.cube))
@@ -226,7 +227,12 @@ class Material:
                 return flat
             return t
         if cls in ('Power', 'Floor', 'Ceil', 'Frac', 'Abs', 'SquareRoot'):
+            # (the texture stays what the input shows; the scene raised to a power other than one is marked)
             t = r('Base' if cls == 'Power' else 'Input')
+            if t is not None and t.scene and cls in ('Power', 'SquareRoot'):
+                x = r('Exponent') if cls == 'Power' else None
+                one = cls == 'Power' and (x is None or (x.flat and not x.live and abs(x.const[0] - 1.0) < 1e-4))
+                if not one: t = t.copy(); t.scenepow = True
             return t if t is not None else zero_term()
         if cls == 'AppendVector': return r('A') or zero_term()
         if cls == 'If':
@@ -436,6 +442,7 @@ def fold(into, other, role='diffuse'):
     if other.vcol is not None and into.vcol is None: into.vcol = other.vcol
     into.fresnel = into.fresnel or other.fresnel; into.depthfade = into.depthfade or other.depthfade
     into.scene = into.scene or other.scene
+    into.scenepow = into.scenepow or other.scenepow
     into.viewdep = into.viewdep or other.viewdep or other.fresnel
     into.timesdropped = into.timesdropped or other.timesdropped or other.mask is not None
     if other.tex is not None:
@@ -482,8 +489,8 @@ def add(a, b, prefer_first=False, off=lambda t: False):
     a_off, b_off = not prefer_first and off(a), off(b)
     if a_off != b_off:
         d = (b if a_off else a).copy(); d.dropped.append(repr(a if a_off else b)); return d
-    if a.scene and a.tex is None and a.blend is None: o = b.copy(); o.scene = True; return o
-    if b.scene and b.tex is None and b.blend is None: o = a.copy(); o.scene = True; return o
+    if a.scene and a.tex is None and a.blend is None: o = b.copy(); o.scene = True; o.scenepow = o.scenepow or a.scenepow; return o
+    if b.scene and b.tex is None and b.blend is None: o = a.copy(); o.scene = True; o.scenepow = o.scenepow or b.scenepow; return o
     # (a flat term plus a direction's: the flat one, following the view as the direction does)
     if a.geometry != b.geometry and (b if a.geometry else a).flat:
         g, o = (a, b) if a.geometry else (b, a)
@@ -734,7 +741,7 @@ def same_look(a, b):
     """Two plain terms that draw alike: the same reads, tints and flags (a blend of them is either)."""
     def read(x): return None if x is None else (x.key, x.channel, x.uv, x.oneminus)
     def look(t): return (read(t.tex), read(t.mask), read(t.cube), t.const, t.live, t.vcol, t.scene, t.depthfade, t.fresnel,
-                         t.geometry, t.viewdep, t.unknown, t.zero)
+                         t.geometry, t.viewdep, t.unknown, t.zero, t.scenepow)
     return not a.blend and not b.blend and look(a) == look(b)
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -765,6 +772,11 @@ def modulates(r):
     t = r['colour']
     if not r['scene'] or r['blend'] not in ('BLEND_Opaque', 'BLEND_Masked') or t is None or t.zero or not t.scene or t.blend: return False
     return t.tex is not None or bool(t.live) or t.vcol is not None or any(abs(c - 1.0) > 1e-4 for c in t.const[:3])
+
+@rule('material', 'scene-powered')
+def _(m, r, o):
+    if not modulates(r) or not r['colour'].scenepow: return False
+    o.draw = False; return True                         # (the scene raised to a power: a factor read from the scene itself)
 
 @rule('material', 'scene-modulate')
 def _(m, r, o):
