@@ -7,6 +7,7 @@
 #include "ScenePrivate.h"
 #include "TileRendering.h"
 #include "EngineMaterialClasses.h"
+#include "SimpleMaterial.h"
 
 IMPLEMENT_CLASS(UMaterialEffect);
 
@@ -26,7 +27,15 @@ public:
 	 */
 	FMaterialPostProcessSceneProxy(const UMaterialEffect* InEffect,const FPostProcessSettings* WorldSettings)
 	:	FPostProcessSceneProxy(InEffect)
+	,	bFollowsGrade(FALSE)
 	{
+		// (after its chain's uber pass, which grades the scene, it draws over the graded frame)
+		const UPostProcessChain* Chain = Cast<UPostProcessChain>(InEffect->GetOuter());
+		for( INT EffectIndex=0; Chain && EffectIndex<Chain->Effects.Num() && Chain->Effects(EffectIndex) != InEffect; EffectIndex++ )
+		{
+			bFollowsGrade = bFollowsGrade || (Chain->Effects(EffectIndex) && Chain->Effects(EffectIndex)->IsA(UUberPostProcessEffect::StaticClass()));
+		}
+
 		UMaterial* Material = InEffect->Material ? InEffect->Material->GetMaterial() : NULL;
 		
 		// Check whether applied material is not unlit as it's a waste of GPU cycles.
@@ -148,7 +157,9 @@ public:
 		FTileRenderer TileRenderer;
 		// draw a full-view tile (the TileRenderer uses SizeX, not RenderTargetSizeX)
 		check(View.SizeX == View.RenderTargetSizeX);
+		GSimplePostGradeDraw = bFollowsGrade;
 		TileRenderer.DrawTile( View, MaterialRenderProxy);
+		GSimplePostGradeDraw = FALSE;
 
 		// Turn on alpha-writes again.
 		RHISetColorWriteMask( CW_RGBA);
@@ -172,6 +183,8 @@ public:
 private:
 	/** Material instance used by the effect */
 	const FMaterialRenderProxy* MaterialRenderProxy;
+	/** The effect follows its chain's uber pass: it multiplies a graded frame. */
+	UBOOL bFollowsGrade;
 };
 
 /*-----------------------------------------------------------------------------

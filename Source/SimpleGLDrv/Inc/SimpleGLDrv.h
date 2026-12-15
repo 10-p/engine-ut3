@@ -125,6 +125,8 @@ struct FSimpleNamedProgram
 	/** The final copy's scene colour grade (SNV_ColorGrade: GradeScale is the highlights' inverse), and the grade's serial last set. */
 	GLint	GradeDesaturation, GradeScale, GradeMidTones, GradeShadows;
 	DWORD	GradeSet;
+	/** The final copy's modulation after its gamma (SNV_PostGrade): the texture, tint, read and the view's rectangle. */
+	GLint	PostGradeTexture, PostGradeTint, PostGradeSelect, PostGradeMode, PostGradeRect;
 	/** A light pass's: the transform the mobile programs draw the base pass with, so that its depth is theirs. */
 	GLint	LocalToProjection;
 	TArray<FSimpleNamedUniform> Uniforms;
@@ -207,6 +209,13 @@ public:
 	UBOOL bGradeOn;
 	/** The last draw was a modulation (FSimpleMaterialInfo::bModulate): its blend is set back before the next. */
 	UBOOL bModulating;
+	/** A modulation drawn after the grade (GSimplePostGradeDraw), taken from its draw for the next final copy: the texture
+	    it reads, the read's select and mode as the base read's, its tint (alpha one when it adds the scene). */
+	GLuint PostGradeTexture;
+	FLOAT PostGradeTint[4], PostGradeSelect[4], PostGradeMode[2];
+	/** Taken and not yet applied by a final copy; the draw being prepared was taken. */
+	UBOOL bPostGradePending, bPostGradeTaken;
+	void SetPostGrade(struct FSimpleNamedProgram* Program);
 	void NoteGrade();
 	void SetGrade(struct FSimpleNamedProgram* Program);
 	/** Bumped when the bindings are all found again. */

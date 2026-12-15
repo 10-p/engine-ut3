@@ -17,6 +17,7 @@ void (*GRHISimpleMaterialHook)( const FSimpleMaterialInfo* Info, DWORD PassFlags
 INT GSimpleMaterialCounters[SMC_Count];
 FVector GSimpleSceneGrade[4];
 QWORD GSimpleSceneGradeFrame = 0;
+UBOOL GSimplePostGradeDraw = FALSE;
 
 /*-----------------------------------------------------------------------------
 	What a texture holds: one of its smallest levels, seen as it is made.

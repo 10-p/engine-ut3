@@ -207,6 +207,10 @@ extern INT GSimpleMaterialCounters[SMC_Count];
 extern FVector GSimpleSceneGrade[4];
 extern QWORD GSimpleSceneGradeFrame;
 
+/** TRUE while a post-process material that follows its chain's uber pass (the pass that grades the scene) draws: a
+    renderer that grades in its final copy applies that material after the grade, as the uber pass would have. */
+extern UBOOL GSimplePostGradeDraw;
+
 /** The texture's content seen in one of its smallest levels as it is made (rendering thread), while a renderer substitutes shaders. */
 void NoteSimpleTextureContent( const class UTexture2D* Texture, INT MipIndex, const void* Data );
 

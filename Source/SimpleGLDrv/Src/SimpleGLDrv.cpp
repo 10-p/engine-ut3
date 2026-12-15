@@ -79,6 +79,8 @@ FSimpleGLDynamicRHI::FSimpleGLDynamicRHI()
 	bHeightFogOn = FALSE;
 	bGradeOn = FALSE;
 	bModulating = FALSE;
+	PostGradeTexture = 0;
+	bPostGradePending = bPostGradeTaken = FALSE;
 	GradeSerial = 0;
 	appMemzero(Grade,sizeof(Grade));
 	appMemzero(GradeNoted,sizeof(GradeNoted));
@@ -1407,6 +1409,19 @@ void FSimpleGLDynamicRHI::PrepareSimpleMaterial(FOpenGLSimpleProgram* Program,co
 	{
 		SimpleUniform(Program->UniformMultiplyColor,Program->HeldTints[0],BaseTint,4,bNewBinding);
 	}
+	if( Material.bModulate && GSimplePostGradeDraw && !(Features & ~(SF_UniformColor | SF_BaseSelect)) )
+	{
+		// (a modulation after the grade is the final copy's to apply, to the graded frame; the texture is the one the
+		// engine set on the base read's unit)
+		const UBOOL bTexture = !Binding.bFlat && Material.Base.Texture != INDEX_NONE && Binding.BaseUnit >= 0;
+		static const FLOAT Colour[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, ColourMode[2] = { 1.0f, 0.0f }, OneMode[2] = { 0.0f, 1.0f };
+		PostGradeTexture = bTexture ? TraceUnitTexture[Binding.BaseUnit] : 0;
+		appMemcpy(PostGradeSelect,(bTexture && (Features & SF_BaseSelect)) ? Reads.BaseSelect : Colour,sizeof(PostGradeSelect));
+		appMemcpy(PostGradeMode,!bTexture ? OneMode : (Features & SF_BaseSelect) ? Reads.BaseMode : ColourMode,sizeof(PostGradeMode));
+		appMemcpy(PostGradeTint,BaseTint,sizeof(PostGradeTint));
+		PostGradeTint[3] = Material.bModulatePlusScene ? 1.0f : 0.0f;
+		bPostGradePending = bPostGradeTaken = TRUE;
+	}
 	if( Features & SF_Blend )
 	{
 		FLOAT SecondTint[4], FactorTint[4];
@@ -1941,6 +1956,29 @@ static GLuint CompileNamedShader(GLenum Kind,const ANSICHAR* Body,const FSimpleN
 static const DWORD SimpleNamedVariantMask = SF_BaseSelect | SF_UniformColor | SF_Blend | SF_BlendByTexture | SF_BlendByVertex | SF_AlphaSelect | SF_AlphaConstant | SF_TexTransform | SF_AlphaPremultiply;
 /** The final copy's variant that grades the scene before its gamma (a bit no material variant uses). */
 static const DWORD SNV_ColorGrade = 0x80;
+/** The final copy's variant that multiplies the frame after its gamma by a modulation taken from its draw (another such bit). */
+static const DWORD SNV_PostGrade = 0x40;
+
+/**
+ * The final copy's text with a modulation after its gamma (SNV_PostGrade): the frame times the factor its draw would
+ * have multiplied the graded frame by, clipped as a frame of eight bits a channel clips it.
+ */
+static void AppendPostGradeCopy(TArray<ANSICHAR>& Text,const ANSICHAR* CopyText)
+{
+	static const ANSICHAR Output[] = "\tgl_FragColor = vec4(pow(clamp(Linear, 0.0, 1.0), vec3(InverseGamma)), 1.0);\n";
+	const ANSICHAR* Main = strstr(CopyText,"void main()");
+	const ANSICHAR* Last = strstr(CopyText,Output);
+	check(Main && Last && Main < Last);
+	INT At = Text.Add(Main - CopyText);
+	appMemcpy(&Text(At),CopyText,Main - CopyText);
+	AppendText(Text,"uniform sampler2D PostGradeTexture;\nuniform vec4 PostGradeTint;\nuniform vec4 PostGradeSelect;\nuniform vec2 PostGradeMode;\nuniform vec4 PostGradeRect;\n");
+	At = Text.Add(Last - Main);
+	appMemcpy(&Text(At),Main,Last - Main);
+	AppendText(Text,
+		"\tvec4 PostGradeRead = texture2D(PostGradeTexture, (gl_FragCoord.xy - PostGradeRect.xy) * PostGradeRect.zw);\n"
+		"\tvec3 PostGradeFactor = PostGradeTint.rgb * (PostGradeRead.rgb * PostGradeMode.x + vec3(dot(PostGradeRead, PostGradeSelect) + PostGradeMode.y)) + PostGradeTint.a;\n"
+		"\tgl_FragColor = vec4(clamp(pow(clamp(Linear, 0.0, 1.0), vec3(InverseGamma)) * PostGradeFactor, 0.0, 1.0), 1.0);\n}\n");
+}
 
 /**
  * The particles' and the trees' pixel text for a variant: the mobile programs' lines (AppendSimpleMaterialLines)
@@ -2042,15 +2080,24 @@ FSimpleNamedProgram* FSimpleGLDynamicRHI::FindOrBuildNamedProgram(INT SourceInde
 	Program->Lit = Program->WeightMask = Program->LayerMap = Program->LayerPan = -1;
 	Program->GradeDesaturation = Program->GradeScale = Program->GradeMidTones = Program->GradeShadows = -1;
 	Program->GradeSet = ~0u;
+	Program->PostGradeTexture = Program->PostGradeTint = Program->PostGradeSelect = Program->PostGradeMode = Program->PostGradeRect = -1;
 	Program->SamplersOf = NULL;
 	NamedPrograms.Set(Key,Program);
 
 	const FSimpleNamedSource& Source = GSimpleNamedSources[SourceIndex];
 	TArray<ANSICHAR> PixelText;
-	if( Variant & SNV_ColorGrade )
+	if( Variant & (SNV_ColorGrade | SNV_PostGrade) )
 	{
-		// (the final copy with the view's grade before its gamma)
-		AppendText(PixelText,GGammaGradePixelText);
+		// (the final copy with the view's grade before its gamma, a modulation after it)
+		const ANSICHAR* CopyText = (Variant & SNV_ColorGrade) ? GGammaGradePixelText : GGammaCorrectionPixelText;
+		if( Variant & SNV_PostGrade )
+		{
+			AppendPostGradeCopy(PixelText,CopyText);
+		}
+		else
+		{
+			AppendText(PixelText,CopyText);
+		}
 		PixelText.AddItem(0);
 	}
 	else if( Variant )
@@ -2084,6 +2131,11 @@ FSimpleNamedProgram* FSimpleGLDynamicRHI::FindOrBuildNamedProgram(INT SourceInde
 			Program->GradeScale = GL.GetUniformLocation(Object,"GradeInverseHighLights");
 			Program->GradeMidTones = GL.GetUniformLocation(Object,"GradeMidTones");
 			Program->GradeShadows = GL.GetUniformLocation(Object,"GradeShadows");
+			Program->PostGradeTexture = GL.GetUniformLocation(Object,"PostGradeTexture");
+			Program->PostGradeTint = GL.GetUniformLocation(Object,"PostGradeTint");
+			Program->PostGradeSelect = GL.GetUniformLocation(Object,"PostGradeSelect");
+			Program->PostGradeMode = GL.GetUniformLocation(Object,"PostGradeMode");
+			Program->PostGradeRect = GL.GetUniformLocation(Object,"PostGradeRect");
 			Program->BaseTiling = GL.GetUniformLocation(Object,"u_basetiling");
 			Program->BaseSelect = GL.GetUniformLocation(Object,"u_baseselect");
 			Program->BaseMode = GL.GetUniformLocation(Object,"u_basemode");
@@ -2361,7 +2413,8 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 		const FSimpleNamedSource& Source = GSimpleNamedSources[SourceIndex];
 		if( appStrcmp(Source.VertexType,VertexShader->TypeName) == 0 && appStrcmp(Source.PixelType,PixelShader->TypeName) == 0 )
 		{
-			FSimpleNamedProgram* Program = FindOrBuildNamedProgram(SourceIndex,(bGradeOn && Source.PixelText == GGammaCorrectionPixelText) ? SNV_ColorGrade : 0);
+			const DWORD CopyVariant = (bGradeOn ? SNV_ColorGrade : 0) | (bPostGradePending ? SNV_PostGrade : 0);
+			FSimpleNamedProgram* Program = FindOrBuildNamedProgram(SourceIndex,Source.PixelText == GGammaCorrectionPixelText ? CopyVariant : 0);
 			if( !Program->Program )
 			{
 				return;
@@ -2503,7 +2556,8 @@ UBOOL FSimpleGLDynamicRHI::PrepareNamedProgram()
 	}
 	// (a material's base pass and its light passes are found per material: which of its textures is the base one)
 	const FSimpleMaterialInfo* Material = (SimpleMaterial && PixelShader == SimplePixelShader && (SimplePassFlags & (SPF_BasePass | SPF_LightPass))) ? SimpleMaterial : NULL;
-	const QWORD Key = ((QWORD)(PTRINT)State << 32) ^ (QWORD)(PTRINT)Material;
+	// (while a modulation waits for the final copy, the copy's binding is another: its variant applies it)
+	const QWORD Key = (((QWORD)(PTRINT)State << 32) ^ (QWORD)(PTRINT)Material) ^ (bPostGradePending ? 1 : 0);
 	FSimpleNamedBinding* Binding = NamedBindings.Find(Key);
 	if( !Binding || Binding->VertexHash != VertexShader->CodeHash || Binding->PixelHash != PixelShader->CodeHash || Binding->Material != Material )
 	{
@@ -2599,6 +2653,10 @@ UBOOL FSimpleGLDynamicRHI::PrepareNamedProgram()
 	{
 		SetGrade(Program);
 	}
+	if( Program->PostGradeTint >= 0 )
+	{
+		SetPostGrade(Program);
+	}
 	BindSimpleWhite(Binding->WhiteUnit);
 	if( Program->SamplersOf != Binding )
 	{
@@ -2674,6 +2732,29 @@ void FSimpleGLDynamicRHI::SetGrade(FSimpleNamedProgram* Program)
 	if( Program->GradeDesaturation >= 0 )	{ GL.Uniform1f(Program->GradeDesaturation,Grade[3][0]); }
 }
 
+/** Sets the final copy's modulation after its gamma (SNV_PostGrade), its texture on a unit the copy does not read, and lets it go. */
+void FSimpleGLDynamicRHI::SetPostGrade(FSimpleNamedProgram* Program)
+{
+	const INT Unit = SimpleFreeUnit(CurrentBoundShaderState->PixelShader);
+	if( Unit >= 0 && Program->PostGradeTexture >= 0 )
+	{
+		GL.ActiveTexture(GL_TEXTURE0 + Unit);
+		GL.BindTexture(GL_TEXTURE_2D,PostGradeTexture);
+		if( GL.BindSampler )
+		{
+			GL.BindSampler(Unit,0);
+		}
+		TraceUnitTexture[Unit] = PostGradeTexture;
+		GL.Uniform1i(Program->PostGradeTexture,Unit);
+	}
+	const FLOAT Rect[4] = { (FLOAT)ViewportX, (FLOAT)ViewportY, 1.0f / Max(ViewportSizeX,1), 1.0f / Max(ViewportSizeY,1) };
+	if( Program->PostGradeRect >= 0 )	{ GL.Uniform4fv(Program->PostGradeRect,1,Rect); }
+	GL.Uniform4fv(Program->PostGradeTint,1,PostGradeTint);
+	if( Program->PostGradeSelect >= 0 )	{ GL.Uniform4fv(Program->PostGradeSelect,1,PostGradeSelect); }
+	if( Program->PostGradeMode >= 0 )	{ GL.Uniform2fv(Program->PostGradeMode,1,PostGradeMode); }
+	bPostGradePending = FALSE;
+}
+
 UBOOL FSimpleGLDynamicRHI::PrepareSubstituteProgram()
 {
 	// (a modulation's blend is this driver's, for that draw alone: the opaque state the engine set comes back)
@@ -2712,8 +2793,14 @@ UBOOL FSimpleGLDynamicRHI::PrepareSubstituteProgram()
 		}
 		BindingsGeneration++;
 	}
+	bPostGradeTaken = FALSE;
 	if( PrepareSimpleProgram() != NULL )
 	{
+		if( bPostGradeTaken )
+		{
+			// (the final copy applies it, to the graded frame)
+			return FALSE;
+		}
 		if( SimpleMaterial->bModulate && !bBlendEnabled )
 		{
 			// (its colour times what is behind it, as UT3GL's scene read does; plus what is behind it when the material adds the scene)
