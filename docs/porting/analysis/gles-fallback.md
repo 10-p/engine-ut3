@@ -138,9 +138,9 @@ the mobile samplers at the texture units the engine bound.
   brightness (its constants made up for that texture), as a term times a direction does. The white texture a flat
   colour reads goes on a unit the pixel shader does not sample, up to the sixteen Direct3D's shaders have.
 
-  An opaque or masked material whose colour is its own times the scene (UT3GL's damage and death views, the main
-  menu's tint) is drawn in that colour, multiplied into what is behind it: the driver sets the blend for that draw
-  alone. The view's scene colour grade (its post-process settings' shadows, highlights, mid-tones and desaturation),
+  An opaque or masked material whose colour is its own times the scene (UT3GL's damage and death views) is drawn in
+  that colour, multiplied into what is behind it: the driver sets the blend for that draw alone. One whose factor
+  reads the scene itself (the scene raised to a power, the main menu's) is left out. The view's scene colour grade (its post-process settings' shadows, highlights, mid-tones and desaturation),
   which UT3GL applies in its post-process, is applied once a pixel in the copy of the scene to the viewport while it
   is not the neutral one, each view's copy with that view's own grade (a scene capture's is its own, not the
   main view's).
@@ -287,8 +287,9 @@ two feature levels".
   lights with static shadowing, and lights on skinned meshes and terrain, are left out;
 - projected and modulated shadows, distortion, the post-process chain, the
   depth-only pass (1,400 draws a frame on DM-Deck: nothing is lost by it);
-- materials the rules do not draw: an opaque or masked material that reads the scene (a post-process on a mesh)
-  and one that shows only the scene behind it (distortion, a heat haze, a fog volume whose opacity is the scene's
+- materials the rules do not draw: an opaque or masked material that reads the scene (a post-process on a mesh),
+  one whose colour is the scene raised to a power times its own (the main menu's) and one that shows only the scene
+  behind it (distortion, a heat haze, a fog volume whose opacity is the scene's
   depth). Others that read the scene draw their own colour without it: a colour texture, an additive material's
   channel of a texture, a translucent material's colour with an opacity of its own (half covering without one);
 - a terrain's fifth and further layers in one section, and its morphing between tessellation levels; a tree's

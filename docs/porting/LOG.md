@@ -7863,8 +7863,9 @@ instances with permutations of their own, in 1,212 packages; the rule that fired
 
 | Slot | Rule (the first that holds) | Retail |
 |---|---|---|
-| material | scene-opaque: an opaque or masked material that reads the scene (a post-process on a mesh), not drawn | 6 |
-| | scene-modulate: its own colour times the scene, drawn multiplied into what is behind it | 6 |
+| material | scene-powered: the scene raised to a power times its own colour (a factor read from the scene itself), not drawn | 4 |
+| | scene-modulate: its own colour times the scene, drawn multiplied into what is behind it | 2 |
+| | scene-opaque: an opaque or masked material that reads the scene (a post-process on a mesh), not drawn | 6 |
 | | scene-only: reads the scene and has nothing of its own (distortion, a heat haze, a fog volume), not drawn | 54 |
 | | scene+colour: its own colour in its blend mode, without the scene | 309 |
 | | as-is | 5,237 |
@@ -8076,7 +8077,7 @@ change, lit, unlit and lighting only (`viewmode`), in both renderers, `-FIXEDSEE
   (`SF_DirectionalLightMap`). That is 107 of Tokyo's 4,534 light maps and 488 of retail's
   188,690 over 65 maps (117 at a tenth). One of V5's panels stays black: its light map's scale ratio is 0.31 while
   its texels' is 0.11 (a few bright texels), which the scale vectors, all there is when a light map loads, cannot
-  tell. The first-person Enforcer is no material matter: a
+  tell; the owner leaves it so, open (no test by the texels). The first-person Enforcer is no material matter: a
   skinned mesh, drawn with its light environment's sky light and without its directional light, olive where UT3GL
   draws it backlit and nearly black.
 - CTF-Coret, V3 (`2751.5 -2559.8 236.0 16345 4228`): the LED strip (`M_UN_Team_SM_LED_Base`) lies on its textures'
@@ -8144,12 +8145,19 @@ medians, main against this tip): VCTF-Suspense 51 / 105 programs (107 before), 2
   to the power 0.6, times 0.24) is drawn by the scene-modulate rule, multiplying the frame by 0.24; UT3GL raises its
   HDR scene to that power first. Left out (a probe switch), the main menu's backdrop goes from 18 to 50 of UT3GL's
   84 and its right wall from 15 to 41 of 81; the menus' light passes (on the characters, skinned) are not the
-  cause (`-SIMPLEDYNAMICLIGHTS` changes nothing there). Both are shot for the owner.
+  cause (`-SIMPLEDYNAMICLIGHTS` changes nothing there). The owner's choice: left out, by a general rule. A
+  post-process material whose factor reads the scene itself (the scene raised to a power, `Power` or `SquareRoot`
+  on a scene read, times a colour of its own) is not drawn (`scene-powered`, before `scene-modulate`): 4 retail
+  materials (`M_FX_MainMenu` and its fallback, in two packages), none in the mods. Those that multiply the scene by
+  a colour keep drawing (`M_FX_HitEffect`, the damage and death tints, 2). On the merged build the main menu's
+  backdrop goes from 25 to 53 of UT3GL's 89 and its right wall from 19 to 48 of 89, the factions screens' mean
+  from 30 to 34 (Iron Guard, UT3GL 46) and 25 to 28 (Krall, 41); Arsenal's damage and death views are unchanged
+  (25 and 10 to 11, UT3GL 24 and 24).
 - A light map's darkness by its texels rather than its scale vectors: decoding each texture light map's region in
   its four atlases (16 DXT1 blocks each) costs 4.6 ms natively for CTF-Coret's 1,783 texture light maps and 2.9 ms
   for Tokyo's 1,179; the atlases are 8 to 12 textures (3.5 to 6.3 MB) a map. The texels are not loaded when a
   light map chooses its parts (`FLightMap2D::Serialize`), so the choice would move to after its atlases load and
-  before their upload frees them: not built.
+  before their upload frees them: not built, and the owner leaves it unbuilt (Tokyo's panel stays open).
 - Water, the owner's choice of the two shot: the water sheet at half opacity.
 
 ## The simple renderer's surfaces without a light map
@@ -8276,3 +8284,42 @@ Under the line: CTF-Coret's LED strip (`M_UN_Team_SM_UT99Logo_Blue01`, 0.38% mor
 draw at rest about fifty times dimmer than UT3GL, darkens to black; a small panel on WAR-Dusk (0.32%). The darkest
 view of all (dm-TokyoTrainwreck_RC1, 16.4%) is the same under the rules alone: a chain-link fence drawn black.
 WAR-OnyxCoast's sea under the sunset is no darkened surface and stays as dark under every SimpleGL arm.
+
+## The rules and the darkening together
+
+The material rules merged with the darkening (no light passes, the lowest detail mode), `-FIXEDSEED`, streaming
+settled, against UT3GL.
+
+**The sweep's 86 views** (above), black where UT3GL is lit: rules alone 0.302%, darkening alone 0.339% (both without
+the grade, which came to the rules after those shots), together 0.213% (Tokyo's fence, 16.4% -> 2.0%, is the dark
+light maps drawn from their directional parts). Together is above both on 30 views, by more than half a percent on
+four: DM-Arsenal V1 (0.85%), VCTF-Necropolis V4 and V6 (0.59%, 1.76%), WAR-Dusk V3 (1.96%). All of it is the grade
+(Necropolis mid-tones (1.3, 1.3, 1.5), Dusk (1.25, 1.25, 1.3), Arsenal (1.3, 1.25, 1.3)) taking dark pixels to black:
+the same build with the plain final copy is above neither arm on any view of the three maps.
+
+**The 28 items** change only where the darkening changes them (S6's underside, above) or where the shot's
+timing moves something (the Manta and the hoverboard, Arsenal's waterfall steam). Under `viewmode unlit` the darkened
+surfaces stay black. The first-person Enforcer at Tokyo's V5 stays white in three boots (UT3GL: black, dark grey,
+dark grey): the darkening does not reach skeletal meshes.
+
+**At 3840x2160** (render scale 1, the Quadro P620 with nothing else of ours on it; its memory peaks at 1.1 of 2 GB,
+the desktop's 0.2 included),
+`fixed-view-bench.spec.js`, `-TIMERFRAMES`, a warm-up per arm and four alternated rounds of 20 s, medians in ms a
+frame (main / together / together with the plain copy; every view is graded):
+
+| View | GPU | Page CPU | GPU-process CPU |
+|---|---|---|---|
+| DM-Deck V1 | 15.2 / 15.9 / 17.6 | 32.3 / 32.5 / 34.0 | 26.4 / 26.7 / 27.7 |
+| WAR-Torlan V1 | 14.9 / 16.4 / 16.5 | 32.5 / 33.6 / 37.1 | 22.5 / 22.8 / 24.2 |
+| VCTF-Suspense V2 | 12.8 / 13.3 / 13.0 | 17.0 / 18.0 / 16.8 | 15.0 / 15.4 / 15.3 |
+| DM-Arsenal A1 | 12.8 / 12.8 / 14.2 | 21.7 / 19.7 / 21.2 | 16.6 / 16.3 / 16.8 |
+| DM-Arsenal A5 | 14.7 / 14.6 / 14.4 | 20.3 / 21.4 / 20.9 | 16.8 / 16.2 / 16.4 |
+| DM-Arsenal AP2 | 13.4 / 14.8 / 14.7 | 21.9 / 23.3 / 24.0 | 18.0 / 18.0 / 18.1 |
+| VCTF-Suspense S5 | 16.2 / 14.9 / 17.1 | 19.3 / 20.1 / 18.8 | 15.3 / 16.1 / 14.3 |
+| WAR-OnyxCoast O3 | 12.3 / 11.7 / 12.6 | 18.0 / 16.4 / 16.9 | 15.9 / 15.4 / 15.2 |
+
+The GPU figure (utilisation times time) swings by up to 3 ms between rounds with the GPU's clock. Paired by round,
+over all views: together against main +0.37 ms of GPU (quartiles -0.05 / +1.21; fastest rounds +0.2 to +1.2 ms a
+view), page CPU +0.43 ms and GPU-process CPU +0.14 ms (quartiles either side of zero); the grade alone -0.03 ms of GPU
+(quartiles -0.24 / +0.21), page and GPU-process CPU within the rounds' spread: not measurable. The frames (33 to 54 a
+second) wait on the page, not the GPU.
