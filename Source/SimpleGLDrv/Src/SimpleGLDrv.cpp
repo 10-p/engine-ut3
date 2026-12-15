@@ -124,6 +124,7 @@ enum ESimpleFeatures
 	SF_SecondOnUV1		= 0x1000000,	// with SF_Blend: the second term on the second texture coordinates
 	SF_FactorOnUV1		= 0x2000000,	// with SF_BlendByTexture: the factor on the second texture coordinates
 	SF_EnvironmentCube	= 0x4000000,	// the colour a cube map in the reflection: Epic's environment map, a cube read in tangent space
+	SF_DirectionalLightMap = 0x8000000,	// with SF_LightMap: the light map's three directional textures, summed at the flat normal
 };
 enum { SF_EmissiveChannelShift = 19 };
 
@@ -560,6 +561,14 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 		AppendText(PixelText,"\nuniform highp vec3 FogCameraPosition;\n");
 	}
 	TArray<ANSICHAR> PixelBody = MobilePixelBody;
+	if( Features & SF_DirectionalLightMap )
+	{
+		AppendText(PixelText,"\nuniform sampler2D SimpleLightmap1;\nuniform sampler2D SimpleLightmap2;\nuniform mediump vec4 SimpleLightMapScales[2];\n");
+		ReplaceInText(PixelBody,"\t\t\t\tmediump vec3 LightmapColor = texture2D( TextureLightmap, UVLightmap ).rgb;\n\t\t\t\tLightmapColor = HANDLE_SRGB_READ( LightmapColor );\n\t\t\t\tmediump vec3 TempColor = PolyColor.rgb * LightMapScale[0].rgb;",
+			"\t\t\t\tmediump vec3 LightmapColor = (HANDLE_SRGB_READ( texture2D( TextureLightmap, UVLightmap ).rgb ) * LightMapScale[0].rgb"
+			" + HANDLE_SRGB_READ( texture2D( SimpleLightmap1, UVLightmap ).rgb ) * SimpleLightMapScales[0].rgb"
+			" + HANDLE_SRGB_READ( texture2D( SimpleLightmap2, UVLightmap ).rgb ) * SimpleLightMapScales[1].rgb) * 0.57735;\n\t\t\t\tmediump vec3 TempColor = PolyColor.rgb;");
+	}
 	if( Features & SF_EnvironmentCube )
 	{
 		ReplaceInText(PixelBody,"UNIFORM_SAMPLER2D(TextureEnvironment, TEXUNIT4);","uniform lowp samplerCube TextureEnvironment;");
@@ -637,6 +646,9 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 			Program->EnvironmentParameters = GL.GetUniformLocation(Object,"EnvironmentParameters");
 			Program->EnvironmentColorScale = GL.GetUniformLocation(Object,"EnvironmentColorScale");
 			Program->SimpleCubeAxes = GL.GetUniformLocation(Object,"SimpleCubeAxes");
+			Program->SimpleLightmap1 = GL.GetUniformLocation(Object,"SimpleLightmap1");
+			Program->SimpleLightmap2 = GL.GetUniformLocation(Object,"SimpleLightmap2");
+			Program->SimpleLightMapScales = GL.GetUniformLocation(Object,"SimpleLightMapScales");
 			NumSimplePrograms++;
 			debugf(NAME_Init,TEXT("Simple shader tier: the mobile program for features %02x (%i programs)"),Features,NumSimplePrograms);
 		}
@@ -1021,7 +1033,7 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 		Binding.Reason = SR_NotDrawn;
 		return;
 	}
-	if( ((bBlended || Material.bReadsScene) && !GOpenGLSimpleSession) || (SimplePassFlags & SPF_DirectionalLightMap) )
+	if( ((bBlended || Material.bReadsScene) && !GOpenGLSimpleSession) || ((SimplePassFlags & SPF_DirectionalLightMap) && (SimplePassFlags & SPF_VertexLightMap)) )
 	{
 		Binding.Reason = (Material.bReadsScene && !GOpenGLSimpleSession) ? SR_ReadsScene : (bBlended && !GOpenGLSimpleSession) ? SR_Blended : SR_DirectionalLightMap;
 		return;
@@ -1119,6 +1131,24 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	if( Material.bUnlit )
 	{
 		// (no light of any kind on an unlit material, whatever the pass)
+	}
+	else if( SimplePassFlags & SPF_DirectionalLightMap )
+	{
+		// (a light map kept directional because its simple part is dark: its three textures and scales, summed)
+		const FOpenGLNamedConstant* LightMapSamplers = PixelShader->FindConstant("LightMapTextures",TRUE);
+		const FOpenGLNamedConstant* LightMapScales = PixelShader->FindConstant("LightMapScale");
+		const FOpenGLNamedConstant* ScaleBias = VertexShader->FindConstant("LightMapCoordinateScaleBias");
+		if( !LightMapSamplers || LightMapSamplers->Count < 3 || !LightMapScales || LightMapScales->Count < 3 || LightMapScales->Index + 3 > MAX_PIXEL_CONSTANTS || !ScaleBias || !bLightMapCoordinate )
+		{
+			SIMPLE_MISSING(TEXT("the directional light map's samplers or scales; drawn unlit"));
+		}
+		else
+		{
+			Binding.LightMapUnit = LightMapSamplers->Index;
+			Binding.LightMapScale = LightMapScales->Index;
+			Binding.LightMapCoordinateScaleBias = ScaleBias->Index;
+			Features |= SF_LightMap | SF_DirectionalLightMap;
+		}
 	}
 	else if( SimplePassFlags & SPF_LightMapTexture )
 	{
@@ -1515,6 +1545,19 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 		if( Program->TextureLightmap >= 0 && bNewBinding )
 		{
 			GL.Uniform1i(Program->TextureLightmap,Binding->LightMapUnit);
+		}
+		if( Features & SF_DirectionalLightMap )
+		{
+			// (the second and third textures on the units after the first, their scales in the registers after its)
+			if( bNewBinding )
+			{
+				if( Program->SimpleLightmap1 >= 0 )	{ GL.Uniform1i(Program->SimpleLightmap1,Binding->LightMapUnit + 1); }
+				if( Program->SimpleLightmap2 >= 0 )	{ GL.Uniform1i(Program->SimpleLightmap2,Binding->LightMapUnit + 2); }
+			}
+			if( Program->SimpleLightMapScales >= 0 )
+			{
+				GL.Uniform4fv(Program->SimpleLightMapScales,2,PixelConstants[Binding->LightMapScale + 1]);
+			}
 		}
 	}
 	else if( (Features & SF_VertexLightMap) && Program->LightMapScale >= 0 )

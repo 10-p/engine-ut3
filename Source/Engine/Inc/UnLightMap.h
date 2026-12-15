@@ -74,8 +74,8 @@ protected:
 	/** Indicates whether the lightmap is being used for directional or simple lighting. */
 	UBOOL bAllowDirectionalLightMaps;
 
-	/** For the simple shader tier: a light map whose simple part is dark where its directional parts are lit keeps those (as it loads). */
-	void KeepDirectionalIfSimpleIsDark(const FVector4* ScaleVectors);
+	/** For the simple shader tier: whether the simple part is dark where the directional parts are lit (by the scale vectors). */
+	UBOOL SimpleIsDark(const FVector4* ScaleVectors) const;
 
 	/**
 	 * Called when the light-map is no longer referenced.  Should release the lightmap's resources.

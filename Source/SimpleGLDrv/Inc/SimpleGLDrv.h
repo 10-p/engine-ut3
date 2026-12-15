@@ -32,6 +32,8 @@ struct FOpenGLSimpleProgram
 	GLint	SimpleTextureEmissiveMask, SimpleEmissiveMaskSelect, SimpleEmissiveMaskBias, SimpleEmissiveMaskTiling;
 	/** A cube map in the reflection (SF_EnvironmentCube): Epic's environment map, sampled as a cube. */
 	GLint	TextureEnvironment, EnvironmentParameters, EnvironmentColorScale, SimpleCubeAxes;
+	/** A directional light map's second and third textures and their scales (SF_DirectionalLightMap). */
+	GLint	SimpleLightmap1, SimpleLightmap2, SimpleLightMapScales;
 	/** What the program's uniforms hold, so that a draw sets only what differs: the binding its per-binding ones are of, and the values of the others. */
 	DWORD	UniformsOfBinding;
 	FLOAT	HeldViewProjection[16], HeldPosFix[4], HeldLightMapScaleBias[4], HeldLightMapScale[4], HeldUpperSky[4], HeldLowerSky[4];

@@ -79,13 +79,13 @@ void FLightMap::Serialize(FArchive& Ar)
 	Ar << LightGuids;
 }
 
-void FLightMap::KeepDirectionalIfSimpleIsDark(const FVector4* ScaleVectors)
+UBOOL FLightMap::SimpleIsDark(const FVector4* ScaleVectors) const
 {
 	// (the simple part is the light at the flat normal; the directional parts there give their sum over the root of three.
 	// Under a quarter of that, the simple shader tier would draw dark what the game draws lit)
 	if( bAllowDirectionalLightMaps || !GRHISimpleMaterialHook || GIsEditor )
 	{
-		return;
+		return FALSE;
 	}
 	FLOAT Simple = 0.0f, Flat = 0.0f;
 	for( INT Channel=0; Channel<3; Channel++ )
@@ -98,10 +98,7 @@ void FLightMap::KeepDirectionalIfSimpleIsDark(const FVector4* ScaleVectors)
 		}
 		Flat = Max( Flat, Sum / appSqrt(3.0f) );
 	}
-	if( Flat > 1e-3f && Simple < 0.25f * Flat )
-	{
-		bAllowDirectionalLightMaps = TRUE;
-	}
+	return Flat > 1e-3f && Simple < 0.25f * Flat;
 }
 
 void FLightMap::FinishCleanup()
@@ -683,9 +680,10 @@ void FLightMap2D::Serialize(FArchive& Ar)
 
 	Ar << CoordinateScale << CoordinateBias;
 
-	if( Ar.IsLoading() && Textures[0] && Textures[1] && Textures[2] )
+	// (the simple tier draws such a light map from its three directional textures)
+	if( Ar.IsLoading() && Textures[0] && Textures[1] && Textures[2] && SimpleIsDark( ScaleVectors ) )
 	{
-		KeepDirectionalIfSimpleIsDark( ScaleVectors );
+		bAllowDirectionalLightMaps = TRUE;
 	}
 
 	//Release unneeded texture references on load so they will be garbage collected.  This will keep from cooking simple lightmaps.
@@ -842,9 +840,42 @@ void FLightMap1D::Serialize(FArchive& Ar)
 
 	SimpleSamples.Serialize( Ar, Owner );
 
-	if( Ar.IsLoading() && DirectionalSamples.GetElementCount() > 0 )
+	if( Ar.IsLoading() && DirectionalSamples.GetElementCount() > 0 && SimpleIsDark( ScaleVectors ) )
 	{
-		KeepDirectionalIfSimpleIsDark( ScaleVectors );
+		// (the simple samples made again from the directional ones: their sum at the flat normal, over the root of three)
+		const INT NumSamples = DirectionalSamples.GetElementCount();
+		const FQuantizedDirectionalLightSample* Directional = (const FQuantizedDirectionalLightSample*)DirectionalSamples.Lock( LOCK_READ_ONLY );
+		TArray<FLinearColor> Flat( NumSamples );
+		FLOAT Brightest[3] = { 0.0f, 0.0f, 0.0f };
+		for( INT SampleIndex=0; SampleIndex<NumSamples; SampleIndex++ )
+		{
+			FLOAT Sum[3] = { 0.0f, 0.0f, 0.0f };
+			for( INT CoefficientIndex=0; CoefficientIndex<NUM_DIRECTIONAL_LIGHTMAP_COEF; CoefficientIndex++ )
+			{
+				const FColor& C = Directional[SampleIndex].Coefficients[CoefficientIndex];
+				Sum[0] += appPow( C.R / 255.0f, 2.2f ) * ScaleVectors[CoefficientIndex].X;
+				Sum[1] += appPow( C.G / 255.0f, 2.2f ) * ScaleVectors[CoefficientIndex].Y;
+				Sum[2] += appPow( C.B / 255.0f, 2.2f ) * ScaleVectors[CoefficientIndex].Z;
+			}
+			Flat(SampleIndex) = FLinearColor( Sum[0] / appSqrt(3.0f), Sum[1] / appSqrt(3.0f), Sum[2] / appSqrt(3.0f) );
+			Brightest[0] = Max( Brightest[0], Flat(SampleIndex).R );
+			Brightest[1] = Max( Brightest[1], Flat(SampleIndex).G );
+			Brightest[2] = Max( Brightest[2], Flat(SampleIndex).B );
+		}
+		DirectionalSamples.Unlock();
+		SimpleSamples.Lock( LOCK_READ_WRITE );
+		FQuantizedSimpleLightSample* Simple = (FQuantizedSimpleLightSample*)SimpleSamples.Realloc( NumSamples );
+		for( INT SampleIndex=0; SampleIndex<NumSamples; SampleIndex++ )
+		{
+			const FLinearColor& F = Flat(SampleIndex);
+			Simple[SampleIndex].Coefficients[0] = FColor(
+				(BYTE)Clamp<INT>(appTrunc(appPow(F.R / Max(Brightest[0],1e-6f),1.0f / 2.2f) * 255.0f),0,255),
+				(BYTE)Clamp<INT>(appTrunc(appPow(F.G / Max(Brightest[1],1e-6f),1.0f / 2.2f) * 255.0f),0,255),
+				(BYTE)Clamp<INT>(appTrunc(appPow(F.B / Max(Brightest[2],1e-6f),1.0f / 2.2f) * 255.0f),0,255),
+				0 );
+		}
+		SimpleSamples.Unlock();
+		ScaleVectors[SIMPLE_LIGHTMAP_COEF_INDEX] = FVector4( Brightest[0], Brightest[1], Brightest[2], 0.0f );
 	}
 
 	//remove the simple lighting bulk data when cooking for consoles.
