@@ -29,7 +29,7 @@ GEOMETRY = {'TextureCoordinate', 'Panner', 'Rotator', 'PixelDepth', 'ScreenPosit
 # classes the material compiler folds into one uniform expression when every input is uniform (MaterialShared.cpp)
 FOLDS = {'Add', 'Subtract', 'Multiply', 'Divide', 'DotProduct', 'Clamp', 'ConstantClamp', 'Floor', 'Ceil', 'Frac', 'Abs',
          'Sine', 'Cosine', 'SquareRoot', 'AppendVector', 'OneMinus', 'StaticSwitchParameter'}
-UNIFORM_LEAVES = {'Constant', 'Constant2Vector', 'Constant3Vector', 'Constant4Vector', 'ScalarParameter', 'VectorParameter', 'Time'}
+UNIFORM_LEAVES = {'Constant', 'Constant2Vector', 'Constant3Vector', 'Constant4Vector', 'ScalarParameter', 'VectorParameter', 'Time', 'MeshEmitterVertexColor'}
 RGB, LUM, CH = 4, 5, 'RGBA?L'
 
 class Tex:
@@ -108,7 +108,7 @@ class Material:
         """Whether an expression compiles to a uniform expression by itself; 'live' when a parameter or time is in it."""
         if idx <= 0 or depth > 40: return None
         cls, p = self.expr(idx)
-        if cls in ('ScalarParameter', 'VectorParameter', 'Time'): return 'live'
+        if cls in ('ScalarParameter', 'VectorParameter', 'Time', 'MeshEmitterVertexColor'): return 'live'
         if cls.startswith('Constant') and cls != 'ConstantClamp': return 'const'
         if cls == 'StaticSwitchParameter':
             e, _ = self.follow(p.get('A') if self.switch_value(p) else p.get('B'))
@@ -139,6 +139,7 @@ class Material:
         if cls == 'Constant4Vector': return [p.get('R', 0.0), p.get('G', 0.0), p.get('B', 0.0), p.get('A', 0.0)]
         if cls == 'ScalarParameter': return [self.world.scalar_value(self, p)] * 4
         if cls == 'VectorParameter': return list(self.world.vector_value(self, p))
+        if cls == 'MeshEmitterVertexColor': return [1.0] * 4       # (a vector parameter the emitter sets, white by default)
         if cls == 'Time': return [0.0] * 4
         if cls == 'StaticSwitchParameter': return inp('A' if self.switch_value(p) else 'B')
         a = inp('A'); b = inp('B')
@@ -231,7 +232,7 @@ class Material:
         if cls == 'If':
             return dominant([r('AGreaterThanB'), r('AEqualsB'), r('ALessThanB')], role)
         if cls == 'Fresnel': t = Term(); t.fresnel = True; t.const = [0.5] * 4; return t
-        if cls in ('VertexColor', 'MeshEmitterVertexColor'): t = Term(); t.vcol = RGB; return t
+        if cls == 'VertexColor': t = Term(); t.vcol = RGB; return t
         if cls in SCENE: t = Term(); t.scene = True; return t
         if cls == 'DepthBiasedAlpha':
             t = r('Alpha') or Term(); t = t.copy(); t.depthfade = True; return t

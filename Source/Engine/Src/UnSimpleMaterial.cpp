@@ -307,7 +307,7 @@ public:
 		}
 		BYTE Kind = UK_None;
 		if( Expression->IsA(UMaterialExpressionScalarParameter::StaticClass()) || Expression->IsA(UMaterialExpressionVectorParameter::StaticClass())
-		||	Expression->IsA(UMaterialExpressionTime::StaticClass()) )
+		||	Expression->IsA(UMaterialExpressionTime::StaticClass()) || Expression->IsA(UMaterialExpressionMeshEmitterVertexColor::StaticClass()) )
 		{
 			Kind = UK_Live;
 		}
@@ -392,7 +392,7 @@ public:
 		if( !E || Depth > 40 )											{ return 1; }
 		if( E->IsA(UMaterialExpressionConstant2Vector::StaticClass()) )	{ return 2; }
 		if( E->IsA(UMaterialExpressionConstant3Vector::StaticClass()) )	{ return 3; }
-		if( E->IsA(UMaterialExpressionConstant4Vector::StaticClass()) || E->IsA(UMaterialExpressionVectorParameter::StaticClass() ) ) { return 4; }
+		if( E->IsA(UMaterialExpressionConstant4Vector::StaticClass()) || E->IsA(UMaterialExpressionVectorParameter::StaticClass() ) || E->IsA(UMaterialExpressionMeshEmitterVertexColor::StaticClass()) ) { return 4; }
 		if( E->IsA(UMaterialExpressionStaticSwitchParameter::StaticClass()) ) { return Width( SwitchInput((UMaterialExpressionStaticSwitchParameter*)E)->Expression, Depth + 1 ); }
 		if( E->IsA(UMaterialExpressionDotProduct::StaticClass()) || E->IsA(UMaterialExpressionSine::StaticClass())
 		||	E->IsA(UMaterialExpressionCosine::StaticClass()) || E->IsA(UMaterialExpressionSquareRoot::StaticClass()) ) { return 1; }
@@ -448,6 +448,12 @@ public:
 		{
 			UMaterialExpressionVectorParameter* P = (UMaterialExpressionVectorParameter*)E;
 			const FLinearColor V = bEngine ? Fingerprint(P->ParameterName) : P->DefaultValue;
+			Out[0] = V.R; Out[1] = V.G; Out[2] = V.B; Out[3] = V.A;
+		}
+		else if( E->IsA(UMaterialExpressionMeshEmitterVertexColor::StaticClass()) )
+		{
+			// (a vector parameter the mesh emitter sets per particle, white by default)
+			const FLinearColor V = bEngine ? Fingerprint(FName(TEXT("MeshEmitterVertexColor"))) : FLinearColor::White;
 			Out[0] = V.R; Out[1] = V.G; Out[2] = V.B; Out[3] = V.A;
 		}
 		else if( E->IsA(UMaterialExpressionTime::StaticClass()) )
@@ -791,7 +797,7 @@ public:
 			T.Const[0] = T.Const[1] = T.Const[2] = T.Const[3] = 0.5f;
 			return T;
 		}
-		if( IS(VertexColor) || IS(MeshEmitterVertexColor) )
+		if( IS(VertexColor) )
 		{
 			FTerm T;
 			T.VertexColor = SCH_Rgb;
