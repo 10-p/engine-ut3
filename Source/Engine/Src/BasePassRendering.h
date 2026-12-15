@@ -4,6 +4,7 @@
 =============================================================================*/
 
 #include "LightMapRendering.h"
+#include "SimpleMaterial.h"
 
 /**
  * The base shader type for vertex shaders that render the emissive color, and light-mapped/ambient lighting of a mesh.
@@ -540,7 +541,8 @@ void ProcessBasePassMesh(
 	const FLightMapInteraction LightMapInteraction = (Parameters.Mesh.LCI && bIsLitMaterial) ? Parameters.Mesh.LCI->GetLightMapInteraction() : FLightMapInteraction();
 
 	// force simple lightmaps based on system settings and for SM2 materials that require it (ie. terrain materials)
-	UBOOL bAllowDirectionalLightMaps = GSystemSettings.bAllowDirectionalLightMaps && LightMapInteraction.AllowsDirectionalLightmaps();
+	// (the simple shader tier takes a light map's own choice: one whose simple part is dark keeps its directional parts)
+	UBOOL bAllowDirectionalLightMaps = (GSystemSettings.bAllowDirectionalLightMaps || GRHISimpleMaterialHook) && LightMapInteraction.AllowsDirectionalLightmaps();
 
 	// Define a macro to handle a specific case of light-map type.
 	#define HANDLE_LIGHTMAP_TYPE(LightMapInteractionType,DirectionalLightMapPolicyType,SimpleLightMapPolicyType,LightMapPolicyParameters,LightMapElementData) \
