@@ -1253,7 +1253,8 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	{
 		Features |= SF_EmissiveConstant;
 	}
-	if( bHeightFogOn )
+	// (a draw multiplied into the scene is a post-process tile, which takes no fog)
+	if( bHeightFogOn && !Material.bModulate )
 	{
 		const FOpenGLNamedConstant* CameraPosition = VertexShader->FindConstant("CameraPosition");
 		if( CameraPosition && CameraPosition->Index < MAX_VERTEX_CONSTANTS )
