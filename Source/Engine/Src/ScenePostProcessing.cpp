@@ -7,6 +7,7 @@
 #include "ScenePrivate.h"
 #include "SceneFilterRendering.h"
 #include "UT3PostFX.h"
+#include "SimpleMaterial.h"
 
 /** Encapsulates the gamma correction pixel shader. */
 class FGammaCorrectionPixelShader : public FGlobalShader
@@ -108,6 +109,10 @@ void FSceneRenderer::FinishRenderViewTarget(const FViewInfo* View)
 		RenderShaderComplexity(View);
 		return;
 	}
+
+	// (a renderer that draws no post-process grades this copy with the view's own grade)
+	appMemcpy( GSimpleSceneGrade, View->SimpleSceneGrade, sizeof(GSimpleSceneGrade) );
+	GSimpleSceneGradeFrame = GFrameCounter;
 
 	// Set the view family's render target/viewport.
 	RHISetRenderTarget(ViewFamily.RenderTarget->GetRenderTargetSurface(),FSurfaceRHIRef());	

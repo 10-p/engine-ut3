@@ -331,6 +331,9 @@ public:
 	FLinearColor FogInScattering[4];
 	FLOAT FogStartDistance[4];
 
+	/** The view's scene colour grade (shadows, highlights, mid-tones, desaturation in [3].X), for a renderer that draws no post-process (SimpleMaterial.h). */
+	FVector SimpleSceneGrade[4];
+
 	/** Whether FSceneRenderer needs to output velocities during pre-pass. */
 	UBOOL					bRequiresVelocities;
 
