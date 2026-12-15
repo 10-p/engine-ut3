@@ -2265,7 +2265,14 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 			Info.EmissiveRead = R.ToRead( M.Emissive.Tex, Lost );
 			Info.EmissiveTint = R.ToTint( M.Emissive, Lost );
 			Info.EmissiveTint.ViewFade = ViewFadeOf( M.Emissive, TRUE );
-			if( M.Emissive.Mask.Sample )
+			FLOAT MaskMean = 0.0f;
+			if( M.Emissive.Mask.Sample && M.Emissive.Mask.bMoving && M.Emissive.Mask.Parameter == NAME_None && ReadMean(M.Emissive.Mask,MaskMean) )
+			{
+				// (a moving mask of the material's own gates the glow in time: the glow at its mean, steady; a parameter's
+				// texture is the instance's, drawn as it is)
+				for( INT Channel=0; Channel<3; Channel++ ) { Info.EmissiveTint.Constant[Channel] *= MaskMean; }
+			}
+			else if( M.Emissive.Mask.Sample )
 			{
 				Info.EmissiveMask = R.ToRead( M.Emissive.Mask, Lost );
 			}
