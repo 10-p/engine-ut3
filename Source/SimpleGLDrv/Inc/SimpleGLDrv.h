@@ -25,6 +25,9 @@ struct FOpenGLSimpleProgram
 	GLint	BoneMatrices, UniformMultiplyColor;
 	GLint	FogDistanceScale, FogExtinctionDistance, FogStartDistance, FogMinHeight, FogMaxHeight, FogInScattering, FogCameraPosition;
 	GLint	DecalMatrix, DecalLocation, DecalOffset;
+	/** The view's scene colour grade (SF_ColorGrade), and what was last set: (the grade's serial << 2) | its kind. */
+	GLint	GradeBlend, GradeDesaturation, GradeScale, GradeMidTones, GradeShadows;
+	DWORD	GradeSet;
 	/** The material's colour and alpha beyond one texture (FSimpleMaterialReads), where the program's features have them. */
 	GLint	SimpleTextureSecond, SimpleTextureFactor, SimpleTextureAlpha;
 	GLint	SimpleBaseSelect, SimpleBaseMode, SimpleSecondSelect, SimpleSecondMode, SimpleSecondTiling, SimpleFactorTiling, SimpleAlphaTiling;
@@ -116,6 +119,9 @@ struct FSimpleNamedProgram
 	GLint	AlphaSelect, AlphaBias, AlphaTiling;
 	/** A material's program: whether a light map lights it, and a terrain's layers. */
 	GLint	Lit, WeightMask, LayerMap, LayerPan;
+	/** The view's scene colour grade (SNV_ColorGrade), and what was last set: (the grade's serial << 2) | its kind. */
+	GLint	GradeDesaturation, GradeScale, GradeMidTones, GradeShadows;
+	DWORD	GradeSet;
 	/** A light pass's: the transform the mobile programs draw the base pass with, so that its depth is theirs. */
 	GLint	LocalToProjection;
 	TArray<FSimpleNamedUniform> Uniforms;
@@ -190,6 +196,14 @@ public:
 	FLOAT HeightFog[9][4];
 	DWORD HeightFogFrame;
 	UBOOL bHeightFogOn;
+	/** The view's scene colour grade (GSimpleSceneGrade) while it is not the neutral one: per kind of draw (ESimpleGradeKind)
+	    the mobile programs' shadows, scale and mid-tones, and the desaturation in [3][0]; changed with GradeSerial. */
+	FLOAT Grade[3][4][4];
+	FVector GradeNoted[4];
+	DWORD GradeSerial;
+	UBOOL bGradeOn;
+	void NoteGrade();
+	void SetGrade(GLint Desaturation,GLint Scale,GLint MidTones,GLint Shadows,DWORD& Set,INT Kind);
 	/** Bumped when the bindings are all found again. */
 	DWORD BindingsGeneration;
 	/** The simple program for the bound shaders and the current material, made current and fed; NULL: draw as usual. */

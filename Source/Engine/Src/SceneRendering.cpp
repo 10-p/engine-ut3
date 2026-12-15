@@ -5,6 +5,7 @@
 
 #include "EnginePrivate.h"
 #include "ScenePrivate.h"
+#include "SimpleMaterial.h"
 
 /*-----------------------------------------------------------------------------
 	Globals
@@ -131,6 +132,17 @@ FViewInfo::FViewInfo(const FSceneView* InView)
 		FogStartDistance[LayerIndex] = 0.f;
 		FogInScattering[LayerIndex] = FLinearColor::Black;
 		FogExtinctionDistance[LayerIndex] = FLT_MAX;
+	}
+
+	// The scene colour grade of a view with post-process settings, for a renderer that draws no post-process (SimpleMaterial.h).
+	if( PostProcessSettings )
+	{
+		const UBOOL bGrade = PostProcessSettings->bEnableSceneEffect;
+		GSimpleSceneGrade[0] = bGrade ? PostProcessSettings->Scene_Shadows : FVector(0.f,0.f,0.f);
+		GSimpleSceneGrade[1] = bGrade ? PostProcessSettings->Scene_HighLights : FVector(1.f,1.f,1.f);
+		GSimpleSceneGrade[2] = bGrade ? PostProcessSettings->Scene_MidTones : FVector(1.f,1.f,1.f);
+		GSimpleSceneGrade[3] = FVector(bGrade ? PostProcessSettings->Scene_Desaturation : 0.f, 0.f, 0.f);
+		GSimpleSceneGradeFrame = GFrameCounter;
 	}
 
 	if( PostProcessChain )

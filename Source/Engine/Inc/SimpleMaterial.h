@@ -192,6 +192,11 @@ void GetSimpleTintValue( const FSimpleTint& Tint, const FLOAT (*PixelConstants)[
 /** -simplecensus: the counts over the materials described so far (ESimpleMaterialCounter). */
 extern INT GSimpleMaterialCounters[SMC_Count];
 
+/** The scene colour grade of the view's post-process settings, for a renderer that draws no post-process: shadows,
+    highlights and mid-tones, then the desaturation in [3].X; GSimpleSceneGradeFrame is the frame it was noted in. */
+extern FVector GSimpleSceneGrade[4];
+extern QWORD GSimpleSceneGradeFrame;
+
 /** The texture's content seen in one of its smallest levels as it is made (rendering thread), while a renderer substitutes shaders. */
 void NoteSimpleTextureContent( const class UTexture2D* Texture, INT MipIndex, const void* Data );
 
