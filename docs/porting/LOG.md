@@ -8058,3 +8058,67 @@ opacity is depth-faded and follows the view (186 retail materials, the rivers am
 where they meet the ground; left out or at a quarter of their opacity the screen comes close to UT3GL's: for the
 owner. The jump boots on Arsenal's powerup base stay pale: their reflection is a cube map the programs leave out of
 a product whose texture they keep, with the constants (408, 265, 61) that made up for it.
+
+**Four more views, the boots, the menu, the water and the soft sheets.** Each view was shot on the tip before any
+change, lit, unlit and lighting only (`viewmode`), in both renderers, `-FIXEDSEED`, streaming settled.
+
+- dm-TokyoTrainwreck_RC1, V5 (`379.0 2052.0 1525.0 29117 15073`): the chain-link fence (`M_HU_Deco_SM_Chainlink02`,
+  rules as-is texture, opacity-channel) was black where UT3GL draws it silver. Its colour was right (unlit); its
+  light was not: UT3GL with `DirectionalLightmaps=False` draws the same black fence, so the cause is the light maps'
+  simple part, which the simple tier reads. The fence is lit from behind or at a graze: the simple part is the light
+  at the flat normal, the directional parts catch what comes from the side (`LightMapBasis`), and at the flat normal
+  they give their sum over the root of three. Decoded per texel, five of the map's fence light maps have a simple
+  part at 0 to 1% of that, more under a third. A light map whose simple part's brightest channel (its scale vector)
+  is under a quarter of the directional parts' is now drawn from those, weighed as the game's base pass weighs them
+  at the flat normal (a third each): a vertex light map's simple samples are made again from its directional ones
+  as it loads, a texture light map keeps its three directional textures (the base pass then takes the directional
+  policy, which it chose by the system setting alone before) and the mobile program reads all three
+  (`SF_DirectionalLightMap`). That is 107 of Tokyo's 4,534 light maps and 488 of retail's
+  188,690 over 65 maps (117 at a tenth). One of V5's panels stays black: its light map's scale ratio is 0.31 while
+  its texels' is 0.11 (a few bright texels), which the scale vectors, all there is when a light map loads, cannot
+  tell. The first-person Enforcer is no material matter: a
+  skinned mesh, drawn with its light environment's sky light and without its directional light, olive where UT3GL
+  draws it backlit and nearly black.
+- CTF-Coret, V3 (`2751.5 -2559.8 236.0 16345 4228`): the LED strip (`M_UN_Team_SM_LED_Base`) lies on its textures'
+  bottom row: its colour is the diffuse texture's bars, white and black, its emissive the mask texture's few dots
+  times a panning texture of bright bars, times 20 and the team colour. The panning texture was read at rest. A
+  glow times a moving texture of the material's own now glows at that texture's mean as the shader reads it (an
+  sRGB texture's in linear terms, 0.128 here), steady: 188 retail emissives; a mask that is a parameter's texture
+  is the instance's, which the tier does not see, and is drawn as it is. The strip itself hardly changes (its band
+  from (61, 74, 106) to (63, 77, 110), UT3GL's (86, 116, 152)): its dashes are the diffuse texture's bars, which
+  UT3GL's frame shows as one bright band; why is open. Picking a blend's branch by its factor texture's mean was
+  tried and taken out: a mean is the whole texture's, and the strip lies on the 2% of its mask that is lit.
+- WAR-Dusk, V3 (`-866.0 13600.0 807.1 33461 7617`): the dark panel near the top is the wall behind a louvred
+  structure the simple tier left out, as it took the lowest bucket's detail mode; UT3GL with `DetailMode=0` shows
+  the same wall. The lighting branch keeps the detail mode as asked (`a94dee7f` there).
+- WAR-OnyxCoast, O3: the ocean (`M_LT_Onyx_WaterPlane_DCR_Normal_01b`) is a cube map read by the reflection vector
+  times (1, -1, 1). An opaque or masked colour that is a cube map read by the reflection vector is now drawn with the
+  mobile pair's environment mapping (`USE_ENVIRONMENT_MAPPING`, lerp mode, amount one), its sphere map read made a
+  cube read of the view reflected about the vertex normal, turned into the tangent basis and scaled as the material
+  scales it: 32 retail materials. The ocean goes from (28, 27, 58) to (44, 38, 62) in a patch where UT3GL has
+  (69, 55, 67); the rest is the evening sun's light pass and the water's normal map, which the programs have not.
+- DM-Arsenal, A7: the jump boots (`EM.R x T_UN_CubeMaps_City01_Envmap x (408, 265, 61)`) kept their texture and
+  lost the cube without a trace, with the constants that scale the reflection: pale white where UT3GL's are dark
+  gold. A term times a cube it does not draw now takes the cube's mean colour (as a cube's colour without its
+  reflection does); the boots draw gold. Shot beside it: capping the term's brightest channel at one, as for a
+  dropped texture, drew them nearly black, and the mean then capped too. A cube not seen yet stands for a half (it
+  stood for black).
+- The main menu (G8): the three folds of its post-process material (scene^0.6 * 0.24: as now, the power alone,
+  none) drew the same frame. The grade was noted whenever a view was made, the last one winning, and the final copy
+  of the menu was graded on its first frame only. Each view now keeps its grade and notes it just before its own
+  final copy; in game that changes nothing (a graded copy each frame), and in the menus the copy that reaches the
+  screen is a view's without a grade, so the folds still draw the same frame: none can be judged there, and the
+  menu's darkness is not the fold's.
+- Water (A4, A5, S5), the owner's choice: a translucent material whose colour is a cube map's reflection (70 retail
+  materials, the scene readers among them) is a sheet of the cube's mean colour times its tint at an opacity of
+  0.75 (`opacity-water-sheet`), no reflection on it; shot at 0.5 beside it. The soft sheets (186 retail materials,
+  translucent, faded by depth and by the view: the Krall screen's mist, fog sheets) are drawn at a quarter of their
+  opacity.
+
+The cost (`fixed-view-bench.spec.js`, `-TIMERFRAMES`, `-FIXEDSEED`, alternated rounds after a warm-up, medians;
+against the tip before these rules): with the environment map, the moving masks' means and the cube means, DM-Deck's
+V1 GPU 4.44 / 4.41 ms, page CPU 23.5 / 22.6 ms, WAR-OnyxCoast's O3 GPU 3.91 / 3.88 ms (fastest rounds 3.45 both);
+with the water and soft sheets and the dark light maps too (three rounds), V1 4.43 / 4.41 ms, O3 fastest rounds
+3.48 / 3.44 ms: no change past the noise. Programs and load (a Chrome trace over the map's load, two boots each,
+medians, main against this tip): VCTF-Suspense 51 / 105 programs (107 before), 274 / 438 ms compiling and linking (459), load
+18.3 / 17.2 s; DM-Arsenal 46 / 93 programs (99), 232 / 397 ms (420), load 16.3 / 17.1 s.

@@ -107,11 +107,9 @@ the mobile samplers at the texture units the engine bound.
     texture's term a colour clamps above zero is a modulation the programs cannot bound, drawn as one. Of a sum,
     a term a parameter scales by zero by default is left out (a colour the material adds only when it is set),
     and a term that follows the view gives way to one that does not (a character's team glow before its side light).
-    A blend by a texture's channel times constants that never reach a half draws its first term. A material's
-    emissive, which the programs draw as one term, takes of a blend by a texture the branch that texture's mean
-    picks (a parameter's default texture; unseen, the branch the score likes); a glow times a moving texture of the
-    material's own (a panner's mask) glows at that texture's mean. A mesh emitter's colour is a parameter the
-    emitter sets per draw, not the vertex colour;
+    A blend by a texture's channel times constants that never reach a half draws its first term. A glow times a
+    moving texture of the material's own (a panner's mask) glows at that texture's mean. A mesh emitter's colour
+    is a parameter the emitter sets per draw, not the vertex colour;
   - classifiers veto what a texture may be shown as: a normal map (by its settings, by being read into Normal,
     by its content) is never colour, nor is a texture the material reads only through single channels. The
     content is one small level looked at when the texture is made (`NoteSimpleTextureContent`): its mean colour
@@ -147,11 +145,12 @@ the mobile samplers at the texture units the engine bound.
   which UT3GL applies in its post-process, is applied once a pixel in the copy of the scene to the viewport while it
   is not the neutral one; a post-process material that raises the scene to a power and scales it folds into it.
 
-  A colour that is a cube map read by the reflection vector is drawn with the mobile pair's environment mapping
-  (`USE_ENVIRONMENT_MAPPING`, lerp mode at amount one), its sphere map read made a cube read: the view reflected about
-  the vertex normal, turned into the tangent basis (the material's reflection vector is in tangent space) and scaled
-  as the material scales it, the tint after the light. A material that reads the scene behind it (water) keeps the
-  cube's mean colour.
+  An opaque or masked colour that is a cube map read by the reflection vector is drawn with the mobile pair's
+  environment mapping (`USE_ENVIRONMENT_MAPPING`, lerp mode at amount one), its sphere map read made a cube read: the
+  view reflected about the vertex normal, turned into the tangent basis (the material's reflection vector is in
+  tangent space) and scaled as the material scales it, the tint after the light. A translucent one (water, often
+  the scene behind it too) is a sheet of the cube's mean colour times its tint at an opacity of three-quarters,
+  whatever its own (`opacity-water-sheet`). A term times a cube it does not draw takes the cube's mean colour.
 
 What it covers now: opaque and masked materials on the local vertex factory (static meshes, BSP), with a
 light-map texture or a vertex light map of the simple policies, with the base pass's sky light, or unlit; a colour
@@ -161,9 +160,10 @@ channel or colour; alpha from a channel of any texture or a constant; tiled coor
 with the tier has directional light maps off whatever its quality bucket (the lowest two buckets have them off
 anyway; the setting is the run's and is not saved), so the tier draws the same share of the frame at every
 bucket. A light map whose simple part is dark where its directional parts are lit (its brightest channel under a
-tenth of their sum over the root of three, by the scale vectors: a fence lit from behind) keeps the directional
-parts as it loads, and its draws go to the translated shaders. Everything else is drawn by the translated shaders
-as before: skinned meshes, terrain, particles,
+quarter of their sum over the root of three, by the scale vectors: a fence lit from behind) is drawn from its
+directional parts at the flat normal: a vertex light map's simple samples are made again from its directional ones
+as it loads, a texture light map keeps its three directional textures, which the mobile program reads and sums
+(`SF_DirectionalLightMap`). Everything else is drawn by the translated shaders as before: skinned meshes, terrain, particles,
 decals, SpeedTree, translucent and distorting materials, materials without a base texture, depth, shadow, light,
 fog and post-process passes.
 
@@ -298,7 +298,8 @@ two feature levels".
 - an opacity that changes with the view's direction (a rim, a camera angle) draws at a quarter of what it reads
   (a rim's at half), one that changes with distance draws without that, and a translucent material whose opacity
   fades with depth draws without the fade: the programs have neither the pixel's depth nor the scene's
-  (`DepthBiasedAlpha`). A colour or an emissive times the view's direction draws its hue at most at full
+  (`DepthBiasedAlpha`); one faded both by depth and by the view (a soft sheet: mist, fog sheets) is drawn at a quarter
+  of the opacity it would otherwise get. A colour or an emissive times the view's direction draws its hue at most at full
   brightness (its constants, up to tens of thousands, make up for a rim's smallness), and as light it adds at a
   quarter (a rim's at half).
 
