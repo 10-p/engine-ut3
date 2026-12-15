@@ -2716,10 +2716,10 @@ UBOOL FSimpleGLDynamicRHI::PrepareSubstituteProgram()
 	{
 		if( SimpleMaterial->bModulate && !bBlendEnabled )
 		{
-			// (its colour times what is behind it, as UT3GL's scene read does)
+			// (its colour times what is behind it, as UT3GL's scene read does; plus what is behind it when the material adds the scene)
 			GL.Enable(GL_BLEND);
 			GL.BlendEquationSeparate(GL_FUNC_ADD,GL_FUNC_ADD);
-			GL.BlendFuncSeparate(GL_DST_COLOR,GL_ZERO,GL_ZERO,GL_ONE);
+			GL.BlendFuncSeparate(GL_DST_COLOR,SimpleMaterial->bModulatePlusScene ? GL_ONE : GL_ZERO,GL_ZERO,GL_ONE);
 			bModulating = TRUE;
 		}
 		return TRUE;

@@ -54,6 +54,7 @@ class Term:
         self.viewdep = False   # times something that changes with the view's direction: fainter than it reads
         self.timesdropped = False   # times a texture it does not draw: its brightest channel capped at 1
         self.scenepow = False   # the scene raised to a power: a factor read from the scene itself
+        self.plusscene = False   # plus the scene itself: the scene times one more than its factor
     def copy(self):
         t = Term(); t.__dict__.update({k: (list(v) if isinstance(v, list) else v) for k, v in self.__dict__.items()}); return t
     @property
@@ -75,7 +76,7 @@ class Term:
         if self.viewdep: parts.append('view-dependent')
         if self.timesdropped: parts.append('capped')
         if self.unknown: parts.append('unknown')
-        return ' x '.join(parts) or '1'
+        return (' x '.join(parts) or '1') + (' + SCENE' if self.plusscene else '')
 
 def zero_term(): t = Term(); t.zero = True; t.const = [0.0] * 4; return t
 
@@ -462,6 +463,8 @@ def multiply(a, b, role='diffuse'):
     """a x b: the texture that is more the input's colour stays, the other term tints or masks it."""
     if a is None: return b
     if b is None: return a
+    # (a product of the scene plus a term is no longer the scene times one more than a factor)
+    if a.plusscene or b.plusscene: a = a.copy(); a.plusscene = False; b = b.copy(); b.plusscene = False
     if a.zero or b.zero: return zero_term()
     if a.blend and not b.blend: return blend_map(a, lambda x: multiply(x, b, role))
     if b.blend and not a.blend: return blend_map(b, lambda x: multiply(x, a, role))
@@ -480,8 +483,14 @@ def stays(b, a, role):
 def blend_map(t, f):
     t = t.copy(); a, b, factor = t.blend; t.blend = (f(a), f(b), factor); return t
 
+def plain_scene(t):
+    """The scene alone: no texture, tint, live value, vertex colour or power."""
+    return t.scene and t.tex is None and t.mask is None and t.cube is None and not t.blend and not t.live and t.vcol is None \
+        and not t.scenepow and not t.plusscene and not (t.depthfade or t.fresnel or t.geometry) and all(abs(c - 1.0) < 1e-4 for c in t.const[:3])
+
 def add(a, b, prefer_first=False, off=lambda t: False):
-    """a + b: a term zero by default adds nothing; the scene added to a colour leaves the colour (flagged); a flat term
+    """a + b: a term zero by default adds nothing; the scene added to a term that reads it is that term plus the scene;
+    the scene added to a colour leaves the colour (flagged); a flat term
     plus a direction follows the view; a term that follows the view gives way to one that does not; a blend takes it
     in each branch; else the dominant one."""
     if a is None or a.zero: return b
@@ -489,6 +498,9 @@ def add(a, b, prefer_first=False, off=lambda t: False):
     a_off, b_off = not prefer_first and off(a), off(b)
     if a_off != b_off:
         d = (b if a_off else a).copy(); d.dropped.append(repr(a if a_off else b)); return d
+    # (the scene plus a term that reads it: the scene times one more than that term's factor)
+    if plain_scene(a) and b.scene and not b.blend and not b.plusscene: o = b.copy(); o.plusscene = True; return o
+    if plain_scene(b) and a.scene and not a.blend and not a.plusscene: o = a.copy(); o.plusscene = True; return o
     if a.scene and a.tex is None and a.blend is None: o = b.copy(); o.scene = True; o.scenepow = o.scenepow or a.scenepow; return o
     if b.scene and b.tex is None and b.blend is None: o = a.copy(); o.scene = True; o.scenepow = o.scenepow or b.scenepow; return o
     # (a flat term plus a direction's: the flat one, following the view as the direction does)
@@ -741,7 +753,7 @@ def same_look(a, b):
     """Two plain terms that draw alike: the same reads, tints and flags (a blend of them is either)."""
     def read(x): return None if x is None else (x.key, x.channel, x.uv, x.oneminus)
     def look(t): return (read(t.tex), read(t.mask), read(t.cube), t.const, t.live, t.vcol, t.scene, t.depthfade, t.fresnel,
-                         t.geometry, t.viewdep, t.unknown, t.zero, t.scenepow)
+                         t.geometry, t.viewdep, t.unknown, t.zero, t.scenepow, t.plusscene)
     return not a.blend and not b.blend and look(a) == look(b)
 
 # ---------------------------------------------------------------------------------------------------------------

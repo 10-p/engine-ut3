@@ -115,6 +115,8 @@ struct FSimpleMaterialInfo
 	BITFIELD bNotDrawn:1;
 	/** The rules say: drawn multiplied into what is behind it (a colour of its own times the scene, on an opaque mesh). */
 	BITFIELD bModulate:1;
+	/** With bModulate: the colour times the scene, plus the scene (drawn as the scene times one more than the colour). */
+	BITFIELD bModulatePlusScene:1;
 	/** The material reads the scene behind it (distortion, scene colour or depth); what is drawn is without it. */
 	BITFIELD bReadsScene:1;
 	/** The colour is the material's emissive (it has no diffuse colour): its own light, never lit. */

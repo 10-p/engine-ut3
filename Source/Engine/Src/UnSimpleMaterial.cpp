@@ -189,6 +189,8 @@ struct FTerm
 	UBOOL		bTimesDropped;
 	/** The scene raised to a power: a factor read from the scene itself. */
 	UBOOL		bScenePowered;
+	/** Plus the scene itself: a term that reads the scene, plus the scene (the scene times one more than its factor). */
+	UBOOL		bPlusScene;
 	INT			BlendA, BlendB, BlendFactor;	// INDEX_NONE: not a blend
 	BYTE		FactorKind;
 	FString		Dropped;
@@ -200,7 +202,7 @@ struct FTerm
 		Const[0] = Const[1] = Const[2] = Const[3] = 1.0f;
 		NumLive = 0;
 		VertexColor = -1;
-		bZero = bScene = bDepthFade = bFresnel = bGeometry = bUnknown = bViewDependent = bTimesDropped = bScenePowered = FALSE;
+		bZero = bScene = bDepthFade = bFresnel = bGeometry = bUnknown = bViewDependent = bTimesDropped = bScenePowered = bPlusScene = FALSE;
 		BlendA = BlendB = BlendFactor = INDEX_NONE;
 		FactorKind = SFK_Computed;
 	}
@@ -1348,6 +1350,8 @@ public:
 	{
 		if( A.bNone ) { return B; }
 		if( B.bNone ) { return A; }
+		// (a product of the scene plus a term is no longer the scene times one more than a factor)
+		A.bPlusScene = B.bPlusScene = FALSE;
 		if( A.bZero || B.bZero ) { return ZeroTerm(); }
 		if( A.IsBlend() && !B.IsBlend() ) { return BlendMap( A, B, Role ); }
 		if( B.IsBlend() && !A.IsBlend() ) { return BlendMap( B, A, Role ); }
@@ -1388,7 +1392,14 @@ public:
 		return T;
 	}
 
-	/** A + B: a term zero by default adds nothing; the scene added to a colour leaves the colour (flagged as reading it); a flat term plus a direction follows the view; a term that follows the view gives way to one that does not; a blend takes it in each branch; else the dominant one. */
+	/** The scene alone: no texture, tint, live value, vertex colour or power. */
+	static UBOOL IsPlainScene( const FTerm& T )
+	{
+		return T.bScene && !T.Tex.Sample && !T.Mask.Sample && !T.Cube.Sample && !T.IsBlend() && !T.NumLive && T.VertexColor < 0 && !T.bScenePowered && !T.bPlusScene
+			&& !T.bDepthFade && !T.bFresnel && !T.bGeometry && Abs(T.Const[0] - 1.0f) < 1e-4f && Abs(T.Const[1] - 1.0f) < 1e-4f && Abs(T.Const[2] - 1.0f) < 1e-4f;
+	}
+
+	/** A + B: a term zero by default adds nothing; the scene added to a term that reads it is that term plus the scene; the scene added to a colour leaves the colour (flagged as reading it); a flat term plus a direction follows the view; a term that follows the view gives way to one that does not; a blend takes it in each branch; else the dominant one. */
 	FTerm Add( FTerm A, FTerm B, UBOOL bPreferFirst )
 	{
 		if( A.bNone || A.bZero ) { return B; }
@@ -1400,6 +1411,9 @@ public:
 			T.Drop( Describe(bAOff ? A : B) );
 			return T;
 		}
+		// (the scene plus a term that reads it: the scene times one more than that term's factor)
+		if( IsPlainScene(A) && B.bScene && !B.IsBlend() && !B.bPlusScene ) { FTerm T = B; T.bPlusScene = TRUE; return T; }
+		if( IsPlainScene(B) && A.bScene && !A.IsBlend() && !A.bPlusScene ) { FTerm T = A; T.bPlusScene = TRUE; return T; }
 		if( A.bScene && !A.Tex.Sample && !A.IsBlend() ) { FTerm T = B; T.bScene = TRUE; T.bScenePowered = T.bScenePowered || A.bScenePowered; return T; }
 		if( B.bScene && !B.Tex.Sample && !B.IsBlend() ) { FTerm T = A; T.bScene = TRUE; T.bScenePowered = T.bScenePowered || B.bScenePowered; return T; }
 		if( !A.bGeometry != !B.bGeometry && (A.bGeometry ? B : A).IsFlat() )
@@ -1650,7 +1664,7 @@ public:
 		if( A.IsBlend() || B.IsBlend() || !A.bNone != !B.bNone || !A.bZero != !B.bZero || A.NumLive != B.NumLive || A.VertexColor != B.VertexColor
 		||	!SameRead(A.Tex,B.Tex) || !SameRead(A.Mask,B.Mask) || !SameRead(A.Cube,B.Cube)
 		||	!A.bScene != !B.bScene || !A.bDepthFade != !B.bDepthFade || !A.bFresnel != !B.bFresnel || !A.bGeometry != !B.bGeometry
-		||	!A.bViewDependent != !B.bViewDependent || !A.bUnknown != !B.bUnknown || !A.bScenePowered != !B.bScenePowered )
+		||	!A.bViewDependent != !B.bViewDependent || !A.bUnknown != !B.bUnknown || !A.bScenePowered != !B.bScenePowered || !A.bPlusScene != !B.bPlusScene )
 		{
 			return FALSE;
 		}
@@ -1712,6 +1726,7 @@ public:
 		if( T.bTimesDropped ) { PART( TEXT("capped") ); }
 		if( T.bUnknown ) { PART( TEXT("unknown") ); }
 		#undef PART
+		if( T.bPlusScene ) { Result += TEXT(" + SCENE"); }
 		return Result.Len() ? Result : FString(TEXT("1"));
 	}
 
@@ -2118,6 +2133,7 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 	// (the rules that leave it out: not drawn)
 	Info.bNotDrawn = NotDrawn(Fired[SRS_Material]);
 	Info.bModulate = Fired[SRS_Material] != INDEX_NONE && GSimpleRules[Fired[SRS_Material]].Applies == RuleSceneModulate;
+	Info.bModulatePlusScene = Info.bModulate && M.Colour.bPlusScene;
 	Info.bReadsScene = M.bScene;
 	const UBOOL bColourIsEmissive = M.ColourRole == SRO_Emissive;
 	Info.bColourIsEmissive = bColourIsEmissive;
