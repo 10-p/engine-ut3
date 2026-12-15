@@ -2268,8 +2268,11 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 				Info.CubeAxes[0] = C.Cube.TilingU;
 				Info.CubeAxes[1] = C.Cube.TilingV;
 				Info.CubeAxes[2] = 1.0f;
-				FLOAT Mean[3] = { 0.5f, 0.5f, 0.5f };
-				TextureMean( C.Cube.Texture, Mean );
+				FLOAT Mean[3];
+				if( !TextureMean( C.Cube.Texture, Mean ) )
+				{
+					Mean[0] = Mean[1] = Mean[2] = 0.5f;
+				}
 				for( INT Channel=0; Channel<3; Channel++ ) { Info.BaseTint.Constant[Channel] *= Mean[Channel]; }
 			}
 		}
