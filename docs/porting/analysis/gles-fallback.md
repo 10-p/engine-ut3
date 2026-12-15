@@ -106,7 +106,9 @@ the mobile samplers at the texture units the engine bound.
     view-space normal, a falloff by the camera angle). A constant between constant bounds is clamped; a
     texture's term a colour clamps above zero is a modulation the programs cannot bound, drawn as one. Of a sum,
     a term a parameter scales by zero by default is left out (a colour the material adds only when it is set),
-    and a term that follows the view gives way to one that does not (a character's team glow before its side light);
+    and a term that follows the view gives way to one that does not (a character's team glow before its side light).
+    A blend by a texture's channel times constants that never reach a half draws its first term. A mesh emitter's
+    colour is a parameter the emitter sets per draw, not the vertex colour;
   - classifiers veto what a texture may be shown as: a normal map (by its settings, by being read into Normal,
     by its content) is never colour, nor is a texture the material reads only through single channels. The
     content is one small level looked at when the texture is made (`NoteSimpleTextureContent`): its mean colour
@@ -135,6 +137,13 @@ the mobile samplers at the texture units the engine bound.
   draws the blend's first term. A term times a texture the programs do not draw keeps its hue at most at full
   brightness (its constants made up for that texture), as a term times a direction does. The white texture a flat
   colour reads goes on a unit the pixel shader does not sample, up to the sixteen Direct3D's shaders have.
+
+  An opaque or masked material whose colour is its own times the scene (UT3GL's damage and death views, the main
+  menu's tint) is drawn in that colour, multiplied into what is behind it: the driver sets the blend for that draw
+  alone. The view's scene colour grade (its post-process settings' shadows, highlights, mid-tones and desaturation),
+  which UT3GL applies in its post-process, is applied by every simple program while it is not the neutral one: the
+  mobile programs by `USE_MOBILE_COLOR_GRADING`, the hand-written ones by the same lines after their own; additive
+  draws and light passes take its scale alone, modulations none.
 
 What it covers now: opaque and masked materials on the local vertex factory (static meshes, BSP), with a
 light-map texture or a vertex light map of the simple policies, with the base pass's sky light, or unlit; a colour

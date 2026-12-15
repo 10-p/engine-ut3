@@ -7863,26 +7863,27 @@ instances with permutations of their own, in 1,212 packages; the rule that fired
 
 | Slot | Rule (the first that holds) | Retail |
 |---|---|---|
-| material | scene-opaque: an opaque or masked material that reads the scene (a post-process on a mesh), not drawn | 12 |
+| material | scene-opaque: an opaque or masked material that reads the scene (a post-process on a mesh), not drawn | 6 |
+| | scene-modulate: its own colour times the scene, drawn multiplied into what is behind it | 6 |
 | | scene-only: reads the scene and has nothing of its own (distortion, a heat haze, a fog volume), not drawn | 54 |
 | | scene+colour: its own colour in its blend mode, without the scene | 309 |
 | | as-is | 5,237 |
-| colour | blend: two terms mixed by a uniform, a texture's channel or the vertex colour | 952 |
+| colour | blend: two terms mixed by a uniform, a texture's channel or the vertex colour | 905 |
 | | cube-reflect: a cube map's mean colour | 109 |
-| | texture: a texture's colour times a tint | 3,780 |
-| | channel: a channel or the luminance as grey, times a tint | 291 |
-| | tint-only: constants, parameters, the vertex colour | 379 |
+| | texture: a texture's colour times a tint | 3,827 |
+| | channel: a channel or the luminance as grey, times a tint | 293 |
+| | tint-only: constants, parameters, the vertex colour | 383 |
 | | flat-fallback: the tint, else a texture's mean colour, never black | 35 |
-| emissive | none (or zero by default) / texture / channel times a colour / tint / dropped | 4,261 / 1,014 / 226 / 28 / 17 |
-| opacity | opaque: none (a translucent scene reader's is the scene) | 3,544 |
+| emissive | none (or zero by default) / texture / channel times a colour / tint / dropped | 4,267 / 1,012 / 228 / 28 / 17 |
+| opacity | opaque: none (a translucent scene reader's is the scene) | 3,550 |
 | | view-faded: times the view's direction, a quarter (a rim's half) | 258 |
 | | channel: a texture's channel times a tint | 1,384 |
-| | tint / vertex: a constant, the vertex colour's alpha | 308 / 32 |
+| | tint / vertex: a constant, the vertex colour's alpha | 327 / 13 |
 | | default: what cannot be read, half covering | 20 |
 
 The three counters that must stay at zero (a normal map as colour, a mask as colour, a scene reader drawn covering
 the scene) are 0, 0 and 0; 34 normal-map reads were vetoed as colour. The mods in the workspace (11 folders, 163
-packages, retail read for what they refer to) have 2,459 materials and instances; 23 are not drawn, and the counters
+packages, retail read for what they refer to) have 2,459 materials and instances; 22 are not drawn, and the counters
 are 0, 0 and 0. Expression classes without a rule, reduced to their dominant input (a direction among the inputs makes
 them one): `DotProduct` 488, `Normalize` 230, `Transform` 203, the lens flare expressions 35, `Sine` 12.
 
@@ -7902,16 +7903,16 @@ vertex colour, alpha, masked, translucent, not drawn), the walk before mirrored 
 
 | Before -> now | Materials |
 |---|---|
-| the same class | 2,181 (1,177 plain texture) |
-| more terms (a blend, a tint, an emissive, the vertex colour, an alpha) | 3,169: plain texture -> blend 511, -> tinted 379; masked+emissive+alpha -> masked+blend+emissive+alpha 240; translucent -> translucent+tinted+vertex colour 199; emissive -> blend+emissive 185 |
+| the same class | 2,222 (1,196 plain texture) |
+| more terms (a blend, a tint, an emissive, the vertex colour, an alpha) | 3,126: plain texture -> blend 490, -> tinted 402; masked+emissive+alpha -> masked+blend+emissive+alpha 238; translucent -> translucent+tinted+alpha 234, -> translucent+tinted 179 |
 | an emissive or an alpha less | 152: the emissive is zero by default (`M_Shader_WorldVectorBlend_*`: an emissive texture times a parameter that is 0) or the alpha is the base texture's own |
-| not drawn any more | 50: fog volumes whose opacity is the scene's depth (22, flat-coloured boxes before), heat hazes and distortion, post-process meshes |
-| drawn now | 60: materials without a texture (a tint, a cube map's mean colour, effects coloured by the vertex colour) |
+| not drawn any more | 48: fog volumes whose opacity is the scene's depth (22, flat-coloured boxes before), heat hazes and distortion, post-process meshes |
+| drawn now | 64: materials without a texture (a tint, a cube map's mean colour, effects coloured by the vertex colour) |
 
-In the same class with other features, 581 (what costs a little more or less for the same look): 201 emissives are
-masked by another texture's channel (`EmissiveMask`); 210 take their alpha as a channel times a tint (`AlphaSelect`)
+In the same class with other features, 602 (what costs a little more or less for the same look): 212 emissives are
+masked by another texture's channel (`EmissiveMask`); 216 take their alpha as a channel times a tint (`AlphaSelect`)
 where the mask texture's red was (159 of them translucent effects whose opacity is a falloff texture times
-parameters), 14 a constant; 116 emissives are a channel of the emissive texture times a colour; 58 differ in tiling
+parameters), 14 a constant; 131 emissives are a channel of the emissive texture times a colour; 58 differ in tiling
 only.
 
 A colour or an emissive times a rim or a camera angle carries constants that make up for the factor's smallness (a
@@ -7997,3 +7998,47 @@ CPU) is 20 draws a frame of materials without a texture (effects coloured by a t
 not bind; Suspense V2's +0.3 ms is within its rounds' spread (3.5 to 4.0 ms on main, 3.8 to 4.8 with the rules). The
 look classes that gained terms cost nothing measurable where nothing was added to the frame (A1, A5, S7, O2: within
 4%).
+
+**A second look against UT3GL.** Every triptych was looked at again, item by item, against UT3GL. What it showed:
+
+- The map's colour grade. UT3GL grades the frame in its post-process (the view's Scene_Shadows, HighLights, MidTones
+  and Desaturation); with the grade neutralised UT3GL draws as the simple renderer did: Arsenal's walls grey-tan, not
+  blue-grey, Suspense's tarmac brown, not purple-grey, its grass green, Onyx Coast's vehicles bright. Each view with
+  post-process settings notes its grade, and every simple program applies it while it is not the neutral one (Epic's
+  `USE_MOBILE_COLOR_GRADING`; the hand-written programs by the same lines after their own; additive draws and light
+  passes its scale alone, modulations none).
+- A colour of its own times the scene (UT3GL's red damage and death views: a red mask times the scene on a mesh before
+  the camera) is drawn multiplied into what is behind it, for that draw alone; it was left out. 6 retail materials.
+- A mesh emitter's colour is a parameter the emitter sets per draw; read as the vertex colour it ignored the
+  particle's colour and fade (the impact hammer's ring was a broad white band, the bio glob white). 293 materials.
+- A blend whose factor is a texture's channel times constants that never reach a half draws its first term
+  (Suspense's flag base glowed in green caustics its mask lets in at a quarter). 51 materials.
+- Left as they are, for the owner: water that is the scene behind it plus a reflection (alternatives shot: as now, a
+  sheet of its own colour at a quarter, not drawn; within 0.1 ms of GPU at S5; the reflection cube itself needs the
+  mobile environment mapping). Onyx Coast's ocean is black because UT3GL lights it with the evening sun's light pass.
+  The main menu's misty look is a post-process material (the scene to a power, scaled) no simple program draws. The
+  Krall screen's pale ground is neither the fog sheets' fade (25 to 100% look alike) nor the height fog.
+- Programs: on Linux (ANGLE on Vulkan) the rules link about twice as many programs at a map's load (Suspense 51 -> 107,
+  Arsenal 46 -> 99; compile and link 254 -> 459 ms and 242 -> 420 ms), all of them in the load's longest frame (0.95-1.0
+  s -> 1.28-1.36 s), none in 30 s of play. On Windows' D3D11 the load's hitch grows by about that ratio.
+
+Against UT3GL the 28 items now: 8 match, 15 close, 5 differ (A4 and A5's water, O1's orb, O3's ocean, S6's face
+without light, the main menu).
+
+Frame cost with all of it (the same bench, medians of four rounds):
+
+| View | GPU ms, main -> rules | Page CPU | GPU-process CPU |
+|---|---|---|---|
+| DM-Deck V1 | 4.28 -> 5.44 (+27%) | +2% | +2% |
+| VCTF-Suspense V2 | 3.82 -> 4.12 (+8%) | 0% | +3% |
+| WAR-Torlan V1 | 4.62 -> 4.78 (+4%) | -3% | -3% |
+| A1 | 3.75 -> 4.14 (+11%) | 0% | +5% |
+| A5 | 3.96 -> 5.65 (+42%) | +1% | +2% |
+| S5 | 4.45 -> 5.48 (+23%) | +4% | +2% |
+| S7 | 4.11 -> 4.72 (+15%) | -4% | +4% |
+| O2 | 4.20 -> 4.64 (+11%) | -1% | 0% |
+
+Main's numbers are those of the earlier bench within 0.4 ms, so the rise over the rules' earlier numbers is this
+pass's: 0.15 to 0.4 ms where little is translucent (A1, O2, S7, Torlan), the grade every pixel pays; 0.8 ms on
+DM-Deck and 1.35 ms on A5, where the fog sheets and the waterfalls' splash clouds lay many translucent layers that each
+pay it. Every view still runs at 60 frames a second.
