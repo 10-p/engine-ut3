@@ -1985,6 +1985,7 @@ static UBOOL RuleEmissiveNone( const FReduced& M )	{ return M.Emissive.bNone || 
 static UBOOL RuleEmissiveTexture( const FReduced& M ) { return M.Emissive.Tex.Sample && M.Emissive.Tex.Channel == SCH_Rgb; }
 static UBOOL RuleEmissiveChannel( const FReduced& M ) { return M.Emissive.Tex.Sample != NULL; }
 static UBOOL RuleEmissiveTint( const FReduced& M )	{ return M.Emissive.IsPlain() && M.Emissive.VertexColor < 0; }
+static UBOOL RuleWaterSheet( const FReduced& M )	{ return RuleCube(M) && M.BlendMode == BLEND_Translucent; }
 static UBOOL RuleOpaque( const FReduced& M )		{ return M.Opacity.bNone && (!M.bScene || M.BlendMode != BLEND_Translucent); }
 static UBOOL RuleOpacityFaded( const FReduced& M )	{ return !M.Opacity.bNone && (M.Opacity.bViewDependent || M.Opacity.bFresnel) && !M.Opacity.IsBlend() && !M.Opacity.bScene; }
 static UBOOL RuleOpacityChannel( const FReduced& M ) { return !M.Opacity.bNone && M.Opacity.Tex.Sample; }
@@ -2013,6 +2014,7 @@ static const FSimpleRule GSimpleRules[] =
 	{ SRS_Emissive,	TEXT("emissive-tint"),		RuleEmissiveTint },
 	{ SRS_Emissive,	TEXT("emissive-dropped"),	RuleAlways },
 	// Alpha.
+	{ SRS_Opacity,	TEXT("opacity-water-sheet"),	RuleWaterSheet },	// a translucent colour that is a cube's reflection (water): a sheet at three-quarters
 	{ SRS_Opacity,	TEXT("opaque"),				RuleOpaque },			// none (a translucent scene reader's is the scene it shows)
 	{ SRS_Opacity,	TEXT("opacity-view-faded"),	RuleOpacityFaded },		// times the view's direction (a rim, a camera angle): a quarter of what it reads
 	{ SRS_Opacity,	TEXT("opacity-channel"),	RuleOpacityChannel },
@@ -2260,11 +2262,11 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 			}
 			if( Colour == TEXT("cube-reflect") )
 			{
-				// (the cube drawn in the reflection, times the tint, but by a material that reads the scene behind it: water,
-				// drawn as the water rules say. Where a program cannot reflect: the cube's mean colour, times the tint)
+				// (the cube drawn in the reflection, times the tint, but on a translucent material or one that reads the scene
+				// behind it: water, a sheet of the cube's mean colour. Where a program cannot reflect: the mean too)
 				Info.CubeTexture = R.SlotOf( C.Cube, TRUE );
 				Info.ReflectTint = Info.BaseTint;
-				Info.bReflects = Info.CubeTexture != INDEX_NONE && !M.bScene && C.Cube.Sample && R.ReadsReflectionVector( C.Cube.Sample->Coordinates.Expression );
+				Info.bReflects = Info.CubeTexture != INDEX_NONE && !M.bScene && M.BlendMode != BLEND_Translucent && C.Cube.Sample && R.ReadsReflectionVector( C.Cube.Sample->Coordinates.Expression );
 				Info.CubeAxes[0] = C.Cube.TilingU;
 				Info.CubeAxes[1] = C.Cube.TilingV;
 				Info.CubeAxes[2] = 1.0f;
@@ -2348,7 +2350,13 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 			Info.AlphaSource = SAS_Constant;
 			Info.AlphaTint.Constant[0] = Info.AlphaTint.Constant[1] = Info.AlphaTint.Constant[2] = Info.AlphaTint.Constant[3] = 0.5f;
 		}
-		if( M.Opacity.bTimesDropped && Info.AlphaSource != SAS_One )
+		else if( Opacity == TEXT("opacity-water-sheet") )
+		{
+			// (a sheet of the water's colour that shows some of what is under it, whatever the material's own opacity)
+			Info.AlphaSource = SAS_Constant;
+			Info.AlphaTint.Constant[0] = Info.AlphaTint.Constant[1] = Info.AlphaTint.Constant[2] = Info.AlphaTint.Constant[3] = 0.75f;
+		}
+		if( M.Opacity.bTimesDropped && Info.AlphaSource != SAS_One && Opacity != TEXT("opacity-water-sheet") )
 		{
 			// (an opacity times a texture it does not draw: at most opaque by its own read)
 			Info.AlphaTint.ViewFade = 1.0f;

@@ -846,6 +846,9 @@ def _(m, r, o): return plain(r['emissive']) and r['emissive'].vcol is None
 @rule('emissive', 'emissive-dropped')
 def _(m, r, o): return True
 
+@rule('opacity', 'opacity-water-sheet')
+def _(m, r, o): t = r['colour']; return r['blend'] == 'BLEND_Translucent' and t is not None and t.tex is None and t.blend is None and t.cube is not None
+
 @rule('opacity', 'opaque')
 def _(m, r, o): return r['opacity'] is None and (not r['scene'] or r['blend'] != 'BLEND_Translucent')
 
@@ -967,11 +970,12 @@ def program_features(m, r, o):
     if is_blend: tags.add('blend')
     if rule_c == 'cube-reflect': tags.add('env map')
     # (the cube drawn in the reflection, but by a material that reads the scene behind it)
-    if rule_c == 'cube-reflect' and not r['scene'] and getattr(c.cube, 'reflection', False): f.add('EnvironmentCube')
+    if rule_c == 'cube-reflect' and not r['scene'] and blend != 'BLEND_Translucent' and getattr(c.cube, 'reflection', False): f.add('EnvironmentCube')
     terms = [c.blend[0], c.blend[1]] if (c is not None and c.blend) else [c]
     vcol = any(t is not None and t.vcol is not None for t in terms)
     rule_o = o.rules.get('opacity', 'opaque'); op = r['opacity']
     source = 'one' if rule_o == 'opaque' else ('texture' if rule_o == 'opacity-channel' or (rule_o == 'opacity-view-faded' and op.tex is not None) else 'constant')
+    if rule_o == 'opacity-water-sheet': op = None
     if source != 'one' and op is not None and op.vcol is not None: vcol = True
     if vcol: f.add('VertexColor'); tags.add('vertex colour')
     if source == 'texture':
