@@ -1658,6 +1658,32 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 		}
 	}
 
+	// -simplelog: the light a skeletal mesh's or a light environment's draw takes, at its material's first such draw and
+	// then at most every half a minute (a dynamic mesh's draw makes a bound shader state, and a binding, anew).
+	static const UBOOL bLogLight = ParseParam(appCmdLine(),TEXT("simplelog"));
+	static TMap<QWORD,DOUBLE> LightLogged;
+	const QWORD LightLogKey = (QWORD)(PTRINT)SimpleMaterial * 2 + ((Features & SF_EnvironmentLight) ? 1 : 0);
+	const DOUBLE* LastLogged = bLogLight && (Features & (SF_Skinned | SF_EnvironmentLight)) ? LightLogged.Find(LightLogKey) : NULL;
+	if( bLogLight && (Features & (SF_Skinned | SF_EnvironmentLight)) && (!LastLogged || appSeconds() - *LastLogged > 30.0) )
+	{
+		LightLogged.Set(LightLogKey,appSeconds());
+		const FLOAT* Upper = (Features & SF_SkyLight) && Binding->UpperSkyColor >= 0 ? PixelConstants[Binding->UpperSkyColor] : GSimpleNoSkyLight;
+		const FLOAT* Lower = (Features & SF_SkyLight) && Binding->LowerSkyColor >= 0 ? PixelConstants[Binding->LowerSkyColor] : GSimpleNoSkyLight;
+		if( Features & SF_EnvironmentLight )
+		{
+			debugf(TEXT("Simple light %s%s: its light environment's light %.3f %.3f %.3f from %.2f %.2f %.2f, sky %.3f %.3f %.3f over %.3f %.3f %.3f"),Material.Name,
+				(Features & SF_Skinned) ? TEXT(" (skeletal)") : TEXT(""),BaseLightColor[0],BaseLightColor[1],BaseLightColor[2],BaseLightDirection[0],BaseLightDirection[1],BaseLightDirection[2],
+				Upper[0],Upper[1],Upper[2],Lower[0],Lower[1],Lower[2]);
+		}
+		else
+		{
+			const TCHAR* Environment = (bBaseLightHeard && bBaseLightEnvironment) ? TEXT("in a light environment whose light it does not take") : TEXT("no light environment");
+			debugf(TEXT("Simple light %s (skeletal): %s"),Material.Name,Material.bUnlit ? TEXT("an unlit material")
+				: (Features & SF_SkyLight) ? *FString::Printf(TEXT("%s, sky %.3f %.3f %.3f over %.3f %.3f %.3f"),Environment,Upper[0],Upper[1],Upper[2],Lower[0],Lower[1],Lower[2])
+				: (Features & (SF_LightMap | SF_VertexLightMap)) ? TEXT("a light map") : *FString::Printf(TEXT("%s, no light: its texture's brightness"),Environment));
+		}
+	}
+
 	// A colour or a second term that is no texture's: the white texture on the unit found for it.
 	BindSimpleWhite(Binding->WhiteUnit);
 	PrepareSimpleMaterial(Program,*Binding,bNewBinding);
