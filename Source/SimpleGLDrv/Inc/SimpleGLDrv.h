@@ -30,6 +30,8 @@ struct FOpenGLSimpleProgram
 	GLint	SimpleBaseSelect, SimpleBaseMode, SimpleSecondSelect, SimpleSecondMode, SimpleSecondTiling, SimpleFactorTiling, SimpleAlphaTiling;
 	GLint	SimpleBaseTint, SimpleSecondTint, SimpleFactorSelect, SimpleFactorBias, SimpleAlphaSelect, SimpleAlphaBias;
 	GLint	SimpleTextureEmissiveMask, SimpleEmissiveMaskSelect, SimpleEmissiveMaskBias, SimpleEmissiveMaskTiling;
+	/** A cube map in the reflection (SF_EnvironmentCube): Epic's environment map, sampled as a cube. */
+	GLint	TextureEnvironment, EnvironmentParameters, EnvironmentColorScale, SimpleCubeAxes;
 	/** What the program's uniforms hold, so that a draw sets only what differs: the binding its per-binding ones are of, and the values of the others. */
 	DWORD	UniformsOfBinding;
 	FLOAT	HeldViewProjection[16], HeldPosFix[4], HeldLightMapScaleBias[4], HeldLightMapScale[4], HeldUpperSky[4], HeldLowerSky[4];
@@ -57,6 +59,8 @@ struct FSimpleMaterialReads
 	/** Emissive is times dot(texel, EmissiveMaskSelect) + EmissiveMaskBias of the texture on EmissiveMaskUnit (SF_EmissiveMask). */
 	SWORD	EmissiveMaskUnit;
 	FLOAT	EmissiveMaskSelect[4], EmissiveMaskBias, EmissiveMaskTiling[2];
+	/** The cube map the colour reflects (SF_EnvironmentCube), -1 for none. */
+	SWORD	EnvironmentUnit;
 	/** The tints the colour, its two terms, the factor, alpha and emissive are multiplied by. */
 	const struct FSimpleTint* Tints[5];
 	FSimpleTintRegisters TintRegisters[5];

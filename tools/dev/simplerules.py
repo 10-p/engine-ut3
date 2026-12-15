@@ -314,12 +314,28 @@ class Material:
         if not texture and not name: t.unknown = True; t.const = [0.5] * 4; return t
         if info.get('cube') or cls == 'TextureSampleParameterCube':
             t.cube = Tex(key, tname, RGB, uv)
+            t.cube.reflection = self.reads_reflection(p.get('Coordinates'))
             return t
         t.tex = Tex(key, tname, RGB, uv)
         if cls == 'DepthBiasBlend': t.depthfade = True
         # (a look-up by the view's direction, a rim or a side light by the view-space normal, follows the view)
         t.viewdep = self.reads_view(self.follow(p.get('Coordinates'))[0])
         return t
+
+    def reads_reflection(self, inp):
+        """Whether a cube's coordinates are the reflection vector, perhaps scaled by constants."""
+        e, _ = self.follow(inp)
+        for _ in range(16):
+            if not e: return False
+            cls, p = self.expr(e)
+            if cls == 'ReflectionVector': return True
+            if cls == 'StaticSwitchParameter': e, _ = self.follow(p.get('A') if self.switch_value(p) else p.get('B')); continue
+            if cls == 'Multiply':
+                a, _ = self.follow(p.get('A')); b, _ = self.follow(p.get('B'))
+                ua, ub = bool(self.uniform(a)) if a else False, bool(self.uniform(b)) if b else False
+                if ua != ub: e = b if ua else a; continue
+            return False
+        return False
 
     def reads_view(self, idx, depth=0):
         """Whether an expression reads the view's direction: the camera or reflection vector, a transform to view space."""
@@ -940,6 +956,8 @@ def program_features(m, r, o):
     if base is not None and not is_blend and (base.channel != RGB or base.oneminus): tags.add('tinted')
     if is_blend: tags.add('blend')
     if rule_c == 'cube-reflect': tags.add('env map')
+    # (the cube drawn in the reflection, but by a material that reads the scene behind it)
+    if rule_c == 'cube-reflect' and not r['scene'] and getattr(c.cube, 'reflection', False): f.add('EnvironmentCube')
     terms = [c.blend[0], c.blend[1]] if (c is not None and c.blend) else [c]
     vcol = any(t is not None and t.vcol is not None for t in terms)
     rule_o = o.rules.get('opacity', 'opaque'); op = r['opacity']

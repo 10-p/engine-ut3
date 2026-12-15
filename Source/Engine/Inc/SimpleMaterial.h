@@ -134,6 +134,10 @@ struct FSimpleMaterialInfo
 	FLOAT	FactorDefault;
 	/** The colour is a cube map's (CubeTexture: index into the uniform cube textures) seen in the reflection, times BaseTint. */
 	INT		CubeTexture;
+	/** The cube drawn as a reflection (CubeAxes scale the reflection vector in tangent space): its colour times ReflectTint; else BaseTint holds its mean. */
+	BITFIELD bReflects:1;
+	FLOAT	CubeAxes[3];
+	FSimpleTint ReflectTint;
 
 	BYTE	EmissiveSource;
 	FSimpleTextureRead EmissiveRead;

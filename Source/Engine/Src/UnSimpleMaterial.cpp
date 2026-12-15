@@ -1194,6 +1194,31 @@ public:
 		}
 	}
 
+	/** Whether a cube's coordinates are the reflection vector, perhaps scaled by constants (as Coordinates takes them). */
+	UBOOL ReadsReflectionVector( UMaterialExpression* E )
+	{
+		for( INT Step=0; Step<16 && E; Step++ )
+		{
+			if( E->IsA(UMaterialExpressionReflectionVector::StaticClass()) )
+			{
+				return TRUE;
+			}
+			if( E->IsA(UMaterialExpressionStaticSwitchParameter::StaticClass()) ) { E = SwitchInput((UMaterialExpressionStaticSwitchParameter*)E)->Expression; continue; }
+			if( E->IsA(UMaterialExpressionMultiply::StaticClass()) )
+			{
+				UMaterialExpression* A = ((UMaterialExpressionMultiply*)E)->A.Expression;
+				UMaterialExpression* B = ((UMaterialExpressionMultiply*)E)->B.Expression;
+				if( (UniformKind(A) != UK_None) != (UniformKind(B) != UK_None) )
+				{
+					E = UniformKind(A) != UK_None ? B : A;
+					continue;
+				}
+			}
+			return FALSE;
+		}
+		return FALSE;
+	}
+
 	static UBOOL IsCoordinate( UMaterialExpression* E )
 	{
 		return E && (E->IsA(UMaterialExpressionTextureCoordinate::StaticClass()) || E->IsA(UMaterialExpressionPanner::StaticClass())
@@ -1988,8 +2013,8 @@ void InitSimpleMaterialInfo( FSimpleMaterialInfo& Info )
 		Reads[Index]->TilingU = Reads[Index]->TilingV = 1.0f;
 	}
 	Info.EmissiveMask = Info.Base;
-	FSimpleTint* Tints[5] = { &Info.BaseTint, &Info.SecondTint, &Info.FactorTint, &Info.EmissiveTint, &Info.AlphaTint };
-	for( INT Index=0; Index<5; Index++ )
+	FSimpleTint* Tints[6] = { &Info.BaseTint, &Info.SecondTint, &Info.FactorTint, &Info.EmissiveTint, &Info.AlphaTint, &Info.ReflectTint };
+	for( INT Index=0; Index<6; Index++ )
 	{
 		for( INT C=0; C<4; C++ ) { Tints[Index]->Constant[C] = 1.0f; }
 		Tints[Index]->Vector[0] = Tints[Index]->Vector[1] = Tints[Index]->Scalar[0] = Tints[Index]->Scalar[1] = INDEX_NONE;
@@ -2230,8 +2255,14 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 			}
 			if( Colour == TEXT("cube-reflect") )
 			{
-				// (the programs have no reflections: the cube's mean colour, times the tint)
+				// (the cube drawn in the reflection, times the tint, but by a material that reads the scene behind it: water,
+				// drawn as the water rules say. Where a program cannot reflect: the cube's mean colour, times the tint)
 				Info.CubeTexture = R.SlotOf( C.Cube, TRUE );
+				Info.ReflectTint = Info.BaseTint;
+				Info.bReflects = Info.CubeTexture != INDEX_NONE && !M.bScene && C.Cube.Sample && R.ReadsReflectionVector( C.Cube.Sample->Coordinates.Expression );
+				Info.CubeAxes[0] = C.Cube.TilingU;
+				Info.CubeAxes[1] = C.Cube.TilingV;
+				Info.CubeAxes[2] = 1.0f;
 				FLOAT Mean[3] = { 0.5f, 0.5f, 0.5f };
 				TextureMean( C.Cube.Texture, Mean );
 				for( INT Channel=0; Channel<3; Channel++ ) { Info.BaseTint.Constant[Channel] *= Mean[Channel]; }
@@ -2245,6 +2276,7 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 		const FTerm& ShownA = C.IsBlend() ? R.Pool(C.BlendA) : C;
 		Info.BaseTint.ViewFade = ViewFadeOf( (ShownA.bViewDependent || ShownA.bFresnel || ShownA.bTimesDropped) ? ShownA : C, bAddsLight );
 		Info.SecondTint.ViewFade = C.IsBlend() ? ViewFadeOf( R.Pool(C.BlendB), bAddsLight ) : 0.0f;
+		Info.ReflectTint.ViewFade = Info.BaseTint.ViewFade;
 		Info.BaseTexture = Info.Base.Texture != INDEX_NONE ? Info.Base.Texture : Info.Second.Texture;
 		// (for a program without the base texture: its mean times the tint's constant)
 		const FTerm& Shown = C.IsBlend() ? R.Pool(C.BlendA) : C;

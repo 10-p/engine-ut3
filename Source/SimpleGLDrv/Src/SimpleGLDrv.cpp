@@ -123,6 +123,7 @@ enum ESimpleFeatures
 	SF_EmissiveMask		= 0x800000,	// emissive times a channel of a texture
 	SF_SecondOnUV1		= 0x1000000,	// with SF_Blend: the second term on the second texture coordinates
 	SF_FactorOnUV1		= 0x2000000,	// with SF_BlendByTexture: the factor on the second texture coordinates
+	SF_EnvironmentCube	= 0x4000000,	// the colour a cube map in the reflection: Epic's environment map, a cube read in tangent space
 };
 enum { SF_EmissiveChannelShift = 19 };
 
@@ -318,6 +319,8 @@ static void AppendMobileDefines(TArray<ANSICHAR>& Text,DWORD Features)
 		else if( !strcmp(Name,"USE_UNIFORM_COLOR_MULTIPLY") )	{ Value = (Features & SF_UniformColor) ? "1" : "0"; }
 		else if( !strcmp(Name,"USE_HEIGHT_FOG") )			{ Value = (Features & SF_HeightFog) ? "1" : "0"; }
 		else if( !strcmp(Name,"IS_DECAL") )					{ Value = (Features & SF_Decal) ? "1" : "0"; }
+		else if( !strcmp(Name,"USE_ENVIRONMENT_MAPPING") )	{ Value = (Features & SF_EnvironmentCube) ? "1" : "0"; }
+		else if( !strcmp(Name,"ENVIRONMENT_BLEND_MODE") && (Features & SF_EnvironmentCube) )	{ Value = MobileDefineDefault("ENVIRONMENT_BLEND_LERP"); }
 		AppendText(Text,"#define ");
 		AppendText(Text,Name);
 		AppendText(Text," ");
@@ -520,6 +523,15 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 	// attributes it arrives blue first)
 	AppendText(VertexText,GOpenGLES ? "#define LIGHTMAPA_RGB pow(LightMapA.zyx, vec3(2.2))\n" : "#define LIGHTMAPA_RGB pow(LightMapA.xyz, vec3(2.2))\n");
 	TArray<ANSICHAR> VertexBody = MobileVertexBody;
+	if( Features & SF_EnvironmentCube )
+	{
+		// (the material's reflection vector is in tangent space, about the vertex normal: the world's reflection turned
+		// into the tangent basis, scaled as the material scales it)
+		AppendText(VertexText,"uniform vec3 SimpleCubeAxes;\n");
+		ReplaceInText(VertexBody,"#if NEED_TANGENT_TO_WORLD\n    #undef NEED_TANGENT_SPACE","#undef NEED_TANGENT_TO_WORLD\n#define NEED_TANGENT_TO_WORLD 1\n#if NEED_TANGENT_TO_WORLD\n    #undef NEED_TANGENT_SPACE");
+		ReplaceInText(VertexBody,"PerVertexEnvironmentVector = reflect( EyeToVertexDirection, WorldNormal );",
+			"PerVertexEnvironmentVector = MulMatrix( reflect( -EyeToVertexDirection, WorldNormal ), TangentToWorld ) * SimpleCubeAxes;");
+	}
 	if( Features & SF_VertexColor )
 	{
 		// (the vertex colour arrives blue first where the light map does)
@@ -548,6 +560,11 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 		AppendText(PixelText,"\nuniform highp vec3 FogCameraPosition;\n");
 	}
 	TArray<ANSICHAR> PixelBody = MobilePixelBody;
+	if( Features & SF_EnvironmentCube )
+	{
+		ReplaceInText(PixelBody,"UNIFORM_SAMPLER2D(TextureEnvironment, TEXUNIT4);","uniform lowp samplerCube TextureEnvironment;");
+		ReplaceInText(PixelBody,"texture2D( TextureEnvironment, EnvironmentTexCoord )","textureCube( TextureEnvironment, EnvironmentVector )");
+	}
 	AppendSimpleMaterialLines(PixelText,PixelBody,Features);
 	AppendText(PixelText,"\n#line 10000\n");
 	AppendText(PixelText,&PixelBody(0));
@@ -616,6 +633,10 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 			Program->SimpleEmissiveMaskSelect = GL.GetUniformLocation(Object,"SimpleEmissiveMaskSelect");
 			Program->SimpleEmissiveMaskBias = GL.GetUniformLocation(Object,"SimpleEmissiveMaskBias");
 			Program->SimpleEmissiveMaskTiling = GL.GetUniformLocation(Object,"SimpleEmissiveMaskTiling");
+			Program->TextureEnvironment = GL.GetUniformLocation(Object,"TextureEnvironment");
+			Program->EnvironmentParameters = GL.GetUniformLocation(Object,"EnvironmentParameters");
+			Program->EnvironmentColorScale = GL.GetUniformLocation(Object,"EnvironmentColorScale");
+			Program->SimpleCubeAxes = GL.GetUniformLocation(Object,"SimpleCubeAxes");
 			NumSimplePrograms++;
 			debugf(NAME_Init,TEXT("Simple shader tier: the mobile program for features %02x (%i programs)"),Features,NumSimplePrograms);
 		}
@@ -817,19 +838,33 @@ static void SimpleTintValue(const FSimpleMaterialReads& Reads,INT Slot,const FLO
  * when the shader lacks the base texture. bVertexFactor: the program can mix by the vertex colour. bSecondUV: it can
  * read the alpha on the second texture coordinates.
  */
-static UBOOL ResolveSimpleReads(FOpenGLPixelShader* PixelShader,INT NumRegisters,const FSimpleMaterialInfo& Material,UBOOL bVertexFactor,UBOOL bSecondUV,FSimpleMaterialReads& Reads,DWORD& Features,INT& BaseUnit,INT& MaskUnit,INT& WhiteUnit)
+static UBOOL ResolveSimpleReads(FOpenGLPixelShader* PixelShader,INT NumRegisters,const FSimpleMaterialInfo& Material,UBOOL bVertexFactor,UBOOL bSecondUV,UBOOL bReflection,FSimpleMaterialReads& Reads,DWORD& Features,INT& BaseUnit,INT& MaskUnit,INT& WhiteUnit)
 {
 	appMemzero(&Reads,sizeof(Reads));
-	Reads.SecondUnit = Reads.FactorUnit = Reads.AlphaUnit = Reads.EmissiveMaskUnit = -1;
+	Reads.SecondUnit = Reads.FactorUnit = Reads.AlphaUnit = Reads.EmissiveMaskUnit = Reads.EnvironmentUnit = -1;
 	Features = 0;
 	BaseUnit = MaskUnit = WhiteUnit = -1;
+
+	// A cube map in the reflection, where the program reflects and the shader samples the cube: its colour times the
+	// tint; else the tint holds the cube's mean.
+	if( bReflection && Material.bReflects && Material.CubeTexture != INDEX_NONE )
+	{
+		ANSICHAR Name[24];
+		appSprintfANSI(Name,"TextureCube_%d",Material.CubeTexture);
+		const FOpenGLNamedConstant* Sampler = PixelShader->FindConstant(Name,TRUE);
+		if( Sampler )
+		{
+			Reads.EnvironmentUnit = Sampler->Index;
+			Features |= SF_EnvironmentCube;
+		}
+	}
 
 	// The colour: one term, or two mixed. A blend by the vertex colour, in a program that has none, draws the term
 	// the factor mostly picks.
 	UBOOL bBlend = Material.BlendFactor == SBF_Uniform || Material.BlendFactor == SBF_Texture || (Material.BlendFactor == SBF_Vertex && bVertexFactor);
 	const UBOOL bSecondOnly = Material.BlendFactor == SBF_Vertex && !bVertexFactor && Material.FactorDefault > 0.5f;
 	const FSimpleTextureRead& Base = bSecondOnly ? Material.Second : Material.Base;
-	Reads.Tints[STS_Base] = bSecondOnly ? &Material.SecondTint : &Material.BaseTint;
+	Reads.Tints[STS_Base] = bSecondOnly ? &Material.SecondTint : (Features & SF_EnvironmentCube) ? &Material.ReflectTint : &Material.BaseTint;
 	Reads.Tints[STS_Second] = &Material.SecondTint;
 	Reads.Tints[STS_Factor] = &Material.FactorTint;
 	Reads.Tints[STS_Alpha] = &Material.AlphaTint;
@@ -1030,7 +1065,7 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	const FOpenGLNamedConstant* LocalToWorld = VertexShader->FindConstant("LocalToWorld");
 	DWORD Features = 0;
 	INT BaseUnit = -1, MaskUnit = -1, WhiteUnit = -1;
-	if( !ResolveSimpleReads(PixelShader,MAX_PIXEL_CONSTANTS,Material,FALSE,bSecondTexCoord,Binding.Reads,Features,BaseUnit,MaskUnit,WhiteUnit) )
+	if( !ResolveSimpleReads(PixelShader,MAX_PIXEL_CONSTANTS,Material,FALSE,bSecondTexCoord,TRUE,Binding.Reads,Features,BaseUnit,MaskUnit,WhiteUnit) )
 	{
 		// (a texture the compiler left out of this pass's shader: the colour's mean, flat)
 		SIMPLE_MISSING(TEXT("the base texture's sampler; drawn in its mean colour"));
@@ -1299,6 +1334,15 @@ void FSimpleGLDynamicRHI::PrepareSimpleMaterial(FOpenGLSimpleProgram* Program,co
 		if( Program->SimpleEmissiveMaskSelect >= 0 )	{ GL.Uniform4fv(Program->SimpleEmissiveMaskSelect,1,Reads.EmissiveMaskSelect); }
 		if( Program->SimpleEmissiveMaskBias >= 0 )		{ GL.Uniform1f(Program->SimpleEmissiveMaskBias,Reads.EmissiveMaskBias); }
 		if( Program->SimpleEmissiveMaskTiling >= 0 )	{ GL.Uniform2fv(Program->SimpleEmissiveMaskTiling,1,Reads.EmissiveMaskTiling); }
+		if( Features & SF_EnvironmentCube )
+		{
+			// (all of the colour is the reflection's: amount one, no fresnel, the tint after the light)
+			static const FLOAT Parameters[3] = { 1.0f, 0.0f, 1.0f }, One[3] = { 1.0f, 1.0f, 1.0f };
+			if( Program->TextureEnvironment >= 0 )		{ GL.Uniform1i(Program->TextureEnvironment,Reads.EnvironmentUnit); }
+			if( Program->EnvironmentParameters >= 0 )	{ GL.Uniform3fv(Program->EnvironmentParameters,1,Parameters); }
+			if( Program->EnvironmentColorScale >= 0 )	{ GL.Uniform3fv(Program->EnvironmentColorScale,1,One); }
+			if( Program->SimpleCubeAxes >= 0 )			{ GL.Uniform3fv(Program->SimpleCubeAxes,1,Material.CubeAxes); }
+		}
 	}
 
 	// The colour's tint: after the light (the mobile shaders' colour multiply), or in the blend.
@@ -2078,7 +2122,7 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 		DWORD Features = 0;
 		INT BaseUnit = -1, MaskUnit = -1, WhiteUnit = -1;
 		const UBOOL bReads = !(SimplePassFlags & SPF_LightPass) && Material.NumTerrainLayers == 0
-			&& ResolveSimpleReads(PixelShader,MAX_PIXEL_CONSTANTS,Material,bParticleStreams,FALSE,Binding.Reads,Features,BaseUnit,MaskUnit,WhiteUnit);
+			&& ResolveSimpleReads(PixelShader,MAX_PIXEL_CONSTANTS,Material,bParticleStreams,FALSE,FALSE,Binding.Reads,Features,BaseUnit,MaskUnit,WhiteUnit);
 		static const ANSICHAR* BaseNames[4] = { "TextureBase0", "TextureBase1", "TextureBase2", "TextureBase3" };
 		static const ANSICHAR* WeightNames[4] = { "TextureWeight0", "TextureWeight1", "TextureWeight2", "TextureWeight3" };
 		INT ProgramIndex = INDEX_NONE;
