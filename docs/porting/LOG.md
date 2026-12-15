@@ -8151,3 +8151,128 @@ medians, main against this tip): VCTF-Suspense 51 / 105 programs (107 before), 2
   light map chooses its parts (`FLightMap2D::Serialize`), so the choice would move to after its atlases load and
   before their upload frees them: not built.
 - Water, the owner's choice of the two shot: the water sheet at half opacity.
+
+## The simple renderer's surfaces without a light map
+
+The simple renderer drew a lit static mesh or BSP surface whose base pass has no light (pass flags 0x1: no light
+map, no vertex light map, no sky light) at its texture's brightness. UT3GL draws such a surface black, with its
+emissive and the fog, unless a light's pass lights it. A console command written for the count (not kept) listed
+every light in the scene and every primitive's light interactions under UT3GL, on 17 retail maps and two mod maps
+(mesh elements):
+
+| Map | elements | lights with a shadow map | no light map: unlit | sky light only | a light with a shadow map | dynamic lights only | light-mapped, and a light with a shadow map |
+|---|---|---|---|---|---|---|---|
+| VCTF-Suspense | 3083 | none | 140 | 155 | 0 | 0 | 0 |
+| DM-Arsenal | 4959 | point 5 | 180 | 71 | 32 | 0 | 333 |
+| WAR-OnyxCoast | 4283 | point 2 | 98 | 53 | 0 | 0 | 0 |
+| DM-Deck | 5175 | none | 327 | 76 | 0 | 0 | 0 |
+| WAR-Torlan | 5243 | none | 82 | 51 | 0 | 0 | 0 |
+| VCTF-Kargo | 5599 | none | 200 | 82 | 0 | 0 | 0 |
+| VCTF-Necropolis | 4400 | none | 209 | 134 | 0 | 0 | 0 |
+| VCTF-Sandstorm | 3525 | none | 91 | 94 | 0 | 0 | 0 |
+| WAR-Avalanche | 2593 | none | 88 | 76 | 0 | 0 | 0 |
+| WAR-Dusk | 3719 | none | 169 | 154 | 0 | 0 | 0 |
+| WAR-Islander | 5833 | none | 342 | 41 | 0 | 0 | 0 |
+| WAR-Serenity | 3635 | none | 137 | 77 | 0 | 0 | 0 |
+| CTF-Coret | 5397 | point 2 | 612 | 82 | 0 | 0 | 36 |
+| DM-HeatRay | 3134 | point 4 | 108 | 84 | 0 | 0 | 493 |
+| DM-ShangriLa | 4525 | none | 222 | 73 | 0 | 0 | 0 |
+| DM-Sanctuary | 4578 | none | 120 | 69 | 0 | 0 | 0 |
+| CTF-Strident | 3711 | none | 328 | 103 | 0 | 0 | 0 |
+| war-Iscariot | 7207 | point 5 | 353 | 110 | 0 | 0 | 51 |
+| dm-TokyoTrainwreck_RC1 | 5481 | point 9, spot 1 | 342 | 118 | 12 | 7 | 327 |
+
+The nine directional lights on these maps are all in the light maps: no map has a sun with a shadow map. The lights
+with a shadow map (a shadow texture, or a value per vertex) are point lights, on DM-Arsenal, DM-HeatRay, CTF-Coret,
+WAR-OnyxCoast and the two mod maps (one of which has a spot light too). The simple tier drops them from the
+scene (`bAllowDynamicLights` off, `FScene::AddLight`), so the surfaces they light without a light map were drawn at
+full brightness, and the light-mapped ones they add a pass to without that light. A sky light reaches the base pass
+and was drawn already.
+
+Such a surface's base pass now takes the mobile pair's sky light (`SF_SkyLight`) at none: black but for its emissive
+and the fog, as UT3GL's base pass draws it. The emissive is added after the light in the mobile pair, so it is never
+darkened. Opaque and masked static meshes and BSP only: decals, skeletal meshes, blended and unlit materials draw as
+before, and so does a colour no light pass would light (counts: the rules of `tools/dev/simplerules.py` over the
+cooked retail game, 5,417 materials):
+
+- a colour that is the material's emissive: the rules draw a lit material without a diffuse colour with its
+  emissive as the colour (`bColourIsEmissive`), 74 opaque or masked ones, among them the sky of Suspense and Torlan
+  (`M_UN_Sky_SM_Blue_Torlan_01`). Darkened, that sky showed the fog alone, a flat grey: the first build of this did;
+- a colour whose emissive the rules dropped (7: ocean fallbacks, `Cube4_Mat`);
+- a colour without a base texture, which the light pass programs cannot draw (49: 23 waters drawn as a cube map's
+  mean colour, 26 flat colours).
+
+A terrain section without a light map keeps its brightness too: no program draws a terrain's light pass (no map
+here has such a section). The lights with static shadowing stay out of the tier's scene, so the passes they add under
+UT3GL to surfaces without a light map (DM-Arsenal, CTF-Coret, the two mod maps) are not drawn.
+
+No program of a light-mapped surface changes. A program's text is a function of its feature bits; with and without
+this on VCTF-Suspense (the build before the material rules), every feature set drawn by both had the same vertex and
+pixel text (CRC); only the first drew 0x0012, 0x0202 and 0x0212, only the second 0x0040 and 0x0240: unlit sets
+with the sky light bit (0x02).
+
+A player without a profile gets a random character each run (`MakeRandomCharData`), so two runs' first-person arms
+differed for that alone. `-FIXEDSEED` (the engine's random streams from 0) gives one character per map in every run
+under both renderers ("CustomChar - Load Assets" in the log).
+
+What the frames show (11 views, `-FIXEDSEED`, each shot once the page has shown no loading or streaming notice for
+5.6 s; pixels differing by more than 24 in a channel, the HUD's bands left out; the build with the material rules,
+without this and with it, against UT3GL; the build with it also drew the static-shadowing passes below, which change
+no pixel by more than 24 at these views):
+
+| View | pixels changed | mean luma: without, with (UT3GL) | pixels differing from UT3GL: without, with |
+|---|---|---|---|
+| S1 | 1.9% | 76.2, 76.3 (52.1) | 74.9%, 75.3% |
+| S3 | 3.4% | 57.0, 57.2 (49.3) | 47.3%, 46.8% |
+| S4 | 3.0% | 67.8, 68.9 (40.7) | 71.4%, 73.3% |
+| S6 | 10.1% | 74.9, 66.8 (57.8) | 36.6%, 31.4% |
+| S7 | 4.0% | 56.1, 57.9 (48.4) | 26.0%, 29.2% |
+| O1 | 2.4% | 43.6, 42.9 (57.3) | 76.0%, 76.3% |
+| O5 | 3.0% | 67.6, 66.4 (62.6) | 60.5%, 60.8% |
+| O6 | 4.2% | 71.4, 70.3 (63.9) | 44.0%, 44.2% |
+| A1 | 0.5% | 22.4, 22.4 (20.2) | 4.0%, 3.7% |
+| A3 | 0.5% | 25.1, 25.0 (29.5) | 13.8%, 13.5% |
+| A6 | 0.3% | 26.2, 26.2 (21.0) | 5.3%, 5.3% |
+
+Only S6 changes for the light: the underside of a static mesh with the engine's default material, a bright checker
+without this, is dark as under UT3GL, and the sky stays as the rules draw it. Elsewhere the changed pixels are the
+first-person weapon's sway, a turning pickup (S4), a flag's cloth (S3) and effects (O1, O6). The darkening costs
+nothing to measure (`fixed-view-bench.spec.js`, `-TIMERFRAMES`, "SimpleGL, simple shaders", four alternated rounds of
+20 s at Suspense's S6 and HeatRay's `787.6 3139.7 -938.4 32768 -1500`: the same draws, the rounds of each overlap).
+
+**Static-shadowing passes: tried, dropped.** A build kept the lights with static shadowing in the tier's scene and drew
+their passes (the shadow texture's red squared at the light map coordinate, or the vertex stream's value, times the
+light). Beside DM-Arsenal's four shadow-mapped point lights (seen from 700 units) they add little that shows: at
+`-8600.0 -6100.0 175.1 32768 -1000` (AP2, the most such passes found) 72 more passes change 0.02% of the pixels by more
+than 8 levels. HeatRay's four such lights are toggled off in play. The cost against the darkening alone (medians of
+four alternated rounds; page CPU, GPU-process CPU, GPU's fastest round, ms):
+
+| View | passes drawn by hand: darkening alone, with the passes | page CPU | GPU-process CPU | GPU |
+|---|---|---|---|---|
+| Arsenal A1 | 65, 75 | 18.70, 19.12 | 5.37, 5.50 | 3.72, 3.72 |
+| Arsenal AP2 | 160, 232 | 19.95, 20.45 | 6.08, 6.55 | 3.89, 3.81 |
+
+At AP2 every round with them was above every round without in GPU-process CPU (6.45 to 6.71 ms against 5.88 to 6.17).
+The owner dropped them (decision 8, 2026-12-15): what ships is the darkening alone.
+
+**Sweep: no black where UT3GL is lit.** On the 17 retail maps and the two mod maps that load (CDOM-CBP3-Halcyon_v2 and
+RR-Cx-CypressCoast give no pawn), a temporary console command listed every lit opaque or masked BSP element and static
+mesh with no light map and no sky light, and the navigation point that sees each best (a line trace, the projected
+area); up to six views a map, 86 in all (OnyxCoast, Serenity and Iscariot have none in sight). Each view was shot under
+UT3GL, the rules alone, the darkening with those passes and the darkening alone (`-FIXEDSEED`, streaming settled), and
+measured as the share of the frame that is black in SimpleGL (luma 10 or less) where UT3GL is lit (30 or more), the
+HUD, minimap and weapon corner left out. Means: rules alone 0.302%, darkening with the passes 0.337%, darkening alone
+0.339%; the darkening alone and with the passes gave the same picture in every view. One view exceeded the rules alone
+by more than half a percent:
+
+- WAR-Islander, `-3792.0 -1952.0 888.8 9057 11065`: 3.86% against 1.34%. No light is missed. The tier's detail mode
+  (the lowest bucket's, 0, against UT3GL's 2) leaves out a girder's brackets, and the BSP behind them, which has no
+  light map, shows: moss under the rules alone, black darkened. UT3GL draws that backdrop near black too ((6,6,30)
+  with the meshes hidden). With the detail mode as asked the brackets come back (2.50%, all of it UT3GL's bloom around
+  a strip lamp: 0.00% against UT3GL without its post-process), for 13 to 29 more draws a frame (Arsenal AP2: page and
+  GPU-process CPU +6%). The owner keeps the lowest bucket's detail mode (decision 9, 2026-12-15).
+
+Under the line: CTF-Coret's LED strip (`M_UN_Team_SM_UT99Logo_Blue01`, 0.38% more), whose panning emissive the rules
+draw at rest about fifty times dimmer than UT3GL, darkens to black; a small panel on WAR-Dusk (0.32%). The darkest
+view of all (dm-TokyoTrainwreck_RC1, 16.4%) is the same under the rules alone: a chain-link fence drawn black.
+WAR-OnyxCoast's sea under the sunset is no darkened surface and stays as dark under every SimpleGL arm.

@@ -117,6 +117,8 @@ struct FSimpleMaterialInfo
 	BITFIELD bModulate:1;
 	/** The material reads the scene behind it (distortion, scene colour or depth); what is drawn is without it. */
 	BITFIELD bReadsScene:1;
+	/** The colour is the material's emissive (it has no diffuse colour): its own light, never lit. */
+	BITFIELD bColourIsEmissive:1;
 	/** The vertex colour multiplies the colour, its alpha the colour, its alpha the opacity. */
 	BITFIELD bVertexColor:1;
 	BITFIELD bVertexAlphaInColor:1;

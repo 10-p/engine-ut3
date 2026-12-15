@@ -19,6 +19,9 @@
 /** The simple renderer that exists. */
 static FSimpleGLDynamicRHI* GSimpleGLRHI = NULL;
 
+/** The sky light of a surface with no light in its base pass: none, as the full renderer's base pass draws it. */
+static const FLOAT GSimpleNoSkyLight[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+
 FDynamicRHI* SimpleGLCreateRHI()
 {
 	return new FSimpleGLDynamicRHI();
@@ -1205,6 +1208,13 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 			Features |= SF_SkyLight;
 		}
 	}
+	else if( !bBlended && !(Features & (SF_Decal | SF_Skinned)) && Material.BaseTexture != INDEX_NONE && !Material.bColourIsEmissive
+	&&	!(Material.Rules[SRS_Emissive] && appStrcmp(Material.Rules[SRS_Emissive],TEXT("emissive-dropped")) == 0) )
+	{
+		// (an opaque surface of a static mesh or BSP with no light in its base pass: unlit there, as in the full renderer;
+		// a colour no light pass can draw, one that is the emissive or one whose emissive the rules dropped keeps its light)
+		Features |= SF_SkyLight;
+	}
 	if( Material.BlendMode == BLEND_Masked )
 	{
 		Features |= SF_AlphaKill;
@@ -1575,13 +1585,16 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 	}
 	else if( Features & SF_SkyLight )
 	{
-		if( Program->UpperSkyColor >= 0 && SimpleUniformDiffers(Program->HeldUpperSky,PixelConstants[Binding->UpperSkyColor],4) )
+		// (-1: no sky light of the pass's own)
+		const FLOAT* Upper = Binding->UpperSkyColor >= 0 ? PixelConstants[Binding->UpperSkyColor] : GSimpleNoSkyLight;
+		const FLOAT* Lower = Binding->LowerSkyColor >= 0 ? PixelConstants[Binding->LowerSkyColor] : GSimpleNoSkyLight;
+		if( Program->UpperSkyColor >= 0 && SimpleUniformDiffers(Program->HeldUpperSky,Upper,4) )
 		{
-			GL.Uniform4fv(Program->UpperSkyColor,1,PixelConstants[Binding->UpperSkyColor]);
+			GL.Uniform4fv(Program->UpperSkyColor,1,Upper);
 		}
-		if( Program->LowerSkyColor >= 0 && SimpleUniformDiffers(Program->HeldLowerSky,PixelConstants[Binding->LowerSkyColor],4) )
+		if( Program->LowerSkyColor >= 0 && SimpleUniformDiffers(Program->HeldLowerSky,Lower,4) )
 		{
-			GL.Uniform4fv(Program->LowerSkyColor,1,PixelConstants[Binding->LowerSkyColor]);
+			GL.Uniform4fv(Program->LowerSkyColor,1,Lower);
 		}
 	}
 
@@ -2179,8 +2192,8 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 		if( SimplePassFlags & SPF_LightPass )
 		{
 			// (a point or spot light without static shadowing, on a static mesh or BSP: the light passes of other
-			// meshes and lights are left out, as before)
-			if( BaseSampler && (Locations & (1 << GLSL_ATTRIB_Normal)) && VertexShader->FindConstant("LightPositionAndInvRadius")
+			// meshes and lights are left out; a colour that is the emissive is no diffuse colour to light)
+			if( BaseSampler && !Material.bColourIsEmissive && (Locations & (1 << GLSL_ATTRIB_Normal)) && VertexShader->FindConstant("LightPositionAndInvRadius")
 			&&	VertexShader->FindConstant("LocalToWorld") && !VertexShader->FindConstant("BoneMatrices")
 			&&	PixelShader->FindConstant("LightColorAndFalloffExponent") && appStrstr(PixelShader->TypeName,TEXT("FNoStaticShadowingPolicy")) )
 			{

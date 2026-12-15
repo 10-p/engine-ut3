@@ -2108,6 +2108,7 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 	Info.bModulate = Fired[SRS_Material] != INDEX_NONE && GSimpleRules[Fired[SRS_Material]].Applies == RuleSceneModulate;
 	Info.bReadsScene = M.bScene;
 	const UBOOL bColourIsEmissive = M.ColourRole == SRO_Emissive;
+	Info.bColourIsEmissive = bColourIsEmissive;
 	// The vertex colour the colour (its colour or its alpha) and the opacity are multiplied by.
 	const FTerm* ColourTerms[2] = { &M.Colour, NULL };
 	if( !M.Colour.bNone && M.Colour.IsBlend() )
