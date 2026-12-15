@@ -7920,4 +7920,80 @@ its brightest): 53 blended materials' colours and 27 emissives on retail. Withou
 tint keeps its hue at most at full brightness, and as light it adds draws at a quarter (a rim's at half), per draw,
 so a parameter's value is taken too (`ApplyViewFade`).
 
-Not yet seen in a page: no shots, no frame cost.
+**Rules from the owner's items.** Each owner item (DM-Arsenal, WAR-Onyx Coast, VCTF-Suspense, the character menu,
+the disc) was shot as UT3GL, the simple renderer before the rules, and with them, from the same `TELEPORT` view. Every
+run has `-FIXEDSEED`, so the player is the same character in every renderer and build (the random one differed per
+run, first-person arms and all), and every shot waits until neither the engine's streaming line nor the page's
+loading or streaming notice has shown for 5.6 s. What the shots showed, as rules:
+
+- Reads on the second texture coordinates. An opacity mask, a blend's second term or factor, and a colour's mask
+  laid out on their own coordinate set were read on the first: Arsenal's shaded walls (`..._Shaded`, a wall texture
+  times a mask's channel on the second set) came out black where the mask's texels at the first set's coordinates
+  were dark, waterfalls and rain had the wrong holes. Such reads now take the mask texture's coordinates, which
+  the mobile shaders carry (`MASK_TEXTURE_TEXCOORDS_SOURCE`); a read on a third set draws the blend's first term.
+  Retail: 24 opacities, 78 factors, 40 second terms.
+- An emissive masked by another texture's channel: the mask is read (Suspense's lamps are lit only in their glass).
+- A sum of a blend and a term: the term is added in each branch; a blend of two alike branches is one term.
+- A factor of the view's direction (a dot product with the camera or reflection vector) is no constant: it chose
+  a branch by its value at a right angle, and an orb's glow drew a negative constant (black). The branch the score
+  likes is drawn, marked as changing with the view; a flat term plus a direction follows the view; a constant
+  between constant bounds is clamped (an arm's rim term `1 - clamp(1.75 + dot)` is 0, not -0.75).
+- A term times a texture the programs do not draw keeps its hue at most at full brightness: its constants made up
+  for that texture (Onyx Coast's orb, a sphere of caustics times 31.5 times (8, 3, 11), drew white). 330 retail
+  colours have a constant above 1 there.
+- Colours zero by default and clamped modulations: TileBreak floors (a texture times a variation texture clamped
+  between 0.5 and 5, plus a colour parameter that is black by default) drew black. Of a sum, a term a parameter
+  scales by zero by default is left out unless the parameter reads the time; a texture's term a colour clamps above
+  zero draws no shape and is drawn as a modulation, within the bounds.
+- Of two colour textures that score alike, the one laid out as the mesh's coordinates are is kept before one
+  repeated, stretched or moved over it (a sky's panorama before its tiled sun, a pole's texture before a brick
+  detail). 208 retail materials change.
+- A look-up by the view's direction: a texture read at coordinates computed from the view's direction (a side light
+  by the view-space normal, a falloff by the camera angle) follows the view, and of a sum, a term that follows the
+  view gives way to one that does not. Characters drew their colour times a side light, 2.5 times over, where UT3GL
+  shows their team glow (seen once the shots had one character); light beams and fog sheets read their falloff
+  texture on the mesh's coordinates. 178 retail materials change rules: 91 opacities fade with the view, 40
+  emissives are a glow channel times a colour.
+- The white texture a flat colour reads went on the first unit the pixel shader did not sample among eight; a
+  shader sampling all eight (Arsenal's and Suspense's river) found none and the draw was skipped (black water).
+  Units past eight are taken where the context has them.
+- Depth-faded particles (the programs have no scene depth, so a particle that fades where it nears a surface cuts
+  into it hard): a polygon offset toward the eye was measured on Suspense's hoverboard trail and the disc's flare
+  and changed nothing in the shots; not kept.
+
+Against UT3GL, of the 28 owner items: 7 match (A1, A2, A6, G2, G3, O4, S7), 13 are close (the same look, a named
+difference: a dynamic light, a lens or a glow's hue, flatter ground without normal maps), 8 differ. Of those 8, the
+water of A4 and A5 is a grey sheet (its colour is the scene behind it plus a reflection), the red damage and death
+views of G4 and G6 are not drawn (UT3GL modulates the screen), O3's water has no sunset in it, S3's flag base is a
+green and red pattern, G7's charging glob is white; S6 is a BSP face whose material is the engine's default in
+every renderer, which retail draws black because no light reaches it, and which a face without a light map draws
+at full brightness here. The names' tie-break (a `_D` before an `_M`, and so on) now decides 166 retail materials
+and 61 of the mods' (187 and 71 before the view look-up rule, 236 and 94 before the layout tie-break).
+
+**Rule lines against the census.** The rule lines the engine logs (`-simplelog`) for the 430 materials of the shot
+runs that the census also has match it for 424; 6 differ, where the census cannot read a static switch's or a scene
+flag's value the engine has, or names a blend by the vertex colour differently.
+
+**Frame cost** (`fixed-view-bench.spec.js`, `-TIMERFRAMES`, `-FIXEDSEED`, a warm-up per arm, then a census round and
+four measured rounds alternating main and the rules; medians of the four):
+
+| View | Draws a frame, mobile + by hand (not drawn): main -> rules | Page CPU ms | GPU-process CPU ms | GPU ms |
+|---|---|---|---|---|
+| DM-Deck V1 | 739 + 635 (21) -> 759 + 635 (1) | 23.05 -> 23.44 (+2%) | 8.66 -> 8.82 (+2%) | 4.26 -> 4.63 (+8%) |
+| VCTF-Suspense V2 | 64 + 59 (3) -> 66 + 59 (1) | 17.36 -> 17.02 (-2%) | 4.46 -> 4.63 (+4%) | 3.78 -> 4.12 (+9%) |
+| WAR-Torlan V1 | 271 + 414 (3) -> 273 + 414 (2) | 24.12 -> 23.11 (-4%) | 7.39 -> 7.16 (-3%) | 5.07 -> 4.63 (-9%) |
+| A1 | 276 + 65 (2) -> 277 + 65 (1) | 19.23 -> 18.59 (-3%) | 5.26 -> 5.38 (+2%) | 3.74 -> 3.84 (+3%) |
+| A5 | 186 + 69 (2) -> 187 + 69 (1) | 19.01 -> 18.02 (-5%) | 5.01 -> 5.05 (+1%) | 4.37 -> 4.30 (-2%) |
+| S5 | 58 + 53 (3) -> 60 + 53 (1) | 17.91 -> 17.24 (-4%) | 4.45 -> 4.59 (+3%) | 4.52 -> 5.71 (+27%) |
+| S7 | 367 + 227 (9) -> 370 + 226 (1) | 20.55 -> 20.48 (0%) | 6.54 -> 6.55 (0%) | 4.18 -> 4.31 (+3%) |
+| O2 | 90 + 97 (1) -> 90 + 97 (1) | 19.48 -> 18.78 (-4%) | 5.03 -> 5.04 (0%) | 4.18 -> 4.34 (+4%) |
+
+Every view runs at 60 frames a second in both. The rules use about twice as many mobile programs per view (38 to
+52 on main, 89 to 110 with them: blends by a texture, emissive masks, alphas by a channel), at no measurable CPU cost:
+the page's CPU is the same or lower everywhere but DM-Deck. The GPU costs more where the rules draw what main left out:
+S5 (+1.2 ms, higher in three rounds of four) is the river, two light-mapped draws main skipped because the white
+texture found no free unit, now a translucent sheet over a third of the screen; DM-Deck (+0.4 ms, and +0.4 ms of page
+CPU) is 20 draws a frame of materials without a texture (effects coloured by a tint or the vertex colour) main could
+not bind; Suspense V2's +0.3 ms is within its rounds' spread (3.5 to 4.0 ms on main, 3.8 to 4.8 with the rules). The
+look classes that gained terms cost nothing measurable where nothing was added to the frame (A1, A5, S7, O2: within
+4%).
