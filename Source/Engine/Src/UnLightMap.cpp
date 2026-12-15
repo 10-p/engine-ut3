@@ -4,6 +4,7 @@
 =============================================================================*/
 
 #include "EnginePrivate.h"
+#include "SimpleMaterial.h"
 
 #define COMPRESS_LIGHTMAPS 1
 
@@ -76,6 +77,31 @@ void FLightSample::AddWeighted(const FLightSample& OtherSample,FLOAT Weight)
 void FLightMap::Serialize(FArchive& Ar)
 {
 	Ar << LightGuids;
+}
+
+void FLightMap::KeepDirectionalIfSimpleIsDark(const FVector4* ScaleVectors)
+{
+	// (the simple part is the light at the flat normal; the directional parts there give their sum over the root of three.
+	// Under a tenth of that, the simple shader tier would draw black what the game draws lit)
+	if( bAllowDirectionalLightMaps || !GRHISimpleMaterialHook || GIsEditor )
+	{
+		return;
+	}
+	FLOAT Simple = 0.0f, Flat = 0.0f;
+	for( INT Channel=0; Channel<3; Channel++ )
+	{
+		Simple = Max( Simple, ScaleVectors[SIMPLE_LIGHTMAP_COEF_INDEX][Channel] );
+		FLOAT Sum = 0.0f;
+		for( INT CoefficientIndex=0; CoefficientIndex<NUM_DIRECTIONAL_LIGHTMAP_COEF; CoefficientIndex++ )
+		{
+			Sum += ScaleVectors[CoefficientIndex][Channel];
+		}
+		Flat = Max( Flat, Sum / appSqrt(3.0f) );
+	}
+	if( Flat > 1e-3f && Simple < 0.1f * Flat )
+	{
+		bAllowDirectionalLightMaps = TRUE;
+	}
 }
 
 void FLightMap::FinishCleanup()
@@ -657,6 +683,11 @@ void FLightMap2D::Serialize(FArchive& Ar)
 
 	Ar << CoordinateScale << CoordinateBias;
 
+	if( Ar.IsLoading() && Textures[0] && Textures[1] && Textures[2] )
+	{
+		KeepDirectionalIfSimpleIsDark( ScaleVectors );
+	}
+
 	//Release unneeded texture references on load so they will be garbage collected.  This will keep from cooking simple lightmaps.
 	//In the editor we need to keep these references since they will need to be saved.
 	if (Ar.IsLoading() && (!GIsEditor || (GCookingTarget & UE3::PLATFORM_Console)))
@@ -810,6 +841,11 @@ void FLightMap1D::Serialize(FArchive& Ar)
 	}
 
 	SimpleSamples.Serialize( Ar, Owner );
+
+	if( Ar.IsLoading() && DirectionalSamples.GetElementCount() > 0 )
+	{
+		KeepDirectionalIfSimpleIsDark( ScaleVectors );
+	}
 
 	//remove the simple lighting bulk data when cooking for consoles.
 	if (Ar.IsLoading() && (GCookingTarget & UE3::PLATFORM_Console))
