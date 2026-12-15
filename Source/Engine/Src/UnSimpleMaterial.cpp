@@ -214,7 +214,6 @@ struct FTexRead
 	FLOAT		TilingU, TilingV;
 	UBOOL		bMoving;
 	BYTE		CoordinateIndex;				// 0 or 1; other sets are taken as the first, moving
-	UBOOL		bViewLookup;					// at coordinates computed from the view's direction (an environment's look-up)
 };
 
 /** A uniform subtree the compiler made a register of, and the component the term takes of it. */
@@ -1123,8 +1122,7 @@ public:
 		T.Tex = Read;
 		T.bDepthFade = S->IsA(UMaterialExpressionDepthBiasBlend::StaticClass());
 		// (a look-up by the view's direction, a rim or a side light by the view-space normal, follows the view)
-		T.Tex.bViewLookup = ReadsView( S->Coordinates.Expression );
-		T.bViewDependent = T.Tex.bViewLookup;
+		T.bViewDependent = ReadsView( S->Coordinates.Expression );
 		return T;
 	}
 
@@ -1537,8 +1535,7 @@ public:
 			}
 			UTexture2D* Texture2D = Cast<UTexture2D>(Texture);
 			const FSimpleTextureContent* Content = Texture2D ? GSimpleTextureContents.Find(Texture2D) : NULL;
-			// (a map looked up by the view's direction is an environment's, however blue: a normal map lies on the mesh)
-			if( Content && Content->bNormalLike && !Read.bViewLookup )
+			if( Content && Content->bNormalLike )
 			{
 				return TRUE;
 			}
