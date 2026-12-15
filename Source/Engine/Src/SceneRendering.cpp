@@ -139,29 +139,12 @@ FViewInfo::FViewInfo(const FSceneView* InView)
 	SimpleSceneGrade[0] = FVector(0.f,0.f,0.f);
 	SimpleSceneGrade[1] = SimpleSceneGrade[2] = FVector(1.f,1.f,1.f);
 	SimpleSceneGrade[3] = FVector(0.f,0.f,0.f);
-	if( PostProcessSettings || PostProcessChain )
+	if( PostProcessSettings && PostProcessSettings->bEnableSceneEffect )
 	{
-		const UBOOL bGrade = PostProcessSettings && PostProcessSettings->bEnableSceneEffect;
-		SimpleSceneGrade[0] = bGrade ? PostProcessSettings->Scene_Shadows : FVector(0.f,0.f,0.f);
-		SimpleSceneGrade[1] = bGrade ? PostProcessSettings->Scene_HighLights : FVector(1.f,1.f,1.f);
-		SimpleSceneGrade[2] = bGrade ? PostProcessSettings->Scene_MidTones : FVector(1.f,1.f,1.f);
-		SimpleSceneGrade[3] = FVector(bGrade ? PostProcessSettings->Scene_Desaturation : 0.f, 0.f, 0.f);
-		// (a post-process material that is the scene raised to a power and scaled folds in: drawn before the grade,
-		// pow(x * s^(1/p), p) graded is pow(x * s^(1/p) * h^(-1/p), p * m) while the grade has no shadows)
-		for( INT EffectIdx=0; PostProcessChain && EffectIdx < PostProcessChain->Effects.Num(); EffectIdx++ )
-		{
-			UMaterialEffect* Effect = Cast<UMaterialEffect>(PostProcessChain->Effects(EffectIdx));
-			FLOAT Power;
-			FVector Scale;
-			if( Effect && Effect->IsShown(InView) && GetSimpleSceneCurve( Effect->Material, Power, Scale ) && Scale.GetMin() > 0.f )
-			{
-				for( INT Channel=0; Channel<3; Channel++ )
-				{
-					SimpleSceneGrade[1][Channel] = appPow( SimpleSceneGrade[1][Channel] / Scale[Channel], 1.f / Power );
-					SimpleSceneGrade[2][Channel] *= Power;
-				}
-			}
-		}
+		SimpleSceneGrade[0] = PostProcessSettings->Scene_Shadows;
+		SimpleSceneGrade[1] = PostProcessSettings->Scene_HighLights;
+		SimpleSceneGrade[2] = PostProcessSettings->Scene_MidTones;
+		SimpleSceneGrade[3] = FVector(PostProcessSettings->Scene_Desaturation, 0.f, 0.f);
 	}
 
 	if( PostProcessChain )

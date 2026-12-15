@@ -203,9 +203,6 @@ extern INT GSimpleMaterialCounters[SMC_Count];
 extern FVector GSimpleSceneGrade[4];
 extern QWORD GSimpleSceneGradeFrame;
 
-/** Whether a post-process material is the scene raised to a power and scaled (Scene^Power * Scale): its power and scale. */
-UBOOL GetSimpleSceneCurve( class UMaterialInterface* Material, FLOAT& OutPower, FVector& OutScale );
-
 /** The texture's content seen in one of its smallest levels as it is made (rendering thread), while a renderer substitutes shaders. */
 void NoteSimpleTextureContent( const class UTexture2D* Texture, INT MipIndex, const void* Data );
 
