@@ -107,13 +107,12 @@ the mobile samplers at the texture units the engine bound.
     texture's term a colour clamps above zero is a modulation the programs cannot bound, drawn as one. Of a sum,
     a term a parameter scales by zero by default is left out (a colour the material adds only when it is set),
     and a term that follows the view gives way to one that does not (a character's team glow before its side light).
-    A blend by a texture's channel times constants that never reach a half draws its first term. A glow times a
-    moving texture of the material's own (a panner's mask) glows at that texture's mean. A mesh emitter's colour
-    is a parameter the emitter sets per draw, not the vertex colour;
+    A blend by a texture's channel times constants that never reach a half draws its first term. A mesh emitter's
+    colour is a parameter the emitter sets per draw, not the vertex colour;
   - classifiers veto what a texture may be shown as: a normal map (by its settings, by being read into Normal,
     by its content) is never colour, nor is a texture the material reads only through single channels. The
     content is one small level looked at when the texture is made (`NoteSimpleTextureContent`): its mean colour
-    (also as a shader reads it, an sRGB texture's in linear terms) and whether nearly every texel is a unit normal;
+    and whether nearly every texel is a unit normal;
   - an ordered table of named rules (`GSimpleRules`) says per slot (material, colour, emissive, opacity) what
     the programs draw; the first rule whose predicate holds fires, and the last of each slot is a fallback that
     never draws black or a normal map. No material, package or map name is in them, so unknown mods and maps
@@ -143,7 +142,8 @@ the mobile samplers at the texture units the engine bound.
   menu's tint) is drawn in that colour, multiplied into what is behind it: the driver sets the blend for that draw
   alone. The view's scene colour grade (its post-process settings' shadows, highlights, mid-tones and desaturation),
   which UT3GL applies in its post-process, is applied once a pixel in the copy of the scene to the viewport while it
-  is not the neutral one; a post-process material that raises the scene to a power and scales it folds into it.
+  is not the neutral one, each view's copy with that view's own grade (a scene capture's is its own, not the
+  main view's).
 
   An opaque or masked colour that is a cube map read by the reflection vector is drawn with the mobile pair's
   environment mapping (`USE_ENVIRONMENT_MAPPING`, lerp mode at amount one), its sphere map read made a cube read: the
@@ -292,9 +292,9 @@ two feature levels".
   channel of a texture, a translucent material's colour with an opacity of its own (half covering without one);
 - a terrain's fifth and further layers in one section, and its morphing between tessellation levels; a tree's
   near leaves are unlit where the pass has no vertex light map;
-- what moves or blinks in a material draws still: panning and rotating coordinates are read as they are at rest,
-  but an emissive gated by a moving texture of the material's own glows steadily at that texture's mean; a cube
-  map's reflection on water is its mean colour;
+- what moves or blinks in a material draws still: panning and rotating coordinates are read as they are at rest
+  (an emissive gated by a panning texture shows its frame at rest); a cube map's reflection on water is its mean
+  colour;
 - an opacity that changes with the view's direction (a rim, a camera angle) draws at a quarter of what it reads
   (a rim's at half), one that changes with distance draws without that, and a translucent material whose opacity
   fades with depth draws without the fade: the programs have neither the pixel's depth nor the scene's

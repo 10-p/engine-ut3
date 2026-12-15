@@ -8123,3 +8123,31 @@ with the water and soft sheets and the dark light maps too (three rounds), V1 4.
 3.48 / 3.44 ms: no change past the noise. Programs and load (a Chrome trace over the map's load, two boots each,
 medians, main against this tip): VCTF-Suspense 51 / 105 programs (107 before), 274 / 438 ms compiling and linking (459), load
 18.3 / 17.2 s; DM-Arsenal 46 / 93 programs (99), 232 / 397 ms (420), load 16.3 / 17.1 s.
+
+**Evidence for each change, and the menus.** Each change of the round above was held against what it moves:
+
+- The first-person Enforcer at Tokyo's V5 (dark olive before, white after in the sheets) is its light
+  environment's state when the frame is taken, not a rule: the tip before these changes drew it white in three of
+  four boots and olive in one, UT3GL near black in one boot and dark grey in another, and within one boot it holds
+  for 40 s. Its material's description is the same before and after.
+- The moving masks' mean (d6f23aa7) is reverted: shot with and without it on one probe build (Arsenal's A4, A5,
+  A7, Coret's V3, Tokyo's V5, the menus), no surface came visibly closer to UT3GL; Coret's strip moved from
+  (61, 74, 106) to (63, 77, 110) of UT3GL's (86, 116, 152), the powerup base's ring at A7 is alike either way.
+- The fold of a post-process material into the grade (98d2eb87) is reverted: a census line on the same probe build
+  listed every material a view folded, and only the main menu's (`MI_FX_MainMenu`, power 0.6, scale 0.24) was, on
+  every map shot and the menus, where the final copy is not graded: it changed no frame.
+- Each view's own grade at its final copy (092a476d) stays: on every map a 256x256 view (a scene capture into a
+  texture, with no post-process settings of its own) has its final copy a few hundred frames in; with the grade
+  noted when a view is made, that copy took the main view's grade (DM-Arsenal's highlights (0.6, 0.5, 0.3), Coret's
+  (0.5, 0.4, 0.4), Suspense's, Onyx Coast's).
+- The menus' backdrops (G8, G9) are dark because of the menu's post-process material: `MI_FX_MainMenu` (the scene
+  to the power 0.6, times 0.24) is drawn by the scene-modulate rule, multiplying the frame by 0.24; UT3GL raises its
+  HDR scene to that power first. Left out (a probe switch), the main menu's backdrop goes from 18 to 50 of UT3GL's
+  84 and its right wall from 15 to 41 of 81; the menus' light passes (on the characters, skinned) are not the
+  cause (`-SIMPLEDYNAMICLIGHTS` changes nothing there). Both are shot for the owner.
+- A light map's darkness by its texels rather than its scale vectors: decoding each texture light map's region in
+  its four atlases (16 DXT1 blocks each) costs 4.6 ms natively for CTF-Coret's 1,783 texture light maps and 2.9 ms
+  for Tokyo's 1,179; the atlases are 8 to 12 textures (3.5 to 6.3 MB) a map. The texels are not loaded when a
+  light map chooses its parts (`FLightMap2D::Serialize`), so the choice would move to after its atlases load and
+  before their upload frees them: not built.
+- Water, the owner's choice of the two shot: the water sheet at half opacity.
