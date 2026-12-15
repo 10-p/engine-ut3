@@ -116,8 +116,8 @@ written, then the command line's are put back). The player's name is `UTGame.ini
 keeps it ("Running"). Game pads are on (`[SDL2Drv.SDL2Client] UseJoystick`), the first one player one's with the
 keyboard and mouse (`PadsStartAtPlayerTwo` gives the pads players two to four), headphone audio is off
 (`[ALAudio.ALAudioDevice] UseHRTF`). A run with
-SimpleGL takes the world detail of the lowest level and one sample per pixel whatever its level; its settings are
-saved as they were asked.
+SimpleGL takes the world detail of the lowest level (but for the detail mode, the trees' leaves and fronds and
+decals) and one sample per pixel whatever its level; its settings are saved as they were asked.
 
 **The pointer in a page.** The menus take the page's own pointer, as the UE1 and UE2 games' menus do there: the
 browser shows its arrow, the menus follow it and draw no cursor of their own, and nothing is locked. Play locks it

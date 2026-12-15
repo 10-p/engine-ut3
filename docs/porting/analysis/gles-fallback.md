@@ -205,8 +205,9 @@ lists a linked program's uniforms and feeds each from the register the constant 
 shader gives that name (a `mat4` from four registers as its columns, so HLSL's `mul(M,v)` is `M * v`), samplers
 from the units. A new one is a table entry and two strings (`GSimpleNamedSources`).
 
-A run with SimpleGL takes the lowest level's world detail, which has the trees' leaves and fronds off; those two
-stay as the settings ask, since they are textured meshes like any other.
+A run with SimpleGL takes the lowest level's world detail, which has the trees' leaves and fronds off and the
+meshes of the higher detail modes left out; those stay as the settings ask, since they are textured meshes like any
+other (without a detail mode's meshes, an unlit backdrop behind them showed, black once darkened: WAR-Islander).
 
 Three things the session needed outside the shaders:
 
