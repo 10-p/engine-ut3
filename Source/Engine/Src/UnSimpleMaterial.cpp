@@ -1641,13 +1641,13 @@ public:
 		Blends: what the programs draw of them.
 	-------------------------------------------------------------------------*/
 
-	/** A blend factor's likely value: a constant's own, a vertex colour's 1, a texture's mean times its constant, else 0.5. */
-	static FLOAT Typical( const FTerm& F )
+	/** A blend factor's likely value: a constant's own, a vertex colour's 1, with bContent a texture's mean times its constant, else 0.5. */
+	static FLOAT Typical( const FTerm& F, UBOOL bContent = FALSE )
 	{
 		if( F.IsFlat() && !F.NumLive && (!F.bViewDependent || F.bFresnel) ) { return F.Const[0]; }
 		if( F.VertexColor >= 0 && !F.Tex.Sample ) { return 1.0f; }
 		FLOAT Mean = 0.0f;
-		if( F.Tex.Sample && !F.IsBlend() && !F.Mask.Sample && F.VertexColor < 0 && !F.NumLive && !F.bViewDependent && !F.bFresnel && !F.bGeometry
+		if( bContent && F.Tex.Sample && !F.IsBlend() && !F.Mask.Sample && F.VertexColor < 0 && !F.NumLive && !F.bViewDependent && !F.bFresnel && !F.bGeometry
 		&&	ReadMean(F.Tex,Mean) )
 		{
 			return Clamp( Mean * F.Const[0], 0.0f, 1.0f );
@@ -1655,12 +1655,13 @@ public:
 		return 0.5f;
 	}
 
-	FTerm PickBranch( FTerm T, INT Role )
+	/** One branch of a blend; bContent (a material's emissive): a texture factor's mean picks it. */
+	FTerm PickBranch( FTerm T, INT Role, UBOOL bContent = FALSE )
 	{
 		const FTerm& A = Pool(T.BlendA);
 		const FTerm& B = Pool(T.BlendB);
 		const FTerm& F = Pool(T.BlendFactor);
-		const FLOAT W = Typical(F);
+		const FLOAT W = Typical(F,bContent);
 		FTerm Pick = Abs(W - 0.5f) < 0.01f ? (Score(A,Role) >= Score(B,Role) ? A : B) : (W > 0.5f ? B : A);
 		Pick.Drop( FString(TEXT("blend by ")) + Describe(F) );
 		Pick.bScene = Pick.bScene || T.bScene;
@@ -1669,12 +1670,12 @@ public:
 		return Pick;
 	}
 
-	FTerm Collapse( FTerm In, INT Role )
+	FTerm Collapse( FTerm In, INT Role, UBOOL bContent = FALSE )
 	{
 		FTerm T = In;
 		for( INT Step=0; Step<16 && !T.bNone && T.IsBlend(); Step++ )
 		{
-			T = PickBranch( T, Role );
+			T = PickBranch( T, Role, bContent );
 		}
 		return T;
 	}
@@ -2066,7 +2067,7 @@ static void ReduceMaterial( FSimpleReducer& R, UMaterial* Material, FReduced& M 
 	M.ColourRole = bFromEmissive ? SRO_Emissive : SRO_Diffuse;
 	M.bScene = ReadsScene(R,Colour) || ReadsScene(R,Emissive) || ReadsScene(R,Opacity) || (!Distortion.bNone && !Distortion.bZero);
 	M.Colour = R.Veto( R.Simplify(Colour,M.ColourRole) );
-	M.Emissive = R.Veto( R.Collapse(Emissive,SRO_Emissive) );
+	M.Emissive = R.Veto( R.Collapse(Emissive,SRO_Emissive,TRUE) );
 	M.Opacity = R.Veto( R.Collapse(Opacity,SRO_Alpha) );
 }
 
