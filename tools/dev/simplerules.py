@@ -539,7 +539,7 @@ def read_textures(pk, world):
             world.tex[name] = dict(cube='Cube' in cls, cls=cls, comp=str(q.get('CompressionSettings', 'TC_Default')),
                                    group=str(q.get('LODGroup', 'TEXTUREGROUP_World')), unpack=q.get('UnpackMin', 0.0),
                                    fmt=str(q.get('Format', '')), noalpha=bool(q.get('CompressionNoAlpha')),
-                                   srgb=bool(q.get('SRGB', True)), at=(pk.path, i + 1),
+                                   at=(pk.path, i + 1),
                                    faces=[pk.full_name(q[f]) for f in ('FacePosX', 'FaceNegX', 'FacePosY', 'FaceNegY', 'FacePosZ', 'FaceNegZ') if q.get(f)])
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -567,7 +567,7 @@ def _texels(fmt, w, h, d):
     return None
 
 def texture_content(world, name):
-    """(mean as read [3], normal-like, mean as stored [3]) of a 2D texture, as NoteSimpleTextureContent notes it; None when not seen."""
+    """(mean [3], normal-like) of a 2D texture, as NoteSimpleTextureContent notes it; None when not seen."""
     info = world.texture(name)
     if not info or info.get('cube') or 'at' not in info: return None
     if 'content' in info: return info['content']
@@ -594,8 +594,7 @@ def texture_content(world, name):
                 n = len(px)
                 unit = sum(1 for c in px if abs(math.sqrt(sum((x * 2 - 1) ** 2 for x in c)) - 1.0) < 0.2)
                 mean = [sum(c[k] for c in px) / n for k in range(3)]
-                read = [sum((c[k] ** 2.2 if info['srgb'] else c[k]) for c in px) / n for k in range(3)]
-                info['content'] = (read, unit >= n * 9 // 10 and mean[2] > 0.75 and abs(mean[0] - 0.5) < 0.15 and abs(mean[1] - 0.5) < 0.15, mean)
+                info['content'] = (mean, unit >= n * 9 // 10 and mean[2] > 0.75 and abs(mean[0] - 0.5) < 0.15 and abs(mean[1] - 0.5) < 0.15)
                 break
     except Exception:
         info['content'] = None
@@ -606,16 +605,7 @@ def texture_mean(name):
     info = _WORLD.texture(name) if _WORLD else None
     if not info: return None
     seen = [c for c in (texture_content(_WORLD, f) for f in (info.get('faces') or [name])) if c and not c[1]]
-    return [sum(c[2][k] for c in seen) / len(seen) for k in range(3)] if seen else None
-
-def read_mean(t):
-    """ReadMean: what a read gives on the whole as the shader reads it; None when not known."""
-    if t is None or _WORLD is None or t.channel == 3: return None
-    c = texture_content(_WORLD, t.texture)
-    if not c or c[1]: return None
-    m = c[0]
-    v = 0.3 * m[0] + 0.59 * m[1] + 0.11 * m[2] if t.channel == LUM else m[t.channel if t.channel < 3 else 0]
-    return 1.0 - v if t.oneminus else v
+    return [sum(c[0][k] for c in seen) / len(seen) for k in range(3)] if seen else None
 
 def index(paths, world):
     """Reads every package once for its textures' settings and its materials' places, keeping no package."""
