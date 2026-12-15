@@ -202,6 +202,8 @@ public:
 	FVector GradeNoted[4];
 	DWORD GradeSerial;
 	UBOOL bGradeOn;
+	/** The last draw was a modulation (FSimpleMaterialInfo::bModulate): its blend is set back before the next. */
+	UBOOL bModulating;
 	void NoteGrade();
 	void SetGrade(GLint Desaturation,GLint Scale,GLint MidTones,GLint Shadows,DWORD& Set,INT Kind);
 	/** Bumped when the bindings are all found again. */

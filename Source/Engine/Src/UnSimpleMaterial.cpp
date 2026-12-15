@@ -1799,7 +1799,19 @@ struct FSimpleRule
 	UBOOL			(*Applies)( const FReduced& M );
 };
 
-static UBOOL RuleSceneOpaque( const FReduced& M )	{ return M.bScene && (M.BlendMode == BLEND_Opaque || M.BlendMode == BLEND_Masked); }
+/** An opaque or masked material whose colour is a colour of its own times the scene behind it (not the scene alone). */
+static UBOOL Modulates( const FReduced& M )
+{
+	const FTerm& C = M.Colour;
+	if( !M.bScene || (M.BlendMode != BLEND_Opaque && M.BlendMode != BLEND_Masked) || C.bNone || C.bZero || !C.bScene || C.IsBlend() )
+	{
+		return FALSE;
+	}
+	return C.Tex.Sample || C.NumLive || C.VertexColor >= 0 || Abs(C.Const[0] - 1.0f) > 1e-4f || Abs(C.Const[1] - 1.0f) > 1e-4f || Abs(C.Const[2] - 1.0f) > 1e-4f;
+}
+
+static UBOOL RuleSceneModulate( const FReduced& M )	{ return Modulates(M); }
+static UBOOL RuleSceneOpaque( const FReduced& M )	{ return M.bScene && (M.BlendMode == BLEND_Opaque || M.BlendMode == BLEND_Masked) && !Modulates(M); }
 static UBOOL RuleSceneOnly( const FReduced& M )		{ return M.bScene && !OwnColour(M); }
 static UBOOL RuleSceneColour( const FReduced& M )	{ return M.bScene; }
 static UBOOL RuleAlways( const FReduced& M )		{ return TRUE; }
@@ -1821,6 +1833,7 @@ static UBOOL RuleOpacityVertex( const FReduced& M )	{ return !M.Opacity.bNone &&
 static const FSimpleRule GSimpleRules[] =
 {
 	// What is drawn at all.
+	{ SRS_Material,	TEXT("scene-modulate"),		RuleSceneModulate },	// a colour of its own times the scene: that colour, multiplied into it
 	{ SRS_Material,	TEXT("scene-opaque"),		RuleSceneOpaque },		// an opaque material that reads the scene: a post-process, not drawn
 	{ SRS_Material,	TEXT("scene-only"),			RuleSceneOnly },		// reads the scene and has nothing of its own: not drawn
 	{ SRS_Material,	TEXT("scene+colour"),		RuleSceneColour },		// its own colour, in its blend mode, without the scene
@@ -1846,6 +1859,12 @@ static const FSimpleRule GSimpleRules[] =
 	{ SRS_Opacity,	TEXT("opacity-vertex"),		RuleOpacityVertex },
 	{ SRS_Opacity,	TEXT("opacity-default"),	RuleAlways },			// what cannot be read: half covering
 };
+
+/** Whether the material rule that fired leaves the material out: a post-process, or the scene with nothing of its own. */
+static UBOOL NotDrawn( INT Fired )
+{
+	return Fired != INDEX_NONE && (GSimpleRules[Fired].Applies == RuleSceneOpaque || GSimpleRules[Fired].Applies == RuleSceneOnly);
+}
 
 /*-----------------------------------------------------------------------------
 	A material's description.
@@ -2038,7 +2057,7 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 		Fired[Slot] = INDEX_NONE;
 		for( INT Index=0; Index<ARRAY_COUNT(GSimpleRules) && Fired[Slot] == INDEX_NONE; Index++ )
 		{
-			if( GSimpleRules[Index].Slot == Slot && (Slot == SRS_Material || Fired[SRS_Material] > 1) && GSimpleRules[Index].Applies(M) )
+			if( GSimpleRules[Index].Slot == Slot && (Slot == SRS_Material || !NotDrawn(Fired[SRS_Material])) && GSimpleRules[Index].Applies(M) )
 			{
 				Fired[Slot] = Index;
 				Info.Rules[Slot] = GSimpleRules[Index].Name;
@@ -2046,8 +2065,9 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 		}
 	}
 	FString Lost;
-	// (the first two rules of the table: not drawn)
-	Info.bNotDrawn = Fired[SRS_Material] <= 1;
+	// (the rules that leave it out: not drawn)
+	Info.bNotDrawn = NotDrawn(Fired[SRS_Material]);
+	Info.bModulate = Fired[SRS_Material] != INDEX_NONE && GSimpleRules[Fired[SRS_Material]].Applies == RuleSceneModulate;
 	Info.bReadsScene = M.bScene;
 	const UBOOL bColourIsEmissive = M.ColourRole == SRO_Emissive;
 	// The vertex colour the colour (its colour or its alpha) and the opacity are multiplied by.
@@ -2208,7 +2228,7 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 				GSimpleMaterialCounters[SMC_MaskAsRgb] += Shown[Index]->Tex.Channel == SCH_Rgb && R.IsMask(Shown[Index]->Tex) ? 1 : 0;
 			}
 		}
-		if( M.bScene && (M.BlendMode == BLEND_Opaque || M.BlendMode == BLEND_Masked || (M.BlendMode == BLEND_Translucent && FString(Info.Rules[SRS_Opacity]) == TEXT("opaque"))) )
+		if( M.bScene && !Info.bModulate && (M.BlendMode == BLEND_Opaque || M.BlendMode == BLEND_Masked || (M.BlendMode == BLEND_Translucent && FString(Info.Rules[SRS_Opacity]) == TEXT("opaque"))) )
 		{
 			GSimpleMaterialCounters[SMC_SceneOpaque]++;
 		}

@@ -75,6 +75,7 @@ FSimpleGLDynamicRHI::FSimpleGLDynamicRHI()
 	HeightFogFrame = 0;
 	bHeightFogOn = FALSE;
 	bGradeOn = FALSE;
+	bModulating = FALSE;
 	GradeSerial = 0;
 	appMemzero(Grade,sizeof(Grade));
 	appMemzero(GradeNoted,sizeof(GradeNoted));
@@ -130,7 +131,7 @@ enum { SF_EmissiveChannelShift = 19 };
 enum ESimpleGradeKind { SGK_Full, SGK_Added, SGK_None };
 static INT GradeKindOf(const FSimpleMaterialInfo* Material)
 {
-	return !Material ? SGK_Full : Material->BlendMode == BLEND_Modulate ? SGK_None : Material->BlendMode == BLEND_Additive ? SGK_Added : SGK_Full;
+	return !Material ? SGK_Full : (Material->BlendMode == BLEND_Modulate || Material->bModulate) ? SGK_None : Material->BlendMode == BLEND_Additive ? SGK_Added : SGK_Full;
 }
 
 struct FMobileDefine
@@ -2603,6 +2604,15 @@ void FSimpleGLDynamicRHI::SetGrade(GLint Desaturation,GLint Scale,GLint MidTones
 
 UBOOL FSimpleGLDynamicRHI::PrepareSubstituteProgram()
 {
+	// (a modulation's blend is this driver's, for that draw alone: the opaque state the engine set comes back)
+	if( bModulating )
+	{
+		if( !bBlendEnabled )
+		{
+			GL.Disable(GL_BLEND);
+		}
+		bModulating = FALSE;
+	}
 	// (whether the level has height fog: the fog pass was seen in the last frames; when that changes, every binding
 	// is found again, with the fog or without it)
 	const UBOOL bFogNow = HeightFogFrame != 0 && GFrameCounter - HeightFogFrame <= 2;
@@ -2632,6 +2642,14 @@ UBOOL FSimpleGLDynamicRHI::PrepareSubstituteProgram()
 	}
 	if( PrepareSimpleProgram() != NULL )
 	{
+		if( SimpleMaterial->bModulate && !bBlendEnabled )
+		{
+			// (its colour times what is behind it, as UT3GL's scene read does)
+			GL.Enable(GL_BLEND);
+			GL.BlendEquationSeparate(GL_FUNC_ADD,GL_FUNC_ADD);
+			GL.BlendFuncSeparate(GL_DST_COLOR,GL_ZERO,GL_ZERO,GL_ONE);
+			bModulating = TRUE;
+		}
 		return TRUE;
 	}
 	if( GOpenGLSimpleSession )

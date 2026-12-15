@@ -669,9 +669,20 @@ def rule(slot, name):
     def deco(f): RULES.append((slot, name, f)); return f
     return deco
 
+def modulates(r):
+    """An opaque or masked material whose colour is a colour of its own times the scene behind it (not the scene alone)."""
+    t = r['colour']
+    if not r['scene'] or r['blend'] not in ('BLEND_Opaque', 'BLEND_Masked') or t is None or t.zero or not t.scene or t.blend: return False
+    return t.tex is not None or bool(t.live) or t.vcol is not None or any(abs(c - 1.0) > 1e-4 for c in t.const[:3])
+
+@rule('material', 'scene-modulate')
+def _(m, r, o):
+    if not modulates(r): return False
+    o.modulate = True; return True                      # (its colour, multiplied into what is behind it)
+
 @rule('material', 'scene-opaque')
 def _(m, r, o):
-    if not r['scene'] or r['blend'] not in ('BLEND_Opaque', 'BLEND_Masked'): return False
+    if not r['scene'] or r['blend'] not in ('BLEND_Opaque', 'BLEND_Masked') or modulates(r): return False
     o.draw = False; return True                         # (a post-process material)
 
 def readable_opacity(t):
@@ -795,7 +806,7 @@ def decide(m):
         for t in shown(r['colour']) + shown(r['emissive']):
             if classify(m, t) == 'normal': o.counters['normal-as-colour'] += 1
             if t.channel == RGB and is_mask(m, t): o.counters['mask-as-rgb'] += 1
-        if r['scene'] and (r['blend'] in ('BLEND_Opaque', 'BLEND_Masked') or (r['blend'] == 'BLEND_Translucent' and o.rules.get('opacity') == 'opaque')):
+        if r['scene'] and not getattr(o, 'modulate', False) and (r['blend'] in ('BLEND_Opaque', 'BLEND_Masked') or (r['blend'] == 'BLEND_Translucent' and o.rules.get('opacity') == 'opaque')):
             o.counters['scene-opaque'] += 1
     o.vetoes = m.vetoes
     return r, o
