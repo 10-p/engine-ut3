@@ -2367,6 +2367,13 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 			const FLOAT Fade = M.Opacity.bFresnel ? 0.5f : 0.25f;
 			for( INT C=0; C<4; C++ ) { Info.AlphaTint.Constant[C] *= Fade; }
 		}
+		if( M.BlendMode == BLEND_Translucent && M.Opacity.bDepthFade && (M.Opacity.bViewDependent || M.Opacity.bFresnel)
+		&&	Info.AlphaSource != SAS_One && Opacity != TEXT("opacity-water-sheet") )
+		{
+			// (a soft sheet, faded by depth where it meets what is behind it and by the view, neither of which the programs
+			// draw: a quarter of its opacity)
+			for( INT C=0; C<4; C++ ) { Info.AlphaTint.Constant[C] *= 0.25f; }
+		}
 		Info.bVertexAlpha = Info.bVertexAlpha && Info.AlphaSource != SAS_One;
 	}
 
