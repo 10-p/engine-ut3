@@ -8090,7 +8090,8 @@ change, lit, unlit and lighting only (`viewmode`), in both renderers, `-FIXEDSEE
   tried and taken out: a mean is the whole texture's, and the strip lies on the 2% of its mask that is lit.
 - WAR-Dusk, V3 (`-866.0 13600.0 807.1 33461 7617`): the dark panel near the top is the wall behind a louvred
   structure the simple tier left out, as it took the lowest bucket's detail mode; UT3GL with `DetailMode=0` shows
-  the same wall. The lighting branch keeps the detail mode as asked (`a94dee7f` there).
+  the same wall. The owner keeps the tier at the lowest detail mode, so Dusk stays as UT3GL draws it at
+  `DetailMode=0`.
 - WAR-OnyxCoast, O3: the ocean (`M_LT_Onyx_WaterPlane_DCR_Normal_01b`) is a cube map read by the reflection vector
   times (1, -1, 1). An opaque or masked colour that is a cube map read by the reflection vector is now drawn with the
   mobile pair's environment mapping (`USE_ENVIRONMENT_MAPPING`, lerp mode, amount one), its sphere map read made a
