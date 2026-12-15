@@ -905,13 +905,6 @@ def decide(m):
         if slot != 'material' and not o.draw: break
         for s, name, f in RULES:
             if s == slot and f(m, r, o): o.rules[slot] = name; break
-    # (a moving mask of the material's own gates a glow in time: the glow at its mean, steady)
-    e = r['emissive']
-    if o.rules.get('emissive') in ('emissive-texture', 'emissive-channel', 'emissive-tint') and e is not None and e.mask is not None and e.mask.uv[3] and e.mask.key[0] == 'tex':
-        mean = read_mean(e.mask)
-        if mean is not None:
-            e = e.copy(); e.const = [c * mean for c in e.const[:3]] + e.const[3:]; e.dropped.append('mask ' + repr(e.mask) + ' at its mean'); e.mask = None
-            r['emissive'] = e
     # the counters: what must never be drawn
     if o.draw:
         for t in shown(r['colour']) + shown(r['emissive']):
