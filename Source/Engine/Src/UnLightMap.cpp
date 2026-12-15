@@ -82,7 +82,7 @@ void FLightMap::Serialize(FArchive& Ar)
 void FLightMap::KeepDirectionalIfSimpleIsDark(const FVector4* ScaleVectors)
 {
 	// (the simple part is the light at the flat normal; the directional parts there give their sum over the root of three.
-	// Under a tenth of that, the simple shader tier would draw black what the game draws lit)
+	// Under a quarter of that, the simple shader tier would draw dark what the game draws lit)
 	if( bAllowDirectionalLightMaps || !GRHISimpleMaterialHook || GIsEditor )
 	{
 		return;
@@ -98,7 +98,7 @@ void FLightMap::KeepDirectionalIfSimpleIsDark(const FVector4* ScaleVectors)
 		}
 		Flat = Max( Flat, Sum / appSqrt(3.0f) );
 	}
-	if( Flat > 1e-3f && Simple < 0.1f * Flat )
+	if( Flat > 1e-3f && Simple < 0.25f * Flat )
 	{
 		bAllowDirectionalLightMaps = TRUE;
 	}
