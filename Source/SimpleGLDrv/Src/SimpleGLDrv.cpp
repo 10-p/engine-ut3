@@ -1239,12 +1239,13 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 			bEnvironmentLit = TRUE;
 		}
 	}
-	else if( !bBlended && !(Features & (SF_Decal | SF_Skinned)) && Material.BaseTexture != INDEX_NONE && !Material.bColourIsEmissive
+	else if( !bBlended && !(Features & SF_Decal) && Material.BaseTexture != INDEX_NONE && !Material.bColourIsEmissive
 	&&	!(Material.Rules[SRS_Emissive] && appStrcmp(Material.Rules[SRS_Emissive],TEXT("emissive-dropped")) == 0) )
 	{
-		// (an opaque surface of a static mesh or BSP with no light in its base pass: unlit there, as in the full renderer;
-		// a colour no light pass can draw, one that is the emissive or one whose emissive the rules dropped keeps its light)
-		Features |= SF_SkyLight;
+		// (an opaque surface with no light in its base pass: unlit there, as in the full renderer, a skeletal mesh's only
+		// in a light environment; a colour no light pass can draw, one that is the emissive or one whose emissive the
+		// rules dropped keeps its light)
+		Features |= (Features & SF_Skinned) ? 0 : SF_SkyLight;
 		bEnvironmentLit = TRUE;
 	}
 	if( Material.BlendMode == BLEND_Masked )
