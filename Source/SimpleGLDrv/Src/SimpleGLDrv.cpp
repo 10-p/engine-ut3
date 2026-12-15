@@ -2050,7 +2050,8 @@ FSimpleNamedProgram* FSimpleGLDynamicRHI::FindOrBuildNamedProgram(INT SourceInde
 				{
 					*Bracket = 0;
 				}
-				if( Uniform.Location >= 0 && strncmp(Uniform.Name,"u_",2) != 0 )
+				// (the program's own, "u_" and the grade's, are not the engine's shaders' constants)
+				if( Uniform.Location >= 0 && strncmp(Uniform.Name,"u_",2) != 0 && strncmp(Uniform.Name,"Grade",5) != 0 )
 				{
 					Program->Uniforms.AddItem(Uniform);
 				}
