@@ -1068,7 +1068,7 @@ void FSystemSettings::SetResolution(INT InSizeX, INT InSizeY, UBOOL InFullscreen
  * texture. The passes around that (one per dynamic light, projected shadows, the post-process chain, several
  * samples per pixel) are the translated shaders' and cost more than the simple shaders save, so a run with it
  * takes the world detail of the lowest quality bucket and one sample per pixel, whatever its bucket, but for
- * the trees' leaves and fronds and decals. Texture
+ * the trees' leaves and fronds, decals and the detail mode. Texture
  * detail and the picture's size stay as asked. What the settings asked for is kept, and is what gets saved.
  */
 static FSystemSettingsDataWorldDetail GWorldDetailAsked;
@@ -1087,11 +1087,13 @@ void FSystemSettings::ApplySimpleTier()
 		GWorldDetailAsked = (const FSystemSettingsDataWorldDetail&)(*this);
 		GMaxMultiSamplesAsked = MaxMultiSamples;
 		(FSystemSettingsDataWorldDetail&)(*this) = (const FSystemSettingsDataWorldDetail&)GetDefaultSettings(FSL_Level1);
-		// (the trees' leaves and fronds, and decals, are textured meshes like any other: they stay as asked)
+		// (the trees' leaves and fronds, decals and the meshes of a higher detail mode are textured meshes like any other:
+		// they stay as asked)
 		bAllowSpeedTreeLeaves		= GWorldDetailAsked.bAllowSpeedTreeLeaves;
 		bAllowSpeedTreeFronds		= GWorldDetailAsked.bAllowSpeedTreeFronds;
 		bAllowStaticDecals			= GWorldDetailAsked.bAllowStaticDecals;
 		bAllowDynamicDecals			= GWorldDetailAsked.bAllowDynamicDecals;
+		DetailMode					= GWorldDetailAsked.DetailMode;
 		// (a dynamic light is a pass more over what it lights, which the tier draws with a program of its own:
 		// -SIMPLEDYNAMICLIGHTS keeps them as asked, else they stay off as the lowest bucket has them)
 		if( ParseParam(appCmdLine(),TEXT("SIMPLEDYNAMICLIGHTS")) )
