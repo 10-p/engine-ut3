@@ -8042,3 +8042,19 @@ Main's numbers are those of the earlier bench within 0.4 ms, so the rise over th
 pass's: 0.15 to 0.4 ms where little is translucent (A1, O2, S7, Torlan), the grade every pixel pays; 0.8 ms on
 DM-Deck and 1.35 ms on A5, where the fog sheets and the waterfalls' splash clouds lay many translucent layers that each
 pay it. Every view still runs at 60 frames a second.
+
+**The grade in the final copy.** The simple renderer copies the scene to the viewport before the HUD with a program of
+its own (the gamma correction); the grade now lives there, as retail's post-process grades (pow(saturate(C - S) / H,
+M), then desaturated), once a pixel after the layers are blended; a map without a grade gets the plain copy. GPU ms
+a frame, medians of four alternated rounds, main / per draw / final copy: DM-Deck 4.28 / 5.23 / 4.42, WAR-Torlan
+4.62 / 4.80 / 5.02, VCTF-Suspense V2 3.48 / 4.19 / 3.81, A1 3.72 / 4.24 / 3.87, A5 3.96 / 5.50 / 4.30, S5 4.39 / 5.46 /
+4.82. The shots are alike either way (A1, S1, G2).
+
+A post-process material that raises the scene to a power and scales it (scene^p * b, constants or the instance's
+parameters) folds into the grade: before a grade without shadows it is the grade's highlights times b^(-1/p) and its
+mid-tones times p. The main menu's (p 0.6, b 0.24) loses its teal cast but stays dark: UT3GL's menu scene goes well
+above 1 before that scale, the simple renderer's stops at 1. The Krall screen's pale ground is soft sheets whose
+opacity is depth-faded and follows the view (186 retail materials, the rivers among them), drawn without the fade
+where they meet the ground; left out or at a quarter of their opacity the screen comes close to UT3GL's: for the
+owner. The jump boots on Arsenal's powerup base stay pale: their reflection is a cube map the programs leave out of
+a product whose texture they keep, with the constants (408, 265, 61) that made up for it.
