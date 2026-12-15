@@ -15,10 +15,10 @@ input to a term (a texture's channel or colour times a tint, or a blend of two s
 meets (normal maps and masks are vetoed as colour) and asks an ordered table of rules what the simple programs draw.
 This file does the same on the graphs retail's cooked packages keep; the names mirror the C++.
 """
-import sys, os, struct, collections, math
+import sys, os, struct, collections, math, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from upk import Package
-from uprops import props
+from upk import Package, R, lzo_decompress
+from uprops import props, Reader as _Reader
 
 ME = 'MaterialExpression'
 SAMPLES = {'TextureSample', 'TextureSampleParameter2D', 'TextureSampleParameterMovie', 'TextureSampleParameterCube',
@@ -487,11 +487,15 @@ def oneminus(t):
 # ---------------------------------------------------------------------------------------------------------------
 # The world: textures and parameters across packages
 
+_WORLD = None
+
 class World:
     """The textures' settings and where each material is (its file and export) over every package; the packages
     themselves are read one at a time, and only the last few are kept."""
     def __init__(self):
+        global _WORLD
         self.tex = {}; self.instances = {}; self.materials = {}; self.open = collections.OrderedDict()
+        _WORLD = self
     def texture(self, name): return self.tex.get(name)
     def package(self, path):
         pk = self.open.pop(path, None) or Package(path)
@@ -514,7 +518,76 @@ def read_textures(pk, world):
             except Exception: q = {}
             world.tex[name] = dict(cube='Cube' in cls, cls=cls, comp=str(q.get('CompressionSettings', 'TC_Default')),
                                    group=str(q.get('LODGroup', 'TEXTUREGROUP_World')), unpack=q.get('UnpackMin', 0.0),
-                                   fmt=str(q.get('Format', '')), noalpha=bool(q.get('CompressionNoAlpha')))
+                                   fmt=str(q.get('Format', '')), noalpha=bool(q.get('CompressionNoAlpha')),
+                                   srgb=bool(q.get('SRGB', True)), at=(pk.path, i + 1))
+
+# ---------------------------------------------------------------------------------------------------------------
+# What a texture holds (NoteSimpleTextureContent): its first stored level of at most 16x16, decoded
+
+def _dxt_colours(b, four):
+    c0, c1 = struct.unpack_from('<HH', b, 0)
+    def rgb(c): return [((c >> 11) & 31) / 31.0, ((c >> 5) & 63) / 63.0, (c & 31) / 31.0]
+    a, z = rgb(c0), rgb(c1)
+    if c0 > c1 or four: return [a, z, [(2 * x + y) / 3.0 for x, y in zip(a, z)], [(x + 2 * y) / 3.0 for x, y in zip(a, z)]]
+    return [a, z, [(x + y) / 2.0 for x, y in zip(a, z)], [0.0, 0.0, 0.0]]
+
+def _texels(fmt, w, h, d):
+    if fmt in ('PF_DXT1', 'PF_DXT3', 'PF_DXT5'):
+        bb = 8 if fmt == 'PF_DXT1' else 16
+        out = []
+        for k in range(max(1, (w + 3) // 4) * max(1, (h + 3) // 4)):
+            col = d[k * bb + bb - 8:k * bb + bb]
+            if len(col) < 8: return None
+            cs = _dxt_colours(col, fmt != 'PF_DXT1'); idx, = struct.unpack_from('<I', col, 4)
+            out += [cs[(idx >> (2 * t)) & 3] for t in range(16)]
+        return out
+    if fmt == 'PF_A8R8G8B8': return [[d[4 * i + 2] / 255.0, d[4 * i + 1] / 255.0, d[4 * i] / 255.0] for i in range(w * h)]
+    if fmt == 'PF_G8': return [[d[i] / 255.0] * 3 for i in range(w * h)]
+    return None
+
+def texture_content(world, name):
+    """(mean as read [3], normal-like) of a 2D texture, as NoteSimpleTextureContent notes it; None when not seen."""
+    info = world.texture(name)
+    if not info or info.get('cube') or 'at' not in info: return None
+    if 'content' in info: return info['content']
+    info['content'] = None
+    try:
+        pk = world.package(info['at'][0]); e = pk.exports[info['at'][1] - 1]
+        rd = _Reader(pk, pk.image, e['off']); rd.r.i(); rd.tagged(e['off'] + e['size']); r = rd.r
+        def bulk():
+            flags, count, size, off = r.u(), r.i(), r.i(), r.i()
+            if (flags & 1) or size <= 0: return None
+            raw = r.raw(size)
+            if not (flags & 0x12): return raw
+            rr = R(raw); rr.u(); block = rr.i(); rr.i(); usz = rr.i()
+            sizes = [(rr.i(), rr.i()) for _ in range((usz + block - 1) // block)]; out = b''
+            for cs, us in sizes:
+                c = rr.raw(cs); out += zlib.decompress(c) if flags & 2 else lzo_decompress(c, us)
+            return out
+        bulk()                                   # SourceArt
+        for _ in range(r.i()):
+            data = bulk(); sx, sy = r.i(), r.i()
+            if data and sx <= 16 and sy <= 16:
+                px = _texels(info['fmt'], sx, sy, data)
+                if not px: break
+                n = len(px)
+                unit = sum(1 for c in px if abs(math.sqrt(sum((x * 2 - 1) ** 2 for x in c)) - 1.0) < 0.2)
+                mean = [sum(c[k] for c in px) / n for k in range(3)]
+                read = [sum((c[k] ** 2.2 if info['srgb'] else c[k]) for c in px) / n for k in range(3)]
+                info['content'] = (read, unit >= n * 9 // 10 and mean[2] > 0.75 and abs(mean[0] - 0.5) < 0.15 and abs(mean[1] - 0.5) < 0.15)
+                break
+    except Exception:
+        info['content'] = None
+    return info['content']
+
+def read_mean(t):
+    """ReadMean: what a read gives on the whole as the shader reads it; None when not known."""
+    if t is None or _WORLD is None or t.channel == 3: return None
+    c = texture_content(_WORLD, t.texture)
+    if not c or c[1]: return None
+    m = c[0]
+    v = 0.3 * m[0] + 0.59 * m[1] + 0.11 * m[2] if t.channel == LUM else m[t.channel if t.channel < 3 else 0]
+    return 1.0 - v if t.oneminus else v
 
 def index(paths, world):
     """Reads every package once for its textures' settings and its materials' places, keeping no package."""
@@ -603,16 +676,18 @@ def veto(m, t):
 # Blends: what the programs draw of them
 
 def typical(t):
-    """A blend factor's likely value: a constant's own, a vertex colour's 1, a texture's or the view's 0.5."""
+    """A blend factor's likely value: a constant's own, a vertex colour's 1, a texture's mean times its constant, else 0.5."""
     if t is None: return 0.5
     if t.flat and not t.live and (not t.viewdep or t.fresnel): return t.const[0]
     if t.vcol is not None and t.tex is None: return 1.0
+    if t.tex is not None and t.blend is None and t.mask is None and t.vcol is None and not t.live and not t.viewdep and not t.fresnel and not t.geometry:
+        mean = read_mean(t.tex)
+        if mean is not None: return min(max(mean * t.const[0], 0.0), 1.0)
     return 0.5
 
 def pick_branch(t, role):
     a, b, (kind, f) = t.blend
     w = typical(f)
-    if f is not None and f.tex is not None and f.tex.oneminus: w = 1.0 - w
     if abs(w - 0.5) < 0.01: pick = a if score(a, role) >= score(b, role) else b
     else: pick = b if w > 0.5 else a
     pick = pick.copy(); pick.dropped.append('blend by ' + repr(f)); pick.scene = pick.scene or t.scene

@@ -105,6 +105,8 @@ UBOOL GetSimpleSceneCurve( UMaterialInterface* Material, FLOAT& OutPower, FVecto
 struct FSimpleTextureContent
 {
 	FLOAT	Mean[3];
+	/** The mean as a shader reads it: of the texels in linear terms where the texture is sRGB. */
+	FLOAT	MeanRead[3];
 	/** Nearly every texel is a unit vector around (0.5, 0.5, 1): a normal map, whatever its settings say. */
 	UBOOL	bNormalLike;
 };
@@ -145,8 +147,9 @@ void NoteSimpleTextureContent( const UTexture2D* Texture, INT MipIndex, const vo
 	}
 	const INT SizeX = Texture->Mips(MipIndex).SizeX, SizeY = Texture->Mips(MipIndex).SizeY;
 	const BYTE* Bytes = (const BYTE*)Data;
-	DOUBLE Sum[3] = { 0, 0, 0 };
+	DOUBLE Sum[3] = { 0, 0, 0 }, SumRead[3] = { 0, 0, 0 };
 	INT Count = 0, UnitCount = 0;
+	const UBOOL bSRGB = Texture->SRGB;
 	const UBOOL bDxt = Texture->Format == PF_DXT1 || Texture->Format == PF_DXT3 || Texture->Format == PF_DXT5;
 	if( bDxt )
 	{
@@ -162,6 +165,7 @@ void NoteSimpleTextureContent( const UTexture2D* Texture, INT MipIndex, const vo
 			{
 				const FLOAT* C = Colours[(Indices >> (Texel * 2)) & 3];
 				Sum[0] += C[0]; Sum[1] += C[1]; Sum[2] += C[2];
+				for( INT Channel=0; Channel<3; Channel++ ) { SumRead[Channel] += bSRGB ? appPow(C[Channel],2.2f) : C[Channel]; }
 				const FLOAT X = C[0] * 2 - 1, Y = C[1] * 2 - 1, Z = C[2] * 2 - 1;
 				UnitCount += Abs(appSqrt(X * X + Y * Y + Z * Z) - 1.0f) < 0.2f ? 1 : 0;
 				Count++;
@@ -177,6 +181,7 @@ void NoteSimpleTextureContent( const UTexture2D* Texture, INT MipIndex, const vo
 			// (A8R8G8B8 is stored blue first)
 			const FLOAT C[3] = { T[TexelBytes == 4 ? 2 : 0] / 255.0f, T[TexelBytes == 4 ? 1 : 0] / 255.0f, T[0] / 255.0f };
 			Sum[0] += C[0]; Sum[1] += C[1]; Sum[2] += C[2];
+			for( INT Channel=0; Channel<3; Channel++ ) { SumRead[Channel] += bSRGB ? appPow(C[Channel],2.2f) : C[Channel]; }
 			const FLOAT X = C[0] * 2 - 1, Y = C[1] * 2 - 1, Z = C[2] * 2 - 1;
 			UnitCount += Abs(appSqrt(X * X + Y * Y + Z * Z) - 1.0f) < 0.2f ? 1 : 0;
 			Count++;
@@ -190,6 +195,7 @@ void NoteSimpleTextureContent( const UTexture2D* Texture, INT MipIndex, const vo
 	for( INT Channel=0; Channel<3; Channel++ )
 	{
 		Content.Mean[Channel] = (FLOAT)(Sum[Channel] / Count);
+		Content.MeanRead[Channel] = (FLOAT)(SumRead[Channel] / Count);
 	}
 	Content.bNormalLike = UnitCount >= Count * 9 / 10 && Content.Mean[2] > 0.75f
 		&& Abs(Content.Mean[0] - 0.5f) < 0.15f && Abs(Content.Mean[1] - 0.5f) < 0.15f;
@@ -215,6 +221,21 @@ struct FTexRead
 	UBOOL		bMoving;
 	BYTE		CoordinateIndex;				// 0 or 1; other sets are taken as the first, moving
 };
+
+/** What a read gives on the whole, as the shader reads it; FALSE when its texture was not seen, is a normal map, or the read is of its alpha. */
+static UBOOL ReadMean( const FTexRead& Read, FLOAT& Out )
+{
+	UTexture2D* Texture = Read.Sample ? Cast<UTexture2D>(Read.Texture) : NULL;
+	const FSimpleTextureContent* Content = Texture ? GSimpleTextureContents.Find(Texture) : NULL;
+	if( !Content || Content->bNormalLike || Read.Channel == 3 )
+	{
+		return FALSE;
+	}
+	const FLOAT* Mean = Content->MeanRead;
+	Out = Read.Channel == SCH_Luminance ? 0.3f * Mean[0] + 0.59f * Mean[1] + 0.11f * Mean[2] : Mean[Read.Channel < 3 ? Read.Channel : 0];
+	Out = Read.bOneMinus ? 1.0f - Out : Out;
+	return TRUE;
+}
 
 /** A uniform subtree the compiler made a register of, and the component the term takes of it. */
 struct FLive
@@ -1595,11 +1616,17 @@ public:
 		Blends: what the programs draw of them.
 	-------------------------------------------------------------------------*/
 
-	/** A blend factor's likely value: a constant's own, a vertex colour's 1, a texture's or the view's 0.5. */
+	/** A blend factor's likely value: a constant's own, a vertex colour's 1, a texture's mean times its constant, else 0.5. */
 	static FLOAT Typical( const FTerm& F )
 	{
 		if( F.IsFlat() && !F.NumLive && (!F.bViewDependent || F.bFresnel) ) { return F.Const[0]; }
 		if( F.VertexColor >= 0 && !F.Tex.Sample ) { return 1.0f; }
+		FLOAT Mean = 0.0f;
+		if( F.Tex.Sample && !F.IsBlend() && !F.Mask.Sample && F.VertexColor < 0 && !F.NumLive && !F.bViewDependent && !F.bFresnel && !F.bGeometry
+		&&	ReadMean(F.Tex,Mean) )
+		{
+			return Clamp( Mean * F.Const[0], 0.0f, 1.0f );
+		}
 		return 0.5f;
 	}
 
