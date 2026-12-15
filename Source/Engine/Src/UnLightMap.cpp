@@ -842,7 +842,8 @@ void FLightMap1D::Serialize(FArchive& Ar)
 
 	if( Ar.IsLoading() && DirectionalSamples.GetElementCount() > 0 && SimpleIsDark( ScaleVectors ) )
 	{
-		// (the simple samples made again from the directional ones: their sum at the flat normal, over the root of three)
+		// (the simple samples made again from the directional ones, weighed as the game's shader weighs them at the flat
+		// normal: each by the square of its basis's slope, a third)
 		const INT NumSamples = DirectionalSamples.GetElementCount();
 		const FQuantizedDirectionalLightSample* Directional = (const FQuantizedDirectionalLightSample*)DirectionalSamples.Lock( LOCK_READ_ONLY );
 		TArray<FLinearColor> Flat( NumSamples );
@@ -857,7 +858,7 @@ void FLightMap1D::Serialize(FArchive& Ar)
 				Sum[1] += appPow( C.G / 255.0f, 2.2f ) * ScaleVectors[CoefficientIndex].Y;
 				Sum[2] += appPow( C.B / 255.0f, 2.2f ) * ScaleVectors[CoefficientIndex].Z;
 			}
-			Flat(SampleIndex) = FLinearColor( Sum[0] / appSqrt(3.0f), Sum[1] / appSqrt(3.0f), Sum[2] / appSqrt(3.0f) );
+			Flat(SampleIndex) = FLinearColor( Sum[0] / 3.0f, Sum[1] / 3.0f, Sum[2] / 3.0f );
 			Brightest[0] = Max( Brightest[0], Flat(SampleIndex).R );
 			Brightest[1] = Max( Brightest[1], Flat(SampleIndex).G );
 			Brightest[2] = Max( Brightest[2], Flat(SampleIndex).B );

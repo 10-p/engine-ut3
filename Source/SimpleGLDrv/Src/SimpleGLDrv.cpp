@@ -124,7 +124,7 @@ enum ESimpleFeatures
 	SF_SecondOnUV1		= 0x1000000,	// with SF_Blend: the second term on the second texture coordinates
 	SF_FactorOnUV1		= 0x2000000,	// with SF_BlendByTexture: the factor on the second texture coordinates
 	SF_EnvironmentCube	= 0x4000000,	// the colour a cube map in the reflection: Epic's environment map, a cube read in tangent space
-	SF_DirectionalLightMap = 0x8000000,	// with SF_LightMap: the light map's three directional textures, summed at the flat normal
+	SF_DirectionalLightMap = 0x8000000,	// with SF_LightMap: the light map's three directional textures, weighed as at the flat normal
 };
 enum { SF_EmissiveChannelShift = 19 };
 
@@ -567,7 +567,7 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 		ReplaceInText(PixelBody,"\t\t\t\tmediump vec3 LightmapColor = texture2D( TextureLightmap, UVLightmap ).rgb;\n\t\t\t\tLightmapColor = HANDLE_SRGB_READ( LightmapColor );\n\t\t\t\tmediump vec3 TempColor = PolyColor.rgb * LightMapScale[0].rgb;",
 			"\t\t\t\tmediump vec3 LightmapColor = (HANDLE_SRGB_READ( texture2D( TextureLightmap, UVLightmap ).rgb ) * LightMapScale[0].rgb"
 			" + HANDLE_SRGB_READ( texture2D( SimpleLightmap1, UVLightmap ).rgb ) * SimpleLightMapScales[0].rgb"
-			" + HANDLE_SRGB_READ( texture2D( SimpleLightmap2, UVLightmap ).rgb ) * SimpleLightMapScales[1].rgb) * 0.57735;\n\t\t\t\tmediump vec3 TempColor = PolyColor.rgb;");
+			" + HANDLE_SRGB_READ( texture2D( SimpleLightmap2, UVLightmap ).rgb ) * SimpleLightMapScales[1].rgb) * (1.0 / 3.0);\n\t\t\t\tmediump vec3 TempColor = PolyColor.rgb;");
 	}
 	if( Features & SF_EnvironmentCube )
 	{
@@ -1138,9 +1138,15 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 		const FOpenGLNamedConstant* LightMapSamplers = PixelShader->FindConstant("LightMapTextures",TRUE);
 		const FOpenGLNamedConstant* LightMapScales = PixelShader->FindConstant("LightMapScale");
 		const FOpenGLNamedConstant* ScaleBias = VertexShader->FindConstant("LightMapCoordinateScaleBias");
-		if( !LightMapSamplers || LightMapSamplers->Count < 3 || !LightMapScales || LightMapScales->Count < 3 || LightMapScales->Index + 3 > MAX_PIXEL_CONSTANTS || !ScaleBias || !bLightMapCoordinate )
+		if( !ScaleBias )
 		{
-			SIMPLE_MISSING(TEXT("the directional light map's samplers or scales; drawn unlit"));
+			// (as for the simple policy: the shader may name the coordinates' transform after the shadow map's)
+			ScaleBias = VertexShader->FindConstant("ShadowCoordinateScaleBias");
+		}
+		if( !LightMapSamplers || !LightMapScales || LightMapScales->Index + 3 > MAX_PIXEL_CONSTANTS || !ScaleBias || !bLightMapCoordinate )
+		{
+			SIMPLE_MISSING(!LightMapSamplers ? TEXT("the directional light map's samplers; drawn unlit") : !LightMapScales ? TEXT("the directional light map's scales; drawn unlit")
+				: !ScaleBias ? TEXT("LightMapCoordinateScaleBias; drawn unlit") : !bLightMapCoordinate ? TEXT("the light map coordinate stream; drawn unlit") : TEXT("room for three light map scales; drawn unlit"));
 		}
 		else
 		{
