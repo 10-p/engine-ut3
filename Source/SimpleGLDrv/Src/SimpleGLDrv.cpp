@@ -19,7 +19,7 @@
 /** The simple renderer that exists. */
 static FSimpleGLDynamicRHI* GSimpleGLRHI = NULL;
 
-/** The sky light of a surface with no light in its base pass: none (its light passes light it). */
+/** The sky light of a surface with no light in its base pass: none, as the full renderer's base pass draws it. */
 static const FLOAT GSimpleNoSkyLight[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 
 FDynamicRHI* SimpleGLCreateRHI()
@@ -1135,8 +1135,8 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	else if( !bBlended && !(Features & (SF_Decal | SF_Skinned)) && Material.BaseTexture != INDEX_NONE && !Material.bColourIsEmissive
 	&&	!(Material.Rules[SRS_Emissive] && appStrcmp(Material.Rules[SRS_Emissive],TEXT("emissive-dropped")) == 0) )
 	{
-		// (an opaque surface of a static mesh or BSP with no light in its base pass: unlit there, its light passes light
-		// it; a colour they cannot draw, one that is the emissive or one whose emissive the rules dropped keeps its light)
+		// (an opaque surface of a static mesh or BSP with no light in its base pass: unlit there, as in the full renderer;
+		// a colour no light pass can draw, one that is the emissive or one whose emissive the rules dropped keeps its light)
 		Features |= SF_SkyLight;
 	}
 	if( Material.BlendMode == BLEND_Masked )
