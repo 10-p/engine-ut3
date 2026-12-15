@@ -8112,7 +8112,7 @@ change, lit, unlit and lighting only (`viewmode`), in both renderers, `-FIXEDSEE
   menu's darkness is not the fold's.
 - Water (A4, A5, S5), the owner's choice: a translucent material whose colour is a cube map's reflection (70 retail
   materials, the scene readers among them) is a sheet of the cube's mean colour times its tint at an opacity of
-  0.75 (`opacity-water-sheet`), no reflection on it; shot at 0.5 beside it. The soft sheets (186 retail materials,
+  0.5 (`opacity-water-sheet`), no reflection on it (shot at 0.75 and 0.5, the owner took the half). The soft sheets (186 retail materials,
   translucent, faded by depth and by the view: the Krall screen's mist, fog sheets) are drawn at a quarter of their
   opacity.
 

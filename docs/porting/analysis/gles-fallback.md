@@ -149,7 +149,7 @@ the mobile samplers at the texture units the engine bound.
   environment mapping (`USE_ENVIRONMENT_MAPPING`, lerp mode at amount one), its sphere map read made a cube read: the
   view reflected about the vertex normal, turned into the tangent basis (the material's reflection vector is in
   tangent space) and scaled as the material scales it, the tint after the light. A translucent one (water, often
-  the scene behind it too) is a sheet of the cube's mean colour times its tint at an opacity of three-quarters,
+  the scene behind it too) is a sheet of the cube's mean colour times its tint at an opacity of a half,
   whatever its own (`opacity-water-sheet`). A term times a cube it does not draw takes the cube's mean colour.
 
 What it covers now: opaque and masked materials on the local vertex factory (static meshes, BSP), with a

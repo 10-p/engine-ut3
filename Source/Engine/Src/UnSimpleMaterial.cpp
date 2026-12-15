@@ -2014,7 +2014,7 @@ static const FSimpleRule GSimpleRules[] =
 	{ SRS_Emissive,	TEXT("emissive-tint"),		RuleEmissiveTint },
 	{ SRS_Emissive,	TEXT("emissive-dropped"),	RuleAlways },
 	// Alpha.
-	{ SRS_Opacity,	TEXT("opacity-water-sheet"),	RuleWaterSheet },	// a translucent colour that is a cube's reflection (water): a sheet at three-quarters
+	{ SRS_Opacity,	TEXT("opacity-water-sheet"),	RuleWaterSheet },	// a translucent colour that is a cube's reflection (water): a sheet at half
 	{ SRS_Opacity,	TEXT("opaque"),				RuleOpaque },			// none (a translucent scene reader's is the scene it shows)
 	{ SRS_Opacity,	TEXT("opacity-view-faded"),	RuleOpacityFaded },		// times the view's direction (a rim, a camera angle): a quarter of what it reads
 	{ SRS_Opacity,	TEXT("opacity-channel"),	RuleOpacityChannel },
@@ -2354,7 +2354,7 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 		{
 			// (a sheet of the water's colour that shows some of what is under it, whatever the material's own opacity)
 			Info.AlphaSource = SAS_Constant;
-			Info.AlphaTint.Constant[0] = Info.AlphaTint.Constant[1] = Info.AlphaTint.Constant[2] = Info.AlphaTint.Constant[3] = 0.75f;
+			Info.AlphaTint.Constant[0] = Info.AlphaTint.Constant[1] = Info.AlphaTint.Constant[2] = Info.AlphaTint.Constant[3] = 0.5f;
 		}
 		if( M.Opacity.bTimesDropped && Info.AlphaSource != SAS_One && Opacity != TEXT("opacity-water-sheet") )
 		{
