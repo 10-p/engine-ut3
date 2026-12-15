@@ -691,20 +691,17 @@ def veto(m, t):
 # ---------------------------------------------------------------------------------------------------------------
 # Blends: what the programs draw of them
 
-def typical(t, content=False):
-    """A blend factor's likely value: a constant's own, a vertex colour's 1, with content a texture's mean times its constant, else 0.5."""
+def typical(t):
+    """A blend factor's likely value: a constant's own, a vertex colour's 1, a texture's or the view's 0.5."""
     if t is None: return 0.5
     if t.flat and not t.live and (not t.viewdep or t.fresnel): return t.const[0]
     if t.vcol is not None and t.tex is None: return 1.0
-    if content and t.tex is not None and t.blend is None and t.mask is None and t.vcol is None and not t.live and not t.viewdep and not t.fresnel and not t.geometry:
-        mean = read_mean(t.tex)
-        if mean is not None: return min(max(mean * t.const[0], 0.0), 1.0)
     return 0.5
 
-def pick_branch(t, role, content=False):
-    """One branch of a blend; content (a material's emissive): a texture factor's mean picks it."""
+def pick_branch(t, role):
     a, b, (kind, f) = t.blend
-    w = typical(f, content)
+    w = typical(f)
+    if f is not None and f.tex is not None and f.tex.oneminus: w = 1.0 - w
     if abs(w - 0.5) < 0.01: pick = a if score(a, role) >= score(b, role) else b
     else: pick = b if w > 0.5 else a
     pick = pick.copy(); pick.dropped.append('blend by ' + repr(f)); pick.scene = pick.scene or t.scene
@@ -712,8 +709,8 @@ def pick_branch(t, role, content=False):
     if f is not None: pick.viewdep = pick.viewdep or f.viewdep or f.fresnel
     return pick
 
-def collapse(t, role, content=False):
-    while t is not None and t.blend: t = pick_branch(t, role, content)
+def collapse(t, role):
+    while t is not None and t.blend: t = pick_branch(t, role)
     return t
 
 def drawable_factor(kind, f):
@@ -877,7 +874,7 @@ def reduce_material(m):
     colour_role = 'emissive' if from_emissive else 'diffuse'
     return dict(unlit=unlit, blend=blend, scene=scene, raw_colour=colour, normal=normal, distortion=distortion,
                 colour=veto(m, simplify(colour, colour_role)),
-                emissive=veto(m, collapse(emissive, 'emissive', True)) if emissive is not None else None,
+                emissive=veto(m, collapse(emissive, 'emissive')) if emissive is not None else None,
                 opacity=veto(m, collapse(opacity, 'alpha')) if opacity is not None else None)
 
 def shown(t):
