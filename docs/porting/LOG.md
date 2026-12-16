@@ -8411,3 +8411,76 @@ elsewhere lose 0.9 to 1.3 points, and none of the map's 38 views gets darker. UT
 a dim reflection times the texture's alpha, which the programs do not draw. The Domination maps give no pawn on the
 page, so the control points were not shot; `ContainerDoor01_Mat` is not in DM-SerenityBay's spawn view. The draws of
 the changed materials take one more texture read and a mix.
+
+## A constant plus a texture's channel
+
+CTF-Lime (a mod map) drew its metal about half as bright as UT3GL, with a concrete speckle where UT3GL draws smooth
+panels. 12 of its 28 materials are a texture times a colour times one half plus four times a dirt mask's red
+(`m_Metal_Wall_001`: 2 D x Color x (0.5 + 4 Dirt.R); `m_Metal_Panel_004` has the same factor inside its reflection
+product). The reducer's sum kept the dirt's term and dropped the half (a constant scores below a channel), and the
+dirt's channel then masked the texture: 8 m x D x Color. The dirt mask is sRGB with a mean of 0.127 (about 0.02
+linear): the surfaces drew about a seventh of UT3GL's diffuse, the mask's speckle showing. The lime is the panels'
+`Color` (`mi_Metal_Panel_004_Lime`, (0.875, 1, 0)), not their light.
+
+A constant plus a texture's channel times constants (no parameter, nothing that follows the view) is now that channel
+read with the constant over the channel's constants as an offset (`FTexRead::Offset`, `FSimpleTextureRead::Offset`,
+added after one minus; one minus of an offset read negates it); where the constant is the larger part, the sum is the
+constant plus the channel at its mean, flat. The programs already add a constant to every channel read (the select's
+mode and bias). CTF-Lime's walls draw 8 D x Color x (m + 0.125), which is UT3GL's diffuse.
+
+**Census** (`tools/dev/simplerules.py`): 87 retail descriptions change (about 45 materials) and 124 of the mods'; the
+counters stay 0, 0 and 0. Retail's: city signs whose blinking phase adds to one (`M_HU_Deco_SM_CitySign*`, now the
+sign at the phase's mean, flat), lanterns (`M_HU_Deco_SM_ChineseLanterns_*`: one plus half the texture's luminance,
+now a flat colour), broken glass (`M_HU_Deck_SM_Fwindow_Glassbroken2_Mat`, opacity +0.3), Onyx's unbreakable glass
+(+0.5 on its window mask), a Necris infection arm (+0.3), a teleporter base's swirl and a torch, and TileBreak, cement
+and moss floors (offsets of 0.004: nothing to see). On surfaces the owner has decided: the black liquid's masks
+(`M_UN_Liquid_SM_NanoBlack_*`, +0.4; the large river is drawn, the others are scene readers left out) and the water
+ripples (`M_Water_Ripple_Directional*`, +0.016); no water sheet, waterfall, soft sheet or menu material changes.
+
+**CTF-Lime** (16 views around the middle, `-FIXEDSEED`, against UT3GL; black is the share of the frame at luma 10 or
+less where UT3GL is 30 or more, the HUD's bands, the minimap and the weapon's corner left out; the distance is the
+mean absolute RGB difference there):
+
+| View | black, before -> after (%) | distance |
+|---|---|---|
+| `0 0 200`, four headings (O0-O3) | 5.45 -> 0.54, 7.88 -> 1.80, 7.03 -> 1.34, 10.72 -> 1.11 | 32.9 -> 12.9, 41.0 -> 19.9, 52.9 -> 23.4, 39.6 -> 22.1 |
+| `0 0 450` (P0-P3) | 2.66 -> 0.05, 4.02 -> 0.24, 2.33 -> 0.03, 4.39 -> 0.34 | 16.8 -> 8.1, 18.7 -> 8.9, 22.2 -> 10.5, 22.6 -> 11.3 |
+| `0 1500 200` (Q0-Q3) | 3.55 -> 0.76, 8.43 -> 4.39, 8.65 -> 3.48, 5.10 -> 1.19 | 39.5 -> 27.2, 40.3 -> 33.5, 34.4 -> 22.4, 26.5 -> 14.0 |
+| `0 -1500 200` (R0-R3) | 9.67 -> 4.32, 5.06 -> 1.77, 5.92 -> 1.78, 8.63 -> 5.40 | 34.7 -> 24.1, 36.5 -> 21.0, 40.5 -> 31.9, 43.8 -> 37.5 |
+| mean | 6.22 -> 1.78 | 33.9 -> 20.6 |
+
+Every view comes closer; the mean luma at `0 0 200` goes from 30.7 to 59.6 (UT3GL 64.5). The walls read as UT3GL's
+smooth light panels and the floors' lime panels light up; what is left is the specular the programs do not draw.
+
+**The sweep's 86 views** (`enforcer/sweep-compare.py`, the same black and distance, the team-mask build against this
+one): mean black 0.215% -> 0.211%, mean distance 19.25 -> 19.24; no view
+farther by more than 0.25 or blacker by more than 0.05 points. The one view past those marks (DM-Sanctuary V1, black
+0.35 -> 0.01%) is a swinging blade caught in one run and not the other. None of the sweep's maps shows a changed
+material in its views.
+
+**Retail views.** Four headings at each sweep position of DM-HeatRay (city signs), DM-Deck (the broken glass)
+and VCTF-Necropolis (the black liquid, the infection arm), 52 views on both builds: what differs is animation (a
+billboard's frame, pickups turning); none of the changed retail materials is in sight, and none of them was found in a
+view (`enforcer/heading-diff.py`). Onyx's glass was not looked for. On retail the rule's effect is in the census, not
+yet on a screen.
+
+**Blends the programs cannot draw: the branch first (tried, reverted).** RuneStorm's custom characters (`CH_Cx_Skeleton`,
+`CH_Cx_Zombie`; `-FIXEDSEED` gives them on CTF-Coret, DM-Deck and VCTF-Kargo) lay two team colours by
+`Char_SpecPower`'s red and green inside an outer blend by the team blend's luminance, a factor the programs cannot read.
+Simplify collapsed both branches before taking one, so their first-person arms drew the diffuse alone. Taking the
+branch first and simplifying it (with a tie-break for the branch that does not follow the view) kept the second team
+layer: 81 of the mods' descriptions changed, and retail's two (the campaign globe, which the tier has no program for,
+and the Redeemer's camera, not drawn) changed nothing on screen. On the arms that layer shows no colour, and the
+tie-break dropped the rim's half: the arms drew brighter and farther from UT3GL (mean luma of the arm's corner at
+Coret V3 75.9 -> 77.2, UT3GL 52.9; at Deck V1 47.4 -> 48.8, UT3GL 39.8). Reverted; the arms' team colours stay open.
+
+**A lit material without a diffuse colour.** The Legacy maps' dispersion pistol (`DispersionPistol_DiffuseGlow_01_Mat`)
+has no diffuse input: UT3GL lights it through its specular alone (dark grey) beside a red and a green glow. The
+programs draw no specular, so its body is black: 1 retail material and 14 of the mods' are lit this way (skies and
+lamps among them). Left as it is.
+
+**`obj refs` traps the page.** `obj refs class=Material name=...` on CTF-Lime, after three `getall` commands, ends in a
+WebAssembly trap in `FArchiveTraceRoute::FindShortestRootPath` (under `UObject::StaticExec`, from the console's exec):
+"null function" on main (4d603337) and "table index is out of bounds" on this branch, so it is older than the branch;
+on a fresh spawn the same command passes. The page's exec bridge (`installWorkerExec`) catches the trap and the engine
+runs on. Open.

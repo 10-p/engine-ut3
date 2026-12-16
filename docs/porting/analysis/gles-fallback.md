@@ -110,7 +110,9 @@ the mobile samplers at the texture units the engine bound.
     A blend by a texture's channel times constants that never reach a half draws its first term. A mesh emitter's
     colour is a parameter the emitter sets per draw, not the vertex colour. A colour that is one texture's term, whose
     input adds or blends in a texture's channel times a colour parameter it left out (a team colour laid by a mask),
-    is blended toward that colour by that channel, times the colour's brightest component up to one (`team-mask`);
+    is blended toward that colour by that channel, times the colour's brightest component up to one (`team-mask`). A
+    constant plus a texture's channel is that channel read with an offset, or, where the constant is the larger part,
+    the constant plus the channel at its mean;
   - classifiers veto what a texture may be shown as: a normal map (by its settings, by being read into Normal,
     by its content) is never colour, nor is a texture the material reads only through single channels. The
     content is one small level looked at when the texture is made (`NoteSimpleTextureContent`): its mean colour
