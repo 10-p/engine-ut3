@@ -37,11 +37,13 @@ class Tex:
     def __init__(self, key, texture, channel=RGB, uv=None):
         self.key, self.texture, self.channel, self.uv = key, texture, channel, uv or (0, 1.0, 1.0, False)
         self.oneminus = False
+        self.offset = 0.0   # added to the read (after one minus)
     def with_channel(self, c):
-        t = Tex(self.key, self.texture, c if self.channel == RGB else self.channel, self.uv); t.oneminus = self.oneminus; return t
+        t = Tex(self.key, self.texture, c if self.channel == RGB else self.channel, self.uv); t.oneminus = self.oneminus; t.offset = self.offset; return t
     def __repr__(self):
         n = self.key[1].split('.')[-1]
         return f"{'1-' if self.oneminus else ''}{n}{'' if self.channel == RGB else '.' + CH[self.channel]}" + \
+               (f"{self.offset:+g}" if self.offset else '') + \
                (f"x{self.uv[1]:g},{self.uv[2]:g}" if self.uv[1:3] != (1.0, 1.0) else '') + ('@1' if self.uv[0] else '') + ('~' if self.uv[3] else '')
 
 class Term:
@@ -531,11 +533,41 @@ def plain_scene(t):
     return t.scene and t.tex is None and t.mask is None and t.cube is None and not t.blend and not t.live and t.vcol is None \
         and not t.scenepow and not t.plusscene and not (t.depthfade or t.fresnel or t.geometry) and all(abs(c - 1.0) < 1e-4 for c in t.const[:3])
 
+def offset_constant(k):
+    """A constant an offset can carry: constants only, not zero."""
+    return k is not None and not k.zero and k.flat and not k.live and k.cube is None and k.mask is None and not k.unknown \
+        and not k.fresnel and not k.viewdep and not k.depthfade and max(k.const[:3]) > 1e-4
+
+def offset_channel(c):
+    """A texture's channel times constants, nothing else: the read an offset goes on."""
+    return c is not None and not c.zero and c.tex is not None and c.tex.channel != RGB and c.blend is None and not c.live \
+        and c.mask is None and c.cube is None and c.vcol is None and not (c.scene or c.geometry or c.fresnel or c.viewdep
+        or c.unknown or c.depthfade) and max(c.const[:3]) > 1e-4
+
+def read_mean(t):
+    """A read's mean value as the texture was seen (a half where it was not), its one minus and offset taken."""
+    mean = texture_mean(t.texture)
+    v = 0.5
+    if mean and t.channel < 3: v = mean[t.channel]
+    elif mean and t.channel == LUM: v = mean[0] * 0.3 + mean[1] * 0.59 + mean[2] * 0.11
+    return (1.0 - v if t.oneminus else v) + t.offset
+
+def offset_sum(k, c):
+    """k + c, k a constant and c a channel's term: c's read offset by k over c's constants, or k plus c at its mean where k is the larger."""
+    kmax, cmax = max(k.const[:3]), max(c.const[:3])
+    if kmax < cmax:
+        t = c.copy(); t.tex = t.tex.with_channel(t.tex.channel); t.tex.offset += kmax / cmax; t.dropped += k.dropped
+        return t
+    t = k.copy(); m = read_mean(c.tex)
+    t.const = [x + y * m for x, y in zip(k.const[:3], c.const[:3])] + k.const[3:]
+    t.dropped.append(repr(c) + ' at its mean')
+    return t
+
 def add(a, b, prefer_first=False, off=lambda t: False):
     """a + b: a term zero by default adds nothing; the scene added to a term that reads it is that term plus the scene;
     the scene added to a colour leaves the colour (flagged); a flat term
     plus a direction follows the view; a term that follows the view gives way to one that does not; a blend takes it
-    in each branch; else the dominant one."""
+    in each branch; a constant plus a texture's channel is that channel offset (offset_sum); else the dominant one."""
     if a is None or a.zero: return b
     if b is None or b.zero: return a
     a_off, b_off = not prefer_first and off(a), off(b)
@@ -556,6 +588,11 @@ def add(a, b, prefer_first=False, off=lambda t: False):
     # (a blend plus a term: each branch plus it)
     if a.blend and not b.blend: return blend_map(a, lambda x: add(x, b, prefer_first, off))
     if b.blend and not a.blend: return blend_map(b, lambda x: add(a, x, prefer_first, off))
+    # (a constant plus a texture's channel: the channel read offset by that constant, or, where the constant is the
+    # larger part, the constant plus the channel at its mean)
+    if not prefer_first:
+        for k, c in ((a, b), (b, a)):
+            if offset_constant(k) and offset_channel(c): return offset_sum(k, c)
     if prefer_first and score(a, 'diffuse') >= score(b, 'diffuse') - 20: d = a.copy(); d.dropped.append(repr(b)); return d
     return dominant([a, b], 'diffuse')
 
@@ -563,7 +600,9 @@ def oneminus(t):
     if t is None: return None
     t = t.copy()
     if t.flat and not t.live: t.const = [1.0 - c for c in t.const]; t.zero = all(abs(c) < 1e-6 for c in t.const[:3]); return t
-    if t.tex is not None: t.tex = t.tex.with_channel(t.tex.channel); t.tex.oneminus = not t.tex.oneminus
+    if t.tex is not None:
+        # (one minus (read + offset) is one minus the read, less the offset)
+        t.tex = t.tex.with_channel(t.tex.channel); t.tex.oneminus = not t.tex.oneminus; t.tex.offset = -t.tex.offset
     return t
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -794,7 +833,7 @@ def simplify(t, role):
 
 def same_look(a, b):
     """Two plain terms that draw alike: the same reads, tints and flags (a blend of them is either)."""
-    def read(x): return None if x is None else (x.key, x.channel, x.uv, x.oneminus)
+    def read(x): return None if x is None else (x.key, x.channel, x.uv, x.oneminus, x.offset)
     def look(t): return (read(t.tex), read(t.mask), read(t.cube), t.const, t.live, t.vcol, t.scene, t.depthfade, t.fresnel,
                          t.geometry, t.viewdep, t.unknown, t.zero, t.scenepow, t.plusscene)
     return not a.blend and not b.blend and look(a) == look(b)
@@ -1013,7 +1052,7 @@ def program_features(m, r, o):
             base_term = a  # (a read on coordinates past the second: the first term)
         else:
             is_blend = True; base_term = a; f |= {'Blend'} | ({'BlendByTexture'} if kind == 'texture' else set())
-            if b.tex is not None and (b.tex.channel != RGB or b.tex.oneminus): f.add('SecondSelect')
+            if b.tex is not None and (b.tex.channel != RGB or b.tex.oneminus or b.tex.offset): f.add('SecondSelect')
             if b.tex is not None and b.tex.uv[0] == 1: f.add('SecondOnUV1')
             if kind == 'texture' and fac.tex is not None and fac.tex.uv[0] == 1: f.add('FactorOnUV1')
         base = base_term.tex
@@ -1026,10 +1065,10 @@ def program_features(m, r, o):
         base = c.tex; mask = r['team'][0].tex
         if mask.uv[0] <= 1:
             is_blend = True; f |= {'Blend', 'BlendByTexture'} | ({'FactorOnUV1'} if mask.uv[0] == 1 else set())
-    if base is not None and (base.channel != RGB or base.oneminus): f.add('BaseSelect')
+    if base is not None and (base.channel != RGB or base.oneminus or base.offset): f.add('BaseSelect')
     if base is not None and base.uv[1:3] != (1.0, 1.0): f.add('TexTransform')
     if not is_blend and (base is None or not tint_is_one(base_term, blend == 'BLEND_Additive')): f.add('UniformColor'); tags.add('tinted')
-    if base is not None and not is_blend and (base.channel != RGB or base.oneminus): tags.add('tinted')
+    if base is not None and not is_blend and (base.channel != RGB or base.oneminus or base.offset): tags.add('tinted')
     if is_blend: tags.add('blend')
     if rule_c == 'cube-reflect': tags.add('env map')
     # (the cube drawn in the reflection, but by a material that reads the scene behind it)
@@ -1042,7 +1081,7 @@ def program_features(m, r, o):
     if source != 'one' and op is not None and op.vcol is not None: vcol = True
     if vcol: f.add('VertexColor'); tags.add('vertex colour')
     if source == 'texture':
-        a = op.tex; plain = not a.oneminus and tint_is_one(op) and rule_o != 'opacity-view-faded'
+        a = op.tex; plain = not a.oneminus and not a.offset and tint_is_one(op) and rule_o != 'opacity-view-faded'
         if plain and base is not None and a.key == base.key and a.channel == 3 and a.uv[1:3] == base.uv[1:3] and a.uv[0] == base.uv[0]: pass
         elif a.uv[0] == 1 and a.uv[1:3] == (1.0, 1.0):
             # (on the second coordinates: the mask texture's read, a stream every mesh program here is taken to have)

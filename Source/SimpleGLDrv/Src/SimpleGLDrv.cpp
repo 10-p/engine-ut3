@@ -789,7 +789,7 @@ static void SimpleColourSelect(const FSimpleTextureRead& Read,FLOAT* Select,FLOA
 {
 	Select[0] = Select[1] = Select[2] = Select[3] = 0.0f;
 	const FLOAT Sign = Read.bOneMinus ? -1.0f : 1.0f;
-	Mode[1] = Read.bOneMinus ? 1.0f : 0.0f;
+	Mode[1] = (Read.bOneMinus ? 1.0f : 0.0f) + Read.Offset;
 	if( Read.Channel == SCH_Rgb )
 	{
 		Mode[0] = Sign;
@@ -806,7 +806,7 @@ static void SimpleColourSelect(const FSimpleTextureRead& Read,FLOAT* Select,FLOA
 	}
 }
 
-/** A scalar read's select and bias: dot(texel, Select) + Bias, one channel (red for the colour) or one minus it. */
+/** A scalar read's select and bias: dot(texel, Select) + Bias, one channel (red for the colour) or one minus it, plus its offset. */
 static void SimpleScalarSelect(const FSimpleTextureRead& Read,FLOAT* Select,FLOAT& Bias)
 {
 	const FLOAT Sign = Read.bOneMinus ? -1.0f : 1.0f;
@@ -819,7 +819,7 @@ static void SimpleScalarSelect(const FSimpleTextureRead& Read,FLOAT* Select,FLOA
 	{
 		Select[Read.Channel < SCH_Rgb ? Read.Channel : 0] = Sign;
 	}
-	Bias = Read.bOneMinus ? 1.0f : 0.0f;
+	Bias = (Read.bOneMinus ? 1.0f : 0.0f) + Read.Offset;
 }
 
 /** The pixel registers of a tint's live values. */
@@ -914,7 +914,7 @@ static UBOOL ResolveSimpleReads(FOpenGLPixelShader* PixelShader,INT NumRegisters
 	SimpleColourSelect(Base,Reads.BaseSelect,Reads.BaseMode);
 	Reads.BaseTiling[0] = Base.TilingU;
 	Reads.BaseTiling[1] = Base.TilingV;
-	Features |= (Base.Channel != SCH_Rgb || Base.bOneMinus) ? SF_BaseSelect : 0;
+	Features |= (Base.Channel != SCH_Rgb || Base.bOneMinus || Base.Offset != 0.0f) ? SF_BaseSelect : 0;
 	Features |= (Base.TilingU != 1.0f || Base.TilingV != 1.0f) ? SF_TexTransform : 0;
 	if( bBlend )
 	{
@@ -958,7 +958,7 @@ static UBOOL ResolveSimpleReads(FOpenGLPixelShader* PixelShader,INT NumRegisters
 	{
 		const FSimpleTextureRead& Alpha = Material.AlphaRead;
 		const INT AlphaUnit = SimpleSamplerUnit(PixelShader,Alpha.Texture);
-		const UBOOL bPlain = !Alpha.bOneMinus && SimpleTintIsOne(Material.AlphaTint);
+		const UBOOL bPlain = !Alpha.bOneMinus && Alpha.Offset == 0.0f && SimpleTintIsOne(Material.AlphaTint);
 		if( bPlain && Alpha.Texture == Base.Texture && Alpha.Channel == 3 && Alpha.TilingU == Base.TilingU && Alpha.TilingV == Base.TilingV && Alpha.CoordinateIndex == Base.CoordinateIndex )
 		{
 		}

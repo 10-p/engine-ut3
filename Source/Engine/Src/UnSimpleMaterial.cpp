@@ -132,6 +132,7 @@ struct FTexRead
 	FName		Parameter;						// NAME_None: a texture of its own
 	BYTE		Channel;						// SCH_Rgb or one channel
 	UBOOL		bOneMinus;
+	FLOAT		Offset;							// added to the read (after one minus)
 	FLOAT		TilingU, TilingV;
 	UBOOL		bMoving;
 	BYTE		CoordinateIndex;				// 0 or 1; other sets are taken as the first, moving
@@ -1400,7 +1401,57 @@ public:
 			&& !T.bDepthFade && !T.bFresnel && !T.bGeometry && Abs(T.Const[0] - 1.0f) < 1e-4f && Abs(T.Const[1] - 1.0f) < 1e-4f && Abs(T.Const[2] - 1.0f) < 1e-4f;
 	}
 
-	/** A + B: a term zero by default adds nothing; the scene added to a term that reads it is that term plus the scene; the scene added to a colour leaves the colour (flagged as reading it); a flat term plus a direction follows the view; a term that follows the view gives way to one that does not; a blend takes it in each branch; else the dominant one. */
+	/** A constant an offset can carry: constants only, not zero. */
+	static UBOOL IsOffsetConstant( const FTerm& K )
+	{
+		return !K.bNone && !K.bZero && K.IsFlat() && !K.NumLive && !K.Cube.Sample && !K.Mask.Sample && !K.bUnknown && !K.bFresnel
+			&& !K.bViewDependent && !K.bDepthFade && Max(Max(K.Const[0],K.Const[1]),K.Const[2]) > 1e-4f;
+	}
+
+	/** A texture's channel times constants, nothing else: the read an offset goes on. */
+	static UBOOL IsOffsetChannel( const FTerm& C )
+	{
+		return !C.bNone && !C.bZero && C.Tex.Sample && C.Tex.Channel != SCH_Rgb && !C.IsBlend() && !C.NumLive && !C.Mask.Sample && !C.Cube.Sample
+			&& C.VertexColor < 0 && !C.bScene && !C.bGeometry && !C.bFresnel && !C.bViewDependent && !C.bUnknown && !C.bDepthFade
+			&& Max(Max(C.Const[0],C.Const[1]),C.Const[2]) > 1e-4f;
+	}
+
+	/** A read's mean value as the texture was seen (a half where it was not), its one minus and offset taken. */
+	static FLOAT ReadMean( const FTexRead& Read )
+	{
+		FLOAT Mean[3];
+		FLOAT Value = 0.5f;
+		if( Read.Channel < 3 && TextureMean(Read.Texture,Mean) )
+		{
+			Value = Mean[Read.Channel];
+		}
+		else if( Read.Channel == SCH_Luminance && TextureMean(Read.Texture,Mean) )
+		{
+			Value = Mean[0] * 0.3f + Mean[1] * 0.59f + Mean[2] * 0.11f;
+		}
+		return (Read.bOneMinus ? 1.0f - Value : Value) + Read.Offset;
+	}
+
+	/** K + C, K a constant and C a channel's term: C's read offset by K over C's constants, or K plus C at its mean where K is the larger. */
+	FTerm OffsetSum( const FTerm& K, const FTerm& C )
+	{
+		const FLOAT KMax = Max( Max(K.Const[0],K.Const[1]), K.Const[2] );
+		const FLOAT CMax = Max( Max(C.Const[0],C.Const[1]), C.Const[2] );
+		if( KMax < CMax )
+		{
+			FTerm T = C;
+			T.Tex.Offset += KMax / CMax;
+			if( K.Dropped.Len() ) { T.Drop( K.Dropped ); }
+			return T;
+		}
+		FTerm T = K;
+		const FLOAT Mean = ReadMean( C.Tex );
+		for( INT Channel=0; Channel<3; Channel++ ) { T.Const[Channel] = K.Const[Channel] + C.Const[Channel] * Mean; }
+		T.Drop( Describe(C) + TEXT(" at its mean") );
+		return T;
+	}
+
+	/** A + B: a term zero by default adds nothing; the scene added to a term that reads it is that term plus the scene; the scene added to a colour leaves the colour (flagged as reading it); a flat term plus a direction follows the view; a term that follows the view gives way to one that does not; a blend takes it in each branch; a constant plus a texture's channel is that channel offset (OffsetSum); else the dominant one. */
 	FTerm Add( FTerm A, FTerm B, UBOOL bPreferFirst )
 	{
 		if( A.bNone || A.bZero ) { return B; }
@@ -1443,6 +1494,20 @@ public:
 			T.BlendB = Keep( BranchB );
 			return T;
 		}
+		if( !bPreferFirst )
+		{
+			// (a constant plus a texture's channel: the channel read offset by that constant, or, where the constant is the
+			// larger part, the constant plus the channel at its mean)
+			for( INT Order=0; Order<2; Order++ )
+			{
+				const FTerm& K = Order ? B : A;
+				const FTerm& C = Order ? A : B;
+				if( IsOffsetConstant(K) && IsOffsetChannel(C) )
+				{
+					return OffsetSum( K, C );
+				}
+			}
+		}
 		if( bPreferFirst && Score(A,SRO_Diffuse) >= Score(B,SRO_Diffuse) - 20 )
 		{
 			FTerm T = A;
@@ -1468,7 +1533,9 @@ public:
 		}
 		if( T.Tex.Sample )
 		{
+			// (one minus (read + offset) is one minus the read, less the offset)
 			T.Tex.bOneMinus = !T.Tex.bOneMinus;
+			T.Tex.Offset = -T.Tex.Offset;
 		}
 		return T;
 	}
@@ -1732,7 +1799,7 @@ public:
 	static UBOOL SameRead( const FTexRead& A, const FTexRead& B )
 	{
 		return !A.Sample == !B.Sample && (!A.Sample || (A.Texture == B.Texture && A.Parameter == B.Parameter && A.Channel == B.Channel
-			&& !A.bOneMinus == !B.bOneMinus && A.TilingU == B.TilingU && A.TilingV == B.TilingV && !A.bMoving == !B.bMoving && A.CoordinateIndex == B.CoordinateIndex));
+			&& !A.bOneMinus == !B.bOneMinus && A.Offset == B.Offset && A.TilingU == B.TilingU && A.TilingV == B.TilingV && !A.bMoving == !B.bMoving && A.CoordinateIndex == B.CoordinateIndex));
 	}
 
 	/** Two plain terms that draw alike: the same reads, tints and flags (a blend of them is either). */
@@ -1764,6 +1831,10 @@ public:
 		if( Read.Channel != SCH_Rgb )
 		{
 			Result += FString::Printf(TEXT(".%c"),TEXT("RGBA?L")[Read.Channel]);
+		}
+		if( Read.Offset != 0.0f )
+		{
+			Result += FString::Printf(Read.Offset > 0.0f ? TEXT("+%g") : TEXT("%g"),Read.Offset);
 		}
 		if( Read.TilingU != 1.0f || Read.TilingV != 1.0f )
 		{
@@ -1851,6 +1922,7 @@ public:
 		Out.Texture = SlotOf( Read, FALSE );
 		Out.Channel = Read.Sample ? Read.Channel : SCH_Rgb;
 		Out.bOneMinus = Read.bOneMinus;
+		Out.Offset = Read.Sample ? Read.Offset : 0.0f;
 		Out.TilingU = Read.Sample ? Read.TilingU : 1.0f;
 		Out.TilingV = Read.Sample ? Read.TilingV : 1.0f;
 		Out.CoordinateIndex = Read.Sample ? Read.CoordinateIndex : 0;
@@ -2180,13 +2252,13 @@ FString GetSimpleLookClass( const FSimpleMaterialInfo& Info )
 	if( Info.BlendMode == BLEND_Translucent || Info.BlendMode == BLEND_Additive || Info.BlendMode == BLEND_Modulate ) { TAG("translucent"); }
 	if( Info.BlendMode == BLEND_Masked ) { TAG("masked"); }
 	const UBOOL bBlend = Info.BlendFactor != SBF_None;
-	if( !bBlend && (Info.Base.Texture == INDEX_NONE || Info.Base.Channel != SCH_Rgb || Info.Base.bOneMinus || !TintIsOne(Info.BaseTint)) ) { TAG("tinted"); }
+	if( !bBlend && (Info.Base.Texture == INDEX_NONE || Info.Base.Channel != SCH_Rgb || Info.Base.bOneMinus || Info.Base.Offset != 0.0f || !TintIsOne(Info.BaseTint)) ) { TAG("tinted"); }
 	if( Info.bVertexColor || Info.bVertexAlphaInColor || Info.bVertexAlpha ) { TAG("vertex colour"); }
 	if( bBlend ) { TAG("blend"); }
 	if( Info.EmissiveSource != SES_None ) { TAG("emissive"); }
 	if( Info.CubeTexture != INDEX_NONE ) { TAG("env map"); }
 	const UBOOL bBaseAlpha = Info.AlphaSource == SAS_Texture && Info.AlphaRead.Texture == Info.Base.Texture && Info.AlphaRead.Channel == 3
-		&& !Info.AlphaRead.bOneMinus && TintIsOne(Info.AlphaTint);
+		&& !Info.AlphaRead.bOneMinus && Info.AlphaRead.Offset == 0.0f && TintIsOne(Info.AlphaTint);
 	if( Info.AlphaSource != SAS_One && !bBaseAlpha ) { TAG("alpha"); }
 	#undef TAG
 	return Result.Len() ? Result : FString(TEXT("plain texture"));
@@ -2288,6 +2360,7 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 				Info.BlendFactor = SBF_Texture;
 				Info.Factor = R.ToRead( C.Mask, Lost );
 				Info.Factor.bOneMinus = !Info.Factor.bOneMinus;
+				Info.Factor.Offset = -Info.Factor.Offset;
 				Info.SecondTint.Constant[0] = Info.SecondTint.Constant[1] = Info.SecondTint.Constant[2] = 0.0f;
 			}
 			if( Colour == TEXT("cube-reflect") )

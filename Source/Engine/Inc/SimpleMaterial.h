@@ -54,6 +54,8 @@ struct FSimpleTextureRead
 	BYTE	Channel;
 	/** The read is one minus the channel. */
 	BITFIELD bOneMinus:1;
+	/** Added to the read (after one minus). */
+	FLOAT	Offset;
 	/** The texture's coordinates: the first set, times this tiling. */
 	FLOAT	TilingU, TilingV;
 	/** 1: the second set instead (the alpha's; the other reads take the first). */
