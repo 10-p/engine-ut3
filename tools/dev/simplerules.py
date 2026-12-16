@@ -752,13 +752,15 @@ def tail_static_set(pk, e):
 # Texture classifiers: vetoes on what a texture may be shown as
 
 def classify(m, t):
-    """'normal', 'cube' or 'colour': by the texture's settings, by being sampled into Normal (the engine adds its content)."""
+    """'normal', 'cube' or 'colour': by the texture's settings, by being sampled into Normal, by its content."""
     if t is None: return None
     info = m.world.texture(t.texture) or {}
     if info.get('cube'): return 'cube'
     if 'Normalmap' in info.get('comp', '') or info.get('group', '').endswith('NormalMap'): return 'normal'
     if t.key in m.normal_keys: return 'normal'
     if info.get('unpack', 0.0) == -1.0: return 'normal'
+    content = texture_content(m.world, t.texture) if t.texture else None
+    if content and content[1]: return 'normal'
     return 'colour'
 
 def is_mask(m, t):
@@ -1078,7 +1080,8 @@ def program_features(m, r, o):
     rule_o = o.rules.get('opacity', 'opaque'); op = r['opacity']
     source = 'one' if rule_o == 'opaque' else ('texture' if rule_o == 'opacity-channel' or (rule_o == 'opacity-view-faded' and op.tex is not None) else 'constant')
     if rule_o == 'opacity-water-sheet': op = None
-    if source != 'one' and op is not None and op.vcol is not None: vcol = True
+    # (the vertex colour's alpha stays, a water sheet's half included)
+    if source != 'one' and r['opacity'] is not None and r['opacity'].vcol is not None: vcol = True
     if vcol: f.add('VertexColor'); tags.add('vertex colour')
     if source == 'texture':
         a = op.tex; plain = not a.oneminus and not a.offset and tint_is_one(op) and rule_o != 'opacity-view-faded'

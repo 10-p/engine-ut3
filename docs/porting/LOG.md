@@ -8435,7 +8435,8 @@ now a flat colour), broken glass (`M_HU_Deck_SM_Fwindow_Glassbroken2_Mat`, opaci
 (+0.5 on its window mask), a Necris infection arm (+0.3), a teleporter base's swirl and a torch, and TileBreak, cement
 and moss floors (offsets of 0.004: nothing to see). On surfaces the owner has decided: the black liquid's masks
 (`M_UN_Liquid_SM_NanoBlack_*`, +0.4; the large river is drawn, the others are scene readers left out) and the water
-ripples (`M_Water_Ripple_Directional*`, +0.016); no water sheet, waterfall, soft sheet or menu material changes.
+ripples (`M_Water_Ripple_Directional*`, +0.016, on a texture the engine vetoes as a normal map: not drawn either
+way); no water sheet, waterfall, soft sheet or menu material changes.
 
 **CTF-Lime** (16 views around the middle, `-FIXEDSEED`, against UT3GL; black is the share of the frame at luma 10 or
 less where UT3GL is 30 or more, the HUD's bands, the minimap and the weapon's corner left out; the distance is the
@@ -8584,3 +8585,24 @@ nearest UT3GL by brightness and colour distance, but flat; A keeps UT3GL's shadi
 than its top, as on DM-TokyoTrainwreck), and the owner chose A. A light environment that keeps a teleport's old light
 is Epic's behaviour under every renderer and stays as it is (owner). Captures that compare lighting refresh the
 environments after each teleport.
+
+## The census against the engine's own descriptions
+
+`tools/dev/simplerules.py` describes every retail material without the engine; `-simplelog` prints what the engine
+decided for each material it draws. Over the logs of 19 sweep maps, VCTF-Corruption and WAR-MarketDistrict (953
+materials, 872 of them in the retail census) the two disagreed on the look or a rule for 6 materials, none now:
+
+- The census did not veto a texture as a normal map by its content. A texture whose smallest stored level is nearly
+  all unit vectors around (0.5, 0.5, 1) is a normal map whatever its settings (`NoteSimpleTextureContent`); the
+  census read that content but never asked it. The water ripples (`M_Water_Ripple_Directional*`: not drawn) and
+  splashes (`M_Water_Splash*`: the opacity is the vertex colour's alpha) read such textures, `TC_Default`, as colour
+  or opacity. 48 normal-map vetoes instead of 34.
+- A water sheet's opacity is half whatever the material's own, but the engine still multiplies it by the vertex
+  colour's alpha; the census left the vertex colour out (`M_UN_Liquid_FX_Waterfall_MistFalls_01`).
+- `M_UN_Liquid_BSP_DistortionRiver_Optimized` and `...OptimizedLIT` on VCTF-Suspense agreed already: `-simplelog` names
+  an instance with a permutation of its own by its base material, and these two lines were the instances
+  (`M_UN_Liquid_BSP_DistortionRiver_Suspense`, `..._OptimizedLIT_INST`), whose switches leave the distortion out.
+
+The census changes in 14 descriptions (7 materials) and its counters stay 0, 0 and 0. The 81 materials not in the
+retail census are mods' (DM-TokyoTrainwreck's packages, RuneStorm's skeleton and zombie) and decal materials, which
+the census does not list.
