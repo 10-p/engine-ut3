@@ -1106,6 +1106,8 @@ def program_features(m, r, o):
     if blend == 'BLEND_Additive' and source != 'one': f.add('AlphaPremultiply')
     rule_e = o.rules.get('emissive')
     if rule_e == 'emissive-texture': f.add('Emissive'); tags.add('emissive')
+    # (a luminance is read as the texture's colour, each channel's tint scaled to the read's mean)
+    elif rule_e == 'emissive-channel' and r['emissive'].tex.channel == LUM: f.add('Emissive'); tags.add('emissive')
     elif rule_e == 'emissive-channel': f |= {'Emissive', 'EmissiveConstant', 'EmissiveChannel'}; tags.add('emissive')
     elif rule_e == 'emissive-tint': f.add('EmissiveConstant'); tags.add('emissive')
     if rule_e in ('emissive-texture', 'emissive-channel') and r['emissive'].mask is not None: f.add('EmissiveMask')

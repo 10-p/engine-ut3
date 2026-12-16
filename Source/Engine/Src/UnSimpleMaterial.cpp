@@ -2432,6 +2432,19 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 			{
 				Info.EmissiveSource = SES_None;
 			}
+			if( Info.EmissiveSource == SES_Texture && Info.EmissiveRead.Channel == SCH_Luminance )
+			{
+				// (the programs read no luminance for the emissive: the texture's colour, each channel's tint scaled to the read's mean)
+				FLOAT Mean[3];
+				if( TextureMean(M.Emissive.Tex.Texture,Mean) )
+				{
+					const FLOAT Read = FSimpleReducer::ReadMean( M.Emissive.Tex );
+					for( INT C=0; C<3; C++ ) { Info.EmissiveTint.Constant[C] *= Clamp( Read / Max(Mean[C],1.0f / 255.0f), 0.0f, 16.0f ); }
+				}
+				Info.EmissiveRead.Channel = SCH_Rgb;
+				Info.EmissiveRead.bOneMinus = FALSE;
+				Info.EmissiveRead.Offset = 0.0f;
+			}
 		}
 
 		const FString Opacity = Info.Rules[SRS_Opacity];
