@@ -590,9 +590,11 @@ def add(a, b, prefer_first=False, off=lambda t: False):
     if a.geometry != b.geometry and (b if a.geometry else a).flat:
         g, o = (a, b) if a.geometry else (b, a)
         o = o.copy(); o.viewdep = o.viewdep or g.viewdep; return o
-    # (of two terms, one that follows the view gives way to one that does not: a rim or a side light added to a glow)
+    # (of two terms, one that follows the view gives way to one that does not: a rim or a side light added to a glow;
+    # a subtraction keeps its first term, as what it takes away is never drawn alone)
     if a.viewdep != b.viewdep and not a.geometry and not b.geometry and score(a if b.viewdep else b, 'diffuse') > 2:
-        d = (a if b.viewdep else b).copy(); d.dropped.append(repr(b if b.viewdep else a)); return d
+        keep_a = b.viewdep or prefer_first
+        d = (a if keep_a else b).copy(); d.dropped.append(repr(b if keep_a else a)); return d
     # (a blend plus a term: each branch plus it)
     if a.blend and not b.blend: return blend_map(a, lambda x: add(x, b, prefer_first, off))
     if b.blend and not a.blend: return blend_map(b, lambda x: add(a, x, prefer_first, off))

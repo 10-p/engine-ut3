@@ -1489,9 +1489,11 @@ public:
 		}
 		if( !A.bViewDependent != !B.bViewDependent && !A.bGeometry && !B.bGeometry && Score(B.bViewDependent ? A : B,SRO_Diffuse) > 2 )
 		{
-			// (of two terms, one that follows the view gives way to one that does not: a rim or a side light added to a glow)
-			FTerm T = B.bViewDependent ? A : B;
-			T.Drop( Describe(B.bViewDependent ? B : A) );
+			// (of two terms, one that follows the view gives way to one that does not: a rim or a side light added to a glow;
+			// a subtraction keeps its first term, as what it takes away is never drawn alone)
+			const UBOOL bKeepA = B.bViewDependent || bPreferFirst;
+			FTerm T = bKeepA ? A : B;
+			T.Drop( Describe(bKeepA ? B : A) );
 			return T;
 		}
 		if( A.IsBlend() != B.IsBlend() )
