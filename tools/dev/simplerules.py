@@ -553,14 +553,22 @@ def read_mean(t):
     return (1.0 - v if t.oneminus else v) + t.offset
 
 def offset_sum(k, c):
-    """k + c, k a constant and c a channel's term: c's read offset by k over c's constants, or k plus c at its mean where k is the larger."""
-    kmax, cmax = max(k.const[:3]), max(c.const[:3])
-    if kmax < cmax:
-        t = c.copy(); t.tex = t.tex.with_channel(t.tex.channel); t.tex.offset += kmax / cmax; t.dropped += k.dropped
+    """k + c x ch, k a constant and c a channel's term: (ch + b) x t, b = lum(k) / lum(c) and t = (k + c x mean) / (mean + b),
+    which keeps the sum's mean colour and its contrast in luminance (k in proportion to c: ch + b times c)."""
+    m = read_mean(c.tex)
+    klum = k.const[0] * 0.3 + k.const[1] * 0.59 + k.const[2] * 0.11
+    clum = c.const[0] * 0.3 + c.const[1] * 0.59 + c.const[2] * 0.11
+    b = klum / clum if clum > 1e-4 else 0.0
+    if clum <= 1e-4 or m + b < 1e-3:
+        # (no luminance to carry the constant: k plus c at its mean, flat)
+        t = k.copy()
+        t.const = [x + y * m for x, y in zip(k.const[:3], c.const[:3])] + k.const[3:]
+        t.dropped.append(repr(c) + ' at its mean')
         return t
-    t = k.copy(); m = read_mean(c.tex)
-    t.const = [x + y * m for x, y in zip(k.const[:3], c.const[:3])] + k.const[3:]
-    t.dropped.append(repr(c) + ' at its mean')
+    t = c.copy(); t.tex = t.tex.with_channel(t.tex.channel); t.tex.offset += b; t.dropped += k.dropped
+    t.const = [(x + y * m) / (m + b) for x, y in zip(k.const[:3], c.const[:3])] + c.const[3:]
+    # (k in proportion to c: c's own constants, not their rounding)
+    if all(abs(x - y) <= 1e-5 * max(1.0, abs(y)) for x, y in zip(t.const[:3], c.const[:3])): t.const = list(c.const)
     return t
 
 def add(a, b, prefer_first=False, off=lambda t: False):

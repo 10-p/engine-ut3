@@ -1433,22 +1433,33 @@ public:
 		return (Read.bOneMinus ? 1.0f - Value : Value) + Read.Offset;
 	}
 
-	/** K + C, K a constant and C a channel's term: C's read offset by K over C's constants, or K plus C at its mean where K is the larger. */
+	/** K + C x ch, K a constant and C a channel's term: (ch + b) x T, b = lum(K) / lum(C) and T = (K + C x mean) / (mean + b),
+		which keeps the sum's mean colour and its contrast in luminance (K in proportion to C: ch + b times C). */
 	FTerm OffsetSum( const FTerm& K, const FTerm& C )
 	{
-		const FLOAT KMax = Max( Max(K.Const[0],K.Const[1]), K.Const[2] );
-		const FLOAT CMax = Max( Max(C.Const[0],C.Const[1]), C.Const[2] );
-		if( KMax < CMax )
+		const FLOAT Mean = ReadMean( C.Tex );
+		const FLOAT KLum = K.Const[0] * 0.3f + K.Const[1] * 0.59f + K.Const[2] * 0.11f;
+		const FLOAT CLum = C.Const[0] * 0.3f + C.Const[1] * 0.59f + C.Const[2] * 0.11f;
+		const FLOAT Bias = CLum > 1e-4f ? KLum / CLum : 0.0f;
+		if( CLum <= 1e-4f || Mean + Bias < 1e-3f )
 		{
-			FTerm T = C;
-			T.Tex.Offset += KMax / CMax;
-			if( K.Dropped.Len() ) { T.Drop( K.Dropped ); }
+			// (no luminance to carry the constant: K plus C at its mean, flat)
+			FTerm T = K;
+			for( INT Channel=0; Channel<3; Channel++ ) { T.Const[Channel] = K.Const[Channel] + C.Const[Channel] * Mean; }
+			T.Drop( Describe(C) + TEXT(" at its mean") );
 			return T;
 		}
-		FTerm T = K;
-		const FLOAT Mean = ReadMean( C.Tex );
-		for( INT Channel=0; Channel<3; Channel++ ) { T.Const[Channel] = K.Const[Channel] + C.Const[Channel] * Mean; }
-		T.Drop( Describe(C) + TEXT(" at its mean") );
+		FTerm T = C;
+		T.Tex.Offset += Bias;
+		UBOOL bSameTint = TRUE;
+		for( INT Channel=0; Channel<3; Channel++ )
+		{
+			T.Const[Channel] = (K.Const[Channel] + C.Const[Channel] * Mean) / (Mean + Bias);
+			bSameTint = bSameTint && Abs(T.Const[Channel] - C.Const[Channel]) <= 1e-5f * Max(1.0f,Abs(C.Const[Channel]));
+		}
+		// (K in proportion to C: C's own constants, not their rounding)
+		if( bSameTint ) { for( INT Channel=0; Channel<3; Channel++ ) { T.Const[Channel] = C.Const[Channel]; } }
+		if( K.Dropped.Len() ) { T.Drop( K.Dropped ); }
 		return T;
 	}
 
