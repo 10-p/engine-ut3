@@ -108,7 +108,9 @@ the mobile samplers at the texture units the engine bound.
     a term a parameter scales by zero by default is left out (a colour the material adds only when it is set),
     and a term that follows the view gives way to one that does not (a character's team glow before its side light).
     A blend by a texture's channel times constants that never reach a half draws its first term. A mesh emitter's
-    colour is a parameter the emitter sets per draw, not the vertex colour;
+    colour is a parameter the emitter sets per draw, not the vertex colour. A colour that is one texture's term, whose
+    input adds or blends in a texture's channel times a colour parameter it left out (a team colour laid by a mask),
+    is blended toward that colour by that channel, times the colour's brightest component up to one (`team-mask`);
   - classifiers veto what a texture may be shown as: a normal map (by its settings, by being read into Normal,
     by its content) is never colour, nor is a texture the material reads only through single channels. The
     content is one small level looked at when the texture is made (`NoteSimpleTextureContent`): its mean colour

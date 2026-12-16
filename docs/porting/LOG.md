@@ -8357,3 +8357,57 @@ renderer leaves out. The damage views (no hit effect in god mode), the menus, Ar
 (a fogged map) are unchanged. Cost while the effect shows (3840x2160, the death held 26 s with `MinRespawnDelay`
 60, three alternated rounds): the final copy's modulation against the multiplied tile drawn into the scene, GPU
 -1.2 ms a frame (every round -0.8 to -1.7), GPU-process CPU -1.0 ms, frame -1.5 ms: the full-screen tile is gone.
+
+## A team colour laid by a mask
+
+The first-person Enforcer's team-coloured parts (under UT3GL red, or blue on the blue team: the bar under the barrel
+and the plate behind the rear sight) drew in the diffuse texture's own dark grey. Its material (`M_WP_Enforcers_01`)
+is `D + lerp(Mask.R x Enforcer_Diffuse, D, Mask.R)`, the parameter black by default and set by
+`UTWeap_Enforcer.SetSkin` to (1, 0, 0) or (0, 0.1, 2); its specular has the same shape with `Enforcer_Spec`, (7, 0, 0)
+or (0, 0, 7). The reducer made the lerp a blend of `Mask.R x parameter` and D; the sum put D into both branches, and
+of `Mask.R x parameter + D` kept D (the parameter is zero by default, and D scores higher anyway); a blend of D and D
+is D. The mask's red is 0.32 (sRGB, 0.085 linear) on 5.7% of its texels and 0 elsewhere, and the diffuse under it is
+dark (0.016 linear), so UT3GL's colour there is about 0.075 times the team colour plus D; its bright red glints are
+the specular (about 0.075 x (7, 0, 0)), which no simple program draws.
+
+A colour that is one texture's term now takes a team colour its reduction left out (`team-mask`, before `texture`):
+a texture's channel (R, G, B or A, not a luminance) times a colour parameter (a live uniform of three or four
+components), reached from the input through sums, blends' terms and static switches only, whose parameter the colour
+does not carry, the channel's term neither a blend nor following the view. It is drawn as the colour blended toward
+the parameter's colour (times the channel's constants) by that channel, the factor times the parameter's brightest
+component up to one (`SCH_Brightest`, read per draw from its register): a parameter left black adds nothing, where a
+blend toward black would darken what UT3GL draws unchanged. The programs are the blends by a texture there were.
+
+**Census** (`tools/dev/simplerules.py`, retail's 5,612 materials and instances, and the mods' 6,965 in
+`UTGame/Published/CookedPC`): 14 retail descriptions change, 7 materials in two packages each: the Enforcer's and the
+Domination mod's six `DomPoint_*_Mat` (its texture plus its alpha times `LightColor`), which `UTGame/CookedPC` holds;
+10 of the mods': the six `DomPoint_*_Mat` again, `DispersionPistol_DiffuseGlow_01_Mat` (two packages: its green
+status light), `m_Metal_Panel_004` (CTF-Lime: 0.05 times its texture, plus `Color` times its dirt mask's red and a
+reflection, now blended toward 1.66 times `Color` by the dirt) and `ContainerDoor01_Mat` (DM-SerenityBay: the door's
+colour `CDoorInsideColor` by its red). The counters stay 0, 0 and 0. Left out on purpose: a channel times a constant
+colour (`M_LT_Floors_BSP_DanceFloor`, the translocator's unlit team materials; a dim constant laid by a detail mask
+would darken under a blend), emissives (the programs' emissive has no second term) and the specular.
+
+**Shots** (`-FIXEDSEED`, streaming settled; the tip's page against this one, UT3GL on the tip's). The first-person
+weapon's light differs between boots: two of the tip's four Coret boots and one of this build's four drew the whole
+gun dark and tinted, the others white; the colours below are from boots in the same state. Mean colour of a box on the
+part (the bar under the barrel, the plate behind the sight):
+
+| View | Part | UT3GL | before | after |
+|---|---|---|---|---|
+| CTF-Coret V3, red | bar | (103, 69, 79) | (61, 68, 77), (66, 73, 80) | (116, 75, 83), (116, 75, 83) |
+| CTF-Coret V3, red | plate | red at its sides | (70, 78, 89), (70, 78, 87) | (173, 99, 105), (166, 96, 103) |
+| CTF-Coret V3, blue | bar | (68, 79, 156) | (22, 26, 48), dark boot | (69, 82, 155) |
+| DM-Deck V1 | bar | (8, 5, 10) | (10, 9, 12) | (20, 11, 13) |
+| DM-Deck V1 | plate | (16, 9, 14) | (13, 12, 15) | (29, 15, 17) |
+
+The red and the blue now sit where UT3GL has them, at about its diffuse colour; UT3GL's plate is redder where its
+specular catches it and darker elsewhere (its directional light). On DM-Legacy02 the held dispersion pistol's status
+light is green as under UT3GL (it was not drawn). On CTF-Lime `m_Metal_Panel_004` is the high walls around the
+middle (`0 0 450`, four headings): black before, the dirt now shows on them, and the share of the frame that is black
+(luma 10 or less) where UT3GL is lit (30 or more), the weapon's corner and the HUD's bands left out, goes from 7.9,
+10.6, 7.1 and 12.2% to 4.5, 7.0, 3.9 and 7.7% (mean luma 13.6 to 15.6 at the first, UT3GL 33.9); three views
+elsewhere lose 0.9 to 1.3 points, and none of the map's 38 views gets darker. UT3GL's walls are
+a dim reflection times the texture's alpha, which the programs do not draw. The Domination maps give no pawn on the
+page, so the control points were not shot; `ContainerDoor01_Mat` is not in DM-SerenityBay's spawn view. The draws of
+the changed materials take one more texture read and a mix.
