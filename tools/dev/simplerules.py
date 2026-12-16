@@ -801,18 +801,11 @@ def typical(t):
     if t.vcol is not None and t.tex is None: return 1.0
     return 0.5
 
-def follows_view(t):
-    """Whether a term, or a blend's branch, changes with the view's direction (a rim, a camera angle)."""
-    return t is not None and (t.viewdep or t.fresnel or bool(t.blend and (follows_view(t.blend[0]) or follows_view(t.blend[1]))))
-
 def pick_branch(t, role):
     a, b, (kind, f) = t.blend
     w = typical(f)
     if f is not None and f.tex is not None and f.tex.oneminus: w = 1.0 - w
-    # (of two branches the score likes alike, the one that does not follow the view)
-    sa, sb = score(a, role), score(b, role)
-    take_a = sa >= sb if (sa != sb or follows_view(a) == follows_view(b)) else not follows_view(a)
-    if abs(w - 0.5) < 0.01: pick = a if take_a else b
+    if abs(w - 0.5) < 0.01: pick = a if score(a, role) >= score(b, role) else b
     else: pick = b if w > 0.5 else a
     pick = pick.copy(); pick.dropped.append('blend by ' + repr(f)); pick.scene = pick.scene or t.scene
     # (a branch the view's direction picks shows where the view puts it)
@@ -830,14 +823,12 @@ def drawable_factor(kind, f):
     return False
 
 def simplify(t, role):
-    """One blend of two plain terms by a factor the programs read; deeper blends and blends of alike terms take a branch,
-    and a blend by a factor they cannot read the branch it picks, simplified (that branch's own blend stays)."""
+    """One blend of two plain terms by a factor the programs read; deeper blends and blends of alike terms take a branch."""
     if t is None or not t.blend: return t
     a, b, (kind, f) = t.blend
-    if not drawable_factor(kind, f): return simplify(pick_branch(t, role), role)
     a, b = collapse(a, role), collapse(b, role)
     s = t.copy(); s.blend = (a, b, (kind, f))
-    if (a.tex is None and b.tex is None) or same_look(a, b): return pick_branch(s, role)
+    if not drawable_factor(kind, f) or (a.tex is None and b.tex is None) or same_look(a, b): return pick_branch(s, role)
     return s
 
 def same_look(a, b):
