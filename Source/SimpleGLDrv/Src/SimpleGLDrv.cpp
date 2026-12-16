@@ -2775,7 +2775,8 @@ UBOOL FSimpleGLDynamicRHI::PrepareSubstituteProgram()
 		SimpleBindings.Empty();
 		BindingsGeneration++;
 	}
-	// (the view's scene colour grade, while it is not the neutral one: every program grades what it draws)
+	// (whether the final copy grades: the view's scene colour grade is not the neutral one; when that changes, the
+	// hand-written programs' bindings are found again, and the final copy's takes the graded copy or the plain one)
 	const UBOOL bGradeNow = GFrameCounter - GSimpleSceneGradeFrame <= 2
 		&& (!GSimpleSceneGrade[0].IsZero() || GSimpleSceneGrade[1] != FVector(1.f,1.f,1.f) || GSimpleSceneGrade[2] != FVector(1.f,1.f,1.f) || GSimpleSceneGrade[3].X != 0.f);
 	if( bGradeNow && appMemcmp(GradeNoted,GSimpleSceneGrade,sizeof(GradeNoted)) != 0 )
@@ -2785,13 +2786,7 @@ UBOOL FSimpleGLDynamicRHI::PrepareSubstituteProgram()
 	if( bGradeNow != bGradeOn )
 	{
 		bGradeOn = bGradeNow;
-		SimpleBindings.Empty();
 		NamedBindings.Empty();
-		for( TMap<DWORD,FSimpleNamedProgram*>::TIterator It(NamedPrograms); It; ++It )
-		{
-			It.Value()->SamplersOf = NULL;
-		}
-		BindingsGeneration++;
 	}
 	bPostGradeTaken = FALSE;
 	if( PrepareSimpleProgram() != NULL )
