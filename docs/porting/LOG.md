@@ -8606,3 +8606,45 @@ materials, 872 of them in the retail census) the two disagreed on the look or a 
 The census changes in 14 descriptions (7 materials) and its counters stay 0, 0 and 0. The 81 materials not in the
 retail census are mods' (DM-TokyoTrainwreck's packages, RuneStorm's skeleton and zombie) and decal materials, which
 the census does not list.
+
+## The lanterns: a sum's detail, a subtraction, an emissive's luminance
+
+The owner on the flagged surfaces: the river stays, the city sign is fine, the ripples are normal maps; the switched-off
+lanterns should keep their calligraphy ("the bands is just some normal maps"), and the blue lanterns drawn white are
+a small issue.
+
+**A constant plus a texture's channel** (`OffsetSum`) drew K + C x ch flat, K plus C at the channel's mean, where the
+constant was the larger part: the switched-off lanterns (`M_HU_Deco_SM_ChineseLanterns_Off`, the luminance plus
+(1, 0.8, 0.5)) lost their texture and the city signs their blinking phase. It is now (ch + b) x T with b = lum(K) /
+lum(C) and T = (K + C x mean) / (mean + b): the sum's mean colour, K's hue included, and its contrast in luminance.
+K in proportion to C gives b = k and T = C, the offset read as before (the black river, CTF-Lime's walls: unchanged).
+Census: 20 retail descriptions (11 materials: the lanterns, the city signs' phase now a mask plus one, the ripples'
+constants, which are not drawn) and 26 of the mods' (RuneStorm's gargoyles: the diffuse times one plus the emissive
+texture's green, now a blend look; VCTF-RocketForst's `wallrock_bottom_green`: its factor the grass mask plus 0.78);
+the counters stay 0, 0 and 0. At 3840x2160 against UT3GL and e3a10420: O2's switched-off lantern shows its
+calligraphy (the sphere's luma 101 / 140 / 134, its spread 55 / 15 / 18, UT3GL's mostly the bands); L2's sign 149 /
+70 / 73; R2's river 19.4 / 33.8 / 33.8; CTF-Lime's 16 views the same but for their camera; RocketForst's rocks no
+blacker (black where UT3GL is lit 0.11% / 0.10% and 0.25% / 0.25%).
+
+**The blue lanterns** (`M_HU_Deco_SM_ChineseLanterns_Blue`) lost their blue in three places:
+
+- the diffuse, the luminance plus (-0.125, -0.125, 0.5): the old offset took only the constant's largest component,
+  grey; the sum above keeps the hue (T = (0.733, 0.733, 3.16));
+- the emissive, Clamp(a view-dependent blue glow - 0.75 x (1 - the texture's red)) + the diffuse x 0.4: a
+  subtraction went through the sum's rule that lets a term following the view give way, so the subtracted term was
+  drawn alone, positive, grey. A subtraction now keeps its first term there (3 retail descriptions, 2 of the mods',
+  all blue lanterns); the emissive is then the blue diffuse x 0.4;
+- that emissive reads a luminance, which the programs cannot read for the emissive: they drew the texture's colour,
+  and the lantern texture is red (pink lanterns). Such an emissive is now the texture's colour with each channel's
+  tint scaled by the read's mean over the channel's mean (at most 16), which keeps the mean colour (29 retail
+  materials read their emissive so: the string lanterns, the Liandri tower tops, the mining bot, the scorpion podium).
+
+L1's lantern (UT3GL's blue pixels): UT3GL (133, 145, 248), e3a10420 (247, 246, 247), the first two (183, 108, 182),
+all three (128, 99, 176), at 77, 53 and 44 from UT3GL; violet rather than blue, as UT3GL's view-dependent glow is not
+drawn. The tower top on WAR-PowerSurge and the podium on CTF-Coret change by a point or two, no blotches; the string
+lanterns were not drawn from any view tried on CTF-Coret.
+
+**Sweep** (86 views against e3a10420): black 0.234% -> 0.263%, distance 19.382 -> 19.390. The materials drawn changed
+only on CTF-Coret and DM-HeatRay (the city signs; no view farther by more than 0.05); the views that moved, DM-Arsenal
+V4 (black +2.15) and DM-Sanctuary V1 (+0.34, distance +0.79), draw the same materials in both runs: their sparks and
+movers.
