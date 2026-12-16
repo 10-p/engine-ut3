@@ -1750,13 +1750,22 @@ public:
 		return 0.5f;
 	}
 
+	/** Whether a term, or a blend's branch, changes with the view's direction (a rim, a camera angle). */
+	UBOOL FollowsView( const FTerm& T ) const
+	{
+		return !T.bNone && (T.bViewDependent || T.bFresnel || (T.IsBlend() && (FollowsView(Pool(T.BlendA)) || FollowsView(Pool(T.BlendB)))));
+	}
+
 	FTerm PickBranch( FTerm T, INT Role )
 	{
 		const FTerm& A = Pool(T.BlendA);
 		const FTerm& B = Pool(T.BlendB);
 		const FTerm& F = Pool(T.BlendFactor);
 		const FLOAT W = Typical(F);
-		FTerm Pick = Abs(W - 0.5f) < 0.01f ? (Score(A,Role) >= Score(B,Role) ? A : B) : (W > 0.5f ? B : A);
+		// (of two branches the score likes alike, the one that does not follow the view)
+		const INT ScoreA = Score(A,Role), ScoreB = Score(B,Role);
+		const UBOOL bTakeA = (ScoreA != ScoreB || !FollowsView(A) == !FollowsView(B)) ? ScoreA >= ScoreB : !FollowsView(A);
+		FTerm Pick = Abs(W - 0.5f) < 0.01f ? (bTakeA ? A : B) : (W > 0.5f ? B : A);
 		Pick.Drop( FString(TEXT("blend by ")) + Describe(F) );
 		Pick.bScene = Pick.bScene || T.bScene;
 		// (a branch the view's direction picks shows where the view puts it)
@@ -1774,22 +1783,27 @@ public:
 		return T;
 	}
 
-	/** One blend of two plain terms by a factor the programs read; deeper blends take a branch. */
+	/** One blend of two plain terms by a factor the programs read; deeper blends take a branch, and a blend by a factor they cannot read the branch it picks, simplified. */
 	FTerm Simplify( FTerm In, INT Role )
 	{
 		if( In.bNone || !In.IsBlend() )
 		{
 			return In;
 		}
-		const FTerm A = Collapse( Pool(In.BlendA), Role );
-		const FTerm B = Collapse( Pool(In.BlendB), Role );
 		const FTerm F = Pool(In.BlendFactor);
 		const UBOOL bDrawable = In.FactorKind == SFK_Uniform || In.FactorKind == SFK_Vertex
 			|| (In.FactorKind == SFK_Texture && F.Tex.Sample && !F.IsBlend() && !F.Mask.Sample);
+		if( !bDrawable )
+		{
+			// (a factor the programs cannot read: the branch it picks, simplified in turn, so that branch's own blend stays)
+			return Simplify( PickBranch(In,Role), Role );
+		}
+		const FTerm A = Collapse( Pool(In.BlendA), Role );
+		const FTerm B = Collapse( Pool(In.BlendB), Role );
 		FTerm T = In;
 		T.BlendA = Keep( A );
 		T.BlendB = Keep( B );
-		if( !bDrawable || (!A.Tex.Sample && !B.Tex.Sample) || SameLook(A,B) )
+		if( (!A.Tex.Sample && !B.Tex.Sample) || SameLook(A,B) )
 		{
 			return PickBranch( T, Role );
 		}
