@@ -357,6 +357,15 @@ public:
 
 	/** The lights in the light environment. */
 	TArray<FLightSceneInfo*> Lights;
+
+	/** For a renderer without light passes: the environment's representative light, as a direction towards it and a colour. */
+	FVector BaseLightDirection;
+	FLinearColor BaseLightColor;
+
+	FLightEnvironmentSceneInfo():
+		BaseLightDirection(0,0,0),
+		BaseLightColor(FLinearColor::Black)
+	{}
 };
 
 /** 
@@ -434,6 +443,7 @@ public:
 	virtual void RemoveLight(ULightComponent* Light);
 	virtual void UpdateLightTransform(ULightComponent* Light);
 	virtual void UpdateLightColorAndBrightness(ULightComponent* Light);
+	virtual void SetLightEnvironmentBaseLight(const ULightEnvironmentComponent* LightEnvironment,const FVector& Direction,const FLinearColor& Color);
 	virtual void AddHeightFog(UHeightFogComponent* FogComponent);
 	virtual void RemoveHeightFog(UHeightFogComponent* FogComponent);
 	virtual void AddWindSource(UWindDirectionalSourceComponent* WindComponent);

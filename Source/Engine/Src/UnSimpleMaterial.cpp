@@ -13,6 +13,7 @@
 #include "SimpleMaterial.h"
 
 void (*GRHISimpleMaterialHook)( const FSimpleMaterialInfo* Info, DWORD PassFlags, FPixelShaderRHIParamRef PixelShader ) = NULL;
+void (*GRHISimpleLightHook)( UBOOL bLightEnvironment, const FVector& Direction, const FLinearColor& Color ) = NULL;
 
 INT GSimpleMaterialCounters[SMC_Count];
 FVector GSimpleSceneGrade[4];

@@ -59,6 +59,12 @@ public:
 	 */
 	void CreateRepresentativeLight(FSHVectorRGB& RemainingLightEnvironment,UBOOL bCastLight,UBOOL bCastShadows,const FSHVector* Closeness = NULL) const;
 
+	/**
+	 * The light CreateRepresentativeLight would make, for a renderer without light passes: a direction towards it and
+	 * its colour at the owner, removed from the environment (black: none).
+	 */
+	void ExtractBaseLight(FSHVectorRGB& RemainingLightEnvironment,FVector& OutDirection,FLinearColor& OutColor) const;
+
 	/** Detaches the light environment's representative lights. */
 	void DetachRepresentativeLights() const;
 

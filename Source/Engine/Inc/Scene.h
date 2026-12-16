@@ -917,6 +917,8 @@ public:
 	 * @param Light - light component to update
 	 */
 	virtual void UpdateLightColorAndBrightness(ULightComponent* Light) = 0;
+	/** For a renderer without light passes: the light a light environment's primitives take in their base pass (towards it, its colour). */
+	virtual void SetLightEnvironmentBaseLight(const class ULightEnvironmentComponent* LightEnvironment,const FVector& Direction,const FLinearColor& Color) {}
 	/** 
 	 * Adds a new scene capture component to the scene
 	 * 

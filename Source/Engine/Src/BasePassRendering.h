@@ -6,6 +6,9 @@
 #include "LightMapRendering.h"
 #include "SimpleMaterial.h"
 
+/** Tells a renderer without light passes (GRHISimpleLightHook) the light of the primitive's light environment, if it has one. */
+extern void SetSimpleBaseLight(const class FPrimitiveSceneInfo* PrimitiveSceneInfo);
+
 /**
  * The base shader type for vertex shaders that render the emissive color, and light-mapped/ambient lighting of a mesh.
  */
@@ -410,6 +413,12 @@ public:
 					LowerSkyLightColor = PrimitiveSceneInfo->LowerSkyLightColor;
 				}
 				PixelShader->SetSkyColor(UpperSkyLightColor,LowerSkyLightColor);
+			}
+
+			// (a renderer without light passes takes the light environment's representative light in the base pass)
+			if( GRHINoLightPasses )
+			{
+				SetSimpleBaseLight(PrimitiveSceneInfo);
 			}
 		}
 

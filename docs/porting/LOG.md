@@ -8484,3 +8484,103 @@ WebAssembly trap in `FArchiveTraceRoute::FindShortestRootPath` (under `UObject::
 "null function" on main (4d603337) and "table index is out of bounds" on this branch, so it is older than the branch;
 on a fresh spawn the same command passes. The page's exec bridge (`installWorkerExec`) catches the trap and the engine
 runs on. Open.
+
+## The simple renderer's light environments
+
+The simple renderer draws no light passes (`GRHINoLightPasses`), and a light environment then put all its light in
+its sky light: a weapon in hand, the arms and the characters were lit by an upper and a lower colour alone, and a
+skeletal mesh whose environment held no light at all (a base pass without the sky light) at its texture's
+brightness, which the darkening of surfaces without light did not reach. UT3GL splits a representative light from
+the environment (a point light towards its brightest direction, with what that direction holds) and draws it as a
+light pass, the rest in the sky light, and adds a shadow-only light whose modulated shadow the owner casts.
+
+A console command written for the count (not kept) listed the player's environment: the lights it takes, both
+splits, the shadow light (`-FIXEDSEED`, a 1280x720 page, 14 s after the teleport):
+
+| | Tokyo V5 (`379 2052 1525`, looking up through the fence) | Coret V3 (`2751.5 -2559.8 236`) |
+|---|---|---|
+| lights the environment takes | 14 point lights, mostly (2.6, 2.7, 4.1) from above and behind | a spot light overhead (4.0, 3.7, 2.1), the weapon base's light 28 units away (3.5, 3.3, 2.1), the level's sky light and three more; two directional lights hidden |
+| UT3GL's representative light | (3.1, 3.2, 4.9) from (-0.32, 0.71, 0.62) | (3.3, 3.1, 2.0) from (0.04, -0.74, 0.67) |
+| UT3GL's sky light, upper / lower | (0.23, 0.21, 0.34) / (0.12, 0.27, 0.55) | (1.97, 1.81, 1.03) / (0.54, 0.54, 0.56) |
+| the simple renderer's sky light before (all of it) | (1.95, 2.00, 3.03) / (0, 0.07, 0.26) | (3.83, 3.58, 2.20) / (0.27, 0.28, 0.39) |
+| UT3GL's shadow light | straight above (the pawn's ambient shadow source: no light there casts composite shadows), shadow colour black | straight above (the spot light), shadow colour black |
+
+**A light environment after a teleport.** An environment recomputes what the static lights give it only on an
+update tick in which its owner moved since the tick before (`FDynamicLightEnvironmentState::Tick`, Epic's); a teleport
+moves the owner within one tick, which is rarely an update tick, so a player who teleports and stands still keeps
+the light of where he was, under either renderer. That was most of the variation between boots: WAR-Torlan V3's
+weapon was bright under UT3GL in one boot and dark in another, its environment holding the sun or not (0.20 against
+1.11 at the luminance's constant term), and Tokyo V5's black, dark grey, dark grey. Play rarely meets it: a player
+who moves updates it. Every capture below runs a console command written for it (`LEUPDATE`, not kept) after each
+teleport, which updates every environment where it stands; the before arm is the same build with a switch (not
+kept) that takes the light environment and the draws back to b9aa7feb's ways.
+
+**UT3GL's dark weapon is mostly the shadow light's shadow.** With the environment current, Tokyo V5's weapon under
+UT3GL measures 74 (mean luma of the first-person meshes' pixels) in each of three boots with dynamic shadows on, 137
+to 139 with them off (`show dynamicshadows`, same boot): the player's hidden body casts the environment's modulated
+shadow, black, over the first-person meshes.
+
+The environment now splits off the representative light it would make (`ExtractBaseLight`: the direction and the
+colour at the owner that `CreateRepresentativeLight` computes), keeps the rest in the sky light as UT3GL does, and
+hands the light to the scene's record of the environment (`SetLightEnvironmentBaseLight`). Every base pass draw tells
+the renderer whether its primitive is in a light environment and that light (`GRHISimpleLightHook`), and the simple
+renderer draws such a primitive with the mobile pair's dynamic directional light beside the sky light
+(`USE_DYNAMIC_DIRECTIONAL_LIGHT`: per vertex, the vertex normal, no specular), a second program per binding made at
+the first such draw (`SF_EnvironmentLight`); the mobile shader's own comment has a light environment drive that
+light's direction, and its sky colours are a light environment's too. A skeletal mesh in a light environment whose
+base pass has no sky light takes it at none, as the darkened surfaces do. A primitive without a light environment
+draws as before (a skeletal mesh at its sky light, or its texture's brightness). The modulated shadow is not drawn:
+the tier draws no projected shadows. `-simplelog` names what each skeletal or light environment draw takes ("Simple
+light"). Program texts without the new bit are unchanged (its define is the one Epic's generator writes as 0).
+
+**What the frames show.** The sun sweep's 86 views (80 with first-person meshes in sight), each environment updated
+after the teleport, `-FIXEDSEED`, streaming settled; the first-person meshes' pixels are those a run that draws every
+light environment's draw magenta (a switch, not kept) gives, the HUD's bands left out, two pixels in from the edge;
+mean luma (0 to 255) of those pixels:
+
+| | UT3GL | UT3GL, no dynamic shadows | before (b9aa7feb) | A: the representative light (this) | B: A, and the shadow on the first-person meshes (not kept) |
+|---|---|---|---|---|---|
+| mean luma | 53.4 | 62.1 | 60.5 | 66.1 | 42.1 |
+| mean distance from UT3GL | | 9.2 | 11.1 | 15.5 | 14.4 |
+| correlation with UT3GL, pixel by pixel (where the light falls) | | | 0.605 | 0.677 | 0.664 |
+| black (10 or less) where UT3GL is lit (30 or more): mean, worst view | | | 0.25%, 2.45% | 0.44%, 16.25% (Tokyo V3) | 1.59%, 38.8% (Tokyo V4) |
+| Tokyo V5, three boots | 74, 75, 74 | 139, 139, 137 | 101, 101, 101 | 108, 108, 108 | 51, 50, 50 |
+
+A lights the parts UT3GL lights (the correlation with UT3GL's pixels from 0.605 to 0.677) but at the representative
+light's full strength, without the normal maps and the specular that break it up under UT3GL, and with the material
+rules' dropped terms (the Enforcer's team colour blend leaves its masked parts white); it is brighter than before by
+more than 3 levels on 37 views and darker on 21 (farther from UT3GL than before on 36, nearer on 18), and where an
+environment holds one weak light the parts turned from it fall to the sky light's remainder, near black (Tokyo V3: the
+sleeve). B is A with the environment's shadow light folded into the first-person meshes (the shadow colour, faded as
+at the owner's far side, times all their light): darker than UT3GL on average, and dark where the shadow does not fall
+under UT3GL (VCTF-Suspense S1, sunny). Before, the sky light alone, is the nearest in level, its losses (the
+directional part spread over the hemisphere) about what UT3GL's shadow takes away. No one rule is nearest everywhere:
+the owner picks.
+
+**Cost** (`fixed-view-bench.spec.js`, `-TIMERFRAMES -FIXEDSEED`, a warm-up per arm and three rounds with the arms
+alternated, 20 s each; the factions screen with its five Iron Guard characters by the capture tool's equivalent,
+FPSLOG 5 over 30 s; medians in ms a frame, main / before (merged2) / A):
+
+| View | GPU | Page CPU | GPU-process CPU |
+|---|---|---|---|
+| DM-Deck V1, 3840x2160 | 14.5 / 15.0 / 15.0 | 37.6 / 37.6 / 34.8 | 28.3 / 28.6 / 28.2 |
+| DM-Arsenal A1, 3840x2160 | 11.5 / 12.0 / 12.0 | 22.3 / 23.3 / 23.0 | 15.8 / 16.8 / 16.5 |
+| VCTF-Suspense V2, 3840x2160 | 11.3 / 12.5 / 12.3 | 20.5 / 20.9 / 19.6 | 15.8 / 15.7 / 15.7 |
+| Factions (Iron Guard), 3840x2160 | 15.1 / 15.7 / 15.8 | 5.9 / 5.9 / 5.9 | 15.4 / 15.6 / 15.6 |
+| DM-Deck V1, 1280x720 | 4.5 / 2.5 / 4.2 | 31.8 / 29.5 / 30.1 | 10.7 / 9.9 / 10.0 |
+| DM-Arsenal A1, 1280x720 | 2.1 / 5.1 / 2.1 | 23.3 / 23.5 / 23.0 | 5.5 / 5.6 / 5.6 |
+| VCTF-Suspense V2, 1280x720 | 4.9 / 5.4 / 2.1 | 21.8 / 21.7 / 20.9 | 4.4 / 4.5 / 4.7 |
+| Factions (Iron Guard), 1280x720 | 2.9 / 3.0 / 3.1 | 5.3 / 5.5 / 5.5 | 3.5 / 3.5 / 3.7 |
+
+Paired by round, A against before: GPU +0.02, -0.05, +0.04 and +0.02 ms at 3840x2160 (every round within 0.11), page
+and GPU-process CPU within the rounds' spread at both sizes; at 1280x720 the frames hold at 60 a second and the GPU
+figure jumps between about 2 and 5 ms with the card's clock. Not measurable. The work added: per light environment
+update a few spherical harmonic operations and a render command; per base pass draw a call and, in a light
+environment, a map look-up; per such draw two uniforms set when they change; per vertex a dot product.
+
+Four variants were tried beside A: A plus the environment's shadow on first-person meshes, that shadow on the
+directional part only, half the light directional and half in the sky light, and the last two together. The last was
+nearest UT3GL by brightness and colour distance, but flat; A keeps UT3GL's shading (a weapon's side lit brighter
+than its top, as on DM-TokyoTrainwreck), and the owner chose A. A light environment that keeps a teleport's old light
+is Epic's behaviour under every renderer and stays as it is (owner). Captures that compare lighting refresh the
+environments after each teleport.

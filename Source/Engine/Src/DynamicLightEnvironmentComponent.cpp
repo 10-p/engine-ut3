@@ -540,10 +540,16 @@ void FDynamicLightEnvironmentState::CreateEnvironmentLightList() const
 	DetachRepresentativeLights();
 
 	// Create a point light that is representative of the light environment.
-	// (a renderer that draws no pass per light gets the whole environment in the sky light below)
+	// (a renderer that draws no pass per light takes that light's direction and colour in its base pass instead)
+	FVector BaseLightDirection(0,0,0);
+	FLinearColor BaseLightColor(FLinearColor::Black);
 	if( !GRHINoLightPasses )
 	{
 		CreateRepresentativeLight(RemainingLightEnvironment,TRUE,FALSE);
+	}
+	else
+	{
+		ExtractBaseLight(RemainingLightEnvironment,BaseLightDirection,BaseLightColor);
 	}
 
 	// Create a shadow-only point light that is representative of the shadow-casting light environment.
@@ -575,6 +581,30 @@ void FDynamicLightEnvironmentState::CreateEnvironmentLightList() const
 
 	// Attach the skylight after it is associated with the light environment to ensure it is only attached once.
 	SkyLight->ConditionalAttach(Component->GetScene(),NULL,FMatrix::Identity);
+
+	// (after the sky light: the scene has a record of the environment by then)
+	if( GRHINoLightPasses && Component->GetScene() )
+	{
+		Component->GetScene()->SetLightEnvironmentBaseLight(Component,BaseLightDirection,BaseLightColor);
+	}
+}
+
+void FDynamicLightEnvironmentState::ExtractBaseLight(FSHVectorRGB& RemainingLightEnvironment,FVector& OutDirection,FLinearColor& OutColor) const
+{
+	OutDirection = FVector(0,0,0);
+	OutColor = FLinearColor::Black;
+	const FVector MaxDirection = SHGetMaximumDirection(RemainingLightEnvironment.GetLuminance(),TRUE,TRUE);
+	if( MaxDirection.SizeSquared() >= DELTA )
+	{
+		const FSHVector UnitLightSH = SHBasisFunction(MaxDirection.SafeNormal());
+		const FLinearColor Intensity = GetLightIntensity(RemainingLightEnvironment,UnitLightSH).Desaturate(Component->LightDesaturation);
+		if( Intensity.R > 0.0f || Intensity.G > 0.0f || Intensity.B > 0.0f )
+		{
+			RemainingLightEnvironment -= UnitLightSH * Intensity;
+			OutDirection = MaxDirection.SafeNormal();
+			OutColor = Intensity;
+		}
+	}
 }
 
 void FDynamicLightEnvironmentState::AddReferencedObjects(TArray<UObject*>& ObjectArray)

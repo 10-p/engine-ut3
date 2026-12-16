@@ -30,6 +30,17 @@ IMPLEMENT_BASEPASS_LIGHTMAPPED_SHADER_TYPE(FSimpleVertexLightMapPolicy);
 IMPLEMENT_BASEPASS_LIGHTMAPPED_SHADER_TYPE(FDirectionalLightMapTexturePolicy);
 IMPLEMENT_BASEPASS_LIGHTMAPPED_SHADER_TYPE(FSimpleLightMapTexturePolicy);
 
+void SetSimpleBaseLight(const FPrimitiveSceneInfo* PrimitiveSceneInfo)
+{
+	if( GRHISimpleLightHook )
+	{
+		const FLightEnvironmentSceneInfo* LightEnvironment = (PrimitiveSceneInfo && PrimitiveSceneInfo->LightEnvironment)
+			? PrimitiveSceneInfo->Scene->LightEnvironments.Find(PrimitiveSceneInfo->LightEnvironment) : NULL;
+		GRHISimpleLightHook( LightEnvironment != NULL, LightEnvironment ? LightEnvironment->BaseLightDirection : FVector(0,0,0),
+			LightEnvironment ? LightEnvironment->BaseLightColor : FLinearColor::Black );
+	}
+}
+
 /** The action used to draw a base pass static mesh element. */
 class FDrawBasePassStaticMeshAction
 {
