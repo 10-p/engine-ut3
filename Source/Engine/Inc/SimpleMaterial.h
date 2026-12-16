@@ -23,8 +23,11 @@ enum ESimplePassFlags
 	SPF_LightPass			= 0x20,		// TLightPixelShader: one pass of one dynamic light
 };
 
-/** A channel a texture read takes: one of R, G, B, A (for all three colours), the colour, or its luminance. */
-enum { SCH_Rgb = 4, SCH_Luminance = 5 };
+/**
+ * A channel a texture read takes: one of R, G, B, A (for all three colours), the colour, or its luminance. A tint's
+ * vector may take SCH_Brightest: its brightest colour component, at most one.
+ */
+enum { SCH_Rgb = 4, SCH_Luminance = 5, SCH_Brightest = 6 };
 
 /**
  * A tint: a constant times live values the material's pixel shader is given (its UniformVector_<n> and
@@ -33,7 +36,7 @@ enum { SCH_Rgb = 4, SCH_Luminance = 5 };
 struct FSimpleTint
 {
 	FLOAT	Constant[4];
-	/** The numbers n of UniformVector_<n>, INDEX_NONE when unused, and the component each gives (SCH_Rgb: its colour). */
+	/** The numbers n of UniformVector_<n>, INDEX_NONE when unused, and the component each gives (SCH_Rgb: its colour; SCH_Brightest). */
 	SWORD	Vector[2];
 	BYTE	VectorChannel[2];
 	/** The numbers n of UniformScalar_<n>, INDEX_NONE when unused. */

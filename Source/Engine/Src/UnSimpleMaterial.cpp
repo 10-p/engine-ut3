@@ -1596,6 +1596,82 @@ public:
 	}
 
 	/*-------------------------------------------------------------------------
+		Team colours: a colour parameter a texture's channel lays over the colour.
+	-------------------------------------------------------------------------*/
+
+	/** Whether a term, or a blend's terms and factor, carries the live value of an expression. */
+	UBOOL Carries( const FTerm& T, UMaterialExpression* Expression ) const
+	{
+		if( T.bNone )
+		{
+			return FALSE;
+		}
+		for( INT Index=0; Index<T.NumLive; Index++ )
+		{
+			if( T.Live[Index].Expression == Expression )
+			{
+				return TRUE;
+			}
+		}
+		return T.IsBlend() && (Carries(Pool(T.BlendA),Expression) || Carries(Pool(T.BlendB),Expression) || Carries(Pool(T.BlendFactor),Expression));
+	}
+
+	/**
+	 * A texture's channel times a colour parameter, reached from the input through sums and blends' terms only, whose
+	 * parameter the shown colour does not carry: the channel's term (OutMask) and the parameter times the channel's
+	 * constants (OutColour).
+	 */
+	UBOOL FindTeamColour( const FExpressionInput& Input, INT Role, const FTerm& Shown, FTerm& OutMask, FTerm& OutColour, INT Depth = 0 )
+	{
+		UMaterialExpression* E = Input.Expression;
+		if( !E || Depth > 24 || InputChannel(Input) >= 0 )
+		{
+			return FALSE;
+		}
+		if( E->IsA(UMaterialExpressionStaticSwitchParameter::StaticClass()) )
+		{
+			return FindTeamColour( *SwitchInput((UMaterialExpressionStaticSwitchParameter*)E), Role, Shown, OutMask, OutColour, Depth + 1 );
+		}
+		if( E->IsA(UMaterialExpressionAdd::StaticClass()) )
+		{
+			UMaterialExpressionAdd* Sum = (UMaterialExpressionAdd*)E;
+			return FindTeamColour( Sum->A, Role, Shown, OutMask, OutColour, Depth + 1 ) || FindTeamColour( Sum->B, Role, Shown, OutMask, OutColour, Depth + 1 );
+		}
+		if( E->IsA(UMaterialExpressionLinearInterpolate::StaticClass()) )
+		{
+			UMaterialExpressionLinearInterpolate* Blend = (UMaterialExpressionLinearInterpolate*)E;
+			return FindTeamColour( Blend->A, Role, Shown, OutMask, OutColour, Depth + 1 ) || FindTeamColour( Blend->B, Role, Shown, OutMask, OutColour, Depth + 1 );
+		}
+		if( !E->IsA(UMaterialExpressionMultiply::StaticClass()) || UniformKind(E) != UK_None )
+		{
+			return FALSE;
+		}
+		UMaterialExpressionMultiply* Product = (UMaterialExpressionMultiply*)E;
+		const FExpressionInput* Sides[2] = { &Product->A, &Product->B };
+		for( INT Side=0; Side<2; Side++ )
+		{
+			const FExpressionInput& Colour = *Sides[1 - Side];
+			if( !Colour.Expression || InputChannel(Colour) >= 0 || UniformKind(Colour.Expression) != UK_Live || Width(Colour.Expression) < 3 || Carries(Shown,Colour.Expression) )
+			{
+				continue;
+			}
+			const FTerm Mask = Reduce( *Sides[Side], Role, Depth + 1 );
+			if( !Mask.bNone && Mask.Tex.Sample && Mask.Tex.Channel < SCH_Rgb && !Mask.IsBlend() && !Mask.NumLive && !Mask.Mask.Sample && !Mask.Cube.Sample
+			&&	Mask.VertexColor < 0 && !Mask.bScene && !Mask.bGeometry && !Mask.bFresnel && !Mask.bViewDependent && !Mask.bUnknown && !IsNormalMap(Mask.Tex) )
+			{
+				OutMask = Mask;
+				OutColour = FTerm();
+				OutColour.Live[0].Expression = Colour.Expression;
+				OutColour.Live[0].Channel = SCH_Rgb;
+				OutColour.NumLive = 1;
+				for( INT C=0; C<4; C++ ) { OutColour.Const[C] = Mask.Const[C]; }
+				return TRUE;
+			}
+		}
+		return FALSE;
+	}
+
+	/*-------------------------------------------------------------------------
 		Blends: what the programs draw of them.
 	-------------------------------------------------------------------------*/
 
@@ -1814,7 +1890,8 @@ public:
 			// The value the defaults give.
 			FLOAT Value[4];
 			Evaluate( Live.Expression, FALSE, Value );
-			for( INT C=0; C<4; C++ ) { Tint.Constant[C] *= Live.Channel == SCH_Rgb ? Value[C] : Value[Live.Channel]; }
+			const FLOAT Brightest = Clamp( Max(Max(Value[0],Value[1]),Value[2]), 0.0f, 1.0f );
+			for( INT C=0; C<4; C++ ) { Tint.Constant[C] *= Live.Channel == SCH_Rgb ? Value[C] : Live.Channel == SCH_Brightest ? Brightest : Value[Live.Channel]; }
 			if( Resource )
 			{
 				Lost += FString::Printf(TEXT(" (%s: register not found)"),*Live.Expression->GetName());
@@ -1837,6 +1914,8 @@ struct FReduced
 	UBOOL	bUnlit, bScene;
 	FTerm	Colour, Emissive, Opacity;
 	INT		ColourRole;
+	/** A team colour the colour left out: a texture's channel (TeamMask) times a colour parameter (TeamColour); else none. */
+	FTerm	TeamMask, TeamColour;
 };
 
 static UBOOL HasColourTexture( const FSimpleReducer& R, const FTerm& T )
@@ -1903,6 +1982,7 @@ static UBOOL RuleSceneColour( const FReduced& M )	{ return M.bScene; }
 static UBOOL RuleAlways( const FReduced& M )		{ return TRUE; }
 static UBOOL RuleBlend( const FReduced& M )			{ return !M.Colour.bNone && M.Colour.IsBlend(); }
 static UBOOL RuleCube( const FReduced& M )			{ return !M.Colour.bNone && !M.Colour.Tex.Sample && M.Colour.Cube.Sample; }
+static UBOOL RuleTeamMask( const FReduced& M )		{ return !M.TeamMask.bNone && !M.Colour.bNone && !M.Colour.IsBlend() && M.Colour.Tex.Sample && !M.Colour.Mask.Sample; }
 static UBOOL RuleTexture( const FReduced& M )		{ return !M.Colour.bNone && M.Colour.Tex.Sample && M.Colour.Tex.Channel == SCH_Rgb; }
 static UBOOL RuleChannel( const FReduced& M )		{ return !M.Colour.bNone && M.Colour.Tex.Sample; }
 static UBOOL RuleTintOnly( const FReduced& M )		{ return !M.Colour.bNone && M.Colour.IsPlain(); }
@@ -1929,6 +2009,7 @@ static const FSimpleRule GSimpleRules[] =
 	// The colour.
 	{ SRS_Colour,	TEXT("blend"),				RuleBlend },			// two terms mixed by a uniform, a texture channel or the vertex colour
 	{ SRS_Colour,	TEXT("cube-reflect"),		RuleCube },				// a cube map in the reflection
+	{ SRS_Colour,	TEXT("team-mask"),			RuleTeamMask },			// a texture's term, blended toward a team colour the reduction left out by its mask's channel
 	{ SRS_Colour,	TEXT("texture"),			RuleTexture },			// a texture's colour times a tint
 	{ SRS_Colour,	TEXT("channel"),			RuleChannel },			// a texture's channel as grey times a tint
 	{ SRS_Colour,	TEXT("tint-only"),			RuleTintOnly },			// constants, live values, the vertex colour
@@ -2026,6 +2107,12 @@ static void ReduceMaterial( FSimpleReducer& R, UMaterial* Material, FReduced& M 
 	M.Colour = R.Veto( R.Simplify(Colour,M.ColourRole) );
 	M.Emissive = R.Veto( R.Collapse(Emissive,SRO_Emissive) );
 	M.Opacity = R.Veto( R.Collapse(Opacity,SRO_Alpha) );
+	// (a colour that is one texture's term, and a team colour its reduction left out of a sum or a blend's term)
+	M.TeamMask = M.TeamColour = NoTerm();
+	if( !M.Colour.bNone && !M.Colour.IsBlend() && M.Colour.Tex.Sample && !M.Colour.Mask.Sample )
+	{
+		R.FindTeamColour( bFromEmissive ? Material->EmissiveColor : Material->DiffuseColor, M.ColourRole, M.Colour, M.TeamMask, M.TeamColour );
+	}
 }
 
 /** A colour times a direction: its constants make up for the factor's smallness, so its hue at most at full brightness, faded. */
@@ -2176,6 +2263,20 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 			}
 			Info.FactorVertexChannel = F.VertexColor >= 0 && F.VertexColor < SCH_Rgb ? F.VertexColor : 0;
 			Info.FactorDefault = FSimpleReducer::Typical(F);
+		}
+		else if( Colour == TEXT("team-mask") )
+		{
+			// (the colour blended toward the team colour by the mask's channel, times the team colour's brightest component
+			// up to one: one left black adds nothing)
+			Info.Base = R.ToRead( C.Tex, Lost );
+			Info.BaseTint = R.ToTint( C, Lost );
+			Info.BlendFactor = SBF_Texture;
+			Info.Factor = R.ToRead( M.TeamMask.Tex, Lost );
+			Info.SecondTint = R.ToTint( M.TeamColour, Lost );
+			FTerm Brightest = M.TeamColour;
+			Brightest.Const[0] = Brightest.Const[1] = Brightest.Const[2] = Brightest.Const[3] = 1.0f;
+			Brightest.Live[0].Channel = SCH_Brightest;
+			Info.FactorTint = R.ToTint( Brightest, Lost );
 		}
 		else if( Colour == TEXT("texture") || Colour == TEXT("channel") || Colour == TEXT("tint-only") || Colour == TEXT("cube-reflect") )
 		{
@@ -2329,9 +2430,10 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 	static const UBOOL bLog = ParseParam(appCmdLine(),TEXT("simplelog"));
 	if( bLog )
 	{
-		debugf(TEXT("Simple material %s: look %s; rules %s %s %s %s; colour %s%s; emissive %s; opacity %s; vertex colour %s%s%s"),
+		const FString Team = M.TeamMask.bNone ? FString() : FString(TEXT(", team ")) + FSimpleReducer::DescribeRead(M.TeamMask.Tex) + TEXT(" x ") + R.Describe(M.TeamColour);
+		debugf(TEXT("Simple material %s: look %s; rules %s %s %s %s; colour %s%s%s; emissive %s; opacity %s; vertex colour %s%s%s"),
 			*Material->GetPathName(),*GetSimpleLookClass(Info),Info.Rules[SRS_Material],Info.Rules[SRS_Colour],Info.Rules[SRS_Emissive],Info.Rules[SRS_Opacity],
-			*R.Describe(M.Colour),bColourIsEmissive ? TEXT(" (emissive)") : TEXT(""),*R.Describe(M.Emissive),*R.Describe(M.Opacity),
+			*R.Describe(M.Colour),*Team,bColourIsEmissive ? TEXT(" (emissive)") : TEXT(""),*R.Describe(M.Emissive),*R.Describe(M.Opacity),
 			Info.bVertexColor ? TEXT("rgb ") : TEXT(""),Info.bVertexAlphaInColor ? TEXT("alpha-in-colour ") : TEXT(""),Info.bVertexAlpha ? TEXT("alpha") : TEXT("-"));
 		FString Dropped = M.Colour.Dropped;
 		if( M.Emissive.Dropped.Len() ) { Dropped += FString(TEXT("; emissive: ")) + M.Emissive.Dropped; }
@@ -2373,7 +2475,9 @@ void GetSimpleTintValue( const FSimpleTint& Tint, const FLOAT (*PixelConstants)[
 		if( Tint.Vector[Index] != INDEX_NONE && VectorRegisters[Index] >= 0 )
 		{
 			const FLOAT* Register = PixelConstants[VectorRegisters[Index]];
-			for( INT C=0; C<4; C++ ) { OutValue[C] *= Tint.VectorChannel[Index] == SCH_Rgb ? Register[C] : Register[Tint.VectorChannel[Index]]; }
+			const BYTE Channel = Tint.VectorChannel[Index];
+			const FLOAT Brightest = Clamp( Max(Max(Register[0],Register[1]),Register[2]), 0.0f, 1.0f );
+			for( INT C=0; C<4; C++ ) { OutValue[C] *= Channel == SCH_Rgb ? Register[C] : Channel == SCH_Brightest ? Brightest : Register[Channel]; }
 		}
 		if( Tint.Scalar[Index] != INDEX_NONE && ScalarRegisters[Index] >= 0 )
 		{

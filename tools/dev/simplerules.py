@@ -126,6 +126,21 @@ class Material:
         if not kinds: return None
         return 'live' if 'live' in kinds else 'const'
 
+    def width(self, idx, depth=0):
+        """How many components a uniform subtree has (the compiler's type)."""
+        if idx <= 0 or depth > 40: return 1
+        cls, p = self.expr(idx)
+        if cls == 'Constant2Vector': return 2
+        if cls == 'Constant3Vector': return 3
+        if cls in ('Constant4Vector', 'VectorParameter', 'MeshEmitterVertexColor'): return 4
+        if cls == 'StaticSwitchParameter': return self.width(self.follow(p.get('A') if self.switch_value(p) else p.get('B'))[0], depth + 1)
+        if cls in ('DotProduct', 'Sine', 'Cosine', 'SquareRoot'): return 1
+        if cls == 'AppendVector':
+            return min(4, self.width(self.follow(p.get('A'))[0], depth + 1) + self.width(self.follow(p.get('B'))[0], depth + 1))
+        if cls in FOLDS:
+            return max([1] + [self.width(v['Expression'], depth + 1) for v in p.values() if isinstance(v, dict) and v.get('Expression')])
+        return 1
+
     def evaluate(self, idx, depth=0):
         """A uniform or flat subtree's value with the parameters' defaults (four components)."""
         if idx <= 0 or depth > 40: return [0.0] * 4
@@ -380,6 +395,28 @@ class Material:
             break
         return (index, tiling[0], tiling[1], moving)
 
+    def find_team(self, inp, role, shown, depth=0):
+        """A texture's channel times a colour parameter, reached from the input through sums and blends' terms only, whose
+        parameter the shown colour does not carry: (the channel's term, the parameter times its constants), else None."""
+        e, mask = self.follow(inp)
+        if not e or depth > 24 or (mask and len(mask) == 1): return None
+        cls, p = self.expr(e)
+        if cls == 'StaticSwitchParameter': return self.find_team(p.get('A') if self.switch_value(p) else p.get('B'), role, shown, depth + 1)
+        if cls in ('Add', 'LinearInterpolate'):
+            return self.find_team(p.get('A'), role, shown, depth + 1) or self.find_team(p.get('B'), role, shown, depth + 1)
+        if cls != 'Multiply' or self.uniform(e) is not None: return None
+        sides = [p.get('A'), p.get('B')]
+        for k in (0, 1):
+            ce, cm = self.follow(sides[1 - k])
+            if not ce or (cm and len(cm) == 1) or self.uniform(ce) != 'live' or self.width(ce) < 3 or carries(shown, ce): continue
+            t = self.reduce(sides[k], role, depth + 1)
+            if t is not None and t.tex is not None and t.tex.channel < RGB and t.blend is None and not t.live and t.mask is None \
+                    and t.cube is None and t.vcol is None and not (t.scene or t.geometry or t.fresnel or t.viewdep or t.unknown or t.zero) \
+                    and classify(self, t.tex) != 'normal':
+                colour = Term(); colour.live = [('uniform', ce, RGB)]; colour.const = list(t.const)
+                return t, colour
+        return None
+
 def select_value(v, mask):
     if not mask or mask in ('RGB', 'RGBA'): return v
     if len(mask) == 1: return [v[CH.index(mask)]] * 4
@@ -479,6 +516,12 @@ def stays(b, a, role):
     if role == 'glow' and a.tex.uv[3] != b.tex.uv[3] and (a.tex.channel == RGB) == (b.tex.channel == RGB): return a.tex.uv[3]
     if a.tex.channel == RGB and b.tex.channel == RGB and laid_out(a) != laid_out(b) and score(b, role) == score(a, role): return laid_out(b)
     return score(b, role) > score(a, role)
+
+def carries(t, idx):
+    """Whether a term, or a blend's terms and factor, carries the live value of an expression."""
+    if t is None: return False
+    if any(i == idx for _, i, _ in t.live): return True
+    return bool(t.blend) and (carries(t.blend[0], idx) or carries(t.blend[1], idx) or carries(t.blend[2][1], idx))
 
 def blend_map(t, f):
     t = t.copy(); a, b, factor = t.blend; t.blend = (f(a), f(b), factor); return t
@@ -829,6 +872,9 @@ def _(m, r, o): return r['colour'] is not None and r['colour'].blend is not None
 @rule('colour', 'cube-reflect')
 def _(m, r, o): t = r['colour']; return t is not None and t.tex is None and t.cube is not None
 
+@rule('colour', 'team-mask')
+def _(m, r, o): t = r['colour']; return r.get('team') is not None and t is not None and t.blend is None and t.tex is not None and t.mask is None
+
 @rule('colour', 'texture')
 def _(m, r, o): t = r['colour']; return t is not None and t.tex is not None and t.tex.channel == RGB
 
@@ -901,8 +947,13 @@ def reduce_material(m):
     colour, emissive = (emissive, None) if from_emissive else (diffuse, emissive)
     scene = reads_scene(colour) or reads_scene(emissive) or reads_scene(opacity) or (distortion is not None and not distortion.zero)
     colour_role = 'emissive' if from_emissive else 'diffuse'
+    drawn = veto(m, simplify(colour, colour_role))
+    # (a colour that is one texture's term, and a team colour its reduction left out of a sum or a blend's term)
+    team = None
+    if drawn is not None and drawn.blend is None and drawn.tex is not None and drawn.mask is None:
+        team = m.find_team(p.get('EmissiveColor') if from_emissive else p.get('DiffuseColor'), colour_role, drawn)
     return dict(unlit=unlit, blend=blend, scene=scene, raw_colour=colour, normal=normal, distortion=distortion,
-                colour=veto(m, simplify(colour, colour_role)),
+                colour=drawn, team=team,
                 emissive=veto(m, collapse(emissive, 'emissive')) if emissive is not None else None,
                 opacity=veto(m, collapse(opacity, 'alpha')) if opacity is not None else None)
 
@@ -970,6 +1021,11 @@ def program_features(m, r, o):
         base = c.tex
         if c.mask is not None and c.tex is not None and c.mask.uv[0] <= 1:
             is_blend = True; f |= {'Blend', 'BlendByTexture'} | ({'FactorOnUV1'} if c.mask.uv[0] == 1 else set())
+    elif rule_c == 'team-mask':
+        # (the colour blended toward the team colour by the mask's channel; a white texel as the second term)
+        base = c.tex; mask = r['team'][0].tex
+        if mask.uv[0] <= 1:
+            is_blend = True; f |= {'Blend', 'BlendByTexture'} | ({'FactorOnUV1'} if mask.uv[0] == 1 else set())
     if base is not None and (base.channel != RGB or base.oneminus): f.add('BaseSelect')
     if base is not None and base.uv[1:3] != (1.0, 1.0): f.add('TexTransform')
     if not is_blend and (base is None or not tint_is_one(base_term, blend == 'BLEND_Additive')): f.add('UniformColor'); tags.add('tinted')
@@ -1072,6 +1128,7 @@ def census(paths):
         looks[nc] += 1
         for name in nf: feats[name] += 1
         lines.append(f"{label}: look {nc}; {' '.join(f'{k}={v}' for k, v in o.rules.items())}  colour={r['colour']!r}" +
+                     (f"  team={r['team'][0].tex!r} x {r['team'][1]!r}" if o.rules.get('colour') == 'team-mask' else '') +
                      (f"  emissive={r['emissive']!r}" if r['emissive'] is not None else '') +
                      (f"  opacity={r['opacity']!r}" if r['opacity'] is not None else '') +
                      (f"  COUNTERS {dict(o.counters)}" if o.counters else ''))
@@ -1093,6 +1150,7 @@ def show(path, part):
         print(f"== {label}  {r['blend']} {'unlit' if r['unlit'] else 'lit'}  rules {o.rules}" + (f"  COUNTERS {dict(o.counters)}" if o.counters else ''))
         for k in ('raw_colour', 'colour', 'emissive', 'opacity', 'normal', 'distortion'):
             if r.get(k) is not None: print(f"   {k}: {r[k]!r}" + (f"   dropped: {r[k].dropped}" if r[k].dropped else ''))
+        if r.get('team') is not None: print(f"   team: {r['team'][0].tex!r} x {r['team'][1]!r}")
         nf, nc = program_features(m, r, o)
         print(f"   look: {nc}, mesh program features {sorted(nf)}")
 
