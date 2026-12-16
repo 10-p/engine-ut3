@@ -225,7 +225,7 @@ What draws there:
 | Draws | With |
 |---|---|
 | Base pass of static meshes and BSP, as before | Epic's mobile pair, text as written (`#version 100`); a surface with no light in its base pass (no light map, no sky light) takes the pair's sky light at none, black but for its emissive and the fog, as the full renderer's base pass draws it (`LOG.md`, "The simple renderer's surfaces without a light map") |
-| Skeletal meshes (players, weapons in hand) | the same pair with `USE_GPU_SKINNING`: the engine's bone registers are the pair's `BoneMatrices`, three rows a bone |
+| Skeletal meshes (players, weapons in hand) | the same pair with `USE_GPU_SKINNING`: the engine's bone registers are the pair's `BoneMatrices`, three rows a bone; in a light environment lit as below ("Light"), without one by its sky light, or at its texture's brightness where it has none |
 | Translucent, additive and modulating materials | the same pair in the blend state the engine set, with the rules' colour and alpha; an additive material's colour times its opacity, as the engine's base pass gives it |
 | Particles: sprites, sprites with sub-images, beams and trails | three vertex shaders written after the engine's vertex factories (`ParticleSpriteVertexFactory.usf`, `ParticleBeamTrailVertexFactory.usf`), one pixel shader: the material's colour and alpha as the rules say (the mobile programs' lines, in variants by feature), times the particle's colour |
 | Terrain | a vertex shader after `TerrainVertexFactory.usf` (without its morphing between tessellation levels) and a pixel shader that adds up to four layers: each layer's base texture mapped over the terrain's plane as the layer says, times its channel of a weight map, all times the light map. The engine describes the layers (`FTerrainMaterialResource::DescribeSimpleTerrain`) |
@@ -244,9 +244,16 @@ stay as the settings ask, since they are textured meshes like any other.
 
 Three things the session needed outside the shaders:
 
-- **Light.** Without a pass per light a player or a weapon had only its light environment's sky light. A renderer
-  that draws no light pass says so (`GRHINoLightPasses`), and a light environment then puts all its light in the
-  sky light instead of splitting off a directional one.
+- **Light.** A renderer that draws no light pass says so (`GRHINoLightPasses`). A light environment then makes no
+  light of its own for the representative light it splits off for the full renderer: that light's direction and
+  its colour at the owner go to the scene's record of the environment (`SetLightEnvironmentBaseLight`), and the rest
+  stays in its sky light, as under UT3GL. Every base pass draw tells the renderer whether its primitive is in a light
+  environment and that light (`GRHISimpleLightHook`); such a primitive is drawn with the mobile pair's dynamic
+  directional light (`USE_DYNAMIC_DIRECTIONAL_LIGHT`, per vertex, no normal map) beside the sky light, by a second
+  program per binding made at the first such draw, and a skeletal mesh whose base pass has no sky light takes it at
+  none, as the darkened surfaces do. A primitive without a light environment draws as before. The environment's
+  modulated shadow, which UT3GL projects (on the player's own first-person meshes too), is not drawn (`LOG.md`,
+  "The simple renderer's light environments").
 - **Normals.** A packed normal reaches a shader as bytes 0 to 255 (as with Direct3D's UBYTE4); the simple
   programs unpacked it as 0 to 1, which nothing showed while light came from light maps. Sky-lit meshes were lit
   thousands of times too strongly and clamped to white: that was "a pickup lit only by the sky light is too bright".
