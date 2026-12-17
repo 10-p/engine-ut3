@@ -327,6 +327,17 @@ void FMaterial::RemoveExpressions()
 	TextureDependencyLengthMap.Empty();
 }
 
+void FMaterial::RemoveExpressionsNotIn(const TArray<UMaterialExpression*>& Expressions)
+{
+	for(TMap<UMaterialExpression*,INT>::TIterator It(TextureDependencyLengthMap);It;++It)
+	{
+		if(!Expressions.ContainsItem(It.Key()))
+		{
+			It.RemoveCurrent();
+		}
+	}
+}
+
 void FMaterial::Serialize(FArchive& Ar)
 {
 	Ar << CompileErrors;

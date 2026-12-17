@@ -122,7 +122,7 @@ the mobile samplers at the texture units the engine bound.
     (K + C x mean) / (mean + b): the sum's mean colour and its contrast in luminance. A subtraction keeps its first
     term where the other follows the view;
   - classifiers veto what a texture may be shown as: a normal map (by its settings, by being read into Normal,
-    by its content) is never colour, nor is a texture the material reads only through single channels. The
+    by its content) is never colour (its alpha channel, a mask kept beside the normal, is read as a channel), nor is a texture the material reads only through single channels. The
     content is one small level looked at when the texture is made (`NoteSimpleTextureContent`): its mean colour
     and whether nearly every texel is a unit normal. An instance's static permutation takes the means of the
     textures it sets for its parameters (else those the nearest instance it is made from sets, else the defaults);
@@ -153,7 +153,8 @@ the mobile samplers at the texture units the engine bound.
   coordinate expression, a panner or a rotator, not another texture's read) is the read's and the other an
   offset the programs leave out (a pickup's reveal mask: the second set, moved by a parameter that is zero at
   rest). A term times a texture the programs do not draw keeps its hue at most at full
-  brightness (its constants made up for that texture), as a term times a direction does. The white texture a flat
+  brightness (its constants made up for that texture), as a term times a direction does; an opacity's term takes
+  that texture's mean (a colour read's red channel) into its constants first. The white texture a flat
   colour reads goes on a unit the pixel shader does not sample, up to the sixteen Direct3D's shaders have.
 
   An opaque or masked material whose colour is its own times the scene (UT3GL's damage and death views) is drawn in
@@ -174,7 +175,8 @@ the mobile samplers at the texture units the engine bound.
   tangent space) and scaled as the material scales it, the tint after the light. A translucent one (water, often
   the scene behind it too) is a sheet of the cube's mean colour times its tint at an opacity of a half,
   whatever its own (`opacity-water-sheet`). A term times a cube it does not draw takes the cube's mean colour, and so
-  does a blend's branch that is a cube's term (the blend programs read no cube).
+  does a blend's branch that is a cube's term (the blend programs read no cube); read by the reflection vector as the
+  material computes it, in tangent space, that branch takes the mean of the cube's +Z face, where that vector points.
 
 What it covers now: opaque and masked materials on the local vertex factory (static meshes, BSP), with a
 light-map texture or a vertex light map of the simple policies, with the base pass's sky light, or unlit; a colour
@@ -307,7 +309,9 @@ two feature levels".
   pixel by the mobile pair's height fog, with the parameters the engine gives that pass (kept when its draw is left
   out; while it is seen, the bindings take the fog). The mobile fog works in mediump, which on most phones is a
   16-bit float, and a world position or distance past 256 units does not fit it: the position and the distances
-  are made highp in its text, and a card without highp in pixel shaders draws without the fog;
+  are made highp in its text, and a card without highp in pixel shaders draws without the fog. A translucent
+  material inside a fog volume, whose vertex shader integrates the volume's density, draws as any other on its
+  streams, without the volume's fog;
 - the passes of dynamic lights by default: the tier takes the lowest bucket's world detail, which has them off
   (folded into the characters' light environments). With `-SIMPLEDYNAMICLIGHTS` they stay as the settings ask, and
   a point or spot light without static shadowing draws its pass on static meshes and BSP with a program of its own

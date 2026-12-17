@@ -8888,6 +8888,139 @@ permutations logged under their base's name and set against the base: `M_HU_Floo
 `M_UN_Liquid_BSP_DistortionRiver_Suspense` and `..._OptimizedLIT_INST` switch it off and are drawn as they are, as
 the census describes them).
 
+## Three rules: a cube's +Z face, a normal map's alpha, translucency in fog volumes
+
+The picks from the decision sheet: the Necris characters' armour, Arsenal's waterfall splash and
+WAR-Confrontation's river seen from above.
+
+**The Necris armour.** UT3GL's armour is navy where ours was a light blue-grey. Lighting is not the difference: the
+lerp to the reflection branch sits inside the lit diffuse in both. The composed characters' material is
+`MI_CH_All_Necris_Base`'s permutation, whose `Char_HasReflection` is off: its cube is read by the reflection vector
+as the material computes it, in tangent space, which leaves the surface along its normal, where the cube's +Z face
+lies (`M_CH_Necris_EnvMap`'s +Z face averages 0.14, 0.18, 0.22; its six faces 0.22, 0.25, 0.25). A blend's cube
+branch read so now takes its +Z face's mean (`CubeFaceMean`); read by a transformed vector (the parts' own instances,
+`Char_HasReflection` on) it keeps the six faces'.
+
+**The splash.** `M_Water_Splash03` takes its opacity from `T_Water_Splash_Normal`'s alpha, a mask kept beside the
+normal; the normal-map veto removed the read, leaving half the vertex alpha: large square sprites. A normal map's
+alpha channel is no normal and is now read as one channel (`IsNormalMap`, `ReadsNormalMap`, the mirror's `classify`).
+
+**The river.** WAR-Confrontation's water planes lie in three constant-density fog volumes. A translucent draw there
+has a base-pass vertex shader that integrates the volume's density (`ApproxFogColor`, `FirstDensityFunctionParameters`,
+`FogVolumeBoxMin`/`Max`); the binding took those constants for another vertex factory, and no program drew it
+("no program ... on streams 2f79": the plane's simple vertex light map). Those constants are now known: the draw takes
+the mobile programs on its own streams, without the volume's fog, as the height fog's own pass is left out. No new
+program variant; on Confrontation's views 12 more draws a frame take the mobile programs.
+
+Census (retail / mods): 64 / 64 descriptions change; the counters stay 0, 0 and 0; normal-map vetoes 50 -> 21 and
+103 -> 77. The +Z face: the Necris base and its BioDeath instance and eight male part instances (helmets, add-ons,
+shoulder pads) with the switch off, the cave rock floors and walls (B branch 0.41, 0.38, 0.25 -> 1.05, 0.85, 0.56), the Urn, the HU corner supports, Malcolm;
+in the mods Tokyo Trainwreck's station props (0.58 -> 0.54) and the ivy and rock (about 2.5 times brighter). The
+alpha: the water splashes (8 retail, 11 mods), the foliage's leaves and branches and the curtains (their opacity
+read, was unknown), blend masks of snow, grass and rock (was unknown). The fog volumes are placement, not material:
+the mirror cannot count them. In the sweep's 16 maps and Confrontation, 15 materials logged "no program" with only
+the fog volume's constants and now draw (the river, light beams, camera flares, the power nodes' effects, the
+teleporter swirl, waterfalls; on Sandstorm the sand walls, lightning, the Scavenger's shield link, the willow wisps,
+the health and weapon bases' glows); 6 others stay without a program (terrain decals with the terrain's vertex
+factory, characters' skinned base passes with a `LightDirection`).
+
+A/B at 1280x720 against UT3GL and main (f8a9cf39), bots frozen in view with `PlayersOnly` (each run's bot stands
+elsewhere): Akasha's armour, red team and blue, from silver-white to a navy grey, near UT3GL's navy. C1, the river
+from above: its sheet now draws (the decided grey water sheet at half opacity; UT3GL's water blue), distance 28.5 ->
+27.8; C3, outside the fog volumes, the same. The splash: its sprites take their soft mask (no straight cuts in the side
+view, 22.8 -> 22.6); the bright cloud over it is `M_Water_Drip_2`, which this rule does not touch (A5 65.3 -> 66.9).
+Tokyo Trainwreck V3 is farther (7.8 -> 9.7): the mod uses `M_Water_Splash03` as dust, and its sprites now show a haze
+UT3GL keeps fainter (UT3GL's opacity is three reads of that alpha, mean 0.15; the programs draw two, the third left
+out at most opaque). Tokyo V1 is closer (56.6 -> 54.9: the station props' reflection, +Z face).
+
+Sweep (86 views, against main's captures): black 0.230% -> 0.211%, distance 19.310 -> 19.178; without three views whose
+scene moves (DM-Arsenal V4 and DM-Sanctuary V1's movers, Tokyo V5's newspaper), 0.190% -> 0.190% and 18.942 -> 18.924.
+Beyond 0.1: Tokyo V1 -2.53, Tokyo V3 +0.92. The decided surfaces are as they were: A4 36.45 -> 36.54 and S5, S6, O1,
+O3 move only in the held weapon (S5 36.40 -> 36.30, S6 13.71 -> 13.99) and the orb's animation; Tokyo V5's last panel
+black on 2.05% as before; the weapons lit by their light environment.
+
+**An opacity's left-out read at its mean.** The splash's opacity is that alpha read three times (`T_Water_Splash_Normal.A`
+at three sets of coordinates, mean 0.15 each); the programs draw two and took the third at one, its brightness capped.
+An opacity's term now takes a read the programs do not draw at its mean (a colour read by its red channel), the cap
+after it. The opacity has a role of its own (`SRO_Opacity`), so a blend's factor keeps the cap. Census: 245 retail and
+180 mods descriptions change, opacities only (opacity-channel 123, opacity-view-faded 119 in retail: beams, water,
+fog and mist sheets, fire, splashes); the rules' counts the same, counters 0, 0 and 0; against `-simplelog` over the
+round's runs 871 agree, none disagrees, 83 are not in the census. Against main: the splash 65.3 -> 66.2 (Arsenal's
+plan view; 76.6 -> 63.3 in a second capture of the same view, the sprites random), its side view 22.8 -> 22.0, Tokyo V3
+7.8 -> 7.3 (the dust as faint as UT3GL's): together 95.8 -> 95.4. Sweep: black 0.230% -> 0.251% and distance 19.310 ->
+19.190, all of the black in DM-Arsenal V4's movers; without the three moving views 0.190% -> 0.190% and 18.942 ->
+18.907, no view farther by more than 0.1. S5's waterfalls are fainter (40.7 -> 39.0, nearer UT3GL's); its river
+sheet, A4, S6, O1, O3, Tokyo V5 and the weapons' light are as before.
+
+## `obj refs` and the expressions a material's texture dependency lengths outlive
+
+`obj refs class=<Class> name=<Object>` (`UObject::OutputReferencers`, then `FArchiveTraceRoute::FindShortestRootPath`)
+trapped in the page at a call through a bad function pointer: "null function", "table index is out of bounds", or
+"memory access out of bounds" in `UClass::SerializeDefaultObject` under it. On CTF-Lime with `-FIXEDSEED`, whose player
+is RuneStorm's custom character Cx_Savior, the first `obj refs` after the world came up trapped on 5 boots of 5, on the
+shipping build and on the `wasm` one; without `-FIXEDSEED` 15 of 15 passed. On DM-Deck with five bots and `obj gc`
+before each, the shipping build trapped on 2 boots of 2 (at the first `obj refs` and the third). The Linux build crashed
+the same way (SIGSEGV in `GenerateObjectGraph`, in `SerializeDefaultObject`, or a jump to a heap address) on 4 runs of
+4: DM-Deck, an exec file with `obj gc` and `obj refs`.
+
+The trace route serializes every rooted object and every object it is handed: a pointer it has not met that reads as
+tagged (`RF_TagExp`) is serialized in turn. The pointers that were no object came from one place, a material's native
+serialization: `FMaterial::TextureDependencyLengthMap`, expression to texture dependency length, written by the material
+compiler and read by the material editor alone. A package keeps the map of the material's last compile, so an expression
+deleted after it is still named there and saved with the package, though the material's `Expressions` no longer lists
+it. Loaded, the map is all that holds it, and the garbage collector does not see the map: the first collection frees the
+expression and the map names freed memory. What that memory holds by then decides whether the trace route serializes it.
+
+A diagnostic build counted it. Keys outside their material's `Expressions` at load: on CTF-Lime 7 of
+`CH_Cx_Savior.M_CH_Cx_Savior_MainBase`'s 188; on DM-Deck with five bots 62 in 5 of 443 materials, the shock rifle's
+three (their SM2 resource; a startup package, never collected), `LT_Floors.M_LT_Floors_BSP_Master` (2) and the custom
+character `CH_Cx_Skeleton.M_CH_Skeleton_MainBase` (8). The trace route met 6 and 7 pointers that were no object on
+CTF-Lime (two runs) and, after `obj gc`, 9 on DM-Deck, all of them those keys: freed expressions whose memory still held
+their class, outer and name (`MaterialExpressionConstant_9`, flagged unreachable, begin- and finish-destroyed), or other
+data by then. The Linux build met the same two of `M_LT_Floors_BSP_Master`.
+
+`UMaterial::Serialize` now drops, when it loads, the lengths of expressions that are not in the material's `Expressions`
+(`FMaterial::RemoveExpressionsNotIn`): the material editor reads the lengths of the expressions it shows, which are
+those, and a compile writes the map anew. It runs at load only: 0.48 ms for the first 400 materials of DM-Deck's load on
+the Linux build. With it, 180 `obj refs` over 6 boots of the CTF-Lime case (three on each build), 20 over 2 boots of the
+DM-Deck one and 20 on the Linux build passed; its diagnostic build on Linux met no pointer that was no object.
+
+## A cinematic after the page's loading movie: its text, and the game's sound under a movie
+
+Reported in the page: a new campaign's intro played with "Mission Selection" over it and the mission selection's music
+under it; when the page lost the focus the movie's own sound stopped and the music went on.
+
+- The text. `UTGameViewportClient.DrawTransition` adds the loading screen's overlays to the movie player in the frame
+  `LoadMap` draws before `PlayLoadMapMovie`, and the stop of an engine movie empties them (`StopCurrentAndPlayNext`).
+  Retail's player does the same: the demo's `UT3Demo.exe` (11 October 2007, the only Epic binary of the game here)
+  empties the overlays' array (44-byte entries at the player's 0xAC) in that function, at 0x490CB7. The page's
+  loading movie ended in `GameThreadStopMovie`'s page branch, which left them, so the next movie the engine played
+  itself drew the last load's text over every frame: the campaign's cinematics, which the mission selection map plays
+  right after its load (`AUTMissionGRI::PlayBinkMovie` stops the page's movie and starts the cinematic), and any
+  `MOVIETEST`. Only the first such movie: its own stop empties them. A load whose movie the page did not have yet
+  kept them the same way. Both now drop them, and the player names the text it draws over a movie of its own when
+  the movie starts (`Movie: <name> has the text "...", "..." over it`).
+- Checked in the page (headless Chromium on the GPU, a new campaign opened from the menu): before, the intro's frames
+  1.5 to 9 s in had "Mission Selection" over the movie; after, six frames 1.5 s apart show the movie alone and the
+  player names no text over it. The page's loading movie still has the load's text through the load, and the text
+  goes with it (`load-movie`).
+- The sound. Retail's player silences the game while a movie plays: `UT3Demo.exe` sets `GGlobalAudioMultiplier`
+  (UnAudio.cpp's global that every sound group's volume is multiplied by, `UAudioComponent::UpdateWaveInstances`;
+  read there at 0x615056) to 0 when it opens a movie with its sound (0x491A6C) and back to 1 when the last movie
+  ends and nothing follows (0x490D4B). Our player never set it. It does now, for its own movies and for the page's
+  loading movies (the engine's movies too), with a line each way (`Movie: the game's sound is silent while it plays`,
+  `... is heard again`). The game's sounds play on unheard and are heard again where they are.
+- Focus. `SDL2Viewport` mutes the movie on a focus loss (`GFullScreenMovie->Mute`), as `WinViewport` does on
+  `WM_KILLFOCUS` (retail logs "Mute bink movie"); the game's own sound has no focus rule: `OnLostFocusPause` pauses a
+  match only with `[Engine.Engine] bPauseOnLossOfFocus`, False in `BaseEngine.ini`. Under retail's movie the game was
+  silent already, so a focus loss silenced everything; ours went on playing the music. Retail's unmute also sets the
+  multiplier back to 1 while the movie still plays (0x48CD1E): after a focus round trip the game is heard under the
+  movie again. Not copied: the game stays silent until the movie ends.
+- Checked in the same runs: before, the mission selection's music (`A_Music.Music.UT2007MissionBriefingCue`, on the
+  mission player controller's audio component) had a volume multiplier of 0.081 under the intro, its playback time
+  going from 21.2 to 29.1 s; after, 0 under the intro (5.3 to 18.3 s), the game heard again when the tutorial after it
+  ends, and the next level's sounds playing at their volume. The startup logos, `-nomovie` and the audio unit pass.
+
 ## SimpleGL's programs: compiled in parallel, asked for ahead (in progress)
 
 The owner: SimpleGL hitches when something appears for the first time (a weapon brought out or fired, a new area);
