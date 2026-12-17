@@ -122,7 +122,7 @@ the mobile samplers at the texture units the engine bound.
     (K + C x mean) / (mean + b): the sum's mean colour and its contrast in luminance. A subtraction keeps its first
     term where the other follows the view;
   - classifiers veto what a texture may be shown as: a normal map (by its settings, by being read into Normal,
-    by its content) is never colour, nor is a texture the material reads only through single channels. The
+    by its content) is never colour (its alpha channel, a mask kept beside the normal, is read as a channel), nor is a texture the material reads only through single channels. The
     content is one small level looked at when the texture is made (`NoteSimpleTextureContent`): its mean colour
     and whether nearly every texel is a unit normal. An instance's static permutation takes the means of the
     textures it sets for its parameters (else those the nearest instance it is made from sets, else the defaults);

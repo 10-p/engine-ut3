@@ -872,10 +872,12 @@ def tail_static_set(pk, e):
 # Texture classifiers: vetoes on what a texture may be shown as
 
 def classify(m, t):
-    """'normal', 'cube' or 'colour': by the texture's settings, by being sampled into Normal, by its content."""
+    """'normal', 'cube' or 'colour': by the texture's settings, by being sampled into Normal, by its content; a normal
+    map's alpha channel is no normal (a mask kept beside it)."""
     if t is None: return None
     info = m.world.texture(t.texture) or {}
     if info.get('cube'): return 'cube'
+    if t.channel == 3: return 'colour'
     if 'Normalmap' in info.get('comp', '') or info.get('group', '').endswith('NormalMap'): return 'normal'
     if t.key in m.normal_keys: return 'normal'
     if info.get('unpack', 0.0) == -1.0: return 'normal'

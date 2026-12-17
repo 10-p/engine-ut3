@@ -1852,10 +1852,13 @@ public:
 		}
 	}
 
-	/** A normal map: by its settings, by being sampled into Normal, by its content. */
+	/**
+	 * A normal map: by its settings, by being sampled into Normal, by its content. Its alpha channel is no normal (a
+	 * mask kept beside it): a read of it is not one.
+	 */
 	UBOOL IsNormalMap( const FTexRead& Read )
 	{
-		return (UseOf(Read).Uses & STU_Normal) || IsNormalTexture(Read.Texture);
+		return Read.Channel != 3 && ((UseOf(Read).Uses & STU_Normal) || IsNormalTexture(Read.Texture));
 	}
 
 	/** A normal map by its settings or its content. */
@@ -1883,6 +1886,10 @@ public:
 	/** Whether a read is of a normal map, as far as the uses noted so far and the texture tell, noting no use. */
 	UBOOL ReadsNormalMap( const FTexRead& Read ) const
 	{
+		if( Read.Channel == 3 )
+		{
+			return FALSE;
+		}
 		for( INT Index=0; Index<TextureUses.Num(); Index++ )
 		{
 			if( TextureUses(Index).Parameter == Read.Parameter && (Read.Parameter != NAME_None || TextureUses(Index).Texture == Read.Texture) )
