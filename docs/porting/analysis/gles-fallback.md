@@ -134,7 +134,8 @@ the mobile samplers at the texture units the engine bound.
   - `-simplelog` logs per material its look class, the rules that fired, the terms and what was dropped;
     `-simplecensus` adds to the renderer's report the counts that must stay at zero (a normal map as colour, a
     mask as colour, a material that reads the scene drawn covering it). `tools/dev/simplerules.py` is the same
-    rules on packages (`census`, `show`).
+    rules on packages (`census`, `show`): every material, and every instance with a permutation of its own,
+    through its chain of instances in any package read.
 
   Whenever a material's pixel shader parameters are set the renderer hears the material's description and the
   pass (base pass with its light-map policy, light pass).

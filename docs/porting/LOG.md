@@ -8832,3 +8832,21 @@ counts 116 Necris instances changed, all alike: bodies, heads, helmets, add-ons,
 first-person arms). `LT_Confrontation`'s liquids, whose emissive is times a cube at its mean: the instance's cube,
 (0.273, 0.284, 0.275) -> (0.127, 0.141, 0.2) and (0.156, 0.138, 0.145); in the mods the same liquid's copies
 (KaMi_XText's confrontation materials, `Water`, `confrontationwater_INST`).
+
+## The census through other packages' instances
+
+The census described an instance with a permutation of its own only when its chain of parents stayed in its package
+or reached a material another package holds: an instance made from another package's instance was skipped. Most
+characters' instances are such (every Necris instance is made from `CH_All`'s `MI_CH_All_Necris_Base`). The census
+now indexes every package's instances as it does their materials and follows the chain through them, for the base
+material and for the textures the chain sets; a name imported from another package is looked up as that package's own
+objects are read, without the package's name.
+
+613 more retail descriptions (6225) and 166 more of the mods' (7131); none of the others changes. Retail's are the
+characters' instances of every family (Iron Guard, Ronin, Corrupt, Necris, Krall, Twin Souls; bodies, heads, helmets,
+add-ons, first-person arms), the cinematic and crowd characters' and a few static meshes' (the Necris bases, rocks);
+the mods', the CryA pack's (`MI_Cx_CryA_*`) and Cx's statues, vehicles and weapons, characters' team instances and
+DOM_MTContent's. The counters stay 0, 0 and 0 over them (normal-map vetoes 48 -> 50 in retail). Against the engine's
+`-simplelog` over this round's 20 runs (the sweep's 16 maps, Arsenal twice, Onyx Coast, Suspense: 958 descriptions of
+942 materials, an instance's permutation logged under its base's name) the agreement is as before: 874 agree, one
+disagrees on the look (the translocator's trail), 83 are not in the census.

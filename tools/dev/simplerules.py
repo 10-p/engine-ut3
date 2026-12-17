@@ -701,20 +701,27 @@ def oneminus(t):
 _WORLD = None
 
 class World:
-    """The textures' settings and where each material is (its file and export) over every package; the packages
-    themselves are read one at a time, and only the last few are kept."""
+    """The textures' settings and where each material and instance is (its file and export) over every package; the
+    packages themselves are read one at a time, and only the last few are kept."""
     def __init__(self):
         global _WORLD
         self.tex = {}; self.instances = {}; self.materials = {}; self.open = collections.OrderedDict()
         _WORLD = self
     def texture(self, name): return self.tex.get(name)
-    def texture_key(self, name):
-        """A texture's name as tex knows it: as read, else without the package it is imported from (that package's
-        own objects are read without it)."""
-        if name in self.tex or name.count('.') < 2: return name
+    def key(self, table, name):
+        """An object's name as a table (tex, materials, instances) knows it: as read, else without the package it is
+        imported from (that package's own objects are read without it); None when neither is there."""
+        if name in table: return name
+        if name.count('.') < 2: return None
         top, rest = name.split('.', 1)
-        info = self.tex.get(rest)
-        return rest if info and os.path.splitext(os.path.basename(info['at'][0]))[0].lower() == top.lower() else name
+        entry = table.get(rest)
+        path = (entry['at'] if isinstance(entry, dict) else entry)[0] if entry else ''
+        return rest if path and os.path.splitext(os.path.basename(path))[0].lower() == top.lower() else None
+    def texture_key(self, name): return self.key(self.tex, name) or name
+    def place(self, table, name):
+        """(package, export) of a material or an instance by a name read in another package; None when not read."""
+        key = self.key(table, name)
+        return (self.package(table[key][0]), table[key][1]) if key else None
     def package(self, path):
         pk = self.open.pop(path, None) or Package(path)
         self.open[path] = pk
@@ -819,13 +826,16 @@ def texture_mean(name):
     return [sum(c[0][k] for c in seen) / len(seen) for k in range(3)] if seen else None
 
 def index(paths, world):
-    """Reads every package once for its textures' settings and its materials' places, keeping no package."""
+    """Reads every package once for its textures' settings and its materials' and instances' places, keeping no
+    package."""
     for f in paths:
         try: pk = Package(f)
         except Exception as ex: print(f'# {f}: {ex}', file=sys.stderr); continue
         read_textures(pk, world)
         for i, e in enumerate(pk.exports):
-            if pk.class_of(e) == 'Material': world.materials.setdefault(pk.full_name(i + 1), (f, i + 1))
+            cls = pk.class_of(e)
+            if cls == 'Material': world.materials.setdefault(pk.full_name(i + 1), (f, i + 1))
+            elif cls in ('MaterialInstanceConstant', 'MaterialInstanceTimeVarying'): world.instances.setdefault(pk.full_name(i + 1), (f, i + 1))
 
 def units(paths, world):
     """(label, Material) of every material and instance of the packages, one package at a time."""
@@ -1276,27 +1286,32 @@ def material_units(pk, world):
         base = find_base_material(pk, parent, world, 0)
         if base is None: continue
         bpk, bidx = base
-        m = Material(world, bpk, bidx, st[0], st[1], instance_texture_values(pk, q))
+        m = Material(world, bpk, bidx, st[0], st[1], instance_texture_values(pk, q, world))
         m.scalar_values = {d.get('ParameterName'): d.get('ParameterValue', 0.0) for d in q.get('ScalarParameterValues', [])}
         m.vector_values = {d.get('ParameterName'): d.get('ParameterValue') for d in q.get('VectorParameterValues', [])}
         units.append((pk.full_name(i + 1) + ' (instance)', m))
     return units
 
-def instance_texture_values(pk, q):
+def instance_texture_values(pk, q, world):
     """The textures an instance has for its parameters: those it sets, else those the nearest instance it is made from
-    sets (FSimpleReducer::ParameterTexture); its chain is in this package, as find_base_material takes it."""
+    sets (FSimpleReducer::ParameterTexture), in this package or another, as find_base_material follows the chain."""
     values = {}
     for _ in range(16):
         for d in q.get('TextureParameterValues', []):
             if d.get('ParameterValue'): values.setdefault(d.get('ParameterName'), pk.full_name(d.get('ParameterValue')))
         parent = q.get('Parent', 0)
-        if parent <= 0 or pk.class_of(pk.exports[parent - 1]) == 'Material': break
+        if parent < 0:
+            place = world.place(world.instances, pk.full_name(parent))
+            if not place: break
+            pk, parent = place
+        if not parent or pk.class_of(pk.exports[parent - 1]) == 'Material': break
         try: q = props(pk, pk.exports[parent - 1])
         except Exception: break
     return values
 
 def find_base_material(pk, idx, world, depth):
-    """The UMaterial an instance's parent chain ends at, in this package or among the packages read so far."""
+    """The UMaterial an instance's parent chain ends at, through instances in this package or in others, among the
+    packages read."""
     if not idx or depth > 8: return None
     if idx > 0:
         e = pk.exports[idx - 1]; cls = pk.class_of(e)
@@ -1304,8 +1319,14 @@ def find_base_material(pk, idx, world, depth):
         try: q = props(pk, e)
         except Exception: return None
         return find_base_material(pk, q.get('Parent', 0), world, depth + 1)
-    place = world.materials.get(pk.full_name(idx))
-    return (world.package(place[0]), place[1]) if place else None
+    place = world.place(world.materials, pk.full_name(idx))
+    if place: return place
+    place = world.place(world.instances, pk.full_name(idx))
+    if not place: return None
+    ipk, iidx = place
+    try: q = props(ipk, ipk.exports[iidx - 1])
+    except Exception: return None
+    return find_base_material(ipk, q.get('Parent', 0), world, depth + 1)
 
 def census(paths):
     # (after --with: packages whose textures and materials the others refer to, not counted themselves)
