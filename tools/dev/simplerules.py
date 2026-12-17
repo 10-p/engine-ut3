@@ -33,13 +33,15 @@ UNIFORM_LEAVES = {'Constant', 'Constant2Vector', 'Constant3Vector', 'Constant4Ve
 RGB, LUM, CH = 4, 5, 'RGBA?L'
 
 class Tex:
-    """A texture as a term samples it: its slot (a parameter's name or the texture), the channel read (RGB = colour)."""
-    def __init__(self, key, texture, channel=RGB, uv=None):
+    """A texture as a term samples it: its slot (a parameter's name or the texture), the channel read (RGB = colour);
+    value: the texture its means are taken of (FTexRead::Value), the instance's for a parameter it sets."""
+    def __init__(self, key, texture, channel=RGB, uv=None, value=None):
         self.key, self.texture, self.channel, self.uv = key, texture, channel, uv or (0, 1.0, 1.0, False)
+        self.value = value or texture
         self.oneminus = False
         self.offset = 0.0   # added to the read (after one minus)
     def with_channel(self, c):
-        t = Tex(self.key, self.texture, c if self.channel == RGB else self.channel, self.uv); t.oneminus = self.oneminus; t.offset = self.offset; return t
+        t = Tex(self.key, self.texture, c if self.channel == RGB else self.channel, self.uv, self.value); t.oneminus = self.oneminus; t.offset = self.offset; return t
     def __repr__(self):
         n = self.key[1].split('.')[-1]
         return f"{'1-' if self.oneminus else ''}{n}{'' if self.channel == RGB else '.' + CH[self.channel]}" + \
@@ -357,9 +359,9 @@ class Material:
         if colour is not None and classify(self, colour) == 'normal': return 0.0
         for x in (colour, t.mask):
             # (a texture not seen: its light is not known)
-            if x is not None and texture_mean(x.texture) is None and not (x.channel == 3 and texture_content(_WORLD, x.texture)): return None
+            if x is not None and texture_mean(x.value) is None and not (x.channel == 3 and texture_content(_WORLD, x.value)): return None
         if colour is not None and colour.channel == RGB:
-            read = [(1.0 - x if colour.oneminus else x) + colour.offset for x in texture_mean(colour.texture)]
+            read = [(1.0 - x if colour.oneminus else x) + colour.offset for x in texture_mean(colour.value)]
         elif colour is not None: read = [read_mean(colour)] * 3
         mask = read_mean(t.mask) if t.mask is not None else 1.0
         return sum(w * max(c * r * mask, 0.0) for w, c, r in zip((0.3, 0.59, 0.11), v, read))
@@ -369,16 +371,16 @@ class Material:
         tname = self.pk.full_name(texture) if texture else ''
         name = p.get('ParameterName')
         key = ('param', name) if name and cls != 'TextureSample' else ('tex', tname)
-        actual = self.texture_values.get(name, tname) if name else tname
+        actual = self.world.texture_key(self.texture_values[name]) if name in self.texture_values else tname
         info = self.world.texture(actual) or self.world.texture(tname) or {}
         uv = self.coordinates(p.get('Coordinates'), depth)
         t = Term()
         if not texture and not name: t.unknown = True; t.const = [0.5] * 4; return t
         if info.get('cube') or cls == 'TextureSampleParameterCube':
-            t.cube = Tex(key, tname, RGB, uv)
+            t.cube = Tex(key, tname, RGB, uv, actual)
             t.cube.reflection = self.reads_reflection(p.get('Coordinates'))
             return t
-        t.tex = Tex(key, tname, RGB, uv)
+        t.tex = Tex(key, tname, RGB, uv, actual)
         if cls == 'DepthBiasBlend': t.depthfade = True
         # (a look-up by the view's direction, a rim or a side light by the view-space normal, follows the view)
         t.viewdep = self.reads_view(self.follow(p.get('Coordinates'))[0])
@@ -543,7 +545,7 @@ def fold(into, other, role='diffuse'):
     if other.cube is not None and into.cube is None and into.tex is None: into.cube = other.cube
     elif other.cube is not None:
         # (a cube the term does not draw: its mean colour, as a cube's colour without its reflection is drawn)
-        mean = texture_mean(other.cube.texture) or [0.5] * 3
+        mean = texture_mean(other.cube.value) or [0.5] * 3
         into.const = [c * m for c, m in zip(into.const[:3], mean)] + into.const[3:]; into.dropped.append('x cube ' + repr(other.cube) + ' at its mean')
     if other.mask is not None: into.dropped.append('x mask ' + repr(other.mask))
     into.dropped += other.dropped
@@ -609,12 +611,12 @@ def offset_channel(c):
 
 def read_mean(t):
     """A read's mean value as the texture was seen (a half where it was not), its one minus and offset taken."""
-    mean = texture_mean(t.texture)
+    mean = texture_mean(t.value)
     v = 0.5
     if mean and t.channel < 3: v = mean[t.channel]
     elif mean and t.channel == LUM: v = mean[0] * 0.3 + mean[1] * 0.59 + mean[2] * 0.11
     elif t.channel == 3:
-        c = texture_content(_WORLD, t.texture) if _WORLD else None
+        c = texture_content(_WORLD, t.value) if _WORLD else None
         if c and not c[1]: v = c[2]
     return (1.0 - v if t.oneminus else v) + t.offset
 
@@ -706,6 +708,13 @@ class World:
         self.tex = {}; self.instances = {}; self.materials = {}; self.open = collections.OrderedDict()
         _WORLD = self
     def texture(self, name): return self.tex.get(name)
+    def texture_key(self, name):
+        """A texture's name as tex knows it: as read, else without the package it is imported from (that package's
+        own objects are read without it)."""
+        if name in self.tex or name.count('.') < 2: return name
+        top, rest = name.split('.', 1)
+        info = self.tex.get(rest)
+        return rest if info and os.path.splitext(os.path.basename(info['at'][0]))[0].lower() == top.lower() else name
     def package(self, path):
         pk = self.open.pop(path, None) or Package(path)
         self.open[path] = pk
@@ -929,7 +938,7 @@ def cube_at_mean(t):
     """A cube's term without a texture, as a blend's branch: the blend programs draw no reflection, so the cube's mean
     colour."""
     if t is None or t.blend or t.tex is not None or t.cube is None: return t
-    t = t.copy(); mean = texture_mean(t.cube.texture) or [0.5] * 3
+    t = t.copy(); mean = texture_mean(t.cube.value) or [0.5] * 3
     t.const = [c * x for c, x in zip(t.const[:3], mean)] + t.const[3:]
     t.dropped.append('x cube ' + repr(t.cube) + ' at its mean'); t.cube = None
     return t
@@ -1267,12 +1276,24 @@ def material_units(pk, world):
         base = find_base_material(pk, parent, world, 0)
         if base is None: continue
         bpk, bidx = base
-        tv = {d.get('ParameterName'): pk.full_name(d.get('ParameterValue')) for d in q.get('TextureParameterValues', []) if d.get('ParameterValue')}
-        m = Material(world, bpk, bidx, st[0], st[1], tv)
+        m = Material(world, bpk, bidx, st[0], st[1], instance_texture_values(pk, q))
         m.scalar_values = {d.get('ParameterName'): d.get('ParameterValue', 0.0) for d in q.get('ScalarParameterValues', [])}
         m.vector_values = {d.get('ParameterName'): d.get('ParameterValue') for d in q.get('VectorParameterValues', [])}
         units.append((pk.full_name(i + 1) + ' (instance)', m))
     return units
+
+def instance_texture_values(pk, q):
+    """The textures an instance has for its parameters: those it sets, else those the nearest instance it is made from
+    sets (FSimpleReducer::ParameterTexture); its chain is in this package, as find_base_material takes it."""
+    values = {}
+    for _ in range(16):
+        for d in q.get('TextureParameterValues', []):
+            if d.get('ParameterValue'): values.setdefault(d.get('ParameterName'), pk.full_name(d.get('ParameterValue')))
+        parent = q.get('Parent', 0)
+        if parent <= 0 or pk.class_of(pk.exports[parent - 1]) == 'Material': break
+        try: q = props(pk, pk.exports[parent - 1])
+        except Exception: break
+    return values
 
 def find_base_material(pk, idx, world, depth):
     """The UMaterial an instance's parent chain ends at, in this package or among the packages read so far."""

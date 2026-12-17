@@ -526,6 +526,8 @@ public:
 
 	/** The material whose expressions this resource was compiled from, for the simple shader tier (SimpleMaterial.h). */
 	virtual class UMaterial* GetSimpleSourceMaterial() const { return NULL; }
+	/** The instance whose static permutation this resource is, for the textures it sets; NULL for any other resource. */
+	virtual class UMaterialInstance* GetSimpleSourceInstance() const { return NULL; }
 	/** A terrain's material describes its layers for the simple shader tier; FALSE for any other material. */
 	virtual UBOOL DescribeSimpleTerrain( struct FSimpleMaterialInfo& OutInfo ) const { return FALSE; }
 	void SetId(const FGuid& NewId)
@@ -809,10 +811,17 @@ public:
 	virtual ~FMaterialResource() {}
 
 	virtual class UMaterial* GetSimpleSourceMaterial() const { return Material; }
+	virtual class UMaterialInstance* GetSimpleSourceInstance() const { return Instance; }
 
 	void SetMaterial(UMaterial* InMaterial)
 	{
 		Material = InMaterial;
+	}
+
+	/** Sets the instance this resource is the static permutation of (UMaterialInstance::AllocateStaticPermutations). */
+	void SetInstance(class UMaterialInstance* InInstance)
+	{
+		Instance = InInstance;
 	}
 
 	/** Returns the number of samplers used in this material. */
@@ -864,6 +873,8 @@ public:
 
 protected:
 	UMaterial* Material;
+	/** The instance this resource is the static permutation of, NULL for a material's own. */
+	class UMaterialInstance* Instance;
 };
 
 

@@ -530,6 +530,8 @@ void UMaterialInstance::AllocateStaticPermutations()
 			//check that we are not setting a fallback material on a SM3 material resource
 			check(PlatformIndex == MSP_SM2 || !ParentMaterial->bIsFallbackMaterial);
 			StaticPermutationResources[PlatformIndex]->SetMaterial(ParentMaterial);
+			//the simple shader tier describes the permutation with the textures this instance sets
+			StaticPermutationResources[PlatformIndex]->SetInstance(this);
 		}
 	}
 }

@@ -144,6 +144,7 @@ struct FTexRead
 {
 	UMaterialExpressionTextureSample* Sample;	// NULL: none
 	UTexture*	Texture;						// the sample's texture (a parameter's default)
+	UTexture*	Value;							// the texture its means are taken of: the instance's for a parameter it sets, else Texture
 	FName		Parameter;						// NAME_None: a texture of its own
 	BYTE		Channel;						// SCH_Rgb or one channel
 	UBOOL		bOneMinus;
@@ -254,6 +255,7 @@ struct FTextureUse
 {
 	FName		Parameter;
 	UTexture*	Texture;
+	UTexture*	Value;							// as FTexRead::Value
 	DWORD		Uses;
 };
 enum { STU_Rgb = 1, STU_Channel = 2, STU_Normal = 4 };
@@ -273,6 +275,46 @@ public:
 	FSimpleReducer( const FMaterial* InResource, UMaterial* InMaterial ) :
 		Resource( InResource ), Material( InMaterial ), NumVetoedNormal( 0 ), NumVetoedMask( 0 )
 	{
+	}
+
+	/** The texture an instance's own values set for a parameter, NULL when they set none. */
+	template<class TValues> static UTexture* SetTexture( const TValues& Values, FName ParameterName )
+	{
+		for( INT Index=0; Index<Values.Num(); Index++ )
+		{
+			if( Values(Index).ParameterName == ParameterName )
+			{
+				return Values(Index).ParameterValue;
+			}
+		}
+		return NULL;
+	}
+
+	/**
+	 * The texture a parameter has in this permutation: the one its instance sets, else the one the nearest instance it
+	 * is made from sets, else the parameter's default.
+	 */
+	UTexture* ParameterTexture( FName ParameterName, UTexture* Default ) const
+	{
+		UMaterialInterface* Interface = (Resource && ParameterName != NAME_None) ? Resource->GetSimpleSourceInstance() : NULL;
+		for( INT Depth=0; Depth<16 && Interface && Interface->IsA(UMaterialInstance::StaticClass()); Depth++ )
+		{
+			UTexture* Value = NULL;
+			if( Interface->IsA(UMaterialInstanceConstant::StaticClass()) )
+			{
+				Value = SetTexture( ((UMaterialInstanceConstant*)Interface)->TextureParameterValues, ParameterName );
+			}
+			else if( Interface->IsA(UMaterialInstanceTimeVarying::StaticClass()) )
+			{
+				Value = SetTexture( ((UMaterialInstanceTimeVarying*)Interface)->TextureParameterValues, ParameterName );
+			}
+			if( Value )
+			{
+				return Value;
+			}
+			Interface = ((UMaterialInstance*)Interface)->Parent;
+		}
+		return Default;
 	}
 
 	INT Keep( const FTerm& Term )
@@ -1094,6 +1136,7 @@ public:
 		appMemzero( &Read, sizeof(Read) );
 		Read.Sample = S;
 		Read.Texture = S->Texture;
+		Read.Value = ParameterTexture( ParameterName, S->Texture );
 		Read.Parameter = ParameterName;
 		Read.Channel = SCH_Rgb;
 		Coordinates( S->Coordinates, Read );
@@ -1391,7 +1434,7 @@ public:
 		{
 			// (a cube the term does not draw: its mean colour, as a cube's colour without its reflection is drawn)
 			FLOAT Mean[3];
-			if( !TextureMean( Other.Cube.Texture, Mean ) )
+			if( !TextureMean( Other.Cube.Value, Mean ) )
 			{
 				Mean[0] = Mean[1] = Mean[2] = 0.5f;
 			}
@@ -1523,17 +1566,17 @@ public:
 	{
 		FLOAT Mean[3];
 		FLOAT Value = 0.5f;
-		if( Read.Channel < 3 && TextureMean(Read.Texture,Mean) )
+		if( Read.Channel < 3 && TextureMean(Read.Value,Mean) )
 		{
 			Value = Mean[Read.Channel];
 		}
-		else if( Read.Channel == SCH_Luminance && TextureMean(Read.Texture,Mean) )
+		else if( Read.Channel == SCH_Luminance && TextureMean(Read.Value,Mean) )
 		{
 			Value = Mean[0] * 0.3f + Mean[1] * 0.59f + Mean[2] * 0.11f;
 		}
 		else if( Read.Channel == 3 )
 		{
-			TextureAlphaMean( Read.Texture, Value );
+			TextureAlphaMean( Read.Value, Value );
 		}
 		return (Read.bOneMinus ? 1.0f - Value : Value) + Read.Offset;
 	}
@@ -1585,7 +1628,7 @@ public:
 		for( INT Index=0; Index<2; Index++ )
 		{
 			FLOAT Mean[3], AlphaMean;
-			if( Reads[Index] && !TextureMean(Reads[Index]->Texture,Mean) && !(Reads[Index]->Channel == 3 && TextureAlphaMean(Reads[Index]->Texture,AlphaMean)) )
+			if( Reads[Index] && !TextureMean(Reads[Index]->Value,Mean) && !(Reads[Index]->Channel == 3 && TextureAlphaMean(Reads[Index]->Value,AlphaMean)) )
 			{
 				// (a texture not seen: its light is not known)
 				return -1.0f;
@@ -1593,7 +1636,7 @@ public:
 		}
 		if( Colour && Colour->Channel == SCH_Rgb )
 		{
-			TextureMean( Colour->Texture, Read );
+			TextureMean( Colour->Value, Read );
 			for( INT C=0; C<3; C++ ) { Read[C] = (Colour->bOneMinus ? 1.0f - Read[C] : Read[C]) + Colour->Offset; }
 		}
 		else if( Colour )
@@ -1761,6 +1804,7 @@ public:
 		FTextureUse Use;
 		Use.Parameter = Read.Parameter;
 		Use.Texture = Read.Texture;
+		Use.Value = Read.Value;
 		Use.Uses = 0;
 		return TextureUses(TextureUses.AddItem(Use));
 	}
@@ -2003,7 +2047,7 @@ public:
 		}
 		FTerm T = In;
 		FLOAT Mean[3];
-		if( !TextureMean( T.Cube.Texture, Mean ) )
+		if( !TextureMean( T.Cube.Value, Mean ) )
 		{
 			Mean[0] = Mean[1] = Mean[2] = 0.5f;
 		}
@@ -2499,7 +2543,7 @@ static void FallbackColour( FSimpleReducer& R, const FTerm& T, FLOAT Out[3] )
 	for( INT Index=0; Index<R.TextureUses.Num(); Index++ )
 	{
 		FLOAT Mean[3];
-		if( (R.TextureUses(Index).Uses & STU_Rgb) && TextureMean(R.TextureUses(Index).Texture,Mean) && Mean[0] + Mean[1] + Mean[2] > 0.05f )
+		if( (R.TextureUses(Index).Uses & STU_Rgb) && TextureMean(R.TextureUses(Index).Value,Mean) && Mean[0] + Mean[1] + Mean[2] > 0.05f )
 		{
 			Out[0] = Mean[0]; Out[1] = Mean[1]; Out[2] = Mean[2];
 			return;
@@ -2648,7 +2692,7 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 				Info.CubeAxes[1] = C.Cube.TilingV;
 				Info.CubeAxes[2] = 1.0f;
 				FLOAT Mean[3];
-				if( !TextureMean( C.Cube.Texture, Mean ) )
+				if( !TextureMean( C.Cube.Value, Mean ) )
 				{
 					Mean[0] = Mean[1] = Mean[2] = 0.5f;
 				}
@@ -2667,7 +2711,7 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 		Info.BaseTexture = Info.Base.Texture != INDEX_NONE ? Info.Base.Texture : Info.Second.Texture;
 		// (for a program without the base texture: its mean times the tint's constant)
 		const FTerm& Shown = C.IsBlend() ? R.Pool(C.BlendA) : C;
-		if( !Shown.Tex.Sample || !TextureMean(Shown.Tex.Texture,Info.MeanColour) )
+		if( !Shown.Tex.Sample || !TextureMean(Shown.Tex.Value,Info.MeanColour) )
 		{
 			FallbackColour( R, C, Info.MeanColour );
 		}
@@ -2696,7 +2740,7 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 			{
 				// (the programs read no luminance for the emissive: the texture's colour, each channel's tint scaled to the read's mean)
 				FLOAT Mean[3];
-				if( TextureMean(M.Emissive.Tex.Texture,Mean) )
+				if( TextureMean(M.Emissive.Tex.Value,Mean) )
 				{
 					const FLOAT Read = FSimpleReducer::ReadMean( M.Emissive.Tex );
 					for( INT C=0; C<3; C++ ) { Info.EmissiveTint.Constant[C] *= Clamp( Read / Max(Mean[C],1.0f / 255.0f), 0.0f, 16.0f ); }

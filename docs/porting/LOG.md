@@ -8806,3 +8806,29 @@ map loads). The decided surfaces keep their rules: the census's material and opa
 sheet, soft sheet or menu material changes (the ripples' description changes; they are not drawn); A4's water 36.7 ->
 36.2 against UT3GL, S6's underside 13.9 -> 13.8, Tokyo's last panel (V5) 37.42 -> 37.43 and black on 2.05% both times,
 the weapons lit by their light environment's light as before.
+
+## A static permutation's textures: the instance's
+
+The Necris characters' reflection branch drew black. `M_CH_Necris_Global`'s colour is a lerp by `Char_Emissive.G` from
+the lit `Char_Diffuse` to `Char_ReflTex` (at the reflection vector) x `Char_Cubemap_Multiplier`; the cube's default,
+`T_CH_All_BaseCubeMap`, is black on all six faces, and every Necris instance has `M_CH_Necris_EnvMap` (mean 0.217,
+0.247, 0.251), set by `MI_CH_All_Necris_Base` or by itself, with a team colour for the multiplier. The blend programs
+draw that branch at the cube's mean, but a static permutation's resource is compiled from the base material's
+expressions and held nothing of its instance, so its description took every parameter's means from the default: black
+times the team colour, where UT3GL draws the env map times it (red (0.17, 0.012, 0.013), blue (0.022, 0.037, 0.21)).
+
+A static permutation's resource now knows its instance (`FMaterialResource::SetInstance`, from
+`UMaterialInstance::AllocateStaticPermutations`), and a read's means are those of the texture its parameter has in
+that permutation (`FTexRead::Value`): the instance's, else that of the nearest instance it is made from, else the
+default. What a texture may be shown as is still decided by the default. The census mirror follows
+(`instance_texture_values`; a texture imported from another package is looked up as that package's own objects are
+read, without its name).
+
+Census: 10 retail descriptions change and 7 of the mods'; the counters stay 0, 0 and 0, the rules' counts the same.
+The Necris branch, (0, 0, 0) -> (0.217, 0.247, 0.251) x the multiplier: `MI_CH_All_Necris_Base`, its `BioDeath`
+instance and the cinematic `FBody01`/`FHead01` instances, in their packages and their copies; the census skips an
+instance made from another package's instance, which most Necris instances are (a scratch census that follows them
+counts 116 Necris instances changed, all alike: bodies, heads, helmets, add-ons, shoulder pads, face masks, the
+first-person arms). `LT_Confrontation`'s liquids, whose emissive is times a cube at its mean: the instance's cube,
+(0.273, 0.284, 0.275) -> (0.127, 0.141, 0.2) and (0.156, 0.138, 0.145); in the mods the same liquid's copies
+(KaMi_XText's confrontation materials, `Water`, `confrontationwater_INST`).
