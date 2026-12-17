@@ -9004,3 +9004,19 @@ under it; when the page lost the focus the movie's own sound stopped and the mus
   1.5 to 9 s in had "Mission Selection" over the movie; after, six frames 1.5 s apart show the movie alone and the
   player names no text over it. The page's loading movie still has the load's text through the load, and the text
   goes with it (`load-movie`).
+- The sound. Retail's player silences the game while a movie plays: `UT3Demo.exe` sets `GGlobalAudioMultiplier`
+  (UnAudio.cpp's global that every sound group's volume is multiplied by, `UAudioComponent::UpdateWaveInstances`;
+  read there at 0x615056) to 0 when it opens a movie with its sound (0x491A6C) and back to 1 when the last movie
+  ends and nothing follows (0x490D4B). Our player never set it. It does now, for its own movies and for the page's
+  loading movies (the engine's movies too), with a line each way (`Movie: the game's sound is silent while it plays`,
+  `... is heard again`). The game's sounds play on unheard and are heard again where they are.
+- Focus. `SDL2Viewport` mutes the movie on a focus loss (`GFullScreenMovie->Mute`), as `WinViewport` does on
+  `WM_KILLFOCUS` (retail logs "Mute bink movie"); the game's own sound has no focus rule: `OnLostFocusPause` pauses a
+  match only with `[Engine.Engine] bPauseOnLossOfFocus`, False in `BaseEngine.ini`. Under retail's movie the game was
+  silent already, so a focus loss silenced everything; ours went on playing the music. Retail's unmute also sets the
+  multiplier back to 1 while the movie still plays (0x48CD1E): after a focus round trip the game is heard under the
+  movie again. Not copied: the game stays silent until the movie ends.
+- Checked in the same runs: before, the mission selection's music (`A_Music.Music.UT2007MissionBriefingCue`, on the
+  mission player controller's audio component) had a volume multiplier of 0.081 under the intro, its playback time
+  going from 21.2 to 29.1 s; after, 0 under the intro (5.3 to 18.3 s), the game heard again when the tutorial after it
+  ends, and the next level's sounds playing at their volume. The startup logos, `-nomovie` and the audio unit pass.
