@@ -708,11 +708,14 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
  */
 static BYTE SimpleVertexShaderKind(const FOpenGLShaderBase* Shader)
 {
+	// (a translucent draw inside a fog volume integrates the volume's density in its vertex shader: the same streams,
+	// drawn without the volume's fog, as the height fog's own pass is left out)
 	static const ANSICHAR* Known[] =
 	{
 		"LocalToWorld", "WorldToLocal", "ViewProjectionMatrix", "CameraPosition", "LightMapCoordinateScaleBias",
 		"ShadowCoordinateScaleBias", "FogDistanceScale", "FogExtinctionDistance", "FogInScattering", "FogMaxHeight",
-		"FogMinHeight", "FogStartDistance", "LightMapScale", "BoneMatrices", "BoneToDecal", "DecalLocation", "DecalOffset"
+		"FogMinHeight", "FogStartDistance", "LightMapScale", "BoneMatrices", "BoneToDecal", "DecalLocation", "DecalOffset",
+		"ApproxFogColor", "FirstDensityFunctionParameters", "SecondDensityFunctionParameters", "FogVolumeBoxMin", "FogVolumeBoxMax"
 	};
 	UBOOL bLocalToWorld = FALSE, bBones = FALSE, bDecal = FALSE;
 	for( INT Index=0; Index<Shader->NamedConstants.Num(); Index++ )

@@ -308,7 +308,9 @@ two feature levels".
   pixel by the mobile pair's height fog, with the parameters the engine gives that pass (kept when its draw is left
   out; while it is seen, the bindings take the fog). The mobile fog works in mediump, which on most phones is a
   16-bit float, and a world position or distance past 256 units does not fit it: the position and the distances
-  are made highp in its text, and a card without highp in pixel shaders draws without the fog;
+  are made highp in its text, and a card without highp in pixel shaders draws without the fog. A translucent
+  material inside a fog volume, whose vertex shader integrates the volume's density, draws as any other on its
+  streams, without the volume's fog;
 - the passes of dynamic lights by default: the tier takes the lowest bucket's world detail, which has them off
   (folded into the characters' light environments). With `-SIMPLEDYNAMICLIGHTS` they stay as the settings ask, and
   a point or spot light without static shadowing draws its pass on static meshes and BSP with a program of its own
