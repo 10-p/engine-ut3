@@ -174,7 +174,8 @@ the mobile samplers at the texture units the engine bound.
   tangent space) and scaled as the material scales it, the tint after the light. A translucent one (water, often
   the scene behind it too) is a sheet of the cube's mean colour times its tint at an opacity of a half,
   whatever its own (`opacity-water-sheet`). A term times a cube it does not draw takes the cube's mean colour, and so
-  does a blend's branch that is a cube's term (the blend programs read no cube).
+  does a blend's branch that is a cube's term (the blend programs read no cube); read by the reflection vector as the
+  material computes it, in tangent space, that branch takes the mean of the cube's +Z face, where that vector points.
 
 What it covers now: opaque and masked materials on the local vertex factory (static meshes, BSP), with a
 light-map texture or a vertex light map of the simple policies, with the base pass's sky light, or unlit; a colour

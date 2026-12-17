@@ -152,6 +152,7 @@ struct FTexRead
 	FLOAT		TilingU, TilingV;
 	UBOOL		bMoving;
 	BYTE		CoordinateIndex;				// 0 or 1; other sets are taken as the first, moving
+	UBOOL		bTangentReflection;				// a cube read by the reflection vector as the material computes it (tangent space)
 };
 
 /** A texture's mean colour as seen when it was made (a cube's: its faces'); FALSE when it was not seen. */
@@ -176,6 +177,20 @@ static UBOOL TextureMean( UTexture* Texture, FLOAT Out[3] )
 	}
 	for( INT C=0; C<3 && Count; C++ ) { Out[C] /= Count; }
 	return Count > 0;
+}
+
+/** A cube's face's mean colour as seen when it was made (Face as UTextureCube::GetFace); FALSE when it was not seen. */
+static UBOOL CubeFaceMean( UTexture* Texture, INT Face, FLOAT Out[3] )
+{
+	UTextureCube* Cube = Cast<UTextureCube>(Texture);
+	UTexture2D* FaceTexture = Cube ? Cube->GetFace(Face) : NULL;
+	const FSimpleTextureContent* Content = FaceTexture ? GSimpleTextureContents.Find(FaceTexture) : NULL;
+	if( !Content || Content->bNormalLike )
+	{
+		return FALSE;
+	}
+	for( INT C=0; C<3; C++ ) { Out[C] = Content->Mean[C]; }
+	return TRUE;
 }
 
 /** A 2D texture's mean alpha as seen when it was made; FALSE when it was not seen. */
@@ -1144,6 +1159,7 @@ public:
 		if( (S->Texture && S->Texture->IsA(UTextureCube::StaticClass())) || S->IsA(UMaterialExpressionTextureSampleParameterCube::StaticClass()) )
 		{
 			T.Cube = Read;
+			T.Cube.bTangentReflection = ReadsReflectionVector( S->Coordinates.Expression );
 			return T;
 		}
 		T.Tex = Read;
@@ -2037,8 +2053,11 @@ public:
 		return T;
 	}
 
-	/** A cube's term without a texture, as a blend's branch: the blend programs draw no reflection, so the cube's mean
-		colour. */
+	/**
+	 * A cube's term without a texture, as a blend's branch: the blend programs draw no reflection, so the cube's mean
+	 * colour. Read by the reflection vector as the material computes it, in tangent space, it is its +Z face's: that
+	 * vector leaves the surface along its normal, where the cube's +Z face lies.
+	 */
 	static FTerm CubeAtMean( const FTerm& In )
 	{
 		if( In.bNone || In.IsBlend() || In.Tex.Sample || !In.Cube.Sample )
@@ -2047,12 +2066,13 @@ public:
 		}
 		FTerm T = In;
 		FLOAT Mean[3];
-		if( !TextureMean( T.Cube.Value, Mean ) )
+		const UBOOL bFace = T.Cube.bTangentReflection && CubeFaceMean( T.Cube.Value, 4, Mean );
+		if( !bFace && !TextureMean( T.Cube.Value, Mean ) )
 		{
 			Mean[0] = Mean[1] = Mean[2] = 0.5f;
 		}
 		for( INT C=0; C<3; C++ ) { T.Const[C] *= Mean[C]; }
-		T.Drop( FString(TEXT("x cube ")) + DescribeRead(T.Cube) + TEXT(" at its mean") );
+		T.Drop( FString(TEXT("x cube ")) + DescribeRead(T.Cube) + (bFace ? TEXT(" at its +Z face's mean") : TEXT(" at its mean")) );
 		appMemzero( &T.Cube, sizeof(T.Cube) );
 		return T;
 	}

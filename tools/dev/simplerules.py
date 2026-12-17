@@ -944,13 +944,23 @@ def drawable_factor(kind, f):
     if kind == 'vertex': return True
     return False
 
+def cube_face_mean(name, face):
+    """CubeFaceMean: a cube's face's mean colour as stored (face as FacePosX..FaceNegZ); None when not seen."""
+    info = _WORLD.texture(name) if _WORLD else None
+    faces = (info or {}).get('faces') or []
+    c = texture_content(_WORLD, faces[face]) if len(faces) > face else None
+    return c[0] if c and not c[1] else None
+
 def cube_at_mean(t):
     """A cube's term without a texture, as a blend's branch: the blend programs draw no reflection, so the cube's mean
-    colour."""
+    colour. Read by the reflection vector as the material computes it, in tangent space, it is its +Z face's: that
+    vector leaves the surface along its normal, where the cube's +Z face lies."""
     if t is None or t.blend or t.tex is not None or t.cube is None: return t
-    t = t.copy(); mean = texture_mean(t.cube.value) or [0.5] * 3
+    t = t.copy()
+    face = cube_face_mean(t.cube.value, 4) if getattr(t.cube, 'reflection', False) else None
+    mean = face or texture_mean(t.cube.value) or [0.5] * 3
     t.const = [c * x for c, x in zip(t.const[:3], mean)] + t.const[3:]
-    t.dropped.append('x cube ' + repr(t.cube) + ' at its mean'); t.cube = None
+    t.dropped.append('x cube ' + repr(t.cube) + (" at its +Z face's mean" if face else ' at its mean')); t.cube = None
     return t
 
 def simplify(t, role):
