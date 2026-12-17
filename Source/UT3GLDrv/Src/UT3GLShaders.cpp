@@ -88,6 +88,10 @@ FOpenGLShaderBase::FOpenGLShaderBase(const TArray<BYTE>& Code)
 		// The simple renderer's session has no translated shaders (its programs are GLSL ES 1.00, which cannot say
 		// what they say): it draws with programs of its own, and takes from the bytecode the constants' names.
 		Translation.bVertexShader = Code.Num() >= 4 && (*(const DWORD*)&Code(0) >> 16) == 0xFFFE;
+		if( GOpenGLRHI )
+		{
+			GOpenGLRHI->OnSubstituteShaderCreated(this);
+		}
 		return;
 	}
 	// Direct3D's hardware shadow filtering is a property of the texture's format there; a GLSL shader has to
@@ -115,6 +119,7 @@ FOpenGLShaderBase::FOpenGLShaderBase(const TArray<BYTE>& Code)
 	else if( GOpenGLRHI )
 	{
 		GOpenGLRHI->OnShaderCreated(this);
+		GOpenGLRHI->OnSubstituteShaderCreated(this);
 	}
 	// -glsource=<hash as -gltrace prints it>: that shader's GLSL goes to a file in the log folder.
 	static QWORD SourceWanted = 0;

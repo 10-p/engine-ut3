@@ -1232,6 +1232,8 @@ public:
 	virtual void EndFrameReport() {}
 	/** Finishes one of its programs a draw wanted, which the driver said is complete (FinishWantedPrograms). */
 	virtual void FinishSubstituteLink(FOpenGLPendingLink* Link) {}
+	/** A shader was created (as a level or a package loads): the driver's own programs drawn with it can be asked for. */
+	virtual void OnSubstituteShaderCreated(FOpenGLShaderBase* Shader) {}
 protected:
 	/** Links (or finds) the program of a pair of shaders. */
 	FOpenGLProgram* FindOrLinkProgram(FOpenGLShaderBase* VertexShader,FOpenGLShaderBase* PixelShader,UBOOL bAhead);
