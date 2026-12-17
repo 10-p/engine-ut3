@@ -101,6 +101,9 @@ FSimpleGLDynamicRHI::FSimpleGLDynamicRHI()
 	bGradeOn = FALSE;
 	bModulating = FALSE;
 	bSimpleDrawPending = FALSE;
+	bSimpleProgramListLoaded = bSimpleProgramListDirty = bBuildingAhead = FALSE;
+	SimpleProgramListSaveTime = AheadSecondsSinceFrame = 0.0;
+	NumAheadSinceFrame = 0;
 	PostGradeTexture = 0;
 	bPostGradePending = bPostGradeTaken = FALSE;
 	GradeSerial = 0;
@@ -156,6 +159,11 @@ enum ESimpleFeatures
 	SF_EnvironmentLight	= 0x10000000,	// with SF_SkyLight: a light environment's representative light, per vertex (Epic's dynamic directional light)
 };
 enum { SF_EmissiveChannelShift = 19 };
+
+/** A program's key on the lists of programs players met: a mobile program's features, or a hand-written one's source and variant (NamedPrograms' key) with this bit. */
+#define SIMPLE_NAMED_KEY 0x80000000u
+/** Bumped when what a key stands for changes, so that the lists players kept are dropped. */
+#define SIMPLE_PROGRAM_LIST_VERSION 1
 
 struct FMobileDefine
 {
@@ -705,7 +713,8 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 	// The mobile shader's attributes are the local vertex factory's streams, by the same usages.
 	StartSimpleLink(Program,StartSimpleShader(GL_VERTEX_SHADER,VertexText),StartSimpleShader(GL_FRAGMENT_SHADER,PixelText),GMobileAttributeNames);
 	Program->PendingStartTime = StartTime;
-	Program->FrameSeconds = appSeconds() - StartTime;
+	Program->AskSeconds = appSeconds() - StartTime;
+	Program->bAskedAhead = bBuildingAhead;
 	return Program;
 }
 
@@ -1413,6 +1422,7 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	}
 	else
 	{
+		NoteSimpleProgramMet(PixelShader->CodeHash,Features);
 		Binding.Program = Program;
 		Binding.Features = Features;
 		Binding.LocalToWorld = LocalToWorld->Index;
@@ -1670,6 +1680,7 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 		if( !Binding->EnvironmentProgram )
 		{
 			Binding->EnvironmentProgram = FindOrBuildSimpleProgram(Binding->EnvironmentFeatures);
+			NoteSimpleProgramMet(PixelShader->CodeHash,Binding->EnvironmentFeatures);
 		}
 		if( SimpleLinkReady(Binding->EnvironmentProgram) )
 		{
@@ -2309,7 +2320,8 @@ FSimpleNamedProgram* FSimpleGLDynamicRHI::FindOrBuildNamedProgram(INT SourceInde
 	AppendNamedShaderText(PixelSource,GL_FRAGMENT_SHADER,Variant ? &PixelText(0) : Source.PixelText);
 	StartSimpleLink(Program,StartSimpleShader(GL_VERTEX_SHADER,VertexText),StartSimpleShader(GL_FRAGMENT_SHADER,PixelSource),GNamedAttributeNames);
 	Program->PendingStartTime = StartTime;
-	Program->FrameSeconds = appSeconds() - StartTime;
+	Program->AskSeconds = appSeconds() - StartTime;
+	Program->bAskedAhead = bBuildingAhead;
 	return Program;
 }
 
@@ -2400,11 +2412,11 @@ void FSimpleGLDynamicRHI::NoteSimpleLinkFinished(FSimpleLink* Link,DOUBLE Start)
 			? FString::Printf(TEXT("the mobile program for features %x"),static_cast<FOpenGLSimpleProgram*>(Link)->Features)
 			: FString::Printf(TEXT("the program written for %s and %s (features %x)"),GSimpleNamedSources[static_cast<FSimpleNamedProgram*>(Link)->SourceIndex].VertexType,
 				GSimpleNamedSources[static_cast<FSimpleNamedProgram*>(Link)->SourceIndex].PixelType,static_cast<FSimpleNamedProgram*>(Link)->Variant);
-		debugf(TEXT("SimpleGL: %s ready %.1f ms after it was asked for, %.1f ms after a draw wanted it; the frames spent %.2f ms on it"),*What,
+		debugf(TEXT("SimpleGL: %s ready %.1f ms after it was asked for, %.1f ms after a draw wanted it; asking took %.2f ms%s, the questions %.2f ms, finishing %.2f ms"),*What,
 			(Now - Link->PendingStartTime) * 1000.0,Link->PendingWantedTime > 0.0 ? (Now - Link->PendingWantedTime) * 1000.0 : 0.0,
-			(Link->FrameSeconds + Link->PendingWaitSeconds + Now - Start) * 1000.0);
+			Link->AskSeconds * 1000.0,Link->bAskedAhead ? TEXT(" (ahead)") : TEXT(""),Link->PendingWaitSeconds * 1000.0,(Now - Start) * 1000.0);
 	}
-	Link->PendingWantedTime = Link->PendingWaitSeconds = Link->FrameSeconds = 0.0;
+	Link->PendingWantedTime = Link->PendingWaitSeconds = 0.0;
 }
 
 /** Finds, once per bound shader state, the program written for its shaders' types and where its uniforms come from. */
@@ -2583,6 +2595,7 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 		}
 		const UBOOL bLightPass = ProgramIndex == SMP_PointLight || ProgramIndex == SMP_SpotLight;
 		FSimpleNamedProgram* Program = FindOrBuildNamedProgram(ProgramIndex,((ProgramIndex == SMP_Terrain || bLightPass) ? 0 : (Features & SimpleNamedVariantMask)));
+		NoteSimpleProgramMet(PixelShader->CodeHash,SIMPLE_NAMED_KEY | ProgramIndex | (Program->Variant << 8));
 		if( !SimpleLinkReady(Program) )
 		{
 			// (pending: found again once it is ready, for its uniforms)
@@ -2645,6 +2658,7 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 				// pending when the grade or a modulation first comes would leave the frame without the scene)
 				WantSimpleLink(FindOrBuildNamedProgram(SourceIndex,(Other & 1 ? SNV_ColorGrade : 0) | (Other & 2 ? SNV_PostGrade : 0)));
 			}
+			NoteSimpleProgramMet(PixelShader->CodeHash,SIMPLE_NAMED_KEY | SourceIndex | (Program->Variant << 8));
 			if( !SimpleLinkReady(Program) )
 			{
 				Binding.Program = Program->bFailed ? NULL : Program;
@@ -3016,6 +3030,8 @@ UBOOL FSimpleGLDynamicRHI::PrepareSubstituteProgram()
 		bHeightFogOn = bFogNow;
 		SimpleBindings.Empty();
 		BindingsGeneration++;
+		// (the programs the draws wanted with or without the fog are asked about again only where draws still want them)
+		UnwantSimpleLinks();
 	}
 	// (whether the final copy grades: the view's scene colour grade is not the neutral one; when that changes, the
 	// hand-written programs' bindings are found again, and the final copy's takes the graded copy or the plain one)
@@ -3079,9 +3095,22 @@ UBOOL FSimpleGLDynamicRHI::PrepareSubstituteProgram()
 	return FALSE;
 }
 
-/** Says now and then how much the simple shaders drew. */
+/** Keeps the programs this player met, and says now and then how much the simple shaders drew. */
 void FSimpleGLDynamicRHI::EndFrameReport()
 {
+	// (the programs this player met, kept twenty seconds after the last save at most)
+	if( bSimpleProgramListDirty && appSeconds() - SimpleProgramListSaveTime >= 20.0 )
+	{
+		SaveSimpleProgramList();
+	}
+	BuildDeferredAhead();
+	static const UBOOL bLogAhead = ParseParam(appCmdLine(),TEXT("UFRONTLOG"));
+	if( NumAheadSinceFrame && bLogAhead )
+	{
+		debugf(TEXT("SimpleGL: %i programs asked for ahead of use since the last frame, in %.0f ms"),NumAheadSinceFrame,AheadSecondsSinceFrame * 1000.0);
+	}
+	NumAheadSinceFrame = 0;
+	AheadSecondsSinceFrame = 0.0;
 	// (-simplecensus only: every 120 frames, the draws by program kind and why the others were not taken)
 	static INT Frames = 0;
 	static INT DrawsAtLastReport = 0;
@@ -3119,5 +3148,186 @@ void FSimpleGLDynamicRHI::EndFrameReport()
 		debugf(TEXT("simplecensus: materials: %i normal maps as colour, %i masks as colour, %i scene readers opaque; %i described, %i not drawn, %i normal maps and %i masks vetoed, %i with tints lost"),
 			GSimpleMaterialCounters[SMC_NormalAsColour],GSimpleMaterialCounters[SMC_MaskAsRgb],GSimpleMaterialCounters[SMC_SceneOpaque],GSimpleMaterialCounters[SMC_Described],
 			GSimpleMaterialCounters[SMC_NotDrawn],GSimpleMaterialCounters[SMC_VetoedNormal],GSimpleMaterialCounters[SMC_VetoedMask],GSimpleMaterialCounters[SMC_UniformsLost]);
+	}
+}
+
+/*-----------------------------------------------------------------------------
+	The programs players met, made ahead of use.
+-----------------------------------------------------------------------------*/
+
+static FString SimpleProgramListFile()
+{
+	return appGameDir() + TEXT("GLCache") PATH_SEPARATOR TEXT("SimplePrograms.bin");
+}
+
+/** A program the game's list says a pixel shader was drawn with. */
+struct FSimpleShippedProgram
+{
+	QWORD	PixelHash;
+	DWORD	Key;
+};
+
+void FSimpleGLDynamicRHI::LoadSimpleProgramList()
+{
+	bSimpleProgramListLoaded = TRUE;
+	// (the last entry ends a list that may be empty: no shader's hash is 0)
+	static const FSimpleShippedProgram Shipped[] =
+	{
+#include "SimplePrograms.inl"
+		{ 0, 0 }
+	};
+	for( INT Index=0; Index<ARRAY_COUNT(Shipped) - 1; Index++ )
+	{
+		SimpleProgramsOfShader.AddUnique(Shipped[Index].PixelHash,Shipped[Index].Key);
+	}
+	if( !bProgramCacheEnabled )
+	{
+		return;
+	}
+	if( FArchive* Ar = GFileManager->CreateFileReader(*SimpleProgramListFile()) )
+	{
+		DWORD Magic = 0, Version = 0, Count = 0;
+		*Ar << Magic << Version << Count;
+		if( Magic == 0x50534C47 /* GLSP */ && Version == SIMPLE_PROGRAM_LIST_VERSION && Count < 0x100000 )
+		{
+			for( DWORD Index=0; Index<Count && !Ar->IsError(); Index++ )
+			{
+				QWORD PixelHash = 0;
+				DWORD Key = 0;
+				*Ar << PixelHash << Key;
+				if( !Ar->IsError() && !SimpleProgramsOfShader.FindPair(PixelHash,Key) )
+				{
+					SimpleProgramsOfShader.Add(PixelHash,Key);
+					MetShaders.AddItem(PixelHash);
+					MetKeys.AddItem(Key);
+				}
+			}
+		}
+		delete Ar;
+	}
+}
+
+void FSimpleGLDynamicRHI::SaveSimpleProgramList()
+{
+	SimpleProgramListSaveTime = appSeconds();
+	bSimpleProgramListDirty = FALSE;
+	if( !bProgramCacheEnabled )
+	{
+		return;
+	}
+	// (this player's additions alone, through a temporary file: a run stopped in the middle leaves the old one)
+	const FString File = SimpleProgramListFile();
+	GFileManager->MakeDirectory(*(appGameDir() + TEXT("GLCache")),TRUE);
+	if( FArchive* Ar = GFileManager->CreateFileWriter(*(File + TEXT(".tmp"))) )
+	{
+		DWORD Magic = 0x50534C47, Version = SIMPLE_PROGRAM_LIST_VERSION, Count = MetShaders.Num();
+		*Ar << Magic << Version << Count;
+		for( INT Index=0; Index<MetShaders.Num(); Index++ )
+		{
+			*Ar << MetShaders(Index) << MetKeys(Index);
+		}
+		delete Ar;
+		GFileManager->Move(*File,*(File + TEXT(".tmp")),TRUE,TRUE);
+	}
+}
+
+void FSimpleGLDynamicRHI::NoteSimpleProgramMet(QWORD PixelHash,DWORD Key)
+{
+	if( !bSimpleProgramListLoaded )
+	{
+		LoadSimpleProgramList();
+	}
+	// -simplelog: each pixel shader and program a run drew with, once (tools/dev/simpleprograms.py makes the game's list of them)
+	static const UBOOL bLog = ParseParam(appCmdLine(),TEXT("simplelog"));
+	static TSet<FGuid> Logged;
+	const FGuid Pair((DWORD)(PixelHash >> 32),(DWORD)PixelHash,Key,0);
+	if( bLog && !Logged.Contains(Pair) )
+	{
+		Logged.Add(Pair);
+		debugf(TEXT("SimpleGL: pixel shader %016llX draws with program %08X"),PixelHash,Key);
+	}
+	if( !SimpleProgramsOfShader.FindPair(PixelHash,Key) )
+	{
+		SimpleProgramsOfShader.Add(PixelHash,Key);
+		MetShaders.AddItem(PixelHash);
+		MetKeys.AddItem(Key);
+		bSimpleProgramListDirty = TRUE;
+	}
+}
+
+void FSimpleGLDynamicRHI::BuildSimpleProgramAhead(DWORD Key)
+{
+	const INT SourceIndex = Key & 0xFF;
+	if( (Key & SIMPLE_NAMED_KEY) ? (!GOpenGLSimpleSession || SourceIndex >= ARRAY_COUNT(GSimpleNamedSources) || NamedPrograms.HasKey(Key & ~SIMPLE_NAMED_KEY))
+		: SimplePrograms.HasKey(Key) )
+	{
+		return;
+	}
+	const DOUBLE StartTime = appSeconds();
+	// (in a page, the browser's GPU thread catches up now and then: PaceAheadLinks)
+	PaceAheadLinks();
+	bBuildingAhead = TRUE;
+	if( Key & SIMPLE_NAMED_KEY )
+	{
+		FindOrBuildNamedProgram(SourceIndex,(Key & ~SIMPLE_NAMED_KEY) >> 8);
+	}
+	else
+	{
+		FindOrBuildSimpleProgram(Key);
+	}
+	bBuildingAhead = FALSE;
+	NumAheadSinceFrame++;
+	AheadSecondsSinceFrame += appSeconds() - StartTime;
+}
+
+void FSimpleGLDynamicRHI::OnSubstituteShaderCreated(FOpenGLShaderBase* Shader)
+{
+	// (where the driver cannot tell when a program is ready, a program is finished at its first draw: one asked for
+	// ahead would hold that draw up as long, and a level's worth asked for as it loads the page)
+	if( Shader->Translation.bVertexShader || !bParallelShaderCompile )
+	{
+		return;
+	}
+	if( !bSimpleProgramListLoaded )
+	{
+		LoadSimpleProgramList();
+	}
+	TArray<DWORD> Keys;
+	SimpleProgramsOfShader.MultiFind(Shader->CodeHash,Keys);
+	// (natively the thread that draws creates shaders; one created where the context is not current waits for a frame's end)
+	const UBOOL bHere = Context && (!GIsThreadedRendering || IsInRenderingThread());
+	for( INT Index=0; Index<Keys.Num(); Index++ )
+	{
+		if( bHere )
+		{
+			BuildSimpleProgramAhead(Keys(Index));
+		}
+		else
+		{
+			DeferredAheadKeys.AddUniqueItem(Keys(Index));
+		}
+	}
+}
+
+void FSimpleGLDynamicRHI::BuildDeferredAhead()
+{
+	for( INT Index=0; Index<DeferredAheadKeys.Num(); Index++ )
+	{
+		BuildSimpleProgramAhead(DeferredAheadKeys(Index));
+	}
+	DeferredAheadKeys.Empty();
+}
+
+void FSimpleGLDynamicRHI::UnwantSimpleLinks()
+{
+	for( INT Index=WantedPrograms.Num() - 1; Index>=0; Index-- )
+	{
+		FOpenGLPendingLink* Link = WantedPrograms(Index);
+		if( Link->SubstituteKind == SLK_Mobile )
+		{
+			Link->bPendingWanted = FALSE;
+			Link->PendingWantedTime = 0.0;
+			WantedPrograms.Remove(Index);
+		}
 	}
 }

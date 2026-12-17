@@ -20,8 +20,9 @@ struct FSimpleLink : public FOpenGLPendingLink
 	/** Ready to draw with (0: pending, or failed). */
 	GLuint	Program;
 	GLuint	PendingVertexObject, PendingPixelObject;
-	/** When its compiling was asked for, and the time the frames spent on it before it was finished. */
-	DOUBLE	PendingStartTime, FrameSeconds;
+	/** When its compiling was asked for, how long asking took, and whether that was ahead of use (OnSubstituteShaderCreated). */
+	DOUBLE	PendingStartTime, AskSeconds;
+	UBOOL	bAskedAhead;
 	/** It did not compile or link. */
 	UBOOL	bFailed;
 };
@@ -284,6 +285,33 @@ public:
 	void NoteSimpleLinkFinished(FSimpleLink* Link,DOUBLE Start);
 	/** The draw being prepared wants a program that is pending: it is left out. */
 	UBOOL bSimpleDrawPending;
+	/** Takes the pending mobile programs off the wanted list (their bindings were found again: the draws may want others). */
+	void UnwantSimpleLinks();
+
+	/**
+	 * The programs players met, by the pixel shader they were drawn with (the hash of its bytecode) and the program's
+	 * key (SIMPLE_NAMED_KEY): the list the game comes with (SimplePrograms.inl) and this player's own additions
+	 * (GLCache/SimplePrograms.bin). Where the driver compiles on threads of its own, a shader's programs are asked for
+	 * as the shader is created, while its level or package loads (OnSubstituteShaderCreated).
+	 */
+	TMultiMap<QWORD,DWORD> SimpleProgramsOfShader;
+	/** This player's additions, in the order met: shaders and keys. */
+	TArray<QWORD> MetShaders;
+	TArray<DWORD> MetKeys;
+	UBOOL bSimpleProgramListLoaded, bSimpleProgramListDirty, bBuildingAhead;
+	DOUBLE SimpleProgramListSaveTime;
+	/** Programs whose shader came before the context or on a thread without it: asked for at the next frame's end. */
+	TArray<DWORD> DeferredAheadKeys;
+	/** -UFRONTLOG: programs asked for ahead since the last frame, and the time that took. */
+	INT NumAheadSinceFrame;
+	DOUBLE AheadSecondsSinceFrame;
+	void LoadSimpleProgramList();
+	void SaveSimpleProgramList();
+	/** A binding drew with the program: on the list from now on. */
+	void NoteSimpleProgramMet(QWORD PixelHash,DWORD Key);
+	void BuildSimpleProgramAhead(DWORD Key);
+	void BuildDeferredAhead();
+	virtual void OnSubstituteShaderCreated(FOpenGLShaderBase* Shader);
 
 	/** The hand-written programs, by their index in the table of sources and their variant, and what bound shader states resolve to. */
 	TMap<DWORD,FSimpleNamedProgram*> NamedPrograms;
