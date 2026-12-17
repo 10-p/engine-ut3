@@ -8938,3 +8938,16 @@ scene moves (DM-Arsenal V4 and DM-Sanctuary V1's movers, Tokyo V5's newspaper), 
 Beyond 0.1: Tokyo V1 -2.53, Tokyo V3 +0.92. The decided surfaces are as they were: A4 36.45 -> 36.54 and S5, S6, O1,
 O3 move only in the held weapon (S5 36.40 -> 36.30, S6 13.71 -> 13.99) and the orb's animation; Tokyo V5's last panel
 black on 2.05% as before; the weapons lit by their light environment.
+
+**An opacity's left-out read at its mean.** The splash's opacity is that alpha read three times (`T_Water_Splash_Normal.A`
+at three sets of coordinates, mean 0.15 each); the programs draw two and took the third at one, its brightness capped.
+An opacity's term now takes a read the programs do not draw at its mean (a colour read by its red channel), the cap
+after it. The opacity has a role of its own (`SRO_Opacity`), so a blend's factor keeps the cap. Census: 245 retail and
+180 mods descriptions change, opacities only (opacity-channel 123, opacity-view-faded 119 in retail: beams, water,
+fog and mist sheets, fire, splashes); the rules' counts the same, counters 0, 0 and 0; against `-simplelog` over the
+round's runs 871 agree, none disagrees, 83 are not in the census. Against main: the splash 65.3 -> 66.2 (Arsenal's
+plan view; 76.6 -> 63.3 in a second capture of the same view, the sprites random), its side view 22.8 -> 22.0, Tokyo V3
+7.8 -> 7.3 (the dust as faint as UT3GL's): together 95.8 -> 95.4. Sweep: black 0.230% -> 0.251% and distance 19.310 ->
+19.190, all of the black in DM-Arsenal V4's movers; without the three moving views 0.190% -> 0.190% and 18.942 ->
+18.907, no view farther by more than 0.1. S5's waterfalls are fainter (40.7 -> 39.0, nearer UT3GL's); its river
+sheet, A4, S6, O1, O3, Tokyo V5 and the weapons' light are as before.
