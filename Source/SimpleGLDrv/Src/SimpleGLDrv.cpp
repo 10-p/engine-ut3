@@ -100,6 +100,7 @@ FSimpleGLDynamicRHI::FSimpleGLDynamicRHI()
 	bHeightFogOn = FALSE;
 	bGradeOn = FALSE;
 	bModulating = FALSE;
+	bSimpleDrawPending = FALSE;
 	PostGradeTexture = 0;
 	bPostGradePending = bPostGradeTaken = FALSE;
 	GradeSerial = 0;
@@ -359,25 +360,114 @@ static void AppendMobileDefines(TArray<ANSICHAR>& Text,DWORD Features)
 	}
 }
 
-static GLuint CompileMobileShader(GLenum Kind,const TArray<ANSICHAR>& Text,DWORD Features)
+/*-----------------------------------------------------------------------------
+	Compiling and linking: asked for without asking how it went, which waits for the driver (in a page, for the
+	browser's GPU process, behind everything it has still to do). Where the driver compiles on threads of its own
+	(KHR_parallel_shader_compile), a draw that wants a program not yet ready is left out, and a frame's start asks
+	whether it is complete and finishes it (FOpenGLDynamicRHI::FinishWantedPrograms, one question a frame in all).
+-----------------------------------------------------------------------------*/
+
+GLuint FSimpleGLDynamicRHI::StartSimpleShader(GLenum Kind,const TArray<ANSICHAR>& Text)
 {
 	const GLuint Object = GL.CreateShader(Kind);
 	const GLchar* Source = &Text(0);
 	GL.ShaderSource(Object,1,&Source,NULL);
 	GL.CompileShader(Object);
-	GLint bCompiled = 0;
-	GL.GetShaderiv(Object,GL_COMPILE_STATUS,&bCompiled);
-	if( !bCompiled )
-	{
-		ANSICHAR Log[2048];
-		Log[0] = 0;
-		GL.GetShaderInfoLog(Object,sizeof(Log),NULL,Log);
-		debugf(NAME_Warning,TEXT("Simple shader tier: the mobile %s shader for features %02x does not compile: %s"),
-			Kind == GL_VERTEX_SHADER ? TEXT("vertex") : TEXT("pixel"),Features,ANSI_TO_TCHAR(Log));
-		GL.DeleteShader(Object);
-		return 0;
-	}
 	return Object;
+}
+
+void FSimpleGLDynamicRHI::StartSimpleLink(FSimpleLink* Link,GLuint VertexObject,GLuint PixelObject,const ANSICHAR* const* Names)
+{
+	const GLuint Object = GL.CreateProgram();
+	GL.AttachShader(Object,VertexObject);
+	GL.AttachShader(Object,PixelObject);
+	BindRawAttributes(Object,Names);
+	GL.LinkProgram(Object);
+	Link->PendingProgram = Object;
+	Link->PendingVertexObject = VertexObject;
+	Link->PendingPixelObject = PixelObject;
+}
+
+INT FSimpleGLDynamicRHI::EndSimpleLink(FSimpleLink* Link,ANSICHAR* Log,INT LogSize)
+{
+	const GLuint Object = Link->PendingProgram;
+	GLint bLinked = 0;
+	GL.GetProgramiv(Object,GL_LINK_STATUS,&bLinked);
+	INT Result = SLR_Linked;
+	Log[0] = 0;
+	if( bLinked )
+	{
+		Link->Program = Object;
+	}
+	else
+	{
+		// (a stage that did not compile, else the link's own complaint)
+		GLint bVertex = 0, bPixel = 0;
+		GL.GetShaderiv(Link->PendingVertexObject,GL_COMPILE_STATUS,&bVertex);
+		GL.GetShaderiv(Link->PendingPixelObject,GL_COMPILE_STATUS,&bPixel);
+		if( !bVertex || !bPixel )
+		{
+			Result = !bVertex ? SLR_VertexFailed : SLR_PixelFailed;
+			GL.GetShaderInfoLog(!bVertex ? Link->PendingVertexObject : Link->PendingPixelObject,LogSize,NULL,Log);
+		}
+		else
+		{
+			Result = SLR_LinkFailed;
+			GL.GetProgramInfoLog(Object,LogSize,NULL,Log);
+		}
+		GL.DeleteProgram(Object);
+		Link->bFailed = TRUE;
+	}
+	// (the program keeps what it was linked from)
+	GL.DeleteShader(Link->PendingVertexObject);
+	GL.DeleteShader(Link->PendingPixelObject);
+	Link->PendingProgram = Link->PendingVertexObject = Link->PendingPixelObject = 0;
+	Link->bPendingComplete = FALSE;
+	if( Link->bPendingWanted )
+	{
+		WantedPrograms.RemoveItem(Link);
+		Link->bPendingWanted = FALSE;
+	}
+	return Result;
+}
+
+void FSimpleGLDynamicRHI::WantSimpleLink(FSimpleLink* Link)
+{
+	if( bParallelShaderCompile && Link->PendingProgram && !Link->bPendingWanted )
+	{
+		Link->bPendingWanted = TRUE;
+		Link->PendingWantedTime = appSeconds();
+		WantedPrograms.AddItem(Link);
+	}
+}
+
+UBOOL FSimpleGLDynamicRHI::SimpleLinkReady(FSimpleLink* Link)
+{
+	if( !Link->PendingProgram )
+	{
+		return Link->Program != 0;
+	}
+	if( bParallelShaderCompile && !GRHIDrawingOnce )
+	{
+		WantSimpleLink(Link);
+		bSimpleDrawPending = TRUE;
+		return FALSE;
+	}
+	// (the driver cannot tell without waiting, or the picture is drawn once: finished now)
+	FinishSubstituteLink(Link);
+	return Link->Program != 0;
+}
+
+void FSimpleGLDynamicRHI::FinishSubstituteLink(FOpenGLPendingLink* Link)
+{
+	if( Link->SubstituteKind == SLK_Mobile )
+	{
+		FinishSimpleProgram(static_cast<FOpenGLSimpleProgram*>(Link));
+	}
+	else if( Link->SubstituteKind == SLK_Named )
+	{
+		FinishNamedProgram(static_cast<FSimpleNamedProgram*>(Link));
+	}
 }
 
 /**
@@ -469,8 +559,11 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 	{
 		return Program;
 	}
+	const DOUBLE StartTime = appSeconds();
 	Program = new FOpenGLSimpleProgram;
 	appMemzero(Program,sizeof(FOpenGLSimpleProgram));
+	Program->SubstituteKind = SLK_Mobile;
+	Program->Features = Features;
 	SimplePrograms.Set(Features,Program);
 
 	if( !bMobileSourcesLoaded && !bMobileSourcesMissing )
@@ -530,6 +623,7 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 	}
 	if( !bMobileSourcesLoaded )
 	{
+		Program->bFailed = TRUE;
 		return Program;
 	}
 
@@ -608,94 +702,91 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::FindOrBuildSimpleProgram(DWORD Featur
 	AppendText(PixelText,&PixelBody(0));
 	PixelText.AddItem(0);
 
-	const GLuint VertexObject = CompileMobileShader(GL_VERTEX_SHADER,VertexText,Features);
-	const GLuint PixelObject = VertexObject ? CompileMobileShader(GL_FRAGMENT_SHADER,PixelText,Features) : 0;
-	if( VertexObject && PixelObject )
-	{
-		const GLuint Object = GL.CreateProgram();
-		GL.AttachShader(Object,VertexObject);
-		GL.AttachShader(Object,PixelObject);
-		// The mobile shader's attributes are the local vertex factory's streams, by the same usages.
-		BindRawAttributes(Object,GMobileAttributeNames);
-		GL.LinkProgram(Object);
-		GLint bLinked = 0;
-		GL.GetProgramiv(Object,GL_LINK_STATUS,&bLinked);
-		if( bLinked )
-		{
-			Program->Program = Object;
-			Program->LocalToWorld = GL.GetUniformLocation(Object,"LocalToWorld");
-			Program->LocalToProjection = GL.GetUniformLocation(Object,"LocalToProjection");
-			Program->LocalToWorldRotation = GL.GetUniformLocation(Object,"LocalToWorldRotation");
-			Program->ViewProjection = GL.GetUniformLocation(Object,"ViewProjection");
-			Program->LightmapCoordinateScaleBias = GL.GetUniformLocation(Object,"LightmapCoordinateScaleBias");
-			Program->LightMapScale = GL.GetUniformLocation(Object,"LightMapScale");
-			Program->UpperSkyColor = GL.GetUniformLocation(Object,"UpperSkyColor");
-			Program->LowerSkyColor = GL.GetUniformLocation(Object,"LowerSkyColor");
-			Program->TextureTransform = GL.GetUniformLocation(Object,"TextureTransform");
-			Program->AlphaTestRef = GL.GetUniformLocation(Object,"AlphaTestRef");
-			Program->PosFix = GL.GetUniformLocation(Object,"u_posfix");
-			Program->TextureBase = GL.GetUniformLocation(Object,"TextureBase");
-			Program->TextureLightmap = GL.GetUniformLocation(Object,"TextureLightmap");
-			Program->TextureMask = GL.GetUniformLocation(Object,"TextureMask");
-			Program->TextureEmissive = GL.GetUniformLocation(Object,"TextureEmissive");
-			Program->ConstantEmissiveColor = GL.GetUniformLocation(Object,"ConstantEmissiveColor");
-			Program->BoneMatrices = GL.GetUniformLocation(Object,"BoneMatrices");
-			Program->UniformMultiplyColor = GL.GetUniformLocation(Object,"UniformMultiplyColor");
-			Program->FogDistanceScale = GL.GetUniformLocation(Object,"FogDistanceScale");
-			Program->FogExtinctionDistance = GL.GetUniformLocation(Object,"FogExtinctionDistance");
-			Program->FogStartDistance = GL.GetUniformLocation(Object,"FogStartDistance");
-			Program->FogMinHeight = GL.GetUniformLocation(Object,"FogMinHeight");
-			Program->FogMaxHeight = GL.GetUniformLocation(Object,"FogMaxHeight");
-			Program->FogInScattering = GL.GetUniformLocation(Object,"FogInScattering");
-			Program->FogCameraPosition = GL.GetUniformLocation(Object,"FogCameraPosition");
-			Program->DecalMatrix = GL.GetUniformLocation(Object,"DecalMatrix");
-			Program->DecalLocation = GL.GetUniformLocation(Object,"DecalLocation");
-			Program->DecalOffset = GL.GetUniformLocation(Object,"DecalOffset");
-			Program->SimpleTextureSecond = GL.GetUniformLocation(Object,"SimpleTextureSecond");
-			Program->SimpleTextureFactor = GL.GetUniformLocation(Object,"SimpleTextureFactor");
-			Program->SimpleTextureAlpha = GL.GetUniformLocation(Object,"SimpleTextureAlpha");
-			Program->SimpleBaseSelect = GL.GetUniformLocation(Object,"SimpleBaseSelect");
-			Program->SimpleBaseMode = GL.GetUniformLocation(Object,"SimpleBaseMode");
-			Program->SimpleSecondSelect = GL.GetUniformLocation(Object,"SimpleSecondSelect");
-			Program->SimpleSecondMode = GL.GetUniformLocation(Object,"SimpleSecondMode");
-			Program->SimpleSecondTiling = GL.GetUniformLocation(Object,"SimpleSecondTiling");
-			Program->SimpleFactorTiling = GL.GetUniformLocation(Object,"SimpleFactorTiling");
-			Program->SimpleAlphaTiling = GL.GetUniformLocation(Object,"SimpleAlphaTiling");
-			Program->SimpleBaseTint = GL.GetUniformLocation(Object,"SimpleBaseTint");
-			Program->SimpleSecondTint = GL.GetUniformLocation(Object,"SimpleSecondTint");
-			Program->SimpleFactorSelect = GL.GetUniformLocation(Object,"SimpleFactorSelect");
-			Program->SimpleFactorBias = GL.GetUniformLocation(Object,"SimpleFactorBias");
-			Program->SimpleAlphaSelect = GL.GetUniformLocation(Object,"SimpleAlphaSelect");
-			Program->SimpleAlphaBias = GL.GetUniformLocation(Object,"SimpleAlphaBias");
-			Program->SimpleTextureEmissiveMask = GL.GetUniformLocation(Object,"SimpleTextureEmissiveMask");
-			Program->SimpleEmissiveMaskSelect = GL.GetUniformLocation(Object,"SimpleEmissiveMaskSelect");
-			Program->SimpleEmissiveMaskBias = GL.GetUniformLocation(Object,"SimpleEmissiveMaskBias");
-			Program->SimpleEmissiveMaskTiling = GL.GetUniformLocation(Object,"SimpleEmissiveMaskTiling");
-			Program->TextureEnvironment = GL.GetUniformLocation(Object,"TextureEnvironment");
-			Program->EnvironmentParameters = GL.GetUniformLocation(Object,"EnvironmentParameters");
-			Program->EnvironmentColorScale = GL.GetUniformLocation(Object,"EnvironmentColorScale");
-			Program->SimpleCubeAxes = GL.GetUniformLocation(Object,"SimpleCubeAxes");
-			Program->SimpleLightmap1 = GL.GetUniformLocation(Object,"SimpleLightmap1");
-			Program->SimpleLightmap2 = GL.GetUniformLocation(Object,"SimpleLightmap2");
-			Program->SimpleLightMapScales = GL.GetUniformLocation(Object,"SimpleLightMapScales");
-			Program->DirectionalLightColor = GL.GetUniformLocation(Object,"DirectionalLightColor");
-			Program->LightDirectionAndbDirectional = GL.GetUniformLocation(Object,"LightDirectionAndbDirectional");
-			NumSimplePrograms++;
-			debugf(NAME_Init,TEXT("Simple shader tier: the mobile program for features %02x (%i programs)"),Features,NumSimplePrograms);
-		}
-		else
-		{
-			ANSICHAR Log[1024];
-			Log[0] = 0;
-			GL.GetProgramInfoLog(Object,sizeof(Log),NULL,Log);
-			debugf(NAME_Warning,TEXT("Simple shader tier: the mobile program for features %02x does not link: %s"),Features,ANSI_TO_TCHAR(Log));
-			GL.DeleteProgram(Object);
-		}
-	}
-	if( VertexObject ) { GL.DeleteShader(VertexObject); }
-	if( PixelObject ) { GL.DeleteShader(PixelObject); }
-	while( GL.GetError() != GL_NO_ERROR ) {}
+	// The mobile shader's attributes are the local vertex factory's streams, by the same usages.
+	StartSimpleLink(Program,StartSimpleShader(GL_VERTEX_SHADER,VertexText),StartSimpleShader(GL_FRAGMENT_SHADER,PixelText),GMobileAttributeNames);
+	Program->PendingStartTime = StartTime;
+	Program->FrameSeconds = appSeconds() - StartTime;
 	return Program;
+}
+
+void FSimpleGLDynamicRHI::FinishSimpleProgram(FOpenGLSimpleProgram* Program)
+{
+	const DOUBLE StartTime = appSeconds();
+	const DWORD Features = Program->Features;
+	ANSICHAR Log[2048];
+	const INT Result = EndSimpleLink(Program,Log,sizeof(Log));
+	if( Result == SLR_VertexFailed || Result == SLR_PixelFailed )
+	{
+		debugf(NAME_Warning,TEXT("Simple shader tier: the mobile %s shader for features %02x does not compile: %s"),
+			Result == SLR_VertexFailed ? TEXT("vertex") : TEXT("pixel"),Features,ANSI_TO_TCHAR(Log));
+		return;
+	}
+	if( Result == SLR_LinkFailed )
+	{
+		debugf(NAME_Warning,TEXT("Simple shader tier: the mobile program for features %02x does not link: %s"),Features,ANSI_TO_TCHAR(Log));
+		return;
+	}
+	const GLuint Object = Program->Program;
+	Program->LocalToWorld = GL.GetUniformLocation(Object,"LocalToWorld");
+	Program->LocalToProjection = GL.GetUniformLocation(Object,"LocalToProjection");
+	Program->LocalToWorldRotation = GL.GetUniformLocation(Object,"LocalToWorldRotation");
+	Program->ViewProjection = GL.GetUniformLocation(Object,"ViewProjection");
+	Program->LightmapCoordinateScaleBias = GL.GetUniformLocation(Object,"LightmapCoordinateScaleBias");
+	Program->LightMapScale = GL.GetUniformLocation(Object,"LightMapScale");
+	Program->UpperSkyColor = GL.GetUniformLocation(Object,"UpperSkyColor");
+	Program->LowerSkyColor = GL.GetUniformLocation(Object,"LowerSkyColor");
+	Program->TextureTransform = GL.GetUniformLocation(Object,"TextureTransform");
+	Program->AlphaTestRef = GL.GetUniformLocation(Object,"AlphaTestRef");
+	Program->PosFix = GL.GetUniformLocation(Object,"u_posfix");
+	Program->TextureBase = GL.GetUniformLocation(Object,"TextureBase");
+	Program->TextureLightmap = GL.GetUniformLocation(Object,"TextureLightmap");
+	Program->TextureMask = GL.GetUniformLocation(Object,"TextureMask");
+	Program->TextureEmissive = GL.GetUniformLocation(Object,"TextureEmissive");
+	Program->ConstantEmissiveColor = GL.GetUniformLocation(Object,"ConstantEmissiveColor");
+	Program->BoneMatrices = GL.GetUniformLocation(Object,"BoneMatrices");
+	Program->UniformMultiplyColor = GL.GetUniformLocation(Object,"UniformMultiplyColor");
+	Program->FogDistanceScale = GL.GetUniformLocation(Object,"FogDistanceScale");
+	Program->FogExtinctionDistance = GL.GetUniformLocation(Object,"FogExtinctionDistance");
+	Program->FogStartDistance = GL.GetUniformLocation(Object,"FogStartDistance");
+	Program->FogMinHeight = GL.GetUniformLocation(Object,"FogMinHeight");
+	Program->FogMaxHeight = GL.GetUniformLocation(Object,"FogMaxHeight");
+	Program->FogInScattering = GL.GetUniformLocation(Object,"FogInScattering");
+	Program->FogCameraPosition = GL.GetUniformLocation(Object,"FogCameraPosition");
+	Program->DecalMatrix = GL.GetUniformLocation(Object,"DecalMatrix");
+	Program->DecalLocation = GL.GetUniformLocation(Object,"DecalLocation");
+	Program->DecalOffset = GL.GetUniformLocation(Object,"DecalOffset");
+	Program->SimpleTextureSecond = GL.GetUniformLocation(Object,"SimpleTextureSecond");
+	Program->SimpleTextureFactor = GL.GetUniformLocation(Object,"SimpleTextureFactor");
+	Program->SimpleTextureAlpha = GL.GetUniformLocation(Object,"SimpleTextureAlpha");
+	Program->SimpleBaseSelect = GL.GetUniformLocation(Object,"SimpleBaseSelect");
+	Program->SimpleBaseMode = GL.GetUniformLocation(Object,"SimpleBaseMode");
+	Program->SimpleSecondSelect = GL.GetUniformLocation(Object,"SimpleSecondSelect");
+	Program->SimpleSecondMode = GL.GetUniformLocation(Object,"SimpleSecondMode");
+	Program->SimpleSecondTiling = GL.GetUniformLocation(Object,"SimpleSecondTiling");
+	Program->SimpleFactorTiling = GL.GetUniformLocation(Object,"SimpleFactorTiling");
+	Program->SimpleAlphaTiling = GL.GetUniformLocation(Object,"SimpleAlphaTiling");
+	Program->SimpleBaseTint = GL.GetUniformLocation(Object,"SimpleBaseTint");
+	Program->SimpleSecondTint = GL.GetUniformLocation(Object,"SimpleSecondTint");
+	Program->SimpleFactorSelect = GL.GetUniformLocation(Object,"SimpleFactorSelect");
+	Program->SimpleFactorBias = GL.GetUniformLocation(Object,"SimpleFactorBias");
+	Program->SimpleAlphaSelect = GL.GetUniformLocation(Object,"SimpleAlphaSelect");
+	Program->SimpleAlphaBias = GL.GetUniformLocation(Object,"SimpleAlphaBias");
+	Program->SimpleTextureEmissiveMask = GL.GetUniformLocation(Object,"SimpleTextureEmissiveMask");
+	Program->SimpleEmissiveMaskSelect = GL.GetUniformLocation(Object,"SimpleEmissiveMaskSelect");
+	Program->SimpleEmissiveMaskBias = GL.GetUniformLocation(Object,"SimpleEmissiveMaskBias");
+	Program->SimpleEmissiveMaskTiling = GL.GetUniformLocation(Object,"SimpleEmissiveMaskTiling");
+	Program->TextureEnvironment = GL.GetUniformLocation(Object,"TextureEnvironment");
+	Program->EnvironmentParameters = GL.GetUniformLocation(Object,"EnvironmentParameters");
+	Program->EnvironmentColorScale = GL.GetUniformLocation(Object,"EnvironmentColorScale");
+	Program->SimpleCubeAxes = GL.GetUniformLocation(Object,"SimpleCubeAxes");
+	Program->SimpleLightmap1 = GL.GetUniformLocation(Object,"SimpleLightmap1");
+	Program->SimpleLightmap2 = GL.GetUniformLocation(Object,"SimpleLightmap2");
+	Program->SimpleLightMapScales = GL.GetUniformLocation(Object,"SimpleLightMapScales");
+	Program->DirectionalLightColor = GL.GetUniformLocation(Object,"DirectionalLightColor");
+	Program->LightDirectionAndbDirectional = GL.GetUniformLocation(Object,"LightDirectionAndbDirectional");
+	NumSimplePrograms++;
+	debugf(NAME_Init,TEXT("Simple shader tier: the mobile program for features %02x (%i programs)"),Features,NumSimplePrograms);
+	NoteSimpleLinkFinished(Program,StartTime);
 }
 
 /*-----------------------------------------------------------------------------
@@ -1305,19 +1396,22 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 			Features |= SF_HeightFog;
 		}
 	}
+	// (a program still pending is taken: its draws are left out until it is ready; one that failed is known once finished)
 	FOpenGLSimpleProgram* Program = FindOrBuildSimpleProgram(Features);
-	if( !Program->Program && (Features & SF_HeightFog) )
+	SimpleLinkReady(Program);
+	if( Program->bFailed && (Features & SF_HeightFog) )
 	{
 		// (a graphics card without highp in pixel shaders: the draw without the fog)
 		Features &= ~SF_HeightFog;
 		Binding.CameraPosition = -1;
 		Program = FindOrBuildSimpleProgram(Features);
+		SimpleLinkReady(Program);
 	}
-	if( !Program->Program )
+	if( Program->bFailed )
 	{
 		Binding.Reason = SR_Program;
 	}
-	if( Program->Program )
+	else
 	{
 		Binding.Program = Program;
 		Binding.Features = Features;
@@ -1544,8 +1638,9 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 		LastBinding = NULL;
 	}
 	FOpenGLSimpleBinding* Binding = (LastBinding && Key == LastKey) ? LastBinding : SimpleBindings.Find(Key);
+	// (a binding whose program failed once finished is found again: without the fog, or left to the others)
 	if( !Binding || Binding->VertexHash != VertexShader->CodeHash || Binding->PixelHash != PixelShader->CodeHash
-	||	Binding->Material != SimpleMaterial || Binding->PassFlags != SimplePassFlags )
+	||	Binding->Material != SimpleMaterial || Binding->PassFlags != SimplePassFlags || (Binding->Program && Binding->Program->bFailed) )
 	{
 		FOpenGLSimpleBinding NewBinding;
 		NewBinding.VertexHash = VertexShader->CodeHash;
@@ -1576,11 +1671,20 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 		{
 			Binding->EnvironmentProgram = FindOrBuildSimpleProgram(Binding->EnvironmentFeatures);
 		}
-		if( Binding->EnvironmentProgram->Program )
+		if( SimpleLinkReady(Binding->EnvironmentProgram) )
 		{
 			Program = Binding->EnvironmentProgram;
 			Features = Binding->EnvironmentFeatures;
 		}
+		else if( !Binding->EnvironmentProgram->bFailed )
+		{
+			return NULL;
+		}
+	}
+	// (a program still pending: the draw is left out, bSimpleDrawPending; one that failed just now: found again at the next draw)
+	if( !SimpleLinkReady(Program) )
+	{
+		return NULL;
 	}
 	if( CurrentProgram != Program->Program )
 	{
@@ -2025,9 +2129,9 @@ static const FSimpleNamedSource GSimpleNamedSources[] =
 	{ TEXT("FOcclusionQueryVertexShader"),	TEXT("FNULLPixelShader"),						GOcclusionQueryVertexText,	GNullPixelText },
 };
 
-static GLuint CompileNamedShader(GLenum Kind,const ANSICHAR* Body,const FSimpleNamedSource& Source)
+/** A hand-written shader's text: the stage's preamble, then the body. */
+static void AppendNamedShaderText(TArray<ANSICHAR>& Text,GLenum Kind,const ANSICHAR* Body)
 {
-	TArray<ANSICHAR> Text;
 	AppendText(Text,"#version 100\n");
 	if( Kind == GL_VERTEX_SHADER )
 	{
@@ -2044,23 +2148,6 @@ static GLuint CompileNamedShader(GLenum Kind,const ANSICHAR* Body,const FSimpleN
 		AppendText(Text,Body);
 	}
 	Text.AddItem(0);
-	const GLuint Object = GL.CreateShader(Kind);
-	const GLchar* Pointer = &Text(0);
-	GL.ShaderSource(Object,1,&Pointer,NULL);
-	GL.CompileShader(Object);
-	GLint bCompiled = 0;
-	GL.GetShaderiv(Object,GL_COMPILE_STATUS,&bCompiled);
-	if( !bCompiled )
-	{
-		ANSICHAR Log[2048];
-		Log[0] = 0;
-		GL.GetShaderInfoLog(Object,sizeof(Log),NULL,Log);
-		debugf(NAME_Warning,TEXT("SimpleGL: the %s shader written for %s does not compile: %s"),Kind == GL_VERTEX_SHADER ? TEXT("vertex") : TEXT("pixel"),
-			Kind == GL_VERTEX_SHADER ? Source.VertexType : Source.PixelType,ANSI_TO_TCHAR(Log));
-		GL.DeleteShader(Object);
-		return 0;
-	}
-	return Object;
 }
 
 /** The features (ESimpleFeatures) a material's program written by hand has variants for. */
@@ -2183,8 +2270,10 @@ FSimpleNamedProgram* FSimpleGLDynamicRHI::FindOrBuildNamedProgram(INT SourceInde
 	{
 		return Program;
 	}
+	const DOUBLE StartTime = appSeconds();
 	Program = new FSimpleNamedProgram;
-	Program->Program = 0;
+	appMemzero((FSimpleLink*)Program,sizeof(FSimpleLink));
+	Program->SubstituteKind = SLK_Named;
 	Program->SourceIndex = SourceIndex;
 	Program->Variant = Variant;
 	Program->PosFix = Program->Bgra = Program->AlphaRef = Program->MaskAlpha = -1;
@@ -2215,89 +2304,107 @@ FSimpleNamedProgram* FSimpleGLDynamicRHI::FindOrBuildNamedProgram(INT SourceInde
 	{
 		AppendNamedMaterialLines(PixelText,Source.PixelText,Variant);
 	}
-	const GLuint VertexObject = CompileNamedShader(GL_VERTEX_SHADER,Source.VertexText,Source);
-	const GLuint PixelObject = VertexObject ? CompileNamedShader(GL_FRAGMENT_SHADER,Variant ? &PixelText(0) : Source.PixelText,Source) : 0;
-	if( VertexObject && PixelObject )
+	TArray<ANSICHAR> VertexText, PixelSource;
+	AppendNamedShaderText(VertexText,GL_VERTEX_SHADER,Source.VertexText);
+	AppendNamedShaderText(PixelSource,GL_FRAGMENT_SHADER,Variant ? &PixelText(0) : Source.PixelText);
+	StartSimpleLink(Program,StartSimpleShader(GL_VERTEX_SHADER,VertexText),StartSimpleShader(GL_FRAGMENT_SHADER,PixelSource),GNamedAttributeNames);
+	Program->PendingStartTime = StartTime;
+	Program->FrameSeconds = appSeconds() - StartTime;
+	return Program;
+}
+
+void FSimpleGLDynamicRHI::FinishNamedProgram(FSimpleNamedProgram* Program)
+{
+	const DOUBLE StartTime = appSeconds();
+	const FSimpleNamedSource& Source = GSimpleNamedSources[Program->SourceIndex];
+	ANSICHAR Log[2048];
+	const INT Result = EndSimpleLink(Program,Log,sizeof(Log));
+	if( Result == SLR_VertexFailed || Result == SLR_PixelFailed )
 	{
-		const GLuint Object = GL.CreateProgram();
-		GL.AttachShader(Object,VertexObject);
-		GL.AttachShader(Object,PixelObject);
-		BindRawAttributes(Object,GNamedAttributeNames);
-		GL.LinkProgram(Object);
-		GLint bLinked = 0;
-		GL.GetProgramiv(Object,GL_LINK_STATUS,&bLinked);
-		if( bLinked )
+		debugf(NAME_Warning,TEXT("SimpleGL: the %s shader written for %s does not compile: %s"),Result == SLR_VertexFailed ? TEXT("vertex") : TEXT("pixel"),
+			Result == SLR_VertexFailed ? Source.VertexType : Source.PixelType,ANSI_TO_TCHAR(Log));
+		return;
+	}
+	if( Result == SLR_LinkFailed )
+	{
+		debugf(NAME_Warning,TEXT("SimpleGL: the program written for %s and %s does not link: %s"),Source.VertexType,Source.PixelType,ANSI_TO_TCHAR(Log));
+		return;
+	}
+	const GLuint Object = Program->Program;
+	Program->PosFix = GL.GetUniformLocation(Object,"u_posfix");
+	Program->LocalToProjection = GL.GetUniformLocation(Object,"u_localtoprojection");
+	Program->Bgra = GL.GetUniformLocation(Object,"u_bgra");
+	Program->AlphaRef = GL.GetUniformLocation(Object,"u_alpharef");
+	Program->MaskAlpha = GL.GetUniformLocation(Object,"u_maskalpha");
+	Program->Lit = GL.GetUniformLocation(Object,"u_lit");
+	Program->WeightMask = GL.GetUniformLocation(Object,"u_weightmask");
+	Program->LayerMap = GL.GetUniformLocation(Object,"u_layermap");
+	Program->LayerPan = GL.GetUniformLocation(Object,"u_layerpan");
+	Program->GradeDesaturation = GL.GetUniformLocation(Object,"GradeDesaturation");
+	Program->GradeScale = GL.GetUniformLocation(Object,"GradeInverseHighLights");
+	Program->GradeMidTones = GL.GetUniformLocation(Object,"GradeMidTones");
+	Program->GradeShadows = GL.GetUniformLocation(Object,"GradeShadows");
+	Program->PostGradeTexture = GL.GetUniformLocation(Object,"PostGradeTexture");
+	Program->PostGradeTint = GL.GetUniformLocation(Object,"PostGradeTint");
+	Program->PostGradeSelect = GL.GetUniformLocation(Object,"PostGradeSelect");
+	Program->PostGradeMode = GL.GetUniformLocation(Object,"PostGradeMode");
+	Program->PostGradeRect = GL.GetUniformLocation(Object,"PostGradeRect");
+	Program->BaseTiling = GL.GetUniformLocation(Object,"u_basetiling");
+	Program->BaseSelect = GL.GetUniformLocation(Object,"u_baseselect");
+	Program->BaseMode = GL.GetUniformLocation(Object,"u_basemode");
+	Program->BaseTint = GL.GetUniformLocation(Object,"u_basetint");
+	Program->SecondSelect = GL.GetUniformLocation(Object,"u_secondselect");
+	Program->SecondMode = GL.GetUniformLocation(Object,"u_secondmode");
+	Program->SecondTint = GL.GetUniformLocation(Object,"u_secondtint");
+	Program->SecondTiling = GL.GetUniformLocation(Object,"u_secondtiling");
+	Program->FactorSelect = GL.GetUniformLocation(Object,"u_factorselect");
+	Program->FactorBias = GL.GetUniformLocation(Object,"u_factorbias");
+	Program->FactorTiling = GL.GetUniformLocation(Object,"u_factortiling");
+	Program->AlphaSelect = GL.GetUniformLocation(Object,"u_alphaselect");
+	Program->AlphaBias = GL.GetUniformLocation(Object,"u_alphabias");
+	Program->AlphaTiling = GL.GetUniformLocation(Object,"u_alphatiling");
+	GLint NumUniforms = 0;
+	GL.GetProgramiv(Object,GL_ACTIVE_UNIFORMS,&NumUniforms);
+	for( INT Index=0; Index<NumUniforms; Index++ )
+	{
+		FSimpleNamedUniform Uniform;
+		GLsizei Length = 0;
+		Uniform.Name[0] = 0;
+		GL.GetActiveUniform(Object,Index,sizeof(Uniform.Name),&Length,&Uniform.Size,&Uniform.Type,Uniform.Name);
+		Uniform.Location = GL.GetUniformLocation(Object,Uniform.Name);
+		// (an array is listed as "name[0]")
+		ANSICHAR* Bracket = strchr(Uniform.Name,'[');
+		if( Bracket )
 		{
-			Program->Program = Object;
-			Program->PosFix = GL.GetUniformLocation(Object,"u_posfix");
-			Program->LocalToProjection = GL.GetUniformLocation(Object,"u_localtoprojection");
-			Program->Bgra = GL.GetUniformLocation(Object,"u_bgra");
-			Program->AlphaRef = GL.GetUniformLocation(Object,"u_alpharef");
-			Program->MaskAlpha = GL.GetUniformLocation(Object,"u_maskalpha");
-			Program->Lit = GL.GetUniformLocation(Object,"u_lit");
-			Program->WeightMask = GL.GetUniformLocation(Object,"u_weightmask");
-			Program->LayerMap = GL.GetUniformLocation(Object,"u_layermap");
-			Program->LayerPan = GL.GetUniformLocation(Object,"u_layerpan");
-			Program->GradeDesaturation = GL.GetUniformLocation(Object,"GradeDesaturation");
-			Program->GradeScale = GL.GetUniformLocation(Object,"GradeInverseHighLights");
-			Program->GradeMidTones = GL.GetUniformLocation(Object,"GradeMidTones");
-			Program->GradeShadows = GL.GetUniformLocation(Object,"GradeShadows");
-			Program->PostGradeTexture = GL.GetUniformLocation(Object,"PostGradeTexture");
-			Program->PostGradeTint = GL.GetUniformLocation(Object,"PostGradeTint");
-			Program->PostGradeSelect = GL.GetUniformLocation(Object,"PostGradeSelect");
-			Program->PostGradeMode = GL.GetUniformLocation(Object,"PostGradeMode");
-			Program->PostGradeRect = GL.GetUniformLocation(Object,"PostGradeRect");
-			Program->BaseTiling = GL.GetUniformLocation(Object,"u_basetiling");
-			Program->BaseSelect = GL.GetUniformLocation(Object,"u_baseselect");
-			Program->BaseMode = GL.GetUniformLocation(Object,"u_basemode");
-			Program->BaseTint = GL.GetUniformLocation(Object,"u_basetint");
-			Program->SecondSelect = GL.GetUniformLocation(Object,"u_secondselect");
-			Program->SecondMode = GL.GetUniformLocation(Object,"u_secondmode");
-			Program->SecondTint = GL.GetUniformLocation(Object,"u_secondtint");
-			Program->SecondTiling = GL.GetUniformLocation(Object,"u_secondtiling");
-			Program->FactorSelect = GL.GetUniformLocation(Object,"u_factorselect");
-			Program->FactorBias = GL.GetUniformLocation(Object,"u_factorbias");
-			Program->FactorTiling = GL.GetUniformLocation(Object,"u_factortiling");
-			Program->AlphaSelect = GL.GetUniformLocation(Object,"u_alphaselect");
-			Program->AlphaBias = GL.GetUniformLocation(Object,"u_alphabias");
-			Program->AlphaTiling = GL.GetUniformLocation(Object,"u_alphatiling");
-			GLint NumUniforms = 0;
-			GL.GetProgramiv(Object,GL_ACTIVE_UNIFORMS,&NumUniforms);
-			for( INT Index=0; Index<NumUniforms; Index++ )
-			{
-				FSimpleNamedUniform Uniform;
-				GLsizei Length = 0;
-				Uniform.Name[0] = 0;
-				GL.GetActiveUniform(Object,Index,sizeof(Uniform.Name),&Length,&Uniform.Size,&Uniform.Type,Uniform.Name);
-				Uniform.Location = GL.GetUniformLocation(Object,Uniform.Name);
-				// (an array is listed as "name[0]")
-				ANSICHAR* Bracket = strchr(Uniform.Name,'[');
-				if( Bracket )
-				{
-					*Bracket = 0;
-				}
-				// (the program's own, "u_", the grade's and the modulation's after it, are not the engine's shaders' constants)
-				if( Uniform.Location >= 0 && strncmp(Uniform.Name,"u_",2) != 0 && strncmp(Uniform.Name,"Grade",5) != 0
-				&&	strncmp(Uniform.Name,"PostGrade",9) != 0 )
-				{
-					Program->Uniforms.AddItem(Uniform);
-				}
-			}
-			debugf(NAME_Init,TEXT("SimpleGL: the program written for %s and %s (features %x, %i uniforms)"),Source.VertexType,Source.PixelType,Variant,Program->Uniforms.Num());
+			*Bracket = 0;
 		}
-		else
+		// (the program's own, "u_", the grade's and the modulation's after it, are not the engine's shaders' constants)
+		if( Uniform.Location >= 0 && strncmp(Uniform.Name,"u_",2) != 0 && strncmp(Uniform.Name,"Grade",5) != 0
+		&&	strncmp(Uniform.Name,"PostGrade",9) != 0 )
 		{
-			ANSICHAR Log[1024];
-			Log[0] = 0;
-			GL.GetProgramInfoLog(Object,sizeof(Log),NULL,Log);
-			debugf(NAME_Warning,TEXT("SimpleGL: the program written for %s and %s does not link: %s"),Source.VertexType,Source.PixelType,ANSI_TO_TCHAR(Log));
-			GL.DeleteProgram(Object);
+			Program->Uniforms.AddItem(Uniform);
 		}
 	}
-	if( VertexObject ) { GL.DeleteShader(VertexObject); }
-	if( PixelObject ) { GL.DeleteShader(PixelObject); }
-	while( GL.GetError() != GL_NO_ERROR ) {}
-	return Program;
+	debugf(NAME_Init,TEXT("SimpleGL: the program written for %s and %s (features %x, %i uniforms)"),Source.VertexType,Source.PixelType,Program->Variant,Program->Uniforms.Num());
+	NoteSimpleLinkFinished(Program,StartTime);
+}
+
+void FSimpleGLDynamicRHI::NoteSimpleLinkFinished(FSimpleLink* Link,DOUBLE Start)
+{
+	// -UFRONTLOG: when it was ready, and what it cost the frames (asking for it, the questions, finishing it)
+	static const UBOOL bLog = ParseParam(appCmdLine(),TEXT("UFRONTLOG"));
+	if( bLog )
+	{
+		const DOUBLE Now = appSeconds();
+		const FString What = Link->SubstituteKind == SLK_Mobile
+			? FString::Printf(TEXT("the mobile program for features %x"),static_cast<FOpenGLSimpleProgram*>(Link)->Features)
+			: FString::Printf(TEXT("the program written for %s and %s (features %x)"),GSimpleNamedSources[static_cast<FSimpleNamedProgram*>(Link)->SourceIndex].VertexType,
+				GSimpleNamedSources[static_cast<FSimpleNamedProgram*>(Link)->SourceIndex].PixelType,static_cast<FSimpleNamedProgram*>(Link)->Variant);
+		debugf(TEXT("SimpleGL: %s ready %.1f ms after it was asked for, %.1f ms after a draw wanted it; the frames spent %.2f ms on it"),*What,
+			(Now - Link->PendingStartTime) * 1000.0,Link->PendingWantedTime > 0.0 ? (Now - Link->PendingWantedTime) * 1000.0 : 0.0,
+			(Link->FrameSeconds + Link->PendingWaitSeconds + Now - Start) * 1000.0);
+	}
+	Link->PendingWantedTime = Link->PendingWaitSeconds = Link->FrameSeconds = 0.0;
 }
 
 /** Finds, once per bound shader state, the program written for its shaders' types and where its uniforms come from. */
@@ -2305,6 +2412,7 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 {
 	FOpenGLVertexShader* VertexShader = CurrentBoundShaderState->VertexShader;
 	Binding.Program = NULL;
+	Binding.bProgramPending = FALSE;
 	Binding.Feeds.Empty();
 	Binding.Samplers.Empty();
 	Binding.AlphaRef = -1.0f;
@@ -2475,8 +2583,11 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 		}
 		const UBOOL bLightPass = ProgramIndex == SMP_PointLight || ProgramIndex == SMP_SpotLight;
 		FSimpleNamedProgram* Program = FindOrBuildNamedProgram(ProgramIndex,((ProgramIndex == SMP_Terrain || bLightPass) ? 0 : (Features & SimpleNamedVariantMask)));
-		if( !Program->Program )
+		if( !SimpleLinkReady(Program) )
 		{
+			// (pending: found again once it is ready, for its uniforms)
+			Binding.Program = Program->bFailed ? NULL : Program;
+			Binding.bProgramPending = !Program->bFailed;
 			return;
 		}
 		Binding.Program = Program;
@@ -2526,9 +2637,18 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 		if( appStrcmp(Source.VertexType,VertexShader->TypeName) == 0 && appStrcmp(Source.PixelType,PixelShader->TypeName) == 0 )
 		{
 			const DWORD CopyVariant = (bGradeOn ? SNV_ColorGrade : 0) | (bPostGradePending ? SNV_PostGrade : 0);
-			FSimpleNamedProgram* Program = FindOrBuildNamedProgram(SourceIndex,Source.PixelText == GGammaCorrectionPixelText ? CopyVariant : 0);
-			if( !Program->Program )
+			const UBOOL bCopy = Source.PixelText == GGammaCorrectionPixelText;
+			FSimpleNamedProgram* Program = FindOrBuildNamedProgram(SourceIndex,bCopy ? CopyVariant : 0);
+			for( DWORD Other=0; bCopy && Other<4; Other++ )
 			{
+				// (the final copy's variants are made with the first and finished in the frames after it: one still
+				// pending when the grade or a modulation first comes would leave the frame without the scene)
+				WantSimpleLink(FindOrBuildNamedProgram(SourceIndex,(Other & 1 ? SNV_ColorGrade : 0) | (Other & 2 ? SNV_PostGrade : 0)));
+			}
+			if( !SimpleLinkReady(Program) )
+			{
+				Binding.Program = Program->bFailed ? NULL : Program;
+				Binding.bProgramPending = !Program->bFailed;
 				return;
 			}
 			Binding.Program = Program;
@@ -2671,7 +2791,17 @@ UBOOL FSimpleGLDynamicRHI::PrepareNamedProgram()
 	// (while a modulation waits for the final copy, the copy's binding is another: its variant applies it)
 	const QWORD Key = (((QWORD)(PTRINT)State << 32) ^ (QWORD)(PTRINT)Material) ^ (bPostGradePending ? 1 : 0);
 	FSimpleNamedBinding* Binding = NamedBindings.Find(Key);
-	if( !Binding || Binding->VertexHash != VertexShader->CodeHash || Binding->PixelHash != PixelShader->CodeHash || Binding->Material != Material )
+	UBOOL bResolve = !Binding || Binding->VertexHash != VertexShader->CodeHash || Binding->PixelHash != PixelShader->CodeHash || Binding->Material != Material;
+	if( !bResolve && Binding->bProgramPending )
+	{
+		// (found while its program was pending: left out until the program is ready, then found again for its uniforms)
+		if( !SimpleLinkReady(Binding->Program) && !Binding->Program->bFailed )
+		{
+			return FALSE;
+		}
+		bResolve = TRUE;
+	}
+	if( bResolve )
 	{
 		FSimpleNamedBinding NewBinding;
 		NewBinding.VertexHash = VertexShader->CodeHash;
@@ -2686,7 +2816,7 @@ UBOOL FSimpleGLDynamicRHI::PrepareNamedProgram()
 		}
 	}
 	FSimpleNamedProgram* Program = Binding->Program;
-	if( !Program )
+	if( !Program || Binding->bProgramPending )
 	{
 		return FALSE;
 	}
@@ -2901,6 +3031,7 @@ UBOOL FSimpleGLDynamicRHI::PrepareSubstituteProgram()
 		NamedBindings.Empty();
 	}
 	bPostGradeTaken = FALSE;
+	bSimpleDrawPending = FALSE;
 	if( PrepareSimpleProgram() != NULL )
 	{
 		if( bPostGradeTaken )
@@ -2918,6 +3049,11 @@ UBOOL FSimpleGLDynamicRHI::PrepareSubstituteProgram()
 		}
 		return TRUE;
 	}
+	if( bSimpleDrawPending )
+	{
+		// (left out until its program is ready; in the translated shaders' session they draw it meanwhile)
+		return FALSE;
+	}
 	if( GOpenGLSimpleSession )
 	{
 		NoteHeightFogPass();
@@ -2925,6 +3061,10 @@ UBOOL FSimpleGLDynamicRHI::PrepareSubstituteProgram()
 		{
 			NumNamedDraws++;
 			return TRUE;
+		}
+		if( bSimpleDrawPending )
+		{
+			return FALSE;
 		}
 		if( bSimpleCensus && CurrentBoundShaderState->VertexShader && CurrentBoundShaderState->PixelShader )
 		{

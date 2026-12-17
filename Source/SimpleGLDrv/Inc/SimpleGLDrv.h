@@ -12,12 +12,29 @@
 #include "UT3GLDrv.h"
 
 /**
+ * A program of this renderer's: where the driver compiles on threads of its own, a draw that wants it while it is
+ * pending is left out until a frame's start found it complete (FOpenGLPendingLink); else it is finished at once.
+ */
+struct FSimpleLink : public FOpenGLPendingLink
+{
+	/** Ready to draw with (0: pending, or failed). */
+	GLuint	Program;
+	GLuint	PendingVertexObject, PendingPixelObject;
+	/** When its compiling was asked for, and the time the frames spent on it before it was finished. */
+	DOUBLE	PendingStartTime, FrameSeconds;
+	/** It did not compile or link. */
+	UBOOL	bFailed;
+};
+enum ESimpleLinkKind { SLK_Mobile = 1, SLK_Named = 2 };
+enum ESimpleLinkResult { SLR_Linked, SLR_VertexFailed, SLR_PixelFailed, SLR_LinkFailed };
+
+/**
  * A program of the simple shader tier: Epic's hand-built mobile shader pair (Engine/Shaders/Mobile) compiled for
  * one set of features, with the locations of what it is fed.
  */
-struct FOpenGLSimpleProgram
+struct FOpenGLSimpleProgram : public FSimpleLink
 {
-	GLuint	Program;
+	DWORD	Features;
 	GLint	LocalToWorld, LocalToProjection, LocalToWorldRotation, ViewProjection;
 	GLint	LightmapCoordinateScaleBias, LightMapScale, UpperSkyColor, LowerSkyColor, TextureTransform;
 	GLint	AlphaTestRef, PosFix;
@@ -121,9 +138,8 @@ struct FSimpleNamedUniform
  * A program written by hand for shaders of the engine's that are no material's (the canvas, the copy that ends a
  * frame): GLSL ES 1.00 whose uniforms have the names of the Direct3D shaders' constants.
  */
-struct FSimpleNamedProgram
+struct FSimpleNamedProgram : public FSimpleLink
 {
-	GLuint	Program;
 	/** The source it was made of (an index into the table) and the features (ESimpleFeatures) of a material's variant. */
 	INT		SourceIndex;
 	DWORD	Variant;
@@ -163,6 +179,8 @@ struct FSimpleNamedBinding
 	const struct FSimpleMaterialInfo* Material;
 	/** NULL: none is written for shaders of these types. */
 	FSimpleNamedProgram* Program;
+	/** Found while the program was pending: its feeds are found once it is ready. */
+	UBOOL	bProgramPending;
 	/** A material's program: below which alpha a pixel is dropped (masked materials), and whether alpha is the mask texture's red. */
 	FLOAT	AlphaRef, MaskAlpha;
 	/** 1 where the pass has a light map the program reads, else 0. */
@@ -243,12 +261,35 @@ public:
 	void PrepareNamedMaterial(FSimpleNamedProgram* Program,const FSimpleNamedBinding& Binding,UBOOL bNewBinding);
 	void BindSimpleWhite(INT Unit);
 	void BindSimpleOwnBase(INT Unit);
+	/** The program for a set of features, its compiling and linking asked for where it is new (SimpleLinkReady says whether it is ready). */
 	FOpenGLSimpleProgram* FindOrBuildSimpleProgram(DWORD Features);
+	void FinishSimpleProgram(FOpenGLSimpleProgram* Program);
+
+	// The programs of either kind, compiled and linked by the driver (FSimpleLink).
+	/** Compiles a shader, without asking how that went. */
+	static GLuint StartSimpleShader(GLenum Kind,const TArray<ANSICHAR>& Text);
+	/** Links a program of two compiled shaders, the attributes bound by Names, without asking how that went. */
+	void StartSimpleLink(FSimpleLink* Link,GLuint VertexObject,GLuint PixelObject,const ANSICHAR* const* Names);
+	/** Finishes a pending program (waits for the driver): ESimpleLinkResult, and the driver's complaint in Log; its shaders deleted. */
+	INT EndSimpleLink(FSimpleLink* Link,ANSICHAR* Log,INT LogSize);
+	/** Puts a pending program on the list a frame's start asks about, where the driver can tell without waiting. */
+	void WantSimpleLink(FSimpleLink* Link);
+	/**
+	 * Whether a draw can use the program now: a pending one is finished here where the driver cannot tell without
+	 * waiting or the picture is drawn once, else it is wanted and the draw left out (bSimpleDrawPending).
+	 */
+	UBOOL SimpleLinkReady(FSimpleLink* Link);
+	virtual void FinishSubstituteLink(FOpenGLPendingLink* Link);
+	/** -UFRONTLOG: a program's line, once it is finished (Start: when its finishing began). */
+	void NoteSimpleLinkFinished(FSimpleLink* Link,DOUBLE Start);
+	/** The draw being prepared wants a program that is pending: it is left out. */
+	UBOOL bSimpleDrawPending;
 
 	/** The hand-written programs, by their index in the table of sources and their variant, and what bound shader states resolve to. */
 	TMap<DWORD,FSimpleNamedProgram*> NamedPrograms;
 	TMap<QWORD,FSimpleNamedBinding> NamedBindings;
 	FSimpleNamedProgram* FindOrBuildNamedProgram(INT SourceIndex,DWORD Variant);
+	void FinishNamedProgram(FSimpleNamedProgram* Program);
 	void ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpenGLPixelShader* PixelShader);
 	UBOOL PrepareNamedProgram();
 	/** -simplecensus in the renderer's own session: the draws nothing drew, by the types of their shaders. */
