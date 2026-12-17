@@ -223,7 +223,8 @@ class Material:
         if cls == 'ComponentMask':
             return select(r('Input') or zero_term(), ''.join(c for c in "RGBA" if p.get(c)))
         if cls == 'Multiply': return multiply(r('A'), r('B'), role)
-        if cls == 'Add': return add(r('A'), r('B'), off=self.zero_by_default, light=self.drawn_light if role in ('diffuse', 'emissive', 'glow') else None)
+        if cls == 'Add': return add(r('A'), r('B'), off=self.zero_by_default, light=self.drawn_light if role in ('diffuse', 'emissive', 'glow') else None,
+                                    scale=self.scale_of)
         if cls == 'Subtract':
             a, b = r('A'), r('B')
             if a is not None and a.flat and not a.live and all(abs(c - 1.0) < 1e-6 for c in a.const[:3]): return oneminus(b, self)
@@ -257,17 +258,19 @@ class Material:
             if (colour or role in ('alpha', 'opacity')) and lo > -1e29 and hi < 1e29 and t.tex is not None and t.blend is None and \
                     read_seen(t.tex) and (t.mask is None or read_seen(t.mask)) and \
                     t.cube is None and t.vcol is None and not (t.scene or t.geometry or t.unknown or t.viewdep or t.fresnel or t.depthfade):
-                # (the read's mean, times its mask's and its scale: its constants and live values at their defaults)
-                k = self.scale_of(t); mean = read_mean_colour(t.tex); mm = read_mean(t.mask) if t.mask is not None else 1.0
+                # (the read's mean as the material's arithmetic sees it, times its mask's and its scale: its constants
+                # and live values at their defaults)
+                k = self.scale_of(t); mean = read_shader_mean(t.tex); mm = read_shader_mean(t.mask)[0] if t.mask is not None else 1.0
                 span = hi - lo; scaled = [c * x * mm for c, x in zip(k, mean)]
                 far = all(v <= lo - span or v >= hi + span for v in scaled)
-                past = max(abs(x) for x in k) >= 4.0 * span and ((colour and lo > 0.0) or far)
+                past = max(abs(x) for x in k) >= 4.0 * span and (role == 'diffuse' or (colour and lo > 0.0) or far)
             if t.flat and not t.live:
                 t = t.copy(); t.const = [min(max(c, lo), hi) for c in t.const]; t.zero = all(abs(c) < 1e-6 for c in t.const[:3])
             elif past:
-                # (a read scaled at least four times the bounds' span: a colour's modulation the programs cannot clamp,
-                # or a read whose mean lies a span past a bound, at that bound almost everywhere: the clamped value
-                # at the read's mean)
+                # (a read scaled at least four times the bounds' span: a diffuse colour's or another colour's held above
+                # zero, a modulation the programs cannot clamp; or a read whose mean lies a span past a bound, at that
+                # bound almost everywhere (an emissive's shape, a factor or an opacity, which the programs clamp
+                # themselves, otherwise stay): the clamped value at the read's mean)
                 flat = Term(); flat.const = [min(max(v, lo), hi) for v in scaled]; flat.const.append(flat.const[0])
                 flat.zero = all(abs(c) < 1e-6 for c in flat.const[:3]); flat.dropped.append(repr(t) + ' at its mean, clamped')
                 return flat
@@ -397,7 +400,7 @@ class Material:
         tname = self.pk.full_name(texture) if texture else ''
         name = p.get('ParameterName')
         key = ('param', name) if name and cls != 'TextureSample' else ('tex', tname)
-        actual = self.world.texture_key(self.texture_values[name]) if name in self.texture_values else tname
+        actual = self.world.texture_key(self.texture_values[name] if name in self.texture_values else tname)
         info = self.world.texture(actual) or self.world.texture(tname) or {}
         uv = self.coordinates(p.get('Coordinates'), depth)
         t = Term()
@@ -649,17 +652,18 @@ def opacity_read_mean(t):
     return read_mean(t.with_channel(0) if t.channel == RGB else t)
 
 def read_seen(t):
-    """ReadSeen: whether the texture a read takes its mean of was seen (its alpha's, for an alpha read)."""
-    if t.channel == 3:
-        c = texture_content(_WORLD, t.value) if _WORLD else None
-        return bool(c and not c[1])
-    return texture_mean(t.value) is not None
+    """ReadSeen: whether the 2D texture a read takes its mean of was seen (and is no normal map)."""
+    c = texture_content(_WORLD, t.value) if _WORLD else None
+    return bool(c and not c[1])
 
-def read_mean_colour(t):
-    """ReadMeanColour: a colour read's mean per channel (a half where the texture was not seen), else its value's."""
-    mean = texture_mean(t.value) if t.channel == RGB else None
-    if mean: return [(1.0 - x if t.oneminus else x) + t.offset for x in mean]
-    return [0.5] * 3 if t.channel == RGB else [read_mean(t)] * 3
+def read_shader_mean(t):
+    """ReadShaderMean: a seen read's mean as the material's arithmetic sees it, an sRGB texture's colour decoded (its
+    alpha as stored), per channel for a colour read; its one minus and offset taken."""
+    if t.channel == 3: v = [read_mean(t)] * 3; return v
+    c = texture_content(_WORLD, t.value) if _WORLD else None
+    lin = c[3] if c and not c[1] else [0.5] * 3
+    v = lin if t.channel == RGB else [lin[0] * 0.3 + lin[1] * 0.59 + lin[2] * 0.11] * 3 if t.channel == LUM else [lin[t.channel]] * 3
+    return [(1.0 - x if t.oneminus else x) + t.offset for x in v]
 
 def read_mean(t):
     """A read's mean value as the texture was seen (a half where it was not), its one minus and offset taken."""
@@ -691,7 +695,7 @@ def offset_sum(k, c):
     if all(abs(x - y) <= 1e-5 * max(1.0, abs(y)) for x, y in zip(t.const[:3], c.const[:3])): t.const = list(c.const)
     return t
 
-def add(a, b, prefer_first=False, off=lambda t: False, light=None):
+def add(a, b, prefer_first=False, off=lambda t: False, light=None, scale=None):
     """a + b: a term zero by default adds nothing; the scene added to a term that reads it is that term plus the scene;
     the scene added to a colour leaves the colour (flagged); a flat term plus a direction follows the view; a colour's
     term drawn dark for the programs' cap gives way to a texture's term that carries its light (light: the
@@ -728,14 +732,22 @@ def add(a, b, prefer_first=False, off=lambda t: False, light=None):
         keep_a = b.viewdep or prefer_first
         d = (a if keep_a else b).copy(); d.dropped.append(repr(b if keep_a else a)); return d
     # (a blend plus a term: each branch plus it)
-    if a.blend and not b.blend: return blend_map(a, lambda x: add(x, b, prefer_first, off, light))
-    if b.blend and not a.blend: return blend_map(b, lambda x: add(a, x, prefer_first, off, light))
+    if a.blend and not b.blend: return blend_map(a, lambda x: add(x, b, prefer_first, off, light, scale))
+    if b.blend and not a.blend: return blend_map(b, lambda x: add(a, x, prefer_first, off, light, scale))
     # (a constant plus a texture's channel: the channel read offset by that constant, or, where the constant is the
     # larger part, the constant plus the channel at its mean)
     if not prefer_first:
         for k, c in ((a, b), (b, a)):
             if offset_constant(k) and offset_channel(c): return offset_sum(k, c)
     if prefer_first and score(a, 'diffuse') >= score(b, 'diffuse') - 20: d = a.copy(); d.dropped.append(repr(b)); return d
+    if light is not None and scale is not None and a.flat and b.flat and not a.blend and not b.blend and (not a.live or not b.live):
+        # (a colour's two flat terms, one of constants alone that carries at least the other's light: their sum, the
+        # other's live values at their defaults)
+        fixed, other = (a, b) if not a.live else (b, a)
+        lf, lo = light(fixed), light(other)
+        if lf is not None and lo is not None and lf >= lo:
+            k = scale(other); d = fixed.copy(); d.const = [c + x for c, x in zip(d.const[:3], k)] + d.const[3:]
+            d.zero = False; d.dropped.append(repr(other) + ' at its defaults'); return d
     return dominant([a, b], 'diffuse')
 
 def oneminus(t, m=None):
@@ -800,7 +812,7 @@ def read_textures(pk, world):
             except Exception: q = {}
             world.tex[name] = dict(cube='Cube' in cls, cls=cls, comp=str(q.get('CompressionSettings', 'TC_Default')),
                                    group=str(q.get('LODGroup', 'TEXTUREGROUP_World')), unpack=q.get('UnpackMin', 0.0),
-                                   fmt=str(q.get('Format', '')), noalpha=bool(q.get('CompressionNoAlpha')),
+                                   fmt=str(q.get('Format', '')), noalpha=bool(q.get('CompressionNoAlpha')), srgb=bool(q.get('SRGB', True)),
                                    at=(pk.path, i + 1),
                                    faces=[pk.full_name(q[f]) for f in ('FacePosX', 'FaceNegX', 'FacePosY', 'FaceNegY', 'FacePosZ', 'FaceNegZ') if q.get(f)])
 
@@ -868,8 +880,10 @@ def texture_content(world, name):
                 n = len(px)
                 unit = sum(1 for c in px if abs(math.sqrt(sum((x * 2 - 1) ** 2 for x in c)) - 1.0) < 0.2)
                 mean = [sum(c[k] for c in px) / n for k in range(3)]
+                # (and its colour's mean as the material's arithmetic sees it: an sRGB texture's decoded)
+                linear = [sum((c[k] ** 2.2 if info.get('srgb', True) else c[k]) for c in px) / n for k in range(3)]
                 info['content'] = (mean, unit >= n * 9 // 10 and mean[2] > 0.75 and abs(mean[0] - 0.5) < 0.15 and abs(mean[1] - 0.5) < 0.15,
-                                   sum(alphas) / n)
+                                   sum(alphas) / n, linear)
                 break
     except Exception:
         info['content'] = None
