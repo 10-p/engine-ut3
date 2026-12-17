@@ -9020,3 +9020,15 @@ under it; when the page lost the focus the movie's own sound stopped and the mus
   mission player controller's audio component) had a volume multiplier of 0.081 under the intro, its playback time
   going from 21.2 to 29.1 s; after, 0 under the intro (5.3 to 18.3 s), the game heard again when the tutorial after it
   ends, and the next level's sounds playing at their volume. The startup logos, `-nomovie` and the audio unit pass.
+
+## The sound off while the tab is hidden
+
+- The UE2 pages (engine-ut2004, -ut2003, -uc2, -uc1, -u2, -xmp) silence the game while the tab is hidden: a
+  `visibilitychange` callback registered on the engine's thread sets the OpenAL listener's gain to 0, and back to 1 when
+  the tab shows (engine-uc2's notes that its device sets each source's gain, never the listener's). This page had
+  nothing of the kind:
+  the game, and a movie's sound, played on in a hidden tab (a blur only muted a movie, `SDL2Viewport`'s focus rule).
+- `UALAudioDevice` sets no listener gain either (each source's, and the movie stream's, `AL_GAIN`), so it now does the
+  same in the page: `Init` registers the callback once its context is current, and applies the state at once if the tab
+  is hidden already; `Teardown` unregisters it. The game ticks on. Under `-UFRONTLOG` each change logs
+  `ALAudio: the tab is hidden: sound off` / `... shown: sound on`.
