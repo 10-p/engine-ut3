@@ -8648,3 +8648,32 @@ lanterns were not drawn from any view tried on CTF-Coret.
 only on CTF-Coret and DM-HeatRay (the city signs; no view farther by more than 0.05); the views that moved, DM-Arsenal
 V4 (black +2.15) and DM-Sanctuary V1 (+0.34, distance +0.79), draw the same materials in both runs: their sparks and
 movers.
+
+## A lit material without a diffuse colour: its specular as the colour
+
+The Legacy maps' dispersion pistol (`DispersionPistol_DiffuseGlow_01_Mat`) has no diffuse input: its specular is
+`DiffuseSpec.A` squared at power 5, its emissive a red and a green glow (`Glow.R x RedGlow + Glow.G x StatusLED`).
+UT3GL lights its body through the specular alone, in the light passes, a dark grey with the texture's and the normal
+map's detail; the simple renderer drew it black, 98% of the body exactly (0, 0, 0), the owner's "fully black".
+
+A lit material without a diffuse colour whose emissive is at most a texture's channel's glow (none, or one channel)
+and whose specular is a texture's term (no blend, cube, scene or view) now takes that term as its colour: a mask at
+its mean, times 1 / (2 (power + 1)), the mean of a Phong lobe (R.L)^power over every light direction (Epic's
+`PointLightPhong`; the power a uniform input's value, else Epic's 15). 2 / (power + 1), the lobe against a diffuse
+surface under uniform light, drew the body six times too bright: the simple base is lit by the light environment's
+sky light too, which never reaches a specular in UT3GL. The team colour the emissive's other glow lays is searched
+beside the glow the emissive keeps, so the pistol is the team-mask blend of its specular texture toward StatusLED by
+`Glow.G`, its emissive `Glow.R x RedGlow`: both glows stay. UT3GL's base pass reads no specular texture, so the
+driver binds it itself on a free unit (`FSimpleMaterialInfo::OwnBase`), the base read as any other. The textures'
+content now notes their alpha mean too (DXT3, DXT5, A8R8G8B8), which a read of `.A` takes as its mean.
+
+Census: retail unchanged (its one such material, the `BabylonNight_Mat` sky, keeps its emissive colour); of the mods,
+the pistol (two copies) and `1111blackmaterial` (Dm-1on1-Propyl: `propyl1 x 1/32`); skies and lamps (`lego_sky_mat`,
+`Babylon_Mat`, `LEGO_SUN_MAT`, `C_lightglass_Mat`, the Sunset boat's flood lights) paint a full colour with their
+emissive and are left as they were; the alpha means change no description (the mods' six `.A` offsets are sums in
+proportion, where the mean cancels). The counters stay 0, 0 and 0. The pistol's body (1280x720, the pixels black
+before; luma and spread, UT3GL / before / now / flat at its mean): at the spawn 12.8 and 11.4 / 0 / 15.1 and 7.7 /
+13.4 and 2.7; G1 13.5 and 12.1 / 0 / 15.0 and 5.9 / 13.5 and 2.7; G1 turned round 8.8 and 11.9 / 0 / 15.6 and 4.9 /
+15.2 and 8.9. Its highlights are not drawn.
+Sweep (86 views against 484511d1): black 0.263% -> 0.215%, distance 19.390 -> 19.248, no view farther or blacker;
+no retail material's description changes, so what moved is the sparks and movers of the last round's two views.
