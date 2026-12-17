@@ -4294,7 +4294,10 @@ void UTerrainComponent::Serialize( FArchive& Ar )
 	
 	// only allow full directional lightmaps for terrain when using SM3. SM2 uses simple lightmaps
 	FLightMapSerializeHelper LightMapSerializeHelper(GetMaterialPlatform(GRHIShaderPlatform) == MSP_SM3,LightMap);
+	extern UBOOL GSimpleTerrainLightMap;
+	GSimpleTerrainLightMap = TRUE;
 	Ar << LightMapSerializeHelper;
+	GSimpleTerrainLightMap = FALSE;
 	
 	PatchBatches.CountBytes( Ar );
 	BatchMaterials.CountBytes( Ar );

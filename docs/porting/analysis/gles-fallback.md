@@ -198,7 +198,9 @@ bucket. A light map whose simple part is dark where its directional parts are li
 quarter of their sum over the root of three, by the scale vectors: a fence lit from behind) is drawn from its
 directional parts at the flat normal: a vertex light map's simple samples are made again from its directional ones
 as it loads, a texture light map keeps its three directional textures, which the mobile program reads and sums
-(`SF_DirectionalLightMap`). Everything else is drawn by the translated shaders as before: skinned meshes, terrain, particles,
+(`SF_DirectionalLightMap`). A terrain's light map keeps them always, and the terrain program sums them the same way:
+its simple part draws open ground brighter than the game's directional light (Suspense's grass under the cliff,
+Avalanche's slopes). Everything else is drawn by the translated shaders as before: skinned meshes, terrain, particles,
 decals, SpeedTree, translucent and distorting materials, materials without a base texture, depth, shadow, light,
 fog and post-process passes.
 
@@ -263,7 +265,7 @@ What draws there:
 | Skeletal meshes (players, weapons in hand) | the same pair with `USE_GPU_SKINNING`: the engine's bone registers are the pair's `BoneMatrices`, three rows a bone; in a light environment lit as below ("Light"), without one by its sky light, or at its texture's brightness where it has none |
 | Translucent, additive and modulating materials | the same pair in the blend state the engine set, with the rules' colour and alpha; an additive material's colour times its opacity, as the engine's base pass gives it |
 | Particles: sprites, sprites with sub-images, beams and trails | three vertex shaders written after the engine's vertex factories (`ParticleSpriteVertexFactory.usf`, `ParticleBeamTrailVertexFactory.usf`), one pixel shader: the material's colour and alpha as the rules say (the mobile programs' lines, in variants by feature), times the particle's colour |
-| Terrain | a vertex shader after `TerrainVertexFactory.usf` (without its morphing between tessellation levels) and a pixel shader that adds up to four layers: each layer's base texture mapped over the terrain's plane as the layer says, times its channel of a weight map, all times the light map. The engine describes the layers (`FTerrainMaterialResource::DescribeSimpleTerrain`) |
+| Terrain | a vertex shader after `TerrainVertexFactory.usf` (without its morphing between tessellation levels) and a pixel shader that adds up to four layers: each layer's base texture mapped over the terrain's plane as the layer says, times its channel of a weight map, all times the light map (its three directional textures summed as at the flat normal, or its simple texture). The engine describes the layers (`FTerrainMaterialResource::DescribeSimpleTerrain`) |
 | Trees (SpeedTree) | four vertex shaders after the branch, leaf card, leaf mesh and billboard factories: branches and fronds with the wind, a leaf card facing the camera, a leaf mesh at its place (both without the rocking and each leaf's own turn), a billboard cut by its fade value; lit by the light map in the vertex stream |
 | Foliage (grass on terrain, foliage components) | a vertex shader after `FoliageVertexFactory.usf` (an instance's place and axes beside each vertex), instanced through `ANGLE_instanced_arrays`: the engine only draws foliage instanced |
 | The canvas: HUD, menus, text | programs written after `SimpleElementVertexShader.usf` and the three pixel shaders of `SimpleElementPixelShader.usf` |

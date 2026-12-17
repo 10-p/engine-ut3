@@ -165,7 +165,7 @@ struct FSimpleNamedBinding
 	FSimpleNamedProgram* Program;
 	/** A material's program: below which alpha a pixel is dropped (masked materials), and whether alpha is the mask texture's red. */
 	FLOAT	AlphaRef, MaskAlpha;
-	/** 1 where the pass has a light map the program reads, else 0. */
+	/** 1 where the pass has a light map the program reads, else 0; 2 for a terrain's directional light map. */
 	FLOAT	Lit;
 	/** A material's colour and alpha beyond its base texture, where the program's variant reads them. */
 	FSimpleMaterialReads Reads;
