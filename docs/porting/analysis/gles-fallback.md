@@ -362,6 +362,8 @@ What OpenGL ES 3.0 has and neither level takes:
 - GLSL ES 3.00 (`textureLod`, derivatives, integer attributes): nothing the simple programs say needs it;
 - several colour targets at once, multisampled targets, shadow samplers and depth textures: the simple renderer draws
   one colour target, one sample per pixel, and no shadow projection;
-- program binaries: the session links its few programs as it runs; the program cache is the translated shaders'.
+- program binaries: the session's few hundred programs are linked again in each run, where the driver compiles in
+  parallel as their shaders are created (`BUILD.md`, "The simple renderer's programs"); the binary cache is the
+  translated shaders'.
 
 In a page without WebGL 2 neither renderer starts (the engine says the browser gave no WebGL 2 context).

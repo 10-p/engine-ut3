@@ -300,6 +300,16 @@ home as telemetry (`gpu` / `shader-pairs`, the list as the event's data), and `g
 those events as it takes a log. In the relay's Log Analytics table the rows are those with category `gpu` and id
 `shader-pairs`; their data column, saved as text, is the export.
 
+**The simple renderer's programs** (one per set of features, not per shader pair). Where the driver compiles in
+parallel, a draw whose program is not ready is left out until a frame's start finds it complete, as with UT3GL's
+pairs, and the programs a pixel shader was drawn with are asked for as the shader is created, while its level or
+package loads. Two lists name them, by the hash of the shader's bytecode: `Source/SimpleGLDrv/Src/SimplePrograms.inl`,
+the list the game comes with (`tools/dev/simpleprograms.py <log>...` writes it from `-simplelog` logs, which name each
+shader and program a run drew with), and `GLCache/SimplePrograms.bin`, what this player met that it lacks. Where the
+driver cannot say whether a program is ready, a program is finished at its first draw and none is asked for ahead.
+With `-UFRONTLOG` the log says how many programs were asked for ahead since the last frame and, for each program, when
+it was ready and what it cost the frames.
+
 **The window** (SDL 2 client). Fullscreen (Alt+Enter, the settings menu, `Fullscreen=True`) is borderless: the
 window over its display at the display's resolution and the game at that size; the saved resolution stays the
 window's. `[SDL2Drv.SDL2Client] BorderlessFullscreen=False` in the engine's ini, or `-exclusivefullscreen`, gives

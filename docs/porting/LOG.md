@@ -8887,3 +8887,71 @@ permutations logged under their base's name and set against the base: `M_HU_Floo
 `M_UN_Liquid_BSP_DistortionRiver_Optimized` and `..._OptimizedLIT` (the bases read the scene through their distortion;
 `M_UN_Liquid_BSP_DistortionRiver_Suspense` and `..._OptimizedLIT_INST` switch it off and are drawn as they are, as
 the census describes them).
+
+## SimpleGL's programs: compiled in parallel, asked for ahead (in progress)
+
+The owner: SimpleGL hitches when something appears for the first time (a weapon brought out or fired, a new area);
+UT3GL is slower but smooth. SimpleGL built each program at its first draw and read its compile and link status at
+once; each read waits for the driver, in a page for the browser's GPU process, which compiles the program then.
+
+Measured with a scripted play: headless Chromium on ANGLE's Vulkan (Quadro P620) with `enableParallelCompileAndLink`,
+as Chrome on Windows has it; a new profile and no driver shader cache each run; no bots, god mode; spawn, every weapon
+brought out and fired in both modes, then six to eight new areas, each entered and walked into. A diagnostic build
+(not committed) logs every frame of 50 ms or more, every program's build and every material's description. Per
+map: before and with parallel compiling interleaved, then with programs also asked for ahead (the list of keys
+below); one run each, beside one other job of the machine. Alone on the machine, before: DM-Deck 18 frames of 50 ms
+or more (5447 ms), 10 of 100 ms or more, the longest 2242 ms; WAR-Torlan 14 (5688 ms), 6, 2676 ms (the rest of those
+runs was stopped for a publish).
+
+| | DM-Deck | WAR-Torlan | VCTF-Suspense | Tokyo Trainwreck |
+|---|---|---|---|---|
+| frames >= 50 ms, count / ms | 45 / 8010; 25 / 3492; 4 / 1114 | 25 / 10153; 14 / 3084; 5 / 1094 | 17 / 6573; 9 / 2638; 4 / 1683 | 22 / 7821; 11 / 2455; 17 / 2535 |
+| frames >= 100 ms | 14 / 6015; 7 / 2469; 2 / 921 | 10 / 9219; 7 / 2599; 2 / 902 | 10 / 6089; 7 / 2482; 3 / 1616 | 13 / 7256; 5 / 2027; 4 / 1745 |
+| the longest frame, ms | 2458; 805; 487 | 4480; 1107; 554 | 2566; 864; 627 | 3114; 878; 843 |
+| after the level's start (weapons, areas): >= 50 ms | 36 / 2670; 12 / 714; 1 / 96 | 12 / 928; 0; 2 / 115 | 7 / 569; 1 / 57; 0 | 12 / 1204; 1 / 81; 6 / 405 |
+| programs; ms of frames each (mean, max) | 185; 25.0, 72; 2.8, 55; 2.8, 13 | 216; 35.9, 133; 4.5, 133; 2.4, 13 | 194; 24.3, 86; 3.2, 52; 2.8, 19 | 254; 22.3, 74; 2.8, 49; 4.0, 33 |
+| a draw without its program, p50 / p90, ms | -; 1009 / 1976; 76 / 579 | -; 2200 / 3223; 373 / 1252 | -; 1321 / 1995; 184 / 990 | -; 1642 / 3724; 161 / 1780 |
+| load, command line to the level up, s | 9.3; 9.1; 9.4 | 9.7; 10.3; 10.3 | 8.2; 9.6; 11.1 | 7.4; 7.8; 12.6 |
+
+- Before: every program held its frame up, 22 to 36 ms on average (the longest 133 ms). Most came in the level's
+  first frames (DM-Deck's first frame 2.5 s, WAR-Torlan's 4.5 s), and half of those were never drawn again: the base
+  pass comes before the fog pass, so the first frame asked for every program without the fog and the next asked for
+  them all again with it (57 and 57 of 114 on DM-Deck). Then 2 to 11 programs for each weapon, frames of up to 197 ms.
+- The frames of 50 ms or more left after the level's start are texture streaming where looked at (DM-Deck, Tokyo:
+  a mip arriving in each such frame's lines); at the start, the level's first frame (the local shader cache saved,
+  the first descriptions) and a character family's packages flushed, as before.
+- Asked for ahead, the first frame waits for no compile, and a program's frames are a question and its finishing
+  (0.8 and 0.4 ms on average). One question a frame, as UT3GL: the level's first view comes in over its first
+  hundred frames or so.
+- A material's description (`UnSimpleMaterial.cpp`): 0.2 to 0.35 ms on average, 200 to 300 a run in 40 to 85 ms,
+  the longest 11 ms (WAR-Torlan's weapon locker, in the level's first frame), in play 3.3 ms at most (a weapon's).
+  `TextureMean` reads no mip then: it looks up the mean taken when the texture was made, from one level of at most
+  16x16. Not moved: no frame of 50 ms came from descriptions.
+- SimpleGL's vertex streams are the native formats of "A program's first draw on Direct3D 11": every
+  `vertexAttribPointer` of a DM-Deck play (a script added to the page's glue in the engine's thread) was a float or a
+  normalized byte; no integer read as a float, no short, no `vertexAttribIPointer`.
+
+Where the programs asked for ahead come from, measured:
+
+- A list of the programs met (keys: features), all asked for as the first viewport is made: 503 programs from the
+  sweep's 16 maps and the four plays. In the page that took 2.1 to 2.6 s before the first level loads (half of it
+  waiting for the GPU process, `PaceAheadLinks`); context to the level up went from 1.7-3.5 s to 3.3-4.3 s. A map's
+  programs are covered by the other maps' keys at 85 to 100% (Tokyo the lowest).
+- Programs by the pixel shader they were drawn with, asked for as that shader is created (as UT3GL's pairs): the
+  same 20 runs give 2,045 pairs of 1,050 shaders and 506 programs; a level asks for its own (185 to 254 in the plays)
+  while it loads. Without the map's own runs in the list its programs are covered at 88, 92, 95 and 69% (Tokyo's
+  materials are its own). This is what is committed (`SimplePrograms.inl`, `GLCache/SimplePrograms.bin`,
+  `tools/dev/simpleprograms.py`); its hitch and load numbers are still to measure.
+
+The look, the SimpleGL sweep (86 views, 16 maps) of the build with the list of keys against f8a9cf39, parallel
+compiling: every description made in both is the same (918 materials), three more were made after (a UDamage's
+lightning, an ice shard, a wisp's cone: effects first drawn at another moment), and the census lines are the same plus
+that cone's. On the 13 maps booted twice in the build before, 36 of 74 views are identical outside the HUD (the WAR
+minimap masked) and 38 between the two boots of one build; two views differ only between before and after, by one and
+two pixels (DM-ShangriLa V2, DM-Sanctuary V3). The rest move between boots as they did: movers (DM-Arsenal V4), the held
+weapon's light environment, mips, Tokyo's moving lights. UT3GL (four maps, the same builds, booted twice before):
+every view differs between two boots of one build, by as much as between before and after.
+
+Open: the hitch and load numbers of the committed lists by shader, run alone on the machine, twice; the sweep of that
+build; DM-Deck without parallel compiling (there a program is finished at its first draw and none is asked for
+ahead, as before); a UT3GL play's program lines with the last commit.
