@@ -105,7 +105,7 @@ the mobile samplers at the texture units the engine bound.
     with the view; so is a texture read at coordinates computed from the view's direction (a side light by the
     view-space normal, a falloff by the camera angle). A constant between constant bounds is clamped. A read
     scaled at least four times the bounds' span (its scale: the constants and live values at their defaults) is
-    the clamped value at its mean, its mask's mean too, where it is a colour's modulation (held above zero) or its
+    the clamped value at its mean, its mask's mean too (textures seen), where it is a colour's modulation (held above zero) or its
     mean lies a span past a bound (at that bound almost everywhere; the programs clamp a factor or an opacity to
     zero and one themselves); a texture's term a colour clamps above zero otherwise is a modulation the programs
     cannot bound, drawn as one. One minus k times a read keeps k outside: k times one minus the read, less one
@@ -182,7 +182,8 @@ the mobile samplers at the texture units the engine bound.
   whatever its own (`opacity-water-sheet`). A term times a cube it does not draw takes the cube's mean colour, and so
   does a blend's branch that is a cube's term (the blend programs read no cube); read by the reflection vector as the
   material computes it, in tangent space, that branch takes the mean of the cube's +Z face, where that vector points.
-  A branch times a mask takes the mask's mean in its constants: the blend programs read no mask in a branch.
+  A branch times a mask takes the mask's mean in its constants (a texture seen): the blend programs read no mask in a
+  branch.
 
 What it covers now: opaque and masked materials on the local vertex factory (static meshes, BSP), with a
 light-map texture or a vertex light map of the simple policies, with the base pass's sky light, or unlit; a colour

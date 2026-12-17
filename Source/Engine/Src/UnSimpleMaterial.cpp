@@ -875,7 +875,7 @@ public:
 			FLOAT Scaled[3] = { 0.0f, 0.0f, 0.0f };
 			UBOOL bScaledPast = FALSE;
 			if( (bColour || Role == SRO_Alpha || Role == SRO_Opacity) && Low > -BIG_NUMBER && High < BIG_NUMBER && T.Tex.Sample && !T.IsBlend()
-				&& !T.Cube.Sample && T.VertexColor < 0 && !T.bScene && !T.bGeometry && !T.bUnknown && !T.bViewDependent && !T.bFresnel && !T.bDepthFade )
+				&& ReadSeen( T.Tex ) && (!T.Mask.Sample || ReadSeen( T.Mask )) && !T.Cube.Sample && T.VertexColor < 0 && !T.bScene && !T.bGeometry && !T.bUnknown && !T.bViewDependent && !T.bFresnel && !T.bDepthFade )
 			{
 				// (the read's mean, times its mask's and its scale: its constants and live values at their defaults)
 				FLOAT K[3], Mean[3];
@@ -1884,6 +1884,13 @@ public:
 		}
 	}
 
+	/** Whether the texture a read takes its mean of was seen (its alpha's, for an alpha read). */
+	static UBOOL ReadSeen( const FTexRead& Read )
+	{
+		FLOAT Mean[3], AlphaMean;
+		return Read.Channel == 3 ? TextureAlphaMean( Read.Value, AlphaMean ) : TextureMean( Read.Value, Mean );
+	}
+
 	/** A read's mean colour: a colour read's per channel (a half where the texture was not seen), else its value's. */
 	static void ReadMeanColour( const FTexRead& Read, FLOAT Out[3] )
 	{
@@ -1895,10 +1902,13 @@ public:
 		Out[0] = Out[1] = Out[2] = Read.Channel == SCH_Rgb ? 0.5f : ReadMean( Read );
 	}
 
-	/** A blend's branch times a mask: the blend programs read none, so the mask at its mean in the branch's constants. */
+	/**
+	 * A blend's branch times a mask: the blend programs read none, so the mask at its mean in the branch's constants
+	 * (a mask whose texture was not seen stays, left out by the programs).
+	 */
 	static FTerm MaskAtMean( const FTerm& In )
 	{
-		if( In.bNone || In.IsBlend() || !In.Mask.Sample )
+		if( In.bNone || In.IsBlend() || !In.Mask.Sample || !ReadSeen( In.Mask ) )
 		{
 			return In;
 		}

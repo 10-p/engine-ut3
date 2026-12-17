@@ -255,6 +255,7 @@ class Material:
                 hi = hi_t.const[0] if hi_t is not None and hi_t.flat and not hi_t.live else 1e30
             colour = role in ('diffuse', 'emissive', 'glow'); past = False
             if (colour or role in ('alpha', 'opacity')) and lo > -1e29 and hi < 1e29 and t.tex is not None and t.blend is None and \
+                    read_seen(t.tex) and (t.mask is None or read_seen(t.mask)) and \
                     t.cube is None and t.vcol is None and not (t.scene or t.geometry or t.unknown or t.viewdep or t.fresnel or t.depthfade):
                 # (the read's mean, times its mask's and its scale: its constants and live values at their defaults)
                 k = self.scale_of(t); mean = read_mean_colour(t.tex); mm = read_mean(t.mask) if t.mask is not None else 1.0
@@ -647,6 +648,13 @@ def opacity_read_mean(t):
     """OpacityReadMean: an opacity's read's mean, a colour read by its red channel."""
     return read_mean(t.with_channel(0) if t.channel == RGB else t)
 
+def read_seen(t):
+    """ReadSeen: whether the texture a read takes its mean of was seen (its alpha's, for an alpha read)."""
+    if t.channel == 3:
+        c = texture_content(_WORLD, t.value) if _WORLD else None
+        return bool(c and not c[1])
+    return texture_mean(t.value) is not None
+
 def read_mean_colour(t):
     """ReadMeanColour: a colour read's mean per channel (a half where the texture was not seen), else its value's."""
     mean = texture_mean(t.value) if t.channel == RGB else None
@@ -1026,8 +1034,8 @@ def simplify(t, role):
 
 def mask_at_mean(t):
     """MaskAtMean: a blend's branch times a mask: the blend programs read none, so the mask at its mean in the
-    branch's constants."""
-    if t is None or t.blend or t.mask is None: return t
+    branch's constants (a mask whose texture was not seen stays, left out by the programs)."""
+    if t is None or t.blend or t.mask is None or not read_seen(t.mask): return t
     t = t.copy(); mean = read_mean(t.mask)
     t.const = [c * mean for c in t.const[:3]] + t.const[3:]
     t.dropped.append('x mask ' + repr(t.mask) + ' at its mean'); t.mask = None
