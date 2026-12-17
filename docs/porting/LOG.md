@@ -8762,3 +8762,47 @@ flight 1.1% black before, 0.2% now, and the black ball is gone. The rifle's gree
 saturated and bright, in the weapon's corner) cover 565 pixels in UT3GL, 10 before, 546 now. A7's base: 6,654 / 2,975
 / 5,160 pixels at luma 200 and over, its four arms lit; UT3GL's yellow-green halo is its bloom, which the simple
 renderer does not draw.
+
+## A sum in a read's coordinates: the side that reaches them
+
+Arsenal's health vials showed their caps without the cyan tube between them. Every pickup's opacity is a reveal band,
+`T_FX_VehicleSpawnBand3`'s red (white below v = 0.525), read at the second set of coordinates moved by a parameter:
+`TexCoord1 + (0, -1) + (0, 1.8) x ResIn`, `ResIn` zero at rest (`UTPickupFactory`; it falls from one to zero over
+1.5 s while an item respawns). The walk of a read's coordinates took the first side of a sum that looked like a
+coordinate expression, a product among them: it followed `(0, 1.8) x ResIn` and read the band on the first set at a
+tiling of (0, 1.8), which cut the vial's tube away at the masked test's third. On the armour, the helmet, the shield
+belt, the berserk and the invisibility pickups the reveal's edge glow (`T_FX_VehicleSpawnBand_Exponent` x (5.5, 3.3,
+1.1)) drew as lines across the first set's layout, and the teleporter's portal read its distortion texture at a
+twentieth of its size.
+
+Of a sum in a read's coordinates, the side that reaches a coordinate set (a coordinate expression, a panner or a
+rotator, not through another texture's read) is now the read's and the other an offset the programs leave out; where
+both or neither reach one, the walk is as it was. The band is read at the second set: the vial whole, its tube cyan.
+The offset itself is not drawn: the band's textures clamp, so at rest UT3GL reads their edge over the whole item
+(the reveal band white, its edge glow black), and the programs read them where the second set lies; an item whose
+second set passes the band's edge is cut there and shows the edge glow's line (the jump boots at A7, less cut than
+before).
+
+Census: 76 retail descriptions change and 67 of the mods'; the counters stay 0, 0 and 0. The pickups' reveal and edge
+glow, now on the second set (the ammo, health, armour, helmet, thigh pads, shield belt, jump boots, berserk,
+invisibility, invulnerability, UDamage, the stasis field, the power node's spawn base); the teleporter portals, the
+power core's flares and sphere, the Ocean Relic water walls and the vehicles' fallbacks, at their own tiling where a
+product in the offset set it (the portals' distortion texture had been read at a twentieth of its size); ASC's tree
+foliage, read at a thirtieth of its size, its alpha mask with it, now at its size; the ripples, which are not drawn.
+Of the mods, 29 foliage materials (the masked foliage masters and their instances, CTF-CBP3-Krodan's ivy and tree
+lines, ferns), flags and banners in the same way: their colour and alpha read at 2.5 to 5% of their size for a wind's
+sway added to the coordinates.
+
+A/B at 1280x720 against UT3GL and c0fc02a9: the vials show their cyan tubes (A1's distant vials: 26 / 5 / 11 saturated
+green-cyan pixels); their lower parts, past the band's edge on the second set, are still cut, as the jump boots are at
+A7.
+
+Sweep of the three changes together (86 views on 16 maps; UT3GL, c0fc02a9 and the branch captured in one session with
+-FIXEDSEED): black where UT3GL is lit 0.213% -> 0.216%, mean distance to UT3GL 19.419 -> 19.204. Closer by more than
+0.25 in two views, Tokyo Trainwreck's V1 (72.4 -> 54.0: its floor's reflection branch, white, now the station cube's
+mean) and V3 (7.6 -> 6.8); farther in two, DM-Arsenal V4 (+0.28) and DM-Sanctuary V1 (+0.70, black +0.33), whose
+movers stand elsewhere in each run (both runs describe the same materials there but for the pickups, described as the
+map loads). The decided surfaces keep their rules: the census's material and opacity counts are the same, no water
+sheet, soft sheet or menu material changes (the ripples' description changes; they are not drawn); A4's water 36.7 ->
+36.2 against UT3GL, S6's underside 13.9 -> 13.8, Tokyo's last panel (V5) 37.42 -> 37.43 and black on 2.05% both times,
+the weapons lit by their light environment's light as before.

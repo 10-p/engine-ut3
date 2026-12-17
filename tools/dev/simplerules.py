@@ -428,12 +428,25 @@ class Material:
                 if ua and not ub: v = self.evaluate(a); tiling = [tiling[0] * v[0], tiling[1] * v[1]]; e = b; continue
                 if ub and not ua: v = self.evaluate(b); tiling = [tiling[0] * v[0], tiling[1] * v[1]]; e = a; continue
             if cls == 'Add':
+                # (a sum's side that reaches the texture's coordinates is the read's; the other is an offset)
                 a, _ = self.follow(p.get('A')); b, _ = self.follow(p.get('B'))
+                ra, rb = self.reaches_coordinate(a), self.reaches_coordinate(b)
+                if ra != rb: moving = True; e = a if ra else b; continue
                 if a and self.expr(a)[0] in ('TextureCoordinate', 'Panner', 'Rotator', 'Multiply'): moving = True; e = a; continue
                 if b and self.expr(b)[0] in ('TextureCoordinate', 'Panner', 'Rotator', 'Multiply'): moving = True; e = b; continue
             moving = moving or cls not in ('TextureCoordinate',)
             break
         return (index, tiling[0], tiling[1], moving)
+
+    def reaches_coordinate(self, idx, depth=0):
+        """Whether a subtree reads a set of texture coordinates (a coordinate expression, or a panner or rotator, which
+        read the first set by default); a texture's read is a value, its coordinates its own."""
+        if not idx or idx <= 0 or depth > 24: return False
+        cls, p = self.expr(idx)
+        if cls in SAMPLES: return False
+        if cls in ('TextureCoordinate', 'Panner', 'Rotator'): return True
+        if cls == 'StaticSwitchParameter': return self.reaches_coordinate(self.follow(p.get('A') if self.switch_value(p) else p.get('B'))[0], depth + 1)
+        return any(self.reaches_coordinate(v['Expression'], depth + 1) for v in p.values() if isinstance(v, dict) and v.get('Expression'))
 
     def find_team(self, inp, role, shown, depth=0):
         """A texture's channel times a colour parameter, reached from the input through sums and blends' terms only, whose

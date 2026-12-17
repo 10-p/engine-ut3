@@ -1147,8 +1147,11 @@ public:
 			}
 			if( E->IsA(UMaterialExpressionAdd::StaticClass()) )
 			{
+				// (a sum's side that reaches the texture's coordinates is the read's; the other is an offset)
 				UMaterialExpression* A = ((UMaterialExpressionAdd*)E)->A.Expression;
 				UMaterialExpression* B = ((UMaterialExpressionAdd*)E)->B.Expression;
+				const UBOOL bReachesA = ReachesCoordinate(A), bReachesB = ReachesCoordinate(B);
+				if( bReachesA != bReachesB ) { Read.bMoving = TRUE; E = bReachesA ? A : B; continue; }
 				if( IsCoordinate(A) ) { Read.bMoving = TRUE; E = A; continue; }
 				if( IsCoordinate(B) ) { Read.bMoving = TRUE; E = B; continue; }
 			}
@@ -1186,6 +1189,37 @@ public:
 	{
 		return E && (E->IsA(UMaterialExpressionTextureCoordinate::StaticClass()) || E->IsA(UMaterialExpressionPanner::StaticClass())
 			|| E->IsA(UMaterialExpressionRotator::StaticClass()) || E->IsA(UMaterialExpressionMultiply::StaticClass()));
+	}
+
+	/**
+	 * Whether a subtree reads a set of texture coordinates (a coordinate expression, or a panner or rotator, which read
+	 * the first set by default); a texture's read is a value, its coordinates its own.
+	 */
+	UBOOL ReachesCoordinate( UMaterialExpression* E, INT Depth = 0 )
+	{
+		if( !E || Depth > 24 || E->IsA(UMaterialExpressionTextureSample::StaticClass()) )
+		{
+			return FALSE;
+		}
+		if( E->IsA(UMaterialExpressionTextureCoordinate::StaticClass()) || E->IsA(UMaterialExpressionPanner::StaticClass())
+		||	E->IsA(UMaterialExpressionRotator::StaticClass()) )
+		{
+			return TRUE;
+		}
+		if( E->IsA(UMaterialExpressionStaticSwitchParameter::StaticClass()) )
+		{
+			return ReachesCoordinate( SwitchInput((UMaterialExpressionStaticSwitchParameter*)E)->Expression, Depth + 1 );
+		}
+		TArray<FExpressionInput*> Inputs;
+		InputsOf( E, Inputs );
+		for( INT Index=0; Index<Inputs.Num(); Index++ )
+		{
+			if( ReachesCoordinate( Inputs(Index)->Expression, Depth + 1 ) )
+			{
+				return TRUE;
+			}
+		}
+		return FALSE;
 	}
 
 	/*-------------------------------------------------------------------------
