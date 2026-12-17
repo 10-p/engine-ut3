@@ -137,7 +137,7 @@ void NoteSimpleTextureContent( const UTexture2D* Texture, INT MipIndex, const vo
 -----------------------------------------------------------------------------*/
 
 /** What a term is the colour of, which weighs what counts as its colour. */
-enum ESimpleRole { SRO_Diffuse, SRO_Emissive, SRO_Alpha, SRO_Normal, SRO_Distortion, SRO_Glow, SRO_Count };	// SRO_Glow: a lit material's emissive
+enum ESimpleRole { SRO_Diffuse, SRO_Emissive, SRO_Alpha, SRO_Normal, SRO_Distortion, SRO_Glow, SRO_Opacity, SRO_Count };	// SRO_Glow: a lit material's emissive; SRO_Alpha: a blend's factor, SRO_Opacity: the opacity
 
 /** A texture as a term samples it. */
 struct FTexRead
@@ -1436,6 +1436,14 @@ public:
 				T.Mask = Other.Tex;
 				T.Mask.Channel = SCH_Luminance;
 			}
+			else if( Role == SRO_Opacity )
+			{
+				// (an opacity's read the programs do not draw: at its mean, its brightness still at most full)
+				const FLOAT Mean = OpacityReadMean( Other.Tex );
+				for( INT C=0; C<4; C++ ) { T.Const[C] *= Mean; }
+				T.Drop( FString(TEXT("x ")) + DescribeRead(Other.Tex) + TEXT(" at its mean") );
+				T.bTimesDropped = TRUE;
+			}
 			else
 			{
 				T.Drop( FString(TEXT("x ")) + DescribeRead(Other.Tex) );
@@ -1457,7 +1465,13 @@ public:
 			for( INT C=0; C<3; C++ ) { T.Const[C] *= Mean[C]; }
 			T.Drop( FString(TEXT("x cube ")) + DescribeRead(Other.Cube) + TEXT(" at its mean") );
 		}
-		if( Other.Mask.Sample )
+		if( Other.Mask.Sample && Role == SRO_Opacity )
+		{
+			const FLOAT Mean = OpacityReadMean( Other.Mask );
+			for( INT C=0; C<4; C++ ) { T.Const[C] *= Mean; }
+			T.Drop( FString(TEXT("x mask ")) + DescribeRead(Other.Mask) + TEXT(" at its mean") );
+		}
+		else if( Other.Mask.Sample )
 		{
 			T.Drop( FString(TEXT("x mask ")) + DescribeRead(Other.Mask) );
 		}
@@ -1575,6 +1589,18 @@ public:
 		return !C.bNone && !C.bZero && C.Tex.Sample && C.Tex.Channel != SCH_Rgb && !C.IsBlend() && !C.NumLive && !C.Mask.Sample && !C.Cube.Sample
 			&& C.VertexColor < 0 && !C.bScene && !C.bGeometry && !C.bFresnel && !C.bViewDependent && !C.bUnknown && !C.bDepthFade
 			&& Max(Max(C.Const[0],C.Const[1]),C.Const[2]) > 1e-4f;
+	}
+
+	/** An opacity's read's mean: a colour read is taken by its red channel, as the compiler does for a scalar. */
+	static FLOAT OpacityReadMean( const FTexRead& Read )
+	{
+		if( Read.Channel == SCH_Rgb )
+		{
+			FTexRead Red = Read;
+			Red.Channel = 0;
+			return ReadMean( Red );
+		}
+		return ReadMean( Read );
 	}
 
 	/** A read's mean value as the texture was seen (a half where it was not), its one minus and offset taken. */
@@ -2471,12 +2497,12 @@ static void ReduceMaterial( FSimpleReducer& R, UMaterial* Material, FReduced& M 
 	FTerm Opacity = NoTerm();
 	if( M.BlendMode == BLEND_Masked )
 	{
-		Opacity = R.Select( R.Reduce(Material->OpacityMask,SRO_Alpha), 0 );
+		Opacity = R.Select( R.Reduce(Material->OpacityMask,SRO_Opacity), 0 );
 	}
 	else if( M.BlendMode == BLEND_Translucent || M.BlendMode == BLEND_Additive )
 	{
 		// (an additive material's colour is times its opacity)
-		Opacity = R.Select( R.Reduce(Material->Opacity,SRO_Alpha), 0 );
+		Opacity = R.Select( R.Reduce(Material->Opacity,SRO_Opacity), 0 );
 	}
 	const FTerm Distortion = (M.BlendMode != BLEND_Opaque && M.BlendMode != BLEND_Masked) ? R.Reduce(Material->Distortion,SRO_Distortion) : NoTerm();
 	R.CollectUses( Diffuse, FALSE );
@@ -2514,7 +2540,7 @@ static void ReduceMaterial( FSimpleReducer& R, UMaterial* Material, FReduced& M 
 	M.bScene = ReadsScene(R,Colour) || ReadsScene(R,Emissive) || ReadsScene(R,Opacity) || (!Distortion.bNone && !Distortion.bZero);
 	M.Colour = R.Veto( R.Simplify(Colour,M.ColourRole) );
 	M.Emissive = R.Veto( R.Collapse(Emissive,SRO_Emissive) );
-	M.Opacity = R.Veto( R.Collapse(Opacity,SRO_Alpha) );
+	M.Opacity = R.Veto( R.Collapse(Opacity,SRO_Opacity) );
 	// (a colour that is one texture's term, and a team colour its reduction left out of a sum or a blend's term)
 	M.TeamMask = M.TeamColour = NoTerm();
 	if( !M.Colour.bNone && !M.Colour.IsBlend() && M.Colour.Tex.Sample && !M.Colour.Mask.Sample )

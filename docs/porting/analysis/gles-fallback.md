@@ -153,7 +153,8 @@ the mobile samplers at the texture units the engine bound.
   coordinate expression, a panner or a rotator, not another texture's read) is the read's and the other an
   offset the programs leave out (a pickup's reveal mask: the second set, moved by a parameter that is zero at
   rest). A term times a texture the programs do not draw keeps its hue at most at full
-  brightness (its constants made up for that texture), as a term times a direction does. The white texture a flat
+  brightness (its constants made up for that texture), as a term times a direction does; an opacity's term takes
+  that texture's mean (a colour read's red channel) into its constants first. The white texture a flat
   colour reads goes on a unit the pixel shader does not sample, up to the sixteen Direct3D's shaders have.
 
   An opaque or masked material whose colour is its own times the scene (UT3GL's damage and death views) is drawn in
