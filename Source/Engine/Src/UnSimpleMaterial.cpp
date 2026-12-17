@@ -144,6 +144,7 @@ struct FTexRead
 {
 	UMaterialExpressionTextureSample* Sample;	// NULL: none
 	UTexture*	Texture;						// the sample's texture (a parameter's default)
+	UTexture*	Value;							// the texture its means are taken of: the instance's for a parameter it sets, else Texture
 	FName		Parameter;						// NAME_None: a texture of its own
 	BYTE		Channel;						// SCH_Rgb or one channel
 	UBOOL		bOneMinus;
@@ -254,6 +255,7 @@ struct FTextureUse
 {
 	FName		Parameter;
 	UTexture*	Texture;
+	UTexture*	Value;							// as FTexRead::Value
 	DWORD		Uses;
 };
 enum { STU_Rgb = 1, STU_Channel = 2, STU_Normal = 4 };
@@ -273,6 +275,46 @@ public:
 	FSimpleReducer( const FMaterial* InResource, UMaterial* InMaterial ) :
 		Resource( InResource ), Material( InMaterial ), NumVetoedNormal( 0 ), NumVetoedMask( 0 )
 	{
+	}
+
+	/** The texture an instance's own values set for a parameter, NULL when they set none. */
+	template<class TValues> static UTexture* SetTexture( const TValues& Values, FName ParameterName )
+	{
+		for( INT Index=0; Index<Values.Num(); Index++ )
+		{
+			if( Values(Index).ParameterName == ParameterName )
+			{
+				return Values(Index).ParameterValue;
+			}
+		}
+		return NULL;
+	}
+
+	/**
+	 * The texture a parameter has in this permutation: the one its instance sets, else the one the nearest instance it
+	 * is made from sets, else the parameter's default.
+	 */
+	UTexture* ParameterTexture( FName ParameterName, UTexture* Default ) const
+	{
+		UMaterialInterface* Interface = (Resource && ParameterName != NAME_None) ? Resource->GetSimpleSourceInstance() : NULL;
+		for( INT Depth=0; Depth<16 && Interface && Interface->IsA(UMaterialInstance::StaticClass()); Depth++ )
+		{
+			UTexture* Value = NULL;
+			if( Interface->IsA(UMaterialInstanceConstant::StaticClass()) )
+			{
+				Value = SetTexture( ((UMaterialInstanceConstant*)Interface)->TextureParameterValues, ParameterName );
+			}
+			else if( Interface->IsA(UMaterialInstanceTimeVarying::StaticClass()) )
+			{
+				Value = SetTexture( ((UMaterialInstanceTimeVarying*)Interface)->TextureParameterValues, ParameterName );
+			}
+			if( Value )
+			{
+				return Value;
+			}
+			Interface = ((UMaterialInstance*)Interface)->Parent;
+		}
+		return Default;
 	}
 
 	INT Keep( const FTerm& Term )
@@ -740,7 +782,7 @@ public:
 			return Select( T.bNone ? ZeroTerm() : T, MaskChannel(M->R,M->G,M->B,M->A) );
 		}
 		if( IS(Multiply) )			{ return Multiply( REDUCE(((UMaterialExpressionMultiply*)E)->A), REDUCE(((UMaterialExpressionMultiply*)E)->B), Role ); }
-		if( IS(Add) )				{ return Add( REDUCE(((UMaterialExpressionAdd*)E)->A), REDUCE(((UMaterialExpressionAdd*)E)->B), FALSE ); }
+		if( IS(Add) )				{ return Add( REDUCE(((UMaterialExpressionAdd*)E)->A), REDUCE(((UMaterialExpressionAdd*)E)->B), FALSE, Role ); }
 		if( IS(Subtract) )
 		{
 			const FTerm A = REDUCE( ((UMaterialExpressionSubtract*)E)->A );
@@ -749,7 +791,7 @@ public:
 			{
 				return OneMinus( B );
 			}
-			return Add( A, B, TRUE );
+			return Add( A, B, TRUE, Role );
 		}
 		if( IS(Divide) )
 		{
@@ -1094,6 +1136,7 @@ public:
 		appMemzero( &Read, sizeof(Read) );
 		Read.Sample = S;
 		Read.Texture = S->Texture;
+		Read.Value = ParameterTexture( ParameterName, S->Texture );
 		Read.Parameter = ParameterName;
 		Read.Channel = SCH_Rgb;
 		Coordinates( S->Coordinates, Read );
@@ -1147,8 +1190,11 @@ public:
 			}
 			if( E->IsA(UMaterialExpressionAdd::StaticClass()) )
 			{
+				// (a sum's side that reaches the texture's coordinates is the read's; the other is an offset)
 				UMaterialExpression* A = ((UMaterialExpressionAdd*)E)->A.Expression;
 				UMaterialExpression* B = ((UMaterialExpressionAdd*)E)->B.Expression;
+				const UBOOL bReachesA = ReachesCoordinate(A), bReachesB = ReachesCoordinate(B);
+				if( bReachesA != bReachesB ) { Read.bMoving = TRUE; E = bReachesA ? A : B; continue; }
 				if( IsCoordinate(A) ) { Read.bMoving = TRUE; E = A; continue; }
 				if( IsCoordinate(B) ) { Read.bMoving = TRUE; E = B; continue; }
 			}
@@ -1186,6 +1232,37 @@ public:
 	{
 		return E && (E->IsA(UMaterialExpressionTextureCoordinate::StaticClass()) || E->IsA(UMaterialExpressionPanner::StaticClass())
 			|| E->IsA(UMaterialExpressionRotator::StaticClass()) || E->IsA(UMaterialExpressionMultiply::StaticClass()));
+	}
+
+	/**
+	 * Whether a subtree reads a set of texture coordinates (a coordinate expression, or a panner or rotator, which read
+	 * the first set by default); a texture's read is a value, its coordinates its own.
+	 */
+	UBOOL ReachesCoordinate( UMaterialExpression* E, INT Depth = 0 )
+	{
+		if( !E || Depth > 24 || E->IsA(UMaterialExpressionTextureSample::StaticClass()) )
+		{
+			return FALSE;
+		}
+		if( E->IsA(UMaterialExpressionTextureCoordinate::StaticClass()) || E->IsA(UMaterialExpressionPanner::StaticClass())
+		||	E->IsA(UMaterialExpressionRotator::StaticClass()) )
+		{
+			return TRUE;
+		}
+		if( E->IsA(UMaterialExpressionStaticSwitchParameter::StaticClass()) )
+		{
+			return ReachesCoordinate( SwitchInput((UMaterialExpressionStaticSwitchParameter*)E)->Expression, Depth + 1 );
+		}
+		TArray<FExpressionInput*> Inputs;
+		InputsOf( E, Inputs );
+		for( INT Index=0; Index<Inputs.Num(); Index++ )
+		{
+			if( ReachesCoordinate( Inputs(Index)->Expression, Depth + 1 ) )
+			{
+				return TRUE;
+			}
+		}
+		return FALSE;
 	}
 
 	/*-------------------------------------------------------------------------
@@ -1357,7 +1434,7 @@ public:
 		{
 			// (a cube the term does not draw: its mean colour, as a cube's colour without its reflection is drawn)
 			FLOAT Mean[3];
-			if( !TextureMean( Other.Cube.Texture, Mean ) )
+			if( !TextureMean( Other.Cube.Value, Mean ) )
 			{
 				Mean[0] = Mean[1] = Mean[2] = 0.5f;
 			}
@@ -1411,9 +1488,23 @@ public:
 		return Score(B,Role) > Score(A,Role);
 	}
 
-	/** A blend times a term: each branch times it. */
+	/**
+	 * A blend times a term: each branch times it. A blend by a texture's channel times that same channel is its second
+	 * term times it (its first, where one of the two is one minus the channel): where the channel is lit, the blend is
+	 * that term.
+	 */
 	FTerm BlendMap( FTerm Blend, FTerm By, INT Role )
 	{
+		const FTerm& F = Pool(Blend.BlendFactor);
+		const FTexRead* Gate = (By.Tex.Sample && By.Tex.Channel < SCH_Rgb) ? &By.Tex : By.Mask.Sample ? &By.Mask : NULL;
+		if( Blend.FactorKind == SFK_Texture && Gate && F.Tex.Sample && !F.IsBlend() && F.Tex.Channel < SCH_Rgb
+		&&	Gate->Texture == F.Tex.Texture && Gate->Parameter == F.Tex.Parameter && Gate->Channel == F.Tex.Channel && Gate->Offset == F.Tex.Offset
+		&&	Gate->TilingU == F.Tex.TilingU && Gate->TilingV == F.Tex.TilingV && Gate->CoordinateIndex == F.Tex.CoordinateIndex && !Gate->bMoving == !F.Tex.bMoving )
+		{
+			FTerm T = Multiply( Pool(!Gate->bOneMinus == !F.Tex.bOneMinus ? Blend.BlendB : Blend.BlendA), By, Role );
+			T.Drop( FString(TEXT("blend by ")) + Describe(F) + TEXT(" times its factor") );
+			return T;
+		}
 		FTerm T = Blend;
 		const FTerm A = Multiply( Pool(T.BlendA), By, Role );
 		const FTerm B = Multiply( Pool(T.BlendB), By, Role );
@@ -1475,19 +1566,88 @@ public:
 	{
 		FLOAT Mean[3];
 		FLOAT Value = 0.5f;
-		if( Read.Channel < 3 && TextureMean(Read.Texture,Mean) )
+		if( Read.Channel < 3 && TextureMean(Read.Value,Mean) )
 		{
 			Value = Mean[Read.Channel];
 		}
-		else if( Read.Channel == SCH_Luminance && TextureMean(Read.Texture,Mean) )
+		else if( Read.Channel == SCH_Luminance && TextureMean(Read.Value,Mean) )
 		{
 			Value = Mean[0] * 0.3f + Mean[1] * 0.59f + Mean[2] * 0.11f;
 		}
 		else if( Read.Channel == 3 )
 		{
-			TextureAlphaMean( Read.Texture, Value );
+			TextureAlphaMean( Read.Value, Value );
 		}
 		return (Read.bOneMinus ? 1.0f - Value : Value) + Read.Offset;
+	}
+
+	/**
+	 * A term's mean light as the programs draw it, in luminance: its constant times its live values' defaults (one for
+	 * those that read the time or are zero by default: a value the game sets), its brightest component at most one
+	 * where the programs cap it (a term that follows the view or is times a texture they do not draw), times its
+	 * texture's mean colour or its channel's mean, and its mask's mean; none for a normal map's read, -1 (not known)
+	 * for a read of a texture not seen. A blend: its brighter branch.
+	 */
+	FLOAT DrawnLight( const FTerm& T )
+	{
+		if( T.bNone || T.bZero )
+		{
+			return 0.0f;
+		}
+		if( T.IsBlend() )
+		{
+			const FLOAT LightA = DrawnLight(Pool(T.BlendA)), LightB = DrawnLight(Pool(T.BlendB));
+			return (LightA < 0.0f || LightB < 0.0f) ? -1.0f : Max( LightA, LightB );
+		}
+		FLOAT Value[3] = { T.Const[0], T.Const[1], T.Const[2] };
+		for( INT Index=0; Index<T.NumLive; Index++ )
+		{
+			if( ReadsTime( T.Live[Index].Expression ) )
+			{
+				continue;
+			}
+			FLOAT Live[4];
+			Evaluate( T.Live[Index].Expression, FALSE, Live );
+			const BYTE Channel = T.Live[Index].Channel;
+			const UBOOL bZero = Channel < 4 ? Abs(Live[Channel]) < 1e-6f : (Abs(Live[0]) < 1e-6f && Abs(Live[1]) < 1e-6f && Abs(Live[2]) < 1e-6f);
+			for( INT C=0; C<3 && !bZero; C++ ) { Value[C] *= Channel < 4 ? Live[Channel] : Live[C]; }
+		}
+		if( T.bViewDependent || T.bFresnel || T.bTimesDropped )
+		{
+			const FLOAT Brightest = Max( Max(Value[0],Value[1]), Value[2] );
+			for( INT C=0; C<3 && Brightest > 1.0f; C++ ) { Value[C] /= Brightest; }
+		}
+		FLOAT Read[3] = { 1.0f, 1.0f, 1.0f };
+		const FTexRead* Colour = T.Tex.Sample ? &T.Tex : T.Cube.Sample ? &T.Cube : NULL;
+		if( Colour && ReadsNormalMap(*Colour) )
+		{
+			// (a normal map is no colour: the veto leaves nothing of the term's own)
+			return 0.0f;
+		}
+		const FTexRead* Reads[2] = { Colour, T.Mask.Sample ? &T.Mask : NULL };
+		for( INT Index=0; Index<2; Index++ )
+		{
+			FLOAT Mean[3], AlphaMean;
+			if( Reads[Index] && !TextureMean(Reads[Index]->Value,Mean) && !(Reads[Index]->Channel == 3 && TextureAlphaMean(Reads[Index]->Value,AlphaMean)) )
+			{
+				// (a texture not seen: its light is not known)
+				return -1.0f;
+			}
+		}
+		if( Colour && Colour->Channel == SCH_Rgb )
+		{
+			TextureMean( Colour->Value, Read );
+			for( INT C=0; C<3; C++ ) { Read[C] = (Colour->bOneMinus ? 1.0f - Read[C] : Read[C]) + Colour->Offset; }
+		}
+		else if( Colour )
+		{
+			Read[0] = Read[1] = Read[2] = ReadMean( *Colour );
+		}
+		const FLOAT Mask = T.Mask.Sample ? ReadMean( T.Mask ) : 1.0f;
+		static const FLOAT Weights[3] = { 0.3f, 0.59f, 0.11f };
+		FLOAT Light = 0.0f;
+		for( INT C=0; C<3; C++ ) { Light += Weights[C] * Max( Value[C] * Read[C] * Mask, 0.0f ); }
+		return Light;
 	}
 
 	/** K + C x ch, K a constant and C a channel's term: (ch + b) x T, b = lum(K) / lum(C) and T = (K + C x mean) / (mean + b),
@@ -1520,8 +1680,8 @@ public:
 		return T;
 	}
 
-	/** A + B: a term zero by default adds nothing; the scene added to a term that reads it is that term plus the scene; the scene added to a colour leaves the colour (flagged as reading it); a flat term plus a direction follows the view; a term that follows the view gives way to one that does not; a blend takes it in each branch; a constant plus a texture's channel is that channel offset (OffsetSum); else the dominant one. */
-	FTerm Add( FTerm A, FTerm B, UBOOL bPreferFirst )
+	/** A + B: a term zero by default adds nothing; the scene added to a term that reads it is that term plus the scene; the scene added to a colour leaves the colour (flagged as reading it); a flat term plus a direction follows the view; a colour's term drawn dark for the programs' cap gives way to a texture's term that carries its light; a term that follows the view gives way to one that does not; a blend takes it in each branch; a constant plus a texture's channel is that channel offset (OffsetSum); else the dominant one. */
+	FTerm Add( FTerm A, FTerm B, UBOOL bPreferFirst, INT Role )
 	{
 		if( A.bNone || A.bZero ) { return B; }
 		if( B.bNone || B.bZero ) { return A; }
@@ -1544,6 +1704,23 @@ public:
 			T.bViewDependent = T.bViewDependent || (A.bGeometry ? A : B).bViewDependent;
 			return T;
 		}
+		const UBOOL bOffsetPair = (IsOffsetConstant(A) && IsOffsetChannel(B)) || (IsOffsetConstant(B) && IsOffsetChannel(A));
+		if( (Role == SRO_Diffuse || Role == SRO_Emissive || Role == SRO_Glow) && !bPreferFirst && !A.IsBlend() && !B.IsBlend() && !A.bGeometry && !B.bGeometry && !bOffsetPair )
+		{
+			// (of a colour's two terms, one the programs draw dark, under a twentieth of full light, for the cap they
+			// put on it (its constant capped for a texture they do not draw) gives way to a texture's term that carries
+			// four times its light, both textures seen: drawn alone it would be black where the sum glows)
+			const FLOAT LightA = DrawnLight(A), LightB = DrawnLight(B);
+			const FTerm& Brighter = LightA >= LightB ? A : B;
+			const FTerm& Darker = LightA >= LightB ? B : A;
+			const FLOAT Dim = Min(LightA,LightB), Bright = Max(LightA,LightB);
+			if( Dim >= 0.0f && Dim < 0.05f && Bright > 4.0f * Dim && (Brighter.Tex.Sample || Brighter.Cube.Sample) && Darker.bTimesDropped )
+			{
+				FTerm T = Brighter;
+				T.Drop( Describe(Darker) );
+				return T;
+			}
+		}
 		if( !A.bViewDependent != !B.bViewDependent && !A.bGeometry && !B.bGeometry && Score(B.bViewDependent ? A : B,SRO_Diffuse) > 2 )
 		{
 			// (of two terms, one that follows the view gives way to one that does not: a rim or a side light added to a glow;
@@ -1559,8 +1736,8 @@ public:
 			const UBOOL bBlendFirst = A.IsBlend();
 			FTerm T = bBlendFirst ? A : B;
 			const FTerm& Other = bBlendFirst ? B : A;
-			const FTerm BranchA = bBlendFirst ? Add( Pool(T.BlendA), Other, bPreferFirst ) : Add( Other, Pool(T.BlendA), bPreferFirst );
-			const FTerm BranchB = bBlendFirst ? Add( Pool(T.BlendB), Other, bPreferFirst ) : Add( Other, Pool(T.BlendB), bPreferFirst );
+			const FTerm BranchA = bBlendFirst ? Add( Pool(T.BlendA), Other, bPreferFirst, Role ) : Add( Other, Pool(T.BlendA), bPreferFirst, Role );
+			const FTerm BranchB = bBlendFirst ? Add( Pool(T.BlendB), Other, bPreferFirst, Role ) : Add( Other, Pool(T.BlendB), bPreferFirst, Role );
 			T.BlendA = Keep( BranchA );
 			T.BlendB = Keep( BranchB );
 			return T;
@@ -1627,6 +1804,7 @@ public:
 		FTextureUse Use;
 		Use.Parameter = Read.Parameter;
 		Use.Texture = Read.Texture;
+		Use.Value = Read.Value;
 		Use.Uses = 0;
 		return TextureUses(TextureUses.AddItem(Use));
 	}
@@ -1661,11 +1839,12 @@ public:
 	/** A normal map: by its settings, by being sampled into Normal, by its content. */
 	UBOOL IsNormalMap( const FTexRead& Read )
 	{
-		UTexture* Texture = Read.Texture;
-		if( UseOf(Read).Uses & STU_Normal )
-		{
-			return TRUE;
-		}
+		return (UseOf(Read).Uses & STU_Normal) || IsNormalTexture(Read.Texture);
+	}
+
+	/** A normal map by its settings or its content. */
+	static UBOOL IsNormalTexture( UTexture* Texture )
+	{
 		if( Texture )
 		{
 			if( Texture->CompressionSettings == TC_Normalmap || Texture->CompressionSettings == TC_NormalmapAlpha
@@ -1683,6 +1862,19 @@ public:
 			}
 		}
 		return FALSE;
+	}
+
+	/** Whether a read is of a normal map, as far as the uses noted so far and the texture tell, noting no use. */
+	UBOOL ReadsNormalMap( const FTexRead& Read ) const
+	{
+		for( INT Index=0; Index<TextureUses.Num(); Index++ )
+		{
+			if( TextureUses(Index).Parameter == Read.Parameter && (Read.Parameter != NAME_None || TextureUses(Index).Texture == Read.Texture) )
+			{
+				return (TextureUses(Index).Uses & STU_Normal) || IsNormalTexture(Read.Texture);
+			}
+		}
+		return IsNormalTexture(Read.Texture);
 	}
 
 	/** A texture the material reads only through single channels. */
@@ -1845,6 +2037,26 @@ public:
 		return T;
 	}
 
+	/** A cube's term without a texture, as a blend's branch: the blend programs draw no reflection, so the cube's mean
+		colour. */
+	static FTerm CubeAtMean( const FTerm& In )
+	{
+		if( In.bNone || In.IsBlend() || In.Tex.Sample || !In.Cube.Sample )
+		{
+			return In;
+		}
+		FTerm T = In;
+		FLOAT Mean[3];
+		if( !TextureMean( T.Cube.Value, Mean ) )
+		{
+			Mean[0] = Mean[1] = Mean[2] = 0.5f;
+		}
+		for( INT C=0; C<3; C++ ) { T.Const[C] *= Mean[C]; }
+		T.Drop( FString(TEXT("x cube ")) + DescribeRead(T.Cube) + TEXT(" at its mean") );
+		appMemzero( &T.Cube, sizeof(T.Cube) );
+		return T;
+	}
+
 	/** One blend of two plain terms by a factor the programs read; deeper blends take a branch. */
 	FTerm Simplify( FTerm In, INT Role )
 	{
@@ -1864,6 +2076,8 @@ public:
 		{
 			return PickBranch( T, Role );
 		}
+		T.BlendA = Keep( CubeAtMean(A) );
+		T.BlendB = Keep( CubeAtMean(B) );
 		return T;
 	}
 
@@ -2329,7 +2543,7 @@ static void FallbackColour( FSimpleReducer& R, const FTerm& T, FLOAT Out[3] )
 	for( INT Index=0; Index<R.TextureUses.Num(); Index++ )
 	{
 		FLOAT Mean[3];
-		if( (R.TextureUses(Index).Uses & STU_Rgb) && TextureMean(R.TextureUses(Index).Texture,Mean) && Mean[0] + Mean[1] + Mean[2] > 0.05f )
+		if( (R.TextureUses(Index).Uses & STU_Rgb) && TextureMean(R.TextureUses(Index).Value,Mean) && Mean[0] + Mean[1] + Mean[2] > 0.05f )
 		{
 			Out[0] = Mean[0]; Out[1] = Mean[1]; Out[2] = Mean[2];
 			return;
@@ -2478,7 +2692,7 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 				Info.CubeAxes[1] = C.Cube.TilingV;
 				Info.CubeAxes[2] = 1.0f;
 				FLOAT Mean[3];
-				if( !TextureMean( C.Cube.Texture, Mean ) )
+				if( !TextureMean( C.Cube.Value, Mean ) )
 				{
 					Mean[0] = Mean[1] = Mean[2] = 0.5f;
 				}
@@ -2497,7 +2711,7 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 		Info.BaseTexture = Info.Base.Texture != INDEX_NONE ? Info.Base.Texture : Info.Second.Texture;
 		// (for a program without the base texture: its mean times the tint's constant)
 		const FTerm& Shown = C.IsBlend() ? R.Pool(C.BlendA) : C;
-		if( !Shown.Tex.Sample || !TextureMean(Shown.Tex.Texture,Info.MeanColour) )
+		if( !Shown.Tex.Sample || !TextureMean(Shown.Tex.Value,Info.MeanColour) )
 		{
 			FallbackColour( R, C, Info.MeanColour );
 		}
@@ -2526,7 +2740,7 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 			{
 				// (the programs read no luminance for the emissive: the texture's colour, each channel's tint scaled to the read's mean)
 				FLOAT Mean[3];
-				if( TextureMean(M.Emissive.Tex.Texture,Mean) )
+				if( TextureMean(M.Emissive.Tex.Value,Mean) )
 				{
 					const FLOAT Read = FSimpleReducer::ReadMean( M.Emissive.Tex );
 					for( INT C=0; C<3; C++ ) { Info.EmissiveTint.Constant[C] *= Clamp( Read / Max(Mean[C],1.0f / 255.0f), 0.0f, 16.0f ); }

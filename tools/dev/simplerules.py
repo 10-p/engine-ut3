@@ -33,13 +33,15 @@ UNIFORM_LEAVES = {'Constant', 'Constant2Vector', 'Constant3Vector', 'Constant4Ve
 RGB, LUM, CH = 4, 5, 'RGBA?L'
 
 class Tex:
-    """A texture as a term samples it: its slot (a parameter's name or the texture), the channel read (RGB = colour)."""
-    def __init__(self, key, texture, channel=RGB, uv=None):
+    """A texture as a term samples it: its slot (a parameter's name or the texture), the channel read (RGB = colour);
+    value: the texture its means are taken of (FTexRead::Value), the instance's for a parameter it sets."""
+    def __init__(self, key, texture, channel=RGB, uv=None, value=None):
         self.key, self.texture, self.channel, self.uv = key, texture, channel, uv or (0, 1.0, 1.0, False)
+        self.value = value or texture
         self.oneminus = False
         self.offset = 0.0   # added to the read (after one minus)
     def with_channel(self, c):
-        t = Tex(self.key, self.texture, c if self.channel == RGB else self.channel, self.uv); t.oneminus = self.oneminus; t.offset = self.offset; return t
+        t = Tex(self.key, self.texture, c if self.channel == RGB else self.channel, self.uv, self.value); t.oneminus = self.oneminus; t.offset = self.offset; return t
     def __repr__(self):
         n = self.key[1].split('.')[-1]
         return f"{'1-' if self.oneminus else ''}{n}{'' if self.channel == RGB else '.' + CH[self.channel]}" + \
@@ -211,7 +213,7 @@ class Material:
         if cls == 'ComponentMask':
             return select(r('Input') or zero_term(), ''.join(c for c in "RGBA" if p.get(c)))
         if cls == 'Multiply': return multiply(r('A'), r('B'), role)
-        if cls == 'Add': return add(r('A'), r('B'), off=self.zero_by_default)
+        if cls == 'Add': return add(r('A'), r('B'), off=self.zero_by_default, light=self.drawn_light if role in ('diffuse', 'emissive', 'glow') else None)
         if cls == 'Subtract':
             a, b = r('A'), r('B')
             if a is not None and a.flat and not a.live and all(abs(c - 1.0) < 1e-6 for c in a.const[:3]): return oneminus(b)
@@ -332,21 +334,53 @@ class Material:
         for _, idx, ch in t.live: v *= self.evaluate(idx)[0 if ch == RGB else ch]
         return v
 
+    def drawn_light(self, t):
+        """A term's mean light as the programs draw it, in luminance: its constant times its live values' defaults (one
+        for those that read the time or are zero by default: a value the game sets), its brightest component at most one
+        where the programs cap it (a term that follows the view or is times a texture they do not draw), times its
+        texture's mean colour or its channel's mean, and its mask's mean; none for a normal map's read, None (not known)
+        for a read of a texture not seen. A blend: its brighter branch."""
+        if t is None or t.zero: return 0.0
+        if t.blend:
+            ls = [self.drawn_light(t.blend[0]), self.drawn_light(t.blend[1])]
+            return None if None in ls else max(ls)
+        v = list(t.const[:3])
+        for _, idx, ch in t.live:
+            if self.reads_time(idx): continue
+            x = self.evaluate(idx)
+            if (abs(x[ch]) < 1e-6) if ch < 4 else all(abs(y) < 1e-6 for y in x[:3]): continue
+            v = [c * (x[ch] if ch < 4 else x[k]) for k, c in enumerate(v)]
+        if t.viewdep or t.fresnel or t.timesdropped:
+            top = max(v)
+            if top > 1.0: v = [c / top for c in v]
+        read = [1.0] * 3
+        colour = t.tex if t.tex is not None else t.cube
+        # (a normal map is no colour: the veto leaves nothing of the term's own)
+        if colour is not None and classify(self, colour) == 'normal': return 0.0
+        for x in (colour, t.mask):
+            # (a texture not seen: its light is not known)
+            if x is not None and texture_mean(x.value) is None and not (x.channel == 3 and texture_content(_WORLD, x.value)): return None
+        if colour is not None and colour.channel == RGB:
+            read = [(1.0 - x if colour.oneminus else x) + colour.offset for x in texture_mean(colour.value)]
+        elif colour is not None: read = [read_mean(colour)] * 3
+        mask = read_mean(t.mask) if t.mask is not None else 1.0
+        return sum(w * max(c * r * mask, 0.0) for w, c, r in zip((0.3, 0.59, 0.11), v, read))
+
     def sample(self, idx, cls, p, role, depth):
         texture = p.get('Texture', 0)
         tname = self.pk.full_name(texture) if texture else ''
         name = p.get('ParameterName')
         key = ('param', name) if name and cls != 'TextureSample' else ('tex', tname)
-        actual = self.texture_values.get(name, tname) if name else tname
+        actual = self.world.texture_key(self.texture_values[name]) if name in self.texture_values else tname
         info = self.world.texture(actual) or self.world.texture(tname) or {}
         uv = self.coordinates(p.get('Coordinates'), depth)
         t = Term()
         if not texture and not name: t.unknown = True; t.const = [0.5] * 4; return t
         if info.get('cube') or cls == 'TextureSampleParameterCube':
-            t.cube = Tex(key, tname, RGB, uv)
+            t.cube = Tex(key, tname, RGB, uv, actual)
             t.cube.reflection = self.reads_reflection(p.get('Coordinates'))
             return t
-        t.tex = Tex(key, tname, RGB, uv)
+        t.tex = Tex(key, tname, RGB, uv, actual)
         if cls == 'DepthBiasBlend': t.depthfade = True
         # (a look-up by the view's direction, a rim or a side light by the view-space normal, follows the view)
         t.viewdep = self.reads_view(self.follow(p.get('Coordinates'))[0])
@@ -396,12 +430,25 @@ class Material:
                 if ua and not ub: v = self.evaluate(a); tiling = [tiling[0] * v[0], tiling[1] * v[1]]; e = b; continue
                 if ub and not ua: v = self.evaluate(b); tiling = [tiling[0] * v[0], tiling[1] * v[1]]; e = a; continue
             if cls == 'Add':
+                # (a sum's side that reaches the texture's coordinates is the read's; the other is an offset)
                 a, _ = self.follow(p.get('A')); b, _ = self.follow(p.get('B'))
+                ra, rb = self.reaches_coordinate(a), self.reaches_coordinate(b)
+                if ra != rb: moving = True; e = a if ra else b; continue
                 if a and self.expr(a)[0] in ('TextureCoordinate', 'Panner', 'Rotator', 'Multiply'): moving = True; e = a; continue
                 if b and self.expr(b)[0] in ('TextureCoordinate', 'Panner', 'Rotator', 'Multiply'): moving = True; e = b; continue
             moving = moving or cls not in ('TextureCoordinate',)
             break
         return (index, tiling[0], tiling[1], moving)
+
+    def reaches_coordinate(self, idx, depth=0):
+        """Whether a subtree reads a set of texture coordinates (a coordinate expression, or a panner or rotator, which
+        read the first set by default); a texture's read is a value, its coordinates its own."""
+        if not idx or idx <= 0 or depth > 24: return False
+        cls, p = self.expr(idx)
+        if cls in SAMPLES: return False
+        if cls in ('TextureCoordinate', 'Panner', 'Rotator'): return True
+        if cls == 'StaticSwitchParameter': return self.reaches_coordinate(self.follow(p.get('A') if self.switch_value(p) else p.get('B'))[0], depth + 1)
+        return any(self.reaches_coordinate(v['Expression'], depth + 1) for v in p.values() if isinstance(v, dict) and v.get('Expression'))
 
     def find_team(self, inp, role, shown, depth=0):
         """A texture's channel times a colour parameter, reached from the input through sums and blends' terms only, whose
@@ -498,7 +545,7 @@ def fold(into, other, role='diffuse'):
     if other.cube is not None and into.cube is None and into.tex is None: into.cube = other.cube
     elif other.cube is not None:
         # (a cube the term does not draw: its mean colour, as a cube's colour without its reflection is drawn)
-        mean = texture_mean(other.cube.texture) or [0.5] * 3
+        mean = texture_mean(other.cube.value) or [0.5] * 3
         into.const = [c * m for c, m in zip(into.const[:3], mean)] + into.const[3:]; into.dropped.append('x cube ' + repr(other.cube) + ' at its mean')
     if other.mask is not None: into.dropped.append('x mask ' + repr(other.mask))
     into.dropped += other.dropped
@@ -511,11 +558,23 @@ def multiply(a, b, role='diffuse'):
     # (a product of the scene plus a term is no longer the scene times one more than a factor)
     if a.plusscene or b.plusscene: a = a.copy(); a.plusscene = False; b = b.copy(); b.plusscene = False
     if a.zero or b.zero: return zero_term()
-    if a.blend and not b.blend: return blend_map(a, lambda x: multiply(x, b, role))
-    if b.blend and not a.blend: return blend_map(b, lambda x: multiply(x, a, role))
+    for t, by in ((a, b), (b, a)):
+        if t.blend and not by.blend:
+            g = gated_branch(t, by)
+            if g is None: return blend_map(t, lambda x: multiply(x, by, role))
+            d = multiply(g, by, role).copy(); d.dropped.append(f'blend by {t.blend[2][1]!r} times its factor'); return d
     if a.blend and b.blend: return dominant([a, b], role)
     if b.tex is not None and (a.tex is None or stays(b, a, role)): a, b = b, a
     return fold(a, b, role)
+
+def gated_branch(t, by):
+    """A blend by a texture's channel times that same channel: its second term (its first, where one of the two is one
+    minus the channel), as where the channel is lit the blend is that term; else None."""
+    a, b, (kind, f) = t.blend
+    if kind != 'texture' or f is None or f.tex is None or f.blend or f.tex.channel >= RGB: return None
+    g = by.tex if by.tex is not None and by.tex.channel < RGB else by.mask
+    if g is None or (g.key, g.channel, g.uv, g.offset) != (f.tex.key, f.tex.channel, f.tex.uv, f.tex.offset): return None
+    return b if g.oneminus == f.tex.oneminus else a
 
 def stays(b, a, role):
     """Whether b's texture, rather than a's, stays in a x b: in a glow, of two colours or two channels a still picture
@@ -552,12 +611,12 @@ def offset_channel(c):
 
 def read_mean(t):
     """A read's mean value as the texture was seen (a half where it was not), its one minus and offset taken."""
-    mean = texture_mean(t.texture)
+    mean = texture_mean(t.value)
     v = 0.5
     if mean and t.channel < 3: v = mean[t.channel]
     elif mean and t.channel == LUM: v = mean[0] * 0.3 + mean[1] * 0.59 + mean[2] * 0.11
     elif t.channel == 3:
-        c = texture_content(_WORLD, t.texture) if _WORLD else None
+        c = texture_content(_WORLD, t.value) if _WORLD else None
         if c and not c[1]: v = c[2]
     return (1.0 - v if t.oneminus else v) + t.offset
 
@@ -580,11 +639,13 @@ def offset_sum(k, c):
     if all(abs(x - y) <= 1e-5 * max(1.0, abs(y)) for x, y in zip(t.const[:3], c.const[:3])): t.const = list(c.const)
     return t
 
-def add(a, b, prefer_first=False, off=lambda t: False):
+def add(a, b, prefer_first=False, off=lambda t: False, light=None):
     """a + b: a term zero by default adds nothing; the scene added to a term that reads it is that term plus the scene;
-    the scene added to a colour leaves the colour (flagged); a flat term
-    plus a direction follows the view; a term that follows the view gives way to one that does not; a blend takes it
-    in each branch; a constant plus a texture's channel is that channel offset (offset_sum); else the dominant one."""
+    the scene added to a colour leaves the colour (flagged); a flat term plus a direction follows the view; a colour's
+    term drawn dark for the programs' cap gives way to a texture's term that carries its light (light: the
+    material's drawn_light, for a colour's sums); a term that follows the view gives way to one that does not; a blend
+    takes it in each branch; a constant plus a texture's channel is that channel offset (offset_sum); else the dominant
+    one."""
     if a is None or a.zero: return b
     if b is None or b.zero: return a
     a_off, b_off = not prefer_first and off(a), off(b)
@@ -599,14 +660,24 @@ def add(a, b, prefer_first=False, off=lambda t: False):
     if a.geometry != b.geometry and (b if a.geometry else a).flat:
         g, o = (a, b) if a.geometry else (b, a)
         o = o.copy(); o.viewdep = o.viewdep or g.viewdep; return o
+    offset_pair = (offset_constant(a) and offset_channel(b)) or (offset_constant(b) and offset_channel(a))
+    if light is not None and not prefer_first and not a.blend and not b.blend and not a.geometry and not b.geometry and not offset_pair:
+        # (of a colour's two terms, one the programs draw dark, under a twentieth of full light, for the cap they put
+        # on it (its constant capped for a texture they do not draw) gives way to a texture's term that carries four
+        # times its light, both textures seen: drawn alone it would be black where the sum glows)
+        la, lb = light(a), light(b)
+        known = la is not None and lb is not None
+        keep, gone = (a, b) if known and la >= lb else (b, a)
+        if known and min(la, lb) < 0.05 and max(la, lb) > 4.0 * min(la, lb) and (keep.tex is not None or keep.cube is not None) and gone.timesdropped:
+            d = keep.copy(); d.dropped.append(repr(gone)); return d
     # (of two terms, one that follows the view gives way to one that does not: a rim or a side light added to a glow;
     # a subtraction keeps its first term, as what it takes away is never drawn alone)
     if a.viewdep != b.viewdep and not a.geometry and not b.geometry and score(a if b.viewdep else b, 'diffuse') > 2:
         keep_a = b.viewdep or prefer_first
         d = (a if keep_a else b).copy(); d.dropped.append(repr(b if keep_a else a)); return d
     # (a blend plus a term: each branch plus it)
-    if a.blend and not b.blend: return blend_map(a, lambda x: add(x, b, prefer_first, off))
-    if b.blend and not a.blend: return blend_map(b, lambda x: add(a, x, prefer_first, off))
+    if a.blend and not b.blend: return blend_map(a, lambda x: add(x, b, prefer_first, off, light))
+    if b.blend and not a.blend: return blend_map(b, lambda x: add(a, x, prefer_first, off, light))
     # (a constant plus a texture's channel: the channel read offset by that constant, or, where the constant is the
     # larger part, the constant plus the channel at its mean)
     if not prefer_first:
@@ -630,13 +701,27 @@ def oneminus(t):
 _WORLD = None
 
 class World:
-    """The textures' settings and where each material is (its file and export) over every package; the packages
-    themselves are read one at a time, and only the last few are kept."""
+    """The textures' settings and where each material and instance is (its file and export) over every package; the
+    packages themselves are read one at a time, and only the last few are kept."""
     def __init__(self):
         global _WORLD
         self.tex = {}; self.instances = {}; self.materials = {}; self.open = collections.OrderedDict()
         _WORLD = self
     def texture(self, name): return self.tex.get(name)
+    def key(self, table, name):
+        """An object's name as a table (tex, materials, instances) knows it: as read, else without the package it is
+        imported from (that package's own objects are read without it); None when neither is there."""
+        if name in table: return name
+        if name.count('.') < 2: return None
+        top, rest = name.split('.', 1)
+        entry = table.get(rest)
+        path = (entry['at'] if isinstance(entry, dict) else entry)[0] if entry else ''
+        return rest if path and os.path.splitext(os.path.basename(path))[0].lower() == top.lower() else None
+    def texture_key(self, name): return self.key(self.tex, name) or name
+    def place(self, table, name):
+        """(package, export) of a material or an instance by a name read in another package; None when not read."""
+        key = self.key(table, name)
+        return (self.package(table[key][0]), table[key][1]) if key else None
     def package(self, path):
         pk = self.open.pop(path, None) or Package(path)
         self.open[path] = pk
@@ -741,13 +826,16 @@ def texture_mean(name):
     return [sum(c[0][k] for c in seen) / len(seen) for k in range(3)] if seen else None
 
 def index(paths, world):
-    """Reads every package once for its textures' settings and its materials' places, keeping no package."""
+    """Reads every package once for its textures' settings and its materials' and instances' places, keeping no
+    package."""
     for f in paths:
         try: pk = Package(f)
         except Exception as ex: print(f'# {f}: {ex}', file=sys.stderr); continue
         read_textures(pk, world)
         for i, e in enumerate(pk.exports):
-            if pk.class_of(e) == 'Material': world.materials.setdefault(pk.full_name(i + 1), (f, i + 1))
+            cls = pk.class_of(e)
+            if cls == 'Material': world.materials.setdefault(pk.full_name(i + 1), (f, i + 1))
+            elif cls in ('MaterialInstanceConstant', 'MaterialInstanceTimeVarying'): world.instances.setdefault(pk.full_name(i + 1), (f, i + 1))
 
 def units(paths, world):
     """(label, Material) of every material and instance of the packages, one package at a time."""
@@ -856,6 +944,15 @@ def drawable_factor(kind, f):
     if kind == 'vertex': return True
     return False
 
+def cube_at_mean(t):
+    """A cube's term without a texture, as a blend's branch: the blend programs draw no reflection, so the cube's mean
+    colour."""
+    if t is None or t.blend or t.tex is not None or t.cube is None: return t
+    t = t.copy(); mean = texture_mean(t.cube.value) or [0.5] * 3
+    t.const = [c * x for c, x in zip(t.const[:3], mean)] + t.const[3:]
+    t.dropped.append('x cube ' + repr(t.cube) + ' at its mean'); t.cube = None
+    return t
+
 def simplify(t, role):
     """One blend of two plain terms by a factor the programs read; deeper blends and blends of alike terms take a branch."""
     if t is None or not t.blend: return t
@@ -863,6 +960,7 @@ def simplify(t, role):
     a, b = collapse(a, role), collapse(b, role)
     s = t.copy(); s.blend = (a, b, (kind, f))
     if not drawable_factor(kind, f) or (a.tex is None and b.tex is None) or same_look(a, b): return pick_branch(s, role)
+    s.blend = (cube_at_mean(a), cube_at_mean(b), (kind, f))
     return s
 
 def same_look(a, b):
@@ -1101,6 +1199,9 @@ def program_features(m, r, o):
     f = set(); tags = set(); c = r['colour']; blend = r['blend']
     base = None; base_term = c; is_blend = False
     rule_c = o.rules.get('colour')
+    # (a blend in the description, whatever a mesh program draws of it: the look class is the description's)
+    described_blend = rule_c in ('blend', 'team-mask') or \
+        (rule_c in ('texture', 'channel', 'tint-only', 'cube-reflect') and c.mask is not None and c.tex is not None)
     if rule_c == 'blend':
         a, b, (kind, fac) = c.blend
         if kind == 'vertex':
@@ -1125,9 +1226,11 @@ def program_features(m, r, o):
             is_blend = True; f |= {'Blend', 'BlendByTexture'} | ({'FactorOnUV1'} if mask.uv[0] == 1 else set())
     if base is not None and (base.channel != RGB or base.oneminus or base.offset): f.add('BaseSelect')
     if base is not None and base.uv[1:3] != (1.0, 1.0): f.add('TexTransform')
-    if not is_blend and (base is None or not tint_is_one(base_term, blend == 'BLEND_Additive')): f.add('UniformColor'); tags.add('tinted')
-    if base is not None and not is_blend and (base.channel != RGB or base.oneminus or base.offset): tags.add('tinted')
-    if is_blend: tags.add('blend')
+    if not is_blend and (base is None or not tint_is_one(base_term, blend == 'BLEND_Additive')):
+        f.add('UniformColor')
+        if not described_blend: tags.add('tinted')
+    if base is not None and not described_blend and (base.channel != RGB or base.oneminus or base.offset): tags.add('tinted')
+    if described_blend: tags.add('blend')
     if rule_c == 'cube-reflect': tags.add('env map')
     # (the cube drawn in the reflection, but by a material that reads the scene behind it)
     if rule_c == 'cube-reflect' and not r['scene'] and blend != 'BLEND_Translucent' and getattr(c.cube, 'reflection', False): f.add('EnvironmentCube')
@@ -1188,15 +1291,32 @@ def material_units(pk, world):
         base = find_base_material(pk, parent, world, 0)
         if base is None: continue
         bpk, bidx = base
-        tv = {d.get('ParameterName'): pk.full_name(d.get('ParameterValue')) for d in q.get('TextureParameterValues', []) if d.get('ParameterValue')}
-        m = Material(world, bpk, bidx, st[0], st[1], tv)
+        m = Material(world, bpk, bidx, st[0], st[1], instance_texture_values(pk, q, world))
         m.scalar_values = {d.get('ParameterName'): d.get('ParameterValue', 0.0) for d in q.get('ScalarParameterValues', [])}
         m.vector_values = {d.get('ParameterName'): d.get('ParameterValue') for d in q.get('VectorParameterValues', [])}
         units.append((pk.full_name(i + 1) + ' (instance)', m))
     return units
 
+def instance_texture_values(pk, q, world):
+    """The textures an instance has for its parameters: those it sets, else those the nearest instance it is made from
+    sets (FSimpleReducer::ParameterTexture), in this package or another, as find_base_material follows the chain."""
+    values = {}
+    for _ in range(16):
+        for d in q.get('TextureParameterValues', []):
+            if d.get('ParameterValue'): values.setdefault(d.get('ParameterName'), pk.full_name(d.get('ParameterValue')))
+        parent = q.get('Parent', 0)
+        if parent < 0:
+            place = world.place(world.instances, pk.full_name(parent))
+            if not place: break
+            pk, parent = place
+        if not parent or pk.class_of(pk.exports[parent - 1]) == 'Material': break
+        try: q = props(pk, pk.exports[parent - 1])
+        except Exception: break
+    return values
+
 def find_base_material(pk, idx, world, depth):
-    """The UMaterial an instance's parent chain ends at, in this package or among the packages read so far."""
+    """The UMaterial an instance's parent chain ends at, through instances in this package or in others, among the
+    packages read."""
     if not idx or depth > 8: return None
     if idx > 0:
         e = pk.exports[idx - 1]; cls = pk.class_of(e)
@@ -1204,8 +1324,14 @@ def find_base_material(pk, idx, world, depth):
         try: q = props(pk, e)
         except Exception: return None
         return find_base_material(pk, q.get('Parent', 0), world, depth + 1)
-    place = world.materials.get(pk.full_name(idx))
-    return (world.package(place[0]), place[1]) if place else None
+    place = world.place(world.materials, pk.full_name(idx))
+    if place: return place
+    place = world.place(world.instances, pk.full_name(idx))
+    if not place: return None
+    ipk, iidx = place
+    try: q = props(ipk, ipk.exports[iidx - 1])
+    except Exception: return None
+    return find_base_material(ipk, q.get('Parent', 0), world, depth + 1)
 
 def census(paths):
     # (after --with: packages whose textures and materials the others refer to, not counted themselves)

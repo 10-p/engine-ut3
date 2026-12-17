@@ -12,7 +12,8 @@ static FName GetParameterExpressionName(UMaterialExpressionParameter* Expression
 IMPLEMENT_CLASS(UMaterial);
 
 FMaterialResource::FMaterialResource(UMaterial* InMaterial):
-	Material(InMaterial)
+	Material(InMaterial),
+	Instance(NULL)
 {
 }
 

@@ -8677,3 +8677,213 @@ before; luma and spread, UT3GL / before / now / flat at its mean): at the spawn 
 15.2 and 8.9. Its highlights are not drawn.
 Sweep (86 views against 484511d1): black 0.263% -> 0.215%, distance 19.390 -> 19.248, no view farther or blacker;
 no retail material's description changes, so what moved is the sparks and movers of the last round's two views.
+
+## The sniper rifle's lens: a blend's cube branch, and a blend times its own factor
+
+The sniper rifle's lens and LEDs glowed white where UT3GL's are orange. Its colour (`M_WP_SniperRifle`) is its
+diffuse texture blended by the mask's green toward twice a cube map read by the reflection vector
+(`M_VH_Nemesis_EnvMap`, mean (0.22, 0.25, 0.25)); its emissive is that blend times the mask's green times a colour
+parameter, (1.5, 0.2, 0) x 5. Two rules lost the orange:
+
+- a blend's branch that is a cube's term has no texture of its own, and the blend programs read no cube: the driver
+  bound the white texel there (`ResolveSimpleReads`), so where the mask picks the cube the lens and the LED strip drew
+  2 x white, lit;
+- the emissive's blend took the branch the score likes, the diffuse texture, which is dark where the mask is lit;
+  UT3GL's emissive there is the cube's branch, (15, 2, 0) x the cube: orange.
+
+The rules have drawn the lens so since they first drew blends (the first rules round: the lens pale, the strip
+white); the renderer before them drew the diffuse texture and its emissive.
+
+A blend's branch that is a cube's term is now the cube's mean colour times its constants (a cube not seen yet: a
+half), as a term that keeps a texture of its own takes a cube's mean. A blend by a texture's channel times that same
+channel is its second term times it (its first where one of the two is one minus the channel): where the channel is
+lit, the blend is that term. The lens's colour is (0.43, 0.49, 0.50) lit, its emissive the mask's green times
+(3.26, 0.49, 0).
+
+Census: 53 retail descriptions change and 53 of the mods'; the counters stay 0, 0 and 0. The emissive's rule changes
+the sniper rifle alone (two copies). The cube's mean takes the white texel's place in the others' blends: the armour
+pickup's base ((1.25, 1.1, 0.5) x its cube, now (0.65, 0.53, 0.24)) and jump pad, the cave floors and walls
+(`GoldCube1`, (0.41, 0.38, 0.25) for 2 x), the stop lights (35 x the robot cube, now (10.3, 10.7, 11)), the Necris
+bulkheads (0.05 x, now 0.012), the corner supports, an urn, the turret's tracks, the opaque waterfalls
+(`M_Liquid_SM_Waterfall_01` and its two-sided copy: 0.75 x their parameters x the river's cube, now 0.21 x), the
+campaign globe's fallback (a cube not seen, at a half) and the Necris characters' reflection, whose default cube
+(`T_CH_All_BaseCubeMap`) is black, as UT3GL draws it unless an instance sets another; of the mods, Tokyo Trainwreck's
+station walls, trains, pillars and escalators (`StationCubemap`, (0.58, 0.59, 0.57)), a blood waterfall, a pool.
+
+A/B at 1280x720 against UT3GL and c0fc02a9: the lens's lit pixels (luma 60 and over) are UT3GL (117, 87, 74), hue 19
+degrees, saturation 0.37; c0fc02a9 (196, 200, 204), hue 215, 0.04; now (204, 165, 127), hue 30, 0.38. Orange as
+UT3GL's, and brighter: UT3GL's weapon is darkened by the hidden body's shadow, which the simple renderer does not
+draw. The LED strip and dot are orange.
+
+## A sum's term drawn dark for what the programs cut of it
+
+The bio rifle's charged glob drew black where UT3GL's is bright green, 88% of the frame when it fills the view; the
+rifle's own lights were dark beside UT3GL's green dots; the four arms of the jump boots' base on DM-Arsenal stayed
+dark where UT3GL's glow white with a yellow-green halo.
+
+- The glob (`M_Bio_Blob_02`, unlit, its emissive the colour) is a blend at a half of nothing and a blend at 0.002
+  whose first term the reducer takes: a green rim, `T_Web` x (30, 150, 1) x a fresnel; a second rim; and (80, 35, 15)
+  x the sum of three products of `T_WP_Bio_Bugs` (mean 0.011) and a soft light texture. Since a sum's term that
+  follows the view gives way to one that does not (b3c2ee2d), the bugs' term was kept: times a texture the programs
+  do not draw, its constant is capped at full brightness, (1, 0.44, 0.19), over a texture whose mean is 0.011. The
+  census mirror at the commit before gives the green rim, and the rules rounds' shots of the glob went black with the
+  first run after it.
+- The rifle (`M_WP_BioRifle_1P`) glows 128 x a moving pattern x its emissive texture squared, plus 4 x that texture:
+  the first term was kept (the scores tie), its pattern a mask (mean 0.12) and its 128 capped, so the lights drew at
+  an eighth of the texture where UT3GL's saturate.
+- The powerup base (`M_Pickups_Base_Powerup`) glows its mask's red times the colour the pickup factory sets
+  (`BaseEmissiveControl`), plus sparks, ten times a spark texture masked by a panning channel times the same: the
+  sparks' term was kept by its score (a colour texture before a channel), so only the ring where the sparks run lit.
+
+Of a colour's or an emissive's sum, a term the programs draw dark for their cap (its constant capped for a texture
+they do not draw) now gives way to a texture's term that carries four times its light, before the view's rule and the
+score. A term's light as drawn is its constant times its live values' defaults (one for those that read the time or
+are zero by default: a value the game sets), its brightest component at most one where the programs cap it, times its
+texture's mean colour or its channel's mean and its mask's mean, in luminance; a normal map's read has none, a blend
+has its brighter branch's; dark is under a twentieth; both terms' textures must have been seen (a band whose content
+is not noted, a reveal's edge, never takes a glow's place on an assumed half). A flat term never takes a texture's
+place this way, an opacity's sums are as they were, and a constant plus a channel stays the offset sum. The glob is
+its green rim (`T_Web` x (0.2, 1, 0.007)), the rifle's lights 4 x the texture, the base the mask's red times the
+factory's colour. A first form of the rule (a tenth, a mask as a cut too, unseen textures at a half, opacities
+included) changed 233 retail descriptions, among them vehicles' glows replaced by their spawn band and city signs:
+too wide.
+
+Census: 32 retail descriptions change (16 materials, most in two packages) and 13 of the mods'; the counters stay 0, 0
+and 0. Every one is a glow that drew dark for the cap and now draws its other term: the glob and its two rims, the bio
+rifle, the link gun (its emissive texture x 24 where 9,600 x a mask was capped), the shock rifle's fallback, the bio,
+shock and medium health ammo, the powerup base, the storage towers (three), the tech cylinder, the bubble tubes,
+Deimos' jump gate (a fire texture where the roiling flame's negative constant drew black); of the mods, the same and a
+gas giant's ice ring, two light rays and a tower disc.
+
+A/B at 1280x720 against UT3GL and c0fc02a9: with the glob filling the view the frame is black (luma 10 or under where
+UT3GL is lit) on 86.5% before and 4.1% now, its mean (7, 8, 7) now (25, 43, 24) against UT3GL's (218, 236, 169):
+green, darker than UT3GL, which saturates the rim to a pale green (here its constant is capped at full brightness); in
+flight 1.1% black before, 0.2% now, and the black ball is gone. The rifle's green lights (hue 70 to 160 degrees,
+saturated and bright, in the weapon's corner) cover 565 pixels in UT3GL, 10 before, 546 now. A7's base: 6,654 / 2,975
+/ 5,160 pixels at luma 200 and over, its four arms lit; UT3GL's yellow-green halo is its bloom, which the simple
+renderer does not draw.
+
+## A sum in a read's coordinates: the side that reaches them
+
+Arsenal's health vials showed their caps without the cyan tube between them. Every pickup's opacity is a reveal band,
+`T_FX_VehicleSpawnBand3`'s red (white below v = 0.525), read at the second set of coordinates moved by a parameter:
+`TexCoord1 + (0, -1) + (0, 1.8) x ResIn`, `ResIn` zero at rest (`UTPickupFactory`; it falls from one to zero over
+1.5 s while an item respawns). The walk of a read's coordinates took the first side of a sum that looked like a
+coordinate expression, a product among them: it followed `(0, 1.8) x ResIn` and read the band on the first set at a
+tiling of (0, 1.8), which cut the vial's tube away at the masked test's third. On the armour, the helmet, the shield
+belt, the berserk and the invisibility pickups the reveal's edge glow (`T_FX_VehicleSpawnBand_Exponent` x (5.5, 3.3,
+1.1)) drew as lines across the first set's layout, and the teleporter's portal read its distortion texture at a
+twentieth of its size.
+
+Of a sum in a read's coordinates, the side that reaches a coordinate set (a coordinate expression, a panner or a
+rotator, not through another texture's read) is now the read's and the other an offset the programs leave out; where
+both or neither reach one, the walk is as it was. The band is read at the second set: the vial whole, its tube cyan.
+The offset itself is not drawn: the band's textures clamp, so at rest UT3GL reads their edge over the whole item
+(the reveal band white, its edge glow black), and the programs read them where the second set lies; an item whose
+second set passes the band's edge is cut there and shows the edge glow's line (the jump boots at A7, less cut than
+before).
+
+Census: 76 retail descriptions change and 67 of the mods'; the counters stay 0, 0 and 0. The pickups' reveal and edge
+glow, now on the second set (the ammo, health, armour, helmet, thigh pads, shield belt, jump boots, berserk,
+invisibility, invulnerability, UDamage, the stasis field, the power node's spawn base); the teleporter portals, the
+power core's flares and sphere, the Ocean Relic water walls and the vehicles' fallbacks, at their own tiling where a
+product in the offset set it (the portals' distortion texture had been read at a twentieth of its size); ASC's tree
+foliage, read at a thirtieth of its size, its alpha mask with it, now at its size; the ripples, which are not drawn.
+Of the mods, 29 foliage materials (the masked foliage masters and their instances, CTF-CBP3-Krodan's ivy and tree
+lines, ferns), flags and banners in the same way: their colour and alpha read at 2.5 to 5% of their size for a wind's
+sway added to the coordinates.
+
+A/B at 1280x720 against UT3GL and c0fc02a9: the vials show their cyan tubes (A1's distant vials: 26 / 5 / 11 saturated
+green-cyan pixels); their lower parts, past the band's edge on the second set, are still cut, as the jump boots are at
+A7.
+
+Sweep of the three changes together (86 views on 16 maps; UT3GL, c0fc02a9 and the branch captured in one session with
+-FIXEDSEED): black where UT3GL is lit 0.213% -> 0.216%, mean distance to UT3GL 19.419 -> 19.204. Closer by more than
+0.25 in two views, Tokyo Trainwreck's V1 (72.4 -> 54.0: its floor's reflection branch, white, now the station cube's
+mean) and V3 (7.6 -> 6.8); farther in two, DM-Arsenal V4 (+0.28) and DM-Sanctuary V1 (+0.70, black +0.33), whose
+movers stand elsewhere in each run (both runs describe the same materials there but for the pickups, described as the
+map loads). The decided surfaces keep their rules: the census's material and opacity counts are the same, no water
+sheet, soft sheet or menu material changes (the ripples' description changes; they are not drawn); A4's water 36.7 ->
+36.2 against UT3GL, S6's underside 13.9 -> 13.8, Tokyo's last panel (V5) 37.42 -> 37.43 and black on 2.05% both times,
+the weapons lit by their light environment's light as before.
+
+## A static permutation's textures: the instance's
+
+The Necris characters' reflection branch drew black. `M_CH_Necris_Global`'s colour is a lerp by `Char_Emissive.G` from
+the lit `Char_Diffuse` to `Char_ReflTex` (at the reflection vector) x `Char_Cubemap_Multiplier`; the cube's default,
+`T_CH_All_BaseCubeMap`, is black on all six faces, and every Necris instance has `M_CH_Necris_EnvMap` (mean 0.217,
+0.247, 0.251), set by `MI_CH_All_Necris_Base` or by itself, with a team colour for the multiplier. The blend programs
+draw that branch at the cube's mean, but a static permutation's resource is compiled from the base material's
+expressions and held nothing of its instance, so its description took every parameter's means from the default: black
+times the team colour, where UT3GL draws the env map times it (red (0.17, 0.012, 0.013), blue (0.022, 0.037, 0.21)).
+
+A static permutation's resource now knows its instance (`FMaterialResource::SetInstance`, from
+`UMaterialInstance::AllocateStaticPermutations`), and a read's means are those of the texture its parameter has in
+that permutation (`FTexRead::Value`): the instance's, else that of the nearest instance it is made from, else the
+default. What a texture may be shown as is still decided by the default. The census mirror follows
+(`instance_texture_values`; a texture imported from another package is looked up as that package's own objects are
+read, without its name).
+
+Census (it follows an instance's parents through other packages, "The census through other packages' instances"):
+120 retail descriptions change and 7 of the mods'; the counters stay 0, 0 and 0, the rules' counts the same. The
+Necris branch, (0, 0, 0) -> (0.217, 0.247, 0.251) x the multiplier, in all 116 Necris instances alike (bodies, heads,
+helmets, add-ons, shoulder pads, face masks, the first-person arms, `MI_CH_All_Necris_Base` and its `BioDeath`
+instance). `LT_Confrontation`'s liquids, whose emissive is times a cube at its mean: the instance's cube,
+(0.273, 0.284, 0.275) -> (0.127, 0.141, 0.2) and (0.156, 0.138, 0.145), and the water sheet the same cube's mean; in
+the mods the same liquid's copies (KaMi_XText's confrontation materials, `Water`, `confrontationwater_INST`).
+
+A/B at 1280x720 against UT3GL and c0fc02a9 (a Necris bot on CTF-Coret, frozen in view by `PlayersOnly`; the bots join
+the team the player is not on). Red Akasha, in the same pose in both builds: her armour, white in c0fc02a9, is the
+env map's mean times the team's multiplier, a light blue-grey with its red lights; the body's distance to UT3GL
+47.0 -> 39.3 (UT3GL's armour is darker still: its reflection shows the cube's dark parts). Blue Akasha alike (light
+blue-grey; UT3GL navy). WAR-Confrontation's river: its sheet is darker and no bluer (37, 35, 34 -> 36, 33, 33 against
+UT3GL's blue 43, 40, 45; distance 13.7 -> 14.8): the cube the instance sets is darker on average than the default,
+and UT3GL reflects its bright part there. Seen from high above, neither build draws the river's sheet; UT3GL does.
+The bio rifle's glob, the sniper rifle's lens, the ring at A7 and the health vials draw as at the round's other fixes
+(glob 400 ms: black 4.1%, distance 177.2 -> 177.3). The held weapons' brightness differs by up to a tenth between
+boots of one build (the sniper rifle 29.2 and 32.4 in two boots of this one): the light environment's state, not the
+materials, whose descriptions are the same.
+
+Sweep (86 views on 16 maps against the same UT3GL captures): against the round's other fixes, every view within 0.1
+of its distance but three whose scene moved: DM-Arsenal V4 (+3.96, its movers stand elsewhere), DM-Sanctuary V1
+(-0.17, likewise) and Tokyo Trainwreck's V5 (+5.19, a newspaper blowing past the camera; its last panel is black as
+before). Without Arsenal V4 and Tokyo V5, black 0.193% -> 0.193%, distance 18.855 -> 18.855; against c0fc02a9
+0.189% -> 0.193% and 19.080 -> 18.855. The decided surfaces keep their rules and descriptions (no description
+changes on the sweep's maps): A4's water 36.2 -> 36.4 with the held weapon, S5 36.4, S6 13.8 -> 13.7.
+
+## The census through other packages' instances
+
+The census described an instance with a permutation of its own only when its chain of parents stayed in its package
+or reached a material another package holds: an instance made from another package's instance was skipped. Most
+characters' instances are such (every Necris instance is made from `CH_All`'s `MI_CH_All_Necris_Base`). The census
+now indexes every package's instances as it does their materials and follows the chain through them, for the base
+material and for the textures the chain sets; a name imported from another package is looked up as that package's own
+objects are read, without the package's name.
+
+613 more retail descriptions (6225) and 166 more of the mods' (7131); none of the others changes. Retail's are the
+characters' instances of every family (Iron Guard, Ronin, Corrupt, Necris, Krall, Twin Souls; bodies, heads, helmets,
+add-ons, first-person arms), the cinematic and crowd characters' and a few static meshes' (the Necris bases, rocks);
+the mods', the CryA pack's (`MI_Cx_CryA_*`) and Cx's statues, vehicles and weapons, characters' team instances and
+DOM_MTContent's. The counters stay 0, 0 and 0 over them (normal-map vetoes 48 -> 50 in retail). Against the engine's
+`-simplelog` over this round's 20 runs (the sweep's 16 maps, Arsenal twice, Onyx Coast, Suspense: 958 descriptions of
+942 materials, an instance's permutation logged under its base's name) the agreement is as before: 874 agree, one
+disagrees on the look (the translocator's trail), 83 are not in the census.
+
+## The census's look class of a blend a mesh program draws as one term
+
+Against the engine's `-simplelog` the census disagreed on one material's look: the translocator's trail
+(`M_Trans_Trail`), a blend by the vertex colour's alpha, "translucent+vertex colour+blend" in the engine and
+"translucent+vertex colour" in the census. `GetSimpleLookClass` takes the look from the description, where any blend
+has its factor (a blend by the vertex colour, by a read on coordinates past the second set, a colour times a mask);
+the census took it from what a mesh program draws, which for those is one term. It now takes the blend from the
+description, as the engine does; a blend is never "tinted". The mesh programs' features are as they were.
+
+Census: the look class of 10 retail descriptions changes and of 79 of the mods' (vertex-painted terrain, rock and
+wall blends, LC's foliage, ground and wall instances, the beams of the sniper rifle and the Hellbender); no rule, term
+or counter changes. Against `-simplelog` over this round's 20 runs (958 descriptions of 942 materials): 875 agree,
+none disagrees, 83 are not in the census. The three other lines that had looked like disagreements were instances'
+permutations logged under their base's name and set against the base: `M_HU_Floors_BSP_Asphalt01` (the base plain,
+`M_HU_Floors_BSP_Asphalt01_Color01`'s permutation tinted by its colour parameter) and Suspense's
+`M_UN_Liquid_BSP_DistortionRiver_Optimized` and `..._OptimizedLIT` (the bases read the scene through their distortion;
+`M_UN_Liquid_BSP_DistortionRiver_Suspense` and `..._OptimizedLIT_INST` switch it off and are drawn as they are, as
+the census describes them).

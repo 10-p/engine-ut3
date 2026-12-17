@@ -105,9 +105,16 @@ the mobile samplers at the texture units the engine bound.
     with the view; so is a texture read at coordinates computed from the view's direction (a side light by the
     view-space normal, a falloff by the camera angle). A constant between constant bounds is clamped; a
     texture's term a colour clamps above zero is a modulation the programs cannot bound, drawn as one. Of a sum,
-    a term a parameter scales by zero by default is left out (a colour the material adds only when it is set),
-    and a term that follows the view gives way to one that does not (a character's team glow before its side light).
-    A blend by a texture's channel times constants that never reach a half draws its first term. A mesh emitter's
+    a term a parameter scales by zero by default is left out (a colour the material adds only when it is set); of
+    a colour's or an emissive's sum, a term the programs draw dark for their cap (its constant capped for a texture
+    they do not draw) gives way to a texture's term that carries four times its light (its mean light as drawn:
+    its constant and live values' defaults, at most full brightness where the programs cap it, times its
+    texture's and its mask's means, a normal map's read none, both textures seen; dark is under a twentieth),
+    so it is never drawn alone, black, where the sum glows; and a term that follows the view gives way to one
+    that does not (a character's team glow before its side light).
+    A blend by a texture's channel times constants that never reach a half draws its first term; a blend by a
+    texture's channel times that same channel is its second term times it (its first where one of them is one
+    minus the channel), as where the channel is lit the blend is that term. A mesh emitter's
     colour is a parameter the emitter sets per draw, not the vertex colour. A colour that is one texture's term, whose
     input adds or blends in a texture's channel times a colour parameter it left out (a team colour laid by a mask),
     is blended toward that colour by that channel, times the colour's brightest component up to one (`team-mask`). A
@@ -117,7 +124,9 @@ the mobile samplers at the texture units the engine bound.
   - classifiers veto what a texture may be shown as: a normal map (by its settings, by being read into Normal,
     by its content) is never colour, nor is a texture the material reads only through single channels. The
     content is one small level looked at when the texture is made (`NoteSimpleTextureContent`): its mean colour
-    and whether nearly every texel is a unit normal;
+    and whether nearly every texel is a unit normal. An instance's static permutation takes the means of the
+    textures it sets for its parameters (else those the nearest instance it is made from sets, else the defaults);
+    what a texture may be shown as is decided by the parameter's default;
   - an ordered table of named rules (`GSimpleRules`) says per slot (material, colour, emissive, opacity) what
     the programs draw; the first rule whose predicate holds fires, and the last of each slot is a fallback that
     never draws black or a normal map. No material, package or map name is in them, so unknown mods and maps
@@ -125,7 +134,8 @@ the mobile samplers at the texture units the engine bound.
   - `-simplelog` logs per material its look class, the rules that fired, the terms and what was dropped;
     `-simplecensus` adds to the renderer's report the counts that must stay at zero (a normal map as colour, a
     mask as colour, a material that reads the scene drawn covering it). `tools/dev/simplerules.py` is the same
-    rules on packages (`census`, `show`).
+    rules on packages (`census`, `show`): every material, and every instance with a permutation of its own,
+    through its chain of instances in any package read.
 
   Whenever a material's pixel shader parameters are set the renderer hears the material's description and the
   pass (base pass with its light-map policy, light pass).
@@ -139,7 +149,10 @@ the mobile samplers at the texture units the engine bound.
 
   Reads on the second texture coordinates (an opacity mask, a blend's second term or factor, a mask laid out on
   its own set) take the mask texture's coordinates, which the mobile shaders already carry; a read on a third set
-  draws the blend's first term. A term times a texture the programs do not draw keeps its hue at most at full
+  draws the blend's first term. Of a sum in a read's coordinates, the side that reaches a coordinate set (a
+  coordinate expression, a panner or a rotator, not another texture's read) is the read's and the other an
+  offset the programs leave out (a pickup's reveal mask: the second set, moved by a parameter that is zero at
+  rest). A term times a texture the programs do not draw keeps its hue at most at full
   brightness (its constants made up for that texture), as a term times a direction does. The white texture a flat
   colour reads goes on a unit the pixel shader does not sample, up to the sixteen Direct3D's shaders have.
 
@@ -160,7 +173,8 @@ the mobile samplers at the texture units the engine bound.
   view reflected about the vertex normal, turned into the tangent basis (the material's reflection vector is in
   tangent space) and scaled as the material scales it, the tint after the light. A translucent one (water, often
   the scene behind it too) is a sheet of the cube's mean colour times its tint at an opacity of a half,
-  whatever its own (`opacity-water-sheet`). A term times a cube it does not draw takes the cube's mean colour.
+  whatever its own (`opacity-water-sheet`). A term times a cube it does not draw takes the cube's mean colour, and so
+  does a blend's branch that is a cube's term (the blend programs read no cube).
 
 What it covers now: opaque and masked materials on the local vertex factory (static meshes, BSP), with a
 light-map texture or a vertex light map of the simple policies, with the base pass's sky light, or unlit; a colour
